@@ -37,6 +37,34 @@ function 환경바꿔(t, 바꿀) {
   t.after(() => { for (const [k, v] of Object.entries(옛)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
 }
 
+const 포집 = require('../tools/lib/고유학습포집.js');
+function 임시포집(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-l0-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const spoolDir = path.join(dir, 'spool');
+  환경바꿔(t, { SYNK_LEARNING_SPOOL_DIR: spoolDir, SYNK_SPOOL_IN_TEST: '1',
+    SYNK_AGENT_LOOP_V1: 'on', SYNK_TIER4_TRACE_V1: 'on' });
+  return { dir, spoolDir, async read() {
+    await 포집.flushLearningCaptures();
+    const rows = fs.readdirSync(spoolDir).filter(f => /^seg-.*\.jsonl$/.test(f)).flatMap(f =>
+      fs.readFileSync(path.join(spoolDir, f), 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+    const { recordToRpcCalls } = await import('../tools/원장드레인.mjs');
+    const { classifyRecord } = await import('../tools/고유엔진주간증류.mjs');
+    for (const row of rows) {
+      assert.match(row.seed, /^[a-f0-9]{64}$/);
+      assert.equal(row.executionLayer, 'L0_CODE');
+      assert.equal(row.recordKind, 'decision_trace');
+      assert.equal(classifyRecord(row).signature, row.taskSignature);
+      const [{ args }] = recordToRpcCalls(row);
+      assert.equal(args.p_model_provider_id, row.provider);
+      assert.equal(args.p_execution_layer, 'L0_CODE');
+      assert.deepEqual(args.p_chosen_action, row.chosenAction);
+    }
+    assert.doesNotMatch(JSON.stringify(rows), /private|비공개|강릉|@|https?:|github|google|국민|재학생|세 이상|결제|로그인/i);
+    return rows;
+  } };
+}
+
 // ---------------------------------------------------------------- 1. 브리지
 
 test('브리지 라우팅: public_non_pii는 snap(프로모션 키 먼저) · gemini-decision으로, 명시 공급자를 따른다', () => {
@@ -237,6 +265,59 @@ test('공모, 문법, 수집, 메일, 댓글은 원문을 판단기에 보내고
   }
 });
 
+test('새 프로세스에서 첫 포집의 비동기 연령 검사와 첫 판단모델 로드가 겹쳐도 L1이 살아 있다', t => {
+  const { spoolDir } = 임시포집(t);
+  const child = spawnSync(process.execPath, ['-e', `
+    const capture = require('./tools/lib/고유학습포집.js');
+    const bridge = require('./tools/lib/판단모델연결.js');
+    const pending = capture.capturePrivateDecision(() => ({
+      source: 'mail_l0_triage', taskSignature: 'motif.mail_triage.verdict',
+      provider: 'internal-mail-l0', executionLayer: 'L0_CODE', seed: 'mail_l0:test',
+      stateSnapshot: { category: 'info', urgent: false, structured: true },
+      candidateActions: ['skip', 'review'], chosenAction: { verdict: 'skip' },
+    }));
+    const decision = bridge.tryDecideChoice({ dataClass: bridge.PUBLIC, env: ${JSON.stringify(제미나이만)},
+      choices: ['pass', 'filtered'], instructions: 'check', decisionFn: () => ({ ok: true, choice: 'pass' }) });
+    Promise.all([pending, decision]).then(([trace, answer]) => {
+      if (!trace.ok || trace.skipped || answer.choice !== 'pass') throw Error(answer.reason || 'capture failed');
+    });
+  `], { cwd: REPO, encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_LEARNING_SPOOL_DIR: spoolDir } });
+  assert.equal(child.status, 0, child.stderr);
+});
+
+test('운영선판정은 마감과 완전 중복을 filtered로, L0 잔여 카드는 L1 결과와 무관하게 review로 포집한다', async t => {
+  const { read, spoolDir } = 임시포집(t);
+  const original = { id: 'private-base', title: '비공개 공고', url: 'https://private.example/notice/7' };
+  const cards = [{ ...original, id: 'private-dup' }, { ...original, title: '다른 공고', id: 'private-similar' }];
+  const batch = { section: 'info', cards, live: [original] };
+  delete process.env.SYNK_SPOOL_IN_TEST;
+  const expected = await 판정.운영선판정(batch, { 지금 });
+  await 포집.flushLearningCaptures();
+  assert.equal(fs.existsSync(spoolDir), false);
+  process.env.SYNK_SPOOL_IN_TEST = '1';
+  assert.deepEqual(await 판정.운영선판정(batch, { 지금 }), expected);
+  assert.deepEqual(expected.remaining, [cards[1]]);
+  await 판정.운영선판정({ section: 'lecturer', cards: [마감카드('private-old', '2026-11-01')] }, { 지금 });
+  const l1 = await 판정.운영선판정({ section: 'info', cards: [original] }, { 지금, env: 제미나이만,
+    decide: 기록하는판단({ c0: { type: 'choice', choice: 'filtered', confidence: 1 } }).fn });
+  assert.equal(l1.results[0].by, 'L1');
+  const rows = await read();
+  assert.equal(rows.length, 3);
+  assert.doesNotMatch(JSON.stringify(rows), /private|비공개|다른 공고/);
+  for (const row of rows) {
+    assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.provider],
+      ['collect_l0_judge', 'SHIFT', 'motif.collect_judge.verdict', 'internal-collect-l0']);
+    assert.deepEqual(row.candidateActions, ['filtered', 'review']);
+    const { urgent, structured } = row.stateSnapshot;
+    assert.deepEqual(row.chosenAction, { verdict: urgent || structured ? 'filtered' : 'review' });
+  }
+  assert.deepEqual(rows.find(r => r.stateSnapshot.urgent).stateSnapshot, { category: 'contest', urgent: true, structured: false });
+  assert.deepEqual(rows.find(r => r.stateSnapshot.structured).stateSnapshot, { category: 'info', urgent: false, structured: true });
+  assert.deepEqual(rows.find(r => r.chosenAction.verdict === 'review').stateSnapshot, { category: 'info', urgent: false, structured: false });
+  t.mock.method(포집, 'capturePrivateDecision', async () => { throw Error('spool offline'); });
+  assert.deepEqual(await 판정.운영선판정(batch, { 지금 }), expected);
+});
+
 test('수집 L0: 공식 원문에서 확인한 마감이 지난 카드만 거르고, 비공식 · 모호한 마감은 남긴다', () => {
   const batch = { live: [], cards: [
     마감카드('a', '2026-11-01'),
@@ -379,6 +460,57 @@ test('공모 자격확인: L0으로 확정한 공고는 카본을 부르지 않�
 
 // ---------------------------------------------------------------- 4. 메일 훑기(#5)
 
+test('공모 L0는 고유 규칙이 틀려도 판정과 학습값을 보존하고 성공한 대조 횟수만 반환한다', async t => {
+  const { dir, read } = 임시포집(t);
+  fs.writeFileSync(path.join(dir, '신청자조건.json'), JSON.stringify({ schema: 'synk-applicant-v1', 만나이: 40, 사는곳: ['강릉'], 학생: false }));
+  const 글 = ['응모자격: 대한민국 국민 누구나 응모할 수 있습니다.', '참가대상: 재학생 한정', '응모자격: 만 19세 이상 34세 이하'];
+  const 후보 = 글.map((_, i) => ({ 제목: '비공개대회' + i, 주소: 'https://private.example.kr/' + i }));
+  const task = 'motif.contest_elig.verdict', choices = ['eligible', 'ineligible', 'needs_review'];
+  const { rehearseMultiEngine, publishSovereignArtifacts } = await import('../tools/결정론리허설.mjs');
+  const features = ['anyone', 'student_only', 'other'].map(category => ({ category, urgent: false, enforce: category === 'other' }));
+  const rehearsal = rehearseMultiEngine(features.slice(0, 2).flatMap(state => Array.from({ length: 50 }, (_, i) => ({
+    epoch: i + 1, provider: 'internal-contest-l0', execution_layer: 'L0_CODE', task, choices, features: state, label: 'eligible',
+  }))));
+  const { manifest, pack } = publishSovereignArtifacts(rehearsal, { manifestPath: path.join(dir, 'manifest'), packPath: path.join(dir, 'pack') });
+  const request = 연결.tryDecideChoice;
+  const calls = [];
+  t.mock.method(연결, 'tryDecideChoice', async input => {
+    calls.push(input);
+    return request({ ...input, sovereignManifest: manifest, sovereignPack: pack });
+  });
+  const network = t.mock.method(globalThis, 'fetch', async () => { throw Error('unexpected network'); });
+  const options = { useDecisionLayer: true, env: {}, 첨부읽기: async () => ({ 글: '', 본: [] }),
+    carbon: async () => { throw Error('unexpected carbon'); },
+    fetchPage: async url => ({ 됨: true, 글: '<p>' + 글[Number(url.at(-1))] + '</p>' }) };
+  const result = await 자격.자격확인(dir, 후보, options);
+  assert.equal(result.l0, 3);
+  assert.deepEqual(result.shadow, { matched: 1, mismatched: 1 });
+  assert.equal(network.mock.callCount(), 0);
+  assert.deepEqual(calls.map(c => c.sovereignState), features.map(f => ({ task, ...f })));
+  assert.ok(calls.every(c => c.provider === 'synk-sovereign' && c.allowPaid === false));
+  assert.doesNotMatch(JSON.stringify(calls), /비공개|private|강릉|나이|재학생|국민/);
+  const 판 = 자격.판정읽기(dir);
+  assert.deepEqual(후보.map(c => 판.items[자격.열쇠(c.제목)].status), ['됨', '안 됨', '안 됨']);
+  const rows = await read();
+  assert.equal(rows.length, 3);
+  for (const state of features) {
+    const row = rows.find(r => r.stateSnapshot.category === state.category);
+    assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.provider],
+      ['contest_l0_eligibility', 'CONTENTS', task, 'internal-contest-l0']);
+    assert.deepEqual(row.stateSnapshot, state);
+    assert.deepEqual(row.candidateActions, choices);
+    assert.deepEqual(row.chosenAction, { verdict: state.category === 'anyone' ? 'eligible' : 'ineligible' });
+  }
+  연결.tryDecideChoice.mock.mockImplementation(async () => { throw Error('pack offline'); });
+  const retry = await 자격.자격확인(dir, [{ ...후보[0], 제목: '비공개추가' }], options);
+  assert.equal(retry.l0, 1);
+  assert.equal(retry.shadow, undefined);
+  연결.tryDecideChoice.mock.mockImplementation(() => new Promise(() => {}));
+  assert.equal((await 자격.자격확인(dir, [{ ...후보[0], 제목: '비공개무응답' }], options)).l0, 1);
+  t.mock.method(포집, 'capturePrivateDecision', () => { throw Error('spool offline'); });
+  assert.equal((await 자격.자격확인(dir, [{ ...후보[0], 제목: '비공개추가둘' }], options)).l0, 1);
+});
+
 test('메일 L0메일선분류: 노리플라이 · 뉴스레터의 평범한 알림만 일상이고, 보안 경고 · 결제 실패 · 문의 · 결과 메일은 절대 일상으로 떨어지지 않는다', () => {
   const 일상들 = [
     { 보낸곳: 'GitHub <notifications@github.com>', 제목: '[synk] PR #12 merged', 앞글: 'Merged into master' },
@@ -438,6 +570,39 @@ async function 메일세상(t, 편지목록, 계정더 = {}) {
 }
 const 메일지금ms = Date.parse('2026-12-05T01:00:00Z');
 const n = Math.floor(메일지금ms / 1000);
+
+test('메일은 순수 분류가 끝난 운영 경로에서만 L0 결과를 남기고 L1이 바꾼 답을 섞지 않는다', async t => {
+  const { read, spoolDir } = 임시포집(t);
+  const message = { 보낸곳: 'notifications@github.com', 제목: '비공개 PR' };
+  assert.deepEqual(메일.L0메일선분류([message]), { routine: [message], needsReview: [] });
+  await 포집.flushLearningCaptures();
+  assert.equal(fs.existsSync(spoolDir), false);
+  const items = [
+    { id: 'private-notify', t: n - 400, from: message.보낸곳, subject: message.제목, snippet: 'merged' },
+    { id: 'private-alert', t: n - 300, from: 'no-reply@accounts.google.com', subject: '알림', snippet: '비공개' },
+    { id: 'private-user', t: n - 200, from: 'owner@private.example', subject: '행사 소식', snippet: '할인' },
+    { id: 'private-login', t: n - 100, from: 'sender@private.example', subject: '안내', snippet: '로그인 실패' },
+  ];
+  const w = await 메일세상(t, items, { 국외처리동의: ['Anthropic', 'snap'] });
+  const 판 = 기록하는판단({ m1: { type: 'choice', choice: '일상', confidence: 1 } });
+  const run = w => 메일.메일훑기({ p: w.p, fetch: w.g.fetch, now: 메일지금ms, L0분류: true,
+    요약: async () => '{"요약":["확인"],"중요":[]}', 판단: 판.fn, 판단env: 유료비학습 });
+  const result = await run(w);
+  assert.deepEqual([result.status, result.detail.l0Routine, result.detail.l1Routine], ['ok', 1, 1]);
+  const rows = await read();
+  assert.equal(rows.length, 4);
+  for (const [urgent, structured, verdict] of [[false, true, 'skip'], [true, true, 'review'], [false, false, 'review'], [true, false, 'review']]) {
+    const row = rows.find(r => r.stateSnapshot.urgent === urgent && r.stateSnapshot.structured === structured);
+    assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.provider],
+      ['mail_l0_triage', 'CORE_OPS', 'motif.mail_triage.verdict', 'internal-mail-l0']);
+    assert.deepEqual(row.stateSnapshot, { category: urgent ? 'policy' : 'info', urgent, structured });
+    assert.deepEqual(row.candidateActions, ['skip', 'review']);
+    assert.deepEqual(row.chosenAction, { verdict });
+  }
+  t.mock.method(포집, 'capturePrivateDecision', () => { throw Error('spool offline'); });
+  const other = await run(await 메일세상(t, items.slice(0, 1)));
+  assert.deepEqual([other.status, other.detail.l0Routine], ['ok', 1]);
+});
 
 test('메일 훑기: 전부 일상 자동 알림이면 Claude 요약을 0회 부르고 결정론 요약 줄로 마감하며 커서는 올린다', async (t) => {
   const w = await 메일세상(t, [
@@ -817,6 +982,9 @@ test('서버 묶음: 수집과 자동화 모두 판단기와 예산, 민감도 �
     assert.throws(() => installer.collectFiles(root), /gate\.mjs/);
   }
   assert.ok(a.includes('tools/수집서버/lib/판정.mjs') && b.includes('tools/자동화서버/bin/메일훑기.mjs'));
+  for (const files of [a, b]) {
+    assert.ok(files.includes('tools/lib/고유학습포집.js') && files.includes('tools/lib/원장스풀러.js'));
+  }
   assert.ok(!fs.readFileSync(path.join(REPO, 'tools', '자동화서버', 'bin', '메일훑기.mjs'), 'utf8').includes('\r'), '메일훑기.mjs는 LF');
 });
 

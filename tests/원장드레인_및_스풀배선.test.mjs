@@ -31,6 +31,17 @@ const 세그먼트 = (dir) => {
 };
 const 레코드들 = (dir) => 세그먼트(dir).flatMap((f) => fs.readFileSync(f, 'utf8').trim().split('\n').filter((l) => !l.startsWith('{"_spoolHold"')).map((l) => JSON.parse(l)));
 
+test('원장 CLI는 직접 실행과 import.meta.main이 참이 아닌 argv 진입에서만 실행한다', t => {
+  const file = fileURLToPath(new URL('../tools/원장드레인.mjs', import.meta.url));
+  const args = ['--스풀', 임시(t), '--드라이런', '--json'];
+  const load = ['--input-type=module', '-e', 'await import(' + JSON.stringify(new URL('../tools/원장드레인.mjs', import.meta.url).href) + ')'];
+  const run = argv => require('node:child_process').execFileSync(process.execPath, argv, { encoding: 'utf8', windowsHide: true });
+  const direct = JSON.parse(run([file, ...args]));
+  assert.equal(direct.ok, true);
+  assert.deepEqual(JSON.parse(run([...load, file, ...args])), direct);
+  assert.equal(run(load), '');
+});
+
 /** 이 시험 동안만 임시 스풀을 쓰게 한다 */
 function 스풀켜기(t, dir) {
   const 이전 = { in: process.env.SYNK_SPOOL_IN_TEST, dir: process.env.SYNK_LEARNING_SPOOL_DIR, a: process.env.SYNK_AGENT_LOOP_V1, b: process.env.SYNK_TIER4_TRACE_V1 };

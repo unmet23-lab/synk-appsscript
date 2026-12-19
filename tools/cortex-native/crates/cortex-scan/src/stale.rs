@@ -49,30 +49,7 @@ struct Selectors<'a> {
 const NEED_LIST: &str = "CORTEX_STALE_NEED_FILE_LIST";
 
 fn index_names(root: &Path) -> Option<Vec<String>> {
-    // A hook may be operating on a temporary index or a different repository.
-    if std::env::var_os("GIT_INDEX_FILE").is_some() || std::env::var_os("GIT_DIR").is_some() {
-        return None;
-    }
-    let git = root.join(".git");
-    check_chain(root, &git).ok()?;
-    let directory = if git.is_file() {
-        // Linked worktrees must point back to this exact checkout.
-        if git.metadata().ok()?.len() > 4096 {
-            return None;
-        }
-        let pointer = fs::read_to_string(&git).ok()?;
-        let dir = root.join(pointer.trim().strip_prefix("gitdir: ")?);
-        let back = dir.join("gitdir");
-        check_chain(&dir, &back).ok()?;
-        if back.metadata().ok()?.len() > 4096
-            || Path::new(fs::read_to_string(back).ok()?.trim()) != git
-        {
-            return None;
-        }
-        dir
-    } else {
-        git
-    };
+    let directory = crate::repo_inventory::git_directory(root)?;
     let data = read(&directory, "index", true).ok()?;
     let mut names = Vec::new();
     crate::source::index_entries(&data, |name, mode, _, _| {
@@ -147,7 +124,7 @@ fn relative(name: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_)))
 }
 
-fn read(root: &Path, name: &str, memo: bool) -> Result<Vec<u8>, String> {
+pub(super) fn read(root: &Path, name: &str, memo: bool) -> Result<Vec<u8>, String> {
     if !relative(name) {
         return Err(BAD_PATH.into());
     }

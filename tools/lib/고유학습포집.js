@@ -70,7 +70,15 @@ function track(promise) {
   return p;
 }
 
+// 스풀러가 연령 검사를 import()하는 도중 첫 L1 판정이 같은 모듈을 require()하면
+// ERR_REQUIRE_ESM_RACE_CONDITION으로 판단기가 꺼진다. 첫 쓰기 전에 한 번 동기로 읽는다.
+const ageGatePath = '../../packages/motif/src/gate.mjs';
+let ageGatePrepared = false;
 function append(record, spoolDir) {
+  if (!ageGatePrepared) {
+    try { require(ageGatePath); } catch { /* 모듈이 없는 서버는 스풀러의 기존 연령 검사를 따른다. */ }
+    ageGatePrepared = true;
+  }
   const { appendSpoolRecord } = require('./원장스풀러.js');
   return appendSpoolRecord(record, spoolDir ? { spoolDir } : {});
 }

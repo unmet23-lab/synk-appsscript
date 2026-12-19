@@ -343,13 +343,28 @@ const 판단연결 = createRequire(import.meta.url)('./lib/판단모델연결.js
 export async function L0L1채점보조(항목, spec, 맥 = {}, { 코치결과 = null, 메타 = null, decide, env = process.env } = {}) {
   const 판정 = 코치결과 ?? judgeLine(spec, { transcript: 항목?.받아적은글, seconds: 항목?.초, speechSeconds: 항목?.말한초 });
   if (!판정 || (판정.status && 판정.status !== 'ok')) return { resolved: false, fallback: false, reason: 'gate' };
-  // 1단계 L0 — 결정론으로 확실한 통과
-  if (판정.sure === true || 판정.확신 === '높음') {
+  const 합성 = 메타?.출처 === '합성';
+  const passed = 판정.sure === true || 판정.확신 === '높음';
+  if (합성) {
+    try {
+      createRequire(import.meta.url)('./lib/고유학습포집.js').capturePrivateDecision(() => {
+        const 줄ID = 항목?.id || 항목?.줄번호 || createHash('sha256')
+          .update(String(항목?.받아적은글 ?? '') + ':' + String(항목?.초 ?? 0)).digest('hex').slice(0, 12);
+        return {
+          source: 'coach_note_l0', businessUnit: 'ACADEMY', taskSignature: 'fluency.coach_note.verdict',
+          executionLayer: 'L0_CODE', provider: 'internal-coach-l0',
+          stateSnapshot: { lang: 'ko', category: 'quality', passed },
+          candidateActions: ['pass', 'needs_fix'], chosenAction: { verdict: passed ? 'pass' : 'needs_fix' },
+          seed: 'coach_l0:' + String(spec?.id ?? '') + ':' + 줄ID,
+        };
+      }).catch(() => {});
+    } catch { /* 포집 실패와 무관하게 채점을 계속한다. */ }
+  }
+  if (passed) {
     return { resolved: true, by: 'L0_드라마판정',
       답: { 노트: '없음', 끝맺음_바랄것: '해당없음', 빠진말: '', 확신: '높음', 까닭: 'L0 드라마판정: 끝맺음 · 길이 · 핵심 말이 모두 확실한 통과', 기준밖: '' } };
   }
   // 2단계 L1 — 경계 줄만, 출처에 따라 dataClass를 닫힌 쪽으로 고른다
-  const 합성 = 메타?.출처 === '합성';
   const dataClass = 합성 ? 판단연결.PUBLIC : 판단연결.SENSITIVE;
   let consentVerified = false;
   if (!합성) {

@@ -25,7 +25,11 @@ test('c21 일곱 관측값으로만 판정하고 은퇴 표의 원본이나 권�
   const migration = new URL('../../SYNK-talk/supabase/migrations/20261213120000_synk_phase2r_scream_test_quarantine_c21.sql', import.meta.url);
   if (existsSync(migration)) {
     const sql = readFileSync(migration, 'utf8').split('$status$')[1].trim().replaceAll('\r', '');
-    assert.equal(statusSql.replaceAll('\r', '').replace(' as status from verdicts', ' from verdicts'), sql);
+    // c21 원문에는 없는 진단용 두 열만 빼고 읽기 합계와 판정식을 포함한 나머지 전체를 대조한다.
+    const diagnostics = '             coalesce(s.seq_scan, 0) - w.baseline_seq_scan as seq_scan_delta,\n' +
+      '             coalesce(s.idx_scan, 0) - w.baseline_idx_scan as idx_scan_delta,\n';
+    const query = statusSql.replaceAll('\r', '').replace(' as status from verdicts', ' from verdicts');
+    assert.equal(sql.includes(diagnostics) ? query : query.replace(diagnostics, ''), sql);
   }
   assert.doesNotMatch(statusSql, /\b(?:drop table|grant |revoke |delete from|update ops|alter table)\b/i);
   const r = await retirement(reader());

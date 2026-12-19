@@ -191,18 +191,27 @@ const multiTasks = [...ALLOWED_TASK_SIGNATURES].filter(task => /^(?:taste|fluenc
 const { sovereignInput, sovereignFamilies, sovereignEngines, sovereignFeatureKeys, sovereignChoiceTokens, sovereignFeatureTokens } = bridge;
 export const { evaluateSovereignPack } = bridge;
 export const INTERNAL_L2_RULE_PROVIDERS = Object.freeze(['internal-review-capture', 'internal-final-check']);
-// 원문 선필터는 특징이 같은 L2 행 중 일부만 골라내므로 내부 정답으로 섞지 않는다.
+// 선판정에서 직접 확정한 업무만 허용한다. 같은 도구의 보조 모델과 후속 판정은 이 경로를 타지 않는다.
+const l0TaskByProvider = Object.freeze({
+  'internal-contest-l0': 'motif.contest_elig.verdict',
+  'internal-collect-l0': 'motif.collect_judge.verdict',
+  'internal-mail-l0': 'motif.mail_triage.verdict',
+  'internal-coach-l0': 'fluency.coach_note.verdict',
+});
 export const INTERNAL_L0_RULE_PROVIDERS = Object.freeze(['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
-  'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate']);
+  'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate',
+  ...Object.keys(l0TaskByProvider)]);
 // 구형 포집 모듈에 추가 정답원이 없으면 게시 성과만 허용한다.
 const { delayedRewardVerdict, outcomeSources = {} } = capture;
 const outcomeTaskSet = new Set(Object.values(outcomeSources).map(s => s.taskSignature));
 export const INTERNAL_DELAYED_REWARD_PROVIDERS = Object.freeze(['internal-post-perf', ...Object.keys(outcomeSources)]);
 const internalProviderSql = literals(INTERNAL_L2_RULE_PROVIDERS);
-const internalL0ProviderSql = literals(INTERNAL_L0_RULE_PROVIDERS);
+const internalL0ProviderSql = literals(INTERNAL_L0_RULE_PROVIDERS.filter(p => !Object.hasOwn(l0TaskByProvider, p)));
+const l0TaskSql = Object.entries(l0TaskByProvider).map(([provider, task]) =>
+  `(t.model_provider_id = '${provider}' and t.task_signature = '${task}')`).join(' or ');
 const internalRewardProviderSql = literals(INTERNAL_DELAYED_REWARD_PROVIDERS);
 const ruleSql = `((t.execution_layer = 'L2_SYSTEM2_LLM' and t.model_provider_id in (${internalProviderSql}))
-           or (t.execution_layer = 'L0_CODE' and t.model_provider_id in (${internalL0ProviderSql})))`;
+           or (t.execution_layer = 'L0_CODE' and (t.model_provider_id in (${internalL0ProviderSql}) or ${l0TaskSql})))`;
 // 같은 L0라도 공급자가 맡은 업무의 확정 메뉴만 허용한다. 게시 성과만 점수에서 라벨을 다시 만든다.
 const outcomeSql = Object.entries(outcomeSources).map(([provider, { taskSignature, candidateActions }]) =>
   `(t.model_provider_id = '${provider}' and t.task_signature = '${taskSignature}'
@@ -366,7 +375,8 @@ function inferredSource(row, task) {
         (provider === 'internal-post-perf' ? task.startsWith('marketing.post_perf.') : outcomeSources[provider].taskSignature === task))
       return 'delayed_reward';
     if (layer === 'L2_SYSTEM2_LLM' && INTERNAL_L2_RULE_PROVIDERS.includes(provider)) return 'internal_rule';
-    if (layer === 'L0_CODE' && INTERNAL_L0_RULE_PROVIDERS.includes(provider)) return 'internal_rule';
+    if (layer === 'L0_CODE' && INTERNAL_L0_RULE_PROVIDERS.includes(provider) &&
+        (!Object.hasOwn(l0TaskByProvider, provider) || l0TaskByProvider[provider] === task)) return 'internal_rule';
     return 'external_model';
   }
   return task.startsWith('taste.goreusim.') ? 'human_verified' : task.startsWith('marketing.post_perf.') ? 'delayed_reward' : 'internal_rule';
@@ -616,6 +626,7 @@ export function publishSovereignArtifacts(multiResult, opts = {}) {
   }
   const rules = publishableRules(multiResult);
   const pack = { schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE', promotable: true,
+    featureSchemaVersion: bridge.FINAL_CHECK_FEATURE_SCHEMA_VERSION,
     generatedAt: new Date(nowMs).toISOString(), rules };
   const bytes = Buffer.from(JSON.stringify(pack));
   const artifact_sha256 = sha256Hex(bytes);

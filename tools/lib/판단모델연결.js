@@ -252,6 +252,8 @@ const 고유선택지 = new Set(('pass minor_defect needs_fix ship_as_is fix_the
   'yes no allow deny block review hold escalate approve fail safe unsafe resolved unresolved accept skip reply ' +
   'filtered draft record archive eligible ineligible low medium high bad good poor fair excellent').split(' '));
 const 수량구간 = n => n === 0 ? 0 : n === 1 ? 1 : n < 5 ? 2 : n < 10 ? 5 : n < 25 ? 10 : n < 100 ? 25 : 100;
+const FINAL_CHECK_FEATURE_SCHEMA_VERSION = 2;
+const 최종확인존재칸 = new Set(['defectCount', 'findingCount', 'videoCount']);
 function 특징키(task, state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
   // 고르심은 원래 닫힌 메뉴만 대조한다. 편의 ID, 후보 원문, 진단 결과는 특징이 아니다.
@@ -270,7 +272,8 @@ function 특징키(task, state) {
       features[k] = Math.floor(v / 100) * 100;
     } else if (수량칸.includes(k) || (k === 'bucket' && typeof v === 'number')) {
       if (!Number.isSafeInteger(v) || v < 0 || v > (k === 'bucket' ? 99 : 999999)) return null;
-      features[k] = k === 'bucket' ? v : 수량구간(v);
+      if (task === 'taste.final_check.verdict' && 최종확인존재칸.has(k)) features[k] = Number(v > 0);
+      else features[k] = k === 'bucket' ? v : 수량구간(v);
     } else {
       if (!고유토큰(v) || !범주[k].has(v.toLowerCase())) return null;
       features[k] = v.toLowerCase();
@@ -376,6 +379,8 @@ function evaluateSovereignPack(pack, req = {}) {
   const baseState = req.sovereignState && typeof req.sovereignState === 'object' && !Array.isArray(req.sovereignState)
     ? req.sovereignState : state;
   const task = baseState?.task;
+  // 구형 팩에서 1은 정확히 한 건을 뜻한다. 존재 여부로 해석하면 안 된다.
+  if (task === 'taste.final_check.verdict' && pack.featureSchemaVersion !== FINAL_CHECK_FEATURE_SCHEMA_VERSION) return null;
   const answers = [];
   for (const [id, q] of entries) {
     const local = sovereignQuestions && Object.hasOwn(sovereignQuestions, id) ? sovereignQuestions[id] : {};
@@ -518,7 +523,7 @@ const tryDecideScore = (input = {}) => 시도('decideScore', input);
 module.exports = {
   PUBLIC, SENSITIVE,
   sovereignEngines, sovereignFeatureKeys, sovereignPrefixOf, sovereignInput, evaluateSovereignPack, sovereignFamilies,
-  sovereignChoiceTokens, sovereignFeatureTokens,
+  sovereignChoiceTokens, sovereignFeatureTokens, FINAL_CHECK_FEATURE_SCHEMA_VERSION,
   loadGeminiFreeKey,
   resolveDecisionRoute,
   KST날짜,

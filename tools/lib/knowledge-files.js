@@ -3,10 +3,29 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const bridge = require('./cortex-native-bridge.cjs');
 
 function inventory(root) {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
   for (const key of Object.keys(env)) if (/^GIT_/i.test(key) && key !== 'GIT_OPTIONAL_LOCKS') delete env[key];
+  const mode = bridge.parseNativeMode();
+  if (mode !== 'off') {
+    let result;
+    try {
+      result = bridge.repoInventory(root, { includeUntracked: true, env });
+    } catch (error) {
+      if (mode === 'require') throw error;
+      // auto에서는 시간 초과나 응답 검증 실패도 같은 환경의 Git으로 재시도한다.
+    }
+    if (result) {
+      const tracked = new Set(result.tracked);
+      // Both arrays are already sorted and unique. Keep Git's distinct sets
+      // separate and let Array.sort merge the two runs in UTF-16 order.
+      const files = [...tracked];
+      for (const file of result.others) if (!tracked.has(file)) files.push(file);
+      return { files: files.sort(), tracked, errors: [] };
+    }
+  }
   const read = (args) => execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '-z', ...args], {
     env, encoding: 'utf8', timeout: 60000, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -10,10 +10,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { 경로, 꺼짐, 가리기, JSON읽기, 원자JSON, 원자쓰기, 서울날, 잠그기, 목록읽기 } from '../lib/공통.mjs';
 import { 클로드API요약 } from '../lib/클로드실행.mjs';
 import 판단연결 from '../../lib/판단모델연결.js';
+
+const require = createRequire(import.meta.url);
 
 export const 건수만계정 = 'founder@synk.im';
 export const 겹침초 = 600, 최대초 = 7 * 86_400, 처음초 = 86_400, 백로그최대초 = 14 * 86_400;
@@ -318,16 +321,16 @@ const 깃허브보안낱말 = /vulnerab|dependabot|secret|token|ssh|2fa|two-fact
 const 자동발신 = /^(?:no-?reply|do-?not-?reply|donotreply|newsletters?|news|digest|mailer|mailer-daemon|mailers?|notifications?|notify|updates?|bounces?)(?:[._+-][^@]*)?@/i;
 const 회신전달제목 = /^\s*(?:re|fwd?|fw)\s*(?:\[\d+\])?\s*[:：]|^\s*(?:회신|전달|답장)\s*[:：]/i;
 
-/**
- * 일상으로 내려도 되는 메일인가(L0 · L1 공통 가드, r3 GB7). 보낸 주소가 있고 플랫폼 · 포털 · 관공서 · 금융 · 결제 도메인이 아니며,
- * 제목 · 앞글에 주의 낱말이나 권한 · 보안 · 비밀값 낱말(permission · 권한 · 보안 · security · alert 등)이 없어야 한다.
- */
-function 일상가능(m) {
-  const 주소 = 보낸주소(String(m?.보낸곳 || ''));
+// L0 분류와 L1 공통 가드, 비식별 특징 모두 같은 주의 신호를 쓴다.
+function 주의메일인가(m, 주소) {
   const 도메인 = 주소.split('@')[1] || '';
   // 주의 낱말은 제목과 앞글에서만 본다(보낸 주소의 no-reply가 「reply」로 걸리지 않게).
   const 본글 = `${m?.제목 || ''}\n${m?.앞글 || ''}`.normalize('NFKC');
-  return !!주소 && !일상제외도메인.test(도메인) && !메일주의낱말.test(본글) && !깃허브보안낱말.test(본글);
+  return 일상제외도메인.test(도메인) || 메일주의낱말.test(본글) || 깃허브보안낱말.test(본글);
+}
+
+function 일상가능(m, 주소 = 보낸주소(String(m?.보낸곳 || ''))) {
+  return !!주소 && !주의메일인가(m, 주소);
 }
 
 /** 메일 목록 → { routine: [일상 자동 알림], needsReview: [검토 필요] }(순서는 그대로). */
@@ -338,13 +341,33 @@ export function L0메일선분류(목록) {
     const 주소 = 보낸주소(보낸곳);
     const 제목 = String(m?.제목 || '').normalize('NFKC');
     let 일상 = false;
-    if (일상가능(m)) {
+    if (일상가능(m, 주소)) {
       if (주소 === 깃허브알림) 일상 = true;
       else 일상 = 자동발신.test(주소) && !회신전달제목.test(제목) && 구독표시.test(`${보낸곳}\n${제목}`.normalize('NFKC'));
     }
     (일상 ? routine : needsReview).push(m);
   }
   return { routine, needsReview };
+}
+
+// 분류 자체는 순수 함수로 둔다. 운영 루프에서 L1이 일상으로 내리기 전의 L0 결과만 기록한다.
+function L0메일포집(목록, 일상) {
+  for (const [index, m] of 목록.entries()) {
+    try {
+      require('../../lib/고유학습포집.js').capturePrivateDecision(() => {
+        const 주소 = 보낸주소(String(m.보낸곳 || ''));
+        const urgent = 주의메일인가(m, 주소);
+        const structured = 주소 === 깃허브알림 || 자동발신.test(주소);
+        return {
+          source: 'mail_l0_triage', businessUnit: 'CORE_OPS', taskSignature: 'motif.mail_triage.verdict',
+          executionLayer: 'L0_CODE', provider: 'internal-mail-l0',
+          stateSnapshot: { category: urgent ? 'policy' : 'info', urgent, structured },
+          candidateActions: ['skip', 'review'], chosenAction: { verdict: 일상.has(m) ? 'skip' : 'review' },
+          seed: 'mail_l0:' + (m.id || crypto.createHash('sha256').update(String(m.t || 0) + ':' + index).digest('hex')),
+        };
+      }).catch(() => {});
+    } catch { /* 포집 오류는 메일 요약이나 커서에 반영하지 않는다. */ }
+  }
 }
 
 /**
@@ -1072,6 +1095,7 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
         const 갈래 = L0메일선분류(고른);
         let 검토 = 갈래.needsReview;
         for (const m of 갈래.routine) L0일상.add(m);
+        L0메일포집(고른, L0일상);
         if (검토.length) {
           // L1은 본 요약 예산을 깎지 않게 남은 요약 시간에서 30초를 남기고 최대 15초만 쓴다(30초 미만이면 건너뛴다).
           const L1예산 = Math.min(15_000, Math.max(0, 요약마감 - 시계() - 30_000));

@@ -450,16 +450,16 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   할것.sort((a, b) => a.차례 - b.차례 || a.날 - b.날);
   const 기록 = (key, 제목, 값) => {
     판정.items[key] = { title: 제목, ...값, by: 값.by || '카본', checkedAt: new Date(지금).toISOString() };
+    if (값.by === 'L0규칙') return; // L0바로기록에서 확정된 한 건만 따로 포집한다.
     try {
       require('./고유학습포집.js').capturePrivateDecision(() => {
         if (!값.제한 && 값.공고?.조기마감 !== true) return null;
-        const l0 = 값.by === 'L0규칙';
         const passed = 값.status === '됨' || 값.status === '가능';
         const category = 값.제한?.학생만 ? 슬롯토큰.학생만 : 값.제한?.직장인만 ? 슬롯토큰.직장인만
           : 값.제한?.단체만 ? 슬롯토큰.단체만 : 값.공고?.유료툴필수 ? 슬롯토큰.유료툴필수 : 값.제한?.누구나 ? 슬롯토큰.누구나 : 'other';
         return {
           source: 'contest_eligibility', businessUnit: 'CONTENTS', taskSignature: 'motif.contest_elig.verdict',
-          executionLayer: l0 ? 'L0_CODE' : 'L2_SYSTEM2_LLM', provider: l0 ? 'l0-contest-rule' : 'carbon-contest-elig',
+          executionLayer: 'L2_SYSTEM2_LLM', provider: 'carbon-contest-elig',
           seed: 'contest_elig:' + key, stateSnapshot: { category, enforce: Boolean(값.공고?.조기마감) },
           candidateActions: 자격선택지, chosenAction: { verdict: passed ? 'eligible' : 값.status === '안 됨' ? 'ineligible' : 'needs_review' },
         };
@@ -530,6 +530,22 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
       ...(원문전체 && 원문전체.length > text.length ? { fullText: 원문전체 } : {}), ...(이은글.length > text.length ? { trimmed: true } : {}) };
   }
 
+  const shadow = { matched: 0, mismatched: 0 };
+  async function 고유대조(task, features, verdict) {
+    try {
+      const 연결 = require('./판단모델연결.js');
+      // 고유 공급자 전용 경로에서 프로세스 내부의 정책팩만 조회한다. 답은 통계에만 쓴다.
+      const 답 = await 연결.tryDecideChoice({
+        provider: 'synk-sovereign', dataClass: 연결.SENSITIVE, allowPaid: false, timeoutMs: 150, env,
+        sovereignState: { task, ...features }, instructions: task, choices: 자격선택지,
+      });
+      if (답?.ok && 답.provider === 'synk-sovereign' && 자격선택지.includes(답.choice)) {
+        if (답.choice === verdict) shadow.matched++;
+        else shadow.mismatched++;
+      }
+    } catch { /* 규칙을 못 읽어도 본 판정은 그대로 둔다. */ }
+  }
+
   /**
    * L0으로 자격이 확정된 공고는 카본에 묻지 않고 바로 적는다 → 적었으면 true. 운영 조건(조기 마감 · 현장 · 유료 · 서명)이 걸릴 낱말이나
    * L0이 채우지 못하는 운영 메타(확인 전화 · 서명 · 날인 · 방문 · 현장 · 마감 · 문의)의 단서가 보이거나
@@ -552,8 +568,27 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     const l0 = L0자격선추출(job.text);
     if (!l0.확신 || !l0.quote || !job.text.normalize('NFKC').replace(/\s+/g, ' ').includes(l0.quote.replace(/\s+/g, ' '))) return false;
     const 공고 = { 마감: '', 현장참석: false, 확인전화: false, 서명날인: false, 작품수상한: null, 상금합계만원: null, 주최종류: '모름', L0: true };
-    기록(job.key, job.제목, { ...판정하기(l0.제한, 조건, 공고), quote: l0.quote, url: job.url, 제한: l0.제한, 공고, by: 'L0규칙' });
+    const 판 = 판정하기(l0.제한, 조건, 공고);
+    기록(job.key, job.제목, { ...판, quote: l0.quote, url: job.url, 제한: l0.제한, 공고, by: 'L0규칙' });
     판정저장(folder, 판정);
+    try {
+      require('./고유학습포집.js').capturePrivateDecision(() => {
+        const verdict = { '됨': 'eligible', '안 됨': 'ineligible', '확인 필요': 'needs_review' }[판.status];
+        if (!자격선택지.includes(verdict)) return null;
+        const taskSignature = 'motif.contest_elig.verdict';
+        const stateSnapshot = {
+          category: l0.제한.학생만 ? 슬롯토큰.학생만 : l0.제한.누구나 ? 슬롯토큰.누구나 : 'other',
+          urgent: Boolean(공고.조기마감),
+          enforce: Number.isInteger(l0.제한.최소나이) || Number.isInteger(l0.제한.최대나이),
+        };
+        void 고유대조(taskSignature, stateSnapshot, verdict);
+        return {
+          source: 'contest_l0_eligibility', businessUnit: 'CONTENTS', taskSignature,
+          executionLayer: 'L0_CODE', provider: 'internal-contest-l0',
+          stateSnapshot, candidateActions: 자격선택지, chosenAction: { verdict }, seed: 'contest_l0:' + job.key,
+        };
+      }, spoolDir).catch(() => {});
+    } catch { /* 포집 모듈이 없는 이전 판도 판정은 유지한다. */ }
     L0수++;
     return true;
   }
@@ -651,7 +686,11 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   }
   if (대기.length && !중단됨) await 묻기(대기.splice(0));
   판정저장(folder, 판정);
-  return { due: 할것.length, checked: 본수, asked: 물음, ...(L0수 && { l0: L0수 }), ...(대조.보조 + 대조.미사용 && { l1: 대조 }), ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
+  // 메모리 대조의 마이크로태스크만 마칠 기회를 준다. 응답이 없는 진단을 기다리며 잠금을 쥐지 않는다.
+  if (L0수) await new Promise(resolve => setImmediate(resolve));
+  return { due: 할것.length, checked: 본수, asked: 물음, ...(L0수 && { l0: L0수 }),
+    ...(shadow.matched + shadow.mismatched && { shadow: { ...shadow } }), ...(대조.보조 + 대조.미사용 && { l1: 대조 }),
+    ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
 }
 
 // ---------- 트랙 3A: L0 자격 선추출 + L1 모호 슬롯 보조(2026-12-12) ----------

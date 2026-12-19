@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import capture from '../tools/lib/고유학습포집.js';
+import { L0L1채점보조 } from '../tools/대표노트채점.mjs';
 import { 코치결정, 채점결정, 같은빠진말, 맞대기, 세기, 합격선 } from '../tools/lib/대표노트비교.mjs';
 import os from 'node:os';
 import { 입력읽기, 은행읽기, 채점할대사, 줄글, 답꼴, 저장소안, 카본요청글, 카본답읽기, 확인글, 섞기, 보고글 } from '../tools/대표노트채점.mjs';
@@ -12,6 +15,65 @@ import { judgeLine, DRAMA_JUDGE_VERSION } from '../tools/lib/드라마판정.mjs
 
 const 뿌리 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const 합성경로 = path.join(뿌리, 'tests/fixtures/대표노트_합성50.jsonl');
+
+test('대표 노트는 합성의 통과와 경계만 줄별로 포집하고 동의 녹음과 출처 미상은 포집하지 않는다', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-coach-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [key, value] of Object.entries({ SYNK_LEARNING_SPOOL_DIR: dir, SYNK_SPOOL_IN_TEST: '1',
+    SYNK_TIER4_TRACE_V1: 'on', SYNK_AGENT_LOOP_V1: 'on' })) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  const spy = t.mock.method(capture, 'capturePrivateDecision');
+  const item = { id: 'private-item', 받아적은글: '비공개 받아쓰기', 초: 3.25 };
+  const spec = { id: 'private-spec', line: '비공개 대사' };
+  const run = (메타, 코치결과 = { sure: true }, s = spec, a = item) =>
+    L0L1채점보조(a, s, {}, { 메타, 코치결과, env: { SYNK_DECISION_MODEL: 'off' } });
+  const baseline = await run(null);
+  assert.equal(baseline.by, 'L0_드라마판정');
+  for (const 메타 of [undefined, {}, { 출처: '미상' }, { 출처: '동의녹음', 동의확인: '확인', 국외처리동의: ['snap'] }]) {
+    assert.deepEqual(await run(메타), baseline);
+    await run(메타, { sure: false });
+  }
+  const synthetic = { 출처: '합성' };
+  await run(synthetic, { status: 'no_speech', sure: true });
+  assert.equal(spy.mock.callCount(), 0);
+  assert.equal((await run(synthetic, { sure: false })).fallback, true);
+  assert.deepEqual(await run(synthetic), baseline);
+  assert.deepEqual(await run(synthetic, { 확신: '높음' }, spec, { ...item, id: 'private-next' }), baseline);
+  assert.deepEqual(await run(synthetic, { sure: true }, spec, { ...item, id: null, 줄번호: 7 }), baseline);
+  for (const 받아적은글 of [item.받아적은글, '비공개 다른 줄']) {
+    await run(synthetic, { sure: false }, spec, { ...item, id: null, 받아적은글 });
+  }
+  await capture.flushLearningCaptures();
+  const rows = fs.readdirSync(dir).filter(f => f.endsWith('.jsonl')).flatMap(f =>
+    fs.readFileSync(path.join(dir, f), 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+  assert.equal(rows.length, 6);
+  assert.equal(new Set(rows.map(r => r.trace_id)).size, 6);
+  assert.equal(rows.filter(r => r.chosenAction.verdict === 'needs_fix').length, 3);
+  assert.doesNotMatch(JSON.stringify(rows), /private|비공개|받아쓰기|"초"/);
+  for (const row of rows) {
+    assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.executionLayer, row.provider],
+      ['coach_note_l0', 'ACADEMY', 'fluency.coach_note.verdict', 'L0_CODE', 'internal-coach-l0']);
+    const passed = row.chosenAction.verdict === 'pass';
+    assert.deepEqual(row.stateSnapshot, { lang: 'ko', category: 'quality', passed });
+    assert.deepEqual(row.candidateActions, ['pass', 'needs_fix']);
+    assert.deepEqual(row.chosenAction, { verdict: passed ? 'pass' : 'needs_fix' });
+  }
+  const sha = s => createHash('sha256').update(s).digest('hex');
+  for (const passed of [true, false]) {
+    const group = rows.filter(r => r.stateSnapshot.passed === passed);
+    const [r] = group;
+    const payload = { t: r.taskSignature, l: r.executionLayer, p: r.provider, s: r.stateSnapshot, c: r.candidateActions, a: r.chosenAction };
+    const ids = passed ? [item.id, 'private-next', 7] : [item.id,
+      ...[item.받아적은글, '비공개 다른 줄'].map(text => sha(text + ':' + item.초).slice(0, 12))];
+    const keys = ids.map(k => sha('coach_l0:' + spec.id + ':' + k + ':p=' + sha(JSON.stringify(payload)).slice(0, 16)));
+    assert.deepEqual(group.map(row => row.seed).sort(), keys.sort());
+  }
+  spy.mock.mockImplementation(async () => { throw Error('spool offline'); });
+  assert.deepEqual(await run(synthetic), baseline);
+});
 
 test('코치결정 — 소리 관문은 세지 않는 관문, 통과는 노트 없음, 노트는 한국어 갈래로', async () => {
   assert.deepEqual(코치결정({ status: 'no_speech', verdict: null, note: null }).갈래, '관문');

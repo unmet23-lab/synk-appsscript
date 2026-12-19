@@ -18,13 +18,14 @@ function temp(t) {
   return dir;
 }
 
-function policy(req, label) {
+function policy(req, label, featureSchemaVersion) {
   const { task } = req.sovereignState;
   const key = bridge.sovereignInput(task, req.sovereignState, 'choice', req.choices);
   assert.ok(key);
   const prefix = bridge.sovereignPrefixOf(task);
   const sovereignPack = { schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE', promotable: true,
     rules: [{ ...key, label, outcome: 'GRADUATED', promotable: true }] };
+  if (featureSchemaVersion !== undefined) sovereignPack.featureSchemaVersion = featureSchemaVersion;
   const sovereignManifest = { schema: 'synk-sovereign-manifest/v1', syncedAt: req.nowMs ?? Date.now(), models: [{
     task_role: prefix, role: key.engine, engine_family: bridge.sovereignFamilies[prefix], model_id: 'fixture',
     artifact_sha256: sha256Hex(JSON.stringify(sovereignPack)), effective_retrain_due_at: null,
@@ -71,12 +72,15 @@ test('게시 관문은 고유 판정과 관계없이 걸린 항목과 기존 판
 test('게시 판정 전용 규칙이 없으면 주간 증류의 자체 검사 특징만 대조하고 걸림을 유지한다', async t => {
   const original = bridge.tryDecideChoice;
   const calls = [];
+  let version;
   t.mock.method(bridge, 'tryDecideChoice', req => {
     if (req.sovereignState.task !== 'taste.final_check.verdict') return { ok: false };
     calls.push(req);
-    return original({ ...req, ...policy(req, 'pass') });
+    return original({ ...req, ...policy(req, 'pass', version) });
   });
   const fixes = [{ code: 'caption', message: '검사 원문' }];
+  assert.equal(await 게시관문권고(fixes, [{ code: 'audio-audit' }], {}, 3), null);
+  version = 2;
   assert.equal(await 게시관문권고(fixes, [{ code: 'audio-audit' }], {}, 3), 'hold_failed_gate');
   assert.deepEqual(calls[0].sovereignState, {
     task: 'taste.final_check.verdict', category: 'quality', videoCount: 3, defectCount: 1, findingCount: 0, passed: false,

@@ -241,25 +241,53 @@ async function reconcileEncryptedArchives(report, state, apply) {
     archive.recordDriveCoverage(vault, checkedArchives);
   } finally { clearInterval(heartbeat); }
 }
-function requestArchiveTransfer(report, { apply, invoke = null }) {
+function requestArchiveTransfer(report, { apply, invoke = null, runPowerShell = run }) {
   const pendingCodes = new Set(['GIT_ARCHIVE_AWAITING_DRIVE', 'GIT_ARCHIVE_DRIVE_VERIFICATION_NOT_CURRENT', 'GIT_ARCHIVE_DRIVE_FILE_MISMATCH']);
   const pending = report.repositories.some(repo => (repo.refs || []).some(row => row.fallback && !row.fallback.ok && pendingCodes.has(row.fallback.code))) ||
     (report.protectedSources?.files || []).some(row => row.relativePath && row.status === 'awaiting-drive-verification');
   if (!pending) return { status: 'not-needed' };
   try {
     const query = invoke || (() => {
-      const script = '$ErrorActionPreference="Stop"; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $started=$false; ' +
-        '$t=Get-ScheduledTask -TaskName "SYNK Git 암호문 백업" -ErrorAction SilentlyContinue; ' +
-        'if(-not $t){@{status="failed";code="GIT_ARCHIVE_TRANSFER_TASK_MISSING"}|ConvertTo-Json -Compress;exit}; ' +
-        'if(-not $t.Settings.Enabled){@{status="failed";code="GIT_ARCHIVE_TRANSFER_TASK_DISABLED"}|ConvertTo-Json -Compress;exit}; ' +
-        (apply ? 'if($t.State.ToString() -ne "Running"){Start-ScheduledTask -TaskName $t.TaskName; $started=$true; ' +
-          '$t=Get-ScheduledTask -TaskName $t.TaskName}; ' : '') +
-        'if($t.State.ToString() -ne "Running"){@{status="failed";code="GIT_ARCHIVE_TRANSFER_NOT_RUNNING"}|ConvertTo-Json -Compress;exit}; ' +
-        '$i=Get-ScheduledTaskInfo -TaskName $t.TaskName; $age=([DateTime]::Now-$i.LastRunTime).TotalHours; ' +
-        'if($age -lt -0.02 -or $age -gt 6){@{status="failed";code="GIT_ARCHIVE_TRANSFER_OVERDUE"}|ConvertTo-Json -Compress;exit}; ' +
-        '$s="running";if($started){$s="started"}; ' +
-        '@{status=$s;active=$true;enabled=$true;startedAt=$i.LastRunTime.ToUniversalTime().ToString("o")}|ConvertTo-Json -Compress';
-      return JSON.parse(run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20000 }).toString('utf8').replace(/^\uFEFF/, ''));
+      const script = `
+        $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8
+        function FailTransfer($code) {
+          @{status="failed";code=$code} | ConvertTo-Json -Compress
+          exit
+        }
+        $started = $false
+        $completedFast = $false
+        $t = Get-ScheduledTask -TaskName "SYNK Git 암호문 백업" -ErrorAction SilentlyContinue
+        if (-not $t) { FailTransfer "GIT_ARCHIVE_TRANSFER_TASK_MISSING" }
+        if (-not $t.Settings.Enabled) { FailTransfer "GIT_ARCHIVE_TRANSFER_TASK_DISABLED" }
+        $i = Get-ScheduledTaskInfo -TaskName $t.TaskName
+        $running = $t.State.ToString() -eq "Running"
+        ${apply ? `if (-not $running) {
+          $prevRunTime = $i.LastRunTime
+          $before = [DateTime]::Now
+          Start-ScheduledTask -TaskName $t.TaskName
+          $started = $true
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          for ($n = 0; $n -lt 20 -and $timer.ElapsedMilliseconds -lt 5000; $n++) {
+            Start-Sleep -Milliseconds 250
+            $t = Get-ScheduledTask -TaskName $t.TaskName
+            if (-not $t.Settings.Enabled) { FailTransfer "GIT_ARCHIVE_TRANSFER_TASK_DISABLED" }
+            $i = Get-ScheduledTaskInfo -TaskName $t.TaskName
+            $running = $t.State.ToString() -eq "Running"
+            $completedFast = $started -and $t.State.ToString() -eq "Ready" -and
+              $i.LastTaskResult -eq 0 -and $i.LastRunTime -gt $prevRunTime -and $i.LastRunTime -ge $before.AddSeconds(-5)
+            if ($running -or $completedFast) { break }
+          }
+        }` : ''}
+        if (-not $running -and -not $completedFast) { FailTransfer "GIT_ARCHIVE_TRANSFER_NOT_RUNNING" }
+        $age = ([DateTime]::Now - $i.LastRunTime).TotalHours
+        if ($age -lt -0.02 -or $age -gt 6) { FailTransfer "GIT_ARCHIVE_TRANSFER_OVERDUE" }
+        $result = @{status="running";active=$true;enabled=$true;startedAt=$i.LastRunTime.ToUniversalTime().ToString("o")}
+        if ($started) { $result.status = "started" }
+        if ($completedFast) { $result.completedFast = $true }
+        $result | ConvertTo-Json -Compress`;
+      return JSON.parse(runPowerShell('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+        { timeout: 35000 }).toString('utf8').replace(/^\uFEFF/, ''));
     });
     const result = query({ apply });
     if (!['started', 'running', 'failed'].includes(result.status) ||

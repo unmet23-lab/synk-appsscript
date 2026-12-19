@@ -435,7 +435,7 @@ test('경로 인자를 빼도 공모 판정과 수동 제외, 게시 성과가 �
   });
   assert.equal(flushed, 1);
   assert.equal(checked.l0, 1);
-  assert.equal(rows()[0].provider, 'l0-contest-rule');
+  assert.equal(rows()[0].provider, 'internal-contest-l0');
   const manual = contest.수동제외(root, '가상공모대회', '직접 제외');
   assert.equal(manual.by, '수동');
   await manual;
@@ -443,7 +443,7 @@ test('경로 인자를 빼도 공모 판정과 수동 제외, 게시 성과가 �
   assert.equal((await contest.자격확인(path.join(root, 'absent'), [])).checked, 0);
   assert.equal(flushed, 3);
   await perf.성과보상포집({ kind: '판정', post: 'yt:id', point: '72h', multiple: { value: 2 }, platform: 'youtube', format: 'youtube-shorts' });
-  assert.deepEqual(rows().map(r => r.source).sort(), ['contest_eligibility', 'contest_manual_exclude', 'post_perf']);
+  assert.deepEqual(rows().map(r => r.source).sort(), ['contest_l0_eligibility', 'contest_manual_exclude', 'post_perf']);
   assert.doesNotMatch(JSON.stringify(rows()), /가상공모대회|직접 제외|private\.example/);
 });
 

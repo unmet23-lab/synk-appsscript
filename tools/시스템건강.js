@@ -16,6 +16,7 @@ const 뿌리기본 = path.resolve(__dirname, '..');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 자기관문 = require('./lib/자기개선관문.js');
 const 낡은곳 = require('./낡은곳.js');
+const bridge = require('./lib/cortex-native-bridge.cjs');
 const 흠장부 = require('./흠장부.js');
 const 고르심 = require('./고르심장부.js');
 const 관문cli = require('./관문대조.js');
@@ -160,9 +161,8 @@ function 문구군살찾기(저장소, 기준날, 트리 = null) {
     트리집합 = 트리.트리집합;
     트리폴더집합 = 트리.트리폴더집합 instanceof Set ? 트리.트리폴더집합 : null;
   } else {
-    try {
-      트리집합 = new Set(execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 }).split(/\r?\n/).filter(Boolean));
-    } catch { 트리집합 = null; }
+    const 목록 = 추적파일목록(저장소);
+    if (목록) 트리집합 = new Set(목록);
   }
 
   for (const rel of 다이어트대상들(저장소)) {
@@ -246,6 +246,16 @@ function blob해시일괄(저장소, rels, { 실행 = execFileSync } = {}) {
   return 결과;
 }
 
+function 추적파일목록(저장소) {
+  const native = bridge.repoInventory(저장소, { includeUntracked: false, timeoutMs: 30_000 });
+  if (native) return native.tracked;
+  try {
+    return execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], {
+      cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 64 << 20,
+    }).split(/\r?\n/).filter(Boolean);
+  } catch { return null; }
+}
+
 function 지침측정(저장소, 기준날) {
   const 문서들 = 핵심문서들(저장소).map((p) => 문서재기(저장소, p));
   const 비만문서 = 문서들.filter((d) => d.비만);
@@ -271,25 +281,25 @@ function 지침측정(저장소, 기준날) {
   let 읽히는해시 = null;
   let 트리해시 = null;
   let 대상읽힘 = null;
-  // git ls-files는 여기서 한 번만 읽고 문구군살찾기 · 낡은곳.전체점검이 같은 목록과 폴더 집합을 쓴다
-  let 파일목록 = null;
+  // 문구군살찾기와 낡은곳.전체점검이 같은 목록과 폴더 집합을 쓴다.
+  const 파일목록 = 추적파일목록(저장소);
   let 트리 = null;
   const 허용대상들 = 다이어트대상들(저장소);
-  try {
-    파일목록 = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000, maxBuffer: 64 << 20 })
-      .split(/\r?\n/).filter(Boolean);
-    트리 = { 트리집합: new Set(파일목록), 트리폴더집합: 자기관문.트리폴더집합만들기(파일목록) };
-    const 지도글 = fs.existsSync(path.join(저장소, 'docs', '문서_지도.md'))
-      ? fs.readFileSync(path.join(저장소, 'docs', '문서_지도.md'), 'utf8')
-      : '';
-    const 읽는목록 = 낡은곳.읽히는문서들(파일목록, 지도글);
-    const 읽는집합 = new Set(읽는목록);
-    읽히는해시 = 짧은해시(읽는목록.join('\n'));
-    대상읽힘 = Object.fromEntries(허용대상들.map((p) => [p, 읽는집합.has(p)]));
-    트리해시 = 짧은해시([...파일목록].sort().join('\n'));
-  } catch {
-    읽히는해시 = null;
-    트리해시 = null;
+  if (파일목록) {
+    try {
+      트리 = { 트리집합: new Set(파일목록), 트리폴더집합: 자기관문.트리폴더집합만들기(파일목록) };
+      const 지도글 = fs.existsSync(path.join(저장소, 'docs', '문서_지도.md'))
+        ? fs.readFileSync(path.join(저장소, 'docs', '문서_지도.md'), 'utf8')
+        : '';
+      const 읽는목록 = 낡은곳.읽히는문서들(파일목록, 지도글);
+      const 읽는집합 = new Set(읽는목록);
+      읽히는해시 = 짧은해시(읽는목록.join('\n'));
+      대상읽힘 = Object.fromEntries(허용대상들.map((p) => [p, 읽는집합.has(p)]));
+      트리해시 = 짧은해시([...파일목록].sort().join('\n'));
+    } catch {
+      읽히는해시 = null;
+      트리해시 = null;
+    }
   }
 
   const 문서해시 = blob해시일괄(저장소, 허용대상들);

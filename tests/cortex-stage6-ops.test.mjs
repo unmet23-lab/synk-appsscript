@@ -487,7 +487,8 @@ test('은퇴 진단은 보관 전 만료와 현재 누락을 구분하고 활성
   assert.deepEqual([result.decision, exitFor(result), result.reviewOnly], ['HOLD', 1, true]);
   assert.deepEqual(result.retainActiveTables, [targets[6]]);
   assert.deepEqual(result.diagnostics.retiredNonZeroReads, [
-    { table: targets[0], reads: 3, writes: 0 }, { table: targets[2], reads: 1, writes: 0 },
+    { table: targets[0], reads: 3, writes: 0, seqScanDelta: null, idxScanDelta: null, readPattern: 'none' },
+    { table: targets[2], reads: 1, writes: 0, seqScanDelta: null, idxScanDelta: null, readPattern: 'none' },
   ]);
   assert.deepEqual([result.log.gaps, result.log.restored], [1, 1]);
   assert.deepEqual(result.diagnostics.logExpiredGaps, {

@@ -25,6 +25,8 @@ export const statusSql = `with sample as (
              extract(epoch from (d.checked_at - w.started_at)) / 3600 as elapsed_hours,
              d.track_counts_on,
              (w.db_stats_reset_at_start is not distinct from d.stats_reset) as stats_reset_valid,
+             coalesce(s.seq_scan, 0) - w.baseline_seq_scan as seq_scan_delta,
+             coalesce(s.idx_scan, 0) - w.baseline_idx_scan as idx_scan_delta,
              (coalesce(s.seq_scan, 0) - w.baseline_seq_scan)
                + (coalesce(s.idx_scan, 0) - w.baseline_idx_scan) as read_delta,
              (coalesce(s.n_tup_ins, 0) - w.baseline_tup_ins)
@@ -102,7 +104,7 @@ async function inspectLogs(logs, start, end, archivedWindows) {
   const report = { windows: 0, gaps: 0, pending: 0, errors: 0, denied: 0, quietHours: 0, restored: 0 };
   const archive = archivedWindows.map(logReceipt).sort((a, b) => a.from - b.from);
   const firstReceipt = archive.find(w => w.from < end)?.from;
-  let expired = 0;
+  let expired = 0, cleanStreakHours = 0;
   for (let i = Math.floor(start / HOUR) * HOUR; i < end; i += DAY) {
     const until = Math.min(i + DAY, end);
     report.windows++;
@@ -112,25 +114,41 @@ async function inspectLogs(logs, start, end, archivedWindows) {
     const saved = archivedLog(archive, i, until);
     // 전체를 복원하기 부족한 영수증이라도 이미 확인한 오류를 지울 수 없다.
     const overlap = archive.filter(w => w.to > i && w.from < until);
-    report.errors += Math.max(r.errors, overlap.reduce((n, w) => n + w.errors, 0));
-    report.denied += Math.max(r.denied, overlap.reduce((n, w) => n + w.denied, 0));
-    if (r.hours === Math.ceil(hours)) continue;
-    // 24시간 밖의 잘린 조회를 유휴 시간으로 처리하면 보존 만료가 가려진다.
-    if (i < end - DAY && saved && (r.hours > 0 || r.events === 0)) {
-      report.restored++;
-      report.quietHours += Math.ceil(hours) - saved.hours;
-    } else if (r.hours > 0 && i >= end - DAY) {
-      report.quietHours += Math.ceil(hours) - r.hours;
-    } else if (!r.hours && !Number.isInteger(hours) && Math.floor(hours) === 0) report.pending++;
-    else {
-      report.gaps++;
-      // 첫 보관 시각을 입증할 수 없는 공백이나 보관 시작 뒤 누락은 만료로 단정하지 않는다.
-      if (i < end - DAY && i < firstReceipt) expired++;
+    const windowErrors = Math.max(r.errors, overlap.reduce((n, w) => n + w.errors, 0));
+    const windowDenied = Math.max(r.denied, overlap.reduce((n, w) => n + w.denied, 0));
+    report.errors += windowErrors;
+    report.denied += windowDenied;
+    let hasGap = false, isPending = false;
+    if (r.hours !== Math.ceil(hours)) {
+      // 24시간 밖의 잘린 조회를 유휴 시간으로 처리하면 보존 만료가 가려진다.
+      if (i < end - DAY && saved && (r.hours > 0 || r.events === 0)) {
+        report.restored++;
+        report.quietHours += Math.ceil(hours) - saved.hours;
+      } else if (r.hours > 0 && i >= end - DAY) {
+        report.quietHours += Math.ceil(hours) - r.hours;
+      } else if (!r.hours && hours < 1) {
+        isPending = true;
+        report.pending++;
+      } else {
+        hasGap = true;
+        report.gaps++;
+        // 첫 보관 시각을 입증할 수 없는 공백이나 보관 시작 뒤 누락은 만료로 단정하지 않는다.
+        // 첫 영수증이 창 중간에 시작했다면 그 이후부터 끝까지의 보관 기록도 빠짐없이 있어야 한다.
+        if (i < end - DAY && i < firstReceipt &&
+            (until <= firstReceipt || archivedLog(archive, firstReceipt, until))) expired++;
+      }
     }
+    if (!hasGap && !isPending && windowErrors === 0 && windowDenied === 0) cleanStreakHours += Math.floor(hours);
+    else cleanStreakHours = 0;
   }
   const active = report.gaps - expired;
-  return { report, logExpiredGaps: { hasGaps: report.gaps > 0, expired, active,
-    reason: active ? 'ACTIVE_LOG_GAPS' : expired ? 'PRE_ARCHIVER_RETENTION_EXPIRED' : null } };
+  const logExpiredGaps = { hasGaps: report.gaps > 0, expired, active,
+    reason: active ? 'ACTIVE_LOG_GAPS' : expired ? 'PRE_ARCHIVER_RETENTION_EXPIRED' : null };
+  report.verifiedCleanHours = cleanStreakHours;
+  report.rolling168hVerified = report.windows > 0 && logExpiredGaps.active === 0 &&
+    logExpiredGaps.reason === 'PRE_ARCHIVER_RETENTION_EXPIRED' && report.pending === 0 &&
+    report.errors === 0 && report.denied === 0 && report.verifiedCleanHours >= 168;
+  return { report, logExpiredGaps };
 }
 
 // 독립 수집기가 제공한 UTC 일별 집계만 판독한다. 없는 날은 0회가 아니다.
@@ -195,8 +213,11 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
     const intact = now >= due[i] && active && statsValid && r.non_owner_grant_leaks === 0;
     const ok = r.drop_eligible === true && intact && r.read_delta === 0 && r.write_delta === 0;
     const isConditional = conditionalTargets.includes(r.table_reg);
+    const seqScanDelta = r.seq_scan_delta ?? null, idxScanDelta = r.idx_scan_delta ?? null;
+    const readPattern = idxScanDelta > 0 ? 'idx_scan_detected' : seqScanDelta > 0 ? 'seq_scan_only' : 'none';
     return {
       table: r.table_reg, reads: r.read_delta, writes: r.write_delta, grants: r.non_owner_grant_leaks,
+      seqScanDelta, idxScanDelta, readPattern,
       group: retiredTargets.includes(r.table_reg) ? 'retired_genie_town' : 'conditional_drive_sync',
       statsValid, active, due: r.due_at, ok,
       retainedActive: isConditional && !ok && intact && count(r.read_delta) && count(r.write_delta),
@@ -204,7 +225,8 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
   });
   const { report: log, logExpiredGaps } = await inspectLogs(logs, Math.min(...times), now, archivedWindows);
   const fallbacks = fallbackStatus(evidence, now);
-  const logsClear = log.windows > 0 && log.gaps === 0 && log.pending === 0 && log.errors === 0 && log.denied === 0;
+  const logsClear = (log.windows > 0 && log.gaps === 0 && log.pending === 0 && log.errors === 0 && log.denied === 0)
+    || log.rolling168hVerified === true;
   const database = status.all_drop_eligible === true && tables.every(x => x.ok) && logsClear;
   const retiredDatabase = logsClear && tables.every(x => x.ok || x.retainedActive);
   const dropEligibleTables = tables.filter(x => x.ok).map(x => x.table);
@@ -216,7 +238,8 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
     decision: (database || retiredDatabase) && usageClear && !walStillImported ? 'REVIEW' : 'HOLD' };
   report.diagnostics = {
     retiredNonZeroReads: tables.filter(x => retiredTargets.includes(x.table) && x.reads > 0)
-      .map(({ table, reads, writes }) => ({ table, reads, writes })),
+      .map(({ table, reads, writes, seqScanDelta, idxScanDelta, readPattern }) =>
+        ({ table, reads, writes, seqScanDelta, idxScanDelta, readPattern })),
     logExpiredGaps,
     fallbackBlockers: fallbackBlockers(fallbacks, evidence, now),
   };
@@ -238,9 +261,12 @@ export function parseEvidence(input) {
   return { evidence: data.evidence, logWindows: data.logWindows.map(logReceipt) };
 }
 
-export function readEvidence(file = evidenceFile, optional = false) {
-  try { return parseEvidence(JSON.parse(fs.readFileSync(file, 'utf8'))); }
-  catch (e) {
+export function readEvidence(file = evidenceFile, optional = false, { preserve = false } = {}) {
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const parsed = parseEvidence(data);
+    return preserve && !Array.isArray(data) ? data : parsed;
+  } catch (e) {
     if (optional && e.code === 'ENOENT') return { evidence: [], logWindows: [] };
     throw Error('TIER4_EVIDENCE_INVALID');
   }

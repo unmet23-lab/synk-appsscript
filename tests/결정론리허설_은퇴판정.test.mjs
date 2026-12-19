@@ -9,13 +9,16 @@ import wal from '../tools/worker-loop/wal-bridge.cjs';
 import acl from '../tools/worker-loop/win32-acl.cjs';
 import model from '../tools/lib/판단모델.js';
 import decision from '../tools/lib/판단모델연결.js';
+import { ALLOWED_TASK_SIGNATURES } from '../tools/고유엔진주간증류.mjs';
+import { SELF_SOURCES } from '../tools/고유엔진증류팩.mjs';
+import capture from '../tools/lib/고유학습포집.js';
 import { collectLedgerSnapshot } from '../tools/원장스크럽검증.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { example, INTERNAL_L2_RULE_PROVIDERS, INTERNAL_L0_RULE_PROVIDERS, INTERNAL_DELAYED_REWARD_PROVIDERS,
   multiEngineExtractionSql, rehearseMultiEngine, runMultiEngineRehearsal,
   publishSovereignArtifacts, evaluateSovereignPack } from '../tools/결정론리허설.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
-import { fallbackStatus, sources } from '../tools/은퇴판정.mjs';
+import { fallbackStatus, sources, retirement, statusSql, targets } from '../tools/은퇴판정.mjs';
 
 test('ACL 도우미는 WAL 폴백 없이 실행되고 PowerShell 일시 오류만 다시 탐지한다', async () => {
   for (const key of Object.keys(acl)) assert.equal(wal[key], acl[key], key);
@@ -61,6 +64,70 @@ const samples = [
 const many = (row, n = 100) => Array.from({ length: n }, (_, i) => ({ ...row, epoch: i + 1 }));
 const all = () => rehearseMultiEngine(samples.flatMap(s => many(s)));
 const nowMs = Date.parse('2026-12-15T00:00:00Z');
+
+async function watchReport({ cleanHours = 168, active = false, incident, pending = false, scans = [], firstHours } = {}) {
+  const hour = 3600000, day = 24 * hour, start = nowMs;
+  const end = start + day + cleanHours * hour + (pending ? hour / 2 : 0);
+  const iso = t => new Date(t).toISOString();
+  const evidence = sources.flatMap(source => Array.from({ length: 14 }, (_, i) => ({
+    source, date: iso(end - (i + 1) * day).slice(0, 10), native: 2, fallback: 0, coveredSeconds: 86400,
+  })));
+  const tables = targets.map((table_reg, i) => ({
+    table_reg, started_at: iso(start), due_at: iso(start + 7 * day), read_delta: 0, write_delta: 0,
+    non_owner_grant_leaks: 0, quarantine_active: true, stats_reset_valid: true, track_counts_on: true,
+    drop_eligible: true, ...scans[i],
+  }));
+  const query = async () => [{ status: { checked_at: iso(end), tables, all_drop_eligible: true } }];
+  const logs = async (_, from, to) => {
+    const missing = from === start || from === start + day || (pending && to === end);
+    const hours = missing ? 0 : Math.ceil((to - from) / hour);
+    return { events: hours, hours, errors: 0, denied: 0 };
+  };
+  const receipt = { from: start + day, to: start + 2 * day, events: 24, hours: 24, errors: 0, denied: 0 };
+  if (incident) receipt[incident] = 1;
+  const archive = active ? [{ ...receipt, from: start - day, to: start }, receipt] : [receipt];
+  if (firstHours) archive.unshift({ ...receipt, from: start + hour, to: start + (1 + firstHours) * hour, hours: firstHours });
+  return retirement({ query, logs }, evidence, () => false, archive);
+}
+
+test('보관 시작 전 만료만 남으면 끝까지 연속 무사고 168시간부터 별도 검토할 수 있다', async () => {
+  const ready = await watchReport();
+  assert.equal(ready.log.restored, 1);
+  assert.equal(ready.diagnostics.logExpiredGaps.reason, 'PRE_ARCHIVER_RETENTION_EXPIRED');
+  assert.deepEqual([ready.log.verifiedCleanHours, ready.log.rolling168hVerified, ready.database, ready.decision],
+    [168, true, true, 'REVIEW']);
+  for (const cleanHours of [167, 167.99]) {
+    const short = await watchReport({ cleanHours });
+    assert.deepEqual([short.log.verifiedCleanHours, short.log.rolling168hVerified, short.decision], [167, false, 'HOLD']);
+  }
+  const active = await watchReport({ active: true });
+  assert.equal(active.diagnostics.logExpiredGaps.active, 1);
+  assert.deepEqual([active.log.verifiedCleanHours, active.log.rolling168hVerified, active.decision], [168, false, 'HOLD']);
+  assert.equal((await watchReport({ firstHours: 23 })).decision, 'REVIEW');
+  assert.equal((await watchReport({ firstHours: 22 })).decision, 'HOLD');
+  const pending = await watchReport({ pending: true });
+  assert.deepEqual([pending.log.pending, pending.log.verifiedCleanHours, pending.decision], [1, 0, 'HOLD']);
+  for (const incident of ['errors', 'denied']) {
+    const r = await watchReport({ cleanHours: 192, incident });
+    assert.deepEqual([r.log[incident], r.log.verifiedCleanHours, r.log.rolling168hVerified, r.decision], [1, 168, false, 'HOLD']);
+  }
+});
+
+test('순차 읽기만 있어도 은퇴를 보류하고 인덱스 읽기와 기존 통계의 누락을 구분한다', async () => {
+  for (const key of ['seq_scan', 'idx_scan']) assert.ok(statusSql.includes(`coalesce(s.${key}, 0) - w.baseline_${key} as ${key}_delta`));
+  assert.match(statusSql, /o\.read_delta = 0 and o\.write_delta = 0/);
+  const seq = { read_delta: 4, seq_scan_delta: 4, idx_scan_delta: 0 };
+  const r = await watchReport({ scans: [seq] });
+  assert.deepEqual([r.tables[0].ok, r.database, r.retiredDatabase, r.decision], [false, false, false, 'HOLD']);
+  const mixed = await watchReport({ scans: [seq, { read_delta: 3, seq_scan_delta: 1, idx_scan_delta: 2 }, { read_delta: 1 }] });
+  assert.deepEqual(mixed.diagnostics.retiredNonZeroReads, [
+    { table: targets[0], reads: 4, writes: 0, seqScanDelta: 4, idxScanDelta: 0, readPattern: 'seq_scan_only' },
+    { table: targets[1], reads: 3, writes: 0, seqScanDelta: 1, idxScanDelta: 2, readPattern: 'idx_scan_detected' },
+    { table: targets[2], reads: 1, writes: 0, seqScanDelta: null, idxScanDelta: null, readPattern: 'none' },
+  ]);
+  assert.equal(mixed.tables[1].readPattern, 'idx_scan_detected');
+});
+
 function paths(t) {
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-graduation-'));
   t.after(() => fs.rmSync(homeDir, { recursive: true, force: true }));
@@ -270,10 +337,11 @@ test('사람 검증이 없는 L2는 내부 공급자 두 곳만 허용하고 외
   }
 });
 
-test('L0는 관문 8종과 자체 보상 4종만 허용하고 사람 수정과 사용자 연결 보상을 먼저 검사한다', t => {
+test('L0는 규칙 12종과 자체 보상 4종만 허용하고 사람 수정과 사용자 연결 보상을 먼저 검사한다', t => {
   assert.ok(Object.isFrozen(INTERNAL_L0_RULE_PROVIDERS) && Object.isFrozen(INTERNAL_DELAYED_REWARD_PROVIDERS));
   assert.deepEqual(INTERNAL_L0_RULE_PROVIDERS, ['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
-    'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate']);
+    'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate',
+    'internal-contest-l0', 'internal-collect-l0', 'internal-mail-l0', 'internal-coach-l0']);
   assert.deepEqual(INTERNAL_DELAYED_REWARD_PROVIDERS, ['internal-post-perf', 'internal-comment-outcome',
     'internal-locale-publish', 'internal-tip-outcome']);
   const query = extractionFixture(t);
@@ -285,7 +353,9 @@ test('L0는 관문 8종과 자체 보상 4종만 허용하고 사람 수정과 �
     assert.equal(query(row)?.source, source, row.provider);
     assert.equal(rehearseMultiEngine([{ ...row, epoch: 1 }]).eligible, Number(!!source), row.provider);
   };
-  for (const provider of INTERNAL_L0_RULE_PROVIDERS) check({ ...rule, provider }, 'internal_rule');
+  for (const provider of INTERNAL_L0_RULE_PROVIDERS) {
+    check({ ...rule, provider }, provider.endsWith('-l0') ? undefined : 'internal_rule');
+  }
   check({ ...rule, reward_count: 2 }, 'internal_rule');
   check({ ...rule, reward_count: 2, reward_no_user: 0 }, undefined);
   // 원문 선필터를 통과한 댓글만 L0에 남으므로 같은 특징의 일반 댓글이 분모에서 빠진다.
@@ -294,7 +364,7 @@ test('L0는 관문 8종과 자체 보상 4종만 허용하고 사람 수정과 �
     check({ task: 'fluency.sns_comment.triage', provider: 'internal-comment-rule', execution_layer,
       features: { platform: 'instagram', isChildReply: true }, choices: ['ignore', 'hold_review'], label: 'ignore' }, undefined);
   }
-  for (const provider of ['l0-contest-rule', 'claude-comment-triage', 'gemini-4-carbon',
+  for (const provider of ['l0-contest-rule', 'carbon-contest-elig', 'claude-comment-triage', 'gemini-4-carbon',
     'carbon-blind-eye', 'claude-tip-judge', 'gpt-review', 'opus-blind-eye', 'system2-locale-check', 'synk-sovereign', null]) {
     for (const execution_layer of ['L0_CODE', 'L2_SYSTEM2_LLM']) {
       check({ ...delayed, provider, execution_layer }, undefined);
@@ -337,6 +407,81 @@ test('L0는 관문 8종과 자체 보상 4종만 허용하고 사람 수정과 �
   }
 });
 
+test('네 선판정의 공급자와 업무가 모두 맞는 L0만 SQL과 원시 행에서 자체 규칙으로 인정한다', t => {
+  const query = extractionFixture(t);
+  const thirdParty = ['carbon-contest-elig', 'claude-tip-judge', 'gpt-review', 'gemini-4-carbon', 'snap', 'subq'];
+  for (const provider of thirdParty) {
+    assert.ok(!INTERNAL_L0_RULE_PROVIDERS.includes(provider) && !INTERNAL_L2_RULE_PROVIDERS.includes(provider));
+    assert.ok(!SELF_SOURCES.includes(provider) && !Object.hasOwn(capture.outcomeSources, provider));
+  }
+  for (const [provider, task, features, choices, verdict] of [
+    ['internal-contest-l0', 'motif.contest_elig.verdict', { category: 'anyone', urgent: false, enforce: false },
+      ['eligible', 'ineligible', 'needs_review'], 'eligible'],
+    ['internal-collect-l0', 'motif.collect_judge.verdict', { category: 'contest', urgent: true, structured: false },
+      ['filtered', 'review'], 'filtered'],
+    ['internal-collect-l0', 'motif.collect_judge.verdict', { category: 'contest', urgent: false, structured: false },
+      ['filtered', 'review'], 'review'],
+    ['internal-mail-l0', 'motif.mail_triage.verdict', { category: 'policy', urgent: true, structured: true },
+      ['skip', 'review'], 'review'],
+    ['internal-coach-l0', 'fluency.coach_note.verdict', { lang: 'ko', category: 'quality', passed: true },
+      ['pass', 'needs_fix'], 'pass'],
+    ['internal-coach-l0', 'fluency.coach_note.verdict', { lang: 'ko', category: 'quality', passed: false },
+      ['pass', 'needs_fix'], 'needs_fix'],
+  ]) {
+    assert.ok(ALLOWED_TASK_SIGNATURES.has(task) && INTERNAL_L0_RULE_PROVIDERS.includes(provider));
+    const row = { task, features, choices, chosen_action: { verdict }, execution_layer: 'L0_CODE', provider };
+    const [projected] = query.observations(row);
+    assert.equal(projected.source, 'internal_rule');
+    assert.equal(projected.label, verdict);
+    assert.deepEqual(projected.features, features);
+    const raw = rehearseMultiEngine(many(row));
+    assert.deepEqual(raw, rehearseMultiEngine(many(projected)));
+    assert.equal(raw.graduatedRules[0].engine, task.startsWith('motif.') ? 'SYNK-Motif-Policy-1' : 'SYNK-Fluency-1');
+    for (const bad of [{ execution_layer: 'L2_SYSTEM2_LLM' }, { task: samples[1].task }, { frontier_assimilation_id: 'external' },
+      ...thirdParty.flatMap(provider => ['L2_SYSTEM2_LLM', 'L0_CODE'].map(execution_layer => ({ provider, execution_layer })))]) {
+      const forged = { ...row, ...bad, source: 'internal_rule', epoch: 1 };
+      assert.deepEqual(query.observations(forged), []);
+      assert.equal(rehearseMultiEngine([forged]).eligible, 0);
+    }
+  }
+});
+
+test('최종 검사 54건의 양수 개수는 한 후보로 모이고 특징 버전 2인 팩에서만 존재 구간으로 추론한다', t => {
+  const task = 'taste.final_check.verdict', choices = ['pass', 'minor_defect', 'needs_fix'];
+  const rows = Array.from({ length: 54 }, (_, i) => ({
+    epoch: i + 1, task, execution_layer: 'L0_CODE', provider: 'internal-publish-gate',
+    stateSnapshot: { passed: false, category: 'quality', videoCount: 1, defectCount: [1, 8, 17][i % 3],
+      findingCount: [2, 5, 10, 18][i % 4] },
+    candidateActions: choices, chosenAction: { verdict: 'needs_fix' },
+  }));
+  const result = rehearseMultiEngine(rows);
+  assert.equal(result.canary.length, 1);
+  const [rule] = result.canary;
+  assert.deepEqual([rule.outcome, rule.training, rule.holdout, rule.matches], ['CANDIDATE', 43, 11, 11]);
+  assert.deepEqual(JSON.parse(rule.featureKey), { category: 'quality', passed: false, videoCount: 1, defectCount: 1, findingCount: 1 });
+  const graduated = rehearseMultiEngine(rows, { verifiedByEngine: { 'SYNK-Taste-1': 100 } });
+  const files = paths(t);
+  const { pack } = publishSovereignArtifacts(graduated, files);
+  assert.equal(JSON.parse(fs.readFileSync(files.packPath, 'utf8')).featureSchemaVersion, 2);
+  const state = { task, ...rows[0].stateSnapshot, defectCount: 31, videoCount: 7, findingCount: 104 };
+  const infer = (patch, artifact = pack) => evaluateSovereignPack(artifact, { sovereignState: { ...state, ...patch },
+    questions: { decision: { type: 'choice', criteria: Object.fromEntries(choices.map(c => [c, c])) } } });
+  const { featureSchemaVersion, ...legacy } = pack;
+  assert.equal(featureSchemaVersion, 2);
+  assert.equal(infer({}, legacy), null);
+  for (const version of [1, '2', 3]) assert.equal(infer({}, { ...pack, featureSchemaVersion: version }), null);
+  assert.equal(infer({}).answers.decision.choice, 'needs_fix');
+  for (const key of ['defectCount', 'findingCount', 'videoCount']) {
+    assert.equal(infer({ [key]: 0 }), null);
+    for (const v of [-1, 0.5, 1_000_000, '1']) assert.equal(decision.sovereignInput(task, { [key]: v }, 'choice', choices), null);
+    for (const n of [0, 1, 2, 5, 10, 25, 100]) {
+      const other = decision.sovereignInput('guard.test_weakening.verdict', { [key]: n }, 'choice', choices);
+      assert.equal(JSON.parse(other.featureKey)[key], n);
+    }
+  }
+  assert.equal(JSON.parse(decision.sovereignInput(task, { itemCount: 17 }, 'choice', choices).featureKey).itemCount, 10);
+});
+
 test('게시 전 검사 세 판정은 같은 영상 수에서도 서로 다른 특징으로 충돌 없이 졸업한다', t => {
   const query = extractionFixture(t);
   const task = 'taste.final_check.verdict', choices = ['pass', 'minor_defect', 'needs_fix'];
@@ -376,6 +521,9 @@ test('구형 성과와 플랫폼별 성과가 같은 Taste 매니페스트 한 �
     const state = { task, ...features };
     const questions = { decision: { type: 'choice', criteria: { poor: 'p', fair: 'f', good: 'g' } } };
     assert.equal(evaluateSovereignPack(pack, { state, questions }).answers.decision.choice, expected);
+    const legacy = { ...pack };
+    delete legacy.featureSchemaVersion;
+    assert.equal(evaluateSovereignPack(legacy, { state, questions }).answers.decision.choice, expected);
     const hit = await decision.tryDecideChoice({ ...request(), state, choices, role: 'taste',
       provider: 'synk-sovereign', sovereignManifest: manifest, sovereignPack: pack });
     assert.deepEqual([hit.ok, hit.provider, hit.choice], [true, 'synk-sovereign', expected]);

@@ -4,12 +4,15 @@
 // gpt 줄은 cases/를 읽지 못하므로(단위의 InaccessiblePaths) 조건표와 잘못 거른 예를 묶음에 함께 싣는다.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
 import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날, 하루, 마감칸들 } from './바탕.mjs';
 import { 가리기 } from './가리기.mjs';
 import { 공식근거인가, 전날, 마감인용 } from './거르기.mjs';
 import 판단연결 from '../../lib/판단모델연결.js';
 import {남은판정,부분이름} from './부분판정.mjs';
+
+const require = createRequire(import.meta.url);
 
 export const 묶음크기 = 20;
 export const 판정스키마파일 = path.join(코드자리, '판정스키마.json');
@@ -297,6 +300,22 @@ export async function 운영선판정(batch, options) {
     const {part:분야A,...원문A}=a, {part:분야B,...원문B}=b;
     return isDeepStrictEqual({ ...원문A, id: b.id }, 원문B);
   });
+  // L0에서 남은 카드는 이후 L1의 결론과 무관하게 review다. 운영 중복 대조에서 보류된 카드는 제외한다.
+  const category = 마감칸들.includes(batch.section) ? 'contest' : 'info';
+  function 포집(id, verdict, urgent, structured) {
+    try {
+      require('../../lib/고유학습포집.js').capturePrivateDecision(() => ({
+        source: 'collect_l0_judge', businessUnit: 'SHIFT', taskSignature: 'motif.collect_judge.verdict',
+        executionLayer: 'L0_CODE', provider: 'internal-collect-l0',
+        stateSnapshot: { category, urgent, structured },
+        candidateActions: ['filtered', 'review'], chosenAction: { verdict }, seed: 'collect_l0:' + String(id),
+      })).catch(() => {});
+    } catch { /* 포집 실패는 카드 판정에 영향을 주지 않는다. */ }
+  }
+  for (const r of results) {
+    if (r.by === 'L0' && r.verdict === 'filtered') 포집(r.id, r.verdict, !r.dupOf, Boolean(r.dupOf));
+  }
+  for (const card of remaining) 포집(card.id, 'review', false, false);
   // 공모 조건, 마감, 이전에 사람이 살린 예나 중복 대조가 걸린 원문은 한 줄 적합도 점수로 걸러내지 않는다.
   let provider, reason;
   // 여러 카드는 서로 다른 주소의 같은 글일 수 있다. L1은 중복을 고를 수 없어 한 장일 때만 쓴다.

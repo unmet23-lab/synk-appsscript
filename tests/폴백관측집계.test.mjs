@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import childProcess, { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { companyExport, collectEvidence, coveredSeconds, mergeEvidence, collectLogWindows } from '../tools/폴백관측집계.mjs';
+import { companyExport, collectEvidence, collectPcWalEvidence, coveredSeconds, mergeEvidence, collectLogWindows } from '../tools/폴백관측집계.mjs';
+import telemetry from '../tools/worker-loop/wal-telemetry.cjs';
+import locks from '../tools/worker-loop/wal-lock.cjs';
 import { checkLogs, retirement, readEvidence, sources, targets, retiredTargets, conditionalTargets,
   statusSql, logSql, fallbackStatus } from '../tools/은퇴판정.mjs';
 
@@ -35,6 +37,291 @@ function temp(t) {
   return dir;
 }
 function json(file, value) { fs.writeFileSync(file, JSON.stringify(value)); }
+
+function usage(dir, at, native = 1, fallback = 0) {
+  json(path.join(dir, 'wal-usage-' + date(at) + '.json'),
+    { date: date(at), firstObservedAtMs: at, lastObservedAtMs: at, native, fallback });
+}
+
+test('PC 전원 이력은 자정 직전 상태부터 검증하고 정상 종료와 다음 부팅 사이만 이어 센다', () => {
+  const start = today - day;
+  const sample = row(sources[0], start);
+  const boot = { ts: start - hour, id: 12 }, off = { ts: start + hour + 555, id: 6006 };
+  const restart = { ts: start + 9 * hour + 777, id: 6005 };
+  const calculate = (powerEvents, patch = {}, hasPrevDayUsage = true, at = now) =>
+    telemetry.coveredSecondsWithPower({ ...sample, ...patch }, at, 15 * 3600, { powerEvents, hasPrevDayUsage });
+  const timeline = [restart, off, boot];
+  assert.equal(calculate(timeline), 86400);
+  assert.equal(timeline[0], restart);
+  assert.equal(calculate([{ ts: start - hour, id: 13 }, restart]), 86400);
+  assert.equal(calculate(timeline, {}, true, start + 16 * hour + 999), 16 * 3600);
+  const base = coveredSeconds(sample, now, 15 * 3600);
+  assert.equal(base, 2700);
+  assert.equal(calculate(timeline, {}, false), base);
+  assert.equal(calculate(timeline, { fallback: 1 }), base);
+  assert.equal(calculate(timeline, { native: 0, fallback: 1 }), base);
+  assert.equal(calculate(timeline, { firstObservedAtMs: start + 2 * hour }), base);
+  for (const events of [null, {}, [], [off, restart], [boot, restart], [boot, off], [boot, off, { ...restart, id: 13 }],
+    [boot, { ts: NaN, id: 13 }], [boot, { id: 999, ts: start }], [null], [{ ...boot, id: 6008 }, restart]]) {
+    assert.equal(calculate(events), base);
+  }
+  for (const id of [41, 6008]) {
+    for (const ts of [start, start + hour, today, today + hour]) assert.equal(calculate([...timeline, { ts, id }]), base);
+  }
+  if (process.platform !== 'win32') assert.equal(telemetry.readWindowsPowerEvents({ nowMs: now }), null);
+});
+
+test('Windows 실측 순서에서 사후 장애 보고는 당일만 막고 두 공급자의 정상 재부팅은 이어 센다', () => {
+  const at = time => Date.parse('2026-12-' + time + 'Z');
+  const events = [
+    ['16T01:40:37', 12], ['16T01:40:40', 41], ['16T01:40:56', 6005], ['16T01:40:56', 6008],
+    ['17T01:50:00', 6006], ['17T01:50:07', 13], ['17T01:50:22', 12], ['17T01:50:40', 6005],
+    ['19T00:27:00', 6006], ['19T00:27:08', 13], ['19T00:27:23', 12], ['19T00:27:40', 6005],
+  ].map(([time, id]) => ({ ts: at(time), id }));
+  const measured = at('19T02:00:00'), uptime = (measured - at('19T00:27:23')) / 1000;
+  // 16일도 이전 상태가 있어야 장애 보고 때문에 보정이 거절됐는지 확인할 수 있다.
+  const powerEvents = [{ ts: at('15T23:00:00'), id: 13 }, ...events];
+  const seconds = d => telemetry.coveredSecondsWithPower(row(sources[0], at(d + 'T12:00:00')), measured, uptime,
+    { powerEvents, hasPrevDayUsage: true });
+  assert.equal(seconds(16), telemetry.coveredSeconds(row(sources[0], at('16T12:00:00')), measured, uptime));
+  assert.equal(seconds(17), 86400);
+  assert.equal(seconds(18), 86400);
+  powerEvents.reverse(); // 같은 시각의 6008과 6005가 역순으로 도착해도 같다.
+  assert.equal(seconds(17), 86400);
+});
+
+test('전원 쌍은 다른 공급자끼리 180초까지 한 번만 합치고 자정 뒤 첫 부팅의 지연 보고를 확인한다', () => {
+  const start = today - day, sample = row(sources[0], start);
+  const base = telemetry.coveredSeconds(sample, now, 15 * 3600);
+  const calc = (...entries) => telemetry.coveredSecondsWithPower(sample, now, 15 * 3600,
+    { hasPrevDayUsage: true, powerEvents: entries.map(([id, ts]) => ({ id, ts })) });
+  const boot = [12, start - hour], off = [13, start + hour], on = [12, start + 2 * hour];
+  for (const [a, b] of [[12, 6005], [6005, 12], [13, 6006], [6006, 13]]) {
+    const isBoot = a === 12 || a === 6005;
+    const prefix = isBoot ? [boot, off] : [boot];
+    const suffix = isBoot ? [] : [[12, start + 4 * hour]];
+    const pair = (id, ms, ...extra) => calc(...prefix, [a, on[1]], [id, on[1] + ms], ...extra, ...suffix);
+    assert.equal(pair(b, 180_000), 86400);
+    assert.equal(pair(b, 180_001), base);
+    assert.equal(pair(a, 1), base);
+    assert.equal(pair(b, 1000, [a, on[1] + 2000]), base);
+  }
+  assert.equal(calc([12, start - 1000], [6005, start + 1000]), 86400);
+  assert.equal(calc(boot, [6006, today - 1000], [13, today + 1000], [12, today + hour]), 86400);
+  for (const id of [41, 6008]) {
+    assert.equal(calc(boot, off, on, [12, today], [id, today + 600_000]), base);
+    assert.equal(calc(boot, off, on, [12, today], [id, today + 600_001]), base);
+    assert.equal(calc(boot, off, on, [id, today + hour]), base);
+    assert.equal(calc(boot, off, on, [6006, today], [12, today + 5000], [id, today + 8000]), 86400);
+    assert.equal(calc(boot, [id, start - 1], off, on), 86400);
+  }
+});
+
+test('자정에 켜져 있던 세션은 다음 날 첫 종료 또는 연속 가동이 확인돼야 하루를 채운다', () => {
+  const start = today - day, sample = row(sources[0], start);
+  const boot = { id: 12, ts: start - day + 10 * hour };
+  const restart = today + 8 * hour;
+  const calc = (after, lastBoot = restart) => telemetry.coveredSecondsWithPower(sample, now, (now - lastBoot) / 1000,
+    { hasPrevDayUsage: true, powerEvents: [boot, ...after] });
+  for (const id of [12, 6005]) {
+    const on = { id, ts: restart };
+    assert.equal(calc([on]), 0);
+    for (const crash of [41, 6008]) {
+      const report = { id: crash, ts: restart + 3000 };
+      assert.equal(calc([report]), 0);
+      assert.equal(calc([on, report]), 0);
+      for (const off of [13, 6006]) assert.equal(calc([{ id: off, ts: restart - hour }, on, report]), 86400);
+    }
+  }
+  assert.equal(calc([]), 0);
+  assert.equal(calc([{ id: 13, ts: now + 1 }]), 0);
+  assert.equal(calc([], today), 86400);
+  assert.equal(calc([], today - hour), 86400);
+});
+
+test('자정 직전의 오래된 부팅, 같은 ID, 중간 장애는 새 부팅 쌍을 소진하지 않는다', () => {
+  const start = today - day, sample = row(sources[0], start);
+  const calc = (...before) => telemetry.coveredSecondsWithPower(sample, now, 15 * 3600, {
+    hasPrevDayUsage: true, powerEvents: [...before, { id: 12, ts: start - 2000 }, { id: 6005, ts: start + 5000 }],
+  });
+  const morning = { id: 6005, ts: start - 14 * hour };
+  assert.equal(calc(morning, { id: 41, ts: start - 8 * hour }), 86400);
+  assert.equal(calc(morning), 86400);
+  assert.equal(calc({ id: 12, ts: start - 5000 }), 86400);
+  const close = { id: 6005, ts: start - 5000 };
+  assert.equal(calc(close, { id: 6008, ts: start - 3000 }), 86400);
+  assert.equal(calc(close), telemetry.coveredSeconds(sample, now, 15 * 3600));
+});
+
+test('시험과 임시 경로에서는 호스트 전원 이력을 자동으로 읽지 않는다', t => {
+  const dir = temp(t);
+  usage(dir, now);
+  const powershell = t.mock.method(childProcess, 'spawnSync', () => ({ status: 1 }));
+  const context = process.env.NODE_TEST_CONTEXT, originalDir = process.env.SYNK_CORTEX_TELEMETRY_DIR;
+  t.after(() => {
+    if (context === undefined) delete process.env.NODE_TEST_CONTEXT; else process.env.NODE_TEST_CONTEXT = context;
+    if (originalDir === undefined) delete process.env.SYNK_CORTEX_TELEMETRY_DIR;
+    else process.env.SYNK_CORTEX_TELEMETRY_DIR = originalDir;
+  });
+  process.env.NODE_TEST_CONTEXT = 'child-v8';
+  process.env.SYNK_CORTEX_TELEMETRY_DIR = dir;
+  const opts = { dir, now, uptime: 3600 };
+  assert.equal(telemetry.walDays(sources[0], opts).at(-1).coveredSeconds, 3600);
+  delete process.env.NODE_TEST_CONTEXT;
+  process.env.SYNK_CORTEX_TELEMETRY_DIR = path.join(dir, 'other');
+  assert.equal(telemetry.walDays(sources[0], opts).at(-1).coveredSeconds, 3600);
+  assert.equal(powershell.mock.callCount(), 0);
+});
+
+test('Windows 전원 조회는 90일 안의 직전 상태를 한 번 읽고 실패하거나 시간 초과이면 기존 계산을 쓴다', t => {
+  const dir = temp(t);
+  usage(dir, now - day);
+  usage(dir, now);
+  const original = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  t.after(() => Object.defineProperty(process, 'platform', original));
+  const events = [{ ts: today - 30 * day, id: 12 }, { ts: today + hour, id: 13 }, { ts: today + 2 * hour, id: 6005 }];
+  const powershell = t.mock.method(childProcess, 'spawnSync', () => ({ status: 0, stdout: JSON.stringify(events) }));
+  const opts = { dir, now, uptime: 3600, useSystemPowerEvents: true };
+  assert.equal(telemetry.walDays(sources[0], opts).at(-1).coveredSeconds, 51300);
+  for (const source of sources.slice(1)) assert.equal(telemetry.walDays(source, opts).at(-1).coveredSeconds, 3600);
+  assert.equal(powershell.mock.callCount(), 1);
+  const [exe, args, options] = powershell.mock.calls[0].arguments;
+  assert.equal(exe, 'powershell.exe');
+  assert.equal(options.timeout, 8000);
+  assert.deepEqual(args.slice(0, 4), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command']);
+  const script = args.at(-1);
+  assert.ok(script.includes(String(now - 90 * day)));
+  const since = now - 21 * day;
+  assert.equal(telemetry.walDays(sources[0], { ...opts, powerEvents: events.filter(e => e.ts >= since) })
+    .at(-1).coveredSeconds, 3600);
+  for (const rule of ["'Microsoft-Windows-Kernel-General' -and $_.Id -in 12,13",
+    "'EventLog' -and $_.Id -in 6005,6006,6008", "'Microsoft-Windows-Kernel-Power' -and $_.Id -eq 41"]) {
+    assert.ok(script.includes(rule));
+  }
+  for (const result of [{ status: 1 }, { status: 0, error: { code: 'ETIMEDOUT' }, stdout: JSON.stringify(events) },
+    { status: 0, stdout: 'bad' }, { status: 0, stdout: '{}' }]) {
+    powershell.mock.mockImplementation(() => result);
+    assert.equal(telemetry.readWindowsPowerEvents({ nowMs: now }), null);
+    assert.equal(telemetry.walDays(sources[0], opts).at(-1).coveredSeconds, 3600);
+  }
+});
+
+test('PC만 전날 사용 파일을 요구하고 서버 둘은 전원 이력을 주어도 가동 시간만 사용한다', t => {
+  const dir = temp(t);
+  const at = today - day + hour;
+  const opts = { dir, now, uptime: 15 * 3600, powerEvents: [
+    { id: 12, ts: today - day - hour }, { id: 13, ts: at + hour }, { id: 12, ts: today + hour },
+  ] };
+  usage(dir, at);
+  usage(dir, at - 2 * day);
+  assert.equal(telemetry.walDays(sources[0], opts).at(-1).coveredSeconds, 2700);
+  usage(dir, at - day);
+  for (const source of sources) {
+    assert.deepEqual(telemetry.walDays(source, opts).at(-1), { ...row(source, at),
+      firstObservedAtMs: at, lastObservedAtMs: at, coveredSeconds: source === sources[0] ? 86400 : 2700 });
+  }
+});
+
+test('매일 종료한 PC는 첫 사용일 이후 검증된 14일만 채우고 비정상 종료일이 끼면 보류한다', t => {
+  const dir = temp(t);
+  const powerEvents = [];
+  for (let i = 15; i >= 0; i--) {
+    const start = today - i * day;
+    usage(dir, start + 6 * hour);
+    powerEvents.push({ ts: start + 2 * hour, id: 12 });
+    if (i) powerEvents.push({ ts: start + 22 * hour, id: 13 });
+  }
+  const opts = { dir, now, uptime: (now - today - 2 * hour) / 1000 };
+  const status = events => fallbackStatus(telemetry.walDays(sources[0], { ...opts, powerEvents: events }), now)[0];
+  assert.equal(status(null).days, 0);
+  assert.deepEqual(status(powerEvents), { source: sources[0], days: 14, uses: 0, complete: true });
+  assert.deepEqual(status([...powerEvents, { ts: today - 6 * day + 12 * hour, id: 41 }]),
+    { source: sources[0], days: 13, uses: 0, complete: false });
+});
+
+test('PC 전용 수집은 같은 잠금을 쓰고 PC만 봉인하며 서버 행과 영수증, 과거 원격 오류를 유지한다', async t => {
+  const dir = temp(t), file = path.join(dir, 'evidence.json');
+  const remote = [{ ...row(sources[2], today), native: 5, extra: 15 }, row(sources[1], today - day, 2)];
+  const logWindows = [{ ...empty, from: iso(start), to: iso(start + hour), errors: 1 }];
+  const diagnostics = { companyDrEvidenceCount: 1, companyDrDeployWired: false };
+  json(file, { evidence: [...remote, { ...row(sources[0], today - day), coveredSeconds: 62000 }],
+    logWindows, diagnostics, lastIssues: ['postgres_logs', 'pc/probe'] });
+  usage(dir, now - 2 * day);
+  usage(dir, now - day);
+  let probes = 0;
+  const opts = { file, now, pcDir: dir, uptime: 3600, probe() { probes++; usage(dir, now); },
+    powerEvents: [{ ts: now - 2 * day, id: 12 }, { ts: today - hour, id: 13 }, { ts: today + hour, id: 12 }] };
+  const lock = locks.acquireWalLock(dir, path.basename(file) + '.lock');
+  try { await assert.rejects(collectPcWalEvidence(opts), /TIER4_COLLECTOR_BUSY/); }
+  finally { locks.releaseWalLock(lock); }
+  const first = await collectPcWalEvidence(opts);
+  assert.deepEqual(await collectPcWalEvidence(opts), first);
+  assert.equal(probes, 1);
+  const saved = JSON.parse(fs.readFileSync(file));
+  assert.deepEqual(saved.evidence.filter(r => r.source !== sources[0]), remote);
+  assert.deepEqual(saved.logWindows, logWindows);
+  assert.deepEqual(saved.diagnostics, diagnostics);
+  assert.deepEqual(saved.lastIssues, ['postgres_logs']);
+  assert.deepEqual(first.issues, []);
+  assert.equal(saved.evidence.find(r => r.source === sources[0] && r.date === date(now - day)).coveredSeconds, 86400);
+  assert.ok(!fs.readdirSync(dir).some(n => n.endsWith('.lock') || n.endsWith('.tmp')));
+  fs.writeFileSync(file, '{');
+  await assert.rejects(collectPcWalEvidence(opts), /TIER4_EVIDENCE_INVALID/);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{');
+});
+
+test('--pc만과 --json을 함께 써도 원격과 관리 API를 조회하지 않고 로컬 사용량만 저장한다', t => {
+  const home = temp(t), dir = path.join(home, 'SYNK_보안');
+  fs.mkdirSync(dir);
+  const file = path.join(dir, '폴백관측_일별집계.json');
+  const remote = [row(sources[2], today - day, 1), row(sources[1], today - day)];
+  const logWindows = [{ ...empty, from: start, to: start + hour }];
+  json(file, { evidence: remote, logWindows, diagnostics: { extra: 'RAW_PRIVATE_TEXT' } });
+  usage(dir, Date.now(), 6);
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/폴백관측집계.mjs', import.meta.url)), '--pc만', '--json'],
+    { encoding: 'utf8', windowsHide: true, env: { ...process.env, USERPROFILE: home, HOME: home,
+      DRAMA_PILOT_PROJECT_REF: 'offline-test', SYNK_CORTEX_TELEMETRY_DIR: dir,
+      SYNK_COMPANY_DR_EXPORT: file, SYNK_AUTO_WAL_EXPORT: file } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /RAW_PRIVATE_TEXT/);
+  assert.deepEqual(JSON.parse(r.stdout).issues, []);
+  const saved = readEvidence(file);
+  assert.deepEqual(saved.logWindows, logWindows);
+  assert.deepEqual(saved.evidence.filter(x => x.source !== sources[0]), remote);
+  assert.equal(saved.evidence.find(x => x.source === sources[0]).native, 6);
+});
+
+test('드레인 CLI는 Windows에서 직접 실행할 때만 PC 수집을 한 번 시도하고 수집 실패를 출력에 섞지 않는다', t => {
+  const home = temp(t);
+  const marker = path.join(home, 'pc');
+  const drain = fileURLToPath(new URL('../tools/원장드레인.mjs', import.meta.url));
+  const fake = `import fs from 'node:fs'; export async function collectPcWalEvidence() {
+    fs.appendFileSync(${JSON.stringify(marker)}, '1'); throw Error('RAW_PRIVATE_TEXT');
+  }`;
+  for (const [platform, dryRun, testing, expected] of [
+    ['win32', false, false, '1'], ['win32', true, false, ''], ['win32', false, true, ''], ['linux', false, false, ''],
+  ]) {
+    fs.writeFileSync(marker, '');
+    const preload = `
+      import { registerHooks } from 'node:module';
+      Object.defineProperty(process, 'platform', {value: '${platform}'});
+      registerHooks({ resolve(specifier, context, next) {
+        if (decodeURI(specifier).endsWith('/폴백관측집계.mjs')) {
+          return { shortCircuit: true, url: 'data:text/javascript,${encodeURIComponent(fake).replaceAll("'", "%27")}' };
+        }
+        return next(specifier, context);
+      } });`;
+    const env = { ...process.env, SYNK_TIER4_TRACE_V1: 'off', HOME: home, USERPROFILE: home, NODE_TEST_CONTEXT: 'test' };
+    if (!testing) delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(preload),
+      drain, '--json', ...(dryRun ? ['--드라이런'] : [])], { encoding: 'utf8', env, windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, '');
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true, skipped: true, reason: 'switch_off' });
+    assert.equal(fs.readFileSync(marker, 'utf8'), expected);
+  }
+});
 
 test('완료된 UTC 날짜만 하루로 센다. 재부팅 전후, 오늘, 무실행과 중복 관측은 합산하지 않는다', () => {
   const yesterday = row('pc/wal', now - day);

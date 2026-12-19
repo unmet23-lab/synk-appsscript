@@ -3,6 +3,9 @@
 // 허깅페이스 · GitHub 조사(tools/수집/오픈소스조사.js) — 모으기 · 지시문 · 답 고르기 · 합치기 · 보고 글. AI와 바깥을 부르지 않는다. 저장소 이름과 숫자는 모두 지어낸 값이다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const 조사 = require('../tools/수집/오픈소스조사.js');
 
 const 뜨는줄 = (이름, 설명, 별, 오름, 말) => `<article class="Box-row">
@@ -343,4 +346,159 @@ test('부르기(carbon): 디자인 참고(collectDesign) · 손 스위치(웹통
   await 조사.부르기('carbon', '의뢰', 60_000, { 설정env, 실행 });
   assert.equal(띄움.length, 3);
   assert.equal(진짜웹.mock.callCount(), 0, '실행만 바꿔 끼운 시험은 진짜 웹(카본웹묻기)에 가지 않는다');
+});
+
+// 실행 함수는 바꾸지 않는다. 실제 계정 선택기와 /usage, -p가 모두 임시 홈만 쓴다.
+function 임시카본(t, 응답들) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-oss-agy-'));
+  const homes = 응답들.map((_, i) => path.join(dir, 'fake' + i));
+  for (const home of homes) fs.mkdirSync(home);
+  const bin = path.join(dir, 'fake.cjs'), calls = path.join(dir, 'calls'), cache = path.join(dir, 'cache');
+  const 표시 = path.join(dir, 'inflight');
+  const env = { SYNK_AGY_BIN: bin, SYNK_AGY_HOMES: homes.join(','), SYNK_AGY_SINGLE_ACCOUNT: '1',
+    SYNK_AGY_ACCOUNT: '', SYNK_AGY_ACCOUNTS_DIR: dir, SYNK_AGY_INFLIGHT_DIR: 표시, SYNK_AGY_ACCOUNTS_CACHE: cache,
+    GOOGLE_API_KEY: 'test-value', SYNK_ALLOW_PAID_API: 'test-value' };
+  const old = { ...process.env };
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const k of Object.keys(env)) {
+      if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k];
+    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
+  fs.writeFileSync(bin, `
+    const fs = require('node:fs'), path = require('node:path');
+    const home = process.env.HOME, name = path.basename(home);
+    const print = value => fs.writeSync(1, JSON.stringify(value));
+    if (process.argv[3] === '/usage') {
+      const log = process.argv.indexOf('--log-file');
+      if (log !== -1) fs.writeFileSync(process.argv[log + 1], 'authenticated successfully as mock@example.invalid');
+      print({command:{data:{groups:[{name:'Gemini',buckets:[{id:'gemini-weekly',remaining_fraction:1}]}]}}});
+      process.exit(0);
+    }
+    if (process.env.GOOGLE_API_KEY || process.env.SYNK_ALLOW_PAID_API || process.env.AGY_CLI_DISABLE_AUTO_UPDATE !== 'true'
+        || !process.argv.includes('--sandbox') || !process.argv.includes('--disable-slash-commands')) process.exit(2);
+    const calls = ${JSON.stringify(calls)};
+    const n = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\\n').length : 0;
+    const reply = ${JSON.stringify(응답들)}[n];
+    fs.appendFileSync(calls, name + '\\n');
+    if (process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1') {
+      if (process.env.USERPROFILE !== home) process.exit(2);
+      fs.writeFileSync(process.argv[process.argv.indexOf('--log-file') + 1], 'authenticated successfully as mock@example.invalid');
+    }
+    if (reply === 'ok') print({status:'SUCCESS',response:'{"hot":[],"fit":[]}'});
+    else if (reply === 'deny') print({status:'SUCCESS',response:'',denied_actions:[{action:'quota'}]});
+    else { fs.writeSync(2, 'RAW_PRIVATE_TEXT ' + reply); process.exit(reply === 'install 429' ? 127 : 1); }
+  `);
+  const 옵션 = { 설정env: { SOLIO_WORKFLOW_ENDPOINT: '' }, 웹통로: 'agy' };
+  return { dir, homes, calls: () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [],
+    쉼: () => JSON.parse(fs.readFileSync(cache)).쉼, 표시: () => fs.existsSync(표시) ? fs.readdirSync(표시) : [],
+    부름: (시간ms = 240_000, options = {}) => 조사.부르기('carbon', '시험 의뢰', 시간ms, { ...옵션, ...options }) };
+}
+
+test('솔리오 카본은 답글과 실행 실패 모두 종료 후 세션을 재검증한다', async t => {
+  const 모델 = require('../tools/수집/모델.js');
+  const f = 임시카본(t, ['ok']);
+  t.mock.method(모델, '노드모델', async () => ({ 모델: 'test-carbon', 출처: 'solio', 세션ID: 'session' }));
+  let 끝남 = false;
+  const 확인 = t.mock.method(모델, '세션그대로', async id => {
+    assert.equal(id, 'session');
+    assert.ok(끝남);
+    return false;
+  });
+  for (const code of [0, 1, 127]) {
+    끝남 = false;
+    const r = await f.부름(120_000, { 실행: async () => {
+      await new Promise(resolve => setImmediate(resolve));
+      끝남 = true;
+      return { code, 초: 3, err: '', out: code ? '' : JSON.stringify({ status: 'SUCCESS', response: 'private' }) };
+    } });
+    if (code === 127) assert.equal(r.막힘, '설치');
+    else assert.deepEqual(r, { ...모델.세션바뀜, 초: 3 });
+  }
+  assert.equal(확인.mock.callCount(), 2);
+});
+
+test('솔리오 카본은 첫 실행 뒤 다음 계정에서 127이 나와도 세션을 다시 확인한다', async t => {
+  const f = 임시카본(t, ['429', 'install 429']);
+  const 모델 = require('../tools/수집/모델.js');
+  t.mock.method(모델, '노드모델', async () => ({ 모델: 'test-carbon', 출처: 'solio', 세션ID: 'session' }));
+  const 확인 = t.mock.method(모델, '세션그대로', async () => f.calls().length < 2);
+  const result = await f.부름();
+  assert.equal(f.calls().length, 2);
+  assert.equal(확인.mock.callCount(), 3);
+  assert.deepEqual(result, { ...모델.세션바뀜, 초: result.초 });
+});
+
+test('카본은 서버 다섯 홈의 한도 초과를 기록하고 여섯째 홈의 정상 응답을 받는다', async t => {
+  const f = 임시카본(t, [...Array(5).fill('RESOURCE_EXHAUSTED'), 'ok']);
+  const r = await f.부름();
+  assert.equal(r.답글, '{"hot":[],"fit":[]}');
+  assert.deepEqual(f.calls(), f.homes.map(h => path.basename(h)));
+  assert.deepEqual(Object.values(f.쉼()).map(x => x.꼴), Array(5).fill('한도'));
+  assert.doesNotMatch(JSON.stringify(f.쉼()), /RAW_PRIVATE_TEXT/);
+  assert.deepEqual(f.표시(), []);
+});
+
+test('카본은 여섯 홈이 모두 막히면 마지막 종류와 시도 수만 설명하고 같은 홈을 다시 부르지 않는다', async t => {
+  const f = 임시카본(t, ['429', '401', '503', 'quota', 'usage limit', 'login required']);
+  const r = await f.부름();
+  assert.equal(r.막힘, '로그인');
+  assert.match(r.까닭, /시도한 계정 6개/);
+  assert.doesNotMatch(JSON.stringify(r), /RAW_PRIVATE_TEXT|fake[0-5]/);
+  assert.equal(new Set(f.calls()).size, 6);
+  assert.equal(f.calls().length, 6);
+  assert.deepEqual(Object.values(f.쉼()).map(x => x.꼴), ['한도', '로그인', '서버오류', '한도', '한도', '로그인']);
+  assert.deepEqual(f.표시(), []);
+});
+
+test('카본은 불안전한 설정을 쉬게 하고 다음 서버 홈을 쓴다', async t => {
+  const f = 임시카본(t, ['ok', 'ok']);
+  const here = path.join(f.homes[0], '.gemini', 'antigravity-cli');
+  fs.mkdirSync(here, { recursive: true });
+  fs.writeFileSync(path.join(here, 'settings.json'), '{"useG1Credits":true}');
+  assert.ok((await f.부름()).답글);
+  assert.deepEqual(f.calls(), ['fake1']);
+  assert.equal(f.쉼()[f.homes[0]].꼴, '설정');
+});
+
+test('카본은 허용 밖 도구와 시간 초과를 재시도하지 않고 90초 미만이면 한도도 넘기지 않는다', async t => {
+  const f = 임시카본(t, ['deny', '시간 넘김 429', 'install 429', '429', 'ok']);
+  assert.match((await f.부름()).까닭, /허용되지 않은 도구/);
+  assert.equal((await f.부름()).까닭, '시간 넘김');
+  assert.equal((await f.부름()).막힘, '설치');
+  assert.equal((await f.부름(89_999)).막힘, '한도');
+  assert.deepEqual(f.calls(), ['fake0', 'fake0', 'fake0', 'fake0']);
+  assert.deepEqual(Object.values(f.쉼()).map(x => x.꼴), ['한도']);
+  assert.deepEqual(f.표시(), []);
+});
+
+test('카본은 10분 넘게 실행된 뒤 끊긴 서버 응답을 다시 보내거나 계정 탓으로 기록하지 않는다', async t => {
+  const f = 임시카본(t, ['stream was interrupted', 'ok']);
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, 'now', () => now() + (f.calls().length ? 601_000 : 0));
+  const r = await f.부름(2400_000);
+  assert.equal(r.막힘, '실패');
+  assert.deepEqual(f.calls(), ['fake0']);
+  assert.deepEqual(f.쉼(), {});
+  assert.deepEqual(f.표시(), []);
+});
+
+test('카본은 PC 계정 폴더의 로그인과 실행 환경을 확인하며 실행 주입 시에는 한 번만 부른다', async t => {
+  const f = 임시카본(t, ['ok', 'ok']);
+  let count = 0;
+  const single = await f.부름(120_000, { 실행: async () => {
+    count++;
+    return { code: 1, err: 'quota', out: '', 초: 1 };
+  } });
+  assert.equal(single.막힘, '한도');
+  assert.equal(count, 1);
+  process.env.SYNK_AGY_HOMES = '';
+  process.env.SYNK_AGY_SINGLE_ACCOUNT = '';
+  const account = path.join(f.dir, 'gemini-aaaaaaaa', '.gemini', 'antigravity-cli');
+  fs.mkdirSync(account, { recursive: true });
+  fs.writeFileSync(path.join(account, 'antigravity-oauth-token'), 'synthetic');
+  assert.ok((await f.부름()).답글);
+  assert.deepEqual(f.calls(), ['gemini-aaaaaaaa']);
+  assert.deepEqual(f.표시(), []);
 });

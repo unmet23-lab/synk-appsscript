@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/폴백관측집계.mjs [--json]  PC에서만 실행한다. 서버에 관리 토큰을 전달하지 않는다.
+// node tools/폴백관측집계.mjs [--json] [--pc만]  PC에서만 실행한다. 서버에 관리 토큰을 전달하지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -13,7 +13,7 @@ import locks from './worker-loop/wal-lock.cjs';
 import { evidenceFile, evidenceSchema, parseEvidence, readEvidence, sources, statusSql, logSql, logReceipt } from './은퇴판정.mjs';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
-const [, AUTO, COMPANY] = sources;
+const [PC, AUTO, COMPANY] = sources;
 export const coveredSeconds = wal.coveredSeconds;
 
 // 원천 파일은 누적 계수다. 같은 날의 재수집과 재부팅 전 자료를 합산하지 않는다.
@@ -183,27 +183,58 @@ export async function collectLogWindows(reader, previous, now) {
   return archive;
 }
 
-export async function collectEvidence({ file = evidenceFile, now: checkpoint, reader,
-    pcDir = wal.telemetryDir(), uptime, probe = wal.probeWal, fetchSource = exported,
-    autoFile = process.env.SYNK_AUTO_WAL_EXPORT, companyFile = process.env.SYNK_COMPANY_DR_EXPORT } = {}) {
-  const now = checkpoint ?? Date.now();
+async function updateEvidence(file, collect) {
   const dir = path.dirname(path.resolve(file));
   assertNoSymlinkChain(path.parse(dir).root, file);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = locks.acquireWalLock(dir, path.basename(file) + '.lock');
   if (!lock) throw Error('TIER4_COLLECTOR_BUSY');
   try {
+    const { issues, ...result } = await collect();
+    writeJsonAtomicSync(file, result, { rootDir: dir, mode: 0o600 });
+    if (process.platform !== 'win32') {
+      const fd = fs.openSync(dir, 'r');
+      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    }
+    return { ...result, issues };
+  } finally { locks.releaseWalLock(lock); }
+}
+
+function pcRows({ now, checkpoint, pcDir, uptime, probe, powerEvents }, issues) {
+  try {
+    if (pcDir && !wal.readUsage(pcDir, new Date(now).toISOString().slice(0, 10))) probe();
+  } catch { issues.push('pc/probe'); }
+  try {
+    return wal.walDays(PC, { dir: pcDir, now: checkpoint ?? Date.now(), uptime, powerEvents });
+  } catch { issues.push(PC); return []; }
+}
+
+export async function collectPcWalEvidence({ file = evidenceFile, now: checkpoint,
+    pcDir = wal.telemetryDir(), uptime, probe = wal.probeWal, powerEvents } = {}) {
+  const now = checkpoint ?? Date.now();
+  return updateEvidence(file, () => {
+    // 원격 행과 보관 영수증은 검증만 한다. 시각 표기, 부가 필드와 직전 원격 오류도 그대로 둔다.
+    const prior = readEvidence(file, true, { preserve: true });
+    const issues = [];
+    const rows = pcRows({ now, checkpoint, pcDir, uptime, probe, powerEvents }, issues);
+    const pc = mergeEvidence(prior.evidence.filter(r => r.source === PC), rows, now);
+    const remote = prior.evidence.filter(r => r.source !== PC);
+    const previousIssues = Array.isArray(prior.lastIssues) ? prior.lastIssues.filter(x => x !== PC && x !== 'pc/probe') : [];
+    return { ...prior, schema: evidenceSchema, updatedAt: new Date(now).toISOString(),
+      evidence: [...remote, ...pc], lastIssues: [...previousIssues, ...issues], issues };
+  });
+}
+
+export async function collectEvidence({ file = evidenceFile, now: checkpoint, reader,
+    pcDir = wal.telemetryDir(), uptime, probe = wal.probeWal, powerEvents, fetchSource = exported,
+    autoFile = process.env.SYNK_AUTO_WAL_EXPORT, companyFile = process.env.SYNK_COMPANY_DR_EXPORT } = {}) {
+  const now = checkpoint ?? Date.now();
+  return updateEvidence(file, async () => {
     const prior = readEvidence(file, true);
-    const issues = [], incoming = [];
+    const issues = [];
+    const incoming = pcRows({ now, checkpoint, pcDir, uptime, probe, powerEvents }, issues);
     const diagnostics = { companyDrEvidenceCount: 0, companyDrDeployWired: null };
     let logWindows = prior.logWindows;
-    try {
-      if (pcDir && !wal.readUsage(pcDir, new Date(now).toISOString().slice(0, 10))) probe();
-    } catch { issues.push('pc/probe'); }
-    try {
-      const at = checkpoint ?? Date.now();
-      incoming.push(...wal.walDays('pc/wal', { dir: pcDir, now: at, uptime }));
-    } catch { issues.push('pc/wal'); }
     try { logWindows = await collectLogWindows(reader ?? tier4Reader(), prior.logWindows, now); }
     catch { issues.push('postgres_logs'); }
     for (const [source, location] of [[AUTO, autoFile], [COMPANY, companyFile]]) {
@@ -219,22 +250,19 @@ export async function collectEvidence({ file = evidenceFile, now: checkpoint, re
         }
       } catch { issues.push(source); }
     }
-    const result = { schema: evidenceSchema, updatedAt: new Date(now).toISOString(),
-      evidence: mergeEvidence(prior.evidence, incoming, now), logWindows, lastIssues: issues, diagnostics };
-    writeJsonAtomicSync(file, result, { rootDir: dir, mode: 0o600 });
-    if (process.platform !== 'win32') {
-      const fd = fs.openSync(dir, 'r');
-      try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    }
-    return { ...result, issues };
-  } finally { locks.releaseWalLock(lock); }
+    return { schema: evidenceSchema, updatedAt: new Date(now).toISOString(),
+      evidence: mergeEvidence(prior.evidence, incoming, now), logWindows, lastIssues: issues, diagnostics, issues };
+  });
 }
 
 if (import.meta.main) {
   try {
-    if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== '--json')) throw Error('TIER4_BAD_ARGS');
-    const { evidence, logWindows, issues, diagnostics } = await collectEvidence();
-    console.log(JSON.stringify({ evidence: evidence.length, logWindows: logWindows.length, issues, diagnostics }));
+    const args = process.argv.slice(2);
+    if (new Set(args).size !== args.length || args.some(x => !['--json', '--pc만'].includes(x))) throw Error('TIER4_BAD_ARGS');
+    const collect = args.includes('--pc만') ? collectPcWalEvidence : collectEvidence;
+    const { evidence, logWindows, issues, diagnostics } = await collect();
+    console.log(JSON.stringify({ evidence: evidence.length, logWindows: logWindows.length, issues,
+      diagnostics: args.includes('--pc만') ? undefined : diagnostics }));
     if (issues.length) process.exitCode = 1;
   } catch (e) { failRead(e); }
 }

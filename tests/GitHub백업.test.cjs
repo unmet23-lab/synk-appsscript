@@ -155,6 +155,84 @@ test('only apply with existing unverified ciphertext requests the durable transf
   assert.equal(requestArchiveTransfer(report, { apply: true, invoke: () => ({ status: 'failed', code: 'GIT_ARCHIVE_TRANSFER_TASK_MISSING' }) }).code,
     'GIT_ARCHIVE_TRANSFER_TASK_MISSING');
 });
+test('시작 직후 Ready로 돌아온 정상 전송을 인정하고 확인 모드에서는 예약을 깨우지 않는다', () => {
+  const report = { repositories: [{ refs: [{ fallback: { ok: false, code: 'GIT_ARCHIVE_AWAITING_DRIVE' } }] }] };
+  const calls = [];
+  const runPowerShell = (file, args, options) => {
+    calls.push({ file, args, options });
+    if (process.platform === 'win32') {
+      // 실제 예약 명령을 호출하지 않고 두 번째 폴링에 완료되는 예약으로 바꿔 실행한다.
+      const stub = `
+        $script:poll = -1
+        function Get-ScheduledTask($TaskName) {
+          $script:poll++
+          @{TaskName="mock";State="Ready";Settings=@{Enabled=$true}}
+        }
+        function Get-ScheduledTaskInfo($TaskName) {
+          $at = [DateTime]::Now.AddHours(-1)
+          if ($script:poll -ge 2) { $at = [DateTime]::Now }
+          @{LastRunTime=$at;LastTaskResult=0}
+        }
+        function Start-ScheduledTask($TaskName) { if ($TaskName -ne "mock") { throw "unexpected task" } }
+      `;
+      return execFileSync(file, [...args.slice(0, -1), stub + args.at(-1)], { ...options, windowsHide: true });
+    }
+    return Buffer.from(JSON.stringify(calls.length === 1
+      ? { status: 'started', completedFast: true, active: true, enabled: true }
+      : { status: 'failed', code: 'GIT_ARCHIVE_TRANSFER_NOT_RUNNING' }));
+  };
+  const applied = requestArchiveTransfer(report, { apply: true, runPowerShell });
+  assert.deepEqual([applied.status, applied.completedFast], ['started', true]);
+  assert.equal(calls[0].file, 'powershell.exe');
+  assert.equal(calls[0].options.timeout, 35000);
+  const script = calls[0].args.at(-1);
+  assert.match(script, /\$before = \[DateTime\]::Now\s+Start-ScheduledTask/);
+  assert.match(script, /\$n -lt 20 .*ElapsedMilliseconds -lt 5000/);
+  assert.match(script, /Start-Sleep -Milliseconds 250/);
+  assert.doesNotMatch(script, /267009/);
+  assert.match(script, /\$prevRunTime = \$i.LastRunTime\s+\$before =/);
+  assert.match(script, /\$started -and \$t.State.ToString\(\) -eq "Ready" -and\s+\$i.LastTaskResult -eq 0 -and \$i.LastRunTime -gt \$prevRunTime -and \$i.LastRunTime -ge \$before.AddSeconds\(-5\)/);
+  assert.match(script, /\$age -lt -0.02 -or \$age -gt 6/);
+  assert.equal(requestArchiveTransfer(report, { apply: false, runPowerShell }).code, 'GIT_ARCHIVE_TRANSFER_NOT_RUNNING');
+  assert.doesNotMatch(calls[1].args.at(-1), /Start-ScheduledTask|Start-Sleep/);
+  for (const invoke of [() => { throw Error('RAW_PRIVATE_TEXT'); }, () => ({ status: 'invalid' })]) {
+    const failure = requestArchiveTransfer(report, { apply: true, invoke });
+    assert.equal(failure.code, 'GIT_ARCHIVE_TRANSFER_START_FAILED');
+    assert.doesNotMatch(JSON.stringify(failure), /RAW_PRIVATE_TEXT/);
+  }
+});
+
+test('예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다',
+  { skip: process.platform !== 'win32' }, () => {
+    const report = { repositories: [{ refs: [{ fallback: { ok: false, code: 'GIT_ARCHIVE_AWAITING_DRIVE' } }] }] };
+    function simulate(lastResult, nextState, updated) {
+      return requestArchiveTransfer(report, { apply: true, runPowerShell(file, args, options) {
+        const stub = `
+          $script:at = [DateTime]::Now.AddSeconds(-2)
+          $script:launched = $false
+          function Start-Sleep($Milliseconds) {}
+          function Start-ScheduledTask($TaskName) { $script:launched = $true }
+          function Get-ScheduledTask($TaskName) {
+            $state = if ($script:launched) { "${nextState}" } else { "Ready" }
+            @{TaskName="mock";State=$state;Settings=@{Enabled=$true}}
+          }
+          function Get-ScheduledTaskInfo($TaskName) {
+            $at = $script:at
+            $code = ${lastResult}
+            if ($script:launched -and $${updated}) { $at = [DateTime]::Now; $code = 0 }
+            @{LastRunTime=$at;LastTaskResult=$code}
+          }
+        `;
+        return execFileSync(file, [...args.slice(0, -1), stub + args.at(-1)], { ...options, windowsHide: true });
+      } });
+    }
+    assert.equal(simulate(267009, 'Running', false).status, 'started');
+    assert.equal(simulate(267009, 'Ready', false).code, 'GIT_ARCHIVE_TRANSFER_NOT_RUNNING');
+    assert.equal(simulate(0, 'Ready', false).code, 'GIT_ARCHIVE_TRANSFER_NOT_RUNNING');
+    const fresh = simulate(0, 'Ready', true);
+    assert.deepEqual([fresh.status, fresh.completedFast], ['started', true]);
+  });
+
 test('a check run defers only commits first seen after the last apply and keeps earlier gaps strict', () => {
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(x => x.repeat(40));
   const report = () => ({ repositories: [

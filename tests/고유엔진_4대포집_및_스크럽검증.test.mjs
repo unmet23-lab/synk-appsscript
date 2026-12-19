@@ -64,6 +64,44 @@ function fixture(t) {
   return { dir, spoolDir, read, records: () => read().trim().split('\n').filter(Boolean).map(s => JSON.parse(s)) };
 }
 
+test('수집과 합성 노트의 두 판정이 원문 없이 스풀과 원장 검증을 거쳐 서로 다른 규칙으로 남는다', async t => {
+  const { 운영선판정 } = await import('../tools/수집서버/lib/판정.mjs');
+  const { L0L1채점보조 } = await import('../tools/대표노트채점.mjs');
+  const { spoolDir, read, records } = fixture(t);
+  for (const [key, value] of Object.entries({ SYNK_SPOOL_IN_TEST: '1', SYNK_LEARNING_SPOOL_DIR: spoolDir,
+    SYNK_TIER4_TRACE_V1: 'on', SYNK_AGENT_LOOP_V1: 'on' })) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  const card = { id: 'private-a', title: '비공개 공고', url: 'https://private.example/notice/7' };
+  await 운영선판정({ section: 'info', cards: [card, { ...card, id: 'private-b' }] }, { skipL1: true });
+  for (const sure of [true, false]) {
+    await L0L1채점보조({ 받아적은글: '비공개 대사' + sure, 초: 2 }, { id: 'private-spec', line: '비공개' }, {}, {
+      코치결과: { sure }, 메타: { 출처: '합성' }, env: { SYNK_DECISION_MODEL: 'off' },
+    });
+  }
+  await capture.flushLearningCaptures();
+  const rows = records();
+  assert.equal(rows.length, 4);
+  assert.doesNotMatch(read(), /비공개|private/);
+  for (const row of rows) {
+    const [{ args }] = recordToRpcCalls(row);
+    const canonical = [args.p_state_snapshot, args.p_candidate_actions, args.p_chosen_action].map(v => JSON.stringify(v)).join(':') + ':';
+    assert.equal(inspectCanonicalPayload(canonical, 'TRACE'), 'SCRUBBED_VERIFIED');
+  }
+  for (const [source, menu] of [['collect_l0_judge', ['filtered', 'review']], ['coach_note_l0', ['pass', 'needs_fix']]]) {
+    const pair = rows.filter(row => row.source === source);
+    assert.equal(pair.length, 2);
+    const inputs = pair.map(row => {
+      assert.deepEqual(row.candidateActions, menu);
+      return sovereignInput(row.taskSignature, row.stateSnapshot, 'choice', row.candidateActions);
+    });
+    assert.notEqual(inputs[0].featureKey, inputs[1].featureKey);
+    assert.deepEqual(new Set(pair.map(row => row.chosenAction.verdict)), new Set(menu));
+  }
+});
+
 function score(dir, spoolDir, study, filename = 'study.json') {
   const input = path.join(dir, filename);
   fs.writeFileSync(input, JSON.stringify(study, null, 2) + '\n');
@@ -225,7 +263,7 @@ test('공모 판정과 수동 제외는 닫힌 범주와 결과만 남기고 제
     assert.deepEqual(row.candidateActions, ['eligible', 'ineligible', 'needs_review']);
     assert.match(row.seed, /^[a-f0-9]{64}$/);
   }
-  const traces = rows.filter(r => r.source === 'contest_eligibility');
+  const traces = rows.filter(r => r.recordKind === 'decision_trace');
   assert.equal(traces.length, 4);
   const closed = traces.find(r => r.stateSnapshot.enforce);
   assert.deepEqual(closed.stateSnapshot, { category: 'other', enforce: true });
@@ -233,10 +271,11 @@ test('공모 판정과 수동 제외는 닫힌 범주와 결과만 남기고 제
   assert.equal(closed.trace_id, privateTraceId('contest_elig:' + 열쇠(추가[2].제목), closed));
   for (const [i, category] of ['anyone', 'student_only', 'other'].entries()) {
     const row = traces.find(r => !r.stateSnapshot.enforce && r.stateSnapshot.category === category);
-    assert.deepEqual(row.stateSnapshot, { category, enforce: false });
-    assert.equal(row.trace_id, privateTraceId('contest_elig:' + 열쇠(후보[i].제목), row));
+    assert.deepEqual(row.stateSnapshot, { category, enforce: false, ...(i < 2 && { urgent: false }) });
+    assert.equal(row.source, i < 2 ? 'contest_l0_eligibility' : 'contest_eligibility');
+    assert.equal(row.trace_id, privateTraceId((i < 2 ? 'contest_l0:' : 'contest_elig:') + 열쇠(후보[i].제목), row));
     assert.deepEqual(row.chosenAction, { verdict: i === 0 ? 'eligible' : 'ineligible' });
-    assert.deepEqual([row.executionLayer, row.provider], i < 2 ? ['L0_CODE', 'l0-contest-rule'] : ['L2_SYSTEM2_LLM', 'carbon-contest-elig']);
+    assert.deepEqual([row.executionLayer, row.provider], i < 2 ? ['L0_CODE', 'internal-contest-l0'] : ['L2_SYSTEM2_LLM', 'carbon-contest-elig']);
   }
   const diff = rows.find(r => r.source === 'contest_manual_exclude');
   assert.equal(diff.diff_id, capture.deterministicUuid('diff:contest_manual:' + k));

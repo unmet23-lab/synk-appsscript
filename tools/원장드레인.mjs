@@ -25,8 +25,8 @@ import { assertNoSymlinkChain, createDeadline, parseJsonlLines, readJsonSafeSync
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const spooler = require('./lib/원장스풀러.js');
@@ -775,6 +775,16 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
   return r.ok ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then(code => { process.exitCode = code; }, e => { console.error(`원장드레인 실패: ${e?.message ?? e}`); process.exitCode = 1; });
+const isDirectRun = import.meta.main === true ||
+  (Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url));
+if (isDirectRun) {
+  try { process.exitCode = await main(); }
+  catch (e) { console.error(`원장드레인 실패: ${e?.message ?? e}`); process.exitCode = 1; }
+  // PC 수집기는 서버 설치 묶음에 없다. Windows CLI에서만 같은 폴더의 모듈을 찾는다.
+  if (process.platform === 'win32' && !process.argv.includes('--드라이런') && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      const { collectPcWalEvidence } = await import(new URL('./폴백관측집계.mjs', import.meta.url));
+      await collectPcWalEvidence();
+    } catch { /* 다음 예약에서 다시 수집한다. */ }
+  }
 }

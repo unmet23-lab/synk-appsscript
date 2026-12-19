@@ -21,7 +21,7 @@ fn main() {
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths retired-paths-scan"
         );
-        println!("ledger-drain-v2 doc-graph-scan");
+        println!("ledger-drain-v2 doc-graph-scan repo-inventory");
         return;
     }
     if args == ["--version"] {
@@ -104,14 +104,24 @@ fn main() {
         Ok(out)
     });
     let frame = ResponseFrame::new(id, start, outcome);
-    let mut output = io::stdout().lock();
-    if serde_json::to_writer(&mut output, &frame).is_err()
-        || writeln!(output).is_err()
-        || output.flush().is_err()
-    {
+    let stdout = io::stdout().lock();
+    // An inventory is a single multi-MiB line. Batch the small writes from
+    // serde_json instead of filling the stdout line buffer once per KiB.
+    let sent = if args[0] == "repo-inventory" {
+        write_frame(io::BufWriter::with_capacity(256 << 10, stdout), &frame)
+    } else {
+        write_frame(stdout, &frame)
+    };
+    if sent.is_err() {
         std::process::exit(EXIT_VIOLATION);
     }
     std::process::exit(frame.exit_code)
+}
+
+fn write_frame(mut output: impl Write, frame: &ResponseFrame) -> io::Result<()> {
+    serde_json::to_writer(&mut output, frame)?;
+    writeln!(output)?;
+    output.flush()
 }
 
 // A long-lived read-only connection amortizes regex compilation. Each page

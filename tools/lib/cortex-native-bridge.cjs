@@ -501,7 +501,27 @@ function retiredPathsScan({ paths, files, workspaceRoot, env, timeoutMs = 120_00
   return result;
 }
 
-// doc-graph build(): JS keeps the Git inventory and file selection, Rust reads and classifies.
+// Read-only. Old binaries and unsupported Git layouts return null only in
+// auto mode. A malformed successful result must never become an empty scan.
+function repoInventory(root, { includeUntracked = true, env, timeoutMs = 60_000, pinsPath, binDir } = {}) {
+  const workspaceRoot = path.resolve(root);
+  const frame = runNativeCommandSync({
+    cmd: 'repo-inventory', checkCommand: true, workspaceRoot,
+    payload: { root: workspaceRoot, includeUntracked },
+    env, timeoutMs, pinsPath, binDir, jsFallback: () => null,
+  });
+  if (frame.meta.engine === 'js') return null;
+  const result = nativeResult(frame);
+  const valid = (names) => Array.isArray(names) && names.every((name, i) =>
+    typeof name === 'string' && name.length > 0 && (!i || names[i - 1] < name) &&
+    !/^\/|[\\:\x00-\x1f\x7f"]|(?:^|\/)(?:\.{1,2}|\.git)(?:\/|$)|\/\//i.test(name));
+  if (!frame.ok || !valid(result?.tracked) || (includeUntracked && !valid(result.others))) {
+    throw Error('INVALID_SCAN_RESULT');
+  }
+  return result;
+}
+
+// doc-graph build(): JS keeps file selection, Rust reads and classifies.
 // null means the JS path must run (mode off, or auto with a binary lacking the command).
 function docGraphScan({ root, files, env, timeoutMs = 120_000, pinsPath, binDir }) {
   const frame = runNativeCommandSync({
@@ -586,7 +606,10 @@ function executeSync({
   }
   // A valid error frame is distinct from a failed launch. Retry only rules
   // needing JS semantics, never a rejected path or an oversized file.
-  if (cmd === 'stale-scan' && mode === 'auto' && response.error === 'CORTEX_STALE_UNSUPPORTED_REGEX') {
+  if (mode === 'auto' && (
+    (cmd === 'stale-scan' && response.error === 'CORTEX_STALE_UNSUPPORTED_REGEX') ||
+    (cmd === 'repo-inventory' && response.error === 'CORTEX_INVENTORY_FALLBACK_GIT')
+  )) {
     return useJs(response.error);
   }
   usage.native++;
@@ -733,7 +756,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
-  staleScan, retiredPathsScan, docGraphScan,
+  staleScan, retiredPathsScan, docGraphScan, repoInventory,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,

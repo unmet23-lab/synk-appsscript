@@ -40,6 +40,9 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const 거름 = require('../../desktop/src/oss-filter.cjs');
 const 모으개 = require('../../desktop/src/oss-collect.cjs');
+const agy계정 = require('../lib/agy계정.js');
+const 구독 = require('../lib/제미나이구독호출.js');
+const { createDeadline } = require('../lib/cortex-common.cjs');
 
 const 여기 = __dirname;
 const 뿌리 = path.resolve(여기, '..', '..');
@@ -433,6 +436,101 @@ async function 오픈소스웹묻기(글내용, 웹묻기 = null) {
   }
 }
 
+// CLI의 오류 본문에는 요청문과 계정 정보가 섞일 수 있다. 판정에만 쓰고 결과와 쉼 기록에는 싣지 않는다.
+function 카본막힘(종류, 초) {
+  const 막힘 = ['한도', '로그인', '설치'].includes(종류) ? 종류 : '실패';
+  const 까닭 = { 한도: '구독 사용량 한도에 도달했다', 로그인: '로그인을 확인할 수 없다',
+    설치: 'agy 실행 파일을 열 수 없다', 설정: '구독 전용 설정을 확인할 수 없다',
+    서버오류: '서버오류로 답을 받지 못했다', 거절: '허용되지 않은 도구를 골라 답 없이 끝났다',
+    시간: '시간 넘김', 실패: 'agy에서 답을 받지 못했다' }[종류];
+  return { 막힘, 까닭, 초 };
+}
+
+function 카본결과(r, 걸린ms) {
+  let j;
+  try { j = JSON.parse(r.out.trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch { /* 아래에서 실패로 */ }
+  const 답글 = /SUCCESS/i.test(j?.status || '') ? String(j.response || '') : '';
+  if (답글.trim()) return { 결과: { 답글, 초: r.초 } };
+  const 말 = `${r.err}\n${r.out.slice(-2000)}`;
+  if (r.code === 127) return { 결과: 카본막힘('설치', r.초) };
+  if (Array.isArray(j?.denied_actions) && j.denied_actions.length) return { 결과: 카본막힘('거절', r.초) };
+  if (/시간 넘김|시간 제한\)|print.timeout|deadline exceeded/i.test(말)) return { 결과: 카본막힘('시간', r.초) };
+  const 종류 = 한도말.test(말) ? '한도' : 로그인말.test(말) ? '로그인' : 구독.넘길까닭(말);
+  const 긴호출 = 종류 === '서버오류' && 걸린ms > 구독.긴호출Ms;
+  return { 결과: 카본막힘(종류 || '실패', r.초), 넘김: 긴호출 ? null : 종류 };
+}
+
+function 계정점검(계정) {
+  if (계정.서버홈) return agy계정.서버홈설정안전(계정).안전 ? null : '설정';
+  try { 구독.구독설정확인(agy계정.설정파일(계정)); } catch { return '설정'; }
+  if (계정.집 && 계정.확인토큰 !== undefined && agy계정.토큰표(계정) !== 계정.확인토큰 &&
+      !agy계정.읽어보기(계정).확인) return '로그인';
+  return null;
+}
+
+async function 카본호출({ exe, 글내용, 모델, 방, env, 시간ms, 돌림, 시험실행, 세션유효 }) {
+  const 가짜 = agy계정.가짜agy(exe);
+  const 한번 = async (계정, 제한, 차례) => {
+    const 초 = Math.max(60, Math.floor(제한 / 1000) - 30);
+    const args = ['-p', 글내용, '--model', 모델, '--sandbox', '--disable-slash-commands',
+      '--output-format', 'json', '--print-timeout', `${초}s`];
+    const 기록 = 계정?.집 && path.join(방, `agy-${차례}.log`);
+    if (기록) args.push('--log-file', 기록);
+    const 시작 = performance.now();
+    const r = await 돌림(가짜 && !시험실행 ? process.execPath : exe, 가짜 && !시험실행 ? [exe, ...args] : args,
+      { cwd: 방, env: { ...agy계정.안전환경(env), ...agy계정.환경(계정), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms: 제한 });
+    const 판정 = 카본결과(r, performance.now() - 시작);
+    if (기록 && 판정.결과.답글 && !agy계정.계정맞음(계정, agy계정.로그계정(기록))) {
+      return { 결과: 카본막힘('로그인', r.초), 넘김: '로그인' };
+    }
+    return 판정;
+  };
+
+  const 단일 = async () => (await 한번(null, 시간ms, 1)).결과;
+  if (시험실행) return 단일();
+  const 서버 = agy계정.서버홈있나();
+  if (!서버 && (env.SYNK_AGY_SINGLE_ACCOUNT === '1' ||
+      (가짜 && !env.SYNK_AGY_ACCOUNTS_DIR && !env.SYNK_AGY_ACCOUNT) ||
+      (!env.SYNK_AGY_ACCOUNT && !agy계정.계정들().some(a => a.집)))) return 단일();
+
+  const 기한 = createDeadline(시간ms);
+  const 홈들 = agy계정.서버홈목록();
+  const 최대 = Math.min(6, Math.max(3, 홈들.length));
+  const 제외 = [];
+  // 고르기는 불안전한 서버 홈을 /usage 전에 걸러낸다. 이때도 설정 문제로 쉬는 기록을 남긴다.
+  if (서버) for (const 홈 of 홈들) {
+    if (!agy계정.서버홈설정안전(홈).안전) agy계정.쉬게(홈, '설정');
+  }
+  let 마지막;
+  while (제외.length < 최대) {
+    if (마지막 && 기한.remainingMs() < 90_000) break;
+    let 계정;
+    try { 계정 = agy계정.고르기({ 역할: '기본', 제외 }); }
+    catch (e) {
+      마지막 ??= 카본막힘(구독.넘길까닭(e) || '로그인', 0);
+      break;
+    }
+    if (계정?.모두바닥) { 마지막 ??= 카본막힘('한도', 0); break; }
+    if (!계정 || 제외.includes(agy계정.칸이름(계정))) break;
+    if (!(await 세션유효())) return { ...수집모델.세션바뀜, 초: 0 };
+    const 문제 = 계정점검(계정);
+    const 남은ms = Math.floor(기한.remainingMs());
+    if (남은ms <= 0 || (마지막 && 남은ms < 90_000)) break;
+    제외.push(agy계정.칸이름(계정));
+    const 놓기 = agy계정.부르기시작(계정);
+    try {
+      const { 결과, 넘김 } = 문제 ? { 결과: 카본막힘(문제, 0), 넘김: 문제 } : await 한번(계정, 남은ms, 제외.length);
+      if (결과.답글 && 계정.쉬던) agy계정.쉼풀기(계정);
+      if (!넘김) return 결과;
+      agy계정.쉬게(계정, 넘김);
+      마지막 = 결과;
+    } finally { 놓기(); }
+    if (계정.까닭 === '지정' || 계정.까닭 === '계정 하나') break;
+  }
+  마지막 ??= 카본막힘(기한.expired() ? '시간' : '로그인', 0);
+  return { ...마지막, 까닭: `${마지막.까닭} (시도한 계정 ${제외.length}개)` };
+}
+
 /** 조사관을 부른다 → { 답글, 초, 사용모델, 사용추론, 모델출처 } 또는 { 막힘: '한도' | '로그인' | '설치' | '실패', 까닭, 초, … } 또는 { 건너뜀: true, 까닭, 초: 0 }
  *  노드: 솔리오 워크플로우 지도의 자리(기본 collectOss, 디자인 참고는 collectDesign). 그 자리에 고른 같은 회사 모델이 있으면 그것을 쓴다.
  *  임시 폴더 준비가 끝나고 프로세스를 띄우기 바로 직전에 배정을 다시 읽어 최신 값으로 부른다. 자동으로 더한 Claude(선택모델.자동추가)는
@@ -445,7 +543,11 @@ async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', �
   // 실제로 프로세스를 띄웠을 때만(실행 파일이 없어 127이면 아니다) 쓴 모델 · 출처를 붙인다
   const 붙임 = (결과) => (쓸것 && 띄움 && !결과.건너뜀
     ? { ...결과, 사용모델: 쓸것.모델, 사용추론: 쓸것.추론 || null, 모델출처: 쓸것.출처, ...(쓸것.출처 === 'solio' && 쓸것.세션ID ? { 세션ID: 쓸것.세션ID } : {}) } : 결과);
-  const 돌림 = async (...a) => { const r = await 실행(...a); 띄움 = r?.code !== 127; return r; };
+  const 돌림 = async (...a) => {
+    const r = await 실행(...a);
+    if (r?.code !== 127) 띄움 = true; // 다음 계정에서 실행 파일을 못 찾아도 이미 실행한 기록은 남긴다.
+    return r;
+  };
   // Codex에는 정션을 거치지 않은 실제 경로를 준다(현장 노트 AI_CLI 「먼저 볼 것」)
   const 방 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `synk-oss-${누가}-`)));
   const env = 깨끗한환경();
@@ -474,7 +576,6 @@ async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', �
       답글 = fs.existsSync(답파일) ? fs.readFileSync(답파일, 'utf8') : '';
     } else if (누가 === 'carbon') {
       const exe = process.env.SYNK_AGY_BIN || [path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe')].find((p) => fs.existsSync(p)) || 'agy';
-      const 초 = Math.max(60, Math.floor(시간ms / 1000) - 30);
       await 직전();
       // 12-16 유호님 「이것도 전부 옮겨」: PC의 오픈소스 조사(collectOss) 기본 카본은 Gemini Ultra 웹이 먼저 받는다. 웹이 던지면 아래 agy로 한 번 넘기고
       // agy는 예전 몫(시간ms) 그대로 쓴다. 서버(리눅스)의 조사 carbon과 디자인 참고(collectDesign), 솔리오가 다른 모델을 고른 부름은 agy 그대로다.
@@ -482,15 +583,8 @@ async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', �
         const 웹답 = await 오픈소스웹묻기(글내용, 웹묻기);
         if (웹답) { 띄움 = true; return 웹답; }
       }
-      r = await 돌림(exe, ['-p', 글내용, '--model', 쓸것.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json', '--print-timeout', `${초}s`],
-        { cwd: 방, env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms });
-      let j = null;
-      try { j = JSON.parse(r.out.trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch { /* 아래에서 실패로 */ }
-      if (j && /SUCCESS/i.test(j.status || '')) 답글 = String(j.response || '');
-      else if (j) r.err += `\n${JSON.stringify(j).slice(0, 400)}`;
-      // 머리 없는 실행에서 허용 밖 도구(파일 읽기 등)를 고르면 SUCCESS인데 답이 비어 온다(현장 노트 AI_CLI)
-      const 거절 = (Array.isArray(j?.denied_actions) ? j.denied_actions : []).map((x) => 글(x?.action, 40)).filter(Boolean);
-      if (!답글.trim() && 거절.length) return { 막힘: '실패', 까닭: `허용되지 않은 도구를 골라 답 없이 끝났다: ${[...new Set(거절)].join(', ')}`, 초: r.초 };
+      return await 카본호출({ exe, 글내용, 모델: 쓸것.모델, 방, env, 시간ms, 돌림, 시험실행: 실행 !== 돌리기,
+        세션유효: () => 쓸것.출처 !== 'solio' || 수집모델.세션그대로(쓸것.세션ID, { 엔드포인트, userData, env: 설정env }) });
     } else throw new Error(`모르는 조사관: ${누가}`);
     if (답글.trim()) return { 답글, 초: r.초 };
     const 말 = `${r.err}\n${r.out.slice(-2000)}`;
@@ -500,7 +594,7 @@ async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', �
     return { 막힘: '실패', 까닭: 글(/시간 넘김/.test(말) ? '시간 넘김' : 말.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || `종료 ${r.code}`, 200), 초: r.초 };
     })();
     // 솔리오 출처 모델로 띄웠으면, 끝난 뒤 그 세션이 아직 살아 있는지 본다. 실행 중 로그아웃 · 회원 전환이면 답을 돌려주지 않는다(WFCLI-R9 P0-1)
-    if (띄움 && !결과.건너뜀 && 쓸것?.출처 === 'solio' && !(await 수집모델.세션그대로(쓸것.세션ID, { 엔드포인트, userData, env: 설정env }))) {
+    if ((띄움 || 결과.답글) && !결과.건너뜀 && 쓸것?.출처 === 'solio' && !(await 수집모델.세션그대로(쓸것.세션ID, { 엔드포인트, userData, env: 설정env }))) {
       return { ...수집모델.세션바뀜, 초: 결과.초 || 0 };
     }
     return 붙임(결과);

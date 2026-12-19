@@ -174,10 +174,15 @@ pub(crate) fn index_entries(
         }
     }
     while p + 20 < data.len() {
-        if !data.get(p)?.is_ascii_uppercase() {
+        // Only skip known metadata that cannot change the cached path list.
+        // In particular, split (link) and sparse (sdir) need Git itself.
+        if !matches!(
+            data.get(p..p + 4)?,
+            b"TREE" | b"REUC" | b"UNTR" | b"FSMN" | b"EOIE" | b"IEOT"
+        ) {
             return None;
         }
-        p += 8 + be(data.get(p + 4..p + 8)?)?;
+        p = (p + 8).checked_add(be(data.get(p + 4..p + 8)?)?)?;
     }
     (p + 20 == data.len()).then_some(())
 }
