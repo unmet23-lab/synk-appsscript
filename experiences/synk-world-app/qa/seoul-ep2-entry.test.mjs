@@ -329,3 +329,40 @@ test('다른 화를 마친 판의 수는 이 화의 객석에 앉지 않고, 저
 test('3화 창의 이름은 세 언어에 있고, 좁은 칸에서 숫자와 붙임표가 갈라지지 않는다',()=>{
  assert.deepEqual(['ko','en','mn'].map(lang=>seoulText('dramaTitle3',lang)),['3화 · 첫 당번','Episode 3 · First shift','3‑р анги · Анхны ээлж']);assert.doesNotMatch(seoulText('dramaTitle3','mn'),/\d-р/);
 });
+
+/* ── 4화와 5화(장 261219-LIFE-seoul-drama-ep4-5-play) ── */
+const EP4='s1e04',EP5='s1e05',DONE3B={...DONE2,firstAudition:{dream:'idol',at:3500},epOpen:{s1e02:3000,s1e03:6000},epDone:{s1e02:4000,s1e03:8000}};
+const DONE4={...DONE3B,epOpen:{...DONE3B.epOpen,s1e04:8500},epDone:{...DONE3B.epDone,s1e04:9000}};
+test('4화와 5화 스위치: 그 화가 닫혀 있으면 다리에 그 화가 없고 그 이름으로 게임을 열지 않는다. 2화 스위치가 닫혀 있으면 둘 다 없다',async t=>{
+ const page=await roadOf(t,DONE4,{},{on:ep=>ep!==EP5,search:'?seoul=1'});assert.equal(page.host.ep5,undefined);assert.deepEqual(page.host.ep4.cell(),IS('done'));
+ assert.deepEqual(await page.host.openEpisode({ep:EP5}),{status:'closed'});assert.deepEqual(page.launched,[]);
+ const off=await roadOf(t,DONE4,{},{on:ep=>ep===EP4||ep===EP5,search:'?seoul=1'});assert.deepEqual([off.host.ep4,off.host.ep5],[undefined,undefined]);
+ assert.deepEqual(await off.host.openEpisode({ep:EP4}),{status:'closed'});assert.deepEqual(off.launched,[]);
+ const unknown=await roadOf(t,DONE4);await unknown.host.openEpisode({ep:'s1e06'});assert.ok(!unknown.launched.some(call=>Array.isArray(call)&&call[1]?.ep),'모르는 화 이름은 2화부터 5화의 길(화 이름을 붙인 열기)로 가지 않는다');
+});
+test('내 길의 4화와 5화 칸은 저장 통로의 값을 그대로 낸다: 앞 화를 마쳐야 열리고, 손님은 손님이라는 까닭으로 잠기며 로그인이 없다',async t=>{
+ for(const [season,four,five] of [[DONE2,IS('locked'),IS('locked')],[DONE3B,IS('start'),IS('locked')],[DONE4,IS('done'),IS('start')]]){
+  const page=await roadOf(t,season);assert.deepEqual([page.host.ep4.cell(),page.host.ep5.cell()],[four,five]);
+ }
+ const guest=await (await tab(t,{owner:'guest',storage:guestOf(memory(),{scenes:[BOOTH,WRAP]}),search:'?seoul=1'})).enter();
+ for(const ep of ['ep4','ep5']){assert.deepEqual(guest.host[ep].cell(),GUEST3,ep);assert.deepEqual(await guest.host[ep].recheck(),GUEST3,ep);assert.equal(guest.host[ep].login,undefined,ep);}
+});
+test('4화와 5화는 내 길에서 그 화 이름으로 열리고, 끝까지 한 판이면 그 화의 객석 수가 돌아온다',async t=>{
+ for(const [ep,season,scenes] of [[EP4,DONE3B,6],[EP5,DONE4,8]]){
+  const page=await roadOf(t,season),{win}=page;let story;page.launch=()=>{page.panel.open=true;story=win.season.story(ep);};
+  const through=follow(page.host.openEpisode({ep}));await page.turn();assert.deepEqual(page.launched,[['drama',{seoul:true,ep}]],ep);
+  assert.equal((await story.open()).ok,true);
+  for(let scene=1;scene<scenes;scene++){
+   if(ep===EP5&&scene===5){assert.equal((await story.pass()).ok,true);}
+   if(ep===EP5&&scene===7){await story.roomInvite();await story.roomDone();await story.memberColor('coral');}
+   await story.sceneEnd({scene,said:1});
+  }
+  assert.equal((await story.finish({})).result,'account',ep);page.panel.close();await page.turn();
+  assert.deepEqual(through.value,{status:'wrap',ep,lines:{n:scenes-1,t2:false,tr:false}},ep);assert.deepEqual(page.host[ep===EP4?'ep4':'ep5'].cell(),IS('done'),ep);
+ }
+});
+test('4화와 5화 창의 이름은 세 언어에 있고, 좁은 칸에서 숫자와 붙임표가 갈라지지 않는다',()=>{
+ assert.deepEqual(['ko','en','mn'].map(lang=>seoulText('dramaTitle4',lang)),['4화 · 아픈 날','Episode 4 · A sick day','4‑р анги · Өвдсөн өдөр']);
+ assert.deepEqual(['ko','en','mn'].map(lang=>seoulText('dramaTitle5',lang)),['5화 · 봄 축제','Episode 5 · Spring festival','5‑р анги · Хаврын фестиваль']);
+ for(const key of ['dramaTitle4','dramaTitle5'])assert.doesNotMatch(seoulText(key,'mn'),/\d-р/);
+});

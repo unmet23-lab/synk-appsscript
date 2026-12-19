@@ -53,6 +53,16 @@ test('3화를 처음 마친 셈(world_ep3_done)도 목록에 있고, 쪽과 행�
  assert.match(read('experiences/synk-world-app/season1-host.mjs'),/done:'world_ep3_done'/);
 });
 
+test('4화와 5화를 처음 마친 셈(world_ep4_done, world_ep5_done)도 목록에 있고, 쪽과 행동 이름만 담아 보낸다(장 261219-LIFE-seoul-drama-ep4-5-play 「재는 값」)',async()=>{
+ for(const [ep,name] of [['s1e04','world_ep4_done'],['s1e05','world_ep5_done']]){
+  assert.ok(WORLD_ACTIONS.includes(name),name);assert.ok(행동목록[WORLD_PAGE].includes(name),name);
+  const d=deps();assert.equal(await sendWorldAction(name,d),true,name);
+  assert.deepEqual(JSON.parse(d.sent[0].o.body.get(FORM.record)),{판:'action-v1',쪽:'/world/',행동:name});
+  // 통로가 그 화의 칸에서 보내는 이름이 목록의 것과 같다(화끼리 뒤바뀌지 않는다)
+  assert.match(read('experiences/synk-world-app/season1-host.mjs'),new RegExp(`\\b${ep}:Object\\.freeze\\(\\{[^}]*\\bdone:'${name}'`),name);
+ }
+});
+
 test('앱 안 실전 모의의 두 셈(world_keep4_full_mock · world_keep4_full_mock_start)도 목록에 있고, 쪽과 행동 이름만 담아 보낸다(장 261217-LIFE-level-in-app-full-mock 「재는 값」)',async()=>{
  for(const action of ['world_keep4_full_mock','world_keep4_full_mock_start']){
   assert.ok(WORLD_ACTIONS.includes(action));assert.ok(행동목록[WORLD_PAGE].includes(action));

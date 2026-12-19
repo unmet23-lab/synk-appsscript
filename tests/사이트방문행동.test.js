@@ -781,12 +781,12 @@ test('만료일 확인 화면은 달력에 넣은 수만 핵심 행동으로 세
 const 월드 = '/world/';
 const 공개목록 = () => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public/site-visit-scope.json'), 'utf8'));
 
-test('SYNK LEVEL(/world/)은 공개 측정 목록대로 행동 이름 여덟을 세고, 주소 꼬리 · 추가 칸 · 날짜를 붙인 이름 · 다른 쪽을 섞은 행은 버린다', async t => {
+test('SYNK LEVEL(/world/)은 공개 측정 목록대로 행동 이름 열을 세고, 주소 꼬리 · 추가 칸 · 날짜를 붙인 이름 · 다른 쪽을 섞은 행은 버린다', async t => {
   const 범위 = 공개목록();
   assert.ok(범위.measured.includes(월드) && !범위.excluded.includes(월드));
   for (const 독립 of ['/world/desktop.html', '/world/mobile.html']) assert.ok(범위.excluded.includes(독립) && !범위.measured.includes(독립), 독립);
   const 이름들 = require('../tools/사이트방문/핵심행동목록.json')[월드];
-  assert.equal(이름들.length, 8);
+  assert.equal(이름들.length, 10);   // 4화와 5화 마침(장 261219-LIFE-seoul-drama-ep4-5-play)까지 열
   const 학생 = '홍길동', 행 = (행동, 덧 = {}) => 줄({ 판: 'action-v1', 쪽: 월드, 행동, ...덧 });
   const 행들 = [줄({ ...방문, 쪽: 월드 }), 줄({ ...방문, 쪽: 월드 }, '2026-12-02T10:00:00+09:00'), ...이름들.map(이름 => 행(이름)),
     // 쪽에 주소 꼬리를 붙이거나 목록 밖 쪽(독립 쪽, 경로 꾸밈)을 쓴 행: 화면 경로
@@ -802,12 +802,12 @@ test('SYNK LEVEL(/world/)은 공개 측정 목록대로 행동 이름 여덟을 
   const s = await 모으기(폴더, 행들, { 범위 });
   요약쓰기(s, 자리);
   const 칸 = s.행동.화면별.find(x => x.쪽 === 월드).날마다.at(-1);
-  assert.deepEqual([칸.방문, 칸.핵심행동], [2, 8]);
+  assert.deepEqual([칸.방문, 칸.핵심행동], [2, 10]);
   assert.deepEqual(칸.행동별, Object.fromEntries(이름들.map(이름 => [이름, 1])));
   assert.deepEqual(s.행동.버림까닭, { '화면 경로': 3, '추가 필드': 3, '행동 이름': 3 });
   const cli = 조회(자리, '--경로', 월드);
   assert.equal(cli.status, 0);
-  assert.match(cli.stdout.trim(), /^2026-12-02 \/world\/ 방문 2회, 핵심 행동 8건 \(/);
+  assert.match(cli.stdout.trim(), /^2026-12-02 \/world\/ 방문 2회, 핵심 행동 10건 \(/);
   const 남은글 = JSON.stringify([s, 숫자줄(s), fs.readFileSync(자리, 'utf8')]);
   for (const 값 of [학생, 'keep4=1', 'acct-private-1', '2026-12-20']) assert.ok(!남은글.includes(값), 값);
 });

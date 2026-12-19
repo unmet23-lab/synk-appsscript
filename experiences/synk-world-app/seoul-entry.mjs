@@ -20,7 +20,7 @@ const REPLACE_AT=new Set(['card','left']);
 // brand-opening/opening.mjs의 SEEN과 같은 글자다(시험이 대조한다). 이 탭에서 오프닝을 본 적 있으면 오프닝이 건너뛴다.
 const OPENING_SEEN='synk.brand-opening.v1.seen';
 const FRAME_WAIT_MS=15000;
-const EP2='s1e02',EP3='s1e03';
+const EP2='s1e02',EP3='s1e03',EP4='s1e04',EP5='s1e05',LATER_EPS=Object.freeze([EP3,EP4,EP5]);
 // 앱 쪽 글(화면 언어). world-strings.mjs에 넣으면 드라마 시범판 학습 묶음까지 다시 만들어야 해서 여기 둔다. 틀 안 글은 seoul-arrival/strings.mjs.
 const TEXT={
  road:{ko:'내 길',en:'My road',mn:'Миний зам'},
@@ -38,6 +38,9 @@ const TEXT={
  dramaTitle2:{ko:'2화 · 동아리 박람회',en:'Episode 2 · Club fair',mn:'2‑р анги · Клубийн үзэсгэлэн'},
  // 3화 창의 이름(장 261217-LIFE-seoul-drama-ep3-play). 내 길의 3화 칸과 같은 말이다.
  dramaTitle3:{ko:'3화 · 첫 당번',en:'Episode 3 · First shift',mn:'3‑р анги · Анхны ээлж'},
+ // 4화와 5화 창의 이름(장 261219-LIFE-seoul-drama-ep4-5-play). 내 길의 4화와 5화 칸과 같은 말이다.
+ dramaTitle4:{ko:'4화 · 아픈 날',en:'Episode 4 · A sick day',mn:'4‑р анги · Өвдсөн өдөр'},
+ dramaTitle5:{ko:'5화 · 봄 축제',en:'Episode 5 · Spring festival',mn:'5‑р анги · Хаврын фестиваль'},
  // 2화 칸에서 연 로그인 판의 첫 줄과 돌아가는 단추(app-shell signInForEp2)
  ep2Lead:{ko:'로그인하면 2화가 이어져요',en:'Sign in to go on to Ep. 2',mn:'Нэвтэрвэл 2‑р анги үргэлжилнэ'},
  ep2Back:{ko:'내 길로',en:'To my road',mn:'Зам руугаа'},
@@ -144,6 +147,8 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  const ep2On=()=>{try{return ep2?.open?.()===true;}catch{return false;}};
  // 3화(장 261217-LIFE-seoul-drama-ep3-play)도 같은 ep2가 준다. open에 화 이름을 넘기면 그 화의 스위치다. 3화의 칸과 창은 2화의 것과 같은 길을 쓴다.
  const ep3On=()=>{try{return ep2On()&&ep2.open(EP3)===true;}catch{return false;}};
+ // 4화와 5화(장 261219-LIFE-seoul-drama-ep4-5-play)도 같다. epOn은 화 이름으로 그 화의 스위치를 본다
+ const epOn=ep=>{if(ep===EP2)return ep2On();if(!LATER_EPS.includes(ep))return false;try{return ep2On()&&ep2.open(ep)===true;}catch{return false;}};
  const marked=()=>{try{return ep2On()&&ep2.mark?.pending?.()===true;}catch{return false;}};
  const unmark=()=>{try{ep2?.mark?.clear?.();}catch{}};
  function readGuest(){try{return readArrival(JSON.parse(localStorage.getItem(GUEST_ARRIVAL_KEY)||'null'));}catch{return null;}}
@@ -246,7 +251,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   try{return logResults(lineStore(),who,{since,until}).map(({line,result,kind})=>kind?{line,result,kind}:{line,result});}catch{return [];}
  }
  async function openEpisode({onScene=()=>{},ep=EPISODE}={}){
-  if(ep===EP2||ep===EP3)return openStory(ep);
+  if(ep===EP2||LATER_EPS.includes(ep))return openStory(ep);
   const panel=document.querySelector('#world-panel'),who=owner();
   // 판의 경계는 완주 시각이다(같은 패널에서 「처음부터 다시」를 하면 판이 바뀐다). 앞 완주는 기록의 마지막 1화 완주부터 센다.
   const wraps=[lastWrap(who)];
@@ -269,12 +274,12 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
    }).catch(()=>{if(!panel.open)done();});
   });
  }
- // 2화와 3화(로그인한 계정만): 장면과 저장은 재생기와 저장 통로가 하고, 여기서는 패널이 닫히기를 기다렸다가 끝까지 한 판이면 객석에 앉힐 수만 틀에 넘긴다.
+ // 2화부터 5화(로그인한 계정만): 장면과 저장은 재생기와 저장 통로가 하고, 여기서는 패널이 닫히기를 기다렸다가 끝까지 한 판이면 객석에 앉힐 수만 틀에 넘긴다.
  // 1화 화면을 엿보는 watchEpisode와 끝 띠는 쓰지 않는다. 기다리는 사이 앞 틀이 치워졌으면(저장된 내 길로 옮겨 감) 새 틀의 객석을 켜지 않는다.
  // 객석 수는 그 화를 끝낸 판의 것만 받는다(다른 화를 마친 판의 수가 이 화의 객석에 앉지 않게).
  function openStory(ep){
   const panel=document.querySelector('#world-panel'),from=session;
-  if(!(ep===EP3?ep3On():ep2On())||!panel)return Promise.resolve({status:'closed'});
+  if(!epOn(ep)||!panel)return Promise.resolve({status:'closed'});
   return new Promise(resolve=>{
    let finished=false;
    const done=()=>{
@@ -358,6 +363,9 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   choose:chooseOver,
   recheck:()=>ep2.season1.recheck({ep:EP3}),
  });
+ // 내 길의 4화와 5화 칸(장 261219-LIFE-seoul-drama-ep4-5-play 「누가 언제 여나」). 3화 칸과 같은 일을 그 화의 값으로 한다. 손님에게는 단추가 없어 로그인이 없다.
+ const laterBridge=ep=>Object.freeze({cell:()=>cellOf(ep),saved:()=>savedRoad(),choose:chooseOver,recheck:()=>ep2.season1.recheck({ep})});
+ const ep4Bridge=laterBridge(EP4),ep5Bridge=laterBridge(EP5);
  const host=Object.freeze({
   ready(api){const s=session;if(!s)return;s.api=api;try{api.setLang(currentLang());}catch{}s.markReady?.(api);},
   reduced:()=>!!home.state?.reduced,insets,save,prepareEpisode,openEpisode,
@@ -374,6 +382,9 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   get ep2(){return ep2On()?ep2Bridge:undefined;},
   // 3화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 3화 칸을 지금 모양(곧 열려요) 그대로 그린다.
   get ep3(){return ep3On()?ep3Bridge:undefined;},
+  // 4화와 5화도 그 화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 그 칸을 지금 모양(곧 열려요) 그대로 그린다.
+  get ep4(){return epOn(EP4)?ep4Bridge:undefined;},
+  get ep5(){return epOn(EP5)?ep5Bridge:undefined;},
  });
  function installHost(){window.SYNKSeoulHost=host;}
 

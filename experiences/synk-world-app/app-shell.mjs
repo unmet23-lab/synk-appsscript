@@ -27,7 +27,7 @@ import {restoreDisplayLanguage,commitDisplayLanguage} from './display-language-s
 import {createSeoulEntry,seoulText,photoView,GUEST_ARRIVAL_KEY} from './seoul-entry.mjs';
 import {createFrontEntry} from './world-front-entry.mjs';
 import {createSchoolEntry,readKeep4Mark,KEEP4_PENDING} from './world-school-entry.mjs';
-import {ep2Open,ep3Open,createGuestSeason1} from './season1-store.mjs';
+import {ep2Open,ep3Open,ep4Open,ep5Open,createGuestSeason1} from './season1-store.mjs';
 import {createSeason1Host} from './season1-host.mjs';
 import {sendWorldAction} from './world-core-action.mjs';
 import {LEARN_SOON,installLearnSoon} from './world-learn-soon.mjs';
@@ -209,8 +209,13 @@ const keep4Asked=new URLSearchParams(location.search).get('keep4')==='1';
  if(r.strip){url.searchParams.delete('keep4');history.replaceState(history.state,'',url.href);}}
 // 2화(장 261215-LIFE-seoul-drama-ep2-play): 학생에게 여는 스위치는 season1-store.mjs의 열린화 하나다(이 PC 주소에서는 ?ep2=1로 열어 본다).
 // 3화(장 261217-LIFE-seoul-drama-ep3-play)도 같은 열린화이고 이 PC 주소에서는 ?ep3=1로 미리 본다. 3화는 2화를 마친 뒤에 열리고 내 길의 2화 칸 위에 서므로 3화를 열면 2화 길도 열린다.
-const ep3Asked=ep3Open({search:location.search,hostname:location.hostname}),ep3On=()=>ep3Asked;
+// 4화와 5화(장 261219-LIFE-seoul-drama-ep4-5-play)도 같은 열린화이고 이 PC 주소에서는 ?ep4=1, ?ep5=1로 미리 본다. 뒤 화를 열면 앞 화의 길도 열린다.
+const ep5Asked=ep5Open({search:location.search,hostname:location.hostname}),ep5On=()=>ep5Asked;
+const ep4Asked=ep4Open({search:location.search,hostname:location.hostname})||ep5Asked,ep4On=()=>ep4Asked;
+const ep3Asked=ep3Open({search:location.search,hostname:location.hostname})||ep4Asked,ep3On=()=>ep3Asked;
 const ep2Asked=ep2Open({search:location.search,hostname:location.hostname})||ep3Asked,ep2On=()=>ep2Asked;
+// 화 이름으로 그 화의 스위치를 본다(그 밖의 이름은 2화 스위치). 저장 통로, 게임 열기, 서울행 입구가 같은 것을 본다
+const LATER_ON=Object.freeze({s1e03:()=>ep3On(),s1e04:()=>ep4On(),s1e05:()=>ep5On()}),epOn=ep=>(Object.hasOwn(LATER_ON,ep)?LATER_ON[ep]:ep2On)();
 // 내 길의 2화 칸에서 로그인한 탭의 표시(keep4Mark와 같은 꼴, 30분): 로그인은 전체 페이지 이동이라 돌아온 주소에 쿼리가 없다. 표시가 있으면 첫 장면 대신 저장된
 // 내 길로 간다(seoul-entry seoulDecision toEp2). /world/?seoul=road(2화 재생기가 저장 통로를 찾지 못했을 때 두는 링크)도 같은 표시다. 다른 바로가기가 오면 지운다.
 const EP2_PENDING='synk.world.ep2.pending';
@@ -295,7 +300,7 @@ const storyOpen=()=>!!window.SYNKStoryHost;
 // 저장 통로가 기록을 다시 세웠다(life.remount): 2화 창과 내 길 뒤에서 바로 그리지 않고 표시만 해 두었다가, 그 창이 닫힐 때 홈과 학교를 새 기록으로 한 번 그린다.
 let lifeRedraw=false;
 function redrawLife(){if(!lifeRedraw)return;lifeRedraw=false;restoreTutor();refreshLife();}
-const season1=createSeason1Host({life,open:ep=>ep==='s1e03'?ep3On():ep2On(),guest:guestSeason1,device:seasonStorage,send:name=>void sendWorldAction(name),
+const season1=createSeason1Host({life,open:ep=>epOn(ep),guest:guestSeason1,device:seasonStorage,send:name=>void sendWorldAction(name),
  choose:()=>{if(storyOpen())return chooseLife();seoul?.refreshRoad?.();return true;},
  // 앞 서울행 틀을 먼저 끝내고 2화 창을 닫는다: 창이 닫힐 때 앞 틀의 객석을 깨우지 않는다(seoul-entry openEp2).
  toRoad:()=>{if(!storyOpen())return;seoul?.savedRoad?.();close();},leave:()=>{if(storyOpen())close();},rebuilt:()=>{lifeRedraw=true;}});
@@ -1370,19 +1375,21 @@ function showGameClosed(id,code){
 // 2화를 열다 막힌 판(놀이 기록 고르기, 다시 불러오기)의 단추가 1화로 가지 않게, 그 패널이 닫힐 때까지 여는 길을 기억한다.
 let gameAgain=null;
 const launchAgain=id=>id==='drama'&&gameAgain?launchGame(id,gameAgain):launchGame(id);
+const STORY_TITLES=Object.freeze({s1e02:'dramaTitle2',s1e03:'dramaTitle3',s1e04:'dramaTitle4',s1e05:'dramaTitle5'});   // 내 길에서 여는 화와 그 제목 글 이름
 // seoul: 서울행 내 길에서 여는 1화 — 튜터 고르기는 우리 동네에 들어갈 때 한다. 제목은 화면 언어로.
 // ep:'s1e02'(장 261215-LIFE-seoul-drama-ep2-play): 내 길에서 여는 2화. 로그인한 계정만 열고 손님은 2화 로그인 판으로 보낸다. 저장은 틀이 window.SYNKStoryHost로 부른다.
 // ep:'s1e03'(장 261217-LIFE-seoul-drama-ep3-play): 3화도 같은 길로 연다. 3화 스위치를 보고, 손님에게는 아무것도 열지 않는다(3화 칸에 손님의 단추가 없다).
-// second는 1화 다음의 화(2화와 3화)이고, 이름은 2화 때 지은 그대로다.
+// ep:'s1e04', 's1e05'(장 261219-LIFE-seoul-drama-ep4-5-play): 4화와 5화도 3화와 같다.
+// second는 1화 다음의 화(2화부터 5화)이고, 이름은 2화 때 지은 그대로다.
 async function launchGame(id,{seoul:fromSeoul=false,ep=null}={}){
  if(id==='drama'&&dramaInvite.language&&operating&&!client.snapshot)return signInForDramaInvite();
- const second=id==='drama'&&fromSeoul&&(ep==='s1e02'||ep==='s1e03');
- if(second){if(!(ep==='s1e03'?ep3On():ep2On()))return;if(!client.snapshot)return ep==='s1e02'?signInForEp2():undefined;gameAgain={seoul:true,ep};}
+ const second=id==='drama'&&fromSeoul&&Object.hasOwn(STORY_TITLES,ep);
+ if(second){if(!epOn(ep))return;if(!client.snapshot)return ep==='s1e02'?signInForEp2():undefined;gameAgain={seoul:true,ep};}
  else gameAgain=null;   // 패널을 닫지 않은 채 다른 놀이나 1화로 옮겨 가도 2화 다시 열기가 남지 않는다
  // 게임 문을 치운다 — 패널이 닫히면 겉과 그 판을 닫는다(4-6c).
  const closeDoor=door=>{if(!door)return;door.dispose();if(window.SYNKAtlasGame===door.api)delete window.SYNKAtlasGame;};
  const listed=games[id];if(!listed)return;const game=fromSeoul?{...listed,title:seoulText('dramaTitle')}:listed;
- if(second)Object.assign(game,{title:seoulText(ep==='s1e03'?'dramaTitle3':'dramaTitle2'),path:`${listed.path}?ep=${ep}`});
+ if(second)Object.assign(game,{title:seoulText(STORY_TITLES[ep]),path:`${listed.path}?ep=${ep}`});
  const owner=client.snapshot?.accountId;let launchTicket=gameLaunch,session,trialHost=null,companion,dramaHost=null,gameDoor=null,gameMiss=null,loadingShown=false;
  // 2화 통로는 여는 머리에서 새로 낸다 — 앞 판의 말한 줄 셈이 비워져, 열다 만 판이 객석에 팬을 앉히지 않는다(season1-host lines). 틀이 떠 있는 동안만 부모 창에 둔다.
  const story=second?season1.story(ep):null,dropStory=()=>{if(story&&window.SYNKStoryHost===story)delete window.SYNKStoryHost;};
@@ -1546,8 +1553,8 @@ seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested||reminderW
  // 시범 밖(계정 모드 아님 · PC 창)은 정해진 「아님」, 다른 계정의 응답은 버려 모름(null)으로 돌려준다.
  me2:{status:()=>me2Status(),open:()=>openMe2()},
  // 내 길의 2화 칸(장 261215-LIFE-seoul-drama-ep2-play): 기록은 season1, 창과 로그인은 셸, 틀과 잇는 일은 seoul-entry가 맡는다. 스위치가 닫혀 있으면 내 길은 지금 모양 그대로다.
- // open은 화 이름을 받는다('s1e03'이면 3화 스위치, 그 밖은 2화 스위치).
- ep2:{open:ep=>ep==='s1e03'?ep3On():ep2On(),get season1(){return season1;},get guest(){return guestSeason1;},get mark(){return ep2Mark;},login:()=>signInForEp2(),choose:()=>chooseLife(),closed:()=>redrawLife()}});
+ // open은 화 이름을 받는다('s1e03', 's1e04', 's1e05'면 그 화의 스위치, 그 밖은 2화 스위치).
+ ep2:{open:ep=>epOn(ep),get season1(){return season1;},get guest(){return guestSeason1;},get mark(){return ep2Mark;},login:()=>signInForEp2(),choose:()=>chooseLife(),closed:()=>redrawLife()}});
 // 첫날 끝 · 맞춤 앞면(1차, 결정 11-19): 서울행을 끝낸 학생은 튜터 고르기 · 펠트 동네 대신 앞면을 홈으로 쓴다. 스위치(FRONT_AUTO)를 끄면 지금 길 그대로다.
 front=createFrontEntry({client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:()=>seoul.openRoad(),native:()=>operating&&account?.supportsSpeaking===false,
  // 학교가 홈이 되는 주인에게는 앞면 · 동아리장 알림이 없다(교차 검수 12-04 P1) — 서울행 내 길에 「오늘은 여기까지」가 돌아온다.

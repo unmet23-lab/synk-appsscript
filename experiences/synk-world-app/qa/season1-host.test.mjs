@@ -61,7 +61,7 @@ test('열림 표: 불러오는 중, 갈림, 받지 않은 기록, 읽지 못함�
 /* ── 2화 열기와 이어 하기 ── */
 test('2화를 열면 1화 마침, 처음 연 때, 1번 장면의 자리를 적고 학생과 판을 답한다',async t=>{
  const win=await account(t,{scenes:[{id:'s1e01.wrap',at:2000}]}),opened=await win.season.story().open();
- assert.deepEqual(opened,{ok:true,run:{scene:1,dream:'idol',again:false},student:{name:'사라',nameEn:'SARA',from:'몽골'},call:'선배',application:null,done:false});
+ assert.deepEqual(opened,{ok:true,run:{scene:1,dream:'idol',again:false},student:{name:'사라',nameEn:'SARA',from:'몽골'},call:'선배',application:null,door:null,done:false});
  const season=win.progress.season1();
  assert.equal(season.ep1DoneAt,2000);assert.ok(season.epOpen.s1e02>0);assert.equal(season.run.day,1);assert.equal(season.run.ep,'s1e02');assert.equal(season.run.again,false);
  assert.deepEqual(win.season.cell(),IS('continue',1));
