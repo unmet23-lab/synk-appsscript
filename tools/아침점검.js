@@ -1387,6 +1387,23 @@ async function 실행(옵션 = {}) {
     }
   }
 
+  // 12-19 1호 책 주간 업데이트(tools/책업데이트점검.mjs): 판매 글이 매주 월요일을 약속하는데 글이 빠졌거나, 써 두고 라이브에
+  //   안 올렸으면 화요일 아침부터 날마다 싣는다. 라이브 못 읽음은 둘째 날부터다. 문제가 없는 날은 아무것도 싣지 않는다.
+  //   시험에서는 함수를 넘겼을 때만 본다(공개 화면을 부르지 않게).
+  if (옵션.skipBookUpdateCheck !== true && (옵션.bookUpdateCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 결과 = 옵션.bookUpdateCheck
+        ? await 옵션.bookUpdateCheck({ 지금: now.getTime(), 쓰기: !dryRun })
+        : await (await import(require('node:url').pathToFileURL(path.join(__dirname, '책업데이트점검.mjs')).href)).점검({ 지금: now.getTime(), 쓰기: !dryRun });
+      for (const e of 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'book-update-check-failed', kind: 'book_update', needs_attention: true, notify: true,
+        title: '책 주간 업데이트 점검 확인 못 함',
+        detail: `책 주간 업데이트 점검이 멈췄어요(${까닭}). node tools/책업데이트점검.mjs로 지금 상태를 볼 수 있어요.` });
+    }
+  }
+
   // 12-19 앱 소개서(tools/앱소개서점검.mjs, 유호님 「응, 붙여 줘」): 소개서가 출시 예정으로 적은 기능이 열렸는지와
   //   소개서 PDF 세 사본(저장소 판, 홈 사본, synk.im 파일)이 같은지 본다. 열렸는데 출시 예정 줄이 남았으면 고칠 소개서와 쪽을
   //   날마다 싣고, 사본 다름과 못 읽음은 둘째 날부터(파일 없음은 바로) 싣는다. 문제가 없는 날은 아무것도 싣지 않는다.

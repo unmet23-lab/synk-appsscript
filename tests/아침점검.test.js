@@ -1172,6 +1172,31 @@ test('계정 낱말 댓글 셈: 알릴 것이 있는 날에만 맨 앞에 싣고
   }
 });
 
+test('책 주간 업데이트: 빠진 날에만 싣고, 마른 실행은 기록을 쓰지 않게 넘기며, 점검이 깨져도 끝까지 간다(12-19)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 줄 = { id: 'book-update-missing', kind: 'book_update', needs_attention: true, notify: true,
+      title: '책 주간 업데이트가 비었어요(12월 14일 주)', detail: '한국어판은 12월 7일 주가 마지막이라 1주 밀렸어요.' };
+    const 돌리기 = (옵션) => 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+    const r = await 돌리기({ bookUpdateCheck: async (o) => { 받은.push(o); return { 이벤트들: [줄] }; } });
+    assert.equal(받은.length, 1);
+    assert.equal(typeof 받은[0].지금, 'number');
+    assert.equal(받은[0].쓰기, false);
+    assert.ok(r.attentionIds.includes('book-update-missing'), r.attentionIds.join());
+    assert.match(r.text, /책 주간 업데이트가 비었어요/);
+    for (const 옵션 of [{ bookUpdateCheck: () => ({ 이벤트들: [] }) }, { bookUpdateCheck: () => ({ 이벤트들: [줄] }), skipBookUpdateCheck: true }, {}]) {
+      const 조용 = await 돌리기(옵션);
+      assert.ok(!조용.attentionIds.some((id) => String(id).startsWith('book-update-')), 조용.attentionIds.join());
+    }
+    const 깨짐 = await 돌리기({ bookUpdateCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\깨짐'), { code: 'SHAPE_CHANGED' }); } });
+    assert.ok(깨짐.attentionIds.includes('book-update-check-failed'), 깨짐.attentionIds.join());
+    assert.doesNotMatch(깨짐.text, /someone/);
+    assert.equal(sent.length, 0);
+  } finally { 환경.지우기(); }
+});
+
 test('판매처 공개 화면: 알릴 것이 있는 날에만 맨 앞에 싣고, 마른 실행은 알림 기록을 쓰지 않게 넘기며, 점검이 깨져도 끝까지 간다(12-18)', async () => {
   const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
   try {
