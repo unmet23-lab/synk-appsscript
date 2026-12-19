@@ -36,7 +36,7 @@
 | 서비스 | 계정 | 쓰는 곳 | 바닥나거나 막히면 | 자세히 |
 |---|---|---|---|---|
 | Claude 구독(앱 · Code 탭 · CLI) | 유지 희망 계정은 세 개다. 로그인과 구독 상태는 계정판에서 다시 확인한다. | Code 탭, 무인 예약, 검수, 오푸스 워커 | 사용할 수 있는 구독이 없으면 멈춘다 | [Claude 구독 계정](#claude-subscriptions) |
-| Claude API 크레딧(Console 조직 키) | 유지 대상 중 두 조직의 한도 키를 별도로 둔다 | 자동화 서버의 SNS 댓글 번역과 답글, 메일 분류와 초안 | 만료와 소진 때는 카드 없는 일반 운영 키만 쓴다 | [Claude API 크레딧](#claude-api-크레딧) |
+| Claude API 크레딧(Console 조직 키) | 유지 조직 3곳을 쓴다. 프로모션을 공유하는 두 조직은 자동 충전이 꺼져 있고 구매 잔액이 0인지 확인한다. | 학생 앱, 강사 도우미, 자료 DM, PATH 서류 번역, 솔리오 사업계획서 심사, PULSE 의뢰 읽기, 댓글, 메일 | [서비스별 처리](#shared-free-credits)를 따른다. | [운영 설정](_ops/관문_자동화.md#claude-auto-only-1218) |
 | GPT(Codex) 구독 | 세 계정 — `bake3(synk.yuh, Plus · 굽기우선)`, `bake2(q121235, Pro Lite)`, `bake1(lalamerrose, Pro)`. 검수는 `~/.codex` 포함 Pro 계정(요금제 글 `prolite`인 Pro Lite도 Pro로 친다, 12-18) | 굽기(`tools/codex계정.js`), 백엔드 워커(`tools/GPT워커.js`), 수집, 검수(전면 `6.3 아스트라`: 일상 `high` · 핵심 `--아스트라` `xhigh`) | 굽기는 `synk.yuh` 1순위 고정 → 한도 시 `q121235`·`lalamerrose` 전환. 워커(`astra` 단일)는 `q121235`·`lalamerrose` 중 한도 남은 Pro 계정을 잔여 많은 순으로 0%까지 사용(40% 하한·성역 격리 없음). 오푸스·GPT 전 계정 0%일 때만 네온이 이어 감 | [GPT](#gpt) |
 | OpenAI API | synk.yuh, q121235, lalamerrose(12-03 연동, $146 · 12-25 만료, 12-25 $200 예정)의 Personal 조직. 세 조직 모두 결제 수단이 없다. | WORLD 말하기와 수업 녹음 받아쓰기에 사용한다. 사진 아바타 시범은 synk.yuh의 별도 키로 상한 $30 안에서 진행한다. GPT 구독 몫이 다 찬 날의 GPT 검수는 허용 목록에 적은 조직만 쓴다(12-02, 허용 목록이 없으면 닫혀 있다. 조직별 상한은 12-04에 사실상 풀었다). | 받아쓰기 키 목록은 synk.yuh → q121235 → lalamerrose다. 검수는 크레딧 바닥을 본 조직을 그 주기 동안 닫는다. | [GPT](#gpt) |
 | Gemini Ultra 구독 | 12월 18일 유지 계정은 77yuhbs, unmet23, unmet29다. 가족 공유와 이전 구독의 잔여 기간은 구분한다. | 카본 웹 검수, 그림, 딥리서치, agy, Flow 영상 | 계정 폴더가 남아 있어도 자동 선택에서 제외한 계정은 건너뛴다. 웹 차례와 [서버 설정](_ops/관문_자동화.md#gemini-accounts-1218)은 따로 확인한다. 유료 API로 넘어가지 않는다. | [제미나이 계정](#아르곤-계정) |
@@ -145,7 +145,7 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 ## Claude API 크레딧
 
 <a id="shared-free-credits"></a>
-- **12월 18일 운영 원칙.** 일반 순환 목록에는 결제 수단이나 구매 잔액, 자동 충전이 없는 조직만 둔다. 별도 프로모션은 아래 두 서비스에만 한시 허용한다. 만료일이나 계정별 남은 금액을 추정해서 연장하지 않는다.
+- **12월 19일 서비스 연결.** 학생 앱과 회사 서버는 유호님이 승인한 무료 잔액만 쓴다. 댓글과 메일에 프로모션을 배정한 두 조직의 무료 잔액을 아래 서비스와 공유한다. 서비스 한도를 합산해도 실제 잔액이 늘어나지 않는다. 결제 수단, 구매 잔액, 자동 충전이 없는 예비 조직만 일반 작업에 허용한다. 크레딧의 만료일이나 남은 금액을 추정해 한도를 연장하지 않는다.
 - **부르는 길:** API 호출·일괄은 `tools/lib/클로드키.js`(`보내기`/`배치보내기`), 무인 CLI는 `node tools/크레딧실행.js`, 클라우드 작업은 `tools/클로드클라우드.js`. 현재 잔액·상태는 `node tools/lib/클로드키.js --상태`로 읽는다.
 - **자동화 전용 한도.** Console에서 프로모션 잔액과 종료 시각, 자동충전 꺼짐과 구매 잔액 0을 모두 확인한 뒤 두 서비스에 나눠 배정한다. 상세 계정별 배정과 복구 정보는 비공개 운영 기록에만 둔다.
 
@@ -154,10 +154,10 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 | 댓글과 메일 서버 | 서비스별 한도와 만료 시각 안에서만 직접 요청 | 일반 운영 키로 전환. 청구 여부가 불확실하면 중복 요청 금지 |
 | 무인 작업과 팁 적용안 | 허용한 운영 작업의 일반 예비 키 | 해당 작업의 대기와 알림 규칙 유지 |
 | GPT 중계, 검수, 로컬과 원격 오푸스 워커 | Claude API 사용 금지. 검수 목록과 프로모션 소진 목록은 비워 둔다 | 검수는 구독 한도 규칙에 따른다 |
-| 헤르메스 DM | 기본 `unmet25` → `founder · unmet27 · 77unmet · yuhobuilds · unmet22` | 오류 시 다음 키(이전 키 1시간 쉼) |
-| talk 강사 도우미 · WORLD 쓰기·말하기 · 인스타 DM | 강사·WORLD: `synk.yuh → unmet29 → founder → unmet25 → unmet27 → 77unmet → yuhobuilds → unmet22 → hoyoointernational`(강사 목록 `COMPANION_…_KEYS`는 첫 키 synk.yuh를 뺀 같은 차례), DM은 `founder`부터 같은 8계정 뒤 `hoyoointernational`. PATH 번역은 `yuhobuilds → unmet27 → unmet25 → hoyoointernational`. hoyoointernational은 12-04 운영 비밀값에 더했다(유호님 「학생 앱 서버 목록에 hoyoo랑 lalamerrose 둘 다 더하자」) | 거절 시 다음 키 |
-| 솔리오 사업계획서 심사(회사 서버 `SOLIO_BIZPLAN_ANTHROPIC_API_KEY`와 `_2` ~ `_9`, 12-04) | `unmet29 → founder → 77unmet → unmet22 → synk.yuh → yuhobuilds → unmet27 → unmet25 → hoyoointernational`, 그 뒤 `PATH_CASES_ANTHROPIC_API_KEY` | 크레딧 · 인증 · 결제 · 권한 거절이면 그 키는 6시간 쉬고 같은 차례를 다음 키로 보낸다(429 · 5xx는 그대로). 모두 쉬면 심사가 서버 쪽 실패로 닫히고 그 표는 되돌려진다 |
-| talk AI 교정(`correct`) · 관찰 초안(`teach/observation`) | 첫 키 → `founder → unmet25 → unmet27 → synk.yuh → unmet29 → 77unmet → yuhobuilds → unmet22 → hoyoointernational`(12-04) | 예약 금액 내 교체(일괄은 만든 키로 회수) |
+| 헤르메스 DM | 게이트웨이 운영 종료 | 옛 계정 목록을 다시 쓰지 않는다 |
+| 학생 앱과 강사 도우미, WORLD 쓰기와 말하기 피드백, 인스타그램 DM, PATH 서류 번역 | 운영 환경에 등록한 세 조직을 전용 목록별로 확인한다. PATH 번역은 Gemini로 역번역할 때도 기존 전용 키를 쓴다. | 인증이나 잔액 문제는 기능별로 다음 키에 넘긴다. |
+| 솔리오 사업계획서 심사와 PULSE 의뢰 읽기 | 운영 중인 세 조직을 같은 순서로 쓴다. | 잔액이나 인증 문제로 거절된 키는 쉬고 다음 키를 고른다. 모두 소진되면 자동 심사와 의뢰 읽기를 진행할 수 없다. |
+| 학생 앱 자동 교정과 강사 관찰 초안 | 첫 조직과 예비 두 조직을 설정한다. | 이미 만든 일괄 작업은 만든 키로 회수한다. 접수 미확정이나 회수 대기가 남아 있으면 교체하지 않는다. |
 
 계정별 조직 ID·표시 이름·10~11월 Console 실측 이력은 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#claude-api-크레딧)에 있다.
 
