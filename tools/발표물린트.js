@@ -98,7 +98,10 @@ function lint(file) {
   // ⚠`data:` 는 **외부가 아니라 인라인**이다. 규칙이 지키려는 것은 「파일 하나로 열린다」이고
   //   data URI 는 그 규칙을 어기는 게 아니라 지키는 방법이다 — 08-22 B2 «신호만 펠트»
   //   (워드마크 꺾쇠를 렌더판으로 인라인)를 넣자 여기서 거짓 위반이 났다. 규칙이 아니라 자가 틀렸다.
-  const ext = [...body.matchAll(/(?:src|href)\s*=\s*"([^"]+)"/g)].map((m) => m[1])
+  // 🔑 누르는 링크(<a href="https:…">, mailto:, tel:)도 자원이 아니다. 파일을 열 때 아무것도 불러오지 않고, 메일로 보내는
+  //   소개서는 받는 사람이 눌러 들어가야 한다(12-19 SYNK HANGUL 365 소개서). 상대 경로 링크는 파일만 따로 보내면 끊기니 계속 건다.
+  const 누르는링크 = /(<a\b[^>]*?\s)href\s*=\s*"(?:https?:|mailto:|tel:)[^"]*"/gi;
+  const ext = [...body.replace(누르는링크, '$1').matchAll(/(?:src|href)\s*=\s*"([^"]+)"/g)].map((m) => m[1])
     .filter((u) => !u.startsWith('#') && !u.startsWith('data:'));
   if (ext.length) bad.push(`외부 자원: ${ext.join(', ')}`);
   if (/@import/.test(종이) || /url\(\s*['"]?https?:/.test(종이)) bad.push('@import 또는 CDN url()');

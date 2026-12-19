@@ -1,4 +1,4 @@
-# 앱 소개서 원고 여섯 벌의 표지 제목에 앱 아이콘(어두운 판 SVG)을 심는다. 다시 돌려도 한 번만 들어간다.
+# 앱 소개서 원고 일곱 벌의 표지 제목에 앱 아이콘(어두운 판 SVG)을 심는다. 다시 돌려도 한 번만 들어간다.
 #   python docs/디자인/앱아이콘_20261218/표지에넣기.py
 # 그다음 원고를 발표물빌드.js로 굽는다(README의 「소개서 표지에 넣은 방식」).
 import base64, os, re, sys
@@ -11,6 +11,7 @@ DOCS = os.path.join(ROOT, "docs", "발표물")
 BOOKS = {
     "LEVEL": "level",
     "HANGUL365": "hangul-365",
+    "HANGUL365_mn": "hangul-365",
     "PATH": "path",
     "PATH_유학원": "path",
     "PULSE": "pulse",
@@ -19,7 +20,7 @@ BOOKS = {
 
 MARK = "/* 앱아이콘: docs/디자인/앱아이콘_20261218 */"
 CSS_ONE_LINE = MARK + "\n.cover h1 .appicon{display:inline-block;width:.9em;height:.9em;vertical-align:-.11em;margin-right:.26em}\n"
-# HANGUL 365 원고는 표지 틀 이름이 달라(.p01 .name) 같은 크기의 규칙을 그 이름에 건다. 12-19 유호님 「가운데로 맞춰」로
+# HANGUL 365 원고(한국어 판과 몽골어 판)는 표지 틀 이름이 달라(.p01 .name) 같은 크기의 규칙을 그 이름에 건다. 12-19 유호님 「가운데로 맞춰」로
 # 두 줄 왼쪽 정렬이던 표지를 다른 넷과 같은 가운데 한 줄로 바꿨다.
 CSS_HANGUL = MARK + "\n.p01 .name .appicon{display:inline-block;width:.9em;height:.9em;vertical-align:-.11em;margin-right:.26em}\n"
 
@@ -43,7 +44,7 @@ def put(name, key):
     html = strip_old(html)
     tag = icon_tag(key)
     cover = html.find('class="cover')
-    if name == "HANGUL365":
+    if name.startswith("HANGUL365"):
         anchor = '<h1 class="name">'
         css = CSS_HANGUL
     else:

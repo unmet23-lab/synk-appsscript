@@ -46,6 +46,19 @@ test('12-14 정본의 공개 부서 PULSE와 STUDIOS는 걸지 않고, 옛 이�
   assert.deepEqual(이름규칙(쓰기('옛이름.html', 'SYNK STUDIO 광고 제작')), ['옛 이름: SYNK STUDIO — 2026-09-07 에 SYNK PULSE 로 갈았다(계보 v1.5 부록 6)']);
 });
 
+test('외부 자원: 누르는 링크(https · mailto)는 걸지 않고, 불러오는 자원과 상대 경로 링크는 건다(2026-12-19)', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '발표물린트-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 자원 = (이름, 머리, 몸) => {
+    const f = path.join(d, 이름);
+    fs.writeFileSync(f, `<!doctype html><html><head>${머리}<style>@page{size:338.667mm 190.5mm}</style></head><body>${몸}</body></html>`);
+    return 린트.lint(f).bad.filter((b) => /^외부 자원/.test(b));
+  };
+  assert.deepEqual(자원('링크.html', '', '<a class="go" href="https://synk.im/reserve/?lang=mn&amp;from=x">synk.im/reserve</a><a href="mailto:hello@synk.im">문의</a><a href="#끝">끝</a>'), []);
+  assert.deepEqual(자원('그림.html', '', '<a href="https://synk.im/"><img alt="" src="https://synk.im/a.png"></a>'), ['외부 자원: https://synk.im/a.png']);
+  assert.deepEqual(자원('틀.html', '', '<iframe src="https://synk.im/"></iframe>'), ['외부 자원: https://synk.im/']);
+  assert.deepEqual(자원('상대.html', '', '<a href="다음.html">다음</a>'), ['외부 자원: 다음.html']);
+});
+
 test('CLI는 그대로 — 인자 없으면 2와 사용법, 위반이면 1과 🔴, 깨끗하면 0과 ✅', (t) => {
   const 없음 = spawnSync(process.execPath, [도구], { encoding: 'utf8' });
   assert.equal(없음.status, 2);
