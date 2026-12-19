@@ -6,12 +6,41 @@
   "bpm": 131.0,
   "masterFile": "docs/마케팅/PULSE_RIVET_2028데이레이브_20261214/게시/12-ep02-sunlight-signal-master/video.mp4",
   "aiLabelRequired": true,
-  "caption": {
-    "youtubeTitle": "SUNLIGHT SIGNAL — RIVET EP.02 | Official Film #RIVET #SYNK #Shorts",
-    "youtubeDesc": "SUNLIGHT SIGNAL — RIVET EP.02.\nRooftop camcorder laughter, DDP daylight groove, and Han River V-formation at 131 BPM.\nKarin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal #Kpop",
-    "instagram": "SUNLIGHT SIGNAL — RIVET EP.02.\nRooftop camcorder laughs to sunlit DDP and Han River at 131 BPM.\nKarin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal #DaylightSeoul",
-    "tiktok": "SUNLIGHT SIGNAL — RIVET EP.02. Karin, Rea, Rui & Yunseul in daylight Seoul at 131 BPM. Created with AI by SYNK Entertainment. #RIVET #SYNKPULSE #VirtualIdol #SunlightSignal",
-    "facebook": "SUNLIGHT SIGNAL — RIVET EP.02.\nSunlit Seoul rooftop camcorder chemistry to DDP and the Han River at 131 BPM.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #SunlightSignal",
-    "x": "SUNLIGHT SIGNAL — RIVET EP.02.\n\nRooftop camcorder laughter, DDP point chorus, and Han River daylight groove. Karin, Rea, Rui, and Yunseul at 131 BPM.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal"
-  }
+  "youtube_pulse": {
+    "제목": "RIVET - SUNLIGHT SIGNAL | EP.02 Official Film #RIVET #SYNKPULSE #Shorts",
+    "설명": "SUNLIGHT SIGNAL. RIVET EP.02.\nRooftop camcorder laughter, DDP daylight groove, and Han River V-formation at 131 BPM.\nKarin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal #Kpop #DaylightSeoul"
+  },
+  "youtube_artist": {
+    "제목": "SUNLIGHT SIGNAL | EP.02 Official Film #RIVET #Shorts",
+    "설명": "SUNLIGHT SIGNAL. RIVET EP.02.\nRooftop camcorder laughter, DDP daylight groove, and Han River V-formation at 131 BPM.\nKarin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal #Kpop #DaylightSeoul"
+  },
+  "instagram": {
+    "캡션": "SUNLIGHT SIGNAL. RIVET EP.02.\nRooftop camcorder laughs to sunlit DDP and the Han River at 131 BPM.\nKarin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal #DaylightSeoul #Kpop"
+  },
+  "tiktok": {
+    "캡션": "SUNLIGHT SIGNAL. RIVET EP.02. Karin, Rea, Rui & Yunseul in daylight Seoul at 131 BPM. Created with AI by SYNK Entertainment. #RIVET #SYNKPULSE #VirtualIdol #SunlightSignal #Kpop"
+  },
+  "facebook": {
+    "캡션": "SUNLIGHT SIGNAL. RIVET EP.02.\nSunlit Seoul rooftop camcorder chemistry to DDP and the Han River at 131 BPM.\nKarin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #SunlightSignal #VirtualIdol"
+  },
+  "x": {
+    "글": [
+      "SUNLIGHT SIGNAL. RIVET EP.02 Official Film.\n\nRooftop camcorder laughs, DDP point groove, and Han River daylight at 131 BPM. Karin, Rea, Rui, and Yunseul.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #SYNKPULSE #VirtualIdol #SunlightSignal",
+      "RIVET EP.02 lineup: 01 Yunseul, 02 Karin, 03 Rui, 04 Rea.\nWatch all official films and member profiles at synk.im/entertainment/artist/\n\n#RIVET #SYNKPULSE #DaylightSeoul"
+    ]
+  },
+  "member_shorts_youtube_artist": [
+    {
+      "id": "rivet_short01_yunseul_karin",
+      "file": "C:/Users/q1212/.gemini/antigravity/brain/dbb9ce87-512b-4123-9a43-afdf52b98469/scratch/publish_ascii_ep02/rivet_short01_yunseul_karin.mp4",
+      "제목": "01 YUNSEUL & 02 KARIN | RIVET EP.01 Cut #RIVET #Shorts",
+      "설명": "Daylight Seoul spotlight: Yunseul & Karin from RIVET EP.01.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #Yunseul #Karin #SYNKPULSE #VirtualIdol #Shorts"
+    },
+    {
+      "id": "rivet_short02_rea_rui",
+      "file": "C:/Users/q1212/.gemini/antigravity/brain/dbb9ce87-512b-4123-9a43-afdf52b98469/scratch/publish_ascii_ep02/rivet_short02_rea_rui.mp4",
+      "제목": "03 RUI & 04 REA | RIVET EP.01 Cut #RIVET #Shorts",
+      "설명": "Daylight Seoul spotlight: Rui & Rea from RIVET EP.01.\n\nCreated with AI by SYNK Entertainment.\n#RIVET #Rui #Rea #SYNKPULSE #VirtualIdol #Shorts"
+    }
+  ]
 }

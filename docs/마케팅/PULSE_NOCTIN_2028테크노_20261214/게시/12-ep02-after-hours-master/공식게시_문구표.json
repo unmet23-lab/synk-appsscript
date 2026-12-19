@@ -6,12 +6,41 @@
   "bpm": 134.8,
   "masterFile": "docs/마케팅/PULSE_NOCTIN_2028테크노_20261214/게시/12-ep02-after-hours-master/video.mp4",
   "aiLabelRequired": true,
-  "caption": {
-    "youtubeTitle": "AFTER HOURS — NOCTIN EP.02 | Official Film #NOCTIN #SYNK #Shorts",
-    "youtubeDesc": "AFTER HOURS — NOCTIN EP.02.\nFrom a quiet midnight studio session into the rain-slicked xenon courtyard.\nTaehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours #Kpop",
-    "instagram": "AFTER HOURS — NOCTIN EP.02.\nStudio to rain-slicked midnight stage.\nTaehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours #Seoul",
-    "tiktok": "AFTER HOURS — NOCTIN EP.02. Taehyuk, Kyle, Jayden & Doha at 134.8 BPM. Created with AI by SYNK Entertainment. #NOCTIN #SYNKPULSE #VirtualIdol #AfterHours",
-    "facebook": "AFTER HOURS — NOCTIN EP.02.\nFrom the late-night studio table straight into the rain-slicked midnight stage.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #AfterHours",
-    "x": "AFTER HOURS — NOCTIN EP.02.\n\nFrom the quiet midnight studio straight into the rain-slicked xenon stage. Taehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours"
-  }
+  "youtube_pulse": {
+    "제목": "NOCTIN - AFTER HOURS | EP.02 Official Film #NOCTIN #SYNKPULSE #Shorts",
+    "설명": "AFTER HOURS. NOCTIN EP.02.\nFrom a quiet midnight studio session straight into the rain-slicked xenon courtyard.\nTaehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours #Kpop #Seoul"
+  },
+  "youtube_artist": {
+    "제목": "AFTER HOURS | EP.02 Official Film #NOCTIN #Shorts",
+    "설명": "AFTER HOURS. NOCTIN EP.02.\nFrom a quiet midnight studio session straight into the rain-slicked xenon courtyard.\nTaehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours #Kpop #Seoul"
+  },
+  "instagram": {
+    "캡션": "AFTER HOURS. NOCTIN EP.02.\nStudio table to rain-slicked midnight xenon stage.\nTaehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours #Seoul #Kpop"
+  },
+  "tiktok": {
+    "캡션": "AFTER HOURS. NOCTIN EP.02. Taehyuk, Kyle, Jayden & Doha at 134.8 BPM. Created with AI by SYNK Entertainment. #NOCTIN #SYNKPULSE #VirtualIdol #AfterHours #Kpop"
+  },
+  "facebook": {
+    "캡션": "AFTER HOURS. NOCTIN EP.02.\nFrom the late-night studio table straight into the rain-slicked midnight stage.\nTaehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #AfterHours #VirtualIdol"
+  },
+  "x": {
+    "글": [
+      "AFTER HOURS. NOCTIN EP.02 Official Film.\n\nFrom the quiet midnight studio straight into the rain-slicked xenon courtyard. Taehyuk, Kyle, Jayden, and Doha at 134.8 BPM.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #SYNKPULSE #VirtualIdol #AfterHours",
+      "NOCTIN EP.02 lineup: 01 Taehyuk, 02 Kyle, 03 Jayden, 04 Doha.\nWatch all official films and member profiles at synk.im/entertainment/artist/\n\n#NOCTIN #SYNKPULSE #MidnightMonolith"
+    ]
+  },
+  "member_shorts_youtube_artist": [
+    {
+      "id": "noctin_short01_jayden_taehyuk",
+      "file": "C:/Users/q1212/.gemini/antigravity/brain/dbb9ce87-512b-4123-9a43-afdf52b98469/scratch/publish_ascii_ep02/noctin_short01_jayden_taehyuk.mp4",
+      "제목": "03 JAYDEN & 01 TAEHYUK | NOCTIN EP.01 Cut #NOCTIN #Shorts",
+      "설명": "Midnight Monolith spotlight: Jayden & Taehyuk from NOCTIN EP.01.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #Jayden #Taehyuk #SYNKPULSE #VirtualIdol #Shorts"
+    },
+    {
+      "id": "noctin_short02_kyle_doha",
+      "file": "C:/Users/q1212/.gemini/antigravity/brain/dbb9ce87-512b-4123-9a43-afdf52b98469/scratch/publish_ascii_ep02/noctin_short02_kyle_doha.mp4",
+      "제목": "02 KYLE & 04 DOHA | NOCTIN EP.01 Cut #NOCTIN #Shorts",
+      "설명": "Midnight Monolith spotlight: Kyle & Doha from NOCTIN EP.01.\n\nCreated with AI by SYNK Entertainment.\n#NOCTIN #Kyle #Doha #SYNKPULSE #VirtualIdol #Shorts"
+    }
+  ]
 }

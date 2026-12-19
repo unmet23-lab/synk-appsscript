@@ -157,6 +157,102 @@
       "승인": "유호님 2026-12-16 「리벳은 지금 올려 · 그리고 전 버전은 전부 삭제해도 좋아」",
       "편ID": "PULSE_RIVET_2028데이레이브_20261214",
       "판본": "EP.01 최종 데뷔 필름"
+    },
+    {
+      "계정": "pulse-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-19T09:47:19+09:00",
+      "주소": "https://www.youtube.com/shorts/Q8VR0Td9vrk",
+      "게시물ID": "Q8VR0Td9vrk",
+      "방법": "ego-browser · Profile 7(@synkpulse · UCvCOJtdC-JgotRgAsbdNFBg) · 12-ep02-sunlight-signal-master/video.mp4(30.0s, 1080x1920) · 12-ep02-sunlight-signal-master/공식게시_문구표.json 원문(youtube_pulse) · 아동용 아님 · AI 사용(변형·합성 콘텐츠) 예 · 전체 공개. 첫 시도가 제목 해시태그 추천 창에 막혀 생긴 초안을 「초안 수정」으로 이어 마무리(중복 업로드 없음)",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @synkpulse), Studio 수정 화면에서 제목·설명 원문 일치, AI 사용 예, 아동용 아님, 공개 재확인",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214",
+      "판본": "EP.02 SUNLIGHT SIGNAL"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-19T09:50:00+09:00",
+      "주소": "https://www.youtube.com/shorts/kITN5g1bSzE",
+      "게시물ID": "kITN5g1bSzE",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk · UCSTmpu2wPZYimD3jkXzr3aQ) · 12-ep02-sunlight-signal-master/video.mp4(30.0s, 1080x1920) · 12-ep02-sunlight-signal-master/공식게시_문구표.json 원문(youtube_artist) · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Studio 수정 화면에서 제목·설명 원문 일치, AI 사용 예, 아동용 아님, 공개 재확인",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214",
+      "판본": "EP.02 SUNLIGHT SIGNAL"
+    },
+    {
+      "계정": "pulse-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-19T10:04:26+09:00",
+      "주소": "https://www.instagram.com/synkpulse/reel/DhHGsfzhWSd/",
+      "게시물ID": "DhHGsfzhWSd",
+      "방법": "ego-browser · Profile 21(@synkpulse) · 12-ep02-sunlight-signal-master/video.mp4(30.0s, 1080x1920) · 12-ep02-sunlight-signal-master/공식게시_문구표.json 원문(instagram) · 9:16 Original 릴스 · 커스텀 커버(rivet_ep02_sunlight_signal_cover.png) · Add AI label 켬 · Facebook 교차 공유 끔",
+      "확인": "공유 직전 화면에서 Original 9:16·커버·캡션·AI label 켬·Facebook 끔 확인, @synkpulse/reels/ 맨 앞 새 릴스 ID, 릴스 화면 캡션 원문 일치와 AI content 표시 확인",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214",
+      "판본": "EP.02 SUNLIGHT SIGNAL"
+    },
+    {
+      "계정": "pulse-tiktok",
+      "상태": "막힘",
+      "시각": "2026-12-19T10:06:00+09:00",
+      "방법": "ego-browser · Profile 7 TikTok Studio",
+      "확인": "Profile 7의 틱톡 @synkpulse 로그인이 풀려 TikTok Studio가 로그인 화면으로 넘어감(passport username 없음). 틱톡 전용 프로필(Profile 8 등)은 다른 계정이라 쓰지 않음. 유호님이 Profile 7에 @synkpulse로 다시 로그인하신 뒤 tiktok.캡션 원문 · AI 생성 콘텐츠 켬 · 모두 공개로 올린다",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214",
+      "판본": "EP.02 SUNLIGHT SIGNAL"
+    },
+    {
+      "계정": "pulse-facebook",
+      "상태": "게시됨",
+      "시각": "2026-12-19T10:16:12+09:00",
+      "주소": "https://www.facebook.com/reel/2282032055855947/",
+      "게시물ID": "2282032055855947",
+      "방법": "ego-browser · Profile 5(SYNK PULSE Business Suite asset_id=1376159468922910) · 12-ep02-sunlight-signal-master/video.mp4(30.0s, 1080x1920) · 12-ep02-sunlight-signal-master/공식게시_문구표.json 원문(facebook) · Facebook 단독 릴스(Instagram 선택 안 됨) · 커스텀 커버(이미지 업로드) · 지금 공유 · 전체 공개 · AI 레이블은 게시 뒤 페이지로 전환한 facebook.com 「릴스 수정」에서 켜 저장(끝나고 개인 프로필로 되돌림)",
+      "확인": "Business Suite 게시됨 목록 맨 위 0:30 · 캡션 원문, facebook.com/synkpulse/reels/ 맨 앞 릴스 ID, 릴스 수정 화면을 다시 열어 AI 레이블 켬 재확인, 비로그인 주소 HTTP 200",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214",
+      "판본": "EP.02 SUNLIGHT SIGNAL"
+    },
+    {
+      "계정": "pulse-x",
+      "실계정": "yuhobuilds-x",
+      "상태": "게시됨",
+      "시각": "2026-12-19T10:08:00+09:00",
+      "주소": "https://x.com/synk_pulse/status/2134093539973927206",
+      "게시물ID": "2134093539973927206",
+      "방법": "ego-browser · Profile 7(@synk_pulse) · 12-ep02-sunlight-signal-master/video.mp4(30.0s, 1080x1920) · 12-ep02-sunlight-signal-master/공식게시_문구표.json 원문(x.글[0]) · Made with AI 켬 · 답글 2134093964580168045(x.글[1] + rivet_ep02_sunlight_signal_cover.png, Made with AI 켬)",
+      "답글주소": "https://x.com/synk_pulse/status/2134093964580168045",
+      "확인": "본문과 답글 모두 비로그인 Twitter oEmbed HTTP 200(author_url x.com/synk_pulse), @synk_pulse 타임라인과 답글 탭 맨 앞에 본글·답글 이어 노출, 둘 다 Made with AI 표시",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214",
+      "판본": "EP.02 SUNLIGHT SIGNAL"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-19T09:51:30+09:00",
+      "주소": "https://www.youtube.com/shorts/ZaIlgeFyewA",
+      "게시물ID": "ZaIlgeFyewA",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk) · rivet_short01_yunseul_karin.mp4 · 공식게시_문구표.json member_shorts_youtube_artist[0] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Studio 수정 화면에서 제목·설명 원문 일치, AI 사용 예, 아동용 아님, 공개 재확인",
+      "판본": "EP.01 멤버 숏폼 01 YUNSEUL & 02 KARIN",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-19T09:53:48+09:00",
+      "주소": "https://www.youtube.com/shorts/mhYrfyRhaYo",
+      "게시물ID": "mhYrfyRhaYo",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk) · rivet_short02_rea_rui.mp4 · 공식게시_문구표.json member_shorts_youtube_artist[1] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Studio 수정 화면에서 제목·설명 원문 일치, AI 사용 예, 아동용 아님, 공개 재확인",
+      "판본": "EP.01 멤버 숏폼 03 RUI & 04 REA",
+      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214"
     }
   ]
 }
