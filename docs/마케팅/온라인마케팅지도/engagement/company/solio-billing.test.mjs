@@ -211,6 +211,17 @@ function fillWallet(credits, store, user, cap, make) {
   return n;
 }
 
+test('sellable은 판매가 열리고 등록한 시험 계정일 때만 참이다', async t => {
+  const s = setup(t);
+  const { sellable } = s.boot({ ...env, SOLIO_PLAN_TEST_ACCOUNTS: planMark(A) });
+  assert.equal(sellable(A), true);
+  assert.equal(sellable(D), false);
+  const closed = await billingWithReady(t, B.ready, false);
+  assert.equal(closed({ ...s.config, env, credits: s.credits }).sellable(A), false);
+  assert.equal(s.boot({ ...env, SOLIO_PLAN_TEST_OPEN: '' }).sellable(A), false);
+  assert.equal(s.boot({}).sellable(A), false);
+});
+
 function setup(t, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'solio-billing-'));
   const store = new Store(dir), s = { time: start, store, logs: [] };
@@ -321,7 +332,7 @@ test('설정은 번호마다 한 벌로 읽고 덜 갖춘 벌, 짧은 값, 준�
 
 // 값 표는 얼려 있어 시험 안에서 준비 칸을 바꿀 수 없다. 지금의 요금제 코드를 임시 폴더에 그대로 옮기고,
 // 값 표만 준비 칸을 바꾼 사본으로 불러온다(나머지 모듈은 원래 것을 그대로 다시 내보낸다)
-async function billingWithReady(t, ready) {
+async function billingWithReady(t, ready, selling = B.selling) {
   const dir = mkdtempSync(join(tmpdir(), 'solio-billing-ready-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const real = name => JSON.stringify(new URL('./' + name, import.meta.url).href);
@@ -329,7 +340,7 @@ async function billingWithReady(t, ready) {
     writeFileSync(join(dir, name), 'export * from ' + real(name) + ';\n');
   }
   writeFileSync(join(dir, 'solio-plans.mjs'), 'import { SOLIO_BILLING as B } from ' + real('solio-plans.mjs') + ';\nexport * from ' +
-    real('solio-plans.mjs') + ';\nexport const SOLIO_BILLING = Object.freeze({ ...B, ready: Object.freeze(' + JSON.stringify(ready) + ') });\n');
+    real('solio-plans.mjs') + ';\nexport const SOLIO_BILLING = Object.freeze({ ...B, selling: ' + selling + ', ready: Object.freeze(' + JSON.stringify(ready) + ') });\n');
   writeFileSync(join(dir, 'solio-billing.mjs'), readFileSync(new URL('./solio-billing.mjs', import.meta.url), 'utf8'));
   return (await import(pathToFileURL(join(dir, 'solio-billing.mjs')).href)).createSolioBilling;
 }
@@ -2292,6 +2303,8 @@ test('회사 서버가 요금제 길, 솔리오 일의 요금제, 관리자 처�
   const queue = await request(path, list);
   assert.equal(queue.status, 200);
   assert.deepEqual(queue.data.issues.map(x => x.why), ['CONFIG']);
+  // 화면이 다른 판매 설정의 줄을 가려내도록 지금 설정이 함께 온다
+  assert.deepEqual([queue.data.mode, queue.data.issues[0].mode], ['TEST', 'TEST']);
   assert.ok(!JSON.stringify(queue.data).includes(A));
   // SYNK ID 로그인까지 마친 매니저도 관리자가 아니라 목록을 보거나 처리하지 못하고, 장부는 그대로다.
   // 막힌 까닭이 SYNK ID 로그인이 아니라 관리자가 아니어서인지(SYNK_LOGIN_REQUIRED가 아님)도 본다

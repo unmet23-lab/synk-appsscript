@@ -42,3 +42,16 @@ export const SOLIO_BILLING = freeze({
   ticketMs: 900000, ticketsPerDay: 10, resendMs: 600000,
   pauseMs: 3600000, ready: { issues: false, closeAccount: false },
 });
+
+export const SOLIO_ORDERS = freeze({
+  live: false,
+  kinds: {
+    s15: { n: 2900, days: 10, fixes: 2, gets: '15초 세로 영상 한 편' },
+    photo: { n: 1000, days: 3, fixes: 2, gets: '제품을 든 사진 5장' },
+  },
+  min: 1000, max: 30000, daysMax: 90, fixesMax: 5,
+  quoteDays: 7, noQuoteDays: 14, autoDays: 7, reclaimDays: 3, staleDays: 30, soonDays: 7,
+  keepDays: 90, recentDays: 90, recentMax: 20, perDay: 5, fee: 10,
+  text: 300, memo: 1000, brief: 4096, acts: 10, notes: 20, batch: 50, skipMs: 600000,
+  hosts: ['workspace.synk.im', 'synk.im', 'drive.google.com', 'docs.google.com'],
+});

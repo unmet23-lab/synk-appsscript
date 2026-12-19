@@ -50,6 +50,25 @@ test('크레딧 기준은 하위 항목과 충전 목록까지 바꿀 수 없다
   for (const value of Object.values(SOLIO_CREDITS)) assert.ok(Object.isFrozen(value));
 });
 
+inWallet('holdLots는 판매 설정과 무관하게 잡은 차례대로 결제와 얼림, 닫힘을 읽고 잡기가 없으면 null이다', ({ credits, give, hold, settle, open, dump }) => {
+  const other = open('TEST'), id = 'o:sample';
+  assert.equal(credits.holdLots(USER, id), null);
+  give('later', 'bought', 100, AT + 2 * DAY, 'second');
+  give('first', 'bought', 80, AT + DAY, 'one');
+  hold(id, 120, { what: 'order', only: 'bought' });
+  const parts = [{ lot: 'first', n: 80, pay: 'one', frozen: false, closed: false },
+    { lot: 'later', n: 40, pay: 'second', frozen: false, closed: false }];
+  assert.deepEqual(credits.holdLots(USER.toUpperCase(), id), parts);
+  assert.equal(credits.holdLots(OTHER, id), null);
+  credits.freeze(USER, { pay: 'second', id: 'freeze' });
+  credits.closePay(USER, { pay: 'one', id: 'close' });
+  const before = dump();
+  assert.deepEqual(other.holdLots(USER, id), [{ ...parts[0], closed: true }, { ...parts[1], frozen: true }]);
+  assert.deepEqual(dump(), before);
+  settle(id, 0);
+  assert.equal(other.holdLots(USER, id), null);
+});
+
 inWallet('조회는 장부를 쓰지 않고 없어지는 날과 종류와 들어온 차례로 묶음을 고른다', ({ credits, give, hold, wallet, dump, clock }) => {
   assert.deepEqual(credits.view(USER), { left: 0, held: 0, frozen: 0, soon: null, lots: [] });
   assert.equal(wallet(), null);
@@ -1215,4 +1234,14 @@ inWallet('돈을 낸 묶음은 자리가 차도 240개까지 들어가고, 번�
   clock.t = AT + 2 * DAY;
   assert.equal(credits.room(USER), true);
   assert.deepEqual(give('gift-over', 'gift', 1, AT + 3 * DAY), { ok: true, again: false });
+});
+
+inWallet('잡기가 가리키는 묶음이 지갑에 없으면 holdLots는 멈추지 않고 null이다', ({ store, credits, give, hold, wallet }) => {
+  const id = 'o:missing';
+  give('first', 'bought', 80, AT + DAY, 'one');
+  give('later', 'bought', 100, AT + 2 * DAY, 'second');
+  hold(id, 120, { what: 'order', only: 'bought' });
+  const w = wallet();
+  store.put('solioCredits', USER, { ...w, lots: w.lots.filter(lot => lot.id !== 'later') });
+  assert.equal(credits.holdLots(USER, id), null);
 });

@@ -1,0 +1,235 @@
+/* 관리자 화면 「솔리오」 칸(public/admin-solio.js). 허브 안은 --hub-* 변수, 확인 창(#overlay)은 --ws-* 변수를 쓴다.
+   목록과 자세히를 나란히 두고 칸마다 따로 스크롤한다. 고른 줄은 바탕과 왼쪽 선으로, 초점은 고리 없이 왼쪽 선으로 보인다. */
+
+.admin-hub .solio-tab-count {
+  margin-left: 6px;
+  font: 700 12px/1 var(--hub-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 나란히 둘지 번갈아 보일지는 창 폭이 아니라 이 칸이 받은 폭으로 정한다(사이드바를 편 1024px 창에서는 칸이 700px 남짓이다) */
+.admin-hub .solio-admin { display: flex; flex-direction: column; gap: 14px; min-width: 0; container: solio / inline-size; }
+/* 우리말은 낱말 사이에서만 줄을 바꾼다. 띄어쓰기 없이 긴 글은 칸 안에서 꺾는다 */
+.admin-hub .solio-admin, .solio-confirm { word-break: keep-all; overflow-wrap: break-word; }
+.admin-hub .solio-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.admin-hub .solio-head h2 { margin: 0; font: 800 19px/1.2 var(--ws-sans); letter-spacing: -0.02em; color: var(--hub-ink); }
+.admin-hub .solio-head p { margin: 4px 0 0; font-size: 13px; color: var(--hub-ink-3); }
+.admin-hub .solio-head-tools { display: flex; align-items: center; gap: 10px; flex: none; }
+/* 판매 설정 이름(시험 결제, 실제 결제)은 한글이라 본문 글꼴로 쓴다 */
+.admin-hub .solio-mode { font: 500 12px/1.3 var(--ws-sans); color: var(--hub-ink-3); }
+
+/* 판 바꾸기(맡기기, 결제 확인) */
+.admin-hub .solio-views { display: flex; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--hub-border); }
+.admin-hub .solio-view {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 14px;
+  border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: var(--hub-ink-2);
+  font: 600 13.5px/1 var(--ws-sans); cursor: pointer;
+}
+.admin-hub .solio-view:hover { background: var(--hub-surface-2); color: var(--hub-ink); }
+.admin-hub .solio-view.is-active { background: var(--hub-accent); color: var(--hub-accent-fg); }
+.admin-hub .solio-view:focus-visible { outline: none; box-shadow: inset 3px 0 0 var(--hub-ink); }
+.admin-hub .solio-view.is-active:focus-visible { box-shadow: inset 3px 0 0 var(--hub-accent-fg); }
+.admin-hub .solio-count { font: 700 12px/1 var(--hub-num); font-variant-numeric: tabular-nums; opacity: 0.72; }
+
+/* 찾기와 거르기 */
+.admin-hub .solio-board { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.admin-hub .solio-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 36px; }
+.admin-hub .solio-find { display: flex; gap: 6px; flex: 0 1 380px; min-width: 240px; }
+.admin-hub .solio-find input[type="search"] {
+  flex: 1; min-width: 0; height: 34px; padding: 0 12px;
+  border: 1px solid var(--hub-border-strong); border-radius: 8px;
+  background: var(--hub-surface-2); color: var(--hub-ink);
+  font: 400 13px/1.3 var(--ws-sans); font-variant-numeric: tabular-nums; /* 가게 이름(한글)도 치는 칸이라 본문 글꼴, 숫자는 폭을 맞춘다 */
+}
+.admin-hub .solio-find input[type="search"]::placeholder { font-family: var(--ws-sans); color: var(--hub-ink-3); }
+.admin-hub .solio-find input[type="search"]:focus { outline: none; border-color: var(--hub-ink); background: var(--hub-surface); }
+.admin-hub .solio-filters { flex: 1 1 auto; min-width: 0; }
+.admin-hub .solio-filter-row { display: flex; flex-wrap: wrap; gap: 2px; }
+.admin-hub .solio-filter {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 10px;
+  border: 0; border-radius: 7px; background: transparent;
+  color: var(--hub-ink-3); font: 500 12.5px/1 var(--ws-sans); cursor: pointer;
+}
+.admin-hub .solio-filter:hover { color: var(--hub-ink); background: var(--hub-surface-2); }
+.admin-hub .solio-filter.is-active { color: var(--hub-ink); font-weight: 700; background: var(--hub-surface-2); }
+.admin-hub .solio-filter:focus-visible { outline: none; box-shadow: inset 3px 0 0 var(--hub-ink); }
+.admin-hub .solio-found { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13px; color: var(--hub-ink-2); }
+.admin-hub .solio-money-lead { margin: 0; font-size: 13px; }
+
+/* 목록과 자세히 */
+.admin-hub .solio-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(340px, 440px);
+  gap: 16px;
+  align-items: start;
+}
+.admin-hub .solio-list {
+  min-width: 0;
+  max-height: calc(100vh - 290px);
+  min-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--hub-border);
+  border-radius: 12px;
+  background: var(--hub-surface);
+  overscroll-behavior: contain;
+}
+.admin-hub .solio-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.admin-hub .solio-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  padding: 10px 14px;
+  background: var(--hub-surface);
+  border-bottom: 1px solid var(--hub-border);
+  text-align: left; white-space: nowrap;
+  font-size: 12px; font-weight: 600; color: var(--hub-ink-3);
+}
+.admin-hub .solio-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--hub-border);
+  color: var(--hub-ink);
+  vertical-align: middle;
+}
+.admin-hub .solio-table tbody tr:last-child td { border-bottom: 0; }
+.admin-hub .solio-row { cursor: pointer; }
+.admin-hub .solio-row:hover { background: var(--hub-surface-2); }
+.admin-hub .solio-row.is-selected { background: var(--hub-surface-2); box-shadow: inset 3px 0 0 var(--hub-ink); }
+.admin-hub .solio-row:focus-visible { outline: none; box-shadow: inset 3px 0 0 var(--hub-ink); background: var(--hub-surface-hover); }
+.admin-hub .solio-name strong { display: block; font-weight: 700; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-hub .solio-name small { display: block; margin-top: 2px; font: 400 11.5px/1.2 var(--hub-mono); color: var(--hub-ink-3); }
+.admin-hub .solio-num { font-family: var(--hub-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.admin-hub .solio-kind { white-space: nowrap; word-break: keep-all; color: var(--hub-ink-2); }
+.admin-hub .solio-mono, .solio-confirm .solio-mono { font-family: var(--hub-mono, 'DM Mono', ui-monospace, monospace); font-size: 12px; overflow-wrap: anywhere; }
+.admin-hub .solio-muted { color: var(--hub-ink-3); }
+
+/* 상태와 표시: 알약 없이 굵기와 색으로 */
+.admin-hub .solio-state { font-weight: 700; white-space: nowrap; color: var(--hub-ink); }
+.admin-hub .solio-state.is-quoted,
+.admin-hub .solio-state.is-made { color: var(--hub-ink-2); font-weight: 600; }
+.admin-hub .solio-state.is-trouble { color: var(--hub-danger-fg); }
+.admin-hub .solio-state.is-check { color: var(--hub-warn-fg); }
+.admin-hub .solio-state.is-done { color: var(--hub-ok-fg); font-weight: 600; }
+.admin-hub .solio-state.is-stopped { color: var(--hub-ink-3); font-weight: 600; }
+.admin-hub .solio-flag { display: inline-block; margin-left: 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; color: var(--hub-ink-3); }
+.admin-hub .solio-flag.is-broken,
+.admin-hub .solio-flag.is-late,
+.admin-hub .solio-flag.is-closed { color: var(--hub-danger-fg); }
+.admin-hub .solio-flag.is-check,
+.admin-hub .solio-flag.is-soon,
+.admin-hub .solio-flag.is-mode { color: var(--hub-warn-fg); }
+.admin-hub td > .solio-flag:first-of-type { margin-left: 8px; }
+
+.admin-hub .solio-detail {
+  position: sticky; top: 12px;
+  max-height: calc(100vh - 170px);
+  overflow: auto;
+  border: 1px solid var(--hub-border-strong);
+  border-radius: 12px;
+  background: var(--hub-surface);
+  overscroll-behavior: contain;
+}
+.admin-hub .solio-detail.is-empty { display: grid; place-items: center; min-height: 220px; padding: 24px; text-align: center; }
+.admin-hub .solio-detail.is-empty p { margin: 0; max-width: 30ch; font-size: 13px; line-height: 1.6; color: var(--hub-ink-3); }
+.admin-hub .solio-detail-head { padding: 16px 18px 14px; border-bottom: 1px solid var(--hub-border); }
+.admin-hub .solio-kicker { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--hub-ink-3); }
+.admin-hub .solio-detail-head h3 { margin: 0; font: 800 18px/1.25 var(--ws-sans); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.admin-hub .solio-detail-head h3:focus { outline: none; }
+.admin-hub .solio-detail-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 8px 0 0; font-size: 13px; color: var(--hub-ink-2); }
+.admin-hub .solio-detail-state .solio-flag { margin-left: 0; }
+.admin-hub .solio-detail-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+/* 목록으로: 단추가 아니라 감싼 줄을 숨긴다(v6 테마의 .btn 규칙이 display를 덮어쓴다) */
+.admin-hub .solio-back { display: none; margin: 0 0 10px; }
+.admin-hub .solio-help { margin: 0; padding: 14px 18px 0; font-size: 13px; line-height: 1.6; color: var(--hub-ink-2); }
+.admin-hub .solio-note { margin: 12px 18px 0; padding: 0 0 0 10px; border-left: 2px solid var(--hub-border-strong); font-size: 12.5px; line-height: 1.55; color: var(--hub-ink-2); }
+.admin-hub .solio-note.is-danger { border-left-color: var(--hub-danger-fg); color: var(--hub-danger-fg); }
+.admin-hub .solio-note.is-warn { border-left-color: var(--hub-warn-fg); color: var(--hub-warn-fg); }
+.admin-hub .solio-sec { padding: 14px 18px; border-bottom: 1px solid var(--hub-border); }
+.admin-hub .solio-sec:last-child { border-bottom: 0; }
+.admin-hub .solio-sec h4 { margin: 0 0 10px; font-size: 12px; font-weight: 700; color: var(--hub-ink-3); }
+.admin-hub .solio-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-hub .solio-kv { margin: 0; display: flex; flex-direction: column; gap: 7px; }
+.admin-hub .solio-kv > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; font-size: 13px; line-height: 1.5; }
+.admin-hub .solio-kv dt { color: var(--hub-ink-3); }
+.admin-hub .solio-kv dd { margin: 0; color: var(--hub-ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+.admin-hub .solio-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.admin-hub .solio-flow li { position: relative; padding: 0 0 12px 14px; border-left: 1px solid var(--hub-border-strong); }
+.admin-hub .solio-flow li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.admin-hub .solio-flow li::before { content: ''; position: absolute; left: -3px; top: 6px; width: 5px; height: 5px; background: var(--hub-ink); }
+.admin-hub .solio-flow-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.admin-hub .solio-flow-head strong { font-weight: 700; }
+.admin-hub .solio-flow-head .solio-num { font-size: 12px; color: var(--hub-ink-3); }
+.admin-hub .solio-flow-body p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--hub-ink-2); overflow-wrap: anywhere; }
+.admin-hub .solio-flow-body a { color: var(--hub-ink); font-weight: 600; }
+.admin-hub .solio-mini { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.admin-hub .solio-mini th { padding: 0 0 6px; text-align: left; font-size: 11.5px; font-weight: 600; color: var(--hub-ink-3); border-bottom: 1px solid var(--hub-border); }
+.admin-hub .solio-mini td { padding: 7px 0; border-bottom: 1px solid var(--hub-border); }
+.admin-hub .solio-mini tr:last-child td { border-bottom: 0; }
+.admin-hub .solio-mini .solio-flag { margin-left: 0; }
+.admin-hub .solio-plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.admin-hub .solio-plain li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 12.5px; }
+.admin-hub .solio-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.admin-hub .solio-notes p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--hub-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-hub .solio-link {
+  padding: 0; border: 0; background: none;
+  color: var(--hub-ink); font: inherit; font-weight: 600;
+  cursor: pointer; text-align: left;
+}
+.admin-hub .solio-link:hover { color: var(--hub-ink-2); }
+.admin-hub .solio-link:focus-visible { outline: none; box-shadow: inset 2px 0 0 var(--hub-ink); padding-left: 4px; }
+.admin-hub .solio-ids dd { white-space: normal; }
+.admin-hub .solio-feedback { margin: 0; padding: 28px 18px; font-size: 13px; line-height: 1.6; color: var(--hub-ink-3); }
+.admin-hub .solio-feedback[role="alert"] { color: var(--hub-danger-fg); }
+
+/* 확인 창(#overlay 안, 허브 밖) */
+.solio-confirm .solio-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.solio-confirm .field small { font-weight: 400; color: var(--ws-ink-muted, rgba(22, 22, 24, 0.54)); }
+.solio-confirm textarea { resize: vertical; min-height: 64px; }
+.solio-confirm .grants-note { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ws-ink-muted, rgba(22, 22, 24, 0.54)); }
+.solio-confirm .solio-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.solio-confirm .solio-choice legend { margin-bottom: 4px; padding: 0; font-size: 12.5px; font-weight: 700; }
+.solio-confirm .solio-summary { padding: 12px 0 0; border-top: 1px solid var(--ws-line, rgba(22, 22, 24, 0.10)); font-size: 13px; line-height: 1.6; }
+.solio-confirm .solio-summary:empty { display: none; }
+.solio-confirm .solio-summary p { margin: 0 0 4px; }
+.solio-confirm .solio-summary p:last-child { margin-bottom: 0; }
+.solio-confirm .solio-summary strong { font-weight: 800; }
+.solio-confirm .solio-bad { color: var(--ws-danger, #B42318); font-weight: 600; }
+/* 글을 고친 창을 닫으려 할 때 단추 줄에 서는 물음. 물음은 왼쪽, 단추 둘은 지금 자리(오른쪽)에 둔다 */
+.solio-confirm .solio-ask { margin: 0 auto 0 0; font-size: 13px; font-weight: 700; }
+.solio-confirm .solio-link-check { display: flex; flex-direction: column; gap: 2px; padding: 8px 0 8px 10px; border-left: 2px solid var(--ws-ink, #161618); }
+.solio-confirm .solio-link-check strong { font-size: 15px; letter-spacing: -0.01em; }
+.solio-confirm .solio-money-lines { margin-top: 0; }
+/* 결제 번호처럼 긴 번호는 한 줄 전체를 쓰고 글자 단위로 고르게 꺾는다 */
+.solio-confirm .grants-lines .solio-wide { grid-column: 1 / -1; }
+.solio-confirm .grants-lines .solio-mono { word-break: break-all; }
+
+/* 칸이 좁으면 목록과 자세히를 번갈아 보인다(목록 표 약 500px와 자세히 360px가 함께 들어가지 않을 때). 칸마다 따로 도는 스크롤은 그대로 둔다 */
+@container solio (max-width: 880px) {
+  .admin-hub .solio-split { grid-template-columns: minmax(0, 1fr); }
+  .admin-hub .solio-split .solio-detail.is-empty { display: none; }
+  .admin-hub .solio-split.has-detail .solio-list { display: none; }
+  .admin-hub .solio-detail { position: static; max-height: calc(100vh - 230px); }
+  .admin-hub .solio-back { display: block; }
+}
+/* 휴대폰 폭: 표를 줄 블록으로 바꾸고 쪽 전체가 스크롤한다 */
+@container solio (max-width: 600px) {
+  .admin-hub .solio-head { flex-direction: column; align-items: stretch; }
+  .admin-hub .solio-head-tools { justify-content: space-between; }
+  .admin-hub .solio-find { flex: 1 1 100%; min-width: 0; }
+  .admin-hub .solio-list, .admin-hub .solio-detail { max-height: none; }
+  .admin-hub .solio-table thead { display: none; }
+  .admin-hub .solio-table tbody { display: block; }
+  .admin-hub .solio-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 11px 14px; border-bottom: 1px solid var(--hub-border); }
+  .admin-hub .solio-table tbody tr:last-child { border-bottom: 0; }
+  .admin-hub .solio-table td { display: block; padding: 0; border: 0; }
+  .admin-hub .solio-table td.solio-name { order: -1; flex: 1 1 100%; }
+  /* 표 머리가 숨으니 날짜 앞에 무슨 날인지 붙인다 */
+  .admin-hub .solio-table td[data-label]::before { content: attr(data-label); margin-right: 6px; font: 500 11.5px/1 var(--ws-sans); color: var(--hub-ink-3); }
+  .admin-hub .solio-kv > div { grid-template-columns: 76px minmax(0, 1fr); }
+}
+/* 확인 창은 허브 칸 밖(#overlay)이라 창 폭으로 본다. 휴대폰에서 입력 글자가 16px보다 작으면 화면이 확대된다 */
+@media (max-width: 640px) {
+  .admin-hub .solio-find input[type="search"] { font-size: 16px; }
+  .solio-confirm .solio-fields { grid-template-columns: minmax(0, 1fr); }
+  .solio-confirm input, .solio-confirm textarea { font-size: 16px; }
+}

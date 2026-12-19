@@ -5,6 +5,7 @@
 const HUB_SECTIONS = [
   ['overview', '전체 계기판'],
   ['members', '회원 계기판'],
+  ['solio', '솔리오'],
   ['invites', '초대 · 코드 센터'],
   ['org', '직원 · 권한 관리'],
   ['ops', '운영 · 감사'],
@@ -433,6 +434,9 @@ function hubSwitchSection(section, opts = {}) {
     if (opts.inviteTab) adminHub.invites.tab = opts.inviteTab;
     hubPaint();
     hubLoadCurrentInviteTab();
+  } else if (section === 'solio') {
+    hubPaint();
+    if (typeof adminSolioShow === 'function') adminSolioShow();
   } else if (section === 'org') {
     hubPaint();
     const targetMode = opts.directoryMode || memberDirectory.mode || 'staff';
@@ -465,6 +469,7 @@ function adminHubEnter() {
   if (adminHub.section === 'overview') void hubLoadOverview();
   else if (adminHub.section === 'members') void hubLoadMembers();
   else if (adminHub.section === 'invites') hubLoadCurrentInviteTab();
+  else if (adminHub.section === 'solio') { if (typeof adminSolioShow === 'function') adminSolioShow(); }
   else if (adminHub.section === 'org') {
     const mode = typeof memberDirectory !== 'undefined' ? memberDirectory.mode : 'staff';
     if (typeof directoryGrantsMode === 'function' && directoryGrantsMode(mode)) adminGrantsLoad(mode);
@@ -483,6 +488,7 @@ function adminHubRefresh() {
     if (adminHub.invites.tab === 'staff') return adminManualRefresh();
     return hubLoadCurrentInviteTab();
   }
+  if (adminHub.section === 'solio') return typeof adminSolioRefresh === 'function' ? adminSolioRefresh() : undefined;
   if (adminHub.section === 'org') return adminManualRefresh();
   if (adminHub.section === 'ops') {
     if (typeof adminGrantsVisible === 'function' && adminGrantsVisible()) void adminGrantsLoadAudit();
@@ -1481,13 +1487,14 @@ function adminHubPage() {
 
       <nav class="hub-top-nav" aria-label="관리자 상위 탭">
         ${HUB_SECTIONS.map(([key, label]) => `
-          <button type="button" class="hub-top-tab ${sec === key ? 'is-active' : ''}" data-hub-section="${key}" aria-pressed="${sec === key}">${label}</button>
+          <button type="button" class="hub-top-tab ${sec === key ? 'is-active' : ''}" data-hub-section="${key}" aria-pressed="${sec === key}">${key === 'solio' && typeof adminSolioTabLabel === 'function' ? adminSolioTabLabel() : label}</button>
         `).join('')}
       </nav>
 
       <div data-hub-panel="overview" ${sec === 'overview' ? '' : 'hidden'}>${sec === 'overview' ? hubOverviewMarkup() : ''}</div>
       <div data-hub-panel="members" ${sec === 'members' ? '' : 'hidden'}>${sec === 'members' ? hubMembersMarkup() : ''}</div>
       <div data-hub-panel="invites" ${sec === 'invites' ? '' : 'hidden'}>${sec === 'invites' ? hubInvitesMarkup() : ''}</div>
+      <div data-hub-panel="solio" ${sec === 'solio' ? '' : 'hidden'}>${sec === 'solio' ? (typeof adminSolioPanelMarkup === 'function' ? adminSolioPanelMarkup() : '<p class="hub-empty-inline">솔리오 모듈이 연결되어 있지 않습니다.</p>') : ''}</div>
       <div data-hub-panel="org" ${sec === 'org' ? '' : 'hidden'}>${legacyOrgHtml}</div>
       <div data-hub-panel="ops" ${sec === 'ops' ? '' : 'hidden'}>
         <div class="hub-ops-stack">
@@ -1515,6 +1522,7 @@ function hubPaint() {
     const active = btn.dataset.hubSection === sec;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
+    if (btn.dataset.hubSection === 'solio' && typeof adminSolioTabLabel === 'function') btn.innerHTML = adminSolioTabLabel();
   });
   for (const [key] of HUB_SECTIONS) {
     const panel = root.querySelector(`[data-hub-panel="${key}"]`);
@@ -1535,6 +1543,7 @@ function hubPaint() {
           panel.innerHTML = hubMembersMarkup();
         }
       } else if (key === 'invites') panel.innerHTML = hubInvitesMarkup();
+      else if (key === 'solio') { if (typeof adminSolioMount === 'function') adminSolioMount(panel); else panel.innerHTML = '<p class="hub-empty-inline">솔리오 모듈이 연결되어 있지 않습니다.</p>'; }
       else if (key === 'ops') {
         const cb = panel.querySelector('[data-hub-community-body]');
         if (cb && typeof adminCommunityPanelMarkup === 'function') cb.innerHTML = adminCommunityPanelMarkup();

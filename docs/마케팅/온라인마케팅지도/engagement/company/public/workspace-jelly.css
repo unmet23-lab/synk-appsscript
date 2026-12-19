@@ -827,6 +827,13 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 /* admin-community.css */
 .community-badge.is-danger{color:#121212}
 .admin-workspace .community-elapsed.is-danger{color:var(--ws-danger)}
+/* admin-solio.css */
+.admin-hub .solio-view.is-active{background-color:var(--hub-accent);color:var(--hub-accent-fg)}
+.admin-hub .solio-filter.is-active{color:var(--hub-ink);background-color:var(--hub-surface-2)}
+.admin-hub .solio-row.is-selected{background-color:var(--hub-surface-2)}
+.admin-hub .solio-state.is-done{color:var(--hub-ok-fg)}
+.admin-hub .solio-note.is-danger{color:var(--hub-danger-fg)}
+.admin-hub .solio-note.is-warn{border-left-color:var(--hub-warn-fg);color:var(--hub-warn-fg)}
 /* tip-shares.css */
 .tip-shares .ts-queue-status.is-done{color:var(--ws-ok)}
 .tip-shares .ts-queue-status.is-done::before{background-color:var(--ws-ok)}

@@ -243,6 +243,21 @@ export function createSolioCredits({ store, now = Date.now, mode = null, salt = 
     return { ok: true, again: false };
   }
 
+  // 다른 판매 설정에서 잡은 일도 돌려줄 수 있어, 잡을 때의 순서로 원래 묶음을 읽는다.
+  function holdLots(user, id) {
+    user = account(user);
+    job(id);
+    const wallet = read(user), entry = wallet.holds.find(row => row.id === id);
+    if (!entry) return null;
+    const lots = new Map(wallet.lots.map(row => [row.id, row]));
+    // 잡기가 가리키는 묶음이 지갑에 없으면 어긋난 잡기다. 읽는 쪽이 멈추지 않게 잡기가 없을 때처럼 null로 답한다.
+    if (!entry.parts.every(({ lot }) => lots.has(lot))) return null;
+    return entry.parts.map(({ lot, n }) => {
+      const item = lots.get(lot);
+      return { lot, n, pay: item.pay, frozen: !!item.frozen, closed: !!item.closed };
+    });
+  }
+
   function settle(user, { id, used, why = null }) {
     user = account(user);
     job(id);
@@ -503,5 +518,5 @@ export function createSolioCredits({ store, now = Date.now, mode = null, salt = 
     return read(account(user)).holds.filter(row => what === null || row.what === what).map(row => ({ id: row.id, n: row.n, what: row.what, until: row.until, mode: row.mode ?? null }));
   }
 
-  return { mode, view, give, hold, settle, closeLot, payInfo, freeze, unfreeze, closePay, lotOf, room, gift, expire, overdue, soon, holdsOf };
+  return { mode, view, give, hold, settle, closeLot, payInfo, freeze, unfreeze, closePay, lotOf, room, gift, expire, overdue, soon, holdsOf, holdLots };
 }

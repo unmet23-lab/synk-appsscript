@@ -1681,5 +1681,5 @@ export function createSolioBilling({ store, env = process.env, fetcher = globalT
   }
 
   return { route, planOf, tick, issues, settleIssue, unfreezePay, closeFrozen, refundDone, closeMissing, closeAccount,
-    discountLeft, useDiscount, undoDiscount, enabled, mode };
+    discountLeft, useDiscount, undoDiscount, enabled, mode, sellable };
 }

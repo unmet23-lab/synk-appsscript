@@ -285,6 +285,7 @@ function resetAdminWorkspace() {
   if (typeof resetAdminHub === 'function') resetAdminHub();
   if (typeof resetAdminGrants === 'function') resetAdminGrants();
   if (typeof resetAdminCommunity === 'function') resetAdminCommunity();
+  if (typeof resetAdminSolio === 'function') resetAdminSolio();
   adminCancelInFlight();
   Object.assign(adminState, createInitialAdminState(), { request: adminState.request });
 }
@@ -378,6 +379,7 @@ function adminNoteInvitesModalOpened() {
 }
 
 function adminOnModalClosed() {
+  if (typeof adminSolioModalClosed === 'function') adminSolioModalClosed();
   const wasOpen = adminState.invitesModalOpen;
   adminState.invitesModalOpen = false;
   if (!wasOpen) return;
@@ -414,6 +416,11 @@ function adminWorkspaceSyncMount() {
     // 커뮤니티 확인 창을 되살려도 직원, 초대, 성과 칸이 비지 않게 관리자 자료는 뒤에서 함께 읽는다(GPT 검수 GB4).
     if (typeof adminCommunityEnter === 'function' && adminCommunityEnter()) {
       if (typeof adminHub !== 'undefined') { adminHub.section = 'ops'; if (typeof hubPaint === 'function') hubPaint(); }
+      if (memberDirectory.mode === 'staff' && !adminState.data && !adminState.loading) void loadAdminWorkspace({ reason: 'enter' });
+      return;
+    }
+    // 솔리오(public/admin-solio.js): 맡긴 일과 결제 확인 수를 읽어 탭에 보인다. 다시 로그인하고 돌아왔으면 솔리오 칸과 확인 창을 되살린다.
+    if (typeof adminSolioEnter === 'function' && adminSolioEnter()) {
       if (memberDirectory.mode === 'staff' && !adminState.data && !adminState.loading) void loadAdminWorkspace({ reason: 'enter' });
       return;
     }

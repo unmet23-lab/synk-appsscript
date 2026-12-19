@@ -166,6 +166,7 @@ import { createSolioWork, SOLIO_WORK_PATH } from './solio-work.mjs';
 import { createSolioCredits } from './solio-credits.mjs';
 import { createSolioBilling, PAY_ID, planMode } from './solio-billing.mjs';
 import { createSolioScenes, SOLIO_SCENES_PATH } from './solio-scenes.mjs';
+import { createSolioOrders, SOLIO_ORDERS_PATH } from './solio-orders.mjs';
 import sealedWorkPack from './solio-work-pack-data.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
@@ -996,11 +997,21 @@ export function createCompanyApp(options={}) {
     body, send: writeResponse, stopping: () => stopRequested, clientAddress, credits, perkUntil: bookStore.perkUntil,
     // 가입 크레딧은 장면 만들기가 열린 뒤에만 준다(설계 7장). 장면은 아래에서 만들고, 이 값은 요청을 받을 때 읽는다
     giftOpen: () => solioScenes.open(),
-    origins: options.solioPlanOrigins, siteUrl: options.solioPlanSiteUrl, sweep: async () => { settleReviews(); runScenes(); await options.solioPlanSweep?.(); },
+    origins: options.solioPlanOrigins, siteUrl: options.solioPlanSiteUrl, sweep: async () => {
+      settleReviews();
+      runScenes();
+      try { solioOrders.sweep(); } catch { console.warn('[solio-orders] sweep deferred'); }
+      await options.solioPlanSweep?.();
+    },
     log: event => console.warn(JSON.stringify(event)),
   });
   // 솔리오 장면(2단계 설계 9장). 사진 한 장과 움직임 하나로 30크레딧을 써서 짧은 영상을 만든다. 만드는 쪽이 이어지기 전에는 길이 닫혀 있다
   const solioScenes = createSolioScenes({ store, credits, producer: options.solioScenesProducer ?? null, now: planNow,
+    identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
+    body, send: writeResponse, stopping: () => stopRequested, clientAddress, log: event => console.warn(JSON.stringify(event)) });
+  const solioOrders = createSolioOrders({ store, credits, now: planNow,
+    billing: { sellable: solioBilling.sellable, discountLeft: solioBilling.discountLeft,
+      useDiscount: solioBilling.useDiscount, undoDiscount: solioBilling.undoDiscount },
     identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
     body, send: writeResponse, stopping: () => stopRequested, clientAddress, log: event => console.warn(JSON.stringify(event)) });
   // 장면 차례. 결제 차례의 끝(8-10)과 10초 타이머가 함께 부른다. 기한이 지난 잡기는 부를 때마다 그 자리에서 끝내고,
@@ -1720,6 +1731,7 @@ export function createCompanyApp(options={}) {
     if (path === SOLIO_WORK_PATH && await solioWork(req, res, url)) return;
     if ((path === '/api/native/solio/plan' || path.startsWith('/api/store/solio-plan/')) && await solioBilling.route(req, res, url)) return;
     if (path === SOLIO_SCENES_PATH && await solioScenes(req, res, url)) return;
+    if (path === SOLIO_ORDERS_PATH && await solioOrders(req, res, url)) return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
     if(solioMotifPhase3&&isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
@@ -2797,7 +2809,7 @@ export function createCompanyApp(options={}) {
         if (latest.user.role !== 'admin') throw httpError('관리자만 결제 기록을 확인할 수 있어요.', 403);
         if (!latest.body.synkIdentity || latest.body.via === 'launch') return send(res, 403, { code: 'SYNK_LOGIN_REQUIRED' });
         const keys = input && typeof input === 'object' && !Array.isArray(input) ? Object.keys(input).sort().join() : '';
-        if (keys === 'op' && input.op === 'list') return send(res, 200, { ok: true, issues: solioBilling.issues() });
+        if (keys === 'op' && input.op === 'list') return send(res, 200, { ok: true, mode: credits.mode, issues: solioBilling.issues() });
         const note = typeof input?.note === 'string' && input.note.length <= 1000 ? input.note : null;
         const pay = typeof input?.pay === 'string' && PAY_ID.test(input.pay) ? input.pay : null;
         let job = null;
@@ -2816,6 +2828,20 @@ export function createCompanyApp(options={}) {
         if (!synkIdentity.recentInteractive(latest)) return send(res, 409, { code: 'REAUTH_REQUIRED' });
         const result = await job(latest.user.id);
         return send(res, result.ok ? 200 : result.code === 'NONE' || result.code === undefined ? 404 : 409, result);
+      }
+      if (path === '/api/admin/solio-orders') {
+        if (demoRequest || url.search) throw httpError('실제 관리자 화면에서 요청해 주세요.', 403);
+        const latest = session(req);
+        if (!latest || latest.hash !== auth.hash || latest.body.csrfToken !== req.headers['x-csrf-token']) {
+          throw httpError('로그인 상태를 확인해 주세요.', 401);
+        }
+        if (latest.user.role !== 'admin') throw httpError('관리자만 주문을 확인할 수 있어요.', 403);
+        if (!latest.body.synkIdentity || latest.body.via === 'launch') return send(res, 403, { code: 'SYNK_LOGIN_REQUIRED' });
+        if (!['list', 'get'].includes(input?.op) && !synkIdentity.recentInteractive(latest)) return send(res, 409, { code: 'REAUTH_REQUIRED' });
+        const result = solioOrders.admin(input, latest.user.id);
+        const status = result.ok ? 200 : result.code === 'NOT_FOUND' ? 404 : result.code === 'INVALID_INPUT' ? 400
+          : result.code === 'TEMPORARY_UNAVAILABLE' ? 503 : 409;
+        return send(res, status, result);
       }
       // 커뮤니티 신고(커뮤니티 · 사람 멘토 설계 1.3 · 1.4절). 관리자 + CSRF + 같은 출처(위 POST 공통 검사) + 최신 세션 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
       // 읽기는 SYNK ID 세션, 쓰기는 최근 15분 안의 SYNK ID 브라우저 로그인을 더 본다(이용 권한과 같은 정책). 운영자 함수는 관리자 본인 토큰으로만 부른다.
@@ -3765,7 +3791,7 @@ export function createCompanyApp(options={}) {
     if(originBoardRoutes)Object.assign(files,{'/origin-command.js':['public/origin-command.js','text/javascript; charset=utf-8'],'/origin-command.css':['public/origin-command.css','text/css; charset=utf-8']});
     if(opsCockpitRoutes)Object.assign(files,{'/ops-cockpit.js':['public/ops-cockpit.js','text/javascript; charset=utf-8'],'/ops-cockpit.css':['public/ops-cockpit.css','text/css; charset=utf-8']});
     if(quickDecisionsService)Object.assign(files,{'/quick-decisions.js':['public/quick-decisions.js','text/javascript; charset=utf-8'],'/quick-decisions.css':['public/quick-decisions.css','text/css; charset=utf-8']});
-    Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-hub.js':['public/admin-hub.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
+    Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-hub.js':['public/admin-hub.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8'],'/admin-solio.js':['public/admin-solio.js','text/javascript; charset=utf-8'],'/admin-solio.css':['public/admin-solio.css','text/css; charset=utf-8']});
     Object.assign(files,{'/crm-hub.js':['public/crm-hub.js','text/javascript; charset=utf-8'],'/crm-hub.css':['public/crm-hub.css','text/css; charset=utf-8'],'/workspace-command.js':['public/workspace-command.js','text/javascript; charset=utf-8'],'/workspace-command.css':['public/workspace-command.css','text/css; charset=utf-8'],'/ops-research.js':['public/ops-research.js','text/javascript; charset=utf-8'],'/ops-research.css':['public/ops-research.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});
     if(aiMarketEnabled){
