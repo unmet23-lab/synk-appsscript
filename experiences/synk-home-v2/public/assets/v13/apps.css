@@ -36,7 +36,7 @@
 .apps-short .two a::after{content:"";position:absolute;inset:0;border-radius:8px}
 .apps-short .two a+a{position:relative}
 .apps-short .two a+a::after{inset:-8px -10px;border-radius:4px}
-.apps-short .two a+a:hover,.apps-short .two a:focus-visible{color:inherit}
+.apps-short .two a:hover,.apps-short .two a:focus-visible{color:inherit}
 .apps-short .two a:focus-visible{outline:0}
 .apps-short .two a:focus-visible::after{outline:2px solid;outline-offset:3px}
 .apps-short .two a+a:focus-visible::after{outline-offset:-5px}
