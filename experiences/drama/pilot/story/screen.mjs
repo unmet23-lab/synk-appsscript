@@ -578,7 +578,9 @@ export async function start(ctx) {
         tellSilent ? h('p', { class: 'fine' }, tx('mediaFail')) : null,
         h('div', { class: 'row main' }, button(silent ? 'pill' : 'ghost', 'next', tx('next'), () => go('next')), broken ? button('ghost', 'replay', tx('replay'), () => go('replay')) : null))]);
       cardIn(`self:${item.id}`);
-      const heard = silent ? pressed : playUrl(item.audio, s).then(async (ok) => { if (ok) await sleep(s, 700); return ok ? 'heard' : 'broken'; });
+      // 소리가 짧아도 한국어 한 줄과 뜻을 읽을 만큼은 카드를 남긴다
+      const read = sleep(s, readMs(item.text) + readMs(meaningOf(item)));
+      const heard = silent ? pressed : playUrl(item.audio, s).then(async (ok) => { if (ok) await Promise.all([sleep(s, 700), read]); return ok ? 'heard' : 'broken'; });
       const v = await Promise.race([pressed, heard]);
       check(s);
       if (v !== 'broken' && v !== 'replay') return;
@@ -806,6 +808,8 @@ export async function start(ctx) {
         const file = await r.json();
         if (file?.ep !== ep || file.lesson?.scenes?.length !== SCENES) throw new Error('lesson');
         W.lesson = file; lesson = file.lesson; reveals = file.reveals ?? {};
+        // 냉장고 쪽지의 손글씨는 쪽지가 뜨기 전에 받아 둔다. 못 받아도 이야기는 이어진다
+        if (lesson.scenes.some((x) => x.items?.some((i) => i.view === 'fridge'))) void document.fonts?.load("29px 'Fridge Pen'", '거').catch(() => {});
         audition = lesson.scenes.find((x) => x.kind === 'audition')?.n ?? null;
       } catch {
         check(s);

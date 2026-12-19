@@ -5,6 +5,7 @@
 import test, { after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { STR } from '../strings.mjs';
+import { readMs } from './flow.mjs';
 import { closeBrowser, flaws, lessonFile, noBrowser, openStage, walk } from './qa/stage.mjs';
 
 const skip = await noBrowser(), file = lessonFile('s1e03'), { lesson } = file;
@@ -127,15 +128,16 @@ describe('3화 재생기', { concurrency: 3 }, () => {
   });
 
   test('일부러 틀린 내 말: 내 카드로 보이지만 마이크가 없고, 소리가 있으면 들려준 뒤 저절로 넘어간다', opt, async () => {
-    // 다른 줄의 소리는 모두 비우고, 저장소에 있는 2화 소리 하나를 이 줄의 자리에 놓는다. 깨진 소리는 이 줄의 소리만 못 받게 한다
+    // 다른 줄의 소리는 모두 비우고, 이 줄의 소리만 그대로 둔다(1.6초). 깨진 소리는 2화 소리 하나를 이 자리에 놓고 그것만 못 받게 한다
     // (모든 소리를 막으면 앞 줄이 먼저 「소리를 못 들려줬다」고 한 번 알리므로 이 카드에서는 다시 알리지 않는다)
     const patch = (audio) => (l) => { l.lesson.scenes[1].items.find((x) => x.type === 'self').audio = audio; return l; };
-    for (const [sound, audio, auto] of [['none', null, false], ['all', 'media/ep02-jiho-01.mp3', true], ['broken', 'media/ep02-jiho-01.mp3', false]]) {
+    for (const [sound, audio, auto] of [['none', null, false], ['all', item('s1e03-wrong').audio, true], ['broken', 'media/ep02-jiho-01.mp3', false]]) {
       const stage = await (await stageFor({ sound: 'none', patch: patch(audio), host: { scene: 2 }, miss: sound === 'broken' ? { 'ep02-jiho-01.mp3': 99 } : {} })).enter();
       await go(stage, { until: (now) => now.subs.includes('따뜻한 아메리카노'), limit: 60000 });
       await stage.click('next');
       const card = stage.frame.locator('#panel .turn.self');
       await card.waitFor({ timeout: 8000 });
+      const shownAt = Date.now();
       const now = await stage.look();
       assert.equal(now.orb, null, '마이크가 켜져 있다');
       assert.equal(await stage.frame.locator('#mic').isVisible(), false);
@@ -146,10 +148,25 @@ describe('3화 재생기', { concurrency: 3 }, () => {
       assert.equal(await stage.frame.locator('#panel').evaluate((el) => el.classList.contains('bare')), false);
       await stage.look_();
       if (sound === 'broken') { await stage.waitFor((x) => x.gos.includes('replay')); assert.match(await card.innerText(), /소리/u); await stage.look_(); }
-      if (auto) await stage.waitFor((x) => x.subs.includes('커피님이 나오셨네요'), { what: '소리가 끝난 뒤의 정 실장' });
-      else { await stage.click('next'); await stage.waitFor((x) => x.subs.includes('커피님이 나오셨네요')); }
+      if (auto) {
+        await stage.waitFor((x) => x.subs.includes('커피님이 나오셨네요'), { what: '소리가 끝난 뒤의 정 실장' });
+        // 소리는 1.6초뿐이라, 예전처럼 소리가 끝나고 0.7초 뒤에 넘어가면 2.3초다. 한국어와 뜻을 읽을 시간만큼은 남아야 한다
+        const stayed = Date.now() - shownAt, need = readMs('커피 나오셨습니다!') + readMs('Your coffee has arrived!');
+        assert.ok(stayed >= need - 400, `카드가 ${stayed}ms 만에 넘어갔다(읽을 시간 ${need}ms)`);
+      } else { await stage.click('next'); await stage.waitFor((x) => x.subs.includes('커피님이 나오셨네요')); }
       assert.deepEqual([stage.takes, (await stage.records()).filter((r) => r.shown || r.help)], [[], []], '판정이나 기록이 남았다');
       stage.missing.length = 0;
+      await clean(stage);
+    }
+  });
+
+  test('냉장고 쪽지의 손글씨 글꼴은 냉장고 장면보다 먼저 와 있고, 냉장고가 없는 2화는 받지 않는다', opt, async () => {
+    const pen = (stage) => stage.frame.evaluate(() => [...document.fonts].filter((f) => f.family.replace(/["']/gu, '') === 'Fridge Pen').map((f) => f.status));
+    for (const [ep, want] of [['s1e03', 'loaded'], ['s1e02', 'unloaded']]) {
+      const stage = await (await stageFor({ ep })).enter();
+      await stage.waitFor((now) => now.gos.includes('start') || now.gos.includes('resume'));
+      for (let left = 40; left && (await pen(stage))[0] === 'loading'; left -= 1) await new Promise((res) => { setTimeout(res, 100); });
+      assert.deepEqual(await pen(stage), [want], ep);
       await clean(stage);
     }
   });
