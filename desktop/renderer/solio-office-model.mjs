@@ -45,6 +45,12 @@ export const PAL = Object.freeze({
 export const FACE_WORD = Object.freeze(['', '기본 표정', '웃는 얼굴', '놀란 얼굴', '조는 얼굴', '몰두한 얼굴']);
 /* 앱 안 주소. /assets/는 desktop/assets로 풀린다(src/native-content.cjs) */
 export const faceSrc = (c, n, full = false) => `/assets/friends/${c}_${n}${full ? '_full' : ''}.webp`;
+/* 3D 보기의 그림과 영상(solio-office-room3d.mjs). 얼굴은 방 안의 친구를 그대로 잘라 쓴다 */
+export const roomSrc = name => `/assets/office3d/${name}`;
+export const roomFace = (c, n) => roomSrc(`face_${c}_${n}.webp`);
+/* 사무실을 보는 두 가지: 3D 사무실(방 안에서 일하는 친구들), 간략히(봇 여섯 줄). 고른 보기는 계정마다 이 PC에 둔다 */
+export const VIEW_KEY = 'synk.solio.officeview.';
+export const viewOf = v => (v === 'brief' ? 'brief' : 'room');
 export const isBot = b => typeof b === 'string' && Object.hasOwn(BOTS, b);
 export const fullName = b => (isBot(b) ? `${BOTS[b].name} ${PAL[b].nick}` : '');
 /* 오늘 목록 줄의 친구(5절). 봇이 없는 줄은 null이고, 뷰는 줄 번호를 그대로 둔다 */
@@ -359,7 +365,7 @@ export function levelOf(b, { guard = null, grant = null, tz = new Date().getTime
    tally: 오늘 목록이 낸 봇마다의 수({ bots: { [봇]: { m, k, miss, failed, ids } }, total: { listed, fine }, failedSrc }).
    guard: 매일 점검({ on, time, lv, next, last, extraLast }). grant: 지원사업 찾기 판. collect: 자료 모으기 판. run: 지금 도는 단계({ bot, extra, label }).
    ledger: 사무실 일지 장부. inbox: 알림 장면의 줄. dev: 개발판에서 본체가 넘긴 기능 목록(출시판과 「출시판으로 보기」에서는 쓰지 않는다).
-   ui: { sel, narrow, open, say, toast, menu, release, bump } */
+   ui: { sel, narrow, open, say, toast, menu, release, bump, view } */
 const STATE_LINE = Object.freeze({ work: '지금 일하는 중입니다.', miss: '지난 회차에서 다 확인하지 못했습니다.' });
 function stateLine(b, st) {
   if (STATE_LINE[st.state]) return STATE_LINE[st.state];
@@ -391,7 +397,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   const rows = BOT_ORDER.map(b => {
     const st = states[b], f = faceOf(b, st, say, now);
     return { bot: b, name: BOTS[b].name, nick: PAL[b].nick, face: faceSrc(PAL[b].c, f), faceWord: `${PAL[b].nick}, ${FACE_WORD[f]}`, say: sayOf(b, st, say, { time, now }),
-      state: st.state, word: stateWord(st), lv: levels[b].cur, locked: !!levels[b].locked, sel: b === sel };
+      state: st.state, n: st.n, word: stateWord(st), lv: levels[b].cur, locked: !!levels[b].locked, sel: b === sel };
   });
   const total = isObj(tally?.total) ? tally.total : null;
   // 머리는 지금 오늘 목록에 있는 봇의 일을 말한다. 없으면 숫자 문장을 쓰지 않고, 끝난 회차가 하나라도 있으면 올린 일이 없다고, 없으면 아직 확인한 것이 없다고 말한다(4-2)
@@ -408,7 +414,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   const level = levels[sel];
   const devLv = mine && Array.isArray(mine.lv) ? mine.lv : null;
   const detail = {
-    bot: sel, name: BOTS[sel].name, nick: PAL[sel].nick, full: faceSrc(PAL[sel].c, f, true), faceWord: `${PAL[sel].nick}, ${FACE_WORD[f]}`,
+    bot: sel, name: BOTS[sel].name, nick: PAL[sel].nick, full: faceSrc(PAL[sel].c, f, true), inRoom: roomFace(PAL[sel].c, f), faceWord: `${PAL[sel].nick}, ${FACE_WORD[f]}`,
     state: st.state, stateLine: stateLine(sel, st), say: sayOf(sel, st, say, { time, now }),
     pub: mine && flat(mine.job) ? flat(mine.job) : BOTS[sel].pub, did: didLine(t, didOf(sel)),
     level: { ...level, cells: level.cells.map(c => ({ ...c, do: devLv && flat(devLv[c.v]) ? flat(devLv[c.v]) : '' })), bump: isObj(u.bump) && u.bump.b === sel ? u.bump.v : null },
@@ -423,7 +429,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   return {
     date: `${d.getMonth() + 1}월 ${d.getDate()}일 ${['일', '월', '화', '수', '목', '금', '토'][d.getDay()]}요일`, head,
     stats: [{ k: 'listed', label: '오늘 목록에 있는 일', n: total?.listed || 0 }, { k: 'fine', label: '괜찮은 것', n: total?.fine || 0 }],
-    rows, sel, detail,
+    rows, sel, detail, listed, view: u.view === 'room' ? 'room' : 'brief',
     narrow: u.narrow === true, open: u.narrow === true && u.open === true,
     toast: isObj(u.toast) && flat(u.toast.text) ? { text: flat(u.toast.text), undo: u.toast.undo === true } : null,
     // 오른쪽 클릭 메뉴: 그 봇이 오늘 목록에 올린 일이 있으면 「오늘 목록에서 보기」가 그 첫 줄로 간다(4-1)
@@ -439,7 +445,9 @@ export const OFFICE_TEXT = Object.freeze({
   caps: '지원하는 기능', capsSub: '개발판에서만 보입니다',
   note: '봇에게 따로 시킬 일은 없습니다. 얼마나 자주 할지만 업무 강도로 고르시면, 봇이 내 가게 정보를 보고 알아서 하고 사장님이 보실 것만 오늘 목록에 올립니다.',
   dev: '개발판', toRelease: '출시판으로 보기', toDev: '개발판으로 보기', undo: '되돌리기', toList: '오늘 목록에서 보기',
-  keys: 'J와 K로 봇을 고르고, 왼쪽과 오른쪽 화살표로 업무 강도를 바꿉니다',
+  keys: 'J와 K로 봇을 고르고, 왼쪽과 오른쪽 화살표로 업무 강도를, V로 보기를 바꿉니다',
+  views: '사무실 보기', brief: '간략히', room: '3D 사무실', stage: '봇 여섯이 일하는 사무실', put: '올린 일', more: '다른 메뉴', far: '전체 보기',
+  keysRoom: '봇을 누르면 가까이 갑니다. J와 K로 봇을 고르고, V로 보기를 바꿉니다', keysNear: 'Esc로 사무실 전체를 봅니다. J와 K로 다른 봇에게 갑니다',
 });
 /* 화면 글 검사용(가운뎃점, 줄표) */
 export const allOfficeStrings = () => [...Object.values(OFFICE_TEXT), ...Object.values(BOTS).flatMap(b => [b.name, b.pub]), ...Object.values(LV_SAY).flat(), ...Object.values(SAY).flatMap(o => Object.values(o)),

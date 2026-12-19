@@ -16,7 +16,7 @@ if(!process.versions.electron){
   // 한 판(mode)의 한도는 90분이다. main은 차례가 늘어 10분을 넘겼고(계정 건강 19번을 더한 11-20), 12-13에는 하위 흐름(todo · inbox · office-* …)까지 다 돌면 50분 가까이 걸려
   // 20분 한도에서 ETIMEDOUT으로 끊겼다(메뉴 정리 1단계 full2). 결과 한 줄(SYNK_ORB_QA)도 1MB 기본 한도에 가까워 넉넉히 받는다
   // 거래 장부(deal)는 본체 판에서만 돈다(solio-deal-browser-qa.cjs)
-  const modes=/^(?:card(?:-before)?|deal)$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
+  const modes=/^(?:card(?:-before)?|deal|office3d)$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
   for(const mode of modes){
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),PREFIX));
     try{
@@ -279,6 +279,10 @@ if(!process.versions.electron){
         // 솔리오 「사무실」의 봇 여섯과 업무 강도(docs/SHIFT/솔리오_봇여섯_사무실_구현설계_20261217.md 7절). 개발판과 출시판을 둘 다 누른다
         if(only('office')&&mode==='main'){
           await require('./solio-office-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests,paletteRun});
+        }
+        // 같은 방의 3D 보기(2026-12-19). 봇 다섯 친구의 영상, 다가가기, 쟁반, 보기 바꾸기
+        if((only('office')||only('office3d'))&&mode==='main'){
+          await require('./solio-office-room-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){

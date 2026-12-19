@@ -103,7 +103,8 @@ module.exports = async function checkSolioOffice({ open, boot, until, wait, capt
     wins.push(w);
     const t = Date.now();
     await w.win.loadURL('synk-desktop://platform/index.html').catch(() => null);
-    await w.js(`(()=>{localStorage.setItem(${JSON.stringify('synk.solio.today.' + ACCOUNT)},${JSON.stringify(JSON.stringify({ v: 2, on: true, time: '23:00', since: t - 1728e5, picked: true, last: { startedAt: t - 72e5, finishedAt: t - 71e5 }, book: {} }))});return true;})()`);
+    // 이 흐름은 간략히 보기(봇 여섯 줄)를 본다. 3D 보기는 solio-office-room-browser-qa.cjs가 본다
+    await w.js(`(()=>{localStorage.setItem(${JSON.stringify('synk.solio.officeview.' + ACCOUNT)},'brief');localStorage.setItem(${JSON.stringify('synk.solio.today.' + ACCOUNT)},${JSON.stringify(JSON.stringify({ v: 2, on: true, time: '23:00', since: t - 1728e5, picked: true, last: { startedAt: t - 72e5, finishedAt: t - 71e5 }, book: {} }))});return true;})()`);
     await boot(w, config, { fold: true });
     await w.js('window.__orbFixture.restore(' + JSON.stringify(signedIn('none')) + ')');
     const a = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 40000 });

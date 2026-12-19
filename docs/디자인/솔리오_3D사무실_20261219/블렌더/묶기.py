@@ -17,6 +17,7 @@ WHO = [a for a in sys.argv[3:] if a[0] != '-'] or list(META['friends'])
 LAST = '--마무리' in sys.argv
 FPS = 24
 HALF = ('sleep',)                      # 12장으로 구운 자세는 사이 장을 섞어 24장으로 편다
+FIRST = {('solio', 'work'): 29}         # 되풀이의 첫 장으로 삼을 장. 굴러다니는 솔리오는 다른 자세와 자리가 맞는 장에서 시작해야 바뀔 때 공이 둘로 겹쳐 보이지 않는다
 os.makedirs(OUT, exist_ok=True)
 load = lambda p: np.asarray(Image.open(p).convert('RGB'), np.float32)
 plate = load(SRC + '/plate.png')
@@ -38,10 +39,6 @@ def side_wall(h=800, w=640):
             p = np.pad(col, ((r, r), (0, 0)), mode='edge')
             c = np.stack([np.convolve(p[:, i], k, 'valid') for i in range(3)], 1)
         out[:, x] = c * (1 - .10 * t)
-    # 노야 그림자 끝은 바탕이 아니라 노야 영상에 있어, 잘리지 않게 여기서 짧게 스러뜨린다
-    yy, xx = np.arange(h)[:, None] / h, np.arange(w)[None, :] / w
-    tip = np.exp(-(np.abs(yy - .4826) / (.0105 * np.exp(-xx / .09) + .0012)) ** 3) * np.exp(-(xx / .03) ** 1.6)
-    out *= 1 - np.array([.275, .30, .35]) * tip[..., None]
     out += np.random.default_rng(7).normal(0, .5, (h, w))[..., None]
     Image.fromarray(out.clip(0, 255).astype(np.uint8)).save(OUT + '/edge.webp', quality=96, method=6)
 
@@ -52,7 +49,7 @@ FACE = {
     'yuzu': {1: ('idle', 0, 218, 148, 310), 2: ('joy', 24, 218, 150, 310), 3: ('alert', 24, 218, 148, 310), 4: ('sleep', 24, 218, 158, 310), 5: ('work', 24, 218, 165, 310)},
     'noya': {1: ('idle', 0, 412, 178, 300), 2: ('joy', 24, 412, 190, 300), 3: ('alert', 24, 412, 180, 300), 4: ('sleep', 24, 320, 455, 330), 5: ('work', 18, 412, 182, 300)},
     'bito': {1: ('idle', 0, 280, 150, 350), 2: ('joy', 24, 280, 152, 350), 3: ('alert', 24, 280, 150, 350), 4: ('sleep', 24, 280, 152, 350), 5: ('work', 6, 280, 150, 350)},
-    'solio': {1: ('idle', 0, 215, 220, 448), 2: ('joy', 0, 215, 222, 448), 3: ('alert', 24, 215, 220, 448), 4: ('sleep', 24, 224, 287, 420), 5: ('work', 24, 164, 207, 448)},
+    'solio': {1: ('idle', 0, 215, 220, 448), 2: ('joy', 0, 215, 222, 448), 3: ('alert', 24, 215, 220, 448), 4: ('sleep', 24, 224, 287, 420), 5: ('work', 67, 164, 207, 448)},
 }
 
 
@@ -202,6 +199,8 @@ for c in WHO:
         if name in HALF:
             fs = [x for i in range(len(fs)) for x in (fs[i], (fs[i] + fs[(i + 1) % len(fs)]) / 2)]
         u8 = [np.clip(f + 0.5, 0, 255).astype(np.uint8) for f in fs]
+        k = FIRST.get((c, name), 0)
+        u8 = u8[k:] + u8[:k]
         encode(f'{OUT}/{c}_{name}.webm', u8, w, h)
         Image.fromarray(u8[0]).save(f'{OUT}/{c}_{name}.webp', quality=90, method=6)
         info[name] = len(u8)
@@ -217,6 +216,8 @@ for c in WHO:
     cut = float(np.percentile(np.abs(union)[edge < 4], 99)) if (edge < 4).any() else 0.0
     q = np.clip(edge / 36, 0, 1)
     m *= q * q * (3 - 2 * q)
+    # 방 그림의 오른쪽 끝에 닿는 그림자(노야)는 그 앞에서 스르르 거둔다. 벽을 이어 붙인 자리에서 칼로 자른 듯 끊기지 않는다
+    if x1 >= META['size'][0]: r = np.clip((w - 1 - xx) / 110, 0, 1); m *= r * r * (3 - 2 * r)
     np.savez_compressed(f'{OUT}/_{c}.npz', m=m, p=power)
     save_mask(c, m)
     ys, xs = np.where(m > 0.02)

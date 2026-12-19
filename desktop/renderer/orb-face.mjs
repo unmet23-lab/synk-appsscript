@@ -23,7 +23,7 @@ import { safeKey, doneForQueue, joinStates } from './solio-today-list.mjs';
 import { createTodayListCtl } from './solio-today-list-ctl.mjs';
 import { createPlanCtl } from './solio-plan-ctl.mjs';
 import { createHandCtl } from './solio-hand-ctl.mjs';
-import { officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, SAY_MS, BOT_ORDER, isBot, checkBot, collectBot, inboxBot, fullName, lvChangeText, levelOf } from './solio-office-model.mjs';
+import { officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, VIEW_KEY, viewOf, SAY_MS, BOT_ORDER, isBot, checkBot, collectBot, inboxBot, fullName, lvChangeText, levelOf } from './solio-office-model.mjs';
 import { collectTodoItems, collectSetup, collectConsent, collectSourceSay, COLLECT_TEXT, COLLECT_FEATURES } from './solio-collect-model.mjs';
 import { solioBrief } from './solio-brief.mjs';
 import { booksNotice } from './solio-books.mjs';
@@ -3083,7 +3083,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
      officeUi: 고른 봇, 좁은 판인가와 덮개, 막 바꾼 강도의 한마디(say), 되돌리기 알림(toast, undo), 오른쪽 클릭 메뉴, 출시판으로 보기, 막힌 칸(bump), 저장 중(busy),
      다른 자리에서 봇을 지정해 열었는가(pick: 사무실이 서며 오는 폭 알림이 좁은 판이면 그때 덮개를 연다).
      메모리에만 두고 계정이 바뀌면 버린다(좁은 판인가는 자리 폭이라 남긴다). officeShown은 마지막으로 지은 장면이다(고른 봇과 알림 읽음에 쓴다) */
-  const freshOfficeUi = (account = null, narrow = false) => ({ account, sel: null, narrow, open: false, say: null, toast: null, menu: null, release: false, bump: null, undo: null, busy: false, pick: false });
+  const freshOfficeUi = (account = null, narrow = false) => ({ account, sel: null, narrow, open: false, say: null, toast: null, menu: null, release: false, bump: null, undo: null, busy: false, pick: false,
+    // 고른 보기(3D 사무실, 간략히)는 이 PC에 계정마다 남긴다
+    view: viewOf(account ? readStorage(storage, VIEW_KEY + account) : null) });
   let officeUi = freshOfficeUi(), officeShown = null, officeTimer = null, officeNoted = { account: null, key: '' };
   const officeDev = { asked: false, data: null };
   function officeUiFor(account) {
@@ -3301,6 +3303,15 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (kind === 'back') { if (!u.open) return false; u.open = false; render(); return true; }
     if (kind === 'release') { if (!officeDev.data) return false; u.release = !u.release; render(); return true; }
     if (kind === 'undo') return officeUndo(acct);
+    if (kind === 'view') {
+      if ((a !== 'room' && a !== 'brief') || u.view === a) return false;
+      u.view = a; u.menu = null;
+      writeStorage(storage, VIEW_KEY + acct, a);
+      render();
+      return true;
+    }
+    // 3D 사무실의 쟁반: 봇이 올린 일이 있는 오늘 목록으로 간다
+    if (kind === 'today') { u.menu = null; return roomGo('oneclick') !== false; }
     if (kind === 'lv') return officeLevel(acct, a, Number(b));
     if (kind === 'lvgo') {
       const hadMenu = u.menu !== null;

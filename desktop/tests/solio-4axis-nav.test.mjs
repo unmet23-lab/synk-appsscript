@@ -1734,6 +1734,26 @@ test('office: when the collect board cannot be read, the grant and marketing bot
   assert.deepEqual([state('grant'), state('mkt'), state('money')].map(s => s === 'miss'), [true, true, false]);
 });
 
+/* 사무실의 두 보기(2026-12-19): 처음은 3D 사무실, 고른 보기는 이 PC에 계정마다 남고, 쟁반은 오늘 목록으로 간다 */
+test('office views: the 3D room comes first, the chosen view is kept per account on this PC, and the tray goes to the today list', async t => {
+  const storage = memoryStorage();
+  const h = await enter(t, {}, { storage });
+  const office = () => h.room().more?.office;
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(office()?.view, 'room');
+  assert.equal(h.face.handle('office', { act: 'c', id: 'view:room' }), false, '이미 고른 보기는 다시 적지 않는다');
+  assert.equal(h.face.handle('office', { act: 'c', id: 'view:list' }), false, '모르는 보기는 받지 않는다');
+  assert.equal(storage.getItem('synk.solio.officeview.' + ACCOUNT), null);
+  assert.equal(h.face.handle('office', { act: 'c', id: 'view:brief' }), true); await settle();
+  assert.deepEqual([office()?.view, storage.getItem('synk.solio.officeview.' + ACCOUNT)], ['brief', 'brief']);
+  assert.equal(h.face.handle('office', { act: 'c', id: 'today' }), true); await settle();
+  assert.deepEqual(h.room().place, { place: 'oneclick', room: null });
+  // 다시 켠 앱도 고른 보기로 선다
+  const again = await enter(t, {}, { storage });
+  assert.equal(again.face.handle('place', 'more'), true); await settle();
+  assert.equal(again.room().more?.office?.view, 'brief');
+});
+
 /* 사무실 되돌리기(2026-12-17 사무실 설계 4-3): 일지의 강도 줄은 되돌린 강도가 본체에 실제로 적힌 뒤에만 지운다(카본 검수 C3) */
 test('office undo: the grant bot level line leaves the journal only when the main process takes the undo, and stays when it fails', async t => {
   let snap = { ok: true, known: true, open: true, on: true, level: 2, want: 2, top: 3, key: 'k1', lastAt: null, next: null };

@@ -1,0 +1,237 @@
+// 솔리오 사무실의 3D 보기(renderer/solio-office-room3d.mjs, 2026-12-19). 봇의 상태가 친구의 모습이 되는 규칙, 그림과 영상의 짝, 보기 바꾸기와 다가가기, 지우기.
+// 실제로 움직이는 화면은 tools/solio-office-room-browser-qa.cjs가 앱 창에서 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createMiniWindow } from './fixtures/mini-dom.mjs';
+import { createOfficeView } from '../renderer/solio-office-view.mjs';
+import { createOfficeRoom, botShown, poseOf, gestureOf, clipsOf, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
+import { officeScene, roomSrc, roomFace, viewOf, BOT_ORDER, PAL, OFFICE_TEXT as T } from '../renderer/solio-office-model.mjs';
+
+const NOW = Date.parse('2026-12-19T14:00:00+09:00'), HOUR = 36e5, MARK = '비밀목록';
+const GUARD = { on: true, time: '23:00', lv: 0, next: NOW + 9 * HOUR, last: NOW - 15 * HOUR };
+const GRANT = { ok: true, known: true, open: true, on: true, level: 2, top: 2, lastAt: new Date(NOW - 60e3).toISOString(), next: new Date(NOW + HOUR).toISOString() };
+const tally = (n = {}) => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: n[b] || 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: Object.values(n).reduce((a, b) => a + b, 0), fine: 2 }, failedSrc: [] });
+const DEV = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { job: `${MARK} 소개`, reads: [MARK], sees: MARK, lv: [MARK, MARK, MARK], caps: [{ name: MARK, when: MARK, where: MARK }] }])) };
+const scene = (ui = {}, n = { guest: 1, guard: 2 }, dev = null) => officeScene({ tally: tally(n), guard: GUARD, grant: GRANT, dev, ui: { view: 'room', ...ui }, now: NOW, tz: -540 });
+function mount() {
+  const { window, document } = createMiniWindow({ width: 1440, height: 940 });
+  const host = document.createElement('section'), foot = document.createElement('ul');
+  host.className = 'room room-more';
+  foot.innerHTML = '<li><button class="mo-row" data-orb-arg="settings">설정</button></li>';
+  document.body.append(host);
+  const sent = [], view = createOfficeView(host, m => sent.push(m), document, { reduced: () => true, foot });
+  const one = s => host.querySelector(s), key = (k, at) => at.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  return { window, document, host, view, sent, one, key, tag: b => one(`.or-stage [data-c="bot:${b}"]`) };
+}
+
+test('봇의 상태가 친구의 모습이 된다: 일하면 일하고, 쉬면 자고, 나머지는 자리에 있다. 확인할 일이 생기면 손을 들고 끝내면 뛴다', () => {
+  assert.equal(poseOf('guest', 'work'), 'work');
+  assert.equal(poseOf('mkt', 'work'), 'work2', '노야의 마케팅은 디자인과 다른 모습으로 일한다');
+  assert.equal(poseOf('design', 'work'), 'work');
+  for (const s of ['rest', 'off']) assert.equal(poseOf('money', s), 'sleep');
+  for (const s of ['check', 'miss', 'done']) assert.equal(poseOf('money', s), 'idle');
+  assert.deepEqual(['check', 'miss', 'done', 'work', 'rest', 'off'].map(gestureOf), ['alert', 'alert', 'joy', null, null, null]);
+});
+
+test('봇 둘을 맡은 노야는 더 급한 쪽을 보이고, 다가가서 고른 쪽이 있으면 그쪽을 보인다', () => {
+  const rows = (mkt, design) => ({ mkt: { state: mkt }, design: { state: design } });
+  assert.equal(botShown('noya', rows('rest', 'work')), 'design');
+  assert.equal(botShown('noya', rows('check', 'done')), 'mkt');
+  assert.equal(botShown('noya', rows('rest', 'work'), 'mkt'), 'mkt');
+  assert.equal(botShown('noya', rows('rest', 'work'), 'guard'), 'design', '다른 친구에게 다가간 동안은 노야의 모습이 바뀌지 않는다');
+});
+
+test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 파일은 싣지 않는다', () => {
+  // CI는 그림과 영상을 받지 않으므로 git이 아는 목록도 함께 본다
+  const dir = fileURLToPath(new URL('../assets/office3d/', import.meta.url)), known = spawnSync('git', ['ls-files', '--', 'assets/office3d'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', windowsHide: true });
+  const have = new Set([...(fs.existsSync(dir) ? fs.readdirSync(dir) : []), ...String(known.stdout || '').split(/\r?\n/).filter(Boolean).map(f => f.split('/').pop())]);
+  const need = new Set(['plate.webp', 'edge.webp']);
+  for (const c of CHARS) {
+    need.add(`${c}_mask.webp`); need.add(`card_${c}.webp`);
+    for (const k of clipsOf(c)) { need.add(`${c}_${k}.webm`); need.add(`${c}_${k}.webp`); }
+    for (let i = 1; i <= TRAY_MAX; i++) need.add(`tray_${i}_${c}.webp`);
+    for (let f = 1; f <= 5; f++) need.add(`face_${c}_${f}.webp`);
+  }
+  // 영상은 앱 실행에 필요한 파일이라 git 예외로 싣는다(tools/git-storage-policy.json)
+  assert.deepEqual([...need].filter(f => !have.has(f)), []);
+  assert.deepEqual([...have].filter(f => !need.has(f)), []);
+  assert.equal(roomSrc('plate.webp'), '/assets/office3d/plate.webp');
+  assert.equal(roomFace('yuzu', 2), '/assets/office3d/face_yuzu_2.webp');
+  for (const b of BOT_ORDER) assert.ok(ROOM.friends[PAL[b].c], `${b}의 자리`);
+});
+
+test('고른 보기는 둘 가운데 하나다. 처음에는 3D 사무실이고, 저장된 값이 이상해도 3D 사무실이다', () => {
+  assert.deepEqual([null, undefined, '', 'room', 'x', 'brief'].map(viewOf), ['room', 'room', 'room', 'room', 'room', 'brief']);
+});
+
+test('간략히 보기에는 방도 방의 그림도 없다. 3D 보기를 고르면 방이 서고 목록은 물러나며, 다시 바꾸면 그대로 돌아온다', () => {
+  const m = mount();
+  m.view.render(scene({ view: 'brief' }));
+  assert.equal(m.one('.or-stage'), null);
+  assert.equal(m.host.querySelectorAll('video').length, 0);
+  assert.equal(m.one('[data-c="view:brief"]').getAttribute('aria-checked'), 'true');
+  assert.equal(m.one('.o-list').hidden, false);
+  m.one('[data-c="view:room"]').click();
+  assert.deepEqual(m.sent.at(-1), { act: 'c', id: 'view:room' });
+  m.view.render(scene());
+  assert.ok(m.one('.or-stage'));
+  assert.equal(m.one('.o-list').hidden, true);
+  assert.equal(m.host.querySelectorAll('.or-who video').length, 5);
+  assert.equal(m.one('.of-detail .pt img').src.includes('/assets/office3d/face_'), true, '자세히의 얼굴도 방 안의 친구다');
+  m.view.render(scene({ view: 'brief' }));
+  assert.equal(m.one('.or-stage').hidden, true);
+  assert.equal(m.one('.o-list').hidden, false);
+});
+
+test('이름표는 봇마다 하나씩, 상태를 글로도 말한다. 누르면 그 봇을 고르고, 쟁반은 올린 일의 수와 함께 오늘 목록으로 간다', () => {
+  const m = mount(), sc = scene({ sel: 'guard' });
+  m.view.render(sc);
+  for (const r of sc.rows) assert.equal(m.tag(r.bot).getAttribute('aria-label'), `${r.nick} ${r.name}, ${r.word}`);
+  assert.equal(m.tag('guard').getAttribute('aria-current'), 'true');
+  assert.equal(m.one('.or-tray .of-nm').textContent, '3');
+  assert.match(m.one('.or-tray').getAttribute('aria-label'), /3가지/);
+  m.tag('grant').click();
+  assert.deepEqual(m.sent.at(-1), { act: 'c', id: 'bot:grant' });
+  m.one('[data-c="today"]').click();
+  assert.deepEqual(m.sent.at(-1), { act: 'c', id: 'today' });
+});
+
+test('다가가면 전체 보기 단추가 서고 다른 이름표는 탭 순서에서 빠진다. Esc와 단추가 물러나게 한다', () => {
+  const m = mount();
+  m.view.render(scene({ sel: 'grant' }));
+  assert.equal(m.one('[data-c="far"]').hidden, true);
+  m.tag('grant').click();
+  assert.equal(m.one('[data-c="far"]').hidden, false);
+  assert.equal(m.one('[data-c="far"]').textContent, T.far);
+  assert.deepEqual(BOT_ORDER.filter(b => m.tag(b).tabIndex === 0), ['grant']);
+  assert.ok(m.one('.of-keys').textContent.includes('Esc'));
+  m.key('Escape', m.tag('grant'));
+  assert.equal(m.one('[data-c="far"]').hidden, true);
+  assert.ok(BOT_ORDER.every(b => m.tag(b).tabIndex === 0));
+  m.tag('grant').click();
+  m.one('[data-c="far"]').click();
+  assert.equal(m.one('[data-c="far"]').hidden, true);
+  assert.equal(m.sent.some(x => x.id === 'far'), false, '물러나기는 조정기에 보내지 않는다');
+});
+
+test('V는 어디서든 보기를 바꾸고, 보기 고르기의 좌우 화살표도 바꾼다. 다른 메뉴는 발치 줄을 펴고 Esc로 접는다', () => {
+  const m = mount();
+  m.view.render(scene());
+  m.key('v', m.tag('guest'));
+  assert.deepEqual(m.sent.at(-1), { act: 'c', id: 'view:brief' });
+  m.key('ArrowLeft', m.one('[data-c="view:room"]'));
+  assert.deepEqual(m.sent.at(-1), { act: 'c', id: 'view:brief' });
+  const n = m.sent.length;
+  m.key('ArrowRight', m.one('[data-c="view:room"]'));
+  assert.equal(m.sent.length, n, '이미 고른 쪽으로는 보내지 않는다');
+  const more = m.one('[data-c="more"]');
+  more.click();
+  assert.equal(m.one('.of').hasAttribute('data-more'), true);
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+  m.key('Escape', more);
+  assert.equal(m.one('.of').hasAttribute('data-more'), false);
+  more.click();
+  const row = m.one('.mo-row'), sent = m.sent.length;
+  m.key('j', row);
+  m.key('ArrowDown', row);
+  assert.equal(m.sent.length, sent, '편 메뉴 안에서는 뒤의 봇이 바뀌지 않는다');
+  row.click();
+  assert.equal(m.one('.of').hasAttribute('data-more'), false, '하나를 고르면 메뉴를 접는다');
+  m.view.render(scene({ view: 'brief' }));
+  assert.equal(m.one('[data-c="more"]'), null, '간략히에는 발치 줄이 늘 보여 단추가 없다');
+});
+
+test('출시판의 방에는 개발판 기능 목록의 글이 없고, 계정이 바뀌면 앞 계정의 말과 수와 카드가 남지 않는다', () => {
+  const m = mount();
+  m.view.render(scene({ release: true }, undefined, DEV));
+  assert.equal(m.host.innerHTML?.includes(MARK) ?? m.host.textContent.includes(MARK), false);
+  m.view.clear();
+  assert.equal(m.host.querySelectorAll('.or-who video').length, 0);
+  assert.equal([...m.host.querySelectorAll('.or-plate .t2, .or-bubble, .or-tray .of-nm')].map(x => x.textContent).join(''), '');
+  assert.equal([...m.host.querySelectorAll('.or-plate')].some(x => x.getAttribute('aria-label')), false);
+  assert.equal(m.host.querySelectorAll('.or-tray-pic img').length, 0);
+  m.view.render(scene({ sel: 'money' }, { money: 1 }));
+  assert.equal(m.one('.or-tray .of-nm').textContent, '1');
+  assert.equal(m.host.querySelectorAll('.or-who video').length, 5);
+  m.view.dispose();
+});
+
+test('좁은 판에서는 방의 이름표가 숨고 봇 줄이 대신한다. 노야의 두 봇 가운데 고른 봇만 말한다', () => {
+  const m = mount();
+  m.view.render(scene({ sel: 'mkt' }));
+  m.tag('mkt').click();
+  m.view.render(scene({ sel: 'mkt' }));
+  m.view.render(scene({ sel: 'design' }));
+  const says = b => scene({ sel: b }).rows.find(r => r.bot === b).say;
+  assert.equal([...m.host.querySelectorAll('.or-bubble.on')].map(x => x.textContent).join(), says('design'));
+  m.view.render(scene({ narrow: true }));
+  assert.equal(m.one('.or-ov').hidden, true);
+  assert.equal(!!m.tag('guest').closest('[hidden]'), true);
+  m.view.dispose();
+});
+
+/* 영상이 도는 방. 가짜 화면에는 영상이 없어 읽힌 정도와 재생만 흉내 낸다 */
+function reel(ready = 4) {
+  const { window, document } = createMiniWindow({ width: 1440, height: 940 }), make = document.createElement.bind(document);
+  document.createElement = tag => {
+    const n = make(tag);
+    if (tag === 'video') Object.assign(n, { readyState: ready, duration: 3, currentTime: 0, paused: true, ended: false, play() { n.paused = false; return Promise.resolve(); }, pause() { n.paused = true; }, load() {} });
+    return n;
+  };
+  const room = createOfficeRoom(document, { btn: () => document.createElement('button') });
+  document.body.append(room.el);
+  for (const k of ['clientWidth', 'clientHeight']) Object.defineProperty(room.el, k, { value: 1000 });   // 보이는 방이라야 영상이 돈다
+  const put = (over, ui) => { const sc = scene(ui); for (const r of sc.rows) Object.assign(r, over[r.bot]); room.render(sc, { flat: false }); };
+  const vids = c => [...room.el.querySelectorAll(`.or-who[data-c="${c}"] video`)];
+  return { window, room, put, vids, now: c => vids(c).at(-1) };
+}
+const later = ms => new Promise(r => setTimeout(r, ms));
+
+test('누른 친구의 반기는 몸짓은 영상을 읽는 사이에 다시 그려도 지워지지 않는다', () => {
+  const made = [], { window, room, put, now } = reel(0);
+  const doc = room.el.ownerDocument, make = doc.createElement;
+  doc.createElement = tag => { const n = make(tag); if (tag === 'video') made.push(n); return n; };
+  put({}, { sel: 'guard' });
+  put({}, { sel: 'guest' });
+  room.near();
+  put({}, { sel: 'guest' });
+  const joy = made.find(v => v.dataset.clip === 'joy' && v.src.includes('mongle'));
+  assert.ok(joy);
+  joy.readyState = 4;
+  joy.dispatchEvent(new window.Event('loadeddata'));
+  assert.equal(now('mongle'), joy);
+  room.dispose();
+});
+
+test('소식은 일이 늘었을 때만이다. 사장님이 하나를 처리해 줄어들면 손을 들지 않고 수만 바뀐다', async () => {
+  const { room, put, now } = reel();
+  const n = v => ({ guard: { state: 'check', n: v } });
+  put(n(0));
+  await later(3600);   // 여는 장면이 끝난 뒤
+  put(n(4));
+  assert.equal(now('solio').dataset.clip, 'alert');
+  now('solio').onended(); now('solio').onended();
+  assert.equal(now('solio').dataset.clip, 'idle');
+  put(n(3));
+  assert.equal(now('solio').dataset.clip, 'idle');
+  room.dispose();
+});
+
+test('솔리오는 일하며 구르던 바퀴를 마치고 제자리에 왔을 때 다른 모습으로 바뀐다. 다른 친구는 바로 바뀐다', () => {
+  const { room, now, put } = reel();
+  const at = (guard, guest) => { put({ guard: { state: guard }, guest: { state: guest } }); room.run(); };
+  at('work', 'work');
+  const roll = now('solio');
+  assert.deepEqual([roll.dataset.clip, now('mongle').dataset.clip, roll.loop], ['work', 'work', true]);
+  at('check', 'check');
+  assert.equal(now('mongle').dataset.clip, 'idle');
+  assert.equal(now('solio'), roll, '구르던 한가운데서 바꾸지 않는다');
+  assert.equal(roll.loop, false, '이번 바퀴가 마지막이다');
+  roll.ended = true;
+  roll.onended();
+  assert.equal(now('solio').dataset.clip, 'idle');
+  room.dispose();
+});

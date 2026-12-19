@@ -33,5 +33,32 @@
     "experiences/korean-runner/qa/v6-run-blossom-mobile.jpg",
     "experiences/korean-rhythm/qa/listening-20261001/play-desktop.jpg"
   ],
-  "exceptions": []
+  "exceptions": [
+    {"path": "desktop/assets/office3d/bito_alert.webm", "sha256": "718b93910e63cf415849e779b70f94be0ac3b5a0ab77f9e156e6a7c7c3c66c53", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/bito_idle.webm", "sha256": "bef937961500e1fa53bb9c6ac4c8df8dc89911d99268847217c20caa49bfb3ef", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/bito_joy.webm", "sha256": "d4146d5323a7fc3292d8467b0c422a88d85fdf8bc9973d87071e4d8dba95ae8c", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/bito_sleep.webm", "sha256": "6aca3f85916c3405dce795ad96884a949ce5bc607cc14c836fdb1fd27bda23d2", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/bito_work.webm", "sha256": "f3ce361810c00094d9a2695f51883a7ed691ce1aaf345441795fadca4ecc0389", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/mongle_alert.webm", "sha256": "8cb237947dfed66070f4c9c51c49553f60d640bf4797c27d7b02afc8ca84a446", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/mongle_idle.webm", "sha256": "9facfd2fff0c0e06414243cf8b25d179fe7ca7a46bd6a32f8c455b1b58299b05", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/mongle_joy.webm", "sha256": "0df09c02d5f8479cf341ffa16a46b50a4eb1aca684053c2a956f3780b5382e57", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/mongle_sleep.webm", "sha256": "ca201386564d55ef5d6e368029bd5b4edac7ad5065acdc23d0309c8ce136c780", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/mongle_work.webm", "sha256": "839348ce39ec1215c6606c12b23f8d7d7824d7eee40d68c9a00af4863c950dfa", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/noya_alert.webm", "sha256": "d546d6d0a7d50c5a7f8ef99d317423bc053124da7018cce90b97efb90ea866cd", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/noya_idle.webm", "sha256": "cdf7ce212e35c298b97873cdf4ec9c1013dc822d32d3bca087a47bba0dbf02c9", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/noya_joy.webm", "sha256": "052237c1e5df93f375c85ab138d6f517f730b376865cefe5c68f066825a948cb", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/noya_sleep.webm", "sha256": "073a2199459fe074f7fbe30064970f607249a0c7ec2508137eb033fd7efc8452", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/noya_work.webm", "sha256": "4fce1dbbb1cd3f064dfea1363173b1bc406c7e2aef3a033e70f867d09f114c86", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/noya_work2.webm", "sha256": "a7490d65f24ed5be16a0eadba9e857ab8e97a020ff2d1b17fb53ffa27d31e7ac", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/solio_alert.webm", "sha256": "db6193231ba8a167123efde3993e057bc608abd9d2cbfbf4264d008595f6873d", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/solio_idle.webm", "sha256": "25fe2af453cc23bad89af3a41dfefb2fc509356102c682863b49748f6bedd0ce", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/solio_joy.webm", "sha256": "d4a3eaca4640e90ae5e50366e344f2e737ab84fdb489161d141b1cfe0443501a", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/solio_sleep.webm", "sha256": "2e0b56516d7e705deea9ca5a7712c45be20eab41bb3c5e068199ecd1e36f6fd9", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/solio_work.webm", "sha256": "d25f1bfe35295a11454ddb564d551ab142fcfe3d874b3557d7dbfe9e6368a375", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/yuzu_alert.webm", "sha256": "062ab61f6197ee026cac4fb65a8997fd7de487b0186d1a99a988d452a7377b00", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/yuzu_idle.webm", "sha256": "81aa997cf40d91df3a4794c977c4c19213c06f7c6116f3fcbde90c26502f6261", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/yuzu_joy.webm", "sha256": "fa070940e2f84d94c68e62382bee782767bcd0702fdeabfc82fc9d90619669d5", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/yuzu_sleep.webm", "sha256": "654b1d22364fc5ee556aad6b6db9583439b1b484768b332a7b17d2f12c3bf761", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"},
+    {"path": "desktop/assets/office3d/yuzu_work.webm", "sha256": "1f8eda48329da3e56dec824dcb92d57f1ae542c6cf16abca17a3809871fff698", "reason": "솔리오 사무실 3D 보기가 앱 안에서 트는 짧은 영상"}
+  ]
 }
