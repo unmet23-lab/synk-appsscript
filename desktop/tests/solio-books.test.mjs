@@ -1511,7 +1511,7 @@ test('영어판 본체: 독자 코드 연결(gumroad) · 판본 보존 · bookId
   assert.equal(local.ok, true, JSON.stringify(local));
   assert.equal(local.source, 'local');
   assert.equal(local.bookId, EN);
-  assert.equal(local.weeks[0].verdict.headline, WEEK_NEW_EN.verdict.headline);
+  assert.equal(local.weeks[0].verdict.headline, NOTES_EN.weeks[0].verdict.headline);
   assert.deepEqual(await t.s.readUpdates({ account: ALICE, bookId: 'ai-manual-xx' }), { ok: false, code: 'VALUE' });
   assert.deepEqual(await t.s.readUpdates({ account: ALICE }), { ok: false, code: 'NETWORK' }, '한국어판은 보유를 확인하지 않았으므로 앱 안 사본을 열지 않는다');
   assert.equal(t.calls.at(-1).url, 'https://workspace.synk.im/api/native/solio/library/updates', '판본을 주지 않으면 예전 주소 그대로');

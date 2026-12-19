@@ -815,12 +815,14 @@ test('사전예약 접수(12-07): 이메일 꼴 · 들어온 곳은 웹북과 �
   assert.doesNotMatch(src, /localStorage|sessionStorage/, '이메일을 이 브라우저에 남기지 않는다');
 });
 
-test('실제 자료: 시즌 1은 12주, 맨 앞 주는 12월 1주차 판결이다', () => {
+test('실제 자료: 시즌 1은 12주, 출시 전 판결은 시즌 회차로 세지 않는다(주간 글은 매주 맨 앞에 늘어난다)', () => {
   const patch = realPatch();
   assert.deepEqual(patch.season, { name: '시즌 1 (12주)', start: '2027-02-01', promised: 12 });
-  assert.equal(patch.weeks[0].week, '2026-12-07');
-  assert.equal(M.weekTitle(patch.weeks[0].week), '12월 1주차 업데이트');
-  assert.equal(M.countLabel(patch.weeks, patch.season), '시즌 1 (12주) 시작 전', '출시 전 판결은 시즌 회차로 세지 않는다');
+  assert.ok(patch.weeks[0].week >= '2026-12-14', patch.weeks[0].week);
+  assert.ok(patch.weeks.some(w => w.week === '2026-12-07'), '지난 주 글은 남는다');
+  assert.equal(M.weekTitle('2026-12-07'), '12월 1주차 업데이트');
+  const before = patch.weeks.filter(w => w.week < patch.season.start);
+  assert.equal(M.countLabel(before, patch.season), '시즌 1 (12주) 시작 전', '출시 전 판결은 시즌 회차로 세지 않는다');
 });
 
 test('GB1: 보낸 주소를 고정하고 보내는 동안 칸을 잠그며, 완료 문구는 보낸 주소로 쓴다(실패하면 잠금을 푼다)', async () => {
