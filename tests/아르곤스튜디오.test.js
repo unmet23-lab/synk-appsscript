@@ -68,6 +68,31 @@ test('페이지글: 곳이 「스튜디오」면 스튜디오 페이지 스크�
   assert.ok(!앱.includes('카본 스튜디오 — Google AI Studio'));
 });
 
+// 실행 설정 판 닫기(12-19) — 페이지 스크립트의 두 함수를 그대로 꺼내 가짜 화면에서 돌린다. 판이 실행 단추 자리를 덮었는지는 elementFromPoint로 정해진다
+test('설정판닫기(12-19): 판이 실행 단추를 가렸을 때만 닫기 단추를 누르고, 닫아도 가려 있으면 참을 돌려 Ctrl+Enter로 넘긴다', async () => {
+  const 원문 = fs.readFileSync(웹.스튜디오페이지, 'utf8').replace(/\r\n/g, '\n');
+  const 앞 = 원문.indexOf('const 실행가림 ='), 뒤 = 원문.indexOf('// 사고 수준 —', 앞);
+  assert.ok(앞 > 0 && 뒤 > 앞, '페이지 스크립트에 실행가림과 설정판닫기가 있다');
+  const 보낼때 = 원문.indexOf('const 가림 = await 설정판닫기();'), 누를때 = 원문.indexOf('if (가림 || !(await 누르기("^(Run|실행)');
+  assert.ok(보낼때 > 원문.indexOf('await 약관살피기("보내기 앞")') && 누를때 > 보낼때, '실행을 누르기 직전에 판을 닫는다');
+  const 돌리기 = async ({ 판열림, 닫히나 = true, 실행있음 = true }) => {
+    const 화면 = { 판: 판열림 }, 누른 = [], 단계 = [];
+    const 안쪽 = {};
+    const 단추 = { innerText: 'Run\nCtrl\nkeyboard_return', getAttribute: () => null, getClientRects: () => [1], getBoundingClientRect: () => ({ left: 763, top: 865, width: 101, height: 32 }), contains: (e) => e === 안쪽 };
+    const 설정단추 = { innerText: 'tune', getAttribute: () => 'Toggle run settings panel', getClientRects: () => [1] };
+    const 판칸 = { contains: () => false };
+    const 문서 = { querySelectorAll: () => (실행있음 ? [설정단추, 단추] : [설정단추]), elementFromPoint: () => (화면.판 ? 판칸 : 안쪽) };
+    const page = { evaluate: async (f) => new Function('document', `return (${f.toString()})();`)(문서) };
+    const 누르기 = async (무늬, 표) => { 누른.push(표); if (!new RegExp(무늬).test('close Close run settings panel')) return false; if (닫히나) 화면.판 = false; return true; };
+    const { 설정판닫기 } = new Function('page', '누르기', 'log', `${원문.slice(앞, 뒤)}\nreturn { 설정판닫기 };`)(page, 누르기, (o) => 단계.push(o));
+    return { 가림: await 설정판닫기(), 누른, 단계 };
+  };
+  assert.deepEqual(await 돌리기({ 판열림: true }), { 가림: false, 누른: ['closesettings'], 단계: [{ step: 'close-settings', 눌림: true, 남음: false }] });
+  assert.deepEqual(await 돌리기({ 판열림: false }), { 가림: false, 누른: [], 단계: [] }, '넓은 창처럼 가리지 않으면 판을 그대로 둔다');
+  assert.equal((await 돌리기({ 판열림: true, 닫히나: false })).가림, true, '닫히지 않으면 Ctrl+Enter로 보낸다');
+  assert.deepEqual(await 돌리기({ 판열림: true, 실행있음: false }), { 가림: false, 누른: [], 단계: [] }, '실행 단추가 없으면 원래 길(Ctrl+Enter)로 둔다');
+});
+
 test('약관허락(12-18): Ultra 여덟 계정이면 유호님 허락 원문, 그 밖 계정 · 빈 값은 빈 글 · 페이지글은 있을 때만 JOB에 싣는다', () => {
   assert.equal(스.약관허락계정.length, 8);
   for (const a of ['77yuhbs', 'unmet25', '77unmet', 'synk.yuh', 'unmet22', 'yuhobuilds', 'unmet23', 'unmet29']) assert.equal(스.약관허락(a), 스.기본약관허락, a);

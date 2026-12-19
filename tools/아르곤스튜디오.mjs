@@ -188,6 +188,24 @@ const 설정판열기 = async () => {
   log({ step: "run-settings", 열림: false, 눌림 });
 };
 
+// 실행 설정 판 닫기(12-19) — 창이 좁으면 판이 글칸 위로 덮여 실행 단추를 가린다. 그대로 누르면 판의 「Output length」 칸이 눌려 실행이 시작되지 않는다
+// (12-19 09:46 ~ 10:20, 창 폭 915px에서 다섯 줄이 모두 「안보내짐」). 실행 단추 한가운데에 다른 것이 있을 때만 판의 닫기 단추(「Close run settings panel」)를 누르고,
+// 넓은 창의 판은 그대로 둔다. 닫고도 가려 있으면 참 — 부르는 쪽이 Ctrl+Enter로 보낸다
+const 실행가림 = () => page.evaluate(() => {
+  const b = [...document.querySelectorAll("button")].find((x) => x.getClientRects().length && /^(Run|실행)(?!\s*(settings|설정))(\s|$)/.test(`${x.innerText || ""} ${x.getAttribute("aria-label") || ""}`.replace(/\s+/g, " ").trim()));
+  if (!b) return false;
+  const r = b.getBoundingClientRect();
+  const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!e && e !== b && !b.contains(e) && !e.contains(b);
+}).catch(() => false);
+const 설정판닫기 = async () => {
+  if (!(await 실행가림())) return false;
+  const 눌림 = await 누르기("Close run settings panel|실행 설정 패널 닫기", "closesettings", "button");
+  const 남음 = await 실행가림();
+  log({ step: "close-settings", 눌림, 남음 });
+  return 남음;
+};
+
 // 사고 수준 — 「Thinking level」 칸의 고르기를 열어 바람(High)을 고른다. 칸이 없는 모델이면 그냥 간다.
 // 약관 창이 가려 못 바꿨으면(12-18 03:29 g) 창을 넘기고 한 번 더 한다
 const 사고맞추기 = async (다시 = true) => {
@@ -362,9 +380,11 @@ try {
   // 보내기 — 실행 단추(「Run Ctrl …」), 없으면 Ctrl+Enter. 누르기 직전에 보냄표시를 쓴다(부르는 쪽이 기다림을 늘린다)
   await 약관살피기("보내기 앞");
   if (J.보냄표시) await fs.writeFile(J.보냄표시, JSON.stringify({ 시각: now(), 곳: "스튜디오", 줄: J.줄 || null, 계정: u, 계정이름: account || null, 모델, 답: out }) + "\n", "utf8").catch(() => {});
+  const 가림 = await 설정판닫기();
   const 시작 = Date.now();
-  if (!(await 누르기("^(Run|실행)(?!\\s*(settings|설정))(\\s|$)", "run", "button"))) {
-    await page.click('loc=css:textarea[aria-label="Enter a prompt"]', { timeout: 10000, label: "focus prompt" }).catch(() => {});
+  if (가림 || !(await 누르기("^(Run|실행)(?!\\s*(settings|설정))(\\s|$)", "run", "button"))) {
+    if (가림) await page.evaluate(() => { const t = document.querySelector('textarea[aria-label="Enter a prompt"], ms-prompt-input-wrapper textarea, ms-chunk-input textarea'); if (t) t.focus(); }).catch(() => {});
+    else await page.click('loc=css:textarea[aria-label="Enter a prompt"]', { timeout: 10000, label: "focus prompt" }).catch(() => {});
     await page.keyboard.press("ControlOrMeta+Enter").catch(() => {});
     log({ step: "run", via: "Ctrl+Enter" });
   } else log({ step: "run", via: "단추" });
