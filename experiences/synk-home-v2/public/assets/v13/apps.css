@@ -17,13 +17,30 @@
 .apps-row{margin:clamp(40px,4vw,56px) 0 0}
 .apps-lbl{display:block;font-family:var(--logo);font-size:12px;font-weight:600;letter-spacing:.16em;color:var(--mute);margin:0 0 12px}
 .apps-short{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.apps-short a{display:flex;align-items:center;gap:16px;padding:12px 18px 12px 12px;border:1px solid var(--hl);border-radius:8px;color:inherit;transition:border-color .25s var(--ease)}
+.apps-short li{display:grid}
+.apps-short a,.apps-short .two{display:flex;align-items:center;gap:16px;padding:12px 18px 12px 12px;border:1px solid var(--hl);border-radius:8px;color:inherit;transition:border-color .25s var(--ease)}
 .apps-short a:hover{border-color:var(--mute)}
 .apps-short img{flex:none;width:112px;height:63px;border-radius:4px;object-fit:cover;outline:1px solid var(--hl);outline-offset:-1px}
 .apps-short span{min-width:0}
 .apps-short b{display:block;font-family:var(--mix);font-size:17px;font-weight:800;letter-spacing:-.025em;word-spacing:.08em;line-height:1.3}
 .apps-short small{display:block;font-family:var(--kr);font-size:13px;font-weight:500;color:var(--mute);margin-top:3px}
 .apps-row.one .apps-short{grid-template-columns:minmax(0,420px)}
+/* 소개서가 두 언어인 앱(2026-12-19 HANGUL 365): 칸 어디를 눌러도 한국어 판이 열리고, 그 옆 링크만 몽골어 판을 연다. 좁은 칸에서는 둘째 링크가 아랫줄로 내려간다.
+   키릴 글자는 몽골어 유학 쪽과 같은 Inter Tight 파일에서 받는다. 키릴 글자가 없는 쪽은 그 파일을 내려받지 않는다. */
+@font-face{font-family:'Inter Tight';src:url(/study-abroad/mn/assets/inter-tight-mn.woff2?v=60d43e653f5b) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0400-04FF}
+.apps-short .two{position:relative}
+.apps-short .two:has(a:first-child:hover){border-color:var(--mute)}
+.apps-short .two small{display:flex;flex-wrap:wrap;gap:4px 14px;color:inherit}
+.apps-short .two [lang]{font-family:var(--mix)}
+.apps-short .two a{display:inline;padding:0;border:0;color:var(--mute);transition:color .25s var(--ease)}
+.apps-short .two a::after{content:"";position:absolute;inset:0;border-radius:8px}
+.apps-short .two a+a{position:relative}
+.apps-short .two a+a::after{inset:-8px -10px;border-radius:4px}
+.apps-short .two a+a:hover,.apps-short .two a:focus-visible{color:inherit}
+.apps-short .two a:focus-visible{outline:0}
+.apps-short .two a:focus-visible::after{outline:2px solid;outline-offset:3px}
+.apps-short .two a+a:focus-visible::after{outline-offset:-5px}
+@media (max-width:1000px){.apps-short{grid-template-columns:1fr}}
 @media (max-width:760px){
   .apps-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 16px}
   .apps-short,.apps-row.one .apps-short{grid-template-columns:1fr}

@@ -4,7 +4,7 @@
   "소개서": [
     { "id": "level", "이름": "SYNK LEVEL", "원고": "docs/발표물/_src_앱소개서_LEVEL_16x9.html", "pdf": "docs/발표물/앱소개서_LEVEL_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-level.pdf", "주소": "https://synk.im/apps/synk-level.pdf", "허용": ["출시 예정인 것"] },
     { "id": "hangul-365", "이름": "SYNK HANGUL 365", "원고": "docs/발표물/_src_앱소개서_HANGUL365_16x9.html", "pdf": "docs/발표물/앱소개서_HANGUL365_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-hangul-365.pdf", "주소": "https://synk.im/apps/synk-hangul-365.pdf" },
-    { "id": "hangul-365-mn", "이름": "SYNK HANGUL 365 몽골어 판", "원고": "docs/발표물/_src_앱소개서_HANGUL365_mn_16x9.html", "pdf": "docs/발표물/앱소개서_HANGUL365_mn_16x9.pdf", "표지": "2027 оны 2-р сар|гаргахаар төлөвл|урьдчилсан бүртгэл" },
+    { "id": "hangul-365-mn", "이름": "SYNK HANGUL 365 몽골어 판", "원고": "docs/발표물/_src_앱소개서_HANGUL365_mn_16x9.html", "pdf": "docs/발표물/앱소개서_HANGUL365_mn_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-hangul-365-mn.pdf", "주소": "https://synk.im/apps/synk-hangul-365-mn.pdf", "표지": "2027 оны 2-р сар|гаргахаар төлөвл|урьдчилсан бүртгэл" },
     { "id": "path", "이름": "SYNK PATH", "원고": "docs/발표물/_src_앱소개서_PATH_16x9.html", "pdf": "docs/발표물/앱소개서_PATH_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-path.pdf", "주소": "https://synk.im/apps/synk-path.pdf" },
     { "id": "path-agency", "이름": "SYNK PATH 유학원 판", "원고": "docs/발표물/_src_앱소개서_PATH_유학원_16x9.html", "pdf": "docs/발표물/앱소개서_PATH_유학원_16x9.pdf" },
     { "id": "pulse", "이름": "SYNK PULSE", "원고": "docs/발표물/_src_앱소개서_PULSE_16x9.html", "pdf": "docs/발표물/앱소개서_PULSE_16x9.pdf", "홈": "experiences/synk-home-v2/public/apps/synk-pulse.pdf", "주소": "https://synk.im/apps/synk-pulse.pdf" },
