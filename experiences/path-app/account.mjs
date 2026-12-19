@@ -360,7 +360,7 @@ export function createPathSession(options = {}) {
     if (accountReady) return accountReady;
     accountReady = (async () => {
       if (disposed) return null;
-      account = accountFactory({
+      account ??= accountFactory({
         clientKey: 'path-app', endpoint: 'synk-path', scope: 'synk-path', resource: 'path-app',
         operations: OPERATIONS,
         validateState: raw => (raw == null ? null : validateDoc(raw)),
@@ -593,11 +593,20 @@ export function createPathSession(options = {}) {
   }
 
   async function retry() {
+    if (disposed) return false;
     sessionError = null;
     if (mode === 'guest') {
       if (guest.blocked) { emitStatus(); return false; }
       const ok = guest.needsPersist ? writeGuest(guest.doc) : true;
       emitAll();
+      if (!ok || disposed) return false;
+      // Retry config and session restoration on the same client. Keep a pending
+      // login exchange and the guest document, and join any start already in flight.
+      if (accountSnapshot.error?.retryable || accountSnapshot.status === 'restoring') {
+        if (accountSnapshot.error?.retryable) accountReady = null;
+        const client = await startAccount();
+        return Boolean(client && !disposed && !accountSnapshot.error);
+      }
       if (!account) await startAccount();
       return ok;
     }

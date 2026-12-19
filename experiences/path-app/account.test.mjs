@@ -122,12 +122,79 @@ test('guest legacy migration retains original bytes and uses the fixed account c
   assert.equal(f.session.status().canImportGuest, true); assert.equal(storage.getItem(LEGACY_KEY), legacy);
 });
 
-test('real product-account fetches the supplied public config URL exactly once without an invented account-config endpoint', async t => {
-  const requests = [], location = 'https://synk.im/path/app/';
-  const publicConfig = { version: 1, supabaseUrl: 'https://synthetic.supabase.co', accountApiUrl: 'https://synthetic.supabase.co',
+function publicPathConfig(location) {
+  return { version: 1, supabaseUrl: 'https://synthetic.supabase.co', accountApiUrl: 'https://synthetic.supabase.co',
     supabasePublishableKey: 'sb_publishable_synthetic_only', portalUrl: 'https://synk.im/id/',
     clients: { 'path-app': { clientId: 'synthetic-path-browser', redirectUri: location } },
     authorizationClients: [{ product: 'platform', clientId: 'synthetic-path-browser', redirectUris: [location] }] };
+}
+
+test('guest retry recovers a temporary configuration failure without replacing the guest document', async t => {
+  const storage = memoryStorage(), location = 'https://synk.im/path/app/', requests = [];
+  storage.setItem(GUEST_KEY, JSON.stringify(document('saved guest')));
+  const session = createPathSession({ storage, lang: 'ko',
+    fetcher: async url => {
+      requests.push(url);
+      return requests.length < 3 ? { ok: false, status: 503 } : { ok: true, json: async () => publicPathConfig(location) };
+    },
+    accountOptions: { getUrl: () => location, replaceUrl() {}, navigate() { assert.fail('unexpected sign-in'); } },
+  });
+  t.after(() => session.dispose());
+  await session.init();
+  assert.equal(session.status().error.retryable, true);
+  assert.equal(await session.retry(), false);
+  assert.equal(await session.retry(), true);
+  assert.equal(session.status().configured, true);
+  assert.equal(session.status().signedIn, false);
+  assert.equal(session.status().error, null);
+  assert.equal(body(session.document()), 'saved guest');
+  assert.equal(body(JSON.parse(storage.getItem(GUEST_KEY))), 'saved guest');
+  await session.retry();
+  assert.deepEqual(requests, Array(3).fill(location + 'config.json'));
+});
+
+test('guest retries join an in-flight start and distinguish a failed request from an unconfigured site', async t => {
+  let requests = 0;
+  const session = createPathSession({ storage: memoryStorage(),
+    fetcher: async () => ({ ok: false, status: ++requests < 3 ? 503 : 404 }),
+    accountOptions: { getUrl: () => 'https://synk.im/path/app/', replaceUrl() {}, navigate() {} },
+  });
+  t.after(() => session.dispose());
+  await session.init();
+  assert.deepEqual(await Promise.all([session.retry(), session.retry()]), [false, false]);
+  assert.equal(requests, 2);
+  assert.equal(await session.retry(), true);
+  assert.equal(session.status().accountStatus, 'unconfigured');
+  assert.equal(session.status().error, null);
+  assert.equal(requests, 3);
+});
+
+test('a guest can retry a failed restore on the original client after configuration succeeds', async t => {
+  let clients = 0, attempts = 0;
+  const session = createPathSession({ storage: memoryStorage(), accountFactory() {
+    clients++;
+    return { async start() {
+      attempts++;
+      if (attempts === 1) return { configured: true, status: 'error', error: { code: 'NETWORK', retryable: true } };
+      if (attempts === 2) throw Object.assign(new Error('offline'), { code: 'NETWORK', retryable: true });
+      return { configured: true, status: 'signed-out' };
+    } };
+  } });
+  t.after(() => session.dispose());
+  await session.init();
+  assert.equal(await session.retry(), false);
+  assert.equal(session.status().error.code, 'NETWORK');
+  assert.equal(await session.retry(), true);
+  assert.equal(session.status().accountStatus, 'signed-out');
+  assert.equal(clients, 1);
+  session.dispose();
+  assert.equal(await session.retry(), false);
+  assert.equal(attempts, 3);
+});
+
+test('real product-account fetches the supplied public config URL exactly once without an invented account-config endpoint', async t => {
+  const requests = [], location = 'https://synk.im/path/app/';
+  const publicConfig = publicPathConfig(location);
   const session = createPathSession({ storage: memoryStorage(), lang: 'ko', configUrl: './public-account.json',
     fetcher: async (input, options = {}) => {
       const url = new URL(input, location).href; requests.push({ url, options });
