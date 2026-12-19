@@ -76,7 +76,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false,hand=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -92,6 +92,7 @@ if(!process.versions.electron){
       if(calls)args.push('--orb-qa-calls');
       if(officeDev)args.push('--orb-qa-office-dev');
       if(plan)args.push('--orb-qa-plan');
+      if(hand)args.push('--orb-qa-hand');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
       if(win.getContentSize().join('x')!==width+'x'+height)win.setContentSize(width,height);
@@ -230,6 +231,8 @@ if(!process.versions.electron){
         let a3=await orbAt();for(const t=Date.now();!(a3.r>0&&a3.r<a1.r)&&Date.now()-t<4000;){await wait(100);a3=await orbAt();}
         check('static orb reaches Solio as the small orb',a.ok&&a3.mode==='static'&&a3.r>0&&a3.r<a1.r,{state:a.state,orb:a3});await capture(w,'static-solio');
         w.win.destroy();
+        // 맡기기 구역은 구의 그림 방식과 상관없이 같은 화면이다. ORB_QA_ONLY=hand면 그래픽이 없는 두 판에서도 펼치고 묻고 보내는 짧은 길을 본다
+        if(ONLY.includes('hand'))await require('./solio-hand-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests,short:true});
       }else if(mode==='nowebgl'){
         const w=await open();await boot(w,{subs:subsReady},{restore:signedOut});
         const r=await until(w,s=>s.phase==='auth'&&s.ui==='ask');check('2D fallback reaches the ask scene',r.ok,r.state);
@@ -238,6 +241,7 @@ if(!process.versions.electron){
         await click(w,'[data-orb-act="signin"]');await wait(200);await w.js('window.__orbFixture.setAuth('+JSON.stringify(signedIn('none'))+')');
         const a=await until(w,s=>s.mode==='app'&&s.ui==='app');check('2D fallback reaches Solio',a.ok,a.state);await capture(w,'2d-solio');
         w.win.destroy();
+        if(ONLY.includes('hand'))await require('./solio-hand-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests,short:true});
       }else{
         if(ONLY.includes('card')||ONLY.includes('card-before')){
           await require('./card-reconciliation-browser-check.cjs')({
@@ -263,6 +267,10 @@ if(!process.versions.electron){
         // 「내 가게」의 요금제와 크레딧 구역과 오늘 목록의 돈 줄. 실제 preload 거름과 실제 본체 모듈을 잇고 회사 서버만 지어낸 답을 준다
         if(only('plan')&&mode==='main'){
           await require('./solio-plan-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 「내 가게」의 맡기기 구역과 오늘 목록의 맡기기 줄. 실제 preload 거름과 실제 본체 모듈을 잇고 회사 서버만 지어낸 답을 준다(충전으로 잇는 요금제 구역도 함께 켠다)
+        if(only('hand')&&mode==='main'){
+          await require('./solio-hand-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 내 가게 정보의 유료 판 거래 장부. 실제 정본과 입문 서비스를 임시 폴더에 세우고 회사 서버 견본(합성 결제)과 잇는다. ORB_QA_ONLY=deal로만 돈다
         if(ONLY.includes('deal')&&mode==='main'){

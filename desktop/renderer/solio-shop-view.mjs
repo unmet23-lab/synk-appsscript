@@ -27,7 +27,7 @@ export const SHOP_INFO = Object.freeze([
 /* 왼쪽 차례의 두 묶음과 아래의 「더 손보기」 */
 export const SHOP_GROUPS = Object.freeze([
   Object.freeze({ title: '내 가게 정보', keys: Object.freeze(['work', 'guest', 'price', 'brand']) }),
-  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'calls', 'plan', 'order', 'review']) }),
+  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'calls', 'plan', 'hand', 'order', 'review']) }),
 ]);
 export const SHOP_TEXT = Object.freeze({
   l1: '솔리오는 이 정보를 보고', l2: '점검하고 모읍니다.',
@@ -120,13 +120,15 @@ function reviewSection(bizplan, now) {
 }
 
 /* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, calls: { snap, form }(개발판의 전화 문의), can: { motif, export } 두 창을 열 수 있나 */
-export function buildShop({ canon = null, collect = null, bots = null, calls = null, ops = null, bizplan = null, plan = null, reveal = null, can = {}, now = Date.now() } = {}) {
+export function buildShop({ canon = null, collect = null, bots = null, calls = null, ops = null, bizplan = null, plan = null, hand = null, reveal = null, can = {}, now = Date.now() } = {}) {
   const head = { l1: SHOP_TEXT.l1, l2: SHOP_TEXT.l2 };
   const doc = canon?.snap?.canon, known = isObj(doc);
   const state = known ? 'ready' : canon?.state === 'failed' ? 'failed' : canon?.state === 'loading' ? 'loading' : 'ready';
   const info = state === 'ready' ? SHOP_INFO.map(s => infoSection(s, known ? doc : {})) : [];
   // plan: 요금제와 크레딧 구역(solio-plan-ctl.mjs가 지은 장면 그대로). 봇이 쓰는 양과 크레딧이라 봇 구역 바로 뒤에 둔다
-  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null, orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
+  // hand: 맡기기 구역(solio-hand-ctl.mjs가 지은 장면 그대로). 충전한 크레딧으로 맡기는 일이라 요금제 구역 다음에 둔다
+  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null,
+    isObj(hand) && hand.key === 'hand' ? hand : null, orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
   const more = ['design-brand', 'design-refs', 'design-mcp', ...['motif', 'export'].filter(k => !!can[k])].map(key => ({ key, label: SETUP_LABEL[key], line: MORE_LINE[key] }));
   const has = new Set(secs.map(s => s.key));
   return {
@@ -247,8 +249,8 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
       }
       sec.append(dl);
     }
-    // 요금제 구역의 펼친 카드(solio-plan-view.mjs). 단추는 이 화면의 단추 짓기와 누름 길을 그대로 쓴다
-    if (s.card) sec.append(planCardNode(doc, s.card, s.title, button));
+    // 요금제 구역과 맡기기 구역의 펼친 카드(solio-plan-view.mjs). 단추는 이 화면의 단추 짓기와 누름 길을 그대로 쓴다
+    if (s.card) sec.append(planCardNode(doc, s.card, s.title, button, s.key));
     if (s.left) {
       const p = mk(doc, 'p', 'sh-left');
       p.append(mk(doc, 'b', '', s.left.label), doc.createTextNode(' ' + s.left.text));
@@ -460,9 +462,10 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     target(arg) {
       const want = str(arg), b = [...root.querySelectorAll('[data-sh]')].find(x => x.dataset.sh === want) || null;
       if (b) return b;
-      // 요금제 구역에 그 단추가 없으면(판매가 닫힌 독자 특전 구역에는 접기가 없다) 그 구역의 제목이 초점을 받는다
-      if (want.startsWith('plan:')) {
-        const h = [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === 'plan')?.querySelector('.sh-h') || null;
+      // 요금제 구역과 맡기기 구역에 그 단추가 없으면(판매가 닫힌 독자 특전 구역에는 접기가 없고, 카드를 접으면 요청서의 고치기가 없다) 그 구역의 제목이 초점을 받는다
+      if (want.startsWith('plan:') || want.startsWith('hand:')) {
+        const key = want.startsWith('plan:') ? 'plan' : 'hand';
+        const h = [...body.querySelectorAll('[data-sec]')].find(s => s.dataset.sec === key)?.querySelector('.sh-h') || null;
         if (h) h.tabIndex = -1;
         return h;
       }

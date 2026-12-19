@@ -342,3 +342,5 @@ module.exports = async function checkSolioPlan({ open, boot, until, wait, captur
     service.dispose();
   }
 };
+// 맡기기 점검(solio-hand-browser-qa.cjs)이 같은 창의 요금제 구역을 세울 때 이 서버와 상태를 빌려 쓴다
+module.exports.kit = { makeServer, basic, closedFree };

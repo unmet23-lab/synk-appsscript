@@ -32,7 +32,7 @@ function columnsOf(doc, cols, title, button) {
   return list;
 }
 
-/* 카드, 다음 결제, 예약, 충전, 끊기, 충전 돌려받기의 작은 줄 */
+/* 카드, 다음 결제, 예약, 충전, 끊기, 충전 돌려받기의 작은 줄. lnk인 단추는 글 같은 작은 단추로 선다(맡기기 요청서의 칸 고치기) */
 function rowsOf(doc, rows, button) {
   const dl = mk(doc, 'dl', 'sh-dl sh-plan-rows');
   for (const r of rows) {
@@ -42,7 +42,7 @@ function rowsOf(doc, rows, button) {
     if (r.text) dd.append(mk(doc, 'span', 'sh-plan-text', r.text));
     if (r.acts?.length) {
       const acts = mk(doc, 'span', 'sh-plan-acts');
-      for (const a of r.acts) acts.append(button('sh-act', a.label, a.arg, !r.label || a.label.includes(r.label) ? a.label : `${r.label} ${a.label}`));
+      for (const a of r.acts) acts.append(button(a.lnk ? 'sh-lnk' : 'sh-act', a.label, a.arg, !r.label || a.label.includes(r.label) ? a.label : `${r.label} ${a.label}`));
       dd.append(acts);
     }
     w.append(mk(doc, 'dt', '', r.label), dd);
@@ -51,14 +51,15 @@ function rowsOf(doc, rows, button) {
   return dl;
 }
 
-/* card: planSection(...).card, title: 구역 이름, button(cls, label, arg, name): 「내 가게」 화면의 단추 짓기 */
-export function planCardNode(doc, card, title, button) {
+/* card: planSection(...).card, title: 구역 이름, button(cls, label, arg, name): 「내 가게」 화면의 단추 짓기,
+   key: 구역 열쇠(맡기기 구역도 이 카드를 쓴다. 두 구역이 함께 물어도 묻는 글의 id가 겹치지 않게 한다) */
+export function planCardNode(doc, card, title, button, key = 'plan') {
   const box = mk(doc, 'div', 'sh-plan');
   if (card.ask) {
     const ask = mk(doc, 'div', 'sh-plan-ask');
     ask.setAttribute('role', 'group');
     const p = mk(doc, 'p', 'sh-plan-q', card.ask.text);
-    p.id = 'orb-shop-plan-ask';
+    p.id = `orb-shop-${key === 'hand' ? 'hand' : 'plan'}-ask`;
     p.tabIndex = -1;
     p.dataset.shFocus = '1';
     ask.setAttribute('aria-labelledby', p.id);

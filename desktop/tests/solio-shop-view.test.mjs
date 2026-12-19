@@ -17,7 +17,7 @@ test('정본의 칸은 네 묶음 가운데 꼭 하나에 한 번씩 든다', ()
   const all = SHOP_INFO.flatMap(s => s.fields);
   assert.deepEqual([...all].sort(), [...canonFieldPaths()].sort());
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), [...SHOP_INFO.map(s => s.key), 'found', 'bots', 'calls', 'plan', 'order', 'review']);
+  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), [...SHOP_INFO.map(s => s.key), 'found', 'bots', 'calls', 'plan', 'hand', 'order', 'review']);
 });
 
 test('적힌 칸은 이름과 글로 서고, 빈 칸은 한 줄로 모으며, 고치기는 첫 빈 칸을 연다', () => {

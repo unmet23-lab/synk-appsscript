@@ -160,6 +160,9 @@
 #portal-entry .sh-plan-rows dd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;overflow:visible;-webkit-line-clamp:none;white-space:normal}
 #portal-entry .sh-plan-rows .dim dd{color:var(--pl-mute)}
 #portal-entry .sh-plan-acts{display:flex;flex-wrap:wrap;gap:8px}
+/* 요청서 칸의 「고치기」는 글 옆에서는 지금처럼 22px 떨어져 서고, 좁은 창에서 다음 줄로 내려가면 글의 첫 글자와 같은 자리에서 시작한다 */
+#portal-entry .sh-plan-rows dd:has(>.sh-plan-acts>.sh-lnk){column-gap:22px}
+#portal-entry .sh-plan-rows .sh-lnk{margin-left:-4px}
 #portal-entry .sh-plan-ask{padding:18px 0 2px;border-top:1px solid var(--pl-line)}
 #portal-entry .sh-plan-q{font-size:16px;font-weight:600;line-height:1.65;letter-spacing:-.01em;color:var(--pl-ink);text-wrap:pretty;outline:none}
 #portal-entry .sh-plan-ask[aria-busy="true"] .sh-plan-q{color:var(--pl-mute)}

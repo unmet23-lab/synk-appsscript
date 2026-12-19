@@ -22,6 +22,7 @@ import { TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAut
 import { safeKey, doneForQueue, joinStates } from './solio-today-list.mjs';
 import { createTodayListCtl } from './solio-today-list-ctl.mjs';
 import { createPlanCtl } from './solio-plan-ctl.mjs';
+import { createHandCtl } from './solio-hand-ctl.mjs';
 import { officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, SAY_MS, BOT_ORDER, isBot, checkBot, collectBot, inboxBot, fullName, lvChangeText, levelOf } from './solio-office-model.mjs';
 import { collectTodoItems, collectSetup, collectConsent, collectSourceSay, COLLECT_TEXT, COLLECT_FEATURES } from './solio-collect-model.mjs';
 import { solioBrief } from './solio-brief.mjs';
@@ -574,6 +575,17 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const planCtl = createPlanCtl({ api: options.solioPlan && typeof options.solioPlan.snapshot === 'function' ? options.solioPlan : null,
     account: () => extraAccount() || '', render: () => render(), now });
   planCtl.start();
+  /* 내 가게의 맡기기(3단계 설계 10장). 의뢰와 맡아 둔 크레딧은 회사 서버가, 요청 번호는 본체(solio-hand.cjs)가, 펼침과 확인 기다림은 이 조종기가 쥔다.
+     요청서는 내 가게 정보로 짓고(handCanon), 오늘 목록의 맡기기 줄은 요금제 돈 줄과 함께 낸다.
+     맡기거나 거두어 지갑이 움직이면 요금제 구역의 크레딧도 서버에 새로 묻는다(두 구역의 수가 어긋나지 않게) */
+  const handCtl = createHandCtl({ api: options.solioHand && typeof options.solioHand.snapshot === 'function' ? options.solioHand : null,
+    account: () => extraAccount() || '', canon: () => handCanon(), render: () => render(), spent: () => { void planCtl.read({ fresh: true }); }, now });
+  handCtl.start();
+  // 요금제 구역에서 충전하면 맡기기의 「충전한 크레딧」도 바뀐다. 요금제가 바뀌었다는 알림에 맡기기 상태도 서버에 새로 묻는다(맡기기의 「충전하기」로 충전하고 돌아왔을 때)
+  let handPlanOff = null;
+  if (options.solioHand && typeof options.solioHand.snapshot === 'function' && typeof options.solioPlan?.onChanged === 'function') {
+    try { const off = options.solioPlan.onChanged(() => { void handCtl.read({ fresh: true }); }); handPlanOff = typeof off === 'function' ? off : null; } catch { handPlanOff = null; }
+  }
   let shopReveal = null;
   /* 셋째 축 「커스텀」(2026-12-07). customAxis: 지금 커스텀 축 안에 있다(커스텀에서 연 방도 커스텀 탭에 남는다). customActiveKey: 커스텀 하위 탭에서 지금 칸('custom'은 목록 자신).
      customMenuEdit: 목록 편집 중. customMenuError: 저장 실패 글. customNav: 커스텀이 방을 여는 동안 참이라, 그 길의 roomGo 따위가 축을 풀지 않는다.
@@ -2311,6 +2323,14 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         render();
         return true;
       }
+      // 오늘 목록의 맡기기 줄: 같은 꼴로 맡기기 구역을 펼쳐 올리고 그 구역의 「접기」에 초점을 둔다(3단계 설계 10장)
+      case 'shop-hand': {
+        if (!handCtl.openCard() || roomGo('setup', { keepFocus: true }) !== true) return false;
+        shopReveal = { key: 'hand', seq: (shopReveal?.seq || 0) + 1, at: now() };
+        focus('shop-arg:hand:fold');
+        render();
+        return true;
+      }
       // 허브의 「부서 만들기」: 사무실을 열고 부서 더하기 칸을 연다(동기 불리언 유지; 커뮤니티 비동기 경로는 community-open-office)
       case 'office-add': { if (!roomGo('office', { keepFocus: true })) return false; office.openAdd(); return true; }
       case 'office-feature': case 'office-idea': {
@@ -2375,6 +2395,25 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     syncRead('bizplan', { again: true });
     refreshOps();
   }
+  /* 맡기기 요청서가 옮길 내 가게 정보(내 가게 장면과 같은 판). 정본 읽기 길이 서기 전에 불려도 깨지지 않게 감싼다 */
+  function handCanon() {
+    try {
+      const state = machine.read(), acct = state.accountKey, c = extra.canon;
+      if (!canonReadApi) return { state: 'ready', doc: null };
+      if (!acct || c.account !== acct || !c.got) return { state: 'loading', doc: null };
+      if (c.got === 'failed') return { state: 'failed', doc: null };
+      const snap = extraOf('canon', state);
+      return { state: 'ready', doc: snap && typeof snap.canon === 'object' ? snap.canon : null };
+    } catch { return { state: 'loading', doc: null }; }
+  }
+  /* 맡기기의 「충전하기」: 같은 내 가게 안에서 요금제 구역을 펼쳐 맨 위로 올리고 그 구역의 「접기」에 초점을 둔다(충전은 요금제 카드에 있다) */
+  function handCharge() {
+    if (!planCtl.openCard()) return false;
+    shopReveal = { key: 'plan', seq: (shopReveal?.seq || 0) + 1, at: now() };
+    focus('shop-arg:plan:fold');
+    render();
+    return true;
+  }
   function shopScene(state) {
     const acct = state.accountKey, canon = extra.canon, col = extra.collect;
     return buildShop({
@@ -2384,7 +2423,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       calls: { snap: extraOf('calls', state), form: shopCalls.account === acct ? { open: shopCalls.open, busy: shopCalls.busy, note: shopCalls.note, fail: shopCalls.fail } : null },
       ops: opsUsable() ? { data: opsData, state: opsData ? 'ready' : opsStatus === 'error' ? 'failed' : 'loading' } : { state: 'none' },
       bizplan: !readApi.bizplan ? {} : reads.bizplan.account === acct ? reads.bizplan.result : null,
-      plan: planCtl.scene(extraOf('bots', state)), reveal: shopReveal && now() - shopReveal.at < 5000 ? shopReveal : null,
+      plan: planCtl.scene(extraOf('bots', state)), hand: handCtl.scene(), reveal: shopReveal && now() - shopReveal.at < 5000 ? shopReveal : null,
       can: { motif: motifable(state), export: exportable(state) }, now: now(),
     });
   }
@@ -2395,6 +2434,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (arg.startsWith('bot:')) return shopBotAct(arg.slice(4), payload?.values);
     if (arg.startsWith('calls:')) return shopCallsAct(arg.slice(6));
     if (arg.startsWith('plan:')) return planCtl.act(arg);
+    // 맡기기의 「충전하기」는 같은 내 가게 안의 요금제 구역(충전)으로 잇고, 요청서의 「고치기」(hand:field:)는 아래 방 열기 길로 간다
+    if (arg === 'hand:charge') return handCharge();
+    if (arg.startsWith('hand:') && !arg.startsWith('hand:field:')) return handCtl.act(arg);
     // 지원사업 찾기의 찾는 때: 사무실의 기획 봇을 연다(업무 강도가 찾는 때를 정한다)
     if (arg === 'office:grant') return officeOpenBot('grant');
     const was = shopArg, wasRoom = shopRoom;
@@ -2412,6 +2454,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (arg === 'ops') return openOpsPanel() === true;
     if (arg === 'review') return roomGo('bizplan') === true;
     if (arg.startsWith('field:')) return openCanonAt(arg);
+    // 맡기기 요청서의 칸 고치기: 내 가게 정보의 그 칸을 연다. 돌아오면 초점은 누른 그 「고치기」로 간다
+    if (arg.startsWith('hand:field:')) return openCanonAt(arg.slice(5));
     const key = arg.startsWith('room:') ? arg.slice(5) : '';
     return (SETUP_ROOMS.includes(key) || SETUP_WINDOWS.includes(key)) && roomGo(key) === true;
   }
@@ -3829,7 +3873,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       collect: { snap: seat?.snap || null, state: typeof readApi.office?.featureSnapshot !== 'function' ? 'none' : !off ? (readLost('office') ? 'none' : 'loading') : !deskWants(off).some(seatOf) ? 'none' : seat ? 'ready' : desk.loading || desk.from !== off ? 'loading' : 'failed' },
       bots: { snap: extraOf('bots', state) },
       calls: { snap: extraOf('calls', state) },
-      plan: planCtl.todayRows(),
+      // 요금제 돈 줄과 맡기기 줄은 같은 자리(ops)의 줄이다. 새 원천을 만들지 않는다(3단계 설계 10장)
+      plan: [...planCtl.todayRows(), ...handCtl.todayRows()],
       setup: { canon: extraOf('canon', state), opsNoFolder: !!opsData && !String(opsData.source || '').trim(), firstrunDue: due, firstrunOpen: todo.open, planHeld: frMemo(acct)?.plan === 'none',
         state: !canonReadApi ? 'ready' : canon.account !== acct || !canon.got ? 'loading' : canon.got === 'failed' ? 'failed' : 'ready' },
       sched: { ask: !!ask, askSay: ask?.say || '', line: line.text, lineKind: line.kind, ranOnce: !neverRan(s), first: next, next },
@@ -6299,6 +6344,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       stopReads();
       listCtl.dispose();
       planCtl.dispose();
+      handCtl.dispose();
+      try { handPlanOff?.(); } catch { /* 이미 닫힌 다리다 */ }
       aside = null;
       if (clockTimer !== null) { clearTick(clockTimer); clockTimer = null; }
       if (schedTimer !== null) { clearTick(schedTimer); schedTimer = null; }
