@@ -1219,10 +1219,12 @@ function 사케대상파싱(편, 나머지) {
   return 대상.filter(({ id, 판 }) => (본.has(`${id}_${판}`) ? false : (본.add(`${id}_${판}`), true)));
 }
 
-/** 4K 업스케일을 그 계정으로 내도 되나 — 메일 · 바닥은 굽기(계정고르기스냅샷)와 같게 보고, 일일 상한(샷 수)과 지난 경고 이력은 보지 않는다 */
+/** 4K 업스케일을 그 계정으로 내도 되나 — 메일 · 바닥 · 구독 끝은 굽기(계정고르기스냅샷)와 같게 보고, 일일 상한(샷 수)과 지난 경고 이력은 보지 않는다.
+ *  구독이 끝난 계정의 판은 끝나는 날 0시(서울)부터 4K로 올리지 않는다(올리기는 구운 계정으로만 된다 · 12-19) */
 function 업스케일계정검사(계정, now, sRes, mRes, 값 = MAX_4K_COST) {
   if (!sRes || !sRes.ok) return { ok: false, 까닭: (sRes && sRes.오류) || '계정 상태를 못 읽음' };
   if (!계정들.includes(계정)) return { ok: false, 까닭: `모르는 Flow 계정: ${계정}` };
+  if (제미나이역할.구독끝남(계정)) return { ok: false, 까닭: `${계정} 구독 끝남(${제미나이역할.구독끝[계정]}부터) — 그 계정으로 구운 판은 4K로 올리지 않는다` };
   if (!Object.hasOwn(기본메일, 계정) && !(mRes && mRes.ok)) return { ok: false, 까닭: `${계정} ${(mRes && mRes.오류) || 'flow_메일.json을 못 읽음'}` };
   const m = 계정메일상세(계정, mRes && mRes.ok ? mRes.값 : {});
   if (!m.메일) return { ok: false, 까닭: m.까닭 };

@@ -4144,3 +4144,18 @@ test('Flow 계정 고르기(12-19) — 해지한 Ultra 구독이 끝난 계정�
   assert.match(r.까닭, /yuhobuilds 구독 끝남\(2027-01-04부터 자동 선택 제외\)/);
   assert.equal(계정고르기(24, 후, 상태(후), 'yuhobuilds', 메일맵).계정, 'yuhobuilds', '--계정 고정은 그대로');
 });
+
+test('업스케일계정검사(12-19) — 구독이 끝난 계정으로 구운 판은 끝나는 날 0시(서울)부터 4K로 올리지 않는다(날은 SYNK_GEMINI_SUB_NOW)', (t) => {
+  const 앞때 = process.env.SYNK_GEMINI_SUB_NOW;
+  t.after(() => { if (앞때 === undefined) delete process.env.SYNK_GEMINI_SUB_NOW; else process.env.SYNK_GEMINI_SUB_NOW = 앞때; });
+  const 서울 = (s) => { process.env.SYNK_GEMINI_SUB_NOW = `${s}+09:00`; return Date.parse(`${s}+09:00`); };
+  const ok = (값) => ({ ok: true, 값 });
+  const 메일맵 = ok({ yuhobuilds: TEST_MAIL });
+  const 전 = 서울('2027-01-03T23:59:00');
+  assert.deepEqual(업스케일계정검사('yuhobuilds', 전, ok({ yuhobuilds: { 크레딧: 5000, 크레딧때: 전 } }), 메일맵), { ok: true, 까닭: null });
+  const 후 = 서울('2027-01-04T00:00:00');
+  const r = 업스케일계정검사('yuhobuilds', 후, ok({ yuhobuilds: { 크레딧: 5000, 크레딧때: 후 } }), 메일맵);
+  assert.equal(r.ok, false);
+  assert.match(r.까닭, /yuhobuilds 구독 끝남\(2027-01-04부터\) — 그 계정으로 구운 판은 4K로 올리지 않는다/);
+  assert.equal(업스케일계정검사('77yuhbs', 후, ok({ '77yuhbs': { 크레딧: 5000, 크레딧때: 후 } }), ok({})).ok, true, '유지 계정은 그대로');
+});

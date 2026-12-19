@@ -773,7 +773,7 @@ _CLAUDE_허용환경 = {
 
 
 _CLAUDE_한도꼴 = re.compile(r"hit your (?:[\w-]+ )?limit|usage limit|5-hour limit|weekly limit|session limit|rate[_ ]limit|out of extra usage|quota|resource_exhausted", re.I)
-_CLAUDE_로그인꼴 = re.compile(r"not logged in|please log in|please run /login|claude login|login required|authentication_error|oauth.*expired", re.I)
+_CLAUDE_로그인꼴 = re.compile(r"not logged in|please log in|please run /login|claude login|login required|authentication_error|oauth.*expired|oauth authentication is (?:currently )?not allowed", re.I)
 _클로드구독계정 = 뿌리 / "tools" / "lib" / "클로드구독계정.js"
 
 
