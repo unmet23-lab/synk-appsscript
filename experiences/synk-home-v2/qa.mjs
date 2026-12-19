@@ -4,7 +4,7 @@
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
 // 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
-//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 첫 화면의 회사 철학과 세 서비스, 두 사업부의 여섯 경로, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 첫 화면의 회사 철학과 두 서비스, 두 사업부의 여섯 경로, 작품 네 편과 수상 넷, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -179,7 +179,7 @@ for (const [r, s] of Object.entries(html)) {
   const ko = r.startsWith('/en/') ? Object.keys(PAIRS).find((k) => PAIRS[k] === r) : r;
   if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
   // 쪽을 고친 날로 바뀌므로 날짜를 못 박지 않고, 속성과 보이는 글이 같은지와 2026-12-09 이후인지만 본다(12-15 아티스트 쪽)
-  const footDate = s.match(/<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="(\d{4}-\d{2}-\d{2})">(\d{4}\.\d{2}\.\d{2})<\/time><\/span>/);
+  const footDate = s.match(/<footer class="foot(?: foot--home)?">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="(\d{4}-\d{2}-\d{2})">(\d{4}\.\d{2}\.\d{2})<\/time><\/span>/);
   need(r, footDate && footDate[1].replace(/-/g, '.') === footDate[2] && footDate[1] >= '2026-12-09', '바닥 foot-bottom 기준일');
   const logo = /^\/shift\/motif\/$/.test(r) ? 'dark' : 'white';
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-(white|dark)\.svg" alt="SYNK"/.exec(s)?.[2] === logo, '상단 로고');
@@ -200,24 +200,33 @@ for (const [r, s] of Object.entries(html)) {
 }
 if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, 내려받기 쪽 client.js`);
 
-// 1-4. 홈 둘의 새 소식과 내려받기 쪽(/shift/solio/, /en/shift/) 계약
+// 1-4. 홈 둘의 작품과 수상, 내려받기 쪽(/shift/solio/, /en/shift/) 계약
+// 2026-12-19에 홈의 앱 소개서(#apps), 새 소식(#news), SYNK ID(#synk-id) 칸을 걷고 작품(#works)과 수상(#awards)을 놓았다(유호님 「반영해 줘」).
 // 판 번호는 배포 도구(publish-platform-release.cjs)가 판을 낼 때마다 라이브에서 바꾸므로 고정하지 않고 /en/shift/의 data-platform-version을 기준으로 삼는다
 const PV = ((html['/en/shift/'] || '').match(/id="platform" data-platform-version="(\d+\.\d+\.\d+)"/) || [, '?'])[1];
 const REL = `https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-${PV}/SYNK-Platform-Preview-${PV}-Signal-`;
-for (const [r, href, title] of [['/', '/shift/solio/#platform', `<b>PC 앱 Preview ${PV}</b>`], ['/en/', '/en/shift/#platform', `<b>Desktop app (Preview ${PV})</b>`]]) {
+const FILMS = ['bridge', 'rivet', 'jamkkan', 'noctin'];
+for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
   const s = html[r] || '';
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
-  chk(!/<section [^>]*id="platform"/.test(s), '홈에 section#platform이 남음');
-  const start = s.indexOf('id="now"'), end = s.indexOf('</section>', start);
-  chk(start > 0 && /<section class="band dk" id="news"/.test(s), 'section#news 안의 #now');
-  const lists = [...s.slice(start, end).matchAll(/<ol class="news">([\s\S]*?)<\/ol>/g)];
-  chk(lists.length === 2, `ol.news 둘(펼친 셋, 접힌 셋) 지금 ${lists.length}`);
-  lists.forEach((m, i) => { const g = m[1].match(/<li>[\s\S]*?<\/li>/g) || []; chk(g.join('') === m[1] && g.length === 3, `ol.news ${i + 1}번째 안에 <li> 셋만 빈칸 없이`); });
-  const first = lists[0] ? (lists[0][1].match(/<li>[\s\S]*?<\/li>/) || [''])[0] : '';
-  const top = [...s.slice(start, end).matchAll(/<time datetime="(\d{4}-\d{2}-\d{2})">/g)].map((m) => m[1]).sort().pop() || '?';
-  chk(first.startsWith(`<li><a href="${href}"><time datetime="${top}">${top.replace(/-/g, '.')}</time>`) && first.includes(title), `첫 소식이 ${href}, 가장 새 날짜 ${top}, Preview ${PV}`);
-  if (!bad) ok(`${r}: #platform 없음, #now 소식 3+3 구조, 첫 소식 ${href} ${top} Preview ${PV}`);
+  for (const gone of ['platform', 'apps', 'news', 'now', 'synk-id']) chk(!new RegExp(`id="${gone}"`).test(s), `홈에서 걷은 #${gone}이 남음`);
+  const order = [...s.matchAll(/<section class="[^"]*"(?: id="([^"]+)")?/g)].map((m) => m[1] || 'say');
+  chk(order.join() === 'say,gate,works,awards', `구역 차례 ${order.join()}`);
+  const works = (s.match(/<section class="wk" id="works"[\s\S]*?<\/section>/) || [''])[0];
+  const films = [...works.matchAll(/<a class="wkf(?: wkf--wide)?" href="([^"]+)"[^>]*><img src="([^"]+)" alt="" width="\d+" height="\d+" loading="lazy" decoding="async"><video data-src="([^"]+)" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"><\/video>/g)];
+  chk(films.length === FILMS.length, `작품 ${films.length}편(넷이어야 함)`);
+  films.forEach(([, href, img, video], i) => {
+    const id = FILMS[i];
+    chk(href === `${studio}#work-${id}` && (html[studio] || '').includes(`id="work-${id}"`), `${i + 1}번째 작품 링크 ${href}`);
+    chk(img === `/assets/v13/img/home-works-${id}.webp` && fs.existsSync(path.join(PUBLIC, img)), `${id} 대표 장면 ${img}`);
+    chk(new RegExp(`^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-works-${id}-\\d{8}\\.mp4$`).test(video), `${id} 반복 영상 주소 ${video}`);
+  });
+  const awards = (s.match(/<section class="band wh aw" id="awards"[\s\S]*?<\/section>/) || [''])[0];
+  const rows = [...awards.matchAll(/<li><strong>[^<]+<\/strong><div><b>[^<]+<\/b><p>[^<]+<\/p><\/div><time datetime="(\d{4})-(\d{2})">\1\.\2<\/time><\/li>/g)];
+  chk(rows.length === 4, `수상과 선정 ${rows.length}줄(넷이어야 함)`);
+  chk(/<script defer src="\/assets\/v13\/home-works\.js\?v=[0-9a-f]{12}"><\/script>/.test(s), '작품 재생 코드 home-works.js');
+  if (!bad) ok(`${r}: 첫 화면, 관문, 작품 4편, 수상 4줄 차례와 작품마다 대표 장면, 반복 영상, 작품 쪽 링크`);
 }
 for (const r of ['/shift/solio/', '/en/shift/']) {
   const s = html[r] || '';
@@ -245,7 +254,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
   let writes = [];
   try { writes = pub.planSite({ publicDir: PUBLIC, manifest, clientFile }); } catch (e) { fail('planSite 실행 실패: ' + e.message); }
   const pages = ['index.html', 'en/index.html', 'shift/index.html', 'en/shift/index.html', 'shift/solio/index.html', 'founder/index.html', 'en/founder/index.html'];
-  const homeNews = { 'index.html': ['/shift/solio/#platform', '<b>PC 앱 Preview 0.5.99</b>'], 'en/index.html': ['/en/shift/#platform', '<b>Desktop app (Preview 0.5.99)</b>'] };
+  const homes = ['index.html', 'en/index.html'];
   const downloads = ['shift/solio/index.html', 'en/shift/index.html'];
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail('planSite ' + m); } };
@@ -257,14 +266,10 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
     chk(!w.value.includes('0.5.47') && !w.value.includes('0.5.44'), `${rel}: 구판 번호가 남음`);
     chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-20">2026\.12\.20<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-20으로 안 바뀜`);
     chk(counterInstallation(w.value) === 'installed', `${rel}: 치환 뒤 방문 측정 태그 ${counterInstallation(w.value)}`);
-    if (homeNews[rel]) {
-      const [href, title] = homeNews[rel];
-      chk(w.value.includes(`<ol class="news"><li><a href="${href}"><time datetime="2026-12-20">2026.12.20</time>`), `${rel}: 첫 소식 날짜가 판을 낸 날로 안 바뀜`);
-      chk(w.value.includes(title), `${rel}: 첫 소식이 Preview 0.5.99로 안 바뀜`);
-      chk(!w.value.includes('client.js'), `${rel}: 홈에 client.js가 붙음`);
-      chk(!/id="platform"/.test(w.value), `${rel}: 홈에 #platform이 생김`);
-      // 소식 둘째 판을 다시 돌려도 같은 모양(멱등)
-      chk(pub.updateHomeNews(w.value, manifest) === w.value, `${rel}: updateHomeNews 두 번째 적용이 결과를 바꿈`);
+    if (homes.includes(rel)) {
+      // 홈에는 판 번호 줄이 없으므로 바닥 기준일 말고는 한 글자도 바뀌지 않는다
+      const rest = (t) => t.replace(/\r\n/g, '\n').replace(/(<div class="foot-bottom"><span>[^<]*<time class="mono" datetime=")[^<]*(<\/time>)/, '$1$2');
+      chk(rest(w.value) === rest(before), `${rel}: 바닥 기준일 말고도 바뀜`);
     } else if (downloads.includes(rel)) {
       for (const a of manifest.artifacts) chk(w.value.includes(a.url), `${rel}: 새 ${a.platform}-${a.arch} 주소 없음`);
       chk(w.value.includes('releases/tag/' + id), `${rel}: 새 tag 주소 없음`);
@@ -287,7 +292,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
     }
   }
   fs.rmSync(clientDir, { recursive: true, force: true });
-  if (!bad && writes.length) ok(`planSite 실증: 7쪽(index, en/index, shift, en/shift, shift/solio, founder, en/founder) 0.5.47 → 0.5.99 치환 오류 0건, 홈 소식 날짜와 판 번호, 기준일, 내려받기 쪽 client.js 다시 붙음, llms.txt 판 번호와 세 내려받기 주소 교체`);
+  if (!bad && writes.length) ok(`planSite 실증: 7쪽(index, en/index, shift, en/shift, shift/solio, founder, en/founder) 0.5.47 → 0.5.99 치환 오류 0건, 홈은 바닥 기준일만 바뀜, 기준일, 내려받기 쪽 client.js 다시 붙음, llms.txt 판 번호와 세 내려받기 주소 교체`);
 }
 
 // 1-6. 내부 링크와 앵커
@@ -679,6 +684,17 @@ try {
       const slogan = ko ? '즐거울때,가장빠르게흡수됩니다.' : "Whenit'sfun,itsinksinfastest.";
       if (m.motto !== slogan || m.h1 < 1 || m.h1 > 2 || parseFloat(m.h1fs) < Math.min(w * 0.063, 40)) bad.push('첫 화면 철학 문구와 크기 ' + [m.motto, m.h1, m.h1fs].join('/'));
       if (!(m.titleTop >= m.menuEnd - 1 && m.titleEnd < m.viewHeight)) bad.push('첫 화면 철학이 상단 메뉴에 가리거나 화면을 벗어남');
+      // 작품 이름과 상 이름이 칸 안에 다 보이고, 움직임 줄이기를 켠 손님에게는 영상을 받지 않은 채 대표 장면만 보인다
+      const show = await page.evaluate(() => {
+        const inside = (el, box) => { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
+        const films = [...document.querySelectorAll('#works .wkf')], rows = [...document.querySelectorAll('#awards li')], t = document.querySelector('#works .wk-toggle');
+        return { films: films.length === 4 && films.every((f) => inside(f.querySelector('.wkf-name'), f) && !f.querySelector('video').src),
+          rows: rows.length === 4 && rows.every((li) => [...li.children].every((c) => inside(c, li))),
+          toggle: !!t && !t.hidden && t.dataset.playing === 'false' && t.getAttribute('aria-label') === t.dataset.play };
+      });
+      if (!show.films) bad.push('작품 네 편의 이름이 잘리거나 움직임 줄이기에서 영상을 받음');
+      if (!show.rows) bad.push('수상 줄이 칸을 벗어남');
+      if (!show.toggle) bad.push('작품 영상 단추가 멈춤 상태로 시작하지 않음');
     }
     if (w <= 860) {
       const menu = await page.evaluate(async () => {
@@ -704,7 +720,7 @@ try {
       }
     }
     if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
-    else ok(`${tag}${home ? ` (서비스 3개와 상세 링크 6개, 철학 ${m.h1}줄 ${m.h1fs})` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
+    else ok(`${tag}${home ? ` (서비스 2개와 상세 링크 6개, 작품 4편, 수상 4줄, 철학 ${m.h1}줄 ${m.h1fs})` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
     const name = `${slug(r)}-${w}`;
     if (h === 568) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
     else {

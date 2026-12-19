@@ -479,6 +479,38 @@
       "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/2e6a53ccd5115db2/works-rivet-ep01-20261217.mp4",
       "bytes": 14836527,
       "sha256": "2e6a53ccd5115db2cf0493d365b48e9256bfcf92930d6fb9a9fab74f75e8d6ca"
+    },
+    "assets/v13/video/home-works-bridge-20261219.mp4": {
+      "group": "home-works",
+      "object": "site/v1/home/8036a1476a388836/home-works-bridge-20261219.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/8036a1476a388836/home-works-bridge-20261219.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/8036a1476a388836/home-works-bridge-20261219.mp4",
+      "bytes": 1651044,
+      "sha256": "8036a1476a3888366ce6dfd7ca3afb4321e9c1a5b0e0b83186a6d911a4f24d98"
+    },
+    "assets/v13/video/home-works-jamkkan-20261219.mp4": {
+      "group": "home-works",
+      "object": "site/v1/home/c7f6afa33c14c048/home-works-jamkkan-20261219.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/c7f6afa33c14c048/home-works-jamkkan-20261219.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/c7f6afa33c14c048/home-works-jamkkan-20261219.mp4",
+      "bytes": 269119,
+      "sha256": "c7f6afa33c14c048701c3a519889e974847a10fec0b05fd841c56e6db64d770f"
+    },
+    "assets/v13/video/home-works-noctin-20261219.mp4": {
+      "group": "home-works",
+      "object": "site/v1/home/ea7a5aea72e98787/home-works-noctin-20261219.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/ea7a5aea72e98787/home-works-noctin-20261219.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/ea7a5aea72e98787/home-works-noctin-20261219.mp4",
+      "bytes": 2585457,
+      "sha256": "ea7a5aea72e98787cec0351d95112354836f91d25887563626c320594b22e984"
+    },
+    "assets/v13/video/home-works-rivet-20261219.mp4": {
+      "group": "home-works",
+      "object": "site/v1/home/c1b3ad6631573edc/home-works-rivet-20261219.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/c1b3ad6631573edc/home-works-rivet-20261219.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/c1b3ad6631573edc/home-works-rivet-20261219.mp4",
+      "bytes": 2460007,
+      "sha256": "c1b3ad6631573edc1874f6d1b822d55d6913fb4242b9947bc9a6771799186c58"
     }
   },
   "archivedOrphans": [

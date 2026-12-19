@@ -1,7 +1,10 @@
 /* SYNK 홈(한영 두 쪽만 싣는다). lando.css 위에 얹는다.
-   1. 첫 화면: 철학 두 줄(300과 700) 아래 세 서비스가 첫 화면의 남은 높이를 채운다. 칸은 사진이 주인공이고 이름표는 왼쪽 위.
-   2. 회사 한 문장과 두 사업부 관문: 같은 빛의 두 사진 사이에서 엔터테인먼트와 SHIFT가 마주 보고, 그 아래 세 팀씩.
-   3. 새 소식: lando의 큰 제목 머리(hof-head)와 1px 목록. */
+   1. 첫 화면: 철학 두 줄(300과 700) 아래 두 서비스가 첫 화면의 남은 높이를 채운다. 칸은 사진이 주인공이고 이름표는 왼쪽 위.
+   2. 두 사업부 관문: 같은 빛의 두 사진 사이에서 엔터테인먼트와 SHIFT가 마주 보고, 그 아래 세 팀씩.
+   3. 작품: 가로 한 편은 화면 전체, 세로 세 편은 나란히 화면 폭을 채운다. 재생은 home-works.js.
+   4. 수상: 작품 이름이 가장 크고 상 이름과 주최는 물러선다.
+   5. 바닥: 문의 한 줄이 화면을 닫는다.
+   3~5는 2026-12-19에 앱 소개서와 새 소식, SYNK ID 안내 자리를 바꾼 것이다(docs/디자인/synk.im_홈_작품중심_20261219/README.md). */
 
 /* ───────── 1. 첫 화면 ───────── */
 @media (min-width:861px){
@@ -93,22 +96,18 @@
 .studio-toggle:focus-visible{outline:none}
 .studio-toggle:focus-visible .studio-toggle-ico{border-color:#fff;outline:2px solid #fff;outline-offset:2px}
 
-/* ───────── 2. 회사 한 문장과 두 사업부 관문 ───────── */
+/* ───────── 2. 두 사업부 관문 ───────── */
+/* 몽글은 두 눈이, 솔리오는 구 전체가 칸 안에 들게 사진 자리를 맞춘다 */
 .gate{display:block;height:auto;min-height:0;overflow:visible}
-.gate-top{max-width:calc(1344px + var(--pad) * 2);margin:0 auto;padding:clamp(96px,10vw,160px) var(--pad) clamp(56px,5.6vw,88px)}
-.gate-title{font-family:var(--kr);font-size:clamp(30px,3.9vw,62px);font-weight:300;line-height:1.24;letter-spacing:-.05em;max-width:21.5em;text-wrap:balance}
-.gate-title b{font-weight:700;white-space:nowrap}
-:lang(en) .gate-title{font-family:var(--mix);letter-spacing:-.04em;line-height:1.14;max-width:20em}
-.gate-top .btns{margin-top:clamp(28px,3vw,44px)}
-.doors{position:relative;display:grid;grid-template-columns:23vw minmax(0,1fr) 23vw;height:min(82vh,700px);min-height:600px;border-top:1px solid var(--hl-l)}
+.doors{position:relative;display:grid;grid-template-columns:24.5vw minmax(0,1fr) 24.5vw;min-height:clamp(640px,80vh,760px)}
 .doors .side{background:#e8e6e2}
-.doors .side img{object-position:62% 50%}
+.doors .side.l img{object-position:59.5% 50%}
 .doors .side.r{background:#e8e6e2}
-.doors .side.r img{inset:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:62% 50%;transform:none}
-.doors .mid{display:grid;grid-template-columns:repeat(2,minmax(0,420px));justify-content:center;align-content:center;align-items:start;column-gap:clamp(36px,4.4vw,72px);padding:0 clamp(16px,2vw,32px)}
+.doors .side.r img{inset:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:63% 50%;transform:none}
+.doors .mid{display:grid;grid-template-columns:repeat(2,minmax(0,420px));justify-content:center;align-content:center;align-items:start;column-gap:clamp(36px,4.4vw,72px);padding:44px clamp(16px,2vw,32px)}
 .doors .stack{min-width:0}
-.doors .stack .big{font-size:clamp(34px,4.2vw,66px)}
-:lang(en) .doors .stack .big{font-size:clamp(30px,3.6vw,56px)}
+.doors .stack .big{font-size:clamp(40px,3.7vw,64px)}
+:lang(en) .doors .stack .big{font-size:clamp(30px,3.2vw,52px)}
 .doors .ways{display:flex;flex-direction:column;width:100%;margin-top:clamp(24px,2.6vw,36px);border-top:1px solid var(--hl-l)}
 .team{display:flex;flex-direction:column;gap:7px;padding:15px 0 16px;border-bottom:1px solid var(--hl-l)}
 .stack.ent .team{align-items:flex-end;text-align:right}
@@ -134,8 +133,13 @@
   .doors:has(.stack.ent:hover) .side.r,.doors:has(.stack.ent:hover) .stack.shift,.doors:has(.side.l:hover) .side.r,.doors:has(.side.l:hover) .stack.shift{opacity:.4}
   .doors:has(.stack.shift:hover) .side.l,.doors:has(.stack.shift:hover) .stack.ent,.doors:has(.side.r:hover) .side.l,.doors:has(.side.r:hover) .stack.ent{opacity:.4}
 }
-@media (max-width:1320px) and (min-width:861px){
-  .doors{grid-template-columns:18vw minmax(0,1fr) 18vw}
+/* 두 사업부의 줄과 단추 높이를 서로 맞춘다 */
+@media (min-width:861px){
+  .doors .mid{grid-template-rows:repeat(5,auto)}
+  .doors .stack{display:grid;grid-row:1 / -1;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:0}
+  .doors .stack.ent{justify-items:end}
+  .doors .stack.shift{justify-items:start}
+  .doors .ways{display:grid;grid-row:2 / 5;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:0}
 }
 @media (max-width:1180px) and (min-width:861px){
   .doors{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;height:auto;min-height:0}
@@ -145,8 +149,62 @@
   .doors .mid{grid-column:1 / -1;grid-row:2;padding:48px var(--pad) 72px}
 }
 
-/* ───────── 3. 새 소식 ───────── */
-#news .hof-head h2.kr{font-size:clamp(44px,6.2vw,104px)}
+/* ───────── 3. 작품 ───────── */
+.wk{background:#0b0b0b;color:#fff}
+.wkf{position:relative;display:block;overflow:hidden;background:#0b0b0b;color:#fff;isolation:isolate}
+.wkf img,.wkf video{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:var(--pos,50% 50%)}
+.wkf video{opacity:0;transition:opacity .35s var(--ease)}
+.wkf.on video{opacity:1}
+.wkf::after{content:"";position:absolute;inset:auto 0 0;height:min(46%,340px);z-index:1;pointer-events:none;background:linear-gradient(to top,rgba(8,8,8,.74) 0,rgba(8,8,8,.42) 42%,rgba(8,8,8,0) 100%)}
+.wkf-name{position:absolute;left:clamp(20px,2.1vw,32px);right:clamp(20px,2.1vw,32px);bottom:clamp(22px,2.2vw,34px);z-index:2;font-family:var(--kr)}
+.wkf-name b{display:block;font-size:clamp(28px,3vw,46px);font-weight:700;line-height:1.1;letter-spacing:-.05em}
+.wkf-name b[lang=en]{font-family:var(--mix);font-weight:800;letter-spacing:-.045em}
+.wkf-play{display:inline-block;width:.42em;height:.47em;margin-left:.36em;vertical-align:.1em;fill:currentColor}
+.wkf-name span{display:block;margin-top:clamp(8px,.7vw,12px);font-size:clamp(14px,1.1vw,17px);font-weight:500;line-height:1.4;letter-spacing:-.02em;color:rgba(255,255,255,.9);text-wrap:balance}
+.wkf:focus-visible{outline:none}
+.wkf:focus-visible::before{content:"";position:absolute;inset:8px;z-index:3;border:2px solid #fff;border-radius:2px}
+.wkf--wide{height:min(56.25vw,100vh)}
+.wkf--wide .wkf-name{left:var(--pad);right:var(--pad);bottom:clamp(32px,3.6vw,56px)}
+.wkf--wide .wkf-name b{font-size:clamp(34px,6vw,96px)}
+.wkf--wide .wkf-name span{font-size:clamp(15px,1.35vw,20px)}
+.wkf-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.wkf-row .wkf{height:min(59.26vw,100vh)}
+@media (hover:hover) and (pointer:fine){
+  .wkf-row .wkf img,.wkf-row .wkf video{transition:opacity .35s var(--ease),filter .35s var(--ease)}
+  .wkf-row:hover .wkf:not(:hover) img{filter:brightness(.62)}
+}
+.wk-lead{position:relative}
+.wk-toggle{position:absolute;right:calc(var(--pad) - 7px);top:clamp(20px,2.2vw,34px);z-index:4;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:999px;background:transparent;color:#fff;cursor:pointer}
+.wk-toggle[hidden]{display:none}
+.wk-toggle span{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(10,10,10,.5)}
+.wk-toggle svg{display:block;width:12px;height:12px;fill:currentColor}
+.wk-toggle span{transition:background-color .2s,border-color .2s,transform .2s}
+.wk-toggle:hover span{background:rgba(10,10,10,.82);border-color:rgba(255,255,255,.6)}
+.wk-toggle:active span{transform:scale(.94)}
+.wk-toggle:focus-visible{outline:none}
+.wk-toggle:focus-visible span{border-color:#fff;outline:2px solid #fff;outline-offset:2px}
+.wk-toggle[data-playing="true"] .p,.wk-toggle:not([data-playing="true"]) .s{display:none}
+
+/* ───────── 4. 수상 ───────── */
+.aw .wrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:0 clamp(24px,3vw,48px);align-items:start}
+.aw h2{font-family:var(--kr);font-size:clamp(20px,1.6vw,24px);font-weight:700;line-height:1.35;letter-spacing:-.035em;padding-top:clamp(24px,2.4vw,38px)}
+.aw li{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(0,7.4fr) auto;gap:8px clamp(20px,2.4vw,40px);align-items:baseline;padding:clamp(24px,2.4vw,38px) 0;border-top:1px solid var(--hl-l)}
+.aw li:last-child{border-bottom:1px solid var(--hl-l)}
+.aw strong{font-family:var(--kr);font-size:clamp(24px,2.1vw,32px);font-weight:300;line-height:1.25;letter-spacing:-.05em;white-space:nowrap}
+.aw b{display:block;text-indent:-.28em;font-family:var(--kr);font-size:clamp(26px,2.7vw,42px);font-weight:700;line-height:1.2;letter-spacing:-.05em}
+.aw p{margin-top:6px;font-family:var(--kr);font-size:clamp(15px,1.1vw,17px);font-weight:400;line-height:1.5;letter-spacing:-.02em;color:#555;text-wrap:pretty}
+.aw time{font-family:var(--logo);font-size:14px;font-weight:600;letter-spacing:.02em;color:#6b6b6b;font-variant-numeric:tabular-nums}
+
+/* ───────── 5. 바닥 ───────── */
+.foot--home{padding-top:clamp(88px,10vw,152px)}
+.foot--home .ask{display:block}
+.foot--home .ask strong{display:block;font-size:clamp(36px,6.4vw,96px);font-weight:300;line-height:1.14;letter-spacing:-.055em}
+.foot--home .ask strong a{display:block;width:fit-content;margin:0;font-family:var(--mix);font-weight:700;letter-spacing:-.05em;color:#fff;transition:color .2s}
+.foot--home .ask strong a:hover{color:var(--solio)}
+.foot--home .ask .go{margin-top:clamp(36px,4.4vw,64px)}
+.foot-id{margin-top:28px;font-family:var(--kr);font-size:14px;line-height:1.6;letter-spacing:-.01em;color:#a8a8a8;text-wrap:pretty}
+.foot-id a{display:inline-block;margin-left:6px;white-space:nowrap;font-weight:700;color:#fff;transition:opacity .2s}
+.foot-id a:hover{opacity:.6}
 
 /* ───────── 휴대폰 ───────── */
 @media (max-width:860px){
@@ -167,11 +225,6 @@
   .studio-toggle{left:auto;bottom:auto;right:10px;top:calc((100% + 8px) / 2 + 9px)}
   .service--studio .service-copy{right:56px}
 
-  .gate-top{padding:72px var(--pad) 48px}
-  .gate-title{font-size:min(7.4vw,34px);line-height:1.3}
-  :lang(en) .gate-title{line-height:1.2}
-  .gate-top .btns{flex-direction:row;align-items:center;max-width:none}
-  .gate-top .btn{width:auto}
   .doors{display:flex;flex-direction:column;height:auto;min-height:0}
   .doors .side{height:auto;aspect-ratio:16 / 10;min-height:0}
   .doors .side.l img,.doors .side.r img{object-position:50% 50%}
@@ -186,13 +239,48 @@
   .stack.ent .team{align-items:flex-start;text-align:left}
   .team-role{font-size:17px}
   .doors .stack .go{align-self:stretch;justify-content:center}
+  /* 작품까지 빨리 닿게 사업부마다 이름과 한 줄만 둔다. 긴 설명은 각 사업부 쪽에 있다 */
+  .doors .team-desc{display:none}
+  /* 모티프는 이름만으로 무엇인지 알 수 없어 설명을 남긴다 */
+  .doors .team[href="/shift/motif/"] .team-desc{display:block}
+  .wk-toggle{right:10px;top:10px}
+  .aw .wrap{display:block}
+  .aw h2{padding:0 0 22px;font-size:20px}
+  .aw li{grid-template-columns:minmax(0,1fr) auto;padding:20px 0 24px}
+  .aw strong{font-size:20px;font-weight:500;letter-spacing:-.035em}
+  .aw b{font-size:min(8vw,34px)}
+  .aw time{grid-column:2;grid-row:1}
+  .aw li>div{grid-column:1 / -1}
+  .foot--home .ask strong{font-size:min(10.6vw,56px)}
+}
+@media (max-width:620px){
+  .wkf--wide{height:min(125vw,100svh)}
+  .wkf--wide img,.wkf--wide video{object-position:62% 50%}
+  .wkf--wide .wkf-name{left:18px;right:18px;bottom:22px}
+  .wkf--wide .wkf-name b{font-size:min(11vw,52px)}
+  .wkf-row{grid-template-columns:minmax(0,1fr)}
+  .wkf-row .wkf{height:min(125vw,100svh)}
+  .wkf-name{left:18px;right:18px;bottom:20px}
+  .wkf-name b{font-size:min(9vw,40px)}
 }
 @media (prefers-reduced-motion:reduce){
-  .service-media,.service-chev,.studio-toggle-ico{transition:none}
+  .service-media,.service-chev,.studio-toggle-ico,.wk-toggle span{transition:none}
   .service:hover .service-media{transform:none}
   .service:hover .service-chev{transform:none}
   .hall-sec{display:none}
+  .wkf video,.wkf-row .wkf img{transition:none}
 }
+/* 영문 상 이름은 길어서 칸을 넓힌다 */
+@media (min-width:861px){:lang(en) .aw li{grid-template-columns:minmax(190px,3.4fr) minmax(0,6.6fr) auto}}
+/* 영문 관문 단추가 칸보다 넓어지지 않게 좁은 노트북에서는 옆 사진을 조금 줄인다 */
+@media (min-width:1181px) and (max-width:1320px){:lang(en) .doors{grid-template-columns:22vw minmax(0,1fr) 22vw}}
 /* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
 :lang(en) main{--kr:var(--mix);font-family:var(--mix)}
 :lang(en) main :is(h1,h2,h3){word-spacing:.05em}
+:lang(en) :is(.wkf-name b,.aw b,.foot--home .ask strong){letter-spacing:-.045em}
+:lang(en) .wkf-name span{letter-spacing:-.01em}
+:lang(en) .aw h2,:lang(en) .aw strong{letter-spacing:-.035em}
+:lang(en) .aw b{text-indent:-.42em}
+:lang(en) :is(.wkf-name b,.aw b){word-spacing:.06em}
+:lang(en) .aw p{letter-spacing:-.01em}
+:lang(en) .foot--home .ask strong{font-family:var(--mix)}
