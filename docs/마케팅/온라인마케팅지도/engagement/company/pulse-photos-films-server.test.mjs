@@ -109,6 +109,8 @@ const DOWN=[
   ...['omitok-court','modu-course','somchae-room','cheombeong-dang','neujimak-sniper','himkkeot-sale','castingbook-intro','omitok-pour','yurigyeol-holiday','maejin-imbak','hwaseong-cf-light','hwaseong-short-first','hwaseong-cm-song'].flatMap(name=>['assets/films/'+name+'-poster-v1.webp','assets/films/'+name+'-v1.mp4']),
   ...['poster-v1.webp','excerpt-20s-v1.mp4','full-v1.mp4'].map(name=>'assets/casting/video/M03-mv-happy-gangster-'+name),
   ...['film-gift.mp4','film-maejin.mp4','film-maejin-laugh.mp4','w-maejin.webp','w-maejin-laugh.webp','w-gift.webp','w-gift-snow.webp','w-gift-sphere.webp','file-gift-set.webp','file-gift-ampoule.webp','file-gift-jar.webp','still-shards.webp','still-lid.webp','sheet-gift-01.webp','sheet-gift-12.webp'].map(name=>'assets/request/'+name),
+  // 12-16 「EP.01」이 대신한 두 데뷔 필름(NOCTIN · RIVET)의 포스터 · 본편 · 첫 화면 장면과 NOCTIN 스틸. 옛 첫 화면이 열려 있는 동안만 두던 줄을 12-19에 지웠다.
+  ...['noctin-debut','rivet-debut'].flatMap(name=>['assets/films/'+name+'-poster-v1.webp','assets/films/'+name+'-v1.mp4','assets/request/film-'+name+'.webp','assets/request/film-'+name+'.mp4']),'assets/request/still-noctin.webp',
 ];
 test('HTTP the works taken down on 2026-11-26 are not served although the files stay, and the list shows exactly what the server gives',async()=>{
   for(const path of DOWN){
