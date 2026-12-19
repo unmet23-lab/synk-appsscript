@@ -57,11 +57,17 @@ function 정리(m){
 // 같은 업무, 신규 건수, 모델 후보 수가 같은 완료 회차끼리만 비교한다.
 // 대조군에서 추가로 돌린 판단기는 품질 측정 비용이다. 대조군의 원래 경로 시간에는 더하지 않는다.
 function 합산(rows){
-  const 업무={}, 전체=빈값(), 짝=new Map();
+  const 업무={}, 전체=빈값(), 짝=new Map(), 순효과={};
   for(const row of rows){
     const v=정리(row); if(!v)continue;
     const b=업무[v.업무]??=빈값();
     for(const k of [...수치,...금액]){b[k]+=v[k];전체[k]+=v[k];}
+    const e=순효과[v.업무]??={대조쌍:0,비교적용:0,비교대조:0,비율추정:0,미대조생략:0,상위차이ms:0,상위차이USD:0,지출USD:0,시간누락:0,청구누락:0};
+    if(v.생략)e.미대조생략++;
+    if(v.시도||v.Snap||v.Gemini||v.판단ms){
+      if(!v.판단ms)e.시간누락++;
+      if(청구(v.판단청구USD))e.지출USD+=v.판단청구USD;else e.청구누락++;
+    }
     // PC의 댓글 분류는 외부 호출을 만들지 않는다. 생략에 실패한 회차도 같은 기준으로 비교한다.
     const 댓글=v.업무==='댓글'&&!v.시도;
     if(!v.완료||!v.후보||(!v.시도&&!댓글)||v.상위누락||v.추가대조회차||!v.대상)continue;
@@ -71,6 +77,20 @@ function 합산(rows){
   }
   const 차이={시간쌍:0,소요차이ms:null,원가쌍:0,단가차이USD:null,청구쌍:0,실제청구절감USD:null};
   for(const [적용,대조] of 짝.values()){
+    if(!적용.length||!대조.length)continue;
+    // 같은 물량의 대조군 평균을 적용군 규모에 맞춘다. 실제 대조 표본 수는 부풀리지 않는다.
+    const e=순효과[적용[0].업무];
+    e.대조쌍+=Math.min(적용.length,대조.length);
+    e.비교적용+=적용.length;e.비교대조+=대조.length;
+    if(적용.length!==대조.length)e.비율추정++;
+    e.미대조생략-=적용.filter(a=>a.생략).length;
+    const 차액=k=>대조.reduce((s,b)=>s+b[k],0)/대조.length*적용.length-
+      적용.reduce((s,a)=>s+(a.상위?a[k]:0),0);
+    if(대조.some(b=>!b.상위||!b.상위ms)||적용.some(a=>a.상위&&!a.상위ms))e.시간누락++;
+    else e.상위차이ms+=차액('상위ms');
+    if(대조.every(b=>b.상위&&청구(b.상위청구USD))&&적용.every(a=>!a.상위||청구(a.상위청구USD)))e.상위차이USD+=차액('상위청구USD');
+    else e.청구누락++;
+    // 기존 일대일 실측 지표는 추정치와 구분한다.
     for(let i=0;i<Math.min(적용.length,대조.length);i++){
       const a=적용[i], b=대조[i];
       차이.시간쌍++;
@@ -83,6 +103,14 @@ function 합산(rows){
       차이.원가쌍++;
       차이.단가차이USD=(차이.단가차이USD??0)+b.상위단가USD-a.상위단가USD-a.판단단가USD;
     }
+  }
+  // 짝에 든 상위 호출 차이에서 짝 밖의 실패와 검증을 포함한 전체 분류 지출을 한 번만 뺀다.
+  for(const [k,e] of Object.entries(순효과)){
+    const b=업무[k];
+    b.대조쌍=e.대조쌍;b.비교적용=e.비교적용;b.비교대조=e.비교대조;b.비율추정=e.비율추정;
+    // 생략은 있었는데 짝이 없으면 그 이익을 알 수 없다. 지출만 빼서 손해로 표시하지 않는다.
+    b.순시간ms=e.대조쌍&&!e.미대조생략&&!e.시간누락?Math.round(e.상위차이ms-b.판단ms):null;
+    b.순청구USD=e.대조쌍&&!e.미대조생략&&!e.청구누락?e.상위차이USD-e.지출USD:null;
   }
   return {전체,업무,차이};
 }
@@ -122,7 +150,11 @@ function 검증필요(업무,ms=Date.now(),조회=최근){
 function 보고검사(v){
   if(!v?.전체||!v?.업무||!v?.차이)return null;
   const shape=o=>Object.fromEntries([...수치,...금액].map(k=>[k,금액.includes(k)?청구(o[k])?o[k]:0:수(o[k])]));
-  const 업무=Object.fromEntries(업무들.filter(k=>v.업무[k]).map(k=>[k,shape(v.업무[k])]));
+  const 업무=Object.fromEntries(업무들.filter(k=>v.업무[k]).map(k=>{
+    const b=v.업무[k],대조쌍=수(b.대조쌍);
+    return [k,{...shape(b),대조쌍,비교적용:수(b.비교적용),비교대조:수(b.비교대조),비율추정:수(b.비율추정),순시간ms:대조쌍&&Number.isSafeInteger(b.순시간ms)?b.순시간ms:null,
+      순청구USD:대조쌍&&Number.isFinite(b.순청구USD)?b.순청구USD:null}];
+  }));
   const 차이=Object.fromEntries(['시간쌍','원가쌍','청구쌍','소요차이ms','단가차이USD','실제청구절감USD'].map(k=>[k,
     k.endsWith('쌍')?수(v.차이[k]):Number.isFinite(v.차이[k])?v.차이[k]:null]));
   return {전체:shape(v.전체),업무,차이,미완료:수(v.미완료),누락:수(v.누락)};

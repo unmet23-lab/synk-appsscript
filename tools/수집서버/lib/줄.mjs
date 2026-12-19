@@ -497,7 +497,11 @@ async function gpt판정(ctx, s, batchId) {
   if(batch.section==='content' && status==='ok' && !선.results.length && results.length===batch.cards.length){
     const {input_tokens:input,cached_input_tokens:cached}=결과.usage??{};
     if(Number.isSafeInteger(input)&&Number.isSafeInteger(cached)&&cached>=0&&input>cached&&
-      Number.isSafeInteger(결과.걸린ms)&&결과.걸린ms>0)body.measure={ms:결과.걸린ms,input:input-cached};
+      Number.isSafeInteger(결과.걸린ms)&&결과.걸린ms>0){
+      body.measure={ms:결과.걸린ms,input:input-cached};
+      const billed=결과.usage.billed_usd;
+      if(Number.isFinite(billed)&&billed>=0)body.measure.billedUsd=billed;
+    }
   }
   원자쓰기(path.join(폴더(path.join(ctx.뿌리, 'inbox', ctx.줄)), `judge-${batchId}-${무작위(4)}.json`), body, { 표: ctx.줄 });
   if (status === 'ok') { s.judge.answered.push(batchId); s.judge.failedAt = null; } else s.judge.failedAt = iso(now);

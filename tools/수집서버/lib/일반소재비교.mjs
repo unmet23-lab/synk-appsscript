@@ -8,6 +8,9 @@ import 연결 from '../../lib/판단모델연결.js';
 import 효율 from '../../lib/판단효율.js';
 
 const 모델='gemini-decision-2', 한도=8, 유효일=90, 확신=.90;
+// 별도 무료 실험 4회의 실측 합. 운영 표본이나 절감으로 더하지 않고 한도와 검증 지출에만 포함한다.
+const 실험={at:Date.parse('2026-12-19T14:16:00+09:00'),calls:4,ms:1807,input:8004};
+const 청구값=x=>Number.isFinite(x)&&x>=0;
 const 양수=x=>Number.isSafeInteger(x)&&x>0;
 // 최초 사후 대조는 실행 날짜로 72시간을 계산했다. 원래 기준일이 없는 그 결과는 지출로만 보존한다.
 const 날짜누락=r=>r.사후===true&&!r.asOf;
@@ -31,13 +34,35 @@ function 공개소재(c,질문){
   return {c,q,route:보완.근거?'근거':보완.제목?'제목':'기본',hash:분류지문(c),key:고정키(c),sample:sha256(String(c.title).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,''))};
 }
 
+// 제목의 낱말이 달라도 같은 학습 문제를 묻는 글은 확정하지 않는다.
+// 같은 대상과 같은 어려움이 함께 나타나야 한다. 판정은 정밀 검토에 맡긴다.
+function 학습병목(c){
+  const text=(String(c.title||'')+' '+String(c.summary||'')).normalize('NFKC').replace(/\s+/gu,'');
+  if(/받침|종성|끝소리/u.test(text)&&/발음|소리내|읽을때/u.test(text)&&/헷갈|혼동|구별|구분|어렵|어려|못하|안되|틀리/u.test(text))return '종성 발음';
+  if(/문법|어미|조사(?:를|가|의|는)/u.test(text)&&/외우|외웠|암기|배웠|기억/u.test(text)&&
+    /(?:써먹|쓸수|문장|활용|적용|사용|회화|대화).{0,16}(?:어려|어렵|못|안되|안돼|막|헷갈)/u.test(text))return '문법 적용';
+  return /학습|공부|독학|한국어|외국어|회화|언어|듣기|읽기/u.test(text)&&
+    /들리|들린|듣기|읽기|읽을수|읽히|이해.{0,5}(되|돼|하|가|할)/u.test(text)&&
+    /(?:말하|말문|말을|말이|입이|입을|회화|발화|대화|말하기|말로|스피킹).{0,24}(?:안되|못|막|어렵|어려|안나|안떨|병목|두렵|힘들|멈추|멈춰|끊기)/u.test(text)?'발화 곤란':null;
+}
+function 겹친문제(all,cases){
+  const 모음=new Map();
+  return c=>{
+    const key=학습병목(c);
+    if(!key)return false;
+    if(!모음.has(key))모음.set(key,[...all,...cases].filter(x=>학습병목(x)===key));
+    return 모음.get(key).some(x=>x!==c&&(!c.id||x.id!==c.id));
+  };
+}
+
 // 공개성 및 중복 사전 검사를 재현 시험과 실무에서 공유한다.
 export function 소재후보(cards,all,cases,now){
   const 질문=소재질문기(all,cases);
   const 후보=cards.map(c=>공개소재(c,질문)).filter(Boolean);
   if(!후보.length)return [];
   const 제외=new Set(L0사전판정({live:all,cards:후보.map(h=>h.c)},now).resolved.map(i=>i.id));
-  return 후보.filter(h=>!제외.has(h.c.id));
+  const 중복위험=겹친문제(all,cases);
+  return 후보.filter(h=>!제외.has(h.c.id)&&!중복위험(h.c));
 }
 
 export function 이력읽기(rows,now){
@@ -79,6 +104,7 @@ export function 대조갱신(rows,cards,now){
         i.block=t.upper.id;
         i.ms=t.upper.measure.ms;
         i.input=t.upper.measure.input;
+        if(청구값(t.upper.measure.billedUsd))i.billedUsd=t.upper.measure.billedUsd;
       }
     }
   }
@@ -90,7 +116,7 @@ function 생략근거(r){
       i.block&&i.block===tail[0].block&&양수(i.ms)&&양수(i.input)))return null;
   return tail[0];
 }
-function 경로상태(rows,기준,now,env,중단=false,실측){
+function 경로상태(rows,기준,now,env,중단=false,실측,route){
   const 판=질문판(기준), seen=new Set(),days=new Set(),회차=new Set();
   const 이후=now-유효일*하루;
   const history=이력읽기(rows,now).filter(r=>r.version===판&&!회차.has(r.run)&&회차.add(r.run));
@@ -111,12 +137,28 @@ function 경로상태(rows,기준,now,env,중단=false,실측){
   }
   let 사후건=0,사후ms=0,사후입력=0,과거건=0,과거일치=0,현장일치=0,실시간회차=0;
   let 일치=0,검증묶음=0,비교ms=0,검토ms=0,구글입력=0,검토입력=0,연속=0,최근확인=0,대기=0,적용=0,이번수=0;
-  let 누락=false;
+  const 별도=route==='기본'&&실험.at<=now&&실험.at>이후;
+  const 실험ms=별도?실험.ms:0,실험입력=별도?실험.input:0;
+  // 미확인 지출은 장부에 남긴다. 그 뒤 별도로 충분한 실측이 모이면 새 기간으로 검증한다.
+  let 청구경계=별도?실험.at:0;
+  for(const r of history){
+    const b=생략근거(r);
+    if(!청구값(r.billedUsd)||b&&!청구값(b.billedUsd)||!양수(r.ms)||!양수(r.input))청구경계=Math.max(청구경계,r.at);
+  }
+  const 실액일=new Set();
+  let 누락=false,실액일치=0,실액묶음=0,순청구USD=0;
   const blocks=new Set();
   for(const r of history){
     if(r.at<=이후)continue;
     if(서울날(r.at)===서울날(now))이번수++;
     if(r.used){적용+=r.tail;적용ms+=r.ms;적용입력+=r.input;}
+    // 적용군의 생략과 보류는 함께 최근 10회와 업무별 실적에서 본다.
+    // 검증군은 오답으로 성공 표본을 초기화해도 지출을 남긴다.
+    if(!r.used&&(r.사후||r.audit!==false)){
+      if(!양수(r.ms)||!양수(r.input))누락=true;
+      if(r.at>청구경계)순청구USD-=r.billedUsd;
+      if(!r.사후){비교ms+=r.ms||0;구글입력+=r.input||0;}
+    }
     if(r.사후){
       사후ms+=r.ms||0;사후입력+=r.input||0;
       if(날짜누락(r))continue;
@@ -127,9 +169,7 @@ function 경로상태(rows,기준,now,env,중단=false,실측){
     if(!r.사후)실시간회차++;
     if(r.used)연속++;
     else if(생략근거(r))연속=0; // 보류나 미완료 회차는 필수 정밀 대조를 대신할 수 없다.
-    if(!양수(r.ms)||!양수(r.input))누락=true;
-    // 응답 전에 뽑은 대조군만 양쪽에서 비교한다. 자동 처리 실패까지 포함한 전체 지출은 종료사유에서 본다.
-    if(!r.사후&&!r.used&&r.audit!==false){비교ms+=r.ms||0;구글입력+=r.input||0;}
+    // 절감 근거는 응답 전에 뽑은 대조군만 사용한다.
     if(r.failed)continue;
     let 중복=false;
     for(const i of r.items){
@@ -137,21 +177,26 @@ function 경로상태(rows,기준,now,env,중단=false,실측){
       if(!i.checked){if(!i.invalid)대기++;continue;}
       if(!i.same||i.reversed||seen.has(i.sample)){중복=true;continue;}
       seen.add(i.sample);일치++;
+      if(r.at>청구경계){실액일치++;if(!r.사후)실액일.add(서울날(r.at));}
       if(i.legacy)과거일치++;else 현장일치++;
       if(!r.사후){days.add(서울날(r.at));최근확인=Math.max(최근확인,i.checked);}
     }
     const b=생략근거(r);
     if(b&&!중복&&!blocks.has(b.block)){
-      실측?.push({size:r.tail,ms:b.ms,input:b.input});
+      if(r.at>청구경계){
+        순청구USD+=b.billedUsd;실액묶음++;
+        실측?.push({size:r.tail,ms:b.ms,input:b.input,billedUsd:b.billedUsd});
+      }
       blocks.add(b.block);검증묶음++;검토ms+=b.ms;검토입력+=b.input;
     }
   }
-  const 순시간ms=검토ms-비교ms-사후ms,순입력=검토입력-구글입력-사후입력;
+  const 순시간ms=검토ms-비교ms-사후ms-실험ms,순입력=검토입력-구글입력-사후입력-실험입력;
+  const 청구누락=실액일치<30||실액일.size<3||실액묶음<3;
   const 휴식=최근장애>now-하루;
   const 상태=!켜짐(env)||!기준?.trim()?'중지':휴식?'장애 대기':중단||일치<30||현장일치<10||days.size<3||대기||최근확인<now-14*하루?'비교':
-    검증묶음<3||순시간ms<=0||순입력<=0||누락?'효과 확인':'자동 적용';
+    검증묶음<3||순시간ms<=0||순입력<=0||누락||청구누락||!(순청구USD>0)?'효과 확인':'자동 적용';
   return {상태,시도,사후건,과거건,사후ms,사후입력,현장일치,과거일치,실시간회차,재시작:reset,적용ms,적용입력,응답,통과제안,일치,확인일:days.size,검증묶음,오류,번복,장애,대기,적용,연속,이번수,
-    순시간ms:누락?null:순시간ms,순입력:누락?null:순입력,비교ms,구글입력};
+    실험ms,실험입력,실액일치,실액묶음,순청구USD:청구누락||!검증묶음?null:순청구USD,순시간ms:누락?null:순시간ms,순입력:누락?null:순입력,비교ms,구글입력};
 }
 
 const 분류경로=['기본','근거','제목'];
@@ -199,16 +244,31 @@ function 종료사유(history,s){
   return '';
 }
 
+// 저빈도 경로는 요청 하나를 통째로 줄일 수 있을 때만 제목 지문으로 물량을 센다.
+function 관찰값(제어,판,route,now,후보=[]){
+  const a=제어.관찰?.version===판?제어.관찰:{version:판};
+  const seen=new Map();
+  for(const i of [...(Array.isArray(a[route])?a[route]:[]),...후보.map(h=>({at:now,sample:h.sample}))]){
+    if(Number.isSafeInteger(i?.at)&&i.at<=now&&i.at>now-유효일*하루&&/^[0-9a-f]{64}$/.test(i.sample)&&!seen.has(i.sample))seen.set(i.sample,i.at);
+  }
+  const list=Array.from(seen,([sample,at])=>({sample,at})).slice(-300);
+  if(후보.length||a[route]){a[route]=list;제어.관찰=a;}
+  const 관찰일=new Set(list.map(i=>서울날(i.at))).size;
+  return {관찰수:list.length,관찰일,관찰중:list.length<30||관찰일<3};
+}
+
 export function 비교상태(rows,기준,now,env,중단=false,제어={}){
   const 판=질문판(기준), seen=new Set();
   const data=이력읽기(rows,now).filter(r=>r.version===판&&!seen.has(r.run)&&seen.add(r.run));
-  const 당일=이력읽기(rows,now).filter(r=>서울날(r.at)===서울날(now)).length;
+  const 당일=이력읽기(rows,now).filter(r=>서울날(r.at)===서울날(now)).length+
+    (now>=실험.at&&서울날(실험.at)===서울날(now)?실험.calls:0);
   const 장애대기=data.some(r=>r.failed&&r.at>now-하루);
   const 청구=이력읽기(rows,now).some(r=>r.charged)||분류경로.some(k=>제어[k]?.stop==='청구 감지');
   const 경로=분류경로.map(route=>{
     const subset=data.filter(r=>r.route===route);
     const recent=subset.filter(r=>r.at>now-유효일*하루);
-    const s=경로상태(subset,기준,now,env,중단);
+    const s=경로상태(subset,기준,now,env,중단,null,route);
+    if(route!=='기본')Object.assign(s,관찰값(제어,판,route,now));
     const 진행=제어[route]?.version===판?제어[route]:{version:판};
     if(청구)진행.stop='청구 감지';
     if(!진행.stop&&recent.length){
@@ -220,9 +280,16 @@ export function 비교상태(rows,기준,now,env,중단=false,제어={}){
     else if(제어[route]?.version===판)delete 제어[route];
     if(진행.stop)s.상태='자동 중단';
     else if(장애대기&&s.상태!=='중지')s.상태='장애 대기';
+    else if(s.관찰중&&s.상태!=='중지')s.상태='물량 관찰';
     return {...s,경로명:route,사유:진행.stop||'',구간:확신분포(recent)};
   });
-  return {...경로[0],이번수:당일,경로,전체구간:확신분포(data.filter(r=>r.at>now-유효일*하루))};
+  // 일반 실시간 시도는 카드별 회차 집계에 이미 있다. 별도 검증 지출만 보탠다.
+  const 추가=이력읽기(rows,now).filter(r=>r.사후&&r.at>now-14*하루);
+  const 별도=실험.at<=now&&실험.at>now-14*하루;
+  const 검증횟수=추가.length+(별도?실험.calls:0);
+  const 검증시간ms=추가.reduce((s,r)=>s+(r.ms||0),별도?실험.ms:0);
+  const 검증청구USD=별도||추가.some(r=>!청구값(r.billedUsd))?null:추가.reduce((s,r)=>s+r.billedUsd,0);
+  return {...경로[0],검증횟수,검증시간ms,검증청구USD,이번수:당일,경로,전체구간:확신분포(data.filter(r=>r.at>now-유효일*하루))};
 }
 
 // 당시 판단 버전이 남지 않은 초기 자료는 확인한 공개 조건표와 수집 기간에만 한정한다.
@@ -278,12 +345,11 @@ export async function 사후대조({all,cases,기준,rows,now,env,중단,제어=
 // 정밀 검토자는 구글 응답을 보지 않는다. 경로와 생략 후보를 요청 전에 확정한다.
 export function 일반소재비교(opts){return 대조실행(opts,null);}
 async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,제어={}},관측){
+  const start=Date.now();
   const 사후=!!관측;
   const need=사후?1:(cards.length-1)%묶음크기+1;
   if(!기준?.trim()||!cards.length||need>한도||!켜짐(env)||
     cards.some(c=>c.batch||c.triage?.run&&c.triage.hash===분류지문(c)))return cards;
-  const 보고=비교상태(rows,기준,now,env,중단,제어);
-  if(보고.이번수>=24||보고.경로.some(s=>s.사유==='청구 감지'||s.상태==='장애 대기'))return cards;
   const 이미=검토한항목(rows,now);
   const 모음=분류경로.map(()=>[]);
   for(const h of 소재후보(cards,all,cases,now)){
@@ -291,10 +357,15 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
     이미.add(h.sample);이미.add(h.key);
     모음[분류경로.indexOf(h.route)].push(h);
   }
+  if(!사후)for(const [j,list] of 모음.entries()){
+    if(j&&list.length>=need)관찰값(제어,질문판(기준),분류경로[j],now,list.slice(0,need));
+  }
+  const 보고=비교상태(rows,기준,now,env,중단,제어);
+  if(보고.이번수>=24||보고.경로.some(s=>s.사유==='청구 감지'||s.상태==='장애 대기'))return cards;
   // 신규 업무와 이미 효과를 입증한 경로 우선. 동률은 같은 종류의 비교를 가장 오래 기다린 경로부터.
   const options=보고.경로.flatMap((s,index)=>{
     const list=모음[index];
-    if(list.length<need||['중지','자동 중단'].includes(s.상태)||s.대기||
+    if(list.length<need||!사후&&s.관찰중||['중지','자동 중단'].includes(s.상태)||s.대기||
         사후&&((s.일치>=30&&s.현장일치>=10)||s.상태==='자동 적용'))return [];
     if(사후){
       list.sort((a,b)=>관측.get(b.c).ts-관측.get(a.c).ts);
@@ -316,10 +387,10 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
   const {index,s:상태}=options[0];
   const asOf=사후?관측.get(모음[index][0].c).asOf:서울날(now);
   const 같은날=사후?모음[index].filter(h=>관측.get(h.c).asOf===asOf):모음[index];
-  const 후보=같은날.slice(0,한도), route=분류경로[index];
+  const 후보=같은날.slice(0,사후?한도:need), route=분류경로[index];
   const tail=사후?0:need;
   const 실측=[];
-  if(!사후)경로상태(rows.filter(r=>r.route===route),기준,now,env,중단,실측);
+  if(!사후)경로상태(rows.filter(r=>r.route===route),기준,now,env,중단,실측,route);
   const 끝=new Set(후보.slice(0,tail).map(h=>h.c));
   const others=cards.filter(c=>!끝.has(c));
   const ordered=[...others,...끝];
@@ -333,7 +404,6 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
   const questions=Object.fromEntries(후보.map(({q},j)=>['c'+j,q]));
   const state=연결.날짜풀어쓰기('오늘은 '+asOf+'이다. 중복 후보와 위험 자료는 사전에 분리했다. 각 자료를 아래 기준으로 독립 분류한다.\n'+기준.split('## 까닭')[0]);
   if(연결.입력민감한가({state,questions}))return cards;
-  const start=Date.now();
   let result;
   try{
     result=await 연결.tryDecideChoice({dataClass:연결.PUBLIC,provider:'gemini-decision',state,questions,env,
@@ -341,6 +411,7 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
   }catch{result=null;}
   const ms=Math.max(1,Date.now()-start);
   const answers=후보.map((_,j)=>result?.answers?.['c'+j]);
+  const billedUsd=청구값(result?.meter?.reportedUsd)?result.meter.reportedUsd:null;
   const charged=Number(result?.meter?.reportedUsd)>0;
   const valid=!charged&&result?.ok===true&&result.provider==='gemini-decision'&&result.model===모델&&result.dataClass===연결.PUBLIC&&
     양수(result.meter?.input)&&Number.isFinite(result.meter.usd)&&result.meter.usd>=0&&
@@ -352,7 +423,7 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
     ...(valid&&{choice:answers[j].choice,score:answers[j].confidence}),
     pass:valid&&answers[j].choice==='pass'&&answers[j].confidence>=확신}));
   // 새 자동 처리에도 같은 크기의 실제 검토 기록이 필요하다. 더 비싸거나 느리면 대조를 이어간다.
-  const used=!대조&&valid&&items.slice(0,tail).every(i=>i.pass)&&ms<referenceMs&&m.입력토큰<referenceInput;
+  const used=!대조&&valid&&billedUsd===0&&짝.every(i=>i.billedUsd>0)&&items.slice(0,tail).every(i=>i.pass)&&ms<referenceMs&&m.입력토큰<referenceInput;
   if(사후){
     for(const [j,i] of items.entries()){
       const {legacy,observed}=관측.get(후보[j].c);
@@ -362,7 +433,7 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
       if(i.pass){i.checked=now;i.same=observed==='pass';}
     }
     rows.push({at:now,run,version:질문판(기준),route,items,tail:0,ms,input:m.입력토큰,
-      active:false,audit:true,used:false,charged,failed:!valid,사후:true,asOf});
+      active:false,audit:true,used:false,billedUsd,charged,failed:!valid,사후:true,asOf});
     return;
   }
   const at=iso(now);
@@ -380,7 +451,7 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
     }else{t.reason='audit';t.suggestion='pass';t.contentTrial=true;}
   }
   rows.push({at:now,run,version:질문판(기준),route,items,tail,ms,input:m.입력토큰,active,audit:대조,used,
-    ...(used&&{referenceMs,referenceInput}),charged,failed:!valid});
+    ...(used&&{referenceMs,referenceInput}),billedUsd,charged,failed:!valid});
   return used?others:valid?ordered:cards;
 }
 

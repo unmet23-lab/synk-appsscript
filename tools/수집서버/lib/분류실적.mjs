@@ -51,14 +51,19 @@ function 회차집계(회차,now){
       if(t.reason==='uncertain'||t.reason==='conflict')m.보류++;
     }
     m.상위=upper.size;
+    let billed=0;
     for(const u of upper.values()){
+      const x=u.measure?.billedUsd;
+      if(!Number.isFinite(x)||x<0)billed=NaN;
+      else billed+=x;
       if(Number.isSafeInteger(u.bytesSaved)&&u.bytesSaved>0)m.상위감소바이트+=u.bytesSaved;
       if(Number.isSafeInteger(u.ms))m.상위ms=Math.max(m.상위ms,u.ms);
       else m.상위누락++;
       // 여러 묶음이 겹치면 가장 오래 걸린 묶음의 시간만 쓴다.
-      // 상위 구독 호출은 요청별 청구액을 제공하지 않는다.
+      // 호출 단가와 실제 청구는 독립이다.
       m.원가누락++;
     }
+    if(upper.size&&Number.isFinite(billed))m.상위청구USD=billed;
     m.완료=saved===m.대상;
     if(m.완료 && m.자동)m.생략=Math.max(0,Math.ceil(m.대상/묶음크기)-m.상위);
     if(!m.완료)미완료++;

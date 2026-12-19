@@ -284,3 +284,25 @@ test('14일 기록에서 동일 업무 재집계만 한 번으로 세고 새 요
   assert.equal(r.전체.시도,2);assert.equal(r.전체.반영,1);assert.equal(r.전체.판단ms,40);
   assert.equal(r.전체.입력토큰,24);assert.equal(r.누락,1);
 });
+test('같은 업무의 대조 비용과 짝 밖의 시도 및 별도 검증비를 한 번만 차감한다',()=>{
+  const a={...효율.새회차('content',2,2),Gemini:1,시도:1,판단ms:40,생략:1,완료:true,판단청구USD:.01};
+  const b={...a,생략:0,대조:true,상위:1,상위ms:180,상위청구USD:.04};
+  const c={...a,대상:5,생략:0,판단ms:80};
+  const get=(rows,opt={})=>경로집계({수집:{효율:효율.보고검사(효율.합산(rows)),일반소재:opt}})[0];
+  const r=get([a,b,c,{...c,업무:'contest',판단ms:500}]);
+  assert.equal(r.순시간ms,20); assert.ok(Math.abs(r.순청구USD-.01)<1e-8);
+  const more=get([a,b,c],{검증횟수:1,검증시간ms:40,검증청구USD:.02});
+  assert.equal(more.순시간ms,-20);assert.equal(more.순효과,'절감 미달');
+  assert.equal(get([a,b,{...c,판단청구USD:null}]).순청구USD,null);
+  assert.equal(get([a,b],{검증횟수:1,검증시간ms:10}).순청구USD,null);
+  assert.equal(get([a]).순시간ms,null);
+  const scaled=get([a,a,a,a,a,b]);
+  assert.equal(scaled.대조쌍,1);assert.equal(scaled.비교적용,5);assert.equal(scaled.비교대조,1);
+  assert.equal(scaled.비율추정,1);assert.equal(scaled.순시간ms,660);
+  assert.ok(Math.abs(scaled.순청구USD-.14)<1e-8);
+  assert.equal(get([a,b,{...b,상위ms:220}]).순시간ms,80);
+  assert.equal(get([a,a,b,{...b,상위청구USD:null}]).순청구USD,null);
+  const unpaired=get([a,b,{...a,대상:5}]);
+  assert.equal(unpaired.대조쌍,1);assert.equal(unpaired.순시간ms,null);
+  assert.equal(unpaired.순청구USD,null);assert.equal(unpaired.순효과,'미확인');
+});

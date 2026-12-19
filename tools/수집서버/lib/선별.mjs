@@ -15,7 +15,7 @@ import { 전달자료, 조각크기 } from './예비판정.mjs';
 import { 대조반영, 기록정리 } from './자료대조.mjs';
 import { 남은판정 } from './부분판정.mjs';
 import { 분류, 분류지문, 공개분류켜짐, 운영모델, 기준기록, 기회검사 } from './공개분류.mjs';
-import { 일반소재비교, 사후대조, 비교판, 이력읽기, 대조갱신, 비교상태 } from './일반소재비교.mjs';
+import { 일반소재비교, 비교판, 이력읽기, 대조갱신, 비교상태 } from './일반소재비교.mjs';
 import { GPT모델 } from './부르기gpt.mjs';
 import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
@@ -266,7 +266,8 @@ export function 판정받기(뿌리, ans, stores, aliases, now, 기록들={}) {
     const original=ans.section==='content'&&ans.section===batch.section&&ans.model===GPT모델&&
       ans.results?.length===batch.cards.length&&답들.length===batch.cards.length&&!출처.size;
     const measure=original&&Number.isSafeInteger(ans.measure?.ms)&&ans.measure.ms>0&&ans.measure.ms<=3*시간&&
-      Number.isSafeInteger(ans.measure.input)&&ans.measure.input>0&&{ms:ans.measure.ms,input:ans.measure.input};
+      Number.isSafeInteger(ans.measure.input)&&ans.measure.input>0&&{ms:ans.measure.ms,input:ans.measure.input,
+        ...(Number.isFinite(ans.measure.billedUsd)&&ans.measure.billedUsd>=0&&{billedUsd:ans.measure.billedUsd})};
     const {쓴분야,절약}=부분사용(batch,출처,담당);
     const 안내사용=담당==='GPT' && batch.checks && 남은판정(batch.cards.filter(c=>!출처.has(c.id)),batch.checks).안내수>0;
     const 가리킴 = new Map(답들.map((r) => [r.id, r.dupOf]));
@@ -574,15 +575,7 @@ export async function 선별돌리기(옵션 = {}) {
 
   // 선별할 새 항목이 없어도 중단 시점을 갱신하고 비교 기록과 함께 원자적으로 저장한다.
   const 비교환경=옵션.공개분류?.일반소재비교&&옵션.공개분류.효율우선?(옵션.공개분류.env??process.env):{};
-  // 미처리 묶음이나 새 정밀 요청이 없는 회차만 사용한다. 한꺼번에 한 경로만 읽는다.
-  if(!만든묶음.length&&!기다림.size&&stores.content&&공개분류켜짐(비교환경)){
-    try{
-      await 사후대조({all:Object.values(stores.content),cases:잘못거른예(뿌리,'content'),기준:조건표('content'),
-        rows:소재이력,now,env:비교환경,중단:검증필요(stores.content,now),제어:소재제어});
-    }catch{
-      알림(선별,'CONTENT_REPLAY_FAILED','추가 정확도 확인을 건너뛰고 기존 판정을 유지합니다.',now);
-    }
-  }
+  // 검증용 과거 전수 대조는 끝났다. 유휴 회차에는 모델을 추가 호출하지 않는다.
   let 소재상태;
   try{
     소재상태=비교상태(소재이력,조건표('content'),now,비교환경,검증필요(stores.content||{},now),소재제어);

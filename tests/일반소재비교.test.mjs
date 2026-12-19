@@ -25,7 +25,7 @@ function card(id){
 function good(req){
   assert.equal(req.provider,'gemini-decision');
   assert.equal(req.allowPaid,false);
-  return {ok:true,model:'gemini-decision-2',provider:req.provider,dataClass:연결.PUBLIC,meter:{input:500,usd:0},
+  return {ok:true,model:'gemini-decision-2',provider:req.provider,dataClass:연결.PUBLIC,meter:{input:500,usd:0,reportedUsd:0},
     answers:Object.fromEntries(Object.keys(req.questions).map(k=>[k,{type:'choice',choice:'pass',confidence:.95}]))};
 }
 const run=(rows,cards,opt={})=>일반소재비교({rows,cards,all:cards,cases:[],now,기준,env,...opt});
@@ -38,7 +38,7 @@ async function ready(t){
     cards[c.id]=c;
     assert.equal((await run(rows,[c],{now:time})).length,1);
     assert.equal(c.triage.reason,'audit');
-    c.triage.upper={id:'g'+j,by:'GPT',size:1,original:true,measure:{ms:10000,input:12000}};
+    c.triage.upper={id:'g'+j,by:'GPT',size:1,original:true,measure:{ms:10000,input:12000,billedUsd:.01}};
     c.triage.match=true;
     c.screen={status:'pass',by:'GPT'};c.judgedSha=c.contentSha;
     대조갱신(rows,cards,time+200);
@@ -175,28 +175,26 @@ for(const 사후 of [false,true])test((사후?'사후 검증':'실시간 검증'
   fs.writeFileSync(path.join(홈,'.codex-bake1','auth.json'),'{}');
   const lane=await 줄돌리기('gpt',{뿌리,홈,목록:[],지금:()=>now+30000,설정:{gpt:{accounts:['bake1']}},
     몫읽기:async()=>({weeklyUsedPct:10,sessionUsedPct:1,weeklyResetsAt:null,sessionResetsAt:null}),
-    GPT부르기:async()=>({됨:true,걸린ms:7100,usage:{input_tokens:4400,cached_input_tokens:1000},
+    GPT부르기:async()=>({됨:true,걸린ms:7100,usage:{input_tokens:4400,cached_input_tokens:1000,...(!사후&&{billed_usd:.002})},
       답:{results:[{id:batch.cards[0].id,verdict:'pass',reason:'반응 확인'}]}})});
   assert.equal(lane.result,'ok');
   const inbox=path.join(뿌리,'inbox','gpt');
   const answer=JSON.parse(fs.readFileSync(path.join(inbox,fs.readdirSync(inbox).find(s=>s.startsWith('judge-')))));
   assert.equal(answer.model,GPT모델);
-  assert.deepEqual(answer.measure,{ms:7100,input:3400});
+  assert.deepEqual(answer.measure,{ms:7100,input:3400,...(!사후&&{billedUsd:.002})});
   for(let i=1;i<=2;i++)await 선별돌리기({...opt,지금:()=>now+i*60000});
   const m=JSON.parse(fs.readFileSync(path.join(뿌리,'decision-usage.json')));
-  assert.equal(m.일반소재.경로[0].구간[2].통과일치,1);
+  assert.equal(m.일반소재.경로[0].구간[2].통과일치,사후?0:1);
   const stored=JSON.parse(fs.readFileSync(path.join(뿌리,'cards','content.json')));
   if(사후){
-    assert.equal(spy.mock.callCount(),1);
-    assert.equal(Object.values(stored.cards)[0].screen.by,'GPT');assert.equal(stored.contentTrials.length,1);
-    assert.equal(stored.contentTrials[0].사후,true);assert.equal(m.일반소재.사후건,1);
-    assert.equal(m.일반소재.과거건,0);assert.equal(m.일반소재.현장일치,1);assert.equal(m.일반소재.확인일,0);
-    assert.equal(m.일반소재.검증묶음,0);assert.equal(m.일반소재.순입력,-500);
-    assert.equal(m.일반소재.적용,0);assert.equal(m.일반소재.실시간회차,0);
-    const v=수집검사(m,now+120000);
-    assert.match(효율문구({수집:v}),/정확도 전용 1건/);
+    assert.equal(spy.mock.callCount(),0);
+    assert.equal(Object.values(stored.cards)[0].screen.by,'GPT');
+    assert.equal(stored.contentTrials.length,0);
+    assert.equal(m.일반소재.사후건,0);
     return;
   }
+  assert.equal(stored.contentTrials[0].items[0].billedUsd,.002);
+  assert.equal(m.효율.업무.content.대조쌍,0);
   assert.equal(stored.contentTrialControl.기본.start,now);
   assert.equal(m.일반소재.시도,1);assert.equal(m.일반소재.응답,1);assert.equal(m.일반소재.통과제안,1);
   assert.equal(m.일반소재.일치,1);assert.equal(m.일반소재.검증묶음,1);assert.equal(m.일반소재.순입력,2900);
@@ -216,6 +214,9 @@ for(const 사후 of [false,true])test((사후?'사후 검증':'실시간 검증'
 
 
 // 실제 수집에서 빠지는 경우를 모사한다. 과거 업무 원문과 URL은 시험에 보관하지 않는다.
+function 관찰완료(k){
+  return {관찰:{version:비교판(기준),[k]:Array.from({length:30},(_,j)=>({at:now-(j%3+1)*day,sample:String(j).padStart(64,'0')}))}};
+}
 function 보완카드(id){
   const c=card(id);
   c.summary='2026-12-18 검증 전 요약 문장';
@@ -225,7 +226,7 @@ function 보완카드(id){
 test('근거 보완은 같은 출처의 게시일과 질문 또는 반응만 사용하며 원래 승인 실적을 빌리지 않는다',async t=>{
   const {rows,spy}=await ready(t);
   const c=보완카드(520);
-  assert.equal((await run(rows,[c])).length,1);
+  assert.equal((await run(rows,[c],{제어:관찰완료('근거')})).length,1);
   const req=spy.mock.calls.at(-1).arguments[0];
   assert.doesNotMatch(JSON.stringify(req.questions),/검증 전|https|요약|참고/);
   assert.match(JSON.stringify(req.questions),/좋아요/);
@@ -238,7 +239,7 @@ test('근거 보완은 같은 출처의 게시일과 질문 또는 반응만 사
     if(c.id==='521')c.facts[0].check='인용 없음';
     if(c.id==='522')c.facts[1].sourceUrl+='b';
     if(c.id==='523')c.summary='연락처를 포함한 설명';
-    await run([], [c]);
+    await run([], [c],{제어:관찰완료('근거')});
   }
   assert.equal(spy.mock.callCount(),before);
 });
@@ -246,12 +247,12 @@ test('첫 낱말만 같아도 실제 주소나 제목 중복과 두 조건이 �
   const spy=t.mock.method(연결,'tryDecideChoice',good);
   const rows=[],old={...card(540),title:'한국영화 새로운 공연 이야기'};
   const c={...card(541),title:'한국영화 음악 작곡가 인터뷰'};
-  await run(rows,[c],{all:[old,c]});
+  await run(rows,[c],{all:[old,c],제어:관찰완료('제목')});
   assert.equal(rows[0].route,'제목');
   assert.equal(rows[0].used,false);
   for(const patch of [{url:old.url},{officialUrl:old.url},{title:old.title+' 후기'},{title:'한국영화 새로운 공연 예고편'},{facts:보완카드(542).facts}]){
     const d={...card(542),title:c.title,...patch};
-    await run([],[d],{all:[d,old]});
+    await run([],[d],{all:[d,old],제어:관찰완료('제목')});
   }
   assert.equal(spy.mock.callCount(),1);
 });
@@ -292,7 +293,7 @@ test('보류만 있으면 열 번 비교하거나 30일이 지나도 효과 부�
   assert.equal(spy.mock.callCount(),11);
   const s=비교상태(rows,기준,now,env,false,제어);
   assert.equal(s.상태,'비교');assert.equal(s.사유,'');
-  assert.equal(s.경로[1].상태,'비교');
+  assert.equal(s.경로[1].상태,'물량 관찰');
   const saved=JSON.parse(JSON.stringify(제어)),later=now+91*day;
   await run(이력읽기(rows,later),[card(832)],{제어:saved,now:later});
   assert.equal(spy.mock.callCount(),12);
@@ -329,7 +330,7 @@ test('정규화한 주소가 같은 카드만 후보에서 빼고, 함께 수집
 });
 test('승인 후 보류와 대조를 포함한 최근 10회가 이득일 때만 자동 처리가 유지된다',async t=>{
   const {rows}=await ready(t);
-  const sample=rows.at(-1);
+  const sample=rows.at(-1),before=state(rows);
   for(let j=0;j<10;j++){
     const used=j%3===0;
     const row={...sample,run:'auto'+j,active:true,audit:false,used,ms:100,input:500,
@@ -338,6 +339,9 @@ test('승인 후 보류와 대조를 포함한 최근 10회가 이득일 때만 
     rows.push(row);
   }
   assert.equal(state(rows).상태,'자동 적용');
+  assert.equal(state(rows).순시간ms,before.순시간ms);
+  assert.equal(state(rows).순입력,before.순입력);
+  assert.equal(state(rows).순청구USD,before.순청구USD);
   for(const row of rows.slice(-10))row.input=1500;
   assert.equal(state(rows).사유,'순절감 없음');
 });
@@ -495,7 +499,7 @@ test('하루 8회 이후 사후 검증을 쉬어도 실시간 비교가 가능�
   assert.equal(rows.length,8);
   const fresh=j=>Array.from({length:21},(_,k)=>k===0?card(j):k===1?보완카드(j+1):{...card(j+k),debate:{motion:'보호'}});
   await run(rows,fresh(1600),{now:now+20});
-  await run(rows,fresh(1700),{now:now+21});
+  await run(rows,fresh(1700),{now:now+21,제어:관찰완료('근거')});
   assert.deepEqual(rows.slice(-2).map(r=>r.route),['기본','근거']);assert.equal(spy.mock.callCount(),10);
 });
 test('과거분을 30건에 보태도 신규 10건과 실제 절감 근거가 필요하며 검증 지출은 전환에 포함한다',async t=>{
@@ -514,4 +518,56 @@ test('과거분을 30건에 보태도 신규 10건과 실제 절감 근거가 �
   const noGain=rows.map(r=>({...r,input:15000}));
   assert.equal(비교상태(noGain,기준,now,env,false,control).상태,'자동 중단');
   assert.equal(비교상태([],기준,now+day*100,env,false,structuredClone(control)).상태,'자동 중단');
+});
+test('묶음 하나를 줄일 때 필요한 개수만 보내고 중복 의심은 정밀 검토에 남긴다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',good);
+  const cards=Array.from({length:22},(_,j)=>card(5600+j));
+  const rows=[];
+  assert.equal((await run(rows,cards)).length,22);
+  assert.equal(Object.keys(spy.mock.calls[0].arguments[0].questions).length,2);
+  assert.equal(rows[0].items.length,2);
+  const old={...card(6200),title:'듣기 실력은 늘었지만 입이 안 떨어지는 독학 고민'};
+  const c={...card(6210),title:'한국어 영상이 들리는데 말하기가 막히는 이유'};
+  assert.equal(소재후보([c],[c],[],now).length,1);
+  await run([],[c],{all:[old,c]});
+  assert.equal(spy.mock.callCount(),1);assert.equal(c.screen.status,'pending');
+});
+test('저빈도 경로는 세 날짜에 고유한 30건이 모이기 전까지 물량만 확인하고 오래된 표본은 버린다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',good),제어={},rows=[];
+  for(let i=0;i<29;i++)await run(rows,[보완카드(6600+i)],{제어,now:now-(2-Math.floor(i/10))*day});
+  await run(rows,[보완카드(6600)],{제어});
+  assert.equal(spy.mock.callCount(),0);
+  const status=time=>비교상태(rows,기준,time,env,false,제어).경로[1];
+  assert.equal(status(now).관찰수,29);assert.equal(status(now).일치,0);
+  await run(rows,[보완카드(6629)],{제어});
+  assert.equal(spy.mock.callCount(),1);assert.equal(status(now).관찰중,false);
+  assert.equal(status(now+90*day).관찰수,0);
+  assert.doesNotMatch(JSON.stringify(제어),/공연|example/);
+});
+test('양쪽의 실제 금액이 완전하고 절감이 확인돼야 적용한다',async t=>{
+  const {rows,spy}=await ready(t);
+  for(const missing of [null,undefined,-1]){
+    const data=structuredClone(rows);
+    data[0].billedUsd=missing;
+    assert.equal(state(data).상태,'효과 확인');
+    assert.equal(state(data).순청구USD,null);
+  }
+  const old={...rows[0],at:now-10*day,run:'prior',사후:true,asOf:'2026-12-08',billedUsd:null,items:[{...rows[0].items[0],sample:'old',block:'old'}]};
+  const recovered=state([old,...rows]);
+  assert.equal(recovered.실액일치,30);assert.equal(recovered.상태,'자동 적용');
+  assert.equal(recovered.순입력,state(rows).순입력-old.input);
+  const zero=structuredClone(rows);
+  zero.forEach(r=>r.items[0].billedUsd=0);
+  assert.notEqual(state(zero).상태,'자동 적용');
+  spy.mock.mockImplementationOnce(req=>({...good(req),meter:{input:10,usd:0}}));
+  assert.equal((await run(rows,[card(7100)])).length,1);
+  assert.equal(rows.at(-1).used,false);
+});
+test('다른 낱말로 표현한 같은 발음과 문법 고민은 분리하고 주제가 다른 글은 남긴다',()=>{
+  for(const [a,b] of [['받침의 소리를 구별하기 어려운 발음 공부','종성 발음을 자꾸 혼동해요'],['문법을 외웠는데 활용이 안 돼요','암기한 어미를 문장에 적용하기 어렵네요']]){
+    const c={...card(7301),title:a},d={...card(7302),title:b};
+    assert.equal(소재후보([c],[c],[],now).length,1);
+    assert.equal(소재후보([c],[c,d],[],now).length,0);
+    assert.equal(소재후보([c],[c,{...d,title:'한국어를 배우고 싶은 이유'}],[],now).length,1);
+  }
 });
