@@ -519,8 +519,16 @@ record('native', now - 20 * 86400000)
 record('fallback', now)
 record('native', now - 1000)
 before = {f.name: f.read_bytes() for f in root.iterdir()}
-rows = read(now)
-assert rows == read(now) and before == {f.name: f.read_bytes() for f in root.iterdir()}
+# 조회 시각과 부팅 후 경과 시간을 함께 고정한다. 두 조회 사이에 초가 바뀌어도 같은 표본이다.
+from unittest.mock import patch
+read_text = Path.read_text
+def snapshot(path, *args, **kwargs):
+    if str(path) == '/proc/uptime':
+        return '3600.00 0.00'
+    return read_text(path, *args, **kwargs)
+with patch.object(Path, 'read_text', snapshot), patch('time.monotonic', return_value=3600.0):
+    rows = read(now)
+    assert rows == read(now) and before == {f.name: f.read_bytes() for f in root.iterdir()}
 print(json.dumps(rows))
 `, bridgePath, root], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_DR_TELEMETRY_DIR: root } });
   assert.equal(r.status, 0, r.stderr || String(r.error));
@@ -529,7 +537,7 @@ print(json.dumps(rows))
   assert.deepEqual(rows.map(x => [x.date, x.source, x.native, x.fallback]), [
     [date(now - 20 * day), sources[2], 1, 0], [date(now), sources[2], 1, 1],
   ]);
-  assert.ok(rows[1].coveredSeconds >= 0 && rows[1].coveredSeconds <= 51300);
+  assert.deepEqual(rows.map(x => x.coveredSeconds), [0, 3600]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'dr-' + date(now) + '.json'))),
     { source: sources[2], date: date(now), native: 1, fallback: 1, firstObservedAtMs: now - 1000, lastObservedAtMs: now });
 });
