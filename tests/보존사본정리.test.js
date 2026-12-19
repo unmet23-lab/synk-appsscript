@@ -41,7 +41,7 @@ function fixture(t) {
   fs.mkdirSync(상태);
   /** 예약 상태 파일(실행.js state.json) — { 예약 id: { lastSuccessAt } } */
   const 상태쓰기 = (tasks) => fs.writeFileSync(path.join(상태, 'state.json'), JSON.stringify({ tasks }));
-  const 정리 = (옵션 = {}, 주입 = {}) => P.정리({ 저장소: main, 대기, 상태, 시간: 6, ...옵션 }, { 명령줄들: () => '', now: () => NOW, ...주입 });
+  const 정리 = (옵션 = {}, 주입 = {}) => P.정리({ ...옵션, 저장소: main, 대기, 상태 }, { 명령줄들: () => '', now: () => NOW, ...주입 });
   return { main, 대기, m, copy, 정리, 상태쓰기 };
 }
 
@@ -101,7 +101,7 @@ test('미커밋 변경 · 올리지 않은 커밋 · 아직 젊은 사본 · 돌
   const 젊은 = copy('young', NOW - 1 * HOUR);
   const 도는 = copy('running', NOW - 7 * HOUR);
 
-  const 답 = 정리({ 실행: true }, { 명령줄들: () => `node worker.js --cwd ${도는.wt.toLowerCase().replace(/\\/g, '/')}` });
+  const 답 = 정리({ 실행: true, 시간: 6 }, { 명령줄들: () => `node worker.js --cwd ${도는.wt.toLowerCase().replace(/\\/g, '/')}` });
   assert.equal(답.치움.length, 0, JSON.stringify(답));
   const 까닭 = Object.fromEntries(답.남김.map((x) => [x.사본, x.까닭]));
   assert.match(까닭[path.basename(변경.wt)], /미커밋 변경 1개/);
@@ -231,6 +231,78 @@ test('이어올리기 inspect의 git도 이 도구에서는 5분까지 기다린
   assert.equal(답.치움.length, 1, JSON.stringify(답));
   assert.ok(한도.length >= 2, JSON.stringify(한도));
   assert.ok(한도.every((ms) => ms >= 300_000), JSON.stringify(한도));
+});
+
+test('기본 점검은 30분 지난 완료 사본만 먼저 치우고 6시간 미만의 미커밋과 검사 중 다시 쓰는 사본은 둔다', t => {
+  const { main, copy, 정리, 상태쓰기 } = fixture(t);
+  const done = copy('done', NOW - HOUR / 2);
+  const young = copy('young', NOW - HOUR / 2 + 1);
+  const dirty = copy('dirty', NOW - HOUR);
+  const busy = copy('busy', NOW - HOUR);
+  const unique = copy('unique', NOW - HOUR);
+  const late = copy('late', NOW - HOUR);
+  결과물(unique.wt, 'out/only.mp4', 'unique');
+  오래(unique.wt, NOW - HOUR, 'out/only.mp4');
+  for (const dir of [main, done.wt, late.wt]) 결과물(dir, 'out/a.mp4', 'same');
+  오래(done.wt, NOW - HOUR, 'out/a.mp4');
+  오래(late.wt, NOW - 1000, 'out/a.mp4');
+  결과물(dirty.wt, 'a.txt', 'edit');
+  오래(dirty.wt, NOW - HOUR, 'a.txt');
+  상태쓰기({ dirty: { lastSuccessAt: new Date(NOW - 1000).toISOString() } });
+  let calls = 0;
+  const r = 정리(P.인자읽기(['--실행', '--json']), {
+    명령줄들: () => calls++ ? path.basename(busy.wt) : '',
+  });
+  assert.deepEqual(r.치움.map(x => x.예약), ['done'], JSON.stringify(r));
+  assert.equal(r.치움[0].같음, 1);
+  assert.equal(fs.readFileSync(path.join(unique.wt, 'out/only.mp4'), 'utf8'), 'unique');
+  for (const x of [young, dirty, busy, late]) assert.ok(fs.existsSync(x.wt));
+  assert.equal(r.남김.filter(x => x.까닭.includes('조기 정리 제외')).length, 2);
+  assert.ok(r.남김.some(x => x.까닭.includes('미커밋 변경 보존 6시간')));
+  assert.ok(r.남김.some(x => x.까닭.includes('사용 중')));
+});
+
+test('대여 사본은 느린 git도 두 번 확인해 재사용하고, 늦은 변경이나 시간 초과 때는 보존한다', t => {
+  const { cleanupWorktree } = require('../tools/클로드예약/실행.js');
+  const { spawnSync } = require('node:child_process');
+  const { main, copy } = fixture(t);
+  const check = (id, hook) => {
+    const { wt: dir, branch } = copy(id, NOW);
+    const markerFile = dir + '.marker';
+    fs.writeFileSync(markerFile + '.preserve', 'mine');
+    const wt = { dir, branch, poolLease: { slotDir: dir, markerFile, token: 'mine' } };
+    let count = 0;
+    const logged = [];
+    const r = cleanupWorktree({ wt, mainRepo: main, nodeBin: process.execPath, env: process.env,
+      logStream: { write: text => logged.push(text) },
+      spawnSyncImpl(cmd, args, opts) {
+        if (cmd === process.execPath) return { status: 0, stdout: JSON.stringify({ 결과: '지워도 됨', 남은것: [] }) };
+        if (args.includes('status')) {
+          count++;
+          if (opts.timeout < 60_000 || hook?.(dir, count) === 'timeout') {
+            return { status: null, error: { code: 'ETIMEDOUT' } };
+          }
+        }
+        return spawnSync(cmd, args, opts);
+      } });
+    assert.equal(count, 2, logged.join(''));
+    if (hook) assert.equal(r.preserved, dir, logged.join(''));
+    else assert.equal(r.kept, dir, logged.join(''));
+    return r;
+  };
+  check('clean');
+  check('slow', (_, n) => n === 2 ? 'timeout' : '');
+  for (const [id, rel] of [['dirty', 'a.txt'], ['new', 'new.txt'], ['ignored', 'out/new.mp4']]) {
+    check(id, (dir, n) => { if (n === 2) 결과물(dir, rel, 'late'); });
+  }
+  const late = check('media', (dir, n) => {
+    if (n === 2) {
+      const exclude = path.join(main, '.git/info/exclude');
+      fs.appendFileSync(exclude, '\n*.mp4\n');
+      결과물(dir, 'docs/마케팅/late.mp4', 'late');
+    }
+  });
+  assert.equal(late.checks.recheckMarketingSame, false);
 });
 
 test('인자 · 쓰는 법', () => {

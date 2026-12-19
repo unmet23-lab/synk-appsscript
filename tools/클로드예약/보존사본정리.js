@@ -15,7 +15,7 @@
  *   올리지 않은 커밋이 있는 사본은 이어올리기 몫이라 여전히 건드리지 않는다.
  *
  * 하는 일:
- *   1. 고르기 — git이 아는 보존 사본 가운데 보존한 지 N시간(기본 6)이 지났고, 올리지 않은 커밋이 0개이며, 미커밋 변경이 없거나
+ *   1. 고르기 — git이 아는 보존 사본 가운데 보존한 지 N시간(기본 30분, 미커밋 변경이나 고유 결과물이 있으면 6시간)이 지났고, 올리지 않은 커밋이 0개이며, 미커밋 변경이 없거나
  *      위 ①②를 채우고, 실행 중인 명령줄에 그 폴더가 보이지 않는 것.
  *   2. 챙기기 — 무시된 파일 가운데 버려도 되는 폴더(실행.js DISPOSABLE_DIRS와 같음) 밖의 것을 공용 작업본의 같은 경로와 크기 · SHA-256으로
  *      대조하고, 다르거나 없는 것만 정리 대기(<대기>/<날짜>_예약보존결과물/<사본 이름>/<경로>)로 복사해 다시 대조한다.
@@ -27,7 +27,7 @@
  *
  *   node tools/클로드예약/보존사본정리.js            미리 보기(고르고 대조만 한다 — 아무것도 바꾸지 않는다)
  *   node tools/클로드예약/보존사본정리.js --실행     챙기고 치운다
- *   선택지: --시간 N(기본 6) · --저장소 <경로>(기본 공용 작업본) · --대기 <정리 대기 뿌리>(기본 D:/SYNK_정리대기) · --제한분 N(기본 25)
+ *   선택지: --시간 N(모든 사본의 최소 대기 시간 지정) · --저장소 <경로>(기본 공용 작업본) · --대기 <정리 대기 뿌리>(기본 D:/SYNK_정리대기) · --제한분 N(기본 25)
  *           · --상태 <예약 상태 폴더>(기본 실행.js와 같은 %LOCALAPPDATA%/synk/claude-sched) · --json
  * 공간 지킴이(원본창고 공간지킴이.py)가 점검마다 운영 사본에서 `--실행 --json`으로 부른다. 끝 코드: 0 정상 · 1 멈춤 · 2 인자 오류.
  */
@@ -52,7 +52,7 @@ const 쓰는법 = [
   '쓰는 법 — node tools/클로드예약/보존사본정리.js [선택지]',
   '  (선택지 없음)        미리 보기 — 치울 사본과 챙길 결과물만 보인다',
   '  --실행               결과물을 정리 대기로 챙기고 다 올라간 보존 사본을 치운다',
-  '  --시간 N             보존한 지 N시간 넘은 사본만(기본 6)',
+  '  --시간 N             모든 사본에 최소 N시간을 적용한다. 생략하면 중복 사본은 30분, 미커밋 변경이나 고유 결과물이 있으면 6시간이다.',
   '  --저장소 <경로>      공용 작업본(기본: 이 도구가 든 작업본의 공용 작업본)',
   '  --대기 <경로>        결과물을 챙길 정리 대기 뿌리(기본 D:/SYNK_정리대기, 없으면 ~/SYNK_정리대기)',
   '  --제한분 N           이 시간이 지나면 새 사본을 시작하지 않는다(기본 25)',
@@ -63,7 +63,7 @@ const 쓰는법 = [
 ].join('\n');
 
 function 인자읽기(argv) {
-  const o = { 실행: false, json: false, 시간: 6, 저장소: null, 대기: null, 상태: null, 제한분: 25 };
+  const o = { 실행: false, json: false, 저장소: null, 대기: null, 상태: null, 제한분: 25 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const 값 = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Error(`${a} 뒤에 값이 없다`); return v; };
@@ -268,9 +268,9 @@ function 정리(옵션 = {}, 주입 = {}) {
   const 시작 = now();
   const 메인 = path.resolve(옵션.저장소 || 공용작업본(path.resolve(__dirname, '..', '..')));
   const 대기뿌리 = 옵션.대기 || (fs.existsSync('D:/') ? 'D:/SYNK_정리대기' : path.join(os.homedir(), 'SYNK_정리대기'));
-  const 시간ms = (옵션.시간 ?? 6) * 3600_000;
+  const 시간 = 옵션.시간 ?? 0.5, 미커밋시간 = 옵션.시간 ?? 6;
   const 제한ms = (옵션.제한분 ?? 25) * 60_000;
-  const 답 = { 실행: Boolean(옵션.실행), 저장소: 메인, 대기: 대기뿌리, 시간: 옵션.시간 ?? 6, 치움: [], 남김: [], 풀림GB: 0 };
+  const 답 = { 실행: Boolean(옵션.실행), 저장소: 메인, 대기: 대기뿌리, 시간, 미커밋시간, 치움: [], 남김: [], 풀림GB: 0 };
   const 남김 = (사본, 까닭, 덧 = {}) => 답.남김.push({ 사본: path.basename(사본), 까닭, ...덧 });
 
   const poolDir = path.join(메인, '.tmp', '오리진', '_warm_pool');
@@ -278,7 +278,8 @@ function 정리(옵션 = {}, 주입 = {}) {
   if (!찾음.ok) return { ...답, 멈춤: 'git worktree list를 읽지 못했다' };
   const 보존들 = 찾음.found.filter((x) => x.pool === 'preserved');
   if (!보존들.length) return 답;
-  const 명령줄 = (주입.명령줄들 || 기본명령줄들)();
+  const 읽기 = 주입.명령줄들 || 기본명령줄들;
+  const 명령줄 = 읽기();
   if (명령줄 === null) return { ...답, 멈춤: '실행 중인 프로세스 목록을 읽지 못했다' };
   const 도구 = resume.resumeTools({ mainRepo: 메인, run: 느긋하게(run), now });
   const 예약상태 = 예약상태읽기(옵션.상태 || 예약공통.defaultStateDir());
@@ -290,8 +291,9 @@ function 정리(옵션 = {}, 주입 = {}) {
     const m = 보존이름.exec(이름);
     if (!m || !resume.preservedPathOk(wt)) { 남김(wt.dir, '보존 자리 이름이 아님'); continue; }
     const 나이 = now() - Number(m[1]);
-    if (!(나이 >= 시간ms)) { 남김(wt.dir, `보존한 지 ${답.시간}시간 안 됨`); continue; }
-    if (명령줄.includes(path.resolve(wt.dir).toLowerCase().replace(/\\+/g, '/')) || 명령줄.includes(이름.toLowerCase())) {
+    if (!(나이 >= 시간 * 3600_000)) { 남김(wt.dir, `보존한 지 ${시간}시간 안 됨`); continue; }
+    const 사용중 = 줄 => 줄.includes(path.resolve(wt.dir).toLowerCase().replace(/\\+/g, '/')) || 줄.includes(이름.toLowerCase());
+    if (사용중(명령줄)) {
       남김(wt.dir, '실행 중인 명령줄에 보임'); continue;
     }
     const 앞 = 도구.inspect(wt);
@@ -300,6 +302,7 @@ function 정리(옵션 = {}, 주입 = {}) {
     if (앞.changes === null) { 남김(wt.dir, '미커밋 변경을 확인하지 못함'); continue; }
     let 미커밋 = null, 미커밋까닭 = null;
     if (앞.changes > 0) {
+      if (나이 < 미커밋시간 * 3600_000) { 남김(wt.dir, `미커밋 변경 보존 ${미커밋시간}시간 안 됨`); continue; }
       const 판정 = 미커밋판정(앞, Number(m[1]), 성공시각(wt.id), now());
       if (!판정.됨) {
         남김(wt.dir, `미커밋 변경 ${앞.changes}개 — 같은 예약의 다음 회차가 대조하기 전(${resume.MAX_AGE / 3600_000}시간이 지나면 챙기고 치운다)`);
@@ -312,6 +315,10 @@ function 정리(옵션 = {}, 주입 = {}) {
     const 목록 = 무시결과물(wt.dir, run);
     if (!목록) { 남김(wt.dir, '무시된 결과물을 다 읽지 못함(또는 상한 넘음)'); continue; }
     const { 같음, 챙길 } = 대조(wt.dir, 목록, 메인);
+    // 명령줄에 경로가 없는 자식이 결과물을 쓰는 경우에도 조기 정리는 기존 파일과 일치하는 사본에만 허용한다.
+    if (나이 < 미커밋시간 * 3600_000 && (챙길.length || [...목록.values()].some(x => x.시각 > Number(m[1])))) {
+      남김(wt.dir, '고유 결과물 또는 보존 뒤 수정된 파일이 있어 조기 정리 제외'); continue;
+    }
     const 잰것 = 걷기(wt.dir);
     const 줄 = { 사본: 이름, 예약: wt.id, 가지: wt.branch, GB: 기가(잰것.바이트), 결과물: 목록.size, 같음: 같음.length,
       챙김: 챙길.length, 챙김MB: 메가(챙길.reduce((a, x) => a + x.크기, 0)),
@@ -327,6 +334,10 @@ function 정리(옵션 = {}, 주입 = {}) {
 
     // 지우기 직전 재확인 — 그새 커밋 · 변경 · 결과물이 생겼거나 바뀌었으면 남긴다(챙긴 사본은 정리 대기에 그대로 둔다).
     const 뒤 = 도구.inspect(wt);
+    const 현재 = 읽기();
+    if (현재 === null) { 남김(wt.dir, '정리 직전 프로세스 목록 확인 실패'); continue; }
+    if (사용중(현재)) { 남김(wt.dir, '정리 직전 다른 프로세스가 사용 중'); continue; }
+    if (!resume.preservedPathOk(wt)) { 남김(wt.dir, '정리 직전 보존 경로 변경'); continue; }
     const 뒤목록 = 무시결과물(wt.dir, run);
     const 뒤미커밋 = 미커밋 ? 미커밋목록(wt.dir, run) : null;
     if (!뒤 || 뒤.head !== 앞.head || 뒤.commits || 뒤.changes !== 앞.changes || !같은목록(목록, 뒤목록)

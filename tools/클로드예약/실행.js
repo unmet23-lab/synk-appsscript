@@ -630,8 +630,8 @@ function marketingSnapshot(wtDir, porcelainZ) {
 
 /**
  * 직접 만든 워크트리를 끝내고, 조건이 모두 참일 때만 지운다. 아니면 경로를 남긴다.
- * 명령 한도 합계: 끝 300초 + 마케팅 status 10초 ×2 + fetch 90초 + status 15초 ×3 + rev-parse 5초 + rev-list 15초 ×2 + remove 300초 + update-ref 30초
- *   = 820초(13분 40초) < 정리 몫 14분.
+ * 일반 사본은 최대 820초. 대여 사본은 remove 대신 detach하므로 status를 앞뒤 두 번으로 합쳐 각 110초를 준다.
+ * 끝 300 + status 110 × 2 + fetch 90 + rev-parse 5 + rev-list 15 × 2 + detach 120 + update-ref 30 = 795초 < 정리 몫 14분.
  * 「끝」 직후 docs/마케팅/ 무시 파일 스냅샷을 떠 두고, 지우기 직전 새 파일이나 크기 · mtime이 바뀐 파일이 있으면 남긴다(GB1 · GA3).
  * 가지는 rev-list로 검증한 커밋(verifiedSha)일 때만 update-ref -d로 지운다 — 그 뒤 커밋이 쌓였으면 git이 거절한다(GB2).
  * 「끝」 JSON이 없거나(null) 「지워도 됨」 · 남은것 0건이 아니면 지우지 않는다. 지우기 직전에 status를 한 번 더 보고, `git worktree remove`는
@@ -644,14 +644,24 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
   if (end.stdout) logStream.write(end.stdout.length > 20000 ? `${end.stdout.slice(0, 20000)}\n…(줄임)\n` : end.stdout);
   if (end.stderr) logStream.write(end.stderr);
   const mkArgs = ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z', '--', MARKETING_PREFIX];
-  const mk0 = runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
+  // 대여 사본은 한 번 읽은 같은 목록에서 미커밋, 무시 결과물, 마케팅 스냅샷을 모두 확인한다.
+  // 긴 대기 중에 생긴 변경을 놓치지 않도록 fetch와 커밋 검사를 사이에 두고 마지막에 다시 읽는다.
+  const poolStatus = (stage) => {
+    const r = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '--untracked-files=normal', '-z'], { env, timeout: 110_000 });
+    if (r.status !== 0 || r.error || (r.stdout && !r.stdout.endsWith('\0'))) {
+      say(`대여 사본 ${stage} 상태 확인 실패: ${r.error?.code || r.status || '불완전한 출력'}`);
+      return { status: null, stdout: '' };
+    }
+    return r;
+  };
+  const mk0 = wt.poolLease ? poolStatus('첫') : runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
   const mkSnap = mk0.status === 0 ? marketingSnapshot(wt.dir, mk0.stdout) : null;
   const endJson = parseEndJson(end.stdout);
   const endOk = end.status === 0 && Boolean(endJson) && typeof endJson === 'object'
     && endJson.결과 === '지워도 됨' && Array.isArray(endJson.남은것) && endJson.남은것.length === 0;
   const fetch = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'fetch', 'origin', 'master'], { env, timeout: 90_000 });
-  const st = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain'], { env, timeout: 15_000 });
-  const ign = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z'], { env, timeout: 15_000 });
+  const st = wt.poolLease ? mk0 : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain'], { env, timeout: 15_000 });
+  const ign = wt.poolLease ? mk0 : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z'], { env, timeout: 15_000 });
   const ahead = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'rev-list', '--count', 'origin/master..HEAD'], { env, timeout: 15_000 });
   const sha = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-parse', '--verify', `refs/heads/${wt.branch}`], { env, timeout: 5_000 });
   const verifiedSha = sha.status === 0 && /^[0-9a-f]{40,64}$/.test(sha.stdout.trim()) ? sha.stdout.trim() : null;
@@ -670,7 +680,7 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
   const checks = {
     endOk,
     fetched: fetch.status === 0,
-    clean: st.status === 0 && st.stdout.trim() === '',
+    clean: st.status === 0 && (wt.poolLease ? st.stdout.split('\0').every(rec => !rec || rec.startsWith('!! ')) : st.stdout.trim() === ''),
     noUncheckedIgnored: Array.isArray(unchecked) && unchecked.length === 0,
     pushed: ahead.status === 0 && ahead.stdout.trim() === '0' && aheadBranch.status === 0 && aheadBranch.stdout.trim() === '0',
     safePath,
@@ -681,11 +691,11 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
     return { removed: false, preserved: wt.dir, checks, unchecked };
   }
   // 지우기 직전 재확인 — 수정 · 추적 안 된 파일이나 확인 안 된 무시 결과물이 새로 생겼으면 남긴다.
-  const again = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '-z'], { env, timeout: 15_000 });
+  const again = wt.poolLease ? poolStatus('마지막') : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '-z'], { env, timeout: 15_000 });
   const againRecs = again.status === 0 ? String(again.stdout || '').split('\0').filter(Boolean) : null;
   const againDirty = againRecs === null || againRecs.some((rec) => !rec.startsWith('!! '));
   const againUnchecked = again.status === 0 ? uncheckedIgnored(wt.dir, again.stdout, { marketingHandled: endOk }) : null;
-  const mk1 = runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
+  const mk1 = wt.poolLease ? again : runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
   const mkNow = mk1.status === 0 ? marketingSnapshot(wt.dir, mk1.stdout) : null;
   const mkSame = Boolean(mkSnap && mkNow) && [...mkNow].every(([k, v]) => mkSnap.get(k) === v);
   if (againDirty || !Array.isArray(againUnchecked) || againUnchecked.length || !mkSame) {
