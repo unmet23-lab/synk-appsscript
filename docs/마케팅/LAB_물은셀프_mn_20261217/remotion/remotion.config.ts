@@ -23,6 +23,11 @@ Config.setOverwriteOutput(true);
 Config.setAudioBitrate("384k");
 Config.setDefaultPremountInSeconds(2);
 
+// 영상 조각 캐시 한도(12-19). 정하지 않으면 Remotion은 렌더를 시작할 때 남은 메모리의 절반까지 장을 쌓아 둔다(4K 조각 아홉 개인 편에서 12GB).
+// 판본 둘을 나란히 뽑을 때 이 PC의 남은 메모리가 1~3GB까지 내려가 다른 작업까지 느려졌다. 4GB로 묶어도 그림은 같고 시간도 늘지 않았다(현장 노트 영상 「Remotion 렌더 하나가 메모리를 12GB까지 쓴다」).
+// 한 편만 다른 값이 필요하면 이 파일을 고치지 말고 렌더 명령에 --offthreadvideo-cache-size-in-bytes=<바이트>를 준다(명령줄이 이 줄보다 먼저다).
+Config.setOffthreadVideoCacheSizeInBytes(4 * 1024 ** 3);
+
 // 영상과 음악층을 다시 렌더할 때 같은 대기 시간을 쓴다. 설정이 없는 편은 Remotion 기본값을 쓴다.
 const timeoutFile = "render-timeout-ms.json";
 if (existsSync(timeoutFile)) {
