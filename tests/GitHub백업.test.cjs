@@ -202,8 +202,7 @@ test('시작 직후 Ready로 돌아온 정상 전송을 인정하고 확인 모�
   }
 });
 
-test('예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다',
-  { skip: process.platform !== 'win32' }, () => {
+test('예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다', () => {
     const report = { repositories: [{ refs: [{ fallback: { ok: false, code: 'GIT_ARCHIVE_AWAITING_DRIVE' } }] }] };
     function simulate(lastResult, nextState, updated) {
       return requestArchiveTransfer(report, { apply: true, runPowerShell(file, args, options) {
@@ -223,7 +222,10 @@ test('예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 Powe
             @{LastRunTime=$at;LastTaskResult=$code}
           }
         `;
-        return execFileSync(file, [...args.slice(0, -1), stub + args.at(-1)], { ...options, windowsHide: true });
+        // 예약 명령은 위 함수들로 대체하고 Linux CI에서도 같은 판정 스크립트를 실행한다.
+        assert.equal(file, 'powershell.exe');
+        const shell = process.platform === 'win32' ? file : 'pwsh';
+        return execFileSync(shell, [...args.slice(0, -1), stub + args.at(-1)], { ...options, windowsHide: true });
       } });
     }
     assert.equal(simulate(267009, 'Running', false).status, 'started');

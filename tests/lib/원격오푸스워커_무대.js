@@ -78,10 +78,10 @@ function 저장소(t) {
 }
 
 // ── 1) 인자 ──────────────────────────────────────────────────────────
-async function 조용히(fn) {
+async function 조용히(fn, 알림받기) {
   const 원stderr = process.stderr.write, 원stdout = process.stdout.write;
   let stderr = '', stdout = '';
-  process.stderr.write = s => { stderr += s; return true; };
+  process.stderr.write = s => { stderr += s; 알림받기?.(String(s)); return true; };
   // node --test의 알림은 Buffer로 나간다 — 글만 잡고 나머지는 그대로 보낸다.
   process.stdout.write = (s, ...나머지) => { if (typeof s === 'string') { stdout += s; return true; } return 원stdout.call(process.stdout, s, ...나머지); };
   try { const code = await fn(); return { code, stderr, stdout }; } finally { process.stderr.write = 원stderr; process.stdout.write = 원stdout; }
@@ -382,7 +382,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
     await 나올때까지(() => 글, /^@@LOCKED$/m);
     return { p, 놓기, 닫힘 };
   };
-  판.돌기 = async (계획, { 인자 = ['--로컬대체'], 환경 = {}, 덧 = {} } = {}) => {
+  판.돌기 = async (계획, { 인자 = ['--로컬대체'], 환경 = {}, 덧 = {}, 알림받기 } = {}) => {
     판.계획(계획);
     const 서버환경 = 판.서버환경();
     const 로컬부름 = [];
@@ -417,7 +417,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
       },
       로컬실행: (a, e, o) => { 로컬부름.push({ a, o }); return 0; },
       ...덧,
-    }));
+    }), 알림받기);
     return { code: r.code, stderr: r.stderr, stdout: r.stdout, 로컬부름 };
   };
   return 판;

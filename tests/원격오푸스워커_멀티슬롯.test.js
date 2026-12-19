@@ -1560,8 +1560,13 @@ test('로컬대체 · GB2 · 계정 대기와 슬롯 대기는 예산 하나를 
   const 판 = 슬롯무대(t);
   await 판.잠금쥐기(t, 'c-old'); // 예전 판 단일 슬롯 작업 — 8슬롯 잠금도 이것을 기다린다
   const 남들 = 판.계정들.map((a, i) => 원격.계정임대잡기(판.상태파일, { 후보목록: [a], 작업ID: `c-other${i}` }));
-  const 시작 = performance.now();
-  const 일 = 판.돌기({ aaa: {}, bbb: {} }, { 덧: { ...판.슬롯덧, 잠금대기초: 6 } });
+  // 작업 폴더를 준비하는 시간은 계정 대기 예산에 포함되지 않는다.
+  const 대기 = Promise.withResolvers();
+  const 일 = 판.돌기({ aaa: {}, bbb: {} }, {
+    덧: { ...판.슬롯덧, 잠금대기초: 6 },
+    알림받기: 글 => { if (글.includes('쓸 수 있는 구독 계정을 모두')) 대기.resolve(performance.now()); },
+  });
+  const 시작 = await Promise.race([대기.promise, 일.then(r => assert.fail('계정 대기 전에 끝났다: ' + r.stderr))]);
   await 잠깐(4000);
   assert.deepEqual(판.명령들, [], '계정을 기다리는데 서버에 명령을 보냈다');
   원격.계정임대풀기(판.상태파일, 남들[0].열쇠, 남들[0].leaseId);
