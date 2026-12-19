@@ -52,6 +52,36 @@ function 실효사용률(row, now) {
   return typeof u === 'number' && Number.isFinite(u) ? u : 50;
 }
 
+/**
+ * .claude.json들 가운데 가장 새로 적힌 구독 정보 — { 종류, 때 } 또는 null. Claude CLI가 켜질 때 계정 정보를 새로 받아(하루 한 번쯤) oauthAccount에
+ * billingType(구독 중 'stripe_subscription', 끝남 'none')과 profileFetchedAt을 적는다. `claude auth status`의 요금제 값은 끝난 뒤에도 그대로라 쓰지 못한다(12-19).
+ * 신원({ email, orgId }, 소문자)을 주면 다른 계정이 적힌 파일은 건너뛴다(기본 로그인은 파일이 둘이라 옛 계정의 정보가 섞일 수 있다).
+ */
+function 구독정보(파일들, 신원 = null) {
+  const 다름 = (값, 기준) => typeof 값 === 'string' && 값.trim() && 기준 && 값.trim().toLowerCase() !== 기준;
+  let 새것 = null;
+  for (const f of 파일들) {
+    let o = null;
+    try { o = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''))?.oauthAccount; } catch { /* 못 읽으면 모르는 것 */ }
+    if (typeof o?.billingType !== 'string' || 다름(o.emailAddress, 신원?.email) || 다름(o.organizationUuid, 신원?.orgId)) continue;
+    const 정보 = { 종류: o.billingType, 때: new Date(o.profileFetchedAt).getTime() || 0 };
+    if (!새것 || 정보.때 > 새것.때) 새것 = 정보;
+  }
+  return 새것;
+}
+/** 「끝남」은 적힌 지 이틀 안일 때만 믿는다(앞선 때는 잘못 적힌 것이라 시계 차이 1분까지만) — 더 낡았으면 그사이 다시 구독했을 수 있으니 한 번 부르게 두고, 그 부름에서 CLI가 정보를 새로 적는다. */
+const 끝남믿는ms = 2 * 24 * 3600e3;
+const 끝난정보인가 = (정보, now = Date.now()) => 정보?.종류 === 'none' && now - 정보.때 < 끝남믿는ms && now - 정보.때 > -60e3;
+
+/**
+ * 그 계정의 Claude 구독이 끝났나 — 정보가 없거나 낡았으면 모르는 것이라 거짓.
+ * configDir null은 기본 로그인(~/.claude.json과 ~/.claude/.claude.json 가운데 새것)이고, node --test 안에서는 홈을 주지 않으면 실제 파일을 읽지 않는다.
+ */
+function 구독끝났나(configDir, { 홈 = process.env.NODE_TEST_CONTEXT ? null : os.homedir(), now = Date.now() } = {}) {
+  const 자리들 = configDir ? [configDir] : 홈 ? [홈, path.join(홈, '.claude')] : [];
+  return 끝난정보인가(구독정보(자리들.map(d => path.join(d, '.claude.json'))), now);
+}
+
 /** 보드 파일을 읽는다 — { 줄들, 됨 }. 파일이 없거나 깨졌으면 됨: false(계정 전체를 확인했다고 말하지 않는다). */
 function 보드읽기(subsDir) {
   try {
@@ -66,8 +96,10 @@ function 보드읽기(subsDir) {
  * Claude 검수를 차례로 돌 구독 계정 조회 — { 계정들, 전체확인됨, 사유 }.
  * 전체확인됨은 돌림을 끄지 않았고(SYNK_CLAUDE_NO_ROTATE≠1) 구독 폴더의 board.json과 accounts/를 실제로 읽었을 때만 참이다.
  * 거짓이면 다른 계정에 몫이 남았는지 모르는 것이라, 부르는 쪽은 무료 API 크레딧으로 넘기거나 한도 생략을 적지 않는다.
+ * 구독이 끝난 계정(구독끝났나)은 기본 로그인이라도 뺀다 — 보드에 남은 옛 사용률이 초기화 시각을 지나 0%로 읽혀 검수가 맨 앞에서 멈추는 것을 막는다(12-19).
+ * 다시 구독하면 늦어도 이틀 안에 저절로 돌아온다(끝남믿는ms). 0토큰 점검을 스스로 하는 오푸스 워커만 끝난것도로 모두 받아 그 정보를 새로 적게 한다.
  */
-function 클로드구독계정조회({ subsDir, env = process.env, now = Date.now() } = {}) {
+function 클로드구독계정조회({ subsDir, env = process.env, now = Date.now(), 끝난것도 = false, 홈 } = {}) {
   const 폴더 = subsDir === undefined ? 기본구독폴더(env) : subsDir;
   const 지정 = env.CLAUDE_CONFIG_DIR ? { 이름: path.basename(env.CLAUDE_CONFIG_DIR) || '지정', configDir: 실제자리(env.CLAUDE_CONFIG_DIR), 사용률: null } : null;
   const 기본 = { 이름: '기본', configDir: env.CLAUDE_CONFIG_DIR || null, 사용률: null };
@@ -80,7 +112,7 @@ function 클로드구독계정조회({ subsDir, env = process.env, now = Date.no
   let 이름들 = null;
   try { 이름들 = fs.readdirSync(계정폴더); } catch { /* 아래에서 사유 */ }
   const 읽기사유 = [!보드.됨 ? 'board.json을 읽지 못했다' : null, !이름들 ? 'accounts/ 폴더를 읽지 못했다' : null].filter(Boolean);
-  const 계정들 = 계정모으기({ 계정폴더, 지정, 기본, 줄들모두: 보드.줄들, 이름들: 이름들 || [], now });
+  const 계정들 = 계정모으기({ 계정폴더, 지정, 기본, 줄들모두: 보드.줄들, 이름들: 이름들 || [], now, 끝났나: 끝난것도 ? () => false : dir => 구독끝났나(dir, { now, ...(홈 === undefined ? {} : { 홈 }) }) });
   return 읽기사유.length ? { 계정들, 전체확인됨: false, 사유: 읽기사유.join(' · ') } : { 계정들, 전체확인됨: true, 사유: null };
 }
 
@@ -89,7 +121,7 @@ function 클로드구독계정들(옵션 = {}) {
   return 클로드구독계정조회(옵션).계정들;
 }
 
-function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들, now }) {
+function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들, now, 끝났나 = () => false }) {
   const 모음 = [];
   const 본자리 = new Set();
   if (지정) 본자리.add(지정.configDir.toLowerCase());
@@ -121,8 +153,9 @@ function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들
   }
   모음.sort((a, b) => a.사용률 - b.사용률);
   const 앞 = 지정 || { 이름: '기본', configDir: null, 사용률: null };
-  const 결과 = [앞, ...모음];
-  return 결과.length ? 결과 : [기본];
+  const 결과 = [앞, ...모음].filter(a => !끝났나(a.configDir));
+  // 모두 끝났으면 빈 목록 대신 맨 앞 하나를 돌려준다 — 부르는 쪽이 실제 오류를 그대로 보게 한다
+  return 결과.length ? 결과 : [지정 || 기본];
 }
 
 /**
@@ -245,7 +278,7 @@ async function 클로드무료API검수({ prompt, schema = null, images = [], mo
     수준: 'API 기본', 추론미지정: true, 요청추론: 추론 ?? null };
 }
 
-module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 보드사용률찾기, 보드줄찾기 };
+module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 구독정보, 끝난정보인가, 구독끝났나, 보드사용률찾기, 보드줄찾기 };
 
 if (require.main === module) {
   const 명령 = process.argv[2];

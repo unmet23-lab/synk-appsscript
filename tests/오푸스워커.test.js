@@ -160,6 +160,14 @@ function 돌리기(판값, { 계획, email = 'base@example.com', 지시문 = '�
 const 두계정 = () => ({ rows: [줄('claude-aaa', 'aaa@example.com', 10), 줄('claude-bbb', 'bbb@example.com', 20)], 폴더들: ['claude-aaa', 'claude-bbb'] });
 const 소진창 = () => ({ utilization: 100, resets_at: new Date(Date.now() + 86400000).toISOString() });
 
+test('구독 정보가 끝남(billingType none)이어도 워커는 0토큰 점검으로 스스로 가른다 — 다시 구독한 계정이 저절로 돌아온다(12-19)', t => {
+  const 판값 = 판(t, 두계정());
+  fs.writeFileSync(path.join(판값.subs, 'accounts', 'claude-aaa', '.claude.json'), JSON.stringify({ oauthAccount: { billingType: 'none', profileFetchedAt: Date.now() } }));
+  const r = 돌리기(판값, { 계획: {} });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /답:claude-aaa/);
+});
+
 test('첫 계정이 도구 호출 없이 한도면 둘째 계정이 같은 지시문으로 성공한다 · API 키는 넘기지 않는다', t => {
   const 판값 = 판(t, 두계정());
   // 기본 로그인은 보드에 없는 email → 사용률 모름(50)이라 aaa(10) → bbb(20) → 기본 순서

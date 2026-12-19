@@ -256,6 +256,7 @@ function 클로드모으기({ 구독폴더, 임대DB, now, 기본로그인 = nul
   if (임대DB && 임대읽음) { try { 격리중열쇠 = 계정임대.활성격리열쇠들(임대DB, { 지금: new Date(now) }); } catch { 격리중열쇠 = new Set(); } }
 
   // ── 후보(클로드구독계정조회와 같은 범위) ──
+  const { 구독정보, 끝난정보인가 } = require('./lib/클로드구독계정.js');
   const 계정폴더 = 구독폴더 ? path.join(구독폴더, 'accounts') : null;
   const 본자리 = new Set();
   const 후보들 = [];
@@ -269,7 +270,7 @@ function 클로드모으기({ 구독폴더, 임대DB, now, 기본로그인 = nul
     const 줄 = email ? (줄들꺼내기(보드.값) || []).find(r => r && r.service === 'claude' && typeof r.email === 'string' && r.email.trim().toLowerCase() === email && r.state !== 'needs-login') : null;
     const 기본시각 = { 보드파일ms, 로그인파일ms: 로그인파일ms(기본로그인, { 옆도: true }) };
     const 불일치 = Boolean(줄) && !줄로그인일치(줄, 신원, 기본시각);
-    기본후보 = { 줄: 불일치 ? null : 줄 || null, 별칭: '기본', 열쇠, 근거: Boolean(줄) && !불일치, 기본: true, 신원, 재로그인불일치: 불일치, 시각: 기본시각 };
+    기본후보 = { 줄: 불일치 ? null : 줄 || null, 별칭: '기본', 열쇠, 근거: Boolean(줄) && !불일치, 기본: true, 신원, 구독: 구독정보([path.join(기본로그인, '.claude.json'), path.join(path.dirname(기본로그인), '.claude.json')], 신원), 재로그인불일치: 불일치, 시각: 기본시각 };
   }
   const 보드계정 = [];
   for (const r of 줄들 || []) {
@@ -285,7 +286,7 @@ function 클로드모으기({ 구독폴더, 임대DB, now, 기본로그인 = nul
     // 그 폴더의 지금 로그인이 보드 줄과 다른 실계정이면(재로그인) 그 줄의 소진 숫자는 이 폴더의 근거가 아니다 — 미확인(재로그인 불일치 · fail-open).
     const 신원 = 로그인신원(dir);
     const 불일치 = !줄로그인일치(r, 신원, { 보드파일ms, 로그인파일ms: 로그인파일ms(dir) });
-    보드계정.push({ 줄: 불일치 ? null : r, 별칭: 별칭화(앞별칭(r.email), r.folder) || 별칭화(r.folder), 열쇠, 근거: !불일치, 신원: 신원 || { email: typeof r.email === 'string' ? r.email.trim().toLowerCase() : null, orgId: 줄조직(r) }, 재로그인불일치: 불일치 });
+    보드계정.push({ 줄: 불일치 ? null : r, 별칭: 별칭화(앞별칭(r.email), r.folder) || 별칭화(r.folder), 열쇠, 근거: !불일치, 신원: 신원 || { email: typeof r.email === 'string' ? r.email.trim().toLowerCase() : null, orgId: 줄조직(r) }, 구독: 구독정보([path.join(dir, '.claude.json')]), 재로그인불일치: 불일치 });
   }
   // 보드에 어떤 줄로든 올라간 폴더는 「보드에 없는 폴더」로 다시 줍지 않는다(계정 모으기와 같다).
   const 보드폴더 = new Set((줄들꺼내기(보드.값) || []).filter(r => r && typeof r.folder === 'string').map(r => r.folder.toLowerCase()));
@@ -298,7 +299,7 @@ function 클로드모으기({ 구독폴더, 임대DB, now, 기본로그인 = nul
     const 열쇠 = 계정임대.경로정규화(dir);
     if (본자리.has(열쇠)) continue;
     본자리.add(열쇠);
-    보드계정.push({ 줄: null, 별칭: 별칭화(n), 열쇠, 근거: false, 신원: 로그인신원(dir) });
+    보드계정.push({ 줄: null, 별칭: 별칭화(n), 열쇠, 근거: false, 신원: 로그인신원(dir), 구독: 구독정보([path.join(dir, '.claude.json')]) });
   }
   if (기본후보) 후보들.push(기본후보);
   후보들.push(...보드계정);
@@ -315,9 +316,11 @@ function 클로드모으기({ 구독폴더, 임대DB, now, 기본로그인 = nul
     if (무리.length < 2) continue;
     const 대표 = 무리.find(c => c.근거) || 무리[0];
     대표.같은열쇠들 = 무리.map(c => c.열쇠);
+    대표.구독 = 무리.map(c => c.구독).filter(Boolean).sort((a, b) => b.때 - a.때)[0] || null; // 어느 폴더든 가장 새로 적힌 구독 정보로 본다
     for (const c of 무리) if (c !== 대표) { c.중복 = true; 중복제외수 += 1; }
   }
-  const 실후보들 = 후보들.filter(c => !c.중복);
+  // 구독이 끝난 계정은 검수 목록(클로드구독계정조회)과 같게 세지 않는다 — 옛 100%가 초기화 시각을 지나 「여유 0%」로 읽히던 것을 막는다(12-19)
+  const 실후보들 = 후보들.filter(c => !c.중복 && !끝난정보인가(c.구독, now));
 
   const 계정들 = 실후보들.map(c => {
     const r = c.줄;

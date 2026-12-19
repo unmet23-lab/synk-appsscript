@@ -447,7 +447,7 @@ function 중복열쇠({ email, orgId, orgName }) {
 }
 
 function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd() } = {}) {
-  const { 계정들, 사유: 후보사유 } = 클로드구독계정조회({ env, now });
+  const { 계정들, 사유: 후보사유 } = 클로드구독계정조회({ env, now, 끝난것도: true });
   const 인증들 = 계정들.map(a => 인증확인(a, env, { cwd }));
   // 후보 폴더의 지금 로그인 — email로 보드 줄을 다시 찾을 때, 다른 후보 폴더의 줄은 그 폴더가 지금도 같은 email · 같은 조직일 때만 쓴다.
   const 폴더인증 = new Map();

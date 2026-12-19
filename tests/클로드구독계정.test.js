@@ -58,6 +58,56 @@ test('SYNK_CLAUDE_NO_ROTATE=1이면 다른 계정을 붙이지 않는다', t => 
   assert.equal(목록.length, 1); assert.equal(목록[0].이름, 'claude-aaa');
 });
 
+test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보여도, 기본 로그인이어도 뺀다 · 끝난것도면 그대로 돌려준다(12-19)', t => {
+  const 뿌리 = 구독폴더(t, [
+    줄('claude-aaa', 'aaa@example.com', { live: { weekly: { usedPercent: 100, resetsAt: 지금 - 1000 } } }), // 끝난 계정 — 옛 100%가 풀린 것처럼 보인다
+    줄('claude-bbb', 'bbb@example.com', { live: { weekly: { usedPercent: 60, resetsAt: 지금 + 1000 } } }),
+    줄('claude-ccc', 'ccc@example.com', { live: { weekly: { usedPercent: 70, resetsAt: 지금 + 1000 } } }),
+  ], ['claude-aaa', 'claude-bbb', 'claude-ccc']);
+  const 홈 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-claude-home-'));
+  t.after(() => fs.rmSync(홈, { recursive: true, force: true }));
+  const 자리 = n => path.join(뿌리, 'accounts', n);
+  const 날 = 24 * 3600e3;
+  const 적기 = (dir, 종류, 때 = 지금 - 3600e3) => fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ oauthAccount: { billingType: 종류, profileFetchedAt: 때 } }));
+  const 이름들 = (덧 = {}) => 구독.클로드구독계정조회({ subsDir: 뿌리, env: {}, now: 지금, 홈, ...덧 }).계정들.map(a => a.이름);
+
+  적기(자리('claude-aaa'), 'none');
+  적기(자리('claude-bbb'), 'stripe_subscription');
+  fs.writeFileSync(path.join(자리('claude-ccc'), '.claude.json'), '{ 깨짐'); // 못 읽으면 모르는 것이라 빼지 않는다
+  assert.equal(구독.구독끝났나(자리('claude-aaa'), { now: 지금 }), true);
+  assert.equal(구독.구독끝났나(자리('claude-bbb'), { now: 지금 }), false);
+  assert.equal(구독.구독끝났나(자리('claude-ccc'), { now: 지금 }), false);
+  assert.deepEqual(이름들(), ['기본', 'bbb', 'ccc']);
+  assert.deepEqual(이름들({ 끝난것도: true }), ['기본', 'aaa', 'bbb', 'ccc']);
+
+  // 「끝남」이 이틀 넘게 낡았거나 앞날로 적혔거나 적힌 때를 모르면 믿지 않는다 — 그사이 다시 구독한 계정이 영영 빠지지 않게 한 번 부르고, 그때 CLI가 새로 적는다
+  적기(자리('claude-aaa'), 'none', 지금 - 2 * 날 + 1000);
+  assert.deepEqual(이름들(), ['기본', 'bbb', 'ccc']);
+  for (const 때 of [지금 - 2 * 날, 지금 + 날, null]) {
+    적기(자리('claude-aaa'), 'none', 때);
+    assert.deepEqual(이름들(), ['기본', 'aaa', 'bbb', 'ccc'], String(때));
+  }
+  적기(자리('claude-aaa'), 'none');
+
+  // 기본 로그인은 ~/.claude.json과 ~/.claude/.claude.json 가운데 새로 적힌 쪽을 본다
+  적기(홈, 'none');
+  assert.deepEqual(이름들(), ['bbb', 'ccc']);
+  fs.mkdirSync(path.join(홈, '.claude'));
+  적기(path.join(홈, '.claude'), 'stripe_subscription', 지금 - 60e3);
+  assert.deepEqual(이름들(), ['기본', 'bbb', 'ccc']);
+  적기(path.join(홈, '.claude'), 'stripe_subscription', 지금 - 날);
+  assert.deepEqual(이름들(), ['bbb', 'ccc']);
+  assert.equal(구독.구독끝났나(null), false, '시험 안에서는 홈을 주지 않으면 실제 파일을 읽지 않는다');
+  // 지정한 폴더(CLAUDE_CONFIG_DIR)도 끝났으면 뺀다
+  assert.deepEqual(이름들({ env: { CLAUDE_CONFIG_DIR: 자리('claude-aaa') } }), ['bbb', 'ccc']);
+  // 다시 구독해 정보가 새로 적히면 돌아온다
+  적기(자리('claude-aaa'), 'stripe_subscription');
+  assert.deepEqual(이름들(), ['aaa', 'bbb', 'ccc']);
+  // 모두 끝났으면 맨 앞 하나를 돌려줘 실제 오류가 보이게 한다
+  for (const n of ['claude-aaa', 'claude-bbb', 'claude-ccc']) 적기(자리(n), 'none');
+  assert.deepEqual(구독.클로드구독계정조회({ subsDir: 뿌리, env: {}, now: 지금, 홈 }), { 계정들: [{ 이름: '기본', configDir: null, 사용률: null }], 전체확인됨: true, 사유: null });
+});
+
 test('시험 중(NODE_TEST_CONTEXT)에는 실제 AppData 구독 폴더를 읽지 않는다 · 폴더가 없으면 기본 하나', t => {
   const 가짜앱데이터 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-appdata-'));
   t.after(() => fs.rmSync(가짜앱데이터, { recursive: true, force: true }));

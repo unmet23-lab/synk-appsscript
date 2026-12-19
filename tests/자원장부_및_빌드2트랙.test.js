@@ -604,6 +604,49 @@ test('자원장부 · r2 P1-12 · 같은 (email, 조직) 실계정의 중복 폴
   assert.equal(판.모으기().claude.등록계정수, 3);
 });
 
+test('자원장부 · 구독이 끝난 계정(billingType none)은 후보로 세지 않는다 — 옛 100%가 초기화를 지나 여유로 읽히지 않는다(12-19)', t => {
+  const 끝난줄 = 클로드줄('claude-aaa', { 주간: 100, fable: 100, fable초기화: Date.now() - 1000 });
+  끝난줄.live.weekly.resetsAt = Date.now() - 1000;
+  const 판 = 장부판(t, { rows: [끝난줄, 클로드줄('claude-bbb', { 주간: 100, fable: 95 })] });
+  const 로그인 = (폴더, 종류, { 때 = Date.now() - 3600e3, 메일 = `${폴더.replace('claude-', '')}@example.com`, 조직 } = {}) =>
+    fs.writeFileSync(path.join(판.subs, 'accounts', 폴더, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 메일, organizationUuid: 조직, billingType: 종류, profileFetchedAt: 때 } }));
+  로그인('claude-aaa', 'stripe_subscription'); 로그인('claude-bbb', 'stripe_subscription');
+  const 앞 = new Date(Date.now() - 60_000);
+  for (const n of ['claude-aaa', 'claude-bbb']) fs.utimesSync(path.join(판.subs, 'accounts', n, '.claude.json'), 앞, 앞);
+  let c = 판.모으기().claude;
+  assert.deepEqual([c.등록계정수, c.가용계정수, c.fable.대표사용률], [2, 1, 0], '구독 중이면 초기화가 지난 계정이 여유 계정이다');
+  로그인('claude-aaa', 'none');
+  fs.utimesSync(path.join(판.subs, 'accounts', 'claude-aaa', '.claude.json'), 앞, 앞);
+  c = 판.모으기().claude;
+  assert.deepEqual([c.등록계정수, c.가용계정수, c.fable.대표사용률], [1, 0, null]);
+  assert.ok(!c.계정들.some(a => a.별칭 === 'aaa'));
+  // 이메일이 없는 정보도 검수 목록과 같게 끝난 것으로 본다 · 이틀 넘게 낡은 「끝남」은 믿지 않는다
+  로그인('claude-aaa', 'none', { 메일: null });
+  assert.equal(판.모으기().claude.등록계정수, 1);
+  로그인('claude-aaa', 'none', { 때: Date.now() - 3 * 24 * 3600e3 });
+  assert.equal(판.모으기().claude.등록계정수, 2);
+  // 같은 실계정이 두 폴더에 있으면 어느 폴더든 가장 새로 적힌 정보로 본다(대표 폴더의 옛 「끝남」이 다시 구독한 계정을 지우지 않고, 옛 「구독 중」이 끝난 계정을 살리지 않는다)
+  fs.mkdirSync(path.join(판.subs, 'accounts', 'claude-aa2'));
+  const 둘 = (대표, 옆) => {
+    로그인('claude-aaa', 대표[0], { 때: Date.now() - 대표[1] * 3600e3, 조직: 'org-a' });
+    로그인('claude-aa2', 옆[0], { 때: Date.now() - 옆[1] * 3600e3, 메일: 'aaa@example.com', 조직: 'org-a' });
+    return 판.모으기().claude.등록계정수;
+  };
+  assert.equal(둘(['none', 20], ['stripe_subscription', 1]), 2);
+  assert.equal(둘(['stripe_subscription', 20], ['none', 1]), 1);
+  // 기본 로그인의 두 파일에 서로 다른 계정이 적혀 있으면 지금 계정(aaa)의 정보만 본다 — 다른 계정의 새 「끝남」이 살아 있는 계정을 지우지 않는다
+  assert.equal(둘(['stripe_subscription', 2], ['stripe_subscription', 2]), 2);
+  const 기본로그인 = path.join(판.뿌리, '.claude');
+  fs.mkdirSync(기본로그인);
+  fs.writeFileSync(path.join(기본로그인, '.credentials.json'), '{}');
+  const 기본적기 = (파일, 메일, 종류, 시간) => fs.writeFileSync(파일, JSON.stringify({ oauthAccount: { emailAddress: 메일, organizationUuid: 메일 === 'aaa@example.com' ? 'org-a' : 'org-z', billingType: 종류, profileFetchedAt: Date.now() - 시간 * 3600e3 } }));
+  기본적기(path.join(기본로그인, '.claude.json'), 'aaa@example.com', 'stripe_subscription', 3);
+  기본적기(path.join(판.뿌리, '.claude.json'), 'zzz@example.com', 'none', 1);
+  assert.equal(판.모으기({ 기본로그인 }).claude.등록계정수, 2);
+  기본적기(path.join(판.뿌리, '.claude.json'), 'aaa@example.com', 'none', 1);
+  assert.equal(판.모으기({ 기본로그인 }).claude.등록계정수, 1, '같은 계정이면 새로 적힌 「끝남」을 따른다');
+});
+
 test('자원장부 · 모든 실제 후보가 신선한 보드에서 100%이고 미래 초기화가 확인될 때만 build_pause(verified) · 임대 중 · 그룹 만석은 참고만', t => {
   const 판 = 장부판(t, { rows: [클로드줄('claude-aaa', { 주간: 100 }), 클로드줄('claude-bbb', { 세션: 100 })] });
   let r = 판.모으기();
