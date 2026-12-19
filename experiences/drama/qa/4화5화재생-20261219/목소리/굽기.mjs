@@ -29,7 +29,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { recordings as 사화줄 } from '../../../pilot/story/recordings-ep04.mjs';
-import { recordings as 오화줄 } from '../../../pilot/story/recordings-ep05.mjs';
+import { recordings as 오화줄 } from '../../../pilot/_src/recordings-ep05.mjs';
 import { 배역, 후보, 읽기글, 대화설정, 한줄설정, 이어읽기, 한줄씩, 굽는글, 줄맞추기, 부름단위 } from './배역.mjs';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));

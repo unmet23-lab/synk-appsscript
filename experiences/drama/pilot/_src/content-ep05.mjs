@@ -6,7 +6,7 @@
 //   대사, 영어 뜻, 능력, 판정 명세   대본에서 온다. 여기서 다시 적지 않는다
 //   방 학생 줄의 칸마다 대사          말하기 서버의 대사 은행과 같은 셈(판정기의 칸 펼치기 expandCallCell)으로 대본에서 편다
 //   몽골어                        content-ep05-mn.mjs의 [한국어, 몽골어] 짝. 한국어가 지금 글과 다르거나, 짝이 없거나, 남으면 던진다
-//   소리 이름                      story/recordings-ep05.mjs의 목록(파일 이름과 글이 거기서 정해진다)
+//   소리 이름                      _src/recordings-ep05.mjs의 목록(파일 이름과 글이 거기서 정해진다)
 //   여기서 정하는 것                장면 이름과 곳, 지문을 줄인 화면 자막, 빈칸, 되묻는 사람, 사진 자리, 처음 보는 대사의 상황 글, 카드 줄의 이름표
 //
 // 대본 그대로 쓰지 않는 자리(장의 「정해진 결정과 어긋나는 곳」 3번): 놀이 둘(입장 검사, 말의 리듬), 숨은것(지난 축제 포스터), 엄마 쪽지, 대본 리딩,
@@ -19,7 +19,7 @@ import { dramaReviewRows, dramaSpecOf } from '../../../../tools/lib/drama-spec-r
 import { CALL_CELLS, callCellId, expandCallCell } from '../../../../tools/lib/드라마판정.mjs';
 import { COACH_VOICE } from '../content.mjs';
 import { EP05_MN } from '../content-ep05-mn.mjs';
-import { BRIDGE_OF, CHOICE_KEYS, cellKey, DREAM_OF, REUSED_REASKS, REVIEW_SCENE, TEXT_ONLY_REASK_ROLES, recordings, shownLines } from '../story/recordings-ep05.mjs';
+import { BRIDGE_OF, CHOICE_KEYS, cellKey, DREAM_OF, REUSED_REASKS, REVIEW_SCENE, TEXT_ONLY_REASK_ROLES, recordings, shownLines } from './recordings-ep05.mjs';
 
 export const EPISODE_ID = 's1e05';
 /** 목표 줄(장의 「5화가 흐르는 차례」): 막힌 줄이 없을 때 마지막 장면에서 다시 하는 줄. 잘못 안 것을 말하는 문형이 이 화의 카드 첫 줄이다. */

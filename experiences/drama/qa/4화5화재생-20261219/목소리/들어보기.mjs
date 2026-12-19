@@ -16,7 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { recordings as 사화줄 } from '../../../pilot/story/recordings-ep04.mjs';
-import { recordings as 오화줄 } from '../../../pilot/story/recordings-ep05.mjs';
+import { recordings as 오화줄 } from '../../../pilot/_src/recordings-ep05.mjs';
 import { 배역, 후보 } from './배역.mjs';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
