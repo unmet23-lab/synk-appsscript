@@ -72,6 +72,9 @@
     "NP": {
       "facebook": "게시/판본/NP/원고_facebook.json",
       "youtube": "게시/판본/NP/원고_youtube.json"
+    },
+    "RU": {
+      "rutube": "게시/판본/RU/원고_rutube.json"
     }
   },
   "인사": {
