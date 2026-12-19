@@ -493,7 +493,8 @@ export function 막힘증거(누구, raw, usage = null, extra = null) {
     // agy는 그 계정의 5시간이나 주간 몫이 바닥나면 「agy 상태 ERROR: Individual quota reached. … Resets in 58m12s.」로 끝낸다(12-16 실측).
     // 「quota … exceeded/exhausted」 꼴이 아니라 놓쳐 카본이 「실패」로 적혔다 — agy의 그 문구만 더하고 낱말 quota 하나로 넓히지 않는다.
     : /(?:^Carbon quota — |RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|quota.*(?:exceeded|exhausted)|Individual quota reached|limit remaining 0|429.*(?:quota|rate))/i;
-  const login = /(?:not logged in|login required|please run.*login|authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|oauth|access|refresh|session) token)|OAuth.*expired|Claude login 필요|로그인이 필요)/i;
+  // 「OAuth authentication is currently not allowed for this organization」은 구독이 끝났거나 조직이 그 로그인을 막은 계정의 문장이다 — 그 계정만의 일이라 로그인과 같게 다음 계정으로 넘긴다(12-19)
+  const login = /(?:not logged in|login required|please run.*login|authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|oauth|access|refresh|session) token)|OAuth.*expired|OAuth authentication is (?:currently )?not allowed|Claude login 필요|로그인이 필요)/i;
   return quota.test(text) || login.test(text) ? { 종류: quota.test(text) ? '한도' : '로그인', 도구, 원문: text } : null;
 }
 /** 다시 검수(고친 diff만) 증명 — 앞 고리 후보 해시·지금 후보 해시·diff 해시·대상 지적·묶음 입력 SHA를 한 해시에 묶는다. */

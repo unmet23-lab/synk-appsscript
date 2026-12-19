@@ -2132,6 +2132,7 @@ test('판 9 Gemini 작성 정책: 필수 GPT+Claude · 카본 금지 · 화면/�
   assert.throws(() => api.CLAUDE검수설정('high', 'claude-sonnet-4-5'), /가운데 하나만 허용/);
   assert.equal(증명.막힘증거('Claude', 'Claude 한도(quota) — hit your usage limit')?.도구, 'claude');
   assert.equal(증명.막힘증거('Claude', 'Claude login 필요 — long prefix')?.종류, '로그인');
+  assert.equal(증명.막힘증거('Claude', 'claude -p 실패(종료 1) — API Error: 403 OAuth authentication is currently not allowed for this organization.')?.종류, '로그인', '구독이 끝난 계정의 문장은 다음 계정으로 넘긴다(12-19)');
   assert.equal(증명.막힘증거('GPT', 'Invalid token in JSON configuration'), null, 'JSON 파싱 오류는 로그인 막힘으로 오탐하지 않는다(GA3)');
 
   const cliTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-fake-claude-'));
