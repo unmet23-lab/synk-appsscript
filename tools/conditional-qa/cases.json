@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 474,
+  "expectedCount": 475,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3796,6 +3796,14 @@
       "name": "앱 안 실전 모의: 아홉 기기(320 · 390 · 1440 × 한 · 영 · 몽)가 학교 화면에서 연 시트로 한 회씩 끝내면 계정에 줄이 쌓이고, 다음 단추는 4급 문제로, 새 기기는 결과 보기로 연다(리허설 · 실제 브라우저)",
       "group": "SYNK-talk 및 로컬 WORLD 연동 자료",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S475",
+      "file": "tests/GitHub백업.test.cjs",
+      "name": "예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]
