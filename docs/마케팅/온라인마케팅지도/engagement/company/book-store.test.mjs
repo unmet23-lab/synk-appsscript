@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
+import { get as httpGet } from 'node:http';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join, basename } from 'node:path';
 import { createHmac, randomBytes, createHash } from 'node:crypto';
@@ -826,6 +828,21 @@ test('[A1] 파일 경로가 없거나 파일이 없으면 ready:false이고 down
   assert.ok(unset.downloadedAt());
 });
 
+// 중간에 끊는 요청은 별도 소켓에서 첫 바이트만 읽는다. fetch의 취소 처리와 연결 풀에 의존하지 않는다.
+async function interruptPdf(fixture, whilePaused) {
+  const req = httpGet(fixture.base + `/api/store/downloads/pdf?token=${encodeURIComponent(fixture.pdf)}`, { agent: false });
+  try {
+    const [res] = await once(req, 'response');
+    assert.equal(res.statusCode, 200);
+    if (!res.readableLength) await once(res, 'readable');
+    assert.equal(res.read(1)?.length, 1);
+    assert.equal(res.complete, false);
+    if (whilePaused) await whilePaused();
+  } finally {
+    req.destroy();
+  }
+}
+
 test('[A5] 파일 열기 실패는 200 전에 503, 받는 중 끊기면 파일 스트림을 닫는다', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'synk-book-file-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -842,13 +859,7 @@ test('[A5] 파일 열기 실패는 200 전에 503, 받는 중 끊기면 파일 �
   assert.equal(fixture.downloadedAt(), undefined);
   // 실제 파일로 받다가 끊는다
   fs.createReadStream = (...args) => { const stream = original(...args); opened.push(stream); return stream; };
-  const controller = new AbortController();
-  const response = await fetch(fixture.base + `/api/store/downloads/pdf?token=${encodeURIComponent(fixture.pdf)}`, { signal: controller.signal });
-  assert.equal(response.status, 200);
-  const reader = response.body.getReader();
-  await reader.read();
-  controller.abort();
-  await reader.cancel().catch(() => {});
+  await interruptPdf(fixture);
   for (let i = 0; i < 100 && !opened[0]?.destroyed; i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(opened.length, 1);
   assert.equal(opened[0].destroyed, true);
@@ -1410,16 +1421,11 @@ test('[GA5-ABORT-0B] 파일을 열기 전 끊긴 내려받기는 downloadedAt을
 
   // (c) 큰 파일을 받는 중에는 환불하지 않는다. 끊기면 기록 없이 풀리고 그 뒤 환불된다
   const busy = await downloadFixture(t, big);
-  const stop = new AbortController();
-  const response = await fetch(busy.base + `/api/store/downloads/pdf?token=${encodeURIComponent(busy.pdf)}`, { signal: stop.signal });
-  assert.equal(response.status, 200);
-  const reader = response.body.getReader();
-  await reader.read();
   const refund = () => busy.call('POST', `/api/admin/book-orders/${busy.id}/refund`, { json: {}, headers: busy.adminHeaders });
-  const blocked = await refund();
-  assert.deepEqual([blocked.status, blocked.data.error.code, blocked.data.error.retryable], [409, 'DOWNLOAD_IN_PROGRESS', true]);
-  stop.abort();
-  await reader.cancel().catch(() => {});
+  await interruptPdf(busy, async () => {
+    const blocked = await refund();
+    assert.deepEqual([blocked.status, blocked.data.error.code, blocked.data.error.retryable], [409, 'DOWNLOAD_IN_PROGRESS', true]);
+  });
   let refunded;
   await waitFor(async () => { refunded = await refund(); return refunded.status !== 409; }, '전송 잠금 해제');
   assert.deepEqual([refunded.status, refunded.data.order.status, refunded.data.canRefund], [200, 'REFUNDED', true]);
