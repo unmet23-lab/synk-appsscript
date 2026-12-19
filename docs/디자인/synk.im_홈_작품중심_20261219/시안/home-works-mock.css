@@ -1,0 +1,103 @@
+/* 홈 작품 중심 시안(2026-12-19). home.css 위에 얹는다. 색, 글꼴, 헤어라인은 lando.css 값을 그대로 쓴다.
+   1. 사업부 관문: 문장과 단추를 빼고 두 사진이 화면 높이를 채운다.
+   2. 작품: 가로 한 편은 화면 전체, 세로 세 편은 나란히 화면 폭을 채운다(Preymaker, The Line).
+   3. 수상: 상 이름이 가장 크고 나머지는 물러선다.
+   4. 바닥: 문의 한 줄이 화면을 닫는다(Wolverine Worldwide). */
+:root{color-scheme:only light}
+
+/* ───────── 1. 관문 ───────── */
+/* 두 사진을 키우고, 몽글은 두 눈이, 솔리오는 구 전체가 칸 안에 들게 자리를 맞춘다 */
+@media (min-width:1181px){
+  .gate .doors{grid-template-columns:24.5vw minmax(0,1fr) 24.5vw;height:min(80vh,760px);min-height:640px}
+  .gate .doors .side.l img{object-position:59.5% 50%}
+  .gate .doors .side.r img{object-position:63% 50%}
+  .gate .doors .stack .big{font-size:clamp(40px,3.7vw,64px)}
+}
+.gate .doors{border-top:0}
+/* 두 사업부의 줄과 단추 높이를 서로 맞춘다 */
+@media (min-width:861px){
+  .gate .doors .mid{grid-template-rows:repeat(5,auto)}
+  .gate .doors .stack{display:grid;grid-row:1 / -1;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:0}
+  .gate .doors .stack.ent{justify-items:end}
+  .gate .doors .stack.shift{justify-items:start}
+  .gate .doors .ways{display:grid;grid-row:2 / 5;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);row-gap:0}
+}
+
+/* ───────── 2. 작품 ───────── */
+.wk{background:#0b0b0b;color:#fff}
+.wkf{position:relative;display:block;overflow:hidden;background:#0b0b0b;color:#fff;isolation:isolate}
+.wkf img,.wkf video{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:var(--pos,50% 50%)}
+.wkf video{opacity:0;transition:opacity .35s var(--ease)}
+.wkf.on video{opacity:1}
+.wkf::after{content:"";position:absolute;inset:auto 0 0;height:min(46%,340px);z-index:1;pointer-events:none;background:linear-gradient(to top,rgba(8,8,8,.74) 0,rgba(8,8,8,.42) 42%,rgba(8,8,8,0) 100%)}
+.wkf-name{position:absolute;left:clamp(20px,2.1vw,32px);right:clamp(20px,2.1vw,32px);bottom:clamp(22px,2.2vw,34px);z-index:2;font-family:var(--kr)}
+.wkf-name b{display:block;font-size:clamp(28px,3vw,46px);font-weight:700;line-height:1.1;letter-spacing:-.05em}
+.wkf-name b[lang=en]{font-family:var(--mix);font-weight:800;letter-spacing:-.045em}
+.wkf-play{display:inline-block;width:.42em;height:.47em;margin-left:.36em;vertical-align:.1em;fill:currentColor}
+.wkf-name span{display:block;margin-top:clamp(8px,.7vw,12px);font-size:clamp(14px,1.1vw,17px);font-weight:500;line-height:1.4;letter-spacing:-.02em;color:rgba(255,255,255,.9);text-wrap:balance}
+.wkf:focus-visible{outline:none}
+.wkf:focus-visible::before{content:"";position:absolute;inset:8px;z-index:3;border:2px solid #fff;border-radius:2px}
+.wkf--wide{height:min(56.25vw,100vh)}
+.wkf--wide .wkf-name{left:var(--pad);right:var(--pad);bottom:clamp(32px,3.6vw,56px)}
+.wkf--wide .wkf-name b{font-size:clamp(34px,6vw,96px)}
+.wkf--wide .wkf-name span{font-size:clamp(15px,1.35vw,20px)}
+.wkf-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.wkf-row .wkf{height:min(59.26vw,100vh)}
+@media (hover:hover) and (pointer:fine){
+  .wkf-row .wkf img,.wkf-row .wkf video{transition:opacity .35s var(--ease),filter .35s var(--ease)}
+  .wkf-row:hover .wkf:not(:hover) img{filter:brightness(.62)}
+}
+.wk-lead{position:relative}
+.wk-toggle{position:absolute;right:calc(var(--pad) - 7px);top:clamp(20px,2.2vw,34px);z-index:4;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:999px;color:#fff}
+.wk-toggle[hidden]{display:none}
+.wk-toggle span{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(10,10,10,.5)}
+.wk-toggle svg{display:block;width:12px;height:12px;fill:currentColor}
+.wk-toggle[data-playing="true"] .p,.wk-toggle:not([data-playing="true"]) .s{display:none}
+
+/* ───────── 3. 수상 ───────── */
+.aw .wrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:0 clamp(24px,3vw,48px);align-items:start}
+.aw h2{font-family:var(--kr);font-size:clamp(20px,1.6vw,24px);font-weight:700;line-height:1.35;letter-spacing:-.035em;padding-top:clamp(24px,2.4vw,38px)}
+.aw li{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(0,7.4fr) auto;gap:8px clamp(20px,2.4vw,40px);align-items:baseline;padding:clamp(24px,2.4vw,38px) 0;border-top:1px solid var(--hl-l)}
+.aw li:last-child{border-bottom:1px solid var(--hl-l)}
+.aw strong{font-family:var(--kr);font-size:clamp(24px,2.1vw,32px);font-weight:300;line-height:1.25;letter-spacing:-.05em;white-space:nowrap}
+.aw b{display:block;margin-left:-.28em;font-family:var(--kr);font-size:clamp(26px,2.7vw,42px);font-weight:700;line-height:1.2;letter-spacing:-.05em}
+.aw p{margin-top:6px;font-family:var(--kr);font-size:clamp(15px,1.1vw,17px);font-weight:400;line-height:1.5;letter-spacing:-.02em;color:#555;text-wrap:pretty}
+.aw time{font-family:var(--logo);font-size:14px;font-weight:600;letter-spacing:.02em;color:#6b6b6b;font-variant-numeric:tabular-nums}
+
+/* ───────── 4. 바닥 ───────── */
+.foot--home{padding-top:clamp(88px,10vw,152px)}
+.foot--home .ask{display:block}
+.foot--home .ask strong{display:block;font-size:clamp(36px,6.4vw,96px);font-weight:300;line-height:1.14;letter-spacing:-.055em}
+.foot--home .ask strong a{display:block;width:fit-content;margin:0;font-family:var(--mix);font-weight:700;letter-spacing:-.05em;color:#fff;transition:color .2s}
+.foot--home .ask strong a:hover{color:var(--solio)}
+.foot--home .ask .go{margin-top:clamp(36px,4.4vw,64px)}
+
+/* ───────── 휴대폰 ───────── */
+@media (max-width:860px){
+  /* 작품까지 빨리 닿게 사업부마다 이름과 한 줄만 둔다. 긴 설명은 각 사업부 쪽에 있다 */
+  .gate .doors .team-desc{display:none}
+  /* 모티프는 이름만으로 무엇인지 알 수 없어 설명을 남긴다 */
+  .gate .doors .team[href="/shift/motif/"] .team-desc{display:block}
+  .wk-toggle{right:10px;top:10px}
+  .aw .wrap{display:block}
+  .aw h2{padding:0 0 22px;font-size:20px}
+  .aw li{grid-template-columns:minmax(0,1fr) auto;padding:20px 0 24px}
+  .aw strong{font-size:20px;font-weight:500;letter-spacing:-.035em}
+  .aw b{font-size:min(8vw,34px)}
+  .aw time{grid-column:2;grid-row:1}
+  .aw li>div{grid-column:1 / -1}
+  .foot--home .ask strong{font-size:min(10.6vw,56px)}
+}
+@media (max-width:620px){
+  .wkf--wide{height:min(125vw,100svh)}
+  .wkf--wide img,.wkf--wide video{object-position:62% 50%}
+  .wkf--wide .wkf-name{left:18px;right:18px;bottom:22px}
+  .wkf--wide .wkf-name b{font-size:min(11vw,52px)}
+  .wkf-row{grid-template-columns:minmax(0,1fr)}
+  .wkf-row .wkf{height:min(125vw,100svh)}
+  .wkf-name{left:18px;right:18px;bottom:20px}
+  .wkf-name b{font-size:min(9vw,40px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .wkf video,.wkf-row .wkf img{transition:none}
+}
