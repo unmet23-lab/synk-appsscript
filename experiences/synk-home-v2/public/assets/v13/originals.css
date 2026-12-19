@@ -129,25 +129,21 @@
 :lang(en) main{--kr:var(--mix);font-family:var(--mix)}
 :lang(en) main :is(h1,h2,h3){word-spacing:.05em}
 
-/* 오리지널 캐릭터 단체 사진과 다섯 인물(2026-12-19) */
+/* 오리지널 캐릭터 단체 사진과 여섯 인물(2026-12-19): 넓은 화면은 한 줄, 좁은 화면은 셋씩 두 줄 */
 .dp-artist .d-pals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
 .dp-artist .d-pals img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:4px;background:#e9e9e6}
-.dp-artist .d-five{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:auto}
-.dp-artist .d-five figure:first-child{grid-column:auto;grid-row:auto}
-.dp-artist .d-five figure img,.dp-artist .d-five figure:first-child img{flex:none;height:auto;aspect-ratio:4/5}
-.dp-artist .d-five figcaption,.dp-artist .d-five figure:first-child figcaption{display:block}
-.dp-artist .d-five figcaption,.dp-artist .d-five figure:first-child figcaption{padding:10px 2px 0;line-height:1.4}
-.dp-artist .d-five figcaption b,.dp-artist .d-five figure:first-child figcaption b{display:block;font-size:20px;line-height:1.4;letter-spacing:-.03em}
-.dp-artist .d-five figure:nth-child(1) img{object-position:68% 50%}
-.dp-artist .d-five figure:nth-child(2) img{object-position:67% 50%}
-.dp-artist .d-five figure:nth-child(3) img{object-position:69% 50%}
-.dp-artist .d-five figure:nth-child(5) img{object-position:50% 50%}
+.dp-artist .d-six{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto}
+.dp-artist .d-six figure,.dp-artist .d-six figure:first-child{grid-column:auto;grid-row:auto}
+.dp-artist .d-six figure img,.dp-artist .d-six figure:first-child img{flex:none;height:auto;aspect-ratio:4/5}
+.dp-artist .d-six figcaption,.dp-artist .d-six figure:first-child figcaption{display:block;padding:10px 2px 0;line-height:1.4}
+.dp-artist .d-six figcaption b,.dp-artist .d-six figure:first-child figcaption b{display:block;font-size:20px;line-height:1.4;letter-spacing:-.03em}
+.dp-artist .d-six figure:nth-child(1) img{object-position:68% 50%}
+.dp-artist .d-six figure:nth-child(2) img{object-position:67% 50%}
+.dp-artist .d-six figure:nth-child(3) img{object-position:69% 50%}
+.dp-artist .d-six figure:nth-child(n+4) img{object-position:50% 50%}
+@media (max-width:980px){.dp-artist .d-six{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){
   .dp-artist .d-pals{grid-template-columns:minmax(0,1fr);margin-bottom:8px}
-  .dp-artist .d-five{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .dp-artist .d-five figure,.dp-artist .d-five figure:first-child{grid-column:span 2}
-  .dp-artist .d-five figure:nth-child(n+4){grid-column:span 3}
-  .dp-artist .d-five figure:first-child figcaption{padding-top:8px}
-  .dp-artist .d-five figure:nth-child(n+4) img{aspect-ratio:1/1}
-  .dp-artist .d-five figcaption b,.dp-artist .d-five figure:first-child figcaption b{font-size:17px}
+  .dp-artist .d-six figcaption,.dp-artist .d-six figure:first-child figcaption{padding-top:8px}
+  .dp-artist .d-six figcaption b,.dp-artist .d-six figure:first-child figcaption b{font-size:17px}
 }
