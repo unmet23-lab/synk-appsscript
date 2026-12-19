@@ -120,10 +120,11 @@ test('HTTP the works taken down on 2026-11-26 are not served although the files 
   }
   const {FINISHED_FILMS}=await import('./public/pulse-app/films-view.mjs'),{KINDS,WIN}=await import('./public/pulse-app/request-data.mjs');
   for(const path of [...FINISHED_FILMS.flatMap(film=>[film.poster,film.full.src]),...KINDS.map(kind=>kind.shot),...WIN.flatMap(item=>[item.poster,item.film]),'./assets/request/film-dodam.mp4','./assets/request/w-dodam.webp'].filter(Boolean)){
+    // 내린 작품과의 비교는 파일을 읽지 않는다 — CI에 없는 영상도 이름은 견준다.
+    assert.ok(!DOWN.includes(path.slice(2)),path);
     if(path.endsWith('.mp4')&&process.env.CI)continue;
     const response=await rawGet('/pulse-app/'+path.slice(2),path.endsWith('.mp4')?{Range:'bytes=0-1'}:{});
     assert.equal(response.status,path.endsWith('.mp4')?206:200,path);
-    assert.ok(!DOWN.includes(path.slice(2)),path);
   }
   // 화면 모듈이 내린 작품의 그림 · 영상 주소와 이름을 부르지 않는다(예시 프로젝트 · 옛 체험까지).
   for(const name of ['films-view.mjs','film-home.mjs','request-data.mjs','request-flow.mjs','film-views.mjs','room-view.mjs','hall.mjs','views.mjs','demo.mjs','demo-film.mjs']){
