@@ -977,10 +977,16 @@ test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아
   const 환경 = 임시장환경('2026-12-20T00:00:00.000Z'); // KST 12-20 09:00
   try {
     const sent = [];
-    // 저장소 감시 파일에서 5건(Adobe 12-21 환불 마감 제외)을 골라 다섯 건이 잘리지 않는지 본다
-    const 원본감시 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', '_ops', '만료감시.json'), 'utf8'));
+    // 감시 파일은 때마다 늘고 주니(12-19) 그날의 다섯 줄을 여기 적어 두고 다섯 건이 잘리지 않는지 본다
+    const 다섯 = [
+      ['q121235', 'OpenAI 무료 API 크레딧(168달러)', '2026-12-15'],
+      ['unmet29', 'Claude 무료 API 크레딧(PC 공용 키 하나)', '2026-12-21'],
+      ['hoyoointernational', 'Claude 무료 API 크레딧(200달러) 만료와 Ultra 자동 갱신', '2026-12-22'],
+      ['muse1', 'Muse Code Power Usage 구독', '2026-12-22'],
+      ['lalamerrose', 'OpenAI 무료 API 크레딧(146달러)', '2026-12-25'],
+    ].map(([별칭, 무엇, 만료일]) => ({ 별칭, 무엇, 만료일, 조치: '만료 전 확인' }));
     const 오건감시 = path.join(환경.dir, '만료감시_5건.json');
-    fs.writeFileSync(오건감시, JSON.stringify({ ...원본감시, 항목: 원본감시.항목.filter((x) => !(x.별칭 === 'yuhobuilds' && x.만료일 === '2026-12-21')) }));
+    fs.writeFileSync(오건감시, JSON.stringify({ 항목: 다섯 }));
     const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, openaiBudgetFile: null,
       expiryWatchFile: 오건감시, skipAppAccountCheck: true });
     assert.ok(r.attentionIds.includes('expiry-watch'));
@@ -989,7 +995,7 @@ test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아
     assert.ok(i >= 0, r.text);
     const 설명 = 줄[i + 1];
     assert.match(설명, /lalamerrose [^·]*D-5\(12-25\)$/);
-    for (const 별칭 of ['q121235', 'unmet25', 'hoyoointernational', 'muse1', 'lalamerrose']) assert.ok(설명.includes(별칭), 별칭);
+    for (const 별칭 of ['q121235', 'unmet29', 'hoyoointernational', 'muse1', 'lalamerrose']) assert.ok(설명.includes(별칭), 별칭);
     assert.ok(!설명.endsWith('…'));
   } finally {
     환경.지우기();

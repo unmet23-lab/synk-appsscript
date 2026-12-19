@@ -79,12 +79,20 @@ test('만료임박점검: 파일이 없거나 깨져도 예외 없이 빈 목록
   const 원문 = fs.readFileSync(기본감시파일, 'utf8');
   assert.doesNotMatch(원문, /@|sk-|AIza/);
   const 감시 = JSON.parse(원문);
-  assert.equal(감시.항목.length, 10);
+  // 줄 수는 못 박지 않는다(감시할 날이 생길 때마다 늘고 준다). 대신 줄마다 꼴과 날짜 차례를 본다(12-19)
+  assert.ok(감시.항목.length >= 1);
+  for (const x of 감시.항목) {
+    for (const 칸 of ['별칭', '무엇', '조치']) assert.ok(typeof x[칸] === 'string' && x[칸].trim(), `${x.별칭 || '?'} ${칸}`);
+    assert.match(x.만료일, /^\d{4}-\d{2}-\d{2}$/, x.별칭);
+  }
+  const 날들 = 감시.항목.map((x) => x.만료일);
+  assert.deepEqual(날들, [...날들].sort(), '만료일 차례로 적는다');
   // 12-08 아침이면 12-15 만료(q121235)만 D-7로 잡힌다
   const r = 만료임박점검({ 지금: 아침('2026-12-08'), 오픈AI허용파일: null });
   assert.deepEqual(r.map((x) => `${x.별칭} ${x.표시}`), ['q121235 D-7']);
+  // 12-20 아침에는 12-13부터 12-27까지의 줄이 모두 잡힌다(정리된 줄을 지워도 시험을 고치지 않게 파일에서 센다)
   const 연말 = 만료임박점검({ 지금: 아침('2026-12-20'), 오픈AI허용파일: null });
-  assert.deepEqual(연말.map((x) => x.별칭), ['q121235', 'unmet25', 'yuhobuilds', 'hoyoointernational', 'muse1', 'lalamerrose']);
+  assert.deepEqual(연말.map((x) => x.별칭), 감시.항목.filter((x) => x.만료일 >= '2026-12-13' && x.만료일 <= '2026-12-27').map((x) => x.별칭));
   // Adobe CC 할인 종료 사전 경보: 3주 전 확인(11-15)과 종료일(12-07)이 각각 D-7부터 잡힌다
   const 어도비 = (날) => 만료임박점검({ 지금: 아침(날), 오픈AI허용파일: null }).map((x) => `${x.별칭} ${x.표시} ${x.만료일}`);
   assert.deepEqual(어도비('2027-11-07'), []);
@@ -271,9 +279,21 @@ test('만료임박점검: 허용 파일의 확인유효일수(7~90 정수)를 �
 
 test('만료요약: 2건 이상이면 짧은 꼴(별칭 무엇 표시(MM-DD))로 잇고 다섯 건도 240자 안에 든다(GA10)', () => {
   const { 만료요약 } = require('../tools/lib/만료계정점검.js');
-  const 실제 = 만료임박점검({ 지금: 아침('2026-12-20'), 오픈AI허용파일: null });
+  // 감시 파일은 때마다 늘고 주니(12-19) 그날의 여섯 줄을 여기 적어 둔다
+  const t = 임시자리();
+  const 감시파일 = path.join(t.dir, '감시.json');
+  fs.writeFileSync(감시파일, JSON.stringify([
+    ['q121235', 'OpenAI 무료 API 크레딧(168달러)', '2026-12-15'],
+    ['unmet29', 'Claude 무료 API 크레딧(PC 공용 키 하나)', '2026-12-21'],
+    ['yuhobuilds', 'Adobe CC 모든 앱 100GB 14일 전액 환불 마감', '2026-12-21'],
+    ['hoyoointernational', 'Claude 무료 API 크레딧(200달러) 만료와 Ultra 자동 갱신', '2026-12-22'],
+    ['muse1', 'Muse Code Power Usage 구독', '2026-12-22'],
+    ['lalamerrose', 'OpenAI 무료 API 크레딧(146달러)', '2026-12-25'],
+  ].map(([별칭, 무엇, 만료일]) => ({ 별칭, 무엇, 만료일, 조치: '확인' }))));
+  const 실제 = 만료임박점검({ 지금: 아침('2026-12-20'), 감시파일, 오픈AI허용파일: null });
+  t.지우기();
   assert.equal(실제.length, 6);
-  // 실제 감시 파일 6건은 다섯 건까지 잇고 나머지는 「외 1건」으로 접는다
+  // 여섯 건은 다섯 건까지 잇고 나머지는 「외 1건」으로 접는다
   const 여섯 = 만료요약(실제);
   assert.ok([...여섯].length <= 240, `${[...여섯].length}자: ${여섯}`);
   assert.match(여섯, /muse1 [^·]*D-2\(12-22\) 외 1건$/);
