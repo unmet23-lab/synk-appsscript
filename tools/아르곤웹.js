@@ -1049,7 +1049,8 @@ function 다른자동대기(이름, 폴더 = path.join(path.dirname(차례경로
   } catch { return false; }
 }
 
-// 같은 검수의 세 대화가 모두 10분 이상 걸려 서버 오류로 끝났을 때만 네 번째 중복 시도를 양보한다.
+// 같은 검수의 세 대화가 각각 5분 이상, 합계 25분 이상 걸려 서버 오류로 끝났을 때만 네 번째 시도를 양보한다.
+// 전송부터 오류 확정까지의 구간만 더한다. 순번, 첨부 대기나 계정 교대 시간은 포함하지 않는다.
 // 보낸 표시가 남았거나, 이번 실행 전 기록이거나, 거절/빈 답/시간 초과면 기존 복구 절차를 그대로 둔다.
 function 장기검수오류셋(out, 줄, 시작, 지금 = Date.now()) {
   if (!(시작 > 0 && 시작 <= 지금) || fs.existsSync(표시경로(out)) || fs.existsSync(out)) return false;
@@ -1057,15 +1058,16 @@ function 장기검수오류셋(out, 줄, 시작, 지금 = Date.now()) {
     const 기록 = JSON.parse(fs.readFileSync(풀린표시경로(out), 'utf8'));
     if (!Array.isArray(기록) || 기록.length < 3 || 기록.at(-1).줄 !== 줄) return false;
     const 셋 = 기록.slice(-3);
-    let 이전 = Math.floor(시작 / 1000) * 1000;
+    let 이전 = Math.floor(시작 / 1000) * 1000, 누적 = 0;
     for (const x of 셋) {
       const 보냄 = 보낸때({ 시각: x.시각 }), 끝 = 보낸때({ 시각: x.풀린때 });
       const m = /^Gemini 오류 문구 「(.+)」 — 대화는 끝났고 답이 없다$/.exec(x.까닭);
       if (!m || Gemini오류답(m[1], true) !== '오류' || !/^gemini-[a-z]$/.test(x.줄)
-          || !(보냄 >= 이전 && 끝 <= 지금 && 끝 - 보냄 >= 600_000)) return false;
+          || !(보냄 >= 이전 && 끝 <= 지금 && 끝 - 보냄 >= 5 * 60_000)) return false;
+      누적 += 끝 - 보냄;
       이전 = 끝;
     }
-    return new Set(셋.map(x => x.줄)).size === 3;
+    return 누적 >= 25 * 60_000 && new Set(셋.map(x => x.줄)).size === 3;
   } catch { return false; }
 }
 
@@ -1818,7 +1820,7 @@ async function 돌리기(jobs, o, 처음) {
           && !j.태스크 && 처음 === '보내기' && j.할일 === '보내기' && !j.다시보냄 && r.결과 === 'Gemini 오류'
           && 장기검수오류셋(j.out, 줄, Number(process.env.SYNK_WEB_REVIEW_RETRY_SINCE)) && 다른자동대기(이름);
         if (양보) {
-          r.까닭 += ' (세 계정에서 각각 10분 이상 걸린 서버 오류가 이어져 대기 중인 업무에 네 번째 전송 차례를 양보했다)';
+          r.까닭 += ' (세 계정에서 각각 5분 이상, 합계 25분 이상 걸린 서버 오류가 이어져 대기 중인 업무에 네 번째 전송 차례를 양보했다)';
           console.log(`  ${시각()} ${j.이름}: ${r.까닭}`);
         }
         if (!양보 && !j.태스크 && (r.결과 === '안 보내짐' || r.결과 === 'Gemini 오류') && 처음 !== '읽기' && !j.다시보냄 && !멈춤 && !잃음) {

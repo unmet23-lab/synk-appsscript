@@ -268,9 +268,17 @@ test('세 계정의 장기 서버 오류와 실제 대기 표를 가려낸다', 
   assert.ok(확인(기록));
   assert.ok(!확인(기록.slice(1)));
   assert.ok(!확인(기록, 시작 + 11 * 60_000));
-  for (const 변화 of [{ 줄: 'gemini-a' }, { 까닭: '빈 답' }, { 풀린때: '2026-12-19 01:29:59' }]) {
+  for (const 변화 of [{ 줄: 'gemini-a' }, { 까닭: '빈 답' }, { 풀린때: '2026-12-19 01:24:59' }, { 풀린때: '2026-12-19 01:30:01' }]) {
     assert.ok(!확인([기록[0], { ...기록[1], ...변화 }, 기록[2]]));
   }
+  const 구간 = (초들) => 초들.map((초, i) => ({
+    ...기록[i], 풀린때: new Date(시작 + ((i + 1) * 600 + 초) * 1000).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }),
+  }));
+  assert.ok(확인(구간([300, 600, 600])));
+  assert.ok(!확인(구간([300, 599, 600]))); // 줄을 기다린 시간은 합산하지 않는다
+  assert.ok(!확인(구간([299, 600, 650])));
+  assert.ok(!확인(구간([300, 600, 661]))); // 현재 시각을 넘긴 기록
+  assert.ok(!확인(구간([300, 600, 600]).map((x, i) => i ? x : { ...x, 까닭: 'Gemini 오류 문구 「저는 그런 것을 하도록 프로그램되지 않았습니다」 — 대화는 끝났고 답이 없다' })));
   fs.writeFileSync(웹.표시경로(out), '{}');
   assert.ok(!확인(기록));
   쓰기(dir, '1_나', 'wait=' + process.pid + '\n');
@@ -3160,8 +3168,8 @@ test('큰 검수의 장기 서버 오류 세 번 뒤에 다른 표가 있을 때
     const 때 = 분 => new Date(시작 + 분 * 60_000).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
     process.env.SYNK_WEB_REVIEW_RETRY_SINCE = String(시작);
     쓰기(dir, '장기오류.json', JSON.stringify(['b', 'c', 'a'].map((k, i) => ({
-      줄: 'gemini-' + k, 시각: 때(i * 12), 풀린때: 때(i * 12 + 11),
-      까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다',
+      줄: 'gemini-' + k, 시각: 때(i * 12), 풀린때: 때(i * 12 + [348, 559, 815][i] / 60),
+      까닭: 'Gemini 오류 문구 「' + (i < 2 ? '요청을 처리하는 데 어려움이 있습니다. 대신 다른 것을 도와드릴까요?' : '오류가 발생했습니다.') + '」 — 대화는 끝났고 답이 없다',
     }))));
     if (경쟁) {
       const q = path.join(dir, 'gemini.queue');
