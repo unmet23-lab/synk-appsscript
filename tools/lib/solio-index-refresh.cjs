@@ -65,10 +65,34 @@ function scan(cwd, env = process.env, target = cwd) {
         ...options, cwd, env: { ...env, SYNK_CORTEX_NATIVE: 'require' },
       }));
   }
+  return requirePass(value);
+}
+
+function requirePass(value) {
   assert.ok(value.ok && value.meta.engine === 'rust' && value.scannedSourceFiles > 0 &&
     value.violations.length === 0 && value.code === 0 && value.exitCode === 0);
   delete value.meta;
   return value;
+}
+
+// Run inside the candidate checkout. Share Node startup, never a Rust
+// process, result, or a previous approval of the executable or index.
+function stagedChecks(other, expected, digest) {
+  const check = require('./solio-check.cjs').check;
+  return [ops, path.resolve(other)].map(repoRoot => {
+    const current = pair(ops);
+    assert.equal(current.hash, expected);
+    assert.equal(current.digest, digest);
+    return requirePass(check({ repoRoot, bundlePaths: [], skipSource: false },
+      { ...process.env, SYNK_CORTEX_NATIVE: 'require' }));
+  });
+}
+
+if (require.main === module) {
+  const [mode, other, expected, digest] = process.argv.slice(2);
+  assert.equal(mode, '--verify-staged');
+  assert.ok(path.isAbsolute(other) && process.argv.length === 6);
+  process.stdout.write(JSON.stringify(stagedChecks(other, expected, digest)));
 }
 
 // Match the exact variants Rust can use for the LF operations checkout.
@@ -168,7 +192,43 @@ function queueTimeout(error) {
   return /^\[멈춤\] 관련 시험이 깨졌다\(\?\/\d+ · 관련 시험 준비 실패 \(관련 시험 자리 대기 한도 초과\. 시험을 시작하지 않았다\.\)\) — 아무것도 올리지 않았다\./.test(line);
 }
 
-function refresh(workspace, record, save) {
+// Keep the decision and counts even when a long list of completed files
+// pushes them out of the bounded raw log.
+function publishSummary(stdout) {
+  let report;
+  try { report = JSON.parse(String(stdout)); } catch { return null; }
+  const tests = report?.관련시험?.결과;
+  return { outcome: String(report?.결과 || '').slice(0, 50),
+    reason: String(report?.이유 || '').slice(0, 1000),
+    total: tests?.시험, passed: tests?.통과, failed: tests?.실패수,
+    cancelled: tests?.취소, skipped: tests?.건너뜀, seconds: tests?.초 };
+}
+
+function refusal(error) {
+  if (error.status !== 1 || error.signal || error.code) return {};
+  let report;
+  try { report = JSON.parse(String(error.stdout)); } catch { return {}; }
+  if (report?.결과 !== '멈춤' || typeof report.이유 !== 'string') return {};
+  if (queueTimeout({ status: 1, stdout: '[멈춤] ' + report.이유 })) return { queueTimeout: true };
+  const result = report.관련시험?.결과;
+  const files = result?.미완료PC;
+  const count = result?.못봄;
+  if (!Array.isArray(files) || !files.length || files.length > 100 ||
+      !files.every(f => typeof f === 'string' && f.length && f.length <= 240) ||
+      new Set(files).size !== files.length ||
+      !Number.isSafeInteger(count?.돌던중) || count.돌던중 <= 0 ||
+      !Number.isSafeInteger(count.안돌림) || count.안돌림 < 0 ||
+      count.돌던중 + count.안돌림 < files.length || result.통과함 !== false || result.시간넘김 !== true ||
+      result.면제없음 !== true || result.한도종료 !== true || result.TAP오류 || result.실패수 !== 0 || result.취소 !== 0 ||
+      !Array.isArray(result.실패) || result.실패.length || result.일꾼?.결과 !== '통과' ||
+      result.일꾼?.이PC?.결과 !== '시간 넘김' ||
+      !report.이유.startsWith('관련 시험이 깨졌다(0개 깨짐 · 끝까지 못 봄 · 이 PC에서만 볼 수 있는 파일 ' + files.length +
+        '개를 끝까지 못 봤다(서버도 CI도 못 보는 파일이다 — PC가 덜 바쁠 때 다시 올린다) · 15분 안에 끝나지 않았다 · 끝까지 못 본 파일 ' +
+        (count.돌던중 + count.안돌림) + '개(돌던 중 ' + count.돌던중 + ' · 안 돌림 ' + count.안돌림 + ')) — 아무것도 올리지 않았다.')) return {};
+  return { incompletePC: files };
+}
+
+function refresh(workspace, record, save, pending = []) {
   const root = fs.realpathSync.native(workspace);
   guard(root);
   const stage = path.join(root, '.tmp', 'solio-stage');
@@ -240,8 +300,9 @@ function refresh(workspace, record, save) {
     const staged = pair(root, binDir);
     node(['tools/cortex-native/install.cjs'], env);
     assert.equal(sha256Hex(exportRows(root, staged.bin)), digest);
-    assert.deepEqual(scan(root, env), report);
-    assert.deepEqual(scan(root, env, ops), operatingReport);
+    const reports = JSON.parse(node(['tools/lib/solio-index-refresh.cjs', '--verify-staged',
+      ops, staged.hash, digest], env));
+    assert.deepEqual(reports, [report, operatingReport]);
     assert.equal(sha256Hex(exportRows(ops, staged.bin)), sha256Hex(operating));
     const live = defaultNativeBinDir();
     installExclusive(live, sidecar, staged.refs, digest);
@@ -257,7 +318,10 @@ function refresh(workspace, record, save) {
     assert.equal(sha256Hex(exportRows(root, old.bin)), digest);
     readyToPublish(base, git(root, 'rev-parse', 'HEAD'), advanced, status(), snapshot(root), after);
     validateChange(before, after, digest, artifact);
-    const log = publish(pins, seal, '-m', 'Windows 솔리오 격리 검사 참조표와 실행 파일 지문 갱신');
+    const log = node(['tools/바로올리기.js', pins, seal, '-m',
+      'Windows 솔리오 격리 검사 참조표와 실행 파일 지문 갱신', '--실행', '--json'],
+      { ...process.env, SYNK_SOLIO_PC_ORDER: JSON.stringify(pending) });
+    record.publishSummary = publishSummary(log);
     record.publishLog = log.slice(-1200);
     step('confirm');
     for (const file of [pins, seal]) {
@@ -269,7 +333,10 @@ function refresh(workspace, record, save) {
     assert.deepEqual(scan(ops), operatingReport);
     return { state: 'updated', binary: staged.hash, applied: git(ops, 'rev-parse', 'HEAD') };
   } catch (error) {
-    if (record.step === 'publish' && queueTimeout(error)) record.queueTimeout = true;
+    if (record.step === 'publish') {
+      record.publishSummary = publishSummary(error.stdout);
+      Object.assign(record, refusal(error));
+    }
     record.failure = { step: record.step, message: error.message.slice(-1800),
       stderr: error.stderr?.toString().slice(-1200), stdout: error.stdout?.toString().slice(-1200) };
     throw error;
@@ -279,5 +346,5 @@ function refresh(workspace, record, save) {
   }
 }
 
-module.exports = { queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { publishSummary, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
 

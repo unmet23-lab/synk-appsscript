@@ -233,7 +233,7 @@ test('only the operating checkout can directly scan, with both pins and a mandat
     fs.copyFileSync(path.resolve(__dirname, '..', file), path.join(d, file));
   }
   const bridge = require(path.join(d, 'tools/lib/cortex-native-bridge.cjs'));
-  const { scan } = require(path.join(d, 'tools/lib/solio-index-refresh.cjs'));
+  const { scan, stagedChecks } = require(path.join(d, 'tools/lib/solio-index-refresh.cjs'));
   const binEnv = process.platform === 'win32' ? 'LOCALAPPDATA' : 'SYNK_CORTEX_BIN_DIR';
   const prior = process.env[binEnv];
   t.after(() => { if (prior === undefined) delete process.env[binEnv]; else process.env[binEnv] = prior; });
@@ -268,6 +268,37 @@ test('only the operating checkout can directly scan, with both pins and a mandat
   fs.writeFileSync(refs, 'other');
   assert.throws(() => scan(d));
   assert.equal(calls.length, 2);
+
+  fs.writeFileSync(refs, 'bytes');
+  const target = path.join(d, 'tools');
+  assert.throws(() => stagedChecks(target, 'wrong', hash));
+  assert.throws(() => stagedChecks(target, hash, 'wrong'));
+  assert.equal(stagedChecks(target, hash, hash).length, 2);
+  assert.deepEqual(calls.slice(2).map(x => x.payload.repoRoot), [d, target]);
+  assert.ok(calls.every(x => !x.jsFallback && x.env.SYNK_CORTEX_NATIVE === 'require'));
+  const check = require(path.join(d, 'tools/lib/solio-check.cjs'));
+  const before = check.check;
+  t.mock.method(check, 'check', (...args) => {
+    const result = before(...args);
+    fs.writeFileSync(refs, 'other');
+    return result;
+  });
+  assert.throws(() => stagedChecks(target, hash, hash));
+  assert.equal(calls.length, 5);
+
+  fs.writeFileSync(refs, 'bytes');
+  fs.writeFileSync(path.join(d, 'tools/lib/solio-check.cjs'), `
+    exports.check = (p, env) => {
+      if (env.SYNK_CORTEX_NATIVE !== 'require' || p.skipSource || p.bundlePaths.length) throw Error('unsafe');
+      return { ok: true, code: 0, exitCode: 0, violations: [], scannedSourceFiles: 7,
+        repoRoot: p.repoRoot, meta: { engine: 'rust' } };
+    };`);
+  const verify = pin => execFileSync(process.execPath, ['tools/lib/solio-index-refresh.cjs',
+    '--verify-staged', target, pin, hash], { cwd: d, windowsHide: true, stdio: 'pipe', encoding: 'utf8' });
+  const reports = JSON.parse(verify(hash));
+  assert.deepEqual(reports.map(x => x.repoRoot), [d, target]);
+  assert.ok(reports.every(x => x.ok && !x.meta));
+  assert.throws(() => verify('wrong'));
 });
 
 test('the common scanner rejects malformed frames, empty scans and inconsistent violations', () => {
@@ -282,7 +313,7 @@ test('the common scanner rejects malformed frames, empty scans and inconsistent 
 });
 
 const refusal = '[멈춤] 관련 시험이 깨졌다(?/2122 · 관련 시험 준비 실패 (관련 시험 자리 대기 한도 초과. 시험을 시작하지 않았다.)) — 아무것도 올리지 않았다.';
-test('only the explicit test-slot refusal may restart publication', () => {
+test('test-slot refusal is distinct from an interrupted test', () => {
   assert.equal(queueTimeout({ status: 1, stdout: Buffer.from(refusal + '\r\nlogs') }), true);
   for (const err of [{ status: null }, { status: 2 }, { signal: 'SIGTERM' }, { code: 'ETIMEDOUT' },
       { stdout: 'published\n' + refusal }, { stdout: refusal.replace('?/2122', '1/2122') },
@@ -375,4 +406,98 @@ test('no retry on WAL, timeout, lock error, checkpoint error, a later failure, o
       { failed: null }, { state: 'miss' }, { retryOf: 'previous' }]) {
     assert.deepEqual(retryDelays({ ...blocked, ...change }), []);
   }
+});
+
+test('automatic refresh changes only the order of selected PC files', () => {
+  const { order } = require('../tools/lib/solio-pc-order.cjs');
+  const plan = { 차례: ['a', 'b', 'c', 'd'], 꼭: new Set(['a', 'b', 'c']) };
+  const times = { a: 5, b: 30, c: 7, d: 90 };
+  assert.deepEqual(order(plan, times, '[]'), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(order(plan, times, '["a","a","unknown","d"]'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(order(plan, times, 'bad'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(plan.차례, ['a', 'b', 'c', 'd']);
+});
+
+test('only a clean deadline with explicit refusal and complete rollback allows a fresh run', async t => {
+  const { refusal: classify } = require('../tools/lib/solio-index-refresh.cjs');
+  const files = ['tests/a.mjs', 'tests/b.mjs'];
+  const reason = '관련 시험이 깨졌다(0개 깨짐 · 끝까지 못 봄 · 이 PC에서만 볼 수 있는 파일 2개를 끝까지 못 봤다(서버도 CI도 못 보는 파일이다 — PC가 덜 바쁠 때 다시 올린다) · 15분 안에 끝나지 않았다 · 끝까지 못 본 파일 2개(돌던 중 2 · 안 돌림 0)) — 아무것도 올리지 않았다.';
+  const classifyRun = (changes, outer, err) => classify({ status: 1, stdout: JSON.stringify({
+    결과: '멈춤', 이유: reason, 관련시험: { 결과: { 통과함: false, 시간넘김: true, 면제없음: true, 한도종료: true,
+      실패수: 0, 취소: 0, 실패: [], 못봄: { 돌던중: 2, 안돌림: 0 }, 미완료PC: files,
+      일꾼: { 결과: '통과', 이PC: { 결과: '시간 넘김' } }, ...changes } }, ...outer }), ...err });
+  assert.deepEqual(classifyRun(), { incompletePC: files });
+  // The list contains only mandatory files. The runner counts all files,
+  // including optional checks that had no slot at the deadline.
+  const mixed = reason.replace('못 본 파일 2개(돌던 중 2 · 안 돌림 0)', '못 본 파일 4개(돌던 중 3 · 안 돌림 1)');
+  assert.deepEqual(classifyRun({ 못봄: { 돌던중: 3, 안돌림: 1 } }, { 이유: mixed }), { incompletePC: files });
+  const { publishSummary } = require('../tools/lib/solio-index-refresh.cjs');
+  const log = JSON.stringify({ 결과: '멈춤', 이유: mixed, 관련시험: { 결과: {
+    시험: 200, 실패수: 0, 끝난시험: Array(200).fill('tests/long-item.js') } } });
+  assert.ok(!log.slice(-2400).includes(mixed));
+  assert.equal(publishSummary(log).reason, mixed);
+  assert.equal(publishSummary(log).total, 200);
+  assert.equal(publishSummary('invalid'), null);
+  assert.deepEqual(classifyRun({}, { 이유: refusal.slice(5) }), { queueTimeout: true });
+  for (const c of [{ 실패수: 1 }, { 취소: 1 }, { 실패: [{}] }, { TAP오류: 'tail' }, { 한도종료: false },
+      { 못봄: { 돌던중: 1, 안돌림: 1 } }, { 미완료PC: [] }, { 미완료PC: ['a','a'] },
+      { 면제없음: false }, { 일꾼: { 결과: '깨짐' } }, { 시간넘김: false }]) assert.deepEqual(classifyRun(c), {});
+  for (const c of [{ status: 0 }, { code: 'ETIMEDOUT' }, { stdout: '{' }, { signal: 'SIGTERM' }])
+    assert.deepEqual(classifyRun({}, {}, c), {});
+  assert.deepEqual(classifyRun({}, { 결과: '올림' }), {});
+  assert.deepEqual(classifyRun({}, { 이유: 'unknown' }), {});
+  const first = { id: 'limited', job: 'refresh', step: 'publish', state: 'error', ...classifyRun() };
+  for (const c of [{ retryOf: 'past' }, { recoveryError: 'conflict' }, { step: 'confirm' }])
+    assert.deepEqual(retryDelays({ ...first, ...c }), []);
+  const result = await replay(t, first);
+  assert.deepEqual(result.waits, [1]);
+  assert.deepEqual(result.runs, ['first', 'limited']);
+});
+
+// Exercise the actual server/PC split, ledger parsing and option wiring. Only
+// the two workers are simulated so the test need not wait fifteen minutes.
+test('a clean runner deadline identifies exactly the unfinished PC files', t => {
+  const root = temp(t);
+  const names = ['tests/hermes-synk-validation-data.test.cjs', 'tests/synk-id-provision-guard.test.cjs',
+    'tests/operations-home-automation-browser.test.cjs'];
+  fs.mkdirSync(path.join(root, 'tests'));
+  fs.writeFileSync(path.join(root, 'tests/remote.test.js'), "require('node:test')('done', () => {});");
+  const keys = ['SYNK_SOLIO_PC_ORDER', 'SYNK_희소읽기'];
+  const old = keys.map(k => process.env[k]);
+  const tool = require.resolve('../tools/관련시험.js');
+  const original = require.cache[tool];
+  t.after(() => {
+    keys.forEach((k,i) => { if (old[i] == null) delete process.env[k]; else process.env[k] = old[i]; });
+    if (original) require.cache[tool] = original;
+    else delete require.cache[tool];
+  });
+  process.env.SYNK_SOLIO_PC_ORDER = JSON.stringify([names[2]]);
+  process.env.SYNK_희소읽기 = '끔';
+  const tap = 'TAP version 13\nok 1 - done\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 3\n';
+  const ledger = rows => rows.map(x => JSON.stringify(x)).join('\n') + '\n';
+  const worker = { 실행: () => ({ 몰이: { status: 0 }, 환경: [], 초: 1, taps: { 0: tap },
+    장부글: ledger([{ 몰이판: 1, 수: 1 }, { 번호: 0, 시작: true }, { 번호: 0, 종료: 0 }, { 끝: true }]) }) };
+  const cp = require('node:child_process'), spawn = cp.spawnSync;
+  let status = 0;
+  t.mock.method(cp, 'spawnSync', (exe, args, opts) => {
+    if (!String(args[0]).endsWith('관련시험몰이.cjs')) return spawn(exe, args, opts);
+    const job = JSON.parse(fs.readFileSync(args[1], 'utf8'));
+    assert.deepEqual(job.시험, [names[2], names[0], names[1]]);
+    assert.equal(opts.env.SYNK_SOLIO_PC_ORDER, undefined);
+    fs.writeFileSync(path.join(job.폴더, '0.tap'), tap);
+    fs.writeFileSync(path.join(job.폴더, '장부.jsonl'), ledger([{ 몰이판: 1, 수: 3 },
+      { 번호: 0, 시작: true }, { 번호: 1, 시작: true }, { 번호: 2, 시작: true },
+      { 번호: 0, 종료: 0 }, { 끊김: true }, { 끝: true }]));
+    return { status };
+  });
+  delete require.cache[tool];
+  const related = require(tool);
+  const runSplit = () => related.돌리기({ root, 시험: ['tests/remote.test.js', ...names], 자리: false, 일꾼: worker });
+  const pc = runSplit();
+  const reason = '관련 시험이 깨졌다(0개 깨짐 · 끝까지 못 봄 · ' + pc.이유 + ') — 아무것도 올리지 않았다.';
+  const stdout = JSON.stringify({ 결과: '멈춤', 이유: reason, 관련시험: { 결과: pc } });
+  const classify = require('../tools/lib/solio-index-refresh.cjs').refusal;
+  assert.deepEqual(classify({ status: 1, stdout }), { incompletePC: names.slice(0, 2) }, stdout);
+  status = 2;
+  assert.equal(runSplit().미완료PC, undefined);
 });

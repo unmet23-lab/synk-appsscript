@@ -97,7 +97,7 @@ function watch(record, saveProgress, io, take = measure, revision = head, hash =
   io.save('baseline', baseline);
 }
 
-function run(job, workspace, dir, lockError, waitedMs, retryOf, completed) {
+function run(job, workspace, dir, lockError, waitedMs, retryOf, completed, pending) {
   const io = storage(dir);
   const id = job + '-' + new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID();
   const record = { id, job, state: 'running', start: new Date().toISOString() };
@@ -109,7 +109,7 @@ function run(job, workspace, dir, lockError, waitedMs, retryOf, completed) {
   try {
     if (lockError) { record.step = 'lock'; throw lockError; }
     if (job === 'watch') watch(record, save, io);
-    else Object.assign(record, require('./lib/solio-index-refresh.cjs').refresh(workspace, record, save));
+    else Object.assign(record, require('./lib/solio-index-refresh.cjs').refresh(workspace, record, save, pending));
   } catch (error) {
     record.state = 'error';
     record.error = error.message.slice(-3000);
@@ -152,6 +152,8 @@ const minute = 60_000;
 function retryDelays(record) {
   if (record?.state !== 'error' || record.retryOf || record.recoveryError) return [];
   if (record.job === 'refresh' && record.step === 'publish' && record.queueTimeout === true) return [5];
+  // A timed-out PC shard gets a single fresh run after its changes were restored.
+  if (record.job === 'refresh' && record.step === 'publish' && record.incompletePC?.length) return [1];
   if (record.job === 'watch' && record.failed?.step === 'solio-isolation' &&
       record.failed['solio-isolation']?.status === 2 && record.revision && record.inputs) return [2, 5];
   return [];
@@ -205,7 +207,7 @@ async function scheduled(job, io, lock, attempt, probe, {
       if (clock() > latest) { row.state = 'expired'; break; }
       row.state = 'retry';
       save();
-      return attempt(null, waitedMs, original.id);
+      return attempt(null, waitedMs, original.id, undefined, original.incompletePC);
     } catch (err) {
       if (row.state === 'retry') throw err;
       row.state = 'blocked';
@@ -243,7 +245,7 @@ async function main([job, workspace, ...extra]) {
   // Both tasks share this OS-owned lock. Windows releases it on process death.
   process.exitCode = await scheduled(job, storage(dir),
     wait => acquire(String.raw`\\.\pipe\SYNK-Solio-Maintenance-v1`, wait),
-    (error, elapsed, retryOf, completed) => run(job, workspace, dir, error, elapsed, retryOf, completed),
+    (error, elapsed, retryOf, completed, pending) => run(job, workspace, dir, error, elapsed, retryOf, completed, pending),
     { head, hash: inputHash, scan: () => require('./lib/solio-index-refresh.cjs').scan(root) });
 }
 
