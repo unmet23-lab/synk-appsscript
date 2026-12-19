@@ -188,7 +188,7 @@ test('점검은 쓰기 때 실패 기록만 남기고, 심사 통과는 알림�
 
 test('저장소의 기대값 파일이 꼴에 맞고, 공개 저장소에 둘 수 없는 값이 없다', () => {
   const s = 설정읽기(기본설정파일);
-  assert.deepEqual(s.자리.map((z) => z.id), ['soomgo', 'kmong-portfolio', 'kmong-gig']);
+  assert.deepEqual(s.자리.map((z) => z.id), ['soomgo', 'kmong-portfolio', 'kmong-gig', 'kmong-book']);
   for (const z of s.자리) for (const p of z.편 || []) if (p.심사) assert.ok(p.심사.낸날 <= p.심사.기한, `${z.id}/${p.id}`);
   const 글 = fs.readFileSync(기본설정파일, 'utf8');
   assert.doesNotMatch(글, /@[a-z0-9.-]+\.[a-z]{2,}|token|password|비밀번호/i);
