@@ -329,17 +329,11 @@ const views={
   // 광고할 것(3판 12-05): 이름 화면(칸 하나)을 자료 화면 맨 위로 합쳤다. 이름 → 주소 → 파일 칸 차례라, 주소만 적은 손님은 사진 칸이 「있으면」으로 바뀐 것을 바로 본다.
   files(a,step,i,n,ctx={}){
     const [q,label,hint]=nameAsk(a);
-    // 사진 상품에는 소리 파일 칸을 두지 않는다 — 이미 올린 소리 파일이 있으면 볼 수 있고 지울 수 있게 남긴다. 크기 칸은 거르기 전 묶음으로 정한다(걸러 낸 배열은 늘 새 배열이다).
-    const group=slotsShown(a),slots=group.filter(slot=>slot.id!=='sound'||!pkgOf(a)?.photo||filesOf(a,slot.id).length);
-    // 가진 손님이 드문 칸(라벨 인쇄 파일 · 브랜드 음악)은 접힌 줄 안에 둔다(11-21 의뢰서 칸 정리). 파일을 올렸거나 손님이 펼쳤으면 펼친 채 그린다.
-    const main=slots.filter(slot=>!RARE_SLOTS.includes(slot.id)),more=slots.filter(slot=>RARE_SLOTS.includes(slot.id));
-    const open=slotsMoreOpen||more.some(slot=>filesOf(a,slot.id).length);
     return ask(step,i,n,t(q),t('이름과 주소만 있어도 시작할 수 있어요. 로고와 사진은 AI로 다시 그리지 않고 보내 주신 원본을 그대로 얹어요. 지금 없는 건 나중에 보내도 돼요.'),
       field({bind:'name',label:t(label),value:a.name,placeholder:t(hint),help:t('광고 첫 화면에 이 이름이 서요.'),max:120,big:true})+
       (ctx.sameName?`<div class="sx-q-note" data-same-name data-in role="status" tabindex="-1"><b>${esc(t('{date}에 같은 이름으로 보낸 의뢰가 있어요',{date:ctx.sameName}))}</b><p class="sx-small">${esc(t('같은 광고라면 받으신 메일의 링크로 그 프로젝트 방에서 이어 가시면 돼요. 다른 광고라면 새 의뢰로 계속하세요.'))}</p><button type="button" class="sx-chip" data-do="nameok">${esc(t('새 의뢰로 계속'))}</button></div>`:'')+
       field({bind:'pageUrl',label:t('스마트스토어나 홈페이지, 인스타그램 주소'),value:a.pageUrl,placeholder:'https://',help:t('여기서 볼 수 있는 사진과 설명은 다시 보내지 않으셔도 돼요.'),type:'url',max:1000})+
-      `<div class="sx-slots">${main.map(slotView.bind(null,a)).join('')}</div>`+
-      (more.length?`<details class="sx-slots-more" data-slots-more data-in${open?' open':''}><summary class="sx-small">${esc(moreLabel(more))}</summary><div class="sx-slots">${more.map(slotView.bind(null,a)).join('')}</div></details>`:'')+
+      slotsArea(a)+
       ((KINDS.find(item=>item.id===a.kind)?.group||'product')==='product'?field({bind:'size',label:t('손에 들면 어느 정도 크기인가요?'),value:a.size,placeholder:t('예) 355ml 캔, 손바닥 안에 들어와요'),max:120}):'')+
       field({bind:'driveUrl',label:t('파일이 크면 드라이브 링크로'),value:a.driveUrl,placeholder:'https://',type:'url',max:1000}));
   },
@@ -443,6 +437,16 @@ function withPersonaRow(a,rows,ctx){
 const approverMore=a=>a.approver==='many'?`<small class="sx-small sx-q-hint">${esc(t('의견을 모아 한 번에 보내 주시면 수정이 크게 줄어요. 컷마다 의견을 모아 보낼 수 있어요.'))}</small>${field({bind:'approverName',label:t('최종 결정하시는 분 · 선택'),value:a.approverName,max:80})}`:'';
 // 「꼭」은 needOf(3판): 주소를 적었으면 거기서 볼 수 있는 사진 칸은 「있으면」이고 「지금 없어요」 알약도 없다.
 // 그 칸에 전에 눌러 둔 「지금 없어요」는 「있으면」인 동안 차림과 상태 줄에 쓰지 않는다(주소를 지우면 다시 선다, 3판 검수 P2).
+// 자료 장의 사진 칸 묶음. 장을 그릴 때와 제자리에서 맞출 때(syncSlots)가 이 한 함수를 쓴다 — 어느 칸을 어떤 차례로 두는지가 한 곳에만 있게(12-19 설계 검토).
+function slotsArea(a){
+  // 사진 상품에는 소리 파일 칸을 두지 않는다 — 이미 올린 소리 파일이 있으면 볼 수 있고 지울 수 있게 남긴다.
+  const slots=slotsShown(a).filter(slot=>slot.id!=='sound'||!pkgOf(a)?.photo||filesOf(a,slot.id).length);
+  // 가진 손님이 드문 칸(라벨 인쇄 파일 · 브랜드 음악)은 접힌 줄 안에 둔다(11-21 의뢰서 칸 정리). 파일을 올렸거나 손님이 펼쳤으면 펼친 채 그린다.
+  const main=slots.filter(slot=>!RARE_SLOTS.includes(slot.id)),more=slots.filter(slot=>RARE_SLOTS.includes(slot.id));
+  const open=slotsMoreOpen||more.some(slot=>filesOf(a,slot.id).length);
+  return `<div class="sx-slots" data-slots>${main.map(slotView.bind(null,a)).join('')}</div>`+
+    (more.length?`<details class="sx-slots-more" data-slots-more data-in${open?' open':''}><summary class="sx-small">${esc(moreLabel(more))}</summary><div class="sx-slots">${more.map(slotView.bind(null,a)).join('')}</div></details>`:'');
+}
 function slotView(a,slot){
   const files=filesOf(a,slot.id),need=needOf(a,slot),none=need&&!!a.slots[slot.id]?.none,label=t(slot.label);
   return `<article class="sx-slot ${files.length?'has-file':''} ${none?'is-none':''}" data-slot="${slot.id}" data-in>
@@ -673,7 +677,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     form.querySelectorAll('[data-bind]').forEach(el=>{const bind=el.dataset.bind;if(el===at){if(typeof a[bind]==='string'&&el.value!==a[bind])a[bind]=el.value;return;}if(bind==='refUrl'||bind.startsWith('persona.')||!['INPUT','TEXTAREA'].includes(el.tagName)||['checkbox','radio','file'].includes(el.type))return;const value=a[bind];if(typeof value==='string'&&el.value!==value)el.value=value;});
     const mark=(sel,on)=>form.querySelectorAll(sel).forEach(item=>{const yes=on(item);item.classList.toggle('is-on',yes);item.setAttribute('aria-pressed',yes?'true':'false');});
     mark('[data-do="kind"]',item=>item.dataset.id===a.kind);mark('[data-do="action"]',item=>item.dataset.id===shownAction());mark('[data-do="coreline"]',item=>item.textContent===a.oneThing);
-    updateCopy();
+    updateCopy();syncSlots();
   }
   // 결제가 바뀌어 장의 짜임(구성 칩 · 끝 화면 칩 · 시작가)이 달라질 때: 적는 중이어도 장을 다시 그리고, 적던 칸과 커서를 그대로 돌려준다(12-19 검수 GA2).
   function renderKeep(){const at=typing()?document.activeElement:null,bind=at?.dataset?.bind||'',from=at?.selectionStart,to=at?.selectionEnd;if(bind&&typeof a[bind]==='string'&&at.value!==a[bind])a[bind]=at.value;render(0,{focus:false});if(!bind)return;const el=form.querySelector(`[data-bind="${bind}"]`);if(!el)return;el.focus?.({preventScroll:true});try{if(Number.isInteger(from))el.setSelectionRange?.(from,to);}catch{}}
@@ -937,7 +941,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   function updateSlotStatus(id){const box=form.querySelector(`[data-status="${id}"]`),slot=slotOf(id);if(box&&slot)box.innerHTML=slotStatus(a,slot);updateNext();}
   async function addFiles(id,list){
-    const slot=slotOf(id);if(!slot){clearGoneSlot();return;}const state=a.slots[id]||(a.slots[id]={files:[]});
+    const slot=slotOf(id);if(!slot){clearGoneSlot();toast(t('방금 칸이 바뀌었어요. 지금 보이는 칸에 다시 넣어 주세요.'));return;}const state=a.slots[id]||(a.slots[id]={files:[]});
     const shown=new Set([...slotsShown(a),...(a.modelChoice==='custom'?PERSONA_SLOTS:[])].map(item=>item.id));
     for(const file of list){
       const twin=Object.entries(a.slots).find(([key,other])=>shown.has(key)&&(other.files||[]).some(item=>!item.error&&item.fileName===file.name&&item.byteSize===file.size));
@@ -966,12 +970,25 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     slotsFor(a.kind).filter(slot=>slot.need&&slot.kind==='photo').forEach(redrawSlot);
     updateNext();
   }
-  // 종류를 바꾼 뒤 남은 다른 종류 칸(slotsShown의 덧칸)은 마지막 사진이 빠지면 없는 칸이다. 칸만 다시 그리면 받을 곳 없는 업로드 칸이 남으므로 장을 다시 그려 뺀다 —
+  // 종류를 바꾼 뒤 남은 다른 종류 칸(slotsShown의 덧칸)은 마지막 사진이 빠지면 없는 칸이다. 칸만 다시 그리면 받을 곳 없는 업로드 칸이 남으므로 묶음을 다시 그려 뺀다 —
   // 마지막 사진을 지웠을 때, 그리고 글을 적는 중 늦게 받은 읽기가 먼저 비워 화면에 옛 줄만 남았을 때(지우기 · 다시 올리기 · 파일 놓기)에 쓴다(12-19 검수 GA5).
-  function clearGoneSlot(){
-    renderSlate();if(step().id!=='files')return;
-    if(!busy)render(0,{focus:false});renderMonitor('files');
-    const at=document.activeElement,status=!at||at===document.body?form.querySelector('[data-status]'):null;if(status){status.setAttribute('tabindex','-1');status.focus({preventScroll:true});}
+  function clearGoneSlot(){renderSlate();if(step().id!=='files')return;syncSlots(true);renderMonitor('files');updateNext();}
+  // 자료 장의 사진 칸 묶음만 답에 맞춰 제자리에서 다시 그린다. 글을 적는 중 늦게 받은 읽기가 칸의 파일을 바꿨을 때와 누른 칸이 없어졌을 때 쓴다.
+  // 장 전체를 다시 그리지 않아 적는 칸과 자판, 스크롤, 오류 글이 그대로다. 사진을 올린 직후처럼 초점이 파일 고르기 칸에 있어도 읽어 온 사진이 바로 보인다(12-19 설계 검토).
+  // 파일 고르기 칸은 옛 것을 새 묶음으로 옮긴다 — 고르는 창이 열린 사이에 묶음이 갈려도 고른 파일이 그 칸으로 들어온다.
+  // 묶음 안의 한 줄 적기를 적는 중이면 그대로 둔다(force가 아닐 때). 그동안 남는 옛 단추는 처리기가 막고, 장을 옮기면 맞는다.
+  function syncSlots(force=false){
+    const main=step().id==='files'?form.querySelector('[data-slots]'):null;if(!main)return;
+    const more=form.querySelector('[data-slots-more]'),at=document.activeElement,inside=!!at&&(main.contains(at)||!!more?.contains(at)),ds=inside?at.dataset||{}:{};
+    if(ds.bind&&!force)return;
+    const own=inside?at.closest('[data-slot]')?.dataset.slot:'',pickers=[main,more].flatMap(box=>box?[...box.querySelectorAll('[data-file]')]:[]);
+    const spot=ds.bind?`[data-bind="${ds.bind}"]`:ds.file?`[data-file="${ds.file}"]`:ds.key?`[data-do="${ds.do}"][data-key="${ds.key}"]`:ds.do&&ds.id?`[data-do="${ds.do}"][data-id="${ds.id}"]`:'';
+    view.hadPage=hasPage(a);more?.remove();main.outerHTML=slotsArea(a);
+    for(const old of pickers)form.querySelector(`[data-file="${old.dataset.file}"]`)?.replaceWith(old);
+    if(!inside)return;
+    // 초점이 묶음 안에 있었을 때만 같은 자리로 돌려준다. 그 줄이나 칸이 없어졌으면 그 칸의 상태 줄, 칸도 없으면 장 제목이다.
+    const target=(spot&&form.querySelector(spot))||(own&&form.querySelector(`[data-status="${own}"]`))||form.querySelector('[data-title]');
+    if(target){if(target.dataset.status!==undefined)target.setAttribute('tabindex','-1');target.focus({preventScroll:true});}
   }
   function redrawSlot(slot){
     const old=form.querySelector(`[data-slot="${slot.id}"]`);if(!old)return;

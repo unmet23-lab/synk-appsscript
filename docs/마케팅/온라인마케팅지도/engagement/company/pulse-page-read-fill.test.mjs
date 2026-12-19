@@ -53,9 +53,10 @@ test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에
   assert.match(html,/data-do="removefile" data-slot-id="front"/,'그 사진을 지울 수 있다');
   await withFlow(async mount=>{
     const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,source:'page',preview:'blob:p1'}]}}});
-    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});
+    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});slotsDom(m);
     const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key,'자료 장에 그 사진의 지우기 단추');
-    m.click('removefile',{slotId:'front',at:'0',key});await settled();
+    m.form.innerHTML='<!--적던 자리-->'+m.form.innerHTML;m.click('removefile',{slotId:'front',at:'0',key});await settled();
+    assert.ok(m.form.innerHTML.startsWith('<!--적던 자리-->'),'장 전체를 다시 그리지 않아 스크롤과 다른 칸이 그대로다(12-19 설계 검토)');
     assert.deepEqual(removed,['p1'],'다른 종류의 칸에 남은 사진도 지운다');
     assert.doesNotMatch(m.form.innerHTML,/data-slot-id="front"/,'마지막 사진을 지우면 다른 종류의 칸은 장에서 빠진다(12-19 검수 GA5)');
     assert.deepEqual(answers.slots.front?.files||[],[]);
@@ -63,7 +64,7 @@ test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에
   // 글을 적는 중 늦게 받은 읽기가 다른 종류 칸의 마지막 사진을 먼저 비우면 화면에는 옛 줄만 남는다. 그 옛 단추를 눌러도 칸이 빠지고, 이미 없는 사진을 다시 지우거나 올리지 않는다(12-19 검수 1219b GA1).
   for(const what of ['removefile','retryfile'])await withFlow(async mount=>{
     const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,source:'page',preview:'blob:p1'}]}}});
-    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});
+    const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});slotsDom(m);
     const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key);
     answers.slots.front.files=[];assert.match(m.form.innerHTML,/data-slot-id="front"/,'화면에는 옛 줄이 남아 있다');
     m.click(what,{slotId:'front',at:'0',key});await settled();
@@ -153,6 +154,20 @@ function node(extra={}){
     querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},focus(){},select(){},scrollIntoView(){},insertAdjacentHTML(){},remove(){},append(){},
     ...extra};
   return self;
+}
+// 사진 칸 묶음(data-slots · data-slots-more)의 대역: form.innerHTML 글에서 그 자리만 바꾼다. 다른 칸의 글은 건드리지 않는다.
+function slotsDom(m){
+  const base=m.form.querySelector,focused=[],cut=(from,to,html)=>{m.form.innerHTML=m.form.innerHTML.slice(0,from)+html+m.form.innerHTML.slice(to);};
+  const mainAt=()=>{const html=m.form.innerHTML,from=html.indexOf('<div class="sx-slots" data-slots>');if(from<0)return null;let depth=0;for(const hit of html.slice(from).matchAll(/<div\b|<\/div>/g)){depth+=hit[0]==='</div>'?-1:1;if(!depth)return [from,from+hit.index+6];}return null;};
+  const moreAt=()=>{const html=m.form.innerHTML,from=html.indexOf('<details class="sx-slots-more"');return from<0?null:[from,html.indexOf('</details>',from)+10];};
+  const inMain=at=>!!at&&at.inSlots===true;
+  m.form.querySelector=q=>{
+    if(q==='[data-slots]')return mainAt()?Object.defineProperty(node({contains:inMain,querySelectorAll:()=>[]}),'outerHTML',{set(html){cut(...mainAt(),html);}}):null;
+    if(q==='[data-slots-more]')return moreAt()?node({contains:()=>false,querySelectorAll:()=>[],remove(){cut(...moreAt(),'');}}):null;
+    const at=q.match(/^\[data-(file|status)="([^"]+)"\]$/);if(at)return m.form.innerHTML.includes(`data-${at[1]}="${at[2]}"`)?node({dataset:{[at[1]]:at[2]},focus(){focused.push(q);}}):null;
+    return q==='[data-title]'?node({focus(){focused.push(q);}}):base(q);
+  };
+  return {focused};
 }
 const settled=async()=>{for(let i=0;i<12;i++)await new Promise(done=>setImmediate(done));};
 async function withFlow(run){
@@ -534,6 +549,33 @@ test('첫 장에 다른 주소를 적는 중에 늦은 읽기를 받으면 칸�
     m.type('pageUrl','https://shop.example.com/p/c');m.form.innerHTML='적는 중';await later();await settled();
     assert.equal(m.form.innerHTML,'적는 중','다시 그리지 않는다');
     assert.deepEqual(answers.slots.front.files.map(file=>file.id),[neo.id],'칸 사진은 서버에 맞춘다');assert.equal(answers.pageUrl,'https://shop.example.com/p/c');assert.equal(m.label(),'읽어서 채우기');
+  });
+});
+
+test('자료 장에서 글을 적거나 사진을 막 올린 뒤 늦게 받은 읽기는 사진 칸 묶음만 제자리에서 맞춘다(12-19 설계 검토)',async()=>{
+  const photo=shot('12121212-1212-4212-8212-121212121212'),late=()=>read({at:'2026-12-18T00:00:05.000Z',url:'https://shop.example.com/p/wood',name:'합성 우드 향수',rec:null});
+  const open=mount=>{const answers=fresh({name:'합성 향수',kind:'living',package:'s15',channels:['shorts']});let live={read:null,files:[]};const m=mount(answers,{step:'files',canRead:()=>false,readNow:()=>live}),dom=slotsDom(m);m.form.contains=()=>true;return {answers,m,dom,arrive(){live={read:late(),files:[photo]};}};};
+  const front=html=>html.slice(html.indexOf('data-slot="front"'),html.indexOf('</article>',html.indexOf('data-slot="front"')));
+  // ① 이름 칸을 적는 중: 읽어 온 사진이 바로 보이고, 이름 칸과 초점은 그대로다. 주소가 생겨 「꼭」이 「있으면」으로, 「지금 없어요」가 빠진다.
+  await withFlow(async mount=>{
+    const {m,dom,arrive}=open(mount),box={tagName:'INPUT',type:'text',value:'합성 향수',dataset:{bind:'name'}};
+    assert.doesNotMatch(front(m.form.innerHTML),/page-1\.png/);assert.match(front(m.form.innerHTML),/data-do="none"/);
+    globalThis.document.activeElement=box;m.form.innerHTML='<!--적던 자리-->'+m.form.innerHTML;arrive();m.type('name','합성 향수');await later();await settled();
+    assert.ok(m.form.innerHTML.startsWith('<!--적던 자리-->'),'장은 다시 그리지 않는다');
+    assert.match(front(m.form.innerHTML),/page-1\.png/,'읽어 온 사진이 칸에 선다');assert.doesNotMatch(front(m.form.innerHTML),/data-do="none"/,'주소가 채워져 꼭 낼 칸이 아니다');
+    assert.deepEqual(dom.focused,[],'적던 칸의 초점을 옮기지 않는다');
+  });
+  // ② 사진을 막 올려 초점이 파일 고르기 칸에 있을 때: 글을 적는 중으로 잡혀도 사진이 바로 보이고 초점은 같은 칸으로 돌아온다.
+  await withFlow(async mount=>{
+    const {m,dom,arrive}=open(mount),pick={tagName:'INPUT',type:'file',inSlots:true,dataset:{file:'side'},closest:q=>q==='[data-slot]'?{dataset:{slot:'side'}}:null};
+    globalThis.document.activeElement=pick;m.form.innerHTML='<!--적던 자리-->'+m.form.innerHTML;arrive();m.type('audience','20대');await later();await settled();
+    assert.ok(m.form.innerHTML.startsWith('<!--적던 자리-->'));assert.match(front(m.form.innerHTML),/page-1\.png/);assert.deepEqual(dom.focused,['[data-file="side"]']);
+  });
+  // ③ 묶음 안의 한 줄 적기를 적는 중: 조합 중인 글자를 지키려 묶음을 그대로 둔다(장을 옮기면 맞는다).
+  await withFlow(async mount=>{
+    const {answers,m,dom,arrive}=open(mount),note={tagName:'INPUT',type:'text',value:'아침에',inSlots:true,dataset:{bind:'useNote'},closest:()=>({dataset:{slot:'use'}})};
+    globalThis.document.activeElement=note;arrive();m.type('useNote','아침에');await later();await settled();
+    assert.doesNotMatch(front(m.form.innerHTML),/page-1\.png/);assert.deepEqual(answers.slots.front.files.map(file=>file.id),[photo.id],'답은 이미 맞다');assert.deepEqual(dom.focused,[]);
   });
 });
 

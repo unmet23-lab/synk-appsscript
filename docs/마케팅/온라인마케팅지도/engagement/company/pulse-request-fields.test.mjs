@@ -43,13 +43,15 @@ test('the three core answers sit on top of the finish step, outside the fold',()
 });
 
 test('the two rare file slots fold into one line that opens by itself once they hold a file',()=>{
-  const files=view('files');
+  // 묶음은 한 함수(slotsArea)가 그리고 자료 장은 그것을 부른다(12-19 설계 검토).
+  const files=view('files');assert.match(files,/slotsArea\(a\)\+/);
+  const area=flow.slice(flow.indexOf('function slotsArea(a){'),flow.indexOf('function slotView(a,slot){'));
   assert.match(flow,/const RARE_SLOTS=\['label','sound'\];let slotsMoreOpen=false;/);
-  assert.match(files,/const main=slots\.filter\(slot=>!RARE_SLOTS\.includes\(slot\.id\)\),more=slots\.filter\(slot=>RARE_SLOTS\.includes\(slot\.id\)\);/);
-  assert.match(files,/const open=slotsMoreOpen\|\|more\.some\(slot=>filesOf\(a,slot\.id\)\.length\);/);
-  assert.match(files,/<details class="sx-slots-more" data-slots-more data-in\$\{open\?' open':''\}><summary class="sx-small">/);
+  assert.match(area,/const main=slots\.filter\(slot=>!RARE_SLOTS\.includes\(slot\.id\)\),more=slots\.filter\(slot=>RARE_SLOTS\.includes\(slot\.id\)\);/);
+  assert.match(area,/const open=slotsMoreOpen\|\|more\.some\(slot=>filesOf\(a,slot\.id\)\.length\);/);
+  assert.match(area,/<details class="sx-slots-more" data-slots-more data-in\$\{open\?' open':''\}><summary class="sx-small">/);
   // 이름은 안에 든 칸대로 — 사진 상품은 소리 칸이 없어 라벨 칸만 남는다(카본 A1).
-  assert.match(files,/\$\{esc\(moreLabel\(more\)\)\}/);
+  assert.match(area,/\$\{esc\(moreLabel\(more\)\)\}/);
   assert.match(flow,/return label&&sound\?t\('라벨 인쇄 파일이나 브랜드 음악도 있어요'\):label\?t\('라벨 · 패키지 인쇄 파일도 있어요'\):t\('브랜드 음악이나 로고 소리도 있어요'\);/);
   // 손님이 펼친 것은 다른 화면에 다녀와도 기억한다.
   assert.match(flow,/form\.addEventListener\('toggle',event=>\{if\(event\.target\.matches\?\.\('\[data-slots-more\]'\)\)slotsMoreOpen=event\.target\.open;\},true\);/);
