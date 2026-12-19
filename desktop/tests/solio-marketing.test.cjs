@@ -13,6 +13,23 @@ const copy={상품:'딸기 케이크',질문:'크기를 어떻게 고를까요?'
 const metric={실험:'첫 줄',안:'A',채널:'블로그',상품:'딸기 케이크',시작일:'2026-12-01',종료일:'2026-12-18',노출:'200',방문:'100',문의:'15',구매:'5',매출:'200000',비교확인:'예'};
 const member={가명:'P0012',상품:'딸기 케이크',날짜:'2026-11-19',동의:'예',주기:'30'};
 const ctx={today,canon,state:{},tables:{},files:[]};
+test('channel selection uses the same fallback and priority in the card and saved plan',()=>{
+  const check=(channels,expected)=>{
+    const plan=build({...ctx,canon:{...canon,channels},tables:{마케팅근거:[row]}})
+      .find(card=>card.id==='order-promo-plan');
+    for(const text of [plan.detail,plan.outputs.find(file=>file.name==='홍보 계획.txt').bytes]){
+      assert.equal(text.split('\n').find(line=>line.startsWith('우선 채널  ')),'우선 채널  '+expected);
+      assert.doesNotMatch(text,/undefined/);
+    }
+  };
+  for(const value of [undefined,'','  ',',','，','/',' \r\n, / ， ','/, '.repeat(80)]){
+    check(value,'고객이 질문하는 공개 채널 하나를 고르세요');
+  }
+  check(' , 블로그 / 사진 ， ','블로그');
+  check('/, '.repeat(80)+'블로그,블로그','블로그');
+  check('블로그, /\n지역 게시판，사진','지역 게시판');
+  check('블로그, https://example.org','사업계획서에서 직접 확인하세요');
+});
 test('only recent relevant observations, no contact text or page body copied',()=>{
   const tables={마케팅근거:[row,row,...[{확인일:'2026-11-19'},{확인일:'2026-12-20'},{주제:'도서'},{주소:'https://127.0.0.1/'},{주소:'https://example.org/?a=1'}].map((r,i)=>({...row,주소:row.주소+i,...r})),
     {...row,확인일:'2026-11-20',구분:'경쟁',주소:'https://example.com/shop',반응:'0'}]};

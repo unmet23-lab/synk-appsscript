@@ -167,7 +167,6 @@ function build(ctx){
   const who=internal(canon.targetCustomers)||'첫 고객층을 정해 주세요';
   const product=internal(canon.products)||'소개할 상품을 정해 주세요';
   const goal=internal(canon.conversionGoal)||'첫 문의 받기 (제안)';
-  const channel=internal(canon.channels)||'고객이 질문하는 공개 채널 하나를 고르세요';
   const first=needs.find(n=>!n.auto);
   const next=first?'먼저 확인할 수요  '+first.주제+'\n관찰한 내용  '+first.방식:
     '고객이 자주 묻는 질문 한 가지로 시작하세요. 아직 수요 가설입니다.';
@@ -175,8 +174,10 @@ function build(ctx){
   const baseline=results(tables.홍보성과||[],today);
   const started=ctx.state.marketingTest;
   const due=started?.date||plus(today,7);
+  // Drop leading empty fields before internal() can truncate them to an ellipsis.
+  const channel=internal((canon.channels||'').replace(/^[\s,，/]+/u,''));
   const channels=channel.split(/[,，\n/]/).map(x=>x.trim()).filter(Boolean);
-  const primary=channels.find(c=>needs.some(n=>n.채널===c))||channels[0];
+  const primary=channels.find(c=>needs.some(n=>n.채널===c))||channels[0]||'고객이 질문하는 공개 채널 하나를 고르세요';
   const summary=['대상  '+who,'상품  '+product,'목표  '+goal,'우선 채널  '+primary,next,
     focus?'직접 보여 줄 차별점  '+focus:'첫 사용 예시를 한 건 보여 주세요.',
     rivals.length?'경쟁사가 강조한 내용  '+rivals[0].방식+'\n우리 상품을 쓸 때 달라지는 점을 같은 상황에서 보여 주세요.':'같은 상품을 알리는 다른 업체의 안내 한 곳을 찾아보세요.',
