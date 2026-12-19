@@ -1,19 +1,20 @@
 {
- "_예산": 360,
+ "_예산": 390,
  "_배우는말": [
   {
-   "말": "일이삼사 오육칠팔 구십",
-   "한글": "일이삼사 오육칠팔 구십",
-   "읽기": "ил и сам са о юг чил пал гү шиб",
-   "뜻": "1 2 3 4 5 6 7 8 9 10",
-   "초": 3.0,
+   "말": "일~십",
+   "한글": "일 이 삼 사 오 육 칠 팔 구 십",
+   "읽기": "шиб",
+   "뜻": "10",
+   "초": 2.2,
    "칸": [
-    "b"
+    "b",
+    "t"
    ],
    "음성": [
     "song"
    ],
-   "_노래": "말은 노래(Suno)가 부른다 — 끊어 부르기(단추 칸 p, 한 박에 한 숫자)와 이어 부르기(건물 칸 b, 3초). 타입캐스트 목소리 없음"
+   "_노래": "말은 노래(Suno)가 부른다. 글은 층(단추)마다 「10 십 шиб」 한 줄씩 그 층 옆에 붙어 쌓이고(가장 긴 줄 5자), 끊어 부르기 두 바퀴와 이어 부르기 두 바퀴로 같은 열 낱말이 네 번 나온다"
   }
  ],
  "p": {
@@ -43,5 +44,52 @@
   "proj": "omni",
   "start": "b0",
   "key": "The tower at dusk, windows dark"
+ },
+ "_승인": "12-19 유호님 「응, 끝까지 완성해」 — 뒤 칸과 4K까지 구독 크레딧 약 336. 이 계획 합은 앞 세 칸 48(이미 씀) + 뒤 다섯 칸 60이고, 4K는 p · h · n · t · c 다섯 칸 250까지만(합 310, 다시 굽기 여유 26)",
+ "h": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "h1",
+  "key": "Three passengers and the beat"
+ },
+ "x": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "h1",
+  "key": "moves like a heavy bell-shaped beanbag"
+ },
+ "n": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "n1",
+  "key": "The tail betrays her"
+ },
+ "t": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "t1",
+  "end": "t2",
+  "key": "The secret sweep"
+ },
+ "c": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "c1",
+  "key": "Caught in the act"
  }
 }
