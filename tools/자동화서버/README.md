@@ -155,5 +155,7 @@ Claude · 브라우저 · 받아쓰기는 `state/heavy.lock`으로 한 번에 �
 ```
 node tools/자동화서버/단위만들기.mjs
 node tools/자동화서버/단위만들기.mjs --검사
-node --test tests/자동화서버.test.js
+node --test --test-concurrency=4 "tests/자동화서버*.test.js"
 ```
+
+시험은 그 코드를 무엇이 돌리느냐에 따라 여러 파일로 나뉘어 있다. 새 시험을 어느 파일에 넣을지는 [공용 판의 머리글](../../tests/lib/자동화서버판.cjs)에서 확인한다.

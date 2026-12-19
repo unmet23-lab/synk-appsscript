@@ -38,7 +38,7 @@ const 흐름파일 = '.github/workflows/windows-stage.yml';
 const 도구파일 = 'tools/윈도우무대시험.js';
 const 목록파일 = 'tools/윈도우무대시험.json';
 // 지문: 줄끝을 \n으로 맞춘 파일 전체의 sha256 앞 16자
-const 틀 = Object.freeze({ 흐름: 'windows-stage.yml', 흐름지문: 'a190207ba761ede4', 도구지문: '668eb2c10602ecd9', 목록지문: '6ec71a0ee969457b' });
+const 틀 = Object.freeze({ 흐름: 'windows-stage.yml', 흐름지문: 'a9266091d83ea4e8', 도구지문: '668eb2c10602ecd9', 목록지문: '0eb0b5f2268bc1e9' });
 
 function 기본실행(명령, 인자, { cwd, timeout = 20000 } = {}) {
   const r = spawnSync(명령, 인자, { cwd, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 16 << 20 });

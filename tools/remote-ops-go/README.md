@@ -32,7 +32,7 @@
 node tools/remote-ops-go/install.cjs --json
 
 # 3. Node 통합·폴백·기존 받기 3종 전체 테스트
-node --test tests/수집서버_받기.test.js tests/자동화서버.test.js tests/서버자동화.test.js tests/remote-ops-go.test.cjs
+node --test tests/수집서버_받기.test.js tests/자동화서버_받기.test.js tests/자동화서버_받기_미룸.test.js tests/자동화서버_받기검사.test.js tests/자동화서버_손글씨이름.test.js tests/자동화서버_손글씨이름_장부.test.js tests/서버자동화.test.js tests/remote-ops-go.test.cjs
 
 # 4. 실측 벤치마크 재실행
 node tools/remote-ops-go/bench.cjs
