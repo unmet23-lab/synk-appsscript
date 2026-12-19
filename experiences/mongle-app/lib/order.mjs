@@ -26,6 +26,8 @@ export const PARTS = Object.freeze({
   공책: { k: 'item', id: 'notebook' }, 볼펜: { k: 'item', id: 'pen' }, 지우개: { k: 'item', id: 'eraser' }, 가위: { k: 'item', id: 'scissors' },
   치약: { k: 'item', id: 'toothpaste' }, 칫솔: { k: 'item', id: 'toothbrush' }, 수건: { k: 'item', id: 'towel' }, 비누: { k: 'item', id: 'soap' }, 샴푸: { k: 'item', id: 'shampoo' },
   '한국어 책': { k: 'item', id: 'textbook' }, 만화책: { k: 'item', id: 'comic' }, 사전: { k: 'item', id: 'dictionary' },
+  떡볶이: { k: 'item', id: 'tteok' }, 어묵: { k: 'item', id: 'eomuk' }, 튀김: { k: 'item', id: 'twigim' }, 만두: { k: 'item', id: 'mandu' }, 김밥: { k: 'item', id: 'gimbap' }, 참치김밥: { k: 'item', id: 'tunagim' }, 국수: { k: 'item', id: 'noodle' },
+  양념: { k: 'item', id: 'redchick' }, 후라이드: { k: 'item', id: 'goldchick' }, 반반: { k: 'item', id: 'halfchick' }, 비빔밥: { k: 'item', id: 'bibim' }, 밥: { k: 'item', id: 'rice' }, 국: { k: 'item', id: 'soup' }, 반찬: { k: 'item', id: 'banchan' }, 숟가락: { k: 'item', id: 'spoon' }, 젓가락: { k: 'item', id: 'chopsticks' }, 빙수: { k: 'item', id: 'bingsu' },
   한: { k: 'num', n: 1 }, 두: { k: 'num', n: 2 }, 세: { k: 'num', n: 3 }, 네: { k: 'num', n: 4 },
   하나: { k: 'count', n: 1 }, 둘: { k: 'count', n: 2 }, 셋: { k: 'count', n: 3 }, 넷: { k: 'count', n: 4 },
   잔: { k: 'unit', u: 'cup' }, 개: { k: 'unit', u: 'piece' },

@@ -15,6 +15,7 @@
 //
 // 이 사본은 셋째 거리(Day 15~21)를 걸으려고 넓혔다(2026-12-16): 이름표와 번호판(tags), 확인 문항(quiz), 손님 이름 조각(@), 여러 줄 문자 답, 꼬리 뒷말(after).
 // 넷째 거리(Day 22~28)를 걸으려고 한 번 더 넓혔다(2026-12-19): 있는지와 어디 있는지 답하기(have), 붙는 조각 을, 를, 과, 와, 하고, 줄마다 다른 뒷말, 더 하기.
+// 다섯째 거리(Day 29~35)를 걸으려고 또 넓혔다(2026-12-19): 주문 기계(kiosk), 친구에게 건네기(share), 먹기(talk의 eat), 만나서 줄어드는 꼬리(ending의 다섯째 칸).
 // 문장 소리(s/)가 없는 것도 문제로 센다.
 // 무엇을 묻는지는 화면이 보내는 「miri:ask」 알림으로 안다. 낸 문항이 모두 문항 은행(lib/bank.mjs)에 있는지, 걸음마다 낸 수가 그 걸음의 상한(maxAsks)을 넘지 않는지도 본다.
 // 찍은 그림은 저장소 밖에 둔다(만든 도구의 표식이 들어 있다).
@@ -37,7 +38,7 @@ const named = (x) => String(x).replace('@이에요', MYNAME + tailOf(MYNAME)).re
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const letters = (s) => [...s].filter((c) => c >= '가' && c <= '힣').join('');
 // 앞말에 빈칸 없이 붙는 조각(앱 street-days.mjs의 GLUE와 같다): 「삼천 원이에요」, 「한강 카페예요」
-const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '이 아니에요', '가 아니에요']);
+const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '이 아니에요', '가 아니에요']);
 // 화면이 알린 말과 자료의 말이 같은가. 엔진 이름 칸(120자)을 넘는 긴 말은 빈칸 없이, 더 길면 앞부분과 표(~)로 알린다
 const same = (a, b) => Boolean(a && b) && (letters(a) === letters(b) || (b.includes('~') && letters(a).startsWith(letters(b.split('~')[0]))));
 // 소리 파일: 문장 소리(s/)와 낱말 소리는 다 구웠으니 없으면 문제로 센다. 낱말 소리는 무슨 낱말인지 풀어 보인다
@@ -108,7 +109,7 @@ async function walk(page, shot) {
     return bad;
   });
   let count = 0;
-  const pic = async (name) => { count += 1; await shot(`${String(count).padStart(2, '0')}-${name}`); const bad = await spill(); if (bad.length) { 흠들.push(name); console.log('흠', name, bad.join(' / ')); } };
+  const pic = async (name) => { count += 1; await shot(`${String(count).padStart(2, '0')}-${name}`); let bad = await spill(); if (bad.length) { await wait(650); const again = await spill(); bad = bad.filter((x) => again.some((y) => y.split(/ -?\d/)[0] === x.split(/ -?\d/)[0])); } /* 넘어가는 순간에 잰 것은 다시 재면 없다 */ if (bad.length) { 흠들.push(name); console.log('흠', name, bad.join(' / ')); } };
   const click = (q) => page.locator(q).first().click({ force: true, timeout: 2500 }).catch(() => {});
   const nth = (q, i) => page.locator(q).nth(i).click({ force: true, timeout: 2500 }).catch(() => {});
   const go = () => click('#sheet [data-go]');
@@ -143,13 +144,15 @@ async function walk(page, shot) {
         home: Boolean(q('#sheet .week')), page: Boolean(q('.page')), field: Boolean(q('.field')),
         keys: all('#sheet .key:not([disabled])').map((b) => b.dataset.k), four: all('#sheet .four button').map((b) => ({ t: label(b), ob: [...b.querySelectorAll('img')].map((i) => i.src.split('/').at(-1).replace('.webp', '')).join(), off: b.disabled })),
         picks: all('#sheet .picks button').map((b) => ({ t: label(b), off: b.disabled })), tiles: all('#sheet .tiles .tl').map(label), line: all('#sheet .line .tl').map(label), say: q('#sheet .say-go') ? !q('#sheet .say-go').disabled : null,
-        goods: all('#sheet .goods button').length, duo: all('#sheet .duo [data-w]').map((b) => ({ t: b.dataset.w, off: b.disabled })), words: all('#sheet .words button').length,
+        goods: all('#sheet .goods button').length, foods: all('#sheet .goods button img').map((i) => i.src.split('/').at(-1).replace('ob-', '').replace('.webp', '')), eat: all('.ob.got.live').length,
+        kio: q('.kio') ? { cls: q('.kio').className, off: all('.kio button').every((b) => b.disabled), btns: all('.kio button').map(label), pop: Boolean(q('.kio .pop')), act: q('.kio .act') ? { t: label(q('.kio .act')), off: q('.kio .act').disabled } : null } : null, duo: all('#sheet .duo [data-w]').map((b) => ({ t: b.dataset.w, off: b.disabled })), words: all('#sheet .words button').length,
         live: all('.ob.onshelf.live').length, picked: q('.ob.onshelf.picked')?.dataset.ob ?? null, want: all('#sheet .want .pics img').map((i) => i.src.split('/').at(-1).replace('ob-', '').replace('.webp', '')),
         chunks: all('.chunk').length, cards: all('.pcard:not([disabled])').map((b) => b.getAttribute('aria-label')), rows: all('button.rowb').map(label), pads: all('#sheet .pad button:not([disabled])').map(label),
         go: q('#sheet [data-go]') ? { off: q('#sheet [data-go]').disabled, t: q('#sheet [data-go]').textContent.trim() } : null, skip: Boolean(q('#sheet [data-skip]')), next: q('#sheet [data-next]') ? getComputedStyle(q('#sheet [data-next]')).visibility === 'visible' : false, play: Boolean(q('#sheet [data-play]')), rec: Boolean(q('#sheet .go.on')), ear: Boolean(q('#sheet [data-ear]')),
       };
     }, [DAY, L]);
     if (s.home) await page.evaluate(() => { window.__seg += 1; }); // 집 앞의 판(돌아온 날 복습)과 그날 걸음을 나눠 센다
+    if (MORE && !moreEnd && s.home && !s.done && s.now == null && s.step > 0 && (stuck += 1) < 24) { await wait(400); continue; }
     if (s.home && s.done && !moreEnd) { await wait(1500); await pic('집-더하기단추'); if (!s.more) throw new Error('더 하기 단추가 없다'); await click('#sheet [data-more]'); await wait(1300); continue; }
     if (s.menu.length) { // 더 하기: 마치지 않은 줄을 차례로 한다
       const i = s.menu.indexOf(false); await wait(500); await pic(`더하기-${i < 0 ? '다함' : i}`);
@@ -160,7 +163,7 @@ async function walk(page, shot) {
     if (s.step >= UNTIL) { 다걸음 = true; break; }
     const kind = s.now?.[0], d = s.now?.[1] ?? {}, ask = s.ask ?? { text: '', kind: '', n: 0 };
     if (phase !== `${s.step}/${s.at}`) { phase = `${s.step}/${s.at}`; marks = {}; }
-    const sig = JSON.stringify([`${s.step}/${s.at}`, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page]);
+    const sig = JSON.stringify([`${s.step}/${s.at}`, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.eat, s.kio && [s.kio.cls, s.kio.btns.join(), s.kio.pop, s.kio.act?.t], s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page]);
     stuck = sig === last ? stuck + 1 : 0;
     if (stuck > 90) { await pic('멈춤'); throw new Error(`멈춤 ${kind} ${JSON.stringify(s).slice(0, 900)}`); }
     if (sig !== last && !(QUIET && JSON.parse(last || '[null]')[0] === `${s.step}/${s.at}`)) { await wait(620); await pic(s.at == null ? `${s.step}-${kind}` : `더${s.at}-${kind}`); }
@@ -179,6 +182,30 @@ async function walk(page, shot) {
       if (!first('친다')) { if (stuck && stuck % 14 === 0) marks = {}; continue; }
       for (const k of await strokes(d.word)) { if (!(await page.locator(`#sheet .key[data-k="${k}"]`).count())) { await click('#sheet .key[data-k="⇧"]'); await wait(160); } await click(`#sheet .key[data-k="${k}"]`); await wait(240); }
       await wait(600); continue;
+    }
+    // 주문 기계: 두 칸(어디서) → 네 칸(무엇을 몇 개) → 권하는 창(아니요) → 주문, 결제
+    if (kind === 'kiosk' && s.kio) {
+      const k = s.kio, at = k.btns;
+      if (k.off) continue;
+      if (k.pop) { if (!first(`창${ask.n}`)) { if (stuck > 12) marks = {}; continue; } if (slip) { wrongAt.add(ask.n); await click('.kio .pop [data-w="네"]'); await wait(500); await pic('창-틀림'); } await click('.kio .pop [data-w="아니요"]'); await wait(1100); continue; }
+      if (k.cls.includes('two')) { if (!first('어디서')) { if (stuck > 12) marks = {}; continue; } const i = at.indexOf(d.here); if (slip) { wrongAt.add(ask.n); await nth('.kio button', (i + 1) % 2); await wait(400); await pic('어디서-틀림'); } await nth('.kio button', i); await wait(400); await pic('어디서'); await wait(700); continue; }
+      if (k.cls.includes('four_')) {
+        if (!first('고르기')) { if (stuck > 14) marks = {}; continue; }
+        if (slip) { wrongAt.add(ask.n); const i = at.findIndex((x) => !d.order.some(([w]) => w === x)); await nth('.kio button', i); await wait(500); await pic('고르기-틀림'); }
+        for (const [w, n] of d.order) for (let j = 0; j < n; j += 1) { await nth('.kio button', at.indexOf(w)); await wait(360); }
+        await pic('고르기'); await wait(900); continue;
+      }
+      if (k.act && !k.act.off) { if (!first(`누름${k.act.t}`)) { if (stuck > 14) marks = {}; continue; } await click('.kio .act'); await wait(620); await pic(`누름${k.act.t}`); await wait(900); continue; }
+      continue;
+    }
+    // 먹기: 그릇이 빌 때까지 누른다
+    if (s.eat) { if (!first(`먹기${ask.n}`)) { if (stuck > 12) marks = {}; continue; } for (let i = 0; i < 9 && (await page.evaluate(() => Boolean(document.querySelector('.ob.got.live')))); i += 1) { await click('.ob.got.live'); await wait(330); if (i === 1) await pic('먹는중'); } await wait(300); await pic('먹음'); await wait(700); continue; }
+    // 친구의 글을 읽고 건네기: 화면이 알린 글의 친구가 바라는 음식을 누른다
+    if (kind === 'share' && s.goods) {
+      const round = d.rounds.find(([, said]) => same(said, ask.text)), i = round ? s.foods.indexOf(round[2]) : -1;
+      if (i < 0 || !first(`건넴${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
+      if (slip) { wrongAt.add(ask.n); await nth('#sheet .goods button', (i + 1) % s.foods.length); await wait(450); await nth('#sheet .goods button', (i + 2) % s.foods.length); await wait(450); await pic('건넴-틀림'); }
+      await nth('#sheet .goods button', i); await wait(700); await pic('건넴'); await wait(900); continue;
     }
     // 네 칸
     if (s.four.length) {
@@ -245,7 +272,7 @@ async function walk(page, shot) {
       const open = s.duo.filter((x) => !x.off);
       let right = null;
       const base = d.after && ask.text.endsWith(d.after) ? ask.text.slice(0, -d.after.length) : ask.text; // 꼬리 뒤에 늘 붙는 말(after)을 떼고 본다
-      const own = kind === 'ending' ? d.items.find(([w, e, , tail]) => tail && same(w + e + tail, ask.text)) : null; // 줄마다 다른 뒷말(「칫솔과 치약」)
+      const own = kind === 'ending' ? d.items.find(([w, e, , tail, merged]) => (tail || merged) && same((merged ?? w + e) + (tail ?? d.after ?? ''), ask.text)) : null; // 줄마다 다른 뒷말(「칫솔과 치약」), 만나서 줄어든 꼴(「와요」)
       if (own) right = own[1]; else if (kind === 'ending') right = [...s.duo].sort((a, b) => b.t.length - a.t.length).find((x) => base.endsWith(x.t))?.t; else if (s.picked && s.want.length) right = s.picked === s.want[0] ? '네' : '아니요';
       else right = (d.turns ?? d.items ?? []).map((x) => x.right).find((x) => s.duo.some((y) => y.t === x)) ?? s.duo[0].t;
       if (!right || open.length < 2) continue;

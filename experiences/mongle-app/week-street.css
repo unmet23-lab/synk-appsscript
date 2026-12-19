@@ -5,6 +5,7 @@
 /* 카운터와 진열장의 물건 */
 .cam>img.ob,.cam>img.mate{position:absolute;height:auto;filter:drop-shadow(0 5px 5px rgba(45,22,6,.34));pointer-events:none;transition:opacity .25s ease}
 .cam>img.ob.live{pointer-events:auto;cursor:pointer}
+.cam>.reach{position:absolute;cursor:pointer}
 .cam>img.ob.faded{opacity:.34}
 .cam>img.ob.taken{opacity:0}
 .cam.dim>img.ob,.cam.dim>img.mate{filter:brightness(.62) saturate(.86) drop-shadow(0 5px 5px rgba(0,0,0,.4))}
@@ -43,6 +44,41 @@
 .goods button:active img{transform:scale(.94)}
 .goods img{display:block;width:auto;transition:transform .12s ease}
 .in.tight .goods button{height:68px}
+.goods button.no{opacity:.3}
+/* 친구에게 건네기: 누구의 말인지 얼굴과 이름으로 */
+.want.who{gap:12px;justify-content:flex-start}
+.want.who>img{flex:none;width:56px;height:56px;object-fit:contain}
+.want.who b{display:block;font-size:17px;line-height:1.2;font-weight:640;color:var(--soft)}
+.want.who .say{min-width:0}
+/* 매운 것을 먹은 동안 사진이 붉어진다 */
+.cam>.heat{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(214,58,20,.1) 12%,rgba(214,58,20,.6) 100%);opacity:0;transition:opacity .9s ease;pointer-events:none}
+.cam>.heat.on{opacity:1}
+/* 키오스크: 그림 속 크림색 화면. 칸은 얇은 선으로만 나눈다 */
+.kio{--kl:rgba(86,56,32,.3);position:absolute;inset:0;display:grid}
+.kio button{position:relative;display:grid;place-items:center;align-content:center;transition:opacity .2s ease,background-color .18s ease}
+.kio button.on{background:#F6CF6B}
+.kio button.no{opacity:.3}
+.kio.two{grid-template-columns:1fr 1fr}
+.kio.two button+button{border-left:1px solid var(--kl)}
+.kio.four_{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr 15%}
+.kio.four_ button{gap:3px;border-bottom:1px solid var(--kl)}
+.kio.four_ button:nth-child(even){border-left:1px solid var(--kl)}
+.kio.four_ img,.kio .what img{display:block;width:auto}
+.kio i{position:absolute;right:8%;top:6%;font-style:normal}
+.kio .sum{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 7%}
+.kio.bill{grid-template-rows:1fr 17% 27%}
+.kio .what{display:flex;align-items:flex-end;justify-content:center;gap:2%;padding-bottom:3%}
+.kio.bill .sum{border-top:1px solid var(--kl)}
+.kio .act{background:#8E2F1E}
+.kio .act.done{background:#C23B2A}
+.kio.dim_>:not(.pop){opacity:.22}
+.kio .pop{position:absolute;left:6%;right:6%;top:15%;bottom:12%;display:grid;grid-template:1fr 34%/1fr 1fr;background:#FFFDF8;border:1px solid var(--kl);box-shadow:0 10px 24px rgba(60,36,14,.28)}
+.kio .pop .line_{grid-column:1/-1;gap:6px;border-bottom:1px solid var(--kl)}
+.kio .pop [data-w]+[data-w]{border-left:1px solid var(--kl)}
+/* 꼬리 고르기: 줄기와 꼬리가 만나 줄어든다 */
+.chunk .to,.chunk .plus{position:relative;flex:none;height:2px;background:rgba(244,234,216,.6)}
+.chunk .to::after{content:'';position:absolute;right:0;top:50%;width:9px;height:9px;border:solid rgba(244,234,216,.6);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg)}
+.chunk .plus::after{content:'';position:absolute;inset:0;background:inherit;transform:rotate(90deg)}
 /* 숫자판 */
 .pad{display:grid;grid-template-columns:repeat(3,1fr);margin:0 -24px;border-top:1px solid var(--line)}
 .pad button{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;height:72px;font-size:33px;border-bottom:1px solid var(--line);transition:background-color .18s ease,color .18s ease,opacity .2s ease}
@@ -70,6 +106,7 @@
 .chunks{display:flex;align-items:center;justify-content:center}
 .chunks.col{flex-direction:column;gap:22px}
 .chunk{display:block}
+.chunk.chunks{display:flex} /* 규칙 판의 한 줄(오 + 아요 → 와요)은 누르는 단추이면서 가로로 선다 */
 .hole{display:grid;place-items:center;border-bottom:3px solid rgba(244,234,216,.4)}
 .hole.on{border-color:transparent}
 /* 귀 단추와 큰 단추를 나란히 */

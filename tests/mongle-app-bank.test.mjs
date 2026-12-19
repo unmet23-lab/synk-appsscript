@@ -46,6 +46,8 @@ const SITES = {
     ['choose', "ask('turn', heard ? `${letters(heard)}${letters(turn.right)}` : turn.right, 'single-choice')"], // talk의 pick
     ['serve', "ask('said', said, 'action')"],
     ['have', "ask('said', said, 'single-choice')"],
+    ['share', "ask('page', said, 'single-choice')"], // 친구의 글을 읽고 건넨다
+    ['kiosk', "ask('page', here, 'binary-choice')"], ['kiosk', "ask('page', w, 'single-choice')"], ['kiosk', "ask('page', line, 'binary-choice')"], // 어디서, 무엇을, 더 권하는 창
     ['howMuch', "ask('said', sayPrice(price), 'single-choice')"], // talk의 price
     ['cards', "ask('said', text, 'single-choice')"],
     ['digits', "ask('said', name(k), 'single-choice')"],
@@ -159,6 +161,8 @@ const SCREEN = {
   talk: (d, { slips }) => talkAsks(d, slips),
   serve: (d) => d.rounds.map(([, said]) => S('said', said, 'action')),
   have: (d) => d.rounds.map(([, said]) => S('said', said, 'single-choice')),
+  share: (d) => d.rounds.map(([, said]) => S('page', said, 'single-choice')),
+  kiosk: (d) => [S('page', d.here, 'binary-choice'), ...d.order.map(([w]) => S('page', w, 'single-choice')), ...(d.push ?? []).map((x) => S('page', x, 'binary-choice'))],
   digits: (d) => [...d.keys, ...(d.old ?? [])].map((k) => S('said', sino(k), 'single-choice')),
   cards: (d) => d.cards.map((n) => S('said', sayPrice(n), 'single-choice')),
   asks: (d) => [S('line', '이거 얼마예요?', 'cup-compose'), ...d.shelf.map((_, at) => S('said', sayPrice(d.prices[at]), 'single-choice'))],
@@ -166,7 +170,7 @@ const SCREEN = {
   reading: (d) => [S('page', d.id, 'single-choice')],
   listen: (d) => [S('talk', d.id, 'single-choice')],
   chat: (d) => [...(d.asks ?? []).map((a) => S('page', a.id, 'single-choice')), ...(d.reply ? [d.reply].flat() : []).map((r) => S('line', r.mine ? MINE : r.hidden ?? r.build, 'cup-compose'))],
-  ending: (d, { L }) => d.items.map(([w, right, means, own]) => S('line', w + right + (own ?? d.after ?? ''), 'binary-choice', null, L2(means, L))),
+  ending: (d, { L }) => d.items.map(([w, right, means, own, merged]) => S('line', (merged ?? w + right) + (own ?? d.after ?? ''), 'binary-choice', null, L2(means, L))), // merged: 만나서 줄어든 꼴(와요)
   call: (d) => d.rounds.map(({ mine, calls }) => S('said', calls.find((c) => c.n === mine).say, 'single-choice')),
   tags: (d) => (d.rounds ?? []).map((r) => S('said', r.say, 'single-choice')),
   quiz: (d) => d.items.map((it) => S(it.talk ? 'talk' : 'page', it.id, 'single-choice')),

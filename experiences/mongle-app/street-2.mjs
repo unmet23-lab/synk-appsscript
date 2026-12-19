@@ -91,7 +91,7 @@ export const CAFE = {
       ['sign', { pic: 'sign9', word: '커피' }],
       ['menu', { pic: 'menu9', rows: [['아메리카노'], ['라테'], ['주스'], ['콜라'], ['물']], text: ['Цэсийг уншаад\nмөр бүр дээр дараарай.', 'Read the menu.\nTap each line.'],
         finds: [{ q: ['Сүүтэй кофе аль нь вэ?', 'Which coffee has milk?'], right: '라테' }, { q: ['Сүүгүй кофе аль нь вэ?', 'Which coffee has no milk?'], right: '아메리카노' }] }],
-      ['meet', { pic: 'counter9', words: [['아이스', 'iceame'], ['따뜻한', 'hotame']], done: [['Бичихдээ 따뜻한,\nхэлэхдээ «ддаддытан».', 'Written 따뜻한,\nsaid “ttatteutan”.'], ''] }],
+      ['meet', { pic: 'counter9', words: [['아이스', 'iceame'], ['따뜻한', 'hotame']], done: [['Бичихдээ 따뜻한,\nхэлэхдээ «ддаддытан».', 'Written 따뜻한,\nsaid “ttatteutan”.'], '', '따뜻한'] }],
       ['frame', { chunks: ['아이스', '아메리카노', '주세요'], gloss: [['мөстэй', 'iced'], ['американо', 'americano'], ['өгнө үү', 'please give']], whole: ['Мөстэй американо авъя.', 'An iced americano, please.'], note: [['Мөстэй юү, халуун уу гэдгээ\nхамгийн түрүүнд хэлнэ.', 'Iced or hot\nalways comes first.'], ''],
         swap: [{ at: 0, words: ['따뜻한', '아이스'] }, { at: 1, words: ['라테', '커피', '아메리카노'] }] }],
       ['talk', { pic: 'counter9', who: 'jaeyoung', turns: [

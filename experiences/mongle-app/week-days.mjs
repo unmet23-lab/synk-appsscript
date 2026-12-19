@@ -25,11 +25,11 @@ import { isSyllable, join, split, strokesOf, typedAt } from './lib/compose.mjs';
 import { KEYS } from './keys.mjs';
 import { readOrder } from './lib/order.mjs';
 import { OWN } from './week-copy.mjs';
-import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, endingSay, isOrder, joinTiles, linesIn, meanOf, ordersFrom, priceLine, sayPrice, saysOf, sino, totalsOf, wordsMet } from './street-days.mjs';
+import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, endingSay, isOrder, joinTiles, linesIn, meanOf, ordersFrom, priceLine, rowSay, sayPrice, saysOf, sino, totalsOf, wordsMet } from './street-days.mjs';
 import { fileOf } from './sound.mjs';
 import { fileOfLine } from './lib/voice-key.mjs';
 
-export const BUILT = 28; // 지금 걸을 수 있는 마지막 Day
+export const BUILT = 35; // 지금 걸을 수 있는 마지막 Day
 // 다음 거리가 열리는 날(YYYY-MM-DD). 날짜가 정해진 때만 적는다. 비어 있으면 화면은 「다음 거리를 짓고 있어요」만 적는다(1년 설계 「따라잡혔을 때」)
 export const NEXT_STREET = null;
 // 지은 거리를 다 걸은 사람에게 권하는 TOPIK 기초의 공식 소개 쪽. 12-18에 다시 봤다: TOPIK I보다 쉬운 기초 단계, PC로 어디서나, 무료.
@@ -376,7 +376,7 @@ export const signOf = (day, lang) => { const s = DAYS[day]?.sign; return typeof 
 // 글만 남긴다: 물음표와 쉼표는 낱말이 아니다
 const bare = (text) => text.split(' ').map((w) => [...w].filter(isSyllable).join('')).filter(Boolean);
 // Day 8부터의 걸음은 글자가 아니라 말을 다룬다(street-steps.mjs)
-const STREET_KINDS = new Set(['recall', 'sign', 'say', 'meet', 'talk', 'serve', 'have', 'cards', 'count', 'frame', 'menu', 'reading', 'listen', 'chat', 'ending', 'call', 'voice', 'tags', 'quiz', 'digits', 'asks', 'table', 'night', 'finish']);
+const STREET_KINDS = new Set(['recall', 'sign', 'say', 'meet', 'talk', 'serve', 'share', 'kiosk', 'have', 'cards', 'count', 'frame', 'menu', 'reading', 'listen', 'chat', 'ending', 'call', 'voice', 'tags', 'quiz', 'digits', 'asks', 'table', 'night', 'finish']);
 // 그 걸음에서 스스로 읽거나 지은 낱말
 export const wordsIn = ([kind, d]) => {
   if (kind === 'swap') return [d.from, d.to];
@@ -438,7 +438,7 @@ export function linesCalled([kind, d], day, lang) {
   if (kind === 'meet') d.words.forEach(([w]) => word(w));
   if (kind === 'count') [...(d.first ?? []), ...d.then].forEach(word);
   if (kind === 'digits') [...d.keys, ...(d.old ?? [])].forEach((k) => word(sino(k)));
-  if (kind === 'menu') d.rows.forEach(([w]) => word(w));
+  if (kind === 'menu') d.rows.forEach((r) => word(rowSay(r)));
   // 말이 오가는 차례는 걸음과 같은 차례로 읽는다. who가 오면 다음 손님이 말하고, total은 앞에서 시킨 것의 값을 점원이 말한다
   if (kind === 'talk') {
     let who = d.who, last = null;
@@ -458,6 +458,9 @@ export function linesCalled([kind, d], day, lang) {
     }
   }
   if (kind === 'serve') d.rounds.forEach(([who, t]) => by(who, t));
+  // 친구의 글은 맞게 건넨 뒤 나의 말로 읽는다. 키오스크는 누른 칸을 나의 말로 읽고, 권하는 창은 그 목소리가 묻는다
+  if (kind === 'share') d.rounds.forEach(([, t]) => mine(t));
+  if (kind === 'kiosk') { [...d.where, ...d.list.map(([w]) => w), ...(d.push ? ['네', '아니요'] : []), '주문', ...(d.pay ? ['결제'] : [])].forEach(word); (d.push ?? []).forEach((t) => by(d.who, t)); }
   if (kind === 'have') { d.rounds.forEach(([who, t]) => by(who, t)); d.answers.forEach(mine); }
   if (kind === 'cards') d.cards.forEach((n) => mine(sayPrice(n)));
   if (kind === 'asks') { mine('이거 얼마예요?'); ['이거', '얼마예요?', '네', '주세요'].forEach(word); by(d.who, '네?'); d.prices.forEach((n) => by(d.who, priceLine(n))); }
@@ -475,9 +478,9 @@ export function linesCalled([kind, d], day, lang) {
   // 문자 답: free면 말이 되는 주문은 무엇이든 보낸다
   // 답이 여럿이면(Day 20) 하나씩 짓는다
   if (kind === 'chat' && d.reply) for (const r of [d.reply].flat()) { r.tiles.forEach(word); [r.build, ...(r.also ?? [])].forEach(mine); if (r.free) ordersFrom(r.tiles).forEach((x) => mine(joinTiles(x))); }
-  if (kind === 'ending') { d.rule.show.forEach(([w, e, own]) => mine(endingSay(d, w, e, own))); d.items.forEach(([w, e, , own]) => mine(endingSay(d, w, e, own))); }
+  if (kind === 'ending') { d.rule.show.forEach(([w, e, own, merged]) => mine(endingSay(d, w, e, own, merged))); d.items.forEach(([w, e, , own, merged]) => mine(endingSay(d, w, e, own, merged))); }
   // 이름표, 꼬리표, 번호판: 누르면 그 칸을 읽고(번호는 「십이 번」), 듣는 차례에는 그 사람의 말
-  if (kind === 'tags') { d.cards.forEach((c) => word(cardSay(c))); (d.rounds ?? []).forEach((r) => by(r.who, r.say)); }
+  if (kind === 'tags') { if (d.title) word(d.title); d.cards.forEach((c) => word(cardSay(c))); (d.rounds ?? []).forEach((r) => by(r.who, r.say)); }
   // 확인 문항: 듣기 문항의 대화. 보기는 소리를 내지 않는다
   if (kind === 'quiz') d.items.forEach((it) => (it.talk ?? []).forEach(({ w, t }) => by(w, t)));
   if (kind === 'call') d.rounds.forEach((r) => r.calls.forEach((c) => by(d.who, c.say)));

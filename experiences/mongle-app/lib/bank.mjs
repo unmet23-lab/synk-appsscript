@@ -124,6 +124,12 @@ const BY_KIND = {
   },
   serve: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'action')), most: (d) => d.rounds.length },
   have: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'single-choice')), most: (d) => d.rounds.length },
+  // 친구의 글을 읽고 건네기, 키오스크의 화면 읽기(어디서 먹을지, 시킬 것마다 하나, 더 권하는 창마다 하나)
+  share: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('page', said, 'single-choice')), most: (d) => d.rounds.length },
+  kiosk: {
+    uses: (d, c) => { c.street('page', d.here, 'binary-choice'); d.order.forEach(([w]) => c.street('page', w, 'single-choice')); (d.push ?? []).forEach((x) => c.street('page', x, 'binary-choice')); },
+    most: (d) => 1 + d.order.length + (d.push ?? []).length,
+  },
   digits: { uses: (d, c) => [...d.keys, ...(d.old ?? [])].forEach((k) => c.street('said', sino(k), 'single-choice')), most: (d) => d.rounds ?? 5 },
   cards: { uses: (d, c) => d.cards.forEach((n) => c.street('said', sayPrice(n), 'single-choice')), most: (d) => Math.min(d.cards.length, d.rounds ?? 4) },
   asks: {
@@ -137,7 +143,7 @@ const BY_KIND = {
     uses: (d, c) => { (d.asks ?? []).forEach((a) => c.street('page', a.id, 'single-choice')); [d.reply].flat().filter(Boolean).forEach((r) => c.street('line', secretOf(r) ?? r.build, 'cup-compose')); },
     most: (d) => (d.asks ?? []).length + [d.reply].flat().filter(Boolean).length,
   },
-  ending: { uses: (d, c) => d.items.forEach(([w, right, means, own]) => c.street('line', endingSay(d, w, right, own), 'binary-choice', { gloss: L2(means, c.lang) })), most: (d) => d.items.length },
+  ending: { uses: (d, c) => d.items.forEach(([w, right, means, own, merged]) => c.street('line', endingSay(d, w, right, own, merged), 'binary-choice', { gloss: L2(means, c.lang) })), most: (d) => d.items.length },
   call: {
     uses: (d, c) => d.rounds.forEach(({ mine, calls }) => { const right = calls.find((x) => x.n === mine); if (!right) throw new BankError(`번호 부르기에 내 번호 ${mine}이 없다(${c.where})`); c.street('said', right.say, 'single-choice'); }),
     most: (d) => d.rounds.length,

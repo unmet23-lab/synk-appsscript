@@ -1,4 +1,4 @@
-// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목 12-19)
+// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목 12-19)
 // 놓은 조각을 말한 대로 주문으로 읽는지, 몽골어 주문 뜻의 꼴, 하루의 차례, 보이는 말의 뜻과 나는 말의 소리가 빠짐없는지,
 // 엔진이 받는 길이의 문항 열쇠인지를 본다
 import test from 'node:test';
@@ -9,7 +9,8 @@ import * as C from '../experiences/mongle-app/lib/course.mjs';
 import { PARTS, groupsOf, readOrder } from '../experiences/mongle-app/lib/order.mjs';
 import { fileOfLine } from '../experiences/mongle-app/lib/voice-key.mjs';
 import { STREET_COPY } from '../experiences/mongle-app/street-copy.mjs';
-import { GLUE, OB, PRICE, STREET_DAYS, haveRights, linesIn, meanOf, numberMean, orderMean, sayPrice, saysOf, shownIn, spoken, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
+import { join, split } from '../experiences/mongle-app/lib/compose.mjs';
+import { GLUE, OB, PRICE, STREET_DAYS, STREET_PICS, endingSay, haveRights, linesIn, meanOf, numberMean, orderMean, sayPrice, saysOf, shownIn, spoken, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
 import { itemFor } from '../experiences/mongle-app/street-steps.mjs';
 import { allItems } from '../experiences/mongle-app/lib/bank.mjs';
 import { parseKey } from '../experiences/mongle-app/lib/record.mjs';
@@ -18,7 +19,9 @@ const APP = new URL('../experiences/mongle-app/', import.meta.url);
 const CAFE = [8, 9, 10, 11, 12, 13, 14];
 const MEETUP = [15, 16, 17, 18, 19, 20];
 const SHOPS = [22, 23, 24, 25, 26, 27, 28];
-const STREET = [...CAFE, ...MEETUP, 21, ...SHOPS];
+const MEALS = [29, 30, 31, 32, 33, 34, 35];
+const SHORT = [...SHOPS, ...MEALS]; // 닫는 몫이 짧은 하루들(Day 22부터)
+const STREET = [...CAFE, ...MEETUP, 21, ...SHORT];
 // 하루의 걸음과, 그날을 닫은 뒤의 더 하기
 const stepsAll = (day) => [...STREET_DAYS[day].steps, ...(STREET_DAYS[day].more ?? [])];
 const CYR = /[Ѐ-ӿ]/;
@@ -79,13 +82,13 @@ test('몽골어 주문 뜻은 잔이면 аяга, 개면 ширхэг를 수사 
 });
 
 test('거리의 하루는 아침 길로 열고 오늘 할 수 있게 된 말로 닫는다', () => {
-  assert.equal(D.BUILT, 28);
-  for (const day of [...CAFE, ...MEETUP, ...SHOPS]) {
+  assert.equal(D.BUILT, 35);
+  for (const day of [...CAFE, ...MEETUP, ...SHORT]) {
     const steps = STREET_DAYS[day].steps, kinds = steps.map(([k]) => k);
     assert.equal(kinds[0], 'recall', `Day ${day}`);
     assert.equal(kinds.at(-1), 'finish', `Day ${day}`);
     // Day 22부터 밤 정리는 하루의 몫이 아니라 「더 하기」의 첫 줄이다
-    if (SHOPS.includes(day)) { assert.ok(!kinds.includes('night'), `Day ${day}`); assert.equal(D.moreOf(day)[0][0], 'night', `Day ${day} 더 하기의 첫 줄`); } else assert.equal(kinds.at(-2), 'night', `Day ${day}`);
+    if (SHORT.includes(day)) { assert.ok(!kinds.includes('night'), `Day ${day}`); assert.equal(D.moreOf(day)[0][0], 'night', `Day ${day} 더 하기의 첫 줄`); } else assert.equal(kinds.at(-2), 'night', `Day ${day}`);
     assert.equal(STREET_DAYS[day].parts.reduce((s, n) => s + n, 0), steps.length, `Day ${day} 칸마다의 걸음 수`);
     assert.deepEqual(D.stepsOf(day, 'mn'), steps);
   }
@@ -172,8 +175,8 @@ test('「하고」는 앞 물건에 붙어 두 가지를 잇고, 잇는 것이 �
   for (const x of ['을', '를', '과', '와', '하고']) assert.ok(GLUE.has(x), `${x}는 앞말에 붙여 쓴다`);
 });
 
-test('짧은 하루: 닫는 몫은 열 걸음 안이고 숙제는 하나이며, 새 낱말은 여섯에서 아홉(Day 28은 없음)이며, 나머지는 더 하기로 뗀다', () => {
-  for (const day of SHOPS) {
+test('짧은 하루: 닫는 몫은 열 걸음 안이고 숙제는 하나이며, 새 낱말은 여섯에서 아홉(거리의 마지막 날은 없음)이며, 나머지는 더 하기로 뗀다', () => {
+  for (const day of SHORT) {
     const { steps, parts, words, says, more } = STREET_DAYS[day], kinds = steps.map(([k]) => k);
     assert.ok(steps.length <= 10, `Day ${day} ${steps.length}걸음`);
     assert.equal(parts.length, 4, `Day ${day} 칸 수`);
@@ -181,10 +184,11 @@ test('짧은 하루: 닫는 몫은 열 걸음 안이고 숙제는 하나이며, 
     assert.equal(kinds[1], 'sign'); assert.equal(steps[1][1].word, STREET_DAYS[day].sign, `Day ${day} 간판`);
     assert.equal(steps[0][1].n, 5); assert.equal(more[0][1].list.length, 4, `Day ${day} 밤 정리`);
     assert.equal(parts.reduce((a, b) => a + b, 0), steps.length, `Day ${day} 칸의 합`);
-    assert.ok(kinds.filter((k) => k === 'write' || k === 'chat').length === 1, `Day ${day} 숙제는 문자 답이나 받아쓰기 하나`);
+    // 숙제: 짓는 것(받아쓰기, 문자 답)이 하나이고, 없으면 읽고 답하는 문자가 하나다(Day 28). 읽기만 하는 문자가 장면으로 더 있는 날(Day 35)은 짓는 것만 센다
+    assert.equal(steps.filter(([k, d]) => k === 'write' || (k === 'chat' && d.reply)).length || kinds.filter((k) => k === 'chat').length, 1, `Day ${day} 숙제는 문자 답이나 받아쓰기 하나`);
     for (const [kind, d] of steps) if (kind === 'have') assert.ok(d.rounds.length <= 3, `Day ${day} 같은 물음을 세 번 넘게 되풀이하지 않는다`);
     assert.equal(new Set(words).size, words.length);
-    if (day === 28) { assert.deepEqual([words, says], [[], []]); } else { assert.ok(words.length >= 6 && words.length <= 9, `Day ${day} 새 낱말 ${words.length}`); assert.ok(says.length); }
+    if (day % 7 === 0) { assert.deepEqual([words, says], [[], []]); } else { assert.ok(words.length >= 6 && words.length <= 9, `Day ${day} 새 낱말 ${words.length}`); assert.ok(says.length); }
     // 새 낱말은 앞에서 만난 적이 없고, 그날 화면에 나온다
     const before = new Set(wordsMet(day - 1)), shown = new Set([...steps.flatMap(shownIn), ...steps.flatMap(linesIn).map((x) => x[1])].flatMap((x) => [x, ...x.replace(/[.,!?]/g, '').split(' ')]));
     for (const w of words) { assert.ok(!before.has(w), `Day ${day} 「${w}」는 앞에서 만났다`); assert.ok([...shown].some((x) => x === w || x.startsWith(w) || x.includes(w)), `Day ${day} 「${w}」가 화면에 나오지 않는다`); }
@@ -214,19 +218,24 @@ test('있는지, 어디 있는지 답하기(have): 손님마다 맞는 답이 �
 test('가게에서 오가는 값은 그날의 값표와 영수증에 맞는다', () => {
   const sum = (put) => put.reduce((s, [ob, n = 1]) => s + PRICE[ob] * n, 0), won = (s) => Number((numberMean(s.replace(/^모두 /, '').replace(/[.!?]$/, '')) ?? ['', ''])[1].replace(/[^0-9]/g, ''));
   let checked = 0;
-  for (const day of SHOPS) for (const [kind, d] of stepsAll(day)) {
+  for (const day of SHORT) for (const [kind, d] of stepsAll(day)) {
     if (kind === 'talk') d.turns.forEach((t, i) => { if (t.price) { assert.equal(won(d.turns[i - 1].s), t.price, `Day ${day} 들은 값과 답`); if (t.opts) assert.ok(t.opts.includes(t.price) && new Set(t.opts).size === 4, `Day ${day} 값 보기`); checked += 1; } });
     if (kind === 'cards') for (const n of d.cards) assert.ok(d.shelf.some((ob) => PRICE[ob] === n), `Day ${day} 값표 ${n}`);
     const bills = kind === 'quiz' ? d.items.filter((it) => it.rows) : d.rows && kind === 'reading' ? [d] : [];
     for (const { id, rows } of bills) { const all = rows.find(([k]) => k === '모두'); if (!all) continue; const n = (x) => Number(x.replace(/,/g, '')); assert.equal(rows.filter((r) => r !== all).reduce((s, r) => s + n(r[1]), 0), n(all[1]), `${id} 영수증 합계`); checked += 1; }
   }
-  assert.ok(checked >= 9, `견준 값 ${checked}`);
+  assert.ok(checked >= 15, `견준 값 ${checked}`);
   // 계산대에 놓인 것과 점원이 말한 값
   assert.equal(sum([['cupnoodle']]), 2000, 'Day 22');
   assert.equal(sum([['ramen'], ['milk'], ['kimchi'], ['eggs']]), 12400, 'Day 23');
   assert.equal(sum([['scissors'], ['eraser'], ['notebook']]), 5300, 'Day 25');
   assert.equal(sum([['textbook'], ['comic']]), 17500, 'Day 27');
   assert.equal(sum([['milk'], ['snack'], ['ramen', 2], ['pouch']]), 4600, 'Day 28');
+  assert.equal(sum([['tteok'], ['twigim']]), 8000, 'Day 29');
+  assert.equal(sum([['halfchick'], ['cola']]), 22000, 'Day 32');
+  assert.equal(sum([['bingsu']]), 12000, 'Day 34');
+  assert.equal(sum([['tteok'], ['eomuk', 2], ['gimbap'], ['cola']]), 11500, 'Day 35');
+  assert.equal(sayPrice(22000), '이만 이천 원'); assert.equal(sayPrice(20000), '이만 원'); assert.equal(sayPrice(11500), '만 천오백 원');
   assert.equal(sayPrice(12400), '만 이천사백 원'); assert.equal(sayPrice(900), '구백 원'); assert.equal(sayPrice(17500), '만 칠천오백 원');
 });
 
@@ -254,10 +263,90 @@ test('을, 를과 하고, 과, 와는 첫 만남 뒤에도 다른 장면에서 �
   assert.ok(unitsFor('모두 이천삼백 원이에요').includes('ko.word.w0165'));
 });
 
+/* ── 분식집 거리(Day 29~35) ── */
+test('아요와 어요, 만은 첫 만남 뒤에도 다른 장면에서 스스로 짓고, 듣거나 읽는다', () => {
+  const where = (id, side) => { const days = new Set(); for (const day of MEALS) for (const [kind, d] of stepsAll(day)) {
+    const built = [], heard = [], line = [];
+    if (kind === 'talk') d.turns.forEach((t) => { for (const x of [t.order, t.build]) if (typeof x === 'string') built.push(x); if (t.s) heard.push(...t.s.split(/(?<=[.?!])\s+/)); });
+    if (kind === 'chat') { [d.reply ?? []].flat().forEach((r) => built.push(r.build)); d.msgs.forEach((m) => heard.push(m.text)); }
+    if (kind === 'write') built.push(d.word);
+    if (kind === 'ending') d.items.forEach(([w, e, , own, merged]) => line.push(endingSay(d, w, e, own, merged)));
+    if (kind === 'serve' || kind === 'share') d.rounds.forEach(([, said]) => heard.push(...said.split(/(?<=[.?!])\s+/)));
+    if (kind === 'listen') d.talk.forEach((x) => heard.push(...x.t.split(/(?<=[.?!])\s+/)));
+    if ((side === 'built' ? [...built.map((x) => unitsFor(x)), ...line.map((x) => unitsFor(x, 'line'))] : heard.map((x) => unitsFor(x))).some((u) => u.includes(id))) days.add(day);
+  } return [...days]; };
+  // 지도 번호: G205 아요/어요, S107 만. 첫 만남의 날 말고도 두 날 넘게 스스로 짓고, 듣기나 읽기로도 만난다
+  assert.equal(where('ko.grammar.G205', 'built')[0], 29); assert.ok(where('ko.grammar.G205', 'built').length >= 5, `아요/어요 짓기 ${where('ko.grammar.G205', 'built')}`);
+  assert.equal(where('ko.grammar.S107', 'built')[0], 30); assert.ok(where('ko.grammar.S107', 'built').length >= 3, `만 짓기 ${where('ko.grammar.S107', 'built')}`);
+  assert.ok(where('ko.grammar.G205', 'heard').length >= 3 && where('ko.grammar.S107', 'heard').length >= 3, `듣기와 읽기 ${where('ko.grammar.G205', 'heard')} / ${where('ko.grammar.S107', 'heard')}`);
+  const bank = allItems(), count = (id, kind) => bank.filter((it) => it.units.includes(id) && parseKey(it.itemKey).kind === kind).length;
+  assert.ok(count('ko.grammar.G205', 'line') >= 12 && count('ko.grammar.S107', 'line') >= 4, `${count('ko.grammar.G205', 'line')} ${count('ko.grammar.S107', 'line')}`);
+  // 낱말 하나의 뜻을 묻는 문항은 낱말로만 세고, 꼬리를 골라 지은 문항은 문법으로도 센다
+  assert.deepEqual(unitsFor('먹어요'), ['ko.word.w0083']); assert.deepEqual(unitsFor('와요', 'line'), ['ko.word.w0082', 'ko.grammar.G205']);
+  assert.deepEqual(unitsFor('사요'), ['ko.word.w0100'], '앞 거리에서 낱말로 배운 사요의 문항은 그대로다');
+  assert.ok(!unitsFor('매워요', 'line').includes('ko.grammar.G205'), '매워요는 줄기가 바뀌는 낱말이라 문법으로 세지 않는다');
+  assert.deepEqual(unitsFor('만 원이에요').filter((u) => u.includes('S107')), [], '만 원의 만은 숫자다');
+});
+
+test('아요와 어요는 줄기의 끝 홀소리를 따르고, 만나서 줄어든 꼴이 맞다', () => {
+  let seen = 0;
+  for (const day of MEALS) for (const [kind, d] of stepsAll(day)) {
+    if (kind !== 'ending' || !d.pair.includes('아요')) continue;
+    for (const [stem, tail, merged] of [...d.rule.show.map(([w, e, , m]) => [w, e, m]), ...d.items.map(([w, e, , , m]) => [w, e, m])]) {
+      seen += 1;
+      const [first, vowel, last] = split([...stem].at(-1));
+      assert.equal(tail, ['ㅏ', 'ㅗ'].includes(vowel) ? '아요' : '어요', `${stem}의 꼬리`);
+      // 받침이 없으면 줄어든다: ㅏ와 ㅏ는 하나로, ㅗ와 ㅏ는 ㅘ로, ㅣ와 ㅓ는 ㅕ로
+      const met = last ? null : { 'ㅏㅏ': 'ㅏ', 'ㅗㅏ': 'ㅘ', 'ㅣㅓ': 'ㅕ' }[`${vowel}${tail === '아요' ? 'ㅏ' : 'ㅓ'}`];
+      assert.equal(merged, last ? stem + tail : [...stem].slice(0, -1).join('') + join(first, met) + '요', `${stem} + ${tail}`);
+    }
+  }
+  assert.ok(seen >= 6, `본 줄기 ${seen}`);
+});
+
+test('키오스크와 건네기: 시킬 것과 건넬 것이 화면에 있고, 값은 값표와 같고, 그림이 있다', () => {
+  const pic = (ob) => { assert.ok(OB[ob], `물건 ${ob}`); assert.ok(fs.existsSync(new URL(`assets/img/ob-${ob}.webp`, APP)), `그림 ob-${ob}`); };
+  let kiosks = 0, shares = 0;
+  for (const day of MEALS) for (const [kind, d] of stepsAll(day)) {
+    if (kind === 'kiosk') {
+      kiosks += 1;
+      assert.equal(d.where.length, 2); assert.ok(d.where.includes(d.here)); assert.equal(d.list.length, 4); assert.ok(STREET_PICS[d.pic].slot, '카드가 들어갈 자리');
+      for (const [w, ob, price] of d.list) { pic(ob); assert.equal(price, PRICE[ob], `Day ${day} ${w}의 값`); assert.ok(meanOf(w, 'mn') ?? D.WORDS[w], w); }
+      for (const [w, n] of d.order) { assert.ok(d.list.some((x) => x[0] === w), w); assert.ok(n >= 1 && n <= 4); }
+      assert.equal((d.push ?? []).length, (d.text.push ?? []).length, '권하는 창마다 안내가 하나');
+      for (const x of d.push ?? []) assert.match(x, /도 드릴까요\?$/, '음식을 더 권하는 말');
+      assert.equal(Boolean(d.pay), Boolean(d.text.pay)); if (d.pay) pic(d.pay);
+    }
+    if (kind === 'share') {
+      shares += 1;
+      assert.equal(STREET_PICS[d.pic].seats.length, 4); assert.equal(d.foods.length, 6); assert.equal(new Set(d.foods).size, 6); d.foods.forEach(pic);
+      assert.deepEqual(d.rounds.map(([who]) => who).sort(), ['bito', 'noya', 'solio', 'yuzu'], '친구마다 한 번');
+      for (const [, , ob] of d.rounds) assert.ok(d.foods.includes(ob), ob);
+      assert.equal(new Set(d.rounds.map((r) => r[2])).size, 4, '네 사람이 서로 다른 것을 바란다');
+    }
+  }
+  assert.deepEqual([kiosks, shares], [2, 2]);
+});
+
+test('먹기(eat): 가득한 그릇과 빈 그릇은 너비가 같아 먹는 동안 그릇이 커지거나 작아지지 않는다', () => {
+  let seen = 0;
+  for (const day of MEALS) for (const [kind, d] of stepsAll(day)) if (kind === 'talk') d.turns.forEach((t, i) => {
+    if (!t.eat) return;
+    seen += 1;
+    const [full, empty] = t.eat, wide = (ob) => OB[ob].h * OB[ob].r;
+    assert.ok(Math.abs(wide(full) / wide(empty) - 1) < .42, `Day ${day} ${full} ${wide(full).toFixed(1)} / ${empty} ${wide(empty).toFixed(1)}`);
+    for (const ob of t.eat) assert.ok(fs.existsSync(new URL(`assets/img/ob-${ob}.webp`, APP)), ob);
+    const put = d.turns.slice(0, i).findLast((x) => x.put)?.put ?? []; assert.ok(put.some(([ob]) => ob === full), `Day ${day} 먹을 ${full}이 상에 놓여 있다`);
+  });
+  assert.ok(seen >= 6, `먹는 차례 ${seen}`);
+});
+
 test('묻고, 사고, 찾는 말의 뜻은 조각으로 짓는다', () => {
   for (const [ko, mn, en] of [
     ['우산 있어요?', 'Шүхэр байна уу?', 'Do you have umbrellas?'], ['사과하고 포도 있어요?', 'Алим, усан үзэм хоёр байна уу?', 'Do you have apples and grapes?'], ['우유를 사요', 'Сүү авч байна.', 'I’m buying milk.'],
     ['가위 어디 있어요?', 'Хайч хаана байна вэ?', 'Where are the scissors?'], ['사과하고 배를 사요', 'Алим, лийр хоёрыг авч байна.', 'I’m buying an apple and a pear.'], ['저도 계란을 사요', 'Би ч бас өндөг авч байна.', 'I’m buying eggs, too.'], ['모두 이천삼백 원이에요', 'Нийт 2,300 вон.', '2,300 won in all.'],
+    ['김밥만 주세요', 'Зөвхөн кимбап авъя.', 'Just gimbap, please.'], ['떡볶이를 먹어요', 'Токпокки идэж байна.', 'I’m having tteokbokki.'], ['저는 콜라만 마셔요.', 'Би зөвхөн кола ууна.', 'I’ll just have cola.'], ['만두도 드릴까요?', 'Бас бууз авах уу?', 'Would you like dumplings, too?'], ['만두 하나 주세요', 'Нэг порц бууз авъя.', 'One plate of dumplings, please.'], ['숟가락 하나하고 젓가락 두 개 주세요', 'Нэг халбага, бас хоёр хос савх өгнө үү.', 'One spoon and two pairs of chopsticks, please.'],
+    ['어서 오세요. 몇 분이세요?', 'Тавтай морилно уу. Хэдүүлээ вэ?', 'Welcome. How many people?'], ['콜라는 괜찮아요. 물만 주세요.', 'Кола хэрэггүй. Зөвхөн ус авъя.', 'No cola, thanks. Just water, please.'], ['저녁은 치킨을 먹어요', 'Орой шарсан тахиа иддэг.', 'I have fried chicken for dinner.'], ['국수 두 개 주세요', 'Хоёр гоймон авъя.', 'Two bowls of noodles, please.'],
   ]) { assert.equal(meanOf(ko, 'mn'), mn, ko); assert.equal(meanOf(ko, 'en'), en, ko); }
   // 과일 배와 타는 배: 거리의 뜻은 과일이고, 첫 주의 낱말은 타는 배다
   assert.equal(meanOf('배', 'mn'), 'лийр'); assert.notEqual(D.WORDS['배'].mn[1], meanOf('배', 'mn'));
@@ -266,6 +355,7 @@ test('묻고, 사고, 찾는 말의 뜻은 조각으로 짓는다', () => {
 test('소리로 내는 말은 세는 말 뒤에서만 쉰다 — 「지우개」의 개는 세는 말이 아니다', () => {
   assert.equal(spoken('지우개 어디 있어요?'), '지우개 어디 있어요?');
   assert.equal(spoken('버거 하나 콜라 하나 주세요'), '버거 하나, 콜라 하나 주세요');
+  assert.equal(spoken('네, 국 하나 더 주세요.'), '네, 국 하나 더 주세요.', '「하나 더」는 이어 말한다');
 });
 
 test('주문을 틀린 까닭으로 머리 글이 길어지면 아래 판을 다시 재어 키운다', () => {

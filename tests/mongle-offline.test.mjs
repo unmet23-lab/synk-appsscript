@@ -67,7 +67,7 @@ test('아직 걷지 않은 Day를 끊긴 채 걸어도 소리와 그림이 갖�
   assert.ok(assetsUpTo(7, 'en').includes(pic('f-yuzu')));
   for (const src of ['tissue', 'w-puff']) assert.ok(assetsUpTo(5, 'mn').includes(pic(src)), `Day 5 그림 ${src}`);
   // 거리 날의 아침 길은 어제까지의 말과 첫 주 낱말 전부에서 고르고, 나의 말로 들려준다
-  for (const lang of ['mn', 'en']) for (const day of [8, 9, 15, 21, 22, 28]) {
+  for (const lang of ['mn', 'en']) for (const day of [8, 9, 15, 21, 22, 28, 30, 35]) {
     const have = new Set(assetsUpTo(day, lang)), { met, known } = recallWords(day, lang);
     assert.ok(known.length > 80 && (day === 8) === !met.length, `${lang} Day ${day} 아침 길 후보 ${met.length} ${known.length}`);
     for (const w of [...met, ...known]) assert.ok(have.has(voice(`hana:${w}`)), `${lang} Day ${day} 아침 길 ${w}`);

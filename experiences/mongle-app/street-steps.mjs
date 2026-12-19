@@ -9,7 +9,7 @@ import { walkPicks } from './lib/picks.mjs';
 import { itemOf } from './lib/record.mjs';
 import { PARTS, groupsOf, readOrder, sameItems } from './lib/order.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { GLUE, KIN, OB, POSE, cardSay, endingSay, haveRights, isOrder, joinTiles, meanOf, priceLine, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
+import { GLUE, KIN, OB, POSE, cardSay, endingSay, haveRights, isOrder, joinTiles, meanOf, priceLine, rowSay, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
 import { PEOPLE, STAND_IN } from './street-3.mjs';
 import { PICS, WORDS, recallPool, recallWords, signOf, wordsUpTo } from './week-days.mjs';
 
@@ -28,7 +28,7 @@ export const FIRST_SENSE = Object.freeze({ 개: Object.freeze(['ko.word.w0041'])
 const senseUnits = (text, sense) => (sense === '1' && Object.hasOwn(FIRST_SENSE, text) ? [...FIRST_SENSE[text]] : []);
 // sense: 뜻 표시(없으면 null). 열쇠에만 붙고 글과 난도는 그대로다. 표시가 있으면 단위는 그 뜻의 것(senseUnits)이다
 export function itemFor(kind, text, format, sense = null) {
-  const units = sense ? senseUnits(text, sense) : unitsFor(text), it = itemOf({ kind, text, sense, units, format });
+  const units = sense ? senseUnits(text, sense) : unitsFor(text, kind), it = itemOf({ kind, text, sense, units, format });
   if (it.itemKey.length <= KEY_MAX) return it;
   const bare = letters(text), short = itemOf({ kind, text: bare, sense, units, format });
   if (short.itemKey.length <= KEY_MAX) return short;
@@ -77,8 +77,8 @@ export function streetSteps(K) {
   const named = (x) => String(x).replace('@이에요', () => myName() + tailOf(myName())).replace('@', () => myName());
   const shownTile = (x) => (x === '@' ? myName() : x);
   const MINE = '저는 ○○이에요';
-  // 받침을 보고 고르는 꼬리 세 짝. 꼬리만 틀린 말이면 처음 틀린 꼬리의 규칙을 다시 보여 준다(없으면 null)
-  const TAILS = [['이에요', '예요', 'tail'], ['을', '를', 'tailObject'], ['과', '와', 'tailAnd']], tailIn = (x) => TAILS.find((p) => p.indexOf(x) === 0 || p.indexOf(x) === 1);
+  // 받침을 보고 고르는 꼬리 네 짝. 꼬리만 틀린 말이면 처음 틀린 꼬리의 규칙을 다시 보여 준다(없으면 null)
+  const TAILS = [['이에요', '예요', 'tail'], ['이', '가', 'tailSubject'], ['을', '를', 'tailObject'], ['과', '와', 'tailAnd']], tailIn = (x) => TAILS.find((p) => p.indexOf(x) === 0 || p.indexOf(x) === 1);
   const tailSlip = (got, list, tiles) => {
     for (const right of list) {
       const want = cutBy(right, tiles);
@@ -113,7 +113,7 @@ export function streetSteps(K) {
   /* ── 무대: 벽의 판, 진열장, 카운터 위 ── */
   const bare = () => { const b = shot.board; b.replaceChildren(); b.removeAttribute('role'); b.tabIndex = -1; b.removeAttribute('aria-label'); b.onclick = null; shot.word = null; return b; };
   // 줄이 바뀌어도 갈라지지 않는 말
-  const KEEP = ['할인 카드', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
+  const KEEP = ['네 명이', '두 개!', '더 주세요!', '네 개예요', '네 개예요?', '더 주세요', '할인 카드', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
   const wordsOf = (text) => KEEP.reduce((s, k) => s.replaceAll(k, k.replaceAll(' ', '\u00a0')), text).split(' ').map((w) => w.replaceAll('\u00a0', ' '));
   // 판에 말을 적는다. 길면 두세 줄로 나누고, 판에 가득 차는 크기를 고른다. units를 주면 그 덩이(「초코 케이크」 같은 조각) 안에서는 줄을 바꾸지 않는다
   function lines(text, { color = inkOn(), max = 66, fill = .88, tall = .8, units = null } = {}) {
@@ -195,12 +195,15 @@ export function streetSteps(K) {
     const P = PICS[pic], d = K.dim(), same = shot.name === pic;
     tone(false);
     scene(pic, { bw: P.bw ?? 328, yc: (P.yc ?? 106) + (d.desk ? 0 : Math.max(0, Math.min(14, (d.H - 744) * .14))), sh, dim });
-    if (same) { clear('got'); if (!shelf) clear('onshelf'); shot.cam.querySelectorAll('.pcard,.slipno').forEach((x) => x.remove()); }
+    if (same) { clear('got'); clear('given'); cool(); if (!shelf) clear('onshelf'); shot.cam.querySelectorAll('.pcard,.slipno').forEach((x) => x.remove()); }
     bare();
-    if (!alone) mate.stand();
+    if (!alone && !P.alone) mate.stand();
     mate.fit();
     return shelf ? stock(shelf, pic) : null;
   }
+  // 매운 것을 먹으면 사진이 천천히 붉어지고(hot), 우유를 마시면 식는다(cool). 크게 움직이거나 깜박이지 않는다
+  const hot = () => { if (shot.cam.querySelector('.heat')) return; const x = document.createElement('div'); x.className = 'heat'; shot.cam.querySelector('img').after(x); x.getBoundingClientRect(); x.classList.add('on'); };
+  const cool = () => shot.cam?.querySelectorAll('.heat').forEach((x) => { x.classList.remove('on'); setTimeout(() => x.remove(), 900); });
 
   /* ── 아래 판의 조각들 ── */
   // 물건 그림 여럿. 다 합친 너비가 wide를 넘으면 함께 줄인다(네 칸의 한 칸, 안내 글 옆)
@@ -336,20 +339,25 @@ export function streetSteps(K) {
     await until((ok) => {
       const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(L2(text) || T().meet)}</p><div class="words w${words.length} push">${words.map(([w], i) => `<button data-i="${i}" aria-label="${esc(w)}"><span data-ink></span><small></small></button>`).join('')}</div>${goButton(esc(t().next), 'data-go disabled')}`);
       const seen = new Set(), px = Math.min(words.length > 2 ? 32 : 42, (words.length > 2 ? 150 : 160) / Math.max(...words.map(([w]) => widthOf(w, 1000) / 1000)));
+      let due = 0; // 물건을 세우는 예약. 잇달아 누르면 앞의 것을 버리고, 다음으로 넘어갈 때도 버려 마침 풀이의 물건을 지우지 않는다
       n.querySelectorAll('[data-i]').forEach((b, i) => {
         const [w, ob] = words[i], lw = liveWord(w, px, { color: COLOR.cream });
         $('[data-ink]', b).appendChild(lw.el);
         b.onclick = () => {
           sayWord(w);
-          clear(); later(() => { clear(); things([[ob, 1]]); }, 120); lines(w).lit();
+          clear(); clearTimeout(due); due = later(() => { clear(); things([[ob, 1]]); }, 120); lines(w).lit();
           lw.all(COLOR.butter, { pop: !seen.has(i) }); $('small', b).textContent = mean(w);
           seen.add(i); if (seen.size === words.length) $('[data-go]', n).disabled = false;
         };
       });
-      $('[data-go]', n).onclick = ok;
+      $('[data-go]', n).onclick = () => { clearTimeout(due); ok(); };
       showHand(n.querySelector('[data-i]'), 'hand:meet', 1600);
     });
-    if (done) await flash(L2(done[0]), L2(done[1]));
+    // 마침 풀이: done의 셋째가 풀이하는 말이다. 마지막에 누른 말 대신 그 말과 그 물건을 세운다. 없으면 판을 비우고 물건만 모두 세운다
+    if (!done) return;
+    clear(); if (done[2]) lines(done[2]).lit(); else bare();
+    things(words.filter(([w]) => !done[2] || w === done[2]).map(([, ob]) => [ob, 1]), { drop: false });
+    await flash(L2(done[0]), L2(done[1]));
   }
 
   /* ── 말이 오간다. 자료의 차례(turns)를 그대로 걷는다 ── */
@@ -362,11 +370,13 @@ export function streetSteps(K) {
     const staff = (text) => { const w = lines(text), p = sayAs(S.who, text); S.said = { text, p }; return p.then(() => w); };
     const pointAt = (ob) => S.shelf?.forEach((x) => { x.classList.toggle('picked', x.dataset.ob === ob); x.classList.toggle('faded', Boolean(ob) && x.dataset.ob !== ob); x.classList.remove('taken'); });
     for (const turn of turns) {
+      if (turn.heat) hot();
       if (turn.s) { if (turn.at) pointAt(turn.at); const p = staff(turn.s); if (turn.wait) { await p; await sleep(260); } } // 점원의 말. 듣는 동안 먼저 답해도 된다
-      else if (turn.put) { if (turn.line) lines(turn.line); clear(); things(turn.put); play('earn'); mate.hop(); await sleep(turn.stay ?? 700); } // line: 다른 사람이 한 말이 판에 남는다
+      else if (turn.put) { if (turn.line) lines(turn.line); clear(); things(turn.put, turn.at ? { at: turn.at, base: turn.put.flatMap(([, n = 1]) => Array(n).fill(0)).map((_, i) => footOf() - (turn.lift?.[i] ?? 0)), tall: turn.tall ?? 1, wide: 400 } : {}); play('earn'); mate.hop(); await sleep(turn.stay ?? 700); } // line: 다른 사람이 한 말이 판에 남는다. at, lift, tall: 여럿을 차린 상은 자리(왼쪽에서 몇 %)와 안쪽으로 들인 만큼과 크기를 자료가 정한다
       else if (turn.total) { const n = totalOf(readOrder(S.seq ?? []).items ?? []); if (n) { await staff(priceLine(n)); await sleep(260); } } // 내가 마음대로 시킨 것의 값을 점원이 말한다
       else if (turn.clear) { clear(); pointAt(null); S.point = null; bare(); await sleep(200); }
       else if (turn.tell) await flash(L2(turn.tell[0]), L2(turn.tell[1]));
+      else if (turn.eat) await eat(turn);
       else if (turn.tap) await tap(S, turn, pointAt);
       else if (turn.yn) await yesNo(S, turn, staff, pointAt);
       else if (turn.order || turn.free) await order(S, turn, pointAt);
@@ -375,8 +385,37 @@ export function streetSteps(K) {
       else if (turn.price) await howMuch(S, turn);
       else if (turn.who) S.who = turn.who; // 다음 손님이 온다
       else if (turn.pic) { counter(turn.pic); S.shelf = null; await sleep(420); } // 장면이 바뀐다(비가 그친 창밖)
+      if (turn.cool) cool();
     }
+    cool();
     mate.hop(); play('achieve'); await sleep(620);
+  }
+  // 앞에 놓인 음식을 눌러 먹는다: 누를 때마다 그릇이 비어 간다. 묻는 것이 아니라 기록하지 않는다
+  // eat: [가득한 그릇, 빈 그릇]. 두 그림은 너비가 같아 빈 그릇을 같은 자리 뒤에 깔아 두고 앞의 것을 옅게 한다
+  async function eat({ eat: [full, empty], taps = 3, text }) {
+    const list = [...shot.cam.querySelectorAll('.ob.got')].filter((x) => x.dataset.ob === full), x = list[0];
+    if (!x) return;
+    const plates = list.map((y) => { const p = document.createElement('img'); p.className = 'ob got under'; p.alt = ''; p.src = `assets/img/ob-${empty}.webp`; p.dataset.ob = empty; Object.assign(p.style, { left: y.style.left, bottom: y.style.bottom, width: y.style.width, opacity: 0 }); y.before(p); return p; });
+    // 납작한 접시도 손끝으로 누르기 쉽게 그림 둘레까지 누를 자리로 둔다(높이 60px까지. 320 너비에서 46px). 그림 아래에 깔고 그림과 같은 일을 한다
+    const wide = aimOf(shot.name, shot.opt).W, reach = list.map((y) => {
+      const r = document.createElement('i'), h = ((parseFloat(y.style.width) / 100) * wide) / OB[full].r, up = Math.max(8, (60 - h) / 2);
+      r.className = 'reach'; r.setAttribute('aria-hidden', 'true'); r.onclick = () => y.onclick?.();
+      Object.assign(r.style, { left: `calc(${y.style.left} - 8px)`, width: `calc(${y.style.width} + 16px)`, bottom: `calc(${y.style.bottom} - ${up}px)`, height: `${h + up * 2}px` });
+      y.before(r); return r;
+    });
+    await until((ok) => {
+      panel(head(L2(text)), talkSh());
+      let left = taps;
+      list.forEach((y) => { live(y); y.onclick = () => {
+        if (!left) return;
+        left -= 1;
+        plates.forEach((p) => { p.style.opacity = '1'; });
+        list.forEach((z) => { z.style.opacity = String([0, .34, .66, .86][Math.min(3, Math.ceil((left / taps) * 3))]); if (!calm()) z.animate([{ transform: 'none' }, { transform: 'scale(1.05,.92)', offset: .35 }, { transform: 'none' }], { duration: 240, easing: 'ease-out' }); });
+        if (left) return;
+        list.forEach((z) => dead(z)); reach.forEach((r) => r.remove()); play('earn'); mate.hop(); sleep(760).then(() => { list.forEach((z) => z.remove()); ok(); });
+      }; });
+      showHand(x, 'hand:eat', 1100);
+    });
   }
   // 이름을 몰라도 가리키면 된다
   async function tap(S, { tap: tag, text, word = '이거' }, pointAt) {
@@ -547,6 +586,128 @@ export function streetSteps(K) {
         if (!i) showHand($('[data-ear]', n), 'hand:serve', 2600);
       });
     }
+  }
+
+  /* ── 친구에게 건넨다: 친구가 바라는 것을 글로 읽고, 그 친구 앞에 놓아 준다 ── */
+  // rounds: [친구, 그 친구의 말, 건넬 물건]. 친구 넷은 목소리가 없어 글로만 말하고, 맞게 건네면 나의 말로 읽는다. 자리는 그림의 seats(왼쪽부터 솔리오, 노야, 유주, 비토)
+  const SEAT = { solio: 0, noya: 1, yuzu: 2, bito: 3 };
+  async function share({ pic, foods, rounds, text }) {
+    counter(pic, { alone: true });
+    for (const [i, [who, said, want]] of rounds.entries()) {
+      const q = ask('page', said, 'single-choice'), w = lines(said), list = shuffle(foods);
+      await until((ok) => {
+        const n = panel(`<div class="row want who"><img src="assets/img/${FACE[who]}.webp" alt=""><p class="say" style="font-size:24px"><b>${esc(T().names[who])}</b><span data-say>${nl(i ? T().shareAsk : L2(text) || T().shareAsk)}</span></p></div><div class="goods push">${list.map((ob, k) => `<button data-i="${k}" aria-label="${esc(L2(OB[ob].name))}"><img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round(Math.min(1, OB[ob].h / 22 + .16) * (tight() ? 54 : 62))}px"></button>`).join('')}</div>`, talkSh());
+        let misses = 0, lock = false;
+        n.querySelectorAll('[data-i]').forEach((b, k) => { b.onclick = async () => {
+          if (lock) return;
+          const ob = list[k], good = ob === want;
+          q.answer({ correct: good, selected: ob, right: want }); // 다시 고른 답도 싣는다
+          if (!good) { misses += 1; jolt(b); b.classList.add('no'); if (misses >= 2) { $('[data-say]', n).textContent = mean(said); q.help('hint'); } return; } // 두 번 어긋나면 뜻을 보여 준다
+          lock = true; n.querySelectorAll('[data-i]').forEach((y) => { y.disabled = true; y.classList.toggle('no', y !== b); });
+          things([[ob, 1]], { at: [PICS[pic].seats[SEAT[who]]], wide: 21, tall: .86, mark: 'given' });
+          w.lit(); play('earn'); await sayMine(said); await sleep(520); ok();
+        }; });
+      });
+    }
+    play('achieve'); await sleep(620);
+  }
+
+  /* ── 키오스크: 그림 속 화면을 직접 눌러 시킨다 ── */
+  // where: 두 칸에서 here를 고른다 → list: [말, 물건, 값] 네 칸에서 order의 것을 그 수만큼 누른다 → push: 더 권하는 창마다 아니요 → 주문 → pay(카드 그림 이름)가 있으면 결제
+  // 화면의 말은 누르면 나의 말로 읽고, 권하는 창은 who가 묻는다. 아래 판에는 무엇을 할지만 적는다
+  async function kiosk({ pic, who, where, here, list, order: wants, push = [], pay = null, text }) {
+    counter(pic, { sh: lowSh(pic), alone: true });
+    const P = PICS[pic], a = aimOf(pic, shot.opt), W = (a.W * P.box[2]) / 100, H = (a.Hp * P.box[3]) / 100, u = W / 318, unit = (s) => widthOf(s, 1000) / 1000;
+    const kio = document.createElement('div'); kio.className = 'kio'; bare().appendChild(kio);
+    const felt = (s, px, c = COLOR.brown) => ink(s, px, c, { pad: 2, k: .35 });
+    const guide = (pair, small = '') => panel(`${head(L2(pair))}${small ? `<p class="body" style="font-size:18px;margin-top:6px">${esc(small)}</p>` : ''}`, lowSh(pic));
+    const fill = (cls, html) => { kio.className = `kio ${cls}`; kio.innerHTML = html; if (!calm()) kio.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 }); return [...kio.querySelectorAll('button')]; };
+    // 여기서 먹을지 가져갈지
+    let q = ask('page', here, 'binary-choice');
+    await until((ok) => {
+      guide(text.where, T().kioskTap);
+      const px = Math.min(62 * u, (W * .4) / Math.max(...where.map(unit)));
+      fill('two', where.map((w) => `<button aria-label="${esc(w)}"></button>`).join('')).forEach((b, i, all) => {
+        const w = where[i]; b.appendChild(felt(w, px));
+        b.onclick = async () => {
+          const good = w === here; sayWord(w);
+          q.answer({ correct: good, selected: w, right: here }); // 다시 누른 답도 싣는다
+          if (!good) { jolt(b); b.classList.add('no'); return; }
+          all.forEach((x) => { x.disabled = true; x.classList.toggle('no', x !== b); }); b.classList.add('on'); play('earn'); await sleep(900); ok();
+        };
+      });
+    });
+    // 무엇을 몇 개
+    const left = new Map(wants), got = new Map(), sum = () => [...got].reduce((s, [w, n]) => s + n * list.find((x) => x[0] === w)[2], 0);
+    q = null;
+    const asked = new Map(wants.map(([w]) => [w, ask('page', w, 'single-choice')])), slips = new Set(); // slips: 틀리게 누르고 아직 바로잡지 않은 것
+    await until((ok) => {
+      guide(text.list);
+      const px = Math.min(27 * u, (W * .42) / Math.max(...list.map(([w]) => unit(w))));
+      const btns = fill('four_', `${list.map(([w, ob]) => `<button aria-label="${esc(w)}"><img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round(Math.min(.88, OB[ob].h / 22 + .16) * 62 * u)}px"><span data-name></span><span data-won></span><i data-n></i></button>`).join('')}<p class="sum"></p>`);
+      const total = () => $('.sum', kio).replaceChildren(felt('모두', 22 * u), felt(won(sum()), 22 * u));
+      total();
+      let lock = false;
+      btns.forEach((b, i) => {
+        const [w, , price] = list[i]; $('[data-name]', b).appendChild(felt(w, px)); $('[data-won]', b).appendChild(felt(won(price), 19 * u));
+        b.onclick = async () => {
+          if (lock) return;
+          sayWord(w);
+          const good = left.get(w) > 0, want = good ? w : [...left].find(([, n]) => n > 0)?.[0];
+          if (!got.get(w) || !good || slips.has(w)) asked.get(want).answer({ correct: good, selected: w, right: want }); // 다시 누른 답도 싣는다
+          if (!good) { slips.add(want); jolt(b); return; }
+          slips.delete(w);
+          got.set(w, (got.get(w) ?? 0) + 1); left.set(w, left.get(w) - 1);
+          b.classList.add('on'); if (got.get(w) > 1 || left.get(w)) $('[data-n]', b).replaceChildren(felt(String(got.get(w)), 26 * u, RED)); total();
+          if (!calm()) $('img', b).animate([{ transform: 'none' }, { transform: 'scale(1.12)', offset: .4 }, { transform: 'none' }], { duration: 240, easing: 'ease-out' });
+          if ([...left.values()].some((n) => n > 0)) return;
+          lock = true; btns.forEach((x) => { x.disabled = true; }); play('earn'); await sleep(900); ok();
+        };
+      });
+    });
+    // 더 사라고 권하는 창. 거절할 때까지 하나씩 뜬다
+    for (const [k, line] of push.entries()) {
+      const p = ask('page', line, 'binary-choice');
+      await until((ok) => {
+        guide(text.push[k]);
+        const box = document.createElement('div'); box.className = 'pop';
+        const rows = line.split(' '), px = Math.min(36 * u, (W * .74) / Math.max(...rows.map(unit)));
+        box.innerHTML = `<button class="line_" aria-label="${esc(line)}"></button>${['네', '아니요'].map((w) => `<button data-w="${w}" aria-label="${w}"></button>`).join('')}`;
+        rows.forEach((r) => $('.line_', box).appendChild(felt(r, px)));
+        kio.appendChild(box); kio.classList.add('dim_');
+        if (!calm()) box.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
+        const hear = () => sayAs(who, line); $('.line_', box).onclick = hear; later(hear, 240);
+        box.querySelectorAll('[data-w]').forEach((b) => {
+          b.appendChild(felt(b.dataset.w, 34 * u));
+          b.onclick = async () => {
+            const good = b.dataset.w === '아니요';
+            p.answer({ correct: good, selected: b.dataset.w, right: '아니요' }); // 다시 누른 답도 싣는다
+            if (!good) { b.classList.add('no'); jolt(b); sayWord(b.dataset.w); return; }
+            box.querySelectorAll('button').forEach((x) => { x.disabled = true; }); b.classList.add('on');
+            await sayWord('아니요'); await sleep(200); box.remove(); kio.classList.remove('dim_'); ok();
+          };
+        });
+      });
+    }
+    // 시킨 것을 보고 주문, 이어서 결제
+    const stage = async (word, pair, after) => until((ok) => {
+      guide(pair);
+      const b = $('.act', kio); b.disabled = false; b.setAttribute('aria-label', word); b.replaceChildren(felt(word, 40 * u, COLOR.cream)); b.classList.remove('done');
+      b.onclick = async () => { b.disabled = true; b.classList.add('done'); await sayWord(word); await after?.(); ok(); };
+    });
+    const rows = wants.map(([w, n]) => [w, n, list.find((x) => x[0] === w)]);
+    fill('bill', `<div class="what">${rows.map(([, n, [, ob]]) => Array.from({ length: n }, () => `<img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round((n > 1 ? 60 : 88) * u)}px">`).join('')).join('')}</div><p class="sum"></p><button class="act"></button>`);
+    $('.sum', kio).replaceChildren(felt('모두', 27 * u), felt(won(sum()), 27 * u));
+    await stage('주문', text.send, pay ? null : () => sleep(300));
+    if (pay) await stage('결제', text.pay, async () => {
+      // 카드가 투입구로 들어간다
+      const [l, top, w] = P.slot, c = document.createElement('img');
+      c.className = 'ob got'; c.alt = ''; c.src = `assets/img/ob-${pay}.webp`;
+      Object.assign(c.style, { left: `${l + w * .28}%`, top: `${top - .6}%`, width: `${w * .44}%` }); shot.cam.appendChild(c);
+      if (!calm()) await c.animate([{ opacity: 0, transform: 'translateY(150%)' }, { opacity: 1, transform: 'translateY(60%)', offset: .45 }, { opacity: 1, transform: 'translateY(0)' }], { duration: 720, easing: 'cubic-bezier(.3,.8,.3,1)' }).finished.catch(() => {});
+      await sleep(260);
+    });
+    play('achieve'); await sleep(700);
   }
 
   /* ── 손님이 묻는다: 진열장과 내 앞을 보고 있는지, 어디 있는지 답한다 ── */
@@ -790,7 +951,7 @@ export function streetSteps(K) {
     if (low && P.slots) { const [s, h] = P.slots[rows.length - 1], yc = edge - H * ((s + h) / 100 - .5) - K.dim().st; if (yc < (shot.opt.yc ?? 190)) { shot.opt = { ...shot.opt, yc }; K.aim(); } }
     let y = pad;
     const spots = rows.map((_, i) => { if (P.slots) return P.slots[i]; const h = ((foot - pad) * weigh[i]) / sum, out = [y, h]; y += h; return out; });
-    const base = dark ? COLOR.cream : COLOR.brown, each = rows.map(([l, r = '', o = {}], i) => Math.min(((H * spots[i][1]) / 100) * .6, (W - 30 * u) / (unit(l) + (r ? unit(r) + .5 : 0)), (o.max ?? 44) * u * (o.big ?? 1)));
+    const base = dark ? COLOR.cream : COLOR.brown, each = rows.map(([l, r = '', o = {}], i) => Math.min(((H * spots[i][1]) / 100) * .6, (W - 30 * u) / (unit(l) + (r ? unit(r) + (P.gap ?? .5) : 0)), (o.max ?? 44) * u * (o.big ?? 1)));
     const px = Math.min(...each.filter((_, i) => !(rows[i][2]?.big > 1)));
     return rows.map(([l, r = '', o = {}], i) => {
       const x = document.createElement(live ? 'button' : 'div'), p = o.big > 1 ? Math.min(each[i], px * 1.5) : px;
@@ -798,7 +959,7 @@ export function streetSteps(K) {
       Object.assign(x.style, { top: `${spots[i][0]}%`, height: `${spots[i][1]}%`, padding: `0 ${15 * u}px` });
       const draw = (c) => x.replaceChildren(ink(l, p, c, { pad: 3, k: .4 }), ...(r ? [ink(r, p, c, { pad: 3, k: .3 })] : []));
       draw(o.color ?? base); b.appendChild(x);
-      return { x, l, r, draw, lit: () => { draw(COLOR[o.lit] ?? (dark ? COLOR.butter : RED)); if (dark) x.classList.add('lit'); } }; // 붉은 띠 위의 줄은 자료가 색을 정한다(lit)
+      return { x, l, r, say: rowSay(rows[i]), draw, lit: () => { draw(COLOR[o.lit] ?? (dark ? COLOR.butter : RED)); if (dark) x.classList.add('lit'); } }; // 붉은 띠 위의 줄은 자료가 색을 정한다(lit)
     });
   }
   const sheetPic = (pic, sh, low = false) => { tone(false); scene(pic, { bw: PICS[pic].bw ?? 340, yc: PICS[pic].yc ?? 250, sh, dim: false, low }); shot.cam.querySelectorAll('.pcard').forEach((x) => x.remove()); };
@@ -808,7 +969,7 @@ export function streetSteps(K) {
     await until((ok) => {
       const n = panel(`<p class="say" style="font-size:25px;min-height:58px">${nl(L2(text))}</p><p class="say" data-mean style="font-size:32px;min-height:40px;margin-top:6px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`);
       const seen = new Set();
-      made.forEach((m, i) => { m.x.onclick = () => { sayWord(m.l); m.lit(); $('[data-mean]', n).textContent = cap(mean(m.l)); seen.add(i); if (seen.size === made.length) $('[data-go]', n).disabled = false; }; });
+      made.forEach((m, i) => { m.x.onclick = () => { sayWord(m.say); m.lit(); $('[data-mean]', n).textContent = cap(mean(m.say)); seen.add(i); if (seen.size === made.length) $('[data-go]', n).disabled = false; }; });
       $('[data-go]', n).onclick = ok;
       showHand(made[0].x, 'hand:menu', 1600);
     });
@@ -822,7 +983,7 @@ export function streetSteps(K) {
           const good = m.l === right;
           q.answer({ correct: good, selected: m.l, right }); // 다시 누른 답도 싣는다
           if (!good) { jolt(m.x); return; }
-          lock = true; m.lit(); play('earn'); sayWord(m.l); await sleep(900); ok();
+          lock = true; m.lit(); play('earn'); sayWord(m.say); await sleep(900); ok();
         }; });
       });
     }
@@ -949,19 +1110,29 @@ export function streetSteps(K) {
   /* ── 끝소리에 따라 달라지는 꼬리: 이에요/예요, 이/가, 은/는, 을/를, 과/와 ── */
   // after: 꼬리 뒤에 늘 붙는 말(「학생이 아니에요」의 「 아니에요」). 줄마다 다르면(「칫솔과 치약」) 그 줄의 끝 칸에 적는다(rule.show의 셋째, items의 넷째).
   // 판에는 그대로 서고, 소리와 기록은 낱말과 꼬리와 함께다
+  // 아요와 어요는 줄기의 끝 홀소리를 보고 고르고, 만나서 줄어든다(오 + 아요 → 와요). 줄어든 꼴은 rule.show의 넷째, items의 다섯째다. 맞히면 두 조각이 그 꼴로 바뀐다
   async function ending({ pic = 'board', pair, items, rule, done, after = '' }) {
     tone(false);
     scene(pic, { bw: 352, yc: 178, sh: 320 });
     const boxW = (aimOf(pic, shot.opt).W * PICS[pic].box[2]) / 100, wideOf = (x) => widthOf(x, 1000) / 1000;
     await until((ok) => {
       const row = document.createElement('div'); row.className = 'chunks col'; bare().appendChild(row);
-      rule.show.forEach(([w, e, own]) => { const n = [...w].length, m = [...e].length, all = endingSay({ after }, w, e, own), a = liveWord(all, Math.min(60 * K.dim().k, (boxW * .9) / wideOf(all)), { color: (i, p) => (i >= n && i < n + m ? COLOR.butter : i === n - 1 && p === 2 ? COLOR.coral : COLOR.cream) }), x = document.createElement('button'); x.className = 'chunk'; x.setAttribute('aria-label', all); x.appendChild(a.el); x.onclick = () => sayMine(all); row.appendChild(x); });
+      const joined = rule.show.filter((r) => r[3]), px3 = joined.length ? Math.min(52 * K.dim().k, (boxW * .92) / (Math.max(...joined.map(([w, e, , m]) => wideOf(w) + wideOf(e) + wideOf(m))) + 2.1)) : 0;
+      rule.show.forEach(([w, e, own, merged]) => {
+        if (!merged) return;
+        const all = endingSay({ after }, w, e, own, merged), last = [...w].length - 1, x = document.createElement('button');
+        x.className = 'chunk chunks'; x.setAttribute('aria-label', all); x.onclick = () => sayMine(all);
+        const [plus, to] = ['plus', 'to'].map((c) => { const s = document.createElement('span'); s.className = c; s.style.width = `${px3 * (c === 'to' ? .6 : .34)}px`; s.style.margin = `0 ${px3 * (c === 'to' ? .28 : .3)}px`; return s; });
+        x.append(liveWord(w, px3, { color: (i, p) => (i === last && p === 1 ? COLOR.coral : COLOR.cream) }).el, plus, liveWord(e, px3, { color: COLOR.butter }).el, to, liveWord(merged, px3, { color: COLOR.cream }).el);
+        row.appendChild(x);
+      });
+      rule.show.forEach(([w, e, own, merged]) => { if (merged) return; const n = [...w].length, m = [...e].length, all = endingSay({ after }, w, e, own), a = liveWord(all, Math.min(60 * K.dim().k, (boxW * .9) / wideOf(all)), { color: (i, p) => (i >= n && i < n + m ? COLOR.butter : i === n - 1 && p === 2 ? COLOR.coral : COLOR.cream) }), x = document.createElement('button'); x.className = 'chunk'; x.setAttribute('aria-label', all); x.appendChild(a.el); x.onclick = () => sayMine(all); row.appendChild(x); });
       const n = panel(`<p class="say" style="font-size:25px;margin-top:8px">${nl(L2(rule.text))}</p>${goButton(esc(t().next), 'data-go', 'push')}`);
       $('[data-go]', n).onclick = ok;
     });
     const longer = pair.reduce((x, y) => ([...y].length > [...x].length ? y : x));
-    for (const [w, right, means, own] of items) {
-      const tail = own ?? after, whole = endingSay({ after }, w, right, own), q = ask('line', whole, 'binary-choice'), b = bare(), px = Math.min(96 * K.dim().k, (boxW * .88) / wideOf(w + longer + tail));
+    for (const [w, right, means, own, merged = null] of items) {
+      const tail = own ?? after, whole = endingSay({ after }, w, right, own, merged), q = ask('line', whole, 'binary-choice'), b = bare(), px = Math.min(96 * K.dim().k, (boxW * .88) / wideOf(w + longer + tail));
       const lw = liveWord(w, px, { color: COLOR.cream }), hole = document.createElement('span'), row = document.createElement('div');
       row.className = 'chunks'; row.style.gap = '0px'; hole.className = 'hole'; Object.assign(hole.style, { width: `${widthOf(longer, px)}px`, height: `${px}px` }); row.append(lw.el, hole); b.appendChild(row); // 빈칸은 늘 긴 꼬리의 너비라 길이로 답을 알 수 없다
       if (tail) row.appendChild(liveWord(tail, px, { color: COLOR.cream }).el);
@@ -975,7 +1146,9 @@ export function streetSteps(K) {
             if (!good) { x.classList.add('no'); jolt(x); return; }
             n.querySelectorAll('[data-w]').forEach((y) => { y.disabled = true; if (y !== x) y.classList.add('no'); }); l2.all(COLOR.butter, { pop: true });
             hole.style.width = `${widthOf(right, px)}px`; hole.replaceChildren(liveWord(right, px, { color: COLOR.butter }).el); hole.classList.add('on'); lw.all(COLOR.butter);
-            play('earn'); await sayMine(whole); await sleep(340); ok();
+            play('earn');
+            if (merged) { await sleep(520); const m = liveWord(merged, px * 1.12, { color: COLOR.butter }); row.replaceChildren(m.el); if (!calm()) m.el.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); }
+            await sayMine(whole); await sleep(merged ? 620 : 340); ok();
           };
         });
       });
@@ -1064,13 +1237,15 @@ export function streetSteps(K) {
   }
 
   /* ── 이름표, 꼬리표, 번호판: 하나씩 눌러 읽고, 들은 사람이나 번호를 찾는다 ── */
-  // cards: 칸마다의 글(이름, 나라, 번호. '@'는 손님의 이름). rounds: [{ who, say, right }] 그 사람의 말을 듣고 맞는 칸(right)을 누른다
-  async function tags({ pic, cards: list, rounds = [], text, ask: askText }) {
+  // title: 판에 걸린 말(「셀프」). cards: 칸마다의 글(이름, 나라, 번호. '@'는 손님의 이름). rounds: [{ who, say, right }] 그 사람의 말을 듣고 맞는 칸(right)을 누른다
+  async function tags({ pic, title = null, cards: list, rounds = [], text, ask: askText }) {
     const P = PICS[pic], spots = P.cards ?? [P.box], mine = list.includes('@');
     if (mine) await loadAllPaths();
     tone(false);
     scene(pic, { bw: P.bw ?? 330, yc: P.yc ?? 230, sh: talkSh(), dim: false });
     bare();
+    const top = title ? lines(title) : null;
+    if (top) { shot.board.setAttribute('role', 'button'); shot.board.tabIndex = 0; shot.board.onclick = () => { top.lit(); sayWord(title); const p = $('[data-mean]'); if (p) p.textContent = cap(mean(title)); }; }
     shot.cam.querySelectorAll('.pcard').forEach((x) => x.remove());
     // 글씨 크기는 카메라 안의 크기(사진을 처음 놓은 너비)로 잰다. 사진이 커지고 작아지면 함께 커지고 작아진다
     const W0 = shot.base, H0 = (W0 * P.size[1]) / P.size[0], face = (c) => (c === '@' ? myName() : String(c));
@@ -1259,5 +1434,5 @@ export function streetSteps(K) {
     });
   }
 
-  return { recall, sign, say, meet, talk, serve, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, quiz: topik, table, night, finish };
+  return { recall, sign, say, meet, talk, serve, share, kiosk, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, quiz: topik, table, night, finish };
 }
