@@ -1,5 +1,8 @@
 """독립 시계와 가짜 대기열로 실제 잠금을 건드리지 않고 번호표 확장을 확인한다."""
+import json
 import runpy
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +12,7 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
-    def simulate(self, free, order=("a", "d", "e"), batch="", history=None, others=None):
+    def simulate(self, free, order=("a", "d", "e"), batch="", history=None, others=None, directory=None, step=None):
         times = [0, 23.999, 24, 36, 119.999, 120, 132, 180]
         now, writes, owners = [0], [], []
 
@@ -38,6 +41,8 @@ class TicketTest(unittest.TestCase):
             res.pick = pick
             for t in times:
                 now[0] = t
+                if step:
+                    step(t)
                 lane = res.lane_for(name)
                 if lane:
                     return t, lane.key
@@ -50,6 +55,8 @@ class TicketTest(unittest.TestCase):
                 history.append(set(pick[1]))
 
         queue = dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=changed)
+        if directory:
+            queue["HERE"] = directory
         result = wait_task(queue, "argonweb-123abc", "test", list(order), lambda: now[0], batch)
         self.assertEqual(len(owners), 1)
         return result, writes
@@ -77,6 +84,33 @@ class TicketTest(unittest.TestCase):
                          others=lambda t: ("multi", {"e"} if t < 36 else {"d"})),
                          ((120, "d"), [24, 36, 120]))
         self.assertEqual(previous, [{"a", "d"}, {"a"}, {"a", "d"}])
+
+    def test_rest_after_joining(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def step(t):
+                if t == 24:
+                    for k in "ad":
+                        (Path(folder) / f"gemini-{k}.쉼").write_text(
+                            json.dumps({"까지": time.time() * 1000 + 60000}), encoding="utf8")
+            history = []
+            self.assertEqual(self.simulate(lambda t: [] if t < 120 else ["a", "d", "e"],
+                                           directory=folder, step=step, batch="1/3", history=history),
+                             ((120, "e"), [120]))
+            self.assertEqual(history, [{"e"}])
+
+    def test_rest_after_reserving_an_alternative(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def step(t):
+                if t == 119.999:
+                    (Path(folder) / "gemini-d.쉼").write_text('{"까지":9999999999999}', encoding="utf8")
+            self.assertEqual(self.simulate(lambda t: [] if t < 120 else ["d", "e"],
+                                           directory=folder, step=step, batch="1/3"), ((120, "e"), [120]))
+
+    def test_expired_rest_and_studio_rest_do_not_block(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "gemini-a.쉼").write_text('{"까지":1}', encoding="utf8")
+            (Path(folder) / "gemini-a.스튜디오쉼").write_text('{"까지":9999999999999}', encoding="utf8")
+            self.assertEqual(self.simulate(lambda _: ["a"], directory=folder), ((0, "a"), []))
 
     def test_parallel(self):
         for size in range(2, 6):

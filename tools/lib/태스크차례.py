@@ -1,12 +1,36 @@
 """태스크 한 건에 번호표 하나. 빈 계정에 다른 요청이 있으면 2분 동안 양보한다."""
+import json
+import os
 import re
 import runpy
+import stat
 import sys
 import time
 
 
 SPARE_AT = 24
 EXPAND_AT = 120
+
+
+def resting(directory, keys):
+    """앱의 전송 대기만 확인한다. AI Studio와 보낸 대화 읽기에는 쓰지 않는다."""
+    if not directory:
+        return set()
+    now = time.time() * 1000
+    result = set()
+    for key in keys:
+        path = os.path.join(directory, f"gemini-{key}.쉼")
+        try:
+            info = os.lstat(path)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 16384:
+                continue
+            with open(path, encoding="utf8") as handle:
+                data = json.loads(handle.read(16385))
+            if isinstance(data, dict) and float(data.get("까지", 0)) > now:
+                result.add(key)
+        except (OSError, ValueError, TypeError, OverflowError, RecursionError):
+            pass  # 기록 중이거나 형식이 다르면 배정 후 실행기의 기존 검사로 넘긴다.
+    return result
 
 
 def initial(keys, batch):
@@ -37,6 +61,7 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
 
     class TaskQueue(queue["Res"]):
         checking = None
+        paused = frozenset()
         # 공용 차례가 같은 번호표로 미리 확인한 연속 대기 구간을 이어 센다.
         # 계정별 휴식, 단독 사용과 마지막 브라우저 확인은 공용 차례에서 그대로 처리한다.
         task_precheck = True
@@ -62,12 +87,20 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
             kind, current = super().spec(owner)
             # 후보를 조회할 때만 내 표의 범위를 메모리에서 넓힌다.
             # 실제 획득은 반드시 공용 표를 갱신한 뒤 원래 규칙으로 다시 확인한다.
-            return (kind, self.checking) if self.checking is not None and owner == name else (kind, current)
+            if owner != name:
+                return kind, current
+            candidates = self.checking if self.checking is not None else current
+            return kind, candidates - self.paused
 
         def order(self, owner):
             return preferred if self.checking is not None and owner == name else super().order(owner)
 
         def lane_for(self, owner):
+            if owner == name:
+                blocked = resting(queue.get("HERE"), keys)
+                # 전부 쉬면 계정 전부가 막힌 경우의 기존 종료 처리를 그대로 둔다.
+                # 한 자리라도 남았으면 쉬는 줄을 쥐었다가 다시 맨 뒤에 서지 않는다.
+                self.paused = blocked if len(blocked) < len(keys) else frozenset()
             lane = super().lane_for(owner)
             elapsed = clock() - start
             if (owner == name and len(assigned) < len(keys) and elapsed >= SPARE_AT
@@ -90,6 +123,7 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
                     self.checking = None
                 wanted = assigned.copy()
                 if available and available.key in allowed:
+                    wanted.difference_update(self.paused)
                     wanted.add(available.key)
                 if wanted == pick[1]:
                     return lane if lane and lane.key in wanted else None
