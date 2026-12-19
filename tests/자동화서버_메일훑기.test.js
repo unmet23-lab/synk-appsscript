@@ -1114,23 +1114,27 @@ test('메일 L0 판정은 전용 스풀로 넘어가며 수집 칸이 없어도 
   assert.ok(!fs.existsSync(path.join(p.data, 'ledger-spool-collect')));
 });
 
-test('mail-sweep은 메일 처리 중 오류가 나도 기록을 공유하고 공유 오류로 메일 결과를 바꾸지 않는다', { skip: process.platform !== 'linux' }, async t => {
+test('mail-sweep은 메일 처리 중 오류가 나도 기록을 공유하고 공유 오류로 메일 결과를 바꾸지 않는다', async t => {
   const { mailSweep } = await imp('jobs/mail-sweep.mjs');
   const { p } = await 서버폴더(t);
   const box = path.join(p.data, 'ledger-spool-mail');
   const file = path.join(box, 'seg-1-1.jsonl');
   const skipped = { status: 'skipped', code: 'NO_ACCOUNTS' };
+  // Linux에서만 공유 권한을 부여한다. 다른 운영체제에서는 생성 직후의 권한이 유지돼야 한다.
+  const mode = () => fs.statSync(file).mode & 0o777;
+  let originalMode;
   const c = { p, now: () => 지금ms, env: { SYNK_TIER4_SPOOL_DIR: box }, 메일: async () => {
     write(file, '{}\n');
     fs.chmodSync(file, 0o600);
+    originalMode = mode();
     return skipped;
   } };
   assert.deepEqual(await mailSweep(c), skipped);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+  assert.equal(mode(), process.platform === 'linux' ? 0o660 : originalMode);
   await assert.rejects(mailSweep({ ...c, 메일: async () => { await c.메일(); throw Error('mail failed'); } }), /mail failed/);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+  assert.equal(mode(), process.platform === 'linux' ? 0o660 : originalMode);
   const link = path.join(p.data, 'linked');
-  fs.symlinkSync(box, link, 'dir');
+  fs.symlinkSync(box, link, process.platform === 'win32' ? 'junction' : 'dir');
   assert.deepEqual(await mailSweep({ ...c, env: { SYNK_TIER4_SPOOL_DIR: link } }), skipped);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(mode(), process.platform === 'linux' ? 0o600 : originalMode);
 });
