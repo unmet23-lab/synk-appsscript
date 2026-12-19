@@ -283,6 +283,44 @@ test('돌리기(12-18): 허락받은 계정 줄이면 JOB에 약관 허락 원�
   }, { 환경: { FAKE_TERMS: 'unmet25' } });
 });
 
+test('대기 중 스튜디오가 쉬기 시작하면 브라우저를 열지 않고 반환한다. 실제 전송 세 번은 유지한다', async () => {
+  await 줄시험(async (dir, 찍힘, 본) => {
+    const 기다림 = 웹.차례기다리기;
+    let 반환확인 = false;
+    웹.차례기다리기 = async (...args) => {
+      if (본.차례().length === 1) 반환확인 = !fs.existsSync(path.join(dir, '잡음.txt'));
+      await 기다림(...args);
+      if (본.차례().length === 1) 스.스튜디오쉬게('gemini-b', '안보내짐');
+    };
+    try {
+      const job = 작업(dir, 1);
+      assert.equal(await 스.돌리기([job], { _: [], 역할: '카본검수', 이름: 'studio-wait' }), 0, 찍힘.join('\n'));
+      assert.equal(반환확인, true);
+      assert.deepEqual(본.차례().map(x => x.줄), ['b', 'c', 'a', 'd']);
+      assert.deepEqual(본.ego().map(x => x.줄), ['gemini-c', 'gemini-a', 'gemini-d']);
+      assert.deepEqual(본.쓰임().map(x => x.결과), ['실패', '실패', '받음']);
+      assert.equal(스.스튜디오쉼('gemini-b').꼴, '안보내짐');
+    } finally { 웹.차례기다리기 = 기다림; }
+  }, { 환경: { FAKE_STUDIO: JSON.stringify({ '77unmet': '오류', '77yuhbs': '오류' }) } });
+});
+
+test('지정한 마지막 계정까지 대기 중 쉬면 전송이나 재접수 없이 잠금을 반환한다', async () => {
+  await 줄시험(async (dir, 찍힘, 본) => {
+    const 기다림 = 웹.차례기다리기;
+    웹.차례기다리기 = async (...args) => {
+      await 기다림(...args);
+      스.스튜디오쉬게('gemini-a', '한도');
+    };
+    try {
+      assert.equal(await 스.돌리기([작업(dir, 1)], { _: [], 줄: 'a', 이름: 'studio-rest' }), 1, 찍힘.join('\n'));
+      assert.equal(본.차례().length, 1);
+      assert.deepEqual(본.ego(), []);
+      assert.deepEqual(본.쓰임(), []);
+      assert.equal(fs.existsSync(path.join(dir, '잡음.txt')), false);
+    } finally { 웹.차례기다리기 = 기다림; }
+  });
+});
+
 test('돌리기: 한도로 실패한 줄은 스튜디오를 3시간 쉬게 하고 다음 줄(c)로 다시 보내 받는다 · 쓰임 기록에 실패 꼴', async () => {
   await 줄시험(async (dir, 찍힘, 본) => {
     const job = 작업(dir, 1);
