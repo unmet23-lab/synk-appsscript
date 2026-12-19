@@ -192,6 +192,8 @@ test('wiring r3 GA1: confirmUnder14({ purge: false }) returns error and preserve
   assert.equal(before.pending_under_14_confirm, true);
   // 회사 칸을 먼저 초기화해 meta.json이 존재하게 만든 뒤, confirmUnder14 중 회사 칸 meta.json 읽기에 EBUSY 주입
   await r.real.upsertOverlay({ compartmentId: 'company', guideDomain: 'work_finance', slotKey: 'priority_rule', value: '회사 기준' });
+  // 앱이 켜지고 0.02초 뒤에 도는 기동 정리도 회사 칸 meta.json을 읽는다. 끝난 뒤에 세어야 주입한 EBUSY를 정리가 가로채지 않는다
+  await r.real.whenBootSweepDone();
   const origReadFile = fsp.readFile;
   t.after(() => { fsp.readFile = origReadFile; });
   let failOnce = true;
