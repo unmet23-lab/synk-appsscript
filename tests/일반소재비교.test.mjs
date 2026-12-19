@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import {소재후보,일반소재비교,이력읽기,대조갱신,비교상태} from '../tools/수집서버/lib/일반소재비교.mjs';
+import {사후대조,비교판,소재후보,일반소재비교,이력읽기,대조갱신,비교상태} from '../tools/수집서버/lib/일반소재비교.mjs';
+import {분류지문} from '../tools/수집서버/lib/공개분류.mjs';
 import {선별돌리기} from '../tools/수집서버/lib/선별.mjs';
 import {GPT모델} from '../tools/수집서버/lib/부르기gpt.mjs';
 import {줄돌리기} from '../tools/수집서버/lib/줄.mjs';
@@ -144,7 +145,7 @@ test('보류, 제외, 낮은 확신, 일부만 가능한 묶음은 정밀 검토
   assert.equal(state(rows).상태,'장애 대기');assert.equal(bad.screen.status,'pending');
   assert.equal(state(rows,env,now+day+1).상태,'비교');
 });
-test('선별과 정밀 판정 전달, 전용 이력 복원과 아침 보고를 한 번에 확인한다',async t=>{
+for(const 사후 of [false,true])test((사후?'사후 검증':'실시간 검증')+'에서 선별과 정밀 판정 전달, 전용 이력 복원과 아침 보고를 확인한다',async t=>{
   const 뿌리=fs.mkdtempSync(path.join(os.tmpdir(),'content-shadow-'));
   t.after(()=>fs.rmSync(뿌리,{recursive:true,force:true}));
   const write=(lane,name,data)=>{
@@ -163,9 +164,9 @@ test('선별과 정밀 판정 전달, 전용 이력 복원과 아침 보고를 �
   const spy=t.mock.method(연결,'tryDecideChoice',good);
   const opt={뿌리,지금:()=>now,설정:{},근거읽기:async url=>({됨:true,끝주소:url,글:'<html><body><p>'+quote+'</p><p>2026-12-18</p><p>'+'신작 공연 영상 '.repeat(50)+'</p></body></html>'}),
     공개분류:{env,효율우선:true,일반소재비교:true}};
-  const r=await 선별돌리기(opt);
+  const r=await 선별돌리기(사후?{...opt,공개분류:{...opt.공개분류,env:{...env,SYNK_CONTENT_DECISION:'off'}}}:opt);
   assert.equal(r.묶음.length,1);
-  assert.equal(spy.mock.callCount(),1);
+  assert.equal(spy.mock.callCount(),사후?0:1);
   const pending=path.join(뿌리,'judge','pending');
   const batch=JSON.parse(fs.readFileSync(path.join(pending,fs.readdirSync(pending)[0])));
   assert.doesNotMatch(JSON.stringify(batch.cards),/suggestion|triage|queuedAt|confidence/);
@@ -185,6 +186,17 @@ test('선별과 정밀 판정 전달, 전용 이력 복원과 아침 보고를 �
   const m=JSON.parse(fs.readFileSync(path.join(뿌리,'decision-usage.json')));
   assert.equal(m.일반소재.경로[0].구간[2].통과일치,1);
   const stored=JSON.parse(fs.readFileSync(path.join(뿌리,'cards','content.json')));
+  if(사후){
+    assert.equal(spy.mock.callCount(),1);
+    assert.equal(Object.values(stored.cards)[0].screen.by,'GPT');assert.equal(stored.contentTrials.length,1);
+    assert.equal(stored.contentTrials[0].사후,true);assert.equal(m.일반소재.사후건,1);
+    assert.equal(m.일반소재.과거건,0);assert.equal(m.일반소재.현장일치,1);assert.equal(m.일반소재.확인일,0);
+    assert.equal(m.일반소재.검증묶음,0);assert.equal(m.일반소재.순입력,-500);
+    assert.equal(m.일반소재.적용,0);assert.equal(m.일반소재.실시간회차,0);
+    const v=수집검사(m,now+120000);
+    assert.match(효율문구({수집:v}),/정확도 전용 1건/);
+    return;
+  }
   assert.equal(stored.contentTrialControl.기본.start,now);
   assert.equal(m.일반소재.시도,1);assert.equal(m.일반소재.응답,1);assert.equal(m.일반소재.통과제안,1);
   assert.equal(m.일반소재.일치,1);assert.equal(m.일반소재.검증묶음,1);assert.equal(m.일반소재.순입력,2900);
@@ -273,20 +285,20 @@ test('확신도 구간은 보류와 제외를 구별하고 대조에서만 일�
   assert.equal(s.일치,1);assert.equal(s.오류,0);
   assert.equal(s.상태,'비교');
 });
-test('효과 없는 비교의 자동 중단은 재시작과 통계 만료 후에도 유지된다',async t=>{
+test('보류만 있으면 열 번 비교하거나 30일이 지나도 효과 부족으로 중단하지 않는다',async t=>{
   const rows=[],제어={};
   const spy=t.mock.method(연결,'tryDecideChoice',req=>{const r=good(req);r.answers.c0.choice='hold';return r;});
   for(let j=0;j<11;j++)await run(rows,[card(800+j)],{제어,now:now-100+j});
-  assert.equal(spy.mock.callCount(),10);
+  assert.equal(spy.mock.callCount(),11);
   const s=비교상태(rows,기준,now,env,false,제어);
-  assert.equal(s.상태,'자동 중단');assert.equal(s.사유,'순절감 없음');
+  assert.equal(s.상태,'비교');assert.equal(s.사유,'');
   assert.equal(s.경로[1].상태,'비교');
   const saved=JSON.parse(JSON.stringify(제어)),later=now+91*day;
   await run(이력읽기(rows,later),[card(832)],{제어:saved,now:later});
-  assert.equal(spy.mock.callCount(),10);
-  assert.equal(비교상태([],기준,later,env,false,saved).상태,'자동 중단');
+  assert.equal(spy.mock.callCount(),12);
+  assert.equal(비교상태([],기준,later,env,false,saved).상태,'비교');
   const x=비교상태(rows.slice(0,1),기준,now+31*day,env,false,{});
-  assert.equal(x.상태,'자동 중단');
+  assert.equal(x.상태,'비교');
 });
 
 test('일반 소재의 보고 금액이 양수이면 자동 승인을 멈추고 다른 경로에도 유료 요청을 허용하지 않는다',async t=>{
@@ -299,12 +311,12 @@ test('일반 소재의 보고 금액이 양수이면 자동 승인을 멈추고 
   assert.equal(spy.mock.callCount(),count);
   assert.equal(제어.기본.stop,'청구 감지');
 });
-test('효과 검증 기간의 상한, 버전 구분과 중단 후 기준 변경을 재현한다',async t=>{
+test('85일에도 표본 부족이면 대조를 계속하고 버전을 구분한다',async t=>{
   const {rows}=await ready(t);
   const 제어={};
   const data=rows.slice(0,2);
   const s=비교상태(data,기준,now+83*day,env,false,제어);
-  assert.equal(s.사유,'검증 한도');
+  assert.equal(s.사유,'');assert.equal(s.상태,'비교');
   assert.equal(비교상태(data,'새 기준',now+83*day,env,false,제어).상태,'비교');
   const older=[{...data[0],version:'old'}];
   assert.equal(state(older).시도,0);
@@ -363,7 +375,7 @@ test('승인 표본이 만료되거나 설정을 끈 기간이 길어도 무효�
   const off={...env,SYNK_CONTENT_DECISION:'off'};
   for(const d of [0,40])assert.equal(비교상태(single,기준,now+d*day,off,false,pause).상태,'중지');
   assert.equal(비교상태(single,기준,now+41*day,env,false,pause).상태,'비교');
-  assert.equal(비교상태(single,기준,now+72*day,env,false,pause).상태,'자동 중단');
+  assert.equal(비교상태(single,기준,now+72*day,env,false,pause).상태,'비교');
 });
 test('한 경로에 청구 감지가 있으면 승인 경로와 미사용 경로도 모두 중단으로 보고한다',async t=>{
   const {rows}=await ready(t);
@@ -374,4 +386,108 @@ test('한 경로에 청구 감지가 있으면 승인 경로와 미사용 경로
     assert.equal(v.상태,'자동 중단');
     assert.ok(v.경로.every(r=>r.상태==='자동 중단'&&r.사유==='청구 감지'));
   }
+});
+
+// 판정이 끝난 일반 후보. 당시의 공개 자료와 별개로 정답과 이유는 질문에 들어가지 않는다.
+const 원기준=fs.readFileSync(new URL('../tools/수집서버/조건표/content.md',import.meta.url),'utf8');
+function 검토완료(c,old=false,rule=기준){
+  const v={...c,section:'content',changedAt:at,firstSeenAt:at,judgedSha:c.contentSha,
+    screen:{by:'GPT',at,status:'pass',reason:'판정자만 아는 정보'}};
+  if(!old)v.triage={run:'prior',hash:분류지문(v),contentVersion:비교판(rule),upper:{original:true,by:'GPT',duplicate:false}};
+  return v;
+}
+const after=(rows,all,opt={})=>사후대조({all,rows,cases:[],기준,env,now,...opt});
+test('과거 GPT 결과를 질문에서 격리하고 비용만 차감하며 과거만으로 승인하거나 생략하지 않는다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',req=>{
+    assert.doesNotMatch(JSON.stringify(req.questions),/판정자만|screen|triage|https|observed/);
+    return good(req);
+  });
+  const all=Array.from({length:24},(_,j)=>검토완료(card(1001+j),true));
+  const original=structuredClone(all),rows=[],제어={};
+  for(let j=0;j<6;j++)await after(rows,all,{기준:원기준,now:now+j,제어});
+  assert.equal(spy.mock.callCount(),3);assert.deepEqual(all,original);
+  assert.ok(rows.every(r=>r.사후&&!r.used&&!r.tail));
+  const s=비교상태(rows,원기준,now+10,env,false,제어);
+  assert.equal(s.상태,'비교');assert.equal(s.과거건,20);assert.equal(s.과거일치,20);
+  assert.equal(s.실시간회차,0);assert.equal(s.현장일치,0);assert.equal(s.확인일,0);
+  assert.equal(s.순입력,-1500);assert.equal(s.검증묶음,0);assert.equal(s.적용,0);
+  assert.equal(s.순시간ms,-s.사후ms);
+  const 수집=수집검사({...사용집계({content:{}},now+10),일반소재:s},now+10);
+  for(const k of ['사후건','사후ms','사후입력','과거건','현장일치','과거일치','실시간회차']){
+    for(const [i,경로] of s.경로.entries())assert.equal(수집.일반소재.경로[i][k],경로[k]);
+  }
+  assert.match(효율문구({수집}),/과거 일치 20건/);
+  assert.doesNotMatch(JSON.stringify(rows),/공연|https|판정자만/);
+  const empty=[];await after(empty,all,{기준:원기준+' 새 조건'});assert.equal(empty.length,0);
+});
+test('실패한 사후 비교는 하루 뒤 한 번만 재시도하며 실패 비용과 확정 표본을 따로 센다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',()=>({ok:false,meter:{input:100}}));
+  const all=[검토완료(card(1750))],rows=[];
+  for(const d of [0,.5,1,2,3])await after(rows,all,{now:now+day*d});
+  assert.equal(spy.mock.callCount(),2);
+  assert.equal(state(rows,env,now+day*4).사후입력,200);
+  assert.equal(state(rows,env,now+day*4).일치,0);
+  const second=rows.slice(0,1);
+  spy.mock.mockImplementation(good);
+  await after(second,all,{now:now+day});
+  await after(second,all,{now:now+day*2});
+  assert.equal(second.length,2);assert.equal(state(second,env,now+day*2).일치,1);
+  assert.equal(state(second,env,now+day*2).사후입력,600);
+});
+
+test('신규 정답, 과거 통계, 새 경로를 섞지 않고 대조하며 한 판에 한 번만 센다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',good);
+  const all=[검토완료(card(1100)),검토완료(보완카드(1101))],rows=[];
+  await after(rows,all);await after(rows,all,{now:now+1});
+  assert.deepEqual(rows.map(r=>r.route),['기본','근거']);
+  await after(rows,[...all,검토완료({...card(1102),title:all[0].title})],{now:now+2});
+  assert.equal(spy.mock.callCount(),2);
+  const s=state(rows,env,now+2);
+  assert.equal(s.일치,1);assert.equal(s.현장일치,1);assert.equal(s.과거일치,0);
+  assert.equal(s.경로[1].현장일치,1);assert.equal(s.실시간회차,0);
+  all[0].decision={status:'안 씀',decidedAt:at};
+  대조갱신(rows,all,now+3);assert.equal(state(rows,env,now+3).번복,1);
+});
+test('새 검증은 민감 정보, 변경된 판정, 중복 실적과 불완전한 원본을 거른다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',good);
+  for(const patch of [{decision:{status:'써 봄'}},{decisionConflict:true},{changedAt:new Date(now+1).toISOString()},
+    {judgedSha:'old'},{screen:{by:'Muse',status:'pass',at}},{summary:'여권 정보'},{batch:'pending'},
+    {firstSeenAt:new Date(now-day*91).toISOString()},{debate:{motion:'토론'}}]){
+    await after([],[{...검토완료({...card(1200),...patch}),...patch}]);
+  }
+  const c=검토완료(card(1201));
+  await after([],[c],{기준:'바뀐 조건'});await after([],[c],{env:{...env,SYNK_CONTENT_DECISION:'off'}});
+  await after([],[{...c,title:'변경한 제목'}]);
+  assert.equal(spy.mock.callCount(),0);
+  const rows=[];c.triage.upper.duplicate=true;
+  await after(rows,[c]);assert.equal(state(rows).오류,1);assert.equal(state(rows).일치,0);
+  const paid=[];spy.mock.mockImplementationOnce(req=>({...good(req),meter:{input:500,usd:0,reportedUsd:.001}}));
+  await after(paid,[c]);assert.ok(state(paid).경로.every(s=>s.사유==='청구 감지'));
+});
+test('하루 8회 이후 사후 검증을 쉬어도 실시간 비교가 가능하며 저빈도 경로가 차례를 받는다',async t=>{
+  const spy=t.mock.method(연결,'tryDecideChoice',good);
+  const rows=[];
+  for(let j=0;j<10;j++)await after(rows,[검토완료(card(1500+j))],{now:now+j});
+  assert.equal(rows.length,8);
+  const fresh=j=>Array.from({length:21},(_,k)=>k===0?card(j):k===1?보완카드(j+1):{...card(j+k),debate:{motion:'보호'}});
+  await run(rows,fresh(1600),{now:now+20});
+  await run(rows,fresh(1700),{now:now+21});
+  assert.deepEqual(rows.slice(-2).map(r=>r.route),['기본','근거']);assert.equal(spy.mock.callCount(),10);
+});
+test('과거분을 30건에 보태도 신규 10건과 실제 절감 근거가 필요하며 검증 지출은 전환에 포함한다',async t=>{
+  const {rows}=await ready(t);
+  const data=structuredClone(rows);
+  for(const [j,r] of data.entries()){
+    if(j%10<3)continue;
+    r.사후=true;r.tail=0;r.items[0].legacy=true;r.items[0].tail=false;
+  }
+  let s=state(data);assert.equal(s.일치,30);assert.equal(s.현장일치,9);assert.equal(s.상태,'비교');
+  data[3].items[0].legacy=false;
+  s=state(data);assert.equal(s.상태,'자동 적용');assert.equal(s.검증묶음,9);
+  data[3].input=400000;
+  assert.equal(state(data).상태,'효과 확인');
+  const control={};
+  const noGain=rows.map(r=>({...r,input:15000}));
+  assert.equal(비교상태(noGain,기준,now,env,false,control).상태,'자동 중단');
+  assert.equal(비교상태([],기준,now+day*100,env,false,structuredClone(control)).상태,'자동 중단');
 });

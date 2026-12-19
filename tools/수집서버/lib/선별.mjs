@@ -15,7 +15,7 @@ import { 전달자료, 조각크기 } from './예비판정.mjs';
 import { 대조반영, 기록정리 } from './자료대조.mjs';
 import { 남은판정 } from './부분판정.mjs';
 import { 분류, 분류지문, 공개분류켜짐, 운영모델, 기준기록, 기회검사 } from './공개분류.mjs';
-import { 일반소재비교, 이력읽기, 대조갱신, 비교상태 } from './일반소재비교.mjs';
+import { 일반소재비교, 사후대조, 비교판, 이력읽기, 대조갱신, 비교상태 } from './일반소재비교.mjs';
 import { GPT모델 } from './부르기gpt.mjs';
 import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
@@ -552,6 +552,9 @@ export async function 선별돌리기(옵션 = {}) {
       for (const id of new Set(이번.flatMap((c) => c.related || []))) if (!이번id.has(id) && cards[id] && !견줄.includes(cards[id])) 견줄.push(cards[id]);
       const live = 견줄.map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
       if(기준경로)기준기록(칸,이번,now,i===0?기회:null);
+      if(기준경로&&칸==='content'&&옵션.공개분류.일반소재비교===true){
+        for(const c of 이번)if(c.triage?.at===iso(now))c.triage.contentVersion=비교판(기준);
+      }
       const queuedAt=Date.now();
       const 부분=new Map(이번.filter(c=>비교실행&&!검증중단&&c.triage?.reason==='part'&&
         c.triage.run&&c.triage.hash===분류지문(c)).map(c=>[c.id,c.triage.part]));
@@ -571,6 +574,15 @@ export async function 선별돌리기(옵션 = {}) {
 
   // 선별할 새 항목이 없어도 중단 시점을 갱신하고 비교 기록과 함께 원자적으로 저장한다.
   const 비교환경=옵션.공개분류?.일반소재비교&&옵션.공개분류.효율우선?(옵션.공개분류.env??process.env):{};
+  // 미처리 묶음이나 새 정밀 요청이 없는 회차만 사용한다. 한꺼번에 한 경로만 읽는다.
+  if(!만든묶음.length&&!기다림.size&&stores.content&&공개분류켜짐(비교환경)){
+    try{
+      await 사후대조({all:Object.values(stores.content),cases:잘못거른예(뿌리,'content'),기준:조건표('content'),
+        rows:소재이력,now,env:비교환경,중단:검증필요(stores.content,now),제어:소재제어});
+    }catch{
+      알림(선별,'CONTENT_REPLAY_FAILED','추가 정확도 확인을 건너뛰고 기존 판정을 유지합니다.',now);
+    }
+  }
   let 소재상태;
   try{
     소재상태=비교상태(소재이력,조건표('content'),now,비교환경,검증필요(stores.content||{},now),소재제어);
