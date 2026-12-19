@@ -27,14 +27,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import policy from './cortex-native/solio-policy.json' with { type: 'json' };
-import bridge from './lib/cortex-native-bridge.cjs';
 
 const require = createRequire(import.meta.url);
+const policy = require('./cortex-native/solio-policy.json');
+const { check, checkedReport, EXIT_PASS, EXIT_VIOLATION } = require('./lib/solio-check.cjs');
 const ioViolation = (...args) => require('./purge-gate/source-batch.mjs').ioViolation(...args);
 
-export const EXIT_PASS = 0;
-export const EXIT_VIOLATION = 2;
+export { EXIT_PASS, EXIT_VIOLATION };
 
 /** 고객용·공용 대상 범위 (폴더는 끝 `/`, 파일은 그대로) */
 export const CUSTOMER_SCOPES = policy.CUSTOMER_SCOPES;
@@ -1007,26 +1006,11 @@ export function checkSolioIsolation(options = {}) {
 
 function checkOnce({ repoRoot = process.cwd(), bundlePaths = [], skipSource = false }, env) {
   const root = path.resolve(repoRoot);
-  const reply = bridge.runNativeCommandSync({
-    cmd: 'solio-isolation', workspaceRoot: root, env,
-    payload: { repoRoot: root, bundlePaths: bundlePaths.map(p => typeof p === 'string' && p.trim() ? path.resolve(p) : p), skipSource },
-    timeoutMs: 60_000,
-    jsFallback() {
-      const result = scanWithJs({ repoRoot: root, bundlePaths, skipSource });
-      return { ok: result.ok, exitCode: result.code, result };
-    },
+  const payload = { repoRoot: root, bundlePaths: bundlePaths.map(p => typeof p === 'string' && p.trim() ? path.resolve(p) : p), skipSource };
+  return check(payload, env, () => {
+    const result = scanWithJs({ repoRoot: root, bundlePaths, skipSource });
+    return { ok: result.ok, exitCode: result.code, result };
   });
-  return checkedReport(reply, skipSource);
-}
-
-function checkedReport(reply, skipSource = false) {
-  const r = reply.result;
-  if (!r || !Array.isArray(r.violations) || r.ok !== !r.violations.length || r.ok !== reply.ok ||
-      r.code !== reply.exitCode || r.code !== (r.ok ? EXIT_PASS : EXIT_VIOLATION) ||
-      (!skipSource && r.ok && (!Number.isSafeInteger(r.scannedSourceFiles) || r.scannedSourceFiles <= 0))) {
-    throw new Error(reply.error || 'CORTEX_INVALID_SCAN_RESULT');
-  }
-  return { ...r, exitCode: reply.exitCode, meta: reply.meta };
 }
 
 // 한 프로세스에서 여러 번 검사해도 파일 목록과 판정은 매번 새로 계산한다.
@@ -1054,7 +1038,7 @@ async function serve(options, errors) {
         result = inspect(options, ['check 한 줄만 입력하세요.']);
       } else {
         try {
-          if (stream === undefined) stream = bridge.openIsolationStream();
+          if (stream === undefined) stream = require('./lib/cortex-native-bridge.cjs').openIsolationStream();
           result = stream ? checkedReport(await stream.scan(payload)) : inspect(options, []);
         } catch (e) {
           // No second native submission. Only a read-only auto check may run

@@ -31,13 +31,13 @@ function pair(root, binDir = defaultNativeBinDir(), platform = process.platform)
   assertNoSymlinkChain(root, pinsPath);
   const pin = verifyPinnedBinary({ pinsPath, binDir, platform, arch: 'x64' });
   assert.ok(pin.available, pin.reason);
-  const refs = pin.binPath.replace(/\.exe$/, '.refs');
+  const refs = pin.binPath.replace(/\.exe$/, '') + '.refs';
   assertNoSymlinkChain(binDir, refs);
   const stat = fs.lstatSync(refs);
   assert.ok(stat.isFile() && stat.size > 0 && stat.size <= limit);
   const digest = read(root, seal).trim();
   assert.equal(sha256FileSync(refs), digest);
-  assert.equal(sha256FileSync(pin.binPath), pin.sha256);
+  assert.equal(sha256FileSync(pin.binPath), pin.sha256, 'BINARY_HASH_MISMATCH');
   return { bin: pin.binPath, hash: pin.sha256, refs, digest };
 }
 function exportRows(cwd, binary) {
@@ -51,10 +51,20 @@ function exportRows(cwd, binary) {
   return Buffer.from(reply.result.rows);
 }
 function scan(cwd, env = process.env, target = cwd) {
-  const value = JSON.parse(execFileSync(process.execPath,
-    ['tools/check-solio-isolation.mjs', '--저장소', target, '--json'], {
-      ...options, cwd, env: { ...env, SYNK_CORTEX_NATIVE: 'require' },
-    }));
+  // Only the operating checkout can share its local bridge. Staged and
+  // cross-checkout tests must execute the CLI from their own checkout.
+  let value;
+  if (cwd === ops && target === ops && env === process.env) {
+    pair(ops); // Re-read both full digests, even on a repeat invocation.
+    value = require('./solio-check.cjs').check(
+      { repoRoot: ops, bundlePaths: [], skipSource: false },
+      { ...env, SYNK_CORTEX_NATIVE: 'require' });
+  } else {
+    value = JSON.parse(execFileSync(process.execPath,
+      ['tools/check-solio-isolation.mjs', '--저장소', target, '--json'], {
+        ...options, cwd, env: { ...env, SYNK_CORTEX_NATIVE: 'require' },
+      }));
+  }
   assert.ok(value.ok && value.meta.engine === 'rust' && value.scannedSourceFiles > 0 &&
     value.violations.length === 0 && value.code === 0 && value.exitCode === 0);
   delete value.meta;
@@ -152,6 +162,12 @@ function guard(root) {
   assert.notEqual(path.relative(root, ops), '');
 }
 
+function queueTimeout(error) {
+  if (error.status !== 1 || error.signal || error.code) return false;
+  const line = String(error.stdout || '').split(/\r?\n/, 1)[0];
+  return /^\[멈춤\] 관련 시험이 깨졌다\(\?\/\d+ · 관련 시험 준비 실패 \(관련 시험 자리 대기 한도 초과\. 시험을 시작하지 않았다\.\)\) — 아무것도 올리지 않았다\./.test(line);
+}
+
 function refresh(workspace, record, save) {
   const root = fs.realpathSync.native(workspace);
   guard(root);
@@ -217,7 +233,7 @@ function refresh(workspace, record, save) {
     validateChange(before, { ...after, [pins]: json }, digest, artifact);
     const name = hashedBinaryName(artifact.sha256);
     installExclusive(binDir, name, candidate, artifact.sha256);
-    const sidecar = name.replace(/\.exe$/, '.refs');
+    const sidecar = name.replace(/\.exe$/, '') + '.refs';
     writeFileAtomicSync(path.join(binDir, sidecar), rows, { rootDir: root });
     write(pins, json);
     step('verify');
@@ -253,6 +269,7 @@ function refresh(workspace, record, save) {
     assert.deepEqual(scan(ops), operatingReport);
     return { state: 'updated', binary: staged.hash, applied: git(ops, 'rev-parse', 'HEAD') };
   } catch (error) {
+    if (record.step === 'publish' && queueTimeout(error)) record.queueTimeout = true;
     record.failure = { step: record.step, message: error.message.slice(-1800),
       stderr: error.stderr?.toString().slice(-1200), stdout: error.stdout?.toString().slice(-1200) };
     throw error;
@@ -262,5 +279,5 @@ function refresh(workspace, record, save) {
   }
 }
 
-module.exports = { refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
 

@@ -174,6 +174,22 @@ test('reject wrong sidecar and executable digests even with the right sizes', t 
   assert.throws(() => pair(root, root, 'win32'), /BINARY_HASH_MISMATCH/);
 });
 
+test('Linux binaries have no extension, but their sidecars must still be separate files', t => {
+  const root = temp(t);
+  fs.mkdirSync(path.join(root, 'tools', 'cortex-native'), { recursive: true });
+  const hash = sha256Hex(Buffer.from('bytes'));
+  const bin = path.join(root, require('../tools/lib/cortex-native-bridge.cjs').hashedBinaryName(hash, 'linux'));
+  fs.writeFileSync(bin, 'bytes');
+  fs.writeFileSync(path.join(root, seal), sha256Hex(Buffer.from('index')) + '\n');
+  fs.writeFileSync(path.join(root, pins), json({ schema: 'synk-cortex-native-pins/v1', protocolVersion: 1,
+    binaries: { 'linux-x64': { sha256: hash, size: 5 } } }));
+  assert.throws(() => pair(root, root, 'linux'));
+  fs.writeFileSync(bin + '.refs', 'index');
+  assert.equal(pair(root, root, 'linux').refs, bin + '.refs');
+  fs.writeFileSync(bin + '.refs', 'other');
+  assert.throws(() => pair(root, root, 'linux'));
+});
+
 test('a moved base, changed remote sources, third path or substituted pin blocks publication', () => {
   const status = ' M ' + pins + '\n M ' + seal;
   const after = { [pins]: 'pin', [seal]: 'seal' };
@@ -203,3 +219,160 @@ test('overlap times out visibly and the lock is reusable after exit', async t =>
   await new Promise(resolve => next.close(resolve));
 });
 
+
+const { scheduled, retryDelays } = require('../tools/solio-maintenance.cjs');
+const { queueTimeout } = require('../tools/lib/solio-index-refresh.cjs');
+const { checkedReport } = require('../tools/lib/solio-check.cjs');
+
+test('only the operating checkout can directly scan, with both pins and a mandatory native engine', t => {
+  const d = temp(t);
+  fs.mkdirSync(path.join(d, 'tools/lib'), { recursive: true });
+  fs.mkdirSync(path.join(d, 'tools/cortex-native'));
+  for (const name of ['solio-check', 'cortex-common', 'cortex-native-bridge', 'solio-index-refresh']) {
+    const file = 'tools/lib/' + name + '.cjs';
+    fs.copyFileSync(path.resolve(__dirname, '..', file), path.join(d, file));
+  }
+  const bridge = require(path.join(d, 'tools/lib/cortex-native-bridge.cjs'));
+  const { scan } = require(path.join(d, 'tools/lib/solio-index-refresh.cjs'));
+  const binEnv = process.platform === 'win32' ? 'LOCALAPPDATA' : 'SYNK_CORTEX_BIN_DIR';
+  const prior = process.env[binEnv];
+  t.after(() => { if (prior === undefined) delete process.env[binEnv]; else process.env[binEnv] = prior; });
+  process.env[binEnv] = d;
+  const binDir = bridge.defaultNativeBinDir();
+  fs.mkdirSync(binDir, { recursive: true });
+  const hash = sha256Hex(Buffer.from('bytes'));
+  const bin = path.join(binDir, bridge.hashedBinaryName(hash));
+  const refs = bin.replace(/\.exe$/, '') + '.refs';
+  fs.writeFileSync(bin, 'bytes');
+  fs.writeFileSync(refs, 'bytes');
+  fs.writeFileSync(path.join(d, seal), hash + '\n');
+  fs.writeFileSync(path.join(d, pins), json({ schema: 'synk-cortex-native-pins/v1', protocolVersion: 1,
+    binaries: { [process.platform + '-x64']: { sha256: hash, size: 5 } } }));
+  const calls = [];
+  t.mock.method(bridge, 'runNativeCommandSync', options => {
+    calls.push(options);
+    return { ok: true, exitCode: 0, meta: { engine: 'rust' }, result: {
+      ok: true, code: 0, scannedSourceFiles: 7, violations: [] } };
+  });
+  assert.equal(scan(d).scannedSourceFiles, 7);
+  assert.equal(scan(d).scannedSourceFiles, 7);
+  for (const opts of calls) {
+    assert.equal(opts.env.SYNK_CORTEX_NATIVE, 'require');
+    assert.equal(opts.jsFallback, undefined);
+    assert.deepEqual(opts.payload, { repoRoot: d, bundlePaths: [], skipSource: false });
+    assert.equal(opts.cmd, 'solio-isolation');
+  }
+  // The test checkout deliberately has no CLI. These paths must require one.
+  assert.throws(() => scan(d, { ...process.env }));
+  assert.throws(() => scan(d, process.env, path.join(d, 'tools')));
+  fs.writeFileSync(refs, 'other');
+  assert.throws(() => scan(d));
+  assert.equal(calls.length, 2);
+});
+
+test('the common scanner rejects malformed frames, empty scans and inconsistent violations', () => {
+  const valid = { ok: true, exitCode: 0, result: { ok: true, code: 0, scannedSourceFiles: 1, violations: [] } };
+  assert.equal(checkedReport(valid).ok, true);
+  for (const change of [{ ok: false }, { code: 2 }, { scannedSourceFiles: 0 },
+      { scannedSourceFiles: 1.1 }, { violations: [{}] }, { violations: null }]) {
+    assert.throws(() => checkedReport({ ...valid, result: { ...valid.result, ...change } }));
+  }
+  assert.throws(() => checkedReport({ ...valid, exitCode: 2 }));
+  assert.equal(checkedReport({ ...valid, result: { ...valid.result, scannedSourceFiles: 0 } }, true).ok, true);
+});
+
+const refusal = '[멈춤] 관련 시험이 깨졌다(?/2122 · 관련 시험 준비 실패 (관련 시험 자리 대기 한도 초과. 시험을 시작하지 않았다.)) — 아무것도 올리지 않았다.';
+test('only the explicit test-slot refusal may restart publication', () => {
+  assert.equal(queueTimeout({ status: 1, stdout: Buffer.from(refusal + '\r\nlogs') }), true);
+  for (const err of [{ status: null }, { status: 2 }, { signal: 'SIGTERM' }, { code: 'ETIMEDOUT' },
+      { stdout: 'published\n' + refusal }, { stdout: refusal.replace('?/2122', '1/2122') },
+      { stdout: refusal.replace('아무것도 올리지 않았다.', '') }, { stdout: 'tests failed' }]) {
+    assert.equal(queueTimeout({ status: 1, stdout: refusal, ...err }), false);
+  }
+  const output = { job: 'refresh', state: 'error', step: 'publish', queueTimeout: true };
+  assert.deepEqual(retryDelays(output), [5]);
+  for (const change of [{ recoveryError: 'edited' }, { retryOf: 'older' }, { step: 'confirm' },
+      { step: 'lock' }, { queueTimeout: false }, { state: 'updated' }]) {
+    assert.deepEqual(retryDelays({ ...output, ...change }), []);
+  }
+});
+
+const blocked = { id: 'first', job: 'watch', state: 'error', revision: 'old', inputs: 'old',
+  ...require('../tools/cortex-cold-times.cjs').collect(30, progress => {
+    progress.step = 'solio-isolation';
+    progress[progress.step] = { status: 2 };
+    throw Error('transitive_hard_forbidden');
+  }, () => {}) };
+async function replay(t, initial, changes = {}) {
+  const io = storage(temp(t)), waits = [], runs = [];
+  let held = false, seconds = 0, probes = 0, decisions = 0;
+  const save = io.save;
+  io.save = (id, value) => {
+    if (id.endsWith('-recheck') && value.checks.at(-1)?.state === 'retry') {
+      assert.equal(++decisions, 1, 'must not overwrite the retry result');
+    }
+    save(id, value);
+  };
+  const lock = async ms => {
+    assert.equal(held, false);
+    if (!ms && changes.busy) throw Error('busy');
+    held = true;
+    return { close() { held = false; } };
+  };
+  function attempt(err, elapsed, retryOf, completed) {
+    assert.equal(err, null);
+    assert.ok(held);
+    runs.push(retryOf || 'first');
+    const row = retryOf ? { id: 'second', retryOf, state: 'miss' } : initial;
+    io.save(row.id, row);
+    io.save(initial.job, { id: row.id });
+    completed?.(row);
+    return retryOf ? 1 : 2;
+  }
+  const probe = { head: () => 'new', hash: () => 'new',
+    scan() { probes++; assert.ok(held); }, ...changes.probe };
+  const code = await scheduled(initial.job, io, lock, attempt, probe, {
+    clock: () => seconds * 1000,
+    async sleep(ms) {
+      assert.equal(held, false);
+      waits.push(ms / 60000);
+      seconds += changes.slow ? 3600 : ms / 1000;
+      if (changes.newer) io.save(initial.job, { id: 'manual' });
+    },
+  });
+  assert.equal(held, false);
+  assert.deepEqual(io.read(initial.id), JSON.parse(JSON.stringify(initial)));
+  return { code, waits, runs, probes, checks: io.read(initial.id + '-recheck')?.checks };
+}
+test('recheck waits outside the lock, starts over after recovery, and keeps the new exit status', async t => {
+  let head = 0;
+  const result = await replay(t, blocked, { probe: {
+    head: () => ++head === 1 ? 'old' : 'new', hash: () => 'old' } });
+  assert.deepEqual(result.waits, [2, 5]);
+  assert.deepEqual(result.checks.map(r => r.state), ['not-ready', 'retry']);
+  assert.equal(result.probes, 1);
+  assert.equal(result.code, 1);
+  assert.equal(result.runs.length, 2);
+  const pub = await replay(t, { id: 'pub', job: 'refresh', state: 'error', step: 'publish', queueTimeout: true });
+  assert.deepEqual(pub.waits, [5]);
+  assert.deepEqual(pub.runs, ['first', 'pub']);
+  assert.equal(pub.probes, 0);
+});
+test('unchanged, still failing, moving, overlapping, superseded and expired checks stop safely', async t => {
+  let i = 0;
+  for (const scenario of [{ probe: { head: () => 'old', hash: () => 'old' } },
+      { probe: { scan() { throw Error('still forbidden'); } } }, { probe: { hash: () => ++i } },
+      { newer: true }, { busy: true }, { slow: true }]) {
+    const r = await replay(t, blocked, scenario);
+    assert.equal(r.code, 2);
+    assert.equal(r.runs.length, 1);
+    assert.ok(r.checks.length >= 1 && r.checks.length <= 2);
+  }
+});
+test('no retry on WAL, timeout, lock error, checkpoint error, a later failure, or a performance miss', () => {
+  for (const change of [{ failed: { step: 'wal-commit' } }, { failed: { step: 'checkpoint' } },
+      { failed: { step: 'solio-isolation', 'solio-isolation': { status: null } } },
+      { failed: null }, { state: 'miss' }, { retryOf: 'previous' }]) {
+    assert.deepEqual(retryDelays({ ...blocked, ...change }), []);
+  }
+});

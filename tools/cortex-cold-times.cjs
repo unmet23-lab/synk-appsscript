@@ -79,6 +79,12 @@ function sample(progress) {
         try {
           const first = JSON.parse(r.stdout).violations?.[0];
           reason = first?.error || first?.rule;
+          // Keep enough of the first violation to locate it after a checkout
+          // changes. Do not log source text or unbounded diagnostics.
+          if (first) progress.violation = Object.fromEntries(
+            ['rule', 'file', 'line', 'viaFile', 'viaLine', 'resolved']
+              .filter(k => typeof first[k] === 'string' || Number.isInteger(first[k]))
+              .map(k => [k, typeof first[k] === 'string' ? first[k].slice(0, 300) : first[k]]));
         } catch { /* Preserve the status even for a malformed report. */ }
       }
       const details = reason ? ' ' + String(reason).slice(0, 800) : '';

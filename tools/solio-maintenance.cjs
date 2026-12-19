@@ -97,12 +97,13 @@ function watch(record, saveProgress, io, take = measure, revision = head, hash =
   io.save('baseline', baseline);
 }
 
-function run(job, workspace, dir, lockError, waitedMs) {
+function run(job, workspace, dir, lockError, waitedMs, retryOf, completed) {
   const io = storage(dir);
   const id = job + '-' + new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID();
   const record = { id, job, state: 'running', start: new Date().toISOString() };
   const save = () => io.save(id, record);
   record.waitedMs = waitedMs;
+  if (retryOf) record.retryOf = retryOf;
   save();
   io.save(job, { id });
   try {
@@ -121,6 +122,7 @@ function run(job, workspace, dir, lockError, waitedMs) {
   save();
   const { rows, ...summary } = record;
   io.save(job + '-status', summary);
+  if (completed) completed(summary);
   console.log(JSON.stringify(summary));
   // Separate an interrupted check from a timing miss and from a slowdown.
   return { error: 2, miss: 1, insufficient: 3, regression: 4, 'changed-inputs': 5 }[record.state] ?? 0;
@@ -143,6 +145,82 @@ async function acquire(name, waitMs) {
   }
 }
 
+const minute = 60_000;
+
+// Retry only an explicit refusal before publication, after the caller's
+// finally block restored its two owned outputs. Never replay a WAL command.
+function retryDelays(record) {
+  if (record?.state !== 'error' || record.retryOf || record.recoveryError) return [];
+  if (record.job === 'refresh' && record.step === 'publish' && record.queueTimeout === true) return [5];
+  if (record.job === 'watch' && record.failed?.step === 'solio-isolation' &&
+      record.failed['solio-isolation']?.status === 2 && record.revision && record.inputs) return [2, 5];
+  return [];
+}
+
+function readyAfterFailure(record, probe) {
+  if (record.job === 'refresh') return true;
+  const revision = probe.head();
+  const inputs = probe.hash();
+  if (revision === record.revision && inputs === record.inputs) return false;
+  // A new commit is not proof of recovery. Run the complete read-only scan
+  // before starting another series. A violation must never update a baseline.
+  probe.scan();
+  return revision === probe.head() && inputs === probe.hash();
+}
+
+async function scheduled(job, io, lock, attempt, probe, {
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  clock = () => performance.now(),
+} = {}) {
+  const started = clock();
+  let first;
+  try { first = await lock(5 * minute); }
+  catch (error) { return attempt(error, clock() - started); }
+  let code, original;
+  try {
+    code = attempt(null, clock() - started, undefined, summary => { original = summary; });
+  } finally { first.close(); }
+  if (code !== 2 || original?.job !== job) return code;
+  const checks = [];
+  // Leave enough of the Windows runner budget to finish a fresh attempt.
+  const latest = started + (job === 'watch' ? 9 : 44) * minute;
+  for (const delay of retryDelays(original)) {
+    if (clock() + delay * minute > latest) break;
+    // Sleeping must not hold the shared lock or prevent a manual recovery.
+    await sleep(delay * minute);
+    const row = { at: new Date().toISOString() };
+    checks.push(row);
+    const save = () => io.save(original.id + '-recheck', { id: original.id, checks });
+    let held;
+    try {
+      const wait = clock();
+      held = await lock(0);
+      const waitedMs = clock() - wait;
+      if (io.read(job)?.id !== original.id) {
+        row.state = 'superseded';
+        break;
+      }
+      if (clock() > latest) { row.state = 'expired'; break; }
+      if (!readyAfterFailure(original, probe)) { row.state = 'not-ready'; continue; }
+      if (clock() > latest) { row.state = 'expired'; break; }
+      row.state = 'retry';
+      save();
+      return attempt(null, waitedMs, original.id);
+    } catch (err) {
+      if (row.state === 'retry') throw err;
+      row.state = 'blocked';
+      row.error = String(err.message).slice(-500);
+    } finally {
+      held?.close();
+      // A successful retry already recorded its intent before starting.
+      // Do not mask its actual exit code with a second diagnostic write.
+      if (row.state !== 'retry') save();
+    }
+  }
+  return code;
+}
+
+
 async function main([job, workspace, ...extra]) {
   if (process.platform !== 'win32' || process.arch !== 'x64' || !process.env.LOCALAPPDATA ||
       !['watch', 'refresh', 'status'].includes(job) || extra.length ||
@@ -163,21 +241,15 @@ async function main([job, workspace, ...extra]) {
     return;
   }
   // Both tasks share this OS-owned lock. Windows releases it on process death.
-  const start = Date.now();
-  let lock;
-  try {
-    lock = await acquire(String.raw`\\.\pipe\SYNK-Solio-Maintenance-v1`, 5 * 60000);
-  } catch (error) {
-    process.exitCode = run(job, workspace, dir, error, Date.now() - start);
-    return;
-  }
-  try { process.exitCode = run(job, workspace, dir, null, Date.now() - start); }
-  finally { lock.close(); }
+  process.exitCode = await scheduled(job, storage(dir),
+    wait => acquire(String.raw`\\.\pipe\SYNK-Solio-Maintenance-v1`, wait),
+    (error, elapsed, retryOf, completed) => run(job, workspace, dir, error, elapsed, retryOf, completed),
+    { head, hash: inputHash, scan: () => require('./lib/solio-index-refresh.cjs').scan(root) });
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(error => {
   console.error(error.message);
   process.exitCode = 2;
 });
-module.exports = { assess, storage, watch, acquire, run };
+module.exports = { assess, storage, watch, acquire, run, scheduled, retryDelays };
 
