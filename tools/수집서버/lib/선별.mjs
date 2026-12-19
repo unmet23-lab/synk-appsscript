@@ -291,7 +291,7 @@ export function 판정받기(뿌리, ans, stores, aliases, now, 기록들={}) {
       if(card.triage?.run && card.triage.hash===분류지문(card)){
         const elapsed=Date.parse(ans.finishedAt)-card.triage.queuedAt;
         card.triage.upper={id:ans.batchId,ms:Number.isSafeInteger(elapsed)&&elapsed>=0&&elapsed<=3*시간?elapsed:null,by:담당,
-          ...(original&&{original,size:답들.length,...(measure&&{measure})}),
+          ...(original&&{original,size:답들.length,duplicate:!!r.dupOf,...(measure&&{measure})}),
           ...(쓴분야.has(r.id)&&쓴분야.get(r.id)===card.triage.part&&{usedPart:true,bytesSaved:절약})};
         if(card.triage.reason==='audit'&&!출처.has(r.id))card.triage.match=card.screen.status===card.triage.suggestion&&!(ans.section==='content'&&card.triage.contentTrial&&r.dupOf);
       }
@@ -376,12 +376,15 @@ export async function 선별돌리기(옵션 = {}) {
 
   const aliasFile = 너그럽게읽기(곳.aliases, { version: 1, map: {} });
   const aliases = aliasFile.map && typeof aliasFile.map === 'object' ? aliasFile.map : {};
-  let 소재이력=[];
+  let 소재이력=[],소재제어={};
   const stores = {}, 처음받은때 = {}, 적용 = {}, 기록들 = {};
   for (const 칸 of 칸들) {
     const 파일 = 읽기JSON(곳.cards(칸), null);
     stores[칸] = 파일?.cards || {};
-    if(칸==='content')소재이력=이력읽기(파일?.contentTrials,now);
+    if(칸==='content'){
+      소재이력=이력읽기(파일?.contentTrials,now);
+      소재제어={...파일?.contentTrialControl};
+    }
     기록들[칸]=기록정리(파일?.assistUsage,now);
     // 정정 표시(observed.deadlineFix)가 생기기 전 판이 쓴 파일(version 1)은 처음 읽을 때 한 번 표시를 채운다(12-18 수집 서버 검수 b GB5).
     // 이 바퀴 끝에 version 2로 다시 쓰므로 다음 바퀴부터는 표시가 없으면 정정이 아니다.
@@ -532,7 +535,7 @@ export async function 선별돌리기(옵션 = {}) {
     if(기준경로&&칸==='content'&&옵션.공개분류.일반소재비교===true&&보낼.length<=남은묶음자리*판정.묶음크기){
       const 전=보낼.length;
       try{
-        보낼=await 일반소재비교({cards:보낼,all:Object.values(cards),cases:예,기준,rows:소재이력,now,env,중단:검증중단,기회});
+        보낼=await 일반소재비교({cards:보낼,all:Object.values(cards),cases:예,기준,rows:소재이력,now,env,중단:검증중단,기회,제어:소재제어});
       }catch{
         보낼=보낼.filter(c=>c.screen?.status==='pending');
         알림(선별,'CONTENT_TRIAL_FAILED','일반 소재 비교에 실패해 정밀 판정으로 넘겼습니다.',now);
@@ -566,6 +569,14 @@ export async function 선별돌리기(옵션 = {}) {
     if (!c.decision && !c.batch && now - Date.parse(c.lastSeenAt) > 120 * 하루) delete stores[칸][id];
   }
 
+  // 선별할 새 항목이 없어도 중단 시점을 갱신하고 비교 기록과 함께 원자적으로 저장한다.
+  const 비교환경=옵션.공개분류?.일반소재비교&&옵션.공개분류.효율우선?(옵션.공개분류.env??process.env):{};
+  let 소재상태;
+  try{
+    소재상태=비교상태(소재이력,조건표('content'),now,비교환경,검증필요(stores.content||{},now),소재제어);
+  }catch{
+    알림(선별,'TRIAGE_REPORT_FAILED','일반 소재 비교 실적을 확인할 수 없어 카드와 정밀 판정만 저장합니다.',now);
+  }
   // 6. 저장(별칭 → 카드). 별칭을 먼저 적는다 — 카드 파일(합친 편지 표 포함)만 적히고 별칭을 잃으면 다음 바퀴가 그 편지를 다시 합치지 않아
   // 별칭이 영영 빠진다. 별칭만 앞서 적힌 것은 다음 바퀴가 같은 편지를 다시 합치며 같은 id로 맞춘다.
   // 받은 편지함 파일은 판과 내보내기를 끝낸 뒤에 지운다(9).
@@ -577,13 +588,12 @@ export async function 선별돌리기(옵션 = {}) {
     if (!처음받은때[칸] && Object.keys(stores[칸]).length) 처음받은때[칸] = iso(now);
     const 표들 = Object.entries(적용[칸]);
     const applied = Object.fromEntries(표들.filter(([표], i) => i >= 표들.length - 표한도 || 편지함표.has(표)));
-    원자쓰기(곳.cards(칸), { version: 2, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, assistUsage:기록들[칸], ...(칸==='content'&&{contentTrials:소재이력}), cards: stores[칸] });
+    원자쓰기(곳.cards(칸), { version: 2, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, assistUsage:기록들[칸], ...(칸==='content'&&{contentTrials:소재이력,contentTrialControl:소재제어}), cards: stores[칸] });
   }
   // 저장을 마친 현재 카드만 센다. 별칭과 재시도는 중복으로 세지 않는다.
   try {
     const 집계=사용집계(stores,now,기록들);
-    const 비교환경=옵션.공개분류?.일반소재비교&&옵션.공개분류.효율우선?(옵션.공개분류.env??process.env):{};
-    집계.일반소재=비교상태(소재이력,조건표('content'),now,비교환경,검증필요(stores.content||{},now));
+    집계.일반소재=소재상태;
     원자쓰기(path.join(뿌리,'decision-usage.json'),집계,{ mode:0o644 });
   } catch { 알림(선별,'TRIAGE_REPORT_FAILED','분류 실적 파일을 갱신하지 못했습니다.',now); }
   // 마감 칸 줄(gpt · grok · muse)이 요청문에 붙이는 「이미 수집한 공고」 목록. 실패해도 선별은 이어 간다.
