@@ -16,6 +16,22 @@ const ORDER_PATH = /^\/api\/store\/orders\/(SYNK-\d{6}-[A-Z0-9]{6})(?:\/(confirm
 const DOWNLOAD_PATH = /^\/api\/store\/downloads\/(pdf|kit)$/;
 const ADMIN_PATH = /^\/api\/admin\/book-orders\/(SYNK-\d{6}-[A-Z0-9]{6})\/(mark-paid|refund|reconcile)$/;
 const READER_CODES_PATH = '/api/admin/book-orders/reader-codes';
+const READER_PATH = '/api/store/reader';
+const READER_FILE_PATH = /^\/api\/store\/reader\/files\/(pdf|kit)$/;
+const RELEASES_PATH = '/api/admin/book-orders/releases';
+const UPLOAD_DRAIN_MS = 5000;
+
+/** 거절한 올리기의 남은 본문을 잠깐 받아 넘긴다. 본문이 남은 채 닫으면 보낸 쪽은 거절 답 대신 연결 끊김을 본다. */
+function drainUpload(req) {
+  if (req.readableEnded || req.destroyed) return undefined;
+  return new Promise(done => {
+    const cut = setTimeout(done, UPLOAD_DRAIN_MS);
+    cut.unref?.();
+    for (const event of ['end', 'close', 'error']) req.once(event, () => { clearTimeout(cut); done(); });
+    req.resume();
+  });
+}
+const RELEASE_PATH = /^\/api\/admin\/book-orders\/releases\/([^/]+)\/([^/]+)\/(pdf|kit|publish|withdraw)$/;
 const READER_REVOKE_PATH = /^\/api\/admin\/book-orders\/reader-codes\/(rc_[0-9a-f]{24})\/revoke$/;
 const fault = (status, code, message = code, retryable = false) => new BookFault(status, code, message, retryable);
 // 판본 언어별 내려받기 파일(환경 변수 이름, 받는 파일 이름). 다른 언어 파일로 대신 내보내지 않는다
@@ -78,6 +94,7 @@ function sendFile(req, res, stream, size, completed) {
 
 export function isBookStorePath(path) {
   return path === BOOK_STORE_PATHS.books || path === BOOK_STORE_PATHS.orders || path.startsWith(BOOK_STORE_PATHS.orders + '/') || path.startsWith(BOOK_STORE_PATHS.downloads + '/') || path === BOOK_STORE_PATHS.webhook
+    || path === READER_PATH + '/open' || path === READER_PATH + '/download' || READER_FILE_PATH.test(path)
     || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.library + '/claim-reader' || path === BOOK_STORE_PATHS.library + '/updates' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
 }
 
@@ -89,6 +106,7 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
   const general = createAttemptLimiter({ limit: perMinute, windowMs: 60_000, maxEntries: 5000, now });
   const ordering = createAttemptLimiter({ limit: ordersPerMinute, windowMs: 60_000, maxEntries: 5000, now });
   const claiming = createAttemptLimiter({ limit: claimsPerMinute, windowMs: 60_000, maxEntries: 5000, now });
+  const reading = createAttemptLimiter({ limit: limits.readerPerMinute ?? 60, windowMs: 60_000, maxEntries: 5000, now });
   const allowedOrigin = value => typeof value === 'string' && (ALLOWED_ORIGINS.includes(value) || value === origin || LOCAL_ORIGIN.test(value));
   const stamp = () => new Date(now()).toISOString();
   const available = () => { if (stopping()) throw fault(503, 'TEMPORARY_UNAVAILABLE', '서버가 다시 시작되고 있어요. 잠시 후 다시 시도해 주세요.', true); };
@@ -130,7 +148,51 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
     return auth;
   }
 
+  function checkAdmin(req, before) {
+    const latest = admin(req, { write: true });
+    if (latest.user.id !== before.user.id || latest.hash !== before.hash) throw fault(401, 'LOGIN_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
+    available();
+    return latest;
+  }
+
+  async function readerFile(req, res, url, kind) {
+    if (!['GET', 'HEAD'].includes(req.method)) throw fault(405, 'METHOD_NOT_ALLOWED');
+    if (url.searchParams.size !== 1 || !url.searchParams.has('token')) throw fault(403, 'INVALID_DOWNLOAD_TOKEN');
+    const file = books.verifyReaderDownload(url.searchParams.get('token'), kind, { now: stamp() });
+    if (clientGone(req, res)) return null;
+    // 검증한 파일을 열고 나서만 성공 헤더를 쓴다. HEAD는 같은 헤더만 보낸다.
+    let fd;
+    try {
+      fd = fs.openSync(file.path, 'r');
+      if (fs.fstatSync(fd).size !== file.size) throw fault(404, 'RELEASE_NOT_READY');
+      res.writeHead(200, { 'Content-Type': kind === 'pdf' ? 'application/pdf' : 'application/zip',
+        'Content-Disposition': 'attachment; filename="' + file.fileName + '"', 'Content-Length': file.size });
+      if (req.method === 'HEAD') res.end();
+      else {
+        const stream = fs.createReadStream(file.path, { fd });
+        fd = undefined;
+        await sendFile(req, res, stream, file.size, () => {});
+      }
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw fault(404, 'RELEASE_NOT_READY');
+      throw error;
+    } finally { if (fd !== undefined) fs.closeSync(fd); }
+    return null;
+  }
+
   async function handle(req, res, url, path, method) {
+    if (path === READER_PATH + '/open' || path === READER_PATH + '/download') {
+      if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const input = await json(req, 2048), opening = path.endsWith('/open');
+      available();
+      reserve(opening && Object.hasOwn(input, 'code') ? claiming : reading, clientAddress(req));
+      if (opening) return [200, books.openReader(input, { now: stamp() })];
+      if (Object.keys(input).length !== 2 || !Object.hasOwn(input, 'session') || !Object.hasOwn(input, 'kind')) throw fault(400, 'INVALID_INPUT');
+      return [200, books.readerDownload(input, { now: stamp(), origin })];
+    }
+    const readerMatch = path.match(READER_FILE_PATH);
+    if (readerMatch) return readerFile(req, res, url, readerMatch[1]);
     if (path === BOOK_STORE_PATHS.books) {
       if (method !== 'GET' && method !== 'HEAD') throw fault(405, 'METHOD_NOT_ALLOWED');
       return [200, books.catalogView()];
@@ -254,6 +316,35 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       available();
       return [200, books.readUpdatesForAccount(accountId, { now: stamp(), ...(bookId ? { bookId } : {}) })];
     }
+    if (path === RELEASES_PATH) {
+      if (method !== 'GET') throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const { user } = admin(req, { write: false });
+      const releases = books.releases.list();
+      audit(user, 'book-releases-listed', 'bookReleases');
+      return [200, { version: 1, releases }];
+    }
+    const releaseMatch = path.match(RELEASE_PATH);
+    if (releaseMatch) {
+      const [, lang, version, action] = releaseMatch;
+      const upload = action === 'pdf' || action === 'kit';
+      if (method !== (upload ? 'PUT' : 'POST')) throw fault(405, 'METHOD_NOT_ALLOWED');
+      noQuery(url);
+      const before = admin(req, { write: true });
+      const authorize = () => checkAdmin(req, before);
+      if (upload) {
+        const release = await books.releases.upload(lang, version, action, req, { authorize,
+          onCommit: id => audit(before.user, 'book-release-uploaded', id + ':' + action) });
+        return [200, { version: 1, release }];
+      }
+      const input = await json(req, 16384);
+      const { user } = authorize();
+      if (action === 'withdraw' && Object.keys(input).length) throw fault(400, 'INVALID_INPUT');
+      const result = action === 'publish'
+        ? books.releases.publish(lang, version, input, { now: stamp(), onCommit: id => audit(user, 'book-release-published', id) })
+        : books.releases.withdraw(lang, version, { now: stamp(), onCommit: id => audit(user, 'book-release-withdrawn', id) });
+      return [200, { version: 1, ...result }];
+    }
     if (path === READER_CODES_PATH) {
       if (method === 'GET') {
         noQuery(url);
@@ -264,25 +355,22 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       noQuery(url);
       const before = admin(req, { write: true });
       const input = await json(req, 4096);
-      const latest = admin(req, { write: true });
-      if (latest.user.id !== before.user.id) throw fault(401, 'LOGIN_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
-      for (const key of Object.keys(input)) if (!['bookId', 'channel', 'weeks', 'perkDays', 'note'].includes(key)) throw fault(400, 'INVALID_INPUT');
-      available();
+      const latest = checkAdmin(req, before);
+      for (const key of Object.keys(input)) if (!['bookId', 'channel', 'weeks', 'perkDays', 'note', 'order'].includes(key)) throw fault(400, 'INVALID_INPUT');
       // 감사 기록은 코드 발급과 같은 트랜잭션 안에서 써서 부분 반영 · 중복 발급을 막는다(코드 원문은 남기지 않는다)
-      const result = books.issueReaderCode(input, { now: stamp(), actor: 'admin:' + latest.user.id, onCommit: issued => audit(latest.user, 'book-reader-code-issued', issued.codeId) });
-      return [201, { version: 1, ...result }];
+      const result = books.issueReaderCode(input, { now: stamp(), actor: 'admin:' + latest.user.id, onCommit: issued => audit(latest.user, issued.duplicate ? 'book-reader-code-shown-again' : 'book-reader-code-issued', issued.codeId) });
+      return [result.duplicate ? 200 : 201, { version: 1, ...result }];
     }
     const revokeMatch = path.match(READER_REVOKE_PATH);
-    if (revokeMatch) {
+    if (revokeMatch || path === READER_CODES_PATH + '/revoke-by-order') {
       if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
       noQuery(url);
       const before = admin(req, { write: true });
       const input = await json(req, 1024);
-      const latest = admin(req, { write: true });
-      if (latest.user.id !== before.user.id) throw fault(401, 'LOGIN_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
-      if (Object.keys(input).length) throw fault(400, 'INVALID_INPUT');
-      available();
-      const result = books.revokeReaderCode(revokeMatch[1], { now: stamp(), actor: 'admin:' + latest.user.id, onCommit: revoked => audit(latest.user, 'book-reader-code-revoked', revoked.codeId) });
+      const latest = checkAdmin(req, before);
+      if (Object.keys(input).length !== (revokeMatch ? 0 : 2)) throw fault(400, 'INVALID_INPUT');
+      const options = { now: stamp(), actor: 'admin:' + latest.user.id, onCommit: revoked => audit(latest.user, 'book-reader-code-revoked', revoked.codeId) };
+      const result = revokeMatch ? books.revokeReaderCode(revokeMatch[1], options) : books.revokeReaderCodeByOrder(input, options);
       return [200, { version: 1, ...result }];
     }
     if (path === BOOK_STORE_PATHS.admin) {
@@ -301,9 +389,7 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       const before = admin(req, { write: true });
       const input = await json(req, 4096);
       // 본문을 기다리는 사이 세션이 바뀌었는지 다시 본다
-      const latest = admin(req, { write: true });
-      if (latest.user.id !== before.user.id) throw fault(401, 'LOGIN_REQUIRED', '로그인 상태를 다시 확인해 주세요.');
-      available();
+      const latest = checkAdmin(req, before);
       if (action === 'mark-paid') {
         for (const key of Object.keys(input)) if (!['paidAmount', 'pgPaymentId'].includes(key)) throw fault(400, 'INVALID_INPUT');
         const result = books.settleOrderPaid(orderId, { pgProvider: 'manual', pgPaymentId: input.pgPaymentId ?? null, paidAmount: input.paidAmount, now: stamp(), actor: 'admin:' + latest.user.id });
@@ -335,12 +421,17 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
     const path = url.pathname;
     if (!isBookStorePath(path)) return false;
     const method = req.method, adminPath = path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
+    const readerFilePath = READER_FILE_PATH.test(path);
     res.setHeader('Cache-Control', 'no-store');
+    if (readerFilePath) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+    }
     if (!adminPath) {
       const requestOrigin = req.headers.origin;
       if (allowedOrigin(requestOrigin)) {
         res.setHeader('Access-Control-Allow-Origin', requestOrigin);
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Methods', readerFilePath ? 'GET, HEAD, OPTIONS' : 'GET, POST, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Receipt-Token, X-CSRF-Token');
         res.setHeader('Access-Control-Max-Age', '600');
       }
@@ -353,8 +444,18 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       const handled = await handle(req, res, url, path, method);
       if (handled) send(res, handled[0], handled[1]);
     } catch (error) {
+      if (method === 'PUT' && path.startsWith(RELEASES_PATH + '/')) {
+        await drainUpload(req);
+        if (!res.headersSent) res.setHeader('Connection', 'close');
+      }
       const safe = error instanceof BookFault ? error : fault(503, 'TEMPORARY_UNAVAILABLE', '잠시 후 다시 시도해 주세요.', true);
       if (safe.status === 429) res.setHeader('Retry-After', '60');
+      if (readerFilePath && !res.headersSent && !res.writableEnded) {
+        const message = '파일을 받으려면 웹북을 다시 열어 주세요. https://synk.im/ai/manual/\nPlease reopen the webbook to download the file. https://synk.im/ai/manual/';
+        res.writeHead(safe.status, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(method === 'HEAD' ? undefined : message);
+        return true;
+      }
       if (!res.headersSent && !res.writableEnded) send(res, safe.status, { error: { code: safe.code, message: safe.message, retryable: safe.retryable, ...(Array.isArray(error.reasons) ? { reasons: error.reasons } : {}) } });
     }
     return true;

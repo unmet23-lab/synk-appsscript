@@ -1806,7 +1806,7 @@ async function patchnotesFile(t, body = PATCHNOTES) {
 
 test('[READER-0] 독자 코드 정규화 · 기본 해시 · salt 덮어쓰기, 저장소 코드에 평문이 없다', async () => {
   const { normalizeReaderCode, hashReaderCode, resolveReaderCodeConfig, READER_CODE_HASHES, READER_CHANNELS, READER_PERK_DAYS } = await import('./book-store.mjs');
-  assert.deepEqual(Object.keys(BOOK_KINDS), ['orders', 'requests', 'entitlements', 'codes', 'readerCodes']);
+  assert.deepEqual(Object.keys(BOOK_KINDS), ['orders', 'requests', 'entitlements', 'codes', 'readerCodes', 'releases']);
   assert.equal(BOOK_KINDS.readerCodes, 'bookReaderCodes');
   assert.deepEqual(READER_CHANNELS, ['kmong', 'taling', 'kdp', 'gumroad', 'whop', 'mbook', 'polar', 'ridi', 'direct', 'external']);
   assert.ok(Object.isFrozen(READER_CHANNELS));
