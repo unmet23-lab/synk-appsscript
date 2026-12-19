@@ -62,6 +62,15 @@ test('심사 통과는 알림이 나가 기록될 때까지 싣고, 기록된 �
   assert.ok(아이디(판정({ 설정: 다시낸, 결과들, 상태: 기록됨, 지금: 날('2026-12-25') })).includes('storefront-passed-soomgo'));
 });
 
+test('대표 그림을 배열로 적으면 옛 그림과 새 그림은 통과하고, 모르는 그림은 알린다', () => {
+  const 둘 = structuredClone(설정);
+  둘.자리[2].상품.대표그림 = ['new123', 'old456'];
+  const 본 = (그림) => 아이디(판정({ 설정: 둘, 결과들: { ...좋은결과(), 'kmong-gig': 상품쪽({ 그림 }) }, 지금: 날('2026-12-18') }));
+  assert.deepEqual(본('https://cdn.test/gigs/new123.png'), []);
+  assert.deepEqual(본('https://cdn.test/gigs/old456.png'), []);
+  assert.equal(본('https://cdn.test/gigs/else789.png').length, 1);
+});
+
 test('기한이 지나도 안 보이면 날마다 기한 지남을 싣고, 한국 날짜로 센다', () => {
   assert.deepEqual(판정({ 설정, 결과들: 좋은결과(), 지금: 날('2026-12-21', '23:59') }).이벤트들, []);
   const 판 = 판정({ 설정, 결과들: 좋은결과(), 지금: 날('2026-12-22', '00:01') });
