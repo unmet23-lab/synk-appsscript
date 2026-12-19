@@ -1,0 +1,143 @@
+name: build-whisper-cli-windows
+
+# 공식 whisper.cpp 1.9.6의 명령줄 실행기를 Windows x64 정적 실행 파일 하나로 짓는다. 수동 실행만 한다.
+# 공식 배포본은 Visual C++ 런타임 네 파일이 따로 있어야 떠서, 그것이 없는 PC에서도 뜨도록 런타임을 안에 넣는다.
+# 소스는 커밋 값으로 고정하고, 지은 뒤 들이는 시스템 파일, 한글 폴더, 표준 입력, 속도를 이 빌드 안에서 확인한다.
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '실행 파일과 핀 JSON을 GitHub 릴리스에 올린다'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: '올릴 릴리스 태그'
+        type: string
+        required: false
+        default: whisper-cli-windows-1.9.6
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-whisper-cli-windows
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: 96ec4d9823e9d0211944172da35f9f29134af990
+  MODELS: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout whisper.cpp source
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: ${{ env.SOURCE_SHA }}
+          path: src
+          persist-credentials: false
+
+      - name: Build static whisper-cli
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $head=(git -C src rev-parse HEAD).Trim(); if($head -ne $env:SOURCE_SHA){throw "source differs: $head"}
+          # Windows 11이 받는 CPU는 모두 AVX2가 있다. OpenMP는 vcomp140.dll을 요구해 끈다
+          cmake -S src -B out -G 'Visual Studio 17 2022' -A x64 `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DBUILD_SHARED_LIBS=OFF `
+            -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON `
+            -DWHISPER_BUILD_IS_DEV=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_BUILD_EXAMPLES=ON
+          if($LASTEXITCODE){throw 'cmake configure failed'}
+          cmake --build out --config Release --target whisper-cli --parallel 4
+          if($LASTEXITCODE){throw 'cmake build failed'}
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $exe=Get-ChildItem out -Recurse -Filter whisper-cli.exe | Select-Object -First 1
+          Copy-Item $exe.FullName dist/whisper-cli.exe
+          Copy-Item src/LICENSE dist/whisper-cli-LICENSE.txt
+
+      - name: Verify imports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $vs=& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin=(Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1).FullName
+          $deps=& $dumpbin /nologo /dependents dist\whisper-cli.exe | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '\.dll$' }
+          "imports: $($deps -join ', ')"
+          $bad=$deps | Where-Object { $_ -notmatch '^(KERNEL32|ADVAPI32)\.dll$' }
+          if($bad){throw "unexpected imports: $($bad -join ', ')"}
+
+      - name: Verify Korean folder, stdin and speed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $want=@{
+            'ggml-base-q5_1.bin'='422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898'
+            'ggml-small-q5_1.bin'='ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'
+            'ggml-small-q8_0.bin'='49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f'
+            'ggml-large-v3-turbo-q5_0.bin'='394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2'
+          }
+          $dir=Join-Path $PWD '한글 폴더'; New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item dist/whisper-cli.exe $dir
+          foreach($n in $want.Keys){
+            curl.exe -fsSL --retry 3 -o (Join-Path $dir $n) "$env:MODELS/$n"; if($LASTEXITCODE){throw "download failed: $n"}
+            if((Get-FileHash (Join-Path $dir $n) -Algorithm SHA256).Hash.ToLower() -ne $want[$n]){throw "hash differs: $n"}
+          }
+          python -X utf8 -c "import wave,sys; r=wave.open(sys.argv[1]); p=r.getparams(); d=r.readframes(p.nframes); w=wave.open(sys.argv[2],'wb'); w.setparams(p); w.writeframes(d*4); w.close(); print('seconds', 4*p.nframes/p.framerate, p.framerate, p.nchannels)" src/samples/jfk.wav "$dir\x4.wav"
+          $cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1); "cpu: $($cpu.Name) logical $env:NUMBER_OF_PROCESSORS"
+          Push-Location $dir
+          foreach($n in 'ggml-base-q5_1.bin','ggml-small-q5_1.bin','ggml-small-q8_0.bin','ggml-large-v3-turbo-q5_0.bin'){
+            foreach($t in 2,4){
+              $sw=[Diagnostics.Stopwatch]::StartNew()
+              $text=cmd /c ".\whisper-cli.exe -m $n -l en -t $t -bs 3 -bo 3 -mc 0 -np -nt -otxt -f - < x4.wav 2> err.txt"
+              $code=$LASTEXITCODE; $sw.Stop()
+              "{0} threads {1}: {2:n1}s exit {3}" -f $n,$t,$sw.Elapsed.TotalSeconds,$code
+              if($code -or ($text -join ' ') -notmatch 'ask not what your country'){ Get-Content err.txt; $text; throw "transcription failed: $n" }
+            }
+          }
+          Pop-Location
+
+      - name: Write pins
+        shell: pwsh
+        run: |
+          $f=Get-Item dist/whisper-cli.exe
+          [ordered]@{schema='synk-whisper-cli-pin/v1';version='1.9.6';source="https://github.com/ggml-org/whisper.cpp/tree/$env:SOURCE_SHA";platform='win32';arch='x64';file=$f.Name;bytes=$f.Length;sha256=(Get-FileHash $f -Algorithm SHA256).Hash.ToLower();license='MIT'} | ConvertTo-Json | Set-Content dist/whisper-cli-pin.json
+          Get-Content dist/whisper-cli-pin.json
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: whisper-cli-windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: build
+    if: ${{ inputs.publish_release == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: whisper-cli-windows-x64
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          # 앱이 이 파일의 해시를 고정해 쓰므로 이미 있는 릴리스는 덮지 않는다
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then echo "release already exists: $RELEASE_TAG" >&2; exit 1; fi
+          gh release create "$RELEASE_TAG" whisper-cli.exe whisper-cli-LICENSE.txt whisper-cli-pin.json \
+            --target "$TARGET_SHA" \
+            --title "whisper-cli 1.9.6 for Windows x64 (static)" \
+            --notes "Static build of the official whisper.cpp v1.9.6 command line tool (MIT). Pin is in whisper-cli-pin.json."
+          cat whisper-cli-pin.json
