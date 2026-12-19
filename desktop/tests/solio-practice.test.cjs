@@ -387,6 +387,31 @@ test('amount limits and untrusted rows fail before saving',async t=>{
   assert.equal((await f.list()).rev,s.rev);
 });
 
+// 12-19 가격표 비우기는 판 번호를 맞춰 한 번만 쓰고, 되돌리기는 같은 표를 다시 저장하는 일이다
+test('emptying the rate list is one checked write that another window cannot repeat or overwrite',async t=>{
+  const f=await fixture(t),rates=[{product:'영어 회화',price:50000,unit:'회'},{product:'영어 글쓰기',price:60000,unit:'회'}];
+  const run=(rev,list)=>f.run({op:'catalogCase',orderRef:f.orderRef,rev,rates:list,consent:true});
+  const fresh=await f.list();
+  assert.equal((await run(fresh.rev,null)).code,'MISSING');
+  const kept=await f.send({op:'catalogCase',rev:fresh.rev,rates,consent:true});
+  assert.deepEqual(kept.rates,rates);
+  assert.equal((await f.run({op:'erase',confirm:true})).code,'CONSENT');
+  assert.equal((await run(fresh.rev,null)).code,'STALE');
+  const emptied=await f.send({op:'catalogCase',rev:kept.rev,rates:null,consent:true});
+  assert.deepEqual(emptied.rates,[]);assert.notEqual(emptied.rev,kept.rev);
+  // 비울 것이 없으면 판 번호를 헛되이 바꾸지 않고, 파일에는 빈 목록을 남기지 않는다
+  assert.equal((await run(emptied.rev,null)).code,'MISSING');
+  assert.equal((await f.list()).rev,emptied.rev);
+  const folder=path.join(f.userData,'SolioCanon');
+  const file=path.join(folder,fs.readdirSync(folder,{recursive:true}).find(p=>p.endsWith('practice-v1.json')));
+  assert(!Object.hasOwn(JSON.parse(fs.readFileSync(file,'utf8')).body.orders[0].journey,'rates'));
+  // 다른 창이 그사이 새 표를 저장했으면 옛 판으로 온 되돌리기는 덮지 못한다
+  const other=await f.send({op:'catalogCase',rev:emptied.rev,rates:[rates[1]],consent:true});
+  assert.equal((await run(emptied.rev,rates)).code,'STALE');
+  assert.deepEqual((await f.list()).rates,[rates[1]]);
+  const again=await f.send({op:'catalogCase',rev:other.rev,rates:null,consent:true});
+  assert.deepEqual((await f.send({op:'catalogCase',rev:again.rev,rates,consent:true})).rates,rates);
+});
 test('transactions 199 to 201 and follow-ups 299 to 301 cannot evict another row',async t=>{
   const {createHash}=require('node:crypto'),digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
   const f=await fixture(t),a=await save(f,plan(await f.list()));

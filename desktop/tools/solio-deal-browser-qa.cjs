@@ -286,7 +286,7 @@ async function makeDeal(h) {
     const v = await poll(() => look(w), x => x.preview && !!x.quote, { timeout: 12000, every: 150, hold: 300 });
     return { ok: pressed && v.preview && !!v.quote, pressed, ...v };
   }
-  // 저장 동의에 표시하고 「동의 후 거래와 일정 저장」
+  // 저장 동의에 표시하고 「동의 후 거래와 내부 확인일 저장」
   async function save(w) {
     const before = svc.log.length;
     const consent = await w.js(`(()=>{const c=document.querySelector(${JSON.stringify(J('save-consent'))});return !!c&&c.checked;})()`) || await pressReachable(w, J('save-consent'));
@@ -419,8 +419,19 @@ function dealHands(h, qa) {
     const state = await poll(() => text(w, D('memory-state')), t => t.includes(expect), { timeout: 12000, every: 200, hold: 200 });
     return { ok: fl.ok && !!consent && !!learn && state.includes(expect), failed: fl.failed, consent, learn, state, board: await text(w, D('board-status')) };
   }
-  return { D, shown, text, form, facts, paste, pickCase, useRate, saveRates, remember };
+  // 위쪽 「초안 만들기」를 누르고 결과 글이 설 때까지. 본체에 간 명령 이름도 돌려준다(가격표가 있으면 rateQuoteCase, 없으면 quote)
+  async function draft(w) {
+    const at = qa.svc.log.length;
+    const pressed = await pressReachable(w, D('paid-quote-run'));
+    const result = await poll(async () => (await shown(w, D('paid-quote-result'))) ? text(w, D('paid-quote-result')) : '', t => /원/.test(t), { timeout: 15000, every: 200, hold: 300 });
+    return { ok: !!pressed && /원/.test(result), pressed, result, ops: qa.svc.log.slice(at).map(c => c.op).filter(Boolean) };
+  }
+  const draftShown = w => shown(w, D('paid-quote-result'));
+  const draftHint = async w => ((await shown(w, D('paid-quote-hint'))) ? text(w, D('paid-quote-hint')) : '');
+  return { D, shown, text, form, facts, paste, pickCase, useRate, saveRates, remember, draft, draftShown, draftHint };
 }
+
+const RETURNED = '위쪽 견적칸과 문의 본문은 조건 변경 견적을 열기 전 내용으로 되돌렸습니다.';
 
 /* 저장한 거래에서 다음 손님으로: 「새 건으로 돌아가기」가 보이고 손이 닿는지, 누르면 앞 손님의 약속과 별칭이 남지 않는지,
    조건 변경 견적이 저장 전에 이전 총액과 차이를 보이는지, 변경 견적을 열었다 돌아오면 새 거래 칸이 돌아오는지(dealFlow의 저장 다음에 이어 간다) */
@@ -455,7 +466,7 @@ async function dealCarryFlow(h, qa, w) {
   const typed = await qa.fill(w, { qty: '3', inquiry: '지난번 홍보 영상을 3편으로 늘리고 싶어요. 2027년 1월 20일까지 가능할까요?' });
   const pl = await qa.plan(w);
   const compare = await H.text(w, J('preview-compare'));
-  const diffShown = compare.includes('기존 금액과 기한: 총액 700,000원') && compare.includes('이번 계산 결과: 총액 1,050,000원 (차이 +350,000원)');
+  const diffShown = compare.includes('기존 금액: 총액 700,000원') && compare.includes('이번 계산 결과: 총액 1,050,000원 (차이 +350,000원)');
   check('deal 조건 변경 견적 shows the previous total and the difference before saving', picked && toEdit && pl.ok && diffShown,
     { picked, toEdit, inEdit, typed: typed.failed, compare: compare.slice(0, 500), quote: (pl.quote || '').slice(0, 200), status: pl.status });
   await qa.shots(w, 'change-quote', J('preview-compare'));
@@ -465,8 +476,12 @@ async function dealCarryFlow(h, qa, w) {
   const after = await H.form(w);
   // 변경 견적에서 적은 앞 손님의 변경 요청 글도 남지 않는다(12-17 재개 화면 검수 Fable F2)
   const same = ['product', 'price', 'unit', 'qty', 'terms', 'inquiry'].every(k => after[k] === draft[k]);
+  const backNote = (await qa.look(w)).status;
   check('deal leaving a change quote for a new deal brings back the new-deal fields and inquiry instead of the old deal (quantity 5, not 3)', back && inEdit.qty === '2' && same,
-    { back, draft, inEdit, after, status: (await qa.look(w)).status });
+    { back, draft, inEdit, after, status: backNote });
+  // 되돌린 것이 견적칸만이 아니라 문의 본문까지라는 말을 나가는 길마다 한다(12-19, front2 검수 Fable P2)
+  check('deal leaving a change quote says that the inquiry text went back too, not only the quote fields', backNote === '새 거래 등록으로 돌아갔습니다. ' + RETURNED, { status: backNote });
+  await qa.shots(w, 'change-quote-left', J('journey-status'));
   // 조건 변경 견적에서 「이전 거래 답장」 탭으로 옮겨도 빌려 쓴 위쪽 견적칸을 돌려준다(12-17 재개 화면 검수 A1)
   await qa.fill(w, { qty: '6' });
   const draft2 = await H.form(w);
@@ -478,6 +493,8 @@ async function dealCarryFlow(h, qa, w) {
   const typed2 = toEdit2 && await qa.fill(w, { inquiry: '지난번 홍보 영상 2편을 1월 말까지 받을 수 있을까요?' });
   const toRead = toEdit2 && await pressReachable(w, J('mode-read'));
   await wait(450);
+  const readNote = (await qa.look(w)).status;
+  check('deal moving to 「이전 거래 답장」 also says that the inquiry text went back', readNote === RETURNED, { status: readNote });
   const afterRead = await H.form(w);
   const same2 = ['product', 'price', 'unit', 'qty', 'terms', 'inquiry'].every(k => afterRead[k] === draft2[k]);
   check('deal leaving a change quote through 「이전 거래 답장」 also brings back the new-deal fields and inquiry (quantity 6, not 2)', toRead && inEdit2.qty === '2' && same2 && Boolean(typed2) && !(typed2.failed || []).length,
@@ -561,7 +578,106 @@ async function dealMemoryFlow(h, qa) {
     reBase && picked && toEdit && back2 && isTriple(inEdit, CONSULT) && isTriple(draft, BASE) && same,
     { reBase, draft, inEdit, after, picked, toEdit, back2, status: (await qa.look(w)).status });
   await qa.shots(w, 'next-deal', J('workspace-panel'));
+  await dealClearRatesFlow(h, qa, w, alias);
   w.win.destroy();
+  await dealUnreadBookFlow(h, qa);
+}
+
+/* (라) 저장한 가격표를 비우고 되돌린다(12-19). 비우기 전에 한 번 더 묻고, 저장한 거래는 그대로이며, 비운 뒤에는 위쪽 견적칸의 단가로 계산한다 */
+async function dealClearRatesFlow(h, qa, w, alias) {
+  const { check, pressReachable, poll, wait } = h;
+  const { J } = qa;
+  const H = dealHands(h, qa);
+  // 제목(「가격표 (2건)」)은 펼치기 단추 옆에 있다
+  const head = () => w.js(`(()=>{const b=document.querySelector(${JSON.stringify(J('rates-toggle'))});return b?b.parentElement.textContent.replace(/\\s+/g,' ').trim():'';})()`);
+  const focused = () => w.js(`document.activeElement?.dataset?.journey||document.activeElement?.tagName||''`);
+  const deal = async () => { if (!(await H.shown(w, J('lookup-panel')))) await pressReachable(w, J('open-lookup')); await wait(200);
+    return w.js(`(()=>{const it=[...document.querySelectorAll(${JSON.stringify(J('case-item'))})].find(n=>n.textContent.includes(${JSON.stringify(alias)}));return it?it.textContent.replace(/\\s+/g,' ').trim():'';})()`); };
+  const dealBefore = await deal();
+  await qa.fill(w, { qty: '2', inquiry: '홍보 영상 2편 부탁드립니다. 2027년 2월 20일까지 가능할까요?' });
+  const withRates = await H.draft(w);
+  if (!(await H.shown(w, J('rates-text')))) await pressReachable(w, J('rates-toggle'));
+  await wait(250);
+  const before = await head();
+
+  // 묻고 취소하면 그대로다
+  const asked = await pressReachable(w, J('rates-clear-open'));
+  await wait(250);
+  const question = await H.text(w, J('rates-clear-text'));
+  const cancelled = await pressReachable(w, J('rates-clear-cancel'));
+  await wait(250);
+  const afterCancel = await head();
+  check('deal(라) emptying the rate list asks first, and 「취소」 keeps it', withRates.ok && withRates.ops.includes('rateQuoteCase') && asked && /저장한 품목 2건을 모두 비웁니다/.test(question) && cancelled && afterCancel === before && before.includes('2건')
+    && !(await H.shown(w, J('rates-clear-confirm'))) && await H.draftShown(w), { withRates, before, question, afterCancel });
+
+  await pressReachable(w, J('rates-clear-open'));
+  await wait(250);
+  await qa.shots(w, 'rates-clear-ask', J('rates-clear-text'));
+  const at = qa.svc.log.length;
+  const confirmed = await pressReachable(w, J('rates-clear-confirm'));
+  const emptied = await poll(head, t => t.includes('0건'), { timeout: 15000, every: 200, hold: 300 });
+  const note = (await qa.look(w)).status;
+  const focus = await focused();
+  const hint = await H.draftHint(w);
+  const wrote = qa.svc.log.slice(at).filter(c => c.op === 'catalogCase');
+  check('deal(라) confirming empties the saved list in one write, hides the old draft and leaves the saved deal alone', confirmed && emptied.includes('0건') && /^가격표를 비웠습니다\./.test(note) && wrote.length === 1 && wrote[0].ok
+    && !(await H.draftShown(w)) && /^가격표가 바뀌어 이전 초안을 숨겼습니다/.test(hint) && !!dealBefore && (await deal()) === dealBefore && focus === 'rates-clear-undo', { emptied, note, hint, wrote, focus, dealBefore });
+  await qa.shots(w, 'rates-cleared', J('rates-undo-text'));
+  const noRates = await H.draft(w);
+  check('deal(라) after emptying, the draft uses the unit price typed above (840,000원 for two)', noRates.ok && noRates.ops.includes('quote') && !noRates.ops.includes('rateQuoteCase') && /840,000원/.test(noRates.result), noRates);
+
+  // 다른 화면에 다녀오면 거래 화면이 새로 지어진다. 그래도 되돌리기는 그 자리에 있어야 한다(12-19 화면 최종 검수 P1)
+  await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(J('rates-toggle'))});if(b)b.dataset.qaBefore='1';})()`);
+  const left = await pressReachable(w, h.PLACE_TAB('oneclick'));
+  const gone = await poll(() => H.shown(w, J('rates-toggle')), v => !v, { timeout: 10000, every: 150, hold: 300 });
+  const home = await qa.goDeal(w);
+  const rebuilt = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(J('rates-toggle'))});return !!b&&!b.dataset.qaBefore;})()`);
+  if (!(await H.shown(w, J('rates-text')))) await pressReachable(w, J('rates-toggle'));
+  const still = await poll(() => H.shown(w, J('rates-clear-undo')), v => v, { timeout: 10000, every: 150, hold: 300 });
+  const offer = await H.text(w, J('rates-undo-text'));
+  check('deal(라) after visiting another tab, the emptied list can still be put back', left && gone === false && home.ok && rebuilt && still && /^방금 비운 가격표 2건은/.test(offer), { left, gone, home: home.path, rebuilt, still, offer });
+  await qa.shots(w, 'rates-cleared-back', J('rates-undo-text'));
+
+  const undone = await pressReachable(w, J('rates-clear-undo'));
+  const restored = await poll(head, t => t.includes('2건'), { timeout: 15000, every: 200, hold: 300 });
+  const undoNote = (await qa.look(w)).status;
+  check('deal(라) 「비운 가격표 되돌리기」 brings the same two items back', undone && restored === before && undoNote === '비우기 전 가격표 2건을 되돌렸습니다.' && !(await H.shown(w, J('rates-clear-undo'))) && await H.shown(w, J('rates-clear-open')),
+    { restored, undoNote, rows: await H.text(w, ROOT + ' [data-journey="offer-tools-host"]').then(t => t.slice(0, 500)) });
+  await qa.shots(w, 'rates-restored', J('rates-toggle'));
+}
+
+/* (마) 장부를 읽지 못한 채 만든 초안(12-19). 장부가 돌아오면 저장한 가격표와 대조하지 않은 초안을 숨기되, 바뀌었다고 하지 않고 불러왔다고 말한다.
+   임시 폴더의 장부 파일을 잠시 읽을 수 없는 글로 바꿔 두고 앱을 다시 연다 */
+async function dealUnreadBookFlow(h, qa) {
+  const { check, pressReachable, poll, wait } = h;
+  const { J } = qa;
+  const H = dealHands(h, qa);
+  const folder = path.join(qa.svc.userData, 'SolioCanon');
+  const rel = fs.readdirSync(folder, { recursive: true }).map(String).find(p => p.endsWith('practice-v1.json'));
+  if (!rel) { check('deal(마) finds the saved book file', false, {}); return; }
+  const file = path.join(folder, rel), bytes = fs.readFileSync(file);
+  fs.writeFileSync(file, '{');
+  try {
+    const e = await qa.enter();
+    const w = e.w;
+    const s = await qa.goShop(w);
+    const failed = await poll(() => H.text(w, H.D('task-badge')), t => t.includes('조회 실패'), { timeout: 20000, every: 200, hold: 300 });
+    await qa.fill(w, { product: '홍보 영상', price: '420000', unit: '편', qty: '2', inquiry: '홍보 영상 2편 부탁드립니다. 2027년 2월 20일까지 가능할까요?' });
+    const d = await H.draft(w);
+    check('deal(마) a draft can still be made while the saved book cannot be read', s.v.paid && failed.includes('조회 실패') && d.ok && d.ops.includes('quote') && /840,000원/.test(d.result), { room: s.room, failed, d });
+    await qa.shots(w, 'book-unread', H.D('paid-quote-result'));
+    fs.writeFileSync(file, bytes);
+    const reload = await pressReachable(w, J('reload-state'));
+    const hint = await poll(() => H.draftHint(w), t => t.includes('숨겼습니다'), { timeout: 20000, every: 200, hold: 300 });
+    check('deal(마) when the book comes back, the draft made without the rate list is hidden as loaded, never as changed', reload && /^저장한 가격표를 불러와 이전 초안을 숨겼습니다/.test(hint) && !(await H.draftShown(w)), { hint, status: (await qa.look(w)).status });
+    await qa.shots(w, 'book-back', H.D('paid-quote-hint'));
+    const again = await H.draft(w);
+    check('deal(마) the next draft is checked against the saved rate list', again.ok && again.ops.includes('rateQuoteCase') && /840,000원/.test(again.result), again);
+    w.win.destroy();
+  } finally {
+    fs.writeFileSync(file, bytes);
+  }
+  await wait(200);
 }
 
 module.exports = dealFlow;

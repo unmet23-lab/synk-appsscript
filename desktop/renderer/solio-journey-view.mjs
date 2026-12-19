@@ -515,7 +515,7 @@ export function mountJourney(ctx) {
 
   const root = mk(doc, 'section', 'sst-box', 'journey-root');
   const header = mk(doc, 'div', 'sdz-grid', 'journey-header');
-  const introNote = mk(doc, 'p', 'sdz-note', 'journey-intro', '위쪽 상품과 문의 초안을 이어받아 금액 비교와 후속 기한을 정리합니다. 실제 결제나 배송, 고객 발송은 이뤄지지 않습니다.');
+  const introNote = mk(doc, 'p', 'sdz-note', 'journey-intro', '위쪽 상품과 문의 초안을 이어받아 금액을 비교하고 내부 확인일을 정리합니다. 실제 결제나 배송, 고객 발송은 이뤄지지 않습니다.');
   const summaryLine = mk(doc, 'p', 'sdz-note', 'journey-summary', '기록 상태를 확인하고 있습니다.');
   const topActions = mk(doc, 'div', 'sdz-actions', 'journey-top-actions');
   const openWorkBtn = mk(doc, 'button', 'sdz-btn sdz-main', 'open-workspace', '금액 확인과 첫 업무');
@@ -570,7 +570,7 @@ export function mountJourney(ctx) {
     const mkKey = markOrder[i];
     markBtns[mkKey] = mk(doc, 'button', 'sdz-btn', 'mark-' + mkKey, MARK_LABELS[mkKey]);
   }
-  const undoOpenBtn = mk(doc, 'button', 'sdz-btn', 'undo-open', '직전 금액과 기한 되돌리기');
+  const undoOpenBtn = mk(doc, 'button', 'sdz-btn', 'undo-open', '직전 금액과 내부 확인일 되돌리기');
   const deleteOpenBtn = mk(doc, 'button', 'sdz-btn', 'delete-open', '완료 기록 단건 삭제');
   selectedActions.appendChild(loadFormBtn);
   for (let i = 0; i < markOrder.length; i += 1) selectedActions.appendChild(markBtns[markOrder[i]]);
@@ -628,7 +628,7 @@ export function mountJourney(ctx) {
   const feeField = mkInputField(doc, '옵션 추가금 (정수 원, 최대 1조)', 'input', 'text', 'input-fee', '0');
   const discountField = mkInputField(doc, '할인액 (정수 원, 상품과 옵션 합계 이내)', 'input', 'text', 'input-discount', '0');
   const paidField = mkInputField(doc, '확인된 선입금 (공란이면 미확인, 할인 후 최대 2조)', 'input', 'text', 'input-paid', '공란이면 미확인');
-  const dueField = mkInputField(doc, '후속 기한 (직접 확인할 날짜이며 고객 자동 약속 아님)', 'input', 'date', 'input-due', '');
+  const dueField = mkInputField(doc, '내부 확인일 (내가 다시 볼 날짜, 손님과 한 약속 아님)', 'input', 'date', 'input-due', '');
   feeField.input.setAttribute('inputmode', 'numeric');
   discountField.input.setAttribute('inputmode', 'numeric');
   paidField.input.setAttribute('inputmode', 'numeric');
@@ -669,12 +669,12 @@ export function mountJourney(ctx) {
   const consentBox = mk(doc, 'input', '', 'save-consent');
   consentBox.setAttribute('type', 'checkbox');
   try { consentBox.type = 'checkbox'; } catch (_) {}
-  consentBox.setAttribute('aria-label', '실명 없이 거래 기준과 후속 일정만 저장하는 것에 동의');
-  const consentText = mk(doc, 'span', '', '', ' 실명과 연락처가 없음을 확인했으며 거래 기준과 후속 일정만 저장하는 것에 동의합니다. (결제 처리나 고객 발송 아님)');
+  consentBox.setAttribute('aria-label', '실명 없이 거래 기준과 내부 확인일만 저장하는 것에 동의');
+  const consentText = mk(doc, 'span', '', '', ' 실명과 연락처가 없음을 확인했으며 거래 기준과 내부 확인일만 저장하는 것에 동의합니다. (결제 처리나 고객 발송 아님)');
   consentWrap.appendChild(consentBox);
   consentWrap.appendChild(consentText);
   const saveBar = mk(doc, 'div', 'sdz-actions');
-  const saveBtn = mk(doc, 'button', 'sdz-btn sdz-main', 'save-case', '동의 후 거래와 일정 저장');
+  const saveBtn = mk(doc, 'button', 'sdz-btn sdz-main', 'save-case', '동의 후 거래와 내부 확인일 저장');
   saveBar.appendChild(saveBtn);
   savePanel.appendChild(consentWrap);
   savePanel.appendChild(saveBar);
@@ -709,7 +709,7 @@ export function mountJourney(ctx) {
 
   const backupPanel = mk(doc, 'div', 'sst-box', 'backup-panel');
   backupPanel.hidden = true;
-  const backupGuide = mk(doc, 'p', 'sdz-note', 'backup-guide', '새 기기에서는 본인 계정으로 로그인하고 위쪽 상품 초기설정을 먼저 마쳐 주세요. 같은 계정과 같은 구매 건에서만 거래 1건의 약속과 후속 기한을 복원하며, 입금 확인이나 거래 상태, 사용 통계, 상담 원문은 옮기지 않습니다. 백업 자료와 복구 코드는 반드시 서로 다른 안전한 곳에 따로 보관하고, 지원 문의 시 상담 원문은 보내지 마세요.');
+  const backupGuide = mk(doc, 'p', 'sdz-note', 'backup-guide', '새 기기에서는 본인 계정으로 로그인하고 위쪽 상품 초기설정을 먼저 마쳐 주세요. 같은 계정과 같은 구매 건에서만 거래 1건의 약속을 복원하며, 내부 확인일은 복구할 때 새로 고릅니다. 입금 확인이나 거래 상태, 사용 통계, 상담 원문은 옮기지 않습니다. 백업 자료와 복구 코드는 반드시 서로 다른 안전한 곳에 따로 보관하고, 지원 문의 시 상담 원문은 보내지 마세요.');
   const exportSection = mk(doc, 'div', 'sdz-grid', 'export-section');
   const exportTargetNote = mk(doc, 'p', 'sdz-note', 'export-target', '백업할 거래를 목록에서 먼저 선택해 주세요.');
   const exportBar = mk(doc, 'div', 'sdz-actions');
@@ -735,7 +735,7 @@ export function mountJourney(ctx) {
   const restoreSection = mk(doc, 'div', 'sdz-grid', 'restore-section');
   const restoreKeyField = mkInputField(doc, '복구 코드 입력', 'input', 'text', 'restore-key', '보관해 둔 복구 코드');
   const restorePacketField = mkInputField(doc, '백업 자료 입력', 'textarea', '', 'restore-packet', '보관해 둔 백업 자료');
-  const restoreDueField = mkInputField(doc, '복구 후 확인할 후속 기한 선택', 'input', 'date', 'restore-due', '');
+  const restoreDueField = mkInputField(doc, '내부 확인일 (복구한 거래를 다시 볼 날짜)', 'input', 'date', 'restore-due', '');
   const restoreBar = mk(doc, 'div', 'sdz-actions');
   const restoreBtn = mk(doc, 'button', 'sdz-btn sdz-main', 'restore-case', '거래 1건 약속 복원');
   restoreBar.appendChild(restoreBtn);
@@ -933,7 +933,7 @@ export function mountJourney(ctx) {
     paidField.input.readOnly = lockRead;
     dueField.input.readOnly = lockRead;
     if (mode === 'new') {
-      modeGuide.textContent = '새 거래 기준과 후속 기한을 계산합니다. 같은 손님의 다른 주문이라도 새 거래 코드를 구분해 입력해 주세요.';
+      modeGuide.textContent = '새 거래의 금액을 계산하고 내부 확인일을 정합니다. 같은 손님의 다른 주문이라도 새 거래 코드를 구분해 입력해 주세요.';
     } else if (mode === 'read') {
       modeGuide.textContent = '선택한 이전 거래 원본과 위쪽 문의 본문만 활용해 잔금이나 진행 상태를 안내합니다. 단가와 수량을 바꾸려면 조건 변경 견적을 선택하세요.';
     } else {
@@ -993,7 +993,7 @@ export function mountJourney(ctx) {
     selectedSummary.appendChild(mk(doc, 'strong', 'sdz-note', '', '선택한 이전 거래 요약 (' + r.alias + ' / ' + r.code + ')'));
     selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', '품목과 수량: ' + (r.product || '') + ' ' + (r.qty ?? '') + (r.unit || '') + ', 단가 ' + fmtWon(r.price)));
     selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', '조건: ' + (r.terms || '별도 조건 없음') + ', 옵션 ' + fmtWon(r.fee) + ', 할인 ' + fmtWon(r.discount)));
-    selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', '총액 ' + fmtWon(r.total) + ', 선입금 ' + fmtWon(r.paid) + ', 잔금 ' + fmtWon(r.left) + ', 후속 기한 ' + (r.due || '미지정')));
+    selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', '총액 ' + fmtWon(r.total) + ', 선입금 ' + fmtWon(r.paid) + ', 잔금 ' + fmtWon(r.left) + ', 내부 확인일 ' + (r.due || '미지정')));
     const markName = r.mark ? (MARK_LABELS[r.mark] || r.mark) : '미기록';
     const scheduleNote = r.taskId ? '예정 일정 있음' : '남은 일정 없는 완료 건';
     selectedSummary.appendChild(mk(doc, 'p', 'sdz-note', '', '사용 기록: ' + markName + ', 일정 상태: ' + scheduleNote));
@@ -1015,8 +1015,15 @@ export function mountJourney(ctx) {
     dueField.input.value = rec.due || (st && st.today ? st.today : '');
   }
 
+  /* 조건 변경 견적에서 나오며 빌린 칸을 돌려준 사실. 문의 본문은 그사이 글이 달라져 실제로 되돌린 때만 말한다 */
+  function returnedNote(back) {
+    if (!back || !back.fields) return '';
+    return (back.inquiry ? '위쪽 견적칸과 문의 본문은' : '위쪽 견적칸은') + ' 조건 변경 견적을 열기 전 내용으로 되돌렸습니다.';
+  }
+  const withReturned = (msg, back) => [msg, returnedNote(back)].filter(Boolean).join(' ');
+
   function selectRecord(rec, targetMode) {
-    if (!rec) return;
+    if (!rec) return null;
     reqSeq += 1;
     if (activeWriteReq) {
       activeWriteReq = 0;
@@ -1028,10 +1035,11 @@ export function mountJourney(ctx) {
     syncRecordFields(rec, readState());
     const nextMode = targetMode || 'read';
     // 조건 변경 견적에서 다른 거래나 답장 화면으로 옮기면 빌려 쓴 위쪽 견적칸을 그 전에 적던 값으로 돌려준다(12-17 재개 화면 검수 A1)
-    if (nextMode !== 'edit' && typeof ctx.release === 'function') ctx.release();
+    const back = nextMode !== 'edit' && typeof ctx.release === 'function' ? ctx.release() : null;
     mode = nextMode;
     renderModeUI();
     renderSelectedDetail();
+    return back;
   }
 
   function backToNew() {
@@ -1053,20 +1061,22 @@ export function mountJourney(ctx) {
     dueField.input.value = st && st.today ? st.today : '';
     if (factsCtl && typeof factsCtl.reset === 'function') factsCtl.reset();
     // 조건 변경 견적이 빌려 간 위쪽 견적칸을 돌려받는다(앞 거래의 품목과 단가, 단위가 다음 손님 거래에 남지 않게)
-    const kept = typeof ctx.release === 'function' ? ctx.release() : '';
+    const back = typeof ctx.release === 'function' ? ctx.release() : null;
     renderModeUI();
     renderSelectedDetail();
-    return kept;
+    return back;
   }
 
   function backToNewWithNotice() {
-    const kept = backToNew();
+    const back = backToNew();
     workPanel.hidden = false;
     openWorkBtn.setAttribute('aria-expanded', 'true');
-    if (kept === 'restored') {
-      notify('새 거래 등록으로 돌아갔습니다. 위쪽 견적칸은 조건 변경 견적을 열기 전에 적던 내용으로 되돌렸습니다.');
-    } else if (kept === 'loaded') {
-      notify('새 거래 등록으로 돌아갔습니다. 위쪽 견적칸에는 직접 불러온 이전 거래 조건이 그대로 있으니 새 손님에 맞게 확인해 주세요.');
+    if (back && back.loaded) {
+      notify('새 거래 등록으로 돌아갔습니다. '
+        + (back.inquiry ? '문의 본문은 조건 변경 견적을 열기 전 내용으로 되돌렸습니다. ' : '')
+        + '위쪽 견적칸에는 직접 불러온 이전 거래 조건이 그대로 있으니 새 손님에 맞게 확인해 주세요.');
+    } else if (back && back.fields) {
+      notify(withReturned('새 거래 등록으로 돌아갔습니다.', back));
     } else {
       notify('이전 거래 선택을 해제하고 새 거래 등록 상태로 돌아갔습니다.');
     }
@@ -1121,17 +1131,17 @@ export function mountJourney(ctx) {
       const r = matched[i];
       const item = mk(doc, 'div', 'sst-box', 'case-item');
       const badge = r.mark ? ' [' + (MARK_LABELS[r.mark] || r.mark) + ']' : '';
-      item.appendChild(mk(doc, 'p', 'sdz-note', '', '별칭 ' + r.alias + ', 코드 ' + r.code + badge + ', 품목 ' + (r.product || '') + ', 총액 ' + fmtWon(r.total) + ', 잔금 ' + fmtWon(r.left) + ', 기한 ' + (r.due || '미지정')));
+      item.appendChild(mk(doc, 'p', 'sdz-note', '', '별칭 ' + r.alias + ', 코드 ' + r.code + badge + ', 품목 ' + (r.product || '') + ', 총액 ' + fmtWon(r.total) + ', 잔금 ' + fmtWon(r.left) + ', 내부 확인일 ' + (r.due || '미지정')));
       const row = mk(doc, 'div', 'sdz-actions');
       const selBtn = mk(doc, 'button', 'sdz-btn', 'select-case', '이 거래 선택');
       selBtn.disabled = isBusy();
       caseSelectBtns.push(selBtn);
       selBtn.addEventListener('click', () => {
         if (!isLive() || isBusy()) return;
-        selectRecord(r);
+        const back = selectRecord(r);
         workPanel.hidden = false;
         openWorkBtn.setAttribute('aria-expanded', 'true');
-        notify('고객 별칭 ' + r.alias + ', 거래 코드 ' + r.code + ' 건을 선택했습니다.');
+        notify(withReturned('고객 별칭 ' + r.alias + ', 거래 코드 ' + r.code + ' 건을 선택했습니다.', back));
       });
       row.appendChild(selBtn);
       item.appendChild(row);
@@ -1152,7 +1162,7 @@ export function mountJourney(ctx) {
     for (let i = 0; i < urgent.length; i += 1) {
       const r = urgent[i];
       const row = mk(doc, 'div', 'sdz-actions');
-      row.appendChild(mk(doc, 'span', 'sdz-note', '', '[' + (MARK_LABELS[r.mark] || r.mark) + '] ' + r.alias + ' / ' + r.code + ' (' + (r.product || '') + ', 기한 ' + (r.due || '미지정') + ')'));
+      row.appendChild(mk(doc, 'span', 'sdz-note', '', '[' + (MARK_LABELS[r.mark] || r.mark) + '] ' + r.alias + ' / ' + r.code + ' (' + (r.product || '') + ', 내부 확인일 ' + (r.due || '미지정') + ')'));
       const reopenBtn = mk(doc, 'button', 'sdz-btn', 'reopen-case', '다시 열기');
       reopenBtn.disabled = isBusy();
       priorityReopenBtns.push(reopenBtn);
@@ -1162,8 +1172,8 @@ export function mountJourney(ctx) {
         workPanel.hidden = false;
         openLookupBtn.setAttribute('aria-expanded', 'true');
         openWorkBtn.setAttribute('aria-expanded', 'true');
-        selectRecord(r, 'read');
-        notify('예외로 표시된 ' + r.alias + ' / ' + r.code + ' 거래를 다시 열었습니다.');
+        const back = selectRecord(r, 'read');
+        notify(withReturned('예외로 표시된 ' + r.alias + ' / ' + r.code + ' 거래를 다시 열었습니다.', back));
       });
       row.appendChild(reopenBtn);
       priorityBox.appendChild(row);
@@ -1261,7 +1271,10 @@ export function mountJourney(ctx) {
           notify('선택한 거래의 원본 조건이 바뀌어 입력칸을 최신 기록으로 동기화했습니다.');
         }
       } else {
-        backToNew();
+        // 다른 창에서 지워 고른 거래가 사라졌다. 적던 자리가 바뀐 까닭과 돌려준 칸을 말한다
+        const gone = selectedRecord;
+        const back = backToNew();
+        notify(withReturned('선택한 거래(' + gone.alias + ' / ' + gone.code + ')가 저장 목록에 없어 새 거래 등록으로 돌아갔습니다.', back));
       }
     } else {
       exportTargetNote.textContent = '백업할 거래를 목록에서 먼저 선택해 주세요.';
@@ -1320,8 +1333,8 @@ export function mountJourney(ctx) {
         const found = book.find((r) => r && r.alias === checkAlias && r.code === checkCode);
         if (found) {
           invalidatePreview();
-          selectRecord(found, 'read');
-          notify('최신 기록을 다시 조회한 결과 같은 고객 별칭과 거래 코드(' + checkAlias + ' / ' + checkCode + ')가 이미 저장되어 있습니다. 중복 저장하지 않도록 내용을 확인해 주세요.');
+          const back = selectRecord(found, 'read');
+          notify(withReturned('최신 기록을 다시 조회한 결과 같은 고객 별칭과 거래 코드(' + checkAlias + ' / ' + checkCode + ')가 이미 저장되어 있습니다. 중복 저장하지 않도록 내용을 확인해 주세요.', back));
           return;
         }
       }
@@ -1340,18 +1353,21 @@ export function mountJourney(ctx) {
     const shownDue = cmd.mode === 'read' && prev ? (prev.due || '미지정') : cmd.due;
     const qLines = [];
     if (desk.quote) qLines.push(String(desk.quote));
-    qLines.push('총액: ' + fmtWon(desk.total) + ', 잔금: ' + fmtWon(desk.left) + ', 후속 기한: ' + shownDue);
+    // 금액이 나온 요약에는 합계, 남은 금액, 내부 확인일이 이미 있다. 금액을 내지 못한 때만 지금 아는 만큼을 덧붙인다
+    if (!desk.quote || typeof desk.total !== 'number') {
+      qLines.push('총액: ' + fmtWon(desk.total) + ', 잔금: ' + fmtWon(desk.left) + ', 내부 확인일: ' + shownDue);
+    }
     previewQuoteWrap.input.value = qLines.join('\n');
 
     clearNode(previewCompare);
     previewCompare.appendChild(mk(doc, 'strong', 'sdz-note', '', '기존 거래 내역 및 금액 비교'));
     if (prev) {
       previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '기존 거래: ' + (prev.product || '') + ' ' + (prev.qty ?? '') + (prev.unit || '') + ', 단가 ' + fmtWon(prev.price) + ', 옵션 ' + fmtWon(prev.fee) + ', 할인 ' + fmtWon(prev.discount)));
-      previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '기존 금액과 기한: 총액 ' + fmtWon(prev.total) + ', 잔금 ' + fmtWon(prev.left) + ', 후속 기한 ' + (prev.due || '미지정')));
+      previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '기존 금액: 총액 ' + fmtWon(prev.total) + ', 잔금 ' + fmtWon(prev.left) + ', 내부 확인일 ' + (prev.due || '미지정')));
       const diffText = typeof desk.total === 'number' && typeof prev.total === 'number'
         ? (desk.total - prev.total >= 0 ? '+' + fmtWon(desk.total - prev.total) : fmtWon(desk.total - prev.total))
         : '비교 불가';
-      previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '이번 계산 결과: 총액 ' + fmtWon(desk.total) + ' (차이 ' + diffText + '), 잔금 ' + fmtWon(desk.left) + ', 후속 기한 ' + shownDue));
+      previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '이번 계산 결과: 총액 ' + fmtWon(desk.total) + ' (차이 ' + diffText + '), 잔금 ' + fmtWon(desk.left) + ', 내부 확인일 ' + shownDue));
       const prevFactsNote = factsCtl && typeof factsCtl.describe === 'function' ? factsCtl.describe(prev.facts) : '';
       if (prevFactsNote) {
         previewCompare.appendChild(mk(doc, 'p', 'sdz-note', '', '기존 거래 약속: ' + String(prevFactsNote)));
@@ -1373,7 +1389,7 @@ export function mountJourney(ctx) {
     previewReplyWrap.input.value = typeof desk.reply === 'string' ? desk.reply : '';
     if (desk.canSave && desk.ticket) {
       savePanel.hidden = false;
-      noSaveNote.textContent = '아래 동의 항목을 선택한 뒤 저장하면 거래 기준과 후속 일정만 기록됩니다.';
+      noSaveNote.textContent = '아래 동의 항목을 선택한 뒤 저장하면 거래 기준과 내부 확인일만 기록됩니다.';
     } else {
       savePanel.hidden = true;
       noSaveNote.textContent = '단순 금액 확인이거나 보류 상태여서 새로 저장하지 않습니다. 답장 초안만 검토해 활용해 주세요.';
@@ -1444,16 +1460,17 @@ export function mountJourney(ctx) {
       clearBackupBoxes();
       invalidatePreview();
       // 조건 변경 견적에서 답장 화면으로 옮기면 빌려 쓴 위쪽 견적칸을 돌려준다(12-17 재개 화면 검수 A1)
-      const kept = mode === 'edit' && k !== 'edit' && typeof ctx.release === 'function' ? ctx.release() : '';
+      const back = mode === 'edit' && k !== 'edit' && typeof ctx.release === 'function' ? ctx.release() : null;
       const enteringEdit = k === 'edit' && Boolean(selectedRecord);
       if (enteringEdit && typeof ctx.load === 'function') {
         ctx.load(selectedRecord, { borrow: true });
       }
       mode = k;
       renderModeUI();
-      if (kept === 'restored') notify('조건 변경 견적에 쓰던 위쪽 견적칸을 그 전에 적던 값으로 되돌렸습니다.');
+      const returned = returnedNote(back);
+      if (returned) notify(returned);
       if (enteringEdit) {
-        notify('선택한 거래(' + selectedRecord.alias + ' / ' + selectedRecord.code + ')의 이전 조건을 위쪽 품목, 단가, 수량, 단위, 조건 칸에 다시 불러왔습니다. 문의 본문은 그대로 유지됩니다.');
+        notify('선택한 거래(' + selectedRecord.alias + ' / ' + selectedRecord.code + ')의 이전 조건을 위쪽 품목, 단가, 수량, 단위, 조건 칸에 다시 불러왔습니다. 문의 본문은 그대로 유지됩니다. 조건 변경 견적에서 나가면 위쪽 견적칸과 문의 본문은 열기 전 내용으로 돌아갑니다.');
       }
     });
     tabBtns[k].addEventListener('keydown', (ev) => {
@@ -1580,7 +1597,7 @@ export function mountJourney(ctx) {
       }
       due = (dueField.input.value || '').trim();
       if (!DATE_RE.test(due)) {
-        notify('후속 기한 날짜를 연도 네 자리와 월, 일 형식으로 선택해 주세요.');
+        notify('내부 확인일을 연도 네 자리와 월, 일 형식으로 선택해 주세요.');
         return;
       }
       if (mode === 'edit' && st && st.today && due < st.today) {
@@ -1588,8 +1605,8 @@ export function mountJourney(ctx) {
         const dt = new Date(Date.UTC(y, m - 1, d));
         if (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) {
           notify(selectedRecord && selectedRecord.due && selectedRecord.due < st.today
-            ? '기한이 지난 거래를 조건 변경할 때는 후속 기한을 오늘 또는 오늘 이후 날짜로 직접 변경해 주세요.'
-            : '조건 변경 시 후속 기한은 오늘 또는 오늘 이후 날짜로 직접 변경해 주세요.');
+            ? '내부 확인일이 지난 거래입니다. 조건을 바꾸려면 내부 확인일을 오늘이나 그 뒤 날짜로 직접 바꿔 주세요.'
+            : '조건을 바꿀 때 내부 확인일은 오늘이나 그 뒤 날짜로 직접 골라 주세요.');
           return;
         }
       }
@@ -1693,7 +1710,7 @@ export function mountJourney(ctx) {
     const saveCmd = { ...lastPlanCmd, op: 'saveCase', ticket: preview.ticket, consent: true };
     const targetAlias = saveCmd.alias;
     const targetCode = saveCmd.code;
-    notify('거래 기준과 후속 일정을 저장하고 있습니다.');
+    notify('거래 기준과 내부 확인일을 저장하고 있습니다.');
     let res;
     try {
       res = await ctx.ask(saveCmd);
@@ -1722,9 +1739,8 @@ export function mountJourney(ctx) {
     const saved = st && Array.isArray(st.book)
       ? st.book.find((r) => r && r.alias === targetAlias && r.code === targetCode)
       : null;
-    if (saved) selectRecord(saved, 'read');
-    else backToNew();
-    notify('거래 기준과 후속 일정을 저장했습니다. 외부 발송이나 결제는 되지 않으니 답장은 직접 전달해 주세요.');
+    const back = saved ? selectRecord(saved, 'read') : backToNew();
+    notify(withReturned('거래 기준과 내부 확인일을 저장했습니다. 외부 발송이나 결제는 되지 않으니 답장은 직접 전달해 주세요.', back));
   });
 
   loadFormBtn.addEventListener('click', () => {
@@ -1775,7 +1791,7 @@ export function mountJourney(ctx) {
       await safeReload();
       return;
     }
-    if (clearSelectionOnOk) backToNew();
+    const back = clearSelectionOnOk ? backToNew() : null;
     const postReq = reqSeq;
     const reloaded = await safeReload(res);
     const validAfter = clearSelectionOnOk
@@ -1783,7 +1799,7 @@ export function mountJourney(ctx) {
       : (hadTarget
           ? Boolean(selectedRecord && selectedRecord.alias === targetAlias && selectedRecord.code === targetCode)
           : !selectedRecord);
-    if (reloaded && isLive() && postReq === reqSeq && validAfter) notify(okMsg);
+    if (reloaded && isLive() && postReq === reqSeq && validAfter) notify(withReturned(okMsg, back));
   }
 
   for (let i = 0; i < markOrder.length; i += 1) {
@@ -1806,7 +1822,7 @@ export function mountJourney(ctx) {
   undoOpenBtn.addEventListener('click', () => {
     if (!isLive() || isBusy() || !selectedRecord || !selectedRecord.undo) return;
     pendingConfirm = 'undo';
-    confirmText.textContent = selectedRecord.alias + ' / ' + selectedRecord.code + ' 거래를 직전 금액과 후속 기한으로 되돌립니다. 계속할까요?';
+    confirmText.textContent = selectedRecord.alias + ' / ' + selectedRecord.code + ' 거래를 직전 금액과 내부 확인일로 되돌립니다. 계속할까요?';
     undoConfirmBtn.hidden = false;
     deleteConfirmBtn.hidden = true;
     confirmBox.hidden = false;
@@ -1838,7 +1854,7 @@ export function mountJourney(ctx) {
     invalidatePreview();
     runWriteOp(
       { op: 'undoCase', rev: st.rev, alias: selectedRecord.alias, code: selectedRecord.code, confirm: true },
-      '선택한 거래를 직전 금액과 후속 기한으로 되돌렸습니다.',
+      '선택한 거래를 직전 금액과 내부 확인일로 되돌렸습니다.',
       false
     );
   });
@@ -1943,7 +1959,7 @@ export function mountJourney(ctx) {
       return;
     }
     if (!DATE_RE.test(due)) {
-      notify('복구 후 확인할 후속 기한 날짜를 선택해 주세요.');
+      notify('복구한 거래를 다시 볼 내부 확인일을 선택해 주세요.');
       return;
     }
     if (typeof ctx.ask !== 'function') {
@@ -1975,7 +1991,7 @@ export function mountJourney(ctx) {
     }
     clearBackupBoxes();
     const reloaded = await safeReload(res);
-    if (reloaded && isLive() && myReq === reqSeq) notify('거래 1건의 약속 조건과 후속 기한을 복원했습니다.');
+    if (reloaded && isLive() && myReq === reqSeq) notify('거래 1건의 약속 조건을 복원하고 내부 확인일을 고른 날짜로 정했습니다.');
   });
 
   copyQuoteBtn.addEventListener('click', () => copyFromBox(doc, isLive, previewQuoteWrap.input, notify, '견적 요약'));
@@ -2058,7 +2074,8 @@ export function mountJourney(ctx) {
       : null) || rec;
     workPanel.hidden = false;
     openWorkBtn.setAttribute('aria-expanded', 'true');
-    selectRecord(target, 'read');
+    const returned = returnedNote(selectRecord(target, 'read'));
+    if (returned) notify(returned);
   }
 
   function suggestCodes() {

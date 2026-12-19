@@ -52,7 +52,7 @@ export function mountFacts({ doc, host, onChange }) {
   };
   const root = el('div', 'sst-box');
   const guideEl = el('p', 'sdz-note');
-  guideEl.textContent = '손님과 합의한 납기와 수정 범위, 잔금일, 진행 단계만 적습니다. 내부 확인일은 위쪽 후속 기한 칸에서 따로 정합니다.';
+  guideEl.textContent = '손님과 합의한 납기와 수정 범위, 잔금일, 진행 단계만 적습니다. 내부 확인일은 위쪽 칸에서 따로 정합니다.';
   root.appendChild(guideEl);
 
   const summaryEl = el('p', 'sdz-note');

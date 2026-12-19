@@ -75,6 +75,47 @@ test('multi-product catalog requires an explicit current match and keeps old dea
   const doc=run({op:'pdfCase',...code,logo:false,confirm:true});
   for(const k of ['alias','code','mark','owner','inquiry','due','stage','taskId'])assert(!Object.hasOwn(doc,k)&&!Object.hasOwn(doc.facts,k));
 });
+// 12-19 저장한 가격표를 통째로 비운다. 빈 목록은 실수로 온 것이라 여전히 받지 않고, 비우기는 null로만 온다.
+// 장부에는 빈 목록을 남기지 않고 칸째 지운다. 빈 목록이 남으면 앞 판 앱과 지금 검사가 장부를 손상된 것으로 본다
+test('emptying the saved rate list needs consent, removes the field and keeps every saved deal',()=>{
+  const {run,o,ctx}=fixture();
+  const rates=[{product:base.product,price:base.price,unit:'편'},{product:'로고 영상',price:123,unit:'편'}];
+  const empty=consent=>run({op:'catalogCase',rates:null,consent});
+  assert.throws(()=>empty(true),{code:'MISSING'});
+  run({op:'catalogCase',rates,consent:true});
+  const plan=run(cmd);run({...cmd,op:'saveCase',ticket:plan.ticket,consent:true});
+  // 조건을 한 번 바꾸고 결과를 적어, 되돌리기 기록과 표시가 있는 거래로 본다
+  const edit={...cmd,mode:'edit',quote:{...base,qty:3,inquiry:'홍보 영상 3편으로 변경'}},next=run(edit);
+  run({...edit,op:'saveCase',ticket:next.ticket,consent:true});run({op:'markCase',...code,mark:'held'});
+  const before=structuredClone(o);
+  assert.equal(before.journey.book[0].previous.data.qty,2);
+  assert.throws(()=>empty(false),{code:'CONSENT'});
+  for(const bad of [[],undefined,'',0,{}])assert.throws(()=>run({op:'catalogCase',rates:bad,consent:true}),{code:'VALUE'});
+  assert.deepEqual(o,before);
+  assert.equal(empty(true),undefined);
+  assert(!Object.hasOwn(o.journey,'rates'));J.validate(o,line);
+  assert.deepEqual(J.report(o,ctx.today).rates,[]);
+  assert.deepEqual([o.journey.book,o.tasks,o.journey.days],[before.journey.book,before.tasks,before.journey.days]);
+  assert.throws(()=>empty(true),{code:'MISSING'});
+  run({op:'undoCase',...code,confirm:true});assert.equal(o.journey.book[0].data.qty,2);
+  // 비운 뒤에는 견적칸에 적은 단가로 계산하고, 같은 표를 다시 저장하면 앞처럼 품목과 단가를 대조한다
+  const free={...cmd,code:'Order2',paid:0,quote:{...base,price:17,inquiry:'홍보 영상 2편'}};
+  assert.equal(run(free).total,17*2+200-100);
+  assert.throws(()=>run({op:'rateQuoteCase',quote:{...base,inquiry:'홍보 영상 2편'}}),{code:'VALUE'});
+  run({op:'catalogCase',rates,consent:true});
+  assert.deepEqual(J.report(o,ctx.today).rates,rates);
+  assert.equal(run(free).total,null);
+});
+// 12-19 내가 다시 볼 날짜는 화면과 본체 글 어디서나 「내부 확인일」 한 이름으로 부른다
+test('the date I check again has one name in the summary and in the reasons',()=>{
+  const {run,o,ctx}=fixture();
+  const plan=run(cmd);
+  assert.match(plan.quote,/내부 확인일 2026-12-22/);
+  run({...cmd,op:'saveCase',ticket:plan.ticket,consent:true});
+  const [due]=J.report({...o,tasks:o.tasks},'2026-12-22').attention;
+  assert.deepEqual(due.reasons,['내부 확인일(2026-12-22)이 되었습니다.']);
+  assert.doesNotMatch(JSON.stringify([plan,due,require('../src/solio-offer-text.cjs'),require('../src/solio-journey-text.cjs')]),/후속 (?:기한|확인일)/);
+});
 test('cadence cannot be mixed with duration and pre-sale payments are distinct',()=>{
   for(const prefix of ['주에','한 주에','일주일에','평일에','주말에','주마다','매주']){
     assert.equal(total(prefix+' 홍보 영상 2편씩 3개월 부탁드립니다'),null,prefix);
