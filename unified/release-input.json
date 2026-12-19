@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "product": "platform",
   "channel": "preview",
-  "version": "0.6.10",
-  "releaseId": "platform-preview-0.6.10",
-  "buildId": "20261219.1",
+  "version": "0.6.11",
+  "releaseId": "platform-preview-0.6.11",
+  "buildId": "20261219.2",
   "manifestUrl": "https://synk.im/desktop/releases/preview.json",
   "baselines": [
     {
@@ -63,7 +63,7 @@
     }
   ],
   "electronVersion": "44.10.0",
-  "sourceHash": "f7c78bef926f78ad5a7a1cd8024af77eb4f8e06780bf05e9a7331466999e07ea",
+  "sourceHash": "cb5f70daba7d5732cb6da94b4622d7dc53ef1b4a3894e400d65025d8be1a1fe2",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2412,8 +2412,8 @@
     },
     {
       "path": "src/main.cjs",
-      "bytes": 252441,
-      "sha256": "a26e16f7dbfced1df9e449fcd1ab184d04af15697351b304957a4118ba7fd862"
+      "bytes": 252542,
+      "sha256": "7b90ea1ce05429ee5024bbf69ed942f3f2ac6132a32b5e7cec034cd5c91f6bb6"
     },
     {
       "path": "src/messenger-teacher.cjs",
@@ -3546,6 +3546,16 @@
       "sha256": "497dd3369fba02fa254e808e4abfee67fa10e5282c1e5548907b9b89a27936ed"
     },
     {
+      "path": "src/solio-marketing-content.cjs",
+      "bytes": 6496,
+      "sha256": "fd5dd72580d3bfcab65290c9df4c863717d8337176def7fdb92fbcba46189641"
+    },
+    {
+      "path": "src/solio-marketing.cjs",
+      "bytes": 14668,
+      "sha256": "785c3cb74fa41438eb4a5b7469c621e19689a7010d30746c1985c4261dd3403a"
+    },
+    {
       "path": "src/solio-member-file.cjs",
       "bytes": 12251,
       "sha256": "5bff17e0f74860737930983c23591ffce4504fd7f03c506525e7b43596237e60"
@@ -3647,18 +3657,18 @@
     },
     {
       "path": "src/solio-ops-book.cjs",
-      "bytes": 13268,
-      "sha256": "89c022137699f5ded7ad31a2ffff34dfe56d22207a00f6771d43bde62e107036"
+      "bytes": 13324,
+      "sha256": "045318e084be63ee848db40f63021b2d9b97cc31d466138ee516ff3b04a13bc2"
     },
     {
       "path": "src/solio-ops-files.cjs",
-      "bytes": 13011,
-      "sha256": "2449e5c33fca2bb829f9f4bdeeffa738248dd72468f9549c46956f64bf1d1c50"
+      "bytes": 12900,
+      "sha256": "ea6820f1e599ea15b3fcb59437f92b2188188efd63506680c529f5095c2225a2"
     },
     {
       "path": "src/solio-ops-host.cjs",
-      "bytes": 25712,
-      "sha256": "c4724acea0fd1e84c79889e84cf60ed70b69610a467ae23a72219541d3fb91a3"
+      "bytes": 25775,
+      "sha256": "d2b29898cd7551adc86c4933a1f648bd7380c5ff7699f67a075b0fa95a363fff"
     },
     {
       "path": "src/solio-ops-pack-excel.cjs",

@@ -52,9 +52,9 @@ function suggest(doc,available,canon){
     /제작|디자인|영상|개발/.test(canon.industry)?['balance','delivery','lead']:['work','lead','shop','faq'];
   return order.filter(k=>available.has(k));
 }
-function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,cakeInbox,now=()=>new Date(),checkSites=mobileSites,domains}){
+function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,cakeInbox,marketingVideo,now=()=>new Date(),checkSites=mobileSites,domains}){
   const login=createLogin(getAuthState), queue=createLine(), base=memberBase(fsp,userData,'SolioOps');
-  const modules=domains||[require('./solio-ops-sales.cjs'),require('./solio-ops-pack.cjs'),require('./solio-ops-shop.cjs'),require('./solio-ops-work.cjs')];
+  const modules=domains||[require('./solio-ops-sales.cjs'),require('./solio-ops-pack.cjs'),require('./solio-ops-shop.cjs'),require('./solio-ops-work.cjs'),require('./solio-marketing.cjs')];
   const schemas=Object.assign({},...modules.map(d=>d.schemas)), guide=Object.assign({},...modules.map(d=>d.guide));
   let controller=new AbortController(), evidence=null;
   function accountChanged(){evidence=null;controller.abort();controller=new AbortController();}
@@ -103,7 +103,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const app=fromApp(await readApp(),notices);guard();
           const mailKey=mailStamp(app);
           const ctx={today,month,nowHHmm:clock.toTimeString().slice(0,5),tables:{},files:[],state:doc.state,signal,
-            canon:app.canon,sites:app.sites};
+            canon:app.canon,sites:app.sites,marketingVideo};
           let digest='',unavailable=false;
           const cards=[...app.cards];
           if(doc.folder){
