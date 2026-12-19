@@ -120,7 +120,9 @@ export function createAccount(host, A = Lib) {
   }
   // 이 기기의 손님 기록을 요약하고 옮길 계정을 가린 이메일로 함께 보인다. 답은 책 전체에 대한 둘이다(옮기기, 이 기기에만 두기)
   function askMove(sum, turn) {
-    S.take();
+    const run = S.take(), m = mode;
+    // 답을 기다리는 사이 계정이 바뀌었거나 다른 길이 화면을 맡았으면(세대가 올라 다시 섰다) 늦은 답이 그 화면을 덮지 않는다(계정 떼기 카본 A2)
+    const here = () => mode === m && S.now() === run;
     S.tone(true);
     S.hud(`<button class="ic" data-x aria-label="${S.esc(host.t().close)}">${S.ICON.x}</button>`);
     let keeping = false, busy = false;
@@ -146,20 +148,22 @@ export function createAccount(host, A = Lib) {
         host.home(); if (await offerMove()) host.toast(ta().changed);
       };
       on('[data-move]', async () => {
-        if (busy || mode.kind !== 'account') return;
+        if (busy || !here()) return;
         busy = true; draw();
-        const m = mode, c = host.coach();
+        const c = host.coach();
         let r;
         try { r = await A.moveBook(env, m.who, m.handle, turn, sum.gist, { guest: null, account: c && canMove(c) ? c : null }, host.settle()); } catch (e) { console.warn(e); r = { ok: false, why: 'failed' }; }
         busy = false;
         if (mode !== m) return;
         if (r.ok) {
+          // 옮긴 책은 화면이 넘어갔어도 이 계정의 진도로 받는다. 홈으로 가는 것은 아직 이 물음에 있을 때뿐이다
           host.adopt(C.load(env.local, host.turn(), m.who.id));
-          host.home();
+          if (here()) host.home();
           host.toast(r.moved ? ta().moved : ta().moving);
           m.up.kick({ now: true });
           return;
         }
+        if (!here()) return;
         if (r.why === 'changed') { await again(r.gist); return; }
         // 다른 탭이 로그아웃했다. 이 탭도 그 알림으로 손님으로 돌아가니 물음만 닫는다(GPT 화면 GA4)
         if (r.why === 'signed-out') { host.home(); return; }
@@ -167,11 +171,12 @@ export function createAccount(host, A = Lib) {
         host.toast(r.why === 'offline' ? ta().offline : r.why === 'moving' ? ta().movingElsewhere : ta().moveFail);
       });
       on('[data-keepyes]', async () => {
-        if (busy) return;
+        if (busy || !here()) return;
         busy = true; draw();
         let r;
         try { r = await C.keepBook({ storage: env.local, locks: env.locks }, turn, A.withoutGen(sum.gist), host.settle()); } catch (e) { console.warn(e); r = { ok: false, why: 'moving' }; }
         busy = false;
+        if (!here()) return;
         if (r.ok || r.why === 'empty' || r.why === 'unsupported') { host.home(); return; }
         if (r.why === 'changed') { await again(); return; }
         draw();

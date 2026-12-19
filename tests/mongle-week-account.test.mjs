@@ -645,3 +645,42 @@ test('돌아옴 물음: 이 기기에만 두기를 다시 확인하면 책을 �
   assert.deepEqual(r.calledSince(), [], '옮기지 않는다');
   assert.deepEqual(r.since(), ['home']);
 });
+
+// 답을 기다리는 사이 세대가 올라 화면이 다시 섰으면 늦은 답은 그 화면을 덮지 않는다(계정 떼기 카본 A2)
+test('돌아옴 물음: 두기를 정하는 사이 세대가 올라 다시 섰으면, 두기는 남고 늦은 답이 새 화면을 덮지 않는다', async () => {
+  const r = await asked();
+  await r.click('[data-keep]');
+  const lock = held();
+  r.host.env.locks.request('다른 탭', () => lock.p); // 다른 탭이 쥔 자물쇠 뒤에서 두기가 기다린다
+  const clicking = r.click('[data-keepyes]');
+  await tick();
+  r.uploaders[0].hooks.onGen();
+  await tick();
+  assert.deepEqual(r.since(), ['rebuild:1'], '그사이 새 세대로 다시 섰다');
+  const drawn = r.panels.length;
+  lock.open();
+  await clicking;
+  await tick();
+  assert.equal(C.load(r.host.env.local, 0).kept, true, '두기로 정한 것은 남는다');
+  assert.deepEqual(r.since(), ['rebuild:1'], '홈으로 다시 보내거나 알리지 않는다');
+  assert.equal(r.panels.length, drawn, '물음을 다시 그리지 않는다');
+});
+
+test('돌아옴 물음: 옮기는 사이 세대가 올라 다시 섰으면, 옮긴 진도는 받되 홈으로 보내지 않고 안 된 답은 조용히 물러난다', async () => {
+  for (const [move, after] of [[{ ok: true, moved: true }, ['rebuild:1', 'adopt', 'toast:moved']], [{ ok: false, why: 'failed' }, ['rebuild:1']]]) {
+    const r = await asked();
+    r.gates.moveBook = held();
+    const clicking = r.click('[data-move]');
+    await tick();
+    r.uploaders[0].hooks.onGen();
+    await tick();
+    const drawn = r.panels.length;
+    r.reply.move = move;
+    r.gates.moveBook.open();
+    await clicking;
+    await tick();
+    assert.equal(r.account.mode.kind, 'account');
+    assert.deepEqual(r.since(), after, move.ok ? '옮긴 진도를 받고 알린다' : '새 화면을 건드리지 않는다');
+    assert.equal(r.panels.length, drawn, '물음을 다시 그리지 않는다');
+  }
+});
