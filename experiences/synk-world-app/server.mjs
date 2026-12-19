@@ -143,13 +143,13 @@ const server=http.createServer(async(req,res)=>{
   else if(['/play-common/topik-calendar.mjs','/play-common/topik-calendar.json','/play-common/level-full-mock.mjs','/school-front/keep4-plan.mjs','/school-front/school-topik4.mjs','/school-front/school-people-lines.mjs','/school-front/josa.mjs'].includes(pathname))base=path.resolve(root,'..');
   // 시즌 1 진도 기록 모듈(그룹 합류 설계 4절): 서울행과 서울행 입구가 ../drama/s1/로 부른다. 공개 빌드처럼 모듈 셋만 내고 대본과 명세는 내지 않는다.
   else if(['/drama/s1/진도기록.mjs','/drama/s1/인물표.mjs','/drama/s1/팀정하기.mjs'].includes(pathname)){base=path.resolve(root,'../drama/s1');pathname=pathname.slice('/drama/s1'.length);}
-  // 「나의 서울 드라마」 재생기(1화부터 3화까지, 261215-LIFE-seoul-drama-ep2-play와 261217-LIFE-seoul-drama-ep3-play): 공개 빌드와 같은 자리 /drama/에서 내고 문서에는 공개본처럼 WORLD 표시를 단다.
+  // 「나의 서울 드라마」 재생기(1화부터 5화까지, 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play, 261219-LIFE-seoul-drama-ep4-5-play): 공개 빌드와 같은 자리 /drama/에서 내고 문서에는 공개본처럼 WORLD 표시를 단다.
   // 강의 원천(content*.mjs, recordings-*.mjs)과 시험, 시험 준비물, 문서는 내지 않는다. 원천 모듈이 서로를 부르는 ../s1/과 ../../synk-world-app/ 주소도 푼다(공개 빌드는 주소를 고쳐 싣는다).
   else if(pathname==='/drama/'||pathname==='/drama/index.html'){
    const html=fs.readFileSync(path.resolve(root,'../drama/pilot/index.html'),'utf8').replace('<html lang="ko">','<html lang="ko" data-drama="world">');
    res.writeHead(200,{'Content-Type':mime['.html'],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:html);return;
   }
-  else if(/^\/drama\/(?:(?:pilot|strings|takes|orbloom|atlas-next-play|kit\/atlas-next)\.mjs|pilot\.css|world-lesson(?:-s1e0[23])?\.json|story\/(?!(?:recordings-|fake-host|stage))[a-z0-9-]+\.(?:mjs|css)|media\/[A-Za-z0-9_-]+\.(?:mp3|mp4|webp|woff2))$/.test(pathname)){base=path.resolve(root,'../drama/pilot');pathname=pathname.slice('/drama'.length);}
+  else if(/^\/drama\/(?:(?:pilot|strings|takes|orbloom|atlas-next-play|kit\/atlas-next)\.mjs|pilot\.css|world-lesson(?:-s1e0[2-5])?\.json|story\/(?!(?:recordings-|fake-host|stage))[a-z0-9-]+\.(?:mjs|css)|media\/[A-Za-z0-9_-]+\.(?:mp3|mp4|webp|woff2))$/.test(pathname)){base=path.resolve(root,'../drama/pilot');pathname=pathname.slice('/drama'.length);}
   else if(/^(?:\/drama)?\/s1\/(?:(?:진도기록|인물표|팀정하기)\.mjs|화면조각\/(?:지원서\.mjs|공통\.mjs|조각\.css|(?:얼굴|틀)\/[A-Za-z0-9]+\.webp))$/.test(pathname)){base=path.resolve(root,'../drama/s1');pathname=pathname.slice(pathname.indexOf('/s1/')+3);}
   else if(pathname==='/synk-world-app/drama-lines.mjs'){base=root;pathname='/drama-lines.mjs';}
   // 재생기 모양표(story.css)가 부르는 글꼴. 공개 빌드는 모양표의 주소를 따라가 싣는다.
