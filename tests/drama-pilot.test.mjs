@@ -217,7 +217,7 @@ test('장면 화면은 바깥 스크립트 없이 Orbloom 사본을 쓰고 고�
   // ./atlas-next-play.mjs는 WORLD 셸의 게임 문이 있을 때만 싣는 학습 기록 모듈이다(12-05 — 새 엔진 한 길, drama-pilot-learning.test.mjs).
   // ./story/screen.mjs는 2화와 3화의 이야기판이다(주소 ?ep=s1e02나 ?ep=s1e03일 때만, 장 261215-LIFE-seoul-drama-ep2-play와 261217-LIFE-seoul-drama-ep3-play). 1화는 이 파일을 받지 않는다(아래).
   assert.deepEqual([...js.matchAll(/(?:import\s*\(|from\s+)'([^']+)'/g)].map(m=>m[1]).sort(),['./atlas-next-play.mjs','./orbloom.mjs','./story/screen.mjs','./strings.mjs','./takes.mjs','./today/screen.mjs']);
-  assert.match(js,/const STORY = \(\(\) => \{ try \{ const ep = new URLSearchParams\(location\.search\)\.get\('ep'\); return ep === 's1e02' \|\| ep === 's1e03' \? ep : null; \} catch \{ return null; \} \}\)\(\);/);
+  assert.match(js,/const STORY = \(\(\) => \{ try \{ const ep = new URLSearchParams\(location\.search\)\.get\('ep'\); return \['s1e02', 's1e03', 's1e04', 's1e05'\]\.includes\(ep\) \? ep : null; \} catch \{ return null; \} \}\)\(\);/);
   assert.equal(js.match(/bootStory\(/g).length,2,'이야기판은 boot의 첫 줄에서만 연다');assert.match(js,/async function boot\(\) \{\s+if \(STORY\) return bootStory\(\);/);
   // 고정폭(.k · .who · .ep · .mstate · 표지 k) 자리에 넣는 글은 영문만이다. tx(...)·h('b', ...)(산세리프 한글 안내)는 빼고 본다.
   const hangul=/[가-힣]/;

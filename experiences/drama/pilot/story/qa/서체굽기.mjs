@@ -1,5 +1,5 @@
 // 3화 냉장고 쪽지의 손글씨 서체를 만든다(2026-12-19). 옷 가게 인화지(drama/shop)와 같은 Nanum Pen Script(SIL OFL)에서
-// 냉장고 문 글과 포스트잇(고르는 답장까지)에 쓰는 글자만 골라 story/fridge-pen.woff2로 굽는다. 쪽지 글(content-ep03.mjs의 냉장고 판과 답장 이름)을 고치면 다시 돌린다.
+// 냉장고 문 글과 포스트잇(고르는 답장까지)에 쓰는 글자만 골라 story/fridge-pen.woff2로 굽는다. 쪽지 글(content-ep03.mjs와 content-ep04.mjs의 쪽지 화면과 답장 이름)을 고치면 다시 돌린다.
 // 12-17 맹검 [K46] 「쪽지의 활자가 화면 글꼴처럼 선명하고 균일해 합성한 티가 난다」를 고치려고 화면 글꼴 대신 손글씨로 쓴다.
 // 이 서체에는 낫표(「」)가 없다. 같은 서체의 ㄱ(U+3131)을 좌우로 뒤집어 「, 위아래로 뒤집어 」을 만들어 넣어 획의 결이 같게 한다.
 // 「꺼」와 「거」는 원본에서 획이 한 덩이로 이어져, 배우는 사람이 ㄲ과 ㄱ을 가리기 어렵다(12-19 맹검). 이 쪽지의 농담이 바로 그 차이라서,
@@ -14,16 +14,16 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fridgeChars } from './fridge-pen-chars.mjs';
+import { fridgeChars, PEN_LESSONS } from './fridge-pen-chars.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', '..', '..', '..', '..');
 const src = process.argv[2] ?? path.join(root, 'docs/마케팅/LAB_냉장고메모_20261118/remotion/public/fonts/NanumPenScript-Regular.ttf');
 const SRC_SHA256 = '6f0d1ab29c7894010dc88831fb7a0a51edb79136e450344183de5b1a8b52bd43';
 if (crypto.createHash('sha256').update(fs.readFileSync(src)).digest('hex') !== SRC_SHA256) throw Error(`원본이 다르다: ${src}`);
-const lesson = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'world-lesson-s1e03.json'), 'utf8'));
+const lessons = PEN_LESSONS.map((name) => JSON.parse(fs.readFileSync(path.join(here, '..', '..', name), 'utf8')));
 // 문장부호와 숫자는 늘 넣는다. 쪽지 글이 조금 바뀌어도 부호 때문에 다시 굽지 않게.
-const chars = [...new Set(fridgeChars(lesson) + ' 0123456789.,!?~「」')].sort().join('');   // 빈칸도 넣는다: 빠지면 다른 글꼴의 빈칸 폭이 끼어 낱말 사이가 벌어진다
+const chars = [...new Set(lessons.map(fridgeChars).join('') + ' 0123456789.,!?~「」')].sort().join('');   // 빈칸도 넣는다: 빠지면 다른 글꼴의 빈칸 폭이 끼어 낱말 사이가 벌어진다
 const out = path.join(here, '..', 'fridge-pen.woff2');
 const py = String.raw`
 import sys

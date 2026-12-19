@@ -1,25 +1,36 @@
-// 앱 셸 없이 2화와 3화를 돌려 보는 가짜 이야기 통로. 시험과 캡처에만 쓰고 공개판에는 싣지 않는다.
+// 앱 셸 없이 2화부터 5화를 돌려 보는 가짜 이야기 통로. 시험과 캡처에만 쓰고 공개판에는 싣지 않는다.
 // 실제 통로(experiences/synk-world-app/season1-host.mjs)의 대답과 거절을 본뜬다: 자리는 하던 판에 남아 다시 열면 그 장면부터이고, 저장이 안 된 장면은 들고 있다가
 // 다음 저장 때 함께 적으며, 낼 수 없는 지원서는 받지 않고, 이미 낸 지원서는 다시 세지 않는다.
 //   const fake = createFakeHost({ scene: 3, dream: 'actor', answers: { finish: ['failed', 'account'] } });   // ep를 주지 않으면 2화다
 //   const third = createFakeHost({ ep: 's1e03', application: { call: '누나', team: 'noctin', addr: '형' } });   // 3화: 지원서는 2화에서 이미 냈다
+//   const fifth = createFakeHost({ ep: 's1e05', dream: 'actor', firstAudition: 'idol', application: { … } });   // 5화: 합격하면 문은 actor, 다리는 「배우로」
 //   window.SYNKStoryHost = fake.host;      // 재생기를 담은 틀의 부모 창에서
 //   fake.calls                             // 부른 차례와 넘긴 값 [{ name, … }]
 //   fake.state                             // 저장된 자리, 지원서, 마침
 // answers: 부를 때마다 하나씩 꺼내는 대답(하나만 주면 늘 그것). open은 'ok'나 못 여는 까닭, sceneEnd는 true나 false, apply와 finish는 'account', 'device',
 //          'choose', 'failed', 또는 { reason: '저장충돌' }처럼 까닭을 붙인 실패. 어디서든 'changed'면 계정이 바뀐 것처럼 던진다.
-//          앞 화를 마치지 않은 학생에게 open이 내는 까닭은 2화가 '1화안마침', 3화가 '앞화안마침'이다.
+//          앞 화를 마치지 않은 학생에게 open이 내는 까닭은 2화가 '1화안마침', 3화부터 '앞화안마침'이다.
+//          5화의 문 넷(pass, roomInvite, roomDone, memberColor)은 'ok'(규칙대로 적는다)나 막힌 까닭('저장못함', '저장충돌' 등)이다.
+//          규칙은 진도 기록(experiences/drama/s1/진도기록.mjs)의 5화 차례와 같다: 합격 → 방 초대 → 방 첫 대화 → (아이돌 문만) 멤버 색. 같은 값으로 다시 부르면 그대로 되고,
+//          차례를 건너뛰면 그 까닭(합격없음, 초대없음, 첫대화없음), 다른 멤버 색은 이미고름, 배우 문의 멤버 색은 배우문이다.
 // delay:   대답이 오기까지의 밀리초. 숫자 하나나 { finish: 8000 }처럼 이름마다.
 import { 팀정하기 } from '../../s1/팀정하기.mjs';
 
-const SCENES = 5;
-// 화마다의 통로(season1-host.mjs의 표와 같다): 지원서를 내는 장면과 오디션 장면. 3화에는 둘 다 없다.
-const EPISODES = { s1e02: { apply: 2, audition: 3 }, s1e03: { apply: null, audition: null } };
+// 화마다의 통로(season1-host.mjs의 표와 같다): 장면 수, 지원서를 내는 장면과 오디션 장면. 3화부터는 둘 다 없다. 5화에만 그룹 합류의 문 넷이 있다.
+const EPISODES = {
+  s1e02: { scenes: 5, apply: 2, audition: 3 }, s1e03: { scenes: 5, apply: null, audition: null },
+  s1e04: { scenes: 6, apply: null, audition: null }, s1e05: { scenes: 8, apply: null, audition: null, join: true },
+};
+const COLORS = ['coral', 'lemon', 'lime'];              // 인물표의 고를색 id. 두 팀이 같다
+const NEED = { 합격: '합격없음', 방초대: '초대없음', 방첫대화: '첫대화없음', 멤버색: '멤버색없음' };
 
-export function createFakeHost({ ep = 's1e02', scene = 1, dream = 'idol', again = false, done = false, call = '선배', application = null,
+// door: 이미 적힌 5화 합격의 문(이어 하기 시험). firstAudition: 2화 첫 오디션의 꿈(합격 다리를 정한다, 없으면 지금 꿈).
+// joined: 이미 적힌 5화의 것 { roomInvite, roomDone, memberColor }.
+export function createFakeHost({ ep = 's1e02', scene = 1, dream = 'idol', again = false, done = false, call = '선배', application = null, door = null, firstAudition = null, joined = {},
   student = { name: '사라', nameEn: 'SARA', from: '몽골' }, answers = {}, delay = 0, onRoad = () => {}, onChoose = () => {} } = {}) {
-  const { apply: APPLY, audition: AUDITION } = EPISODES[ep];
-  const state = { scene, dream, again, done, application, firstAudition: null, said: {}, counted: 0 };
+  const { scenes: SCENES, apply: APPLY, audition: AUDITION, join: JOIN = false } = EPISODES[ep];
+  const state = { scene, dream, again, done, application, firstAudition, said: {}, counted: 0,
+    door, roomInvite: joined.roomInvite ?? false, roomDone: joined.roomDone ?? null, memberColor: joined.memberColor ?? null };
   const calls = [], queue = Object.fromEntries(Object.entries(answers).map(([name, v]) => [name, Array.isArray(v) ? [...v] : [v]]));
   let playing = null;                                   // 연 판의 자리. 저장이 안 돼도 여기서는 나아간다
   async function ask(name, what, usual) {
@@ -41,7 +52,10 @@ export function createFakeHost({ ep = 's1e02', scene = 1, dream = 'idol', again 
       const answer = await ask('open', {}, 'ok');
       if (answer !== 'ok') return { ok: false, reason: answer };
       playing = { scene: state.scene };
-      return { ok: true, run: { scene: state.scene, dream: state.dream, again: state.again }, student: { ...student }, call: state.application?.call ?? call, application: state.application && { ...state.application }, done: state.done };
+      // 4화와 5화의 꿈은 실제 통로처럼 5화 합격의 문 → 기록의 꿈 → idol 차례로 정한다
+      const dreamNow = ep === 's1e04' || ep === 's1e05' ? state.door ?? state.dream ?? 'idol' : state.dream;
+      return { ok: true, run: { scene: state.scene, dream: dreamNow, again: state.again }, student: { ...student }, call: state.application?.call ?? call, application: state.application && { ...state.application },
+        ...(ep === 's1e04' || ep === 's1e05' ? { door: state.door } : {}), done: state.done };
     },
     async sceneEnd({ scene: n, dream: played = null, said = 0 } = {}) {
       const ok = await ask('sceneEnd', { scene: n, ...(played ? { dream: played } : {}), said }, true);
@@ -65,6 +79,7 @@ export function createFakeHost({ ep = 's1e02', scene = 1, dream = 'idol', again 
     async finish({ t2 = false, tr = false } = {}) {
       const answer = await ask('finish', { t2, tr }, 'account');
       if (!playing) return { result: 'failed', reason: '저장못함' };
+      if (JOIN && NEED[nextJoin()]) return { result: 'failed', reason: NEED[nextJoin()] };   // 5화는 합격부터 멤버 색까지 적힌 뒤에만 마친다
       const out = outcome(answer);
       // 진짜 통로처럼 마친 판 다음 열기는 다시 하기이고(again), 앞 판의 말한 줄은 비운다
       if (out.result === 'account' || out.result === 'device') Object.assign(state, { done: true, again: true, scene: 1, said: {}, t2, tr });
@@ -72,6 +87,56 @@ export function createFakeHost({ ep = 's1e02', scene = 1, dream = 'idol', again 
     },
     road() { calls.push({ name: 'road' }); onRoad(); },
   };
+  // 5화의 문 넷. 대답이 'ok'가 아니면 아무것도 적지 않고 그 까닭으로 막힌다.
+  function nextJoin() {
+    if (!state.door) return '합격';
+    if (!state.roomInvite) return '방초대';
+    if (!state.roomDone) return '방첫대화';
+    if (state.door === 'idol' && !state.memberColor) return '멤버색';
+    return '마침';
+  }
+  const blocked = (answer) => (answer === 'ok' ? null : { ok: false, reason: answer });
+  const bridgeOf = () => {
+    const first = state.firstAudition ?? state.dream;
+    return first === 'actor' && state.door === 'idol' ? '아이돌로' : first === 'idol' && state.door === 'actor' ? '배우로' : null;
+  };
+  const join = {
+    async pass() {
+      const answer = await ask('pass', {}, 'ok');
+      if (blocked(answer)) return blocked(answer);
+      if (!playing) return { ok: false, reason: '저장못함' };
+      if (!state.application) return { ok: false, reason: '지원서없음' };
+      state.door ??= state.dream;
+      return { ok: true, door: state.door, bridge: bridgeOf() };
+    },
+    async roomInvite() {
+      const answer = await ask('roomInvite', {}, 'ok');
+      if (blocked(answer)) return blocked(answer);
+      if (!state.door) return { ok: false, reason: '합격없음' };
+      state.roomInvite = true;
+      return { ok: true };
+    },
+    async roomDone(answer0 = {}) {
+      const answer = await ask('roomDone', { model: answer0.model ?? null }, 'ok');
+      if (blocked(answer)) return blocked(answer);
+      if (!state.door) return { ok: false, reason: '합격없음' };
+      if (!state.roomInvite) return { ok: false, reason: '초대없음' };
+      state.roomDone ??= answer0.model ?? {};
+      return { ok: true };
+    },
+    async memberColor(id) {
+      const answer = await ask('memberColor', { id }, 'ok');
+      if (blocked(answer)) return blocked(answer);
+      if (!state.door) return { ok: false, reason: '합격없음' };
+      if (state.door !== 'idol') return { ok: false, reason: '배우문' };
+      if (!state.roomDone) return { ok: false, reason: '첫대화없음' };
+      if (!COLORS.includes(id)) return { ok: false, reason: '모르는색' };
+      if (state.memberColor) return state.memberColor === id ? { ok: true } : { ok: false, reason: '이미고름' };
+      state.memberColor = id;
+      return { ok: true };
+    },
+  };
+  if (JOIN) Object.assign(host, join);                  // 진짜 통로처럼 5화에만 있다
   if (!APPLY) delete host.apply;                        // 지원서가 없는 화의 통로에는 apply가 없다
   return { host: Object.freeze(host), calls, state };
 }

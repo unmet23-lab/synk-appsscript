@@ -87,9 +87,10 @@ const firstLang = startLang();
 // 「오늘」 한 장(11-14, experiences/drama/qa/오늘한장-20261114): 주소에 ?today=1이 있을 때만 — 둘째 날부터 첫 화면 대신 오늘 할 것(today/)을 보인다.
 // 깃발이 없으면 today/를 불러오지 않고 아래 갈래(S.today)도 비어 있어 지금 흐름 그대로다. 공개 빌드는 today/를 싣지 않는다.
 const TODAY = (() => { try { return new URLSearchParams(location.search).get('today') === '1'; } catch { return false; } })();
-// 2화와 3화(12-15 장 261215-LIFE-seoul-drama-ep2-play, 12-17 장 261217-LIFE-seoul-drama-ep3-play): 주소가 ?ep=s1e02나 ?ep=s1e03일 때만 이야기판(story/)을 받아 돈다.
+// 2화부터 5화(12-15 장 261215-LIFE-seoul-drama-ep2-play, 12-17 장 261217-LIFE-seoul-drama-ep3-play, 12-19 장 261219-LIFE-seoul-drama-ep4-5-play):
+// 주소가 ?ep=s1e02, s1e03, s1e04, s1e05일 때만 이야기판(story/)을 받아 돈다.
 // 아래의 S.story가 있는 갈래는 모두 그 몫이고, 정한 이름이 아니면 story/를 받지 않고 S.story도 없어 1화 흐름 그대로다.
-const STORY = (() => { try { const ep = new URLSearchParams(location.search).get('ep'); return ep === 's1e02' || ep === 's1e03' ? ep : null; } catch { return null; } })();
+const STORY = (() => { try { const ep = new URLSearchParams(location.search).get('ep'); return ['s1e02', 's1e03', 's1e04', 's1e05'].includes(ep) ? ep : null; } catch { return null; } })();
 const STORY_TAG = STORY && `EP.0${Number(STORY.slice(-2))}`;
 if (STORY) { ui.ep.dataset.tag = STORY_TAG; ui.ep.replaceChildren(); }
 const savedLang = () => { try { return localStorage.getItem('synk.world.lang'); } catch { return null; } };
@@ -502,6 +503,7 @@ const maxSecondsFor = (item) => (inWorld() && Number.isInteger(item?.answerSec) 
 const blobToBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
 // 받아쓰기를 이번 판 끈다(오늘 횟수 끝 · 서버 스위치 꺼짐 · 대사 은행 판이 바뀜).
 function worldAnalysisOff(why) { W[why] = true; if (S.boot) S.boot.capabilities.analysis = false; updateChip(); }
+// 5화 방의 답은 줄 id(학습 기록)와 판정 id(학생 칸의 항목 id, item.judgeId)가 다르다. 서버에는 판정 id를 보낸다.
 async function sendTakeWorld(item, phase, take, s) {
  const epoch = S.epoch, lineId = item.id, key = `${phase}:${lineId}`;
  const count = W.counts.get(key) || { judged: 0, unheard: 0 };
@@ -517,7 +519,7 @@ async function sendTakeWorld(item, phase, take, s) {
   const mime = (take.blob.type || 'audio/webm').split(';')[0];
   // 취소하면 기다리기만 멈춘다 — 이미 보낸 요청은 talk가 하루 횟수에 센다.
   const r = await Promise.race([W.host.take({ action: 'take', request_id: requestId, consent: 'send-once', lang: S.lang, audio: { mime, data },
-   seconds: Math.max(0.01, Math.round(take.seconds * 100) / 100), lines_version: W.lesson.linesVersion, line_id: lineId, take: { judged: count.judged, unheard: count.unheard } }), aborted]);
+   seconds: Math.max(0.01, Math.round(take.seconds * 100) / 100), lines_version: W.lesson.linesVersion, line_id: item.judgeId ?? lineId, take: { judged: count.judged, unheard: count.unheard } }), aborted]);
   if (epoch !== S.epoch || !live(s)) return { kind: 'stale' };
   if (r === null) return { kind: 'aborted' };
   if (r?.status === 'too_long') return { kind: 'input' };
@@ -812,7 +814,7 @@ async function boot() {
  intro();
 }
 
-// 2화와 3화(주소 ?ep=s1e02, ?ep=s1e03): 이야기판(story/screen.mjs)을 받아 장면 다섯을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
+// 2화부터 5화(주소 ?ep=s1e02 … s1e05): 이야기판(story/screen.mjs)을 받아 장면을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
 async function bootStory() {
  S.step = 'boot';
  panel(h('div', { class: 'wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tx('loading')));
@@ -1009,8 +1011,7 @@ async function actorBeat(item, s, { from } = {}) {
 async function reask(s, idx, item) {
  const r = S.story ? S.story.reask(item, Math.min(idx, 2)) : lessonExtra('reasks')[Math.min(idx, 2)];
  if (!r) return;
- subs(r.text, null, r.who || 'Taeo', 'pop');
- orbMode('idle', 'Listen');
+ if (!r.quiet) { subs(r.text, null, r.who || 'Taeo', 'pop'); orbMode('idle', 'Listen'); } // 5화 방의 되묻기는 이야기판이 방에 글 말풍선으로 둔다. 읽는 동안 구를 세우지 않는다(낮은 화면은 구가 서면 방을 가린다)
  let ok = false;
  if (idx === 0 && item?.reaskVideo) { stageMode('reply'); ok = await playVideo(item.reaskVideo, 0, null, s); }
  if (!ok && live(s)) { stageMode('still'); ok = await playUrl(r.audio, s); }

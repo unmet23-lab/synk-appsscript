@@ -250,8 +250,9 @@ test('지문을 낱말로 묶어도 글은 한 글자도 바뀌지 않는다', (
   for (const text of ['', ' ', '방', '급히 「나에게서만 삭제」를 누르자 내 화면에서만 사라진다.', '  앞뒤와  사이에 빈칸 둘  ', 'Чатаа андуурсан байна 🙂', '가'.repeat(200)]) assert.equal(byWord(h, text).join(''), text);
 });
 
-test('학생이 받는 화면 파일은 넷이고, 옛 사파리가 읽지 못하는 앞을 돌아보는 정규식이 없다', () => {
-  assert.deepEqual([...shipped].sort(), ['flow.mjs', 'screen.mjs', 'views.mjs', 'words.mjs']);
+test('학생이 받는 화면 파일은 다섯이고, 옛 사파리가 읽지 못하는 앞을 돌아보는 정규식이 없다', () => {
+  // 4화부터 장면 수, 학생 칸, 방 글 펴기를 강의 꼴(lesson-shape.mjs) 한 곳에서 읽는다
+  assert.deepEqual([...shipped].sort(), ['flow.mjs', 'lesson-shape.mjs', 'screen.mjs', 'views.mjs', 'words.mjs']);
   for (const address of [...readdirSync(here).filter((x) => x.endsWith('.mjs') && !x.endsWith('.test.mjs')), '../pilot.mjs', '../takes.mjs', '../atlas-next-play.mjs', '../strings.mjs', '../orbloom.mjs', '../../s1/화면조각/지원서.mjs', '../../s1/화면조각/공통.mjs']) {
     assert.ok(!/\(\?<[=!]/u.test(source(address)), address);
   }
@@ -267,7 +268,7 @@ test('주소: story/의 화면 파일은 정한 세 꼴로만 다른 파일을 �
     }
     assert.ok(!/import\(\s*[^'"\s]/u.test(code), `${name}: 이어 붙인 주소로 import한다`);
     assert.ok(!/new URL\(\s*[^'"\s]/u.test(code), `${name}: 이어 붙인 주소를 쓴다`);
-    for (const m of code.matchAll(/fetch\(\s*([^,)]+)/gu)) assert.match(m[1], /^'world-lesson-s1e0[23]\.json'$/u, `${name}: 강의 말고 다른 것을 받는다`);
+    for (const m of code.matchAll(/fetch\(\s*([^,)]+)/gu)) assert.match(m[1], /^'world-lesson-s1e0[2-5]\.json'$/u, `${name}: 강의 말고 다른 것을 받는다`);
     assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie|sendBeacon/u.test(code), `${name}: 이 창에 무언가를 저장하거나 보낸다`);
   }
 });

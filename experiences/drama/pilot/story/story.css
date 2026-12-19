@@ -1,5 +1,6 @@
-/* 2화와 3화 화면(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 1화의 겉(pilot.css)을 그대로 쓰고, 사진 위에 놓이는 물건과 이야기판에만 있는 판만 여기 둔다.
-   주소가 ?ep=s1e02나 ?ep=s1e03일 때만 붙는다. 물건은 이야기 속의 것이다: 손에 든 휴대폰, 게시판의 흰 종이, 방문의 쪽지, 냉장고 문의 포스트잇, 지원서.
+/* 2화부터 5화 화면(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play, 261219-LIFE-seoul-drama-ep4-5-play). 1화의 겉(pilot.css)을 그대로 쓰고,
+   사진 위에 놓이는 물건과 이야기판에만 있는 판만 여기 둔다. 주소가 ?ep=s1e02부터 s1e05일 때만 붙는다.
+   물건은 이야기 속의 것이다: 손에 든 휴대폰(단톡방, 1:1 문자, 걸려 온 전화, 그날 밤의 방), 게시판의 흰 종이, 방문의 쪽지, 냉장고 문의 포스트잇, 대본 한 쪽, 지원서.
    흰 종이 위의 글자는 검정 하나(#0a0a0a)에 진하기만 다르고, 선은 1px다. 움직임은 떠오르기와 걷히기뿐이다. */
 .story { --paper: #fff; --on-paper: #0a0a0a; --on-paper-2: rgba(10,10,10,.6); --paper-line: rgba(10,10,10,.14); --layer-top: calc(max(14px, env(safe-area-inset-top)) + 76px); }
 
@@ -27,6 +28,8 @@
 
 /* 자막은 휴대폰과 종이보다 위 */
 .story .subs { z-index: 12; }
+/* 320 너비: 한 화면에 두 줄까지라는 약속(flow.mjs)을 지키게 한 치수 낮춘다 */
+@media (max-width: 340px) { .story .subs .ko { font-size: 17.5px; } }
 /* 지문은 소설처럼 쓴다: 대사 자막(가운데, 굵게)과 달리 왼쪽에서 시작해 크고 가늘게, 사진의 어두운 아래쪽에 바로 얹는다.
    12-17과 12-19 맹검이 「검은 여백에 가운데로 맞춘 작은 고딕 두 줄」을 두 번 짚었다([C011]). 글자가 하나뿐일 때만이라 다른 자막의 자리는 그대로다 */
 .story .subs:has(> .told:only-child) { justify-items: start; padding: 0 24px; text-align: left; }
@@ -41,6 +44,12 @@
 .story .subs[data-call] .who { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .story .subs[data-call] .who::before { content: ''; order: 1; flex: none; width: 13px; height: 13px; margin-left: 3px; background: rgba(255,255,255,.86); clip-path: path('M4.43 1.89 2.48 2.32C2.11 2.43 1.89 2.75 1.89 3.13c.27 4.32 3.62 7.67 7.94 7.94.38 0 .7-.22.81-.59l.43-1.94-2.54-1.24-1.19 1.19c-1.24-.59-2.27-1.62-2.86-2.86l1.19-1.19Z'); }
 .story .subs[data-call] .who::after { content: var(--call); order: 2; font: 600 12px/1.3 var(--sans); letter-spacing: -.01em; text-transform: none; color: rgba(255,255,255,.86); }
+/* 유리벽 너머의 말(4화): 이름 옆에 그 자리를 작게 적는다. 소리는 굽는 쪽이 멀리서 들리게 걸렀다 */
+.story .subs[data-far] .who { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.story .subs[data-far] .who::after { content: var(--far); font: 500 12px/1.3 var(--sans); letter-spacing: -.01em; text-transform: none; color: rgba(255,255,255,.7); }
+/* 시즌 목표(5화): 합격 전화 뒤의 한 줄 자막. 작은 이름표 아래 굵은 한 줄 */
+.story .subs .goal-k { margin: 0 0 6px; font: 700 11.5px/1.3 var(--sans); letter-spacing: .02em; color: rgba(255,255,255,.66); }
+.story .subs .told.goal { font-size: 19px; font-weight: 750; line-height: 1.4; letter-spacing: -.03em; color: #fff; }
 
 /* 다음으로만 있는 줄: 유리 판을 걷고 단추만 둔다(대사와 사진이 주인공) */
 .story .panel.bare { overflow: visible; padding: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -71,7 +80,7 @@ html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 .story-layer :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* 휴대폰: 손에 든 한 대. 화면이 길면 조금 내려 들어 방이 보이게 하고, 아래는 화면 밖으로 나가며 단추 자리로 갈수록 어두워진다 */
-.story-layer[data-view="phone"] { top: max(var(--layer-top), min(19%, calc(100% - 640px))); }
+.story-layer[data-view="phone"] { --fade: 114px; top: max(var(--layer-top), min(19%, calc(100% - 640px))); }
 .phone { width: min(304px, 82%); height: calc(100% + 60px); padding: 9px 9px 0; border-radius: 42px 42px 0 0; background: #08080a; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 0 0 3px #17171b, 0 24px 60px rgba(0,0,0,.6); }
 .glass { display: flex; flex-direction: column; height: 100%; border-radius: 33px 33px 0 0; overflow: hidden; background: var(--paper); color: var(--on-paper); }
 .glass .bar { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 11px 20px 3px 24px; font-size: 12px; font-weight: 700; letter-spacing: 0; }
@@ -81,7 +90,7 @@ html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 .glass .room { min-width: 0; }
 .glass .room b { display: block; font-size: 14.5px; font-weight: 750; line-height: 1.35; letter-spacing: -.03em; }
 .glass .room span { display: block; font-size: 11.5px; line-height: 1.4; color: var(--on-paper-2); }
-.glass .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px calc(var(--dock-h, 80px) + var(--dock-gap) + 156px); scrollbar-width: none; }
+.glass .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px calc(var(--dock-h, 80px) + var(--dock-gap) + var(--fade, 114px) + 42px); scrollbar-width: none; }
 .glass .scroll::-webkit-scrollbar { display: none; }
 .glass .scroll:focus-visible { outline-offset: -2px; }
 .says { display: grid; gap: 8px; }
@@ -98,7 +107,74 @@ html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 .mine .bubble .gloss { color: rgba(255,255,255,.72); }
 .say .unread { margin: 5px 2px 0 0; font-size: 12.5px; color: var(--on-paper-2); font-variant-numeric: tabular-nums; }
 .say .unread b { display: inline-block; min-width: 1.2em; font-weight: 800; color: var(--on-paper); }
-.story-layer[data-view="phone"]::after { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--dock-h, 80px) + var(--dock-gap) + 124px); pointer-events: none; background: linear-gradient(0deg, var(--scr) calc(100% - 114px), rgba(9,9,11,.9) calc(100% - 96px), rgba(9,9,11,.64) calc(100% - 70px), rgba(9,9,11,.3) calc(100% - 42px), rgba(9,9,11,.08) calc(100% - 18px), rgba(9,9,11,0)); }
+.story-layer[data-view="phone"]::after { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--dock-h, 80px) + var(--dock-gap) + var(--fade) + 10px); pointer-events: none; background: linear-gradient(0deg, var(--scr) calc(100% - var(--fade)), rgba(9,9,11,.9) calc(100% - var(--fade) * .842), rgba(9,9,11,.64) calc(100% - var(--fade) * .614), rgba(9,9,11,.3) calc(100% - var(--fade) * .368), rgba(9,9,11,.08) calc(100% - var(--fade) * .158), rgba(9,9,11,0)); }
+
+/* 걸려 온 전화(4화): 어두운 통화 화면. 이름은 크고 가늘게, 시간은 작게, 우리말 통화는 화면 언어의 글 한 덩이 */
+.glass.call { background: #111114; color: #fff; }
+.glass.call .bar i { border-color: rgba(255,255,255,.5); background: linear-gradient(90deg, #fff 74%, transparent 0) content-box; }
+.glass.call .who { flex: none; padding: 34px 22px 22px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.1); }
+.glass.call .caller { margin: 0; font-size: 28px; font-weight: 300; line-height: 1.25; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.glass.call .time { margin: 6px 0 0; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; }
+.glass.call .talk { display: grid; gap: 10px; }
+.glass.call .talk p { margin: 0; font-size: 14.5px; line-height: 1.62; color: rgba(255,255,255,.8); text-wrap: pretty; }
+
+/* 짧은 화면에서는 엄마의 말 자막이 통화 글 위에 온다. 이미 읽은 통화 글을 걷어 두 글이 겹쳐 보이지 않게 한다 */
+@media (max-height: 660px) { .app:has(.subs[data-call]:not(:empty)) .glass.call .talk { visibility: hidden; } }
+
+/* 그날 밤의 방(5화): 단톡방과 같은 흰 화면. 방 이름 옆의 인원은 작고 흐리다 */
+.glass.room .room .count { display: inline; margin-left: 6px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--on-paper-2); font-variant-numeric: tabular-nums; }
+/* 짧은 화면(주소창이 뜬 360×640, 320×568): 내 차례 판이 서면 방에 남는 높이가 말풍선 하나뿐이다. 상태 줄을 걷고 어둠을 줄이고, 방금 읽은 말은 한국어만 남겨 대답할 말이 보이게 한다 */
+@media (max-height: 660px) {
+  .story-layer[data-view="phone"]:has(.glass.room) { --fade: 38px; }
+  .glass.room .scroll { padding-bottom: calc(var(--dock-h, 80px) + var(--dock-gap) + var(--fade) + 58px); }
+  .glass.room .bar { display: none; }
+  .glass.room .head { padding: 10px 16px 8px 12px; }
+  .glass.room .head .room b, .glass.room .head .room > span { display: inline; }
+  .glass.room .head .room > span { margin-left: 8px; }
+  .app:has(#mic:not([hidden]), .swatches) .glass.room .gloss { display: none; }
+}
+/* 앱의 위 띠까지 얹힌 320×568(안쪽 높이 500): 판 위에 휴대폰 머리 한 줄만 남는다. 말은 방금 다 읽었으니 휴대폰을 내려놓고 뒤의 사진을 보인다 */
+@media (max-height: 540px) {
+  .app:has(#mic:not([hidden]), .swatches) .story-layer[data-view="phone"]:has(.glass.room) { visibility: hidden; }
+}
+.says .sys { justify-self: center; max-width: 92%; margin: 4px 0 6px; text-align: center; font-size: 12px; line-height: 1.5; color: var(--on-paper-2); }
+.says .sys .gloss { font-size: 11.5px; }
+.say.member { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; align-items: start; max-width: 90%; }
+.say.member.cont { margin-top: -3px; }
+.say.member .col { display: grid; justify-items: start; min-width: 0; }
+.say.member .name { margin-top: 0; }
+.say .face { display: block; width: 34px; height: 34px; border-radius: 12px; object-fit: cover; background: #e7e7ea; }
+.say .face.gap { height: 0; visibility: hidden; }
+.say .face.empty { display: grid; place-items: center; font-size: 13px; font-weight: 700; letter-spacing: -.02em; color: #6b6b72; }
+.say .notice-card, .say .doc-card { width: min(212px, 100%); border-radius: 4px 16px 16px 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--paper-line); }
+.say .notice-card { padding: 11px 14px 12px; }
+.say .notice-card .cap { margin: 0 0 3px; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--on-paper-2); }
+.say .notice-card .title { margin: 0 0 6px; font-size: 15px; font-weight: 800; line-height: 1.35; letter-spacing: -.035em; }
+.say .notice-card .ko, .say .doc-card .ko { font-size: 13.5px; font-weight: 550; line-height: 1.55; letter-spacing: -.02em; white-space: pre-line; }
+.say .notice-card .gloss, .say .doc-card .gloss { margin-top: 4px; font-size: 11.5px; color: var(--on-paper-2); white-space: pre-line; }
+/* 대본 1권 카드: 검은 표지 위에 제목, 아래에 한두 줄 */
+.say .doc-card { overflow: hidden; }
+.say .doc-card .cover { display: flex; align-items: flex-end; min-height: 86px; padding: 14px; background: #0a0a0a; color: #fff; }
+.say .doc-card .cover .title { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.35; letter-spacing: -.035em; }
+.say .doc-card .meta { padding: 10px 14px 12px; }
+
+/* 대본 한 쪽(4화, 5화): 흰 종이 한 장. 연필로 그은 줄은 그 줄에만 있는 이야기 속 자국이다 */
+.paper.script { padding: 22px 22px 22px; }
+.paper.script .head { margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--on-paper); font-size: 11.5px; font-weight: 700; letter-spacing: .02em; color: var(--on-paper-2); }
+.sline + .sline { margin-top: 12px; }
+.sline .ko { font-size: 15.5px; font-weight: 500; line-height: 1.6; letter-spacing: -.025em; text-wrap: pretty; }
+.sline .gloss { margin-top: 2px; color: var(--on-paper-2); }
+.sline.struck .ko { color: var(--on-paper-2); }
+.sline .pencil { position: relative; }
+.sline .pencil .stroke { position: absolute; left: -2px; right: -2px; top: 52%; height: 1.5px; border-radius: 1px; background: #3d3d42; rotate: -.8deg; }
+.sline.revised .rev { margin: 0 0 2px; font-size: 11px; font-weight: 700; letter-spacing: 0; color: var(--on-paper-2); }   /* 고친 줄 표시는 글자뿐이다(pilot.css의 .tag 알약을 물려받지 않는다) */
+.sline.revised .ko { font-size: 17px; font-weight: 750; line-height: 1.5; letter-spacing: -.035em; }
+.paper.script .notes:not(:empty) { display: grid; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--paper-line); }
+.margin { padding-left: 12px; border-left: 2px solid rgba(10,10,10,.22); }
+.margin .by { display: flex; flex-wrap: wrap; gap: 0 5px; margin: 0 0 2px; font-size: 11.5px; line-height: 1.4; color: var(--on-paper-2); }
+.margin .by b { font-weight: 700; color: var(--on-paper); }
+.margin .ko { font-size: 14.5px; font-weight: 500; line-height: 1.55; letter-spacing: -.02em; color: #2b2b30; }
+.margin .gloss { margin-top: 2px; color: var(--on-paper-2); }
 
 /* 종이: 게시판의 공고와 결과, 방문의 쪽지. 길면 안에서 민다 */
 .paper { position: relative; align-self: center; width: min(344px, calc(100% - 32px)); max-height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 18px); margin-bottom: calc(var(--dock-h, 80px) + var(--dock-gap) + 18px); overflow-y: auto; overscroll-behavior: contain; padding: 34px 24px 26px; background: var(--paper); color: var(--on-paper); box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 26px 60px -12px rgba(0,0,0,.62); scrollbar-width: thin; scrollbar-color: rgba(10,10,10,.3) transparent; }
@@ -198,10 +274,26 @@ html[lang="mn"] .app:has(.story-layer[data-view="fridge"]) .pick-row .choice { f
 .pick-row .choice { min-height: 52px; padding: 12px 18px; border: 0; border-radius: 16px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); color: var(--ink); font-size: 15.5px; font-weight: 700; line-height: 1.4; text-align: left; cursor: pointer; transition: background .15s, transform .15s var(--spring); }
 .pick-row .choice:hover { background: rgba(255,255,255,.17); }
 .pick-row .choice:active { transform: scale(.985); }
+/* 고친 대사 고르기(5화): 후보마다 대사와 뜻을 함께 */
+.pick.lines .fine { margin: -6px 2px 12px; }
+.pick-row .choice.line { display: grid; gap: 3px; padding: 13px 18px 14px; }
+.choice.line .ko { font-size: 16px; font-weight: 700; line-height: 1.45; letter-spacing: -.03em; }
+.choice.line .mean { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--dim); }
+/* 멤버 색(5화): 세 색 가운데 하나를 누르고 한 번 더 눌러 정한다. 고른 색은 바탕이 밝아지고 이름이 굵어진다 */
+.member-color h2 { margin: 2px 0 6px; }
+.member-color .fine { margin: 0 0 14px; }
+.swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.swatch { display: grid; justify-items: center; gap: 8px; min-height: 92px; padding: 14px 6px 12px; border: 0; border-radius: 16px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); color: var(--dim); font: 500 14px/1.3 var(--sans); cursor: pointer; transition: background .15s; }
+.swatch:hover { background: rgba(255,255,255,.12); }
+.swatch[aria-pressed="true"] { background: rgba(255,255,255,.17); color: var(--ink); font-weight: 800; }
+.swatch-tile { display: block; width: 34px; height: 34px; border-radius: 10px; background: var(--sw); }
+.swatch-tile.big { width: 44px; height: 44px; margin: 4px 0 14px; border-radius: 12px; }
+.member-color .pill:disabled { background: rgba(255,255,255,.12); color: var(--dim); cursor: default; }
 .heard-now { margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid rgba(255,255,255,.12); }
 .heard-now .ko { margin: 0 0 2px; font-size: 14px; font-weight: 600; line-height: 1.5; color: rgba(255,255,255,.88); }
 .heard-now .mean { margin: 0; }
 .heard-now .eyebrow { margin-bottom: 3px !important; }
+.call-note { margin: 0 0 10px; font-size: 14px; font-weight: 600; line-height: 1.5; color: rgba(255,255,255,.92); }
 .story .intro .lead { color: var(--ink); }
 .story .intro p { text-wrap: pretty; }
 /* 화면이 짧아 표지가 숨으면 제목을 카드 안에 둔다 */
@@ -252,6 +344,15 @@ html[lang="ko"] .today-log p, .today-log p:lang(ko) { letter-spacing: -.03em; }
 .story .app { --win-top: min(36%, max(calc(var(--layer-top) - 42px), calc(100% - var(--dock-gap) - var(--dock-h, 80px) - 56px))); }
 .story .win { top: var(--win-top); }
 .story .spark { top: calc(var(--win-top) + 21px) !important; }
+/* 12-19 바닥선 대조: 4화와 5화는 무채색으로 둔다. 끝난 표시는 흰 바탕에 검은 체크, 넓은 화면의 뒤 배경과 그림자에는 색을 싣지 않는다.
+   1화부터 3화는 12-19 장의 조건대로 지금 겉(사진 빛이 도는 배경) 그대로다. 오늘 기록의 흰 체크는 아래에서 모든 화가 함께 쓴다 */
+.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .backdrop { filter: blur(34px) saturate(.12) brightness(.3); }
+.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .backdrop::after { background: radial-gradient(70% 60% at 50% 45%, rgba(255,255,255,.02), rgba(6,6,8,.9)); }
+.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .tick.on { background: var(--ink); }
+.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .tick.on::after { border-color: #0b0b0b; }
+@media (min-width: 560px) {
+  .story:is([data-ep="s1e04"], [data-ep="s1e05"]) .app { box-shadow: 0 50px 120px -40px rgba(0,0,0,.9), inset 0 0 0 1px rgba(255,255,255,.08), 0 0 0 1px #000; }
+}
 /* 저장 결과와 단추 하나: 기록이 길어도 늘 보이게 바닥에 붙인다. 밀려 내려간 글은 단추 줄 위에서 잘리지 않고 흐려지며 들어간다: 아래에 더 있다는 표시다(12-19 맹검 [C018]) */
 .save-row { position: sticky; z-index: 1; bottom: 0; display: grid; gap: 10px; margin: 14px -8px 0; padding: 6px 8px 2px; background: #09090b; }
 .save-row::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), #09090b); }

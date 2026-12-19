@@ -271,7 +271,7 @@ test('3화에 탈이 나도 1화와 2화의 빌드는 그대로 돈다: 3화 원
   const third = run('--ep03', '--check');
   assert.equal(third.status, 0, third.stderr);
   assert.match(third.stdout, /verified .*world-lesson-s1e03\.json/);
-  for (const odd of [['--ep03', '--candidate'], ['--ep02', '--ep03'], ['--ep04'], ['--ep03', '--check', '--check']]) assert.notEqual(run(...odd).status, 0, odd.join(' '));
+  for (const odd of [['--ep03', '--candidate'], ['--ep02', '--ep03'], ['--ep09'], ['--ep03', '--check', '--check']]) assert.notEqual(run(...odd).status, 0, odd.join(' '));
 });
 
 test('재생 사본 목록: 3화의 이름은 1화와 2화의 줄을 지우지 않고, 3화가 쓰지 않는 이름은 목록에 없다', () => {

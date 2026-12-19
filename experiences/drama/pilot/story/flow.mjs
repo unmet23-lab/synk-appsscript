@@ -1,5 +1,6 @@
-// 2화와 3화 재생의 셈(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 화면 없이 시험할 수 있는 함수만 둔다. 화면은 screen.mjs와 views.mjs가 그린다.
-// 강의 꼴은 lesson-shape.mjs의 머리글에 있다.
+// 2화부터 5화까지 재생의 셈(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play, 261219-LIFE-seoul-drama-ep4-5-play).
+// 화면 없이 시험할 수 있는 함수만 둔다. 화면은 screen.mjs와 views.mjs가 그린다. 강의 꼴은 lesson-shape.mjs의 머리글에 있다.
+import { CELLS, roomMessage } from './lesson-shape.mjs';
 
 /* ── 글의 크기와 나누기 ── */
 // 자막 한 줄은 한글 16자, 한 화면은 두 줄까지다(docs/디자인/드라마_장면/README.md). 한글은 1, 라틴 글자와 숫자, 빈칸, 부호는 0.5로 센다.
@@ -113,13 +114,17 @@ const clean = (v) => (typeof v === 'string' ? v.trim() : '');
 export function fillText(text, name) {
   if (typeof text !== 'string' || !text.includes('{이름}')) return text;
   const who = clean(name);
-  return who ? text.split('{이름}').join(who) : text.replace(/\{이름\} 씨는/gu, '학생은').replace(/\{이름\} 씨/gu, '학생').split('{이름}').join('나');
+  if (who) return text.split('{이름}').join(who);
+  // 5화 방: 알림은 「나를 초대했습니다」, 첫머리에서 부르는 말은 빼고, 「{이름} 왔다!」는 「왔다!」로 둔다
+  return text.replace(/\{이름\} 씨는/gu, '학생은').replace(/\{이름\} 씨/gu, '학생').replace(/\{이름\} 님을/gu, '나를')
+    .replace(/(^|\n)\{이름\}[!,]\s*/gu, '$1').replace(/(^|\n)\{이름\} (?=왔)/gu, '$1').split('{이름}').join('나');
 }
 export function fillMeaning(text, name, me) {
   if (typeof text !== 'string' || !text.includes('{name}')) return text;
   const who = clean(name);
   if (who) return text.split('{name}').join(who);
-  return text.replace(/,\s*\{name\}(?=[?!.])/gu, '').replace(/\{name\},\s*(\S)/gu, (_, c) => c.toUpperCase()).split('{name}').join(me);
+  return text.replace(/,\s*\{name\}(?=[?!.])/gu, '').replace(/(^|\n)\{name\}'s here/gu, "$1You're here").replace(/(^|\n)\{name\} ирлээ/gu, '$1Ирлээ')
+    .replace(/(^|\n)\{name\}!\s*(\S)/gu, (_, a, c) => a + c.toUpperCase()).replace(/\{name\},\s*(\S)/gu, (_, c) => c.toUpperCase()).split('{name}').join(me);
 }
 /** 대사 하나의 이름 자리를 채운 새 대사. 한국어에는 한글 이름, 뜻에는 라틴 이름을 쓴다. */
 export function fillLine(line, student) {
@@ -127,39 +132,96 @@ export function fillLine(line, student) {
   return { ...line, text: fillText(line.text, student?.name), meaning: fillMeaning(line.meaning, latin, 'me'), meaningMn: fillMeaning(line.meaningMn, latin, 'би') };
 }
 
+/* ── 학생의 칸(5화) ── */
+// 지원서의 부르는 말(addr)을 칸 키의 로마자로. 막내에게는 부르는 말을 쓰지 않지만 칸은 같은 여덟이다.
+const ADDR = Object.freeze({ 언니: 'eonni', 형: 'hyeong', 선배: 'seonbae' });
+/**
+ * 학생 칸 키 「<door>.<addr>.<team>」. door는 합격 뒤에는 문, 그 전에는 지금 꿈이다. 지원서에 addr가 없으면 팀의 손위 호칭(언니 리벳, 형 녹틴)으로 둔다.
+ * 판정기의 여덟 칸(CELLS)에 없는 짝이면 첫 칸이다.
+ */
+export function cellKey({ dream, application }) {
+  const team = application?.team === 'noctin' ? 'noctin' : 'rivet';
+  const addr = ADDR[application?.addr] ?? (team === 'noctin' ? 'hyeong' : 'eonni');
+  const key = `${dream === 'actor' ? 'actor' : 'idol'}.${addr}.${team}`;
+  return CELLS.includes(key) ? key : CELLS[0];
+}
+/** 다리 줄의 갈래 이름: 통로가 준 방향 → 강의 칸. null이면 그 줄은 없다. */
+export const BRIDGES = Object.freeze({ 아이돌로: 'toIdol', 배우로: 'toActor' });
+
 /* ── 줄 펴기 ── */
-/** 이 학생에게 보일 한 줄: 팀이나 꿈에 따라 갈린 글을 고르고 이름을 채운다. 고르기(choice)의 두 갈래도 같이 편다. */
-export function itemFor(item, { team, student, dream }) {
+/**
+ * 이 학생에게 보일 한 줄: 팀이나 꿈에 따라 갈린 글을 고르고 이름을 채운다. 고르기(choice)의 두 갈래도 같이 편다.
+ * where = { team, student, dream, picked?, cell?, bridge? }. dream은 합격 뒤에는 문이다. 줄을 보이기 바로 앞에 펴야 장면 가운데서 바뀐 값(합격, 고른 후보)이 든다.
+ *   picked { 고르기 줄 id: 고른 후보 }   cell 학생 칸 키   bridge '아이돌로' | '배우로' | null | undefined(아직 모름)
+ * 펴서 보이지 않을 줄(갈 방향이 없는 다리 줄)은 skip:true를 단다.
+ */
+export function itemFor(item, where) {
+  const { team, student, dream } = where;
   if (item.type === 'actor') {
-    const { byTeam, ...rest } = item;
-    return fillLine(byTeam ? { ...rest, ...byTeam[team] } : rest, student);
+    const { byTeam, byDream, bridge, ...rest } = item;
+    if (bridge) {
+      const way = Object.hasOwn(BRIDGES, where.bridge ?? '') ? BRIDGES[where.bridge] : null;
+      return way ? fillLine({ ...rest, ...bridge[way], bridgeWay: where.bridge }, student) : { ...rest, skip: true };
+    }
+    return fillLine(byTeam ? { ...rest, ...byTeam[team] } : byDream ? { ...rest, ...(byDream[dream] ?? byDream.idol) } : rest, student);
   }
-  if (item.type === 'student' || item.type === 'self') return fillLine(item, student);
-  if (item.type === 'stage' && item.byDream) {          // 꿈에 따라 갈린 지문(3화 빈 연습실)은 고른 쪽의 글 하나로 편다
+  if (item.type === 'student') {
+    // 고친 대사 고르기: 고르기 전에는 줄 자체(첫 후보)이고, 고른 뒤에는 그 후보가 줄이 된다(id까지).
+    const chosen = item.candidates && where.picked?.[item.id];
+    if (chosen) return fillLine({ ...item, ...chosen, pickOf: item.id }, student);
+    // 방의 답: 학생 칸의 대사를 줄로 쓰고, 판정을 보낼 칸 id를 따로 단다(학습 기록에는 줄 id를 그대로 적는다).
+    if (item.room && item.byCell) {
+      const cell = item.byCell[where.cell] ?? item.byCell[CELLS[0]];
+      return fillLine({ ...item, ...cell, id: item.id, judgeId: cell.id }, student);
+    }
+    return fillLine(item, student);
+  }
+  if (item.type === 'self') return fillLine(item, student);
+  if (item.type === 'stage') {
     const { byDream, ...rest } = item;
-    return { ...rest, caption: byDream[dream] ?? byDream.idol };
+    const out = item.inner ? { ...rest, inner: fillLine(item.inner, student) } : rest;
+    if (item.goal) return { ...out, goalText: byDream[dream] ?? byDream.idol };   // 시즌 목표(5화)는 문의 글 하나
+    if (byDream) return { ...out, caption: byDream[dream] ?? byDream.idol };       // 꿈에 따라 갈린 지문(3화 빈 연습실)은 고른 쪽의 글 하나로 편다
+    return out;
   }
-  if (item.type === 'choice') return { ...item, options: item.options.map((o) => ({ ...o, items: o.items.map((x) => itemFor(x, { team, student, dream })) })) };
+  if (item.type === 'choice') return { ...item, options: item.options.map((o) => ({ ...o, items: o.items.map((x) => itemFor(x, where)) })) };
   if (item.type !== 'screen') return item;
+  if (item.view === 'room') {
+    const name = item.names ? (dream === 'actor' ? item.names.actor : item.names.idol?.[team]) : null;
+    return { ...item, roomName: name, message: fillLine(roomMessage(item.message, team, dream), student) };
+  }
+  if (item.view === 'script') {
+    // 고친 줄(of)은 고른 후보의 대사로 바꿔 보인다. 아직 고르지 않았으면 강의에 적힌 글(첫 후보) 그대로다.
+    const line = (l) => { const chosen = l.of && where.picked?.[l.of]; return fillLine(chosen ? { ...l, text: chosen.text, meaning: chosen.meaning, meaningMn: chosen.meaningMn } : l, student); };
+    return { ...item, ...(item.lines ? { lines: item.lines.map(line) } : {}), ...(item.margin ? { margin: item.margin.map((l) => fillLine(l, student)) } : {}) };
+  }
+  if (item.view === 'call') return item;
   if (item.messages) return { ...item, messages: item.messages.map((m) => fillLine(m, student)) };
   if (item.lines) return { ...item, lines: item.lines.map((l) => fillLine(l, student)) };
   if (item.view === 'fridge') return { ...item, ...(item.door ? { door: fillLine(item.door, student) } : {}), ...(item.notes ? { notes: item.notes.map((n) => fillLine(n, student)) } : {}) };
   return item;
 }
 /** 그 장면에서 이 학생이 도는 줄(오디션은 고른 꿈의 판 하나). 다시 하기 장면은 줄이 없다. */
-export function sceneLines(scene, { dream, team, student }) {
-  const items = scene.kind === 'audition' ? scene.byDream[dream] : scene.items;
-  return (items ?? []).map((item) => itemFor(item, { team, student, dream }));
+export function sceneLines(scene, where) {
+  return rawLines(scene, where.dream).map((item) => itemFor(item, where));
 }
-/** 네 장면에서 말이 오가는 줄(상대와 학생)만 대본 차례로. 노트 고르기와 녹음 보내기가 이 목록에서 줄을 찾는다. 이야기 속에서 내가 틀리게 하는 말(self)은 들어오지 않는다. */
+/** 그 장면의 펴기 전 줄(오디션은 고른 꿈의 판). 재생기는 이것을 한 줄씩 보이기 바로 앞에 편다. */
+export const rawLines = (scene, dream) => (scene.kind === 'audition' ? scene.byDream[dream] : scene.items) ?? [];
+/** 이야기 장면에서 말이 오가는 줄(상대와 학생)만 대본 차례로. 노트 고르기와 녹음 보내기가 이 목록에서 줄을 찾는다. 이야기 속에서 내가 틀리게 하는 말(self)과 보이지 않을 다리 줄은 들어오지 않는다. */
 export function spokenLines(lesson, where) {
-  return lesson.scenes.flatMap((scene) => sceneLines(scene, where)).filter((x) => x.type === 'actor' || x.type === 'student');
+  return lesson.scenes.flatMap((scene) => sceneLines(scene, where)).filter((x) => !x.skip && (x.type === 'actor' || x.type === 'student'));
+}
+/** 방의 첫 대화를 마칠 때 통로에 넘기는 모범 대사(5화 roomDone의 model): 방의 학생 줄 id마다 학생 칸의 글. */
+export function roomModel(lesson, where) {
+  const out = {};
+  for (const scene of lesson.scenes) for (const item of sceneLines(scene, where)) if (item.type === 'student' && item.room) out[item.id] = item.text;
+  return out;
 }
 /** 그 학생 줄 바로 앞에서 말을 건 상대 대사(다시 하기의 들머리). 같은 장면 안에서만 찾고, 못 알아들은 말은 건너뛴다. */
 export function promptOf(lesson, where, lineId) {
   for (const scene of lesson.scenes) {
     const items = sceneLines(scene, where), at = items.findIndex((x) => x.type === 'student' && x.id === lineId);
-    if (at >= 0) return items.slice(0, at).reverse().find((x) => x.type === 'actor' && !x.garbled) ?? null;
+    if (at >= 0) return items.slice(0, at).reverse().find((x) => x.type === 'actor' && !x.garbled && !x.skip) ?? null;
   }
   return null;
 }

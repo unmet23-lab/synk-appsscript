@@ -1,5 +1,6 @@
-// 2화와 3화의 화면 글(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play). 이야기 속에 놓인 물건으로 그린다 — 손에 든 휴대폰(단톡방),
-// 게시판의 종이(공고와 결과), 방문의 쪽지, 냉장고 문의 포스트잇, 지원서의 고향 칸, 그리고 속말. 사진 위, 자막과 판 아래의 층 하나(.story-layer)에 놓고 다음 장면으로 가면 걷는다.
+// 2화부터 5화까지의 화면 글(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play, 261219-LIFE-seoul-drama-ep4-5-play). 이야기 속에 놓인 물건으로 그린다 —
+// 손에 든 휴대폰(단톡방, 1:1 문자, 걸려 온 전화, 그날 밤의 방), 게시판의 종이(공고와 결과), 방문의 쪽지, 냉장고 문의 포스트잇, 대본 한 쪽, 지원서의 고향 칸, 그리고 속말.
+// 사진 위, 자막과 판 아래의 층 하나(.story-layer)에 놓고 다음 장면으로 가면 걷는다.
 // 글은 늘 텍스트 노드로 넣는다(h). 차례와 시계는 screen.mjs가 정한다.
 
 /** 글을 낱말마다 묶는다: 줄은 빈칸에서만 바뀌고 「」 뒤의 조사만 아랫줄로 떨어지지 않는다. 글 자체는 그대로다. */
@@ -45,7 +46,7 @@ export function createShots({ h, anim, stage }) {
 export function createLayer({ h, anim, app, before, lang: langNow, home, words }) {
   const layer = h('div', { class: 'story-layer' });
   app.insertBefore(layer, before);
-  let phone = null, board = null;
+  let phone = null, board = null, page = null;   // page: 지금 놓인 대본 한 쪽
   // 뜻은 학습자의 언어로, 없으면 영어로(1화 meaningOf와 같은 규칙).
   const gloss = (line, cls) => {
     const mn = home() === 'mn' && line.meaningMn, text = mn || line.meaning;
@@ -53,7 +54,8 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
   };
   const rise = (el, y = 14) => anim(el, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, fill: 'backwards' });
   function clear() {
-    phone = null; board = null;
+    if (phone?.clock) clearInterval(phone.clock);
+    phone = null; board = null; page = null;
     layer.replaceChildren();
     delete layer.dataset.view;
   }
@@ -87,8 +89,8 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
 
   /* ── 냉장고 문(3화) ── */
   // 문에 붙은 글 한 장과 포스트잇들. 지문이 지나가는 동안은 걷고 사진을 보이지만, 붙은 것은 장면이 끝날 때까지 기억한다. 다음 날 아침에 열어도 어젯밤 쪽지가 그대로 있다.
-  let pinned = null;
-  const newScene = () => { pinned = null; };
+  let pinned = null, script = null;
+  const newScene = () => { pinned = null; script = null; };
   // 쪽지의 글. wrong이 있으면 그 한 글자에만 빨간 볼펜 자국을 긋는다. 낱말을 묶는 것은 byWord와 같다.
   function written(text, wrong) {
     let left = wrong;
@@ -141,8 +143,8 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     const mine = message.from === 'me';
     const row = h('div', { class: `say ${mine ? 'mine' : 'theirs'}`, data: { from: message.from } });
     const last = phone.list.lastElementChild;
-    // 같은 사람이 이어 보낸 말에는 이름을 되풀이하지 않는다.
-    if (!mine && last?.dataset.from !== message.from) row.append(h('p', { class: 'name' }, nameOf(speakers[message.from])));
+    // 같은 사람이 이어 보낸 말에는 이름을 되풀이하지 않는다. 1:1 문자는 위에 보낸 사람이 있으므로 이름을 달지 않는다.
+    if (!mine && phone.item.kind !== 'dm' && last?.dataset.from !== message.from) row.append(h('p', { class: 'name' }, nameOf(speakers[message.from])));
     // 말에 붙은 사진(3화의 연습실 거울). 아직 없거나(null) 받지 못하면 말만 있다. 무엇이 찍혔는지는 바로 아래 말이 알려 준다.
     if (message.photo) {
       const img = h('img', { class: 'photo', src: message.photo, alt: '', decoding: 'async' });
@@ -157,9 +159,11 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
   const bottom = () => { const el = phone?.scroll ?? board?.el; if (el) el.scrollTop = el.scrollHeight; };
   // 말이 다 온 뒤 아래에 단추가 나오면 말을 놓는 자리가 줄어든다. 그때도 마지막 말이 보이게 다시 맨 아래로 민다.
   const keep = window.ResizeObserver ? new ResizeObserver(bottom) : null;
+  // 방(5화)에서는 말이 붙은 바로 뒤에 내 차례 판이 같은 그림 안에서 걷혔다 다시 선다. 크기 감시는 그 사이의 모습을 보지 못하므로 두 그림 뒤에 한 번 더 민다.
+  const settle = () => { bottom(); requestAnimationFrame(() => requestAnimationFrame(bottom)); };
   // 방을 연다. 앞 말과 같은 방이면 그대로 이어 쌓고, 다른 방이면 화면만 바뀐다(휴대폰은 손에 그대로 있다).
   function room(item) {
-    const key = item.room.ko;
+    const key = `chat:${item.room.ko}`;
     if (phone?.key === key) return;
     const lang = langNow();
     const title = h('p', { class: 'room' }, h('b', { lang: 'ko' }, item.room.ko), lang === 'ko' ? null : h('span', { lang }, item.room[lang]));
@@ -168,16 +172,22 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     keep?.disconnect(); keep?.observe(scroll);
     const face = [h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', {}, '9:12'), h('i')),
       h('div', { class: 'head' }, icon('M14.5 5.5 8 12l6.5 6.5'), title), scroll];
+    hold(key, 'chat', item, face, { list, scroll, title, dm: item.kind === 'dm' });
+  }
+  // 휴대폰 화면을 바꾼다. 손에 든 휴대폰이 있으면 화면만 바꾸고, 없으면 꺼내 든다. view는 chat, call, room 가운데 하나다.
+  function hold(key, view, item, face, parts) {
     if (phone) {
       phone.glass.replaceChildren(...face);
+      phone.glass.className = `glass ${view}`;
       anim(phone.glass, [{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
-      Object.assign(phone, { key, item, list, scroll, title });
+      clearInterval(phone.clock);
+      Object.assign(phone, { key, view, item, clock: null, ...parts });
       return;
     }
-    const glass = h('div', { class: 'glass' }, face);
+    const glass = h('div', { class: `glass ${view}` }, face);
     const body = h('div', { class: 'phone' }, glass);
     put('phone', body);
-    phone = { key, item, body, glass, list, scroll, title };
+    phone = { key, view, item, body, glass, clock: null, ...parts };
     anim(body, [{ opacity: 0, transform: 'translateY(60px)' }, { opacity: 1, transform: 'none' }], { duration: 520, fill: 'backwards' });
   }
   // 말이 하나씩 도착한다. 화면을 누르거나 자판을 치면(hurry) 남은 말이 바로 다 온다. 처음 말은 방이 열리자마자 있다.
@@ -217,11 +227,146 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
   // 휴대폰을 엎어 둔다.
   function lower() {
     if (!phone) return;
-    const body = phone.body; phone = null;
+    const body = phone.body; clearInterval(phone.clock); phone = null;
     const a = anim(body, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(120px)' }], { duration: 420 });
     const gone = () => { if (body.isConnected) clear(); };
     if (a) a.onfinish = gone; else gone();
   }
+  /* ── 걸려 온 전화(4화) ── */
+  // 엄마의 우리말 통화: 이름과 흐르는 통화 시간, 그리고 화면 언어로 옮긴 한 덩이 글. 얼굴 없이 손과 찻잔 사진 위에 든다.
+  // 통화가 이어지는 동안(전화 너머 한국어 한 줄까지) 화면이 그대로 있다.
+  const clockOf = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  function call(item) {
+    const lang = langNow(), time = h('p', { class: 'time' }, clockOf(0));
+    const name = h('p', { class: 'caller' }, item.caller[lang] ?? item.caller.ko);
+    const talk = h('div', { class: 'talk', lang }, item.lines.map((l) => h('p', {}, l[lang] ?? l.en)));
+    const face = [h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', {}, '8:40'), h('i')),
+      h('div', { class: 'who', role: 'group', 'aria-label': words().call }, name, time), h('div', { class: 'scroll', tabindex: '0' }, talk)];
+    hold(`call:${item.id}`, 'call', item, face, { name, time, talk, scroll: face[2] });
+    const began = Date.now();
+    phone.clock = setInterval(() => { if (time.isConnected) time.textContent = clockOf(Math.floor((Date.now() - began) / 1000)); }, 1000);
+    rise(talk, 8);
+  }
+
+  /* ── 대본 한 쪽(4화, 5화) ── */
+  // 대본 원문 줄, 연필로 그은 줄, 고친 줄, 여백의 연필 글. 같은 장면에서 이어 오는 대본 줄은 같은 쪽에 쌓는다.
+  // 그은 줄이 앞서 놓인 원문과 글이 같으면 새 줄을 더하지 않고 그 줄에 연필을 긋는다. 연필 자국은 이야기 속 자국이라 그 줄에만 있다.
+  function scriptLine(line) {
+    const el = h('div', { class: `sline ${line.role}` }, line.role === 'revised' ? h('p', { class: 'rev' }, words().revised) : null,
+      h('p', { class: 'ko', lang: 'ko' }, line.role === 'struck' ? h('span', { class: 'pencil' }, byWord(h, line.text), h('span', { class: 'stroke', 'aria-hidden': 'true' })) : byWord(h, line.text)), gloss(line, 'gloss'));
+    el.dataset.text = line.text;
+    return el;
+  }
+  const marginNote = (note, speakers) => h('div', { class: 'margin' }, h('p', { class: 'by' }, nameOf(speakers[note.by] ?? { name: { ko: note.by } })), h('p', { class: 'ko', lang: 'ko' }, byWord(h, note.text)), gloss(note, 'gloss'));
+  function scriptPage(item, speakers) {
+    script ??= { lines: [], margin: [] };
+    if (!page) {
+      const body = h('div', { class: 'body' }, script.lines.map(scriptLine)), notes = h('div', { class: 'notes' }, script.margin.map((n) => marginNote(n, speakers)));
+      const el = put('script', h('article', { class: 'paper script', tabindex: '0', role: 'region', 'aria-label': words().script }, h('p', { class: 'head' }, words().script), body, notes));
+      page = { el, body, notes };
+      rise(el);
+    }
+    let delay = 0;
+    const strike = (el, at) => anim(el.querySelector('.stroke'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 420, delay: at, fill: 'backwards' });
+    for (const line of item.lines ?? []) {
+      // 강의가 쪽 전체를 다시 보내도(앞 쪽의 줄을 되풀이해도) 같은 글의 줄은 한 번만 놓는다. 원문 줄을 긋는 것만 그 자리에서 바꾼다.
+      const same = [...page.body.querySelectorAll('.sline')].find((el) => el.dataset.text === line.text);
+      if (same && line.role === 'struck' && same.classList.contains('line')) {
+        const at = script.lines.findIndex((l) => l.role === 'line' && l.text === line.text);
+        if (at >= 0) script.lines[at] = line;
+        const next = scriptLine(line);
+        same.replaceWith(next);
+        strike(next, 240);
+        delay = 700;
+        continue;
+      }
+      if (same) continue;
+      script.lines.push(line);
+      const el = scriptLine(line);
+      page.body.append(el);
+      anim(el, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay, fill: 'backwards' });
+      if (line.role === 'struck') strike(el, delay + 420);
+      delay += line.role === 'struck' ? 700 : 260;
+    }
+    for (const note of item.margin ?? []) {
+      if (script.margin.some((n) => n.text === note.text && n.by === note.by)) continue;
+      script.margin.push(note);
+      const el = marginNote(note, speakers);
+      page.notes.append(el);
+      anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay, fill: 'backwards' });
+      delay += 260;
+    }
+    page.el.scrollTop = page.el.scrollHeight;
+  }
+
+  /* ── 그날 밤의 방(5화) ── */
+  // 메신저 방 하나: 위에 방 이름과 인원, 아래로 초대 알림, 공지, 대본 카드, 멤버 말풍선(얼굴과 이름), 내 말풍선. 단톡방과 같은 휴대폰 겉이다.
+  // members는 강의의 lesson.members[팀](자리마다 { name:T, face }), names는 방 이름(T)이다.
+  let roomMembers = null;
+  const seatName = (seat) => { const m = roomMembers?.[seat]; return [h('b', { lang: 'ko' }, m?.name?.ko ?? seat), langNow() === 'ko' || !m?.name?.[langNow()] ? null : h('span', { lang: langNow() }, m.name[langNow()])]; };
+  function chatRoom(item, members) {
+    roomMembers = members;
+    if (phone?.view === 'room') return;
+    const lang = langNow(), count = h('span', { class: 'count', 'aria-label': words().members(item.members?.from ?? 5) }, String(item.members?.from ?? 5));
+    const title = h('p', { class: 'room' }, h('b', { lang: 'ko' }, item.roomName.ko, count), lang === 'ko' ? null : h('span', { lang }, item.roomName[lang]));
+    const list = h('div', { class: 'says', role: 'log', 'aria-label': item.roomName[lang] ?? item.roomName.ko });
+    const scroll = h('div', { class: 'scroll', tabindex: '0' }, list);
+    keep?.disconnect(); keep?.observe(scroll);
+    const face = [h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', {}, '22:47'), h('i')), h('div', { class: 'head' }, icon('M14.5 5.5 8 12l6.5 6.5'), title), scroll];
+    hold('room', 'room', item, face, { list, scroll, title, count, names: item.roomName });
+  }
+  // 멤버의 줄 하나. 같은 멤버가 이어 보내면 얼굴과 이름을 되풀이하지 않는다.
+  function memberRow(seat, content) {
+    const last = phone.list.lastElementChild, first = last?.dataset.from !== seat;
+    const m = roomMembers?.[seat];
+    // 얼굴 사진이 아직 없거나 받지 못하면 메신저의 기본 얼굴처럼 이름 첫 글자를 둔다(pilot.css의 빈칸 .blank와 이름이 겹치지 않게 empty다)
+    const empty = () => h('span', { class: 'face empty', 'aria-hidden': 'true' }, [...(m?.name?.ko ?? '')][0] ?? '');
+    const avatar = first && m?.face ? h('img', { class: 'face', src: m.face, alt: '', decoding: 'async' }) : empty();
+    if (avatar.tagName === 'IMG') avatar.addEventListener('error', () => avatar.replaceWith(empty()), { once: true });
+    return h('div', { class: `say theirs member${first ? '' : ' cont'}`, data: { from: seat } }, first ? avatar : h('span', { class: 'face gap', 'aria-hidden': 'true' }),
+      h('div', { class: 'col' }, first ? h('p', { class: 'name' }, seatName(seat)) : null, content));
+  }
+  function roomMessage(m) {
+    let row;
+    if (m.kind === 'invite') row = h('p', { class: 'sys', data: { from: 'sys' } }, h('span', { lang: 'ko' }, m.text), gloss(m, 'gloss'));
+    else if (m.kind === 'notice') row = memberRow(m.from, h('div', { class: 'notice-card' }, h('p', { class: 'cap' }, words().roomNotice), h('p', { class: 'title', lang: 'ko' }, m.title.ko),
+      h('p', { class: 'ko', lang: 'ko' }, m.text), gloss(m, 'gloss')));
+    else if (m.kind === 'card') row = memberRow(m.from, h('div', { class: 'doc-card' }, h('div', { class: 'cover' }, h('p', { class: 'title', lang: 'ko' }, m.title.ko)),
+      h('div', { class: 'meta' }, h('p', { class: 'ko', lang: 'ko' }, m.text), gloss(m, 'gloss'))));
+    else row = memberRow(m.from, h('div', { class: 'bubble' }, h('p', { class: 'ko', lang: 'ko' }, m.text), gloss(m, 'gloss')));
+    return row;
+  }
+  // 방에 말 하나가 도착한다. 처음 말은 방이 열리자마자 있고, 다음 말은 읽을 틈을 두고 온다(hurry면 바로).
+  async function roomSay(item, { wait, hurried }) {
+    if (!hurried() && phone.list.children.length) await wait(Math.min(1500, 620 + [...item.message.text].length * 24));
+    if (phone?.view !== 'room') return;
+    const row = roomMessage(item.message);
+    phone.list.append(row);
+    if (!hurried()) rise(row, 8);
+    settle();
+    // 초대 알림이 붙으면 인원 표시가 하나 는다. 작고 조용하게.
+    if (item.members && phone.count) {
+      if (!hurried()) await wait(700);
+      if (!phone?.count?.isConnected) return;
+      phone.count.textContent = String(item.members.to);
+      phone.count.setAttribute('aria-label', words().members(item.members.to));
+      anim(phone.count, [{ opacity: 0 }, { opacity: 1 }], { duration: 320 });
+    }
+  }
+  // 내가 보낸 답(말한 뒤)과 멤버의 되묻기(글 말풍선).
+  function roomMine(line) {
+    if (phone?.view !== 'room') return;
+    const row = h('div', { class: 'say mine', data: { from: 'me' } }, h('div', { class: 'bubble' }, h('p', { class: 'ko', lang: 'ko' }, line.text), gloss(line, 'gloss')));
+    phone.list.append(row); rise(row, 8); settle();
+  }
+  // 방이 떠 있지 않으면 붙이지 않고 false를 돌려준다.
+  function roomAsk(seat, text) {
+    if (phone?.view !== 'room') return false;
+    const row = memberRow(seat, h('div', { class: 'bubble' }, h('p', { class: 'ko', lang: 'ko' }, text)));
+    phone.list.append(row); rise(row, 8); settle();
+    return true;
+  }
+
   // 화면 언어를 바꾸면 이름표와 안내만 그 언어로 바꾼다(대사와 뜻은 그대로).
   function relabel(speakers) {
     const lang = langNow();
@@ -231,10 +376,32 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     if (view === 'postit') layer.firstElementChild.setAttribute('aria-label', words().postit);
     if (view === 'fridge') layer.firstElementChild.setAttribute('aria-label', words().fridge);
     if (view === 'form' && formLabel) layer.querySelector('.form-line .cell')?.replaceChildren(...cellOf(formLabel, lang));
+    if (view === 'script' && page) {
+      page.el.setAttribute('aria-label', words().script);
+      page.el.querySelector('.head').textContent = words().script;
+      page.body.querySelectorAll('.rev').forEach((el) => { el.textContent = words().revised; });
+      page.notes.querySelectorAll('.margin').forEach((el, i) => el.querySelector('.by').replaceChildren(...nameOf(speakers[script.margin[i].by] ?? { name: { ko: script.margin[i].by } }).filter(Boolean)));
+    }
     if (!phone) return;
+    if (phone.view === 'call') {
+      phone.name.textContent = phone.item.caller[lang] ?? phone.item.caller.ko;
+      phone.talk.lang = lang;
+      phone.talk.replaceChildren(...phone.item.lines.map((l) => h('p', {}, l[lang] ?? l.en)));
+      phone.glass.querySelector('.who').setAttribute('aria-label', words().call);
+      return;
+    }
+    if (phone.view === 'room') {
+      phone.title.replaceChildren(h('b', { lang: 'ko' }, phone.names.ko, phone.count), ...(lang === 'ko' ? [] : [h('span', { lang }, phone.names[lang])]));
+      phone.count.setAttribute('aria-label', words().members(Number(phone.count.textContent)));
+      phone.list.setAttribute('aria-label', phone.names[lang] ?? phone.names.ko);
+      phone.list.querySelectorAll('.notice-card .cap').forEach((el) => { el.textContent = words().roomNotice; });
+      for (const row of phone.list.querySelectorAll('.say.member')) row.querySelector('.name')?.replaceChildren(...seatName(row.dataset.from).filter(Boolean));
+      return;
+    }
     phone.title.replaceChildren(h('b', { lang: 'ko' }, phone.item.room.ko), ...(lang === 'ko' ? [] : [h('span', { lang }, phone.item.room[lang])]));
     phone.list.setAttribute('aria-label', phone.item.room[lang] ?? phone.item.room.ko);
     for (const row of phone.list.querySelectorAll('.say.theirs')) row.querySelector('.name')?.replaceChildren(...nameOf(speakers[row.dataset.from]).filter(Boolean));
   }
-  return Object.freeze({ el: layer, clear, newScene, notice, result, postit, form, fridge, chat, unread, erase, lower, relabel, get phone() { return !!phone; }, get board() { return !!board; } });
+  return Object.freeze({ el: layer, clear, newScene, notice, result, postit, form, fridge, chat, unread, erase, lower, relabel, call, script: scriptPage, room: chatRoom, roomSay, roomMine, roomAsk,
+    get phone() { return !!phone; }, get phoneView() { return phone?.view ?? null; }, get board() { return !!board; }, get page() { return !!page; } });
 }

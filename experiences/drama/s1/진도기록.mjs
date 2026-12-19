@@ -30,7 +30,7 @@
 //   call          '언니'|'누나'|'선배'      지금 있는 칸. 지원서를 낸 뒤(team이 생긴 뒤)에는 부스부르는말이 거절한다.
 //   team          'rivet'|'noctin'          2화 지원서를 낼 때 한 번(팀정하기.mjs).
 //   addr          '언니'|'형'|'선배'         손위 셋을 부르는 말. 지원서를 낼 때 call에서 셈해 함께 적는다. 낸 뒤에는 team과 addr가 정본이고, 부스고정도 addr에서 낸다.
-//   auditionDoor  'idol'|'actor'             1급(①)에 처음 붙을 때 그 회차의 판(아이돌 → idol, 배우 → actor).
+//   auditionDoor  'idol'|'actor'             1급(①)에 처음 붙을 때 그 회차의 판(아이돌 → idol, 배우 → actor). 1급 합격 없이 5화에 붙으면 합격이 첫판으로 함께 적는다.
 //   door          'idol'|'actor'             5화 최종 심사 합격 때의 꿈. 적힌 뒤로 꿈 바꾸기가 닫힌다.
 //   memberColor   'coral'|'lemon'|'lime'     아이돌 문만, 방 첫 대화를 마친 뒤 한 번(인물표.mjs 고를멤버색의 id).
 //   epOpen        { s1e02 … s1e08: 때 }       화를 처음 연 때. 「화를 처음 연 사건」을 한 번만 내는 표시다.
@@ -97,8 +97,10 @@ export const 오디션자리 = Object.freeze({
 
 const 앞화 = Object.freeze({ s1e03: 's1e02', s1e04: 's1e03', s1e05: 's1e04', s1e06: 's1e05', s1e07: 's1e06', s1e08: 's1e07', after8: 's1e08' });
 // 3화는 1급 응시 기록 없이 2화를 마치면 열린다. 12-13 한국어앱 체계 설계가 화 사이의 급 잠금을 걷기로 했고,
-// 장 261217-LIFE-seoul-drama-ep3-play 「정해진 결정과 어긋나는 곳」 1번이 그 첫 자리로 s1e03의 '1급'만 뺐다. 5화 뒤의 잠금과 오디션자리 값은 그대로다.
-const 사이자리 = Object.freeze({ s1e05: '2급', s1e07: '3급', after8: '4급' });
+// 장 261217-LIFE-seoul-drama-ep3-play 「정해진 결정과 어긋나는 곳」 1번이 그 첫 자리로 s1e03의 '1급'만 뺐다.
+// 5화도 2급 응시 기록 없이 4화를 마치면 열린다(장 261219-LIFE-seoul-drama-ep4-5-play 「정해진 결정과 어긋나는 곳」 1번, 같은 12-13 결정).
+// 6화 뒤의 잠금(s1e07의 3급, after8의 4급)과 오디션자리 값은 그대로다.
+const 사이자리 = Object.freeze({ s1e07: '3급', after8: '4급' });
 const 문판 = Object.freeze({ idol: '아이돌', actor: '배우' });
 const 판문 = Object.freeze({ 아이돌: 'idol', 배우: 'actor' });
 const 문들 = Object.freeze(['idol', 'actor']);
@@ -381,6 +383,7 @@ export function 자리에서열것(기록, 자리, { 다시하는길 = false } =
 /**
  * 5화 합격 전화의 다리 한 줄(설계 3-8, 계약 7): ①을 본 판(auditionDoor)과 합격 때 꿈이 다르면 그 방향. 'idol'로 바꿨으면 '아이돌로', 'actor'로 바꿨으면 '배우로'.
  * door를 적기 전에는 지금 꿈과 견주므로, 전화가 합격을 적기 전에 물어도 적은 뒤에 물어도 같은 답이다. ①에 붙기 전이면 null.
+ * 1급 합격 없이 합격이 첫판으로 auditionDoor를 적었으면 그 첫판과 견준다(합격 뒤에 묻는다).
  */
 export function 합격다리(기록) {
   const s = 상태(기록);
@@ -603,15 +606,23 @@ export function 화마침(기록, 화, { 때 } = {}) {
   return 됨(기록, { epDone: { [화]: 때 } });
 }
 
-/** 5화 최종 심사 합격: 그때의 꿈을 door로 한 번 적는다(꿈 바꾸기가 닫힌다). 다리 한 줄은 합격다리로 묻는다. */
-export function 합격(기록) {
+/**
+ * 5화 최종 심사 합격: 그때의 꿈을 door로 한 번 적는다(꿈 바꾸기가 닫힌다). 다리 한 줄은 합격다리로 묻는다.
+ * 첫판('idol'|'actor')은 첫 오디션을 본 꿈이다. 1급 합격 기록(auditionDoor)이 없으면 auditionDoor를 첫판으로, door를 지금 꿈으로 한 번에 적어
+ * 불변식(door가 있으면 auditionDoor도 있다)을 지킨다(장 261219-LIFE-seoul-drama-ep4-5-play 「정해진 결정과 어긋나는 곳」 2번). 1급 응시 기록은 지어 적지 않는다.
+ * 첫판은 부르는 쪽이 정한다(2화 첫 오디션의 꿈 firstAudition.dream, 그것이 없으면 지금 꿈). 이 모듈은 그 칸을 읽지 않는다.
+ * 1급 합격 기록이 있으면 첫판을 보지 않고 지금처럼 그것을 쓴다. 1급 기록도 첫판도 없으면 「일급없음」이다.
+ */
+export function 합격(기록, { 첫판 = null } = {}) {
+  if (첫판 !== null && !문들.includes(첫판)) throw new TypeError(`첫판은 idol, actor 가운데 하나다: ${첫판}`);
   const s = 상태(기록);
   const r = 열림셈(s, 's1e05');
   if (!r.ok) return r;
   if (s.door) return 됨(기록);
   if (!s.team) return 거절('지원서없음', '지원서를 낸 기록이 없어요.');
-  if (!s.auditionDoor) return 거절('일급없음', '1급 오디션을 붙은 기록이 없어요.');
-  return 됨(기록, { door: 지금꿈(s) });
+  if (s.auditionDoor) return 됨(기록, { door: 지금꿈(s) });
+  if (첫판 === null) return 거절('일급없음', '1급 오디션을 붙은 기록도 첫 오디션의 꿈도 없어요.');
+  return 됨(기록, { auditionDoor: 첫판, door: 지금꿈(s) });
 }
 
 /**
@@ -686,6 +697,36 @@ export function 방장면마침(기록, 촬영일, { 모범대사, 때 } = {}) {
   if (적힘(표시)) return 됨(기록, 바뀐것, 사건);
   if (!새줄.length) return 됨(기록, { ...바뀐것, roomScenes: { [장면.id]: 세운줄[0].때 } });
   return 됨(기록, { ...바뀐것, roomScenes: { [장면.id]: 때 } }, 사건);
+}
+
+/**
+ * 5화 방 초대와 방 첫 대화의 때를 부르는 쪽이 정한 처음 때로 맞춘다: 두 기기가 따로 적어 갈린 기록에서 이른 때가 남게 저장 통로가 쓴다(season1-host.mjs의 joinBack).
+ * 이미 적힌 칸만 바꾸고 없는 칸은 채우지 않는다. 방 첫 대화의 때를 옮기면 그때 적은 방 줄의 때도 함께 옮긴다. 사건은 내지 않는다.
+ */
+export function 처음합류때맞추기(기록, { 방초대 = null, 방첫대화 = null } = {}) {
+  for (const 때 of [방초대, 방첫대화]) if (때 !== null) 때확인(때);
+  const s = 상태(기록), 표시 = s.roomScenes[방장면.오화], patch = {};
+  if (방초대 !== null && 적힘(s.roomInvite) && s.roomInvite !== 방초대) patch.roomInvite = 방초대;
+  if (방첫대화 !== null && 적힘(표시) && 표시 !== 방첫대화) {
+    patch.roomScenes = { [방장면.오화]: 방첫대화 };
+    patch.room = 원목록(원(기록).room).map(e => (방줄읽기(e)?.쪽 === 이장쪽 && e.때 === 표시 ? { ...e, 때: 방첫대화 } : e));
+  }
+  return 됨(기록, patch);
+}
+
+/**
+ * 5화를 마치지 않은 기록에서 합류(문, 첫 문, 방 초대, 방 첫 대화와 그때의 방 줄, 멤버 색)를 비운다. 두 기기가 서로 다른 꿈으로 갈린 채 다른 쪽만 5화를 마쳤을 때,
+ * 저장 통로가 그 마친 한 벌을 적기 바로 앞에 쓴다(season1-host.mjs의 joinBack). 마친 기록은 비우지 않는다. 1급 합격 기록으로 적힌 첫 문은 남긴다. 사건은 내지 않는다.
+ */
+export function 합류비우기(기록) {
+  const s = 상태(기록), 목록 = 원목록(원(기록).room), 오화줄 = e => { const 줄 = 방줄읽기(e); return 줄?.쪽 === 이장쪽 && String(줄.id).startsWith('s1e05-'); };
+  if (적힘(s.epDone.s1e05)) return 거절('이미마침', '5화를 마친 기록의 합류는 비우지 않아요.');
+  if (!s.door) return 됨(기록);
+  return 됨(기록, {
+    door: null, ...(붙은회차(s, '1급') ? {} : { auditionDoor: null }),
+    ...(적힘(s.roomInvite) ? { roomInvite: null } : {}), ...(s.memberColor ? { memberColor: null } : {}),
+    ...(적힘(s.roomScenes[방장면.오화]) ? { roomScenes: { [방장면.오화]: null } } : {}), ...(목록.some(오화줄) ? { room: 목록.filter(e => !오화줄(e)) } : {}),
+  });
 }
 
 /** 아이돌 문의 멤버 색(id). 방 첫 대화 뒤 한 번만 고르고, 고른 뒤 같은 색은 그대로, 다른 색은 거절한다. 배우 문은 거절한다. */
@@ -962,7 +1003,7 @@ export function 응시끝(기록, 자리, { 회차, 때, 안낸것 = [] } = {}) 
 // ── 저장: 최신 저장값에서 셈해 저장하기 ─────────────────────────────────────
 
 const 쓰기함수들 = new Set([
-  부스부르는말, 꿈바꾸기, 지원서내기, 화열기, 처음연때당기기, 화마침, 처음마친때맞추기, 합격, 방초대열기, 방장면마침, 멤버색고르기, 촬영전마침, 줄더하기,
+  부스부르는말, 꿈바꾸기, 지원서내기, 화열기, 처음연때당기기, 화마침, 처음마친때맞추기, 합격, 방초대열기, 방장면마침, 처음합류때맞추기, 합류비우기, 멤버색고르기, 촬영전마침, 줄더하기,
   응시시작, 막이동, 도움적기, 첫시도적기, 시도빼기, 문항답적기, 응시끝,
 ]);
 /** 비교 쓰기가 판이 어긋나 거절될 때 다시 읽어 셈하는 횟수(처음 한 번 + 다시 한 번). */

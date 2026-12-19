@@ -128,7 +128,7 @@ test('「-습니다」가 있는 모범은 커피를 내는 줄과 교수님께 
 
 test('화면 글: 3화의 글도 세 언어의 열쇠가 같고, 2화의 글은 그대로이며 화 번호가 섞이지 않는다', () => {
   assert.equal(wordsOf('s1e02'), WORDS, '2화는 쓰던 글 그대로다');
-  for (const odd of ['s1e01', 's1e04', '', undefined, 'constructor', '__proto__']) assert.equal(wordsOf(odd), WORDS, String(odd));
+  for (const odd of ['s1e01', 's1e06', '', undefined, 'constructor', '__proto__']) assert.equal(wordsOf(odd), WORDS, String(odd));
   const mine = wordsOf('s1e03');
   const shape = (v) => (typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shape(x)])) : typeof v);
   assert.deepEqual(shape(mine.en), shape(mine.ko));

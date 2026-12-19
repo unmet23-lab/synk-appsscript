@@ -1,4 +1,5 @@
-// 2화와 3화 재생기를 실제 브라우저에서 눌러 보는 무대(시험 story.browser.test.mjs, story-ep03.browser.test.mjs와 캡처 shots.mjs가 함께 쓴다). 공개판에는 싣지 않는다.
+// 2화부터 5화 재생기를 실제 브라우저에서 눌러 보는 무대(시험 story.browser.test.mjs, story-ep03.browser.test.mjs, story-ep04-05.browser.test.mjs와 캡처 shots.mjs가 함께 쓴다).
+// 공개판에는 싣지 않는다.
 // 앱과 같은 꼴이다: 같은 출처 부모 창이 가짜 이야기 통로(fake-host.mjs), 말하기 통로, 학습 기록 문을 두고 재생기를 틀로 띄운다. 운영 계정이나 서버를 부르지 않는다.
 //  · 포트를 열지 않는다. 주소(https://drama.test/)로 온 요청에 저장소 파일을 그대로 낸다. 1화의 소리와 사진은 git 밖이라 공용 작업본의 것을 읽는다.
 //  · 판정은 말하기 서버와 같은 규칙(tools/lib/드라마판정.mjs)이고, 받아 적은 글만 시험이 정한다(hear). 마이크는 브라우저의 가짜 장치다.
@@ -19,12 +20,21 @@ const require = createRequire(import.meta.url);
 const chromium = [process.env.SYNK_PLAYWRIGHT, 'playwright', path.join(SHARED, 'node_modules/playwright')].filter(Boolean)
   .reduce((found, name) => { if (found) return found; try { return require(name).chromium; } catch { return null; } }, null);
 export const lessonFile = (ep = 's1e02') => JSON.parse(fs.readFileSync(path.join(ROOT, PILOT, `world-lesson-${ep}.json`), 'utf8'));
+/** 그 화의 강의 파일이 있는지(4화와 5화는 빌드 전에는 없다). */
+export const hasLesson = (ep) => fs.existsSync(path.join(ROOT, PILOT, `world-lesson-${ep}.json`));
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const pause = (ms) => new Promise((res) => { setTimeout(res, ms); });
-// 2화와 3화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
-const ORIGINALS = new Map([ep03, ep02].flatMap(({ BACKDROP, STILLS, stillFile, stillSource, storySounds }) =>
-  [...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]));
+// 2화부터 5화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
+// 4화와 5화의 강의 원천은 만드는 중일 수 있어 읽히는 것만 쓴다. 5화 방의 멤버 얼굴(F12 등)은 화면조각의 얼굴 원본이다.
+const later = [];
+for (const name of ['content-ep04.mjs', 'content-ep05.mjs']) {
+  try { later.push(await import(`../../_src/${name}`)); } catch { /* 아직 없는 원천 */ }
+}
+const sources = (mod) => { try { const { BACKDROP, STILLS, stillFile, stillSource, storySounds } = mod; return [...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]; } catch { return []; } };
+const FACE_DIR = path.join(ROOT, 'experiences/drama/s1/화면조각/얼굴');
+const ORIGINALS = new Map([...[...later].reverse(), ep03, ep02].flatMap(sources)
+  .concat(fs.existsSync(FACE_DIR) ? fs.readdirSync(FACE_DIR).filter((x) => x.endsWith('.webp')).map((x) => [x, `화면조각/얼굴/${x}`]) : []));
 // media/를 만들지 않은 검사 사본에서는 build-drama-pilot-assets.mjs에 쓰는 원본 글꼴을 읽는다.
 const FONT_SOURCES = new Map([
   ['SUIT-Variable.woff2', 'SUIT/SUIT-Variable.woff2'],
@@ -95,7 +105,9 @@ export function hands(frame) {
       orb: box === document && mic && !mic.hidden && on(orb) ? document.querySelector('#mstate').textContent : null,
       apply: apply ? { state: apply.dataset.state, can: [...apply.querySelectorAll('[data-act]')].filter((el) => on(el) && el.getAttribute('aria-disabled') !== 'true').map((el) => `${el.dataset.act}${el.dataset.arg ? `:${el.dataset.arg}` : ''}`) } : null,
       tag: document.querySelector('#epTag').dataset.tag ?? document.querySelector('#epTag').textContent, title: document.querySelector('#panel h2')?.textContent ?? '', view: document.querySelector('.story-layer')?.dataset.view ?? null,
-      wrap: !!document.querySelector('.today'), subs: document.querySelector('#subs').textContent };
+      wrap: !!document.querySelector('.today'), subs: document.querySelector('#subs').textContent,
+      // 휴대폰의 방과 표지: 단추와 자막이 같아도 방(1:1 문자)이나 표지(해 보는 30초)가 바뀌면 다른 화면이다
+      room: document.querySelector('.glass .room b')?.textContent ?? null, slate: document.querySelector('#slate:not([hidden])')?.textContent ?? null };
   });
   const click = (go) => at().locator(`[data-go="${go}"]:visible`).first().click({ timeout: 8000 });
   const act = (name, arg = null) => at().locator(`.apply-sheet [data-act="${name}"]${arg ? `[data-arg="${arg}"]` : ''}`).click({ timeout: 8000 });
@@ -120,12 +132,12 @@ export function hands(frame) {
 
 /**
  * 무대를 연다.
- * ep 's1e02'(기본) | 's1e03' · size [너비, 높이] · lang 화면 언어 · motion 움직임을 보일지(기본은 줄인다) · host createFakeHost에 줄 값, null이면 이야기 통로가 없다
+ * ep 's1e02'(기본) | 's1e03' | 's1e04' | 's1e05' · lesson 강의 파일 대신 낼 강의(시험용 강의, qa/sample-lessons.mjs) · size [너비, 높이] · lang 화면 언어 · motion 움직임을 보일지(기본은 줄인다) · host createFakeHost에 줄 값, null이면 이야기 통로가 없다
  * speaking false면 말하기 통로가 없다. { hear(줄 이름, 몇 번째) → 받아 적은 글, status: {…덮을 값}, limit: 오늘 받아 적을 수 있는 횟수 } · mic false면 마이크를 거절한다
  * atlas false면 학습 기록 문이 없다. { seen: [줄 이름…] } 전에 본 줄 · sound 'all'(강의 그대로) | 'none'(주소를 모두 비운다) | 'broken'(주소는 있는데 받지 못한다)
  * patch(강의 파일)로 강의를 고쳐 낸다 · miss { 주소의 끝: 몇 번 } 처음 몇 번은 못 받게 한다 · orb false면 구를 그리지 않는다
  */
-export async function openStage({ ep = 's1e02', size = [390, 844], lang = 'ko', home = lang, motion = false, host = {}, speaking = {}, mic = true, atlas = {}, sound = 'all', patch = null, miss = {}, orb = true, touch = size[0] < 700, scale = 1 } = {}) {
+export async function openStage({ ep = 's1e02', lesson: given = null, size = [390, 844], lang = 'ko', home = lang, motion = false, host = {}, speaking = {}, mic = true, atlas = {}, sound = 'all', patch = null, miss = {}, orb = true, touch = size[0] < 700, scale = 1 } = {}) {
   const context = await (await browser()).newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: touch, locale: { ko: 'ko-KR', en: 'en-US', mn: 'mn-MN' }[home], permissions: ['microphone'], reducedMotion: motion ? 'no-preference' : 'reduce' });
   const page = await context.newPage();
   const errors = [], missing = [], outside = [], asked = [], takes = [], lines = await speakingBank();
@@ -135,7 +147,8 @@ export async function openStage({ ep = 's1e02', size = [390, 844], lang = 'ko', 
   page.on('request', (r) => { const url = r.url(); if (!/^(?:https:\/\/drama\.test\/|data:|blob:|about:)/u.test(url)) outside.push(url); });
 
   const heard = new Map(), left = { ...miss }, remaining = () => Math.max(0, (speaking.limit ?? 30) - takes.length);
-  await page.exposeFunction('__status', () => ({ ok: true, dramaEnabled: true, dramaLimit: 30, dramaRemaining: remaining(), linesVersion: '279c34ccdf821cb8', linesVersions: ['279c34ccdf821cb8', lessonFile(ep).linesVersion], ...speaking.status }));
+  const version = (given ?? lessonFile(ep)).linesVersion;
+  await page.exposeFunction('__status', () => ({ ok: true, dramaEnabled: true, dramaLimit: 30, dramaRemaining: remaining(), linesVersion: '279c34ccdf821cb8', linesVersions: ['279c34ccdf821cb8', version], ...speaking.status }));
   await page.exposeFunction('__take', (body) => {
     if (!remaining()) return { ok: true, status: 'limit' };
     const line = lines.get(body.line_id), n = heard.get(body.line_id) ?? 0;
@@ -156,11 +169,12 @@ export async function openStage({ ep = 's1e02', size = [390, 844], lang = 'ko', 
     const gone = Object.keys(left).find((end) => rel.endsWith(end) && left[end] > 0);
     if (gone) { left[gone] -= 1; return route.fulfill({ status: 503, body: '' }); }
     if (media && sound === 'broken' && rel.endsWith('.mp3')) return route.fulfill({ status: 404, body: '' });
-    const file = [path.resolve(ROOT, rel), ...(media ? [path.resolve(SHARED, rel), original(rel)] : [])].find((p) => p && fs.existsSync(p) && fs.statSync(p).isFile());
+    const lessonAt = `${PILOT}world-lesson-${ep}.json`;
+    const file = rel === lessonAt && given ? lessonAt : [path.resolve(ROOT, rel), ...(media ? [path.resolve(SHARED, rel), original(rel)] : [])].find((p) => p && fs.existsSync(p) && fs.statSync(p).isFile());
     if (!file) { missing.push(rel); return route.fulfill({ status: 404, body: '' }); }
-    let body = fs.readFileSync(file);
+    let body = rel === lessonAt && given ? Buffer.from(JSON.stringify(given)) : fs.readFileSync(file);
     if (rel === `${PILOT}index.html`) body = Buffer.from(body.toString('utf8').replace('<html lang="ko">', '<html lang="ko" data-drama="world">'));
-    if (rel === `${PILOT}world-lesson-${ep}.json` && (patch || sound === 'none')) {
+    if (rel === lessonAt && (patch || sound === 'none')) {
       let lesson = JSON.parse(body.toString('utf8'));
       if (sound === 'none') lesson = JSON.parse(JSON.stringify(lesson, (key, v) => (key === 'audio' || key === 'modelAudio' ? null : v)));
       body = Buffer.from(JSON.stringify(patch?.(lesson) ?? lesson));
@@ -173,7 +187,8 @@ export async function openStage({ ep = 's1e02', size = [390, 844], lang = 'ko', 
     if (deny) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
     const seen = window.__seen = {};
     const look = () => {
-      for (const at of ['#subs .ko', '#subs .told', '#subs .mean', '#subs .who', '.bubble .ko', '.unread b', '.paper .ko', '.fridge .ko', '.fridge .pen', '#subs[data-call] .who', '.turn.self .cardline', '.form-line', '.cardline', '.heard-now .ko', '#panel .lead', '#panel h2', '#panel .mean', '#slate .t', '#epTag', '.said']) for (const el of document.querySelectorAll(at)) {
+      for (const at of ['#subs .ko', '#subs .told', '#subs .mean', '#subs .who', '.bubble .ko', '.unread b', '.paper .ko', '.fridge .ko', '.fridge .pen', '#subs[data-call] .who', '#subs[data-far] .who', '.turn.self .cardline', '.form-line', '.cardline', '.heard-now .ko', '#panel .lead', '#panel h2', '#panel .mean', '#slate .t', '#epTag', '.said',
+        '.glass.call .caller', '.glass.room .room b', '.glass.room .count', '.says .sys', '.notice-card .title', '.notice-card .ko', '.doc-card .title', '.say.member .name b', '.say.mine .ko', '.sline.struck .ko', '.sline.revised .ko', '#subs .thought', '#subs .goal']) for (const el of document.querySelectorAll(at)) {
         // 회차 표는 보이는 글이 화면 말이라, 시험이 견주는 영문 꼬리표(data-tag)를 모은다
         const text = (at === '#epTag' ? el.dataset.tag ?? el.textContent : el.textContent).trim().replace(/\s+/gu, ' ');
         if (text && (seen[at] ||= []).at(-1) !== text) seen[at].push(text);
@@ -217,7 +232,7 @@ export async function openStage({ ep = 's1e02', size = [390, 844], lang = 'ko', 
         el.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
         document.body.append(el);
         return new Promise((res) => { el.addEventListener('load', () => res(), { once: true }); });
-      }, { query, lang, title: ep === 's1e03' ? '3화' : '2화' });
+      }, { query, lang, title: `${Number(ep.at(-1))}화` });
       stage.frame = page.frames().find((x) => x !== page.mainFrame() && x.url().includes('index.html'));
       return stage;
     },
@@ -241,7 +256,7 @@ export async function walk(stage, { until = (now) => now.wrap, picks = [], call 
   let last = '', idle = 0;
   for (;;) {
     const now = await stage.look();
-    const key = JSON.stringify([now.gos, now.orb, now.apply, now.title, now.view, now.tag, now.subs]);
+    const key = JSON.stringify([now.gos, now.orb, now.apply, now.title, now.view, now.tag, now.subs, now.room, now.slate]);
     if (key !== last && each && (await each(now)) === 'stop') return path_;
     last = key;
     if (until(now)) return path_;
@@ -303,7 +318,9 @@ export const flaws = (stage) => stage.frame.evaluate(async () => {
     if (under) out.push(`「좋아요」가 글을 덮었다 「${under.textContent.trim().slice(0, 24)}」`);
   }
   const last = [...document.querySelectorAll('.story-layer[data-view="phone"] .bubble')].at(-1);
-  if (last && dock.height > 1 && shown(last) && last.getBoundingClientRect().bottom > dock.top - 90) out.push('휴대폰의 마지막 말이 단추 쪽 어둠에 묻혔다');
+  // 어둠의 길이(--fade)는 화면 높이에 따라 다르다. 넉넉한 화면 114px에서 90px, 짧은 화면의 방 38px에서 30px 위까지가 읽히는 자리다
+  const dark = last ? Math.min(90, parseFloat(getComputedStyle(last.closest('.story-layer')).getPropertyValue('--fade')) * .79 || 90) : 90;
+  if (last && dock.height > 1 && shown(last) && last.getBoundingClientRect().bottom > dock.top - dark) out.push('휴대폰의 마지막 말이 단추 쪽 어둠에 묻혔다');
   const note = document.querySelector('.paper.postit');
   if (note && dock.height > 1 && shown(note) && note.getBoundingClientRect().bottom > dock.top) out.push('방문 쪽지가 단추에 가렸다');
   // 냉장고 판은 안에서 밀린다. 가장 나중에 붙은 쪽지는 밀지 않아도 다 보여야 한다.

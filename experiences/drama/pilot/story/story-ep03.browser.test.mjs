@@ -341,8 +341,8 @@ describe('3화 재생기', { concurrency: 3 }, () => {
   }
 
   // 12-17: 리눅스 시험 서버의 넓은 글꼴에서 2화 3번 장면의 몽골어 이름이 320 너비에 1px 모자라 잘렸다. 3화의 몽골어 이름은 더 길다.
-  test('320 너비의 위 띠: 2화와 3화의 장면 이름이 세 언어 모두, 글꼴이 넓은 기기에서도 여유 10px을 두고 들어간다', opt, async () => {
-    for (const ep of ['s1e02', 's1e03']) for (const lang of ['ko', 'en', 'mn']) {
+  test('320 너비의 위 띠: 2화부터 5화까지 장면 이름이 세 언어 모두, 글꼴이 넓은 기기에서도 여유 10px을 두고 들어간다', opt, async () => {
+    for (const ep of ['s1e02', 's1e03', 's1e04', 's1e05']) for (const lang of ['ko', 'en', 'mn']) {
       const { lesson: one } = lessonFile(ep), { epNo, wrapTitle } = STR[lang];
       const names = [...new Set([one.title[lang], ...one.scenes.map((s) => s.title[lang]), wrapTitle])].map((name) => [epNo(Number(ep.slice(-1))), name]);
       const stage = await (await stageFor({ ep, size: [320, 640], lang })).enter();

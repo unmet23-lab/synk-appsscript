@@ -1,0 +1,1495 @@
+{
+ "version": 2,
+ "ep": "s1e04",
+ "linesVersion": "c0cdd61845f94721",
+ "lesson": {
+  "id": "s1e04",
+  "tag": "EP.04",
+  "kicker": "Episode 04",
+  "title": {
+   "ko": "아픈 날",
+   "en": "Sick day",
+   "mn": "Өвдсөн өдөр"
+  },
+  "hero": {
+   "ko": "나는 열이 끓는 날에도 3시 오디션에 가야 하는 유학생",
+   "en": "You're an international student with a fever and a 3 o'clock audition",
+   "mn": "Би халуурч байгаа өдрөө ч 3 цагийн шалгаруулалтад очих ёстой гадаад оюутан"
+  },
+  "logline": {
+   "ko": "「내일 3시」의 아침, 열이 끓어요. 병원에서 아픈 곳을 말하고, 2차 오디션에서는 짝과 연습 시간을 다시 잡아 봐요. 내 차례가 오면 대사를 소리 내어 말해 보세요.",
+   "en": "It's the morning of \"tomorrow, three o'clock,\" and you're burning up with a fever. Tell the doctor where it hurts, and at the second audition, set a new practice time with your partner. When it's your turn, say your line out loud.",
+   "mn": "«Маргааш 3 цагт» гэж товлосон өдрийн өглөө бие халуу шатаж байна. Эмнэлэгт очоод хаана өвдөж байгаагаа хэлээрэй. Хоёр дахь шалгаруулалтад очоод хамтрагчтайгаа бэлтгэлийн цагаа дахин тохироорой. Таны ээлж ирэхэд үгээ чангаар хэлээрэй."
+  },
+  "recap": {
+   "ko": "카페 첫 당번에서 「커피 나왔습니다」로 사람만 높여 말했어요. 밤에 정 실장에게서 2차 오디션 전화가 왔어요. 「자리가 났어요. 내일 3시.」",
+   "en": "On your first café shift, you said 「커피 나왔습니다」 and saved the honorifics for people. That night, Director Jung called about the second audition: \"A spot opened up. Tomorrow, three o'clock.\"",
+   "mn": "Кафед анхны ээлждээ гарахдаа «커피 나왔습니다» гэж хэлсэн. Хүндэтгэлийн үгийг зөвхөн хүнд хэрэглэсэн юм. Тэр шөнө Жон дарга хоёр дахь шалгаруулалтын талаар утсаар залгасан. «Нэг сул цаг гарлаа. Маргааш 3 цагт.»"
+  },
+  "goalLine": "s1e04-1",
+  "speakers": {
+   "mom": {
+    "name": {
+     "ko": "엄마",
+     "en": "Mom",
+     "mn": "Ээж"
+    },
+    "label": "Mom"
+   },
+   "classmate": {
+    "name": {
+     "ko": "동기",
+     "en": "Classmate",
+     "mn": "Курсийн найз"
+    },
+    "label": "Classmate"
+   },
+   "senior": {
+    "name": {
+     "ko": "태오 선배",
+     "en": "Taeo",
+     "mn": "Тэо"
+    },
+    "label": "Taeo"
+   },
+   "doctor": {
+    "name": {
+     "ko": "의사",
+     "en": "Doctor",
+     "mn": "Эмч"
+    },
+    "label": "Doctor"
+   },
+   "pharmacist": {
+    "name": {
+     "ko": "약사",
+     "en": "Pharmacist",
+     "mn": "Эм зүйч"
+    },
+    "label": "Pharmacist"
+   },
+   "jung": {
+    "name": {
+     "ko": "정 실장",
+     "en": "Director Jung",
+     "mn": "Жон дарга"
+    },
+    "label": "Director Jung"
+   },
+   "harin": {
+    "name": {
+     "ko": "하린",
+     "en": "Harin",
+     "mn": "Харин"
+    },
+    "label": "Harin"
+   },
+   "chair": {
+    "name": {
+     "ko": "회장",
+     "en": "Club president",
+     "mn": "Клубийн тэргүүн"
+    },
+    "label": "President"
+   },
+   "partner-rivet": {
+    "name": {
+     "ko": "리벳 레아",
+     "en": "Rea of RIVET",
+     "mn": "RIVET хамтлагийн Реа"
+    },
+    "label": "Rea"
+   },
+   "partner-noctin": {
+    "name": {
+     "ko": "녹틴 도하",
+     "en": "Doha of NOCTIN",
+     "mn": "NOCTIN хамтлагийн Доха"
+    },
+    "label": "Doha"
+   },
+   "visual-rivet": {
+    "name": {
+     "ko": "리벳 루이",
+     "en": "Rui of RIVET",
+     "mn": "RIVET хамтлагийн Руи"
+    },
+    "label": "Rui"
+   },
+   "visual-noctin": {
+    "name": {
+     "ko": "녹틴 카일",
+     "en": "Kyle of NOCTIN",
+     "mn": "NOCTIN хамтлагийн Кайл"
+    },
+    "label": "Kyle"
+   },
+   "maknae-rivet": {
+    "name": {
+     "ko": "리벳 보니",
+     "en": "Bonnie of RIVET",
+     "mn": "RIVET хамтлагийн Бони"
+    },
+    "label": "Bonnie"
+   },
+   "maknae-noctin": {
+    "name": {
+     "ko": "녹틴 제이든",
+     "en": "Jayden of NOCTIN",
+     "mn": "NOCTIN хамтлагийн Жэйдэн"
+    },
+    "label": "Jayden"
+   },
+   "leader-rivet": {
+    "name": {
+     "ko": "리벳 리더 카린",
+     "en": "Karin, leader of RIVET",
+     "mn": "RIVET хамтлагийн ахлагч Карин"
+    },
+    "label": "Karin"
+   },
+   "leader-noctin": {
+    "name": {
+     "ko": "녹틴 리더 태혁",
+     "en": "Taehyuk, leader of NOCTIN",
+     "mn": "NOCTIN хамтлагийн ахлагч Тэхёг"
+    },
+    "label": "Taehyuk"
+   }
+  },
+  "reasks": {
+   "doctor": [
+    {
+     "text": "네? 다시 한번 말해 줄래요?",
+     "audio": "media/ep04-doctor-03.mp3"
+    },
+    {
+     "text": "천천히 말해도 돼요. 어디가 아파요?",
+     "audio": "media/ep04-doctor-04.mp3"
+    },
+    {
+     "text": "목이 아프면 짧게 말해도 괜찮아요.",
+     "audio": "media/ep04-doctor-05.mp3"
+    }
+   ],
+   "senior": [
+    {
+     "text": "응? 응? 뭐라고요?",
+     "audio": "media/ep02-senior-05.mp3"
+    },
+    {
+     "text": "미안해요, 여기가 시끄러워서 잘 못 들었어요.",
+     "audio": "media/ep02-senior-06.mp3"
+    },
+    {
+     "text": "천천히 해도 돼요.",
+     "audio": "media/ep02-senior-07.mp3"
+    }
+   ],
+   "pharmacist": [
+    {
+     "text": "네? 한 번만 더 말해 주세요.",
+     "audio": "media/ep04-pharmacist-03.mp3"
+    },
+    {
+     "text": "죄송해요, 잘 못 들었어요.",
+     "audio": "media/ep04-pharmacist-04.mp3"
+    },
+    {
+     "text": "천천히 말씀하셔도 돼요.",
+     "audio": "media/ep04-pharmacist-05.mp3"
+    }
+   ],
+   "harin": [
+    {
+     "text": "응? 뭐라고?",
+     "audio": "media/ep02-harin-07.mp3"
+    },
+    {
+     "text": "미안, 여기 너무 시끄러워. 다시 말해 줘.",
+     "audio": "media/ep02-harin-08.mp3"
+    },
+    {
+     "text": "천천히 해. 나 안 가.",
+     "audio": "media/ep02-harin-09.mp3"
+    }
+   ],
+   "chair": [
+    {
+     "text": "…응?",
+     "audio": "media/ep03-chair-04.mp3"
+    },
+    {
+     "text": "한 번 더 말해 봐.",
+     "audio": "media/ep03-chair-05.mp3"
+    },
+    {
+     "text": "천천히 해. 만두 안 식어.",
+     "audio": "media/ep04-chair-06.mp3"
+    }
+   ]
+  },
+  "coach": {
+   "noteEnding": {
+    "text": "끝에 '요'를 붙여 봐요. 이 장면을 다시 해 볼까요?",
+    "audio": "media/coach-note-ending.mp3"
+   },
+   "noteOther": {
+    "text": "이 장면을 다시 해 볼까요?",
+    "audio": "media/coach-note.mp3"
+   },
+   "wrap": {
+    "text": "오늘은 여기까지! 수고했어요.",
+    "audio": "media/coach-wrap.mp3"
+   }
+  },
+  "scenes": [
+   {
+    "n": 1,
+    "id": "s1e04.1",
+    "title": {
+     "ko": "열",
+     "en": "Fever",
+     "mn": "Халуурал"
+    },
+    "place": {
+     "ko": "기숙사 방, 「내일 3시」의 아침",
+     "en": "Your dorm room, the morning of \"tomorrow, three o'clock\"",
+     "mn": "Дотуур байрны өрөө, «маргааш 3 цагт» гэж товлосон өдрийн өглөө"
+    },
+    "still": "media/ep04-still-01.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "fever",
+      "caption": {
+       "ko": "「자리가 났어요」 다음 날 아침. 열이 끓는다. 휴대폰이 울린다. 엄마다.",
+       "en": "The morning after \"A spot opened up.\" You're burning up with a fever. Your phone rings. It's Mom.",
+       "mn": "«Нэг сул цаг гарлаа» гэсний маргааш өглөө. Бие халуу шатаж байна. Утас дуугарлаа. Ээж байна."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "call",
+      "view": "call",
+      "still": "media/ep04-still-02.webp",
+      "caller": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "lines": [
+       {
+        "ko": "오늘 우리 반 아이들이 네 안부를 묻더라.",
+        "en": "The kids in my class asked about you today.",
+        "mn": "Өнөөдөр манай ангийн хүүхдүүд чамайг сураглаж байсан шүү."
+       },
+       {
+        "ko": "옆집에 강아지가 새로 왔어. 밤새 짖는 거 있지.",
+        "en": "The neighbors got a new puppy. It barks all night, can you believe it?",
+        "mn": "Хөршийнх шинэ гөлөгтэй болсон. Шөнөжингөө хуцаад байгаа юм."
+       },
+       {
+        "ko": "여기는 사흘째 비가 와.",
+        "en": "It's been raining here for three days.",
+        "mn": "Энд гурав дахь өдрөө бороо орж байна."
+       }
+      ]
+     },
+     {
+      "type": "actor",
+      "id": "ep04-mom-01",
+      "speaker": "mom",
+      "text": "선생님, 밥 먹었어?",
+      "meaning": "Teacher, did you eat?",
+      "meaningMn": "Багш аа, хоолоо идсэн үү?",
+      "audio": "media/ep04-mom-01.mp3",
+      "phone": true
+     },
+     {
+      "type": "self",
+      "id": "s1e04-ate",
+      "text": "응, 먹었어.",
+      "meaning": "Yeah, I ate.",
+      "meaningMn": "Тийм, идчихсэн.",
+      "audio": "media/ep04-model-01.mp3",
+      "how": {
+       "ko": "이불 속에서 목소리를 가다듬고, 아무렇지 않은 척",
+       "en": "From under the blanket, clearing your throat, as if nothing's wrong",
+       "mn": "Хөнжил дотроо хоолойгоо засаад, юу ч болоогүй юм шиг"
+      }
+     },
+     {
+      "type": "stage",
+      "id": "door",
+      "still": "media/ep04-still-03.webp",
+      "caption": {
+       "ko": "방문 앞에 죽 한 그릇과 포스트잇 한 장이 놓여 있다.",
+       "en": "Outside your door, there's a bowl of rice porridge and a sticky note.",
+       "mn": "Өрөөний хаалганы өмнө нэг аяга будааны шөл байна. Хаалган дээр нэг зурвас наасан байна."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "note-board",
+      "view": "fridge",
+      "notes": [
+       {
+        "id": "note-neighbor",
+        "from": "neighbor",
+        "text": "오늘은 쉬어요.",
+        "meaning": "Rest today.",
+        "meaningMn": "Өнөөдөр амраарай."
+       }
+      ]
+     },
+     {
+      "type": "choice",
+      "id": "reply",
+      "question": {
+       "ko": "답장에 뭐라고 쓸까요?",
+       "en": "What do you write back?",
+       "mn": "Хариуд нь юу гэж бичих вэ?"
+      },
+      "options": [
+       {
+        "id": "thanks",
+        "label": {
+         "ko": "고마워요. 잘 먹을게요.",
+         "en": "Thank you. I'll enjoy it.",
+         "mn": "Баярлалаа. Амтархан идье."
+        },
+        "items": [
+         {
+          "type": "screen",
+          "id": "reply-thanks",
+          "view": "fridge",
+          "notes": [
+           {
+            "id": "note-thanks",
+            "from": "me",
+            "text": "고마워요. 잘 먹을게요.",
+            "meaning": "Thank you. I'll enjoy it.",
+            "meaningMn": "Баярлалаа. Амтархан идье."
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "yogurt",
+        "label": {
+         "ko": "요구르트 일은 잊을게요.",
+         "en": "I'll forget about the yogurt.",
+         "mn": "Йогуртын явдлыг мартъя."
+        },
+        "items": [
+         {
+          "type": "screen",
+          "id": "reply-yogurt",
+          "view": "fridge",
+          "notes": [
+           {
+            "id": "note-yogurt",
+            "from": "me",
+            "text": "요구르트 일은 잊을게요.",
+            "meaning": "I'll forget about the yogurt.",
+            "meaningMn": "Йогуртын явдлыг мартъя."
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "chat-1",
+      "view": "chat",
+      "still": "media/ep04-still-04.webp",
+      "room": {
+       "ko": "국제학부 새내기 방",
+       "en": "International Studies freshmen",
+       "mn": "Олон улс судлалын шинэ оюутнууд"
+      },
+      "kind": "friends",
+      "messages": [
+       {
+        "from": "classmate",
+        "text": "약 먹어.",
+        "meaning": "Take your medicine.",
+        "meaningMn": "Эмээ уу."
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "chat-2",
+      "view": "chat",
+      "room": {
+       "ko": "국제학부 새내기 방",
+       "en": "International Studies freshmen",
+       "mn": "Олон улс судлалын шинэ оюутнууд"
+      },
+      "kind": "friends",
+      "messages": [
+       {
+        "from": "classmate",
+        "text": "밥 먹고 약 먹어.",
+        "meaning": "Eat first, then take your medicine.",
+        "meaningMn": "Хоолоо идээд эмээ уу."
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "dm-senior",
+      "view": "chat",
+      "room": {
+       "ko": "태오 선배",
+       "en": "Taeo",
+       "mn": "Тэо"
+      },
+      "kind": "dm",
+      "messages": [
+       {
+        "from": "senior",
+        "text": "신입생, 아프다면서요? 병원 같이 가요. 정문 앞에서 기다릴게요.",
+        "meaning": "Freshman, I heard you're sick? Let's go to the clinic together. I'll wait at the main gate.",
+        "meaningMn": "Шинэ оюутан аа, өвдчихсөн гэж үү? Эмнэлэг рүү хамт явъя. Гол хаалганы өмнө хүлээж байя."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "n": 2,
+    "id": "s1e04.2",
+    "title": {
+     "ko": "병원",
+     "en": "The clinic",
+     "mn": "Эмнэлэг"
+    },
+    "place": {
+     "ko": "학교 앞 내과와 옆 약국, 오전",
+     "en": "A clinic by the school gate and the pharmacy next door, in the morning",
+     "mn": "Сургуулийн ойролцоох дотрын эмнэлэг, хажууд нь байгаа эмийн сан, үдээс өмнө"
+    },
+    "still": "media/ep04-still-05.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "actor",
+      "id": "ep04-doctor-01",
+      "speaker": "doctor",
+      "text": "어디가 불편해서 왔어요?",
+      "meaning": "What brings you in today?",
+      "meaningMn": "Танд ямар зовуурь байна вэ?",
+      "audio": "media/ep04-doctor-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-1",
+      "text": "어젯밤부터 열이 나고 목이 아파요.",
+      "meaning": "I've had a fever since last night, and my throat hurts.",
+      "meaningMn": "Өчигдөр шөнөөс хойш халуураад, хоолой өвдөж байна.",
+      "skill": "ko.speaking.status",
+      "difficulty": 1,
+      "to": "doctor",
+      "modelAudio": "media/ep04-model-02.mp3",
+      "blanks": [
+       "열이 나고",
+       "목이 아파요"
+      ],
+      "reaskBy": "doctor",
+      "goal": true,
+      "answerSec": 11,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-doctor-02",
+      "speaker": "doctor",
+      "text": "기침도 해요?",
+      "meaning": "Are you coughing too?",
+      "meaningMn": "Бас ханиалгаж байна уу?",
+      "audio": "media/ep04-doctor-02.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-2",
+      "text": "기침은 안 하는데, 물을 삼킬 때 목이 아파요.",
+      "meaning": "I'm not coughing, but my throat hurts when I swallow water.",
+      "meaningMn": "Ханиалгахгүй байгаа, гэхдээ ус залгихад хоолой өвдөж байна.",
+      "skill": "ko.speaking.status",
+      "difficulty": 1,
+      "to": "doctor",
+      "modelAudio": "media/ep04-model-03.mp3",
+      "blanks": [
+       "안 하는데",
+       "삼킬 때"
+      ],
+      "reaskBy": "doctor",
+      "answerSec": 13,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-senior-01",
+      "speaker": "senior",
+      "text": "밥도 거의 못 먹은 것 같아요. 목소리도 이렇게 갈라지고요.",
+      "meaning": "Looks like they've barely eaten, too. And their voice is all cracked like this.",
+      "meaningMn": "Хоол ч бараг идэж чадаагүй бололтой. Хоолой нь ч ингэтлээ сөөчихсөн байна.",
+      "audio": "media/ep04-senior-01.mp3",
+      "still": "media/ep04-still-06.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-3",
+      "text": "선배, 그건 어떻게 아셨어요?",
+      "meaning": "Sunbae, how did you know that?",
+      "meaningMn": "«선배», та үүнийг яаж мэдсэн юм бэ?",
+      "skill": "ko.speaking.ask",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep04-model-04.mp3",
+      "blanks": [
+       "어떻게 아셨어요"
+      ],
+      "reaskBy": "senior",
+      "answerSec": 10,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-senior-02",
+      "speaker": "senior",
+      "text": "이런 거 많이 해 봤어요.",
+      "meaning": "I've done this kind of thing a lot.",
+      "meaningMn": "Ийм юм олон удаа хийж үзсэн.",
+      "audio": "media/ep04-senior-02.mp3",
+      "still": "media/ep04-still-07.webp"
+     },
+     {
+      "type": "stage",
+      "id": "pharmacy",
+      "still": "media/ep04-still-08.webp",
+      "caption": {
+       "ko": "약국 창구. 약사가 내미는 약 봉투에 「식후 30분」이라고 적혀 있다.",
+       "en": "At the pharmacy counter, the pharmacist hands you a bag of medicine. It says 「식후 30분」: thirty minutes after a meal.",
+       "mn": "Эмийн сангийн лангуу. Эм зүйчийн сарвайсан эмийн уутан дээр «식후 30분» (хоолны дараа 30 минут) гэж бичсэн байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-pharmacist-01",
+      "speaker": "pharmacist",
+      "text": "밥 먹고 30분 뒤에 드세요. 하루 세 번이요.",
+      "meaning": "Take it thirty minutes after a meal. Three times a day.",
+      "meaningMn": "Хоолны дараа 30 минут болоод уугаарай. Өдөрт гурван удаа.",
+      "audio": "media/ep04-pharmacist-01.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "inner-medicine",
+      "inner": {
+       "text": "약도 밥 먹었냐고 물어봐.",
+       "meaning": "Even the medicine asks if I've eaten.",
+       "meaningMn": "Эм хүртэл хоолоо идсэн үү гэж асууж байна."
+      }
+     },
+     {
+      "type": "student",
+      "id": "s1e04-4",
+      "text": "밥을 못 먹으면 어떻게 해요?",
+      "meaning": "What if I can't eat?",
+      "meaningMn": "Хоол идэж чадахгүй бол яах вэ?",
+      "skill": "ko.speaking.ask",
+      "difficulty": 1,
+      "to": "staff",
+      "modelAudio": "media/ep04-model-05.mp3",
+      "blanks": [
+       "못 먹으면",
+       "어떻게 해요"
+      ],
+      "reaskBy": "pharmacist",
+      "answerSec": 10,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-pharmacist-02",
+      "speaker": "pharmacist",
+      "text": "조금이라도 드신 다음에 약을 드세요. 빈속에 드시면 속이 쓰려요.",
+      "meaning": "Eat at least a little before you take it. On an empty stomach, it will upset your stomach.",
+      "meaningMn": "Бага ч гэсэн хоол идсэнийхээ дараа эмээ уугаарай. Өлөн дээрээ уувал ходоод хорсоно.",
+      "audio": "media/ep04-pharmacist-02.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "pen",
+      "caption": {
+       "ko": "약사가 봉투에 볼펜으로 「조금이라도!」라고 적어 준다.",
+       "en": "The pharmacist writes 「조금이라도!」 (Even just a little!) on the bag.",
+       "mn": "Эм зүйч уутан дээр балаар «조금이라도!» (Бага ч гэсэн!) гэж бичиж өглөө."
+      }
+     }
+    ]
+   },
+   {
+    "n": 3,
+    "id": "s1e04.3",
+    "title": {
+     "ko": "2차 오디션",
+     "en": "Second audition",
+     "mn": "Хоёр дахь шалгаруулалт"
+    },
+    "place": {
+     "ko": "학교 방송국 회의실의 시험 리딩 테이블, 그날 오후 3시",
+     "en": "The test-reading table in the campus broadcasting station's meeting room, 3 p.m. that day",
+     "mn": "Сургуулийн телевизийн хурлын өрөө, туршилтын уншлагын ширээ. Тэр өдрийн үдээс хойш 3 цаг"
+    },
+    "still": "media/ep04-still-09.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "reading-room",
+      "caption": {
+       "ko": "오후 3시, 시험 리딩 테이블. 마스크를 쓴 채 들어서자, 정 실장이 처음으로 고개를 든다.",
+       "en": "3 p.m., at the test-reading table. When you walk in wearing a mask, Director Jung looks up for the first time.",
+       "mn": "Үдээс хойш 3 цаг, туршилтын уншлагын ширээ. Намайг маск зүүсээр орж ирэхэд Жон дарга анх удаа толгойгоо өргөлөө."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-jung-01",
+      "speaker": "jung",
+      "text": "…커피 학생이네요. 통역 불러 드릴까요?",
+      "meaning": "…The coffee student. Shall I call an interpreter for you?",
+      "meaningMn": "…Кофе өгсөн оюутан байна шүү дээ. Орчуулагч дуудаж өгөх үү?",
+      "audio": "media/ep04-jung-01.mp3"
+     },
+     {
+      "type": "choice",
+      "id": "interpreter",
+      "question": {
+       "ko": "어떻게 할까요?",
+       "en": "What do you do?",
+       "mn": "Яах вэ?"
+      },
+      "options": [
+       {
+        "id": "own",
+        "label": {
+         "ko": "내 말로 한다",
+         "en": "Speak for yourself",
+         "mn": "Өөрөө ярина"
+        },
+        "items": [
+         {
+          "type": "actor",
+          "id": "ep04-jung-02",
+          "speaker": "jung",
+          "text": "…그래요. 그럼 시작해요.",
+          "meaning": "…All right. Then let's begin.",
+          "meaningMn": "…За. Тэгвэл эхэлье.",
+          "audio": "media/ep04-jung-02.mp3"
+         }
+        ]
+       },
+       {
+        "id": "call",
+        "label": {
+         "ko": "통역을 부른다",
+         "en": "Call the interpreter",
+         "mn": "Орчуулагч дуудна"
+        },
+        "items": [
+         {
+          "type": "actor",
+          "id": "ep04-jung-03",
+          "speaker": "jung",
+          "text": "통역, 들어와요. 남은 건 두 번이에요.",
+          "meaning": "Interpreter, come in. You have two left.",
+          "meaningMn": "Орчуулагч аа, орж ирээрэй. Танд хоёр боломж үлдлээ.",
+          "audio": "media/ep04-jung-03.mp3"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "actor",
+      "id": "ep04-jung-04",
+      "speaker": "jung",
+      "text": "2차는 시험 리딩이에요. 남은 후보는 넷, 둘씩 짝으로 연습해 와요.",
+      "meaning": "Round two is a test reading. Four candidates are left. Practice in pairs and come ready.",
+      "meaningMn": "Хоёр дахь шат бол туршилтын уншлага. Дөрвөн оролцогч үлдсэн тул хоёр хоёроороо хамтарч бэлтгэл хийгээд ирээрэй.",
+      "audio": "media/ep04-jung-04.mp3",
+      "still": "media/ep04-still-10.webp"
+     },
+     {
+      "type": "actor",
+      "id": "ep04-jung-05",
+      "speaker": "jung",
+      "text": "리딩 날 상대 줄은 저쪽에서 읽어 줄 거예요.",
+      "meaning": "On reading day, the other part will be read from over there.",
+      "meaningMn": "Уншлагын өдөр нөгөө дүрийн үгийг тэр талд суугаа хүн уншиж өгнө.",
+      "audio": "media/ep04-jung-05.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "far-end",
+      "caption": {
+       "ko": "테이블 맞은편 끝에 모자를 눌러쓴 사람이 앉아 있다. 처음 만나는 사이다.",
+       "en": "At the far end of the table sits someone with a cap pulled low. You've never met.",
+       "mn": "Ширээний эсрэг талын захад малгайгаа дарж өмссөн хүн сууж байна. Анх удаа уулзаж байгаа хүн."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-partner-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "partner-rivet",
+        "text": "처음 뵙겠습니다. 호흡은 제가 맞춰 드릴게요.",
+        "meaning": "Nice to meet you. I'll match your pace.",
+        "meaningMn": "Танилцахад таатай байна. Хэмнэлийг тань би дагаж тааруулъя.",
+        "audio": "media/ep04-partner-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "partner-noctin",
+        "text": "처음 뵙겠습니다. 호흡은 제가 맞춰 드릴게요.",
+        "meaning": "Nice to meet you. I'll match your pace.",
+        "meaningMn": "Танилцахад таатай байна. Хэмнэлийг тань би дагаж тааруулъя.",
+        "audio": "media/ep04-partner-noctin-01.mp3"
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-jung-06",
+      "speaker": "jung",
+      "text": "오늘 첫 연습은 빠져요. 그 목소리로는 무리예요. 연습 시간은 짝이랑 다시 잡아요.",
+      "meaning": "Sit out today's first practice. Not with that voice. Set a new practice time with your partner.",
+      "meaningMn": "Өнөөдрийн анхны бэлтгэлд бүү ор. Энэ хоолойгоор хэцүү. Бэлтгэлийн цагаа хамтрагчтайгаа дахин тохироорой.",
+      "audio": "media/ep04-jung-06.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "harin-in",
+      "caption": {
+       "ko": "그제야 하린이 숨을 몰아쉬며 들어와 옆에 앉는다. 대본 뒤표지에 둘의 시간표를 그린다.",
+       "en": "Only then does Harin rush in, out of breath, and sit down next to you. On the back of the script, Harin sketches out both your timetables.",
+       "mn": "Тэр үед л найз Харин маань амьсгаадсаар орж ирээд хажууд минь суулаа. Зохиолын арын хавтас дээр бид хоёрын хуваарийг зурж байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-01",
+      "speaker": "harin",
+      "text": "난 저녁엔 안 돼. 낮엔 아무 때나 괜찮아. …아마도.",
+      "meaning": "Evenings don't work for me. Any time during the day is fine. …Probably.",
+      "meaningMn": "Би оройдоо болохгүй. Өдөр бол хэзээ ч болно. …Магадгүй.",
+      "audio": "media/ep04-harin-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-a1",
+      "text": "월요일엔 병원에 가야 하고 목요일엔 시험이 있어. 그러니까 내일 하자.",
+      "meaning": "I have to go to the clinic on Monday, and I have an exam on Thursday. So let's do it tomorrow.",
+      "meaningMn": "Даваа гарагт эмнэлэгт очих ёстой, пүрэв гарагт шалгалттай. Тиймээс маргааш хийе.",
+      "skill": "ko.speaking.promise",
+      "difficulty": 2,
+      "to": "friend",
+      "modelAudio": "media/ep04-model-06.mp3",
+      "blanks": [
+       "병원에 가야 하고",
+       "내일 하자"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 18,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-02",
+      "speaker": "harin",
+      "text": "내일 세 시. 좋아. 근데 나 늦으면?",
+      "meaning": "Tomorrow, three o'clock. Okay. But what if I'm late?",
+      "meaningMn": "Маргааш гурван цаг. За. Гэхдээ би хоцорвол яах вэ?",
+      "audio": "media/ep04-harin-02.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-a2",
+      "text": "늦으면 나 혼자 먼저 연습 시작할게.",
+      "meaning": "If you're late, I'll start practicing on my own.",
+      "meaningMn": "Чи хоцорвол би ганцаараа түрүүлээд бэлтгэлээ эхэлнэ шүү.",
+      "skill": "ko.speaking.promise",
+      "difficulty": 2,
+      "to": "friend",
+      "modelAudio": "media/ep04-model-07.mp3",
+      "blanks": [
+       "늦으면",
+       "시작할게"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 11,
+      "reviewed": true
+     },
+     {
+      "type": "self",
+      "id": "s1e04-wait",
+      "text": "딱 3시 15분까지만 기다린다.",
+      "meaning": "I'm waiting until 3:15 sharp.",
+      "meaningMn": "Яг 3 цаг 15 минут хүртэл л хүлээнэ.",
+      "audio": "media/ep04-model-08.mp3",
+      "how": {
+       "ko": "손가락으로 숫자를 그려 보이며, 딱 잘라",
+       "en": "Drawing the numbers with your finger, firmly",
+       "mn": "Хуруугаараа тоо дохиж, шийдэмгий хоолойгоор"
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-03",
+      "speaker": "harin",
+      "text": "…3시 15분. 그 전엔 꼭 간다.",
+      "meaning": "…3:15. I'll be there before then, for sure.",
+      "meaningMn": "…3 цаг 15 минут. Түүнээс өмнө заавал очно.",
+      "audio": "media/ep04-harin-03.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "margin-315",
+      "caption": {
+       "ko": "하린이 내 대본 여백에 「3:15 꼭」이라고 크게 적는다.",
+       "en": "In the margin of your script, Harin writes \"3:15, for sure\" in big letters.",
+       "mn": "Найз Харин маань миний зохиолын захад «3:15 заавал» гэж томоор бичлээ."
+      }
+     }
+    ]
+   },
+   {
+    "n": 4,
+    "id": "s1e04.4",
+    "title": {
+     "ko": "밤 연습실과 3시 14분",
+     "en": "The practice room at night, and 3:14",
+     "mn": "Шөнийн бэлтгэл, 3:14"
+    },
+    "place": {
+     "ko": "학교 안 연습실, 그날 밤과 다음 날 오후",
+     "en": "A practice room on campus, that night and the next afternoon",
+     "mn": "Сургууль доторх бэлтгэлийн өрөө, тэр шөнө болон дараагийн өдрийн үдээс хойш"
+    },
+    "still": "media/ep04-still-11.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "night",
+      "caption": {
+       "ko": "밤, 학교 안 연습실 구석. 내일 맞춰 볼 짝 대본을 혼자 중얼거린다. 「익숙해지겠죠」에서 자꾸 혀가 꼬인다.",
+       "en": "Night, in a corner of a practice room on campus. You mutter through tomorrow's partner script on your own, but you keep tripping over 「익숙해지겠죠」.",
+       "mn": "Шөнө, сургууль доторх бэлтгэлийн өрөөний буланд. Маргааш хамтрагчтайгаа давтах зохиолоо ганцаараа бувтнан уншиж байна. «익숙해지겠죠» гэдэг дээр хэл минь байнга ороолдоно."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "glass",
+      "caption": {
+       "ko": "유리벽 너머 큰 방에서 팀 넷이 음악을 틀어 놓고 안무를 맞춘다. 리딩 날 상대 줄을 읽어 줄 사람도 그 안에 있다.",
+       "en": "Behind the glass wall, in the big room, a team of four is running their choreography to music. The one who'll read opposite you on reading day is with them.",
+       "mn": "Шилэн хананы цаад талын том өрөөнд дөрвөн хүнтэй баг хөгжим тавиад бүжгээ тааруулж байна. Уншлагын өдөр нөгөө дүрийн үгийг уншиж өгөх хүн ч тэдний дунд байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-visual-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "visual-rivet",
+        "text": "거기 반 박자 늦었어. 처음부터 다시.",
+        "meaning": "You were half a beat late there. From the top.",
+        "meaningMn": "Тэр хэсэгт хагас цохилтоор хоцорлоо. Эхнээс нь дахин хийе.",
+        "audio": "media/ep04-visual-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "visual-noctin",
+        "text": "거기 반 박자 늦었어. 처음부터 다시.",
+        "meaning": "You were half a beat late there. From the top.",
+        "meaningMn": "Тэр хэсэгт хагас цохилтоор хоцорлоо. Эхнээс нь дахин хийе.",
+        "audio": "media/ep04-visual-noctin-01.mp3"
+       }
+      },
+      "far": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-maknae-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "maknae-rivet",
+        "text": "아, 진짜! 한 번만 더!",
+        "meaning": "Ugh, seriously! One more time!",
+        "meaningMn": "Өө, үгүй ээ! Дахиад ганцхан удаа!",
+        "audio": "media/ep04-maknae-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "maknae-noctin",
+        "text": "아, 진짜! 한 번만 더!",
+        "meaning": "Ugh, seriously! One more time!",
+        "meaningMn": "Өө, үгүй ээ! Дахиад ганцхан удаа!",
+        "audio": "media/ep04-maknae-noctin-01.mp3"
+       }
+      },
+      "far": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-leader-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "물 마시고 하자. 다들 저녁은 먹었지?",
+        "meaning": "Drink some water first. Everyone ate dinner, right?",
+        "meaningMn": "Ус уугаад хийе. Бүгд оройн хоолоо идсэн биз дээ?",
+        "audio": "media/ep04-leader-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "물 마시고 하자. 다들 저녁은 먹었지?",
+        "meaning": "Drink some water first. Everyone ate dinner, right?",
+        "meaningMn": "Ус уугаад хийе. Бүгд оройн хоолоо идсэн биз дээ?",
+        "audio": "media/ep04-leader-noctin-01.mp3"
+       }
+      },
+      "far": true
+     },
+     {
+      "type": "stage",
+      "id": "door-peek",
+      "caption": {
+       "ko": "음악이 꺼지고 넷이 나간다. 그중 한 사람이 문간에서 고개만 들이민다.",
+       "en": "The music stops and the four of them head out. One of them pokes their head in at the door.",
+       "mn": "Хөгжим зогсож, дөрвүүлээ гарлаа. Тэдний нэг нь хаалганы цаанаас толгойгоо л цухуйлгалаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-maknae-02",
+      "byTeam": {
+       "rivet": {
+        "speaker": "maknae-rivet",
+        "text": "국제학부죠? 교양 수업에서 봤어요. 2차 꼭 붙어요!",
+        "meaning": "You're in International Studies, right? I've seen you in a general-ed class. Make sure you pass round two!",
+        "meaningMn": "Олон улс судлалынх биз дээ? Ерөнхий суурь хичээл дээр харсан. Хоёр дахь шатанд заавал тэнцээрэй!",
+        "audio": "media/ep04-maknae-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "maknae-noctin",
+        "text": "국제학부죠? 교양 수업에서 봤어요. 2차 꼭 붙어요!",
+        "meaning": "You're in International Studies, right? I've seen you in a general-ed class. Make sure you pass round two!",
+        "meaningMn": "Олон улс судлалынх биз дээ? Ерөнхий суурь хичээл дээр харсан. Хоёр дахь шатанд заавал тэнцээрэй!",
+        "audio": "media/ep04-maknae-noctin-02.mp3"
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "gone",
+      "caption": {
+       "ko": "대답할 틈도 없이 손을 흔들고 사라진다.",
+       "en": "Before you can answer, they wave and are gone.",
+       "mn": "Хариулах завдал ч өгөлгүй гараа даллаад алга болов."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "harin-sits",
+      "caption": {
+       "ko": "연습을 마치고 나가던 하린이 멈춘다. 말없이 옆에 앉아, 막힌 낱말만 한 번 천천히 소리 내 준다.",
+       "en": "On the way out from practice, Harin stops. Without a word, Harin sits down next to you and slowly says the word you're stuck on, just once.",
+       "mn": "Бэлтгэлээ дуусгаад гарч явж байсан найз Харин маань зогтуслаа. Үг дуугүй хажууд минь суугаад, гацсан үгийг минь л нэг удаа удаанаар дуудаж өглөө."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-04",
+      "speaker": "harin",
+      "text": "익쑤캐지겓쬬.",
+      "meaning": "\"Ik-ssu-kae-ji-get-jyo.\" (how \"익숙해지겠죠\" is pronounced)",
+      "meaningMn": "«익쑤캐지겓쬬.» («익숙해지겠죠» гэдгийг ингэж дуудна)",
+      "audio": "media/ep04-harin-04.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "scribble",
+      "caption": {
+       "ko": "하린이 내 대본을 끌어당겨 여백에 연필로 한참 무언가를 적는다. 그리고 다시 일어선다.",
+       "en": "Harin pulls your script over and writes something in the margin in pencil for a long while. Then Harin gets up again.",
+       "mn": "Тэр миний зохиолыг өөр лүүгээ татаж аваад, хуудасны захад харандаагаар нэлээд удаан юм бичлээ. Тэгээд буцаад бослоо."
+      }
+     },
+     {
+      "type": "student",
+      "id": "s1e04-5",
+      "text": "진짜 고마워, 하린아. 내일 봐.",
+      "meaning": "Thank you, Harin. Really. See you tomorrow.",
+      "meaningMn": "Үнэхээр баярлалаа, Харин аа. Маргааш уулзъя.",
+      "skill": "ko.speaking.thank",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep04-model-09.mp3",
+      "blanks": [
+       "고마워",
+       "내일 봐"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 10,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-05",
+      "speaker": "harin",
+      "text": "내일 늦지 마.",
+      "meaning": "Don't be late tomorrow.",
+      "meaningMn": "Маргааш битгий хоцроорой.",
+      "audio": "media/ep04-harin-05.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "script-open",
+      "caption": {
+       "ko": "하린이 나간 뒤 대본을 펴 본다.",
+       "en": "After Harin leaves, you open the script.",
+       "mn": "Найз Харин маань гарч явсны дараа би зохиолоо дэлгэж үзлээ."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "script-page",
+      "view": "script",
+      "lines": [
+       {
+        "text": "아직은 모든 게 낯설지만, 곧 익숙해지겠죠.",
+        "meaning": "Everything is still unfamiliar, but I'll get used to it soon.",
+        "meaningMn": "Одоохондоо бүх зүйл танил биш ч удахгүй дасах байх аа.",
+        "role": "line"
+       }
+      ],
+      "margin": [
+       {
+        "text": "익쑤캐지겓쬬! 여기서 두 걸음 앞으로. 조명은 왼쪽.",
+        "meaning": "\"Ik-ssu-kae-ji-get-jyo!\" Two steps forward here. The light comes from the left.",
+        "meaningMn": "«익쑤캐지겓쬬!» Эндээс хоёр алхам урагшаа. Гэрэл зүүн талаас.",
+        "by": "harin"
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "next-day",
+      "still": "media/ep04-still-12.webp",
+      "caption": {
+       "ko": "다음 날 오후 3시 14분. 하린이 문을 박차고 들어와 시계를 가리킨다.",
+       "en": "The next day, 3:14 p.m. Harin bursts through the door and points at the clock.",
+       "mn": "Маргааш нь, үдээс хойш 3 цаг 14 минут. Найз Харин маань хаалгыг савж орж ирээд цаг руу заалаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-06",
+      "speaker": "harin",
+      "text": "1분 남았다!",
+      "meaning": "One minute to spare!",
+      "meaningMn": "1 минут үлдлээ!",
+      "audio": "media/ep04-harin-06.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "in-role",
+      "caption": {
+       "ko": "하린이 숨을 고르고, 대본 속 친구 역으로 묻는다.",
+       "en": "Harin catches a breath and starts the scene, playing the friend from the script.",
+       "mn": "Найз Харин маань амьсгаагаа дараад, зохиолын найзын дүрд орж асуулаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-07",
+      "speaker": "harin",
+      "text": "서울, 어때요?",
+      "meaning": "So, how's Seoul?",
+      "meaningMn": "Сөүл ямар байна?",
+      "audio": "media/ep04-harin-07.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-a3",
+      "text": "아직은 모든 게 낯설지만, 곧 익숙해지겠죠.",
+      "meaning": "Everything is still unfamiliar, but I'll get used to it soon.",
+      "meaningMn": "Одоохондоо бүх зүйл танил биш ч удахгүй дасах байх аа.",
+      "skill": "ko.speaking.status",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep04-model-10.mp3",
+      "blanks": [
+       "낯설지만",
+       "익숙해지겠죠"
+      ],
+      "reaskBy": "harin",
+      "take": true,
+      "answerSec": 13,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-harin-08",
+      "speaker": "harin",
+      "text": "…괜찮네.",
+      "meaning": "…Not bad.",
+      "meaningMn": "…Болж байна шүү.",
+      "audio": "media/ep04-harin-08.mp3"
+     }
+    ]
+   },
+   {
+    "n": 5,
+    "id": "s1e04.5",
+    "title": {
+     "ko": "만두와 명단",
+     "en": "Dumplings and the list",
+     "mn": "Бууз ба нэрсийн жагсаалт"
+    },
+    "place": {
+     "ko": "중간고사 전날 도서관과 학교 앞 식당, 그리고 며칠 뒤",
+     "en": "The library the day before midterms, a restaurant by the school gate, and a few days later",
+     "mn": "Явцын шалгалтын өмнөх өдөр: номын сан, сургуулийн ойролцоох хоолны газар. Тэгээд хэд хоногийн дараа"
+    },
+    "still": "media/ep04-still-13.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "library",
+      "caption": {
+       "ko": "며칠 뒤, 몸이 다 나았다. 중간고사 전날 도서관.",
+       "en": "A few days later, you're all better. The library, the day before midterms.",
+       "mn": "Хэд хоногийн дараа бие бүрэн эдгэрлээ. Явцын шалгалтын өмнөх өдөр, номын сан."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-chair-01",
+      "speaker": "chair",
+      "text": "아팠다며. 밥 먹자. 내가 산다.",
+      "meaning": "Heard you were sick. Let's eat. My treat.",
+      "meaningMn": "Өвдсөн гэсэн. Хоол идье. Би дайлна.",
+      "audio": "media/ep04-chair-01.mp3"
+     },
+     {
+      "type": "actor",
+      "id": "ep04-chair-02",
+      "speaker": "chair",
+      "text": "만두도 시킬까?",
+      "meaning": "Should we order dumplings too?",
+      "meaningMn": "Бууз бас захиалах уу?",
+      "audio": "media/ep04-chair-02.mp3",
+      "still": "media/ep04-still-14.webp"
+     },
+     {
+      "type": "self",
+      "id": "s1e04-okay",
+      "text": "아, 괜찮아요!",
+      "meaning": "Oh, that's okay!",
+      "meaningMn": "Өө, зүгээр ээ!",
+      "audio": "media/ep04-model-11.mp3",
+      "how": {
+       "ko": "환하게",
+       "en": "Brightly",
+       "mn": "Нүүр дүүрэн инээмсэглэн"
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-chair-03",
+      "speaker": "chair",
+      "text": "…그래.",
+      "meaning": "…Okay.",
+      "meaningMn": "…За.",
+      "audio": "media/ep04-chair-03.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "no-dumplings",
+      "caption": {
+       "ko": "회장이 메뉴판을 덮는다. 만두 없이 먹는 내내, 눈이 옆 식탁의 만두 접시를 따라간다.",
+       "en": "The club president closes the menu. All through the meal, with no dumplings, your eyes keep drifting to the plate of dumplings at the next table.",
+       "mn": "Клубийн тэргүүн цэсээ хаалаа. Бууз захиалаагүй тул хоол идэх зуураа хажуугийн ширээний бууз руу л харж суулаа."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "next-time",
+      "still": "media/ep04-still-15.webp",
+      "caption": {
+       "ko": "다음에 만난 날, 같은 식당. 회장이 메뉴판을 펴기도 전에 묻는다.",
+       "en": "The next time you meet, at the same restaurant. Before even opening the menu, the club president asks.",
+       "mn": "Дараа уулзсан өдөр, мөнөөх хоолны газар. Клубийн тэргүүн цэсээ ч нээхээс өмнө асуулаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-chair-04",
+      "speaker": "chair",
+      "text": "만두. 먹을 거야, 말 거야.",
+      "meaning": "Dumplings. Are you eating them or not?",
+      "meaningMn": "Бууз. Идэх үү, үгүй юу?",
+      "audio": "media/ep04-chair-04.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e04-6",
+      "text": "먹을 거예요! 그날도 진짜 먹고 싶었어요.",
+      "meaning": "I'm eating them! I really wanted some that day, too.",
+      "meaningMn": "Иднэ ээ! Тэр өдөр ч гэсэн үнэхээр идмээр байсан.",
+      "skill": "ko.speaking.promise",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep04-model-12.mp3",
+      "blanks": [
+       "먹을 거예요",
+       "먹고 싶었어요"
+      ],
+      "reaskBy": "chair",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep04-chair-05",
+      "speaker": "chair",
+      "text": "…그럼 그때 말하지.",
+      "meaning": "…Then you should've said so.",
+      "meaningMn": "…Тэгвэл тэр үед хэлэхгүй яасан юм.",
+      "audio": "media/ep04-chair-05.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "two-plates",
+      "caption": {
+       "ko": "회장이 만두 두 접시를 시킨다. 웃지 않는데 웃는 것 같다.",
+       "en": "The club president orders two plates of dumplings. Not smiling, but it somehow looks like a smile.",
+       "mn": "Клубийн тэргүүн хоёр таваг бууз захиаллаа. Инээхгүй байгаа ч инээж байгаа юм шиг."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "list-walk",
+      "still": "media/ep04-still-16.webp",
+      "caption": {
+       "ko": "며칠 뒤, 명단을 보러 가는 길. 엄마와 짧게 통화한다. 다 나았다고 말하는데, 목소리 끝이 아직 갈라진다.",
+       "en": "A few days later, on the way to see the list. You have a quick call with Mom. You tell her you're all better, but your voice still cracks at the end.",
+       "mn": "Хэд хоногийн дараа нэрсийн жагсаалт харахаар явлаа. Ээжтэйгээ утсаар товчхон ярив. Бүрэн эдгэрсэн гэж хэлсэн ч хоолой минь бага зэрэг сөөнгө хэвээр байв."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "list",
+      "caption": {
+       "ko": "시험 리딩이 끝난 회의실 문 앞. 정 실장이 명단을 붙인다.",
+       "en": "Outside the meeting room, after the test reading. Director Jung puts up the list.",
+       "mn": "Туршилтын уншлага дууссан хурлын өрөөний хаалганы өмнө. Жон дарга нэрсийн жагсаалтыг нааж байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep04-jung-07",
+      "speaker": "jung",
+      "text": "최종은 둘입니다. 저 학생하고… 예비 3번.",
+      "meaning": "Two in the final. That student… and reserve number three.",
+      "meaningMn": "Эцсийн шатанд хоёр хүн үлдлээ. Тэр оюутан, бас… гурав дахь нөөц оролцогч.",
+      "audio": "media/ep04-jung-07.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "chin",
+      "caption": {
+       "ko": "하린은 눈을 피하지 않는다. 내 손의 대본을 턱으로 한 번 가리킨다.",
+       "en": "Harin doesn't look away, and points at the script in your hand with a tilt of the chin.",
+       "mn": "Найз Харин маань харцаа буруулсангүй. Миний гарт байгаа зохиол руу эрүүгээрээ нэг заалаа."
+      }
+     }
+    ]
+   },
+   {
+    "n": 6,
+    "id": "s1e04.6",
+    "title": {
+     "ko": "한 번 더",
+     "en": "One more time",
+     "mn": "Дахин нэг удаа"
+    },
+    "place": {
+     "ko": "이야기가 끝난 뒤",
+     "en": "After the story",
+     "mn": "Түүх дууссаны дараа"
+    },
+    "still": "media/ep04-still-05.webp",
+    "kind": "review",
+    "goal": "s1e04-1",
+    "candidates": [
+     {
+      "id": "s1e04-t1",
+      "prompt": {
+       "ko": "보건실에 왔어요. 선생님이 어디가 불편하냐고 물으세요. 오늘 눈을 뜬 뒤로 줄곧 지끈거리고, 조금 빙빙 도는 느낌이라고 공손하게 말해 보세요.",
+       "en": "You're at the school nurse's office, and the nurse asks what's wrong. Politely say your head has been hurting since this morning and you feel a little dizzy.",
+       "mn": "Та сургуулийн эмчийн өрөөнд ирлээ. Эмч танаас хаана өвдөж байгааг асууж байна. Өнөөдөр өглөө боссоноос хойш толгой өвдөж, бага зэрэг толгой эргэж байгаагаа эелдгээр хэлээрэй."
+      },
+      "skill": "ko.speaking.status",
+      "difficulty": 2,
+      "to": "staff",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "id": "s1e04-t2",
+      "prompt": {
+       "ko": "말을 놓은 친구가 전화로 듣더니 말소리가 왜 그렇게 쉬었냐고 물어요. 침을 삼킬 때 조금 따끔거린다고 하고, 콧물과 기침이 나는 흔한 병에 걸린 탓이라고 편하게 말해 보세요.",
+       "en": "A friend you talk casually with asks on the phone why you sound like that. Casually say your throat hurts a bit because you caught a cold.",
+       "mn": "Таны дотно найз утсаар яагаад хоолой тань өөр сонсогдож байгааг асууж байна. Ханиад хүрээд хоолой бага зэрэг өвдөж байгаагаа найзтайгаа ярьдаг шигээ хэлээрэй."
+      },
+      "skill": "ko.speaking.status",
+      "difficulty": 2,
+      "to": "friend",
+      "answerSec": 11,
+      "reviewed": true
+     },
+     {
+      "id": "s1e04-t3",
+      "prompt": {
+       "ko": "조별 과제 조원들과 다음 모임 날을 정하고 있어요. 이번 주 마지막 평일, 점심 뒤가 나는 좋다고 하고, 그날 쓸 것은 내가 들고 가겠다고 공손하게 말해 보세요.",
+       "en": "You're setting the next meeting time with your group project members. Politely say Friday afternoon works for you, and that you'll bring the materials then.",
+       "mn": "Та багийнхантайгаа дараагийн уулзалтын цагаа тохирч байна. Баасан гарагт үдээс хойш завтай гэдгээ хэлээд, тэр өдөр материалаа авчирна гэж эелдгээр хэлээрэй."
+      },
+      "skill": "ko.speaking.promise",
+      "difficulty": 2,
+      "to": "group",
+      "answerSec": 15,
+      "reviewed": true
+     },
+     {
+      "id": "s1e04-t4",
+      "prompt": {
+       "ko": "몸이 안 좋아 조별 모임에 함께하지 못했어요. 그다음 날, 조장에게 그 몫만큼 이번 모임 끝의 남은 일은 혼자 다 하겠다고 공손하게 말해 보세요.",
+       "en": "You missed a group meeting because you were sick. The next day, politely tell the group leader that, to make up for missing yesterday, you'll do all of today's wrap-up.",
+       "mn": "Та өвдсөн учраас багийн уулзалтад орж чадаагүй. Дараагийн өдөр нь багийн ахлагчдаа уулзалтад ороогүйгээ нөхөж үлдсэн бүх ажлыг ганцаараа хийнэ гэж эелдгээр хэлээрэй."
+      },
+      "skill": "ko.speaking.promise",
+      "difficulty": 2,
+      "to": "senior",
+      "answerSec": 13,
+      "reviewed": true
+     },
+     {
+      "id": "s1e04-t5",
+      "prompt": {
+       "ko": "약국에서 약을 받았어요. 이 약을 끼니 다음에 삼켜야 하는지 공손하게 물어보세요.",
+       "en": "You've just picked up some medicine at the pharmacy. Politely ask whether you have to take it after eating.",
+       "mn": "Та эмийн сангаас эм авлаа. Энэ эмийг хоолны дараа уух ёстой эсэхийг эелдгээр асуугаарай."
+      },
+      "skill": "ko.speaking.ask",
+      "difficulty": 2,
+      "to": "staff",
+      "answerSec": 10,
+      "reviewed": true
+     }
+    ]
+   }
+  ],
+  "card": {
+   "title": {
+    "ko": "「괜찮아요」의 두 얼굴",
+    "en": "The two faces of 「괜찮아요」",
+    "mn": "«괜찮아요» гэдэг үгийн хоёр тал"
+   },
+   "lines": [
+    {
+     "text": "「만두도 시킬까?」에 「괜찮아요」라고 하면 사양으로 들려요.",
+     "meaning": "If someone asks 「만두도 시킬까?」 and you answer 「괜찮아요」, it sounds like \"No, thanks.\"",
+     "meaningMn": "«만두도 시킬까?» гэж асуухад «괜찮아요» гэвэл татгалзаж байгаа мэт сонсогдоно.",
+     "to": {
+      "ko": "사양으로 들릴 때",
+      "en": "When it sounds like no",
+      "mn": "Татгалзал мэт сонсогдох үед"
+     }
+    },
+    {
+     "text": "원하면 분명하게 말해요. 「네, 좋아요!」 「먹을 거예요!」",
+     "meaning": "If you want it, say so clearly: 「네, 좋아요!」 「먹을 거예요!」",
+     "meaningMn": "Хүсэж байвал тодорхой хэлээрэй. «네, 좋아요!» «먹을 거예요!»",
+     "to": {
+      "ko": "원할 때",
+      "en": "When you want it",
+      "mn": "Хүсэж байгаа үед"
+     }
+    },
+    {
+     "text": "아픈 곳은 언제부터, 어디가, 언제 아픈지 차례로 말해요. 「어젯밤부터 열이 나고, 삼킬 때 목이 아파요.」",
+     "meaning": "When you're sick, say since when, where, and when it hurts, in that order: 「어젯밤부터 열이 나고, 삼킬 때 목이 아파요.」",
+     "meaningMn": "Өвдсөн үедээ хэзээнээс эхэлсэн, хаана, хэзээ өвддөгөө дарааллаар нь хэлээрэй. «어젯밤부터 열이 나고, 삼킬 때 목이 아파요.»",
+     "to": {
+      "ko": "아플 때",
+      "en": "When you're sick",
+      "mn": "Өвдсөн үед"
+     }
+    }
+   ]
+  },
+  "next": {
+   "title": {
+    "ko": "5화, 봄 축제",
+    "en": "Episode 5: Spring festival",
+    "mn": "5-р анги: Хаврын фестиваль"
+   },
+   "line": {
+    "ko": "최종 심사 전날 밤의 노래방, 그리고 정 실장의 물음. 「어떻게 바꾸고 싶어요?」",
+    "en": "Karaoke the night before the final round, and a question from Director Jung: \"How do you want to change it?\"",
+    "mn": "Эцсийн шалгаруулалтын өмнөх шөнө караокед очно. Тэгээд Жон дарга асууна: «Энэ хэсгийг яаж өөрчилмөөр байна вэ?»"
+   },
+   "image": null
+  },
+  "assets": {
+   "poster": "media/ep04-still-01.webp",
+   "backdrop": "media/ep04-backdrop.webp"
+  }
+ },
+ "reveals": {
+  "s1e04-t1": {
+   "text": "아침부터 머리가 아프고 좀 어지러워요.",
+   "modelAudio": "media/ep04-model-13.mp3"
+  },
+  "s1e04-t2": {
+   "text": "목이 좀 아파. 감기에 걸려서 그래.",
+   "modelAudio": "media/ep04-model-14.mp3"
+  },
+  "s1e04-t3": {
+   "text": "저는 금요일 오후가 괜찮아요. 그때 자료를 가져올게요.",
+   "modelAudio": "media/ep04-model-15.mp3"
+  },
+  "s1e04-t4": {
+   "text": "어제 빠진 만큼 오늘 정리는 제가 다 할게요.",
+   "modelAudio": "media/ep04-model-16.mp3"
+  },
+  "s1e04-t5": {
+   "text": "이 약은 밥 먹고 먹어야 해요?",
+   "modelAudio": "media/ep04-model-17.mp3"
+  }
+ }
+}
