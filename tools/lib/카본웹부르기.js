@@ -226,13 +226,13 @@ function 방뿌리기본() { return path.join(os.tmpdir(), 'synk-carbonweb'); }
  * 보냄 표시(표시파일)가 생기면 끊을 때를 「보낸뒤ms」 뒤로 늦춘다 — 생각 중인 대화의 창을 닫으면 대화가 저장되지 않아
  * 다음 번이 읽을 것이 없다(12-16 큰 묶음, [gemini 사진] 「생각 중까지 본 대화」). 보내기 전(줄 · 자리 기다림)에는 처음 제한대로 끊는다.
  */
-function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms = 기본제한ms, 알리기 = () => {}, 표시파일 = null, 보낸뒤ms = 0, 살핌ms = 5_000, 인자 = null, 곳 = '웹' }) {
+function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms = 기본제한ms, 알리기 = () => {}, 표시파일 = null, 보낸뒤ms = 0, 살핌ms = 5_000, 인자 = null, 곳 = '웹', 재검수시작 = 0 }) {
   return new Promise((resolve) => {
     // 곳 「스튜디오」면 tools/아르곤스튜디오.js(AI 스튜디오 놀이터)를 띄운다 — 같은 공용 차례 줄과 ego 자리를 쓴다
     const 도구 = 곳 === '스튜디오' ? 아르곤스튜디오경로 : 아르곤웹경로;
     const 자식 = spawn(process.execPath, 인자 || [도구, '보내기', 작업파일, '--역할', 역할], { // 인자: 시험이 가짜 아이를 띄울 때만
       cwd: path.join(__dirname, '..', '..'), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-      env: { ...process.env, SYNK_CARBON_ROUTE: '' },
+      env: { ...process.env, SYNK_CARBON_ROUTE: '', SYNK_WEB_REVIEW_RETRY_SINCE: String(재검수시작) },
     });
     let 꼬리 = '';
     const 머리 = 곳 === '스튜디오' ? '카본 스튜디오' : '카본 웹';
@@ -352,7 +352,9 @@ async function 카본웹묻기({ 지시, 글자료 = [], 첨부 = [], 스키마 
   let 못보냄 = 0, 꼬리 = '';
   while (지금() < 마감) {
     const 부른때 = 지금(), 앞오류 = 오류적음();
-    const r = await 실행({ 작업파일, 역할, 제한ms: Math.max(60_000, 마감 - 지금()), 알리기, 표시파일, 보낸뒤ms, ...(스튜디오길 ? { 곳 } : {}) });
+    // 검수 한 번에 실행기를 두 번, 실행기마다 두 번까지 보낸다. 두 번째 실행기만 이번 검수의 앞선 오류를 합산한다.
+    const 재검수시작 = 오류시간뺌 && !스튜디오길 && 못보냄 === 1 ? 시작 : 0;
+    const r = await 실행({ 작업파일, 역할, 제한ms: Math.max(60_000, 마감 - 지금()), 알리기, 표시파일, 보낸뒤ms, 재검수시작, ...(스튜디오길 ? { 곳 } : {}) });
     꼬리 = r?.꼬리 || 꼬리;
     if (웹.답있음(out)) {
       const 원문 = fs.readFileSync(out, 'utf8');

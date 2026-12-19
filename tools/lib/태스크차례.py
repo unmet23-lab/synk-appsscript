@@ -30,10 +30,16 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
     # 대기열 잠금, 순서, 표 갱신과 획득은 기존 공용 차례가 맡는다.
     # 매분 갱신하는 원래 표의 후보도 함께 바꿔 첫 줄로 되돌아가지 않게 한다.
     assigned = initial(keys, batch)
-    pick = (queue["MULTI"], assigned.copy(), keys)
+    # 브라우저를 확인하는 동안 원래 계정이 비면 그쪽부터 쓴다.
+    # 대체 계정이 목록 앞에 있다는 이유로 다른 태스크의 첫 자리를 차지하지 않는다.
+    preferred = sorted(keys, key=lambda key: key not in assigned)
+    pick = (queue["MULTI"], assigned.copy(), preferred)
 
     class TaskQueue(queue["Res"]):
         checking = None
+        # 공용 차례가 같은 번호표로 미리 확인한 연속 대기 구간을 이어 센다.
+        # 계정별 휴식, 단독 사용과 마지막 브라우저 확인은 공용 차례에서 그대로 처리한다.
+        task_precheck = True
 
         def unused(self):
             # 다른 표가 하나라도 원하면 뒤에 선 표라도 먼저 쓸 수 있게 남긴다.
@@ -59,7 +65,7 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
             return (kind, self.checking) if self.checking is not None and owner == name else (kind, current)
 
         def order(self, owner):
-            return keys if self.checking is not None and owner == name else super().order(owner)
+            return preferred if self.checking is not None and owner == name else super().order(owner)
 
         def lane_for(self, owner):
             lane = super().lane_for(owner)
@@ -68,12 +74,18 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
                     and (not lane or (elapsed < EXPAND_AT and lane.key not in assigned))):
                 # 한 건도 모든 계정 맨 앞에 서지 않는다. 확인 중 자리가 사라지면
                 # 처음 고른 줄만 남기고, 새로 가능한 자리가 생겼을 때 그 하나만 더한다.
-                allowed = set(keys) if elapsed >= EXPAND_AT else assigned | self.unused()
-                if allowed == assigned and pick[1] == assigned:
+                expanded = elapsed >= EXPAND_AT
+                allowed = set(keys) if expanded and not batch else assigned | self.unused()
+                if not expanded and allowed == assigned and pick[1] == assigned:
                     return None
-                self.checking = allowed
                 try:
+                    self.checking = allowed
                     available = super().lane_for(owner)
+                    # 2분 뒤에도 아무도 원하지 않는 빈자리를 먼저 보고, 없을 때만 기존 순서로 넓힌다.
+                    if not available and expanded and allowed != set(keys):
+                        allowed = set(keys)
+                        self.checking = allowed
+                        available = super().lane_for(owner)
                 finally:
                     self.checking = None
                 wanted = assigned.copy()

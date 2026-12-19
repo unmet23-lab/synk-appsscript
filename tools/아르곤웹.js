@@ -247,6 +247,8 @@ function 이번표식(job, mode) {
 function 페이지글(job, u, mode, 계정 = '') {
   if (job.곳 === '스튜디오') return 스튜디오페이지글(job, u, mode, 계정);
   const 표식 = 이번표식(job, mode);
+  const 번호 = job.태스크 && job.등록 && job.out ? path.basename(path.dirname(job.out)) : '';
+  const 번호확인 = /^[0-9a-f]{24}$/.test(번호) && job.prompt.includes('START-' + 번호) && job.prompt.includes('END-' + 번호);
   const JOB = {
     mode, files: job.files.map(슬래시), prompt: 표식 ? 표식붙이기(job.prompt, 표식) : job.prompt, out: 슬래시(job.out), shots: 슬래시(job.shots), u: Number(u),
     account: 계정 || job.account || '', space: job.space || 기본공간, profile: job.profile || 기본프로필,
@@ -254,6 +256,7 @@ function 페이지글(job, u, mode, 계정 = '') {
     claimed: Array.isArray(job.claimed) ? job.claimed : [], twins: 표식 ? 0 : Number(job.twins) || 0, releaseAfterMs: 풀기기다림, // 표식이 있으면 쌍둥이도 번호로 갈린다
     ...(표식 ? { 표식 } : {}),
     ...(job.태스크 ? { 태스크: true } : {}),
+    ...(번호확인 ? { 태스크번호: 번호 } : {}),
     ...(job.태스크 && job.등록 ? {
       등록: mode === '읽기' ? job.등록.filter(x => 'gemini-' + x.key === job.줄) : job.등록,
       등록위치: 슬래시(path.join(os.homedir(), 'workspace', 'mcp-sandbox', 'origin-tasks', 'family.json')),
@@ -613,6 +616,18 @@ function 빈답몸(글) {
 
 // 답 파일 글 — 페이지 스크립트 finish가 쓰는 꼴 그대로: 「# <머리> — <때>」 · 빈 줄 · 「대화: <주소>」 · (첨부가 있으면) 「올린 것: <이름들>」 · 빈 줄 · 몸.
 // 떼기(답파일몸)와 한 쌍이다 — 머리를 자리로만 떼어 파일 판정이 화면 판정과 같게(몸 안의 「대화: 」 · 「올린 것: 」 줄은 몸이다, 11-13 Fable 설계 검토 ①)
+// 생각 요약에도 번호가 나올 수 있다. 본문 끝에 있는 온전한 마지막 한 쌍만 받는다.
+function 태스크본문(글, 번호) {
+  if (!/^[0-9a-f]{24}$/.test(번호)) return '';
+  const 줄 = String(글 || '').split('\n').map(s => s.trim());
+  const 시작 = 'START-' + 번호, 끝 = 'END-' + 번호;
+  const 표시 = 줄.flatMap((s, i) => s === 시작 || s === 끝 ? [i] : []);
+  const [a, b] = 표시.slice(-2), 앞 = 표시.at(-3);
+  const 답 = 줄[a] === 시작 && 줄[b] === 끝 && (앞 === undefined || 줄[앞] === 끝) && !줄.slice(b + 1).some(Boolean)
+    ? 줄.slice(a + 1, b).join('\n').trim() : '';
+  return 답 && !Gemini오류답(답) ? 답 : '';
+}
+
 function 답파일글(머리, 때, 주소, 이름들, 몸) {
   return `# ${머리} — ${때}\n\n대화: ${주소}\n${이름들 ? `올린 것: ${이름들}\n` : ''}\n${몸}\n`;
 }
@@ -730,7 +745,7 @@ async function 태스크등록확인(fs, 위치, 등록, 읽기) {
   } catch { return false; }
 }
 
-const 판단함수 = [태스크등록확인, 글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 올리기뒤기다림, 올리기끝상한초, 카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창];
+const 판단함수 = [태스크등록확인, 글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 태스크본문, 답파일글, 답파일몸, 올리기뒤기다림, 올리기끝상한초, 카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창];
 
 // ── 사이드바에서 찾을 때 이 묶음에서 넘길 것 ──
 
@@ -1018,6 +1033,41 @@ function 쓰임기록(줄, 계정, 이름, j, r, 역할 = '', 곳 = '') {
 }
 
 const 살아있나 = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+// 다른 자동 업무가 실제로 기다릴 때만 양보한다. 수동 표, 오래된 표, 이미 끝난 프로세스는 건드리지 않는다.
+function 다른자동대기(이름, 폴더 = path.join(path.dirname(차례경로()), 'gemini.queue'), 지금 = Date.now()) {
+  try {
+    return fs.readdirSync(폴더).some((f) => {
+      if (!/^\d+_/.test(f) || f.slice(f.indexOf('_') + 1) === 이름) return false;
+      try {
+        const 위치 = path.join(폴더, f), 표 = fs.lstatSync(위치);
+        if (!표.isFile() || 표.size > 16 || 표.mtimeMs > 지금 || 지금 - 표.mtimeMs > 90_000) return false;
+        const m = /^wait=([1-9]\d{0,9})\n$/.exec(fs.readFileSync(위치, 'ascii'));
+        return !!m && 살아있나(Number(m[1]));
+      } catch { return false; }
+    });
+  } catch { return false; }
+}
+
+// 같은 검수의 세 대화가 모두 10분 이상 걸려 서버 오류로 끝났을 때만 네 번째 중복 시도를 양보한다.
+// 보낸 표시가 남았거나, 이번 실행 전 기록이거나, 거절/빈 답/시간 초과면 기존 복구 절차를 그대로 둔다.
+function 장기검수오류셋(out, 줄, 시작, 지금 = Date.now()) {
+  if (!(시작 > 0 && 시작 <= 지금) || fs.existsSync(표시경로(out)) || fs.existsSync(out)) return false;
+  try {
+    const 기록 = JSON.parse(fs.readFileSync(풀린표시경로(out), 'utf8'));
+    if (!Array.isArray(기록) || 기록.length < 3 || 기록.at(-1).줄 !== 줄) return false;
+    const 셋 = 기록.slice(-3);
+    let 이전 = Math.floor(시작 / 1000) * 1000;
+    for (const x of 셋) {
+      const 보냄 = 보낸때({ 시각: x.시각 }), 끝 = 보낸때({ 시각: x.풀린때 });
+      const m = /^Gemini 오류 문구 「(.+)」 — 대화는 끝났고 답이 없다$/.exec(x.까닭);
+      if (!m || Gemini오류답(m[1], true) !== '오류' || !/^gemini-[a-z]$/.test(x.줄)
+          || !(보냄 >= 이전 && 끝 <= 지금 && 끝 - 보냄 >= 600_000)) return false;
+      이전 = 끝;
+    }
+    return new Set(셋.map(x => x.줄)).size === 3;
+  } catch { return false; }
+}
 
 // ── 올리기 잠금 ──
 // 한 ego 브라우저에서 파일 올리기는 한 번에 하나(10-31 a · b 두 줄 동시 올리기에서 첨부 0장). 11-08부터 gemini 차례를 잡은 뒤, 파일이 있는 보내기
@@ -1764,7 +1814,14 @@ async function 돌리기(jobs, o, 처음) {
         // 부름이 보냈다: 사라짐 뒤 1~4시간 밀린 몫의 하나). 「Gemini 오류」(대화는 끝났는데 답 대신 오류 · 거절 문구 — 페이지 스크립트가 표시를 옮겼다)도
         // 같다. 읽기만 시킨 부름 · 이미 한 번 다시 보낸 건 · 멈춘 묶음은 그대로 끝낸다.
         // 사라짐 바로 뒤 사이드바만 보고 표시를 푸는 길은 두지 않는다 — 화면이 새 채팅으로 튕겨도 대화가 생겼고 목록이 늦게 바뀐 일이 있다(10-19 · GPT 검수 11-13)
-        if (!j.태스크 && (r.결과 === '안 보내짐' || r.결과 === 'Gemini 오류') && 처음 !== '읽기' && !j.다시보냄 && !멈춤 && !잃음) {
+        const 양보 = 큰일 && 본쉼꼴 === '서버오류' && 역할 === '카본검수' && jobs.length === 1
+          && !j.태스크 && 처음 === '보내기' && j.할일 === '보내기' && !j.다시보냄 && r.결과 === 'Gemini 오류'
+          && 장기검수오류셋(j.out, 줄, Number(process.env.SYNK_WEB_REVIEW_RETRY_SINCE)) && 다른자동대기(이름);
+        if (양보) {
+          r.까닭 += ' (세 계정에서 각각 10분 이상 걸린 서버 오류가 이어져 대기 중인 업무에 네 번째 전송 차례를 양보했다)';
+          console.log(`  ${시각()} ${j.이름}: ${r.까닭}`);
+        }
+        if (!양보 && !j.태스크 && (r.결과 === '안 보내짐' || r.결과 === 'Gemini 오류') && 처음 !== '읽기' && !j.다시보냄 && !멈춤 && !잃음) {
           // 맹검(작업 「사라지면: 보통」)이 안 보내짐이면 사고 수준 「보통」으로 다시 보낸다 — 11-30부터 카본 높음이 300초 안에 대화를 못 만들면 사라진다
           // (12-05 유호님 「그렇게 해」 · 현장노트 gemini_사진 「사라짐」 절 12-05 덧붙임). Gemini 오류(대화는 생겼다)는 그대로 가장 높은 단계
           const 보통으로 = r.결과 === '안 보내짐' && j0.사라지면 === '보통';
@@ -2041,6 +2098,7 @@ module.exports = {
   설정, 살아있나, 올리기상한, 올리기상한계산, 잠금주인읽기, 잠금풀기, 줄주인, 멈춘주인, 잠금치우기, 올리기잠금, 폴더표, 페이지돌리기, 기다림에도쥠, 한건, 돌리기,
   다른에고프로필, 줄표, 줄서버, 줄키, 줄자리, 고른줄키, 표시줄, 쓸줄, 줄들읽기, 줄계정표, 줄계정읽기, 꺼진줄, 줄끄기, 서버통로, 서버준비, 쓰임기록, 확인,
   역할줄차례, 구독끝난줄, 쉼분, 쉼파일, 줄쉼, 줄쉬게, 쉼까닭, 큰일바이트, 일글크기, 큰일쉼면제, 피할줄경로, 피할줄읽기, 피할줄더하기, 피할줄시간, 공간정리, 정리페이지,
+  다른자동대기, 장기검수오류셋, 태스크본문,
   영상작업인가, 영상동의파일, 영상동의막힘, 영상동의막기, 영상동의창인가, 기본영상동의허락,
   차례, 차례기다리기, 차례경로, 보고, 스튜디오페이지, 스튜디오페이지글, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창,
 };

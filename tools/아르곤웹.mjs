@@ -203,8 +203,13 @@ const answerNow = (p) => p.evaluate(() => {
   const 진행 = document.querySelector(옛답.length ? 'remy-plan-pill button' : '[data-test-id="remy-plan-pill"]');
   const 완료 = 진행 && /^(완료|Completed|Done)$/im.test(진행.innerText.trim());
   // 구형 화면은 settled 대신 답이 끝나면 복사 버튼이 생긴다. 계획의 '완료'만으로는 받지 않는다.
-  const 태스크완료 = !!완료 && (옛답.length ? !!el.querySelector('message-actions copy-button button:not(:disabled)') : 답상태 === "settled");
-  return { text, 태스크완료, busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN: 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length, 끝남: 답상태 === "settled", path: location.pathname };
+  const 답완료 = 옛답.length ? !!el.querySelector?.('message-actions copy-button button:not(:disabled)') : 답상태 === "settled";
+  const 태스크완료 = !!완료 && 답완료;
+  const uqN = 옛질문수 || document.querySelectorAll('[data-test-id="user-query"]').length;
+  // 새 질문 직후 이전 답만 보이는 화면에서는 빠른 완료 판정을 하지 않는다.
+  const 옛계획완료 = !!완료 && 옛답.length === 1 && uqN === 1 && !el.querySelector?.('message-actions copy-button button');
+  const 계획뒤전송중 = !!완료 && 답상태 === "streaming" && uqN === 1 && resp.length === 1;
+  return { text, 태스크완료, 옛계획완료, 계획뒤전송중, 완료표시: 답완료 && uqN === resp.length, busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN, 끝남: 답상태 === "settled", path: location.pathname };
 });
 // 보낸 글마다 글 전체와 보이는 그림 수(썸네일 크기만 — 작은 아이콘은 뺀다)
 const 보낸글읽기 = (p) => p.evaluate(() => [...(document.querySelectorAll("user-query").length ? document.querySelectorAll("user-query") : document.querySelectorAll('[data-test-id="user-query"]'))].map((q) => ({
@@ -238,6 +243,40 @@ const 답기다림알림 = async () => {
   await fs.writeFile(J.답기다림, now() + "\n", "utf8").catch(() => {});
 };
 
+// 계획이 완료된 뒤에도 원래 탭의 전송 표시만 멈춘 사례가 있다. 원래 탭은 그대로 두고 저장된 같은 대화만 읽는다.
+const 저장답확인 = async (url) => {
+  const 표시 = await 표시읽기();
+  if (!J.태스크번호 || !J.표식 || 표시?.표식 !== J.표식 || 표시.대화 !== url || !표시계정(표시, u, account).같음
+      || !/^https:\/\/gemini\.google\.com\/u\/\d+\/app\/[a-f0-9]+$/.test(url) || !url.includes("/u/" + u + "/app/")) return null;
+  if (!await 태스크등록확인(fs, J.등록위치, J.등록.filter(x => "gemini-" + x.key === J.줄), true)) return null;
+  let tab;
+  try {
+    tab = await task.newPage();
+    await tab.goto(url, { timeout: 20000 });
+    if (await tab.url() !== url) return null;
+    await tab.waitForFunction(() => document.querySelector('[data-test-id="model-response"]')?.getAttribute("data-turn-status") === "settled", undefined, { timeout: 10000 });
+    const 확인 = await tab.evaluate(({ id, token, who }) => {
+      const q = [...document.querySelectorAll('[data-test-id="user-query"]')];
+      return q.length === 1 && q[0].innerText.includes(token) && q[0].innerText.includes("START-" + id)
+        && [...document.querySelectorAll('[aria-label*="Google 계정"], [aria-label*="Google Account"]')]
+          .some(x => x.getAttribute("aria-label").toLowerCase().split(/[\s()<>]+/).includes(who.toLowerCase() + "@gmail.com"));
+    }, { id: J.태스크번호, token: J.표식, who: account });
+    if (!확인) return null;
+    const 답 = await answerNow(tab);
+    if (!답.태스크완료 || !답.끝남 || 답.busy || !태스크본문(답.text, J.태스크번호)) return null;
+    await tab.waitForFunction(() => document.readyState === "complete", undefined, { timeout: 5000 });
+    const 끝 = await answerNow(tab);
+    if (끝.busy || !끝.끝남 || !끝.태스크완료 || 끝.text !== 답.text || await tab.url() !== url || await page.url() !== url) return null;
+    log({ step: "task-saved", chars: 끝.text.length });
+    return { text: 끝.text, url };
+  } catch (e) {
+    if (사람넘김(e)) throw e;
+    return null;
+  } finally {
+    if (tab) await tab.close().catch(() => {});
+  }
+};
+
 // 답 기다리기 — 글이 30초 동안 안 늘고 멈춤 단추가 없으면 끝(200자 아래 짧은 답은 60초). 대화 주소가 늦게 붙으면 붙는 대로 표시에 적는다.
 // 보낸 글이 사라지고 새 채팅 주소(대화 번호 없음)로 15초 넘게 있으면 대화가 안 남은 것이다. 빈답마감을 주면 그동안 답 글이 없을 때 끝낸다(사이드바로 연 대화).
 // 멈춤 단추가 남아도 200자 넘는 글이 3분 동안 한 글자도 안 바뀌면 끝으로 본다(11-11 — 다 쓴 답을 「중지」 단추가 남아 「늦음」으로 놓친 것이
@@ -249,7 +288,8 @@ const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {
   let last = "", same = 0, 고정 = 0, text = "", busy = true, 사라짐 = 0, 빈끝 = 0;
   // 화면 읽기가 실패하면 「답 없음 · 답하는 중」으로 놓고 기다린다 — 그때 까닭과 멈춤으로 잡힌 단추 이름을 단계 기록에 남긴다(11-19: 0자 「늦음」이
   // 읽기 실패인지 멈춤 단추 오판인지 기록만으로 못 갈랐다)
-  let 읽기오류 = "", 오류수 = 0;
+  let 읽기오류 = "", 오류수 = 0, 확정경로 = "", 확정횟수 = 0;
+  let 계획끝 = 0, 저장조회 = false;
   const 본중지 = new Set();
   const t0 = Date.now();
   while (Date.now() - t0 < answerMs) {
@@ -276,6 +316,26 @@ const waitAnswer = async (url, 빈답마감 = 0, 사라짐진단 = false) => {
       const nu = await page.url().catch(() => url);
       if (/\/app\/[0-9a-f]+/.test(nu)) { url = nu; await writeMark(url); log({ step: "url", url }); }
     }
+    if (J.태스크 && J.태스크번호 && !저장조회 && r.계획뒤전송중 && text.includes("START-" + J.태스크번호)) {
+      계획끝 ||= Date.now();
+      if (Date.now() - 계획끝 >= 60000) {
+        저장조회 = true;
+        const 저장답 = await 저장답확인(url);
+        if (저장답) return 저장답;
+      }
+    } else 계획끝 = 0;
+    // 일반 대화에서 완료가 명시된 같은 답을 5초 간격으로 세 번 읽으면 계정을 먼저 돌려준다.
+    // 읽기 실패, 다른 주소, 중지 단추, 비어 있는 답은 연속으로 세지 않는다. 태스크는 별도 완료 조건을 지킨다.
+    // 구형 화면에 복사 단추가 아예 없는 경우가 있다. 등록된 태스크 한 건의 완료된 계획과
+    // 같은 계정, 대화 주소, 시작과 끝 번호, 최종 본문까지 모두 일치할 때만 대신 인정한다.
+    const 번호완료 = J.태스크 && J.태스크번호 && r.옛계획완료 && !busy
+      && r.path.startsWith("/u/" + J.u + "/app/") && !!태스크본문(text, J.태스크번호);
+    if ((번호완료 || (!J.태스크 && r.완료표시)) && !busy && r.uqN > 0 && /^\/u\/\d+\/app\/[0-9a-f]+\/?$/.test(r.path)
+        && url.split(/[?#]/)[0] === "https://gemini.google.com" + r.path && text.trim() && !빈답몸(text)) {
+      확정횟수 = same && 확정경로 === r.path ? 확정횟수 + 1 : 1;
+      확정경로 = r.path;
+      if (확정횟수 >= 3) { log({ step: 번호완료 ? "task-markers-settled" : "answer-settled", chars: text.length }); return { text, url }; }
+    } else 확정횟수 = 0;
     if (J.태스크 ? r.태스크완료 && same >= 1 : (same >= 6 && text.length > 200) || same >= 12) return { text, url };
     // 새 화면은 끝난 답을 settled로 적는다 — 끝났다는데 글이 2분 동안 비어 있으면 빈 답이다(기다림 끝까지 줄을 쥐고 있지 않는다, 12-17)
     빈끝 = r.끝남 && !busy && !text.trim() ? 빈끝 + 1 : 0;

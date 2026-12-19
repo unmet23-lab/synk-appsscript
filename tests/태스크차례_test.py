@@ -33,6 +33,7 @@ class TicketTest(unittest.TestCase):
             Fake.waiting = lambda self: [(1, owners[0], ""), (2, "other", "")]
 
         def wait(res, name, what, pick):
+            self.assertTrue(res.task_precheck)
             owners.append(name)
             res.pick = pick
             for t in times:
@@ -90,6 +91,19 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(self.simulate(lambda t: ["a"], batch="2/2"), ((120, "a"), [120]))
         self.assertEqual(self.simulate(lambda t: [] if t < 180 else ["d"], batch="2/2"), ((180, "d"), []))
         self.assertEqual(self.simulate(lambda t: [] if t < 180 else ["a"], batch="2/2"), ((180, "a"), [180]))
+
+    def test_parallel_free_after_two_minutes(self):
+        # 세 번째 표의 원래 자리는 e. 늦게 빈 후보 가운데 앞 표가 원하는 a보다 남는 d부터 본다.
+        other = lambda _: ("multi", {"a"})
+        self.assertEqual(self.simulate(lambda t: [] if t < 120 else ["a", "d"], batch="3/3", others=other),
+                         ((120, "d"), [120]))
+        self.assertEqual(self.simulate(lambda t: [] if t < 120 else ["a"], batch="3/3", others=other),
+                         ((120, "a"), [120]))
+        # 첫 후보를 고른 직후 e가 비면 같은 표로 e를 쓴다.
+        history = []
+        def reopen(t):
+            return [] if t < 120 else ["d", "e"] if history else ["d"]
+        self.assertEqual(self.simulate(reopen, batch="3/3", history=history), ((120, "e"), [120]))
 
     def test_still_waiting(self):
         self.assertEqual(self.simulate(lambda t: ["z"] if t < 180 else ["e"]), ((180, "e"), [180]))

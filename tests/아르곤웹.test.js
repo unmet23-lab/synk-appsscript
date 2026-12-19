@@ -228,6 +228,103 @@ test('태스크 입력과 보낸 질문에 적은 한도 예문은 제외하고 
   }
 });
 
+test('일반 웹은 같은 대화의 완료 본문을 연속 세 번 확인한 뒤에만 일찍 돌려준다', async () => {
+  const 모의 = new Function('J', 'page', 'answerNow', '답기다림알림', 'answerMs', '알림막기', '빈답몸', 'log', '사람넘김',
+    덩이(페이지(), 'const waitAnswer = async') + '\nreturn waitAnswer;');
+  const 경로 = '/u/2/app/fedcba98';
+  const 횟수 = async (기본, 사이 = {}) => {
+    let n = 0;
+    const 읽기 = async () => {
+      if (사이[n] === '오류') throw Error('화면 없음');
+      return { text: '짧은 답', busy: false, 완료표시: true, uqN: 1, path: 경로, ...기본, ...사이[n] };
+    };
+    const page = { waitForTimeout: async () => assert.ok(++n <= 14) };
+    const 기다림 = 모의({}, page, 읽기, async () => {}, 5000, async () => {}, 웹.빈답몸, () => {}, () => false);
+    await 기다림('https://gemini.google.com' + 경로);
+    return n;
+  };
+  for (const text of ['답', '글'.repeat(201)]) {
+    assert.equal(await 횟수({ text }), 3);
+    assert.equal(await 횟수({ text, 완료표시: false }), text.length > 200 ? 7 : 13);
+  }
+  for (const 변경 of ['오류', { busy: true }, { text: '변경' }, { path: '/u/1/app/fedcba98' }, { uqN: 0 }, { 완료표시: false }]) {
+    assert.equal(await 횟수({}, { 2: 변경 }), 5);
+  }
+  assert.equal(await 횟수({ text: 'Gemini의 응답' }), 13);
+});
+
+test('세 계정의 장기 서버 오류와 실제 대기 표를 가려낸다', (t) => {
+  const dir = 임시(), out = path.join(dir, '답.md');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const 시작 = Date.parse('2026-12-19T01:00:00+09:00');
+  const 기록 = ['a', 'b', 'c'].map((k, i) => ({
+    줄: 'gemini-' + k, 시각: '2026-12-19 01:' + (i + 1) + '0:00', 풀린때: '2026-12-19 01:' + (i + 2) + '0:00',
+    까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다',
+  }));
+  function 확인(행들, 기준 = 시작) {
+    fs.writeFileSync(웹.풀린표시경로(out), JSON.stringify(행들));
+    return 웹.장기검수오류셋(out, 'gemini-c', 기준, 시작 + 41 * 60_000);
+  }
+  assert.ok(확인(기록));
+  assert.ok(!확인(기록.slice(1)));
+  assert.ok(!확인(기록, 시작 + 11 * 60_000));
+  for (const 변화 of [{ 줄: 'gemini-a' }, { 까닭: '빈 답' }, { 풀린때: '2026-12-19 01:29:59' }]) {
+    assert.ok(!확인([기록[0], { ...기록[1], ...변화 }, 기록[2]]));
+  }
+  fs.writeFileSync(웹.표시경로(out), '{}');
+  assert.ok(!확인(기록));
+  쓰기(dir, '1_나', 'wait=' + process.pid + '\n');
+  쓰기(dir, '2_수동', '');
+  assert.ok(!웹.다른자동대기('나', dir));
+  쓰기(dir, '3_다른일', 'wait=' + process.pid + '\n');
+  assert.ok(웹.다른자동대기('나', dir, Date.now() + 1000));
+  assert.ok(!웹.다른자동대기('나', dir, Date.now() + 100000));
+});
+
+test('원래 탭이 전송 중이어도 등록한 계정의 같은 저장 대화가 완료된 경우만 회수한다', async () => {
+  const s = 페이지(), 번호 = 'ab'.repeat(12), url = 'https://gemini.google.com/u/2/app/abc123';
+  const J = { 태스크: true, 태스크번호: 번호, 표식: '123abcde', 줄: 'gemini-b', 등록: [{ key: 'b' }] };
+  const 모의 = new Function('J', '표시읽기', '표시계정', '태스크등록확인', 'fs', 'u', 'account', 'task', 'page', 'answerNow', '태스크본문', 'log', '사람넘김',
+    덩이(s, 'const 저장답확인 = async') + '\nreturn 저장답확인;');
+  for (const 경우 of ['정상', '계정 변경', '등록 변경', '새 주소', '생성 중', '잘림', '수정 중', '탭 한도']) {
+    let 열기 = 0, 닫기 = 0, 읽기 = 0;
+    const page = { url: async () => url };
+    const tab = {
+      goto: async dst => assert.equal(dst, url), url: async () => 경우 === '새 주소' ? url + 'f' : url,
+      evaluate: async () => 경우 !== '계정 변경', waitForFunction: async () => true, close: async () => { 닫기++; },
+    };
+    const task = { newPage: async () => { if (경우 === '탭 한도') throw Error('한도'); 열기++; return tab; } };
+    const text = 'START-' + 번호 + '\n최종\nEND-' + 번호;
+    const 읽음 = async () => ({ text: 경우 === '잘림' ? text.slice(0, -2) : 경우 === '수정 중' && 읽기++ ? text + '!' : text,
+      태스크완료: true, 끝남: true, busy: 경우 === '생성 중' });
+    const 실행 = 모의(J, async () => ({ 대화: url, 표식: J.표식 }), () => ({ 같음: true }),
+      async () => 경우 !== '등록 변경', {}, 2, 'test', task, page, 읽음, 웹.태스크본문, () => {}, () => false);
+    assert.deepEqual(await 실행(url), 경우 === '정상' ? { text, url } : null);
+    assert.equal(열기, 경우 === '등록 변경' || 경우 === '탭 한도' ? 0 : 1);
+    assert.equal(열기, 닫기);
+  }
+});
+
+test('복사 단추 없는 구형 태스크는 완료 계획과 같은 대화의 정확한 마지막 번호 쌍을 연속 세 번 확인한다', async () => {
+  const s = 페이지(), 번호 = 'ab'.repeat(12), path = '/u/2/app/fedcba98';
+  const 모의 = new Function('J', 'page', 'answerNow', '답기다림알림', 'answerMs', '빈답몸', '태스크본문', 'log',
+    덩이(s, 'const 알림막기 = async') + '\n' + 덩이(s, 'const waitAnswer = async') + '\nreturn waitAnswer;');
+  const text = 'START-' + 번호 + '\n검산 결과\nEND-' + 번호;
+  for (const 끼어듦 of [{ busy: true }, { 옛계획완료: false }, { path: '/u/3/app/fedcba98' },
+    { path: '/u/2/app/abcd' }, { text: text.slice(0, -1) }, { text: text + '\n뒤 글' },
+    { text: text.replaceAll(번호, 'cd'.repeat(12)) }, { text: text.replace('검산 결과', '오류가 발생했습니다.') }]) {
+    let n = 0;
+    const page = { waitForTimeout: async () => assert.ok(++n <= 5) };
+    const 확인 = async () => ({ text, busy: false, uqN: 1, 옛계획완료: true, path, ...(n === 2 ? 끼어듦 : {}) });
+    const 단계 = [];
+    const 실행 = 모의({ 태스크: true, 태스크번호: 번호, u: 2 }, page, 확인, async () => {}, 5000, 웹.빈답몸, 웹.태스크본문, r => 단계.push(r.step));
+    const url = 'https://gemini.google.com' + path;
+    assert.deepEqual(await 실행(url), { text, url });
+    assert.equal(n, 5);
+    assert.deepEqual(단계, ['task-markers-settled']);
+  }
+});
+
 test('오리진 태스크는 알림 권한을 바꾸지 않고 긴 계획과 멈춘 중간 답을 건너뛰어 완료 후 안정된 답만 받는다', async () => {
   const s = 페이지();
   const 모의대기 = new Function('J', 'page', 'answerNow', '답기다림알림', 'answerMs',
@@ -236,7 +333,7 @@ test('오리진 태스크는 알림 권한을 바꾸지 않고 긴 계획과 멈
   const page = { cdp: () => assert.fail('권한 변경 금지'), waitForTimeout: async () => assert.ok(++차례 <= 64) };
   const 답읽기 = async () => ({
     text: 차례 < 61 ? '수행 계획'.repeat(60) : '최종 답',
-    busy: 차례 < 40, 태스크완료: 차례 >= 61, uqN: 1,
+    busy: 차례 < 40, 완료표시: true, path: '/u/2/app/fedcba98', 태스크완료: 차례 >= 61, uqN: 1,
   });
   const 대기 = 모의대기({ 태스크: true }, page, 답읽기, async () => {}, 5000);
   const url = 'https://gemini.google.com/u/2/app/fedcba98';
@@ -291,11 +388,16 @@ test('페이지 스크립트 — 읽기는 열린 탭을 옮기거나 누르지 
   for (const 이름 of ['const waitAnswer = async', 'const finish = async', 'const 보낸글읽기 = ', 'const answerNow = ']) {
     assert.doesNotMatch(덩이(s, 이름), /\.goto\(|\.click\(|\.reload\(/, `${이름} — 열린 탭에서 부르는 것은 주소를 옮기지 않는다`);
   }
-  // 주소를 옮기는 곳은 첫화면 · 대화열기 둘뿐이고, 둘 다 빈탭()으로 받은 탭에서만 돈다
+  // 저장된 태스크 답은 전용 새 탭에서만 확인한다. 원래 답을 기다리던 탭은 이동하지 않는다.
   const 옮김 = [...s.matchAll(/\.goto\(/g)].map((m) => m.index);
   const 첫화면 = 덩이(s, 'const 첫화면 = async () => {');
   const 대화열기 = 덩이(s, 'const 대화열기 = async (c) => {');
-  for (const i of 옮김) assert.ok([첫화면, 대화열기].some((d) => i >= s.indexOf(d) && i < s.indexOf(d) + d.length), '주소 옮기기는 첫화면 · 대화열기 안에서만');
+  const 저장확인 = 덩이(s, 'const 저장답확인 = async');
+  assert.match(저장확인, /tab = await task\.newPage\(\);\s*await tab\.goto\(url,/);
+  assert.equal([...저장확인.matchAll(/\.goto\(/g)].length, 1);
+  assert.doesNotMatch(저장확인, /page\.(goto|close|reload)\(|\.click\(|writeMark\(|insertText\(/);
+  assert.match(저장확인, /finally\s*\{\s*if \(tab\) await tab\.close\(/);
+  for (const i of 옮김) assert.ok([첫화면, 대화열기, 저장확인].some((d) => i >= s.indexOf(d) && i < s.indexOf(d) + d.length), '기존 탭의 주소를 옮기지 않는다');
   assert.deepEqual([...s.matchAll(/^\s*page = (.+);/gm)].map((m) => m[1]).sort(), ['await 빈탭()', 'await 빈탭()', '고른탭.p'].sort(), 'page는 빈탭()이나 ① 탭 찾기가 고른 탭으로만');
   const 사이드바 = 덩이(s, 'const 사이드바에서읽기 = async (markId, claimed) => {');
   const 빈탭자리 = 사이드바.indexOf('page = await 빈탭()');
@@ -2263,7 +2365,8 @@ process.stdin.on('end', () => {
     if (J.upload) { try { fs.unlinkSync(J.upload.lock + '/' + J.upload.key + '.key'); fs.rmSync(J.upload.lock, { recursive: true, force: true }); } catch {} }
     const url = 'https://gemini.google.com/u/' + J.u + '/app/e0e0e0e0e0';
     console.error(JSON.stringify({ step: 'sent', url }));
-    fs.writeFileSync(J.unsentMark, JSON.stringify([{ 대화: url, 까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다' }]));
+    const 기록 = path.join(process.env.FAKE_DIR, '장기오류.json');
+    fs.writeFileSync(J.unsentMark, fs.existsSync(기록) ? fs.readFileSync(기록) : JSON.stringify([{ 대화: url, 까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다' }]));
     console.error(JSON.stringify({ step: 'gemini-error', url, 글: '오류가 발생했습니다.', record: J.unsentMark }));
     console.error(JSON.stringify({ step: 'fail', kind: 'Gemini오류', why: 'Gemini가 답 대신 오류 · 거절 문구를 냈다(「오류가 발생했습니다.」)', url, record: J.unsentMark }));
     process.exit(1);
@@ -2299,7 +2402,7 @@ const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCO
 const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
-  const 앞환경 = Object.fromEntries(['SYNK_CHARYE_PY', ...가짜환경].map((k) => [k, process.env[k]]));
+  const 앞환경 = Object.fromEntries(['SYNK_CHARYE_PY', 'SYNK_WEB_REVIEW_RETRY_SINCE', ...가짜환경].map((k) => [k, process.env[k]]));
   const 원래로그 = console.log;
   const 찍힘 = [];
   fs.writeFileSync(path.join(dir, '차례.py'), 가짜차례py);
@@ -3048,6 +3151,29 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
     assert.deepEqual(본.ego().map((x) => x.mode), ['보내기', '보내기']);
     assert.equal(fs.readFileSync(j.out, 'utf8'), 옛글);
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
+});
+
+test('큰 검수의 장기 서버 오류 세 번 뒤에 다른 표가 있을 때만 네 번째 전송을 양보하며 검수 성공으로 세지 않는다', async () => {
+  for (const 경쟁 of [true, false]) await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = 웹.작업만들기({ files: [쓰기(dir, '검수의뢰.txt', 'ㄱ'.repeat(40_000))], prompt: '질문 1', out: '답1.md' }, dir, '작업1');
+    const 시작 = Date.now() - 40 * 60_000;
+    const 때 = 분 => new Date(시작 + 분 * 60_000).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
+    process.env.SYNK_WEB_REVIEW_RETRY_SINCE = String(시작);
+    쓰기(dir, '장기오류.json', JSON.stringify(['b', 'c', 'a'].map((k, i) => ({
+      줄: 'gemini-' + k, 시각: 때(i * 12), 풀린때: 때(i * 12 + 11),
+      까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다',
+    }))));
+    if (경쟁) {
+      const q = path.join(dir, 'gemini.queue');
+      fs.mkdirSync(q);
+      쓰기(q, '1_argonweb-123456', 'wait=' + process.pid + '\n');
+    }
+    const code = await 웹.돌리기([j], { _: [], 파일: [], 이름: 'retry-test', 역할: '카본검수' }, '보내기');
+    assert.equal(code === 0, !경쟁, 찍힘.join('\n'));
+    assert.equal(본.ego().length, 경쟁 ? 1 : 2);
+    assert.equal(fs.existsSync(j.out), !경쟁);
+    assert.equal(찍힘.join('\n').includes('전송 차례를 양보'), 경쟁);
+  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md', FAKE_LANE: 'a' } });
 });
 
 test('큰 일(12-17) — 글 100KB 넘는 일의 Gemini 오류 · 빈 답 · 사라짐은 일 탓이라 줄을 쉬게 하지 않고, 한도 · 화면 바뀜 · 작은 일은 그대로 쉰다', async () => {
