@@ -10,6 +10,12 @@
 .tr-dot[data-tone="red"]{background:var(--cl-red)}
 .tr-dot[data-tone="faint"]{background:var(--cl-faint)}
 
+/* 이 화면의 알림은 한 자리에 하나만 뜬다. 글이 길면(채운 칸 이름, 소개 글 안내) 자르지 않고 줄을 바꾼다 */
+body:has(#tr-app) .ws-toast{height:auto;min-height:36px;max-width:min(560px,calc(100vw - 24px));padding-block:4px;line-height:19px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+body:has(#tr-app) .ws-toast>span{padding:4px 0}
+body:has(#tr-app) .ws-toast>span:last-child{padding-right:12px}
+body:has(#tr-app) .ws-toast button{flex:none;white-space:nowrap}
+
 /* 머리 줄: 안쪽 탭 둘, 받은 판 상태, 새로 받기와 새 강사 */
 .synk-workspace .tr-top{flex:none;display:flex;align-items:center;gap:12px;height:44px;padding:0 12px 0 8px;border-bottom:1px solid var(--cl-line);background:var(--cl-bg)}
 .synk-workspace .tr-tabs{display:flex;gap:2px;min-width:0}
@@ -41,10 +47,19 @@ html.v6[data-lobby-theme="paper"] .synk-workspace .tr-app .ws-btn-primary .ws-kb
 .synk-workspace .tr-seg{overflow-x:auto;scrollbar-width:none}
 .synk-workspace .tr-seg::-webkit-scrollbar{display:none}
 .synk-workspace .tr-seg .ws-n{font-family:var(--v6-num,var(--cl-font));font-variant-numeric:tabular-nums}
+.synk-workspace .tr-qhint{margin:0;padding:10px 18px 4px;color:var(--cl-mute);font-size:12px;line-height:1.5}
+.synk-workspace button.tr-state-go{display:inline;margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--cl-red);font:700 12px/1.45 var(--cl-font);cursor:pointer}
+.synk-workspace button.tr-state-go:hover{color:var(--cl-ink)}
+.synk-workspace .tr-app .ws-grp.is-late,html.v6 .synk-workspace .tr-app .ws-grp.is-late{color:var(--cl-red)}
 
 /* 줄: 사무실 줄 꼴에 단계 점, 오른쪽 아래 「강사 n」이나 「인정 만료」 */
 html.v6 .synk-workspace .tr-row .ws-r-main:has(.tr-rn) .ws-rp{grid-column:1/3}
 .synk-workspace .tr-rn{grid-column:3;grid-row:2;justify-self:end;color:var(--cl-faint);font:400 12px/18px var(--v6-num,var(--cl-font));font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 공고 줄은 제목과 마감, 기관과 맞는 강사 수를 줄마다 따로 나눠 아랫줄 글이 길어도 제목이 일찍 잘리지 않게 한다 */
+html.v6 .synk-workspace .ws-row.tr-prow .ws-r-main.ws-r-main{display:flex;flex-direction:column;align-items:stretch;gap:3px}
+html.v6 .synk-workspace .ws-row.tr-prow :is(.ws-r1,.ws-r2){display:flex;align-items:baseline;gap:10px;min-width:0;margin:0}
+html.v6 .synk-workspace .ws-row.tr-prow :is(.ws-rt,.ws-rp){flex:1 1 0}
+html.v6 .synk-workspace .ws-row.tr-prow :is(.ws-rtime,.tr-rn){flex:none}
 .synk-workspace .tr-rn.is-warn{color:var(--cl-red);font-family:var(--cl-font);font-weight:700}
 .synk-workspace .tr-empty{padding:28px 20px;color:var(--cl-mute);font-size:13px;line-height:1.6}
 .synk-workspace .tr-empty p{max-width:380px;margin:0 0 12px}
@@ -60,44 +75,120 @@ html.v6 .synk-workspace .tr-row .ws-r-main:has(.tr-rn) .ws-rp{grid-column:1/3}
 .synk-workspace .tr-sec{margin:22px 0 0;padding:16px 0 0;border-top:1px solid var(--cl-line)}
 .synk-workspace .tr-sec>h3{margin:0 0 10px;color:var(--cl-mute);font:700 12px/1.4 var(--cl-font)}
 .synk-workspace .tr-kv{display:grid;gap:2px;margin:0}
-.synk-workspace .tr-kv-r{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:baseline;min-height:28px}
+.synk-workspace .tr-kv-r{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:baseline;box-sizing:border-box;min-height:28px;padding:4px 0}
 .synk-workspace .tr-kv-r dt{color:var(--cl-mute);font-size:12px}
 .synk-workspace .tr-kv-r dd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;margin:0;color:var(--cl-ink);font-size:13.5px;overflow-wrap:anywhere}
 .synk-workspace .tr-app .is-pre{white-space:pre-line}
 .synk-workspace .tr-p{max-width:640px;margin:0;color:var(--cl-body);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 .synk-workspace .tr-quiet{margin:0;color:var(--cl-faint);font-size:12.5px;line-height:1.55}
 .synk-workspace .tr-num{font-family:var(--v6-num,var(--cl-font));font-variant-numeric:tabular-nums}
-.synk-workspace .tr-copy{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:4px;background:none;color:var(--cl-mute);cursor:pointer}
-.synk-workspace .tr-copy:hover{background:var(--cl-hover);color:var(--cl-ink)}
-.synk-workspace .tr-copy .ws-glyph{width:14px;height:14px}
-.synk-workspace .tr-subjects,.synk-workspace .tr-hist,.synk-workspace .tr-links,.synk-workspace .tr-ctx-list{margin:0;padding:0;list-style:none}
+.synk-workspace .tr-subjects,.synk-workspace .tr-hl,.synk-workspace .tr-links,.synk-workspace .tr-ctx-list{margin:0;padding:0;list-style:none}
 .synk-workspace .tr-subjects{display:grid;gap:6px}
 .synk-workspace .tr-subjects li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13.5px}
 .synk-workspace .tr-subjects b{color:var(--cl-ink);font-weight:700}
 .synk-workspace .tr-subjects span{color:var(--cl-mute)}
 .synk-workspace .tr-subjects .ws-tag.is-warn{color:var(--cl-red)}
-.synk-workspace .tr-sum{margin:0 0 6px;color:var(--cl-mute);font-size:12.5px}
-.synk-workspace .tr-hist li{padding:9px 0;border-top:1px solid var(--cl-line)}
-.synk-workspace .tr-hist li:first-child{padding-top:2px;border-top:0}
-.synk-workspace .tr-hist-1{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0;font-size:13.5px}
-.synk-workspace .tr-hist-1 .tr-num{color:var(--cl-mute);font-size:12.5px}
-.synk-workspace .tr-hist-1 b{color:var(--cl-ink);font-weight:700}
-.synk-workspace .tr-hist-1 span{color:var(--cl-body)}
-.synk-workspace .tr-hist-2{margin:3px 0 0;color:var(--cl-mute);font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}
-.synk-workspace .tr-next{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0;color:var(--cl-ink);font-size:13.5px}
-.synk-workspace .tr-next .tr-num{color:var(--cl-mute)}
-.synk-workspace .tr-next.is-late .tr-num{color:var(--cl-red);font-weight:700}
 .synk-workspace .tr-links{display:grid;gap:6px}
 .synk-workspace .tr-links a{display:inline-flex;align-items:center;gap:6px;max-width:100%;color:var(--cl-ink);font-weight:400;text-decoration:none;overflow-wrap:anywhere}
 .synk-workspace .tr-links a:hover{color:var(--cl-body)}
 .synk-workspace .tr-links .ws-glyph{flex:none;width:13px;height:13px;color:var(--cl-mute)}
+.synk-workspace .tr-link-text{color:var(--cl-mute);overflow-wrap:anywhere}
 .synk-workspace .tr-note{margin:12px 0 0;padding:10px 12px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--cl-line2);color:var(--cl-body);font-size:13px;line-height:1.55}
 .synk-workspace .tr-due{margin:0;color:var(--cl-body);font-size:13px;line-height:1.5}
 .synk-workspace .tr-due[data-kind="soon"]{color:var(--cl-red);font-weight:700}
 .synk-workspace .tr-due[data-kind="past"]{color:var(--cl-faint)}
 .synk-workspace .tr-facts{margin:16px 0 0}
-.synk-workspace .tr-facts .ws-tag.is-warn{color:var(--cl-red)}
-.synk-workspace .tr-decide{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.synk-workspace .tr-nosrc{color:var(--cl-body);font:700 12px/1.4 var(--cl-font);white-space:nowrap}
+.synk-workspace .tr-nosrc::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--cl-amber)}
+.synk-workspace .tr-fnote{margin:8px 0 0}
+/* 공고 판단은 제목 바로 아래에 둔다(사실이 길어도 밀려 내려가지 않게) */
+.synk-workspace .tr-dec{margin:14px 0 0}
+.synk-workspace .tr-dec>.tr-quiet{margin:8px 0 0}
+.synk-workspace .tr-decide{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+
+/* 자세히 머리 아래: 바로 하기 단추 줄, 다음 할 일 한 줄, 알림 한 줄 */
+.synk-workspace .tr-qa{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+.synk-workspace .tr-qa .ws-btn{height:30px;padding:0 12px;text-decoration:none}
+.synk-workspace .tr-nextbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:16px 0 0;padding:7px 6px 7px 12px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--cl-line2)}
+.synk-workspace .tr-nb-k{display:inline-flex;align-items:center;gap:7px;flex:none;color:var(--cl-mute);font-size:12px}
+/* 상태는 점의 색으로: 오늘이면 내 차례 노랑, 늦으면 빨강 */
+.synk-workspace .tr-nb-k::before{content:"";display:block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--cl-faint)}
+.synk-workspace .tr-nextbar.is-due .tr-nb-k::before{background:var(--cl-yel)}
+.synk-workspace .tr-nextbar.is-late .tr-nb-k::before{background:var(--cl-red)}
+.synk-workspace .tr-nb-d{flex:none;color:var(--cl-ink);font:700 13px/1.4 var(--cl-font)}
+.synk-workspace .tr-nextbar.is-late .tr-nb-d{color:var(--cl-red)}
+.synk-workspace .tr-nb-t{flex:1 1 160px;min-width:0;color:var(--cl-ink);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.synk-workspace .tr-nb-acts{display:flex;gap:2px;margin-left:auto}
+.synk-workspace .tr-nb-acts .tr-bact:first-child{color:var(--cl-ink);font-weight:700}
+.synk-workspace .tr-nextedit{margin:16px 0 0}
+/* 글 단추: 덩이 머리, 다음 할 일, 맥락 칸에서 쓰는 작은 단추 */
+.synk-workspace .tr-bact,.synk-workspace .tr-ctx-act{display:inline-flex;align-items:center;flex:none;height:26px;margin:0;padding:0 8px;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--cl-mute);font:400 12.5px/1 var(--cl-font);white-space:nowrap;cursor:pointer}
+.synk-workspace .tr-ctx-act{box-shadow:inset 0 0 0 1px var(--cl-line2);color:var(--cl-body)}
+.synk-workspace :is(.tr-bact,.tr-ctx-act):hover{background:var(--cl-hover);color:var(--cl-ink)}
+
+/* 속성 표: 한 줄을 누르면 그 칸이 그 자리에서 입력 상자로 바뀐다. 넓은 창에서도 한 줄로 두어 보이는 차례와 Tab 차례가 같다 */
+.synk-workspace .tr-pg{display:grid;grid-template-columns:minmax(0,1fr);margin:20px -8px 0;border-top:1px solid var(--cl-line)}
+.synk-workspace .tr-pr{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:start;gap:10px;width:100%;min-width:0;min-height:36px;margin:0;padding:8px 8px 9px;border:0;border-bottom:1px solid var(--cl-line);border-radius:0;background:none;box-shadow:none;color:var(--cl-ink);font:inherit;text-align:left;cursor:pointer}
+.synk-workspace button.tr-pr:hover{background:var(--cl-hover)}
+.synk-workspace .tr-pr.is-static{cursor:default}
+.synk-workspace .tr-pr:is(.is-editing,[aria-expanded="true"]){background:var(--cl-sel)}
+.synk-workspace .tr-pk{overflow:hidden;color:var(--cl-faint);font:400 12px/18px var(--cl-font);white-space:nowrap;text-overflow:ellipsis}
+.synk-workspace .tr-pv{display:flex;align-items:center;gap:7px;min-width:0;color:var(--cl-ink);font:700 13px/18px var(--cl-font)}
+/* 긴 값(가능한 시간, 강사료 메모, 여러 출강 지역)은 자르지 않고 줄을 바꿔 다 보인다 */
+.synk-workspace .tr-pv-t{min-width:0;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}
+.synk-workspace .tr-pchev{display:grid;place-items:center;height:18px;color:var(--cl-faint)}
+.synk-workspace .tr-pchev .ws-glyph{width:12px;height:12px;transform:rotate(90deg)}
+.synk-workspace .tr-pg-edit{grid-column:1/-1;padding:12px 8px 14px;border-bottom:1px solid var(--cl-line)}
+/* 비어 있는 칸: 줄마다 「비어 있음」을 세우지 않고 한 줄에 적는 단추로 모은다. 누르면 바로 아래에 입력 상자가 열린다 */
+.synk-workspace .tr-em{grid-column:1/-1;display:grid;grid-template-columns:96px minmax(0,1fr);align-items:start;gap:10px;padding:9px 8px 10px;border-bottom:1px solid var(--cl-line)}
+.synk-workspace .tr-em>.tr-pk{line-height:26px}
+.synk-workspace .tr-em-b{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.synk-workspace .tr-em-x{display:inline-flex;align-items:center;gap:5px;flex:none;height:26px;margin:0;padding:0 10px 0 7px;border:0;border-radius:4px;background:none;box-shadow:inset 0 0 0 1px var(--cl-line2);color:var(--cl-body);font:400 12.5px/1 var(--cl-font);white-space:nowrap;cursor:pointer}
+.synk-workspace .tr-em-x .ws-glyph{flex:none;width:12px;height:12px;color:var(--cl-faint)}
+.synk-workspace .tr-em-x:hover{background:var(--cl-hover);color:var(--cl-ink)}
+.synk-workspace .tr-em-x[aria-expanded="true"]{background:var(--cl-sel);box-shadow:inset 0 0 0 1px var(--cl-ring);color:var(--cl-ink)}
+
+/* 덩이: 머리 줄에 이름과 개수, 고치기나 더하기. 빈 덩이는 머리 줄 하나로 줄이고 글을 되풀이하지 않는다 */
+.synk-workspace .tr-blk{margin:22px 0 0;padding:12px 0 0;border-top:1px solid var(--cl-line)}
+.synk-workspace .tr-pg+.tr-blk{margin-top:18px;padding-top:0;border-top:0}
+.synk-workspace .tr-bh{display:flex;align-items:center;gap:8px;min-height:28px;margin:0 0 6px}
+.synk-workspace .tr-bh>h3{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0;margin:0;color:var(--cl-ink);font:700 13px/1.4 var(--cl-font)}
+.synk-workspace .tr-bh>h3 .ws-n{color:var(--cl-faint);font:400 12px/1 var(--v6-num,var(--cl-font));font-variant-numeric:tabular-nums}
+.synk-workspace .tr-bsum{color:var(--cl-faint);font:400 12px/1.4 var(--cl-font)}
+.synk-workspace .tr-bh-acts{display:flex;align-items:center;gap:2px;flex:none;margin-right:-8px}
+.synk-workspace .tr-blk.is-empty{margin-top:10px;padding-top:10px}
+.synk-workspace .tr-pg+.tr-blk.is-empty{margin-top:14px;padding-top:0}
+.synk-workspace .tr-blk.is-empty .tr-bh{margin:0}
+.synk-workspace .tr-blk.is-empty .tr-bh>h3{color:var(--cl-mute);font-weight:400}
+.synk-workspace .tr-sub{margin:14px 0 4px;color:var(--cl-faint);font-size:12px}
+/* 강의 이력과 평가: 날짜, 기관과 주제, 시간과 인원. 줄을 누르면 그 줄만 고친다 */
+.synk-workspace .tr-hl{margin:0 -8px}
+.synk-workspace .tr-hl>li+li{border-top:1px solid var(--cl-line)}
+.synk-workspace .tr-sform+.tr-hl{margin-top:10px}
+.synk-workspace .tr-hrow{display:grid;grid-template-columns:112px minmax(0,1fr) auto;column-gap:12px;row-gap:2px;align-items:baseline;width:100%;margin:0;padding:8px;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--cl-body);font:inherit;text-align:left;cursor:pointer}
+.synk-workspace button.tr-hrow:hover{background:var(--cl-hover)}
+.synk-workspace .tr-hrow.is-static{cursor:default}
+.synk-workspace .tr-hd{color:var(--cl-mute);font:400 12.5px/1.45 var(--v6-num,var(--cl-font));font-variant-numeric:tabular-nums;white-space:nowrap}
+.synk-workspace .tr-ht{min-width:0;color:var(--cl-body);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.synk-workspace .tr-ht b{color:var(--cl-ink);font-weight:700}
+.synk-workspace .tr-hm{color:var(--cl-mute);font-size:12.5px;line-height:1.45;white-space:nowrap;font-variant-numeric:tabular-nums}
+.synk-workspace .tr-hn{grid-column:2/-1;color:var(--cl-mute);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.synk-workspace .tr-hl.is-undated .tr-hrow{grid-template-columns:minmax(0,1fr) auto}
+.synk-workspace .tr-hl.is-undated .tr-hd{display:none}
+.synk-workspace .tr-hl.is-undated .tr-hn{grid-column:1/-1}
+/* 한 칸 고치기 상자 */
+.synk-workspace .tr-form.tr-sform{max-width:none;margin:0;padding:14px;border-radius:6px;background:var(--cl-bg);box-shadow:inset 0 0 0 1px var(--cl-line2)}
+.synk-workspace .tr-sform>.tr-checks{margin:0}
+.synk-workspace .tr-sform>.tr-quiet{margin:0 0 10px}
+.synk-workspace .tr-sform>:is(.tr-field,.tr-grid,.tr-subjs,.tr-checks)+:is(.tr-field,.tr-grid,.tr-subjs,.tr-checks){margin-top:12px}
+.synk-workspace .tr-sform>.tr-rowf:has(+:is(.tr-sbar,.tr-add)){margin-bottom:0;padding-bottom:0;border-bottom:0}
+.synk-workspace .tr-sform>.tr-add{margin:10px 0 0 -8px}
+.synk-workspace .tr-sform>.tr-conflict{margin:0 0 14px}
+.synk-workspace .tr-sbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:14px 0 0}
+.synk-workspace .tr-sbar .tr-sdel{margin:0 auto 0 -10px}
+.synk-workspace .tr-quick{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 0 -8px}
+.synk-workspace .tr-paste-sec .tr-row-acts{margin-top:8px}
+.synk-workspace .tr-form textarea.tr-paste{min-height:72px}
 
 /* 맥락: 넓은 화면은 오른쪽 칸, 그 밖은 자세히 맨 아래 */
 .synk-workspace .tr-ctx{padding:16px 18px;border-bottom:1px solid var(--cl-line)}
@@ -113,11 +204,19 @@ html.v6 .synk-workspace .tr-row .ws-r-main:has(.tr-rn) .ws-rp{grid-column:1/3}
 .synk-workspace .tr-ctx-s{display:flex;flex-wrap:wrap;gap:2px 8px;color:var(--cl-faint);font-size:12px;line-height:1.4}
 .synk-workspace .tr-ctx-s .is-late{color:var(--cl-red);font-weight:700}
 .synk-workspace .tr-props .tr-why{padding:12px 18px 18px}
+.synk-workspace .tr-props .v6-ph{padding-left:18px}
+.synk-workspace .tr-ctx-nums .v6-nums{margin:0}
+.synk-workspace .tr-ctx-li{display:flex;align-items:center;gap:2px}
+.synk-workspace .tr-ctx-li>.tr-ctx-item{flex:1;min-width:0}
+.synk-workspace .tr-gain{display:grid;justify-items:start;gap:8px;margin:10px 0 0}
+.synk-workspace .tr-ctx-tag{flex:none;padding:0 8px;color:var(--cl-faint);font-size:12px;white-space:nowrap}
+.synk-workspace .tr-ctx-rec .tr-quiet+.tr-quiet{margin-top:2px}
 /* 견준 근거(과목, 지역)는 한 줄에 하나씩 */
 .synk-workspace .tr-why>span{display:block}
 .synk-workspace .tr-ctx-inline{margin:28px 0 0;border-top:1px solid var(--cl-line)}
 .synk-workspace .tr-ctx-inline .tr-ctx{padding:16px 0}
-.synk-workspace .tr-ctx-inline .tr-ctx-item{margin-left:-8px;width:calc(100% + 16px)}
+.synk-workspace .tr-ctx-inline .tr-ctx-list{margin:0 -8px}
+.synk-workspace .tr-ctx-inline .tr-ctx-nums{padding:18px 0 16px}
 .synk-workspace .tr-ctx-inline .tr-why{padding:0 0 8px}
 .synk-workspace .tr-ctx-inline:empty{display:none}
 @media (min-width:1360px){.synk-workspace .tr-ctx-inline{display:none}}
@@ -164,6 +263,7 @@ html.v6 .synk-workspace .tr-row .ws-r-main:has(.tr-rn) .ws-rp{grid-column:1/3}
 /* 오른쪽 클릭 메뉴(본문 밖 body에 붙는다) */
 .tr-menu .tr-dot{margin:0 3.5px}
 .tr-menu .tr-mi-blank{display:block;flex:none;width:15px;height:15px}
+.tr-menu .ws-mi[aria-checked="true"]{font-weight:700}
 
 @media (min-width:761px){
   .synk-workspace .tr-detail>.ws-mback{display:none}
@@ -178,7 +278,7 @@ html.v6 .synk-workspace .tr-row .ws-r-main:has(.tr-rn) .ws-rp{grid-column:1/3}
   .synk-workspace .tr-tab{height:36px;padding:0 10px;font-size:15px}
   .synk-workspace .tr-top-acts{margin-left:auto}
   /* 휴대폰에는 글쇠가 없으니 글쇠 표시를 감춘다(html.v6 .ws-kbd 규칙보다 세게) */
-  .synk-workspace #tr-app :is(.tr-top-acts,.tr-dacts,.tr-search,.tr-decide) .ws-kbd{display:none}
+  .synk-workspace #tr-app :is(.tr-top-acts,.tr-dacts,.tr-search,.tr-decide,.tr-sbar) .ws-kbd{display:none}
   .synk-workspace .tr-top-acts .ws-btn{height:36px}
   .synk-workspace .tr-lh{padding:10px 12px 8px}
   .synk-workspace .tr-search{height:40px}
@@ -196,6 +296,37 @@ html.v6 .synk-workspace .tr-row .ws-r-main:has(.tr-rn) .ws-rp{grid-column:1/3}
   .synk-workspace .tr-rowf>:is(.tr-field.is-wide,.tr-x){grid-column:1/-1}
   .synk-workspace .tr-subj>.tr-chk{flex:1 0 100%;min-width:0}
   .synk-workspace .tr-form .tr-subj :is(select,input[type="date"]){flex:1 1 140px;width:auto}
-  .synk-workspace .tr-decide .ws-btn{flex:1 1 calc(50% - 6px);justify-content:center;height:40px}
+  .synk-workspace .tr-decide .ws-btn{flex:1 1 0;justify-content:center;min-width:72px;height:40px;padding:0 6px}
+  .synk-workspace .ws-seg.tr-seg{gap:0}
+  .synk-workspace .ws-seg.tr-seg>button{gap:5px;padding:0 8px}
+  .synk-workspace .tr-ctx-inline .tr-ctx-li{padding-right:8px}
+  .synk-workspace .tr-em{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 8px 14px}
+  .synk-workspace .tr-em>.tr-pk{line-height:20px}
+  .synk-workspace .tr-em-b{gap:8px}
+  .synk-workspace .tr-em-x{height:38px;padding:0 13px 0 10px;font-size:14px}
   .synk-workspace .tr-chk{min-height:36px}
+  .synk-workspace .tr-qa .ws-btn{height:36px;padding:0 12px}
+  .synk-workspace :is(.tr-bact,.tr-ctx-act){height:36px;padding:0 10px;font-size:14px}
+  .synk-workspace .tr-pr{min-height:44px;padding:12px 8px 11px}
+  .synk-workspace .tr-pk{font-size:13px;line-height:20px}
+  .synk-workspace .tr-pchev{height:20px}
+  .synk-workspace .tr-pv{font-size:15px;line-height:20px}
+  .synk-workspace .tr-hrow{grid-template-columns:minmax(0,1fr) auto;padding:10px 8px}
+  .synk-workspace .tr-hd,.synk-workspace .tr-hn{grid-column:1/-1}
+  .synk-workspace .tr-nextbar{padding:4px 4px 10px 12px}
+  .synk-workspace .tr-nb-acts{order:2}
+  .synk-workspace .tr-nb-t{order:3;flex-basis:100%;padding-right:8px}
+  .synk-workspace .tr-form.tr-sform{padding:12px}
+  .synk-workspace .tr-sbar .ws-btn{flex:1 1 0;justify-content:center;height:40px}
+  .synk-workspace .tr-sbar .tr-sdel{height:40px;font-size:14px}
 }
+/* 다음 할 일을 바꿀지 묻는 창: 지금 할 일과 바꿀 할 일을 위아래로 견준다(창은 워크스페이스 밖 #overlay에 뜬다) */
+#overlay .tr-ask{margin:14px 0 0}
+#overlay .tr-ask>div{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--cl-line)}
+#overlay .tr-ask dt{color:var(--cl-mute);font-size:12px}
+#overlay .tr-ask dd{margin:0;color:var(--cl-ink);font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.synk-workspace .tr-conflict .tr-mine{margin:8px 0 0}
+/* 소개 글을 복사하기 전에 연락처나 금액으로 보이는 줄을 알리는 창 */
+#overlay .tr-doubt{margin:12px 0;padding:0;list-style:none;border-bottom:1px solid var(--cl-line)}
+#overlay .tr-doubt>li{padding:8px 0;border-top:1px solid var(--cl-line);color:var(--cl-ink);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#overlay .tr-intro-text{display:block;box-sizing:border-box;width:100%;resize:vertical}

@@ -153,6 +153,12 @@ function collectedNotesOpen(){
 
 // 「써 볼 것」으로 · 「보류」로처럼 받침에 맞춘 토씨
 const COLLECTED_STATUS_TO={'써 볼 것':'「써 볼 것」으로','써 봄':'「써 봄」으로','보류':'「보류」로','안 씀':'「안 씀」으로'};
+// 강사 모집 칸은 공고에 맞는 말로 보인다. 저장하는 판단은 네 낱말 그대로고, ACADEMY 강사의 모집 공고 탭과 같은 말이다(12-19)
+const COLLECTED_LECTURER_WORDS={'써 볼 것':'지원할 것','써 봄':'지원함','안 씀':'넘김'};
+const COLLECTED_LECTURER_TO={'써 볼 것':'「지원할 것」으로','써 봄':'「지원함」으로','안 씀':'「넘김」으로'};
+function collectedStatusWord(status,section=collected.section){return section==='lecturer'&&COLLECTED_LECTURER_WORDS[status]||status;}
+function collectedSkipWhy(section=collected.section){return section==='lecturer'?'넘기는 이유':'안 쓰는 이유';}
+function collectedStatusTo(status,section=collected.section){return section==='lecturer'&&COLLECTED_LECTURER_TO[status]||COLLECTED_STATUS_TO[status]||status;}
 async function collectedDecide(row,status,note,focus){
   const section=collected.section,key=collectedKey(section,row.id);
   if(collected.busy.has(key))return;
@@ -174,7 +180,7 @@ async function collectedDecide(row,status,note,focus){
     if(section===collected.section&&shownIn===collected.view&&landed&&landed!==shownIn){
       // 카드가 다른 보기로 옮겨 갔다 — 어디로 갔는지 알리고 손은 이웃 카드로
       const label=COLLECTED_VIEWS.find(([id])=>id===landed)?.[1]||'';
-      notify(status?`${COLLECTED_STATUS_TO[status]||status} 골랐어요. ${label}에서 다시 볼 수 있어요.`:`판단을 지웠어요. ${label}에서 다시 볼 수 있어요.`);
+      notify(status?`${collectedStatusTo(status,section)} 골랐어요. ${label}에서 다시 볼 수 있어요.`:`판단을 지웠어요. ${label}에서 다시 볼 수 있어요.`);
       collected.focus=neighbor?`status:${neighbor.id}:${COLLECTED_STATUSES[0]}`:`view:${shownIn}`;
     }else collected.focus=focus||(status?`status:${row.id}:${status}`:`status:${row.id}:${COLLECTED_STATUSES[0]}`);
     void collectedLoad({quiet:true});
@@ -187,7 +193,7 @@ async function collectedDecide(row,status,note,focus){
   }
 }
 
-// 서랍의 수: 여섯 칸의 판단 전 줄 수(서버가 걸러짐 · 지남을 빼고 센다).
+// 서랍의 수: 일곱 칸의 판단 전 줄 수(서버가 걸러짐 · 지남을 빼고 센다).
 function collectedBadgeEnsure(){
   collectedIdentity();
   if(!collectedAllowed())return;
@@ -369,19 +375,19 @@ function collectedDecision(row,view){
   if(!view.canDecide)return '<p class="cl-locked">이 연결은 수집 자료를 올리는 자동화 연결이라 고를 수 없어요.</p>';
   // 「안 씀」을 처음 고를 때는 바로 보내지 않고 까닭 줄을 연다(picking). 까닭을 고르면 판단과 메모가 한 번에 간다.
   const picking=current!=='안 씀'&&collected.skipping.has(key),skipped=current==='안 씀'||picking;
-  const button=(status,label=status)=>{
+  const button=(status,label=collectedStatusWord(status))=>{
     const aria=status==='안 씀'&&current!=='안 씀'?`aria-expanded="${picking}"`:`aria-pressed="${current===status}"`;
     return `<button type="button" data-cl-action="decide" data-cl-id="${escape(row.id)}" data-cl-status="${escape(status)}" data-cl-key="status:${escape(row.id)}:${escape(status)}" ${aria} ${busy?'disabled':''}>${escape(label)}</button>`;
   };
   // 걸러진 카드는 살리기만 한다(써 볼 것 · 보류)
   if(!current&&row.screen?.status==='filtered')
-    return `<div class="cl-decision"><p class="cl-salvage-lead">아깝다면 살려 두세요</p><div class="segmented cl-status" role="group" aria-label="${escape(row.title)} 살리기">${COLLECTED_SALVAGE.map(status=>`<button type="button" data-cl-action="decide" data-cl-id="${escape(row.id)}" data-cl-status="${escape(status)}" data-cl-key="status:${escape(row.id)}:${escape(status)}" aria-pressed="false" ${busy?'disabled':''}>${escape(status)}</button>`).join('')}</div></div>`;
+    return `<div class="cl-decision"><p class="cl-salvage-lead">아깝다면 살려 두세요</p><div class="segmented cl-status" role="group" aria-label="${escape(row.title)} 살리기">${COLLECTED_SALVAGE.map(status=>`<button type="button" data-cl-action="decide" data-cl-id="${escape(row.id)}" data-cl-status="${escape(status)}" data-cl-key="status:${escape(row.id)}:${escape(status)}" aria-pressed="false" ${busy?'disabled':''}>${escape(collectedStatusWord(status))}</button>`).join('')}</div></div>`;
   const noteOpen=collected.notes.has(key),note=current==='안 씀'||!picking?row.decision?.note||'':'';
   const preset=current==='안 씀'&&COLLECTED_SKIP_REASONS.includes(note);
-  const reasons=skipped?`<div class="segmented cl-reasons" role="group" aria-label="안 쓰는 이유"><span class="cl-reasons-lead" aria-hidden="true">${picking?'아직 남기지 않았어요. 이유를 골라 주세요':'이유'}</span>${COLLECTED_SKIP_REASONS.map(reason=>`<button type="button" data-cl-action="reason" data-cl-id="${escape(row.id)}" data-cl-reason="${escape(reason)}" data-cl-key="reason:${escape(row.id)}:${escape(reason)}" aria-pressed="${current==='안 씀'&&note===reason}" ${busy?'disabled':''}>${escape(reason)}</button>`).join('')}<button type="button" data-cl-action="note-open" data-cl-id="${escape(row.id)}" data-cl-key="note:${escape(row.id)}" aria-pressed="${current==='안 씀'&&Boolean(note)&&!preset}" ${busy?'disabled':''}>기타</button></div>`:'';
+  const reasons=skipped?`<div class="segmented cl-reasons" role="group" aria-label="${collectedSkipWhy()}"><span class="cl-reasons-lead" aria-hidden="true">${picking?'아직 남기지 않았어요. 이유를 골라 주세요':'이유'}</span>${COLLECTED_SKIP_REASONS.map(reason=>`<button type="button" data-cl-action="reason" data-cl-id="${escape(row.id)}" data-cl-reason="${escape(reason)}" data-cl-key="reason:${escape(row.id)}:${escape(reason)}" aria-pressed="${current==='안 씀'&&note===reason}" ${busy?'disabled':''}>${escape(reason)}</button>`).join('')}<button type="button" data-cl-action="note-open" data-cl-id="${escape(row.id)}" data-cl-key="note:${escape(row.id)}" aria-pressed="${current==='안 씀'&&Boolean(note)&&!preset}" ${busy?'disabled':''}>기타</button></div>`:'';
   const shownNote=note&&!preset&&!picking?`<p class="cl-note"><span>메모</span> ${escape(note)}</p>`:'';
   // 까닭을 고르는 중에 「기타」로 연 칸은 「안 씀」과 함께 보낸다(비워 두면 까닭 없이 「안 씀」만 남긴다)
-  const editor=noteOpen?`<form class="cl-note-form" data-cl-note-form data-cl-id="${escape(row.id)}"${picking?' data-cl-status="안 씀"':''}><label class="cl-sr" for="cl-note-${escape(row.id)}">${skipped?'안 쓰는 이유':'한 줄 메모'}</label><input id="cl-note-${escape(row.id)}" name="note" maxlength="300" data-cl-key="note-input:${escape(row.id)}" data-cl-draft="${escape(row.id)}" value="${escape(collected.drafts.get(key)??(preset?'':note))}" placeholder="${skipped?'안 쓰는 이유를 한 줄로':'왜 이렇게 골랐는지 한 줄'}" ${busy?'disabled':''}><button type="submit" class="btn small" ${busy?'disabled':''}>${picking?'안 씀으로 남기기':'메모 저장'}</button><button type="button" class="btn small quiet" data-cl-action="note-close" data-cl-id="${escape(row.id)}" data-cl-key="note-close:${escape(row.id)}">닫기</button></form>`:'';
+  const editor=noteOpen?`<form class="cl-note-form" data-cl-note-form data-cl-id="${escape(row.id)}"${picking?' data-cl-status="안 씀"':''}><label class="cl-sr" for="cl-note-${escape(row.id)}">${skipped?collectedSkipWhy():'한 줄 메모'}</label><input id="cl-note-${escape(row.id)}" name="note" maxlength="300" data-cl-key="note-input:${escape(row.id)}" data-cl-draft="${escape(row.id)}" value="${escape(collected.drafts.get(key)??(preset?'':note))}" placeholder="${skipped?`${collectedSkipWhy()}를 한 줄로`:'왜 이렇게 골랐는지 한 줄'}" ${busy?'disabled':''}><button type="submit" class="btn small" ${busy?'disabled':''}>${picking?`${collectedStatusWord('안 씀')}으로 남기기`:'메모 저장'}</button><button type="button" class="btn small quiet" data-cl-action="note-close" data-cl-id="${escape(row.id)}" data-cl-key="note-close:${escape(row.id)}">닫기</button></form>`:'';
   const memo=current&&current!=='안 씀'&&!noteOpen&&!picking?`<button type="button" class="btn small quiet" data-cl-action="note-open" data-cl-id="${escape(row.id)}" data-cl-key="note:${escape(row.id)}" ${busy?'disabled':''}>${note?'메모 고치기':'메모 남기기'}</button>`:'';
   const extra=current?`<div class="cl-decision-extra">${memo}<button type="button" class="btn small quiet" data-cl-action="clear" data-cl-id="${escape(row.id)}" data-cl-key="clear:${escape(row.id)}" ${busy?'disabled':''}>판단 지우기</button></div>`:'';
   return `<div class="cl-decision"><div class="segmented cl-status" role="group" aria-label="${escape(row.title)} 판단">${COLLECTED_STATUSES.map(status=>button(status)).join('')}</div>${reasons}${extra}${editor}${shownNote}</div>`;
@@ -394,7 +400,7 @@ function collectedCard(row,view){
   const seen=row.firstSeenAt&&row.firstSeenAt!==row.collectedAt?`<span>처음 본 날 ${escape(collectedDay(row.firstSeenAt))}</span>`:'';
   const summary=String(row.summary||'').trim();
   return `<article class="cl-card${row.decision?' is-decided':''}" data-cl-status="${escape(row.decision?.status||'')}" data-cl-view="${collectedViewOf(row)}" aria-labelledby="cl-card-${escape(row.id)}">
-    <div class="cl-card-meta">${collectedDue(row)}<span class="cl-source">${escape(row.source||'')}</span>${host&&host!==row.source?`<span class="cl-host">주최 ${escape(host)}</span>`:''}<span>${escape(collectedDay(row.collectedAt))} 수집</span>${seen}${row.decision?`<span class="cl-badge">${escape(row.decision.status)}</span>`:''}</div>
+    <div class="cl-card-meta">${collectedDue(row)}<span class="cl-source">${escape(row.source||'')}</span>${host&&host!==row.source?`<span class="cl-host">주최 ${escape(host)}</span>`:''}<span>${escape(collectedDay(row.collectedAt))} 수집</span>${seen}${row.decision?`<span class="cl-badge">${escape(collectedStatusWord(row.decision.status))}</span>`:''}</div>
     <h3 class="cl-card-title" id="cl-card-${escape(row.id)}">${escape(row.title)}</h3>
     <div class="cl-card-links">${collectedLink(row.url,'원본 열기')}${row.localPath?`<span class="cl-local" title="${escape(row.localPath)}">PC 보관함에 캡처와 보고서</span>`:''}</div>
     ${summary?`<p class="cl-summary">${escape(summary)}</p>`:''}

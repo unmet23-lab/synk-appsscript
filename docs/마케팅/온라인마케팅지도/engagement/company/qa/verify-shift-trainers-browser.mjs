@@ -1,6 +1,7 @@
 // ACADEMY 강사(강사 명부와 모집 공고, 12-18) 실제 브라우저 확인. 시험 서버(시험 계정, 합성 강사)에 관리자로 들어가
 // 1440과 390에서 두 탭을 열고 J와 K, Ctrl K, 오른쪽 클릭, 되돌리기, 고치던 글 지키기, 메모 칸 글쇠, 판 충돌, 긴 자세히 끝까지 밀기,
-// 휴대폰 자세히 아래 맥락과 목록 자리 되살리기, 판단을 바꿔도 메모 지키기, 「상시 모집」과 「정정 공지」, 직원과 체험 화면 막기를 눌러 본다. 모집 공고는 가짜 판(합성 공고)이고 아무 데도 보내지 않는다.
+// 휴대폰 자세히 아래 맥락과 목록 자리 되살리기, 판단을 바꿔도 메모 지키기, 「상시 모집」과 「정정 공지」, 직원과 체험 화면 막기를 눌러 본다.
+// 12-19부터 그 자리에서 한 칸 고치기(Enter 저장, 되돌리기), 단계 고르는 메뉴, 다음 할 일 마침, 소개 글 복사, 공고를 할 일로 잡기, 여러 낱말 찾기, 할 일 보기, 붙여 넣어 채우기도 눌러 본다. 모집 공고는 가짜 판(합성 공고)이고 아무 데도 보내지 않는다.
 // 설계 docs/SHIFT/강사관리와_모집공고_설계_20261218.md 8절. 결과: SHIFT_TRAINERS_QA_OUT(기본 .tmp/shift-trainers-browser)에 장면별 그림과 report.json.
 import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -27,7 +28,7 @@ await 화면시험({분:8},async()=>{
    nextAction:{date:kst(0),text:'1월 출강 일정 묻기'},history:[{date:kst(-20),org:'합성 구청',subject:'AI 문서',hours:3,learners:25,note:''},{date:kst(-50),org:'합성 공단',subject:'AI 특강',hours:2,learners:60,note:''}],consent:'agreed',consentAt:kst(-60)});
   const video=await seed({name:'합성 영상 강사',stage:'active',regions:['online'],subjects:[subject('video')],feeWish:150000,email:'video@trainers-synthetic.test'});
   await seed({name:'합성 서울 영상 강사',stage:'active',regions:['seoul'],subjects:[subject('video')]});
-  await seed({name:'합성 홍보 강사',stage:'assignable',regions:['gyeonggi'],subjects:[subject('marketing'),subject('digital','assignable')]});
+  await seed({name:'합성 홍보 강사',stage:'assignable',homeRegion:'서울 마포구',regions:['gyeonggi'],subjects:[subject('marketing'),subject('digital','assignable')]});
   await seed({name:'합성 양성 강사',stage:'training',kind:'trainee',cohort:'1기',regions:['seoul'],subjects:[subject('docs')]});
   const resting=await seed({name:'합성 쉬는 강사',stage:'resting',regions:['busan'],subjects:[subject('marketing')]});
   await seed({name:'합성 만료 강사',stage:'active',regions:['seoul'],subjects:[subject('docs','certified','2026-01-01','2026-07-01')]});
@@ -93,7 +94,7 @@ await 화면시험({분:8},async()=>{
    // 오른쪽 클릭 메뉴
    await page.locator(`#tr-row-${resting.id}`).click({button:'right'});
    const menu=await page.locator('#tr-menu').innerText();
-   check('오른쪽 클릭 메뉴: 편집, 단계, 연락처 복사, 보관',/편집/.test(menu)&&/쉬는 중/.test(menu)&&/연락처 복사/.test(menu)&&/보관/.test(menu),menu);
+   check('오른쪽 클릭 메뉴: 전체 편집, 단계, 연락처 복사, 소개 글 복사, 보관',/전체 편집/.test(menu)&&/쉬는 중/.test(menu)&&/연락처 복사/.test(menu)&&/소개 글 복사/.test(menu)&&/보관/.test(menu),menu);
    await shot(page,'02-menu-1440');
    await page.keyboard.press('Escape');
    check('Esc로 메뉴를 닫고 그 줄로 초점이 돌아온다',await page.locator('#tr-menu').isHidden()&&await page.evaluate(id=>document.activeElement?.id==='tr-row-'+id,resting.id));
@@ -151,12 +152,250 @@ await 화면시험({분:8},async()=>{
    allow409=true;await page.keyboard.press('Control+Enter');
    await page.waitForSelector('.tr-conflict');
    const conflict=await page.locator('.tr-conflict').innerText();
-   check('409면 쓴 글을 지키고 바뀐 칸과 최신 판을 옆에 보인다',/단계/.test(conflict)&&/배정 후보/.test(conflict)&&/희망 강사료/.test(conflict)&&(await page.locator('#tr-f-feeNote').inputValue())==='화면에서 쓴 강사료 메모'&&/최신 판/.test(await page.locator('#tr-props').innerText()),conflict);
+   check('409면 쓴 글을 지키고 바뀐 칸과 지금 저장된 내용을 옆에 보인다',/단계/.test(conflict)&&/배정 후보/.test(conflict)&&/희망 강사료/.test(conflict)&&(await page.locator('#tr-f-feeNote').inputValue())==='화면에서 쓴 강사료 메모'&&/지금 저장된 내용/.test(await page.locator('#tr-props').innerText()),conflict);
    await shot(page,'05-conflict-1440');
+   const mineNote=await page.locator('#tr-mine-note').innerText();
    await page.locator('[data-tr-action="conflict-mine"]').click();
    await page.waitForFunction(()=>!document.getElementById('tr-form'));
    allow409=false;
    check('내 글로 저장',/화면에서 쓴 강사료 메모/.test(await page.locator('#tr-detail').innerText()));
+   const kept=(await (await fetch(base+'/api/shift-trainers',{headers:{Cookie:'synk_company_session='+fixture.cookieFor(fixture.otherAdmin)}})).json()).items.find(item=>item.id===video.id);
+   check('내 글로 저장해도 다른 관리자가 바꾼 단계와 강사료는 남는다',kept.stage==='assignable'&&kept.feeWish===180000&&/위에 보이는 값은 그대로 남아요/.test(mineNote),{stage:kept.stage,feeWish:kept.feeWish,mineNote});
+   // ── 12-19 쓰는 사람 쪽 다듬기: 그 자리에서 한 칸 고치기, 바로 바꾸기와 되돌리기, 소개 글, 공고를 할 일로, 여러 낱말 찾기, 할 일 보기, 붙여 넣어 채우기 ──
+   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
+   const clip=()=>page.evaluate(()=>navigator.clipboard.readText());
+   const focusId=()=>page.evaluate(()=>document.activeElement?.id||'');
+   const prText=id=>page.locator('#tr-pr-'+id).innerText();
+   const waitToast=re=>page.waitForFunction(source=>{const t=document.querySelector('.ws-toast');return !!t&&!t.hidden&&new RegExp(source).test(t.innerText);},re.source);
+   await page.locator(`#tr-row-${lead.id}`).click();
+   await page.waitForSelector('#tr-pr-regions');
+   const qa=await page.$$eval('#tr-detail .tr-qa > *',xs=>xs.map(x=>x.innerText.trim()));
+   check('자세히 머리 아래 바로 하기: 전화 걸기, 메일 쓰기, 연락처 복사, 소개 글 복사',JSON.stringify(qa)==='["전화 걸기","메일 쓰기","연락처 복사","소개 글 복사"]',qa);
+   check('오늘 할 일은 노란 점의 다음 할 일 줄',await page.locator('#tr-detail .tr-nextbar.is-due').isVisible()&&/1월 출강 일정 묻기/.test(await page.locator('#tr-detail .tr-nextbar').innerText()));
+   check('빈 덩이는 머리 줄만, 같은 안내 글을 되풀이하지 않는다',await page.locator('#tr-blk-evaluations.is-empty').count()===1&&!/아직 (없어요|적은)/.test(await page.locator('#tr-detail').innerText()));
+   check('넓은 화면 오른쪽 칸은 숫자 셋과 어울리는 공고, 가운데와 같은 글은 되풀이하지 않는다',/강의/.test(await page.locator('#tr-props .v6-nums').innerText())&&!/최근 강의/.test(await page.locator('#tr-props').innerText()));
+   check('1440 자세히 가로 넘침 없음',!(await overflow(page)));
+   await shot(page,'03a-detail-1440');
+   // 출강 지역 줄을 누르면 그 자리에서 고르고 저장, 되돌리기
+   await page.locator('#tr-pr-regions').click();
+   await page.waitForSelector('#tr-form[data-tr-sec="regions"]');
+   check('속성 줄을 누르면 그 칸만 속성 표 안에서 연다',await page.locator('.tr-pg-edit #tr-form').isVisible()&&!(await page.locator('#tr-f-name').count()));
+   await page.locator('label[for="tr-f-regions-busan"],#tr-f-regions-busan').first().click();
+   await shot(page,'03b-section-regions-1440');
+   await page.locator('#tr-btn-save').click();
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   await waitToast(/출강 지역을 저장했어요/);
+   check('출강 지역을 그 자리에서 저장하고 초점은 그 줄로',/부산/.test(await prText('regions'))&&(await focusId())==='tr-pr-regions',{text:await prText('regions'),focus:await focusId()});
+   await page.locator('.ws-toast button').first().click();
+   await page.waitForFunction(()=>!/부산/.test(document.getElementById('tr-pr-regions')?.innerText||''));
+   check('되돌리기는 출강 지역만 앞 값으로',/서울/.test(await prText('regions'))&&/jknE\/1 합성 메모/.test(await page.locator('#tr-detail').innerText()));
+   // 한 줄 칸은 Enter로 저장
+   await page.locator('#tr-em-home').click();
+   await page.waitForFunction(()=>document.activeElement?.id==='tr-f-homeRegion');
+   await page.keyboard.type('합성시 합성구');await page.keyboard.press('Enter');
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   check('한 줄 칸은 Enter로 저장',/합성시 합성구/.test(await prText('homeRegion')),await prText('homeRegion'));
+   // 체크박스에서도 Enter로 저장
+   await page.locator('#tr-pr-audiences').click();await page.waitForSelector('#tr-f-audiences-office');
+   const wasOffice=await page.locator('#tr-f-audiences-office').isChecked();
+   await page.locator('#tr-f-audiences-office').focus();await page.keyboard.press('Space');await page.keyboard.press('Enter');
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   await waitToast(/가르쳐 본 대상을 저장했어요/);
+   check('체크박스에서도 Enter로 저장',/직장인/.test(await prText('audiences'))!==wasOffice,{wasOffice,text:await prText('audiences')});
+   await page.locator('.ws-toast button').first().click();
+   await page.waitForFunction(was=>/직장인/.test(document.getElementById('tr-pr-audiences')?.innerText||'')===was,wasOffice);
+   // 긴 값은 자르지 않고 줄을 바꿔 다 보인다
+   await page.locator('#tr-em-availability').click();await page.waitForSelector('#tr-f-availability');
+   const longTime='평일은 화요일과 목요일 오후 두 시부터 여섯 시까지, 토요일은 오전만 됩니다. 1월 셋째 주는 다른 기관 출강이 잡혀 있어 어렵고, 지방은 하루 전에 내려갈 수 있을 때만 받습니다.';
+   await page.locator('#tr-f-availability').fill(longTime);await page.keyboard.press('Control+Enter');
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   const cut=await page.evaluate(()=>{const el=document.querySelector('#tr-pr-availability .tr-pv-t'),r=el.getBoundingClientRect(),row=document.getElementById('tr-pr-availability').getBoundingClientRect();return {text:el.textContent,wide:el.scrollWidth-el.clientWidth,tall:Math.round(r.height),inRow:r.bottom<=row.bottom+1};});
+   check('긴 값은 자르지 않고 줄을 바꿔 다 보인다',cut.text===longTime&&cut.wide<=1&&cut.tall>30&&cut.inRow,cut);
+   await shot(page,'03b2-long-value-1440');
+   // 한 칸을 쓰다가 E 단추로 넓히면 쓴 글과 그사이 바꾼 단계가 함께 남는다
+   await page.locator('#tr-b-note').click();
+   await page.waitForSelector('#tr-f-note');
+   const keepNote=await page.locator('#tr-f-note').inputValue();
+   await page.locator('#tr-f-note').fill(keepNote+' 넓히기 확인');
+   await page.locator('#tr-pr-stage').click();await page.waitForSelector('#tr-menu:not([hidden])');
+   await page.locator('#tr-menu .ws-mi',{hasText:'활동 중'}).click();
+   await waitToast(/「활동 중」 단계로 옮겼어요/);
+   check('다른 칸을 쓰는 중에 단계를 바꿔도 쓰던 상자는 그대로',(await page.locator('#tr-f-note').inputValue())===keepNote+' 넓히기 확인');
+   await page.locator('#tr-btn-edit').click();
+   await page.waitForSelector('#tr-f-name');
+   check('전체 편집으로 넓히면 쓰던 글과 바꾼 단계가 함께 있다',(await page.locator('#tr-f-note').inputValue())===keepNote+' 넓히기 확인'&&(await page.locator('#tr-f-stage').inputValue())==='active'&&!(await page.locator('#tr-conflict').count()));
+   await page.locator('#tr-f-note').fill(keepNote);await page.locator('#tr-f-stage').selectOption('lead');
+   await page.keyboard.press('Control+Enter');
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   await waitToast(/강사 정보를 저장했어요/);
+   check('저장하면 단계와 메모가 원래 값으로',/대표 강사/.test(await prText('stage'))&&!/넓히기 확인/.test(await page.locator('#tr-detail').innerText()));
+   // 강의 이력 더하기: 빈 줄 하나만 열고 Enter로 저장
+   await page.locator('#tr-add-history-v').click();
+   await page.waitForSelector('#tr-f-history-2-org');
+   check('강의 이력 더하기는 새 줄 하나만 열고 초점은 날짜 칸',(await focusId())==='tr-f-history-2-date'&&!(await page.locator('#tr-f-history-0-org').count()),await focusId());
+   await page.locator('#tr-f-history-2-org').fill('합성 도서관');await page.locator('#tr-f-history-2-subject').fill('AI 특강');await page.locator('#tr-f-history-2-hours').fill('1.5');
+   await shot(page,'03c-history-add-1440');
+   await page.locator('#tr-f-history-2-hours').press('Enter');
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   check('강의 이력을 더해 덩이 개수와 줄이 바로 바뀐다',/합성 도서관/.test(await page.locator('#tr-blk-history').innerText())&&(await page.locator('#tr-blk-history .ws-n').innerText()).trim()==='3');
+   // 저장된 줄 하나를 열면 아래 줄 왼쪽에 「이 줄 지우기」, 누르면 바로 지우고 되돌리기로 되살린다
+   await page.locator('#tr-blk-history .tr-hrow',{hasText:'합성 도서관'}).click();
+   await page.waitForSelector('#tr-row-delete');
+   check('저장된 줄을 열면 「이 줄 지우기」만 있고 줄 안의 지우기는 없다',!(await page.locator('#tr-form [data-tr-action="del-row"]').count())&&(await page.locator('#tr-row-delete').innerText()).trim()==='이 줄 지우기');
+   await shot(page,'03c2-history-row-1440');
+   await page.locator('#tr-row-delete').click();
+   await waitToast(/강의 이력 한 줄을 지웠어요/);
+   check('이 줄 지우기는 바로 지우고 고치기 상자를 닫는다',!(await page.locator('#tr-form').count())&&!/합성 도서관/.test(await page.locator('#tr-blk-history').innerText())&&(await page.locator('#tr-blk-history .ws-n').innerText()).trim()==='2');
+   await page.locator('.ws-toast button').first().click();
+   await page.waitForFunction(()=>/합성 도서관/.test(document.getElementById('tr-blk-history')?.innerText||''));
+   check('되돌리기로 지운 줄을 되살린다',(await page.locator('#tr-blk-history .ws-n').innerText()).trim()==='3');
+   // 단계 줄: 고르는 메뉴, 화살표와 Enter, 되돌리기
+   await page.locator('#tr-pr-stage').click();
+   await page.waitForSelector('#tr-menu:not([hidden])');
+   check('단계 줄은 지금 값에 표시한 고르는 메뉴를 연다',(await page.locator('#tr-menu .ws-mi[aria-checked="true"]').innerText()).trim()==='대표 강사'&&await page.evaluate(()=>document.activeElement?.getAttribute('aria-checked')==='true'));
+   await shot(page,'03d-pick-stage-1440');
+   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+   await waitToast(/「활동 중」 단계로 옮겼어요/);
+   check('고르면 바로 저장하고 초점은 단계 줄로',/활동 중/.test(await prText('stage'))&&(await focusId())==='tr-pr-stage',{text:await prText('stage'),focus:await focusId()});
+   await page.locator('.ws-toast button').first().click();
+   await page.waitForFunction(()=>/대표 강사/.test(document.getElementById('tr-pr-stage')?.innerText||''));
+   check('단계 되돌리기',true);
+   // 열린 메뉴의 줄을 다시 누르면 닫히고, 오른쪽을 누르거나 누른 채 밀어 낸 뒤에도 다음 한 번에 열린다
+   const menuOpen=()=>page.evaluate(()=>Boolean(document.querySelector('#tr-menu:not([hidden])')));
+   const menuSteps=[];
+   await page.locator('#tr-pr-stage').click();menuSteps.push(await menuOpen());
+   await page.locator('#tr-pr-stage').click();menuSteps.push(await menuOpen());
+   await page.locator('#tr-pr-stage').click();menuSteps.push(await menuOpen());
+   await page.locator('#tr-pr-stage').click({button:'right'});menuSteps.push(await menuOpen());
+   await page.locator('#tr-pr-stage').click();menuSteps.push(await menuOpen());
+   const stageBox=await page.locator('#tr-pr-stage').boundingBox();
+   await page.mouse.move(stageBox.x+40,stageBox.y+stageBox.height/2);await page.mouse.down();await page.mouse.move(stageBox.x+40,stageBox.y+stageBox.height+160);await page.mouse.up();menuSteps.push(await menuOpen());
+   await page.locator('#tr-pr-stage').focus();await page.keyboard.press('Enter');menuSteps.push(await menuOpen());
+   check('고르는 메뉴는 같은 줄을 다시 누르면 닫히고, 끝나지 않은 누름 뒤에도 한 번에 열린다',JSON.stringify(menuSteps)===JSON.stringify([true,false,true,false,true,false,true]),menuSteps);
+   await page.keyboard.press('Escape');
+   // 다음 할 일 마침과 되돌리기
+   await page.locator('#tr-next-done').click();
+   await waitToast(/다음 할 일을 마쳤어요/);
+   check('마치면 다음 할 일 줄이 빠지고 「할 일 정하기」가 선다',!(await page.locator('#tr-detail .tr-nextbar').count())&&await page.locator('#tr-qa-next').isVisible());
+   await page.locator('.ws-toast button').first().click();
+   await page.waitForSelector('#tr-detail .tr-nextbar');
+   check('되돌리기로 다음 할 일을 되살린다',/1월 출강 일정 묻기/.test(await page.locator('#tr-detail .tr-nextbar').innerText()));
+   // 소개 글 복사: 연락처, 강사료, 메모는 빼고
+   await page.locator('#tr-qa-intro').click();
+   await waitToast(/소개 글을 복사했어요/);
+   const intro=await clip();
+   check('소개 글은 과목, 지역, 강의 이력을 담고 전화, 이메일, 강사료, 메모는 넣지 않는다',intro.split('\n')[0].trim()==='합성 대표 강사'&&/강의 과목: /.test(intro)&&/출강 지역: 서울, 경기/.test(intro)&&/합성 구청/.test(intro)&&!/010-0000-0101|lead@|200,000|jknE/.test(intro),intro);
+   // 오른쪽 칸의 어울리는 공고를 할 일로 잡기
+   await page.locator(`#tr-row-${video.id}`).click();
+   await page.waitForSelector('#tr-props .tr-ctx-act');
+   await page.locator('#tr-props .tr-ctx-act').first().click();
+   await page.waitForSelector('#tr-detail .tr-nextbar');
+   const prep=await page.locator('#tr-detail .tr-nextbar').innerText();
+   check('공고를 할 일로 잡으면 다음 할 일에 공고 이름과 마감 날짜',/AI 영상 제작 교육 강사 모집 지원 준비, (?:\d+년 )?\d+월 \d+일 마감/.test(prep)&&/할 일로 잡음/.test(await page.locator('#tr-props').innerText()),prep);
+   await shot(page,'03e-prep-1440');
+   // 이미 할 일이 있는 강사는 무엇이 바뀌는지 보이고 묻는다. 그대로 두면 바뀌지 않고, 바꾸면 되돌릴 수 있다
+   await page.locator(`#tr-row-${lead.id}`).click();
+   await page.waitForFunction(()=>/1월 출강 일정 묻기/.test(document.querySelector('#tr-detail .tr-nextbar')?.innerText||''));
+   await page.locator('#tr-props .tr-ctx-act').first().click();
+   await page.waitForSelector('#tr-prep-confirm');
+   const askText=await page.locator('#overlay .modal').innerText();
+   check('이미 있는 할 일은 지금 할 일과 바꿀 할 일을 보이고 묻는다',/1월 출강 일정 묻기/.test(askText)&&/지원 준비/.test(askText)&&/그대로 두기/.test(askText)&&(await focusId())==='tr-prep-confirm',{askText,focus:await focusId()});
+   await shot(page,'03e2-prep-ask-1440');
+   await page.locator('#overlay [data-action="close-modal"]',{hasText:'그대로 두기'}).click();
+   check('그대로 두면 할 일이 바뀌지 않는다',/1월 출강 일정 묻기/.test(await page.locator('#tr-detail .tr-nextbar').innerText())&&!(await page.locator('#overlay .modal').count()));
+   await page.locator('#tr-props .tr-ctx-act').first().click();
+   await page.locator('#tr-prep-confirm').click();
+   await waitToast(/다음 할 일을 이 공고 지원 준비로 바꿨어요/);
+   check('바꾸면 이 공고가 다음 할 일이 된다',/지원 준비/.test(await page.locator('#tr-detail .tr-nextbar').innerText()));
+   await page.locator('.ws-toast button').first().click();
+   await page.waitForFunction(()=>/1월 출강 일정 묻기/.test(document.querySelector('#tr-detail .tr-nextbar')?.innerText||''));
+   check('되돌리면 앞 할 일로 돌아간다',true);
+   // 길게 쓴 글은 Esc로 닫을 때 묻는다
+   await page.locator('#tr-b-note').click();
+   await page.waitForSelector('#tr-f-note');
+   const noteBefore=await page.locator('#tr-f-note').inputValue();
+   await page.locator('#tr-f-note').fill(noteBefore+' 다음 달 공공기관 과정에 들어가기 전에 교안과 실습 자료를 한 번 더 맞춰 보기로 했다.');
+   await page.keyboard.press('Escape');
+   await page.waitForSelector('#tr-leave-save');
+   check('길게 쓴 글은 닫기 전에 묻는다',/고치던 글이 있어요/.test(await page.locator('#overlay .modal').innerText()));
+   await page.locator('#overlay [data-tr-action="leave-drop"]').click();
+   check('버리면 칸이 닫히고 저장된 글이 남는다',!(await page.locator('#tr-form').count())&&!/교안과 실습 자료/.test(await page.locator('#tr-detail').innerText()));
+   // 전체 편집에서도 Esc로 묻고, 계속 쓰기를 누르면 쓰던 글이 남는다
+   await page.keyboard.press('e');await page.waitForSelector('#tr-f-name');
+   await page.locator('#tr-f-cohort').fill('9기');await page.keyboard.press('Escape');
+   await page.waitForSelector('#tr-leave-save');
+   await page.locator('#overlay [data-tr-action="leave-keep"]').click();
+   check('전체 편집도 Esc로 묻고, 계속 쓰면 쓰던 글이 남는다',(await page.locator('#tr-f-cohort').inputValue())==='9기');
+   await page.keyboard.press('Escape');await page.waitForSelector('#tr-leave-save');await page.locator('#overlay [data-tr-action="leave-drop"]').click();
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   // 이력이 예순 줄인 강사: 같은 줄을 다른 관리자가 먼저 고치고 다른 줄도 함께 고쳤다. 바뀐 줄이 먼저 보이고, 내 글로 저장해도 남의 줄이 남는다
+   await page.locator(`#tr-row-${long.id}`).click();await page.waitForSelector('#tr-hrow-history-1');
+   await page.locator('#tr-hrow-history-1').click();await page.waitForSelector('#tr-f-history-1-note');
+   await page.locator('#tr-f-history-1-note').fill('화면에서 쓴 메모');
+   const longNow=(await (await fetch(base+'/api/shift-trainers',{headers:{Cookie:'synk_company_session='+fixture.cookieFor(fixture.otherAdmin)}})).json()).items.find(item=>item.id===long.id);
+   const others=longNow.history.map((row,i)=>i<2?{...row,learners:35+i}:row).concat({date:kst(0),org:'합성 새 기관',subject:'AI 업무 자동화',hours:3,learners:15,note:''});
+   check('다른 관리자의 이력 고치기(시험 준비)',(await write(fixture.otherAdmin,'/api/shift-trainers/'+long.id,{revision:longNow.revision,trainer:{...longNow,history:others}},'PUT')).status===200);
+   allow409=true;await page.keyboard.press('Control+Enter');await page.waitForSelector('#tr-conflict');allow409=false;
+   const rowsBox=(await page.locator('#tr-conflict').innerText());
+   check('이력 충돌 상자는 바뀐 줄과 새 줄을 먼저 보인다',/합성 기관 1,[^\n]*35명/.test(rowsBox)&&/합성 기관 2,[^\n]*36명/.test(rowsBox)&&/합성 새 기관/.test(rowsBox)&&/그대로인 줄 58건/.test(rowsBox)&&/「[^」]*합성 기관 2」 줄이 내 글로 바뀌어요/.test(rowsBox),rowsBox);
+   await shot(page,'05b-history-conflict-1440');
+   await page.locator('#tr-conflict [data-tr-action="conflict-mine"]').click();
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   const longAfter=(await (await fetch(base+'/api/shift-trainers',{headers:{Cookie:'synk_company_session='+fixture.cookieFor(fixture.otherAdmin)}})).json()).items.find(item=>item.id===long.id).history;
+   check('내 글로 저장해도 다른 관리자가 고친 줄과 더한 줄이 남는다',longAfter.length===61&&longAfter[0].org==='합성 기관 1'&&longAfter[0].learners===35&&longAfter[1].org==='합성 기관 2'&&longAfter[1].note==='화면에서 쓴 메모'&&longAfter.at(-1).org==='합성 새 기관',longAfter.slice(0,2));
+   await page.locator(`#tr-row-${video.id}`).click();
+   // 소개 글에 연락처나 금액으로 보이는 글이 남으면 복사하기 전에 보인다. 창에서 고쳐 복사해도 명부는 그대로다
+   await page.locator(`#tr-row-${lead.id}`).click();await page.waitForFunction(()=>/1월 출강 일정 묻기/.test(document.querySelector('#tr-detail .tr-nextbar')?.innerText||''));
+   await page.evaluate(()=>navigator.clipboard.writeText('앞서 복사해 둔 글'));
+   const careerWas=await page.evaluate(()=>trCurrentTrainer().career);
+   await page.evaluate(()=>{const t=trCurrentTrainer();t.career=(t.career?t.career+'\n':'')+'인스타그램 hapseong.ai\n보통 2시간에 40 받습니다';});
+   await page.locator('#tr-qa-intro').click();await page.waitForSelector('#tr-intro-text');
+   const introAsk=await page.locator('#overlay .modal').innerText(),picked=await page.evaluate(()=>{const box=document.getElementById('tr-intro-text'),r=box.getBoundingClientRect();return {text:box.value.slice(box.selectionStart,box.selectionEnd),focus:document.activeElement===box,top:box.scrollTop,inside:r.bottom<=innerHeight};});
+   check('연락처나 금액으로 보이는 글이 남으면 복사하기 전에 보이고 첫 줄을 골라 둔다',/2줄 있어요/.test(introAsk)&&picked.text==='인스타그램 hapseong.ai'&&picked.focus&&picked.inside&&(await clip())==='앞서 복사해 둔 글',{introAsk,picked});
+   await shot(page,'03j-intro-ask-1440');
+   await page.keyboard.press('Delete');await page.locator('#tr-intro-go').click();await waitToast(/확인한 소개 글을 복사했어요/);
+   const introFixed=await clip();
+   check('창에서 고친 글이 복사되고 명부의 글은 그대로다',!/hapseong/.test(introFixed)&&/40 받습니다/.test(introFixed)&&!(await page.locator('#overlay .modal').count())&&(await page.evaluate(()=>trCurrentTrainer().career)).includes('hapseong'),introFixed.slice(0,200));
+   await page.evaluate(was=>{trCurrentTrainer().career=was;},careerWas);
+   await page.locator(`#tr-row-${video.id}`).click();
+   // 여러 낱말 찾기
+   const allRows=(await page.$$('#tr-list-body .tr-row')).length;
+   await page.locator('#tr-q').fill('영상 서울');
+   await page.waitForFunction(()=>document.querySelectorAll('#tr-list-body .tr-row').length===1);
+   const found=await page.$$eval('#tr-list-body .tr-row .ws-rt',xs=>xs.map(x=>x.childNodes[0].textContent));
+   check('「영상 서울」은 두 조건이 모두 맞는 강사만',JSON.stringify(found)==='["합성 서울 영상 강사"]'&&(await page.locator('#tr-list-body .tr-qhint').innerText()).trim()==='「AI 영상」 과목, 「서울」 출강으로 찾았어요.',found);
+   await shot(page,'03f-search-1440');
+   // 「서울」: 서울 출강 강사를 먼저, 서울에 살기만 하는 강사는 다른 묶음에
+   await page.locator('#tr-q').fill('서울');
+   await page.waitForFunction(()=>/다른 칸에 적힌 강사/.test(document.getElementById('tr-list-body')?.innerText||''));
+   const splitGroups=await page.$$eval('#tr-list-body .ws-grp',xs=>xs.map(x=>x.childNodes[0].textContent)),splitLast=await page.$$eval('#tr-list-body .tr-row .ws-rt',xs=>xs.at(-1).childNodes[0].textContent);
+   check('찾기는 조건에 맞는 강사와 다른 칸에 적힌 강사를 나눠 보인다',JSON.stringify(splitGroups)==='["찾은 조건에 맞는 강사","다른 칸에 적힌 강사"]'&&splitLast==='합성 홍보 강사'&&/아래에 따로 모았어요/.test(await page.locator('#tr-list-body .tr-qhint').innerText()),{splitGroups,splitLast});
+   await shot(page,'03f2-search-split-1440');
+   await page.locator('#tr-q').fill('');
+   await page.waitForFunction(n=>document.querySelectorAll('#tr-list-body .tr-row').length===n,allRows);
+   // 할 일 보기
+   await page.locator('#tr-seg-todo').click();
+   await page.waitForFunction(()=>document.querySelectorAll('#tr-list-body .tr-row').length===2);
+   const todo=await page.$$eval('#tr-list-body .ws-grp',xs=>xs.map(x=>x.childNodes[0].textContent));
+   check('할 일 보기는 다음 할 일이 있는 강사만 날짜 묶음으로',JSON.stringify(todo)==='["오늘","앞으로"]'&&/1월 출강 일정 묻기/.test(await page.locator('#tr-list-body').innerText()),todo);
+   await shot(page,'03g-todo-1440');
+   await page.locator('#tr-seg-all').click();
+   await page.waitForFunction(n=>document.querySelectorAll('#tr-list-body .tr-row').length===n,allRows);
+   // 새 강사: 소개 글을 붙여 넣으면 빈칸을 채우고 저장까지
+   await page.locator('#tr-new').click();
+   await page.waitForSelector('#tr-paste');
+   const pasted=['합성붙임 강사','연락처: 010-0000-0909 / paste@trainers-synthetic.test','인스타그램 instagram.com/synthetic_trainer','출강 가능 지역: 서울, 인천','강의 대상: 직장인, 소상공인','블로그 주소: https://blog.naver.com/synthetic','2025년 공공기관 AI 교육 (1시간 특강)','희망 강사료: 시간당 12만 원','생성형 AI 업무 활용 강의 3년'].join('\n');
+   await page.evaluate(text=>navigator.clipboard.writeText(text),pasted);
+   await page.locator('#tr-paste').focus();await page.keyboard.press('Control+V');
+   await page.waitForFunction(()=>document.getElementById('tr-f-name')?.value==='합성붙임');
+   const filled=await page.evaluate(()=>({phone:document.getElementById('tr-f-phone').value,email:document.getElementById('tr-f-email').value,fee:document.getElementById('tr-f-feeWish').value,seoul:document.getElementById('tr-f-regions-seoul').checked,incheon:document.getElementById('tr-f-regions-incheon').checked,office:document.getElementById('tr-f-audiences-office').checked,link:document.getElementById('tr-f-links-0-url')?.value,label:document.getElementById('tr-f-links-0-label')?.value,ai:document.getElementById('tr-f-subject-on-ai-basics').checked}));
+   check('붙여 넣으면 이름, 연락처, 지역, 대상, 강사료, 링크, 과목을 채운다',filled.phone==='010-0000-0909'&&filled.email==='paste@trainers-synthetic.test'&&filled.fee==='120000'&&filled.seoul&&filled.incheon&&filled.office&&filled.link==='https://instagram.com/synthetic_trainer'&&filled.label==='인스타그램'&&filled.ai,filled);
+   await waitToast(/채웠어요\. 맞는지 보고 저장해 주세요/);
+   check('채운 칸을 알림으로 알리고, 알림은 한 자리에 하나만 뜨며 글이 잘리지 않는다',await page.evaluate(()=>{const t=document.querySelector('.ws-toast'),s=t.querySelector('span');return !document.getElementById('toast').matches('.show,.visible')&&s.scrollWidth<=s.clientWidth+1&&s.scrollHeight<=s.clientHeight+1;}),await toast(page));
+   await shot(page,'03h-paste-new-1440');
+   await page.locator('#tr-f-name').click();await page.keyboard.press('Control+Enter');
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   check('붙여 넣어 채운 새 강사를 그대로 저장한다',/합성붙임/.test(await page.locator('#tr-detail').innerText())&&/인스타그램/.test(await page.locator('#tr-detail').innerText()));
    // 긴 자세히를 끝까지 밀어도 제목줄, 사이드바, 상태줄, 목록 자리가 그대로
    await page.locator(`#tr-row-${long.id}`).click();
    const before=await page.evaluate(()=>({list:document.getElementById('tr-list-body').scrollTop,title:document.querySelector('.ws-titlebar')?.getBoundingClientRect().top,side:document.getElementById('ws-side')?.getBoundingClientRect().top,top:document.getElementById('tr-top').getBoundingClientRect().top}));
@@ -194,17 +433,21 @@ await 화면시험({분:8},async()=>{
    check('사실 칸: 제출물은 「제출 서류」로',/제출 서류/.test(await page.locator('#tr-detail').innerText()));
    check('1440 공고 가로 넘침 없음',!(await overflow(page)));
    await shot(page,'08-postings-1440');
+   const decTop=await page.evaluate(()=>{const top=id=>document.querySelector(id)?.getBoundingClientRect().top??-1;return {title:top('#tr-d-title'),dec:top('#tr-detail .tr-dec'),facts:top('#tr-detail .tr-facts')};});
+   const rowFit=await page.$$eval('#tr-list-body .tr-prow',xs=>xs.map(x=>{const r=x.getBoundingClientRect(),t=x.querySelector('.ws-rtime').getBoundingClientRect(),n=x.querySelector('.tr-rn')?.getBoundingClientRect();return [Math.round(r.right-t.right),n?Math.round(r.right-n.right):null];}));
+   check('공고 줄의 마감과 맞는 강사 수가 같은 오른쪽 끝에 맞고 줄 안에 있다',rowFit.every(([a,b])=>a>=0&&(b===null||Math.abs(a-b)<=1))&&new Set(rowFit.map(([a])=>a)).size===1,rowFit);
+   check('판단 단추는 제목과 사실 사이에 있고 가리지 않는다',decTop.title>0&&decTop.title<decTop.dec&&decTop.dec<decTop.facts&&await hit(page,'#tr-dec-1')&&await hit(page,'#tr-dec-4'),decTop);
    await page.locator('#tr-prow-soon').focus();
    await page.keyboard.press('1');
    await page.waitForFunction(()=>!document.getElementById('tr-prow-soon'));
-   check('1은 「써 볼 것」, 되돌리기 알림',/「써 볼 것」으로 골랐어요/.test(await toast(page)),await toast(page));
+   check('1은 「지원할 것」, 되돌리기 알림',/「지원할 것」으로 골랐어요/.test(await toast(page)),await toast(page));
    await page.locator('.ws-toast button').click();
    await page.waitForSelector('#tr-prow-soon');
    const sent=report.posted.filter(row=>row.label==='1440'&&row.id==='soon');
    check('되돌리기는 앞 판단(없음)으로 돌리고 지금 판단 때를 함께 보낸다',sent.length===2&&sent[0].status==='써 볼 것'&&sent[0].expectedDecidedAt===null&&sent[1].status===''&&typeof sent[1].expectedDecidedAt==='string',sent);
    await page.locator('#tr-prow-soon').click({button:'right'});
    const pmenu=await page.locator('#tr-menu').innerText();
-   check('공고 오른쪽 클릭: 원문 열기, 판단 넷, 주소 복사',['원문 열기','써 볼 것','써 봄','보류','안 씀','주소 복사'].every(word=>pmenu.includes(word)),pmenu);
+   check('공고 오른쪽 클릭: 원문 열기, 판단 넷, 주소 복사',['원문 열기','지원할 것','지원함','보류','넘김','주소 복사'].every(word=>pmenu.includes(word)),pmenu);
    await page.keyboard.press('Escape');
    const [popup]=await Promise.all([page.waitForEvent('popup'),page.locator('#tr-prow-soon').press('Enter')]);
    check('Enter는 원문을 새 창으로',/example\.test\/notice\/soon/.test(popup.url()),popup.url());await popup.close();
@@ -214,7 +457,7 @@ await 화면시험({분:8},async()=>{
    await page.locator('#tr-prow-held').click();
    check('판단한 공고 자세히에 수집 자료 화면에서 적은 메모',/담당자와 통화 뒤 결정/.test(await page.locator('#tr-detail').innerText()));
    await page.locator('#tr-prow-held').focus();await page.keyboard.press('1');
-   await page.waitForFunction(()=>/「써 볼 것」으로 골랐어요/.test(document.getElementById('tr-detail')?.innerText||''));
+   await page.waitForFunction(()=>/「지원할 것」으로 골랐어요/.test(document.getElementById('tr-detail')?.innerText||''));
    let heldSent=report.posted.filter(row=>row.label==='1440'&&row.id==='held');
    const heldDetail=await page.locator('#tr-detail').innerText();
    check('판단을 바꿔도 메모를 함께 보내 지우지 않는다',heldSent.length===1&&heldSent[0].status==='써 볼 것'&&heldSent[0].note==='담당자와 통화 뒤 결정'&&/담당자와 통화 뒤 결정/.test(heldDetail),{heldSent,heldDetail});
@@ -246,9 +489,29 @@ await 화면시험({분:8},async()=>{
    check('390 자세히 가로 넘침 없음',!(await overflow(page)));
    check('390 목록으로, 편집 단추가 가리지 않는다',await hit(page,'#tr-detail .ws-mback button')&&await hit(page,'#tr-detail [data-tr-action="edit"]'));
    await shot(page,'10-roster-390-detail');
+   await page.locator('#tr-pr-regions').tap();
+   await page.waitForSelector('#tr-form[data-tr-sec="regions"]');
+   check('390 속성 줄을 누르면 그 자리에서 고치고 가로 넘침이 없다',!(await overflow(page))&&await hit(page,'#tr-btn-save')&&await hit(page,'#tr-btn-cancel'));
+   await page.locator('#tr-form').scrollIntoViewIfNeeded();
+   await shot(page,'10a-section-390');
+   await page.locator('#tr-btn-cancel').tap();
+   await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   await page.evaluate(()=>window.scrollTo(0,0));
    await page.locator('#tr-detail .ws-mback button').tap();
    await page.waitForSelector('#tr-inbox[data-detail="closed"]');
    check('390 목록으로 돌아온다',await page.locator('#tr-list').isVisible());
+   // 쓰던 글을 닫고 목록이나 다른 탭으로 간 뒤에도 알림의 되돌리기가 그 강사의 쓰던 칸을 연다(12-19 검수 B1)
+   await page.locator(`#tr-row-${lead.id}`).tap();await page.waitForSelector('#tr-inbox[data-detail="open"]');
+   const reopened=()=>page.waitForFunction(()=>document.getElementById('tr-inbox')?.dataset.detail==='open'&&document.getElementById('tr-f-homeRegion')?.value==='합성 되살릴 글').then(()=>true,()=>false);
+   const dropText=async()=>{await page.locator('#tr-btn-cancel').tap();await page.waitForFunction(()=>!document.getElementById('tr-form'));await page.evaluate(()=>window.scrollTo(0,0));await page.locator('#tr-detail .ws-mback button').tap();await page.waitForSelector('#tr-inbox[data-detail="closed"]');};
+   await page.locator('#tr-pr-homeRegion').tap();await page.waitForSelector('#tr-f-homeRegion');await page.locator('#tr-f-homeRegion').fill('합성 되살릴 글');
+   await dropText();await page.locator('.ws-toast button').tap();
+   check('390 목록으로 나간 뒤 누른 되돌리기가 쓰던 칸을 다시 연다',await reopened()&&await hit(page,'#tr-btn-save'));
+   await shot(page,'10a-reopen-390');
+   await dropText();await page.locator('#tr-tab-postings').tap();await page.waitForSelector('#tr-app[data-tr-tab="postings"]');await page.locator('.ws-toast button').tap();
+   check('390 모집 공고로 옮긴 뒤 누른 되돌리기도 강사의 쓰던 칸을 다시 연다',await reopened()&&await page.locator('#tr-app[data-tr-tab="roster"]').count()===1&&await hit(page,'#tr-btn-save'));
+   await dropText();await page.waitForFunction(()=>document.querySelector('.ws-toast')?.hidden!==false);
+   check('390 되살리지 않은 글은 저장되지 않는다',!/되살릴/.test(await page.locator('#tr-list').innerText()));
    // 휴대폰은 #main이 아니라 창이 스크롤한다. 목록을 끝까지 민 뒤 맨 아래 줄을 열면 자세히는 맨 위에서 열리고, 돌아오면 읽던 자리로 간다(12-18 화면 Fable P2)
    const listY=await page.evaluate(async()=>{window.scrollTo(0,document.scrollingElement.scrollHeight);await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));return Math.round(window.scrollY);});
    const farId=await page.$$eval('#tr-list-body .tr-row',xs=>xs.at(-1)?.dataset.trId||'');
@@ -306,7 +569,7 @@ await 화면시험({분:8},async()=>{
    check('390 긴 자세히를 끝까지 밀면 아래 맥락까지 다 보인다',bottom.moved>400&&bottom.atEnd&&bottom.ctxSeen,bottom);
    check('390 끝까지 민 뒤에도 목록으로, 편집 단추가 가리지 않는다',await hit(page,'#tr-detail .ws-mback button')&&await hit(page,'#tr-detail [data-tr-action="edit"]'));
    await shot(page,'11-roster-390-detail-bottom');
-   const oldest=await page.evaluate(()=>{const li=[...document.querySelectorAll('#tr-detail .tr-hist li')].find(x=>/합성 기관 60(?!\d)/.test(x.innerText));if(!li)return {found:false};li.scrollIntoView({block:'center'});const r=li.getBoundingClientRect(),top=document.elementFromPoint(r.left+Math.min(40,r.width/2),r.top+r.height/2);return {found:true,last:li===li.parentElement.lastElementChild,hit:!!top&&(top===li||li.contains(top))};});
+   const oldest=await page.evaluate(()=>{const li=[...document.querySelectorAll('#tr-detail .tr-hl li')].find(x=>/합성 기관 60(?!\d)/.test(x.innerText));if(!li)return {found:false};li.scrollIntoView({block:'center'});const r=li.getBoundingClientRect(),top=document.elementFromPoint(r.left+Math.min(40,r.width/2),r.top+r.height/2);return {found:true,last:li===li.parentElement.lastElementChild,hit:!!top&&(top===li||li.contains(top))};});
    check('390 맨 아래 강의 이력(가장 오래된 기록)까지 가리지 않고 닿는다',oldest.found&&oldest.last&&oldest.hit,oldest);
    await page.locator('#tr-detail .ws-mback button').tap();
    await page.waitForSelector('#tr-inbox[data-detail="closed"]');
@@ -323,6 +586,81 @@ await 화면시험({분:8},async()=>{
    check('390 공고 자세히 아래에 어울리는 강사',/어울리는 강사/.test(inline)&&/합성 영상 강사/.test(inline),inline);
    check('390 공고 자세히 가로 넘침 없음',!(await overflow(page)));
    await shot(page,'13-postings-390-detail');
+   await context.close();
+  }
+  // ── 빈칸 많은 강사(12-19): 키보드만으로 이어 채우기, 공고에서 「지역 적기」, 휴대폰에서 손가락으로 ──
+  const bare=await seed({name:'합성 빈칸 강사',stage:'active',subjects:[subject('docs'),subject('video')]});
+  const bare2=await seed({name:'합성 빈칸 둘째',stage:'active',subjects:[subject('digital')]});
+  {
+   const {context,page}=await open(fixture.admin,{width:1440,height:900},'빈칸 1440');
+   await page.goto(base+'/?tab=trainers');await page.waitForSelector('#tr-row-'+bare.id);
+   await page.locator('#tr-row-'+bare.id).click();await page.waitForSelector('#tr-em-contact');
+   const focusId=()=>page.evaluate(()=>document.activeElement?.id||'');
+   const closed=()=>page.waitForFunction(()=>!document.getElementById('tr-form'));
+   const labels=await page.$$eval('#tr-detail .tr-em-x',xs=>xs.map(x=>x.innerText.trim()));
+   check('빈 칸은 적는 단추 여섯으로 모이고 「비어 있음」 줄이 없다',JSON.stringify(labels)==='["연락처","출강 지역","가르쳐 본 대상","강사료","가능한 시간","사는 지역"]'&&!/비어 있음/.test(await page.locator('#tr-detail').innerText()),labels);
+   check('빈 칸 단추가 가리지 않고 가로 넘침이 없다',await hit(page,'#tr-em-contact')&&await hit(page,'#tr-em-home')&&!(await overflow(page)));
+   check('오른쪽 칸: 지역을 적으면 더 볼 공고 수와 단추',/출강 지역을 적으면 지역이 정해진 공고 \d건도/.test(await page.locator('#tr-props').innerText())&&await hit(page,'#tr-props .tr-gain button'),await page.locator('#tr-props').innerText());
+   await shot(page,'15-sparse-1440');
+   // 손을 떼지 않고 채우기: Enter, 쓰기, Enter. 저장하면 다음 빈 칸 단추로 간다
+   await page.locator('#tr-em-contact').focus();await page.keyboard.press('Enter');
+   await page.waitForFunction(()=>document.activeElement?.id==='tr-f-phone');
+   await shot(page,'15a-sparse-contact-1440');
+   await page.keyboard.type('010-0000-0202');await page.keyboard.press('Enter');await closed();
+   check('전화를 적고 Enter하면 줄로 올라오고 초점은 다음 빈 칸 단추로',/010-0000-0202/.test(await page.locator('#tr-pr-phone').innerText())&&(await focusId())==='tr-em-regions',await focusId());
+   check('전화만 적으면 남은 단추는 「이메일」',(await page.locator('#tr-em-contact').innerText()).trim()==='이메일');
+   await page.keyboard.press('Enter');await page.waitForSelector('#tr-form[data-tr-sec="regions"]');
+   check('입력 상자는 단추 줄 바로 아래에 열린다',await page.evaluate(()=>{const a=document.querySelector('.tr-em').getBoundingClientRect(),b=document.querySelector('.tr-pg-edit').getBoundingClientRect();return Math.abs(b.top-a.bottom)<=2;}));
+   await shot(page,'15b-sparse-regions-1440');
+   await page.keyboard.press('Escape');await closed();
+   check('Esc는 연 단추로 돌아온다',(await focusId())==='tr-em-regions',await focusId());
+   // 공고에서 「지역 적기」
+   await page.locator('#tr-tab-postings').click();await page.waitForSelector('#tr-prow-open');
+   check('맞는 강사가 있으면 「맞는 강사 n명」',/^맞는 강사 \d+명$/.test((await page.locator('#tr-prow-soon .tr-rn').innerText()).trim()),await page.locator('#tr-prow-soon .tr-rn').innerText());
+   await page.locator('#tr-prow-soon').click();
+   const props=await page.locator('#tr-props').innerText();
+   check('출강 지역이 빈 강사는 「출강 지역을 적으면 맞는 강사」로 따로 보인다',/출강 지역을 적으면 맞는 강사/.test(props)&&/합성 빈칸 강사/.test(props)&&!/합성 빈칸 둘째/.test(props),props);
+   await shot(page,'16-posting-unplaced-1440');
+   await page.locator('#tr-props [data-tr-action="go-regions"][data-tr-id="'+bare.id+'"]').click();
+   await page.waitForSelector('#tr-app[data-tr-tab="roster"] #tr-form[data-tr-sec="regions"]');
+   check('「지역 적기」는 그 강사의 출강 지역 칸을 바로 연다',(await sel(page)).sel===bare.id&&await hit(page,'#tr-btn-save'));
+   await page.locator('label[for="tr-f-regions-seoul"],#tr-f-regions-seoul').first().click();
+   await page.locator('#tr-btn-save').click();await closed();
+   check('지역을 적으면 줄로 올라오고 오른쪽 칸의 안내가 사라진다',/서울/.test(await page.locator('#tr-pr-regions').innerText())&&(await page.locator('#tr-props .tr-gain').count())===0);
+   await context.close();
+  }
+  {
+   const {context,page}=await open(fixture.admin,{width:390,height:844},'빈칸 390',{deviceScaleFactor:2,isMobile:true,hasTouch:true});
+   await page.goto(base+'/?tab=trainers');await page.waitForSelector('#tr-row-'+bare2.id);
+   const seg=await page.evaluate(()=>{const box=document.getElementById('tr-seg'),last=box.lastElementChild.getBoundingClientRect();return {right:Math.round(last.right),width:innerWidth,wide:box.scrollWidth-box.clientWidth};});
+   check('390 거르기 줄이 잘리지 않는다',seg.right<=seg.width,seg);
+   await page.locator('#tr-row-'+bare2.id).tap();await page.waitForSelector('#tr-inbox[data-detail="open"] #tr-em-home');
+   const small=await page.$$eval('#tr-detail .tr-em-x',xs=>xs.map(x=>Math.round(x.getBoundingClientRect().height)).filter(h=>h<36));
+   check('390 빈 칸 단추는 손가락으로 누를 만큼 크고 넘치지 않는다',!small.length&&!(await overflow(page))&&await hit(page,'#tr-em-contact'),small);
+   await shot(page,'17-sparse-390');
+   await page.locator('#tr-em-fee').tap();await page.waitForSelector('#tr-form[data-tr-sec="fee"]');
+   await page.locator('#tr-f-feeWish').fill('15만 원');
+   check('390 강사료 칸을 열어도 저장 단추가 가리지 않는다',await hit(page,'#tr-btn-save')&&!(await overflow(page)));
+   await shot(page,'17a-sparse-390-fee');
+   await page.locator('#tr-btn-save').tap();await page.waitForFunction(()=>!document.getElementById('tr-form'));
+   check('390 적은 강사료가 줄로 올라온다',/150,000/.test(await page.locator('#tr-pr-fee').innerText())&&!(await page.locator('#tr-em-fee').count()),await page.locator('#tr-pr-fee').innerText());
+   await page.locator('#tr-detail .ws-mback button').tap();await page.waitForSelector('#tr-inbox[data-detail="closed"]');
+   await page.locator('#tr-tab-postings').tap();await page.waitForSelector('#tr-prow-soon');
+   await page.locator('#tr-prow-soon').tap();await page.waitForSelector('#tr-inbox[data-detail="open"] #tr-dec-1');
+   const tops=await page.$$eval('#tr-detail .tr-decide [id^="tr-dec-"]',xs=>xs.map(x=>{const r=x.getBoundingClientRect();return [Math.round(r.top),Math.round(r.right),x.scrollWidth-x.clientWidth];}));
+   check('390 판단 단추 넷이 한 줄에 서고 글이 잘리지 않는다',tops.length===4&&new Set(tops.map(t=>t[0])).size===1&&tops.every(t=>t[1]<=390&&t[2]<=0),tops);
+   await shot(page,'18-posting-390-decide');
+   // 휴대폰에서 할 일을 바꿀지 묻는 창(긴 공고 이름)
+   await page.evaluate(()=>{const row=trCurrentPosting(),t={...trainers.roster.items[0],nextAction:{date:trToday(),text:'계약서 회신 받고 1월 공공기관 과정 교안 일정 맞추기'}};trAskPrep(t,row,trPrepNext(row));});
+   await page.waitForSelector('#tr-prep-confirm');
+   check('390 할 일을 바꿀지 묻는 창이 넘치지 않고 단추 둘이 눌린다',!(await overflow(page))&&await hit(page,'#tr-prep-confirm')&&await hit(page,'#overlay .modal-actions [data-action="close-modal"]'));
+   await shot(page,'19-prep-ask-390');
+   await page.locator('#overlay .modal-actions [data-action="close-modal"]').tap();
+   await page.evaluate(()=>trCopyIntro({...trainers.roster.items[0],career:'공공기관 생성형 AI 강의 5년\n인스타그램 hapseong.ai\n보통 2시간에 40 받습니다'}));
+   await page.waitForSelector('#tr-intro-go');
+   check('390 소개 글 확인 창이 넘치지 않고 복사 단추가 눌린다',!(await overflow(page))&&await hit(page,'#tr-intro-go'));
+   await shot(page,'19a-intro-ask-390');
+   await page.locator('#overlay .modal-actions [data-action="close-modal"]').tap();
    await context.close();
   }
   // ── 직원과 체험 화면: 메뉴 줄, 바로 가는 주소, Ctrl K 모두 막힘 ──

@@ -210,6 +210,21 @@ test('the lecturer section puts upcoming deadlines first, then open calls marked
   assert.doesNotMatch(c.run('collectedBody()'),/상시 모집/);
 });
 
+// 12-19: 강사 모집 칸은 ACADEMY 강사 화면과 같은 말로 보이고, 보내는 값은 그대로다
+test('the lecturer section shows the judgments as 지원할 것, 지원함, 보류, 넘김 while sending the same four stored values, and other sections keep their own words',async()=>{
+  const s=server([contest({id:'l:one'}),contest({id:'l:two',deadline:kstDay(9)})],{section:'lecturer'});
+  const f=fixture({api:s.api});f.run("collected.section='lecturer'");await f.run('collectedLoad()');
+  const words=body=>[...body.matchAll(/data-cl-id="l:one" data-cl-status="([^"]*)"[^>]*>([^<]*)</g)].map(m=>[m[1],m[2]]);
+  assert.deepEqual(words(f.run('collectedBody()')),[['써 볼 것','지원할 것'],['써 봄','지원함'],['보류','보류'],['안 씀','넘김']]);
+  f.click({clAction:'decide',clId:'l:one',clStatus:'안 씀'});f.click({clAction:'note-open',clId:'l:one'});
+  const body=f.run('collectedBody()');
+  assert.match(body,/aria-label="넘기는 이유"/);assert.match(body,/placeholder="넘기는 이유를 한 줄로"/);assert.match(body,/>넘김으로 남기기<\/button>/);assert.doesNotMatch(body,/안 쓰는 이유|안 씀으로 남기기/);
+  f.click({clAction:'decide',clId:'l:one',clStatus:'써 볼 것'});await settle();
+  assert.equal(f.posted().at(-1)[1].status,'써 볼 것');assert.match(f.notices.at(-1),/^「지원할 것」으로 골랐어요/);
+  const c=fixture({api:server([contest({id:'c:one'})],{section:'contest'}).api});await c.run('collectedLoad()');
+  assert.match(c.run('collectedBody()'),/data-cl-status="써 볼 것"[^>]*>써 볼 것</);
+});
+
 test('「안 씀」 first opens its reasons; a reason button sends the judgment with that text as the memo, and the card moves to 판단함',async()=>{
   const s=server([contest({id:'c:one'}),contest({id:'c:two',deadline:kstDay(9)})],{section:'contest'});
   const f=fixture({api:s.api});await f.run('collectedLoad()');
