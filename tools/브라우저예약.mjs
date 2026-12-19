@@ -95,6 +95,17 @@ export function assertFacebookRows(count) {
   if (count !== 1) throw new Error('DATE_ROWS_COUNT=' + count + ' Facebook 단독 예약을 중단합니다.');
 }
 
+// 날짜는 입력한 ISO 표기와 Meta가 바꿔 보여 주는 한국어 표기를 함께 인정하고, 빈 값이나 다른 값은 막는다.
+export function validateFacebookSlot(slot, values) {
+  const [date, period, hour, minute] = (Array.isArray(values) ? values : []).map(v => String(v ?? '').replace(/\s+/g, ' ').trim());
+  const [y, m, d] = String(slot?.dateIso ?? '').split('-');
+  const dates = y && m && d ? [slot.dateIso, y + '년 ' + Number(m) + '월 ' + Number(d) + '일', y + '년 ' + m + '월 ' + d + '일'] : [];
+  const two = v => /^\d{1,2}$/.test(v) ? v.padStart(2, '0') : '';
+  if (!dates.includes(date) || !period || period !== slot.ampm ||
+      !two(hour) || two(hour) !== slot.hour12 || !two(minute) || two(minute) !== slot.minute)
+    throw new Error('Facebook 예약 일시 불일치 ' + JSON.stringify(values));
+}
+
 export function validateVerification(platform, result) {
   if (platform === 'youtube' && result?.hasPost === true && typeof result.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(result.videoId)) return result;
   if (platform === 'facebook' && result?.count === 1 && result.facebook === true) return result;
@@ -488,15 +499,34 @@ async function click(page, selector, label, opts) {
   return pos;
 }
 
-async function chooseFile(page, label, file, selector = controls, opts = {}) {
+export async function chooseFile(page, label, file, selector = controls, opts = {}) {
   // 파일 선택 창은 실제 마우스 클릭으로만 연다.
   const pos = await point(page, selector, label, { ...opts, last: true, allowDomClick: false });
   if (!pos) return false;
-  const [chooser] = await Promise.all([
-    page.waitForFileChooser({ timeout: 30000 }),
-    page.mouse.click(pos.x, pos.y),
+  // 창 기다림과 마우스 클릭의 오류를 따로 받는다. 클릭 오류는 시간 초과라도 숨기지 않고,
+  // 선택 사항(표지)에서 창이 끝내 열리지 않은 시간 초과만 건너뛴다. 둘 다 결과로 감싸 처리 안 된 거부를 남기지 않는다.
+  // 「Invalid timeout value」 같은 설정 오류는 낱말에 timeout이 있어도 창 시간 초과로 보지 않는다.
+  const isFileChooserTimeout = error => error?.name === 'TimeoutError' || (/(?:waiting for .*timeout|timed?\s*out|timeout\s*\d+\s*ms\s*exceeded|시간 초과)/i.test(String(error?.message ?? '')) && !/invalid\s+timeout/i.test(String(error?.message ?? '')));
+  const chooserPromise = Promise.resolve()
+    .then(() => page.waitForFileChooser({ timeout: opts.chooserTimeout ?? (opts.optional ? 8000 : 30000) }))
+    .then(value => ({ ok: true, value }), error => ({ ok: false, error }));
+  const clickPromise = Promise.resolve().then(() => page.mouse.click(pos.x, pos.y))
+    .then(() => ({ ok: true }), error => ({ ok: false, error }));
+  // 먼저 끝나는 쪽을 바로 본다. 클릭이 실패하면 창을 기다리지 않고, 건너뛸 수 없는 창 오류면 클릭을 기다리지 않고 멈춘다.
+  const skippable = res => opts.optional === true && isFileChooserTimeout(res.error);
+  const first = await Promise.race([
+    clickPromise.then(res => ({ click: true, res })),
+    chooserPromise.then(res => ({ click: false, res })),
   ]);
-  await chooser.setFiles(file);
+  if (first.click && !first.res.ok) throw first.res.error;
+  if (!first.click && !first.res.ok && !skippable(first.res)) throw first.res.error;
+  const chooserRes = first.click ? await chooserPromise : first.res;
+  if (!chooserRes.ok && !skippable(chooserRes)) throw chooserRes.error;
+  // 창 결과가 먼저 왔으면 클릭 결과도 확인한다. 클릭 오류는 시간 초과라도 숨기지 않는다.
+  const clickRes = first.click ? first.res : await clickPromise;
+  if (!clickRes.ok) throw clickRes.error;
+  if (!chooserRes.ok) return false;
+  await chooserRes.value.setFiles(file);
   return true;
 }
 
@@ -638,6 +668,83 @@ export async function facebookDateGuard(page) {
   assertFacebookRows(count);
 }
 
+// 브라우저 안에서 실행한다. Meta 신 UI는 시간 칸의 value를 비우고 표시값을 aria-valuetext나 감싼 요소 글자에 둔다.
+// 감싼 요소 글자는 그 칸의 값 하나만 있거나 글 전체가 「오후 01:00」 같은 시각 하나일 때만 읽고, 모호하면 빈 값으로 돌려 제출을 막는다.
+function facebookSlotDom({ date, period, hour, minute, final = false }) {
+  const wrappers = el => [el?.parentElement, el?.closest?.('div')?.parentElement];
+  const texts = el => el ? [el.value, el.getAttribute?.('aria-valuetext'), ...wrappers(el).map(node => node?.innerText)]
+    .map(v => String(v ?? '').replace(/\s+/g, ' ').trim()) : [];
+  // 글 전체가 시각 하나(「오후 01:00」, 「01:00 오후」, 「01:00」)이면 [오전/오후, 시, 분]을 돌려준다.
+  // 「오후 01:00 오전」처럼 앞뒤에 오전/오후가 함께 붙으면 같은 값이어도 모호하니 읽지 않는다.
+  const timePair = text => {
+    const m = /^(?:(오전|오후)\s*)?(\d{1,2}):(\d{2})(?:\s*(오전|오후))?$/.exec(text);
+    if (!m || (m[1] && m[4])) return null;
+    return [m[1] || m[4] || '', m[2].padStart(2, '0'), m[3]];
+  };
+  // 칸 자신(value, aria-valuetext)에 다른 글이 있으면 래퍼로 넘어가지 않는다.
+  // 래퍼는 글 전체가 오전/오후 하나이거나 「오후 01:00」 같은 시각 하나일 때만 읽고, 잡음이 섞이면 빈 값으로 막는다.
+  // 바깥 시각에서 읽었으면 그 시각(pair)을 함께 돌려 마지막에 시와 분까지 맞는지 본다.
+  const readPeriod = el => {
+    for (const [i, text] of texts(el).entries()) {
+      if (!text) continue;
+      if (i < 2) return { value: text === '오전' || text === '오후' ? text : '' };
+      const periodAlone = /^(오전|오후)$/.exec(text);
+      if (periodAlone) return { value: periodAlone[1] };
+      const pair = timePair(text);
+      return pair?.[0] ? { value: pair[0], pair } : { value: '' };
+    }
+    return { value: '' };
+  };
+  // 시와 분 칸을 함께 감싼 래퍼의 「10」은 어느 칸 값인지 알 수 없으니 단독 숫자로 받지 않고 HH:MM 쌍만 읽는다.
+  const shared = (node, otherEl) => !!node && !!otherEl &&
+    (node === otherEl || !!node.contains?.(otherEl) || wrappers(otherEl).includes(node));
+  const readNumber = (el, index, otherEl, periodVal) => {
+    const nodes = wrappers(el);
+    for (const [i, text] of texts(el).entries()) {
+      if (!text) continue;
+      // 시 칸은 「시」만, 분 칸은 「분」만 단위로 받는다.
+      const alone = (index === 1 ? /^(\d{1,2})시?$/ : /^(\d{1,2})분?$/).exec(text);
+      if (alone && (i < 2 || !shared(nodes[i - 2], otherEl))) return { value: alone[1].padStart(2, '0') };
+      if (i < 2) return { value: '' };
+      // 바깥 래퍼는 글 전체가 시각 하나(「오후 01:00」, 「01:00 오후」, 「01:00」)일 때만 읽고, 다른 숫자나 글이 섞이면 막는다.
+      const pair = timePair(text);
+      if (pair) {
+        // 시각 안의 오전/오후가 오전/오후 칸과 다르면 어느 쪽도 믿지 않는다.
+        if (pair[0] && pair[0] !== periodVal) return { value: '' };
+        return { value: pair[index], pair };
+      }
+      if (/\d/.test(text)) return { value: '' };
+    }
+    return { value: '' };
+  };
+  const one = s => s ? document.querySelector(s) : null;
+  const periodRead = period ? readPeriod(one(period)) : { value: '' };
+  const periodVal = periodRead.value;
+  const hourEl = hour ? one(hour) : null, minuteEl = minute ? one(minute) : null;
+  const reads = [
+    { value: date ? String(one(date)?.value ?? '').trim() : '' },
+    periodRead,
+    hour ? readNumber(hourEl, 1, minuteEl, periodVal) : { value: '' },
+    minute ? readNumber(minuteEl, 2, hourEl, periodVal) : { value: '' },
+  ];
+  const values = reads.map(r => r.value);
+  // 오전/오후만 따로 읽는 전환 전 확인이 아니면, 바깥 시각에서 빌려 온 값은 그 시각의 오전/오후 · 시 · 분이
+  // 최종 [오전/오후, 시, 분]과 하나라도 어긋나거나 시와 분이 비어 있으면 버린다.
+  if (final || hour || minute) {
+    const [, p, h, m] = values;
+    for (const [k, r] of reads.entries()) {
+      if (!r.pair) continue;
+      const [pa, ph, pm] = r.pair;
+      if (!h || !m || ph !== h || pm !== m || (pa && pa !== p)) values[k] = '';
+    }
+  }
+  if (!final) return { values };
+  const rows = document.querySelectorAll(date).length;
+  const button = document.querySelector('[data-synk-book-target]');
+  const ready = !!button && button.innerText.trim() === '예약' && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
+  return { rows, values, ready };
+}
+
 export async function setFacebookSlot(page, slot) {
   await page.waitForSelector(fbDate);
   await facebookDateGuard(page);
@@ -648,30 +755,29 @@ export async function setFacebookSlot(page, slot) {
     await page.keyboard.press('Tab');
   };
   await input(fbDate, slot.dateIso);
-  const period = await page.evaluate(s => document.querySelector(s)?.value, fbPeriod);
+  const readPeriod = async () => (await page.evaluate(facebookSlotDom, { period: fbPeriod }))?.values?.[1];
+  const period = await readPeriod();
   if (period !== slot.ampm) {
     if (!['오전', '오후'].includes(period)) throw new Error('오전/오후 칸을 확인하지 못했습니다.');
     const target = await markTarget(page, fbPeriod, 'period');
     await page.click(target);
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Tab');
+    if (await readPeriod() !== slot.ampm) {
+      // 칸에 따라 위 화살표가 먹지 않는다. 아래 화살표로 한 번만 더 바꾸고, 결과는 제출 직전에 다시 확인한다.
+      await page.click(target);
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Tab');
+    }
   }
   await input(fbHour, slot.hour12);
   await input(fbMinute, slot.minute);
   const pos = await point(page, 'button,[role=button]', '예약', { last: true });
   // 스크롤이 끝난 뒤 제출 직전에 행 수와 일시를 다시 확인한다.
-  const count = await page.evaluate(({ selectors, expected }) => {
-    const rows = document.querySelectorAll(selectors[0]).length;
-    if (rows !== 1) return rows;
-    const values = selectors.map(s => document.querySelector(s)?.value);
-    if (values.some((value, i) => value !== expected[i]))
-      throw new Error('Facebook 예약 일시 불일치 ' + values.join(' '));
-    const button = document.querySelector('[data-synk-book-target]');
-    if (!button || button.innerText.trim() !== '예약' || button.disabled || button.getAttribute('aria-disabled') === 'true')
-      throw new Error('Facebook 예약 단추 변경');
-    return rows;
-  }, { selectors: [fbDate, fbPeriod, fbHour, fbMinute], expected: [slot.dateIso, slot.ampm, slot.hour12, slot.minute] });
-  assertFacebookRows(count);
+  const final = await page.evaluate(facebookSlotDom, { date: fbDate, period: fbPeriod, hour: fbHour, minute: fbMinute, final: true });
+  assertFacebookRows(final?.rows);
+  validateFacebookSlot(slot, final.values);
+  if (final.ready !== true) throw new Error('Facebook 예약 단추 변경');
   await page.mouse.click(pos.x, pos.y);
 }
 
@@ -692,7 +798,7 @@ export async function bookFacebook(page, job) {
   const coverUploaded = firstPos && await chooseFile(page, ['이미지 업로드', '사진 업로드'], job.cover, leaves, {
     leafOnly: true, distinctFromPrevious: true, excludePoint: firstPos, optional: true, timeout: 12000,
   });
-  if (!coverUploaded) console.warn('Facebook 표지 2단계 버튼 미출현 — 기본 첫 프레임으로 계속 진행');
+  if (!coverUploaded) console.warn('Facebook 표지 2단계 업로드 미응답(버튼 미출현 또는 파일 선택 창 시간 초과) — 기본 첫 프레임으로 계속 진행');
   await safePaste(page, '[contenteditable=true][role=textbox]', job.caption);
   await click(page, controls, '다음');
   await click(page, controls, '다음');
@@ -1229,7 +1335,7 @@ function jobScript(platform, space, staged) {
   const helpers = [
     waitFor, markTarget, point, click, safePaste, rowMatcher, validateVerification,
     ...(facebook
-      ? [chooseFile, searchFacebook, facebookOnly, assertFacebookRows, facebookDateGuard, setFacebookSlot]
+      ? [chooseFile, searchFacebook, facebookOnly, assertFacebookRows, facebookDateGuard, facebookSlotDom, validateFacebookSlot, setFacebookSlot]
       : [scanTikTok, tikTokPre, setTikTokSlot, enableAi, dialogAction, classifyTikTokModal,
         handleTikTokModal, waitForChecks, validateTikTokSlot]),
     fn,
