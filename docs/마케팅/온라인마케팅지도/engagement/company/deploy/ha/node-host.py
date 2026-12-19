@@ -251,7 +251,7 @@ def check_crypto_and_media(c):
     result=json.loads(run([NODE,'-e',DATA_AUDIT_JS,str(pathlib.Path(c['companyVolume'])),str(module)],60))
     sizes={}
     for name in result['names']:
-        require(isinstance(name,str) and re.fullmatch(r'[a-f0-9-]{36}\.(mp4|webm|png|jpg|srt|vtt|intake)',name,re.I),'MEDIA_NAME_INVALID')
+        require(isinstance(name,str) and re.fullmatch(r'[a-f0-9-]{36}\.(mp4|webm|png|jpg|mp3|wav|srt|vtt|intake)',name,re.I),'MEDIA_NAME_INVALID')
         p=db_path(c,'studio-media/'+name);sizes[name]=p.stat().st_size
     for row in result['metadata']:
         if 'byteSize' in row:require(type(row['byteSize']) is int and row['byteSize']>=0 and sizes[row['diskName']]==row['byteSize'],'MEDIA_SIZE_MISMATCH')

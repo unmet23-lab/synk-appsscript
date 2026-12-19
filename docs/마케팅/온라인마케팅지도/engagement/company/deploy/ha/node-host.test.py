@@ -103,6 +103,15 @@ class DataTests(unittest.TestCase):
     def test_media_traversal_rejected(self):
         self.doc('studioMedia','media',{'diskName':'../encryption.key'});self.a.commit();self.reject('MEDIA_NAME_INVALID')
 
+    def test_sound_files_the_app_accepts_do_not_block_backup_and_start(self):
+        # One document is replaced each time, so a kind that stops being accepted cannot fail the next kind's check.
+        for i,ext in enumerate(('mp3','wav')):
+            with self.subTest(ext=ext):
+                name=str(i+8)*8+'-1111-1111-1111-'+str(i+8)*12+'.'+ext;(self.root/'studio-media'/name).write_bytes(b'synthetic-media')
+                self.doc('clientProjects','sound',{'versions':[],'studio':{'assets':[{'diskName':name,'byteSize':15}]}});self.a.commit()
+                self.assertEqual(self.accepted()['workspaceMediaChecked'],7)
+        self.doc('clientProjects','sound',{'versions':[],'studio':{'assets':[{'diskName':'cccccccc-1111-1111-1111-cccccccccccc.exe'}]}});self.a.commit();self.reject('MEDIA_NAME_INVALID')
+
     def test_original_key_mismatch(self):
         (self.root/'encryption.key').write_bytes(b'x'*32);self.reject('ORIGINAL_KEY_CHANGED')
 
