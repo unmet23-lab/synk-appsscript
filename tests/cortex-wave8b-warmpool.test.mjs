@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { acquireWarmWorktree, releaseWarmWorktree, poolStatus, defaultPoolDir } from '../tools/lib/따뜻한사본풀.mjs';
 import { runAutonomyCycle, createMemoryStore } from '../tools/오리진자율엔진.mjs';
+import C from '../tools/클로드예약/lib/공통.js';
 import scheduler from '../tools/클로드예약/실행.js';
 import runner from '../tools/worker-loop/runner.cjs';
 import scope from '../tools/worker-loop/diff-scope.cjs';
@@ -271,6 +272,8 @@ function scheduleFixture(t) {
   const stateDir = path.join(root, 'state');
   const wtRoot = path.join(root, 'once');
   const schedule = ({ dirty = false, mode = 'on', ...options } = {}) => scheduler.runScheduledTask({
+      // 이 fixture는 Claude 구독 경로와 기존 워커 계약을 검사한다. 실제 구독 분기는 네온 통합 시험에서 확인한다.
+      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-5' } : t) },
     id: 'synk-daily-lab', mainRepo: repoRoot, repoRoot, stateDir, appTasksDir: path.join(root, 'app'),
     promptPath, env: { ...process.env, SYNK_CLAUDE_SCHED_WT_ROOT: wtRoot, SYNK_WARM_POOL: mode, REPORT, DIRTY: dirty ? '1' : '' },
     notifyImpl: async () => ({ ok: true }), ...options,

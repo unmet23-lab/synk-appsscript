@@ -777,7 +777,7 @@ test('클로드예약 · origin-build 전용 그룹 정원 2, shift(02:30 · 14:
     assert.deepEqual({ taskName: t.taskName, schedule: t.schedule, concurrencyGroup: t.concurrencyGroup, timeoutMin: t.timeoutMin, worktree: t.worktree, model: t.model,
       precheck: t.precheck, track: t.track, remoteSlotRange: t.remoteSlotRange, remoteTimeoutSec: t.remoteTimeoutSec, mode: t.mode },
     { taskName: `SYNK 클로드예약 ${id}`, schedule: { type: 'daily', times: ['02:30', '14:30'] }, concurrencyGroup: 'origin-build', timeoutMin: 180, worktree: 'light',
-      model: 'claude-opus-5-5', precheck: 'origin-board-next', track, remoteSlotRange: range, remoteTimeoutSec: 3600, mode: 'local-rotate' });
+      model: 'gemini-4-neon-high', precheck: 'origin-board-next', track, remoteSlotRange: range, remoteTimeoutSec: 3600, mode: 'local-rotate' });
   }
   // 목록 검사 — 잘못된 줄기 · 범위 · 겹치는 범위 · 시간 한도는 거절한다.
   const base = () => JSON.parse(fs.readFileSync(C.CATALOG_PATH, 'utf8'));
@@ -822,7 +822,9 @@ function 예약판(t, { ledger = true } = {}) {
     for (const k of ['SYNK_ORIGIN_TRACK', 'SYNK_REMOTE_SLOT_RANGE', 'SYNK_REMOTE_ALLOWED_SLOT_RANGE', 'SYNK_ORIGIN_REMOTE_ENABLED', 'SYNK_REMOTE_TIMEOUT_SEC']) delete 바탕[k];
     const 동안 = cpuWindow();
     try {
-      return await runScheduledTask({ id, stateDir: f.stateDir, appTasksDir: f.appTasksDir, repoRoot: f.codeRoot, mainRepo: f.mainRepo, workDir: f.ext,
+      return await runScheduledTask({
+      // 이 fixture는 Claude 구독 경로와 기존 워커 계약을 검사한다. 실제 구독 분기는 네온 통합 시험에서 확인한다.
+      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-5' } : t) }, id, stateDir: f.stateDir, appTasksDir: f.appTasksDir, repoRoot: f.codeRoot, mainRepo: f.mainRepo, workDir: f.ext,
         notifyImpl: async () => ({ ok: true }), slotWaitMs: 200, slotPollMs: 20,
         env: { ...바탕, FAKE_ARGS_OUT: f.args, FAKE_BOARD_ARGS: f.boardArgs, FAKE_BOARD_OUT: JSON.stringify({ 장: [{ id: 'x' }], 뺀것: [] }), ...env }, ...덧 });
     } catch (e) {

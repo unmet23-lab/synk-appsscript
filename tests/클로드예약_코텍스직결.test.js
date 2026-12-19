@@ -744,7 +744,7 @@ test('inspectTestWeakening: git 실패 · 시간 초과 · 예외 · 잘못된 �
 // ───────────────────────── 공통.buildAdapterPrompt ─────────────────────────
 
 test('buildAdapterPrompt(GA10): comprehensionBrief가 비면 줄이 늘지 않고(\'\' · 공백 · undefined · 생략 모두 같음), 있으면 안내 블록 끝(--- 앞)에 붙는다', () => {
-  const task = C.loadCatalog().tasks.find((x) => x.id === 'origin-build-shift');
+  const task = { ...C.loadCatalog().tasks.find((x) => x.id === 'origin-build-shift'), model: 'claude-opus-5-5' };
   const skillText = '---\nname: x\ndescription: y\n---\n\n# 본문\n할 일\n';
   for (const remoteEnabled of [true, false]) {
     const args = { task, skillText, worktreePath: 'W', nowIso: '2026-12-12T00:00:00.000Z', remoteEnabled };
@@ -837,6 +837,8 @@ function runFixture() {
     const env = isolatedEnv({ SYNK_LIGHT_OFF: '', ...extraEnv });
     if (!extraEnv || !('SYNK_COMPREHENSION_ENFORCE' in extraEnv)) delete env.SYNK_COMPREHENSION_ENFORCE;
     return runScheduledTask({
+      // 이 fixture는 Claude 구독 경로와 기존 워커 계약을 검사한다. 실제 구독 분기는 네온 통합 시험에서 확인한다.
+      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-5' } : t) },
       id, stateDir: f.stateDir, appTasksDir: f.appTasksDir, repoRoot: f.codeRoot, mainRepo: g.repo, wtRoot: path.join(g.dir, 'wt'),
       notifyImpl: async () => ({ ok: true }), slotWaitMs: 200, slotPollMs: 20, workDir: f.ext, env, ...rest,
     });

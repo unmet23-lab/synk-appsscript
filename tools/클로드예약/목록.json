@@ -1,6 +1,6 @@
 {
   "schema": "synk-claude-sched/v1",
-  "description": "Claude 데스크톱 앱 로컬 예약을 Windows 작업 스케줄러 + tools/오푸스워커.js --로컬(구독 계정 자동 순환)로 옮긴 목록. 실행기 tools/클로드예약/실행.js가 이 목록에 있는 local-rotate id만 돌린다.",
+  "description": "Windows 구독 예약. 네온이 일반 업무를 진행하고 코드 구현은 GPT가 맡는다. 최종 검수와 복잡한 판단은 Claude 구독으로 실행한다.",
   "concurrencyGroups": {
     "video-heavy": 3,
     "browser-publish": 1,
@@ -25,7 +25,7 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 130,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "origin-build-shift",
@@ -41,7 +41,7 @@
       "worktree": "light",
       "concurrencyGroup": "origin-build",
       "timeoutMin": 180,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "precheck": "origin-board-next",
       "track": "shift",
       "remoteSlotRange": "1-2",
@@ -62,7 +62,7 @@
       "worktree": "light",
       "concurrencyGroup": "origin-build",
       "timeoutMin": 180,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "precheck": "origin-board-next",
       "track": "enter",
       "remoteSlotRange": "3-4",
@@ -83,7 +83,7 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 90,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-daily-lab",
@@ -99,7 +99,7 @@
       "worktree": "full",
       "concurrencyGroup": "video-heavy",
       "timeoutMin": 180,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-daily-synkbrief",
@@ -115,7 +115,7 @@
       "worktree": "full",
       "concurrencyGroup": "video-heavy",
       "timeoutMin": 180,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-daily-yuhobuilds",
@@ -131,7 +131,7 @@
       "worktree": "full",
       "concurrencyGroup": "video-heavy",
       "timeoutMin": 180,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-beginner-collect",
@@ -147,7 +147,7 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 60,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "l0Runner": "tools/단순편성실행.mjs"
     },
     {
@@ -184,7 +184,7 @@
       "reuseWorktree": true,
       "concurrencyGroup": "video-heavy",
       "timeoutMin": 180,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-daily-publish",
@@ -199,7 +199,7 @@
       "worktree": "full",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 150,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "l0Runner": "tools/단순편성실행.mjs"
     },
     {
@@ -237,7 +237,7 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 90,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "l0Runner": "tools/단순편성실행.mjs"
     },
     {
@@ -256,7 +256,7 @@
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 120,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-geo-qa-weekly",
@@ -274,7 +274,7 @@
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 120,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-geo-qa-en-weekly",
@@ -292,7 +292,7 @@
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 120,
-      "model": "claude-opus-5-5"
+      "model": "gemini-4-neon-high"
     },
     {
       "id": "synk-daily-threads",
@@ -307,7 +307,7 @@
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 60,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "l0Runner": "tools/단순편성실행.mjs"
     },
     {
@@ -323,7 +323,7 @@
       "worktree": "light",
       "concurrencyGroup": "general",
       "timeoutMin": 90,
-      "model": "claude-opus-5-5",
+      "model": "gemini-4-neon-high",
       "l0Runner": "tools/공모발표확인.js"
     },
     {

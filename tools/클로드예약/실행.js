@@ -747,6 +747,7 @@ async function runScheduledTask(o = {}) {
   const found = C.findRotateTask(catalog, o.id);
   if (found.error) return { id: o.id, status: found.error.toLowerCase(), exitCode: 2 };
   const task = found.task;
+  const neon = task.model === C.NEON_MODEL;
   const id = task.id;
   const startMs = nowMs();
   const startIso = new Date(startMs).toISOString();
@@ -877,7 +878,7 @@ async function runScheduledTask(o = {}) {
         } else if (comprehension.warning) precheckNotes.push(`이해도 검문 건너뜀(Fail-Open) · ${firstCardId} · ${comprehension.warning}`);
       }
       // 0토큰 자원 장부의 build_pause — 실제로 읽고 판정한 것(verified)만 막는다. 장부를 못 읽으면 경고만 남기고 그대로 돈다(권고는 fail-open).
-      const res = checkResourceBackpressure({ spawnSyncImpl, nodeBin, repoRoot, env: baseEnv });
+      const res = neon ? {} : checkResourceBackpressure({ spawnSyncImpl, nodeBin, repoRoot, env: baseEnv });
       ledger = res.ledger || null;
       if (res.pause) return finish('skipped_backpressure', 0, { backpressure: res.reason });
       if (res.warning) precheckNotes.push(res.warning);
@@ -891,9 +892,9 @@ async function runScheduledTask(o = {}) {
     if (slotFlag) return finish('disabled', 0, { flag: slotFlag });
 
     // 2트랙 회차의 계정 여유(P1-18) — 지휘관(로컬 워커) 1 + 원격 워커 1 = 계정 2개가 필요하다. 짝 줄기가 이미 돌면 그 몫 2개를 빼앗지 않는다.
-    let remoteEnabled = true;
+    let remoteEnabled = !neon;
     let headroomNote = null;
-    if (task.remoteSlotRange) {
+    if (!neon && task.remoteSlotRange) {
       // 슬롯을 얻은 지금 시점의 장부를 반드시 새로 읽는다(검수 r4 병합 P1-4): 슬롯 대기 전 precheck에서 캐시한 ledger는
       // 그사이 다른 회차가 계정을 빌렸거나 짝 줄기가 떠 실시간 가용 계정 수와 어긋날 수 있다.
       // 새로 읽은 장부의 확인된 build_pause도 곧바로 따른다(검수 r5 P1-7): 슬롯을 기다리는 사이 전 계정이 소진됐으면 워커를 띄우지 않는다.
@@ -1132,15 +1133,20 @@ async function runScheduledTask(o = {}) {
     // 원격 2단 위임 회차는 원격 일꾼이 결과를 한 줄씩 적을 자리를 준다(지시문을 보낸 뒤 결과 없이 끝난 원격 실행을 「정상」으로 적지 않게).
     if (task.remoteSlotRange && remoteEnabled) remoteReport = path.join(stateDir, 'tmp', `remote-report-${id}-${process.pid}-${d.getTime()}.jsonl`);
     const leaseEnv = workerEnvWithLeaseWait(env, budget, { platform });
+    if (neon) leaseEnv.SYNK_ORIGIN_REMOTE_ENABLED = '0';
+    leaseEnv.SYNK_OPUS_NO_CREDIT = '1';
+    leaseEnv.SYNK_OPUS_CREDIT_MODE = 'off';
     if (route.readOnly) leaseEnv.SYNK_SCHED_READ_ONLY = "1";
     const worker = await runWorker({
       spawnImpl, spawnSyncImpl, nodeBin, platform, env: remoteReport ? { ...leaseEnv, SYNK_SCHED_REMOTE_REPORT: remoteReport } : leaseEnv, logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
       timeoutMs: budget,
-      args: route.remote
+      args: neon
+        ? [path.join(repoRoot, 'tools', '클로드예약', 'lib', '네온.js'), promptFile, String(Date.now() + budget)]
+        : route.remote
         ? [path.join(repoRoot, 'tools', '원격오푸스워커.js'), '--로컬대체', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir]
         : [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir, '--로컬사유', 'scheduler'],
     });
-    say(`오푸스워커 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
+    say(`${neon ? '네온' : '오푸스워커'} 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
     const remote = remoteReport ? readRemoteReport(remoteReport) : null;
     const remoteLost = worker.code === 0 && remote?.lost ? remote.last : null;
     if (remoteLost) {
@@ -1162,12 +1168,15 @@ async function runScheduledTask(o = {}) {
     }
 
     let preserved = null;
+    let unverified = false;
     if (wt) {
       const info = !route.remote && recovery.inspect(wt);
       if (info?.commits) round.after = recovery.push(wt, info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS);
       preserved = cleanup();
+      unverified = Boolean(preserved);
       if (preserved && info) {
         const last = round.after?.ok ? recovery.inspect(wt) : info;
+        unverified = last?.changes !== 0 || last.commits !== 0;
         if (last) round.left = [...(round.left || []).filter(p => !resume.sameCopy(p, last)), last];
       }
     }
@@ -1182,10 +1191,13 @@ async function runScheduledTask(o = {}) {
         if (fresh && (fresh.commits || fresh.changes || fresh.changes === null)) round.left.push(fresh);
       }
     }
-    const status = resume.outcome(worker.code, remoteLost, round.after);
+    // 일부 커밋만 올라간 회차나 상태를 읽지 못한 보존 사본은 완료로 추정하지 않는다.
+    let status = resume.outcome(worker.code, remoteLost, round.after);
+    if (neon && status === 'ok' && unverified) status = 'failed';
+    if (neon && status === 'timeout_pushed') status = 'timeout';
     if (round.after) say('워커 종료 후 ' + status + ' ' + round.after.commits + '개');
     await closeStream(logStream); logStream = null;
-    const r = finish(status, status === 'timeout_pushed' ? 0 : status === 'push_failed' ? 1 : worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}), ...(remoteLost ? { remoteLost } : {}) });
+    const r = finish(status, status === 'timeout_pushed' ? 0 : status === 'push_failed' || (status === 'failed' && !worker.code) ? 1 : worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}), ...(remoteLost ? { remoteLost } : {}) });
     C.pruneOldLogs(logsDir, 14, nowMs());
     await maybeNotify(r, logFile);
     return r;
@@ -1301,7 +1313,7 @@ function decideAccountHeadroom({ ledger, activeSiblings, mySlot }) {
 // 보고만 하는 순수 분석은 본문에서 범위를 명시한 경우에만 통째로 위임한다.
 function scheduledRoute(task, skillText, { env = process.env, remoteEnabled = true, comprehensionBrief = '' } = {}) {
   const local = { remote: false, guide: '' };
-  if (!remoteEnabled || task.remoteSlotRange || env.SYNK_ORIGIN_REMOTE_ENABLED === '0' ||
+  if (task.model === C.NEON_MODEL || !remoteEnabled || task.remoteSlotRange || env.SYNK_ORIGIN_REMOTE_ENABLED === '0' ||
     env.SYNK_OPUS_LOCAL === '1' || env.SYNK_일꾼 === '끔' || /^(?:0|false|off)$/i.test(env.SYNK_OPUS_REMOTE || '') ||
     require('../lib/ego차례.js').가드꺼짐(env)) return local;
   const body = String(skillText || '').trim();

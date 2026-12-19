@@ -110,6 +110,8 @@ function fixture({ withGit = false } = {}) {
   f.run = (id, extra = {}) => {
     const { env: extraEnv, ...rest } = extra;
     return runScheduledTask({
+      // 이 fixture는 Claude 구독 경로와 기존 워커 계약을 검사한다. 실제 구독 분기는 네온 통합 시험에서 확인한다.
+      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-5' } : t) },
       id,
       stateDir: f.stateDir,
       appTasksDir: f.appTasksDir,
@@ -147,7 +149,7 @@ test('목록: 스키마 · 23종(18 + 1 + 4) · 중복 없음 · 시각 형식',
   assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 23);
   for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
     assert.equal(t.taskName, `SYNK 클로드예약 ${t.id}`);
-    assert.equal(t.model, 'claude-opus-5-5');
+    assert.equal(t.model, ['synk-friday-judgment','synk-sns-final-check'].includes(t.id) ? 'claude-opus-5-5' : 'gemini-4-neon-high');
     for (const tm of t.schedule.times) assert.match(tm, C.TIME_RE);
   }
   // origin-build는 전용 그룹(origin-build:2)의 두 줄기로 나뉜다(Wave 2C) — 예전 단일 id는 남지 않는다.
@@ -2809,4 +2811,84 @@ test('원격 유실: readRemoteReport와 알림 글', () => {
   assert.ok(FAIL_STATUSES.has('remote_failed'));
   assert.match(alertText('origin-build-shift', 'remote_failed', 0, 2, null), /원격 서버에 맡긴 일이 결과 없이 끊긴 회차가 2번 이어졌어요/);
   assert.match(alertText('x', 'failed', 1, 2, null), /2번 연속으로 실패했어요\(마지막 종료 코드 1\)/);
+});
+
+test('네온 구독은 복수 완료, 차단, 빈 답, 다른 모델, 한도 소진을 성공 처리하거나 재전송하지 않는다', async () => {
+  const { run, subscriptionEnv } = require('../tools/클로드예약/lib/네온.js');
+  const clean = subscriptionEnv({ OpenAI_API_Key: 'x', GOOGLE_API_KEY:'x', ANTHROPIC_API_KEY:'x', CODEX_API_KEY:'x', SYNK_OPUS_NO_CREDIT: '0' });
+  assert.equal(Object.keys(clean).some(k => /API_KEY/i.test(k)), false);
+  assert.equal(clean.SYNK_OPUS_NO_CREDIT, '1');
+  assert.equal(clean.SYNK_OPUS_CREDIT_MODE, 'off');
+  assert.equal(clean.SYNK_ORIGIN_REMOTE_ENABLED, '0');
+  const f = fixture();
+  try {
+    const old = process.env.SYNK_AGY_SETTINGS;
+    process.env.SYNK_AGY_SETTINGS = f.out('mock.json');
+    try {
+      let sends = 0, closes = 0;
+      const check = (response, model = 'gemini-4-neon-high', extra = {}) => run({
+        prompt: 'dummy', cwd: f.ext, budget: 5000, account: { 까닭:'시험', ...extra },
+        receive: async o => {
+          sends++;
+          assert.equal(o.cwd, f.ext);
+          assert.ok(o.args.includes('gemini-4-neon-high'));
+          assert.equal(JSON.parse(o.input).message.content, 'dummy');
+          return { init: {model}, result: {status:'SUCCESS', response}, 닫기: async () => { closes++; } };
+        },
+      });
+      assert.equal(await check('보고\nSYNK_RESULT=done'), 0);
+      assert.equal(await check('SYNK_RESULT=blocked'), 1);
+      assert.equal(await check('SYNK_RESULT=blocked\nSYNK_RESULT=done'), 1);
+      assert.equal(await check('SYNK_RESULT=done', 'wrong'), 1);
+      await assert.rejects(check(''), /빈 답/);
+      assert.equal(await check('', undefined, { 모두바닥:true }), 3);
+      fs.writeFileSync(f.out('mock.json'), '{"useG1Credits":true}');
+      await assert.rejects(check('SYNK_RESULT=done'), /Credits/);
+      assert.equal(sends, 5);
+      assert.equal(closes, sends);
+    } finally {
+      if (old === undefined) delete process.env.SYNK_AGY_SETTINGS;
+      else process.env.SYNK_AGY_SETTINGS = old;
+    }
+  } finally { f.cleanup(); }
+});
+
+test('운영 목록의 네온 회차는 Claude 여유와 원격 호출 없이 기존 잠금과 지시문, 성공 판정을 쓴다', async () => {
+  const f = fixture();
+  try {
+    const lib = path.join(f.codeRoot, 'tools', '클로드예약', 'lib');
+    fs.mkdirSync(lib, { recursive: true });
+    fs.writeFileSync(path.join(lib, '네온.js'), `
+      const fs = require('node:fs');
+      const p = fs.readFileSync(process.argv[2], 'utf8');
+      if (!p.includes('SYNK_RESULT=done') || !p.includes('GPT워커.js') || p.includes('12개 구독') ||
+          process.env.SYNK_ORIGIN_REMOTE_ENABLED !== '0' || process.env.SYNK_OPUS_NO_CREDIT !== '1') process.exit(2);
+      fs.writeFileSync(process.env.RESULT_FILE, p);
+      process.exit(Number(process.env.CODE));
+    `);
+    const catalog = C.loadCatalog();
+    for (const [id, code] of [['session-retro', 0], ['origin-build-shift', 3], ['origin-build-enter', 1], ['synk-path-refresh', 124]]) {
+      f.writeSkill(C.skillIdOf(catalog.tasks.find(t => t.id === id)));
+      const file = f.out(id + '.txt');
+      const r = await f.run(id, { catalog, workDir: f.ext, skipPrecheck: true, env: { RESULT_FILE: file, CODE: String(code) } });
+      assert.equal(r.exitCode, code, JSON.stringify(r));
+      assert.equal(r.status, ({ 0: 'ok', 1: 'failed', 3: 'all_limited', 124: 'timeout' })[code]);
+      assert.ok(fs.existsSync(file));
+      if (id.startsWith('origin')) assert.match(fs.readFileSync(file,'utf8'), /SYNK_ORIGIN_REMOTE_ENABLED=0/);
+    }
+  } finally { f.cleanup(); }
+});
+
+test('네온이 완료를 보고해도 미커밋 결과가 있으면 실패를 기록하고 사본을 보존한다', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const lib = path.join(f.codeRoot, 'tools', '클로드예약', 'lib');
+    fs.mkdirSync(lib, { recursive: true });
+    fs.writeFileSync(path.join(lib, '네온.js'), "require('fs').writeFileSync('unfinished.txt','keep')");
+    const r = await f.run('session-retro', { catalog: C.loadCatalog() });
+    assert.equal(r.status, 'failed', JSON.stringify(r));
+    assert.equal(r.exitCode, 1);
+    assert.equal(fs.readFileSync(path.join(r.preservedWorktree,'unfinished.txt'),'utf8'), 'keep');
+  } finally { f.cleanup(); }
 });

@@ -26,6 +26,7 @@ const PRECHECKS = new Set(['origin-board-next']);
 const TRACKS = new Set(['shift', 'enter']);
 const SLOT_RANGE_RE = /^([1-8])-([1-8])$/;
 const DAYS = new Set(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+const NEON_MODEL = 'gemini-4-neon-high';
 const MODEL_RE = /^claude-[a-z0-9-]+$/;
 
 // 12-05 synk-daily-mail-sweep처럼 사람이 쓴 레거시 정지 글 — 이관 정지 전용 문구와 즉시 종료 문구가 함께 있어야 한다.
@@ -98,7 +99,7 @@ function validateCatalog(data) {
     if (t.reuseWorktree !== undefined && (typeof t.reuseWorktree !== 'boolean' || (t.reuseWorktree && t.worktree !== 'full'))) throw catalogError(`${t.id}: reuseWorktree는 full에서만 true · false`);
     if (!Object.prototype.hasOwnProperty.call(groups, t.concurrencyGroup)) throw catalogError(`${t.id}: 없는 concurrencyGroup ${t.concurrencyGroup}`);
     if (!Number.isInteger(t.timeoutMin) || t.timeoutMin < 5 || t.timeoutMin > 600) throw catalogError(`${t.id}: timeoutMin은 5~600`);
-    if (typeof t.model !== 'string' || !MODEL_RE.test(t.model)) throw catalogError(`${t.id}: model 형식`);
+    if (typeof t.model !== 'string' || (!MODEL_RE.test(t.model) && t.model !== NEON_MODEL)) throw catalogError(`${t.id}: model 형식`);
     if (t.precheck !== undefined && !PRECHECKS.has(t.precheck)) throw catalogError(`${t.id}: 모르는 precheck ${t.precheck}`);
     if (t.track !== undefined && !TRACKS.has(t.track)) throw catalogError(`${t.id}: track은 shift · enter`);
     if (t.remoteSlotRange !== undefined) {
@@ -156,7 +157,8 @@ function trackGuideLines(task, { remoteEnabled = true } = {}) {
   if (task.remoteSlotRange) {
     const sec = task.remoteTimeoutSec || 3600;
     if (remoteEnabled === false) {
-      lines.push(`- 이번 회차는 지금 빌릴 수 있는 구독 계정이 1개뿐이라 원격 워커를 쓰지 않는다(SYNK_ORIGIN_REMOTE_ENABLED=0). \`node tools/원격오푸스워커.js\`나 \`node tools/오푸스워커.js\`를 중첩해 부르지 말고, 이 세션 안에서 장의 구현 · 검증 · 마감을 직접 한다(이 회차가 쥔 계정을 원격 워커가 기다리는 교착 방지).`);
+      if (task.model === NEON_MODEL) lines.push('- GPT와 카본에 구현을 맡기고 검증, 검수 의뢰와 마감은 이 회차가 책임진다. SYNK_ORIGIN_REMOTE_ENABLED=0이다.');
+      else lines.push(`- 이번 회차는 지금 빌릴 수 있는 구독 계정이 1개뿐이라 원격 워커를 쓰지 않는다(SYNK_ORIGIN_REMOTE_ENABLED=0). \`node tools/원격오푸스워커.js\`나 \`node tools/오푸스워커.js\`를 중첩해 부르지 말고, 이 세션 안에서 장의 구현 · 검증 · 마감을 직접 한다(이 회차가 쥔 계정을 원격 워커가 기다리는 교착 방지).`);
       lines.push(`- 시간 안에 끝내지 못하면 이어서 할 수 있게 체크포인트를 남긴다: \`node tools/오리진판.js 적기 <id> --놓음 --글 "<어디까지 했는지, 다음에 할 첫 일, 이어받을 자리>" --누가 "구현 · <회차 이름>"\`로 장을 놓고 올린다. 다음 회차가 바로 이어받는다.`);
       return lines;
     }
@@ -623,23 +625,32 @@ function deadlineGuideLines(deadlineIso) {
 /** 앱 예약 지시문 앞에 CLI 실행 안내 머리말을 붙인다(frontmatter는 뺀다). */
 function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true, comprehensionBrief = '', deadlineIso = null }) {
   const { body } = splitFrontmatter(skillText);
+  const neon = task.model === NEON_MODEL;
   const where = worktreePath || '(지정된 작업 폴더)';
   const head = [
     '[자동 계정 순환 CLI 실행 안내]',
     `- 예약 작업: ${task.id} · 시작 ${nowIso} · 모델 ${task.model}`,
     `- 이미 전용 회차 워크트리 ${where} 안에서 origin/master 기준으로 시작했고 \`node tools/예약사본.js 들기 --실행\`을 마쳤다. EnterWorktree · ExitWorktree를 호출하지 말고 이 폴더에서 바로 진행하라.`,
+    ...(neon ? [
+      '- 이번 회차는 Gemini 네온 구독이 진행한다. 이 안내는 아래 본문과 과거 역할 분배보다 우선한다. 앱 전용 도구와 Claude 워커(원격 포함)는 쓰지 않는다.',
+      '- 문서, 수집, 제작, 기록과 마감은 직접 맡는다. 코드를 직접 고치지 않는다. 백엔드와 시험 구현은 node tools/GPT워커.js로 맡긴다(일상 high, 핵심 xhigh, 전면 구현 max). 화면 구현은 카본에 맡긴다. 검수에는 실제 작성자를 밝힌다.',
+      '- Claude는 기존 독립 검수와 복잡한 판단에서만 구독으로 부른다. 검수묶음의 Claude와 GPT에는 --API크레딧안씀을 준다. 한도가 막혀도 API나 다른 워커로 재실행하지 않는다.',
+      '- 기존 마감 시각, 품질, 검수와 게시 조건, 권한 범위를 지킨다. 재개 시 이미 게시한 결과와 남은 사본부터 대조한다. 서비스 API, 결제, 로그인 설정은 바꾸지 않는다.',
+    ] : [
     '- 지금은 Claude 데스크톱 앱이 아니라 `tools/오푸스워커.js --로컬`(솔리오 12개 구독 계정 자동 순환)로 돌고 있다. `mcp__ccd_session_mgmt__archive_session`, `mcp__ccd_session_mgmt__get_usage`, `SendUserFile` 같은 데스크톱 앱 전용 도구는 호출하지 마라.',
     '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
+    ]),
     '- 마감 45분 전까지 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
     '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
     ...deadlineGuideLines(deadlineIso),
-    ...trackGuideLines(task, { remoteEnabled }),
+    ...trackGuideLines(task, { remoteEnabled: !neon && remoteEnabled }),
     // 착수 전 이해도 검문 안내(tools/lib/이해도연결.js) — 비어 있으면 줄을 더하지 않아 기존 지시문과 바이트 단위로 같다.
     ...(typeof comprehensionBrief === 'string' && comprehensionBrief.trim() ? [comprehensionBrief.replace(/\s+$/, '')] : []),
     '',
     '---',
     '',
   ].join('\n');
+  if (neon) return head + body.trimStart() + '\n\n위의 구독 배정이 우선한다. 마지막 줄은 검수와 저장 등 필수 단계까지 마쳤거나 할 일이 없을 때만 SYNK_RESULT=done, 미완료나 차단은 SYNK_RESULT=blocked로 적어라.\n';
   return head + body.replace(/^\s+/, '');
 }
 
@@ -705,6 +716,7 @@ function stampParts(d) {
 }
 
 module.exports = {
+  NEON_MODEL,
   SCHEMA,
   STATE_SCHEMA,
   STOP_MARKER,
