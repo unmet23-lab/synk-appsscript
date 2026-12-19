@@ -1416,7 +1416,7 @@ test('macOS 2단계: 서명된 darwin-arm64 · darwin-x64 핀은 GitHub 공식 �
     assert.ok(Object.isFrozen(pin)&&Object.isFrozen(pin.licenses));
     assert.equal(pin.version,'8.1.4-20261209');assert.equal(pin.releaseTag,'shortform-ffmpeg-macos-8.1.4');
     assert.equal(pin.file,'shortform-ffmpeg-8.1.4-darwin-'+arch+'.zip');assert.equal(pin.format,'zip');
-    assert.equal(pin.url,'https://github.com/unmet23-lab/synk-appsscript/releases/download/shortform-ffmpeg-macos-8.1.4/'+pin.file);
+    assert.equal(pin.url,'https://github.com/unmet23-lab/synk-policy/releases/download/shortform-ffmpeg-macos-8.1.4/'+pin.file);
     for(const key of ['sha256','ffmpegSha256','ffprobeSha256','licenseSha256'])assert.match(pin[key],/^[a-f0-9]{64}$/,arch+' '+key);
     assert.equal(pin.licenseFile,'LICENSE.txt');assert.deepEqual([...pin.licenses],['LGPL','OpenH264']);
     // 내려받기 도구의 파일명 · 주소 규칙도 통과한다

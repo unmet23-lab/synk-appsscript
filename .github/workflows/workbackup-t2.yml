@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   t2:
-    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || (vars.SYNK_SELFHOSTED == 'on' && github.event_name != 'push') }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

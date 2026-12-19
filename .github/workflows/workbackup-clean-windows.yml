@@ -43,7 +43,8 @@ concurrency:
 
 jobs:
   build:
-    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    # 비공개에서는 GitHub의 Windows 시간이 돈이라 push마다 돌지 않고 매주 한 번과 손으로 부를 때만 돈다.
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || (vars.SYNK_SELFHOSTED == 'on' && github.event_name != 'push') }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

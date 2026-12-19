@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   windows-specific:
-    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
