@@ -131,4 +131,7 @@ export function opinion(answer){
     return {advice:note(advice),verdict,reason:note(reason),trend:note(trend)};
   }catch{return null;}
 }
-export const privatePrompt=data=>'개인 일정 비서다. 아래 건수만으로 겹친 일정, 준비 시간이 15분 미만인 일정, 오래된 답장 확인 순서를 한국어 두 문장으로 정리한다. null은 미확인이고 전날 요약은 전날로 명시한다. 중요한 메일, 미확인 답장과 초안을 구별한다. 이름, 시간, 제목이나 처리 여부를 추정하지 않는다.\n'+JSON.stringify(data);
+export const privatePrompt=data=>data.메일대조
+  ?'개인 일정 비서다. 일정 준비만 한국어 한 문장으로 정리한다. 다른 업무는 언급하지 않는다. null은 미확인이다.\n'+
+    JSON.stringify({날짜:data.날짜,일정수:data.일정수,일정점검:data.일정점검})
+  :'개인 일정 비서다. 아래 건수만으로 겹친 일정, 준비 시간이 15분 미만인 일정, 오래된 답장 확인 순서를 한국어 두 문장으로 정리한다. null은 미확인이고 전날 요약은 전날로 명시한다. 중요한 메일, 미확인 답장과 초안을 구별한다. 이름, 시간, 제목이나 처리 여부를 추정하지 않는다.\n'+JSON.stringify(data);

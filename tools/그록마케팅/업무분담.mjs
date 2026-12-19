@@ -15,6 +15,7 @@ import {subscriptionView} from './구독점검.mjs';
 import {pipeline,appendOutcome,foreignPage,recordTime} from './기회분석.mjs';
 import {saveAnalysis} from './제안점검.mjs';
 import {personalCheck,privateLines,privateFallback,preparation,eveningCheck} from './개인점검.mjs';
+import {checkMail} from './개인메일.mjs';
 import {comparePlan} from './기획대조.mjs';
 import {tracking} from './재평가.mjs';
 import {supplement} from './해외보충.mjs';
@@ -110,7 +111,7 @@ export function personalReport(day,data,advice,notes=[]){
   const m=data.메일,s=data.일정수;
   const count=n=>n==null?'미확인':n+'건';
   return ['# '+day+' 개인 비서 메모','',advice||'뮤즈 응답 대기 중입니다.','',
-    m?'메일 요약 기준일은 '+data.메일기준일+'입니다. 중요 알림 '+m.중요알림+'건과 답장 초안 '+m.답장초안+'건이 있습니다.'+(m.일부누락?' 요약에서 빠진 계정이 있습니다.':''):'최근 이틀간의 메일 요약을 확인하지 못했습니다.',
+    ...(data.메일대조?[]:[m?'메일 요약 기준일은 '+data.메일기준일+'입니다. 중요 알림 '+m.중요알림+'건과 답장 초안 '+m.답장초안+'건이 있습니다.'+(m.일부누락?' 요약에서 빠진 계정이 있습니다.':''):'최근 이틀간의 메일 요약을 확인하지 못했습니다.']),
     s?'캘린더에 표시된 일정은 오늘 '+count(s.오늘)+', 내일 '+count(s.내일)+'입니다.':'일정을 확인하지 못했습니다.',
     ...privateLines(data),...notes,
     '','[캘린더 열기](https://calendar.google.com/calendar/u/0/r/day)',''].join('\n');
@@ -221,8 +222,13 @@ export async function daily({dir,day,kind,load,diagnosis,mode='수동',ask=muse,
       if(!data.일정수)failures.push('캘린더');
       else if(data.일정수.오늘==null||data.일정수.내일==null)failures.push(data.일정수.오늘==null?'오늘 캘린더':'내일 캘린더');
       else if(data.일정점검===null)failures.push('일정 간격 미확인 (두 건 이상은 익명 시간 구간 필요)');
-      if(data.메일기준일!==day)failures.push('당일 메일 요약');
-      if(data.메일?.일부누락)failures.push('메일 계정 일부 누락');
+      if(data.메일대조){
+        if(!data.메일대조.complete)failures.push('메일 대조 미완료');
+        else if(data.메일대조.uncertain)failures.push('일부 발송 여부 미확인');
+      }else{
+        if(data.메일기준일!==day)failures.push('당일 메일 요약');
+        if(data.메일?.일부누락)failures.push('메일 계정 일부 누락');
+      }
     }
     save(history,JSON.stringify(state)+'\n');
     return {결과:failures.length?'미완료':'받음',까닭:failures.join(', ')||reason||'',담당:fallback?'PC 대체':'뮤즈',
@@ -332,6 +338,8 @@ export async function main(args){
       }});
   }
   if(args[0]!=='--개인')throw Error('실행 구분');
+  const checked=args.at(-1)==='--메일대조';
+  if(checked)args=args.slice(0,-1);
   const timed=args.length===5&&args[4]==='--시간표';
   if((!timed&&args.length!==4)||args[1]!==day||!args.slice(2,4).every(x=>/^(?:0|[1-9]\d{0,4}|미확인)$/.test(x)))throw Error('일정 건수 확인');
   const calendar={today:Number(args[2]),tomorrow:Number(args[3])};
@@ -340,7 +348,8 @@ export async function main(args){
   const dir=privateDir,started=Date.now();
   const result=await daily({kind:'개인',day,dir,diagnosis,ready:()=>!!reportUsage(dir,day,{diagnosis})?.available,load:async()=>({
     notes:preparation(dir,day,path.join(repo,'docs','AI_계정과_크레딧.md')),
-    data:{...personalData(mail,day,calendar),...personalCheck(mail,day,calendar,extra)}
+    data:checked?{...personalCheck(mail,day,calendar,extra,started,true),메일대조:await checkMail()}:
+      {...personalData(mail,day,calendar),...personalCheck(mail,day,calendar,extra)}
   })});
   if(started>=Date.parse(day+'T19:30:00+09:00')&&seoul()===day)
     save(path.join(dir,day+'.저녁확인'),result.결과==='받음'?day:'미완료');
