@@ -1,8 +1,9 @@
 {
  "tool": "prompts",
  "path": "/prompts/",
- "builtAt": "2026-12-17T06:51:20.542Z",
+ "builtAt": "2026-12-18T23:23:47.018Z",
  "items": [
+  "unused-files-count",
   "song-from-lyrics",
   "video-background-remove",
   "photo-zoom-check",
@@ -99,8 +100,8 @@
    "sha256": "93fda4452fe066e2c6f5860a762ebbca53f1cddb883eb954a7b8422ed8490c22"
   },
   "index.html": {
-   "bytes": 273938,
-   "sha256": "6a994b067887748c1fce0cfe40ed3f84021f6479cb03159084990a6b3798082a"
+   "bytes": 277960,
+   "sha256": "0e2faaf5d0a608ba4adfc3343ebbde4f2193cc98d8a4c26ac12483240b6548eb"
   },
   "og.png": {
    "bytes": 79549,
@@ -177,6 +178,10 @@
   "pdf/tilt-photo-depth.pdf": {
    "bytes": 1350153,
    "sha256": "5727632fb9e7633e2e11a25b206e5c81543faf6ef26729e3a81bb2845d7a6c47"
+  },
+  "pdf/unused-files-count.pdf": {
+   "bytes": 889537,
+   "sha256": "07cbf4513042cb7507c4c93b97af7ce60fb3cdd6049778904cbe0fb0a4d0b841"
   },
   "pdf/video-background-remove.pdf": {
    "bytes": 1025910,

@@ -1,0 +1,19 @@
+{
+  "id": "02-yuhobuilds-youtube",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 본문은 카본(gemini-4-carbon high)이 썼다. 영상은 최종_게시글판.mp4.",
+  "platform": "youtube",
+  "account": "@yuhobuilds",
+  "format": "shorts",
+  "title": "홈페이지 파일 130개 중 안 쓰던 72개, 지우기 전 쓰는 곳 세기 #Shorts",
+  "caption": "지난 12월 7일 혼자 AI로 만들어 온 회사 홈페이지에 영상과 그림 파일이 계속 쌓여 큰 파일 130개를 점검해 보았습니다. 확인해 보니 실제로 페이지에서 쓰는 파일은 58개(258MB)뿐이었고, 나머지 72개(218MB)는 어느 페이지에서도 쓰지 않고 있었습니다.\n\n홈페이지 파일이 든 폴더를 클로드 같은 AI 도우미에게 건네고 파일마다 그 파일을 실제로 쓰는 페이지가 몇 곳인지 세어 표로 보여 달라고 했습니다. 쓰는 곳이 없는 72개 파일은 바로 지우지 않고 다른 빈 폴더에 먼저 따로 보관했습니다. 바로 지웠다가 미처 못 본 페이지에서 영상이나 그림 칸이 비어 보일 수 있어, 옮긴 뒤 페이지를 다시 열어 확인하는 순서를 택했습니다.\n\n이번 영상의 화면은 실제 파일 130개를 칸으로 그린 그래픽이며, 사람이나 마스코트 없이 AI 목소리로 내레이션을 넣었습니다.\n\n세어 달라는 요청 한 줄과 설명 페이지: https://synk.im/prompts/?from=yuhobuilds-youtube#unused-files-count\n지우기 전 점검표 PDF: https://synk.im/prompts/pdf/unused-files-count.pdf?from=yuhobuilds-youtube\n\n#홈페이지관리 #파일정리 #AI활용 #웹사이트운영\n\n직접 해보기 https://synk.im/shift/ai-one-task/?from=yuhobuilds-youtube",
+  "pinnedComment": "영상에 나온 요청 한 줄과 지우기 전 점검표 자료: https://synk.im/prompts/?from=yuhobuilds-youtube#unused-files-count\n지금 운영하시는 내 홈페이지나 가게 사이트에서 제일 무거운 파일은 무엇인가요?",
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/",
+    "원고해시": "5c14bbd67541e26bb0235baad71edad6d72009c98036fe26fa89ca3f9c57f94a"
+  }
+}
