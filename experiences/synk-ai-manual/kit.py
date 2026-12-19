@@ -3,7 +3,7 @@
   python kit.py read <zip>             → 표준 출력에 JSON {"files":[{"name","path","text","bytes","utf8","sha256"}]}
                                          (name: 맨 위 폴더를 뺀 상대 경로, path: 맨 위 폴더부터의 경로)
                                          (utf8: 이름 UTF-8 깃발, sha256: BOM을 빼기 전 항목 바이트 그대로의 해시)
-  python kit.py make <폴더> <나갈 zip>  → 폴더 안 글 파일로 ZIP을 짓는다(원본 킷과 시험 자료 모두, 정해진 꼴)
+  python kit.py make <폴더> <나갈 zip> [맨 위 폴더 이름]  → 폴더 안 글 파일로 ZIP을 짓는다(원본 킷과 시험 자료 모두, 정해진 꼴). 이름을 안 주면 하네스_스타터킷이고, 영어 킷은 판매처에서 받은 ZIP과 같은 AI_Workspace_Kit_EN이다
 
 make의 꼴(설계 「스타터 킷」 E16): 하위 폴더까지 모두 담고, 이름 끝의 .tmpl은 떼고(CLAUDE.md.tmpl → CLAUDE.md), 상대 경로(/ 구분)를 NFC로 맞춰 이름 순, 폴더 하네스_스타터킷/ 아래, 날짜 2026-12-04 00:00,
 권한 0o100644, 만든 곳 유닉스(create_system=3), UTF-8 이름 깃발. 파일 시각 · 이 PC의 권한을 싣지 않아 같은 글이면 같은 항목이 된다.
@@ -61,7 +61,7 @@ FOLDER = '하네스_스타터킷'
 STAMP = (2026, 12, 4, 0, 0, 0)
 
 
-def make(folder, out_zip):
+def make(folder, out_zip, top=FOLDER):
     files = []
     for root, dirs, names in os.walk(folder):
         dirs[:] = [d for d in dirs if d != '__MACOSX']
@@ -76,7 +76,7 @@ def make(folder, out_zip):
     files.sort()
     with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as z:
         for name, p in files:
-            info = zipfile.ZipInfo(FOLDER + '/' + name, date_time=STAMP)
+            info = zipfile.ZipInfo(top + '/' + name, date_time=STAMP)
             info.create_system = 3
             info.external_attr = 0o100644 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
@@ -90,6 +90,6 @@ if __name__ == '__main__':
     if cmd == 'read':
         print(json.dumps(read(sys.argv[2]), ensure_ascii=False))
     elif cmd == 'make':
-        make(sys.argv[2], sys.argv[3])
+        make(*sys.argv[2:5])
     else:
-        raise SystemExit('read <zip> | make <폴더> <zip>')
+        raise SystemExit('read <zip> | make <폴더> <zip> [맨 위 폴더 이름]')

@@ -23,7 +23,7 @@ Check once whenever you start a new project folder.
 ## After Receiving Output
 
 - [ ] Cross-checked every number, date, and price against original source records.
-- [ ] Opened a fresh session in a different company’s AI with the “Strict External Auditor” prompt to hunt defects.
+- [ ] Opened a fresh session in a different company’s AI with the “Ruthless External Auditor” prompt to hunt defects.
 - [ ] Opened and clicked the result with my own eyes rather than trusting the AI’s “all checked” claim.
 - [ ] Saved a clean GitHub checkpoint as soon as the state looked good.
 

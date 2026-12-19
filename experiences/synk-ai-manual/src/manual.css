@@ -39,6 +39,9 @@ ol,ul{list-style:none;padding:0}
 /* ── 위: 강의장 ───────────────────────────────────────── */
 .mn-top{position:relative;background:#0a0a0a;color:var(--top-ink)}
 .mn-nav{position:absolute;z-index:5;inset:0 0 auto;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:68px;padding:0 var(--gut);background:linear-gradient(180deg,rgba(10,10,10,.72) 0%,rgba(10,10,10,0) 100%)}
+.mn-nav>*{grid-row:1}
+.mn-nav .lang{grid-column:1;justify-self:start;font:700 13px/1 var(--sans);padding:9px 0;color:#fff;opacity:.86}
+.mn-nav .lang:hover{opacity:1;text-decoration:underline;text-underline-offset:5px}
 .mn-nav .logo{grid-column:2;display:inline-flex;align-items:center;padding:8px 6px}
 .mn-nav .logo img{display:block;height:22px;width:auto}
 .mn-nav .to{grid-column:3;justify-self:end;font:700 13px/1 var(--sans);padding:9px 14px;border:1px solid rgba(255,255,255,.24);border-radius:6px;background:rgba(10,10,10,.45);color:#fff;transition:background .18s,color .18s,border-color .18s}
@@ -57,6 +60,8 @@ ol,ul{list-style:none;padding:0}
 .s-k .mono{font-size:1em;line-height:1.32}
 .s-t{margin-top:1.5cqi;max-width:88%;font:800 max(19px,5.3cqi)/1.17 var(--sans);letter-spacing:-.04em;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .s-cover .s-t,.mn-gate .s-t{font-size:max(19px,5.8cqi);-webkit-line-clamp:2}
+.s-t.is-long{font-size:max(16px,4.5cqi)}
+.s-t.is-long+.s-d{-webkit-line-clamp:2}
 .s-d{margin-top:2cqi;max-width:82%;font:600 max(12px,2.75cqi)/1.42 var(--sans);color:var(--scr-sub);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 /* 강사 손이 화면 오른쪽 아래로 들어온다. 목록 · 칸 · 설명은 82% 안에 둔다(가5판 찍기.mjs가 잰다) */
 .s-l{margin-top:2cqi;width:82%;font-size:max(11px,2.35cqi);border-top:1px solid rgba(43,31,18,.16)}
@@ -71,7 +76,7 @@ ol,ul{list-style:none;padding:0}
 .s-code input::placeholder{color:#a08c6b;letter-spacing:0}
 .s-code button{display:inline-flex;align-items:center;flex:none;font:800 max(14px,3.1cqi)/1 var(--sans);letter-spacing:-.02em;padding:1.2cqi 0}
 .s-code button[disabled]{opacity:.55;cursor:progress}
-@container (max-width:640px){.s-l{display:none}.mn-gate .s-d{display:none}.s-t{-webkit-line-clamp:2}
+@container (max-width:640px){.s-l{display:none}.mn-gate .s-d{display:none}.s-t{-webkit-line-clamp:2}.s-t.is-long{-webkit-line-clamp:3}
   /* 좁은 화면: 코드 칸이 강사 손 높이에 걸린다. 칸 오른쪽 끝을 손 앞(그림 너비 64%)에서 멈추고 글자 사이를 줄인다 */
   .s-code{width:88%;gap:2cqi}.s-code input{padding:0 1.8cqi;font-size:max(13px,3.1cqi);letter-spacing:.04em}}
 
@@ -179,6 +184,7 @@ ol,ul{list-style:none;padding:0}
 /* 스타터 킷 */
 .mn-zip{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:clamp(20px,2.2vw,30px)}
 .mn-zip-mobile{display:none;width:100%;font:600 15px/1.55 var(--sans);color:var(--sub)}
+.mn-zip-same{width:100%;font:400 15px/1.55 var(--sans);color:var(--sub)}
 .mn-howto{width:100%;display:grid;gap:6px;margin-top:10px;counter-reset:hw;font:600 16px/1.6 var(--sans)}
 .mn-howto li{counter-increment:hw;display:grid;grid-template-columns:28px 1fr}
 .mn-howto li::before{content:counter(hw);font:500 14px/1.75 var(--mono);color:var(--sub)}
@@ -306,9 +312,7 @@ ol,ul{list-style:none;padding:0}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
-/*FULL*/
-/* 본편(12-04, 설계 「화면」): 실습 칸 · 점검표 탭 · 요청문 칸에 더한 줄. 사전예약 판에는 싣지 않는다(build.mjs가 이 묶음을 통째로 뺀다, 설계 E5).
-   위의 줄은 고치지 않는다. 고치면 사전예약 판의 manual.css가 바뀐다. */
+/* 본편(12-04, 설계 「화면」): 실습 칸 · 점검표 탭 · 요청문 칸에 더한 줄. 12-19부터 사전예약 판도 책 본문을 싣는다 */
 /* 젤리 탭: 단추 자리(가로 · 세로 · 너비 · 높이)로 옮긴다. 좁은 화면의 두 줄 격자에서도 맞게 위를 0에 둔다(설계 E15) */
 .tour-tabs .jelly{top:0;bottom:auto;height:0}
 .mn-tabs2+[role=tabpanel]{margin-top:clamp(18px,2vw,26px)}
@@ -391,4 +395,80 @@ ol,ul{list-style:none;padding:0}
 .mn-solio-tip p{margin:0 0 8px;font:600 15px/1.6 var(--sans);color:var(--sub)}
 .mn-buy{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:14px}
 .mn-buy-lbl{font:700 14px/1.5 var(--sans);color:var(--sub)}
-/*/FULL*/
+
+/* 이미 구매하신 독자 입구(사전예약 판, 12-19): 강의장 화면 바로 아래, 사전예약 안내보다 먼저 온다.
+   잠긴 동안만 강의장 그림을 낮춰 1440×900 첫 화면에 코드 칸까지 들어오게 하고, 열리면 원래 높이로 돌아간다.
+   다시 온 독자는 여는 중(is-opening)부터 원래 높이라 아래가 밀리지 않는다 */
+html:not(.is-opening) .mn-page:has(.mn-enter:not([hidden])) .mn-stage{--h:clamp(280px,min(52svh,calc(100vw * 750 / 1024)),600px)}
+html:not(.is-opening) .mn-page:has(.mn-enter:not([hidden])) .mn-main{padding-top:clamp(36px,3.8vw,56px)}
+.mn-enter{align-items:start;padding-bottom:clamp(44px,5vw,72px);border-bottom:1px solid var(--hair)}
+.mn-enter .mn-lead{margin-top:12px}
+.mn-code .mn-plabel{display:block;margin-bottom:8px}
+.mn-coderow{display:flex;gap:10px;max-width:620px}
+.mn-coderow input{flex:1;min-width:0;height:60px;padding:0 18px;border:1px solid rgba(0,0,0,.28);border-radius:8px;background:#fff;color:var(--ink);font:500 clamp(17px,1.5vw,21px)/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;outline:none;box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .2s}
+.mn-coderow input:focus{border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.mn-coderow input::placeholder{color:#6e6e73;letter-spacing:.02em}
+.mn-coderow button{flex:none;display:inline-flex;align-items:center;justify-content:center;height:60px;padding:0 26px;border-radius:8px;background:#0b0b0b;color:#fff;font:800 17px/1 var(--sans);letter-spacing:-.02em;transition:background .18s,color .18s}
+.mn-coderow button:hover:not([disabled]){background:var(--accent);color:#0a0a0a}
+.mn-coderow button[disabled]{opacity:.6;cursor:progress}
+.mn-enter .mn-err{margin:12px 0 0;font-size:16px}
+.mn-gets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;max-width:620px;margin-top:22px;border-top:1px solid var(--hair)}
+.mn-gets li{padding:12px 0;border-bottom:1px solid var(--hair2);font:700 16px/1.45 var(--sans)}
+.mn-prenote{margin-top:clamp(44px,5vw,72px)}
+/* 최신판 받기(개인 코드, 12-19 설계_개인코드.md): 기간 한 줄, 받는 단추 둘, 판마다 바뀐 점. 상자를 겹치지 않고 글자와 헤어라인으로 나눈다 */
+.mn-period{font:800 clamp(19px,1.55vw,24px)/1.35 var(--sans);letter-spacing:-.025em;text-wrap:balance}
+.mn-offline{margin-top:6px}
+.mn-edition{margin-top:clamp(18px,2vw,26px)}
+.mn-edition h3{font:700 16px/1.4 var(--sans);color:var(--sub)}
+.mn-getrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.mn-get{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;min-width:min(100%,220px);min-height:60px;padding:0 22px;border-radius:8px;background:#0b0b0b;color:#fff;font:800 17px/1.2 var(--sans);letter-spacing:-.02em;transition:background .18s,color .18s,box-shadow .18s}
+.mn-get-n{font-weight:600;font-size:14px;letter-spacing:0;color:rgba(255,255,255,.72);transition:color .18s}
+.mn-get+.mn-get{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px rgba(0,0,0,.28)}
+.mn-get+.mn-get .mn-get-n{color:var(--sub)}
+.mn-get:hover:not([disabled]){background:var(--accent);color:#0a0a0a;box-shadow:none}
+.mn-get:hover:not([disabled]) .mn-get-n{color:#0a0a0a}
+.mn-get[disabled]{cursor:progress}
+.mn-getmsg{min-height:1.55em;margin-top:10px;font:600 15px/1.55 var(--sans);color:var(--sub)}
+.mn-getmsg[data-state="fail"]{font-weight:700;color:var(--ink)}
+.mn-changes{margin-top:clamp(22px,2.4vw,32px)}
+.mn-changes ol{border-top:1px solid var(--hair)}
+.mn-changes ol>li{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:4px 20px;padding:16px 0;border-bottom:1px solid var(--hair2)}
+.mn-changes-v{font:700 15px/1.6 var(--sans);color:var(--sub)}
+.mn-changes ul{display:grid;gap:6px;font:600 16px/1.6 var(--sans)}
+.mn-latestfoot{margin-top:14px}
+.mn-forget{min-height:44px;margin-left:-2px}
+.mn-latest .mn-lead{margin-top:0}
+.mn-forget[data-armed]{color:var(--ink)}
+.mn-latest .mn-code{margin-top:18px}
+.mn-latest .mn-err{margin:10px 0 0}
+.mn-latest .mn-hint{margin-top:10px}
+.mn-renew{margin-top:clamp(26px,3vw,38px)}
+.mn-renew.is-again{margin:14px 0 clamp(20px,2.4vw,30px)}
+/* 기간이 끝난 독자의 안내: 이번 주 글 위 */
+.mn-ended{margin-bottom:clamp(26px,3vw,40px);padding:clamp(20px,2.2vw,28px);border-radius:10px;background:var(--box)}
+.mn-ended h3{font:800 clamp(19px,1.55vw,24px)/1.35 var(--sans);letter-spacing:-.025em}
+.mn-ended p{max-width:44em;margin-top:8px;font:600 16px/1.65 var(--sans);color:var(--sub)}
+.mn-opennote{margin-bottom:18px}
+@media (max-width:600px){
+  .mn-get{width:100%}
+  .mn-changes ol>li{grid-template-columns:minmax(0,1fr)}
+}
+/* 영어 쪽(en/): 같은 뜻이 한글보다 길다. 강의장 화면의 제목 · 목록 글자를 줄이고 목록 이름 칸을 넓혀, 이름과 값이 겹치지 않고 강사 손에 걸리지 않게 한다 */
+:lang(en) .s-t{font-size:max(17px,4.1cqi);letter-spacing:-.03em;line-height:1.2}
+:lang(en) .s-cover .s-t,:lang(en) .mn-gate .s-t{font-size:max(18px,4.6cqi)}
+@container (min-width:641px){:lang(en) .s-cover .s-t{font-size:4cqi}}
+:lang(en) .mn-nav .to{white-space:nowrap}
+@media (max-width:430px){:lang(en) .mn-nav .to{font-size:12px;padding:9px 10px}}
+:lang(en) .s-t.is-long{font-size:max(15px,3.7cqi)}
+:lang(en) .s-d{font-size:max(12px,2.45cqi)}
+:lang(en) .s-l{font-size:max(11px,2.1cqi)}
+:lang(en) .s-l button{grid-template-columns:9.8em minmax(0,1fr)}
+:lang(en) .s-l span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+/* 다시 온 독자나 QR로 온 독자: 열리는 사이 잠긴 화면이 번쩍이지 않게 가린다(쪽 머리의 짧은 글이 켜고 manual.js가 끈다) */
+/* 스크립트를 받지 못해도 5초 뒤에는 보인다 */
+.is-opening [data-locked],.is-opening .mn-gate{visibility:hidden;animation:mn-reveal 0s 5s forwards!important}
+@keyframes mn-reveal{to{visibility:visible}}
+@media (max-width:420px){
+  .mn-coderow input{padding:0 14px;font-size:16px;letter-spacing:.02em}
+  .mn-coderow button{padding:0 20px}
+}

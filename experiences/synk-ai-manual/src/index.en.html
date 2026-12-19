@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reader webbook | Practical AI &amp; Vibe Coding Manual | SYNK</title>
+<meta name="description" content="The reader-only webbook for Practical AI &amp; Vibe Coding Manual. Check weekly updates and apply the book's prompts straight to your work.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="theme-color" content="#0a0a0a">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://synk.im/ai/manual/en/">
+<meta property="og:title" content="Reader webbook | Practical AI &amp; Vibe Coding Manual | SYNK">
+<meta property="og:description" content="The reader-only webbook for Practical AI &amp; Vibe Coding Manual. Check weekly updates and apply the book's prompts straight to your work.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="../assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/manual-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:'SYNK Sans';src:url(../assets/manual-sans.woff2) format('woff2');font-weight:100 900;font-display:swap}@font-face{font-family:'SYNK Mono';src:url(../assets/manual-mono.woff2) format('woff2');font-weight:500;font-display:swap}</style>
+<link rel="stylesheet" href="../manual.css">
+<script>try{if(/[#&]k=/.test(location.hash)||localStorage.getItem('synk.ai-manual.reader.v1')||localStorage.getItem('synk.ai-manual.personal.v1'))document.documentElement.classList.add('is-opening')}catch(e){}</script>
+<script src="copy.js" defer></script>
+<script src="../personal.js" defer></script>
+<script src="../manual.js" defer></script>
+</head>
+<!-- 영어 쪽(12-19): Gumroad · Whop에서 영어판을 산 독자용. 영어판 책의 QR과 주소는 synk.im/ai/manual/이고, 한국어를 쓰지 않는 브라우저는 그 쪽이 이리로 보낸다.
+     한국어 쪽(index.html)과 같은 구역 · 같은 id를 쓴다(app.test.js가 견준다). 글은 copy.en.json과 이 파일, 책 본문은 data/book.en.json이다.
+     한국어 쪽과 다른 것: 사전예약 안내 · 주간 메일 · 솔리오 안내 · 다른 서비스 칸이 없다(모두 한국어 손님용이다). 방문 통계는 싣지 않는다(/ai/book/en/과 같다). -->
+<body class="mn-page">
+<a class="mn-skip" href="#main">Skip to main content</a>
+<div class="mn-top">
+  <header class="mn-nav"><a class="lang" href="../?lang=ko" lang="ko" hreflang="ko">한국어판</a><a class="logo" href="/en/" aria-label="SYNK home"><img src="../assets/brand/synk-master-white.svg" alt="SYNK" height="22"></a><a class="to arr" href="/ai/book/en/">About the book</a></header>
+  <section class="mn-stage" aria-label="Lecture hall screen">
+    <div class="mn-m">
+      <img src="../assets/hall.webp" width="1024" height="1536" alt="A lecture hall where an instructor points to a large screen displaying this week's update." fetchpriority="high">
+      <div class="mn-scr">
+        <section id="gate" class="mn-gate" aria-labelledby="gate-title">
+          <p class="s-k"><span>Reader-only webbook</span><span>Updated every Monday</span></p>
+          <h1 id="gate-title" class="s-t">Enter your access code</h1>
+          <form id="gate-form" class="s-code" novalidate>
+            <label for="code" class="mn-sr">Access code or personal code</label>
+            <input id="code" name="code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX" aria-describedby="code-err code-hint">
+            <button id="code-go" type="submit" class="arr">Open</button>
+          </form>
+        </section>
+        <div id="slides" class="mn-slides" tabindex="-1" aria-live="polite" hidden></div>
+      </div>
+    </div>
+  </section>
+  <nav id="slide-ctl" class="mn-ctl" aria-label="Slide navigation" hidden>
+    <button type="button" class="arr back" data-go="-1">Previous</button><span id="slide-pos" class="num"></span><button type="button" class="arr" data-go="1">Next</button>
+  </nav>
+</div>
+
+<main id="main" class="mn-main" tabindex="-1">
+  <section id="gate-note" data-locked class="mn-grid mn-gatenote" aria-label="Access code">
+    <p class="mn-lbl">Practical AI &amp; Vibe Coding Manual</p>
+    <div>
+      <p id="code-err" class="mn-err" role="alert"></p>
+      <h2 class="mn-say">The book stays the same.<br>Read what changed here.</h2>
+      <p class="mn-lead">AI tools change every week. Every Monday, we let you know whether to update your current setup and which subscriptions you can drop.</p>
+      <p class="mn-hint">Get weekly updates and working files right here. Enter the access code from Appendix 2 or the personal code from your purchase message to open the webbook.</p>
+      <p id="code-hint" class="mn-hint">Codes never use 0, O, 1, or I. Once entered, you won't be asked again in this browser.</p>
+      <p id="inapp" class="mn-hint" hidden>If you opened this link inside a messaging or social app, you'll need to enter your code once more in another browser.</p>
+      <p class="mn-hint">If you can't find your code, email hello@synk.im with where you bought the book and your order number.</p>
+      <p class="mn-aside">Don't have the book yet? <a class="go arr" href="/ai/book/en/">About the book</a></p>
+      <noscript><p class="mn-err">Please enable JavaScript to open this page.</p></noscript>
+    </div>
+  </section>
+
+  <div id="book" hidden>
+    <nav class="mn-toc" aria-label="Page contents">
+      <a href="#week">This week</a><a href="#latest">Latest</a><a href="#lab">Try it</a><a href="#archive">Past weeks</a><a href="#kit">Starter kit</a><a href="#switches">Prompts</a><a href="#check">Checklists</a>
+    </nav>
+    <section id="week" class="mn-sec mn-week" aria-labelledby="week-title">
+      <h2 id="week-title" class="mn-sr">This week</h2>
+      <div id="week-body"></div>
+    </section>
+    <section id="latest" class="mn-sec mn-grid mn-latest" aria-labelledby="latest-title">
+      <div class="mn-sechead">
+        <h2 id="latest-title" class="mn-h2">Get the latest edition</h2>
+        <p class="mn-sub">Whenever a new edition comes out, download the updated PDF and workspace folder here.</p>
+      </div>
+      <div id="latest-body"></div>
+    </section>
+    <section id="lab" class="mn-sec mn-grid mn-lab" aria-labelledby="lab-title">
+      <div class="mn-sechead">
+        <h2 id="lab-title" class="mn-h2">Try it on your work</h2>
+        <p class="mn-sub">Pick your role and a task you want to speed up, enter your situation, and get a custom AI prompt and action steps right away.</p>
+      </div>
+      <div id="lab-body"></div>
+    </section>
+    <section id="archive" class="mn-sec mn-grid" aria-labelledby="archive-title">
+      <div class="mn-sechead">
+        <h2 id="archive-title" class="mn-h2">Past weeks</h2>
+        <p class="mn-sub">Search past verdicts and recipes by keyword.</p>
+      </div>
+      <div>
+        <div class="mn-search">
+          <label for="archive-q" class="mn-sr">Search past weeks</label>
+          <input id="archive-q" type="search" placeholder="Example: pricing, wrapper, product page" autocomplete="off" enterkeyhint="search">
+          <span id="archive-count" class="mn-search-n num" aria-live="polite"></span>
+        </div>
+        <ol id="archive-list" class="mn-rows"></ol>
+      </div>
+    </section>
+    <section id="kit" class="mn-sec mn-grid" aria-labelledby="kit-title">
+      <div class="mn-sechead">
+        <h2 id="kit-title" class="mn-h2">Starter kit</h2>
+        <p class="mn-sub">These are the 4 folders and root files your AI reads before starting work. Open the unzipped folder itself (the inner folder that directly contains the 4 folders and WORKSPACE_GUIDE.md) as your workspace folder, and run the first prompt in WORKSPACE_GUIDE.md once. After that, you won't need to re-enter the same rules every time you start a new chat.</p>
+      </div>
+      <div>
+        <div class="mn-zip">
+          <a id="kit-zip" class="go arr" href="#">Download ZIP</a>
+          <span id="kit-size" class="mono mn-cap"></span>
+          <p id="kit-same" class="mn-zip-same" hidden>This is the same file as “Download workspace folder” under “Get the latest edition” above, so you only need to download it once.</p>
+          <p class="mn-zip-mobile">Download the ZIP file on a computer. On mobile, you can read and copy the files right below.</p>
+          <ol id="kit-howto" class="mn-howto"></ol>
+        </div>
+        <div id="kit-body"></div>
+      </div>
+    </section>
+    <section id="switches" class="mn-sec mn-grid" aria-labelledby="switches-title">
+      <div class="mn-sechead">
+        <h2 id="switches-title" class="mn-h2">12 ready-to-use prompts</h2>
+        <p class="mn-sub">Prompts from Appendix 1, Chapter 5, and Chapter 6 of the book. Pick the one that fits your situation and paste it straight in.</p>
+      </div>
+      <div id="switches-body"></div>
+    </section>
+    <section id="check" class="mn-sec mn-grid mn-sec-quiet" aria-labelledby="check-title">
+      <div class="mn-sechead">
+        <h2 id="check-title" class="mn-h2">Pre/post-session checklists</h2>
+        <p class="mn-sub">Check off each item when opening your workspace, before and after delegating a task, and right before shipping. Your checkmarks are saved automatically in this browser.</p>
+      </div>
+      <div id="check-body"></div>
+    </section>
+  </div>
+</main>
+<footer class="mn-foot"><span>© 2026 SYNK</span><nav aria-label="Footer menu"><a href="/en/">Home</a><a href="/privacy/">Privacy policy</a><a href="/terms/">Terms of use</a></nav></footer>
+<p id="mn-live" class="mn-sr" aria-live="polite"></p>
+<!--BUILD:DATA-->
+</body>
+</html>

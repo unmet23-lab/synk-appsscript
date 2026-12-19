@@ -10,12 +10,16 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // 화면 언어. 영어 쪽(en/)은 빌드가 이 파일의 고정 값에 copy.en.json의 글을 얹어 en/copy.js로 짓는다(12-19).
+  const LANG = 'ko';
+
   // 책 제목은 인계문(11-30, 가장 최근 말씀)의 것이다. 책 플랜(11-24)은 『자동 모드를 꺼라: AI 실전 매뉴얼』이라 바뀌면 여기 한 곳만 고친다.
   const BOOK = { title: '실전 AI & 바이브 코딩 매뉴얼', edition: 'v1.3' };
 
   // 사전예약 판(2026-12-01 유호님 「아직 준비가 안됐어 예시로 만들어서 만들어봐. 그림 그려놓고 흐리게 처리하고 (2027.2 출시, 현재 사전예약중)」).
-  // 켜져 있으면 build.mjs가 index.html의 PRE 표식만 남긴 정적 쪽을 짓는다. 열람 코드 칸 · 책 본문 · 자료 파일은 싣지 않는다.
-  // 책이 나와 공개할 때 끈다. 본편은 켠 채로 node build.mjs --책판 으로 qa/build-book/에 지어 확인한다(설계 E4).
+  // 켜져 있으면 build.mjs가 index.html의 PRE 표식을 남긴다. 사전예약 안내 위에 「이미 구매하신 독자」 입구가 있고, 코드가 맞으면 책 본문이 열린다
+  // (12-19: 크몽 · Gumroad · Whop에서 먼저 산 독자가 있어, 사전예약 안내만 있던 판에 입구와 본문을 더했다).
+  // 사전예약이 끝나면 끈다. 그 판은 켠 채로 node build.mjs --책판 으로 qa/build-book/에 지어 확인한다(설계 E4).
   const PREORDER = { on: true, release: '2027-02' };
 
   // 열람 코드. 평문은 공개 저장소에 두지 않는다(저장소 밖 SYNK-보관함/AI매뉴얼/열람코드.txt).
@@ -27,9 +31,10 @@
     hashes: ['a0f820ca2e314e85abec78342b1f3df5481fbed6bc4fbc497c3dfab27895bc4e'],
   };
 
-  // 이 브라우저에 남기는 것(열쇠 셋, 설계 E10). 이메일은 남기지 않는다.
+  // 이 브라우저에 남기는 것(열쇠 넷, 설계 E10). 이메일은 남기지 않는다.
   // lab: 실습 칸에서 고른 직무와 일, 적던 칸, 할 순서 체크, 저장한 요청문 여섯까지. 어디로도 보내지 않는다.
-  const STORE = { reader: 'synk.ai-manual.reader.v1', checklist: 'synk.ai-manual.checklist.v1', lab: 'synk.ai-manual.lab.v1' };
+  // personal: 개인 코드로 연 독자의 열람 표와 마지막으로 받은 기간(코드 원문은 남기지 않는다, 2026-12-19 설계_개인코드.md).
+  const STORE = { reader: 'synk.ai-manual.reader.v1', personal: 'synk.ai-manual.personal.v1', checklist: 'synk.ai-manual.checklist.v1', lab: 'synk.ai-manual.lab.v1' };
 
   // 주간 요약 메일. Phase 1은 꺼서 낸다(설계 「주간 메일 신청」 — 보내는 도구 · 매주 발송 허락 · 서버 한 줄과 처리방침 절이 서면 켠다).
   // 폼은 사전예약 · 웹 문의와 같은 구글 폼이다. 고정 값은 폼의 선택지 글과 한 글자도 다르면 안 된다(app.test.js가 사전예약 copy.js와 견준다).
@@ -47,7 +52,7 @@
   };
 
   // 사전예약 판의 이메일 접수(12-07). 폼 · 고정 값은 위 FORM을 그대로 쓰고, 문의 내용 첫 줄의 표시와 동의 줄만 다르다.
-  // 사전예약 판 빌드는 copy.js를 싣지 않는다(열람 코드 해시가 사전예약 판에 실리지 않게). build.mjs가 FORM과 이 묶음만 골라 쪽에 넣는다.
+  // preorder.js는 copy.js를 읽지 않는다. build.mjs가 FORM과 이 묶음만 골라 쪽에 넣는다(#pre-config).
   const PRE_FORM = {
     marker: '[AI 매뉴얼 시즌 1 사전예약]',
     consentLine: '동의: 출시와 시즌 1 시작 안내 회신(사전예약 안내 v1)',
@@ -79,9 +84,46 @@
     opening: '확인 중',
     codeShort: '코드는 12자입니다. 현재 {n}자를 입력했습니다.',
     codeBadChar: '코드에 쓰지 않는 글자({ch})가 포함되어 있습니다. 0은 없으며, 비슷한 글자는 8이나 2일 수 있습니다.',
-    codeWrong: '코드가 일치하지 않습니다. 부록 2의 열람 코드를 다시 확인하세요.',
+    codeWrong: '코드가 맞지 않습니다. 책 부록 2의 열람 코드나 구매 메시지로 받은 개인 코드를 다시 확인해 주세요.',
     noCrypto: '이 브라우저에서는 코드를 확인할 수 없습니다. 크롬이나 사파리에서 열어 주세요.',
     noStore: '이 브라우저는 코드를 저장하지 않아 다음 방문 시 다시 입력해야 합니다.',
+
+    // 최신판 받기(개인 코드, 12-19). 글은 네온이 썼다
+    period: '{end}까지 업데이트를 받습니다 ({n}일 남음)',
+    periodOne: '{end}까지 업데이트를 받습니다 (1일 남음)',
+    periodLast: '오늘까지 업데이트를 받습니다 (마지막 날)',
+    edition: '{v}판 ({date} 발행)',
+    getPdf: 'PDF 받기',
+    getKit: '작업 폴더 받기',
+    getting: '준비 중',
+    started: '내려받기를 시작합니다.',
+    getFail: '잠시 문제가 생겨 받지 못했습니다. 다시 눌러 주세요.',
+    notReady: '아직 새 판이 올라오지 않았습니다. 책을 산 곳에서 받은 파일이 최신판입니다.',
+    changesTitle: '판마다 바뀐 내용',
+    changesEdition: '{v}판 ({date})',
+    offline: '지금은 기간을 확인할 수 없어 마지막으로 확인한 기준으로 보여 드립니다.',
+    forget: '이 브라우저에서 코드 지우기',
+    forgetConfirm: '한 번 더 눌러 지우기',
+    forgotten: '이 브라우저에서 코드를 지웠습니다.',
+    sharedLead: '개인 코드를 입력하면 최신판 PDF와 작업 폴더를 받고 남은 기간도 바로 볼 수 있습니다. 지금은 책의 열람 코드로 열려 있습니다.',
+    personalLabel: '개인 코드',
+    personalGo: '코드 확인',
+    personalHelp: '개인 코드를 받지 못했다면 산 곳과 주문 번호를 알려 주세요. 크몽 구매자는 크몽 메시지로, 그 밖에는 hello@synk.im으로 보내 주시면 됩니다.',
+    personalSameAsBook: '지금 넣은 코드는 책 부록 2의 열람 코드입니다. 구매 후 따로 받은 개인 코드(SYNK-XXXX-XXXX)를 입력해 주세요.',
+    endedTitle: '업데이트 기간이 {end}에 끝났습니다',
+    endedBody: '이미 받은 PDF와 작업 폴더는 그대로 쓸 수 있고, 기간 안에 나온 마지막 판도 여기서 다시 받을 수 있습니다. 기간이 지난 뒤 나오는 새 업데이트만 멈춥니다.',
+    endedRenew: '책을 산 곳에서 업데이트 기간을 다시 구매해 새 개인 코드를 받은 뒤, 아래 「최신판 받기」에 입력하면 업데이트가 이어집니다.',
+    endedSub: '기간 안에 나온 마지막 판의 PDF와 작업 폴더를 여기서 다시 받을 수 있습니다.',
+    endedWeekNav: '마지막 업데이트',
+    endedRecipe: '마지막 업데이트 레시피',
+    renewLead: '업데이트 기간을 다시 구매하셨다면 새로 받은 개인 코드를 여기에 입력해 주세요.',
+    personalEnded: '이 코드는 업데이트 기간이 끝났습니다. 새로 받은 개인 코드를 입력해 주세요.',
+    personalAgain: '서버 쪽 사정으로 이 브라우저에 저장된 열람 확인이 더는 통하지 않습니다. 구매 메시지로 받은 개인 코드를 다시 입력하면 이어서 이용할 수 있으며, 업데이트 기간은 그대로 유지됩니다.',
+    endedWeeks: '{end}까지 올라온 업데이트만 보입니다.',
+    revoked: '취소되거나 환불된 코드여서 열리지 않습니다. 문제가 있다면 책을 산 곳이나 hello@synk.im으로 문의해 주세요.',
+    codeServer: '지금은 코드를 확인하는 서버에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
+    codeTooMany: '짧은 시간에 요청이 너무 많습니다. 1분 뒤에 다시 시도해 주세요.',
+    inapp: '카카오톡이나 네이버 같은 앱 안 브라우저에서는 파일이 받아지지 않을 수 있습니다. 크롬이나 사파리에서 이 페이지를 다시 열어 주세요.',
 
     // 이번 주 · 지난 주
     weekTitle: '{m}월 {n}주차 업데이트',
@@ -171,5 +213,5 @@
     done: '신청했습니다. 다음 월요일부터 {email}로 보내 드립니다.',
   };
 
-  return { BOOK, PREORDER, READER, STORE, MAIL, FORM, PRE_FORM, BUY, KIT, LIGHTS, T };
+  return { LANG, BOOK, PREORDER, READER, STORE, MAIL, FORM, PRE_FORM, BUY, KIT, LIGHTS, T };
 });

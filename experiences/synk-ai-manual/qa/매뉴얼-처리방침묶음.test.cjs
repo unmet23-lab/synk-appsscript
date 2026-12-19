@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path'), os = require('node:os'), fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
-const { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, ensureVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs } = require('./매뉴얼-처리방침묶음.cjs');
+const { patchPrivacyHtml, syncPrivacyWebbookButtons, addPersonalCodeNotice, patchVisitScopeJson, ensureVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs } = require('./매뉴얼-처리방침묶음.cjs');
 
 const 날짜줄 = '<p class="doc-sub">적용일: 2026년 9월 15일 · 유입 경로 선택 항목 추가: 2026년 11월 30일</p>';
 const 끝문단 = '<p>출시 소식 문의는 방문자가 요청한 후속 연락입니다. 이 양식의 제출을 유료 예약·수강 등록·계약 체결·정기 광고 수신 동의로 처리하지 않습니다.</p>';
@@ -33,6 +33,9 @@ const fixture = [
 const VISIT_KO = ' 이 쪽(synk.im/ai/manual/)도 아래 <a href=\"#site-visits\">사이트 방문 통계</a> 대상이며(<a href=\"/site-visit-scope.json\">방문 통계 적용 목록</a> 기준), 보내는 항목에 이름·이메일·IP 주소·쿠키를 넣지 않고 Google Forms로 익명 집계합니다. 브라우저의 전역 개인정보 신호(GPC)가 켜져 있거나 주소에 ?nocount=1을 붙여 연 브라우저에서는 보내지 않습니다.';
 const KEYS = ['synk.ai-manual.reader.v1', 'synk.ai-manual.checklist.v1', 'synk.ai-manual.lab.v1'];
 const contactSection = (html) => { const s = html.indexOf('id="website-contact"'); return html.slice(s, html.indexOf('</section>', s)); };
+
+const KO_FROM = '을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다.';
+const EN_FROM = 'This information is not sent to SYNK servers or anywhere else.';
 
 test('정상 치환: 날짜 줄 뒤에 개정일이 붙고, 끝 문단 바로 뒤에 한국어 두 문단과 영문 details가 그 순서로 들어간다', () => {
   const out = patchPrivacyHtml(fixture, '2026-12-07');
@@ -252,7 +255,9 @@ test('buildAtomicInputs: ai/manual의 base는 웹북기준(C1)에서, 처리방�
   // 처리방침 · 적용 목록은 C2에서 읽은 한 쌍이고, new는 같은 C2 글을 바꾼 것이다
   assert.equal(baseFiles['privacy/index.html'], fixture);
   assert.equal(baseFiles['site-visit-scope.json'], scope());
-  assert.equal(newFiles['privacy/index.html'], patchPrivacyHtml(fixture, '2026-12-07'));
+  const 처리방침 = newFiles['privacy/index.html'];
+  assert.equal(처리방침, addPersonalCodeNotice(patchPrivacyHtml(fixture, '2026-12-07'), '2026-12-07'));
+  for (const 글 of ['synk.ai-manual.personal.v1', 'workspace.synk.im']) assert.equal(처리방침.split(글).length - 1, 2, `한 · 영 처리방침에 ${글}`);
   assert.equal(newFiles['site-visit-scope.json'], patchVisitScopeJson(scope()));
   // show · ls-tree는 고정된 40자 SHA만 읽는다
   for (const args of 부른것.filter((a) => a[0] === 'show' || a[0] === 'ls-tree')) {
@@ -383,6 +388,23 @@ test('syncPrivacyWebbookButtons: 이미 공개된 처리방침의 옛 단추 이
   assert.throws(() => syncPrivacyWebbookButtons(fixture), /정확히 한 번/);
 });
 
+test('addPersonalCodeNotice: 한 · 영 문단에 서버로 가는 것과 네 번째 저장 열쇠를 한 번만 더하고 나머지는 그대로 둔다', () => {
+  const live = `<p id="ai-manual-webbook">책 출시 후 독자 전용 웹북을 열면 앞 열쇠${KO_FROM} 세 항목 모두 뒤</p><p>다른 문단 ${EN_FROM}</p><p id="ai-manual-webbook-en">After the book launches, opening ${EN_FROM} all three items back</p>`;
+  const 날짜 = '<p class="doc-sub">적용일: 2026년 9월 15일 · AI 매뉴얼 시즌 1 사전예약 및 웹북 안내 추가: 2026년 12월 7일</p><p>Added 7 December 2026.</p>';
+  assert.throws(() => addPersonalCodeNotice(live, '2026-12-19'), /날짜 줄/);
+  assert.throws(() => addPersonalCodeNotice(날짜 + live), /개정일/);
+  const once = addPersonalCodeNotice(날짜 + live, '2026-12-19');
+  assert.ok(once.includes('웹북 안내 추가: 2026년 12월 7일 · AI 매뉴얼 개인 코드 안내 추가: 2026년 12월 19일</p>') && once.includes('<p>Added 7 December 2026. Personal code notice added 19 December 2026.</p>'));
+  assert.equal((once.match(/synk\.ai-manual\.personal\.v1/g) || []).length, 2);
+  assert.ok(once.includes('workspace.synk.im)로 보내 확인합니다') && once.includes('(workspace.synk.im) for verification'));
+  assert.ok(once.includes(`<p>다른 문단 ${EN_FROM}</p>`) && once.endsWith(' all four items back</p>') && once.includes(' 네 항목 모두 뒤</p>'));
+  assert.ok(!once.includes('책 출시 후') && !once.includes('After the book launches'));
+  assert.ok(once.includes('「이 브라우저에서 코드 지우기」') && once.includes('“Remove code from this browser”'));
+  assert.equal(addPersonalCodeNotice(once, '2027-01-02'), once, '이미 있으면 날짜도 그대로');
+  assert.throws(() => addPersonalCodeNotice('<p id="ai-manual-webbook">글</p>'), /더할 자리|정확히 한 번/);
+  assert.throws(() => addPersonalCodeNotice(live + live), /정확히 한 번/);
+});
+
 test('FA1: 이미 웹북 문단과 measured가 올라간 공개본에서도 buildAtomicInputs가 자동 분기로 단추 이름을 맞추고 excluded · retiredMeasured는 여전히 거부한다', (t) => {
   const latest = patchPrivacyHtml(fixture, '2026-12-07');
   const legacy = latest
@@ -416,14 +438,15 @@ test('FA1: 이미 웹북 문단과 measured가 올라간 공개본에서도 buil
 
   const { baseFiles, newFiles } = buildAtomicInputs({ git, liveRef: C1, webBaseRef: C1, webbookDir: dist, dateStr: '2026-12-09' });
   assert.equal(baseFiles['privacy/index.html'], legacy);
-  assert.equal(newFiles['privacy/index.html'], latest, '이미 얹힌 공개본은 syncPrivacyWebbookButtons로 단추 이름만 맞춘다');
+  const 최신 = addPersonalCodeNotice(latest, '2026-12-09');
+  assert.equal(newFiles['privacy/index.html'], 최신, '이미 얹힌 공개본은 단추 이름을 맞추고 개인 코드 안내를 더한다');
   assert.equal(newFiles['site-visit-scope.json'], measuredScope, '이미 measured에 있으면 그대로 유지한다');
   // 이미 최신 문구로 올라간 뒤 재실행하면 멱등으로 통과한다
-  쓰기('privacy/index.html', latest);
+  쓰기('privacy/index.html', 최신);
   g(work, ['add', '-A']); g(work, ['commit', '-q', '-m', 'C2-synced']);
   const C2 = g(work, ['rev-parse', 'HEAD']).toString().trim();
   g(work, ['push', '-q', bare, 'HEAD:refs/heads/main']);
   const again = buildAtomicInputs({ git, liveRef: C2, webBaseRef: C1, webbookDir: dist, dateStr: '2026-12-09' });
-  assert.equal(again.newFiles['privacy/index.html'], latest);
+  assert.equal(again.newFiles['privacy/index.html'], 최신);
   assert.equal(again.newFiles['site-visit-scope.json'], measuredScope);
 });

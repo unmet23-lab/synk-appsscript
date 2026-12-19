@@ -1,0 +1,1150 @@
+{
+ "version": 2,
+ "groups": [
+  {
+   "id": "daily",
+   "name": "Four switches you use every day",
+   "from": "Appendix 1"
+  },
+  {
+   "id": "start",
+   "name": "Opening your workspace for the first time",
+   "from": "Chapter 5"
+  },
+  {
+   "id": "safe",
+   "name": "Making changes safely",
+   "from": "Chapter 6"
+  }
+ ],
+ "switches": [
+  {
+   "id": "s01",
+   "group": "daily",
+   "name": "Morning Briefing",
+   "when": "When you start work for the day or pick back up after a break",
+   "ready": "Make sure CLAUDE.md sits at the top of your workspace folder alongside the 01_brand, 02_rules, and 04_memory folders. If you're using web chat, paste the contents of those files in first.",
+   "prompt": "Carefully read CLAUDE.md, 01_brand/brand_voice.md, 02_rules/anti_patterns.md, 02_rules/workflow_rules.md, and 04_memory/current_status.md in this folder, in that exact order. Do not edit any files yet. First, report back in three lines of plain English with today's goal as you understand it and which files you plan to touch.",
+   "guard": "If those three lines don't match what you have in mind, correct the AI right here. Don't let it edit anything until you give the go-ahead."
+  },
+  {
+   "id": "s02",
+   "group": "daily",
+   "name": "Desk Reset & Handoff",
+   "when": "When a chat passes 40 minutes or the AI starts going off track",
+   "ready": "Make sure 04_memory/current_status.md is inside your workspace folder.",
+   "prompt": "I'm closing this chat and moving to a fresh session. Condense our progress into five lines and overwrite 04_memory/current_status.md with: what we've finished so far, the files we just edited, what we're stuck on right now, and the single next task to start right away in the new chat. Leave out all failed attempts and side chatter.",
+   "guard": "Check the five overwritten lines in your handoff memo before closing the window. Start the next chat with Morning Briefing."
+  },
+  {
+   "id": "s03",
+   "group": "daily",
+   "name": "Full Stop & Diagnosis",
+   "when": "Right away when an error pops up or the screen breaks",
+   "ready": "Copy the exact error message or take a screenshot of the broken screen and paste it in with this prompt.",
+   "prompt": "Stop right here. Do not edit any copy or code yet, and skip the apologies. Narrow down the three most likely causes of this problem and explain them in plain English. Once I pick one and approve it, fix only that part.",
+   "guard": "If fixing the cause you picked doesn't solve it, try one of the others. If the same problem isn't fixed after three tries, use 1-second rewind to roll back."
+  },
+  {
+   "id": "s04",
+   "group": "daily",
+   "name": "Ruthless External Auditor",
+   "when": "Once a draft or build is finished, right before you publish or send it out",
+   "ready": "Open a fresh window in an AI from a different company than the one that made the work. If you built it with Claude, paste it into ChatGPT or Gemini. Attach your output along with CLAUDE.md and 02_rules/anti_patterns.md.",
+   "prompt": "From now on, you are a ruthless external auditor whose job is to fail this work. Do not write a single word of praise or polite filler. Judge this against the attached CLAUDE.md and 02_rules/anti_patterns.md, as well as through the eyes of a real customer. Find at least three issues across the four categories below, and give the exact location and a proposed fix for each:\n(1) [Critical Defect] Anything that would cause real trouble if published as-is\n(2) Made-up numbers with no backing, or missing required notices\n(3) Spots that read or look like lazy, generic AI output\n(4) Any breach of the safety guardrails in CLAUDE.md: exposed passwords or secret keys, steps that delete or overwrite files without approval, or unapproved external actions such as sending emails, deploying live, or charging payments",
+   "guard": "Don't accept every nitpick. Fix only [Critical Defect] items and rule violations. If the two AIs disagree more than twice, make the final call yourself."
+  },
+  {
+   "id": "s05",
+   "group": "start",
+   "name": "First-time install helper",
+   "when": "When installing a local AI tool on your computer (Claude Code, Gemini CLI, Antigravity, or Codex) for the first time",
+   "ready": "Paste this into the web AI chat you normally use. Replace the parts in parentheses with your own setup.",
+   "prompt": "I'm not very technical. I want to install an AI workspace tool (pick one: Claude Code, Gemini CLI, Antigravity, or Codex) on my computer (Windows or Mac) for the first time using the official source, not a sponsored ad site. Starting from checking whether prerequisites (like Node.js) are already installed all the way to signing in, walk me through it one step at a time with zero jargon. Tell me exactly where to click and what to copy and paste. Whenever I get stuck and upload a screenshot, just point to what I should click next.",
+   "guard": "Never download anything from look-alike sites in search ads. Double-check that any link the AI gives you is the company's real official domain before you download."
+  },
+  {
+   "id": "s06",
+   "group": "start",
+   "name": "Planning docs in one pass",
+   "when": "When drafting an online store listing plan or a business plan without writing any code",
+   "ready": "Drop your competitor review notes and product feature files into your workspace folder first. Replace the part in parentheses with your own target customer.",
+   "prompt": "Read all the competitor review notes and product feature files I placed in this folder. Next, write and save two separate Markdown documents: a core online store listing plan aimed at (working professionals in their 30s and 40s), and a draft of the problem statement and feasibility sections for a small-business grant application. Never invent numbers that aren't in my source files—mark those spots with [DATA VERIFICATION NEEDED] instead.",
+   "guard": "Cross-check every number and claim in the draft against your original notes one by one. For any grant application, verify the exact form and required sections in that year's official guidelines."
+  },
+  {
+   "id": "s07",
+   "group": "start",
+   "name": "One-page waitlist",
+   "when": "When building your first pre-order or waitlist page to collect customer emails",
+   "ready": "Set up the starter kit in your workspace folder so CLAUDE.md and 02_rules/anti_patterns.md are in place. Decide on your brand name and a one-line pitch beforehand.",
+   "prompt": "Read and follow CLAUDE.md and 02_rules/anti_patterns.md in this folder first, then build a pre-order waitlist page for our brand as a single HTML file. Include an email signup field, a clear privacy notice (what we collect, how we use it, how long we keep it, the right to decline consent, and what changes if they decline), and a consent checkbox. Leave the form destination blank and unconnected so submitted emails don't go anywhere yet. Once it's ready, open it in my web browser so I can check both desktop width and mobile width (375px).",
+   "guard": "Before collecting real emails, verify that your privacy notice clearly states what you collect, why, how long you keep it, the right to decline consent, and what happens if someone declines. Always choose and connect the receiving service yourself."
+  },
+  {
+   "id": "s08",
+   "group": "safe",
+   "name": "Set up safety guardrails",
+   "when": "When starting work in a new folder for the very first time",
+   "ready": "You'll need a GitHub account—if you don't have one yet, ask the AI how to sign up first. Place the .gitignore file from the starter kit at the very top of your workspace folder beforehand.",
+   "prompt": "I'm going to work in this folder, so turn on version tracking (git) so we can undo mistakes later. To make sure files with passwords or payment details are never exposed, check that .gitignore exists at the top of this workspace folder. If it's missing, create .gitignore first with: .env, .env.*, !.env.example, *.pem, *.key, *.p12, *.pfx, credentials*.json, client_secret*.json, service-account*.json, node_modules/, .next/, dist/, .DS_Store, Thumbs.db, *.log. Before the first save, show me the full list of files to be saved, and if any file with passwords or secret keys is in there, add it to .gitignore so it's excluded. Then connect this folder to a Private GitHub repository on my account. If I need to click anything myself, walk me through it simply.",
+   "guard": "Open GitHub yourself and check with your own eyes that the repository is set to Private."
+  },
+  {
+   "id": "s09",
+   "group": "safe",
+   "name": "Checkpoint",
+   "when": "Right away whenever you like how your copy or screen looks",
+   "ready": "Use this in a folder where you've already run “Set up safety guardrails” once.",
+   "prompt": "I'm happy with what we've built so far. So we don't lose it, save a checkpoint of everything as-is with the note “Online store listing first draft done” and back it up to my online repository too. Before you upload anything, show me the list of new or changed files going up, and stop immediately without uploading if any file with passwords or secret keys is mixed in.",
+   "guard": "Confirm that the AI replies that your checkpoint is both saved locally and uploaded. Change the note label each time so you can tell at a glance what you finished."
+  },
+  {
+   "id": "s10",
+   "group": "safe",
+   "name": "Create a scratchpad",
+   "when": "Right before making big changes to a working original",
+   "ready": "Save a checkpoint of your working original first.",
+   "prompt": "Do not touch our working original under any circumstances. I want to try a major overhaul, so create a separate scratchpad copy and do all work strictly inside that scratchpad. Tell me the name of the scratchpad and confirm where we're currently working before you start.",
+   "guard": "Verify that the AI confirms it's working in the scratchpad, not on the original. If the scratchpad turns into a mess, just throw it away."
+  },
+  {
+   "id": "s11",
+   "group": "safe",
+   "name": "1-second rewind",
+   "when": "When an edit breaks your files or makes things act strangely",
+   "ready": "You need at least one saved checkpoint to rewind to.",
+   "prompt": "The last edit broke things. Do not try to patch over it. I want to rewind to the clean checkpoint I saved earlier when everything worked. First, list every file that has changed since that checkpoint, separating what will be lost if we rewind from what will stay intact. If any edits I made myself are mixed in, flag them separately. Rewind only the items I choose, and ask me [Execution Approval Required: Yes / No] before you run it. When finished, tell me the note name of the checkpoint we returned to.",
+   "guard": "Reopen the document or screen yourself to confirm it's back to how it looked before things broke. Then start a fresh chat."
+  },
+  {
+   "id": "s12",
+   "group": "safe",
+   "name": "Merge into the original",
+   "when": "When the work in your scratchpad is clearly better than the original",
+   "ready": "Run your scratchpad version through Ruthless External Auditor once before merging.",
+   "prompt": "The new version in the scratchpad is much better. Merge it into the real original, save a checkpoint of the merged result, and upload it to my online repository too. If any conflicting changes clash during the merge, do not pick a side on your own—stop and ask me.",
+   "guard": "Right after merging, spend 10 seconds opening and clicking through the final version yourself."
+  }
+ ],
+ "checklists": [
+  {
+   "id": "setup",
+   "name": "Before Opening",
+   "from": "Chapter 6",
+   "items": [
+    {
+     "id": "w1",
+     "text": "Canceled scattered mobile wrappers and micro-subscriptions; running one primary desktop/terminal AI on my computer."
+    },
+    {
+     "id": "w2",
+     "text": "Created a dedicated folder on Desktop or Documents strictly for this project."
+    },
+    {
+     "id": "w3",
+     "text": "Placed .gitignore at the project root before typing any password or API key. Never paste secrets into chat."
+    },
+    {
+     "id": "w4",
+     "text": "Connected this folder to a Private GitHub repository and saved the first commit."
+    },
+    {
+     "id": "w5",
+     "text": "Opened a split screen: live preview or document on the left, AI command terminal on the right."
+    }
+   ]
+  },
+  {
+   "id": "ask",
+   "name": "Before Delegating",
+   "from": "Chapter 7",
+   "items": [
+    {
+     "id": "a1",
+     "text": "Stated today’s single goal in one clear sentence."
+    },
+    {
+     "id": "a2",
+     "text": "Specified who the deliverable is for and where it will be used."
+    },
+    {
+     "id": "a3",
+     "text": "Defined the exact format (count, length, table vs. prose, file type)."
+    },
+    {
+     "id": "a4",
+     "text": "Stated what to follow and what to avoid (or had the AI read CLAUDE.md and 02_rules/ first)."
+    },
+    {
+     "id": "a5",
+     "text": "Instructed the AI to ask instead of guessing whenever details are missing."
+    }
+   ]
+  },
+  {
+   "id": "after",
+   "name": "After Receiving",
+   "from": "Chapters 15 and 16",
+   "items": [
+    {
+     "id": "r1",
+     "text": "Cross-checked every number, date, and price against original source records."
+    },
+    {
+     "id": "r2",
+     "text": "Opened a fresh session in a different company’s AI with the “Ruthless External Auditor” prompt to hunt defects."
+    },
+    {
+     "id": "r3",
+     "text": "Opened and clicked the result with my own eyes rather than trusting the AI’s “all checked” claim."
+    },
+    {
+     "id": "r4",
+     "text": "Saved a clean GitHub checkpoint as soon as the state looked good."
+    }
+   ]
+  },
+  {
+   "id": "ship",
+   "name": "Final Ship Check",
+   "from": "Appendix 1",
+   "items": [
+    {
+     "id": "p1",
+     "text": "Opened the live page on my own phone. Zero clipped text, every button taps cleanly, and test checkout succeeds."
+    },
+    {
+     "id": "p2",
+     "text": "Visually scanned every number, price, and policy line. Zero missing zeros and zero fabricated statistics."
+    },
+    {
+     "id": "p3",
+     "text": "Secrets and source files are safe. Zero API keys or .env files exposed; final version pushed to a Private repository."
+    },
+    {
+     "id": "p4",
+     "text": "Proud to sell it under my own name. Zero robotic AI filler; speaks directly to the customer’s real pain."
+    }
+   ]
+  }
+ ],
+ "kit": {
+  "howto": [
+   "Unzip the downloaded ZIP directly to your Desktop or Documents folder to create the AI_Workspace_Kit_EN folder. Rename that outer folder to match your current project if you like, but leave the four subfolders and top-level files inside untouched in their original names and places. On a Mac, dragging individual visible files into another folder can leave the hidden .gitignore file behind, so always keep and use the folder as a whole.",
+   "Open that extracted folder itself (the inner folder where WORKSPACE_GUIDE.md and the four subfolders live) as your workspace folder, launch your AI tool, and paste the first onboarding prompt from WORKSPACE_GUIDE.md. Answer the AI's three questions to fill in the blanks and finish setup.",
+   "Claude Code reads CLAUDE.md, Codex reads AGENTS.md, and Gemini CLI reads GEMINI.md automatically at startup. In Antigravity, you can also use GEMINI.md or AGENTS.md in your workspace folder directly as your baseline rule file. If you only use web chat windows, start every new chat by pasting the contents of CLAUDE.md, 01_brand/brand_voice.md, both files in the 02_rules folder, and 04_memory/current_status.md first."
+  ],
+  "files": [
+   {
+    "name": "WORKSPACE_GUIDE.md",
+    "role": "Open this file first. It covers the folder layout, your first onboarding prompt, and how to use the kit every day."
+   },
+   {
+    "name": "CLAUDE.md",
+    "role": "Your workspace constitution: reading order, scope control, and three hard guardrails. Claude Code reads this first."
+   },
+   {
+    "name": "GEMINI.md",
+    "role": "Entry file that Gemini CLI reads first, and your baseline rule file in Antigravity too. Points to CLAUDE.md so every AI follows the same rules."
+   },
+   {
+    "name": "AGENTS.md",
+    "role": "Entry file that Codex reads first. Points to CLAUDE.md so it follows the exact same rules."
+   },
+   {
+    "name": "01_brand/brand_voice.md",
+    "role": "Defines your single target customer and tone of voice. The AI asks you questions to fill in the blanks."
+   },
+   {
+    "name": "02_rules/anti_patterns.md",
+    "role": "What the AI must never do across copy, UI design, and code."
+   },
+   {
+    "name": "02_rules/workflow_rules.md",
+    "role": "Step-by-step rules for saving small checkpoints, diagnosing before fixing, stopping when stuck, and handing off long chats to a fresh session."
+   },
+   {
+    "name": "03_references/reference_guide.md",
+    "role": "Lists what to take and what to drop from competitors and inspirations, one line at a time."
+   },
+   {
+    "name": "04_memory/current_status.md",
+    "role": "The five-line handoff memo you pass along whenever you move to a fresh chat. Overwritten every time you switch sessions."
+   },
+   {
+    "name": ".gitignore",
+    "role": "Blocks files containing secrets like passwords or API keys from ever being uploaded to an online repository. Keep it at the very top of your workspace folder."
+   },
+   {
+    "name": "CHECKLIST.md",
+    "role": "Checks to run before opening your workspace, before delegating a task, after getting output, and right before going live. Matches the checklist on this page."
+   }
+  ]
+ },
+ "lab": {
+  "frame": {
+   "situation": "My situation",
+   "empty": "Not decided yet",
+   "make": "What to create",
+   "rules": "Rules to follow",
+   "kit": "If the workspace folder contains CLAUDE.md or rules in the 02_rules folder, read them first and follow them alongside these rules.",
+   "close": "If any field says [Not decided yet] or anything is left undecided, don't start making it right away. Ask me up to three questions first. Once everything is settled, put it together, and end by listing three things I should double-check myself."
+  },
+  "roles": [
+   {
+    "id": "shop",
+    "name": "Shops & local business"
+   },
+   {
+    "id": "plan",
+    "name": "Planning & marketing"
+   },
+   {
+    "id": "office",
+    "name": "Office & admin"
+   },
+   {
+    "id": "dev",
+    "name": "Solo development"
+   }
+  ],
+  "rules": [
+   {
+    "id": "first",
+    "file": "01_brand/brand_voice.md",
+    "text": "Lead with the conclusion. Cut throat-clearing intros and fluff greetings."
+   },
+   {
+    "id": "concrete",
+    "file": "01_brand/brand_voice.md",
+    "text": "Replace adjectives with numbers and verbs. Write “Finished in 15 minutes” instead of “Blazingly fast”."
+   },
+   {
+    "id": "nofake",
+    "file": "02_rules/anti_patterns.md",
+    "text": "Never invent unverified numbers, statistics, or testimonials. If unknown, write [DATA VERIFICATION NEEDED]."
+   },
+   {
+    "id": "noslop",
+    "file": "02_rules/anti_patterns.md",
+    "text": "Never use empty AI buzzwords (innovative, cutting-edge, synergy, delve, game-changer) or decorative emoji clutter."
+   },
+   {
+    "id": "ask",
+    "file": "CLAUDE.md",
+    "text": "Never guess unspecified details. Offer two or three concrete options and ask."
+   },
+   {
+    "id": "scope",
+    "file": "CLAUDE.md",
+    "text": "Touch only the files and features I asked for. Never silently rewrite neighboring files."
+   },
+   {
+    "id": "secret",
+    "file": "CLAUDE.md",
+    "text": "Never hardcode passwords, payment keys, or API keys in text or code, and never print them on screen."
+   },
+   {
+    "id": "undo",
+    "file": "CLAUDE.md",
+    "text": "Before any irreversible action (delete, overwrite, reset), pause and ask [Execution Approval Required: Yes / No]."
+   },
+   {
+    "id": "draft",
+    "file": "CLAUDE.md",
+    "text": "Never press external point-of-no-return buttons (sending emails, live deploys, real payments). Prepare up to the final step and report back."
+   },
+   {
+    "id": "mobile",
+    "file": "02_rules/anti_patterns.md",
+    "text": "Any clipped text or overlapping buttons on a 375px mobile screen is an automatic fail."
+   },
+   {
+    "id": "notest",
+    "file": "02_rules/anti_patterns.md",
+    "text": "Never hardcode fake passing values or delete failing tests to make checks appear green."
+   },
+   {
+    "id": "noerr",
+    "file": "02_rules/anti_patterns.md",
+    "text": "Never swallow errors in empty try-catch blocks; surface what failed and why."
+   },
+   {
+    "id": "small",
+    "file": "02_rules/workflow_rules.md",
+    "text": "Change one thing at a time and confirm before moving to the next step."
+   },
+   {
+    "id": "diagnose",
+    "file": "02_rules/workflow_rules.md",
+    "text": "Report the top three likely root causes ordered from highest to lowest probability."
+   }
+  ],
+  "tasks": [
+   {
+    "id": "shop-detail",
+    "role": "shop",
+    "name": "Product page opening copy",
+    "gain": "Get three headline and description options for the top of your online store listing.",
+    "fields": [
+     {
+      "key": "shop",
+      "label": "Shop or brand name",
+      "hint": "Moonlight Preserves"
+     },
+     {
+      "key": "item",
+      "label": "Product you sell",
+      "hint": "Additive-free lemon fruit syrup, 500g"
+     },
+     {
+      "key": "buyer",
+      "label": "Who usually buys it",
+      "hint": "Parents in their 30s choosing snacks for their kids"
+     }
+    ],
+    "ask": "Write the opening copy for the top of a product page based on my situation below. Base any product features strictly on the notes I paste below this prompt.",
+    "make": [
+     "Three headline options, each under 10 words",
+     "Two lines of supporting copy to go right under each headline",
+     "Your pick among the three options, with one line explaining why"
+    ],
+    "rules": [
+     "first",
+     "concrete",
+     "nofake",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "Open a new chat in your AI tool, paste the prompt, then paste your product notes right underneath and send."
+     },
+     {
+      "text": "Answer the AI's follow-up questions first, then get your three options."
+     },
+     {
+      "text": "Paste the option you picked into a new chat in a different company's AI and ask it to look for flaws.",
+      "see": "s04"
+     },
+     {
+      "text": "Double-check every price and number against your product specs before you publish.",
+      "check": "ship"
+     }
+    ]
+   },
+   {
+    "id": "shop-review",
+    "role": "shop",
+    "name": "Customer review replies",
+    "gain": "Draft tailored owner replies for a batch of customer reviews all at once.",
+    "fields": [
+     {
+      "key": "shop",
+      "label": "Shop name",
+      "hint": "Corner Noodle House"
+     },
+     {
+      "key": "tone",
+      "label": "Reply tone",
+      "hint": "Warm and polite, no emojis"
+     }
+    ],
+    "ask": "Write owner replies to customer reviews based on my situation below. I'll paste the reviews right below this prompt.",
+    "make": [
+     "One reply per review, three sentences or fewer",
+     "For unhappy reviews, include a one-sentence apology and one concrete thing we'll fix right away",
+     "Do not promise anything not in the review (refunds, discounts, or free items). Mark [OWNER CHECK NEEDED] wherever a decision is required"
+    ],
+    "rules": [
+     "first",
+     "nofake",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "Gather the reviews you want to reply to, and strip out customer names and phone numbers before pasting."
+     },
+     {
+      "text": "Open a new chat, paste the prompt followed by the reviews, and send."
+     },
+     {
+      "text": "Decide how to handle any line marked [OWNER CHECK NEEDED] and edit it yourself."
+     },
+     {
+      "text": "Read every reply to a negative review out loud once before posting."
+     }
+    ]
+   },
+   {
+    "id": "shop-sns",
+    "role": "shop",
+    "name": "Three social posts for the week",
+    "gain": "Get three social posts for the week, plus a simple photo idea to shoot for each one.",
+    "fields": [
+     {
+      "key": "shop",
+      "label": "Shop name",
+      "hint": "Corner Bloom Florist"
+     },
+     {
+      "key": "news",
+      "label": "This week's news",
+      "hint": "Fresh tulips in stock, open until 7 p.m. on Saturday"
+     },
+     {
+      "key": "channel",
+      "label": "Where you'll post",
+      "hint": "Instagram"
+     }
+    ],
+    "ask": "Write three social media posts for this week based on my situation below.",
+    "make": [
+     "Three posts total: one product spotlight, one weekly update, and one behind-the-scenes or day-in-the-shop post",
+     "For each post, keep the opening line under 10 words and the body under five lines",
+     "One line per post describing a photo I can take on my phone"
+    ],
+    "rules": [
+     "first",
+     "concrete",
+     "nofake",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "Open a new chat, paste the prompt, and send."
+     },
+     {
+      "text": "Point out any lines that don't sound like your shop and ask for one more revision on just those parts."
+     },
+     {
+      "text": "Check every date, time, and price with your own eyes.",
+      "check": "after"
+     },
+     {
+      "text": "Snap the suggested photos on your phone and post them with the captions."
+     }
+    ]
+   },
+   {
+    "id": "shop-notice",
+    "role": "shop",
+    "name": "Update texts for regulars",
+    "gain": "Get both a short and a longer text message to announce a closure or something new.",
+    "fields": [
+     {
+      "key": "shop",
+      "label": "Shop name",
+      "hint": "Sunlit Hair Studio"
+     },
+     {
+      "key": "what",
+      "label": "What to announce",
+      "hint": "Closed December 25, back to regular hours on the 26th"
+     },
+     {
+      "key": "who",
+      "label": "Who receives it",
+      "hint": "Regulars who opted in to text updates"
+     }
+    ],
+    "ask": "Write an update text message for my customers based on the situation below.",
+    "make": [
+     "One short text message under 160 characters",
+     "One longer text message under five lines",
+     "If the message is promotional (such as a new service or a discount), start with a promo label, the shop name, and contact info, and end with a one-line free opt-out instruction (like “Reply STOP to opt out”)"
+    ],
+    "rules": [
+     "first",
+     "concrete",
+     "nofake"
+    ],
+    "steps": [
+     {
+      "text": "Open a new chat, paste the prompt, and send."
+     },
+     {
+      "text": "Check every date, day of the week, and time against a calendar. If it's a promotional text, verify that your shop name, contact info, and opt-out instructions are accurate."
+     },
+     {
+      "text": "Send it only to customers who have opted in to receive texts."
+     },
+     {
+      "text": "Send one test message to your own phone first before sending it out.",
+      "check": "ship"
+     }
+    ]
+   },
+   {
+    "id": "plan-compare",
+    "role": "plan",
+    "name": "Competitor comparison table",
+    "gain": "Compare your product side by side against three competitors using the same criteria.",
+    "fields": [
+     {
+      "key": "product",
+      "label": "Our product",
+      "hint": "Weekday office lunch box subscription"
+     },
+     {
+      "key": "rivals",
+      "label": "Three competitors to compare",
+      "hint": "Brand A meal boxes, Brand B salad delivery, Brand C prepared sides"
+     }
+    ],
+    "ask": "Build a table comparing our product with the competitors below. I'll paste the research notes I gathered for each company right below this prompt. Do not fill in anything that isn't in those notes.",
+    "make": [
+     "A comparison table with rows for price, what's included, how it works, what customers praise, and what they complain about",
+     "Put [DATA VERIFICATION NEEDED] in any cell where the notes don't have the facts",
+     "Below the table, two areas where we're ahead and one where we fall behind"
+    ],
+    "rules": [
+     "first",
+     "nofake",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "Copy text from each competitor's product page and reviews into a single note."
+     },
+     {
+      "text": "Open a new chat, paste the prompt followed by your notes, and send."
+     },
+     {
+      "text": "Look up and fill in any [DATA VERIFICATION NEEDED] cells yourself."
+     },
+     {
+      "text": "Show the finished table to a different company's AI and ask it to flag any unsupported claims.",
+      "see": "s04"
+     }
+    ]
+   },
+   {
+    "id": "plan-minutes",
+    "role": "plan",
+    "name": "Meeting notes to action table",
+    "gain": "Turn rough meeting notes into a clear table showing who is doing what by when.",
+    "fields": [
+     {
+      "key": "meeting",
+      "label": "Meeting name",
+      "hint": "December new product launch meeting"
+     },
+     {
+      "key": "due",
+      "label": "Target deadline",
+      "hint": "December 20"
+     }
+    ],
+    "ask": "Pull just the action items out of the meeting notes for the situation below. I'll paste the notes right below this prompt.",
+    "make": [
+     "A table listing each action item, owner, due date, and immediate next step",
+     "If an owner or due date isn't in the notes, mark it [TO BE CONFIRMED]",
+     "Below that, two separate lists of three lines each: what's decided and what's still undecided"
+    ],
+    "rules": [
+     "first",
+     "nofake"
+    ],
+    "steps": [
+     {
+      "text": "Strip personal contact details and confidential numbers out of the meeting notes first."
+     },
+     {
+      "text": "Open a new chat, paste the prompt followed by your notes, and send."
+     },
+     {
+      "text": "Fill in any [TO BE CONFIRMED] cells by checking with the people who attended the meeting."
+     },
+     {
+      "text": "Check every due date against a calendar before sharing the table with your team."
+     }
+    ]
+   },
+   {
+    "id": "plan-ad",
+    "role": "plan",
+    "name": "Five ad copy options",
+    "gain": "Get five distinct ad copy angles for the same product.",
+    "fields": [
+     {
+      "key": "product",
+      "label": "Product to advertise",
+      "hint": "Cordless neck massager"
+     },
+     {
+      "key": "viewer",
+      "label": "Who will see the ad",
+      "hint": "People in their 30s sitting at a monitor 8 hours a day"
+     },
+     {
+      "key": "place",
+      "label": "Ad placement",
+      "hint": "Instagram feed ad"
+     }
+    ],
+    "ask": "Write ad copy based on my situation below.",
+    "make": [
+     "Five distinct angles: pain point, concrete number, everyday use scene, comparison, and question",
+     "For each option, a headline under 8 words and a two-line body",
+     "Leave out guaranteed results and unbacked superlatives like “#1” or “the best”"
+    ],
+    "rules": [
+     "first",
+     "concrete",
+     "nofake",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "Open a new chat, paste the prompt, and send."
+     },
+     {
+      "text": "Ask a different company's AI to check whether any guaranteed results or unbacked ranking claims slipped through.",
+      "see": "s04"
+     },
+     {
+      "text": "Pick two of the five options and run through your pre-launch checks before going live.",
+      "check": "ship"
+     },
+     {
+      "text": "Test both checked options side by side with a small budget."
+     }
+    ]
+   },
+   {
+    "id": "plan-weekly",
+    "role": "plan",
+    "name": "One-page weekly report",
+    "gain": "Turn a week's worth of work into a one-page update with key numbers and next steps.",
+    "fields": [
+     {
+      "key": "team",
+      "label": "Team or project name",
+      "hint": "Online sales team"
+     },
+     {
+      "key": "reader",
+      "label": "Who reads it",
+      "hint": "Company founder, reads it in under 1 minute"
+     }
+    ],
+    "ask": "Write a one-page weekly report from this week's notes based on my situation below. I'll paste the notes right below this prompt.",
+    "make": [
+     "Three summary lines at the very top: what went well, what's blocked, and where help is needed",
+     "Use only numbers found in the notes, and include a week-over-week comparison where the notes allow",
+     "Three tasks for next week"
+    ],
+    "rules": [
+     "first",
+     "concrete",
+     "nofake"
+    ],
+    "steps": [
+     {
+      "text": "Jot down what you did during the week in rough notes, in any order."
+     },
+     {
+      "text": "Open a new chat, paste the prompt followed by your notes, and send."
+     },
+     {
+      "text": "Check every number in the report one by one against your original data.",
+      "check": "after"
+     },
+     {
+      "text": "Save this prompt in your browser so you can reuse it next week."
+     }
+    ]
+   },
+   {
+    "id": "office-sheet",
+    "role": "office",
+    "name": "Clean up an Excel sheet",
+    "gain": "Get step-by-step instructions and formulas to standardize a messy sheet.",
+    "fields": [
+     {
+      "key": "sheet",
+      "label": "Sheet to clean up",
+      "hint": "Vendor contact list"
+     },
+     {
+      "key": "want",
+      "label": "How it should look",
+      "hint": "Phone numbers as 000-000-0000, only one copy of duplicate rows"
+     }
+    ],
+    "ask": "Show me how to clean up an Excel sheet for the situation below. Below this prompt, I'll paste the header row and three sample rows with fake names and numbers.",
+    "make": [
+     "Step-by-step Excel menu clicks or formulas to enter",
+     "The exact cell address for every formula",
+     "Duplicating the original sheet as the first step"
+    ],
+    "rules": [
+     "first",
+     "ask",
+     "undo"
+    ],
+    "steps": [
+     {
+      "text": "Make a copy of the original file and work only in the copy."
+     },
+     {
+      "text": "Prepare only the header row and three rows with fake data. Never paste real personal information."
+     },
+     {
+      "text": "Open a new chat, paste the prompt and the three sample rows, and send it."
+     },
+     {
+      "text": "Follow the steps in your copy, compare the result against the original, and only then replace it."
+     }
+    ]
+   },
+   {
+    "id": "office-notice",
+    "role": "office",
+    "name": "Draft a notice and formal letter",
+    "gain": "Get a quick notice and a formal version for schedule changes or requests.",
+    "fields": [
+     {
+      "key": "org",
+      "label": "Sender or organization",
+      "hint": "Oakridge Community Center operations team"
+     },
+     {
+      "key": "reader",
+      "label": "Intended recipients",
+      "hint": "Residents signed up for January classes"
+     },
+     {
+      "key": "what",
+      "label": "What to announce",
+      "hint": "January class location moved to the 3rd-floor hall"
+     }
+    ],
+    "ask": "Write a notice for the situation below.",
+    "make": [
+     "A short notice with a one-line subject and a body of five lines or fewer",
+     "A separate list at the bottom for date, location, and contact info, leaving the contact number blank as [CONTACT VERIFICATION NEEDED]",
+     "One formal version suitable for an official letter"
+    ],
+    "rules": [
+     "first",
+     "nofake",
+     "ask"
+    ],
+    "steps": [
+     {
+      "text": "Open a new chat, paste the prompt, and send it."
+     },
+     {
+      "text": "Check the date, day of the week, location, and contact details against your original plan.",
+      "check": "after"
+     },
+     {
+      "text": "If your organization uses a standard template, paste the draft into it."
+     },
+     {
+      "text": "Ask one other person to read it before sending or submitting for approval."
+     }
+    ]
+   },
+   {
+    "id": "office-reply",
+    "role": "office",
+    "name": "Create reply templates for common questions",
+    "gain": "Get ready-to-paste reply templates for the questions customers ask most.",
+    "fields": [
+     {
+      "key": "org",
+      "label": "Business or team",
+      "hint": "Customer support at a small print shop"
+     },
+     {
+      "key": "topics",
+      "label": "Common customer questions",
+      "hint": "Quotes, turnaround times, file formats, revision limits, refunds"
+     }
+    ],
+    "ask": "Create reply templates for common questions based on the situation below.",
+    "make": [
+     "A subject line and a body of five lines or fewer for each question",
+     "Blank placeholders in [square brackets] for details that change each time (dates, amounts, names)",
+     "Mark any answer that requires company policy (refunds, liability) with [POLICY VERIFICATION NEEDED]"
+    ],
+    "rules": [
+     "first",
+     "nofake",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "Open a new chat, paste the prompt, and send it."
+     },
+     {
+      "text": "Fill in every [POLICY VERIFICATION NEEDED] line yourself using your actual company policy."
+     },
+     {
+      "text": "Save the finished templates as canned responses or snippets in your email app."
+     },
+     {
+      "text": "After one month, add any new recurring questions and run the same prompt again."
+     }
+    ]
+   },
+   {
+    "id": "office-summary",
+    "role": "office",
+    "name": "Summarize a long document on one page",
+    "gain": "Condense a long policy or report onto one page with a separate list of your action items.",
+    "fields": [
+     {
+      "key": "doc",
+      "label": "Document to summarize",
+      "hint": "2027 program operations guidelines"
+     },
+     {
+      "key": "reader",
+      "label": "Who will read it",
+      "hint": "Team lead, 3 minutes before a meeting"
+     }
+    ],
+    "ask": "Condense this document onto one page for the situation below. I'll paste the document text below this prompt.",
+    "make": [
+     "A three-line summary at the very top",
+     "Separate lists for what changed and what we need to do",
+     "The source page or section number next to every summarized line"
+    ],
+    "rules": [
+     "first",
+     "nofake"
+    ],
+    "steps": [
+     {
+      "text": "Check first whether the document is confidential, and paste it only into an AI tool approved by your company."
+     },
+     {
+      "text": "Open a new chat, paste the prompt and the document text, and send it."
+     },
+     {
+      "text": "Follow the page numbers on two or three lines to verify they match the original document.",
+      "check": "after"
+     },
+     {
+      "text": "Note the original document title and date at the bottom of the summary before passing it along."
+     }
+    ]
+   },
+   {
+    "id": "dev-landing",
+    "role": "dev",
+    "name": "Build a waitlist page",
+    "gain": "Create a one-page waitlist signup page right inside your workspace folder.",
+    "fields": [
+     {
+      "key": "brand",
+      "label": "Product or service name",
+      "hint": "SnapBudget"
+     },
+     {
+      "key": "promise",
+      "label": "Your one-line promise",
+      "hint": "Snap one receipt photo and your budget updates itself"
+     },
+     {
+      "key": "buyer",
+      "label": "Ideal early customer",
+      "hint": "Young professionals who have quit budgeting apps three times"
+     }
+    ],
+    "ask": "Create a waitlist page as one HTML file for the situation below.",
+    "make": [
+     "On the first screen: a one-line promise, two lines of explanation, an email field, and a signup button",
+     "A privacy notice (what is collected, how it is used, retention period, the right to decline consent, and what changes if declined) plus a consent checkbox",
+     "Leave the actual email submission endpoint disconnected and empty",
+     "Once built, open it in a browser at both desktop width and mobile width (375px)"
+    ],
+    "rules": [
+     "scope",
+     "secret",
+     "draft",
+     "mobile",
+     "noslop"
+    ],
+    "steps": [
+     {
+      "text": "If you don't have an AI coding tool yet, install one first.",
+      "see": "s05"
+     },
+     {
+      "text": "If this is a new folder, set up your safety guardrails first.",
+      "see": "s08"
+     },
+     {
+      "text": "Open the AI tool in your workspace folder, paste the prompt, and send it."
+     },
+     {
+      "text": "As soon as you like how it looks, save a checkpoint.",
+      "see": "s09"
+     },
+     {
+      "text": "Open it on your phone to check for cut-off text and test the button. Connect the email destination yourself only after finalizing your privacy notice.",
+      "check": "ship"
+     }
+    ]
+   },
+   {
+    "id": "dev-bug",
+    "role": "dev",
+    "name": "Find the cause of an error",
+    "gain": "Get three likely causes and the smallest possible fix without changing code right away.",
+    "fields": [
+     {
+      "key": "where",
+      "label": "Where the error happens",
+      "hint": "When refreshing the payment confirmation page"
+     },
+     {
+      "key": "symptom",
+      "label": "What you see",
+      "hint": "Blank white screen and a TypeError in the console"
+     }
+    ],
+    "ask": "Diagnose the error in the situation below. I'll paste the error message and a screenshot below this prompt. Do not fix anything yet.",
+    "make": [
+     "The three most likely causes, ordered from most to least likely",
+     "One line per cause showing how I can check it myself",
+     "Once I pick one, list only the exact file and lines to change"
+    ],
+    "rules": [
+     "diagnose",
+     "scope",
+     "noerr",
+     "notest"
+    ],
+    "steps": [
+     {
+      "text": "Copy the exact error message and take a screenshot."
+     },
+     {
+      "text": "Open the AI tool in your workspace folder, paste the prompt and the error message, and send it."
+     },
+     {
+      "text": "If the AI tries to fix the code right away, stop it immediately.",
+      "see": "s03"
+     },
+     {
+      "text": "Pick one cause to approve, apply the fix, and repeat the exact action to test it."
+     },
+     {
+      "text": "If the same issue isn't fixed after three tries, stop and decide first whether to rewind to your last checkpoint.",
+      "see": "s11"
+     }
+    ]
+   },
+   {
+    "id": "dev-feature",
+    "role": "dev",
+    "name": "Add one feature",
+    "gain": "Add one feature in a scratchpad without touching your working version.",
+    "fields": [
+     {
+      "key": "app",
+      "label": "Product or service name",
+      "hint": "SnapBudget"
+     },
+     {
+      "key": "feature",
+      "label": "Feature to add",
+      "hint": "A chart comparing last month's spending with this month's"
+     },
+     {
+      "key": "done",
+      "label": "What counts as done",
+      "hint": "The chart isn't cut off on mobile and its numbers match the table"
+     }
+    ],
+    "ask": "Add one feature for the situation below. Do not edit anything right away. Show me a plan first.",
+    "make": [
+     "First, a plan of five lines or fewer showing which files to change and in what order",
+     "Once I approve, work one step at a time in the scratchpad",
+     "For every step, how you verified it and the result"
+    ],
+    "rules": [
+     "small",
+     "scope",
+     "notest",
+     "noerr",
+     "mobile"
+    ],
+    "steps": [
+     {
+      "text": "Open the AI tool in your workspace folder and paste Switch 1 Morning Briefing first.",
+      "see": "s01"
+     },
+     {
+      "text": "Save a checkpoint of your main version and create a scratchpad.",
+      "see": "s10"
+     },
+     {
+      "text": "Paste the prompt, read the plan, and reply to approve it."
+     },
+     {
+      "text": "If the conversation gets long, write a handoff memo and move to a fresh chat.",
+      "see": "s02"
+     },
+     {
+      "text": "Once it meets your criteria and passes a check from a different company's AI, merge it into your main version.",
+      "see": "s12"
+     }
+    ]
+   },
+   {
+    "id": "dev-ship",
+    "role": "dev",
+    "name": "Check before going live",
+    "gain": "Scan for exposed secrets, mobile layout issues, and broken links with AI before publishing.",
+    "fields": [
+     {
+      "key": "app",
+      "label": "Product or service name",
+      "hint": "SnapBudget"
+     },
+     {
+      "key": "change",
+      "label": "What changed this time",
+      "hint": "Signup page copy and pricing table"
+     }
+    ],
+    "ask": "Check the service below before it goes live. Do not fix anything. Only report what you find.",
+    "make": [
+     "Any place in the folder where passwords, keys, or tokens appear in plain text",
+     "Any elements cut off or overlapping at mobile width (375px)",
+     "Links to missing pages and buttons that do nothing when clicked",
+     "For each issue found: the file, line number, and a one-line suggested fix"
+    ],
+    "rules": [
+     "secret",
+     "draft",
+     "mobile",
+     "nofake"
+    ],
+    "steps": [
+     {
+      "text": "Open the AI tool in your workspace folder, paste the prompt, and send it."
+     },
+     {
+      "text": "Fix any exposed secrets first, and confirm that the file is listed in .gitignore."
+     },
+     {
+      "text": "Have an AI from a different company take one more look at the same folder.",
+      "see": "s04"
+     },
+     {
+      "text": "Run your final pre-publish check, and press the publish button yourself.",
+      "check": "ship"
+     }
+    ]
+   }
+  ]
+ }
+}

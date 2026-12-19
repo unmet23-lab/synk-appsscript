@@ -17,9 +17,9 @@ const REAL_KIT_DIR = path.join(HERE, 'src/kit/하네스_스타터킷');
 const { kitFiles } = require('./kit-files.cjs');
 const clone = v => JSON.parse(JSON.stringify(v));
 // 대외 글 확정 문구(12-09 네온 확정, 한 글자도 바꾸지 않는다)
-const SOLIO_TIP_TEXT = '폴더를 직접 만들고 매번 복사하는 과정이 번거로우시다면, 책 부록 2의 독자 코드로 솔리오 PC 앱에 연결해 보세요. 작업 폴더 11종 자동 설치와 주간 레시피 바로 실행을 함께 쓰실 수 있습니다.';
+const SOLIO_TIP_TEXT = '폴더를 직접 만들고 매번 복사하는 과정이 번거로우시다면, 책 부록 2의 열람 코드로 솔리오 PC 앱에 연결해 보세요. 작업 폴더 11종 자동 설치와 주간 레시피 바로 실행을 함께 쓰실 수 있습니다.';
 const SOLIO_TIP = `<p>${SOLIO_TIP_TEXT}</p>\n          <a class="go arr" href="/reserve/solio/?lang=ko&amp;from=ai-manual-kit">솔리오 앱 안내 보기</a>`;
-const SOLIO_BRIDGE = '<b class="arr">솔리오, 1인 기업 AI 업무 앱</b><span>책 독자 코드로 연결하면 작업 폴더 11종 자동 설치와 주간 레시피 바로 실행, 독자 전용 30일 체험 혜택을 함께 쓰실 수 있습니다.</span>';
+const SOLIO_BRIDGE = '<b class="arr">솔리오, 1인 기업 AI 업무 앱</b><span>책 열람 코드로 연결하면 작업 폴더 11종 자동 설치와 주간 레시피 바로 실행, 독자 전용 30일 체험 혜택을 함께 쓰실 수 있습니다.</span>';
 const CHANNELS = path.join(HERE, 'src/data/channels.json');
 const realChannels = () => realJSON('src/data/channels.json');
 const 채널점검 = (args, file) => spawnSync(process.execPath, [path.join(HERE, 'qa/채널점검.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, ...(file ? { SYNK_CHANNELS_FILE: file } : {}) } });
@@ -34,6 +34,8 @@ const tmpChannels = (t, f = d => d) => {
 const realJSON = rel => { const f = path.join(HERE, rel); assert.ok(fs.existsSync(f), `${rel}이 없다(본편 자료는 커밋되어 있어야 한다)`); return JSON.parse(fs.readFileSync(f, 'utf8')); };
 const realBook = () => realJSON('src/data/book.json');
 const realPatch = () => realJSON('src/data/patchnotes.json');
+const realBookEn = () => realJSON('src/data/book.en.json');
+const realPatchEn = () => realJSON('src/data/patchnotes.en.json');
 const py = args => spawnSync('python', args, { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
 const 파이썬 = (() => { try { return spawnSync('python', ['-c', '1'], { windowsHide: true }).status === 0; } catch { return false; } })();
 // 글꼴 줄이기는 fontTools와 woff2용 brotli가 있어야 한다. 없는 서버에서는 빌드 시험을 건너뛴다(tests/글자검사.test.js와 같은 방식)
@@ -66,6 +68,10 @@ test('코드 꼴: 길이와 쓰지 않는 글자', () => {
   assert.deepEqual(M.codeProblem('ABCD-EFGH-JKMO'), { kind: 'char', ch: 'O' });
   for (const ch of ['0', '1', 'I', 'L', 'O']) assert.equal(C.READER.alphabet.includes(ch), false, ch);
   assert.equal(M.codeProblem('ABCD-EFGH-JKMN'), null);
+  // L은 개인 코드에 쓰인다. 앞의 SYNK를 잘못 적거나 빠뜨려도 없는 글자가 아니라 틀린 코드나 길이로 알린다
+  for (const ok of ['SYNK-TLST-2345', '5YNK-TLST-2345', 'SYMK-TLST-2345']) assert.equal(M.codeProblem(ok), null, ok);
+  assert.deepEqual(M.codeProblem('YNK-TLST-2345'), { kind: 'length', n: 11 });
+  assert.deepEqual(M.codeProblem('SYNK-TLST-234I'), { kind: 'char', ch: 'I' });
 });
 
 test('해시: 소금을 붙인 SHA-256, 목록에 없으면 null', async () => {
@@ -484,9 +490,9 @@ test('메일 폼 값: 사전예약과 같은 폼 · 고정 문장 · 세 줄 꼴
   assert.equal(M.validEmail('가@b.co'), false);
 });
 
-test('저장 열쇠 셋과 화면 글: 실습 열쇠가 있고, 화면이 쓰는 글은 copy.js에 모두 있다', () => {
-  assert.deepEqual(Object.keys(C.STORE).sort(), ['checklist', 'lab', 'reader']);
-  assert.equal(new Set(Object.values(C.STORE)).size, 3);
+test('저장 열쇠 넷과 화면 글: 실습 열쇠가 있고, 화면이 쓰는 글은 copy.js에 모두 있다', () => {
+  assert.deepEqual(Object.keys(C.STORE).sort(), ['checklist', 'lab', 'personal', 'reader']);
+  assert.equal(new Set(Object.values(C.STORE)).size, 4);
   const js = fs.readFileSync(path.join(HERE, 'src/manual.js'), 'utf8');
   const used = new Set([...js.matchAll(/\bT\.([a-zA-Z0-9]+)/g)].map(m => m[1]));
   for (const k of used) assert.ok(typeof C.T[k] === 'string' && C.T[k].trim(), `copy.js T.${k}가 없다`);
@@ -615,11 +621,12 @@ test('실제 자료: 첫 주 패치노트는 숫자 주장 없이 쓴다(뉴스 
 
 test('공개 저장소에 둘 수 없는 글이 없다: PC 경로 · 계정 이름 · 비밀값(설계 E17)', () => {
   const files = [
-    'src/data/book.json', 'src/data/patchnotes.json', 'src/copy.js', 'src/manual.js', 'src/index.html', 'src/manual.css',
+    'src/data/book.json', 'src/data/patchnotes.json', 'src/data/book.en.json', 'src/data/patchnotes.en.json', 'src/copy.en.json', 'src/index.en.html', 'src/copy.js', 'src/manual.js', 'src/index.html', 'src/manual.css',
     'README.md', '설계.md', 'build.mjs', 'kit.py', 'font.py', 'art.py', 'test-fixtures/book.json', 'test-fixtures/patchnotes.json',
     'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs', 'src/preorder.js', 'src/data/channels.json', 'qa/채널점검.mjs',
   ].map(rel => ({ rel, fsPath: path.join(HERE, rel) })).concat(
     walkFiles(REAL_KIT_DIR).map(f => ({ rel: `src/kit/하네스_스타터킷/${f.rel}`, fsPath: f.fsPath })),
+    walkFiles(path.join(HERE, 'src/kit/AI_Workspace_Kit_EN')).map(f => ({ rel: `src/kit/AI_Workspace_Kit_EN/${f.rel}`, fsPath: f.fsPath })),
     walkFiles(path.join(HERE, 'test-fixtures/kit')).map(f => ({ rel: `test-fixtures/kit/${f.rel}`, fsPath: f.fsPath })),
   );
   const bad = [
@@ -694,7 +701,38 @@ test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 보충 글꼴 �
   }
 });
 
-test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자리 · 자료 · 스크립트 · 실습 CSS를 싣지 않는다', t => {
+// 영어 쪽(12-19): 같은 열람 코드와 저장 열쇠, 영어 책 본문 · 패치노트 · 킷. 한국어 손님용 안내는 싣지 않는다. 사전예약 판과 책판이 함께 쓴다(Fable FA2)
+function englishPage(dir) {
+  const en = fs.readFileSync(path.join(dir, 'en/index.html'), 'utf8');
+  assert.match(en, /<html lang="en">/);
+  assert.match(en, /<meta name="synk-visit-scope" content="excluded">/);
+  assert.doesNotMatch(en, /visit-count|<!--|\{\{|id="pre-|id="mail|솔리오|2027\.2/);
+  assert.equal(en.replace(/<a class="lang"[^>]*>한국어판<\/a>/, '').match(/[가-힣]+/g), null, '언어 링크 말고는 한글이 없다');
+  const shown = JSON.parse(/id="book-data">([^<]*)</.exec(en)[1]);
+  // 체크 서명은 한국어 책 것이라 언어를 바꿔도 할 순서 체크가 남는다
+  assert.deepEqual(shown.lab.tasks.map(x => [x.id, M.stepsSig(x)]).sort(), realBook().lab.tasks.map(x => [x.id, M.stepsSig(x)]).sort());
+  for (const x of shown.lab.tasks) delete x.sig;
+  assert.deepEqual(shown, realBookEn());
+  assert.deepEqual(JSON.parse(/id="pn-fallback">([^<]*)</.exec(en)[1]), realPatchEn().weeks[0]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'en/data/patchnotes.json'), 'utf8')), realPatchEn());
+  for (const ref of ['../manual.css', '../manual.js', '../assets/manual-sans.woff2', '../assets/hall.webp', 'copy.js']) assert.ok(new RegExp(`"${ref.replace(/[.]/g, '\\.')}\\?v=[0-9a-f]{12}"`).test(en), ref);
+  const box = {};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(dir, 'en/copy.js'), 'utf8'), box);
+  const E = clone(box.SynkManualCopy);
+  assert.equal(E.LANG, 'en');
+  assert.deepEqual(E.READER, clone(C.READER), '책 두 언어판의 코드가 같다');
+  assert.deepEqual(E.STORE, clone(C.STORE));
+  assert.equal(E.MAIL.open, false);
+  assert.equal(E.FORM, undefined, '접수 폼 값은 영어 쪽에 싣지 않는다');
+  const zip = py([path.join(HERE, 'kit.py'), 'read', path.join(dir, 'en', E.KIT.file)]);
+  assert.equal(zip.status, 0, zip.stderr);
+  const files = JSON.parse(zip.stdout).files;
+  assert.deepEqual(files.map(f => f.name).sort(), realBookEn().kit.files.map(f => f.name).sort());
+  assert.deepEqual(M.validateKit(realBookEn(), files), []);
+  assert.ok(files.every(f => f.path.startsWith('AI_Workspace_Kit_EN/')), '설치 안내가 말하는 폴더 이름');
+}
+
+test('사전예약 판(12-01, 12-19): 사전예약 안내와 「이미 구매하신 독자」 입구 · 책 본문 · 영어 쪽을 함께 짓는다', t => {
   if (!C.PREORDER.on) { t.skip('사전예약 판이 꺼져 있다'); return; }
   if (!글꼴도구()) { t.skip('fontTools · brotli가 없다'); return; }
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-pre-'));
@@ -709,11 +747,27 @@ test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자
   assert.equal((html.match(/visit-count/g) || []).length, 1, '방문 태그는 하나');
   assert.ok(html.includes('<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>'), '표준 방문 태그(type · src 말고 다른 속성 없이)');
   assert.doesNotMatch(html, /synk-visit-scope/, '방문 측정에서 빼지 않는다');
-  assert.doesNotMatch(html, /id="gate"|src="(copy|manual)\.js|<!--BUILD:(DATA|FONTX)-->|pn-fallback|<!--\/?(FULL|PRE)-->/);
-  assert.doesNotMatch(html, /manual-sans-x|unicode-range|id="lab"/, '보충 글꼴과 실습 칸은 책판에만');
+  assert.doesNotMatch(html, /<!--BUILD:|<!--\/?(FULL|PRE)-->|id="gate-note"|\{\{/);
+  // 구매자 입구(12-19): 강의장 화면 바로 아래, 사전예약 안내보다 먼저. 열리면 숨기는 구역 셋(흐린 책 · 입구 · 사전예약 안내)에 data-locked가 있다
+  const gate = html.slice(html.indexOf('<section id="gate"'), html.indexOf('</section>', html.indexOf('<section id="gate"')));
+  for (const part of ['data-locked', 'id="gate-form"', 'id="code"', 'id="code-go"', 'id="code-err"', 'id="code-hint"', 'id="inapp"', '이미 책을 구매하셨다면', '『실전 AI &amp; 바이브 코딩 매뉴얼』 부록 2', '작업 폴더 ZIP (스타터 킷, 파일 11종)', 'hello@synk.im']) assert.ok(gate.includes(part), `입구에 ${part}`);
+  assert.equal((gate.match(/<li>/g) || []).length, 4, '열리면 받는 것 넷');
+  assert.ok(html.indexOf('<main') < html.indexOf('id="gate"') && html.indexOf('id="gate"') < html.indexOf('id="pre-say"'), '입구가 사전예약 안내보다 먼저');
+  assert.equal((html.match(/ data-locked/g) || []).length, 3);
+  assert.match(html, /<section class="mn-pre" data-locked /);
+  assert.match(html, /<section class="mn-grid mn-gatenote mn-prenote" data-locked /);
+  assert.equal((html.match(/id="gate"/g) || []).length, 1, '코드 칸은 하나');
+  // 책 본문은 잠긴 채(hidden) 함께 싣는다. 구역과 자료 블록이 책판과 같다
+  assert.match(html, /<div id="book" hidden>/);
+  for (const id of ['week', 'lab', 'archive', 'kit', 'switches', 'check', 'mail', 'slides', 'slide-ctl', 'mn-live', 'pn-fallback', 'book-data', 'asset-info']) assert.equal(html.split(`id="${id}"`).length, 2, id);
+  assert.deepEqual(JSON.parse(/id="book-data">([^<]*)</.exec(html)[1]), realBook());
+  assert.match(html, /unicode-range:U\+[0-9A-F]{4}/, '실습 칸에 적는 글자를 위한 보충 글꼴');
+  for (const f of ['copy.js', 'manual.js']) assert.match(html, new RegExp(`<script src="${f.replace('.', '\\.')}\\?v=[0-9a-f]{12}" defer></script>`), f);
   for (const f of ['hall.webp', 'book-blur.webp', 'peek-wide.webp', 'peek-tall.webp', 'manual-sans.woff2']) assert.match(html, new RegExp(`assets/${f.replace('.', '\\.')}\\?v=[0-9a-f]{12}`), f);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['assets', 'index.html', 'manual.css', 'preorder.js'], '자료 · 킷 · 책 판 스크립트를 싣지 않는다(사전예약 접수 글 하나만)');
-  // 사전예약 접수: 폼 · 동의 · 단추가 있고, 폼 값은 copy.js FORM · PRE_FORM 그대로, 열람 코드 해시와 책 본문은 어디에도 없다
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['assets', 'copy.js', 'data', 'en', 'index.html', 'manual.css', 'manual.js', 'personal.js', 'preorder.js']);
+  assert.ok(fs.readFileSync(path.join(dir, C.KIT.file)).equals(fs.readFileSync(realZip(t))), '작업 폴더 ZIP');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data/kit.json'), 'utf8')).files.length, 11);
+  // 사전예약 접수: 폼 · 동의 · 단추가 있고, 폼 값은 copy.js FORM · PRE_FORM 그대로다
   assert.match(html, /<form id="pre-form" class="mn-mail mn-preform" novalidate hidden>/);
   assert.match(html, /<input id="pre-email" name="email" type="email"/);
   assert.match(html, /<input id="pre-consent" name="consent" type="checkbox" required>/);
@@ -726,32 +780,106 @@ test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자
   assert.equal(cfg.marker, '[AI 매뉴얼 시즌 1 사전예약]');
   assert.deepEqual(cfg.T, C.PRE_FORM.T);
   const pre = fs.readFileSync(path.join(dir, 'preorder.js'), 'utf8');
-  for (const leak of [...C.READER.hashes, C.READER.salt, 'book-data', 'pn-fallback']) {
-    assert.ok(!html.includes(leak) && !pre.includes(leak), `사전예약 판에 책 판 값이 새지 않는다: ${leak}`);
-  }
+  for (const leak of [...C.READER.hashes, C.READER.salt, 'book-data', 'pn-fallback']) assert.ok(!pre.includes(leak), `사전예약 접수 글에 책 판 값이 새지 않는다: ${leak}`);
   assert.doesNotMatch(pre, /\/\*/, '원천 주석을 싣지 않는다');
+  // 스크립트도 내부 메모 없이 싣고, 값은 원천과 같다
+  for (const [file, want] of [['copy.js', C], ['en/copy.js', null]]) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    const box = {};
+    require('node:vm').runInNewContext(src, box);
+    if (want) assert.deepEqual(clone(box.SynkManualCopy), clone(want), file);
+    assert.doesNotMatch(src, /유호님|보관함/, file);
+  }
+  const js = fs.readFileSync(path.join(dir, 'manual.js'), 'utf8');
+  assert.doesNotMatch(js, /^\s*\/\/|^\s*\/\*|유호님|설계 [A-Z]\d/m, 'manual.js 원천 주석');
+  assert.equal(spawnSync(process.execPath, ['--check', path.join(dir, 'manual.js')]).status, 0, '주석을 뺀 manual.js도 바른 글');
   // 이번 주 실측 판결 샘플: 패치노트 맨 앞 주의 판결 · 헛돈 경보 · 레시피 맛보기를 정적으로, 자료 파일은 싣지 않는다
   const w = realPatch().weeks[0];
   assert.match(html, /<p class="mn-lbl">이번 주 실측 판결 샘플 미리보기<\/p>/);
   assert.ok(html.includes(`<span class="mn-signal is-${w.verdict.light}">${C.LIGHTS[w.verdict.light].label}</span>`));
   for (const t of [w.verdict.headline, w.waste.name, w.waste.why, w.recipe.title, w.recipe.when]) assert.ok(html.includes(t), t);
   // 샘플 카드 밖의 칸을 가리키는 말(「아래 레시피로…」 · 끊긴 「아래는…」)을 싣지 않는다
-  assert.ok(!html.includes(w.waste.instead), '헛돈 경보는 이유(why)만');
-  assert.doesNotMatch(html.slice(html.indexOf('mn-sample'), html.indexOf('mn-sample-foot')), /아래 레시피로|아래는/);
-  assert.ok(!html.includes(w.recipe.prompt.split('\n').at(-1)), '레시피는 한 줄 맛보기만 싣는다');
+  const sample = html.slice(html.indexOf('mn-sample'), html.indexOf('mn-sample-foot'));
+  assert.ok(!sample.includes(w.waste.instead), '헛돈 경보는 이유(why)만');
+  assert.doesNotMatch(sample, /아래 레시피로|아래는/);
+  assert.ok(!sample.includes(w.recipe.prompt.split('\n').at(-1)), '레시피는 한 줄 맛보기만 싣는다');
   assert.ok(html.indexOf('mn-sample') > html.indexOf('class="mn-peek"'), '샘플 카드는 흐린 예시 그림 아래');
   // 12주 시즌제 안내와 PULSE 다리
   assert.match(html, /12주/);
   assert.match(html, /월 구독/);
   assert.match(html, /<a class="mn-bridge" href="\/studio\/fit\/"><b class="arr">SYNK PULSE 광고 영상 제작<\/b><span>직접 만들기 벅찬 신제품 메인 광고는 전문가에게 맡겨 보세요\. 60초 무료 광고 진단부터 시작합니다\.<\/span><\/a>/);
   assert.ok(html.includes(SOLIO_BRIDGE), '솔리오 다리 카드는 두 판 모두 확정 문구(12-09)');
-  assert.doesNotMatch(html, /mn-solio-tip|from=ai-manual-kit|class="mn-buy"/, '킷 아래 솔리오 안내와 구매처 줄은 책판에만');
-  assert.ok(!fs.readdirSync(path.join(dir, 'assets')).includes('manual-sans-x.woff2'));
+  assert.ok(html.includes(SOLIO_TIP), '킷 아래 솔리오 안내');
+  assert.doesNotMatch(html, /class="mn-buy"/, '구매처 줄은 책판에만');
   assert.doesNotMatch(html, /<!--/, '원천 주석(내부 메모)을 싣지 않는다');
   const css = fs.readFileSync(path.join(dir, 'manual.css'), 'utf8');
   assert.doesNotMatch(css, /\/\*/, 'CSS 주석도 싣지 않는다');
-  assert.doesNotMatch(css, /mn-lab|mn-tabs2|mn-filerole|mn-steplink|mn-checkfrom|mn-solio-tip|mn-buy/, '책판 CSS 묶음을 싣지 않는다(설계 E5)');
+  for (const rule of ['.mn-labpanel{', '.mn-enter{', '.mn-coderow input{', '.is-opening [data-locked]']) assert.ok(css.includes(rule), rule);
   assert.ok(css.endsWith('}\n'));
+
+  englishPage(dir);
+});
+
+test('영어 쪽(12-19): 화면 글 · 책 본문 · 뼈대가 한국어 쪽과 같은 자리와 같은 짜임이다', () => {
+  const E = JSON.parse(fs.readFileSync(path.join(HERE, 'src/copy.en.json'), 'utf8'));
+  // 화면 글: 메일 칸 글만 없고 열쇠가 같으며, {자리}도 같다
+  const mailOnly = ['mailOff', 'mailLead', 'email', 'emailPlaceholder', 'mailPrivacy', 'privacyLink', 'consent', 'send', 'sending', 'errEmail', 'errConsent', 'errSend', 'done'];
+  assert.deepEqual(Object.keys(C.T).filter(k => !(k in E.T)).sort(), [...mailOnly].sort());
+  assert.deepEqual(Object.keys(E.T).filter(k => !(k in C.T)), []);
+  const holes = x => (x.match(/\{\w+\}/g) || []).sort().join();
+  for (const [k, v] of Object.entries(E.T)) { assert.equal(holes(v), holes(C.T[k]), k); assert.doesNotMatch(v, /[가-힣「」]/, k); }
+  assert.deepEqual(Object.keys(E.LIGHTS), Object.keys(C.LIGHTS));
+  // 책 본문: id · 순서 · 개수 · 이어 주는 자리(see · check)가 같다
+  const ko = realBook(), en = realBookEn();
+  assert.deepEqual(M.validateBook(en), []);
+  const shape = b => ({
+    groups: b.groups.map(g => g.id), switches: b.switches.map(s => [s.id, s.group]), checks: b.checklists.map(c => [c.id, c.items.map(i => i.id)]), howto: b.kit.howto.length, files: b.kit.files.length,
+    rules: b.lab.rules.map(r => [r.id, r.file]), roles: b.lab.roles.map(r => r.id),
+    tasks: b.lab.tasks.map(t => [t.id, t.role, t.fields.map(f => f.key), t.make.length, t.rules, t.steps.map(s => [s.see || '', s.check || ''])]),
+  });
+  assert.deepEqual(shape(en), shape(ko));
+  assert.doesNotMatch(JSON.stringify(en) + JSON.stringify(E.T), /[가-힣]/);
+  // 뼈대: 책 본문 구역의 id가 같다(주간 메일 · 솔리오 안내 · 사전예약 · 다른 서비스 칸만 한국어 쪽에 더 있다)
+  const ids = f => [...new Set([...fs.readFileSync(path.join(HERE, 'src', f), 'utf8').replace(/<!--(?!\/?(?:FULL|PRE))[\s\S]*?-->/g, '').matchAll(/ id="([\w-]+)"/g)].map(m => m[1]))].sort();
+  const koIds = ids('index.html'), enIds = ids('index.en.html');
+  assert.deepEqual(enIds.filter(x => !koIds.includes(x)), []);
+  assert.deepEqual(koIds.filter(x => !enIds.includes(x)), ['bridges-title', 'mail', 'mail-body', 'mail-title', 'pre', 'pre-consent', 'pre-done', 'pre-email', 'pre-err', 'pre-form', 'pre-form-title', 'pre-privacy', 'pre-say', 'pre-send', 'pre-title']);
+});
+
+test('영어 쪽(12-19): 날짜 · 주차 제목이 영어로 나오고, 한국어 쪽은 그대로다', () => {
+  const T = JSON.parse(fs.readFileSync(path.join(HERE, 'src/copy.en.json'), 'utf8')).T;
+  assert.equal(M.fmtDate('2026-12-07', 'en'), 'December 7');
+  assert.equal(M.fmtDate('2026-12-07'), '12월 7일');
+  assert.equal(M.weekTitle('2026-12-21', T, 'en'), 'December week 3 update');
+  assert.equal(M.weekTitle('2026-12-21'), '12월 3주차 업데이트');
+  assert.equal(M.fmtDate('', 'en'), '');
+});
+
+test('다시 온 독자와 언어 길(12-19): 쪽 머리의 짧은 글이 저장 열쇠를 맞게 보고, 코드가 붙은 주소 그대로 영어 쪽으로 보낸다', () => {
+  const head = f => /<script>(\(?[\s\S]*?)<\/script>/.exec(fs.readFileSync(path.join(HERE, 'src', f), 'utf8').replace(/\r\n/g, '\n'))[1];
+  const runHead = (f, { langs = ['ko-KR'], search = '', hash = '', referrer = '', saved = {}, blocked = false } = {}) => {
+    const seen = { to: null, cls: [] };
+    const box = {
+      navigator: { languages: langs, language: langs[0] }, location: { search, hash, origin: 'https://synk.im', replace: u => { seen.to = u; } },
+      document: { referrer, documentElement: { classList: { add: c => seen.cls.push(c) } } },
+      localStorage: { getItem: k => { if (blocked) throw Error('막힘'); return saved[k] ?? null; } },
+    };
+    require('node:vm').runInNewContext(head(f), box);
+    return seen;
+  };
+  const KO = 'index.html', EN = 'index.en.html';
+  assert.deepEqual(runHead(KO), { to: null, cls: [] });
+  assert.equal(runHead(KO, { langs: ['en-US', 'ko'] }).to, null, '한국어를 함께 쓰면 머문다');
+  assert.equal(runHead(KO, { langs: ['en-US'], search: '?from=x', hash: '#k=ABCD' }).to, 'en/?from=x#k=ABCD');
+  assert.equal(runHead(KO, { langs: ['mn-MN', 'en'] }).to, 'en/');
+  assert.equal(runHead(KO, { langs: ['en-US'], search: '?lang=ko' }).to, null);
+  assert.equal(runHead(KO, { langs: ['en-US'], referrer: 'https://synk.im/ai/book/' }).to, null, 'synk.im 안에서 눌러 왔으면 머문다');
+  assert.equal(runHead(KO, { langs: ['en-US'], referrer: 'https://synk.im.evil.example/' }).to, 'en/');
+  for (const f of [KO, EN]) {
+    assert.deepEqual(runHead(f, { saved: { [C.STORE.reader]: '{}' } }).cls, ['is-opening'], `${f}: 저장 열쇠`);
+    assert.deepEqual(runHead(f, { hash: '#k=ABCD' }).cls, ['is-opening']);
+    assert.deepEqual(runHead(f, { blocked: true }).cls, [], `${f}: 저장소가 막혀도 멈추지 않는다`);
+  }
 });
 
 test('책판 빌드(--책판): 실제 자료로 실습 칸과 보충 글꼴까지 짓고, 원본 폴더로 지은 ZIP을 싣는다(설계 E4)', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, t => {
@@ -774,6 +902,7 @@ test('책판 빌드(--책판): 실제 자료로 실습 칸과 보충 글꼴까�
   assert.match(css, /\.mn-labpanel\{/);
   assert.match(css, /\.mn-solio-tip\{/);
   assert.ok(html.includes(SOLIO_TIP) && html.includes(SOLIO_BRIDGE), '킷 아래 솔리오 안내 · 다리 카드 확정 문구');
+  englishPage(dir);
   assert.doesNotMatch(html, /class="mn-buy"/, 'webbookBuyLinksOpen이 false면 구매처 줄을 싣지 않는다');
   assert.doesNotMatch(css, /\/\*/);
   assert.ok(fs.readFileSync(path.join(dir, C.KIT.file)).equals(fs.readFileSync(realZip(t))), '원본 폴더로 kit.py make가 지은 ZIP과 같은 바이트를 싣는다');
@@ -870,7 +999,7 @@ test('GB1: 보낸 주소를 고정하고 보내는 동안 칸을 잠그며, 완�
 
 test('GB2 · CB1~CB10: 사전예약 동의 문구가 폼 항목과 맞고, 웹북 구조 · 용어 · 칸 모양이 한결같다', () => {
   const html = fs.readFileSync(path.join(HERE, 'src/index.html'), 'utf8');
-  const at = html.indexOf('<!--PRE-->  <section class="mn-grid mn-gatenote"');
+  const at = html.indexOf('<section class="mn-grid mn-gatenote mn-prenote"');
   const pre = html.slice(at, html.indexOf('</section><!--/PRE-->', at));
   assert.ok(pre.length > 1000);
   const consent = 'SYNK 출시 소식 문의 양식(Google Forms)으로 접수되며, 출시와 시즌 1 시작 안내 회신을 위한 개인정보 수집과 이용에 동의합니다.';
@@ -941,8 +1070,8 @@ test('웹북 화면(12-09): 킷 아래 솔리오 독자 특전 안내와 솔리�
   const tipAt = kit.indexOf('<div class="mn-solio-tip">');
   assert.ok(tipAt > zipEnd && tipAt < kit.indexOf('<div id="kit-body">'), '.mn-zip 바로 아래, 킷 본문 위');
   assert.ok(kit.includes(SOLIO_TIP), '확정 문구표 1번 그대로');
-  const full = html.indexOf('<!--FULL-->  <section id="gate-note"');
-  assert.ok(full > 0 && full < html.indexOf('<section id="kit"') && html.indexOf('</div><!--/FULL-->', html.indexOf('<section id="kit"')) > html.indexOf('mn-solio-tip') && html.lastIndexOf('<!--FULL-->', html.indexOf('mn-solio-tip')) === full, '킷 안내는 책판(FULL) 묶음 안');
+  const book = html.indexOf('<div id="book" hidden>');
+  assert.ok(book > 0 && book < tipAt + html.indexOf('<section id="kit"') && !/<!--\/?(FULL|PRE)-->/.test(html.slice(book, html.indexOf('<section id="mail"'))), '킷 안내는 잠긴 책 본문 안이고, 책 본문은 두 판 모두 싣는다');
   assert.equal(html.split(SOLIO_BRIDGE).length, 2, '확정 문구표 2번 그대로, 한 번');
   assert.match(html, /<a class="mn-bridge" href="\/reserve\/solio\/\?lang=ko&amp;from=ai-manual"><b class="arr">솔리오, 1인 기업 AI 업무 앱<\/b>/);
   const solio = [kit.slice(tipAt, kit.indexOf('</div>', tipAt)), SOLIO_BRIDGE].join('\n');

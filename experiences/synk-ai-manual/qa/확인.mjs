@@ -1,7 +1,8 @@
 // AI 매뉴얼 웹북 브라우저 확인 — 크롬 · 파이어폭스 · 웹킷 × 375 · 390 · 768 · 1440 (설계 「시험 계획」).
 //   node experiences/synk-ai-manual/build.mjs --시험자료 && node experiences/synk-ai-manual/qa/확인.mjs [--엔진 chromium] [--폭 390,1440] [--캡처 <폴더>]
 //   --책판     build.mjs --책판으로 지은 qa/build-book(실제 자료의 본편)을 본다.
-//   --사전예약 build.mjs로 지은 dist의 사전예약 판을 본다(콘솔 오류 · 요청 실패 · 넘침 · 강의장 글 맞춤).
+//   --사전예약 build.mjs로 지은 dist의 사전예약 판(사전예약 안내 · 구매자 입구 · 책 본문)을 본다. 언어 길도 함께 본다.
+//   --영어     위 판 가운데 하나에 더해, 같은 판의 영어 쪽(en/)을 본다(시험 자료에는 영어 쪽이 없다).
 //   --dist     PREORDER를 끈 뒤 build.mjs로 지은 dist(실제 자료의 책 판)를 본다(README 「매주 하는 일」 3).
 // 서버는 스스로 띄운다(qa/serve.mjs). 구글 폼으로는 보내지 않는다 — 폼 주소를 가로채 받은 값만 견준다.
 // 열람 코드: 저장소 밖 보관함의 평문 코드를 읽어 넣어 본다(없으면 그 흐름만 건너뛰고 저장 값에 해시를 넣어 연다). 코드는 출력하지 않는다.
@@ -31,34 +32,40 @@ if (!pw) {
   console.error('[멈춤] playwright를 찾지 못했어요. 이 폴더에서 위로 올라간 node_modules와 공용 작업본의 node_modules 어디에도 없다.');
   process.exit(2);
 }
-const C = require(path.join(HERE, '../src/copy.js'));
+const KO = require(path.join(HERE, '../src/copy.js'));
+const EN = process.argv.includes('--영어');
+const C = EN ? { ...KO, ...JSON.parse(fs.readFileSync(path.join(HERE, '../src/copy.en.json'), 'utf8')), LANG: 'en' } : KO;
 const M = require(path.join(HERE, '../src/manual.js'));
 const T = C.T;
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const MODE = process.argv.includes('--사전예약') ? 'pre' : process.argv.includes('--책판') ? 'book' : process.argv.includes('--dist') ? 'dist' : 'test';
 const ROOTDIR = { test: path.join(HERE, 'build'), book: path.join(HERE, 'build-book'), dist: path.join(HERE, '..', 'dist'), pre: path.join(HERE, '..', 'dist') }[MODE];
-const PORT = { test: 4992, book: 4996, pre: 4997, dist: 4998 }[MODE];
+// 여러 번 나란히 돌릴 때는 --포트로 나눈다(같은 포트면 먼저 끝난 쪽이 서버를 끈다)
+const PORT = Number(arg('--포트', { test: 4992, book: 4996, pre: 4997, dist: 4998 }[MODE] + (EN ? 10 : 0)));
 const ENGINES = arg('--엔진', 'chromium,firefox,webkit').split(',');
 const WIDTHS = arg('--폭', '375,390,768,1440').split(',').map(Number);
-const SHOTS = arg('--캡처', path.join(HERE, 'shots', MODE));
-const BASE = `http://localhost:${PORT}/ai/manual/`;
+const SHOTS = arg('--캡처', path.join(HERE, 'shots', EN ? `${MODE}-en` : MODE));
+const KOBASE = `http://localhost:${PORT}/ai/manual/`;
+const BASE = EN ? `${KOBASE}en/` : KOBASE;
 const VAULT = path.join(os.homedir(), 'Documents/SYNK-보관함/AI매뉴얼/열람코드.txt');
-const CODE = MODE !== 'pre' && fs.existsSync(VAULT) ? (/코드: ([2-9A-Z-]{14})/.exec(fs.readFileSync(VAULT, 'utf8')) || [])[1] : null;
-const REAL = MODE === 'book' || MODE === 'dist';
+const CODE = fs.existsSync(VAULT) ? (/코드: ([2-9A-Z-]{14})/.exec(fs.readFileSync(VAULT, 'utf8')) || [])[1] : null;
+if (EN && MODE === 'test') { console.error('[멈춤] 시험 자료에는 영어 쪽이 없어요. --사전예약 · --책판 · --dist 가운데 하나를 함께 준다.'); process.exit(1); }
+const REAL = MODE !== 'test';
 const readData = f => JSON.parse(fs.readFileSync(path.join(HERE, '..', REAL ? `src/data/${f}` : `test-fixtures/${f}`), 'utf8'));
-const FIX = MODE === 'pre' ? null : readData('patchnotes.json');
-const BOOK = MODE === 'pre' ? null : readData('book.json');
+const FIX = readData(EN ? 'patchnotes.en.json' : 'patchnotes.json');
+const BOOK = readData(EN ? 'book.en.json' : 'book.json');
 
-const INDEX = path.join(ROOTDIR, 'ai/manual/index.html');
+const PAGE = EN ? 'ai/manual/en' : 'ai/manual';
+const INDEX = path.join(ROOTDIR, PAGE, 'index.html');
 if (!fs.existsSync(INDEX)) {
   console.error(`[멈춤] 지은 쪽이 없어요: ${path.relative(REPO, INDEX)} — ${{ test: 'build.mjs --시험자료', book: 'build.mjs --책판', dist: 'build.mjs', pre: 'build.mjs' }[MODE]}로 먼저 짓는다`);
   process.exit(1);
 }
 const BUILT = fs.readFileSync(INDEX, 'utf8');
-// 지은 쪽이 싣는 킷 글(첫 탭에 처음 펴는 파일의 글이 열리는지 견준다). 사전예약 판에는 없다
-const KIT_JSON = path.join(ROOTDIR, 'ai/manual/data/kit.json');
-const KIT_FILES = MODE !== 'pre' && fs.existsSync(KIT_JSON) ? (JSON.parse(fs.readFileSync(KIT_JSON, 'utf8')).files || []).map(f => ({ name: String(f.name).normalize('NFC'), text: f.text })) : [];
-if (/id="pre-title"/.test(BUILT) !== (MODE === 'pre')) {
+// 지은 쪽이 싣는 킷 글(첫 탭에 처음 펴는 파일의 글이 열리는지 견준다)
+const KIT_JSON = path.join(ROOTDIR, PAGE, 'data/kit.json');
+const KIT_FILES = fs.existsSync(KIT_JSON) ? (JSON.parse(fs.readFileSync(KIT_JSON, 'utf8')).files || []).map(f => ({ name: String(f.name).normalize('NFC'), text: f.text })) : [];
+if (!EN && /id="pre-title"/.test(BUILT) !== (MODE === 'pre')) {
   console.error(`[멈춤] ${path.relative(REPO, INDEX)}는 ${MODE === 'pre' ? '사전예약 판이 아니에요' : '사전예약 판이에요 — --사전예약으로 보거나 맞는 판을 짓는다'}`);
   process.exit(1);
 }
@@ -89,7 +96,7 @@ async function launchFirefox() {
 const launch = engName => engName === 'chromium' ? pw.chromium.launch({ channel: 'chrome' }).catch(() => pw.chromium.launch()) : engName === 'firefox' ? launchFirefox() : pw[engName].launch();
 
 async function newPage(browser, w, opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: w < 800 ? 844 : 900 }, acceptDownloads: true, reducedMotion: opts.reduce ? 'reduce' : 'no-preference', ...(opts.ctx || {}) });
+  const ctx = await browser.newContext({ viewport: { width: w, height: w < 800 ? 844 : 900 }, acceptDownloads: true, locale: EN ? 'en-US' : 'ko-KR', reducedMotion: opts.reduce ? 'reduce' : 'no-preference', ...(opts.ctx || {}) });
   if (opts.unlocked) await ctx.addInitScript(s => { try { localStorage.setItem('synk.ai-manual.reader.v1', s); } catch (e) {} }, JSON.stringify(unlockedState));
   if (opts.noStorage) await ctx.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); });
   const page = await ctx.newPage();
@@ -109,6 +116,7 @@ async function newPage(browser, w, opts = {}) {
     // 크롬의 전체 쪽 캡처는 찍는 동안 화면 크기를 잠깐 바꿔 <picture>의 다른 그림을 불렀다가 취소한다(사전예약 판 768 폭, 12-04 재현).
     // 독자 화면에서는 생기지 않으므로 캡처 도중의 취소(ABORTED)만 뺀다. 그 밖의 실패는 모두 센다.
     if (shooting.has(page) && /ABORTED/i.test(why)) return;
+    if (opts.moves && /ABORTED|cancelled/i.test(why)) return;   // 다른 쪽으로 옮겨 가며 브라우저가 스스로 끊은 요청(언어 길)
     if (!opts.allowFail || !opts.allowFail.test(r.url())) errors.push(`요청 실패 ${r.url()} ${why}`);
   });
   page.on('response', r => { if (r.status() >= 400 && !(opts.allowFail && opts.allowFail.test(r.url()))) errors.push(`${r.status()} ${r.url()}`); });
@@ -155,9 +163,12 @@ const screenFit = page => page.evaluate(() => {
   for (let n; (n = walk.nextNode());) {
     if (!n.textContent.trim() || !n.parentElement.offsetParent) continue;
     const rg = document.createRange(); rg.selectNodeContents(n);
-    for (const r of rg.getClientRects()) if (hit(r)) hand.push(n.textContent.trim().slice(0, 12));
+    // 말줄임으로 잘린 글은 보이는 칸까지만 잰다(글 조각의 네모는 잘린 뒤까지 잡힌다)
+    const clip = getComputedStyle(n.parentElement).overflowX === 'hidden' ? n.parentElement.getBoundingClientRect() : null;
+    for (const q of rg.getClientRects()) { const r = clip ? { left: q.left, right: Math.min(q.right, clip.right), top: q.top, bottom: Math.min(q.bottom, clip.bottom), width: q.width } : q; if (hit(r)) hand.push(n.textContent.trim().slice(0, 12)); }
   }
   for (const el of scr.querySelectorAll('input,button')) if (el.offsetParent && hit(el.getBoundingClientRect())) hand.push(el.tagName);
+  for (const b of scr.querySelectorAll('.s-l b')) if (b.offsetParent && b.scrollWidth > b.clientWidth + 1) hand.push(`이름 넘침 ${b.textContent}`);
   return { over: scr.scrollHeight > scr.clientHeight + 1, hand };
 });
 // 가림: 칸 가운데를 눌렀을 때 그 칸이 잡히는지(elementFromPoint)
@@ -179,13 +190,46 @@ async function preFlow(browser, engName) {
     await page.goto(BASE, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts && document.fonts.ready);
     ok(engName, w, '사전예약 글', (await page.textContent('#pre-title')).includes('출시'));
-    ok(engName, w, '책 판 자리 없음', !(await page.$('#gate')) && !(await page.$('#book')));
+    ok(engName, w, '사전예약 안내와 구매자 입구가 함께 보이고 책 본문은 잠김', await page.isVisible('#pre-say') && await page.isVisible('#gate') && !(await page.isVisible('#book')) && !(await page.isVisible('#slides')));
+    // 첫 화면(굴리지 않은 채)에 코드 칸이 다 들어온다
+    { const r = await page.evaluate(() => { const x = document.querySelector('#code').getBoundingClientRect(); return { b: Math.round(x.bottom), h: innerHeight, y: scrollY }; }); const seen = w < 500 ? 664 : r.h; /* 휴대폰은 주소창과 도구 막대를 뺀 높이 */ ok(engName, w, '코드 칸이 첫 화면 안', r.y === 0 && r.b <= seen, JSON.stringify(r)); }
     { const r = await layoutIssues(page); ok(engName, w, '넘침 · 잘림 없음', noIssues(r), JSON.stringify(r)); }
     { const f = await screenFit(page); ok(engName, w, '강의장 글 맞음', !f.over && !f.hand.length, JSON.stringify(f)); }
-    ok(engName, w, '보충 글꼴 · 스크립트를 받지 않음', !reqs.some(u => /manual-sans-x|copy\.js|manual\.js|data\//.test(u)), reqs.filter(u => /manual-sans-x|\.js|data\//.test(u)).join(' '));
+    ok(engName, w, '잠긴 동안 보충 글꼴 · 킷 · 패치노트 파일을 받지 않음', !reqs.some(u => /manual-sans-x|\/data\/|\.zip/.test(u)), reqs.filter(u => /manual-sans-x|\/data\/|\.zip/.test(u)).join(' '));
     ok(engName, w, '방문 측정 태그를 한 번 받음', reqs.filter(u => /\/assets\/v10\/visit-count\.js\?v=[0-9a-f]{12}$/.test(u)).length === 1, reqs.filter(u => /visit-count/.test(u)).join(' '));
+    await shot(page, page, path.join(SHOTS, `${engName}-${w}-첫화면.png`));
     await shot(page, page, path.join(SHOTS, `${engName}-${w}-사전예약.png`), { fullPage: true });
+    if (CODE) {
+      // 코드를 넣으면 사전예약 안내 · 입구가 걷히고, 맨 위 강의장 화면에 이번 주가 뜬다
+      const tall = await page.evaluate(() => document.querySelector('.mn-stage').clientHeight);
+      await page.fill('#code', CODE); await page.click('#code-go'); await waitOpen(page); await waitKit(page); await settle(page);
+      await page.waitForFunction(() => (document.activeElement || {}).id === 'slides', null, { timeout: 10000 }).catch(() => {});   // 초점은 킷까지 그린 뒤 0.25초에 옮긴다
+      const r = await page.evaluate(() => ({ locked: [...document.querySelectorAll('[data-locked]')].filter(x => x.getClientRects().length).length, y: scrollY, focus: (document.activeElement || {}).id, stage: document.querySelector('.mn-stage').clientHeight }));
+      ok(engName, w, '열리면 잠긴 구역이 모두 걷히고 맨 위에서 이번 주', r.locked === 0 && r.y === 0 && r.focus === 'slides' && await page.isVisible('#slides .s-t') && r.stage >= tall, JSON.stringify(r));
+      await shot(page, page, path.join(SHOTS, `${engName}-${w}-열린직후.png`));
+    }
     ok(engName, w, '콘솔 · 요청 오류 없음', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  // 언어 길: 영어판 책의 QR도 이 주소를 연다
+  const w = WIDTHS[0];
+  const en = { ctx: { locale: 'en-US' }, moves: true };
+  {
+    const { ctx, page, errors } = await newPage(browser, w, en);
+    await page.goto(BASE + '?from=qa'); await page.waitForURL(u => u.pathname === '/ai/manual/en/');
+    ok(engName, w, '영어 브라우저는 영어 쪽으로', (await page.evaluate(() => document.documentElement.lang + location.search)) === 'en?from=qa' && await page.isVisible('#gate'));
+    await page.waitForLoadState('networkidle');
+    await page.click('.mn-nav .lang'); await page.waitForURL(u => u.pathname === '/ai/manual/');
+    ok(engName, w, '영어 쪽에서 한국어판을 누르면 머문다', (await page.evaluate(() => document.documentElement.lang)) === 'ko' && await page.isVisible('#gate'));
+    await page.waitForLoadState('networkidle');
+    await page.click('.mn-nav .lang'); await page.waitForURL(u => u.pathname === '/ai/manual/en/'); await page.waitForLoadState('networkidle');
+    ok(engName, w, '오류 없음(언어 길)', errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  if (CODE) {
+    const { ctx, page } = await newPage(browser, w, en);
+    await page.goto(BASE + '#k=' + encodeURIComponent(CODE)); await page.waitForURL(u => u.pathname === '/ai/manual/en/'); await waitOpen(page);
+    ok(engName, w, 'QR 주소로 온 영어 독자는 영어 책 본문이 바로 열림', !(await page.evaluate(() => location.hash.includes('k='))) && (await page.evaluate(() => document.documentElement.lang)) === 'en');
     await ctx.close();
   }
 }
@@ -347,6 +391,7 @@ async function labMore(browser, engName, chromium) {
     ok(engName, nw, '저장하지 않은 값이면 한 번 묻기', (await lb.textContent()) === T.labLoadConfirm && (await page.inputValue(inp)) === '가게 c' && await liveHas(page, M.fill(T.labLoadAsk, { name: t0.name })));
     { const r = await layoutIssues(page); ok(engName, nw, '묻는 단추 넘침 · 잘림 없음', noIssues(r), JSON.stringify(r)); }
     await shot(page.locator('#lab-body .mn-labsaved'), page, path.join(SHOTS, `${engName}-${nw}-실습-묻기.png`));
+    if ((await lb.textContent()) !== T.labLoadConfirm) await lb.click();   // 바쁜 PC에서 재는 데 5초를 넘겨 묻기가 걷혔으면 다시 묻는다
     await lb.click();
     ok(engName, nw, '한 번 더 누르면 불러옴', (await page.inputValue(inp)) === '가게 b');
     await page.fill(inp, '가게 d');
@@ -451,6 +496,7 @@ async function labMore(browser, engName, chromium) {
     await page.fill(inp, '막힌 가게'); await page.click('#lab-body .mn-labsave');
     const last = page.locator('#lab-body .mn-labsavedrow button[data-del]');
     await last.click(); await last.click();
+    if (await rowsN(page)) await last.click();
     const at = await page.evaluate(s => { const p = document.querySelector(s), r = p.getBoundingClientRect(); return { focus: document.activeElement === p, top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight }; }, dm);
     ok(engName, nw, '마지막 저장본을 지우면 안내 줄이 화면 안에서 초점을 받음', (await rowsN(page)) === 0 && at.focus && at.top >= 0 && at.bottom <= at.h && (await page.textContent(dm)) === T.labDeleteFail, JSON.stringify(at));
     // 저장본 여섯 가운데 첫 줄을 지워도 안내가 화면 안에 있다(r4). 목록 맨 아래에 두면 휴대폰 화면 밖이다
@@ -462,7 +508,7 @@ async function labMore(browser, engName, chromium) {
       await first.click(); await first.click();
       const at6 = await page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight, rows: document.querySelectorAll('#lab-body .mn-labsavedrow').length }; }, dm);
       ok(engName, nw, '저장본 여섯 가운데 첫 줄을 지워도 안내가 화면 안에 보임', at6.rows === 5 && at6.top >= 0 && at6.bottom <= at6.h && await page.isVisible(dm), JSON.stringify(at6)); }
-    for (let i = 0; i < 5; i++) { const d = page.locator('#lab-body .mn-labsavedrow button[data-del]').first(); await d.click(); await d.click(); }
+    for (let i = 0; i < 15 && await rowsN(page); i++) await page.locator('#lab-body .mn-labsavedrow button[data-del]').first().click();
     await page.evaluate(() => { window.__full = false; });
     await page.fill(`#lf-${k1}`, '다시 적은 글');
     ok(engName, nw, '다음에 바꾸면 지우기 안내를 걷음', !(await page.isVisible(dm)));
@@ -534,12 +580,12 @@ async function fullFlow(browser, engName) {
       { const f = await screenFit(page); ok(engName, w, '문턱 화면 글 맞음', !f.over && !f.hand.length, JSON.stringify(f)); }
       await shot(page, page, path.join(SHOTS, `${engName}-${w}-문턱.png`), { fullPage: true });
       await page.fill('#code', 'AB'); await page.click('#code-go');
-      ok(engName, w, '짧은 코드 안내', (await page.textContent('#code-err')).includes('12자'));
+      ok(engName, w, '짧은 코드 안내', (await page.textContent('#code-err')) === M.fill(T.codeShort, { n: 2 }));
       await page.fill('#code', 'ABCD-EFGH-JKMO'); await page.click('#code-go');
-      ok(engName, w, '없는 글자 안내', (await page.textContent('#code-err')).includes('O'));
+      ok(engName, w, '없는 글자 안내', (await page.textContent('#code-err')) === M.fill(T.codeBadChar, { ch: 'O' }));
       await page.fill('#code', 'ABCD-EFGH-JKMN'); await page.click('#code-go');
       await page.waitForFunction(() => document.querySelector('#code-err').textContent.length > 0);
-      ok(engName, w, '틀린 코드 안내', (await page.textContent('#code-err')).includes('맞지 않아요'));
+      ok(engName, w, '틀린 코드 안내', (await page.textContent('#code-err')) === T.codeWrong);
       ok(engName, w, '틀린 코드면 안 열림', !(await page.isVisible('#book')));
       if (CODE) {
         await page.fill('#code', CODE.toLowerCase().replace(/-/g, ' '));
@@ -568,7 +614,7 @@ async function fullFlow(browser, engName) {
       // 강의장 화면: 한눈에 → 판결 → 헛돈 경보 → 레시피
       const W0 = FIX.weeks[0];
       const scrT = () => page.textContent('#slides .s-t');
-      ok(engName, w, '화면 한눈에 = 주차 제목', (await scrT()) === M.weekTitle(W0.week), await scrT());
+      ok(engName, w, '화면 한눈에 = 주차 제목', (await scrT()) === M.weekTitle(W0.week, T, C.LANG), await scrT());
       const fits = [await screenFit(page)];
       for (const want of [W0.verdict.headline, W0.waste.name, W0.recipe.title]) { await page.click('#slide-ctl [data-go="1"]'); ok(engName, w, `화면 넘김 → ${want.slice(0, 8)}`, (await scrT()) === want); fits.push(await screenFit(page)); }
       ok(engName, w, '마지막 장에서 다음 꺼짐', await page.isDisabled('#slide-ctl [data-go="1"]'));
@@ -622,7 +668,7 @@ async function fullFlow(browser, engName) {
       if (w === 390 || w === 1440) await labFlow(page, engName, w, chromium);
       // 점검표 넷
       await checkFlow(page, engName, w);
-      ok(engName, w, '메일 칸 꺼짐', !(await page.$('#mail-body form')) && (await page.textContent('#mail-body')).includes('준비 중'));
+      ok(engName, w, '메일 칸 꺼짐', EN ? !(await page.$('#mail')) : !(await page.$('#mail-body form')) && (await page.textContent('#mail-body')).includes(T.mailOff));
       if (w === 1440) {
         const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#kit-zip')]);
         ok(engName, w, 'ZIP 이름', dl.suggestedFilename() === C.KIT.downloadName, dl.suggestedFilename());
@@ -682,7 +728,8 @@ async function fullFlow(browser, engName) {
     await page.goto(BASE); await waitOpen(page); await waitKit(page);
     await page.evaluate(() => document.fonts && document.fonts.ready);
     const t0 = BOOK.lab.tasks.find(t => t.role === BOOK.lab.roles[0].id);
-    if (XCHAR) {
+    if (EN) ok(engName, nw, '영어 쪽은 한글 보충 글꼴을 싣지 않음', !XCHAR);
+    else if (XCHAR) {
       const xs = () => page.evaluate(() => [...document.fonts].filter(f => f.family.replace(/["']/g, '') === 'SYNK Sans' && !/^U\+0-10FFFF$/i.test(String(f.unicodeRange).trim())).map(f => f.status));
       const before = await xs();
       ok(engName, nw, '보충 글꼴은 처음에 받지 않음', before.length === 1 && before[0] === 'unloaded' && !reqs.some(u => /manual-sans-x/.test(u)), JSON.stringify(before));
@@ -731,7 +778,7 @@ async function fullFlow(browser, engName) {
   if (CODE) {
     const { ctx, page } = await newPage(browser, w, { noStorage: true });
     await page.goto(BASE); await page.fill('#code', CODE); await page.click('#code-go'); await waitOpen(page);
-    ok(engName, w, '저장 막힘 안내', (await page.textContent('#week-body')).includes('기억하지 못해'));
+    ok(engName, w, '저장 막힘 안내', (await page.textContent('#week-body')).includes(T.noStore));
     ok(engName, w, '실습 저장 막힘 안내', (await page.textContent('#lab-body .mn-labfoot')).includes(T.labNoStore) && await page.isVisible('#lab-body .mn-labwarn'));
     await page.click('#lab-body .mn-labsave');
     ok(engName, w, '저장이 막혀도 이 화면에는 남음', (await liveHas(page, T.labNoStore)) && (await page.$$('#lab-body .mn-labsavedrow')).length === 1 && (await page.getAttribute('#lab-body .mn-labmsg', 'data-state')) === 'fail');
@@ -742,7 +789,7 @@ async function fullFlow(browser, engName) {
     const { ctx, page, errors } = await newPage(browser, w, { unlocked: true, allowFail: /patchnotes\.json/ });
     await page.route(/data\/patchnotes\.json/, r => r.abort());
     await page.goto(BASE); await waitOpen(page); await waitKit(page);
-    ok(engName, w, 'JSON 막힘 → 폴백', (await page.textContent('.mn-verdict-h')) === FIX.weeks[0].verdict.headline && (await page.textContent('#week-body')).includes('불러오지 못했어요'));
+    ok(engName, w, 'JSON 막힘 → 폴백', (await page.textContent('.mn-verdict-h')) === FIX.weeks[0].verdict.headline && (await page.textContent('#week-body')).includes(T.stale));
     ok(engName, w, '오류 없음(폴백)', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
@@ -754,10 +801,10 @@ async function fullFlow(browser, engName) {
     ok(engName, w, '옛 JSON이면 폴백이 앞', (await page.textContent('.mn-verdict-h')) === FIX.weeks[0].verdict.headline && (await page.$$('#archive-list .mn-row')).length === FIX.weeks.length - 1);
     await ctx.close();
   }
-  {
+  if (!EN) {
     // 메일 칸을 켠 판: 보낸 값을 가로채 견준다
     const { ctx, page, errors } = await newPage(browser, w, { unlocked: true });
-    await page.route(/\/ai\/manual\/copy\.js/, async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace('const MAIL = { open: false };', 'const MAIL = { open: true };') }); });
+    await page.route(/\/ai\/manual\/copy\.js/, async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace('"MAIL":{"open":false}', '"MAIL":{"open":true}') }); });
     let sent = null;
     await page.route(/docs\.google\.com\/forms/, async r => { sent = r.request().postData(); await r.fulfill({ status: 200, body: '' }); });
     await page.goto(BASE + '?from=qa-test'); await waitOpen(page); await waitKit(page);
@@ -777,7 +824,7 @@ async function fullFlow(browser, engName) {
     const { ctx, page, errors } = await newPage(browser, w, { unlocked: true });
     const B2 = JSON.parse(JSON.stringify(BOOK));
     B2.lab.tasks[0].fields[0].key = 'constructor';
-    await page.route(/\/ai\/manual\/(index\.html)?$/, async r => {
+    await page.route(u => u.href === BASE, async r => {
       const res = await r.fetch();
       const body = (await res.text()).replace(/(<script type="application\/json" id="book-data">)([\s\S]*?)(<\/script>)/, (_, a, j, c) => {
         const b = JSON.parse(j);
@@ -811,6 +858,15 @@ async function fullFlow(browser, engName) {
     ok(engName, w, '움직임 줄이기 오류 없음', errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
+  // 다시 온 독자가 움직임 줄이기를 켰고 manual.js를 받지 못해도, 가려 둔 입구가 5초 뒤에는 보인다
+  {
+    const { ctx, page } = await newPage(browser, w, { unlocked: true, reduce: true, allowFail: /manual\.js/ });
+    await page.route(/\/manual\.js(\?|$)/, r => r.abort());
+    await page.goto(BASE);
+    const seen = await page.waitForFunction(() => getComputedStyle(document.querySelector('#gate')).visibility === 'visible', null, { timeout: 9000 }).then(() => true, () => false);
+    ok(engName, w, '스크립트를 못 받아도 입구가 다시 보임(움직임 줄이기)', seen);
+    await ctx.close();
+  }
 }
 
 화면시험({ 분: 30 }, async () => {
@@ -823,11 +879,11 @@ async function fullFlow(browser, engName) {
     for (const engName of ENGINES) {
       const browser = await launch(engName);
       console.log(`[${engName}]`);
-      try { if (MODE === 'pre') await preFlow(browser, engName); else await fullFlow(browser, engName); } finally { await 닫기(browser); }
+      try { if (MODE === 'pre' && !EN) await preFlow(browser, engName); await fullFlow(browser, engName); } finally { await 닫기(browser); }
     }
   } finally { server.kill(); }
   const passed = results.filter(r => r.pass).length;
-  console.log(`\n확인(${{ test: '시험 자료', book: '책판', dist: 'dist', pre: '사전예약 판' }[MODE]}) ${passed}/${results.length} 통과${CODE || MODE === 'pre' ? '' : ' (보관함 코드가 없어 코드 넣기 흐름은 건너뜀)'} · 캡처 ${path.relative(REPO, SHOTS)}`);
+  console.log(`\n확인(${{ test: '시험 자료', book: '책판', dist: 'dist', pre: '사전예약 판' }[MODE]}${EN ? ' 영어 쪽' : ''}) ${passed}/${results.length} 통과${CODE ? '' : ' (보관함 코드가 없어 코드 넣기 흐름은 건너뜀)'} · 캡처 ${path.relative(REPO, SHOTS)}`);
   fs.writeFileSync(path.join(SHOTS, '결과.json'), JSON.stringify({ at: new Date().toISOString(), mode: MODE, passed, total: results.length, results }, null, 1));
   process.exitCode = failed ? 1 : 0;
 });

@@ -92,6 +92,42 @@ function syncPrivacyWebbookButtons(liveHtml) {
   return html;
 }
 
+const 개인코드날짜 = [
+  [/( · AI 매뉴얼 시즌 1 사전예약 및 웹북 안내 추가: \d{4}년 \d{1,2}월 \d{1,2}일)(<\/p>)/g, (y, m, d) => ` · AI 매뉴얼 개인 코드 안내 추가: ${y}년 ${m}월 ${d}일`],
+  [/(<p>Added \d{1,2} [A-Z][a-z]+ \d{4}\.)(<\/p>)/g, (y, m, d) => ` Personal code notice added ${d} ${영월들[m - 1]} ${y}.`],
+];
+/** 개인 코드(12-19): 공개된 두 웹북 문단에 회사 서버로 가는 것과 네 번째 저장 열쇠를 더하고 날짜 줄에 개정일을 남긴다. 이미 있으면 그대로 돌려준다. */
+function addPersonalCodeNotice(liveHtml, dateStr) {
+  if (typeof liveHtml !== 'string') throw TypeError('공개본 HTML 글이 필요하다');
+  const pairs = [
+    ['id="ai-manual-webbook"', '을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다.', '을 방문자의 브라우저 로컬 저장소(localStorage)에만 저장합니다. 이 정보는 SYNK 서버나 외부로 전송되지 않습니다. 다만 한 가지 예외로, 구매 뒤 따로 받은 개인 코드(SYNK-XXXX-XXXX)로 웹북을 열거나 최신판을 받을 때는 그 코드나 열람 확인 값(서버가 개인 코드를 확인한 뒤 내주어 브라우저에 저장되는 값으로, 다음에 다시 열 때 코드를 또 넣지 않아도 되게 합니다)을 SYNK 회사 서버(workspace.synk.im)로 보내 확인합니다. 서버에는 암호화한 코드, 구매한 곳, 업데이트 기간, 코드를 만든 때와 처음 연 때, 원래 번호를 알아볼 수 없게 바꾼 주문 번호를 보관합니다. 이 확인 과정에서는 이름, 이메일, 열람 횟수를 수집하지 않습니다. 다만 개인 코드를 확인하는 서버는 짧은 시간에 지나치게 많은 시도를 막기 위해 접속 주소(IP)별 요청 횟수를 1분 단위로 서버 메모리에서만 세며, 이 횟수는 파일이나 데이터베이스에 저장하지 않습니다. 브라우저에는 개인 코드 원문 대신 <code>synk.ai-manual.personal.v1</code> 이름으로 열람 확인 값, 책의 언어, 업데이트가 끝나는 때, 마지막으로 확인한 날, 받을 수 있는 판의 정보(판 번호, 출시일, 파일 크기, 바뀐 내용)를 저장하며, 저장한 정보는 웹북의 「이 브라우저에서 코드 지우기」 단추로 지울 수 있습니다.', ['책 출시 후 독자 전용 웹북을 열면', '독자 전용 웹북을 열면'], ['세 항목 모두', '네 항목 모두']],
+    ['id="ai-manual-webbook-en"', 'This information is not sent to SYNK servers or anywhere else.', 'This information is not sent to SYNK servers or anywhere else. There is one exception: when you open the webbook or get the latest edition with a personal code (SYNK-XXXX-XXXX) received separately after purchase, that code or an access confirmation value (a value issued by the server after verifying your personal code and stored in your browser so you do not have to enter the code again next time you open it) is sent to SYNK’s company server (workspace.synk.im) for verification. The server stores the encrypted code, where it was purchased, the update period, when the code was created and first opened, and an order number transformed so the original cannot be identified. During this verification, SYNK does not collect your name, email address, or open count. However, to prevent excessive attempts in a short time, the server that verifies personal codes counts requests for each IP address per minute in server memory only and does not store these counts in a file or database. Instead of the original personal code, your browser stores the access confirmation value, the book language, the end of the update period, the last checked date, and available edition details (edition number, release date, file size, and changes) under <code>synk.ai-manual.personal.v1</code>, and you can remove this information using the “Remove code from this browser” button in the webbook.', ['After the book launches, opening', 'Opening'], ['all three items', 'all four items']],
+  ];
+  let html = liveHtml;
+  for (const [id, from, to, ...words] of pairs) {
+    if (횟수(html, id) !== 1) throw Error(`공개본에 ${id} 문단이 정확히 한 번 있어야 한다`);
+    const start = html.indexOf(`<p ${id}>`), end = start >= 0 ? html.indexOf('</p>', start) : -1;
+    if (start < 0 || end < 0) throw Error(`${id} 문단을 찾지 못했다`);
+    const seg = html.slice(start, end);
+    if (seg.includes('synk.ai-manual.personal.v1')) continue;
+    if (횟수(seg, from) !== 1) throw Error(`${id} 문단에서 더할 자리를 찾지 못했다`);
+    // 입구가 열린 뒤의 말과 열쇠 수로 맞춘다
+    const next = words.reduce((text, [old, now]) => {
+      if (횟수(text, old) !== 1) throw Error(`${id} 문단에서 「${old}」를 찾지 못했다`);
+      return text.replace(old, now);
+    }, seg.replace(from, () => to));
+    html = html.slice(0, start) + next + html.slice(end);
+  }
+  if (html === liveHtml) return html;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr))) throw Error('개정일은 YYYY-MM-DD로 준다');
+  const [y, m, d] = dateStr.split('-').map(Number);
+  for (const [무늬, 글] of 개인코드날짜) {
+    if ([...html.matchAll(무늬)].length !== 1) throw Error('날짜 줄을 정확히 한 번 찾지 못했다: ' + 무늬);
+    html = html.replace(무늬, (_, 앞, 뒤) => 앞 + 글(y, m, d) + 뒤);
+  }
+  return html;
+}
+
 const 웹북경로 = '/ai/manual/';
 
 /** 공개본 site-visit-scope.json 글에 /ai/manual/을 measured 끝에 더한 글을 돌려준다. 꼴이 다르거나 이미 어느 목록에든 있으면 멈춘다(GA1). 순수 함수. */
@@ -255,7 +291,8 @@ function buildAtomicInputs({ git, liveRef, webBaseRef, webbookDir, dateStr }) {
   for (const rel of git(['ls-tree', '-r', '--name-only', '-z', webBaseRef, '--', 'ai/manual']).toString('utf8').split('\0').filter(Boolean)) 웹북기준본[rel] = 읽기(webBaseRef, rel);
 
   const alreadyPatchedPrivacy = /id="ai-manual-(preorder|webbook)(-en)?"/.test(live);
-  const nextPrivacy = alreadyPatchedPrivacy ? syncPrivacyWebbookButtons(live) : patchPrivacyHtml(live, dateStr);
+  // 개인 코드 안내까지 더해야 지금 웹북이 하는 일(회사 서버 확인, 네 번째 저장 열쇠)과 맞는다
+  const nextPrivacy = addPersonalCodeNotice(alreadyPatchedPrivacy ? syncPrivacyWebbookButtons(live) : patchPrivacyHtml(live, dateStr), dateStr);
   const nextScope = ensureVisitScopeJson(scope);
 
   return {
@@ -264,7 +301,7 @@ function buildAtomicInputs({ git, liveRef, webBaseRef, webbookDir, dateStr }) {
   };
 }
 
-module.exports = { patchPrivacyHtml, syncPrivacyWebbookButtons, patchVisitScopeJson, ensureVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs };
+module.exports = { patchPrivacyHtml, syncPrivacyWebbookButtons, addPersonalCodeNotice, patchVisitScopeJson, ensureVisitScopeJson, createAtomicBundle, checkWebbookCounts, resolveWebBaseRef, parseCliArgs, buildAtomicInputs };
 
 if (require.main === module) {
   const { execFileSync } = require('node:child_process');

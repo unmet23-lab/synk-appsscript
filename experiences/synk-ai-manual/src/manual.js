@@ -8,11 +8,12 @@
  * 본편(2026-12-04, 설계 「본편 채움과 실습 칸」): 「내 일에 바로 써 보기」 실습 칸, 요청문 열두 개, 작업 전후 점검표 넷(탭), 킷 파일 설명.
  */
 (function (root, factory) {
-  const C = typeof module === 'object' && module.exports ? require('./copy.js') : root.SynkManualCopy;
-  const api = factory(C);
+  const node = typeof module === 'object' && module.exports;
+  const C = node ? require('./copy.js') : root.SynkManualCopy;
+  const api = factory(C, node ? require('./personal.js') : root.SynkManualPersonal);
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SynkManual = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (C) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (C, P) {
   'use strict';
 
   /* ───────── 순수 함수 ───────── */
@@ -26,6 +27,9 @@
   const LAB_MAX = 120;
   const SAVED_MAX = 6;
   const RULE_FILES = ['CLAUDE.md', '01_brand/brand_voice.md', '02_rules/anti_patterns.md', '02_rules/workflow_rules.md'];
+  // 영어 쪽(en/, 12-19)의 달 이름. 화면 언어는 copy.js의 LANG이다(없으면 한국어).
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const langOf = lang => lang || C.LANG || 'ko';
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   /** 자기 속성만 본다(constructor 같은 열쇠가 함수 글을 넣지 않게, 설계 E13). */
   const own = (o, k) => o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
@@ -41,7 +45,8 @@
   function codeProblem(s, R) {
     const v = normalizeCode(s);
     const r = R || C.READER;
-    const bad = [...v].find(ch => !r.alphabet.includes(ch));
+    // 개인 코드에는 공용 코드에 없는 L이 들어간다. 화면도 0, O, 1, I만 없다고 알리니, 앞의 SYNK를 잘못 적었어도 L을 없는 글자라고 하지 않는다
+    const bad = [...v].find(ch => ch !== 'L' && !r.alphabet.includes(ch));
     if (bad) return { kind: 'char', ch: bad };
     if (v.length !== r.length) return { kind: 'length', n: v.length };
     return null;
@@ -297,14 +302,18 @@
     const tops = new Set(files.map(f => { const parts = String(f.path || '').split('/'); return parts.length > 1 && parts.every(Boolean) ? parts[0] : ''; }));
     if (tops.size !== 1 || tops.has('')) errors.push(`파일이 한 폴더 안에 있어야 해요: ${[...tops].map(d => d || '(맨 위)').join(' | ')}`);
     for (const f of files) if (/\r/.test(f.text)) errors.push(`${f.name}: 줄끝이 LF여야 해요(CR이 있어요)`);
+    // 화면에는 굵게 · 코드 표시(* `)를 떼고 둥근 따옴표로 보이므로, 그 표시를 빼고 곧은 따옴표로 맞춘 글로 견준다
+    const bare = x => String(x).replace(/[*`]/g, '').replace(/[“”]/g, '"').replace(/’/g, "'");
     for (const r of (book && book.lab && book.lab.rules) || []) {
       const f = byName.get(r.file);
       if (!f) errors.push(`규칙 ${r.id}: 킷에 ${r.file}이 없어요`);
-      else if (!f.text.includes(r.text)) errors.push(`규칙 ${r.id}: ${r.file}에 같은 글이 없어요 — ${r.text}`);
+      else if (!bare(f.text).includes(bare(r.text))) errors.push(`규칙 ${r.id}: ${r.file}에 같은 글이 없어요 — ${r.text}`);
     }
-    const ck = byName.get('점검표.md');
+    // 영어 킷은 CHECKLIST.md다
+    const ckName = byName.has('CHECKLIST.md') ? 'CHECKLIST.md' : '점검표.md';
+    const ck = byName.get(ckName);
     for (const c of (book && book.checklists) || []) for (const it of c.items || []) {
-      if (!ck || !ck.text.includes(it.text)) errors.push(`점검표 ${it.id}: 점검표.md에 같은 글이 없어요 — ${it.text}`);
+      if (!ck || !bare(ck.text).includes(bare(it.text))) errors.push(`점검표 ${it.id}: ${ckName}에 같은 글이 없어요 — ${it.text}`);
     }
     return errors;
   }
@@ -338,26 +347,29 @@
     return fill(t.countSeason, { name: season.name, promised: season.promised, k });
   }
 
-  /** '2026-12-07' → '12월 7일' */
-  function fmtDate(day) {
+  /** '2026-12-07' → '12월 7일', 영어 쪽은 'December 7' */
+  function fmtDate(day, lang) {
     const m = DAY.exec(day || '') && day.split('-');
-    return m ? `${Number(m[1])}월 ${Number(m[2])}일` : '';
+    if (!m) return '';
+    return langOf(lang) === 'en' ? `${MONTHS[Number(m[1]) - 1]} ${Number(m[2])}` : `${Number(m[1])}월 ${Number(m[2])}일`;
   }
-  function dateParts(day) {
+  function dateParts(day, lang) {
     const m = DAY.exec(day || '') && day.split('-');
-    return m ? [`${Number(m[1])}월`, `${Number(m[2])}일`] : ['', ''];
+    if (!m) return ['', ''];
+    return langOf(lang) === 'en' ? [MONTHS[Number(m[1]) - 1].slice(0, 3), String(Number(m[2]))] : [`${Number(m[1])}월`, `${Number(m[2])}일`];
   }
 
-  /** '2026-12-21' → '12월 3주차 업데이트'. 그 달의 몇째 월요일인지로 센다(주는 늘 월요일이다). */
-  function weekTitle(day, T) {
+  /** '2026-12-21' → '12월 3주차 업데이트'. 그 달의 몇째 월요일인지로 센다(주는 늘 월요일이다). 영어 쪽의 {m}은 달 이름이다. */
+  function weekTitle(day, T, lang) {
     const t = T || C.T;
     const m = DAY.exec(day || '') && day.split('-');
-    return m ? fill(t.weekTitle, { m: Number(m[1]), n: Math.ceil(Number(m[2]) / 7) }) : '';
+    return m ? fill(t.weekTitle, { m: langOf(lang) === 'en' ? MONTHS[Number(m[1]) - 1] : Number(m[1]), n: Math.ceil(Number(m[2]) / 7) }) : '';
   }
-  /** '2026-12-23' → '12.23'(강의장 화면 오른쪽 위 도장) */
-  function stamp(day) {
+  /** '2026-12-23' → '12.23', 영어 쪽은 'Dec 23'(강의장 화면 오른쪽 위 도장) */
+  function stamp(day, lang) {
     const m = DAY.exec(day || '') && day.split('-');
-    return m ? `${Number(m[1])}.${Number(m[2])}` : '';
+    if (!m) return '';
+    return langOf(lang) === 'en' ? dateParts(day, 'en').join(' ') : `${Number(m[1])}.${Number(m[2])}`;
   }
 
   const fold = s => String(s || '').normalize('NFC').toLowerCase();
@@ -436,8 +448,9 @@
     return typeof v === 'string' ? Array.from(v).slice(0, LAB_MAX).join('') : '';
   }
 
-  /** 할 순서 글의 서명(FNV-1a 32비트). book.json의 순서를 고치면 옛 체크를 버린다(E19). */
+  /** 할 순서 글의 서명(FNV-1a 32비트). book.json의 순서를 고치면 옛 체크를 버린다(E19). 영어 쪽은 빌드가 넣은 한국어 책의 서명(sig)을 쓴다. */
   function stepsSig(task) {
+    if (task && typeof task.sig === 'string') return task.sig;
     const s = ((task && task.steps) || []).map(x => [x.text, x.see || '', x.check || ''].join('\u0001')).join('\u0002');
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -589,7 +602,7 @@
 
   /** 구역 주소: #lab 같은 구역, #sw-<id> 요청문 칸, #check-<목록> 점검표 탭(E12). 아니면 null. */
   function parseRoute(hash) {
-    const m = /^#(?:(week|lab|archive|kit|switches|check|mail)|sw-([a-z][a-z0-9-]*)|check-([a-z][a-z0-9-]*))$/.exec(String(hash || ''));
+    const m = /^#(?:(week|latest|lab|archive|kit|switches|check|mail)|sw-([a-z][a-z0-9-]*)|check-([a-z][a-z0-9-]*))$/.exec(String(hash || ''));
     if (!m) return null;
     return m[1] ? { section: m[1] } : m[2] ? { section: 'switches', sw: m[2] } : { section: 'check', list: m[3] };
   }
@@ -702,12 +715,24 @@
   /* ── 이번 주: 강의장 화면 ── */
   // 0 = 한눈에, 1 = 판결, 2 = 헛돈 경보, 3 = 레시피
   const SLIDES = 3;
+  /** 기간이 끝난 독자의 맨 위 주는 이번 주가 아니라 기간 안의 마지막 주다. 이름표와 메뉴도 그렇게 부른다. */
+  const isEnded = state => !!state.grant && !P.isActive(state.grant);
+  const recipeName = state => (isEnded(state) ? T.endedRecipe : T.recipe);
+  function nameWeek(state) {
+    for (const el of [$('#week-title'), ...$$('a[href="#week"]')]) {
+      if (!el) continue;
+      if (!el.dataset.base) el.dataset.base = el.textContent;
+      el.textContent = isEnded(state) ? T.endedWeekNav : el.dataset.base;
+    }
+  }
   function renderSlides(state) {
     const root = $('#slides');
     const w = state.weeks[0];
     const i = Math.max(0, Math.min(SLIDES, state.slide || 0));
     state.slide = i;
     if (!w) { root.replaceChildren(h('div', {}, h('p', { class: 's-t', text: T.empty }))); return; }
+    // 긴 제목은 글자를 줄여 강의장 화면 안에 다 보이게 한다(영어는 글자 폭이 좁아 잣대가 다르다)
+    const title = text => h('p', { class: text.length > (C.LANG === 'en' ? 44 : 28) ? 's-t is-long' : 's-t', text });
     const k = (left, right, leftClass) => h('p', { class: 's-k' }, h('span', { class: leftClass || null, text: left }), h('span', { class: 'mono', text: right }));
     const pos = `${i} / ${SLIDES}`;
     let slide;
@@ -719,13 +744,13 @@
         h('ol', { class: 's-l' },
           row(1, lightLabel(w.verdict.light), w.verdict.headline, w.verdict.light === 'change' ? 'is-change' : ''),
           row(2, T.waste, w.waste.name),
-          row(3, T.recipe, w.recipe.title)));
+          row(3, recipeName(state), w.recipe.title)));
     } else if (i === 1) {
-      slide = h('div', {}, k(lightLabel(w.verdict.light), pos, w.verdict.light === 'change' ? 'is-change' : ''), h('p', { class: 's-t', text: w.verdict.headline }), h('p', { class: 's-d', text: w.verdict.body }));
+      slide = h('div', {}, k(lightLabel(w.verdict.light), pos, w.verdict.light === 'change' ? 'is-change' : ''), title(w.verdict.headline), h('p', { class: 's-d', text: w.verdict.body }));
     } else if (i === 2) {
-      slide = h('div', {}, k(T.waste, pos), h('p', { class: 's-t', text: w.waste.name }), h('p', { class: 's-d', text: `${T.wasteInstead} · ${w.waste.instead}` }));
+      slide = h('div', {}, k(T.waste, pos), title(w.waste.name), h('p', { class: 's-d', text: `${T.wasteInstead} · ${w.waste.instead}` }));
     } else {
-      slide = h('div', {}, k(T.recipe, pos), h('p', { class: 's-t', text: w.recipe.title }), h('p', { class: 's-d', text: `${T.recipeWhen} · ${w.recipe.when}` }));
+      slide = h('div', {}, k(recipeName(state), pos), title(w.recipe.title), h('p', { class: 's-d', text: `${T.recipeWhen} · ${w.recipe.when}` }));
     }
     root.replaceChildren(slide);
     $('#slide-pos').textContent = i === 0 ? T.slideAll : pos;
@@ -738,7 +763,10 @@
   function renderWeek(state) {
     const root = $('#week-body');
     root.replaceChildren();
+    nameWeek(state);
     const w = state.weeks[0];
+    if (state.note) root.append(h('p', { class: 'mn-note mn-opennote', role: 'status', text: state.note }));
+    if (isEnded(state)) root.append(endedBox(state.grant));
     if (!w) { root.append(h('p', { class: 'mn-note', text: T.empty })); return; }
     const meta = h('p', { class: 'mn-meta' },
       h('span', { class: 'num', text: fill(T.updated, { date: fmtDate(w.revised ? w.revised.date : w.published) }) }),
@@ -752,12 +780,173 @@
       h('div', {}, h('h3', { text: w.waste.name }),
         h('dl', { class: 'mn-dl' }, h('dt', { text: T.wasteWhy }), h('dd', { text: w.waste.why }), h('dt', { text: T.wasteInstead }), h('dd', { text: w.waste.instead }))));
     const recipe = h('div', { class: 'mn-wk mn-grid mn-recipe' },
-      h('p', { class: 'mn-lbl', text: T.recipe }),
+      h('p', { class: 'mn-lbl', text: recipeName(state) }),
       h('div', {}, h('h3', { text: w.recipe.title }),
         h('p', { class: 'mn-when' }, h('span', { class: 'mn-when-k', text: T.recipeWhen }), w.recipe.when),
         promptBox(w.recipe.prompt, w.recipe.title)));
     root.append(verdict, waste, recipe);
     if (state.stale) root.prepend(h('p', { class: 'mn-note mn-stale', role: 'status', text: T.stale }));
+  }
+
+  /* ── 최신판 받기(개인 코드, 2026-12-19 설계_개인코드.md 3-6) ── */
+  // 끝나는 날이 올해가 아니면 해를 붙인다(52주 독자는 달과 날만으로 헷갈린다)
+  const endDay = g => {
+    const day = P.kstDay(g.updatesUntil), year = day.slice(0, 4), text = fmtDate(day);
+    return year === P.kstDay(Date.now()).slice(0, 4) ? text : C.LANG === 'en' ? `${text}, ${year}` : `${year}년 ${text}`;
+  };
+  function endedBox(g) {
+    return h('div', { class: 'mn-ended', role: 'note' },
+      h('h3', { text: fill(T.endedTitle, { end: endDay(g) }) }), h('p', { text: T.endedBody }), h('p', { text: T.endedRenew }));
+  }
+  const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+  const whyText = why => (why === 'invalid' ? T.codeWrong : why === 'busy' ? T.codeTooMany : why === 'revoked' ? T.revoked : T.codeServer);
+
+  function renderLatest(state) {
+    const root = $('#latest-body');
+    if (!root) return;
+    // 구역 설명: 기간이 끝난 독자에게는 새 판을 받는다고 하지 않는다
+    const sub = $('#latest .mn-sub');
+    if (sub.dataset.base === undefined) sub.dataset.base = sub.textContent;
+    sub.textContent = state.grant && !P.isActive(state.grant) ? T.endedSub : sub.dataset.base;
+    // 작업 폴더를 두 곳에서 받을 수 있을 때 같은 파일이라고 알린다(CB2). 말과 판이 다르면 크기가 다르므로 보이지 않는다
+    const own = state.grant && state.grant.lang === C.LANG && state.grant.current && state.grant.current.files.kit;
+    $('#kit-same').hidden = !(own && own.size === ASSETS.zipBytes);
+    root.replaceChildren(...(state.grant ? grantView(state, state.grant) : sharedView(state)));
+  }
+  function grantView(state, g) {
+    const left = P.daysLeft(g.updatesUntil);
+    const ended = !P.isActive(g);
+    const msg = h('p', { class: 'mn-getmsg', role: 'status' });
+    const get = (kind, label) => {
+      const f = g.current && g.current.files[kind];
+      if (!f) return null;
+      const t = h('span', { class: 'mn-get-t', text: label });
+      const b = h('button', { type: 'button', class: 'mn-get', 'data-kind': kind }, t, h('span', { class: 'mn-get-n num', text: fmtBytes(f.size) }));
+      b.addEventListener('click', async () => {
+        if (b.disabled) return;
+        b.disabled = true; t.textContent = T.getting; msg.textContent = '';
+        const r = await P.link(g.session, kind);
+        b.disabled = false; t.textContent = label;
+        if (r.why === 'revoked') { dropGrant(); return; }
+        if (r.why === 'session') { askAgain(state); $('#personal').focus(); return; }
+        msg.textContent = r.url ? T.started : r.why === 'notReady' ? T.notReady : r.why === 'busy' ? T.codeTooMany : T.getFail;
+        msg.dataset.state = r.url ? '' : 'fail';
+        // 첨부로 오는 주소라 이 쪽은 그대로 남는다
+        if (r.url) { const a = h('a', { href: r.url, rel: 'noreferrer', hidden: true }); document.body.append(a); a.click(); a.remove(); }
+      });
+      return b;
+    };
+    const forget = h('button', { type: 'button', class: 'mn-textbtn mn-forget', text: T.forget });
+    let armed = 0;
+    forget.addEventListener('click', () => {
+      if (!armed) {
+        forget.textContent = T.forgetConfirm; forget.dataset.armed = '1'; live(T.forgetConfirm);
+        armed = setTimeout(() => { armed = 0; forget.textContent = T.forget; delete forget.dataset.armed; }, 5000);
+        return;
+      }
+      clearTimeout(armed);
+      // 공용 PC에서 쓰고 떠나는 사람을 위한 단추다. 책 코드로 연 기록도 함께 지워 첫 화면으로 돌아간다
+      forgetAll(); leave('forgotten');
+    });
+    const releases = g.releases.filter(r => r.changes.length);
+    return [
+      h('p', { class: 'mn-period num', text: ended ? fill(T.endedTitle, { end: endDay(g) }) : left > 1 ? fill(T.period, { end: endDay(g), n: left }) : left === 1 ? fill(T.periodOne, { end: endDay(g) }) : T.periodLast }),
+      state.again ? h('div', { class: 'mn-renew is-again' }, h('p', { class: 'mn-lead', role: 'status', text: T.personalAgain }), ...personalForm(state)) : null,
+      state.offline ? h('p', { class: 'mn-hint mn-offline', text: T.offline }) : null,
+      g.current
+        ? h('div', { class: 'mn-edition' },
+          h('h3', { text: fill(T.edition, { v: g.current.version, date: fmtDate(g.current.releasedOn) }) }),
+          h('div', { class: 'mn-getrow' }, get('pdf', T.getPdf), get('kit', T.getKit)), msg,
+          inApp ? h('p', { class: 'mn-hint', text: T.inapp }) : null)
+        : h('p', { class: 'mn-note', text: T.notReady }),
+      releases.length ? h('div', { class: 'mn-changes' }, h('h3', { class: 'mn-labk', text: T.changesTitle }),
+        h('ol', {}, releases.map(r => h('li', {}, h('p', { class: 'mn-changes-v num', text: fill(T.changesEdition, { v: r.version, date: fmtDate(r.releasedOn) }) }),
+          h('ul', {}, r.changes.map(c => h('li', { text: c }))))))) : null,
+      // 기간을 다시 산 독자: 새 코드가 맞을 때만 바꾼다(지금 코드를 먼저 지우지 않게)
+      ended && !state.again ? h('div', { class: 'mn-renew' }, h('p', { class: 'mn-lead', text: T.renewLead }), ...personalForm(state)) : null,
+      h('p', { class: 'mn-latestfoot' }, forget),
+    ].filter(Boolean);
+  }
+  /** 개인 코드를 넣는 칸과 오류 줄. 책 코드로 연 독자와 기간이 끝난 독자가 함께 쓴다. */
+  function personalForm(state) {
+    const err = h('p', { class: 'mn-err', id: 'personal-err', role: 'alert', text: state.revoked ? T.revoked : '' });
+    const input = h('input', { id: 'personal', type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '40', placeholder: 'SYNK-XXXX-XXXX', 'aria-describedby': 'personal-err' });
+    const btn = h('button', { type: 'submit', class: 'arr', text: T.personalGo });
+    const form = h('form', { class: 'mn-code', novalidate: true },
+      h('label', { for: 'personal', class: 'mn-plabel', text: T.personalLabel }), h('div', { class: 'mn-coderow' }, input, btn));
+    input.addEventListener('input', () => { err.textContent = ''; });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (btn.disabled) return;
+      const v = normalizeCode(input.value);
+      const p = codeProblem(v);
+      if (p) { err.textContent = p.kind === 'char' ? fill(T.codeBadChar, { ch: p.ch }) : fill(T.codeShort, { n: p.n }); input.focus(); return; }
+      if (!P.looksPersonal(v)) { err.textContent = (await checkCode(v).catch(() => null)) ? T.personalSameAsBook : T.codeWrong; input.focus(); return; }
+      btn.disabled = true; btn.textContent = T.opening; btn.classList.remove('arr');
+      const r = await P.open({ code: v });
+      btn.disabled = false; btn.textContent = T.personalGo; btn.classList.add('arr');
+      if (!r.grant) { err.textContent = whyText(r.why); input.focus(); return; }
+      // 끝난 코드를 다시 넣으면 화면이 그대로라 까닭을 알 수 없다. 지금 열린 것을 두고 한 줄로 알린다
+      if (state.grant && !state.again && !P.isActive(r.grant)) { err.textContent = T.personalEnded; input.focus(); return; }
+      const kept = rememberGrant(r.grant);
+      if (kept && moveLang(r.grant)) return;
+      state.revoked = false; state.note = kept ? '' : T.noStore;
+      setGrant(r.grant);
+      const el = $('#latest-title'); el.tabIndex = -1; el.focus({ preventScroll: true });
+    });
+    return [form, err];
+  }
+  function sharedView(state) {
+    return [h('p', { class: 'mn-lead', text: T.sharedLead }), ...personalForm(state), h('p', { class: 'mn-hint', text: T.personalHelp })];
+  }
+
+  /* 저장과 되돌림. 개인 코드 원문은 남기지 않는다(열람 표와 마지막으로 받은 기간만). */
+  let page = null;   // 열린 쪽의 상태와 다시 그리기
+  const savedGrant = () => P.readGrant(getStored(C.STORE.personal));
+  function rememberGrant(g) {
+    if (!store) return false;
+    try { store.setItem(C.STORE.personal, P.grantJSON(g, localDay())); return true; } catch (e) { return false; }
+  }
+  function forgetAll() { if (store) for (const k of [C.STORE.personal, C.STORE.reader]) try { store.removeItem(k); } catch (e) { /* 다음 열쇠로 */ } }
+  /** 첫 화면으로 돌아가며 한 줄을 남긴다(이 탭에서 한 번만 보인다). */
+  function leave(why) {
+    try { sessionStorage.setItem('synk.ai-manual.note', why); } catch (e) { /* 안내 없이 돌아간다 */ }
+    location.replace(location.pathname + location.search);
+  }
+  function takeNote() {
+    try { const v = sessionStorage.getItem('synk.ai-manual.note'); sessionStorage.removeItem('synk.ai-manual.note'); return v === 'revoked' ? T.revoked : v === 'forgotten' ? T.forgotten : ''; } catch (e) { return ''; }
+  }
+  /** 서버가 거둔 코드라고 답했을 때만 부른다. 책 코드로 연 기록이 있으면 그 상태로 남고, 없으면 첫 화면으로 간다. */
+  function dropGrant() {
+    if (store) try { store.removeItem(C.STORE.personal); } catch (e) { /* 아래에서 화면만 바꾼다 */ }
+    if (!savedHash()) { leave('revoked'); return; }
+    page.state.revoked = true;
+    setGrant(null);
+  }
+  /** 저장된 열람 확인 값이 더는 통하지 않는다. 열어 둔 것은 그대로 두고 코드를 다시 넣는 칸을 보인다(CA5). */
+  function askAgain(state) { state.again = true; state.offline = false; renderLatest(state); }
+  function setGrant(g) {
+    if (!page) return;
+    page.state.grant = g; page.state.offline = false; page.state.again = false;
+    page.repaint();
+  }
+  /** 다른 언어 판의 코드를 처음 넣었으면 그 언어 쪽으로 간다(저장했을 때만, 가서 다시 묻지 않게). */
+  function moveLang(g) {
+    if (g.lang === langOf()) return false;
+    location.replace(g.lang === 'en' ? 'en/' : '../?lang=ko');
+    return true;
+  }
+  /** 저장된 기간으로 먼저 열고 뒤에서 서버에 다시 묻는다. 닿지 못하면 마지막으로 받은 기간 그대로 둔다. */
+  async function refreshGrant() {
+    const before = page.state.grant;
+    const r = await P.open({ session: before.session });
+    if (page.state.grant !== before) return;   // 그 사이 다른 코드를 넣었다
+    if (r.why === 'revoked') { dropGrant(); return; }
+    if (r.why === 'session') { askAgain(page.state); return; }
+    if (!r.grant) { page.state.offline = true; renderLatest(page.state); return; }
+    rememberGrant(r.grant);
+    const same = JSON.stringify(r.grant) === JSON.stringify(before) && P.isActive(r.grant) === page.active;
+    if (!same) setGrant(r.grant);
   }
 
   /* ── 지난 주 ── */
@@ -784,6 +973,7 @@
     const shown = filterWeeks(past, q);
     $('#archive-count').textContent = fill(T.weeksCount, { n: shown.length });
     list.replaceChildren();
+    if (state.grant && !P.isActive(state.grant)) list.append(h('li', { class: 'mn-note mn-endedline', text: fill(T.endedWeeks, { end: endDay(state.grant) }) }));
     if (!past.length) { list.append(h('li', { class: 'mn-note', text: T.empty })); return; }
     if (!shown.length) { list.append(h('li', { class: 'mn-note', text: T.noMatch })); return; }
     for (const w of shown) {
@@ -1213,6 +1403,7 @@
   /* ── 주간 메일 ── */
   function renderMail() {
     const root = $('#mail-body');
+    if (!root) return;   // 영어 쪽에는 주간 메일 칸이 없다
     if (!C.MAIL.open) { root.replaceChildren(h('p', { class: 'mn-note', text: T.mailOff })); return; }
     const from = fromKey(location.search);
     const err = h('p', { class: 'mn-err', id: 'mail-err', role: 'alert' });
@@ -1260,23 +1451,35 @@
     const slides = $('#slides');
     document.body.classList.add('is-open');
     book.hidden = false;
-    $('#gate-note').hidden = true;
+    // 열리면 숨기는 구역(data-locked): 코드 안내, 사전예약 판의 흐린 책 · 구매자 입구 · 사전예약 안내
+    $$('[data-locked]').forEach(el => { el.hidden = true; });
+    settle();
+    const hall = $('.mn-m > img');
+    if (hall && hall.dataset.openAlt) hall.alt = hall.dataset.openAlt;
+    // 사전예약 판의 코드 칸은 강의장 화면 아래에 있다. 위 구역이 사라지며 자리가 밀리므로, 코드를 넣어 열었으면 이번 주가 뜬 맨 위로 간다.
+    const inStage = !!gate.closest('.mn-stage');
+    if (!inStage && opts && opts.focus) scrollTo(0, 0);
     // 저장된 코드로 바로 열 때는 문턱을 그리지 않는다. 코드를 넣어 열 때만 강의장 화면의 코드 칸이 0.24초 접힌다(들어왔음을 안다).
     const shown = new Promise(done => {
       const showSlides = () => { gate.hidden = true; slides.hidden = false; $('#slide-ctl').hidden = false; done(); };
-      if (still || !(opts && opts.focus)) showSlides();
+      if (still || !inStage || !(opts && opts.focus)) showSlides();
       else { gate.classList.add('is-leaving'); setTimeout(showSlides, 240); }
     });
-    const state = { weeks: [], season: null, stale: true, open: new Set(), slide: 0 };
+    const state = { weeks: [], all: [], season: null, stale: true, open: new Set(), slide: 0, grant: (opts && opts.grant) || null, note: (opts && opts.note) || '', offline: false, again: false, revoked: false };
     const fallbackWeek = FALLBACK && FALLBACK.week ? FALLBACK : null;
     let fetched = null;
     try {
       const r = await fetch(ASSETS.patch || 'data/patchnotes.json', { cache: 'no-cache' });
       if (r.ok) fetched = await r.json();
     } catch (e) { fetched = null; }
-    Object.assign(state, pickWeeks(fetched, fallbackWeek));
-    renderSlides(state);
-    renderWeek(state);
+    const picked = pickWeeks(fetched, fallbackWeek);
+    Object.assign(state, picked, { all: picked.weeks });
+    page = { state, active: false, repaint: () => {
+      page.active = P.isActive(state.grant);
+      state.weeks = P.weeksFor(state.all, state.grant);
+      renderSlides(state); renderWeek(state); renderArchive(state); renderLatest(state);
+    } };
+    page.repaint();
     $('#slide-ctl').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) goSlide(state, state.slide + Number(b.dataset.go)); });
     slides.addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) goSlide(state, Number(b.dataset.to)); });
     // 방향키: 강의장(위 검은 칸)에 초점이 있거나 아무 데도 없을 때만 넘긴다. 탭 · 입력 칸의 방향키는 건드리지 않는다.
@@ -1288,7 +1491,6 @@
       goSlide(state, state.slide + (e.key === 'ArrowRight' ? 1 : -1));
     });
     $('#archive-q').addEventListener('input', () => renderArchive(state));
-    renderArchive(state);
     renderSwitches();
     const checks = renderChecklist();
     renderMail();
@@ -1296,6 +1498,14 @@
 
     // 구역 주소로 가기: 구역은 제목, 요청문 칸은 그 이름, 점검표 탭은 그 탭에 초점을 둔다. 쪽 안의 순서 링크도 이 길로 온다(E12).
     let moves = 0;   // 사람이 옮긴 횟수(쪽 안 링크 · 주소 바뀜). 킷을 기다리는 사이에 옮겼는지 본다(C5)
+    // 부드럽게 내려가는 중에 킷이 그려지면 그 아래 구역은 밀린 만큼 덜 내려간다. 내려가는 중일 때만 새 자리로 다시 보낸다
+    // (독자가 손으로 굴리기 시작했으면 두고, scrollend가 없는 브라우저는 1.2초로 본다)
+    let gliding = null;
+    const landed = () => { gliding = null; };
+    for (const type of ['scrollend', 'wheel', 'touchstart']) addEventListener(type, landed, { passive: true });
+    let hands = 0;   // 독자가 손으로 움직인 횟수(바퀴 · 손가락 · 글쇠 · 누름)
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(type, () => { hands++; }, { passive: true });
+    kitReady.then(() => { if (gliding) gliding.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
     const go = (hash, user) => {
       if (user) moves++;
       const r = parseRoute(hash);
@@ -1305,24 +1515,25 @@
       if (r.list) { if (!checks || !checks.pick(r.list, false)) return false; focusEl = $(`#cl-${r.list}`); }
       if (!target) return false;
       target.scrollIntoView({ block: 'start', behavior: user && !still ? 'smooth' : 'auto' });
+      if (user && !still) { gliding = target; setTimeout(() => { if (gliding === target) landed(); }, 1200); }
       if (focusEl) { if (focusEl.tagName === 'H2') focusEl.tabIndex = -1; focusEl.focus({ preventScroll: true }); }
       if (user && location.hash !== hash) history.pushState(null, '', hash);
       return { target, focusEl };
     };
     // 주소로 바로 연 자리 지키기. 크롬은 주소의 구역을 스스로 한 번 더 처리하며 초점을 지우고, 늦게 온 글꼴과 접힌 코드 칸은 위쪽 높이를 바꿔 자리를 민다.
-    // 초점은 비어 있을 때만 돌려주고, 자리는 다 받은 뒤에도 그대로일 때만 다시 맞춘다(그 사이에 독자가 움직였으면 끌고 가지 않는다)
+    // 초점은 비어 있을 때만 돌려주고, 자리는 독자가 그대로 두었을 때만 다시 맞춘다. 손댄 적이 없으면 브라우저가 스스로 조금 옮긴 것이라 다시 맞춘다
     const keep = async ({ target, focusEl }) => {
-      const y = scrollY, n = moves;
+      const y = scrollY, n = moves, hand = hands;
       const painted = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       await painted();
       if (moves === n && focusEl && document.activeElement === document.body) focusEl.focus({ preventScroll: true });
       await Promise.all([shown, document.readyState === 'complete' || new Promise(r => addEventListener('load', r, { once: true }))]);
       if (document.fonts) await document.fonts.ready;
       await painted();
-      if (moves === n && Math.abs(scrollY - y) < 2) target.scrollIntoView({ block: 'start', behavior: 'auto' });
+      const near = hands === hand && Math.abs(target.getBoundingClientRect().top) < 160;
+      if (moves === n && (near || Math.abs(scrollY - y) < 2)) target.scrollIntoView({ block: 'start', behavior: 'auto' });
     };
     renderLab(go);
-    if (opts && opts.noStore) $('#week-body').prepend(h('p', { class: 'mn-note', role: 'status', text: T.noStore }));
     addEventListener('hashchange', () => { moves++; go(location.hash, false); });
     // 킷 아래 구역으로 가는 주소면 킷 파일이 그려진 뒤에 간다(그 뒤 높이가 바뀌어 자리가 밀리지 않게).
     // 기다리는 사이에 독자가 다른 곳으로 옮겼으면 처음 주소로 끌고 가지 않는다(C5)
@@ -1336,6 +1547,7 @@
       else if (opts && opts.focus) setTimeout(() => slides.focus({ preventScroll: true }), still ? 0 : 250);
     }
     watchToc();
+    if (state.grant && opts && opts.refresh) refreshGrant();
   }
 
   function gateMessage(msg) { const el = $('#code-err'); el.textContent = msg; }
@@ -1347,13 +1559,25 @@
       return false;
     }
     btn.disabled = true; btn.textContent = T.opening; btn.classList.remove('arr');
+    const ready = () => { btn.disabled = false; btn.textContent = T.open; btn.classList.add('arr'); };
+    if (P.looksPersonal(normalizeCode(raw))) {
+      const r = await P.open({ code: normalizeCode(raw) });
+      ready();
+      if (!r.grant) { gateMessage(whyText(r.why)); return false; }
+      const kept = rememberGrant(r.grant);
+      gateMessage('');
+      if (kept && moveLang(r.grant)) return true;
+      await unlock({ focus: true, grant: r.grant, note: kept ? '' : T.noStore });
+      return true;
+    }
     let hash = null;
-    try { hash = await checkCode(raw); } catch (e) { gateMessage(T.noCrypto); btn.disabled = false; btn.textContent = T.open; btn.classList.add('arr'); return false; }
-    btn.disabled = false; btn.textContent = T.open; btn.classList.add('arr');
+    try { hash = await checkCode(raw); } catch (e) { gateMessage(T.noCrypto); ready(); return false; }
+    ready();
     if (!hash) { if (!fromLink) gateMessage(T.codeWrong); return false; }
     const kept = remember(hash);
     gateMessage('');
-    await unlock({ focus: true, noStore: !kept });
+    const grant = savedGrant();
+    await unlock({ focus: true, note: kept ? '' : T.noStore, grant, refresh: !!grant });
     return true;
   }
 
@@ -1373,17 +1597,28 @@
     const form = $('#gate-form');
     form.addEventListener('submit', e => { e.preventDefault(); tryCode($('#code').value, false); });
     $('#code').addEventListener('input', () => gateMessage(''));
-    if (/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) $('#inapp').hidden = false;
+    if (inApp) $('#inapp').hidden = false;
     // 책의 QR · 링크: #k=코드. 읽고 나면 주소에서 지운다(서버로 가지 않는 조각이지만 화면 주소에 남기지 않는다).
     const linkCode = codeFromHash(location.hash);
+    // 이미 열린 탭에 코드가 든 링크를 붙여 넣으면 주소 조각만 바뀐다. 처음부터 다시 연다
+    addEventListener('hashchange', () => { if (codeFromHash(location.hash) !== null) location.reload(); });
     if (linkCode !== null) {
       history.replaceState(null, '', location.pathname + location.search);
       $('#code').value = linkCode;
-      tryCode(linkCode, false);
+      // 새 코드가 열리지 않아도 전에 연 기록이 있으면 그대로 열고, 까닭을 위에 보인다
+      tryCode(linkCode, false).then(ok => { if (!ok && !openSaved($('#code-err').textContent)) settle(); });
       return;
     }
-    if (savedHash()) unlock({ focus: false });
+    if (!openSaved('')) { gateMessage(takeNote()); settle(); }
   }
+  function openSaved(note) {
+    const grant = savedGrant();
+    if (!grant && !savedHash()) return false;
+    unlock({ focus: false, note, grant, refresh: !!grant });
+    return true;
+  }
+  /** 열리지 않았으면 쪽 머리의 짧은 글이 가려 둔 잠긴 화면을 보인다(.is-opening). */
+  function settle() { document.documentElement.classList.remove('is-opening'); }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
