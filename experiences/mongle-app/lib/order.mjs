@@ -2,8 +2,9 @@
 //
 // 손님이 놓은 낱말 조각의 차례를 주문으로 읽어, 카운터에 무엇이 몇 개 놓일지 낸다.
 // 정답과 견주지 않는다. 말이 되면 다른 것을 시켜도 그대로 나오고, 말이 되지 않으면 점원이 「네?」 하고 되묻는다.
-//   말 := 묶음 (그리고? 묶음)* 주세요
+//   말 := 묶음 ((그리고 | 하고)? 묶음)* 주세요
 //   묶음 := 이거 | (아이스 | 따뜻한)? 물건 (한 | 두 | 세 | 네  잔 | 개 · 하나 | 둘 | 셋 | 넷)?
+// 「그리고」는 따로 서고, 「하고」는 앞 묶음에 붙는다(「사과하고 배 주세요」).
 // 잔으로 센 빵과 케이크는 정말 잔에 담겨 나온다. 잔으로 세지 않는 것(버거, 빨대)을 잔으로 세면 말이 되지 않는다.
 
 // 주문에 쓰는 낱말 조각. 여기 없는 조각이 끼면 주문이 아니다
@@ -18,12 +19,19 @@ export const PARTS = Object.freeze({
   케이크: { k: 'item', id: 'cake' }, '딸기 케이크': { k: 'item', id: 'cake' }, '초코 케이크': { k: 'item', id: 'choco' }, '치즈 케이크': { k: 'item', id: 'cheese' },
   버거: { k: 'item', id: 'burger' }, 샌드위치: { k: 'item', id: 'sandwich' },
   빨대: { k: 'item', id: 'tube' }, 휴지: { k: 'item', id: 'napkin' }, 영수증: { k: 'item', id: 'slip' },
+  // 편의점 골목(Day 22부터)에서 사는 것
+  우산: { k: 'item', id: 'umbrella' }, 우유: { k: 'item', id: 'milk' }, 과자: { k: 'item', id: 'snack' }, 컵라면: { k: 'item', id: 'cupnoodle' }, 삼각김밥: { k: 'item', id: 'trigim' }, 라면: { k: 'item', id: 'ramen' },
+  계란: { k: 'item', id: 'eggs' }, 고기: { k: 'item', id: 'meat' }, 김치: { k: 'item', id: 'kimchi' }, 봉투: { k: 'item', id: 'pouch' },
+  사과: { k: 'item', id: 'apple' }, 배: { k: 'item', id: 'pear' }, 포도: { k: 'item', id: 'grapes' }, 수박: { k: 'item', id: 'melon' }, 귤: { k: 'item', id: 'tangerine' }, 바나나: { k: 'item', id: 'banana' },
+  공책: { k: 'item', id: 'notebook' }, 볼펜: { k: 'item', id: 'pen' }, 지우개: { k: 'item', id: 'eraser' }, 가위: { k: 'item', id: 'scissors' },
+  치약: { k: 'item', id: 'toothpaste' }, 칫솔: { k: 'item', id: 'toothbrush' }, 수건: { k: 'item', id: 'towel' }, 비누: { k: 'item', id: 'soap' }, 샴푸: { k: 'item', id: 'shampoo' },
+  '한국어 책': { k: 'item', id: 'textbook' }, 만화책: { k: 'item', id: 'comic' }, 사전: { k: 'item', id: 'dictionary' },
   한: { k: 'num', n: 1 }, 두: { k: 'num', n: 2 }, 세: { k: 'num', n: 3 }, 네: { k: 'num', n: 4 },
   하나: { k: 'count', n: 1 }, 둘: { k: 'count', n: 2 }, 셋: { k: 'count', n: 3 }, 넷: { k: 'count', n: 4 },
   잔: { k: 'unit', u: 'cup' }, 개: { k: 'unit', u: 'piece' },
   '한 잔': { k: 'count', n: 1, u: 'cup' }, '두 잔': { k: 'count', n: 2, u: 'cup' }, '세 잔': { k: 'count', n: 3, u: 'cup' }, '네 잔': { k: 'count', n: 4, u: 'cup' },
   '한 개': { k: 'count', n: 1, u: 'piece' }, '두 개': { k: 'count', n: 2, u: 'piece' }, '세 개': { k: 'count', n: 3, u: 'piece' }, '네 개': { k: 'count', n: 4, u: 'piece' },
-  그리고: { k: 'and' },
+  그리고: { k: 'and' }, 하고: { k: 'and', glue: true },
   주세요: { k: 'give' },
 });
 // 잔으로 세면 잔에 담기는 것
@@ -44,11 +52,15 @@ export function readOrder(tiles, { point = null } = {}) {
   const end = ps.length - 1;
   if (end === 0) return { why: 'thing' };
   while (i < end) {
-    if (ps[i].k === 'and') { if (i === 0 || i === end - 1) return { why: 'order' }; i += 1; } // 「그리고」는 두 묶음 사이에만 온다
+    if (ps[i].k === 'and') {
+      if (i === end - 1 && ps[i].glue && ps.slice(0, i).some((p) => p.glue)) break; // 「사과하고 배하고 주세요」처럼 이은 것마다 「하고」를 붙인 말은 받는다
+      if (i === 0 || i === end - 1) return { why: 'order' }; // 그 밖에 「그리고」와 「하고」는 두 묶음 사이에만 온다
+      i += 1;
+    }
     let temp = null;
     if (ps[i].k === 'temp') { temp = ps[i].v; i += 1; }
     const p = ps[i];
-    if (!p || (p.k !== 'item' && p.k !== 'this')) return { why: i < end && ['num', 'count', 'unit'].includes(p?.k) ? 'order' : 'thing' };
+    if (!p || (p.k !== 'item' && p.k !== 'this')) return { why: i < end && ['num', 'count', 'unit', 'and'].includes(p?.k) ? 'order' : 'thing' };
     i += 1;
     let n = 1, u = null;
     if (ps[i]?.k === 'num') { if (ps[i + 1]?.k !== 'unit') return { why: 'unit' }; n = ps[i].n; u = ps[i + 1].u; i += 2; } else if (ps[i]?.k === 'count') { n = ps[i].n; u = ps[i].u ?? null; i += 1; } else if (ps[i]?.k === 'unit') return { why: 'unit' };
@@ -68,13 +80,13 @@ export function merge(items) {
   for (const x of items) { const had = out.find((y) => y.ob === x.ob && y.of === x.of); if (had) had.n += x.n; else out.push({ ...x }); }
   return out;
 }
-// 소리로 이어 낼 토막: 묶음마다 끊고 「그리고」는 따로 둔다. 「주세요」는 마지막 묶음에 붙는다(「콜라 하나」 + 「버거 하나 주세요」, 「물」 + 「빵 주세요」)
+// 소리로 이어 낼 토막: 묶음마다 끊고 「그리고」는 따로 둔다. 「하고」는 앞 묶음에, 「주세요」는 마지막 묶음에 붙는다(「콜라 하나」 + 「버거 하나 주세요」, 「사과하고」 + 「배 주세요」)
 export function groupsOf(tiles) {
   const out = [];
   tiles.forEach((x, i) => {
     const p = PARTS[x], prev = PARTS[tiles[i - 1]];
-    const head = p?.k === 'and' || prev?.k === 'and' || p?.k === 'temp' || ((p?.k === 'item' || p?.k === 'this') && prev?.k !== 'temp');
-    if (!out.length || (head && p?.k !== 'give')) out.push([x]); else out.at(-1).push(x);
+    const head = (p?.k === 'and' && !p.glue) || prev?.k === 'and' || p?.k === 'temp' || ((p?.k === 'item' || p?.k === 'this') && prev?.k !== 'temp');
+    if (!out.length || (head && p?.k !== 'give') || (p?.k === 'give' && prev?.glue)) out.push([x]); else out.at(-1).push(x); // 「배하고 주세요」는 「배하고」와 「주세요」로 끊는다
   });
   return out;
 }

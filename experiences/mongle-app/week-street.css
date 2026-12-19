@@ -32,6 +32,10 @@
 .picks button:last-child{border-bottom:0}
 .picks button.no{opacity:.3}
 .in.tight .picks button{height:60px}
+/* 더 하기: 그날을 닫은 뒤 고르는 줄. 마친 줄은 간판처럼 불이 켜진다 */
+.picks.more{margin-top:18px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.picks.more button{height:58px;font-size:18px;font-weight:660;letter-spacing:-.015em;text-align:left}
+.picks.more .lit{color:var(--butter)}
 /* 듣고 내어 주는 물건 여섯 */
 .goods{display:grid;grid-template-columns:repeat(3,1fr);margin:0 -24px;border-top:1px solid var(--line)}
 .goods button{display:grid;place-items:center;height:80px;border-bottom:1px solid var(--line)}

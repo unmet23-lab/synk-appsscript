@@ -9,9 +9,9 @@ import { walkPicks } from './lib/picks.mjs';
 import { itemOf } from './lib/record.mjs';
 import { PARTS, groupsOf, readOrder, sameItems } from './lib/order.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { GLUE, OB, POSE, cardSay, joinTiles, meanOf, priceLine, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
+import { GLUE, KIN, OB, POSE, cardSay, endingSay, haveRights, isOrder, joinTiles, meanOf, priceLine, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
 import { PEOPLE, STAND_IN } from './street-3.mjs';
-import { PICS, WORDS, recallWords, signOf, wordsUpTo } from './week-days.mjs';
+import { PICS, WORDS, recallPool, recallWords, signOf, wordsUpTo } from './week-days.mjs';
 
 export const letters = (s) => [...s].filter(isSyllable).join('');
 // 엔진의 이름 칸은 120자까지다(Atlas 이름 꼴). 넘는 긴 말은 빈칸과 문장부호를 빼고 적고, 그래도 넘으면 앞부분에 짧은 표를 붙인다
@@ -23,7 +23,8 @@ const mark = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ 
 // 값은 그 뜻의 단위다. 비어 있으면 엔진이 문항 자체를 단위로 쓴다(family:).
 //   개: 첫 주의 개(동물)는 지도의 「동물 개」(ko.word.w0041)다. 거리의 세는 말 「개」(한 개, 두 개)는 세는 말 단위(w2001, street-days.mjs WORD_ID)를 쓴다.
 //   한국어: 뜻은 같고 영어 뜻풀이만 다르다(첫 주 Korean, 거리 Korean language). 한 열쇠에 뜻풀이가 둘 들지 않게 가르고 단위는 같은 낱말이다.
-export const FIRST_SENSE = Object.freeze({ 개: Object.freeze(['ko.word.w0041']), 한국어: Object.freeze(['ko.word.w0678']) });
+//   배: 첫 주의 배(타는 것)는 지도의 낱말 w0338이다. Day 24의 과일 배는 지도에 낱말이 없어 단위를 비워 둔다.
+export const FIRST_SENSE = Object.freeze({ 개: Object.freeze(['ko.word.w0041']), 한국어: Object.freeze(['ko.word.w0678']), 배: Object.freeze(['ko.word.w0338']) });
 const senseUnits = (text, sense) => (sense === '1' && Object.hasOwn(FIRST_SENSE, text) ? [...FIRST_SENSE[text]] : []);
 // sense: 뜻 표시(없으면 null). 열쇠에만 붙고 글과 난도는 그대로다. 표시가 있으면 단위는 그 뜻의 것(senseUnits)이다
 export function itemFor(kind, text, format, sense = null) {
@@ -76,8 +77,27 @@ export function streetSteps(K) {
   const named = (x) => String(x).replace('@이에요', () => myName() + tailOf(myName())).replace('@', () => myName());
   const shownTile = (x) => (x === '@' ? myName() : x);
   const MINE = '저는 ○○이에요';
-  // 이에요와 예요를 바꿔 본다: 꼬리만 틀린 말이면 그 규칙을 다시 보여 준다
-  const swapTail = (x) => (/이에요$/.test(x) ? x.replace(/이에요$/, '예요') : /예요$/.test(x) ? x.replace(/예요$/, '이에요') : x);
+  // 받침을 보고 고르는 꼬리 세 짝. 꼬리만 틀린 말이면 처음 틀린 꼬리의 규칙을 다시 보여 준다(없으면 null)
+  const TAILS = [['이에요', '예요', 'tail'], ['을', '를', 'tailObject'], ['과', '와', 'tailAnd']], tailIn = (x) => TAILS.find((p) => p.indexOf(x) === 0 || p.indexOf(x) === 1);
+  const tailSlip = (got, list, tiles) => {
+    for (const right of list) {
+      const want = cutBy(right, tiles);
+      if (want?.length !== got.length || !want.every((x, i) => x === got[i] || (tailIn(x) && tailIn(x) === tailIn(got[i])))) continue;
+      const at = want.findIndex((x, i) => x !== got[i]);
+      if (at >= 0) return T()[tailIn(want[at])[2]];
+    }
+    return null;
+  };
+  // 빼고 말해도 통하는 조각: 을과 를, 과와 와, 하고. 맞는 말에서 이것만 빠졌으면(「우유 사요」) 틀렸다고 적지 않고, 빠진 것을 붙여 한 번 더 말하게 한다(아니면 null)
+  const LINKS = { 하고: 'withAnd', 을: 'withObject', 를: 'withObject', 과: 'withJoin', 와: 'withJoin' };
+  const linkLost = (got, list, tiles) => {
+    for (const right of list) {
+      const want = cutBy(right, tiles) ?? [], lost = []; let i = 0;
+      const same = want.every((x) => { if (got[i] === x) { i += 1; return true; } if (LINKS[x]) lost.push(x); return Boolean(LINKS[x]); });
+      if (same && lost.length && i === got.length) return T()[LINKS[lost[0]]];
+    }
+    return null;
+  };
   // 틀리게 지은 말은 통째로 부르지 않고 놓은 조각을 차례로 읽는다(조각마다 소리가 있다). 이름 조각은 건너뛴다
   const readTiles = async (got) => { for (const x of got) { if (x === '@') continue; if ((await sayWord(x)) === null) return; } };
   const jolt = (b) => { if (b && !calm()) b.animate([{ translate: '0 0' }, { translate: '-6px 0' }, { translate: '5px 0' }, { translate: '0 0' }], { duration: 240 }); };
@@ -92,9 +112,12 @@ export function streetSteps(K) {
 
   /* ── 무대: 벽의 판, 진열장, 카운터 위 ── */
   const bare = () => { const b = shot.board; b.replaceChildren(); b.removeAttribute('role'); b.tabIndex = -1; b.removeAttribute('aria-label'); b.onclick = null; shot.word = null; return b; };
+  // 줄이 바뀌어도 갈라지지 않는 말
+  const KEEP = ['할인 카드', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
+  const wordsOf = (text) => KEEP.reduce((s, k) => s.replaceAll(k, k.replaceAll(' ', '\u00a0')), text).split(' ').map((w) => w.replaceAll('\u00a0', ' '));
   // 판에 말을 적는다. 길면 두세 줄로 나누고, 판에 가득 차는 크기를 고른다. units를 주면 그 덩이(「초코 케이크」 같은 조각) 안에서는 줄을 바꾸지 않는다
   function lines(text, { color = inkOn(), max = 66, fill = .88, tall = .8, units = null } = {}) {
-    const a = aimOf(shot.name, shot.opt), [, , w, h] = PICS[shot.name].box, BW = (a.W * w) / 100, BH = (a.Hp * h) / 100, ws = units ?? text.split(' ');
+    const a = aimOf(shot.name, shot.opt), [, , w, h] = PICS[shot.name].box, BW = (a.W * w) / 100, BH = (a.Hp * h) / 100, ws = units ?? wordsOf(text);
     let best = null;
     const cut = (from, left, acc) => {
       if (left === 1) {
@@ -119,10 +142,14 @@ export function streetSteps(K) {
     const a = aimOf(shot.name, shot.opt), d = K.dim(), seen = (((d.desk ? a.ph : d.H - (shot.opt.sh ?? 356)) - a.y) / a.Hp) * 100;
     return Math.min(PICS[shot.name].base ?? 78, seen - (d.desk ? 4.5 : 2.6));
   };
-  // 물건 한 겹. 자리는 그림의 %라서 카메라가 움직이거나 넓은 화면에서 커져도 함께 간다
+  // 화면에 보이는 사진의 왼쪽 끝과 오른쪽 끝(그림 너비의 %). 세로로 긴 화면에서는 사진이 커져 양옆이 잘린다
+  const seenX = () => { const a = aimOf(shot.name, shot.opt); return [(-a.x / a.W) * 100, ((K.dim().pw - a.x) / a.W) * 100]; };
+  const MATE = 12.4 * 1.5, mateLeft = () => Math.min(88.5 - MATE / 2, seenX()[1] - MATE - .6); // 몽글의 너비와 왼쪽 끝. 잘린 쪽에 서지 않는다
+  // 물건 한 겹. 자리는 그림의 %라서 카메라가 움직이거나 넓은 화면에서 커져도 함께 간다. base는 서는 높이(%)이고, 물건마다 다르면 배열로 준다
   function things(list, { at = null, base = null, tall = 1, wide = null, gap = 2.2, drop = true, mark = 'got' } = {}) {
-    const foot = base ?? footOf(), all = list.flatMap(([ob, n = 1]) => Array.from({ length: n }, () => ob));
-    const mate_ = shot.cam.querySelector('.mate'), mid = mate_ ? 41 : 50, room = wide ?? (mate_ ? 70 : 90);
+    const foots = [base ?? footOf()].flat(), all = list.flatMap(([ob, n = 1]) => Array.from({ length: n }, () => ob));
+    const mate_ = shot.cam.querySelector('.mate'), [left, right] = seenX();
+    const lo = Math.max(mate_ ? 6 : 5, left + 1.5), hi = Math.min(mate_ ? 76 : 95, (mate_ ? mateLeft() : right) - 1.5), mid = (lo + hi) / 2, room = wide ?? hi - lo;
     const high = (ob) => OB[ob].h * tall, broad = (ob) => high(ob) * 1.5 * OB[ob].r;
     const two = all.length > 3 && !at, front = two ? all.slice(0, Math.ceil(all.length / 2)) : all, back = two ? all.slice(front.length) : [];
     const span = (xs) => xs.reduce((s, ob) => s + broad(ob), 0) + gap * Math.max(0, xs.length - 1);
@@ -133,7 +160,7 @@ export function streetSteps(K) {
       xs.forEach((ob, i) => {
         const w = broad(ob) * k * size, im = document.createElement('img');
         im.className = `ob ${mark}`; im.alt = ''; im.src = `assets/img/ob-${ob}.webp`; im.dataset.ob = ob;
-        Object.assign(im.style, { left: `${at ? at[i] - w / 2 : x}%`, bottom: `${100 - foot + lift}%`, width: `${w}%` });
+        Object.assign(im.style, { left: `${at ? at[i] - w / 2 : x}%`, bottom: `${100 - (foots[i] ?? foots[0]) + lift}%`, width: `${w}%` });
         x += w + gap * k * size;
         shot.cam.appendChild(im); out.push(im);
         if (drop && !calm()) im.animate([{ opacity: 0, transform: 'translateY(-16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: out.length * 60, easing: 'cubic-bezier(.3,.9,.4,1)', fill: 'backwards' });
@@ -150,14 +177,15 @@ export function streetSteps(K) {
     had.forEach((x) => { dead(x, 'picked', 'faded'); });
     if (had.map((x) => x.dataset.ob).join() === list.join()) return had;
     clear('onshelf');
-    return things(list.map((x) => [x, 1]), { at: list.map((_, i) => P.spots?.[i] ?? 50 + (i - (n - 1) / 2) * (n > 3 ? 22 : 27)), base: P.shelf, tall: P.small ?? .62, drop: false, mark: 'onshelf' });
+    const spot = (i) => [P.spots?.[i] ?? 50 + (i - (n - 1) / 2) * (n > 3 ? 22 : 27)].flat(); // [가운데, 바닥 높이?]
+    return things(list.map((x) => [x, 1]), { at: list.map((_, i) => spot(i)[0]), base: list.map((_, i) => spot(i)[1] ?? P.shelf), tall: P.small ?? .62, drop: false, mark: 'onshelf' });
   }
   // 몽글: 카운터 끝에 서서 함께 기다린다. 말이 통하면 깡충 뛰고, 점원이 되물으면 갸웃한다
   // 자세 그림을 처음 설 때 모두 받아 둔다. 받는 중에 자세가 바뀌거나 사진이 바뀌어도 받던 그림이 끊기지 않는다
   const warm = [];
   const mate = {
     stand() { if (!warm.length) Object.values(POSE).forEach((x) => { const im = new Image(); im.src = `assets/img/ob-${x}.webp`; warm.push(im); }); if (shot.cam.querySelector('.mate')) { mate.pose('look'); return; } const m = document.createElement('img'); m.className = 'mate'; m.alt = ''; shot.cam.appendChild(m); mate.pose('look'); mate.fit(); },
-    fit() { const m = shot.cam?.querySelector('.mate'); if (!m) return; const w = 12.4 * 1.5; Object.assign(m.style, { width: `${w}%`, left: `${88.5 - w / 2}%`, bottom: `${100 - footOf()}%` }); },
+    fit() { const m = shot.cam?.querySelector('.mate'); if (!m) return; Object.assign(m.style, { width: `${MATE}%`, left: `${mateLeft()}%`, bottom: `${100 - footOf()}%` }); },
     pose(name) { const m = shot.cam?.querySelector('.mate'); if (m && m.dataset.pose !== name) { m.dataset.pose = name; m.src = `assets/img/ob-${POSE[name]}.webp`; } },
     hop() { const m = shot.cam?.querySelector('.mate'); if (!m) return; mate.pose('hop'); if (!calm()) m.animate([{ transform: 'none' }, { transform: 'scale(1.06,.9)', offset: .16 }, { transform: 'translateY(-22%) scale(.96,1.06)', offset: .5 }, { transform: 'scale(1.05,.93)', offset: .84 }, { transform: 'none' }], { duration: 460, easing: 'ease-out' }); later(() => mate.pose('look'), 1100); },
     puzzled() { mate.pose('puzzled'); later(() => mate.pose('look'), 2000); },
@@ -176,12 +204,12 @@ export function streetSteps(K) {
 
   /* ── 아래 판의 조각들 ── */
   // 물건 그림 여럿. 다 합친 너비가 wide를 넘으면 함께 줄인다(네 칸의 한 칸, 안내 글 옆)
-  const pics = (list, h = 52, wide = 999) => {
+  const pics = (list, h = 52, wide = 999, snug = false) => {
     const all = list.flatMap(([ob, n = 1]) => Array.from({ length: n }, () => ob)), hOf = (ob) => Math.min(1, OB[ob].h / 22 + .16) * h;
     const k = Math.min(1, (wide - 5 * Math.max(0, all.length - 1)) / all.reduce((s, ob) => s + hOf(ob) * OB[ob].r, 0));
-    return `<span class="pics" style="height:${Math.round(h * k)}px">${all.map((ob) => `<img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round(hOf(ob) * k)}px">`).join('')}</span>`;
+    return `<span class="pics" style="height:${Math.round((snug ? Math.max(...all.map(hOf)) : h) * k)}px">${all.map((ob) => `<img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round(hOf(ob) * k)}px;width:${Math.round(hOf(ob) * k * OB[ob].r)}px">`).join('')}</span>`; // 너비도 적는다: 그림이 늦게 실려도 안내 글의 줄이 다시 나뉘지 않는다
   };
-  const head = (text, goal, size = 24) => `<div class="row want"><p class="say" style="font-size:${size}px">${nl(text)}</p>${goal?.length ? pics(goal, 52, 150) : ''}</div>`;
+  const head = (text, goal, size = 24) => `<div class="row want"><p class="say" style="font-size:${size}px">${nl(text)}</p>${goal?.length ? pics(goal, 52, 150, true) : ''}</div>`;
   const plate = (text, w, h, px) => tile(text, w, h, { px });
   const plateW = (text, px, pad) => Math.round(widthOf(text, px) + pad);
   // 조각이 두 줄 안에 들어가는 가장 큰 크기
@@ -328,6 +356,7 @@ export function streetSteps(K) {
   async function talk({ pic, who, shelf = null, prices = null, turns }, ctx) {
     const onshelf = counter(pic, { shelf });
     if (prices && PICS[pic].cards) priceCards(prices, PICS[pic]); // 값표가 붙은 진열장: 값을 보고 말한다
+    if (turns[0].s || turns[0].put) panel('', talkSh()); // 점원의 말이나 놓이는 물건으로 시작하면 앞 걸음의 판을 비운다
     const S = { who, point: null, shelf: onshelf };
     // 낸 소리의 결과(끝까지 남 true, 나지 않음 false, 끊김 null)를 판의 글과 함께 S.said에 남긴다. 그 말을 듣고 답하는 걸음이 heardBy로 쓴다
     const staff = (text) => { const w = lines(text), p = sayAs(S.who, text); S.said = { text, p }; return p.then(() => w); };
@@ -345,6 +374,7 @@ export function streetSteps(K) {
       else if (turn.pick) await choose(S, turn);
       else if (turn.price) await howMuch(S, turn);
       else if (turn.who) S.who = turn.who; // 다음 손님이 온다
+      else if (turn.pic) { counter(turn.pic); S.shelf = null; await sleep(420); } // 장면이 바뀐다(비가 그친 창밖)
     }
     mate.hop(); play('achieve'); await sleep(620);
   }
@@ -408,13 +438,14 @@ export function streetSteps(K) {
     const { free = false, tiles, text } = turn, goal = turn.goal === 'point' ? [[S.point, 1]] : turn.goal ?? null;
     const say_ = typeof turn.order === 'string' ? turn.order : null, want = say_ ? cutBy(say_, tiles) : null;
     const q = say_ ? ask('line', say_, 'cup-compose') : null;
-    let misses = 0;
+    let misses = 0, loose = 0; // loose: 틀리지는 않았지만 「하고」를 빼고 말한 횟수
     const wrong = (said) => { misses += 1; q?.answer({ correct: false, selected: said, right: say_ }); }; // 다시 지은 답도 모두 싣는다
     const seq = await build({
       text: L2(text) || (free ? T().orderFree : T().order), goal: free || turn.hide ? null : goal, tiles, want, // hide: 그림 대신 친구들의 글을 읽고 짓는다
       judge: async (got, n) => {
-        const said = got.join(' '), r = readOrder(got, { point: S.point });
-        await (r.why ? readTiles(got) : sayOrder(got, r.items, [say_])); // 읽을 수 없는 말은 통째 소리가 없으니 조각을 읽는다
+        // also: 물건 이름을 빼도 통하는 말(「하나 주세요」). 바란 물건이 그대로 나온다
+        const said = joinTiles(got), other = turn.also?.includes(said), r = other ? { items: goal.map(([ob, k = 1]) => ({ ob, n: k, odd: false })) } : readOrder(got, { point: S.point });
+        await (r.why ? readTiles(got) : other ? sayMine(said) : sayOrder(got, r.items, [say_])); // 읽을 수 없는 말은 통째 소리가 없으니 조각을 읽는다
         if (r.why) {
           wrong(said); await huh(S); setHead(n, T().why[r.why]);
           if (misses >= 2) q?.help('hint');
@@ -423,6 +454,8 @@ export function streetSteps(K) {
         const good = free ? !turn.fits || turn.fits(r.items) : sameItems(r.items, goal.map(([ob, k = 1]) => ({ ob, n: k })));
         clear(); things(r.items.map((x) => [x.ob, x.n])); S.shelf?.forEach((x) => x.classList.toggle('taken', x.dataset.ob === S.point && r.items.some((y) => y.ob === S.point)));
         const w = lines('네!'); S.said = { text: '네!', p: sayAs(S.who, '네!') }; play('earn'); // 판에 남는 「네!」를 듣고 고르는 걸음이 센다(Day 9, 11)
+        // 「하고」를 익히는 주문을 「사과 포도 주세요」라고 해도 물건은 나온다. 틀린 말이 아니니 틀렸다고 적지 않고, 하고로 이어 한 번 더 말해 보게 한다
+        if (good && want?.includes('하고') && !got.includes('하고')) { w.lit(); await sleep(700); setHead(n, T().withAnd); loose += 1; if (loose >= 2) q?.help('hint'); return { hint: loose >= 2 }; }
         if (good) { w.lit(); mate.hop(); q?.answer({ correct: true, selected: said, right: say_ }); await sleep(1250); return true; }
         wrong(said); mate.puzzled();
         setHead(n, free ? L2(turn.miss) || T().notThat : r.items.some((x) => x.odd) ? T().inCup : T().notThat);
@@ -444,16 +477,18 @@ export function streetSteps(K) {
     const { list, right, secret } = choicesOf(turn), want = cutBy(right, turn.tiles), q = ask('line', secret ?? turn.build, 'cup-compose');
     if (turn.hidden) K.warm(list.map((x) => `hana:${x}`));
     const note = (said, good) => (secret ? (good ? secret : 'other') : said);
-    let misses = 0;
+    let misses = 0, loose = 0;
     await build({
       text: L2(turn.text), goal: turn.goal, tiles: turn.tiles, want, label: turn.label ? L2(turn.label) : null,
       judge: async (got, n) => {
         const said = joinTiles(got), good = list.includes(said);
         if (good) { if (!turn.mine) await sayMine(said); q.answer({ correct: true, selected: note(said, true), right: secret ?? turn.build }); mate.hop(); return true; }
         await readTiles(got);
+        const soft = linkLost(got, list, turn.tiles);
+        if (soft) { setHead(n, soft); loose += 1; if (loose >= 2) q.help('hint'); return { hint: loose >= 2 }; }
         misses += 1; q.answer({ correct: false, selected: note(said, false), right: secret ?? turn.build });
         if (S.who) await huh(S);
-        setHead(n, list.includes(swapTail(said)) ? T().tail : T().tryAgain);
+        setHead(n, tailSlip(got, list, turn.tiles) ?? T().tryAgain);
         if (misses >= 2) q.help('hint');
         return { hint: misses >= 2 };
       },
@@ -487,7 +522,8 @@ export function streetSteps(K) {
       clear(); bare();
       await until((ok) => {
         const n = panel(`<div class="row" style="min-height:52px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(text) || T().serve)}</p></div><div class="goods push">${shelf.map((ob, k) => `<button data-i="${k}" aria-label="${esc(L2(OB[ob].name))}"><img src="assets/img/ob-${ob}.webp" alt="" style="height:${Math.round(Math.min(1, OB[ob].h / 22 + .16) * (tight() ? 54 : 62))}px"></button>`).join('')}</div>${goButton(esc(T().serveGo), 'data-go disabled', 'say-go')}`, talkSh());
-        const hear = () => sayAs(who, said).then((r) => { if (r !== null) q.heard(r); });
+        let closed = false; // 다 내준 뒤에는 늦게 걸린 소리와 귀 단추가 손님의 말을 다시 틀지 않는다
+        const hear = async () => { if (closed) return; const r = await sayAs(who, said); if (r !== null) q.heard(r); };
         $('[data-ear]', n).onclick = hear; shot.board.onclick = hear; later(hear, i ? 260 : 480);
         const out = []; let misses = 0, lock = false;
         const go = $('[data-go]', n);
@@ -502,7 +538,7 @@ export function streetSteps(K) {
           if (lock || !out.length) return;
           lock = true; go.disabled = true;
           const good = sameItems(out.map(([ob, k]) => ({ ob, n: k })), want.map(([ob, k = 1]) => ({ ob, n: k })));
-          if (good) { q.answer({ correct: true, selected: said, right: said }); lines(said).lit(); play('earn'); mate.hop(); sayAs(who, said); await sleep(1350); ok(); return; }
+          if (good) { closed = true; q.answer({ correct: true, selected: said, right: said }); lines(said).lit(); play('earn'); mate.hop(); sayAs(who, said); await sleep(1350); ok(); return; }
           misses += 1; q.answer({ correct: false, selected: 'other', right: said }); // 다시 담은 답도 싣는다. 담은 물건은 넘기지 않는다
           mate.puzzled(); jolt($('.goods', n)); out.length = 0; show();
           if (misses >= 2) { lines(said); q.help('hint'); } // 두 번 어긋나면 글로도 보여 준다
@@ -511,6 +547,39 @@ export function streetSteps(K) {
         if (!i) showHand($('[data-ear]', n), 'hand:serve', 2600);
       });
     }
+  }
+
+  /* ── 손님이 묻는다: 진열장과 내 앞을 보고 있는지, 어디 있는지 답한다 ── */
+  // shelf는 저쪽 진열장, near는 내 앞 계산대에 놓인 물건이다. rounds: [누가, 묻는 말, 찾는 물건]. 맞는 답은 자료에 적지 않고 그림이 정한다(street-days.mjs haveRights).
+  // 있다고 답하면 손님이 그 물건을 가져가 자리가 빈다. 다음 손님이 같은 물건을 찾으면 이번에는 없다
+  async function have({ pic, shelf, near = [], answers, rounds, text }) {
+    const far = counter(pic, { shelf }), here = near.length ? things(near.map((x) => [x, 1]), { drop: false, mark: 'near' }) : [], all = [...far, ...here], rights = haveRights({ shelf, near, answers, rounds });
+    all.forEach((x) => x.classList.remove('taken'));
+    const point = (ob) => all.forEach((x) => { x.classList.toggle('picked', x.dataset.ob === ob); x.classList.toggle('faded', Boolean(ob) && x.dataset.ob !== ob); });
+    const two = answers.length === 2, long = Math.max(...answers.map((x) => widthOf(x, 1000) / 1000)); // 둘이면 나란히, 셋이면 한 줄씩
+    for (const [i, [who, said, ob]] of rounds.entries()) {
+      const q = ask('said', said, 'single-choice'), right = rights[i], there = right === answers.at(-1) ? null : all.find((x) => x.dataset.ob === ob);
+      bare(); point(null);
+      await until((ok) => {
+        const n = panel(`<div class="row" style="min-height:54px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(text))}</p></div><div class="${two ? 'duo push big' : 'picks push'}">${answers.map((w) => `<button data-w="${esc(w)}" aria-label="${esc(w)}">${two ? '<span data-ink></span>' : ''}</button>`).join('')}</div>`, talkSh());
+        const px = two ? Math.min(46, 142 / long) : Math.min(tight() ? 28 : 31, 318 / long), btns = [...n.querySelectorAll('[data-w]')];
+        const face = (b, color) => (two ? $('[data-ink]', b) : b).replaceChildren(ink(b.dataset.w, px, color, { k: .35 }));
+        let lock = false;
+        const hear = async () => { if (lock) return; const r = await sayAs(who, said); if (r !== null) q.heard(r); }; // 맞힌 뒤에는 묻는 말을 다시 틀지 않는다
+        $('[data-ear]', n).onclick = hear; shot.board.onclick = hear; later(hear, i ? 320 : 480);
+        btns.forEach((b) => { face(b, COLOR.cream); b.onclick = async () => {
+          if (lock) return;
+          const w = b.dataset.w, good = w === right;
+          q.answer({ correct: good, selected: w, right }); // 다시 고른 답도 싣는다
+          if (!good) { b.classList.add('no'); jolt(b); mate.puzzled(); lines(said); q.help('hint'); hear(); return; } // 어긋나면 묻는 말을 글로도 보여 주고 다시 들려준다
+          lock = true; shot.board.onclick = null;
+          btns.forEach((x) => { x.disabled = true; x.classList.toggle('no', x !== b); }); face(b, COLOR.butter);
+          lines(said).lit(); point(there ? ob : null); play('earn'); mate.hop();
+          await sayMine(w); there?.classList.add('taken'); await sleep(560); ok();
+        }; });
+      });
+    }
+    point(null); clear('near');
   }
 
   /* ── 값: 카드의 숫자를 읽고, 듣고, 묻는다 ── */
@@ -543,17 +612,17 @@ export function streetSteps(K) {
       pickOne(n, q, { right: list.indexOf(price), idOf: (k) => String(list[k]), miss: hear, win: () => play('earn') }, (v) => { if (shot.board.onclick === hear) shot.board.onclick = null; ok(v); });
     });
   }
-  async function cards({ pic, shelf, cards: list, rounds = 4, done = null }) {
+  async function cards({ pic, shelf, cards: list, rounds = 4, done = null, text: intro = null }) {
     const P = PICS[pic];
     counter(pic, { shelf });
     const made = priceCards(list, P);
     await until((ok) => {
-      const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(T().readPrice)}</p><div class="cols n${list.length}">${list.map((x) => `<p><span>${won(x)}</span><b></b></p>`).join('')}</div>${goButton(esc(t().next), 'data-go disabled', 'push')}`, talkSh());
+      const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(L2(intro) || T().readPrice)}</p><div class="cols n${list.length}">${list.map((x) => `<p><span>${won(x)}</span><b></b></p>`).join('')}</div>${goButton(esc(t().next), 'data-go disabled', 'push')}`, talkSh());
       const seen = new Set();
       made.forEach((b, i) => { b.disabled = false; b.onclick = () => {
         const text = sayPrice(list[i]); lines(text).lit(); sayMine(text);
         seen.add(i); made.forEach((x, k) => x.show(x.n, seen.has(k) ? RED : COLOR.brown));
-        const at = n.querySelectorAll('.cols b')[i]; at.replaceChildren(ink(text.split(' ')[0], 30, COLOR.cream, { k: .3, pad: 2 }));
+        const at = n.querySelectorAll('.cols b')[i]; const num = text.replace(/ 원$/, ''); at.replaceChildren(ink(num, Math.min(30, (342 / list.length - 8) / (widthOf(num, 1000) / 1000)), COLOR.cream, { k: .3, pad: 2 })); // 「육천팔백」처럼 긴 값은 칸 너비에 맞춘다
         if (seen.size === list.length) $('[data-go]', n).disabled = false;
       }; });
       $('[data-go]', n).onclick = ok;
@@ -713,11 +782,14 @@ export function streetSteps(K) {
 
   /* ── 메뉴판, 안내문, 영수증: 줄을 읽고 찾는다 ── */
   // rows: [왼쪽, 오른쪽?, { big }?]. 줄마다 그림의 자리(slots)가 있으면 거기, 없으면 고르게 나눈다
-  function page(pic, rows, { tap: live = false } = {}) {
+  // low: 아래 판이 높은 걸음을 낮은 화면에서 볼 때, 줄들을 아래 판에 가려지지 않는 만큼 안에 모은다(판을 먼저 세우고 부른다). 줄 자리가 사진에 박힌 판(slots)은 마지막 줄이 보이게 사진을 올린다
+  function page(pic, rows, { tap: live = false, low = false } = {}) {
     const P = PICS[pic], a = aimOf(pic, shot.opt), b = bare(), W = (a.W * P.box[2]) / 100, H = (a.Hp * P.box[3]) / 100, dark = P.tone === 'dark', unit = (s) => widthOf(s, 1000) / 1000, u = a.W / 390;
     const weigh = rows.map((r) => r[2]?.big ?? 1), sum = weigh.reduce((x, y) => x + y, 0), pad = P.pad ?? 5;
+    const edge = K.dim().H - (shot.opt.sh ?? 356) + 4, foot = low ? Math.min(100 - pad, ((edge - a.y - (a.Hp * P.box[1]) / 100) / H) * 100) : 100 - pad;
+    if (low && P.slots) { const [s, h] = P.slots[rows.length - 1], yc = edge - H * ((s + h) / 100 - .5) - K.dim().st; if (yc < (shot.opt.yc ?? 190)) { shot.opt = { ...shot.opt, yc }; K.aim(); } }
     let y = pad;
-    const spots = rows.map((_, i) => { if (P.slots) return P.slots[i]; const h = ((100 - pad * 2) * weigh[i]) / sum, out = [y, h]; y += h; return out; });
+    const spots = rows.map((_, i) => { if (P.slots) return P.slots[i]; const h = ((foot - pad) * weigh[i]) / sum, out = [y, h]; y += h; return out; });
     const base = dark ? COLOR.cream : COLOR.brown, each = rows.map(([l, r = '', o = {}], i) => Math.min(((H * spots[i][1]) / 100) * .6, (W - 30 * u) / (unit(l) + (r ? unit(r) + .5 : 0)), (o.max ?? 44) * u * (o.big ?? 1)));
     const px = Math.min(...each.filter((_, i) => !(rows[i][2]?.big > 1)));
     return rows.map(([l, r = '', o = {}], i) => {
@@ -726,10 +798,10 @@ export function streetSteps(K) {
       Object.assign(x.style, { top: `${spots[i][0]}%`, height: `${spots[i][1]}%`, padding: `0 ${15 * u}px` });
       const draw = (c) => x.replaceChildren(ink(l, p, c, { pad: 3, k: .4 }), ...(r ? [ink(r, p, c, { pad: 3, k: .3 })] : []));
       draw(o.color ?? base); b.appendChild(x);
-      return { x, l, r, draw, lit: () => { draw(dark ? COLOR.butter : RED); if (dark) x.classList.add('lit'); } };
+      return { x, l, r, draw, lit: () => { draw(COLOR[o.lit] ?? (dark ? COLOR.butter : RED)); if (dark) x.classList.add('lit'); } }; // 붉은 띠 위의 줄은 자료가 색을 정한다(lit)
     });
   }
-  const sheetPic = (pic, sh) => { tone(false); scene(pic, { bw: PICS[pic].bw ?? 340, yc: PICS[pic].yc ?? 250, sh, dim: false }); shot.cam.querySelectorAll('.pcard').forEach((x) => x.remove()); };
+  const sheetPic = (pic, sh, low = false) => { tone(false); scene(pic, { bw: PICS[pic].bw ?? 340, yc: PICS[pic].yc ?? 250, sh, dim: false, low }); shot.cam.querySelectorAll('.pcard').forEach((x) => x.remove()); };
   async function menu({ pic, rows, text, finds = [], done }) {
     sheetPic(pic, 260);
     const made = page(pic, rows, { tap: true });
@@ -847,49 +919,52 @@ export function streetSteps(K) {
       last = { r, sent };
     }
     for (const m of after) { add(m); play('earn'); await sleep(820); }
-    if (done) { await flash(L2(done), T().sent); return; }
+    if (done) { await flash(L2(done), T().sent, null, { stay: false }); return; }
     const { r, sent } = last;
-    await flash(r.mine ? T().iAm(myOwn()) : L2(r.mean) || mean(sent), T().sent, r.mine ? null : () => saySent(sent));
+    await flash(r.mine ? T().iAm(myOwn()) : L2(r.mean) || mean(sent), T().sent, r.mine ? null : () => saySent(sent), { stay: false });
   }
   // 문자 답 하나를 짓는다. 보낸 말(놓은 조각을 이은 글. 이름 조각은 @ 그대로)을 낸다
   async function answer(reply) {
     const { list, right, secret } = choicesOf(reply), want = cutBy(right, reply.tiles), q = ask('line', secret ?? reply.build, 'cup-compose');
     if (reply.hidden) K.warm(list.map((x) => `hana:${x}`));
     const note = (said, good) => (secret ? (good ? secret : 'other') : said);
-    let misses = 0, sent = '';
+    let misses = 0, loose = 0, sent = '';
     await build({
       text: L2(reply.text), goal: reply.goal, tiles: reply.tiles, want, label: T().send,
       judge: async (got, n) => {
-        // free: 말이 되는 주문이면 무엇을 시켜도 보낸다. goal: 그 물건이 나오는 주문이면 차례가 달라도 된다
-        const said = joinTiles(got), r = reply.goal || reply.free ? readOrder(got) : null;
+        // free: 말이 되는 주문이면 무엇을 시켜도 보낸다. goal: 그 물건이 나오는 주문이면 차례가 달라도 된다(「주세요」로 끝나는 답일 때만. 다른 답의 goal은 곁에 보이는 그림이다)
+        const said = joinTiles(got), r = isOrder(reply) ? readOrder(got) : null;
         const good = list.includes(said) || Boolean(r?.items?.length && (reply.free || sameItems(r.items, reply.goal.map(([ob, k = 1]) => ({ ob, n: k })))));
         if (good) { q.answer({ correct: true, selected: note(said, true), right: secret ?? reply.build }); sent = said; return true; }
+        const soft = linkLost(got, list, reply.tiles);
+        if (soft) { setHead(n, soft); loose += 1; if (loose >= 2) q.help('hint'); return { hint: loose >= 2 }; }
         misses += 1; q.answer({ correct: false, selected: note(said, false), right: secret ?? reply.build }); // 다시 지은 답도 싣는다
-        setHead(n, list.includes(swapTail(said)) ? T().tail : r?.why ? T().why[r.why] : T().tryAgain); if (misses >= 2) q.help('hint');
+        setHead(n, tailSlip(got, list, reply.tiles) ?? (r?.why ? T().why[r.why] : T().tryAgain)); if (misses >= 2) q.help('hint');
         return { hint: misses >= 2 };
       },
     });
     return sent;
   }
 
-  /* ── 끝소리에 따라 달라지는 꼬리: 이에요/예요, 이/가, 은/는 ── */
-  // after: 꼬리 뒤에 늘 붙는 말(「학생이 아니에요」의 「 아니에요」). 판에는 그대로 서고, 소리와 기록은 낱말과 꼬리와 함께다
+  /* ── 끝소리에 따라 달라지는 꼬리: 이에요/예요, 이/가, 은/는, 을/를, 과/와 ── */
+  // after: 꼬리 뒤에 늘 붙는 말(「학생이 아니에요」의 「 아니에요」). 줄마다 다르면(「칫솔과 치약」) 그 줄의 끝 칸에 적는다(rule.show의 셋째, items의 넷째).
+  // 판에는 그대로 서고, 소리와 기록은 낱말과 꼬리와 함께다
   async function ending({ pic = 'board', pair, items, rule, done, after = '' }) {
     tone(false);
     scene(pic, { bw: 352, yc: 178, sh: 320 });
     const boxW = (aimOf(pic, shot.opt).W * PICS[pic].box[2]) / 100, wideOf = (x) => widthOf(x, 1000) / 1000;
     await until((ok) => {
       const row = document.createElement('div'); row.className = 'chunks col'; bare().appendChild(row);
-      rule.show.forEach(([w, e]) => { const n = [...w].length, m = [...e].length, all = w + e + after, a = liveWord(all, Math.min(60 * K.dim().k, (boxW * .9) / wideOf(all)), { color: (i, p) => (i >= n && i < n + m ? COLOR.butter : i === n - 1 && p === 2 ? COLOR.coral : COLOR.cream) }), x = document.createElement('button'); x.className = 'chunk'; x.setAttribute('aria-label', all); x.appendChild(a.el); x.onclick = () => sayMine(all); row.appendChild(x); });
+      rule.show.forEach(([w, e, own]) => { const n = [...w].length, m = [...e].length, all = endingSay({ after }, w, e, own), a = liveWord(all, Math.min(60 * K.dim().k, (boxW * .9) / wideOf(all)), { color: (i, p) => (i >= n && i < n + m ? COLOR.butter : i === n - 1 && p === 2 ? COLOR.coral : COLOR.cream) }), x = document.createElement('button'); x.className = 'chunk'; x.setAttribute('aria-label', all); x.appendChild(a.el); x.onclick = () => sayMine(all); row.appendChild(x); });
       const n = panel(`<p class="say" style="font-size:25px;margin-top:8px">${nl(L2(rule.text))}</p>${goButton(esc(t().next), 'data-go', 'push')}`);
       $('[data-go]', n).onclick = ok;
     });
     const longer = pair.reduce((x, y) => ([...y].length > [...x].length ? y : x));
-    for (const [w, right, means] of items) {
-      const q = ask('line', w + right + after, 'binary-choice'), b = bare(), px = Math.min(96 * K.dim().k, (boxW * .88) / wideOf(w + longer + after));
+    for (const [w, right, means, own] of items) {
+      const tail = own ?? after, whole = endingSay({ after }, w, right, own), q = ask('line', whole, 'binary-choice'), b = bare(), px = Math.min(96 * K.dim().k, (boxW * .88) / wideOf(w + longer + tail));
       const lw = liveWord(w, px, { color: COLOR.cream }), hole = document.createElement('span'), row = document.createElement('div');
       row.className = 'chunks'; row.style.gap = '0px'; hole.className = 'hole'; Object.assign(hole.style, { width: `${widthOf(longer, px)}px`, height: `${px}px` }); row.append(lw.el, hole); b.appendChild(row); // 빈칸은 늘 긴 꼬리의 너비라 길이로 답을 알 수 없다
-      if (after) row.appendChild(liveWord(after, px, { color: COLOR.cream }).el);
+      if (tail) row.appendChild(liveWord(tail, px, { color: COLOR.cream }).el);
       await until((ok) => {
         const n = panel(`<p class="say" style="font-size:26px;min-height:34px;margin-top:4px">${esc(cap(L2(means)))}</p><div class="duo push big">${pair.map((x) => `<button data-w="${x}" aria-label="${x}"><span data-ink></span></button>`).join('')}</div>`, 300);
         n.querySelectorAll('[data-w]').forEach((x) => {
@@ -900,7 +975,7 @@ export function streetSteps(K) {
             if (!good) { x.classList.add('no'); jolt(x); return; }
             n.querySelectorAll('[data-w]').forEach((y) => { y.disabled = true; if (y !== x) y.classList.add('no'); }); l2.all(COLOR.butter, { pop: true });
             hole.style.width = `${widthOf(right, px)}px`; hole.replaceChildren(liveWord(right, px, { color: COLOR.butter }).el); hole.classList.add('on'); lw.all(COLOR.butter);
-            play('earn'); await sayMine(w + right + after); await sleep(340); ok();
+            play('earn'); await sayMine(whole); await sleep(340); ok();
           };
         });
       });
@@ -1051,10 +1126,11 @@ export function streetSteps(K) {
     const roll = async (script) => { const me = (token += 1); let all = true; for (const [j, { w, t: line }] of script.entries()) { const r = await play(`${w}:${line}`); if (r === null || me !== token) return null; if (r === false) all = false; if (j === script.length - 1) break; await sleep(280); if (me !== token) return null; } return all; };
     for (const [i, it] of items.entries()) {
       const heard = Boolean(it.talk), q = ask(heard ? 'talk' : 'page', it.id, 'single-choice'), at = shuffle(it.opts.map((_, k) => k));
-      if (heard) { tone(false); scene('board', { bw: 352, yc: 178, sh: 420, dim: false, fresh: i > 0, slide: i > 0 }); bare(); } else { sheetPic(it.pic, 420); page(it.pic, it.rows); }
+      if (heard) { tone(false); scene('board', { bw: 352, yc: 178, sh: 420, dim: false, fresh: i > 0, slide: i > 0 }); bare(); } else sheetPic(it.pic, 420, tight());
       got.push(await until((ok) => {
         const top = heard ? `<div class="row" style="min-height:54px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(it.text))}</p></div>` : `<p class="say" style="font-size:24px;min-height:30px">${nl(L2(it.text))}</p>`;
         const n = panel(`${top}<div class="picks push">${at.map((k) => `<button data-i="${k}" aria-label="${esc(it.opts[k])}"></button>`).join('')}</div>`, 420);
+        if (!heard) page(it.pic, it.rows, { low: tight() });
         const px = Math.min(tight() ? 26 : 28, 318 / Math.max(...it.opts.map((x) => widthOf(x, 1000) / 1000))), btns = [...n.querySelectorAll('[data-i]')];
         btns.forEach((b) => { const k = Number(b.dataset.i); b.appendChild(ink(it.opts[k], px, COLOR.cream, { k: .35 })); b.onclick = async () => {
           if (btns.some((x) => x.disabled)) return;
@@ -1086,7 +1162,7 @@ export function streetSteps(K) {
   /* ── 뜻 고르기 하나: 아침 길과 밤 정리가 함께 쓴다 ── */
   const isLine = (x) => /[ ?.!]/.test(x) || [...x].length > 4;
   const others = (ko, n = 3, meanBy = mean) => {
-    const m = meanBy(ko), pool = [...new Set([...saysOf(K.dayOf()), ...wordsMet(K.dayOf()), ...wordsUpTo(7, lang())])].filter((x) => x !== ko && meanBy(x) && meanBy(x) !== m);
+    const m = meanBy(ko), kin = KIN.find((x) => x.includes(ko)) ?? [], pool = [...new Set([...saysOf(K.dayOf()), ...wordsMet(K.dayOf()), ...wordsUpTo(7, lang())])].filter((x) => x !== ko && !kin.includes(x) && meanBy(x) && meanBy(x) !== m);
     const seen = new Set([m.toLowerCase()]), out = [];
     for (const x of [...shuffle(pool.filter((y) => isLine(y) === isLine(ko))), ...shuffle(pool)]) { const y = meanBy(x).toLowerCase(); if (seen.has(y)) continue; seen.add(y); out.push(x); if (out.length === n) break; }
     return out;
@@ -1109,7 +1185,7 @@ export function streetSteps(K) {
     const { met, known } = recallWords(ctx.day, lang());
     // 거리에서 아직 다시 만나지 않은 첫 주 낱말은 첫 주에 배운 뜻으로 묻고, 뜻이 갈리는 낱말은 열쇠에 뜻 표시를 단다(recallMean, recallSense)
     const metSet = new Set(met), meanBy = (ko) => recallMean(ko, metSet, lang());
-    const pool = [...met, ...shuffle(known)].slice(0, 120), items = new Map();
+    const pool = [...met, ...shuffle(known)].slice(0, recallPool(met)), items = new Map();
     // 걸음에서 적은 문항과 같은 열쇠가 되게 itemFor로 짓는다(긴 주문은 줄인 열쇠라야 엔진이 받는다). 제시(quiz)도 같은 뜻 표시로 짓는다
     pool.forEach((ko, i) => { const kind = i % 2 ? 'said' : 'word', sense = recallSense(ko, metSet), it = itemFor(kind, ko, 'single-choice', sense); items.set(it.itemKey, { it, ko, kind, sense }); });
     const places = shuffle(PLACES);
@@ -1183,5 +1259,5 @@ export function streetSteps(K) {
     });
   }
 
-  return { recall, sign, say, meet, talk, serve, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, quiz: topik, table, night, finish };
+  return { recall, sign, say, meet, talk, serve, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, quiz: topik, table, night, finish };
 }

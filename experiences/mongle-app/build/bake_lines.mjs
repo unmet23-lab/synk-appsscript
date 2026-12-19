@@ -36,7 +36,7 @@ const KEY_FILE = path.join(os.homedir(), 'SYNK_보안', '타입캐스트.txt');
 const API = 'https://api.typecast.ai';
 const from = (f) => import(pathToFileURL(path.join(APP, f)).href);
 const { STREET_DAYS, linesIn } = await from('street-days.mjs');
-const { linesCalled, stepsOf, wordsCalled } = await from('week-days.mjs');
+const { linesCalled, moreOf, stepsOf, wordsCalled } = await from('week-days.mjs');
 const { VOICES, clean, hashOf } = await from('lib/voice-key.mjs');
 const { fileOf } = await from('sound.mjs');
 
@@ -51,6 +51,7 @@ const argv = process.argv.slice(2), has = (k) => argv.includes(`--${k}`), val = 
 const DAYS = Object.keys(STREET_DAYS).map(Number).sort((a, b) => a - b);
 const ONLY = (() => { const x = val('날'); if (!x) return null; const [a, b = a] = x.split('-').map(Number); return new Set(DAYS.filter((d) => d >= a && d <= b)); })();
 const CAP = val('최대') == null ? null : Number(val('최대')), STOP_OVER = 300, WORD_STOP_OVER = 50;
+const allOf = (day, L) => [...stepsOf(day, L), ...moreOf(day)]; // 하루의 걸음과 그날의 더 하기
 const single = (text) => /^[가-힣]+$/.test(text);
 const spokenOf = (text) => (single(text) ? `${text}.` : text); // 문장 소리의 낱말 하나는 마침표를 붙여 읽힌다
 const chars = (text) => [...text].length;
@@ -60,7 +61,7 @@ const num = (n) => n.toLocaleString('en-US');
 // 모든 날의 열쇠: 「목소리:말」 → { voice, text, hash, days }
 function collect() {
   const keys = new Map(), odd = new Set(), seen = new Map();
-  for (const day of DAYS) for (const L of ['mn', 'en']) for (const step of stepsOf(day, L)) for (const [voice, raw] of [...linesIn(step), ...linesCalled(step, day, L)]) {
+  for (const day of DAYS) for (const L of ['mn', 'en']) for (const step of allOf(day, L)) for (const [voice, raw] of [...linesIn(step), ...linesCalled(step, day, L)]) {
     const text = clean(raw);
     if (!text) continue;
     if (!Object.hasOwn(VOICES, voice)) { odd.add(`${voice}:${text}`); continue; }
@@ -80,7 +81,7 @@ function collect() {
 // 모든 날의 낱말: 낱말 → { text, file, groups, days }. 한글이 아닌 열쇠(굽지 못하는 것)는 odd로 따로 낸다
 function collectWords() {
   const words = new Map(), odd = new Map();
-  for (const day of DAYS) for (const L of ['mn', 'en']) for (const step of stepsOf(day, L)) for (const [group, w] of wordsCalled(step)) {
+  for (const day of DAYS) for (const L of ['mn', 'en']) for (const step of allOf(day, L)) for (const [group, w] of wordsCalled(step)) {
     if (!single(w)) { odd.set(w, fileOf(w)); continue; }
     if (!words.has(w)) words.set(w, { voice: 'hana', text: w, file: fileOf(w), groups: new Set(), days: new Set() });
     words.get(w).groups.add(group); words.get(w).days.add(day);

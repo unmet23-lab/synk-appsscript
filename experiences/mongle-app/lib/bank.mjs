@@ -6,12 +6,12 @@
 //     한 주의 걸음(week.mjs ask, week-steps.mjs)은 itemOf와 자모 단위(atlasUnits), 거리 날의 걸음(street-steps.mjs ask)은 itemFor(낱말, 생활 말,
 //     문형 단위와 긴 글 줄이기, 뜻 표시)다.
 //   - 걸음 자료에 적힌 문항뿐 아니라 화면이 그때그때 짓는 문항도 모두 든다: 아침 길과 밤 정리의 후보(낼 수 있는 꼴마다), 「이미 읽어요」의 다섯 낱말,
-//     돌아온 날(쉰 날 수만큼 늦은 Day의 아침 길), 값의 말, 말 차례에서 판에 남은 말을 앞세운 고르기.
+//     돌아온 날(쉰 날 수만큼 늦은 Day의 아침 길), 값의 말, 말 차례에서 판에 남은 말을 앞세운 고르기, 그날을 닫은 뒤 골라서 하는 더 하기(자료의 more).
 //   - 옛 화면(app.mjs, old.html)은 엔진을 열지 않아 넣지 않는다.
 //   - DOM 없이 Node에서 읽힌다(지도 도구와 시험이 부른다).
 import { itemOf } from './record.mjs';
-import { BUILT, PICS, WEEK, atlasUnits, meaningOf, recallWords, signOf, stepsOf } from '../week-days.mjs';
-import { priceLine, sayPrice, sino, totalsOf } from '../street-days.mjs';
+import { BUILT, PICS, WEEK, atlasUnits, meaningOf, moreOf, recallPool, recallWords, signOf, stepsOf } from '../week-days.mjs';
+import { endingSay, priceLine, sayPrice, sino, totalsOf } from '../street-days.mjs';
 import { itemFor, letters, meanIn, recallMean, recallSense } from '../street-steps.mjs';
 
 export class BankError extends Error {
@@ -26,7 +26,7 @@ export const LANGS = Object.freeze(['mn', 'en']);
 export const PROOF_WORDS = Object.freeze(['한국어', '편의점', '떡볶이', '화장실', '예약']);
 // 내 이름을 넣어 짓는 말은 이름 대신 이것으로 적는다(street-steps.mjs MINE)
 const MINE = '저는 ○○이에요';
-const COMEBACK_LAST = BUILT + 1; // 다 걸은 뒤 돌아온 날의 아침 길은 Day 22의 것이다(week.mjs comeback의 day + 1)
+const COMEBACK_LAST = BUILT + 1; // 다 걸은 뒤 돌아온 날의 아침 길은 그다음 Day의 것이다(week.mjs comeback의 day + 1)
 const L2 = (pair, L) => (pair == null ? '' : typeof pair === 'string' ? pair : pair[L === 'mn' ? 0 : 1]);
 const secretOf = (turn) => (turn.mine ? MINE : turn.hidden ?? null);
 
@@ -40,17 +40,16 @@ function collector(where, lang) {
   };
 }
 
-// 아침 길(street-steps.mjs recall) 하루 치: 후보 줄은 거리에서 만난 말(차례대로)과 섞은 첫 주 낱말을 120까지 이은 것이고, 줄의 자리가 꼴을 정한다
+// 아침 길(street-steps.mjs recall) 하루 치: 후보 줄은 거리에서 만난 말(차례대로)과 섞은 첫 주 낱말을 정한 수(week-days.mjs recallPool)까지 이은 것이고, 줄의 자리가 꼴을 정한다
 // (짝수 자리 word, 홀수 자리 said). 그래서 거리에서 만난 말은 제자리의 꼴, 첫 주 낱말은 두 꼴 모두 된다. 놓친 것은 엔진이 고른 그 문항 그대로
 // 같은 꼴로 다시 낸다(lib/picks.mjs walkPicks — 다시 만나기도 엔진이 놓친 것 가운데서 고른다).
 // 거리에서 아직 다시 만나지 않은 첫 주 낱말은 첫 주의 뜻으로 묻는다(뜻 표시)
-const POOL = 120;
 const kindAt = (i) => (i % 2 ? 'said' : 'word');
 function recallUses(day, L, c) {
   const { met, known } = recallWords(day, L), metSet = new Set(met), kinds = new Map();
   const add = (ko, kind) => { if (!kinds.has(ko)) kinds.set(ko, new Set()); kinds.get(ko).add(kind); };
-  met.slice(0, POOL).forEach((ko, i) => add(ko, kindAt(i)));
-  const free = Math.min(known.length, POOL - Math.min(POOL, met.length)); // 섞은 첫 주 낱말이 서는 자리 수
+  met.forEach((ko, i) => add(ko, kindAt(i)));
+  const free = Math.min(known.length, recallPool(met) - met.length); // 섞은 첫 주 낱말이 서는 자리 수
   if (free) for (const ko of known) { add(ko, kindAt(met.length)); if (free > 1) add(ko, kindAt(met.length + 1)); }
   for (const [ko, have] of kinds) {
     const sense = recallSense(ko, metSet), gloss = recallMean(ko, metSet, L);
@@ -124,6 +123,7 @@ const BY_KIND = {
     most: (d) => d.turns.reduce((s, t) => s + (t.s || t.put || t.total || t.clear || t.tell || t.tap ? 0 : t.yn ? 1 : t.order || t.free ? (typeof t.order === 'string' ? 1 : 0) : t.build ? 1 : t.pick ? (t.right ? 1 : 0) : t.price ? 1 : 0), 0),
   },
   serve: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'action')), most: (d) => d.rounds.length },
+  have: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'single-choice')), most: (d) => d.rounds.length },
   digits: { uses: (d, c) => [...d.keys, ...(d.old ?? [])].forEach((k) => c.street('said', sino(k), 'single-choice')), most: (d) => d.rounds ?? 5 },
   cards: { uses: (d, c) => d.cards.forEach((n) => c.street('said', sayPrice(n), 'single-choice')), most: (d) => Math.min(d.cards.length, d.rounds ?? 4) },
   asks: {
@@ -137,7 +137,7 @@ const BY_KIND = {
     uses: (d, c) => { (d.asks ?? []).forEach((a) => c.street('page', a.id, 'single-choice')); [d.reply].flat().filter(Boolean).forEach((r) => c.street('line', secretOf(r) ?? r.build, 'cup-compose')); },
     most: (d) => (d.asks ?? []).length + [d.reply].flat().filter(Boolean).length,
   },
-  ending: { uses: (d, c) => d.items.forEach(([w, right, means]) => c.street('line', w + right + (d.after ?? ''), 'binary-choice', { gloss: L2(means, c.lang) })), most: (d) => d.items.length },
+  ending: { uses: (d, c) => d.items.forEach(([w, right, means, own]) => c.street('line', endingSay(d, w, right, own), 'binary-choice', { gloss: L2(means, c.lang) })), most: (d) => d.items.length },
   call: {
     uses: (d, c) => d.rounds.forEach(({ mine, calls }) => { const right = calls.find((x) => x.n === mine); if (!right) throw new BankError(`번호 부르기에 내 번호 ${mine}이 없다(${c.where})`); c.street('said', right.say, 'single-choice'); }),
     most: (d) => d.rounds.length,
@@ -156,15 +156,15 @@ export function allUses() {
   const uses = [];
   const add = (where, lang, fill) => { const c = collector(where, lang); fill(c); uses.push(...c.out); };
   for (const L of LANGS) {
-    // 하루 걷기와 다시 걷기(같은 걸음이다), Day 1~21
+    // 하루 걷기와 다시 걷기(같은 걸음이다), 그리고 그날을 닫은 뒤의 더 하기. 지은 모든 Day
     for (let day = 1; day <= BUILT; day += 1)
-      stepsOf(day, L).forEach(([kind, d], k) => {
-        const where = `Day ${day} ${L} ${k}:${kind}`, step = stepOf(kind, where);
+      for (const [list, name] of [[stepsOf(day, L), ''], [moreOf(day), 'more ']]) list.forEach(([kind, d], k) => {
+        const where = `Day ${day} ${L} ${name}${k}:${kind}`, step = stepOf(kind, where);
         if (step) add(where, L, (c) => step.uses(d, c, { day, lang: L }));
       });
     // 이미 읽어요
     add(`proof ${L}`, L, (c) => PROOF_WORDS.forEach((w) => c.hangul('read', w, 'single-choice')));
-    // 돌아온 날: 한 주 안이면 그때까지의 아침 낱말을 모은 아침 길, 그 뒤면 다음 Day의 거리 아침 길(Day 22까지)
+    // 돌아온 날: 한 주 안이면 그때까지의 아침 낱말을 모은 아침 길, 그 뒤면 다음 Day의 거리 아침 길(지은 마지막 Day의 다음까지)
     add(`comeback ${L} morning`, L, (c) => {
       for (let day = 1; day <= WEEK; day += 1) for (const [kind, d] of stepsOf(day, L)) if (kind === 'morning') BY_KIND.morning.uses(d, c);
     });
@@ -201,5 +201,12 @@ export function maxAsks(day, k, { lang = 'mn', again = false } = {}) {
   const steps = stepsOf(day, lang);
   if (!Number.isInteger(k) || k < 0 || k >= steps.length) throw new RangeError(`Day ${day}(${lang})에 ${k}번째 걸음이 없다(걸음 ${steps.length})`);
   const [kind, d] = steps[k], step = stepOf(kind, `Day ${day} ${lang} ${k}:${kind}`);
+  return step ? step.most(d, { day, lang }) : 0;
+}
+// 더 하기(week.mjs extras)의 i번째 걸음이 낼 수 있는 가장 많은 문항 수. 걸음 하나가 한 판이다
+export function maxMore(day, i, { lang = 'mn' } = {}) {
+  const list = moreOf(day);
+  if (!Number.isInteger(i) || i < 0 || i >= list.length) throw new RangeError(`Day ${day}의 더 하기에 ${i}번째 걸음이 없다(걸음 ${list.length})`);
+  const [kind, d] = list[i], step = stepOf(kind, `Day ${day} ${lang} more ${i}:${kind}`);
   return step ? step.most(d, { day, lang }) : 0;
 }

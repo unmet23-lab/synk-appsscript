@@ -10,10 +10,12 @@
 //        [--움직임줄임]                    기기가 움직임 줄이기를 켠 것으로 걷는다
 //        [--건너뜀]                        한글 주를 걷지 않고 「이미 읽을 줄 알아요」로 들어온 사람으로 걷는다(이름 카드가 없다)
 //        [--이름 자르갈/Жаргал]             기기의 이름 카드(한글/제 글자)를 이것으로 둔다
+//        [--더하기]                        그날을 닫은 뒤의 더 하기(Day 22부터, 자료의 more)까지 하나씩 걷는다
 //        [--끊김]                          그날 자료를 미리 받게 한 뒤 연결을 끊고 걷는다(sw.js, week-days.mjs assetsOf). 빠진 소리와 그림은 문제로 센다
 //
 // 이 사본은 셋째 거리(Day 15~21)를 걸으려고 넓혔다(2026-12-16): 이름표와 번호판(tags), 확인 문항(quiz), 손님 이름 조각(@), 여러 줄 문자 답, 꼬리 뒷말(after).
-// 문장 소리(s/)가 없는 것도 문제로 센다(셋째 거리 소리는 다 구웠다).
+// 넷째 거리(Day 22~28)를 걸으려고 한 번 더 넓혔다(2026-12-19): 있는지와 어디 있는지 답하기(have), 붙는 조각 을, 를, 과, 와, 하고, 줄마다 다른 뒷말, 더 하기.
+// 문장 소리(s/)가 없는 것도 문제로 센다.
 // 무엇을 묻는지는 화면이 보내는 「miri:ask」 알림으로 안다. 낸 문항이 모두 문항 은행(lib/bank.mjs)에 있는지, 걸음마다 낸 수가 그 걸음의 상한(maxAsks)을 넘지 않는지도 본다.
 // 찍은 그림은 저장소 밖에 둔다(만든 도구의 표식이 들어 있다).
 const path = require('node:path');
@@ -27,7 +29,7 @@ const argv = process.argv.slice(2), has = (k) => argv.includes(`--${k}`), val = 
 const out = argv[0];
 if (!out || out.startsWith('--')) { console.error('쓰는 법: node 걷기.cjs <나갈 앞이름> [--날 8] [--말 mn|en] …(파일 첫머리)'); process.exit(2); }
 const DAY = Number(val('날', 8)), L = val('말', 'mn'), W = Number(val('너비', 390)), H = Number(val('높이', 844)), URL_ = `http://localhost:${val('포트', 5419)}`;
-const FROM = Number(val('부터', 0)), UNTIL = Number(val('까지', 999)), QUIET = has('첫화면만'), WRONG = has('틀리게'), CALM = has('움직임줄임'), SPEAK = has('목소리'), SKIPPED = has('건너뜀');
+const FROM = Number(val('부터', 0)), UNTIL = Number(val('까지', 999)), QUIET = has('첫화면만'), WRONG = has('틀리게'), CALM = has('움직임줄임'), SPEAK = has('목소리'), SKIPPED = has('건너뜀'), MORE = has('더하기');
 const NAME = SKIPPED ? null : val('이름', null) ? (([ko, own]) => ({ ko, own: own ?? ko }))(val('이름').split('/')) : L === 'mn' ? { ko: '볼로르마', own: 'Болормаа' } : { ko: '사르도르', own: 'Sardor' };
 const MYNAME = NAME?.ko ?? '사라'; // 이름 카드가 없으면 앱이 연습 이름 「사라」를 쓴다
 const tailOf = (w) => { const c = w.codePointAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 === 0 ? '예요' : '이에요'; };
@@ -35,7 +37,7 @@ const named = (x) => String(x).replace('@이에요', MYNAME + tailOf(MYNAME)).re
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const letters = (s) => [...s].filter((c) => c >= '가' && c <= '힣').join('');
 // 앞말에 빈칸 없이 붙는 조각(앱 street-days.mjs의 GLUE와 같다): 「삼천 원이에요」, 「한강 카페예요」
-const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '이 아니에요', '가 아니에요']);
+const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '이 아니에요', '가 아니에요']);
 // 화면이 알린 말과 자료의 말이 같은가. 엔진 이름 칸(120자)을 넘는 긴 말은 빈칸 없이, 더 길면 앞부분과 표(~)로 알린다
 const same = (a, b) => Boolean(a && b) && (letters(a) === letters(b) || (b.includes('~') && letters(a).startsWith(letters(b.split('~')[0]))));
 // 소리 파일: 문장 소리(s/)와 낱말 소리는 다 구웠으니 없으면 문제로 센다. 낱말 소리는 무슨 낱말인지 풀어 보인다
@@ -74,11 +76,11 @@ async function cutOff(page) {
 async function walk(page, shot) {
   await page.addInitScript((day) => {
     window.__ask = null; window.__mics = [];
-    window.__keys = []; window.__asks = []; window.__seg = 0; window.__saved = null;
+    window.__keys = []; window.__asks = []; window.__seg = 0; window.__saved = null; window.__more = null; // __more: 지금 하는 더 하기의 자리
     // 문항의 걸음은 그때의 진도다. 앱은 걸음을 마칠 때마다 저장할 진도를 알린다(miri:save) — 저장 자체는 탭 사이 자물쇠를 기다려 늦게 닿으니 알림의 진도를 먼저 읽고, 알림이 아직 없으면 저장소를 읽는다. 집을 지날 때마다 판(seg)을 새로 센다
     document.addEventListener('miri:save', (e) => { window.__saved = e.detail; });
     const stepNow = () => { try { return (window.__saved ?? JSON.parse(localStorage.getItem('synk.miri-week.v1')))?.days?.[day]?.step ?? 0; } catch { return 0; } };
-    document.addEventListener('miri:ask', (e) => { window.__ask = { key: e.detail.itemKey, n: (window.__ask?.n ?? 0) + 1 }; window.__keys.push(e.detail.itemKey); window.__asks.push({ key: e.detail.itemKey, step: stepNow(), seg: window.__seg }); });
+    document.addEventListener('miri:ask', (e) => { window.__ask = { key: e.detail.itemKey, n: (window.__ask?.n ?? 0) + 1 }; window.__keys.push(e.detail.itemKey); window.__asks.push({ key: e.detail.itemKey, step: stepNow(), seg: window.__seg, more: window.__more }); });
     const md = navigator.mediaDevices, get = md?.getUserMedia?.bind(md);
     if (get) md.getUserMedia = async (o) => { const s = await get(o); window.__mics.push(...s.getTracks()); return s; };
   }, DAY);
@@ -98,6 +100,7 @@ async function walk(page, shot) {
       }
     }
     for (const n of q('#sheet .go,#sheet .txt,#sheet .four button,#sheet .say,#sheet .body,#sheet small,#sheet .gloss p,#over .say,#over .body,.cols span')) if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) bad.push(`잘림 ${n.className || n.tagName} 「${n.textContent.slice(0, 24)}」 ${n.scrollWidth - n.clientWidth}`);
+    for (const n of q('#sheet .four button')) { const x = n.querySelector('span[lang]'); if (x && (x.offsetHeight > n.clientHeight - 4 || x.offsetWidth > n.clientWidth - 4)) bad.push(`칸 넘침 「${x.textContent.slice(0, 30)}」 ${x.offsetHeight}/${n.clientHeight}`); }
     // 벽의 말이 판 밖으로 나가거나, 물건이 화면 밖으로 나간 자리
     const board = document.querySelector('.board')?.getBoundingClientRect(), box = document.querySelector('.board .lines')?.getBoundingClientRect();
     if (board && box && (box.width > board.width + 1 || box.height > board.height + 1)) bad.push(`벽 넘침 ${Math.round(box.width - board.width)} ${Math.round(box.height - board.height)}`);
@@ -126,15 +129,16 @@ async function walk(page, shot) {
   await pic('집');
   const t0 = Date.now();
   await go();
-  let last = '', stuck = 0, wrongAt = new Set(), marks = {}, phase = '';
+  let last = '', stuck = 0, wrongAt = new Set(), marks = {}, phase = '', moreEnd = !MORE;
   for (let guard = 0; guard < 2600; guard += 1) {
     await wait(300);
     const s = await page.evaluate(async ([day, l]) => {
       const q = (x) => document.querySelector(x), all = (x) => [...document.querySelectorAll(x)], label = (b) => b.getAttribute('aria-label') ?? b.textContent.trim();
       const st = window.__saved ?? JSON.parse(localStorage.getItem('synk.miri-week.v1')), m = await import('/week-days.mjs'), sd = await import('/street-days.mjs'), rc = await import('/lib/record.mjs');
-      const step = st.days?.[day]?.step ?? 0, k = window.__ask, was = k ? rc.parseKey(k.key) : null, text = was?.text ?? '', meaning = text ? m.meaningOf(text, l) : '';
+      const step = st.days?.[day]?.step ?? 0, k = window.__ask, was = k ? rc.parseKey(k.key) : null, text = was?.text ?? '', meaning = !text ? '' : was.sense ? m.meaningOf(text, l) : sd.meanOf(text, l) ?? m.meaningOf(text, l); // 첫 주의 뜻과 거리의 뜻이 갈리는 말(배, 개)은 문항의 뜻 표시를 따른다
       return {
-        step, done: Boolean(st.days?.[day]?.doneAt), now: m.stepsOf(day, l)[step] ?? null, ask: k ? { n: k.n, kind: was.kind, text, meaning } : null,
+        step, done: Boolean(st.days?.[day]?.doneAt), now: (window.__more == null ? m.stepsOf(day, l)[step] : m.moreOf(day)[window.__more]) ?? null, at: window.__more,
+        menu: all('#sheet .picks.more [data-i]').map((b) => b.classList.contains('lit')), more: Boolean(q('#sheet [data-more]')), ask: k ? { n: k.n, kind: was.kind, text, meaning } : null,
         txt: (q('#sheet .say')?.textContent || '').slice(0, 70), over: (q('#over .say')?.textContent || '').slice(0, 40), wall: label(q('.board') ?? document.createElement('i')),
         home: Boolean(q('#sheet .week')), page: Boolean(q('.page')), field: Boolean(q('.field')),
         keys: all('#sheet .key:not([disabled])').map((b) => b.dataset.k), four: all('#sheet .four button').map((b) => ({ t: label(b), ob: [...b.querySelectorAll('img')].map((i) => i.src.split('/').at(-1).replace('.webp', '')).join(), off: b.disabled })),
@@ -146,14 +150,20 @@ async function walk(page, shot) {
       };
     }, [DAY, L]);
     if (s.home) await page.evaluate(() => { window.__seg += 1; }); // 집 앞의 판(돌아온 날 복습)과 그날 걸음을 나눠 센다
+    if (s.home && s.done && !moreEnd) { await wait(1500); await pic('집-더하기단추'); if (!s.more) throw new Error('더 하기 단추가 없다'); await click('#sheet [data-more]'); await wait(1300); continue; }
+    if (s.menu.length) { // 더 하기: 마치지 않은 줄을 차례로 한다
+      const i = s.menu.indexOf(false); await wait(500); await pic(`더하기-${i < 0 ? '다함' : i}`);
+      if (i < 0) { moreEnd = true; await page.evaluate(() => { window.__more = null; }); await click('#sheet [data-home]'); } else { await page.evaluate((x) => { window.__more = x; }, i); await nth('#sheet .picks.more [data-i]', i); }
+      await wait(900); continue;
+    }
     if (s.home && s.done) { await wait(1500); await pic('집-마친뒤'); console.log('집까지', ((Date.now() - t0) / 1000).toFixed(0), '초'); 다걸음 = true; break; }
     if (s.step >= UNTIL) { 다걸음 = true; break; }
     const kind = s.now?.[0], d = s.now?.[1] ?? {}, ask = s.ask ?? { text: '', kind: '', n: 0 };
-    if (phase !== `${s.step}`) { phase = `${s.step}`; marks = {}; }
-    const sig = JSON.stringify([s.step, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page]);
+    if (phase !== `${s.step}/${s.at}`) { phase = `${s.step}/${s.at}`; marks = {}; }
+    const sig = JSON.stringify([`${s.step}/${s.at}`, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page]);
     stuck = sig === last ? stuck + 1 : 0;
     if (stuck > 90) { await pic('멈춤'); throw new Error(`멈춤 ${kind} ${JSON.stringify(s).slice(0, 900)}`); }
-    if (sig !== last && !(QUIET && JSON.parse(last || '[null]')[0] === s.step)) { await wait(620); await pic(`${s.step}-${kind}`); }
+    if (sig !== last && !(QUIET && JSON.parse(last || '[null]')[0] === `${s.step}/${s.at}`)) { await wait(620); await pic(s.at == null ? `${s.step}-${kind}` : `더${s.at}-${kind}`); }
     last = sig;
     const first = (key) => { if (marks[key]) return false; marks[key] = true; return true; };
     const slip = WRONG && !wrongAt.has(ask.n);
@@ -185,6 +195,14 @@ async function walk(page, shot) {
       if (i < 0) { if (stuck > 8) throw new Error(`답을 찾지 못했다 ${kind} ${JSON.stringify(ask)} ${JSON.stringify(s.four)}`); continue; }
       if (slip) { wrongAt.add(ask.n); await nth('#sheet .four button', (i + 1) % 4); await wait(500); await pic('틀림'); await wait(600); continue; }
       await nth('#sheet .four button', i); await wait(700); continue;
+    }
+    // 있는지, 어디 있는지 답하기: 맞는 답은 그림이 정한다(내 앞이면 첫 답, 진열장이면 끝에서 둘째, 없으면 마지막). 앞 손님이 가져간 물건도 없는 것이다. 답이 셋이면 줄, 둘이면 나란히 선다
+    if (kind === 'have' && (s.picks.length || s.duo.length)) {
+      const q = s.duo.length ? '#sheet .duo [data-w]' : '#sheet .picks button', list = s.duo.length ? s.duo : s.picks, round = d.rounds.find(([, said]) => same(said, ask.text));
+      if (!round || list.some((x) => x.off) || !first(`답${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
+      const ob = round[2], right = d.rounds.slice(0, d.rounds.indexOf(round)).some((r) => r[2] === ob) ? d.answers.at(-1) : (d.near ?? []).includes(ob) ? d.answers[0] : d.shelf.includes(ob) ? d.answers.at(-2) : d.answers.at(-1), at = list.findIndex((x) => x.t === right);
+      if (slip) { wrongAt.add(ask.n); await nth(q, (at + 1) % list.length); await wait(1500); await pic('답-틀림'); }
+      await nth(q, at); await wait(500); await pic('답'); await wait(900); continue;
     }
     // 확인 문항: 화면이 알린 문항(id)의 바른 보기를 고른다
     if (s.picks.length && kind === 'quiz') {
@@ -227,7 +245,8 @@ async function walk(page, shot) {
       const open = s.duo.filter((x) => !x.off);
       let right = null;
       const base = d.after && ask.text.endsWith(d.after) ? ask.text.slice(0, -d.after.length) : ask.text; // 꼬리 뒤에 늘 붙는 말(after)을 떼고 본다
-      if (kind === 'ending') right = [...s.duo].sort((a, b) => b.t.length - a.t.length).find((x) => base.endsWith(x.t))?.t; else if (s.picked && s.want.length) right = s.picked === s.want[0] ? '네' : '아니요';
+      const own = kind === 'ending' ? d.items.find(([w, e, , tail]) => tail && same(w + e + tail, ask.text)) : null; // 줄마다 다른 뒷말(「칫솔과 치약」)
+      if (own) right = own[1]; else if (kind === 'ending') right = [...s.duo].sort((a, b) => b.t.length - a.t.length).find((x) => base.endsWith(x.t))?.t; else if (s.picked && s.want.length) right = s.picked === s.want[0] ? '네' : '아니요';
       else right = (d.turns ?? d.items ?? []).map((x) => x.right).find((x) => s.duo.some((y) => y.t === x)) ?? s.duo[0].t;
       if (!right || open.length < 2) continue;
       if (slip) { wrongAt.add(ask.n); await click(`#sheet .duo [data-w]:not([data-w="${right}"])`); await wait(500); await pic('틀림'); }
@@ -268,7 +287,7 @@ async function walk(page, shot) {
       await nth('button.rowb', i); await wait(1000); continue;
     }
     if (kind === 'voice' && s.skip) { if (!SPEAK) { await click('#sheet [data-skip]'); await wait(400); continue; } await go(); await wait(800); continue; }
-    if (kind === 'voice' && SPEAK && s.go && !s.play) {
+    if (kind === 'voice' && s.go && !s.play) { // 소리 없이 걷다가 안내를 지나쳐 녹음에 들어가도 한 번 녹음하고 지나간다
       if (s.next) { await click('#sheet [data-next]'); await wait(500); continue; }
       if (!s.rec) { await go(); await wait(1200); await pic('녹음'); await go(); await wait(500); } continue;
     }
@@ -307,14 +326,16 @@ async function walk(page, shot) {
 }
 // 쪽 안에서 돈다. 집을 지나기 전의 판은 돌아온 날 복습이고(아는 것 여섯과 다시 만나기 둘까지, week.mjs comeback), 마지막 판이 그날 걸음이다
 async function askCheck([day, l]) {
-  const b = await import('/lib/bank.mjs'), bank = new Set(b.allItems().map((it) => it.itemKey)), asks = window.__asks ?? [];
+  const b = await import('/lib/bank.mjs'), bank = new Set(b.allItems().map((it) => it.itemKey)), every = window.__asks ?? [], asks = every.filter((a) => a.more == null), extra = every.filter((a) => a.more != null);
   const walkSeg = Math.max(0, ...asks.map((a) => a.seg)), per = new Map(), back = new Map(), add = (m, k) => m.set(k, (m.get(k) ?? 0) + 1);
   for (const a of asks) add(a.seg === walkSeg ? per : back, a.seg === walkSeg ? a.step : a.seg);
+  const more = new Map(); for (const a of extra) add(more, a.more);
+  const mostMore = (i) => { try { return b.maxMore(day, i, { lang: l }); } catch { return 0; } };
   const most = (k) => { try { return b.maxAsks(day, k, { lang: l }); } catch { return 0; } }; // 걸음 밖에서 낸 문항은 상한 0으로 센다
   return {
-    n: asks.length, missing: [...new Set(asks.filter((a) => !bank.has(a.key)).map((a) => a.key))],
-    over: [...[...per].filter(([k, n]) => n > most(k)).map(([k, n]) => `${k}걸음 ${n}>${most(k)}`), ...[...back.values()].filter((n) => n > 8).map((n) => `돌아온 날 ${n}>8`)],
-    per: [...per].sort((x, y) => x[0] - y[0]).map(([k, n]) => `${k}:${n}/${most(k)}`).join(' '), back: [...back.values()].join(' '),
+    n: every.length, missing: [...new Set(every.filter((a) => !bank.has(a.key)).map((a) => a.key))],
+    over: [...[...more].filter(([i, n]) => n > mostMore(i)).map(([i, n]) => `더 하기 ${i} ${n}>${mostMore(i)}`), ...[...per].filter(([k, n]) => n > most(k)).map(([k, n]) => `${k}걸음 ${n}>${most(k)}`), ...[...back.values()].filter((n) => n > 8).map((n) => `돌아온 날 ${n}>8`)],
+    per: [...[...per].sort((x, y) => x[0] - y[0]).map(([k, n]) => `${k}:${n}/${most(k)}`), ...[...more].map(([i, n]) => `더${i}:${n}/${mostMore(i)}`)].join(' '), back: [...back.values()].join(' '),
   };
 }
 

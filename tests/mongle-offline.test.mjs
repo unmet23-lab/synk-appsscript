@@ -8,7 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BUILT, PICS, assetsOf, assetsUpTo, recallWords } from '../experiences/mongle-app/week-days.mjs';
+import { BUILT, PICS, assetsOf, assetsUpTo, moreOf, recallWords, scenesOf, smallPicsOf, stepsOf } from '../experiences/mongle-app/week-days.mjs';
 import { fileOf } from '../experiences/mongle-app/sound.mjs';
 import { keepLoadLog, loadedUrls, offlineOn, readyOffline, startOffline, warmUrls } from '../experiences/mongle-app/lib/offline.mjs';
 
@@ -43,6 +43,20 @@ test('날마다 미리 넣어 둘 소리와 그림은 모두 실제 파일이고
   assert.ok(assetsOf(9, 'en').some((u) => u.startsWith('assets/voice/s/')));
 });
 
+test('하루를 시작할 때 부르는 사진에는 자료에 이름이 없는 장면과 대화 중간에 바뀌는 장면까지 든다', () => {
+  for (let day = 1; day <= BUILT; day += 1) for (const step of [...stepsOf(day, 'mn'), ...moreOf(day)]) {
+    const [kind, d] = step, names = scenesOf(step), own = new Set(assetsOf(day, 'mn'));
+    if (d?.pic) assert.ok(names.includes(d.pic), `Day ${day} ${kind}`);
+    for (const [k, name] of [['chat', 'chat'], ['night', 'windows'], ['ending', 'board'], ['called', 'phone'], ['street', 'street']]) if (kind === k && !d?.pic) assert.ok(names.includes(name), `Day ${day} ${kind}의 ${name}`);
+    for (const t of d?.turns ?? []) if (t.pic) assert.ok(names.includes(t.pic), `Day ${day} 바뀌는 장면 ${t.pic}`);
+    for (const x of names) assert.ok(own.has(`assets/img/${PICS[x].src}.webp`), `Day ${day} ${kind} 사진 ${x}`);
+  }
+  assert.ok(scenesOf(stepsOf(22, 'mn').find(([, d]) => d.turns?.some((t) => t.pic))).includes('counter22b'));
+  const small = smallPicsOf(22, 'mn');
+  for (const f of ['ob-cupnoodle', 'ob-umbrella', 'f-bito', 'ob-mghop']) assert.ok(small.includes(`assets/img/${f}.webp`), f);
+  assert.ok(small.every((u) => /\/(ob|f)-/.test(u)));
+});
+
 test('아직 걷지 않은 Day를 끊긴 채 걸어도 소리와 그림이 갖춰지게, 걸음의 코드가 부르는 것까지 미리 받는다', () => {
   const voice = (key) => `assets/voice/${fileOf(key)}`, pic = (src) => `assets/img/${src}.webp`;
   // Day 2의 간판 「서울」: 새 낱자의 소리, 붙여 읽는 글자, 자판으로 치는 동안 서는 글자. 사다리에서 다른 글쇠로 지은 글자와 돌려 보기의 장면
@@ -53,7 +67,7 @@ test('아직 걷지 않은 Day를 끊긴 채 걸어도 소리와 그림이 갖�
   assert.ok(assetsUpTo(7, 'en').includes(pic('f-yuzu')));
   for (const src of ['tissue', 'w-puff']) assert.ok(assetsUpTo(5, 'mn').includes(pic(src)), `Day 5 그림 ${src}`);
   // 거리 날의 아침 길은 어제까지의 말과 첫 주 낱말 전부에서 고르고, 나의 말로 들려준다
-  for (const lang of ['mn', 'en']) for (const day of [8, 9, 15, 21]) {
+  for (const lang of ['mn', 'en']) for (const day of [8, 9, 15, 21, 22, 28]) {
     const have = new Set(assetsUpTo(day, lang)), { met, known } = recallWords(day, lang);
     assert.ok(known.length > 80 && (day === 8) === !met.length, `${lang} Day ${day} 아침 길 후보 ${met.length} ${known.length}`);
     for (const w of [...met, ...known]) assert.ok(have.has(voice(`hana:${w}`)), `${lang} Day ${day} 아침 길 ${w}`);
@@ -62,7 +76,7 @@ test('아직 걷지 않은 Day를 끊긴 채 걸어도 소리와 그림이 갖�
   // 걸음 밖의 화면: 튜터 얼굴, 하루 끝의 내일 간판, 골목 읽기의 간판, 집의 거리 사진
   for (const src of ['f-yuzu', 'f-noya', 'w-street', 'w-sign1', 'w-sign2']) assert.ok(assetsUpTo(1, 'mn').includes(pic(src)), `Day 1 그림 ${src}`);
   for (const src of ['w-sign3', 'w-sign6', 'w-sign7']) assert.ok(assetsUpTo(2, 'mn').includes(pic(src)), `Day 2 그림 ${src}`);
-  for (const [day, src] of [[8, 'c-street2'], [15, 'c-street3']]) assert.ok(assetsUpTo(day, 'en').includes(pic(src)), `Day ${day} 그림 ${src}`);
+  for (const [day, src] of [[8, 'c-street2'], [15, 'c-street3'], [22, 'c-street4']]) assert.ok(assetsUpTo(day, 'en').includes(pic(src)), `Day ${day} 그림 ${src}`);
   // 조각으로 지어 시켜야 보이는 물건(빵 두 잔, 케이크 두 잔)
   for (const [day, src] of [[10, 'ob-breadcup'], [13, 'ob-cakecup']]) assert.ok(assetsUpTo(day, 'en').includes(pic(src)), `Day ${day} 그림 ${src}`);
   // 걸음의 코드가 이름을 박아 부르는 장면과 그림

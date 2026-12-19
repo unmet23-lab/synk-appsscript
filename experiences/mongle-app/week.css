@@ -18,7 +18,7 @@ p,h1,h2{margin:0}
 button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
 
 /* 사진 무대: 카메라(.cam)가 판을 화면 가운데로 데려온다 */
-.photo{position:absolute;left:calc(-1*var(--bleed));right:calc(-1*var(--bleed));top:0;height:var(--ph,520px);overflow:hidden;background:#0b0b0b;transition:height .5s cubic-bezier(.3,.8,.3,1)}
+.photo{position:absolute;left:calc(-1*var(--bleed));right:calc(-1*var(--bleed));top:0;height:var(--ph,520px);overflow:hidden;overflow:clip;background:#0b0b0b;transition:height .5s cubic-bezier(.3,.8,.3,1)}
 .cam{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .7s cubic-bezier(.3,.8,.3,1)}
 .cam.cut{transition:none}
 .cam>img{display:block;width:100%;height:100%;transition:filter .8s ease}
@@ -75,6 +75,7 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-vis
 .go:active{transform:scale(.985)}
 .go[disabled]{opacity:.28}
 .go svg{width:20px;height:20px}
+.go small{font-size:15px;font-weight:600;letter-spacing:0;opacity:.56} /* 시작 단추 안의 걸리는 시간 */
 .go.ghost{background:transparent!important;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .txt{height:48px;width:100%;font-size:16px;font-weight:650;letter-spacing:-.01em;flex:none}
 /* 다른 앱 안의 브라우저로 열렸을 때 첫 화면 아래에 한 번 서는 알림(lib/inapp.mjs) */
@@ -110,7 +111,7 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-vis
 
 /* 고르기: 얇은 선으로만 나눈 네 칸 */
 .four{display:grid;grid-template-columns:1fr 1fr;margin:0 -24px;border-top:1px solid var(--line)}
-.four button{position:relative;height:88px;display:grid;place-items:center;font-size:25px;font-weight:680;letter-spacing:-.02em;border-bottom:1px solid var(--line);transition:background-color .18s ease,color .18s ease,opacity .2s ease}
+.four button{position:relative;height:88px;padding:0 8px;display:grid;place-items:center;font-size:25px;line-height:1.24;font-weight:680;letter-spacing:-.02em;text-wrap:balance;border-bottom:1px solid var(--line);transition:background-color .18s ease,color .18s ease,opacity .2s ease}
 .four button:nth-child(odd){border-right:1px solid var(--line)}
 .four button.ok{background:var(--butter);color:#000}
 .four button.no{opacity:.34}

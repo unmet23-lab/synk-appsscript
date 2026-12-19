@@ -8,14 +8,15 @@
 //     한 열쇠에는 한 말(몽골어, 영어)의 뜻풀이가 하나다
 //   · 개_1과 개는 다른 열쇠, 다른 단위다. 읽기(read)는 소리 필수가 아니다
 //   · 「이미 읽어요」의 다섯 낱말은 week.mjs 원문과 같다
-//   · maxAsks: Day 1~21의 모든 걸음에서 0 이상의 정수이고, 자료로 셀 수 있는 걸음은 손으로 센 값과 같다
+//   · 그날을 닫은 뒤의 더 하기(자료의 more)도 하루의 걸음과 같은 길로 뽑는다
+//   · maxAsks: 지은 모든 Day의 모든 걸음에서 0 이상의 정수이고, 자료로 셀 수 있는 걸음은 손으로 센 값과 같다
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BankError, LANGS, PROOF_WORDS, allItems, maxAsks, settle } from '../experiences/mongle-app/lib/bank.mjs';
+import { BankError, LANGS, PROOF_WORDS, allItems, maxAsks, maxMore, settle } from '../experiences/mongle-app/lib/bank.mjs';
 import { itemOf, parseKey } from '../experiences/mongle-app/lib/record.mjs';
 import { FIRST_SENSE, itemFor, letters } from '../experiences/mongle-app/street-steps.mjs';
-import { BUILT, PICS, WEEK, WORDS, atlasUnits, meaningOf, recallWords, signOf, stepsOf } from '../experiences/mongle-app/week-days.mjs';
+import { BUILT, PICS, WEEK, WORDS, atlasUnits, meaningOf, moreOf, recallPool, recallWords, signOf, stepsOf } from '../experiences/mongle-app/week-days.mjs';
 import { meanOf, priceLine, sayPrice, sino, totalsOf } from '../experiences/mongle-app/street-days.mjs';
 
 const APP = new URL('../experiences/mongle-app/', import.meta.url);
@@ -44,6 +45,7 @@ const SITES = {
     ['sentence', "ask('line', secret ?? turn.build, 'cup-compose')"], // talk의 build, asks의 묻는 말
     ['choose', "ask('turn', heard ? `${letters(heard)}${letters(turn.right)}` : turn.right, 'single-choice')"], // talk의 pick
     ['serve', "ask('said', said, 'action')"],
+    ['have', "ask('said', said, 'single-choice')"],
     ['howMuch', "ask('said', sayPrice(price), 'single-choice')"], // talk의 price
     ['cards', "ask('said', text, 'single-choice')"],
     ['digits', "ask('said', name(k), 'single-choice')"],
@@ -53,7 +55,7 @@ const SITES = {
     ['listen', "ask('talk', id, 'single-choice')"],
     ['chat', "ask('page', id, 'single-choice')"],
     ['answer', "ask('line', secret ?? reply.build, 'cup-compose')"], // chat의 답
-    ['ending', "ask('line', w + right + after, 'binary-choice')"],
+    ['ending', "ask('line', whole, 'binary-choice')"], // whole은 낱말, 꼬리, 그 줄의 뒷말이다
     ['call', "ask('said', right.say, 'single-choice')"],
     ['tags', "ask('said', said, 'single-choice')"],
     ['topik', "ask(heard ? 'talk' : 'page', it.id, 'single-choice')"], // quiz
@@ -107,8 +109,9 @@ function recallAsks(day, L) {
     const first = !metSet.has(ko);
     out.push(S(kind, ko, 'single-choice', first && SPLIT.has(ko) ? '1' : null, first ? WORDS[ko]?.[L][1] ?? streetGloss(ko, L) : streetGloss(ko, L)));
   };
-  const kindAt = (i) => (i % 2 ? 'said' : 'word'), slots = [...met, ...known].slice(0, 120).length - Math.min(120, met.length);
-  met.slice(0, 120).forEach((ko, i) => one(ko, kindAt(i)));
+  // 만난 말은 모두 서고, 첫 주 낱말은 120까지의 빈자리나 서른여섯 자리에 선다
+  const kindAt = (i) => (i % 2 ? 'said' : 'word'), slots = Math.min(known.length, Math.max(120 - met.length, 36));
+  met.forEach((ko, i) => one(ko, kindAt(i)));
   for (const ko of known) for (let i = 0; i < Math.min(2, slots); i += 1) one(ko, kindAt(met.length + i));
   return out;
 }
@@ -155,6 +158,7 @@ const SCREEN = {
   night: (d, { L }) => d.list.flatMap((ko) => ['word', 'said'].map((kind) => S(kind, ko, 'single-choice', null, streetGloss(ko, L)))),
   talk: (d, { slips }) => talkAsks(d, slips),
   serve: (d) => d.rounds.map(([, said]) => S('said', said, 'action')),
+  have: (d) => d.rounds.map(([, said]) => S('said', said, 'single-choice')),
   digits: (d) => [...d.keys, ...(d.old ?? [])].map((k) => S('said', sino(k), 'single-choice')),
   cards: (d) => d.cards.map((n) => S('said', sayPrice(n), 'single-choice')),
   asks: (d) => [S('line', '이거 얼마예요?', 'cup-compose'), ...d.shelf.map((_, at) => S('said', sayPrice(d.prices[at]), 'single-choice'))],
@@ -162,7 +166,7 @@ const SCREEN = {
   reading: (d) => [S('page', d.id, 'single-choice')],
   listen: (d) => [S('talk', d.id, 'single-choice')],
   chat: (d) => [...(d.asks ?? []).map((a) => S('page', a.id, 'single-choice')), ...(d.reply ? [d.reply].flat() : []).map((r) => S('line', r.mine ? MINE : r.hidden ?? r.build, 'cup-compose'))],
-  ending: (d, { L }) => d.items.map(([w, right, means]) => S('line', w + right + (d.after ?? ''), 'binary-choice', null, L2(means, L))),
+  ending: (d, { L }) => d.items.map(([w, right, means, own]) => S('line', w + right + (own ?? d.after ?? ''), 'binary-choice', null, L2(means, L))),
   call: (d) => d.rounds.map(({ mine, calls }) => S('said', calls.find((c) => c.n === mine).say, 'single-choice')),
   tags: (d) => (d.rounds ?? []).map((r) => S('said', r.say, 'single-choice')),
   quiz: (d) => d.items.map((it) => S(it.talk ? 'talk' : 'page', it.id, 'single-choice')),
@@ -182,14 +186,14 @@ function fromScreen(slips) {
   };
   for (const L of LANGS) {
     for (let day = 1; day <= BUILT; day += 1)
-      stepsOf(day, L).forEach(([kind, d], k) => {
+      [...stepsOf(day, L), ...moreOf(day)].forEach(([kind, d], k) => {
         if (QUIET.has(kind)) return;
         assert.ok(SCREEN[kind], `이 시험이 모르는 걸음 꼴 ${kind}(Day ${day} ${k})`);
         for (const one of SCREEN[kind](d, { day, L, slips })) put(one, L, `Day ${day} ${L} ${k}:${kind}`);
       });
     // 이미 읽어요(week.mjs PROOF 원문의 낱말)
     for (const w of proofWords()) put(H('read', w, 'single-choice'), L, 'proof');
-    // 돌아온 날: 한 주 안이면 그때까지의 아침 낱말(Day 1~7 아침 걸음을 합친 것), 그 뒤면 다음 Day의 거리 아침 길(마친 날 8~21의 다음 날)
+    // 돌아온 날: 한 주 안이면 그때까지의 아침 낱말(Day 1~7 아침 걸음을 합친 것), 그 뒤면 다음 Day의 거리 아침 길(마친 날 8부터 지은 마지막 날까지의 다음 날)
     for (let day = 1; day <= WEEK; day += 1) for (const [kind, d] of stepsOf(day, L)) if (kind === 'morning') for (const one of SCREEN.morning(d)) put(one, L, 'comeback');
     for (let done = WEEK + 1; done <= BUILT; done += 1) for (const one of recallAsks(done + 1, L)) put(one, L, `comeback ${done + 1}`);
   }
@@ -269,7 +273,12 @@ test('은행 짓기의 멈춤 둘 — 같은 열쇠가 두 자리에서 다른 �
 });
 
 /* ── 판의 경계: 한 걸음이 낼 수 있는 가장 많은 문항 수 ── */
-test('maxAsks: Day 1~21 모든 걸음에서 0 이상의 정수다 — 묻지 않는 걸음은 0, 다시 걷기도 같다, 없는 걸음은 RangeError', () => {
+test('아침 길의 후보 수는 화면과 은행이 같은 셈을 쓴다 — 만난 말은 모두 들고 첫 주 낱말이 서른여섯 자리는 받는다', () => {
+  assert.match(src('street-steps.mjs'), /slice\(0, recallPool\(met\)\)/);
+  for (let day = WEEK + 2; day <= BUILT + 1; day += 1) { const { met } = recallWords(day, 'mn'); assert.equal(recallPool(met), Math.max(120, met.length + 36), `Day ${day}`); }
+});
+
+test('maxAsks: 지은 모든 Day의 모든 걸음에서 0 이상의 정수다 — 묻지 않는 걸음은 0, 다시 걷기도 같다, 없는 걸음은 RangeError', () => {
   for (const L of LANGS)
     for (let day = 1; day <= BUILT; day += 1) {
       const steps = stepsOf(day, L);
@@ -305,15 +314,31 @@ test('maxAsks: 자료로 셀 수 있는 걸음은 손으로 센 값과 같다', 
     [12, 'call', 0, 3, '27, 68, 94'],
     [15, 'tags', 0, 0, '이름표 읽기만(rounds 없음)'],
     [21, 'quiz', 0, 4, '듣기 둘, 읽기 둘'],
+    [22, 'recall', 0, 7, '짧은 하루의 차례 5 + 다시 만나기 2'],
+    [22, 'have', 0, 3, '손님 셋'],
+    [22, 'talk', 1, 4, '묻는 말 짓기, 할인 카드 고르기, 값 듣기, 카드 고르기'],
+    [26, 'ending', 0, 4, '수건 샴푸 커피 빵'],
+    [28, 'talk', 0, 6, '주문 둘, 짓기 둘, 값 듣기, 카드 고르기'],
   ];
   for (const [day, kind, nth, want, why] of COUNTED) assert.equal(maxAsks(day, at(day, kind, nth), { lang: 'mn' }), want, `Day ${day} ${kind}: ${why}`);
   // 자료 길이로 정해지는 걸음은 모든 Day에서 그 길이다
-  const LENGTH = { ladder: (d) => d.to.length, rows: (d) => d.asks.reduce((s, [, want]) => s + want.length, 0), serve: (d) => d.rounds.length, ending: (d) => d.items.length,
+  const LENGTH = { ladder: (d) => d.to.length, rows: (d) => d.asks.reduce((s, [, want]) => s + want.length, 0), serve: (d) => d.rounds.length, have: (d) => d.rounds.length, ending: (d) => d.items.length,
     call: (d) => d.rounds.length, quiz: (d) => d.items.length, tags: (d) => (d.rounds ?? []).length, menu: (d) => (d.finds ?? []).length,
     night: (d) => Math.min(d.list.length, PICS.windows.panes.length), street: () => WEEK, stops: () => 1, what: () => 1, hear: () => 1, write: () => 1, reply: () => 1, reading: () => 1, listen: () => 1 };
   for (const L of LANGS)
     for (let day = 1; day <= BUILT; day += 1)
       stepsOf(day, L).forEach(([kind, d], k) => { if (LENGTH[kind]) assert.equal(maxAsks(day, k, { lang: L }), LENGTH[kind](d), `Day ${day} ${L} ${k}:${kind}`); });
+  // 더 하기는 걸음 하나가 한 판이다
+  for (const L of LANGS)
+    for (let day = 1; day <= BUILT; day += 1) {
+      moreOf(day).forEach(([kind, d], i) => {
+        const n = maxMore(day, i, { lang: L });
+        assert.ok(Number.isInteger(n) && n >= 0, `Day ${day} ${L} more ${i}:${kind} ${n}`);
+        if (QUIET.has(kind)) assert.equal(n, 0, `Day ${day} more ${i}:${kind}`);
+        if (LENGTH[kind]) assert.equal(n, LENGTH[kind](d), `Day ${day} more ${i}:${kind}`);
+      });
+      assert.throws(() => maxMore(day, moreOf(day).length, { lang: L }), RangeError);
+    }
   // 엔진이 고르는 길(아침 길, 거리 복습)은 놓친 문항을 거듭 낼 수 있어 후보가 적어도 차례마다 낸다(tests/mongle-app-picks.test.mjs).
   // 그래서 판 길이는 후보 수와 상관없이 차례 수에 다시 만나기 두 차례를 더한 값이고, 후보가 없으면 0이다
   const TURNS = { morning: 5, return: 6 };
