@@ -284,3 +284,22 @@
 :lang(en) :is(.wkf-name b,.aw b){word-spacing:.06em}
 :lang(en) .aw p{letter-spacing:-.01em}
 :lang(en) .foot--home .ask strong{font-family:var(--mix)}
+
+/* 오리지널 캐릭터 전면 사진(2026-12-19): 넓은 화면은 한 줄 걷기, 휴대폰은 얼굴이 크게 보이는 셀카 */
+.pals{background:#d3c5b6;color:#0b0b0b}
+.pals a{position:relative;display:block;overflow:hidden;color:inherit}
+.pals img{display:block;width:100%;max-width:none}
+.pals-walk{height:min(56.25vw,100vh);object-fit:cover;object-position:50% 78%}
+.pals .pals-selfie{display:none}
+.pals-name{position:absolute;z-index:1;right:var(--pad);top:clamp(40px,5.4vw,88px);margin:0;font-family:var(--kr);font-size:clamp(34px,5vw,80px);font-weight:700;line-height:1.1;letter-spacing:-.05em}
+:lang(en) .pals-name{font-family:var(--mix);letter-spacing:-.045em}
+.pals-name i{display:inline-block;font-style:normal;font-weight:300;transition:transform .25s var(--ease)}
+.pals a:hover .pals-name i{transform:translateX(8px)}
+.pals a:focus-visible{outline:2px solid #0b0b0b;outline-offset:-8px}
+@media (max-width:760px){
+  .pals{background:#fff}
+  .pals-name{position:static;padding:8px var(--pad) 24px;font-size:min(9vw,40px)}
+  .pals .pals-walk{display:none}
+  .pals .pals-selfie{display:block;height:auto}
+}
+@media (prefers-reduced-motion:reduce){.pals-name i{transition:none}}

@@ -202,6 +202,7 @@ if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterIn
 
 // 1-4. 홈 둘의 작품과 수상, 내려받기 쪽(/shift/solio/, /en/shift/) 계약
 // 2026-12-19에 홈의 앱 소개서(#apps), 새 소식(#news), SYNK ID(#synk-id) 칸을 걷고 작품(#works)과 수상(#awards)을 놓았다(유호님 「반영해 줘」).
+// 같은 날 수상 다음에 캐릭터 단체 사진(#originals)을 놓았다(유호님 「1,2,3 사진 다 너무 마음에 드네. 이거 홈페이지에도 반영해주면 좋겠네」).
 // 판 번호는 배포 도구(publish-platform-release.cjs)가 판을 낼 때마다 라이브에서 바꾸므로 고정하지 않고 /en/shift/의 data-platform-version을 기준으로 삼는다
 const PV = ((html['/en/shift/'] || '').match(/id="platform" data-platform-version="(\d+\.\d+\.\d+)"/) || [, '?'])[1];
 const REL = `https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-${PV}/SYNK-Platform-Preview-${PV}-Signal-`;
@@ -212,7 +213,7 @@ for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
   for (const gone of ['platform', 'apps', 'news', 'now', 'synk-id']) chk(!new RegExp(`id="${gone}"`).test(s), `홈에서 걷은 #${gone}이 남음`);
   const order = [...s.matchAll(/<section class="[^"]*"(?: id="([^"]+)")?/g)].map((m) => m[1] || 'say');
-  chk(order.join() === 'say,gate,works,awards', `구역 차례 ${order.join()}`);
+  chk(order.join() === 'say,gate,works,awards,originals', `구역 차례 ${order.join()}`);
   const works = (s.match(/<section class="wk" id="works"[\s\S]*?<\/section>/) || [''])[0];
   const films = [...works.matchAll(/<a class="wkf(?: wkf--wide)?" href="([^"]+)"[^>]*><img src="([^"]+)" alt="" width="\d+" height="\d+" loading="lazy" decoding="async"><video data-src="([^"]+)" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"><\/video>/g)];
   chk(films.length === FILMS.length, `작품 ${films.length}편(넷이어야 함)`);
@@ -226,7 +227,10 @@ for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
   const rows = [...awards.matchAll(/<li><strong>[^<]+<\/strong><div><b>[^<]+<\/b><p>[^<]+<\/p><\/div><time datetime="(\d{4})-(\d{2})">\1\.\2<\/time><\/li>/g)];
   chk(rows.length === 4, `수상과 선정 ${rows.length}줄(넷이어야 함)`);
   chk(/<script defer src="\/assets\/v13\/home-works\.js\?v=[0-9a-f]{12}"><\/script>/.test(s), '작품 재생 코드 home-works.js');
-  if (!bad) ok(`${r}: 첫 화면, 관문, 작품 4편, 수상 4줄 차례와 작품마다 대표 장면, 반복 영상, 작품 쪽 링크`);
+  const pals = (s.match(/<section class="pals" id="originals"[\s\S]*?<\/section>/) || [''])[0];
+  chk(pals.includes(`href="${r === '/' ? '' : '/en'}/entertainment/artist/#characters"`), '캐릭터 사진의 링크');
+  for (const f of ['walk', 'selfie']) chk(pals.includes(`src="/assets/v13/img/originals-${f}-20261219.webp"`) && fs.existsSync(path.join(PUBLIC, `assets/v13/img/originals-${f}-20261219.webp`)), `캐릭터 단체 사진 ${f}`);
+  if (!bad) ok(`${r}: 첫 화면, 관문, 작품 4편, 수상 4줄, 캐릭터 사진 차례와 작품마다 대표 장면, 반복 영상, 작품 쪽 링크`);
 }
 for (const r of ['/shift/solio/', '/en/shift/']) {
   const s = html[r] || '';
