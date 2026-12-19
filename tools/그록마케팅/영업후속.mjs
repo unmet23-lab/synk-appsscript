@@ -1,0 +1,112 @@
+// PC의 영업 후속 목록. 실제 결과만 읽으며 메시지나 제안을 보내지 않는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import {DAY,seoul} from './선별.mjs';
+import {reasons} from './성과.mjs';
+
+const next={
+  '제출':'48시간 동안 회신 기록 확인', '무응답 확인':'접수 여부와 원문부터 확인하고 후속 질문 하나를 검토',
+  '문의':'받은 조건을 정리하고 빠진 납품 조건 하나만 확인', '회신':'회신의 관심 여부와 요청 사항을 분류',
+  '관심':'공개 가능한 사례 한 편과 납품 일정 확인', '견적':'견적 이후의 응답과 유효 기간 확인',
+  '가격부담':'일괄 할인 대신 납품 편수와 수정 범위를 줄인 대안 검토',
+  '상담':'결정권자와 합의한 범위, 검수일, 계약 조건 대조',
+  '계약':'신규 영업 중단. 계약서와 납품 일정 인계. 입금은 별도 확인',
+  '거절':'재접촉 중단. 거절 사유만 조사에 반영','보류':'보류 사유가 해소될 때까지 연락 중단','제외':'후속 중단'
+};
+const terminal=['계약','거절','보류','제외'];
+const lanes=['국내수주','국내제휴','해외영상'];
+const dateOK=s=>typeof s==='string'&&/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+export function followSales(flow,events,day,now=Date.now()){
+  const records=new Map(),groups=new Map(),valid=[];
+  function canonical(id){
+    const seen=new Set();
+    while(flow.references?.has(id)&&!seen.has(id)){seen.add(id);id=flow.references.get(id);}
+    return seen.has(id)?[...seen].sort()[0]:id;
+  }
+  for(const s of flow.sources.values()){
+    if(!lanes.includes(s.lane))continue;
+    const id=canonical(s.id);
+    if(!groups.has(id)||s.date<groups.get(id).date)groups.set(id,s);
+  }
+  for(const e of events){
+    const id=canonical(e.id),s=groups.get(id);
+    if(!s||!Object.hasOwn(next,e.stage)||!dateOK(e.at)||e.at<s.date||e.at>day)continue;
+    const time=e.time===undefined?Date.parse(e.at+'T23:59:59+09:00'):Date.parse(e.time);
+    if(!Number.isFinite(time)||e.time!==undefined&&(time>now||new Date(time).toISOString()!==e.time||seoul(time)!==e.at))continue;
+    valid.push({...e,id});
+    const prev=records.get(id);
+    if(prev&&(prev.stage==='계약'||(e.stage!=='계약'&&(terminal.includes(prev.stage)&&!terminal.includes(e.stage)||time<prev.time))))continue;
+    records.set(id,{id:s.id,lane:s.lane,stage:e.stage,time,at:e.at,reason:reasons.includes(e.reason)?e.reason:null});
+  }
+  const counts={},rows=[],metrics=Object.fromEntries(lanes.map(k=>[k,{제출:0,견적:0,계약:0}]));
+  const seen=new Set();
+  for(const e of valid){
+    const id=e.id,s=groups.get(id);
+    if(!['제출','계약','견적'].includes(e.stage)||seen.has(id+e.stage))continue;
+    seen.add(id+e.stage);metrics[s.lane][e.stage]++;
+  }
+  for(const lane of lanes){
+    const v=metrics[lane];
+    const quoted=[...groups].filter(([id,s])=>s.lane===lane&&seen.has(id+'견적'));
+    const won=quoted.filter(([id])=>valid.some(c=>c.id===id&&c.stage==='계약'&&valid.some(q=>q.id===id&&q.stage==='견적'&&q.at<=c.at&&(!q.time||!c.time||q.time<=c.time)))).length;
+    v.견적후계약률=quoted.length?Math.round(won*100/quoted.length):null;
+  }
+  for(const r of records.values()){
+    const due=['제출','견적'].includes(r.stage)&&now-r.time>=2*DAY;
+    const label=due?'무응답 확인':r.stage;
+    counts[label]=(counts[label]||0)+1;
+    rows.push({...r,due,action:next[label]});
+  }
+  rows.sort((a,b)=>Number(terminal.includes(a.stage))-Number(terminal.includes(b.stage))||Number(b.due)-Number(a.due)||a.time-b.time);
+  return {rows,counts,metrics};
+}
+
+export function searchFocus(flow,follow){
+  const jobs=(flow.video||[]).filter(x=>x.issues.includes('인력 채용 조건')).length;
+  const base=jobs?'채용 공고가 섞였으므로 기업 조달 게시판의 제작 용역과 광고주 뉴스룸부터 검색한다.':'제작사 대상 유료 광고 제작과 신규 개점, 수출 발표를 먼저 확인한다.';
+  const byLane=Object.entries(follow.metrics).filter(([,v])=>v.계약||v.견적)
+    .sort(([,a],[,b])=>(b.이익근거||0)-(a.이익근거||0)||b.계약-a.계약||(b.견적후계약률||0)-(a.견적후계약률||0)||b.견적-a.견적);
+  const topic=byLane.length?'실제 계약 또는 견적 기록이 있는 '+byLane[0][0]+' 분야부터 조사한다.':'';
+  const objections=follow.counts.가격부담||flow.lost?.가격?'예산과 소규모 납품 범위가 명시된 건을 우선한다.':'';
+  return [base,topic,objections,flow.lost?.일정?'충분한 제작 기간이 명시된 발주를 찾는다.':'',
+    flow.lost?.자격?'국내 법인의 참여 자격이 명시된 건을 먼저 확인한다.':''].filter(Boolean).join(' ');
+}
+
+// 결과가 30일 뒤에 도착할 때도 등록했던 출처와 당시 원가를 연결한다. 입력 원문은 보관하지 않는다.
+const ongoing=dir=>path.join(dir,'진행영업.json');
+export function openBook(dir){
+  if(!fs.existsSync(ongoing(dir)))return {};
+  const book=JSON.parse(fs.readFileSync(ongoing(dir),'utf8'));
+  if(!book||typeof book!=='object'||Array.isArray(book))throw Error('후속 장부 확인');
+  for(const [id,x] of Object.entries(book))if(!/^[a-f0-9]{16}$/.test(id)||!dateOK(x?.date)||!lanes.includes(x.lane))throw Error('후속 장부 형식');
+  return book;
+}
+export function remember(dir,flow,events,day,save,chosen){
+  const book=openBook(dir);
+  for(const [id,item] of Object.entries(book)){
+    if(!flow.sources.has(id)&&item.date<=day)flow.sources.set(id,{id,date:item.date,lane:item.lane,type:'지난 영업'});
+    if(item.alias&&/^[a-f0-9]{16}$/.test(item.alias)&&!flow.references.has(id))flow.references.set(id,item.alias);
+  }
+  if(!save)return book;
+  const ids=new Set(events.map(x=>x.id));
+  if(chosen?.model)ids.add(chosen.id);
+  for(const id of ids){
+    const s=flow.sources.get(id);
+    if(!s||!lanes.includes(s.lane)||!dateOK(s.date)||s.date>day)continue;
+    const row=book[id]??={date:s.date,lane:s.lane,alias:flow.references.get(id)};
+    if(chosen?.id===id&&chosen.model&&!events.some(x=>x.id===id&&x.stage==='계약')){
+      row.qualified=chosen.status==='제안 준비 검토';row.estimateDay=day;
+    }
+  }
+  if(Object.keys(book).length)save(ongoing(dir),JSON.stringify(book)+'\n');
+  return book;
+}
+export function margins(follow,book){
+  for(const x of follow.rows){
+    const b=book[x.id];
+    if(x.stage!=='계약'||b?.qualified!==true||!dateOK(b.estimateDay)||b.estimateDay>x.at)continue;
+    const v=follow.metrics[x.lane];
+    v.이익근거=(v.이익근거||0)+1;
+  }
+  return follow;
+}

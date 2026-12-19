@@ -119,7 +119,7 @@ export function collaboration({day,ranked,flow,trials,dir,missing=false}){
   }
   lines.push('',video?'해외 영상 '+video.length+'건 중 조건 확인이 필요한 공고 '+summary.해외영상.조건보류+'건입니다.':'해외 영상 원본을 받지 못했습니다.',
     ...(video||[]).map(x=>'- '+x.id+'  '+(x.fit?.recurring&&!x.issues.includes('인력 채용 조건')?'정기 납품 검토  ':'')+([...x.issues,...(x.extra||[])].join(', ')||'발주처 원문과 자격 및 납품 조건 검토')));
-  return {focus,summary,lines,order,id:chosen?.id,stamp:chosen?.fit?.stamp,form,error};
+  return {focus,summary,lines,order,reviews:[...rows,...overseas],id:chosen?.id,stamp:chosen?.fit?.stamp,form,error};
 }
 
 // 실험 선택과 모델 의견이 같은 후보에 붙는지 최종 보고에서 확인한다.

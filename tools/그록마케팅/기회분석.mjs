@@ -58,7 +58,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
       }
       return;
     }
-    sources.set(id,{id,owner,date,type,signal,url:u});
+    sources.set(id,{id,owner,date,type,signal,url:u,lane});
   };
   for(let n=29;n>=0;n--){
     const date=offset(day,n),web=read(path.join(root,date,'결과.json'));
@@ -91,6 +91,13 @@ export function pipeline({repo,dir,root,day,events=[]}){
         today.수신항목=Object.values(web.received||{}).reduce((a,v)=>a+v,0);
         today.검증보류=Object.values(batch).reduce((a,v)=>a+v,0);
         today.초안=web.drafts?.length??0;
+      }
+    }
+    const extra=read(path.join(dir,date+'.발주탐색.json'));
+    if(extra?.day===date&&Array.isArray(extra.rows)){
+      for(const x of extra.rows){
+        const url=publicUrl(x?.url);
+        if(url&&x.id===key(url)&&x.deadline>date)see(url,'그록',date,'발주탐색','공개 모집 확인 필요','국내수주');
       }
     }
     const folder=path.join(repo,'.tmp','레이더',date),backup=read(path.join(dir,'해외보충',date+'.json'));
@@ -141,7 +148,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
     }
   }
   for(const x of sources.values()){
-    if(x.type==='웹봇')continue;
+    if(x.type==='웹봇'||x.type==='발주탐색')continue;
     const g=foreign[x.type];
     if(x.date>=offset(day,6)){g.최근7일++;mark(topics,x.signal);recent.push(x);}
     else if(x.date>=offset(day,13)){g.직전7일++;mark(topicsBefore,x.signal);}
@@ -206,7 +213,7 @@ export function foreignPage(day,p){
 }
 // 기존 확인기록과 같은 단계만 남긴다. 개인 정보, 원문, 주소는 입력받지 않는다.
 export function appendOutcome(dir,day,id,stage,analysis,now=Date.now(),reason){
-  if(!/^[a-f0-9]{16}$/.test(id)||!['문의','제출','회신','상담','계약','거절','보류','제외'].includes(stage)||
+  if(!/^[a-f0-9]{16}$/.test(id)||!['문의','제출','회신','상담','계약','거절','보류','제외','견적','관심','가격부담'].includes(stage)||
       day!==seoul(now)||!analysis.tracking.some(x=>x.id===id&&x.date<=day))throw Error('대상 확인');
   fs.appendFileSync(path.join(dir,'확인기록.jsonl'),JSON.stringify({at:day,id,stage,...rejection(stage,reason),time:new Date(now).toISOString()})+'\n',{mode:0o600});
 }

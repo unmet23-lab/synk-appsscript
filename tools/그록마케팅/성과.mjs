@@ -40,7 +40,7 @@ export function rejection(stage,reason){
   if(stage!=='거절'||!reasons.includes(reason))throw Error('거절 분류 확인');
   return {reason};
 }
-const stages=['제외','보류','제출','문의','회신','상담','계약','거절'];
+const stages=['견적','관심','가격부담','제외','보류','제출','문의','회신','상담','계약','거절'];
 // 늦게 입력한 접수증은 입력 시각 대신 실제 한국 시각을 쓴다. 날짜만으로는 48시간을 셀 수 없다.
 export function eventTime(confirmed,now=Date.now()){
   if(confirmed===undefined)return now;

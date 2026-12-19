@@ -86,8 +86,10 @@ export function proposal(v,data){
   critique.경쟁사=trendText(critique.경쟁사,data.경쟁제품?.비교가능===true);
   const idea=data.실험대상?{도구:v.도구,일반안:note(v.일반안),실험안:note(v.실험안),비교:note(v.비교)}:null;
   const angles=data.발견실험?Object.fromEntries(lenses.map(k=>[k,note(v[k])])):null;
-  return {choice:v.계산,tool:v.도구,analysis,critique,idea,...(angles?{angles}:{}),result:runExperiment(v.계산,data)};
+  const sales=data.수주전략?.대상?Object.fromEntries(strategyKeys.map(k=>[k,note(v[k])])):null;
+  return {...(sales?{sales}:{}),choice:v.계산,tool:v.도구,analysis,critique,idea,...(angles?{angles}:{}),result:runExperiment(v.계산,data)};
 }
+const strategyKeys=['구매이유','차별점','첫질문','후속전략'];
 const lenses=['발주 전 신호','경쟁 제품의 불편','자발적 전달'];
 const fields=['계산','도구','판단','고객','경쟁사','투자자','실패대책','일반안','실험안','비교'];
 const format={type:'object',additionalProperties:false,required:fields,
@@ -95,12 +97,17 @@ const format={type:'object',additionalProperties:false,required:fields,
 export async function redTeam(data){
   const d=compact(data);
   // 한 번의 검토에 필요한 사실만 전달하고 계정별 수치를 다시 한 문단으로 쓰지 않는다.
-  const evidence={발견실험:d.발견실험,발견성과:d.발견성과,전날인계:d.전날인계,고객반응:d.고객반응,실제전환:d.실제전환,유형별실적:d.유형별실적,제품과방식:d.실험대상,시연가설:d.실험가설,제출성과:d.제출성과,최근판정:d.최근판정,실패집계:d.실패집계,경쟁제품:d.경쟁제품,공식문의60일:d.공식문의60일,
+  const extraKeys=[...(d.발견실험?lenses:[]),...(d.수주전략?.대상?strategyKeys:[])];
+  const evidence={수주전략:d.수주전략,발견실험:d.발견실험,발견성과:d.발견성과,전날인계:d.전날인계,고객반응:d.고객반응,실제전환:d.실제전환,유형별실적:d.유형별실적,제품과방식:d.실험대상,시연가설:d.실험가설,제출성과:d.제출성과,최근판정:d.최근판정,실패집계:d.실패집계,경쟁제품:d.경쟁제품,공식문의60일:d.공식문의60일,
     최근14일영업:d.최근14일영업,댓글7일:d.댓글7일,후보별14일반응:d.후보별14일반응,계정별성과:d.계정별성과};
   const message=[
     '너는 신규 수요 발굴과 반론 담당이다. 시연가설과 반복 질문을 참고해 의뢰인에게 필요한 한 가지 결과를 검증할 방법을 제안한다. 가격 인상과 실제 전환 의향을 구분하고, 실측한 제출 반응이 있으면 직전 실패를 반복하지 않는다. GPT의 접수 검증, 뮤즈의 후속 순서, 제미나이의 대외 문안을 대신하지 않는다.',
+    ...(d.수주전략?.대상?[
+      '수주전략의 대상 한 곳만 두고 구매이유, 차별점, 첫질문, 후속전략 네 키에 각 70자 이내로 답한다. 공개 실험과 다른 건이다. 구매 가능 시점과 기존 방식의 약점을 가설로 설명하고, 확인된 조건을 다시 묻지 않는다.',
+      '관찰 단계에서 발주를 단정하지 않는다. 가격 부담에는 납품 범위 조정, 무응답에는 수신함 대조를 먼저 검토한다. 계약과 거절은 재접촉하지 않는다. 가격 책정, 자격 판단, 대외 문안, 발송은 하지 않는다.'
+    ]:[]),
     ...(d.발견실험?[
-      '그록 웹봇이 고른 발견실험이 최우선이다. 기존 제품과방식의 자료 조사와 구별한다. 신규 수요를 다음 세 가설로 구체화한다. 각 값은 70자 이내 한국어 한 문장이다.',
+      '그록 웹봇의 발견실험에 대한 세 가설은 별도로 쓴다. 기존 제품과방식의 자료 조사와 구별한다. 신규 수요를 다음 세 가설로 구체화한다. 각 값은 70자 이내 한국어 한 문장이다.',
       '발주 전 신호에는 아직 주문하지 않은 사람이 겪는 구체적 변화와 공개 근거를 찾을 곳, 경쟁 제품의 불편에는 대체 과정의 장애와 시험할 행동, 자발적 전달에는 사용자가 누구에게 결과물을 왜 건네며 어떤 조건으로 견적을 묻게 될지 쓴다.',
       '위 세 키를 JSON에 반드시 더한다. 발견성과는 실제 증빙을 연결한 건수만 있다. 실적이 없으면 가설로만 표현하라. 자사 표시를 숨기지 않고 자발적 체험만 다룬다.'
     ]:[]),
@@ -113,10 +120,10 @@ export async function redTeam(data){
     '제품별 담당을 지킨다. SOLIO는 SHIFT 채널, 영상은 PULSE, 교육은 ACADEMY다. 경쟁제품 비교가능이 false이면 관측한 불편에 경쟁사가 어떻게 대응할지 가정만 제시한다. 관측 증감, 배포와 판매 실적은 주장하지 마라.',
     '의뢰 정리표는 같은 의뢰의 중복을 찾는다. 견적 준비표는 누락된 요구사항을 찾는다. 작업량 계산기는 분 단위 작업 시간을 비교한다. 실험안에 맞는 도구를 고른다. 고객이 대가를 치르지 않을 이유와 투자자가 꺼릴 비용을 각각 구체화하라.',
     '계산은 '+choices.join(', ')+' 중 하나. 도구는 '+pilots.join(', ')+' 중 하나.',
-    '설명 없이 다음 키의 JSON 객체 한 개만 쓴다. 각 값은 70자 이내 한국어 한 문장. '+JSON.stringify(Object.fromEntries([...fields,...(d.발견실험?lenses:[])].map(k=>[k,'']))),
+    '설명 없이 다음 키의 JSON 객체 한 개만 쓴다. 각 값은 70자 이내 한국어 한 문장. '+JSON.stringify(Object.fromEntries([...fields,...extraKeys].map(k=>[k,'']))),
     JSON.stringify(evidence)
   ].join('\n');
-  const schema=d.발견실험?{...format,required:[...fields,...lenses],properties:{...format.properties,...Object.fromEntries(lenses.map(k=>[k,{type:'string'}]))}}:format;
+  const schema=extraKeys.length?{...format,required:[...fields,...extraKeys],properties:{...format.properties,...Object.fromEntries(extraKeys.map(k=>[k,{type:'string'}]))}}:format;
   const r=await grok.부르기({프롬프트:message,웹:false,노력:'low',시간초:215,턴:4,스키마:schema});
   return proposal(r.구조답??grok.마지막JSON(r.글),data);
 }
