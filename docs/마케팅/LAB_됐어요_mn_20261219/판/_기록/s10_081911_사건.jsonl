@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a28b73-d74c-7333-a270-fb8b0333fa68"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one close-up panel, keeping the reference store and characters consistent.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28b73-d74c-7333-a270-fb8b0333fa68","receiver_thread_ids":["01a28b74-1103-7e32-a4a5-2840a363d31b"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a28b73-d74c-7333-a270-fb8b0333fa68","receiver_thread_ids":["01a28b74-1103-7e32-a4a5-2840a363d31b"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Mongle flattens in dismay as the clerk takes the banana milk away, while Noya watches from outside.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":108984,"cached_input_tokens":89563,"cache_write_input_tokens":0,"output_tokens":1415,"reasoning_output_tokens":208}}
