@@ -129,6 +129,22 @@ test('일지: 소식 그림 · 클립은 크게 보기 단추, 제작 소식은 
   assert.match(old,/<figure class="sx-j-shots" data-count="1" data-lightbox-set>/);
 });
 
+// 12-19 리허설: 세로 클립은 양옆이, 가로 사진은 위아래가 검게 남았고, 「완성본이 아니에요」가 휴대폰에서 「완성본…」으로 잘렸고, 흰 글자가 흰 구름에 묻혔다(명암비 1.3).
+// 실제 크기와 명암비는 브라우저에서 쟀다(320~1920). 여기서는 그 규칙의 자리를 붙잡는다.
+test('제작 무대: 상자는 세로든 가로든 자료의 비율을 따르고, 설명은 좁으면 두 줄로 서며, 글은 방의 남색 유리 위에 있다',()=>{
+  const film=readFileSync(new URL('./public/pulse-app/film-views.mjs',import.meta.url),'utf8'),css=readFileSync(new URL('./public/pulse-app/film.css',import.meta.url),'utf8');
+  const rule=selector=>{const at=css.indexOf('\n'+selector+'{');assert.ok(at>=0,selector);return css.slice(at,css.indexOf('}',at));};
+  assert.match(css,/\.sx-make-open\[data-fit\]\{[^}]*width:min\(100%,calc\(\(100cqh - var\(--cap\)\)\*var\(--r\)\)\);[^}]*aspect-ratio:var\(--r\)\}/);
+  assert.doesNotMatch(rule('.sx-make-open'),/#0b0b0b|#000|black/,'남는 자리는 검정이 아니라 방의 하늘이다');assert.doesNotMatch(css,/\.sx-make-open\[data-tall\]/);
+  // 비율은 붙일 때 코드로 넣는다(문서의 style 속성은 보안 정책이 막는다). 가로만 있는 칸은 휴대폰 무대가 그 높이로 준다.
+  assert.match(film,/button\.style\.setProperty\('--r',r\);button\.dataset\.fit='';done\(\);/);assert.match(film,/querySelectorAll\('\.sx-make-open'\)\.forEach\(button=>fitShelf\(button,fitNow\)\)/);
+  assert.match(film,/stage\.style\.setProperty\('--make-r',String\(Math\.min\(\.\.\.ratios\)\)\);else stage\.style\.removeProperty\('--make-r'\)/);assert.match(css,/\(100vw - 40px\)\/var\(--make-r,\.1\)/);
+  // 설명: 좁은 판에서는 첫 줄이 작업 중 안내 하나이고, 넘김 단추 자리까지 쓴다.
+  const narrow=css.slice(css.indexOf('@container make (max-width:560px){'),css.indexOf('@media (max-width:600px){.sx-room-stage:has(>.sx-make-panel){--bar:60px}}'));
+  assert.match(narrow,/\.sx-make-track,\.sx-make-panel::before\{--bar:60px\}/);assert.match(narrow,/\.sx-make-cap b\{flex:0 0 calc\(100% \+ var\(--nav\)\)\}/);assert.match(narrow,/flex-wrap:wrap/);
+  for(const selector of ['.sx-make','.sx-make-panel::before'])assert.match(rule(selector),/background:rgba\(8,30,62,\.66\);-webkit-backdrop-filter:blur\(20px\)/,selector);
+});
+
 // 크게 보기 · 바탕 클립의 약속(구현 검수 2회차 B1 · B2 · B3 · B6 · 카본 B1 · B3). 실제 동작(초점 돌려주기 · 거둔 자료로 닫힘 · 대체 길 닫기 ·
 // 휴대폰 화살표 누름)은 미리보기 브라우저에서 눌러 확인했다 — 이 저장소 화면 시험에는 가짜 DOM이 없어 여기서는 규칙의 자리를 붙잡는다.
 test('크게 보기: 묶음이 바뀌면 닫고, 닫기는 한 길, 초점은 판 안에, 개수 줄은 화살표를 가리지 않는다 · 바탕 클립은 한 규칙',()=>{

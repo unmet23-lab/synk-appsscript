@@ -210,7 +210,10 @@ test('both background work and push disabled create no transport or VAPID key on
     assert.deepEqual(f.calls, { channel: 0, trends: 0, trash: 0 });
     assert.equal(f.pushSent.length, 0);
     assert.equal(f.app.messenger.db.prepare('SELECT attempts FROM drive_delete_outbox').get().attempts, 0);
+    assert.equal(timers.length, timerFrom, 'manual ticks add no schedule');
     await f.app.stop();
+    // 끌 때 쉬는 연결을 훑는 타이머(closeListener)는 켤 때의 일정이 아니다 — 끈 뒤부터 다시 센다. 거뒀는지는 맨 끝에서 함께 본다.
+    timerFrom = timers.length;
     if (run === 0) await f.start();
   }
   assert.ok(timers.every(timer => timer.handle._destroyed));

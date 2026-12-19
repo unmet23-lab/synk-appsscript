@@ -82,3 +82,13 @@ test('하늘 판 의뢰서를 겨눈 film-legacy.css 규칙은 모두 예시 안
   assert.ok(act.length>=3);
   for(const s of act)assert.match(s,/^html\.has-demo-nav /,`예시 밖 손님 화면은 그대로여야 한다: ${s}`);
 });
+
+// 12-19 리허설: 줄 전체를 mask로 지워 남색 바탕까지 투명해지고, 뒤의 흰 첫 화면이 오른쪽 끝에 비쳤다.
+test('예시 줄은 끝까지 남색이고, 좁은 화면에서는 「나가기」가 오른쪽 끝에 늘 보인다', () => {
+  const list=rules('film-legacy.css'),bar=list.filter(r=>r.selectors.some(s=>s.startsWith('.sx-demo-nav')));
+  for(const r of bar)assert.doesNotMatch(r.body,/mask/,r.selectors.join());
+  assert.equal(value(list,'.sx-demo-nav',null,'background'),'#0A2040');
+  const leave='.sx-demo-nav [data-proto-leave]',narrow='(max-width:820px)';
+  assert.equal(value(list,leave,narrow,'position'),'sticky');assert.equal(value(list,leave,narrow,'right'),'calc(-1*var(--sx-m))');
+  assert.equal(value(list,leave,narrow,'background'),value(list,'.sx-demo-nav',null,'background'),'밑으로 지나가는 글을 같은 남색으로 가린다');
+});

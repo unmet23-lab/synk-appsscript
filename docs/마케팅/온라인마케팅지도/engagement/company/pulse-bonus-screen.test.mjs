@@ -47,7 +47,7 @@ test('손님 납품 칸: 꾸러미 칸 — 상품별 이름, 손님 파일 이�
   assert.ok(block,'꾸러미 칸을 잘라 낸다');assert.doesNotMatch(block,/sx-deliver-links|sx-deliver-foot/,'칸 밖 글은 섞이지 않는다');
   assert.match(block,/<b>보너스 꾸러미<\/b><span class="sx-small">받자마자 올리실 수 있게 함께 드려요<\/span>/);
   assert.match(block,/<b>첫 3초를 바꾼 6초 릴스<\/b>[\s\S]*?download="bonus-reel\.mp4"/);
-  assert.match(block,/썸네일 세 장/);assert.equal((block.match(/download="bonus-thumbnail-\d\.png"/g)||[]).length,3);
+  assert.match(block,/>썸네일 3장<\/p>/);assert.match(block,/>캡션 3개<\/p>/);assert.equal((block.match(/download="bonus-thumbnail-\d\.png"/g)||[]).length,3);
   assert.equal((block.match(/data-room-do="bonus-copy"/g)||[]).length,3);assert.match(block,/data-index="0"[\s\S]*data-index="2"/);
   assert.match(block,/첫 캡션 &lt;b&gt;<span class="sx-bonus-tags">#오미톡 #스파클링<\/span>/,'캡션은 이스케이프하고 해시태그를 함께 보인다');
   assert.match(block,/href="https:\/\/synk\.im\/shift\/ai-one-task\/\?role=shop&task=adCopy" target="_blank" rel="noopener noreferrer">무료 1분 광고 문구 실습 열기/);
@@ -55,7 +55,7 @@ test('손님 납품 칸: 꾸러미 칸 — 상품별 이름, 손님 파일 이�
   // 60초는 본편 도입부, 사진은 짧은 판 없이 피드 사진.
   assert.match(gets(projectView(state(project({pkg:'s60'})))),/<b>첫 3초를 바꾼 본편<\/b>/);
   const photo=gets(projectView(state(project({pkg:'photo'})))).split('class="sx-bonus"')[1]||'';assert.ok(photo,'사진 상품 꾸러미 칸');
-  assert.match(photo,/피드용 4:5 사진 세 장/);assert.doesNotMatch(photo,/bonus-reel|릴스|짧은 판/);assert.match(photo,/sx-bonus-thumbs is-feed/);
+  assert.match(photo,/>피드용 4:5 사진 3장<\/p>/);assert.doesNotMatch(photo,/bonus-reel|릴스|짧은 판/);assert.match(photo,/sx-bonus-thumbs is-feed/);
   // 꾸러미가 없으면 칸이 없고, 체험 화면에는 그리지 않는다.
   assert.doesNotMatch(gets(projectView(state(project({bonus:null})))),/sx-bonus/);
   // 체험: 납품 칸이 그려지지 않아도 통과하지 않게 그린 화면 전체에서 본다(4회차 Fable CB1).
@@ -93,6 +93,23 @@ test('손님 납품 칸: 전체 받기 줄 — 프로젝트 보기에 요약이 
   const linkOnly=project({finals:[linkFinal]}),linkHtml=gets(projectView(state(shown(linkOnly))));
   assert.match(linkHtml,/<a class="sx-go" href="https:\/\/example\.test\/final" target="_blank" rel="noopener noreferrer" data-get><span>자료 열기<\/span><\/a>/,'링크만 준 납품도 납품 칸과 자료 링크는 그린다(3회차 아스트라)');
   assert.doesNotMatch(linkHtml,/data-get-all/,'링크만 준 납품');
+});
+
+// 12-19 리허설: 꾸러미를 올려도 방 첫 화면에 한 글자도 없어 손님이 납품 화면을 끝까지 내려야 알았다.
+test('방 첫 화면: 올라온 꾸러미가 있으면 실제로 든 것만 한 줄로 알리고, 초안 · 거둔 꾸러미는 알리지 않는다',()=>{
+  const room=(p,options={})=>roomView(roomModel(p),{bar:false,...options}),card=html=>html.match(/<section class="sx-bonus-card"[\s\S]*?<\/section>/)?.[0]||'',inside=html=>card(html).match(/<p class="sx-small">([^<]*)<\/p>/)?.[1];
+  const first=room(project());assert.match(card(first),/보너스 꾸러미도 도착했어요[\s\S]*data-room-do="bonus"><span>꾸러미 보기<\/span>/);
+  assert.equal(inside(first),'첫 3초를 바꾼 6초 릴스, 썸네일 3장, 캡션 3개');
+  if(first.includes('data-addons'))assert.ok(first.indexOf('sx-bonus-card')<first.indexOf('data-addons'),'추가 서비스 권유보다 앞');
+  const received=closeout({canConfirm:false,receipt:{confirmedAt:at}});assert.ok(card(room(project({close:received}))),'완성본을 받은 뒤에도');
+  assert.equal(inside(room(project({pkg:'s60'}))),'첫 3초를 바꾼 본편, 썸네일 3장, 캡션 3개');
+  assert.equal(inside(room(project({pkg:'photo'}))),'피드용 4:5 사진 3장, 캡션 3개');
+  // 기업은 짧은 판이 없을 수 있고, 정리된 그림은 세지 않는다.
+  assert.equal(inside(room(project({bonus:{...customerBonus(),reel:null,thumbnails:[media(1),{id:A(2)},null]}}))),'썸네일 1장, 캡션 3개');
+  // 납품 화면의 꾸러미 칸도 첫 화면과 같은 수를 말한다.
+  const partly=gets(projectView(state(project({bonus:{...customerBonus(),reel:null,thumbnails:[media(1),{id:A(2)},null]}}))));assert.match(partly,/>썸네일 1장<\/p>/);assert.equal((partly.match(/download="bonus-thumbnail-/g)||[]).length,1);
+  for(const bonus of [null,{...customerBonus(),state:'draft'},{...customerBonus(),state:'withdrawn'},{...customerBonus(),reel:null,thumbnails:[],captions:['']}])assert.equal(card(room(project({bonus}))),'',bonus?.state||'없음');
+  const app=read('./public/pulse-app/app.mjs');assert.match(app,/what==='bonus'\)\{goRoom\('review'\);const box=main\.querySelector\('\[data-bonus\]'\)/);
 });
 
 test('끝맺음 카드: 꾸러미가 선 방은 실습 줄을 그리지 않고, 마지막 줄은 보관 날짜를 쓴다',()=>{

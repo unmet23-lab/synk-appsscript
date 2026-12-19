@@ -266,6 +266,41 @@ test('고객 CRM · 브랜드 킷 및 통합 관리 허브 화면이 XSS 없이 
   assert.match(askDraft.options[0].flow[1].text,/48시간 유청 분리/,'의뢰서 a.facts를 신뢰 근거로 사용한다');
 });
 
+// 12-19 리허설: 손님이 특징을 여러 줄로 적으면 흐름 칸이 다섯 줄이 되어 「흐름은 안마다 한 줄에서 네 줄까지」로 막혔다.
+test('방향 자동 채우기: 여러 줄 특징과 긴 특징도 서버가 받는 흐름 줄이 되고, 손님 말은 낫표로 감싸 조사와 엉키지 않는다',()=>{
+  // 화면의 흐름 칸과 같은 길: 줄로 이어 붙인 뒤(desk-direction-autofill) 줄마다 때와 글로 나눈다(directionBody).
+  const lines=option=>option.flow.map(line=>`${line.at} ${line.text}`).join('\n').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const [at,...rest]=line.split(/\s+/);return {at,text:rest.join(' ')};});
+  const facts='설탕 0g, 칼로리 0\n국내산 레몬 과즙을 넣은 은은한 향\n캔을 따는 순간 오래 남는 탄산';
+  const draft=answers=>autoDraftDirection({title:'새 의뢰',studio:{request:{answers}}});
+  const long='한 입 베어 물면 겹겹이 살아 있는 결이 바스러지고 속은 촉촉하게 남는 '.repeat(8).trim();
+  const cases=[{name:'봄볕 탄산수',package:'s15',oneThing:'운동 끝, 첫 모금이 다르다',facts},{name:'봄볕 탄산수',package:'ask',bold:'safe',oneThing:'첫 모금\n그다음 모금',facts:facts.replaceAll('\n','\r\n')},{name:'아주 긴 이름 '.repeat(20),package:'s60',bold:'wild',oneThing:long,facts:long},{package:'s30'},{}];
+  for(const answers of cases)for(const option of draft(answers).options){
+    const flow=lines(option);
+    assert.ok(flow.length>=1&&flow.length<=4,`흐름 ${flow.length}줄`);assert.equal(flow.length,option.flow.length);
+    for(const line of flow){assert.match(line.at,/^\d{1,2}:\d{2}$/);assert.ok(line.text&&line.text.length<=200,`${line.text.length}자`);assert.doesNotMatch(line.text,/undefined|「」/);}
+    assert.ok(option.sentence&&option.sentence.length<=160&&!/[\r\n]/.test(option.sentence));assert.ok(option.name.length<=40&&option.why.length<=300);
+  }
+  const [safe,twist]=draft(cases[0]).options;
+  assert.equal(safe.flow[1].text,'「운동 끝, 첫 모금이 다르다」라는 말을 눈으로 확인하게 보여 주고, 「설탕 0g, 칼로리 0, 국내산 레몬 과즙을 넣은 은은한 향, 캔을 따는 순간 오래 남는 탄산」 같은 사실로 믿음을 더해요');
+  assert.match(twist.flow[1].text,/「운동 끝, 첫 모금이 다르다」라는 말이 또렷하게 남아요$/);
+  // 손님이 적은 말과 사실은 문장 중간에서 끊지 않는다 — 뒤가 떨어지면 뜻이 뒤집힌다. 다 들어가는 문장까지만 쓰고, 없으면 인용하지 않는다.
+  const second=answers=>draft({name:'봄볕 수건',...answers}).options[0].flow[1].text,wash='세탁할 때 뜨거운 물이나 염소계 표백제 사용 금지';
+  assert.doesNotMatch(draft(cases[2]).options[0].flow[1].text,/「/);
+  const cotton=second({facts:`부드러운 촉감의 프리미엄 순면 원단을 사용하고 국내 공장에서 직접 생산합니다. ${wash}`});
+  assert.match(cotton,/「부드러운 촉감의 프리미엄 순면 원단을 사용하고 국내 공장에서 직접 생산합니다」 같은 사실로/);assert.doesNotMatch(cotton,/표백제/);
+  assert.match(second({facts:wash}),/「세탁할 때 뜨거운 물이나 염소계 표백제 사용 금지」 같은 사실로/);
+  assert.match(second({facts:`${'아주 부드럽고 오래 쓰는 순면이라 '.repeat(4)}${wash}`}),/실제로 쓰는 장면으로 믿음을 더해요$/);
+  // 약어와 차례표의 점은 문장 끝이 아니고, 다 들어가는 글은 점까지 그대로 옮긴다
+  assert.match(second({facts:'전용 세척제 No. 2는 천연 가죽의 표면을 손상시킬 수 있으므로 천연 가죽이나 스웨이드 소재 제품에는 절대로 사용하지 마세요!'}),/실제로 쓰는 장면으로 믿음을 더해요$/);
+  assert.match(second({facts:'필터 No. 2 전용입니다. 물세탁 금지'}),/「필터 No\. 2 전용입니다\. 물세탁 금지」 같은 사실로/);
+  assert.match(second({facts:`가. 무첨가 원료만 씁니다! 나. ${wash} 표시를 꼭 확인하고 쓰시길 권해 드려요 그리고 국내산입니다`}),/「가\. 무첨가 원료만 씁니다!」 같은 사실로/);
+  assert.match(second({facts:'1. 무첨가 2. 국내산'}),/「1\. 무첨가 2\. 국내산」/);
+  // 끝에 느낌표나 물음표가 있어도 조사는 앞 글자를 따른다
+  assert.match(second({oneThing:'강력한 보습력!'}),/^「강력한 보습력!」이라는 말을/);assert.match(second({oneThing:'벌써 다 썼다고요?'}),/^「벌써 다 썼다고요\?」라는 말을/);
+  // 특징과 한마디가 비어도 문장이 선다
+  assert.equal(draft({name:'봄볕 탄산수'}).options[0].flow[1].text,'봄볕 탄산수의 가장 확실한 매력을 눈으로 확인하게 보여 주고, 실제로 쓰는 장면으로 믿음을 더해요');
+});
+
 // 195판 연동 점검: 새 의뢰와 제작 중인 방에 「안부 리마인드」(확인하실 시간이 있으실까요)가 먼저 떠 있던 것을 막는다.
 test('카톡 안내는 지금 방의 차례에 맞는 문구를 권한다: 받았을 때 접수 확인, 우리가 만드는 동안 진행 소식, 고객 차례에만 확인을 청한다',()=>{
   assert.equal(recommendedKakaoStage('check'),'received');

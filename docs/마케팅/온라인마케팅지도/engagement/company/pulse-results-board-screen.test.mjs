@@ -183,7 +183,7 @@ test('앱 잇기: 다시 그릴 때 포스터 영상 노드를 옮겨 쓰고, �
   assert.match(app,/b\.saving=true;b\.actError='';renderBoard\(\);/);
   assert.match(app,/rb:previousFocus\.dataset\.rbDo\?\[previousFocus\.dataset\.rbDo,previousFocus\.dataset\.key\|\|'',previousFocus\.dataset\.month\|\|'',previousFocus\.dataset\.filter\|\|''\]\.join\('\|'\):''/);
   assert.match(app,/focusKey\.rb\?!!node\.dataset\.rbDo&&\[node\.dataset\.rbDo,node\.dataset\.key\|\|'',node\.dataset\.month\|\|'',node\.dataset\.filter\|\|''\]\.join\('\|'\)===focusKey\.rb:focusKey\.look\?/);
-  assert.match(app,/window\.addEventListener\('beforeunload',event=>\{if\(drafts\.size\|\|busy\|\|boardDirty\(\)\)\{/);
+  assert.match(app,/window\.addEventListener\('beforeunload',event=>\{if\(\[\.\.\.drafts\.values\(\)\]\.some\(entry=>!entry\.saved\)\|\|busy\|\|boardDirty\(\)\)\{/);
 });
 
 test('받은편지함 화면: 불러오는 중 · 실패 · 읽지 못한 프로젝트 · 빈 달 글',()=>{

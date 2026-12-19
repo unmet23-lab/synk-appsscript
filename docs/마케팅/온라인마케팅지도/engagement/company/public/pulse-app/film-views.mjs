@@ -242,6 +242,20 @@ function makeBand(p,items){
 const chevron=dir=>`<svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="${dir<0?'M12.5 4.5 7 10l5.5 5.5':'M7.5 4.5 13 10l-5.5 5.5'}"/></svg>`;
 // 크게 보기를 여는 단추(무대 · 일지): 그림은 그대로, 클립은 첫 장과 재생 표시(소리 없이). 묶음은 가장 가까운 [data-lightbox-set]이다(bindLightbox).
 // eager: 지금 보이는 자리라 클립의 첫 장을 바로 받는다(숨은 칸은 고를 때 받는다 — mountMake). loop: 무대에서 보이는 동안 되풀이한다.
+// 무대의 자료: 크기를 알면 상자를 그 비율로 맞춘다(세로는 양옆, 가로는 위아래의 검은 칸 없이 — 1차안의 카드와 같은 결). 한 번 잰 비율은 기억해 다시 그려도 상자가 넓어졌다 좁아지지 않는다. 비율은 붙일 때 코드로 넣는다(문서의 style 속성은 보안 정책이 막는다).
+const SHELF_RATIO=new Map(),SHELF_FIT=new WeakMap();
+function fitShelf(button,done){
+  const media=button.querySelector('video,img'),src=button.dataset.lightboxSrc;if(!media||!src)return;
+  const fit=()=>{const w=media.videoWidth||media.naturalWidth,h=media.videoHeight||media.naturalHeight;if(w>0&&h>0)SHELF_RATIO.set(src,(w/h).toFixed(4));const r=SHELF_RATIO.get(src);if(r){button.style.setProperty('--r',r);button.dataset.fit='';done();}};
+  // 실시간 갱신은 틀던 영상을 새 화면으로 옮겨 온다(app.mjs) — 듣개는 자료마다 하나만 두고 지금 화면의 맞춤만 부른다.
+  if(!SHELF_FIT.has(media))media.addEventListener(media.tagName==='VIDEO'?'loadedmetadata':'load',()=>SHELF_FIT.get(media)());
+  SHELF_FIT.set(media,fit);fit();
+}
+// 휴대폰 무대의 높이: 보이는 칸의 자료 가운데 가장 높은 것의 비율. 하나라도 아직 모르면 두지 않는다(무대 높이는 전과 같다 — film.css --make-r).
+function fitStage(stage,panel){
+  const ratios=panel?[...panel.querySelectorAll('.sx-make-open')].map(button=>Number(SHELF_RATIO.get(button.dataset.lightboxSrc))||0):[];
+  if(ratios.length&&ratios.every(r=>r>0))stage.style.setProperty('--make-r',String(Math.min(...ratios)));else stage.style.removeProperty('--make-r');
+}
 const lightboxButton=(m,i,count,cls,{eager=true,loop=false}={})=>`<button type="button" class="${cls}" data-lightbox data-lightbox-src="${esc(m.src)}" data-lightbox-kind="${m.kind==='video'?'video':'image'}" aria-label="${esc(m.kind==='video'?t('클립 크게 보기 {n} / {count}',{n:i+1,count}):t('크게 보기 {n} / {count}',{n:i+1,count}))}">${m.kind==='video'?`<video src="${esc(m.src)}" muted playsinline${loop?' loop':''} preload="${eager?'metadata':'none'}" data-make-clip aria-hidden="true" tabindex="-1"></video><i class="sx-clip-mark" aria-hidden="true"></i>`:`<img src="${esc(m.src)}" alt="" loading="lazy" decoding="async">`}</button>`;
 // 무대: 자료가 있는 칸마다 넘기기 판을 미리 그려 두고 고른 칸의 판만 보인다(한 번에 하나, 넓은 화면은 좌우 단추와 「2 / 5」, 휴대폰은 손가락으로 넘긴다 — 가로 스크롤 붙임).
 // 판들 앞에는 이 판 전 무대(저희 차례 소식, 없으면 stageFall의 첫 것)를 둔다. 고른 칸에 판이 있으면 CSS(:has)가 바탕을 감추고(바탕 클립은 mountMake가 멈춘다), 없으면 바탕이 서고 칸 아래 줄이 사정을 말한다.
@@ -333,6 +347,8 @@ function mountMake(host){
   // 띠 채우기: 이 기기에서 이 방의 앞 칸을 본 적이 있고 지금 칸이 더 뒤일 때만 지금 칸의 띠가 0에서 끝까지 찬다(움직임 줄이기면 CSS가 채운 채로 둔다). 처음 보는 방 · 되돌린 방은 채운 채로.
   try{const store=globalThis.localStorage;if(project&&store){const id=MAKE_SEEN+project,was=store.getItem(id);if(was!==null&&Number(was)<now)cells[now]?.classList.add('is-fresh');store.setItem(id,String(now));}}catch{}
   const panels=stage?[...stage.querySelectorAll(':scope>[data-make-panel]')]:[];
+  const fitNow=()=>{if(stage)fitStage(stage,panels.find(panel=>!panel.hidden));};
+  stage?.querySelectorAll('.sx-make-open').forEach(button=>fitShelf(button,fitNow));
   const at=track=>track.clientWidth?Math.round(track.scrollLeft/track.clientWidth):0;
   const sync=panel=>{
     const track=panel.querySelector('[data-make-track]');if(!track)return;
@@ -355,6 +371,7 @@ function mountMake(host){
       panel.querySelectorAll('video[data-make-clip]').forEach(video=>{if(on&&video.preload==='none')video.preload='metadata';if(!on)video.pause?.();});
       if(on){const track=panel.querySelector('[data-make-track]');if(track)track.scrollLeft=0;sync(panel);}
     }
+    fitNow();
     const covered=panels.some(panel=>!panel.hidden);
     playStageFilms(fallFilms,covered);
   };
@@ -707,7 +724,7 @@ const FOLD_ICON={
   pay:'<svg class="sx-head-glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 5.5h13v9h-13z M3.5 8.5h13"/></svg>',
   look:'<svg class="sx-head-glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5.5 3.5h9v13h-9z"/></svg>',
 };
-const FOLD_AT={next:()=>t('다음',null,'fold'),new:()=>t('도착',null,'fold'),sent:()=>t('의견 보냄',null,'fold'),done:()=>t('확인함',null,'fold')};
+const FOLD_AT={next:()=>t('다음',null,'fold'),new:()=>t('도착',null,'fold'),sent:()=>t('의견 보냄',null,'fold'),done:()=>t('확인함',null,'fold'),with:()=>t('장면 이미지와 함께',null,'fold')};
 // 의뢰서를 확인하는 동안은 정할 것이 없다 — 판에 보내 주신 의뢰서를 그대로 보이고, 고칠 것이 있으면 여기서 고친다. 받은 자료는 의뢰서 서랍에 있다.
 const briefCard=p=>`<section class="sx-room-brief" data-room-in><h2>${esc(t('보내 주신 의뢰서'))}</h2>${paperRows(p)}</section>`;
 function roomFolds(p){
@@ -739,6 +756,13 @@ function modelGo(m,ui={}){
   // 제안 모델을 지금 고를 수 없으면(m.unavailable — 지운 모델) 다른 모델을 고르기 전에는 받아들이는 단추를 두지 않는다.
   if(m.unavailable&&!pick)return '<div class="sx-room-go" data-room-in data-room-pick-go></div>';
   return `<div class="sx-room-go" data-room-in data-room-pick-go>${pick?`<button type="button" class="sx-go is-solid" data-room-model="${esc(pick.id)}"><span>${esc(t('{name}{ro} 바꿀게요',{name,ro:withRo(name)}))}</span>${arrow}</button>`:`<button type="button" class="sx-go is-solid" data-room-do="model-accept"><span>${esc(t('이 모델로 할게요'))}</span>${arrow}</button>`}</div>`;
+}
+// 보너스 꾸러미가 올라온 방의 첫 화면 칸(12-19): 무엇이 들었는지 한 줄과 납품 화면의 꾸러미 자리로 가는 단추(app.mjs data-room-do="bonus"). 들어 있는 것만 적는다.
+export const bonusReelName=plan=>plan?.main?t('첫 3초를 바꾼 본편'):plan?.seconds?t('첫 3초를 바꾼 {seconds}초 릴스',{seconds:plan.seconds}):t('짧은 판');
+export const bonusThumbCount=(feed,count)=>feed?t('피드용 4:5 사진 {count}장',{count}):t('썸네일 {count}장',{count});
+function bonusCard(b){
+  const inside=[b.reel&&bonusReelName(b),b.thumbs&&bonusThumbCount(b.feed,b.thumbs),b.captions&&t('캡션 {count}개',{count:b.captions})].filter(Boolean).join(', ');
+  return `<section class="sx-bonus-card" data-bonus-card data-room-in aria-labelledby="room-bonus-h"><div><h2 id="room-bonus-h">${esc(t('보너스 꾸러미도 도착했어요'))}</h2><p class="sx-small">${esc(inside)}</p></div><button type="button" class="sx-go" data-room-do="bonus"><span>${esc(t('꾸러미 보기'))}</span></button></section>`;
 }
 export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail='',ui={},share=null,addonOpen=''}={}){
   const room=copyOf(p),pc=p.persona?.card?personaCopy(p.persona):null,main=!!pc&&room.turn!=='you',copy=main?pc:room,confirm=main||p.photo?'':CONFIRM_OF[p.state];
@@ -772,6 +796,7 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
       ${taskFirst?'':stageBox}
       <div class="sx-room-side">
         <div class="sx-room-main">
+          ${!main&&p.bonusPack&&['deliver','done'].includes(p.state)?bonusCard(p.bonusPack):''}
           ${main?'':wordCard(p)}
           ${p.state==='ask'?askList(p):''}${p.state==='pay'||p.pay?.phase==='open'?payCard(p):''}${p.state==='done'?doneCard(p):''}${propose?proposeCard(p.proposal,ui):''}${below}${!main&&p.audit&&p.state!=='write'?auditCard(p.audit):''}
           ${showShare?shareCard(share,{review:p.state==='review'}):''}
@@ -1164,7 +1189,7 @@ const moment=value=>`${Math.floor(value/60)}:${pad(Math.floor(value%60))}`;
 const draftKind=d=>{const script=d.cuts.every(cut=>!cut.src);return {script,photo:!!d.photo&&!script};};
 const draftLocked=d=>d.approved?t('이 판은 확인을 마쳤어요.'):d.feedbackAt?t('보내 주신 의견을 반영하고 있어요. 새 판이 오면 알려 드려요.'):'';
 const decideNote=(d,photo)=>photo?t('첫 장을 보고 의견을 남겨 주세요.'):t('컷을 하나씩 보고 의견을 남겨 주세요.');
-// 지난 결정 아이콘 줄(1차안): 의뢰서(서랍) · 모델(옆에 「다른 모델로 바꾸기」 — 글 콘티를 확인하기 전, 지금 조건) · 방향 · 글 콘티(장면 이미지 판에서는 확인함) · 결제.
+// 지난 결정 아이콘 줄(1차안): 의뢰서(서랍) · 모델(옆에 「다른 모델로 바꾸기」 — 글 콘티를 확인하기 전, 지금 조건) · 방향 · 글 콘티(장면 이미지 판에서만 — 확인함, 따로 받지 않았으면 「장면 이미지와 함께」) · 결제.
 function draftFolds(d,room,{script,locked}){
   const status=(ico,label,value,cls=' is-done')=>`<span class="sx-fold is-status${cls}"><span class="sx-fold-ico">${ico}</span><span class="sx-fold-t"><small>${esc(label)}</small><span>${esc(value)}</span></span></span>`;
   const out=[`<button type="button" class="sx-fold" data-room-do="brief" aria-controls="room-brief-box" aria-expanded="false"><span class="sx-fold-ico">${HEAD_ICON.brief}</span><span class="sx-fold-t"><small>${esc(t('의뢰서'))}</small><span>${esc(t('보기',null,'fold'))}</span></span></button>`];
@@ -1172,7 +1197,7 @@ function draftFolds(d,room,{script,locked}){
   if(d.model)out.push(status(`<img src="${esc(d.look?.outfitSrc||d.model.image)}" alt="" loading="lazy" decoding="async">`,t('모델'),nameOf(d.model.name)));
   else if(d.persona)out.push(status(d.persona.image?`<img src="${esc(d.persona.image)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,t('인물'),d.persona.name));
   const dir=room?.direction?.chosen;if(dir){const src=stageSrc(dir.src);out.push(status(src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,t('방향'),dir.name));}
-  if(!script&&!d.photo)out.push(status(FOLD_ICON.script,t('글 콘티'),t('확인함',null,'fold')));
+  if(!script&&!d.photo){const at=room?.rounds?.script?.at;out.push(status(FOLD_ICON.script,t('글 콘티'),(FOLD_AT[at]||FOLD_AT.done)(),at&&at!=='done'?'':' is-done'));}
   if(room?.payStatus==='confirmed')out.push(status(FOLD_ICON.pay,t('결제'),t('확인됨',null,'fold')));
   const recast=d.model&&script&&!locked?`<button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">${esc(t('다른 모델로 바꾸기'))}</button>`:'';
   return `<div class="sx-folds sx-draft-folds" role="group" aria-label="${esc(t('지난 결정'))}" data-room-in>${out.join('')}</div>${d.look||recast?`<p class="sx-small sx-draft-look">${d.look?`<span>${esc(lookLine(d.look))}</span>`:''}${recast}</p>`:''}`;

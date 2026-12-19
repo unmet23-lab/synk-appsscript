@@ -3976,6 +3976,13 @@ export function createCompanyApp(options={}) {
     if(['GET','HEAD'].includes(method)&&files[path]){const [file,type]=files[path];messenger.disconnectRevoked();const headers=responseHeaders(type);if(['/social-review','/social-review.js','/social-review.css'].includes(path))headers['Content-Security-Policy']="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";return await respondStatic(req,res,{path:staticSet.file(join(here,file)),type,headers,versioned:companyVersionedAssets().has(path),...(path==='/'?{transformHTML:content=>workspaceBundler.transformEntryHTML(content,{entryPath:companyEntryPath(),resolveAsset:companyBundleAsset,resolveCssImport:companyBundleImport,versionHTML:html=>respondStatic.versionHTML(html,{documentPath:'/',resolveAsset:companyBundleAsset})})}:{})});}
     throw httpError('페이지를 찾을 수 없습니다.',404);
   }catch(e){const failure=publicRequestError(e,{production});if(res.headersSent){res.destroy();return;}writeResponse(res,failure.status,{error:safeError(failure.message),...(typeof e.code==='string'&&(/^(?:SYNK|TEACHING)_[A-Z0-9_]{1,80}$/.test(e.code)||e.replySafe&&['EXISTING_REPLY_REQUIRES_CONFIRMATION','REPLY_HISTORY_CHANGED'].includes(e.code))?{code:e.code}:{})});}});
+  // 쉬는 연결은 앱이 아니라 앞의 중계(Caddy, 2분)가 먼저 닫는다. 노드 기본 5초로는 앱이 4~5초 바쁜 사이 쉬던 연결로 들어온 POST를 앱이 끊어,
+  // 손님 저장과 로그인이 502로 떨어졌다(12-19 중계 기록 connection reset by peer 네 건). 연결이 오래 남으니 종료 때는 closeListener가 훑어 닫는다.
+  server.keepAliveTimeout=130_000;
+  // 답하던 요청이 끝나면 그 연결은 쉬는 연결로 남는다 — 닫힐 때까지 되풀이해 훑지 않으면 종료가 keepAliveTimeout만큼 늦어진다.
+  function closeListener(listener){
+    return new Promise(resolve=>{const sweep=setInterval(()=>listener.closeIdleConnections(),250);listener.close(()=>{clearInterval(sweep);resolve();});listener.closeIdleConnections();});
+  }
   function listen(listener,listenPort,listenHost){
     return new Promise((resolve,reject)=>{
       const failed=error=>{listener.off('listening',started);reject(error);};
@@ -3988,7 +3995,7 @@ export function createCompanyApp(options={}) {
     if(shutdownTask)return shutdownTask;
     shutdownTask=(async()=>{
       customerHandoff?.stop();await Promise.all([planPending,scenePending,starterPending,dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
-      for(const listener of [redirectServer,server])if(listener?.listening)await new Promise(resolve=>{listener.close(resolve);listener.closeIdleConnections();});
+      for(const listener of [redirectServer,server])if(listener?.listening)await closeListener(listener);
       // 정상 종료: 마지막 정리 뒤 흐른 가동 시간을 지우는 중인 파일의 나이에 남긴다(명단 그림 · 늦춘 지우기 — GPT pulse-people-media-routes-20261123-b GA2).
       // 요청을 더 받지 않는 때라 한 번만 센다. 하루가 찬 파일은 다음 프로세스의 정리가 지운다.
       await pulseSweeping?.catch(()=>{});

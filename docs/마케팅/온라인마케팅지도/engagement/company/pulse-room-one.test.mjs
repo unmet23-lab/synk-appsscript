@@ -228,7 +228,7 @@ test('argon 3a: the example draft scenes keep the head, the ask hint only while 
   // 12-04 하늘: 좁은 PC 화면의 머리는 지금 단계 이름만 보인다(긴 영어 이름이 서로 겹치지 않게 — 막대와 화면 읽기는 그대로).
   assert.match(read('film.css'),/@media \(min-width:821px\) and \(max-width:1023\.98px\) and \(min-aspect-ratio:10001\/10000\)\{\r?\n  \.sx-head-steps \.sx-step:not\(\.is-now\)\{color:transparent;/);
   const done=projectView(state(delivered(),{tab:'history'}));
-  assert.match(done,/파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요\. 다른 형식이나 길이가 필요하면 담당자에게 알려 주세요\.<\/p>\s*<p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">담당자에게 묻기<\/button><\/p>/);
+  assert.match(done,/파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요\. 다른 형식이나 길이가 필요하면 담당자에게 알려 주세요\.<\/p>\s*<div class="sx-get-ok"[^>]*>[\s\S]*?data-action="confirm-delivery"><span>파일과 안내 확인했어요<\/span><\/button><\/div><\/div>\s*<p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">담당자에게 묻기<\/button><\/p>/);
   const got=projectView(state(delivered({closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:false,receipt:{confirmedAt:at},files:[]}}),{tab:'history'}));
   assert.match(got,/<p class="sx-body sx-room-lead" data-room-in>받으신 파일은 언제든 꺼내 쓰실 수 있도록 따로 보관해 주세요\.<\/p>/);assert.doesNotMatch(got,/방이 닫혀요/,'closing the project does not close the room (195판 P2-4)');assert.match(got,/<p class="sx-small sx-deliver-foot">다른 형식이나 길이가/);
   // Fable 최종 P3: 지운 예시 머리 상수를 옛 납품 화면이 부르지 않는다(예시가 옛 길로 가면 화면이 비던 지뢰).

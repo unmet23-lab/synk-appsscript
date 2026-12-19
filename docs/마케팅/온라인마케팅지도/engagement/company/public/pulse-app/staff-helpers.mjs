@@ -125,36 +125,50 @@ export function autoDraftAskItems(checks=[]){
   return lines.slice(0,6).join('\n');
 }
 
+// 흐름 칸은 줄바꿈이 곧 다음 줄이다. 손님은 특징을 한 줄에 하나씩 적으니 한 줄로 잇고, 길면 다 들어가는 줄까지만, 첫 줄부터 길면 낱말 앞에서 끊는다.
+// whole: 손님이 적은 말과 사실은 문장 중간에서 끊지 않는다 — 「표백제 사용 금지」의 「금지」가 떨어지면 뜻이 뒤집힌다. 첫 줄부터 길면 다 들어가는 한글 문장까지만 쓰고, 없으면 빈 글이다(부르는 쪽이 인용 없이 쓴다). 「No. 2」나 「나. 국내산」의 점은 문장 끝이 아니다.
+function inOneLine(value,max,{whole=false}={}){
+  const parts=String(value??'').split(/[\r\n]+/).map(part=>part.trim().replace(/[\s,.。]+$/,'')).filter(Boolean);
+  let out='';
+  for(const part of parts){const next=out?`${out}, ${part}`:part;if(next.length>max)break;out=next;}
+  if(out||!parts.length)return out;
+  if(whole){const end=[...parts[0].matchAll(/(?<=[가-힣]{2})[.!?。](?=\s)/g)].map(match=>match.index).filter(index=>index<max).at(-1);return end?parts[0].slice(0,end+1).replace(/[.。]+$/,''):'';}
+  const cut=parts[0].slice(0,max),space=cut.lastIndexOf(' ');
+  return (space>0&&parts[0][max]!==' '?cut.slice(0,space):cut).replace(/[\s,.]+$/,'');
+}
 export function autoDraftDirection(project){
   const r=project?.studio?.request||{};
   const a=r.answers||{};
   const note=(r.notes||[]).at(-1)||null;
   const pkg=PACKAGES.find(item=>item.id===a.package)||null;
   const kindInfo=KINDS.find(item=>item.id===a.kind);
-  const product=String(a.name||a.product||project?.title||'제품').trim();
-  const oneThing=String(a.oneThing||a.screenText||`${product}의 가장 확실한 매력`).trim().slice(0,90);
-  const proof=String(a.facts||a.proof||'실제 사용 장면과 디테일').trim().slice(0,80);
+  const product=inOneLine(a.name||a.product||project?.title||'제품',60)||'제품';
+  const oneThing=inOneLine(a.oneThing||a.screenText,80,{whole:true});
+  const proof=inOneLine(a.facts||a.proof,70,{whole:true});
+  // 손님이 적은 말은 낫표로 감싼다 — 문장이 「다르다를」처럼 조사와 엉키지 않게.
+  const spoken=oneThing.replace(/[^\p{L}\p{N}]+$/u,''),said=oneThing?`「${oneThing}」${josa(spoken,'이라는','라는').slice(spoken.length)} 말`:`${product}의 가장 확실한 매력`;
   const bold=a.bold||'twist';
   const isPhoto=pkg?.id==='photo';
-  const sec=pkg?.id==='s60'||pkg?.id==='corp'?60:pkg?.id==='s30'?30:pkg?.id==='s15'?15:0;
+  // 구성이 아직 정해지지 않은 의뢰도 15초로 나눈다 — 서버는 흐름 줄의 때를 「0:00」 꼴로만 받는다.
+  const sec=isPhoto?0:pkg?.id==='s60'||pkg?.id==='corp'?60:pkg?.id==='s30'?30:15;
   const mid=sec?Math.max(3,Math.round(sec*0.35)):0;
   const end=sec?Math.max(mid+3,sec-3):0;
   const ts=s=>`0:${String(Math.min(59,Math.max(0,s))).padStart(2,'0')}`;
-  const at1=isPhoto?'컷 1':sec?'0:00':'도입';
-  const at2=isPhoto?'컷 2':sec?ts(mid):'전개';
-  const at3=isPhoto?'컷 3':sec?ts(end):'마무리';
+  const at1=isPhoto?'컷 1':'0:00';
+  const at2=isPhoto?'컷 2':ts(mid);
+  const at3=isPhoto?'컷 3':ts(end);
 
   const sortedModels=[...CASTING_MODELS].sort((x,y)=>Number(MODEL_LINES[y.id]?.fits?.includes(a.kind)||0)-Number(MODEL_LINES[x.id]?.fits?.includes(a.kind)||0));
   const modelId=a.models?.[0]||r.modelProposal?.modelId||sortedModels[0]?.id||'';
   const firstLine=note?.lines?.[0]||`${product}, 한 번 보면 바로 고르게 되는 이유`;
-  const secondLine=note?.lines?.[1]||(bold==='safe'?`${oneThing} — 군더더기 없이 바로 보여 주는 정석 구성`:`기대했던 장면에서 한 번 비틀어 ${product}만 남기는 훅 구성`);
+  const secondLine=note?.lines?.[1]||(bold==='safe'?`${said}을 군더더기 없이 바로 보여 줘요`:`기대했던 장면에서 한 번 비틀어 ${product}만 남기는 훅 구성`);
 
   const opt1={
     name:bold==='wild'?'한 방에 각인되는 반전 훅':'첫 3초 집중 · 정석 매력',
-    sentence:firstLine.slice(0,150),
+    sentence:inOneLine(firstLine,150),
     flow:[
       {at:at1,text:`${product}의 가장 인상적인 순간을 클로즈업으로 바로 열어 시선을 붙잡아요`},
-      {at:at2,text:`${josa(oneThing,'을','를')} 눈으로 확인하게 보여 주고 ${josa(proof,'으로','로',{rieulAsWithout:true})} 신뢰를 채워요`},
+      {at:at2,text:`${said}을 눈으로 확인하게 보여 주고, ${proof?`「${proof}」 같은 사실로`:'실제로 쓰는 장면으로'} 믿음을 더해요`},
       {at:at3,text:`핵심 문구와 구매 행동 유도로 깔끔하게 마무리해요`},
     ],
     why:`${kindInfo?.label||'해당 업종'} 고객이 가장 빠르게 이해하고 반응하는 구조로, 의뢰하신 핵심 강점을 놓치지 않아요.`,
@@ -163,10 +177,10 @@ export function autoDraftDirection(project){
 
   const opt2={
     name:bold==='safe'?'생활 속 공감 스토리':'시선 강탈 · 의외의 한 컷',
-    sentence:secondLine.slice(0,150),
+    sentence:inOneLine(secondLine,150),
     flow:[
       {at:at1,text:bold==='safe'?`일상에서 누구나 겪는 작은 불편을 2초 안에 공감되게 꺼내요`:`평범한 광고처럼 시작하다가 2초 만에 예상을 깨는 장면으로 시선을 멈춰요`},
-      {at:at2,text:`${josa(product,'이','가')} 등장하며 분위기가 단번에 바뀌고 ${josa(oneThing,'이','가')} 또렷하게 드러나요`},
+      {at:at2,text:`${josa(product,'이','가')} 등장하며 분위기가 단번에 바뀌고 ${said}이 또렷하게 남아요`},
       {at:at3,text:`여운이 남는 한 줄과 제품 컷으로 다시 보고 싶게 닫아요`},
     ],
     why:bold==='safe'?'친근한 생활 맥락에 녹여 저장과 공유가 자연스럽게 일어나게 설계했어요.':'피드 스크롤을 멈추게 하는 첫 3초 변주를 넣어 기억에 오래 남기도록 설계했어요.',

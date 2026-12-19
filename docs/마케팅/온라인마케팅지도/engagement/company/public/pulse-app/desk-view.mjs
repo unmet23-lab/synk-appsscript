@@ -267,6 +267,10 @@ function sendButtons(r){
   if(r.reviewer)return main(again?'새 판 보내기':'1차안 보내기','desk-send');
   return main(pending?.status==='returned'?'고쳐서 다시 검수 요청':again?'새 판 검수 요청':'1차안 검수 요청','desk-send');
 }
+// 대표가 지금 검수할 판이 있는지 — 아래 단추 줄(actions · sendButtons)이 「검수하고 보내기」를 내는 조건과 같다.
+const reviewReady=r=>r.canEdit!==false&&r.status!=='retired'&&!!r.confirmed&&actions(r).includes('data-action="desk-review"');
+// 휴대폰에서는 단추 줄이 본문과 곁 칸을 다 지난 맨 아래(7,000px 남짓)에 있어 알림을 누르고 들어와도 찾지 못했다. 기다리는 판이 있을 때만 제목 바로 아래에도 둔다.
+const reviewNow=r=>`<section class="desk-now" data-desk-now><p>${esc(shortAt(r.pending.submittedAt))}에 올린 1차안이 검수를 기다려요. 손님에게는 아직 가지 않았어요.</p>${main('검수하고 보내기','desk-review')}</section>`;
 const KIND_LABEL=(kind,photo)=>kind==='images'?(photo?'첫 장':'장면 이미지'):'글 콘티';
 const shortAt=value=>{const ms=Date.parse(value||'');if(!Number.isFinite(ms))return '';const d=new Date(ms+9*36e5);return `${d.getUTCMonth()+1}월 ${d.getUTCDate()}일 ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;};
 // 대표 검수 칸: 기다리는 판(누가 언제 올렸는지 · 요청 뒤 고쳐진 컷 수)이나 돌려보낸 까닭. 대표에게는 검수 창 단추가 아래 단추 줄에 있다.
@@ -331,13 +335,13 @@ function addonsSummaryBanner(r){
   </section>`;
 }
 export function deskView(r,{bar=true,top=''}={}){
-  const note=r.note,proposal=r.modelProposal,proposalText=proposal&&({open:'고객 답을 기다려요',accepted:'고객이 정했어요',declined:'다른 모델을 바라요',replaced:'방향 제안으로 넘김'}[proposal.status]||'');
+  const ready=reviewReady(r),note=r.note,proposal=r.modelProposal,proposalText=proposal&&({open:'고객 답을 기다려요',accepted:'고객이 정했어요',declined:'다른 모델을 바라요',replaced:'방향 제안으로 넘김'}[proposal.status]||'');
   return `<div class="desk">
     ${bar?'<header class="desk-bar"><img src="./assets/brand-pulse.webp" alt="SYNK PULSE" width="154" height="41"><span class="mono">STUDIO DESK</span></header>':''}
     ${r.projectNav||''}
-    <div class="desk-grid">
+    <div class="desk-grid${ready?' is-review':''}">
       <nav class="desk-list" aria-label="새 의뢰"><h2>새 의뢰 <span class="mono">${r.queue.length}</span></h2>${r.queue.map((item,i)=>`<button type="button" class="desk-item ${(item.id?item.id===r.id:i===0)?'is-on':''}" ${item.id?`data-action="open-project" data-id="${esc(item.id)}"`:''}><b>${esc(item.title)}</b><small>${esc(item.meta)}</small><span class="desk-state ${item.tone||''}">${esc(item.state)}</span></button>`).join('')}</nav>
-      <div class="desk-brief">${top}<p class="desk-kicker">${r.number&&r.at?`${esc(r.number)} · ${esc(r.at)}`:r.number||r.at?esc(r.number||r.at):r.status==='writing'?'손님이 의뢰서를 쓰는 중':''}</p><h1>${esc(r.title)}</h1>
+      <div class="desk-brief">${top}<p class="desk-kicker">${r.number&&r.at?`${esc(r.number)} · ${esc(r.at)}`:r.number||r.at?esc(r.number||r.at):r.status==='writing'?'손님이 의뢰서를 쓰는 중':''}</p><h1>${esc(r.title)}</h1>${ready?reviewNow(r):''}
         ${r.contact?`<p class="desk-contact">${esc(r.contact)}</p>`:''}
         ${mailBlock(r.mail,r.photo,r.marketing)}
         ${r.links===false?'':'<p class="desk-links"><button type="button" class="btn-text" data-action="tab" data-tab="strategy">제작 설계</button><button type="button" class="btn-text" data-action="tab" data-tab="storyboard">장면 구성</button><button type="button" class="btn-text" data-action="tab" data-tab="review">영상 확인</button><button type="button" class="btn-text" data-action="tab" data-tab="manage">프로젝트 관리</button></p>'}

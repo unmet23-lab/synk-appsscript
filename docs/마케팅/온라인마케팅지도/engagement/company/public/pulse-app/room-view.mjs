@@ -213,6 +213,12 @@ function roomBrief(r,answers,waiting=false){
   if(r.submittedAt&&at>=0)rows.splice(at+1,0,[k('받으실 날'),paidDue?(r.payment.dueChangedAt?t('{date} · 담당자가 다시 정한 날',{date:longDay(paidDue)}):t('{date} · 결제 확인 때 정한 날',{date:longDay(paidDue)})):/* GD8(v3) */r.payment?.status==='confirmed'&&r.payment.prepaid===true&&pkg?.days?t('결제와 필수 자료 확인이 모두 끝난 날부터 {days}일',{days:pkg.days}):paying?t('결제한 날부터 {days}일',{days:pkg.days}):due?t('{date} · 방향 제안에 적힌 날',{date:longDay(due)}):r.directionProposal?.seat==='queue'&&pkg?.days?(waiting?t('결제한 날부터 {days}일 · 결제 안내는 자리가 나는 대로 드려요',{days:pkg.days}):t('결제한 날부터 {days}일',{days:pkg.days})):pkg?.days?(pkg.photo?t('결제한 날부터 {days}일',{days:pkg.days}):t('결제한 날부터 {days}일 · 날짜는 방향을 보내 드릴 때 알려 드려요',{days:pkg.days})):t('구성에 맞춰 함께 정해요')]);
   return rows;
 }
+// 올라온 보너스 꾸러미에 실제로 들어 있는 것(방 첫 화면의 알림 칸 · 납품 칸이 함께 쓴다). 초안 · 거둔 꾸러미와 빈 꾸러미는 null — 칸을 그리지 않는다.
+export function bonusPack(b){
+  if(b?.state!=='posted')return null;
+  const plan=b.plan||{},reel=!!b.reel?.url,thumbs=(Array.isArray(b.thumbnails)?b.thumbnails:[]).filter(item=>item?.url).length,captions=(Array.isArray(b.captions)?b.captions:[]).filter(value=>typeof value==='string'&&value.trim()).length;
+  return reel||thumbs||captions?{reel,thumbs,captions,main:!!plan.main,seconds:Number(plan.seconds)||0,feed:!!plan.feed}:null;
+}
 export function roomModel(p){
   const r=requestOf(p),state=roomState(p),answers=filled(r);
   const slotLabel=asset=>slotsFor(answers.kind).find(slot=>slot.id===(r?.files||[]).find(file=>file.id===asset.id)?.slot)?.label||'';
@@ -260,7 +266,7 @@ export function roomModel(p){
     // 작품 소개 공개 동의(12-07): 'allow' · 'decline' · ''(아직). 이 칸을 모르는 옛 서버는 null — 끝맺음 카드가 고르는 단추를 그리지 않는다.
     portfolio:typeof p?.closeout?.portfolioConsent==='string'?p.closeout.portfolioConsent:null,
     // 보관 기한(12-18): 서버가 날짜를 약속한 납품만(결제 확인 · 의뢰서 없는 옛 방). 꾸러미가 선 방은 끝맺음 카드의 실습 줄을 그리지 않는다(꾸러미 칸에 같은 줄이 있다).
-    keepDay:keepDay(p?.closeout?.keepUntil),bonus:p?.studio?.bonus?.state==='posted',
+    keepDay:keepDay(p?.closeout?.keepUntil),bonus:p?.studio?.bonus?.state==='posted',bonusPack:bonusPack(p?.studio?.bonus),
     // 납품 완료 카드의 매체별 안내(GA5): 패키지와 실제로 받은 최종 파일 이름만 싣는다 — 받지 않은 비율 · 클린본을 올리라고 하지 않게.
     // 지금 보일 최종본(shownFinals)으로 본다(카본 B 12-17): 시안 없이 최종본만 올린 옛 방은 지금 묶음이 비어, 받은 가로 파일 대신 세로 안내가 나왔다.
     pkg:answers.package||'',finals:shownFinals(p).map(version=>typeof version.label==='string'?version.label:''),
@@ -283,12 +289,14 @@ export function auditModel(r){
   if(!strengths.length&&!risks.length&&!hooks.length)return null;
   return {strengths,risks,hooks,ai:card.source==='ai',manual:card.source==='ai'&&card.manual===true,note:cap(card.fetchNote,200)};
 }
-// 판마다 어디까지 왔는지(지난 결정 줄): next(다음) · writing(만드는 중) · new(도착) · sent(의견 보냄) · done(확인함).
+// 판마다 어디까지 왔는지(지난 결정 줄): next(다음) · writing(만드는 중) · new(도착) · sent(의견 보냄) · done(확인함) · with(글 콘티를 따로 보내지 않고 장면 이미지 판에 함께 실은 방).
+// 장면 이미지 판이 왔다고 글 콘티를 확인한 것은 아니다 — 손님이 실제로 확인한 판이 있을 때만 done(12-19 리허설). 의견을 보낸 글 콘티는 그 의견을 반영한 장면 이미지 판을 확인한 때 함께 done이다.
 // open은 그 판이 마지막 판이라 1차안 화면이 그 판을 보여 줄 수 있는지다(draftModel은 마지막 판만 준다 — 장면 이미지 판이 온 뒤의 글 콘티는 열 판이 없다).
 function roundsOf(r,state){
   const rounds=r?.rounds||[],last=rounds.at(-1)||null,script=rounds.filter(item=>item.kind==='script').at(-1)||null,images=rounds.filter(item=>item.kind==='images').at(-1)||null;
   const at=(round,writing)=>round?(round.approvedAt?'done':round.feedbackAt?'sent':'new'):writing?'writing':'next';
-  return {script:{at:images?'done':at(script,state==='prepare'),open:!!script&&last===script},images:{at:at(images,state==='prepare-images'||state==='prepare'&&r?.answers?.package==='photo'),open:!!images&&last===images}};
+  const scripted=rounds.some(item=>item.kind==='script'&&item.approvedAt)||script?.feedbackAt&&images?.approvedAt?'done':script?.feedbackAt?'sent':'with';
+  return {script:{at:images?scripted:at(script,state==='prepare'),open:!!script&&last===script},images:{at:at(images,state==='prepare-images'||state==='prepare'&&r?.answers?.package==='photo'),open:!!images&&last===images}};
 }
 // 결제 안내 카드(판 4): 값 · 받으실 날 · 수정 · 접수 번호 · 결제 상태. 값은 결제 요청에 적힌 값, 없으면 고른 방향의 값, 없으면 패키지 값.
 // 12-03 결제 카드: 결제 단계(phase)와 담당자의 결제 안내(guide — 서버가 열린 요청일 때만 손님 보기에 내린다)를 함께 싣는다.

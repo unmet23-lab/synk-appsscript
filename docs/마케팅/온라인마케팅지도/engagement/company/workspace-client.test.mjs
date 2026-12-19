@@ -110,6 +110,12 @@ test('coming back while typing waits until the focus leaves the field, and a sig
 });
 
 // ── 겉의 고정 규칙(workspace-client.css) ──
+// 12-19 리허설: 본문 안의 절대 위치 요소가 잠긴 문서의 높이를 늘려, 납품 바로 가기의 scrollIntoView가 화면 전체를 위로 밀었다.
+test('the scrolling main column anchors its absolute children, so a deep link cannot push the locked document',()=>{
+  assert.match(clientCss,/\.synk-workspace \.workspace-main\.main\{position:relative;flex:1;display:block;[^}]*overflow:auto/);
+  assert.match(clientCss,/body:has\(\.app-shell\.synk-workspace\)\{height:100%;overflow:hidden\}/);
+});
+
 test('the client skin keeps the hard-won rules: status keys, phone band, resize handles, approval cover and no underlines', () => {
   assert.ok(clientCss.includes('.synk-workspace .ws-statusbar>.ws-st-keys{display:contents}'),'beats .ws-statusbar>:is(span,button) (0,2,1)');
   assert.match(clientCss,/@media \(min-width:761px\) and \(max-width:1023px\)\{\s*\.synk-workspace \.ws-statusbar>\.ws-st-keys\{display:none\}/);

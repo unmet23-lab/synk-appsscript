@@ -733,7 +733,7 @@ export async function streamDraftFile(res,{paths,file},req){
 
 // ── 프로젝트 안의 의뢰서 액션(pulse-studio의 mutate 확장 — 다른 액션과 같은 트랜잭션 · 판 검사를 탄다) ──
 const FIELDS={
-  request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],draft_submit:['oneLine','note','translation','kind'],draft_release:['pendingId'],draft_return:['pendingId','note'],
+  request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],draft_submit:['oneLine','note','translation','kind','notify'],draft_release:['pendingId'],draft_return:['pendingId','note'],
   request_answer:['askId','text','fileId'],answer_model:['accept','modelId','note','outfit','hair'],request_save:['answers'],request_submit:['answers'],submit_draft_review:['round','items'],approve_draft:['round','terms'],
   propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff','marketingConsent'],settle_direction:['optionId','note','modelId'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
   payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo','package'],request_audit:['auditCard','ifUnset','manual','expectedCoreHash'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
@@ -1232,10 +1232,12 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   }
   // 검수 대기 판은 request 밖(studio.pendingDraft)에 둔다 — 서버를 앞 판으로 되돌려도 앞 판의 requestView가 손님에게 통째로 싣지 않게(작업 소식과 같은 까닭).
   // basedOn: 요청할 때의 앞 판과 그 판의 손님 답. 대기하는 사이 손님이 앞 판에 의견을 보내거나 확인하면 그 답 전에 굳힌 판을 내보내지 않는다(Fable 설계 검토 CA4).
+  // notify(12-19): 대표가 지금 검수하지 않고 휴대폰 알림으로 받아 두기. AI가 대표 로그인으로 판을 준비하면 스스로 올린 판이 되어 알림이 없었다. 직원의 요청은 늘 알리므로 값을 남기지 않는다.
   if(action==='draft_submit'){
+    if(input.notify!==undefined&&input.notify!==true)throw fail('알림으로 받을지 다시 골라 주세요.');
     const {kind,oneLine,note,said,scenes,kit}=draftCheck(studio,row,request,input,locale);
     // kitRevision: 굳힌 때의 꾸러미 판 번호 — 검수 창이 「올린 뒤 꾸러미가 바뀜」을 알린다(보내는 것은 굳힌 사본이다).
-    studio.pendingDraft={id:randomUUID(),kind,oneLine,note,...(locale!=='ko'?{translation:{oneLine:typeof said.oneLine==='string'?said.oneLine.trim():'',note:typeof said.note==='string'?said.note.trim():''}}:{}),scenes,...kitOfRound(kit,request),kitRevision:kit.kitRevision,basedOn:basedOn(request),submittedAt:now,submittedBy:stamp.authorName,...(typeof stamp.authorId==='string'&&stamp.authorId?{submittedById:stamp.authorId}:{}),...(reviewer?{byApprover:true}:{}),status:'waiting'};
+    studio.pendingDraft={id:randomUUID(),kind,oneLine,note,...(locale!=='ko'?{translation:{oneLine:typeof said.oneLine==='string'?said.oneLine.trim():'',note:typeof said.note==='string'?said.note.trim():''}}:{}),scenes,...kitOfRound(kit,request),kitRevision:kit.kitRevision,basedOn:basedOn(request),submittedAt:now,submittedBy:stamp.authorName,...(typeof stamp.authorId==='string'&&stamp.authorId?{submittedById:stamp.authorId}:{}),...(reviewer?{byApprover:true,...(input.notify===true?{notify:true}:{})}:{}),status:'waiting'};
     studio.request=request;
     return;
   }
@@ -1536,7 +1538,8 @@ export function requestView(studio,{staff=false}={}){
   // paymentAmounts(결제 확인 설계 검토 ③-4): 이번 결제 차례(마지막 결제 확인 뒤)에 요청한 금액이 둘 이상이면 그 금액들을 요청한 차례대로 직원 보기에만 내린다.
   // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
   // draftKit(12-18 룩 보드 · 가편집): 이 서버가 1차안 꾸러미(draft_kit_save)를 안다 — 직원 화면은 이것이 있을 때만 꾸러미 칸을 그린다. 꾸러미 자체는 studio.draftKit(직원 보기)에 있다.
-  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftKit:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,makeSteps:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
+  // draftNotify(12-19): 대표가 올린 판을 본인 휴대폰 알림으로 받아 나중에 검수하기(draft_submit의 notify)를 이 서버가 안다 — 화면은 이것이 있을 때만 그 단추를 둔다.
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftNotify:true,draftKit:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,makeSteps:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
   // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.

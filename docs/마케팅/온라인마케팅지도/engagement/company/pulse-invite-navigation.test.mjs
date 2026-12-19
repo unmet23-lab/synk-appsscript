@@ -31,12 +31,13 @@ ${source.match(/^let pendingInviteRequest=.*$/m)[0]}
 let busy=false,loading=false,composing=false,epoch=0,leaveAction;
 let pendingInitialScene='',live=null,liveIdentity='',liveSnapshot=null,deviceState=null,deviceOperation=0,deviceRefresh=0,deviceBusy=false,pendingRemote=null;
 const drafts=new Map(),s={mode:'customer',project:{id:'old'},user:null,workspace:null,csrf:'old',live:{deviceBusy:false}},demo=null;
+const forgotten=[],draftModel=project=>project?{round:3}:null,forgetDraftNotes=(id,round)=>forgotten.push(id+'@'+round),keepsDraftNotes=()=>s.mode==='customer'&&!demo&&!!s.project?.id;
 function setBusy(value){busy=value;if(!value)scheduleInviteNavigation();}
 ${resetContextSource}
 ${navigation}
 ${closeListener}
 ${entryLifecycle}
-globalThis.state=()=>({pending:!!pendingInvite,prompt:inviteNavigationPrompt,epoch,drafts:drafts.size,project:s.project?.id});
+globalThis.state=()=>({pending:!!pendingInvite,prompt:inviteNavigationPrompt,epoch,drafts:drafts.size,project:s.project?.id,forgotten:forgotten.join()});
 globalThis.flags=values=>{if('busy'in values)busy=values.busy;if('loading'in values)loading=values.loading;if('composing'in values)composing=values.composing;};
 globalThis.addDraft=()=>drafts.set('feedback',{text:'keep my draft'});
 globalThis.confirm=()=>{const action='leave-confirm';${leaveConfirm}};`,context);
@@ -70,6 +71,7 @@ test('cancelling the existing leave confirmation preserves the old project and d
 test('confirming the existing leave dialog clears drafts only when switching projects',()=>{
   const h=setup();h.context.addDraft();h.receive(first);h.context.confirm();h.close();
   assert.deepEqual(h.opened,[first]);assert.equal(h.state().drafts,0);assert.equal(h.state().epoch,1);assert.equal(h.state().pending,false);
+  assert.equal(h.state().forgotten,'old@3','버린 글은 이 기기에 남긴 1차안 의견까지, 보던 판까지만 지운다');
 });
 
 test('a newer invite replaces an older waiting link without duplicate requests',()=>{

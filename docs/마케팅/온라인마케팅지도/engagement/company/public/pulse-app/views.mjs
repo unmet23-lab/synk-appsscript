@@ -10,7 +10,7 @@ import {sceneRequestsSummary,sceneRequestView} from './scene-requests-view.mjs';
 import {strategyView,strategySummary,strategyHistory,strategyConfirmDialog,strategyNext,sceneStrategyFields,sceneStrategyContext,sceneDurationNote} from './strategy-view.mjs';
 import {FINISHED_FILMS,filmLine,filmNote,filmsView,hasFinishedFilms,filmTitle} from './films-view.mjs';
 import {arrow} from './film-home.mjs';
-import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON,shareCard,addonsCard} from './film-views.mjs';
+import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON,shareCard,addonsCard,bonusReelName,bonusThumbCount} from './film-views.mjs';
 import {keepDay,usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,draftSendOpen,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest,mainFinal,finalGroups,inCurrentBundle,awaitsNewFinal} from './room-view.mjs';
 import {ACTIVE_ROSTER_MODELS,rosterWith} from './casting-catalog.mjs';
 import {MODEL_LINES,PACKAGES,BOLD,noticeLabel} from './request-data.mjs';
@@ -697,7 +697,7 @@ function watchRoom(s,view){
           ${photo?`<p id="video-error" class="sx-small sx-review-error" data-photo-error role="alert" hidden>${esc(t('사진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>`:`<p id="video-error" class="sx-small sx-review-error" hidden>${esc(t('영상을 재생하지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>`}
           ${!final&&current.guide&&(!latestActive||underlyingStatus(approval)!=='feedback_pending')?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(current.guide)}</blockquote><figcaption class="sx-small"><b>${esc(p.ownerName||t('담당자'))}</b></figcaption>${whoMark(p.ownerName)}</figure>`:''}
           ${video&&!final?`<button type="button" class="sx-watch-diff" data-diff data-seek="" hidden>${esc(t('달라진 곳'))} <b class="sx-no"></b></button>`:''}
-          ${final?deliverBlock(s,finals,current):`<div class="sx-watch-notes">${feedbackRoundsColumn(s,{sheet:false})}</div>`}
+          ${final?deliverBlock(s,finals,current,receiving):`<div class="sx-watch-notes">${feedbackRoundsColumn(s,{sheet:false})}</div>`}
           ${video&&!final&&sceneRows.length>1?`<ol class="sx-watch-scenes" data-scenes data-total="${sceneEnd}" aria-label="${esc(t('장면'))}" hidden>${sceneRows.map(row=>`<li data-scene-from="${row.from}" data-scene-to="${row.to}" data-w="${row.to-row.from}"><button type="button" data-seek="${row.from}"><span class="sx-no">${esc(clock(row.from))}</span><span>${esc(row.title)}</span></button></li>`).join('')}</ol>`:''}
         </div>
         ${foot?`<section class="sx-room-side-foot" ${receiving?`aria-label="${esc(t('납품 수령 확인'))}"`:`id="review-approval" tabindex="-1" aria-label="${esc(t('시안 승인'))}"`}>${foot}</section>`:''}
@@ -735,19 +735,20 @@ function archiveLine(s,now){
 function bonusBlock(s){
   const b=studio(s.project).bonus;if(!b||b.state!=='posted')return '';
   const plan=b.plan||{},reel=safeUrl(b.reel?.url,{media:true});
-  const reelName=plan.main?t('첫 3초를 바꾼 본편'):plan.seconds?t('첫 3초를 바꾼 {seconds}초 릴스',{seconds:plan.seconds}):t('짧은 판');
+  const reelName=bonusReelName(plan);
   const thumbs=(Array.isArray(b.thumbnails)?b.thumbnails:[]).map(m=>({src:safeUrl(m?.url,{media:true}),name:String(m?.fileName||'')})).filter(m=>m.src);
   const captions=(Array.isArray(b.captions)?b.captions:[]).filter(value=>typeof value==='string'&&value.trim()),tags=typeof b.hashtags==='string'?b.hashtags.trim():'';
   return `<div class="sx-bonus" data-bonus role="group" aria-label="${esc(t('보너스 꾸러미'))}">
               <p class="sx-bonus-h"><b>${esc(t('보너스 꾸러미'))}</b><span class="sx-small">${esc(t('받자마자 올리실 수 있게 함께 드려요'))}</span></p>
               ${reel?`<ul class="sx-bonus-files"><li><div class="sx-get-t"><b>${esc(reelName)}</b></div><a class="sx-go" href="${esc(reel)}" download="${esc(b.reel.fileName||'bonus-reel.mp4')}"><span>${esc(t('파일 받기',null,'download'))}</span></a></li></ul>`:''}
-              ${thumbs.length?`<div class="sx-bonus-part"><p class="sx-small">${esc(plan.feed?t('피드용 4:5 사진 세 장'):t('썸네일 세 장'))}</p><ul class="sx-bonus-thumbs${plan.feed?' is-feed':''}">${thumbs.map((m,i)=>`<li><img src="${esc(m.src)}" alt="${esc(plan.feed?t('피드 사진 {n}',{n:i+1}):t('썸네일 {n}',{n:i+1}))}" loading="lazy" decoding="async"><a class="sx-link" href="${esc(m.src)}" download="${esc(m.name)}">${esc(t('받기'))}</a></li>`).join('')}</ul></div>`:''}
-              ${captions.length?`<div class="sx-bonus-part"><p class="sx-small">${esc(t('캡션 세 안'))}</p><ol class="sx-bonus-captions">${captions.map((caption,i)=>`<li><p class="sx-bonus-text">${esc(caption)}${tags?`<span class="sx-bonus-tags">${esc(tags)}</span>`:''}</p><button type="button" class="sx-quiet" data-room-do="bonus-copy" data-index="${i}" aria-label="${esc(t('캡션 {n}',{n:i+1}))} ${esc(t('복사'))}"><span>${esc(t('복사'))}</span></button></li>`).join('')}</ol></div>`:''}
+              ${thumbs.length?`<div class="sx-bonus-part"><p class="sx-small">${esc(bonusThumbCount(plan.feed,thumbs.length))}</p><ul class="sx-bonus-thumbs${plan.feed?' is-feed':''}">${thumbs.map((m,i)=>`<li><img src="${esc(m.src)}" alt="${esc(plan.feed?t('피드 사진 {n}',{n:i+1}):t('썸네일 {n}',{n:i+1}))}" loading="lazy" decoding="async"><a class="sx-link" href="${esc(m.src)}" download="${esc(m.name)}">${esc(t('받기'))}</a></li>`).join('')}</ul></div>`:''}
+              ${captions.length?`<div class="sx-bonus-part"><p class="sx-small">${esc(t('캡션 {count}개',{count:captions.length}))}</p><ol class="sx-bonus-captions">${captions.map((caption,i)=>`<li><p class="sx-bonus-text">${esc(caption)}${tags?`<span class="sx-bonus-tags">${esc(tags)}</span>`:''}</p><button type="button" class="sx-quiet" data-room-do="bonus-copy" data-index="${i}" aria-label="${esc(t('캡션 {n}',{n:i+1}))} ${esc(t('복사'))}"><span>${esc(t('복사'))}</span></button></li>`).join('')}</ol></div>`:''}
               <p class="sx-small sx-bonus-practice">${esc(t('캡션을 내 말투로 고쳐 보고 싶다면'))} <a class="sx-link" href="${BONUS_PRACTICE_URL}" target="_blank" rel="noopener noreferrer">${esc(t('무료 1분 광고 문구 실습 열기'))}</a></p>
             </div>`;
 }
-// 납품 칸: 최종본을 볼 때 의견 자리에 받을 파일 줄(판 고르기와 같은 차례, 사용 안내는 펼친 채). 앞 납품의 파일은 아래에 접어 두고, 그 파일을 받아도 수령 확인 단추가 흰색이 되지 않는다(data-get 없음). 수령 확인은 늘 보이는 판 아래 줄(receiptBlock)에 있다.
-function deliverBlock(s,finals,current){
+// 납품 칸: 최종본을 볼 때 의견 자리에 받을 파일 줄(판 고르기와 같은 차례, 사용 안내는 펼친 채). 앞 납품의 파일은 아래에 접어 두고, 그 파일을 받아도 수령 확인 단추가 흰색이 되지 않는다(data-get 없음). 
+// 수령 확인(receiptAsk)은 손님의 다음 할 일이라 파일과 보관 안내 바로 아래, 공유와 추가 서비스보다 앞에 있다(12-19). 확인한 뒤의 줄은 판 아래(receiptBlock)에 있다.
+function deliverBlock(s,finals,current,receiving=false){
   const p=s.project,specs=!!studio(p).deliverables?.revision;
   const liveCustomer=s.mode==='customer'&&!s.demo&&!s.example;
   const customerShare=liveCustomer?(s.customerShare?.projectId===p.id?s.customerShare:{active:false,url:''}):null;
@@ -758,10 +759,11 @@ function deliverBlock(s,finals,current){
   // 보관 기한(12-18 · 설계 4절): 서버가 날짜를 약속한 납품이면 수령 확인과 상관없이 늘 그 날짜를 쓴다. 날짜가 없으면 지금 문장(수령 확인 뒤에는 빠진다).
   const keep=keepDay(p.closeout?.keepUntil),foot=keep?t('이 파일은 {date}까지 보관해요. 그 뒤에는 정리될 수 있으니 받아서 따로 저장해 두세요.',{date:keep})+' ':p.closeout?.receipt?'':t('파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요.')+' ';
   return `<section class="sx-gets" id="review-delivery" tabindex="-1" aria-label="${esc(t('납품'))}">
-            ${archiveLine(s,now)}
+            <div class="sx-gets-now">${archiveLine(s,now)}
             ${now?part(now,false):''}
             ${older.length?`<details class="sx-pay-more sx-gets-old" data-gets-old${older.some(group=>group.list.some(v=>v.id===current?.id))?' open':''}><summary class="sx-small sx-link">${esc(t('이전 파일 {count}개',{count:older.reduce((sum,group)=>sum+group.list.length,0)}))}</summary>${older.map(group=>part(group,true)).join('')}</details>`:''}
             <p class="sx-small sx-deliver-foot">${esc(foot)}${esc(isPhoto(p)?t('다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.'):t('다른 형식이나 길이가 필요하면 담당자에게 알려 주세요.'))}</p>
+            ${receiving?receiptAsk(s):''}</div>
             ${liveCustomer?bonusBlock(s):''}
             <p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">${esc(t('담당자에게 묻기'))}</button>${specs?`<button type="button" class="sx-quiet" data-room-do="paper" data-paper="deliverables">${esc(t('납품 규격 보기'))}</button>`:''}</p>
             ${customerShare?shareCard(customerShare):''}
@@ -776,10 +778,14 @@ export function portfolioLine(s){
   if(v)return `<p class="sx-small sx-done-portfolio" data-done-portfolio>${esc(v==='allow'?t('작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요'):t('작품 소개: 소개하지 않을게요'))} <button type="button" class="sx-link" data-action="portfolio-consent" data-value="${v==='allow'?'decline':'allow'}">${esc(v==='allow'?t('소개하지 말아 주세요'):t('공개하신 뒤에 소개해도 좋아요'))}</button></p>`;
   return `<div class="sx-done-portfolio" data-done-portfolio><p class="sx-small">${esc(t('완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요? (선택)'))}</p><p class="sx-done-next"><button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="allow">${esc(t('공개하신 뒤에 소개해도 좋아요'))}</button> <button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="decline">${esc(t('소개하지 말아 주세요'))}</button></p></div>`;
 }
+function receiptAsk(s){
+  const c=s.project.closeout;if(!c?.deliveryKey||c.receipt||s.mode!=='customer'||!c.canConfirm)return '';
+  return `<div class="sx-get-ok" role="group" aria-label="${esc(t('납품 수령 확인'))}"><p class="sx-small">${esc(t('받아 보신 뒤 눌러 주세요. 확인한 시각이 담당자에게 가요.'))}</p><button type="button" class="sx-go is-solid sx-receipt" data-action="confirm-delivery"><span>${esc(t('파일과 안내 확인했어요'))}</span></button></div>`;
+}
 function receiptBlock(s){
   const c=s.project.closeout;if(!c?.deliveryKey)return reviewOpen(s);
   if(c.receipt)return `<p class="sx-small sx-receipt"><b>${esc(t('수령 확인 완료'))}</b> <time datetime="${esc(c.receipt.confirmedAt)}">${esc(stamp(c.receipt.confirmedAt))}</time></p>${portfolioLine(s)}${reviewOpen(s)}`;
-  return (s.mode==='customer'&&c.canConfirm?`<p class="sx-small">${esc(t('받아 보신 뒤 눌러 주세요. 확인한 시각이 담당자에게 가요.'))}</p><button type="button" class="sx-go is-solid sx-receipt" data-action="confirm-delivery"><span>${esc(t('파일과 안내 확인했어요'))}</span></button>`:'')+reviewOpen(s);
+  return reviewOpen(s);
 }
 // 체험의 의견 칸 · 옛 흐름의 묻기 화면 · 옛 흐름의 납품 화면(demoNotes부터 deliveryRoom까지) — 의뢰 흐름 손님은 쓰지 않는다. 한국어 그대로.
 // (askRoom의 first 갈래는 의뢰 흐름 손님이 이 화면에 오지 않아 지금은 닿지 않는다 — reviewRoom은 영상이 없으면 customerRoom으로 간다.)
@@ -1040,11 +1046,12 @@ function deskReviewKit(pending,said,total){
   const sound=pending.sound?`<section class="desk-review-kit"><h3>가편집 소리</h3><audio controls preload="metadata" src="${esc(pending.sound.src)}"></audio><p class="small">컷 ${pending.cuts.length}개, ${total.toFixed(1)}초에 맞춘 소리예요.</p>${pending.sound.note?`<p>${esc(pending.sound.note)}</p>`:''}${said(pending.sound.tr,'설명')}</section>`:'';
   return `${board}${sound}${pending.kitChanged?'<p class="small desk-review-warn">올린 뒤 꾸러미가 바뀌었어요. 올린 때 모습으로 보내요.</p>':''}`;
 }
+// 제목에 초점을 두고 연다(autofocus) — 첫 글칸(돌려보낼 때 까닭)으로 초점이 가면 휴대폰에서 창이 맨 아래부터 열리고 자판이 올라온다.
 function deskReview(item){
   const pending=item.pending,unit=item.photo?'장':'컷',total=pending.cuts.reduce((sum,cut)=>sum+cut.seconds,0),lang=item.tr?trLang(item.tr):'';
   const kind=pending.kind==='images'?(item.photo?'첫 장':'장면 이미지'):'글 콘티';
   const said=(text,label='')=>text?`<p class="desk-review-tr">${label?`${esc(label)} · `:''}${esc(lang)}: ${esc(text)}</p>`:'';
-  return `<span class="eyebrow ko">대표 검수 · ${item.round}판 ${esc(kind)}</span><h2 id="dialog-title">${esc(pending.oneLine)}</h2>${said(pending.translation?.oneLine)}
+  return `<span class="eyebrow ko">대표 검수 · ${item.round}판 ${esc(kind)}</span><h2 id="dialog-title" tabindex="-1" autofocus>${esc(pending.oneLine)}</h2>${said(pending.translation?.oneLine)}
     <p>${esc(pending.submittedBy||'담당')}님이 올린 판이에요. 손님 방에 보일 순서 그대로예요. ${pending.cuts.length}${unit}${item.photo?'':` · ${total.toFixed(1)}초`}.</p>
     ${pending.note?`<blockquote class="desk-review-note">${esc(pending.note)}${said(pending.translation?.note)}</blockquote>`:''}
     <ol class="desk-review-cuts">${pending.cuts.map((cut,i)=>`<li${cut.changed?' class="is-changed"':''}>${cut.src?`<img src="${esc(cut.src)}" alt="" loading="lazy">`:''}<div><b>${i+1}. ${esc(cut.title||cut.what)}</b><small>${cut.seconds}초${cut.changed?' · 올린 뒤 고쳐졌어요. 올린 때 모습으로 보내요':''}</small><p>${esc(cut.what)}</p>${cut.say?`<p>대사: ${esc(cut.say)}</p>`:''}${cut.text?`<p>화면 글자: ${esc(cut.text)}</p>`:''}${cut.tr?said(cut.tr.title,'제목')+said(cut.tr.what,'설명'):''}</div></li>`).join('')}</ol>
@@ -1139,7 +1146,7 @@ export function dialogContent(type,item={}){
   if(type==='desk-pay-cancel')return `<span class="eyebrow ko">결제</span><h2 id="dialog-title">결제 취소를 적을까요?</h2><p>결제 뒤 전액 환불했거나, 남긴 결제 안내를 거둘 때 적어요. ${item.photo?'첫 장 뒤의 판 · 시안':'장면 이미지 · 시안'}을 다시 보내려면 결제를 다시 요청 · 확인해야 해요.</p><form data-form="desk-pay-cancel">${field('이유','note','','text',{required:true,max:300})}<div class="button-row">${submit('취소 적기')}${btn('닫기','close-dialog')}</div></form>`; // i18n-skip
   if(type==='desk-send'&&!item.count)return `<span class="eyebrow ko">1차안 보내기</span><h2 id="dialog-title">아직 보낼 장면이 없어요</h2><p>고객에게 보이는 장면이 아직 없어요. 장면 구성에서 「고객에게 보이기」로 저장해 주세요.</p><div class="button-row">${btn('닫기','close-dialog')}</div>`;
   // 판 4: 장면 이미지 판은 크몽 결제를 확인한 뒤에만 보낸다. 그림이 다 붙어 있어도 글 콘티 판으로 보낼 수 있다(asScript).
-  if(type==='desk-send')return `<span class="eyebrow ko">${item.review?'1차안 검수 요청':'1차안 보내기'}</span>${item.photo?`<h2 id="dialog-title">${item.review?`대표에게 ${item.kind==='images'?'첫 장':'글 콘티'} 검수를 요청할까요?`:`고객에게 ${item.kind==='images'?'첫 장을':'글 콘티를'} 보낼까요?`}</h2><p>${item.count}장을 ${item.review?'올려요':'보내요'}. ${item.kind==='images'?(item.paid?(item.confirmed?'모든 장에 그림이 있어요. 고객이 승인하면 제작을 시작해요.':'모든 장에 그림이 있어요. 고객이 승인해도 제작은 결제를 확인한 뒤에 시작해요.'):'모든 장에 그림이 있어요. 첫 장을 승인받은 뒤의 판은 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요.'):'그림이 빠진 장이 있어 글 콘티로 보내요. 고객이 확인하면 첫 장을 준비해요.'}</p>`:`<h2 id="dialog-title">${item.review?`대표에게 ${item.kind==='images'?'장면 이미지':'글 콘티'} 검수를 요청할까요?`:`고객에게 ${item.kind==='images'?'장면 이미지':'글 콘티'}를 보낼까요?`}</h2><p>${item.count}컷을 ${item.review?'올려요':'보내요'}. ${item.kind==='images'?(item.paid?'모든 컷에 장면 이미지가 있어요. 고객이 확인하면 제작 단계로 넘어가요.':'모든 컷에 장면 이미지가 있어요. 장면 이미지 판은 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요.'):'그림이 빠진 컷이 있어 글 콘티로 보내요. 고객이 확인하면 장면 이미지를 준비해요.'}</p>`}${item.review?'<p>대표가 손님 화면 순서로 보고 승인하면 그때 손님에게 가요. 그 전에는 손님에게 아무것도 보이지 않아요.</p>':''}${deskSendKit(item)}${noticeGuide(item)}<form data-form="desk-send">${item.kind==='images'&&item.flow?`<label class="desk-check"><input type="checkbox" name="asScript" value="1" ${item.paid?'':'checked disabled'}><span>그림은 두고 글 콘티 판으로 보내기${item.paid?'':' · 결제 확인 전'}</span></label>${item.paid?'':'<input type="hidden" name="asScript" value="1">'}`:''}${field('광고가 남길 한 문장','oneLine',item.oneLine||'','textarea',{required:true,max:300})}${field('함께 보낼 말 · 선택','note',item.note||'','textarea',{max:600,placeholder:'이번 판에서 바뀐 점을 적으면 고객에게 보여요.'})}${item.tr?deskSendTr(item):''}<div class="button-row">${submit(item.review?'대표 검수 요청':item.preview?'손님 화면으로 확인':'고객에게 보내기')}${btn('닫기','close-dialog')}</div></form>`;
+  if(type==='desk-send')return `<span class="eyebrow ko">${item.review?'1차안 검수 요청':'1차안 보내기'}</span>${item.photo?`<h2 id="dialog-title">${item.review?`대표에게 ${item.kind==='images'?'첫 장':'글 콘티'} 검수를 요청할까요?`:`고객에게 ${item.kind==='images'?'첫 장을':'글 콘티를'} 보낼까요?`}</h2><p>${item.count}장을 ${item.review?'올려요':'보내요'}. ${item.kind==='images'?(item.paid?(item.confirmed?'모든 장에 그림이 있어요. 고객이 승인하면 제작을 시작해요.':'모든 장에 그림이 있어요. 고객이 승인해도 제작은 결제를 확인한 뒤에 시작해요.'):'모든 장에 그림이 있어요. 첫 장을 승인받은 뒤의 판은 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요.'):'그림이 빠진 장이 있어 글 콘티로 보내요. 고객이 확인하면 첫 장을 준비해요.'}</p>`:`<h2 id="dialog-title">${item.review?`대표에게 ${item.kind==='images'?'장면 이미지':'글 콘티'} 검수를 요청할까요?`:`고객에게 ${item.kind==='images'?'장면 이미지':'글 콘티'}를 보낼까요?`}</h2><p>${item.count}컷을 ${item.review?'올려요':'보내요'}. ${item.kind==='images'?(item.paid?'모든 컷에 장면 이미지가 있어요. 고객이 확인하면 제작 단계로 넘어가요.':'모든 컷에 장면 이미지가 있어요. 장면 이미지 판은 결제를 확인한 뒤에 보낼 수 있어요 — 지금은 글 콘티 판으로 보내요.'):'그림이 빠진 컷이 있어 글 콘티로 보내요. 고객이 확인하면 장면 이미지를 준비해요.'}</p>`}${item.review?'<p>대표가 손님 화면 순서로 보고 승인하면 그때 손님에게 가요. 그 전에는 손님에게 아무것도 보이지 않아요.</p>':''}${deskSendKit(item)}${noticeGuide(item)}<form data-form="desk-send">${item.kind==='images'&&item.flow?`<label class="desk-check"><input type="checkbox" name="asScript" value="1" ${item.paid?'':'checked disabled'}><span>그림은 두고 글 콘티 판으로 보내기${item.paid?'':' · 결제 확인 전'}</span></label>${item.paid?'':'<input type="hidden" name="asScript" value="1">'}`:''}${field('광고가 남길 한 문장','oneLine',item.oneLine||'','textarea',{required:true,max:300})}${field('함께 보낼 말 · 선택','note',item.note||'','textarea',{max:600,placeholder:'이번 판에서 바뀐 점을 적으면 고객에게 보여요.'})}${item.tr?deskSendTr(item):''}${item.preview&&item.later?'<p class="desk-tr-note" data-later-note>나중에 검수를 고르면 검수 창을 열지 않고 판만 올려 둬요. 대표님 알림함과 기기 알림을 켠 휴대폰으로 알려 드려요.</p>':''}<div class="button-row">${submit(item.review?'대표 검수 요청':item.preview?'손님 화면으로 확인':'고객에게 보내기')}${item.preview&&item.later?'<button type="submit" class="button" name="later" value="1" data-mutate>휴대폰으로 알림 받고 나중에 검수</button>':''}${btn('닫기','close-dialog')}</div></form>`;
   if(type==='desk-review')return deskReview(item);
   // i18n-skip-end
   if(type==='leave')return `<h2 id="dialog-title">${esc(t('아직 보내지 않은 글이 있어요.'))}</h2><p>${esc(t('이 화면을 떠나면 쓰던 글과 고른 파일이 사라져요.'))}</p><div class="button-row">${btn(t('돌아가서 계속 쓰기'),'leave-cancel')}${btn(t('버리고 이동'),'leave-confirm','','primary')}</div>`;

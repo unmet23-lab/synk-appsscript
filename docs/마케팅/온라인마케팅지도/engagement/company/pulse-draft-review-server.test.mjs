@@ -17,9 +17,9 @@ const ANSWERS={name:'합성 탄산수',kind:'food',channels:['shorts'],package:'
 const scene=(extra={})=>({action:'save_scene',title:'컷 1',description:'벤치 위 병',narration:'',screenText:'',duration:3,visibility:'customer',...extra});
 
 // owner: true면 관리자를 회사 주인으로 적는다(운영 서버처럼). false면 주인 기록 없이 관리자 하나(부팅 규칙과 같은 대표).
-async function fixture(t,{owner=true}={}){
+async function fixture(t,{owner=true,push=null}={}){
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-draft-review-'));
-  const options={dataDir:join(directory,'server'),clientIntakeDir:join(directory,'inbox'),host:'127.0.0.1',port:0,origin:'http://127.0.0.1:0',allowTestHost:true,schedule:false,workNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,pulseRequestFreeBytes:async()=>100*1024**3};
+  const options={dataDir:join(directory,'server'),clientIntakeDir:join(directory,'inbox'),host:'127.0.0.1',port:0,origin:'http://127.0.0.1:0',allowTestHost:true,schedule:false,workNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,pulseRequestFreeBytes:async()=>100*1024**3,...(push?{origin:'https://workspace.example.test',webPushEnabled:true,webPushSend:async value=>{push.push(value);return {statusCode:201};}}:{})};
   const app=createCompanyApp(options),address=await app.start(),base='http://127.0.0.1:'+address.port;
   const boss=app.store.createUser({name:'대표',email:'boss@pulse-synthetic.test',role:'admin'});
   if(owner)recordWorkspaceOwner(app.store,boss,{at:new Date().toISOString(),setBy:'test'});
@@ -247,6 +247,45 @@ test('알림은 담당이 아닌 대표(검수 요청)와 요청한 직원(돌�
   assert.equal(helperNews.title,'대표가 1차안을 돌려보냈어요');assert.match(helperNews.href,/tab=desk/);
 });
 
+// 12-19 리허설: AI가 대표 로그인으로 1차안을 준비하면 스스로 올린 판이 되어 대표 휴대폰에 알림이 가지 않았다.
+test('대표가 「휴대폰으로 알림 받고 나중에 검수」로 올린 판은 대표 본인에게만 알리고, 고르지 않으면 지금처럼 알리지 않는다',async t=>{
+  const f=await fixture(t),o=await f.order();
+  await o.act(scene());
+  const live=async who=>(await f.staff[who]('/api/pulse-live')).data.notifications.filter(item=>item.projectId===o.id&&item.type==='draft_review_requested');
+  assert.equal((await o.read('boss')).studio.request.draftNotify,true,'화면은 이 값이 있을 때만 단추를 둔다');
+  const draft={action:'draft_submit',oneLine:'운동 끝 첫 모금',note:'',kind:'script'};
+  // 고르지 않은 때: 알림 없음
+  await o.act(draft,{who:'boss'});
+  assert.equal(o.events('draft_review_requested').length,0);assert.equal((await live('boss')).length,0);
+  // 값은 true만 받는다
+  for(const notify of [false,'1',1,null])await o.act({...draft,notify},{who:'boss',expected:400});
+  // 고른 때: 대표 본인에게만
+  const row=await o.act({...draft,notify:true},{who:'boss'});
+  assert.equal(row.studio.request.pendingRound.byApprover,true);
+  assert.deepEqual(o.events('draft_review_requested').map(event=>[event.audiences,event.actorId,event.selfNotify]),[[['approver'],f.boss.id,true]]);
+  const [seen]=await live('boss'),mine=(await f.staff.boss(`/api/client-projects/${o.id}/news`)).data.items.find(item=>item.type==='draft_review_requested');
+  assert.equal(seen.id,mine.id);
+  assert.match(mine.href,/tab=desk/);assert.doesNotMatch(mine.text,/직원이/,'스스로 올린 판에도 맞는 글');
+  assert.equal((await live('member')).length,0,'담당 직원에게는 가지 않는다');
+  const customer=JSON.stringify(await o.room());assert.doesNotMatch(customer,/draft_review_requested|draftNotify|pendingRound|selfNotify/,'손님 보기에는 아무것도 없다');
+  // 직원이 올린 판은 값을 보내도 지금까지와 같은 알림이다(올린 본인은 받지 않는다)
+  const asked=await o.act({...draft,notify:true});
+  assert.equal(asked.studio.request.pendingRound.notify,undefined);
+  const last=o.events('draft_review_requested').at(-1);
+  assert.deepEqual([last.audiences,last.selfNotify],[['owner','reviewer','approver'],undefined]);
+  assert.ok((await live('boss')).some(item=>item.id===last.id));assert.equal((await live('member')).length,0);
+});
+
+test('대표가 알림으로 받아 두기로 한 판은 대표가 켜 둔 휴대폰까지 가고, 고르지 않은 판과 다른 직원의 휴대폰에는 가지 않는다',async t=>{
+  const push=[],f=await fixture(t,{push}),o=await f.order();await o.act(scene());
+  const device=who=>`https://fcm.googleapis.com/fcm/send/${who}`;
+  for(const who of ['boss','member'])assert.equal((await f.staff[who]('/api/pulse-device-notifications',{body:{subscription:{endpoint:device(who)},label:who}})).status,201);
+  const sent=async()=>{await f.app.deviceNotifications.tick();return push.splice(0).map(value=>value.endpoint??value.subscription?.endpoint);};await sent();
+  const draft={action:'draft_submit',oneLine:'운동 끝 첫 모금',note:'',kind:'script'};
+  await o.act(draft,{who:'boss'});assert.deepEqual(await sent(),[]);
+  await o.act({...draft,notify:true},{who:'boss'});assert.deepEqual(await sent(),[device('boss')]);
+});
+
 test('대표 판정: 주인이 있으면 주인 한 명, 없으면 하나뿐인 활성 관리자, 관리자가 둘이거나 없으면 아무도 아니다',()=>{
   const users=new Map(),settings=new Map();
   const store={get:(kind,id)=>(kind==='users'?users:settings).get(id)??null,all:kind=>kind==='users'?[...users.values()]:[]};
@@ -322,6 +361,11 @@ test('화면: 직원은 검수 요청, 대표는 검수하고 보내기, 돌려�
   assert.match(desk(waiting),/김담당님이 올렸어요\. 대표 확인을 기다려요/);assert.match(desk(waiting),/올린 뒤 고친 컷 1개/);
   const boss=project({pendingRound:pending()},{draftReviewer:true});
   assert.match(desk(boss),/data-action="desk-review"><span>검수하고 보내기/);
+  // 휴대폰(12-19): 대표에게 기다리는 판이 있으면 제목 바로 아래에도 검수 단추를 두고, 좁은 화면에서 본문을 목록보다 먼저 세운다
+  assert.match(desk(boss),/<h1>[^<]*<\/h1><section class="desk-now"[\s\S]*?data-action="desk-review"/);assert.match(desk(boss),/class="desk-grid is-review"/);
+  assert.equal(desk(boss).split('data-action="desk-review"').length,3,'제목 아래와 단추 줄, 두 곳');
+  for(const p of [waiting,project(),project({},{draftReviewer:true}),project({pendingRound:pending({status:'returned',returnNote:'줄여 주세요',returnedAt:at,returnedBy:'대표'})},{draftReviewer:true})])assert.doesNotMatch(desk(p),/desk-now|is-review/);
+  assert.doesNotMatch(deskView({...deskModel(boss),queue:[],canEdit:false},{bar:false}),/desk-now|is-review/,'보기만 하는 사람에게는 없다');
   // 돌려받은 판: 까닭과 다시 요청
   const back=project({pendingRound:pending({status:'returned',returnNote:'2컷 대사를 줄여 주세요.',returnedBy:'양대표',returnedAt:at})});
   assert.match(desk(back),/돌려받았어요/);assert.match(desk(back),/양대표: 2컷 대사를 줄여 주세요\./);assert.match(desk(back),/고쳐서 다시 검수 요청/);
@@ -348,6 +392,12 @@ test('화면: 직원은 검수 요청, 대표는 검수하고 보내기, 돌려�
   assert.match(desk(project({pendingRound:pending()},{draftApproverSet:false})),/승인할 대표가 정해져 있지 않아/);
   // 대표의 보내기 창은 손님 화면 확인으로 이어진다(설계 2절 4항)
   assert.match(dialogContent('desk-send',{count:2,kind:'script',preview:true,oneLine:'a'}),/손님 화면으로 확인/);
+  // 검수 창은 제목에 초점을 두고 연다 — 휴대폰에서 맨 아래 글칸부터 열리지 않게
+  assert.match(dialogContent('desk-review',{pending:deskModel(boss).pending,round:1}),/<h2 id="dialog-title" tabindex="-1" autofocus>/);
+  // 나중에 검수: 서버가 아는 때(later)의 대표 창에만 있고, 첫 제출 단추(엔터)는 지금 바로 검수하는 쪽이다
+  const laterSend=dialogContent('desk-send',{count:2,kind:'script',preview:true,later:true,oneLine:'a'});
+  assert.match(laterSend,/name="later" value="1" data-mutate>휴대폰으로 알림 받고 나중에 검수/);assert.ok(laterSend.indexOf('손님 화면으로 확인')<laterSend.indexOf('name="later"'));
+  for(const extra of [{preview:true},{review:true,later:true},{later:true}])assert.doesNotMatch(dialogContent('desk-send',{count:2,kind:'script',oneLine:'a',...extra}),/name="later"/);
   // 보내기 창: 직원에게는 검수 요청 말
   assert.match(dialogContent('desk-send',{count:2,kind:'script',review:true,oneLine:'a'}),/대표에게 글 콘티 검수를 요청할까요\?[\s\S]*2컷을 올려요[\s\S]*대표 검수 요청/);
   assert.match(dialogContent('desk-send',{count:2,kind:'script',oneLine:'a'}),/고객에게 글 콘티를 보낼까요\?[\s\S]*고객에게 보내기/);

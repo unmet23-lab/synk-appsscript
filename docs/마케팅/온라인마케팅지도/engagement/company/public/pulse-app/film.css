@@ -1958,6 +1958,11 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-watch .sx-round-sheet-act .sx-link{min-height:44px;text-align:center}
 /* 받을 파일 */
 .sx-gets{display:grid;gap:16px}
+.sx-gets-now{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* 수령 확인: 파일과 보관 안내 바로 아래. 넓은 화면에서 파일이 많아 아래로 밀리면 판 바닥에 붙어 늘 보이고, 휴대폰에서는 제자리에 선다 */
+.sx-get-ok{display:grid;gap:12px}
+.sx-watch .sx-get-ok>.sx-small{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
+@media (min-width:821px) and (min-aspect-ratio:10001/10000){.sx-get-ok{position:sticky;z-index:2;bottom:16px;padding:16px 18px 18px;border-radius:20px;background:#162A52;box-shadow:inset 0 0 0 1px var(--sky-line),0 18px 36px -18px rgba(3,21,46,.6)}}
 .sx-gets:focus{outline:none}
 .sx-gets ul{display:grid;margin:0;padding:0;list-style:none}
 .sx-gets li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:18px 0;border-top:1px solid var(--sx-rule)}
@@ -1967,14 +1972,15 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-get-t .sx-small{margin:4px 0 0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-gets .sx-go{background:#fff;color:var(--sky-navy);box-shadow:none}
 .sx-watch[data-got] .sx-gets .sx-go{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
-.sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
+.sx-watch:not([data-got]) .sx-gets .sx-go.sx-receipt{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
+.sx-watch[data-got] .sx-gets .sx-go.sx-receipt{background:#fff;color:var(--sky-navy);box-shadow:none}
 /* 다시 납품한 뒤의 앞 파일: 접어 두고, 펼쳐도 흰 단추는 지금 묶음에만 있다 */
 .sx-gets-old>:is(ul,.sx-deliver-guide,[data-deliver-guide]){margin-top:12px}
 /* 옛 납품 방의 파일 줄은 휴대폰에서도 이름 왼쪽, 받기 오른쪽이다(가운데로 쌓이면 줄마다 두 칸이 된다). */
 .sx-delivery .sx-files li.delivery{flex-direction:row;align-items:center}
 .sx-watch .sx-gets .sx-gets-old .sx-go{background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
 /* 마우스를 올렸을 때: 흰 단추는 옅은 흰빛, 어두운 단추는 짙은 남색이다 — 방의 공통 hover가 흰 글자 단추를 흰 바탕으로 바꾸거나 남색 글자 단추를 남색 바탕으로 바꾸지 않게(12-05 검수). */
-@media (hover:hover){.sx-watch:not([data-got]) .sx-gets .sx-go:not(.sx-share-btn):hover{background:#F2F6FB}.sx-watch:not([data-got]) .sx-gets .sx-gets-old .sx-go:hover,.sx-watch[data-got] .sx-gets .sx-go:not(.is-gap):hover,.sx-watch:not([data-got]) .sx-room-side-foot .sx-go.sx-receipt:hover{background:rgba(8,30,62,.6)}}
+@media (hover:hover){.sx-watch:not([data-got]) .sx-gets .sx-go:not(.sx-share-btn):hover{background:#F2F6FB}.sx-watch:not([data-got]) .sx-gets .sx-gets-old .sx-go:hover,.sx-watch[data-got] .sx-gets .sx-go:not(.is-gap):hover,.sx-watch:not([data-got]) .sx-gets .sx-go.sx-receipt:not(.sx-share-btn):hover{background:rgba(8,30,62,.6)}.sx-watch[data-got] .sx-gets .sx-go.sx-receipt:not(.is-gap):hover{background:#F2F6FB}}
 .sx-watch .sx-deliver-foot{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-deliver-links{display:flex;flex-wrap:wrap;gap:4px 22px;margin:-6px 0 0}
 .sx-watch .sx-deliver-links .sx-quiet{min-height:40px;font-size:15px}
@@ -1984,6 +1990,15 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-get-all .sx-small{font-variant-numeric:tabular-nums}
 .sx-watch .sx-get-all-note{margin:0;font-size:15px}
 .sx-bonus{display:grid;gap:16px;padding-top:18px;border-top:1px solid var(--sx-rule)}
+.sx-bonus{scroll-margin-top:84px}
+.sx-bonus:focus{outline:none}
+/* 방 첫 화면의 꾸러미 알림 칸(12-19) */
+.sx-bonus-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;padding:18px 20px;border-radius:20px;background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);color:#fff}
+.sx-bonus-card>div{flex:1 1 200px;min-width:0}
+.sx-bonus-card h2{margin:0;font-size:17px;font-weight:800;line-height:1.35;letter-spacing:-.02em;color:#fff}
+.sx-bonus-card .sx-small{margin:4px 0 0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
+.sx-bonus-card .sx-go{flex:none;background:var(--sky-sec);color:#fff;box-shadow:inset 0 0 0 1px var(--sky-line)}
+@media (hover:hover){.sx-bonus-card .sx-go:not(.is-solid):hover{background:rgba(8,30,62,.6);color:#fff}}
 .sx-bonus-h{display:grid;gap:2px;margin:0}
 .sx-bonus-h b{font-size:17px;font-weight:800;letter-spacing:-.02em;color:#fff}
 .sx-bonus-h .sx-small{font-size:15px;font-weight:300}
@@ -3859,57 +3874,77 @@ html.sx-trust-lock,html.sx-trust-lock body{overflow:hidden}
 /* ── 제작 세부 단계(12-18 제작 과정 공유 설계 7절) ──
    띠: 칸 이름이 늘 보이고, 마친 칸과 지금 칸의 줄이 흰색으로 찬다. 지금 칸은 줄이 굵다(판이나 고리를 더하지 않고 굵기로). 보고 있는 칸은 이름이 굵어진다.
    이 기기에서 앞 칸을 본 뒤 처음 보는 지금 칸(is-fresh)만 줄이 왼쪽에서 한 번 차오른다(움직임 줄이기면 찬 채로). */
-.sx-make{width:min(100%,640px);margin-top:8px}
+/* 글 자리는 방의 남색 유리 위에 둔다: 하늘 그림의 흰 구름이 글 뒤를 지나가면 흰 글자의 명암비가 1.3까지 떨어졌다(12-19 — 휴대폰은 하늘이 멈춰 있고 글이 굴러 구름 위를 지난다). 무대 아래 설명 줄도 같은 유리다. */
+.sx-make{box-sizing:border-box;width:min(100%,640px);margin-top:8px;padding:12px 16px;border-radius:20px;background:rgba(8,30,62,.66);-webkit-backdrop-filter:blur(20px) saturate(1.15);backdrop-filter:blur(20px) saturate(1.15);box-shadow:inset 0 0 0 1px var(--sky-line);text-shadow:none}
 .sx-make-run{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
 .sx-make-run[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
-.sx-make-cell{display:flex;flex-direction:column;align-items:flex-start;gap:7px;width:100%;min-height:44px;margin:0;padding:0 0 4px;border:0;background:none;color:rgba(255,255,255,.74);font:inherit;font-size:13px;font-weight:500;line-height:1.35;text-align:left;cursor:pointer}
+.sx-make-cell{display:flex;flex-direction:column;align-items:flex-start;gap:7px;width:100%;min-height:44px;margin:0;padding:0 0 4px;border:0;background:none;color:rgba(255,255,255,.82);font:inherit;font-size:13px;font-weight:500;line-height:1.35;text-align:left;cursor:pointer}
 .sx-make-cell .sx-no{font-size:13px;color:inherit}
-.sx-make-name{min-width:0;overflow-wrap:anywhere}
-.sx-make-bar{position:relative;display:block;width:100%;height:2px;margin-bottom:3px;overflow:hidden;background:rgba(255,255,255,.34);box-shadow:0 1px 10px rgba(3,21,46,.28)}
+.sx-make-name{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+.sx-make-bar{position:relative;display:block;width:100%;height:2px;margin-bottom:3px;overflow:hidden;background:rgba(255,255,255,.34)}
 .sx-make-bar::after{content:'';position:absolute;inset:0;background:#fff;transform:scaleX(0);transform-origin:0 50%}
 .sx-make-cell:is(.is-done,.is-now) .sx-make-bar::after{transform:none}
 .sx-make-cell.is-now .sx-make-bar{height:5px;margin-bottom:0}
-.sx-make-cell:is(.is-done,.is-now){color:rgba(255,255,255,.86)}
+.sx-make-cell:is(.is-done,.is-now){color:rgba(255,255,255,.92)}
 .sx-make-cell[aria-pressed="true"]{color:#fff;font-weight:800}
 @media (hover:hover){.sx-make-cell:hover{color:#fff}}
 .sx-make-cell:focus-visible{outline:2px solid #fff;outline-offset:4px}
 @media (prefers-reduced-motion:no-preference){.sx-make-cell.is-fresh .sx-make-bar::after{animation:sx-make-fill .9s var(--sx-out) .35s both}}
 @keyframes sx-make-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-.sx-make-say{margin-top:12px}
+.sx-make-say{margin-top:8px}
 .sx-make-say[hidden]{display:none}
 .sx-make-say p{margin:0;max-width:40em;font-size:15px;font-weight:500;line-height:1.55;color:var(--sx-dim)}
 .sx-make-say b{margin-right:4px;font-weight:800;color:#fff}
 .sx-make-tag{margin-right:8px;font-size:13px;font-weight:800;color:#fff}
-.sx-make-when{color:rgba(255,255,255,.74)}
+.sx-make-when{color:var(--sx-dim)}
 .sx-make-say .sx-make-note{margin-top:4px;font-size:13px}
 .sx-make-note .sx-link,.sx-make-cap .sx-link{margin-left:4px;padding:0;font:inherit;color:#fff;background:none;border:0;cursor:pointer}
-/* 무대: 고른 칸에 판이 있으면 대체 그림을 감추고 판을 건다. 판 = 가로로 넘기는 자료 줄 + 아래 한 줄(작업 중 안내 · 올린 때 · 글) + 오른쪽 아래 넘기기. */
+/* 무대: 고른 칸에 판이 있으면 대체 그림을 감추고 판을 건다. 판 = 가로로 넘기는 자료 + 아래 설명 줄(작업 중 안내 · 올린 때 · 글) + 그 오른쪽의 넘기기.
+   설명 줄의 높이는 --bar, 그림과 떨어진 자리까지가 --cap이다. 판이 좁으면 두 줄로 서서 「완성본이 아니에요」까지 다 읽힌다. */
 .sx-room-stage:has(>.sx-make-panel:not([hidden]))>:not(.sx-make-panel){display:none}
-.sx-make-panel{position:absolute;inset:0;display:flex;flex-direction:column;min-width:0}
+.sx-make-panel{container:make / size;position:absolute;inset:0;isolation:isolate;display:flex;flex-direction:column;min-width:0}
+.sx-make-panel::before{content:'';position:absolute;z-index:-1;left:0;right:0;bottom:0;height:var(--bar);border-radius:16px;background:rgba(8,30,62,.66);-webkit-backdrop-filter:blur(20px) saturate(1.15);backdrop-filter:blur(20px) saturate(1.15);box-shadow:inset 0 0 0 1px var(--sky-line)}
+:is(.sx-make-panel,.sx-room-stage:has(>.sx-make-panel)){--bar:36px}
 .sx-make-panel[hidden]{display:none}
 .sx-make-track{flex:1 1 auto;display:flex;min-height:0;margin:0;padding:0;list-style:none;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;outline:0}
 .sx-make-track::-webkit-scrollbar{display:none}
 .sx-make-track:focus-visible .sx-make-open{outline:2px solid #fff;outline-offset:-2px}
-.sx-make-slide{flex:0 0 100%;display:flex;flex-direction:column;min-width:0;min-height:0;scroll-snap-align:start}
-.sx-make-open{position:relative;flex:1 1 auto;display:block;width:100%;min-height:0;margin:0;padding:0;border:0;border-radius:24px;overflow:hidden;background:#0b0b0b;box-shadow:0 30px 60px -28px rgba(3,21,46,.65);cursor:zoom-in}
+.sx-make-slide{--cap:calc(var(--bar) + 8px);container-type:size;overflow:hidden;flex:0 0 100%;display:flex;flex-direction:column;min-width:0;min-height:0;scroll-snap-align:start}
+.sx-make-open{position:relative;flex:1 1 auto;display:block;width:100%;min-height:0;margin:0;padding:0;border:0;border-radius:24px;overflow:hidden;background:var(--sky-sec);cursor:zoom-in}
 .sx-make-open:is(:focus-visible){outline:2px solid #fff;outline-offset:3px}
 .sx-make-open :is(img,video){display:block;width:100%;height:100%;object-fit:contain}
+/* 상자는 세로든 가로든 자료의 비율을 따라, 검은 칸 없이 방의 하늘이 비친다(비율은 film-views.mjs fitShelf가 잰다). 높이가 남으면 가운데에 선다. */
+@supports (width:1cqh){.sx-make-open[data-fit]{flex:none;align-self:flex-start;width:min(100%,calc((100cqh - var(--cap))*var(--r)));margin-block:auto;aspect-ratio:var(--r)}.sx-make-open[data-fit] :is(img,video){object-fit:cover}}
 .sx-make-open .sx-clip-mark{display:none}
 /* 움직임 줄이기: 무대 클립은 멈춘 첫 장이라 재생 표시로 그림과 가른다(구현 검수 A14). */
 @media (prefers-reduced-motion:reduce){.sx-make-open .sx-clip-mark{display:block;left:16px;bottom:16px}}
-.sx-make-cap{flex:none;display:flex;align-items:baseline;gap:4px;min-width:0;height:var(--cap,30px);margin:0;padding-top:8px;white-space:nowrap;font-size:13px;line-height:20px;color:var(--sx-dim)}
+.sx-make-cap{box-sizing:border-box;flex:none;display:flex;align-items:baseline;gap:4px;min-width:0;height:var(--bar);margin:8px 0 0;padding:8px 12px;white-space:nowrap;font-size:13px;line-height:20px;color:var(--sx-dim)}
 .sx-make-line{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sx-make-cap .sx-link{flex:none}
 .sx-make-cap b{font-weight:500;color:#fff}
 .sx-make-cap time{margin-left:6px}
 .sx-make-text{margin-left:6px}
-.sx-make-panel:has(.sx-make-nav) .sx-make-cap{padding-right:128px}
-.sx-make-nav{position:absolute;right:0;bottom:0;display:flex;align-items:center;gap:2px;height:var(--cap,30px)}
+.sx-make-panel:has(.sx-make-nav) .sx-make-cap{padding-right:132px}
+.sx-make-nav{position:absolute;right:4px;bottom:0;display:flex;align-items:center;gap:2px;height:36px}
 .sx-make-nav .sx-no{min-width:44px;text-align:center;color:#fff}
 .sx-make-move{display:grid;place-items:center;width:36px;height:30px;padding:0;border:0;background:none;color:#fff;cursor:pointer}
 .sx-make-move:disabled{opacity:.3;cursor:default}
 .sx-make-move svg,.sx-lightbox-move svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 @media (hover:hover){.sx-make-move:not(:disabled):hover{background:rgba(255,255,255,.12)}}
+@container make (max-width:560px){
+  .sx-make-track,.sx-make-panel::before{--bar:60px}
+  /* 첫 줄은 작업 중 안내가 통째로, 둘째 줄은 「소식 보기」 · 올린 때 · 글 차례다. 자리가 모자라 다음 줄로 밀린 것은 보이지 않는다(언어가 길어도 넘김 단추와 겹치지 않게). */
+  .sx-make-cap,.sx-make-panel:has(.sx-make-nav) .sx-make-cap{--nav:0px;flex-wrap:wrap;align-content:flex-start;gap:4px 8px;height:calc(var(--bar) - 8px);margin-bottom:8px;padding:8px calc(12px + var(--nav)) 0 12px;overflow:hidden}
+  .sx-make-panel:has(.sx-make-nav) .sx-make-cap{--nav:118px}
+  .sx-make-line{display:contents}
+  .sx-make-cap b{flex:0 0 calc(100% + var(--nav))}
+  .sx-make-cap :is(time,.sx-link){flex:none;margin:0}
+  .sx-make-cap time{order:1}
+  .sx-make-text{order:2;flex:1 1 64px;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:600px){.sx-room-stage:has(>.sx-make-panel){--bar:60px}}
+/* 낮은 화면은 번호를 접어 그림 자리를 지킨다 */
+@media (max-height:800px){.sx-make{padding:11px 16px 8px}.sx-make-cell{gap:5px}.sx-make-cell .sx-no{display:none}}
 /* 일지 소식 줄: 그림 · 클립이 단추가 되어 누르면 크게 보기. 클립은 첫 장과 왼쪽 아래 재생 표시. */
 .sx-j-shot{position:relative;display:block;max-width:100%;margin:0;padding:0;border:0;background:none;cursor:zoom-in}
 .sx-j-shot:focus-visible{outline:2px solid var(--sx-ink);outline-offset:2px}
@@ -3933,14 +3968,16 @@ html.has-lightbox{overflow:hidden}
 .sx-lightbox:focus{outline:none}
 .sx-lightbox-count{position:absolute;left:0;right:0;bottom:18px;margin:0;text-align:center;color:rgba(255,255,255,.72);pointer-events:none}
 @media (max-width:820px),(max-aspect-ratio:1/1){
-  .sx-make{margin-top:4px}
-  .sx-make-run{gap:4px}
+  .sx-make{align-self:stretch;width:auto;max-width:640px;margin:4px -8px 0;padding:12px 10px 11px}
+  .sx-make-run{gap:3px}
   .sx-make-cell{gap:6px}
   .sx-make-cell .sx-no{display:none}
-  .sx-make-say{margin-top:8px}
-  /* 휴대폰 무대는 그림 높이를 따르는데(한 장 그림 규칙), 판은 떠 있으니 무대 높이를 그대로 둔다. */
-  .sx-room[data-room-a] .sx-room-stage:has(>.sx-make-panel:not([hidden])){height:var(--stage-h);padding-bottom:0}
+  .sx-make-say{margin-top:4px}
+  /* 휴대폰 무대는 그림 높이를 따르는데(한 장 그림 규칙), 판은 떠 있으니 높이를 준다: 그림 자리는 전과 같게 두고 설명 줄만큼 더한다.
+     가로 자료만 있는 칸은 가장 높은 자료(--make-r, film-views.mjs fitStage)에 맞춰 줄어 빈 하늘이 남지 않는다. */
+  .sx-room[data-room-a] .sx-room-stage:has(>.sx-make-panel:not([hidden])){height:calc(min(var(--stage-h) - 30px,(100vw - 40px)/var(--make-r,.1)) + var(--bar) + 8px);padding-bottom:0}
   .sx-make-open{border-radius:20px}
+  .sx-make-open[data-fit]{align-self:center}
   .sx-make-cap{text-align:left}
   .sx-lightbox-media{inset:56px 0 72px}
   .sx-lightbox-move{top:auto;bottom:8px;margin:0}

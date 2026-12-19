@@ -3,6 +3,56 @@ import {feedbackRoundSubmission} from './feedback-rounds-view.mjs';
 import {previewSubmission} from './preview-view.mjs';
 import {mountAnimatic} from './animatic-player.mjs';
 
+// ── 보내기 전 1차안 의견의 기기 보관(12-19) ── 컷 · 룩 보드 · 가편집의 「좋아요 · 고칠 곳」은 보내기 전까지 화면 기억에만 있어, 브라우저를 닫으면 모두 사라졌다.
+// 칸마다 열쇠 하나(프로젝트 : 판 : 칸)로 따로 둔다 — 앞 판을 열어 둔 탭은 뒤 판의 글에 닿지 않는다. 같은 판을 탭 둘에서 열면 칸마다 이렇게 정한다:
+//   내 값이 이 탭이 마지막으로 본 값과 같으면 저장소의 것을 두고, 다르면 내 값이 이긴다. 같은데 저장소에서 사라졌으면 다시 쓴다(화면에 보이는 글은 남아 있어야 한다).
+// 두 탭의 화면을 서로 맞추지는 않는다: 한 탭에서 보내거나 확인하면 그 화면의 의견만 가고, 그 판의 보관은 모두 지워진다.
+// 답을 보냈거나 확인한 판, 지난 판, 30일(「이 기기 기억하기」와 같은 기간)이 지난 것, 깨진 값은 읽는 자리에서 지운다.
+// 저장소를 못 쓰면 모두 조용히 빈손으로 돌아와 화면 기억만으로 움직인다. 시안(영상) 의견은 서버 초안이 따로 있어 여기 두지 않는다.
+const NOTES_KEY='synk-pulse-draft-notes:',NOTES_AGE=30*86400000;
+// 이 탭이 마지막으로 읽거나 쓴 칸(프로젝트 → {round, cells}). 칸의 값은 글로 굳혀 둔다 — 화면이 되살린 값을 그 자리에서 고쳐도 견줄 값은 그대로다.
+const NOTES_SEEN=new Map();
+const noteOf=value=>({react:['ok','fix'].includes(value?.react)?value.react:'',note:typeof value?.note==='string'?value.note.slice(0,1000):''});
+const cellText=value=>{const item=noteOf(value);return item.react||item.note.trim()?JSON.stringify(item):'';};
+const cellsOf=(model,state,parts)=>new Map([...model.cuts.map((cut,i)=>['cut:'+cut.id,cellText(state[i])]),...Object.entries(parts).map(([part,item])=>['part:'+part,cellText(item)])].filter(([,text])=>text));
+const noteKeys=projectId=>Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(key=>key?.startsWith(NOTES_KEY+projectId+':'));
+// round를 주면 그 판까지만 지운다(뒤 판에 쓰던 글은 둔다). 주지 않으면 이 프로젝트의 것을 모두 지운다.
+export function forgetDraftNotes(projectId,round=Infinity){
+  if(!projectId)return;
+  if(!(NOTES_SEEN.get(projectId)?.round>round))NOTES_SEEN.delete(projectId);
+  try{for(const key of noteKeys(projectId))if(!(parseInt(key.slice((NOTES_KEY+projectId+':').length),10)>round))localStorage.removeItem(key);}catch{}
+}
+// 이 탭의 글이 모두 이 기기에 남았으면 true. 바뀌지 않은 칸도 그사이 사라졌으면 다시 쓴다(다른 탭이 거뒀어도 이 화면에는 남아 있는 글이다). 보던 자리는 글과 따로 둔다 — 마지막에 쓴 칸을 거둬도 자리는 남게.
+export function saveDraftNotes(projectId,model,{state=[],parts={},at=0},now=Date.now()){
+  const mine=cellsOf(model,state,parts),last=NOTES_SEEN.get(projectId),seen=last?.round===model.round?last.cells:new Map(),prefix=`${NOTES_KEY}${projectId}:${model.round}:`;
+  try{
+    for(const cell of new Set([...seen.keys(),...mine.keys()])){
+      const text=mine.get(cell);if(text===seen.get(cell)&&localStorage.getItem(prefix+cell)!==null)continue;
+      if(text)localStorage.setItem(prefix+cell,JSON.stringify({...JSON.parse(text),savedAt:now}));else localStorage.removeItem(prefix+cell);
+    }
+    if(mine.size)localStorage.setItem(prefix+'at',String(at));else if(noteKeys(projectId).every(key=>!key.startsWith(prefix)||key===prefix+'at'))localStorage.removeItem(prefix+'at');
+  }catch{return false;}
+  NOTES_SEEN.set(projectId,{round:model.round,cells:mine});return true;
+}
+// getModel: 지금 판(room-view draftModel). 보관한 것이 있을 때만 부른다 — 그릴 때마다 판을 다시 짜지 않게. 읽은 값은 이 탭의 화면 기억에 그대로 얹을 때만 부른다(그 뒤의 저장이 이 값과 견준다).
+export function readDraftNotes(projectId,getModel,now=Date.now()){
+  let keys=[];try{keys=noteKeys(projectId);}catch{}
+  if(!keys.length){NOTES_SEEN.delete(projectId);return null;}
+  const model=getModel();if(!model)return null;
+  const closed=model.approved||!!model.feedbackAt;forgetDraftNotes(projectId,closed?model.round:model.round-1);if(closed)return null;
+  const prefix=`${NOTES_KEY}${projectId}:${model.round}:`,cells=new Map(),known=new Set([...model.cuts.map(cut=>'cut:'+cut.id),'part:look','part:sound']);let at=0;try{at=Number(localStorage.getItem(prefix+'at'));}catch{}
+  for(const key of keys.filter(key=>key.startsWith(prefix)&&key!==prefix+'at')){
+    let item=null;try{item=JSON.parse(localStorage.getItem(key));}catch{}
+    const age=now-Number(item?.savedAt),text=cellText(item),cell=key.slice(prefix.length);
+    if(!known.has(cell)||!text||!(age>-86400000&&age<NOTES_AGE)){try{localStorage.removeItem(key);}catch{}continue;}
+    cells.set(cell,text);
+  }
+  if(!cells.size){forgetDraftNotes(projectId,model.round);return null;}
+  NOTES_SEEN.set(projectId,{round:model.round,cells});
+  const item=cell=>noteOf(cells.has(cell)?JSON.parse(cells.get(cell)):null);
+  return {state:model.cuts.map(cut=>item('cut:'+cut.id)),parts:Object.fromEntries(['look','sound'].filter(part=>cells.has('part:'+part)).map(part=>[part,item('part:'+part)])),at:Number.isInteger(at)&&at>0&&at<model.cuts.length?at:0};
+}
+
 // Only meaningful edits for the current preview block collecting or approving
 // that preview. Empty new forms and values restored to their saved state do not.
 export function feedbackDraftChanged(project,entry){

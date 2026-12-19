@@ -77,7 +77,8 @@ html[data-lobby-theme="paper"] body:has(.synk-workspace){
   html[data-ws-side="collapsed"] .app-shell.synk-workspace{--cl-side-cur:0px}
   .app-shell.synk-workspace>.workspace-body{grid-column:2;grid-row:2;display:flex;flex-direction:column;min-width:0;min-height:0;height:auto;padding:0;background:var(--cl-bg)}
   .app-shell.synk-workspace>.ws-tabbar{display:none}
-  .synk-workspace .workspace-main.main{flex:1;display:block;width:100%;max-width:none;min-height:0;margin:0;padding:0;overflow:auto;border-radius:0;box-shadow:none;background:var(--cl-bg);scrollbar-width:thin;scrollbar-color:var(--cl-scroll) transparent}
+  /* position:relative — 본문 안의 절대 위치 요소(화면 읽기 전용 글 등)가 기준 자리를 잃고 잠긴 문서의 높이를 늘리면, 바로 가기의 scrollIntoView가 손으로 못 돌리는 문서까지 밀어 올린다(12-19 납품 바로 가기). */
+  .synk-workspace .workspace-main.main{position:relative;flex:1;display:block;width:100%;max-width:none;min-height:0;margin:0;padding:0;overflow:auto;border-radius:0;box-shadow:none;background:var(--cl-bg);scrollbar-width:thin;scrollbar-color:var(--cl-scroll) transparent}
   .synk-workspace .workspace-main.main>.page-body{max-width:1320px;margin:0 auto;padding:24px 28px 48px}
   .synk-workspace[data-view="home"] .workspace-main.main,.synk-workspace[data-view="messenger"] .workspace-main.main{overflow:hidden;display:flex;flex-direction:column}
   .synk-workspace[data-view="home"] .workspace-main.main>.page-body,.synk-workspace[data-view="messenger"] .workspace-main.main>.page-body{flex:1;display:flex;flex-direction:column;min-height:0;max-width:none;margin:0;padding:0}

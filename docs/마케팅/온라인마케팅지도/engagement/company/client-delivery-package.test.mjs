@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {Store} from './store.mjs';
 import {createClientProjectsService} from './client-projects.mjs';
 import {createClientDeliveryService} from './client-delivery.mjs';
+import {customerFileName} from './pulse-translations.mjs';
 
 // 손님이 고른 상품이 약속한 파일이 빠지면 공개되지 않고(P1-1), 공개 한 번에 손님 알림은 하나다(P2-1).
 const input={title:'합성 상품 납품',customerName:'합성 고객',contact:'',summary:'',terms:'',internalNotes:'',nextStep:'시안 확인',dueDate:'2026-10-20',nextContactDate:''};
@@ -47,6 +48,19 @@ test('60-second and corporate orders: the series and the agreed set are promised
   assert.equal(corpView.checks.find(check=>check.id==='requirement:video').status,'missing','기업 상품도 최종 영상 없이는 공개되지 않는다');
   const photo=await fixture(t,'photo','image/png'),photoView=photo.service.get(photo.user,photo.id);
   assert.deepEqual(photoView.requirements.map(item=>[item.label,item.required,item.count]),[['완성 사진',true,5]]);
+});
+
+// 칸의 이름으로 담은 완성본은 손님이 받는 파일 이름까지 그 이름을 따른다(12-19 리허설). 담은 뒤 고친 이름도 그대로 따른다.
+test('the final and the file the client downloads carry the slot name, and a later rename is kept',async t=>{
+  for(const renamed of ['','인스타 본편']){
+    const f=await fixture(t,'s15'),slot=f.service.get(f.user,f.id).requirements[0];assert.equal(slot.label,'15초 본편(자막 있는 판)');
+    const view=f.act('use_approved',{requirementId:slot.id,label:slot.label});assert.equal(view.items[0].label,slot.label);
+    if(renamed)f.act('update_item',{itemId:view.items[0].id,label:renamed});
+    const clean=f.upload('video-clean','15초 본편 자막 없는 판');f.act('update_item',{itemId:clean.items.find(entry=>entry.requirementId==='video-clean').id,label:'상세페이지용 15초'});
+    f.confirmAll();f.act('publish',{confirmed:true});
+    const row=f.store.get('clientProjects',f.id),name=renamed||'15초 본편(자막 있는 판)';assert.deepEqual(f.finals().map(version=>version.label),[name,'상세페이지용 15초']);
+    assert.deepEqual(f.finals().map(version=>customerFileName(row,version)),[`합성 상품 납품_${name}.mp4`,'합성 상품 납품_상세페이지용 15초.mp4']);
+  }
 });
 
 test('a promised file that is missing keeps the delivery from being published',async t=>{

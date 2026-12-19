@@ -253,6 +253,18 @@ test('GB7 납품 칸과 기록은 묶음마다 같은 안내를 한 번만 쓴�
   assert.equal(count(files,B),1);assert.equal(count(files,A),1);
 });
 
+// 12-19 리허설: 수령 확인은 손님의 다음 할 일이라 파일과 보관 안내 바로 아래, 꾸러미 · 공유 · 추가 서비스보다 앞에 한 번만 선다.
+test('수령 확인 단추와 안내 글은 파일과 보관 안내 바로 다음에 있고, 확인한 뒤에는 판 아래 기록만 남는다',()=>{
+  const p=delivered({closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:true,files:[]}}),html=projectView(state(p,{tab:'review'})),at=text=>{const i=html.indexOf(text);assert.ok(i>0,text);return i;};
+  assert.equal(count(html,'data-action="confirm-delivery"'),1);assert.equal(count(html,'받아 보신 뒤 눌러 주세요. 확인한 시각이 담당자에게 가요.'),1);
+  assert.ok(html.includes(' data-get>'),'파일 받기 단추');
+  const order=[html.lastIndexOf(' data-get>'),at('sx-deliver-foot'),at('받아 보신 뒤 눌러 주세요.'),at('data-action="confirm-delivery"'),at('sx-deliver-links'),at('sx-share-card')];
+  assert.deepEqual(order,[...order].sort((a,b)=>a-b));if(html.includes('data-addons'))assert.ok(at('sx-share-card')<at('data-addons'));
+  assert.doesNotMatch(html,/class="sx-room-side-foot"/,'확인 전에는 판 아래 빈 줄을 두지 않는다');
+  const got=projectView(state({...p,closeout:{...p.closeout,canConfirm:false,receipt:{confirmedAt:'2026-12-19T03:00:00.000Z'}}},{tab:'review'}));
+  assert.doesNotMatch(got,/confirm-delivery|받아 보신 뒤 눌러 주세요/);assert.match(got,/<section class="sx-room-side-foot"[^>]*><p class="sx-small sx-receipt"><b>수령 확인 완료<\/b>/);
+});
+
 // 다시 납품한 뒤: 손님이 앞 파일을 새 파일로 알고 받지 않게 새 묶음을 맨 위에 두고 앞 묶음은 접는다. 판 고르기에는 같은 이름이 두 번 서지 않는다.
 test('두 번째 납품: 새 파일이 맨 위에 있고 앞 파일은 접혀 있으며, 앞 파일을 열면 수정 전이라고 말하고 최종본으로 데려간다',()=>{
   const twice=delivered({versions:[...bundle(),video('v2','3차 시안','preview',{approvedAt:at}),video('g1','30초 본편 9:16','final',{guide:'새 안내예요.',approvedPreviewId:'v2'}),video('g2','30초 본편 자막 없는 판','final',{guide:'새 안내예요.',approvedPreviewId:'v2'})],closeout:{deliveryKey:'k2',approvedPreviewId:'v2',canConfirm:true,files:[]}});
