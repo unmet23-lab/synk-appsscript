@@ -458,13 +458,19 @@ export const SPARSE = Object.freeze([
 // 리포 설정이 프로그램을 띄우거나 다른 폴더에 쓰게 하는 길을 명령줄에서 덮는다(GC1 · CC1).
 const git보호 = Object.freeze(['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'core.quotepath=false', 'core.autocrlf=false', 'core.attributesfile=/dev/null', 'diff.external=', 'core.sshCommand=false', 'core.worktree=', 'log.showSignature=false'].flatMap((v) => ['-c', v]));
 
+// 비공개 저장소를 읽는 열쇠(tools/저장소읽기열쇠.mjs)가 달린 서버에서만 켠다. 리포 설정의 core.sshCommand는 위에서 늘 막고, 이 고정 명령만 환경으로 준다.
+export const 읽기열쇠자리 = '/etc/synk-repo-key';
+export const 저장소접속 = (있나 = fs.existsSync) => (있나(`${읽기열쇠자리}/id_ed25519`)
+  ? { GIT_SSH_COMMAND: `ssh -F /dev/null -i ${읽기열쇠자리}/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${읽기열쇠자리}/known_hosts` }
+  : {});
+
 /** 이 리포의 git 하나. 훅 · 파일 감시자 · 외부 비교기는 끈다(에이전트가 고친 설정이 실행되지 않게). */
 export function git(repo, args, { timeoutMs = 300_000, input = null, env = {}, buffer = false } = {}) {
   // diff.external을 빈 값으로 덮으면 깃발 없는 diff는 빈 명령을 띄우려다 멈춘다. 외부 비교기는 늘 쓰지 않는다.
   const 인자 = args[0] === 'diff' && !args.includes('--no-ext-diff') ? ['diff', '--no-ext-diff', ...args.slice(1)] : args;
   const r = spawnSync('git', ['-c', `safe.directory=${repo}`, ...git보호, '-C', repo, ...인자], {
     ...(buffer ? {} : { encoding: 'utf8' }), timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...(input === null ? {} : { input }),
-    env: 자식환경({ GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', ...env }),
+    env: 자식환경({ GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', ...저장소접속(), ...env }),
   });
   return { code: r.status ?? (r.error ? 127 : 1), out: r.stdout ?? (buffer ? Buffer.alloc(0) : ''), err: String(r.stderr || '') };
 }

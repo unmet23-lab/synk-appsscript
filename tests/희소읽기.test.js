@@ -59,6 +59,8 @@ test('흐름들 — 워크플로 글에서 그 시험을 도는지 읽는다(syn
   assert.throws(() => 흐름['wide-tests'].시험(root, '        bundle: [없는묶음]\n'), /모르는 묶음/);
   const 조건부 = 흐름['conditional-qa'].시험(root, '          - os: windows-latest\n            route: windows\n          - os: ubuntu-24.04\n            route: linux\n');
   assert.deepEqual(['experiences/a/b.test.cjs', 'tests/리눅스.test.cjs', 'tests/로컬.test.cjs'].map(조건부), [true, true, false], 'local 길은 이 워크플로가 돌지 않는다');
+  const 식꼴 = 흐름['conditional-qa'].시험(root, `        include: \${{ fromJSON(x && '[{"os":"windows-latest","route":"windows"},{"os":"ubuntu-24.04","route":"linux"}]' || '[]') }}\n`);
+  assert.deepEqual(['experiences/a/b.test.cjs', 'tests/리눅스.test.cjs', 'tests/로컬.test.cjs'].map(식꼴), [true, true, false], '식 안의 JSON으로 적은 길도 읽는다');
   // 지금 저장소의 세 워크플로도 이 꼴로 읽힌다
   for (const x of 희소.흐름들) {
     const yaml = fs.readFileSync(path.join(ROOT, x.파일), 'utf8');

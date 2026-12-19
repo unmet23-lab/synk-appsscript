@@ -40,6 +40,7 @@ on:
       - 'tools/argon-schedules/configuration/paused.json'
   schedule:
     - cron: '45 18 * * *' # 03:45 KST daily: the newest master is verified even when every push since was filtered or replaced
+    - cron: '45 19 * * 0' # 04:45 KST on Monday: while the repository is private this is the run that adds the Windows route
   workflow_dispatch:
 
 permissions:
@@ -53,16 +54,14 @@ concurrency:
 
 jobs:
   hosted:
-    if: ${{ github.repository == 'unmet23-lab/synk-appsscript' && github.ref == 'refs/heads/master' && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') }}
+    if: ${{ github.repository == 'unmet23-lab/synk-appsscript' && github.ref == 'refs/heads/master' && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            route: windows
-          - os: ubuntu-24.04
-            route: linux
-    runs-on: ${{ matrix.os }}
+        # A private repository pays for hosted Windows minutes, so there the Windows route joins only the weekly run and runs by hand.
+        # Windows tests touched by a push run on the PC before the push (tools/관련시험.js).
+        include: ${{ fromJSON((github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || github.event_name == 'workflow_dispatch' || github.event.schedule == '45 19 * * 0') && '[{"os":"windows-latest","route":"windows"},{"os":"ubuntu-24.04","route":"linux"}]' || '[{"os":"ubuntu-24.04","route":"linux"}]') }}
+    runs-on: ${{ (matrix.route == 'windows' || github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') && matrix.os || fromJSON('["self-hosted","linux"]') }}
     timeout-minutes: 25
     steps:
       - name: support long Windows source paths
@@ -245,8 +244,8 @@ jobs:
 
   local-coverage:
     needs: hosted
-    if: ${{ github.repository == 'unmet23-lab/synk-appsscript' && github.ref == 'refs/heads/master' && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') }}
-    runs-on: ubuntu-24.04
+    if: ${{ github.repository == 'unmet23-lab/synk-appsscript' && github.ref == 'refs/heads/master' && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on') }}
+    runs-on: ${{ (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') && 'ubuntu-24.04' || fromJSON('["self-hosted","linux"]') }}
     # Reads the local result once. While it is pending the job cancels its own run instead of holding a runner.
     timeout-minutes: 10
     permissions:

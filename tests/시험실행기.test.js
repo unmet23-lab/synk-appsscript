@@ -19,7 +19,7 @@ const 식들 = (글, 열쇠) => [...글.matchAll(new RegExp(`^ +${열쇠}: \\$\\
 const 우리것 = ['self-hosted', 'linux'];
 
 test('리눅스 시험은 공개일 때 GitHub에서, 비공개일 때 우리 실행기에서 돈다', () => {
-  for (const 이름 of ['syntax-check.yml', 'records-check.yml', 'wide-tests.yml', 'conditional-qa-local.yml']) {
+  for (const 이름 of ['syntax-check.yml', 'records-check.yml', 'wide-tests.yml', 'conditional-qa-local.yml', 'conditional-qa.yml']) {
     const 글 = 흐름(이름), 조건 = 식들(글, 'if').filter((x) => x.includes('repository.private')), 자리 = 식들(글, 'runs-on');
     assert.equal(조건.length, 자리.length, 이름);
     assert.ok(자리.length, 이름);
@@ -34,6 +34,18 @@ test('리눅스 시험은 공개일 때 GitHub에서, 비공개일 때 우리 �
       assert.equal(풀기(식, { 비공개: true, own: 'on', hosted: 'on', 갈래: 'linux', os: 'ubuntu-24.04' }), 'ubuntu-24.04', `${이름} 되돌리는 스위치`);
     }
   }
+});
+
+test('비공개에서 Windows 조건부 점검은 매주 한 번과 손으로 부를 때만 붙는다', () => {
+  const 글 = 흐름('conditional-qa.yml'), [묶음] = 식들(글, 'include'), [자리] = 식들(글, 'runs-on');
+  const 갈래들 = (상태) => 풀기(묶음, 상태).map((x) => x.route);
+  assert.deepEqual(갈래들({ 비공개: false }), ['windows', 'linux'], '공개에서는 지금과 같다');
+  assert.deepEqual(갈래들({ 비공개: true, own: 'on' }), ['linux']);
+  assert.deepEqual(갈래들({ 비공개: true, own: 'on', 계기: 'schedule', 일정: '45 18 * * *' }), ['linux']);
+  assert.deepEqual(갈래들({ 비공개: true, own: 'on', 계기: 'schedule', 일정: '45 19 * * 0' }), ['windows', 'linux']);
+  assert.deepEqual(갈래들({ 비공개: true, own: 'on', 계기: 'workflow_dispatch' }), ['windows', 'linux']);
+  assert.ok(글.includes("\n    - cron: '45 19 * * 0'"), '매주 한 번의 일정이 식 속 글자와 같다');
+  assert.equal(풀기(자리, { 비공개: true, own: 'on', 갈래: 'windows', os: 'windows-latest' }), 'windows-latest');
 });
 
 test('Windows 시간이 많이 드는 업무 백업 점검은 비공개에서 push마다 돌지 않는다', () => {

@@ -37,3 +37,9 @@ test('서버의 git은 이 저장소의 https 주소만 열쇠 길로 바꾼다'
   assert.equal(길('https://github.com/unmet23-lab/synk-policy.git'), 'https://github.com/unmet23-lab/synk-policy.git');
   assert.equal(git('config', '--global', 'core.sshCommand').stdout.trim(), m.ssh명령);
 });
+
+test('자동화 서버의 git은 열쇠가 달린 때만 고정한 접속 명령을 쓴다', async () => {
+  const m = await 들임('tools/저장소읽기열쇠.mjs'), 공 = await 들임('tools/자동화서버/lib/공통.mjs');
+  assert.deepEqual(공.저장소접속(() => false), {});
+  assert.deepEqual(공.저장소접속((p) => p === `${m.자리}/id_ed25519`), { GIT_SSH_COMMAND: m.ssh명령 }, '두 파일의 명령이 같다');
+});

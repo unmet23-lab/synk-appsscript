@@ -1150,6 +1150,9 @@ function nodeTest인자들(cmd, 선택 = {}) {
 }
 
 /** 워크플로마다 「이 시험 파일을 도나」를 가르는 함수를 만든다. 못 읽으면 던진다(부르는 쪽이 못봄으로 적는다). */
+/** matrix include를 식 안의 JSON({"os":…,"route":…})으로 적은 흐름(비공개일 때 Windows 길을 빼는 conditional-qa, 12-19)을 줄 꼴로 편다. */
+const 갈래펴기 = (yaml) => String(yaml).replace(/\{"os":"([\w.-]+)","route":"([\w-]+)"\}/g, '\n- os: $1\n  route: $2\n');
+
 const 흐름들 = Object.freeze([
   {
     이름: 'syntax-check',
@@ -1199,7 +1202,7 @@ const 흐름들 = Object.freeze([
     이름: 'conditional-qa',
     // 파일읽기(rel): 등록부를 어디서 읽나 — 올릴 커밋에서 읽게 넘긴다(12-07 GA1). 없으면 작업본 파일이다.
     시험: (root, yaml, 파일읽기) => {
-      const 길 = [...yaml.matchAll(/^\s*(?:-\s+)?route:\s*([\w-]+)\s*$/gm)].map((m) => m[1]);
+      const 길 = [...갈래펴기(yaml).matchAll(/^\s*(?:-\s+)?route:\s*([\w-]+)\s*$/gm)].map((m) => m[1]);
       if (!길.length) throw new Error('matrix route 줄을 못 찾았다');
       const 글 = typeof 파일읽기 === 'function' ? 파일읽기('tools/conditional-qa/cases.json')
         : fs.readFileSync(path.join(root, 'tools', 'conditional-qa', 'cases.json'), 'utf8');
@@ -1451,4 +1454,4 @@ function 기록환경(폴더, 앞 = process.env.NODE_OPTIONS) {
 }
 
 module.exports = {
-  흐름들, run블록들, 셸명령나누기, 셸명령트리, nodeTest인자들, nodeTest트리, YAML스칼라풀기, 무늬식, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋바뀐파일, 커밋파일읽기 };
+  흐름들, 갈래펴기, run블록들, 셸명령나누기, 셸명령트리, nodeTest인자들, nodeTest트리, YAML스칼라풀기, 무늬식, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋바뀐파일, 커밋파일읽기 };

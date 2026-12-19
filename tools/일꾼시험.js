@@ -527,7 +527,7 @@ function 사본안설치경로(폴더, p) {
 function 조건부OS목록(yaml, 파일읽기, 도는것) {
   try {
     const 항목 = [];
-    for (const 줄 of String(yaml).replace(/\r\n/g, '\n').split('\n')) {
+    for (const 줄 of require('./lib/희소읽기.cjs').갈래펴기(yaml).replace(/\r\n/g, '\n').split('\n')) {
       const m = 줄.match(/^\s*(-\s+)?(os|route):\s*['"]?([\w.-]+)['"]?\s*$/);
       if (!m) continue;
       if (m[1] || !항목.length) 항목.push({});
