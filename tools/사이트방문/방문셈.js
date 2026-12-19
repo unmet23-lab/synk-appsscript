@@ -80,6 +80,7 @@ function 방문줄(r, 시간대분 = 540, 옵션 = {}) {
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { 버림: 'JSON이 아님' };
   const 값읽기 = (k) => (typeof j[k] === 'string' ? j[k] : '');
   const 판 = 값읽기('판');
+  if (판 === 'sns-v1') return null;
   if (판 === 'action-v1') {
     if (Object.keys(j).some(k => !['판', '쪽', '행동'].includes(k))) return { 행동버림: '추가 필드' };
     const 쪽 = 값읽기('쪽'), 행동 = 값읽기('행동');
@@ -169,6 +170,7 @@ function 마감판독(값들, 설정, 세는쪽, 마감, 퇴역목록 = [], 행�
       if (때 == null) {
         let 판;
         try { 판 = JSON.parse(행[기록열])?.판; } catch { /* 구판의 시각 미상에 포함한다. */ }
+        if (판 === 'sns-v1') continue;
         if (판 === 'action-v1') {
           if (!글(행[빼기열])) 행동시각미상++;
         } else 시각미상++;

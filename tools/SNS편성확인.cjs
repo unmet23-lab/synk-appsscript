@@ -79,6 +79,6 @@ if (require.main===module) {
   const dir=path.join(__dirname,'../docs/마케팅');
   const [key,address]=process.argv.slice(2);
   if (key) console.log(accountLink(key,address,require(path.join(dir,'sns-계정.json')).accounts));
-  else console.log(JSON.stringify(plan(Date.now(),inspect(dir)),null,2));
+  else console.log(JSON.stringify({...plan(Date.now(),inspect(dir)),전환편성:require('./SNS전환/편성.cjs').forNetwork('social')},null,2));
 }
 module.exports={groups,groupOf,trials,start,end,plan,inspect,accountLink};

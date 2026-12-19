@@ -67,6 +67,7 @@ function inspect(dir) {
 }
 if (require.main === module) {
   const info = plan(Date.now(),inspect(path.join(__dirname,'../docs/마케팅')));
+  info.전환편성 = require('./SNS전환/편성.cjs').forNetwork('youtube');
   console.log(JSON.stringify(info,null,2));
 }
 module.exports = { groupOf, start, end, trials, plan, inspect };
