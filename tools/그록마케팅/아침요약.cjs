@@ -36,6 +36,8 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
     add(v.open,'남은 구매 질문');add(v.human,'댓글 직접 확인');add(v.alert,'평판 확인');
     add(v.pendingQuote,'견적 후속');add(v.pendingConsult,'상담 후속');add(v.staleReply,'미발송 24시간 경과');
     add(v.submitted,'실제 제출 판정');add(v.observed,'조사 전용 판정');
+    if(v.priority===null)notes.push('전날 오리진 수주 선정 보류');
+    else if(valid(v.priority)&&v.priority<=3)notes.push('전날 오리진 수주 우선 검토 '+v.priority+'건');
     if(valid(v.ready))notes.push('자격과 원가 근거 충족 '+v.ready+'건');
     if(valid(v.abroad)&&valid(v.holdAbroad)&&v.holdAbroad<=v.abroad)notes.push('해외 영상 '+v.abroad+'건 중 조건 확인 '+v.holdAbroad+'건');
     add(v.warm,'상담 또는 견적 후속 대상');
@@ -85,7 +87,7 @@ function snapshot(date,context,fallback,incomplete){
     recovered:context.flow?.today?.복구,excluded:context.flow?.today?.검증보류,aged:data.승인?.하루경과,
     open:data.댓글7일?.미처리질문,human:data.댓글7일?.사람확인,alert:data.댓글7일?.미처리주의,
     pendingQuote:data.후속?.견적후확인,pendingConsult:data.후속?.상담후확인,staleReply:data.후속?.답장하루경과,
-    ready:data.수주검토?.근거충족,abroad:data.수주검토?.해외영상?.확인,holdAbroad:data.수주검토?.해외영상?.조건보류,warm:data.후속?.우선확인,
+    priority:context.joint?.order?.held?null:context.joint?.order?.shortlist.length,ready:data.수주검토?.근거충족,abroad:data.수주검토?.해외영상?.확인,holdAbroad:data.수주검토?.해외영상?.조건보류,warm:data.후속?.우선확인,
     submitted:list.filter(x=>x.구분==='제출').length,observed:list.filter(x=>x.구분==='조사').length,
     paired:context.analysis?.pair.summary.paired,compare:context.analysis?.pair.summary,brand:context.analysis?.assessment.verdict,
     days:context.subscription?.summary.days,week:context.flow?.weeks[0]?.담당};

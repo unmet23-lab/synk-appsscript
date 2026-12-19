@@ -1,6 +1,8 @@
 // 공개 원문 판정과 발송 권한은 기존 담당이 보유한다. 이 모듈은 PC 보고용이다.
 import path from 'node:path';
 import fs from 'node:fs';
+import brief from '../lib/영상의뢰구분.cjs';
+import {salesOrder} from './수주순서.mjs';
 import {key,publicUrl} from './선별.mjs';
 
 const phrases=[
@@ -29,7 +31,8 @@ export function fit(c,day,foreign=false){
   if(c.deadline&&c.deadline<day)issues.push('마감 지남');
   if(c.aiClause==='prohibited'||disallow.test(s))issues.push('AI 제한');
   if(listing.test(s))issues.push('상시 등록');
-  if(vacancy.test(s))issues.push('인력 채용 조건');
+  const foreignBrief=foreign?brief.영상의뢰(c):null;
+  if(foreign?foreignBrief.vacancy:vacancy.test(s))issues.push('인력 채용 조건');
   if(geography.test(s)||/\b(based|located|residing) in\b/i.test(c.eligibility||''))issues.push('지역 제한 확인');
   if(type&&!confirmed.test(s))issues.push('발주 전 신호');
   if(foreign){
@@ -37,12 +40,15 @@ export function fit(c,day,foreign=false){
     if(!/^\d{4}-\d\d-\d\d$/.test(c.deadline)||!Number.isFinite(Date.parse(c.deadline))||new Date(c.deadline).toISOString().slice(0,10)!==c.deadline)issues.push('마감 미확인');
     else if(c.deadline===day)issues.push('마감 시각 확인');
     if(c.aiClause!=='allowed'&&c.aiClause!=='prohibited')issues.push('AI 허용 미확인');
-    if(!/(?:USD|EUR|KRW|GBP|\$|€|£)\s*[1-9][\d,]*|[1-9][\d,]*\s*(?:달러|유로|만?\s*원|USD\b)/i.test(s))issues.push('예산 미확인');
+    if(!foreignBrief.priced)issues.push('예산 미확인');
   }
   const source=publicUrl(c.url)||publicUrl(c.officialUrl);
   // 같은 주소가 재사용돼도 예전 증빙은 새 공고에 승계하지 않는다.
-  const stamp=key(JSON.stringify([source,c.org,c.product,c.route,c.date,c.deadline,c.aiClause,c.idea,c.sourceVersion,s]));
-  return {stamp,issues,signal:type?.[0]||'기존 경로',sample:type?.[2]||deliverables[c.product]||deliverables.PULSE};
+  // 외부 조사자의 요약 문장은 달라질 수 있다. 원문 인용과 조건은 그대로 대조하고 위험 표시는 모든 요약에서 합친다.
+  const material=foreign?[c.title,c.organizer,c.officialUrl,c.eligibility,c.budget,
+    Array.isArray(c.facts)?c.facts.map(x=>JSON.stringify([x?.name,x?.value,x?.quote,x?.sourceUrl])).sort():[]]:s;
+  const stamp=key(JSON.stringify([source,c.org,c.product,c.route,c.date,c.deadline,c.aiClause,c.idea,c.sourceVersion,material]));
+  return {stamp,issues,...(foreign?{project:foreignBrief.project,recurring:foreignBrief.recurring}:{}),signal:type?.[0]||'기존 경로',sample:type?.[2]||deliverables[c.product]||deliverables.PULSE};
 }
 
 export function estimate(v){
@@ -84,14 +90,23 @@ export function collaboration({day,ranked,flow,trials,dir,missing=false}){
     if(!proof||typeof proof!=='object'||Array.isArray(proof))throw Error();
   }catch(e){error=e.code!=='ENOENT';}
   const rows=ranked.filter(x=>x.fit&&['lead','partner'].includes(x.row.구분)).map(x=>review(x,missing?null:proof,day));
-  const form=Object.fromEntries(rows.map(({id,stamp})=>[id,{day,stamp,eligible:null,capacity:null,budget:null,application:null,
+  const overseas=[];
+  for(const x of flow.video||[]){
+    if(!x.fit||x.issues.length||x.extra?.length||!x.fit.project||ranked.some(y=>y.id===x.id))continue;
+    const row={상태:'조건 확인',마감까지:(Date.parse(x.deadline)-Date.parse(day))/86400000};
+    const z=review({id:x.id,fit:x.fit,row},missing?null:proof,day);
+    if(proof?.[x.id]?.original!==true){z.ready=false;z.notes.push('발주처 원문 미확인');}
+    overseas.push(z);
+  }
+  const order=salesOrder({day,ranked,flow,events:trials.events,rows,overseas,missing:missing||error});
+  const form=Object.fromEntries([...rows,...overseas].map(({id,stamp})=>[id,{day,stamp,...(overseas.some(x=>x.id===id)?{original:null}:{}),eligible:null,capacity:null,budget:null,application:null,
     currency:null,revenue:null,minutes:null,hourly:null,other:null}]));
   const chosen=ranked.find(x=>x.id===trials.activeId);
   const video=flow.video;
   const focus=chosen?.fit?{신호:chosen.fit.signal,시연:chosen.fit.sample,확인조건:chosen.fit.issues}:null;
   const summary={검토대상:rows.length,근거충족:rows.filter(x=>x.ready).length,
     비용미확인:rows.filter(x=>!x.model).length,이익부족:rows.filter(x=>x.model?.contribution<=0).length,
-    해외영상:video?{확인:video.length,조건보류:video.filter(x=>x.issues.length).length}:null};
+    해외영상:video?{확인:video.length,조건보류:video.filter(x=>x.issues.length||x.extra?.length).length}:null};
   const lines=['## 오늘의 수주 검토','',
     '국내 수주와 제휴 후보 '+rows.length+'건 중 자격과 납품 조건 및 예상 이익에 근거가 있는 후보 '+summary.근거충족+'건입니다. 제출과 연락은 별도 승인 사항입니다.',
     ...(error?['비공개 검토 근거를 읽지 못해 추천을 보류했습니다.']:[])];
@@ -103,8 +118,8 @@ export function collaboration({day,ranked,flow,trials,dir,missing=false}){
       '  - '+(v?'예상 '+v.minutes+'분, 직접 원가 '+v.cost+' '+v.currency+', 예상 매출에서 직접 원가를 뺀 금액 '+v.contribution+' '+v.currency:'예상 시간, 원가, 수익 미확인'));
   }
   lines.push('',video?'해외 영상 '+video.length+'건 중 조건 확인이 필요한 공고 '+summary.해외영상.조건보류+'건입니다.':'해외 영상 원본을 받지 못했습니다.',
-    ...(video||[]).map(x=>'- '+x.id+'  '+(x.issues.join(', ')||'국내 법인 지원 여부와 원문 최종 확인')));
-  return {focus,summary,lines,id:chosen?.id,stamp:chosen?.fit?.stamp,form,error};
+    ...(video||[]).map(x=>'- '+x.id+'  '+(x.fit?.recurring&&!x.issues.includes('인력 채용 조건')?'정기 납품 검토  ':'')+([...x.issues,...(x.extra||[])].join(', ')||'발주처 원문과 자격 및 납품 조건 검토')));
+  return {focus,summary,lines,order,id:chosen?.id,stamp:chosen?.fit?.stamp,form,error};
 }
 
 // 실험 선택과 모델 의견이 같은 후보에 붙는지 최종 보고에서 확인한다.
@@ -113,6 +128,7 @@ export function nextAction(h,analysis,result,missing){
   const verdict=analysis?.assessment?.verdict;
   const message=missing||h.error?'자료 보완 후 다시 검토':
     !h.id?'새 실험 대상 없음':!result?.idea||result.local?'그록 제안 미확인':
+    !analysis?.assessment?.check&&analysis?.assessment?.hold?'PC '+analysis.assessment.local+' 사유인 '+analysis.assessment.hold+' 확인':
     !analysis?.assessment?.check?'뮤즈 응답 미확인, PC 기준 참고':
     verdict==='검토'?'오리진이 비교 실험의 진행 여부 검토':
     verdict==='수정'?'그록이 다음 기획에서 제안 수정':'판단 보류';

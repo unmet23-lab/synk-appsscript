@@ -33,6 +33,7 @@ const crypto = require('node:crypto');
 const { acquireLock, atomicJson } = require('./lib/backup-primitives.cjs');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 펄스 = require('./lib/펄스제안서틀.js');
+const { 영상의뢰 } = require('./lib/영상의뢰구분.cjs');
 const 시프트 = require('./lib/시프트리드초안틀.js');
 
 const 저장소 = path.resolve(__dirname, '..');
@@ -153,6 +154,7 @@ function 브리프판정(card, 옵션 = {}) {
   const 제목요약 = [card.title, card.summary].filter((x) => typeof x === 'string').join('\n');
   if (무급역할식.test(제목요약) && !(최대 !== null && 최대 >= 최소예산.shortform)) return { 유효: false, 까닭: 'UNPAID' };
   if (최대 !== null && 최대 < 최소예산[펄스.브리프분류(card)]) return { 유효: false, 까닭: 'LOW_BUDGET' };
+  if (영상의뢰(card).vacancy) return { 유효: false, 까닭: 'STAFF_ROLE' };
   return { 유효: true };
 }
 const 브리프유효 = (card, 옵션 = {}) => 브리프판정(card, 옵션).유효;

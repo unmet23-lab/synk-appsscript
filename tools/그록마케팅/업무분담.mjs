@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import shared from '../lib/공용작업본.js';
 import locks from '../lib/backup-primitives.cjs';
-import {digest,yesterday,direction} from './전환.mjs';
+import {digest,yesterday,direction,focusFromResults} from './전환.mjs';
 import operation from './운영기록.cjs';
 import {radar,companyData,personalData,offset,category} from './인계자료.mjs';
 import {businessPrompt,privatePrompt,muse,redTeam,available,compact,usage,opinion} from './역할호출.mjs';
@@ -21,7 +21,7 @@ import {tracking} from './재평가.mjs';
 import {supplement} from './해외보충.mjs';
 import {runExperiment} from './실험.mjs';
 import morning from './아침요약.cjs';
-import {readJson,record,eventTime} from './성과.mjs';
+import {readJson,record,eventTime,feedback} from './성과.mjs';
 import {seoul,key} from './선별.mjs';
 import {collaboration,nextAction} from './협업.mjs';
 
@@ -44,6 +44,7 @@ export function businessReport(day,{data,ranked,followup,labels={},links={},flow
   const out=['# '+day+' 공식 채널과 후속 업무','',
     pending==null?'문의 답장 승인 대기 건수는 미확인입니다.':'**문의 답장 승인 대기 '+pending+'건**  [문의함 열기](https://workspace.synk.im/?tab=crm&section=inquiries)',
     '',advice||'뮤즈 응답 대기 중입니다. 아래는 기존 기록에서 확인한 내용입니다.','',
+    ...(joint?.order?.lines||[]),
     ...nextAction(joint,analysis,result,data.장부누락||data.오늘웹봇수!==4),
     ...(flow?[channelReport(data)]:[]),
     '## 브랜드와 계정별 성과','',offset(day,8)+'부터 '+offset(day,2)+'까지 게시한 콘텐츠의 첫 24시간을 직전 7일과 비교합니다.','',
@@ -199,7 +200,7 @@ export async function daily({dir,day,kind,load,diagnosis,mode='수동',ask=muse,
       advice='**PC 대체 보고**  뮤즈의 구독 또는 응답을 확인하지 못했습니다. '+(business?context.analysis?.assessment.advice??text:privateFallback(data));
     }
     if(fallback&&diagnosis?.note)advice+='\n\n'+diagnosis.note;
-    if(business)context.feedback=digest(context.flow?.lost,data.댓글7일?.반복요청,context.analysis?.assessment?.check?.verdict);
+    if(business)context.feedback=digest(context.flow?.lost,data.댓글7일?.반복요청,context.analysis?.assessment?.check?.verdict,context.analysis?.assessment,focusFromResults(context.flow?.lanes));
     const status=operation.describe(state);
     if(status)advice+='\n\n'+status;
     const md=business?businessReport(day,context,result,advice):personalReport(day,data,advice,context.notes);
@@ -258,7 +259,7 @@ export async function companyContext(day,dir=companyDir,remaining=null,repair=fa
   Object.assign(c.data,check,{실험대상:trials.active,재평가:trials.done,제출후관찰:trials.waiting,최근판정:trials.recent,
     후보별14일반응:trials.counts,검증결과:flow.today,실패집계:flow.failures,경쟁제품:marketTrend.summary,해외변화:flow.foreign});
   Object.assign(c.data,{고객반응:digest(flow.lost,check.댓글7일?.반복요청),전날인계:yesterday(dir,offset(day,1)),
-    실제전환:flow.conversion,수주검토:joint.summary,실험가설:joint.focus,제출성과:trials.lessons});
+    실제전환:flow.conversion,유형별실적:flow.lanes,수주검토:joint.summary,실험가설:joint.focus,제출성과:trials.lessons});
   return {...c,links,trials,flow,joint,marketTrend,marketReady:observation.complete,subscription};
 }
 
@@ -311,6 +312,15 @@ export async function main(args){
   const day=seoul();
   const privateDir=path.join(vault,'개인비서','뮤즈');
   if(args.length===1&&args[0]==='--저녁확인')return eveningCheck(privateDir,day);
+  if(args.length===1&&args[0]==='--수주검토'){
+    // 접수나 검토근거 보완 직후 보고서와 같은 선정을 다시 읽는다. 모델 호출과 보고서 변경은 없다.
+    const {data,ranked}=companyData(repo,root,day,radar(repo,day,companyDir),companyDir);
+    const events=[root,path.dirname(root),companyDir].flatMap(p=>feedback(p,day));
+    const flow=pipeline({repo,dir:companyDir,root,day,events});
+    const missing=!!data.장부누락||data.오늘웹봇수!==4;
+    const joint=collaboration({day,ranked,flow,trials:{events},dir:companyDir,missing});
+    return {결과:missing||joint.error?'미완료':'받음',우선:joint.order.shortlist.map(x=>x.id),근거보완:joint.order.need.map(x=>x.id)};
+  }
   if(args[0]==='결과'){
     const reason=args.at(-2)==='--사유'?args.at(-1):undefined;
     if(reason!==undefined)args=args.slice(0,-2);

@@ -27,7 +27,8 @@ export function assess(context,result,answer){
   const reason=duplicate?planText(duplicate):risky?'브랜드와 사용 권한 확인 필요':wrong?'솔리오 자료는 SHIFT 담당 채널에서 검토':!idea?'실험 제안 없음':'표현과 근거를 담당자가 확인한 뒤 내부 시험만 가능';
   const advice=active.map(x=>x[3]).join(' → ')||'계정별 반응과 기획 보류 사유 확인';
   const missed=check?active.filter(x=>!x[2].test(check.advice)).map(x=>x[0]):null;
-  return {local,reason,check,advice,active:active.map(x=>x[0]),missed,verdict:
+  const hold=!idea?null:duplicate?'기획 중복':risky?'표현과 사용 권한':wrong?'담당 채널':null;
+  return {local,hold,reason,check,advice,active:active.map(x=>x[0]),missed,verdict:
     local==='보류'||!idea?local:!check||check.verdict==='대상없음'?'별도 검토':wrong&&check.verdict==='검토'?'수정':check.verdict};
 }
 
