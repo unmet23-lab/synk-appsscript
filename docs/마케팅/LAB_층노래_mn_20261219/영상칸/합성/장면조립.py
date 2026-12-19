@@ -34,6 +34,13 @@ SONGS = {
     'B': {'첫': 1.41, '박간': 0.56, '띵': [6.87, 7.15],
           '이어': [(7.51, 8.68, 4), (8.76, 9.76, 4), (9.91, 10.50, 2)], '끝': 11.40, '시작': 1.10},
 }
+# 고르신 곡 A(12-19 「곡 A로 가자」)는 받은 WAV의 목소리 갈래에서 음절 첫머리를 쟀다(음량이 비었다가 차오르는 곳 · 스펙트럼 흐름,
+# 가사 음절 수와 맞대 봄). 끊어 부르는 열 음절, 띵 둘, 이어 부르는 열 음절이다. 받아쓰기 두 귀(Scribe · 위스퍼)가 일~십을 차례로 들었다.
+# 이어 부르기는 높은 띠(5~12kHz)로 쟀다 — 삼 · 사 · 칠 · 십은 앞소리가 마찰음이라 그 덩어리 자리(7.75 · 7.91 · 8.35 · 8.78초)가 또렷하다.
+MEASURED = {
+    'A': {'끊어': [0.35, 0.94, 1.55, 2.15, 2.73, 3.30, 3.88, 4.37, 5.10, 5.55], '띵': [6.28, 6.76],
+          '이어': [7.49, 7.64, 7.76, 7.92, 8.08, 8.19, 8.36, 8.51, 8.66, 8.80], '끝': 9.50, '시작': 0.0},
+}
 S = SONGS[args.곡]
 T0 = S['시작']  # 장면 0초 = 곡의 이 시각
 beats = [S['첫'] - T0 + i * S['박간'] for i in range(10)]
@@ -43,6 +50,10 @@ for a, b, n in S['이어']:
     step = (b - a) / n
     runs += [a - T0 + i * step for i in range(n)]
 END = S['끝'] - T0
+if args.곡 in MEASURED and args.소리:
+    S = MEASURED[args.곡]
+    T0 = S['시작']
+    beats, dings, runs, END = S['끊어'], S['띵'], S['이어'], S['끝']
 CUT = 4 / FPS  # 박보다 4프레임 앞에서 컷
 
 
@@ -84,22 +95,10 @@ assert len(cv) >= 10, '단추 10개를 못 찾음'
 cv = cv[:10]
 Rv = float(np.median([c[2] for c in cv]))
 
-# 손끝이 덮는 정도 — 단추 안쪽 0.95R
-occ = np.zeros((10, len(P)))
-for i, (x, y, r) in enumerate(cv):
-    x, y, r = int(x), int(y), int(Rv * 0.95)
-    ref = cleanP[y - r:y + r, x - r:x + r]
-    occ[i] = [np.abs(P[t, y - r:y + r, x - r:x + r] - ref).mean() for t in range(len(P))]
-# 받은 판(p_a)을 재 보니 손끝이 1(0.2초) · 2(0.8) · 3(1.2, 다시 2.4) · 4(3.0) · 5(3.2) · 7 지나감(3.4) · 8(4.0~4.7 머묾) ·
-# 9 지나감(4.8) · 10(5.5) 뒤 9로 내려와 다시 10(7.3). 앞 컷(일이삼)과 뒤 컷(칠팔구십)만 단추판으로 보이니 그 구간만 쓴다.
-WIN = {0: (0, 16), 1: (16, 26), 2: (26, 40), 3: (68, 74), 4: (74, 79), 5: (78, 82), 6: (79, 86), 7: (90, 112), 8: (112, 126), 9: (126, 140)}
-touch = []
-for i in range(10):
-    a, b = WIN[i]
-    seg = occ[i, a:b]
-    hit = np.where(seg >= seg.max() * 0.6)[0]
-    touch.append(int(a + (hit[0] if len(hit) else int(np.argmax(seg)))))
-print('눌린 프레임', touch, '덮임', [round(float(occ[i, t]), 1) for i, t in enumerate(touch)])
+# 손끝이 단추에 닿는 프레임 — 받은 판(p_a)을 단추마다 크게 잘라 눈으로 쟀다(12-19). 덮인 넓이로 재면 2를 네 프레임 일찍 잡아
+# 손이 1에 있는데 2가 켜졌다(첫 컷 검사 지적). 3을 누른 채 서 있는 25와 53은 차이가
+# 이웃 프레임만큼(1.78)뿐이라, 그 사이를 건너뛰고 떠오르는 53~74로 잇는다.
+touch = [4, 20, 24, 74, 77, 79, 82, 99, 116, 130]
 
 # 불빛 차이 — 그림 판(꺼짐 p1 · 켜짐 p_lit)을 영상 크기로
 st_off = cv2.resize(rd(ROOT / '판/p1_041216.png'), (W, H), interpolation=cv2.INTER_AREA)
@@ -151,8 +150,33 @@ def remap(anchors, t_out):
     return a[-1][1] + (t_out - a[-1][0]) * FPS
 
 
-anchors1 = [(beats[i], touch[i]) for i in range(3)]
-anchors3 = [(beats[i], touch[i]) for i in range(6, 10)]
+F1 = 1 / FPS
+b = beats
+# 누르는 순간마다 잠깐 머물고 다음 단추로 빠르게 옮긴다(두드리는 맛)
+anchors1 = [(b[0], 4), (b[0] + 0.2, 8), (b[1] - 5 * F1, 15.5), (b[1], 20), (b[1] + 3 * F1, 20.4), (b[2] - 3 * F1, 20.8), (b[2], 24), (b[2] + F1, 25)]
+# 3을 누른 채 떠오르며 4로, 이어 5 · 6 · 7까지 끊지 않고 오른다
+anchors3 = [(b[2] + F1, 53), (b[2] + 4 * F1, 61), (b[3], 74), (b[4] - 4 * F1, 74.5), (b[4], 77), (b[5] - 3 * F1, 77.5), (b[5], 79),
+            (b[6] - 4 * F1, 79.5), (b[6], 82), (b[6] + 2 * F1, 82.6), (b[7], 99), (b[7] + 3 * F1, 102), (b[8], 116), (b[8] + 2 * F1, 116.8),
+            (b[9], 130), (dings[0] - CUT, 134)]
+DIS = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+GX, GY = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+
+
+def at(clip, sf):
+    """프레임 사이 자리는 광학 흐름으로 이어 만든다(느린 구간이 뚝뚝 끊기지 않게)"""
+    sf = float(np.clip(sf, 0, len(clip) - 1))
+    k, r = int(sf), sf - int(sf)
+    if r < 0.08 or k + 1 >= len(clip):
+        return clip[k].copy()
+    if r > 0.92:
+        return clip[k + 1].copy()
+    A, C = clip[k], clip[k + 1]
+    ga_, gc_ = (cv2.cvtColor(x.astype(np.uint8), cv2.COLOR_BGR2GRAY) for x in (A, C))
+    fw, bw = DIS.calc(ga_, gc_, None), DIS.calc(gc_, ga_, None)
+    wa = cv2.remap(A, GX - fw[..., 0] * r, GY - fw[..., 1] * r, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    wc = cv2.remap(C, GX - bw[..., 0] * (1 - r), GY - bw[..., 1] * (1 - r), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return wa * (1 - r) + wc * r
+
 
 # ---------- 반응 ----------
 M = read(args.m)
@@ -168,12 +192,9 @@ cy = np.array(cy)
 lo = np.nanmax(cy) - 5  # 몸 가운데가 가장 낮은 곳 = 바닥에 닿음
 lands = [t for t in range(1, len(cy)) if cy[t] >= lo and cy[t - 1] < lo]
 print('몽글 착지 프레임', lands)
-m_beats = [beats[3], beats[4], beats[5]]
 lands = [l for l in lands if l >= 12]
-if len(lands) >= 3:
-    m_anchors = [(m_beats[k], lands[k]) for k in range(3)]
-else:
-    m_anchors = [(m_beats[0], int(0.9 * FPS)), (m_beats[2], int(0.9 * FPS) + int(2 * S['박간'] * FPS))]
+assert len(lands) >= 2, '몽글 착지를 못 찾음'
+m_anchors = [(dings[0], lands[0]), (dings[1], lands[1])]  # 「띵 · 띵」에 한 번씩 내려앉는다
 
 # ---------- 건물 ----------
 B = read(args.b)
@@ -244,11 +265,11 @@ def over(frame, layer, alpha=1.0):
 
 def ladder_layer(k):
     def fn(d):
-        fk, fc = ImageFont.truetype(KO, 44), ImageFont.truetype(CYM, 24)
+        fk, fc = ImageFont.truetype(KO, 46), ImageFont.truetype(CYM, 32)
         for i in range(k):
             x, y = cv[i][0] + Rv * 1.55, cv[i][1]
             d.text((x, y), NUM_KO[i], font=fk, fill=(255, 255, 255, 255), anchor='lm')
-            d.text((x + 52, y + 3), NUM_CY[i], font=fc, fill=(255, 255, 255, 235), anchor='lm')
+            d.text((x + 54, y + 2), NUM_CY[i], font=fc, fill=(255, 255, 255, 245), anchor='lm')
     return text_layer(fn)
 
 
@@ -265,56 +286,43 @@ def head_layer():
 
 def learn_layer():
     def fn(d):
-        d.text((W / 2, 64), '일이삼사 오육칠팔 구십', font=ImageFont.truetype(KO, 52), fill=(255, 255, 255, 255), anchor='mm')
-        d.text((W / 2, 112), 'ил и сам са о юг чил пал гү шиб', font=ImageFont.truetype(CYM, 27), fill=(255, 255, 255, 240), anchor='mm')
-        d.text((W / 2, 146), '1   2   3   4   5   6   7   8   9   10', font=ImageFont.truetype(CYM, 23), fill=(255, 255, 255, 215), anchor='mm')
+        d.text((W / 2, 62), '일이삼사 오육칠팔 구십', font=ImageFont.truetype(KO, 58), fill=(255, 255, 255, 255), anchor='mm')
+        d.text((W / 2, 118), 'ил и сам са о юг чил пал гү шиб', font=ImageFont.truetype(CYM, 36), fill=(255, 255, 255, 240), anchor='mm')
+        d.text((W / 2, 160), '1   2   3   4   5   6   7   8   9   10', font=ImageFont.truetype(CYM, 28), fill=(255, 255, 255, 215), anchor='mm')
     return text_layer(fn)
 
 
 HEAD, LEARN = head_layer(), learn_layer()
 
 # ---------- 조립 ----------
-c1_end = beats[3] - CUT
-c2_end = beats[6] - CUT
-c3a_end = beats[9] + 0.22
-c3_end = runs[0] - CUT
-pc = np.mean([c[0] for c in cv]), np.mean([c[1] for c in cv])
+c1_end = beats[4] - CUT  # 「일이삼사」 넓게
+c2_end = beats[6] - CUT  # 「오육」 손과 얼굴을 당겨서(같은 움직임이 그대로 이어진다)
+c3a_end = dings[0] - CUT  # 「칠팔구십」 넓게
+c3_end = runs[0] - CUT  # 「띵띵」 몽글과 노야
 frames = []
 nF = int(round(END * FPS))
 for k in range(nF):
     t = k / FPS
-    if t < c1_end or (c2_end <= t < c3a_end):
-        sf = int(round(np.clip(remap(anchors1 if t < c1_end else anchors3, t), 0, len(P) - 1)))
+    if t < c3a_end:
+        src = at(P, remap(anchors1 if t < anchors3[0][0] else anchors3, t))
         on = [(i, int((t - beats[i]) * FPS)) for i in range(10) if t >= beats[i]]
-        gain = 1.0
-        for dt in dings:
-            if 0 <= t - dt < 0.16:
-                gain = 1.0 + 0.6 * (1 - (t - dt) / 0.16)
-        f = light(P[sf], on, gain)
+        f = light(src, on)
         f = over(f, ladders[len(on)])
+        if c1_end <= t < c2_end:
+            z = 1.62 + 0.05 * (t - c1_end)
+            cxy = (424.0, float(cv[4][1]) - 20)
+            Mz = cv2.getRotationMatrix2D(cxy, 0, z)
+            Mz[0, 2] += W / 2 - cxy[0]
+            Mz[1, 2] += H * 0.47 - cxy[1]
+            f = cv2.warpAffine(f, Mz, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT)
         if t < 2.4:
             f = over(f, HEAD, min(1.0, (2.4 - t) / 0.2))
-    elif t < c2_end:
-        sf = int(round(np.clip(remap(m_anchors, t), 0, len(M) - 1)))
-        f = M[sf].copy()
     elif t < c3_end:
-        # 띵띵: 10을 누른 그 자리(비토가 10 옆에 떠 있음)를 가까이 당기고, 「띵」마다 다 켜진 단추가 한 번씩 더 밝아진다.
-        # 원본은 10 뒤에 손이 9로 내려가므로 10 언저리 다섯 프레임을 천천히 오가며 쓴다.
-        tz = t - c3a_end
-        gain = 1.0
-        for dt in dings:
-            if 0 <= t - dt < 0.2:
-                gain = 1.0 + 0.7 * (1 - (t - dt) / 0.2)
-        ping = [touch[9] + d for d in (1, 2, 3, 4, 3, 2)]
-        sf = int(np.clip(ping[int(tz * 8) % len(ping)], 0, len(P) - 1))
-        on = [(i, 99) for i in range(10)]
-        f = over(light(P[sf], on, gain), ladders[10])
-        z = 1.32 + 0.06 * tz
-        cxy = (float(pc[0]) - 70, float(cv[9][1]) + 120)
-        Mz = cv2.getRotationMatrix2D(cxy, 0, z)
-        Mz[0, 2] += W / 2 - cxy[0]
-        Mz[1, 2] += H * 0.42 - cxy[1]
-        f = cv2.warpAffine(f, Mz, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+        f = at(M, remap(m_anchors, t))
+        for dt in dings:  # 다 켜진 단추가 「띵」마다 번쩍 — 엘리베이터 안이 잠깐 따뜻하게 밝아진다
+            if 0 <= t - dt < 0.25:
+                e = 1 - (t - dt) / 0.25
+                f = f * (1 + e * np.array([0.02, 0.10, 0.20], np.float32))
     else:
         tb = t - c3_end
         sf = int(round(np.clip(tb * FPS, 0, len(B) - 1)))
@@ -333,7 +341,7 @@ for k in range(nF):
 out = pathlib.Path(args.출력)
 cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-']
 if args.소리:
-    cmd += ['-ss', str(T0), '-i', args.소리, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k', '-shortest']
+    cmd += ['-ss', str(T0), '-i', args.소리, '-map', '0:v', '-map', '1:a', '-af', f'afade=t=out:st={END - 0.08:.3f}:d=0.08', '-c:a', 'aac', '-b:a', '192k', '-shortest']
 cmd += ['-c:v', 'libx264', '-crf', '16', '-preset', 'slow', '-pix_fmt', 'yuv420p', str(out)]
 p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
 for f in frames:
