@@ -112,6 +112,49 @@ test('대표 검수 창은 굳힌 룩 보드와 소리를 손님이 받을 그�
   assert.match(desk,/룩 보드 의견: 색을 따뜻하게/);assert.match(desk,/가편집 소리: 좋아요/);
 });
 
+test('가편집 소리가 재생 도중 끊기면 8초 뒤 멈춘 자리에서 소리 없이 잇고, 기기 쪽에서 멈춘 소리는 멈춤으로 다루며, 다른 탭에 다녀온 시간은 세지 않는다(12-19 검수 GA1 · A1)',async()=>{
+  const {draftClockStep,draftSoundGone,draftPausedAt,DRAFT_SOUND_WAIT}=await import('./public/pulse-app/film-views.mjs');
+  // mountDraft의 한 걸음과 같은 차례로 돈다: 시계 → 소리 보기 → held. frames는 [지난 시간(ms), 소리 상태].
+  const run=(frames,{from=0}={})=>{
+    let now=1000,held=from,voiced=true,startTime=now-from*1000;const watch={waited:0,last:now},log=[];
+    for(const [gap,audio] of frames){
+      now+=gap;const step=draftClockStep({voiced,audio,now,startTime,held}),gone=draftSoundGone({voiced,step,held,watch,now});
+      if(step.wait)startTime=now-held*1000;else held=step.time;
+      if(gone){voiced=false;startTime=now-held*1000;}
+      log.push({at:now,gone,time:step.time});
+    }
+    return {log,gone:log.filter(row=>row.gone),end:log.at(-1),voiced};
+  };
+  const sound=(currentTime,more={})=>({readyState:4,seeking:false,paused:false,ended:false,currentTime,...more}),still=(count,audio)=>Array.from({length:count},()=>[100,audio]);
+  const playing=Array.from({length:30},(_,i)=>[100,sound((i+1)/10)]);
+  // ① 3초까지 나다가 자료가 끊긴다(시각이 멈추고 readyState만 내려간다): 8초까지는 3초에 머물고, 그 뒤 3초에서 이어 간다
+  for(const [name,audio] of [['자료가 끊김',sound(3,{readyState:2})],['정보만 남음',sound(3,{readyState:1})],['고른 자리로 못 옮김',sound(3,{readyState:1,seeking:true})]]){
+    const cut=run([...playing,...still(130,audio)]);
+    assert.equal(cut.gone.length,1,name+': 한 번만 포기한다');assert.equal(cut.voiced,false);
+    const waited=cut.gone[0].at-cut.log[29].at;assert.ok(waited>DRAFT_SOUND_WAIT&&waited<=DRAFT_SOUND_WAIT+200,name+' '+waited);assert.equal(cut.gone[0].time,3,name+': 멈춘 자리에서 잇는다');
+    assert.ok(Math.abs(cut.end.time-(3+(cut.end.at-cut.gone[0].at)/1000))<0.001,name+': 되감기거나 건너뛰지 않고 화면 시계로 간다');
+  }
+  // ② 잠깐(5초) 끊겼다 돌아오면 소리를 놓지 않고, 앞의 기다림을 다음 끊김에 더하지 않는다
+  const back=run([...playing,...still(50,sound(3,{readyState:2})),[100,sound(3.1)],...still(50,sound(3.1,{readyState:2})),[100,sound(3.2)]]);
+  assert.equal(back.gone.length,0);assert.equal(back.voiced,true);assert.equal(back.end.time,3.2);
+  // ③ 다른 탭에 1분 다녀온 것은 한 걸음이다: 돌아온 첫 걸음에 소리가 아직 그대로여도 포기하지 않는다
+  const away=run([...playing,[60000,sound(3,{readyState:2})],[100,sound(3.1)]]);assert.equal(away.gone.length,0);assert.equal(away.end.time,3.1);
+  // 아직 시작하지 못한 소리도 8초 뒤 고른 자리에서 소리 없이 간다
+  const never=run(still(90,sound(20,{readyState:0,paused:true})),{from:20});assert.equal(never.gone.length,1);assert.equal(never.gone[0].time,20);
+  // ④ 기기 쪽에서 멈추면(이어폰 단추 · 전화) 소리의 pause 신호를 받아 소리가 멈춘 자리에서 화면도 멈춘다. 화면 갱신이 한 번도 없었어도(held 0) 소리 시각을 쓴다
+  const signal=(more={},state={})=>draftPausedAt({playing:true,voiced:true,held:0,audio:{...sound(3,{paused:true}),isConnected:true,...more},...state});
+  assert.equal(signal(),3);assert.equal(signal({readyState:0},{held:20}),20,'소리 정보 전이면 보이던 자리');
+  for(const [name,got] of [['화면의 멈춤 단추',signal({},{playing:false})],['소리 없이 잇기',signal({},{voiced:false})],['끝까지 난 소리',signal({ended:true})],['이미 다시 누른 소리',signal({paused:false})],['사라진 화면',signal({isConnected:false})]])assert.equal(got,null,name);
+  // 연결: 재생이 이 눈금을 쓴다
+  const {readFile}=await import('node:fs/promises');const film=await readFile(new URL('./public/pulse-app/film-views.mjs',import.meta.url),'utf8');
+  assert.ok(film.includes("gone=draftSoundGone({voiced,step,held,watch,now});if(step.wait)startTime=now-held*1000;else held=time;if(gone){broken=true;audio.pause();silent(held,")&&film.includes("audio?.addEventListener('pause',()=>{const time=draftPausedAt({playing,voiced,audio,held});if(time===null)return;if(time<total)standAt(time);stop();});"));
+  // 휴대폰에서 그림이 화면을 채운 동안에도 안내가 보이게 그림 위에 같은 글을 세운다
+  assert.match(draftView(draftModel(project())),/data-cut-view>.*data-cut-notice aria-hidden="true" hidden/s);
+  assert.ok(film.includes("for(const box of [$('[data-kit-msg]'),$('[data-cut-notice]')])"));
+  const css=await readFile(new URL('./public/pulse-app/film.css',import.meta.url),'utf8'),sheet=css.slice(css.lastIndexOf('@media',css.indexOf('.sx-draft[data-zoom] .sx-cut-view{position:fixed')),css.indexOf('html.has-cut-zoom{overflow:hidden}'));
+  assert.match(sheet,/\.sx-draft\[data-zoom\] \.sx-cut-notice:not\(\[hidden\]\)\{display:block;/,'가득 찬 화면에서 안내가 실제로 보이는 규칙');assert.ok(css.includes('\n.sx-cut-notice{display:none}'),'그 밖에서는 가편집 칸의 안내만');
+});
+
 test('구현 검수 고침: 가편집 시계는 소리를 기다리는 동안 고른 자리에 서고, 소리 끝 뒤의 컷은 소리 없이 잇고, 크게 보기 뒤 화면은 잠갔다가 잠근 것만 푼다',async()=>{
   const {draftClockStep,draftPastSound,holdBehind,DRAFT_SOUND_WAIT}=await import('./public/pulse-app/film-views.mjs');
   // 넷째 컷(20초)을 골랐는데 소리 정보가 늦게 오는 경우: 6초가 지나도 화면은 20초에 머문다(GA1 · CA5 — 먼저 가다가 되감기지 않는다)
@@ -144,7 +187,7 @@ test('구현 검수 고침: 가편집 시계는 소리를 기다리는 동안 �
   // 못 읽은 소리는 누를 때 한 번 더 불러 보고(CA1 · GA4), 브라우저가 소리를 막으면 소리 없이 잇고(GA2), 앞 회차의 늦은 거절은 무시한다(카본)
   assert.ok(film.includes("if(audio&&broken){broken=false;try{audio.load();}catch{}}")&&film.includes("if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}")&&film.includes("mine!==run||!playing||!voiced||error?.name==='AbortError'"));
   // 소리를 못 읽으면 화면에 보이던 시각에서 잇는다 — 다시 불러오다 실패한 소리의 0초로 되감기지 않게(카본 A4)
-  assert.ok(film.includes("if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));")&&film.includes('held=from;let waitSince=performance.now();'));
+  assert.ok(film.includes("if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));")&&film.includes('held=from;const watch={waited:0,last:performance.now()};'));
   // 다시 누른 올리기 기억(kitUploadMemory)을 쓰고 저장이 끝나면 지운다(CA3 · GA2 · GA3 · GA8). 편집 권한이 없으면 보내지 않는다(CA4)
   assert.ok(app.includes('kitUploadMemory({hash:fileSha256,upload:file=>uploadStaffMedia(file)})')&&app.includes('ids.push(await kitUpload(file))')&&app.includes('await kitUpload(file):picked')&&app.includes('kitUploads?.clear();')&&app.includes("mutate(()=>kitSaved(studioAction('draft_kit_save',kit)),{message})"));
   assert.ok(app.includes('{if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;}')&&app.includes('{if(s.canEdit&&!s.demo)await draftKitMove('));

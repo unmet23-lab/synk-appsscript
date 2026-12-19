@@ -1815,6 +1815,7 @@ html.has-look-box{overflow:hidden}
 .sx-cut-view>img{display:block;width:100%;height:100%;object-fit:cover}
 .sx-cut-line{display:none;position:absolute;left:18px;right:18px;bottom:74px;font-size:17px;font-weight:800;line-height:1.45;text-align:center;color:#fff;text-shadow:0 0 2px rgba(3,21,46,.8),0 2px 14px rgba(3,21,46,.9)}
 .sx-draft:is([data-playing],[data-zoom]) .sx-cut-line{display:block}
+.sx-cut-notice{display:none}
 .sx-cut-head{position:absolute;z-index:2;left:0;bottom:0;width:calc(var(--x,0)*100%);height:4px;background:var(--sky-mark);opacity:0;transition:opacity .2s}
 .sx-draft[data-playing] .sx-cut-head{opacity:1}
 .sx-cut-view>.sx-cut-play{position:absolute;z-index:2;left:50%;right:auto;top:auto;bottom:16px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:9px;width:auto;height:44px;padding:0 18px 0 16px;border:0;border-radius:999px;background:rgba(8,30,62,.66);box-shadow:inset 0 0 0 1px var(--sky-line);font-size:15px;font-weight:800;white-space:nowrap;color:#fff;opacity:1}
@@ -2120,6 +2121,7 @@ html.has-brief-open{overflow:hidden}
   .sx-draft[data-zoom] .sx-cut-view{position:fixed;z-index:70;inset:0;width:auto;height:auto;margin:0;border-radius:0;background:#071A35}
   .sx-draft[data-zoom] .sx-cut-view>img{object-fit:contain}
   .sx-draft[data-zoom] .sx-cut-shut{display:block;position:absolute;z-index:3;right:12px;top:calc(env(safe-area-inset-top) + var(--demo-bar,0px) + 8px);min-height:44px;padding:0 16px;border-radius:999px;background:rgba(8,30,62,.66);font-size:15px;font-weight:800;color:#fff}
+  .sx-draft[data-zoom] .sx-cut-notice:not([hidden]){display:block;margin:0;position:absolute;z-index:3;left:12px;right:100px;top:calc(env(safe-area-inset-top) + var(--demo-bar,0px) + 8px);padding:10px 14px;border-radius:14px;background:rgba(8,30,62,.82);font-size:15px;font-weight:600;line-height:1.45;color:#fff;word-break:keep-all}
   .sx-draft[data-zoom] .sx-cut-view>.sx-cut-play{bottom:calc(env(safe-area-inset-bottom) + 22px)}
   .sx-draft[data-zoom] .sx-cut-line{bottom:calc(env(safe-area-inset-bottom) + 86px)}
   html.has-cut-zoom{overflow:hidden}

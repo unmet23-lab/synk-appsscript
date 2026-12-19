@@ -182,7 +182,7 @@ test('글 콘티 판에 컷 그림을 룩 보드로 넣으면 막고, 사진 상
   await o.act({action:'draft_submit',oneLine:'첫 판',note:'',kind:'script'},{expected:409});
   await o.act({action:'send_draft',oneLine:'첫 판',note:'',kind:'script'},{who:'boss',expected:409});
   // 같은 그림을 다시 올려 자료 번호만 다른 것도 컷 그림이다(아스트라 GB1)
-  const again=await o.upload('c-다시.png');
+  const again=await o.upload('c-다시.png');assert.notEqual(again,c,'자료 번호는 달라야 바이트로 견주는 길을 본다');
   await o.act({action:'draft_kit_save',look:[{assetId:again,aspect:'mood',note:''}],sound:null});
   await o.act({action:'draft_submit',oneLine:'첫 판',note:'',kind:'script'},{expected:409});
   await o.act({action:'send_draft',oneLine:'첫 판',note:'',kind:'script'},{who:'boss',expected:409});

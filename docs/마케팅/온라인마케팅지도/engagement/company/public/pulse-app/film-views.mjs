@@ -1200,8 +1200,18 @@ export function draftClockStep({voiced,audio,now,startTime,held}){
 }
 // 고른 컷이 소리 끝 뒤인지: 길이를 아는 소리만 본다(모르면 메타데이터가 온 뒤 다시 본다).
 export const draftPastSound=(audio,from)=>!!audio&&Number.isFinite(audio.duration)&&audio.duration>0&&from>=audio.duration-0.05;
-// 소리 정보조차 이만큼 오지 않으면 소리 없이 잇는다.
+// 소리가 이만큼 나아가지 않으면(정보가 안 오거나, 고른 자리로 못 옮기거나, 재생 도중 자료가 끊기면) 소리 없이 잇는다.
 export const DRAFT_SOUND_WAIT=8000;
+// 소리가 나아가는지 한 걸음마다 보고, 기다릴 만큼 기다렸으면 true(시험이 동작을 본다). watch={waited,last}에 나아가지 않은 시간을 모아 둔다.
+// 한 걸음은 0.5초까지만 센다 — 다른 탭에 다녀온 동안은 화면이 멎어 있었을 뿐 소리를 기다린 것이 아니다.
+export function draftSoundGone({voiced,step,held,watch,now}){
+  const gap=Math.max(0,Math.min(now-watch.last,500));watch.last=now;
+  if(!voiced||(!step.wait&&step.time!==held)){watch.waited=0;return false;}
+  watch.waited+=gap;return watch.waited>DRAFT_SOUND_WAIT;
+}
+// 소리의 pause 신호가 기기 쪽 멈춤(이어폰 단추 · 전화)이면 멈춘 시각, 아니면 null. 화면의 멈춤 단추와 소리 없이 잇기는 playing · voiced를 먼저 내리고,
+// 끝까지 난 소리는 ended다. 빠르게 멈췄다 다시 누르면 앞 신호가 늦게 오지만 그때 소리는 이미 다시 가는 중이다(paused가 아니다).
+export const draftPausedAt=({playing,voiced,audio,held})=>playing&&voiced&&audio.isConnected&&audio.paused&&!audio.ended?(audio.readyState>0&&!audio.seeking?audio.currentTime:held):null;
 // 크게 보기 창 뒤를 잠그거나 푼다: 창에서 body까지 올라가며 형제 노드에 inert를 걸고, 건 것만 기억했다가 푼다(구현 검수 GA3).
 export function holdBehind(box,behind,on,body=globalThis.document?.body){
   if(!on){for(const node of behind)node.inert=false;behind.length=0;return behind;}
@@ -1229,7 +1239,7 @@ const boardBox=d=>d.board?`<div class="sx-look-box" data-look-box role="dialog" 
 // 가편집 소리가 있으면 무대의 재생 단추가 「소리와 함께 보기」다(소리가 시계).
 const playName=d=>d.sound?t('소리와 함께 보기'):t('차례로 보기');
 function draftStage(d,room,{script,photo}){
-  if(!script){const cut=d.cuts[0];return `<div class="sx-cut-view" data-cut-view><img src="${esc(cut.src||'')}" alt="" decoding="async" data-cut-big><p class="sx-cut-line" data-cut-line></p><i class="sx-cut-head" data-head aria-hidden="true"></i>${photo?'':`<button type="button" class="sx-dr-play sx-cut-play" data-draft-do="play"><i aria-hidden="true"></i><span data-play-label>${esc(playName(d))}</span></button>`}<button type="button" class="sx-cut-shut" data-draft-do="shut">${esc(t('닫기'))}</button></div><p class="sx-small sx-room-cap"><b class="sx-no" data-cut-no>1</b> / ${d.cuts.length}${photo?'':` <span class="sx-no" data-tc>0:00</span>`}</p>`;}
+  if(!script){const cut=d.cuts[0];return `<div class="sx-cut-view" data-cut-view><img src="${esc(cut.src||'')}" alt="" decoding="async" data-cut-big><p class="sx-cut-line" data-cut-line></p>${photo?'':'<p class="sx-cut-notice" data-cut-notice aria-hidden="true" hidden></p>'}<i class="sx-cut-head" data-head aria-hidden="true"></i>${photo?'':`<button type="button" class="sx-dr-play sx-cut-play" data-draft-do="play"><i aria-hidden="true"></i><span data-play-label>${esc(playName(d))}</span></button>`}<button type="button" class="sx-cut-shut" data-draft-do="shut">${esc(t('닫기'))}</button></div><p class="sx-small sx-room-cap"><b class="sx-no" data-cut-no>1</b> / ${d.cuts.length}${photo?'':` <span class="sx-no" data-tc>0:00</span>`}</p>`;}
   const dir=room?.direction?.chosen,src=stageSrc(dir?.src);
   if(src)return `${stageImg(src)}<p class="sx-small sx-room-cap">${esc(dir.name)}</p>`;
   if(d.persona?.image)return `<img class="sx-q-fill" src="${esc(d.persona.image)}" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">${esc(d.persona.name)}</p>`;
@@ -1287,7 +1297,8 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
   let at=Math.min(startAt,d.cuts.length-1),timer=0,nextTimer=0,playing=false,startTime=0,opener=null;
   // 소리 시계: voiced면 소리의 지금 시각이 장면 시각이다. 소리가 장면 합보다 짧아 끝나면 조용히 이어 가고, 못 읽으면 소리 없이 흐름만 보인다.
   const audio=$('[data-kit-audio]');let voiced=false,voicedFrom=0,held=0,broken=false,lookAt=0,lookOpener=null;
-  const say=text=>{const box=$('[data-kit-msg]');if(box){box.hidden=!text;box.textContent=text||'';}};
+  // 안내는 가편집 칸에 쓴다. 휴대폰에서 그림이 화면을 채운 동안은 그 칸이 뒤에 가리므로 그림 위에도 같은 글을 세운다(읽어 주기는 칸의 글 하나만).
+  const say=text=>{for(const box of [$('[data-kit-msg]'),$('[data-cut-notice]')])if(box){box.hidden=!text;box.textContent=text||'';}};
   const rows=[...host.querySelectorAll('[data-cut]')],total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),view=$('[data-cut-view]'),big=$('[data-cut-big]');
   const [rw,rh]=String(d.ratio||'9:16').split(':').map(Number),ratio=rw>0&&rh>0?rw/rh:9/16;
   const phone=()=>!!globalThis.matchMedia?.(JOURNAL_SHEET)?.matches;
@@ -1357,6 +1368,8 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
   function stop(){clearTimeout(nextTimer);playing=false;voiced=false;delete host.dataset.playing;cancelAnimationFrame(timer);audio?.pause();$('.sx-dr-play')?.classList.remove('is-playing');playLabel(false);}
   // 소리 없이 이어 갈 때: 지금 시각에서 화면 시계로 넘긴다.
   const silent=(time,message='')=>{voiced=false;startTime=performance.now()-time*1000;if(message)say(message);};
+  // 화면을 그 시각에 세운다: 머리 줄 · 시각 · 그 시각의 컷.
+  const standAt=time=>{moveHead(time);clock(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});};
   // 누를 때마다 회차를 새로 센다: 빠르게 멈췄다 다시 누르면 앞 회차의 재생 거절(AbortError)이 늦게 와도 지금 회차를 건드리지 않는다(구현 검수, 카본).
   let run=0;
   function playAll(button=null){
@@ -1377,11 +1390,13 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
       if(from>0&&audio.readyState<1)audio.addEventListener('loadedmetadata',()=>{if(mine!==run||!playing||!voiced)return;if(Number.isFinite(audio.duration)&&from>=audio.duration-0.05){audio.pause();silent(from);return;}try{audio.currentTime=from;}catch{}},{once:true});
       audio.play()?.catch?.(error=>{if(mine!==run||!playing||!voiced||error?.name==='AbortError')return;if(error?.name==='NotAllowedError'){silent(from,t('브라우저가 소리 재생을 막아서 소리 없이 흐름을 보여 드려요.'));return;}broken=true;silent(from,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
     }
-    // 소리를 기다리는 동안은 고른 자리에 세워 두고, 소리 정보가 DRAFT_SOUND_WAIT 안에 오지 않으면 소리 없이 잇는다.
-    held=from;let waitSince=performance.now();
-    const tick=now=>{const step=draftClockStep({voiced,audio,now,startTime,held}),time=step.time;if(step.wait){startTime=now-held*1000;if(audio.readyState<1&&now-waitSince>DRAFT_SOUND_WAIT){broken=true;audio.pause();silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));}}else{held=time;waitSince=now;}if(time>=total){stop();show(0);clock(0);return;}moveHead(time);clock(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
+    // 소리를 기다리는 동안은 보이던 자리에 세워 두고, 소리가 DRAFT_SOUND_WAIT 동안 나아가지 않으면 그 자리에서 소리 없이 잇는다.
+    held=from;const watch={waited:0,last:performance.now()};
+    const tick=now=>{const step=draftClockStep({voiced,audio,now,startTime,held}),time=step.time,gone=draftSoundGone({voiced,step,held,watch,now});if(step.wait)startTime=now-held*1000;else held=time;if(gone){broken=true;audio.pause();silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));}if(time>=total){stop();show(0);clock(0);return;}standAt(time);timer=requestAnimationFrame(tick);};
     timer=requestAnimationFrame(tick);
   }
+  // 기기 쪽에서 소리를 멈추면 화면도 그 자리에서 멈춘다. 다른 탭에 있어 화면 갱신이 멎은 동안에도 신호는 온다(12-19 검수 GA1).
+  audio?.addEventListener('pause',()=>{const time=draftPausedAt({playing,voiced,audio,held});if(time===null)return;if(time<total)standAt(time);stop();});
   audio?.addEventListener('ended',()=>{if(playing&&voiced)silent(Math.max(audio.currentTime||0,voicedFrom));});
   // 소리를 못 읽으면 화면에 보이던 시각(held)에서 소리 없이 잇는다 — 다시 불러오다 실패한 소리의 currentTime(0)으로 처음 컷까지 되감기지 않게(카본 A4).
   audio?.addEventListener('error',()=>{broken=true;if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));});
