@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached image: (1) THE EXACT SHOT to edit.
+
+SHOT t2 - THE TAIL HAS SWEPT UP TO THE TOP BUTTON. THE IMAGE MUST BE A TALL VERTICAL PORTRAIT 9:16 (about 941 x 1672 pixels), much taller than wide - never square, never landscape. Keep image (1) exactly as it is: the same camera, the same steel wall, doors, button panel with ten round buttons 1 (lowest) to 10 (highest), display with three orange dots, handrail, floor and light, and the same NOYA sitting at the same spot. The ONLY changes: her long slim indigo tail is now stretched proudly straight UP from behind her, rising vertically just LEFT of the button column, and its CREAM tip bends to the right and touches button 10, the HIGHEST button; buttons 1 to 9 are completely uncovered. Her head is turned up toward button 10, ears perked, amber eyes wide open, round and bright with secret joy. ALL TEN BUTTONS ARE UNLIT plain brushed steel, numerals unchanged.
+
+The only characters allowed are the small numerals engraved on the ten buttons. NOYA never has a nose, mouth, muzzle line or whiskers. Only NOYA is in the picture.
