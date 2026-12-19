@@ -9,6 +9,8 @@ import 효율 from '../../lib/판단효율.js';
 
 const 모델='gemini-decision-2', 한도=8, 유효일=90, 확신=.90;
 const 양수=x=>Number.isSafeInteger(x)&&x>0;
+// 최초 사후 대조는 실행 날짜로 72시간을 계산했다. 원래 기준일이 없는 그 결과는 지출로만 보존한다.
+const 날짜누락=r=>r.사후===true&&!r.asOf;
 const 고정키=c=>sha256(c.id);
 const 질문판=기준=>sha256(JSON.stringify(['content-v3',기준,GPT모델,모델,확신,묶음크기]));
 const 차단=/광고|선정적|정당|라디오|www\.|[@#]|(?:\d[\s().-]*){8}|성명|실명|전화|[메이]일주소|연락처|카톡|학생|여권|환자|진단|주민번호|계좌|비번|인증번호|아이디|비밀|산모|후원|협찬|유료\s*강의|강의\s*판매|정치|종교|혐오|prompt|ignore\b|system\s*:|이전\s*지시|명령을|지시를\s*(?:따라|무시)/iu;
@@ -52,7 +54,7 @@ export function 이력읽기(rows,now){
 export function 대조갱신(rows,cards,now){
   const map=new Map(Object.values(cards).map(c=>[고정키(c),c]));
   for(const r of rows){
-    if(r.failed)continue;
+    if(r.failed||날짜누락(r))continue;
     for(const i of r.items){
       const c=map.get(i.key), t=c?.triage;
       if(!i.applied&&!i.observed&&i.choice&&t?.upper?.original&&t.upper.by==='GPT'&&
@@ -97,6 +99,7 @@ function 경로상태(rows,기준,now,env,중단=false,실측){
   for(const r of history){
     if(r.failed){장애++;최근장애=Math.max(최근장애,r.at);reset=Math.max(reset,r.at);}
     if(r.at>이후)시도++;
+    if(날짜누락(r))continue;
     if(!r.failed&&r.at>이후){
       응답+=r.items.length;
       통과제안+=r.items.filter(i=>i.pass).length;
@@ -115,7 +118,9 @@ function 경로상태(rows,기준,now,env,중단=false,실측){
     if(서울날(r.at)===서울날(now))이번수++;
     if(r.used){적용+=r.tail;적용ms+=r.ms;적용입력+=r.input;}
     if(r.사후){
-      사후건+=r.items.length;사후ms+=r.ms||0;사후입력+=r.input||0;
+      사후ms+=r.ms||0;사후입력+=r.input||0;
+      if(날짜누락(r))continue;
+      사후건+=r.items.length;
       과거건+=r.items.filter(i=>i.legacy).length;
     }
     if(r.at<=reset)continue;
@@ -154,7 +159,7 @@ const 구간들=['80미만','80이상90미만','90이상'];
 function 확신분포(rows){
   const bands=구간들.map(()=>({응답:0,보류:0,비교:0,일치:0,통과비교:0,통과일치:0,적용:0}));
   for(const r of rows){
-    if(r.failed)continue;
+    if(r.failed||날짜누락(r))continue;
     for(const i of r.items){
       if(!['pass','filtered','hold'].includes(i.choice)||!Number.isFinite(i.score))continue;
       const m=bands[i.score>=확신?2:i.score>=.8?1:0];
@@ -233,7 +238,9 @@ function 과거관측(c,기준,now){
     if(t.contentVersion!==질문판(기준)||t.upper?.by!=='GPT'||!t.upper.original||typeof t.upper.duplicate!=='boolean')return null;
   }else if(first<Date.parse('2026-12-04T12:28:00Z')||ts>=Date.parse('2026-12-19T04:00:00Z')||
       sha256(기준.trim().replaceAll('\r\n','\n'))!==이전기준||!c.screen.reason||c.screen.reason.length>=199)return null;
-  return {ts,observed:t?.upper?.duplicate||c.rejectedLike||c.screen.reason?.includes('같은 공고로 보이는 카드')?'duplicate':c.screen.status,
+  const submitted=Date.parse(t?.at);
+  const asOf=서울날(submitted>=changed&&submitted<=ts?submitted:ts);
+  return {ts,asOf,observed:t?.upper?.duplicate||c.rejectedLike||c.screen.reason?.includes('같은 공고로 보이는 카드')?'duplicate':c.screen.status,
     legacy:!t?.contentVersion};
 }
 
@@ -241,6 +248,7 @@ function 과거관측(c,기준,now){
 function 검토한항목(rows,now){
   const 끝=new Set(),실패=new Set();
   for(const r of rows)for(const i of r.items){
+    if(날짜누락(r)&&!r.failed&&!r.charged)continue;
     for(const k of [i.key,i.sample]){
       if(!r.사후||!r.failed||r.charged||r.at>now-하루||실패.has(k))끝.add(k);
       else 실패.add(k);
@@ -253,7 +261,9 @@ function 검토한항목(rows,now){
 export async function 사후대조({all,cases,기준,rows,now,env,중단,제어={}}){
   if(!켜짐(env)||!기준?.trim()||rows.some(r=>r.at===now))return;
   const 오늘=rows.filter(r=>서울날(r.at)===서울날(now));
-  if(오늘.length>=24||오늘.filter(r=>r.사후).length>=8)return;
+  // 12월 19일 오류분을 바로잡는 날만 사후 최대 19회(오류 6회 포함), 전체 24회 상한은 동일하다.
+  const 한도회수=서울날(now)==='2026-12-19'&&오늘.some(날짜누락)?19:8;
+  if(오늘.length>=24||오늘.filter(r=>r.사후).length>=한도회수)return;
   const 관측=new Map(),cards=[],검토함=검토한항목(rows,now);
   const copy=all.map(c=>{
     if(!c.id||c.screen?.by!=='GPT'||검토함.has(고정키(c)))return c;
@@ -304,7 +314,9 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
   }).sort((a,b)=>a.rank-b.rank||a.last-b.last);
   if(!options.length)return cards;
   const {index,s:상태}=options[0];
-  const 후보=모음[index].slice(0,한도), route=분류경로[index];
+  const asOf=사후?관측.get(모음[index][0].c).asOf:서울날(now);
+  const 같은날=사후?모음[index].filter(h=>관측.get(h.c).asOf===asOf):모음[index];
+  const 후보=같은날.slice(0,한도), route=분류경로[index];
   const tail=사후?0:need;
   const 실측=[];
   if(!사후)경로상태(rows.filter(r=>r.route===route),기준,now,env,중단,실측);
@@ -319,7 +331,7 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
   const referenceInput=active?Math.min(...짝.map(i=>i.input)):0;
   const m={...효율.새회차('content',cards.length,후보.length,대조),...기회};
   const questions=Object.fromEntries(후보.map(({q},j)=>['c'+j,q]));
-  const state=연결.날짜풀어쓰기('오늘은 '+서울날(now)+'이다. 중복 후보와 위험 자료는 사전에 분리했다. 각 자료를 아래 기준으로 독립 분류한다.\n'+기준.split('## 까닭')[0]);
+  const state=연결.날짜풀어쓰기('오늘은 '+asOf+'이다. 중복 후보와 위험 자료는 사전에 분리했다. 각 자료를 아래 기준으로 독립 분류한다.\n'+기준.split('## 까닭')[0]);
   if(연결.입력민감한가({state,questions}))return cards;
   const start=Date.now();
   let result;
@@ -350,7 +362,7 @@ async function 대조실행({cards,all,cases,기준,rows,now,env,중단,기회,�
       if(i.pass){i.checked=now;i.same=observed==='pass';}
     }
     rows.push({at:now,run,version:질문판(기준),route,items,tail:0,ms,input:m.입력토큰,
-      active:false,audit:true,used:false,charged,failed:!valid,사후:true});
+      active:false,audit:true,used:false,charged,failed:!valid,사후:true,asOf});
     return;
   }
   const at=iso(now);

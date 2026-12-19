@@ -435,6 +435,30 @@ test('실패한 사후 비교는 하루 뒤 한 번만 재시도하며 실패 �
   assert.equal(state(second,env,now+day*2).사후입력,600);
 });
 
+test('과거 날짜를 섞지 않고 72시간을 당시 기준으로 계산하며 이전 잘못된 비교의 비용과 한도는 보존한다',async t=>{
+  const requests=[];
+  t.mock.method(연결,'tryDecideChoice',req=>{requests.push(req);return good(req);});
+  const all=[검토완료(card(1800)),검토완료(card(1801))];
+  const yesterday=new Date(now-day).toISOString();
+  Object.assign(all[1],{firstSeenAt:yesterday,changedAt:yesterday});
+  all[1].screen.at=yesterday;
+  const rows=[];
+  await after(rows,all);
+  assert.equal(rows[0].items.length,1);
+  assert.equal(rows[0].asOf,'2026-12-18');
+  delete rows[0].asOf;
+  assert.equal(state(rows).일치,0);
+  assert.equal(state(rows).응답,0);
+  assert.equal(state(rows).이번수,1);
+  assert.equal(state(rows).순입력,-500);
+  for(const j of [1,2,3])await after(rows,all,{now:now+j});
+  assert.deepEqual(rows.slice(1).map(r=>r.asOf),['2026-12-18','2026-12-17']);
+  assert.match(requests[2].state,/2026년\s*12월\s*17일/);
+  assert.equal(rows[2].at,now+2);
+  const s=state(rows,env,now+3);
+  assert.equal(s.일치,2);assert.equal(s.사후건,2);assert.equal(s.이번수,3);assert.equal(s.순입력,-1500);
+});
+
 test('신규 정답, 과거 통계, 새 경로를 섞지 않고 대조하며 한 판에 한 번만 센다',async t=>{
   const spy=t.mock.method(연결,'tryDecideChoice',good);
   const all=[검토완료(card(1100)),검토완료(보완카드(1101))],rows=[];
@@ -479,7 +503,7 @@ test('과거분을 30건에 보태도 신규 10건과 실제 절감 근거가 �
   const data=structuredClone(rows);
   for(const [j,r] of data.entries()){
     if(j%10<3)continue;
-    r.사후=true;r.tail=0;r.items[0].legacy=true;r.items[0].tail=false;
+    r.사후=true;r.asOf='2026-12-18';r.tail=0;r.items[0].legacy=true;r.items[0].tail=false;
   }
   let s=state(data);assert.equal(s.일치,30);assert.equal(s.현장일치,9);assert.equal(s.상태,'비교');
   data[3].items[0].legacy=false;
