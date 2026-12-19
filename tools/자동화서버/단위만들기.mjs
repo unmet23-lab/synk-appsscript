@@ -28,7 +28,7 @@ export const 쓰기자리 = {
   'origin-chief': ['work', 'exports/patches'],
   'origin-build': ['work', 'exports/patches'],
   'path-refresh': ['work', 'data/path-refresh', 'exports/patches'],
-  'mail-sweep': ['exports/mail-sweep'],
+  'mail-sweep': ['exports/mail-sweep', 'data/ledger-spool-mail'],
   'nightly-qa': ['repo', 'exports/qa', 'exports/telemetry'],
   // SNS 댓글 자동 소통은 state/sns-comment-auto(state/는 늘 열려 있다), 리포(c.sync()), 익명 이름 후보 내보내기(exports/name-queue)를 쓴다(GC12)
   'sns-comment-auto': ['repo', 'exports/name-queue'],
@@ -36,7 +36,7 @@ export const 쓰기자리 = {
   'origin-autonomy': ['repo', 'data/autonomy', 'exports/autonomy'],
   'frontier-radar': ['repo', 'data/frontier', 'exports/frontier'],
   // 드레인은 자격을 들고 앱 묶음 도구만 돌린다 — 공용 리포를 맞추지도 쓰지도 않는다(GA2)
-  'ledger-drain': ['data/ledger-spool', 'data/ledger-spool-agent'],
+  'ledger-drain': ['data/ledger-spool', 'data/ledger-spool-agent', 'data/ledger-spool-mail'],
   'sovereign-refresh': ['sovereign'],
   health: ['exports/telemetry'],
 };
@@ -51,9 +51,13 @@ export const 서로막기 = {
 const 비밀환경 = 'OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN SYNK_ALLOW_PAID_API';
 
 export function 서비스글(u) {
-  const spool = ['tip-judge', 'ledger-drain'].includes(u.id);
+  const spool = ['tip-judge', 'mail-sweep', 'ledger-drain'].includes(u.id);
   const refresh = u.id === 'sovereign-refresh';
-  const rw = [`${R}/state`, ...쓰기자리[u.id].map((x) => `${R}/${x}`)];
+  const all = [`${R}/state`, ...쓰기자리[u.id].map((x) => `${R}/${x}`)];
+  // 메일 스풀 칸은 서버준비.sh의 tmpfiles가 만든다. 단위를 먼저 실어도 없는 칸 때문에 226/NAMESPACE로 멈추지 않게 '-' 선택 쓰기로 연다.
+  const optional = all.filter(dir => dir === `${R}/data/ledger-spool-mail`);
+  const rw = all.filter(dir => !optional.includes(dir));
+  const blocked = ['agent', 'mail'].map(name => `${R}/data/ledger-spool-${name}`).filter(dir => !all.includes(dir));
   return [
     `# ${u.title}. KST ${u.kst}. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).`,
     '[Unit]',
@@ -69,6 +73,7 @@ export function 서비스글(u) {
     `User=${u.user}`,
     `Group=${u.user}`,
     spool ? 'SupplementaryGroups=synk-auto-shared synk-auto-spool' : 'SupplementaryGroups=synk-auto-shared',
+    ...(u.id === 'mail-sweep' ? [`Environment=SYNK_TIER4_SPOOL_DIR=${R}/data/ledger-spool-mail`] : []),
     ...(refresh ? ['Environment=SYNK_CORTEX_NATIVE=require'] : []),
     `WorkingDirectory=${R}`,
     'Environment=TZ=Asia/Seoul',
@@ -108,9 +113,10 @@ export function 서비스글(u) {
     'LockPersonality=yes',
     'CapabilityBoundingSet=',
     `ReadWritePaths=${rw.join(' ')}`,
-    `${u.id === 'ledger-drain' ? 'ReadWritePaths' : 'InaccessiblePaths'}=-${R}/data/ledger-spool-ops -${R}/data/ledger-spool-argon`,
+    ...(optional.length ? [`ReadWritePaths=-${optional.join(' -')}`] : []),
+    `${u.id === 'ledger-drain' ? 'ReadWritePaths' : 'InaccessiblePaths'}=-${R}/data/ledger-spool-ops -${R}/data/ledger-spool-argon -${R}/data/ledger-spool-collect`,
     ...(refresh ? [] : [`ReadWritePaths=-/var/lib/${u.user}`]),
-    ...(spool ? [] : [`InaccessiblePaths=-${R}/data/ledger-spool-agent`]),
+    ...(blocked.length ? [`InaccessiblePaths=-${blocked.join(' -')}`] : []),
     'InaccessiblePaths=-/etc/synk-auto/secrets',
     // GA2: Claude가 도는 사용자는 메일 요약과 메일 상태를 운영체제 수준에서 볼 수 없다.
     ...(u.user === AGENT ? [`InaccessiblePaths=${R}/exports/mail-sweep ${R}/state/mail`] : []),

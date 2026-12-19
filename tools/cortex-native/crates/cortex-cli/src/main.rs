@@ -21,7 +21,7 @@ fn main() {
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths retired-paths-scan"
         );
-        println!("ledger-drain-v2 doc-graph-scan repo-inventory");
+        println!("ledger-drain-v2 doc-graph-scan doc-graph-scan-auto repo-inventory marketing-scan");
         return;
     }
     if args == ["--version"] {
@@ -107,7 +107,7 @@ fn main() {
     let stdout = io::stdout().lock();
     // An inventory is a single multi-MiB line. Batch the small writes from
     // serde_json instead of filling the stdout line buffer once per KiB.
-    let sent = if args[0] == "repo-inventory" {
+    let sent = if matches!(args[0].as_str(), "repo-inventory" | "doc-graph-scan" | "marketing-scan") {
         write_frame(io::BufWriter::with_capacity(256 << 10, stdout), &frame)
     } else {
         write_frame(stdout, &frame)

@@ -29,7 +29,7 @@ async function ledgerDrain(c) {
   let segments = 0;
   try {
     링크없는폴더(c.p.data, primarySpool);
-    for (const producer of ['agent', 'ops', 'argon']) {
+    for (const producer of ['agent', 'ops', 'argon', 'mail', 'collect']) {
       const box = path.join(c.p.data, 'ledger-spool-' + producer);
       // 원래 칸이 사라져도 앞 회차에 인수한 파일은 다시 살핀다.
       const inbox = takeSegments(c.p.data, box, primarySpool, producer + '-inbox');

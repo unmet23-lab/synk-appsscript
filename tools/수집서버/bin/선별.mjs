@@ -4,6 +4,7 @@
 // 끝 코드: 0 정상, 1 예상 못 한 오류, 2 쓰는 법이 틀림(인자를 받지 않는다), 3 설정 파일을 읽지 못함.
 import { 설정읽기 } from '../lib/바탕.mjs';
 import 운영 from '../../lib/판단운영.js';
+import { shareSegmentsAt } from '../../lib/원장스풀공유.mjs';
 import { 월배정확인 } from '../../판단예산발급.mjs';
 import { 선별돌리기 } from '../lib/선별.mjs';
 
@@ -30,4 +31,13 @@ try {
 } catch (e) {
   console.error(e?.stack || String(e));
   process.exitCode = 1;
+} finally {
+  const dir = process.env.SYNK_TIER4_SPOOL_DIR;
+  if (dir) {
+    try {
+      const { default: 포집 } = await import('../../lib/고유학습포집.js');
+      await 포집.flushLearningCaptures();
+      shareSegmentsAt(dir);
+    } catch { /* 공유 실패가 선별 결과를 바꾸지 않는다. */ }
+  }
 }

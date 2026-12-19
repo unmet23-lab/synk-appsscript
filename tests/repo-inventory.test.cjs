@@ -307,3 +307,62 @@ test('문서상태와 시스템건강이 각각 전체 목록과 추적 목록�
   process.env.SYNK_CORTEX_NATIVE = 'off';
   assert.deepEqual(query({ root, all: true }), docs);
 });
+
+test('문서 자동 목록은 루트 JS와 docs 문서만 열고 제외 규칙과 UTF-16 순서를 지킨다', (t) => {
+  const { root, dir, git, write } = fixture(t);
+  const scan = (env) => bridge.docGraphScan({ root, autoInventory: true, ...pin, env });
+  for (const file of ['docs/추적.txt', 'docs/gone.md', 'root.JS', 'tools/file.js']) write(file);
+  git('add', '-A');
+  fs.unlinkSync(path.join(root, 'docs/gone.md'));
+  // If the scoped walk descends into tools, its unsupported rule forces a fallback.
+  write('tools/.gitignore', 'with\\ space\n');
+  const global = path.join(dir, 'global.ignore');
+  fs.writeFileSync(global, 'global.md\n');
+  git('config', 'core.excludesfile', global);
+  write('.git/info/exclude', 'local.md\n');
+  write('.gitignore', '*.txt\nignore.js\n');
+  write('docs/.gitignore', '!show.txt\n');
+  write('docs/deep/.gitignore', 'omit.md\n');
+  for (const f of ['docs/😀.MD', 'docs/ｱ.md', 'docs/omit.txt', 'docs/show.txt', 'docs/global.md',
+    'docs/first.html', 'docs/local.md', 'docs/deep/omit.md', 'docs/deep/ok.HTML', 'docs/pixelart_draft/x.md',
+    'docs/_구본/old.md', 'docs/_archive/a.md', 'docs/worktrees/b.md', '세션보드_아카이브.js',
+    'root.md', 'root.cjs', 'other.js', 'ignore.js', 'config.json', 'other/doc.md']) write(f);
+  const result = scan(env);
+  assert.equal(result.engine, 'rust');
+  const tracked = ['docs/추적.txt', 'root.JS'];
+  const names = [...tracked, 'docs/😀.MD', 'docs/ｱ.md', 'docs/show.txt', 'docs/first.html', 'docs/deep/ok.HTML', 'other.js'].sort();
+  assert.deepEqual(result.docs.map(d => [d.rel, d.tracked]), names.map(f => [f, tracked.includes(f)]));
+  assert.deepEqual(result.scanErrors, [{ file: 'docs/gone.md', kind: 'read-unavailable' }]);
+  const { build } = require('../tools/doc-graph.js');
+  const graph = (mode) => {
+    const g = build({ root, env: { ...env, SYNK_CORTEX_NATIVE: mode }, ...pin });
+    return JSON.stringify({ ...g, docs: [...g.docs.values()].map(({ text, ...doc }) => doc),
+      derivedOf: [...g.derivedOf], canons: g.canons.map(({ text, ...doc }) => doc) });
+  };
+  const baseline = graph('off');
+  const calls = t.mock.method(bridge, 'docGraphScan');
+  const listing = t.mock.method(bridge, 'repoInventory');
+  assert.equal(graph('require'), baseline);
+  assert.equal(calls.mock.callCount(), 1);
+  assert.equal(calls.mock.calls[0].arguments[0].autoInventory, true);
+  assert.equal(calls.mock.calls[0].result.engine, 'rust');
+  assert.equal(listing.mock.callCount(), 0);
+  write('docs/deep/.gitignore', 'with\\ space\n');
+  assert.equal(scan(auto), null);
+  assert.throws(() => scan(env), { code: 'CORTEX_INVENTORY_FALLBACK_GIT' });
+});
+
+test('자동 목록의 skip-worktree와 희소 체크아웃은 명시 목록으로 넘긴다', (t) => {
+  const { root, git, write } = fixture(t);
+  write('docs/source.md');
+  git('add', '-A');
+  const scan = (env) => bridge.docGraphScan({ root, autoInventory: true, ...pin, env });
+  git('update-index', '--skip-worktree', 'docs/source.md');
+  assert.equal(scan(auto), null);
+  assert.throws(() => scan(env), { code: 'CORTEX_INVENTORY_FALLBACK_GIT' });
+  parity(root);
+  git('update-index', '--no-skip-worktree', 'docs/source.md');
+  git('config', 'core.sparseCheckout', 'true');
+  assert.equal(scan(auto), null);
+  assert.throws(() => scan(env), { code: 'CORTEX_INVENTORY_FALLBACK_GIT' });
+});

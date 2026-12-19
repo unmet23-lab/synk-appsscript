@@ -11,7 +11,8 @@ ConditionFileIsExecutable=/opt/synk-auto/bin/node
 Type=oneshot
 User=synk-auto-mail
 Group=synk-auto-mail
-SupplementaryGroups=synk-auto-shared
+SupplementaryGroups=synk-auto-shared synk-auto-spool
+Environment=SYNK_TIER4_SPOOL_DIR=/srv/synk-auto/data/ledger-spool-mail
 WorkingDirectory=/srv/synk-auto
 Environment=TZ=Asia/Seoul
 Environment=LANG=C.UTF-8
@@ -49,7 +50,8 @@ RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/exports/mail-sweep
-InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon
+ReadWritePaths=-/srv/synk-auto/data/ledger-spool-mail
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon -/srv/synk-auto/data/ledger-spool-collect
 ReadWritePaths=-/var/lib/synk-auto-mail
 InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent
 InaccessiblePaths=-/etc/synk-auto/secrets

@@ -30,7 +30,7 @@ test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무�
   const 기대 = {
     'origin-autonomy': ['*-*-* 06,18:00:00 Asia/Seoul', 24, ['repo', 'data/autonomy', 'exports/autonomy']],
     'frontier-radar': ['*-*-* 06:15:00 Asia/Seoul', 36, ['repo', 'data/frontier', 'exports/frontier']],
-    'ledger-drain': ['*:50:00 Asia/Seoul', 4, ['data/ledger-spool', 'data/ledger-spool-agent']],
+    'ledger-drain': ['*:50:00 Asia/Seoul', 4, ['data/ledger-spool', 'data/ledger-spool-agent', 'data/ledger-spool-mail']],
   };
   // GA1: 셋은 서로의 data 칸을 읽지 못한다
   const 막음 = {
@@ -52,8 +52,11 @@ test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무�
     // 트랙 3(12-12): 드레인만 자기 자격 한 파일(tier4-drain.json)을 싣는다 — 다른 둘은 자격이 없다
     if (id === 'ledger-drain') assert.deepEqual([...s.matchAll(/^LoadCredential=(.+)$/gm)].map((m) => m[1]), ['tier4-drain.json:/etc/synk-auto/secrets/tier4-drain.json']);
     else assert.doesNotMatch(s, /^LoadCredential=/m, '자격 파일을 싣지 않는다');
-    assert.match(s, new RegExp(`^ReadWritePaths=/srv/synk-auto/state ${기대[id][2].map((x) => `/srv/synk-auto/${x}`).join(' ')}$`, 'm'));
-    assert.doesNotMatch(s, /mail/);
+    // CA2: 메일 스풀 칸은 필수 쓰기 줄에서 빼고 '-' 선택 쓰기 줄로 연다
+    const 필수 = 기대[id][2].filter((x) => x !== 'data/ledger-spool-mail');
+    assert.match(s, new RegExp(`^ReadWritePaths=/srv/synk-auto/state ${필수.map((x) => `/srv/synk-auto/${x}`).join(' ')}$`, 'm'));
+    assert.equal(/^ReadWritePaths=-\/srv\/synk-auto\/data\/ledger-spool-mail$/m.test(s), 기대[id][2].includes('data/ledger-spool-mail'), id);
+    assert.doesNotMatch(s.replaceAll('/srv/synk-auto/data/ledger-spool-mail', ''), /mail/);
     assert.ok(s.includes(`\n${막음[id]}\n`), `${id} 서로 막기`);
     assert.match(tm, new RegExp(`^OnCalendar=${기대[id][0].replace(/[*]/g, '\\*')}$`, 'm'));
     assert.ok(!s.includes('\r') && !tm.includes('\r'), 'LF');
@@ -61,13 +64,14 @@ test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무�
   // GA2: 드레인 서비스는 쓰기 가능한 공용 리포를 열지 않는다
   const drain = files['synk-auto-ledger-drain.service'];
   assert.equal(drain.match(/^ReadWritePaths=\/srv.*$/m)[0], 'ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/data/ledger-spool /srv/synk-auto/data/ledger-spool-agent');
+  assert.match(drain, /^ReadWritePaths=-\/srv\/synk-auto\/data\/ledger-spool-mail$/m);
   assert.doesNotMatch(drain, /\/srv\/synk-auto\/repo/);
-  // 다른 단위에는 두 생산자 칸을 막는 줄만 허용한다.
-  const blocked = 'InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon';
+  // 외부 생산자 칸은 드레인 외 모든 단위에서 가린다.
+  const blocked = 'InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon -/srv/synk-auto/data/ledger-spool-collect';
   for (const u of 목록.units.filter((x) => !NEW.includes(x.id))) {
     const service = files[`${u.unit}.service`];
     assert.ok(service.includes('\n' + blocked + '\n'), u.id);
-    assert.doesNotMatch(service.replace(blocked, ''), /data\/(autonomy|frontier|ledger-spool(?!-agent))/, u.id);
+    assert.doesNotMatch(service.replace(blocked, ''), /data\/(autonomy|frontier|ledger-spool(?!-agent|-mail))/, u.id);
   }
 });
 

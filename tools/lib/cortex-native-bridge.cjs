@@ -521,11 +521,13 @@ function repoInventory(root, { includeUntracked = true, env, timeoutMs = 60_000,
   return result;
 }
 
-// doc-graph build(): JS keeps file selection, Rust reads and classifies.
-// null means the JS path must run (mode off, or auto with a binary lacking the command).
-function docGraphScan({ root, files, env, timeoutMs = 120_000, pinsPath, binDir }) {
+// An explicit list always wins, including an empty one. Never send an
+// omitted list to a binary that only knows the original protocol.
+function docGraphScan({ root, files, autoInventory = false, env, timeoutMs = 120_000, pinsPath, binDir }) {
+  const auto = autoInventory && files == null;
   const frame = runNativeCommandSync({
-    cmd: 'doc-graph-scan', checkCommand: true, payload: { root, files },
+    cmd: 'doc-graph-scan', checkCommand: true,
+    payload: auto ? { root, autoInventory: true } : { root, files },
     workspaceRoot: root, env, timeoutMs, pinsPath, binDir, jsFallback: () => null,
   });
   if (frame.meta.engine === 'js') return null;
@@ -536,6 +538,68 @@ function docGraphScan({ root, files, env, timeoutMs = 120_000, pinsPath, binDir 
       !Number.isSafeInteger(result.candidateDocuments) || typeof result.mapGaps?.noMap !== 'boolean' ||
       !Array.isArray(result.mapGaps.missing)) {
     throw Error('INVALID_SCAN_RESULT');
+  }
+  return result;
+}
+
+function marketingScan({ root, mode, env, timeoutMs = 120_000, pinsPath, binDir }) {
+  const posts = mode === 'post-perf-index';
+  if (!posts && mode !== 'defect-ledger') {
+    const code = 'CORTEX_NATIVE_REQUEST_INVALID';
+    throw Object.assign(new Error(code), { code });
+  }
+  const workspaceRoot = path.resolve(root);
+  const frame = runNativeCommandSync({
+    cmd: 'marketing-scan', checkCommand: true, workspaceRoot, payload: { root: workspaceRoot, mode },
+    env, timeoutMs, pinsPath, binDir, jsFallback: () => null,
+  });
+  if (frame.meta.engine === 'js') return null;
+  const result = nativeResult(frame);
+  try {
+    return decodeMarketingRows(frame.ok ? result : null, posts);
+  } catch (error) {
+    if (parseNativeMode(env) === 'require') throw error;
+    return null;
+  }
+}
+
+function decodeMarketingRows(result, posts) {
+  const invalid = () => { throw Error('INVALID_SCAN_RESULT'); };
+  if (!Array.isArray(result?.folders)) invalid();
+  const fields = posts ? ['prep', 'result'] : ['prep', 'finals', 'single', 'checks', 'legacy', 'blind', 'alternate'];
+  const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  for (const row of result.folders) {
+    if (typeof row?.rel !== 'string' || path.isAbsolute(row.rel) || path.normalize(row.rel) !== row.rel ||
+        (process.platform === 'win32' && row.rel.includes(':')) ||
+        row.rel.split(path.sep).some((p) => !p || p === '.' || p === '..') ||
+        fields.some((k) => !Object.hasOwn(row, k))) invalid();
+    if (posts) {
+      if (row.rel.includes(path.sep) || typeof row.hasPlan !== 'boolean' || typeof row.firstLine !== 'string' ||
+          !Array.isArray(row.urls) || !row.urls.every((pair) => Array.isArray(pair) &&
+            typeof pair[0] === 'string' && [1, 1.5, 2].includes(pair[1]))) invalid();
+    } else if (typeof row.hasCuts !== 'boolean' || !row.legacy || typeof row.legacy !== 'object' ||
+        Array.isArray(row.legacy) || ![row.finals, row.checks].every(v => v === null || Array.isArray(v))) invalid();
+    // JSON.parse preserves lone UTF-16 surrogates. Only retry the inputs
+    // serde_json could not represent, without re-reading any file.
+    for (const [field, raw] of Object.entries(row.retry || {})) {
+      if (!fields.includes(field)) invalid();
+      if (field === 'finals' || field === 'checks') {
+        const rows = row[field];
+        if (!Array.isArray(raw) || !Array.isArray(rows)) invalid();
+        for (const [index, line] of raw) {
+          if (!Number.isSafeInteger(index) || index < 0 || index >= rows.length || typeof line !== 'string') invalid();
+          rows[index] = parse(line);
+        }
+        row[field] = rows.filter(Boolean);
+      } else {
+        if (typeof raw !== 'string') invalid();
+        const value = parse(raw);
+        row[field] = field === 'legacy'
+          ? Object.fromEntries(Object.entries(value || {}).filter(([k]) => Object.hasOwn(row.legacy, k)))
+          : value;
+      }
+    }
+    delete row.retry;
   }
   return result;
 }
@@ -571,7 +635,9 @@ function executeSync({
     return fallbackFrame(output, reason);
   }
   if (mode === 'off') return useJs('mode_off');
-  const v = verifyForCommand(pinsPath, binDir, checkCommand && cmd);
+  const capability = cmd === 'doc-graph-scan' && payload.autoInventory && payload.files == null
+    ? 'doc-graph-scan-auto' : cmd;
+  const v = verifyForCommand(pinsPath, binDir, checkCommand && capability);
   if (!v.available) {
     if (mode === 'require') {
       const code = 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE';
@@ -608,7 +674,8 @@ function executeSync({
   // needing JS semantics, never a rejected path or an oversized file.
   if (mode === 'auto' && (
     (cmd === 'stale-scan' && response.error === 'CORTEX_STALE_UNSUPPORTED_REGEX') ||
-    (cmd === 'repo-inventory' && response.error === 'CORTEX_INVENTORY_FALLBACK_GIT')
+    ((cmd === 'repo-inventory' || (cmd === 'doc-graph-scan' && payload.autoInventory)) &&
+      response.error === 'CORTEX_INVENTORY_FALLBACK_GIT')
   )) {
     return useJs(response.error);
   }
@@ -756,7 +823,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
-  staleScan, retiredPathsScan, docGraphScan, repoInventory,
+  staleScan, retiredPathsScan, docGraphScan, repoInventory, marketingScan,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,

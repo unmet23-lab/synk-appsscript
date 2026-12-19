@@ -709,6 +709,13 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
     assert.match(svc, new RegExp(`^User=${u.user}$`, 'm'));
     const groups = ['post-perf', 'contest-elig'].includes(u.id) ? 'synk-ops-shared synk-auto-spool' : 'synk-ops-shared';
     assert.deepEqual(svc.match(/^SupplementaryGroups=.*$/gm), ['SupplementaryGroups=' + groups]);
+    if (['post-perf', 'contest-elig'].includes(u.id)) {
+      const hidden = svc.split('\n').filter(line => line.startsWith('InaccessiblePaths='))
+        .flatMap(line => line.slice('InaccessiblePaths='.length).split(' '));
+      for (const other of ['agent', 'mail', 'collect', u.id === 'post-perf' ? 'argon' : 'ops']) {
+        assert.ok(hidden.includes('-/srv/synk-auto/data/ledger-spool-' + other), u.id + ' 격리 ' + other);
+      }
+    }
     assert.match(svc, /^ConditionPathExists=!\/etc\/synk-ops\/off$/m);
     assert.match(svc, /^ConditionPathExists=!\/etc\/synk-ops\/off\.install$/m);
     for (const k of ['Slice=synk-ops.slice', 'NoNewPrivileges=yes', 'PrivateTmp=yes', 'ProtectSystem=strict', 'CapabilityBoundingSet=']) assert.match(svc, new RegExp(`^${k.replace('.', '\\.')}$`, 'm'), `${u.id} ${k}`);

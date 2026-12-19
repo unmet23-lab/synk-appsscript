@@ -365,10 +365,11 @@ test('2차 GB3: 켜진 서버에 새로 깔린(일시정지를 풀어 되살아�
 
 // ---------- 전용 사용자와 스풀 이관 ----------
 
-test('전용 사용자와 스풀 이관은 링크를 따르지 않고 두 계정에만 쓰기를 연다', () => {
+test('전용 사용자와 스풀 이관은 링크를 따르지 않고 생산자와 드레인이 공유한다', () => {
   const script = 읽(path.join(AUTO, '서버준비.sh'));
   for (const dir of ['', '/deferred', '/quarantine']) {
     assert.ok(script.includes('d $ROOT/data/ledger-spool-agent' + dir + ' 2770 $AGENT $SPOOL_GROUP -'));
+    assert.ok(script.includes('d $ROOT/data/ledger-spool-mail' + dir + ' 2770 $MAIL $SPOOL_GROUP -'));
   }
   assert.match(script, /groupadd --system "\$SPOOL_GROUP"/);
   assert.match(script, /d \$ROOT\/sovereign 0755 \$SOVEREIGN_USER root -/);

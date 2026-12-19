@@ -44,9 +44,9 @@ function cli(args, env = {}) {
   return r.stdout.trim();
 }
 
-test('세 생산자가 같은 이름을 써도 각자 인수하며 링크와 미공유 파일은 드레인에 세지 않는다', async t => {
+test('다섯 생산자가 같은 이름을 써도 각자 인수하며 링크와 미공유 파일은 드레인에 세지 않는다', async t => {
   const data = temp(t), primary = path.join(data, 'ledger-spool');
-  const producers = ['agent', 'ops', 'argon'];
+  const producers = ['agent', 'ops', 'argon', 'mail', 'collect'];
   const boxes = producers.map(k => path.join(data, 'ledger-spool-' + k));
   const inboxes = producers.map(k => path.join(primary, k + '-inbox'));
   const file = 'seg-1700000000000-1.jsonl';
@@ -87,14 +87,14 @@ test('세 생산자가 같은 이름을 써도 각자 인수하며 링크와 미
     });
     const r = await ledgerDrain(ctx);
     assert.deepEqual(calls, inboxes);
-    assert.deepEqual([r.detail.segments, r.detail.drained], [6, 6]);
+    assert.deepEqual([r.detail.segments, r.detail.drained], [10, 10]);
     for (const [i, inbox] of inboxes.entries()) {
       assert.equal(read(path.join(inbox, file)), producers[i]);
       assert.equal(read(path.join(inbox, 'quarantine', file)), 'quarantine');
       assert.deepEqual(fs.readdirSync(inbox).sort(), ['deferred', 'quarantine', file]);
       assert.equal(read(path.join(boxes[i], 'seg-private.jsonl')), 'not shared');
     }
-    fs.renameSync(boxes[1], boxes[1] + '-old');
+    for (const i of [1, 3, 4]) fs.renameSync(boxes[i], boxes[i] + '-old');
     calls.length = 0;
     await ledgerDrain(ctx);
     assert.deepEqual(calls, inboxes);
@@ -259,7 +259,7 @@ test('EXDEV 동기화 실패는 원본을 남기고 임시 파일을 회수한�
   assert.deepEqual(fs.readdirSync(inbox), []);
 });
 
-test('자동화 유닛의 선택 경로, 그룹과 쓰기 권한은 생산자 두 곳과 드레인에 한정된다', () => {
+test('외부 생산자 스풀은 드레인만 모두 열며 서버자동화는 자기 칸만 쓴다', () => {
   for (const service of ['자동화서버', '서버자동화']) {
     const dir = path.join(repo, 'tools', service);
     cli([path.join(dir, '단위만들기.mjs'), '--검사']);
@@ -268,7 +268,13 @@ test('자동화 유닛의 선택 경로, 그룹과 쓰기 권한은 생산자 �
       const base = '/srv/synk-auto/data/ledger-spool-';
       if (service === '자동화서버') {
         const directive = file === 'synk-auto-ledger-drain.service' ? 'ReadWritePaths' : 'InaccessiblePaths';
-        assert.ok(unit.includes(directive + '=-' + base + 'ops -' + base + 'argon\n'), file);
+        assert.ok(unit.includes(directive + '=-' + base + 'ops -' + base + 'argon -' + base + 'collect\n'), file);
+        // CA2: 메일 스풀 칸은 메일 훑기 · 드레인만 '-' 선택 쓰기로 열고(필수 쓰기 줄에는 없다) 나머지 15개 단위는 '-' 차단한다.
+        const mailWriter = ['synk-auto-mail-sweep.service', 'synk-auto-ledger-drain.service'].includes(file);
+        const required = unit.split('\n').filter(s => s.startsWith('ReadWritePaths=/'));
+        assert.ok(required.every(s => !s.includes(base + 'mail')), file);
+        assert.equal(unit.includes('\nReadWritePaths=-' + base + 'mail\n'), mailWriter, file);
+        assert.equal(/^InaccessiblePaths=.*-\/srv\/synk-auto\/data\/ledger-spool-mail( |$)/m.test(unit), !mailWriter, file);
       } else {
         const key = { 'synk-ops-post-perf.service': 'ops', 'synk-ops-contest-elig.service': 'argon' }[file];
         assert.equal(unit.includes('synk-auto-spool'), Boolean(key), file);
@@ -284,6 +290,8 @@ test('자동화 유닛의 선택 경로, 그룹과 쓰기 권한은 생산자 �
     }
   }
   assert.match(read(path.join(repo, 'tools/서버자동화/서버준비.sh')), /getent group synk-auto-spool .*groupadd --system synk-auto-spool/);
+  // A1: synk-collect-screen.service의 SupplementaryGroups가 새 수집 호스트에서 216/GROUP으로 멈추지 않게 그룹을 먼저 만든다.
+  assert.match(read(path.join(repo, 'tools/수집서버/서버준비.sh')), /getent group synk-auto-spool .*groupadd --system synk-auto-spool/);
 });
 
 test('공유 폴더의 상위 볼륨 링크는 허용하고 데이터 폴더 안의 링크는 거절한다', t => {
@@ -305,14 +313,18 @@ test('공유 폴더의 상위 볼륨 링크는 허용하고 데이터 폴더 안
 function checkMigration(t, id, user, home) {
   const src = read(path.join(repo, 'tools/자동화서버/서버준비.sh'));
   const ops = read(path.join(repo, 'tools/서버자동화/서버준비.sh'));
-  const start = src.indexOf('if id -u ' + user);
+  // CA3: 자동화 서버가 먼저 설치된 호스트에서는 수집 서버 준비가 자기 스풀 칸을 대칭으로 보충한다.
+  const collect = id === 'collect' ? read(path.join(repo, 'tools/수집서버/서버준비.sh')) : '';
+  if (id === 'collect') assert.ok(collect.includes('if [ -d /srv/synk-auto/data ] && [ ! -L /srv/synk-auto/data ]; then'));
+  const start = src.indexOf(id === 'mail' ? 'ensure_dirs()' : 'if id -u ' + user);
   assert.ok(start > 0);
-  const block = src.slice(start, src.indexOf('\n  fi', start));
+  const block = src.slice(start, src.indexOf('\nEOF', start));
   assert.ok(ops.includes('if [ -d /srv/synk-auto/data ] && [ ! -L /srv/synk-auto/data ]; then'));
   for (const sub of ['', '/deferred', '/quarantine']) {
-    const dir = '/data/ledger-spool-' + id + sub + ' 2770 ' + user;
+    const dir = '/data/ledger-spool-' + id + sub + ' 2770 ' + (id === 'mail' ? '$MAIL' : user);
     assert.ok(block.includes('d $ROOT' + dir + ' $SPOOL_GROUP -'));
-    assert.ok(ops.includes('d /srv/synk-auto' + dir + ' synk-auto-spool -'));
+    if (['ops', 'argon'].includes(id)) assert.ok(ops.includes('d /srv/synk-auto' + dir + ' synk-auto-spool -'));
+    if (id === 'collect') assert.ok(collect.includes('\nd /srv/synk-auto' + dir + ' synk-auto-spool -\n'), dir);
   }
   const migrate = 'migrate_' + id + '_spool';
   assert.ok(src.includes('\n  ' + migrate + '\n') && src.includes(home));
@@ -328,9 +340,10 @@ function checkMigration(t, id, user, home) {
   fs.symlinkSync(other, path.join(old, 'seg-link.jsonl'));
   const functions = src.slice(src.indexOf('migrate_agent_spool()'), src.indexOf('# 폴더는 tmpfiles')).replace(home, '"$ROOT/home"');
   const r = spawnSync('bash', ['-c', [
-    'set -eu', 'ROOT=$1', 'AGENT=agent', 'SPOOL_GROUP=synk-auto-spool',
+    'set -eu', 'ROOT=$1', 'AGENT=agent', 'MAIL=synk-auto-mail', 'SPOOL_GROUP=synk-auto-spool',
     'runuser() { test "$2:$4" = ' + user + ':synk-auto-spool; shift 5; "$@"; }',
-    functions, 'id() { return 1; }', migrate, 'test ! -e "$ROOT/data/ledger-spool-' + id + '/seg-1.jsonl"',
+    functions,
+    ...(id === 'mail' ? [] : ['id() { return 1; }', migrate, 'test ! -e "$ROOT/data/ledger-spool-' + id + '/seg-1.jsonl"']),
     'id() { test "$2" = ' + user + '; }', migrate, migrate, 'test "$AGENT" = agent',
   ].join('\n'), 'test', root], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -343,7 +356,8 @@ function checkMigration(t, id, user, home) {
   assert.equal(fs.readdirSync(box).filter(x => /^seg-(hard|link)/.test(x)).length, 0);
 }
 
-for (const [id, user, home] of [['ops', 'synk-ops', '/var/lib/synk-ops'], ['argon', 'synk-argon-ultra', '/home/synk-argon-ultra']]) {
+for (const [id, user, home] of [['ops', 'synk-ops', '/var/lib/synk-ops'], ['argon', 'synk-argon-ultra', '/home/synk-argon-ultra'],
+  ['mail', 'synk-auto-mail', '"/var/lib/$MAIL"'], ['collect', 'synk-collect', '/var/lib/synk-collect']]) {
   test('기존 ' + id + ' 홈 이관은 계정이 있어야 하며 이름 충돌, 하드링크, 심볼릭 링크를 그대로 둔다',
     t => checkMigration(t, id, user, home));
 }

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { shareSegmentsAt } from '../../lib/원장스풀공유.mjs';
 import { 가리기, 원자JSON } from '../lib/공통.mjs';
 import { 민감가리기, 링크가리기, 알린묶음읽기, 대기읽기, 대기쓰기, 대기최대, 초안알린묶음읽기, 초안대기읽기, 초안대기쓰기, 초안건열쇠, 초안부모열쇠, 초안대기최대, 초안알린묶음최대 } from '../bin/메일훑기.mjs';
 import { 알리기 } from './shared.mjs';
@@ -211,7 +212,19 @@ async function 초안보내기(c, r, dir, now, 더적기) {
 }
 
 async function mailSweep(c) {
-  const r = await c.메일({ p: c.p, now: c.now() });
+  const boxDir = c.env?.SYNK_TIER4_SPOOL_DIR || process.env.SYNK_TIER4_SPOOL_DIR;
+  let r;
+  try {
+    r = await c.메일({ p: c.p, now: c.now() });
+  } finally {
+    if (boxDir) {
+      try {
+        const { default: 포집 } = await import('../../lib/고유학습포집.js');
+        await 포집.flushLearningCaptures();
+        shareSegmentsAt(boxDir);
+      } catch { /* 공유 실패가 메일 처리 결과를 바꾸지 않는다. */ }
+    }
+  }
   // 중요 문구 · 답장 초안 원문은 실행 기록으로 넘기지 않는다(CA4). 건수(detail.important · drafts)와 notified만 남긴다.
   const 반환 = ({ important: _imp, drafts: _drafts, ...나머지 }) => 나머지;
   if (r?.status === 'skipped' && r.code === 'NO_ACCOUNTS') return 반환(r);

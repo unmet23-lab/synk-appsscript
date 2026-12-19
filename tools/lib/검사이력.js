@@ -105,11 +105,11 @@ function 이작업본편(편, 시작, 뿌리 = REPO) {
 function json읽기(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); } catch { return null; } }
 
 // 만드는 길 — 흠은 길을 따라 생긴다(설계 「결론」). 브랜드 LAB이면 LAB, 컷표가 있으면 컷표영상, 그 밖은 그래픽.
-function 길of(편, 준비 = undefined) {
+function 길of(편, 준비 = undefined, 컷있음) {
   const prep = 준비 === undefined ? json읽기(path.join(편, '게시', '준비.json')) : 준비;
   const 브랜드 = String(prep?.브랜드 || '').trim();
   if (/^lab$/i.test(브랜드) || (!브랜드 && /^LAB[_-]/i.test(path.basename(편)))) return 'LAB';
-  if (있나(path.join(편, '컷표.json')) || 있나(path.join(편, '컷순서.json'))) return '컷표영상';
+  if (컷있음 ?? (있나(path.join(편, '컷표.json')) || 있나(path.join(편, '컷순서.json')))) return '컷표영상';
   return '그래픽';
 }
 

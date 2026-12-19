@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """Pick the Ultra login for one scheduled Argon run, then exec the official CLI; no LLM calls.
 
-The run user keeps two agy logins in separate 0700 HOMEs: 77yuhbs (default, the run tree itself) and
-unmet29 (2026-12-18 spare). `launch` keeps 77yuhbs unless its Gemini quota is under the rule - weekly
-or 5-hour remaining below 10%, or the usage check failing - and unmet29 is healthy, signed in as
-itself and has the same tool permissions with no paid fallback. `/usage` spends no model tokens.
+The run user keeps agy logins in separate 0700 HOMEs. Auto keeps 77yuhbs unless a Gemini
+window falls below 10% or the check fails. Eligible spares must match the login, tool
+permissions and requested model, with paid fallback off. Highest weekly remaining wins.
 
   agy-account.py launch UNIT -- /opt/synk-argon-77yuhbs/bin/agy ...   role service ExecStart
   agy-account.py status [--usage]                                     mode, logins, last choices
-  agy-account.py mode auto|77yuhbs|unmet29                            root
-  agy-account.py sync-settings                                        unmet29 gets 77yuhbs permissions
+  agy-account.py mode auto|ACCOUNT                                    root
+  agy-account.py sync-settings [--all|SPARE]                          defaults to unmet29
   agy-account.py login ACCOUNT [SSH_CONNECTION]                       root, from an ssh -tt session: sign-in
-                                                                      screen with the other HOME hidden
+                                                                      screen with other HOMEs hidden
 
 status and sync-settings only touch files the run user owns; started as root they rerun as that
 user, so root never follows a path the run user could swap for a link.
@@ -34,14 +33,15 @@ AGY = '/opt/synk-argon-77yuhbs/bin/agy'
 RUN_USER = 'synk-argon-ultra'
 DEFAULT = '77yuhbs'
 SPARE = 'unmet29'
-ACCOUNTS = {
-    DEFAULT: {'home': Path('/var/lib/synk-argon-77yuhbs'), 'email': '77yuhbs@gmail.com'},
-    SPARE: {'home': Path('/var/lib/synk-argon-' + SPARE), 'email': SPARE + '@gmail.com'},
-}
+SPARE_ORDER = (SPARE, 'unmet25', 'yuhobuilds', 'unmet23')
+ACCOUNT_HOMES = {name: Path('/var/lib/synk-argon-' + name) for name in (DEFAULT, *SPARE_ORDER)}
+ACCOUNTS = {name: {'home': home, 'email': name + '@gmail.com'} for name, home in ACCOUNT_HOMES.items()}
+# HOMEs that never rotate (not in ACCOUNTS / SPARE_ORDER / MODES) but must stay hidden during another account's login.
+EXTRA_HIDDEN_HOMES = {'77unmet': Path('/var/lib/synk-argon-77unmet')}
 RUN_STATUS = Path('/var/lib/synk-argon-77yuhbs/run-status')
 MODE_FILE = Path('/etc/synk-argon-77yuhbs/agy-account.json')
 MODE_OWNER_UID = 0
-MODES = ('auto', DEFAULT, SPARE)
+MODES = ('auto', *ACCOUNTS)
 # 2026-10-22 rule: move off 77yuhbs only when a Gemini window is under 10% or the check fails.
 # Every account shows the weekly window; the 5-hour one only on some plans (the old spare had none on 10-22).
 MIN_REMAINING = {'gemini-weekly': 0.10, 'gemini-5h': 0.10}
@@ -57,6 +57,22 @@ def now():
 
 def cli_dir(account):
     return ACCOUNTS[account]['home'] / '.gemini' / 'antigravity-cli'
+
+
+def valid_mode(mode):
+    return mode in MODES and (mode == 'auto' or mode in ACCOUNTS)
+
+
+def existing_spares():
+    for name in SPARE_ORDER:
+        if name not in ACCOUNTS:
+            continue
+        try:
+            home = ACCOUNTS[name]['home'].lstat()
+        except OSError:
+            continue
+        if stat.S_ISDIR(home.st_mode):
+            yield name
 
 
 def read_mode():
@@ -75,7 +91,7 @@ def read_mode():
     except (OSError, ValueError):
         return DEFAULT, 'MODE_FILE_INVALID'
     mode = value.get('mode') if isinstance(value, dict) else None
-    return (mode, None) if mode in MODES else (DEFAULT, 'MODE_FILE_INVALID')
+    return (mode, None) if valid_mode(mode) else (DEFAULT, 'MODE_FILE_INVALID')
 
 
 def signed_in(log):
@@ -157,16 +173,28 @@ def models(account):
     return {line.split('\t', 1)[0].strip() for line in done.stdout.splitlines() if line.strip()}
 
 
-def spare_settings_ok():
-    """unmet29 runs only with 77yuhbs's exact tool permissions and no paid fallback.
+def config_file(account, folder='antigravity-cli', filename='settings.json'):
+    home = ACCOUNTS[account]['home']
+    path = home / '.gemini' / folder / filename
+    if any(part.is_symlink() for part in (home, home / '.gemini', path.parent, path)):
+        raise ValueError('CONFIG_SYMLINK')
+    if path.exists() and not path.is_file():
+        raise ValueError('CONFIG_NOT_FILE')
+    return path
+
+
+def spare_settings_ok(account=SPARE):
+    """A spare runs only with 77yuhbs's exact tool permissions and no paid fallback.
 
     agy rewrites settings.json and drops `useG1Credits` while it holds the default false (seen 10-22),
     so a missing key counts as off; true or an API `modelProvider` does not.
     """
+    if account not in SPARE_ORDER or account not in ACCOUNTS:
+        return False
     try:
-        base = json.loads((cli_dir(DEFAULT) / 'settings.json').read_text(encoding='utf-8'))
-        spare = json.loads((cli_dir(SPARE) / 'settings.json').read_text(encoding='utf-8'))
-        config = ACCOUNTS[SPARE]['home'] / '.gemini' / 'config' / 'user_config.json'
+        base = json.loads(config_file(DEFAULT).read_text(encoding='utf-8'))
+        spare = json.loads(config_file(account).read_text(encoding='utf-8'))
+        config = config_file(account, 'config', 'user_config.json')
         credits = json.loads(config.read_text(encoding='utf-8') or '{}') if config.exists() else {}
     except (OSError, ValueError):
         return False
@@ -176,32 +204,65 @@ def spare_settings_ok():
             and isinstance(base.get('permissions'), dict) and base.get('permissions') == spare.get('permissions'))
 
 
+def check_spare(name, model, probes):
+    if not spare_settings_ok(name):
+        probes[name] = {'ok': False, 'healthy': False, 'error': 'SETTINGS_MISMATCH', 'issue': 'SETTINGS_MISMATCH'}
+        return 'SETTINGS_MISMATCH'
+    probes[name] = spare = probe(name)
+    if not spare['ok'] or spare.get('email') != ACCOUNTS[name]['email']:
+        spare['issue'] = 'NOT_READY'
+        return 'NOT_READY'
+    if model:
+        listed = models(name)
+        spare['model'] = bool(listed and model in listed)
+        if not spare['model']:
+            spare['issue'] = 'NO_MODEL'
+            return 'NO_MODEL'
+    return None
+
+
 def choose(mode, model=None):
-    """(account, reason, probes). Every doubt keeps the 77yuhbs default. `model` is the run's --model,
-    which unmet29 must list before it can take the run."""
+    """Return (account, reason, probes). A pinned spare still needs valid settings, login and model."""
     probes = {}
     if mode == DEFAULT:
         return DEFAULT, 'MODE_77YUHBS', probes
-    prefix = 'MODE' if mode == SPARE else 'AUTO'
-    if mode == 'auto':
-        probes[DEFAULT] = probe(DEFAULT)
-        if probes[DEFAULT]['healthy']:
-            return DEFAULT, 'AUTO_77YUHBS_OK', probes
-    if not spare_settings_ok():
-        return DEFAULT, prefix + '_UNMET29_SETTINGS_MISMATCH', probes
-    probes[SPARE] = spare = probe(SPARE)
-    if not spare['ok'] or spare.get('email') != ACCOUNTS[SPARE]['email']:
-        return DEFAULT, prefix + '_UNMET29_NOT_READY', probes
-    if model:
-        listed = models(SPARE)
-        spare['model'] = bool(listed and model in listed)
-        if not spare['model']:
-            return DEFAULT, prefix + '_UNMET29_NO_MODEL', probes
-    if mode == SPARE:
-        return SPARE, 'MODE_UNMET29', probes
-    if spare['healthy']:
-        return SPARE, 'AUTO_SWITCH_UNMET29', probes
-    return DEFAULT, 'AUTO_UNMET29_ALSO_LOW', probes
+    if not valid_mode(mode):
+        return DEFAULT, 'MODE_FILE_INVALID', probes
+    if mode != 'auto':
+        reason = 'MODE_' + mode.upper()
+        issue = check_spare(mode, model, probes)
+        if issue:
+            return DEFAULT, reason + '_' + issue, probes
+        return mode, reason, probes
+
+    probes[DEFAULT] = probe(DEFAULT)
+    if probes[DEFAULT]['healthy']:
+        return DEFAULT, 'AUTO_77YUHBS_OK', probes
+    candidates = list(existing_spares())
+    if not candidates:
+        # No spare HOME at all reads as the old two-account setup with an unusable spare.
+        return DEFAULT, 'AUTO_' + SPARE.upper() + '_SETTINGS_MISMATCH', probes
+    best = None
+    reasons = []
+    for name in candidates:
+        issue = check_spare(name, model, probes)
+        if issue or not probes[name]['healthy']:
+            if not issue:
+                probes[name]['issue'] = 'ALSO_LOW'
+            reasons.append(issue or 'ALSO_LOW')
+            continue
+        # Strict comparison preserves SPARE_ORDER on a tie.
+        if best is None or probes[name]['gemini-weekly'] > probes[best]['gemini-weekly']:
+            best = name
+    if best is not None:
+        return best, 'AUTO_SWITCH_' + best.upper(), probes
+    if len(candidates) == 1:
+        return DEFAULT, 'AUTO_' + candidates[0].upper() + '_' + reasons[0], probes
+    if set(reasons) == {'ALSO_LOW'}:
+        return DEFAULT, 'AUTO_ALL_SPARES_LOW', probes
+    if len(set(reasons)) == 1:
+        return DEFAULT, 'AUTO_ALL_SPARES_' + reasons[0], probes
+    return DEFAULT, 'AUTO_ALL_SPARES_UNAVAILABLE', probes
 
 
 def write_json(path, value, mode=0o600, owner=None):
@@ -237,7 +298,7 @@ def launch(argv):
     invocation = os.environ.get('INVOCATION_ID', '')
     decision = {'schemaVersion': 1, 'role': role, 'decidedAt': now(), 'mode': mode, 'account': account,
                 'reason': reason, 'probes': {name: {key: value for key, value in result.items()
-                                                    if key in ('ok', 'healthy', 'email', 'error', 'model', *MIN_REMAINING)}
+                                                    if key in ('ok', 'healthy', 'email', 'error', 'model', 'issue', *MIN_REMAINING)}
                                              for name, result in probes.items()},
                 'invocationId': invocation if re.fullmatch(r'[a-f0-9]{32}', invocation) else None}
     try:
@@ -267,7 +328,7 @@ def require_root():
 
 
 def permissions_sha(account):
-    value = json.loads((cli_dir(account) / 'settings.json').read_text(encoding='utf-8'))
+    value = json.loads(config_file(account).read_text(encoding='utf-8'))
     permissions = value.get('permissions') if isinstance(value, dict) else None
     if not isinstance(permissions, dict):
         return None
@@ -307,8 +368,8 @@ def status(argv):
 
 def set_mode(argv):
     require_root()
-    if len(argv) != 1 or argv[0] not in MODES:
-        print('agy-account: mode auto|77yuhbs|unmet29', file=sys.stderr)
+    if len(argv) != 1 or not valid_mode(argv[0]):
+        print('agy-account: mode auto|' + '|'.join(ACCOUNTS), file=sys.stderr)
         return 2
     before = read_mode()
     write_json(MODE_FILE, {'mode': argv[0], 'changedAt': now()}, mode=0o644, owner=('root', 'root'))
@@ -316,49 +377,81 @@ def set_mode(argv):
     return 0
 
 
-def sync_settings(argv):
-    """Copy 77yuhbs's tool permissions into unmet29's settings.json; the old file stays beside it."""
-    base = json.loads((cli_dir(DEFAULT) / 'settings.json').read_text(encoding='utf-8'))
-    target = cli_dir(SPARE) / 'settings.json'
+def sync_spare(account, permissions):
+    target = config_file(account)
     spare = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
-    if (not isinstance(base, dict) or not isinstance(spare, dict) or 'modelProvider' in base
-            or 'modelProvider' in spare or not isinstance(base.get('permissions'), dict)):
-        print('agy-account: refuse - modelProvider present or permissions missing', file=sys.stderr)
-        return 1
+    if not isinstance(spare, dict) or 'modelProvider' in spare:
+        raise ValueError('UNSAFE_SETTINGS')
     backup = None
     if target.exists():
         name = 'settings.json.bak-' + datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         backup, number = target.with_name(name), 1
-        while backup.exists():  # two runs in one second must not overwrite the older copy
+        while os.path.lexists(backup):  # two runs in one second must not overwrite the older copy
             number += 1
             backup = target.with_name('%s-%d' % (name, number))
         write_json(backup, spare)
+    else:
+        target.parent.parent.mkdir(mode=0o700, exist_ok=True)
+        target.parent.mkdir(mode=0o700, exist_ok=True)
     spare['useG1Credits'] = False
-    spare['permissions'] = base['permissions']
+    spare['permissions'] = permissions
     write_json(target, spare)
-    print(json.dumps({'backup': str(backup) if backup else None, 'spareSettingsOk': spare_settings_ok(),
-                      'permissionsEqual': permissions_sha(DEFAULT) == permissions_sha(SPARE)}))
-    return 0
+    return {'backup': str(backup) if backup else None, 'spareSettingsOk': spare_settings_ok(account),
+            'permissionsEqual': permissions_sha(DEFAULT) == permissions_sha(account)}
+
+
+def sync_settings(argv):
+    """Copy permissions only. Keep the original single-account response and per-home backups."""
+    choice = argv[0] if argv else SPARE
+    if len(argv) > 1 or (choice != '--all' and (choice not in SPARE_ORDER or choice not in ACCOUNTS)):
+        print('agy-account: sync-settings [--all|SPARE]', file=sys.stderr)
+        return 2
+    targets = [name for name in existing_spares() if choice in ('--all', name)]
+    if not targets:
+        print('agy-account: no eligible spare HOME', file=sys.stderr)
+        return 1
+    try:
+        base = json.loads(config_file(DEFAULT).read_text(encoding='utf-8'))
+        if not isinstance(base, dict) or 'modelProvider' in base or not isinstance(base.get('permissions'), dict):
+            raise ValueError('UNSAFE_SETTINGS')
+    except (OSError, ValueError):
+        print('agy-account: refuse - unsafe or unreadable default settings', file=sys.stderr)
+        return 1
+    results = {}
+    for name in targets:
+        try:
+            results[name] = sync_spare(name, base['permissions'])
+        except (OSError, ValueError):
+            print('agy-account: refuse - unsafe or unreadable settings for ' + name, file=sys.stderr)
+            results[name] = {'error': 'SYNC_FAILED'}
+    print(json.dumps(results if choice == '--all' else results[choice]))
+    return int(any('error' in result for result in results.values()))
 
 
 def login(argv):
     """Interactive agy sign-in for one account's HOME (2026-10-22). The person opens the printed URL,
-    picks that Google account and pastes the code back; the other account's HOME is not visible."""
+    picks that Google account and pastes the code back. All other HOMEs stay hidden."""
     require_root()
     if len(argv) not in (1, 2) or argv[0] not in ACCOUNTS:
-        print('agy-account: login 77yuhbs|unmet29 [SSH_CONNECTION]', file=sys.stderr)
+        print('agy-account: login ' + '|'.join(ACCOUNTS) + ' [SSH_CONNECTION]', file=sys.stderr)
         return 2
     home = ACCOUNTS[argv[0]]['home']
-    other = next(info['home'] for name, info in ACCOUNTS.items() if name != argv[0])
+    if home.is_symlink():
+        print('agy-account: refuse linked HOME', file=sys.stderr)
+        return 1
+    # A login may remain on disk after its account leaves the rotation.
+    # 77unmet is outside the rotation but its HOME may exist on the host; hide it too.
+    homes = {**EXTRA_HIDDEN_HOMES, **ACCOUNT_HOMES, **{name: info['home'] for name, info in ACCOUNTS.items()}}
     connection = argv[1] if len(argv) == 2 and re.fullmatch(r'[0-9A-Fa-f:. ]{1,200}', argv[1]) else ''
     term = os.environ.get('TERM', '') if re.fullmatch(r'[A-Za-z0-9.+-]{1,40}', os.environ.get('TERM', '')) else 'xterm-256color'
     command = ['/usr/bin/systemd-run', '--unit=synk-argon-%s-login' % argv[0], '--uid=' + RUN_USER, '--gid=' + RUN_USER,
                '--working-directory=' + str(home), '--pty', '--wait', '--collect',
                '--property=NoNewPrivileges=yes', '--property=ProtectSystem=strict', '--property=ProtectHome=yes',
                '--property=PrivateTmp=yes', '--property=ReadWritePaths=' + str(home),
-               '--property=InaccessiblePaths=-' + str(other),
-               # The previous spare still holds its own CLI login.
-               '--property=InaccessiblePaths=-/var/lib/synk-argon-unmet25', '--property=UMask=0077',
+               # Driveless defaults (/var/lib/synk-argon-*) keep POSIX slashes even when tests run on Windows.
+               *['--property=InaccessiblePaths=-' + (str(other) if other.drive else other.as_posix())
+                 for name, other in homes.items() if name != argv[0]],
+               '--property=UMask=0077',
                '/usr/bin/env', '-i', 'HOME=' + str(home), 'USER=' + RUN_USER, 'LOGNAME=' + RUN_USER,
                'PATH=/usr/local/bin:/usr/bin:/bin', 'TERM=' + term, 'LANG=C.UTF-8', 'AGY_CLI_DISABLE_AUTO_UPDATE=true',
                'SSH_CONNECTION=' + connection, AGY]

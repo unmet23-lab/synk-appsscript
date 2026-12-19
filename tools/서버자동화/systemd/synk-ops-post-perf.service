@@ -45,6 +45,6 @@ LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-ops/state /srv/synk-ops/repo /srv/synk-ops/data/post-perf /srv/synk-ops/exports/post-perf /srv/synk-ops/exports/sns-health
 ReadWritePaths=-/srv/synk-auto/data/ledger-spool-ops
-InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-argon
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-argon -/srv/synk-auto/data/ledger-spool-mail -/srv/synk-auto/data/ledger-spool-collect
 ReadWritePaths=-/var/lib/synk-ops
 InaccessiblePaths=-/etc/synk-collect -/srv/synk-collect/raw -/srv/synk-collect/cards -/srv/synk-collect/cases -/srv/synk-collect/outbox -/srv/synk-collect/inbox -/srv/synk-collect/judge

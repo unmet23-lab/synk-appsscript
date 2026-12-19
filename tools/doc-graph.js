@@ -28,7 +28,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { inventory, safeRead, maskCode, localLinks } = require('./lib/knowledge-files');
+const { inventory, inventoryEnv, safeRead, maskCode, localLinks } = require('./lib/knowledge-files');
+const bridge = require('./lib/cortex-native-bridge.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SKIP = [/[\\/]_archive[\\/]/, /[\\/]worktrees[\\/]/, /세션보드_아카이브/, /[\\/]_구본[\\/]/, /[\\/]pixelart_draft[\\/]/];
@@ -260,7 +261,7 @@ const SCOPE = 'Git tracked + non-ignored working files; docs md/txt/html + root 
 
 /* [2026-12-19] CORTEX 8단계 — 전수 스캔은 Rust `doc-graph-scan`이 병렬로 한다(12-19 실측: JS 15~17초 →
  * Rust 판정 0.43초 · 다리 포함 0.6~0.8초. Git 목록 1초가 따로 붙어 build() 전체는 2초 안팎).
- * 무엇을 읽을지(Git 목록 · 제외 규칙 · 확장자)는 여기 JS가 고르고, 읽기와 판정만 넘긴다.
+ * 자동 목록을 지원하면 한 번에 읽는다. 구형 바이너리와 Git이 직접 읽어야 하는 목록은 아래 두 단계로 처리한다.
  * 판정 규칙의 정본은 아래 JS 경로다 — Rust는 그 규칙을 글자 단위로 따라가고,
  * tests/cortex-stage8-doc-graph.test.mjs가 같은 입력에서 두 결과를 통째로 맞댄다.
  * 네이티브 결과의 문서 항목에는 본문(text)이 없다 — 지도와 상세 색인만 예외로 본문을 채워
@@ -304,12 +305,25 @@ function fromNative(root, native, listed) {
 }
 
 function build({ root = ROOT, env = process.env, pinsPath, binDir } = {}) {
-  const listed = inventory(root);
+  if (bridge.parseNativeMode(env) !== 'off') {
+    try {
+      const native = bridge.docGraphScan({
+        root: path.resolve(root), autoInventory: true, env: inventoryEnv(env), pinsPath, binDir,
+      });
+      if (native) return fromNative(root, native, { errors: [] });
+    } catch (e) {
+      // 기존 목록 조회가 Git 오류를 먼저 보고한다. require에서는 명시 목록 스캔도 반드시 Rust여야 한다.
+      if (!['CORTEX_NATIVE_REQUIRED_UNAVAILABLE', 'CORTEX_INVENTORY_FALLBACK_GIT'].includes(e.code)) throw e;
+    }
+  }
+  // 2단계 명시 목록 경로: 목록 조회는 auto로 낮추고(off는 그대로), 아래 스캔만 원래 모드를 따른다.
+  const listEnv = bridge.parseNativeMode(env) === 'off' ? env : { ...env, SYNK_CORTEX_NATIVE: 'auto' };
+  const listed = inventory(root, { env: listEnv, pinsPath, binDir });
   const files = listed.files.filter((r) => !shouldSkip(r) &&
     ((r.startsWith('docs/') && TEXT_EXT.test(r)) || (!r.includes('/') && CODE_EXT.test(r))));
   if (!listed.errors.length && files.length) {
-    const native = require('./lib/cortex-native-bridge.cjs').docGraphScan({
-      root, files: files.map((r) => ({ rel: r, tracked: listed.tracked.has(r) })), env, pinsPath, binDir,
+    const native = bridge.docGraphScan({
+      root: path.resolve(root), files: files.map((r) => ({ rel: r, tracked: listed.tracked.has(r) })), env, pinsPath, binDir,
     });
     if (native) return fromNative(root, native, listed);
   }

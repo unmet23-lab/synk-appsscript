@@ -14,12 +14,13 @@ OnSuccess=synk-collect-push.service
 Type=oneshot
 User=synk-collect
 Group=synk-collect
-SupplementaryGroups=synk-collect-lanes
+SupplementaryGroups=synk-collect-lanes synk-auto-spool
 WorkingDirectory=/opt/synk-collect/app/tools/수집서버
 Environment=HOME=/var/lib/synk-collect
 Environment=TZ=Asia/Seoul
 Environment=LANG=C.UTF-8
 Environment=SYNK_COLLECT_ROOT=/srv/synk-collect
+Environment=SYNK_TIER4_SPOOL_DIR=/srv/synk-auto/data/ledger-spool-collect
 Environment=SYNK_COLLECT_CONFIG=/etc/synk-collect/config.json
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY META_API_KEY
@@ -51,5 +52,6 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-ReadWritePaths=/srv/synk-collect /var/lib/synk-collect
+ReadWritePaths=/srv/synk-collect /var/lib/synk-collect -/srv/synk-auto/data/ledger-spool-collect
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool -/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon -/srv/synk-auto/data/ledger-spool-mail
 InaccessiblePaths=-/etc/synk-collect/push.token -/run/credentials -/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-collect-muse -/var/lib/synk-argon-77yuhbs -/var/lib/synk-argon-unmet25 -/var/lib/synk-argon-yuhobuilds -/var/lib/synk-argon-unmet23 -/var/lib/synk-argon-unmet29 -/var/lib/synk-argon-77unmet

@@ -11,6 +11,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const bridge = require('./cortex-native-bridge.cjs');
 const { postIdOf } = require('./게시성과판정.js');
 const { resultRows } = require('./게시성과연결.js');
 
@@ -52,18 +53,27 @@ function brandOf(folder, prep) {
 }
 
 /** 편 하나의 정보 */
-function readFolder(dir) {
-  const folder = path.basename(dir);
+function readInputs(dir) {
   const prep = readJson(path.join(dir, '게시', '준비.json'));
   const result = readJson(path.join(dir, '게시', '게시결과.json'));
   const plan = readText(path.join(dir, '기획.md'));
-  const head = parseFirstLine(firstLine(plan));
+  return { prep, result, hasPlan: plan !== null, firstLine: firstLine(plan) };
+}
+
+function readFolder(dir) {
+  return folderInfo(dir, readInputs(dir));
+}
+
+function folderInfo(dir, inputs) {
+  const folder = path.basename(dir);
+  const { prep, result, hasPlan } = inputs;
+  const head = parseFirstLine(inputs.firstLine);
   const role = prep && ROLES.includes(prep.역할) ? prep.역할 : head.role;
   const plateHooks = new Map();
   for (const p of (prep && Array.isArray(prep.판) ? prep.판 : [])) {
     if (p && typeof p.계정 === 'string' && typeof p.훅 === 'string' && p.훅.trim()) plateHooks.set(p.계정, p.훅.trim());
   }
-  return { folder, dir, brand: brandOf(folder, prep), role, hooks: head.hooks, plateHooks, prep, result, hasPlan: plan !== null };
+  return { folder, dir, brand: brandOf(folder, prep), role, hooks: head.hooks, plateHooks, prep, result, hasPlan };
 }
 
 /** 그 판(계정 키·플랫폼)의 훅 이름표 */
@@ -80,28 +90,17 @@ function hookFor(info, { account, platform }) {
   return { label: null, slot: null };
 }
 
-/** docs/마케팅 아래 편 폴더를 훑어 주소 → 편 색인을 만든다 */
-function buildIndex(root, connections = new Map()) {
-  const folders = new Map();
-  const hits = new Map(); // postKey → [{folder, strength, account}]
-  const hit = (key, folder, strength, account = null) => {
-    if (!hits.has(key)) hits.set(key, []);
-    hits.get(key).push({ folder, strength, account });
-  };
+function* scanFolders(root) {
   let dirs = [];
-  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory()); } catch { return { folders, resolve: () => null }; }
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory()); } catch { return; }
   for (const d of dirs) {
     const dir = path.join(root, d.name);
     const pubDir = path.join(dir, '게시');
     const hasPub = fs.existsSync(pubDir);
     const plan = path.join(dir, '기획.md');
     if (!hasPub && !fs.existsSync(plan)) continue;
-    const info = readFolder(dir);
-    folders.set(d.name, info);
-    for (const p of resultRows(info.result)) {
-      const id = p && postIdOf(p.주소);
-      if (id) hit(id.key, d.name, 3, typeof p.계정 === 'string' ? p.계정 : null);
-    }
+    const inputs = readInputs(dir);
+    const urls = [];
     const texts = [];
     if (hasPub) {
       for (const f of fs.readdirSync(pubDir)) {
@@ -114,9 +113,32 @@ function buildIndex(root, connections = new Map()) {
       const text = readText(file);
       if (!text) continue;
       for (const url of new Set(text.match(URL_RE) || [])) {
-        const id = postIdOf(url.replace(/[.!?:;*]+$/, ''));
-        if (id) hit(id.key, d.name, strength);
+        urls.push([url, strength]);
       }
+    }
+    yield { rel: d.name, ...inputs, urls };
+  }
+}
+
+/** docs/마케팅 아래 편 폴더를 훑어 주소 → 편 색인을 만든다 */
+function buildIndex(root, connections = new Map()) {
+  const folders = new Map();
+  const hits = new Map(); // postKey → [{folder, strength, account}]
+  const hit = (key, folder, strength, account = null) => {
+    if (!hits.has(key)) hits.set(key, []);
+    hits.get(key).push({ folder, strength, account });
+  };
+  const native = bridge.marketingScan({ root, mode: 'post-perf-index' });
+  for (const row of native?.folders || scanFolders(root)) {
+    const info = folderInfo(path.join(root, row.rel), row);
+    folders.set(row.rel, info);
+    for (const p of resultRows(info.result)) {
+      const id = p && postIdOf(p.주소);
+      if (id) hit(id.key, row.rel, 3, typeof p.계정 === 'string' ? p.계정 : null);
+    }
+    for (const [url, strength] of row.urls) {
+      const id = postIdOf(url.replace(/[.!?:;*]+$/, ''));
+      if (id) hit(id.key, row.rel, strength);
     }
   }
   /** postKey → {info, account} | null(못 찾음·여러 폴더) */

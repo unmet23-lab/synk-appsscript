@@ -5,14 +5,19 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const bridge = require('./cortex-native-bridge.cjs');
 
-function inventory(root) {
-  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+function inventoryEnv(source = process.env) {
+  const env = { ...source, GIT_OPTIONAL_LOCKS: '0' };
   for (const key of Object.keys(env)) if (/^GIT_/i.test(key) && key !== 'GIT_OPTIONAL_LOCKS') delete env[key];
-  const mode = bridge.parseNativeMode();
+  return env;
+}
+
+function inventory(root, { env: sourceEnv = process.env, pinsPath, binDir } = {}) {
+  const env = inventoryEnv(sourceEnv);
+  const mode = bridge.parseNativeMode(env);
   if (mode !== 'off') {
     let result;
     try {
-      result = bridge.repoInventory(root, { includeUntracked: true, env });
+      result = bridge.repoInventory(root, { includeUntracked: true, env, pinsPath, binDir });
     } catch (error) {
       if (mode === 'require') throw error;
       // auto에서는 시간 초과나 응답 검증 실패도 같은 환경의 Git으로 재시도한다.
@@ -109,4 +114,4 @@ function localLinks(text, from) {
   return links;
 }
 
-module.exports = { inventory, safeRead, maskCode, localLinks };
+module.exports = { inventory, inventoryEnv, safeRead, maskCode, localLinks };

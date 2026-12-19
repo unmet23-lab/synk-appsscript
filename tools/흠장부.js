@@ -57,6 +57,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { 원문작업본 } = require('./lib/공용작업본.js');
 const 이력 = require('./lib/검사이력.js');
+const bridge = require('./lib/cortex-native-bridge.cjs');
 
 const REPO = path.resolve(__dirname, '..');
 const 길들 = ['컷표영상', '그래픽', 'LAB'];
@@ -137,19 +138,21 @@ function 규칙열쇠of(눈, g, 기준) {
 // 옛 줄은 영상의 수정 시각이다(잰 때는 그 뒤 — 옛 줄은 3단계 전 도구가 쓴 것이라 그때도 최종 확인 묶음이 같은 값을 검수자에게 보였다).
 // 판정 뒤에 새 도구로 다시 잰 줄은 「잰때」가 판정보다 늦어 앞선 경고로 세지 않는다(GPT 검수 GA1).
 // 편 수 · 올릴 차례 · 숫자 셈에는 넣지 않고 「기계가 잡았는데 넘김」을 가르는 데만 쓴다(11-15 3단계 — 사람 굳음 세 편이 이 기록에 있었다).
-function 옛최종본띄움(dir, 기준) {
-  const j = json읽기(path.join(dir, '게시', '최종본검사.json'));
+function 옛최종본띄움(dir, 기준, 자료) {
+  const j = 자료 ? 자료.legacy : json읽기(path.join(dir, '게시', '최종본검사.json'));
   if (!j || typeof j !== 'object' || Array.isArray(j)) return [];
   const 이름 = path.basename(dir);
   const out = [];
   for (const [key, row] of Object.entries(j)) {
     if (!row || typeof row !== 'object' || !row.결과 || !row.수정) continue;
-    const 조각 = String(key).split(/[\\/]+/).filter(Boolean);
-    const i = 조각.lastIndexOf(이름);
-    const 후보 = [i >= 0 ? path.join(dir, ...조각.slice(i + 1)) : null, path.join(dir, ...조각), path.join(dir, '게시', 조각[조각.length - 1] || '')].filter(Boolean);
-    let st = null;
-    for (const f of 후보) { try { const s = fs.statSync(f); if (s.isFile()) { st = s; break; } } catch { /* 다음 후보 */ } }
-    if (!st || st.size !== row.바이트 || new Date(st.mtimeMs).toISOString() !== row.수정) continue;   // 영상이 바뀌었거나 없다 — 믿지 않는다
+    if (!자료) {
+      const 조각 = String(key).split(/[\\/]+/).filter(Boolean);
+      const i = 조각.lastIndexOf(이름);
+      const 후보 = [i >= 0 ? path.join(dir, ...조각.slice(i + 1)) : null, path.join(dir, ...조각), path.join(dir, '게시', 조각[조각.length - 1] || '')].filter(Boolean);
+      let st = null;
+      for (const f of 후보) { try { const s = fs.statSync(f); if (s.isFile()) { st = s; break; } } catch { /* 다음 후보 */ } }
+      if (!st || st.size !== row.바이트 || new Date(st.mtimeMs).toISOString() !== row.수정) continue;   // 영상이 바뀌었거나 없다 — 믿지 않는다
+    }
     const 열쇠로 = (항목들) => [...new Set(항목들.filter(Boolean).map((x) => 규칙열쇠of('최종본검사', { 규칙: x }, 기준)))];
     const 열쇠들 = 열쇠로([].concat(row.결과.걸림 || []).map((h) => h && h.항목));
     if (열쇠들.length) out.push({ 때: String(row.잰때 || row.수정), 열쇠들 });
@@ -201,11 +204,11 @@ function 편폴더들(root) {
 }
 
 // 한 편의 사건들 — {때, 출처('최종 확인' · '기계 검사' · '맹검'), 단계, 눈, 판, 결과, 열쇠들, 미분류?, 옛기록?}
-function 편읽기(dir, 기준) {
+function 편읽기(dir, 기준, 자료) {
   const 게시 = path.join(dir, '게시');
-  const 준비 = json읽기(path.join(게시, '준비.json'));
+  const 준비 = 자료 ? 자료.prep : json읽기(path.join(게시, '준비.json'));
   const 사건 = [];
-  const 확인줄 = 줄들(path.join(게시, '최종확인_이력.jsonl'));
+  const 확인줄 = 자료 ? 자료.finals : 줄들(path.join(게시, '최종확인_이력.jsonl'));
   if (확인줄) {
     for (const x of 확인줄) {
       if (!x.결과) continue;
@@ -214,14 +217,14 @@ function 편읽기(dir, 기준) {
         열쇠들: x.결과 === '통과' ? [] : 갈래.map((g) => 갈래열쇠(g, 기준)), 미분류: x.결과 !== '통과' && !갈래.length, 메모: String(x.메모 || '') });
     }
   } else {
-    const r = json읽기(path.join(게시, '최종확인.json'));
+    const r = 자료 ? 자료.single : json읽기(path.join(게시, '최종확인.json'));
     if (r && r.결과) {
       const 갈래 = Array.isArray(r.갈래) ? r.갈래 : [];
       사건.push({ 때: String(r.시각 || ''), 출처: '최종 확인', 단계: '최종 확인', 눈: '최종확인', 판: '', 결과: r.결과, 옛기록: true,
         열쇠들: r.결과 === '통과' ? [] : 갈래.map((g) => 갈래열쇠(g, 기준)), 미분류: r.결과 !== '통과' && !갈래.length, 메모: String(r.메모 || '') });
     }
   }
-  const 검사줄 = 줄들(path.join(게시, 이력.HISTORY)) || [];
+  const 검사줄 = (자료 ? 자료.checks : 줄들(path.join(게시, 이력.HISTORY))) || [];
   for (const x of 검사줄) {
     const 열쇠들 = [];
     const 띄운 = [];   // 걸림이든 확인이든 기계가 띄운 열쇠 — 「기계가 잡았는데 넘김」을 가른다(셈은 걸림만)
@@ -246,9 +249,9 @@ function 편읽기(dir, 기준) {
   // 옛 기록은 검사이력이 생기기 전의 최종 확인에만 쓴다 — 11-15부터는 최종 확인 묶음도 이력 줄을 남기므로 새 편의 판정은 늘 첫 이력 줄 뒤다.
   // 옛 편에 뒤늦게 이력이 생겨도(올리기 전 검사를 다시 돌림) 그 전 판정의 넘김은 그대로 보인다
   const 이력첫때 = 검사줄.map((x) => String(x.때 || '')).filter(Boolean).sort()[0] || '';
-  const 옛띄움 = 옛최종본띄움(dir, 기준);
-  for (const f of ['미학맹검.json', '미학맹검_대체.json']) {
-    const j = json읽기(path.join(게시, f));
+  const 옛띄움 = 옛최종본띄움(dir, 기준, 자료);
+  for (const [f, key] of [['미학맹검.json', 'blind'], ['미학맹검_대체.json', 'alternate']]) {
+    const j = 자료 ? 자료[key] : json읽기(path.join(게시, f));
     if (!j) continue;
     for (const s of [].concat(j.낱장 || [])) {
       if (!s || s.판정 !== '기각') continue;
@@ -258,15 +261,16 @@ function 편읽기(dir, 기준) {
   }
   if (!사건.length) return null;
   return {
-    편: path.basename(dir), 폴더: dir, 길: 이력.길of(dir, 준비), 브랜드: String(준비?.브랜드 || path.basename(dir).split('_')[0] || ''),
+    편: path.basename(dir), 폴더: dir, 길: 이력.길of(dir, 준비, 자료?.hasCuts), 브랜드: String(준비?.브랜드 || path.basename(dir).split('_')[0] || ''),
     사건, 마지막: 사건.reduce((m, x) => (x.때 > m ? x.때 : m), ''), 옛띄움, 이력첫때,
   };
 }
 
 function 모으기(root, 기준, { 부터 = '' } = {}) {
   const out = [];
-  for (const d of 편폴더들(root)) {
-    const p = 편읽기(d, 기준);
+  const native = bridge.marketingScan({ root, mode: 'defect-ledger' });
+  for (const row of native?.folders || 편폴더들(root)) {
+    const p = native ? 편읽기(path.join(root, row.rel), 기준, row) : 편읽기(row, 기준);
     if (!p) continue;
     if (부터 && p.마지막 < 부터) continue;
     out.push(p);

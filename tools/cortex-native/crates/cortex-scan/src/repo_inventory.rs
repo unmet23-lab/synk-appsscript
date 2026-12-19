@@ -16,6 +16,12 @@ use std::{
 
 const FALLBACK: &str = "CORTEX_INVENTORY_FALLBACK_GIT";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Repository,
+    DocGraph,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Input<'a> {
@@ -81,7 +87,7 @@ struct Index {
     gitlinks: HashSet<String>,
 }
 
-fn read_index(dir: &Path, others: bool) -> Option<Index> {
+fn read_index(dir: &Path, others: bool, scope: Scope) -> Option<Index> {
     let mut index = Index::default();
     // A freshly initialized repository has no index yet.
     if matches!(dir.join("index").symlink_metadata(), Err(e) if e.kind() == io::ErrorKind::NotFound) {
@@ -96,10 +102,18 @@ fn read_index(dir: &Path, others: bool) -> Option<Index> {
             || !name.split('/').all(valid_name)
             || extended & !0x6000 != 0
             || size > 64 << 20
+            || (scope == Scope::DocGraph && extended & 0x4000 != 0)
             // Git may obtain missing per-directory rules from the index.
             || (others && extended & 0x4000 != 0 && name.rsplit('/').next()?.eq_ignore_ascii_case(".gitignore"))
         {
             return None;
+        }
+        // Validate the entire index, but only retain names the walk may
+        // encounter. Keep case variants for core.ignorecase lookups.
+        if scope == Scope::DocGraph
+            && name.split_once('/').is_some_and(|(top, _)| !top.eq_ignore_ascii_case("docs"))
+        {
+            return Some(());
         }
         if others && mode == 0o160000 {
             index.gitlinks.insert(name.to_owned());
@@ -135,12 +149,12 @@ fn home() -> Option<PathBuf> {
     }
 }
 
-fn config(root: &Path) -> Option<Config> {
+fn config(root: &Path, scope: Scope) -> Option<Config> {
     // Let Git resolve includeIf, global and worktree config. This subprocess
     // is never started for tracked-only requests.
     let out = git(root).args([
         "config", "-z", "--get-regexp",
-        r"^(core\.(ignorecase|excludesfile|precomposeunicode|worktree|bare)|extensions\.objectformat)$"
+        r"^(core\.(ignorecase|excludesfile|precomposeunicode|worktree|bare|sparsecheckout)|extensions\.objectformat)$"
     ]).output().ok()?;
     if !matches!(out.status.code(), Some(0 | 1)) || !out.stderr.is_empty() {
         return None;
@@ -156,6 +170,7 @@ fn config(root: &Path) -> Option<Config> {
                 _ => return None,
             },
             "core.excludesfile" => excludes = Some(val),
+            "core.sparsecheckout" if scope == Scope::Repository || val.eq_ignore_ascii_case("false") => (),
             "extensions.objectformat" if val == "sha1" => (),
             "core.bare" | "core.precomposeunicode" if val.eq_ignore_ascii_case("false") => (),
             _ => return None,
@@ -363,6 +378,7 @@ fn junction(entry: &fs::DirEntry) -> Option<bool> {
 
 struct Walk<'a> {
     root: &'a Path,
+    scope: Scope,
     fold: bool,
     tracked: HashSet<Cow<'a, str>>,
     roots: HashSet<Cow<'a, str>>,
@@ -454,12 +470,15 @@ impl Walk<'_> {
                 continue;
             }
             if dir {
+                if self.scope == Scope::DocGraph && folder.is_empty() && rel != "docs" {
+                    continue;
+                }
                 // DirEntry metadata on Windows comes from the directory listing.
                 // Do not descend into junctions or other reparse points.
                 if cfg!(windows) && is_link(&item.metadata().ok()?) {
                     return None;
                 }
-                if folder.is_empty() && !self.roots.contains(&key) {
+                if self.scope == Scope::Repository && folder.is_empty() && !self.roots.contains(&key) {
                     outside.push(rel);
                 } else {
                     dirs.push(rel);
@@ -497,6 +516,7 @@ fn untracked(
     common: &Path,
     index: &Index,
     cfg: Config,
+    scope: Scope,
     deadline: Deadline,
 ) -> Option<Vec<String>> {
     let load_rules = || {
@@ -525,6 +545,7 @@ fn untracked(
         }
         Walk {
             root,
+            scope,
             fold: cfg.fold,
             deadline,
             roots,
@@ -547,11 +568,10 @@ fn sorted(mut names: Vec<String>) -> Value {
     Value::Array(names.into_iter().map(Value::String).collect())
 }
 
-fn inventory(input: Input<'_>, deadline: Deadline) -> Option<Value> {
+fn inventory(input: Input<'_>, scope: Scope, deadline: Deadline) -> Option<(Index, Vec<String>)> {
     let root = input.root;
     let dir = git_directory(root)?;
-    let mut result = serde_json::Map::new();
-    let index = if input.include_untracked {
+    if input.include_untracked {
         let common = if dir == root.join(".git") {
             dir.as_path()
         } else {
@@ -560,15 +580,46 @@ fn inventory(input: Input<'_>, deadline: Deadline) -> Option<Value> {
         check_chain(common, &common.join("config")).ok()?;
         check_chain(&dir, &dir.join("HEAD")).ok()?;
         check_chain(&dir, &dir.join("config.worktree")).ok()?;
-        let (index, cfg) = rayon::join(|| read_index(&dir, true), || config(root));
+        let (index, cfg) = rayon::join(|| read_index(&dir, true, scope), || config(root, scope));
         let index = index?;
-        result.insert("others".into(), sorted(untracked(root, common, &index, cfg?, deadline)?));
-        index
+        let others = untracked(root, common, &index, cfg?, scope, deadline)?;
+        Some((index, others))
     } else {
-        read_index(&dir, false)?
-    };
-    result.insert("tracked".into(), sorted(index.names));
-    Some(Value::Object(result))
+        Some((read_index(&dir, false, scope)?, Vec::new()))
+    }
+}
+
+// tools/doc-graph.js: shouldSkip, TEXT_EXT and CODE_EXT. Both Git and
+// valid_name guarantee slash separators before this predicate runs.
+fn doc_graph_file(rel: &str) -> bool {
+    if rel.contains("세션보드_아카이브") {
+        return false;
+    }
+    let Some((_, ext)) = rel.rsplit_once('.') else { return false };
+    if !rel.contains('/') {
+        return ext.eq_ignore_ascii_case("js");
+    }
+    rel.starts_with("docs/")
+        && ["md", "txt", "html"].iter().any(|s| ext.eq_ignore_ascii_case(s))
+        && !["/_archive/", "/worktrees/", "/_구본/", "/pixelart_draft/"]
+            .iter().any(|part| rel.contains(part))
+}
+
+pub(crate) fn doc_graph_inventory(root: &Path, deadline: Deadline) -> Result<Vec<(String, bool)>, String> {
+    deadline.check()?;
+    let input = Input { root, include_untracked: true };
+    let result = inventory(input, Scope::DocGraph, deadline);
+    deadline.check()?;
+    let (index, others) = result.ok_or(FALLBACK)?;
+    let mut files: Vec<_> = index.names.into_iter().filter(|s| doc_graph_file(s))
+        .map(|s| (s, true))
+        .chain(others.into_iter().filter(|s| doc_graph_file(s)).map(|s| (s, false)))
+        .collect();
+    // Stable order keeps the tracked entry first in a conflict.
+    files.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+    files.dedup_by(|a, b| a.0 == b.0);
+    deadline.check()?;
+    Ok(files)
 }
 
 pub(super) fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Value, String> {
@@ -576,15 +627,37 @@ pub(super) fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Valu
     if input.root != Path::new(&request.workspace_root) || !input.root.is_absolute() {
         return Err(FALLBACK.into());
     }
-    let result = inventory(input, deadline);
+    let include_untracked = input.include_untracked;
+    let result = inventory(input, Scope::Repository, deadline);
     deadline.check()?;
-    result.ok_or_else(|| FALLBACK.into())
+    let (index, others) = result.ok_or(FALLBACK)?;
+    let mut result = serde_json::Map::new();
+    if include_untracked {
+        result.insert("others".into(), sorted(others));
+    }
+    result.insert("tracked".into(), sorted(index.names));
+    deadline.check()?;
+    Ok(Value::Object(result))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn graph_scope_matches_js() {
+        for file in ["index.JS", "docs/page.Md", "docs/.txt", "docs/a/p.HTML", "docs/_Archive/x.md"] {
+            assert!(doc_graph_file(file), "{file}");
+        }
+        for file in [
+            "README.md", "tool.cjs", "tools/code.js", "세션보드_아카이브.js", "docs/index.js",
+            "docs/_archive/x.md", "docs/worktrees/x.html", "docs/a/_구본/x.txt",
+            "docs/pixelart_draft/page.md", "Docs/a.md", "docs/세션보드_아카이브/x.md",
+        ] {
+            assert!(!doc_graph_file(file), "{file}");
+        }
+    }
 
     #[test]
     fn utf16_and_conflict_stage_order() {

@@ -1,5 +1,6 @@
 mod archive;
 mod doc_graph;
+mod marketing_scan;
 mod policy;
 mod refs;
 mod repo_inventory;
@@ -83,6 +84,7 @@ fn execute_with_recent(
         "retired-paths-scan" => retired::scan(request, deadline),
         "stale-scan" => stale::execute(request, deadline),
         "doc-graph-scan" => doc_graph::execute(request, deadline),
+        "marketing-scan" => marketing_scan::execute(request, deadline),
         "repo-inventory" => repo_inventory::execute(request, deadline),
         _ => Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into()),
     }

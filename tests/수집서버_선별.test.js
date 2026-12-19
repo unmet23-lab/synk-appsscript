@@ -718,6 +718,41 @@ test('판만들기 상한: 본문 전체 JSON.stringify({version:2,generatedAt,r
   assert.equal(store.get('collectedItems', 'contest').rows.length, 큰.rows.length, '워크스페이스가 줄을 자르지 않고 그대로 둔다');
 });
 
+test('선별 서비스는 수집 전용 스풀에만 쓸 수 있고 드레인과 다른 생산자 칸은 가린다', async () => {
+  const unit = fs.readFileSync(path.join(코드, 'systemd/synk-collect-screen.service'), 'utf8');
+  const base = '/srv/synk-auto/data/ledger-spool';
+  assert.match(unit, /^SupplementaryGroups=synk-collect-lanes synk-auto-spool$/m);
+  assert.ok(unit.includes('\nEnvironment=SYNK_TIER4_SPOOL_DIR=' + base + '-collect\n'));
+  assert.deepEqual(unit.match(/^ReadWritePaths=.*$/gm), ['ReadWritePaths=/srv/synk-collect /var/lib/synk-collect -' + base + '-collect']);
+  const hidden = unit.split('\n').filter(line => line.startsWith('InaccessiblePaths='))
+    .flatMap(line => line.slice('InaccessiblePaths='.length).split(' '));
+  for (const suffix of ['', '-agent', '-ops', '-argon', '-mail']) assert.ok(hidden.includes('-' + base + suffix));
+  assert.ok(!hidden.includes('-' + base + '-collect'));
+  assert.match(unit, /^ProtectSystem=strict$/m);
+  assert.match(unit, /^RestrictSUIDSGID=yes$/m);
+  const { collectFiles } = await 부르기('설치.mjs');
+  const files = collectFiles();
+  for (const file of ['tools/lib/원장스풀공유.mjs', 'tools/lib/고유학습포집.js']) assert.ok(files.includes(file), file);
+});
+
+test('선별 입구는 처리 뒤 세그먼트를 공유하고 공유 경로가 링크면 원본과 종료 코드를 지킨다', { skip: process.platform !== 'linux' }, t => {
+  const root = 뿌리만들기(t), dir = path.join(root, 'ledger-spool-collect');
+  fs.mkdirSync(dir);
+  const file = path.join(dir, 'seg-1-1.jsonl');
+  fs.writeFileSync(file, '{}\n', { mode: 0o600 });
+  const run = (box, base = root) => spawnSync(process.execPath, [path.join(코드, 'bin/선별.mjs')], { encoding: 'utf8',
+    env: { ...process.env, SYNK_COLLECT_ROOT: base, SYNK_COLLECT_CONFIG: path.join(root, '없는설정.json'), SYNK_TIER4_SPOOL_DIR: box } });
+  const link = path.join(root, 'link');
+  fs.symlinkSync(dir, link, 'dir');
+  assert.equal(run(link).status, 0);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(run(dir).status, 0);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+  fs.chmodSync(file, 0o600);
+  assert.equal(run(dir, file).status, 1, '선별 뿌리가 폴더가 아니면 실패 코드를 유지한다');
+  assert.equal(fs.statSync(file).mode & 0o777, 0o660, '선별이 실패해도 남은 파일은 공유한다');
+});
+
 test('입구 bin/선별.mjs: 빈 뿌리에서도 0으로 끝나고, 인자가 있으면 2, 설정 JSON이 깨졌으면 3', (t) => {
   const 뿌리 = 뿌리만들기(t);
   const 입구 = path.join(코드, 'bin', '선별.mjs');

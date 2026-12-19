@@ -101,6 +101,171 @@ class AgyAccountTest(unittest.TestCase):
     def probed(self):
         return [account for account, _, _ in self.calls]
 
+    def add_spares(self):
+        for name, fraction in [('unmet25', 0.4), ('yuhobuilds', 0.9), ('unmet23', 0.6)]:
+            home = self.homes[name] = Path(self.tmp.name) / name
+            agy.ACCOUNTS[name] = {'home': home, 'email': name + '@gmail.com'}
+            agy.cli_dir(name).mkdir(parents=True)
+            self.write_settings(name, {'permissions': PERMISSIONS})
+            self.answers[name] = (usage(fraction, 0.5), agy.ACCOUNTS[name]['email'], 0)
+            self.model_lists[name] = (ARGON_MODELS, 0)
+        for name in (agy.DEFAULT, agy.SPARE):
+            self.answers[name] = (usage(0.02, 0.9), agy.ACCOUNTS[name]['email'], 0)
+
+    def test_auto_best_weekly_and_ties_in_spare_order(self):
+        self.add_spares()
+        self.assertEqual(agy.SPARE_ORDER, ('unmet29', 'unmet25', 'yuhobuilds', 'unmet23'))
+        self.assertEqual(agy.MODES, ('auto', agy.DEFAULT, *agy.SPARE_ORDER))
+        account, reason, probes = agy.choose('auto', agy.RUN_MODEL)
+        self.assertEqual((account, reason), ('yuhobuilds', 'AUTO_SWITCH_YUHOBUILDS'))
+        self.assertEqual(self.probed(), [agy.DEFAULT, *agy.SPARE_ORDER])
+        self.assertEqual(list(probes), self.probed())
+        for name in ('unmet25', 'unmet29'):
+            self.answers[name] = (usage(0.9, 0.1), agy.ACCOUNTS[name]['email'], 0)
+            self.assertEqual(agy.choose('auto', agy.RUN_MODEL)[:2], (name, 'AUTO_SWITCH_' + name.upper()))
+        self.calls.clear()
+        self.answers[agy.DEFAULT] = (usage(0.1, 0.1), agy.ACCOUNTS[agy.DEFAULT]['email'], 0)
+        self.assertEqual(agy.choose('auto', agy.RUN_MODEL)[:2], (agy.DEFAULT, 'AUTO_77YUHBS_OK'))
+        self.assertEqual(self.probed(), [agy.DEFAULT])
+
+    def test_auto_skips_unsafe_wrong_login_missing_model_and_low_five_hour(self):
+        self.add_spares()
+        self.write_settings('unmet29', {'permissions': {}})
+        self.answers['unmet25'] = (usage(1, 1), agy.ACCOUNTS[agy.DEFAULT]['email'], 0)
+        self.model_lists['yuhobuilds'] = (NO_ARGON_MODELS, 0)
+        self.assertEqual(agy.choose('auto', agy.RUN_MODEL)[:2], ('unmet23', 'AUTO_SWITCH_UNMET23'))
+        self.assertNotIn('unmet29', self.probed())
+        self.assertEqual(self.model_calls, ['yuhobuilds', 'unmet23'])
+        self.answers['unmet23'] = (usage(1, 0.09), agy.ACCOUNTS['unmet23']['email'], 0)
+        # CA1: each spare fails for a different reason, so the run reason is the mixed one and probes keep each cause.
+        account, reason, probes = agy.choose('auto', agy.RUN_MODEL)
+        self.assertEqual((account, reason), (agy.DEFAULT, 'AUTO_ALL_SPARES_UNAVAILABLE'))
+        self.assertEqual({name: probes[name]['issue'] for name in agy.SPARE_ORDER},
+                         {'unmet29': 'SETTINGS_MISMATCH', 'unmet25': 'NOT_READY', 'yuhobuilds': 'NO_MODEL', 'unmet23': 'ALSO_LOW'})
+        self.assertNotIn('issue', probes[agy.DEFAULT])
+
+    def test_no_spare_home_keeps_the_two_account_reason(self):
+        # CA1: with no spare HOME on disk the reason stays the old two-account one.
+        self.answers[agy.DEFAULT] = (usage(0.02, 0.9), agy.ACCOUNTS[agy.DEFAULT]['email'], 0)
+        self.homes['unmet29'].rename(self.homes['unmet29'].with_suffix('.offline'))
+        self.assertEqual(list(agy.existing_spares()), [])
+        account, reason, probes = agy.choose('auto', agy.RUN_MODEL)
+        self.assertEqual((account, reason), (agy.DEFAULT, 'AUTO_UNMET29_SETTINGS_MISMATCH'))
+        self.assertEqual(list(probes), [agy.DEFAULT])
+
+    def test_all_spares_with_unsafe_settings_name_that_reason(self):
+        self.add_spares()
+        for name in agy.SPARE_ORDER:
+            self.write_settings(name, {'permissions': {}})
+        account, reason, probes = agy.choose('auto', agy.RUN_MODEL)
+        self.assertEqual((account, reason), (agy.DEFAULT, 'AUTO_ALL_SPARES_SETTINGS_MISMATCH'))
+        self.assertEqual(self.probed(), [agy.DEFAULT])
+        for name in agy.SPARE_ORDER:
+            self.assertEqual(probes[name], {'ok': False, 'healthy': False, 'error': 'SETTINGS_MISMATCH', 'issue': 'SETTINGS_MISMATCH'})
+
+    def test_all_spares_same_failure_or_mixed_with_low(self):
+        self.add_spares()
+        for name in agy.SPARE_ORDER:
+            self.answers[name] = (usage(0.05, 0.9), agy.ACCOUNTS[name]['email'], 0)
+        account, reason, probes = agy.choose('auto', agy.RUN_MODEL)
+        self.assertEqual((account, reason), (agy.DEFAULT, 'AUTO_ALL_SPARES_LOW'))
+        self.assertEqual({probes[name]['issue'] for name in agy.SPARE_ORDER}, {'ALSO_LOW'})
+        for name in agy.SPARE_ORDER:
+            self.model_lists[name] = (NO_ARGON_MODELS, 0)
+            self.answers[name] = (usage(0.9, 0.9), agy.ACCOUNTS[name]['email'], 0)
+        self.assertEqual(agy.choose('auto', agy.RUN_MODEL)[1], 'AUTO_ALL_SPARES_NO_MODEL')
+        for name in agy.SPARE_ORDER:
+            self.answers[name] = (usage(0.9, 0.9), None, 0)
+        self.assertEqual(agy.choose('auto', agy.RUN_MODEL)[1], 'AUTO_ALL_SPARES_NOT_READY')
+        # SETTINGS_MISMATCH on two spares and low quota on the other two is a mixed failure.
+        for name in agy.SPARE_ORDER:
+            self.answers[name] = (usage(0.05, 0.9), agy.ACCOUNTS[name]['email'], 0)
+            self.model_lists[name] = (ARGON_MODELS, 0)
+        for name in ('unmet29', 'yuhobuilds'):
+            self.write_settings(name, {'permissions': {}})
+        account, reason, probes = agy.choose('auto', agy.RUN_MODEL)
+        self.assertEqual((account, reason), (agy.DEFAULT, 'AUTO_ALL_SPARES_UNAVAILABLE'))
+        self.assertEqual({name: probes[name]['issue'] for name in agy.SPARE_ORDER},
+                         {'unmet29': 'SETTINGS_MISMATCH', 'unmet25': 'ALSO_LOW', 'yuhobuilds': 'SETTINGS_MISMATCH', 'unmet23': 'ALSO_LOW'})
+
+    def test_missing_homes_keep_single_spare_reasons_and_pinned_modes_are_explicit(self):
+        self.add_spares()
+        for name in agy.SPARE_ORDER[1:]:
+            self.set_mode(json.dumps({'mode': name}))
+            self.assertEqual(agy.read_mode(), (name, None))
+            self.assertEqual(agy.choose(name, agy.RUN_MODEL)[:2], (name, 'MODE_' + name.upper()))
+            self.homes[name].rename(self.homes[name].with_suffix('.offline'))
+        self.calls.clear()
+        self.assertEqual(agy.choose('auto')[:2], (agy.DEFAULT, 'AUTO_UNMET29_ALSO_LOW'))
+        self.assertEqual(self.probed(), [agy.DEFAULT, agy.SPARE])
+
+    def test_sync_all_and_single_keep_backups_and_never_copy_other_settings(self):
+        self.add_spares()
+        self.write_settings(agy.DEFAULT, {'permissions': PERMISSIONS, 'theme': 'base'})
+        for name in agy.SPARE_ORDER:
+            self.write_settings(name, {'theme': name, 'useG1Credits': True})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(agy.sync_settings(['unmet25']), 0)
+        self.assertTrue(agy.spare_settings_ok('unmet25'))
+        self.assertFalse(agy.spare_settings_ok())
+        self.homes['unmet23'].rename(self.homes['unmet23'].with_suffix('.offline'))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(agy.sync_settings(['--all']), 0)
+        self.assertEqual(list(json.loads(out.getvalue())), list(agy.SPARE_ORDER[:-1]))
+        self.assertFalse(self.homes['unmet23'].exists())
+        for name in agy.SPARE_ORDER[:-1]:
+            self.assertTrue(agy.spare_settings_ok(name))
+            file = agy.cli_dir(name) / 'settings.json'
+            self.assertEqual(json.loads(file.read_text()), {'theme': name, 'permissions': PERMISSIONS, 'useG1Credits': False})
+            self.assertTrue(list(file.parent.glob('settings.json.bak-*')))
+            if os.name == 'posix':
+                self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+        with contextlib.redirect_stderr(io.StringIO()):
+            for args in (['auto'], [agy.DEFAULT], ['unknown'], ['--all', agy.SPARE]):
+                self.assertEqual(agy.sync_settings(args), 2)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlinks')
+    def test_sync_all_rejects_link_and_model_provider_but_updates_safe_spares(self):
+        self.add_spares()
+        target = agy.cli_dir('yuhobuilds') / 'settings.json'
+        outside = target.with_suffix('.private')
+        target.rename(outside)
+        target.symlink_to(outside)
+        self.write_settings('unmet25', {'modelProvider': 'api'})
+        self.write_settings('unmet23', {})
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(agy.sync_settings(['--all']), 1)
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(json.loads(outside.read_text()), {'permissions': PERMISSIONS})
+        self.assertFalse(agy.spare_settings_ok('yuhobuilds'))
+        self.assertFalse(agy.spare_settings_ok('unmet25'))
+        self.assertTrue(agy.spare_settings_ok('unmet23'))
+        self.assertEqual(agy.choose('auto')[0], 'unmet23')
+
+    def test_login_hides_all_other_homes_and_dropin_includes_each_spare(self):
+        self.add_spares()
+        with patch.object(agy, 'runs_as_root', return_value=True), patch.object(os, 'execv') as execv:
+            for name, home in self.homes.items():
+                agy.login([name])
+                args = execv.call_args[0][1]
+                self.assertEqual([v for v in args if v.startswith('--property=ReadWritePaths=')],
+                                 ['--property=ReadWritePaths=' + str(home)])
+                self.assertCountEqual([v for v in args if v.startswith('--property=InaccessiblePaths=')],
+                                      ['--property=InaccessiblePaths=-' + str(h) for h in self.homes.values() if h != home]
+                                      + ['--property=InaccessiblePaths=-/var/lib/synk-argon-77unmet'])
+        # CA5: 77unmet is hidden at every login but never joins the rotation or gets its own login.
+        self.assertEqual(agy.EXTRA_HIDDEN_HOMES, {'77unmet': Path('/var/lib/synk-argon-77unmet')})
+        for names in (agy.ACCOUNTS, agy.ACCOUNT_HOMES, agy.SPARE_ORDER, agy.MODES):
+            self.assertNotIn('77unmet', names)
+        with patch.object(agy, 'runs_as_root', return_value=True), patch.object(os, 'execv') as execv, \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(agy.login(['77unmet']), 2)
+            execv.assert_not_called()
+        dropin = Path(__file__).parent / 'production-dropins' / '60-agy-account.conf'
+        paths = [line for line in dropin.read_text().splitlines() if line.startswith('ReadWritePaths=')]
+        self.assertEqual(paths, ['ReadWritePaths=' + ' '.join('-/var/lib/synk-argon-' + n for n in agy.SPARE_ORDER)])
+
     def test_auto_keeps_77yuhbs_while_its_quota_is_fine(self):
         self.assertEqual(agy.choose('auto')[:2], ('77yuhbs', 'AUTO_77YUHBS_OK'))
         self.assertEqual(self.probed(), ['77yuhbs'])
@@ -242,6 +407,30 @@ class AgyAccountTest(unittest.TestCase):
             code = agy.launch(argv)
         return code, execve, stdout.getvalue(), stderr.getvalue()
 
+    def test_launch_records_the_best_spare_and_uses_its_home(self):
+        self.add_spares()
+        command = [agy.AGY, '--model', agy.RUN_MODEL]
+        _, execve, stdout, stderr = self.launch(['synk-argon-ultra-full', '--', *command])
+        self.assertEqual(stdout, '')
+        self.assertIn('account=yuhobuilds reason=AUTO_SWITCH_YUHOBUILDS', stderr)
+        self.assertEqual(execve.call_args[0][2]['HOME'], str(self.homes['yuhobuilds']))
+        decision = json.loads((self.status_dir / 'full.agy-account.json').read_text())
+        self.assertEqual(decision['account'], 'yuhobuilds')
+        self.assertEqual(set(decision['probes']), set(self.homes))
+        self.assertNotIn('issue', decision['probes']['yuhobuilds'])
+        # CA1: the record keeps why each spare was passed over.
+        self.answers['yuhobuilds'] = (usage(0.05, 0.9), agy.ACCOUNTS['yuhobuilds']['email'], 0)
+        self.write_settings('unmet25', {'permissions': {}})
+        for name in ('unmet29', 'unmet23'):
+            self.answers[name] = (usage(0.05, 0.9), agy.ACCOUNTS[name]['email'], 0)
+        _, execve, _, stderr = self.launch(['synk-argon-ultra-full', '--', *command])
+        self.assertIn('account=77yuhbs reason=AUTO_ALL_SPARES_UNAVAILABLE', stderr)
+        self.assertEqual(execve.call_args[0][2]['HOME'], str(self.homes['77yuhbs']))
+        decision = json.loads((self.status_dir / 'full.agy-account.json').read_text())
+        self.assertEqual({name: decision['probes'][name].get('issue') for name in self.homes},
+                         {'77yuhbs': None, 'unmet29': 'ALSO_LOW', 'unmet25': 'SETTINGS_MISMATCH', 'yuhobuilds': 'ALSO_LOW', 'unmet23': 'ALSO_LOW'})
+        self.assertEqual(decision['probes']['unmet25'], {'ok': False, 'healthy': False, 'error': 'SETTINGS_MISMATCH', 'issue': 'SETTINGS_MISMATCH'})
+
     def test_launch_execs_same_command_with_chosen_home_and_records_choice(self):
         command = [agy.AGY, '--input-format', 'stream-json', '--model', 'gemini-4-carbon-high']
         self.answers['77yuhbs'] = (usage(0.04, 0.9), '77yuhbs@gmail.com', 0)
@@ -353,6 +542,7 @@ class AgyAccountTest(unittest.TestCase):
             agy.login(['77yuhbs', 'x; rm -rf /'])
             argv = execv.call_args[0][1]
             self.assertIn('--property=InaccessiblePaths=-' + str(self.homes['unmet29']), argv)
+            self.assertIn('--property=InaccessiblePaths=-/var/lib/synk-argon-77unmet', argv)
             self.assertIn('--property=InaccessiblePaths=-/var/lib/synk-argon-unmet25', argv)
             self.assertIn('SSH_CONNECTION=', argv)
             execv.reset_mock()

@@ -98,7 +98,7 @@ export function 서비스글(u, title) {
     'CapabilityBoundingSet=',
     `ReadWritePaths=${rw.join(' ')}`,
     ...(box ? [`ReadWritePaths=-${box}`,
-      `InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-${argon ? 'ops' : 'argon'}`] : []),
+      `InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-${argon ? 'ops' : 'argon'} -/srv/synk-auto/data/ledger-spool-mail -/srv/synk-auto/data/ledger-spool-collect`] : []),
     // agy 계정 홈들(12-11 다중 계정 순환 — lib/작업.mjs 기본AGY홈목록)은 agy가 쓰는 .gemini만 연다(홈 전체를 열지 않는다). `-`라 아직 없는 홈은 systemd가 건너뛴다.
     argon ? `ReadWritePaths=-/home/${ARGON} ${AGY홈들.map((n) => `-/var/lib/synk-argon-${n}/.gemini`).join(' ')}` : 'ReadWritePaths=-/var/lib/synk-ops',
     // 수집 서버 내보내기(공모 보고서)는 읽기만 한다. 수집 서버의 비밀값과 다른 칸은 보이지 않게 막는다.

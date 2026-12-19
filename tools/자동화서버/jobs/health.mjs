@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { 목록읽기, JSON읽기, 원자JSON, 상태들, 못돈건너뜀 } from '../lib/공통.mjs';
-import { 시간, 알리기, 링크없는폴더 } from './shared.mjs';
+import { 시간, 알리기, 링크없는폴더, 링크오류 } from './shared.mjs';
 import { exportWal } from './nightly-qa.mjs';
 import { 링크없는폴더 as 링크없는길 } from '../../lib/원장스풀공유.mjs';
 
@@ -73,10 +73,14 @@ export function exportFluencyAdvisory(c) {
   const outDir = path.join(c.p.exports, 'telemetry');
   const dest = path.join(outDir, 'fluency-advisory.json');
   try {
-    fs.mkdirSync(outDir, { recursive: true, mode: 0o2750 });
+    // setgid는 tmpfiles가 관리한다. RestrictSUIDSGID는 이미 있는 폴더에도 setgid mkdir을 거부한다.
+    링크없는길(c.p.exports, outDir);
+    fs.mkdirSync(outDir, { recursive: true, mode: 0o750 });
     if (링크없는길(c.p.exports, outDir) !== 'ok') throw Error('missing');
-    if (fs.lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('link');
-  } catch { throw 자문오류('FLUENCY_ADVISORY_EXPORT_DIR'); }
+    if (fs.lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink()) throw new 링크오류(dest);
+  } catch (e) {
+    throw 자문오류(e instanceof 링크오류 ? 'FLUENCY_ADVISORY_SYMLINK' : 'FLUENCY_ADVISORY_EXPORT_DIR');
+  }
   // 바뀐 것이 없으면 다시 쓰지 않는다(mtime을 지켜 PC 받기가 「그대로」로 본다).
   const 새바이트 = Buffer.from(JSON.stringify(요약, null, 2) + '\n', 'utf8');
   let 옛바이트 = null;

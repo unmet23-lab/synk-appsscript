@@ -420,6 +420,7 @@ run_paused() {
 # 묶음 그룹 synk-collect-lanes는 단위의 SupplementaryGroups로만 준다(/etc/group 회원을 늘리지 않아 05:00 조사 서비스에는 붙지 않는다).
 ensure_users() {
   getent group synk-collect-lanes >/dev/null || groupadd --system synk-collect-lanes
+  getent group synk-auto-spool >/dev/null || groupadd --system synk-auto-spool
   local u
   for u in synk-collect "$GPT_USER" "$GROK_USER" "$MUSE_USER"; do
     if ! id -u "$u" >/dev/null 2>&1; then
@@ -482,6 +483,17 @@ ensure_dirs() {
   while read -r kind p _; do
     if [ "$kind" = d ] && { [ -L "$p" ] || [ ! -d "$p" ]; }; then die "폴더 자리에 고리나 다른 종류가 끼어 있다(손대지 않고 멈춘다): $p"; fi
   done < "$TMPFILES"
+  # 자동화 서버가 먼저 설치된 경우 그때 없던 수집 계정의 스풀 칸을 보충한다.
+  if [ -d /srv/synk-auto/data ] && [ ! -L /srv/synk-auto/data ]; then
+    systemd-tmpfiles --create - <<'EOF' || die "스풀 칸 권한을 맞추지 못했다(/srv/synk-auto/data/ledger-spool-collect)"
+d /srv/synk-auto/data/ledger-spool-collect 2770 synk-collect synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-collect/deferred 2770 synk-collect synk-auto-spool -
+d /srv/synk-auto/data/ledger-spool-collect/quarantine 2770 synk-collect synk-auto-spool -
+EOF
+    for p in /srv/synk-auto/data/ledger-spool-collect /srv/synk-auto/data/ledger-spool-collect/deferred /srv/synk-auto/data/ledger-spool-collect/quarantine; do
+      if [ -L "$p" ] || [ ! -d "$p" ]; then die "스풀 폴더 자리에 고리나 다른 종류가 끼어 있다(손대지 않고 멈춘다): $p"; fi
+    done
+  fi
   # 회차 기록 폴더는 받는 사용자만 쓴다. 옛 state는 묶음 쓰기라 설치 전에 다른 줄 사용자가 이 폴더와 회차 파일을 먼저 만들 수 있었다.
   # d 줄은 폴더의 권한과 주인만 맞추고 안의 파일은 그대로 두므로, 받는 사용자만 쓰는 파일이 아닌 항목(남의 파일, 폴더, 고리, 묶음이나
   # 남이 쓸 수 있는 파일)이 있으면 지우지 않고 멈춘다(수집 서버 c 검수 GD1). 사람이 그 항목을 살펴 치운 뒤 다시 설치한다.

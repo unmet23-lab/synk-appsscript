@@ -1084,3 +1084,53 @@ test('GPT 3차 GA9 민감가리기: 따옴표로 감싼 여러 낱말 비밀번�
   assert.equal(민감가리기('비밀번호 [가림]'), '비밀번호 [가림]');
   assert.equal(민감가리기('password reset required'), 'password reset required');
 });
+
+test('메일 L0 판정은 전용 스풀로 넘어가며 수집 칸이 없어도 드레인이 찾는다', async t => {
+  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
+  const { 메일훑기 } = await imp('bin/메일훑기.mjs');
+  const { ledgerDrain } = await imp('jobs/ledger-drain.mjs');
+  const { p } = await 서버폴더(t);
+  const box = path.join(p.data, 'ledger-spool-mail');
+  const env = { SYNK_TIER4_SPOOL_DIR: box, SYNK_LEARNING_SPOOL_DIR: '', SYNK_SPOOL_IN_TEST: '1',
+    SYNK_AGENT_LOOP_V1: 'on', SYNK_TIER4_TRACE_V1: 'on' };
+  for (const [key, value] of Object.entries(env)) {
+    const old = process.env[key];
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+    process.env[key] = value;
+  }
+  계정들(p, ['mail@example.com']);
+  const { fetch } = 가짜메일({ 'rt-mail@example.com': [{ id: 'private-id', from: 'notifications@github.com',
+    subject: 'private-title', snippet: 'private-body', t: 지금ms / 1000 - 60 }] });
+  const result = await mailSweep({ p, now: () => 지금ms, log() {},
+    메일: opts => 메일훑기({ ...opts, fetch, L0분류: true, 요약: async () => assert.fail('일상 메일은 요약하지 않는다') }) });
+  assert.equal(result.status, 'ok');
+  const files = fs.readdirSync(box).filter(name => /^seg-.*\.jsonl$/.test(name));
+  assert.equal(files.length, 1);
+  const trace = path.join(box, files[0]);
+  assert.equal(JSON.parse(읽(trace)).taskSignature, 'motif.mail_triage.verdict');
+  assert.doesNotMatch(읽(trace), /private-|@github|@example/);
+  if (process.platform === 'linux') assert.equal(fs.statSync(trace).mode & 0o777, 0o660);
+  assert.deepEqual(await ledgerDrain({ p, env: {} }), { status: 'skipped', code: 'NO_DRAIN_CREDENTIALS', detail: { segments: 1 } });
+  assert.ok(!fs.existsSync(path.join(p.data, 'ledger-spool-collect')));
+});
+
+test('mail-sweep은 메일 처리 중 오류가 나도 기록을 공유하고 공유 오류로 메일 결과를 바꾸지 않는다', { skip: process.platform !== 'linux' }, async t => {
+  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
+  const { p } = await 서버폴더(t);
+  const box = path.join(p.data, 'ledger-spool-mail');
+  const file = path.join(box, 'seg-1-1.jsonl');
+  const skipped = { status: 'skipped', code: 'NO_ACCOUNTS' };
+  const c = { p, now: () => 지금ms, env: { SYNK_TIER4_SPOOL_DIR: box }, 메일: async () => {
+    write(file, '{}\n');
+    fs.chmodSync(file, 0o600);
+    return skipped;
+  } };
+  assert.deepEqual(await mailSweep(c), skipped);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+  await assert.rejects(mailSweep({ ...c, 메일: async () => { await c.메일(); throw Error('mail failed'); } }), /mail failed/);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o660);
+  const link = path.join(p.data, 'linked');
+  fs.symlinkSync(box, link, 'dir');
+  assert.deepEqual(await mailSweep({ ...c, env: { SYNK_TIER4_SPOOL_DIR: link } }), skipped);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});

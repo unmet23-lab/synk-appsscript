@@ -250,6 +250,44 @@ test('health: 잇단 실패 · 기한 초과 · 디스크 · 스왑 · 키를 �
   assert.equal(나쁨.보낸.length, 1);
 });
 
+test('health 자문 통계는 RestrictSUIDSGID 아래에서도 내보내고 폴더와 파일 링크를 거부한다', async t => {
+  const { exportFluencyAdvisory } = await imp('jobs/health.mjs');
+  const { p } = await 서버폴더(t);
+  const outDir = path.join(p.exports, 'telemetry');
+  const file = 'fluency-advisory.json';
+  const dest = path.join(outDir, file);
+  const stats = { schema: 'synk-fluency-advisory/v1', updatedAt: new Date(지금ms).toISOString(),
+    total: 1, hits: 1, misses: 0, agreed: 1, disagreed: 0, byVerdict: { auto_reply: { total: 1, hits: 1, agreed: 1 } } };
+  const src = write(path.join(p.state, 'sns-comment-auto', file), JSON.stringify({ ...stats, recordedKeys: ['a'.repeat(16)] }));
+  const mkdir = fs.mkdirSync, modes = [];
+  t.mock.method(fs, 'mkdirSync', (dir, options) => {
+    if (dir === outDir) {
+      modes.push(options.mode);
+      if (options.mode & 0o6000) throw Object.assign(Error('RestrictSUIDSGID'), { code: 'EPERM' });
+    }
+    return mkdir(dir, options);
+  });
+  assert.equal(exportFluencyAdvisory({ p }), 'ok');
+  assert.deepEqual(JSON.parse(읽(dest)), stats);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(dest).mode & 0o777, 0o640);
+  fs.utimesSync(dest, 1, 1);
+  assert.equal(exportFluencyAdvisory({ p }), 'ok');
+  assert.deepEqual(modes, [0o750, 0o750]);
+  assert.equal(fs.statSync(dest).mtimeMs, 1000);
+  const 거부 = () => assert.throws(() => exportFluencyAdvisory({ p }), { code: 'FLUENCY_ADVISORY_SYMLINK' });
+  fs.unlinkSync(dest);
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(src, dest);
+    거부();
+    assert.ok(fs.lstatSync(dest).isSymbolicLink());
+    fs.unlinkSync(dest);
+  }
+  fs.rmdirSync(outDir);
+  fs.symlinkSync(path.dirname(src), outDir, 'junction');
+  거부();
+  assert.deepEqual(JSON.parse(읽(src)).recordedKeys, ['a'.repeat(16)]);
+});
+
 // ---------- 클로드 ----------
 
 test('클로드실행: 키 묶음을 잠깐 펴고 모델을 띄우기 전에 지우며, 크레딧이 떨어지면 다음 키로 넘어가고, 끝나면 아무것도 남지 않는다', async (t) => {

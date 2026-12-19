@@ -1,10 +1,10 @@
-//! doc-graph full scan. JS owns the Git inventory and the file selection
-//! (`tools/doc-graph.js` build()). Every rule below mirrors that file and
+//! doc-graph full scan from an explicit list or a scoped Git inventory.
+//! Every rule below mirrors `tools/doc-graph.js` build() and
 //! `tools/lib/knowledge-files.js` character for character, including JS
 //! RegExp semantics: ASCII `\d`/`\b`/`/i`, JS `\s`, UTF-16 lengths for masks.
 use crate::policy::re;
 use aho_corasick::AhoCorasick;
-use cortex_core::{Deadline, RequestFrame};
+use cortex_core::{is_link, Deadline, RequestFrame};
 use memchr::{memchr, memchr2, memchr_iter, memmem};
 use rayon::prelude::*;
 use regex::{Captures, Regex};
@@ -23,11 +23,14 @@ const VERSION_SCAN_LINES: usize = 12;
 const VERSION_TAIL_LINES: usize = 8;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Input<'a> {
     #[serde(borrow)]
     root: &'a str,
     #[serde(borrow)]
-    files: Vec<FileIn<'a>>,
+    files: Option<Vec<FileIn<'a>>>,
+    #[serde(default)]
+    auto_inventory: bool,
 }
 
 #[derive(Deserialize)]
@@ -58,7 +61,7 @@ fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
-fn js_trim(s: &str) -> &str {
+pub(super) fn js_trim(s: &str) -> &str {
     s.trim_matches(js_space)
 }
 
@@ -534,7 +537,7 @@ fn target_exists(root: &Path, target: &str) -> bool {
 }
 
 fn is_symlink(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+    fs::symlink_metadata(path).is_ok_and(|m| is_link(&m))
 }
 
 // safeRead: fs.realpathSync(full) must equal full, so no link may sit on the
@@ -582,7 +585,7 @@ impl<'a> Reader<'a> {
         }
         let full: PathBuf = self.root.join(rel);
         let meta = fs::symlink_metadata(&full).ok()?;
-        if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > LIMIT {
+        if is_link(&meta) || !meta.is_file() || meta.len() > LIMIT {
             return None;
         }
         let bytes = fs::read(&full).ok()?;
@@ -697,10 +700,24 @@ pub(super) fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Valu
     if !root.is_absolute() {
         return Err("DOC_GRAPH_ROOT_INVALID".into());
     }
-    let reader = Reader::new(root, &input.files);
+    let inventory;
+    let files: Vec<FileIn<'_>> = match input.files {
+        Some(files) => files,
+        None if input.auto_inventory => {
+            if root != Path::new(&request.workspace_root) {
+                return Err("DOC_GRAPH_ROOT_INVALID".into());
+            }
+            inventory = crate::repo_inventory::doc_graph_inventory(root, deadline)?;
+            inventory
+                .iter()
+                .map(|(rel, tracked)| FileIn { rel, tracked: *tracked })
+                .collect()
+        }
+        None => return Err("DOC_GRAPH_INPUT: missing field `files`".into()),
+    };
+    let reader = Reader::new(root, &files);
     deadline.check()?;
-    let scanned = input
-        .files
+    let scanned = files
         .par_iter()
         .map(|f| {
             deadline.check()?;
@@ -711,7 +728,7 @@ pub(super) fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Valu
 
     let mut scan_errors = Vec::new();
     let mut docs = Vec::with_capacity(scanned.len());
-    for (doc, f) in scanned.into_iter().zip(&input.files) {
+    for (doc, f) in scanned.into_iter().zip(&files) {
         match doc {
             Some(d) => docs.push(d),
             None => scan_errors.push(json!({"file": f.rel, "kind": "read-unavailable"})),

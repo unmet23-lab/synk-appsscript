@@ -48,10 +48,29 @@ test('단위: 32파일(일시정지 넷은 타이머 없음)이 목록과 같고
   for (const u of 목록) {
     const s = files[`${u.unit}.service`];
     assert.doesNotMatch(s, /LoadCredentialDirectory/);
-    const spool = ['tip-judge', 'ledger-drain'].includes(u.id);
+    const spool = ['tip-judge', 'mail-sweep', 'ledger-drain'].includes(u.id);
     assert.equal(s.match(/^SupplementaryGroups=(.*)$/m)[1], spool ? 'synk-auto-shared synk-auto-spool' : 'synk-auto-shared');
-    assert.equal(쓰기자리[u.id].includes('data/ledger-spool-agent'), spool);
-    assert.equal(s.includes('InaccessiblePaths=-/srv/synk-auto/data/ledger-spool-agent'), !spool);
+    const paths = key => s.split('\n').filter(line => line.startsWith(key + '='))
+      .flatMap(line => line.slice(key.length + 1).split(' ')).map(dir => dir.replace(/^-/, ''));
+    const base = '/srv/synk-auto/data/ledger-spool';
+    const mine = { 'tip-judge': 'agent', 'mail-sweep': 'mail' }[u.id];
+    const drain = u.id === 'ledger-drain';
+    assert.equal(paths('ReadWritePaths').includes(base), drain, u.id);
+    for (const producer of ['agent', 'mail', 'ops', 'argon', 'collect']) {
+      const dir = base + '-' + producer;
+      const allowed = drain || producer === mine;
+      assert.equal(paths('ReadWritePaths').includes(dir), allowed, u.id + ' 쓰기 ' + producer);
+      assert.equal(paths('InaccessiblePaths').includes(dir), !allowed, u.id + ' 격리 ' + producer);
+    }
+    assert.deepEqual(s.match(/^Environment=SYNK_TIER4_SPOOL_DIR=.*$/gm) || [],
+      mine === 'mail' ? ['Environment=SYNK_TIER4_SPOOL_DIR=' + base + '-mail'] : []);
+    // CA2: 메일 스풀 칸은 tmpfiles 전에 단위만 실려도 226/NAMESPACE로 멈추지 않게 '-' 선택 쓰기로만 연다. 나머지 단위는 '-' 차단을 그대로 둔다.
+    const mailWriter = drain || mine === 'mail';
+    const mailLines = s.split('\n').filter(line => line.includes(base + '-mail') && !line.startsWith('Environment='));
+    assert.equal(mailLines.filter(line => line.startsWith('ReadWritePaths=')).join('\n'), mailWriter ? 'ReadWritePaths=-' + base + '-mail' : '', u.id);
+    assert.equal(mailLines.filter(line => line.startsWith('InaccessiblePaths=')).every(line => line.includes(' -' + base + '-mail') || line.includes('=-' + base + '-mail')), true, u.id);
+    assert.equal(mailLines.some(line => line.startsWith('InaccessiblePaths=')), !mailWriter, u.id);
+    assert.match(s, /^RestrictSUIDSGID=yes$/m);
     assert.equal(쓰기자리[u.id].includes('sovereign'), u.id === 'sovereign-refresh');
     if (u.id === 'sovereign-refresh') {
       assert.deepEqual(쓰기자리[u.id], ['sovereign']);
@@ -69,7 +88,7 @@ test('단위: 32파일(일시정지 넷은 타이머 없음)이 목록과 같고
     for (const c of u.calendar) assert.match(c, / Asia\/Seoul$/);
     assert.ok(!s.includes('\r'));
     if (u.user !== 'synk-auto') assert.ok(!쓰기자리[u.id].includes('repo'), `${u.id}는 공용 리포를 고치지 못한다`);
-    if (u.id !== 'mail-sweep') assert.ok(!쓰기자리[u.id].some((x) => /mail/.test(x)));
+    if (u.id !== 'mail-sweep') assert.ok(!쓰기자리[u.id].some((x) => /mail/.test(x) && x !== 'data/ledger-spool-mail'));
   }
   assert.match(files['synk-auto-tip-judge.path'], /^PathChanged=\/srv\/synk-auto\/state\/tip-judge\.trigger$/m);
   assert.match(files['synk-auto.slice'], /MemoryMax=3\.2G[\s\S]*CPUQuota=160%/);
@@ -321,7 +340,7 @@ test('서버준비.sh: 문법이 맞고, 세 사용자 · 폴더 권한 · 리�
   assert.equal(r.status, 0, r.stderr);
   const s = 읽(f);
   assert.ok(!s.includes('\r'));
-  assert.doesNotMatch(s, /LoadCredentialDirectory|usermod[^\n]*(sudo|docker)|synk-collect/);
+  assert.doesNotMatch(s, /LoadCredentialDirectory|usermod[^\n]*(sudo|docker)/);
   // 외부 서비스 계정은 존재 확인, 자기 스풀의 소유자 지정과 기존 파일 이관에만 쓴다.
   const argonUser = 'id -u synk-argon-ultra >/dev/null 2>&1 || return 0';
   const argonHome = 'local home=/home/synk-argon-ultra';
@@ -335,15 +354,18 @@ test('서버준비.sh: 문법이 맞고, 세 사용자 · 폴더 권한 · 리�
     argonMove,
     '}',
   ]);
-  assert.match(s, /^  migrate_agent_spool\n  migrate_ops_spool\n  migrate_argon_spool$/m);
-  const outsiders = s.split('\n').filter(l => /synk-ops|synk-argon-ultra/.test(l)).map(l => l.trim());
+  assert.match(s, /^  migrate_agent_spool\n  migrate_ops_spool\n  migrate_argon_spool\n  migrate_mail_spool\n  migrate_collect_spool$/m);
+  assert.ok(셸함수('migrate_mail_spool').includes('AGENT="$MAIL" migrate_agent_spool "/var/lib/$MAIL" "$ROOT/data/ledger-spool-mail"'));
+  const outsiders = s.split('\n').filter(l => /synk-ops|synk-argon-ultra|synk-collect/.test(l)).map(l => l.trim());
   assert.deepEqual(outsiders, [
     'id -u synk-ops >/dev/null 2>&1 || return 0',
     'AGENT=synk-ops migrate_agent_spool /var/lib/synk-ops "$ROOT/data/ledger-spool-ops"',
     argonUser,
     argonHome,
     argonMove,
-    ...[['ops', 'synk-ops'], ['argon', 'synk-argon-ultra']].flatMap(([id, user]) => [
+    'id -u synk-collect >/dev/null 2>&1 || return 0',
+    'AGENT=synk-collect migrate_agent_spool /var/lib/synk-collect "$ROOT/data/ledger-spool-collect"',
+    ...[['ops', 'synk-ops'], ['argon', 'synk-argon-ultra'], ['collect', 'synk-collect']].flatMap(([id, user]) => [
       `if id -u ${user} >/dev/null 2>&1; then`,
       ...['', '/deferred', '/quarantine'].map(sub => `d $ROOT/data/ledger-spool-${id}${sub} 2770 ${user} $SPOOL_GROUP -`),
     ]),
