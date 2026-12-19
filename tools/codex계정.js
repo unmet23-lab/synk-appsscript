@@ -49,6 +49,11 @@ const 본설정 = path.join(os.homedir(), '.codex', 'config.toml');
 const 옮길설정 = /^(model|forced_login_method|model_reasoning_effort|service_tier)\s*=/;
 const 한도문구 = /(hit|reached) your usage limit|usage_limit_reached/i;
 const 로그인문구 = /not logged in|please (re-?)?log ?in|401 unauthorized|refresh token|token (has )?expired/i;
+/* 구독이 끊겨(해지 · 결제 실패) 요금제에 Codex가 빠졌을 때의 문장(usage_not_included · 「To use Codex with your ChatGPT plan, upgrade to Plus:」).
+ * 한도도 로그인도 아니라 실패를 그대로 돌려주면 굽기 우선 맨 앞 계정 하나가 굽기 · 수집 · 뜻 검사를 다 세운다(12-19 계정 셋 정리 점검).
+ * 한도 문장 「Upgrade to Plus to continue」와는 쌍점으로 가른다. 결제를 고쳐야 풀리므로 6시간 빼 두고 다음 계정으로 넘긴다 */
+const 요금제문구 = /usage_not_included|to use codex with your chatgpt plan|upgrade to plus:/i;
+const 요금제막힘 = 6 * 36e5;
 const 이름꼴 = /^[a-z0-9-]{1,20}$/;
 /* exec가 화면(stderr)에 내는 안내 줄의 계정 메일은 앞 두 글자만 보인다 — 굽기 출력을 편 폴더에 받아 둔 로그 38개가 메일째 공개 저장소에
  * 올라가 있었다(2026-11-11). 인자 없이 보는 계정 표는 그대로 다 보인다. */
@@ -450,7 +455,8 @@ async function 다음계정(시도한, 재확인함) {
           if (!최신열린 || 최신열린.로그인필요 || 최신열린.막힘까지 > Date.now() || !같은메일(최신열린.메일, 열린.메일) || 층번호(최신열린) !== 층) continue;
           return 고름(최신열린);
         }
-        const a = 층계정.find((x) => !재확인함.has(x.이름) && x.막힘까지 > 지금);
+        /* 요금제로 막은 계정(지금 막힘이 그 막힘 그대로)은 실시간 한도가 열려 보여도 결제를 고치기 전엔 또 실패한다 — 다시 보지 않는다(12-19) */
+        const a = 층계정.find((x) => !재확인함.has(x.이름) && x.막힘까지 > 지금 && !(x.요금제막힌때 && x.요금제막힌때 === x.막힌때));
         if (!a) break;
         재확인함.add(a.이름);
         다시보기함 = true;
@@ -539,6 +545,12 @@ async function 굽기(args) {
     if (오류 && 로그인문구.test(오류)) {
       계정고치기(후보.이름, { 로그인필요: true });
       process.stderr.write(`\n[codex계정] ${후보.이름} 로그인이 풀렸다(--추가 ${후보.이름}로 다시). 다음 계정으로 다시 부른다\n`);
+      continue;
+    }
+    if (오류 && 요금제문구.test(오류)) {
+      const 풀림 = 지금 + 요금제막힘;
+      계정고치기(후보.이름, { 막힘까지: 풀림, 막힌때: 지금, 요금제막힌때: 지금 });
+      process.stderr.write(`\n[codex계정] ${후보.이름} 요금제에 Codex가 없다(구독이 끊겼거나 결제 실패) — ${시각(풀림)}까지 빼 둔다. 다음 계정으로 다시 부른다\n`);
       continue;
     }
     계정고치기(후보.이름, { 마지막사용: 지금 });
@@ -694,7 +706,7 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기, 한도판정, 한도열렸나, 장부읽기: 장부, 실제자리, 층번호, 굽기우선미설정인가 };
+module.exports = { 풀리는시각, 코덱스오류, 한도문구, 로그인문구, 요금제문구, 묻기, 메일가림, 구독에서뺄키, 구독키지우기, 한도판정, 한도열렸나, 장부읽기: 장부, 실제자리, 층번호, 굽기우선미설정인가 };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(

@@ -11,7 +11,7 @@ const { spawnSync } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '..');
 const 도구 = path.join(REPO, 'tools', 'codex계정.js');
-const { 풀리는시각, 코덱스오류, 한도문구 } = require(도구);
+const { 풀리는시각, 코덱스오류, 한도문구, 요금제문구 } = require(도구);
 
 /* 한도 오류 문장은 codex-cli 0.163 꼴(굽은 따옴표)이다. 이 파일은 한도 문구를 일부러 담는다 —
  * 굽기가 이 파일을 읽어도 계정을 「막힘」으로 적지 않는다는 것이 ⑥·⑦이 지키는 일이다.
@@ -41,6 +41,12 @@ process.stdin.on('end', () => {
     console.error('ERROR: Reconnecting... 5/5');
     const 끝 = 'ERROR: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses';
     console.error(끝 + '\\n' + 끝);
+    process.exit(1);
+  }
+  if (home === 'noplan') {
+    /* 구독이 끊겨 요금제에 Codex가 빠진 계정(usage_not_included) — codex 본체 문장 그대로 */
+    머리();
+    console.error('ERROR: To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus.');
     process.exit(1);
   }
   if (home === 'quote' || home === 'quotefail') {
@@ -122,6 +128,27 @@ test('③ 로그인이 풀린 계정은 표시하고 건너뛴다', () => {
   assert.strictEqual(r.status, 0);
   assert.match(r.stdout, /done\[bake2\]/);
   assert.strictEqual(장부()[0].로그인필요, true);
+});
+
+test('③-1 구독이 끊겨 요금제에 Codex가 없는 계정은 6시간 빼 두고 다음 계정으로 다시 부른다(12-19)', () => {
+  const { 부르기, 장부 } = 판([{ 이름: 'noplan' }, { 이름: 'bake2' }]);
+  const 앞 = Date.now();
+  const r = 부르기();
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stdout, /done\[bake2\]/);
+  assert.match(r.stderr, /noplan 요금제에 Codex가 없다/);
+  const a = 장부()[0];
+  assert.ok(a.막힘까지 >= 앞 + 6 * 36e5 && a.막힘까지 <= Date.now() + 6 * 36e5, String(a.막힘까지));
+  assert.strictEqual(a.요금제막힌때, a.막힌때);
+  assert.ok(!a.로그인필요);
+  /* 두 번째에는 빼 둔 계정을 부르지 않는다 */
+  const r2 = 부르기();
+  assert.strictEqual(r2.status, 0);
+  assert.match(r2.stdout, /done\[bake2\]/);
+  assert.doesNotMatch(r2.stderr, /요금제/);
+  assert.ok(요금제문구.test('To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus.'));
+  assert.ok(요금제문구.test('usage_not_included'));
+  assert.ok(!요금제문구.test('You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at 5:05 PM.'));
 });
 
 test('④ 굽기 계정이 하나도 없으면(장부 없음 · 빈 장부) 본 계정(~/.codex)으로 넘어가지 않고 3으로 끝난다(r2 GA4)', () => {
@@ -340,6 +367,19 @@ test('⑫ exec — 막히지 않은 보조 계정이 있으면 app-server를 부
   const 열린 = 장부().find((a) => a.이름 === 'open');
   assert.strictEqual(열린.막힘까지, null);
   assert.ok(열린.마지막사용 > 0);
+});
+
+test('⑫-1 exec — 요금제로 막은 계정은 실시간 한도가 열려 보여도 다시 보지 않고 예비로 간다 · 그 뒤 다른 까닭으로 새로 막혔으면 다시 본다(12-19)', (t) => {
+  const 막힘 = { 막힘까지: 먼날, 막힌때: 5, 요금제막힌때: 5 };
+  const 예비 = { 이름: 'spare', 메일: 'spareacct@example.com', 예비: true };
+  const 요금제 = 실시간판(t, [{ 이름: 'open', 메일: 'openacct@example.com', ...막힘 }, 예비]);
+  const r = 요금제.부르기();
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(요금제.차례(), ['exec spare']);
+  assert.strictEqual(요금제.장부()[0].막힘까지, 먼날, '막힘을 그대로 둔다');
+  const 새막힘 = 실시간판(t, [{ 이름: 'open', 메일: 'openacct@example.com', ...막힘, 막힌때: 6 }, 예비]);
+  assert.strictEqual(새막힘.부르기().status, 0);
+  assert.deepStrictEqual(새막힘.차례(), ['app-server open', 'exec open']);
 });
 
 test('⑬ exec — 실시간으로도 100%이거나 일반 사용이 막혔으면 막힘을 그대로 두고 예비로, 예비도 없으면 3으로 끝난다', (t) => {
