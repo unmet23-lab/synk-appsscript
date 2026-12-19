@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "product": "platform",
   "channel": "preview",
-  "version": "0.6.11",
-  "releaseId": "platform-preview-0.6.11",
-  "buildId": "20261219.2",
+  "version": "0.6.12",
+  "releaseId": "platform-preview-0.6.12",
+  "buildId": "20261219.3",
   "manifestUrl": "https://synk.im/desktop/releases/preview.json",
   "baselines": [
     {
@@ -63,7 +63,7 @@
     }
   ],
   "electronVersion": "44.10.0",
-  "sourceHash": "cb5f70daba7d5732cb6da94b4622d7dc53ef1b4a3894e400d65025d8be1a1fe2",
+  "sourceHash": "91d4fa85201e32b1ff6074f28a4614c4d48c99f77b46f52f76882af7905008b5",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -3552,8 +3552,8 @@
     },
     {
       "path": "src/solio-marketing.cjs",
-      "bytes": 14668,
-      "sha256": "785c3cb74fa41438eb4a5b7469c621e19689a7010d30746c1985c4261dd3403a"
+      "bytes": 14784,
+      "sha256": "c03548e8200af676e5bc72819317df69f2e9683ca95d3e615ec3e0dfe710d4b2"
     },
     {
       "path": "src/solio-member-file.cjs",
