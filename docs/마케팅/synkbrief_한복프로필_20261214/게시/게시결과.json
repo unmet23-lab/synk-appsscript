@@ -16,7 +16,7 @@
     },
     {
       "계정": "synkbrief-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-19T21:00:00+09:00",
       "방법": "작업실",
@@ -28,7 +28,11 @@
       ],
       "편ID": "synkbrief_한복프로필_20261214",
       "원고ID": "bc56bc0c-7997-47c1-b8cc-a1ce05b7e10e",
-      "추적계정": "synkbrief-youtube"
+      "추적계정": "synkbrief-youtube",
+      "주소": "https://www.youtube.com/watch?v=XE-TAnwoeck",
+      "게시관측시각": "2026-12-19T12:00:38.000Z",
+      "플랫폼": "youtube",
+      "게시물ID": "XE-TAnwoeck"
     },
     {
       "상태": "보류",

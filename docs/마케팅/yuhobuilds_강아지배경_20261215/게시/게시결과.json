@@ -2,7 +2,7 @@
   "판": [
     {
       "계정": "yuhobuilds-instagram",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-19T21:00+09:00",
       "방법": "작업실",
@@ -10,11 +10,15 @@
       "지문": "19f5a29d8d48eb3b1ce7cee21b1272ed7d23c6c31b45c0dff4c689ca50af6250",
       "편ID": "yuhobuilds_강아지배경_20261215",
       "원고ID": "3ba06362-ffda-4144-843f-60478d7d841c",
-      "추적계정": "yuhobuilds-instagram"
+      "추적계정": "yuhobuilds-instagram",
+      "주소": "https://www.instagram.com/reel/DhIR11GBYKW/",
+      "게시관측시각": "2026-12-19T12:01:30.000Z",
+      "플랫폼": "instagram",
+      "게시물ID": "DhIR11GBYKW"
     },
     {
       "계정": "yuhobuilds-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-19T21:00+09:00",
       "방법": "작업실",
@@ -25,7 +29,11 @@
       ],
       "편ID": "yuhobuilds_강아지배경_20261215",
       "원고ID": "3ba06362-ffda-4144-843f-60478d7d841c",
-      "추적계정": "yuhobuilds-youtube"
+      "추적계정": "yuhobuilds-youtube",
+      "주소": "https://www.youtube.com/watch?v=PoX4xjojdfc",
+      "게시관측시각": "2026-12-19T12:01:16.000Z",
+      "플랫폼": "youtube",
+      "게시물ID": "PoX4xjojdfc"
     },
     {
       "계정": "yuhobuilds-linkedin",
