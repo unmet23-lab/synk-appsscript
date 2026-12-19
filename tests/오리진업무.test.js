@@ -241,65 +241,49 @@ function 다섯설정(t) {
   const 등록 = [...'adegh'].map(k => ({ key: k, id: 웹.태스크계정값('test' + k) }));
   const 쓰기 = 목록 => fs.writeFileSync(path.join(폴더, 'family.json'), JSON.stringify(목록));
   쓰기(등록);
-  const 빈줄 = [...'adegh'].map(k => '[gemini-' + k + ' test' + k + '] 잠금: 비어 있음').join('\n');
   const 호출 = [], 번호들 = [];
-  let 시각 = 0;
   const 설정 = {
     폴더, 사용, 동시출발: true, 알림: (_, id) => 번호들.push(id),
-    관측: { 지금: () => 시각, 대기: async ms => { 시각 += ms; }, 보기: () => ({ code: 0, out: 빈줄 }), 쉼: () => false },
     실행: async ({ 작업파일, 인자 }) => {
       const id = path.basename(path.dirname(작업파일));
-      호출.push([시각, 웹.parseArgs(인자.slice(1)).태스크병렬]);
+      호출.push(웹.parseArgs(인자.slice(1)));
       답쓰기(웹.작업읽기(작업파일).out, id, '계산 완료');
       return { 꼬리: '' };
     },
   };
-  return { 설정, 호출, 번호들, 빈줄, 쓰기, 등록, 목록: ['첫째','둘째','셋째','넷째','다섯째'] };
+  return { 설정, 호출, 번호들, 쓰기, 등록, 목록: ['첫째','둘째','셋째','넷째','다섯째'] };
 }
 
-test('동시출발은 다섯 건을 먼저 접수하고 앞선 요청, 점유, 휴식이 끝날 때까지 실행기를 하나도 잡지 않는다', async t => {
-  const { 설정, 호출, 번호들, 빈줄, 목록 } = 다섯설정(t);
-  const 표 = 종류 => '\n  1. 123_earlier — 마지막 touch 3초 전 · ' + 종류;
-  const 상태 = [빈줄 + 표('보통 c'), 빈줄 + 표('여러줄 a,f'), 빈줄.replace('비어 있음', '사용 중'), 빈줄, 빈줄 + 표('여러줄 c,f')];
-  let n = 0;
-  설정.관측.보기 = () => ({ code: 0, out: 상태[n++] });
-  설정.관측.쉼 = 줄 => n === 4 && 줄 === 'gemini-h';
+test('동시출발은 빈자리를 기다리지 않고 다섯 표를 서로 다른 순번으로 함께 보낸다', async t => {
+  const { 설정, 호출, 번호들, 목록 } = 다섯설정(t);
   const p = 동시분배(목록, 설정);
   assert.equal(번호들.length, 5);
   assert.equal(호출.length, 0);
   const r = await p;
   assert.equal(r.상태, '완료');
-  assert.equal(n, 5);
-  assert.deepEqual(호출, 목록.map((_, i) => [20000, (i+1) + '/5']));
+  const 표들 = 번호들.map(id => 웹.줄이름([{ out: path.join(설정.폴더, id, '답.md') }]));
+  assert.equal(new Set(표들).size, 5);
+  assert.deepEqual(호출.map(o => o.태스크병렬), 목록.map((_, i) => (i+1) + '/5'));
+  assert.ok(호출.every(o => o.동시표 === 표들.join(',')));
   assert.deepEqual(r.결과.map(x => x.번호), 번호들);
-  assert.equal(r.출발.대기ms, 20000);
-  assert.equal(r.출발.이유, '다섯 자리');
+  assert.deepEqual(r.출발, { 이유: '즉시 대기열 등록', 대기ms: 0 });
 });
 
-test('동시출발은 무한 대기 없이 일반 배정으로 돌아가며 판단 불가나 꺼진 줄을 빈 자리로 세지 않는다', async t => {
-  for (const 상황 of ['점유','꺼짐','조회실패','잘림','알수없음']) {
-    const { 설정, 호출, 빈줄, 목록 } = 다섯설정(t);
-    설정.관측.보기 = () => ({ code: 상황 === '조회실패' ? 1 : 0, out: ({
-      '점유': 빈줄.replace('비어 있음','앞사람'), '꺼짐': 빈줄 + ' · 꺼짐: 보류',
-      '잘림': 빈줄.split('\n')[0], '알수없음': 빈줄 + '\n  1. 123_earlier',
-    })[상황] || 빈줄 });
-    const r = await 동시분배(목록, 설정);
-    assert.equal(r.출발.이유, '일반 배정');
-    assert.equal(호출.length, 5);
-    assert.equal(호출[0][0], 상황 === '점유' ? 360000 : 0);
-  }
-});
-
-test('동시출발 중 등록 순서가 달라지면 보내지 않는다. 기존 병렬 다섯 건은 지연 없이 시작한다', async t => {
-  const { 설정, 호출, 빈줄, 쓰기, 등록, 목록 } = 다섯설정(t);
-  설정.관측.보기 = () => { 쓰기(등록.slice().reverse()); return { code: 0, out: 빈줄 }; };
-  const r = await 동시분배(목록, 설정);
+test('다섯 건의 등록 순서가 바뀌면 한 건도 보내지 않는다', async t => {
+  const { 설정, 호출, 목록, 쓰기, 등록 } = 다섯설정(t);
+  const p = 동시분배(목록, 설정);
+  쓰기(등록.slice().reverse());
+  assert.notEqual((await p).상태, '완료');
   assert.equal(호출.length, 0);
-  assert.notEqual(r.상태, '완료');
   await assert.rejects(동시분배(목록.slice(1), 설정));
+});
+
+test('일반 병렬 다섯 건은 묶음 확인을 요청하지 않는다', async t => {
+  const { 설정, 호출, 목록 } = 다섯설정(t);
   설정.동시출발 = false;
   const p = 동시분배(목록, 설정);
   assert.equal(호출.length, 5);
+  assert.ok(호출.every(o => !o.동시표));
   assert.equal((await p).상태, '완료');
 });
 
@@ -316,10 +300,8 @@ test('한 건이라도 접수에 실패하면 동시출발을 시작하지 않�
 test('등록 계정을 줄이면 추가 계정을 찾지 않고 일반 배정에 맡긴다', async t => {
   const { 설정, 호출, 목록, 쓰기, 등록 } = 다섯설정(t);
   쓰기(등록.slice(0, 3));
-  let 조회 = 0;
-  설정.관측.보기 = () => { 조회++; };
   const r = await 동시분배(목록, 설정);
-  assert.equal(조회, 0);
+  assert.ok(호출.every(o => !o.동시표));
   assert.equal(호출.length, 5);
   assert.deepEqual(r.출발, { 이유: '일반 배정', 대기ms: 0 });
 });

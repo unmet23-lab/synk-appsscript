@@ -46,7 +46,30 @@ def initial(keys, batch):
     return set(keys[(number - 1) % groups::groups])
 
 
-def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
+def align_pending(res, peers, keys, multi, elapsed):
+    """앞선 작업을 기다리는 동안 같은 묶음의 빈 자리에서만 사전 확인을 이어간다."""
+    if elapsed >= EXPAND_AT or len(keys) != 5:
+        return False
+    lanes = [ln for ln in res.lanes if ln.key in keys]
+    if len(lanes) != 5 or any(res.lane_off(ln) or ln.holder() in peers for ln in lanes):
+        return False
+    free = {ln.key for ln in lanes if res.free_lane(ln)}
+    here = set()
+    for _, other, _ in res.waiting():
+        if other in peers:
+            here.add(other)
+            continue
+        kind, wanted = res.spec(other)
+        if kind != multi or (here and wanted.intersection(keys)):
+            # 단독 표 또는 뒤에 온 다른 업무가 있으면 동시 출발을 위한 추가 대기는 끝낸다.
+            return False
+        free.difference_update(wanted)
+    if here != peers:
+        return elapsed < 3  # 다섯 실행기의 기동 시차만 허용한다.
+    return len(free) < 5
+
+
+def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""):
     if not re.fullmatch(r"argonweb-[0-9a-f]{6}", name):
         raise ValueError("태스크 번호표 이름 확인 필요")
     if len(keys) < 2 or len(set(keys)) != len(keys) or not all(re.fullmatch("[a-z]", k) for k in keys):
@@ -57,6 +80,10 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
     # 대기 중 쉬기 시작한 줄과 마찬가지로 매번 재확인한 뒤 기존 확장 규칙으로만 쓴다.
     paused = resting(queue.get("HERE"), keys) if batch.endswith("/5") else set()
     assigned = initial([k for k in keys if k not in paused] or keys, batch)
+    peers = set(cohort.split(",")) if cohort else set()
+    if peers and (not batch.endswith("/5") or len(peers) != 5 or name not in peers
+                  or not all(re.fullmatch(r"argonweb-[0-9a-f]{6}", p) for p in peers)):
+        raise ValueError("동시 출발 번호표 확인 필요")
     # 브라우저를 확인하는 동안 원래 계정이 비면 그쪽부터 쓴다.
     # 대체 계정이 목록 앞에 있다는 이유로 다른 태스크의 첫 자리를 차지하지 않는다.
     preferred = sorted(keys, key=lambda key: key not in assigned)
@@ -65,6 +92,7 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
     class TaskQueue(queue["Res"]):
         checking = None
         paused = frozenset()
+        align = bool(peers and not paused and len(keys) == 5)
         # 공용 차례가 같은 번호표로 미리 확인한 연속 대기 구간을 이어 센다.
         # 계정별 휴식, 단독 사용과 마지막 브라우저 확인은 공용 차례에서 그대로 처리한다.
         task_precheck = True
@@ -106,6 +134,12 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
                 self.paused = blocked if len(blocked) < len(keys) else frozenset()
             lane = super().lane_for(owner)
             elapsed = clock() - start
+            if owner == name and self.align:
+                # 실제 배정·휴식·브라우저 검사는 공용 wait가 한다. 이때도 can_prepare가
+                # 대기 중 관측을 수행한다. 배정 검사를 시작한 표는 다시 맞추지 않는다.
+                self.align = not blocked and align_pending(self, peers, keys, queue["MULTI"], elapsed)
+                if self.align:
+                    return None
             if (owner == name and len(assigned) < len(keys) and elapsed >= SPARE_AT
                     and (not lane or (elapsed < EXPAND_AT and lane.key not in assigned))):
                 # 한 건도 모든 계정 맨 앞에 서지 않는다. 확인 중 자리가 사라지면
@@ -149,4 +183,5 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
 
 if __name__ == "__main__":
     _, source, ticket, label, lanes, *batch = sys.argv
-    sys.exit(wait_task(runpy.run_path(source), ticket, label, lanes.split(","), batch=batch[0] if batch else ""))
+    sys.exit(wait_task(runpy.run_path(source), ticket, label, lanes.split(","),
+                       batch=batch[0] if batch else "", cohort=batch[1] if len(batch) > 1 else ""))

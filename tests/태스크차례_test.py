@@ -12,6 +12,46 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
+    def test_align_only_while_uncontested(self):
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        rows, busy, held, disabled = peers.copy(), set(), {}, set()
+        claims = {"first": ("multi", {"a"}), "later": ("multi", {"e"}),
+                  "exclusive": ("plain", {"b"}), "outside": ("multi", {"b"})}
+        res = SimpleNamespace(
+            lanes=[SimpleNamespace(key=k, holder=lambda k=k: held.get(k)) for k in keys],
+            waiting=lambda: [(i, x, "") for i, x in enumerate(rows)],
+            spec=lambda name: claims[name], free_lane=lambda ln: ln.key not in busy,
+            lane_off=lambda ln: ln.key in disabled)
+        def pending(elapsed=10):
+            return adapter["align_pending"](res, set(peers), keys, "multi", elapsed)
+        self.assertFalse(pending())
+        rows.insert(0, "first")
+        self.assertTrue(pending())
+        rows.remove("first")
+        busy.add("a")
+        self.assertTrue(pending())
+        self.assertFalse(pending(120))
+        rows.append("outside")
+        self.assertTrue(pending())
+        for guest in ("later", "exclusive"):
+            rows.append(guest)
+            self.assertFalse(pending())
+            rows.pop()
+        disabled.add("h")
+        self.assertFalse(pending())
+        disabled.clear()
+        held["a"] = peers[0]
+        self.assertFalse(pending())
+        held.clear()
+        rows.remove(peers[0])
+        self.assertTrue(pending(1))
+        self.assertFalse(pending(3))
+
+    def test_invalid_group_does_not_wait(self):
+        with self.assertRaises(ValueError):
+            wait_task({}, "argonweb-123abc", "test", list("adegh"), batch="1/5", cohort="bad")
+
     def simulate(self, free, order=("a", "d", "e"), batch="", history=None, others=None, directory=None, step=None):
         times = [0, 23.999, 24, 36, 119.999, 120, 132, 180]
         now, writes, owners = [0], [], []

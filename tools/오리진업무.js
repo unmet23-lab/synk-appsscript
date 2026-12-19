@@ -102,8 +102,9 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
     if (JSON.stringify(작업내용(원문, 번호)) !== JSON.stringify(기록)) throw Error('의뢰 기록이 변경돼 중단했습니다.');
   }
   알림('오리진 태스크 ' + 번호 + (회수 ? ' 결과 확인' : 출발전 ? ' 동시출발 접수' : ' 대기열 등록'), 번호);
-  if (출발전 && !회수) await 출발전(계정인자);
+  const 동료 = 출발전 && !회수 ? await 출발전(계정인자, 웹.줄이름([{ out }])) : null;
   const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', ...계정인자];
+  if (동료) 인자.push('--동시표', 동료);
   if (병렬 && !회수) 인자.push('--태스크병렬', 병렬);
   const { 꼬리 } = await 실행({ 작업파일, 인자, 표시파일: 표시, 보낸뒤ms: 25 * 60000 });
   if (자리확인(out, false)) return 결과읽기(out, 번호);
@@ -116,39 +117,6 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   return { 상태: 대기 ? '대기' : 보냄 || 사유.includes('확인 필요') ? '확인필요' : '로컬', 번호, 사유 };
 }
 
-// 한 계정씩 선점하며 나머지를 기다리지 않는다. 조회가 불완전하면 공용 대기열의 일반 판정에 맡긴다.
-function 다섯자리(키, { 보기 = () => 웹.차례(['보기']), 쉼 = 웹.줄쉼 } = {}) {
-  if (키.length !== 5) return null;
-  const { code, out } = 보기();
-  if (code !== 0 || !out) return null;
-  const 행 = out.trim().split(/\r?\n/);
-  let 가능 = true;
-  for (const k of 키) {
-    const 줄 = 'gemini-' + k;
-    const 칸 = 행.filter(x => x.startsWith('[' + 줄 + ' '));
-    if (칸.length !== 1 || !칸[0].includes('] 잠금: ') || /꺼짐:|ego 서버/.test(칸[0])) return null;
-    if (!칸[0].endsWith('] 잠금: 비어 있음') || 쉼(줄)) 가능 = false;
-  }
-  for (const x of 행) {
-    if (/^\[gemini-[a-z] /.test(x)) continue;
-    const 표 = /^\s*\d+\. \d+_.+ · (보통|여러줄) ([a-z](?:,[a-z])*)$/.exec(x);
-    if (!표) return null;
-    if (표[1] === '보통' || 표[2].split(',').some(k => 키.includes(k))) 가능 = false;
-  }
-  return 가능;
-}
-
-async function 출발대기(키, 관측 = {}) {
-  const { 지금 = () => performance.now(), 대기 = ms => new Promise(resolve => setTimeout(resolve, ms)) } = 관측;
-  const 시작 = 지금();
-  for (;;) {
-    const 가능 = 다섯자리(키, 관측);
-    const 대기ms = Math.round(지금() - 시작);
-    if (가능 !== false || 대기ms >= 360000) return { 이유: 가능 ? '다섯 자리' : '일반 배정', 대기ms };
-    await 대기(Math.min(5000, 360000 - 대기ms));
-  }
-}
-
 async function 동시분배(글들, 설정 = {}) {
   if (!Array.isArray(글들) || 글들.length < 2 || 글들.length > 5 || !Array.from(글들).every(x => typeof x === 'string')) throw Error(안내);
   // 전부 검사하기 전에는 첫 건도 넘기지 않는다. 한 건이 실패해도 다른 결과는 입력 순서대로 보존한다.
@@ -157,19 +125,21 @@ async function 동시분배(글들, 설정 = {}) {
   let 출발;
   if (설정.동시출발) {
     if (목록.length !== 5) throw Error('동시출발은 독립적인 업무 다섯 건에만 쓸 수 있습니다.');
-    const { 폴더 = 기본폴더, 관측 } = 설정;
+    const { 폴더 = 기본폴더 } = 설정;
     const 준비 = [];
     let 함께;
-    const 출발전 = 계정인자 => {
-      준비.push(JSON.stringify(계정인자));
-      // 분배가 입력을 검증하고 로컬에 다섯 번호를 만든 뒤 한 번만 관측한다.
-      함께 ??= Promise.resolve().then(async () => {
+    const 출발전 = (계정인자, 표) => {
+      준비.push({ 계정: JSON.stringify(계정인자), 표 });
+      // 다섯 번호가 모두 만들어진 뒤 한 번 대조한다. 대기열 밖에서 빈자리를 기다리지 않는다.
+      함께 ??= Promise.resolve().then(() => {
         if (준비.length !== 5) throw Error('동시출발 준비 미완료');
         const 등록 = 태스크인자(폴더, null);
-        if (준비.some(값 => 값 !== JSON.stringify(등록))) throw Error('등록 변경');
-        const 상태 = await 출발대기(등록[1].split(','), 관측);
-        if (JSON.stringify(등록) !== JSON.stringify(태스크인자(폴더, null))) throw Error('등록 변경');
-        출발 = 상태;
+        if (준비.some(x => x.계정 !== JSON.stringify(등록))) throw Error('등록 변경');
+        const 표들 = 준비.map(x => x.표);
+        if (new Set(표들).size !== 5) throw Error('동시출발 번호표 중복');
+        const 다섯 = 등록[1].split(',').length === 5;
+        출발 = { 이유: 다섯 ? '즉시 대기열 등록' : '일반 배정', 대기ms: 0 };
+        return 다섯 ? 표들.join(',') : null;
       });
       return 함께;
     };

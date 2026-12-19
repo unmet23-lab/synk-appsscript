@@ -793,7 +793,7 @@ function 차례기다리기(이름, 할일, 서기 = '', 태스크 = null) {
   const 깃발 = 서기 === '여러줄' || 서기 === '두줄' ? ['--여러줄'] : 서기 === 'b줄만' ? ['--줄', 'b'] : /^줄:[a-z,]+$/.test(서기) ? ['--줄', 서기.slice(2)] : [];
   return new Promise((resolve, reject) => {
     const args = 태스크 && 깃발[0] === '--줄' && 깃발[1].includes(',')
-      ? ['-X', 'utf8', '-B', path.join(__dirname, 'lib', '태스크차례.py'), 차례경로(), 이름, 할일, 깃발[1], ...(태스크.병렬 ? [태스크.병렬] : [])]
+      ? ['-X', 'utf8', '-B', path.join(__dirname, 'lib', '태스크차례.py'), 차례경로(), 이름, 할일, 깃발[1], ...(태스크.병렬 ? [태스크.병렬] : []), ...(태스크.병렬 && 태스크.동시표 ? [태스크.동시표] : [])]
       : ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, ...깃발];
     const child = spawn('python', args, { windowsHide: true });
     const 흘림 = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) console.log(`  차례 · ${l.trim()}`); };
@@ -1667,7 +1667,7 @@ async function 돌리기(jobs, o, 처음) {
     let u = Number(o.u), 계정 = o.계정 || '', 줄 = 'gemini-a', 서버 = '';
     if (!o.차례없이) {
       const 새태스크 = 가족 && 남은[0].할일 === '보내기';
-      await 차례기다리기(이름, 할일글, 서기, 새태스크 ? { 병렬: o.태스크병렬 } : null);
+      await 차례기다리기(이름, 할일글, 서기, 새태스크 ? { 병렬: o.태스크병렬, 동시표: o.동시표 } : null);
       const 줄글 = 차례(['계정', 이름]).out;
       u = 계정번호(줄글);
       계정 = 계정이름(줄글);
