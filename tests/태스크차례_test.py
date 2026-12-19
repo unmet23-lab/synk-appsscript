@@ -85,6 +85,20 @@ class TicketTest(unittest.TestCase):
                          ((120, "d"), [24, 36, 120]))
         self.assertEqual(previous, [{"a", "d"}, {"a"}, {"a", "d"}])
 
+    def test_five_use_active_first_and_recheck_returning_lane(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "gemini-a.쉼"
+            path.write_text('{"까지":9999999999999}', encoding="utf8")
+            for i, expected in enumerate("deded", 1):
+                self.assertEqual(self.simulate(lambda _: ["a", "d", "e"], directory=folder,
+                                               batch=f"{i}/5"), ((0, expected), []))
+            self.assertEqual(self.simulate(lambda _: ["a"], directory=folder, batch="1/5"), (None, []))
+            def release(t):
+                if t == 36:
+                    path.write_text('{"까지":1}', encoding="utf8")
+            self.assertEqual(self.simulate(lambda _: ["a"], directory=folder, batch="1/5",
+                                           others=lambda _: ("multi", {"e"}), step=release), ((36, "a"), [36]))
+
     def test_rest_after_joining(self):
         with tempfile.TemporaryDirectory() as folder:
             def step(t):

@@ -53,7 +53,10 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch=""):
         raise ValueError("태스크 줄 확인 필요")
     # 대기열 잠금, 순서, 표 갱신과 획득은 기존 공용 차례가 맡는다.
     # 매분 갱신하는 원래 표의 후보도 함께 바꿔 첫 줄로 되돌아가지 않게 한다.
-    assigned = initial(keys, batch)
+    # 다섯 건의 복귀 후보는 실제 휴식 종료 전에는 첫 표에 올리지 않는다.
+    # 대기 중 쉬기 시작한 줄과 마찬가지로 매번 재확인한 뒤 기존 확장 규칙으로만 쓴다.
+    paused = resting(queue.get("HERE"), keys) if batch.endswith("/5") else set()
+    assigned = initial([k for k in keys if k not in paused] or keys, batch)
     # 브라우저를 확인하는 동안 원래 계정이 비면 그쪽부터 쓴다.
     # 대체 계정이 목록 앞에 있다는 이유로 다른 태스크의 첫 자리를 차지하지 않는다.
     preferred = sorted(keys, key=lambda key: key not in assigned)

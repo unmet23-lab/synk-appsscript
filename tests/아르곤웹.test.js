@@ -2269,6 +2269,7 @@ test('여러 줄 — 줄 이름 · ego 서버 · 줄 자리 · 고른 줄 · 보
 const 가짜차례py = [
   'import json, os, sys, time',
   'D = os.path.dirname(os.path.abspath(__file__))',
+  'HERE = D',
   'a = sys.argv[1:]',
   'cmd = a[1]',
   'def 남김(x):',
@@ -2333,6 +2334,7 @@ const 가짜차례py = [
   "    def __init__(self, name): self.keys = list(줄)",
   "def wait(res, name, what, pick):",
   "    import subprocess",
+  "    if os.environ.get('FAKE_CANDIDATES'): 남김({'후보': pick[2]})",
   "    keys = ','.join(k for k in pick[2] if k in pick[1])",
   "    return subprocess.call([sys.executable, '-X', 'utf8', __file__, 'gemini', '기다리기', name, what, '--줄', keys])",
 ].join('\n');
@@ -2406,7 +2408,7 @@ process.stdin.on('end', () => {
   console.error(JSON.stringify({ step: 'done', url, chars: 300 }));
 });
 `;
-const 가짜환경 = ['FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE', 'FAKE_NOUPLOAD', 'FAKE_REST_TAKES', 'FAKE_REST_CLEAR', 'FAKE_HELD'];
+const 가짜환경 = ['FAKE_CANDIDATES', 'FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE', 'FAKE_NOUPLOAD', 'FAKE_REST_TAKES', 'FAKE_REST_CLEAR', 'FAKE_HELD'];
 const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
@@ -3435,6 +3437,20 @@ test('오리진 병렬 업무는 쉬는 줄을 제외한 등록 순으로 빈 �
     assert.deepEqual(본.차례().at(-1).깃발, ['--줄', 'd']);
     assert.equal(본.ego().at(-1).mode, '읽기');
   }, { 환경: { FAKE_LANE: 'e' } });
+});
+
+test('오리진 다섯 건은 일시 오류 계정을 복귀 후보에만 두고 한도 계정은 제외한다', async () => {
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const 줄 = ['a', 'd', 'e'].map(k => 웹.줄들읽기().find(l => l.키 === k));
+    웹.줄쉬게('gemini-a', '서버오류');
+    웹.줄쉬게('gemini-e', '한도');
+    const 옵션 = { 태스크병렬: '2/5', 줄: 'a,d,e', 태스크대조: 줄.map(l => 웹.태스크계정값(l.계정)).join(',') };
+    const j = 웹.작업만들기({ 태스크: true, files: [], prompt: '공개 계산', out: 'five.md' }, dir, '계산');
+    assert.equal(await 웹.돌리기([j], 옵션, '보내기'), 0, 찍힘.join('\n'));
+    const 기록 = fs.readFileSync(path.join(dir, '차례부름.log'), 'utf8').trim().split('\n').map(s => JSON.parse(s));
+    assert.deepEqual(기록.find(x => x.후보)?.후보, ['d', 'a']);
+    assert.deepEqual(본.차례().at(-1).깃발, ['--줄', 'd']);
+  }, { 환경: { FAKE_CANDIDATES: '1' } });
 });
 
 test('오리진 가족 태스크는 첫 계정부터 기다리고 전송 전 한도에서 다음 계정에 한 번 맡긴다', async () => {
