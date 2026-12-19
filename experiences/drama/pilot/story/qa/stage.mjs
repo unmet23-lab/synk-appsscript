@@ -43,11 +43,29 @@ const original = (rel) => {
 const PLAIN_ORB = 'export const createOrbTheme = (x) => x;\nexport const createOrb = () => ({ setState() {}, setAudioLevel() {}, attachAudioSource: () => () => {} });\n';
 
 let opened = null;
+// 분리된 Windows 시험에서만 등록된 SSD에 새 프로필을 만든다. 캡처와 직접 실행은 원래 환경을 쓴다.
+async function launchWithProfile(options) {
+  if (process.platform !== 'win32' || process.env.NODE_TEST_CONTEXT !== 'child-v8') return chromium.launch(options);
+  let withBrowserTemp;
+  try { ({ withBrowserTemp } = require('../../../../../tests/lib/시험임시폴더.cjs')); }
+  catch { return chromium.launch(options); } // 시험 보조 파일이 없는 사본도 원래대로 실행한다.
+  let redirected = false;
+  try {
+    return await withBrowserTemp(env => {
+      redirected = Boolean(env);
+      return chromium.launch(env ? { ...options, env } : options);
+    });
+  } catch (error) {
+    if (!redirected) throw error;
+    // 임시 경로 문제로 설치된 브라우저를 건너뛰지 않도록 같은 선택을 원래 경로에서 다시 시도한다.
+    return chromium.launch(options);
+  }
+}
 // 깔린 Edge와 크롬, 받아 둔 Chromium 차례로 띄운다. 다른 자리의 브라우저는 SYNK_CHROMIUM=<실행 파일>로 준다.
 async function launch() {
   let last = new Error('Playwright가 없다');
   for (const how of chromium ? [process.env.SYNK_CHROMIUM && { executablePath: process.env.SYNK_CHROMIUM }, { channel: 'msedge' }, { channel: 'chrome' }, {}].filter(Boolean) : []) {
-    try { return await chromium.launch({ headless: true, ...how, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }); } catch (error) { last = error; }
+    try { return await launchWithProfile({ headless: true, ...how, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }); } catch (error) { last = error; }
   }
   throw last;
 }
