@@ -376,8 +376,11 @@ test('timeout also terminates a long-running child launched by the check', async
     assert.equal(check.timedOut, true);
     assert.equal(check.stoppedTree, true);
     assert.equal(await goneWithin(3000), true, 'the timed-out descendant should have stopped');
-  } finally {
-    if (alive()) process.kill(pid, 'SIGKILL');
+  } catch (failure) {
+    // Only clean up after a failed check. The child may exit between the probe and the signal.
+    try { if (alive()) process.kill(pid, 'SIGKILL'); }
+    catch (error) { if (error.code !== 'ESRCH') throw error; }
+    throw failure;
   }
 });
 

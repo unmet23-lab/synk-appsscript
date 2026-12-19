@@ -230,8 +230,11 @@ test('납품 MP4: ffmpeg가 실패하면 임시 파일을 지우고 결과 파�
 });
 
 // ───────────────────────────── A/B 비교 시트 ─────────────────────────────
-test('A/B 시트: PNG 시퀀스 원판 대 마감 MP4, MP4 원판 대 마감 MP4 둘 다 유효한 JPEG를 만들고 임시 폴더를 지운다', () => {
+test('A/B 시트: PNG 시퀀스 원판 대 마감 MP4, MP4 원판 대 마감 MP4 둘 다 유효한 JPEG를 만들고 임시 폴더를 지운다', t => {
   const dir = tmp('ab');
+  // 다른 시험 파일에서 동시에 만드는 synk-ab-* 폴더와 분리한다.
+  t.mock.method(os, 'tmpdir', () => dir);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const master = makeMaster(path.join(dir, 'master.mov'), { audio: false });
   const fin = encodeDeliveryMp4(master, path.join(dir, 'fin.mp4')).outPath;
   makePass(path.join(dir, 'pass'), { frames: 6 });
@@ -285,8 +288,10 @@ test('매니페스트: AE 경고나 캐시 경고가 있으면 검토 준비가 
   assert.equal(m2.ae.skipped, true);
 });
 
-test('레일 엔드투엔드(--건너뛰기-AE): 매니페스트 해시가 실제 파일과 같고 개인 절대 경로가 0건이다', async () => {
+test('레일 엔드투엔드(--건너뛰기-AE): 매니페스트 해시가 실제 파일과 같고 개인 절대 경로가 0건이다', async t => {
   const dir = tmp('e2e');
+  t.mock.method(os, 'tmpdir', () => dir);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   makePass(path.join(dir, 'pass'), { frames: 6 });
   const plan = samplePlan();
   plan.title = 'PULSE 마감 시험';
