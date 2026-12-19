@@ -206,7 +206,7 @@
       "확인일": "2026-12-16",
       "유통일": 60,
       "제목": "회사 판 경로를 운영판과 견주지 않고 남기면 운영판에 없던 qa 대본과 남의 미출시 변경 반쪽이 판을 되돌린다",
-      "행동": "train.cjs ready 전에 경로마다 부모 판 candidate/ 바이트와 내 커밋 앞 master 바이트를 견줘, 섞인 남의 커밋이 바꾼 다른 회사 파일도 경로에 있는지 본다. company/qa/는 부모 판 release-manifest.json에 있는 것만 남긴다.",
+      "행동": "train.cjs ready 전에 경로마다 부모 판 candidate/ 바이트와 내 커밋 앞 master 바이트를 견줘, 섞인 남의 커밋이 바꾼 다른 회사 파일도 경로에 있는지 본다. company/qa/는 부모 판 release-manifest.json에 있는 것만 남기고, 저장소 전용 시험(pulse-i18n-dictionary, pulse-i18n-server-errors)은 뺀다.",
       "원문": "docs/현장노트/배포_공개.md#company-entry-paths-1216"
     },
     {
