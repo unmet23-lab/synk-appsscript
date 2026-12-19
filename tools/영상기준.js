@@ -105,8 +105,22 @@ function 원문읽기(작업본, 더할 = {}) {
   return { 뿌리, 공용커밋, 원격커밋, 원격원문, 내용 };
 }
 
-function 변경순서({ 뿌리, 원격커밋, 원격원문, 내용 }) {
+// 부분 사본(CI의 blob:none)에서 blame은 점검표의 옛 판을 하나씩 따로 받아 온다. 판이 157개라 GitHub이 느린 때는 아래 180초를 넘겨
+// 12-19 아침 안전 시험이 잇달아 깨졌다. 빠진 판을 먼저 한 번에 받는다. 온전한 사본이면 아무것도 하지 않고, 못 받으면 전처럼 blame이 받는다.
+function 옛판받기(뿌리, 커밋, 상대) {
+  try {
+    if (git(뿌리, ['config', '--type=bool', '--default', 'false', '--get', 'remote.origin.promisor']).trim() !== 'true') return;
+    const 빠진판 = git(뿌리, ['rev-list', '--objects', '--missing=print', 커밋, '--', 상대], { 제한: 20000 })
+      .split('\n').filter(줄 => 줄.startsWith('?')).map(줄 => 줄.slice(1));
+    if (빠진판.length < 2) return;
+    git(뿌리, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', 'origin', '--no-tags', '--no-write-fetch-head',
+      '--recurse-submodules=no', '--filter=blob:none', '--stdin'], { 입력: 빠진판.join('\n') + '\n', 제한: 40000 });
+  } catch { /* 아래 blame이 하나씩 받는다 */ }
+}
+
+function 변경순서({ 뿌리, 공용커밋, 원격커밋, 원격원문, 내용 }) {
   const 원격 = 원격원문.includes('점검표');
+  옛판받기(뿌리, 원격 ? 원격커밋 : 공용커밋, 출처.점검표);
   // 점검표 blame은 큰 저장소에서 다른 일과 겹치면 60초를 넘겼다(11-24 두 번). 부르는 도구들의 제한(240초) 안에서 넉넉히 기다린다.
   const 글 = git(뿌리, ['blame', '--incremental', ...(원격 ? [원격커밋] : ['--contents', '-']), '--', 출처.점검표],
     { ...(원격 ? {} : { 입력: 내용.점검표 }), 제한: 180000 });

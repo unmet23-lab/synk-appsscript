@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { 출처, 기준읽기, 기준글, 실사학습자리 } = require('../tools/영상기준.js');
 
@@ -51,6 +52,31 @@ test('공용 클론에 파일을 체크아웃하지 않은 일꾼은 자리 워�
   const 읽기 = 작업본 => 기준읽기('그래픽', { 작업본, 편이력: false });
   assert.ok(!fs.existsSync(path.join(클론, 출처.점검표)));
   assert.equal(읽기(자리).기준판, 읽기(공용).기준판);
+});
+
+test('부분 사본에서는 점검표의 옛 판을 하나씩 따로 받지 않고 한 번에 받으며, 읽은 기준은 온전한 사본과 같다', t => {
+  const { 공용, 표, 원본 } = 저장소(t);
+  let 글 = 원본.점검표;
+  for (const n of [1, 2, 3]) {
+    글 = 글.replace(`항목${n} | 첫 지적`, `항목${n} | 지적 ${n}`);
+    fs.writeFileSync(표, 글);
+    git(공용, ['commit', '-am', `지적 ${n}`], `2020-01-0${n + 2}`);
+  }
+  git(공용, ['config', 'uploadpack.allowFilter', 'true']);
+  git(공용, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+  const 부모 = path.dirname(공용), 부분 = path.join(부모, 'partial'), 자취 = path.join(부모, 'trace.json');
+  git(부모, ['clone', '--filter=blob:none', pathToFileURL(공용).href, 부분]);
+  const 읽기 = 작업본 => 기준읽기('그래픽', { 작업본, 편이력: false });
+  const 전 = process.env.GIT_TRACE2_EVENT;
+  process.env.GIT_TRACE2_EVENT = 자취;
+  let 부분판;
+  try { 부분판 = 읽기(부분).기준판; } finally {
+    if (전 === undefined) delete process.env.GIT_TRACE2_EVENT; else process.env.GIT_TRACE2_EVENT = 전;
+  }
+  const 받기 = fs.readFileSync(자취, 'utf8').split('\n').filter(Boolean).map(줄 => JSON.parse(줄))
+    .filter(일 => 일.event === 'start' && 일.argv.includes('fetch'));
+  assert.equal(받기.length, 1, '옛 판 셋을 한 번에 받는다');
+  assert.equal(부분판, 읽기(공용).기준판);
 });
 
 test('오래된 작업본에서 기존 1번 지적 한 줄을 보완하면 새 편과 재개의 근거·기준판이 즉시 바뀐다', t => {
