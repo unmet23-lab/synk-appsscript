@@ -1,0 +1,64 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s4",
+ "text": "어머, 다 안 말해도 돼요~",
+ "dur": 2.104,
+ "words": [
+  {
+   "text": "어머,",
+   "start": 0.02,
+   "end": 0.241
+  },
+  {
+   "text": "다",
+   "start": 0.662,
+   "end": 0.803
+  },
+  {
+   "text": "안",
+   "start": 0.923,
+   "end": 0.983
+  },
+  {
+   "text": "말해도",
+   "start": 1.064,
+   "end": 1.425
+  },
+  {
+   "text": "돼요~",
+   "start": 1.505,
+   "end": 2.104
+  }
+ ],
+ "source": {
+  "key": "e4139eedaf89c70a2ab99f4347580534",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_65a8c7e1915a6295614f775b",
+   "name": "미선",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 1221,
+   "lufs": -16,
+   "voiceId": "tc_65a8c7e1915a6295614f775b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 336
+ }
+}

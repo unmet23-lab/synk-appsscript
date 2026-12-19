@@ -1,0 +1,92 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s8",
+ "text": "삐빅, 북위 삼십칠 도 마트!",
+ "dur": 2.534,
+ "words": [
+  {
+   "text": "삐빅,",
+   "start": 0.38,
+   "end": 0.741
+  },
+  {
+   "text": "북위",
+   "start": 1.143,
+   "end": 1.384
+  },
+  {
+   "text": "삼십칠",
+   "start": 1.464,
+   "end": 1.886
+  },
+  {
+   "text": "도",
+   "start": 1.946,
+   "end": 2.007
+  },
+  {
+   "text": "마트!",
+   "start": 2.067,
+   "end": 2.534
+  }
+ ],
+ "dsp": {
+  "character": "bito",
+  "profile": "helmet_visor",
+  "ping": true
+ },
+ "source": {
+  "key": "87d81ac7e38d461dac856587560f136d",
+  "provider": "typecast",
+  "character": "bito",
+  "voice": {
+   "id": "tc_660645fb8db3e2c06ff7070b",
+   "name": "비토",
+   "provider": "typecast",
+   "character": "bito",
+   "canonVoice": {
+    "status": "locked",
+    "approvedDate": "2026-12-09",
+    "provider": "typecast",
+    "model": "ssfm-v30",
+    "voiceId": "tc_660645fb8db3e2c06ff7070b",
+    "voiceName": "태지 (Taeji) 우주 헬멧 톤",
+    "noticePeriodDays": null,
+    "params": {
+     "language": "kor",
+     "emotionType": "smart",
+     "tempo": 1,
+     "requestLufs": -26
+    },
+    "dspProfile": "helmet_visor",
+    "dspCommand": "python tools/캐릭터음성후처리.py --캐릭터 비토 --입력 <원음.wav> --출력 <출력.mp3>",
+    "clippingRule": "Typecast에 target_lufs=-26으로 원음을 구운 뒤 반드시 우주 헬멧 바이저 DSP(260~6400Hz 헬멧 EQ, 2.2kHz +3dB, 4ms 바이저 공명, 1046.5->1567.98Hz 8비트 삼각파 2음 기동음)를 적용한다. 연속 대사 2번째 줄부터는 --기동음없음 옵션을 쓴다.",
+    "timbreSummary": "찢어짐 없이 또렷하고 활기찬 꼬마 탐험가 톤에 아이스블루 8비트 무전 기동음과 우주 헬멧 바이저 울림을 더한 시그니처",
+    "sampleLine": "오! 여기 아직 아무도 안 눌러 본 버튼이 있네? 내가 제일 먼저 테스트해 보고 바로 알려 줄게!",
+    "referenceAudio": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/bito_taeji_visor.mp3"
+   }
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1221,
+   "lufs": -16,
+   "voiceId": "tc_660645fb8db3e2c06ff7070b",
+   "prev": "",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": null,
+  "limit": null,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 474
+ }
+}

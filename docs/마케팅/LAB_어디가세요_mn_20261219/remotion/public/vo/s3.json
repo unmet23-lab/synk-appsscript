@@ -1,0 +1,97 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s3",
+ "text": "오후 두 시에 빵 사고 와요!",
+ "dur": 1.853,
+ "words": [
+  {
+   "text": "오후",
+   "start": 0.02,
+   "end": 0.182
+  },
+  {
+   "text": "두",
+   "start": 0.263,
+   "end": 0.364
+  },
+  {
+   "text": "시에",
+   "start": 0.465,
+   "end": 0.688
+  },
+  {
+   "text": "빵",
+   "start": 0.748,
+   "end": 0.991
+  },
+  {
+   "text": "사고",
+   "start": 1.072,
+   "end": 1.294
+  },
+  {
+   "text": "와요!",
+   "start": 1.355,
+   "end": 1.853
+  }
+ ],
+ "dsp": {
+  "character": "yuzu",
+  "profile": "typecast_clean",
+  "ping": false
+ },
+ "source": {
+  "key": "2b0abd8442af830107eec49bc5407e76",
+  "provider": "typecast",
+  "character": "yuzu",
+  "voice": {
+   "id": "tc_65c47f4f7e237f1cb0a80380",
+   "name": "유주",
+   "provider": "typecast",
+   "character": "yuzu",
+   "canonVoice": {
+    "status": "locked",
+    "approvedDate": "2026-12-09",
+    "provider": "typecast",
+    "model": "ssfm-v30",
+    "voiceId": "tc_65c47f4f7e237f1cb0a80380",
+    "voiceName": "새론 (Saeron) 환한 유자",
+    "noticePeriodDays": null,
+    "params": {
+     "language": "kor",
+     "emotionType": "preset",
+     "emotionPreset": "normal",
+     "emotionIntensity": 1,
+     "tempo": 0.98,
+     "requestLufs": -26
+    },
+    "dspProfile": "typecast_clean",
+    "dspCommand": "python tools/캐릭터음성후처리.py --캐릭터 유주 --입력 <원음.wav> --출력 <출력.mp3>",
+    "clippingRule": "졸린 저톤(tonedown) 대신 normal 세기 1.0과 target_lufs=-26으로 구워 유자빛 초승달 눈웃음에 어울리는 밝고 포근한 온기를 유지한다.",
+    "timbreSummary": "또렷하고 환하면서도 지나치게 들뜨지 않는 다정한 힐링 요정 톤, 따뜻한 오후 햇살과 초승달 눈웃음 온기",
+    "sampleLine": "서두르지 않아도 괜찮아요! 따뜻한 차 한 모금 마시면서, 오늘은 그냥 여기서 편하게 쉬어 가요.",
+    "referenceAudio": "docs/캐릭터/오리지널5종_화보_20261208/사운드/목소리/yuzu_saeron_sunny.mp3"
+   }
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 1221,
+   "lufs": -16,
+   "voiceId": "tc_65c47f4f7e237f1cb0a80380"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 422
+ }
+}

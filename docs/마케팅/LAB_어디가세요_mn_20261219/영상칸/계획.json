@@ -1,0 +1,95 @@
+{
+  "_예산": 240,
+  "_배우는말": [
+    {
+      "말": "어디 가세요",
+      "한글": "어디 가세요?",
+      "읽기": "о-ди ка-сэ-ё?",
+      "뜻": "Сайн уу? (ойр зуурын мэнд)",
+      "초": 3.5,
+      "칸": ["s7"],
+      "음성": ["s7"]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "waves warmly toward Mongle and Yuzu in the sunny alley"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "stays seated completely flat and firmly planted on the stone pavement"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "tilts forward holding open its pink notebook and street map eagerly"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "chuckles warmly and waves one reassuring hand gently"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "perks its pointed charcoal ears and swishes its tail calmly on the brick wall"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "squashing slightly downward and stretching softly upward in place with rosy cheeks"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "nods proudly like a friendly neighborhood local in the morning alley"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "salutes briskly while holding out its folded map as its glowing blue eyes flash"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "rests firmly flat on the alley stones without lifting off the ground, wobbling briskly"
+  }
+}

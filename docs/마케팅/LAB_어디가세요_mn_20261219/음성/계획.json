@@ -1,0 +1,76 @@
+{
+  "voice": "mongle",
+  "defaults": {
+    "lang": "ko",
+    "seed": 1221,
+    "lufs": -16
+  },
+  "voices": {
+    "mongle": "mongle",
+    "yuzu": "yuzu",
+    "noya": "noya",
+    "bito": "bito",
+    "grandma": {
+      "id": "tc_65a8c7e1915a6295614f775b",
+      "name": "미선"
+    }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "s1",
+      "role": "grandma",
+      "text": "어머, 어디 가세요?",
+      "tempo": 0.94
+    },
+    {
+      "id": "s2",
+      "role": "mongle",
+      "text": "강남역 3번 출구 카페요!",
+      "tempo": 0.98
+    },
+    {
+      "id": "s3",
+      "role": "yuzu",
+      "text": "오후 두 시에 빵 사고 와요!",
+      "tempo": 0.98
+    },
+    {
+      "id": "s4",
+      "role": "grandma",
+      "text": "어머, 다 안 말해도 돼요~",
+      "tempo": 0.98
+    },
+    {
+      "id": "s5",
+      "role": "noya",
+      "text": "그냥 인사하는 말이야!",
+      "tempo": 0.96
+    },
+    {
+      "id": "s6",
+      "role": "mongle",
+      "text": "아, 그냥 인사였어요?!",
+      "tempo": 0.98
+    },
+    {
+      "id": "s7",
+      "role": "mongle",
+      "text": "어디 가세요?",
+      "tempo": 0.92
+    },
+    {
+      "id": "s8",
+      "role": "bito",
+      "text": "삐빅, 북위 삼십칠 도 마트!",
+      "tempo": 1.0
+    },
+    {
+      "id": "s9",
+      "role": "mongle",
+      "text": "아니, 좌표까진 안 물었어요!!",
+      "tempo": 0.96
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_65a8c7e1915a6295614f775b",
+  "name": "미선",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 0.94,
+  "seed": 1221,
+  "lufs": -16
+ },
+ "made": "2026-12-19T09:36:21.438Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "어머, 어디 가세요?",
+   "dur": 1.638,
+   "syllablesPerSec": 4.27,
+   "src": "s1.wav",
+   "key": "a3de043928f29ad3978aa9b703a6dd4e",
+   "words": 3
+  },
+  {
+   "id": "s2",
+   "text": "강남역 3번 출구 카페요!",
+   "dur": 1.765,
+   "syllablesPerSec": 5.1,
+   "src": "s2.wav",
+   "key": "55d4639decdea43792bd3314c2b27b15",
+   "words": 4
+  },
+  {
+   "id": "s3",
+   "text": "오후 두 시에 빵 사고 와요!",
+   "dur": 1.853,
+   "syllablesPerSec": 5.4,
+   "src": "s3.wav",
+   "key": "2b0abd8442af830107eec49bc5407e76",
+   "words": 6
+  },
+  {
+   "id": "s4",
+   "text": "어머, 다 안 말해도 돼요~",
+   "dur": 2.104,
+   "syllablesPerSec": 4.28,
+   "src": "s4.wav",
+   "key": "e4139eedaf89c70a2ab99f4347580534",
+   "words": 5
+  },
+  {
+   "id": "s5",
+   "text": "그냥 인사하는 말이야!",
+   "dur": 1.678,
+   "syllablesPerSec": 5.36,
+   "src": "s5.wav",
+   "key": "2d4437f0fab6171aff990b781e3fefff",
+   "words": 3
+  },
+  {
+   "id": "s6",
+   "text": "아, 그냥 인사였어요?!",
+   "dur": 1.608,
+   "syllablesPerSec": 4.98,
+   "src": "s6.wav",
+   "key": "c2c21a3dea02b7991fe55b731b6adf2c",
+   "words": 3
+  },
+  {
+   "id": "s7",
+   "text": "어디 가세요?",
+   "dur": 0.974,
+   "syllablesPerSec": 5.13,
+   "src": "s7.wav",
+   "key": "6bee01a502da7a6d9c07c286f81b22bb",
+   "words": 2
+  },
+  {
+   "id": "s8",
+   "text": "삐빅, 북위 삼십칠 도 마트!",
+   "dur": 2.534,
+   "syllablesPerSec": 3.95,
+   "src": "s8.wav",
+   "key": "87d81ac7e38d461dac856587560f136d",
+   "words": 5
+  },
+  {
+   "id": "s9",
+   "text": "아니, 좌표까진 안 물었어요!!",
+   "dur": 2.251,
+   "syllablesPerSec": 4.89,
+   "src": "s9.wav",
+   "key": "9a06eb64f7b68a30548e59e54b0d0e0a",
+   "words": 4
+  }
+ ]
+}

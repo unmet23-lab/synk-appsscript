@@ -1,0 +1,42 @@
+{
+  "모델": "M119 어디 가세요? — 오리지널 4종(몽글·유주·노야·비토) + PULSE 펠트 순자 할머니. 편 전체를 영상으로",
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature diorama look of the start frame in every frame: fine wool felt fibres, visible craft textures, warm morning sunlight in a quiet Seoul residential alley. MONGLE is the smooth coral-pink wool dome with ONLY two glossy black bead eyes: strictly NO eyebrows, NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet, ever; it moves only by tilting, squashing, stretching and bouncing its whole dome body. YUZU wears the chunky butter-yellow ribbed knit wool hooded cloak with pointed hood tip and glowing golden crescent-arc eyes inside the dark hood (no rabbit ears, no nose, no mouth). NOYA is the sleek black needle-felted cat with glowing amber eyes and white tail tip (no nose, no mouth). BITO is the pearl-white spacesuit astronaut robot with dark visor showing ONLY two glowing ice-blue LED eyes (no mouth). GRANDMA SOONJA keeps the exact curly silver-grey hair, cream ribbed turtleneck, burgundy-wine quilted floral vest, and woven straw basket from the start frame. Brisk natural pace, starting within 0.3s, continuous motion with no pause inside. No text, no letters, no numbers, no logos, no watermarks. No sound.",
+  "클립": [
+    {
+      "id": "s1",
+      "prompt": "Wide shot in the sunlit Seoul residential alley from the start frame. ACTION: From 0 to 1.5 s Grandma Soonja waves warmly toward Mongle and Yuzu in the sunny alley while smiling kindly with her straw basket on her arm; from 1.5 to 3 s coral Mongle and yellow-hooded Yuzu on the left give one eager polite little bounce forward toward her. Mongle stays a pure smooth coral wool dome with strictly NO arms, NO legs, NO eyebrows, NO nose and NO mouth. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s2",
+      "prompt": "Close-up of coral Mongle in the sunlit alley from the start frame. ACTION: From 0 to 1.5 s the smooth round coral wool dome stays seated completely flat and firmly planted on the stone pavement without lifting off the ground, leaning slightly forward and tilting gently to the right as its glossy black bead eyes blink brightly; from 1.5 to 3 s the round coral dome sways gently left and back to center with soft elastic squash-and-stretch while its flat bottom stays glued to the ground at all times. STRICTLY ZERO legs, ZERO feet, ZERO nubs under the dome, ZERO arms, ZERO mouth in any frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s3",
+      "prompt": "Medium shot of yellow-hooded Yuzu in the sunlit alley from the start frame. ACTION: From 0 to 1.5 s Yuzu tilts forward holding open its pink notebook and street map eagerly with its soft yellow wool nubs as its glowing golden crescent eyes brighten; from 1.5 to 3 s Yuzu wiggles the tiny folded map gently side to side in earnest pride. Keep Yuzu's butter-yellow ribbed knit hood identical to the start frame, no nose or mouth. No text on the map or notebook. The camera does not move."
+    },
+    {
+      "id": "s4",
+      "prompt": "Close-up of Grandma Soonja in the sunlit alley from the start frame. ACTION: From 0 to 1.5 s Grandma Soonja chuckles warmly and waves one reassuring hand gently side to side while her eyes crinkle in amusement; from 1.5 to 3 s she lowers her hand slightly toward her woven straw basket while nodding warmly. Keep her silver-grey hair, cream turtleneck, and burgundy quilted floral vest identical to the start frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s5",
+      "prompt": "Medium shot of black felt cat Noya perched on the brick garden wall from the start frame. ACTION: From 0 to 1.5 s Noya perks its pointed charcoal ears and swishes its tail calmly on the brick wall with half-lidded glowing amber eyes; from 1.5 to 3 s Noya blinks once slowly and tilts its head neatly as if stating an obvious fact. Noya has NO nose and NO mouth. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s6",
+      "prompt": "Wide medium shot of Mongle and Yuzu in the sunlit alley from the start frame. ACTION: From 0 to 1.5 s the smooth round coral wool dome Mongle stays firmly planted flat on the stone pavement without lifting off the ground, squashing slightly downward and stretching softly upward in place with rosy cheeks and blinking glossy black bead eyes in happy realization while yellow-hooded Yuzu beside it nods happily; from 1.5 to 3 s Mongle sways gently side to side with its flat scalloped bottom glued to the ground at all times while Yuzu tilts its hooded head warmly holding the closed pink felt notebook. Mongle has a completely blank smooth coral face below the two black bead eyes with STRICTLY ZERO mouth, ZERO smile line, ZERO nose, ZERO arms, ZERO legs in every frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s7",
+      "prompt": "Wide establishing shot of coral Mongle in the golden morning Seoul alley from the start frame. ACTION: From 0 to 2 s smooth coral Mongle puffs up cheerfully and nods proudly like a friendly neighborhood local in the morning alley; from 2 to 4 s Mongle tilts side to side happily on the sunny stone pavement. Keep the upper half completely blank sunlit cream wall and blue sky with zero floating shapes or text. Mongle stays strictly armless, handless, legless, noseless and mouthless in every frame. The camera does not move."
+    },
+    {
+      "id": "s8",
+      "prompt": "Medium shot of white spacesuit robot Bito in the sunlit alley from the start frame. ACTION: From 0 to 1.5 s Bito salutes briskly while holding out its folded map as its glowing blue eyes flash brightly twice with earnest seriousness; from 1.5 to 3 s Bito holds its rigid salute while the tiny silver helmet antenna wobbles gently and the brass compass glints. Keep Bito's pearl-white spacesuit and dark visor with ONLY two glowing ice-blue eyes (no mouth). No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s9",
+      "prompt": "Wide punchline shot in the sunlit alley from the start frame. KEY FINALE. ACTION: From 0 to 2 s on the left, the smooth coral wool dome Mongle rests firmly flat on the alley stones without lifting off the ground, wobbling briskly side to side and doing exaggerated elastic squash-and-stretch in place as the tiny blue felt sweat drops jiggle beside its head, while white spacesuit Bito in the center holds its rigid salute with the map and Grandma Soonja on the right laughs warmly with shoulders bobbing; from 2 to 4 s Mongle tilts side to side in comic exasperation with its flat scalloped hem glued to the pavement at all times while Bito keeps saluting proudly and Grandma laughs heartily. Mongle is a pure simple round coral wool dome with ONLY two glossy black bead eyes and STRICTLY ZERO arms, ZERO hands, ZERO legs, ZERO feet, ZERO nubs, ZERO eyebrows, ZERO mouth in any frame. No text anywhere. The camera does not move."
+    }
+  ]
+}
