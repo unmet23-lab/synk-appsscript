@@ -1,0 +1,51 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s9",
+ "text": "이것도 드릴까요?",
+ "dur": 1.063,
+ "words": [
+  {
+   "text": "이것도",
+   "start": 0.02,
+   "end": 0.325
+  },
+  {
+   "text": "드릴까요?",
+   "start": 0.386,
+   "end": 1.063
+  }
+ ],
+ "source": {
+  "key": "2f84aaf63a0e65172ad1a821ed1fa835",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3209,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "1+1 덤 바나나우유를 웃으며 손님에게 내민다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 228
+ }
+}

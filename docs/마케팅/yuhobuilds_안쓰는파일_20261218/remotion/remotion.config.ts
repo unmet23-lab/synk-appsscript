@@ -52,6 +52,7 @@ if (nvidiaGpu) {
   Config.overrideFfmpegCommand(({ args }) => {
     const i = args.indexOf("h264_nvenc");
     if (i < 0 || args.includes("-profile:v")) return args;
-    return [...args.slice(0, i + 1), "-profile:v", "high", ...args.slice(i + 1)];
+    // 단색 격자와 작은 숫자를 선명하게 유지하고 탐색할 때 0.5초 안에 기준 프레임이 오게 한다.
+    return [...args.slice(0, i + 1), "-profile:v", "high", "-g", "15", "-rc", "vbr", "-cq", "10", ...args.slice(i + 1)];
   });
 }

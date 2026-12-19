@@ -1,0 +1,131 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 3201,
+  "lufs": -16
+ },
+ "made": "2026-12-19T06:53:07.583Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "봉투 필요하세요?",
+   "dur": 1.08,
+   "syllablesPerSec": 6.48,
+   "src": "s1.wav",
+   "key": "b96cd62b3d82c6dcd88aacd463d78210",
+   "words": 2
+  },
+  {
+   "id": "s2",
+   "text": "됐어요.",
+   "dur": 0.84,
+   "syllablesPerSec": 3.57,
+   "src": "s2.wav",
+   "key": "99660752138a012f61d5e27c2d2c5efa",
+   "words": 1
+  },
+  {
+   "id": "s3b",
+   "text": "됐어요!",
+   "dur": 0.705,
+   "syllablesPerSec": 4.26,
+   "src": "s3b.wav",
+   "key": "21a16a837094c56312b117d8b1764527",
+   "words": 1
+  },
+  {
+   "id": "s4",
+   "text": "어?",
+   "dur": 0.286,
+   "syllablesPerSec": 3.5,
+   "src": "s4.wav",
+   "key": "38ddfb51dcd475fa09d3ada17c2bc9df",
+   "words": 1
+  },
+  {
+   "id": "s6",
+   "text": "됐어요 말고, 봉투 주세요.",
+   "dur": 2.323,
+   "syllablesPerSec": 4.3,
+   "src": "s6.wav",
+   "key": "a821e5c88ed5e37485abe3932dc2c0df",
+   "words": 4
+  },
+  {
+   "id": "s7",
+   "text": "봉투 주세요!",
+   "dur": 1.065,
+   "syllablesPerSec": 4.69,
+   "src": "s7.wav",
+   "key": "261172d7628c46a75bee24d128b3ca07",
+   "words": 2
+  },
+  {
+   "id": "s8a",
+   "text": "영수증 드릴까요?",
+   "dur": 1.081,
+   "syllablesPerSec": 6.48,
+   "src": "s8a.wav",
+   "key": "161ea894f80c2b6f56721288aec11110",
+   "words": 2
+  },
+  {
+   "id": "s8b",
+   "text": "됐어요!",
+   "dur": 0.82,
+   "syllablesPerSec": 3.66,
+   "src": "s8b.wav",
+   "key": "0288cb9ecb23fc2a1504c03a771a5acc",
+   "words": 1
+  },
+  {
+   "id": "s9",
+   "text": "이것도 드릴까요?",
+   "dur": 1.063,
+   "syllablesPerSec": 6.59,
+   "src": "s9.wav",
+   "key": "2f84aaf63a0e65172ad1a821ed1fa835",
+   "words": 2
+  },
+  {
+   "id": "s10",
+   "text": "됐어요!",
+   "dur": 0.787,
+   "syllablesPerSec": 3.81,
+   "src": "s10.wav",
+   "key": "71d85d376deb7fc8190525a652d2a098",
+   "words": 1
+  },
+  {
+   "id": "s11a",
+   "text": "주세요~",
+   "dur": 0.977,
+   "syllablesPerSec": 3.07,
+   "src": "s11a.wav",
+   "key": "c0d9691a6cd07a3d409fca5601d31c12",
+   "words": 1
+  },
+  {
+   "id": "s11b",
+   "text": "주세요오...",
+   "dur": 1.266,
+   "syllablesPerSec": 3.16,
+   "src": "s11b.wav",
+   "key": "6ccecb4926a1deb8873e77b6268de61e",
+   "words": 1
+  }
+ ]
+}

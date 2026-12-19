@@ -1,0 +1,123 @@
+{
+  "note": "LAB 몽골 M115 「됐어요」(2026-12-21 21:00 KST) — 오리지널 2종(mongle, noya) 자동 정본 음색 + 고정 펠트 한국인 직원(범수 tc_5c3c52cb5827e00008dd7f3b). speed 감속 없음, tempo 0.92~1.04.",
+  "voice": "mongle",
+  "defaults": {
+    "lang": "ko",
+    "seed": 1221,
+    "lufs": -16
+  },
+  "voices": {
+    "mongle": "mongle",
+    "noya": "noya",
+    "clerk": {
+      "id": "tc_5c3c52cb5827e00008dd7f3b",
+      "name": "범수"
+    }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "s1",
+      "role": "clerk",
+      "text": "봉투 필요하세요?",
+      "emotion": "smart",
+      "prev": "편의점 계산대에서 밝고 친절하게 손님에게 묻는다.",
+      "tempo": 1.0,
+      "seed": 3201
+    },
+    {
+      "id": "s2",
+      "role": "noya",
+      "text": "됐어요.",
+      "tempo": 1.0,
+      "seed": 3202
+    },
+    {
+      "id": "s3b",
+      "role": "mongle",
+      "text": "됐어요!",
+      "emotion": "normal",
+      "intensity": 0.8,
+      "tempo": 0.96,
+      "seed": 3203
+    },
+    {
+      "id": "s4",
+      "role": "mongle",
+      "text": "어?",
+      "emotion": "normal",
+      "intensity": 0.8,
+      "tempo": 0.96,
+      "seed": 3204
+    },
+    {
+      "id": "s6",
+      "role": "noya",
+      "text": "됐어요 말고, 봉투 주세요.",
+      "tempo": 1.04,
+      "seed": 3206
+    },
+    {
+      "id": "s7",
+      "role": "mongle",
+      "text": "봉투 주세요!",
+      "emotion": "normal",
+      "intensity": 0.8,
+      "tempo": 0.94,
+      "seed": 3207
+    },
+    {
+      "id": "s8a",
+      "role": "clerk",
+      "text": "영수증 드릴까요?",
+      "emotion": "smart",
+      "prev": "편의점 계산대에서 친절하게 영수증을 건네려 한다.",
+      "tempo": 1.0,
+      "seed": 3208
+    },
+    {
+      "id": "s8b",
+      "role": "mongle",
+      "text": "됐어요!",
+      "emotion": "happy",
+      "intensity": 0.8,
+      "tempo": 0.96,
+      "seed": 3218
+    },
+    {
+      "id": "s9",
+      "role": "clerk",
+      "text": "이것도 드릴까요?",
+      "emotion": "smart",
+      "prev": "1+1 덤 바나나우유를 웃으며 손님에게 내민다.",
+      "tempo": 1.0,
+      "seed": 3209
+    },
+    {
+      "id": "s10",
+      "role": "mongle",
+      "text": "됐어요!",
+      "emotion": "happy",
+      "intensity": 0.9,
+      "tempo": 0.94,
+      "seed": 3210
+    },
+    {
+      "id": "s11a",
+      "role": "noya",
+      "text": "주세요~",
+      "tempo": 1.0,
+      "seed": 3211
+    },
+    {
+      "id": "s11b",
+      "role": "mongle",
+      "text": "주세요오...",
+      "emotion": "sad",
+      "intensity": 0.8,
+      "tempo": 0.92,
+      "seed": 3221
+    }
+  ]
+}

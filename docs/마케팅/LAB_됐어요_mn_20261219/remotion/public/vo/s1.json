@@ -1,0 +1,51 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s1",
+ "text": "봉투 필요하세요?",
+ "dur": 1.08,
+ "words": [
+  {
+   "text": "봉투",
+   "start": 0.02,
+   "end": 0.304
+  },
+  {
+   "text": "필요하세요?",
+   "start": 0.386,
+   "end": 1.08
+  }
+ ],
+ "source": {
+  "key": "b96cd62b3d82c6dcd88aacd463d78210",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3201,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+   "prev": "편의점 계산대에서 밝고 친절하게 손님에게 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 187
+ }
+}

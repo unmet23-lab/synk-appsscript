@@ -3,6 +3,7 @@
 // 화면 결: 먹색 · 종이색 칸을 번갈아 두고 큰 흰 · 검정 글자(SUIT) + 버터 한 색. 안전 영역 x 65~920 · y 269~1428. 끝 2.2초는 고정 엔딩(tools/편틀).
 import React from 'react';
 import { Audio } from '@remotion/media';
+import { Html5Audio } from 'remotion';
 import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { Ending, ENDING_SECONDS } from '../lib/Ending';
 import { KO } from '../lib/fonts';
@@ -170,7 +171,7 @@ const Heavy: React.FC = () => {
           </div>
         </div>
       </div>
-      <div style={{ position: 'absolute', left: 85, top: 1350, width: 850, transform: `scale(${hit})`, transformOrigin: '0% 50%', opacity: appear(t, T.heavy, 0.2) }}>
+      <div style={{ position: 'absolute', left: 85, top: 1350, width: 774, transform: `scale(${hit})`, transformOrigin: '0% 50%', opacity: appear(t, T.heavy, 0.2) }}>
         <div style={{ fontFamily: KO, fontWeight: 800, fontSize: 64, color: INK, letterSpacing: '-0.04em', display: 'flex', justifyContent: 'space-between' }}>
           <span>{TXT.heavyMeter}</span>
           <span style={{ color: t >= T.heavyHit ? '#C0392B' : INK }}>{n}개</span>
@@ -190,7 +191,7 @@ const Ask: React.FC = () => {
   const counted = Math.round(interpolate(t, [T.scan, T.count - 0.1], [0, 130], clamp));
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      <AbsoluteFill style={{ transform: `scale(${drift})`, transformOrigin: '50% 70%', opacity: appear(t, T.ask, 0.25) * (t < T.scan - 0.3 ? 0.35 : 1) }}>
+      <AbsoluteFill style={{ transform: `scale(${drift})`, transformOrigin: '50% 70%', opacity: appear(t, T.ask, 0.25) * interpolate(t, [T.scan - 0.72, T.scan], [0.35, 1], clamp) }}>
         <Grid t={t} greyStart={99} greySpan={1} scan={t >= T.scan ? scanY : undefined} />
       </AbsoluteFill>
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(10,10,10,0.96) 0, rgba(10,10,10,0.9) 520px, rgba(10,10,10,0) 640px)' }} />
@@ -297,11 +298,11 @@ const Keep: React.FC = () => {
 /** ⑥ 한 줄 규칙(가장 센 말) — 「지우기 전에 / 쓰는 곳이 있나 / 부터 세기」를 크게, 아래 세 칸이 「쓰는 곳 3 · 1 · 0」을 달고 0인 칸만 보관으로. */
 const Rule: React.FC = () => {
   const t = useT(T.rule);
-  const drift = 1 + 0.04 * interpolate(t, [T.rule, T.cta], [0, 1], clamp);
+  const drift = 1 + 0.055 * interpolate(t, [T.rule, T.cta], [0, 1], clamp);
   const cards = [
-    { n: 3, at: T.rule2 + 0.1 },
-    { n: 1, at: T.rule2 + 0.3 },
-    { n: 0, at: T.rule3 + 0.1 },
+    { n: 3, at: T.rule + 0.02 },
+    { n: 1, at: T.rule + 0.53 },
+    { n: 0, at: T.rule + 1.03 },
   ];
   return (
     <AbsoluteFill style={{ backgroundColor: PAPER, transform: `scale(${drift})`, transformOrigin: '50% 45%' }}>
@@ -313,7 +314,7 @@ const Rule: React.FC = () => {
         const p = appear(t, c.at, 0.2);
         const zero = c.n === 0;
         const z = zero ? appear(t, T.zero, 0.2) : 0;
-        const x = 90 + i * 300;
+        const x = 80 + i * 275;
         return (
           <div key={i} style={{ position: 'absolute', left: x, top: 850 + (1 - p) * 30 + z * 40, width: 260, opacity: p }}>
             <Tile x={20} y={0} w={220} h={170} g={zero ? z : 0} hi={zero ? 0 : 0.0} k="v" />
@@ -395,7 +396,7 @@ export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }
 
       {bgm && (
         <Sequence from={0} name="배경음">
-          <Audio src={staticFile(BGM.file)} trimBefore={F(BGM.skip)} volume={(f: number) => bgmVol(f)} />
+          <Html5Audio src={staticFile(BGM.file)} trimBefore={F(BGM.skip)} volume={(f: number) => bgmVol(f)} />
         </Sequence>
       )}
       {voice &&
