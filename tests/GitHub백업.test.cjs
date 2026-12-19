@@ -202,7 +202,15 @@ test('시작 직후 Ready로 돌아온 정상 전송을 인정하고 확인 모�
   }
 });
 
-test('예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다', () => {
+test('예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다', t => {
+    // PowerShell이 없는 보조 서버에서만 PC 재검사로 넘긴다. GitHub에서는 설치 누락도 실패다.
+    if (process.platform !== 'win32' && !process.env.GITHUB_ACTIONS) {
+      try { execFileSync('pwsh', ['-Version'], { timeout: 10000 }); }
+      catch (e) {
+        if (e.code === 'ENOENT') return t.skip('pwsh 미설치, Windows에서 실행');
+        throw e;
+      }
+    }
     const report = { repositories: [{ refs: [{ fallback: { ok: false, code: 'GIT_ARCHIVE_AWAITING_DRIVE' } }] }] };
     function simulate(lastResult, nextState, updated) {
       return requestArchiveTransfer(report, { apply: true, runPowerShell(file, args, options) {
