@@ -21,7 +21,7 @@ fn main() {
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths retired-paths-scan"
         );
-        println!("ledger-drain-v2");
+        println!("ledger-drain-v2 doc-graph-scan");
         return;
     }
     if args == ["--version"] {
@@ -61,7 +61,7 @@ fn main() {
     } else if matches!(
         args[0].as_str(),
         "retired-paths" | "retired-paths-scan" | "import-graph" | "ledger-scrub" | "diff-test-weakening" | "public-scan"
-            | "stale-scan"
+            | "stale-scan" | "doc-graph-scan"
     ) {
         // The full index can contain hundreds of MB of JSON strings.
         let mut bytes = Vec::new();

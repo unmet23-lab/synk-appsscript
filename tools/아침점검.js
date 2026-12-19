@@ -1429,8 +1429,8 @@ async function 실행(옵션 = {}) {
   const sovereign = 시험생략
     ? { ok: true, status: 'skipped', activeModels: 0, activeRules: 0, models: [], issues: [], newlyActivated: false }
     : 고유엔진건강점검({
-      ...정책경로, guardAdvisoryStatsFile: 옵션.guardAdvisoryStatsFile,
-      stateFile: 상태파일, now, persist: false,
+      ...정책경로, guardAdvisoryStatsFile: 옵션.guardAdvisoryStatsFile, fluencyAdvisoryStatsFile: 옵션.fluencyAdvisoryStatsFile,
+      stateFile: 상태파일, now, persist: false, env: 옵션.env,
     });
   const sovereignTaste = sovereign.status === 'active' && sovereign.tasteActive
     ? await 요약활성Taste예측({ ...정책경로, now, ledgerPath: 옵션.sovereignLedgerPath ?? 옵션.ledgerPath,

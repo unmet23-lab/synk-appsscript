@@ -256,10 +256,63 @@ function findMapGaps(docs) {
   return { noMap: false, missing };
 }
 
-function build({ root = ROOT } = {}) {
+const SCOPE = 'Git tracked + non-ignored working files; docs md/txt/html + root js';
+
+/* [2026-12-19] CORTEX 8단계 — 전수 스캔은 Rust `doc-graph-scan`이 병렬로 한다(12-19 실측: JS 15~17초 →
+ * Rust 판정 0.43초 · 다리 포함 0.6~0.8초. Git 목록 1초가 따로 붙어 build() 전체는 2초 안팎).
+ * 무엇을 읽을지(Git 목록 · 제외 규칙 · 확장자)는 여기 JS가 고르고, 읽기와 판정만 넘긴다.
+ * 판정 규칙의 정본은 아래 JS 경로다 — Rust는 그 규칙을 글자 단위로 따라가고,
+ * tests/cortex-stage8-doc-graph.test.mjs가 같은 입력에서 두 결과를 통째로 맞댄다.
+ * 네이티브 결과의 문서 항목에는 본문(text)이 없다 — 지도와 상세 색인만 예외로 본문을 채워
+ * findMapGaps(build().docs)를 그대로 쓸 수 있다. 나머지 build()를 쓰는 곳은 판정 결과만 읽는다.
+ * SYNK_CORTEX_NATIVE=off이거나 auto에서 바이너리가 이 명령을 모르면 JS 경로가 그대로 돈다.
+ * require에서 못 쓰면 조용히 JS로 내려가지 않고 예외가 난다. */
+function fromNative(root, native, listed) {
+  const docs = new Map();
+  for (const d of native.docs) {
+    const edges = d.edges.map(({ target, version }) => ({ target, version }));
+    docs.set(d.rel, {
+      rel: d.rel, full: path.join(root, d.rel), canon: d.canon, tracked: d.tracked,
+      edges, follows: edges.map((e) => e.target), version: d.version, hold: d.hold,
+    });
+  }
+  // 지도와 상세 색인만 본문을 받아 둔다 — findMapGaps(build().docs)가 두 엔진에서 같게 답한다.
+  for (const [rel, text] of Object.entries(native.mapTexts || {})) {
+    const d = docs.get(rel);
+    if (d && typeof text === 'string') d.text = text;
+  }
+  // 객체 키 순서까지 JS 경로와 같게 둔다(--json 출력이 엔진에 따라 달라지지 않게).
+  const pick = (...keys) => (o) => Object.fromEntries(keys.filter((k) => Object.hasOwn(o, k)).map((k) => [k, o[k]]));
+  const candidates = native.candidates.map(pick('doc', 'canon'));
+  return {
+    docs,
+    derivedOf: new Map(native.derivedOf.map(([target, list]) => [target, [...list]])),
+    broken: native.broken.map(pick('from', 'target', 'kind')),
+    candidates,
+    canons: [...docs.values()].filter((d) => d.canon),
+    stale: native.stale.map(pick('from', 'target', 'cited', 'now')),
+    staleHeld: native.staleHeld.map(pick('from', 'target', 'cited', 'now', 'hold')),
+    unversioned: native.unversioned.map(pick('from', 'target', 'now')),
+    canonUnknown: native.canonUnknown.map(pick('from', 'target', 'cited')),
+    references: native.references.map(pick('from', 'target', 'line')),
+    candidateDocuments: native.candidateDocuments,
+    scanErrors: [...listed.errors, ...native.scanErrors.map(pick('file', 'kind'))],
+    scope: SCOPE,
+    mapGaps: { noMap: native.mapGaps.noMap, missing: [...native.mapGaps.missing] },
+    workingMapGaps: [...native.workingMapGaps],
+  };
+}
+
+function build({ root = ROOT, env = process.env, pinsPath, binDir } = {}) {
   const listed = inventory(root);
   const files = listed.files.filter((r) => !shouldSkip(r) &&
     ((r.startsWith('docs/') && TEXT_EXT.test(r)) || (!r.includes('/') && CODE_EXT.test(r))));
+  if (!listed.errors.length && files.length) {
+    const native = require('./lib/cortex-native-bridge.cjs').docGraphScan({
+      root, files: files.map((r) => ({ rel: r, tracked: listed.tracked.has(r) })), env, pinsPath, binDir,
+    });
+    if (native) return fromNative(root, native, listed);
+  }
   const scanErrors = [...listed.errors];
   const docs = new Map(); // relPath -> {rel, full, canon, follows:[], text}
   for (const r of files) {
@@ -340,7 +393,7 @@ function build({ root = ROOT } = {}) {
   return {
     docs, derivedOf, broken, candidates, canons, stale, staleHeld, unversioned, canonUnknown,
     references, candidateDocuments: new Set(candidates.map((c) => c.doc)).size,
-    scanErrors, scope: 'Git tracked + non-ignored working files; docs md/txt/html + root js',
+    scanErrors, scope: SCOPE,
     mapGaps: findMapGaps(trackedDocs),
     workingMapGaps: allMapGaps.missing.filter((r) => !listed.tracked.has(r)),
   };

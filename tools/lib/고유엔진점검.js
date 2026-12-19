@@ -77,9 +77,33 @@ function 정책점검(manifestPath, packPath, now, 원문포함 = false) {
   return { ...result, status: 'active', ...(원문포함 && { manifest, pack }) };
 }
 
+// 명시한 파일이 있으면 그것만, 시험에서는 env에 명시한 경로만, 운영에서는 이 PC의 로컬 기록과 서버 요약 수신 파일을 따로 읽어 더한다.
+// 두 경로가 같은 파일이면 한 번만 센다. 한쪽이 없거나 손상돼도 다른 쪽이 유효하면 그 값을 쓴다. 둘 다 없으면 null. SYNK-Fluency-1 그림자 통계는 엔진 상태와 알림을 바꾸지 않는다.
+function 댓글자문합산({ fluencyAdvisoryStatsFile, env = process.env } = {}) {
+  let 진단;
+  try { 진단 = require('./댓글고유진단.js'); } catch { return null; }
+  const 읽어보기 = statsFile => { try { return 진단.읽기댓글자문통계({ statsFile, env }); } catch { return null; } };
+  let 대상;
+  if (fluencyAdvisoryStatsFile) 대상 = [fluencyAdvisoryStatsFile];
+  else if (process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT) {
+    // 시험에서는 env에 명시한 경로만 읽는다. 지정하지 않은 쪽의 이 PC 기본 경로(홈 디렉터리 등)는 읽지 않는다.
+    대상 = [];
+    if (env.SYNK_FLUENCY_ADVISORY_STATS) 대상.push(진단.통계경로(undefined, env));
+    if (env.SYNK_FLUENCY_ADVISORY_SERVER_STATS) 대상.push(진단.서버수신통계경로(undefined, env));
+  } else 대상 = [진단.통계경로(undefined, env), 진단.서버수신통계경로(undefined, env)];
+  const 통계들 = [...new Set(대상)].map(읽어보기);
+  const 유효 = 통계들.filter(Boolean);
+  if (!유효.length) return null;
+  const 합 = { total: 0, hits: 0, misses: 0, agreed: 0, disagreed: 0 };
+  for (const s of 유효) for (const k of Object.keys(합)) 합[k] += s[k];
+  if (!Object.values(합).every(Number.isSafeInteger)) return null;
+  const { total, hits, agreed } = 합;
+  return { ...합, hitRate: total ? hits / total : 0, agreeRate: hits ? agreed / hits : 0 };
+}
+
 function 고유엔진건강점검({
   manifestPath = 기본매니페스트, packPath = 기본팩, stateFile = 고유엔진상태경로(manifestPath),
-  now = new Date(), persist = false, guardAdvisoryStatsFile, env = process.env,
+  now = new Date(), persist = false, guardAdvisoryStatsFile, fluencyAdvisoryStatsFile, env = process.env,
 } = {}) {
   const result = 정책점검(manifestPath, packPath, now);
   if (guardAdvisoryStatsFile || !(process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)) {
@@ -91,6 +115,11 @@ function 고유엔진건강점검({
         result.guardAdvisory = { total, hits, misses, hitRate: total ? hits / total : 0 };
       }
     } catch { /* 통계는 엔진 상태를 바꾸지 않는다. */ }
+  }
+  // 시험에서는 경로를 명시했을 때만 읽는다(인자로 준 파일, 또는 호출자가 따로 넘긴 env의 두 통계 경로).
+  const 명시경로 = env !== process.env && Boolean(env.SYNK_FLUENCY_ADVISORY_STATS || env.SYNK_FLUENCY_ADVISORY_SERVER_STATS);
+  if (fluencyAdvisoryStatsFile || 명시경로 || !(process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)) {
+    result.fluencyAdvisory = 댓글자문합산({ fluencyAdvisoryStatsFile, env });
   }
   if (result.status !== 'active') return result;
 

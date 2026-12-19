@@ -573,15 +573,73 @@ function 업로드자격({ 토큰, 주소, env = process.env, 자격읽기 = 보
  * 판 하나를 POST /api/rsi-health/snapshot으로 올리고 서버 답(JSON)을 돌려준다. Authorization: Bearer 하나만 싣는다.
  * HTTP 오류, JSON이 아닌 답, 읽지 못한 JSON은 던진다(판단 파일은 부른 쪽이 건드리지 않는다). 401은 UPLOAD_TOKEN_REFUSED다.
  */
-async function 판올리기({ origin, token, 판, fetchImpl = globalThis.fetch }) {
-  const r = await fetchImpl(`${origin}/api/rsi-health/snapshot`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(판),
-    signal: AbortSignal.timeout(30000),
-  });
-  const JSON답 = String(r.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase() === 'application/json';
+const 잠깐재시도상태 = new Set([502, 503, 504]);
+const 기본재시도간격 = () => (process.env.NODE_TEST_CONTEXT ? [0, 0] : [1500, 4500]);
+const 기본쉬기 = (ms) => new Promise((풀림) => setTimeout(풀림, ms));
+
+// 다시 해 볼 만한 잠깐의 실패인가(엄격 화이트리스트, 2026-12-19 r2 GA1 · GA5). 명시한 일시 네트워크 · 시간 초과 코드만 다시 한다.
+// redirect: 'error'로 막힌 이동, 토큰 거절 · 꼴 틀린 답 · HTTP 실패, 압축 손상(Z_*)은 다시 하지 않는다.
+// 원인을 알 수 없는 TypeError('terminated')도 다시 하지 않는다(손상된 gzip 등 비일시 원인이 감춰질 수 있다).
+const 일시네트워크코드 = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET', 'UND_ERR_ABORTED']);
+const 거절코드 = new Set(['UPLOAD_TOKEN_REFUSED', 'BAD_RESPONSE', 'UPLOAD_FAILED']);
+function 재시도할오류인가(e, { 본문읽기 = false } = {}) {
+  if (!e || typeof e !== 'object') return false;
+  const 사슬 = [];
+  for (let x = e, 깊이 = 0; x && typeof x === 'object' && 깊이 < 6; x = x.cause, 깊이++) 사슬.push(x);
+  if (사슬.some((x) => {
+    const 코드 = String(x.code || '');
+    return 거절코드.has(코드) || /redirect/i.test(코드) || /redirect/i.test(String(x.message || '')) || /^Z_[A-Z_]+$/.test(코드);
+  })) return false;
+  if (사슬.some((x) => x.name === 'TimeoutError' || x.name === 'AbortError')) return true;
+  if (사슬.some((x) => 일시네트워크코드.has(x.code))) return true;
+  // 원인 없는 TypeError('fetch failed')(시험의 모의 끊김)만 받는다. 본문 읽기 중에는 받지 않는다.
+  if (!본문읽기 && e.name === 'TypeError' && e.message === 'fetch failed' && e.cause == null) return true;
+  return false;
+}
+
+async function 판올리기({ origin, token, 판, fetchImpl = globalThis.fetch, retryDelaysMs, sleepImpl = 기본쉬기 }) {
+  // 502 · 503 · 504와 연결 · 시간 초과처럼 잠깐의 실패만 다시 한다(어떤 간격 배열을 넣어도 최대 두 번, 모두 세 번 시도).
+  // 401 · 403 · 500 · 이동(redirect) · 꼴 틀린 답은 바로 던진다.
+  const 간격 = (Array.isArray(retryDelaysMs) ? retryDelaysMs.filter((n) => Number.isFinite(n) && n >= 0) : 기본재시도간격()).slice(0, 2);
+  const 본문 = JSON.stringify(판);
+  const 꼴아님 = () => Object.assign(new Error('시스템 건강 서버 답이 JSON이 아니라 판단 파일을 그대로 뒀다'), { code: 'BAD_RESPONSE' });
+  const JSON답인가 = (답) => String(답?.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase() === 'application/json';
+  let r;
+  for (let 시도 = 0; ; 시도++) {
+    const 남음 = 시도 < 간격.length;
+    try {
+      r = await fetchImpl(`${origin}/api/rsi-health/snapshot`, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
+        body: 본문,
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (e) {
+      if (!남음 || !재시도할오류인가(e)) throw e;
+      await sleepImpl(간격[시도]);
+      continue;
+    }
+    if (남음 && 잠깐재시도상태.has(r?.status)) {
+      try { await r.body?.cancel?.(); } catch { /* 다시 하기 전에 읽지 않은 답을 버린다 */ }
+      await sleepImpl(간격[시도]);
+      continue;
+    }
+    if (r?.ok && JSON답인가(r)) {
+      // 200 JSON 답의 본문을 읽다 시간이 지나거나 끊기면 남은 횟수 안에서 다시 한다. 다 읽었는데 JSON이 아니면 바로 BAD_RESPONSE.
+      let 글;
+      try { 글 = await r.text(); } catch (e) {
+        // 손상된 gzip(Z_DATA_ERROR) · 원인 모를 끊김 같은 비일시 실패는 다시 하지 않고 바로 BAD_RESPONSE(판단 파일 불변).
+        if (!재시도할오류인가(e, { 본문읽기: true })) throw 꼴아님();
+        if (!남음) throw e;
+        await sleepImpl(간격[시도]);
+        continue;
+      }
+      try { return JSON.parse(글); } catch { throw 꼴아님(); }
+    }
+    break;
+  }
+  const JSON답 = JSON답인가(r);
   const 버리기 = async () => { try { await r.body?.cancel?.(); } catch { /* 읽지 않은 답은 버린다 */ } };
   if (!r.ok) {
     let 값 = null;
@@ -591,9 +649,9 @@ async function 판올리기({ origin, token, 판, fetchImpl = globalThis.fetch }
     throw Object.assign(new Error(`시스템 건강 올리기 실패(${r.status})${까닭 ? `: ${까닭}` : ''}${거절 ? ' 워크스페이스 「시스템 건강」에서 새 토큰을 발급해 토큰저장으로 다시 저장해 주세요.' : ''}`),
       { status: r.status, code: 거절 ? 'UPLOAD_TOKEN_REFUSED' : 'UPLOAD_FAILED', serverCode: typeof 값?.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(값.code) ? 값.code : null });
   }
-  const 꼴아님 = () => Object.assign(new Error('시스템 건강 서버 답이 JSON이 아니라 판단 파일을 그대로 뒀다'), { code: 'BAD_RESPONSE' });
-  if (!JSON답) { await 버리기(); throw 꼴아님(); }
-  try { return await r.json(); } catch { throw 꼴아님(); }
+  // 여기 오면 성공 답인데 JSON이 아니다.
+  await 버리기();
+  throw 꼴아님();
 }
 
 /** 화면에 보이지 않게 토큰을 받아(Read-Host -AsSecureString) 자격 보관소에 둔다. 토큰은 PowerShell 안에서만 다룬다. */
@@ -648,11 +706,11 @@ async function 토큰저장명령({ 주소, 표준입력 }, { 표준입력읽기
  * 판을 묶어 업로드 전용 토큰으로 올리고 판단을 받아 적는다. 토큰이 없으면 판을 묶기 전에 NO_CREDENTIAL로 멈춘다.
  * 연결은 시험이 바꿔 끼우는 대역(post 하나)이다. 연결을 주면 토큰을 읽지 않고 그 post로 올린다.
  */
-async function 동기화({ env, RSI방 = 기본RSI방(env), 연결, 지금 = new Date(), 토큰, 주소, fetchImpl, 자격읽기 } = {}) {
+async function 동기화({ env, RSI방 = 기본RSI방(env), 연결, 지금 = new Date(), 토큰, 주소, fetchImpl, 자격읽기, retryDelaysMs, sleepImpl } = {}) {
   const 자격 = 연결 ? null : 업로드자격({ 토큰, 주소, 자격읽기, env });
   const 판 = 스냅샷묶기({ RSI방, 지금 });
   await 검증(판);
-  const 받은답 = 연결 ? await (await 연결({})).post('/api/rsi-health/snapshot', 판) : await 판올리기({ ...자격, 판, fetchImpl });
+  const 받은답 = 연결 ? await (await 연결({})).post('/api/rsi-health/snapshot', 판) : await 판올리기({ ...자격, 판, fetchImpl, retryDelaysMs, sleepImpl });
   const 답 = 판단답확인(받은답);
   const 파일 = 판단쓰기(RSI방, 답.decisions, 지금, 판);
   return { 됨: true, 저장: 답.stored, 바뀜: 답.changed === true, 받은때: typeof 답.receivedAt === 'string' ? 답.receivedAt : null, 판단: 답.decisions.length, 제안: 판.proposals.length, 상태: 판.status, 판단파일: 파일 };
@@ -726,5 +784,5 @@ if (require.main === module) {
 module.exports = {
   스냅샷묶기, 동기화, 판단읽기, 제안아이디, 검증, 판단쓰기, 안함아이디들, 가리기, 저장소경로, 기본RSI방, 판단파일이름,
   안전하게자르기, 파일잠금실행, 판단답확인, 인자읽기, 제목정규, 아이디맞나, 실제날, KST날, main,
-  업로드자격, 판올리기, 출처맞춤, 업로드자격이름, 기본출처,
+  업로드자격, 판올리기, 재시도할오류인가, 출처맞춤, 업로드자격이름, 기본출처,
 };

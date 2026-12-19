@@ -61,9 +61,14 @@ const QA칸 = /^qa\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
 const 자율칸 = /^autonomy\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
 const 신기술칸 = /^frontier\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
 /** 서버가 새로우면 원자적으로 바꾸는 판정 칸(야간 QA · 자율 두뇌 · 신기술 레이더). */
-const 덮어쓸칸 = (rel) => QA칸.test(rel) || 자율칸.test(rel) || 신기술칸.test(rel);
+// SYNK-Fluency-1 그림자 자문 적중 통계(무PII 숫자 요약). 서버가 새로우면 꼴을 확인한 뒤 원자적으로 바꾼다.
+const 텔레메트리자문칸 = /^telemetry\/(fluency-advisory\.json)$/;
+const 자문요약칸 = Object.freeze(['schema', 'updatedAt', 'total', 'hits', 'misses', 'agreed', 'disagreed', 'byVerdict']);
+const 자문판정칸 = Object.freeze(['total', 'hits', 'agreed']);
+const 자문상한바이트 = 32 * 1024;
+const 덮어쓸칸 = (rel) => QA칸.test(rel) || 자율칸.test(rel) || 신기술칸.test(rel) || 텔레메트리자문칸.test(rel);
 const 이름칸 = /^name-queue\/(requests\.json)$/;
-const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸, 자율칸, 신기술칸, 이름칸].some((r) => r.test(rel));
+const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸, 자율칸, 신기술칸, 이름칸, 텔레메트리자문칸].some((r) => r.test(rel));
 
 /**
  * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수). 코드도 뿌리 경로도 보내지 않는다(GC2 · GE1).
@@ -78,6 +83,7 @@ function 설정(옵션 = {}) {
   const 작업본 = 옵션.작업본 || 공용작업본(저장소);
   const 집 = 옵션.집 || os.homedir();
   const 로컬 = 옵션.로컬 || process.env.LOCALAPPDATA || path.join(집, 'AppData', 'Local');
+  const env = 옵션.env || process.env;
   const 방 = path.join(작업본, '.tmp', '자동화서버');
   return {
     미리보기: 옵션.미리보기 === true, 작업본, 방,
@@ -85,6 +91,10 @@ function 설정(옵션 = {}) {
     자리: {
       디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'), QA: path.join(로컬, 'synk', 'nightly-qa'),
       자율: path.join(로컬, 'synk', 'origin-autonomy'), 신기술: path.join(로컬, 'synk', 'frontier-radar'),
+      // 서버 요약은 로컬 기록 파일(fluency-advisory.json)과 다른 파일에 받는다(서로 덮거나 락이 부딪히지 않게).
+      fluency자문: 옵션.fluency자문 || env.SYNK_FLUENCY_ADVISORY_SERVER_STATS || (옵션.로컬 || 옵션.집
+        ? path.join(로컬, process.platform === 'win32' ? 'SYNK' : 'synk', 'cortex-native', 'telemetry', 'fluency-advisory-server.json')
+        : require('../lib/댓글고유진단.js').서버수신통계경로(undefined, env)),
       재시도: path.join(방, '재시도'), 로그: path.join(방, '로그'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 거절: path.join(방, '거절'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
       이름지문: path.join(방, 'name-queue-지문.json'), 이름이력: path.join(로컬, 'synk', 'sns-comment-auto', 'name-import-seen.json'),
     },
@@ -224,12 +234,13 @@ function PC자리(rel, c) {
   if ((m = QA칸.exec(rel))) return path.join(c.자리.QA, m[1]);
   if ((m = 자율칸.exec(rel))) return path.join(c.자리.자율, m[1]);
   if ((m = 신기술칸.exec(rel))) return path.join(c.자리.신기술, m[1]);
+  if (텔레메트리자문칸.test(rel)) return c.자리.fluency자문;
   return null;
 }
 
 /** 받을 순서(패치 → 메일 → 건강 → 야간 QA → 자율 두뇌 → 신기술 레이더 → 이름 후보 → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
 function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 = 기본.상한바이트, 파일수상한 = 기본.파일수상한 } = {}) {
-  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'autonomy/', 'frontier/', 'name-queue/', 'design/'].findIndex((x) => r.startsWith(x));
+  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'autonomy/', 'frontier/', 'telemetry/', 'name-queue/', 'design/'].findIndex((x) => r.startsWith(x));
   const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
     .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (a.rel.startsWith('patches/') ? (a.rel < b.rel ? -1 : 1) : (a.rel < b.rel ? 1 : -1)));
   const 짝수 = new Map();
@@ -822,6 +833,31 @@ async function 자료하나(c, rel, buf, 때, 요약) {
     요약.바꿈.push({ rel, 할일: '합침' });
     return;
   }
+  if (텔레메트리자문칸.test(rel)) {
+    // 크기 · 꼴을 먼저 보고, 수신 폴더와 조상 · 대상 파일이 링크가 아닌지 본 뒤 원자적으로 바꾼다.
+    let v = null;
+    if (buf.length <= 자문상한바이트) { try { v = JSON.parse(buf.toString('utf8').replace(/^\uFEFF/, '')); } catch { /* 아래 */ } }
+    // 서버 요약은 정해진 여덟 칸과 판정별 세 칸만 받는다(recordedKeys · 작성자 · 원문 같은 여분 칸은 통째로 거절).
+    const 맨 = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+    const 칸만 = (x, 허용) => 맨(x) && Object.keys(x).every((k) => 허용.includes(k));
+    const 여분없음 = 칸만(v, 자문요약칸) && 맨(v.byVerdict) && Object.values(v.byVerdict).every((row) => 칸만(row, 자문판정칸));
+    let 꼴 = null;
+    if (여분없음) { try { 꼴 = require('../lib/댓글고유진단.js').요약댓글자문통계(v); } catch { /* 아래 */ } }
+    if (!꼴) { 요약.꼴틀림.push(`${rel}(SHAPE)`); return; }
+    // 디스크에는 받은 원본(buf)이 아니라 검증 · 정규화한 순수 요약만 둔다.
+    const clean = Buffer.from(JSON.stringify({ schema: 꼴.schema, updatedAt: 꼴.updatedAt, total: 꼴.total, hits: 꼴.hits, misses: 꼴.misses,
+      agreed: 꼴.agreed, disagreed: 꼴.disagreed, byVerdict: 꼴.byVerdict }, null, 2) + '\n', 'utf8');
+    const 자리 = c.자리.fluency자문;
+    링크없는받기자리(path.dirname(자리), 자리, !c.미리보기);
+    const 지금 = 있으면(자리);
+    if (지금 && (지금.equals(clean) || 때 <= (mtime(자리) || 0))) { 요약.그대로 += 1; return; }
+    if (!c.미리보기) {
+      원자쓰기(자리, clean);
+      const t = new Date(때); try { fs.utimesSync(자리, t, t); } catch { /* 시각만 */ }
+    }
+    요약.바꿈.push({ rel, 자리, 할일: 지금 ? '바꿈' : '둠' });
+    return;
+  }
   const 자리 = PC자리(rel, c);
   // A4 · GA10: 판정 칸은 읽기 · 쓰기 전에 수신 폴더(조상 포함)와 대상 파일이 링크가 아닌지 본다(던진 오류는 받기가 실패 칸에 적는다)
   if (자율칸.test(rel)) 링크없는받기자리(c.자리.자율, 자리, !c.미리보기);
@@ -1077,7 +1113,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 옛사본치우기, 사본치우기, 옛사본나이ms, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 자율칸, 신기술칸, 이름칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
+module.exports = { 받기, 옛사본치우기, 사본치우기, 옛사본나이ms, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 자율칸, 신기술칸, 이름칸, 텔레메트리자문칸, 이름내보내기검증, 기본이름합치기, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

@@ -1,8 +1,95 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { 목록읽기, JSON읽기, 원자JSON, 상태들, 못돈건너뜀 } from '../lib/공통.mjs';
 import { 시간, 알리기, 링크없는폴더 } from './shared.mjs';
 import { exportWal } from './nightly-qa.mjs';
+import { 링크없는폴더 as 링크없는길 } from '../../lib/원장스풀공유.mjs';
+
+// ---------- SYNK-Fluency-1 그림자 자문 통계 내보내기 ----------
+// 댓글 회차가 state/sns-comment-auto/fluency-advisory.json에 남긴 적중 통계에서 recordedKeys(지문)를 뺀 숫자만 PC로 보낸다.
+const 자문스키마 = 'synk-fluency-advisory/v1';
+const 자문판정 = ['auto_reply', 'spam_deleted', 'escalated', 'hold_review'];
+const 자문상한 = 32768;
+const 자문오류 = (code) => Object.assign(new Error(code), { code });
+const 셈 = (n) => Number.isSafeInteger(n) && n >= 0;
+const 맨객체 = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const ISO꼴 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+/** 엄격한 ISO-8601 UTC만 정규화해 돌려준다(RFC 1123 · 이메일 섞인 글 · 달력에 없는 날은 null). 댓글고유진단.정규ISO와 같은 기준. */
+function 정규ISO(updatedAt) {
+  if (typeof updatedAt !== 'string' || !ISO꼴.test(updatedAt)) return null;
+  const ms = Date.parse(updatedAt);
+  if (!Number.isFinite(ms)) return null;
+  const 정규 = new Date(ms).toISOString();
+  return 정규.slice(0, 19) === updatedAt.slice(0, 19) ? 정규 : null;
+}
+
+/** 유효한 자문 통계 → 무PII 요약(recordedKeys 제외), 아니면 null(순수). */
+export function 자문요약(v) {
+  if (!맨객체(v) || v.schema !== 자문스키마) return null;
+  const { total, hits, misses, agreed, disagreed } = v;
+  if (![total, hits, misses, agreed, disagreed].every(셈) || total !== hits + misses || agreed + disagreed !== hits) return null;
+  const updatedAt = 정규ISO(v.updatedAt);
+  if (!updatedAt || !맨객체(v.byVerdict)) return null;
+  const keys = v.recordedKeys ?? [];
+  if (!Array.isArray(keys) || keys.length > 256 || !keys.every((k) => typeof k === 'string' && /^[0-9a-f]{16,64}$/.test(k)) ||
+      new Set(keys).size !== keys.length) return null;
+  const byVerdict = {}, 합 = { total: 0, hits: 0, agreed: 0 };
+  for (const [verdict, row] of Object.entries(v.byVerdict)) {
+    if (!자문판정.includes(verdict) || !맨객체(row) || ![row.total, row.hits, row.agreed].every(셈) ||
+        row.agreed > row.hits || row.hits > row.total) return null;
+    byVerdict[verdict] = { total: row.total, hits: row.hits, agreed: row.agreed };
+    for (const k of Object.keys(합)) 합[k] += row[k];
+  }
+  if (합.total !== total || 합.hits !== hits || 합.agreed !== agreed) return null;
+  return { schema: 자문스키마, updatedAt, total, hits, misses, agreed, disagreed, byVerdict };
+}
+
+/** 통계가 없으면 null, 내보냈으면 'ok'. 링크 · 크기 · 꼴이 틀리면 코드만 담은 오류를 던진다. */
+export function exportFluencyAdvisory(c) {
+  if (!c?.p?.state || !c.p.exports) return null;
+  const dir = path.join(c.p.state, 'sns-comment-auto');
+  const src = path.join(dir, 'fluency-advisory.json');
+  try { if (링크없는길(c.p.state, dir) === 'missing') return null; } catch { throw 자문오류('FLUENCY_ADVISORY_SYMLINK'); }
+  const st = fs.lstatSync(src, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (st.isSymbolicLink() || !st.isFile()) throw 자문오류('FLUENCY_ADVISORY_SYMLINK');
+  if (st.size > 자문상한) throw 자문오류('FLUENCY_ADVISORY_TOO_LARGE');
+  let fd;
+  try { fd = fs.openSync(src, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)); } catch (e) {
+    if (e?.code === 'ENOENT') return null;
+    throw 자문오류(e?.code === 'ELOOP' ? 'FLUENCY_ADVISORY_SYMLINK' : 'FLUENCY_ADVISORY_READ_FAILED');
+  }
+  let 값;
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.ino !== st.ino || opened.dev !== st.dev) throw 자문오류('FLUENCY_ADVISORY_SYMLINK');
+    if (opened.size > 자문상한) throw 자문오류('FLUENCY_ADVISORY_TOO_LARGE');
+    try { 값 = JSON.parse(fs.readFileSync(fd, 'utf8').replace(/^\uFEFF/, '')); } catch { throw 자문오류('FLUENCY_ADVISORY_INVALID'); }
+  } finally { fs.closeSync(fd); }
+  const 요약 = 자문요약(값);
+  if (!요약) throw 자문오류('FLUENCY_ADVISORY_INVALID');
+  const outDir = path.join(c.p.exports, 'telemetry');
+  const dest = path.join(outDir, 'fluency-advisory.json');
+  try {
+    fs.mkdirSync(outDir, { recursive: true, mode: 0o2750 });
+    if (링크없는길(c.p.exports, outDir) !== 'ok') throw Error('missing');
+    if (fs.lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('link');
+  } catch { throw 자문오류('FLUENCY_ADVISORY_EXPORT_DIR'); }
+  // 바뀐 것이 없으면 다시 쓰지 않는다(mtime을 지켜 PC 받기가 「그대로」로 본다).
+  const 새바이트 = Buffer.from(JSON.stringify(요약, null, 2) + '\n', 'utf8');
+  let 옛바이트 = null;
+  try { 옛바이트 = fs.readFileSync(dest); } catch { /* 처음 내보냄 */ }
+  if (옛바이트 && 옛바이트.equals(새바이트)) return 'ok';
+  // 비교한 바이트 그대로 원자적으로 쓴다(직렬화 꼴이 달라 매번 다시 쓰는 일이 없게).
+  const tmp = path.join(outDir, `.fluency-advisory-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmp, 새바이트, { flag: 'wx', mode: 0o640 });
+    fs.renameSync(tmp, dest);
+  } catch { throw 자문오류('FLUENCY_ADVISORY_WRITE_FAILED'); } finally { fs.rmSync(tmp, { force: true }); }
+  return 'ok';
+}
 
 /** 디스크 · 스왑을 읽는다(못 읽으면 null). */
 export function 기계상태(p) {
@@ -63,6 +150,13 @@ async function health(c) {
       const code = error?.code || (known.includes(error?.message) ? error.message : null);
       detail.walExport = typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : 'WAL_EXPORT_FAILED';
     }
+  }
+  // 그림자 자문 통계는 있을 때만 내보낸다. 실패해도 오류 코드만 남기고 건강 판정과 알림은 그대로 둔다.
+  try {
+    if (exportFluencyAdvisory(c) === 'ok') detail.fluencyAdvisoryExport = 'ok';
+  } catch (error) {
+    const code = error?.code;
+    detail.fluencyAdvisoryExport = typeof code === 'string' && /^FLUENCY_ADVISORY_[A-Z_]{1,40}$/.test(code) ? code : 'FLUENCY_ADVISORY_EXPORT_FAILED';
   }
   return ok ? { status: 'ok', code: 걸림.length ? 'NOTIFIED' : null, detail } : { status: 'failed', code: 'SEND_FAILED', detail };
 }

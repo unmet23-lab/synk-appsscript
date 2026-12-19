@@ -686,8 +686,55 @@ function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
   }, spoolDir);
 }
 
+// SYNK-Fluency-1 그림자 자문은 한 줄로 이어 차례대로 기록한다. 통계 잠금을 서로 다투지 않고, 회차 끝에서 모두 기다린다.
+let 댓글자문사슬 = Promise.resolve();
+
+function 자문설정(advisoryOpts) {
+  if (advisoryOpts === false) return null;
+  if (advisoryOpts && typeof advisoryOpts === 'object') return advisoryOpts;
+  // 시험이 명시하지 않으면 이 PC의 실제 텔레메트리를 오염시키지 않는다.
+  if (process.env.NODE_TEST_CONTEXT && !process.env.SYNK_FLUENCY_ADVISORY_STATS) return null;
+  return { env: process.env };
+}
+
+const 자문기본시간 = 2000;
+
+/** 약속을 유한 시간 안에 끝낸다. 시간이 지나면 FLUENCY_ADVISORY_TIMEOUT으로 거절하고, 끝나면 시계를 치운다. */
+function 시간안에(약속, timeoutMs) {
+  const ms = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 자문기본시간;
+  let 시계;
+  const 넘침 = new Promise((_, 거절) => {
+    시계 = setTimeout(() => 거절(Object.assign(new Error('FLUENCY_ADVISORY_TIMEOUT'), { code: 'FLUENCY_ADVISORY_TIMEOUT' })), ms);
+  });
+  // unref하지 않는다: 끝나지 않는 약속이어도 제한 시간까지 이벤트 루프를 지켜 놓침(miss)을 반드시 남긴다. 정상 끝은 finally가 바로 치운다.
+  return Promise.race([Promise.resolve(약속), 넘침]).finally(() => clearTimeout(시계));
+}
+
+/**
+ * 확정 결과 하나에 고유 엔진 예측을 대조해 적중 통계만 남긴다(던지지 않는다). 특징은 네 닫힌 값만 넘긴다.
+ * 판단기가 끝나지 않아도 timeoutMs(기본 2초) 뒤 놓침으로 세어 사슬 · 잠금 풀기 · 학습 포집 비우기가 멈추지 않는다.
+ */
+async function 평가댓글고유자문(seedKey, verdict, features, advisoryOpts) {
+  try {
+    const { env = process.env, statsFile, 연결, sovereignManifest, sovereignPack, nowMs, now } = advisoryOpts;
+    const 진단 = require('../lib/댓글고유진단.js');
+    let advisory;
+    try {
+      advisory = await 시간안에(진단.댓글고유예측({ ...features, env, ...(연결 ? { 연결 } : {}),
+        sovereignManifest, sovereignPack, nowMs }), advisoryOpts.timeoutMs ?? 자문기본시간);
+    } catch { advisory = { ok: false, fallback: true, reason: 'TIMEOUT' }; }
+    return 진단.기록댓글자문통계({ key: seedKey, actualVerdict: verdict, advisory, statsFile, env,
+      ...(now !== undefined ? { now: typeof now === 'function' ? now() : now } : {}) });
+  } catch { return { ok: false }; }
+}
+
+/** 아직 기록 중인 그림자 자문을 모두 기다린다(던지지 않는다). */
+function 기다리기댓글자문() {
+  return 댓글자문사슬;
+}
+
 // 초안이나 모델의 추천은 정답이 아니다. 발송, 삭제, 사람 확인 등 처리 상태가 확정된 뒤에만 부른다.
-function 포집댓글결과(key, row, persona, fields, spoolDir) {
+function 포집댓글결과(key, row, persona, fields, spoolDir, advisoryOpts) {
   try {
     const verdict = 확정댓글결과(fields);
     if (!verdict) return;
@@ -700,8 +747,16 @@ function 포집댓글결과(key, row, persona, fields, spoolDir) {
     };
     const id = [key, row.triageRevision ?? row.revision ?? 0, ...(fields.attemptId ? [fields.attemptId] : []), verdict];
     const success = verdict === 'auto_reply' || verdict === 'spam_deleted';
+    const seed = 'comment_outcome:' + sha256Hex(JSON.stringify(id));
+    try {
+      const 설정 = 자문설정(advisoryOpts);
+      if (설정) {
+        const 특징 = { ...features };
+        댓글자문사슬 = 댓글자문사슬.then(() => 평가댓글고유자문(seed, verdict, 특징, 설정)).catch(() => {});
+      }
+    } catch { /* 그림자 자문은 처리 결과와 분리한다. */ }
     return captureOutcomePair({ provider: 'internal-comment-outcome', spoolDir, features, verdict,
-      seed: 'comment_outcome:' + sha256Hex(JSON.stringify(id)),
+      seed,
       baseUnhintedScore: success ? 1 : verdict === 'escalated' ? 0.5 : 0,
       penaltyScore: fields.status === 'failed' ? 1 : 0 });
   } catch { /* 확정된 처리 결과는 그대로 둔다. */ }
@@ -743,8 +798,13 @@ async function run(opts, deps = {}) {
     const state = 원장읽기(stateDir);
     다듬기(state, now);
     const 저장 = () => { if (!dry) 원장쓰기(stateDir, state); };
+    // 그림자 자문: 시험은 deps.fluencyAdvisory로만 켠다(false면 끈다). 운영은 실행 환경 그대로 쓴다.
+    const 자문옵션 = deps.fluencyAdvisory !== undefined ? deps.fluencyAdvisory
+      : (process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)
+        ? ((env.SYNK_FLUENCY_ADVISORY_STATS || process.env.SYNK_FLUENCY_ADVISORY_STATS) ? { env } : false)
+        : { env };
     const 재확인결과 = (key, it) => 포집댓글결과(key, it,
-      doc.personas?.find(p => p.id === it.personaId), it, deps.outcomeSpoolDir);
+      doc.personas?.find(p => p.id === it.personaId), it, deps.outcomeSpoolDir, 자문옵션);
     const client = deps.client || await 워크.connect({ fetchImpl: deps.fetchImpl, env });
 
     if (opts.mode === 'enable') {
@@ -1017,7 +1077,7 @@ async function run(opts, deps = {}) {
         ...fields };
       저장();
       // 수신함 저장과 알림이 모두 미결이면 이관이 확정된 시점에만 포집한다.
-      if (opts.mode === 'run' && !fields.needsTriageRetry) 포집댓글결과(key, row, persona, fields, deps.outcomeSpoolDir);
+      if (opts.mode === 'run' && !fields.needsTriageRetry) 포집댓글결과(key, row, persona, fields, deps.outcomeSpoolDir, 자문옵션);
       if (!dry && prev.status !== fields.status && 포집상태.has(fields.status)) {
         포집댓글판정(key, row, persona, fields, pre, deps.learningSpoolDir);
       }
@@ -1554,6 +1614,8 @@ async function run(opts, deps = {}) {
     }
     return { code: 0, report: { ...report, status: 'ok' } };
   } finally {
+    // 그림자 자문은 잠금 안에서 끝내야 다음 회차와 겹치지 않는다. 실패해도 처리 결과는 바뀌지 않는다.
+    try { await 기다리기댓글자문(); } catch { /* 통계 기록 실패는 댓글 처리와 분리한다. */ }
     잠금?.풀기?.();
     try { await 고유학습포집.flushLearningCaptures(); } catch { /* 판정 기록 실패는 댓글 처리와 분리한다. */ }
   }
@@ -1575,4 +1637,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 포집댓글판정, 포집댓글결과, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };
+module.exports = { parseArgs, run, main, 포집댓글판정, 포집댓글결과, 평가댓글고유자문, 기다리기댓글자문, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };

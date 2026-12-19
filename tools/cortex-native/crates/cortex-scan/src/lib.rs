@@ -1,4 +1,5 @@
 mod archive;
+mod doc_graph;
 mod policy;
 mod refs;
 pub mod retired;
@@ -80,6 +81,7 @@ fn execute_with_recent(
         "retired-paths" => retired::execute(payload, deadline),
         "retired-paths-scan" => retired::scan(request, deadline),
         "stale-scan" => stale::execute(request, deadline),
+        "doc-graph-scan" => doc_graph::execute(request, deadline),
         _ => Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into()),
     }
 }
