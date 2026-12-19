@@ -26,6 +26,20 @@ test('native protocol serves only presentation assets with MIME and CSP and bloc
   for(const value of ['synk-desktop://world/index.html','synk-desktop://user@platform/index.html','synk-desktop://platform/index.html?injected=1','synk-desktop://platform/src/main.cjs','synk-desktop://platform/%2e%2e/src/main.cjs','synk-desktop://platform/%252e%252e/src/main.cjs','synk-desktop://platform/assets/..%5c..%5csrc/main.cjs','synk-desktop://platform/assets/sources.json','file:///C:/Windows/System32/cmd.exe'])assert.equal((await serve(value)).status,404,value);
   assert.equal((await serve({url:PLATFORM_ENTRY,method:'POST'})).status,405);
 });
+// 앱 안의 영상(3D 사무실의 친구들)은 청한 자리만 나눠 준다. 이 답이 없으면 재생도 되풀이도 되지 않는다. 주소와 폴더의 울타리는 다른 파일과 같다
+test('native protocol answers a video range with that part only, and a range outside the file with 416',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'synk-native-video-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  await fs.mkdir(path.join(root,'assets','office3d'),{recursive:true});await fs.mkdir(path.join(root,'renderer'));await fs.mkdir(path.join(root,'src'));
+  await fs.writeFile(path.join(root,'assets','office3d','a.webm'),'0123456789');await fs.writeFile(path.join(root,'assets','office3d','a.webp'),'0123456789');await fs.writeFile(path.join(root,'src','b.webm'),'secret');
+  const serve=createNativeContent({appRoot:root}),url='synk-desktop://platform/assets/office3d/a.webm',ask=(range,at=url)=>serve(new Request(at,{headers:range?{range}:{}}));
+  const whole=await ask('bytes=0-');assert.equal(whole.status,206);assert.equal(whole.headers.get('content-type'),'video/webm');assert.equal(whole.headers.get('content-range'),'bytes 0-9/10');assert.equal(whole.headers.get('accept-ranges'),'bytes');assert.match(whole.headers.get('content-security-policy'),/connect-src 'none'/);assert.equal(await whole.text(),'0123456789');
+  const part=await ask('bytes=3-5');assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 3-5/10');assert.equal(part.headers.get('content-length'),'3');assert.equal(await part.text(),'345');
+  const tail=await ask('bytes=8-99');assert.equal(tail.headers.get('content-range'),'bytes 8-9/10');assert.equal(await tail.text(),'89');
+  for(const bad of ['bytes=10-','bytes=6-2']){const r=await ask(bad);assert.equal(r.status,416,bad);assert.equal(r.headers.get('content-range'),'bytes */10');}
+  // 알아듣지 못한 꼴과 영상이 아닌 파일은 예전처럼 통째로 준다
+  for(const [range,at] of [[null,url],['bytes=-3',url],['bytes=0-1,4-5',url],['bytes=0-3','synk-desktop://platform/assets/office3d/a.webp']]){const r=await ask(range,at);assert.equal(r.status,200,String(range));assert.equal(await r.text(),'0123456789');}
+  for(const at of ['synk-desktop://platform/src/b.webm','synk-desktop://platform/assets/..%5csrc%5cb.webm','synk-desktop://platform/assets/%2e%2e/src/b.webm'])assert.notEqual((await ask('bytes=0-',at)).status,206,at);
+});
 test('native protocol rejects asset symlink resolutions escaping their packaged directory',async()=>{
   const root=path.resolve('synthetic-root'),serve=createNativeContent({appRoot:root,readFile:async()=>Buffer.from('should not read'),realpath:async file=>file.endsWith('escape.svg')?path.resolve('outside.svg'):file});
   assert.equal((await serve('synk-desktop://platform/assets/escape.svg')).status,404);

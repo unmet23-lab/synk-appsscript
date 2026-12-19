@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {inside,nativeContentSecurityPolicy}=require('./security.cjs');
-const MIME=Object.freeze({'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.avif':'image/avif','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.ico':'image/x-icon'});
+const MIME=Object.freeze({'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.avif':'image/avif','.webp':'image/webp','.webm':'video/webm','.jpg':'image/jpeg','.jpeg':'image/jpeg','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.ico':'image/x-icon'});
 // 메모리 캐시 상한(트랙 2). 넘치면 가장 오래 안 쓴 파일부터 버린다
 const CACHE_MAX_ENTRIES=256,CACHE_MAX_BYTES=24*1024*1024;
 // 첫 화면 번들(tools/build-renderer-bundle.cjs가 만든다). index.html 원천은 디스크에서 고치지 않고, 응답 본문에서만 두 줄로 바꾼다
@@ -156,7 +156,15 @@ function createNativeContent({appRoot,readFile=fs.readFile,realpath=fs.realpath,
       if(!entry)return denied(404);
       let body=entry.body;
       if(!asset&&target===path.resolve(root,'index.html')){const bundle=await validatedBundle(body,entry.canonicalRoot);if(bundle)body=Buffer.from(bundle.html,'utf8');}
-      return new Response(body,{headers:{...headers,'content-type':mime,...(immutable?{'cache-control':'private, max-age=3600'}:{})}});
+      const kept={...headers,'content-type':mime,...(immutable?{'cache-control':'private, max-age=3600'}:{})};
+      // 영상은 청한 자리만 나눠 준다(206). 이 답이 없으면 앱 안 주소의 영상은 열리지 않고, 열려도 되풀이할 때 처음으로 돌아가지 못한다
+      const range=mime.startsWith('video/')?/^bytes=(\d{1,15})-(\d{0,15})$/.exec(request?.headers?.get?.('range')||''):null;
+      if(range){
+        const from=Number(range[1]),to=range[2]?Math.min(Number(range[2]),body.length-1):body.length-1;
+        if(from>=body.length||to<from)return new Response(null,{status:416,headers:{...headers,'content-range':'bytes */'+body.length}});
+        return new Response(body.subarray(from,to+1),{status:206,headers:{...kept,'accept-ranges':'bytes','content-range':'bytes '+from+'-'+to+'/'+body.length,'content-length':String(to-from+1)}});
+      }
+      return new Response(body,{headers:kept});
     }catch{return denied(404);}
   };
 }
