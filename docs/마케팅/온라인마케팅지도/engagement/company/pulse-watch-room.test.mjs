@@ -4,10 +4,12 @@ import {readFileSync} from 'node:fs';
 import {emptyAnswers} from './public/pulse-app/request-data.mjs';
 import {roomModel,reviewPhase} from './public/pulse-app/room-view.mjs';
 import {projectView} from './public/pulse-app/views.mjs';
-import {roomView} from './public/pulse-app/film-views.mjs';
+import {roomView,roomRail} from './public/pulse-app/film-views.mjs';
 import {FINISHED_FILMS} from './public/pulse-app/films-view.mjs';
 import {roomReviewPhase,customerRoomFacts} from './pulse-room-facts.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
+import {setLocale} from './public/pulse-app/i18n.mjs';
+import {feedbackRoundsView} from './pulse-feedback-rounds.mjs';
 
 // 영상 확인 방(12-04 하늘, views.mjs watchRoom — 설계 docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md 「방」):
 // 방 첫 화면 · 영상 확인 방 · 서버 자동 안내(pulse-room-facts.mjs)가 같은 차례를 말하고, 영상 위에는 아무것도 얹지 않으며,
@@ -36,6 +38,56 @@ const CASES={
   checked:[project({versions:two,messages:[note('v1',{workflow:{status:'waiting_customer',resultVersionId:'v2'}})],feedback:{rounds:[round('v1')]}}),'open'],
   approved:[project({versions:[clip('v1','1차 시안','preview',{approvedAt:at})]}),'approved'],
 };
+
+test('제작을 승인한 뒤 고친 판이 오면 방 첫 화면이 새 판을 알리고 그 판으로 가는 단추를 두며, 받은 시안은 그대로 볼 수 있다',async()=>{
+  const later='2026-11-13T03:00:00.000Z',scene={id:'s1',revision:2,title:'고친 컷',description:'밝은 하늘',duration:2,assetId:'c1'};
+  const again=(kind,options={},extra={})=>{const p=project(options);p.studio.request.rounds.push({round:2,kind,oneLine:'한 줄',scenes:[scene],sentAt:later,...extra});p.studio.request.make={step:'cuts',at,trail:[]};p.studio.assets=[{id:'c1',mimeType:'image/png',url:'/pulse/api/studio/media/c1'}];return p;};
+  const rail=p=>Object.fromEntries([...roomRail(roomModel(p)).matchAll(/<button type="button" class="sx-step[^"]*"([^>]*)data-room-go="([^"]+)"/g)].map(([,attrs,id])=>[id,attrs.includes('disabled')?'locked':attrs.includes('aria-current')?'now':'open']));
+  for(const [name,versions,review] of [['시안 전',[],'locked'],['시안 뒤',[clip('v1','1차 시안')],'open']]){
+    const p=again('images',{versions,extra:{stage:versions.length?'review':'producing'}}),html=projectView(state(p,{tab:'overview'}));
+    assert.deepEqual(head(html),{turn:'you',title:'고친 장면 이미지가 도착했어요',text:'제작을 시작한 뒤에 고친 판이에요. 컷마다 보고 괜찮으면 다시 확인해 주세요. 확인해 주시면 이 판대로 이어서 만들어요.'},name);
+    assert.match(html,/data-room-go="draft"[^>]*><span>장면 이미지 보기/,name);assert.match(html,/studio\/media\/c1/,name+': 무대에 새 판의 그림');
+    assert.doesNotMatch(html,/영상 전 확인 <b/,name+': 처음 확인의 차례 번호를 다시 세지 않는다');assert.doesNotMatch(html,/data-make-pick/,name+': 다시 확인하는 동안 제작 띠는 없다');
+    assert.deepEqual(rail(p),{request:'open',check:'open',draft:'now',make:'locked',review},name);
+    // 판을 여는 화면의 안내도 같은 말을 한다.
+    const draft=projectView(state(p,{tab:'draft'}));assert.match(draft,/data-draft-lede>제작을 시작한 뒤에 고친 판이에요/,name);assert.match(draft,/data-draft-do="approve"/,name);assert.doesNotMatch(draft,/장면 이미지 확인 <b/,name);
+  }
+  // 시안 뒤 고친 판을 다시 확인하면 새 시안이 올 때까지 「만들고 있어요」다: 앞 시안을 첫 화면에 걸지 않고 단계 막대에서만 연다. 새 시안이 오면 다시 영상 확인이다.
+  const remade=(...versions)=>{const p=again('images',{versions,extra:{stage:'review'}},{approvedAt:later});p.studio.request.approvedRound=2;p.studio.request.approvedAt=later;return p;};
+  const making=remade(clip('v1','1차 시안')),first=projectView(state(making,{tab:'overview'}));
+  assert.equal(head(first).title,'확인하신 컷으로 만들고 있어요');assert.equal(head(first).turn,'us');assert.doesNotMatch(first,/media\/v1/);assert.match(first,/data-make-pick/);
+  assert.deepEqual(rail(making),{request:'open',check:'open',draft:'open',make:'now',review:'open'});assert.match(first,/data-room-go="review">받은 시안 보기<svg class="sx-arw"/,'아래 그림의 제목이 아니라 누르는 글로 읽히게 화살표를 둔다');
+  // 앞 시안을 열어도 첫 화면과 같은 차례를 말하고, 고치기 전 판이라고 하며, 승인 단추와 의견 칸을 두지 않는다. 모아 둔 초안은 보관된 채 보인다.
+  const watch=(p,turn)=>{p.studio.feedbackRounds.canDraft=feedbackRoundsView(p.studio,p).canDraft;const html=projectView(state(p,{tab:'review'}));assert.match(html,/media\/v1/);assert.deepEqual(head(html),{turn,title:'1차 시안',text:'고치기 전 시안이에요. 고친 판대로 만든 새 시안이 오면 여기에서 보실 수 있어요.'});const first=head(projectView(state(p,{tab:'overview'})));assert.match(html,new RegExp(`data-room-in><p class="sx-small">지금</p><h2>${first.title}</h2>`));assert.doesNotMatch(html,/data-action="approve"|data-form="round-draft"|open-round-submit|최신 시안 보기|시안 승인을 마쳤어요|의견 칸에/);return html;};
+  assert.match(watch(making,'us'),/<button type="button" class="sx-go" data-room-go="room"><span>내 광고 방으로</);watch(remade(clip('v1','1차 시안','preview',{approvedAt:at})),'us');watch(again('images',{versions:[clip('v1','1차 시안')],extra:{stage:'review'}},{feedbackAt:later,changes:1}),'us');
+  assert.match(watch(again('images',{versions:[clip('v1','1차 시안')],extra:{stage:'review'}}),'you'),/data-room-go="draft"><span>장면 이미지 보기/);
+  assert.match(watch(again('script',{versions:[clip('v1','1차 시안')],extra:{stage:'review'}}),'you'),/data-room-go="draft"><span>글 콘티 보기/);
+  const fresh=remade(clip('v1','1차 시안'),{...clip('v2','2차 시안'),createdAt:'2026-11-13T05:00:00.000Z'});assert.equal(roomModel(fresh).state,'review');assert.match(projectView(state(fresh,{tab:'review'})),/data-action="approve"/);assert.doesNotMatch(projectView(state(fresh,{tab:'overview'})),/받은 시안 보기/);assert.match(projectView(state(fresh,{tab:'overview'})),/media\/v2/);
+  // 앞서 납품한 완성본을 다시 열면 그것은 시안이 아니다: 「고치기 전 시안」이라고 하지 않는다.
+  const shipped=again('images',{versions:[clip('v1','1차 시안','preview',{approvedAt:at}),clip('f1','완성본','final',{approvedPreviewId:'v1',guide:'안내'}),clip('v2','2차 시안')],extra:{stage:'review'}});
+  assert.deepEqual([roomModel(shipped).state,buildCustomerPreviewApproval(shipped).status],['images','superseded']);assert.equal(head(projectView(state(shipped,{tab:'review',versionId:'f1'}))).text,'지금 보고 계신 판은 수정 전이에요.');
+  // 받은 시안은 그동안에도 열린다. 글 콘티를 고친 판, 그 판을 확인한 뒤(장면 이미지를 고치는 중), 의견을 보낸 뒤.
+  assert.match(projectView(state(again('images'),{tab:'review'})),/media\/v1/);
+  assert.equal(head(projectView(state(again('script'),{tab:'overview'}))).title,'고친 글 콘티가 도착했어요');
+  // 오른쪽 작은 칸도 같은 말을 한다: 고친 글 콘티가 「도착」이고 앞서 확인한 장면 이미지는 「다음」, 글을 확인한 뒤에는 「고치는 중」이다.
+  const folds=p=>Object.fromEntries([...projectView(state(p,{tab:'overview'})).matchAll(/<small>(글 콘티|장면 이미지)<\/small><span>([^<]*)</g)].map(([,key,value])=>[key,value]));
+  assert.deepEqual(folds(again('script')),{'글 콘티':'도착','장면 이미지':'다음'});assert.deepEqual(folds(again('script',{},{approvedAt:later})),{'글 콘티':'확인함','장면 이미지':'고치는 중'});assert.equal(folds(again('images'))['장면 이미지'],'도착');
+  assert.deepEqual([head(projectView(state(again('script',{},{approvedAt:later}),{tab:'overview'}))).title,roomModel(again('script',{},{approvedAt:later})).state],['장면 이미지를 고치고 있어요','prepare-images']);
+  assert.equal(head(projectView(state(again('images',{},{feedbackAt:later,changes:1}),{tab:'overview'}))).title,'의견을 반영하고 있어요');
+  // 고친 글 콘티를 확인하기 전에 장면 이미지가 곧바로 온 방: 앞서 확인한 글 콘티가 있어도 「확인함」이라고 하지 않는다.
+  const skipped=feedback=>{const p=again('images',{},{round:4});p.studio.request.approvedRound=2;p.studio.request.rounds=[{round:1,kind:'script',oneLine:'한 줄',scenes:[],sentAt:at,approvedAt:at},{round:2,kind:'images',oneLine:'한 줄',scenes:[],sentAt:at,approvedAt:at},{round:3,kind:'script',oneLine:'한 줄',scenes:[],sentAt:later,...feedback},p.studio.request.rounds.at(-1)];return p;};
+  assert.deepEqual([folds(skipped({feedbackAt:later,changes:1})),folds(skipped({}))],[{'글 콘티':'의견 보냄','장면 이미지':'도착'},{'글 콘티':'장면 이미지와 함께','장면 이미지':'도착'}]);
+  // 받은 시안을 여는 동안 단계 막대는 지금 단계까지 켜져 있고, 휴대폰의 단계 이름은 켜진 칸과 같다. 그냥 볼 때는 전과 같다.
+  const bar=(p,tab)=>{const html=roomRail(roomModel(p),{tab});return [Object.fromEntries([...html.matchAll(/class="sx-step ?(is-now|is-done|)"[^>]*data-room-go="([^"]+)"/g)].map(([,mark,id])=>[id,mark])),html.match(/sx-head-stage" aria-hidden="true">([^<]*)/)[1]];};
+  const waiting=again('images',{versions:[clip('v1','1차 시안')],extra:{stage:'review'}});
+  assert.deepEqual(bar(waiting,'review'),[{request:'is-done',check:'is-done',draft:'is-done',make:'',review:'is-now'},'영상 · 납품']);assert.deepEqual(bar(making,'review'),[{request:'is-done',check:'is-done',draft:'is-done',make:'is-done',review:'is-now'},'영상 · 납품']);
+  assert.deepEqual(bar(waiting,'overview'),[{request:'is-done',check:'is-done',draft:'is-now',make:'',review:''},'영상 전 확인']);assert.equal(bar(waiting,'films')[1],'영상 전 확인');
+  // 결제를 마친 방의 인플루언서 광고 입구는 다시 확인하는 동안에도 그대로다.
+  const people={projectId:'p1',on:true,entries:[],requests:[]};
+  assert.match(projectView(state(again('images'),{tab:'overview',people})),/data-room-go="people"/);
+  // 영어 방도 원문이 새지 않는다.
+  await setLocale('en');try{const en=projectView(state(again('images'),{tab:'overview'}));assert.match(en,/Your revised still images are here/);assert.doesNotMatch(head(en).text,/[가-힣]/);}finally{await setLocale('ko');}
+});
 
 test('the room first screen, the watch room and the server auto reply say the same turn at every review phase',()=>{
   for(const [name,[p,phase]] of Object.entries(CASES)){

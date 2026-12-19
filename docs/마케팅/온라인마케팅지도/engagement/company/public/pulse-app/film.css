@@ -1900,6 +1900,14 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-watch-diff b{font-weight:800}
 /* 의견: 지금 순간의 시각, 글 칸, 남기기 */
 .sx-watch-notes{--t:40px;display:grid;gap:14px}
+/* 지난 시안을 보는 동안(12-19): 방 첫 화면의 지금 차례를 판 맨 위에 그대로 옮겨 둔다 */
+.sx-room-past{display:inline-flex;align-items:center;align-self:flex-start;gap:8px;min-height:44px;font-size:15px}
+.sx-room-past .sx-arw{width:22px;height:10px}
+.sx-watch-now{display:grid;gap:6px}
+.sx-watch-now>:is(p,h2){margin:0}
+.sx-watch-now .sx-small{color:var(--sx-dim)}
+.sx-watch-now h2{font-size:19px;font-weight:800;line-height:1.35;letter-spacing:-.02em;color:#fff}
+.sx-watch-now .sx-body{font-size:15px;font-weight:500;line-height:1.6;color:var(--sx-dim)}
 .sx-watch-notes:has([data-no]){--t:66px}
 .sx-watch .sx-rounds-left{margin:0;font-size:15px;line-height:1.55;color:var(--sx-dim)}
 .sx-watch .sx-say-row{display:flex;align-items:flex-end;gap:10px;border:0}

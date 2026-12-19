@@ -36,9 +36,12 @@ const withMarks=(text,marks)=>Object.entries(marks).reduce((html,[name,mark])=>h
 // 줄 끝에 있던 입구 셋(SYNK 작품 · 마케팅 성과 · 인플루언서 광고)은 머리 오른쪽 「더 보기」 차림으로 옮겼다(views.mjs headMore).
 export function roomRail(p,{tab='overview'}={}){
   const at=ROOM_STAGES.findIndex(item=>item.id===p.stage),view=roomTab(tab),now=['draft','review','films','marketing','people'].includes(view)?view:p.stage,away=view==='films'||view==='marketing'||view==='people';
+  // 지금 단계보다 뒤의 칸을 열어 보는 동안(받은 시안, 12-19) 지금 단계도 지나온 막대로 켜 두고, 휴대폰에서 막대 옆에 쓰는 이름은 켜진 칸의 이름이다.
+  const seen=ROOM_STAGES.findIndex(item=>item.id===now),here=seen<0?p.stage:now;
   // 판이 오기 전의 1차안 칸은 지금 단계여도 열지 않는다(모델을 정하기 전에 글 콘티로 넘어가지 않게).
-  const locked=(item,i)=>item.id==='draft'&&!p.hasRound||item.id!==now&&i>at;
-  return `<nav class="sx-steps sx-head-steps" aria-label="${esc(t('단계'))}"><div class="sx-steps-run">${ROOM_STAGES.map((item,i)=>`<button type="button" class="sx-step ${item.id===now?'is-now':i<at?'is-done':''}" ${item.id===now&&!away?'aria-current="page"':''} ${locked(item,i)?'disabled':''} data-room-go="${item.id}">${esc(stageName(item.id,p.photo))}</button>`).join('')}</div><span class="sx-head-stage" aria-hidden="true">${esc(stageName(p.stage,p.photo))}</span></nav>`;
+  // 시안을 받은 뒤 고친 장면을 다시 확인하는 동안에도 받은 시안은 계속 볼 수 있다(12-19).
+  const locked=(item,i)=>item.id==='draft'&&!p.hasRound||item.id!==now&&i>at&&!(item.id==='review'&&p.hasPreview);
+  return `<nav class="sx-steps sx-head-steps" aria-label="${esc(t('단계'))}"><div class="sx-steps-run">${ROOM_STAGES.map((item,i)=>`<button type="button" class="sx-step ${item.id===now?'is-now':i<at||i===at&&seen>at?'is-done':''}" ${item.id===now&&!away?'aria-current="page"':''} ${locked(item,i)?'disabled':''} data-room-go="${item.id}">${esc(stageName(item.id,p.photo))}</button>`).join('')}</div><span class="sx-head-stage" aria-hidden="true">${esc(stageName(here,p.photo))}</span></nav>`;
 }
 // 머리 하나: 프로젝트 이름(누르면 고객 방) · 단계 막대. 앱에서는 앱 머리 칸에, 예시에서는 화면 안 머리에 같은 마크업을 그린다.
 // 접수 번호는 의뢰서 서랍 맨 위와 결제 카드에만 있다(크몽 「문의하기」에 붙여 넣는 번호). 언어 메뉴는 「더 보기」 차림 안에 있다(views.mjs headMore).
@@ -168,7 +171,7 @@ function roomPreviewScreen(p){
   return '';
 }
 // ── 방 무대(2판 ①, 설계 「무대」 · 「무대 대체 순서」) ──
-// 올린 판(시안 · 최종본)이 있으면 어떤 상태든 그것을 먼저 건다(모델 제안 차례만 빼고). 없으면 상태마다 정한 그림, 그 그림이 없거나 못 받으면
+// 올린 판(시안 · 최종본)이 있으면 어떤 상태든 그것을 먼저 건다(모델 제안 차례와 고친 판을 다시 확인하는 동안만 빼고). 없으면 상태마다 정한 그림, 그 그림이 없거나 못 받으면
 // 고른 모델의 걷는 띠 → 받은 자료의 첫 사진 → 방향 그림 → 앱에 있는 모델 장면 그림 → 멈춘 복도 차례로 넘어간다. 무대는 접지 않는다.
 // 다음 차례는 <template data-stage-next>로 두어 받지 않고 기다린다 — 지금 그림을 못 받으면 mountRoom이 다음 것을 꺼내 끼운다.
 // 무대 그림 주소: 앱 안 그림(./assets — 예시 자료)은 그대로, 그 밖은 같은 출처의 매체 주소만(safeUrl).
@@ -192,7 +195,8 @@ function stageFall(p){
 }
 function roomStage(p,{main=false,ui={}}={}){
   const out=(kind,html)=>({kind,html});
-  if(!(p.state==='model'&&p.proposal)){const preview=roomPreviewScreen(p);if(preview)return out('preview',preview);}
+  // 시안을 받은 뒤 고친 판을 다시 확인하고 그 판대로 새 시안을 만드는 동안에는 앞 시안을 걸지 않는다(12-19) — 받은 시안은 「받은 시안 보기」와 단계 막대의 「영상 · 납품」에서 열린다.
+  if(!(p.state==='model'&&p.proposal)&&!p.pastPreview){const preview=roomPreviewScreen(p);if(preview)return out('preview',preview);}
   if(main){const html=personaScreen(p.persona);if(html)return out('persona',html);}
   if(p.state==='write')return out('hall',stoppedHall());
   if(p.state==='model'&&p.proposal)return out('models',modelHall(p.proposal,ui));
@@ -736,7 +740,7 @@ function roomFolds(p){
   const toChosen=card?`data-room-do="fold" aria-controls="room-chosen" aria-expanded="${p.state==='prepare'?'true':'false'}"`:'';
   // 영상이 온 뒤에는 하지 않고 지나온 단계를 「다음」이라고 하지 않는다(글 콘티나 장면 이미지 없이 바로 시안을 올린 방).
   const arrived=['review','deliver','done'].includes(p.state);
-  const round=(key,label,writing)=>{const r=p.rounds?.[key];if(!r||arrived&&r.at==='next')return '';const at=r.at==='writing'?writing:FOLD_AT[r.at]?.()||'';return chip({ico:FOLD_ICON[key==='script'?'script':'images'],label,value:at,attrs:r.open&&!['next','writing'].includes(r.at)?'data-room-go="draft"':'',cls:r.at==='new'?' is-new':r.at==='done'?' is-done':''});};
+  const round=(key,label,writing)=>{const r=p.rounds?.[key];if(!r||arrived&&r.at==='next')return '';const at=r.at==='writing'?writing:r.at==='fixing'?t('고치는 중',null,'fold'):FOLD_AT[r.at]?.()||'';return chip({ico:FOLD_ICON[key==='script'?'script':'images'],label,value:at,attrs:r.open&&!['next','writing','fixing'].includes(r.at)?'data-room-go="draft"':'',cls:r.at==='new'?' is-new':r.at==='done'?' is-done':''});};
   const out=[chip({ico:FOLD_ICON.brief,label:t('의뢰서'),value:t('보기',null,'fold'),attrs:'data-room-do="brief" aria-controls="room-brief-box" aria-expanded="false"'})];
   if(p.chosen)out.push(chip({ico:`<img src="${esc(p.chosen.image)}" alt="" loading="lazy" decoding="async">`,label:t('모델'),value:nameOf(p.chosen.name),attrs:toChosen,cls:' is-done'}));
   if(dir)out.push(chip({ico:dir.src&&safeUrl(dir.src,{media:true})?`<img src="${esc(safeUrl(dir.src,{media:true}))}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,label:t('방향'),value:dir.name,attrs:toChosen,cls:' is-done'}));
@@ -765,7 +769,7 @@ function bonusCard(b){
   return `<section class="sx-bonus-card" data-bonus-card data-room-in aria-labelledby="room-bonus-h"><div><h2 id="room-bonus-h">${esc(t('보너스 꾸러미도 도착했어요'))}</h2><p class="sx-small">${esc(inside)}</p></div><button type="button" class="sx-go" data-room-do="bonus"><span>${esc(t('꾸러미 보기'))}</span></button></section>`;
 }
 export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail='',ui={},share=null,addonOpen=''}={}){
-  const room=copyOf(p),pc=p.persona?.card?personaCopy(p.persona):null,main=!!pc&&room.turn!=='you',copy=main?pc:room,confirm=main||p.photo?'':CONFIRM_OF[p.state];
+  const room=copyOf(p),pc=p.persona?.card?personaCopy(p.persona):null,main=!!pc&&room.turn!=='you',copy=main?pc:room,confirm=main||p.photo||p.reopened?'':CONFIRM_OF[p.state];
   // 판 4: 인물 칸 바로 아래 「내 모델로 모아 두기」(앱이 회원 상태를 읽어 넘긴 p.keep이 있을 때만 — 없으면 판 4 전과 같다).
   const keep=p.persona&&p.keep?personaKeep(p.persona,p.keep):'';
   // 내 모델로 맡긴 의뢰인데 서버가 인물을 싣지 않은 다시 쓰기 방(연결 확인 전 · 지금 쓸 수 없는 모델 — 켜기 전 후속 11-11)은 내 모델로 가는 한 줄만 둔다.
@@ -791,7 +795,7 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
         <p class="sx-kicker sx-turn"><i class="${copy.turn==='you'?'is-you':copy.turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(copy.turn==='you'?t('내 차례'):copy.turn==='done'?t('마쳤어요'):t('저희 차례'))}${confirm?`<span>${esc(t('영상 전 확인'))} <b class="sx-no">${confirm}</b></span>`:''}${main&&pc.confirm?`<span>${esc(t('맞춤 인물 확인'))} <b class="sx-no">${pc.confirm}</b></span>`:''}</p>
         <h1 class="sx-display" data-room-title>${esc(t(copy.title))}</h1>
         <p class="sx-body sx-room-lead" data-room-in>${esc(copy.text)}</p>
-        ${p.make?makeBand(p,makeItems(p)):''}
+        ${p.make?makeBand(p,makeItems(p)):''}${p.pastPreview&&!main?`<button type="button" class="sx-quiet sx-room-past" data-room-go="review">${esc(t('받은 시안 보기'))}${arrow}</button>`:''}
       </div>
       ${taskFirst?'':stageBox}
       <div class="sx-room-side">
@@ -828,13 +832,22 @@ function mailNext(p){
   if(p.state==='check')return p.photo?t('첫 장',null,'mail'):t('방향 제안',null,'mail');
   if(p.state==='redirect')return p.direction?.last?t('글 콘티',null,'mail'):t('새 방향',null,'mail');
   if(p.state==='prepare')return p.photo?t('첫 장',null,'mail'):t('글 콘티',null,'mail');
-  if(p.state==='prepare-images')return images&&!p.photo?t('장면 이미지',null,'mail'):'';
+  if(p.state==='prepare-images')return images&&!p.photo?(p.reopened?t('고친 장면 이미지',null,'mail'):t('장면 이미지',null,'mail')):'';
   if(p.state==='revise')return p.lastKind==='script'?t('고친 글 콘티',null,'mail'):images?(p.photo?t('고친 첫 장',null,'mail'):t('고친 장면 이미지',null,'mail')):'';
   if(p.state==='make')return p.photo?t('사진',null,'mail'):t('영상',null,'mail');
   return '';
 }
 // 글은 여기서 그 언어로 옮긴다(제목 · 단추는 그리는 자리에서). 메일 한 줄은 문장 하나 — 조사는 한국어 낱말에서 고른다(다른 언어 사전은 조사 자리표를 쓰지 않는다).
+// 영상 확인 방이 지난 시안을 보여 주는 동안 오른쪽 판에 방 첫 화면과 같은 글을 둔다(12-19, views.mjs watchRoom).
+export const roomCopy=p=>{const copy=copyOf(p);return {turn:copy.turn,title:t(copy.title),text:copy.text,go:copy.action?.go==='draft'?{id:'draft',label:t(copy.action.label)}:{id:'room',label:t('내 광고 방으로')}};};
 function copyOf(p){const base=copyBase(p),next=p.mail&&base.turn==='us'?mailNext(p):'',text=t(base.text);return next?{...base,text:`${text} ${t('{next}{josa} 오면 메일({mail})로도 알려 드려요.',{next,josa:josa(next),mail:p.mail})}`}:{...base,text};}
+// 제작을 승인한 뒤 고쳐 보낸 판의 글(12-19). 장면 이미지 판은 확인하면 만들기를 잇고, 글 콘티 판은 확인하면 장면 이미지를 고친다.
+const REOPENED_COPY={
+  script:{film:{title:k('고친 글 콘티가 도착했어요'),text:k('제작을 시작한 뒤에 고친 글 콘티예요. 보시고 맞으면 확인해 주세요. 확인해 주시면 장면 이미지도 이 글에 맞춰 고쳐요.')}},
+  images:{film:{title:k('고친 장면 이미지가 도착했어요'),text:k('제작을 시작한 뒤에 고친 판이에요. 컷마다 보고 괜찮으면 다시 확인해 주세요. 확인해 주시면 이 판대로 이어서 만들어요.')},
+    photo:{title:k('고친 첫 장이 도착했어요'),text:k('제작을 시작한 뒤에 고친 첫 장이에요. 보고 괜찮으면 다시 확인해 주세요. 확인해 주시면 나머지 장도 이 결로 만들어요.'),action:{label:k('첫 장 보기'),go:'draft'}}},
+  'prepare-images':{film:{title:k('장면 이미지를 고치고 있어요'),text:k('확인하신 글 콘티에 맞춰 장면 이미지를 고치고 있어요. 다 되면 다시 보여 드려요.')}},
+};
 // 상태마다 다른 글(변수로 들어가는 문장도 원문을 k로 표시한다 — 번역은 copyOf · roomView).
 function copyBase(p){
   // 결제 차례(판 4): 결제 단계(room-view.mjs payPhase — 서버 pulse-room-facts.mjs와 같은 판정)로 글과 차례를 가른다(12-03 결제 카드 설계 검토).
@@ -849,6 +862,8 @@ function copyBase(p){
     if(phase==='seat')return {turn,title:p.photo?k('첫 장을 확인해 주셨어요'):k('글 콘티를 확인해 주셨어요'),text:k('지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.')};
     if(p.photo)return {turn,title:k('첫 장을 확인해 주셨어요'),text:k('결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 나머지 장을 만들어요.')};
   }
+  // 제작을 승인한 뒤 고쳐 보낸 판(12-19, room-view.mjs roomReopened): 처음 보낸 판과 다른 글로 새 판이 왔다고 알린다(서버 짝 pulse-room-facts.mjs copyOf).
+  if(p.reopened&&REOPENED_COPY[p.state]){const again=REOPENED_COPY[p.state];return {...ROOM_COPY[p.state],...(p.photo&&again.photo||again.film)};}
   // 크몽 선결제(12-07): 크몽에서 먼저 결제하고 들어온 주문은 「결제를 확인했어요」를 다시 알리지 않고 바로 장면 이미지로 간다(서버 짝 pulse-room-facts.mjs copyOf).
   if(p.state==='prepare-images'&&p.pay?.status==='confirmed'&&p.prepaid)return {turn:'us',title:k('글 콘티를 확인해 주셨어요'),text:k('크몽에서 먼저 결제하신 주문이라 바로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.')};
   if(p.state==='prepare-images'&&p.pay?.status==='confirmed')return {turn:'us',title:k('결제를 확인했어요'),text:k('확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.')};
@@ -1275,10 +1290,10 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
   const total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),{script,photo}=draftKind(d),locked=draftLocked(d);
   // 차례 줄(설계 「잠긴 판」): 확인할 판은 내 차례, 의견을 보낸 판은 저희 차례, 확인을 마친 판은 지금 방의 차례를 따른다(다시 연 판이 결제처럼 손님 차례일 수 있다).
   const turn=!locked?'you':d.feedbackAt&&!d.approved?'us':room?copyOf(room).turn:'us';
-  const label=photo?t('첫 장 확인'):script?t('글 콘티 확인'):t('장면 이미지 확인'),step=photo?'':script?'2/3':'3/3';
+  const label=photo?t('첫 장 확인'):script?t('글 콘티 확인'):t('장면 이미지 확인'),step=photo||room?.reopened?'':script?'2/3':'3/3';
   const sentOf=cut=>cut.sent?.react||'';
   const approve=photo?t('이 첫 장대로 진행'):script?t('이대로 장면 이미지 만들기'):t('이대로 제작 시작');
-  const lede=locked||(photo?t('첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'):script?t('광고가 남길 한 문장과 컷마다 들어갈 말을 글로 먼저 보내 드려요. 컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요.'):t('컷마다 보고 의견을 남겨 주세요. 괜찮으면 그대로 제작을 시작해요.'));
+  const lede=locked||(room?.reopened&&['script','images'].includes(room.state)?copyOf(room).text:photo?t('첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'):script?t('광고가 남길 한 문장과 컷마다 들어갈 말을 글로 먼저 보내 드려요. 컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요.'):t('컷마다 보고 의견을 남겨 주세요. 괜찮으면 그대로 제작을 시작해요.'));
   const warn=photo?t('첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지 장을 만들어요.'):script?t('글이 맞으면 컷마다 장면 이미지를 만들어 보여 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.'):t('장면 이미지는 그 컷의 첫 화면이에요. 움직이는 동안 작은 부분은 달라질 수 있어요. 제품 · 로고 · 글자는 실제 파일을 얹고, 글자를 또렷이 읽어야 하는 컷은 멈춘 컷으로 잡아요.');
   const facts=photo?withMarks(t('첫 장 · {round}판 · {count}장',{round:String(d.round),count:d.cuts.length}),{}):withMarks(t('{cuts}컷 · {sec}초 · {round}판',{count:d.cuts.length,round:String(d.round)}),{cuts:`<span class="sx-no">${d.cuts.length}</span>`,sec:`<span class="sx-no">${total.toFixed(1)}</span>`});
   const due=room?dueLine(room):'';let from=0;

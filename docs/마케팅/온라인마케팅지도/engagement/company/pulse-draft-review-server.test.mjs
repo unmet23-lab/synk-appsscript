@@ -11,6 +11,9 @@ import {recordWorkspaceOwner,draftApproverId} from './workspace-owner.mjs';
 import {applyRequestAction,emptyRequestAnswers} from './pulse-requests.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
 import {localizeCustomerProject,sourceHash} from './pulse-translations.mjs';
+import {customerRoomFacts} from './pulse-room-facts.mjs';
+import {roomModel} from './public/pulse-app/room-view.mjs';
+import {previewApprovalState} from './public/pulse-app/production-context.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
 const ANSWERS={name:'합성 탄산수',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 병에 기포가 두 번 터진다',action:'buy',screenText:'두 번 톡.',avoid:[],win:'story',refs:[],models:[],modelChoice:'ask',date:'',dateFree:true,approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',phone:'',consent:true,rights:true,slots:{}};
@@ -42,7 +45,7 @@ async function fixture(t,{owner=true,push=null}={}){
     const read=async(who='boss')=>(await staff[who]('/api/client-projects/'+id+'/studio')).data.project;
     const act=async(body,{who='member',expected=200}={})=>{const row=await read(who);const result=await staff[who]('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,...body}});assert.equal(result.status,expected,JSON.stringify(result.data));return result.data?.project;};
     const room=async()=>(await call('/pulse/api/project')).data;
-    const customerCall=async body=>{const state=await room();return call('/pulse/api/studio',{body:{revision:state.project.revision,...body},csrf:state.csrf});};
+    const customerCall=async(body,path='/pulse/api/studio')=>{const state=await room();return call(path,{body:{revision:state.project.revision,...body},csrf:state.csrf});};
     const customerAct=async body=>{const result=await customerCall(body);assert.equal(result.status,200,JSON.stringify(result.data));return result.data;};
     const upload=async(name,who='member',extra={})=>{const row=await read(who);const result=await staff[who](`/api/client-projects/${id}/studio/media`,{raw:png,headers:{'Content-Type':'image/png','X-File-Name':encodeURIComponent(name),'X-Project-Revision':String(row.revision),...extra}});assert.equal(result.status,201,JSON.stringify(result.data));return result.data.project.studio.assets.at(-1).id;};
     const media=assetId=>call('/pulse/api/studio/media/'+assetId);
@@ -138,6 +141,65 @@ test('승인한 장면 이미지 판은 장면 그림을 바꿔도 그대로이�
   await o.customerAct({action:'approve_draft',round:1,terms:true});
   const row=await o.read();
   assert.equal(row.studio.request.approvedRound,1);assert.equal(row.stage,'producing');
+});
+
+test('제작을 승인한 뒤 고친 판을 보내면 손님 방 첫 화면이 그 판을 확인하는 차례가 되고, 의견을 보내고 다시 승인하면 제작으로 돌아간다',async t=>{
+  const f=await fixture(t),o=await f.order();
+  await o.act({action:'payment_confirm'},{who:'boss'});
+  await o.act(scene({assetId:await o.upload('c.png')}));
+  // 손님 화면(room-view.mjs)과 서버(자동 답장 · 메일 · 일감)가 실제 손님 보기에서 같은 차례를 말하는지 함께 본다.
+  const seen=async()=>{const {project}=await o.room(),server=customerRoomFacts(project),screen=roomModel(project);assert.equal(screen.state,server.state);return [server.state,server.turn,server.title,screen.reopened];};
+  await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:''},{who:'boss'});
+  assert.deepEqual(await seen(),['images','you','장면 이미지가 도착했어요',false]);
+  await o.customerAct({action:'approve_draft',round:1,terms:true});
+  assert.deepEqual(await seen(),['make','us','확인하신 컷으로 만들고 있어요',false]);
+  // 검수를 기다리는 동안에는 손님에게 아무것도 바뀌지 않는다.
+  const id=(await o.read()).studio.scenes[0].id;
+  await o.act(scene({id,assetId:await o.upload('d.png'),title:'고친 컷'}));
+  const pending=(await o.act({action:'draft_submit',oneLine:'운동 끝 첫 모금',note:'하늘을 밝게 고쳤어요.'})).studio.request.pendingRound;
+  assert.deepEqual(await seen(),['make','us','확인하신 컷으로 만들고 있어요',false]);
+  await o.act({action:'draft_release',pendingId:pending.id},{who:'boss'});
+  assert.deepEqual(await seen(),['images','you','고친 장면 이미지가 도착했어요',true]);
+  assert.equal(o.events('draft_ready').length,2,'새 판 알림도 한 번 더 간다');
+  // 다시 확인받는 동안에는 제작 세부 단계를 넘길 수 없다(손님 방에 제작 띠가 없다).
+  await o.act({action:'make_step',step:'cuts',from:'sound',since:''},{who:'boss',expected:409});
+  await o.customerAct({action:'submit_draft_review',round:2,items:[{sceneId:id,status:'changes',text:'조금 더 밝게'}]});
+  assert.deepEqual(await seen(),['revise','us','의견을 반영하고 있어요',true]);
+  await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:''},{who:'boss'});
+  assert.deepEqual(await seen(),['images','you','고친 장면 이미지가 도착했어요',true]);
+  await o.customerAct({action:'approve_draft',round:3,terms:true});
+  assert.deepEqual(await seen(),['make','us','확인하신 컷으로 만들고 있어요',false]);
+  assert.equal((await o.read()).studio.request.approvedRound,3);
+  await o.act({action:'make_step',step:'cuts',from:'sound',since:''},{who:'boss'});
+});
+
+test('시안 뒤에 고친 판을 보내면 새 시안이 올 때까지 앞 시안의 승인과 의견을 받지 않고, 결제를 거두면 결제 차례가 먼저다',async t=>{
+  const f=await fixture(t),o=await f.order(),add=(id,extra={})=>{const row=f.app.store.get('clientProjects',o.id);f.app.store.put('clientProjects',o.id,{...row,stage:'review',versions:[...(row.versions||[]),{id,kind:'preview',label:id+' 시안',createdAt:new Date().toISOString(),...extra}]});};
+  const wait=()=>new Promise(done=>setTimeout(done,5)),seen=async()=>{const {project}=await o.room(),state=customerRoomFacts(project).state;assert.equal(roomModel(project).state,state);return [state,project.previewApproval.status,project.studio.feedbackRounds.canDraft];};
+  await o.act({action:'payment_confirm'},{who:'boss'});await o.act(scene({assetId:await o.upload('c.png')}));
+  await o.act({action:'send_draft',oneLine:'첫 모금',note:''},{who:'boss'});await o.customerAct({action:'approve_draft',round:1,terms:true});
+  await wait();add('v1');assert.deepEqual(await seen(),['review','ready',true]);
+  await wait();await o.act({action:'send_draft',oneLine:'고친 첫 모금',note:''},{who:'boss'});assert.deepEqual(await seen(),['images','superseded',false]);
+  const refused=async()=>{const late=await o.customerCall({action:'save_feedback_draft',draftId:'',versionId:'v1',itemId:'',text:'늦은 의견',seconds:1});assert.equal(late.status,409,JSON.stringify(late.data));const ok=await o.customerCall({action:'approve',versionId:'v1',text:''},'/pulse/api/action');assert.equal(ok.status,409,JSON.stringify(ok.data));assert.match(ok.data.error,/새 시안이 오면 승인해 주세요/);const {project}=await o.room();assert.equal(previewApprovalState(project).canApprove,false);};
+  await refused();await o.customerAct({action:'approve_draft',round:2,terms:true});assert.deepEqual(await seen(),['make','superseded',false]);await refused();
+  await o.act({action:'payment_cancel',note:'손님 요청'},{who:'boss'});assert.equal((await seen())[0],'pay');
+  await o.act({action:'payment_confirm'},{who:'boss'});assert.equal((await seen())[0],'make');
+  await wait();add('v2');assert.deepEqual(await seen(),['review','ready',true]);
+  await o.customerAct({action:'save_feedback_draft',draftId:'',versionId:'v2',itemId:'',text:'새 시안 의견',seconds:1});
+});
+
+test('사진 상품: 결제를 거둔 사이 고친 첫 장을 승인해도 제작 중으로 돌아가지 않고, 결제를 다시 확인하면 승인한 그 판으로 제작한다',async t=>{
+  const f=await fixture(t),o=await f.order(),row=f.app.store.get('clientProjects',o.id);
+  f.app.store.put('clientProjects',o.id,{...row,studio:{...row.studio,request:{...row.studio.request,answers:{...row.studio.request.answers,package:'photo'}}}});
+  await o.act(scene({assetId:await o.upload('c.png')}));
+  const seen=async()=>{const {project}=await o.room(),state=customerRoomFacts(project).state;assert.equal(roomModel(project).state,state);return state;},approved=async()=>(await o.read()).studio.request.approvedRound;
+  await o.act({action:'send_draft',oneLine:'첫 장',note:''},{who:'boss'});
+  await o.act({action:'payment_confirm'},{who:'boss'});await o.customerAct({action:'approve_draft',round:1,terms:true});
+  assert.deepEqual([await seen(),await approved()],['make',1]);
+  await o.act({action:'send_draft',oneLine:'고친 첫 장',note:''},{who:'boss'});assert.equal(await seen(),'images');
+  await o.act({action:'payment_cancel',note:'손님 요청'},{who:'boss'});assert.equal(await seen(),'pay');
+  await o.customerAct({action:'approve_draft',round:2,terms:true});assert.deepEqual([await seen(),await approved()],['pay',1]);
+  await o.act({action:'payment_confirm'},{who:'boss'});assert.deepEqual([await seen(),await approved()],['make',2]);
 });
 
 test('대기하는 사이 손님이 앞 판에 답하면 승인 409, 다시 요청하면 앞 표는 409, 돌려보낸 판은 승인 못 하고, 결제를 거두면 장면 이미지 판 승인 409',async t=>{

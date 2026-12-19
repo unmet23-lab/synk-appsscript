@@ -11,6 +11,8 @@ import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
 import {pulseAutoReplyFacts,PULSE_AUTO_REPLY_SYSTEM,PULSE_AUTO_REPLY_FALLBACK,PULSE_AUTO_REPLY_KIND,hideNumbers} from './pulse-auto-reply.mjs';
 import {customerRoomFacts,roomPayHow,ROOM_PACKAGES} from './pulse-room-facts.mjs';
+import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
+import {previewApprovalState} from './public/pulse-app/production-context.mjs';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const {roomModel,roomState,ROOM_STAGES}=await import('./public/pulse-app/room-view.mjs');
@@ -247,6 +249,9 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
   const option=(id,name)=>({id,name,sentence:'맛을 설명하려다 말을 다섯 번 바꿔요.',flow:[{at:'0:00',text:'경기가 끝나고'}],why:'대사로 풀려요.',assetId:'',recommended:false});
   const direction=(extra={})=>({round:1,at:T(1,30),status:'open',lead:'두 방향으로 나눴어요.',options:[option('o1','아니, 잠깐'),option('o2','톡')],modelId:'M11',price:290000,dueDate:'2026-11-24',revisions:3,...extra});   // 패키지(15초 2회)와 다른 횟수 — 방향 제안 것이 먼저
   const round=(kind,extra={})=>({round:1,kind,sentAt:T(2),scenes:[],...extra});
+  // 제작을 승인한 뒤(2판) 고쳐 보낸 3판(12-19): 시안 앞 · 뒤, 글 콘티 · 장면 이미지, 의견 · 다시 승인.
+  const made=(third,extra={},project_={})=>project({rounds:[round('script',{approvedAt:T(3)}),round('images',{round:2,sentAt:T(5),approvedAt:T(6)}),...(third?[round(third.kind||'images',{round:3,sentAt:T(8),...third})]:[])],scriptApprovedAt:T(3),approvedRound:2,approvedAt:T(6),payment:{status:'confirmed',confirmedAt:T(4),dueDate:'2026-11-22'},...extra},{stage:'producing',...project_});
+  const preview=(id,at,extra={})=>({id,kind:'preview',label:id+' 시안',createdAt:at,...extra});
   const cases={
     '쓰는 중':project({status:'writing'}),
     '확인 중':project({status:'submitted',confirmedAt:undefined}),
@@ -290,6 +295,27 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
     '사진 옴':project({answers:photo,approvedAt:T(6)},{stage:'review',versions:[{id:'v1',kind:'preview',label:'1차 시안',createdAt:T(7)}]}),
     '납품 · 사진':project({answers:photo,approvedAt:T(6)},{stage:'delivered',versions:[{id:'v9',kind:'final',label:'최종본',createdAt:T(8),guide:'안내'}]}),
     '영상 옴':project({approvedAt:T(6)},{stage:'review',versions:[{id:'v1',kind:'preview',label:'1차 시안',createdAt:T(7)}]}),
+    '제작 · 승인한 2판 그대로':made(null),
+    '제작 뒤 고친 판 옴':made({}),
+    '제작 뒤 고친 판에 의견 보냄':made({feedbackAt:T(9),changes:1}),
+    '제작 뒤 고친 판 다시 승인':made({approvedAt:T(9)},{approvedRound:3,approvedAt:T(9)}),
+    '제작 뒤 고친 글 콘티 옴':made({kind:'script'}),
+    '제작 뒤 고친 글 콘티 확인':made({kind:'script',approvedAt:T(9)}),
+    '제작 뒤 고친 글 콘티 확인 · 크몽 선결제':made({kind:'script',approvedAt:T(9)},{payment:{status:'confirmed',confirmedAt:T(0,30),dueDate:'2026-11-22',channel:'kmong',prepaid:true}}),
+    '제작 뒤 고친 첫 장 옴 · 사진':project({answers:photo,rounds:[round('images',{approvedAt:T(3)}),round('images',{round:2,sentAt:T(7)})],approvedRound:1,approvedAt:T(6),payment:{status:'confirmed',confirmedAt:T(6),dueDate:'2026-11-22'}},{stage:'producing'}),
+    '시안 뒤 고친 판 옴':made({},{},{stage:'review',versions:[preview('v1',T(7))]}),
+    '시안 뒤 고친 판 다시 승인':made({approvedAt:T(9)},{approvedRound:3,approvedAt:T(9)},{stage:'review',versions:[preview('v1',T(7))]}),
+    '시안 뒤 고친 판대로 새 시안 옴':made({approvedAt:T(9)},{approvedRound:3,approvedAt:T(9)},{stage:'review',versions:[preview('v1',T(7)),preview('v2',T(10))]}),
+    '시안 승인 뒤 고친 판 다시 승인':made({approvedAt:T(9)},{approvedRound:3,approvedAt:T(9)},{stage:'review',versions:[preview('v1',T(7),{approvedAt:T(7,30)})]}),
+    '고친 판을 확인하기 전에 새 시안 옴':made({},{},{stage:'review',versions:[preview('v1',T(7)),preview('v2',T(9))]}),
+    '고친 판을 확인하기 전에 시안 승인':made({},{},{stage:'review',versions:[preview('v1',T(7),{approvedAt:T(9)})]}),
+    '시안 승인 뒤 고친 판 옴':made({},{},{stage:'review',versions:[preview('v1',T(7),{approvedAt:T(7,30)})]}),
+    '제작 뒤 고친 판 옴 · 결제 취소':made({},{payment:{status:'cancelled',cancelledAt:T(9)}}),
+    '제작 뒤 고친 첫 장 승인 · 결제 취소 · 사진':project({answers:photo,rounds:[round('images',{approvedAt:T(3)}),round('images',{round:2,sentAt:T(7),approvedAt:T(9)})],approvedRound:1,approvedAt:T(6),payment:{status:'cancelled',cancelledAt:T(8)}},{stage:'producing'}),
+    '시안 뒤 고친 판 다시 승인 · 결제 취소':made({approvedAt:T(9)},{approvedRound:3,approvedAt:T(9),payment:{status:'cancelled',cancelledAt:T(10)}},{stage:'review',versions:[preview('v1',T(7))]}),
+    '시안 뒤 고친 판 다시 승인 · 결제 다시 요청':made({approvedAt:T(9)},{approvedRound:3,approvedAt:T(9),payment:{status:'requested',requestedAt:T(11),amount:390000,guide:'신한 000-000 양유호'}},{stage:'review',versions:[preview('v1',T(7))]}),
+    '제작 중 결제 취소':made(null,{payment:{status:'cancelled',cancelledAt:T(9)}}),
+    '납품 뒤 남은 고친 판':made({},{},{stage:'delivered',versions:[preview('v1',T(7),{approvedAt:T(7,30)}),{id:'f1',kind:'final',label:'최종본',createdAt:T(9),approvedPreviewId:'v1',guide:'안내'}]}),
     '납품':project({approvedAt:T(6)},{stage:'delivered',versions:[{id:'v9',kind:'final',label:'최종본',createdAt:T(8),guide:'올릴 곳마다 파일이 있어요.'}]}),
     '수령 끝':project({approvedAt:T(6)},{stage:'delivered',versions:[{id:'v9',kind:'final',label:'최종본',createdAt:T(8),guide:'안내'}],closeout:{receipt:{confirmedAt:T(9)}}}),
     // 납품한 뒤 고친 시안을 새로 보낸 판: 그 시안의 최종본이 올 때까지 다시 영상 확인이다(앞 납품을 받으라고 하지 않는다). 묶음 표시가 없는 옛 기록도 같다.
@@ -313,6 +339,32 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
   for(const state of ['write','check','ask','direction','redirect','model','prepare','prepare-images','script','images','revise','pay','make','review','deliver','done'])assert.ok(states.has(state),'다룬 상태: '+state);
   assert.deepEqual(['납품 뒤 고친 시안 옴','납품 뒤 고친 시안 승인','고친 시안까지 납품'].map(name=>customerRoomFacts(cases[name]).state),['review','review','deliver']);
   assert.equal(customerRoomFacts(cases['납품 뒤 고친 시안 승인']).title,'시안 승인을 마쳤어요');assert.equal(customerRoomFacts(cases['납품 뒤 고친 시안 승인']).turn,'us');
+  // 제작을 승인한 뒤 고쳐 보낸 판(12-19): 손님이 다시 확인할 때까지 「제작 중」 · 「영상 확인」이 아니라 그 판의 차례다. 처음 온 판과 다른 글로 말한다.
+  const now=name=>{const got=customerRoomFacts(cases[name]);return [got.state,got.turn,got.title];};
+  assert.deepEqual(now('제작 · 승인한 2판 그대로'),['make','us','확인하신 컷으로 만들고 있어요']);
+  assert.deepEqual(now('제작 뒤 고친 판 옴'),['images','you','고친 장면 이미지가 도착했어요']);
+  assert.deepEqual(now('제작 뒤 고친 판에 의견 보냄'),['revise','us','의견을 반영하고 있어요']);
+  assert.deepEqual(now('제작 뒤 고친 판 다시 승인'),['make','us','확인하신 컷으로 만들고 있어요']);
+  assert.deepEqual(now('제작 뒤 고친 글 콘티 옴'),['script','you','고친 글 콘티가 도착했어요']);
+  for(const name of ['제작 뒤 고친 글 콘티 확인','제작 뒤 고친 글 콘티 확인 · 크몽 선결제'])assert.deepEqual(now(name),['prepare-images','us','장면 이미지를 고치고 있어요'],name);
+  assert.deepEqual(now('제작 뒤 고친 첫 장 옴 · 사진'),['images','you','고친 첫 장이 도착했어요']);
+  assert.deepEqual(now('시안 뒤 고친 판 옴'),['images','you','고친 장면 이미지가 도착했어요']);
+  assert.deepEqual(['고친 판을 확인하기 전에 새 시안 옴','납품 뒤 남은 고친 판'].map(name=>now(name)[0]),['review','deliver']);
+  // 시안 뒤 고친 판을 다시 승인하면 새 시안이 올 때까지 「만들고 있어요」다 — 앞 시안을 두고 「영상이 도착했어요」나 「시안 승인을 마쳤어요」라고 하지 않는다.
+  for(const name of ['시안 뒤 고친 판 다시 승인','시안 승인 뒤 고친 판 다시 승인'])assert.deepEqual(now(name),['make','us','확인하신 컷으로 만들고 있어요'],name);
+  assert.deepEqual(now('시안 뒤 고친 판대로 새 시안 옴').slice(0,2),['review','you']);
+  // 손님이 고친 판을 확인하지 않고 시안을 바로 승인했으면 그 승인이 더 새 일이다 — 「고친 판이 도착했어요」에 머물지 않는다. 승인한 뒤에 보낸 고친 판은 다시 확인받는다.
+  assert.deepEqual(now('고친 판을 확인하기 전에 시안 승인'),['review','us','시안 승인을 마쳤어요']);assert.deepEqual(now('시안 승인 뒤 고친 판 옴').slice(0,2),['images','you']);
+  // 결제를 거둔 동안은 그 판을 승인할 수 없으니(서버 409) 확인해 달라고 하지 않고 결제 취소를 말한다 — 제작을 승인하기 전과 같다.
+  // 다시 승인한 뒤에 결제를 거두거나 다시 요청해도 같다: 만들고 있다고 하지 않고 결제 차례를 말한다(서버는 그동안 시안을 받지 않는다).
+  for(const name of ['시안 뒤 고친 판 다시 승인 · 결제 취소','제작 중 결제 취소'])assert.deepEqual(now(name),['pay','you','결제가 취소됐어요'],name);
+  assert.deepEqual(now('시안 뒤 고친 판 다시 승인 · 결제 다시 요청'),['pay','you','결제해 주세요']);
+  // 고치기 전 시안은 화면과 서버가 똑같이 승인을 받지 않는다. 새 시안이 왔거나 납품을 마쳤으면 그대로다.
+  for(const [name,p] of Object.entries(cases)){const server=buildCustomerPreviewApproval(p),screen=previewApprovalState(p);assert.deepEqual([screen.status,screen.reason,screen.canApprove,screen.waitingFor],[server.status,server.reason,server.canApprove,server.waitingFor],name);}
+  const past=name=>buildCustomerPreviewApproval(cases[name]);
+  for(const name of ['시안 뒤 고친 판 옴','시안 승인 뒤 고친 판 옴','시안 뒤 고친 판 다시 승인','시안 승인 뒤 고친 판 다시 승인'])assert.deepEqual([past(name).status,past(name).canApprove],['superseded',false],name);
+  assert.deepEqual(['시안 뒤 고친 판대로 새 시안 옴','고친 판을 확인하기 전에 새 시안 옴','고친 판을 확인하기 전에 시안 승인','납품 뒤 남은 고친 판'].map(name=>past(name).status),['ready','ready','approved','approved']);
+  for(const name of ['제작 뒤 고친 판 옴 · 결제 취소','제작 뒤 고친 첫 장 승인 · 결제 취소 · 사진'])assert.equal(now(name)[0],'pay',name);assert.match(now('제작 뒤 고친 판 옴 · 결제 취소')[2],/취소/);
   // 크몽 선결제 세 갈래는 결제 차례(pay)가 아니고, 글 콘티 승인 뒤에는 바로 장면 이미지(prepare-images)로 간다.
   assert.equal(customerRoomFacts(cases['크몽 선결제 · 글 콘티 승인 뒤']).state,'prepare-images');
   assert.match(customerRoomFacts(cases['크몽 선결제 · 글 콘티 승인 뒤']).text,/^크몽에서 먼저 결제하신 주문이라/);

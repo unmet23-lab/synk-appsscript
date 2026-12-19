@@ -3,7 +3,7 @@ import {KINDS,MODEL_LINES,briefRows,slotsFor,needOf,emptyAnswers,ratioOf,pkgOf,P
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {castingOf,MODEL_OPTIONAL_CHOICES} from './casting-choice.mjs';
 import {personaModel,personaJournal,personaFace} from './persona-view.mjs';
-import {previewApprovalState,underlyingStatus} from './production-context.mjs';
+import {previewApprovalState,previewSuperseded,underlyingStatus} from './production-context.mjs';
 
 // 실제 프로젝트를 슬레이트 판 화면(film-views.mjs)의 자료로 옮긴다. 판단은 여기 한 곳에서 한다.
 // 흐름: 의뢰서 → 확인(되묻기) → 1차안(모델 → 글 콘티 판 → 장면 이미지 판) → 제작 → 영상 확인 → 납품. 공개 약속 「영상 전에 세 번 확인」과 같은 순서다.
@@ -64,12 +64,28 @@ export const kmongPaid=r=>{
 export const kmongPrepaid=r=>kmongPaid(r)&&r.payment.prepaid===true;
 // 차례: 결제 차례만 결제 단계로 가르고(안내를 기다리는 동안은 저희 차례), 나머지는 ROOM_COPY의 차례 그대로.
 export const turnOf=(p,state=roomState(p))=>state==='pay'?PAY_TURN[payPhase(requestOf(p),seatOf(p))]||'us':ROOM_COPY[state]?.turn;
+// 제작을 승인한 뒤 고쳐 보낸 판(12-19): 손님이 다시 확인해야 그 판대로 만들 수 있다. 그 판이 끝날 때까지 방은 「제작 중」이나 「영상 확인」 대신 그 판을 확인하는 차례다.
+// 제작을 승인한 판(approvedRound)보다 뒤의 판만, 시안이 있으면 가장 최근 시안을 올린 때와 손님이 그 시안을 승인한 때보다 모두 늦게 보낸 것만 본다(production-context.mjs previewSuperseded — 그 뒤에 온 시안이나 승인이 더 새 일이다). 장면 이미지 판까지 다시 승인하면 원래 자리로 돌아간다.
+// 글 콘티 판만 승인한 동안은 장면 이미지를 고치는 중(prepare-images)이다. 서버 짝은 pulse-room-facts.mjs roomReopened.
+export function roomReopened(p){
+  const r=requestOf(p),round=lastRound(r);
+  if(!r?.approvedAt||!Number.isInteger(r.approvedRound)||!(round?.round>r.approvedRound)||round.kind==='images'&&round.approvedAt)return false;
+  return !previews(p).length||previewSuperseded(p);
+}
+// 시안 뒤에 고친 장면 이미지 판까지 다시 확인받아 새 시안을 만드는 중(12-19): 그 시안이 올 때까지 앞 시안을 두고 「영상이 도착했어요」라고 하지 않고 「만들고 있어요」라고 한다.
+export function roomRemaking(p){
+  const round=lastRound(requestOf(p));
+  return round?.kind==='images'&&!!round.approvedAt&&previewSuperseded(p);
+}
 export function roomState(p){
   const r=requestOf(p),round=lastRound(r);
   // 수령 확인을 남긴 뒤에는 누구의 차례도 아니다(끝맺음 — 판 4 B4). 최종본이 있으면 지금 시안의 최종본이 왔는지만 보고, 단계 이름은 최종본이 없을 때만 본다(195 핵심 검수 GB9).
   if(finals(p).length?!awaitsNewFinal(p):p?.stage==='delivered')return p?.closeout?.receipt?'done':'deliver';
-  if(previews(p).length)return 'review';
-  if(r?.approvedAt||p?.stage==='producing')return 'make';
+  if(!roomReopened(p)){
+    if(previews(p).length&&!roomRemaking(p))return 'review';
+    // 결제를 거두거나 다시 요청한 동안은 만들고 있지 않다(서버도 시안을 받지 않는다) — 아래 결제 차례로 간다(12-19).
+    if((r?.approvedAt||p?.stage==='producing')&&!['requested','cancelled'].includes(r?.payment?.status))return 'make';
+  }
   if(!r||r.status==='writing')return 'write';
   if(r.asks?.some(ask=>ask.status==='open'))return 'ask';
   if(payState(r))return 'pay';
@@ -221,6 +237,8 @@ export function bonusPack(b){
 }
 export function roomModel(p){
   const r=requestOf(p),state=roomState(p),answers=filled(r);
+  // 제작을 승인한 뒤 고쳐 보낸 판을 다시 확인하는 차례(12-19). 납품을 마친 방에 남은 옛 판은 세지 않는다.
+  const reopened=roomReopened(p)&&!['deliver','done'].includes(state);
   const slotLabel=asset=>slotsFor(answers.kind).find(slot=>slot.id===(r?.files||[]).find(file=>file.id===asset.id)?.slot)?.label||'';
   // 받은 자료 칸에는 손님이 보낸 파일만 둔다. 직원이 올린 장면 그림이 여기 섞이면 보내기 전의 작업물이 손님에게 보인다.
   const sent=new Set((r?.files||[]).map(file=>file.id));
@@ -241,7 +259,8 @@ export function roomModel(p){
   const casting=castingOf(r,p?.studio?.strategy?.data?.castingSelection),chosen=casting.kind==='catalog'?modelCard(casting.modelId):null;
   const firstShot=answers.package==='photo'&&state==='pay'?draftModel(p)?.cuts?.[0]?.src||'':'';
   return {
-    state,stage:roomStage(state),photo:answers.package==='photo',options:r?.directionProposal?.options?.length||0,title:p?.title||'',number:r?.number||'',manager:p?.ownerName||t('PULSE 담당자'),hasRound:!!lastRound(r),lastKind:lastRound(r)?.kind||'',
+    // reopened면 글이 갈린다. hasPreview: 그동안에도 받은 시안은 단계 막대에서 열린다. pastPreview: 그 시안이 고치기 전 판이라 첫 화면에 걸지 않고 「받은 시안 보기」로 연다.
+    state,stage:roomStage(state),reopened,hasPreview:previews(p).length>0,pastPreview:previewSuperseded(p),photo:answers.package==='photo',options:r?.directionProposal?.options?.length||0,title:p?.title||'',number:r?.number||'',manager:p?.ownerName||t('PULSE 담당자'),hasRound:!!lastRound(r),lastKind:lastRound(r)?.kind||'',
     brief:r?roomBrief(r,answers,p?.seat?.state==='queue'):[],
     files,others,proposal,direction,asks:(r?.asks||[]).filter(ask=>ask.status==='open'),answered:(r?.asks||[]).filter(ask=>ask.status==='answered'),canEdit:!!r&&r.status!=='confirmed',
     draft:['script','images','revise','prepare-images'].includes(state)?draftModel(p):null,film:screenFilm(p,state),...(shots.length?{shots}:{}),
@@ -274,7 +293,7 @@ export function roomModel(p){
     clean:shownFinals(p).some(version=>/-clean$/.test(String(version?.requirementId||''))),
     // 내 제품 광고 진단서 1장(12-07): 서버가 접수 때 만든 1차판 · 담당자가 올린 정밀판. 꼴이 어긋나면 null.
     audit:auditModel(r),
-    chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),
+    chosen,rounds:reopened&&reopenedRounds(r,state)||roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),
   };
 }
 // 진단서(12-07): 강점 셋 · 조심할 표현 다섯 · 첫 3초 셋. 서버가 다듬어 싣지만 화면도 꼴을 한 번 더 본다(문자열만, 길이 상한).
@@ -297,6 +316,15 @@ function roundsOf(r,state){
   const at=(round,writing)=>round?(round.approvedAt?'done':round.feedbackAt?'sent':'new'):writing?'writing':'next';
   const scripted=rounds.some(item=>item.kind==='script'&&item.approvedAt)||script?.feedbackAt&&images?.approvedAt?'done':script?.feedbackAt?'sent':'with';
   return {script:{at:images?scripted:at(script,state==='prepare'),open:!!script&&last===script},images:{at:at(images,state==='prepare-images'||state==='prepare'&&r?.answers?.package==='photo'),open:!!images&&last===images}};
+}
+// 제작을 승인한 뒤 글 콘티부터 고쳐 보낸 방(12-19): 앞서 온 장면 이미지 판이 아니라 고친 글 콘티의 자리를 말한다. 장면 이미지는 그 글을 확인한 뒤에 다시 온다.
+function reopenedRounds(r,state){
+  const round=lastRound(r);
+  if(round?.kind==='script')return {script:{at:round.approvedAt?'done':round.feedbackAt?'sent':'new',open:true},images:{at:state==='prepare-images'?'fixing':'next',open:false}};
+  // 고친 글 콘티를 확인하기 전에 장면 이미지가 곧바로 왔으면, 앞서 확인한 글 콘티가 아니라 그 고친 글 콘티의 자리를 말한다.
+  const script=(r?.rounds||[]).findLast(item=>item.kind==='script');
+  if(!script||script.approvedAt||!(script.round>r.approvedRound))return null;
+  const now=roundsOf(r,state);return {...now,script:{...now.script,at:script.feedbackAt?'sent':'with'}};
 }
 // 결제 안내 카드(판 4): 값 · 받으실 날 · 수정 · 접수 번호 · 결제 상태. 값은 결제 요청에 적힌 값, 없으면 고른 방향의 값, 없으면 패키지 값.
 // 12-03 결제 카드: 결제 단계(phase)와 담당자의 결제 안내(guide — 서버가 열린 요청일 때만 손님 보기에 내린다)를 함께 싣는다.

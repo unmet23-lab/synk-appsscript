@@ -3,10 +3,18 @@ import {k} from './i18n.mjs';
 
 // 승인 사유는 한국어 값으로 둔다(서버 client-preview-approval.mjs와 같은 문장). 그리는 자리(views.mjs 영상 확인 · app.mjs 알림)에서 t()로 옮긴다.
 export const TEAM_REVIEW_REASON=k('보낸 의견이 이번 수정본에 잘 들어갔는지 제작팀이 보고 있어요. 끝나면 승인할 수 있어요.');
+// 시안을 보낸 뒤에 고쳐 보낸 판이 있어 그 시안이 지난 판이 됐는지(12-19, 서버 짝은 client-preview-approval.mjs previewSuperseded와 같은 규칙).
+export function previewSuperseded(p){
+  const all=Array.isArray(p?.versions)?p.versions:[],at=all.findLastIndex(v=>v?.kind==='preview'),latest=all[at],r=p?.studio?.request,round=(Array.isArray(r?.rounds)?r.rounds:[]).at(-1);
+  if(!latest||!r?.approvedAt||!Number.isInteger(r.approvedRound)||!(round?.round>=r.approvedRound))return false;
+  if(all.some((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===latest.id:i>at))||p.stage==='delivered'&&!all.some(v=>v?.kind==='final'))return false;
+  return [latest.createdAt,latest.approvedAt||latest.createdAt].every(at=>Date.parse(round.sentAt||'')>Date.parse(at||''));
+}
 export function previewApprovalState(project,{demo=false}={}){
   const latest=(project?.versions||[]).filter(version=>version.kind==='preview').at(-1);
   const decision=(status,reason,waitingFor=null)=>({versionId:latest?.id||null,canApprove:status==='ready',status,reason,waitingFor});
   if(!latest)return decision('unavailable',k('확인할 시안을 준비하고 있어요.'),'team');
+  if(!demo&&previewSuperseded(project)){const round=project.studio.request.rounds.at(-1);return decision('superseded',k('이 시안을 보낸 뒤에 고친 판이 있어요. 그 판대로 만든 새 시안이 오면 승인해 주세요.'),round.approvedAt||round.feedbackAt?'team':'customer');}
   if(latest.approvedAt)return decision('approved',k('이 시안의 승인을 마쳤어요.'));
   // Live customer responses already contain the authoritative server decision.
   if(!demo&&latest.id&&project.previewApproval?.versionId===latest.id)return project.previewApproval;

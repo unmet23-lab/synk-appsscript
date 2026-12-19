@@ -4,7 +4,7 @@
 // (deploy-static-swap.test.mjs 「no server module imports … the static set would carry」). 대신 pulse-auto-reply-facts.test.mjs 「고객 방 일치」가 화면 함수와 글자까지 같은지 견준다 —
 // 화면 글 · 차례 규칙을 바꾸면 이 파일도 함께 고친다(시험이 떨어진다). 재료는 손님 보기(customerSnapshot)뿐이다.
 
-import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
+import {buildCustomerPreviewApproval,previewSuperseded} from './client-preview-approval.mjs';
 
 // 크몽 결제 단일 공용 판정(Fable 설계 검토 12-07): pulse-requests · pulse-mail · pulse-auto-reply가 모두 이 한 함수를 쓴다.
 // 옛 판 ref 추정은 은행명 · 단순 날짜 메모를 제외해 일반 계좌 입금 메모가 크몽으로 섞이지 않게 한다.
@@ -113,13 +113,27 @@ function awaitsNewFinal(p){
   const all=Array.isArray(p?.versions)?p.versions:[],at=all.findLastIndex(v=>v?.kind==='preview');if(at<0||!versionsOf(p,'final').length)return false;
   return !all.some((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===all[at].id:i>at));
 }
+// 제작을 승인한 뒤 고쳐 보낸 판을 다시 확인하는 차례(12-19, room-view.mjs roomReopened와 같은 규칙).
+export function roomReopened(p){
+  const r=requestOf(p),round=lastRound(r);
+  if(!r?.approvedAt||!Number.isInteger(r.approvedRound)||!(round?.round>r.approvedRound)||round.kind==='images'&&round.approvedAt)return false;
+  return !versionsOf(p,'preview').length||previewSuperseded(p);
+}
+// 시안 뒤에 고친 장면 이미지 판까지 다시 확인받아 새 시안을 만드는 중(room-view.mjs roomRemaking와 같은 규칙).
+export function roomRemaking(p){
+  const round=lastRound(requestOf(p));
+  return round?.kind==='images'&&!!round.approvedAt&&previewSuperseded(p);
+}
 // 고객 방의 지금 상태(room-view.mjs roomState).
 export function roomStateOf(p){
   const r=requestOf(p),round=lastRound(r);
   // 최종본이 있으면 지금 시안의 최종본이 왔는지만 본다. 단계 이름은 최종본이 없을 때만 본다(195 핵심 검수 GB9).
   if(versionsOf(p,'final').length?!awaitsNewFinal(p):p?.stage==='delivered')return p?.closeout?.receipt?'done':'deliver';
-  if(versionsOf(p,'preview').length)return 'review';
-  if(r?.approvedAt||p?.stage==='producing')return 'make';
+  if(!roomReopened(p)){
+    if(versionsOf(p,'preview').length&&!roomRemaking(p))return 'review';
+    // 결제를 거두거나 다시 요청한 동안은 만들고 있지 않다(서버도 시안을 받지 않는다) — 아래 결제 차례로 간다(12-19).
+    if((r?.approvedAt||p?.stage==='producing')&&!['requested','cancelled'].includes(r?.payment?.status))return 'make';
+  }
   if(!r||r.status==='writing')return 'write';
   if(r.asks?.some(ask=>ask.status==='open'))return 'ask';
   if(roomPayState(r))return 'pay';
@@ -132,8 +146,15 @@ export function roomStateOf(p){
   if(r.status==='confirmed')return 'prepare';
   return 'check';
 }
+// 제작을 승인한 뒤 고쳐 보낸 판의 글(film-views.mjs REOPENED_COPY, 단추는 뺐다).
+const REOPENED_COPY={
+  script:{film:{title:'고친 글 콘티가 도착했어요',text:'제작을 시작한 뒤에 고친 글 콘티예요. 보시고 맞으면 확인해 주세요. 확인해 주시면 장면 이미지도 이 글에 맞춰 고쳐요.'}},
+  images:{film:{title:'고친 장면 이미지가 도착했어요',text:'제작을 시작한 뒤에 고친 판이에요. 컷마다 보고 괜찮으면 다시 확인해 주세요. 확인해 주시면 이 판대로 이어서 만들어요.'},
+    photo:{title:'고친 첫 장이 도착했어요',text:'제작을 시작한 뒤에 고친 첫 장이에요. 보고 괜찮으면 다시 확인해 주세요. 확인해 주시면 나머지 장도 이 결로 만들어요.'}},
+  'prepare-images':{film:{title:'장면 이미지를 고치고 있어요',text:'확인하신 글 콘티에 맞춰 장면 이미지를 고치고 있어요. 다 되면 다시 보여 드려요.'}},
+};
 // 그 상태의 왼쪽 글(film-views.mjs copyBase — 방향을 고른 뒤 · 두 번째 제안도 거절한 뒤 · 사진 상품 · 결제 상태로 글이 갈린다). 메일 꼬리 · 맞춤 인물 카드는 넣지 않는다.
-function copyOf(state,r,photo,seat,review='open'){
+function copyOf(state,r,photo,seat,review='open',reopened=false){
   const pay=r.payment?.status||'',d=r.directionProposal;
   const chosen=!!d&&Array.isArray(d.options)&&d.options.some(option=>option?.id===d.chosenId),last=!!d&&d.round>=2,options=Array.isArray(d?.options)?d.options.length:0;
   // 크몽 선결제(12-07 — room-view.mjs kmongPrepaid): 확인한 크몽 결제 가운데 먼저 결제하고 들어온 주문.
@@ -147,6 +168,7 @@ function copyOf(state,r,photo,seat,review='open'){
     if(phase==='seat')return {turn,title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.'};
     if(photo)return {turn,title:'첫 장을 확인해 주셨어요',text:'결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 나머지 장을 만들어요.'};
   }
+  if(reopened&&REOPENED_COPY[state])return {turn:COPY[state].turn,...(photo&&REOPENED_COPY[state].photo||REOPENED_COPY[state].film)};
   if(state==='prepare-images'&&prepaid)return {turn:'us',title:'글 콘티를 확인해 주셨어요',text:'크몽에서 먼저 결제하신 주문이라 바로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
   if(state==='prepare-images'&&pay==='confirmed')return {turn:'us',title:'결제를 확인했어요',text:'확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
   if(state==='prepare'&&chosen&&pay==='confirmed')return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 결제는 이미 확인했으니 보시고 맞으면 바로 장면 이미지를 만들어요.'};
@@ -195,7 +217,7 @@ export function roomPayHow(photo){
 export function customerRoomFacts(p){
   const r=requestOf(p);if(!r)return null;
   const seat=p?.seat?.state==='queue'?{noticeDate:/^\d{4}-\d{2}-\d{2}$/.test(p.seat.noticeDate||'')?p.seat.noticeDate:''}:null;
-  const state=roomStateOf(p),pkg=Object.hasOwn(ROOM_PACKAGES,r.answers?.package??'')?ROOM_PACKAGES[r.answers.package]:null,photo=r.answers?.package==='photo',copy=copyOf(state,r,photo,seat,state==='review'?roomReviewPhase(p):'open');
+  const state=roomStateOf(p),pkg=Object.hasOwn(ROOM_PACKAGES,r.answers?.package??'')?ROOM_PACKAGES[r.answers.package]:null,photo=r.answers?.package==='photo',copy=copyOf(state,r,photo,seat,state==='review'?roomReviewPhase(p):'open',roomReopened(p));
   // 정한 수정 횟수: 방향 제안에 적힌 것, 없으면 패키지 것(feedback-rounds-view.mjs · room-view.mjs payModel과 같은 값).
   const proposed=r.directionProposal?.revisions,revisions=Number.isSafeInteger(proposed)?proposed:pkg?.revisions??null;
   // 접수 번호: 고객 방 머리 · 결제 카드에 보이는 번호(결제할 때 입금 메모에 손님이 적는다).

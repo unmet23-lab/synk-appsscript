@@ -6,7 +6,8 @@ import {buildClientDeadlineOverlaps} from './client-deadline-overlaps.mjs';
 import {clientRightsSourceVisible} from './client-rights-reminders.mjs';
 import {openAddonRequests,addonCheckDue,addonCheckDate} from './pulse-addons.mjs';
 import {createPulseCapacity} from './pulse-capacity.mjs';
-import {roomPayPhase,roomStateOf} from './pulse-room-facts.mjs';
+import {roomPayPhase,roomReopened,roomStateOf} from './pulse-room-facts.mjs';
+import {previewSuperseded} from './client-preview-approval.mjs';
 import {bonusTodo} from './pulse-bonus.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -112,7 +113,7 @@ function requestTask(row,seatFor){
       :!direction&&!rounds.length
       ?mine('방향 두 안을 보낼 차례예요','의뢰서 확인을 마쳤어요. 방향 두 안을 골라 보내 주세요.','방향 제안 전',request.confirmedAt,{said:noted?.answer})
       :mine('글 콘티를 보낼 차례예요','정한 방향으로 광고가 남길 한 문장과 컷마다 들어갈 내용을 써서 보내 주세요.','글 콘티 준비 중',timeOf(direction?.answeredAt,request.confirmedAt),{said:noted?.answer});
-    case 'prepare-images':return mine('장면 이미지를 보낼 차례예요','확인받은 글 콘티대로 컷마다 장면 이미지를 만들어 보내 주세요.','장면 이미지 준비 중',timeOf(pay?.confirmedAt,round?.approvedAt),{said:noted?.answer});
+    case 'prepare-images':return mine('장면 이미지를 보낼 차례예요','확인받은 글 콘티대로 컷마다 장면 이미지를 만들어 보내 주세요.','장면 이미지 준비 중',roomReopened(row)&&timeOf(round?.approvedAt)>timeOf(pay?.confirmedAt)?round.approvedAt:timeOf(pay?.confirmedAt,round?.approvedAt),{said:noted?.answer});
     case 'pay':{
       const phase=roomPayPhase(request,seatFor(row)),done=photo?'고객이 첫 장을 확인했어요.':'고객이 글 콘티를 확인했어요.',since=timeOf(request.scriptApprovedAt,round?.approvedAt);
       if(phase==='open')return theirs('고객이 결제 안내를 보고 있어요','입금을 확인하면 결제 확인을 적어 주세요.',pay?.requestedAt);
@@ -170,12 +171,14 @@ export function createClientWorkflowService({store,clientProjects,clientDelivery
       const versionId=message.workflow?.resultVersionId||message.versionId||null;
       items.push({id:`client:${row.id}:${message.id}`,kind:message.action==='feedback'?'feedback':'support',group:status==='review'?(isReviewer?'review':'waiting'):status==='waiting_customer'?'waiting':'reply',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:message.id,versionId,seconds:message.seconds??null,href:clientWorkflowHref(row.id,versionId,message.id,message.seconds),title:message.action==='feedback'?'고객이 시안을 고쳐 달래요':'고객이 물어봤어요',text:message.text,ownerId:row.ownerId,reviewerId:reviewer?.id||null,status,statusLabel:message.action!=='feedback'&&status==='in_progress'?'답하는 중':CLIENT_WORKFLOW_STATUS[status],dueDate:row.dueDate||'',createdAt:message.at,updatedAt:message.workflow?.updatedAt||message.at,note:message.workflow?.note||'',actions});
     }
-    if(isOwner&&preview&&!preview.approvedAt&&!items.some(item=>item.group==='waiting'&&item.status==='waiting_customer'))items.push({id:`client:${row.id}:approval:${preview.id}`,kind:'customer_review',group:'waiting',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:preview.id,seconds:null,href:clientWorkflowHref(row.id,preview.id),title:'고객이 시안을 보고 있어요',text:preview.label,ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:'waiting_customer',statusLabel:'고객 차례',dueDate:row.dueDate||'',createdAt:preview.createdAt,updatedAt:preview.createdAt,actions:[]});
+    // 시안 뒤에 고쳐 보낸 판을 손님이 다시 확인하고 그 판대로 새 시안을 만드는 동안은 앞 시안의 일감(시안 확인 · 최종본 보내기)을 세우지 않는다 — 지금 차례는 의뢰 일감(requestTask)이 말한다.
+    const reopened=previewSuperseded(row);
+    if(isOwner&&!reopened&&preview&&!preview.approvedAt&&!items.some(item=>item.group==='waiting'&&item.status==='waiting_customer'))items.push({id:`client:${row.id}:approval:${preview.id}`,kind:'customer_review',group:'waiting',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:preview.id,seconds:null,href:clientWorkflowHref(row.id,preview.id),title:'고객이 시안을 보고 있어요',text:preview.label,ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:'waiting_customer',statusLabel:'고객 차례',dueDate:row.dueDate||'',createdAt:preview.createdAt,updatedAt:preview.createdAt,actions:[]});
     const deliveryCheck=isOwner&&clientDelivery?clientDelivery.get(user,row.id).deliveryCheck:null;
     if(deliveryCheck)sources?.set(`client:${row.id}:delivery-check`,{fingerprint:deliveryCheck.fingerprint,checks:deliveryCheck.checks,inspectionCurrent:deliveryCheck.inspectionCurrent});
     const deliveryPending=deliveryCheck?.confirmed&&deliveryCheck.pendingCount>0&&deliveryCheck.status!=='archived';
     if(deliveryPending)items.push({id:`client:${row.id}:delivery-check`,kind:'client_delivery_check',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:preview?.id||null,seconds:null,href:clientWorkflowHref(row.id)+'&delivery=1',title:'납품 파일 검사에서 걸렸어요 · '+row.title,text:`${deliveryCheck.statusLabel} · 없거나 안 맞는 것 ${deliveryCheck.blockingCount}개 / 직접 볼 것 ${deliveryCheck.manualCount}개`,ownerId:row.ownerId,reviewerId:null,status:deliveryCheck.status,statusLabel:deliveryCheck.statusLabel,dueDate:row.dueDate||'',createdAt:row.createdAt,updatedAt:deliveryCheck.checkedAt||row.updatedAt,actionLabel:'납품 열기',actions:[]});
-    if(isOwner&&!deliveryPending&&preview?.approvedAt&&!row.messages.some(message=>message.author==='customer'&&message.action==='feedback'&&!message.resolved)&&!row.versions.some(version=>version.kind==='final'&&version.approvedPreviewId===preview.id))items.push({id:`client:${row.id}:delivery:${preview.id}`,kind:'delivery',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:preview.id,seconds:null,href:clientWorkflowHref(row.id)+'&delivery=1',title:'고객이 승인했어요 · 최종본 보내기',text:'승인한 시안으로 줄 파일과 사용 안내를 준비해요.',ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:'ready',statusLabel:'납품 준비',dueDate:row.dueDate||'',createdAt:preview.approvedAt,updatedAt:preview.approvedAt,actions:[]});
+    if(isOwner&&!deliveryPending&&!reopened&&preview?.approvedAt&&!row.messages.some(message=>message.author==='customer'&&message.action==='feedback'&&!message.resolved)&&!row.versions.some(version=>version.kind==='final'&&version.approvedPreviewId===preview.id))items.push({id:`client:${row.id}:delivery:${preview.id}`,kind:'delivery',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:preview.id,seconds:null,href:clientWorkflowHref(row.id)+'&delivery=1',title:'고객이 승인했어요 · 최종본 보내기',text:'승인한 시안으로 줄 파일과 사용 안내를 준비해요.',ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:'ready',statusLabel:'납품 준비',dueDate:row.dueDate||'',createdAt:preview.approvedAt,updatedAt:preview.approvedAt,actions:[]});
     const closeout=row.closeout;
     const kickoff=row.kickoff;
     const changes=row.changes;

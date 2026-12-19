@@ -109,7 +109,8 @@ test('잇는 자리: 손님 칸은 결제 뒤 · 스위치가 켜진 방에서�
   assert.match(app,/if\(key\)clearDraft\(key,revision\);if\(!form\)forgetRosterDrafts\(\);/);
   // 직원 미리 보기는 손님 창과 같은 어두운 판(F3).
   assert.match(read('staff.css'),/\.ppl-preview-box\{[^}]*background:#000;color:var\(--sx-ink\)\}/);
-  assert.match(views,/const peopleOn=s=>isCustomerRoom\(s\)&&s\.people\?\.projectId===s\.project\?\.id&&\(s\.people\.on===true&&\['make','review'\]\.includes\(roomModel\(s\.project\)\.stage\)\|\|peopleRequests\(s\.project\)\.length>0\);/);
+  assert.match(views,/const peopleStage=m=>m\.reopened\|\|\['make','review'\]\.includes\(m\.stage\);/);
+  assert.match(views,/const peopleOn=s=>isCustomerRoom\(s\)&&s\.people\?\.projectId===s\.project\?\.id&&\(s\.people\.on===true&&peopleStage\(roomModel\(s\.project\)\)\|\|peopleRequests\(s\.project\)\.length>0\);/);
   assert.match(views,/if\(view==='people'&&peopleOn\(s\)\)return peopleRoom\(s\);/);
   assert.match(views,/\$\{info\.people\?peopleEntry\(s\):''\}/);
   assert.match(read('staff-admin-view.mjs'),/isAdmin\?\[\['roster','채널 명단'\]\]:\[\]/,'통합 관리 허브의 채널 명단 서브탭은 관리자만 본다');

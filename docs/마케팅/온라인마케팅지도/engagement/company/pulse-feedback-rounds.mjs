@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {previewSuperseded} from './client-preview-approval.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -16,7 +17,7 @@ function text(value,max=3000,required=false){if(value===undefined&&!required)ret
 function seconds(value){if(value===null||value===undefined||value==='')return null;if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>86400)throw fail('영상 시간을 확인해 주세요.');return value;}
 function requiredId(value){if(typeof value!=='string'||!value||value.length>160)throw fail('의견의 연결 항목을 확인해 주세요.');return value;}
 function stateOf(studio){const stored=object(studio.feedbackRounds)?structuredClone(studio.feedbackRounds):{};return {...stored,drafts:list(stored.drafts),rounds:list(stored.rounds)};}
-function currentPreview(row,versionId){const preview=latestPreview(row);if(!preview||preview.id!==requiredId(versionId))throw fail('최신 시안을 열고 의견을 모아 주세요. 이전 시안의 초안은 따로 보관돼요.',409);if(preview.approvedAt)throw fail('승인한 시안의 변경은 후속 문의로 남겨 주세요.',409);return preview;}
+function currentPreview(row,versionId){const preview=latestPreview(row);if(!preview||preview.id!==requiredId(versionId))throw fail('최신 시안을 열고 의견을 모아 주세요. 이전 시안의 초안은 따로 보관돼요.',409);if(previewSuperseded(row))throw fail('이 시안을 보낸 뒤에 고친 판이 있어요. 새 시안이 오면 의견을 모아 주세요.',409);if(preview.approvedAt)throw fail('승인한 시안의 변경은 후속 문의로 남겨 주세요.',409);return preview;}
 function findDraft(state,draftId){const draft=state.drafts.find(value=>value.id===requiredId(draftId));if(!draft)throw fail('의견 초안을 찾지 못했어요. 이미 보냈는지 최신 내용을 불러와 확인해 주세요.',409);return draft;}
 function publicClassification(value){return value?{classification:value.classification,label:CLASSIFICATIONS[value.classification]||'분류 확인 필요',scopeNote:value.scopeNote||'',scheduleNote:value.scheduleNote||'',at:value.at,authorName:value.authorName||'담당자'}:null;}
 function publicItem(item,row){const message=list(row.messages).find(value=>value.id===item.messageId);return {id:item.id,text:item.text,seconds:item.seconds??null,...(item.messageId?{messageId:item.messageId,resolved:!!message?.resolved}:{}),classification:publicClassification(list(item.classifications).at(-1)),classificationHistory:list(item.classifications).map(publicClassification)};}
@@ -87,7 +88,7 @@ export function isCorrectionOnlyRound(round){
 
 /** Customer drafts are deliberately absent from the staff projection. */
 export function feedbackRoundsView(studio,row,staff=false){
-  const state=stateOf(studio),preview=latestPreview(row),open=!!preview&&!preview.approvedAt&&row.stage!=='archived';
+  const state=stateOf(studio),preview=latestPreview(row),open=!!preview&&!preview.approvedAt&&row.stage!=='archived'&&!previewSuperseded(row);
   const rounds=state.rounds.map(round=>({id:round.id,number:round.number,versionId:round.versionId,versionLabel:round.versionLabel,representativeName:round.representativeName,confirmed:round.confirmed===true,submittedAt:round.submittedAt,correctionOnly:isCorrectionOnlyRound(round),items:round.items.map(item=>publicItem(item,row))}));
   const countedRounds=rounds.filter(round=>!round.correctionOnly&&Array.isArray(round.items)&&round.items.some(item=>item.classification?.classification==='included')).length;
   return {latestVersionId:preview?.id||'',latestVersionLabel:preview?.label||'',canDraft:open,nextNumber:state.rounds.length+1,countedRounds,maxItems:LIMITS.items,

@@ -199,6 +199,12 @@ test('a PULSE request is one owner task whose step, wording and app tab follow t
     ['prepare-images',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN})],payment:paid},'next','prepare-images','장면 이미지를 보낼 차례예요','장면 이미지 준비 중','desk'],
     ['images',{directionProposal:chosen,scriptApprovedAt:SEEN,rounds:[script({approvedAt:SEEN}),images({round:2})],payment:paid},'waiting','waiting_customer','고객이 장면 이미지를 보고 있어요','고객 차례','desk'],
     ['make',{directionProposal:chosen,scriptApprovedAt:SEEN,approvedAt:SEEN,rounds:[script({approvedAt:SEEN}),images({round:2,approvedAt:SEEN})],payment:paid},'next','make','시안 영상을 올릴 차례예요','제작 중','review'],
+    // 제작을 승인한 뒤 고쳐 보낸 판(12-19): 손님이 다시 확인할 때까지 일감도 「시안 영상을 올릴 차례」가 아니다.
+    ['images',{directionProposal:chosen,scriptApprovedAt:SEEN,approvedAt:SEEN,approvedRound:2,rounds:[script({approvedAt:SEEN}),images({round:2,approvedAt:SEEN}),images({round:3})],payment:paid},'waiting','waiting_customer','고객이 장면 이미지를 보고 있어요','고객 차례','desk'],
+    ['revise',{directionProposal:chosen,scriptApprovedAt:SEEN,approvedAt:SEEN,approvedRound:2,rounds:[script({approvedAt:SEEN}),images({round:2,approvedAt:SEEN}),images({round:3,feedbackAt:SEEN,changes:1})],payment:paid},'next','revise','고객 의견을 반영할 차례예요','의견 반영 중','desk'],
+    ['prepare-images',{directionProposal:chosen,scriptApprovedAt:SEEN,approvedAt:SEEN,approvedRound:2,rounds:[script({approvedAt:SEEN}),images({round:2,approvedAt:SEEN}),script({round:3,approvedAt:SEEN})],payment:paid},'next','prepare-images','장면 이미지를 보낼 차례예요','장면 이미지 준비 중','desk'],
+    ['pay',{answers:{package:'photo'},approvedAt:SEEN,approvedRound:1,rounds:[images({approvedAt:SEEN}),images({round:2,approvedAt:SEEN})],payment:{status:'cancelled',cancelledAt:SEEN}},'waiting','waiting_customer','결제가 취소됐어요','고객 차례','desk'],
+    ['make',{directionProposal:chosen,scriptApprovedAt:SEEN,approvedAt:SEEN,approvedRound:3,rounds:[script({approvedAt:SEEN}),images({round:2,approvedAt:SEEN}),images({round:3,approvedAt:SEEN})],payment:paid},'next','make','시안 영상을 올릴 차례예요','제작 중','review'],
     ['prepare',{answers:{package:'photo'}},'next','prepare','첫 장을 보낼 차례예요','첫 장 준비 중','desk'],
     ['images',{answers:{package:'photo'},rounds:[images()]},'waiting','waiting_customer','고객이 첫 장을 보고 있어요','고객 차례','desk'],
     ['make',{answers:{package:'photo'},approvedAt:SEEN,rounds:[images({approvedAt:SEEN})],payment:paid},'next','make','나머지 사진을 올릴 차례예요','제작 중','review'],
@@ -270,6 +276,23 @@ test('the request task belongs to its owner and leaves once a version, delivery 
   const row=f.store.get('clientProjects',f.read().id);f.store.put('clientProjects',row.id,{...row,versions:[],stage:'delivered'});assert.equal(requestItems(f).length,0,'납품한 뒤');
   f.store.put('clientProjects',row.id,{...row,versions:[],stage:'archived'});assert.equal(f.workflow.workspace(f.users.owner).items.length,0,'보관한 뒤');
   f.store.put('clientProjects',row.id,{...row,versions:[],studio:{...row.studio,request:null}});assert.equal(requestItems(f).length,0,'의뢰서가 없는 프로젝트');
+});
+
+// 시안을 올린 뒤 고친 판을 다시 보내면(12-19) 일감은 그 판의 것 하나다. 앞 시안의 「고객이 시안을 보고 있어요」나 「최종본 보내기」가 나란히 서면 담당자에게 서로 다른 차례를 말한다.
+test('a round sent again after a preview is the only task until the customer settles it or a newer preview takes over',async t=>{
+  const f=await fixture(t),paid={status:'confirmed',confirmedAt:SEEN},again='2026-10-08T05:00:00.000Z',last='2026-10-08T06:00:00.000Z';
+  const made={approvedAt:SEEN,approvedRound:1,payment:paid},rounds=(...third)=>[images({approvedAt:SEEN}),...third],tasks=()=>f.workflow.workspace(f.users.owner).items.map(item=>[item.kind,item.status]);
+  putRequest(f,{...made,rounds:rounds()});const v1=f.version('v1');assert.deepEqual(tasks(),[['customer_review','waiting_customer']]);
+  putRequest(f,{...made,rounds:rounds(images({round:2,sentAt:again}))});assert.deepEqual(tasks(),[['client_request','waiting_customer']],'고친 판을 보는 중');
+  putRequest(f,{...made,rounds:rounds(images({round:2,sentAt:again,feedbackAt:last,changes:1}))});assert.deepEqual(tasks(),[['client_request','revise']],'의견을 반영할 차례');
+  putRequest(f,{...made,approvedAt:last,approvedRound:2,rounds:rounds(images({round:2,sentAt:again,approvedAt:last}))});assert.deepEqual(tasks(),[['client_request','make']],'다시 확인하면 그 판대로 새 시안을 올릴 차례다');
+  { const row=f.store.get('clientProjects',f.read().id);f.store.put('clientProjects',row.id,{...row,versions:[...row.versions,{...row.versions.at(-1),id:'v2',label:'v2',createdAt:last}]});assert.deepEqual(tasks(),[['customer_review','waiting_customer']],'새 시안을 올리면 시안 확인이 맡는다');f.store.put('clientProjects',row.id,row); }
+  // 고친 판을 확인하지 않고 시안을 바로 승인했으면 승인이 더 새 일이다: 최종본을 보낼 차례로 간다. 승인한 뒤에 고친 판을 보냈으면 다시 그 판의 차례다.
+  const settle=(approvedAt,sentAt)=>{const row=putRequest(f,{...made,rounds:rounds(images({round:2,sentAt}))});f.store.put('clientProjects',row.id,{...row,versions:row.versions.map(version=>version.id===v1.id?{...version,approvedAt}:version)});return tasks();};
+  // 글 콘티를 다시 확인한 때와 결제를 다시 확인한 때 가운데 늦은 쪽부터 장면 이미지를 보낼 차례다.
+  const since=(approvedAt,confirmedAt)=>{const row=putRequest(f,{...made,payment:{status:'confirmed',confirmedAt},rounds:rounds(script({round:2,sentAt:'2026-10-08T04:00:00.000Z',approvedAt}))});const item=requestItems(f)[0];assert.equal(item.status,'prepare-images',row.id);return item.createdAt;};
+  assert.equal(since(again,SEEN),again);assert.equal(since(again,last),last);
+  assert.deepEqual(settle(last,again),[['delivery','ready']]);assert.deepEqual(settle(again,last),[['client_request','waiting_customer']]);
 });
 
 test('a request waiting for a production seat is neither my task nor the customer turn',async t=>{
