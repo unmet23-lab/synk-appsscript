@@ -75,24 +75,74 @@ function requirePass(value) {
   return value;
 }
 
-// Run inside the candidate checkout. Share Node startup, never a Rust
-// process, result, or a previous approval of the executable or index.
-function stagedChecks(other, expected, digest) {
-  const check = require('./solio-check.cjs').check;
-  return [ops, path.resolve(other)].map(repoRoot => {
+// The staged CLI checks two roots with separate one-shot processes. Keep the
+// synchronous bridge's stdout bound on the asynchronous exchange as well.
+function boundedSpawn(closed, ...args) {
+  const child = require('node:child_process').spawn(...args);
+  const done = new Promise(resolve => child.once('close', resolve));
+  closed.push({ child, done });
+  let size = 0;
+  child.stdout?.on('data', chunk => {
+    size += chunk.length;
+    if (size > limit) child.stdout.destroy(new Error('CORTEX_NATIVE_RESPONSE_TOO_LARGE'));
+  });
+  return child;
+}
+
+async function stagedChecks(other, expected, digest) {
+  const { runNativeCommand } = require('./cortex-native-bridge.cjs');
+  const { checkedReport } = require('./solio-check.cjs');
+  function verify() {
     const current = pair(ops);
     assert.equal(current.hash, expected);
     assert.equal(current.digest, digest);
-    return requirePass(check({ repoRoot, bundlePaths: [], skipSource: false },
-      { ...process.env, SYNK_CORTEX_NATIVE: 'require' }));
+  }
+  const closed = [];
+  const pending = [ops, path.resolve(other)].map(async repoRoot => {
+    verify();
+    const reply = await runNativeCommand({
+      cmd: 'solio-isolation', workspaceRoot: repoRoot,
+      payload: { repoRoot, bundlePaths: [], skipSource: false },
+      env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' },
+      spawnImpl: boundedSpawn.bind(null, closed), timeoutMs: 60000,
+    });
+    return requirePass(checkedReport(reply));
   });
+  // No early rejection while a second checkout is still being read.
+  const results = await Promise.allSettled(pending);
+  // exchange kills an oversized or timed-out child before rejecting. Wait for exit too.
+  // A descendant may retain an inherited pipe even after the child exits.
+  let timer;
+  try {
+    await Promise.race([Promise.all(closed.map(c => c.done)), new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        for (const { child } of closed) {
+          if (child.exitCode == null && child.signalCode == null) {
+            try { child.kill('SIGKILL'); } catch { /* report the timeout */ }
+          }
+          child.stdin?.destroy();
+          child.stdout?.destroy();
+          child.unref();
+        }
+        reject(new Error('CORTEX_NATIVE_CLOSE_TIMEOUT'));
+      }, 5000);
+    })]);
+  } finally { clearTimeout(timer); }
+  for (const result of results) if (result.status === 'rejected') throw result.reason;
+  verify();
+  return results.map(result => result.value);
 }
 
 if (require.main === module) {
   const [mode, other, expected, digest] = process.argv.slice(2);
   assert.equal(mode, '--verify-staged');
   assert.ok(path.isAbsolute(other) && process.argv.length === 6);
-  process.stdout.write(JSON.stringify(stagedChecks(other, expected, digest)));
+  stagedChecks(other, expected, digest).then(reports => {
+    process.stdout.write(JSON.stringify(reports));
+  }).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
 }
 
 // Match the exact variants Rust can use for the LF operations checkout.
@@ -347,4 +397,3 @@ function refresh(workspace, record, save, pending = []) {
 }
 
 module.exports = { publishSummary, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
-

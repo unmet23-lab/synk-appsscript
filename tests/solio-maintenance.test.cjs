@@ -224,7 +224,7 @@ const { scheduled, retryDelays } = require('../tools/solio-maintenance.cjs');
 const { queueTimeout } = require('../tools/lib/solio-index-refresh.cjs');
 const { checkedReport } = require('../tools/lib/solio-check.cjs');
 
-test('only the operating checkout can directly scan, with both pins and a mandatory native engine', t => {
+test('only the operating checkout can directly scan, with both pins and a mandatory native engine', async t => {
   const d = temp(t);
   fs.mkdirSync(path.join(d, 'tools/lib'), { recursive: true });
   fs.mkdirSync(path.join(d, 'tools/cortex-native'));
@@ -271,34 +271,107 @@ test('only the operating checkout can directly scan, with both pins and a mandat
 
   fs.writeFileSync(refs, 'bytes');
   const target = path.join(d, 'tools');
-  assert.throws(() => stagedChecks(target, 'wrong', hash));
-  assert.throws(() => stagedChecks(target, hash, 'wrong'));
-  assert.equal(stagedChecks(target, hash, hash).length, 2);
+  let settle, late = false, tamper = false, fail = false, drained = false;
+  t.mock.method(bridge, 'runNativeCommand', async options => {
+    calls.push(options);
+    const first = options.workspaceRoot === d;
+    if (tamper && first) fs.writeFileSync(refs, 'other');
+    if (fail && first) throw Error('first failed');
+    if (!tamper && !fail && first) await new Promise(resolve => { settle = resolve; });
+    if (!first) {
+      settle?.();
+      await new Promise(resolve => setImmediate(resolve));
+      if (late) fs.writeFileSync(refs, 'other');
+      drained = true;
+    }
+    return { ok: true, exitCode: 0, meta: { engine: 'rust' }, result: {
+      ok: true, code: 0, scannedSourceFiles: 7, violations: [], repoRoot: options.workspaceRoot } };
+  });
+  await assert.rejects(stagedChecks(target, 'wrong', hash));
+  await assert.rejects(stagedChecks(target, hash, 'wrong'));
+  const pair = await stagedChecks(target, hash, hash);
+  assert.deepEqual(pair.map(x => x.repoRoot), [d, target]);
   assert.deepEqual(calls.slice(2).map(x => x.payload.repoRoot), [d, target]);
   assert.ok(calls.every(x => !x.jsFallback && x.env.SYNK_CORTEX_NATIVE === 'require'));
-  const check = require(path.join(d, 'tools/lib/solio-check.cjs'));
-  const before = check.check;
-  t.mock.method(check, 'check', (...args) => {
-    const result = before(...args);
-    fs.writeFileSync(refs, 'other');
-    return result;
-  });
-  assert.throws(() => stagedChecks(target, hash, hash));
+  tamper = true;
+  await assert.rejects(stagedChecks(target, hash, hash));
   assert.equal(calls.length, 5);
-
+  tamper = false;
   fs.writeFileSync(refs, 'bytes');
-  fs.writeFileSync(path.join(d, 'tools/lib/solio-check.cjs'), `
-    exports.check = (p, env) => {
-      if (env.SYNK_CORTEX_NATIVE !== 'require' || p.skipSource || p.bundlePaths.length) throw Error('unsafe');
-      return { ok: true, code: 0, exitCode: 0, violations: [], scannedSourceFiles: 7,
-        repoRoot: p.repoRoot, meta: { engine: 'rust' } };
+  late = true;
+  await assert.rejects(stagedChecks(target, hash, hash));
+  assert.equal(calls.length, 7);
+  late = false;
+  fs.writeFileSync(refs, 'bytes');
+  fail = true;
+  drained = false;
+  await assert.rejects(stagedChecks(target, hash, hash), /first failed/);
+  assert.ok(drained);
+
+  // Use the on-disk test pin and real synchronous frame checks. The bridge's
+  // own default spawnSync was captured earlier, so this also checks the hook.
+  bridge.runNativeCommandSync.mock.restore();
+  const cp = require('node:child_process');
+  const invoke = t.mock.method(cp, 'spawnSync', (file, args, opts) => {
+    assert.equal(file, bin);
+    assert.equal(args[0], 'solio-isolation');
+    const request = JSON.parse(opts.input);
+    return { status: 0, stdout: Buffer.from(JSON.stringify({
+      requestId: request.requestId, ok: true, exitCode: 0, error: null,
+      meta: { engine: 'rust', protocolVersion: 1, elapsedMs: 1 },
+      result: { ok: true, code: 0, scannedSourceFiles: 1, violations: [] },
+    })) };
+  });
+  const timed = require(path.join(d, 'tools/lib/solio-check.cjs')).check(
+    { repoRoot: d, bundlePaths: [], skipSource: false },
+    { ...process.env, SYNK_CORTEX_NATIVE: 'require', SYNK_SOLIO_COLD_TIMES: '1' });
+  assert.equal(invoke.mock.callCount(), 1);
+  assert.ok(timed.meta.timing.childMs >= 0 && timed.meta.timing.setupMs >= 0);
+  invoke.mock.restore();
+
+
+  // Test the actual bridge, including both process streams. Only the executable
+  // used for the dummy bytes in this isolated checkout is substituted.
+  const refresh = path.join(d, 'tools/lib/solio-index-refresh.cjs');
+  const body = fs.readFileSync(refresh, 'utf8');
+  assert.match(body, /const limit = 64 \* 1024 \* 1024;/);
+  fs.writeFileSync(refresh, body.replace('const limit = 64 * 1024 * 1024;', 'const limit = 1024;'));
+  const echo = `
+    const frame = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    const p = frame.payload;
+    if (process.env.SYNK_CORTEX_NATIVE !== 'require' || p.skipSource || p.bundlePaths.length) process.exit(8);
+    if (process.env.SOLIO_TEST_LONG !== '0') {
+      process.stdout.write(' '.repeat(2048));
+      setTimeout(() => process.exit(9), 120000);
+    } else {
+      process.stdout.write(JSON.stringify({ requestId: frame.requestId, ok: true, exitCode: 0, error: null,
+        meta: { engine: 'rust', elapsedMs: 1, protocolVersion: 1 }, result: {
+          ok: true, code: 0, violations: [], scannedSourceFiles: 7, repoRoot: p.repoRoot } }));
+    }`;
+  fs.appendFileSync(path.join(d, 'tools/lib/cortex-native-bridge.cjs'), `
+    const testCp = require('node:child_process');
+    testCp.spawn = (file, args, opts) => {
+      if (file !== ${JSON.stringify(bin)} || args[0] !== 'solio-isolation') throw Error('bad spawn');
+      const child = spawn(process.execPath, ['-e', ${JSON.stringify(echo)}], opts);
+      if (process.env.SOLIO_TEST_LONG === 'hold-close') {
+        const once = child.once;
+        child.once = function(event, listener) {
+          if (event !== 'close') return once.call(this, event, listener);
+          this.once = once;
+          return this; // withhold only the staged CLI's close notification
+        };
+      }
+      return child;
     };`);
-  const verify = pin => execFileSync(process.execPath, ['tools/lib/solio-index-refresh.cjs',
-    '--verify-staged', target, pin, hash], { cwd: d, windowsHide: true, stdio: 'pipe', encoding: 'utf8' });
+  const verify = (pin, long = '0') => execFileSync(process.execPath, ['tools/lib/solio-index-refresh.cjs',
+    '--verify-staged', target, pin, hash], { cwd: d, windowsHide: true, stdio: 'pipe', encoding: 'utf8',
+      timeout: 30000, env: { ...process.env, SOLIO_TEST_LONG: long } });
   const reports = JSON.parse(verify(hash));
   assert.deepEqual(reports.map(x => x.repoRoot), [d, target]);
   assert.ok(reports.every(x => x.ok && !x.meta));
   assert.throws(() => verify('wrong'));
+  assert.throws(() => verify(hash, '1'), /CORTEX_NATIVE_RESPONSE_TOO_LARGE/);
+  assert.throws(() => verify(hash, 'hold-close'), /CORTEX_NATIVE_CLOSE_TIMEOUT/);
 });
 
 test('the common scanner rejects malformed frames, empty scans and inconsistent violations', () => {

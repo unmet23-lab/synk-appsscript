@@ -67,6 +67,7 @@ function sample(progress) {
     const step = args[0] === scanPath ? 'solio-isolation' : 'wal-commit';
     progress.step = step;
     const env = { ...process.env, SYNK_CORTEX_NATIVE: 'require' };
+    if (step === 'solio-isolation') env.SYNK_SOLIO_COLD_TIMES = '1';
     const start = clock();
     const r = spawnSync(process.execPath, args, { cwd: root, env, windowsHide: true,
       timeout: 90_000, encoding: 'utf8' });
@@ -105,6 +106,7 @@ function sample(progress) {
     cpuPercent: delta > 0 ? 100 * (1 - (end.idle - before.idle) / delta) : null,
     files: scan.value.scannedSourceFiles, scanPid: scan.pid, writePid: one.pid,
     scanMs: scan.elapsed, scanEngineMs: scan.value.meta.elapsedMs,
+    scanTiming: scan.value.meta.timing,
     singleMs: one.value.ms, singleWithFixtureMs: one.elapsed,
   };
 }

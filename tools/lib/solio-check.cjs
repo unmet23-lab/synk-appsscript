@@ -6,11 +6,25 @@ const EXIT_PASS = 0, EXIT_VIOLATION = 2;
 // Both the CLI and maintenance run a new Rust process per scan. The CLI alone
 // can supply the JS fallback. No stream, cached result or relaxed exit status.
 function check(payload, env, jsFallback) {
-  const reply = bridge.runNativeCommandSync({
+  const trace = (env ?? process.env).SYNK_SOLIO_COLD_TIMES === '1';
+  const timing = trace ? { readyMs: performance.now() } : null;
+  const options = {
     cmd: 'solio-isolation', workspaceRoot: payload.repoRoot, env, payload,
     timeoutMs: 60_000, jsFallback,
-  });
-  return checkedReport(reply, payload.skipSource);
+  };
+  if (trace) {
+    const { spawnSync } = require('node:child_process');
+    options.spawnImpl = (...args) => {
+      const start = performance.now();
+      timing.setupMs = start - timing.readyMs;
+      const child = spawnSync(...args);
+      timing.childMs = performance.now() - start;
+      return child;
+    };
+  }
+  const report = checkedReport(bridge.runNativeCommandSync(options), payload.skipSource);
+  if (trace && report.meta?.engine === 'rust') report.meta = { ...report.meta, timing };
+  return report;
 }
 
 function checkedReport(reply, skipSource = false) {

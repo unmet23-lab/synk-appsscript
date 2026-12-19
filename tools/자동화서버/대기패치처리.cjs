@@ -28,7 +28,7 @@
  *   패치는 오프셋 0으로만 건다(APPLY_OFFSET_SHIFTED) · 대상 파일 하나라도 정규화로 변경이 사라지면 NO_EFFECTIVE_CHANGE.
  *   작업본 격리 — 운영 기본 작업본(운영 사본 · 공용 작업본)이 아니면 라이브러리 입구에서도 격리된 액션 state를 요구하고, 다른 사본의 카드는 클레임하지 않는다.
  *   거절은 지우지 않고 거절/<patchId>/로 옮겨 보존한다.
- * 시험: node --test tests/자동화서버_대기패치.test.js
+ * 전체 시험(PowerShell): node tools/일꾼시험.js --자동 (Get-ChildItem tests/자동화서버_대기패치*.test.js -Name | ForEach-Object { "tests/$_" })
  */
 const fs = require('node:fs');
 const os = require('node:os');

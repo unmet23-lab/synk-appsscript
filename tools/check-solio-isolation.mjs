@@ -26,7 +26,6 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import zlib from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 const policy = require('./cortex-native/solio-policy.json');
@@ -712,7 +711,7 @@ export function readAsarEntries(source, budget = archiveBudget()) {
   }
 }
 
-function checkZipExtra(extra, raw) {
+function checkZipExtra(extra, raw, zlib) {
   let unicode = false;
   while (extra.length) {
     if (extra.length < 4) throw corrupt('zip 확장 필드 손상');
@@ -730,6 +729,7 @@ function checkZipExtra(extra, raw) {
 }
 
 export function readZipEntries(buf, budget = archiveBudget()) {
+  const zlib = require('node:zlib');
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) {
     if (buf.readUInt32LE(i) !== 0x06054b50 || i + 22 + buf.readUInt16LE(i + 20) !== buf.length) continue;
@@ -757,7 +757,7 @@ export function readZipEntries(buf, budget = archiveBudget()) {
     const raw = buf.subarray(p + 46, p + 46 + nlen);
     if (!nlen || raw.includes(0) || buf.readUInt16LE(p + 34)) throw corrupt('zip 파일명 또는 디스크 번호 이상');
     const name = raw.toString('utf8');
-    checkZipExtra(buf.subarray(p + 46 + nlen, p + 46 + nlen + buf.readUInt16LE(p + 30)), raw);
+    checkZipExtra(buf.subarray(p + 46 + nlen, p + 46 + nlen + buf.readUInt16LE(p + 30)), raw, zlib);
     p += 46 + nlen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
     starts.push(lho);
     budget.reserve(usize, name);
@@ -766,7 +766,7 @@ export function readZipEntries(buf, budget = archiveBudget()) {
     const localNameEnd = lho + 30 + buf.readUInt16LE(lho + 26);
     const localEnd = localNameEnd + buf.readUInt16LE(lho + 28);
     if (localEnd > cdOff || !raw.equals(buf.subarray(lho + 30, localNameEnd))) throw corrupt('zip 로컬 파일명 불일치');
-    checkZipExtra(buf.subarray(localNameEnd, localEnd), raw);
+    checkZipExtra(buf.subarray(localNameEnd, localEnd), raw, zlib);
     const lflags = buf.readUInt16LE(lho + 6);
     checkEntrySize(buf.readUInt32LE(lho + 22), name);
     if ((flags | lflags) & 0x2041) throw corrupt(`zip 암호화 항목: ${name}`);

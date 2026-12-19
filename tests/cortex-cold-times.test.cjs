@@ -88,3 +88,28 @@ test('측정 명령은 격리 검사 중단을 목표 미달과 구분해 종료
   assert.equal(report.notStarted, 2);
   assert.equal(report.ok, false);
 });
+
+test('단발 진단은 새 검사 한 건의 시간만 추가하고 기본 응답과 판정은 유지한다', t => {
+  const { check } = require('../tools/lib/solio-check.cjs');
+  const bridge = require('../tools/lib/cortex-native-bridge.cjs');
+  const cp = require('node:child_process');
+  let spawned = 0;
+  t.mock.method(cp, 'spawnSync', () => { spawned++; return { status: 0 }; });
+  const meta = { engine: 'rust', elapsedMs: 1 };
+  t.mock.method(bridge, 'runNativeCommandSync', o => {
+    assert.equal(o.cmd, 'solio-isolation');
+    assert.equal(o.payload.skipSource, false);
+    (o.spawnImpl ?? cp.spawnSync)();
+    return { ok: true, exitCode: 0, result: {
+      ok: true, violations: [], scannedSourceFiles: 3, code: 0 }, meta };
+  });
+  const input = { repoRoot: process.cwd(), bundlePaths: [], skipSource: false };
+  const basic = check(input, {});
+  const traced = check(input, { SYNK_SOLIO_COLD_TIMES: '1' });
+  assert.equal(spawned, 2);
+  assert.ok(!basic.meta.timing);
+  for (const key of ['readyMs', 'setupMs', 'childMs']) {
+    assert.ok(Number.isFinite(traced.meta.timing[key]) && traced.meta.timing[key] >= 0);
+  }
+  assert.deepEqual({ ...traced, meta: { engine: traced.meta.engine, elapsedMs: traced.meta.elapsedMs } }, basic);
+});
