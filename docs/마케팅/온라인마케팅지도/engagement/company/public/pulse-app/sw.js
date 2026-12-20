@@ -120,13 +120,15 @@
 //   film.css · slate-screens.css · i18n/en.mjs). 목록은 그대로이고 판만 올린다.
 // v108(12-18): 납품 보너스 꾸러미와 손님 전체 받기 — 상품별 꾸러미 칸 표 bonus-plan.mjs를 더하고, 납품 칸에 전체 받기 줄 · 꾸러미 칸 · 보관 기한 문장(views.mjs · film-views.mjs · room-view.mjs · film-review.mjs · app.mjs · film.css),
 // 직원 데스크에 꾸러미 칸과 채우기 창(직원 데스크 모듈 · slate-screens.css · staff.css)을 둔다.
-const CACHE = 'synk-pulse-shell-v108-bonus-pack-20261218';
+// v109(12-20): 오리지널 캐릭터가 여섯이 됐다 — 유주 · 비토 새 모습과 새 친구 모루(casting-catalog.mjs · request-data.mjs · request-draft.mjs · film-home.mjs · request-flow.mjs · film.css · i18n/en.mjs,
+//   assets/casting/ip의 화보 셋). 같은 이름의 그림을 새로 받게 판을 올린다.
+const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.
 for(const id of ['f08','f09','f10','f11','f12','f13','f14','f15','m07','m08','m09','m10','m11','m12','m13','m14'])FILES.push(BASE+'assets/casting/'+id+'.webp');
-// 12-08 오리지널 캐릭터 5종의 스튜디오 정본 그림(첫 화면 1쪽 · 의뢰서 출연진 고르기).
-for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');
+// 12-08 오리지널 캐릭터(12-20부터 6종)의 스튜디오 정본 그림(첫 화면 1쪽 · 의뢰서 출연진 고르기).
+for(const name of ['mongle','solio','noya','yuzu','bito','moru'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');
 // 12-09 버추얼 아이돌 대표 2팀 순수 벡터 로고(RIVET R5 · NOCTIN N7).
 for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');
 FILES.push(BASE+'motion.mjs',BASE+'request-data.mjs',BASE+'request-flow.mjs',BASE+'request-backend.mjs',BASE+'film-views.mjs',BASE+'room-view.mjs',BASE+'demo-film.mjs',BASE+'slate.css',BASE+'slate-screens.css',BASE+'slate-legacy.css',BASE+'staff.css',BASE+'assets/request/logo-paper.webp');

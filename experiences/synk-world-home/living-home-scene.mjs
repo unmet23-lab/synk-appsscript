@@ -6,7 +6,7 @@ import {waitForShaderPrograms} from './shader-preparation.mjs';
 
 const IDS=['mongle','noya','yuzu'];
 // 방 안에서의 키. 정본의 비율(몽글 1.00 · 노야 1.38 · 유주 1.18)을 그대로 쓴다. 노야는 귀 끝, 유주는 후드 끝까지 잰 키다.
-const HOME_HEIGHTS={mongle:1.8,noya:2.484,yuzu:2.124};
+const HOME_HEIGHTS={mongle:1.8,noya:2.484,yuzu:2.3};
 // 앞서 저장된 옛 이름도 그 자리를 이어받은 친구로 읽는다.
 const LEGACY_IDS=new Map([['kkamong','noya'],['marin','yuzu'],['marine','yuzu']]);
 const tutorId=value=>IDS.includes(value)?value:LEGACY_IDS.get(value)||'mongle';

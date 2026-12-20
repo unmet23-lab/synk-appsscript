@@ -688,7 +688,7 @@ const ALLOWED_LATIN_TOKENS = new Set([
   'similarity-audit-20261210.json', 'kkamong_base_vs_smile', 'marine_base_vs_smile', 'mongle_base_vs_smile',
   // 자사 모델 · 그룹 · 캐릭터 · 브랜드 이름(영문 표기)
   'synk', 'pulse', 'rivet', 'noctin', 'opalin', 'swell', 'karin', 'lea', 'rui', 'bonnie', 'taehyeok', 'kyle', 'jayden', 'doha',
-  'yunseul', 'noah', 'siwoo', 'serin', 'mia', 'soi', 'jaeyun', 'yuchan', 'yuho', 'mongle', 'solio', 'noya', 'yuzu', 'bito',
+  'yunseul', 'noah', 'siwoo', 'serin', 'mia', 'soi', 'jaeyun', 'yuchan', 'yuho', 'mongle', 'solio', 'noya', 'yuzu', 'bito', 'moru',
   'kkamong', 'marine',
   // 허용 기술 · 엔진 · 라이선스 · 데이터셋 낱말
   'agreement', 'anonymized', 'apache-2.0', 'apache_2_0', 'api', 'attribution', 'auraface', 'auraface-v1', 'aurafaceglintr100', 'capcut', 'cc-by',
@@ -924,8 +924,8 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
       pendingCount++;
     }
   }
-  assert.equal(pendingCount, 23);
-  // Fable 조건 6: 목소리 이용권 불변식 — 활동 17종 + 퇴역 6명 전원 pending_verification · licenseRef null, M03만 self_consented
+  assert.equal(pendingCount, 24);
+  // Fable 조건 6: 목소리 이용권 불변식 — 활동 18종 + 퇴역 6명 전원 pending_verification · licenseRef null, M03만 self_consented
   for (const e of ledger.entries) {
     if (e.id === 'M03') {
       assert.equal(e.voiceRights.licenseStatus, 'self_consented');
@@ -934,7 +934,7 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     assert.equal(e.voiceRights.licenseStatus, 'pending_verification', e.id);
     assert.equal(e.voiceRights.licenseRef, null, e.id);
   }
-  assert.equal(ledger.entries.filter((e) => e.id !== 'M03' && e.status === 'active').length, 17);
+  assert.equal(ledger.entries.filter((e) => e.id !== 'M03' && e.status === 'active').length, 18);
   assert.equal(ledger.entries.filter((e) => e.status === 'retired').length, 6);
   for (const id of ['CHAR-SOLIO', 'CHAR-NOYA']) assert.equal(byId.get(id).voiceRights.licenseStatus, 'pending_verification', id);
   assert.equal(ledger.entries.filter((e) => e.status === 'retired' && e.voiceRights.licenseStatus === 'pending_verification').length, 6);
@@ -947,7 +947,23 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
 
   // GA7 · A2: 실사 얼굴 — 감사 당시 11명을 모두 검증한다. 지금은 F15만 퇴역했다.
   assert.equal(byId.get('F15').status, 'retired');
-  const atAudit = [...active, byId.get('F15')];
+  // 감사(12-10) 뒤에 온 캐릭터는 감사 표에 없다. 재기 전이므로 얼굴 · 목소리 모두 pending이고 점수 칸이 비어 있어야 한다.
+  const afterAudit = new Set(['CHAR-MORU']);
+  for (const id of afterAudit) {
+    const e = byId.get(id);
+    for (const a of [e.faceSimilarityAudit, e.voiceSimilarityAudit]) {
+      assert.deepEqual([a.status, a.maxRealPersonScore, a.checkedAt, a.method], ['pending', null, null, null], id);
+    }
+    for (const rows of [audit.characterVisualScreening.results, audit.voiceSimilarityAudit.results]) assert.ok(!rows.some((r) => r.id === id), `${id}를 쟀으면 afterAudit에서 뺀다`);
+  }
+  // 감사 뒤에 겉모습을 바꾼 캐릭터: note 앞에 「옛 모습을 잰 값」이라는 정해진 머리말이 꼭 있고, 그 뒤는 감사 값 그대로다.
+  const redesigned = new Set(['CHAR-BITO', 'CHAR-YUZU']);
+  const REDESIGN_HEAD = '2026-12-20 겉모습을 바꿨다(docs/캐릭터/여섯친구_20261219/README.md). 새 모습은 아직 다시 재지 않아 pending이고, 아래는 옛 모습을 잰 값이다. ';
+  const auditedCharNote = (id, note) => {
+    assert.equal(note.startsWith(REDESIGN_HEAD), redesigned.has(id), `${id} 겉모습 머리말`);
+    return redesigned.has(id) ? note.slice(REDESIGN_HEAD.length) : note;
+  };
+  const atAudit = [...active.filter((e) => !afterAudit.has(e.id)), byId.get('F15')];
   assert.equal(active.filter(e => e.originType === 'synthetic_virtual').length, 10);
   const faceIds = audit.faceSimilarityAudit.results.map((r) => r.id);
   noDup(faceIds, '얼굴');
@@ -976,10 +992,10 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
   // 상한 이하지만 승격하지 않은 얼굴은 M13 하나
   assert.deepEqual(audit.faceSimilarityAudit.results.filter((r) => r.passesCodeThreshold035).map((r) => r.id), ['M13']);
 
-  // GA4 · GA7 · A2: 캐릭터 · 마스코트 조형 — 원장 활동 7종과 1:1, 비상업 참고 스크리닝이라 판정 · 원장 모두 pending
+  // GA4 · GA7 · A2: 캐릭터 · 마스코트 조형 — 감사 당시 활동 7종과 1:1, 비상업 참고 스크리닝이라 판정 · 원장 모두 pending
   const charIds = audit.characterVisualScreening.results.map((r) => r.id);
   noDup(charIds, '조형');
-  assert.deepEqual(sorted(charIds), sorted(active.filter(isChar).map((e) => e.id)));
+  assert.deepEqual(sorted(charIds), sorted(atAudit.filter(isChar).map((e) => e.id)));
   assert.equal(charIds.length, 7);
   for (const r of audit.characterVisualScreening.results) {
     const fa = byId.get(r.id).faceSimilarityAudit;
@@ -992,9 +1008,10 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     assert.equal(r.ledgerStatusDecision, expectedDecision, `조형 ${r.id} 판정`);
     assert.equal(fa.status, expectedDecision, `조형 ${r.id}`);
     assert.equal(fa.maxRealPersonScore, null, `조형 ${r.id}`);
-    const m = fa.note.match(CHAR_NOTE_RE);
+    const charNote = auditedCharNote(r.id, fa.note);
+    const m = charNote.match(CHAR_NOTE_RE);
     assert.ok(m, `조형 ${r.id} note 정형 틀: ${fa.note}`);
-    assert.equal(fa.note, expectedCharNote(r), `조형 ${r.id} note`);
+    assert.equal(charNote, expectedCharNote(r), `조형 ${r.id} note`);
     assert.equal(Number(m[1]), r.maxDetectorScore, `조형 ${r.id} 검출 최대`);
     assert.equal(Number(m[2]), r.dinov2MaxScore, `조형 ${r.id} 점수`);
     assert.equal(m[3], r.topMatchAnonRowRef, `조형 ${r.id} 익명 행`);
@@ -1012,11 +1029,11 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     assert.equal(r.conservativeMaxAnonId, expectedSrc === 'centroid' ? r.topCentroidAnonId : r.topUtteranceAnonId, at);
     assert.equal(r.passes035Conservative, r.conservativeMaxScore <= T, at);
   }
-  // GA4 · GA6: 고정 보이스 7종 — 원장 활동 고정 보이스와 1:1, CC-BY-4.0 정책 승인 전이라 판정 · 원장 모두 pending
+  // GA4 · GA6: 고정 보이스 7종 — 감사 당시 고정 보이스와 1:1, CC-BY-4.0 정책 승인 전이라 판정 · 원장 모두 pending
   const fixed = voiceResults.filter((r) => /^(CHAR|MASCOT)-/.test(r.id));
   const fixedIds = fixed.map((r) => r.id);
   noDup(fixedIds, '고정 보이스');
-  assert.deepEqual(sorted(fixedIds), sorted(active.filter((e) => e.voiceRights.mode === 'character_voice').map((e) => e.id)));
+  assert.deepEqual(sorted(fixedIds), sorted(atAudit.filter((e) => e.voiceRights.mode === 'character_voice').map((e) => e.id)));
   assert.equal(fixedIds.length, 7);
   for (const r of fixed) {
     const va = byId.get(r.id).voiceSimilarityAudit;
@@ -1068,7 +1085,7 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
   // 감사 당시 정형 틀이 적용된 항목은 M03을 뺀 18종 전부다(얼굴 11 + 조형 7, 고정 보이스 7 + 장면별 11)
   assert.equal(atAudit.filter((e) => e.id !== 'M03').length, 18);
   for (const e of atAudit.filter((x) => x.id !== 'M03')) {
-    assert.ok(FACE_NOTE_RE.test(e.faceSimilarityAudit.note) || CHAR_NOTE_RE.test(e.faceSimilarityAudit.note), `${e.id} 얼굴 note`);
+    assert.ok(FACE_NOTE_RE.test(e.faceSimilarityAudit.note) || CHAR_NOTE_RE.test(auditedCharNote(e.id, e.faceSimilarityAudit.note)), `${e.id} 얼굴 note`);
     assert.ok(FIXED_VOICE_NOTE_RE.test(e.voiceSimilarityAudit.note) || PER_SCENE_VOICE_NOTE_RE.test(e.voiceSimilarityAudit.note), `${e.id} 목소리 note`);
   }
 
@@ -1082,7 +1099,7 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     voiceRightsSelfConsented: ledger.entries.filter((e) => e.voiceRights.licenseStatus === 'self_consented').length,
     voiceRightsPendingVerificationActive: active.filter((e) => e.voiceRights.licenseStatus === 'pending_verification').length,
   };
-  assert.deepEqual(fromLedger, { ...want, voiceRightsPendingVerificationActive: 17 });
+  assert.deepEqual(fromLedger, { ...want, voiceRightsPendingVerificationActive: 17 + afterAudit.size });
   const fromAudit = {
     faceSimilarityAudit: audit.faceSimilarityAudit.results.filter((r) => r.ledgerStatusDecision === 'cleared').length + audit.characterVisualScreening.results.filter((r) => r.ledgerStatusDecision === 'cleared').length,
     voiceSimilarityAudit: voiceResults.filter((r) => r.ledgerStatusDecision === 'cleared').length,

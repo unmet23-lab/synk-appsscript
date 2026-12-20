@@ -185,14 +185,15 @@ export const MODEL_LINES=Object.freeze({
   M12:{line:k('아주 짧은 백금발과 아이보리 가죽 재킷, 강렬한 인상'),fits:['beauty','fashion','brand','food','living']},
   M13:{line:k('짧은 검은 머리와 짙은 회색 재킷, 날렵한 얼굴선'),fits:['fashion','app','beauty']},
   M14:{line:k('얇은 안경과 먹색 니트, 차분하고 지적인 분위기'),fits:['app','brand','fashion']},
-  // 12-08 오리지널 캐릭터 5종: 한 줄은 카탈로그 설명과 같은 확정 문구다.
+  // 12-08 오리지널 캐릭터(12-20 모루가 와서 6종): 한 줄은 카탈로그 설명과 같은 확정 문구다.
   IP01:{line:k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드'),fits:['living','food','brand','place']},
   IP02:{line:k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드'),fits:['app','brand']},
   IP03:{line:k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드'),fits:['food','place','fashion','brand']},
-  IP04:{line:k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
-  IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
+  IP04:{line:k('포근한 연한 레몬빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
+  IP05:{line:k('하늘색 패딩 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
+  IP06:{line:k('순한 흰 털북숭이 정령, 든든한 배송과 포근한 겨울 무드'),fits:['living','place','brand']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-15 2팀 + 솔로 2인 체제 — 아이돌 RIVET · NOCTIN, 전속 솔로 모델 노아 · 시우, 오리지널 캐릭터 IP01~IP05).
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-15 2팀 + 솔로 2인 체제 — 아이돌 RIVET · NOCTIN, 전속 솔로 모델 노아 · 시우, 오리지널 캐릭터 IP01~IP06).
 // 대표 기반 모델 M03과 퇴역한 여섯 명(F09 · F10 · F11 · F15 · M09 · M10)은 새 의뢰에 내놓지 않는다. 넷 모두 그 업종이 fits에 든 사람이다.
 export const MODEL_PICKS=Object.freeze({
   beauty:['F12','M12','M08','IP04'],

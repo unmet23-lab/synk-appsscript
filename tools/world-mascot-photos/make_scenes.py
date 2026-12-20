@@ -13,9 +13,9 @@ P = {}
 P['profile'] = f'''Image to generate: a square image made of exactly FOUR equal square photos in a precise 2 x 2 grid, separated by thin straight pure-white gutter lines about 12 pixels wide. No outer border, no text.
 Each photo is a friendly ID-card portrait of one plush friend: head and upper body centred, the eyes in the middle of the frame (at about 45 percent of the height), the head filling about 70 percent of the frame width so it still reads as a small circle avatar. Plain backdrop of soft warm-grey felt with a gentle light falloff, soft even studio light from the front-left, a tiny soft shadow.
 1. top-left: Noya with its relaxed default face - big amber glass cat eyes with vertical pupils, half-lidded, head tilted slightly.
-2. top-right: Yuzu with its warm default face - two glowing honey crescent eyes curved upward inside the dark hood.
+2. top-right: Yuzu with its warm default face - two brown embroidered upward-curving smiling arcs on its cream knitted face, the green stem and leaf fully visible inside the photo.
 3. bottom-left: Noya with a contented slow blink - both velvet eyelids closed into gentle upward arcs.
-4. bottom-right: Yuzu with brighter honey crescent eyes and a warm glow spreading inside the hood.
+4. bottom-right: Yuzu with both eyes squeezed shut in joy, two brown embroidered chevrons like > and <.
 {PHOTO}
 
 {{{{MASCOTS}}}}
@@ -23,7 +23,7 @@ REFERENCE 1 is the real Noya toy, REFERENCE 2 the real Yuzu toy.
 '''
 
 P['welcome'] = f'''Image to generate: one square photograph.
-The three friends welcome a new visitor at the open round wooden door of their small felt house: Noya sits upright on the left with its cream tail tip curled around its front paws and lifts one front paw in a small, cool hello; Mongle stands in the middle slightly in front with gentle smiling stitched-arc eyes; Yuzu stands on the right and waves one closed knit sleeve, its honey crescent eyes glowing warmly in the hood. They are on a little cream felt doormat on a stone step, warm light spills from inside the house behind them, a small potted sage plant beside the door. Morning daylight from the left, soft real contact shadows. Relative heights: Noya is the tallest, Yuzu a bit taller than Mongle. The group is centred and fills about 70 percent of the frame width, their lowest points at about 86 percent of the height, nothing cropped.
+The three friends welcome a new visitor at the open round wooden door of their small felt house: Noya sits upright on the left with its cream tail tip curled around its front paws and lifts one front paw in a small, cool hello; Mongle stands in the middle slightly in front with gentle smiling stitched-arc eyes; Yuzu stands on the right and waves one tiny rounded mitten arm, its brown embroidered eyes in warm smiling arcs on its cream face. They are on a little cream felt doormat on a stone step, warm light spills from inside the house behind them, a small potted sage plant beside the door. Morning daylight from the left, soft real contact shadows. Relative heights: Noya is the tallest, Yuzu a bit taller than Mongle. The group is centred and fills about 70 percent of the frame width, their lowest points at about 86 percent of the height, nothing cropped.
 {PHOTO}
 
 {{{{MASCOTS}}}}
@@ -87,9 +87,9 @@ ASK_SET = {
 }
 ASK_ACT = {
     ('noya', 'consent'): 'Noya sits upright on the rug on the left side, right next to the bench, and gently touches the edge of the open book with one front paw, looking at the camera with its half-lidded amber eyes. Its cream tail tip curls around its side. The book stays on the right.',
-    ('yuzu', 'consent'): 'Yuzu stands on the rug on the left side, right next to the bench, and gently touches the edge of the open book with the end of one closed knit sleeve, its honey crescent eyes glowing warmly toward the camera. The book stays on the right.',
+    ('yuzu', 'consent'): 'Yuzu stands on the rug on the left side, right next to the bench, and gently touches the edge of the open book with one tiny rounded mitten arm, its brown embroidered eyes in warm smiling arcs toward the camera. The book stays on the right.',
     ('noya', 'taste'): 'Noya sits upright on the cobblestones facing the camera; beside it on the stones stands a tiny white espresso cup on a saucer, and Noya points at the cup with one front paw, its cream tail tip lifted in a pleased little S curve.',
-    ('yuzu', 'taste'): 'Yuzu stands on the cobblestones facing the camera; beside it on the stones sits a small cream teacup on a saucer with a thin curl of steam, and Yuzu points at the teacup with the end of one closed knit sleeve.',
+    ('yuzu', 'taste'): 'Yuzu stands on the cobblestones facing the camera; beside it on the stones sits a small cream teacup on a saucer with a thin curl of steam, and Yuzu points at the teacup with one tiny rounded mitten arm.',
 }
 for (tid, kind), act in ASK_ACT.items():
     n = {'noya': 'Noya', 'yuzu': 'Yuzu'}[tid]

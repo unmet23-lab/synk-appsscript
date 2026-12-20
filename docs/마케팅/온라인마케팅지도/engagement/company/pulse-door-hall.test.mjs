@@ -227,10 +227,10 @@ test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 �
   assert.match(css,/@media \(min-width:821px\) and \(min-aspect-ratio:1001\/1000\)\{\r?\n  \.sx-door\{max-height:calc\(100vh - clamp\(84px,11vh,104px\) - clamp\(20px,3\.4vh,36px\)\);overflow-y:auto;/);
 });
 
-test('복도: 현행 출연진 15종(버추얼 아이돌 8명 · 전속 솔로 모델 2명 · 오리지널 캐릭터 5종)과 세로 완성 광고, 현행 출연진은 앱 내 정본 사진, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
+test('복도: 현행 출연진 16종(버추얼 아이돌 8명 · 전속 솔로 모델 2명 · 오리지널 캐릭터 6종)과 세로 완성 광고, 현행 출연진은 앱 내 정본 사진, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
   const items=hallItems(),models=items.filter(item=>item.kind==='model'),films=items.filter(item=>item.kind==='film');
-  assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 15종(아이돌 8 + 솔로 2 + 오리지널 캐릭터 5) — 예전 일반 모델 · 퇴역한 여섯 명 없음');
-  assert.equal(models.length,15);
+  assert.deepEqual(models.map(item=>item.id).sort(),ACTIVE_ROSTER_MODELS.map(item=>item.id).sort(),'현행 16종(아이돌 8 + 솔로 2 + 오리지널 캐릭터 6) — 예전 일반 모델 · 퇴역한 여섯 명 없음');
+  assert.equal(models.length,16);
   for(const id of ['F09','F10','F11','F15','M09','M10'])assert.ok(!models.some(item=>item.id===id),`${id} retired`);
   assert.equal(inHall('M03'),false);assert.equal(inHall('IP01'),false);assert.equal(inHall('F08'),false,'현행 아이돌은 앱 내 정본 사진 사용(외부 wall.webp 누락 · 무정지 자동재생 방지)');assert.equal(inHall('F02'),false,'12-09 옛 스톡모델 12명 삭제 — 걷는 한 컷이 있는 모델(MOVING_MODELS)이 없다');
   assert.equal(models[0].id,'F12','대표 걸그룹 리더 카린부터');

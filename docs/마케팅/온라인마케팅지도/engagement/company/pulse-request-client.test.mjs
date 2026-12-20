@@ -313,8 +313,8 @@ test('the desk shows staff what to do at each stage and never reaches the custom
   assert.match(headerCrumb({project:project(request())}),/crumb-no/);
 });
 test('staff and customer dialogs for the request flow are complete',()=>{
-  // 12-08 3축 개편 · 12-15 2팀 + 솔로 2인: 고객의 「다른 모델로 바꾸기」는 아이돌 8명 · 전속 솔로 모델 2명 + 오리지널 캐릭터 5종(15)만 — 예전 일반 모델과 퇴역한 여섯 명은 내놓지 않는다.
-  assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,15);
+  // 12-08 3축 개편 · 12-15 2팀 + 솔로 2인: 고객의 「다른 모델로 바꾸기」는 아이돌 8명 · 전속 솔로 모델 2명 + 오리지널 캐릭터 6종(16)만 — 예전 일반 모델과 퇴역한 여섯 명은 내놓지 않는다.
+  assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,16);
   for(const id of ['F09','F10','F11','F15','M09','M10',...['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07']])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
   assert.match(dialogContent('desk-ask',{suggested:'로고 파일'}),/로고 파일/);
   const propose=dialogContent('desk-propose',{kind:'food',modelId:'M07'});assert.match(propose,/value="M07" selected/);assert.match(propose,/이 업종에 맞음/);

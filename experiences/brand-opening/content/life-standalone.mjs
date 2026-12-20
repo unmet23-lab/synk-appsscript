@@ -16959,7 +16959,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
 }
 
 // experiences/brand-opening/tutor-photos-data.mjs
-var LIFE_PHOTOS = { "cafe": { "counter": "cafe/counter-people.webp?v=c4b8467b35a5", "window": "cafe/window-people.webp?v=06d6fd910e0c", "garden": "cafe/garden-people.webp?v=d34c7abfc02b" }, "welcome": "welcome/friends.webp?v=9575db596e44" };
+var LIFE_PHOTOS = { "cafe": { "counter": "cafe/counter-people.webp?v=c4b8467b35a5", "window": "cafe/window-people.webp?v=06d6fd910e0c", "garden": "cafe/garden-people.webp?v=d34c7abfc02b" }, "welcome": "welcome/friends.webp?v=adf66831221d" };
 
 // experiences/brand-opening/tutor-photos.mjs
 var storyPhotoFile = (pack, speaker) => {

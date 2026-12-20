@@ -244,12 +244,12 @@ export function applyEntryIntake({starts,notes,slots,say=null},state){
 // 값은 여기 두지 않는다(11-05 결정). 약속 셋은 지금 사실인 것만 — 글 콘티 뒤 결제, 장면 확정 전 전액 환불, 보내 주신 파일 그대로 합성. 11-24 문 판과 복도는 걷었다.
 const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):'';
 // 1쪽 출연진(12-15 2팀 + 솔로 2인 체제): ① 버추얼 아이돌 두 팀(RIVET · NOCTIN)을 나란히, 그 아래 전속 솔로 모델 두 명(노아 · 시우)의 가로 카드,
-// ② 오리지널 캐릭터 5종의 스튜디오 정본 그림, ③ 브랜드 맞춤 전속 제작 카드(누르면 맞춤 전속 제작을 고른 채 의뢰서가 열린다).
+// ② 오리지널 캐릭터 6종의 스튜디오 정본 그림, ③ 브랜드 맞춤 전속 제작 카드(누르면 맞춤 전속 제작을 고른 채 의뢰서가 열린다).
 // 해체한 OPALIN · SWELL과 퇴역한 여섯 명, 대표 기반 모델 M03은 여기 서지 않는다. 접어 두는 칸이 없어 「더보기」 단추도 없다.
 const DOOR_CUSTOM_VIRTUAL=k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.');
 const DOOR_CUSTOM_REAL=k('우리 브랜드 전용 AI 모델, 가게 마스코트, 대표나 직원 디지털 모델까지 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.');
 // 브랜드 맞춤 전속 제작은 제 칸이 따로 말하니 요약 한 줄에는 넣지 않는다(12-15, 스위치와 상관없이 같은 글이다).
-const DOOR_SUM=[k('버추얼 아이돌 2팀과 전속 솔로 모델 2인, 오리지널 캐릭터 5종 가운데 골라요.'),k('다음 편도 같은 모델로 이어 가요.')];
+const DOOR_SUM=[k('버추얼 아이돌 2팀과 전속 솔로 모델 2인, 오리지널 캐릭터 6종 가운데 골라요.'),k('다음 편도 같은 모델로 이어 가요.')];
 // 1쪽 예시는 남긴 작품 가운데 「시스루」 한 편이다(11-26 결정: 내린 작품은 어디에도 보이지 않는다). 누르면 2쪽과 같은 상영 창이 열린다.
 const DOOR_FILM=filmOf('opalin-seethrough');
 const PLAY_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10z" fill="currentColor"/></svg>';
@@ -300,7 +300,7 @@ const doorCast=({customPaused=false,custom=false,real=false,pick=''}={})=>`<div 
           <div class="sx-door-idols"><div class="sx-door-axis"><p class="sx-door-axis-label"><b>${esc(t('버추얼 아이돌'))}</b><span>${esc(t('대표 여자 1팀 RIVET, 남자 1팀 NOCTIN'))}</span></p></div>
             <div class="sx-door-team-grid">${IDOL_TEAMS.map(doorTeam(pick)).join('')}</div></div>
           <div class="sx-door-solos" role="group" aria-labelledby="door-solos-head"><p class="sx-door-axis-label" id="door-solos-head"><b>${esc(t('전속 솔로 모델'))}</b><span>${esc(t('광고에 바로 투입하는 2인'))}</span></p><ol>${ACTIVE_SOLO_MODELS.map(doorSolo(pick)).join('')}</ol></div>
-          <div class="sx-door-chars"><p class="sx-door-axis-label"><b>${esc(t('오리지널 캐릭터 5종'))}</b></p><ol>${ORIGINAL_CHARACTERS.map(doorChar(pick)).join('')}</ol></div>${pick?`</div>
+          <div class="sx-door-chars"><p class="sx-door-axis-label"><b>${esc(t('오리지널 캐릭터 6종'))}</b></p><ol>${ORIGINAL_CHARACTERS.map(doorChar(pick)).join('')}</ol></div>${pick?`</div>
           ${castAsk(modelCard(CAST_FIRST),pick==='off')}`:''}
           <div class="sx-door-custom" data-door-custom${custom?'':' hidden'}><span class="sx-door-custom-badge">${esc(t('전속 제작'))}</span><p class="sx-door-custom-title">${esc(t('브랜드 맞춤 전속 제작'))}</p><p class="sx-door-custom-text" data-door-custom-text>${esc(t(real?DOOR_CUSTOM_REAL:DOOR_CUSTOM_VIRTUAL))}</p><button type="button" class="sx-door-custom-go" data-entry="start-custom"${!custom||customPaused?' hidden':''}><span>${esc(t('맞춤 전속 제작으로 의뢰하기'))}</span>${arrow}</button></div></div>`;
 // 1쪽 제목은 앞 줄을 가늘게, 뒤 줄을 굵게 둔다(흰 룩북). 하늘 겉은 한 굵기다.

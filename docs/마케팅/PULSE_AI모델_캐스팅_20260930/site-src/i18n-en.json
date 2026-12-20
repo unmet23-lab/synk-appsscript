@@ -1,7 +1,7 @@
 {
   "lang": "en",
   "title": "SYNK PULSE Casting Book",
-  "description": "Explore SYNK PULSE's 2 virtual idol groups (8 artists), 2 exclusive solo models, 5 original characters, and bespoke brand-exclusive production with trained LoRA delivery, character sheets, and 10 interactive commercial perks.",
+  "description": "Explore SYNK PULSE's 2 virtual idol groups (8 artists), 2 exclusive solo models, 6 original characters, and bespoke brand-exclusive production with trained LoRA delivery, character sheets, and 10 interactive commercial perks.",
   "groups": {
     "RIVET": {
       "name": "RIVET",
@@ -266,16 +266,21 @@
       "name": "YUZU",
       "en": "YUZU",
       "src": "img/yuzu-studio-169.webp",
-      "video": "video/char-yuzu.mp4",
-      "label": "Warm yuzu ribbed-knit hooded sprite Yuzu on a sunlit studio plinth"
+      "label": "Green-leafed pale lemon ribbed-knit hooded sprite Yuzu on a sunlit studio plinth"
     },
     {
       "id": "bito",
       "name": "BITO",
       "en": "BITO",
       "src": "img/bito-studio-169.webp",
-      "video": "video/char-bito.mp4",
-      "label": "Steel-blue little astronaut character Bito on a sunlit studio plinth"
+      "label": "White-helmeted sky-blue padded little astronaut character Bito on a sunlit studio plinth"
+    },
+    {
+      "id": "moru",
+      "name": "MORU",
+      "en": "MORU",
+      "src": "img/moru-studio-169.webp",
+      "label": "Wavy-banged white fluffy character Moru on a sunlit studio plinth"
     }
   ],
   "shotLabels": {

@@ -76,14 +76,15 @@
       [BES_INDS[3]]: '제품 데모와 업데이트 브리핑, 해외 투자자와 고객 대상 다국어 소개 영상을 대표님 디지털 트윈으로 빠르게 발행합니다.',
     },
   };
-  // 02 오리지널 캐릭터 5종(12-08 확정 정본 화보). 차례는 원고(template.html)의 data-i와 같고, 화보 라이트박스와 캐릭터 협업 문의 글이 함께 쓴다.
-  // video는 스튜디오 모션 루프다. 공개 후보 모음이 index.html에서 큰따옴표 경로를 잡으므로 큰따옴표로 적는다.
+  // 02 오리지널 캐릭터 6종(12-08 정본 화보, 유주 · 비토 새 모습과 모루는 12-20). 차례는 원고(template.html)의 data-i와 같고, 화보 라이트박스와 캐릭터 협업 문의 글이 함께 쓴다.
+  // video는 스튜디오 모션 루프다(유주 · 비토 · 모루는 새 모습 모션을 만들 때까지 비운다 — 확대 보기는 화보를 보여 준다). 공개 후보 모음이 index.html에서 큰따옴표 경로를 잡으므로 큰따옴표로 적는다.
   const ORIG_CHARS = EN && Array.isArray(I18N.chars) && I18N.chars.length ? I18N.chars.map((c) => ({ ...c })) : [
     { id: 'mongle', name: '몽글', en: 'MONGLE', src: 'img/mongle-studio-169.webp', video: "video/char-mongle.mp4", label: '자연광 스튜디오 받침 위에 놓인 산호색 양모 펠트 캐릭터 몽글' },
     { id: 'solio', name: '솔리오', en: 'SOLIO', src: 'img/solio-studio-169.webp', video: "video/char-solio.mp4", label: '자연광 스튜디오 받침 위로 떠 있는 새틴 매트 블랙 구체 솔리오' },
     { id: 'noya', name: '노야', en: 'NOYA', src: 'img/noya-studio-169.webp', video: "video/char-noya.mp4", label: '자연광 스튜디오 받침 위의 미드나이트 인디고 벨벳 고양이 정령 노야' },
-    { id: 'yuzu', name: '유주', en: 'YUZU', src: 'img/yuzu-studio-169.webp', video: "video/char-yuzu.mp4", label: '자연광 스튜디오 받침 위의 유자빛 골지 니트 후드 요정 유주' },
-    { id: 'bito', name: '비토', en: 'BITO', src: 'img/bito-studio-169.webp', video: "video/char-bito.mp4", label: '자연광 스튜디오 받침 위의 스틸 블루 꼬마 우주비행사 캐릭터 비토' },
+    { id: 'yuzu', name: '유주', en: 'YUZU', src: 'img/yuzu-studio-169.webp', label: '자연광 스튜디오 받침 위의 초록 잎 달린 연한 레몬빛 골지 니트 후드 요정 유주' },
+    { id: 'bito', name: '비토', en: 'BITO', src: 'img/bito-studio-169.webp', label: '자연광 스튜디오 받침 위의 흰 헬멧과 하늘색 패딩 우주복 꼬마 우주비행사 캐릭터 비토' },
+    { id: 'moru', name: '모루', en: 'MORU', src: 'img/moru-studio-169.webp', label: '자연광 스튜디오 받침 위의 물결 앞머리 흰 털북숭이 캐릭터 모루' },
   ];
   const charOf = (id) => ORIG_CHARS.find((c) => c.id === id);
   // 11-03 견본 목소리를 뺐다 — 모델 북의 목소리 자리는 안내 한 줄만
@@ -1791,7 +1792,7 @@
           openLb(cards.map((c) => ({ l: P(c.dataset.src || $('img', c).getAttribute('src')), label: c.dataset.cap || '' })), Math.max(0, cards.indexOf(t)), tx('pairLightbox', '제품 로고와 글씨 보존 비교'));
           break;
         }
-        case 'char-open': { const idx = Math.max(0, Math.min(Number(t.dataset.i) || 0, ORIG_CHARS.length - 1)); openLb(ORIG_CHARS.map((c) => ({ l: P(c.src), video: P(c.video), label: c.en })), idx, tx('charLightbox', '오리지널 캐릭터')); break; }
+        case 'char-open': { const idx = Math.max(0, Math.min(Number(t.dataset.i) || 0, ORIG_CHARS.length - 1)); openLb(ORIG_CHARS.map((c) => ({ l: P(c.src), video: c.video ? P(c.video) : '', label: c.en })), idx, tx('charLightbox', '오리지널 캐릭터')); break; }
         case 'hair': {
           selOf(vw.code).hair = Number(t.dataset.i); save();
           $$('.hair-opt').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));

@@ -10,7 +10,7 @@ if not os.path.isdir(CANON):
     CANON = 'C:/Users/q1212/Documents/SYNK-appsscript/docs/캐릭터/오리지널5종_화보_20261208'
 CUTS = {
     'noya': ['01_chic', '02_joy', '03_surprised', '04_sleepy', '05_sassy', '06_flustered'],
-    'yuzu': ['01_warm', '02_joy', '03_surprised', '04_sleepy', '05_boss11pm', '06_shy'],
+    'yuzu': ['01_warm', '02_joy', '03_surprised', '04_sleepy', '05_boss11pm', '06_firm'],
 }
 os.makedirs(os.path.join(ROOT, 'ref'), exist_ok=True)
 

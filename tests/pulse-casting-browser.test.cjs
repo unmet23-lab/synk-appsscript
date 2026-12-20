@@ -1,6 +1,6 @@
 'use strict';
 // PULSE 캐스팅북 실제 Chrome 회귀 — 12-08 리디자인(승인 시안 docs/디자인/PULSE_캐스팅북_리디자인_20261208 이식) 판.
-// 10-18에 만든 공유 · 문의 회귀(11-06 지금 원고에 맞춤)를 이어받아, 3축 로스터(버추얼 아이돌 2팀 8명 · 전속 솔로 2명 · 오리지널 캐릭터 5종 · 브랜드 맞춤 제작),
+// 10-18에 만든 공유 · 문의 회귀(11-06 지금 원고에 맞춤)를 이어받아, 3축 로스터(버추얼 아이돌 2팀 8명 · 전속 솔로 2명 · 오리지널 캐릭터 6종 · 브랜드 맞춤 제작),
 // 4팀 스위처와 화보 전환, 광고 맞춤 찾기, 아티스트 상세 북(2장 펼침 · 탭 · 라이트박스), 구판 주소(#g- · #m-…-motion) 호환,
 // 받은 공유 조합의 문의 길, 휴대폰 첫 화면 가로 넘침을 원고 그대로 실제 브라우저에서 돌려 본다.
 // 리디자인에서 「넘기며 고르기」(#swipe)와 보드 질문 칸 · 영상으로 보기(#row)는 화면에서 빠졌다 — 그 주소는 로스터 · 전체 보기로 열린다.
@@ -15,13 +15,15 @@ const ROOT = path.resolve(__dirname, '..');
 const REL = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930';
 const DIR = path.join(ROOT, REL);
 const CHAR_DIR = path.join(ROOT, 'docs/캐릭터/오리지널5종_화보_20261208');
-// 02 오리지널 캐릭터 5종: 원고 차례와 이름, 영문(문의 글과 메일 제목이 이 이름을 쓴다)
+// 02 오리지널 캐릭터 6종: 원고 차례와 이름, 영문(문의 글과 메일 제목이 이 이름을 쓴다)
 // 합성 시험용 16×16 0.1초 무음 H.264 MP4(1.5KB) — git에 없는 char-*.mp4 · media/*.mp4를 원격·CI 클린 체크아웃에서도 HTTP 200으로 재생 검증한다
 const TINY_MP4 = Buffer.from('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMUbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAGQAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAj90cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAAGQAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAABkAAAAAAABAAAAAAG3bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAABABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABYm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAASJzdGJsAAAAvnN0c2QAAAAAAAAAAQAAAK5hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFExhdmM2My4xLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAAGP//AAAANGF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAFA8SJZYAQAGaOvjyyLA/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAN2QAAAAAAAAABhzdHRzAAAAAAAAAAEAAAABAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAALFAAAAAQAAABRzdGNvAAAAAAAAAAEAAANEAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2My4xLjEwMgAAAAhmcmVlAAACzW1kYXQAAAKuBgX//6rcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY1IHIzMjIzIDA0ODBjYjAgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDI1IC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MTEzIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49MTAgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAPZYiEADf//vbw/gU2VgTB', 'base64');
 // 합성 시험용 1×1 무해 WebP · 무음 MP3 프레임 — git 밖(마케팅 편 미디어 제외) bespoke-media가 없는 원격·CI에서도 HTTP 200으로 검증한다
 const TINY_WEBP = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64');
 const TINY_MP3 = Buffer.from('//uQxAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////////////////////', 'base64');
-const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['noya', '노야', 'NOYA'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO']];
+const CHARS = [['mongle', '몽글', 'MONGLE'], ['solio', '솔리오', 'SOLIO'], ['noya', '노야', 'NOYA'], ['yuzu', '유주', 'YUZU'], ['bito', '비토', 'BITO'], ['moru', '모루', 'MORU']];
+// 스튜디오 모션 루프가 있는 캐릭터. 유주와 비토는 12-20에 모습이 바뀌었고 모루는 새 친구라, 새 모션을 만들 때까지 화보만 보인다.
+const CHAR_MOTION = ['mongle', 'solio', 'noya'];
 // 오리지널 5종 공식 쇼츠(시즌 1 전 6편, 12-10 확정 문구표): #character 안 .char-grid 바로 아래 · .bes-bridge 바로 위. 언어별로 채널과 쇼츠 주소가 다르다.
 const SHORTS = {
   ko: { h: '오리지널 5종 공식 단편', lede: '다섯 캐릭터가 한 스튜디오에서 함께 호흡하는 60fps 3D 스톱모션 시즌 1 전 6편입니다.',
@@ -190,8 +192,8 @@ function serveMedia(pathname, res, built) {
       res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(res); return true;
     }
   } else {
-    // 원고의 오리지널 캐릭터 5종 화보(빌드가 정본 폴더에서 site/img로 복사하는 파일)
-    const hit = pathname.match(/^\/img\/((?:mongle|solio|noya|yuzu|bito)-studio-169\.webp)$/);
+    // 원고의 오리지널 캐릭터 6종 화보(빌드가 정본 폴더에서 site/img로 복사하는 파일)
+    const hit = pathname.match(/^\/img\/((?:mongle|solio|noya|yuzu|bito|moru)-studio-169\.webp)$/);
     if (hit) {
       const file = path.join(CHAR_DIR, hit[1]);
       const alt = hit[1] === 'noya-studio-169.webp' ? path.join(CHAR_DIR, 'nero-studio-169.webp') : '';
@@ -222,7 +224,7 @@ function serveMedia(pathname, res, built) {
       res.writeHead(200, { 'content-type': 'image/webp', 'content-length': TINY_WEBP.length });
       res.end(TINY_WEBP); return true;
     }
-    const vhit = pathname.match(/^\/video\/(char-(?:mongle|solio|noya|yuzu|bito)\.mp4)$/);
+    const vhit = pathname.match(/^\/video\/(char-(?:mongle|solio|noya)\.mp4)$/);
     if (vhit) {
       const localMp4 = [path.join(DIR, 'wall', vhit[1]), path.join(DIR, 'site/video', vhit[1])].find(p => fs.existsSync(p));
       if (localMp4) { res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': fs.statSync(localMp4).size }); fs.createReadStream(localMp4).pipe(res); return true; }
@@ -519,61 +521,64 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
     });
   });
 
-  await check('3축: 오리지널 캐릭터 5종 화보와 라이트박스, 협업 문의, 브랜드 맞춤 전속 제작 탭이 문의 글에 그대로 들어간다', async () => {
+  await check('3축: 오리지널 캐릭터 6종 화보와 라이트박스, 협업 문의, 브랜드 맞춤 전속 제작 탭이 문의 글에 그대로 들어간다', async () => {
     const near = (a, b) => Math.abs(a - b) < 1.5;
     const charInq = (name, en) => `안녕하세요. SYNK PULSE 캐스팅북을 보고 문의합니다.\n\n[${name} 협업 문의]\n캐릭터: ${name} ${en}\n\n상담에서 함께 정하고 싶은 것: 협업 분야와 사용 매체, 기간, 제작 수량`;
-    // 몽글 문의 글은 5종 확장 전과 한 글자도 같아야 한다
+    // 몽글 문의 글은 캐릭터가 늘기 전과 한 글자도 같아야 한다
     const MONGLE_INQ = '안녕하세요. SYNK PULSE 캐스팅북을 보고 문의합니다.\n\n[몽글 협업 문의]\n캐릭터: 몽글 MONGLE\n\n상담에서 함께 정하고 싶은 것: 협업 분야와 사용 매체, 기간, 제작 수량';
     await withPage([], async page => {
       await page.goto(url + '#character');
       await page.locator('#character .char-fig').first().waitFor();
-      assert.equal(await page.locator('#character .char-fig').count(), 5, '오리지널 캐릭터 5종');
+      assert.equal(await page.locator('#character .char-fig').count(), 6, '오리지널 캐릭터 6종');
       assert.deepEqual(await page.locator('#character .char-fig').evaluateAll(els => els.map(el => [el.dataset.char, el.querySelector('.char-shot').dataset.i, el.querySelector('img').getAttribute('src'), el.querySelector('[data-inq]').dataset.inq])),
         CHARS.map(([id], i) => [id, String(i), `img/${id}-studio-169.webp`, id]), '원고 차례와 화보 주소, 문의 단추');
+      assert.deepEqual(await page.locator('#character .char-shot').evaluateAll(els => els.map(el => [el.dataset.video || '', !!el.querySelector('.char-motion-tag')])), CHARS.map(([id]) => CHAR_MOTION.includes(id) ? [`video/char-${id}.mp4`, true] : ['', false]), 'MOTION 표시와 영상은 새 모습 모션이 있는 캐릭터에만');
       assert.equal(await page.locator('#next-ip, #character .next').count(), 0, 'UPCOMING 준비 중 칸은 빠졌다');
       if (charsReady || built) for (const [id] of CHARS) {
         const sel = `#character .char-fig[data-char="${id}"] img`;
         await page.locator(sel).scrollIntoViewIfNeeded();
         await page.waitForFunction(s => { const img = document.querySelector(s); return img.complete && img.naturalWidth > 0; }, sel);
       }
-      // 데스크톱 6칸 격자: 대표 둘(몽글, 솔리오)은 윗줄 넓게, 새 셋은 아랫줄 한 줄. 같은 줄의 문의 단추는 바닥 선이 같다. 각진 사진과 그림자 0.
+      // 데스크톱 6칸 격자: 셋씩 두 줄, 칸 폭이 모두 같다. 같은 줄의 문의 단추는 바닥 선이 같다. 각진 사진과 그림자 0.
       const box = await page.locator('#character .char-fig').evaluateAll(els => els.map(el => {
         const r = el.getBoundingClientRect(), b = el.querySelector('.btn').getBoundingClientRect(), img = el.querySelector('img'), cs = getComputedStyle(img);
         return { y: r.top + scrollY, w: r.width, btn: b.bottom + scrollY, radius: cs.borderRadius, shadow: getComputedStyle(el).boxShadow + cs.boxShadow };
       }));
-      assert.ok(near(box[0].y, box[1].y), '몽글과 솔리오는 같은 줄');
-      assert.ok(box[2].y > box[0].y && near(box[2].y, box[3].y) && near(box[3].y, box[4].y), '노야, 유주, 비토는 아랫줄 한 줄');
-      assert.ok(box[0].w > box[2].w * 1.3, '대표 둘이 더 넓다');
-      assert.ok(near(box[0].btn, box[1].btn) && near(box[2].btn, box[3].btn) && near(box[3].btn, box[4].btn), '같은 줄의 문의 단추는 바닥 선이 같다');
+      assert.ok(near(box[0].y, box[1].y) && near(box[1].y, box[2].y), '몽글, 솔리오, 노야는 윗줄 한 줄');
+      assert.ok(box[3].y > box[0].y && near(box[3].y, box[4].y) && near(box[4].y, box[5].y), '유주, 비토, 모루는 아랫줄 한 줄');
+      assert.ok(box.every(x => near(x.w, box[0].w)), '여섯 칸의 폭이 같다');
+      assert.ok(near(box[0].btn, box[1].btn) && near(box[1].btn, box[2].btn) && near(box[3].btn, box[4].btn) && near(box[4].btn, box[5].btn), '같은 줄의 문의 단추는 바닥 선이 같다');
       assert.ok(box.every(x => x.radius === '0px' && x.shadow === 'nonenone'), '각진 사진, 그림자 0');
       await page.locator('#character').screenshot({ path: path.join(run.out, 'character-desktop.png') });
-      // 화보를 누르면 5종 모션 라이트박스가 그 캐릭터부터 열리고 좌우로 넘긴다
+      // 화보를 누르면 라이트박스가 그 캐릭터부터 열리고 좌우로 넘긴다
       const lbPoster = () => page.locator('#lightbox .lb-body video').getAttribute('poster');
       const lbVid = () => page.locator('#lightbox .lb-body video').getAttribute('src');
       await page.locator('#character .char-shot[data-i="0"]').click();
       await page.waitForFunction(() => document.querySelector('#lightbox').open);
-      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '01 / 05');
+      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '01 / 06');
       assert.equal(await page.locator('#lightbox .lb-top .t').innerText(), '오리지널 캐릭터 MONGLE');
       assert.equal(await lbPoster(), 'img/mongle-studio-169.webp');
       assert.equal(await lbVid(), 'video/char-mongle.mp4');
       await page.keyboard.press('ArrowRight');
-      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '02 / 05');
+      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '02 / 06');
       assert.equal(await lbPoster(), 'img/solio-studio-169.webp');
       assert.equal(await lbVid(), 'video/char-solio.mp4');
       await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
-      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '05 / 05');
-      assert.equal(await lbPoster(), 'img/bito-studio-169.webp');
-      assert.equal(await lbVid(), 'video/char-bito.mp4');
+      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '06 / 06');
+      // 모루는 아직 모션이 없어 확대 보기가 화보를 보여 준다
+      assert.equal(await page.locator('#lightbox .lb-body img').getAttribute('src'), 'img/moru-studio-169.webp');
+      assert.ok(await page.locator('#lightbox .lb-body img').isVisible());
+      assert.ok(!(await page.locator('#lightbox .lb-body video').isVisible()));
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('#lightbox').open);
       await page.locator('#character .char-shot[data-i="2"]').click();
       await page.waitForFunction(() => document.querySelector('#lightbox').open);
-      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '03 / 05', '노야 화보는 노야부터');
+      assert.equal(await page.locator('#lightbox .vw-count').innerText(), '03 / 06', '노야 화보는 노야부터');
       assert.equal(await lbPoster(), 'img/noya-studio-169.webp');
       assert.equal(await lbVid(), 'video/char-noya.mp4');
       await page.locator('#lightbox [data-act="lb-close"]').click();
       await page.waitForFunction(() => !document.querySelector('#lightbox').open);
-      // 다섯 캐릭터의 협업 문의: 문의 글과 메일 제목이 그 캐릭터 이름으로
+      // 여섯 캐릭터의 협업 문의: 문의 글과 메일 제목이 그 캐릭터 이름으로
       for (const [id, name, en] of CHARS) {
         if (id !== 'mongle') {
           await page.evaluate(() => { location.hash = '#character'; });
@@ -697,9 +702,9 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.locator('.m-filter button[data-v="character"]').click();
       assert.ok(await page.locator('#character').isVisible());
       assert.ok(!(await page.locator('#idol').isVisible()));
-      // 캐릭터 5종은 휴대폰에서 한 줄에 하나씩, 가로 넘침 없이
+      // 캐릭터 6종은 휴대폰에서 한 줄에 하나씩, 가로 넘침 없이
       const cols = await page.locator('#character .char-fig').evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.width]; }));
-      assert.equal(cols.length, 5);
+      assert.equal(cols.length, 6);
       assert.ok(cols.every(([l, w]) => Math.abs(l - cols[0][0]) < 1 && Math.abs(w - cols[0][1]) < 1), '휴대폰 캐릭터 1열');
       assert.equal(await overflow(page), 0, '캐릭터 구역 가로 넘침');
       await page.locator('#character .char-fig[data-char="mongle"]').screenshot({ path: path.join(run.out, 'character-mobile.png') });

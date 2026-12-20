@@ -17,7 +17,7 @@ function firstHit(driver,point,direction){
   return ray.intersectObjects(solid(driver),false)[0]?.object;
 }
 
-test('drivers are lit 3D silhouettes: indigo velvet Noya with amber glass eyes, knit Yuzu with honey crescents',()=>{
+test('drivers are lit 3D silhouettes: indigo velvet Noya with amber glass eyes, knit Yuzu with a cream face and stitched crescents',()=>{
   const noya=buildDriver(THREE,'noya'),yuzu=buildDriver(THREE,'yuzu');
   assert.equal(named(noya,'noya-velvet-body').material.color.getHexString(),'1c1c38');
   assert.equal(named(noya,'noya-cream-tail-tip').material.color.getHexString(),'f4eee2');
@@ -26,14 +26,14 @@ test('drivers are lit 3D silhouettes: indigo velvet Noya with amber glass eyes, 
   assert(glass.material.roughness<.2&&glass.material.clearcoat>.9,'amber eyes are glass, not felt');
   assert(pupil.material.roughness<.2);
   assert(pupil.scale.y/pupil.scale.x>3,'Noya pupils are vertical slits');
-  assert.equal(named(yuzu,'yuzu-knit-cloak').material.color.getHexString(),'e6b852');
+  assert.equal(named(yuzu,'yuzu-knit-dress').material.color.getHexString(),'f7d886');
+  const light=color=>.2126*color.r+.7152*color.g+.0722*color.b;
   for(const side of [-1,1]){
     const crescent=named(yuzu,`yuzu-crescent-eye-${side}`);
-    assert.equal(crescent.material.color.getHexString(),'ffd479');
-    assert(crescent.material.emissiveIntensity>1,'honey crescents glow inside the hood');
+    assert.equal(crescent.material.color.getHexString(),'74431f');
+    assert.equal(light(crescent.material.emissive),0,'stitched crescents are brown thread, not lamps');
   }
-  const cave=named(yuzu,'yuzu-hood-shadow').material.color;
-  assert(.2126*cave.r+.7152*cave.g+.0722*cave.b<.02,'the face inside the hood stays dark');
+  assert(light(named(yuzu,'yuzu-knit-face').material.color)>.7,'the knitted face is cream');
   for(const driver of [noya,yuzu]){
     assert(meshes(driver).every(p=>p.material.isMeshStandardMaterial));
     assert(meshes(driver).every(p=>p.geometry.type!=='PlaneGeometry'));
@@ -44,12 +44,14 @@ test('drivers are lit 3D silhouettes: indigo velvet Noya with amber glass eyes, 
   }
 });
 
-test('the canon keeps no mouth, nose or whiskers; Noya has two ears and Yuzu a pointed hood',()=>{
+test('the canon keeps no mouth, nose or whiskers; Noya has two ears and Yuzu a leaf on a round hood',()=>{
   const noya=buildDriver(THREE,'noya'),yuzu=buildDriver(THREE,'yuzu');
   for(const driver of [noya,yuzu]){
     const names=[];driver.traverse(p=>names.push(p.name));
     assert(!names.some(n=>/mouth|nose|whisker|muzzle|horn|claw|visor/.test(n)));
-    assert(driver.userData.modelStats.height>=.85&&driver.userData.modelStats.height<=1.04);
+    // 유주는 눈이 앞유리 윗테 위로 보이게 앉고 머리 위에 잎이 있어 그만큼 높다.
+    const tallest=driver===yuzu?1.1:1.04;
+    assert(driver.userData.modelStats.height>=.85&&driver.userData.modelStats.height<=tallest);
   }
   // 노야: 머리 윗선을 x로 훑으면 귀 끝 두 봉우리 사이에 정수리 골이 있다.
   noya.updateMatrixWorld(true);
@@ -61,12 +63,15 @@ test('the canon keeps no mouth, nose or whiskers; Noya has two ears and Yuzu a p
   const left=peak(bins.filter(b=>b<middle)),right=peak(bins.filter(b=>b>middle));
   const valley=Math.min(...bins.filter(b=>b>left&&b<right).map(b=>top.get(b)));
   assert(Math.min(top.get(left),top.get(right))-valley>.04,'two pointed ears stand above the crown');
-  // 유주: 후드 끝은 뾰족하게 모인다.
+  // 유주: 동그란 유자 위에 초록 꼭지가 서고, 잎 한 장이 한쪽으로 뻗는다.
   yuzu.updateMatrixWorld(true);
-  const hood=worldPoints(named(yuzu,'yuzu-knit-hood')),highest=Math.max(...hood.map(p=>p.y));
-  const span=list=>Math.max(...list.map(p=>p.x))-Math.min(...list.map(p=>p.x));
-  assert(span(hood.filter(p=>p.y>highest-.025))<span(hood)*.25,'the hood ends in a point');
-  assert(highest>new THREE.Box3().setFromObject(named(yuzu,'yuzu-hood-shadow')).max.y+.08,'the point rises well above the face opening');
+  const box=name=>new THREE.Box3().setFromObject(named(yuzu,name)),hood=box('yuzu-knit-hood'),size=hood.getSize(new THREE.Vector3());
+  assert(size.x/size.y>1.05&&size.x/size.y<1.3,'the hood is a slightly flattened yuzu');
+  assert(size.x>box('yuzu-knit-dress').getSize(new THREE.Vector3()).x*1.15,'the round hood is wider than the dress');
+  const leaf=box('yuzu-leaf'),stem=box('yuzu-leaf-stem');
+  assert(leaf.max.y>hood.max.y+.10&&stem.max.y>hood.max.y+.06,'the stem and leaf rise above the hood');
+  assert(leaf.max.x>.18&&leaf.min.x>-.01,'one leaf reaches to one side only');
+  const green=named(yuzu,'yuzu-leaf').material.color;assert(green.g>green.r&&green.g>green.b*2,'the leaf is green');
   named(yuzu,'yuzu-knit-sleeve--1');named(yuzu,'yuzu-knit-sleeve-1');
 });
 
@@ -86,7 +91,7 @@ test('Noya looks out through half-closed lids from the front and 3/4 views',()=>
   }
 });
 
-test('Yuzu honey crescents stay visible inside the hood from front and 3/4 views',()=>{
+test('Yuzu stitched crescents stay visible on the face from front and 3/4 views',()=>{
   const driver=buildDriver(THREE,'yuzu');driver.updateMatrixWorld(true);
   for(const side of [-1,1]){
     const eye=named(driver,`yuzu-crescent-eye-${side}`);
@@ -99,8 +104,8 @@ test('Yuzu honey crescents stay visible inside the hood from front and 3/4 views
     for(const yaw of [-.38,0,.38])for(const elevation of [0,.15,.3]){
       const direction=new THREE.Vector3(-Math.sin(yaw),-elevation,-Math.cos(yaw)).normalize();
       for(const s of [-.6,0,.6]){
-        const width=.0262,bow=.0165,point=eye.localToWorld(new THREE.Vector3(s*width,bow*(1-s*s)-bow*.5,0));
-        assert.equal(firstHit(driver,point.clone().addScaledVector(direction,-1),direction),eye,
+        const width=.060,bow=.046,sag=.0071,point=eye.localToWorld(new THREE.Vector3(s*width,bow*(1-s*s)-bow*.5,-sag*s*s));
+        assert.equal(firstHit(driver,point.clone().addScaledVector(direction,-1),direction)?.name,eye.name,
           `crescent ${side}, yaw ${yaw}, elevation ${elevation}, sample ${s}`);
       }
     }
@@ -168,7 +173,7 @@ test('car paint never recolours driver identity and height textures remain calle
   customizeCar(car,{paint:'#ff0000',wheelColor:'#ff0000'});
   assert.equal(named(noya,'noya-velvet-body').material.color.getHexString(),'1c1c38');
   assert.equal(named(noya,'noya-cream-tail-tip').material.color.getHexString(),'f4eee2');
-  assert.equal(named(yuzu,'yuzu-knit-cloak').material.color.getHexString(),'e6b852');
+  assert.equal(named(yuzu,'yuzu-knit-dress').material.color.getHexString(),'f7d886');
   assert.equal(texture.wrapS,originalWrap);assert.equal(texture.colorSpace,originalSpace);
   assert.throws(()=>buildDriver(THREE,'unknown'),RangeError);
 });

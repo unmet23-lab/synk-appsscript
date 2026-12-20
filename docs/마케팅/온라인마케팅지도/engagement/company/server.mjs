@@ -3844,7 +3844,7 @@ export function createCompanyApp(options={}) {
     // 12-16 기능 중심 첫 화면: 1쪽은 상영 면 대신 같은 향수의 초안 예시(check-ondo-* 네 장)를 돌리고, 「시스루」는 3쪽 작품 칸의 세로 판(film-opalin-seethrough-v, 첫 프레임)으로 옮겼다.
     // 하늘 겉(?look=sky)은 1쪽 상영 면(film-opalin-seethrough)을 그대로 쓴다. 3쪽은 RIVET EP.01 세로 장면(film-rivet-ep01)이 두 데뷔 필름 장면을 대신하고, 만드는 사람 쪽 그림은
     // 「잠깐」 포스터(films 폴더)로 바뀌어 film-noctin-debut · film-rivet-debut · still-noctin은 이 목록에서만 뺐다(파일은 저장소에 남는다).
-    for(const name of ['film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','film-noctin-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
+    for(const name of ['film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','film-noctin-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05','cast-ip06'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     for(const name of ['reel-wide-poster','reel-tall-poster','shard','end','file-dodam-cover','file-dodam-hall','still-opalin',...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0')),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()+'-l')])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     // how-film-rivet(12-15): RIVET 데뷔 필름 첫 컷의 받은 판 — 장면 이미지가 움직인 4초, 소리 없음.
     for(const name of ['reel-wide','reel-tall','how-film-rivet'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
@@ -3873,8 +3873,8 @@ export function createCompanyApp(options={}) {
     // 11-03 모델 목소리를 뺐다(유호님 「둘 다 전부 빼기」): 목소리 mp3는 공개 목록에 두지 않는다(원본은 archive/casting-voice-20261103/).
     // 10-22 모델은 사진만: 영상 칸·기획 모음(production-library)·모델 참고 영상은 공개 목록에서 뺀다(파일은 저장소에 그대로). 모델마다 사진 넉 장.
     // 11-10 옷 · 머리 고르기: 머리 2 · 3 사진(hair-2 · hair-3)도 같은 폴더 · 같은 규칙(캐스팅북 빌드 바이트 복사)으로 둔다.
-    // 12-08 오리지널 캐릭터 5종(IP01~IP05)의 스튜디오 정본 그림(16:9) — 카탈로그 ORIGINAL_CHARACTERS의 image와 같은 주소다.
-    for(const name of ['mongle','solio','noya','yuzu','bito'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];
+    // 12-08 오리지널 캐릭터 6종(IP01~IP06)의 스튜디오 정본 그림(16:9) — 카탈로그 ORIGINAL_CHARACTERS의 image와 같은 주소다.
+    for(const name of ['mongle','solio','noya','yuzu','bito','moru'])files['/pulse-app/assets/casting/ip/'+name+'-studio-169.webp']=['public/pulse-app/assets/casting/ip/'+name+'-studio-169.webp','image/webp'];
     // 12-09 버추얼 아이돌 대표 2팀 순수 벡터 로고(RIVET R5 · NOCTIN N7).
     for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];
     for(const id of castingIds.map(value=>value.toLowerCase()))for(const shot of ['fullbody','look-1','look-2','context','hair-2','hair-3'])files['/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp']=['public/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp','image/webp'];

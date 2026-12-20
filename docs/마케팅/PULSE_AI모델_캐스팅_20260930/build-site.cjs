@@ -45,13 +45,14 @@ function pair(src, base) {
 // 공통 명조 서체(NotoSerifKR-300.woff2) 원본은 docs/디자인/synk.im_PULSE로스터개편_시안_20261208에 있다.
 const assetsDir = path.join(root, 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208');
 const serifFile = path.join(assetsDir, 'fonts/NotoSerifKR-300.woff2');
-// 02 오리지널 캐릭터 5종 정본 화보(12-08 확정, 1400×788): 원고(template.html)가 img/<id>-studio-169.webp로 부른다
+// 02 오리지널 캐릭터 6종 정본 화보(12-08 확정, 12-20 유주와 비토 새 모습, 모루 합류, 1400×788): 원고(template.html)가 img/<id>-studio-169.webp로 부른다
 const charDir = path.join(root, 'docs/캐릭터/오리지널5종_화보_20261208');
-const CHAR_FILES = ['mongle', 'solio', 'noya', 'yuzu', 'bito'].map((id) => `${id}-studio-169.webp`);
+const CHAR_FILES = ['mongle', 'solio', 'noya', 'yuzu', 'bito', 'moru'].map((id) => `${id}-studio-169.webp`);
 // 오리지널 캐릭터 스튜디오 모션 루프(카드에 올리면 돌고 라이트박스에서도 돈다).
 // 모델 벽 영상(wall/*.mp4)과 같은 자리(wall/char-*.mp4)를 먼저 보고, 없으면 로컬 보관함(모션/웹)에서 옮긴다.
 // 셋(wall · 보관함 · 기존 site/video) 중 어디에도 없으면 빈 MOTION 배지가 나가지 않게 빌드를 멈춘다.
-const CHAR_VIDEOS = ['mongle', 'solio', 'noya', 'yuzu', 'bito'].map((id) => `char-${id}.mp4`);
+// 유주와 비토의 12-08 영상은 옛 모습이고 모루는 영상이 없다. 새 모습 영상이 나오면 원고(data-video)와 app.js, i18n-en.json, 이 목록에 함께 더한다.
+const CHAR_VIDEOS = ['mongle', 'solio', 'noya'].map((id) => `char-${id}.mp4`);
 const charVideoArchiveDir = path.join(require('node:os').homedir(), 'Documents', 'SYNK-보관함', '캐릭터', '오리지널5종_정본_20261208', '모션', '웹');
 const EN_NAME = {
   F12: 'KARIN', F13: 'REA', F14: 'RUI', F15: 'BONNIE',
@@ -239,7 +240,7 @@ const rosterRank = new Map(rosterOrder.map((code, i) => [code, i]));
 data.models.sort((a, b) => rosterRank.get(a.code) - rosterRank.get(b.code));
 data.wallOrder = data.wallOrder.filter((c) => data.models.some((m) => m.code === c));
 if (data.models.length !== Object.keys(memberOf).length + Object.keys(soloOf).length) throw Error('화면 명단이 그룹 · 솔로 인원 수와 다르다');
-// 오리지널 캐릭터 5종: 한 장이라도 없으면 빈 칸으로 공개되지 않게 다 확인한 뒤에 옮긴다
+// 오리지널 캐릭터 6종: 한 장이라도 없으면 빈 칸으로 공개되지 않게 다 확인한 뒤에 옮긴다
 const charMissing = CHAR_FILES.filter((f) => !fs.existsSync(path.join(charDir, f)));
 if (charMissing.length) throw Error('오리지널 캐릭터 화보가 없다: ' + charMissing.join(', '));
 fs.mkdirSync(path.join(out, 'img'), { recursive: true });

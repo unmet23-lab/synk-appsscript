@@ -1,10 +1,7 @@
-Image to generate: one square 1:1 image, an edited copy of REFERENCE 1.
-REFERENCE 1 is a close crop of a photographed miniature felt town (warm golden evening light). Keep EVERYTHING in it exactly the same - same camera, framing, scale, lighting, colours, pavement, buildings, plants and the coral ghost Mongle in the middle, in exactly the same place and pose.
-Change ONLY the two friends beside Mongle:
-- the small dark-brown furry dragon creature on the LEFT (with green eyes and olive wings): replace it with the Noya toy shown in REFERENCE 2 - a slender midnight-indigo velvet cat spirit sitting upright on the same spot, its cream tail tip curled around its front paws, half-lidded amber cat eyes, about 1.4 times Mongle's height. Remove the old creature's wings and tail completely.
-- the navy round-helmet figure with yellow lens eyes on the RIGHT: replace it with the Yuzu toy shown in REFERENCE 3 - a small cone-shaped yuzu-yellow ribbed knit hooded fairy standing on the same spot, glowing honey crescent eyes inside the dark hood, about 1.2 times Mongle's height. Remove the old helmet figure, its pouch and its flower completely.
-Where the old figures were larger than the new ones, the pavement and the background show through as normal.
-Noya and Yuzu must sit in the scene's own light (warm golden evening light) with the same colour temperature, grain and soft contact shadows as Mongle - never pasted on.
+Image to generate: an edited copy of REFERENCE 1 with exactly the same aspect ratio and framing.
+Keep EVERYTHING in REFERENCE 1 exactly the same - same camera, framing, scale, lighting, colours, furniture, boards, lamps, background and every friend that is not mentioned below, in exactly the same place and pose. The blank board stays blank.
+Change ONLY this:
+- the yellow knitted hooded cone figure with the dark hollow face and glowing eyes standing on the pavement on the RIGHT of the coral ghost Mongle: remove it completely and replace it with the Yuzu toy shown in REFERENCE 2, about the same height as the old figure including its stem and leaf, two brown embroidered upward-curving smiling arcs. The light of the scene is warm golden evening light.
+The new toys sit in the scene's own light with the same colour temperature, the same grain and real soft contact shadows - never pasted on. Where an old figure was larger than the new one, the background behind it shows through as normal. Absolutely no letters, numbers, words, logos or symbols anywhere in the image.
 
 {{MASCOTS}}
-REFERENCE 2 is the real Noya toy and REFERENCE 3 the real Yuzu toy - copy their bodies, colours and materials exactly.

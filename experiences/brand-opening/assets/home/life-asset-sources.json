@@ -23,13 +23,13 @@
   },
   {
     "id": "yuzu",
-    "source": "experiences\\story-classroom\\assets\\yuzu-body.webp",
+    "source": "docs\\캐릭터\\오리지널5종_화보_20261208\\누끼\\yuzu-cutout.webp",
     "output": "experiences\\brand-opening\\assets\\home\\friend-yuzu.webp",
-    "sourceSha256": "f51fbd2d357e6ba34d30b0dca922bc9c55d915870b74bee9d57e85cdddb1b1d1",
-    "sha256": "5b77359f48f93d0a6ae547dee557d1334382bb55da29783b654b9046be36cab5",
+    "sourceSha256": "b5d102729723cfc4c3047230a6f45c32bc4f06f13ae6557cd797af9fac3f4852",
+    "sha256": "ebb4294af6b601f64ffcb4601ca9e74ba9a8834c576bafbe9a1dd0a5c087c10b",
     "width": 512,
     "height": 512,
-    "bytes": 43320,
+    "bytes": 49924,
     "treatment": "GPT image sprite baked from the five-original canon, background removed, content-bounds crop plus downsample; no recolor or face edit"
   }
 ]

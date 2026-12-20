@@ -1,9 +1,9 @@
 Image to generate: a square image made of exactly FOUR equal square photos in a precise 2 x 2 grid, separated by thin straight pure-white gutter lines about 12 pixels wide. No outer border, no text.
 Each photo is a friendly ID-card portrait of one plush friend: head and upper body centred, the eyes in the middle of the frame (at about 45 percent of the height), the head filling about 70 percent of the frame width so it still reads as a small circle avatar. Plain backdrop of soft warm-grey felt with a gentle light falloff, soft even studio light from the front-left, a tiny soft shadow.
 1. top-left: Noya with its relaxed default face - big amber glass cat eyes with vertical pupils, half-lidded, head tilted slightly.
-2. top-right: Yuzu with its warm default face - two glowing honey crescent eyes curved upward inside the dark hood.
+2. top-right: Yuzu with its warm default face - two brown embroidered upward-curving smiling arcs on its cream knitted face, the green stem and leaf fully visible inside the photo.
 3. bottom-left: Noya with a contented slow blink - both velvet eyelids closed into gentle upward arcs.
-4. bottom-right: Yuzu with brighter honey crescent eyes and a warm glow spreading inside the hood.
+4. bottom-right: Yuzu with both eyes squeezed shut in joy, two brown embroidered chevrons like > and <.
 It is a real photograph of a handmade miniature set (felt, wool, velvet, knit, wood, paper), shot with a 50mm lens look, natural soft light, shallow depth of field, gentle film grain. Warm, calm, slightly muted colours. Absolutely no letters, numbers, words, logos or symbols anywhere in the image (signs, books, tags and labels are blank).
 
 {{MASCOTS}}

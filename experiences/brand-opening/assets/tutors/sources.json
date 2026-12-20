@@ -120,9 +120,9 @@
     },
     {
       "file": "yuzu-기본.webp",
-      "source": "experiences/story-classroom/assets/yuzu-body.webp",
-      "sourceSha256": "f51fbd2d357e6ba34d30b0dca922bc9c55d915870b74bee9d57e85cdddb1b1d1",
-      "sha256": "6425bb4f5115fd38c3d9d2f9bf7bc4b89bb8fa38f4f41f04a182340efea61abf"
+      "source": "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
+      "sourceSha256": "b5d102729723cfc4c3047230a6f45c32bc4f06f13ae6557cd797af9fac3f4852",
+      "sha256": "163d69ca1e85e24273eaa11038cf67f7cca5c66acceca9315497918313359032"
     },
     {
       "file": "yuzu-hello.mp3",

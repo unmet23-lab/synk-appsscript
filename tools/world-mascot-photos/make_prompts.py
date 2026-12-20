@@ -5,7 +5,7 @@ import json, os
 ROOT = os.path.dirname(os.path.abspath(__file__))
 NAMES = {'noya': 'Noya', 'yuzu': 'Yuzu'}
 POS = ['top-left', 'top-middle', 'top-right', 'bottom-left', 'bottom-middle', 'bottom-right']
-# 표정표(ref/표정표_<id>.jpg)는 정본 표정컷 01~06을 3×2로 놓았다: 1 기본 2 기쁨 3 놀람 4 졸림 5 새침/밤11시 6 민망/수줍음
+# 표정표(ref/표정표_<id>.jpg) 칸: 노야 1 기본 2 기쁨 3 놀람 4 졸림 5 새침 6 민망 · 유주(12-20 유자 모양) 1 평온 2 신남 3 놀람 4 졸림 5 지시 6 정색
 FACES = {
     'noya': [
         ('기본', 'relaxed default - big amber glass cat eyes with vertical black pupils, half-lidded in a calm, knowing look (chart cell 1)'),
@@ -16,12 +16,12 @@ FACES = {
         ('민망', 'caught off guard - big round amber eyes looking away to the side, the eyelids lifted in a slightly worried way (chart cell 6)'),
     ],
     'yuzu': [
-        ('기본', 'warm default - two glowing honey-gold crescent eyes curved upward like little smiling arcs inside the dark hood (chart cell 1)'),
-        ('잔잔감음', 'resting - the honey crescents dimmed and curved downward like softly closed eyes (chart cell 4)'),
-        ('놀람', 'surprised - two clearly vertical oval glowing honey eyes, brighter than usual (chart cell 3)'),
-        ('기쁨', 'very happy - the upward crescents brighter and a little wider, with a warm honey glow spreading through the whole inside of the hood (chart cell 2)'),
-        ('집중', 'calm focus - two short, straight, perfectly level glowing honey lines, steady and attentive'),
-        ('민망', 'a little shy - two small oval honey eyes glancing to the left side, slightly dimmer (chart cell 6)'),
+        ('기본', 'warm default - two brown embroidered upward-curving smiling arcs (chart cell 1)'),
+        ('잔잔감음', 'resting - two brown embroidered arcs that sag DOWNWARD like a small letter U, softly closed eyes (the eyes of chart cell 4, but the head stays upright)'),
+        ('놀람', 'surprised - two solid round brown embroidered dots, wide open (chart cell 3)'),
+        ('기쁨', 'very happy - both eyes squeezed shut in joy as two brown embroidered chevrons pointing at each other, exactly like the two signs > and < (chart cell 2)'),
+        ('집중', 'calm focus - two short, straight, perfectly level brown embroidered lines, steady and attentive (chart cell 6)'),
+        ('민망', 'a little shy - two small solid brown dots, both moved clearly to the LEFT inside the cream face, so the eyes look away to the left side'),
     ],
 }
 BOOST = ' Make every frame\'s eyes clearly different from frame 1 so the expression change is obvious even at small size.'
@@ -31,8 +31,8 @@ HEAD = '''Image to generate: a stop-motion contact sheet. Landscape 3:2 image ma
 All six frames are the SAME locked-off camera shot of the SAME miniature set, like six consecutive frames of a stop-motion film where the animator only swaps {N}'s eye pieces. The set, the camera position, the lighting, the props and {N}'s body position, size, pose and shadow must be identical in all six frames. Only the eyes change.
 '''
 FRAMING = {
-    'stage': 'Framing inside each frame: {N} is centred slightly left, sitting or standing on the surface with its lowest point at about 88 percent of the frame height and the top of its head (or hood tip) at about 42 percent of the frame height. The upper 38 percent of each frame is calm, empty background (a speech bubble will be placed there later). Nothing is cropped.',
-    'close': 'Framing inside each frame: a friendly close-up portrait. {N}\'s eyes are centred horizontally and sit at about 45 percent of the frame height, and the head and upper body fill about 70 percent of the frame width, so the face still reads clearly when the frame is shown as a small circle. The bottom of the frame cuts through the body; the top of the head (ears or hood tip) is fully visible with a little space above it.',
+    'stage': 'Framing inside each frame: {N} is centred slightly left, sitting or standing on the surface with its lowest point at about 88 percent of the frame height and the top of its head (or the tip of its leaf) at about 42 percent of the frame height. The upper 38 percent of each frame is calm, empty background (a speech bubble will be placed there later). Nothing is cropped.',
+    'close': 'Framing inside each frame: a friendly close-up portrait. {N}\'s eyes are centred horizontally and sit at about 45 percent of the frame height, and the head and upper body fill about 70 percent of the frame width, so the face still reads clearly when the frame is shown as a small circle. The bottom of the frame cuts through the body; the top of the head (ears, or stem and leaf) is fully visible with a little space above it.',
 }
 PEACH = ('a seamless peach-coloured paper photography backdrop - a soft, warm, slightly dusty peach (close to #F8C6B3) - that curves smoothly '
          'from the back down onto the floor with no visible seam, corner or horizon line, like a small tabletop photo studio. The paper has a very fine '
@@ -42,17 +42,17 @@ PEACH_LIGHT = ('Lighting: one large soft key light from the upper left like a bi
                'the peach paper. Eye-level camera, 50mm lens look, shallow depth of field.')
 ONB = {
     'noya': f'Noya (see MASCOTS) sits elegantly upright on {PEACH}. Beside it stands a tiny white espresso cup on a saucer. Noya sits tall and calm like a cool director, its cream tail tip curled neatly around its front paws, its head tilted slightly, facing the camera. {PEACH_LIGHT}',
-    'yuzu': f'Yuzu (see MASCOTS) stands on {PEACH}. Beside it stands a small round cream ceramic teacup with a thin curl of steam. Yuzu stands calm and cosy, its two closed knit sleeves resting together in front of its cloak, its hood tilted a tiny bit, facing the camera. {PEACH_LIGHT}',
+    'yuzu': f'Yuzu (see MASCOTS) stands on {PEACH}. Beside it stands a small round cream ceramic teacup with a thin curl of steam. Yuzu stands calm and cosy, its two tiny mitten arms resting together on its tummy, its head tilted a tiny bit, the green leaf leaning softly, facing the camera. {PEACH_LIGHT}',
 }
 LIGHT_ROOM = 'warm late-afternoon light from a window on the left, cosy and soft, gentle bounce light, shallow depth of field so the background melts into soft bokeh'
 CLOSE = {
     'home': {
         'noya': f'Noya sits upright on a mustard-yellow felt floor cushion in the living room of a small handmade felt house, its cream tail tip curled around its front paws. Behind it, out of focus: a wooden shelf with a sage-green potted plant and the warm glow of a window. {LIGHT_ROOM}.',
-        'yuzu': f'Yuzu sits snugly on a mustard-yellow felt floor cushion in the living room of a small handmade felt house, its knit cloak spread softly on the cushion. Behind it, out of focus: a wooden shelf with a sage-green potted plant and the warm glow of a window. {LIGHT_ROOM}.',
+        'yuzu': f'Yuzu sits snugly on a mustard-yellow felt floor cushion in the living room of a small handmade felt house, its small bell-shaped body resting on the cushion, its green stem and leaf fully visible. Behind it, out of focus: a wooden shelf with a sage-green potted plant and the warm glow of a window. {LIGHT_ROOM}.',
     },
     'life': {
         'noya': 'Noya sits at a small wooden study desk by a big window, one front paw resting on an open felt notebook with dotted lines, a short yellow pencil next to it and a tiny espresso cup at the edge of the desk. Through the window, softly out of focus, a cheerful Seoul street made of felt: a corner shop with a striped awning, a green bus stop sign shape without letters. Bright clear midday daylight from the window on the right, soft and even.',
-        'yuzu': 'Yuzu sits at a small wooden study desk by a big window, one closed knit sleeve resting on an open felt notebook with dotted lines, a short yellow pencil beside it and a small cream teacup at the edge of the desk. Through the window, softly out of focus, a cheerful Seoul street made of felt: a corner shop with a striped awning, a green bus stop sign shape without letters. Bright clear midday daylight from the window on the right, soft and even.',
+        'yuzu': 'Yuzu sits at a small wooden study desk by a big window, one tiny rounded mitten arm resting on an open felt notebook with dotted lines, a short yellow pencil beside it and a small cream teacup at the edge of the desk. Through the window, softly out of focus, a cheerful Seoul street made of felt: a corner shop with a striped awning, a green bus stop sign shape without letters. Bright clear midday daylight from the window on the right, soft and even.',
     },
 }
 GAME = {
@@ -61,7 +61,7 @@ GAME = {
     'hangul': 'sits at a low wooden writing desk with a sheet of cream hanji paper, a small brush resting on a black felt ink stone, and a few blank paper cards; behind it, out of focus, a hanok sliding door with cream paper panels glowing in soft daylight. Calm, soft, even daylight from the left.',
     'first': 'sits at a small round table covered with a cream felt cloth; in front of it lie three blank paper sentence cards in a row and a small gift box wrapped in coral felt with a cream ribbon (the prize). Behind it, out of focus, a bright playroom with a wooden shelf and a soft green plant. Bright, cheerful, soft morning light from the right.',
 }
-EXTRA = {'noya': ' Its cream tail tip curls around its side.', 'yuzu': ' Its ribbed knit cloak falls softly to the ground.'}
+EXTRA = {'noya': ' Its cream tail tip curls around its side.', 'yuzu': ' Its green knitted stem and leaf stand up from the top of its head and are fully visible inside the frame.'}
 SCENES = {('onb', t): ('stage', ONB[t]) for t in NAMES}
 for sit, per in CLOSE.items():
     for t, scene in per.items():

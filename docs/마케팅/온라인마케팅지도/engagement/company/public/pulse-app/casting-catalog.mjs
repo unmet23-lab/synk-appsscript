@@ -154,7 +154,7 @@ export const BASE_OUTFIT = k('기본 옷');
 const LOOK_1_FROM_BASE = new Set(['M13']);
 export function modelLooks(id) {
   const model = CASTING_MODELS.find(item => item.id === id);
-  if (!model) return null; // IP01..IP05 (ORIGINAL_CHARACTERS) have no outfits or hair — callers get null.
+  if (!model) return null; // IP01..IP06 (ORIGINAL_CHARACTERS) have no outfits or hair — callers get null.
   const file = model.id.toLowerCase(), [full, look1, look2] = model.photos;
   return {
     outfits: [
@@ -174,7 +174,7 @@ export function outfitChoices(id, picked = '') {
   return BASE_IS_LOOK_1.includes(id) ? outfits.filter(item => item.id !== twin) : outfits;
 }
 
-// 2026-12-08 three-axis roster: the customer screens show only the virtual idols and the five original characters.
+// 2026-12-08 three-axis roster: the customer screens show only the virtual idols and the original characters (six since 2026-12-20, when MORU joined).
 // M03 유호 (the founder-based model) stays in CASTING_MODELS for the casting book and rooms but is not in ACTIVE_ROSTER_MODELS.
 // Keep prior model identifiers available for saved selections. New selections follow the current casting book.
 // Original characters are studio key visuals (16:9) copied to assets/casting/ip/; they carry no outfits, hair or casting-book film.
@@ -188,8 +188,9 @@ export const ORIGINAL_CHARACTERS = Object.freeze([
   character('IP01', '몽글', 'MONGLE', 'mongle', k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드')), // i18n-skip
   character('IP02', '솔리오', 'SOLIO', 'solio', k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드')), // i18n-skip
   character('IP03', '노야', 'NOYA', 'noya', k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드')), // i18n-skip
-  character('IP04', '유주', 'YUZU', 'yuzu', k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드')), // i18n-skip
-  character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
+  character('IP04', '유주', 'YUZU', 'yuzu', k('포근한 연한 레몬빛 니트 요정, 웰니스와 감성 리빙 무드')), // i18n-skip
+  character('IP05', '비토', 'BITO', 'bito', k('하늘색 패딩 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
+  character('IP06', '모루', 'MORU', 'moru', k('순한 흰 털북숭이 정령, 든든한 배송과 포근한 겨울 무드')), // i18n-skip
 ]);
 export const IDOL_TEAMS = Object.freeze([
   { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/Slki-jECk4I', members: ['F12', 'F13', 'F14', 'F08'] }, // i18n-skip

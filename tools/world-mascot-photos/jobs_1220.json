@@ -1,0 +1,164 @@
+[
+ {
+  "name": "profile_yuzu",
+  "prompt": "p_profile_yuzu.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "racing_chip_yuzu",
+  "prompt": "p_racing_chip_yuzu.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "cut_yuzu",
+  "prompt": "p_cut_yuzu.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "studio_yuzu",
+  "prompt": "p_studio_yuzu.txt",
+  "refs": [
+   "ref/방_mongle.jpg",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "studio_bito",
+  "prompt": "p_studio_bito.txt",
+  "refs": [
+   "ref/방_mongle.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "studio_moru",
+  "prompt": "p_studio_moru.txt",
+  "refs": [
+   "ref/방_mongle.jpg",
+   "ref/본체_moru.jpg",
+   "ref/화보_moru.jpg"
+  ]
+ },
+ {
+  "name": "f_yuzu",
+  "prompt": "p_f_yuzu.txt",
+  "refs": [
+   "ref/몽글앱_f-yuzu.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "f_bito",
+  "prompt": "p_f_bito.txt",
+  "refs": [
+   "ref/몽글앱_f-bito.png",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "friends32",
+  "prompt": "p_friends32.txt",
+  "refs": [
+   "ref/몽글앱_c-friends32.png",
+   "ref/본체_yuzu.jpg",
+   "ref/본체_bito.jpg"
+  ]
+ },
+ {
+  "name": "friends35",
+  "prompt": "p_friends35.txt",
+  "refs": [
+   "ref/몽글앱_c-friends35.png",
+   "ref/본체_yuzu.jpg",
+   "ref/본체_bito.jpg"
+  ]
+ },
+ {
+  "name": "friends42",
+  "prompt": "p_friends42.txt",
+  "refs": [
+   "ref/몽글앱_c-friends42.png",
+   "ref/본체_yuzu.jpg",
+   "ref/본체_bito.jpg"
+  ]
+ },
+ {
+  "name": "namesign7",
+  "prompt": "p_namesign7.txt",
+  "refs": [
+   "ref/몽글앱_w-namesign7.png",
+   "ref/본체_yuzu.jpg",
+   "ref/본체_bito.jpg"
+  ]
+ },
+ {
+  "name": "f_both",
+  "prompt": "p_f_both.txt",
+  "refs": [
+   "ref/몽글앱_f-both.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "town_land",
+  "prompt": "p_town_land.txt",
+  "refs": [
+   "town/town_land_in.png",
+   "ref/본체_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "town_land-evening",
+  "prompt": "p_town_land-evening.txt",
+  "refs": [
+   "town/town_land-evening_in.png",
+   "ref/본체_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "town_land-night",
+  "prompt": "p_town_land-night.txt",
+  "refs": [
+   "town/town_land-night_in.png",
+   "ref/본체_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "town_port",
+  "prompt": "p_town_port.txt",
+  "refs": [
+   "town/town_port_in.png",
+   "ref/본체_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "town_port-evening",
+  "prompt": "p_town_port-evening.txt",
+  "refs": [
+   "town/town_port-evening_in.png",
+   "ref/본체_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "town_port-night",
+  "prompt": "p_town_port-night.txt",
+  "refs": [
+   "town/town_port-night_in.png",
+   "ref/본체_yuzu.jpg"
+  ]
+ }
+]

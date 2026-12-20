@@ -29,7 +29,7 @@ export function normalizeDemoCasting(value){
 }
 export function castingFromForm(form){return Object.fromEntries(CASTING_KEYS.map(key=>{const fields=Array.from(form.elements).filter(field=>field.name==='cast_'+key);const field=fields.find(field=>field.type!=='radio'||field.checked);return [key,field?.value||''];}));}
 export function takeCastingValues(values){const selection=Object.fromEntries(CASTING_KEYS.map(key=>[key,values['cast_'+key]||'']));for(const key of CASTING_KEYS)delete values['cast_'+key];return selection;}
-// 오리지널 캐릭터(IP01~IP05, 12-08)도 읽는다 — 헤어 · 옷 사진이 없어 modelLooks가 null이고, 그때는 공통 값으로 보인다.
+// 오리지널 캐릭터(IP01~IP06)도 읽는다 — 헤어 · 옷 사진이 없어 modelLooks가 null이고, 그때는 공통 값으로 보인다.
 const modelOf=selection=>ALL_CASTING_MODELS.find(m=>m.id===selection?.modelId);
 export function castingSummary(selection={}){
   const model=modelOf(selection),rows=[['모델',model?`${model.name} · ${model.id}`:'미정'],...Object.entries(CASTING_OPTIONS).map(([key,option])=>[option.label,(key==='hair'&&model&&MODEL_HAIR[selection.hair]!==undefined&&model.hairLabels?.[MODEL_HAIR[selection.hair]])||(key==='outfit'&&model&&modelLooks(model.id)?.outfits.find(item=>item.id===selection.outfit)?.label)||option.values[selection[key]]||'미정'])];

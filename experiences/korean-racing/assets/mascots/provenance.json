@@ -6,15 +6,15 @@
       "pose": "기본",
       "board": "racing_chip_yuzu (1254×1254)",
       "crop": [
-        0.07,
-        0.1,
-        0.93,
-        0.96
+        0.05,
+        0.03,
+        0.95,
+        0.93
       ],
       "displaySize": 256,
       "path": "assets/mascots/yuzu-base.webp",
-      "bytes": 11760,
-      "sha256": "84079a5c6afd2f05154b2c125bc27b92023a240dedfa14f8948a7c7367f4629c"
+      "bytes": 9144,
+      "sha256": "832f8c249cb7faab9d583e43525f7692b5c11d54baaa4e00a295f57da5f734a8"
     },
     {
       "name": "노야",

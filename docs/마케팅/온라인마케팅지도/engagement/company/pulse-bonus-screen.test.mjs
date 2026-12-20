@@ -170,7 +170,7 @@ test('담당자 할 일 「보너스 꾸러미 채우기」: 꾸러미가 있는
 
 test('셸 · 파일 목록: 꾸러미 칸 표가 손님 앱 셸과 정적 허용 목록에 있고, 화면은 그 표를 함께 쓴다',()=>{
   const sw=read('./public/pulse-app/sw.js');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v108-bonus-pack-20261218';/);assert.match(sw,/FILES\.push\(BASE\+'bonus-plan\.mjs'\);/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';/);assert.match(sw,/FILES\.push\(BASE\+'bonus-plan\.mjs'\);/);
   assert.match(read('./server.mjs'),/'entry-code\.mjs','bonus-plan\.mjs','staff-admin-view\.mjs'/);
   assert.match(read('./public/pulse-app/views.mjs'),/import \{BONUS_PRACTICE_URL\} from '\.\/bonus-plan\.mjs';/);
   const app=read('./public/pulse-app/app.mjs');

@@ -29,7 +29,7 @@ const FAKE_REAL = Object.freeze({ nameKo: '가상대표', nameEn: 'DEMO', source
 /**
  * 고정 가상 원장. 이름·그룹·분류는 로스터 동기화를 위해 실원장에서 옮기되, 실존 인물 동의 내용은 가상 값으로 바꾸고
  * 감사·라이선스 상태는 실원장과 상관없이 고정한다(실원장이 바뀌어도 이 시험의 기대값은 그대로다).
- *   활동 19개: 비실존 18개는 얼굴·목소리 pending, M03은 본인 동의로 not_applicable. 활동 LoRA는 상용 라이선스 + 근거 문서.
+ *   활동 19개(12-20 모루가 와서 20개): 실존이 아닌 항목은 얼굴·목소리 pending, M03은 본인 동의로 not_applicable. 활동 LoRA는 상용 라이선스 + 근거 문서.
  */
 function makeFixture() {
   const led = structuredClone(LEDGER);
@@ -222,7 +222,7 @@ test('실원장: 실제 catalog.json·roster-v2.json과 동기화 통과', () =>
   assert.equal(r.ok, true, JSON.stringify(r.errors));
 });
 
-test('실원장: 등재 구성(아이돌 8·솔로 2·광고 1·퇴역 6·캐릭터 5·마스코트 2)', () => {
+test('실원장: 등재 구성(아이돌 8·솔로 2·광고 1·퇴역 6·캐릭터 6·마스코트 2)', () => {
   const by = (pred) => LEDGER.entries.filter(pred).map((e) => e.id).sort();
   assert.deepEqual(by((e) => e.group === 'RIVET' && e.status === 'active'), ['F08', 'F12', 'F13', 'F14']);
   assert.deepEqual(by((e) => e.group === 'NOCTIN' && e.status === 'active'), ['M11', 'M12', 'M13', 'M14']);
@@ -234,7 +234,7 @@ test('실원장: 등재 구성(아이돌 8·솔로 2·광고 1·퇴역 6·캐릭
   assert.match(retired.retiredReason, /2026-12-15 RIVET/);
   assert.equal(retired.voiceRights.commercialAllowed, false);
   assert.equal(retired.loraRights.commercialAllowed, false);
-  assert.deepEqual(by((e) => e.category === 'original_character'), ['CHAR-BITO', 'CHAR-MONGLE', 'CHAR-NOYA', 'CHAR-SOLIO', 'CHAR-YUZU']);
+  assert.deepEqual(by((e) => e.category === 'original_character'), ['CHAR-BITO', 'CHAR-MONGLE', 'CHAR-MORU', 'CHAR-NOYA', 'CHAR-SOLIO', 'CHAR-YUZU']);
   assert.deepEqual(by((e) => e.category === 'learning_mascot'), ['MASCOT-KKAMONG', 'MASCOT-MARINE']);
   // GA7: 까몽 · 마린 원장은 각자 자기 정본 파일을 가리킨다.
   assert.ok(get(LEDGER, 'MASCOT-KKAMONG').sourceRefs.includes('docs/캐릭터/정본_4K/까몽_본체.png'));
@@ -246,7 +246,7 @@ test('실원장: 등재 구성(아이돌 8·솔로 2·광고 1·퇴역 6·캐릭
     assert.ok(refs.includes('tools/lib/마스코트자산.js'));
     for (const r of refs) assert.ok(fs.existsSync(path.join(ROOT, r.split('#')[0])), r);
   }
-  assert.equal(LEDGER.entries.length, 24);
+  assert.equal(LEDGER.entries.length, 25);
 });
 
 test('실원장: 이름은 roster-v2와 100% 같고, 실존 인물은 M03 하나뿐이다', () => {
@@ -454,7 +454,7 @@ test('CLI: 고정 가상 원장은 고정 --기준일로 일반 0 · 엄격 2', 
 test('CLI: 요약·모델조회', () => {
   const s = cli(['요약', '--json']);
   assert.equal(s.status, 0);
-  assert.equal(JSON.parse(s.stdout).total, 24);
+  assert.equal(JSON.parse(s.stdout).total, 25);
   const m = cli(['모델조회', 'M03', '--json']);
   assert.equal(m.status, 0);
   assert.equal(JSON.parse(m.stdout).originType, 'real_person_with_consent');

@@ -198,11 +198,10 @@ body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{backgr
 .concept .k span{margin-left:8px;font:500 12.5px/1 var(--sans);letter-spacing:0}
 .concept p:last-child{margin-top:10px;font-size:15px;line-height:1.68;color:var(--ink-2)}
 
-/* 캐릭터: 오리지널 5종. 6칸 격자에 대표 둘(몽글, 솔리오)은 윗줄 3칸씩, 새 셋은 아랫줄 2칸씩.
+/* 캐릭터: 오리지널 6종(12-20 모루 합류). 6칸 격자에 2칸씩, 셋이 한 줄로 두 줄을 이룬다.
    같은 줄의 칸은 높이가 같고 설명 아래 문의 단추가 바닥 선에 나란히 선다. */
 .char-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(32px,3.6vw,48px) clamp(20px,2.4vw,32px)}
 .char-fig{display:flex;flex-direction:column;min-width:0;grid-column:span 2}
-.char-fig[data-char="mongle"],.char-fig[data-char="solio"]{grid-column:span 3}
 .char-shot{position:relative;overflow:hidden;display:block;width:100%;cursor:zoom-in}
 .char-shot img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:55% 45%;background:var(--surface)}
 .char-shot:focus-visible{outline-offset:4px}

@@ -113,7 +113,7 @@ const choiceText=a=>a.modelChoice==='ask'?{name:t('추천해 주세요'),line:t(
 const choiceShot=a=>a.modelChoice==='custom'&&personaPhoto(a)?.src||a.modelChoice==='persona'&&a.personaPick?.image||kindOf(a)?.shot||FIRST_SHOT.shot;
 // 출연진 무대(12-08 3축 개편): 탭 셋(버추얼 아이돌 · 오리지널 캐릭터 · 브랜드 맞춤 제작). 대표 기반 모델 M03과 퇴역한 여섯 명은 어디에도 서지 않는다.
 // 아이돌 탭은 큰 칸 + 대표 팀(RIVET · NOCTIN)과 그 바로 아래 펼친 전속 솔로 모델 두 명(노아 · 시우, 12-15 2팀 + 솔로 2인 체제 — 접는 칸 없음).
-// 캐릭터 탭은 큰 칸 + 다섯 칸, 맞춤 제작 탭은 브랜드 맞춤 전속 제작 안내다. ui: {tab} — 화면에만 있는 값(서버로 보내지 않는다).
+// 캐릭터 탭은 큰 칸 + 여섯 칸, 맞춤 제작 탭은 브랜드 맞춤 전속 제작 안내다. ui: {tab} — 화면에만 있는 값(서버로 보내지 않는다).
 const CAST_TABS=Object.freeze([{id:'idol',label:k('아이돌과 솔로 모델')},{id:'character',label:k('오리지널 캐릭터')},{id:'custom',label:k('브랜드 맞춤 제작')}]);
 const ACTIVE_MODEL_IDS=new Set(ACTIVE_ROSTER_MODELS.map(item=>item.id));
 export const cleanSelectableModels=models=>Array.isArray(models)?models.filter(id=>ACTIVE_MODEL_IDS.has(id)):[];
@@ -125,8 +125,8 @@ const CUSTOM_KINDS_VIRTUAL=Object.freeze([k('브랜드 전용 AI 모델'),k('가
 const CUSTOM_KINDS_REAL=Object.freeze([k('브랜드 전용 AI 모델'),k('가게 마스코트'),k('대표나 직원 디지털 모델')]);
 const CUSTOM_DESC_VIRTUAL=k('브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 드려요. 승인 후 내 광고 방에 저장되어 시리즈로 계속 쓸 수 있어요.');
 const CUSTOM_DESC_REAL=k('브랜드 전용 AI 모델, 가게 마스코트, 대표나 직원 디지털 모델을 새로 제작해 드려요. 승인 후 내 광고 방에 저장되어 시리즈로 계속 쓸 수 있어요.');
-const MODEL_LEAD_CUSTOM=k('버추얼 아이돌 2팀, 전속 솔로 모델 2인, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 제작 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
-const MODEL_LEAD_ROSTER=k('버추얼 아이돌 2팀, 전속 솔로 모델 2인, 오리지널 캐릭터 5종 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
+const MODEL_LEAD_CUSTOM=k('버추얼 아이돌 2팀, 전속 솔로 모델 2인, 오리지널 캐릭터 6종, 브랜드 맞춤 전속 제작 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
+const MODEL_LEAD_ROSTER=k('버추얼 아이돌 2팀, 전속 솔로 모델 2인, 오리지널 캐릭터 6종 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
 const fitOf=(a,item)=>!!MODEL_LINES[item.id]?.fits.includes(a.kind);
 // 솔로 모델(사람)은 아이돌 탭에 선다 — 캐릭터만 캐릭터 탭이다.
 export const castTabOf=(a,ctx={})=>a.modelChoice==='custom'&&ctx?.flags?.request!==false?'custom':isOriginalCharacter(a.models[0])?'character':'idol';
@@ -149,7 +149,7 @@ const idolBoard=a=>{
 };
 const charBoard=a=>{
   const lead=leadOf(a,'character');
-  return `<div class="sx-casting is-roster is-chars" id="cast-panel" role="tabpanel" aria-labelledby="cast-tab-character">${castLead(a,lead,'character')}<div class="sx-cast-list"><p class="sx-cast-group sx-small">${esc(t('오리지널 캐릭터 5종'))}</p><div class="sx-cast-row is-chars">${ORIGINAL_CHARACTERS.map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div></div>`;
+  return `<div class="sx-casting is-roster is-chars" id="cast-panel" role="tabpanel" aria-labelledby="cast-tab-character">${castLead(a,lead,'character')}<div class="sx-cast-list"><p class="sx-cast-group sx-small">${esc(t('오리지널 캐릭터 6종'))}</p><div class="sx-cast-row is-chars">${ORIGINAL_CHARACTERS.map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div></div>`;
 };
 // 맞춤 제작 탭: 스위치 personaRequest가 켜졌을 때만 탭이 보이고, real 스위치에 따라 실제 인물 문구를 가린다.
 const customBoard=(a,ctx={})=>{

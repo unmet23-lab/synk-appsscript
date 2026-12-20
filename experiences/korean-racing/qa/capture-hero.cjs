@@ -14,7 +14,7 @@ const POSES = TRY ? [
   { name: 'b', s: 1100, offset: 1.7, side: -6.0, back: -8.5, height: 1.6, look: 1.5, fov: 33, rivalsAt: [-20, -38] },
   { name: 'c', s: 1080, offset: 1.4, side: -5.0, back: -7.4, height: 1.35, look: 1.25, fov: 35, rivalsAt: [-18, -36] },
   { name: 'd', s: 1120, offset: 1.7, side: -5.8, back: -8.2, height: 1.7, look: 1.2, fov: 34, rivalsAt: [-22, -40] },
-] : [JSON.parse(process.env.HERO_POSE || '{"name":"final","s":1120,"offset":1.7,"side":-5.8,"back":-8.2,"height":1.7,"look":1.2,"fov":34,"rivalsAt":[-22,-40]}')];
+] : [JSON.parse(process.env.HERO_POSE || '{"name":"final","s":1120,"offset":1.7,"side":-5.8,"back":-8.2,"height":2.0,"look":1.2,"fov":33,"rivalsAt":[-22,-40]}')];
 
 (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });

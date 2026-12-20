@@ -12,7 +12,7 @@ TUTORS = ['mongle', 'noya', 'yuzu']
 RETIRED = {'kkamong', 'marin', 'marine'}
 PLACES = {'onb': 512, 'home': 288, 'life': 288, 'runner': 288, 'rhythm': 288, 'hangul': 288, 'first': 288}
 # 계정 사진은 작은 동그라미라 얼굴 쪽으로 잘라 쓴다(칸 비율 x0,y0,x1,y1).
-PROFILE = [('mongle', 'mongle-기본', None), ('noya', 'noya', (.06, .0, .96, .90)), ('yuzu', 'yuzu', (.10, .02, .92, .84)), ('default', 'mongle-기본', None)]
+PROFILE = [('mongle', 'mongle-기본', None), ('noya', 'noya', (.06, .0, .96, .90)), ('yuzu', 'yuzu', None), ('default', 'mongle-기본', None)]
 log = {'missing': [], 'kept': [], 'removed': []}
 # 이번에 굽지 않은 칸은 지금 앱의 판을 그대로 둔다(11-04 — 두 친구만 다시 구웠을 때 몽글 판을 지우지 않게).
 OLD = {}

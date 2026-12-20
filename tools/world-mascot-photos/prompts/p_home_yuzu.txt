@@ -2,16 +2,16 @@ Image to generate: a stop-motion contact sheet. Landscape 3:2 image made of exac
 
 All six frames are the SAME locked-off camera shot of the SAME miniature set, like six consecutive frames of a stop-motion film where the animator only swaps Yuzu's eye pieces. The set, the camera position, the lighting, the props and Yuzu's body position, size, pose and shadow must be identical in all six frames. Only the eyes change.
 
-The shot (same in every frame): Yuzu sits snugly on a mustard-yellow felt floor cushion in the living room of a small handmade felt house, its knit cloak spread softly on the cushion. Behind it, out of focus: a wooden shelf with a sage-green potted plant and the warm glow of a window. warm late-afternoon light from a window on the left, cosy and soft, gentle bounce light, shallow depth of field so the background melts into soft bokeh.
-Framing inside each frame: a friendly close-up portrait. Yuzu's eyes are centred horizontally and sit at about 45 percent of the frame height, and the head and upper body fill about 70 percent of the frame width, so the face still reads clearly when the frame is shown as a small circle. The bottom of the frame cuts through the body; the top of the head (ears or hood tip) is fully visible with a little space above it.
+The shot (same in every frame): Yuzu sits snugly on a mustard-yellow felt floor cushion in the living room of a small handmade felt house, its small bell-shaped body resting on the cushion, its green stem and leaf fully visible. Behind it, out of focus: a wooden shelf with a sage-green potted plant and the warm glow of a window. warm late-afternoon light from a window on the left, cosy and soft, gentle bounce light, shallow depth of field so the background melts into soft bokeh.
+Framing inside each frame: a friendly close-up portrait. Yuzu's eyes are centred horizontally and sit at about 45 percent of the frame height, and the head and upper body fill about 70 percent of the frame width, so the face still reads clearly when the frame is shown as a small circle. The bottom of the frame cuts through the body; the top of the head (ears, or stem and leaf) is fully visible with a little space above it.
 
 Yuzu's eyes in each frame (REFERENCE 2 is an expression chart of the real Yuzu toy in 3 x 2 cells, numbered left to right, top row first; copy the eye shapes from the named chart cell, but keep the body pose of this shot):
-1. top-left: warm default - two glowing honey-gold crescent eyes curved upward like little smiling arcs inside the dark hood (chart cell 1).
-2. top-middle: resting - the honey crescents dimmed and curved downward like softly closed eyes (chart cell 4).
-3. top-right: surprised - two clearly vertical oval glowing honey eyes, brighter than usual (chart cell 3).
-4. bottom-left: very happy - the upward crescents brighter and a little wider, with a warm honey glow spreading through the whole inside of the hood (chart cell 2).
-5. bottom-middle: calm focus - two short, straight, perfectly level glowing honey lines, steady and attentive.
-6. bottom-right: a little shy - two small oval honey eyes glancing to the left side, slightly dimmer (chart cell 6). Make every frame's eyes clearly different from frame 1 so the expression change is obvious even at small size.
+1. top-left: warm default - two brown embroidered upward-curving smiling arcs (chart cell 1).
+2. top-middle: resting - two brown embroidered arcs that sag DOWNWARD like a small letter U, softly closed eyes (the eyes of chart cell 4, but the head stays upright).
+3. top-right: surprised - two solid round brown embroidered dots, wide open (chart cell 3).
+4. bottom-left: very happy - both eyes squeezed shut in joy as two brown embroidered chevrons pointing at each other, exactly like the two signs > and < (chart cell 2).
+5. bottom-middle: calm focus - two short, straight, perfectly level brown embroidered lines, steady and attentive (chart cell 6).
+6. bottom-right: a little shy - two small solid brown dots, both moved clearly to the LEFT inside the cream face, so the eyes look away to the left side. Make every frame's eyes clearly different from frame 1 so the expression change is obvious even at small size.
 
 {{MASCOTS}}
 Only Yuzu appears in this image. REFERENCE 1 shows Yuzu's body; REFERENCE 2 shows its eyes.

@@ -12,7 +12,7 @@ os.makedirs(os.path.join(ROOT, 'log'), exist_ok=True)
 if os.path.exists(out) and not again:
     print('있음', out)
     sys.exit(0)
-HEAD = ('Use your built-in image generation tool to create exactly ONE image. Do not run any shell commands and do not '
+HEAD = ('Use your built-in image generation tool to create exactly ONE image. Do not spawn sub-agents, do not run any shell commands and do not '
         'create or edit any files yourself. After the image is generated, reply with only the absolute path of the saved image file.\n\n')
 body = open(os.path.join(ROOT, prompt_file), encoding='utf-8').read()
 common = open(os.path.join(ROOT, 'mascot_common.txt'), encoding='utf-8').read()
