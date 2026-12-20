@@ -2215,7 +2215,7 @@ test('바뀐것읽은시험 — 서버 읽기 기록에 바꾼 경로가 있거�
   assert.deepEqual(상관(['tools/지운.js']), [나], '아무도 안 읽은 경로(지운 파일)는 지금 고르는 규칙으로 잇는다');
   assert.deepEqual(상관(['tools/가.js'], { 본: [가, 나] }), [가, 다], '기록이 없는 시험은 상관있다고 본다');
   assert.deepEqual([상관([]), 관련.바뀐것읽은시험(root, 시험, null, ['tools/가.js']), 상관(['tools/가.js'], { 읽음: [] })], [null, null, null], '가를 수 없으면 null');
-  // 추적 목록을 못 읽으면(바쁜 PC의 git ls-files 시간 넘김을 git 저장소가 아닌 폴더로 흉내) 고르기가 아무것도 안 고르니 좁히지 않는다
+  // 추적 목록을 못 읽으면(바쁜 PC의 git ls-files 시간 넘김을 git 저장소가 아닌 폴더로 흉내) 고르기가 던지니 좁히지 않는다
   const 맨폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-맨-'));
   t.after(() => 지우기(맨폴더));
   assert.equal(관련.바뀐것읽은시험(맨폴더, 시험, 기록, ['tools/지운.js']), null);

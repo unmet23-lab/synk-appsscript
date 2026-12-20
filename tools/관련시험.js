@@ -125,10 +125,20 @@ function 시험파일있나(root, p) {
   try { return fs.statSync(path.join(root, p)).isFile(); } catch { return false; }
 }
 
-/** CI가 도는 시험 파일 — 추적되고 지금 디스크에 있는 것. */
-function 추적목록(root) {
-  return (git(root, ['-c', 'core.quotepath=false', 'ls-files', '-z']) || '').split('\0').filter(Boolean);
+/** git이 추적하는 파일들. 못 읽으면 던진다 — 빈 목록을 주면 고르기가 바꾼 시험 말고는 하나도 못 고르고 「없음」으로 끝나 시험 없이 올라간다
+ *  (12-10 아주 바쁜 PC에서 30초를 넘겨 실제로 0개가 나왔다). 그래서 이 한 번은 더 오래 기다린다(한가할 때 1초 남짓).
+ *  던지는 오류의 고치는법은 바로올리기가 멈춘 까닭 아래에 그대로 보인다. */
+function 추적목록(root, 부르기 = spawnSync) {
+  const 한도 = 120000;
+  const r = 부르기('git', ['-c', 'core.quotepath=false', 'ls-files', '-z'], { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20, timeout: 한도 });
+  if (r.status === 0) return String(r.stdout).split('\0').filter(Boolean);
+  const 늦음 = r.error?.code === 'ETIMEDOUT';
+  const 까닭 = 늦음 ? `git ls-files가 ${한도 / 1000}초 안에 답하지 않았다` : `git ls-files 실패: ${String(r.stderr || r.error?.message || '').trim().split(/\r?\n/)[0] || `종료 ${r.status}`}`;
+  throw Object.assign(new Error(`git이 추적하는 파일 목록을 읽지 못했다(${까닭})`), { 고치는법: [늦음
+    ? 'PC가 아주 바빠 git이 늦었다. 덜 바쁠 때 같은 명령을 다시 돌린다'
+    : `${root}에서 git ls-files가 되게 git 오류부터 고치고 같은 명령을 다시 돌린다`] });
 }
+/** CI가 도는 시험 파일 — 추적되고 지금 디스크에 있는 것. */
 function CI시험목록(root, 맞음 = CI시험판정(root), 추적 = 추적목록(root)) {
   const 후보 = 추적.filter(p => 맞음(p));
   const 수 = new Map(), 목록 = new Map();
@@ -153,18 +163,19 @@ function 등록부파일들(root) {
 }
 
 /** 경로 하나가 기록 전용인가를 가르는 함수 — 그 경로만 바꾼 push가 무거운 검사를 안 띄우면(syntax-check.yml paths-ignore)
- *  기록 전용이다(ci읽기대조.cjs와 같은 판정). 목록을 못 읽으면 모두 기록 밖으로 본다(넓게 고른다). */
-function 기록경로판정(root) {
+ *  기록 전용이다(ci읽기대조.cjs와 같은 판정). 목록을 못 읽으면 모두 기록 밖으로 본다(넓게 고른다).
+ *  글: 작업본 대신 볼 syntax-check.yml의 글(올릴 커밋의 것). */
+function 기록경로판정(root, 글 = null) {
   try {
     const { 푸시필터, 걸리나 } = require('./원격ci.js');
-    const 필터 = 푸시필터(흐름글(root, 무거운));
+    const 필터 = 푸시필터(글 ?? 흐름글(root, 무거운));
     return (p) => 걸리나(필터, [p]) === false;
   } catch { return () => false; }
 }
 
 /** 기록 전용 경로뿐인가 — syntax-check.yml의 paths-ignore에 모두 걸리면 CI도 무거운 검사를 안 띄운다. */
-function 기록전용인가(root, 바뀐) {
-  return 바뀐.length > 0 && 바뀐.every(기록경로판정(root));
+function 기록전용인가(root, 바뀐, 글 = null) {
+  return 바뀐.length > 0 && 바뀐.every(기록경로판정(root, 글));
 }
 
 /** records-check.yml이 도는 시험 — 기록 전용 경로를 실제로 읽는 시험은 모두 여기 있어야 한다(CI 읽기 대조 ②가 그 목록을 같은 식으로 읽는다). */
@@ -1778,8 +1789,8 @@ function 이PC몫(root, 시험, 원격, { 깨끗, 건너뜀, 못본, 초, 읽음
  *  (불러온 모듈 포함)과 자식 명령에 건넨 추적 파일이다. 폴더 나열 · 추적 밖 파일 · 지운 파일은 들지 않는다.
  *  · 기록이 없는 시험, 바꾼 시험 자신, 기록에 바꾼 경로가 있는 시험은 상관있다.
  *  · 이번 판의 어느 서버 시험도 읽지 않은 바꾼 경로(지운 파일, 윈도우에서만 읽는 파일, Node 밖 프로세스가 불러오는 파일 따위)는
- *    지금 고르는 규칙(고르기)으로 그 경로에 이어지는 시험을 상관있다고 본다. 고르기가 실패하거나, PC가 너무 바빠 추적 목록(git ls-files)을
- *    못 읽으면 null이다 — 그때 고르기는 던지지 않고 아무것도 안 고르기 때문이다(트랙 「가장 느린 파일 나눔」의 남은 구멍). */
+ *    지금 고르는 규칙(고르기)으로 그 경로에 이어지는 시험을 상관있다고 본다. 고르기가 실패하면(추적 목록을 못 읽은 때도)
+ *    null이다. */
 function 바뀐것읽은시험(root, 시험, 기록, 바뀐) {
   const 표 = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
   if (!표(기록) || !표(기록.읽음) || !표(기록.인자) || !Array.isArray(기록.본) || !Array.isArray(바뀐) || !바뀐.length) return null;
@@ -1790,7 +1801,6 @@ function 바뀐것읽은시험(root, 시험, 기록, 바뀐) {
   const 모르는 = [...바뀐들].filter((p) => !읽힘.has(p));
   let 이어진 = new Set();
   if (모르는.length) {
-    if (!추적목록(root).length) return null;
     try { 이어진 = new Set(고르기({ root, 바뀐: 모르는, 받기: false }).시험); } catch { return null; }
   }
   return new Set(시험.filter((t) => !본.has(t) || 바뀐들.has(t) || 이어진.has(t) || 열린(t).some((p) => 바뀐들.has(p))));
@@ -1917,5 +1927,5 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 고르기, 돌리기, 개발시험자리, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 바뀐것읽은시험, 환경시험, 이PC볼파일, 이PC몫, 시간만넘김,
+module.exports = { 고르기, 추적목록, 돌리기, 개발시험자리, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 바뀐것읽은시험, 환경시험, 이PC볼파일, 이PC몫, 시간만넘김,
   다시돌만한가, 이PC동시, 이PC감당수, 미리멈춤판, 자리잡기, 자리글, 실패글, 남긴TAP글, 실패TAP남기기, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };
