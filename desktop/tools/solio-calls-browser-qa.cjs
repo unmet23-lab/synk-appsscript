@@ -1,6 +1,6 @@
 'use strict';
-// 휴대폰 통화 읽기가 「내 가게」와 「오늘」에 서는 모습의 실제 Chromium 흐름(2026-12-19 3판). orb-face-browser-qa.cjs가 부른다(ORB_QA_ONLY=calls).
-// 본체는 흉내가 아니라 실제 모듈(src/solio-phone-calls.cjs)을 임시 폴더에 두고 잇는다. 받아쓰기만 지어낸 답을 준다(파이썬을 띄우지 않는다).
+// 휴대폰 통화 읽기가 「내 가게」와 「오늘」에 서는 모습의 실제 Chromium 흐름(2026-12-19 3판과 4판). orb-face-browser-qa.cjs가 부른다(ORB_QA_ONLY=calls).
+// 본체는 흉내가 아니라 실제 모듈(src/solio-phone-calls.cjs)을 임시 폴더에 두고 잇는다. 받아쓰기만 지어낸 답을 준다(받아쓰기 파일을 받지도 실행기를 띄우지도 않는다).
 // 휴대폰 폴더와 녹음 파일, 번호는 모두 지어낸 것이다(공개 저장소). 넘침, 콘솔 오류, 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { C, look, settle } = require('./solio-today-browser-check.cjs').kit;
@@ -18,7 +18,8 @@ module.exports = async function checkSolioCalls({ open, boot, until, wait, captu
   fs.mkdirSync(userData, { recursive: true }); fs.mkdirSync(home, { recursive: true });
   const folder = path.join(home, 'CrossDevice', 'Galaxy QA', '내장 메모리', 'Recordings', 'Call');
   const heard = [];
-  const stt = { ready: () => true, transcribe: async file => { heard.push(path.basename(file)); return { state: 'done', topics: ['주차'], refused: false }; } };
+  let ready = async () => true; // 받아쓰기 파일이 있는가. 4절에서 바꾼다
+  const stt = { ready: o => ready(o), transcribe: async file => { heard.push(path.basename(file)); return { state: 'done', topics: ['주차'], refused: false }; } };
   const tell = () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('orb-qa-calls-changed'); };
   const auth = () => ({ signedIn: true, sessionGeneration: 1, account: { synk_user_id: ACCOUNT, sessionGeneration: 1 } });
   // 회차 사이 간격은 실제(1분)보다 짧게만 줄인다. 0이면 회차가 끝날 때마다 화면이 다시 읽고 다시 회차를 열어 쉬지 않고 돈다(GA11)
@@ -78,8 +79,8 @@ module.exports = async function checkSolioCalls({ open, boot, until, wait, captu
 
     /* ── 2. 「켜기」는 그 자리에서 무엇을 읽고 어디서 받아쓰고 무엇을 남기는지 펼친다 ── */
     await press(w, SEC + ' [data-sh="calls:open"]');
-    const s1 = await poll(() => sec(w), v => v.table.length === 4, { timeout: 4000 });
-    check('calls turning on first unfolds what it reads, where it writes, what it keeps and what the phone needs', JSON.stringify(s1.table) === JSON.stringify(['읽는 것', '받아쓰는 곳', '남기는 것', '휴대폰 준비']) && s1.btns.includes('calls:on') && s1.btns.includes('calls:close'), s1);
+    const s1 = await poll(() => sec(w), v => v.table.length === 5, { timeout: 4000 });
+    check('calls turning on first unfolds what it reads, where it writes, what it downloads, what it keeps and what the phone needs', JSON.stringify(s1.table) === JSON.stringify(['읽는 것', '받아쓰는 곳', '내려받는 것', '남기는 것', '휴대폰 준비']) && s1.btns.includes('calls:on') && s1.btns.includes('calls:close'), s1);
     await shots(w, 'ask');
 
     /* ── 3. 휴대폰이 보이지 않는 채 켜면 구역이 그 자리에서 바뀌고 오늘 목록에 점검 봇 줄이 하나 선다 ── */
@@ -92,10 +93,10 @@ module.exports = async function checkSolioCalls({ open, boot, until, wait, captu
     await shots(w, 'row', { row: line?.id || '' });
     // 그 줄의 「내 가게에서 보기」는 내 가게를 열고 그 구역에 초점을 둔다
     await press(w, C('row:' + (line?.id || '')));
-    const d3 = await look(w), go = d3.detail?.btns.find(b => b.text === '내 가게에서 보기');
-    await press(w, C(go?.id || ''), 900);
+    const d3 = await look(w), look3 = d3.detail?.btns.find(b => b.text === '내 가게에서 보기');
+    await press(w, C(look3?.id || ''), 900);
     const f3 = await w.js(`document.activeElement?.dataset?.sh||''`);
-    check('calls 내 가게에서 보기 opens My Store at the phone section', !!go && f3 === 'calls:open', { go, f3 });
+    check('calls 내 가게에서 보기 opens My Store at the phone section', !!look3 && f3 === 'calls:open', { look3, f3 });
 
     /* ── 4. 휴대폰이 보이고 녹음이 생기면 받아써서 수가 오르고, 점검 봇 줄은 내려간다 ── */
     const n0 = notes.n; // 녹음이 생긴 뒤의 알림은 화면이 먼저 부른 회차에서 올 수도 있어, 녹음을 두기 전부터 센다
@@ -104,6 +105,30 @@ module.exports = async function checkSolioCalls({ open, boot, until, wait, captu
     const f = path.join(folder, `통화 녹음 010-0000-0001_${stamp(when)}.m4a`);
     fs.writeFileSync(f, 'qa-audio'); fs.utimesSync(f, when, when);
     fs.writeFileSync(path.join(folder, `통화 녹음 가족_${stamp(when)}.m4a`), 'qa-audio'); // 연락처 통화는 열지 않는다
+    // 받아쓸 통화가 생기면 그때 받아쓰기 파일을 본다. 인터넷이 끊겨 받지 못하면 구역과 오늘 목록이 함께 말한다
+    ready = async () => ({ why: 'offline' });
+    await wait(GAP + 200);
+    await calls.view(); await calls.settle();
+    const s4a = await poll(() => sec(w), v => v?.rows.includes('받아쓰기: 받아쓰기 파일을 내려받지 못했습니다'), { timeout: 10000, every: 300 });
+    check('calls a failed download of the transcriber is said in the section, the recording waits and is not read', !!s4a && s4a.rows.includes('휴대폰: 연결되어 있습니다') && s4a.rows.includes('기다리는 녹음: 1통') && heard.length === 0, { s4a, heard });
+    await shots(w, 'offline');
+    const v4a = await toToday(w), line4 = v4a.rows.find(r => r.id === 'setup:calls-stt-offline');
+    check('calls the today list gets one check-bot row for the failed download', !!line4 && v4a.rows.filter(r => /calls-/.test(r.id)).length === 1, v4a.rows.map(r => [r.id, r.title]));
+    await shots(w, 'offline-row', { row: line4?.id || '' });
+    // 다시 받는 동안에는 얼마나 받았는지 보이고, 다 받으면 이어서 받아쓴다
+    let go = null;
+    ready = ({ onGet }) => { onGet(43); return new Promise(done => { go = done; }); };
+    await toShop(w);
+    await wait(GAP + 200);
+    await calls.view();
+    const s4b = await poll(() => sec(w), v => v?.rows.includes('받아쓰기: 받아쓰기 파일을 내려받는 중입니다 43%'), { timeout: 10000, every: 300 });
+    check('calls while downloading the section shows how far it is', !!s4b && heard.length === 0, { s4b, heard });
+    await shots(w, 'getting');
+    const v4b = await toToday(w);
+    check('calls downloading is not a problem row', !v4b.rows.some(r => /calls-/.test(r.id)), v4b.rows.map(r => r.id));
+    await toShop(w);
+    ready = async () => true;
+    go?.(true);
     // 화면을 다시 열지 않고, 손으로 알리지도 않는다. 본체가 회차를 마치고 보낸 알림만으로 구역이 바뀌어야 한다
     await wait(GAP + 200);
     await calls.view(); await calls.settle();
@@ -120,7 +145,7 @@ module.exports = async function checkSolioCalls({ open, boot, until, wait, captu
     await bring(w);
     await press(w, SEC + ' [data-sh="calls:open"]');
     const s5 = await poll(() => sec(w), v => v.btns.includes('calls:off'), { timeout: 4000 });
-    check('calls turning off first says what it deletes', !!s5 && /^끄면 이 PC에 적어 둔 내용도 함께 지웁니다/.test(s5.say), s5);
+    check('calls turning off first says what it deletes', !!s5 && /^끄면 이 PC에 적어 둔 내용과 받아쓰기 파일도 함께 지웁니다/.test(s5.say), s5);
     await shots(w, 'stop');
     await press(w, SEC + ' [data-sh="calls:off"]', 700);
     const s6 = await poll(() => sec(w), v => /^꺼져 있습니다/.test(v.say), { timeout: 6000 });

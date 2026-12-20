@@ -353,6 +353,18 @@
       "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
     },
     {
+      "root": "SolioCallStt",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
       "root": "AiSubscriptions",
       "product": null,
       "group": "pc",
@@ -476,6 +488,7 @@
       "Installers",
       "PlatformUpdates",
       "Session",
+      "SolioCallStt",
       "StorageProbe",
       "Teacher",
       "WorkBackupSetup",
@@ -633,6 +646,7 @@
     "platform-update-recovery.cjs": "이 PC의 자료이거나 앱 자체의 설정",
     "platform-update.cjs": "이 PC의 자료이거나 앱 자체의 설정",
     "rsi-health.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "solio-call-stt.cjs": "이 PC의 자료이거나 앱 자체의 설정",
     "site-visits.cjs": "이 PC의 볼 계정 목록(LOCALAPPDATA)에 쓴다",
     "solio-backup.cjs": "이 PC의 자료이거나 앱 자체의 설정",
     "solio-books.cjs": "이 PC의 자료이거나 앱 자체의 설정",

@@ -59,7 +59,7 @@ const ROOTS = Object.freeze([
   {root: 'Estimate', product: 'estimate', group: 'member', split: 'dir', nameOf: bare, unit: 'folder', keyed: true},
   {root: 'DraftRecovery', product: 'draft', group: 'member', split: 'owner', nameOf: fingerprintName, unit: 'folder', keyed: true},
   {root: 'CareNotifications', product: 'care', group: 'member', split: 'owner', nameOf: fingerprintName, unit: 'folder', keyed: true},
-  ...['solio', 'PlatformUpdates', 'WorkBackupSetup', 'AiSubscriptions', 'Session', 'StorageProbe', 'WorkspaceAuth', 'WorkspaceTeacher', 'Teacher', 'Installers']
+  ...['solio', 'PlatformUpdates', 'WorkBackupSetup', 'SolioCallStt', 'AiSubscriptions', 'Session', 'StorageProbe', 'WorkspaceAuth', 'WorkspaceTeacher', 'Teacher', 'Installers']
     .map(root => ({root, product: null, group: 'pc', split: 'none', unit: 'none', keyed: false, why: '이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다.'})),
   {root: 'estimate', product: null, group: 'pc', split: 'none', unit: 'none', keyed: false, why: '견적 비서가 읽기만 하는 메일 앱 설정(mail-clients.json)이다. 회원 자료는 Estimate/에 있다. Windows에서는 두 이름이 한 폴더라 위의 Estimate 줄이 먼저 맞고, 이 파일은 누구의 회원 폴더도 아니어서 남는다.'},
 ].map(row => Object.freeze(row)));

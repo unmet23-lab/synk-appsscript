@@ -1120,11 +1120,16 @@ const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','ren
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
 let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null;
-// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 3판). 개발판에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
+// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 4판). Windows x64에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
+// 받아쓰기 파일(solio-call-stt.cjs)은 휴대폰의 녹음 폴더를 처음 찾았을 때 한 번 받고, 녹음은 앱에 동봉한 FFmpeg로 푼다.
 // 꺼져 있으면 그 계정이 전에 받아쓴 장부를 지운다. 이 PC 밖으로는 아무것도 보내지 않는다
+function phoneCallStt(){
+  const {createKit,createTranscriber}=require('./solio-call-stt.cjs'),ff=solioShortformFfmpeg();
+  return createTranscriber({kit:createKit({dir:path.join(app.getPath('userData'),'SolioCallStt')}),ffmpeg:{path:ff.ffmpegPath,sha256:ff.pins?.ffmpeg},topics:require('./solio-phone-calls.cjs').askedTopics});
+}
 function phoneCalls(){
   return phoneCallsService??=require('./solio-phone-calls.cjs').createPhoneCalls({userData:app.getPath('userData'),getAuthState:accountStatus,
-    enabled:()=>!packaged,onChanged:()=>sendDesktop('synk:solio-calls-changed')});
+    stt:phoneCallStt(),enabled:()=>process.platform==='win32'&&process.arch==='x64',onChanged:()=>sendDesktop('synk:solio-calls-changed')});
 }
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({

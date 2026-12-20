@@ -3,20 +3,18 @@
    길: 갤럭시가 통화를 자동 녹음하면 휴대폰의 Recordings\Call에 쌓이고, 윈도우 11이 파일 탐색기에 휴대폰을 보이면
    그 폴더가 %USERPROFILE%\CrossDevice\<휴대폰 이름>\ 아래에 보인다. 이 모듈은 그 폴더를 읽기만 한다.
    - 열어 보는 녹음은 파일 이름이 번호와 날짜뿐인 것(통화 때 연락처에 없던 번호)이다. 이름에 다른 글이 조금이라도 남으면 열지 않는다.
-   - 받아쓰기는 이 PC의 faster_whisper로만 한다. 음성도 글도 서버나 AI로 보내지 않는다. 파일 경로는 명령줄이 아니라 표준 입력으로 넘긴다.
+   - 받아쓰기는 이 PC 안에서만 한다(solio-call-stt.cjs). 음성도 글도 서버나 AI로 보내지 않는다. 받아쓰기에 쓰는 파일은 휴대폰의 녹음 폴더를 처음 찾았을 때 한 번 받는다.
    - 받아쓴 글은 이 PC 메모리에서만 읽고 버린다. 장부에는 손님이 물은 주제 열쇠(주차, 가격 …)만 적는다. 손님 문장, 번호, 이름은 디스크에 남지 않는다.
    - 손님 표시는 이 PC 장부의 소금으로 만든 HMAC 앞 10자다. 번호 원문은 어디에도 적지 않는다.
    - 휴대폰 녹음은 처음 켠 솔리오 계정 하나에 묶는다. 같은 PC의 다른 계정은 폴더를 훑지 않는다.
    - 장부는 이 PC의 회원 파일(SolioCalls)에만 두고 30일이 지나면 지운다. 꺼 두면 그 계정의 장부를 지운다.
    - 사람이 내 가게에서 켠 계정만 돈다(장부의 on 칸). 끄면 장부를 지우니 켠 상태도 함께 사라진다.
    - snapshot()과 view()는 이 PC의 장부만 읽고 곧바로 돌아온다. 휴대폰 폴더를 읽고 받아쓰는 일은 뒤에서 따로 돈다.
-   설계는 개발 PC의 git 무시 폴더 docs/_ops/NEXT/솔리오_전화문의_20261218/에 있다. 지금은 개발판에서만 쓸 수 있다(main.cjs) */
+   설계는 개발 PC의 git 무시 폴더 docs/_ops/NEXT/솔리오_전화문의_20261218/에 있다. Windows x64에서만 쓸 수 있다(main.cjs) */
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {homedir} = require('node:os');
-const {spawn} = require('node:child_process');
 const {fsp, createLogin, memberBase, memberFile, readMemberJson, writeAtomic, createLine, sha256} = require('./solio-member-file.cjs');
-const {pythonPath} = require('./solio-agenda-voice.cjs');
 const {asks, subjects, TOPIC_KEYS} = require('./solio-ops-shop-faq.cjs');
 const {refused} = require('./solio-order-mail.cjs');
 
@@ -24,10 +22,13 @@ const AUDIO = /\.(?:m4a|amr|3gp|aac|mp3|wav|ogg|opus)$/i;
 const KEEP_DAYS = 30, PER_RUN = 5, PER_DAY = 30, MAX_TRIES = 2;
 const VERSION = 2;
 /* 켤 때 본 안내의 판. 읽는 것, 받아쓰는 곳, 남기는 것이 바뀌면 올린다. 화면(solio-calls-model.mjs)의 값과 같아야 켜진다 */
-const CALLS_CONSENT = 1;
+const CALLS_CONSENT = 2; // 2: 받아쓰기 파일을 인터넷에서 한 번 받는다(4판)
 const MAX_STORE = 1024 * 1024, TRIM_AT = 900 * 1024, MAX_OLD = 100000, OLD_MS = 60 * 60e3, MAX_FILES = 2000, SCAN_DEPTH = 6, SCAN_DIRS = 400;
-const MIN_SEC = 15, MAX_SEC = 10 * 60, ONE_MS = 15 * 60e3, GAP_MS = 60e3, STUCK_MS = 20 * 60e3;
+const GAP_MS = 60e3, STUCK_MS = 20 * 60e3;
 const STATES = new Set(['done', 'empty', 'long', 'failed']);
+/* 받아쓰기 파일을 쓸 수 없는 까닭을 화면 상태로: 받지 못함, 저장 공간. 그 밖은 no-stt(이 PC에서 열리지 않음) */
+const NO_STT = Object.freeze({offline: 'stt-offline', space: 'stt-space'});
+const RETRY_MS = 10 * 60e3; // 받지 못한 받아쓰기 파일과 읽히지 않은 녹음은 10분 뒤 스스로 다시 본다
 const OWNER_ID = 'solio-phone-owner'; // PC에 하나 두는 「이 휴대폰 녹음을 읽는 계정」 파일의 열쇠
 
 const pad = n => String(n).padStart(2, '0');
@@ -117,96 +118,6 @@ async function findCallFolder(io, home, alive = () => true) {
   return {state: 'no-folder'};
 }
 
-/* ── 이 PC 받아쓰기 ── 셸 없이, 격리 모드 파이썬으로. 파일 경로는 표준 입력 한 줄로 넘겨 프로세스 명령줄에 번호가 남지 않게 한다 */
-const SCRIPT = String.raw`
-import sys,os,json
-os.environ.update(HF_HUB_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1',OMP_NUM_THREADS='2')
-target=sys.stdin.buffer.read(8192).decode('utf-8').strip()
-if not target:sys.exit(25)
-try:from faster_whisper import WhisperModel
-except Exception:sys.exit(23)
-for size in ('small','medium','base'):
-    try:
-        model=WhisperModel(size,device='cpu',compute_type='int8',local_files_only=True,cpu_threads=3)
-        break
-    except Exception:pass
-else:sys.exit(23)
-try:
-    segments,info=model.transcribe(target,language='ko',beam_size=3,vad_filter=True,condition_on_previous_text=False)
-    sec=float(info.duration or 0)
-except Exception:sys.exit(25)
-if sec<float(sys.argv[1]) or sec>float(sys.argv[2]):sys.exit(24)
-lines=[s.text.strip() for s in segments if s.no_speech_prob<.65 and s.text.strip()]
-sys.stdout.buffer.write(json.dumps({'lines':lines},ensure_ascii=False).encode('utf-8'))
-`;
-/* 받아쓰기 준비 확인: faster_whisper를 들일 수 있고 받아쓸 모델 하나가 이 PC에 받아져 있는가. 모델을 메모리에 올리지 않고 자리만 본다 */
-const PROBE = String.raw`
-import sys,os
-os.environ.update(HF_HUB_OFFLINE='1',HF_HUB_DISABLE_TELEMETRY='1')
-try:from faster_whisper.utils import download_model
-except Exception:sys.exit(23)
-for size in ('small','medium','base'):
-    try:
-        download_model(size,local_files_only=True)
-        sys.exit(0)
-    except SystemExit:raise
-    except Exception:pass
-sys.exit(23)
-`;
-const PROBE_MS = 10 * 60e3, PROBE_WAIT = 30e3;
-const failed = code => Object.assign(new Error(code), {code});
-const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(USERPROFILE|LOCALAPPDATA|APPDATA|SYSTEMROOT|WINDIR|TEMP|TMP|PROGRAMDATA|HOMEDRIVE|HOMEPATH|HF_HOME|HUGGINGFACE_HUB_CACHE)$/i.test(k)));
-function createTranscriber({python = pythonPath, launch = spawn, timeoutMs = ONE_MS} = {}) {
-  /* 확인 결과는 10분 동안 쓴다. 받아쓰다 준비 문제(STT_SETUP)를 만나면 버리고 다음에 다시 본다 */
-  let probe = null;
-  function ready() {
-    const bin = python();
-    if (!bin) return Promise.resolve(false);
-    if (probe && probe.bin === bin && Date.now() - probe.at < PROBE_MS) return probe.promise;
-    const promise = new Promise(resolve => {
-      let proc;
-      try { proc = launch(bin, ['-I', '-X', 'utf8', '-c', PROBE], {shell: false, windowsHide: true, cwd: path.dirname(bin), stdio: ['ignore', 'ignore', 'ignore'], env: childEnv()}); } catch { resolve(false); return; }
-      const timer = setTimeout(() => { try { proc.kill(); } catch {} resolve(false); }, PROBE_WAIT);
-      proc.once('error', () => { clearTimeout(timer); resolve(false); });
-      proc.once('close', n => { clearTimeout(timer); resolve(n === 0); });
-    });
-    probe = {bin, at: Date.now(), promise};
-    return promise;
-  }
-  /* alive()가 거짓이 되면(로그아웃, 계정 바뀜, 꺼짐, 뒤 회차가 앞섬) 2초 안에 파이썬을 끄고 STT_CANCELLED로 끝낸다 */
-  function transcribe(file, {alive = () => true} = {}) {
-    const bin = python();
-    if (!bin) { probe = null; return Promise.reject(failed('STT_SETUP')); }
-    return new Promise((resolve, reject) => {
-      const proc = launch(bin, ['-I', '-X', 'utf8', '-c', SCRIPT, String(MIN_SEC), String(MAX_SEC)], {
-        shell: false, windowsHide: true, cwd: path.dirname(bin), stdio: ['pipe', 'pipe', 'ignore'],
-        env: childEnv(),
-      });
-      let out = '', done = false;
-      const finish = (err, value) => { if (done) return; done = true; clearTimeout(timer); clearInterval(watch); if (err || value?.kill) { try { proc.kill(); } catch {} } if (err) reject(failed(err)); else resolve(value.result); };
-      // 끝나지 않는 받아쓰기는 같은 파일로 다시 해도 같다. 길이 밖으로 적고 다시 하지 않는다
-      const timer = setTimeout(() => finish(null, {kill: true, result: {state: 'long'}}), timeoutMs);
-      const watch = setInterval(() => { if (!alive()) finish('STT_CANCELLED'); }, 2000);
-      proc.once('error', () => { probe = null; finish('STT_SETUP'); });
-      proc.stdin.on('error', () => {});
-      proc.stdout.setEncoding('utf8');
-      proc.stdout.on('data', s => { out += s; if (out.length > 256 * 1024) finish('STT_FAILED'); });
-      proc.once('close', n => {
-        if (n === 23) { probe = null; return finish('STT_SETUP'); }
-        if (n === 24) return finish(null, {result: {state: 'long'}});
-        if (n === 25) return finish('STT_OPEN');
-        if (n !== 0) return finish('STT_FAILED');
-        let got = null;
-        try { got = JSON.parse(out); } catch { return finish('STT_FAILED'); }
-        const asked = askedTopics(got?.lines);
-        finish(null, {result: asked ? {state: 'done', ...asked} : {state: 'empty'}});
-      });
-      proc.stdin.end(Buffer.from(file, 'utf8'));
-    });
-  }
-  return {ready, transcribe};
-}
-
 /* ── 장부 ── { version:2, salt, on?:{consent}, calls:{ id:{day, who, state, tries, topics?, refused?} }, days:{ 'YYYY-MM-DD': n } }
    version 1(받아쓴 문장 글을 두던 첫 판)은 읽을 때 주제 열쇠로 바꾸고 글은 버린다. 회차는 휴대폰 폴더를 열기 전에 늘 장부를 덮어쓰므로 옛 글은 첫 회차에서 사라진다 */
 const newSalt = () => crypto.randomBytes(32).toString('hex');
@@ -260,9 +171,9 @@ function rowsOf(doc, today) {
   return rows.sort((a, b) => (a.날짜 < b.날짜 ? 1 : a.날짜 > b.날짜 ? -1 : a.문의번호 < b.문의번호 ? -1 : 1));
 }
 
-/* enabled: 이 판에서 쓸 수 있는가(개발판). onChanged: 뒤 회차가 끝나거나 켜고 끈 뒤 부른다(화면이 다시 읽는다) */
-function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, stt = createTranscriber(), now = () => new Date(), enabled = () => true,
-  onChanged = () => {}, gapMs = GAP_MS, stuckMs = STUCK_MS} = {}) {
+/* stt: 받아쓰기(solio-call-stt.cjs의 createTranscriber와 같은 꼴 {ready, transcribe, clear}). enabled: 이 PC에서 쓸 수 있는가. onChanged: 뒤 회차가 끝나거나 켜고 끈 뒤 부른다(화면이 다시 읽는다) */
+function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, stt, now = () => new Date(), enabled = () => true,
+  onChanged = () => {}, gapMs = GAP_MS, stuckMs = STUCK_MS, nextMs = GAP_MS + 1000, retryMs = RETRY_MS} = {}) {
   const login = createLogin(getAuthState), base = memberBase(io, userData, 'SolioCalls');
   /* 같은 파일의 읽기, 바꾸기, 지우기를 파일마다 한 줄로 세운다. Windows는 읽는 손잡이가 열린 파일을 이름 바꾸기로 덮지 못한다(EPERM).
      회차의 저장과 화면의 점검이 겹쳐도 저장소 문제로 떨어지지 않게 한다. 한 번의 읽기나 쓰기만 줄을 서고 회차 전체는 줄을 서지 않는다 */
@@ -270,22 +181,38 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
   const readOf = (id, max) => line(id, () => readMemberJson(io, base, id, max));
   const writeOf = (id, text, guard) => line(id, () => writeAtomic(io, base, id, text, guard));
   const rmOf = id => line(id, () => io.rm(memberFile(base.root, id), {force: true}));
-  const status = new Map(); // 계정마다 마지막으로 휴대폰을 본 결과(수만)
+  const status = new Map(); // 계정마다 마지막으로 확인된 사실(수만)과 그 시작 때(since), 마지막 회차를 끝낸 때(at)
   const heardRun = new Map(); // 계정마다 한 통 이상 받아쓰고 끝난 마지막 회차 {at, n}(영업 봇 일지용, 메모리에만)
   const purged = new Set();
   /* 끄기를 눌렀는데 장부를 지우지 못한 계정. 장부에 켠 칸이 남아 있어도 꺼진 것으로 보고, 점검마다 다시 지운다(GA3).
      메모리에만 둔다. 앱을 다시 열면 장부대로 켜진 채 저장소 문제로 알리고, 사람이 다시 끌 수 있다 */
   const wantOff = new Set();
   const isOnFor = (held, doc) => isOn(doc) && !wantOff.has(held.id);
-  const changed = () => { try { onChanged(); } catch {} };
+  let told = ''; // 마지막으로 알린 때의 보이는 상태(tell)
+  const changed = () => { told = ''; try { onChanged(); } catch {} };
   /* 장부를 지우거나 켜는 일(snapshot의 지우기, 켜고 끄기)은 하나씩 한다. 켜는 사이에 끄기나 점검이 끼어 켠 장부를 지우거나 끈 뒤에 켜지는 일이 없게 한다(GA4) */
   let gate = Promise.resolve();
   const serial = fn => { const p = gate.then(fn, fn); gate = p.then(() => {}, () => {}); return p; };
-  /* 계정마다 상태(수만). since는 지금 상태가 시작된 때다. 같은 상태가 이어지면 그대로 두어, 오늘 목록에서 넘긴 줄이 같은 일로는 다시 서지 않고
-     한 번 풀렸다가 다시 생기면 새 일로 선다(GA8) */
-  const setStatus = (id, s) => { const prev = status.get(id); status.set(id, {...s, since: prev?.state === s.state && prev.since ? prev.since : Date.now(), at: Date.now()}); };
+  /* 확인된 사실만 적는다. since는 지금 사실이 시작된 때다. 같은 사실이 이어지면 그대로 두어, 오늘 목록에서 넘긴 줄이 같은 일로는 다시 서지 않고
+     한 번 풀렸다가 다시 생기면 새 일로 선다(GA8). 지금 하는 일(받는 중, 끊겼던 휴대폰의 첫 통을 받아쓰는 중)은 사실이 아니라서 여기 적지 않고 그 회차(running.doing)에 둔다.
+     그래서 회차가 멈추거나 물리면 함께 사라지고, 앞의 사실과 since는 그대로 남는다 */
+  const setStatus = (id, s) => {
+    const prev = status.get(id);
+    status.set(id, {...s, since: prev?.state === s.state ? prev.since : Date.now(), at: prev?.at || 0});
+  };
+  const lostAt = new Map(); // 이름은 보이는데 내용이 읽히지 않은 녹음과 그 차례. 다음 회차에는 뒤로 돌려 다른 녹음을 막지 않게 한다(메모리에만)
+  let lostNo = 0;
   const inflight = new Set(); // 물린 회차도 끝날 때까지 담아 둔다(settle이 기다린다)
-  let running = null, turn = 0; // running: {held, turn, startedAt, promise}. 뒤 회차가 앞서면 turn이 바뀌어 앞 회차는 더 적지 않는다
+  let later = null; // 사람이 화면을 다시 열지 않아도 남은 일을 잇는 타이머 하나
+  let running = null, turn = 0; // running: {held, startedAt, promise, doing}. 뒤 회차가 앞서면 turn이 바뀌어 앞 회차는 더 적지 않는다
+  /* 화면에 보이는 그 계정의 상태. 확인된 사실 위에 회차가 지금 하는 일을 덮어 읽는다(kick 뒤의 running은 이 로그인의 것이거나 없다) */
+  const shown = held => ({...(status.get(held.id) || {state: 'checking', seen: 0, skipped: 0, pending: 0}), ...running?.doing});
+  const isBusy = (s, held) => s.state === 'ready' && s.pending > 0 && running?.held.id === held.id; // 지금 받아쓰는 중
+  /* 보이는 상태가 달라졌으면 알린다. 회차가 사실(put)과 하는 일(doing)을 적는 두 자리에서 늘 부르므로 회차의 단계마다 따로 알리지 않는다 */
+  const tell = held => {
+    const s = shown(held), key = JSON.stringify([held.id, s.state, s.percent, s.seen, s.skipped, s.pending, isBusy(s, held)]);
+    if (key !== told) { changed(); told = key; }
+  };
 
   async function readDoc(held) {
     let raw = null, broken = false;
@@ -344,8 +271,13 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     }
     return {seen, skipped, fresh: fresh.sort((a, b) => b.at - a.at)};
   }
-  async function pump(held, alive) {
-    const today = dayOf(now()), put = s => { if (alive()) setStatus(held.id, s); };
+  /* 녹음의 내용이 이 PC에서 읽히는가. 휴대폰이 멀어지면 이름과 크기는 보이는데 내용만 읽히지 않을 수 있다. 빈 파일은 그 녹음의 문제라 읽힌 것으로 본다 */
+  async function readable(file) {
+    let h = null;
+    try { h = await io.open(file, 'r'); const {size} = await h.stat(); return !size || (await h.read(Buffer.alloc(1), 0, 1, size - 1)).bytesRead === 1; } catch { return false; } finally { await h?.close().catch(() => {}); }
+  }
+  async function pump(held, alive, {beat, again, doing}) {
+    const today = dayOf(now()), put = s => { if (alive()) { setStatus(held.id, s); tell(held); } };
     let doc = await readDoc(held);
     if (!isOnFor(held, doc)) return 0; // 끈 사이에 시작한 회차는 장부를 새로 만들지 않는다
     const save = () => writeOf(held.id, JSON.stringify(doc), alive);
@@ -363,20 +295,36 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     if (!alive()) return 0;
     if (!list) { put({state: 'no-folder', seen: 0, skipped: 0, pending: 0}); return 0; }
     const todo = list.fresh.filter(f => { const c = doc.calls[f.id]; return !c || (c.state === 'failed' && c.tries < MAX_TRIES); });
-    const ready = await stt.ready();
+    for (const id of lostAt.keys()) if (!todo.some(f => f.id === id)) lostAt.delete(id);
+    todo.sort((a, b) => (lostAt.get(a.id) || 0) - (lostAt.get(b.id) || 0)); // 읽히지 않은 적 없는 것을 최신순으로 먼저, 그다음은 오래전에 해 본 것부터
+    const counts = {seen: list.seen, skipped: list.skipped, pending: todo.length};
+    // 휴대폰의 녹음 폴더를 찾은 뒤에만 받아쓰기 파일을 본다(없으면 처음 한 번 받는다). 받아쓸 통화가 아직 없어도 지금 받는다.
+    // 인터넷, 저장 공간, 백신 문제를 며칠 뒤 첫 통화 때가 아니라 켠 자리에서 보게 한다
+    const ready = await stt.ready({alive, onGet: percent => { beat(); doing({state: 'getting', percent, ...counts}); }});
     if (!alive()) return 0;
-    put({state: ready ? 'ready' : 'no-stt', seen: list.seen, skipped: list.skipped, pending: todo.length});
-    if (!ready) return 0;
-    let ran = 0, heard = 0;
+    if (ready !== true) { put({state: NO_STT[ready?.why] || 'no-stt', ...counts}); if (NO_STT[ready?.why]) again(retryMs); return 0; }
+    const full = () => (doc.days[today] || 0) >= PER_DAY;
+    let ran = 0, heard = 0, wrote = 0, lost = 0, more = false;
+    const miss = f => { lost++; lostAt.set(f.id, ++lostNo); doing(null); }; // 실패로 적지 않고 다음 것을 본다
+    const fact = state => put({state, ...counts, pending: counts.pending - wrote});
+    // 받아쓰기 파일이 준비됐으니 받지 못함, 저장 공간, 점검 중 같은 앞의 사실은 풀렸다. 휴대폰이 끊긴 것(no-link)과 실행기가 열리지 않는 것(no-stt)은 녹음을 해 봐야 안다
+    if (!todo.length || full() || !['no-link', 'no-stt'].includes(status.get(held.id)?.state)) fact('ready');
+    doing(null); // 사실을 먼저 적고 하는 일을 걷는다. 거꾸로면 이미 풀린 앞의 사실이 그 사이에 보인다
     for (const f of todo) {
-      if (ran >= PER_RUN || (doc.days[today] || 0) >= PER_DAY || !alive()) break;
+      if (full() || !alive()) break;
+      if (ran >= PER_RUN) { more = true; break; } // 한 번에 다섯 통. 남은 것은 쉬었다가 스스로 잇는다
       ran++;
+      beat(); // 한 통씩 나아가는 긴 회차는 멈춘 회차(STUCK_MS)로 보지 않는다
       const file = path.join(found.folder, f.name);
+      if (!(await readable(file))) { miss(f); continue; }
+      if (!alive()) return heard;
+      // 끊겼던 휴대폰에서 내용이 읽히는 녹음을 만났으니 받아쓰는 중이다. 실행기가 열리지 않던 PC(no-stt)는 한 통을 끝내 봐야 풀린 것인지 안다
+      if (status.get(held.id)?.state === 'no-link') doing({state: 'ready', ...counts});
       let got;
       try { got = await stt.transcribe(file, {alive}); } catch (e) {
-        if (e.code === 'STT_CANCELLED') return heard;
-        if (e.code === 'STT_SETUP') { put({...status.get(held.id), state: 'no-stt'}); break; } // 설치 문제는 녹음 탓으로 적지 않는다
-        if (e.code === 'STT_OPEN' && !(await io.lstat(file).catch(() => null))) { put({...status.get(held.id), state: 'no-link'}); break; } // 휴대폰이 잠깐 끊김
+        if (e.code === 'STT_CANCELLED' || !alive()) return heard; // 끈 뒤에는 휴대폰의 녹음을 다시 열어 보지 않는다
+        if (e.code === 'STT_SETUP') { fact('no-stt'); return heard; } // 설치 문제는 녹음 탓으로 적지 않는다
+        if (e.code === 'STT_OPEN' && !(await readable(file))) { miss(f); continue; } // 받아쓰는 사이에 휴대폰이 끊겼다
         got = {state: 'failed'};
       }
       if (!alive()) return heard; // 받아쓰는 사이 계정이 바뀌었거나 꺼졌으면 끝난 결과를 어디에도 적지 않는다
@@ -389,16 +337,24 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
       if (got.state !== 'failed') doc.days[today] = (doc.days[today] || 0) + 1;
       prune(doc, today);
       await save();
+      wrote++;
       if (got.state === 'done' || got.state === 'empty') heard++;
-      const s = status.get(held.id);
-      if (s) s.pending = Math.max(0, s.pending - 1);
+      fact('ready'); // 한 통을 적었으니 앞의 문제는 풀린 것이다. 기다리는 수도 한 통씩 준다
+      doing(null);
     }
+    if (lost && !wrote) fact('no-link');
+    if (more || lost) again(more && wrote ? nextMs : retryMs); // 읽히지 않은 녹음도 10분 뒤 스스로 다시 본다
     return heard;
+  }
+  /* 사업 점검이 부르는 길 그대로 다시 부른다. 그때의 계정, 켬, 쓸 수 있는 판인지를 처음부터 다시 본다 */
+  function goOn(ms) {
+    clearTimeout(later);
+    later = setTimeout(() => { later = null; snapshot().catch(() => {}); }, ms);
+    later.unref?.();
   }
   const aliveFor = (held, mine) => () => mine === turn && login.same(held) && enabled();
   /* 뒤 회차를 시작한다. 앞 회차가 다른 계정 것이거나 휴대폰 폴더 읽기에 걸려 STUCK_MS를 넘겼으면 그 회차를 물리고 새로 시작한다 */
   function kick(held) {
-    const last = status.get(held.id)?.at || 0;
     if (running) {
       const same = running.held.id === held.id && running.held.generation === held.generation;
       if (same && Date.now() - running.startedAt < stuckMs) return;
@@ -407,18 +363,21 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
       turn++;
       running = null;
     }
-    if (Date.now() - last < gapMs) return;
-    const was = status.get(held.id);
-    status.set(held.id, {...(was || {state: 'checking', seen: 0, skipped: 0, pending: 0, since: Date.now()}), at: Date.now()});
+    // 1분 간격은 끝까지 마친 회차부터 잰다. 로그아웃하거나 계정이 바뀌어 멈춘 회차는 세지 않아, 돌아온 계정은 바로 새로 본다
+    if (Date.now() - (status.get(held.id)?.at || 0) < gapMs) return;
+    if (!status.has(held.id)) setStatus(held.id, {state: 'checking', seen: 0, skipped: 0, pending: 0});
     const mine = ++turn, alive = aliveFor(held, mine);
-    const job = {held, startedAt: Date.now(), promise: null};
+    const job = {held, startedAt: Date.now(), promise: null, doing: null};
+    const hands = {beat: () => { job.startedAt = Date.now(); }, again: ms => { if (alive()) goOn(ms); },
+      doing: d => { if (alive()) { job.doing = d; tell(held); } }};
     // 장부나 주인 파일을 읽지 못하면(상한 주인 파일 포함) 「점검 중」이나 지난 결과에 머물지 않고 저장소 문제로 적는다
-    job.promise = pump(held, alive).then(n => { if (n > 0 && alive()) heardRun.set(held.id, {at: Date.now(), n}); },
+    job.promise = pump(held, alive, hands).then(n => { if (n > 0 && alive()) heardRun.set(held.id, {at: Date.now(), n}); },
       () => { if (alive()) setStatus(held.id, {state: 'storage', seen: 0, skipped: 0, pending: 0}); }).finally(() => {
       inflight.delete(job.promise);
       if (running === job) running = null;
       const s = status.get(held.id);
-      if (s && mine === turn) { s.at = Date.now(); changed(); }
+      if (s && alive()) s.at = Date.now();
+      changed();
     });
     inflight.add(job.promise);
     running = job;
@@ -427,6 +386,7 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
      하나라도 못 지웠으면 false를 돌려 사업 점검이 저장소 문제로 알리게 하고, 다음 점검에서 다시 지운다 */
   async function purge(held, {strict = false} = {}) {
     if (running) { turn++; running = null; }
+    clearTimeout(later);
     if (purged.has(held.id)) return true;
     status.delete(held.id);
     heardRun.delete(held.id);
@@ -443,7 +403,9 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
   async function releaseOwner(memberId, {brokenOk = false} = {}) {
     let owner;
     try { owner = await readOf(OWNER_ID, 4096); } catch (e) { if (brokenOk && e?.code === 'BROKEN') return; throw e; }
-    if (owner?.owner === sha256('solio-phone-owner:' + memberId)) await rmOf(OWNER_ID);
+    if (owner?.owner !== sha256('solio-phone-owner:' + memberId)) return;
+    await rmOf(OWNER_ID);
+    Promise.resolve(stt?.clear?.()).catch(() => {}); // 휴대폰 녹음을 읽던 계정이 놓았으니 받아쓰기 파일도 지운다(회원 자료가 아니라 기다리지 않는다)
   }
 
   /* 사업 점검이 부른다. 이 PC의 장부만 읽고 바로 돌아온다. 이 판에서 쓸 수 없거나 그 계정이 켜지 않았으면 남은 장부를 지운다 */
@@ -467,10 +429,10 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     purged.delete(held.id);
     const today = dayOf(now()), rows = rowsOf(doc, today);
     kick(held);
-    const s = status.get(held.id) || {state: 'checking', seen: 0, skipped: 0, pending: 0};
+    const s = shown(held);
     const mine = s.state !== 'other-account';
     return {ok: true, state: s.state, on: true, rows: mine ? rows : [], seen: s.seen, read: mine ? heardOf(doc, today) : 0, skipped: s.skipped, pending: s.pending,
-      ...(Number.isFinite(s.since) ? {since: s.since} : {})};
+      ...(s.state === 'getting' ? {percent: s.percent} : {}), ...(Number.isFinite(s.since) ? {since: s.since} : {})};
   }
   /* 계정 열쇠: 화면이 읽은 판의 계정. 켜고 끄기 부탁에 함께 와야 한다(계정이 바뀐 뒤 늦게 닿은 부탁을 거절한다) */
   const keyOf = held => sha256('solio-calls-view:' + held.id + ':' + held.generation).slice(0, 16);
@@ -484,7 +446,8 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     // 켜 둔 채 장부가 상했으면 켜진 구역에 저장소 문제를 보이고 끄기를 남긴다. 그 밖의 저장소 문제는 구역에 한 줄만
     if (s.ok !== true && s.on !== true) return {ok: false, code: 'STORAGE'};
     const lastRun = s.on && s.ok === true ? heardRun.get(held.id) || null : null;
-    return {ok: true, on: s.on === true, state: s.state, seen: s.seen, read: s.read, skipped: s.skipped, pending: s.pending, key: keyOf(held), consent: CALLS_CONSENT,
+    const busy = isBusy(s, held);
+    return {ok: true, on: s.on === true, state: s.state, seen: s.seen, read: s.read, skipped: s.skipped, pending: s.pending, key: keyOf(held), consent: CALLS_CONSENT, ...(s.state === 'getting' ? {percent: s.percent} : {}), ...(busy ? {busy} : {}),
       ...(Number.isFinite(s.since) ? {since: s.since} : {}), ...(lastRun ? {last: {...lastRun}} : {})};
   }
   /* 켜고 끄기. input: {type:'on', consent, key} | {type:'off', key}. 하나씩 한다(serial) */
@@ -535,4 +498,4 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
   return {snapshot, view, act, settle, forget};
 }
 
-module.exports = {createPhoneCalls, createTranscriber, parseCallName, askedTopics, findCallFolder, checkedDoc, prune, rowsOf, whoOf, KEEP_DAYS, PER_RUN, PER_DAY, TRIM_AT, VERSION, CALLS_CONSENT};
+module.exports = {createPhoneCalls, parseCallName, askedTopics, findCallFolder, checkedDoc, prune, rowsOf, whoOf, KEEP_DAYS, PER_RUN, PER_DAY, TRIM_AT, VERSION, CALLS_CONSENT};

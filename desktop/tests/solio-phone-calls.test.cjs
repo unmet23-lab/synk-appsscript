@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {createPhoneCalls, parseCallName, askedTopics, rowsOf, checkedDoc, PER_RUN, VERSION, CALLS_CONSENT} = require('../src/solio-phone-calls.cjs');
+const {createPhoneCalls, parseCallName, askedTopics, rowsOf, checkedDoc, PER_RUN, PER_DAY, VERSION, CALLS_CONSENT} = require('../src/solio-phone-calls.cjs');
 const {fromApp} = require('../src/solio-ops-sources.cjs');
 const {build} = require('../src/solio-ops-shop.cjs');
 const {phoneRow} = require('../src/solio-ops-shop-faq.cjs');
@@ -52,7 +52,21 @@ const service = (p, acct, stt, more = {}) => {
   };
   return {...svc, snapshot: async () => { await turnOn(); return svc.snapshot(); }, view: async () => { await turnOn(); return svc.view(); }};
 };
+/* ok()가 참이 될 때까지 기다린다. 60초 안에 오지 않으면 시험을 실패로 끝낸다(멈춘 시각의 영향을 받지 않는다) */
+async function until(ok) { for (const end = performance.now() + 60e3; !ok();) { if (performance.now() > end) assert.fail('기다리던 일이 오지 않았다: ' + ok); await new Promise(r => setImmediate(r)); } }
 async function run(svc) { const first = await svc.snapshot(); await svc.settle(); return first; }
+/* 시각을 시험이 직접 넘긴다. 사람이 화면을 여는 일(snapshot, view) 없이 솔리오가 스스로 잇는지, 바쁜 PC에서도 흔들리지 않게 본다 */
+function clock(t) {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.now()});
+  const turns = async n => { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
+  return {
+    /* ms가 지난 뒤 ok()가 참이 될 때까지, 그리고 그 회차가 끝날 때까지 기다린다 */
+    async pass(svc, ms, ok) { t.mock.timers.tick(ms); await until(ok); await svc.settle(); await turns(20); await svc.settle(); },
+    /* ms가 지나도 아무 일이 없는지 볼 때 */
+    async idle(svc, ms) { t.mock.timers.tick(ms); assert.equal((await svc.act({type: 'on', key: '모르는 열쇠'})).ok, false); await svc.settle(); }, // 타이머가 부른 점검 뒤에 줄을 서서 기다린다
+  };
+}
+const MIN = 60e3;
 
 test('파일 이름이 번호와 날짜뿐일 때만 번호 통화로 읽고, 그 밖의 꼴은 모두 열지 않는다', () => {
   assert.deepEqual(parseCallName('통화 녹음 010-1234-5678_261218_143025.m4a'), {kind: 'number', number: NUMBER_A, day: '2026-12-18'});
@@ -70,6 +84,7 @@ test('받아쓴 글에서 손님이 물은 주제만 뽑고 글은 넘기지 않
   assert.deepEqual(askedTopics(['네 안녕하세요 솔리오 공방입니다.', '주차는 어디에 하나요?', '제 번호는 010-1234-5678이에요.',
     '010 1234 5678로 문자 주실 수 있나요?', 'a.b@example.com으로 견적 보내 주실 수 있나요?', '카드 4111 1111 1111 1111 결제 가격이 얼마인가요?', '감사합니다.']),
   {topics: ['주차', '가격', '결제'], refused: false});
+  for (const line of ['시간은 얼마나 걸려요?', '시간이 얼마나 걸리나요?', '시간 얼마나 걸려요?']) assert.deepEqual(askedTopics([line])?.topics, ['소요시간'], line);
   assert.equal(askedTopics(['네.', '알겠습니다.']), null);
   assert.equal(askedTopics('주차 되나요?'), null);
   // 물었지만 아는 주제가 없는 통화도 살핀 건수에 들도록 빈 목록으로 넘긴다. 수신 거부 말이 나오면 거부로 넘긴다
@@ -251,50 +266,8 @@ test('전화와 메일이 함께 있으면 반복 질문이 둘을 합쳐 세고
 
 /* ── 검수 지적 뒤에 더한 시험(12-18) ── */
 const {EventEmitter} = require('node:events');
-const {createTranscriber, findCallFolder, prune, TRIM_AT} = require('../src/solio-phone-calls.cjs');
+const {findCallFolder, prune, TRIM_AT} = require('../src/solio-phone-calls.cjs');
 const {createOps} = require('../src/solio-ops-host.cjs');
-
-function fakeLaunch(behave) {
-  const seen = [];
-  const launch = (bin, args) => {
-    const proc = new EventEmitter();
-    proc.stdout = new EventEmitter(); proc.stdout.setEncoding = () => {};
-    proc.killed = false; proc.kill = () => { proc.killed = true; setImmediate(() => proc.emit('close', null)); };
-    let input = '';
-    proc.stdin = {on: () => {}, end: b => { input = String(b); setImmediate(() => behave(proc, input)); }};
-    seen.push({bin, args, proc, get input() { return input; }});
-    return proc;
-  };
-  return {launch, seen};
-}
-const exitWith = (code, out = '') => proc => { if (out) proc.stdout.emit('data', out); proc.emit('close', code); };
-
-test('받아쓰기 프로세스: 경로는 표준 입력으로만 가고, 종료 꼴마다 정해진 결과를 낸다', async () => {
-  const file = 'C:\\phone\\통화 녹음 010-1234-5678_261218_100000.m4a';
-  const run = async (behave, opts = {}) => {
-    const f = fakeLaunch(behave);
-    const t = createTranscriber({python: () => 'C:\\py\\python.exe', launch: f.launch, ...opts});
-    const got = await t.transcribe(file, opts).then(v => ({v}), e => ({e: e.code}));
-    return {...got, call: f.seen[0]};
-  };
-  const ok = await run(exitWith(0, JSON.stringify({lines: ['주차는', '어디에 하나요?', '제 번호는 010-1234-5678이에요.']})));
-  assert.deepEqual(ok.v, {state: 'done', topics: ['주차'], refused: false});
-  assert.equal(ok.call.input, file);
-  assert.ok(!ok.call.args.some(a => a.includes('5678')));
-  assert.deepEqual((await run(exitWith(0, JSON.stringify({lines: ['네 감사합니다.']})))).v, {state: 'empty'});
-  assert.equal((await run(exitWith(23))).e, 'STT_SETUP');
-  assert.deepEqual((await run(exitWith(24))).v, {state: 'long'});
-  assert.equal((await run(exitWith(25))).e, 'STT_OPEN');
-  assert.equal((await run(exitWith(1))).e, 'STT_FAILED');
-  assert.equal((await run(exitWith(0, '{깨짐'))).e, 'STT_FAILED');
-  const slow = await run(() => {}, {timeoutMs: 30});
-  assert.deepEqual(slow.v, {state: 'long'});
-  assert.ok(slow.call.proc.killed);
-  const gone = await run(() => {}, {alive: () => false});
-  assert.equal(gone.e, 'STT_CANCELLED');
-  assert.ok(gone.call.proc.killed);
-  assert.equal(await createTranscriber({python: () => null}).transcribe(file).catch(e => e.code), 'STT_SETUP');
-});
 
 test('파일 이름의 머리말은 맨 앞 한 번만 빼고, 국제 번호 뒤의 날짜도 찾는다', () => {
   assert.deepEqual(parseCallName('통화 녹음 01012345678(통화녹음)_261218_143025.m4a'), {kind: 'contact'});
@@ -661,7 +634,7 @@ test('켜 둔 채 받아쓰는 사이에 끄면 끝난 결과를 적지 않고 �
   const stt = fakeStt({[`${NUMBER_A}_261218_100000.m4a`]: () => new Promise(r => { release = r; })});
   const svc = service(p, acct, stt);
   await svc.snapshot();
-  while (!release) await new Promise(r => setTimeout(r, 5));
+  await until(() => release);
   const v = await svc.view();
   assert.equal((await svc.act({type: 'off', key: v.key})).ok, true);
   release({state: 'done', topics: ['주차'], refused: false});
@@ -811,30 +784,6 @@ test('손봐야 할 상태가 이어지는 동안은 시작한 때가 그대로�
   const c = await svc.view(); await svc.settle();
   assert.equal(c.state, 'no-link');
   assert.ok(c.since > a.since);
-});
-
-test('받아쓰기 준비는 faster_whisper와 받아 둔 모델까지 보고, 준비 문제를 만나면 다시 본다(GA9)', async () => {
-  const probes = [];
-  let code = 0;
-  const launch = (bin, args) => {
-    const proc = new EventEmitter();
-    proc.kill = () => {};
-    proc.stdout = new EventEmitter(); proc.stdout.setEncoding = () => {};
-    proc.stdin = {on: () => {}, end: () => setImmediate(() => proc.emit('close', 23))};
-    if (!args.includes('-c') || !String(args[args.indexOf('-c') + 1]).includes('download_model')) return proc;
-    probes.push(args);
-    setImmediate(() => proc.emit('close', code));
-    return proc;
-  };
-  const t = createTranscriber({python: () => 'C:\\py\\python.exe', launch});
-  assert.equal(await t.ready(), true);
-  assert.equal(await t.ready(), true);
-  assert.equal(probes.length, 1); // 한동안은 같은 결과를 쓴다
-  code = 23;
-  assert.equal(await t.transcribe('C:\\phone\\a.m4a').catch(e => e.code), 'STT_SETUP');
-  assert.equal(await t.ready(), false); // 받아쓰다 준비 문제를 만났으니 다시 보고, 모델이 없으면 준비 안 됨
-  assert.equal(probes.length, 2);
-  assert.equal(await createTranscriber({python: () => null, launch}).ready(), false);
 });
 
 test('끈 뒤에도 물린 회차가 실제로 끝날 때까지 settle이 기다린다(GA12)', async () => {
@@ -1031,4 +980,424 @@ test('화면이 장부를 읽는 사이에도 회차의 저장이 저장소 문�
   assert.equal(w.refused(), 0, '이름 바꾸기가 열린 읽기 손잡이에 막혔다');
   assert.equal(got.state, 'ready');
   assert.equal(stt.calls.length, 2);
+});
+
+/* ── 4판(12-19): 받아쓰기 파일을 한 번 받는 PC ── */
+test('휴대폰의 녹음 폴더를 찾기 전에는 받아쓰기 파일을 받지 않고, 찾으면 받아쓸 통화가 없어도 받으며 받는 만큼 수를 보인다', async () => {
+  const p = place(), acct = account(), asked = [];
+  let go, notes = 0;
+  const stt = {...fakeStt(), ready: ({onGet}) => { asked.push(1); onGet(0); onGet(40); onGet(40); return new Promise(r => { go = r; }); }};
+  const away = path.join(p.root, 'away');
+  fs.renameSync(path.join(p.home, 'CrossDevice'), away);
+  const svc = service(p, acct, stt, {gapMs: 0, onChanged: () => { notes++; }});
+  await run(svc);
+  assert.equal(asked.length, 0);
+  fs.renameSync(away, path.join(p.home, 'CrossDevice'));
+  p.add(`통화 녹음 가족_261218_100000.m4a`);
+  await svc.snapshot();
+  await until(() => go);
+  const before = notes;
+  assert.ok(before >= 2);
+  const v = await svc.view();
+  assert.deepEqual([v.state, v.percent, v.pending, v.busy], ['getting', 40, 0, undefined]);
+  go(true);
+  await svc.settle();
+  assert.deepEqual([(await svc.view()).percent, stt.calls.length], [undefined, 0]);
+});
+
+test('받아쓰는 동안에는 받아쓰는 중으로 알리고 기다리는 수가 한 통씩 준다', async () => {
+  const p = place(), acct = account(), seen = [];
+  p.add(`${NUMBER_A}_261218_100000.m4a`); p.add(`${NUMBER_B}_261218_110000.m4a`);
+  let svc;
+  const stt = {...fakeStt(), transcribe: async () => { const v = await svc.view(); seen.push([v.state, v.busy, v.pending]); return {state: 'empty'}; }};
+  svc = service(p, acct, stt);
+  await run(svc);
+  assert.deepEqual(seen, [['ready', true, 2], ['ready', true, 1]]);
+  const done = await svc.view();
+  assert.deepEqual([done.state, done.busy, done.pending], ['ready', undefined, 0]);
+});
+
+test('다섯 통이 넘으면 사람이 화면을 다시 열지 않아도 쉬었다가 남은 통화를 잇고, 하루 몫을 다 쓰면 남은 통화가 있어도 더 잇지 않는다', async t => {
+  const p = place(), acct = account(), stt = fakeStt(), c = clock(t);
+  for (let i = 0; i < PER_DAY + 2; i++) p.add(`${NUMBER_A}_261218_10${String(i).padStart(2, '0')}00.m4a`);
+  const svc = service(p, acct, stt);
+  await run(svc);
+  assert.equal(stt.calls.length, PER_RUN);
+  for (let n = 2; n * PER_RUN <= PER_DAY; n++) { await c.pass(svc, 2 * MIN, () => stt.calls.length >= n * PER_RUN); assert.equal(stt.calls.length, n * PER_RUN); }
+  for (let i = 0; i < 3; i++) await c.idle(svc, 20 * MIN);
+  assert.equal(stt.calls.length, PER_DAY);
+  const v = await svc.view();
+  assert.deepEqual([v.read, v.pending], [PER_DAY, 2]);
+});
+
+test('받지 못한 받아쓰기 파일은 뒤에 스스로 다시 받아 보고, 또 못 받아도 같은 일로 남는다. 끄면 다시 해 보지 않는다', async t => {
+  const p = place(), acct = account(), c = clock(t);
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let tries = 0;
+  const stt = {...fakeStt(), ready: async ({onGet}) => { onGet(10); return ++tries < 3 ? {why: 'offline'} : true; }};
+  const svc = service(p, acct, stt);
+  await run(svc);
+  const first = await svc.view(); // 1분 안에 다시 본 것이라 새 회차를 열지 않는다
+  assert.deepEqual([first.state, tries], ['stt-offline', 1]);
+  await c.idle(svc, 5 * MIN);
+  assert.equal(tries, 1);
+  await c.pass(svc, 6 * MIN, () => tries === 2);
+  const second = await svc.view();
+  assert.deepEqual([second.state, second.since, tries], ['stt-offline', first.since, 2]);
+  await c.pass(svc, 11 * MIN, () => stt.calls.length === 1);
+  assert.deepEqual([tries, stt.calls.length], [3, 1]);
+  const q = place(), b = account();
+  q.add(`${NUMBER_A}_261218_100000.m4a`);
+  let asked = 0;
+  const down = service(q, b, {...fakeStt(), ready: async () => { asked++; return {why: 'offline'}; }});
+  await run(down);
+  await down.act({type: 'off', key: (await down.view()).key});
+  for (let i = 0; i < 3; i++) await c.idle(down, 20 * MIN);
+  assert.equal(asked, 1);
+});
+
+/* 이름과 크기는 보이는데 내용만 읽히지 않는 녹음들 */
+const farIo = (far, tried = []) => ({...fs.promises, open: async (file, ...rest) => { const n = path.basename(file); if (n.endsWith('.m4a')) tried.push(n); if (far.has(n)) throw Object.assign(new Error('멀다'), {code: 'EIO'}); return fs.promises.open(file, ...rest); }});
+const farStt = () => ({...fakeStt(), tried: []});
+
+test('읽히지 않는 최신 녹음이 다섯 통이어도 그다음 녹음까지 스스로 간다', async t => {
+  const p = place(), acct = account(), c = clock(t), far = new Set();
+  for (let i = 0; i < PER_RUN + 1; i++) { const n = `${NUMBER_A}_261218_10000${i}.m4a`, at = new Date(now().getTime() - i * 1000); p.add(n, at); if (i < PER_RUN) far.add(n); }
+  const stt = farStt(), svc = service(p, acct, stt, {io: farIo(far, stt.tried)});
+  await run(svc);
+  assert.deepEqual([stt.calls.length, (await svc.view()).state], [0, 'no-link']);
+  await c.idle(svc, 9 * MIN); // 하나도 읽히지 않으면 1분마다 다시 열지 않고 10분을 쉰다
+  assert.equal(stt.tried.length, PER_RUN);
+  await c.pass(svc, 2 * MIN, () => stt.calls.length === 1);
+  assert.deepEqual(stt.calls, [`${NUMBER_A}_261218_10000${PER_RUN}.m4a`]);
+  // 모두 한 번씩 해 본 뒤에는 오래전에 해 본 것부터 돌아가며 본다
+  assert.equal(new Set(stt.tried.slice(0, PER_RUN + 1)).size, PER_RUN + 1);
+  assert.doesNotMatch(p.ledgerBytes(), /"failed"/);
+});
+
+test('한 통만 읽히지 않아도 사람이 다시 열지 않고 10분 뒤 이어서 받아쓴다', async t => {
+  const p = place(), acct = account(), c = clock(t), far = new Set([`${NUMBER_A}_261218_100000.m4a`]);
+  p.add(`${NUMBER_A}_261218_100000.m4a`); p.add(`${NUMBER_B}_261218_090000.m4a`);
+  const stt = farStt(), svc = service(p, acct, stt, {io: farIo(far, stt.tried)});
+  await run(svc);
+  const v = await svc.view();
+  assert.deepEqual([v.state, v.read, v.pending], ['ready', 1, 1]);
+  await c.idle(svc, 9 * MIN);
+  assert.equal(stt.tried.length, 2);
+  far.clear();
+  await c.pass(svc, 2 * MIN, () => stt.calls.length === 2);
+  const done = await svc.view();
+  assert.deepEqual([done.state, done.read, done.pending], ['ready', 2, 0]);
+});
+
+test('내용이 계속 읽히지 않는 동안은 같은 일로 남고, 한 통이라도 읽은 뒤 다시 끊기면 새 일이 된다', async t => {
+  const p = place(), acct = account(), c = clock(t), far = new Set([`${NUMBER_A}_261218_100000.m4a`]);
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const stt = farStt(), svc = service(p, acct, stt, {io: farIo(far, stt.tried)});
+  await run(svc);
+  const first = await svc.view();
+  assert.equal(first.state, 'no-link');
+  for (let n = 2; n <= 3; n++) { await c.pass(svc, 11 * MIN, () => stt.tried.length === n); const v = await svc.view(); assert.deepEqual([v.state, v.since], ['no-link', first.since]); }
+  far.clear();
+  await c.pass(svc, 11 * MIN, () => stt.calls.length === 1);
+  assert.equal((await svc.view()).state, 'ready');
+  far.add(`${NUMBER_B}_261218_110000.m4a`); p.add(`${NUMBER_B}_261218_110000.m4a`);
+  t.mock.timers.tick(11 * MIN);
+  await run(svc);
+  const again = await svc.view();
+  assert.equal(again.state, 'no-link');
+  assert.notEqual(again.since, first.since);
+});
+
+test('계속 읽히지 않거나 실행기가 열리지 않는 동안에는 받아쓰는 중이라고 했다가 되돌리지 않는다', async t => {
+  clock(t);
+  const name = `${NUMBER_A}_261218_100000.m4a`;
+  for (const [why, gets] of [['no-link', false], ['no-stt', false], ['no-stt', true]]) { // gets: 실행기 파일을 다시 받은 뒤에 또 열리지 않는다
+    const p = place(), acct = account(), seen = [];
+    p.add(name);
+    let bad = true, svc = null;
+    // 앱이 녹음을 열거나 실행기를 띄우는 바로 그때 화면이 읽는 상태
+    const look = async () => { seen.push((await svc.snapshot()).state); };
+    const io = {...fs.promises, open: async (file, ...rest) => { if (path.basename(file) === name) { await look(); if (bad && why === 'no-link') throw Object.assign(new Error('멀다'), {code: 'EIO'}); } return fs.promises.open(file, ...rest); }};
+    const stt = {...fakeStt(), ready: async ({onGet}) => { if (gets) { onGet(37); assert.equal((await svc.snapshot()).percent, 37); } return true; }, transcribe: async () => { await look(); if (bad) throw Object.assign(new Error('x'), {code: 'STT_SETUP'}); return {state: 'empty'}; }};
+    svc = service(p, acct, stt, {io});
+    await run(svc);
+    const first = await svc.view();
+    assert.equal(first.state, why);
+    seen.length = 0;
+    for (let i = 0; i < 2; i++) { t.mock.timers.tick(11 * MIN); await run(svc); }
+    assert.ok(seen.length >= 2 && seen.every(x => x === why), why + ': ' + seen);
+    assert.equal((await svc.view()).since, first.since);
+    bad = false;
+    t.mock.timers.tick(11 * MIN);
+    await run(svc);
+    const done = await svc.view();
+    assert.deepEqual([done.state, done.read, done.pending], ['ready', 1, 0], why);
+  }
+});
+
+test('받기가 끝나면 이미 풀린 앞의 까닭을 다시 보이지 않고 받아쓰는 중으로 넘어간다', async t => {
+  clock(t);
+  for (const why of ['', 'offline', 'space']) { // 처음 켠 때, 받지 못한 뒤, 저장 공간이 모자랐던 뒤
+    const p = place(), seen = [];
+    p.add(`${NUMBER_A}_261218_100000.m4a`);
+    let bad = why !== '', svc = null;
+    const look = async () => { const v = await svc.view(); seen.push([v.state, v.busy, v.pending]); };
+    const io = {...fs.promises, open: async (file, ...rest) => { if (file.endsWith('.m4a')) await look(); return fs.promises.open(file, ...rest); }};
+    const stt = {...fakeStt(), ready: async ({onGet}) => { if (bad) return {why}; onGet(99); assert.equal((await svc.snapshot()).state, 'getting'); return true; }, transcribe: async () => { await look(); return {state: 'empty'}; }};
+    svc = service(p, account(), stt, {io});
+    await run(svc);
+    if (bad) { assert.equal((await svc.view()).state, 'stt-' + why); bad = false; t.mock.timers.tick(11 * MIN); await run(svc); }
+    assert.deepEqual(seen, [['ready', true, 1], ['ready', true, 1]], why);
+  }
+});
+
+test('회차가 상태를 바꿀 때마다 알려, 알림 뒤에 읽은 화면이 지금 상태와 늘 같다', async t => {
+  clock(t);
+  const p = place(), far = new Set(), at = {};
+  let svc = null, step = '', why = '', gets = false, broken = false, screen = null, reading = Promise.resolve();
+  const pick = v => [v.state, v.busy === true, v.pending, v.percent];
+  const look = async where => { await reading; const v = pick(await svc.view()); assert.deepEqual(screen, v, step + ' ' + where); (at[step] ??= []).push([where, ...v.slice(0, 3)]); };
+  const farOf = farIo(far), io = {...farOf, open: async (file, ...rest) => { if (file.endsWith('.m4a')) await look('열기'); return farOf.open(file, ...rest); }};
+  const stt = {...fakeStt(), ready: async ({onGet}) => { if (gets) for (const n of [0, 40, 99]) { onGet(n); await look('받기'); } return why ? {why} : true; },
+    transcribe: async () => { await look('쓰기'); if (broken) throw Object.assign(new Error('x'), {code: 'STT_SETUP'}); return {state: 'empty'}; }};
+  svc = service(p, account(), stt, {io, onChanged: () => { reading = svc.view().then(v => { screen = pick(v); }); }});
+  const round = async (name, ms = 0) => { step = name; if (ms) t.mock.timers.tick(ms); await run(svc); await look('끝'); };
+  for (let i = 1; i <= 6; i++) p.add(`${NUMBER_A}_261218_10000${i}.m4a`);
+  gets = true; await round('처음 여섯 통');
+  gets = false; await round('남은 한 통', 2 * MIN);
+  assert.deepEqual(at['남은 한 통'], [['열기', 'ready', true, 1], ['쓰기', 'ready', true, 1], ['끝', 'ready', false, 0]]);
+  p.add(`${NUMBER_A}_261218_110000.m4a`); await round('새 한 통', 2 * MIN); // 받을 것이 없고 앞 회차가 ready, 0통으로 끝난 뒤
+  assert.deepEqual(at['새 한 통'], [['열기', 'ready', true, 1], ['쓰기', 'ready', true, 1], ['끝', 'ready', false, 0]]);
+  const last = `${NUMBER_A}_261218_120000.m4a`;
+  far.add(last); p.add(last); await round('끊김', 2 * MIN);
+  far.clear(); await round('다시 이어짐', 11 * MIN);
+  assert.deepEqual(at['끊김'].at(-1), ['끝', 'no-link', false, 1]);
+  assert.deepEqual(at['다시 이어짐'], [['열기', 'no-link', false, 1], ['쓰기', 'ready', true, 1], ['끝', 'ready', false, 0]]);
+  broken = true; p.add(`${NUMBER_A}_261218_130000.m4a`); await round('실행기가 열리지 않음', 11 * MIN);
+  broken = false; gets = true; await round('다시 받아 열림', 11 * MIN);
+  assert.deepEqual(at['다시 받아 열림'].slice(-2), [['쓰기', 'no-stt', false, 1], ['끝', 'ready', false, 0]]);
+  why = 'offline'; p.add(`${NUMBER_A}_261218_140000.m4a`); await round('받지 못함', 11 * MIN);
+  why = ''; await round('이어 받음', 11 * MIN);
+  assert.deepEqual([at['받지 못함'].at(-1), at['이어 받음'].at(-1)], [['끝', 'stt-offline', false, 1], ['끝', 'ready', false, 0]]);
+});
+
+test('다시 이어진 휴대폰이 한 통을 끝내기 전에 또 끊기면 같은 일로 남는다', async t => {
+  const p = place(), acct = account(), c = clock(t), name = `${NUMBER_A}_261218_100000.m4a`, far = new Set([name]);
+  p.add(name);
+  let drops = 0;
+  far.add(`${NUMBER_B}_261218_090000.m4a`); p.add(`${NUMBER_B}_261218_090000.m4a`, new Date(now().getTime() - 1000)); // 다음 회차에도 A 다음 차례다
+  const at = [];
+  const io = farIo(far), open = io.open;
+  io.open = async (file, ...rest) => { if (drops && path.basename(file).startsWith(NUMBER_B)) at.push((await svc.snapshot()).state); return open(file, ...rest); };
+  const svc = service(p, acct, {...fakeStt(), transcribe: async () => { drops++; far.add(name); throw Object.assign(new Error('x'), {code: 'STT_OPEN'}); }}, {io});
+  await run(svc);
+  const first = await svc.view();
+  far.delete(name);
+  await c.pass(svc, 11 * MIN, () => drops === 1);
+  const v = await svc.view();
+  assert.deepEqual([v.state, v.since], ['no-link', first.since]);
+  assert.ok(at.length && at.every(x => x === 'no-link'), String(at)); // 끊긴 뒤에 다음 녹음을 열 때는 받아쓰는 중이 아니다
+  assert.doesNotMatch(p.ledgerBytes(), /"failed"/);
+});
+
+test('다시 로그인한 뒤의 회차가 먼저 끝났으면, 늦게 멈춘 앞 회차가 그 시각을 지워 곧바로 또 열지 않는다', async t => {
+  clock(t);
+  const p = place(), a = account('acct-a'), name = `${NUMBER_A}_261218_100000.m4a`, far = new Set(), tried = [];
+  p.add(name);
+  let stop = null;
+  const svc = service(p, a, {...fakeStt(), transcribe: () => new Promise((_go, no) => { stop = () => no(Object.assign(new Error('x'), {code: 'STT_CANCELLED'})); })}, {io: farIo(far, tried)});
+  await svc.snapshot();
+  await until(() => stop);
+  far.add(name);
+  a.state.signedIn = false; a.state.signedIn = true; a.state.sessionGeneration++;
+  await svc.snapshot();
+  await until(() => tried.length === 2);
+  for (let i = 0; i < 200; i++) await new Promise(r => setImmediate(r));
+  assert.equal((await svc.view()).state, 'no-link');
+  stop();
+  await svc.settle();
+  await svc.snapshot(); await svc.snapshot();
+  await svc.settle();
+  assert.equal(tried.length, 2);
+});
+
+test('다른 계정에 잠깐 다녀와도 이미 끝난 결과는 1분 안에 다시 보지 않는다', async t => {
+  clock(t);
+  const p = place(), a = account('acct-a'), held = [];
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let saved = 0;
+  const io = {...fs.promises, renameSync: (from, to) => { saved++; return fs.renameSync(from, to); }};
+  const svc = service(p, a, {...fakeStt(), transcribe: () => new Promise(r => held.push(() => r({state: 'empty'})))}, {io});
+  const seesOther = async () => { for (let i = 0; i < 4000; i++) if ((await svc.snapshot()).state === 'other-account') return; assert.fail('다른 계정으로 보이지 않는다'); };
+  await svc.snapshot(); // acct-a가 휴대폰 녹음을 쥐고 받아쓰는 중
+  await until(() => held.length === 1);
+  a.become('acct-b');
+  await seesOther(); // acct-b의 회차는 끝났다
+  a.state.account = {synk_user_id: 'acct-a'}; a.state.sessionGeneration = 1;
+  t.mock.timers.tick(2 * MIN); // 1분이 지나 acct-a의 새 회차가 돈다
+  await svc.snapshot();
+  await until(() => held.length === 2);
+  a.state.account = {synk_user_id: 'acct-b'}; a.state.sessionGeneration = 2;
+  const at = saved;
+  await svc.snapshot(); // 1분이 지난 뒤라 acct-b도 새로 본다
+  await until(() => saved > at);
+  for (let i = 0; i < 50; i++) await svc.snapshot();
+  a.state.account = {synk_user_id: 'acct-a'}; a.state.sessionGeneration = 1;
+  await svc.snapshot(); // 끝내지 못한 acct-a는 바로 새로 본다
+  await until(() => held.length === 3);
+  a.state.account = {synk_user_id: 'acct-b'}; a.state.sessionGeneration = 2;
+  const was = saved;
+  assert.equal((await svc.snapshot()).state, 'other-account');
+  for (const end of held) end();
+  await svc.settle(); // 새로 연 회차가 있었다면 여기서 끝나 장부를 썼을 것이다
+  assert.equal(saved, was); // 방금 끝난 acct-b는 다시 보지 않는다
+});
+
+test('끈 뒤에 끝난 소리 풀기를 실패로 돌려받아도 휴대폰의 녹음을 다시 열지 않는다', async () => {
+  const p = place(), acct = account();
+  const file = p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let opened = 0, stop = null;
+  const io = {...fs.promises, open: async (f, ...rest) => { if (f === file) opened++; return fs.promises.open(f, ...rest); }};
+  const svc = service(p, acct, {...fakeStt(), transcribe: () => new Promise((_r, no) => { stop = () => no(Object.assign(new Error('x'), {code: 'STT_OPEN'})); })}, {io});
+  await svc.snapshot();
+  await until(() => stop);
+  const before = opened;
+  await svc.act({type: 'off', key: (await svc.view()).key});
+  stop();
+  await svc.settle();
+  assert.equal(opened, before);
+});
+
+test('이름은 보이는데 내용이 읽히지 않는 녹음은 휴대폰이 끊긴 것으로 보고 실패로 적지 않는다', async () => {
+  const p = place(), acct = account();
+  const far = p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const open = async () => { throw Object.assign(new Error('x'), {code: 'STT_OPEN'}); };
+  const io = {...fs.promises, open: async (file, ...rest) => { if (file === far) throw Object.assign(new Error('멀다'), {code: 'EIO'}); return fs.promises.open(file, ...rest); }};
+  const svc = service(p, acct, {...fakeStt(), transcribe: open}, {io, gapMs: 0});
+  for (let i = 0; i < 3; i++) await run(svc);
+  assert.equal((await svc.view()).state, 'no-link');
+  assert.doesNotMatch(p.ledgerBytes(), /"failed"/);
+  await svc.settle(); // 위에서 본 것으로 시작된 회차가 같은 장부를 쓰고 있다. 끝난 뒤에 다음 서비스를 연다
+  // 하나만 읽히지 않으면 나머지는 받아쓴다
+  p.add(`${NUMBER_B}_261218_090000.m4a`);
+  const some = service(p, acct, {...fakeStt(), transcribe: async file => (file === far ? open() : {state: 'done', topics: ['주차'], refused: false})}, {io, gapMs: 0});
+  await run(some);
+  const v = await some.view();
+  assert.deepEqual([v.state, v.read, v.pending], ['ready', 1, 1]);
+  assert.doesNotMatch(p.ledgerBytes(), /"failed"/);
+  // 읽히는데 열지 못하면 그 녹음의 실패다. 빈 파일도 그렇다
+  const z = place();
+  fs.writeFileSync(z.add(`${NUMBER_A}_261218_100000.m4a`), ''); fs.utimesSync(path.join(z.folder, `${NUMBER_A}_261218_100000.m4a`), now(), now());
+  await run(service(z, account(), {...fakeStt(), transcribe: open}));
+  assert.match(z.ledgerBytes(), /"failed"/);
+  const q = place();
+  q.add(`${NUMBER_A}_261218_100000.m4a`);
+  await run(service(q, account(), {...fakeStt(), transcribe: open}));
+  assert.match(q.ledgerBytes(), /"failed"/);
+});
+
+test('받는 중에 계정이 바뀌면 받던 표시를 남기지 않는다', async () => {
+  const p = place(), acct = account('acct-a');
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let go = null;
+  const svc = service(p, acct, {...fakeStt(), ready: ({onGet}) => { onGet(37); return new Promise(r => { go = r; }); }}, {on: true});
+  await svc.snapshot();
+  await until(() => go);
+  const id = acct.state.account.synk_user_id;
+  acct.become('acct-b');
+  await svc.snapshot();
+  go({why: 'cancelled'}); go = null;
+  await svc.settle().catch(() => {});
+  acct.become(id);
+  assert.notEqual((await svc.snapshot()).percent, 37);
+  // 로그아웃했다가 바로 다시 들어와도 그렇다
+  const q = place(), b = account('acct-c');
+  let stop = null;
+  q.add(`${NUMBER_A}_261218_100000.m4a`);
+  const again = service(q, b, {...fakeStt(), ready: ({onGet}) => { onGet(37); return new Promise(r => { stop = r; }); }});
+  await again.snapshot();
+  await until(() => stop);
+  b.state.signedIn = false;
+  stop({why: 'cancelled'});
+  await again.settle();
+  b.state.signedIn = true; b.state.sessionGeneration++;
+  assert.notEqual((await again.snapshot()).percent, 37);
+});
+
+test('받거나 받아쓰는 중에 로그아웃했다가 앞 회차가 멈추기 전에 다시 들어와도 곧바로 새로 본다', async t => {
+  clock(t); // 시각이 흐르지 않으니 새 회차는 1분 간격이 지나서 열린 것이 아니다
+  for (const where of ['ready', 'transcribe']) for (const early of [true, false]) {
+    const p = place(), a = account('acct-a'), runs = [];
+    p.add(`${NUMBER_A}_261218_100000.m4a`);
+    const hold = ({alive, onGet}) => { if (!runs.length) onGet?.(37); return new Promise((go, no) => runs.push({alive, go, stop: () => (where === 'ready' ? go({why: 'cancelled'}) : no(Object.assign(new Error('x'), {code: 'STT_CANCELLED'})))})); };
+    const stt = {...fakeStt(), ...(where === 'ready' ? {ready: hold} : {transcribe: (_f, o) => hold(o)})};
+    const svc = service(p, a, stt);
+    await svc.snapshot();
+    await until(() => runs.length === 1);
+    a.state.signedIn = false;
+    assert.equal(runs[0].alive(), false);
+    if (!early) { runs[0].stop(); await svc.settle(); }
+    a.state.signedIn = true; a.state.sessionGeneration++;
+    assert.notEqual((await svc.snapshot()).percent, 37, where);
+    await until(() => runs.length === 2);
+    if (early) runs[0].stop();
+    assert.equal(runs[1].alive(), true);
+    runs[1].go(where === 'ready' ? true : {state: 'empty'});
+    await svc.settle();
+    const v = await svc.view();
+    assert.deepEqual([v.state, v.read, v.pending], ['ready', 1, 0], where + early);
+  }
+});
+
+test('받아쓰기 파일을 받지 못한 까닭을 상태로 나누고, 녹음은 실패로 적지 않는다', async () => {
+  for (const [why, state] of [['offline', 'stt-offline'], ['space', 'stt-space'], ['setup', 'no-stt'], ['처음 보는 까닭', 'no-stt']]) {
+    const p = place(), acct = account();
+    p.add(`${NUMBER_A}_261218_100000.m4a`);
+    const svc = service(p, acct, {...fakeStt(), ready: async () => ({why})});
+    await run(svc);
+    const s = await svc.snapshot();
+    assert.deepEqual([s.state, s.pending, s.read], [state, 1, 0], why);
+    assert.doesNotMatch(p.ledgerBytes(), /"failed"/);
+  }
+});
+
+test('오래 걸리는 받기는 나아가는 동안 멈춘 회차로 물리지 않고, 나아가지 않으면 물린다', async t => {
+  const p = place(), acct = account(), STUCK = 60e3;
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  const runs = [];
+  const svc = service(p, acct, {...fakeStt(), ready: ({alive, onGet}) => new Promise(go => runs.push({alive, onGet, go}))}, {gapMs: 0, stuckMs: STUCK});
+  // 시각은 시험이 직접 넘긴다(바쁜 PC에서도 흔들리지 않는다)
+  t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+  await svc.snapshot();
+  await until(() => runs.length);
+  for (let i = 1; i <= 4; i++) { t.mock.timers.tick(STUCK - 1000); runs[0].onGet(i); await svc.snapshot(); }
+  assert.deepEqual([runs.length, runs[0].alive()], [1, true]);
+  t.mock.timers.tick(STUCK + 1000);
+  await svc.snapshot();
+  await until(() => !(runs.length < 2));
+  assert.equal(runs[0].alive(), false);
+  for (const r of runs) r.go({why: 'cancelled'});
+  await svc.settle();
+});
+
+test('휴대폰 녹음을 읽던 계정이 끄면 받아쓰기 파일도 지우고, 다른 계정이 끄면 그대로 둔다', async () => {
+  const p = place(), a = account('acct-a'), b = account('acct-b');
+  p.add(`${NUMBER_A}_261218_100000.m4a`);
+  let cleared = 0;
+  const stt = () => ({...fakeStt(), clear: async () => { cleared++; }});
+  const mine = service(p, a, stt()), other = service(p, b, stt());
+  await run(mine); await run(other);
+  assert.equal((await other.snapshot()).state, 'other-account');
+  const off = async svc => svc.act({type: 'off', key: (await svc.view()).key});
+  assert.equal((await off(other)).ok, true);
+  assert.equal(cleared, 0);
+  assert.equal((await off(mine)).ok, true);
+  assert.equal(cleared, 1);
+  // 지우기가 실패하거나 끝나지 않아도 끄기는 끝난다
+  const q = place(), c = account();
+  q.add(`${NUMBER_A}_261218_100000.m4a`);
+  const stuck = service(q, c, {...fakeStt(), clear: () => new Promise(() => {})});
+  await run(stuck);
+  assert.equal((await off(stuck)).ok, true);
 });

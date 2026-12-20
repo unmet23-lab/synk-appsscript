@@ -3,22 +3,12 @@ name: build-whisper-cli-windows
 # 공식 whisper.cpp 1.9.6의 명령줄 실행기를 Windows x64 정적 실행 파일 하나로 짓는다. 수동 실행만 한다.
 # 공식 배포본은 Visual C++ 런타임 네 파일이 따로 있어야 떠서, 그것이 없는 PC에서도 뜨도록 런타임을 안에 넣는다.
 # 소스는 커밋 값으로 고정하고, 지은 뒤 들이는 시스템 파일, 한글 폴더, 표준 입력, 속도를 이 빌드 안에서 확인한다.
+# 앱이 받는 릴리스는 공개 저장소(synk-policy)에 있다. 결과 artifact를 내려받아 손으로 올리고, 앱(desktop/src/solio-call-stt.cjs)의 크기와 SHA-256을 맞춘다. 있는 릴리스는 덮지 않고 이름을 새로 짓는다.
 on:
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: '실행 파일과 핀 JSON을 GitHub 릴리스에 올린다'
-        type: boolean
-        required: false
-        default: false
-      release_tag:
-        description: '올릴 릴리스 태그'
-        type: string
-        required: false
-        default: whisper-cli-windows-1.9.6
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-whisper-cli-windows
@@ -113,31 +103,4 @@ jobs:
           name: whisper-cli-windows-x64
           path: dist/
           if-no-files-found: error
-          retention-days: 30
-
-  publish:
-    needs: build
-    if: ${{ inputs.publish_release == true }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: whisper-cli-windows-x64
-          path: dist
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          TARGET_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          cd dist
-          # 앱이 이 파일의 해시를 고정해 쓰므로 이미 있는 릴리스는 덮지 않는다
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then echo "release already exists: $RELEASE_TAG" >&2; exit 1; fi
-          gh release create "$RELEASE_TAG" whisper-cli.exe whisper-cli-LICENSE.txt whisper-cli-pin.json \
-            --target "$TARGET_SHA" \
-            --title "whisper-cli 1.9.6 for Windows x64 (static)" \
-            --notes "Static build of the official whisper.cpp v1.9.6 command line tool (MIT). Pin is in whisper-cli-pin.json."
-          cat whisper-cli-pin.json
+          retention-days: 2

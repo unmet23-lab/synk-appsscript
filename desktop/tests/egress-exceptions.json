@@ -404,6 +404,14 @@
     "fetch": 2
    }
   },
+  "solio-call-stt.cjs": {
+   "kind": "service",
+   "what": "통화 받아쓰기 파일을 한 번 받고, 이 PC의 실행기로 받아쓴다. 녹음과 글은 밖으로 보내지 않는다.",
+   "places": {
+    "http": 1,
+    "modules": 2
+   }
+  },
   "solio-community.cjs": {
    "kind": "service",
    "what": "커뮤니티 서버",
@@ -489,13 +497,6 @@
    "what": "선택한 가게 이미지만 Windows 내장 문자 인식에 전달",
    "places": {
     "child": 1,
-    "modules": 1
-   }
-  },
-  "solio-phone-calls.cjs": {
-   "kind": "local",
-   "what": "휴대폰 통화 녹음을 이 PC의 음성 인식기(Python)로 받아쓴다. 밖으로 보내지 않는다.",
-   "places": {
     "modules": 1
    }
   },

@@ -26,11 +26,11 @@ test('내 가게 구역: 쓸 수 없는 판이면 서지 않고, 꺼져 있으�
   assert.deepEqual([off.key, off.title, off.say, off.act.arg, off.form], ['calls', '전화 문의', CALLS_TEXT.off, 'calls:open', null]);
   const ask = callsSection({ ok: true, on: false, state: 'off', key: KEY }, { form: { open: true } });
   assert.equal(ask.act.arg, 'calls:close');
-  assert.deepEqual(ask.form.table.map(r => r[0]), ['읽는 것', '받아쓰는 곳', '남기는 것', '휴대폰 준비']);
+  assert.deepEqual(ask.form.table.map(r => r[0]), ['읽는 것', '받아쓰는 곳', '내려받는 것', '남기는 것', '휴대폰 준비']);
   assert.deepEqual(ask.form.acts, [{ label: '이대로 켜기', arg: 'calls:on', go: true }]);
   const ready = callsSection(on('ready'));
   assert.equal(ready.act.arg, 'calls:open');
-  assert.deepEqual(ready.rows.map(r => [r.k, r.text]), [['phone', '연결되어 있습니다'], ['stt', '이 PC에서 할 수 있습니다'], ['heard', '통화 2통을 받아썼습니다'], ['wait', '1통']]);
+  assert.deepEqual(ready.rows.map(r => [r.k, r.text]), [['phone', '연결되어 있습니다'], ['heard', '통화 2통을 받아썼습니다'], ['wait', '1통']]);
   // 손봐야 할 상태는 흐리게 두지 않는다
   const lost = callsSection(on('no-link', { read: 0, pending: 0 }));
   assert.deepEqual(lost.rows.map(r => [r.k, r.text, !!r.dim]), [['phone', '파일 탐색기에 보이지 않습니다', false], ['heard', CALLS_TEXT.heardNone, true]]);
@@ -53,9 +53,9 @@ test('내 가게 차례: 전화 문의는 「솔리오가 쓰는 것」에서 �
 });
 
 test('오늘 목록: 켜 둔 계정이 손봐야 할 상태일 때만 점검 봇 줄이 하나 서고, 상태가 바뀌면 지문이 바뀐다', () => {
-  for (const snap of [null, { ok: false, code: 'STORAGE' }, { ok: true, on: false, state: 'off' }, on('ready'), on('checking')]) assert.equal(callsTodayRow(snap), null);
+  for (const snap of [null, { ok: false, code: 'STORAGE' }, { ok: true, on: false, state: 'off' }, on('ready'), on('checking'), on('getting', { percent: 40 })]) assert.equal(callsTodayRow(snap), null);
   const fps = new Set();
-  for (const state of ['no-link', 'no-folder', 'no-stt', 'other-account', 'storage']) {
+  for (const state of ['no-link', 'no-folder', 'no-stt', 'stt-offline', 'stt-space', 'other-account', 'storage']) {
     const [item] = fromCalls({ snap: on(state) });
     assert.deepEqual(validateItem(item), [], state);
     assert.deepEqual([item.id, item.src, item.band, item.bot], ['setup:calls-' + state, 'setup', 'setup', 'guard']);
@@ -63,7 +63,7 @@ test('오늘 목록: 켜 둔 계정이 손봐야 할 상태일 때만 점검 봇
     assert.deepEqual(item.detail.acts[0].run, { open: { kind: 'shop-calls' } });
     fps.add(item.fp);
   }
-  assert.equal(fps.size, 5);
+  assert.equal(fps.size, 7);
   // 목록 전체에서도 그 줄이 그대로 선다
   const model = buildTodayModel({ calls: { snap: on('no-link') } });
   assert.ok(JSON.stringify(model.scene).includes('휴대폰이 PC에 보이지 않습니다'));
@@ -98,4 +98,17 @@ test('3판 검수 뒤: 점검 봇 줄의 지문에는 그 상태가 시작된 �
   assert.equal(a.id, c.id);
   assert.equal(a.fp, b.fp);
   assert.notEqual(a.fp, c.fp);
+});
+
+test('4판: 받아쓰기 파일을 받는 동안 얼마나 받았는지 보이고, 받지 못하면 까닭과 할 일을 말한다', () => {
+  const rows = (state, more) => Object.fromEntries(callsSection(on(state, more)).rows.map(r => [r.k, [r.text, !!r.dim]]));
+  assert.deepEqual(rows('getting', { percent: 43 }), { phone: ['연결되어 있습니다', true], stt: ['받아쓰기 파일을 내려받는 중입니다 43%', true], heard: ['통화 2통을 받아썼습니다', true], wait: ['1통', true] });
+  for (const percent of [undefined, 101, -1, '9']) assert.equal(rows('getting', { percent }).stt[0], '받아쓰기 파일을 내려받는 중입니다');
+  assert.deepEqual(rows('stt-offline').stt, ['받아쓰기 파일을 내려받지 못했습니다', false]);
+  assert.deepEqual(rows('stt-space').stt, ['저장 공간이 모자라 내려받지 못했습니다', false]);
+  assert.deepEqual(rows('no-stt').phone, ['연결되어 있습니다', true]);
+  assert.match(CALLS_TEXT.getLine, /약 190MB를 인터넷에서 한 번 내려받습니다/);
+  assert.match(CALLS_TEXT.stopLead, /받아쓰기 파일도 함께 지웁니다/);
+  assert.deepEqual(rows('ready', { busy: true }).stt, ['통화를 받아쓰는 중입니다', true]);
+  assert.equal(rows('no-link', { busy: true }).stt, undefined);
 });
