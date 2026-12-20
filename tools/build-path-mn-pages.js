@@ -7,6 +7,8 @@
  *   node tools/build-path-mn-pages.js              experiences/synk-home-v2/public/study-abroad/mn/ 아래 쪽을 새로 쓴다(짓는 날 = 오늘, 한국 시간)
  *   node tools/build-path-mn-pages.js --check      지금 파일이 자료에서 새로 지은 것과 바이트까지 같은지만 본다(다르면 종료 코드 1).
  *                                                  짓는 날과 7일 전 기준 커밋은 지은 이번 주 쪽의 data- 속성에서 읽는다
+ *   node tools/build-path-mn-pages.js --라이브     지금 파일을 synk.im에 실린 본문과 대 본다(읽기만). 종료 코드: 0 같음, 3 공개가 밀림,
+ *                                                  4 라이브를 못 읽음, 5 라이브가 더 새 판(이 사본이 뒤처졌으니 올리지 않는다)
  *   node tools/build-path-mn-pages.js --검문파일   쪽의 고정 몽골어 글과 몽골어이름.json을 tools/path자료/몽골어쪽_검문.txt로 쓴다
  *                                                  (그 파일을 node tools/몽골어대조.js --파일 <그 파일> --구독으로 검문한다)
  *   --날짜 YYYY-MM-DD                              짓는 날을 바꾼다(시험용)
@@ -755,7 +757,54 @@ function checkFileText(namesFile = NAMES) {
   return `${ko.join('\n')}\n---\n${mn.join('\n')}\n`;
 }
 
+const builtOf = (html) => (String(html).match(/<main id="main" data-built="(\d{4}-\d{2}-\d{2})"/) || [])[1] || null;
+const sameText = (html) => String(html).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+
+/**
+ * 저장소 판과 라이브 판을 대 본다. pages는 [{ route, local, live }]이고 live가 null이면 못 읽은 쪽이다.
+ * 응답 시각(Last-Modified)은 다른 쪽을 공개해도 바뀌므로 보지 않고 본문만 견준다(12-18~20에 공개가 사흘 밀린 것을 놓친 까닭).
+ */
+function liveState(pages) {
+  const unread = pages.filter((p) => p.live === null || !builtOf(p.live));
+  const differ = pages.filter((p) => !unread.includes(p) && sameText(p.live) !== sameText(p.local));
+  const newer = differ.filter((p) => builtOf(p.live) > builtOf(p.local));
+  const state = !pages.length || unread.length ? '못읽음' : newer.length ? '라이브가새것' : differ.length ? '밀림' : '같음';
+  return { state, code: { 같음: 0, 밀림: 3, 못읽음: 4, 라이브가새것: 5 }[state], unread, differ, newer };
+}
+
+/** 라이브 본문 한 쪽. 없는 쪽(404)도 아직 공개하지 않은 것이지만, 이 폴더는 이미 공개돼 있으니 못 읽은 것으로 알린다 */
+async function fetchLive(route, { get = fetch, site = SITE, tries = 2, timeoutMs = 15000 } = {}) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const res = await get(`${site}${route}?t=${Date.now()}`, { signal: AbortSignal.timeout(timeoutMs), headers: { 'cache-control': 'no-cache' } });
+      if (res.ok) return await res.text();
+    } catch { /* 한 번 더 읽는다 */ }
+  }
+  return null;
+}
+
+async function checkLive({ outDir = OUT_DIR, ...net } = {}) {
+  const pages = await Promise.all(existingPages(outDir).map(async (f) => {
+    const dir = path.relative(outDir, path.dirname(f)).replace(/\\/g, '/');
+    const route = dir ? `${LIST_ROUTE}${dir}/` : LIST_ROUTE;
+    return { route, local: fs.readFileSync(f, 'utf8'), live: await fetchLive(route, net) };
+  }));
+  return { ...liveState(pages), pages };
+}
+
 async function main(argv) {
+  if (argv.includes('--라이브')) {
+    const r = await checkLive();
+    const days = (key) => [...new Set(r.pages.map((p) => (p[key] === null ? '못 읽음' : builtOf(p[key]) || '날짜 없음')))].sort().join(', ');
+    const line = `저장소 판 ${days('local')} · 라이브 판 ${days('live')}`;
+    if (r.state === '같음') console.log(`몽골어 유학 쪽 ${r.pages.length}개가 라이브와 같습니다(${line}).`);
+    else if (r.state === '밀림') console.log(`몽골어 유학 쪽 공개 밀림 ${r.differ.length}개(${line}). 이 폴더를 공개하세요.`);
+    else if (r.state === '라이브가새것') console.log(`라이브가 더 새 판입니다(${line}). 이 사본으로 올리지 마세요.`);
+    else console.log(`라이브를 읽지 못했습니다 ${r.unread.length}개(${line}). 공개가 밀렸는지 알 수 없습니다.`);
+    for (const p of r.state === '못읽음' ? r.unread : r.differ) console.log('  ' + p.route);
+    process.exitCode = r.code;
+    return;
+  }
   const at = argv.indexOf('--날짜');
   const date = at >= 0 ? argv[at + 1] : undefined;
   if (argv.includes('--검문파일')) {
@@ -791,7 +840,7 @@ async function main(argv) {
   console.log(`몽골어 유학 쪽 ${r.files.size}개를 ${path.relative(ROOT, OUT_DIR)}에 지었습니다(지은 날 ${r.built}, 7일 전 기준 ${r.week.base.slice(0, 10)} ${r.week.baseDate}).`);
 }
 
-module.exports = { TEXT, LIST_ROUTE, WEEK_ROUTE, OUT_DIR, ASSET_DIR, CHECK_FILE, NAMES, CHECK_URL, routeOf, render, recorded, existingPages, checkFileText, pairNames, loadShell, fieldText, FIELDS };
+module.exports = { TEXT, LIST_ROUTE, WEEK_ROUTE, OUT_DIR, ASSET_DIR, CHECK_FILE, NAMES, CHECK_URL, routeOf, render, recorded, existingPages, liveState, fetchLive, checkLive, checkFileText, pairNames, loadShell, fieldText, FIELDS };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });

@@ -75,6 +75,34 @@ test('지은 쪽 일곱이 자료와 바이트까지 같다(--check)', () => {
   assert.match(r.stdout, /몽골어 유학 쪽 7개가 자료와 같습니다/);
 });
 
+test('라이브와 대 보면 같음, 공개 밀림, 못 읽음, 라이브가 더 새 판을 가린다', async (t) => {
+  const page = (day, body = '2.7') => `<main id="main" data-built="${day}">${body}</main>`;
+  const of = (local, live) => mn.liveState([{ route: '/a/', local, live }]);
+  assert.deepEqual([of(page('2026-12-19'), page('2026-12-19')).state, of(page('2026-12-19'), page('2026-12-19')).code], ['같음', 0]);
+  assert.equal(of(page('2026-12-19') + '\n', page('2026-12-19') + '\r\n').state, '같음', '줄끝만 다른 것은 같은 판');
+  assert.deepEqual([of(page('2026-12-19'), page('2026-12-17')).state, of(page('2026-12-19'), page('2026-12-17')).code], ['밀림', 3]);
+  assert.equal(of(page('2026-12-19'), page('2026-12-19', '2.68')).state, '밀림', '지은 날이 같아도 값이 다르면 밀린 것');
+  assert.deepEqual([of(page('2026-12-17'), page('2026-12-19')).state, of(page('2026-12-17'), page('2026-12-19')).code], ['라이브가새것', 5]);
+  assert.deepEqual([of(page('2026-12-19'), null).state, of(page('2026-12-19'), null).code], ['못읽음', 4]);
+  assert.equal(of(page('2026-12-19'), '<title>502</title>').state, '못읽음', '오류 화면을 옛 판으로 보지 않는다');
+  assert.equal(mn.liveState([]).state, '못읽음');
+  assert.equal(mn.liveState([{ route: '/a/', local: page('2026-12-19'), live: page('2026-12-17') }, { route: '/b/', local: page('2026-12-19'), live: null }]).state, '못읽음', '한 쪽이라도 못 읽으면 단정하지 않는다');
+
+  const dir = tmpDir(t);
+  fs.mkdirSync(path.join(dir, 'jj-ug')); fs.mkdirSync(path.join(dir, 'assets'));
+  fs.writeFileSync(path.join(dir, 'index.html'), page('2026-12-19'));
+  fs.writeFileSync(path.join(dir, 'jj-ug', 'index.html'), page('2026-12-19'));
+  const asked = [];
+  const get = (body) => async (url) => { asked.push(new URL(url).pathname); return { ok: true, text: async () => body, headers: { 'last-modified': '방금' } }; };
+  const late = await mn.checkLive({ outDir: dir, get: get(page('2026-12-17')) });
+  assert.equal(late.state, '밀림', '응답 시각이 방금이어도 본문이 옛 판이면 밀린 것');
+  assert.deepEqual(asked.sort(), ['/study-abroad/mn/', '/study-abroad/mn/jj-ug/']);
+  let n = 0;
+  const flaky = async () => { n += 1; if (n === 1) throw new Error('끊김'); return { ok: true, text: async () => 'ok' }; };
+  assert.equal(await mn.fetchLive('/a/', { get: flaky }), 'ok');
+  assert.equal(await mn.fetchLive('/a/', { get: async () => ({ ok: false, text: async () => '' }) }), null);
+});
+
 test('과정 쪽은 실제 과정만, 값은 자료와 칸마다 같고 자유 글이 한 글자도 없다', async () => {
   const { PROGRAMS, MNT_RATE, mntRateAt } = await loadFile(DATA);
   const r = await real();
