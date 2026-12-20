@@ -12,6 +12,67 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
+    def test_preparation_never_borrows_a_held_or_requested_lane(self):
+        keys = list("adegh")
+        now = [0]
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        # 마지막 반납은 117초. 145초부터 확인, 배정은 여전히 177초부터.
+        released = dict(a=107, d=110, e=75, g=117, h=-100)
+        rows = []
+        res = SimpleNamespace(
+            cfg=dict(clear="ego", cool=60),
+            lanes=[SimpleNamespace(key=k, ego="", released=k, holder=lambda: None,
+                                   held=lambda k=k: now[0] < released[k]) for k in keys],
+            lane_off=lambda ln: False, free_lane=lambda ln: now[0] >= released[ln.key]+60,
+            waiting=lambda: [(i, x, "") for i, x in enumerate(rows)],
+            spec=lambda x: ("multi", {"h"}))
+        age = lambda k: now[0] - released[k]
+        queue = dict(Res=lambda _: res, MULTI="multi", age=age)
+        def advance(sec):
+            now[0] += sec
+            if now[0] == 150:
+                rows.clear()
+        def run():
+            self.assertEqual(adapter["wait_for_group"](
+                queue, keys, clock=lambda: now[0], sleep=advance), "ready")
+        run()
+        self.assertEqual(now[0], 145)
+        rows.extend(peers)
+        self.assertFalse(adapter["align_pending"](res, set(peers), keys, "multi", 1, age))
+        self.assertFalse(res.free_lane(res.lanes[3]))
+        rows[:] = ["outside"]
+        run()
+        self.assertEqual(now[0], 150)
+        lane = res.lanes[3]
+        for bad in [None, -1, 27, 60]:
+            self.assertFalse(adapter["preparing_handover"](res, lane, lambda _: bad))
+        lane.held = lambda: True
+        self.assertFalse(adapter["preparing_handover"](res, lane, age))
+
+    def test_single_checks_only_unclaimed_spare_without_registering_it(self):
+        keys = ["a", "d", "e"]
+        rows = {"first": ("multi", {"a"}), "other": ("multi", {"d"})}
+        name = "argonweb-abcdef"
+        class Fake:
+            def __init__(self, _):
+                self.keys = keys
+            def waiting(self):
+                return [(i, x, "") for i, x in enumerate([*rows, name])]
+            def spec(self, x):
+                return rows.get(x, ("multi", {"a"}))
+            def can_prepare(self, owner, *, upcoming=False, occupied=False):
+                return "e" in self.spec(owner)[1]
+        def wait(res, owner, what, pick):
+            self.assertTrue(res.can_prepare(owner, upcoming=True))
+            self.assertEqual(pick[1], {"a"})
+            self.assertEqual(res.spec(owner)[1], {"a"})
+            self.assertFalse(res.can_prepare(owner, upcoming=True, occupied=True))
+            for claim in [("multi", {"e"}), ("plain", {"d"})]:
+                rows["later"] = claim
+                self.assertFalse(res.can_prepare(owner, upcoming=True))
+        wait_task(dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=self.fail),
+                  name, "test", keys, lambda: 0)
+
     def admission(self, state, disabled=None, directory=None):
         keys = list("adegh")
         now = 0

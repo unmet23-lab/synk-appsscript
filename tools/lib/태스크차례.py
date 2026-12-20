@@ -11,6 +11,9 @@ import time
 SPARE_AT = 24
 EXPAND_AT = 120
 ADMISSION_LIMIT = 240
+# 공용 차례는 교대 종료 36초 전부터 사전 확인을 허용한다. 10초 간격으로
+# 세 번 확인하고 다섯 실행기가 뜨는 동안 마지막 교대와 겹칠 수 있는 구간.
+PREPARE_AT = 32
 
 
 def resting(directory, keys):
@@ -34,6 +37,16 @@ def resting(directory, keys):
     return result
 
 
+def preparing_handover(res, lane, age):
+    """아직 배정할 수 없지만 공용 차례가 곧 확인을 시작할 수 있는 반환된 자리."""
+    cfg = getattr(res, "cfg", {})
+    if not age or cfg.get("clear") != "ego" or lane.held() or res.lane_off(lane):
+        return False
+    elapsed = age(lane.released)
+    return (elapsed is not None and elapsed >= 0
+            and 0 < cfg.get("cool", 0) - elapsed <= PREPARE_AT)
+
+
 def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
     """다섯 건이 함께 쓸 자리를 관찰한다. 대기표와 잠금은 만들거나 바꾸지 않는다."""
     if len(set(keys)) != 5 or len(keys) != 5 or not all(re.fullmatch("[a-z]", k) for k in keys):
@@ -48,7 +61,8 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
             return "unavailable"
         # 단독 요청은 브라우저 전체에서, 병렬 요청은 이번 다섯 계정에서만 양보한다.
         # 먼저 선 요청이 아직 잠금을 잡지 않아도 그 요청의 차례를 보존한다.
-        if all(res.free_lane(ln) for ln in lanes) and not any(
+        if all(res.free_lane(ln) or preparing_handover(res, ln, queue.get("age"))
+               for ln in lanes) and not any(
                 not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
                 for ln in res.lanes):
             for _, owner, _ in res.waiting():
@@ -87,7 +101,7 @@ def in_handover(res, lane, multi, elapsed):
             and bool(re.fullmatch(r"argonweb-[0-9a-f]{6}", lane.holder() or "")))
 
 
-def align_pending(res, peers, keys, multi, elapsed):
+def align_pending(res, peers, keys, multi, elapsed, age=None):
     """선행 업무가 반환한 줄의 교대 시간도 함께 본다. 실제 배정은 공용 차례만 한다."""
     if len(keys) != 5:
         return False
@@ -111,6 +125,11 @@ def align_pending(res, peers, keys, multi, elapsed):
         free.difference_update(wanted)
     if here != peers:
         return elapsed < 3  # 다섯 실행기의 기동 시차만 허용한다.
+    # 앞 표에 양보한 줄과 사용 중인 줄은 교대 준비로 치지 않는다. 각자 자기
+    # 번호표로 브라우저 확인을 시작하되 실제 배정은 여전히 free_lane을 거친다.
+    if all(ln.key in free or (not res.free_lane(ln) and preparing_handover(res, ln, age))
+           for ln in lanes):
+        return False
     if elapsed < EXPAND_AT:
         return len(free) < 5
     # 일반 후보 확장 시각에 먼저 빈 두 줄만 출발하면, 나머지 세 줄은 교대가
@@ -178,6 +197,23 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
         def order(self, owner):
             return preferred if self.checking is not None and owner == name else super().order(owner)
 
+        def can_prepare(self, owner, *, upcoming=False, occupied=False):
+            if super().can_prepare(owner, upcoming=upcoming, occupied=occupied):
+                return True
+            # 단건이 첫 계정을 기다리는 동안에도 경쟁 없는 빈자리의 확인을
+            # 겹친다. 후보 조회에만 쓰고 24초 후 실제 확장 때는 다시 판정한다.
+            if (owner != name or batch or occupied or not upcoming or not self.task_precheck
+                    or clock() - start >= SPARE_AT):
+                return False
+            spare = self.unused() - self.paused
+            if not spare:
+                return False
+            try:
+                self.checking = spare
+                return super().can_prepare(owner, upcoming=False)
+            finally:
+                self.checking = None
+
         def lane_for(self, owner):
             if owner == name:
                 blocked = resting(queue.get("HERE"), keys)
@@ -189,7 +225,8 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
             if owner == name and self.align:
                 # 실제 배정·휴식·브라우저 검사는 공용 wait가 한다. 이때도 can_prepare가
                 # 대기 중 관측을 수행한다. 배정 검사를 시작한 표는 다시 맞추지 않는다.
-                self.align = not blocked and align_pending(self, peers, keys, queue["MULTI"], elapsed)
+                self.align = not blocked and align_pending(
+                    self, peers, keys, queue["MULTI"], elapsed, queue.get("age"))
                 if self.align:
                     return None
             # 동시 출발 대기가 먼저 풀려도 내 줄이 정상 교대 중이면 동료의
