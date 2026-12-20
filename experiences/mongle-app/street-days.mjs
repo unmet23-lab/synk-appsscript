@@ -3,13 +3,14 @@
 // 한글 한 주(week-days.mjs)와 같은 약속이다. 하루는 자료이고, 그림에는 글자가 없다. 여기서는 낱말과 말, 물건, 값, 대화의 차례를 적는다.
 // 하루의 차례: 아침 길(recall) → 장면(sign부터 voice까지) → 숙제(write, reading, listen, chat) → 밤 정리(night) → 오늘 할 수 있게 된 말(finish)
 // 걸음의 꼴은 street-steps.mjs에 하나씩 있다. 글은 [몽골어, 영어]로 적는다.
-// 거리마다의 하루들은 따로 둔다: street-2.mjs(카페 골목, Day 8~14), street-3.mjs(새 친구 거리, Day 15~21), street-4.mjs(편의점 골목, Day 22~28), street-5.mjs(분식집 거리, Day 29~35). 이 파일에는 그림, 물건, 뜻과 값을 짓는 셈이 있다.
+// 거리마다의 하루들은 따로 둔다: street-2.mjs(카페 골목, Day 8~14), street-3.mjs(새 친구 거리, Day 15~21), street-4.mjs(편의점 골목, Day 22~28), street-5.mjs(분식집 거리, Day 29~35), street-6.mjs(고시원과 내 방, Day 36~42). 이 파일에는 그림, 물건, 뜻과 값을 짓는 셈이 있다.
 // 이 파일은 week-days.mjs를 부르지 않는다(거꾸로 week-days.mjs가 이 자료를 합친다).
 import { PARTS, readOrder } from './lib/order.mjs';
 import { CAFE, CAFE_MEAN, CAFE_SAID } from './street-2.mjs';
 import { AGE, COUNTRY, HOBBY, JOB, MEETUP, MEETUP_MEAN, PEOPLE } from './street-3.mjs';
 import { MARKET, MARKET_MEAN, MARKET_SAID } from './street-4.mjs';
 import { MEAL, MEAL_MEAN, MEAL_SAID } from './street-5.mjs';
+import { HOME_DAYS, HOME_MEAN, HOME_OWNER, HOME_PLACE, HOME_SAID, HOME_THING } from './street-6.mjs';
 
 const S = [1024, 1536];
 /* ── 그림 ── */
@@ -110,6 +111,46 @@ export const STREET_PICS = {
   menu29: { src: 'c-menu29', size: S, box: [8.59, 11.52, 82.81, 52.28], tone: 'light', bw: 346, yc: 252, slots: [[0, 13.45], [21.67, 13.33], [43.1, 13.33], [64.77, 13.2], [86.55, 13.45]] },
   menu33: { gap: 1.15, src: 'c-menu33', size: S, box: [12.4, 7.81, 74.8, 53.71], tone: 'light', bw: 300, yc: 236, pad: 9 },
   self31: { src: 'c-self31', size: S, box: [7.71, 10.42, 84.38, 12.83], tone: 'dark', bw: 336, yc: 104, cards: [[5.27, 52.93, 18.07, 5.73], [29.49, 52.93, 17.77, 5.79], [53.22, 52.93, 17.87, 5.79], [77.25, 52.93, 18.16, 5.73]] },
+  // 여섯째 거리: 관리실, 내 방, 창문, 열쇠 칸, 두 층의 문, 밤의 화장실, 부엌, 떡집, 부동산. 몽글은 내 가방 안에 있으므로 어디에도 서지 않는다(alone)
+  //   zones: 누르는 자리(spot), plates: 문마다의 팻말, doors: 문짝(두드리면 얼굴이 나온다)
+  //   places: 물건을 놓는 자리(place, put과 say의 on). x 가운데, base 바닥, tall 물건 크기의 배, room 넘으면 줄이거나 눕힐 높이, shade 그늘, front 그 앞을 가리는 사진 조각(다각형)
+  street6: { src: 'c-street6', size: S, box: [2, 0, 98, 100], tone: 'dark' },
+  sign36: { src: 'c-sign36', size: S, box: [15.3, 19, 70, 14.4], tone: 'dark', off: '#4D6A90' },
+  sign37: { src: 'c-door37', size: S, box: [15.3, 18.6, 69.2, 13.4], tone: 'dark', off: '#2F7775' },
+  sign38: { src: 'c-sign38', size: S, box: [13.9, 18, 72.3, 13.5], tone: 'dark', off: '#3D5FA0' },
+  sign39: { src: 'c-sign39', size: S, box: [13.3, 19.7, 73, 14.2], tone: 'dark', off: '#6C8836' },
+  sign40: { src: 'c-sign40', size: S, box: [13.8, 21.7, 72.5, 13.5], tone: 'dark', off: '#A34A60' },
+  sign41: { src: 'c-sign41', size: S, box: [12.9, 22.2, 74.3, 13.3], tone: 'dark', off: '#AE4A4D' },
+  sign42: { src: 'c-sign42', size: S, box: [7.8, 14, 84.3, 14.5], tone: 'dark', off: '#74446C' },
+  floors36: { src: 'c-floors36', size: S, box: [8.5, 12.2, 82, 48.9], tone: 'light', bw: 346, yc: 252, slots: [[0, 16.2], [27.4, 16.8], [55.4, 16.6], [84, 16]] },
+  ads41: { src: 'c-ads41', size: S, box: [8.5, 11.3, 82.8, 45.5], tone: 'light', bw: 346, yc: 240, slots: [[0, 30.1], [34.9, 30.1], [69.9, 30.1]] },
+  counter36: { src: 'c-counter36', size: S, box: [7.4, 12.6, 85.3, 20.6], tone: 'dark', ...COUNTER, alone: true },
+  counter39: { src: 'c-counter39', size: S, box: [8.2, 12, 83.2, 19.9], tone: 'dark', ...COUNTER, alone: true },
+  counter40: { src: 'c-counter40', size: S, box: [8, 12.8, 83.4, 19.1], tone: 'dark', ...COUNTER, alone: true },
+  counter41: { src: 'c-counter41', size: S, box: [8.3, 12.2, 83.4, 19.6], tone: 'dark', ...COUNTER, alone: true },
+  door37: { src: 'c-door37', size: S, box: [15.3, 18.6, 69.2, 13.4], tone: 'dark', bw: 316, see: [12, 82], alone: true },
+  window36a: { src: 'c-window36a', size: S, box: [8, 10.6, 83.9, 15.2], tone: 'dark', ...COUNTER, alone: true, zones: { 창문: [14.6, 31.4, 70.6, 40.5] } },
+  window36b: { src: 'c-window36b', size: S, box: [8, 10.6, 83.9, 15.2], tone: 'dark', ...COUNTER, alone: true },
+  window42: { src: 'c-window42', size: S, box: [7.9, 10.8, 84, 15], tone: 'dark', ...COUNTER, alone: true },
+  keys37: { src: 'c-keys37', size: S, box: [8.9, 8.1, 82, 11.1], tone: 'dark', bw: 330, yc: 96, cards: [[10, 36, 36.1, 7.8], [53.1, 36.1, 36.1, 7.8], [10, 60.2, 35.9, 7.9], [53.2, 60.2, 35.9, 7.9]] },
+  fridge39: { src: 'c-fridge39', size: S, box: [9.6, 8.9, 80.7, 12.4], tone: 'dark', bw: 330, yc: 100, cards: [[10.1, 42.1, 35.3, 5.1], [54.5, 42.1, 35.2, 5.1], [10.1, 66.7, 35.4, 5.3], [54.4, 66.8, 35.3, 5.2]] },
+  room36: { src: 'c-room36', size: S, box: [7.1, 10.2, 85.7, 16.7], tone: 'dark', bw: 328, see: [9, 88], alone: true,
+    zones: { 침대: [2.1, 50, 53.2, 19.5], 책상: [57.9, 49.2, 40.5, 19.2], 창문: [36.5, 30, 27, 18.5], 가방: [26.6, 69.6, 46.3, 17.4] },
+    places: {
+      '침대 위': { x: 38, base: 55.6, room: 10.4, zone: [19.5, 44.5, 35.5, 13] }, '침대 아래': { x: 29, base: 67.8, room: 6, shade: .76, zone: [4, 60.5, 50, 9] },
+      '책상 아래': { x: 69.5, base: 67.4, room: 11, wide: 17, shade: .8, zone: [60, 54, 37.5, 15] }, '가방 안': { x: 49, base: 79.6, tall: .64, zone: [26.6, 70.5, 46.3, 16.5], front: 'polygon(29.4% 71.2%, 31.6% 72.9%, 36% 73.6%, 50% 73.7%, 64% 73.6%, 68% 72.9%, 70% 71.2%, 74% 88%, 25% 88%)' },
+      '책상 앞': { x: 87, base: 76, tall: 1 }, '책상 위': { x: 65.5, base: 51.8 }, '책상 가운데': { x: 79, base: 52 }, '책상 끝': { x: 92, base: 51.8 },
+    } },
+  floors40: { src: 'c-floors40', size: S, box: [5.5, 8.3, 88.7, 15.2], tone: 'dark', bw: 336, see: [6, 84], alone: true,
+    zones: { '401호': [7.9, 30.2, 22.9, 22.6], '402호': [39.1, 30.2, 22.9, 22.6], '403호': [70.1, 30.2, 22.9, 22.6], '302호': [7.9, 58, 22.9, 22.6], 부엌: [39.1, 58, 22.9, 22.6], 화장실: [70.1, 58, 22.9, 22.6] },
+    plates: { '401호': [7.9, 30.3, 22.9, 3.7], '402호': [39.1, 30.3, 22.9, 3.7], '403호': [70.1, 30.3, 22.9, 3.7], '302호': [7.9, 58.1, 22.9, 3.7], 부엌: [39.1, 58.1, 22.9, 3.7], 화장실: [70.1, 58.1, 22.9, 3.7] },
+    doors: { '401호': [10.8, 36.1, 16.5, 16.2], '402호': [42, 36.1, 16.5, 16.2], '403호': [73.1, 36.1, 16.5, 16.2], '302호': [10.8, 63.9, 16.5, 16.2], 부엌: [42, 63.9, 16.5, 16.2], 화장실: [73.1, 63.9, 16.5, 16.2] } },
+  bath38: { src: 'c-bath38', size: S, box: [8.5, 10.6, 82.8, 14.3], tone: 'dark', bw: 328, see: [9, 80], alone: true,
+    zones: { 거울: [39.1, 29.2, 31.9, 22.7], 세탁기: [4.9, 48.7, 30.4, 26.7], 스위치: [76.5, 34.4, 12.8, 8.9], 세면대: [39, 53.2, 31, 14], 수건: [74.4, 45.4, 15.6, 21.6] },
+    places: { 거울: { x: 54.8, base: 50.6, tall: 1 } } },
+  friends42: { src: 'c-friends42', size: S, box: [7.1, 10.6, 85.7, 16.5], tone: 'dark', bw: 328, see: [9, 88], alone: true,
+    zones: { 비토: [15.8, 40.2, 18.9, 21.3], 노야: [42.3, 35.3, 16.5, 14.3], 솔리오: [70, 38.4, 17.2, 11.7], 유주: [68.1, 52.9, 27, 27.7], 몽글: [37.7, 66.4, 20.1, 9.4] },
+    places: { 선물: { x: 45, base: 58.8, tall: .78 } } },
 };
 // 거리마다의 간판 일곱(그림의 %): 왼쪽, 위, 너비, 높이
 export const STREET_SIGNS = {
@@ -117,6 +158,7 @@ export const STREET_SIGNS = {
   3: [[62.79, 75.33, 30.76, 4.75], [8.2, 74.48, 24.71, 3.97], [59.08, 44.01, 30.37, 3.97], [7.23, 46.81, 23.93, 3.97], [58.69, 24.67, 33.79, 3.71], [14.65, 19.34, 25.29, 3.84], [59.86, 8.92, 24.61, 3.65]],
   4: [[54.79, 70.25, 40.43, 5.53], [6.35, 67.32, 33.79, 4.88], [58.59, 47.66, 33.5, 4.95], [7.91, 42.77, 32.03, 4.82], [60.74, 25.13, 33.01, 4.75], [12.4, 17.25, 30.27, 4.69], [61.91, 4.49, 31.64, 3.84]],
   5: [[51.76, 71.81, 42.48, 5.73], [7.23, 69.08, 31.74, 5.21], [56.54, 50.39, 34.18, 4.56], [7.52, 45.18, 33.11, 4.62], [60.84, 29.75, 33.11, 4.36], [11.43, 21.42, 31.84, 4.49], [62.21, 8.33, 29.0, 3.65]],
+  6: [[54.9, 68.1, 37.8, 4.8], [6.1, 67.1, 34.1, 4.8], [58.6, 47.6, 31.5, 4.7], [7, 42.8, 33.1, 4.6], [61.3, 25.5, 32.8, 4.4], [12.1, 18.2, 31, 4.4], [62.3, 6.2, 31.4, 3.4]],
 };
 
 /* ── 물건 ── */
@@ -208,12 +250,19 @@ export const OB = {
   chopsticks: { h: 17, r: .17, name: ['савх', 'chopsticks'] },
   bingsu: { h: 23, r: 1.122, name: ['бинсү', 'bingsu'] }, bingsu0: { h: 17.6, r: 1.468, name: ['хоосон аяга', 'empty bowl'] },
   bingsuberry: { h: 23, r: 1.113, name: ['гүзээлзгэнэтэй бинсү', 'strawberry bingsu'] },
+  // 고시원 거리의 물건. noyamirror는 거울 속에 비친 노야다
+  key: { h: 16, r: .887, name: ['түлхүүр', 'key'] },
+  chair: { h: 17.5, r: .839, name: ['сандал', 'chair'] },
+  tteokbox: { h: 14.5, r: .969, name: ['будааны бялуу', 'rice cake'] }, tteokhalf: { h: 10.5, r: 1.62, name: ['будааны бялуу', 'rice cakes'] },
+  catcup: { h: 14.5, r: 1.076, name: ['муур хэлбэртэй аяга', 'cat cup'] },
+  steppe: { h: 12.5, r: 1.41, name: ['тал нутгийн зураг', 'picture of the steppe'] },
+  noyamirror: { h: 19.9, r: .975, name: ['толинд туссан Ноя', 'Noya in the mirror'] },
 };
 
 /* ── 말과 뜻 ── */
 // 첫 주의 낱말 뜻은 week-days.mjs에 있다. 새 낱말과 말의 뜻은 거리마다의 자료에 있고, 주문과 값의 뜻은 아래에서 조각으로 짓는다
-export const MEAN = { ...CAFE_MEAN, ...MEETUP_MEAN, ...MARKET_MEAN, ...MEAL_MEAN };
-export const STREET_SAID = { ...CAFE_SAID, ...MARKET_SAID, ...MEAL_SAID };
+export const MEAN = { ...CAFE_MEAN, ...MEETUP_MEAN, ...MARKET_MEAN, ...MEAL_MEAN, ...HOME_MEAN };
+export const STREET_SAID = { ...CAFE_SAID, ...MARKET_SAID, ...MEAL_SAID, ...HOME_SAID };
 // 뜻이 겹쳐 서로의 보기가 될 수 없는 말(「그리고」와 「하고」를 한 자리에 놓으면 답이 둘이다)
 export const KIN = [['그리고', '하고', '또', '더', '더 주세요', '반찬 더 주세요'], ['싸요', '싸요!'], ['없어요', '아니요, 없어요'], ['괜찮아요', '아니요, 괜찮아요'], ['저기', '저기 있어요'],
   ['맛있어요', '네, 맛있어요!'], ['매워요', '네, 매워요!'], ['달아요', '네, 달아요!'], ['배불러요', '아니요, 배불러요'], ['포장', '포장이에요'], ['매장', '여기서 드세요?'], ['한 명', '한 명이에요', '하나만 주세요'], ['김밥만', '김밥만 주세요'], ['같이', '같이 먹어요'], ['아침', '아침을 먹어요'], ['저녁', '저녁은 치킨이에요'], ['반반', '반반 하나 주세요']];
@@ -237,6 +286,8 @@ export const THING = {
   국수: ['гоймон', 'noodles', 'bowls of noodles', ''], 치킨: ['шарсан тахиа', 'fried chicken', 'boxes of fried chicken', ''], 양념: ['соустай шарсан тахиа', 'chicken in sauce', 'boxes of chicken in sauce', ''], 후라이드: ['соусгүй шарсан тахиа', 'plain fried chicken', 'boxes of plain fried chicken', ''],
   비빔밥: ['бибимбап', 'bibimbap', 'bowls of bibimbap', ''], 밥: ['будаа', 'rice', 'bowls of rice', ''], 국: ['шөл', 'soup', 'bowls of soup', ''], 반찬: ['хачир', 'side dishes', 'side dishes', ''], 숟가락: ['халбага', 'spoon', 'spoons', 'a', 1], 젓가락: ['савх', 'pair of chopsticks', 'pairs of chopsticks', 'a', 1],
   빙수: ['бинсү', 'bingsu', 'bingsu', ''], '딸기 빙수': ['гүзээлзгэнэтэй бинсү', 'strawberry bingsu', 'strawberry bingsu', ''],
+  // 고시원 거리에서 시키는 것(뜻은 첫 주의 떡과 같다)
+  떡: ['будааны бялуу', 'rice cake', 'rice cakes', 'a'],
 };
 // 그릇째 시키는 것은 몽골어로 ширхэг 없이 센다(хоёр гоймон). 「라면 두 개」는 편의점의 봉지 라면이라 여기 넣지 않는다(хоёр ширхэг рамён)
 const BOWL = new Set(['떡볶이', '튀김', '만두', '국수', '치킨', '양념', '후라이드', '비빔밥', '밥', '국', '빙수', '김밥', '참치김밥']);
@@ -332,16 +383,20 @@ const WORD_ID = { 이거: 'w0290', 주세요: 'w0116', 네: 'w0302', 아니요: 
   화장품: 'w1639', 치약: 'w0810', 칫솔: 'w0820', 수건: 'w0737', 비누: 'w0787', 싸요: 'w0648', 서점: 'w0762', 책: 'w0021', 만화책: 'w1677', 사전: 'w0798', 찾아요: 'w0234', 찾으세요: 'w0234', 필요하세요: 'w0265', 괜찮아요: 'w0437',
   // 분식집 거리. 떡볶이, 만두, 국수, 치킨, 얼음, 빙수, 분식, 어묵, 튀김, 셀프, 포장, 주문, 결제, 매장, 양념, 후라이드, 반찬은 지도에 낱말이 없다
   먹어요: 'w0083', 마셔요: 'w0084', 맛있어요: 'w0487', 매워요: 'w0777', 아침: 'w0066', 점심: 'w0067', 저녁: 'w0068', 김밥: 'w0812', 기다려요: 'w0105', 와요: 'w0082', 봐요: 'w0134', 휴지: 'w0781', 좋아해요: 'w0331', 야구: 'w0063', 반: 'w0442',
-  식당: 'w0553', 명: 'w0168', 비빔밥: 'w0855', 밥: 'w0006', 국: 'w0007', 숟가락: 'w0807', 젓가락: 'w0740', 더: 'w0149', 달아요: 'w0749', 시원해요: 'w0610', 같이: 'w0240', 배불러요: 'w0822' };
+  식당: 'w0553', 명: 'w0168', 비빔밥: 'w0855', 밥: 'w0006', 국: 'w0007', 숟가락: 'w0807', 젓가락: 'w0740', 더: 'w0149', 달아요: 'w0749', 시원해요: 'w0610', 같이: 'w0240', 배불러요: 'w0822',
+  // 고시원 거리. 고시원, 제, 떡집, 드세요는 지도에 낱말이 없다. 안은 자리를 말하는 안이다(「안 먹어요」의 안이 아니다)
+  방: 'w0291', 층: 'w0459', 침대: 'w0057', 책상: 'w0587', 창문: 'w0059', 달: 'w0380', 호: 'w0575', 열쇠: 'w0728', 의자: 'w0056', 가방: 'w0023', 위: 'w0194', 아래: 'w0336', 안: 'w0148', 옆: 'w0334', 앞: 'w0162', 뒤: 'w0173',
+  부엌: 'w0639', 화장실: 'w0619', 거울: 'w0635', 세탁기: 'w0824', 불: 'w0346', 냉장고: 'w0709', 컵: 'w0557', 식탁: 'w0696', 누구: 'w0188', 거: 'w0136', 떡: 'w0560', 이사: 'w1649', 선물: 'w0601', 누구세요: 'w0188', 들어오세요: 'w0269',
+  부동산: 'w1514', 커요: 'w0086', 작아요: 'w0087', 조용해요: 'w0672', 깨끗해요: 'w0566', 아주: 'w0275', 좋아요: 'w0111', 파티: 'w0748' };
 // 지도의 생활 단위는 표현 id다(greet-introduction은 레슨 기술 id라 지도에 없다). 반가워요와 잘 부탁해요에 맞는 표현은 없어 낱말 단위만 쓴다
-const LIFE_ID = { 안녕하세요: 'greet-hello', 감사합니다: 'greet-thanks', '이거 얼마예요?': 'store-price', '모두 얼마예요?': 'store-price', '봉투도 주세요': 'store-bag' };
+const LIFE_ID = { 안녕하세요: 'greet-hello', 감사합니다: 'greet-thanks', '이거 얼마예요?': 'store-price', '모두 얼마예요?': 'store-price', '봉투도 주세요': 'store-bag', '화장실 어디 있어요?': 'directions-where', '부엌 옆에 있어요': 'directions-beside' };
 // 앞말에 붙은 조각(은/는, 이/가, 도, 을/를, 과/와, 하고)을 떼고 낱말을 찾는다. 떼어 낸 조각이 이름, 아는 낱말, 하는 일(엔진에 낱말이 없는 회사원),
-// 사는 물건(엔진에 낱말이 없는 컵라면, 귤) 뒤에 붙었을 때만 그 문법으로 센다
-const PARTICLE = /^(.+?)(은|는|이|가|도|을|를|하고|과|와|만)$/;
-const GRAMMAR_OF = { 만: 'S107', 도: 'S102', 은: 'G202', 는: 'G202', 을: 'G203', 를: 'G203', 과: 'G210', 와: 'G210', 하고: 'G210' };
+// 사는 물건(엔진에 낱말이 없는 컵라면, 귤), 친구 이름 뒤에 붙었을 때만 그 문법으로 센다. 「한 달에」의 에는 자리가 아니라 「-마다」라 세지 않는다
+const PARTICLE = /^(.+?)(은|는|이|가|도|을|를|하고|과|와|만|에|의)$/;
+const GRAMMAR_OF = { 에: 'G206', 의: 'S106', 만: 'S107', 도: 'S102', 은: 'G202', 는: 'G202', 을: 'G203', 를: 'G203', 과: 'G210', 와: 'G210', 하고: 'G210' };
 // 아요와 어요: 꼬리를 골라 짓는 문항(kind가 line)이거나 여러 낱말로 된 말의 끝에 올 때만 문법으로 센다. 낱말 하나의 뜻을 묻는 문항은 낱말로만 센다.
-// 매워요와 배불러요는 줄기가 바뀌는 동사라 낱말로만 센다. 앞 거리에서 덩이로 배운 사요와 찾아요는 꼬리를 고르는 문항에서만 센다
-const VERB = new Set(['먹어요', '마셔요', '맛있어요', '기다려요', '와요', '봐요', '좋아해요', '달아요', '시원해요']);
+// 매워요와 배불러요, 커요는 줄기가 바뀌는 동사라 낱말로만 센다. 앞 거리에서 덩이로 배운 사요와 찾아요는 꼬리를 고르는 문항에서만 센다
+const VERB = new Set(['먹어요', '마셔요', '맛있어요', '기다려요', '와요', '봐요', '좋아해요', '달아요', '시원해요', '작아요', '조용해요', '깨끗해요', '좋아요']);
 export function unitsFor(text, kind = null) {
   const out = new Set(), plain = text.replace(/[?.!,]/g, '').replace('원 플러스 원', '1+1').trim(); // 「원 플러스 원」의 원은 돈이 아니라 영어 one이다
   if (LIFE_ID[text] ?? LIFE_ID[plain]) out.add(`ko.life.${LIFE_ID[text] ?? LIFE_ID[plain]}`);
@@ -352,14 +407,15 @@ export function unitsFor(text, kind = null) {
   if (intro && (PEOPLE[intro[1]] || intro[1] === '○○')) out.add('ko.life.greet-name');
   const ws = plain.split(' ');
   ws.forEach((w, i) => {
-    const m = PARTICLE.exec(w), host = m?.[1], id = WORD_ID[w] ?? WORD_ID[w.replace(/(이에요|예요)$/, '')] ?? (host && WORD_ID[host]) ?? (/^스물/.test(w) ? 'w0837' : /^서른/.test(w) ? 'w0850' : null);
+    const m = PARTICLE.exec(w), host = m?.[1], id = WORD_ID[w] ?? WORD_ID[w.replace(/(이에요|예요)$/, '')] ?? (host && WORD_ID[host]) ?? (/^스물/.test(w) ? 'w0837' : /^서른/.test(w) ? 'w0850' : null) ?? WORD_ID[/^\d+(층|호)$/.exec(w)?.[1]];
     if (id) out.add(`ko.word.${id}`);
-    if (!m || WORD_ID[w] || THING[w] || !(WORD_ID[host] || PEOPLE[host] || JOB[host] || THING[host] || COUNT_OF[host] || ['잔', '개'].includes(host))) return;
+    if (!m || WORD_ID[w] || THING[w] || !(WORD_ID[host] || PEOPLE[host] || HOME_OWNER[host] || JOB[host] || THING[host] || COUNT_OF[host] || ['잔', '개'].includes(host))) return;
+    if (m[2] === '에' && host === '달') return;
     out.add(`ko.grammar.${GRAMMAR_OF[m[2]] ?? (ws[i + 1] === '아니에요' ? 'S115' : 'G201')}`);
   });
   if (/(이에요|예요)$/.test(plain)) out.add('ko.grammar.G204');
   if (ws.length > 1 ? VERB.has(ws.at(-1)) : kind === 'line' && (VERB.has(plain) || plain === '사요')) out.add('ko.grammar.G205');
-  if (/^(모두 )?[일이삼사오육칠팔구십백천만 ]+(원|번)?(이에요|예요)?$/.test(plain)) out.add('ko.grammar.G212');
+  if ((plain !== '이사' && /^(모두 |한 달에 )?[일이삼사오육칠팔구십백천만 ]+(원|번)?(이에요|예요)?$/.test(plain)) || /^((제 )?\S+[은는] )?[일이삼사오육칠팔구십백천 ]+ (층|호)(이에요|예요)?$/.test(plain)) out.add('ko.grammar.G212');
   return [...out].slice(0, 8);
 }
 
@@ -374,15 +430,19 @@ export const sayPrice = (n) => `${sino(n).replace(/만(?=.)/, '만 ')} 원`; // 
 
 // 「만 이천 원이에요」 → 12000, 「이십칠 번」 → 27. 아니면 null
 const SAID_NUM = new Map();
-const numOf = (text) => { if (!SAID_NUM.size) { for (let n = 1; n < 100; n += 1) SAID_NUM.set(sino(n), n); for (let n = 100; n <= 60000; n += 100) SAID_NUM.set(sino(n), n); } return SAID_NUM.get(text.replace(/ /g, '')) ?? null; };
+const numOf = (text) => { if (!SAID_NUM.size) { for (let n = 1; n < 1000; n += 1) SAID_NUM.set(sino(n), n); for (let n = 1000; n <= 60000; n += 100) SAID_NUM.set(sino(n), n); for (let n = 70000; n < 1000000; n += 10000) SAID_NUM.set(sino(n), n); } return SAID_NUM.get(text.replace(/ /g, '')) ?? null; };
 // 번호는 「Дугаар 34」(번호 34)로 쓰고, 「번이에요」 문장은 「Дугаар нь 34.」(번호는 34다)로 쓴다.
 // 「34 дугаар」는 서수 표지라 뒤에 꾸밈받을 말이 있어야 하고 모음조화(21 дүгээр)도 따라야 하며, 「Дугаар 21.」만 둔 문장은 직역투다(카본 2회차)
 export function numberMean(text) {
-  const m = /^([일이삼사오육칠팔구십백천만 ]+) (원|번)(이에요)?[.!?]?$/.exec(text), n = m ? numOf(m[1]) : null;
-  if (n == null) return null;
-  const w = n.toLocaleString('en-US');
-  if (m[2] === '번') return m[3] ? [`Дугаар нь ${n}.`, `It’s number ${n}.`] : [`Дугаар ${n}`, `Number ${n}`];
-  return [`${w} вон${m[3] ? '.' : ''}`, m[3] ? `It’s ${w} won.` : `${w} won`];
+  // 층은 「3 давхар」(차례수 꼴로 쓰지 않는다), 방 번호는 「302 тоот」, 달마다 내는 값은 「Сард 400,000 вон」
+  const m = /^(한 달에 )?([일이삼사오육칠팔구십백천만 ]+) (원|번|층|호)(이에요|예요)?[.!?]?$/.exec(text), n = m ? numOf(m[2]) : null;
+  if (n == null || (m[1] && m[3] !== '원')) return null;
+  const w = n.toLocaleString('en-US'), end = Boolean(m[4]);
+  if (m[3] === '번') return end ? [`Дугаар нь ${n}.`, `It’s number ${n}.`] : [`Дугаар ${n}`, `Number ${n}`];
+  if (m[3] === '층') { const th = `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'} floor`; return end ? [`${n} давхар.`, `It’s the ${th}.`] : [`${n} давхар`, th]; }
+  if (m[3] === '호') return end ? [`${n} тоот.`, `It’s room ${n}.`] : [`${n} тоот`, `Room ${n}`];
+  if (m[1]) return [`Сард ${w} вон${end ? '.' : ''}`, end ? `It’s ${w} won a month.` : `${w} won a month`];
+  return [`${w} вон${end ? '.' : ''}`, end ? `It’s ${w} won.` : `${w} won`];
 }
 /* ── 값표: 한 거리에서는 같은 것이 늘 같은 값이다 ── */
 export const PRICE = { hotame: 3000, iceame: 3000, hotlatte: 4000, icelatte: 4000, cake: 5000, choco: 5000, cheese: 5000, water: 1000, straw: 5000, mango: 5000, kiwi: 5000, bread: 2000, cream: 3000, sandwich: 4000, burger: 6000, cola: 2000,
@@ -390,16 +450,18 @@ export const PRICE = { hotame: 3000, iceame: 3000, hotlatte: 4000, icelatte: 400
   umbrella: 7000, milk: 1200, snack: 1500, cupnoodle: 2000, trigim: 1500, ramen: 900, eggs: 6800, kimchi: 3500, pouch: 100, apple: 2500, pear: 4500, grapes: 6000, melon: 15000, tangerine: 1000,
   notebook: 1500, pen: 1200, eraser: 800, scissors: 3000, toothbrush: 2900, toothpaste: 2000, soap: 1500, towel: 5000, shampoo: 8900, textbook: 12000, comic: 5500,
   // 분식집 거리
-  tteok: 4000, twigim: 4000, eomuk: 1000, gimbap: 3500, tunagim: 5000, mandu: 4500, ramenpot: 4500, noodle: 7000, redchick: 20000, goldchick: 19000, halfchick: 20000, bibim: 9000, bingsu: 12000, bingsuberry: 14000 };
+  tteok: 4000, twigim: 4000, eomuk: 1000, gimbap: 3500, tunagim: 5000, mandu: 4500, ramenpot: 4500, noodle: 7000, redchick: 20000, goldchick: 19000, halfchick: 20000, bibim: 9000, bingsu: 12000, bingsuberry: 14000,
+  // 고시원 거리
+  tteokbox: 3000 };
 // 잔에 담은 빵과 케이크(breadcup, cakecup)는 본래 물건(of)의 값이다
 export const totalOf = (items) => items.reduce((s, { ob, n, of }) => s + (PRICE[ob] ?? PRICE[of] ?? 0) * n, 0);
 
 /* ── 하루들 ── */
-export const STREET_DAYS = { ...CAFE, ...MEETUP, ...MARKET, ...MEAL };
+export const STREET_DAYS = { ...CAFE, ...MEETUP, ...MARKET, ...MEAL, ...HOME_DAYS };
 
 /* ── 자료에서 꺼내 쓰는 것 ── */
 const days = () => Object.keys(STREET_DAYS).map(Number).sort((a, b) => a - b);
-const meanPair = (ko) => { const bare = ko.replace(/[.!]$/, ''); return MEAN[ko] ?? MEAN[bare] ?? orderMean(ko) ?? numberMean(ko) ?? (THING[bare] ? THING[bare].slice(0, 2) : null) ?? shopMean(ko) ?? introMean(ko); };
+const meanPair = (ko) => { const bare = ko.replace(/[.!]$/, ''); return MEAN[ko] ?? MEAN[bare] ?? orderMean(ko) ?? numberMean(ko) ?? (THING[bare] ? THING[bare].slice(0, 2) : null) ?? placeMean(ko) ?? shopMean(ko) ?? introMean(ko); };
 // 두 문장 이상이면(「안녕하세요. 저는 재영이에요.」) 문장마다 뜻을 지어 잇는다
 export const meanOf = (ko, lang) => {
   const k = lang === 'mn' ? 0 : 1, parts = ko.split(/(?<=[.?!])\s+/), whole = parts.length > 1 ? MEAN[ko.replace(/[.!]$/, '')] : null;
@@ -410,11 +472,41 @@ export const meanOf = (ko, lang) => {
   return all.map(([x, m]) => { const t = m[k][0].toUpperCase() + m[k].slice(1); return /[.?!]$/.test(t) ? t : `${t}${/\?$/.test(x) || /(?<! морилно) (уу|үү)$/.test(t) ? '?' : '.'}`; }).join(' ');
 };
 
+/* ── 자리와 임자를 말하는 말의 뜻(고시원 거리) ── */
+// 「책은 침대 위에 있어요」, 「침대 위에 있어요」, 「방에 침대가 있어요」, 「화장실은 어디 있어요?」, 「몽글의 우유예요」, 「제 방은 사백일 호예요」.
+// street-6.mjs의 세 표(있는 것, 자리, 임자)에 있는 말만 짓고 나머지는 다음 셈으로 넘긴다
+const isAre = (en) => (/ and |noodles$/.test(en) ? 'are' : 'is');
+function placeMean(ko) {
+  const ask = /\?$/.test(ko), s = ko.trim().replace(/[.!?]$/, ''); let m;
+  if (ask) {
+    if (!(m = /^(.+?)(은|는|이|가)? 어디 있어요$/.exec(s)) || !HOME_THING[m[1]] || (!m[2] && THING[m[1]])) return null;
+    const [mn, en] = HOME_THING[m[1]];
+    return [`${upper(mn)} хаана байна вэ?`, `Where ${isAre(en)} ${en}?`];
+  }
+  if ((m = /^(.+?)에 (.+?)(이|가)? 있어요$/.exec(s))) { const p = HOME_PLACE[m[1]], x = HOME_THING[m[2]]; return p && x ? [`${upper(p[0])} ${x[0]} байна.`, `There’s ${x[2]} ${p[1]}.`] : null; }
+  if ((m = /^(.+)에 있어요$/.exec(s))) {
+    const j = /^(.+?)(은|는|이|가) (.+)$/.exec(m[1]), p = HOME_PLACE[j ? j[3] : m[1]];
+    if (!p) return null;
+    if (!j) return [`${upper(p[0])} байна.`, `It’s ${p[1]}.`];
+    if (j[1] === '저') return [`Би ${p[0]} байна.`, `I’m ${p[1]}.`];
+    const x = HOME_THING[j[1]];
+    return x ? [`${upper(x[0])} ${p[0]} байна.`, `${upper(x[1])} ${isAre(x[1])} ${p[1]}.`] : null;
+  }
+  if ((m = /^(\S+?)의? (\S+?)(이에요|예요)$/.exec(s)) && HOME_OWNER[m[1]]) {
+    const [mn, en] = HOME_OWNER[m[1]], x = m[2] === '선물' ? ['бэлэг', 'gift'] : HOME_THING[m[2]] ? [HOME_THING[m[2]][0], HOME_THING[m[2]][1].replace(/^the /, '')] : THING[m[2]];
+    if (m[2] === '거') return [`${mn}х.`, `It’s ${en}.`];
+    return x ? [`${mn} ${x[0]}.`, `It’s ${en} ${x[1]}.`] : null;
+  }
+  if ((m = /^제 방은 (.+ 호)예요$/.exec(s))) { const r = numberMean(m[1]); return r && [`Миний өрөө ${r[0]}.`, `My room is ${r[1].replace(/^Room /, '')}.`]; }
+  if ((m = /^(.+?)(이|가)? 있어요$/.exec(s)) && HOME_THING[m[1]] && !THING[m[1]]) return [`${upper(HOME_THING[m[1]][0])} байна.`, `There’s ${HOME_THING[m[1]][2]}.`];
+  return null;
+}
+
 /* ── 소개 말의 뜻: 이름, 나라, 하는 일, 취미, 나이 ── */
 // 「저는 진희예요」, 「린은 베트남 사람이에요」, 「저도 취미가 음악이에요」, 「범수는 몇 살이에요?」, 「아니요, 학생이 아니에요」
 // 주어가 없으면 나를 말한다. 「네, / 아니요, / 아,」로 시작하면 그 말을 앞에 붙인다
 const LEAD = { 네: ['Тийм, ', 'Yes, '], 아니요: ['Үгүй, ', 'No, '], 아: ['Өө, ', 'Oh, '] };
-const KEEP_CAP = new Set([...Object.values(PEOPLE).flatMap(([mn, en]) => [mn, en]), 'I', ...Object.values(COUNTRY).map(([, en]) => en)]);
+const KEEP_CAP = new Set([...Object.values(PEOPLE).flatMap(([mn, en]) => [mn, en]), 'I', 'Wi-Fi', ...Object.values(COUNTRY).map(([, en]) => en)]);
 const lead = (pair, word) => pair.map((x, i) => { const first = x.split(/[ ,.?!’]/)[0]; return LEAD[word][i] + (KEEP_CAP.has(first) ? x : x[0].toLowerCase() + x.slice(1)); });
 const upper = (x) => x[0].toUpperCase() + x.slice(1);
 function introMean(ko) {
@@ -471,10 +563,15 @@ function introMean(ko) {
   return null;
 }
 // 앞말에 붙여 쓰는 조각(이에요, 은, 도, 을, 하고). 조각을 이을 때 앞에 빈칸을 두지 않는다
-export const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '이 아니에요', '가 아니에요']);
+export const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '에', '의', '이 아니에요', '가 아니에요']);
 export const joinTiles = (list) => list.reduce((s, x) => (s && !GLUE.has(x) ? `${s} ${x}` : s + x), '');
 // 소리로 낼 때: 두 가지를 잇달아 시키면 그 사이에서 쉰다(「버거 하나, 콜라 하나 주세요」). 「지우개」의 「개」처럼 낱말의 끝 글자는 세는 말이 아니다
 export const spoken = (text) => text.replace(/(?<=^|\s)(하나|둘|셋|넷|잔|개) (?!그리고|주세요|더 )(?=\S)/g, '$1, ');
+// 살림을 놓은 자리를 말하는 문장(place): 「책은 침대 위에 있어요」
+export const topicOf = (w) => `${w}${(w.codePointAt(w.length - 1) - 0xac00) % 28 ? '은' : '는'}`;
+export const placeSay = (w, at) => `${topicOf(w)} ${at}에 있어요`;
+// 침대 위는 「침대에」, 가방 안은 「가방에」라고 줄여 말해도 맞다. 아래는 줄이지 못한다
+export const placeShort = (at) => (/ (위|안)$/.test(at) ? [`${at.replace(/ (위|안)$/, '')}에 있어요`] : []);
 // 그날까지 만난 새 낱말과, 할 수 있게 된 말
 export const wordsMet = (day) => days().filter((d) => d <= day).flatMap((d) => STREET_DAYS[d].words ?? []);
 export const saysOf = (day) => days().filter((d) => d <= day).flatMap((d) => STREET_DAYS[d].says ?? []);
@@ -539,6 +636,7 @@ export function linesIn([kind, d]) {
     for (const turn of d.turns) {
       if (turn.who) { who = turn.who; staff.add(who); }
       if (turn.s) by(who, turn.s);
+      if (turn.line && turn.face) by('hana', turn.line); // 친구의 글은 스스로 읽은 뒤 나의 말로 맞춰 본다
       turn.pick?.forEach(me); if (turn.tap) { me(turn.word ?? '이거'); one(turn.word ?? '이거'); }
       if (turn.yn) { by(who, '이거요?'); one('네'); one('아니요'); }
       if (turn.tiles) { tilesOf(turn).forEach(me); tilesOf(turn).forEach(one); if (turn.order || turn.free) free(turn.tiles); }
@@ -559,6 +657,9 @@ export function linesIn([kind, d]) {
   if (kind === 'ending') { d.rule.show.forEach(([w, e, own, merged]) => out.push(['hana', endingSay(d, w, e, own, merged)])); d.items.forEach(([w, e, , own, merged]) => out.push(['hana', endingSay(d, w, e, own, merged)])); }
   if (kind === 'kiosk') { [...d.where, ...d.list.map(([w]) => w), '주문', ...(d.pay ? ['결제'] : [])].forEach(one); if (d.push) { ['네', '아니요'].forEach(one); d.push.forEach((x) => by(d.who, x)); } }
   if (kind === 'share') d.rounds.forEach(([, x]) => by('hana', x));
+  // 자리 찾기: 새 낱말, 듣고 찾는 말은 그 사람, 읽고 찾는 친구의 글과 문 앞에서 건네는 말은 나의 말. 살림 놓기: 물건, 놓은 자리마다의 문장, 짓는 답과 조각
+  if (kind === 'spot') { (d.words ?? []).forEach(one); (d.finds ?? []).forEach((f) => { by(f.read ? 'hana' : f.who, f.say); if (f.gift) by('hana', f.gift); }); }
+  if (kind === 'place') { d.things.forEach(([w]) => { one(w); d.spots.forEach((p) => by('hana', placeSay(w, p))); }); d.spots.forEach((p) => [`${p}에 있어요`, ...placeShort(p)].forEach((x) => by('hana', x))); d.asks.forEach((w) => by('hana', `${topicOf(w)} 어디 있어요?`)); d.tiles.forEach(one); }
   if (kind === 'chat' && d.reply) for (const r of [d.reply].flat()) { said([r.build, ...(r.also ?? [])]).forEach(me); tilesOf(r).forEach(me); tilesOf(r).forEach(one); if (isOrder(r)) free(r.tiles); }
   if (kind === 'tags') { if (d.title) one(d.title); d.cards.forEach((c) => { if (c !== '@') one(cardSay(c)); }); (d.rounds ?? []).forEach((r) => by(r.who, r.say)); }
   if (kind === 'quiz') d.items.forEach((it) => (it.talk ?? []).forEach(({ w, t }) => by(w, t)));
@@ -567,7 +668,8 @@ export function linesIn([kind, d]) {
   return out;
 }
 // 이름표, 꼬리표, 번호판 한 칸을 읽는 말: 번호는 「십이 번」처럼 읽는다
-export const cardSay = (c) => (typeof c === 'number' ? `${sino(c)} 번` : c);
+// 방 번호 「302호」는 「삼백이 호」로 읽는다
+export const cardSay = (c) => { const room = /^(\d+)(층|호)$/.exec(c); return typeof c === 'number' ? `${sino(c)} 번` : room ? `${sino(Number(room[1]))} ${room[2]}` : c; };
 // 걸음에서 뜻을 보여 주는 말(뜻표에 빠진 것을 시험이 잡는다). 손님의 이름이 든 말(@)은 걸음이 따로 짓는다
 export function shownIn([kind, d]) {
   if (kind === 'say') return [d.word ?? d.text];
@@ -575,6 +677,9 @@ export function shownIn([kind, d]) {
   if (kind === 'menu') return d.rows.map(rowSay);
   if (kind === 'kiosk') return [...d.where, ...d.list.map(([w]) => w), ...(d.push ?? [])];
   if (kind === 'share') return d.rounds.map(([, x]) => x);
+  if (kind === 'talk') return d.turns.filter((t) => t.line && (t.face || t.knock || t.by)).map((t) => t.line);
+  if (kind === 'spot') return [...(d.words ?? []), ...(d.finds ?? []).flatMap((f) => [f.say, ...(f.knock && f.gift ? [f.asks ?? '누구세요?'] : []), ...(f.gift ? [f.gift] : [])])];
+  if (kind === 'place') return [...d.things.map(([w]) => w), ...d.things.flatMap(([w]) => d.spots.map((p) => placeSay(w, p))), ...d.asks.map((w) => `${topicOf(w)} 어디 있어요?`), ...d.spots.map((p) => `${p}에 있어요`)];
   if (kind === 'listen') return d.talk.map((x) => x.t);
   if (kind === 'have') return [...d.rounds.map(([, x]) => x), ...d.answers];
   if (kind === 'voice') return d.talk.filter((x) => x.me).map((x) => x.t);

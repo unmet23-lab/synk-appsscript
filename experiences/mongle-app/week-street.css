@@ -29,6 +29,7 @@
 .in.tight .four button{height:80px}
 /* 한국말로 된 답 고르기: 얇은 선으로만 나눈다 */
 .picks{margin:0 -24px;border-top:1px solid var(--line)}
+.picks.push{margin-top:12px}
 .picks button{display:flex;align-items:center;width:100%;height:66px;padding:0 24px;border-bottom:1px solid var(--line);transition:opacity .2s ease}
 .picks button:last-child{border-bottom:0}
 .picks button.no{opacity:.3}
@@ -53,6 +54,20 @@
 /* 매운 것을 먹은 동안 사진이 붉어진다 */
 .cam>.heat{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(214,58,20,.1) 12%,rgba(214,58,20,.6) 100%);opacity:0;transition:opacity .9s ease;pointer-events:none}
 .cam>.heat.on{opacity:1}
+/* 사진 속 자리: 어둠 덮개, 누르는 자리, 앞을 가리는 사진 조각, 문의 팻말, 문을 연 친구 */
+.cam>.veil{position:absolute;inset:-1px;opacity:0;transition:opacity .38s ease;pointer-events:none}
+.cam>.veil.on{opacity:1}
+.cam>.veil svg{display:block;width:100%;height:100%}
+.desk #stage.fill::before{transition:filter .38s ease}
+.desk #stage.fill:has(.veil.on)::before{filter:blur(40px) brightness(.14) saturate(.9)}
+.cam>.zone{position:absolute}
+.cam>.zone[disabled]{pointer-events:none}
+.cam>img.front{position:absolute;left:0;top:0;pointer-events:none}
+.cam>.sign_{pointer-events:none}
+.cam>.opened{position:absolute;overflow:hidden;box-shadow:0 0 0 1px rgba(60,36,14,.5)}
+.cam>.opened img{display:block;width:100%;height:100%;object-fit:cover}
+/* 두 줄로 적은 광고 한 장 */
+.rowb.two{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
 /* 키오스크: 그림 속 크림색 화면. 칸은 얇은 선으로만 나눈다 */
 .kio{--kl:rgba(86,56,32,.3);position:absolute;inset:0;display:grid}
 .kio button{position:relative;display:grid;place-items:center;align-content:center;transition:opacity .2s ease,background-color .18s ease}

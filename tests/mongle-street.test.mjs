@@ -1,4 +1,4 @@
-// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목 12-19)
+// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35), 고시원과 내 방(Day 36~42)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목부터 12-19)
 // 놓은 조각을 말한 대로 주문으로 읽는지, 몽골어 주문 뜻의 꼴, 하루의 차례, 보이는 말의 뜻과 나는 말의 소리가 빠짐없는지,
 // 엔진이 받는 길이의 문항 열쇠인지를 본다
 import test from 'node:test';
@@ -8,9 +8,10 @@ import * as D from '../experiences/mongle-app/week-days.mjs';
 import * as C from '../experiences/mongle-app/lib/course.mjs';
 import { PARTS, groupsOf, readOrder } from '../experiences/mongle-app/lib/order.mjs';
 import { fileOfLine } from '../experiences/mongle-app/lib/voice-key.mjs';
+import { cardsView, deskFrame, deskOf, isDesk } from '../experiences/mongle-app/lib/frame.mjs';
 import { STREET_COPY } from '../experiences/mongle-app/street-copy.mjs';
 import { join, split } from '../experiences/mongle-app/lib/compose.mjs';
-import { GLUE, OB, PRICE, STREET_DAYS, STREET_PICS, endingSay, haveRights, linesIn, meanOf, numberMean, orderMean, sayPrice, saysOf, shownIn, spoken, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
+import { GLUE, OB, PRICE, STREET_DAYS, STREET_PICS, cardSay, endingSay, haveRights, joinTiles, linesIn, meanOf, numberMean, orderMean, placeSay, placeShort, sayPrice, saysOf, shownIn, spoken, topicOf, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
 import { itemFor } from '../experiences/mongle-app/street-steps.mjs';
 import { allItems } from '../experiences/mongle-app/lib/bank.mjs';
 import { parseKey } from '../experiences/mongle-app/lib/record.mjs';
@@ -20,7 +21,8 @@ const CAFE = [8, 9, 10, 11, 12, 13, 14];
 const MEETUP = [15, 16, 17, 18, 19, 20];
 const SHOPS = [22, 23, 24, 25, 26, 27, 28];
 const MEALS = [29, 30, 31, 32, 33, 34, 35];
-const SHORT = [...SHOPS, ...MEALS]; // 닫는 몫이 짧은 하루들(Day 22부터)
+const ROOMS = [36, 37, 38, 39, 40, 41, 42];
+const SHORT = [...SHOPS, ...MEALS, ...ROOMS]; // 닫는 몫이 짧은 하루들(Day 22부터)
 const STREET = [...CAFE, ...MEETUP, 21, ...SHORT];
 // 하루의 걸음과, 그날을 닫은 뒤의 더 하기
 const stepsAll = (day) => [...STREET_DAYS[day].steps, ...(STREET_DAYS[day].more ?? [])];
@@ -82,7 +84,7 @@ test('몽골어 주문 뜻은 잔이면 аяга, 개면 ширхэг를 수사 
 });
 
 test('거리의 하루는 아침 길로 열고 오늘 할 수 있게 된 말로 닫는다', () => {
-  assert.equal(D.BUILT, 35);
+  assert.equal(D.BUILT, 42);
   for (const day of [...CAFE, ...MEETUP, ...SHORT]) {
     const steps = STREET_DAYS[day].steps, kinds = steps.map(([k]) => k);
     assert.equal(kinds[0], 'recall', `Day ${day}`);
@@ -235,6 +237,7 @@ test('가게에서 오가는 값은 그날의 값표와 영수증에 맞는다',
   assert.equal(sum([['halfchick'], ['cola']]), 22000, 'Day 32');
   assert.equal(sum([['bingsu']]), 12000, 'Day 34');
   assert.equal(sum([['tteok'], ['eomuk', 2], ['gimbap'], ['cola']]), 11500, 'Day 35');
+  assert.equal(sum([['tteokbox', 4]]), 12000, 'Day 40');
   assert.equal(sayPrice(22000), '이만 이천 원'); assert.equal(sayPrice(20000), '이만 원'); assert.equal(sayPrice(11500), '만 천오백 원');
   assert.equal(sayPrice(12400), '만 이천사백 원'); assert.equal(sayPrice(900), '구백 원'); assert.equal(sayPrice(17500), '만 칠천오백 원');
 });
@@ -339,6 +342,120 @@ test('먹기(eat): 가득한 그릇과 빈 그릇은 너비가 같아 먹는 동
     const put = d.turns.slice(0, i).findLast((x) => x.put)?.put ?? []; assert.ok(put.some(([ob]) => ob === full), `Day ${day} 먹을 ${full}이 상에 놓여 있다`);
   });
   assert.ok(seen >= 6, `먹는 차례 ${seen}`);
+});
+
+/* ── 고시원과 내 방(Day 36~42) ── */
+test('에와 의는 첫 만남 뒤에도 다른 장면에서 스스로 짓고, 듣거나 읽는다', () => {
+  const cut = (x) => x.split(/(?<=[.?!])\s+/);
+  const where = (id, side) => { const days = new Set(); for (const day of ROOMS) for (const [kind, d] of stepsAll(day)) {
+    const built = [], heard = [];
+    if (kind === 'talk') d.turns.forEach((t) => { for (const x of [t.order, t.build]) if (typeof x === 'string') built.push(x); if (t.s) heard.push(...cut(t.s)); if (t.line && t.face) heard.push(...cut(t.line)); });
+    if (kind === 'chat') { [d.reply ?? []].flat().forEach((r) => built.push(r.build)); d.msgs.forEach((m) => heard.push(m.text)); }
+    if (kind === 'write') built.push(d.word);
+    if (kind === 'place') d.spots.forEach((p) => built.push(`${p}에 있어요`));
+    if (kind === 'spot') (d.finds ?? []).forEach((f) => heard.push(...cut(f.say)));
+    if (kind === 'tags') (d.rounds ?? []).forEach((r) => heard.push(...cut(r.say)));
+    if (kind === 'listen') d.talk.forEach((x) => heard.push(...cut(x.t)));
+    if ((side === 'built' ? built : heard).some((x) => unitsFor(x).includes(id))) days.add(day);
+  } return [...days]; };
+  // 지도 번호: G206 에, S106 의. 첫 만남의 날 말고도 두 날 넘게 스스로 짓고, 듣기나 읽기로도 만난다
+  assert.equal(where('ko.grammar.G206', 'built')[0], 36); assert.ok(where('ko.grammar.G206', 'built').length >= 5, `에 짓기 ${where('ko.grammar.G206', 'built')}`);
+  assert.equal(where('ko.grammar.S106', 'built')[0], 39); assert.ok(where('ko.grammar.S106', 'built').length >= 3, `의 짓기 ${where('ko.grammar.S106', 'built')}`);
+  assert.ok(where('ko.grammar.G206', 'heard').length >= 4 && where('ko.grammar.S106', 'heard').length >= 2, `듣기와 읽기 ${where('ko.grammar.G206', 'heard')} / ${where('ko.grammar.S106', 'heard')}`);
+  const bank = allItems(), count = (id, kind) => bank.filter((it) => it.units.includes(id) && parseKey(it.itemKey).kind === kind).length;
+  assert.ok(count('ko.grammar.G206', 'line') >= 10 && count('ko.grammar.S106', 'line') >= 4, `${count('ko.grammar.G206', 'line')} ${count('ko.grammar.S106', 'line')}`);
+  // 자리의 에만 센다: 「한 달에」는 「-마다」이고, 앞말이 자리가 아닌 조각은 세지 않는다
+  assert.ok(!unitsFor('한 달에 사십만 원이에요').includes('ko.grammar.G206')); assert.ok(unitsFor('한 달에 사십만 원이에요').includes('ko.grammar.G212'));
+  assert.deepEqual(unitsFor('이사'), ['ko.word.w1649'], '이사는 이와 사가 아니다');
+  assert.deepEqual(unitsFor('몽글의 우유예요'), ['ko.grammar.S106', 'ko.word.w0012', 'ko.grammar.G204']);
+  assert.ok(unitsFor('제 방은 사백일 호예요').includes('ko.grammar.G212') && unitsFor('302호').includes('ko.word.w0575') && unitsFor('2층').includes('ko.word.w0459'));
+  // 의를 뺀 답은 바로 맞음으로 닫지 않는다. 통하는 말이라 틀림으로 적지 않고, 붙여서 한 번 더 말하게 한다(withOf)
+  let seen = 0;
+  for (const day of ROOMS) for (const [kind, d] of stepsAll(day)) for (const r of kind === 'talk' ? d.turns.filter((t) => t.build) : kind === 'chat' ? [d.reply ?? []].flat() : []) {
+    if (!r.tiles?.includes('의')) continue;
+    const all = [r.build, ...(r.also ?? [])]; seen += 1;
+    for (const x of all) if (/의 /.test(x)) assert.ok(!all.includes(x.replace('의 ', ' ')), `Day ${day}: ${x}`);
+  }
+  assert.ok(seen >= 3, '의를 스스로 붙이는 자리');
+});
+
+test('사진 속 자리(spot, place): 누르는 자리와 놓는 자리가 그림에 있고, 맞는 답이 하나이며, 놓을 수 있는 모든 짝에 문장과 뜻이 있다', () => {
+  const inside = ([l, t, w, h]) => l >= 0 && t >= 0 && l + w <= 100 && t + h <= 100;
+  const apart = (a, b) => a[0] + a[2] <= b[0] + .01 || b[0] + b[2] <= a[0] + .01 || a[1] + a[3] <= b[1] + .01 || b[1] + b[3] <= a[1] + .01;
+  let finds = 0, placed = 0;
+  for (const day of ROOMS) for (const [kind, d] of stepsAll(day)) {
+    const P = STREET_PICS[d.pic], turns = d.turns ?? [];
+    for (const t of turns) {
+      if (t.on) { assert.ok((turns.findLast?.((x, i) => i < turns.indexOf(t) && x.pic) ? true : P.places?.[t.on]), `Day ${day} 놓는 자리 ${t.on}`); t.put.forEach(([ob]) => assert.ok(OB[ob], ob)); }
+      if (t.open) { assert.ok(P.zones[t.zone] && STREET_PICS[t.open], `Day ${day} 여는 자리 ${t.zone}`); assert.deepEqual(P.box, STREET_PICS[t.open].box, '앞뒤 사진의 판이 같은 자리다'); }
+      if (t.face) assert.ok(fs.existsSync(new URL(`assets/img/f-${t.face}.webp`, APP)), t.face);
+    }
+    if (kind === 'say' && d.on) assert.ok(P.places[d.on]);
+    if (kind === 'spot') {
+      const names = Object.keys(P.zones);
+      names.forEach((x, i) => { assert.ok(inside(P.zones[x]), x); names.slice(i + 1).forEach((y) => assert.ok(apart(P.zones[x], P.zones[y]), `${d.pic}의 ${x}와 ${y}가 겹친다`)); });
+      (d.words ?? []).forEach((w) => assert.ok(P.zones[w], `Day ${day} ${w}`));
+      if (d.cards) assert.deepEqual(Object.keys(d.cards).sort(), names.slice().sort(), `Day ${day} 팻말`);
+      for (const f of d.finds ?? []) {
+        finds += 1; assert.ok(P.zones[f.right], `Day ${day} ${f.right}`);
+        if (f.knock || f.gift) assert.ok(P.doors[f.right] && (f.knock || (f.gift && f.give?.length === 2)), `Day ${day} 문 ${f.right}`);
+        if (f.asks) assert.ok(f.knock && f.gift && f.give?.length === 2, `Day ${day} 안에서 묻는 말 ${f.asks}`);
+        if (f.label) assert.equal(d.cards[f.right], '', '빈 팻말에만 적는다');
+      }
+      assert.equal(new Set((d.finds ?? []).map((f) => f.right)).size, (d.finds ?? []).length, `Day ${day} 찾는 곳은 저마다 다르다`);
+    }
+    if (kind === 'place') {
+      assert.ok(d.spots.length > d.things.length, '마지막 물건도 고를 자리가 둘이다');
+      for (const p of [...d.spots, ...d.fixed.map(([, , at]) => at)]) assert.ok(P.places[p], p);
+      d.spots.forEach((p, i) => { assert.ok(inside(P.places[p].zone), p); d.spots.slice(i + 1).forEach((q) => assert.ok(apart(P.places[p].zone, P.places[q].zone), `${p}와 ${q}가 겹친다`)); });
+      for (const [w, ob] of d.things) { assert.ok(OB[ob], ob); for (const p of d.spots) { placed += 1; for (const L of ['mn', 'en']) assert.ok(meanOf(placeSay(w, p), L), `${placeSay(w, p)} ${L}`); } }
+      for (const p of d.spots) { const ts = [...p.split(' '), '에', '있어요']; assert.ok(ts.every((x) => d.tiles.includes(x)), p); assert.equal(joinTiles(ts), `${p}에 있어요`); }
+      assert.ok(d.asks.every((w) => d.things.some(([x]) => x === w)));
+      for (const p of d.spots) placeShort(p).forEach((x) => assert.ok(linesIn(['place', d]).some(([w, t]) => w === 'hana' && t === x), `줄여 말한 ${x}의 소리`));
+    }
+  }
+  assert.ok(finds >= 11 && placed >= 12, `${finds} ${placed}`);
+  assert.deepEqual([placeShort('침대 위'), placeShort('가방 안'), placeShort('책상 아래'), placeShort('방')], [['침대에 있어요'], ['가방에 있어요'], [], []]);
+  // 문의 팻말과 방 번호는 세 사진(열쇠 칸, 밤의 두 층, 떡을 돌리는 두 층)에서 같다. 위층 셋은 친구의 방, 아래층은 내 방과 부엌과 화장실이다
+  const keys = stepsAll(37).find(([k]) => k === 'tags')[1].cards, doors = stepsAll(40).find(([k]) => k === 'spot')[1].cards;
+  assert.deepEqual(keys.slice().sort(), Object.keys(doors).filter((x) => /호$/.test(x)).sort());
+  assert.equal(cardSay('302호'), '삼백이 호'); assert.equal(cardSay('2층'), '이 층'); assert.equal(cardSay(12), '십이 번'); assert.equal(topicOf('책'), '책은'); assert.equal(topicOf('의자'), '의자는');
+});
+
+test('넓은 창의 어떤 크기에서도 간판과 이름표, 누르는 자리가 사진 칸 안에 다 보인다', () => {
+  // 1440×900에서 Day 39의 냉장고 아래 이름표 둘이 화면 밖으로 나가 하루가 닫히지 않았다(12-20). 창이 옆으로 길수록 그림의 위아래가 덜 보인다
+  const SIZES = [[900, 640], [1024, 600], [1280, 640], [1366, 650], [1440, 900], [1536, 730], [1680, 930], [1920, 950], [1920, 1080], [2560, 1300], [3440, 1320]];
+  for (const [vw, vh] of SIZES) {
+    assert.ok(isDesk(vw, vh));
+    const d = deskOf(vw, vh);
+    for (const [name, P] of Object.entries(D.PICS)) {
+      if (P.box[3] >= 95) continue; // 길 사진은 오늘 간판에 맞춘다
+      const a = deskFrame(P, { bw: P.bw, see: P.cards ? cardsView(P, true) : null }, d);
+      const must = [P.box, ...(P.src === 'hw-phone' ? [[P.box[0], 13.9, P.box[2], 3]] : []), ...(P.cards ?? []), ...Object.values(P.zones ?? {}), ...Object.values(P.plates ?? {}), ...Object.values(P.places ?? {}).flatMap((x) => (x.zone ? [x.zone] : [])), ...[P.dial, P.slip, P.frame].filter(Boolean)];
+      for (const [l, top, w, h] of must) {
+        const up = a.y + (top / 100) * a.Hp, down = a.y + ((top + h) / 100) * a.Hp, left = a.x + (l / 100) * a.W, right = a.x + ((l + w) / 100) * a.W;
+        assert.ok(up >= -1 && down <= a.ph + 1, `${vw}×${vh} ${name}: 위 ${Math.round(up)}, 아래 ${Math.round(down)} / ${Math.round(a.ph)}`);
+        assert.ok(left >= -1 && right <= d.pw + 1, `${vw}×${vh} ${name}: 왼쪽 ${Math.round(left)}, 오른쪽 ${Math.round(right)} / ${Math.round(d.pw)}`);
+      }
+      assert.ok(a.W <= d.pw + .5 ? Math.abs(a.x - (d.pw - a.W) / 2) < 1 : a.x <= .5, `${name}: 줄인 사진은 칸 가운데에 선다`);
+      assert.ok(a.y <= .5 && a.y + a.Hp >= a.ph - .5, `${vw}×${vh} ${name}: 사진 위아래에 빈 자리가 없다`);
+    }
+  }
+});
+
+test('방과 자리와 임자를 말하는 말의 뜻은 조각으로 짓고, 앞 거리의 뜻은 그대로다', () => {
+  const both = (x) => [meanOf(x, 'mn'), meanOf(x, 'en')];
+  assert.deepEqual(both('방에 침대가 있어요'), ['Өрөөнд ор байна.', 'There’s a bed in the room.']);
+  assert.deepEqual(both('방에 침대하고 책상 있어요'), both('방에 침대하고 책상이 있어요'), '이, 가를 빼도 같은 뜻이다');
+  assert.equal(meanOf('네, 와이파이가 아주 좋아요!', 'mn'), 'Тийм, Wi-Fi маш сайн.', '로마자 이름은 첫 글자를 낮추지 않는다');
+  assert.deepEqual(both('우산은 침대 아래에 있어요'), ['Шүхэр орон доор байна.', 'The umbrella is under the bed.']);
+  assert.deepEqual(both('저는 부엌에 있어요.'), ['Би гал тогоонд байна.', 'I’m in the kitchen.']);
+  assert.deepEqual(both('몽글의 우유예요'), ['Монглийн сүү.', 'It’s Mongle’s milk.']);
+  assert.deepEqual(both('제 방은 사백일 호예요'), ['Миний өрөө 401 тоот.', 'My room is 401.']);
+  assert.deepEqual(numberMean('한 달에 사십만 원이에요'), ['Сард 400,000 вон.', 'It’s 400,000 won a month.']);
+  assert.deepEqual(numberMean('삼 층'), ['3 давхар', '3rd floor']); assert.deepEqual(numberMean('삼백이 호'), ['302 тоот', 'Room 302']); assert.deepEqual(numberMean('이십칠 번'), ['Дугаар 27', 'Number 27']);
+  // 물건을 찾는 앞 거리의 말은 가게의 뜻 그대로다(이름에 조각이 붙지 않은 것)
+  assert.deepEqual(both('우산 어디 있어요?'), ['Шүхэр хаана байна вэ?', 'Where are the umbrellas?']);
 });
 
 test('묻고, 사고, 찾는 말의 뜻은 조각으로 짓는다', () => {

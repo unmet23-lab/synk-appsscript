@@ -60,6 +60,7 @@ const SITES = {
     ['ending', "ask('line', whole, 'binary-choice')"], // whole은 낱말, 꼬리, 그 줄의 뒷말이다
     ['call', "ask('said', right.say, 'single-choice')"],
     ['tags', "ask('said', said, 'single-choice')"],
+    ['spot', "ask(f.read ? 'page' : 'said', f.say, 'single-choice')"], // 살림 놓기(place)의 짓기는 sentence가 묻는다
     ['topik', "ask(heard ? 'talk' : 'page', it.id, 'single-choice')"], // quiz
     ['quiz', "ask(kind, ko, 'single-choice', sense)"], // recall, night
   ],
@@ -124,6 +125,7 @@ function talkAsks(d, slips) {
   let board = new Set(['']), who = d.who, free = null, fixed = false;
   for (const t of d.turns) {
     if (t.s) board = new Set([t.s]);
+    else if (t.open) board = new Set(['']); // 블라인드를 걷으면 사진이 바뀌고 판이 빈다
     else if (t.put) { if (t.line) board = new Set([t.line]); }
     else if (t.total) {
       assert.equal(fixed, false, '정해진 주문 뒤의 값은 이 시험이 세지 않는다');
@@ -131,6 +133,7 @@ function talkAsks(d, slips) {
       if (sums.some(Boolean)) board = new Set([...(sums.includes(0) ? board : []), ...sums.filter(Boolean).map(priceLine)]);
     } else if (t.clear) board = new Set(['']);
     else if (t.tell) { /* 알림 판만 뜬다 */ }
+    else if (t.line) board = new Set([t.line]); // 두드리는 소리(똑똑)와 친구의 글
     else if (t.tap) board = new Set([t.word ?? '이거']);
     else if (t.yn) { out.push(S('turn', '이거요?', 'binary-choice')); board = new Set(['네!']); }
     else if (t.order || t.free) {
@@ -159,6 +162,8 @@ const SCREEN = {
   recall: (d, { day, L }) => recallAsks(day, L),
   night: (d, { L }) => d.list.flatMap((ko) => ['word', 'said'].map((kind) => S(kind, ko, 'single-choice', null, streetGloss(ko, L)))),
   talk: (d, { slips }) => talkAsks(d, slips),
+  spot: (d) => (d.finds ?? []).map((f) => S(f.read ? 'page' : 'said', f.say, 'single-choice')),
+  place: (d) => d.spots.map((p) => S('line', `${p}에 있어요`, 'cup-compose')), // 어디에 놓을지는 걷는 사람이 정한다
   serve: (d) => d.rounds.map(([, said]) => S('said', said, 'action')),
   have: (d) => d.rounds.map(([, said]) => S('said', said, 'single-choice')),
   share: (d) => d.rounds.map(([, said]) => S('page', said, 'single-choice')),

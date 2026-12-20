@@ -64,6 +64,7 @@ function talkUses(d, c) {
   let board = new Set(['']), who = d.who, last = null;
   for (const turn of d.turns) {
     if (turn.s) board = new Set([turn.s]);
+    else if (turn.open) board = new Set(['']); // 사진이 바뀌며 판이 빈다
     else if (turn.put) { if (turn.line) board = new Set([turn.line]); }
     else if (turn.total) {
       // 점원이 내가 시킨 것의 값을 말한다. 값이 0이면 말하지 않는다. 마음대로 시킨 주문(free) 뒤의 값만 센다
@@ -72,6 +73,7 @@ function talkUses(d, c) {
       if (sums.some(Boolean)) board = new Set([...(sums.some((n) => !n) ? board : []), ...sums.filter(Boolean).map(priceLine)]);
     } else if (turn.clear) board = new Set(['']);
     else if (turn.tell) { /* 판은 그대로다 */ }
+    else if (turn.line) board = new Set([turn.line]); // 두드리는 소리와 친구의 글은 판에 남는다
     else if (turn.tap) board = new Set([turn.word ?? '이거']);
     else if (turn.yn) { c.street('turn', '이거요?', 'binary-choice'); board = new Set(['네!']); }
     else if (turn.order || turn.free) {
@@ -120,10 +122,13 @@ const BY_KIND = {
   },
   talk: {
     uses: (d, c) => talkUses(d, c),
-    most: (d) => d.turns.reduce((s, t) => s + (t.s || t.put || t.total || t.clear || t.tell || t.tap ? 0 : t.yn ? 1 : t.order || t.free ? (typeof t.order === 'string' ? 1 : 0) : t.build ? 1 : t.pick ? (t.right ? 1 : 0) : t.price ? 1 : 0), 0),
+    most: (d) => d.turns.reduce((s, t) => s + (t.s || t.open || t.line || t.put || t.total || t.clear || t.tell || t.tap ? 0 : t.yn ? 1 : t.order || t.free ? (typeof t.order === 'string' ? 1 : 0) : t.build ? 1 : t.pick ? (t.right ? 1 : 0) : t.price ? 1 : 0), 0),
   },
   serve: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'action')), most: (d) => d.rounds.length },
   have: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'single-choice')), most: (d) => d.rounds.length },
+  // 사진 속에서 찾기: 듣고 누르기와 읽고 누르기(새 낱말을 만나는 앞부분은 묻지 않는다). 살림 놓기: 놓은 자리를 짓는 문장. 어디에 놓을지는 손님이 정하므로 놓을 수 있는 자리마다 쓰임이 있다
+  spot: { uses: (d, c) => (d.finds ?? []).forEach((f) => c.street(f.read ? 'page' : 'said', f.say, 'single-choice')), most: (d) => (d.finds ?? []).length },
+  place: { uses: (d, c) => d.spots.forEach((p) => c.street('line', `${p}에 있어요`, 'cup-compose')), most: (d) => d.asks.length },
   // 친구의 글을 읽고 건네기, 키오스크의 화면 읽기(어디서 먹을지, 시킬 것마다 하나, 더 권하는 창마다 하나)
   share: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('page', said, 'single-choice')), most: (d) => d.rounds.length },
   kiosk: {

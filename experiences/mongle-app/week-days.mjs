@@ -25,11 +25,11 @@ import { isSyllable, join, split, strokesOf, typedAt } from './lib/compose.mjs';
 import { KEYS } from './keys.mjs';
 import { readOrder } from './lib/order.mjs';
 import { OWN } from './week-copy.mjs';
-import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, endingSay, isOrder, joinTiles, linesIn, meanOf, ordersFrom, priceLine, rowSay, sayPrice, saysOf, sino, totalsOf, wordsMet } from './street-days.mjs';
+import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, endingSay, isOrder, joinTiles, linesIn, meanOf, ordersFrom, placeSay, placeShort, priceLine, rowSay, sayPrice, saysOf, sino, topicOf, totalsOf, wordsMet } from './street-days.mjs';
 import { fileOf } from './sound.mjs';
 import { fileOfLine } from './lib/voice-key.mjs';
 
-export const BUILT = 35; // 지금 걸을 수 있는 마지막 Day
+export const BUILT = 42; // 지금 걸을 수 있는 마지막 Day
 // 다음 거리가 열리는 날(YYYY-MM-DD). 날짜가 정해진 때만 적는다. 비어 있으면 화면은 「다음 거리를 짓고 있어요」만 적는다(1년 설계 「따라잡혔을 때」)
 export const NEXT_STREET = null;
 // 지은 거리를 다 걸은 사람에게 권하는 TOPIK 기초의 공식 소개 쪽. 12-18에 다시 봤다: TOPIK I보다 쉬운 기초 단계, PC로 어디서나, 무료.
@@ -62,8 +62,9 @@ export const PICS = {
   강: { src: 'win-river', size: S, box: [9.86, 39.97, 79.98, 14.26], tone: 'dark' },
   name: { src: 'w-namesign1', size: [1122, 1402], box: [3.8, 37.6, 92.4, 18.4], tone: 'dark', off: '#4C4A66' },
   names: { src: 'w-namesign7', size: [1122, 1402], box: [3.8, 37.6, 92.4, 18.4], tone: 'dark', off: '#4C4A66' }, // 한 주를 마친 날에는 다섯 친구가 다 모인다
-  phone: { src: 'hw-phone', size: S, box: [27.5, 20, 44.5, 14], tone: 'light', off: '#5B503E' },
-  reply: { src: 'hw-phone', size: S, box: [27.5, 33, 44.5, 14], tone: 'light', off: '#5B503E' },
+  // see: 보낸 친구의 이름(13.9%)부터 말풍선이나 답의 아래까지. 넓은 화면에서는 이 범위가 다 보여야 한다
+  phone: { src: 'hw-phone', size: S, box: [27.5, 20, 44.5, 14], see: [12, 36], tone: 'light', off: '#5B503E' },
+  reply: { src: 'hw-phone', size: S, box: [27.5, 33, 44.5, 14], see: [12, 49], tone: 'light', off: '#5B503E' },
   // 시내버스, 터미널, 공항
   bus: { src: 'w-bus', size: S, box: [12.3, 22.98, 76.46, 13.8], tone: 'dark', off: '#4A4744' },
   busticket: { src: 'w-busticket', size: S, box: [3.6, 30, 73.4, 19.8], tone: 'light', off: '#A88D68', bw: 290, yc: 206 },
@@ -376,7 +377,7 @@ export const signOf = (day, lang) => { const s = DAYS[day]?.sign; return typeof 
 // 글만 남긴다: 물음표와 쉼표는 낱말이 아니다
 const bare = (text) => text.split(' ').map((w) => [...w].filter(isSyllable).join('')).filter(Boolean);
 // Day 8부터의 걸음은 글자가 아니라 말을 다룬다(street-steps.mjs)
-const STREET_KINDS = new Set(['recall', 'sign', 'say', 'meet', 'talk', 'serve', 'share', 'kiosk', 'have', 'cards', 'count', 'frame', 'menu', 'reading', 'listen', 'chat', 'ending', 'call', 'voice', 'tags', 'quiz', 'digits', 'asks', 'table', 'night', 'finish']);
+const STREET_KINDS = new Set(['recall', 'sign', 'say', 'meet', 'talk', 'spot', 'place', 'serve', 'share', 'kiosk', 'have', 'cards', 'count', 'frame', 'menu', 'reading', 'listen', 'chat', 'ending', 'call', 'voice', 'tags', 'quiz', 'digits', 'asks', 'table', 'night', 'finish']);
 // 그 걸음에서 스스로 읽거나 지은 낱말
 export const wordsIn = ([kind, d]) => {
   if (kind === 'swap') return [d.from, d.to];
@@ -444,7 +445,8 @@ export function linesCalled([kind, d], day, lang) {
     let who = d.who, last = null;
     for (const t of d.turns) {
       if (t.s) by(who, t.s);
-      else if (t.put || t.clear || t.tell) continue;
+      else if (t.line && t.face) mine(t.line); // 친구의 글은 읽은 뒤 나의 말로 들려준다
+      else if (t.put || t.clear || t.tell || t.open || t.knock) continue;
       else if (t.total) { if (last) totalsOf(last).forEach((n) => n && by(who, priceLine(n))); }
       else if (t.tap) mine(t.word ?? '이거');
       else if (t.yn) { by(who, '이거요?'); by(who, '네!'); word('네'); word('아니요'); }
@@ -458,6 +460,9 @@ export function linesCalled([kind, d], day, lang) {
     }
   }
   if (kind === 'serve') d.rounds.forEach(([who, t]) => by(who, t));
+  // 사진 속에서 찾기와 살림 놓기(놓은 자리마다의 문장, 묻는 말, 짓는 답)
+  if (kind === 'spot') { (d.words ?? []).forEach(word); (d.finds ?? []).forEach((f) => { if (f.read) mine(f.say); else by(f.who, f.say); if (f.gift) mine(f.gift); }); }
+  if (kind === 'place') { d.things.forEach(([w]) => d.spots.forEach((p) => mine(placeSay(w, p)))); d.asks.forEach((w) => mine(`${topicOf(w)} 어디 있어요?`)); d.tiles.forEach(word); d.spots.forEach((p) => [`${p}에 있어요`, ...placeShort(p)].forEach(mine)); }
   // 친구의 글은 맞게 건넨 뒤 나의 말로 읽는다. 키오스크는 누른 칸을 나의 말로 읽고, 권하는 창은 그 목소리가 묻는다
   if (kind === 'share') d.rounds.forEach(([, t]) => mine(t));
   if (kind === 'kiosk') { [...d.where, ...d.list.map(([w]) => w), ...(d.push ? ['네', '아니요'] : []), '주문', ...(d.pay ? ['결제'] : [])].forEach(word); (d.push ?? []).forEach((t) => by(d.who, t)); }
@@ -552,6 +557,7 @@ export function assetsOf(day, lang) {
     seen(step); seen(STAGE[step[0]]); if (step[0] === 'puff') pic('tissue');
     for (const [, w] of wordsCalled(step, known)) voice(fileOf(w));
     teaches(step).forEach((u) => known.add(u));
+    if ([...(step[1].turns ?? []), ...(step[1].finds ?? [])].some((x) => x?.knock)) out.add('assets/voice/knock.wav');
     if (STREET_DAYS[day]) for (const [who, text] of [...linesIn(step), ...linesCalled(step, day, lang)]) voice(fileOfLine(`${who}:${text}`));
     // 조각으로 지을 수 있는 주문마다 카운터에 놓이는 물건(케이크 두 잔처럼 시켜야 보이는 것까지)
     if (step[0] === 'talk') for (const t of step[1].turns) if (t.tiles) for (const x of ordersFrom(t.tiles)) (readOrder(x).items ?? []).forEach(({ ob }) => pic(`ob-${ob}`));
@@ -568,7 +574,7 @@ export function assetsOf(day, lang) {
 export const assetsUpTo = (day, lang) => [...new Set(Array.from({ length: Math.max(0, Math.min(BUILT, day)) }, (_, i) => assetsOf(i + 1, lang)).flat())];
 // 걸음 하나가 보일 장면 사진의 이름: 자료에 적힌 것(대화 중간에 바뀌는 사진, 아침 길의 그림까지)과 걸음의 코드가 스스로 부르는 것(STAGE).
 // 하루를 시작할 때 미리 부른다(week.mjs walk). 빠뜨리면 느린 연결에서 그 장면이 검은 바탕으로 먼저 열린다(12-19 문자 화면)
-export const scenesOf = ([kind, d]) => [...new Set([d?.pic, ...(d?.turns ?? []).map((t) => t.pic), ...(d?.items ?? []).map((it) => it?.pic), ...Object.values({ ...d?.fresh, ...d?.again }), ...(d?.pic ? [] : STAGE[kind] ?? [])])].filter((x) => typeof x === 'string' && PICS[x]);
+export const scenesOf = ([kind, d]) => [...new Set([d?.pic, ...(d?.turns ?? []).flatMap((t) => [t.pic, t.open]), ...(d?.items ?? []).map((it) => it?.pic), ...Object.values({ ...d?.fresh, ...d?.again }), ...(d?.pic ? [] : STAGE[kind] ?? [])])].filter((x) => typeof x === 'string' && PICS[x]);
 // 그날 놓일 물건과 친구 얼굴의 주소
 export const smallPicsOf = (day, lang) => assetsOf(day, lang).filter((u) => /\/(ob|f)-[^/]+$/.test(u));
 

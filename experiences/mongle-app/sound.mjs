@@ -11,9 +11,9 @@ const FILES = {
   noteubuk: 'z2015mg11fl.mp3', bang: '1161.mp3', bbang: '11md.mp3', b: '11jg.mp3', bb: '11zs.mp3', ang: '12zd.mp3', gong: 'y5x.mp3',
   baguni: '115gy98zbc.mp3', o: '1350.mp3', kk: 'ytg.mp3', at: '12yz.mp3', kkot: 'ymb.mp3', gang: 'xzp.mp3', banana: '115gyvsyvs.mp3',
   gana: 'xz4yvs.mp3', naga: 'yvsxz4.mp3', nabang: 'yvs1161.mp3', kkotbbang: 'ymb11md.mp3', bananabbang: '115gyvsyvs11md.mp3', gongbang: 'y5x1161.mp3',
-  achieve: 'achieve.wav', earn: 'earn.wav', mii: 'mongle-mii.wav', miyu: 'mongle-miyu.wav',
+  achieve: 'achieve.wav', earn: 'earn.wav', knock: 'knock.wav', mii: 'mongle-mii.wav', miyu: 'mongle-miyu.wav',
 };
-const EFFECTS = new Set(['achieve', 'earn', 'mii', 'miyu']);
+const EFFECTS = new Set(['achieve', 'earn', 'knock', 'mii', 'miyu']);
 export const SOUND_KEYS = Object.freeze(Object.keys(FILES));
 export const SOUND_FILES = Object.freeze({ ...FILES });
 

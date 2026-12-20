@@ -8,8 +8,9 @@ import { isSyllable, split } from './lib/compose.mjs';
 import { walkPicks } from './lib/picks.mjs';
 import { itemOf } from './lib/record.mjs';
 import { PARTS, groupsOf, readOrder, sameItems } from './lib/order.mjs';
+import { cardsView } from './lib/frame.mjs';
 import { STREET_COPY } from './street-copy.mjs';
-import { GLUE, KIN, OB, POSE, cardSay, endingSay, haveRights, isOrder, joinTiles, meanOf, priceLine, rowSay, saysOf, sayPrice, sino, totalOf, unitsFor, wordsMet } from './street-days.mjs';
+import { GLUE, KIN, OB, POSE, cardSay, endingSay, haveRights, isOrder, joinTiles, meanOf, placeSay, placeShort, priceLine, rowSay, saysOf, sayPrice, sino, topicOf, totalOf, unitsFor, wordsMet } from './street-days.mjs';
 import { PEOPLE, STAND_IN } from './street-3.mjs';
 import { PICS, WORDS, recallPool, recallWords, signOf, wordsUpTo } from './week-days.mjs';
 
@@ -89,7 +90,7 @@ export function streetSteps(K) {
     return null;
   };
   // 빼고 말해도 통하는 조각: 을과 를, 과와 와, 하고. 맞는 말에서 이것만 빠졌으면(「우유 사요」) 틀렸다고 적지 않고, 빠진 것을 붙여 한 번 더 말하게 한다(아니면 null)
-  const LINKS = { 하고: 'withAnd', 을: 'withObject', 를: 'withObject', 과: 'withJoin', 와: 'withJoin' };
+  const LINKS = { 하고: 'withAnd', 을: 'withObject', 를: 'withObject', 과: 'withJoin', 와: 'withJoin', 에: 'withAt', 의: 'withOf' };
   const linkLost = (got, list, tiles) => {
     for (const right of list) {
       const want = cutBy(right, tiles) ?? [], lost = []; let i = 0;
@@ -113,7 +114,7 @@ export function streetSteps(K) {
   /* ── 무대: 벽의 판, 진열장, 카운터 위 ── */
   const bare = () => { const b = shot.board; b.replaceChildren(); b.removeAttribute('role'); b.tabIndex = -1; b.removeAttribute('aria-label'); b.onclick = null; shot.word = null; return b; };
   // 줄이 바뀌어도 갈라지지 않는 말
-  const KEEP = ['네 명이', '두 개!', '더 주세요!', '네 개예요', '네 개예요?', '더 주세요', '할인 카드', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
+  const KEEP = ['네 명이', '두 개!', '더 주세요!', '네 개예요', '네 개예요?', '더 주세요', '할인 카드', '삼 층에', '사 층에', '한 달에', '책상 위에', '침대 위에', '침대 아래에', '책상 아래에', '가방 안에', '창문 앞에', '의자 뒤에', '거울 옆에', '부엌 옆에', '부엌 위에', '화장실 위에', '방 안에', '식탁 위에', '제 방은', '삼백이 호예요', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
   const wordsOf = (text) => KEEP.reduce((s, k) => s.replaceAll(k, k.replaceAll(' ', '\u00a0')), text).split(' ').map((w) => w.replaceAll('\u00a0', ' '));
   // 판에 말을 적는다. 길면 두세 줄로 나누고, 판에 가득 차는 크기를 고른다. units를 주면 그 덩이(「초코 케이크」 같은 조각) 안에서는 줄을 바꾸지 않는다
   function lines(text, { color = inkOn(), max = 66, fill = .88, tall = .8, units = null } = {}) {
@@ -195,7 +196,7 @@ export function streetSteps(K) {
     const P = PICS[pic], d = K.dim(), same = shot.name === pic;
     tone(false);
     scene(pic, { bw: P.bw ?? 328, yc: (P.yc ?? 106) + (d.desk ? 0 : Math.max(0, Math.min(14, (d.H - 744) * .14))), sh, dim });
-    if (same) { clear('got'); clear('given'); cool(); if (!shelf) clear('onshelf'); shot.cam.querySelectorAll('.pcard,.slipno').forEach((x) => x.remove()); }
+    if (same) { clear('got'); clear('given'); cool(); if (!shelf) clear('onshelf'); clear('home'); const fronts = [...shot.cam.querySelectorAll('.front')]; setTimeout(() => fronts.forEach((x) => x.remove()), 170); shot.cam.querySelectorAll('.pcard,.slipno,.zone,.veil,.opened').forEach((x) => x.remove()); }
     bare();
     if (!alone && !P.alone) mate.stand();
     mate.fit();
@@ -204,6 +205,96 @@ export function streetSteps(K) {
   // 매운 것을 먹으면 사진이 천천히 붉어지고(hot), 우유를 마시면 식는다(cool). 크게 움직이거나 깜박이지 않는다
   const hot = () => { if (shot.cam.querySelector('.heat')) return; const x = document.createElement('div'); x.className = 'heat'; shot.cam.querySelector('img').after(x); x.getBoundingClientRect(); x.classList.add('on'); };
   const cool = () => shot.cam?.querySelectorAll('.heat').forEach((x) => { x.classList.remove('on'); setTimeout(() => x.remove(), 900); });
+
+  /* ── 사진 속 자리(고시원 거리): 어둠 덮개, 누르는 자리, 놓는 자리, 팻말 ── */
+  // 아래쪽까지 눌러야 하는 사진은 가장 낮은 자리(그림의 %)가 아래 판에 가리지 않게 올린다. 벽의 판은 화면에 남긴다
+  const aimLow = (foot) => {
+    if (K.dim().desk) return;
+    const a = aimOf(shot.name, shot.opt), [, top, , h] = PICS[shot.name].box, edge = K.dim().H - (shot.opt.sh ?? 356) - 8;
+    const y = Math.max(30 - (a.Hp * top) / 100, a.ph - a.Hp, Math.min(a.y, edge - (a.Hp * foot) / 100));
+    if (y < a.y - .5) { shot.opt = { ...shot.opt, yc: y + (a.Hp * (top + h / 2)) / 100 - K.dim().st }; K.aim(); }
+  };
+  // 어둠 덮개: 사진 바로 뒤에 깔아 벽의 판은 위에 남는다. 덮개가 있는 동안 자리에 놓는 물건은 settle이 덮개 아래에 넣어 방과 같은 빛을 받게 한다. on은 자리마다 구멍을 내고, beam은 손끝을 따라다니는 불빛 하나다(사진의 비율이 1:1.5라 세로는 1.5배로 센다)
+  let veils = 0;
+  function veil(deep) {
+    const id = `veil${(veils += 1)}`, x = document.createElement('div'); let at = null, held = null; // held: 두 번 어긋난 뒤 밝혀 두는 맞는 자리
+    x.className = 'veil';
+    x.innerHTML = `<svg viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true"><defs><radialGradient id="${id}g"><stop offset=".6" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="150"><rect width="100" height="150" fill="#fff"/><g></g></mask></defs><rect width="100" height="150" fill="#070a14" fill-opacity="${deep}" mask="url(#${id}m)"/></svg>`;
+    shot.cam.querySelector('img').after(x); x.getBoundingClientRect(); x.classList.add('on');
+    const holes = x.querySelector('mask g'), oval = (cx, cy, rx, ry) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#${id}g)"/>`;
+    const over = ([l, top, w, h]) => oval(l + w / 2, (top + h / 2) * 1.5, w * .68 + 3, h * 1.02 + 3), draw = (zones = []) => { holes.innerHTML = [...zones.map(over), ...(at ? [oval(at[0], at[1] * 1.5, at[2], at[2])] : []), ...(held ? [over(held)] : [])].join(''); };
+    return {
+      on: (zones) => { at = null; held = null; draw(zones); },
+      beam: (cx, cy, r = 19) => { at = [cx, cy, r]; draw(); },
+      hold: (zone) => { held = zone; draw(); },
+      // 불빛의 가장자리는 거의 어두워 빼고 본다
+      lit: ([x, y]) => Boolean(at && Math.hypot(x - at[0], (y - at[1]) * 1.5) < at[2] * .8) || Boolean(held && x >= held[0] && x <= held[0] + held[2] && y >= held[1] && y <= held[1] + held[3]),
+      off: () => { x.classList.remove('on'); setTimeout(() => x.remove(), 420); },
+    };
+  }
+  // 사진 속 누르는 자리. 이름표(label)는 화면을 귀로 읽는 사람에게 들린다
+  const zoneOf = (name) => PICS[shot.name].zones?.[name] ?? PICS[shot.name].places[name].zone;
+  const pointIn = (e) => { const r = shot.cam.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100]; }; // 누른 곳(그림의 %)
+  const noZones = () => shot.cam.querySelectorAll('.zone').forEach((x) => x.remove());
+  const zoneButtons = (names, label = (x) => x) => names.map((name) => {
+    const [l, top, w, h] = zoneOf(name), b = document.createElement('button');
+    b.className = 'zone'; b.dataset.zone = name; b.setAttribute('aria-label', label(name));
+    Object.assign(b.style, { left: `${l}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` });
+    shot.cam.appendChild(b); return b;
+  });
+  // 문마다의 팻말. 글이 비면 빈 팻말이고 알아낸 뒤에 적는다
+  function signsOn(cards) {
+    const P = PICS[shot.name], W0 = shot.base, H0 = (W0 * P.size[1]) / P.size[0];
+    return Object.fromEntries(Object.entries(cards).map(([name, label]) => {
+      const [l, top, w, h] = P.plates[name], x = document.createElement('span');
+      x.className = 'pcard sign_'; Object.assign(x.style, { left: `${l}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` });
+      x.show = (text, color = COLOR.brown) => x.replaceChildren(...(text ? [ink(text, Math.min(((H0 * h) / 100) * .76, (((W0 * w) / 100) * .84) / (widthOf(text, 1000) / 1000)), color, { pad: 2, k: .3 })] : []));
+      x.show(label); shot.cam.appendChild(x); return [name, x];
+    }));
+  }
+  // 사진 속 자리(places)에 물건을 놓는다. 낮은 곳(room)에 긴 물건은 눕히고 나머지는 줄인다. 그늘(shade)은 어둡게, 앞을 가리는 것(front)은 그 부분만 남긴 같은 사진을 위에 겹친다
+  function settle(ob, name, { drop = true, mark = 'home' } = {}) {
+    const p = PICS[shot.name].places[name], { h, r } = OB[ob], lie = Boolean(p.room) && h * (p.tall ?? .56) > p.room && r < .6;
+    let tall = p.tall ?? .56;
+    if (lie) tall = Math.min(tall, (p.wide ?? 24) / (h * 1.5)); else if (p.room) tall = Math.min(tall, p.room / h);
+    const [im] = things([[ob, 1]], { at: [p.x], base: p.base + (lie ? (h * tall * (1 - r)) / 2 : 0), tall, wide: 400, drop, mark });
+    im.dataset.at = name;
+    if (lie) im.style.rotate = '-86deg';
+    if (p.shade) im.style.filter = `brightness(${p.shade}) drop-shadow(0 3px 4px rgba(45,22,6,.3))`;
+    const put = [im];
+    if (p.front) { const f = document.createElement('img'); f.className = 'front'; f.alt = ''; f.src = shot.cam.querySelector('img').src; f.style.clipPath = p.front; im.after(f); put.push(f); }
+    shot.cam.querySelector('.veil')?.before(...put); // 어둠 위에 두면 앞면 조각만 밝게 남아 잘린 선이 보인다
+    aimLow(p.base + 2);
+    return im;
+  }
+  // 앞에서 놓아 둔 살림(place가 남긴 것)을 같은 자리에 다시 세운다
+  const homeAgain = (keep) => { for (const x of K.state().mine?.[keep] ?? ['chair:책상 앞']) { const [ob, at] = String(x).split(':'); if (OB[ob] && PICS[shot.name].places?.[at]) settle(ob, at, { drop: false }); } };
+  // 친구의 글: 얼굴과 이름, 그 곁의 안내
+  const whoRow = (id, text) => `<div class="row want who"><img src="assets/img/${FACE[id]}.webp" alt=""><p class="say" style="font-size:24px"><b>${esc(T().names[id])}</b><span data-say>${nl(text)}</span></p></div>`;
+  // 친구는 글로만 말한다. 벽의 글을 스스로 읽은 뒤 누르면 나의 말로 들려주고 뜻을 보인다. 낸 소리의 결과는 p로 돌려준다(그 말에 답하는 고르기가 들은 것으로 센다)
+  async function friendLine({ line, face }) {
+    const w = lines(line); let p = null;
+    await until((ok) => {
+      const n = panel(`${whoRow(face, T().friendRead)}${goButton(ear(t().check), 'data-go', 'push')}`, talkSh());
+      $('[data-go]', n).onclick = () => {
+        p = sayMine(line); w.lit(); $('[data-say]', n).innerHTML = nl(mean(line).replace(/([.!?]) (?=\S)/g, '$1\n')); // 두 문장이면 두 줄로
+        $('[data-go]', n).outerHTML = goButton(esc(t().next), 'data-go', 'push'); $('[data-go]', n).onclick = ok;
+      };
+    });
+    return { text: line, p };
+  }
+  // 사진 속 것을 누르면 열린다: 앞 사진의 그 자리만 새 사진 위에 남겨 두었다가 아래에서부터 걷어 올린다(블라인드)
+  async function openUp({ open: next, zone, text }) {
+    const [l, top, w, h] = zoneOf(zone), [b] = zoneButtons([zone]), was = shot.cam.querySelector('img').src;
+    await until((ok) => { panel(head(L2(text)), talkSh()); b.onclick = ok; showHand(b, 'hand:open', 1200); });
+    b.remove(); counter(next);
+    const lid = (up) => `inset(${top}% ${100 - l - w}% ${100 - top - h * (1 - up)}% ${l}%)`, photo = shot.cam.querySelector('img'), f = document.createElement('img');
+    f.className = 'front'; f.alt = ''; f.src = was; f.style.clipPath = lid(0); photo.after(f);
+    await photo.decode().catch(() => {}); await sleep(calm() ? 60 : 440); // 새 사진이 다 떠오른 뒤에 걷는다
+    play('earn');
+    if (!calm()) await f.animate([{ clipPath: lid(0) }, { clipPath: lid(1) }], { duration: 760, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' }).finished.catch(() => {});
+    f.remove(); await sleep(480);
+  }
 
   /* ── 아래 판의 조각들 ── */
   // 물건 그림 여럿. 다 합친 너비가 wide를 넘으면 함께 줄인다(네 칸의 한 칸, 안내 글 옆)
@@ -315,9 +406,10 @@ export function streetSteps(K) {
   }
 
   /* ── 새 말 하나: 스스로 읽고, 들어서 맞추고, 뜻을 안다 ── */
-  async function say({ pic, who, text, word = null, intro, note, ob = null, shelf = null }) {
+  async function say({ pic, who, text, word = null, intro, note, ob = null, on = null, fixed = [], shelf = null }) {
     counter(pic, { dim: true, shelf });
-    if (ob) things(ob, { drop: false });
+    fixed.forEach(([, x, at]) => settle(x, at, { drop: false }));
+    if (ob && on) ob.forEach(([x]) => settle(x, on, { drop: false })); else if (ob) things(ob, { drop: false });
     const w = lines(text);
     await until((ok) => {
       const n = panel(`<p class="say" style="margin-top:10px;font-size:26px">${nl(L2(intro) || T().readSelf)}</p>${goButton(ear(t().check), 'data-go', 'push')}`);
@@ -361,10 +453,13 @@ export function streetSteps(K) {
   }
 
   /* ── 말이 오간다. 자료의 차례(turns)를 그대로 걷는다 ── */
-  async function talk({ pic, who, shelf = null, prices = null, turns }, ctx) {
+  async function talk({ pic, who, shelf = null, prices = null, keep = null, cards = null, turns }, ctx) {
     const onshelf = counter(pic, { shelf });
+    if (cards) signsOn(cards); // 문마다 팻말이 붙은 사진
+    if (keep) homeAgain(keep); // Day 37에 놓은 살림이 그대로 있다
+    if (turns.some((x) => x.knock)) K.warm(['knock']);
     if (prices && PICS[pic].cards) priceCards(prices, PICS[pic]); // 값표가 붙은 진열장: 값을 보고 말한다
-    if (turns[0].s || turns[0].put) panel('', talkSh()); // 점원의 말이나 놓이는 물건으로 시작하면 앞 걸음의 판을 비운다
+    if (turns[0].s || turns[0].put || turns[0].knock) panel('', talkSh()); // 점원의 말이나 놓이는 물건으로 시작하면 앞 걸음의 판을 비운다
     const S = { who, point: null, shelf: onshelf };
     // 낸 소리의 결과(끝까지 남 true, 나지 않음 false, 끊김 null)를 판의 글과 함께 S.said에 남긴다. 그 말을 듣고 답하는 걸음이 heardBy로 쓴다
     const staff = (text) => { const w = lines(text), p = sayAs(S.who, text); S.said = { text, p }; return p.then(() => w); };
@@ -372,6 +467,11 @@ export function streetSteps(K) {
     for (const turn of turns) {
       if (turn.heat) hot();
       if (turn.s) { if (turn.at) pointAt(turn.at); const p = staff(turn.s); if (turn.wait) { await p; await sleep(260); } } // 점원의 말. 듣는 동안 먼저 답해도 된다
+      else if (turn.open) { await openUp(turn); S.shelf = null; }
+      else if (turn.knock) { const w = lines(turn.line); S.said = { text: turn.line, p: play('knock') }; jolt(w.el); await sleep(turn.stay ?? 700); } // 문 두드리는 소리. 판에 똑똑이 남는다
+      else if (turn.line && turn.face) S.said = await friendLine(turn);
+      else if (turn.line && turn.by) { lines(turn.line); S.said = null; play('earn'); await sleep(420); } // 짧은 글은 판에 남긴 채 바로 답한다(읽는 단추와 소리가 없다)
+      else if (turn.put && turn.on) { turn.put.forEach(([ob]) => settle(ob, turn.on)); play('earn'); await sleep(turn.stay ?? 700); } // 사진 속 정한 자리에 놓는다
       else if (turn.put) { if (turn.line) lines(turn.line); clear(); things(turn.put, turn.at ? { at: turn.at, base: turn.put.flatMap(([, n = 1]) => Array(n).fill(0)).map((_, i) => footOf() - (turn.lift?.[i] ?? 0)), tall: turn.tall ?? 1, wide: 400 } : {}); play('earn'); mate.hop(); await sleep(turn.stay ?? 700); } // line: 다른 사람이 한 말이 판에 남는다. at, lift, tall: 여럿을 차린 상은 자리(왼쪽에서 몇 %)와 안쪽으로 들인 만큼과 크기를 자료가 정한다
       else if (turn.total) { const n = totalOf(readOrder(S.seq ?? []).items ?? []); if (n) { await staff(priceLine(n)); await sleep(260); } } // 내가 마음대로 시킨 것의 값을 점원이 말한다
       else if (turn.clear) { clear(); pointAt(null); S.point = null; bare(); await sleep(200); }
@@ -944,18 +1044,18 @@ export function streetSteps(K) {
   /* ── 메뉴판, 안내문, 영수증: 줄을 읽고 찾는다 ── */
   // rows: [왼쪽, 오른쪽?, { big }?]. 줄마다 그림의 자리(slots)가 있으면 거기, 없으면 고르게 나눈다
   // low: 아래 판이 높은 걸음을 낮은 화면에서 볼 때, 줄들을 아래 판에 가려지지 않는 만큼 안에 모은다(판을 먼저 세우고 부른다). 줄 자리가 사진에 박힌 판(slots)은 마지막 줄이 보이게 사진을 올린다
-  function page(pic, rows, { tap: live = false, low = false } = {}) {
+  function page(pic, rows, { tap: live = false, low = false, two = false } = {}) {
     const P = PICS[pic], a = aimOf(pic, shot.opt), b = bare(), W = (a.W * P.box[2]) / 100, H = (a.Hp * P.box[3]) / 100, dark = P.tone === 'dark', unit = (s) => widthOf(s, 1000) / 1000, u = a.W / 390;
     const weigh = rows.map((r) => r[2]?.big ?? 1), sum = weigh.reduce((x, y) => x + y, 0), pad = P.pad ?? 5;
     const edge = K.dim().H - (shot.opt.sh ?? 356) + 4, foot = low ? Math.min(100 - pad, ((edge - a.y - (a.Hp * P.box[1]) / 100) / H) * 100) : 100 - pad;
     if (low && P.slots) { const [s, h] = P.slots[rows.length - 1], yc = edge - H * ((s + h) / 100 - .5) - K.dim().st; if (yc < (shot.opt.yc ?? 190)) { shot.opt = { ...shot.opt, yc }; K.aim(); } }
     let y = pad;
     const spots = rows.map((_, i) => { if (P.slots) return P.slots[i]; const h = ((foot - pad) * weigh[i]) / sum, out = [y, h]; y += h; return out; });
-    const base = dark ? COLOR.cream : COLOR.brown, each = rows.map(([l, r = '', o = {}], i) => Math.min(((H * spots[i][1]) / 100) * .6, (W - 30 * u) / (unit(l) + (r ? unit(r) + (P.gap ?? .5) : 0)), (o.max ?? 44) * u * (o.big ?? 1)));
+    const base = dark ? COLOR.cream : COLOR.brown, each = rows.map(([l, r = '', o = {}], i) => (two ? Math.min(((H * spots[i][1]) / 100) * .36, (W - 30 * u) / Math.max(unit(l), unit(r)), (o.max ?? 44) * u) : Math.min(((H * spots[i][1]) / 100) * .6, (W - 30 * u) / (unit(l) + (r ? unit(r) + (P.gap ?? .5) : 0)), (o.max ?? 44) * u * (o.big ?? 1)))); // two: 한 줄에 다 안 들어가는 짧은 광고는 왼쪽 글 밑에 오른쪽 글을 적는다
     const px = Math.min(...each.filter((_, i) => !(rows[i][2]?.big > 1)));
     return rows.map(([l, r = '', o = {}], i) => {
       const x = document.createElement(live ? 'button' : 'div'), p = o.big > 1 ? Math.min(each[i], px * 1.5) : px;
-      x.className = `rowb${o.mid ? ' mid' : ''}`; x.setAttribute('aria-label', `${l} ${r}`.trim());
+      x.className = `rowb${o.mid ? ' mid' : ''}${two ? ' two' : ''}`; x.setAttribute('aria-label', `${l} ${r}`.trim());
       Object.assign(x.style, { top: `${spots[i][0]}%`, height: `${spots[i][1]}%`, padding: `0 ${15 * u}px` });
       const draw = (c) => x.replaceChildren(ink(l, p, c, { pad: 3, k: .4 }), ...(r ? [ink(r, p, c, { pad: 3, k: .3 })] : []));
       draw(o.color ?? base); b.appendChild(x);
@@ -963,9 +1063,9 @@ export function streetSteps(K) {
     });
   }
   const sheetPic = (pic, sh, low = false) => { tone(false); scene(pic, { bw: PICS[pic].bw ?? 340, yc: PICS[pic].yc ?? 250, sh, dim: false, low }); shot.cam.querySelectorAll('.pcard').forEach((x) => x.remove()); };
-  async function menu({ pic, rows, text, finds = [], done }) {
+  async function menu({ pic, rows, text, finds = [], two = false, done }) {
     sheetPic(pic, 260);
-    const made = page(pic, rows, { tap: true });
+    const made = page(pic, rows, { tap: true, two });
     await until((ok) => {
       const n = panel(`<p class="say" style="font-size:25px;min-height:58px">${nl(L2(text))}</p><p class="say" data-mean style="font-size:32px;min-height:40px;margin-top:6px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`);
       const seen = new Set();
@@ -974,7 +1074,7 @@ export function streetSteps(K) {
       showHand(made[0].x, 'hand:menu', 1600);
     });
     for (const { q: text2, right } of finds) {
-      const fresh = page(pic, rows, { tap: true }), q = ask('page', right, 'single-choice');
+      const fresh = page(pic, rows, { tap: true, two }), q = ask('page', right, 'single-choice');
       await until((ok) => {
         panel(`<p class="say" style="font-size:28px;margin-top:16px">${nl(L2(text2))}</p>`);
         let lock = false;
@@ -1080,7 +1180,7 @@ export function streetSteps(K) {
       last = { r, sent };
     }
     for (const m of after) { add(m); play('earn'); await sleep(820); }
-    if (done) { await flash(L2(done), T().sent, null, { stay: false }); return; }
+    if (done) { await flash(L2(done), T().sent); return; } // 이야기를 닫는 글이라 스스로 넘길 때까지 남긴다
     const { r, sent } = last;
     await flash(r.mine ? T().iAm(myOwn()) : L2(r.mean) || mean(sent), T().sent, r.mine ? null : () => saySent(sent), { stay: false });
   }
@@ -1242,7 +1342,10 @@ export function streetSteps(K) {
     const P = PICS[pic], spots = P.cards ?? [P.box], mine = list.includes('@');
     if (mine) await loadAllPaths();
     tone(false);
-    scene(pic, { bw: P.bw ?? 330, yc: P.yc ?? 230, sh: talkSh(), dim: false });
+    // 맨 아래 이름표가 판의 그늘에 묻히는 낮은 화면에서는 판을 그만큼 낮춘다(글이 길면 판이 저절로 커진다)
+    const d = K.dim(), end = (Math.max(...spots.map(([, t, , h]) => t + h)) / 100) * d.pw * (P.size[1] / P.size[0]);
+    const sh = d.desk ? talkSh() : Math.max(236, Math.min(talkSh(), Math.round(d.H - 30 - end)));
+    scene(pic, { bw: P.bw ?? 330, yc: P.yc ?? 230, sh, dim: false, low: sh < talkSh(), see: cardsView(P, Boolean(title)) });
     bare();
     const top = title ? lines(title) : null;
     if (top) { shot.board.setAttribute('role', 'button'); shot.board.tabIndex = 0; shot.board.onclick = () => { top.lit(); sayWord(title); const p = $('[data-mean]'); if (p) p.textContent = cap(mean(title)); }; }
@@ -1261,7 +1364,8 @@ export function streetSteps(K) {
     const meanCard = (c) => (c === '@' ? myOwn() : PEOPLE[c] ? L2(PEOPLE[c]) : cap(mean(cardSay(c))));
     await until((ok) => {
       const stand = mine && !K.state().name?.ko ? `<p class="body" style="font-size:17px;margin-top:4px">${nl(T().standIn)}</p>` : '';
-      const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(L2(text) || T().tagsRead)}</p>${stand}<p class="say" data-mean style="font-size:30px;min-height:38px;margin-top:6px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`, talkSh());
+      const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(L2(text) || T().tagsRead)}</p>${stand}<p class="say" data-mean style="font-size:30px;min-height:38px;margin-top:6px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`, sh);
+      if (stand) aimLow(Math.max(...spots.map(([, top, , h]) => top + h)));
       const seen = new Set();
       made.forEach((b, i) => { b.disabled = false; b.onclick = () => {
         if (list[i] !== '@') sayWord(cardSay(list[i]));
@@ -1275,7 +1379,7 @@ export function streetSteps(K) {
     for (const { who, say: said, right } of rounds) {
       const q = ask('said', said, 'single-choice');
       await until((ok) => {
-        const n = panel(`<div class="row" style="margin-top:14px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(askText) || T().tagsHear)}</p></div>`, talkSh());
+        const n = panel(`<div class="row" style="margin-top:14px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(askText) || T().tagsHear)}</p></div>`, sh);
         const hear = () => sayAs(who, said).then((r) => { if (r !== null) q.heard(r); });
         $('[data-ear]', n).onclick = hear; later(hear, 380);
         let lock = false;
@@ -1289,6 +1393,145 @@ export function streetSteps(K) {
       });
     }
     made.forEach((x) => { x.disabled = true; x.onclick = null; });
+  }
+
+  /* ── 사진 속에서 찾기: 자리를 눌러 이름을 만나고(words), 듣거나 읽은 곳을 누른다(finds) ── */
+  // words는 아직 만나지 않은 것만 밝다. finds는 듣기(귀)와 읽기(read: 친구의 글) 두 꼴이다. cards가 있으면 문마다 팻말을 걸고, 맞힌 문에 label을 적는다
+  // dark: 불이 꺼져 있어 손끝의 불빛이 닿는 곳만 보인다. 밝아지지 않은 곳을 누르면 불빛만 옮겨 가고, 보이는 것을 누르면 답이다(더듬어 본 것을 틀렸다고 적지 않는다)
+  // gift: 맞힌 문에서 건네는 말. knock이면 문을 두드려 안에서 묻고(asks, 없으면 누구냐고), 답하면 문이 열린다. gift가 없으면 두드리자마자 연다. knock이 없는 곳(부엌)은 바로 들어가 건넨다(give: 그때의 안내)
+  async function spot({ pic, words = [], cards = null, finds = [], text, dark = false, done = null }) {
+    const sh = Math.max(lowSh(pic), 252);
+    counter(pic, { sh, alone: true });
+    const P = PICS[pic], names = Object.keys(P.zones), signs = cards ? signsOn(cards) : {}, known = { ...cards }, label = (x) => (cards ? known[x] || T().noSign : x);
+    aimLow(Math.max(...names.map((x) => P.zones[x][1] + P.zones[x][3])));
+    if (finds.some((f) => f.knock)) K.warm(['knock']);
+    let v = dark || words.length ? veil(dark ? .9 : .52) : null;
+    if (words.length) {
+      await until((ok) => {
+        const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(L2(text) || T().spotAll)}</p><p class="say" data-mean style="font-size:30px;min-height:38px;margin-top:6px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`, sh);
+        const left = new Set(words), zones = zoneButtons(words), light = (now) => v?.on([...new Set([...(now ? [now] : []), ...left])].map((x) => P.zones[x]));
+        light(null);
+        zones.forEach((b) => { b.onclick = () => {
+          const w = b.dataset.zone;
+          left.delete(w); sayWord(w); lines(w).lit(); $('[data-mean]', n).textContent = cap(mean(w));
+          if (left.size) { light(w); return; }
+          if (dark) v.on(words.map((x) => P.zones[x])); else { v?.off(); v = null; }
+          $('[data-go]', n).disabled = false;
+        }; });
+        $('[data-go]', n).onclick = ok;
+        showHand(zones[0], 'hand:spot', 1600);
+      });
+      noZones(); bare();
+    }
+    for (const [i, f] of finds.entries()) {
+      const q = ask(f.read ? 'page' : 'said', f.say, 'single-choice'), zones = zoneButtons(names, label);
+      let w = null;
+      if (f.read) w = lines(f.say); else bare();
+      if (dark) {
+        v ??= veil(.9); v.beam(50, 60);
+        const move = (e) => v.beam(...pointIn(e));
+        shot.cam.style.touchAction = 'none'; shot.cam.onpointermove = move; shot.cam.onpointerdown = move;
+      }
+      await until((ok) => {
+        const say = L2(f.text) || (f.read ? T().spotRead : T().spotHear);
+        const n = panel(f.read ? (f.face === false ? `<p class="say" data-say style="font-size:26px;margin-top:12px">${nl(say)}</p>` : whoRow(f.who, say)) : `<div class="row" style="margin-top:14px">${earButton()}<p class="say" data-say style="font-size:24px">${nl(say)}</p></div>${dark ? `<p class="body" style="font-size:18px;line-height:1.4;margin-top:14px">${nl(K.dim().desk && matchMedia('(hover: hover) and (pointer: fine)').matches ? T().beamMouse : T().beam)}</p>` : ''}`, sh);
+        const hear = () => sayAs(f.who, f.say).then((r) => { if (r !== null) q.heard(r); });
+        if (!f.read) { $('[data-ear]', n).onclick = hear; later(hear, 380); }
+        let misses = 0, lock = false, seen = true;
+        zones.forEach((b) => {
+          const name = b.dataset.zone;
+          if (dark) { b.onpointerdown = (e) => { seen = v.lit(pointIn(e)); }; b.onfocus = () => { if (!b.matches(':focus-visible')) return; const [l, top, zw, zh] = P.zones[name]; v.beam(l + zw / 2, top + zh / 2); }; }
+          b.onclick = async (e) => {
+            if (lock || (e.detail && !seen)) return; // 자판과 화면 읽기로 누른 것(detail 0)은 불빛과 상관없이 받는다
+            const good = name === f.right;
+            q.answer({ correct: good, selected: name, right: f.right }); // 다시 누른 답도 싣는다
+            if (!good) {
+              misses += 1;
+              if (signs[name]) jolt(signs[name]); else if (!dark) { const x = veil(.52); x.on([P.zones[name]]); later(x.off, 460); }
+              if (!w) { w = lines(f.say); q.help('hint'); } // 들은 말을 글로도 보인다
+              if (misses >= 2) { // 두 번 어긋나면 뜻을 보여 주고 맞는 자리를 밝힌다
+                $('[data-say]', n).textContent = mean(f.say); q.help('hint');
+                if (dark) v.hold(P.zones[f.right]); else later(() => { if (!lock) { v ??= veil(.52); v.hold(P.zones[f.right]); } }, 480);
+              }
+              if (!f.read) hear();
+              return;
+            }
+            lock = true; zones.forEach((z) => { z.disabled = true; });
+            if (dark) { v.off(); shot.cam.onpointermove = null; shot.cam.onpointerdown = null; shot.cam.style.touchAction = ''; } else { v ??= veil(.52); v.on([P.zones[name]]); }
+            if (f.label) { signs[name].show(f.label, RED); known[name] = f.label; }
+            (w ?? lines(f.say)).lit(); play(dark ? 'achieve' : 'earn');
+            if (f.read) { await sayMine(f.say); await sleep(320); ok(); return; }
+            // 들은 말은 글과 뜻으로 한 번 더 보고, 스스로 넘긴다
+            const m = panel(`<div class="row" style="margin-top:14px">${earButton()}<p class="say" style="font-size:24px">${esc(mean(f.say))}</p></div>${goButton(esc(t().next), 'data-go', 'push')}`, sh);
+            $('[data-ear]', m).onclick = () => sayAs(f.who, f.say); $('[data-go]', m).onclick = ok;
+          };
+        });
+      });
+      noZones();
+      if (!dark) v?.off();
+      v = null;
+      if (f.gift || f.knock) await greet(f, !f.pass, sh); // 처음 하는 말이면 뜻을 보이고 스스로 넘긴다. 이미 해 본 말(pass)은 소리가 끝나면 이어 간다
+    }
+    if (done) await flash(L2(done[0]), L2(done[1]));
+  }
+  // 문을 두드리면 안에서 묻는다(글로). 열린 문은 그대로 남는다. 이웃마다 되풀이하지 않게, 묻지 않고 바로 여는 친구도 있다
+  async function greet({ who, right, gift = null, give = null, knock = false, asks = '누구세요?' }, first, sh) {
+    const open = () => {
+      const [l, top, w, h] = PICS[shot.name].doors[right], d = document.createElement('span');
+      d.className = 'opened'; d.innerHTML = `<img src="assets/img/${FACE[who]}.webp" alt="${esc(T().names[who])}">`;
+      Object.assign(d.style, { left: `${l}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` });
+      shot.cam.appendChild(d); play('earn');
+      if (!calm()) d.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 380, easing: 'cubic-bezier(.3,.8,.3,1)' });
+    };
+    if (knock) { play('knock'); await sleep(760); }
+    if (!gift) { open(); await sleep(1100); return; }
+    if (knock) lines(asks); else { open(); bare(); await sleep(460); }
+    await until((ok) => {
+      const n = panel(`${whoRow(who, L2(give) || T().knockWho)}${goButton(ear(gift), 'data-gift', 'push')}`, sh), b = $('[data-gift]', n);
+      b.onclick = async () => {
+        b.disabled = true; lines(gift).lit();
+        const heard = sayMine(gift);
+        if (knock) open(); else mate.hop();
+        const m = panel(`${whoRow(who, mean(gift))}${first ? goButton(esc(t().next), 'data-go', 'push') : ''}`, sh); // 말하고 나면 안내 대신 그 뜻을 보인다
+        if (first) $('[data-go]', m).onclick = ok; else { await heard; await sleep(600); ok(); }
+      };
+    });
+  }
+
+  /* ── 살림 놓기: 물건마다 빈 자리를 고르면 놓은 자리를 말로 듣는다. 다 놓은 뒤에는 어디에 두었는지 묻는다 ── */
+  // 놓는 차례에는 맞고 틀림이 없어 기록하지 않는다. 벽의 말과 뜻은 다음 물건을 놓을 때까지 남는다. keep이면 놓은 자리를 이 기기에 남겨 뒤의 날에 다시 세운다
+  // hint: 첫 물건을 놓기 전, 아래 작은 글 자리에 두는 새말 풀이
+  async function place({ pic, fixed = [], things: list, spots, keep = null, text, hint = null, asks = [], ask: askText, tiles }) {
+    const sh = Math.max(lowSh(pic), 252), where = {}, kept = fixed.map(([, ob, at]) => `${ob}:${at}`);
+    counter(pic, { sh, alone: true });
+    const v = veil(.46), free = new Set(spots);
+    fixed.forEach(([, ob, at]) => settle(ob, at, { drop: false }));
+    aimLow(Math.max(...spots.map((x) => { const z = zoneOf(x); return z[1] + z[3]; })));
+    let last = L2(hint);
+    for (const [w, ob] of list) {
+      await until((ok) => {
+        const n = panel(`<div class="row want"><p class="say" style="font-size:24px">${nl(L2(text))}</p>${pics([[ob, 1]], 66, 120, true)}</div><p class="body" data-mean style="font-size:19px;line-height:1.36;min-height:52px;margin-top:8px">${nl(last)}</p><div class="push" data-word style="display:grid;place-items:center;min-height:52px"></div>`, sh);
+        $('[data-word]', n).appendChild(ink(w, 40, COLOR.cream, { k: .35 })); $('[data-word]', n).setAttribute('aria-label', w);
+        const zones = zoneButtons([...free]);
+        v.on([...free].map(zoneOf));
+        zones.forEach((b) => { b.onclick = async () => {
+          const at = b.dataset.zone, said = placeSay(w, at);
+          noZones(); free.delete(at); where[w] = at; kept.push(`${ob}:${at}`); $('.pics', n).style.visibility = 'hidden'; // 판의 물건이 방으로 옮겨 간다
+          settle(ob, at); play('earn'); v.on([zoneOf(at)]);
+          lines(said).lit(); last = mean(said); $('[data-mean]', n).textContent = last;
+          await sayMine(said); await sleep(260); ok();
+        }; });
+        showHand(zones[0], 'hand:place', 1500);
+      });
+    }
+    v.off();
+    if (keep) K.keepMine(keep, kept);
+    for (const w of asks) {
+      const at = where[w], question = `${topicOf(w)} 어디 있어요?`;
+      lines(question); sayMine(question);
+      await sentence({ who: null }, { build: `${at}에 있어요`, also: [placeSay(w, at), ...placeShort(at)], tiles, goal: [[list.find(([x]) => x === w)[1], 1]], text: askText });
+    }
+    play('achieve'); await sleep(520);
   }
 
   /* ── 확인하는 날의 문항 넷: TOPIK I과 같은 꼴로 새로 쓴 문항. 점수와 시간 제한 없이 풀고, 끝에 맞은 자리와 바른 답만 본다 ── */
@@ -1404,7 +1647,10 @@ export function streetSteps(K) {
     scene(pic, { bw: P.bw ?? 300, yc: P.yc ?? 120, sh: lowSh(pic), dim: false });
     bare(); mate.stand();
     const w = lines(said, { units: seq.reduce((u, x) => (GLUE.has(x) && u.length ? [...u.slice(0, -1), u.at(-1) + x] : [...u, x]), []) });
-    things(items.map((x) => [x.ob, x.n]), { tall: P.tall ?? 1 }); // 서는 높이는 보이는 자리 안(footOf, 그림의 base까지)
+    // 서는 높이는 보이는 자리 안(footOf, 그림의 base까지), 물건의 키는 글의 아랫끝까지 남은 만큼이다(주문이 세 줄이면 넓은 화면에서 케이크 끝이 글자에 닿는다)
+    const photo = shot.cam.querySelector('img').getBoundingClientRect(), end = ((Math.max(...[...w.el.children].map((x) => x.getBoundingClientRect().bottom)) - photo.top) / photo.height) * 100;
+    const two = items.reduce((s, x) => s + x.n, 0) > 3, high = Math.max(...items.map((x) => OB[x.ob].h)) * (two ? .81 : 1);
+    things(items.map((x) => [x.ob, x.n]), { tall: Math.min(P.tall ?? 1, Math.max(.5, (footOf() - end - 1 - (two ? 6.5 : 0)) / high)) });
     let on = false, gone = false;
     const hear = async () => { if (on || gone) return; on = true; await sayOrder(seq, items, [or]); on = false; };
     later(async () => { if (gone) return; await hear(); if (gone) return; w.lit(); mate.hop(); play('achieve'); }, 700); // 물건이 다 놓이면 내 주문을 한 번 들려준다
@@ -1434,5 +1680,5 @@ export function streetSteps(K) {
     });
   }
 
-  return { recall, sign, say, meet, talk, serve, share, kiosk, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, quiz: topik, table, night, finish };
+  return { recall, sign, say, meet, talk, spot, place, serve, share, kiosk, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, quiz: topik, table, night, finish };
 }

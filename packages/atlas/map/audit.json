@@ -1,9 +1,9 @@
 {
-  "edition": 19,
-  "hash": "c1c40fc66783e7e3",
+  "edition": 20,
+  "hash": "b9098e5c76d031bd",
   "onlyItemByKind": {
     "grammar": 23,
-    "word": 1481,
+    "word": 1463,
     "life": 2
   },
   "onlyItem": [
@@ -40,7 +40,6 @@
     "ko.word.w0019",
     "ko.word.w0020",
     "ko.word.w0022",
-    "ko.word.w0023",
     "ko.word.w0024",
     "ko.word.w0026",
     "ko.word.w0027",
@@ -56,8 +55,6 @@
     "ko.word.w0052",
     "ko.word.w0054",
     "ko.word.w0055",
-    "ko.word.w0057",
-    "ko.word.w0059",
     "ko.word.w0060",
     "ko.word.w0061",
     "ko.word.w0062",
@@ -86,13 +83,11 @@
     "ko.word.w0129",
     "ko.word.w0131",
     "ko.word.w0135",
-    "ko.word.w0136",
     "ko.word.w0137",
     "ko.word.w0138",
     "ko.word.w0142",
     "ko.word.w0145",
     "ko.word.w0146",
-    "ko.word.w0148",
     "ko.word.w0150",
     "ko.word.w0151",
     "ko.word.w0156",
@@ -143,7 +138,6 @@
     "ko.word.w0267",
     "ko.word.w0268",
     "ko.word.w0272",
-    "ko.word.w0275",
     "ko.word.w0277",
     "ko.word.w0280",
     "ko.word.w0281",
@@ -184,7 +178,6 @@
     "ko.word.w0341",
     "ko.word.w0343",
     "ko.word.w0345",
-    "ko.word.w0346",
     "ko.word.w0347",
     "ko.word.w0348",
     "ko.word.w0350",
@@ -206,7 +199,6 @@
     "ko.word.w0377",
     "ko.word.w0378",
     "ko.word.w0379",
-    "ko.word.w0380",
     "ko.word.w0381",
     "ko.word.w0382",
     "ko.word.w0383",
@@ -320,18 +312,14 @@
     "ko.word.w0554",
     "ko.word.w0555",
     "ko.word.w0556",
-    "ko.word.w0557",
     "ko.word.w0559",
-    "ko.word.w0560",
     "ko.word.w0562",
     "ko.word.w0563",
     "ko.word.w0565",
-    "ko.word.w0566",
     "ko.word.w0569",
     "ko.word.w0571",
     "ko.word.w0572",
     "ko.word.w0574",
-    "ko.word.w0575",
     "ko.word.w0576",
     "ko.word.w0577",
     "ko.word.w0579",
@@ -368,9 +356,7 @@
     "ko.word.w0631",
     "ko.word.w0633",
     "ko.word.w0634",
-    "ko.word.w0635",
     "ko.word.w0638",
-    "ko.word.w0639",
     "ko.word.w0640",
     "ko.word.w0641",
     "ko.word.w0644",
@@ -390,7 +376,6 @@
     "ko.word.w0669",
     "ko.word.w0670",
     "ko.word.w0671",
-    "ko.word.w0672",
     "ko.word.w0673",
     "ko.word.w0676",
     "ko.word.w0677",
@@ -407,7 +392,6 @@
     "ko.word.w0693",
     "ko.word.w0694",
     "ko.word.w0695",
-    "ko.word.w0696",
     "ko.word.w0698",
     "ko.word.w0699",
     "ko.word.w0701",
@@ -416,7 +400,6 @@
     "ko.word.w0706",
     "ko.word.w0707",
     "ko.word.w0708",
-    "ko.word.w0709",
     "ko.word.w0710",
     "ko.word.w0711",
     "ko.word.w0712",
@@ -488,7 +471,6 @@
     "ko.word.w0819",
     "ko.word.w0821",
     "ko.word.w0823",
-    "ko.word.w0824",
     "ko.word.w0825",
     "ko.word.w0826",
     "ko.word.w0827",
@@ -1516,20 +1498,18 @@
   ],
   "oneFamily": [
     "ko.life.cafe-add",
-    "ko.life.directions-where",
     "ko.life.plans-delay",
     "ko.life.store-card",
     "ko.life.transit-card"
   ],
   "noItem": {
     "grammar": {
-      "count": 69,
+      "count": 68,
       "units": [
         "ko.grammar.G412",
         "ko.grammar.G603",
         "ko.grammar.S101",
         "ko.grammar.S103",
-        "ko.grammar.S106",
         "ko.grammar.S112",
         "ko.grammar.S114",
         "ko.grammar.S201",
@@ -1605,8 +1585,8 @@
     }
   },
   "untagged": {
-    "total": 4798,
-    "untagged": 474,
+    "total": 4973,
+    "untagged": 491,
     "ratio": 0.099,
     "byBank": {
       "blank-slice": {
@@ -1645,9 +1625,9 @@
         "ratio": 0.036
       },
       "mongle-app": {
-        "total": 1136,
-        "untagged": 379,
-        "ratio": 0.334
+        "total": 1311,
+        "untagged": 396,
+        "ratio": 0.302
       },
       "order-rush": {
         "total": 26,
@@ -2228,6 +2208,142 @@
     },
     {
       "key": "mongle-app.line.13i8-z0h-13cw-w-zvl-11bq-13ec-10n0-w-10s9-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.line.1161-132o-w-14rs-zcw-1654-y5c-w-14cl-122p-13ec-w-13ew-131w-1384",
+      "units": 7
+    },
+    {
+      "key": "mongle-app.word.1161-132o-w-14rs-zcw-xz4-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.said.1161-132o-w-14rs-zcw-xz4-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.build.14cd-10zc-13ec-w-13ew-131w-1384",
+      "units": 10
+    },
+    {
+      "key": "mongle-app.said.1161-132o-w-14rs-zcw-1654-y5c-w-14cl-122p-13ec-w-13ew-131w-1384",
+      "units": 7
+    },
+    {
+      "key": "mongle-app.said.1161-13cw-w-122k-1169-13ec-w-16bc-1348-1384-1a",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.line.133o-12ao-z9w-w-1161-w-12yw-132o-w-13ew-131w-1384",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.build.1161-w-12yw-132o-w-13ew-131w-1384",
+      "units": 9
+    },
+    {
+      "key": "mongle-app.word.133o-12ao-z9w-w-1161-w-12yw-132o-w-13ew-131w-1384",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.said.133o-12ao-z9w-w-1161-w-12yw-132o-w-13ew-131w-1384",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.line.14cl-1654-y5c-w-12c8-y2c-13ec-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.said.14vp-108s-10tw-13cw-w-14cl-122p-w-13b8-132o-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.said.11fk-132k-13cw-w-122k-w-14qd-132o-w-13ew-131w-1384-1a",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.said.16c4-13fp-12hw-13cw-w-11fk-132k-w-1346-132o-w-13ew-131w-1384-1a",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.word.11fk-132k-w-1346-132o-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.said.11fk-132k-w-1346-132o-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.build.11fk-132k-w-1346-132o-w-13ew-131w-1384",
+      "units": 8
+    },
+    {
+      "key": "mongle-app.build.13j0-w-y28-1348-1384",
+      "units": 7
+    },
+    {
+      "key": "mongle-app.line.z20-130c-13dk-w-14vp-w-12yw-132o-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.page.13j0-1161-13cw-1224-14qd-132o-13ew-131w-1384-11fk-132k-13b8-132o-13ew-131w-1384",
+      "units": 7
+    },
+    {
+      "key": "mongle-app.page.13j0-1161-13cw-128k-10oc-1350-13dk-1161-1346-132o-13ew-131w-1384-16c4-3i-1d-3d-2z-1c-33-33-37",
+      "units": 8
+    },
+    {
+      "key": "mongle-app.page.13j0-w-1161-13cw-w-1224-1169-13ek-w-16bc-1348-1384-1a",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.page.13i8-z9w-w-11fk-132k-132o-w-13ew-131w-1384-1a",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.build.zqc-131w-1350-1260-1384",
+      "units": 9
+    },
+    {
+      "key": "mongle-app.build.12ys-13p8-w-13lc-138p-165w-1384",
+      "units": 9
+    },
+    {
+      "key": "mongle-app.line.1161-13ec-w-12ys-13p8-w-13f5-12ys-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.said.1161-13ec-w-12ys-13p8-w-13lc-138p-165w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.line.122k-w-14qd-w-11fk-132k-w-1346-132o-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.page.13i8-z9w-w-14rs-zcw-w-13b8-132o-w-13ew-131w-1384-1a",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.page.13i8-z9w-w-14cd-10zc-w-12zi-132o-w-13ew-131w-1384-1a",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.page.13i8-z9w-w-14cl-122p-w-13b8-132o-w-13ew-131w-1384-1a",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.page.13i8-z9w-w-xz4-1161-w-12yw-132o-w-13ew-131w-1384-x",
+      "units": 6
+    },
+    {
+      "key": "mongle-app.line.13c0-13p8-z9w-w-13dk-13f4-w-zok-132o-w-13ew-131w-1384",
+      "units": 5
+    },
+    {
+      "key": "mongle-app.word.1161-13ec-w-12ys-13p8-w-13lc-138p-165w-1384",
       "units": 5
     }
   ],

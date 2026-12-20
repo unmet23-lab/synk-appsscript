@@ -18,6 +18,7 @@ import { ACCOUNT_COPY } from './account-copy.mjs';
 import { canMove, createAccount } from './week-account.mjs';
 import { maxAsks, maxMore } from './lib/bank.mjs';
 import { cardOf, searchNames } from './lib/names.mjs';
+import { PANEL, deskFrame, deskOf, isDesk } from './lib/frame.mjs';
 import { chromeIntentOf, inAppNoticeDue, isAndroid } from './lib/inapp.mjs';
 import { sendFirstDayOne, sendLater } from './lib/core-action.mjs';
 import { keepLoadLog, readyOffline, startOffline, warmUrls } from './lib/offline.mjs';
@@ -180,21 +181,20 @@ const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i -
 /* ── 화면 크기: 너비 390을 기준으로 그리고 통째로 맞춘다 ──
    휴대폰과 세운 태블릿: 사진이 위, 판이 아래. 넓은 화면: 사진이 왼쪽 칸을 다 채우고 판은 오른쪽 칸에 선다
    dim.pw는 사진 칸의 너비, dim.k는 사진 속 판과 글자를 휴대폰보다 몇 배로 키우는지 */
-const PANEL = 480;
 let typing = false; // 글자판이 올라와 창이 줄어든 동안에는 크기를 다시 재지 않는다
 function layout() {
   if (typing) return;
-  const vw = window.innerWidth, vh = window.innerHeight, cs = getComputedStyle(app), desk = vw >= 900 && vw > vh;
+  const vw = window.innerWidth, vh = window.innerHeight, cs = getComputedStyle(app), desk = isDesk(vw, vh), wide = desk ? deskOf(vw, vh) : null;
   let s, H;
-  if (desk) { s = Math.max(.7, Math.min(1.25, vh / 844)); H = vh / s; } else { s = vw / 390; H = vh / s; if (H < MIN_HEIGHT) { H = MIN_HEIGHT; s = vh / H; } }
-  const bleed = desk ? (PANEL - 390) / 2 : Math.max(0, (vw / s - 390) / 2), pw = desk ? vw / s - PANEL : 390 + bleed * 2;
-  dim = { H, bleed, desk, pw, k: desk ? Math.max(1, Math.min(2, (pw / 390) * .82, H / 528)) : 1, st: desk ? 18 : (parseFloat(cs.paddingTop) || 0) / s, sb: desk ? 30 : (parseFloat(cs.paddingBottom) || 0) / s };
+  if (desk) { s = wide.s; H = wide.H; } else { s = vw / 390; H = vh / s; if (H < MIN_HEIGHT) { H = MIN_HEIGHT; s = vh / H; } }
+  const bleed = desk ? (PANEL - 390) / 2 : Math.max(0, (vw / s - 390) / 2), pw = desk ? wide.pw : 390 + bleed * 2;
+  dim = { H, bleed, desk, pw, k: desk ? wide.k : 1, st: desk ? 18 : (parseFloat(cs.paddingTop) || 0) / s, sb: desk ? 30 : (parseFloat(cs.paddingBottom) || 0) / s };
   app.classList.toggle('desk', desk);
   el.style.height = `${H}px`;
   el.style.left = desk ? `${vw - (PANEL * s) / 2}px` : '';
   el.style.transform = `scale(${s})`;
   for (const [k, v] of [['--bleed', dim.bleed], ['--st', dim.st], ['--sb', dim.sb], ['--pw', dim.pw]]) el.style.setProperty(k, `${v.toFixed(2)}px`);
-  if (shot.cam) aim(true);
+  if (shot.cam) { aim(true); backdrop(); }
 }
 
 /* ── 사진 무대 ── */
@@ -204,23 +204,22 @@ const tone = (day) => {
   document.querySelector('meta[name=theme-color]').content = day ? '#ffffff' : '#0b0b0b';
 };
 // 판이 놓일 자리에서 거꾸로 사진의 크기와 자리를 정한다. 사진은 늘 보이는 네모를 다 덮는다
-//   넓은 화면에서는 판을 사진 칸의 가운데보다 조금 위에 둔다. yd로 높이를 따로 정할 수 있고, all이면 사진 전체가 보이게 줄인다
+//   넓은 화면의 셈은 lib/frame.mjs에 있다: 판을 사진 칸의 가운데보다 조금 위에 두고(yd로 따로 정할 수 있다), 간판과 이름표가 다 보이지 않으면 사진을 줄인다. all이면 사진 전체가 보이게 줄인다
 //   fit이면 휴대폰에서도 사진 전체가 보이게 줄인다(남는 자리는 같은 그림을 흐리게 깐다). 간판 일곱이 한 화면에 다 보여야 하는 마지막 연출이 쓴다
-function aimOf(name, { bw = 330, yc = 190, sh = 356, yd = null, all = false, fit = false, hud = false, hudAll = false, keep = null } = {}) {
+function aimOf(name, { bw = 330, yc = 190, sh = 356, yd = null, see = null, all = false, fit = false, hud = false, hudAll = false, keep = null } = {}) {
   const P = PICS[name], [l, top, w, h] = P.box, ratio = P.size[1] / P.size[0], wide = dim.pw, ph = dim.desk ? dim.H : dim.H - sh + 40;
   if ((dim.desk && all) || fit) { const W = Math.min(wide, ph / ratio); return { W, Hp: W * ratio, x: (wide - W) / 2, y: (ph - W * ratio) / 2, ph }; }
-  let W = Math.max((bw * dim.k) / (w / 100), wide);
+  if (dim.desk) return deskFrame(P, { bw, yd, see }, dim);
+  let W = Math.max(bw / (w / 100), wide);
   if (W * ratio < ph) W = ph / ratio;
-  const Hp = W * ratio, mid = dim.desk ? yd ?? dim.H * .43 : yc + dim.st;
+  const Hp = W * ratio;
   const x = Math.max(wide - W, Math.min(0, wide / 2 - ((l + w / 2) / 100) * W));
-  // see: 넓은 화면에서 간판만이 아니라 함께 보여야 하는 위아래 범위(%). 액자는 그림과 이름표가 같이 보여야 한다
-  const at = dim.desk && P.see ? ph / 2 - ((P.see[0] + P.see[1]) / 200) * Hp : mid - ((top + h / 2) / 100) * Hp;
-  let y = Math.max(ph - Hp, Math.min(0, at));
+  let y = Math.max(ph - Hp, Math.min(0, yc + dim.st - ((top + h / 2) / 100) * Hp));
   // hud: 휴대폰 길 화면에서 오른쪽 위 설정 단추 밑에 간판이 깔리지 않게, 겹치는 만큼 사진을 내린다. 크기를 다시 잴 때마다 새로 잰다
   // 사진 윗변이 화면 위로 내려오면 검은 띠가 생긴다(위쪽 안전 영역이 있는 홈 화면 앱). 그 앞에서 멈추고, 남는 겹침은 단추가 덮는다
   // keep(오늘 간판)이 아래 판에 가려지기 전에서도 멈춘다. 낮은 화면에서는 오늘 간판이 보이는 쪽이 먼저다
   const room = keep ? ph - 46 - ((keep[1] + keep[3]) / 100) * Hp : 0;
-  if (hud && !dim.desk) for (let i = 0; i < 3 && y < 0; i += 1) { const more = underHud({ x, y, W, Hp }, hud, hudAll); if (more <= 0) break; const next = Math.min(0, y + more, Math.max(y, room)); if (next <= y) break; y = next; }
+  if (hud) for (let i = 0; i < 3 && y < 0; i += 1) { const more = underHud({ x, y, W, Hp }, hud, hudAll); if (more <= 0) break; const next = Math.min(0, y + more, Math.max(y, room)); if (next <= y) break; y = next; }
   return { W, Hp, x, y, ph };
 }
 function aim(cut = false) {
@@ -231,15 +230,18 @@ function aim(cut = false) {
   cam.style.transform = `translate(${a.x.toFixed(1)}px,${a.y.toFixed(1)}px) scale(${(a.W / shot.base).toFixed(4)})`;
   if (cut) { cam.getBoundingClientRect(); cam.classList.remove('cut'); }
 }
+// 사진이 칸을 다 채우지 않으면 남는 자리는 같은 그림을 흐리게 깔아 채운다: 넓은 화면의 양옆(all, 줄인 사진), 휴대폰의 위아래(fit)
+function backdrop() {
+  const { name, opt } = shot, stage = $('#stage'), bare = Boolean(opt.all || opt.fit) || aimOf(name, opt).W < dim.pw - 1;
+  stage.classList.toggle('fill', bare);
+  stage.classList.toggle('fit', Boolean(opt.fit));
+  if (bare) stage.style.setProperty('--fill', `url("${new URL(img(PICS[name].src), location.href).href}")`);
+}
 // 사진을 놓는다. 같은 사진이면 카메라만 옮기고, 다른 사진이면 새 사진이 위로 떠오른다. cut이면 떠오르지 않고 바로 바뀐다
 function scene(name, opt = {}) {
-  const same = shot.name === name && !opt.fresh;
+  // 글자 크기는 사진을 처음 놓은 너비로 잰다. 넓은 화면에서 같은 사진의 너비가 달라지면(이름표를 다 보이려고 줄였던 사진, 창 크기를 바꾼 뒤) 새로 놓는다
+  const same = shot.name === name && !opt.fresh && !(dim.desk && Math.abs(aimOf(name, opt).W / shot.base - 1) > .02);
   shot.opt = { ...opt };
-  // 넓은 화면에서 그림 전체를 보이느라 남는 양옆은 같은 그림을 흐리게 깔아 채운다(fit은 휴대폰의 위아래도)
-  const stage = $('#stage');
-  stage.classList.toggle('fill', Boolean(opt.all || opt.fit));
-  stage.classList.toggle('fit', Boolean(opt.fit));
-  if (opt.all || opt.fit) stage.style.setProperty('--fill', `url("${new URL(img(PICS[name].src), location.href).href}")`);
   if (!same) {
     const P = PICS[name], old = shot.cam, a = aimOf(name, opt);
     const cam = document.createElement('div');
@@ -257,16 +259,23 @@ function scene(name, opt = {}) {
     // 새 사진이 그려질 준비가 될 때까지 앞 사진을 그대로 둔다. 느린 기기에서 글만 검은 바탕에 먼저 뜨지 않게 한다. 1.4초가 지나면 기다리지 않고 바꾼다
     const turn = () => {
       cam.style.visibility = '';
+      // 좁은 사진은 양옆을 먼저 깔고, 칸을 다 채우는 사진은 떠오른 뒤에 걷는다. 그 사이 양옆이 검어지지 않는다
+      const sides = () => { if (shot.cam === cam) backdrop(); };
+      if (a.W < dim.pw - 1 || opt.fit) sides(); else setTimeout(sides, 380);
       if (!old) return;
       if (opt.cut) old.remove();
       else if (opt.slide && !calm()) {
         cam.animate([{ translate: `${dim.pw}px 0` }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(.3,.8,.3,1)' });
         old.animate([{ translate: '0 0' }, { translate: `${-dim.pw}px 0` }], { duration: 300, easing: 'cubic-bezier(.3,.8,.3,1)', fill: 'forwards' });
         setTimeout(() => old.remove(), 320);
-      } else { cam.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' }); setTimeout(() => old.remove(), 380); }
+      } else {
+        cam.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' });
+        if ($('#stage').classList.contains('fill')) old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: 140, fill: 'forwards' }); // 새 사진이 좁으면 앞 사진의 양옆도 함께 걷는다
+        setTimeout(() => old.remove(), 380);
+      }
     };
-    if (old) { cam.style.visibility = 'hidden'; Promise.race([pic.decode().catch(() => {}), new Promise((r) => { setTimeout(r, 1400); })]).then(turn); }
-  } else aim();
+    if (old) { cam.style.visibility = 'hidden'; Promise.race([pic.decode().catch(() => {}), new Promise((r) => { setTimeout(r, 1400); })]).then(turn); } else backdrop();
+  } else { aim(); backdrop(); }
   shot.cam.classList.toggle('dim', opt.dim !== false);
   $('.photo').classList.toggle('low', !!opt.low); // 아래쪽에 친구가 서 있는 그림은 검은 그늘을 낮게 깐다
   if (same) { shot.cam.querySelectorAll('.bubble, .from').forEach((x) => x.remove()); shot.board.style.justifyItems = ''; }

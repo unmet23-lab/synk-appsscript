@@ -67,6 +67,9 @@ async function walk(page, shot) {
     for (const n of q('#sheet .go,#sheet .txt,#sheet .four button,#sheet .say,#sheet .body,#over .say,#over .body,.cols span')) {
       if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) bad.push(`잘림 ${n.className || n.tagName} 「${n.textContent.slice(0, 24)}」 ${n.scrollWidth - n.clientWidth}`);
     }
+    // 벽의 글씨와 말풍선, 보낸 친구의 이름이 화면 위아래로 나간 자리(넓은 화면. 길 전체의 간판이 걸리는 홈과 마지막 연출은 본디 일부만 보인다)
+    const app = document.querySelector('#app');
+    if (app?.classList.contains('desk') && q('.cam .board').length === 1) for (const n of q('.cam .board .lw,.cam .bubble,.cam .from')) { const r = n.getBoundingClientRect(), v = app.getBoundingClientRect(); if (r.width && !n.closest('.cam[style*="hidden"]') && (r.top < v.top - 2 || r.bottom > v.bottom + 2)) bad.push(`화면 밖 ${n.getAttribute('aria-label') ?? n.className} ${Math.round(Math.max(v.top - r.top, r.bottom - v.bottom))}`); }
     return bad;
   });
   let n = 0;
