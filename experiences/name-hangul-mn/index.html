@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SYNK: Өөрийн нэрийг хангыль үсгээр бичих</title>
+  <meta name="description" content="Монгол нэрийг авиа дуудлагаар нь солонгос хангыль үсгээр буулган зурлагын дарааллыг харж, дагуулж бичээд нэрийн карт болгон хадгалах хуудас.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <span class="wordmark" translate="no">SYNK</span>
+      <span class="edition">Хангыль нэрийн дасгал</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="surface surface-light step-entry" aria-labelledby="step1-title">
+      <div class="shell">
+        <div class="step-meta">
+          <span class="step-num">01</span>
+          <span class="step-tag">Нэр оруулах</span>
+        </div>
+
+        <h1 id="step1-title" class="page-title">Өөрийн нэрийг солонгос үсгээр</h1>
+        <p class="lead">Нэрээ дуудлагаар нь хангыль үсэгт буулгаж, зурлагын дарааллыг хараад өөрийн гараар дагуулж бичин карт болгон хадгалаарай.</p>
+
+        <div class="entry-block">
+          <div class="label-row">
+            <label for="name" class="field-label">Өөрийн нэр</label>
+            <span class="field-example">Жишээ: Анужин, <span translate="no">Anujin</span></span>
+          </div>
+
+          <p id="name-hint" class="name-hint">Овог болон эцгийн нэргүйгээр зөвхөн өөрийн нэрийг нэг үгээр оруулна уу.</p>
+          <input
+            id="name"
+            class="name-input"
+            type="text"
+            inputmode="text"
+            placeholder="Анужин, Anujin"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            translate="no"
+            aria-describedby="name-hint name-notes error"
+          >
+
+          <ul id="name-notes" class="notes-list">
+            <li>Таны нэрийг дуудлагаар нь хангыльд буулгасан бичлэг бөгөөд цорын ганц тогтсон хувилбар биш юм.</li>
+            <li>Нэр болон гар бичмэлийг зөвхөн таны төхөөрөмж дээр боловсруулж, нэрийг хаашаа ч илгээхгүй.</li>
+          </ul>
+
+          <p id="error" class="error-msg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div id="choices" class="choices-list" aria-label="Солонгос галигийн хувилбарууд"></div>
+      </div>
+    </section>
+
+    <section id="practice" class="surface surface-dark step-practice" aria-labelledby="step2-title" hidden>
+      <div class="shell">
+        <div class="step-meta">
+          <span class="step-num">02</span>
+          <span class="step-tag">Зурлага ба дадлага</span>
+        </div>
+
+        <div class="practice-head">
+          <div>
+            <h2 id="step2-title" class="section-title">Зурлагын дараалал ба дагуулж бичих</h2>
+            <div id="chosen" class="chosen-hangul" lang="ko" translate="no"></div>
+          </div>
+          <button id="replay" class="btn btn-on-dark" type="button">Зурлагын дараалал харах</button>
+        </div>
+
+        <div id="demo" class="demo-row" aria-label="Үе тус бүрийн зурлагын дараалал"></div>
+
+        <div class="trace-block">
+          <div class="trace-bar">
+            <p class="trace-note">Хуруу эсвэл үзгээр дагуулж бичиж дадлага хийж болно. Энэ хэсгийг алгасаад шууд карт гаргах боломжтой.</p>
+            <button id="clear" class="btn btn-on-dark" type="button">Арилгах</button>
+          </div>
+          <canvas id="trace" aria-label="Дагуулж бичих талбар"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section id="finish" class="surface surface-light step-finish" aria-labelledby="step3-title" hidden>
+      <div class="shell">
+        <div class="step-meta">
+          <span class="step-num">03</span>
+          <span class="step-tag">Карт хадгалах</span>
+        </div>
+
+        <div class="finish-head">
+          <div>
+            <h2 id="step3-title" class="section-title">Нэрийн карт болгон хадгалах</h2>
+            <p class="finish-note">Хангыль үсгээр бичсэн нэрээрээ, хүсвэл гар бичмэлээ хамт оруулан дурсгалын карт үүсгэж аваарай.</p>
+          </div>
+          <button id="save" class="btn btn-primary-light" type="button">Нэрийн карт гаргах</button>
+        </div>
+
+        <div id="result" class="result-block" hidden>
+          <img id="card" alt="Солонгос үсгээр бичсэн нэрийн карт">
+          <p class="save-guide">Зурган дээр удаан дарж төхөөрөмждөө хадгалж аваарай.</p>
+          <div class="reserve-row">
+            <a id="reserve" class="reserve-link" href="https://synk.im/reserve/?from=name-hangul&lang=mn">Солонгос хэл сурах аппликейшнд урьдчилан бүртгүүлэх →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <div class="shell colophon-inner">
+      <span class="wordmark" translate="no">SYNK</span>
+      <p class="colophon-note">Нэрийг илгээхгүй, зөвхөн нэргүй хандалт, карт хадгалалт, урьдчилсан бүртгэлийн холбоос дарсан тоог тоолно.</p>
+    </div>
+  </footer>
+</body>
+</html>

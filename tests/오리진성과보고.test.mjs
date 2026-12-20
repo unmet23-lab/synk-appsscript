@@ -21,7 +21,7 @@ test('구현 예약과 판이 같은 줄기로 아카데미를 안내한다', ()
 test('현행 행동 목록과 본질의 책임자가 일치하고 이중 경로는 거부한다', () => {
   const 목록 = JSON.parse(fs.readFileSync(new URL('../tools/사이트방문/핵심행동목록.json', import.meta.url)));
   for (const p of Object.keys(목록)) assert.ok(표.has(p), p);
-  for (const [p, owner] of [['/korean/idioms/', 'LIFE'], ['/korean/topik-mock/', 'LIFE'], ['/studio/fit/', 'PULSE'], ['/diagnosis/', '오리진'], ['/solio/shortform/', 'PRODUCTS'], ['/shift/motif/', 'LABS'], ['/shift/ai-one-task/', 'ACADEMY']]) assert.equal(표.get(p).담당, owner);
+  for (const [p, owner] of [['/korean/idioms/', 'LIFE'], ['/korean/topik-mock/', 'LIFE'], ['/studio/fit/', 'PULSE'], ['/diagnosis/', '오리진'], ['/korean/name/', '오리진'], ['/solio/shortform/', 'PRODUCTS'], ['/shift/motif/', 'LABS'], ['/shift/ai-one-task/', 'ACADEMY']]) assert.equal(표.get(p).담당, owner);
   const 원문 = fs.readFileSync(new URL('../docs/오리진/본질.md', import.meta.url), 'utf8');
   assert.throws(() => 담당표(원문.replace('/studio/fit/', '/diagnosis/')));
   assert.throws(() => 담당표(원문.replace('| LIFE | LIFE |', '| LOST | LIFE |')));

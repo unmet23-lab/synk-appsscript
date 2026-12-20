@@ -8,21 +8,22 @@ import { chromium } from 'playwright';
 import { 화면앱, 화면HTML, 행동모듈, 새출력자리, 화면규칙 } from './공개사본.mjs';
 
 const { values: 옵션 } = parseArgs({
-  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '유학후보', '유학원본', '모의시험후보', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
+  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '유학후보', '유학원본', '모의시험후보', '이름후보', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
 });
 const 기존시험 = Boolean(옵션.관용구후보 || 옵션.업무후보 || 옵션.업무원본);
 const 유학시험 = Boolean(옵션.유학후보 || 옵션.유학원본);
 if ((기존시험 && (!옵션.관용구후보 || Boolean(옵션.업무후보) === Boolean(옵션.업무원본))) ||
-    (옵션.유학후보 && 옵션.유학원본) || (!기존시험 && !옵션.진단후보 && !유학시험 && !옵션.모의시험후보) || !옵션.방문자산) {
-  throw Error('[--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>)] [--진단후보 <광고 진단 후보 루트>] [--유학후보 <유학 확인 후보 루트> 또는 --유학원본 <experiences/study-cost-check>] [--모의시험후보 <TOPIK 모의시험 후보 루트>] --방문자산 <공개 visit-count.js 사본> [--행파일 <새 시험 JSON>]');
+    (옵션.유학후보 && 옵션.유학원본) || (!기존시험 && !옵션.진단후보 && !유학시험 && !옵션.모의시험후보 && !옵션.이름후보) || !옵션.방문자산) {
+  throw Error('[--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>)] [--진단후보 <광고 진단 후보 루트>] [--유학후보 <유학 확인 후보 루트> 또는 --유학원본 <experiences/study-cost-check>] [--모의시험후보 <TOPIK 모의시험 후보 루트>] [--이름후보 <몽골어 이름 카드 후보 루트>] --방문자산 <공개 visit-count.js 사본> [--행파일 <새 시험 JSON>]');
 }
 if (기존시험) console.log(옵션.업무후보 ? 'SHIFT 공개 후보를 읽습니다.' : 'SHIFT 인계본의 행동을 임시로 시험합니다.');
 if (옵션.진단후보) console.log('광고 진단 공개 후보도 읽습니다.');
 if (유학시험) console.log(옵션.유학후보 ? '유학 확인 공개 후보를 읽습니다.' : '유학 확인 원본에 공개 사본 변환을 입혀 시험합니다.');
 if (옵션.모의시험후보) console.log('TOPIK 모의시험 공개 후보를 읽습니다.');
+const 한글이름 = '/korean/name/';
 const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 유학 = '/study-abroad/check/', 모의시험 = '/korean/topik-mock/';
 // 공개 후보 루트를 직접 받는 화면. 등록표(화면규칙)에 있는 화면만 받는다.
-const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보], [유학, 옵션.유학후보], [모의시험, 옵션.모의시험후보]]);
+const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보], [유학, 옵션.유학후보], [모의시험, 옵션.모의시험후보], [한글이름, 옵션.이름후보]]);
 const 원본루트 = new Map([[업무, 옵션.업무원본], [유학, 옵션.유학원본]]);
 for (const 쪽 of 후보루트.keys()) if (!화면규칙.has(쪽)) throw Error('등록되지 않은 화면입니다: ' + 쪽);
 const 방문js = fs.readFileSync(옵션.방문자산, 'utf8').replaceAll('\r\n', '\n');
@@ -176,7 +177,7 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
         url.searchParams.set('qa-original', '1');
         return route.fulfill({ contentType: MIME['.mjs'], body:
           'import {sendCoreAction as send} from ' + JSON.stringify(url.href) + ';\n' +
-          'export async function sendCoreAction() { try { return await send(); } finally { window.행동시험완료수++; } }'
+          'export async function sendCoreAction() { try { return await send(...arguments); } finally { window.행동시험완료수++; } }'
         });
       }
       return route.fulfill({ contentType: MIME[path.extname(이름)], body });
@@ -200,7 +201,25 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       await 안정();
     };
     let 첫화면기록;
-    if (쪽 === 모의시험) {
+    if (쪽 === 한글이름) {
+      await page.locator('#name').fill('Анужин');
+      await page.locator('#choices button').click();
+      await 안정();
+      assert.equal(행동수(), 0);
+      await 성공확인(() => page.locator('#save').click());
+      await page.locator('#card').waitFor();
+      await page.locator('#save').click();
+      await page.waitForFunction(() => window.행동시험완료수 >= 2);
+      await 안정();
+      assert.equal(행동수(), 모드 === '정상' ? 1 : 0);
+      // 이동만 막고 실제 링크의 클릭 처리와 전송 완료를 확인한다.
+      const 링크 = page.locator('#reserve');
+      assert.equal(await 링크.evaluate(a => a.href), 'https://synk.im/reserve/?from=name-hangul&lang=mn');
+      await 링크.evaluate(a => a.addEventListener('click', e => e.preventDefault()));
+      await 링크.click();
+      await 링크.click();
+      await page.waitForFunction(() => window.행동시험완료수 >= 4);
+    } else if (쪽 === 모의시험) {
       await 모의실전(page, 행동수);
       await page.waitForFunction(() => window.행동시험완료수 >= 1, null, { timeout: 10000 });
       await 안정();
@@ -324,7 +343,8 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
     const 집계입력 = 첫화면기록 ?? 기록들;
     if (모드 === '정상') {
       const 행동 = { 판: 'action-v1', 쪽, 행동: 화면규칙.get(쪽).행동 };
-      assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), 쪽 === 진단 ? [행동, 행동] : [행동]);
+      const 기대 = 쪽 === 한글이름 ? [행동, { ...행동, 행동: 'name_hangul_to_reserve' }] : 쪽 === 진단 ? [행동, 행동] : [행동];
+      assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), 기대);
       assert.deepEqual(집계입력.filter(r => r.판 === 'visit-v1' && r.기록 === '들어옴').map(r => r.쪽), [쪽]);
       const 다시들어옴 = 기록들.slice(집계입력.length).filter(r => r.기록 === '들어옴').map(r => r.쪽);
       // 새로고침한 화면(관용구)은 정상 방문 한 건을 반드시 보내야 한다. 0건이면 방문 송신이 빠진 것이다.
@@ -342,7 +362,7 @@ const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM
   ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' });
 try {
   const 기록들 = [];
-  for (const 쪽 of [...(기존시험 ? [관용구, 업무] : []), ...(옵션.진단후보 ? [진단] : []), ...(유학시험 ? [유학] : []), ...(옵션.모의시험후보 ? [모의시험] : [])]) {
+  for (const 쪽 of [...(기존시험 ? [관용구, 업무] : []), ...(옵션.진단후보 ? [진단] : []), ...(유학시험 ? [유학] : []), ...(옵션.모의시험후보 ? [모의시험] : []), ...(옵션.이름후보 ? [한글이름] : [])]) {
     for (const 모드 of ['정상', '끄기', '내부점검', 'GPC']) 기록들.push(...await 화면시험(browser, 쪽, 모드));
     // 이 재실행에서는 별칭을 대조한다. 예시 시트에는 위의 표준 주소 시험을 한 번씩만 넣는다.
     await 화면시험(browser, 쪽, '정상', 쪽 + 'index.html');

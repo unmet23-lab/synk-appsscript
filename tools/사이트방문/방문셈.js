@@ -15,7 +15,10 @@
 const 값 = require('./값.js');
 const 핵심행동목록 = require('./핵심행동목록.json');
 // 한 사람이 여러 단계를 함께 보내는 화면에서 핵심 행동으로 세는 이름. 나머지 행동은 행동별 수로만 남는다. 적지 않은 화면은 모든 행동을 더한다.
-const 대표행동 = Object.freeze({ '/study-abroad/topik-expiry/': 'topik_expiry_calendar' });
+const 대표행동 = Object.freeze({
+  '/study-abroad/topik-expiry/': 'topik_expiry_calendar',
+  '/korean/name/': 'name_hangul_card_save',
+});
 
 const 하루 = 24 * 60 * 60 * 1000;
 /** 급증을 평소 값과 견주는 데 필요한 다른 날의 수(보이는 날수와 따로다) */

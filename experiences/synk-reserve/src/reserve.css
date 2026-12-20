@@ -696,3 +696,43 @@ html[data-page="solio"] .rs-tag{color:var(--ink)}
   .rs-card{padding:20px 18px;border-radius:20px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.pn{animation:none}}
+
+#rs-name-card {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  position: static;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #000000;
+  border-radius: 0;
+  background-color: #ffffff;
+  color: #000000;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+#rs-name-card[hidden] {
+  display: none;
+}
+
+#rs-name-card:hover {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+#rs-name-card:focus,
+#rs-name-card:focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+  background-color: #000000;
+  color: #ffffff;
+}

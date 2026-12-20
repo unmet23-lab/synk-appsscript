@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 
+const 한글이름 = '/korean/name/';
 const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 맞춤진단 = '/diagnosis/', 영문진단 = '/en/diagnosis/', 영문광고 = '/en/studio/fit/', 모의시험 = '/korean/topik-mock/', 만료확인 = '/study-abroad/topik-expiry/';
 // 공개 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 행동을 보내는 허브 네 쪽
 const 허브들 = ['/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/'];
@@ -220,13 +221,14 @@ const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const 
 const 인계주소 = 'https://workspace.synk.im/api/public/handoff/redeem';
 const 진단인계 = `export const HANDOFF_REDEEM_URL = '${인계주소}';\nexport async function redeem({ fetchImpl } = {}) { return fetchImpl ? fetchImpl('x', {}) : null; }\n`;
 
-test('화면 등록표는 아홉 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+test('화면 등록표는 열 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
-  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고, 모의시험, 만료확인]);
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학, 맞춤진단, 영문진단, 영문광고, 모의시험, 만료확인, 한글이름]);
   assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
     [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false],
-      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true], ['topik_mock_complete', false], ['topik_expiry_calendar', false]]);
-  assert.deepEqual([...화면규칙].filter(([, r]) => r.보조행동).map(([쪽]) => 쪽), [만료확인]);
+      ['boss_diagnosis_copy', true], ['boss_diagnosis_en_copy', true], ['studio_fit_en_brief_copy', true], ['topik_mock_complete', false], ['topik_expiry_calendar', false],
+      ['name_hangul_card_save', false]]);
+  assert.deepEqual([...화면규칙].filter(([, r]) => r.보조행동).map(([쪽]) => 쪽), [만료확인, 한글이름]);
   assert.ok(화면규칙.get(관용구).필수파일.includes('share-card.mjs'));
   assert.ok(화면규칙.get(업무).필수파일.includes('share-card.mjs'));
   assert.deepEqual(화면규칙.get(맞춤진단).필수파일, 맞춤진단필수);
@@ -945,7 +947,7 @@ test('도구를 넓힌 뒤에도 기존 일곱 화면의 사본은 넓히기 전
     [영문진단, 'boss-diagnosis-en', 복사('const ok = await copyText(d.text);\n    if (ok) {', '      ')],
     [영문광고, 'studio-fit-en', 복사('const ok = await copyText(memoText);\n  if (ok) {', '    ')],
   ];
-  assert.deepEqual(차례.map(([쪽]) => 쪽), [...화면규칙.keys()].filter(쪽 => 쪽 !== 모의시험 && 쪽 !== 만료확인));
+  assert.deepEqual(차례.map(([쪽]) => 쪽), [...화면규칙.keys()].filter(쪽 => 쪽 !== 모의시험 && 쪽 !== 만료확인 && 쪽 !== 한글이름));
   const 송신틀 = fs.readFileSync(path.resolve(__dirname, '../tools/사이트방문/행동송신.mjs'), 'utf8');
   차례.forEach(([쪽, 이름, 앱변환], i) => {
     const 원본 = path.resolve(__dirname, '../experiences', 이름), 출력 = path.join(폴더, '판' + i), 규칙 = 화면규칙.get(쪽);
@@ -1323,4 +1325,37 @@ test('만료일 확인 송신은 행동마다 처음 한 번만, 정한 세 칸�
   const 차례 = ['topik_expiry_result', 'topik_expiry_calendar', 'topik_expiry_reserve'];
   for (const 이름 of [...차례, ...차례, '2025-08-20', undefined, 'path_study_check_copy']) await sendCoreAction(이름);
   assert.deepEqual(몸들, 차례.map(행동 => ({ 판: 'action-v1', 쪽: 만료확인, 행동 })));
+});
+
+test('한글 카드 사본은 저장과 사전예약에만 이름 없이 한 번씩 송신 코드를 넣는다', async t => {
+  const { 공개사본, 화면규칙, 화면앱 } = await 공개도구;
+  const { build } = await import('../experiences/name-hangul-mn/build.mjs');
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = build(path.join(폴더, 'dist'));
+  공개사본({ 원본, 기준, 출력, 경로: 한글이름 });
+  const 화면 = path.join(출력, 한글이름.slice(1));
+  const 문서 = fs.readFileSync(path.join(화면,'index.html'),'utf8');
+  assert.equal(문서.split('<script type="module" src="./core-action.mjs"></script>').length,2);
+  assert.ok(문서.indexOf('src="./core-action.mjs"')<문서.indexOf('src="app.mjs"'));
+  assert.deepEqual(파일목록(화면), [...화면규칙.get(한글이름).필수파일, 'core-action.mjs'].sort());
+  const 앱 = fs.readFileSync(path.join(원본, 'app.mjs'), 'utf8');
+  let 기대 = 앱;
+  for (const [표시, 행동] of [['markSave', 'name_hangul_card_save'], ['markReserve', 'name_hangul_to_reserve']]) {
+    기대 = 기대.replace(new RegExp('function ' + 표시 + '\\(\\)\\s*\\{'), 머리 => 머리 + 만료송신(행동));
+    assert.throws(() => 화면앱(한글이름, 앱.replace(표시 + '();', 표시 + '(name);')), /부르는 자리/);
+    assert.throws(() => 화면앱(한글이름, 앱 + '\n' + 표시 + '();'), /부르는 자리/);
+  }
+  assert.equal(fs.readFileSync(path.join(화면, 'app.mjs'), 'utf8'), 기대);
+  assert.throws(() => 화면앱(한글이름, 기대), /이미/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 한글이름]);
+});
+
+test('몽골어 이름 체험의 핵심 행동은 카드 저장이고 사전예약 이동은 따로 센다', () => {
+  const { 화면별행동 } = require('../tools/사이트방문/방문셈.js');
+  const 시각 = Date.parse('2026-12-20T12:00:00+09:00');
+  const 범위 = { measured: [한글이름], retiredMeasured: [] };
+  const 행동줄들 = ['name_hangul_card_save', 'name_hangul_to_reserve'].map(행동 => ({ 시각, 쪽: 한글이름, 행동 }));
+  const [화면] = 화면별행동({ 줄들: [], 행동줄들, 한도초과: new Map() }, 범위, [], 시각, new Map(), {});
+  assert.equal(화면.날마다.at(-1).핵심행동, 1);
+  assert.deepEqual(화면.날마다.at(-1).행동별, { name_hangul_card_save: 1, name_hangul_to_reserve: 1 });
 });

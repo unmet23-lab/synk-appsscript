@@ -24,6 +24,7 @@ const 영문진단 = '/en/diagnosis/';
 const 영문광고진단 = '/en/studio/fit/';
 const 모의시험 = '/korean/topik-mock/';
 const 만료확인 = '/study-abroad/topik-expiry/';
+const 한글이름 = '/korean/name/';
 // 60초 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소(rel="alternate" link의 href로만 받는다)
 const 진단대체주소 = ['https://synk.im/diagnosis/', 'https://synk.im/en/diagnosis/'];
 // 60초 광고 견적 진단 두 언어 화면이 서로 가리키는 hreflang 대체 주소
@@ -138,8 +139,9 @@ function 모의시험주입(코드, 문장들) {
 // 부르거나 값을 넘기면 멈춘다(날짜가 송신 쪽으로 건너갈 길을 두지 않는다).
 const 만료확인표시 = [['markResult', 'showResult', 'topik_expiry_result'], ['markCalendar', 'saveCalendar', 'topik_expiry_calendar'],
   ['markReserve', 'openReserve', 'topik_expiry_reserve']];
-function 만료확인주입(코드, 문장들) {
-  const 수정 = 만료확인표시.map(([표시, 부르는함수, 행동]) => {
+const 이름표시 = [['markSave', 'showCard', 'name_hangul_card_save'], ['markReserve', 'openReserve', 'name_hangul_to_reserve']];
+function 여러행동주입(코드, 문장들, 표시목록) {
+  const 수정 = 표시목록.map(([표시, 부르는함수, 행동]) => {
     const 함수 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 표시), 표시);
     const 첫문장 = 함수문장(문장들, 부르는함수)[0];
     if (함수.params.length || 함수.async || 함수.generator || 함수.body.body.length || 이름자리(문장들, 표시).length !== 2 ||
@@ -285,7 +287,15 @@ export const 화면규칙 = new Map([
     공용자산: ['/assets/v13/fonts/SUIT.woff2', '/assets/v13/img/favicon.svg', '/assets/favicon-synk-20260919-32.png', '/assets/v13/img/synk-master-dark.svg'],
     // 원문 줄끝(Windows 작업본의 CRLF 포함)을 바꾸지 않고 송신 한 줄만 더한다(모의시험과 같다).
     줄끝유지: true,
-    앱주입: 만료확인주입,
+    앱주입: (코드, 문장들) => 여러행동주입(코드, 문장들, 만료확인표시),
+  }],
+  [한글이름, {
+    이름: '몽골어 이름 한글 카드', 행동: 'name_hangul_card_save', 방문필수: false,
+    보조행동: ['name_hangul_to_reserve'], 앱파일: 'app.mjs',
+    필수파일: ['index.html', 'app.mjs', 'ink.mjs', 'engine.mjs', 'style.css', 'hangul-strokes.mjs', 'name-ink.mjs',
+      'fonts/InterTight-Variable.woff2', 'fonts/InterTight-OFL.txt', 'fonts/SUIT-Variable.woff2', 'fonts/SUIT-OFL.txt'],
+    공용자산: ['data:,'], 맨상대주소: true, 줄끝유지: true,
+    앱주입: (코드, 문장들) => 여러행동주입(코드, 문장들, 이름표시),
   }],
 ]);
 
@@ -835,9 +845,12 @@ export function 화면HTML(문서, 파일들, 쪽) {
     const 그림후보 = 속성(n, 'imagesrcset');
     if (그림후보 !== undefined && n.tagName === 'link') srcset주소들(그림후보).forEach(url => 자산확인(url, n.tagName));
   }
-  if (방문.length) return 문서;
-  const 자리 = 앱.sourceCodeLocation.endOffset;
-  return 문서.slice(0, 자리) + '\n<script type="module" src="' + 방문자산 + '"></script>' + 문서.slice(자리);
+  // 저장 직후 곧장 이동해도 첫 송신이 모듈을 기다리며 사라지지 않게 한다.
+  // 이름 카드만 앱 앞에 별도 모듈을 둔다. 로드 시 전송하지 않으며 실패해도 앱은 독립 실행된다.
+  const 앞 = 앱.sourceCodeLocation.startOffset, 뒤 = 앱.sourceCodeLocation.endOffset;
+  const 준비 = 쪽 === 한글이름 ? '<script type="module" src="./core-action.mjs"></script>\n' : '';
+  const 방문줄 = 방문.length ? '' : '\n<script type="module" src="' + 방문자산 + '"></script>';
+  return 문서.slice(0, 앞) + 준비 + 문서.slice(앞, 뒤) + 방문줄 + 문서.slice(뒤);
 }
 
 // 행동이 여럿인 화면의 송신: 같은 송신 틀에서 이름을 받는 자리만 바꾼다. 목록 밖 이름은 버리고, 같은 이름은 처음 한 번만 보낸다.

@@ -183,6 +183,34 @@
   function render() {
     const t = T();
     document.documentElement.lang = t.htmlLang;
+    {
+      const tri = document.querySelector('main .tri');
+      let nameCard = document.getElementById('rs-name-card');
+
+      if (!tri) {
+        if (nameCard) {
+          nameCard.remove();
+        }
+      } else {
+        if (!nameCard) {
+          nameCard = document.createElement('a');
+          nameCard.id = 'rs-name-card';
+          nameCard.setAttribute('href', 'https://synk.im/korean/name/');
+          nameCard.textContent = 'Хангыль нэрийн карт — нэрээ хангыль үсгээр өөрөө бичиж үзээрэй';
+        }
+        const refNode = document.querySelector('.rs-head .rs-nav') || tri;
+        if (refNode && refNode.parentNode && nameCard.nextElementSibling !== refNode) {
+          refNode.parentNode.insertBefore(nameCard, refNode);
+        }
+        const shouldShow = Boolean(
+          typeof state === 'object' &&
+          state !== null &&
+          state.lang === 'mn' &&
+          state.from !== 'name-hangul'
+        );
+        nameCard.hidden = !shouldShow;
+      }
+    }
     document.title = t.title;
     const desc = $('meta[name="description"]');
     if (desc) desc.setAttribute('content', t.description);
