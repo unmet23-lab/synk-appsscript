@@ -145,6 +145,12 @@ test('돌려받는 돈과 확인하는 크레딧은 금액과 함께 보이고, 
   assert.deepEqual(smallRow(section, 'refund:' + pay), { k: 'refund:' + pay, label: '충전 돌려받기', text: '120개, 2027년 12월 1일까지', acts: [{ label: '12,000원 돌려받기', arg: 'plan:refund:' + pay }] });
   assert.equal(askOf('plan:refund:' + pay, plan, now), '충전한 크레딧 120개가 없어지고 12,000원을 돌려드립니다.');
   assert.deepEqual(planInput('plan:refund:' + pay, plan), { version: 1, op: 'refund', pay, won: 12000 });
+  const large = structuredClone(plan);
+  Object.assign(large.credits.bought[0], { n: 3000, left: 3000, back: 300000 });
+  const refund = 'refund:' + pay;
+  assert.equal(smallRow(planSection(large, null, { open: true }, now), refund).text, '3,000개, 2027년 12월 1일까지');
+  assert.equal(askOf('plan:' + refund, large, now), '충전한 크레딧 3,000개가 없어지고 300,000원을 돌려드립니다.');
+  assert.deepEqual(planInput('plan:' + refund, large), { version: 1, op: 'refund', pay, won: 300000 });
 });
 
 test('누른 단추는 서버가 보여 준 금액과 약관 판을 그대로 실어 보낸다', () => {

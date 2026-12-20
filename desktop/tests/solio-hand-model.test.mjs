@@ -137,7 +137,7 @@ test('맡긴 뒤에는 만드는 중, 받을 날 지남과 거두기, 결과물�
   // 정해 둔 곳이 아니어서 본체가 비운 주소는 열기 단추를 세우지 않는다
   assert.deepEqual(argsOf(rowOf(open(hand({ orders: [made({ made: { ...made().made, link: '' } })] })), 's15')), ['hand:done:' + ID1, 'hand:trouble:' + ID1]);
   const tr = open(hand({ orders: [made({ state: 'trouble', trouble: { why: 'fix', at: '2026-12-19' } })] }));
-  assert.deepEqual([rowOf(tr, 's15').text, argsOf(rowOf(tr, 's15'))], ['고칠 곳이 있다고 알렸습니다. SYNK가 살펴보고 다시 넘기거나 크레딧을 돌려드립니다.', ['hand:link:' + ID1, 'hand:done:' + ID1]]);
+  assert.deepEqual([rowOf(tr, 's15').text, argsOf(rowOf(tr, 's15'))], ['수정을 요청했습니다. 수정할 항목과 원하는 내용은 앱 내 ‘문의’로 따로 남겨 주세요. SYNK가 살펴보고 다시 넘기거나 크레딧을 돌려드립니다.', ['hand:link:' + ID1, 'hand:done:' + ID1]]);
   const ck = open(hand({ orders: [made({ state: 'check' })] }));
   assert.deepEqual([rowOf(ck, 's15').text, argsOf(rowOf(ck, 's15'))], ['결제를 확인한 뒤 마무리합니다.', ['hand:link:' + ID1]]);
 });

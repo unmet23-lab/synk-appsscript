@@ -146,6 +146,7 @@ export function failWords(code, plan = null) {
 }
 
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ''));
+const num = n => int(n).toLocaleString('en-US');
 export const wonWords = n => `${int(n).toLocaleString('en-US')}원`;
 const planName = id => PLAN_TEXT[id] || PLAN_TEXT.free;
 // 결제일과 만료일은 회사 서버가 한국 날짜로 준다. 오늘도 PC의 시간대와 상관없이 한국 날짜로 센다
@@ -270,7 +271,7 @@ function smallRows(plan, ui, now) {
   }
   for (const pack of Array.isArray(plan.credits?.bought) ? plan.credits.bought : []) {
     if (!int(pack.back) || !idle) continue;
-    rows.push({ k: `refund:${pack.pay}`, label: PLAN_TEXT.refund, text: fill(PLAN_TEXT.refundLine, { n: int(pack.left), day: dayWords(pack.until, now) }),
+    rows.push({ k: `refund:${pack.pay}`, label: PLAN_TEXT.refund, text: fill(PLAN_TEXT.refundLine, { n: num(pack.left), day: dayWords(pack.until, now) }),
       acts: [{ label: fill(PLAN_TEXT.refundAct, { won: wonWords(pack.back) }), arg: `plan:refund:${pack.pay}` }] });
   }
   return rows;
@@ -314,7 +315,7 @@ export function askOf(arg, plan, now = Date.now()) {
     }
     case 'refund': {
       const pack = (Array.isArray(plan.credits?.bought) ? plan.credits.bought : []).find(p => p.pay === parts.slice(2).join(':'));
-      return pack && int(pack.back) ? fill(PLAN_TEXT.askRefund, { n: int(pack.left), won: wonWords(pack.back) }) : null;
+      return pack && int(pack.back) ? fill(PLAN_TEXT.askRefund, { n: num(pack.left), won: wonWords(pack.back) }) : null;
     }
     default: return null;
   }
