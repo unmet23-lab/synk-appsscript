@@ -717,8 +717,12 @@ function supplemented(t, { busy = 9, extraBusy = 1, problem, record = {}, ms = 0
     return data;
   }
   const rev = () => calls.length === 2 && problem === 'checkout' ? 'changed' : 'stable';
+  let probes = 0;
   const runIt = () => watch(record, () => io.save('checkpoint', record), io, take, rev,
-    () => 'a', () => { throw Error('disk counters unavailable'); }, () => calls.length ? ms : 0);
+    () => 'a', () => {
+      if (++probes === 1) throw Object.assign(Error('timed out'), { code: 'ETIMEDOUT' });
+      throw Error('disk counters unavailable');
+    }, () => calls.length ? ms : 0);
   if (['index', 'files', 'wal', 'checkout'].includes(problem)) {
     assert.throws(runIt, /changed|failed WAL/);
     assert.deepEqual(io.read('baseline'), prior);
@@ -755,6 +759,8 @@ test('고부하가 부족하면 새 임시 자료 10건만 추가하고 최초�
     assert.equal(record.scan.samples, 40);
     assert.equal(record.state, problem ? 'miss' : 'pass');
     assert.equal(record.pressure.diskMeanAtLeast20ms, null);
+    assert.deepEqual(record.diskProbes.map(p => p.state), ['timeout', 'unavailable']);
+    assert.ok(record.diskProbes.every(p => Number.isFinite(p.elapsedMs) && p.elapsedMs >= 0));
   }
   assert.equal(supplemented(t, { extraBusy: 0 }).record.state, 'insufficient');
   for (const options of [{ busy: 10 }, { record: { retryOf: 'old' } }, { ms: 120000 }]) {
@@ -773,9 +779,11 @@ test('추가 측정 중 오류가 나면 원래 30건과 추가 관측을 보존
 
 test('CPU 표본 수와 드라이브의 읽기 쓰기 평균을 구분하고 누락되거나 역행한 값은 제외한다', () => {
   const { pressure } = require('../tools/solio-maintenance.cjs');
-  const start = { Name: 'C:', Frequency_PerfTime: 1000, AvgDisksecPerRead: 10,
+  const start = { Name: 'C:', Frequency_PerfTime: 1000, Frequency_Sys100NS: 1000,
+    PercentDiskReadTime: 10, PercentDiskWriteTime: 60, AvgDisksecPerRead: 10,
     AvgDisksecPerRead_Base: 2, AvgDisksecPerWrite: 60, AvgDisksecPerWrite_Base: 3 };
-  const end = { ...start, AvgDisksecPerRead: 50, AvgDisksecPerRead_Base: 4,
+  const end = { ...start, PercentDiskReadTime: 50, PercentDiskWriteTime: 61,
+    AvgDisksecPerRead: 50, AvgDisksecPerRead_Base: 4,
     AvgDisksecPerWrite: 61, AvgDisksecPerWrite_Base: 5 };
   const r = pressure(samples(9).rows, [start], [end]);
   assert.equal(r.busySamples, 9);
@@ -783,5 +791,35 @@ test('CPU 표본 수와 드라이브의 읽기 쓰기 평균을 구분하고 누
   assert.equal(r.diskMeanAtLeast20ms, true);
   for (const d of [start, { ...end, Frequency_PerfTime: 1 }, { ...end, AvgDisksecPerRead: 0, AvgDisksecPerWrite: null }]) {
     assert.equal(pressure([], [start], [d]).diskMeanAtLeast20ms, null);
+  }
+});
+
+test('드라이브 누적 시간이 32비트를 넘어도 두 시점의 단위와 하위 값이 일치할 때만 계산한다', () => {
+  const { pressure } = require('../tools/solio-maintenance.cjs');
+  const wrap = 2 ** 32;
+  const a = { Name: 'C:', Frequency_PerfTime: 1000, Frequency_Sys100NS: 1000,
+    AvgDisksecPerRead_Base: 10, AvgDisksecPerRead: wrap - 10, PercentDiskReadTime: 2 * wrap - 10 };
+  const b = { ...a, AvgDisksecPerRead_Base: 12, AvgDisksecPerRead: 30, PercentDiskReadTime: 2 * wrap + 30 };
+  assert.equal(pressure([], [a], [b]).disks[0].meanMs, 20);
+  for (const fix of [{ Frequency_Sys100NS: 1 }, { PercentDiskReadTime: 30 },
+      { PercentDiskReadTime: 2 * wrap + 31 }, { PercentDiskReadTime: null }, { AvgDisksecPerRead_Base: 1 }]) {
+    assert.equal(pressure([], [a], [{ ...b, ...fix }]).disks.length, 0);
+  }
+});
+
+test('감시는 드라이브 원시값 조회 성공과 빈 응답을 구분하고 성공한 두 관측에서만 평균을 구한다', t => {
+  const snap = n => [{ Name: 'C:', Frequency_PerfTime: 1000, Frequency_Sys100NS: 1000,
+    AvgDisksecPerRead: n * 5, PercentDiskReadTime: n * 5, AvgDisksecPerRead_Base: n }];
+  for (const both of [true, false]) {
+    const data = samples(), record = {}, io = storage(temp(t));
+    let calls = 0;
+    watch(record, () => {}, io, (_, save) => {
+      data.rows.forEach(save);
+      return data;
+    }, () => 'stable', () => 'a', () => ++calls === 1 || both ? snap(calls) : []);
+    assert.equal(calls, 2);
+    assert.deepEqual(record.diskProbes.map(p => p.state), ['read', both ? 'read' : 'unavailable']);
+    assert.deepEqual(record.pressure.disks.map(d => d.meanMs), both ? [5] : []);
+    assert.equal(record.state, 'pass');
   }
 });

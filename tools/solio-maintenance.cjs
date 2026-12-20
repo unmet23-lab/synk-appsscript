@@ -50,15 +50,27 @@ function diskSnapshot() {
   const exe = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const query = 'Get-CimInstance Win32_PerfRawData_PerfDisk_LogicalDisk -ErrorAction Stop | ' +
     'Select-Object Name,Frequency_PerfTime,AvgDisksecPerRead,AvgDisksecPerRead_Base,' +
-    'AvgDisksecPerWrite,AvgDisksecPerWrite_Base | ConvertTo-Json -Compress';
+    'AvgDisksecPerWrite,AvgDisksecPerWrite_Base,Frequency_Sys100NS,PercentDiskReadTime,PercentDiskWriteTime | ConvertTo-Json -Compress';
   const raw = execFileSync(exe, ['-NoProfile', '-NonInteractive', '-Command', query],
-    { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    { encoding: 'utf8', timeout: 15_000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const drives = [root, require('node:os').tmpdir()].map(p => path.parse(p).root.slice(0, 2).toUpperCase());
   return [].concat(JSON.parse(raw)).filter(d => /^[A-Z]:$/.test(d?.Name) && drives.includes(d.Name));
 }
 
-function observe(read) {
-  try { return read(); } catch { return []; }
+function observe(read, probes) {
+  const started = performance.now();
+  let state = 'unavailable';
+  try {
+    const data = read();
+    if (data.length) state = 'read';
+    return data;
+  } catch (err) {
+    if (err?.code === 'ETIMEDOUT') state = 'timeout';
+    return [];
+  } finally {
+    // No command line or exception text in the scheduled status.
+    probes.push({ state, elapsedMs: performance.now() - started });
+  }
 }
 
 function pressure(rows, before, after) {
@@ -70,7 +82,12 @@ function pressure(rows, before, after) {
     for (const op of ['Read', 'Write']) {
       const ticks = 'AvgDisksecPer' + op, base = ticks + '_Base';
       if (![start[ticks], end[ticks], start[base], end[base]].every(n => Number.isSafeInteger(n) && n >= 0)) continue;
-      const elapsed = end[ticks] - start[ticks], operations = end[base] - start[base];
+      // AvgDisksecPer* exposes only the low 32 bits here. Accept the wide
+      // raw clock only if both samples prove the same units and low bits.
+      const wide = 'PercentDisk' + op + 'Time';
+      if (![start, end].every(d => d.Frequency_Sys100NS === hz &&
+          Number.isSafeInteger(d[wide]) && d[wide] >= 0 && d[wide] % 2 ** 32 === d[ticks])) continue;
+      const elapsed = end[wide] - start[wide], operations = end[base] - start[base];
       if (elapsed < 0 || operations <= 0) continue;
       disks.push({ drive: end.Name, op, operations, meanMs: elapsed * 1000 / hz / operations });
     }
@@ -147,7 +164,8 @@ function watch(record, saveProgress, io, take = measure, revision = head, hash =
   record.requested = count;
   record.rows = [];
   const baseline = io.read('baseline') || {};
-  const before = observe(readDisk);
+  record.diskProbes = [];
+  const before = observe(readDisk, record.diskProbes);
   const checkpoint = row => { record.rows.push(row); saveProgress(); };
   function verify() {
     const endInputs = hash(), endRevision = revision();
@@ -184,7 +202,7 @@ function watch(record, saveProgress, io, take = measure, revision = head, hash =
     }
     if (['binary', 'index', 'node'].some(k => extra[k] !== record[k])) throw Error('measurement inputs changed');
   }
-  record.pressure = pressure(record.rows, before, observe(readDisk));
+  record.pressure = pressure(record.rows, before, observe(readDisk, record.diskProbes));
   verify();
   const result = assess(record, baseline);
   Object.assign(record, result, { scan: result.totals.scan, single: result.totals.single });
