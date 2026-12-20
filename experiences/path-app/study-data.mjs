@@ -31,13 +31,13 @@ const KVAC_D4 = Object.freeze({
 });
 
 export const RULES = Object.freeze([
-  { id: 'finance-d2-local', kind: 'finance', visa: 'D-2', region: 'local', won: 16000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-12-20' },
-  { id: 'finance-d2-metro', kind: 'finance', visa: 'D-2', region: 'metro', won: 20000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-12-20' },
-  { id: 'finance-d4-local', kind: 'finance', visa: 'D-4', region: 'local', won: 8000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-12-20' },
-  { id: 'finance-d4-metro', kind: 'finance', visa: 'D-4', region: 'metro', won: 10000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-12-20' },
+  { id: 'finance-d2-local', kind: 'finance', visa: 'D-2', region: 'local', won: 16000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-12-21' },
+  { id: 'finance-d2-metro', kind: 'finance', visa: 'D-2', region: 'metro', won: 20000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: MOJ_2026, checkedAt: '2026-12-21' },
+  { id: 'finance-d4-local', kind: 'finance', visa: 'D-4', region: 'local', won: 8000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-12-21' },
+  { id: 'finance-d4-metro', kind: 'finance', visa: 'D-4', region: 'metro', won: 10000000, status: 'in-force', basis: '2023-07-03', inCurrentGuide: true, source: KVAC_D4, checkedAt: '2026-12-21' },
   // 몽골에서 신청할 때 잔고 증명서를 내는 방법. 대조에는 쓰지 않고 재정 칸 아래 안내로 보인다.
-  { id: 'finance-proof-mn-d2', kind: 'finance-proof', visa: 'D-2', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D2, checkedAt: '2026-12-20' },
-  { id: 'finance-proof-mn-d4', kind: 'finance-proof', visa: 'D-4', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D4, checkedAt: '2026-12-20' },
+  { id: 'finance-proof-mn-d2', kind: 'finance-proof', visa: 'D-2', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D2, checkedAt: '2026-12-21' },
+  { id: 'finance-proof-mn-d4', kind: 'finance-proof', visa: 'D-4', issuedWithinDays: 14, heldDays: 30, status: 'in-force', basis: '2026-11-21', source: KVAC_D4, checkedAt: '2026-12-21' },
   // 계획 발표: 대조에는 쓰지 않고 안내 글로만 보인다. 시행일이 정해지면 in-force 규칙으로 바꾼다.
   { id: 'finance-topik4-waiver', kind: 'finance-waiver', topik: 4, status: 'announced', basis: '2026-10-07', source: MOJ_2026, checkedAt: '2026-12-19' }
 ].map(Object.freeze));
@@ -271,7 +271,7 @@ export const PROGRAMS = Object.freeze([
       pay: L('이 기간에 내지 않으면 합격이 취소돼요.', 'If you do not pay in this period, you lose your place.'),
       letter: L('대학이 잔고증명서를 확인한 뒤에 줘요.', 'Issued after the university checks your bank balance certificate.')
     }),
-    accreditation: accredited('certified'), checkedAt: '2026-12-20', postedAt: '2026-11-21',
+    accreditation: accredited('certified'), checkedAt: '2026-12-21', postedAt: '2026-11-21',
     source: { title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강', 'Wonkwang University, Spring 2027 undergraduate international admissions guide'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }
   },
   {
@@ -302,7 +302,7 @@ export const PROGRAMS = Object.freeze([
       letter: L('등록금을 낸 뒤에 줘요.', 'Issued after you pay tuition.'),
       start: L('개강하고 7일 안에 한국에 들어오지 못하면 등록이 취소돼요(전쟁 같은 특별한 경우는 빼고).', 'If you cannot enter Korea within 7 days of the first class, your registration is cancelled (except in special cases such as war).')
     }),
-    accreditation: accredited('certified'), checkedAt: '2026-12-20', postedAt: '2026-11-21',
+    accreditation: accredited('certified'), checkedAt: '2026-12-21', postedAt: '2026-11-21',
     source: { title: L('2027학년도 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2027'), url: 'https://kocult.wku.ac.kr/?page_id=842' }
   },
   {
@@ -332,7 +332,7 @@ export const PROGRAMS = Object.freeze([
       pay: L('내는 방법은 같은 사이트의 공지에 올라와요.', 'How to pay is posted on the same site.'),
       letter: L('등록금과 재정 서류를 확인한 뒤 차례로 보내 줘요.', 'Sent in turn after your tuition and financial documents are checked.')
     }),
-    accreditation: accredited('certified'), checkedAt: '2026-12-20', postedAt: '2026-11-21',
+    accreditation: accredited('certified'), checkedAt: '2026-12-21', postedAt: '2026-11-21',
     source: { title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }
   }
 ].map(p => Object.freeze({
