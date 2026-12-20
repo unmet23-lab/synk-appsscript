@@ -16,7 +16,14 @@ const 보관 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'syn
 process.env.SYNK_PULSE_ORDERS = 보관;
 const 정리 = []; let 회사약속 = null;
 // 한 서버를 시험들이 함께 쓰되, 하루 의뢰 접수 한도에 닿기 전에 새 서버로 바꾼다
-const 회사 = async () => { if (!회사약속 || (await 회사약속).주문수() >= 5) 회사약속 = 합성회사({ after: (할일) => 정리.push(할일) }); return 회사약속; };
+// 주문 번호 끝 네 글자는 무작위(65,536가지)이고 서버는 제가 준 번호만 피한다. 새 서버가 앞 서버와 같은 번호를 주면 앞 시험이 쓰던 주문 폴더가 그대로 잡혀
+// 「다른 주문의 기록이 섞여 있어」로 깨졌다(12-20 CI). 새 주문은 늘 빈 폴더에서 시작한다.
+const 새회사 = async () => {
+  const f = await 합성회사({ after: (할일) => 정리.push(할일) }), 주문 = f.주문;
+  f.주문 = async (...a) => { const o = await 주문(...a); fs.rmSync(path.join(보관, o.번호), { recursive: true, force: true }); return o; };
+  return f;
+};
+const 회사 = async () => { if (!회사약속 || (await 회사약속).주문수() >= 5) 회사약속 = 새회사(); return 회사약속; };
 after(async () => { for (const 할일 of 정리) await 할일(); fs.rmSync(보관, { recursive: true, force: true }); });
 const 안돌림 = { 검사: async () => [] }; // 컷표 검사(파이썬)는 「끝까지」 시험이 실제로 돈다
 const 읽기 = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
