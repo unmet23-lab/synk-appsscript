@@ -59,7 +59,8 @@ test('every model has three outfit photos and three hair photos, and the ids are
   for(const model of CASTING_MODELS){
     const set=modelLooks(model.id),file=model.id.toLowerCase();
     assert.deepEqual(set.outfits.map(item=>item.id),OUTFIT_IDS);assert.deepEqual(set.hairs.map(item=>item.id),HAIR_IDS);
-    assert.deepEqual(set.outfits.map(item=>item.src),[0,1,2].map(i=>model.photos[i].src),model.id+' outfits are the app photos');
+    // M13의 룩 1은 멀리서 찍은 장면이라 옷이 작다 — 같은 옷의 전신 사진을 쓴다(12-19).
+    assert.deepEqual(set.outfits.map(item=>item.src),[0,model.id==='M13'?0:1,2].map(i=>model.photos[i].src),model.id+' outfits are the app photos');
     assert.deepEqual(set.outfits.map(item=>item.label),['기본 옷',model.photos[1].label,model.photos[2].label],model.id+' base outfit is named, looks keep the catalog labels');
     assert.deepEqual(set.hairs.map(item=>item.label),model.hairLabels.slice(0,3),model.id+' hair names are the hair labels');
     assert.deepEqual(set.hairs.slice(1).map(item=>item.src),[`./assets/casting/photos/${file}-hair-2.webp`,`./assets/casting/photos/${file}-hair-3.webp`]);

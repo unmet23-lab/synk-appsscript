@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {CASTING_MODELS,modelLooks} from '../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/casting-catalog.mjs';
+import {CASTING_MODELS,OUTFIT_IDS,modelLooks} from '../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/casting-catalog.mjs';
 
 const app=new URL('../docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/',import.meta.url);
 const site=process.env.PULSE_CASTING_SITE||fileURLToPath(new URL('../docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/',import.meta.url));
@@ -24,6 +24,7 @@ test('the hair photos are byte copies of the casting book build (hair 2 · 3, an
 });
 
 test('the outfit photos stay the copies the casting book builds (full body · look 1 · look 2)',{skip:built?false:'캐스팅북 빌드(site/)가 이 사본에 없다'},()=>{
-  for(const model of CASTING_MODELS)for(const outfit of modelLooks(model.id).outfits)
-    assert.ok(readFileSync(new URL(outfit.src,app)).equals(readFileSync(`${site}/img/${model.id}/${outfit.id}-s.webp`)),model.id+' '+outfit.id);
+  // 사진 파일 세 장을 바로 견준다. 어느 옷 칸이 어느 사진을 쓰는지는 회사 폴더 시험(pulse-casting-looks-server)이 본다 — 제이든의 룩 1은 전신 사진을 빌려 쓴다(12-19).
+  for(const model of CASTING_MODELS)OUTFIT_IDS.forEach((id,index)=>
+    assert.ok(readFileSync(new URL(model.photos[index].src,app)).equals(readFileSync(`${site}/img/${model.id}/${id}-s.webp`)),model.id+' '+id));
 });

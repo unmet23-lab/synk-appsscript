@@ -149,6 +149,9 @@ export const CASTING_MODELS = Object.freeze([
 export const OUTFIT_IDS = Object.freeze(['fullbody', 'look-1', 'look-2']);
 export const HAIR_IDS = Object.freeze(['original', 'look-2', 'look-3']);
 export const BASE_OUTFIT = k('기본 옷');
+// M13's look 1 is a wide scene with a small figure, so a photo cell could not show the clothes. Look 1 borrows the base photo
+// there (2026-12-19): the same clothes, head to shoes. The casting photo wall still shows the scene itself.
+const LOOK_1_FROM_BASE = new Set(['M13']);
 export function modelLooks(id) {
   const model = CASTING_MODELS.find(item => item.id === id);
   if (!model) return null; // IP01..IP05 (ORIGINAL_CHARACTERS) have no outfits or hair — callers get null.
@@ -156,11 +159,19 @@ export function modelLooks(id) {
   return {
     outfits: [
       { id: 'fullbody', label: BASE_OUTFIT, src: full.src },
-      { id: 'look-1', label: look1.label, src: look1.src },
+      { id: 'look-1', label: look1.label, src: LOOK_1_FROM_BASE.has(model.id) ? full.src : look1.src },
       { id: 'look-2', label: look2.label, src: look2.src },
     ],
     hairs: HAIR_IDS.map((hair, index) => ({ id: hair, label: model.hairLabels[index], src: index ? `./assets/casting/photos/${file}-hair-${index + 1}.webp` : model.image })),
   };
+}
+// 2026-12-19: in the base full-body photo these models wear their look 1 clothes (same outfit, another backdrop), so a screen
+// that offers outfits shows those clothes once: the one already picked, otherwise look 1 under its own name. modelLooks above
+// keeps all three, so every stored pick still finds its name and photo. Add a model here only when both photos match.
+export const BASE_IS_LOOK_1 = Object.freeze(['F08', 'F12', 'F13', 'F14', 'F15', 'M11', 'M12', 'M13', 'M14']);
+export function outfitChoices(id, picked = '') {
+  const outfits = modelLooks(id)?.outfits || [], twin = picked === 'fullbody' ? 'look-1' : 'fullbody';
+  return BASE_IS_LOOK_1.includes(id) ? outfits.filter(item => item.id !== twin) : outfits;
 }
 
 // 2026-12-08 three-axis roster: the customer screens show only the virtual idols and the five original characters.

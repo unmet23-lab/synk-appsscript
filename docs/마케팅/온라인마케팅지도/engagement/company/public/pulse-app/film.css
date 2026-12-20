@@ -1715,16 +1715,19 @@ html.has-dp-sheet{overflow:hidden}
 .sx-room[data-dp] .sx-dp-neither .sx-dp-title{font-size:26px;line-height:1.3}
 .sx-dp-note{display:grid;gap:12px;margin:0}
 .sx-room[data-dp] :is(.sx-dp-neither,.sx-dp-note) :is(.sx-small){font-size:15px;line-height:1.55;color:var(--sx-dim)}
-/* 옷 · 머리: 「담당자에게 맡기기」와 사진 세 장 */
-.sx-dp-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* 옷 · 머리: 「담당자에게 맡기기」와 사진(같은 옷은 한 번만). 이름이 한 줄이든 두 줄이든 사진 윗선이 맞는다. */
+.sx-dp-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
 .sx-dp-keep{grid-column:1/-1;display:grid;gap:2px;padding:16px 18px;border-radius:16px;background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);text-align:left;transition:background .15s}
 .sx-dp-keep b{font-size:17px;font-weight:800;color:#fff}
 .sx-dp-keep.is-on{background:#fff;box-shadow:none}
 .sx-dp-keep.is-on :is(b,.sx-small){color:var(--sky-navy)}
 @media (hover:hover){.sx-dp-keep:not(.is-on):hover{background:var(--sky-fill-hover)}}
-.sx-dp-picks .sx-dp-pic img{height:auto;aspect-ratio:3/4;border-radius:14px;opacity:1}
+/* 사진이 오기 전에도 칸이 3:4로 서 있어야 이름이 아래로 밀리지 않는다(옷 판은 위의 .is-outfit 규칙이 폭을 사진에 맡겨 0이었다). */
+.sx-dp-picks .sx-dp-pic img{height:auto;aspect-ratio:3/4;width:100%;background:var(--sky-fill);border-radius:14px;opacity:1}
+/* 옷 사진은 9:16 전신이어도 다른 칸처럼 가득 채운다: 머리는 남기고 신발 쪽이 칸 밖으로 나간다. 통째로 담으면(제안 카드의 .is-outfit 규칙) 양옆이 비어 혼자 좁은 네모로 섰다. */
+.is-outfit .sx-dp-picks img{object-fit:cover;object-position:50% 12%}
 .sx-dp-picks .sx-dp-pic.is-on img{box-shadow:0 0 0 3px #fff}
-.sx-dp-picks .sx-dp-pic>.sx-small{color:var(--sx-dim)}
+.sx-dp-picks .sx-dp-pic>.sx-small{-webkit-line-clamp:2;color:var(--sx-dim)}
 .sx-dp-picks .sx-dp-pic.is-on>.sx-small{font-weight:800;color:#fff}
 .sx-room[data-dp] .sx-dp-look-note{margin-top:14px;color:var(--sx-dim)}
 .sx-dp-panel .sx-dp-more{display:grid;gap:18px;margin:0;border:0}

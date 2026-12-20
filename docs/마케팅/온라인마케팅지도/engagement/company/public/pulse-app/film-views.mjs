@@ -1,6 +1,6 @@
 import {esc,safeUrl,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
-import {rosterWith,modelLooks,isOriginalCharacter} from './casting-catalog.mjs';
+import {rosterWith,modelLooks,outfitChoices,isOriginalCharacter} from './casting-catalog.mjs';
 import {MODEL_PICKS,sceneSet,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME} from './request-data.mjs';
 import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN,ADDON_LIMITS,makeStepsOf} from './room-view.mjs';
 import {FINISHED_FILMS,filmNote,filmTitle} from './films-view.mjs';
@@ -499,7 +499,7 @@ const dpPickLabel=on=>`<span>${esc(on?t('이 안을 보고 있어요'):t('이 �
 // 옷 · 머리 판: 「담당자에게 맡기기」(추천, 결정 11-10) + 그 모델의 세 가지. 누르면 고르고 판이 닫힌다.
 function dpLookPicks(d,ui,key){
   const id=lookModel(d,ui),looks=modelLooks(id);if(!looks)return '';
-  const now=lookOf(id,ui),items=key==='outfit'?looks.outfits:looks.hairs,keep=!now[key];
+  const now=lookOf(id,ui),items=key==='outfit'?outfitChoices(id,now.outfit):looks.hairs,keep=!now[key];
   const cell=item=>{const on=now[key]===item.id,name=t(item.label);return `<button type="button" class="sx-dp-pic${on?' is-on':''}" aria-pressed="${on?'true':'false'}" title="${esc(name)}" data-dp-look-pick="${key}" data-value="${esc(item.id)}"><img src="${esc(item.src)}" alt="" loading="lazy" decoding="async"><span class="sx-small">${esc(name)}</span></button>`;};
   return `<div class="sx-dp-picks" role="group" aria-label="${esc(key==='outfit'?t('옷'):t('머리'))}" data-model="${esc(id)}"><button type="button" class="sx-dp-keep${keep?' is-on':''}" aria-pressed="${keep?'true':'false'}" data-dp-look-pick="${key}" data-value=""><b>${esc(t('담당자에게 맡기기'))}</b><span class="sx-small">${esc(t('추천'))} · ${esc(t('방향에 맞춰 골라 드려요'))}</span></button>${items.map(cell).join('')}</div><p class="sx-small sx-dp-look-note">${esc(t('고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요.'))}</p>`;
 }
@@ -684,7 +684,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
   return {closeSheet,unmount(){stopFilm();clearTimeout(closeTimer);removeEventListener('keydown',onKey,true);removeEventListener('popstate',onPop);removeEventListener('resize',onResize);for(const node of document.querySelectorAll('[data-dp-inert]')){node.inert=false;node.removeAttribute('data-dp-inert');}document.documentElement.classList.remove('has-dp-sheet');}};
 }
 // ── 옷 · 머리(2026-11-10, 설계 4-1) ──
-// 모델마다 이미 있는 사진(옷 세 벌 · 머리 세 가지) 가운데 고른다. 기본은 「담당자에게 맡기기」(값 없음).
+// 모델마다 이미 있는 사진(옷 세 벌 · 머리 세 가지) 가운데 고른다. 기본 사진과 룩 1이 같은 옷이면 한 번만 보인다(outfitChoices). 기본은 「담당자에게 맡기기」(값 없음).
 // 방향 화면은 옷 · 머리 판(dpLookPicks), 사진 상품의 모델 제안 카드는 아래 줄(lookBox)을 쓴다. 처음 값은 같은 모델로 앞서 고른 값.
 const lookModel=(d,ui)=>(modelCard(ui.modelId)||d.model)?.id||'';
 // 요약 줄: 고른 것이 있으면 「옷 … · 머리 …」(길면 둘째 줄까지 꺾여 이름이 다 보인다), 없으면 「담당자에게 맡기기」 + 뒤 설명(한 줄에 들 때만 보인다 — film.css .sx-dp-look-say).
@@ -696,7 +696,7 @@ function lookBox(id,ui,at){
   // 이름은 칸 폭에 맞춰 줄여 보이므로 전체 이름을 title(마우스를 올리면)과 단추 이름에 둔다.
   const cell=(key,item)=>{const on=now[key]===item.id,name=t(item.label);return `<button type="button" class="sx-dp-pic${on?' is-on':''}" aria-pressed="${on?'true':'false'}" aria-label="${esc(name)}" title="${esc(name)}" ${at.pick}="${key}" data-value="${esc(item.id)}"><img src="${esc(item.src)}" alt="" loading="lazy" decoding="async"><span class="sx-small">${esc(name)}</span></button>`;};
   const set=(key,label,items)=>`<div class="sx-dp-look-set is-${key}" role="group" aria-label="${esc(label)}"><span class="sx-dp-label">${esc(label)}</span><div class="sx-dp-pics">${items.map(item=>cell(key,item)).join('')}</div></div>`;
-  return `<div class="sx-dp-look sx-small" ${at.box} data-model="${esc(id)}"><p class="sx-dp-look-row"><span class="sx-dp-label">${esc(t('옷 · 머리'))}</span><span class="sx-dp-look-say${now.outfit||now.hair?' is-picked':''}"><b ${at.sum} title="${esc(lookSum(now))}">${esc(lookSum(now))}</b><span class="sx-dp-look-hint" ${at.hint} ${now.outfit||now.hair?'hidden':''}> · ${esc(at.say)}</span></span><button type="button" class="sx-quiet sx-dp-look-open" ${at.toggle} aria-expanded="${ui.looks?'true':'false'}" aria-controls="${at.id}">${esc(ui.looks?t('접기'):t('직접 고르기'))}</button></p><div class="sx-dp-looks" id="${at.id}" ${at.panel} ${ui.looks?'':'hidden'}>${set('outfit',t('옷'),looks.outfits)}${set('hair',t('머리'),looks.hairs)}<p class="sx-dp-look-note">${esc(at.note)}</p></div></div>`;
+  return `<div class="sx-dp-look sx-small" ${at.box} data-model="${esc(id)}"><p class="sx-dp-look-row"><span class="sx-dp-label">${esc(t('옷 · 머리'))}</span><span class="sx-dp-look-say${now.outfit||now.hair?' is-picked':''}"><b ${at.sum} title="${esc(lookSum(now))}">${esc(lookSum(now))}</b><span class="sx-dp-look-hint" ${at.hint} ${now.outfit||now.hair?'hidden':''}> · ${esc(at.say)}</span></span><button type="button" class="sx-quiet sx-dp-look-open" ${at.toggle} aria-expanded="${ui.looks?'true':'false'}" aria-controls="${at.id}">${esc(ui.looks?t('접기'):t('직접 고르기'))}</button></p><div class="sx-dp-looks" id="${at.id}" ${at.panel} ${ui.looks?'':'hidden'}>${set('outfit',t('옷'),outfitChoices(id,now.outfit))}${set('hair',t('머리'),looks.hairs)}<p class="sx-dp-look-note">${esc(at.note)}</p></div></div>`;
 }
 // 사진 상품의 모델 제안 카드: 방향 화면이 없어 여기서 고른다(기본은 맡김). ui는 app.mjs s.proposeUi — 실시간으로 다시 그려도 고르던 값 · 펼침이 남는다.
 const seedPropose=(m,ui)=>{if(ui.outfit===undefined)ui.outfit=m.look?.outfit||'';if(ui.hair===undefined)ui.hair=m.look?.hair||'';};

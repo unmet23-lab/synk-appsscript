@@ -1,5 +1,5 @@
 import {esc} from './api.mjs';
-import {CASTING_MODELS,ALL_CASTING_MODELS,isOriginalCharacter,modelLooks} from './casting-catalog.mjs';
+import {CASTING_MODELS,ALL_CASTING_MODELS,isOriginalCharacter,modelLooks,outfitChoices} from './casting-catalog.mjs';
 import {hasFinishedFilms} from './films-view.mjs';
 
 export const CASTING_OPTIONS={
@@ -40,7 +40,7 @@ const MODEL_HAIR={original:0,'look-2':1,'look-3':2},MALE_MODELS=new Set(CASTING_
 function optionsFor(selection,key){
   const o=CASTING_OPTIONS[key],model=modelOf(selection),current=selection[key]||'';let entries=Object.entries(o.values);
   if(key==='hair')entries=model?.hairLabels?.length?[...model.hairLabels.slice(0,3).map((label,index)=>[['original','look-2','look-3'][index],label]),['custom',o.values.custom]]:entries.filter(([id])=>!['look-2','look-3'].includes(id));
-  if(key==='outfit'&&model&&modelLooks(model.id))entries=modelLooks(model.id).outfits.map(item=>[item.id,item.label]);
+  if(key==='outfit'&&model&&modelLooks(model.id))entries=outfitChoices(model.id,current).map(item=>[item.id,item.label]);
   if((key==='top'||key==='bottom')&&model&&MALE_MODELS.has(model.id))entries=entries.filter(([id])=>!['blouse','skirt'].includes(id));
   if(current&&!entries.some(([id])=>id===current))entries.push([current,(o.values[current]||current)+' · 이전 선택']);
   return [['','미정'],...entries];
@@ -80,11 +80,13 @@ export function refreshCasting(form,{modelChanged=false}={}){
 }
 // 저장 전에 다른 모델을 고른 채로 화면을 다시 그리면(실시간 갱신·탭 이동) 헤어·상의·하의 칸이 저장한 모델 기준으로 그려져,
 // 그 칸에 없는 값(모델 없이 저장한 설계의 「헤어 2」 등)이 되살아나지 못하고 빠졌다. 초안 값으로 그 모델의 칸을 다시 만든다(10-19).
+// 모델이 그대로여도 초안 값의 단추가 없을 수 있다: 같은 옷을 한 번만 보이는 모델은 저장한 값에 맞춰 「기본 옷」과 룩 1 가운데 하나만 그린다(12-20).
 export function syncCastingChoices(form,values={}){
   const root=form?.querySelector('.casting-configurator');if(!root)return false;
   const selection=castingFromForm(form);for(const key of CASTING_KEYS)if(typeof values?.['cast_'+key]==='string')selection[key]=values['cast_'+key];
-  if(!root.dataset||(root.dataset.choicesModel||'')===(selection.modelId||''))return false;
-  for(const key of ['hair','outfit','top','bottom']){const box=root.querySelector(`[data-casting-choice="${key}"]`);if(box)box.outerHTML=choices(selection,key);}
+  const keys=['hair','outfit','top','bottom'],drawn=key=>!selection[key]||Array.from(form.elements).some(field=>field.name==='cast_'+key&&field.value===selection[key]);
+  if(!root.dataset||((root.dataset.choicesModel||'')===(selection.modelId||'')&&keys.every(drawn)))return false;
+  for(const key of keys){const box=root.querySelector(`[data-casting-choice="${key}"]`);if(box)box.outerHTML=choices(selection,key);}
   root.dataset.choicesModel=selection.modelId||'';return true;
 }
 
