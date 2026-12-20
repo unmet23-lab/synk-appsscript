@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const require=createRequire(import.meta.url),root=path.resolve(fileURLToPath(new URL('../../',import.meta.url)));
+const {loadWatch}=require('../../tests/_부하판정.cjs');
 const chromium=[process.env.SYNK_PLAYWRIGHT,'playwright',path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')].filter(Boolean).reduce((found,name)=>{if(found)return found;try{return require(name).chromium;}catch{return null;}},null);
 const skip=chromium?false:'Playwright가 없다';
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.webp':'image/webp','.woff2':'font/woff2','.mp3':'audio/mpeg','.mjs':'text/javascript','.json':'application/json'};
@@ -34,16 +35,41 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();await new Promise(r=>server?server.close(r):r());});
 
+// 화면이 준비를 알릴 때까지 20초를 준다. 넘기면 늦은 것인지 틀린 것인지 가른다(12-19 바쁜 PC에서 한 시험만 20초를 넘겨 다른 세션의 올리기를 막았다).
+//  틀림: 화면이 오류를 냈거나, 못 연 안내를 띄웠거나, 파일을 다 받은 뒤로도 20초 동안 준비를 알리지 않는다. 바쁜 PC에서도 그 자리에서 깨진다.
+//  늦음: 파일을 아직 다 받지 못했다. 20초씩 두 번 더 기다려 준비되면 그대로 시험하고, 끝내 늦으면 기다리는 동안 PC가 바빴는지로 판정한다(tests/_부하판정.cjs).
+const READY_MS=20000,pageErrors=new WeakMap();
+const errorsOf=t=>{if(!pageErrors.has(t))pageErrors.set(t,[]);return pageErrors.get(t);};
+async function waitReady(t,page){
+ let watch=null,loaded=false;
+ for(let n=1;n<=3;n++){
+  try{await page.waitForFunction(()=>window.api,null,{timeout:READY_MS});return;}
+  catch(error){
+   if(error?.name!=='TimeoutError')throw error;
+   // 화면이 붙들려 답하지 못하면 at은 비고, 아직 다 받지 못한 것으로 본다.
+   const at=await Promise.race([page.evaluate(()=>{
+    try{const w=document.querySelector('iframe').contentWindow,here=w.location.href.includes('/school-front/');return {failed:!!w.document.querySelector('.nohost'),loaded:here&&w.document.readyState==='complete'};}
+    catch{return {failed:true};}   // 다른 출처의 오류 쪽으로 바뀌었다
+   }),wait(5000)]);   // 세 번 다 늦어도 올리기 전 시험이 시험 하나를 끊는 120초 안에 판정한다
+   assert.deepEqual(errorsOf(t),[]);   // 건너뜀으로 끝나면 뒷정리의 확인이 가려지므로, 이 시험이 연 화면의 오류를 여기서 먼저 본다
+   if(at?.failed||loaded){error.message+=at?.failed?' 못 연 안내나 오류 쪽이 떴다.':' 파일을 다 받은 뒤로도 준비를 알리지 않았다.';throw error;}
+   loaded=at?.loaded===true;watch??=loadWatch();
+  }
+ }
+ const what=`학교 화면이 ${READY_MS/1000}초씩 세 번 안에 뜨는 것`;
+ if(!watch.skipIfLoaded(t,what))assert.fail(`한가한 기계에서 ${what}을 못 채웠다`);
+ throw new Error('늦게 뜬 화면이라 나머지를 시험하지 않는다');   // 건너뜀을 적은 뒤라 실패로 세지 않고, 부른 시험만 여기서 멈춘다
+}
 async function open(t,query='',{patch='',motion=false,viewport={width:390,height:844},before=null}={}){
  const context=await browser.newContext({viewport,reducedMotion:motion?'no-preference':'reduce'});t.after(()=>context.close());
  // before: 틀을 열기 전에 길을 막거나 늦추는 시험(예: 시험 달력을 늦게 보내기).
  if(before)await before(context);
- const page=await context.newPage(),errors=[];
+ const page=await context.newPage(),errors=errorsOf(t);
  // 화면이 만든 소리를 모아 둔다(정말 멈췄는지 보려고).
  await page.addInitScript(()=>{const A=window.Audio;window.__audio=[];window.Audio=function(...a){const el=new A(...a);window.__audio.push(el);return el;};});page.on('pageerror',e=>errors.push(String(e)));t.after(()=>assert.deepEqual(errors,[]));
  await page.goto(`${base}/host`);
  await page.evaluate(([q,code])=>{new Function(code)();const f=document.createElement('iframe');f.src=`/experiences/school-front/index.html?${q}`;f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0';f.allow='autoplay';document.body.style.margin=0;document.body.append(f);},[query,patch]);
- await page.waitForFunction(()=>window.api,null,{timeout:20000});   // 올리기 시험이 여럿 함께 돌 때는 화면이 뜨는 데 8초를 넘기기도 한다
+ await waitReady(t,page);   // 올리기 시험이 여럿 함께 돌 때는 화면이 뜨는 데 8초를 넘기기도 한다
  const f=page.frames().find(x=>x.url().includes('school-front'));
  // 글꼴이 늦게 오면 줄 수와 칸 높이가 달라져, 바쁜 PC에서 높이와 보던 자리를 재는 시험이 흔들렸다(12-15). 선언한 글꼴을 다 받은 뒤 시작한다.
  await f.evaluate(()=>Promise.allSettled([...document.fonts].map(font=>font.load())).then(()=>0));

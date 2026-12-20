@@ -96,9 +96,24 @@ test('large ASAR and ZIP containers have the same entry budget inside a folder',
   }
 });
 
+// The JS engine sets Windows ACLs through PowerShell and icacls, and win32-acl.cjs gives each child its own safety limit.
+// On a busy PC one of them can run out (12-19 and 12-20: icacls at 30 s four times, the compile at 180 s once). The commit then
+// fails closed. That is late, not wrong, but only in the words a limit leaves and only once that much time has passed:
+// the same words sooner, or any other reason, still fail.
+const BRIDGE_LIMITS = [
+  [/^error:Win32 브리지의 PowerShell 7 탐지가 끝나지 않았다\(ETIMEDOUT\)/, 20_000],
+  [/^error:Win32 브리지 캐시 폴더 DACL 실패: \{"status":"icacls_failed","error":"spawnSync .*icacls\.exe ETIMEDOUT"\}$/, 30_000],
+  [/^error:Win32 브리지 실패\(null\): $/, 120_000],
+  [/^error:Win32 브리지 컴파일 실패\(null\): $/, 180_000],
+];
+const bridgeLate = (result, ms) => win && result.code === 5
+  && BRIDGE_LIMITS.some(([words, limit]) => ms >= limit && words.test(result.reason));
+
 test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs', native, t => {
-  const outcomes = [];
-  for (const engine of ['off', 'require']) {
+  const watch = loadWatch();
+  const late = [];
+  /** One commit on fresh files. Returns null when the JS engine's bridge was late and left every target as it was. */
+  const commit = engine => {
     const f = fixture(t, 2);
     const protectedTarget = path.join(f.repoRoot, f.entries[1].rel);
     const created = path.join(f.repoRoot, '작업 폴더', 'new.txt');
@@ -121,7 +136,18 @@ test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs'
       sourceHash: f.entries[0].sourceHash, mode: 0o644, baseStartHash: null },
     { op: 'DELETE', rel: 'remove.txt', baseStartHash: sha('old') });
     mode(engine);
+    const start = performance.now();
     const result = wal.commitWithWal(f);
+    const ms = performance.now() - start;
+    if (engine === 'off' && bridgeLate(result, ms)) {
+      late.push(Math.round(ms) + ' ms ' + result.reason);
+      watch.missed();
+      assert.equal(result.recovery.code, 0, JSON.stringify(result));
+      assert.deepEqual([f.target, protectedTarget, deleted].map(p => fs.readFileSync(p, 'utf8')), ['before', 'before', 'old']);
+      assert.equal(fs.existsSync(created), false);
+      assert.deepEqual([f.target, protectedTarget].map(p => rights(f.repoRoot, p)), before.slice(0, 2));
+      return null;
+    }
     assert.equal(result.code, 0, JSON.stringify(result));
     assert.equal(result.cleanupError, undefined);
     assert.equal(fs.existsSync(f.walDir), false);
@@ -132,9 +158,22 @@ test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs'
       return rights(f.repoRoot, p);
     });
     assert.deepEqual(actual, before);
-    outcomes.push({ imported: result.imported, actual });
+    return { imported: result.imported, actual };
+  };
+  // This test is about what a commit preserves, not how fast, so ask again after a late bridge. A second 180 s compile
+  // would use up most of the push gate's 15 minutes, so stop asking after two minutes and let the load decide.
+  const began = performance.now();
+  let js;
+  do js = commit('off'); while (!js && late.length < 3 && performance.now() - began < 120_000);
+  const rust = commit('require');
+  if (!js) {
+    t.diagnostic('late: ' + late.join(', '));
+    if (!watch.skipIfLoaded(t, 'JS engine PowerShell bridge within its limits')) {
+      assert.fail('JS engine PowerShell bridge ran out of time in a quiet run: ' + late.join(', '));
+    }
+    return;
   }
-  assert.deepEqual(outcomes[1], outcomes[0]);
+  assert.deepEqual(rust, js);
 });
 
 test('Both engines reject changed bytes, replaced identities, links and frozen-source changes', native, t => {
