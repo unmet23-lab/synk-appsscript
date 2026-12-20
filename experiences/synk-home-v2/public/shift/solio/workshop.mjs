@@ -188,18 +188,85 @@ function initTrial() {
     invalidateComplete();
     render();
   });
+  const clearReplyMeasure = () => {
+    if (hasReply && typeof replyBtn.removeAttribute === 'function') {
+      replyBtn.removeAttribute('data-measure');
+    }
+  };
+  let canMeasureReply = hasReply && Boolean(thread.hidden);
+  let replyObserver = null;
+  let onReplyCapture = null;
+  const disarmReplyMeasure = () => {
+    canMeasureReply = false;
+    clearReplyMeasure();
+    if (replyObserver) {
+      replyObserver.disconnect();
+      replyObserver = null;
+    }
+    if (onReplyCapture && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('click', onReplyCapture, true);
+      onReplyCapture = null;
+    }
+  };
   window.addEventListener('pageshow', () => {
+    if (hasReply && !thread.hidden) disarmReplyMeasure();
     if (!render() || !done.checked) invalidateComplete();
     else if (finishWrap instanceof HTMLElement && complete) finishWrap.hidden = !complete.hidden;
   });
 
   if (hasReply) {
+    const isReplyTarget = (e) => {
+      const target = e && e.target;
+      for (let cur = target; cur; cur = cur.parentElement ?? cur.parentNode ?? null) {
+        if (cur === replyBtn) return true;
+      }
+      if (
+        target &&
+        typeof replyBtn.contains === 'function' &&
+        (typeof Node !== 'function' || target instanceof Node) &&
+        replyBtn.contains(target)
+      ) {
+        return true;
+      }
+      if (e && typeof e.composedPath === 'function') {
+        const path = e.composedPath();
+        return Array.isArray(path) && path.includes(replyBtn);
+      }
+      return false;
+    };
     replyBtn.setAttribute('aria-expanded', String(!thread.hidden));
+    clearReplyMeasure();
+    if (canMeasureReply) {
+      onReplyCapture = (e) => {
+        if (!canMeasureReply || !thread.hidden) {
+          disarmReplyMeasure();
+          return;
+        }
+        clearReplyMeasure();
+        if (!isReplyTarget(e)) return;
+        if (!isTrustedClick(e) || section.hidden || replyBtn.hidden || replyBtn.disabled) return;
+        canMeasureReply = false;
+        if (replyObserver) {
+          replyObserver.disconnect();
+          replyObserver = null;
+        }
+        replyBtn.setAttribute('data-measure', '체험 열기');
+      };
+      window.addEventListener('click', onReplyCapture, true);
+      if (typeof MutationObserver === 'function' && typeof Node === 'function' && thread instanceof Node) {
+        replyObserver = new MutationObserver(() => {
+          if (!thread.hidden) disarmReplyMeasure();
+        });
+        replyObserver.observe(thread, { attributes: true, attributeFilter: ['hidden'] });
+      }
+    }
     replyBtn.addEventListener('click', (e) => {
+      clearReplyMeasure();
       if (!isTrustedClick(e) || section.hidden || replyBtn.hidden || replyBtn.disabled) return;
       const nextOpen = thread.hidden;
       thread.hidden = !nextOpen;
       replyBtn.setAttribute('aria-expanded', String(nextOpen));
+      disarmReplyMeasure();
     });
   }
 
@@ -221,6 +288,7 @@ function initTrial() {
       if (hasReply) {
         thread.hidden = false;
         replyBtn.setAttribute('aria-expanded', 'true');
+        disarmReplyMeasure();
       }
       if (finishWrap instanceof HTMLElement) finishWrap.hidden = true;
       complete.hidden = false;

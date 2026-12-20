@@ -33,12 +33,13 @@ async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, �
       : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
     viewport:모바일 ? {width:390,height:844} : {width:1440,height:900} });
   t.after(() => ctx.close());
-  const 기록 = [], 오류 = [];
+  const 기록 = [], 오류 = [], 방문 = [];
   await ctx.route('**/*', async route => {
     const req = route.request(), u = new URL(req.url());
     if (req.method() === 'POST' && u.hostname === 'docs.google.com' && u.pathname.endsWith('/formResponse')) {
       const body = new URLSearchParams(req.postData());
       const data = JSON.parse(body.get('entry.1246660192'));
+      if (data.판 === 'visit-v1') 방문.push(data);
       if (data.판 === 'action-v1') {
         if (실패 && data.행동 === 'solio_download') { 실패 = false; return route.abort(); }
         if (req.headers().referer || req.headers().cookie || [...body.keys()].length !== 1) 오류.push('extra data');
@@ -80,8 +81,47 @@ async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, �
     const l = p.locator(sel).nth(n);
     await (모바일 ? l.tap() : l.click());
   };
-  return { 기록, 오류, 열기, 누름 };
+  return { 기록, 오류, 열기, 누름, 방문 };
 }
+
+for(const 모바일 of [false,true])test((모바일?'모바일':'PC')+' 게시물 링크로 연 체험에서 답장 접기와 반복 열기를 제외한다',async t=>{
+  const {방문,오류,열기,누름}=await 환경(t,{모바일});
+  const p=await 열기('/shift/solio/?from=m-blog-demo#solio-trial');
+  await p.locator('#trial-reply').waitFor({timeout:5000});
+  await p.locator('#trial-reply').evaluate(el=>el.click());
+  if(!모바일){
+    await p.locator('#trial-reply').click({button:'middle'});
+    // Chromium may enter autoscroll mode until Escape or the next pointer click.
+    await p.keyboard.press('Escape');
+  }
+  await p.waitForTimeout(250);
+  assert.equal(await p.locator('#trial-thread').isVisible(),false);
+  assert.equal(방문.filter(r=>r['누른 것']==='체험 열기').length,0);
+  for(const open of [true,false,true]){
+    await 누름(p,'#trial-reply');
+    await p.locator('#trial-thread').waitFor({state:open?'visible':'hidden',timeout:3000});
+    assert.equal(await p.locator('#trial-reply').getAttribute('aria-expanded'),String(open));
+    await p.waitForTimeout(300);
+    assert.equal(방문.filter(r=>r['누른 것']==='체험 열기').length,1);
+  }
+  const measured=방문.filter(r=>r['누른 것']==='체험 열기');
+  assert.equal(measured.length,1,JSON.stringify(방문.map(x=>[x.판,x.기록,x.꼬리표,x['누른 것']])));
+  assert.equal(measured[0].꼬리표,'m-blog-demo');
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  assert.deepEqual(오류,[]);
+});
+
+test('답장을 열지 않고 가상 주문을 마치면 답장 보기 누름으로 세지 않는다',async t=>{
+  const {방문,오류,열기,누름}=await 환경(t);
+  const p=await 열기('/shift/solio/?from=m-order-end#solio-trial');
+  await 누름(p,'#trial-finish');
+  await p.locator('#trial-thread').waitFor({state:'visible',timeout:3000});
+  await 누름(p,'#trial-reply');
+  await 누름(p,'#trial-reply');
+  await p.waitForTimeout(300);
+  assert.equal(방문.filter(r=>r['누른 것']==='체험 열기').length,0);
+  assert.deepEqual(오류,[]);
+});
 
 for (const 쪽 of 경로) for (const 모바일 of [false,true]) {
   test(쪽 + (모바일 ? ' 모바일' : ' PC') + ' 반복 클릭, 링크 아이콘, 여러 설치 파일과 상담, 새로고침과 두 탭',async t=>{
