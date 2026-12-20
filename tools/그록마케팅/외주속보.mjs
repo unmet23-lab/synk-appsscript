@@ -82,7 +82,7 @@ export function select(items,book,previous,history,handled,now,spent){
     const main=!book.changes[id]&&(book.charges.some(x=>x.id===id&&x.kind==='기본')||known?.main);
     const recentMatch=!old&&known?.stamp===item.stamp&&(!item.fast||known.day===seoul(now))&&Date.parse(seoul(now))-Date.parse(known.day)<3*DAY;
     const checked=same&&old.checked||(!update&&(main||recentMatch)?now:0);
-    book.list[id]={stamp:item.stamp,first,updated,checked,closed:!!item.closed,postedAt:old?.postedAt||item.postedAt||null};
+    book.list[id]={stamp:item.stamp,first,updated,checked,closed:!!item.closed,low:!!item.low,due:item.due||'',postedAt:old?.postedAt||item.postedAt||null};
     if(item.closed||item.due&&item.due<seoul(now)){
       if(linked?.row||main||known)book.changes[id]={url:item.url,at:now,reason:'목록 마감 확인',
         ...(linked?.record?{record:{...linked.record,status:'마감'}}:{})};
@@ -90,7 +90,9 @@ export function select(items,book,previous,history,handled,now,spent){
     }
     const urgentRefresh=!linked?.manual&&item.fast&&!item.low&&checked&&seoul(checked)<seoul(now)&&!main;
     if(recentMatch||same&&checked&&now-checked<3*DAY&&!urgentRefresh)continue;
-    if(book.charges.filter(x=>x.id===id&&(x.kind==='속보'||focused.includes(x.kind))).length>=2&&!update)continue;
+    const attempts=book.charges.filter(x=>x.id===id&&(x.kind==='속보'||focused.includes(x.kind))).length;
+    // 재시작과 같은 회차의 중복 처리를 막고, 실제 실패만 뒤에 한 번 더 읽는다.
+    if(!update&&attempts&&(attempts>=2||!linked||now-linked.at<3*3600000))continue;
     if(!update&&main)continue;
     if(handled.has(id))continue;
     if(update){
@@ -203,7 +205,9 @@ export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose
         const hit=map.get(h.url);
         if(hit){if(!hit.grok)hit.score+=6;hit.grok=true;}
         else{
-          const item={url:h.url,agency:true,stamp:key('단서/'+h.url),score:15,closed:false,explore:true};
+          const id=key(h.url),old=book.list[id]||previous?.list[id];
+          if(old?.closed||old?.low||old?.checked||old?.due&&old.due<day)continue;
+          const item={url:h.url,agency:true,stamp:old?.stamp||history.find(r=>r.url===h.url)?.stamp||key('단서/'+h.url),score:15,closed:false,explore:true};
           map.set(h.url,item);items.push(item);
         }
       }

@@ -81,6 +81,9 @@ test('월 고정 물량과 가정, 계약, 입금은 구분한다. 작업별 단
   assert.equal(rank('월 2편 예상'),rank('월 99편 예상'));
   assert.equal(row('숏폼 편당 35만원 월 최소 4~6편 보장').rate.monthly.fixed,true);
   assert.equal(row('숏폼 편당 35만원 월 고정 10편 가능').rate.monthly.fixed,false);
+  for(const phrase of ['월 최소 3개월','월 3개 채널','월 5개 브랜드'])assert.equal(row('숏폼 편당 35만원 '+phrase).rate.monthly,undefined);
+  const range=row('숏폼 편당 35만원 월 고정 5편~10편').rate.monthly;
+  assert.equal(range.upper,10);assert.equal(range.fixed,false);
   const templated=row('숏폼 리사이징 월 20편 보장 편당 10만원');
   assert.equal(templated.rate.monthly.maxMinutes,120);
   assert.equal(templated.status,'손익 보류');
@@ -104,13 +107,29 @@ test('그록의 공개 글 단서는 원문 대조를 거쳐서만 수주 목록
       assert.equal(facts.length,1);assert.doesNotMatch(JSON.stringify(facts),/가상스튜디오|편당 25만원/);
       return [{n:0,reason:'정기 물량 확인',edge:'첫 유상 작업을 제안합니다',question:'수정 상한이 몇 회입니까?'}];
     }};
-  const r=await scan(opts);
+  const r=await scan({...opts,listing:async()=>[{url:u,score:5,agency:true,stamp:'original',closed:false}]});
   assert.equal(r.선별,1,JSON.stringify(r));
   await scan({...opts,now:now+3600000});
   assert.equal(count,1);
+  const book=JSON.parse(fs.readFileSync(path.join(dir,day+'.외주속보.json')));
+  assert.equal(Object.values(book.list)[0].stamp,'original');
+  assert.equal(book.charges.length,1);
   const md=fs.readFileSync(path.join(dir,'수주목록.md'),'utf8');
   const id=fs.readdirSync(path.join(dir,'수주자료'))[0];
   const prep=fs.readFileSync(path.join(dir,'수주자료',id,'준비.md'),'utf8');
   assert.match(prep,/1,440,000원/);assert.match(prep,/다음 달 최소 편수/);
   assert.match(md,/1,440,000원/);assert.match(md,/대행사추적.md/);
+});
+
+test('단순 재시작은 차감하지 않고 원문 확인에 실패한 공고는 세 시간 뒤 한 번만 다시 시도한다',t=>{
+  const a=budget(setup(t),day,save);
+  const item={url:crew+'/1234567',agency:true,stamp:'single',score:10};
+  const pick=h=>select([item],a.book,null,[],new Set(),now+h*3600000,a.spent()).picked;
+  const [{id}]=pick(0);
+  a.book.changes[id]={at:now,url:item.url,reason:'원문 확인 실패'};
+  a.debit(item.url,'대행사');
+  assert.equal(pick(1).length,0);
+  assert.equal(pick(3).length,1);
+  a.debit(item.url,'대행사');
+  assert.equal(pick(6).length,0);
 });

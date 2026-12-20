@@ -61,7 +61,7 @@ export async function directory(read,day,errors){
 
 const readJSON=f=>fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null;
 const signals=['편집 재외주','신규 광고주','물량 증가','제작사 교체','반복 공고'];
-const social=/^https:\/\/(?:x\.com\/i\/status\/\d+|(?:www\.)?threads\.(?:net|com)\/(?:t|[^/]+\/post)\/[\w-]+)\/?$/;
+const social=/^https:\/\/(?:x\.com\/i\/status\/\d+|(?:www\.)?threads\.(?:net|com)\/t\/[\w-]+)\/?$/;
 const portal=/^https:\/\/(?:www\.filmmakers\.co\.kr\/(?:crewRecruitingPro|productionrequest)\/\d+|creativebox\.kr\/recruit\/\d+|project\.wishket\.com\/project\/\d+\/)$/;
 export function shortlist(companies,history){
   const priority=r=>Number(history.some(p=>p.buyer&&p.buyer===r.buyer&&p.agency&&!['제외','협업 후보'].includes(p.status)))*10+
@@ -69,7 +69,7 @@ export function shortlist(companies,history){
   return [...companies].sort((a,b)=>priority(b)-priority(a)||a.alias.localeCompare(b.alias)).slice(0,100);
 }
 export async function probe(day,group){
-  const msg=[safety,day+' 한국 기준. 공개 웹 검색으로 영상 편집을 실제로 발주하는 광고대행사와 제작사를 찾아라. 다음 공식 대행사 목록을 우선하고 명단 밖의 신규 업체도 허용한다.',
+  const msg=[safety,day+' 한국 기준. 공개 웹 검색으로 영상 편집을 실제로 발주하는 광고대행사와 제작사를 찾아라. 다음 공식 대행사 목록을 우선하고 명단 밖의 신규 업체는 지정 게시판과 소셜의 공개 글로만 찾는다.',
     '최근 30일 이내를 검색한다. 먼저 아래 회사의 공식 공지나 공개 채널에서 광고주 수주, 제작 물량 증가, 기존 제작사 교체, 편집 파트너 재모집을 찾는다.',
     '이어 필름메이커스 crewRecruitingPro와 productionrequest, 크리에이티브박스 recruit, 아이보스 대행의뢰, 위시켓 프로젝트, X와 Threads 공개 글(계정명 없이 열리는 원본 공유 주소만) 중 월 고정 편집, 광고주 원본 제공, 소재 변형, 화이트라벨, 납품 파트너, 병의원 인터뷰, 커머스 리사이징을 찾는다. 같은 제목도 새 발주일 수 있다.',
     '실제 공개 상세 주소만. 채용, 판매, 콘테스트, 이미 끝난 의뢰, 연락처, 본문 인용과 개인정보는 제외한다. 원문을 찾지 못하면 빈 배열. 최대 8개. 분류는 '+signals.join(', ')+' 중 하나. URL과 신호 이외는 쓰지 않는다.',
@@ -142,7 +142,7 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     const visited=new Set(data.groups.flatMap(g=>g.visits||[]).map(v=>v.alias));
     const pending=checkHomes(group.filter(c=>!visited.has(c.alias)),read,day);
     try{
-      item.found=cleanHints(await find(day,group),group);
+      item.found=cleanHints(await find(day,group),data.companies);
       item.ok=true;
     }catch{errors.push('그록 대행사 검색 미완료 '+(index+1)+'조');}
     item.visits=await pending;
