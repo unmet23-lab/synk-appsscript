@@ -140,8 +140,8 @@ export function keepDate(key,lang='ko'){
 
 // ── 화면 글 ──
 export const UI=Object.freeze({
- title:t('4급 문형 연습','Level 4 grammar','4-р түвшний дүрэм'),sub:t('국립국어원 등급 목록의 4급 문형 67개','The 67 level 4 patterns on the National Institute of Korean Language list','Үндэсний хэлний хүрээлэнгийн жагсаалтын 4-р түвшний 67 дүрэм'),
- keep:t('4급 지키기','Keep level 4','4-р түвшнээ хадгалах'),all:t('전체','All','Бүгд'),anyStatus:t('모든 상태','Any status','Бүх төлөв'),inDream:t('꿈 장면','Dream scenes','Мөрөөдлийн хэсэг'),
+ title:t('4급 문형 연습','Level 4 grammar','4-р түвшний дүрэм'),sub:t('국립국어원 등급 목록의 4급 문형','Level 4 patterns on the National Institute of Korean Language list','Үндэсний хэлний хүрээлэнгийн жагсаалтад орсон 4-р түвшний дүрэм'),
+ keep:t('4급 지키기','Keep level 4','4-р түвшнээ хадгалах'),all:t('전체','All','Бүгд'),inDream:t('꿈 장면','Dream scenes','Мөрөөдлийн хэсэг'),
  axisKind:t('분류','Type','Төрөл'),axisStatus:t('상태','Status','Төлөв'),axisSection:t('영역','Section','Хэсэг'),
  listening:t('듣기 문제','Listening','Сонсгол'),reading:t('읽기 문제','Reading','Уншлага'),anySection:t('읽기 · 듣기','Reading · listening','Уншлага · сонсгол'),
  start:label=>t(`‘${label}’ 이어서 풀기`,`Continue with ‘${label}’`,`«${label}» үргэлжлүүлэх`),startFirst:label=>t(`‘${label}’부터 풀기`,`Start with ‘${label}’`,`«${label}»-ээс эхлэх`),empty:t('여기에 맞는 문형이 없어요.','No patterns here.','Тохирох дүрэм алга.'),showAll:t('전체 보기','Show all','Бүгдийг харах'),
@@ -163,6 +163,7 @@ export const UI=Object.freeze({
  mockDone:t('풀이를 하나씩 볼 수 있어요.','You can look at each answer.','Хариулт бүрийг харж болно.'),mockAgain:t('다시 보면 좋은 문형','Patterns to look at again','Дахин үзвэл зүгээр дүрэм'),mockQuestion:t('질문','Question','Асуулт'),mockSkip:t('고르지 않음','Not answered','Сонгоогүй'),timeUp:t('시간이 됐어요.','Time’s up.','Хугацаа дууслаа.'),
  number:n=>t(`${n}번`,`No. ${n}`,`№ ${n}`),audioFail:t('소리를 틀지 못했어요. 글로 볼 수 있어요.','Couldn’t play the sound. You can read it.','Дуу тоглуулж чадсангүй. Бичвэрээр харж болно.'),
 });
+const joined=html=>html.replace(/([」』’”)\]])(?=[가-힣])/g,'$1\u2060');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let bankPromise=null;
 export function loadBank(url=BANK_URL){
@@ -190,16 +191,20 @@ export function mountTopik4(box,ctx){
  const showScript=on=>{const s=box.querySelector('#qscript');if(!s)return;s.hidden=!on;box.querySelector('[data-act="script"]')?.setAttribute('aria-expanded',String(on));};
  function list(){
   view='list';stopAudio();ctx.onTitle(T(UI.title));
-  const rows=answers(),sum=bankSummary(bank,rows),shown=filterForms(bank,rows,filter);
-  const tab=(on,act,value,label,n)=>`<button type="button" class="tab${on?' on':''}" aria-pressed="${on}" data-act="${act}" data-v="${esc(value)}">${esc(label)}${n==null?'':`<i>${n}</i>`}</button>`;
+  const rows=answers(),shown=filterForms(bank,rows,filter);
+  // 단추의 숫자는 그 단추를 누르면 남는 문형의 수다: 함께 고른 다른 줄 안에서 센다
+  const left=more=>filterForms(bank,rows,{...filter,...more}).length;
+  const tab=(on,act,value,label,n)=>`<button type="button" class="tab${on?' on':''}" aria-pressed="${on}" data-act="${act}" data-v="${esc(value)}" data-t="${esc(label)}${n==null?'':` ${n}`}">${on?'<span class="thumb" aria-hidden="true"></span>':''}${esc(label)}${n==null?'':`<i>${n}</i>`}</button>`;
+  // 숫자 다섯이 그대로 상태를 고르는 줄이다: 세어 보여 주는 값과 거르는 단추를 따로 두지 않는다
+  const num=(on,act,value,label,n)=>`<button type="button" class="tab num${on?' on':''}" aria-pressed="${on}" data-act="${act}" data-v="${esc(value)}"><b data-t="${n}">${n}</b><span data-t="${esc(label)}">${esc(label)}</span></button>`;
   const first=shown.find(f=>formStatus(f,rows,bank)==='again')||shown.find(f=>formStatus(f,rows,bank)==='unseen')||shown[0];
   const axis=(label,tabs)=>`<div class="t4-axis" role="group" aria-label="${esc(T(label))}"><span aria-hidden="true">${esc(T(label))}</span><div class="tabs">${tabs}</div></div>`;
-  box.innerHTML=`<div class="t4"><header class="t4-head"><p class="t4-sub">${esc(T(UI.sub))}</p><dl class="t4-sum">${STATUSES.map(s=>`<div class="s-${s.id}"><dt>${esc(T(s.name))}</dt><dd>${sum[s.id]}</dd></div>`).join('')}</dl></header>
-   <nav class="t4-filter" aria-label="${esc(T(UI.title))}">${axis(UI.axisKind,tab(!filter.category,'cat','',T(UI.all),bank.forms.length)+CATEGORIES.map(c=>tab(filter.category===c.id,'cat',c.id,T(c.name),c.count)).join(''))}
-   ${axis(UI.axisStatus,tab(!filter.status&&!filter.dream,'status','',T(UI.anyStatus))+STATUSES.map(s=>tab(filter.status===s.id,'status',s.id,T(s.name))).join('')+tab(filter.dream,'dream','1',T(UI.inDream)))}
+  box.innerHTML=`<div class="t4"><header class="t4-head t4-stage"><p class="t4-sub">${esc(T(UI.sub))}</p>
+   <div class="t4-axis t4-nums" role="group" aria-label="${esc(T(UI.axisStatus))}"><div class="tabs">${num(!filter.status&&!filter.dream,'status','',T(UI.all),left({status:'',dream:false}))+STATUSES.map(s=>num(filter.status===s.id,'status',s.id,T(s.name),left({status:s.id,dream:false}))).join('')+num(filter.dream,'dream','1',T(UI.inDream),left({status:'',dream:true}))}</div></div>
+   ${first?`<button type="button" class="ink t4-go" data-act="open" data-v="${first.id}"><b>${esc(T((rows.length?UI.start:UI.startFirst)(first.label)))}</b>${ARROW}</button>`:''}</header>
+   <nav class="t4-filter" aria-label="${esc(T(UI.title))}">${axis(UI.axisKind,tab(!filter.category,'cat','',T(UI.all))+CATEGORIES.map(c=>tab(filter.category===c.id,'cat',c.id,T(c.name),left({category:c.id}))).join(''))}
    ${axis(UI.axisSection,tab(!filter.section,'section','',T(UI.anySection))+tab(filter.section==='reading','section','reading',T(UI.reading))+tab(filter.section==='listening','section','listening',T(UI.listening)))}</nav>
-   ${first?`<button type="button" class="ink t4-go" data-act="open" data-v="${first.id}"><b>${esc(T((rows.length?UI.start:UI.startFirst)(first.label)))}</b>${ARROW}</button>`:''}
-   ${CATEGORIES.map(c=>{const mine=shown.filter(f=>f.category===c.id);return mine.length?`<section class="t4-group"><h3>${esc(T(c.name))}<small>${mine.length}</small></h3><ul>${mine.map(f=>{const st=formStatus(f,rows,bank);return `<li><button type="button" class="form s-${st}" data-act="open" data-v="${f.id}"><i class="mark" aria-hidden="true"></i><span><b lang="ko">${esc(f.label)}</b>${meaning(f)}</span><em${st==='unseen'?' class="sr"':''}>${esc(T(STATUSES.find(s=>s.id===st).name))}</em></button></li>`;}).join('')}</ul></section>`:'';}).join('')||`<p class="t4-empty">${esc(T(UI.empty))} <button type="button" class="link" data-act="reset">${esc(T(UI.showAll))}</button></p>`}
+   ${CATEGORIES.map(c=>{const mine=shown.filter(f=>f.category===c.id);return mine.length?`<section class="t4-group"><h3>${esc(T(c.name))}<small>${mine.length}</small></h3><ul>${mine.map(f=>{const st=formStatus(f,rows,bank);return `<li><button type="button" class="form s-${st}" data-act="open" data-v="${f.id}"><span><b lang="ko">${esc(f.label)}</b>${meaning(f)}</span><em${st==='unseen'?' class="sr"':''}>${esc(T(STATUSES.find(s=>s.id===st).name))}</em></button></li>`;}).join('')}</ul></section>`:'';}).join('')||`<p class="t4-empty">${esc(T(UI.empty))} <button type="button" class="link" data-act="reset">${esc(T(UI.showAll))}</button></p>`}
    <p class="src">${esc(T(SOURCE_TEXT))}</p></div>`;
  }
  function open(formId,{itemId=null}={}){
@@ -223,7 +228,7 @@ export function mountTopik4(box,ctx){
   const right=i===item.answer,day=ctx.today(),row={itemId:item.id,choice:i,at:ctx.now(),aided:help.has(form.id,day),day};
   if(!right)help.mark(form.id,day);
   box.querySelectorAll('.q-choices button').forEach((b,k)=>{b.setAttribute('aria-disabled','true');const ok=k===item.answer,mine=k===i;if(ok)b.classList.add('ok');if(mine&&!ok)b.classList.add('no');
-   if(ok||mine)b.insertAdjacentHTML('beforeend',`<em lang="${ctx.lang}">${ok?CHECK:CROSS}${esc(T(ok?UI.answer:UI.mine))}</em>`);b.insertAdjacentHTML('afterend',`<p class="q-note" lang="ko">${esc(item.choiceNotes[k])}</p>`);});
+   if(ok||mine)b.insertAdjacentHTML('beforeend',`<em lang="${ctx.lang}">${ok?CHECK:CROSS}${esc(T(ok?UI.answer:UI.mine))}</em>`);b.insertAdjacentHTML('afterend',`<p class="q-note" lang="ko">${joined(esc(item.choiceNotes[k]))}</p>`);});
   showScript(true);
   after(right);
   const saved=await Promise.resolve(ctx.record(row)).catch(()=>false);
@@ -232,7 +237,7 @@ export function mountTopik4(box,ctx){
  function after(right){
   const wrong=!right?nextAfterWrong(bank,item.id,{dream:ctx.dream}):null,scene=dreamScene(bank,form,ctx.dream);
   const box2=box.querySelector('#qafter');
-  box2.innerHTML=`<p class="q-verdict ${right?'ok':'no'}">${right?CHECK:CROSS}<b>${esc(T(right?UI.right:UI.wrong))}</b></p><p class="q-explain" lang="${item.explanation[ctx.lang]?ctx.lang:'ko'}">${esc(item.explanation[ctx.lang]||item.explanation.ko)}</p>
+  box2.innerHTML=`<p class="q-verdict ${right?'ok':'no'}">${right?CHECK:CROSS}<b>${esc(T(right?UI.right:UI.wrong))}</b></p><p class="q-explain" lang="${item.explanation[ctx.lang]?ctx.lang:'ko'}">${joined(esc(item.explanation[ctx.lang]||item.explanation.ko))}</p>
    <div class="q-next">${wrong?.itemId?`<button type="button" class="ink" data-act="second" data-v="${wrong.itemId}"><b>${esc(T(UI.again))}</b>${ARROW}</button>`:''}${scene?`<button type="button" class="line-btn" data-act="scene">${esc(T(UI.scene))}</button>`:''}${right?`<button type="button" class="ink" data-act="nextform"><b>${esc(T(UI.next))}</b>${ARROW}</button>`:''}<button type="button" class="line-btn" data-act="${right?'more':'nextform'}">${esc(T(right?UI.more:UI.next))}</button></div><div id="qscene"></div>`;
   box2.scrollIntoView?.({block:'nearest',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
  }
@@ -251,10 +256,19 @@ export function mountTopik4(box,ctx){
   const fail=()=>{if(!alive||audio!==a)return;showScript(true);ctx.toast(T(UI.audioFail));};
   a.addEventListener('error',fail);a.play().catch(fail);
  }
+ // 고른 칸의 흰 판은 앞쪽 끝이 먼저 닿으며 새 칸으로 옮겨 간다. 움직임 줄이기면 바로 그 칸에 선다.
+ const groove=act=>box.querySelector(`.tab[data-act="${act}"]`)?.closest('.tabs');
+ const thumbAt=act=>{const el=groove(act),on=el?.querySelector('.tab.on');if(!on)return null;const o=el.getBoundingClientRect(),r=on.getBoundingClientRect();return {x:r.left-o.left,y:r.top-o.top,w:r.width};};
+ const slide=(act,from)=>{
+  const to=from&&thumbAt(act),el=groove(act)?.querySelector('.thumb');
+  if(!to||!el?.animate||matchMedia('(prefers-reduced-motion:reduce)').matches||(from.x===to.x&&from.y===to.y))return;
+  const mix=(p,q,k)=>p+(q-p)*k,right=to.x>from.x,l=mix(from.x,to.x,right?.22:.78),r=mix(from.x+from.w,to.x+to.w,right?.78:.22),dy=from.y-to.y;
+  el.animate([{transform:`translate(${from.x-to.x}px,${dy}px)`,width:`${from.w}px`},{transform:`translate(${l-to.x}px,${dy*.3}px)`,width:`${r-l}px`,offset:.42},{transform:'none',width:`${to.w}px`}],{duration:320,easing:'cubic-bezier(.3,.7,.25,1)'});
+ };
  const backToList=()=>{list();const back=(form&&box.querySelector(`.form[data-v="${form.id}"]`))||(lastFocus&&box.querySelector(`.form[data-v="${lastFocus}"]`))||box.querySelector('.tab');back?.focus();};
  const onClick=event=>{
   const b=event.target.closest('button[data-act]');if(!b||!box.contains(b))return;
-  const v=b.dataset.v;
+  const v=b.dataset.v,from=b.matches('.tab')?thumbAt(b.dataset.act):null;
   switch(b.dataset.act){
    case 'cat':filter.category=v;list();break;
    case 'status':filter.status=v;filter.dream=false;list();break;
@@ -271,7 +285,7 @@ export function mountTopik4(box,ctx){
    case 'play':play();return;
    case 'script':showScript(box.querySelector('#qscript').hidden);return;
   }
-  box.querySelector(`button[data-act="${b.dataset.act}"][data-v="${CSS.escape(v||'')}"]`)?.focus({preventScroll:true});
+  box.querySelector(`button[data-act="${b.dataset.act}"][data-v="${CSS.escape(v||'')}"]`)?.focus({preventScroll:true});slide(b.dataset.act,from);
  };
  const onKey=event=>{if(view==='quiz'&&/^[1-4]$/.test(event.key)&&!event.ctrlKey&&!event.metaKey&&!event.altKey)box.querySelectorAll('.q-choices button')[+event.key-1]?.click();};
  box.addEventListener('click',onClick);box.addEventListener('keydown',onKey);
@@ -306,7 +320,7 @@ export function mountMock(box,ctx){
 
   recordInOrder(rows,ctx.record).then(ok=>{if(alive&&!ok)ctx.toast(T(UI.noSave));});
   const again=items.filter(it=>picks.get(it.id)!==it.answer).map(it=>bank.forms.find(f=>f.id===it.grammarId));
-  box.innerHTML=`<div class="m-done"><p class="k-why" tabindex="-1" data-focus>${timeUp?`${esc(T(UI.timeUp))} `:''}${esc(T(UI.mockDone))}</p>${again.length?`<section class="t4-group"><h3>${esc(T(UI.mockAgain))}</h3><ul>${again.map(f=>`<li><button type="button" class="form s-again" data-act="form" data-v="${f.id}"><i class="mark" aria-hidden="true"></i><span><b lang="ko">${esc(f.label)}</b></span></button></li>`).join('')}</ul></section>`:''}
+  box.innerHTML=`<div class="m-done"><p class="k-why" tabindex="-1" data-focus>${timeUp?`${esc(T(UI.timeUp))} `:''}${esc(T(UI.mockDone))}</p>${again.length?`<section class="t4-group"><h3>${esc(T(UI.mockAgain))}</h3><ul>${again.map(f=>`<li><button type="button" class="form s-again" data-act="form" data-v="${f.id}"><span><b lang="ko">${esc(f.label)}</b></span></button></li>`).join('')}</ul></section>`:''}
    ${items.map((it,i)=>`<details class="m-row" data-i="${i}"><summary><b>${esc(T(UI.number(i+1)))}</b><span lang="ko">${esc(bank.forms.find(f=>f.id===it.grammarId).label)}</span></summary><p class="q-text" lang="ko">${it.passage?passageHtml(it.passage):it.script.map(l=>`${esc(l.speaker)}: ${esc(l.text)}`).join('<br>')}</p><p><small>${esc(T(UI.mockQuestion))}</small> <span lang="ko">${esc(it.question)}</span></p><p><small>${esc(T(UI.mine))}</small> ${picks.has(it.id)?`<span lang="ko">${esc(it.choices[picks.get(it.id)])}</span>`:`<span lang="${ctx.lang}">${esc(T(UI.mockSkip))}</span>`}</p><p><small>${esc(T(UI.answer))}</small> <b lang="ko">${esc(it.choices[it.answer])}</b></p><p class="q-explain" lang="${it.explanation[ctx.lang]?ctx.lang:'ko'}">${esc(it.explanation[ctx.lang]||it.explanation.ko)}</p></details>`).join('')}</div>`;
   box.scrollTop=0;focusTop();
  }

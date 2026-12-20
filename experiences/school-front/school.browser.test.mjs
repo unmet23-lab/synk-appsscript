@@ -132,7 +132,7 @@ test('GA9 host가 소리를 끄면 배경음이 멈추고 단추도 꺼진다',{
 test('GA12 답을 남기지 못하면 풀린 것으로 세지 않는다',{skip},async t=>{
  for(const [bad,n] of [['{error:true}',0],['false',0],['{ok:true}',1]]){
   const {f}=await open(t,'view=topik4&f=S411',{patch:`fail.recordTopik4=${bad}`});await f.waitForSelector('.q-ask');await f.click('.q-choices button');await wait(100);await f.click('[data-act=list]');
-  const sums=await f.$$eval('.t4-sum dd',els=>els.map(e=>+e.textContent));assert.equal(sums[1]+sums[2],n,bad);
+  const sums=await f.$$eval('.tab[data-act=status] b',els=>els.map(e=>+e.textContent));assert.equal(sums[2]+sums[3],n,bad);
  }
 });
 test('GB2 장면을 보고 목록으로 나갔다 다시 풀어도 도움 표시가 남는다',{skip},async t=>{
@@ -281,7 +281,7 @@ test('내 4급: 「4급 따기」로 들어와 발표일을 적고 닫으면 초
  await f.click('#ppback');await f.waitForFunction(()=>!document.querySelector('#paper.on'));
  assert.equal(await f.evaluate(()=>document.activeElement===document.querySelector('#home [data-k4=open]')),true);
 });
-test('내 4급: 밤거리 입체 홈에서는 흰 글씨로 서고, 휴대폰의 글은 칸 폭을 다 쓴다',{skip},async t=>{
+test('내 4급: 저녁 거리 사진 위 홈과 밤거리 입체 홈에서는 흰 글씨로 서고, 휴대폰의 글은 칸 폭을 다 쓴다',{skip},async t=>{
  for(const [name,patch] of [['빈 칸',K4AT("announced:''",'2026-12-15')],['고른 회차',K4AT("announced:'2025-04-01',plannedRound:{cycleId:'cy-a',round:110,exam:'2027-01-10',announce:'2027-02-04',at:1}",'2026-12-13')]]){
   const {f}=await open(t,'',{patch:`st.lang='mn';${patch}`});await f.waitForSelector('#home .k4card');
   // WebGL이 없는 기기에서도 보려고, 그려진 칸을 입체판의 윗자리(.t3 .t3-top)에 그대로 옮겨 색만 잰다.
@@ -289,15 +289,120 @@ test('내 4급: 밤거리 입체 홈에서는 흰 글씨로 서고, 휴대폰의
    const lum=c=>{const [r,g,b]=c.match(/[\d.]+/g).map(Number);return (r*.2126+g*.7152+b*.0722)/255;},card=document.querySelector('#home .k4card');
    const ink=el=>[...el.querySelectorAll('p,span,small,b,button')].filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>[e.className||e.tagName,lum(getComputedStyle(e).color),lum(getComputedStyle(e).backgroundColor)]);
    const paper=ink(card).filter(r=>!/k4-btn$/.test(r[0]));
-   const t3=document.createElement('div');t3.className='t3';t3.innerHTML='<div class="t3-top"></div>';document.querySelector('#desk').append(t3);t3.firstChild.append(card.cloneNode(true));
-   const night=ink(t3);t3.remove();
+   const t3=document.createElement('div');t3.className='t3';t3.innerHTML='<div class="t3-top"></div>';const desk=document.querySelector('#desk');desk.append(t3);desk.classList.add('d3');t3.firstChild.append(card.cloneNode(true));
+   const night=ink(t3);t3.remove();desk.classList.remove('d3');
    const open=card.querySelector('.k4-open'),main=card.querySelector('.k4-main'),arrow=card.querySelector('.k4-arrow')?.getBoundingClientRect(),date=card.querySelector('.k4-date')?.getBoundingClientRect();
    return {paper,night,full:open?main.offsetWidth===open.offsetWidth:true,clear:arrow?arrow.top+arrow.height/2<date.top:true,h:card.offsetHeight};
   });
-  assert.ok(got.paper.length&&got.paper.every(r=>r[1]<.5),`${name} 종이: ${JSON.stringify(got.paper)}`);
+  assert.ok(got.paper.length&&got.paper.every(r=>r[1]>.9),`${name} 사진 위: ${JSON.stringify(got.paper)}`);
   assert.ok(got.night.length&&got.night.every(r=>r[1]>.9),`${name} 밤: ${JSON.stringify(got.night)}`);
   assert.equal(got.full,true,'글이 칸 폭을 다 쓴다');assert.equal(got.clear,true,'화살표는 날짜 줄 위, 제목 줄에 선다');
   assert.ok(got.h<=170,`${name}: 입체 홈이 설 자리를 남긴다(${got.h}px)`);
+ }
+});
+// 바닥선(12-20): 베이지 종이와 알약 단추, 밑줄을 걷고 홈과 「내 4급」 머리에는 저녁 거리, 넓은 화면의 문형 목록 머리에는 도서관 사진을 깐다.
+test('바닥선: 종이 화면은 흰 바탕과 8px 단추로 서고 밑줄이 없으며, 사진은 홈과 「내 4급」, 넓은 화면의 문형 목록 머리에만 깔린다',{skip},async t=>{
+ const plan=K4AT("announced:'2025-06-10'",'2027-03-01'),plate=el=>/packs\/(phone|pc)\/plate\.webp/.test(getComputedStyle(el).backgroundImage);
+ for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
+  const home=await open(t,'',{viewport,patch:`st.lang='ko';${plan}`});await home.f.waitForSelector('#home .k4card');
+  assert.equal(await home.f.$eval('#desk',plate),true,`${viewport.width} 홈 사진`);
+  for(const view of ['keep4','topik4','topik4&f=S411','settings','position','review']){
+   const {f}=await open(t,`view=${view}`,{viewport,patch:`st.lang='ko';${plan}`});await f.waitForSelector('#paper.on');await wait(120);
+   const got=await f.evaluate(()=>{
+    const paper=document.querySelector('#paper'),seen=el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden',all=[...paper.querySelectorAll('*')].filter(seen);
+    return {bg:getComputedStyle(paper).backgroundColor,line:all.filter(el=>getComputedStyle(el).textDecorationLine.includes('underline')).map(el=>el.className||el.tagName),
+     pill:all.filter(el=>el.matches('button,a')&&parseFloat(getComputedStyle(el).borderTopLeftRadius)>8&&el.offsetWidth>el.offsetHeight*1.5).map(el=>el.className||el.tagName),
+     stage:[...paper.querySelectorAll('*')].filter(el=>/plate\.webp|r-library\.webp/.test(getComputedStyle(el).backgroundImage+getComputedStyle(el,'::before').backgroundImage)).map(el=>el.className)};
+   });
+   assert.equal(got.bg,'rgb(255, 255, 255)',`${viewport.width} ${view} 바탕`);assert.deepEqual(got.line,[],`${viewport.width} ${view} 밑줄`);assert.deepEqual(got.pill,[],`${viewport.width} ${view} 알약`);
+   assert.deepEqual(got.stage,{keep4:['k4-top k4-stage'],topik4:viewport.width>=700?['t4-head t4-stage']:[]}[view]||[],`${viewport.width} ${view} 사진 자리`);
+  }
+ }
+ const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${plan}`});await f.waitForSelector('.k4-stage');
+ for(const name of ['phone','pc'])assert.equal(await f.evaluate(async n=>(await fetch(`today3d/packs/${n}/plate.webp`)).status,name),200,`${name} 사진 파일`);
+ assert.equal(await f.evaluate(async()=>(await fetch('assets/v2/r-library.webp')).status),200,'도서관 사진 파일');
+});
+test('내 4급: 성적을 아직 적지 않았어도 풀던 실전 모의는 머리 사진 안에서 바로 이어 푼다',{skip},async t=>{
+ const {f,page,calls}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:''",'2026-12-15')}st.fullMock={device:{run:'z9y8x7-w6v5',order:['listening','writing','reading'],closed:['listening'],remainingMs:3960000},rows:[],pending:0,phase:'synced',accepts:true};window.fail.open={ok:true};`});
+ await f.waitForSelector('.k4-stage [data-act=fmResume]');assert.equal(await f.$$eval('[data-act=fmResume]',e=>e.length),1);assert.ok(await f.$('#kdate'),'날짜 칸도 그대로 선다');
+ await f.click('[data-act=fmResume]');await page.waitForFunction(()=>window.calls.some(c=>c[0]==='open'&&c[1]?.kind==='fullMock'));assert.equal((await calls('open')).length,1);
+});
+// 넓은 화면은 칸이 좌우로 갈린다: 오른쪽에 주간 계획 물음이 열려도 왼쪽 「고치기」 위의 선과 여백은 남고, 좁은 화면에서는 물음의 아랫선 하나로 갈린다.
+test('내 4급: 지난 실전 모의와 「고치기」 위에는 언제나 선이 하나씩 선다',{skip},async t=>{
+ const edge=(f,sel,side)=>f.$eval(sel,(e,s)=>parseFloat(getComputedStyle(e)[`border${s}Width`]),side);
+ for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
+  const wide=viewport.width>=1000;
+  const past=await open(t,'view=keep4',{viewport,patch:`st.lang='ko';${K4AT("announced:'2025-06-10',plannedRound:{cycleId:'cy-a',round:111,exam:'2027-04-11',announce:'2027-05-31',at:1}",'2027-03-01')}st.fullMock={device:null,rows:[{run:'r8k2pq-x7m4',endedAt:Date.UTC(2027,1,20,12),listening:{correct:32,total:50},reading:{correct:41,total:50},writing:null}],pending:0,phase:'synced',accepts:true};`});
+  await past.f.waitForSelector('.k4-fm-past button');
+  assert.equal(await edge(past.f,'.k4-full button','Top'),0,`${viewport.width} 머리 사진 바로 아래 줄`);assert.equal(await edge(past.f,'.k4-fm-past button','Top'),1,`${viewport.width} 지난 실전 모의`);
+  const {f}=await open(t,'view=keep4',{viewport,patch:`st.lang='ko';${K4AT("announced:'2025-04-01'",'2026-12-13')}`
+   +onCall('keep4Choose',"st.keep4.room.plannedRound={cycleId:'cy-a',round:110,exam:'2027-01-10',announce:'2027-02-04',at:1}")
+   +onCall('keep4Weekly','',"{ok:true,preview:{aligned:false,reasonsFull:false,weeklyAsk:false,changes:[{field:'reasons',before:[],after:['exam']}]},reasons:[]}")});
+  await f.waitForSelector('[data-act=choose][data-r="110"]');await f.click('[data-act=choose][data-r="110"]');await f.waitForSelector('.k4-weekly [data-act=weeklyGo]');
+  const gap=await f.evaluate(()=>{const e=document.querySelector('.k4-edit'),a=document.querySelector('.k4-a').getBoundingClientRect();return {left:Math.round(e.getBoundingClientRect().left-a.left),below:Math.round(e.getBoundingClientRect().top-a.bottom)};});
+  assert.equal(gap.left,0,`${viewport.width} 「고치기」는 왼쪽 줄에 선다`);
+  if(wide){assert.equal(await edge(f,'.k4-edit','Top'),1,'주간 계획을 묻는 동안의 「고치기」 윗선');assert.ok(gap.below>=20,`「고치기」 위 여백 ${gap.below}px`);}
+  else assert.equal(await edge(f,'.k4-weekly','Bottom')+await edge(f,'.k4-edit','Top'),1,'물음과 「고치기」 사이의 선은 하나');
+ }
+});
+// 목록의 고르는 줄: 회색 홈마다 흰 판 하나가 고른 칸에만 뜨고, 다른 칸을 고르면 그 판이 옮겨 간다. 움직임 줄이기면 바로 그 칸에 선다.
+test('목록의 고르는 줄: 고른 칸에만 흰 판이 뜨고 누르면 옮겨 가며, 움직임 줄이기에서는 바로 선다',{skip},async t=>{
+ for(const motion of [true,false]){
+  const {f}=await open(t,'view=topik4',{motion,patch:`st.lang='ko'`});await f.waitForSelector('.t4-axis');
+  const grooves=()=>f.$$eval('.t4-filter .tabs',els=>els.map(g=>({thumb:g.querySelectorAll('.thumb').length,on:g.querySelector('.tab.on .thumb')?.parentElement.dataset.t,rows:new Set([...g.querySelectorAll('.tab')].map(b=>Math.round(b.getBoundingClientRect().top))).size})));
+  assert.deepEqual(await grooves(),[{thumb:1,on:'전체',rows:1},{thumb:1,on:'읽기 · 듣기',rows:1}]);
+  const moved=await f.evaluate(()=>{document.querySelector('[data-act=cat][data-v="표현"]').click();const b=document.querySelector('.tab.on[data-act=cat]');return {v:b.dataset.v,run:b.querySelector('.thumb').getAnimations().length,focus:document.activeElement===b,pressed:document.querySelectorAll('.tab[data-act=cat][aria-pressed=true]').length};});
+  assert.deepEqual(moved,{v:'표현',run:motion?1:0,focus:true,pressed:1});await wait(400);
+  assert.deepEqual((await grooves()).map(g=>g.on),['표현 26','읽기 · 듣기']);
+ }
+});
+// 숫자 다섯이 그대로 상태를 고르는 줄이다: 보이는 수만큼만 목록에 남고, 고른 칸은 굵기로만 또렷해진다(폭은 그대로).
+test('목록의 숫자 줄: 전체와 네 상태의 수가 맞고, 누르면 그 수만큼만 남는다',{skip},async t=>{
+ const {f}=await open(t,'view=topik4',{patch:`st.lang='ko';st.topik4.answers=[{itemId:'tii-g4-a-001',choice:0,at:1,aided:false,day:'2026-12-01'}]`});await f.waitForSelector('.tab.num');
+ const row=()=>f.$$eval('.tab.num',els=>els.map(e=>({n:+e.querySelector('b').textContent,t:e.querySelector('span').textContent,on:e.getAttribute('aria-pressed')==='true',w:Math.round(e.getBoundingClientRect().width),bold:+getComputedStyle(e.querySelector('b')).fontWeight})));
+ const first=await row();assert.deepEqual(first.map(x=>[x.t,x.n]),[['전체',67],['아직 안 봄',66],['한 번 더 볼 것',1],['혼자 풂',0],['꿈 장면',16]]);assert.deepEqual(first.map(x=>x.on),[true,false,false,false,false]);
+ for(let i=1;i<5;i++){
+  await f.evaluate(i=>document.querySelectorAll('.tab.num')[i].click(),i);const now=await row(),shown=(await f.$$('.form')).length;
+  assert.deepEqual(now.map(x=>x.on),now.map((_,k)=>k===i),now[i].t);assert.equal(shown,now[i].n,now[i].t);assert.deepEqual(now.map(x=>x.w),first.map(x=>x.w),'누르면 줄이 흔들린다');
+  assert.deepEqual(now.map(x=>x.bold>700),now.map(x=>x.on));assert.equal((await f.$('.t4-go'))===null,shown===0);
+ }
+ // 분류나 영역을 고르면 숫자도 그 안에서 센다: 보이는 수와 누른 뒤 남는 줄이 늘 같다. 분류 단추의 숫자도 같은 기준이다.
+ const kinds=()=>f.$$eval('.tab[data-act=cat] i',els=>els.map(e=>+e.textContent)),rowsLeft=async()=>(await f.$$('.form')).length;
+ await f.click('.tab.num');assert.deepEqual(await kinds(),[13,17,11,26]);
+ for(const [pick,total] of [['[data-act=cat][data-v="조사"]',13],['[data-act=section][data-v=listening]',0],['[data-act=cat][data-v=""]',11]]){
+  await f.click(pick);const shown=await row();assert.equal(shown[0].n,total,pick);assert.ok(shown[1].n+shown[2].n+shown[3].n===total&&shown[4].n<=total,pick);
+  for(let i=4;i>=0;i--){await f.evaluate(i=>document.querySelectorAll('.tab.num')[i].click(),i);assert.equal(await rowsLeft(),shown[i].n,`${pick} ${shown[i].t}`);}
+ }
+ for(const i of [4,0]){await f.evaluate(i=>document.querySelectorAll('.tab.num')[i].click(),i);await f.click('[data-act=cat][data-v=""]');const each=await kinds(),all=await rowsLeft();assert.equal(each.reduce((a,b)=>a+b),all);
+  for(let k=0;k<4;k++){await f.evaluate(k=>document.querySelectorAll('.tab[data-act=cat]')[k+1].click(),k);assert.equal(await rowsLeft(),each[k],`분류 ${k} 숫자 줄 ${i}`);}
+ }
+});
+// 머리의 날짜는 화면에서 가장 큰 글이다. 달과 날이 두 자리여도 「까지」가 날짜에 붙어 한 줄에 서고, 낱말 가운데서 꺾이지 않는다.
+test('내 4급: 가장 긴 날짜도 어느 폭에서나 「까지」까지 한 줄에 선다',{skip},async t=>{
+ for(const [width,height] of [[320,700],[360,800],[390,844],[1000,700],[1280,720],[1440,900]]){
+  const {f}=await open(t,'view=keep4',{viewport:{width,height},patch:`st.lang='ko';${K4AT("announced:'2028-10-31'",'2029-03-01')}`});await f.waitForSelector('.k4-stage .k4-date');
+  const got=await f.$eval('.k4-stage .k4-date',p=>{const note=p.querySelector('small').firstChild,at=(node,a,z)=>{const r=document.createRange();r.setStart(node,a);r.setEnd(node,z);return r.getBoundingClientRect();};
+   const day=at(p.querySelector('b').firstChild,0,12),ga=at(note,0,1),ji=at(note,1,2),go=document.querySelector('.k4-do').getBoundingClientRect();
+   return {text:p.textContent,line:Math.abs(day.bottom-ga.bottom)<9&&Math.abs(ga.top-ji.top)<2,free:go.top>=day.bottom||go.left-ji.right>=24,over:document.documentElement.scrollWidth-innerWidth};});
+  assert.deepEqual(got,{text:'2030년 10월 30일까지 쓸 수 있어요',line:true,free:true,over:0},`${width}`);
+ }
+});
+// 글쇠로 옮겨 다닐 때 머리 사진 위의 흰 단추는 바깥에 흰 테가 선다. 안쪽에 그리면 흰 바탕에 묻힌다.
+test('내 4급: 머리의 「이어 풀기」와 다음 단추 모두 초점 테가 단추 바깥에 보인다',{skip},async t=>{
+ const {f,page}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-06-10'",'2027-03-01')}st.fullMock={device:{run:'z9y8x7-w6v5',order:['listening','writing','reading'],closed:['listening'],remainingMs:3960000},rows:[],pending:0,phase:'synced',accepts:true};`});
+ await f.waitForSelector('.k4-stage [data-act=fmResume]');await f.focus('#ppback');
+ for(const act of ['fmResume','todo']){
+  await page.keyboard.press('Tab');await wait(60);
+  const got=await f.evaluate(()=>{const e=document.activeElement,c=getComputedStyle(e);return {act:e.dataset.act,seen:e.matches(':focus-visible')&&c.outlineStyle!=='none',color:c.outlineColor,out:parseFloat(c.outlineOffset)>0};});
+  assert.deepEqual(got,{act,seen:true,color:'rgb(255, 255, 255)',out:true});
+ }
+});
+// 도서관 사진이 깔리는 폭에서는 숫자 다섯이 사진의 어두운 왼쪽에 모인다. 그보다 좁으면 둘 다 없이 흰 바탕이다.
+test('목록의 머리: 도서관 사진과 왼쪽에 모은 숫자는 같은 폭에서 함께 선다',{skip},async t=>{
+ for(const [width,photo] of [[680,false],[699,false],[700,true],[768,true]]){
+  const {f}=await open(t,'view=topik4',{viewport:{width,height:900},patch:`st.lang='ko'`});await f.waitForSelector('.tab.num');
+  const got=await f.evaluate(()=>({photo:/r-library/.test(getComputedStyle(document.querySelector('.t4-head')).backgroundImage),right:Math.max(...[...document.querySelectorAll('.tab.num')].map(e=>e.getBoundingClientRect().right))/innerWidth}));
+  assert.equal(got.photo,photo,`${width}`);if(photo)assert.ok(got.right<.7,`${width} 숫자 줄이 폭의 ${Math.round(got.right*100)}%까지 간다`);
  }
 });
 // Fable 최종 검수(12-15): 적던 중에 계정 기록이 잠깐 준비되지 않아도 적은 날짜가 사라지지 않는다.
@@ -429,6 +534,13 @@ test('2차 GB1 시험처럼 풀기: 건너뛴 문형은 풀이를 펼쳤을 때�
   await f.click('.form');await f.waitForSelector('.q-choices');await f.click('.q-choices button');await wait(80);return (await calls('recordTopik4')).at(-1)[1].aided;
  };
  assert.equal(await run(false),false);assert.equal(await run(true),true);
+});
+test('시험처럼 풀기의 끝 화면: 다시 볼 문형의 이름이 줄 왼쪽에서 시작한다',{skip},async t=>{
+ for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
+  const {f}=await open(t,'view=mock',{viewport,patch:`st.lang='ko'`});await f.click('[data-act=go]');for(let i=0;i<10;i++)await f.click('[data-act=next]');await f.waitForSelector('.m-done .form');
+  const got=await f.$$eval('.m-done .form',els=>els.map(e=>Math.round(e.querySelector('b').getBoundingClientRect().left-e.getBoundingClientRect().left)));
+  assert.equal(got.length,10);assert.deepEqual(got,got.map(()=>0),`${viewport.width}`);
+ }
 });
 test('2차 GB7 · GB8 · GB9 · CB7 문형 목록: 거르기 안에서만 돌고, 초점과 펼침 상태가 맞다',{skip},async t=>{
  const {f}=await open(t,'view=topik4');await f.waitForSelector('.t4-go');assert.match(await f.$eval('.t4-go',e=>e.textContent),/^Start with/);

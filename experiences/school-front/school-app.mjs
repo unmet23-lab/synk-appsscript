@@ -448,14 +448,14 @@ function mountKeep(opts={}){const mine=epoch.token();panel.ctl=mountKeep4($('#pp
  // 앱 안 실전 모의(HOST.md 「앱 안 실전 모의」): 시트는 호스트(월드 틀)가 띄운다. fullMock 값은 그 길을 아는 호스트만 싣고, 없으면 「내 4급」이 웹 줄을 낸다.
  fullMock:()=>S.fullMock,onFullMock:async(from,canNew)=>{if(!mine())return;const r=await openOver({kind:'fullMock',from,canNew:canNew===true});if(mine()&&(r?.unavailable||r?.error))toast(ui(TXT.fail));}});}
 const saveNote=r=>{if(failed(r))toast(ui(TXT.notSaved));else toast(ui(TXT.saved));};
-const choice=(on,attrs,o,extra='')=>`<button type="button" class="opt${on?' on':''}" aria-pressed="${on}" ${attrs}>${extra}<b>${esc(typeof o==='string'?o:ui(o))}</b></button>`;
+const choice=(on,attrs,o,extra='')=>`<button type="button" class="opt${on?' on':''}" aria-pressed="${on}" ${attrs}>${extra}<b data-t="${esc(typeof o==='string'?o:ui(o))}">${esc(typeof o==='string'?o:ui(o))}</b></button>`;
 const PANELS={
  topik4(body,bank,opts){panel.ctl=mountTopik4(body,t4ctx(bank,{section:opts.section,formId:opts.formId}));},
  mock(body,bank){panel.ctl=mountMock(body,t4ctx(bank,{onTitle:()=>title(T4.mock),onForm:formId=>openPaper('topik4',{formId})}));},
  position(body,bank){
   title(TXT.position);const sum=bankSummary(bank,cleanAnswers(S.topik4.answers,bank));
   put(body,`<div class="slim">${S.position.length?`<ul class="rows">${S.position.map(r=>`<li><b lang="ko">‘${esc(r.name)}’</b><span>${esc(STATUS_TEXT[r.status]?ui(STATUS_TEXT[r.status]):'')}</span></li>`).join('')}</ul>`:`<p class="k-why">${esc(ui(TXT.positionNone))}</p>`}
-   <h2>${esc(ui(TXT.positionForms))}</h2><dl class="t4-sum">${STATUSES.map(s=>`<div class="s-${s.id}"><dt>${esc(ui(s.name))}</dt><dd>${sum[s.id]}</dd></div>`).join('')}</dl><div class="q-next"><button type="button" class="ink" id="pcheck"><b>${esc(ui(TXT.check))}</b>${ARROW}</button><button type="button" class="line-btn" id="pforms">${esc(ui(T4.title))}</button></div></div>`);
+   <h2>${esc(ui(TXT.positionForms))}</h2><dl class="t4-sum">${STATUSES.map(s=>`<div class="s-${s.id}${sum[s.id]?'':' nil'}"><dt>${esc(ui(s.name))}</dt><dd>${sum[s.id]}</dd></div>`).join('')}</dl><div class="q-next"><button type="button" class="ink" id="pcheck"><b>${esc(ui(TXT.check))}</b>${ARROW}</button><button type="button" class="line-btn" id="pforms">${esc(ui(T4.title))}</button></div></div>`);
   $('#pcheck').addEventListener('click',async()=>{const mine=here(),r=await host.open({kind:'diagnostic'});if(!mine()||trouble(r))return;if(r.unavailable)openPaper('mock');});$('#pforms').addEventListener('click',()=>openPaper('topik4'));
  },
  settings(body){

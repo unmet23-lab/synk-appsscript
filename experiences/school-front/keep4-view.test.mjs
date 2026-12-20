@@ -204,8 +204,8 @@ test('앱 안 실전 모의 줄(HOST.md 8절): 손님은 웹 줄, 계정 학생�
  assert.match(fullMockResumeHtml(fm,'en'),/Submitted: Listening, Writing/);
  assert.match(fullMockResumeHtml({...fm,device:{...fm.device,closed:[],remainingMs:0}},'ko'),/아직 낸 영역이 없어요/);
  // 지난 결과: 가장 늦은 회의 끝낸 날(이 기기의 날짜)과 맞은 수. 계정 줄은 최근 12개라 몇째 회인지는 보이지 않는다
- const past=fullMockPastHtml(fm,'ko');
- assert.match(past,/data-act="fmPast"/);{const d=new Date(fm.rows[0].endedAt);assert.ok(past.includes(`${d.getMonth()+1}월 ${d.getDate()}일`),past);}assert.doesNotMatch(past,/회째/);assert.match(past,/듣기 32\/50/);assert.match(past,/읽기 35\/50/);assert.match(past,/쓰기 60\/100/);
+ const past=fullMockPastHtml(fm,'ko'),read=past.replace(/<[^>]+>/g,'');
+ assert.match(past,/data-act="fmPast"/);{const d=new Date(fm.rows[0].endedAt);assert.ok(past.includes(`${d.getMonth()+1}월 ${d.getDate()}일`),past);}assert.doesNotMatch(past,/회째/);assert.match(read,/듣기 32\/50/);assert.match(read,/읽기 35\/50/);assert.match(read,/쓰기 60\/100/);
  assert.match(fullMockPastHtml({...fm,rows:[fm.rows[1]]},'ko'),/쓰기 2\/4문항 매김/);assert.doesNotMatch(fullMockPastHtml({...fm,rows:[fm.rows[1]]},'ko'),/9\/100/);
  assert.match(fullMockPastHtml({...fm,rows:[fm.rows[1]]},'en'),/Writing 2\/4 marked/);
  assert.match(fullMockPastHtml({...fm,rows:[{...fm.rows[1],writing:null}]},'ko'),/쓰기 매기기 전/);

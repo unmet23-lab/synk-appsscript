@@ -17,6 +17,7 @@ export const K4=Object.freeze({
  haveQ:t('TOPIK 4급 이상 성적이 있나요?','Do you have a TOPIK level 4 or higher result?','Танд TOPIK-ийн 4 ба түүнээс дээш түвшний дүн байгаа юу?'),
  haveNote:t('5급과 6급도 같은 2년이라 여기에 적어요.','Levels 5 and 6 also last two years, so note them here too.','5, 6-р түвшин ч мөн хоёр жил хүчинтэй тул энд бичнэ.'),
  yes:t('발표일 적기','Enter the result date','Дүн гарсан өдрөө бичих'),get4:t('4급 따기','Get level 4','4-р түвшин авах'),
+ myScore:t('내 TOPIK 성적','My TOPIK result','Миний TOPIK-ийн дүн'),
  validUntil:t('까지 쓸 수 있어요','is the last valid day','хүртэл хүчинтэй'),
  next:t('다음 할 일','Next step','Дараагийн алхам'),
  todoReview:n=>t(`다시 볼 말 ${n}개 복습하기`,`Review ${n} word${n>1?'s':''}`,`${n} үг давтах`),
@@ -134,12 +135,13 @@ export function fullMockResumeHtml(fm,lang){
  const bits=[T(done.length?K4.fmClosed(names):K4.fmNoneClosed,lang),...(d.remainingMs>0?[fullMockLeft(d.remainingMs,lang)]:[])];
  return `<section class="k4-fm"><div class="k4-list"><button type="button" data-act="fmResume"><span class="k4-fm-t"><b>${esc(T(K4.fmResume,lang))}</b>${bits.map(b=>`<small>${esc(b)}</small>`).join('')}</span>${ARROW}</button></div></section>`;
 }
+const sentences=text=>String(text).replace(/([.?!]) /g,'$1\n').split('\n').map(s=>`<span>${esc(s)}</span>`).join(' ');
 export function fullMockPastHtml(fm,lang){
  const rows=fm?.rows||[];if(!rows.length)return '';
  const r=rows[0],at=new Date(r.endedAt),bits=Number.isFinite(at.getTime())?[short(`${at.getFullYear()}-${at.getMonth()+1}-${at.getDate()}`,lang)]:[];
- for(const a of ['listening','reading'])if(r[a])bits.push(`${T(K4.area[a],lang)} ${r[a].correct}/${r[a].total}`);
- bits.push(!r.writing?T(K4.fmNoWriting,lang):r.writing.scored<r.writing.total?T(K4.fmWritingPart(r.writing.scored,r.writing.total),lang):`${T(K4.area.writing,lang)} ${r.writing.points}/${r.writing.max}`);
- return `<div class="k4-list k4-fm-past"><button type="button" data-act="fmPast"><span class="k4-fm-t"><b>${esc(T(K4.fmPast,lang))}</b>${bits.map(b=>`<small>${esc(b)}</small>`).join('')}</span>${ARROW}</button></div>`;
+ const full=r.writing&&r.writing.scored>=r.writing.total,nums=[...['listening','reading'].filter(a=>r[a]).map(a=>[a,r[a].correct,r[a].total]),...(full?[['writing',r.writing.points,r.writing.max]]:[])];
+ const rest=full?'':!r.writing?T(K4.fmNoWriting,lang):T(K4.fmWritingPart(r.writing.scored,r.writing.total),lang);
+ return `<div class="k4-list k4-fm-past"><button type="button" data-act="fmPast"><span class="k4-fm-t"><b>${esc(T(K4.fmPast,lang))}</b>${bits.map(b=>`<small>${esc(b)}</small>`).join('')}${nums.length?`<span class="k4-fm-n">${nums.map(([a,got,max])=>`<span><small>${esc(T(K4.area[a],lang))}</small> <b>${esc(got)}<i>/${esc(max)}</i></b></span>`).join('')}</span>`:''}${rest?`<small class="k4-fm-w">${esc(rest)}</small>`:''}</span>${ARROW}</button></div>`;
 }
 export function fullMockStatusHtml(fm,lang){
  if(!fm)return '';
@@ -221,7 +223,7 @@ export function keep4CardHtml(m,lang='ko',opts={}){
  const c=keep4CardText(m,lang,opts);
  if(m.kind==='empty')return `<section class="k4card" aria-label="${esc(T(K4.title,lang))}"><p class="k4-q">${esc(c.head)}</p><p class="k4-sub">${esc(c.sub)}</p><div class="k4-acts"><button type="button" class="k4-btn" data-k4="open">${esc(T(K4.yes,lang))}</button><button type="button" class="k4-btn line" data-k4="get4">${esc(T(K4.get4,lang))}</button></div></section>`;
  const busy=m.kind==='loading',on=m.kind==='plan'||m.kind==='ask'||m.kind==='conflict';
- return `<section class="k4card${busy?' wait':''}" aria-label="${esc(T(K4.title,lang))}"${busy?' aria-busy="true"':''}><button type="button" class="k4-open" data-k4="${m.kind==='conflict'?'recover':'open'}"${on?'':' disabled'}><span class="k4-main"><span class="k4-h">${esc(c.head)}</span>${c.date?`<span class="k4-date"><b>${esc(c.date)}</b> <small>${esc(c.dateNote)}</small></span>`:''}${c.sub?`<span class="k4-sub">${esc(c.sub)}</span>`:''}${c.note?`<span class="k4-sub">${esc(c.note)}</span>`:''}${c.line?`<span class="k4-line">${esc(c.line)}</span>`:''}${c.reg?`<span class="${c.regNow?'k4-warn':'k4-line'}">${esc(c.reg)}</span>`:''}${c.warn?`<span class="k4-warn">${esc(c.warn)}</span>`:''}</span>${c.todo?`<span class="k4-todo"><small>${esc(T(K4.next,lang))}</small> <b>${esc(c.todo)}</b></span>`:c.act?`<span class="k4-todo"><b>${esc(c.act)}</b></span>`:''}${on?`<span class="k4-arrow">${ARROW}</span>`:''}</button></section>`;
+ return `<section class="k4card${busy?' wait':''}" aria-label="${esc(T(K4.title,lang))}"${busy?' aria-busy="true"':''}><button type="button" class="k4-open" data-k4="${m.kind==='conflict'?'recover':'open'}"${on?'':' disabled'}><span class="k4-main"><span class="k4-h">${esc(c.head)}</span>${c.date?`<span class="k4-date"><b>${esc(c.date)}</b>${lang==='ko'?'':' '}<small>${esc(c.dateNote)}</small></span>`:''}${c.sub?`<span class="k4-sub">${esc(c.sub)}</span>`:''}${c.note?`<span class="k4-sub">${esc(c.note)}</span>`:''}${c.line?`<span class="k4-line">${esc(c.line)}</span>`:''}${c.reg?`<span class="${c.regNow?'k4-warn':'k4-line'}">${esc(c.reg)}</span>`:''}${c.warn?`<span class="k4-warn">${esc(c.warn)}</span>`:''}</span>${c.todo?`<span class="k4-todo"><small>${esc(T(K4.next,lang))}</small> <b>${esc(c.todo)}</b></span>`:c.act?`<span class="k4-todo"><b>${esc(c.act)}</b></span>`:''}${on?`<span class="k4-arrow">${ARROW}</span>`:''}</button></section>`;
 }
 /** 「휴대폰 달력에 넣기」 파일 글. 넣을 일정이 없거나 「지금 성적으로 충분해요」면 ''. */
 export function keep4IcsOf(m,lang,stamp=Date.now()){
@@ -248,7 +250,7 @@ export function mountKeep4(box,ctx){
  /** 회차 하나: 머리(회차)와 접수, 시험, 발표 세 칸. 글 한 줄(roundLine)은 좁은 홈 칸에만 쓴다. */
  function roundHtml(r,label,{mine=false}={}){
   const state=r.register==='open'?L(K4.registerOpen):r.register==='closed'?L(K4.registerClosed):'';
-  const cell=(name,value,note='',wide=false)=>`<div${wide?' class="wide"':''}><dt>${esc(name)}</dt><dd>${esc(value)}${note?`<small>${esc(note)}</small>`:''}</dd></div>`;
+  const cell=(name,value,note='',wide=false)=>`<div${wide?' class="wide"':''}><dt>${esc(name)}</dt><dd>${esc(value)}${note?`<small${r.register==='open'?' class="now"':''}>${esc(note)}</small>`:''}</dd></div>`;
   return `<p class="k4-rh"><b>${esc(L(K4.round(r.round)))}</b>${label?`<span>${esc(label)}</span>`:''}</p><dl class="k4-steps${mine?' two':''}">${r.registerStart?cell(L(K4.register),range(r.registerStart,r.registerEnd,lang),state,mine):''}${cell(L(K4.exam),mine?keepDate(r.exam,lang):short(r.exam,lang))}${cell(L(K4.announce),mine?keepDate(r.announce,lang):short(r.announce,lang))}</dl>`;
  }
  function roundsHtml(p){
@@ -316,19 +318,17 @@ export function mountKeep4(box,ctx){
    <div class="k4-acts"><button type="button" class="ink" data-act="save"><b>${esc(L(K4.save))}</b></button>${announced?`<button type="button" class="link" data-act="clear">${esc(L(K4.clear))}</button>`:''}</div>`;
   const needForm=p?`<fieldset class="k4-need"><legend${asking?' class="sr"':''}>${esc(L(K4.need))}</legend><p>${esc(L(K4.needHelp))}</p><div class="k4-days">${needs.map((d,i)=>`<input type="date" data-need="${i}" aria-label="${esc(L(K4.need))} ${i+1}" min="${esc(m.today)}" value="${esc(d)}">`).join('')}</div><p class="k-err" id="kerrn" role="alert"></p><button type="button" class="line-btn" data-act="needs">${esc(L(K4.needSave))}</button></fieldset>`:'';
   const get4=`<section class="k4-get4" id="k4get4"><p class="k4-h">${esc(L(p?K4.get4:K4.notYet))}</p>${p?'':`<h2>${esc(L(K4.get4))}</h2>`}<p class="k4-sub">${esc(L(K4.soon))}</p><div class="k4-list"><button type="button" data-act="forms">${esc(L(K4.forms))}${ARROW}</button><button type="button" data-act="mock">${esc(L(K4.shortMock))}${ARROW}</button><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(L(K4.freeMock))}${ARROW}</a></div></section>`;
+  const resume=fullMockResumeHtml(fm,lang);
   box.innerHTML=`<div class="k4">
-   ${fullMockResumeHtml(fm,lang)}
-   ${p?`<section class="k4-top">${c.date?`<p class="k4-date" tabindex="-1" data-focus><b>${esc(c.date)}</b> <small>${esc(c.dateNote)}</small></p>`:''}${c.sub?`<p class="k4-sub"${c.date?'':' tabindex="-1" data-focus'}>${esc(c.sub)}</p>`:''}${p.enough?`<p class="k4-sub">${esc(L(K4.enoughNote))}</p>`:''}${c.note?`<p class="k4-sub">${esc(c.note)}</p>`:''}${p.targetFrom==='need'?`<p class="k4-sub">${esc(L(K4.target(D3(p.target))))}</p>`:''}
-    ${asking?'':`<button type="button" class="ink" data-act="todo"><b>${esc(c.todo)}</b>${ARROW}</button>`}
-    ${keep4FullMock(m)?fullMockNewHtml(fm,lang):''}
-    ${ics?`<div class="k4-ics"><button type="button" class="line-btn" data-act="ics">${esc(L(K4.ics))}</button><small>${esc(L(K4.icsNote))}</small></div>`:''}</section>`
-   :`<section class="k4-top"><h2 tabindex="-1" data-focus>${esc(L(K4.haveQ))}</h2><p class="k4-sub">${esc(L(K4.haveNote))}</p></section>`}
-   ${fullMockPastHtml(fm,lang)}${fullMockStatusHtml(fm,lang)}
-   ${asking?`<section class="k4-form">${dateForm}</section>`:''}
+   ${p?`<section class="k4-top k4-stage"><div class="k4-say">${c.date?`<p class="k4-lb">${esc(L(K4.myScore))}</p><p class="k4-date" tabindex="-1" data-focus><b>${esc(c.date)}</b>${lang==='ko'?'':' '}<small>${esc(c.dateNote)}</small></p>`:''}${c.sub?`<p class="k4-sub"${c.date?'':' tabindex="-1" data-focus'}>${c.date?esc(c.sub):sentences(c.sub)}</p>`:''}${p.enough?`<p class="k4-sub">${esc(L(K4.enoughNote))}</p>`:''}${c.note?`<p class="k4-sub">${esc(c.note)}</p>`:''}${p.targetFrom==='need'?`<p class="k4-sub">${esc(L(K4.target(D3(p.target))))}</p>`:''}</div>${resume||!asking?`<div class="k4-do">${resume}${asking?'':`<button type="button" class="ink" data-act="todo"><b>${esc(c.todo)}</b>${ARROW}</button>`}</div>`:''}</section>`
+   :`<section class="k4-top k4-stage"><div class="k4-say"><h2 tabindex="-1" data-focus>${esc(L(K4.haveQ))}</h2><p class="k4-sub">${esc(L(K4.haveNote))}</p></div>${resume?`<div class="k4-do">${resume}</div>`:''}</section>`}
+   <div class="k4-a">${p&&keep4FullMock(m)?fullMockNewHtml(fm,lang):''}
+   ${ics?`<div class="k4-ics"><button type="button" class="line-btn" data-act="ics">${esc(L(K4.ics))}</button><small>${esc(L(K4.icsNote))}</small></div>`:''}${fullMockPastHtml(fm,lang)}${fullMockStatusHtml(fm,lang)}
+   ${asking?`<section class="k4-form">${dateForm}</section>`:''}</div><div class="k4-b">
    ${p?`<section class="k4-rounds">${roundsHtml(p)}</section>`:''}
-   <div id="k4weekly">${weeklyHtml()}</div>
+   <div id="k4weekly">${weeklyHtml()}</div></div><div class="k4-c">
    ${p?`<details class="k4-more k4-edit"${!asking&&(edit||typo)?' open':''}><summary>${esc(L(asking?K4.need:K4.edit))}</summary><div class="k4-form">${asking?'':dateForm}${needForm}</div></details>`:''}
-   ${!p||p.ended?get4:''}
+   ${!p||p.ended?get4:''}</div>
   </div>`;
   // 「날짜만 고쳐요」를 묻는 동안 다시 그려도 칸에는 물은 날짜가 남는다(옛 날짜로 돌아가면 그 단추가 옛 날짜를 저장한다).
   if(typo){const i=box.querySelector('#kdate');if(i)i.value=typo;}
