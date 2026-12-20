@@ -63,7 +63,7 @@ test('2판 ②: the direction screen is the room — the turn line, 「leave it 
   assert.deepEqual([...html.matchAll(/data-dp-sheet="(\w+)" aria-labelledby="dp-sheet-\w+-title"( hidden)?>/g)].map(m=>[m[1],!!m[2]]),[['dir',true],['note',true],['more',true]]);
   const dir=html.slice(html.indexOf('data-dp-sheet="dir"'),html.indexOf('</section>',html.indexOf('data-dp-sheet="dir"')));
   assert.match(dir,/<h2 class="sx-serif" id="dp-sheet-dir-title" tabindex="-1">방향 두 안<\/h2>/);
-  assert.match(dir,/<article class="sx-dp-card is-on" data-dp-card="a"><div class="sx-dp-card-pic" data-dp-frame="a"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><\/div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">01<\/span> 추천<\/p><h3 class="sx-serif">아니, 잠깐<\/h3>/);
+  assert.match(dir,/<article class="sx-dp-card is-on" data-dp-card="a"><div class="sx-dp-card-pic" data-dp-frame="a"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true">＋<\/span><\/button><\/div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">01<\/span> 추천<\/p><h3 class="sx-serif">아니, 잠깐<\/h3>/);
   assert.match(dir,/data-dp-card="b"[\s\S]*<span class="sx-no">02<\/span> 다른 안<\/p>/);
   assert.match(dir,/data-dp-film="taste" data-dp-for="a"/);assert.match(dir,/data-dp-film="work" data-dp-for="a"/);
   assert.match(dir,/<button type="button" class="sx-go is-solid sx-dp-card-go" data-dp-pick="a" aria-pressed="true"><span>이 안을 보고 있어요<\/span><\/button>/);
@@ -150,7 +150,7 @@ test('a product-only proposal shows the direction picture on the stage with its 
   const p=roomModel(project({direction:open({modelId:undefined}),answers:{modelChoice:'none'}})),html=directionView(p);
   assert.equal(p.direction.noModel,true);
   assert.match(html,/<section class="sx-room-a" data-stage="still">/);
-  assert.match(html,/<div class="sx-dp-still" data-dp-frame="a" data-dp-stage-frame><img class="sx-q-fill" src="\/pulse\/api\/studio\/media\/img-a" data-cap alt="" decoding="async" data-dp-still><p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">01<\/span> 아니, 잠깐<\/p><\/div><div class="sx-dp-stage-acts" data-dp-stage-acts><button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="a"/);
+  assert.match(html,/<div class="sx-dp-still" data-dp-frame="a" data-dp-stage-frame><img class="sx-q-fill" src="\/pulse\/api\/studio\/media\/img-a" data-cap alt="" decoding="async" data-dp-still><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true">＋<\/span><\/button><p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">01<\/span> 아니, 잠깐<\/p><\/div><div class="sx-dp-stage-acts" data-dp-stage-acts><button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="a"/);
   assert.match(html,/data-dp-film="work" data-dp-for="a"/,'no model, and the similar-work button stays');
   assert.doesNotMatch(html,/data-dp-fold="model"|data-hall/);assert.match(html,/data-dp-lede>「아니, 잠깐」으로 추천드려요\./);
   // 전용 인물로 가는 의뢰(판 3): 무대와 아이콘 줄에 그 인물의 기준 얼굴, 옷 · 머리 칩은 없다.
@@ -186,4 +186,34 @@ test('money the customer pays is never rounded: whole 만 원 → 「39만원」
   const {setLocale}=await import('./public/pulse-app/i18n.mjs');
   await setLocale('en');
   try{assert.equal(at(395000),'KRW 395,000');assert.equal(at(390000),'KRW 390,000');assert.equal(at(15000),'KRW 15,000');}finally{await setLocale('ko');}
+});
+
+test('휴대폰에서 방향 그림을 모델보다 먼저 표시하고 확대 창을 닫으면 원래 단추로 돌아간다',async()=>{
+  const {openDirectionImage}=await import('./public/pulse-app/film-views.mjs');
+  const html=directionView(roomModel(project({direction:open()})));
+  assert.ok(html.indexOf('data-dp-hero')>=0&&html.indexOf('data-dp-hero')<html.indexOf('data-dp-stage'));
+  assert.match(html,/data-dp-zoom="a" aria-label="아니, 잠깐 크게 보기" aria-haspopup="dialog"/);
+  assert.match(read('film.css'),/\.sx-dp-card\{grid-template-columns:minmax\(0,1fr\)/);
+  const prev=globalThis.document;
+  globalThis.document={body:{append(){}},createElement:()=>({
+    events:{},setAttribute(k,v){this[k]=v;},append(...items){this.children=items;},
+    addEventListener(k,fn){this.events[k]=fn;},showModal(){this.open=true;},close(){this.open=false;this.events.close();},remove(){this.removed=true;}
+  })};
+  try{
+    for(const via of ['close','background','cancel']){
+      let focus=false;
+      const box=openDirectionImage({isConnected:true,focus(){focus=true;}},{src:'/picture',name:'B'});
+      assert.ok(box.open);assert.equal(box.children[1].src,'/picture');assert.equal(box.children[0]['aria-label'],'닫기');
+      if(via==='cancel')box.close();else box.events.click({target:via==='close'?box.children[0]:box});
+      assert.ok(box.removed&&focus);
+    }
+  }finally{if(prev===undefined)delete globalThis.document;else globalThis.document=prev;}
+});
+test('새 방향의 패키지 가격은 안내에만 보이고, 이미 보낸 방향만 기존 제안값을 유지한다',async()=>{
+  const {dialogContent}=await import('./public/pulse-app/views.mjs');
+  const price=item=>dialogContent('desk-direction',item).match(/<input name="price"[^>]+>/)[0];
+  for(const value of [undefined,null,'',0])assert.match(price({price:value}),/value=""/);
+  assert.match(price({packagePrice:590000}),/value="".*placeholder="패키지 참고가 590,000원" required/);
+  assert.match(price({price:120000}),/value="120000"/);
+  assert.match(read('app.mjs'),/price:'',packagePrice:pkg\?\.days&&pkg.price>0/);
 });

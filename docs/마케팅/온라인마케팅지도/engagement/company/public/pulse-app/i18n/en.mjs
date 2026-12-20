@@ -3,6 +3,13 @@
 // such as {josa} · {eul} · {ro} are simply left out here.
 const C='\u0004';
 export default {
+  '책 · 강의 · 디지털 상품':'Books, courses and digital products',
+  '전자책, 온라인 강의, 템플릿, 디지털 콘텐츠':'E-books, online courses, templates and digital content',
+  '예시 장면 · 레아 · 긴 검은 생머리와 짙은 파란 셔츠, 또렷한 눈매':'Sample scene · Rea · Long straight black hair, a deep blue shirt and a striking gaze',
+  '누가 보나요? (선택)':'Who is this ad for? (optional)',
+  '벡터 파일(SVG) · 어떤 크기에서도 선명하게 얹을 수 있어요':'Vector file (SVG) · Stays sharp at any size',
+  '{total}개 중 {count}개 확인 필요 · {name} · {detail}':'Check {count} of {total} files · {name} · {detail}',
+  '{count}개 모두 선명하게 쓸 수 있어요':'All {count} files are sharp enough',
   // request form — chrome
   'SYNK PULSE 처음으로':'SYNK PULSE home',
   '적은 내용':'Your answers',

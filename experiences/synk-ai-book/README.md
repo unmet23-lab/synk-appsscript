@@ -1,6 +1,6 @@
 # SYNK 1호 도서 상점 (`synk.im/ai/book/`)
 
-『실전 AI & 바이브 코딩 매뉴얼』 개정 1.3판을 홈페이지에서 직접 파는 정식 상점 페이지입니다. 영어와 몽골어 쪽, 결제 시트의 디자인은 자체결제 시안 B 옵시디언 스튜디오(`docs/디자인/자체결제_시안_20261207/b.html`) 확정본에, 구매 버튼을 누르면 스크롤 없이 오른쪽에서 480px 순흑 결제 시트가 열리는 업그레이드를 더했습니다(모바일은 전폭).
+『실전 AI & 바이브 코딩 매뉴얼』 개정 1.3판의 한국어 판매 페이지는 크몽 구매로 연결됩니다. 52주 동안 매주 새 글을 받는 기본 구성은 59,000원이며 질문 3회를 추가하면 99,000원입니다. 영어와 몽골어 쪽, 결제 시트의 디자인은 자체결제 시안 B 옵시디언 스튜디오(`docs/디자인/자체결제_시안_20261207/b.html`) 확정본을 따릅니다.
 
 한국어 쪽은 2026-12-20부터 사는 사람이 확인하는 순서로 다시 지은 판입니다. 영어와 몽골어 쪽은 아직 예전 짜임입니다. 참고한 판매 쪽과 출시 시기, 첫 단추를 바꾸는 자리는 [다시 지은 기록](../../docs/디자인/AI책_판매쪽_다시짓기_20261219/README.md)에 있습니다.
 
@@ -8,11 +8,11 @@
 
 ```sh
 node experiences/synk-ai-book/build.mjs            # 공개하는 판 → dist/ai/book/ (한국어, 영어, 몽골어)
-node experiences/synk-ai-book/build.mjs --출시 now --나갈곳 experiences/synk-ai-book/dist-ko-now   # 판매 중 상태 미리보기
-node experiences/synk-ai-book/build.mjs --구성 year --나갈곳 experiences/synk-ai-book/dist-ko-year   # 매주 새 글 1년 시안(공개하지 않음)
+node experiences/synk-ai-book/build.mjs --구성 year   # 기본 빌드와 동일
+node experiences/synk-ai-book/build.mjs --구성표 구성.json --나갈곳 experiences/synk-ai-book/dist-ko-year   # 후보만 별도 폴더에 빌드
 node --test experiences/synk-ai-book/ko.test.js    # 한국어 쪽: 판매처와 출시 값, 미리보기, 주간 글, 작업 폴더
 node --test experiences/synk-ai-book/app.test.js   # 결제 흐름(흉내 서버), 영어와 몽골어 쪽, 문구, 금칙어, 서체
-node experiences/synk-ai-book/qa/preview-ko.mjs    # 127.0.0.1:8931에서 / 사전예약, /now/ 판매 중, /year/ 시안
+node experiences/synk-ai-book/qa/preview-ko.mjs    # 127.0.0.1:8931에서 / 기본 판매판, /year/ 별도 빌드
 node experiences/synk-ai-book/qa/ko-눌러보기.mjs    # 띄워 둔 한국어 쪽을 1440, 1024, 390, 360에서 눌러 봄
 node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa/check.mjs   # 크롬 실측(결제 시트), 캡처는 %TEMP%/synk-ai-book-qa
 ```

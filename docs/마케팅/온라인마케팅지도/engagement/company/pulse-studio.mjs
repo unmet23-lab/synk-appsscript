@@ -8,6 +8,7 @@ import {deliverableActions,applyDeliverableAction,deliverableView} from './pulse
 import {feedbackRoundActions,applyFeedbackRoundAction,feedbackRoundsView} from './pulse-feedback-rounds.mjs';
 import {previewActions,applyPreviewAction,previewsView,visiblePreviewAssetIds} from './pulse-previews.mjs';
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
+import {pagePhotoSlot} from './public/pulse-app/request-data.mjs';
 import {requestActions,applyRequestAction,requestView,usesRequestFlow,kmongRefTokens,sentSceneCards,isSceneSnapshot} from './pulse-requests.mjs';
 import {draftApproverId} from './workspace-owner.mjs';
 import {peopleActions,applyPeopleAction,peopleRequestsView} from './pulse-people-requests.mjs';
@@ -254,8 +255,10 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   const READ_LATE='화면을 새로 고친 뒤 다시 시도해 주세요.';
   // 읽은 사진을 붙일 칸: 그 갈래의 자료 장에 보이는 사진 칸(설계 검토 CA13). 매장 · 앱 · 브랜드에는 정면 사진 칸이 없다.
   // 종류는 화면의 채우기 규칙과 같이 고른다: 손님이 정한 종류가 있으면 그것, 앞 읽기가 넣은 종류 그대로이거나 비었으면 이번 읽기의 추천.
-  const PAGE_PHOTO_SLOT={food:'front',beauty:'front',living:'front',fashion:'front',place:'space',app:'screens',brand:'scene'};
-  const pagePhotoSlot=(request,read)=>{const mine=request?.answers?.kind||'',was=request?.read?.rec?.kind||'',next=read?.rec?.kind||'';return PAGE_PHOTO_SLOT[mine&&mine!==was?mine:next||mine]||'front';};
+  const readPhotoSlot=(request,read)=>{
+    const mine=request?.answers?.kind,was=request?.read?.rec?.kind;
+    return pagePhotoSlot(request?.answers?.pendingProduct?'':mine&&mine!==was?mine:read?.rec?.kind||mine);
+  };
   function readableRequest(row){
     if(row.stage==='archived')throw fail('보관된 프로젝트예요.',409);
     const request=row.studio?.request;
@@ -286,7 +289,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const oldIds=new Set(old.map(file=>file.id)),oldDisk=studio.assets.filter(asset=>oldIds.has(asset.id)).map(asset=>asset.diskName).filter(Boolean);
     const files=(request.files||[]).filter(file=>!oldIds.has(file.id));
     studio.assets=studio.assets.filter(asset=>!oldIds.has(asset.id));
-    const kept=[],shown=[],photoSlot=pagePhotoSlot(request,read);
+    const kept=[],shown=[],photoSlot=readPhotoSlot(request,read);
     for(const file of written){
       if(files.length>=maxFiles||studio.assets.length>=120)continue;
       const slot=file.slot==='logo'?'logo':photoSlot,view={id:file.id,slot,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,inline:true,source:'page'};

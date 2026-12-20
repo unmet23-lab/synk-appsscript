@@ -61,6 +61,7 @@ test('직원 꾸러미 칸: 줄마다 그림 · 갈래 · 설명 · 앞으로 ·
   const assets=[media('g1','image/jpeg'),media('g2','image/png'),media('g3','image/png'),media('p1','image/png',{purpose:'progress'}),media('m1','image/jpeg',{purpose:'message'}),media('v1','audio/mpeg'),media('v2','audio/wav'),media('mv','video/mp4')];
   const s={mode:'staff',canEdit:true,project:{id:'p1',translation:{locale:'en'},studio:{assets,scenes,draftKit:kit,request:{draftKit:true,number:'P-1218-AB12',answers:{package:'s15'}}}}};
   const html=draftKitPanel(s);
+  assert.deepEqual([...html.matchAll(/data-remember-key="([^"]+)"/g)].map(match=>match[1]),['k1','k2']);
   assert.match(html,/룩 보드 2\/8장, 가편집 소리 있음/);
   assert.equal((html.match(/data-kit-row/g)||[]).length,2);assert.match(html,/data-action="kit-up" data-index="0" disabled/);assert.match(html,/data-action="kit-remove" data-index="1"/);
   assert.match(html,/data-tr-missing/);assert.match(html,/번역이 필요해요/);assert.match(html,/name="noteTr"/);
@@ -189,7 +190,7 @@ test('구현 검수 고침: 가편집 시계는 소리를 기다리는 동안 �
   // 소리를 못 읽으면 화면에 보이던 시각에서 잇는다 — 다시 불러오다 실패한 소리의 0초로 되감기지 않게(카본 A4)
   assert.ok(film.includes("if(playing&&voiced)silent(held,t('소리를 불러오지 못했어요. 소리 없이 흐름을 보여 드려요.'));")&&film.includes('held=from;const watch={waited:0,last:performance.now()};'));
   // 다시 누른 올리기 기억(kitUploadMemory)을 쓰고 저장이 끝나면 지운다(CA3 · GA2 · GA3 · GA8). 편집 권한이 없으면 보내지 않는다(CA4)
-  assert.ok(app.includes('kitUploadMemory({hash:fileSha256,upload:file=>uploadStaffMedia(file)})')&&app.includes('ids.push(await kitUpload(file))')&&app.includes('await kitUpload(file):picked')&&app.includes('kitUploads?.clear();')&&app.includes("mutate(()=>kitSaved(studioAction('draft_kit_save',kit)),{message})"));
+  assert.ok(app.includes('kitUploadMemory({hash:fileSha256,upload:file=>uploadStaffMedia(file)})')&&app.includes('ids.push(await kitUpload(file))')&&app.includes('await kitUpload(file):picked')&&app.includes('kitUploads?.clear();')&&app.includes("mutate(()=>kitSaved(studioAction('draft_kit_save',kit)),{form:kitForm(),message})"));
   assert.ok(app.includes('{if(s.canEdit&&!s.demo)await draftKitSubmit(type,form,values);return;}')&&app.includes('{if(s.canEdit&&!s.demo)await draftKitMove('));
   // 빈 소리 파일은 알리고, 사진 상품은 소리 번역 빠짐을 세지 않고, 고칠 곳이 남으면 승인을 보내지 않는다(카본)
   assert.ok(app.includes("if(file&&!file.size){notice('빈 파일이에요. 다른 소리 파일을 골라 주세요.');return;}")&&app.includes('!photo&&!!kit.sound?.trMissing')&&app.includes("onApprove:(state,parts={})=>{"));
@@ -222,4 +223,19 @@ test('꾸러미 올리기 다시 누르기 기억: 내용까지 같은 파일만
   // 브라우저 지문: 내용의 sha256, 지문을 못 만들면 빈 글
   assert.equal(await fileSha256(new Blob(['abc'])),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assert.equal(await fileSha256({arrayBuffer:async()=>{throw new Error('읽기 실패');}}),'');
+});
+
+test('룩 보드에서 두 장의 설명과 갈래를 바꾼 뒤 재정렬해도 서로 덮지 않고 저장 후에는 비운다',async()=>{
+  const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
+  const src=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
+  const drafts=new Map(),form={dataset:{form:'draft-kit'},elements:[],closest:()=>null};
+  const ctx={drafts,draftKey:()=> 'kit',scope:{querySelectorAll:()=>[form]}};
+  runInNewContext(src.slice(src.indexOf('function remember(event)'),src.indexOf('function clearDraft('))+src.match(/function clearDraft[^\n]+/)[0],ctx);
+  const row=(id,name,value)=>({name,value,closest:q=>q==='form[data-form]'?form:q==='[data-remember-key]'?{dataset:{rememberKey:id}}:null});
+  form.elements=[row('a','note','유리'),row('b','note','빛'),row('a','aspect','texture'),row('b','aspect','light')];
+  for(const target of form.elements){ctx.remember({target});target.value='';}
+  form.elements.reverse();ctx.restore(ctx.scope);
+  assert.deepEqual(form.elements.map(el=>el.value),['light','texture','빛','유리']);
+  ctx.clearDraft('kit',4);form.elements[2].value='저장한 설명';ctx.restore(ctx.scope);
+  assert.equal(form.elements[2].value,'저장한 설명');
 });

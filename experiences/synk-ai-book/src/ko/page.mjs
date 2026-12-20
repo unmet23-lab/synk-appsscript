@@ -1,5 +1,5 @@
 // 1호 책 판매 쪽 한국어 판의 화면 틀(2026-12-19 다시 지은 판). build.mjs가 부른다.
-//   짜임은 둘이다. 지금 공개하는 짜임(본문 먼저)과 매주 새 글을 앞세운 짜임(YEAR가 있을 때). 겉은 같다.
+//   기본은 매주 새 글을 앞세운 1년 구성이다. 기간별 구성표를 시험할 때는 본문을 먼저 보여 준다.
 //   값 칸은 구성의 꼴을 따라간다. 기간이 다른 셋이면 buy, 1년 구성이면 buyYear다(text.mjs의 planKind).
 //   글은 text.mjs, 미리보기 쪽은 peek.json, 목차는 toc.json, 주간 글은 웹북의 patchnotes.json, 작업 폴더는 웹북의 스타터킷 원본에서 온다.
 //   여기에는 문장을 적지 않는다. 단추 이름처럼 짧은 말도 text.mjs의 UI에 있다.
@@ -116,8 +116,8 @@ const forNew = (s) => s.split(/(?<=\.) /).filter((x) => !/\w_\w+\.md/.test(x)).j
 /** 긴 요청문은 문장마다 줄을 바꿔 보인다. 복사되는 글은 원문 그대로다. */
 const bySentence = (s) => s.split(/(?<=\. )/).map((x) => `<span>${esc(x)}</span>`).join('');
 /** 왼쪽 목록에서 고르고 오른쪽에서 끝까지 읽는다. 목록은 나온 차례대로 세우고, 그 밑에 오늘 사면 언제까지 이어지는지 적는다. */
-function weeklyYear(T, UI, notes, YEAR) {
-  const out = [...notes.weeks].sort((a, b) => (a.week < b.week ? -1 : 1)).slice(-3), last = out.length - 1;
+export function weeklyYear(T, UI, notes, YEAR) {
+  const out = [...notes.weeks].sort((a, b) => a.week.localeCompare(b.week)).slice(-4), last = out.length - 1;
   return `
 <section class="weekly year" id="weekly" aria-labelledby="weekly-h">
   <div class="wrap cols">
@@ -284,7 +284,7 @@ function buyYear(T, UI, route, plans) {
 }
 
 /* ---------- 한 쪽 전체 ---------- */
-export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null }) {
+export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null, preview = false }) {
   const route = saleRoute(channels);
   const cta = (route.first === 'direct' ? T.cta_direct : T.cta_kmong) || UI.barBuy[route.first];
   const H = T.hero;
@@ -302,7 +302,7 @@ export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, toc
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#d9d8d5">
 <meta name="referrer" content="no-referrer">
-<meta name="synk-visit-scope" content="excluded">${YEAR ? '\n<meta name="robots" content="noindex,nofollow">' : ''}
+<meta name="synk-visit-scope" content="excluded">${preview ? '\n<meta name="robots" content="noindex,nofollow">' : ''}
 <link rel="canonical" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="ko" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="en" href="https://synk.im/ai/book/en/">

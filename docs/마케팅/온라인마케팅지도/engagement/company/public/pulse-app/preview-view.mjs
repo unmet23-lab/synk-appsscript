@@ -45,7 +45,7 @@ function kitTrWarn(item,tr,name,off){
 function kitRow(s,item,i,count,tr,editing){
   const off=editing?'':' disabled';
   const asset=kitAsset(s,item.assetId),src=safeUrl(asset?.url,{media:true});
-  return `<li class="kit-row" data-kit-row data-id="${esc(item.id||'')}" data-asset="${esc(item.assetId)}"${item.trMissing?' data-tr-missing':''}>
+  return `<li class="kit-row" data-kit-row data-remember-key="${esc(item.id||item.assetId||i)}" data-id="${esc(item.id||'')}" data-asset="${esc(item.assetId)}"${item.trMissing?' data-tr-missing':''}>
     <span class="kit-thumb">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:'<span class="small">자료 없음</span>'}</span>
     <div class="kit-fields">
       <div class="kit-line"><label class="field kit-aspect">갈래<select name="aspect"${off}>${KIT_ASPECTS.map(([value,label])=>`<option value="${value}" ${item.aspect===value?'selected':''}>${label}</option>`).join('')}</select></label>

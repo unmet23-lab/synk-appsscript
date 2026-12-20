@@ -3,8 +3,8 @@
 //   1) build-base.mjs로 바탕을 임시 폴더에 지어 결제 시트, 문구 파일, 서체, 영어와 몽골어 쪽을 그대로 가져온다(결제 코드는 book.mjs 하나다).
 //   2) 주간 글은 웹북의 patchnotes.json, 작업 폴더는 웹북의 스타터킷 원본에서 가져온다. 판매처와 결제 방향은 channels.json이 정한다.
 //   3) 주소에 ?v=<내용 지문>을 붙이고, 지은 뒤 스스로 검사한다.
-//   --구성 year는 매주 새 글 1년을 앞세운 시안이다(2026-12-20, 유호님이 화면을 보시기 전). 공개하는 dist/에는 지을 수 없고 검색에도 걸리지 않는다.
-//   --구성표 <구성.json>은 값과 구성의 후보를 text.mjs의 PLANS를 고치지 않고 미리 지어 본다. 이것도 dist/에는 지을 수 없다.
+//   매주 새 글 1년이 기본이다. --구성 year도 같은 판을 짓는다.
+//   --구성표 <구성.json>은 후보를 따로 미리 본다. 공개하는 dist/에는 지을 수 없고 검색에서도 제외한다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,17 +60,22 @@ if (IS_MAIN) {
   const channelsPath = path.resolve(arg('--원장') || process.env.SYNK_CHANNELS_FILE || path.join(MANUAL, 'data', 'channels.json'));
   const OUT = path.join(path.resolve(arg('--나갈곳') || path.join(HERE, 'dist')), 'ai', 'book');
   const json = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-  const { wordsFor, yearWords, YEAR: YEAR0, UI, SALE: SALE0, PLANS: PLANS0, plansFor, planKind, FAQ_DIRECT, TITLE, DESCRIPTION } = await import(pathToFileURL(path.join(KO, 'text.mjs')).href);
+  const { wordsFor, YEAR: YEAR0, UI, SALE: SALE0, plansFor, planKind, FAQ_DIRECT, TITLE } = await import(pathToFileURL(path.join(KO, 'text.mjs')).href);
   const SALE = { ...SALE0, ...(arg('--출시') ? { release: arg('--출시') } : {}) };
   const pack = arg('--구성');
   if (pack && pack !== 'year') fail(`모르는 구성: ${pack} (year)`);
-  const YEAR = pack ? YEAR0 : null, table = arg('--구성표');
-  if (YEAR && path.resolve(OUT) === path.join(HERE, 'dist', 'ai', 'book')) fail('--구성 year는 유호님이 보시기 전의 시안이라 공개하는 dist/에 짓지 않아요. --나갈곳으로 다른 폴더를 적어 주세요');
-  if (table && path.resolve(OUT) === path.join(HERE, 'dist', 'ai', 'book')) fail('--구성표는 정해지기 전의 후보라 공개하는 dist/에 짓지 않아요. 정해졌으면 text.mjs의 PLANS를 고쳐 주세요');
+  const table = arg('--구성표');
+  if (table && !path.relative(path.join(HERE, 'dist', 'ai', 'book'), OUT)) fail('--구성표는 정해지기 전의 후보라 공개하는 dist/에 짓지 않아요. 정해졌으면 text.mjs의 PLANS를 고쳐 주세요');
   let T, PLANS, kind;
-  try { PLANS = plansFor(pack, table ? json(path.resolve(table)) : PLANS0); kind = planKind(PLANS); T = (YEAR ? yearWords : wordsFor)(SALE.release, PLANS); } catch (e) { fail(e.message); }
-  if (!YEAR && PLANS.some((p) => !(p.price > 0))) fail('값이 비어 있는 구성이 있어요');
+  try {
+    PLANS = plansFor(pack, table ? json(path.resolve(table)) : undefined);
+    kind = planKind(PLANS);
+    T = wordsFor(SALE.release, PLANS);
+  } catch (e) { fail(e.message); }
+  const YEAR = kind === 'year' ? YEAR0 : null;
   const channels = json(channelsPath);
+  const route = saleRoute(channels);
+  if (YEAR && route.first === 'direct') fail('1년 구성은 홈페이지 결제 상품이 아직 없어 크몽이 먼저일 때만 지어요');
 
   /* 1. 바탕을 임시 폴더에 지어 그대로 쓸 것을 가져온다 */
   const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ai-book-base-'));
@@ -83,7 +88,6 @@ if (IS_MAIN) {
 
   const put = (rel, data) => { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, data); };
   const peekData = json(path.join(KO, 'peek.json'));
-  if (kind === 'year' && saleRoute(channels).first === 'direct') fail('1년 구성은 홈페이지 결제 상품이 아직 없어 크몽이 먼저일 때만 지어요');
   const pics = [...(YEAR ? [YEAR.pic.wide, YEAR.pic.tall] : ['hero-wide.webp', 'hero-tall.webp']), 'synk-master-dark.svg', ...peekData.spreads.flat().map((p) => `pages/${p}.webp`), ...Object.values(peekData.pages).flatMap((p) => p.blocks.filter((b) => b.t === 'fig').map((b) => b.src))];
   for (const f of pics) put(f, fs.readFileSync(path.join(KO, f)));
   put('book-ko.mjs', fs.readFileSync(path.join(KO, 'book-ko.mjs')));
@@ -118,7 +122,7 @@ if (IS_MAIN) {
   const html = renderPage({
     T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, channels, asset, sheet,
     tocData: json(path.join(KO, 'toc.json')), notes: json(path.join(MANUAL, 'data', 'patchnotes.json')), kitFiles: files,
-    jsonld: jsonLd({ UI, SALE, PLANS, kind, channels, description: YEAR ? T.meta_desc : DESCRIPTION }), title: TITLE, description: YEAR ? T.meta_desc : DESCRIPTION, YEAR,
+    jsonld: jsonLd({ UI, SALE, PLANS, kind, channels, description: T.meta_desc }), title: TITLE, description: T.meta_desc, YEAR, preview: Boolean(table),
   });
   put('index.html', html);
 
@@ -139,7 +143,6 @@ if (IS_MAIN) {
   for (const m of html.matchAll(/(?:href="#|aria-controls="|aria-labelledby=")([\w-]+)"/g)) if (!html.includes(`id="${m[1]}"`)) fail(`없는 자리를 가리켜요: #${m[1]}`);
   if (Object.keys(peekData.pages).some((p) => p >= 80)) fail('부록 쪽은 미리보기에 실을 수 없어요(독자 코드가 있음)');
   const size = fs.readdirSync(OUT, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).reduce((n, e) => n + fs.statSync(path.join(e.parentPath ?? e.path, e.name)).size, 0);
-  const route = saleRoute(channels);
   console.log(`지음: ${path.relative(process.cwd(), OUT) || OUT} (${(size / 1048576).toFixed(1)}MB) · 먼저 사는 곳 ${route.first === 'direct' ? '홈페이지' : '크몽'} · 출시 값 ${SALE.release} · 미리보기 ${peekData.spreads.flat().length}쪽 · 작업 폴더 ${files.length}개`);
   if (route.first === 'direct' && SALE.release !== 'now') console.log('[주의] 홈페이지 결제는 열렸는데 출시 값은 사전예약입니다. 받는 법 질문의 답은 판매 중 글로 나갑니다.');
 }

@@ -1081,3 +1081,75 @@ test('초안에서 늘 막는 쇼핑몰 주소로 바꿔 읽으면 제품 칸에
     one.flow.unmount();
   });
 });
+
+test('제품 광고 선택은 업종을 고르기 전에도 저장하고 복원하며, 읽어 온 사진만 새 칸으로 옮긴다',async()=>{
+  await withFlow(async mount=>{
+    const a={...emptyAnswers(),kind:'app',slots:{screens:{files:[{id:'page',source:'page',slot:'screens'},{id:'mine',slot:'screens'}]},logo:{files:[{id:'logo',source:'page'}]}}};
+    let saved;
+    const first=mount(a,{step:'what',save:async values=>{saved=normalizeRequestAnswers(answersForServer(values));}});
+    first.click('group','product');await settled();
+    assert.equal(saved.pendingProduct,true);assert.equal(saved.kind,'');
+    assert.deepEqual(a.slots.front.files.map(f=>f.id),['page']);
+    assert.deepEqual(a.slots.screens.files.map(f=>f.id),['mine']);
+    assert.equal(a.slots.logo.files[0].id,'logo');first.flow.unmount();
+    const restored=answersFromServer(saved),second=mount(restored,{step:'what'});
+    assert.match(second.form.innerHTML,/data-kind-more/);
+    second.click('kind','digital');assert.equal(restored.kind,'digital');assert.equal(restored.pendingProduct,false);
+    second.flow.unmount();
+  });
+});
+test('추천대로 마무리와 빠른 의뢰의 보내기 창에서 보는 사람을 선택 입력한다',async()=>{
+  await withFlow(async mount=>{
+    const m=mount({...emptyAnswers(),kind:'digital'},{step:'more'});
+    assert.match(m.form.innerHTML,/누가 보나요.*data-bind="audience"/s);m.flow.unmount();
+  });
+  await withDraft(async mount=>{
+    const m=mount({...emptyAnswers(),kind:'digital',name:'전자책',package:'s15'},{pageRead:READ,step:'review'});
+    m.press('send');assert.match(m.view.innerHTML,/id="pq-audience"/);
+    m.host.dispatchEvent({type:'input',target:flowNode({id:'pq-audience',value:'첫 창업자'})});
+    assert.equal(answersForServer(m.answers).audience,'첫 창업자');
+  });
+});
+
+test('책과 강의는 상세 주소, 메타, 직접 입력에서 디지털 상품으로 읽고 직원 요약에도 같은 이름이 나온다',async()=>{
+  const {guessKind,pageFacts,plainRec}=await import('./pulse-request-read.mjs');
+  const {guessGroup}=await import('./public/pulse-app/request-data.mjs');
+  for(const term of ['책','전자책','온라인 강의','바이브 코딩 매뉴얼','E-book','digital course','template']){
+    assert.equal(guessGroup(term+' 앱'),'product');
+    assert.equal(guessKind(term+' 앱 다운로드'),'digital');
+    assert.equal(pageFacts({title:'앱 다운로드',metas:{'og:description':term}},'https://example.com').kind,'digital');
+    assert.equal(pageFacts({title:'앱 다운로드'},'https://example.com/'+encodeURIComponent(term)).kind,'digital');
+  }
+  assert.equal(guessKind('책상 조명'),'living');
+  assert.equal(plainRec('digital').action,'buy');
+  const answers=normalizeRequestAnswers(answersForServer({...full(),kind:'digital'}),{strict:true});
+  assert.match(briefRows(answers)[0].value,/책 · 강의 · 디지털 상품/);
+  const model=deskModel({id:'p',title:'강의',studio:{assets:[],request:request({answers})}});
+  assert.match(model.brief[0][1],/책 · 강의 · 디지털 상품/);
+});
+test('SVG 로고는 파일명 또는 MIME으로 구별하며 픽셀 수와 관계없이 선명하다고 안내한다',async()=>{
+  const {photoAdvice}=await import('./public/pulse-app/request-data.mjs'),{setLocale}=await import('./public/pulse-app/i18n.mjs');
+  for(const file of [{type:'image/svg+xml'},{fileName:'logo.SVG'}]){
+    assert.deepEqual(photoAdvice(12,12,'logo',file),{state:'good',text:'벡터 파일(SVG) · 어떤 크기에서도 선명하게 얹을 수 있어요'});
+  }
+  assert.equal(photoAdvice(12,12,'logo',{name:'logo.png'}).state,'note');
+  try{await setLocale('en');assert.match(photoAdvice(0,0,'logo',{name:'logo.svg'}).text,/sharp at any size/);}finally{await setLocale('ko');}
+});
+test('업로드 순서와 무관하게 가장 작은 사진과 주의할 장수를 표시하고, 모르는 크기는 양호로 세지 않는다',async()=>{
+  const {slotPhotoAdvice}=await import('./public/pulse-app/request-data.mjs');
+  const files=[300,1400,2400].map(width=>({width,height:200,fileName:width+'.jpg'}));
+  for(const list of [files,[...files].reverse()]){
+    const status=slotPhotoAdvice(list,'photo');assert.equal(status.state,'note');
+    assert.match(status.text,/3개 중 2개 확인 필요.*300.jpg.*300 × 200.*작은 사진/);
+  }
+  assert.match(slotPhotoAdvice([files[2],files[2]],'photo').text,/2개 모두/);
+  assert.equal(slotPhotoAdvice([files[2],{}],'photo'),null);
+});
+test('직원에게 내려가는 자료 메모의 중복 서술어만 고치고 원본은 보존한다',async()=>{
+  const {requestView}=await import('./pulse-requests.mjs');
+  const note={summary:'자료를 아직 모았어요 못했어요.',risks:['아직 모았어요 못했어요','자료를 모았어요.']};
+  const view=requestView({request:request({notes:[note]})},{staff:true});
+  assert.equal(view.notes[0].summary,'자료를 아직 모으지 못했어요.');
+  assert.deepEqual(view.notes[0].risks,['아직 모으지 못했어요','자료를 모았어요.']);
+  assert.notEqual(view.notes[0].summary,note.summary);
+});

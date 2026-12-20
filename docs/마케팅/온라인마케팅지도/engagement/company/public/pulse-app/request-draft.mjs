@@ -2,7 +2,7 @@ import {esc} from './api.mjs';
 import {t,k,locale} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,SOLO_MODEL_IDS,isOriginalCharacter} from './casting-catalog.mjs';
-import {KINDS,PACKAGES,GROUPS,groupOf,guessGroup,MODEL_LINES,MODEL_PICKS,ACTIONS,price,dueDay,startUrlOf,DRAFT_FILES_GONE} from './request-data.mjs';
+import {KINDS,PACKAGES,GROUPS,groupOf,guessGroup,isDigitalProduct,MODEL_LINES,MODEL_PICKS,ACTIONS,price,dueDay,startUrlOf,DRAFT_FILES_GONE} from './request-data.mjs';
 import {seatText,rememberSent} from './request-flow.mjs';
 
 // PULSE 새 의뢰서(12-14, 설계 docs/디자인/PULSE_의뢰서_퀀텀점프_20261214/라이브_설계.md). 퀀텀점프 시안 B 룩북을 옮겼다.
@@ -378,7 +378,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   // ── 보내기 전에 · 보냈습니다 ──
   function contactHTML(){
     const ms=view.miss?missing():[];
-    return `<label class="fld${ms.includes('name')?' miss':''}"><span>${esc(t('성함'))}</span><input id="pq-nm" value="${esc(a.contactName||'')}" placeholder="${esc(t('예: 김하늘'))}" autocomplete="name" maxlength="80"></label>
+    return `<label class="fld"><span>${esc(t('누가 보나요? (선택)'))}</span><input id="pq-audience" maxlength="300" value="${esc(a.audience||'')}" placeholder="${esc(t('예) 운동 끝나고 목마른 20대, 출근 전 시간이 없는 직장인'))}"></label>
+      <label class="fld${ms.includes('name')?' miss':''}"><span>${esc(t('성함'))}</span><input id="pq-nm" value="${esc(a.contactName||'')}" placeholder="${esc(t('예: 김하늘'))}" autocomplete="name" maxlength="80"></label>
       <label class="fld${ms.includes('contact')||view.contactBad?' miss':''}"><span>${esc(t('연락받을 곳'))}</span><input id="pq-ct" value="${esc(view.contact)}" placeholder="${esc(t('휴대폰 번호나 이메일'))}" autocomplete="email" maxlength="254">${view.contactBad?`<em class="bad">${esc(t('메일 주소나 휴대폰 번호를 적어 주세요'))}</em>`:''}</label>
       <label class="ck${ms.includes('rights')?' miss':''}"><input type="checkbox" id="pq-rt"${a.rights?' checked':''}><span>${esc(t('보내는 사진, 로고, 문구를 광고에 쓸 권리가 있습니다.'))}<small>${esc(isPhoto()?t('사진 속 사람은 모두 AI로 만듭니다. 실존 인물을 닮게 만드는 요청은 받지 않습니다.'):t('영상 속 사람과 목소리는 모두 AI로 만듭니다. 실존 인물을 닮게 만드는 요청은 받지 않습니다.'))}</small></span></label>
       <label class="ck${ms.includes('consent')?' miss':''}"><input type="checkbox" id="pq-ok"${a.consent?' checked':''}><span>${esc(t('이 내용과 연락처를 의뢰 확인과 제작에 쓰는 데 동의합니다.'))}<small>${esc(t('제작으로 이어지지 않으면 90일 뒤 지웁니다.'))}</small></span></label>`;
@@ -547,7 +548,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     // 캡처를 못 읽었으면 이름 적기로 잇고, 까닭은 그 자리에 적는다.
     if(mode==='capture'){toName({url:url||'',reason:shotReason,say:shotSay,capture:true});return;}
     // 이름 길에서 서버 읽기가 막혔으면(429 · 5xx · 시간 넘김) 이 화면이 정해진 추천으로 초안을 짠다. 담당자는 적어 주신 글을 그대로 본다.
-    const guess=KIND_OF_GROUP[guessGroup(`${name} ${note}`)]||'living';
+    const guess=isDigitalProduct([name,note,url].join(' '))?'digital':KIND_OF_GROUP[guessGroup(`${name} ${note}`)]||'living';
     const local={at:new Date().toISOString(),url:url||'',ok:false,name:clip(name,120),short:'',brand:'',price:'',description:clip(note,400),feats:String(note||'').split(/[.\n]+/).map(item=>clip(item,60)).filter(item=>item.length>=4).slice(0,3),lines:[{t:clip(name,40),why:''}],color:'',rec:{kind:guess,model:(MODEL_PICKS[guess]||MODEL_PICKS.beauty)[0],modelWhy:'',scene:'',sceneWhy:'',music:'',musicWhy:'',end:'product',endLine:'',action:ACTION_OF[groupOf(guess)?.id||'product']},ai:false};
     finishRead(local,null);
     toast(t('지금은 자동으로 고르지 못해 기본 추천으로 짰습니다. 칸마다 바꾸실 수 있습니다.'));
@@ -865,6 +866,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(id==='pq-url'){view.url=el.value;if(view.askError){view.askError='';$('.ask-err')?.remove();}}
     else if(id==='pq-pn'){view.nameDraft.name=el.value;if(view.nameMiss&&el.value.trim()){view.nameMiss=false;el.closest('.fld')?.classList.remove('miss');}}
     else if(id==='pq-pnote')view.nameDraft.note=el.value;
+    else if(id==='pq-audience'){a.audience=el.value;saveSoon();}
     else if(id==='pq-nm'){a.contactName=el.value;refreshNeed();saveSoon();}
     else if(id==='pq-ct'){view.contact=el.value;if(view.contactBad&&contactKind(el.value.trim())){view.contactBad=false;el.parentElement.querySelector('.bad')?.remove();}refreshNeed();}
     else if(id==='pq-lc'){

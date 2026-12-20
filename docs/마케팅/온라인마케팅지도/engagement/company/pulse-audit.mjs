@@ -17,8 +17,8 @@ export const AUDIT_FETCH_NOTE='페이지 자동 읽기가 제한되어 입력하
 export const AUDIT_UNREAD_NOTE='판매 페이지를 자동으로 읽지 못해 표현 점검을 마치지 못했습니다. 제품 설명 3~5줄을 함께 넣어 다시 확인해 주세요.';
 /* GC5(v3): 페이지가 커서 일부만 읽었을 때. */ export const AUDIT_PARTIAL_NOTE='페이지 일부만 읽어 표현 점검을 마치지 못했습니다. 제품 설명 3~5줄을 아래 칸에 붙여 넣어 다시 확인해 주세요.';
 export const AUDIT_LIMITS=Object.freeze({perHour:10,perDay:30,allPerDay:1500,mailsPerDay:20,leadDays:90,leads:2000,leadsPerDay:100,fetchMs:5000,dnsMs:5000,fetchBytes:1024*1024,redirects:3,textChars:20000});
-export const AUDIT_INDUSTRIES=Object.freeze({beauty:'화장품',food:'식품',health:'건강기능식품',living:'생활용품',fashion:'패션',app:'앱 · 서비스',place:'매장',brand:'브랜드'});
-const INDUSTRY_ALIAS={화장품:'beauty',뷰티:'beauty',식품:'food',음식:'food',건기식:'health',건강기능식품:'health',생활:'living',생활용품:'living',패션:'fashion',의류:'fashion',옷:'fashion',앱:'app',서비스:'app',매장:'place',가게:'place',브랜드:'brand'};
+export const AUDIT_INDUSTRIES=Object.freeze({beauty:'화장품',food:'식품',health:'건강기능식품',living:'생활용품',digital:'책 · 강의 · 디지털 상품',fashion:'패션',app:'앱 · 서비스',place:'매장',brand:'브랜드'});
+const INDUSTRY_ALIAS={책:'digital',전자책:'digital',강의:'digital','디지털 상품':'digital','책 · 강의 · 디지털 상품':'digital',화장품:'beauty',뷰티:'beauty',식품:'food',음식:'food',건기식:'health',건강기능식품:'health',생활:'living',생활용품:'living',패션:'fashion',의류:'fashion',옷:'fashion',앱:'app',서비스:'app',매장:'place',가게:'place',브랜드:'brand'};
 export const HOOK_TYPES=Object.freeze(['empathy','visual','twist']);
 export const HOOK_LABELS=Object.freeze({empathy:'공감형',visual:'시각 임팩트형',twist:'호기심 반전형'});
 

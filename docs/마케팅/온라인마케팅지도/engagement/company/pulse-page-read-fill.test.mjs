@@ -43,16 +43,16 @@ test('잘못 읽은 앞 제품의 특징과 한마디는 다음 읽기에 그 �
   const filled=fresh();applyPageRead(filled,wrong,null);assert.deepEqual(filled.readFilled,['name','facts','oneThing'],'읽기가 채운 칸만 표시한다');
 });
 
-test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에 보이고 지울 수 있다(아스트라 1218 GA8)',async()=>{
+test('종류를 바꿔도 직접 올린 다른 종류의 사진은 자료 장에 보이고 지울 수 있다(아스트라 1218 GA8)',async()=>{
   const {slotsShown,slotsFor}=data;
-  const placed=fresh({kind:'place',slots:{front:{files:[{id:'p1',fileName:'page-1.png',source:'page',preview:'blob:p1'}]}}});
+  const placed=fresh({kind:'place',slots:{front:{files:[{id:'p1',fileName:'page-1.png',preview:'blob:p1'}]}}});
   assert.equal(slotsFor('place').some(slot=>slot.id==='front'),false,'매장 칸에는 정면 칸이 없다');
   const shown=slotsShown(placed);assert.ok(shown.some(slot=>slot.id==='front'&&slot.need===false),'남은 정면 칸을 꼭 낼 칸이 아닌 채로 그린다');
   assert.deepEqual(slotsShown(fresh({kind:'place'})).map(slot=>slot.id),slotsFor('place').map(slot=>slot.id),'남은 파일이 없으면 지금 종류의 칸 그대로');
   const html=stepView('files',placed,STEPS.find(step=>step.id==='files'),0,STEPS.length,{});
   assert.match(html,/data-do="removefile" data-slot-id="front"/,'그 사진을 지울 수 있다');
   await withFlow(async mount=>{
-    const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,source:'page',preview:'blob:p1'}]}}});
+    const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,preview:'blob:p1'}]}}});
     const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});slotsDom(m);
     const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key,'자료 장에 그 사진의 지우기 단추');
     m.form.innerHTML='<!--적던 자리-->'+m.form.innerHTML;m.click('removefile',{slotId:'front',at:'0',key});await settled();
@@ -63,7 +63,7 @@ test('종류를 바꿔도 다른 종류의 칸에 남은 사진은 자료 장에
   });
   // 글을 적는 중 늦게 받은 읽기가 다른 종류 칸의 마지막 사진을 먼저 비우면 화면에는 옛 줄만 남는다. 그 옛 단추를 눌러도 칸이 빠지고, 이미 없는 사진을 다시 지우거나 올리지 않는다(12-19 검수 1219b GA1).
   for(const what of ['removefile','retryfile'])await withFlow(async mount=>{
-    const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,source:'page',preview:'blob:p1'}]}}});
+    const removed=[],answers=fresh({name:'합성 카페',kind:'place',package:'s15',channels:['shorts'],slots:{front:{files:[{id:'p1',fileName:'page-1.png',mimeType:'image/png',byteSize:10,preview:'blob:p1'}]}}});
     const m=mount(answers,{step:'files',canRead:()=>false,remove:id=>{removed.push(id);return Promise.resolve();}});slotsDom(m);
     const key=m.form.innerHTML.match(/data-do="removefile" data-slot-id="front" data-at="0" data-key="([^"]+)"/)?.[1];assert.ok(key);
     answers.slots.front.files=[];assert.match(m.form.innerHTML,/data-slot-id="front"/,'화면에는 옛 줄이 남아 있다');

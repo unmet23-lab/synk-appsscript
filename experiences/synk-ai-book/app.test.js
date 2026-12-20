@@ -100,6 +100,27 @@ const NEON = {
 const FORBIDDEN = ['체험', '데모', 'DEMO', '시안', '원클릭', '웹북 코드', '입장 코드', '스타터 킷', '미리보기', '예시입니다', '가격은 예시', '비교 허브', '✓', '✔'];
 
 /* =================== 빌드 =================== */
+test('한국어 공개 판의 두 52주 상품은 크몽 판매 중이며 홈페이지 결제 시트로 연결되지 않는다', (t) => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'book-store-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--나갈곳', dir], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const html = fs.readFileSync(path.join(dir, 'ai/book/index.html'), 'utf8');
+  assert.match(html, /data-route="kmong" data-release="now" data-pack="year"/);
+  assert.doesNotMatch(html, /noindex|PreOrder|data-open-checkout/);
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+  const { offers } = graph.find((x) => x['@type'] === 'Book');
+  assert.deepEqual(offers.map((o) => [o.name, o.price]), [['1년, 매주 새 글', '59000'], ['질문 3회를 더한 1년', '99000']]);
+  const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*data-store="kmong"/g)];
+  assert.equal(links.length, 4);
+  for (const o of offers) {
+    assert.equal(o.priceCurrency, 'KRW');
+    assert.equal(o.availability, 'https://schema.org/InStock');
+    assert.match(o.url, /^https:\/\/kmong\.com\/gig\//);
+    assert.ok(links.every((m) => m[1] === o.url));
+  }
+});
+
 test('빌드: dist-base/ai/book/에 페이지 · 스크립트 · 그림 · 서체 · 사용권이 모두 나온다', () => {
   const { log } = build();
   for (const f of ['index.html', 'en/index.html', 'mn/index.html', 'book.css', 'book.mjs', 'copy.mjs', 'copy_en.mjs', 'copy_mn.mjs', 'assets/book_obsidian.webp', 'assets/book_obsidian_en.webp', 'assets/book_obsidian_mn.webp', 'fonts/InterTight-Variable.woff2', 'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Regular.woff2', 'fonts/InterTight-SemiBold.woff2', 'fonts/DMMono-Medium.woff2', 'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt']) {

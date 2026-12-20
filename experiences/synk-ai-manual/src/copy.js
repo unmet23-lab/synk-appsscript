@@ -20,7 +20,7 @@
   // 켜져 있으면 build.mjs가 index.html의 PRE 표식을 남긴다. 사전예약 안내 위에 「이미 구매하신 독자」 입구가 있고, 코드가 맞으면 책 본문이 열린다
   // (12-19: 크몽 · Gumroad · Whop에서 먼저 산 독자가 있어, 사전예약 안내만 있던 판에 입구와 본문을 더했다).
   // 사전예약이 끝나면 끈다. 그 판은 켠 채로 node build.mjs --책판 으로 qa/build-book/에 지어 확인한다(설계 E4).
-  const PREORDER = { on: true, release: '2027-02' };
+  const PREORDER = { on: false, release: 'now' };
 
   // 열람 코드. 평문은 공개 저장소에 두지 않는다(저장소 밖 SYNK-보관함/AI매뉴얼/열람코드.txt).
   // 해시 = SHA-256(salt + 대문자로 바꾸고 0-9A-Z 밖 글자를 뺀 코드). 판이 바뀌어 새 코드를 쓰면 목록에 더한다.

@@ -2,7 +2,7 @@ import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {ACTIVE_ROSTER_MODELS,ALL_CASTING_MODELS,IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
-import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,PAGE_STEP,applyPageRead,effectiveAction,slotsShown,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
+import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,PAGE_STEP,applyPageRead,alignPagePhotos,effectiveAction,slotsShown,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,slotPhotoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
 import {rise,riseAll,sink,revealWords,typeIn,play,ease,reduced} from './motion.mjs';
@@ -310,7 +310,7 @@ const views={
   },
   what(a,step,i,n,ctx={}){
     /* 12-18 결제가 확인된 의뢰서(크몽 주문으로 연 방 포함)는 갈래 카드에 「…부터」 가격을 보이지 않는다. 이미 낸 손님에게 값을 다시 묻는 것처럼 읽히지 않게. */
-    const group=ctx.group||groupOf(a.kind)?.id||'',guess=ctx.guess||{},product=GROUPS[0];
+    const group=ctx.group||groupOf(a.kind)?.id||(a.pendingProduct?'product':''),guess=ctx.guess||{},product=GROUPS[0];
     return ask(step,i,n,t('무엇을 만들까요?'),t('고르신 것에 따라 준비하실 것이 달라져요.'),
       `<div class="sx-rows is-groups" role="radiogroup" aria-label="${esc(t('만들 것'))}">${GROUPS.map((item,index)=>row({i:index,label:t(item.label),note:t(item.note),on:group===item.id,rec:guess.tried&&guess.group===item.id,attr:`data-do="group" data-id="${item.id}"`,meta:ctx.paid?'':`<span class="sx-small">${esc(t('{price}부터',{price:price(groupPrice(item))}))}</span>`})).join('')}</div>`+
       (group==='product'?`<div class="sx-sub" data-in data-kind-more><span class="sx-small">${esc(t('어떤 제품인가요?'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('제품 업종'))}">${product.kinds.map(id=>chip(t(KINDS.find(item=>item.id===id).label),a.kind===id,`data-do="kind" data-id="${id}"`)).join('')}</div></div>`:'')+
@@ -349,6 +349,7 @@ const views={
     // 12-18 핵심 세 칸: 추천대로여도 세 칸은 맨 위에 보이고, 그 아래 「나머지는 추천대로」 목록이 선다.
     if(a.finish!=='custom')return ask(step,i,n,t('광고의 중심만 확인해 주세요'),t('비워 두셔도 담당자가 써서 미리 보여 드려요. 나머지는 아래처럼 추천대로 정해요.'),
       coreBlock(a,ctx)+
+      field({bind:'audience',label:t('누가 보나요? (선택)'),value:a.audience,placeholder:t('예) 운동 끝나고 목마른 20대, 출근 전 시간이 없는 직장인'),max:300})+
       `<p class="sx-small sx-rec-head" data-in>${esc(t('나머지는 추천대로'))}</p>`+
       `<dl class="sx-rec" data-in>${recList(a,photo,ctx).map(([key,value,own])=>`<div><dt>${esc(t(key))}</dt><dd>${esc(own?value:t(value))}</dd></div>`).join('')}</dl>`+
       `<div class="sx-chips" data-in><button type="button" class="sx-link sx-small" data-do="finish" data-id="custom">${esc(t('직접 고를게요'))}</button>${a.win?`<button type="button" class="sx-link sx-small" data-do="clearfit">${esc(t('미리 채운 느낌 비우기'))}</button>`:''}</div>`+noticeBlock(a));
@@ -465,12 +466,10 @@ function slotStatus(a,slot){
   const files=filesOf(a,slot.id);
   if(needOf(a,slot)&&a.slots[slot.id]?.none)return `<i class="sx-led is-wait"></i>${esc(t('나중에 보내 주세요. 받기 전까지는 자리만 잡아 둘게요.'))}`;
   if(!files.length)return '';
-  // 올리는 중인 줄 → 실패한 줄 → 마지막 줄 차례로 말한다(최종 검수 F5 — 실패한 앞 줄을 다시 올릴 때도 진행 · 실패 까닭이 보이게).
   const last=files.find(file=>file.uploading)||[...files].reverse().find(file=>file.error)||files[files.length-1];
   if(last.uploading)return `<i class="sx-led is-busy"></i>${esc(t('올리는 중 {percent}%',{percent:Math.round((last.progress||0)*100)}))}`;
   if(last.error)return `<i class="sx-led is-wait"></i>${esc(last.error)}`;
-  // 사진 점검 글은 그릴 때마다 지금 언어로 다시 만든다(크기는 올릴 때 잰 값).
-  const advice=last.advice&&Number.isFinite(last.width)&&Number.isFinite(last.height)?photoAdvice(last.width,last.height,slot.kind):last.advice;
+  const advice=slot.persona?null:slotPhotoAdvice(files,slot.kind);
   return `<i class="sx-led ${advice?.state==='note'?'is-wait':'is-ok'}"></i>${esc(advice?.text||t('{count}개 받았어요',{count:files.length}))}`;
 }
 // 스크린 아래 크레딧: 고른 것이 한 줄씩 쌓인다.
@@ -546,9 +545,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   </div>`;
   // 듣개는 이 화면과 함께 사라지는 래퍼에 건다. root는 앱 전체가 다시 쓰는 칸이라 여기에 걸면 다시 그릴 때마다 겹친다.
   const host=root.querySelector('.sx-q'),$=selector=>host.querySelector(selector),form=$('[data-ask]'),mon=$('[data-mon]'),lines=$('[data-lines]');
-  // 세 막의 손님 상태(서버로 보내지 않는다): 고른 갈래(제품은 업종을 고르기 전까지 kind가 비어 있다) · 갈래 추천 · 같은 이름 알림 · 달력 쪽.
+  // 세 막의 손님 상태: 고른 갈래(제품은 업종을 고르기 전까지 pendingProduct로 저장한다) · 갈래 추천 · 같은 이름 알림 · 달력 쪽.
   // calOpen: 확인 화면의 접힌 달력을 손님이 펼쳤는가(3판). hadPage: 자료 화면의 주소 칸에 주소가 있었는가 — 바뀌면 사진 칸의 「꼭」 · 「있으면」을 다시 그린다.
-  const view={group:groupOf(a.kind)?.id||backend.fitGroup||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a),sending:!!backend.sending};
+  const view={group:groupOf(a.kind)?.id||(a.pendingProduct?'product':backend.fitGroup||''),peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a),sending:!!backend.sending};
   // 상세페이지 읽기(12-18): 앞서 읽어 둔 결과가 있으면 첫 장이 「읽어 온 것」으로 열린다. result는 마지막으로 읽은 결과(다시 읽을 때 앞 읽기가 넣은 값만 바꾸는 기준).
   const firstRead=backend.pageRead?.ok?backend.pageRead:null;
   view.read={phase:firstRead?'done':'ask',url:firstRead?.url||'',result:firstRead};
@@ -556,6 +555,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const fillBlank=read=>{if(a.name||a.facts||a.oneThing)return false;const moved=applyPageRead(a,read,null,{locked:ctx.paid||!!ctx.paidPackage});if(moved)view.group=moved;if(!a.pageUrl&&read.url)a.pageUrl=read.url;return true;};
   if(firstRead&&backend.canRead?.()&&fillBlank(firstRead))queueMicrotask(()=>saved());
   const readLines=()=>(view.read.result?.lines||[]).map(item=>String(item?.t||'').slice(0,300)).filter(Boolean).slice(0,3);
+  alignPagePhotos(a);
   const blobs=new Set();
   const step=()=>steps[index];
   const say=text=>{$('[data-live]').textContent=text;};
@@ -604,6 +604,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
     form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,read:view.read,readLines:readLines(),hasModel,hadInactiveModels:hadInactiveModels||hadRemovedModels||!!backend.modelStepOpen,group:view.group,action:shownAction(),guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
+    if(s.id==='files')checkSavedPhotos();
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);
@@ -818,8 +819,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       const group=GROUPS.find(item=>item.id===el.dataset.id);if(!group)return;
       const changed=view.group!==group.id;view.group=group.id;view.peek='';
       if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';
+      a.pendingProduct=group.id==='product'&&!a.kind;alignPagePhotos(a);
       if(changed||!a.package||!a.channels.length){a.channels=[group.channel];/* GB2(v4): 결제가 확인된 구성은 갈래를 바꿔도 그대로 둔다. GA24(v4-r2): 구성이 미정인 결제 건은 추천값으로 채우지 않고 손님이 고르게 한다. */if(!ctx.paidPackage&&!ctx.paid)a.package=group.package;}
-      render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});saved();
+      render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});writeNow();
     },
     guessopen(){view.guess={...view.guess,open:true};render(0,{focus:false});form.querySelector('[data-guess]')?.focus();},
     guessgo(){const box=form.querySelector('[data-guess]'),text=box?.value.trim()||'';if(!text)return;view.guess={open:true,text,tried:true,group:guessGroup(text)};view.peek=view.guess.group;render(0,{focus:false});form.querySelector('[data-guess-out]')?.focus({preventScroll:true});},
@@ -841,7 +843,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     goto(el){const to=steps.findIndex(item=>item.id===el.dataset.id);if(to>=0)go(to,-1);},
     async later(){if(await writeNow()){backend.later?.(a,step().id);toast(t('저장했어요. 이 기기에서 다시 열면 여기부터 이어서 쓸 수 있어요.'));}else toast(t('지금은 저장하지 못했어요. 인터넷 연결을 확인해 주세요.'));},
     sheet(){setSheet(!host.classList.contains('sheet-open'));},
-    kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
+    kind(el){a.kind=el.dataset.id;a.pendingProduct=false;alignPagePhotos(a);showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
     channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));renderSlate();saved();},
     package(el){if(ctx.paidPackage&&el.dataset.id!==ctx.paidPackage){showError(t('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.'));return;}a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
     // 보고 나서 할 일은 고르는 칩이다. 누른 칩이 손님이 고른 행동이 되고 다시 눌러도 꺼지지 않는다(설계 검토 1절 나: 빈 행동으로 보내지 않는다).
@@ -950,7 +952,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       if(twin){const where=slotOf(twin[0]);toast(t('이미 「{slot}」에 넣은 파일이에요',{slot:where?t(where.label):''}));continue;}
       if(state.none){state.none=false;const chip=form.querySelector(`[data-do="none"][data-id="${id}"]`);if(chip){setChip(chip,false);chip.closest('.sx-slot')?.classList.remove('is-none');}}
       const entry={fileName:file.name,byteSize:file.size,mimeType:file.type,uploading:true,progress:0};
-      if(file.type.startsWith('image/')&&file.type!=='image/heic'&&file.type!=='image/heif'){try{const url=URL.createObjectURL(file),image=await loadImage(url);blobs.add(url);entry.preview=url;entry.width=image.naturalWidth;entry.height=image.naturalHeight;if(!slot.persona)entry.advice=photoAdvice(entry.width,entry.height,slot.kind);}catch{}}
+      if(file.type.startsWith('image/')&&file.type!=='image/heic'&&file.type!=='image/heif'){try{const url=URL.createObjectURL(file),image=await loadImage(url);blobs.add(url);entry.preview=url;entry.width=image.naturalWidth;entry.height=image.naturalHeight;}catch{}}
       state.files.push(entry);redrawSlot(slot);
       await uploadEntry(id,entry,file);
       updateSlotStatus(id);redrawSlot(slot);renderSlate();saved();
@@ -1001,6 +1003,19 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     const box=document.createElement('div');box.innerHTML=slotView(a,slot);const next=box.firstElementChild;old.replaceWith(next);
     if(active){const again=spot?next.querySelector(spot):null,target=again||next.querySelector(`[data-status="${slot.id}"]`);if(target){if(target.dataset.status!==undefined)target.setAttribute('tabindex','-1');target.focus({preventScroll:true});if(again&&caret)try{again.setSelectionRange(caret[0],caret[1]);}catch{}}}
     const last=next.querySelector('.sx-slot-frame img:last-of-type');if(last)play(last,[{opacity:0,transform:'scale(1.06)'},{opacity:1,transform:'scale(1)'}],{duration:560});
+  }
+  // 다시 열린 자료와 상세페이지 사진은 서버가 크기를 주지 않으므로 미리보기에서 잰다.
+  const measuring=new WeakSet();
+  function checkSavedPhotos(){
+    for(const slot of slotsShown(a))for(const file of filesOf(a,slot.id)){
+      if(!file.preview||file.width||measuring.has(file)||file.uploading)continue;
+      measuring.add(file);
+      loadImage(file.preview).then(image=>{
+        if(closed)return;
+        file.width=image.naturalWidth;file.height=image.naturalHeight;
+        if(step().id==='files'&&filesOf(a,slot.id).includes(file))updateSlotStatus(slot.id);
+      },()=>{}).finally(()=>measuring.delete(file));
+    }
   }
   const loadImage=url=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;});
   /* 구현 검수 B1: 쓰는 중에 담당자가 크몽 결제를 적으면 서버가 쥔 결제 구성으로 화면을 맞춘다 — 값을 감추고 산 구성 하나만 보인다. 바뀐 것이 있으면 참. */

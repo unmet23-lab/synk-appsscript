@@ -748,7 +748,7 @@ function 대조보이기(r, 출력) {
 const 답자리 = Object.freeze({
   ...Object.fromEntries(['name', 'kind', 'channels', 'package', 'slots', 'size', 'useNote', 'audience', 'oneThing', 'action', 'screenText', 'avoid', 'avoidNote', 'facts', 'notice', 'noticeText', 'win', 'bold', 'refs', 'avoidFeel', 'models', 'hair', 'outfit', 'voice', 'date', 'finish', 'endCard', 'endLine', 'scene', 'music'].map((칸) => [칸, '의뢰'])),
   ...Object.fromEntries(['paid', 'pageUrl', 'driveUrl', 'modelChoice', 'dateFree', 'outputLocales', 'targetMarket', 'personaRequest'].map((칸) => [칸, '근거'])),
-  ...Object.fromEntries(['approver', 'approverName', 'contactName', 'company', 'email', 'phone', 'consent', 'rights', 'contactLocale', 'quoteCurrency', 'marketingConsent', 'actionPicked', 'readFilled'].map((칸) => [칸, '옮기지 않음'])),
+  ...Object.fromEntries(['approver', 'approverName', 'contactName', 'company', 'email', 'phone', 'consent', 'rights', 'contactLocale', 'quoteCurrency', 'marketingConsent', 'actionPicked', 'readFilled', 'pendingProduct'].map((칸) => [칸, '옮기지 않음'])),
 });
 const 상품초 = Object.freeze({ s15: 15, s30: 30, s60: 60, corp: 30 });
 const 목소리말 = Object.freeze({ narration: '내레이션', model: '모델이 화면에서 직접 말함', none: '없음' });

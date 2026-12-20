@@ -9,11 +9,16 @@ const { chromium } = createRequire(at)('playwright');
 const args = process.argv.slice(2);
 const URL0 = args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8931/ai/book/';
 const ROUTE = args.includes('--길') ? args[args.indexOf('--길') + 1] : 'kmong';
-const RELEASE = args.includes('--출시') ? args[args.indexOf('--출시') + 1] : '2027-02';
-const { wordsFor, yearWords, PLANS, plansFor, planKind, UI } = await import('../src/ko/text.mjs');
-const TABLE = args.includes('--구성표') ? JSON.parse(fs.readFileSync(args[args.indexOf('--구성표') + 1], 'utf8')) : PLANS;
+const RELEASE = args.includes('--출시') ? args[args.indexOf('--출시') + 1] : 'now';
+const { wordsFor, PLANS, planKind, UI } = await import('../src/ko/text.mjs');
+const preview = args.includes('--구성표');
+const plans = preview ? JSON.parse(fs.readFileSync(args[args.indexOf('--구성표') + 1], 'utf8')) : PLANS;
+const YEAR = planKind(plans) === 'year';
 const KMONG = 'https://kmong.com/gig/899460';
-const LATEST = JSON.parse(fs.readFileSync(new URL('../../synk-ai-manual/src/data/patchnotes.json', import.meta.url), 'utf8')).weeks.reduce((a, b) => (a.week > b.week ? a : b));
+const weeks = JSON.parse(fs.readFileSync(new URL('../../synk-ai-manual/src/data/patchnotes.json', import.meta.url), 'utf8')).weeks.sort((a, b) => b.week.localeCompare(a.week)).slice(0, 4);
+const LATEST = weeks[0];
+if (YEAR) weeks.reverse();
+const newest = weeks.indexOf(LATEST);
 const results = [];
 const ok = (w, name, cond, detail = '') => { results.push(Boolean(cond)); if (!cond) console.log(`✗ ${w} ${name} ${detail}`); };
 
@@ -25,6 +30,8 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
   const c = await b.newContext({ viewport: { width: w, height: h }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
   const p = await c.newPage();
   const err = [];
+  const catalogs = [];
+  p.on('request', (r) => { if (new URL(r.url()).pathname === '/api/store/books') catalogs.push(r.url()); });
   p.on('console', (m) => m.type() === 'error' && err.push(m.text()));
   p.on('pageerror', (e) => err.push(String(e)));
   p.on('response', (r) => r.status() >= 400 && err.push(`${r.status()} ${r.url()}`));
@@ -46,10 +53,10 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
     ok(w, `넘침 없음(${name})`, !bad.length, bad.join(' | '));
   };
   await wide('처음');
-  // 매주 새 글 1년을 앞세운 시안인지는 쪽이 스스로 말한다(build.mjs --구성 year)
-  const YEAR = await p.evaluate(() => document.body.dataset.pack === 'year');
-  const plans = plansFor(YEAR && 'year', TABLE), ONE = planKind(plans) === 'year';
-  const newest = YEAR ? 2 : 0, older = 1;
+  ok(w, '구성에 맞는 화면', (await p.locator('body').getAttribute('data-pack') === 'year') === YEAR);
+  ok(w, '구성표 후보만 검색 제외', await p.locator('meta[name="robots"][content*="noindex"]').count() === Number(preview));
+  ok(w, '가격과 구매', await p.locator('.top-buy[href="#buy"]').textContent() === '가격과 구매');
+  if (YEAR) ok(w, '태블릿 사진', await p.locator('.hero-bg').evaluate((im, file) => im.currentSrc.includes(file) && im.naturalWidth > 0, narrow ? 'hero-year-tall.webp' : 'hero-year-wide.webp'));
 
   // 첫 화면: 사는 단추와 책 속 단추가 스크롤 없이 보인다
   const fold = await p.evaluate(() => ['.hero .btn', '.hero .more', '.hero h1'].map((s) => document.querySelector(s).getBoundingClientRect().bottom));
@@ -83,9 +90,15 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
 
   // 주간 글: 지난 글을 열고, 요청 문장을 복사한다
   const issues = p.locator('.issues button');
-  await issues.nth(older).click();
-  ok(w, '지난 글', await p.locator(`#wk${older}`).isVisible() && !await p.locator(`#wk${newest}`).isVisible());
-  await wide('지난 글');
+  const dates = await issues.locator('time').evaluateAll((els) => els.map((el) => el.dateTime));
+  ok(w, '최근 네 편 이내 날짜순', JSON.stringify(dates) === JSON.stringify(weeks.map((x) => x.week)), dates.join(', '));
+  ok(w, '처음에 최신 글 열림', await issues.nth(newest).getAttribute('aria-selected') === 'true' && await p.locator(`#wk${newest}`).isVisible());
+  for (const [i, issue] of weeks.entries()) {
+    if (i === newest) continue;
+    await issues.nth(i).click();
+    ok(w, issue.week, await p.locator('.issue:visible').count() === 1 && await p.locator('.issue:visible h3').textContent() === issue.verdict.headline);
+    await wide(issue.week);
+  }
   await issues.nth(newest).click();
   await p.locator(`#wk${newest} [data-copy]`).click();
   // 클립보드는 PC 전체가 함께 써서 다른 프로그램이 쥔 순간에는 비어 읽힌다. 1.5초까지 다시 읽는다
@@ -116,22 +129,24 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
   // 눈금 하나가 월요일 글 한 편이다: 폭이 좁아 잘리면 개수가 틀려진다
   const ticks = await p.evaluate(() => [...document.querySelectorAll('.weeks')].map((e) => [Number(e.style.getPropertyValue('--n')), Math.round((e.getBoundingClientRect().width - 2) / parseFloat(getComputedStyle(e).getPropertyValue('--u'))) + 1]));
   ok(w, '구성과 값이 표 그대로', JSON.stringify(await p.locator('.plan .price').allTextContents()) === JSON.stringify(plans.map((x) => (x.price ? `${x.price.toLocaleString('ko-KR')}${UI.won}` : UI.priceOpen))), JSON.stringify(await p.locator('.plan .price').allTextContents()));
-  if (!ONE) ok(w, '기간 눈금 수', ticks.length === 3 && ticks.every(([n, m]) => n === m), JSON.stringify(ticks));
+  if (!YEAR) ok(w, '기간 눈금 수', ticks.length === 3 && ticks.every(([n, m]) => n === m), JSON.stringify(ticks));
   else {
     // 값 칸의 눈금은 쉰두 개가 저마다 다른 자리에 선다
     const lines = await p.evaluate(() => new Set([...document.querySelector('.duo .lines').children].map((i) => i.getBoundingClientRect().left.toFixed(1))).size);
     ok(w, '1년 눈금 쉰두 개', lines === 52, String(lines));
     const rows = await p.evaluate(() => [...document.querySelectorAll('.duo .plan')].map((el) => [...el.children].map((c) => c.getBoundingClientRect().top)));
     ok(w, '값 칸은 이름, 값, 한 주 값, 눈금, 글, 단추 순서', rows.every((r) => r.every((y, i) => !i || y >= r[i - 1])), JSON.stringify(rows));
-  }
-  if (YEAR) {
+    const fee = await p.locator('.duo + .terms > div:first-child').evaluate((el) => ({
+      gap: el.querySelector('dd').getBoundingClientRect().top - document.querySelector('.duo').getBoundingClientRect().bottom,
+      text: el.querySelector('dd').textContent,
+    }));
+    ok(w, '가격표 바로 아래 크몽 수수료', fee.gap >= 0 && fee.gap <= 24 && fee.text.includes('4.5%'), JSON.stringify(fee));
     // 끝나는 날은 오늘부터 52주 뒤의 한국 날짜다
     const end = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }).format(Date.now() + 364 * 864e5);
     ok(w, '오늘 사면 끝나는 날', (await p.locator('[data-today]').textContent()).replace(/\u00a0/g, ' ').includes(end), end);
     ok(w, '처음 온 사람이 모를 파일 이름이 글에 없음', !/\w_\w+\.md/.test(await p.locator('#weekly').textContent()));
     const order = await p.evaluate(() => ['weekly', 'peek', 'toc', 'fit', 'buy'].map((i) => document.getElementById(i).getBoundingClientRect().top));
     ok(w, '주간 글이 책 속보다 먼저', order.every((y, i) => !i || y > order[i - 1]));
-    ok(w, '검색에 걸리지 않는 시안', await p.locator('meta[name="robots"][content*="noindex"]').count() === 1);
   }
 
   // 바깥에서 자리 주소로 바로 열어도 그 구역의 처음이 보인다(움직임을 끄지 않은 보통 사람의 화면으로)
@@ -149,19 +164,20 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
 
   // 출시 값에 따라 바뀌는 줄이 모두 그 상태의 글이고 다른 상태의 글은 남지 않는다
   const said = await p.evaluate(() => ({ release: document.body.dataset.release, note: document.querySelector('.hero-note').textContent, spec: document.querySelector('.spec div:last-child dd').textContent, weekly: document.querySelector('#weekly .lead').textContent, faq: [...document.querySelectorAll('#faq dd')].map((e) => e.textContent.replace(/\u00a0/g, ' ')), fine: [...document.querySelectorAll('.fine li, .terms dd')].map((e) => e.textContent) }));
-  const say = YEAR ? yearWords : wordsFor, W = say(RELEASE, plans), O = say(RELEASE === 'now' ? '2027-02' : 'now', plans);
+  const W = wordsFor(RELEASE, plans), O = wordsFor(RELEASE === 'now' ? '2027-02' : 'now', plans);
   ok(w, '출시 상태', said.release === RELEASE && said.spec === (YEAR ? W.spec[2][1] : W.spec_update) && said.weekly === W.weekly_lead && W.hero_note !== O.hero_note, JSON.stringify(said).slice(0, 200));
   if (ROUTE === 'kmong') ok(w, '출시 상태의 안내와 답', said.note === W.hero_note && [...W.faq, ...(W.faq_update ? [W.faq_update] : [])].every((x) => said.faq.includes(`${x.s} ${x.a}`)) && said.faq.length === W.faq.length + (W.faq_update ? 1 : 0) && W.faq[4].s !== O.faq[4].s, said.note);
   ok(w, '값 아래 안내', said.fine.includes(wordsFor('2027-02').buy_note) === (RELEASE === '2027-02') && said.fine.includes(W.buy_period), said.fine.join(' / '));
   // 산 사람이 2027년 2월까지 기다려야 한다고 읽히는 말이 남지 않는다
   const all = await p.evaluate(() => document.querySelector('main').textContent);
   ok(w, '기다리라는 말 없음', !/2월부터|2월 [가-힣 ]*(열리|열립|올라오|올라옵)|그때부터/.test(all));
-  // 맨 앞 글은 웹북에 올라온 가장 최근 주다
+  // 지난 글을 읽고 최신 글을 다시 선택한 상태다
   ok(w, '최신 주간 글', await issues.nth(newest).locator('time').getAttribute('datetime') === LATEST.week && await issues.nth(newest).getAttribute('aria-selected') === 'true' && (await p.locator(`#wk${newest} h3`).textContent()) === LATEST.verdict.headline, await issues.nth(newest).textContent());
 
   // 사는 단추
   const hrefs = await p.evaluate(() => ['.hero .btn', '.bar .btn', '.plan .btn'].flatMap((s) => [...document.querySelectorAll(s)].map((e) => [s, e.getAttribute('href'), e.target, e.rel])));
   if (ROUTE === 'kmong') {
+    if (YEAR) ok(w, '홈페이지 상품 목록 요청 없음', !catalogs.length, catalogs.join(', '));
     ok(w, '사는 단추는 모두 크몽', hrefs.length === plans.length + 2 && hrefs.every(([, u, t, r]) => u === KMONG && t === '_blank' && /noopener/.test(r)), JSON.stringify(hrefs));
     ok(w, '결제 시트는 닫혀 있다', await p.evaluate(() => document.querySelector('#checkout').inert));
   } else {

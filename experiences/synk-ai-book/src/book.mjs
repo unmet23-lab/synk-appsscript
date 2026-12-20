@@ -584,6 +584,13 @@ function boot() {
   const client = createClient({ base });
   let storage = null;
   try { storage = window.sessionStorage; } catch { storage = null; }
+  const pendingConfirm = loadPendingConfirm(storage);
+  const resume = isResumeQuery(entrySearch);
+  // 크몽 전용 1년판에는 홈페이지 상품이 없다. 이미 진행 중인 결제의 복귀와 확인만 이어 간다.
+  if (document.body.dataset.pack === 'year' && document.body.dataset.route === 'kmong' && !resume && !pendingConfirm) {
+    html.dataset.ready = '1';
+    return;
+  }
   const deps = { client, storage, pageUrl, loadPortOne: () => loadScript(PORTONE_SDK, 'PortOne'), loadToss: () => loadScript(TOSS_SDK, 'TossPayments') };
 
   const prices = Object.fromEntries(COPY.plans.map((p) => { const s = split(p.price); return [p.productId, { price: p.price, supplyPrice: s.supply, vat: s.vat }]; }));
@@ -860,8 +867,7 @@ function boot() {
   });
 
   const q = new URLSearchParams(entrySearch);
-  const pendingConfirm = loadPendingConfirm(storage);
-  if (isResumeQuery(entrySearch)) {
+  if (resume) {
     // 복귀 주소의 rt(영수증 열쇠)는 도착 즉시 주소창에서 지운다 — 값은 entrySearch로 들고 간다
     scrubUrl(['rt']);
     open();

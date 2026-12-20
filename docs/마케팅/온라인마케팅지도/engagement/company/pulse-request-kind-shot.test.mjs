@@ -42,7 +42,7 @@ test('every business picture says its shape, and the shape is the file’s own',
     assert.equal(shotShape(kind.shot),kind.shotShape);
   }
   // 2026-11-26: 작품 그림은 도담중공업(가로) 하나이고 나머지 업종은 모델의 예시 장면이다.
-  assert.deepEqual(KINDS.map(kind=>[kind.id,kind.shotShape]),[['food','scene'],['beauty','scene'],['fashion','scene'],['living','scene'],['app','scene'],['place','scene'],['brand','wide']]);
+  assert.deepEqual(KINDS.map(kind=>[kind.id,kind.shotShape]),[['food','scene'],['beauty','scene'],['fashion','scene'],['living','scene'],['digital','scene'],['app','scene'],['place','scene'],['brand','wide']]);
   assert.equal(new Set(KINDS.map(kind=>kind.shot)).size,KINDS.length,'업종마다 다른 그림');
   assert.equal(shotShape('blob:http://localhost/x'),'','a customer photo has no shape — it fills as before');
   assert.equal(shotShape('./assets/request/model-scene-m10.webp'),'','a model scene that is no business picture has no shape');
@@ -105,7 +105,7 @@ test('the first step’s screen shows the same picture whole, never past 1.47× 
   assert.ok(flow.includes("const EXAMPLE_AD='./assets/request/still-opalin.webp';"));
   assert.doesNotMatch(flow,/data-scene|lookAt\(|solio-/,'no Solio stage is left');
   // 12-18: 업종을 바꿔도 답의 행동은 그대로다. 갈래 기본값은 답에 쓰지 않고 보일 때와 보낼 때 푼다(상세페이지 읽기 설계 검토 1절). 그림은 그대로다.
-  assert.ok(flow.includes("kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do=\"kind\"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},"),'changing the business keeps the picture');
+  assert.ok(flow.includes("kind(el){a.kind=el.dataset.id;a.pendingProduct=false;alignPagePhotos(a);showError('');form.querySelectorAll('[data-do=\"kind\"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},"),'changing the business keeps the picture');
   // 예시 칸은 440px을 넘지 않아(9:16), 그림 960×1706이 화소비 2에서도 실제 화소의 1.47배 안이다.
   assert.ok(css.includes('.sx-q-ex{left:var(--q-pad);bottom:0;display:flex;flex-direction:column;gap:10px;margin:0;height:min(50%,440px,calc(100% - 330px))}'),'the example is capped');
   {const [w,h]=webpSize(readFileSync(new URL('assets/request/still-opalin.webp',appDir)));assert.ok(h*1.47>=440*2&&w*1.47>=440*9/16*2,`still-opalin: ${w}×${h} covers the 440px box at pixel ratio 2`);}

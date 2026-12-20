@@ -1,6 +1,6 @@
 // 한국어 판의 여러 상태를 한 주소에서 눌러 본다: node experiences/synk-ai-book/qa/preview-ko.mjs [포트=8931] [폴더=dist]
-//   /       사전예약(dist)   /now/   판매 중(dist-ko-now)   /old/   지금 공개된 판(synk.im으로 보낸다)
-//   /year/  매주 새 글 1년을 앞세운 시안(dist-ko-year, 유호님이 보시기 전이라 공개하지 않는다)
+//   /       기본 판매판(dist)   /now/   별도 빌드(dist-ko-now)   /old/   지금 공개된 판(synk.im으로 보낸다)
+//   /year/  별도 빌드(dist-ko-year)
 //   먼저 짓기: build.mjs, 그리고 build.mjs --출시 now --나갈곳 experiences/synk-ai-book/dist-ko-now
 //             build.mjs --구성 year --나갈곳 experiences/synk-ai-book/dist-ko-year
 import http from 'node:http';
@@ -30,4 +30,4 @@ http.createServer((req, res) => {
   if (!fs.existsSync(file)) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('이 시안에는 없는 쪽입니다'); return; }
   res.writeHead(200, { 'content-type': TYPE[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(file).pipe(res);
-}).listen(PORT, '127.0.0.1', () => console.log(`사전예약   http://127.0.0.1:${PORT}/\n판매 중    http://127.0.0.1:${PORT}/now/\n매주 1년 시안 http://127.0.0.1:${PORT}/year/\n지금 공개된 판    ${LIVE}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`기본 판매판   http://127.0.0.1:${PORT}/\ndist-ko-now    http://127.0.0.1:${PORT}/now/\ndist-ko-year   http://127.0.0.1:${PORT}/year/\n지금 공개된 판    ${LIVE}`));

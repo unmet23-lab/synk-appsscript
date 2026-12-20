@@ -170,7 +170,7 @@ test('첫 화면 3쪽 · 5쪽 · index.html: 현행 아이돌 장면과 확정 �
 
 test('추천 넷 · 업종 예시 · 의뢰서 출연진 단계에 예전 일반 모델과 퇴역한 여섯 명의 ID가 0건이다',()=>{
   // 12-15 확정 추천 넷: 모두 지금 내놓는 출연진이고 그 업종이 fits에 든다.
-  assert.deepEqual({...MODEL_PICKS},{beauty:['F12','M12','M08','IP04'],food:['F08','M07','F14','IP03'],fashion:['F12','M11','F14','M13'],living:['M07','IP01','IP04','M08'],app:['IP02','IP05','M14','F14'],place:['F08','M11','IP03','IP01'],brand:['F12','M11','IP01','IP02']});
+  assert.deepEqual({...MODEL_PICKS},{beauty:['F12','M12','M08','IP04'],food:['F08','M07','F14','IP03'],fashion:['F12','M11','F14','M13'],living:['M07','IP01','IP04','M08'],digital:['F13','M14','IP02','F14'],app:['IP02','IP05','M14','F14'],place:['F08','M11','IP03','IP01'],brand:['F12','M11','IP01','IP02']});
   for(const [kind,ids] of Object.entries(MODEL_PICKS))for(const id of ids){assert.ok(!LEGACY_IDS.includes(id)&&!RETIRED_IDS.includes(id),`${kind}: ${id}`);assert.ok(ACTIVE_ROSTER_MODELS.some(item=>item.id===id),`${kind}: ${id}`);assert.ok(MODEL_LINES[id].fits.includes(kind),`${id} fits ${kind}`);}
   for(const item of ORIGINAL_CHARACTERS)assert.equal(MODEL_LINES[item.id].line,item.description,item.id);
   // 솔로 두 명의 한 줄은 확정 문구다.
@@ -182,6 +182,7 @@ test('추천 넷 · 업종 예시 · 의뢰서 출연진 단계에 예전 일반
     beauty:['./assets/request/model-scene-f12.webp','예시 장면 · 카린 · 긴 백금발과 은빛 재킷, 서늘하고 세련된 분위기'],
     fashion:['./assets/request/model-scene-m08.webp','예시 장면 · 시우 · 눈 밑 매력점이 돋보이는 감성 장발 솔로 모델'],
     living:['./assets/request/model-scene-m07.webp','예시 장면 · 노아 · 햇살 같은 밝은 혼혈 솔로 모델'],
+    digital:['./assets/request/model-scene-f13.webp','예시 장면 · 레아 · 긴 검은 생머리와 짙은 파란 셔츠, 또렷한 눈매'],
     app:['./assets/request/model-scene-m14.webp','예시 장면 · 도하 · 얇은 안경과 먹색 니트, 차분하고 지적인 분위기'],
     place:['./assets/request/model-scene-m11.webp','예시 장면 · 태혁 · 목을 덮는 검은 머리와 검은 롱코트, 깊은 눈빛'],
   });

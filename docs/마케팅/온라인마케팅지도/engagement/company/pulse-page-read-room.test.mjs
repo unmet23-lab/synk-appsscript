@@ -330,3 +330,14 @@ test('진짜 서버 답이 화면 백엔드를 지나 읽기, 다시 맞추기, 
   await backend.save({...backend.answers,name:'합성 우드 향수',action:''});
   assert.equal(backend.readNow().read.at,'2026-12-18T00:00:04.000Z','저장 응답의 프로젝트로 넷째 읽기를 받는다');assert.equal(r.stored().studio.request.answers.action,'');
 });
+
+test('앱에서 디지털 상품으로 바꿔 저장하면 의뢰 파일과 직원 자산 모두 제품 사진 칸을 가리킨다',async t=>{
+  const f=await fixture(t,{read:async()=>({...goodRead(),read:{...goodRead().read,rec:{kind:'app'}}})}),r=await f.room();
+  const page=await r.read({url:'https://shop.example.com/book'});
+  assert.equal(page.data.files.filter(file=>file.slot==='screens').length,2);
+  const before=await r.state();
+  const saved=await r.call('/pulse/api/studio',{body:{action:'request_save',revision:before.project.revision,answers:{...ANSWERS,kind:'digital'}},csrf:before.csrf});
+  assert.equal(saved.status,200,saved.text);
+  const {request,assets}=r.stored().studio;
+  for(const files of [request.files,assets])assert.deepEqual(files.map(file=>file.slot).sort(),['front','front','logo']);
+});

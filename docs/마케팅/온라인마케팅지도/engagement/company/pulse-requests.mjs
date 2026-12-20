@@ -19,7 +19,7 @@ import {kitSnapshot,kitOfRound,assertKitTranslations,assertNoCutInLook,readPartR
 import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
 import {kmongPaidRequest,roomStateOf,makeStepsOf,makeStepOf} from './pulse-room-facts.mjs';
 import {READ_LIMITS} from './pulse-request-read.mjs';
-import {slotsFor} from './public/pulse-app/request-data.mjs';
+import {slotsFor,pagePhotoSlot,kindOf} from './public/pulse-app/request-data.mjs';
 
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
 // 공개 경로라 프로젝트는 「보내기」에서만 생긴다. 그 전의 초안 · 파일은 따로 두어 스팸이 직원 서버의 프로젝트 · 백업으로 번지지 않게 하고,
@@ -70,7 +70,7 @@ function link(value,strict,message){
 const one=(value,list)=>{const found=value===undefined||value===null?'':value;if(found!==''&&!list.includes(found))throw fail('고른 값을 확인해 주세요.');return found;};
 function many(value,list,max=list?.length??8,itemMax=40){if(value===undefined||value===null)return [];if(!Array.isArray(value)||value.length>max)throw fail('고른 값을 확인해 주세요.');const out=[...new Set(value.map(item=>text(item,itemMax)))].filter(Boolean);if(list&&out.some(item=>!list.includes(item)))throw fail('고른 값을 확인해 주세요.');return out;}
 
-export const REQUEST_KINDS=['food','beauty','fashion','living','app','place','brand'];
+export const REQUEST_KINDS=['food','beauty','fashion','living','digital','app','place','brand'];
 export const REQUEST_CHANNELS=['shorts','youtube','store','screen'];
 export const REQUEST_PACKAGES=['s15','s30','s60','corp','photo','ask'];
 // 모델 정하는 법: 추천 · 사람 없이 · 새 전용 인물(custom) · 이미 있는 전용 인물(persona). 언어와 상관없는 ID다.
@@ -127,7 +127,7 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 다국어 · 전용 인물 판 1(2026-11-09, 기획 12-2 「답 구조」 — 더하기만): 고른 모델의 헤어(캐스팅북 헤어 1 · 2 · 3), 소통 언어,
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
-const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked','readFilled'];
+const ANSWER_FIELDS=['name','kind','pendingProduct','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked','readFilled'];
 // 12-08 3축 개편: 오리지널 캐릭터(IP01~IP06)도 정식 출연진이다. 유효한 모델 코드는 카탈로그 전체(ALL_CASTING_MODELS: M03 · 아이돌 · 솔로 · 퇴역 다섯 · 오리지널 캐릭터)이고, 2026-12-09 지운 옛 스톡모델 12명의 코드는 더 이상 받지 않는다.
 const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
@@ -142,7 +142,7 @@ function personaRequestOf(value){
 }
 const markets=value=>{const out=many(value,null,8,2);if(out.some(code=>!/^[A-Z]{2}$/.test(code)))throw fail('고른 값을 확인해 주세요.');return out;};
 
-export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:'',actionPicked:false,readFilled:[]};}
+export function emptyRequestAnswers(){return {name:'',kind:'',pendingProduct:false,channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:'',actionPicked:false,readFilled:[]};}
 // 저장(strict 아님)은 길이 · 제어문자 · 고르는 값만 본다. 칸을 쓰는 중에 형식 때문에 자동 저장이 끊기면 안 된다.
 // 형식(메일 · 번호 · 주소 · 날짜)은 보낼 때 본다. 파일 목록은 서버가 쥐고, 답에서는 「지금 없어요」 표시만 받는다.
 export function normalizeRequestAnswers(input,{strict=false}={}){
@@ -157,7 +157,7 @@ export function normalizeRequestAnswers(input,{strict=false}={}){
   const modelChoice=one(input.modelChoice,MODEL_CHOICES),voice=one(input.voice,VOICES),models=many(input.models,MODEL_IDS,2),noLook=isOriginalCharacter(models[0]);
   // 오리지널 캐릭터는 옷 · 머리 사진이 없다 — 첫 출연진이 캐릭터면 옷 · 머리를 비운다.
   return {
-    name:text(input.name,120),kind:one(input.kind,REQUEST_KINDS),channels:many(input.channels,REQUEST_CHANNELS),paid:input.paid===true,package:one(input.package,REQUEST_PACKAGES),
+    name:text(input.name,120),kind:one(input.kind,REQUEST_KINDS),pendingProduct:!strict&&!input.kind&&input.pendingProduct===true,channels:many(input.channels,REQUEST_CHANNELS),paid:input.paid===true,package:one(input.package,REQUEST_PACKAGES),
     slots,size:text(input.size,120),useNote:text(input.useNote,200),pageUrl:link(input.pageUrl,strict,'제품 페이지 주소를 확인해 주세요.'),driveUrl:link(input.driveUrl,strict,'드라이브 주소를 확인해 주세요.'),
     audience:text(input.audience,300),oneThing:text(input.oneThing,300),action:one(input.action,ACTIONS),
     screenText:text(input.screenText,300),avoid:many(input.avoid,null,12,40),avoidNote:text(input.avoidNote,300),facts:text(input.facts,300),notice:one(input.notice,NOTICES),noticeText:text(input.noticeText,300),
@@ -219,7 +219,7 @@ export function usesRequestFlow(row,studio){
 const kstMonthDay=at=>{const date=new Date(new Date(at).getTime()+9*3600000);return `${String(date.getUTCMonth()+1).padStart(2,'0')}${String(date.getUTCDate()).padStart(2,'0')}`;};
 const requestNumber=at=>`P-${kstMonthDay(at)}-${randomBytes(2).toString('hex').toUpperCase()}`;
 export function requestSummaryRows(a,files=[],personaFiles=null){
-  return [a.oneThing&&`남길 것: ${a.oneThing}`,a.audience&&`보는 사람: ${a.audience}`,a.channels?.length&&`올릴 곳: ${a.channels.join(', ')}`,a.package&&`구성: ${a.package}`,`받은 자료: ${files.length}개`,personaFiles&&`맞춤 인물: ${a.personaRequest?.kind==='real'?'실제 인물':'새 가상 인물'} · 사진 ${personaFiles.length}장`].filter(Boolean).join('\n');
+  return [kindOf(a)?.label,a.oneThing&&`남길 것: ${a.oneThing}`,a.audience&&`보는 사람: ${a.audience}`,a.channels?.length&&`올릴 곳: ${a.channels.join(', ')}`,a.package&&`구성: ${a.package}`,`받은 자료: ${files.length}개`,personaFiles&&`맞춤 인물: ${a.personaRequest?.kind==='real'?'실제 인물':'새 가상 인물'} · 사진 ${personaFiles.length}장`].filter(Boolean).join('\n');
 }
 
 // personas: 인물 서비스(pulse-personas.mjs createPersonaService — 스위치 확인 · 인물 만들기). 없으면 맞춤 인물 요청을 받지 않는다.
@@ -925,6 +925,16 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
     /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):AUDIT_CORE_FIELDS.every(key=>(before[key]??'')===(kept[key]??''));
     const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
+    if((kept.kind||kept.pendingProduct)&&request.files?.length){
+      const slot=pagePhotoSlot(kept.kind);
+      const ids=new Set(request.files.filter(file=>file.source==='page'&&file.slot!=='logo'&&file.slot!==slot).map(file=>file.id));
+      if(ids.size){
+        const move=file=>ids.has(file.id)?{...file,slot}:file;
+        request.files=request.files.map(move);
+        studio.assets=studio.assets.map(move);
+        delete kept.slots[slot];
+      }
+    }
     studio.request={...request,answers:kept,...(stale.size?{droppedModels:[...stale].slice(0,4)}:{}),...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now,marketingConsentEmail:kept.marketingConsent===true?nextEmail:''}:!kept.marketingConsent&&consentEmail&&consentEmail!==nextEmail?{marketingConsentEmail:''}:{}),...audit,updatedAt:now};
     return;
   }
@@ -1509,6 +1519,11 @@ function strategyWith(strategy,data,stamp){
 }
 // 지운 모델을 뺀 기억(droppedModels)이 있고, 새 모델도 모델 고름(modelChoice)도 아직 없을 때만 참이다.
 const modelStepOpenOf=request=>Array.isArray(request?.droppedModels)&&request.droppedModels.length>0&&!(Array.isArray(request.answers?.models)&&request.answers.models.length>0)&&!request.answers?.modelChoice;
+// 자동 확인에서 온 예전 자료 메모도 직원에게 보여 줄 때 함께 바로잡는다.
+export function materialNoteView(note){
+  const clean=value=>typeof value==='string'?value.replace(/모았어요\s*못했어요/g,'모으지 못했어요'):value;
+  return Object.fromEntries(Object.entries(note).map(([key,value])=>[key,Array.isArray(value)?value.map(clean):clean(value)]));
+}
 export function requestView(studio,{staff=false}={}){
   const request=studio.request;if(!request)return null;
   // paymentLog(결제 이력 — 취소 까닭 · 담당자 이름 · 크몽 주문 번호 · 실수령)는 직원만 본다. 여기서 빼지 않으면 request가 통째로 손님에게 내려간다.
@@ -1539,7 +1554,7 @@ export function requestView(studio,{staff=false}={}){
   // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
   // draftKit(12-18 룩 보드 · 가편집): 이 서버가 1차안 꾸러미(draft_kit_save)를 안다 — 직원 화면은 이것이 있을 때만 꾸러미 칸을 그린다. 꾸러미 자체는 studio.draftKit(직원 보기)에 있다.
   // draftNotify(12-19): 대표가 올린 판을 본인 휴대폰 알림으로 받아 나중에 검수하기(draft_submit의 notify)를 이 서버가 안다 — 화면은 이것이 있을 때만 그 단추를 둔다.
-  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftNotify:true,draftKit:true,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,makeSteps:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,...(pendingRound?{pendingRound}:{}),draftReview:true,draftNotify:true,draftKit:true,notes:(notes||[]).map(materialNoteView),contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,makeSteps:true,dueChange:true,messagePhotos:true,paymentGuide:true,kmongPrepaid:true,auditCards:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
   // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.

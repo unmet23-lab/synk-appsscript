@@ -37,22 +37,44 @@ function build(name, { status, release, pack, table } = {}) {
   return { code: r.status, log: r.stdout + r.stderr, dir, html: r.status === 0 ? fs.readFileSync(path.join(dir, 'index.html'), 'utf8') : '' };
 }
 const heroBuy = (html) => html.match(/<a class="btn" [^>]*data-hero-buy>[^<]*<\/a>/)[0];
-const plans = (html) => [...html.matchAll(/<article class="plan">[\s\S]*?<a class="btn" ([^>]*)>/g)].map((m) => m[1]);
+const plans = (html) => [...html.matchAll(/<article class="plan(?: big)?">[\s\S]*?<a class="btn(?: line)?" ([^>]*)>/g)].map((m) => m[1]);
+const publicPage = (html) => html.replace(/<div class="sheet-scrim"[\s\S]*<\/aside>/, '');
+const normalized = (s) => s.replace(/\s+/g, ' ');
 
-test('홈페이지 결제가 열리기 전: 사는 단추는 모두 크몽이고, 값을 주지 않으면 사전예약으로 짓는다', async () => {
-  const { wordsFor, PLANS } = await text_mjs();
+test('기본 판은 52주 두 구성 모두 크몽에서 판매 중이며 질문 3회 추가 금액을 표시한다', async () => {
+  const { SALE, PLANS } = await text_mjs();
+  assert.equal(SALE.release, 'now');
+  assert.deepEqual(PLANS, [
+    { kmong: 'STANDARD', productId: null, weeks: 52, price: 59000, help: 0 },
+    { kmong: 'PREMIUM', productId: null, weeks: 52, price: 99000, help: 3, addon: true },
+  ]);
   const { code, html, log } = build('kmong');
   assert.equal(code, 0, log);
-  assert.ok(heroBuy(html).includes(`href="${KMONG}"`) && heroBuy(html).includes(wordsFor('2027-02').cta_kmong));
+  assert.ok(heroBuy(html).includes(`href="${KMONG}"`) && heroBuy(html).includes('크몽에서 59,000원에 구매'));
   assert.equal(plans(html).length, PLANS.length);
   for (const a of plans(html)) assert.ok(a.includes(KMONG), a);
-  assert.ok(html.includes('data-release="2027-02"') && textOf(html).includes(words.feb.hero_note));
+  assert.match(html, /data-release="now" data-pack="year"/);
+  assert.match(html, /class="top-buy" href="#buy">가격과 구매</);
+  assert.deepEqual([...html.matchAll(/<p class="price"><b>([\d,]+)<\/b>원/g)].map((m) => m[1]), ['59,000', '99,000']);
+  const text = textOf(publicPage(html));
+  assert.doesNotMatch(text, /사전예약 중|2027년 2월|값은 정하는 중|39,000원|12주|24주/);
+  assert.ok(text.includes('크몽 결제 화면 추가 옵션에서 1:1 질문 3회(40,000원)를 더하면 모두 99,000원입니다.'));
+  assert.match(html, /<\/article>\s*<\/div>\s*<dl class="terms"><div><dt>수수료<\/dt><dd>[^<]*4\.5%/);
 });
 
-test('홈페이지 결제가 열리면 원장의 상태 하나로 첫 단추가 뒤집힌다(52주는 크몽)', async () => {
-  const { code, html, log } = build('direct', { status: { 'direct-ko': 'approved' }, release: 'now' });
+test('홈페이지 결제는 상품이 있는 기간별 구성에서만 열리고 1년 기본 판은 잘못 연결하지 않는다', async () => {
+  const status = { 'direct-ko': 'approved' };
+  const blocked = build('direct-year', { status });
+  assert.notEqual(blocked.code, 0);
+  assert.match(blocked.log, /1년 구성은 홈페이지 결제 상품이 아직 없어/);
+  const table = [
+    { productId: 'ai-manual-12w', weeks: 12, price: 39000, help: 0 },
+    { productId: 'ai-manual-24w', weeks: 24, price: 59000, help: 0 },
+    { kmong: 'PREMIUM', weeks: 52, price: 99000, help: 3 },
+  ];
+  const { code, html, log } = build('direct', { status, table });
   assert.equal(code, 0, log);
-  assert.ok(heroBuy(html).includes('data-open-checkout') && heroBuy(html).includes((await text_mjs()).wordsFor('now').cta_direct));
+  assert.ok(heroBuy(html).includes('data-open-checkout') && heroBuy(html).includes((await text_mjs()).wordsFor('now', table).cta_direct));
   const [a, b, c] = plans(html);
   assert.ok(a.includes('data-plan="ai-manual-12w"') && b.includes('data-plan="ai-manual-24w"') && c.includes(KMONG));
   const text = textOf(html);
@@ -62,16 +84,17 @@ test('홈페이지 결제가 열리면 원장의 상태 하나로 첫 단추가 
   for (const i of [3, 4, 5, 6]) assert.ok(text.includes(FAQ_DIRECT[i].a) && !text.includes(words.faq[i].a), words.faq[i].q);
 });
 
-test('출시 값 하나로 안내, 받는 법의 답, 검색 자료가 함께 바뀌고 어느 상태든 산 사람은 기다리지 않는다', () => {
+test('출시 값 하나로 안내, 받는 법의 답, 검색 자료가 함께 바뀐다', async () => {
   const feb = Object.values(words.feb);
   const now = [words.hero_note, words.faq[4].s];
-  const both = [words.spec_update, words.weekly_lead, ...words.faq.map((x) => x.a), words.buy_lead, words.buy_period];
+  const year = (await text_mjs()).wordsFor('now');
+  const both = [year.spec[0][1], year.weekly_lead, ...year.faq.map((x) => x.a), year.faq_update.a, year.buy_lead, year.buy_period];
   assert.deepEqual(Object.keys(words.feb).sort(), ['buy_note', 'faq_receive_s', 'hero_note']);
   for (const [release, yes, no, stock] of [['2027-02', feb, now, 'PreOrder'], ['now', now, feb, 'InStock']]) {
     const { code, html, log } = build(release, { release });
     assert.equal(code, 0, log);
     const text = textOf(html);
-    for (const s of [...yes, ...both]) assert.ok(text.includes(s), `${release}에 없음: ${s}`);
+    for (const s of [...yes, ...both]) assert.ok(text.includes(normalized(s)), `${release}에 없음: ${s}`);
     for (const s of no) assert.ok(!text.includes(s), `${release}에 남음: ${s}`);
     // 업데이트 글이나 웹 페이지를 2027년 2월까지 기다려야 한다고 읽히는 말이 없다
     assert.doesNotMatch(text, /2월부터|2월 [가-힣 ]*(열리|열립|올라오|올라옵)|그때부터/);
@@ -80,30 +103,29 @@ test('출시 값 하나로 안내, 받는 법의 답, 검색 자료가 함께 �
   assert.notEqual(build('wrong', { release: '2027-03' }).code, 0);
 });
 
-test('매주 새 글 1년 시안: 유호님이 화면을 보시기 전이라 공개하는 자리에는 지어지지 않고, 정해지지 않은 값은 적지 않는다', async () => {
-  const now = build('plain');
-  assert.ok(!now.html.includes('data-pack') && !now.html.includes('noindex') && !now.html.includes('hero-year'));
-  const year = words_year();
-  for (const s of [year.hero.line1, year.weekly_title, year.buy_title, year.plan1_for]) assert.ok(!textOf(now.html).includes(s), s);
-
-  const { code, html, log, dir } = build('year', { pack: 'year' });
+test('매주 새 글 1년은 기본 공개 판이고 --구성 year와 같은 결과를 낸다', async () => {
+  const { code, html, log, dir } = build('plain');
   assert.equal(code, 0, log);
-  // 결제 시트는 홈페이지 결제가 열리기 전이라 닫힌 채 실려 있다. 보이는 쪽만 본다
-  const text = textOf(html.replace(/<div class="sheet-scrim"[\s\S]*<\/aside>/, ''));
-  const { yearWords, planKind, PLANS, UI } = await text_mjs();
-  if (planKind(PLANS) !== 'year') assert.ok(text.split(UI.priceOpen).length === 3 && !/\d,\d{3}원/.test(textOf(html.match(/<section class="hero"[\s\S]*?<\/section>|$/)[0] + html.match(/<section class="buy[\s\S]*?<\/section>/)[0])) && !html.includes('"Offer"'));
-  assert.ok(html.includes('<meta name="robots" content="noindex,nofollow">'));
+  const explicit = build('year', { pack: 'year' });
+  assert.equal(explicit.code, 0, explicit.log);
+  assert.equal(explicit.html, html);
+  const text = textOf(publicPage(html));
+  const year = words_year();
+  for (const s of [year.hero.line1, year.weekly_title, year.year_lead, year.buy_title, year.plan1_for, year.plan2_for]) assert.ok(text.includes(normalized(s)), s);
+  assert.doesNotMatch(html, /noindex|nofollow/);
   assert.ok(html.indexOf('id="weekly"') < html.indexOf('id="peek"'));
-  assert.ok(fs.existsSync(path.join(dir, 'hero-year-wide.webp')) && !fs.existsSync(path.join(dir, 'hero-wide.webp')));
+  for (const f of ['hero-year-wide.webp', 'hero-year-tall.webp']) {
+    assert.ok(html.includes(f) && fs.existsSync(path.join(dir, f)));
+  }
+  assert.ok(!fs.existsSync(path.join(dir, 'hero-wide.webp')));
+  assert.ok(html.includes(year.meta_desc));
+  const { wordsFor } = await text_mjs();
   // 요일은 약속하지 않고, 책이 매주 바뀐다거나 값을 깎아 준다고 읽히는 말이 없다
   const said = [];
-  (function walk(v) { if (typeof v === 'string') { if (text.includes(v)) said.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); })(yearWords('2027-02'));
+  (function walk(v) { if (typeof v === 'string') { if (text.includes(v)) said.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); })(wordsFor('now'));
   assert.ok(said.length > 50, String(said.length));
   for (const s of said) assert.doesNotMatch(s, /월요일|12주|24주|할인|정가|원래 (?:값|가격)|한정|책이 매주|매주 바뀌는 책/, s);
-  // 나갈 곳을 적지 않으면 공개하는 dist/가 되므로 짓지 않는다
-  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--구성', 'year'], { encoding: 'utf8' });
-  assert.notEqual(r.status, 0);
-  assert.match(r.stdout + r.stderr, /공개하는 dist\/에 짓지 않아요/);
+  assert.match(build('wrong-pack', { pack: 'other' }).log, /모르는 구성/);
 });
 
 test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 검색 자료가 함께 바뀌고 옛 값이 남지 않는다', async () => {
@@ -116,13 +138,14 @@ test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 
     ['셋', term, null, ['크몽에서 41,000원부터 구매', '12주 구성에 25,000원만 더해', '크몽에서 C 고르기'], []],
     ['하나', one, null, ['크몽에서 62,400원에 구매', '1년 62,400원', '한 주 약 1,200원', words_year().buy_lead_one], ['질문 3회', '두 구성', '세 구성', '12주', '24주']],
     ['둘', two, null, ['크몽에서 62,400원에 구매', '1:1 질문 3회(35,000원)를 더하면 모두 97,400원입니다.', words_year().buy_lead], ['세 구성', '셋 다', '12주', '24주']],
-    ['따로파는둘', two.map(({ addon, ...p }) => p), null, ['97,400'], ['결제 화면 옵션']],
+    ['따로파는둘', two.map(({ addon, ...p }) => p), null, ['97,400'], ['결제 화면 추가 옵션']],
     ['시안둘', two, 'year', ['크몽에서 62,400원에 구매', '97,400'], ['세 구성', '12주', '24주', '값은 정하는 중']],
   ]) {
     const { code, html, log } = build(`구성-${name}`, { table, pack });
     assert.equal(code, 0, log);
     // 결제 시트는 홈페이지 결제가 열리기 전이라 닫힌 채 실려 있다. 보이는 쪽만 본다
-    const page = html.replace(/<div class="sheet-scrim"[\s\S]*<\/aside>/, ''), text = textOf(page);
+    const page = publicPage(html), text = textOf(page);
+    assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
     assert.deepEqual([...page.matchAll(/<p class="price"><b>([\d,]+)<\/b>/g)].map((m) => m[1]), table.map((p) => won(p.price)), name);
     for (const s of yes) assert.ok(text.includes(s), `${name}에 없음: ${s}`);
     for (const s of no) assert.ok(!text.includes(s), `${name}에 남음: ${s}`);
@@ -134,7 +157,9 @@ test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 
   // 맞는 글이 없는 꼴과 값이 빈 구성은 짓지 않는다
   assert.match(build('구성-모르는꼴', { table: [{ weeks: 26, price: 49000, help: 0 }] }).log, /맞는 글이 없습니다/);
   assert.match(build('구성-빈값', { table: [{ weeks: 52, price: null, help: 0 }] }).log, /값이 비어 있는 구성/);
+  assert.match(build('구성-불일치', { pack: 'year', table: term }).log, /1년 구성표가 필요/);
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--구성표', path.join(TMP, '구성-하나-구성.json')], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
   assert.match(r.stdout + r.stderr, /공개하는 dist\/에 짓지 않아요/);
 });
 
@@ -156,12 +181,26 @@ test('미리보기는 고른 열 쪽뿐이고 독자 부록은 글로도 그림�
   assert.match(html, /<meta name="synk-visit-scope" content="excluded">/);
 });
 
-test('주간 글과 작업 폴더는 웹북 원본 그대로다', async () => {
+test('주간 글이 다섯 편이면 최근 네 편을 날짜순으로 표시하고 마지막 글을 연다', async () => {
+  const { weeklyYear } = await import('./src/ko/page.mjs');
+  const { wordsFor, UI, YEAR } = await text_mjs();
+  const sample = json(path.join(MANUAL, 'data', 'patchnotes.json')).weeks[0];
+  const weeks = ['2026-12-07', '2026-11-23', '2026-12-21', '2026-12-14', '2026-11-30'].map((week) => ({ ...sample, week }));
+  const html = weeklyYear(wordsFor('now'), UI, { weeks }, YEAR);
+  assert.deepEqual([...html.matchAll(/<time datetime="([^"]+)"/g)].map((m) => m[1]), ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21']);
+  assert.match(html, /id="wt3"[^>]*aria-selected="true"/);
+  assert.match(html, /id="wk3" aria-labelledby="wt3">/);
+  assert.equal(html.match(/class="issue"[^>]+ hidden>/g).length, 3);
+});
+
+test('주간 글은 작업 폴더 파일명이 든 안내만 빼고 원문을 유지하고 작업 폴더는 열한 개다', async () => {
   const { html } = build('kmong');
-  const text = decode(html);
-  const latest = json(path.join(MANUAL, 'data', 'patchnotes.json')).weeks.sort((a, b) => (a.week < b.week ? 1 : -1))[0];
-  assert.match(html, new RegExp(`id="wt0"[^>]*aria-selected="true"[^>]*><time datetime="${latest.week}">`));
-  for (const s of [latest.verdict.headline, latest.verdict.body, latest.waste.name, latest.waste.why, latest.waste.instead, latest.recipe.title, latest.recipe.when, latest.recipe.prompt]) assert.ok(text.includes(s), s.slice(0, 30));
+  const text = decode(html.replaceAll(/<\/?span>/g, ''));
+  const weeks = json(path.join(MANUAL, 'data', 'patchnotes.json')).weeks.sort((a, b) => b.week.localeCompare(a.week));
+  const latest = weeks[0];
+  assert.equal(html.match(/id="wt\d+"[^>]*aria-selected="true"[^>]*><time datetime="([^"]+)"/)[1], latest.week);
+  const body = latest.verdict.body.split(/(?<=\.) /).filter((s) => !/\w_\w+\.md/.test(s)).join(' ');
+  for (const s of [latest.verdict.headline, body, latest.waste.name, latest.waste.why, latest.waste.instead, latest.recipe.title, latest.recipe.when, latest.recipe.prompt]) assert.ok(text.includes(s), s.slice(0, 30));
   const { kitFiles } = await import('./build.mjs');
   const files = kitFiles();
   assert.equal(files.length, 11);

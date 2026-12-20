@@ -17,6 +17,7 @@ export const KINDS=Object.freeze([
   {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f12'),shotShape:'scene',who:k('예시 장면 · 카린 · 긴 백금발과 은빛 재킷, 서늘하고 세련된 분위기'),group:'product'},
   {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점이 돋보이는 감성 장발 솔로 모델'),group:'wear'},
   {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('m07'),shotShape:'scene',who:k('예시 장면 · 노아 · 햇살 같은 밝은 혼혈 솔로 모델'),group:'product'},
+  {id:'digital',label:k('책 · 강의 · 디지털 상품'),note:k('전자책, 온라인 강의, 템플릿, 디지털 콘텐츠'),shot:shot('f13'),shotShape:'scene',who:k('예시 장면 · 레아 · 긴 검은 생머리와 짙은 파란 셔츠, 또렷한 눈매'),group:'product'},
   {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('m14'),shotShape:'scene',who:k('예시 장면 · 도하 · 얇은 안경과 먹색 니트, 차분하고 지적인 분위기'),group:'app'},
   {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('m11'),shotShape:'scene',who:k('예시 장면 · 태혁 · 목을 덮는 검은 머리와 검은 롱코트, 깊은 눈빛'),group:'place'},
   {id:'brand',label:k('브랜드 · 기업 전체'),note:k('제품 하나가 아니라 회사 이야기'),shot:'./assets/films/dodam-heavy-poster-v1.webp',shotShape:'wide',who:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),group:'brand'},
@@ -124,6 +125,7 @@ export const WATCH_WORDS=Object.freeze({
   beauty:['재생','치료','여드름 개선','주름 제거','피부과 추천'], // i18n-skip
   living:['살균 100%','세계 최초','업계 1위'], // i18n-skip
   fashion:['세계 최초','업계 1위'], // i18n-skip
+  digital:['업계 1위','수익 보장'], // i18n-skip
   app:['업계 1위','수익 보장'], // i18n-skip
   place:['업계 1위','예약 1위'], // i18n-skip
   brand:['세계 최초','업계 1위'], // i18n-skip
@@ -153,7 +155,7 @@ export const NOTICES=Object.freeze([
   {id:'medical-device',label:k('의료기기')},{id:'sanitizer',label:k('살균 · 소독 제품')},{id:'kids',label:k('어린이 제품')},{id:'finance',label:k('금융 · 투자')},
   {id:'game',label:k('게임')},{id:'clinic',label:k('병의원')},{id:'academy',label:k('학원')},{id:'medical-pharma',label:k('의료 · 제약')},
 ]);
-export const NOTICE_KINDS=Object.freeze({food:['health-food','alcohol'],beauty:['functional-cosmetic','beauty-device'],living:['medical-device','sanitizer'],fashion:['kids'],app:['finance','game'],place:['clinic','academy'],brand:['finance','medical-pharma']});
+export const NOTICE_KINDS=Object.freeze({food:['health-food','alcohol'],beauty:['functional-cosmetic','beauty-device'],living:['medical-device','sanitizer'],fashion:['kids'],digital:['academy'],app:['finance','game'],place:['clinic','academy'],brand:['finance','medical-pharma']});
 export const noticeLabel=id=>NOTICES.find(item=>item.id===id)?.label||'';
 // 표시 업종을 골랐는가(「해당 없어요」 · 「잘 모르겠어요」 · 빈 값은 아니다).
 export const noticeOn=a=>!!noticeLabel(a.notice);
@@ -178,16 +180,16 @@ export const MODEL_LINES=Object.freeze({
   M09:{line:k('장난기 서린 무쌍 래퍼'),fits:['food','fashion','app']},
   M10:{line:k('뿔테 안경 천재 작곡가'),fits:['app','food','fashion']},
   F12:{line:k('긴 백금발과 은빛 재킷, 서늘하고 세련된 분위기'),fits:['fashion','beauty','brand']},
-  F13:{line:k('긴 검은 생머리와 짙은 파란 셔츠, 또렷한 눈매'),fits:['fashion','beauty','brand']},
-  F14:{line:k('짧은 검은 머리와 흰 재킷, 시원하고 중성적인 인상'),fits:['fashion','food','app']},
+  F13:{line:k('긴 검은 생머리와 짙은 파란 셔츠, 또렷한 눈매'),fits:['digital','fashion','beauty','brand']},
+  F14:{line:k('짧은 검은 머리와 흰 재킷, 시원하고 중성적인 인상'),fits:['digital','fashion','food','app']},
   F15:{line:k('미드나잇 보브와 실버 헤드폰의 서울 데이 레이브 막내'),fits:['food','fashion','app','living','place']},
   M11:{line:k('목을 덮는 검은 머리와 검은 롱코트, 깊은 눈빛'),fits:['fashion','brand','beauty','place']},
   M12:{line:k('아주 짧은 백금발과 아이보리 가죽 재킷, 강렬한 인상'),fits:['beauty','fashion','brand','food','living']},
   M13:{line:k('짧은 검은 머리와 짙은 회색 재킷, 날렵한 얼굴선'),fits:['fashion','app','beauty']},
-  M14:{line:k('얇은 안경과 먹색 니트, 차분하고 지적인 분위기'),fits:['app','brand','fashion']},
+  M14:{line:k('얇은 안경과 먹색 니트, 차분하고 지적인 분위기'),fits:['digital','app','brand','fashion']},
   // 12-08 오리지널 캐릭터(12-20 모루가 와서 6종): 한 줄은 카탈로그 설명과 같은 확정 문구다.
   IP01:{line:k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드'),fits:['living','food','brand','place']},
-  IP02:{line:k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드'),fits:['app','brand']},
+  IP02:{line:k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드'),fits:['digital','app','brand']},
   IP03:{line:k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드'),fits:['food','place','fashion','brand']},
   IP04:{line:k('포근한 연한 레몬빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
   IP05:{line:k('하늘색 패딩 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
@@ -200,6 +202,7 @@ export const MODEL_PICKS=Object.freeze({
   food:['F08','M07','F14','IP03'],
   fashion:['F12','M11','F14','M13'],
   living:['M07','IP01','IP04','M08'],
+  digital:['F13','M14','IP02','F14'],
   app:['IP02','IP05','M14','F14'],
   place:['F08','M11','IP03','IP01'],
   brand:['F12','M11','IP01','IP02'],
@@ -253,6 +256,19 @@ const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>
   facts:(Array.isArray(r?.feats)?r.feats:[]).map(item=>String(item||'').slice(0,60)).filter(Boolean).slice(0,4).join('\n').slice(0,300),
   oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:readAction(r)});
 const readAction=r=>{const group=KINDS.some(item=>item.id===r?.rec?.kind)?groupOf(r.rec.kind):null,action=ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:'';return action&&action!==ACTION_DEFAULT[group?.id||'product']?action:'';};
+// 자동으로 읽은 사진만 옮긴다. 직접 올린 자료와 로고는 원래 칸에 둔다.
+export const pagePhotoSlot=kind=>({app:'screens',place:'space',brand:'scene'})[kind]||'front';
+export function alignPagePhotos(a){
+  if(!a.slots||(!a.kind&&!a.pendingProduct))return;
+  const to=pagePhotoSlot(a.kind);
+  for(const [key,slot] of Object.entries(a.slots)){
+    if(key===to||key==='logo'||!slot.files?.some(file=>file.source==='page'))continue;
+    const target=a.slots[to]??={files:[]};
+    for(const file of slot.files)if(file.source==='page'&&!target.files.some(item=>item.id===file.id))target.files.push({...file,slot:to});
+    target.none=false;
+    slot.files=slot.files.filter(file=>file.source!=='page');
+  }
+}
 export function applyPageRead(a,next,prev,{locked=false}={}){
   // 빈 칸, 그리고 읽기가 채운 표시(readFilled)가 있고 앞 읽기가 넣은 값 그대로인 칸은 새 읽기를 따른다. 새 쪽에 그 값이 없으면 비운다 — 잘못 읽은 앞 제품의 특징이 다음 읽기에도 남지 않게(검수 1218 GA5).
   // 손님이 직접 쓴 칸은 표시가 없어, 앞 읽기와 글이 우연히 같아도 덮거나 비우지 않는다(12-19 검수 GA4). 표시가 있어도 손님이 고쳐 앞 읽기와 달라진 칸은 그대로 둔다.
@@ -261,13 +277,14 @@ export function applyPageRead(a,next,prev,{locked=false}={}){
   take('name');take('facts');take('oneThing');
   a.readFilled=READ_FILLED.filter(key=>filled.has(key));
   let moved='';
-  if(now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
+  if(!a.pendingProduct&&now.kind&&now.kind!==a.kind&&(!a.kind||a.kind===was.kind)){
     a.kind=now.kind;const into=groupOf(a.kind);
     if(into){moved=into.id;if(!a.channels?.length)a.channels=[into.channel];if(!locked&&!a.package)a.package=into.package;}
   }
   // 행동은 비었거나 앞 읽기가 넣은 값 그대로면 새 읽기를 따른다. 새 읽기에 추천이 없으면 비워 두어 새 갈래 기본값을 따르게 한다.
   // 손님이 행동을 직접 누른 뒤에는(actionPicked) 읽기 추천이 우연히 같았어도 다음 읽기가 바꾸지 않는다(검수 1218h GA2).
   if(!a.actionPicked&&(!a.action||a.action===was.action))a.action=now.action;
+  alignPagePhotos(a);
   return moved;
 }
 // 보고 나서 할 일(12-18 핵심 세 칸, 설계 검토 1절 나): 답의 action에는 손님이 누른 값과 읽기가 채운 값만 둔다. 비어 있으면 「갈래 기본값을 따름」 하나만 뜻한다.
@@ -279,7 +296,7 @@ export const effectiveAction=(a,group='')=>a?.action||ACTION_DEFAULT[groupOf(a?.
 export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who',name:'files',when:'review'});
 // 만들 것 다섯 갈래 가운데 넷(뮤직비디오는 정가가 정해지면 더한다). 제품은 업종을 한 줄 더 묻는다 — 서버 값(kind)은 그 업종이다.
 export const GROUPS=Object.freeze([
-  {id:'product',label:k('제품 광고'),note:k('먹고, 바르고, 입고, 쓰는 물건'),kinds:['food','beauty','fashion','living'],packages:['s15','s30','s60','photo'],channel:'shorts',package:'s15',why:k('처음이시면 15초 한 편이 무난해요. 릴스 · 쇼츠에 맞는 길이예요.')},
+  {id:'product',label:k('제품 광고'),note:k('먹고, 바르고, 입고, 쓰는 물건'),kinds:['food','beauty','fashion','living','digital'],packages:['s15','s30','s60','photo'],channel:'shorts',package:'s15',why:k('처음이시면 15초 한 편이 무난해요. 릴스 · 쇼츠에 맞는 길이예요.')},
   {id:'place',label:k('매장 · 공간'),note:k('카페, 식당, 병원, 학원, 숙소'),kinds:['place'],packages:['s15','s30','s60'],channel:'shorts',package:'s15',why:k('처음이시면 세로 15초 한 편이 무난해요. 찾아오는 분이 휴대폰으로 많이 봐요.')},
   {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),kinds:['app'],packages:['s15','s30','s60'],channel:'shorts',package:'s30',why:k('앱은 화면을 보여 줄 시간이 필요해서 30초를 권해요. 15초 · 6초 편집본도 함께 받아요.')},
   {id:'brand',label:k('회사 · 브랜드'),note:k('회사 소개, 채용, 행사'),kinds:['brand'],packages:['s30','s60','corp'],channel:'youtube',package:'s30',why:k('회사 소개는 가로 30초로 시작하면 15초 · 6초 편집본까지 받아 여러 곳에 써요.')},
@@ -294,7 +311,12 @@ const GUESS_WORDS=Object.freeze([
   ['product',['팔','제품','상품','옷','화장품','음료','식품','간식','영양제','가방','신발','가전','쇼핑몰','물건','만들어'],['sell','selling','product','products','goods','clothes','clothing','cosmetics','drink','drinks','snack','snacks','food','bag','bags','shoes','online']], // i18n-skip
 ]); // i18n-skip
 const enHits=(line,words)=>words.filter(word=>new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(line)).length;
-export const guessGroup=text=>{const line=String(text||'').toLowerCase(),flat=line.replace(/\s/g,'');if(!flat)return '';let best='',most=0;for(const [id,ko,en] of GUESS_WORDS){const hits=ko.filter(word=>flat.includes(word)).length+enHits(line,en);if(hits>most){best=id;most=hits;}}return best;};
+export function isDigitalProduct(text){
+  let line=String(text||'');
+  try{line=decodeURIComponent(line);}catch{}
+  return /전자\s*책|종이책|도서(?!관)|교재|매뉴얼|메뉴얼|강의|템플릿|디지털\s*(상품|콘텐츠)|(?:^|[^가-힣])책(?!상|장|임|방|꽂이)|(?:^|[^a-z])(?:e[- ]?)?books?(?![a-z])|(?:^|[^a-z])(?:manuals?|courses?|lectures?|templates?)(?![a-z])/i.test(line);
+} // i18n-skip
+export const guessGroup=text=>{if(isDigitalProduct(text))return 'product';const line=String(text||'').toLowerCase(),flat=line.replace(/\s/g,'');if(!flat)return '';let best='',most=0;for(const [id,ko,en] of GUESS_WORDS){const hits=ko.filter(word=>flat.includes(word)).length+enHits(line,en);if(hits>most){best=id;most=hits;}}return best;};
 // 마무리(11-26): 기본은 「추천대로」. 직접 고르면 마지막 화면 · 문구 한 줄이 더 생긴다(서버 pulse-requests.mjs ENDS와 같은 ID).
 // 12-14 「로고 + 제품」(product): 새 의뢰서(request-draft.mjs)의 기본 끝 화면이다. 옛 의뢰서도 같은 값을 보이고 고친다(설계 검수 A7).
 export const ENDS=Object.freeze([{id:'logo',label:k('로고만')},{id:'line',label:k('로고 + 한 줄')},{id:'info',label:k('로고 + 안내')},{id:'product',label:k('로고 + 제품')}]);
@@ -305,7 +327,7 @@ const dateText=iso=>{if(!iso)return '';const at=new Date(iso+'T00:00:00Z');retur
 // 느낌 칩의 말(값은 WIN ID 그대로 — 11-25 「무엇으로 오래 남을까요?」의 말투를 고침).
 export const FEEL_LABELS=Object.freeze({story:k('뭉클하게'),impact:k('「와」 하게'),laugh:k('웃으며 보내게')});
 export const emptyAnswers=()=>({
-  name:'',kind:'',channels:[],paid:false,package:'',
+  name:'',kind:'',pendingProduct:false,channels:[],paid:false,package:'',
   slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',
   audience:'',oneThing:'',action:'',actionPicked:false,readFilled:[],
   screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',
@@ -327,15 +349,32 @@ export const emptyAnswers=()=>({
 // 의뢰서 탭(11-13)의 과감함 · 꼭 붙일 표시 · 고지 문구 · 목소리도 같다.
 // 세 막(11-26)의 마무리 칸(finish · endCard · endLine)도 같다.
 // 후속 안내 메일 동의(12-07)는 켰을 때만 보낸다 — 이 칸을 모르는 옛 서버가 자동 저장을 거절하지 않게(끈 값은 서버가 빈 값으로 채운다).
-const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked','readFilled'];
+const LATER_FIELDS=['pendingProduct','bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music','actionPicked','readFilled'];
 const blank=value=>value===''||value==null||Array.isArray(value)&&!value.length||typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(item=>item===''||item==null);
 // 이미지 원본 점검(브라우저에서 바로). 막지 않고, 어느 컷에 어떤 영향이 있는지만 말한다. 글은 부를 때의 언어다(화면은 그릴 때마다 다시 부른다).
-export function photoAdvice(width,height,kind){
+const svgLogo=(file,kind)=>kind==='logo'&&([file?.type,file?.mimeType].includes('image/svg+xml')||/\.svg$/i.test(file?.name||file?.fileName||''));
+export function photoAdvice(width,height,kind,file){
+  if(svgLogo(file,kind))return {state:'good',text:t('벡터 파일(SVG) · 어떤 크기에서도 선명하게 얹을 수 있어요')};
+  if(!(width>0&&height>0))return null;
   const long=Math.max(width,height),size={width,height};
   if(kind==='logo')return long>=800?{state:'good',text:t('{width} × {height} · 그대로 얹을 수 있어요',size)}:{state:'note',text:t('{width} × {height} · 끝 화면에서 조금 흐릴 수 있어요. AI · SVG 파일이 있으면 더 좋아요',size)};
   if(long>=2000)return {state:'good',text:t('{width} × {height} · 가까이 찍는 컷에도 충분해요',size)};
   if(long>=1200)return {state:'note',text:t('{width} × {height} · 쓸 수 있어요. 더 큰 원본이 있으면 접사가 더 또렷해요',size)};
   return {state:'note',text:t('{width} × {height} · 작은 사진이에요. 멀리 보이는 컷에는 괜찮고, 접사는 다시 부탁드릴 수 있어요',size)};
+}
+export function slotPhotoAdvice(files,kind){
+  const checked=files.map(file=>({
+    file,advice:photoAdvice(file.width,file.height,kind,file)||file.advice,
+    pixels:Math.max(file.width||0,file.height||0)
+  }));
+  const warnings=checked.filter(item=>item.advice?.state==='note').sort((a,b)=>a.pixels-b.pixels);
+  if(warnings.length){
+    const {file,advice}=warnings[0];
+    if(files.length===1)return advice;
+    return {state:'note',text:t('{total}개 중 {count}개 확인 필요 · {name} · {detail}',{total:files.length,count:warnings.length,name:file.fileName||file.name||'',detail:advice.text})};
+  }
+  if(!checked.length||checked.some(item=>item.advice?.state!=='good'))return null;
+  return files.length===1?checked[0].advice:{state:'good',text:t('{count}개 모두 선명하게 쓸 수 있어요',{count:files.length})};
 }
 // 값은 만 원 단위로 받는다. 한국어는 「39만원」, 영어는 원화 그대로 「KRW 390,000」(통화를 바꾸지 않는다). 한국어 꼴은 값 포맷터다(i18n-skip).
 export const price=value=>locale()==='en'?`KRW ${Math.round(value*10000).toLocaleString('en-US')}`:`${value<10?Math.round(value*10)/10:Math.round(value)}만원`; // i18n-skip
