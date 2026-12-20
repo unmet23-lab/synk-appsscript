@@ -1995,6 +1995,8 @@ function 결과요약(후보) {
 // 어느 세션의 미커밋 · 안 올린 고침이 관문을 타고 나가지 않는다(2026-11-09). 잣대는 앞머리와 같다(origin/master와 같은가).
 const 관문모듈 = ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수생성물.mjs', 'tools/lib/검수캡처.mjs', 'tools/lib/공개전점검.js', 'tools/lib/사이트방문범위.js', 'tools/lib/묶음명세.cjs', 'tools/lib/크롬조종.js', 'tools/접근성검사.js',
   'tools/lib/import엇갈림.js', 'tools/lib/importmap-csp.cjs', 'tools/lib/올림장부.cjs', 'tools/lib/GPT검수모델.js', 'tools/lib/거둔말.json', 'tools/lib/PC백엔드후보.mjs',
+  // 검수 캡처가 긴 화면 조각을 합칠 때 실행 파일을 찾고 호출하는 경로도 함께 대조한다.
+  'tools/media-gate-rs/batch.cjs', 'tools/media-gate-rs/install.cjs', 'tools/lib/cargo-artifact.cjs',
   // 공개 전 점검의 동시성 · 원격 일꾼 서버 크롬(2026-12-09) — 점검 판정이 이 모듈들을 거친다
   'tools/lib/ego차례.js', 'tools/lib/OS잠금.js', 'tools/lib/공개전점검원격.js', 'tools/일꾼서버.js',
   // PC 앱 판 번호 줄 맞춤(2026-12-16) — 올릴 쪽의 판 번호 줄을 이 도구의 alignVersionLines가 쓴다

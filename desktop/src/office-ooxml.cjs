@@ -140,7 +140,18 @@ function* tags(xml){
     yield {close:m[1]==='/',name:m[2],attrs:m[3]||'',self:m[4]==='/',start:m.index,end:re.lastIndex};
   }
 }
-const attr=(attrs,name)=>{const m=new RegExp('(?:^|\\s)'+name.replace(/[.:]/g,'\\$&')+'\\s*=\\s*("([^"]*)"|\'([^\']*)\')').exec(attrs);return m?decode(m[2]??m[3]):null;};
+const attributePatterns=new Map();
+function attr(attrs,name){
+  let re=attributePatterns.get(name);
+  if(!re){
+    re=new RegExp('(?:^|\\s)'+name.replace(/[.:]/g,'\\$&')+'\\s*=\\s*("([^"]*)"|\'([^\']*)\')');
+    if(attributePatterns.size<64)attributePatterns.set(name,re);
+  }
+  const m=re.exec(attrs);
+  if(!m)return null;
+  const raw=m[2]??m[3];
+  return raw.includes('&')?decode(raw):raw;
+}
 
 /* ── .docx 문단 ──
    문단마다 {index, start, end, style, outline, text, segs, inTable, toc}. segs는 글 조각이다.

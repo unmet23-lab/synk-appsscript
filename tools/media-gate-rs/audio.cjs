@@ -2,17 +2,21 @@
 const fs = require('node:fs');
 const path = require('node:path');
 let api;
+let retryAt = 0;
 function run(length, minimum, fn) {
   const mode = process.env.SYNK_CORTEX_NATIVE || 'auto';
   if (!length || mode === 'off' || (length < minimum && mode !== 'require')) return null;
   try {
     if (!api) {
+      // Avoid repeated synchronous reads if the optional module is unavailable.
+      if (mode === 'auto' && performance.now() < retryAt) return null;
       const mod = new WebAssembly.Module(fs.readFileSync(path.join(__dirname, 'audio.wasm')));
       api = new WebAssembly.Instance(mod).exports;
     }
     return fn(api);
   } catch (e) {
     if (mode === 'require') throw e;
+    if (!api) retryAt = performance.now() + 30000;
     return null;
   }
 }

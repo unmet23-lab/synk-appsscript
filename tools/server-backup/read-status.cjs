@@ -1,6 +1,7 @@
 'use strict';
 // Read-only, pinned SSH status collector. --save writes one separate local health receipt.
-const fs=require('fs'),os=require('os'),path=require('path'),{spawnSync}=require('child_process');
+const fs=require('fs'),os=require('os'),path=require('path');
+const {probeTimed}=require('./probe.cjs');
 const policy=require('../모델정책.js'),PROJECT='synk-bake-unmet27';
 const NODES=[
  {role:'company',id:'6695198820229895670',name:'synk-company-1',zone:'asia-northeast3-a',privateIp:'10.77.0.2',alias:'synk-company-1',hostKey:'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE1uuTot3Sx+b6VV+7YvI+9MztZOT8BTdvRHv8djNXBh',key:'synk_company_20261008'},
@@ -26,9 +27,22 @@ function healthOf(n,value,now=Date.now()){const latest=value.current,last=value.
 // Older receipts without any collect check stay compatible.
 const collectMissing=n.role==='research'&&Array.isArray(last?.sourceChecks)&&last.sourceChecks.some(c=>c&&c.kind==='collect'&&c.present!==true);const beat=n.role==='radio'||(hb?.event==='SYNK_SERVER_BACKUP_HEALTHY'&&hb?.role===n.role&&hbAge>=0&&hbAge<=2*3600);const okay=!!(last&&last.status==='success'&&last.receipt?.remoteVerifiedAt&&age>=0&&age<=26*3600&&value.timer?.ActiveState==='active'&&value.timer?.UnitFileState==='enabled'&&latest?.status!=='failed'&&(n.role==='radio'||value.watchTimer?.ActiveState==='active'&&value.watchTimer?.UnitFileState==='enabled')&&beat&&!collectMissing);return okay?'healthy':'failed';}
 async function collect(){if(policy.벌텍스프로젝트()!==PROJECT)throw Error('PROJECT_MISMATCH');const result={schema:'synk-server-independent-health/v1',checkedAt:new Date().toISOString(),nodes:[]};let token,deployToken;
+ const targets=[];
+ const failed=(n,e)=>({role:n.role,health:'unavailable',error:/^[A-Z0-9_]+$/.test(e.message)?e.message:'STATUS_READ_FAILED'});
  for(const n of NODES){try{let address=n.address;if(!address){const bearer=n.auth==='clasp'?(deployToken=deployToken||await claspToken()):(token=token||await policy.벌텍스토큰());const r=await fetch('https://compute.googleapis.com/compute/v1/projects/'+(n.project||PROJECT)+'/zones/'+n.zone+'/instances/'+n.name,{headers:{Authorization:'Bearer '+bearer,'x-goog-user-project':n.project||PROJECT},redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('NODE_METADATA_FAILED');const v=await r.json(),nic=v.networkInterfaces?.find(x=>x.name==='nic0');if(v.id!==n.id||v.status!=='RUNNING'||!nic||(n.privateIp&&nic.networkIP!==n.privateIp)||nic.accessConfigs?.length!==1)throw Error('NODE_IDENTITY_CHANGED');address=nic.accessConfigs[0].natIP;if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(address||''))throw Error('NODE_ADDRESS_INVALID');}
-  const known=path.join(os.tmpdir(),'synk-backup-'+n.role+'-hostkey');fs.writeFileSync(known,n.alias+' '+n.hostKey+'\n');const p=spawnSync('ssh',['-i',path.join(os.homedir(),'.ssh',n.key),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+known.replaceAll('\\','/'),'-o','HostKeyAlias='+n.alias,'-o','CheckHostIP=no','-o','ConnectTimeout=15','synk@'+address,'sudo -n python3 -'],{input:READ,encoding:'utf8',timeout:90000,maxBuffer:8*1024*1024,windowsHide:true});if(p.status!==0)throw Error('NODE_STATUS_READ_FAILED');const value=JSON.parse(p.stdout);if(value.instanceId!==n.id||value.project!==(n.project||PROJECT)||value.current?.role!==n.role)throw Error('RETURNED_NODE_IDENTITY_MISMATCH');result.nodes.push({role:n.role,health:healthOf(n,value),...value});
- }catch(e){result.nodes.push({role:n.role,health:'unavailable',error:/^[A-Z0-9_]+$/.test(e.message)?e.message:'STATUS_READ_FAILED'});}}
+  const known=path.join(os.tmpdir(),'synk-backup-'+n.role+'-hostkey');fs.writeFileSync(known,n.alias+' '+n.hostKey+'\n');targets.push({id:n.role,command:'ssh',args:['-i',path.join(os.homedir(),'.ssh',n.key),'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+known.replaceAll('\\','/'),'-o','HostKeyAlias='+n.alias,'-o','CheckHostIP=no','-o','ConnectTimeout=15','synk@'+address,'sudo -n python3 -'],input:READ});
+ }catch(e){result.nodes.push(failed(n,e));}}
+ const outputs=probeTimed(targets);
+ result.nodes=NODES.map(n=>{
+   const index=targets.findIndex(t=>t.id===n.role);
+   if(index<0)return result.nodes.find(v=>v.role===n.role);
+   try{
+     if(outputs[index]===null)throw Error('NODE_STATUS_READ_FAILED');
+     const value=JSON.parse(outputs[index].stdout);
+     if(value.instanceId!==n.id||value.project!==(n.project||PROJECT)||value.current?.role!==n.role)throw Error('RETURNED_NODE_IDENTITY_MISMATCH');
+     return {...value,role:n.role,health:healthOf(n,value,outputs[index].finishedAt)};
+   }catch(e){return failed(n,e);}
+ });
  result.status=result.nodes.every(x=>x.health==='healthy')?'healthy':'attention';return result;
 }
 module.exports={collect,NODES,healthOf,claspToken};

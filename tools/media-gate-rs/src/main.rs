@@ -13,6 +13,7 @@
 //!   synk-media-gate stream-sha256 <파일 또는 ->
 //!   synk-media-gate --simd-info
 
+mod batch;
 mod prepublish;
 mod post_receive;
 mod bg_noise;
@@ -28,7 +29,7 @@ use std::process::ExitCode;
 const SUBCOMMANDS: [&str; 7] = ["motion-color", "media-fp", "bg-noise", "freeze-check", "detail-ratio", "audio-rms", "voice-check"];
 
 // 기존 소비자는 subcommands의 순서와 개수까지 확인한다.
-const EXTENSIONS: &[&str] = &["prepublish-single-pass", "post-receive-check", "stream-sha256", "composition", "homage", "plain-white", "audio-gap"];
+const EXTENSIONS: &[&str] = &["caption-regions", "join-png", "prepublish-single-pass", "post-receive-check", "stream-sha256", "composition", "homage", "plain-white", "audio-gap"];
 
 /// 새 서브커맨드(bg-noise · freeze-check · detail-ratio · audio-rms)가 함께 쓰는 FFmpeg 실행 · 경로 · 반올림 도구.
 pub(crate) mod common {
@@ -379,6 +380,7 @@ fn run_main() -> i32 {
     };
 
     match sub {
+        "caption-regions" | "join-png" => run_sub(batch::run(sub, &args[1..])),
         "post-receive-check" => run_sub(post_receive::run(&args[1..])),
         "prepublish-single-pass" | "composition" | "homage" | "plain-white" | "audio-gap" | "stream-sha256" =>
             run_sub(prepublish::run(sub, &args[1..])),

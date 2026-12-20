@@ -337,6 +337,8 @@ function png묶기({ 폭, 높이, 색, 화소 }) {
 
 /** 같은 폭·꼴의 PNG들(긴 쪽을 나눠 찍은 조각)을 위에서부터 한 장으로 잇는다. */
 export function 그림잇기(그림들) {
+  const 결과 = require('../media-gate-rs/batch.cjs').joinPng(그림들);
+  if (결과) return 결과;
   const 장들 = 그림들.map(png풀기);
   if (장들.some(x => x.폭 !== 장들[0].폭 || x.색 !== 장들[0].색)) throw new Error(`조각의 폭·꼴이 다르다: ${장들.map(x => `${x.폭}px·색 ${x.색}`).join(', ')}`);
   return png묶기({ 폭: 장들[0].폭, 높이: 장들.reduce((s, x) => s + x.높이, 0), 색: 장들[0].색, 화소: Buffer.concat(장들.map(x => x.화소)) });

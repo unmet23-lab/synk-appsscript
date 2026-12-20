@@ -2275,6 +2275,8 @@ version = "0.1.0"
 name = "synk-media-gate"
 version = "0.1.0"
 dependencies = [
+ "png",
+ "rayon",
  "serde",
  "serde_json",
  "sha2",
