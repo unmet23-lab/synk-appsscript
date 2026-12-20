@@ -280,8 +280,12 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
   assert.throws(() => api.인자읽기(['--모델', 'astra', '--사유', 'r3', '--아스트라하한', '40']), /모르는 인자: --아스트라하한/);
   assert.throws(() => api.인자읽기(['--허용경로', '../etc']), /상위 경로/);
 
-  assert.deepEqual(api.경로검사(['tools/새유틸.js', 'tools/lib/도우미.mjs', 'tests/새유틸.test.js', 'tests/public/fixture.js', 'lib/api/handler.js']), []);
-  const 금지목록 = [
+  assert.deepEqual(api.경로검사([
+    'tools/새유틸.js',
+    'tools/lib/도우미.mjs',
+    'tests/새유틸.test.js',
+    'tests/public/fixture.js',
+    'lib/api/handler.js',
     'public/index.html',
     'docs/마케팅/온라인마케팅지도/engagement/company/public/workspace.js',
     'docs/마케팅/PULSE/site-src/app.js',
@@ -290,6 +294,8 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
     'experiences/korean-racing/screens.js',
     'desktop/renderer/panel.js',
     'docs/디자인/시안.md',
+  ]), []);
+  const 금지목록 = [
     'AGENTS.md',
     'DOCS/AI_운영원칙.MD',
     'docs/AI_계정과_크레딧.md',
@@ -310,7 +316,7 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
     'tools/수집서버/서버준비.sh',
     'desktop/src/ai-subscriptions.cjs',
   ];
-  for (const p of 금지목록) assert.ok(api.금지경로사유(p), `${p}는 블랙리스트 차단 대상`);
+  for (const p of 금지목록) assert.ok(api.금지경로사유(p), `${p}는 보호 블랙리스트 차단 대상`);
 });
 
 test('2) 단독 백엔드 정상 실행: 격리 사본에서 실행 · 허용 변경 안전 반입 · API 키 제거 · 열린 Pro 계정 중 주간 잔여가 많은 bake2 선택', (t) => {
@@ -1054,7 +1060,7 @@ test('14) 샌드박스차단사유 단위: 맨 앞 공식 배너와 codex 오류
 });
 
 test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본문 오탐 없음 · 스마트 가드와 한도 우선 · 정상 변경은 반입', (t) => {
-  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'public/index.html': 'orig\n' });
+  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'AGENTS.md': 'orig\n' });
 
   const 하향 = r.돌리기({ stderr: 배너('read-only') });
   assert.equal(하향.status, 1, 하향.stderr);
@@ -1073,10 +1079,10 @@ test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본�
   assert.equal(비정상.status, 1, 비정상.stderr);
   assert.match(비정상.stderr, /비정상 종료\(원래 코드 2\)[^\n]*sandbox: read-only로 내려감/);
 
-  const 가드 = r.돌리기({ stderr: 배너('read-only'), actions: [{ op: 'write', path: 'public/index.html', content: 'evil\n' }] });
+  const 가드 = r.돌리기({ stderr: 배너('read-only'), actions: [{ op: 'write', path: 'AGENTS.md', content: 'evil\n' }] });
   assert.equal(가드.status, 4, 가드.stderr);
   assert.match(가드.stderr, /스마트 가드 위반/);
-  assert.equal(r.읽기('public/index.html'), 'orig\n');
+  assert.equal(r.읽기('AGENTS.md'), 'orig\n');
 
   const 한도 = r.돌리기({ stderr: 배너('read-only'), quotaError: true });
   assert.equal(한도.status, 3, 한도.stderr);

@@ -11,9 +11,9 @@
  * - 실행 격리: `codex exec`를 공유 작업 폴더에 직접 돌리지 않고 전용 임시 격리 사본(git worktree / 사본)에서 실행한다.
  *   따라서 같은 시각에 오푸스(화면)·네온·사용자가 본 작업 폴더에서 편집·생성한 파일, 기존 staged/untracked/대용량 파일,
  *   본 작업 폴더의 HEAD와 Git Index는 물리적으로 단 1바이트도 손상되지 않는다.
- * - 기본(단독 백엔드): 저장소 전체 읽기 자유 + 백엔드·도구·테스트 자유 수정·리팩터링.
- *   프론트엔드·UI·디자인 파일과 핵심 운영·관문 파일은 블랙리스트로 반입을 차단한다.
- * - 선택(--허용경로 <접두어,…>): 중대형 혼합 기능에서 오푸스(화면)와 병렬 실행할 때 폴더 단위 허용 목록을 추가로 건다.
+ * - 기본(통합 워커 · 2026-12-20 6.3 아스트라 high 통일): 저장소 전체 읽기 자유 + 백엔드·화면·UI·도구·테스트 자유 구현·리팩터링.
+ *   핵심 운영·관문·CI 보호 파일(`보호금지규칙`)은 블랙리스트로 반입을 차단한다.
+ * - 선택(--허용경로 <접두어,…>): 병렬 실행 시 폴더 단위 허용 목록을 추가로 건다.
  * - 반입 검증: 격리 사본에서 바뀐 허용 파일만 본 작업 폴더로 가져오되, 루트부터 전 상위 경로 심볼릭/정션 검증과
  *   실행 중 동시 수정 충돌 검사를 거친다. 금지 경로 변경·무단 커밋 시 본 폴더에 반입하지 않고 사본을 폐기한다(종료 4).
  *
@@ -65,15 +65,8 @@ function 수준별기본시간(수준, 스펙) {
 const 허용수준들 = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 const 이름꼴 = /^[a-z0-9-]{1,24}$/;
 
-const 프론트금지규칙 = [
-  { 이름: '화면 마크업·스타일·벡터·컴포넌트 자산', 식: /\.(?:html?|css|scss|sass|less|svg|vue|svelte|[jt]sx)$/i },
-  { 이름: '공개 웹 프론트 폴더(public/ · site-src/)', 식: /^(?!tests\/)(?:.+\/)?(?:public|site-src)\//i },
-  { 이름: '데스크톱 렌더러(desktop/renderer/)', 식: /^desktop\/renderer\//i },
-  { 이름: '디자인 자산(docs/디자인/)', 식: /^docs\/디자인\//i },
-  { 이름: '메신저 화면(tools/company-messenger/public/)', 식: /^tools\/company-messenger\/public\//i },
-  { 이름: '체험 프론트 코드·자산(experiences/)', 식: /^experiences\/(?!.*\/tests\/)/i },
-];
-
+// 2026-12-20 유호님 확정: 오푸스 한도 소진으로 6.3 아스트라 high 단일 워커 통일 — 화면·UI 파일도 GPT워커가 구현하며,
+// 핵심 운영·검수 관문·CI 보호 경로(`보호금지규칙`) 차단만 유지한다.
 const 보호금지규칙 = [
   { 이름: '원격 실행·슬롯 감독자', 식: /^tools\/(?:원격GPT워커\.js|일꾼서버\.js|lib\/gpt-(?:slot\.py|worker-setup\.sh))$/i },
   { 이름: 'CI 워크플로(.github/)', 식: /^\.github\//i },
@@ -177,7 +170,6 @@ const 허용집합만들기 = (목록) => (Array.isArray(목록) ? new Set(목�
 function 금지경로사유(상대경로) {
   const rel = 정규경로(상대경로);
   if (!rel) return null;
-  for (const r of 프론트금지규칙) if (r.식.test(rel)) return `프론트엔드·UI 금지(${r.이름})`;
   for (const r of 보호금지규칙) if (r.식.test(rel)) return `보호 핵심 파일 금지(${r.이름})`;
   return null;
 }
@@ -902,14 +894,14 @@ function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사�
 
 function 기본금지안내(허용경로 = null) {
   const 줄 = [
-    '[SYNK GPT 백엔드 워커 작업 범위 안내]',
-    '- 저장소 전체 파일 읽기와 백엔드·도구·테스트 안에서의 자유로운 리팩터링·모듈 분리는 제한 없이 허용된다.',
-    '- 단, 프론트엔드·UI·디자인 파일(*.html, *.css, *.scss, *.svg, *.jsx, *.tsx, public/, site-src/, desktop/renderer/, docs/디자인/, experiences/)과 핵심 운영·검수 관문 파일(AGENTS.md, GEMINI.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수묶음.mjs, tools/lib/검수증명.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
-    '- 화면 수정이 함께 필요하면 직접 고치지 말고 응답 맨 끝에 `## UI 전달 메모` 절로 필요한 변경만 적는다(오푸스 워커가 맡는다).',
+    '[SYNK GPT 워커 작업 범위 안내]',
+    '- 저장소 전체 파일 읽기와 백엔드·화면·UI·도구·테스트 안에서의 구현·리팩터링·모듈 분리가 허용된다.',
+    '- 지시문에 확정 문구표가 주어지면 창작·의역·변형 없이 그대로 반영한다.',
+    '- 단, 핵심 운영·검수 관문·CI 보호 파일(AGENTS.md, GEMINI.md, DESIGN.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수묶음.mjs, tools/lib/검수증명.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
     '- 별도 지시가 없으면 `git commit`이나 `git push`를 하지 않는다.',
   ];
   if (Array.isArray(허용경로) && 허용경로.length) {
-    줄.push(`- [병렬 모드 추가 제약] 이번 실행은 화면 워커와 병렬 진행 중이므로 다음 경로 접두어 안의 파일만 수정·생성한다: ${허용경로.join(', ')}`);
+    줄.push(`- [병렬 모드 추가 제약] 병렬 진행 중이므로 다음 경로 접두어 안의 파일만 수정·생성한다: ${허용경로.join(', ')}`);
   }
   return 줄.join('\n');
 }

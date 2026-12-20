@@ -72,18 +72,20 @@ test('원격 변경은 정리 완료와 SHA-256 일치 때만 반입한다', t =
   assert.equal(fs.readFileSync(file, 'utf8'), 'new');
 });
 
-test('프론트, 보호 경로, 허용 범위 이탈, 중복과 자격 표식 차단은 원자적이다', t => {
-  const { file, run } = fixture(t);
+test('보호 경로, 허용 범위 이탈, 중복과 자격 표식 차단은 원자적이고 화면 파일은 통합 워커로 허용한다', t => {
+  const { cwd, file, run } = fixture(t);
   for (const p of ['other.js', '../escape', 'a.html', 'tools/GPT워커.js', 'tools/lib/gpt-slot.py', '.git/config', 'backend.js']) {
     assert.equal(run([row('backend.js'), row(p)]), 4, p);
   }
-  for (const p of ['a.html', 'tools/GPT워커.js', 'tools/원격GPT워커.js', 'tools/lib/gpt-slot.py']) {
+  for (const p of ['AGENTS.md', 'tools/GPT워커.js', 'tools/원격GPT워커.js', 'tools/lib/gpt-slot.py']) {
     assert.equal(run([row(p)], {}, { 옵션: {} }), 4, p);
   }
   const marker = crypto.randomUUID();
   assert.equal(run([row('backend.js', marker)], {}, { 금지키들: [marker] }), 4);
   assert.equal(run([row('backend.js')], { message: marker }, { 금지키들: [marker] }), 4);
   assert.equal(fs.readFileSync(file, 'utf8'), 'old');
+  assert.equal(run([row('public/app.html', '<h1>ok</h1>')], {}, { 옵션: {} }), 0);
+  assert.equal(fs.readFileSync(path.join(cwd, 'public/app.html'), 'utf8'), '<h1>ok</h1>');
 });
 
 test('PC의 동시 수정과 색인 이동은 종료 5, 원격 무단 커밋은 종료 4', t => {
