@@ -3976,8 +3976,14 @@ export function createCompanyApp(options={}) {
   // 손님 저장과 로그인이 502로 떨어졌다(12-19 중계 기록 connection reset by peer 네 건). 연결이 오래 남으니 종료 때는 closeListener가 훑어 닫는다.
   server.keepAliveTimeout=130_000;
   // 답하던 요청이 끝나면 그 연결은 쉬는 연결로 남는다 — 닫힐 때까지 되풀이해 훑지 않으면 종료가 keepAliveTimeout만큼 늦어진다.
+  // 노드 24(운영)의 closeIdleConnections는 열기만 하고 한 글자도 보내지 않은 연결을 쉬는 연결로 치지 않는다(26은 친다) — 중계나 브라우저가 미리 열어 둔 연결 하나가
+  // 종료를 붙잡아 그 뒤의 정리(messenger.close · store.close)까지 밀리므로, 열린 연결을 적어 두고 받은 글자가 없는 것은 직접 끊는다.
+  // 첫 요청이 막 닿아 아직 읽지 않은 연결일 수 있으므로 종료를 부른 순간이 아니라 다음 훑기(250ms 뒤)부터 끊는다.
+  const opened=new WeakMap();
+  for(const listener of [redirectServer,server])if(listener){const sockets=new Set();opened.set(listener,sockets);listener.on('connection',socket=>{sockets.add(socket);socket.once('close',()=>sockets.delete(socket));});}
   function closeListener(listener){
-    return new Promise(resolve=>{const sweep=setInterval(()=>listener.closeIdleConnections(),250);listener.close(()=>{clearInterval(sweep);resolve();});listener.closeIdleConnections();});
+    const sweep=()=>{listener.closeIdleConnections();for(const socket of opened.get(listener))if(!socket.bytesRead)socket.destroy();};
+    return new Promise(resolve=>{const timer=setInterval(sweep,250);listener.close(()=>{clearInterval(timer);resolve();});listener.closeIdleConnections();});
   }
   function listen(listener,listenPort,listenHost){
     return new Promise((resolve,reject)=>{
