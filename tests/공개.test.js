@@ -58,7 +58,7 @@ function 쓰기(폴더, 경로, 내용) {
 const 점검원문 = (낱말, 태그 = 'suno|\\budio\\b', 뺀쪽 = 'privacy|terms|data-deletion|brief|ai\\/manual') => [
   '// 2. 도구 이름',
   '  const skipDir = /(^|\\/)(vendor|node_modules)\\//;',
-  `  const skipPage = /^(en\\/)?(${뺀쪽})\\//;`,
+  `  const skipPage = /^((en\\/)?(${뺀쪽})\\/|ai\\/book\\/index\\.html$)/;`,
   '  const skipFile = /(^|\\/)knowledge-engine\\.js$/;',
   "  const listOf = b64 => new RegExp(Buffer.from(b64, 'base64').toString('utf8'), 'i');",
   `  const words = listOf('${Buffer.from(낱말).toString('base64')}');`,
@@ -590,6 +590,11 @@ test('도구 이름 — AI 매뉴얼 웹북 ai/manual/(12-01): 도구 이름 · 
     { 경로: 'ai/manual/manual.js', 버퍼: 글('// see C:/Users/q1212/Documents/x\n') },
     { 경로: 'ai/manual/data/book.json', 버퍼: 글(`{"t":"${거둔}"}\n`) },
     { 경로: 'ai/index.html', 버퍼: 글('<p>codex</p>\n') },
+    // 책 판매 쪽은 한국어 index.html 한 파일만 뺀다(12-20)
+    { 경로: 'ai/book/index.html', 버퍼: 글('<p>codex와 Claude를 쓰는 책</p>\n') },
+    { 경로: 'ai/book/en/index.html', 버퍼: 글('<p>codex</p>\n') },
+    { 경로: 'ai/book/book-ko.mjs', 버퍼: 글('// codex\n') },
+    { 경로: 'en/ai/book/index.html', 버퍼: 글('<p>codex</p>\n') },
     { 경로: 'ai/manualx/index.html', 버퍼: 글('<p>codex</p>\n') },
     { 경로: 'ai/guide/index.html', 버퍼: 글('<p>Claude로 정리</p>\n') },
     // 도구안내 쪽 안의 vendor/ · knowledge-engine.js는 전처럼 모두 뺀다(카본 A1)
@@ -602,10 +607,14 @@ test('도구 이름 — AI 매뉴얼 웹북 ai/manual/(12-01): 도구 이름 · 
     assert.deepEqual(걸린(속.검사하기(항목들, 규칙)), {
       'ai/manual/copy.js': [], 'en/ai/manual/index.html': [],
       'ai/manual/assets/cover.png': ['제작 표시'], 'ai/manual/manual.js': ['내부 경로'], 'ai/manual/data/book.json': ['거둔 말'],
+      'ai/book/index.html': [], 'ai/book/en/index.html': ['도구 이름', 'AI 이름'], 'ai/book/book-ko.mjs': ['도구 이름', 'AI 이름'], 'en/ai/book/index.html': ['도구 이름', 'AI 이름'],
       'ai/index.html': ['도구 이름', 'AI 이름'], 'ai/manualx/index.html': ['도구 이름', 'AI 이름'], 'ai/guide/index.html': ['AI 이름'],
       'builds/app/vendor/pic.png': [], 'ai/manual/vendor/pic.png': [], 'builds/app/knowledge-engine.js': [],
     },`${이름}: 웹북 폴더만 도구 이름을 빼고, 이웃 쪽과 다른 검사는 그대로다`);
   }
+  // 빼 준 판매 쪽에서도 이 PC 경로와 거둔 말은 본다
+  const 판매 = 속.검사하기([{ 경로: 'ai/book/index.html', 버퍼: 글(`<p>C:/Users/q1212/Documents/x</p>\n<p>${거둔}</p>\n`) }], 새규칙);
+  assert.deepEqual(판매.걸림.map((x) => x.검사).sort(), ['거둔 말', '내부 경로']);
   // 공개 check.mjs가 아직 ai/manual을 빼지 않으면 배포 점검이 실패하므로 도구도 막는다(--허용으로도 넘기지 않는다)
   const 옛 = 속.검사하기(항목들.slice(0, 1), 옛규칙, { 허용: ['ai/manual/copy.js'] });
   assert.deepEqual(옛.걸림.map((x) => x.검사), ['도구 이름']);

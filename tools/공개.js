@@ -149,9 +149,10 @@ const 거둔말 = (() => {
 const 내부경로 = /synk-vendor|SYNK-worktrees|SYNK_보안|원본창고|\bq1212\b|\bAppData\b|\bDocuments[\\/]|\b[A-Za-z]:[\\/]{1,2}Users\b|\/c\/Users\b|\.claude[\\/]|scratchpad[\\/]|(?<![\w.-])\.tmp[\\/]/;
 /**
  * AI 도구 사용법 자체가 내용인 쪽 — 도구 이름 · AI 이름 검사만 뺀다. 맞춤 도구 페이지 builds/(배포 점검이 빼는 brief/와 같은 성격)와
- * AI 도구를 고르는 책 웹북 ai/manual/(12-01 결정 — 배포 점검 skipPage에도 있다). 이 PC 경로 · 그림 제작 표시 · 거둔 말은 그대로 본다.
+ * AI 도구를 고르는 책 웹북 ai/manual/(12-01 결정 — 배포 점검 skipPage에도 있다), 그 책의 본문과 주간 글을 그대로 보여 주는
+ * 한국어 판매 쪽 ai/book/index.html 한 파일(12-20 결정 — 영어 · 몽골어 쪽과 같은 폴더의 다른 파일은 그대로 막는다). 이 PC 경로 · 그림 제작 표시 · 거둔 말은 그대로 본다.
  */
-const 도구안내 = /^(en\/)?(builds|ai\/manual)\//;
+const 도구안내 = /^((en\/)?(builds|ai\/manual)\/|ai\/book\/index\.html$)/;
 /** 공개 묶음에 넣지 않는 제작 자료(10-02 첫 공개에 섞여 나간 꼴, 레이싱 qa/ 함정). */
 const 제작자료 = [
   [/(^|\/)[^/]*-original\.[^/]+$/i, '원본 그림(-original)'],
@@ -165,13 +166,13 @@ const 제작자료 = [
  * 배포 점검(.github/site-check/check.mjs 「2. 도구 이름」) 규칙을 못 읽을 때 쓰는 사본(10-23 판: 10-20 판의 한글 이름·영상·소리 도구·
  * 작업 PC 경로에 검수 AI 이름 fable·argon·페이블·아르곤·아스트라를 더했다).
  * WORLD 공개 빌드 tools/build-world-app-public.mjs `publicToolName`도 같은 목록이다(tests/공개.test.js가 둘을 견준다).
- * skipPage의 ai/manual은 12-01 판(AI 도구를 고르는 책 웹북 — 도구안내와 같이 본다).
+ * skipPage의 ai/manual은 12-01 판(AI 도구를 고르는 책 웹북 — 도구안내와 같이 본다), ai/book/index.html은 12-20 판(그 책의 한국어 판매 쪽).
  */
 const 점검규칙사본 = {
   낱말: 'c3Vub3xoaWdnc2ZpZWxkfG5hbm8gYmFuYW5hfG1pZGpvdXJuZXl8Z3B0Wy0gXWltYWdlfGVkZ2VbLV8gXXR0c3xlbGV2ZW5sYWJzfHR5cGVjYXN0fGdlbWluaS1bMC05XVtcdy4tXSp0dHN8a28tS1ItW0EtWmEtel0rTmV1cmFsfG1hZGUgd2l0aCAoc3Vub3x1ZGlvKXxncHRbLSBdP+ydtOuvuOyngHzsp4DtlLzti7B8Y29kZXh8c2VlZGFuY2V8XGJrbGluZ3xkZW11Y3N87YOA7J6F7LqQ7Iqk7Yq4fO2eieyKpO2VhOuTnHzrgpjrhbggP+uwlOuCmOuCmHxzeW5rLXZlbmRvcnwoPzwhW1x3Li1dKVwudG1wW1xcL118KD88IVvqsIAt7Z6jXSkoPzrtgbTroZzrk5x87KCc66+464KY7J20fOyImOuFuHztjpjsnbTruJR87JWE66W06rOkfOyVhOyKpO2KuOudvCl8XGIoPzpmYWJsZXxhcmdvbilcYg==',
   태그: 'c3Vub3xcYnVkaW9cYnxnZW1pbml8ZWxldmVubGFic3x0eXBlY2FzdHxvcGVuYWl8ZWRnZVstXyBdP3R0cw==',
   skipDir: /(^|\/)(vendor|node_modules)\//,
-  skipPage: /^(en\/)?(privacy|terms|data-deletion|brief|ai\/manual)\//,
+  skipPage: /^((en\/)?(privacy|terms|data-deletion|brief|ai\/manual)\/|ai\/book\/index\.html$)/,
   skipFile: /(^|\/)knowledge-engine\.js$/,
   글: /\.(html|js|mjs|css|json|txt|xml|md|svg|webmanifest)$/i,
 };
