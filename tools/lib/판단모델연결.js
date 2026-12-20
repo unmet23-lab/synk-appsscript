@@ -238,7 +238,7 @@ const 범주 = {
     'level_audition offline_speech_success funnel_conversion ad_watch_72h automation_zero_fault 24h 72h 7d d1 d3 d7 d14').split(' ')),
   eye: new Set(['opus', 'gpt', 'gemini', 'claude', 'carbon']),
 };
-const 여부칸 = ['urgent', 'isChildReply', 'enforce', 'structured', 'truncated', 'passed'];
+const 여부칸 = ['urgent', 'isChildReply', 'enforce', 'structured', 'truncated', 'passed', 'hasUnsubscribe', 'autoSubmitted', 'isBulk'];
 const 수량칸 = ['defectCount', 'findingCount', 'forbiddenCount', 'totalLines', 'l0FailedCount', 'failedGateCount',
   'totalInputs', 'newSignals', 'newBottlenecks', 'newOpportunities', 'totalDecisions', 'droppedCount',
   'videoCount', 'itemCount', 'pairCount', 'repeatedWeaknessCount'];

@@ -320,6 +320,14 @@ test('실행 opensource: 수집은 3일 간격(--강제면 지금), 상태는 �
   const 또 = await 실행('opensource', { mode: '올리기' }, { ...d2, run, now: () => now + 50 * 60_000 });
   assert.equal(또.결과.code, 'ALREADY_UPLOADED');
   assert.equal(calls.length, 1);
+  for (const 시각 of ['05:05', '10:05']) {
+    const 낮저녁 = Date.parse(`${오늘}T${시각}:00Z`);
+    const 수집 = await 실행('opensource', { mode: '수집' }, { ...d2, run, now: () => 낮저녁 });
+    const 올리기 = await 실행('opensource', { mode: '올리기' }, { ...d2, run, now: () => 낮저녁 + 3600_000 });
+    assert.equal(수집.결과.code, 'NOT_DUE');
+    assert.equal(올리기.결과.code, 'ALREADY_UPLOADED');
+    assert.equal(calls.length, 1, '이미 끝난 날에는 조사나 업로드를 다시 호출하지 않는다');
+  }
   // 3일 지나면 다시 모은다
   calls.length = 0;
   const 사흘뒤 = await 실행('opensource', { mode: '수집' }, { ...d2, run, now: () => now + 3 * 86_400_000 });
@@ -690,7 +698,8 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
   const 기대 = {
     'account-metrics': ['00:20', '12:20'], analytics: ['00,03,06,09,12,15,18,21:15'], 'post-perf': ['00,03,06,09,12,15,18,21:34'], 'media-gc': ['02:20'],
     'path-diff': ['18:20', '06:20'], 'path-expiry': ['01:40'], 'contest-alert': ['*:05', '*:35'], 'contest-elig': ['21:15', '03:10', '08:10', '13:10'],
-    'contest-map': ['00:30', '06:30', '12:00'], 'contest-map-upload': ['00:35', '06:35', '12:05'], 'opensource-collect': ['22:35'], 'opensource-upload': ['23:30', '00:00'], health: ['00:05'],
+    'contest-map': ['00:30', '06:30', '12:00'], 'contest-map-upload': ['00:35', '06:35', '12:05'],
+    'opensource-collect': ['22:35', '05:05', '10:05'], 'opensource-upload': ['23:30', '00:00', '06:05', '11:05'], health: ['00:05'],
     'demand-scan': ['08:40'], 'tool-trends': ['22:10'], 'site-visits-ai': ['Sun *-*-* 19:15'], 'channel-followers': ['01:34'],
   };
   for (const u of 목록.units) {
@@ -1638,9 +1647,12 @@ test('v2 GB11 opensource: 같은 날 다시 모은 보고도 회차(runId)가 �
   // runId 없는 옛 상태는 날짜로 견준다
   assert.equal(이미올림({ date: 'd', runId: null }, { date: 'd', runId: null }), true);
   assert.equal(이미올림({ date: 'd', runId: 'r2' }, { date: 'd', runId: 'r1' }), false);
-  // 올리기 타이머는 KST 08:30 · 09:00 두 회차
-  const u = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8')).units.find((x) => x.id === 'opensource-upload');
-  assert.deepEqual(u.calendarUtc, ['*-*-* 23:30:00', '*-*-* 00:00:00']);
+  // 낮과 저녁에는 수집 한 시간 뒤에 올리기를 재시도한다.
+  const { units } = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8'));
+  assert.deepEqual(units.find(u => u.id === 'opensource-collect').calendarUtc,
+    ['*-*-* 22:35:00', '*-*-* 05:05:00', '*-*-* 10:05:00']);
+  assert.deepEqual(units.find(u => u.id === 'opensource-upload').calendarUtc,
+    ['*-*-* 23:30:00', '*-*-* 00:00:00', '*-*-* 06:05:00', '*-*-* 11:05:00']);
 });
 
 test('v2 GB14 단위만들기: 폴더 목록 읽기가 ENOENT 밖의 오류면 빈 목록으로 숨기지 않고 던진다', async (t) => {

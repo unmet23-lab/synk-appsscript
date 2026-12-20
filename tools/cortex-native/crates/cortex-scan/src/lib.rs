@@ -5,6 +5,7 @@ mod policy;
 mod refs;
 mod repo_inventory;
 pub mod retired;
+mod review_bundles;
 mod source;
 mod stale;
 
@@ -13,6 +14,18 @@ use cortex_core::{Deadline, RequestFrame, EXIT_VIOLATION};
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+// Match Node's msFromTimeSpec. Rounding before adding the fractional
+// milliseconds changes both cutoff comparisons and Date's time clipping.
+fn node_mtime_ms(time: SystemTime) -> f64 {
+    let ns = match time.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_nanos() as i128,
+        Err(e) => -(e.duration().as_nanos() as i128),
+    };
+    ns.div_euclid(1_000_000_000) as f64 * 1000.0
+        + ns.rem_euclid(1_000_000_000) as f64 / 1_000_000.0
+}
 
 pub fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Value, String> {
     execute_with_recent(request, deadline, None)
@@ -85,6 +98,7 @@ fn execute_with_recent(
         "stale-scan" => stale::execute(request, deadline),
         "doc-graph-scan" => doc_graph::execute(request, deadline),
         "marketing-scan" => marketing_scan::execute(request, deadline),
+        "review-bundles" => review_bundles::execute(request, deadline),
         "repo-inventory" => repo_inventory::execute(request, deadline),
         _ => Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into()),
     }

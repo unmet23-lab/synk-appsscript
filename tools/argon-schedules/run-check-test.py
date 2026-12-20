@@ -301,7 +301,9 @@ class RunCheckTest(unittest.TestCase):
                  ({'role': ROLE, 'account': '77yuhbs'}, 'failed', '77yuhbs'),
                  ({'role': ROLE, 'account': 'unmet25', 'invocationId': 'f' * 32}, 'complete', None),
                  ({'role': 'full', 'account': 'unmet25'}, 'complete', None),
-                 ({'role': ROLE, 'account': 'unmet23'}, 'complete', None),
+                 ({'role': ROLE, 'account': 'yuhobuilds'}, 'complete', 'yuhobuilds'),
+                 ({'role': ROLE, 'account': 'unmet23'}, 'complete', 'unmet23'),
+                 ({'role': ROLE, 'account': 'unknown'}, 'complete', None),
                  ('not json', 'complete', None)]
         for number, (value, expected_status, expected) in enumerate(cases, 1):
             with self.subTest(value=value):

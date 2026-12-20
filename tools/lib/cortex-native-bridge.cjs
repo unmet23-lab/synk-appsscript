@@ -542,6 +542,26 @@ function docGraphScan({ root, files, autoInventory = false, env, timeoutMs = 120
   return result;
 }
 
+function reviewBundles({ root, cutoffMs, env, timeoutMs = 60_000, pinsPath, binDir }) {
+  if (!Number.isFinite(cutoffMs)) {
+    const code = 'CORTEX_NATIVE_REQUEST_INVALID';
+    throw Object.assign(new Error(code), { code });
+  }
+  const workspaceRoot = path.resolve(root);
+  const frame = runNativeCommandSync({
+    cmd: 'review-bundles', checkCommand: true, workspaceRoot, payload: { root: workspaceRoot, cutoffMs },
+    env, timeoutMs, pinsPath, binDir, jsFallback: () => null,
+  });
+  if (frame.meta.engine === 'js') return null;
+  const result = nativeResult(frame);
+  if (!frame.ok || !Array.isArray(result?.names) || result.names.some((name, i, names) =>
+    typeof name !== 'string' || !name || name === '.' || name === '..' || name.includes('\0') ||
+    path.basename(name) !== name || (i > 0 && names[i - 1] >= name))) {
+    throw Error('INVALID_SCAN_RESULT');
+  }
+  return result;
+}
+
 function marketingScan({ root, mode, env, timeoutMs = 120_000, pinsPath, binDir }) {
   const posts = mode === 'post-perf-index';
   if (!posts && mode !== 'defect-ledger') {
@@ -594,9 +614,18 @@ function decodeMarketingRows(result, posts) {
       } else {
         if (typeof raw !== 'string') invalid();
         const value = parse(raw);
-        row[field] = field === 'legacy'
-          ? Object.fromEntries(Object.entries(value || {}).filter(([k]) => Object.hasOwn(row.legacy, k)))
-          : value;
+        if (field === 'legacy') {
+          // Keys can also contain a lone surrogate. Restore the original key
+          // only for the size and timestamp verified under its sanitized name.
+          const verified = row.legacy;
+          row.legacy = Object.fromEntries(Object.entries(value || {}).filter(([key, entry]) => {
+            const name = key.toWellFormed();
+            return Object.hasOwn(verified, name) && entry?.결과 &&
+              entry.바이트 === verified[name].바이트 && entry.수정 === verified[name].수정;
+          }));
+        } else {
+          row[field] = value;
+        }
       }
     }
     delete row.retry;
@@ -692,6 +721,7 @@ function executeSync({
   // needing JS semantics, never a rejected path or an oversized file.
   if (mode === 'auto' && (
     (cmd === 'stale-scan' && response.error === 'CORTEX_STALE_UNSUPPORTED_REGEX') ||
+    (cmd === 'marketing-scan' && response.error === 'CORTEX_MARKETING_UNSAFE_PATH:NON_UTF8_FILENAME') ||
     ((cmd === 'repo-inventory' || (cmd === 'doc-graph-scan' && payload.autoInventory)) &&
       response.error === 'CORTEX_INVENTORY_FALLBACK_GIT')
   )) {
@@ -841,7 +871,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
-  timeNextWalCommit, staleScan, retiredPathsScan, docGraphScan, repoInventory, marketingScan,
+  timeNextWalCommit, staleScan, retiredPathsScan, docGraphScan, repoInventory, marketingScan, reviewBundles,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,

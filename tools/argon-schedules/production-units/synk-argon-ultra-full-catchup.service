@@ -1,0 +1,25 @@
+[Unit]
+Description=SYNK retry unfinished daily research when quota is available
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/synk-argon-77yuhbs/production-ready
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 -I /opt/synk-argon-77yuhbs/agy-account.py catchup full
+TimeoutStartSec=12min
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/synk-argon-77yuhbs -/var/lib/synk-argon-unmet29 -/var/lib/synk-argon-unmet25 -/var/lib/synk-argon-yuhobuilds -/var/lib/synk-argon-unmet23
+# NoNewPrivileges prevents gains on exec. Existing CAP_SETUID/CAP_SETGID let
+# as_run_user drop groups and UID before the child reads status or probes agy.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE
+# The parent retains UID 0 for systemctl start via AF_UNIX /run/systemd/private.
+# Only the unprivileged check needs IP sockets for /usage.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=256M
+TasksMax=64

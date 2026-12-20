@@ -207,13 +207,28 @@ function today() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+let walTelemetryDir;
 function cleanEnv(extra = {}) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   delete env.NODE_OPTIONS;
   for (const key of Object.keys(env)) if (/^SYNK_LOOP_/i.test(key)) delete env[key];
-  return { ...env, ...extra };
+  Object.assign(env, extra);
+  env.SYNK_CORTEX_TELEMETRY_DIR ||= (walTelemetryDir ??= tmp('wal-telemetry'));
+  return env;
 }
+
+test('cleanEnv는 시험 표시를 지운 자식의 WAL 기록을 임시 폴더에 두고 지정 경로를 보존한다', () => {
+  const env = cleanEnv({ SYNK_CORTEX_TELEMETRY_DIR: undefined });
+  const dir = env.SYNK_CORTEX_TELEMETRY_DIR;
+  assert.equal(env.NODE_TEST_CONTEXT, undefined);
+  assert.ok(TMP_DIRS.includes(dir));
+  assert.equal(path.dirname(dir), fs.realpathSync.native(os.tmpdir()));
+  assert.notEqual(dir, path.join(env.LOCALAPPDATA || os.homedir(), 'SYNK', 'cortex-native', 'telemetry', 'wal'));
+  const 지정 = path.join(dir, 'custom');
+  assert.equal(cleanEnv({ SYNK_CORTEX_TELEMETRY_DIR: 지정 }).SYNK_CORTEX_TELEMETRY_DIR, 지정);
+  assert.equal(cleanEnv().SYNK_CORTEX_TELEMETRY_DIR, process.env.SYNK_CORTEX_TELEMETRY_DIR || dir);
+});
 
 // ───────────── 워커기억주입 ─────────────
 

@@ -7,6 +7,7 @@ if role not in ('full','yt-tt','meta-brand','synkbrief','scan-lab','scan-ai','sc
 state=H/'run-status';state.mkdir(exist_ok=True,mode=0o700)
 log=H/'logs'/(role+'.stream.jsonl');err=H/'logs'/(role+'.stderr.log');record=state/(role+'.json')
 now=lambda:datetime.datetime.now(datetime.timezone.utc).isoformat()
+AGY_ACCOUNTS=('77yuhbs','unmet29','unmet25','yuhobuilds','unmet23')
 SAFE_ERRORS={'DOC_READ_FAILED','BEGIN_DOC_READ_FAILED','BEGIN_INVOCATION_ID_INVALID','BEGIN_SOURCE_INVENTORY_FAILED','SOURCE_EVIDENCE_AUDIT_FAILED','NO_NEW_SOURCE_CANDIDATES','SERVICE_FAILED','MISSING_OR_MULTIPLE_RUNS','MODEL_MISMATCH','CONVERSATION_MISMATCH','CLI_FAILED_OR_DENIED','MISSING_DELIVERY_MARKER','DOC_SHA_MISMATCH','NO_CHANGE_DOC_CHANGED_OR_NO_BASELINE','RUN_CHECK_FAILED'}
 def terminal_receipt(d):
  """Keep only bounded evidence fields, never report text or revision strings."""
@@ -33,7 +34,7 @@ def terminal_receipt(d):
  invocation=d.get('invocationId') or os.environ.get('INVOCATION_ID','')
  if isinstance(invocation,str) and re.fullmatch(r'[a-f0-9]{32}',invocation):receipt['invocationId']=invocation
  if d.get('model')=='gemini-4-carbon-high':receipt['model']=d['model']
- if d.get('agyAccount') in ('77yuhbs','unmet29','unmet25'):receipt['agyAccount']=d['agyAccount']
+ if d.get('agyAccount') in AGY_ACCOUNTS:receipt['agyAccount']=d['agyAccount']
  if isinstance(d.get('cliStatus'),str) and re.fullmatch(r'[A-Z_]{1,32}',d['cliStatus']):receipt['cliStatus']=d['cliStatus']
  if d['status']=='failed':receipt['error']=d.get('error') if isinstance(d.get('error'),str) and d['error'] in SAFE_ERRORS else 'RUN_CHECK_FAILED'
  return receipt
@@ -66,7 +67,7 @@ def agy_account(d):
  """Login agy-account.py chose for this same invocation (2026-10-22); None for runs without it."""
  try:v=json.loads((state/(role+'.agy-account.json')).read_text())
  except (OSError,ValueError):return None
- if isinstance(v,dict) and v.get('role')==role and d.get('invocationId') and v.get('invocationId')==d['invocationId'] and v.get('account') in ('77yuhbs','unmet29','unmet25'):return v['account']
+ if isinstance(v,dict) and v.get('role')==role and d.get('invocationId') and v.get('invocationId')==d['invocationId'] and v.get('account') in AGY_ACCOUNTS:return v['account']
  return None
 def read_doc():
  r=subprocess.run(['/usr/bin/python3','/opt/synk-argon-77yuhbs/docs-io.py','read',role],capture_output=True,text=True,timeout=100)

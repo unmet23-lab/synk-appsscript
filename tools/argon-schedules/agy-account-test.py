@@ -463,11 +463,109 @@ class AgyAccountTest(unittest.TestCase):
                          ('77yuhbs', 'LAUNCHER_ERROR', None))
         self.assertIn('reason=LAUNCHER_ERROR', stderr)
 
+    def check_catchup(self, role='full'):
+        out = io.StringIO()
+        with patch.object(agy, 'runs_as_root', return_value=False), \
+                patch.object(agy, 'now', return_value='2026-12-20T04:05:00+00:00'), \
+                contextlib.redirect_stdout(out):
+            code = agy.main(['agy-account.py', 'catchup-check', role])
+        return code, json.loads(out.getvalue())
+
+    def test_catchup_done_today_kst_never_probes(self):
+        for status in ('complete', 'no-change'):
+            with self.subTest(status=status):
+                record = {'status': status, 'completedAt': '2026-12-19T15:00:00+00:00'}
+                (self.status_dir / 'full.json').write_text(json.dumps(record))
+                with patch.object(agy, 'read_mode', side_effect=AssertionError('unnecessary account check')):
+                    self.assertEqual(self.check_catchup(), (10, {'action': 'skip', 'reason': 'ALREADY_DONE_TODAY', 'role': 'full'}))
+        self.assertEqual((self.calls, self.model_calls), ([], []))
+
+    def test_catchup_recent_running_never_probes(self):
+        for started in ('2026-12-20T12:45:00+09:00', '2026-12-20T02:25:01+00:00'):
+            with self.subTest(started=started):
+                (self.status_dir / 'full.json').write_text(json.dumps({'status': 'running', 'startedAt': started}))
+                self.assertEqual(self.check_catchup(), (10, {'action': 'skip', 'reason': 'ALREADY_RUNNING', 'role': 'full'}))
+        self.assertEqual((self.calls, self.model_calls), ([], []))
+
+    def test_catchup_stale_or_invalid_running_probes_before_restart(self):
+        for started in ('2026-12-20T02:25:00+00:00', '2026-12-20T02:05:00+00:00', 'bad', None):
+            with self.subTest(started=started):
+                record = {'status': 'running'}
+                if started is not None:
+                    record['startedAt'] = started
+                (self.status_dir / 'full.json').write_text(json.dumps(record))
+                self.calls.clear()
+                self.assertEqual(self.check_catchup(), (0, {'action': 'start', 'role': 'full',
+                                                           'account': '77yuhbs', 'reason': 'AUTO_77YUHBS_OK'}))
+                self.assertEqual(self.probed(), ['77yuhbs'])
+
+    def test_catchup_missing_or_yesterdays_completion_checks_default(self):
+        for record in (None, {'status': 'complete', 'completedAt': '2026-12-19T14:59:59Z'}):
+            with self.subTest(record=record):
+                if record:
+                    (self.status_dir / 'full.json').write_text(json.dumps(record))
+                self.assertEqual(self.check_catchup(), (0, {'action': 'start', 'role': 'full',
+                                                           'account': '77yuhbs', 'reason': 'AUTO_77YUHBS_OK'}))
+        self.assertEqual(self.probed(), ['77yuhbs', '77yuhbs'])
+
+    def test_catchup_after_failure_waits_for_recovered_quota_and_model(self):
+        (self.status_dir / 'full.json').write_text(json.dumps({'status': 'failed', 'completedAt': '2026-12-19T20:05:00Z'}))
+        self.add_spares()
+        for name in self.homes:
+            self.answers[name] = (usage(0, 0.9), agy.ACCOUNTS[name]['email'], 0)
+        self.assertEqual(self.check_catchup(), (11, {'action': 'skip', 'role': 'full', 'reason': 'AUTO_ALL_SPARES_LOW'}))
+        self.assertEqual(self.probed(), [agy.DEFAULT, *agy.SPARE_ORDER])
+        self.answers['unmet25'] = (usage(1, 1), agy.ACCOUNTS['unmet25']['email'], 0)
+        self.assertEqual(self.check_catchup(), (0, {'action': 'start', 'role': 'full', 'account': 'unmet25',
+                                                   'reason': 'AUTO_SWITCH_UNMET25'}))
+        self.assertIn('unmet25', self.model_calls)
+
+    def test_catchup_bad_mode_skips_before_account_selection(self):
+        self.set_mode('not json')
+        with patch.object(agy, 'choose') as choose, patch.object(agy, 'probe') as probe:
+            result = self.check_catchup()
+            choose.assert_not_called()
+            probe.assert_not_called()
+        self.assertEqual(result, (11, {'action': 'skip', 'role': 'full', 'reason': 'MODE_FILE_INVALID'}))
+
+    def test_catchup_rejects_unavailable_pinned_login(self):
+        self.set_mode('{"mode":"unmet29"}')
+        self.model_lists['unmet29'] = (NO_ARGON_MODELS, 0)
+        self.assertEqual(self.check_catchup(), (11, {'action': 'skip', 'role': 'full', 'reason': 'MODE_UNMET29_NO_MODEL'}))
+        self.model_lists['unmet29'] = (ARGON_MODELS, 0)
+        self.assertEqual(self.check_catchup(), (0, {'action': 'start', 'role': 'full', 'account': 'unmet29',
+                                                   'reason': 'MODE_UNMET29'}))
+
+    def test_catchup_root_starts_only_on_zero_and_propagates_systemctl_exit(self):
+        for check_code, expected in [(10, 0), (11, 0), (2, 1), (-9, 1), (0, 7)]:
+            with self.subTest(check_code=check_code), patch.object(agy, 'runs_as_root', return_value=True), \
+                    patch.object(agy, 'as_run_user', return_value=check_code) as check, \
+                    patch.object(Path, 'read_text', side_effect=AssertionError('root read a file')), \
+                    patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 7)) as start:
+                self.assertEqual(agy.main(['agy-account.py', 'catchup', 'full']), expected)
+                check.assert_called_once_with(['catchup-check', 'full'])
+                if check_code == 0:
+                    start.assert_called_once_with(['/usr/bin/systemctl', 'start', '--no-block',
+                                                   'synk-argon-ultra-full.service'], check=False)
+                else:
+                    start.assert_not_called()
+
+    def test_catchup_requires_root_and_both_commands_reject_bad_roles(self):
+        with patch.object(agy, 'runs_as_root', return_value=False), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as exc:
+                agy.main(['agy-account.py', 'catchup', 'full'])
+            self.assertEqual(exc.exception.code, 2)
+        with patch.object(agy, 'runs_as_root', return_value=True), patch.object(agy, 'as_run_user') as check:
+            for command in ('catchup-check', 'catchup'):
+                for args in ([], ['../full'], ['full-catchup'], ['full', 'extra']):
+                    self.assertEqual(agy.main(['agy-account.py', command, *args]), 2)
+            check.assert_not_called()
+
     def test_root_reruns_status_and_sync_as_run_user(self):
         # GPT GA1: as root these would follow paths the run user owns (a settings.json swapped for a link).
         with patch.object(agy, 'runs_as_root', return_value=True), \
                 patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
-            for command in (['status', '--usage'], ['sync-settings']):
+            for command in (['status', '--usage'], ['sync-settings'], ['catchup-check', 'full']):
                 with self.subTest(command=command):
                     run.reset_mock()
                     self.assertEqual(agy.main(['agy-account.py', *command]), 0)

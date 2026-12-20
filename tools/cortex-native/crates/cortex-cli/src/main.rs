@@ -21,7 +21,7 @@ fn main() {
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths retired-paths-scan"
         );
-        println!("ledger-drain-v2 doc-graph-scan doc-graph-scan-auto repo-inventory marketing-scan");
+        println!("ledger-drain-v2 doc-graph-scan doc-graph-scan-auto repo-inventory marketing-scan review-bundles");
         return;
     }
     if args == ["--version"] {

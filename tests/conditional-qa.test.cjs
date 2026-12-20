@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '..'), c = require('../tools/conditional-qa/contract.cjs');
 const { check } = require('../tools/conditional-qa/guard.cjs');
-const { childRun, temporaryEnvironment, profileBudget, fileConcurrency, failureLines,
+const { childRun, temporaryEnvironment, profileEnvironment, profileBudget, fileConcurrency, failureLines,
   SOLO_LOCAL_FILES, planProfileBatches, runProfileBatches } = require('../tools/conditional-qa/run.cjs');
 const { materialize, write, release, prepare, slotConfigs, slotState, repairCheckout, loadConfig, git: runGit } = require('../tools/conditional-qa/inputs.cjs');
 const { extendQueue, nextItem, advanceTurn, acquire, sleptDuring, failureDisposition, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, tick } = require('../tools/conditional-qa/worker.cjs');
@@ -558,6 +558,20 @@ test('every route owns a real temporary path instead of an inherited 8.3 or virt
   assert.equal(env.TEMP, fs.realpathSync.native(path.join(dir, 'temp')));
   assert.equal(env.TMP, env.TEMP);
   assert.ok(fs.statSync(env.TEMP).isDirectory());
+});
+test('each QA profile confines WAL telemetry to its output even with a context override', t => {
+  const dir = scratch(t);
+  const override = { env: { SYNK_CORTEX_TELEMETRY_DIR: path.join(dir, 'outside') } };
+  for (const profile of ['default', 'homework', 'client']) {
+    const folder = path.join(dir, profile);
+    for (const context of [undefined, override]) {
+      const env = profileEnvironment(folder, profile, context);
+      assert.equal(env.NODE_TEST_CONTEXT, undefined);
+      assert.equal(env.SYNK_CORTEX_TELEMETRY_DIR, path.join(folder, 'cortex-telemetry'));
+      assert.ok(fs.statSync(env.SYNK_CORTEX_TELEMETRY_DIR).isDirectory());
+    }
+  }
+  assert.ok(!fs.existsSync(override.env.SYNK_CORTEX_TELEMETRY_DIR));
 });
 test('manifest binding is stable across checkout line endings, but not across dropped cases', t => {
   const dir = scratch(t), file = path.join(dir, 'tools/conditional-qa/cases.json'); fs.mkdirSync(path.dirname(file), { recursive: true });

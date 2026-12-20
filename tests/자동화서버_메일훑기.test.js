@@ -1085,11 +1085,7 @@ test('GPT 3차 GA9 민감가리기: 따옴표로 감싼 여러 낱말 비밀번�
   assert.equal(민감가리기('password reset required'), 'password reset required');
 });
 
-test('메일 L0 판정은 전용 스풀로 넘어가며 수집 칸이 없어도 드레인이 찾는다', async t => {
-  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
-  const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const { ledgerDrain } = await imp('jobs/ledger-drain.mjs');
-  const { p } = await 서버폴더(t);
+function 메일포집폴더(t, p) {
   const box = path.join(p.data, 'ledger-spool-mail');
   const env = { SYNK_TIER4_SPOOL_DIR: box, SYNK_LEARNING_SPOOL_DIR: '', SYNK_SPOOL_IN_TEST: '1',
     SYNK_AGENT_LOOP_V1: 'on', SYNK_TIER4_TRACE_V1: 'on' };
@@ -1098,6 +1094,134 @@ test('메일 L0 판정은 전용 스풀로 넘어가며 수집 칸이 없어도 
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
     process.env[key] = value;
   }
+  return box;
+}
+
+test('메일 L0은 일반 계정에서만 발송 헤더를 읽고 요약과 학습에 헤더 원문을 남기지 않는다', async t => {
+  const { 계정읽기, 메일훑기, 건수만계정, L0메일선분류 } = await imp('bin/메일훑기.mjs');
+  const { sovereignInput } = require('../tools/lib/판단모델연결.js');
+  const { p } = await 서버폴더(t);
+  const box = 메일포집폴더(t, p);
+  const email = 'mail@example.com', nowSec = 지금ms / 1000;
+  계정들(p, [건수만계정, email]);
+  const from = 'john@partner.example';
+  const g = 가짜메일({
+    ['rt-' + 건수만계정]: [통('founder', nowSec - 50)],
+    ['rt-' + email]: [통('bulk', nowSec - 40, { from }), 통('crm', nowSec - 30, { from }),
+      통('auto', nowSec - 20, { from: 'notify@media.example' }), 통('platform', nowSec - 10, { from: 'team@figma.com' }),
+      통('list', nowSec - 5, { from: 'John <john@partner.example>', subject: '자료 공유' }),
+      통('billing', nowSec - 4, { from: 'billing@partner.example', subject: '11월 청구서' })],
+  });
+  const 해지 = '<https://example.com/secret-link>, <mailto:secret-mail@example.com>';
+  const 머리들 = {
+    bulk: [해지, ' no ', ' BuLk; secret-bulk'],
+    crm: [해지, 'auto-generated-extra', 'listings'],
+    auto: ['  ', ' AUTO-replied; secret-auto', 'normal'],
+    platform: ['', 'no', 'junk secret-junk'],
+    list: [해지, 'no', 'list'],
+    billing: [해지, 'no', ''],
+  };
+  const fetch = async (url, opt) => {
+    const r = await g.fetch(url, opt);
+    const 값 = 머리들[new URL(url).pathname.split('/').at(-1)];
+    if (!값) return r;
+    const body = await r.json();
+    ['LIST-unsubscribe', 'auto-SUBMITTED', 'Precedence'].forEach((name, i) => body.payload.headers.push({ name, value: 값[i] }));
+    return 응답(200, body);
+  };
+  const 읽기 = email => 계정읽기({ email, refreshToken: 'rt-' + email }, {}, { fetch, nowSec });
+  const founder = await 읽기(건수만계정);
+  assert.deepEqual(Object.keys(founder.새글[0]).sort(), ['id', 't', '종류']);
+  const 일반 = await 읽기(email);
+  assert.deepEqual(g.물음.filter(q => q.id).map(q => q.headers), [
+    ['From'], ...Array(6).fill(['From', 'Subject', 'Reply-To', 'List-Unsubscribe', 'Auto-Submitted', 'Precedence']),
+  ]);
+  assert.deepEqual(일반.새글.map(m => [m.구독해지있음, m.자동제출, m.대량메일]),
+    [[true, false, true], [true, false, false], [false, true, false], [false, false, true],
+      [true, false, false], [true, false, false]]);
+  assert.deepEqual(일반.새글.filter(m => m.리스트메일).map(m => m.id), ['list']);
+  assert.deepEqual(L0메일선분류(일반.새글).needsReview.map(m => m.id), ['crm', 'list', 'billing']);
+  let 입력;
+  const result = await 메일훑기({ p, fetch, now: 지금ms, L0분류: true,
+    요약: async v => { 입력 = JSON.parse(v); return '{"요약":["확인"],"중요":[]}'; } });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.detail.l0Routine, 3);
+  assert.deepEqual(입력, [
+    { 번호: 1, 계정: email, 보낸곳: from, 제목: 's-crm', 앞글: '' },
+    { 번호: 2, 계정: email, 보낸곳: 'John <john@partner.example>', 제목: '자료 공유', 앞글: '' },
+    { 번호: 3, 계정: email, 보낸곳: 'billing@partner.example', 제목: '11월 청구서', 앞글: '' },
+  ]);
+  await require('../tools/lib/고유학습포집.js').flushLearningCaptures();
+  const rows = fs.readdirSync(box).filter(name => /^seg-.*\.jsonl$/.test(name))
+    .flatMap(name => 읽(path.join(box, name)).trim().split(/\r?\n/).map(JSON.parse));
+  assert.equal(rows.length, 6);
+  assert.doesNotMatch(JSON.stringify([일반, 입력, rows]), /secret-|auto-generated-extra|listings/);
+  assert.doesNotMatch(JSON.stringify(rows), /@|s-crm|s-bulk/);
+  const keys = new Map();
+  for (const { taskSignature, stateSnapshot, candidateActions, chosenAction } of rows) {
+    assert.equal(taskSignature, 'motif.mail_triage.verdict');
+    const key = sovereignInput(taskSignature, stateSnapshot, 'choice', candidateActions);
+    assert.equal(key.engine, 'SYNK-Motif-Policy-1');
+    assert.deepEqual(JSON.parse(key.featureKey), stateSnapshot);
+    const { hasUnsubscribe, autoSubmitted, isBulk } = stateSnapshot;
+    keys.set(JSON.stringify([hasUnsubscribe, autoSubmitted, isBulk]), chosenAction.verdict);
+  }
+  assert.deepEqual(Object.fromEntries(keys), {
+    '[true,false,true]': 'skip', '[true,false,false]': 'review', '[false,true,false]': 'skip', '[false,false,true]': 'skip',
+  });
+});
+
+test('메일 L0은 불리언이 아닌 발송 신호를 분류와 포집 모두에서 거짓으로 본다', async t => {
+  const { L0메일선분류, L0메일포집 } = await imp('bin/메일훑기.mjs');
+  const 목록 = ['true', 1].map(v => ({ 보낸곳: 'notify@media.example', 구독해지있음: v, 자동제출: v, 대량메일: v }));
+  const { routine, needsReview } = L0메일선분류(목록);
+  assert.deepEqual(needsReview, 목록);
+  const 기록 = [];
+  t.mock.method(require('../tools/lib/고유학습포집.js'), 'capturePrivateDecision', async build => 기록.push(build()));
+  L0메일포집(목록, new Set(routine));
+  assert.equal(기록.length, 목록.length);
+  for (const { stateSnapshot, chosenAction } of 기록) {
+    assert.deepEqual(stateSnapshot, { category: 'info', urgent: false, structured: true,
+      hasUnsubscribe: false, autoSubmitted: false, isBulk: false });
+    assert.equal(chosenAction.verdict, 'review');
+  }
+});
+
+test('메일 L0은 발송 신호를 조합하되 사람의 CRM 메일과 기관, 중요 알림, 회신은 검토에 남긴다', async () => {
+  const { L0메일선분류 } = await imp('bin/메일훑기.mjs');
+  const 사람 = { 보낸곳: 'john@partner.example', 제목: '자료 공유' };
+  const 자동 = { 보낸곳: 'noreply@media.example', 제목: '오늘 소식' };
+  const 신호 = { 구독해지있음: true, 대량메일: true, 자동제출: true };
+  const routine = [
+    { ...자동, 구독해지있음: true }, { ...자동, 대량메일: true }, { ...자동, 자동제출: true },
+    { ...사람, 구독해지있음: true, 대량메일: true }, { ...사람, 구독해지있음: true, 자동제출: true },
+    { ...사람, 대량메일: true, 자동제출: true }, { ...사람, 제목: 'Ｗｅｅｋｌｙ Ｄｉｇｅｓｔ', 구독해지있음: true },
+    { 보낸곳: 'team@figma.com', 구독해지있음: true }, { 보낸곳: 'team@figma.com', 대량메일: true },
+    { ...자동, 리스트메일: true }, { ...사람, 리스트메일: true, 자동제출: true },
+    { ...사람, 리스트메일: true, 제목: 'Weekly digest' },
+  ];
+  const needsReview = [
+    { ...사람, 구독해지있음: true }, { ...사람, 대량메일: true }, { ...사람, 자동제출: true },
+    { ...자동, 구독해지있음: 'true', 대량메일: 1, 자동제출: 'yes' },
+    { 보낸곳: 'team@figma.com', 리스트메일: true, 구독해지있음: true },
+    ...['billing@partner.example', 'invoices@vendor.example', 'receipts@shop.example', 'Billing+tag@figma.com']
+      .map(보낸곳 => ({ ...신호, 보낸곳, 제목: '11월 청구서' })),
+    ...['or.kr', 'go.kr', 'ac.kr', 'edu'].flatMap(d => [
+      { ...신호, 보낸곳: 'team@agency.' + d }, { ...신호, 보낸곳: 'noreply@agency.' + d, 제목: '뉴스레터' },
+    ]),
+    ...['apple.com', 'google.com', 'naver.com', 'kakao.com', 'bank.example'].map(d => ({ ...신호, 보낸곳: 'notify@' + d })),
+    ...['결제 안내', '보안 알림', '계약 서류', '공모전 결과', 'Re: 소식', 'FW：소식', '회신: 자료'].map(제목 => ({ ...자동, ...신호, 제목 })),
+    { ...자동, ...신호, 앞글: 'access token' },
+  ];
+  assert.deepEqual(L0메일선분류([...routine, ...needsReview]), { routine, needsReview });
+});
+
+test('메일 L0 판정은 전용 스풀로 넘어가며 수집 칸이 없어도 드레인이 찾는다', async t => {
+  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
+  const { 메일훑기 } = await imp('bin/메일훑기.mjs');
+  const { ledgerDrain } = await imp('jobs/ledger-drain.mjs');
+  const { p } = await 서버폴더(t);
+  const box = 메일포집폴더(t, p);
   계정들(p, ['mail@example.com']);
   const { fetch } = 가짜메일({ 'rt-mail@example.com': [{ id: 'private-id', from: 'notifications@github.com',
     subject: 'private-title', snippet: 'private-body', t: 지금ms / 1000 - 60 }] });

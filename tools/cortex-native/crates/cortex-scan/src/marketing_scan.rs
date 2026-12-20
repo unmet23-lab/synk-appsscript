@@ -1,16 +1,17 @@
 //! Read-only marketing inputs. The callers still own post IDs, matching,
 //! grading, and ledger rules. No filesystem access is needed to replay a row.
-use crate::{doc_graph::js_trim, policy::re};
+use crate::{doc_graph::js_trim, node_mtime_ms, policy::re};
 use cortex_core::{check_chain, is_link, Deadline, RequestFrame};
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::{
     collections::HashSet,
+    ffi::OsStr,
     fs::{self, File, Metadata},
     io::{ErrorKind, Read},
     path::{Component, Path},
-    time::{SystemTime, UNIX_EPOCH},
+    time::SystemTime,
 };
 
 const LIMIT: u64 = 64 << 20;
@@ -210,6 +211,21 @@ fn urls(hits: &mut Vec<Value>, text: &str, strength: f64, deadline: Deadline) ->
     Ok(())
 }
 
+// Match the JS suffix (including a bare ".md") before decoding the filename.
+fn post_file(name: &OsStr) -> bool {
+    #[cfg(unix)]
+    let bytes = std::os::unix::ffi::OsStrExt::as_bytes(name);
+    #[cfg(windows)]
+    let bytes: Vec<_> = std::os::windows::ffi::OsStrExt::encode_wide(name)
+        .map(|unit| u8::try_from(unit).unwrap_or(0))
+        .collect();
+    #[cfg(not(any(unix, windows)))]
+    let bytes = name.as_encoded_bytes();
+    [b".md".as_slice(), b".json", b".txt"].iter().any(|ext| {
+        bytes[bytes.len().saturating_sub(ext.len())..].eq_ignore_ascii_case(ext)
+    })
+}
+
 fn post(root: &Path, name: String, deadline: Deadline) -> Result<Option<Value>, String> {
     deadline.check()?;
     let dir = root.join(&name);
@@ -231,20 +247,24 @@ fn post(root: &Path, name: String, deadline: Deadline) -> Result<Option<Value>, 
     row.insert("result".into(), Value::Null);
     if has_pub {
         check_chain(&dir, &publish).map_err(|_| UNSAFE)?;
-        let mut files = fs::read_dir(&publish).map_err(|e| match e.kind() {
+        let entries = fs::read_dir(&publish).map_err(|e| match e.kind() {
             ErrorKind::PermissionDenied => "EACCES",
             _ => "CORTEX_MARKETING_READ",
-        })?.map(|item| {
-            item.map_err(|_| "CORTEX_MARKETING_READ")?.file_name().into_string().map_err(|_| UNSAFE)
-        }).collect::<Result<Vec<_>, _>>()?;
+        })?;
+        let mut files = Vec::new();
+        for item in entries {
+            deadline.check()?;
+            let name = item.map_err(|_| "CORTEX_MARKETING_READ")?.file_name();
+            if post_file(&name) && name != "성과.json" {
+                // Only this encoding failure can be retried by the JS reader.
+                files.push(name.into_string().map_err(|_| format!("{UNSAFE}:NON_UTF8_FILENAME"))?);
+            }
+        }
         if cfg!(unix) {
             files.sort_unstable();
         }
         // Read the two JSON files only once, also using their source for URL matches.
         for file in files {
-            if file == "성과.json" || !re!(r"(?i-u:\.(?:md|json|txt))$").is_match(&file) {
-                continue;
-            }
             let Some(body) = text(&publish, &file, deadline)? else { continue };
             for (filename, field) in [("준비.json", "prep"), ("게시결과.json", "result")] {
                 if file == filename || (cfg!(windows) && file.eq_ignore_ascii_case(filename)) {
@@ -270,17 +290,9 @@ fn post(root: &Path, name: String, deadline: Deadline) -> Result<Option<Value>, 
     Ok(Some(Value::Object(row)))
 }
 
-// Match Node's msFromTimeSpec(sec, nsec) before Date truncates towards
-// zero. Simply truncating the nanoseconds first loses a millisecond at the
-// floating point rounding boundary. Civil date conversion as in field-cards-hook/js.rs.
+// Date truncates towards zero after Node has computed fractional milliseconds.
 fn modified_iso(time: SystemTime) -> String {
-    let ns = match time.duration_since(UNIX_EPOCH) {
-        Ok(d) => d.as_nanos() as i128,
-        Err(e) => -(e.duration().as_nanos() as i128),
-    };
-    let seconds = ns.div_euclid(1_000_000_000);
-    let nanos = ns.rem_euclid(1_000_000_000);
-    let ms = (seconds as f64 * 1000.0 + nanos as f64 / 1_000_000.0) as i64;
+    let ms = node_mtime_ms(time) as i64;
     let rem = ms.rem_euclid(86_400_000);
     let days = ms.div_euclid(86_400_000) + 719_468;
     let era = days.div_euclid(146_097);
@@ -334,6 +346,43 @@ fn current(dir: &Path, key: &str, row: &Value) -> bool {
         && m.modified().is_ok_and(|t| modified_iso(t) == expected))
 }
 
+// Consume escapes in pairs so escaped quotes and even runs of backslashes
+// cannot start an escape. Leave all other syntax errors to serde_json.
+fn sanitize_lone_surrogates_in_json(s: &str) -> String {
+    fn unit(bytes: &[u8]) -> Option<u16> {
+        let digits = bytes.strip_prefix(b"\\u")?.get(..4)?;
+        u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
+    }
+
+    let bytes = s.as_bytes();
+    let mut clean = String::with_capacity(s.len());
+    let (mut i, mut start) = (0, 0);
+    let mut quoted = false;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => quoted = !quoted,
+            b'\\' if quoted => {
+                match unit(&bytes[i..]) {
+                    Some(0xd800..=0xdbff)
+                        if matches!(unit(&bytes[i + 6..]), Some(0xdc00..=0xdfff)) => i += 12,
+                    Some(0xd800..=0xdfff) => {
+                        clean.push_str(&s[start..i]);
+                        clean.push_str(r"\uFFFD");
+                        i += 6;
+                        start = i;
+                    }
+                    _ => i += 2,
+                }
+                continue;
+            }
+            _ => (),
+        }
+        i += 1;
+    }
+    clean.push_str(&s[start..]);
+    clean
+}
+
 fn ledger(root: &Path, rel: String, deadline: Deadline) -> Result<Value, String> {
     deadline.check()?;
     let dir = root.join(&rel);
@@ -367,7 +416,7 @@ fn ledger(root: &Path, rel: String, deadline: Deadline) -> Result<Value, String>
         if old.is_err() && s.contains("\\u") {
             // A truncated string elsewhere in a row must not invalidate its
             // stat fields. Restore original values for matched keys in JS.
-            let clean = re!(r"\\u[dD][89a-fA-F][0-9a-fA-F]{2}").replace_all(s, "\\uFFFD");
+            let clean = sanitize_lone_surrogates_in_json(s);
             old = serde_json::from_str(&clean);
             inputs.retry.insert("legacy".into(), Value::from(s));
         }
@@ -390,7 +439,69 @@ fn ledger(root: &Path, rel: String, deadline: Deadline) -> Result<Value, String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, Instant, UNIX_EPOCH};
+
+    #[test]
+    fn only_unpaired_surrogates_in_json_strings_are_replaced() {
+        for unchanged in [
+            r#""\uD83D\uDe00""#,
+            r#""\uD800\udC00\udBff\uDFFF""#,
+            r#""\\uD83D""#,
+            r#"\uD83D "한글" \uDC00"#,
+            r#""\uD8XZ\uD83""#,
+        ] {
+            assert_eq!(sanitize_lone_surrogates_in_json(unchanged), unchanged);
+        }
+        for (raw, expected) in [
+            (r#""\uD83D""#, r#""\uFFFD""#),
+            (r#""\udc00""#, r#""\uFFFD""#),
+            (r#""\\\uD83D""#, r#""\\\uFFFD""#),
+            (r#""한\"글\uD800\uD801\uDC00\uDfff""#, r#""한\"글\uFFFD\uD801\uDC00\uFFFD""#),
+        ] {
+            assert_eq!(sanitize_lone_surrogates_in_json(raw), expected);
+        }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn post_suffix_precedes_unicode_validation() {
+        #[cfg(unix)]
+        let invalid = |ext: &str| {
+            use std::os::unix::ffi::OsStringExt;
+            std::ffi::OsString::from_vec([&[0xff], ext.as_bytes()].concat())
+        };
+        #[cfg(windows)]
+        let invalid = |ext: &str| {
+            use std::os::windows::ffi::OsStringExt;
+            let units: Vec<_> = std::iter::once(0xd800).chain(ext.encode_utf16()).collect();
+            std::ffi::OsString::from_wide(&units)
+        };
+        for ext in [".mp4", ".png", ".mdx", ".Md", ".JsOn", ".TXT"] {
+            let name = invalid(ext);
+            assert!(name.to_str().is_none());
+            assert_eq!(post_file(&name), matches!(ext, ".Md" | ".JsOn" | ".TXT"));
+        }
+    }
+
+    #[test]
+    fn json_numbers_round_like_v8_without_retry() {
+        let mut inputs = JsonInputs::default();
+        for (raw, expected) in [
+            ("0.1", 0.1),
+            // Rounding the significand to f64 before scaling gives ...003.
+            ("0.10000000000000005", 0.10000000000000005),
+            ("1.7976931348623157e+308", f64::MAX),
+            ("2.2250738585072014e-308", f64::MIN_POSITIVE),
+            ("0.12345678901234568", 0.12345678901234568),
+            ("9007199254740993", 9007199254740992.0),
+            ("5e-324", f64::from_bits(1)),
+        ] {
+            let number = inputs.one("prep", Some(raw));
+            assert_eq!(number.as_f64(), Some(expected), "{raw}");
+            assert_eq!(number.to_string().parse::<f64>().unwrap(), expected, "{raw}");
+        }
+        assert!(inputs.retry.is_empty());
+    }
 
     #[test]
     fn node_mtime_rounds_before_time_clip() {

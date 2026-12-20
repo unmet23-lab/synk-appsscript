@@ -7,13 +7,15 @@ permissions and requested model, with paid fallback off. Highest weekly remainin
 
   agy-account.py launch UNIT -- /opt/synk-argon-77yuhbs/bin/agy ...   role service ExecStart
   agy-account.py status [--usage]                                     mode, logins, last choices
+  agy-account.py catchup-check ROLE                                   run user, 0 ready, 10 busy/done, 11 unavailable
+  agy-account.py catchup ROLE                                         root, start the role only when ready
   agy-account.py mode auto|ACCOUNT                                    root
   agy-account.py sync-settings [--all|SPARE]                          defaults to unmet29
   agy-account.py login ACCOUNT [SSH_CONNECTION]                       root, from an ssh -tt session: sign-in
                                                                       screen with other HOMEs hidden
 
-status and sync-settings only touch files the run user owns; started as root they rerun as that
-user, so root never follows a path the run user could swap for a link.
+When invoked by root, status, sync-settings and catchup-check drop to the run user
+before accessing any path that user could swap for a link.
 """
 import datetime
 import hashlib
@@ -48,6 +50,7 @@ MIN_REMAINING = {'gemini-weekly': 0.10, 'gemini-5h': 0.10}
 REQUIRED_WINDOWS = ('gemini-weekly',)
 RUN_MODEL = 'gemini-4-carbon-high'  # the role services' --model; status shows whether each login lists it (2026-11-11: argon -> carbon, agy has no carbon max)
 PROBE_TIMEOUT = 60
+KST = datetime.timezone(datetime.timedelta(hours=9))
 AUTH = re.compile(r'authenticated successfully as ([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+)')
 
 
@@ -466,8 +469,82 @@ def as_run_user(argv):
     return done.returncode
 
 
+def completed_today(record):
+    if record.get('status') not in ('complete', 'no-change'):
+        return False
+    try:
+        stamp = datetime.datetime.fromisoformat(record['completedAt'])
+        today = datetime.datetime.fromisoformat(now()).astimezone(KST).date()
+        return stamp.tzinfo is not None and stamp.astimezone(KST).date() == today
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def recently_running(record):
+    if record.get('status') != 'running':
+        return False
+    try:
+        started = datetime.datetime.fromisoformat(record['startedAt'])
+        elapsed = datetime.datetime.fromisoformat(now()) - started
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    # Allow for the role's 85-minute start and 4-minute stop timeouts.
+    return datetime.timedelta(0) <= elapsed < datetime.timedelta(minutes=100)
+
+
+def catchup_check(argv):
+    if len(argv) != 1 or argv[0] not in ROLES:
+        return 2
+    role = argv[0]
+    if runs_as_root():
+        return as_run_user(['catchup-check', role])
+
+    try:
+        record = json.loads((RUN_STATUS / (role + '.json')).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        record = {}
+    if isinstance(record, dict):
+        if completed_today(record):
+            print(json.dumps({'action': 'skip', 'reason': 'ALREADY_DONE_TODAY', 'role': role}))
+            return 10
+        if recently_running(record):
+            print(json.dumps({'action': 'skip', 'reason': 'ALREADY_RUNNING', 'role': role}))
+            return 10
+
+    mode, issue = read_mode()
+    if issue:
+        print(json.dumps({'action': 'skip', 'reason': issue, 'role': role}))
+        return 11
+    account, reason, _ = choose(mode, RUN_MODEL)
+    if mode == 'auto':
+        ready = reason == 'AUTO_77YUHBS_OK' or reason.startswith('AUTO_SWITCH_')
+    else:
+        ready = reason == 'MODE_' + mode.upper()
+    if not ready:
+        print(json.dumps({'action': 'skip', 'reason': reason, 'role': role}))
+        return 11
+    print(json.dumps({'action': 'start', 'account': account, 'reason': reason, 'role': role}))
+    return 0
+
+
+def catchup(argv):
+    require_root()
+    if len(argv) != 1 or argv[0] not in ROLES:
+        return 2
+    role = argv[0]
+    # Trust only the check's exit code. The unit name always comes from ROLES.
+    code = as_run_user(['catchup-check', role])
+    if code in (10, 11):
+        return 0
+    if code != 0:
+        return 1
+    return subprocess.run(['/usr/bin/systemctl', 'start', '--no-block', UNIT_PREFIX + role + '.service'],
+                          check=False).returncode
+
+
 def main(argv):
-    commands = {'launch': launch, 'status': status, 'mode': set_mode, 'sync-settings': sync_settings, 'login': login}
+    commands = {'launch': launch, 'status': status, 'mode': set_mode, 'sync-settings': sync_settings, 'login': login,
+                'catchup-check': catchup_check, 'catchup': catchup}
     if len(argv) < 2 or argv[1] not in commands:
         print(__doc__, file=sys.stderr)
         return 2

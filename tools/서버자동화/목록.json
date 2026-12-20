@@ -87,13 +87,13 @@
     },
     {
       "id": "opensource-collect", "unit": "synk-ops-opensource-collect", "job": "opensource", "mode": "수집",
-      "user": "synk-argon-ultra", "kst": "07:35(3일 간격)", "calendarUtc": ["*-*-* 22:35:00"],
+      "user": "synk-argon-ultra", "kst": "07:35 · 14:05 · 19:05(3일 간격)", "calendarUtc": ["*-*-* 22:35:00", "*-*-* 05:05:00", "*-*-* 10:05:00"],
       "credentials": [], "timeoutMin": 60, "maxAgeHours": 96,
       "exports": [], "replaces": ["SYNK 오픈소스 조사"]
     },
     {
       "id": "opensource-upload", "unit": "synk-ops-opensource-upload", "job": "opensource", "mode": "올리기",
-      "user": "synk-ops", "kst": "08:30 · 09:00", "calendarUtc": ["*-*-* 23:30:00", "*-*-* 00:00:00"],
+      "user": "synk-ops", "kst": "08:30 · 09:00 · 15:05 · 20:05", "calendarUtc": ["*-*-* 23:30:00", "*-*-* 00:00:00", "*-*-* 06:05:00", "*-*-* 11:05:00"],
       "credentials": ["workspace.json", "telegram.env"], "timeoutMin": 10, "maxAgeHours": 96,
       "exports": ["opensource/"], "replaces": []
     },

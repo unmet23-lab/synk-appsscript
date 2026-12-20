@@ -77,10 +77,29 @@ test('역할마다 예약 단위·입력·프롬프트가 있고 남는 것이 �
   const units = fs.readdirSync(path.join(ARGON, 'production-units'));
   for (const kind of ['service', 'timer']) {
     const roles = units.map(name => name.match(new RegExp('^synk-argon-ultra-(.+)\\.' + kind + '$'))?.[1]).filter(Boolean);
-    assert.deepEqual(sorted(roles), ROLES, 'production-units *.' + kind);
+    // full-catchup은 기존 full 역할을 다시 시작하는 예약이라 별도 문서나 프롬프트가 없다.
+    assert.deepEqual(sorted(roles), sorted([...ROLES, 'full-catchup']), 'production-units *.' + kind);
   }
   const inputs = fs.readdirSync(path.join(ARGON, 'production-inputs'));
   for (const suffix of ['.input.jsonl', '.prompt.txt']) {
     assert.deepEqual(sorted(inputs.filter(name => name.endsWith(suffix)).map(name => name.slice(0, -suffix.length))), ROLES, 'production-inputs *' + suffix);
   }
+});
+
+test('full 복구 예약은 KST 낮과 저녁에만 권한을 제한한 점검을 실행한다', () => {
+  const base = 'tools/argon-schedules/production-units/synk-argon-ultra-full-catchup';
+  const timer = read(base + '.timer'), service = read(base + '.service');
+  for (const unit of [timer, service]) {
+    assert.match(unit, /^ConditionPathExists=\/etc\/synk-argon-77yuhbs\/production-ready$/m);
+  }
+  assert.deepEqual([...timer.matchAll(/^OnCalendar=(.+)$/gm)].map(m => m[1]),
+    ['*-*-* 13:05:00 Asia/Seoul', '*-*-* 18:05:00 Asia/Seoul']);
+  assert.match(timer, /^Persistent=false$/m);
+  assert.match(timer, /^AccuracySec=1min$/m);
+  assert.match(timer, /^Unit=synk-argon-ultra-full-catchup\.service$/m);
+  assert.match(service, /^ExecStart=\/usr\/bin\/python3 -I \/opt\/synk-argon-77yuhbs\/agy-account\.py catchup full$/m);
+  assert.match(service, /^TimeoutStartSec=12min$/m);
+  assert.match(service, /^NoNewPrivileges=yes$/m);
+  assert.match(service, /^CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE$/m);
+  assert.match(service, /^RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6$/m);
 });

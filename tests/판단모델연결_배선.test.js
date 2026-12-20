@@ -176,6 +176,20 @@ test('선필터는 전부 정밀 검사할 때만 외부 문법 채점을 생략
   assert.doesNotMatch(JSON.stringify(rows), /첫째|둘째|Private text/);
 });
 
+test('Motif 메일 판정은 옛 특징 키를 유지하고 새 발송 신호는 불리언만 구분한다', () => {
+  const old = { category: 'info', urgent: false, structured: false };
+  const input = state => bridge.sovereignInput('motif.mail_triage.verdict', state, 'choice', ['skip', 'review']);
+  assert.equal(input(old).featureKey, JSON.stringify(old));
+  const review = { ...old, hasUnsubscribe: true, autoSubmitted: false, isBulk: false };
+  const skip = { ...review, isBulk: true };
+  assert.notEqual(input(review).featureKey, input(skip).featureKey);
+  for (const key of ['hasUnsubscribe', 'autoSubmitted', 'isBulk']) {
+    const state = { ...review, [key]: !review[key] };
+    assert.deepEqual(JSON.parse(input(state).featureKey), state);
+    assert.equal(input({ ...review, [key]: 'yes' }), null);
+  }
+});
+
 test('WAL 관측은 UTC 날짜로 분리하고 시험 경로를 명시한 호출만 기록한다', async t => {
   const root = temp(t);
   const env = { SYNK_CORTEX_TELEMETRY_DIR: root, SYNK_CORTEX_NATIVE: 'off' };

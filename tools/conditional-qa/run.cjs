@@ -10,6 +10,23 @@ function temporaryEnvironment(folder) {
   const canonical = fs.realpathSync.native(temp);
   return { TEMP: canonical, TMP: canonical };
 }
+function profileEnvironment(folder, profile, context) {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  // CI credentials and operating-service switches are not inputs to a test process.
+  for (const key of Object.keys(env)) if (/^(?:GH_TOKEN|GITHUB_TOKEN|SYNK_)/.test(key)) delete env[key];
+  Object.assign(env, temporaryEnvironment(folder));
+  if (context) {
+    delete env.CI;
+    Object.assign(env, context.env, { SYNK_TALK_ROOT: profile === 'homework' ? context.homeworkTalk : context.localTalk });
+    env.SYNK_BACKUP_KEY_DIR = path.join(folder, 'synthetic-keys-only');
+    for (const key of OUTPUT_VARS) env[key] = path.join(folder, key.toLowerCase());
+  }
+  // A child without NODE_TEST_CONTEXT must never contribute to the PC's WAL retirement window.
+  env.SYNK_CORTEX_TELEMETRY_DIR = path.join(folder, 'cortex-telemetry');
+  fs.mkdirSync(env.SYNK_CORTEX_TELEMETRY_DIR, { recursive: true });
+  return env;
+}
 function sourceState(root, files) {
   return { commit: cp.execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(),
     trackedDiff: sha256(cp.execFileSync('git', ['diff', '--binary', 'HEAD'], { cwd: root, windowsHide: true, maxBuffer: 64 << 20 })),
@@ -206,17 +223,7 @@ async function run({ route, output, context, root = ROOT }) {
       const selected = cases.filter(row => row.profile === profile);
       if (!selected.length) continue;
       const folder = path.join(output, profile); fs.mkdirSync(folder, { recursive: true });
-      const env = { ...process.env };
-      delete env.NODE_TEST_CONTEXT;
-      // CI credentials and operating-service switches are not inputs to a test process.
-      for (const key of Object.keys(env)) if (/^(?:GH_TOKEN|GITHUB_TOKEN|SYNK_)/.test(key)) delete env[key];
-      Object.assign(env, temporaryEnvironment(folder));
-      if (context) {
-        delete env.CI;
-        Object.assign(env, context.env, { SYNK_TALK_ROOT: profile === 'homework' ? context.homeworkTalk : context.localTalk });
-        env.SYNK_BACKUP_KEY_DIR = path.join(folder, 'synthetic-keys-only');
-        for (const key of OUTPUT_VARS) env[key] = path.join(folder, key.toLowerCase());
-      }
+      const env = profileEnvironment(folder, profile, context);
       let server;
       try {
         if (profile === 'client') { server = await rehearsal(root, env, folder); env.SYNK_WORLD_QA_URL = server.url; }
@@ -246,5 +253,5 @@ if (require.main === module) {
     .then(result => { console.log(JSON.stringify({ commit: result.commit, route: result.route, passed: result.passed, expected: result.expected, ok: result.ok })); process.exitCode = result.ok ? 0 : 1; })
     .catch(error => { console.error(error); process.exitCode = 1; });
 }
-module.exports = { sourceState, childRun, run, temporaryEnvironment, profileBudget, fileConcurrency, failureLines,
+module.exports = { sourceState, childRun, run, temporaryEnvironment, profileEnvironment, profileBudget, fileConcurrency, failureLines,
   SOLO_LOCAL_FILES, planProfileBatches, runProfileBatches };

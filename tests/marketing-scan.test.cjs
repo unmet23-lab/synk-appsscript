@@ -2,12 +2,12 @@
 
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { after, before, describe, test } = require('node:test');
 const bridge = require('../tools/lib/cortex-native-bridge.cjs');
+const testPin = require('./lib/cortex-test-pin.cjs');
 const { buildIndex } = require('../tools/lib/게시성과편.js');
 const { postIdOf } = require('../tools/lib/게시성과판정.js');
 const { resultRows } = require('../tools/lib/게시성과연결.js');
@@ -17,7 +17,7 @@ const { 재기 } = require('../tools/시스템건강.js');
 const repo = path.resolve(__dirname, '..');
 const marketing = path.join(repo, 'docs', '마케팅');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marketing-scan-'));
-const pin = { pinsPath: path.join(dir, 'test-manifest.json'), binDir: dir };
+let pin;
 const env = { ...process.env, SYNK_CORTEX_NATIVE: 'require' };
 for (const key of Object.keys(env)) if (/^GIT_/i.test(key)) delete env[key];
 const rules = ledger.기준읽기();
@@ -123,24 +123,144 @@ function useBinary(t) {
   return t.mock.method(bridge, 'marketingScan', opts => scan({ ...opts, env, ...pin }));
 }
 
+function legacyRow(file) {
+  const st = fs.statSync(file);
+  return { 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), 결과: { 걸림: [{ 항목: '굳음' }] } };
+}
+
+function linkDirectory(target, link) {
+  fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
 describe('Rust marketing-scan', () => {
   before(() => {
-    let exe = process.env.SYNK_CORTEX_TEST_EXE;
-    if (!exe) {
-      const log = execFileSync('cargo', ['build', '--locked', '--release', '-p', 'cortex-cli', '--message-format=json'], {
-        cwd: path.join(repo, 'tools'), encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20,
-      });
-      exe = log.trim().split('\n').map(line => JSON.parse(line))
-        .find(x => x.target?.name === 'synk-cortex' && x.executable).executable;
-    }
-    const bytes = fs.readFileSync(exe);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    fs.copyFileSync(exe, path.join(dir, bridge.hashedBinaryName(sha256)));
-    fs.writeFileSync(pin.pinsPath, JSON.stringify({
-      schema: 'synk-cortex-native-pins/v1', protocolVersion: 1,
-      binaries: { [bridge.platformKey()]: { sha256, size: bytes.length } },
-    }));
+    pin = testPin(dir);
     assert.ok(bridge.verifyForCommand(pin.pinsPath, dir, 'marketing-scan').available);
+  });
+
+  test('재시도 없이 읽은 독립 숫자는 V8의 반올림과 일치한다', () => {
+    const root = fs.mkdtempSync(path.join(dir, 'numbers-'));
+    const raw = ['0.1', '0.10000000000000005', '1.7976931348623157e+308', '2.2250738585072014e-308',
+      '0.12345678901234568', '9007199254740993', '5e-324'];
+    raw.forEach((value, i) => {
+      const pub = path.join(root, String(i), '게시');
+      fs.mkdirSync(pub, { recursive: true });
+      fs.writeFileSync(path.join(pub, '준비.json'), value);
+    });
+    for (const mode of ['post-perf-index', 'defect-ledger']) {
+      const frame = bridge.runNativeCommandSync({ ...pin, env, cmd: 'marketing-scan',
+        workspaceRoot: root, payload: { root, mode } });
+      assert.equal(frame.ok, true);
+      assert.equal(frame.result.folders.length, raw.length);
+      for (const row of frame.result.folders) {
+        assert.deepEqual(row.retry, {});
+        assert.equal(row.prep, JSON.parse(raw[row.rel]));
+      }
+    }
+  });
+
+  test('최종본검사에서 이모지 쌍과 문자 그대로의 역슬래시를 보존하고 단독 서러게이트를 복원한다', t => {
+    off(t);
+    const root = fixture();
+    const pub = path.join(root, '옛편', '게시');
+    const emoji = path.join(pub, '😀.mp4');
+    fs.writeFileSync(emoji, 'pair');
+    const raw = JSON.stringify({
+      '게시/😀.mp4': { ...legacyRow(emoji), 메모: '😀\\uD83D\ud83d' },
+      '옛\\uD83D\\movie.mp4': { ...legacyRow(path.join(pub, 'movie.mp4')), 메모: '\udc00' },
+      '옛\ud83d/movie.mp4': legacyRow(path.join(pub, 'movie.mp4')),
+    }).replaceAll('😀', '\\uD83D\\ude00');
+    fs.writeFileSync(path.join(pub, '최종본검사.json'), raw);
+    const expected = ledger.모으기(root, rules);
+    assert.equal(expected.find(r => r.편 === '옛편').옛띄움.length, 3);
+    const scan = useBinary(t);
+    assert.deepEqual(ledger.모으기(root, rules), expected);
+    const rows = scan.mock.calls[0].result.folders;
+    assert.deepEqual(rows.find(r => r.rel === '옛편').legacy, JSON.parse(raw));
+  });
+
+  test('게시 안의 비 UTF-8 파일명은 대상 확장자에서만 JS로 넘긴다', t => {
+    const root = fixture();
+    const options = { ...pin, env, root, mode: 'post-perf-index' };
+    const pub = path.join(root, '옛편', '게시');
+    // Node replaces an isolated surrogate on the way to Win32. Use UTF-16
+    // directly for both creation and cleanup of these three test files.
+    const wide = (extensions, remove = false) => execFileSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command', `
+        $ErrorActionPreference = 'Stop'
+        foreach ($ext in $env:EXTENSIONS.Split(',')) {
+          $file = [IO.Path]::Combine($env:PUBLISH, ([string][char]0xd800 + $ext))
+          if ($env:CLEANUP -eq '1') { [IO.File]::Delete($file) }
+          else { [IO.File]::WriteAllText($file, '') }
+        }`,
+    ], { windowsHide: true, env: { ...env, PUBLISH: pub, EXTENSIONS: extensions.join(','), CLEANUP: remove ? '1' : '0' } });
+    const put = (...extensions) => {
+      if (process.platform === 'win32') return wide(extensions);
+      for (const ext of extensions) {
+        fs.writeFileSync(Buffer.concat([Buffer.from(pub + '/'), Buffer.from([0xff]), Buffer.from(ext)]), '');
+      }
+    };
+    if (process.platform === 'win32') t.after(() => wide(['.mp4', '.png', '.JsOn'], true));
+    put('.mp4', '.png');
+    assert.equal(bridge.marketingScan(options).engine, 'rust');
+    put('.JsOn');
+    assert.throws(() => bridge.marketingScan(options), { code: 'CORTEX_MARKETING_UNSAFE_PATH' });
+    assert.equal(bridge.marketingScan({ ...options, env: { ...env, SYNK_CORTEX_NATIVE: 'auto' } }), null);
+  });
+
+  test('깊은 폴더 링크를 따라 편을 찾거나 최종본과 대조하지 않는다', () => {
+    const root = fixture();
+    const outside = path.join(fixture(), '옛편');
+    linkDirectory(outside, path.join(root, '묶음', 'A', '밖'));
+    linkDirectory(outside, path.join(root, '옛편', 'first', '밖'));
+    const file = path.join(outside, '게시', 'outside.mp4');
+    fs.writeFileSync(file, 'outside');
+    fs.writeFileSync(path.join(root, '옛편', '게시', '최종본검사.json'),
+      JSON.stringify({ 'first/밖/게시/outside.mp4': legacyRow(file) }));
+    const { folders } = bridge.marketingScan({ ...pin, env, root, mode: 'defect-ledger' });
+    assert.ok(!folders.some(r => r.rel === path.join('묶음', 'A', '밖')));
+    assert.deepEqual(folders.find(r => r.rel === '옛편').legacy, {});
+  });
+
+  test('게시 폴더 자체가 링크면 게시 자료를 수집하지 않는다', () => {
+    const root = fixture();
+    linkDirectory(path.join(fixture(), '😀', '게시'), path.join(root, '빈편', '게시'));
+    const opts = { ...pin, env, root };
+    const post = bridge.marketingScan({ ...opts, mode: 'post-perf-index' }).folders.find(r => r.rel === '빈편');
+    assert.equal(post.prep, null);
+    assert.equal(post.result, null);
+    assert.deepEqual(post.urls, []);
+    assert.ok(!bridge.marketingScan({ ...opts, mode: 'defect-ledger' }).folders.some(r => r.rel === '빈편'));
+  });
+
+  test('게시 안의 파일 링크는 두 모드에서 모두 읽지 않는다', t => {
+    const root = fixture();
+    const pub = path.join(root, '옛편', '게시');
+    const outside = path.join(fixture(), '😀', '게시');
+    const link = path.join(pub, '준비.json');
+    try {
+      fs.symlinkSync(path.join(outside, '준비.json'), link, 'file');
+    } catch (e) {
+      if (process.platform !== 'win32' || e.code !== 'EPERM') throw e;
+      t.diagnostic('파일 링크 권한이 없어 같은 이름의 디렉터리 정션으로 검증합니다.');
+      linkDirectory(outside, link);
+    }
+    for (const mode of ['defect-ledger', 'post-perf-index']) {
+      const row = bridge.marketingScan({ ...pin, env, root, mode }).folders.find(r => r.rel === '옛편');
+      assert.equal(row.prep, null);
+      if (row.urls) assert.deepEqual(row.urls, []);
+    }
+  });
+
+  test('최종본검사 키의 ../ 바깥 파일은 크기와 수정 시각이 맞아도 제외한다', () => {
+    const root = fixture();
+    const file = path.join(root, 'outside.mp4');
+    fs.writeFileSync(file, 'outside');
+    const row = legacyRow(file);
+    fs.writeFileSync(path.join(root, '옛편', '게시', '최종본검사.json'),
+      JSON.stringify({ '../outside.mp4': row, '옛편\\..\\outside.mp4': row }));
+    const { folders } = bridge.marketingScan({ ...pin, env, root, mode: 'defect-ledger' });
+    assert.deepEqual(folders.find(r => r.rel === '옛편').legacy, {});
   });
 
   for (const real of [false, true]) {
@@ -176,9 +296,10 @@ describe('Rust marketing-scan', () => {
     };
     const expected = snapshot();
     const scan = useBinary(t);
-    const { repoInventory, staleScan } = bridge;
+    const { repoInventory, staleScan, reviewBundles } = bridge;
     t.mock.method(bridge, 'repoInventory', (root, opts) => repoInventory(root, { ...opts, env, ...pin }));
     t.mock.method(bridge, 'staleScan', (payload, opts) => staleScan(payload, { ...opts, env, ...pin }));
+    t.mock.method(bridge, 'reviewBundles', opts => reviewBundles({ ...opts, env, ...pin }));
     const actual = snapshot();
     assert.equal(actual.완성도.상태, '측정됨');
     assert.deepEqual(scan.mock.calls.map(c => c.result?.engine), ['rust', 'rust']);

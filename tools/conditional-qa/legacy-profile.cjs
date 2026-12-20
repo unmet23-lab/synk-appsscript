@@ -16,7 +16,7 @@ const originalProfile = Object.freeze({
 const orderedProfile = Object.freeze({
   legacy: '9cd1447c0029f7e180eee81d03cec9bd45c4f9eb33e1e6d3ce8a8997da5740f6',
   previous: 'bf1c93af1c75d1a55a7a00a2cab5711f6b5c297c12f862a5139672ef08bdf7c3',
-  bounded: 'c060e9806969564c15fbebc7d5999643e34cfd3a0223dc109c712f643755cf32',
+  bounded: '1fe00d25585b839bd06ed6e2a7c68849bbedfd7b040461b37390facf8f2169b1',
   contract: 'cf6af90553ec1b53042e24505147e0323aeb76123808d13d97fa2b68da635b95',
   reporter: '054c1b5949c0ec3a08be382417b66efcac32048405a4a46d6658006aacf0d577',
 });

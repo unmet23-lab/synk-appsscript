@@ -17,6 +17,7 @@ const { 공용작업본 } = require('./lib/공용작업본.js');
 const 자기관문 = require('./lib/자기개선관문.js');
 const 낡은곳 = require('./낡은곳.js');
 const bridge = require('./lib/cortex-native-bridge.cjs');
+const { assertNoSymlinkChain } = require('./lib/cortex-common.cjs');
 const 흠장부 = require('./흠장부.js');
 const 고르심 = require('./고르심장부.js');
 const 관문cli = require('./관문대조.js');
@@ -635,6 +636,25 @@ function 수집측정(저장소, 공용, 보관함, 기준ms, { 운영 = null, �
   return { 상태: '측정됨', 켜진수: 항목.length, 문제수, 항목 };
 }
 
+function 최근검수묶음(검수방, 컷) {
+  const 결과 = bridge.reviewBundles({ root: 검수방, cutoffMs: 컷 });
+  if (결과) return 결과.names;
+
+  assertNoSymlinkChain(path.parse(검수방).root, 검수방);
+  const 이름들 = [];
+  for (const d of fs.readdirSync(검수방, { withFileTypes: true })) {
+    if (d.isSymbolicLink()) throw Error('CORTEX_REVIEW_BUNDLES_UNSAFE_PATH');
+    if (!d.isDirectory()) continue;
+    const mf = path.join(검수방, d.name, '묶음.json');
+    // 링크를 따라가지 않고 파일 여부와 수정 시각을 한 번에 읽는다.
+    let st;
+    try { st = fs.lstatSync(mf, { throwIfNoEntry: false }); } catch { continue; }
+    if (st?.isSymbolicLink()) throw Error('CORTEX_REVIEW_BUNDLES_UNSAFE_PATH');
+    if (st?.isFile() && st.mtimeMs >= 컷) 이름들.push(d.name);
+  }
+  return 이름들.sort();
+}
+
 function 속도측정(공용, 운영, 일수, 기준ms) {
   let 관문결과 = { 상태: '확인불가', 못넘음3배이상: 0, 자리상위: [] };
   const 성과파일 = path.join(공용, 'docs', '_ops', '게시성과.jsonl');
@@ -664,13 +684,8 @@ function 속도측정(공용, 운영, 일수, 기준ms) {
     try {
       const 묶음맵 = new Map();
       const 컷 = 기준ms - 일수 * 864e5;
-      for (const d of fs.readdirSync(검수방, { withFileTypes: true })) {
-        if (!d.isDirectory()) continue;
-        const mf = path.join(검수방, d.name, '묶음.json');
-        if (!fs.existsSync(mf)) continue;
-        const st = fs.statSync(mf);
-        if (st.mtimeMs < 컷) continue;
-        const 뿌리이름 = d.name.replace(/-r\d+$/i, '').replace(/-끝판$/, '');
+      for (const 이름 of 최근검수묶음(검수방, 컷)) {
+        const 뿌리이름 = 이름.replace(/-r\d+$/i, '').replace(/-끝판$/, '');
         묶음맵.set(뿌리이름, (묶음맵.get(뿌리이름) || 0) + 1);
       }
       const 반복 = [...묶음맵.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);

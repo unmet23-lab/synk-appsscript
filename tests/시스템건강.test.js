@@ -7,6 +7,57 @@ const path = require('node:path');
 
 const 시스템건강 = require('../tools/시스템건강.js');
 const 자기관문 = require('../tools/lib/자기개선관문.js');
+const bridge = require('../tools/lib/cortex-native-bridge.cjs');
+const testPin = require('./lib/cortex-test-pin.cjs');
+
+test('검수반복은 Rust와 JS에서 경계 시각, 누락, 동률과 링크를 같게 처리한다', t => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'health-review-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pin = testPin(tmp);
+  const 공용 = path.join(tmp, 'common');
+  const root = path.join(공용, '.tmp', '검수');
+  const 기준시각 = '2026-12-01T12:00:00.000+09:00';
+  const 컷 = Date.parse(기준시각) - 864e5;
+  const 추가 = (이름, ms) => {
+    const file = path.join(root, 이름, '묶음.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}');
+    fs.utimesSync(file, ms / 1000, ms / 1000);
+    assert.equal(Math.sign(fs.statSync(file).mtimeMs - 컷), Math.sign(ms - 컷));
+  };
+  for (const 이름 of ['ｱ', '😀', '반복', '하나']) {
+    추가(이름, 컷);
+    추가(이름 + '-r1', 이름 === '하나' ? 컷 - 1 : 컷 + 1);
+  }
+  추가('반복-끝판', 컷);
+  fs.mkdirSync(path.join(root, '하나-r2'));
+  fs.mkdirSync(path.join(root, '하나-r3', '묶음.json'), { recursive: true });
+  fs.writeFileSync(path.join(root, '하나-r4'), '');
+
+  let mode = 'off';
+  const 원본 = bridge.reviewBundles;
+  const scan = t.mock.method(bridge, 'reviewBundles', opts =>
+    원본({ ...opts, ...pin, env: { ...process.env, SYNK_CORTEX_NATIVE: mode } }));
+  const 재기 = () => 시스템건강.재기({ 공용, 저장소: path.join(tmp, 'repo'), 운영: tmp, 보관함: tmp,
+    기준시각, 일수: 1, 윈도예약조회: () => null }).속도;
+  const exists = t.mock.method(fs, 'existsSync');
+  const lstat = t.mock.method(fs, 'lstatSync');
+  const 조회수 = spy => spy.mock.calls.filter(c => path.basename(c.arguments[0]) === '묶음.json').length;
+  const js = 재기();
+  assert.deepEqual(js.검수반복, { 상태: '측정됨', 사슬2회이상: 3,
+    목록: [{ 이름: '반복', 회차: 3 }, { 이름: '😀', 회차: 2 }, { 이름: 'ｱ', 회차: 2 }] });
+  assert.equal(조회수(exists), 0);
+  assert.equal(조회수(lstat), 11);
+  mode = 'require';
+  assert.deepEqual(재기(), js);
+  assert.equal(조회수(lstat), 11);
+  assert.deepEqual(scan.mock.calls.map(c => c.arguments[0]), [{ root, cutoffMs: 컷 }, { root, cutoffMs: 컷 }]);
+  assert.deepEqual(scan.mock.calls.map(c => c.result?.engine), [undefined, 'rust']);
+  fs.symlinkSync(path.join(root, '하나'), path.join(root, '하나-r5'), process.platform === 'win32' ? 'junction' : 'dir');
+  for (mode of ['require', 'auto', 'off']) {
+    assert.deepEqual(재기().검수반복, { 상태: '확인불가', 사슬2회이상: 0, 목록: [] });
+  }
+});
 
 test('다듬기 — 홈 경로, 토큰, 이메일을 가린다', () => {
   const 집 = os.homedir();

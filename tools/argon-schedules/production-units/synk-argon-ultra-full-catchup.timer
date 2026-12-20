@@ -1,0 +1,13 @@
+[Unit]
+Description=SYNK daily research quota recovery checks
+ConditionPathExists=/etc/synk-argon-77yuhbs/production-ready
+
+[Timer]
+OnCalendar=*-*-* 13:05:00 Asia/Seoul
+OnCalendar=*-*-* 18:05:00 Asia/Seoul
+Unit=synk-argon-ultra-full-catchup.service
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

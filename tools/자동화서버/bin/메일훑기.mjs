@@ -192,6 +192,8 @@ export function 답장주소다듬기(raw) {
   return !이름 || 이름.toLowerCase() === 주소.toLowerCase() ? 주소 : `${이름} <${주소}>`;
 }
 
+const 기관도메인 = /(^|\.)(go\.kr|or\.kr|ac\.kr|re\.kr|gov|edu|mil)$|\.(gov|edu|ac)\.[a-z]{2}$/;
+
 /** 보낸곳 종류만 가른다(주소 자체는 남기지 않는다). naver.com · kakao.com · daum.net은 손님이 쓰는 개인 메일이라 플랫폼이 아니다(CC2). */
 export function 보낸곳종류(from) {
   const 주소 = 보낸주소(from);
@@ -200,7 +202,7 @@ export function 보낸곳종류(from) {
   // 로컬 파트 전체가 일치할 때만(+태그 허용) 본다. billing-support@ · marketing-team@ 같은 사람 · 팀 주소는 기관으로 남는다(GPT GA4).
   // no-reply · do-not-reply 계열은 뒤에 -digest 같은 꼬리가 붙어도 자동 발신자다(GPT GA5).
   if (/^(?:(?:no-?reply|do-?not-?reply)(?:[-._+].*)?|(?:notifications?|mailer-daemon|bounces?|newsletter|billing|receipts?|invoices?|marketing|promo|promotions?|digest|automated|auto-?reply)(?:\+.*)?)$/i.test(주소.split('@')[0])) return '플랫폼';
-  if (/(^|\.)(go\.kr|or\.kr|ac\.kr|re\.kr|gov|edu|mil)$|\.(gov|edu|ac)\.[a-z]{2}$/.test(d)) return '기관';
+  if (기관도메인.test(d)) return '기관';
   if (/(^|\.)(google|googlemail|youtube|apple|microsoft|github|gitlab|meta|facebookmail|instagram|tiktok|x|twitter|linkedin|stripe|paypal|paddle|cloudflare|aws|amazon|amazonaws|vercel|openai|anthropic|notion|slack|discord|telegram|navercorp|kakaocorp|toss|tosspayments|gabia|cafe24|figma|adobe)\.[a-z.]{2,8}$/.test(d)) return '플랫폼';
   return '손님';
 }
@@ -267,7 +269,11 @@ export async function 계정읽기(a, cursor, { fetch, nowSec, 마감 = Infinity
     u.searchParams.set('format', 'metadata');
     u.searchParams.append('metadataHeaders', 'From');
     // 답장 대상을 바르게 고르려고 Reply-To도 받는다(GA5). founder는 From만 받는다.
-    if (!건수만) { u.searchParams.append('metadataHeaders', 'Subject'); u.searchParams.append('metadataHeaders', 'Reply-To'); }
+    if (!건수만) {
+      for (const name of ['Subject', 'Reply-To', 'List-Unsubscribe', 'Auto-Submitted', 'Precedence']) {
+        u.searchParams.append('metadataHeaders', name);
+      }
+    }
     u.searchParams.set('fields', 건수만 ? 'id,internalDate,payload/headers' : 'id,internalDate,snippet,payload/headers');
     let m;
     try { m = await JSON받기(fetch, u.href, { headers: h }); } catch (e) {
@@ -280,7 +286,14 @@ export async function 계정읽기(a, cursor, { fetch, nowSec, 마감 = Infinity
     const 제목 = 머리('subject'), 문맥 = `${머리('from')}\n${제목}\n${m.snippet || ''}`.normalize('NFKC');
     // 답장 대상은 자르기 전 원본 머리에서 뽑는다: Reply-To가 먼저, 없으면 From. 표시 이름이 길어 보낸곳(120자)이 주소 중간에서 잘려도 대상은 온전하다(CA1).
     const 답장대상 = 답장주소다듬기(머리('reply-to')) || 답장주소다듬기(머리('from'));
-    return { id, t, 보낸곳: 글(머리('from'), 120), 제목: 글(제목, 200, 문맥), 앞글: 글(m.snippet, 240, 문맥), ...(답장대상 ? { 답장대상 } : {}) };
+    const 우선순위 = 머리('precedence').trim();
+    // 구독해지 주소나 헤더 매개변수는 이 자리에서 버리고 분류 신호만 전달한다.
+    return { id, t, 보낸곳: 글(머리('from'), 120), 제목: 글(제목, 200, 문맥), 앞글: 글(m.snippet, 240, 문맥), ...(답장대상 ? { 답장대상 } : {}),
+      구독해지있음: Boolean(머리('list-unsubscribe').trim()),
+      자동제출: /^(?:auto-generated|auto-replied|auto-notified)(?:[;\s]|$)/i.test(머리('auto-submitted').trim()),
+      대량메일: /^(?:bulk|junk)(?:[;\s]|$)/i.test(우선순위),
+      리스트메일: /^list(?:[;\s]|$)/i.test(우선순위),
+    };
   }, () => 시계() >= 마감);
   for (const x of 읽은) if (x.없음) 본것.set(x.id, nowSec);
   return { 건수만, 새글: 읽은.filter((x) => !x.없음), 본것, after, 다읽음: 읽은.length === 새id.length };
@@ -306,10 +319,10 @@ export function 커서만들기(읽음, 옛, 포함, nowSec) {
 }
 
 // ---------- 트랙 3A: L0 자동 알림 선분류 + L1 민감 가드(2026-12-12, r2에서 더 보수적으로) ----------
-// L0은 두 갈래만 일상으로 둔다. ① notifications@github.com의 평범한(보안 · 권한이 아닌) 알림, ② 보낸곳이나 제목에 뉴스레터 · 다이제스트 ·
-// 주간 소식 · 구독 소식이라고 밝힌 구독 메일. 그마저도 아래 주의 낱말이 하나라도 있거나 플랫폼 · 포털 · 관공서 · 금융 · 결제 도메인이면
-// 검토 필요로 둔다. no-reply 발신만으로는 일상으로 두지 않는다(송금 승인 · 앱 심사 반려 같은 메일이 no-reply로 온다).
+// 일반 GitHub 알림과 자동 발신 구독 소식 외에는 헤더와 발신 단서가 함께 있어야 일상으로 둔다.
+// 사람의 일대일 메일에도 구독해지 링크가 붙을 수 있다.
 const 깃허브알림 = 'notifications@github.com';
+const 청구발신 = /^(?:billing|receipts?|invoices?)(?:\+[^@]*)?@/i;
 const 구독표시 = /newsletter|digest|뉴스레터|주간\s*소식|구독\s*소식/i;
 // 일상으로 두지 않는 도메인: 앱 마켓 · 포털 · 메신저 · 관공서 · 금융 · 결제(그 하위 도메인 포함).
 const 일상제외도메인 = /(?:^|\.)(?:apple\.com|google\.com|play\.google\.com|naver\.com|kakao\.com|kakaocorp\.com)$|\.go\.kr$|(?:^|\.)gov(?:\.[a-z]{2})?$|\.gov\.[a-z]{2}$|(?:^|[.-])(?:bank|banking|card|pay|payment|payments|securities|stripe|paypal|toss|tosspayments|kakaopay|naverpay|payco|wise|payoneer|kbstar|shinhan|wooribank|hanabank|ibk|nonghyup|kakaobank|samsungcard|hyundaicard|lottecard|bccard|kbcard|citibank|hsbc|chase|amex|americanexpress)(?:[.-]|$)/i;
@@ -329,8 +342,15 @@ function 주의메일인가(m, 주소) {
   return 일상제외도메인.test(도메인) || 메일주의낱말.test(본글) || 깃허브보안낱말.test(본글);
 }
 
+function 구독표시있음(m) {
+  return 구독표시.test(`${m.보낸곳 || ''}\n${m.제목 || ''}`.normalize('NFKC'));
+}
+
 function 일상가능(m, 주소 = 보낸주소(String(m?.보낸곳 || ''))) {
-  return !!주소 && !주의메일인가(m, 주소);
+  // 건수 집계에서 플랫폼으로 세는 청구 발신자도 요약 검토에 남긴다.
+  if (!주소 || 청구발신.test(주소) || 주의메일인가(m, 주소)) return false;
+  // 사람의 협업 메일에도 리스트가 구독해지 머리를 붙인다. 플랫폼 주소만으로도 건너뛰지 않는다.
+  return m.리스트메일 !== true || 자동발신.test(주소) || m.자동제출 === true || 구독표시있음(m);
 }
 
 /** 메일 목록 → { routine: [일상 자동 알림], needsReview: [검토 필요] }(순서는 그대로). */
@@ -341,9 +361,20 @@ export function L0메일선분류(목록) {
     const 주소 = 보낸주소(보낸곳);
     const 제목 = String(m?.제목 || '').normalize('NFKC');
     let 일상 = false;
-    if (일상가능(m, 주소)) {
+    // founder 집계에서는 기관 자동 발신자도 플랫폼이다. 일반 메일은 도메인으로 먼저 보호한다.
+    if (일상가능(m, 주소) && !기관도메인.test(주소.split('@')[1])) {
       if (주소 === 깃허브알림) 일상 = true;
-      else 일상 = 자동발신.test(주소) && !회신전달제목.test(제목) && 구독표시.test(`${보낸곳}\n${제목}`.normalize('NFKC'));
+      else if (!회신전달제목.test(제목)) {
+        const 자동 = 자동발신.test(주소);
+        const 구독 = 구독표시있음(m);
+        const 종류 = 보낸곳종류(보낸곳);
+        const 플랫폼 = 종류 === '플랫폼';
+        일상 = m.리스트메일 === true || (자동 && 구독) || (종류 !== '기관' && (
+          (m.구독해지있음 === true && (자동 || m.대량메일 === true || m.자동제출 === true || 플랫폼 || 구독)) ||
+          (m.대량메일 === true && (자동 || m.자동제출 === true || 플랫폼)) ||
+          (m.자동제출 === true && 자동)
+        ));
+      }
     }
     (일상 ? routine : needsReview).push(m);
   }
@@ -351,7 +382,7 @@ export function L0메일선분류(목록) {
 }
 
 // 분류 자체는 순수 함수로 둔다. 운영 루프에서 L1이 일상으로 내리기 전의 L0 결과만 기록한다.
-function L0메일포집(목록, 일상) {
+export function L0메일포집(목록, 일상) {
   for (const [index, m] of 목록.entries()) {
     try {
       require('../../lib/고유학습포집.js').capturePrivateDecision(() => {
@@ -361,7 +392,8 @@ function L0메일포집(목록, 일상) {
         return {
           source: 'mail_l0_triage', businessUnit: 'CORE_OPS', taskSignature: 'motif.mail_triage.verdict',
           executionLayer: 'L0_CODE', provider: 'internal-mail-l0',
-          stateSnapshot: { category: urgent ? 'policy' : 'info', urgent, structured },
+          stateSnapshot: { category: urgent ? 'policy' : 'info', urgent, structured,
+            hasUnsubscribe: m.구독해지있음 === true, autoSubmitted: m.자동제출 === true, isBulk: m.대량메일 === true },
           candidateActions: ['skip', 'review'], chosenAction: { verdict: 일상.has(m) ? 'skip' : 'review' },
           seed: 'mail_l0:' + (m.id || crypto.createHash('sha256').update(String(m.t || 0) + ':' + index).digest('hex')),
         };

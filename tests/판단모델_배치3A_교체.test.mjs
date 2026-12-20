@@ -595,7 +595,8 @@ test('메일은 순수 분류가 끝난 운영 경로에서만 L0 결과를 남�
     const row = rows.find(r => r.stateSnapshot.urgent === urgent && r.stateSnapshot.structured === structured);
     assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.provider],
       ['mail_l0_triage', 'CORE_OPS', 'motif.mail_triage.verdict', 'internal-mail-l0']);
-    assert.deepEqual(row.stateSnapshot, { category: urgent ? 'policy' : 'info', urgent, structured });
+    assert.deepEqual(row.stateSnapshot, { category: urgent ? 'policy' : 'info', urgent, structured,
+      hasUnsubscribe: false, autoSubmitted: false, isBulk: false });
     assert.deepEqual(row.candidateActions, ['skip', 'review']);
     assert.deepEqual(row.chosenAction, { verdict });
   }

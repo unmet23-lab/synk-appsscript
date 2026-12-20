@@ -1,4 +1,4 @@
-# 허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로) — 모드 올리기. KST 08:30 · 09:00. 목록.json에서 만든 단위다(tools/서버자동화/단위만들기.mjs).
+# 허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로) — 모드 올리기. KST 08:30 · 09:00 · 15:05 · 20:05. 목록.json에서 만든 단위다(tools/서버자동화/단위만들기.mjs).
 # /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다.
 [Unit]
 Description=SYNK ops opensource-upload
