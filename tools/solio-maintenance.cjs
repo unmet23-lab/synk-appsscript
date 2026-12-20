@@ -43,16 +43,55 @@ function phases(rows) {
   return result;
 }
 
+// Two volume-wide observations outside the timed calls. They show concurrent
+// activity, not which process caused an individual delay.
+function diskSnapshot() {
+  if (process.platform !== 'win32') return [];
+  const exe = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const query = 'Get-CimInstance Win32_PerfRawData_PerfDisk_LogicalDisk -ErrorAction Stop | ' +
+    'Select-Object Name,Frequency_PerfTime,AvgDisksecPerRead,AvgDisksecPerRead_Base,' +
+    'AvgDisksecPerWrite,AvgDisksecPerWrite_Base | ConvertTo-Json -Compress';
+  const raw = execFileSync(exe, ['-NoProfile', '-NonInteractive', '-Command', query],
+    { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const drives = [root, require('node:os').tmpdir()].map(p => path.parse(p).root.slice(0, 2).toUpperCase());
+  return [].concat(JSON.parse(raw)).filter(d => /^[A-Z]:$/.test(d?.Name) && drives.includes(d.Name));
+}
+
+function observe(read) {
+  try { return read(); } catch { return []; }
+}
+
+function pressure(rows, before, after) {
+  const disks = [];
+  for (const end of after) {
+    const start = before.find(d => d.Name === end.Name);
+    const hz = end.Frequency_PerfTime;
+    if (!Number.isSafeInteger(hz) || hz <= 0 || hz !== start?.Frequency_PerfTime) continue;
+    for (const op of ['Read', 'Write']) {
+      const ticks = 'AvgDisksecPer' + op, base = ticks + '_Base';
+      if (![start[ticks], end[ticks], start[base], end[base]].every(n => Number.isSafeInteger(n) && n >= 0)) continue;
+      const elapsed = end[ticks] - start[ticks], operations = end[base] - start[base];
+      if (elapsed < 0 || operations <= 0) continue;
+      disks.push({ drive: end.Name, op, operations, meanMs: elapsed * 1000 / hz / operations });
+    }
+  }
+  const valid = rows.filter(r => Number.isFinite(r.cpuPercent) && r.cpuPercent >= 0 && r.cpuPercent <= 100);
+  return { cpuSamples: valid.length, busySamples: valid.filter(r => r.cpuPercent >= 90).length,
+    diskMeanAtLeast20ms: disks.length ? disks.some(d => d.meanMs >= 20) : null, disks };
+}
+
 function assess(data, baseline) {
   const rows = data.rows;
-  if (data.failed || rows.length !== count || rows.some(r => !(r.files > 0) ||
+  if (data.failed || rows.length !== (data.supplement ? count + minimum : count) || rows.some(r => !(r.files > 0) ||
       r.files !== rows[0].files || !r.scanPid || !r.writePid || r.priority !== rows[0].priority)) {
     throw Error('incomplete measurement or changed conditions');
   }
   const totals = summarize(rows);
   const groups = {}, regressions = [];
   for (const name of ['busy', 'normal']) {
-    const group = rows.filter(r => Number.isFinite(r.cpuPercent) && r.cpuPercent >= 0 &&
+    // Supplemental normal observations count for strict totals only.
+    const source = name === 'normal' ? rows.slice(0, count) : rows;
+    const group = source.filter(r => Number.isFinite(r.cpuPercent) && r.cpuPercent >= 0 &&
       r.cpuPercent <= 100 && (r.cpuPercent >= 90) === (name === 'busy'));
     if (group.length < minimum) {
       groups[name] = { samples: group.length, state: 'insufficient' };
@@ -61,7 +100,8 @@ function assess(data, baseline) {
     const stats = summarize(group);
     const prev = baseline[name];
     const comparable = prev && prev.priority === group[0].priority && prev.node === data.node;
-    groups[name] = { state: stats.ok ? 'pass' : 'miss', samples: group.length, ...stats,
+    const changes = comparable ? ['inputs', 'binary', 'index'].filter(k => prev[k] !== data[k]) : [];
+    groups[name] = { binary: data.binary, index: data.index, changes, state: stats.ok ? 'pass' : 'miss', samples: group.length, ...stats,
       phases: phases(group), inputs: data.inputs, node: data.node, priority: group[0].priority, startedAt: data.startedAt,
       previous: comparable ? prev.startedAt : null };
     if (comparable) {
@@ -69,7 +109,7 @@ function assess(data, baseline) {
         for (const metric of ['median', 'p95']) {
           const before = prev[key][metric], after = stats[key][metric];
           if (after >= before * 1.20) regressions.push({ name, key, metric, before, after,
-            inputsChanged: prev.inputs !== data.inputs });
+            inputsChanged: changes.length > 0, changes });
         }
       }
     }
@@ -99,28 +139,55 @@ function inputHash() {
   return sha256Hex(exportRows(root, pair(root).bin));
 }
 
-function watch(record, saveProgress, io, take = measure, revision = head, hash = inputHash) {
+function watch(record, saveProgress, io, take = measure, revision = head, hash = inputHash,
+    readDisk = take === measure ? diskSnapshot : () => [], clock = () => performance.now()) {
+  const started = clock();
   record.revision = revision();
   record.inputs = hash();
   record.requested = count;
   record.rows = [];
   const baseline = io.read('baseline') || {};
-  const data = take(count, row => {
-    record.rows.push(row);
-    saveProgress();
-  });
+  const before = observe(readDisk);
+  const checkpoint = row => { record.rows.push(row); saveProgress(); };
+  function verify() {
+    const endInputs = hash(), endRevision = revision();
+    if (endInputs !== record.inputs || endRevision !== record.revision) {
+      record.drift = { endInputs, endRevision };
+      throw Error('checkout changed during measurement');
+    }
+  }
+  const data = take(count, checkpoint);
   Object.assign(record, data);
-  // The raw diagnostic summarizes even one busy sample. Only classify a full group here.
   delete record.cpuAtLeast90;
   delete record.ok;
   if (data.failed) throw Error(data.failed.message);
-  const endInputs = hash(), endRevision = revision();
-  if (endInputs !== record.inputs || endRevision !== record.revision) {
-    record.drift = { endInputs, endRevision };
-    throw Error('checkout changed during measurement');
+  const { busySamples } = pressure(data.rows, [], []);
+  // Never replay a failed operation or overwrite the first 30 observations.
+  // One extra batch of fresh fixtures, only early in the initial watch.
+  if (busySamples < minimum && !record.retryOf &&
+      record.binary && record.index && clock() - started + (record.waitedMs || 0) < 120_000) {
+    verify();
+    record.primary = assess(record, baseline);
+    delete record.scan;
+    delete record.single;
+    record.requested = count + minimum;
+    record.rows = data.rows.slice();
+    saveProgress();
+    const extra = take(minimum, checkpoint);
+    record.rows = data.rows.concat(extra.rows);
+    record.supplement = { startedAt: extra.startedAt, completed: extra.rows.length,
+      binary: extra.binary, index: extra.index, node: extra.node };
+    if (extra.failed) {
+      record.failed = { ...extra.failed, batch: 'supplement' };
+      record.notStarted = extra.notStarted;
+      throw Error(extra.failed.message);
+    }
+    if (['binary', 'index', 'node'].some(k => extra[k] !== record[k])) throw Error('measurement inputs changed');
   }
+  record.pressure = pressure(record.rows, before, observe(readDisk));
+  verify();
   const result = assess(record, baseline);
-  Object.assign(record, result);
+  Object.assign(record, result, { scan: result.totals.scan, single: result.totals.single });
   for (const [key, group] of Object.entries(result.groups)) {
     if (group.state !== 'insufficient') baseline[key] = group;
   }
@@ -191,7 +258,7 @@ function retryDelays(record) {
       record.requested === count && record.revision && record.inputs &&
       record.drift.endRevision && record.drift.endInputs &&
       (record.drift.endRevision !== record.revision || record.drift.endInputs !== record.inputs)) return [1];
-  if (record.job === 'watch' && record.failed?.step === 'solio-isolation' &&
+  if (record.job === 'watch' && !record.primary && record.failed?.step === 'solio-isolation' &&
       record.failed['solio-isolation']?.status === 2 && record.revision && record.inputs) return [2, 5];
   return [];
 }
@@ -290,5 +357,5 @@ if (require.main === module) main(process.argv.slice(2)).catch(error => {
   console.error(error.message);
   process.exitCode = 2;
 });
-module.exports = { assess, storage, watch, acquire, run, scheduled, retryDelays };
+module.exports = { pressure, assess, storage, watch, acquire, run, scheduled, retryDelays };
 

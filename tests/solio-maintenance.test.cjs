@@ -678,3 +678,110 @@ test('단계 통계는 빠진 값을 보간하거나 단건 기준을 대체하�
   assert.equal(phases.scanChildExtraMs, undefined);
   assert.equal(phases.scanReadyMs.max, 30);
 });
+
+test('실행 파일, 참조 색인과 원문 변경을 따로 기록하고 느려진 수치를 보존한다', () => {
+  const data = { ...samples(15), binary: 'one', index: 'two' };
+  const prev = assess(data, {}).groups;
+  for (const key of ['inputs', 'binary', 'index']) {
+    const changed = { ...data, [key]: 'new' };
+    assert.deepEqual(assess(changed, prev).groups.busy.changes, [key]);
+    const result = assess({ ...changed, rows: samples(15, 310).rows }, prev);
+    assert.equal(result.state, 'changed-inputs');
+    assert.deepEqual(result.regressions[0].changes, [key]);
+    assert.equal(result.totals.scan.under, 0);
+  }
+  assert.deepEqual(assess(data, assess(samples(15), {}).groups).groups.busy.changes, ['binary', 'index']);
+});
+
+function supplemented(t, { busy = 9, extraBusy = 1, problem, record = {}, ms = 0 } = {}) {
+  const io = storage(temp(t)), calls = [];
+  const prior = { normal: { marker: 'old' } };
+  io.save('baseline', prior);
+  function take(n, save) {
+    calls.push(n);
+    const extra = calls.length > 1;
+    const data = { ...samples(extra ? extraBusy : busy), binary: 'one', index: 'two' };
+    data.rows.length = n;
+    data.scan = { samples: n };
+    data.single = { samples: n };
+    if (!extra && problem === 'miss') data.rows[0].scanMs = 300;
+    if (extra && problem === 'later') data.rows.at(-1).singleMs = 5;
+    if (extra && problem === 'index') data.index = 'changed';
+    if (extra && problem === 'files') data.rows[0].files++;
+    if (extra && problem === 'wal') {
+      data.rows.length = 2;
+      data.failed = { message: 'failed WAL', step: 'wal-commit' };
+      data.notStarted = 7;
+    }
+    data.rows.forEach(save);
+    return data;
+  }
+  const rev = () => calls.length === 2 && problem === 'checkout' ? 'changed' : 'stable';
+  const runIt = () => watch(record, () => io.save('checkpoint', record), io, take, rev,
+    () => 'a', () => { throw Error('disk counters unavailable'); }, () => calls.length ? ms : 0);
+  if (['index', 'files', 'wal', 'checkout'].includes(problem)) {
+    assert.throws(runIt, /changed|failed WAL/);
+    assert.deepEqual(io.read('baseline'), prior);
+    const saved = io.read('checkpoint');
+    assert.equal(saved.rows.length, record.rows.length);
+    for (const row of [saved, record]) {
+      assert.equal(row.scan, undefined);
+      assert.equal(row.single, undefined);
+    }
+    assert.deepEqual(require('../tools/solio-maintenance.cjs').retryDelays({ ...record, job: 'watch',
+      completed: record.rows.length, state: 'error' }), []);
+  } else runIt();
+  return { calls, record };
+}
+
+test('첫 30건의 파일 수와 판이 함께 바뀌면 먼저 변경된 판을 기록한다', t => {
+  const io = storage(temp(t)), record = {};
+  const data = samples(15);
+  data.rows[1].files++;
+  let n = 0;
+  assert.throws(() => watch(record, () => {}, io, () => data,
+    () => ++n === 1 ? 'old' : 'new', () => 'a'), /checkout changed/);
+  assert.equal(record.drift.endRevision, 'new');
+  assert.equal(io.read('baseline'), null);
+});
+
+test('고부하가 부족하면 새 임시 자료 10건만 추가하고 최초와 추가의 모든 시간 초과를 센다', t => {
+  for (const problem of [undefined, 'miss', 'later']) {
+    const { calls, record } = supplemented(t, { problem });
+    assert.deepEqual(calls, [30, 10]);
+    assert.equal(record.primary.groups.busy.samples, 9);
+    assert.equal(record.groups.busy.samples, 10);
+    assert.equal(record.groups.normal.samples, 21);
+    assert.equal(record.scan.samples, 40);
+    assert.equal(record.state, problem ? 'miss' : 'pass');
+    assert.equal(record.pressure.diskMeanAtLeast20ms, null);
+  }
+  assert.equal(supplemented(t, { extraBusy: 0 }).record.state, 'insufficient');
+  for (const options of [{ busy: 10 }, { record: { retryOf: 'old' } }, { ms: 120000 }]) {
+    assert.deepEqual(supplemented(t, options).calls, [30]);
+  }
+});
+
+test('추가 측정 중 오류가 나면 원래 30건과 추가 관측을 보존하고 비교 기준은 유지한다', t => {
+  for (const problem of ['index', 'files', 'wal', 'checkout']) {
+    const { calls, record } = supplemented(t, { problem });
+    assert.deepEqual(calls, [30, 10]);
+    assert.equal(record.rows.length, problem === 'wal' ? 32 : 40);
+    assert.equal(record.primary.totals.scan.samples, 30);
+  }
+});
+
+test('CPU 표본 수와 드라이브의 읽기 쓰기 평균을 구분하고 누락되거나 역행한 값은 제외한다', () => {
+  const { pressure } = require('../tools/solio-maintenance.cjs');
+  const start = { Name: 'C:', Frequency_PerfTime: 1000, AvgDisksecPerRead: 10,
+    AvgDisksecPerRead_Base: 2, AvgDisksecPerWrite: 60, AvgDisksecPerWrite_Base: 3 };
+  const end = { ...start, AvgDisksecPerRead: 50, AvgDisksecPerRead_Base: 4,
+    AvgDisksecPerWrite: 61, AvgDisksecPerWrite_Base: 5 };
+  const r = pressure(samples(9).rows, [start], [end]);
+  assert.equal(r.busySamples, 9);
+  assert.deepEqual(r.disks.map(d => d.meanMs), [20, 0.5]);
+  assert.equal(r.diskMeanAtLeast20ms, true);
+  for (const d of [start, { ...end, Frequency_PerfTime: 1 }, { ...end, AvgDisksecPerRead: 0, AvgDisksecPerWrite: null }]) {
+    assert.equal(pressure([], [start], [d]).diskMeanAtLeast20ms, null);
+  }
+});
