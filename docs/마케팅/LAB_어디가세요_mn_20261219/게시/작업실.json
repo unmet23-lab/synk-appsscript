@@ -1,0 +1,29 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-20T09:56:00.372Z",
+  "자산": {
+    "docs/마케팅/LAB_어디가세요_mn_20261219/게시/01-ig-fb-mn/video.mp4": "23e9a844-7811-4c3b-9132-a61c8e9a5166"
+  },
+  "판": [
+    {
+      "계정": "lab-instagram",
+      "채널": "cb94bc7e-54e1-465f-8cc5-d64f41bb4c9a",
+      "작업": "32b4ace1b3debe3e5a1ea30e5d116420840ad054e3ebbbaeced0c31e55c94cd1",
+      "시각": "2026-12-21T21:00:00+09:00",
+      "영상": "docs/마케팅/LAB_어디가세요_mn_20261219/게시/01-ig-fb-mn/video.mp4",
+      "지문": "5e00fcbe84beab6efed639bff85d1866933304ea052fab1d3ba5defe8b5d35af"
+    },
+    {
+      "계정": "lab-youtube",
+      "채널": "26ee82b6-9206-4ebe-959c-d9183755a3ad",
+      "작업": "e5ef1ac12007117291cfe91e2f7cf477ff72d3add34f994b4d359096b8819ab2",
+      "시각": "2026-12-21T21:00:00+09:00",
+      "영상": "docs/마케팅/LAB_어디가세요_mn_20261219/게시/01-ig-fb-mn/video.mp4",
+      "지문": "5e00fcbe84beab6efed639bff85d1866933304ea052fab1d3ba5defe8b5d35af"
+    }
+  ],
+  "postId": "b0c51b79-fab9-41f2-902d-8a135a449a80",
+  "자동게시": true,
+  "끝": "2026-12-20T09:56:06.089Z"
+}
