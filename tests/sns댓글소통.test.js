@@ -1608,6 +1608,54 @@ const 몽골채널 = { id: 'ch-mn', name: 'SYNK LAB Mongolia | Хөгжилтэ�
 const 일본채널 = { id: 'ch-jp', name: 'SYNK LAB Japan', platform: 'instagram', handle: '@synk.jp', url: 'https://www.instagram.com/synk.jp/' };
 const 몽골댓글행 = (i, text, o = {}) => 댓글행(i, { channelId: 'ch-mn', sourceAccountId: 'ig-mn', author: `mn_user_${i}`, text, ...o });
 
+test('새 이름 댓글을 모의 서버에서 처리하면 페이스북에는 체험 주소, 인스타그램에는 프로필 안내가 한 번 나간다', async t => {
+  for (const channel of [몽골채널, { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' }]) {
+    const fb = channel.platform === 'facebook';
+    const row = 몽골댓글행(1, 'Анужин', {
+      source: 'api:' + channel.platform, sourceAccountId: fb ? 'lab-facebook' : 'lab-instagram',
+      remoteCreatedAt: 시간전(1), url: channel.url,
+    });
+    const 서버 = 목서버({ rows: [row], channels: [channel] });
+    const opts = { stateDir: 임시(t), claude: 모의클로드(() => { throw Error('이름 자동 답글은 모델을 부르지 않는다'); }) };
+    const { report } = await 돌리기(서버, 'run', opts);
+    assert.equal(report.counts.name_auto_replied, 1, JSON.stringify(report.counts));
+    await 돌리기(서버, 'run', opts);
+    assert.equal(opts.claude.calls.length, 0);
+    assert.equal(서버.보낸수(), 1);
+    const text = [...서버.attempts.values()][0].text;
+    assert.match(text, /Анужин → 아누진/);
+    assert.deepEqual(검증.findUrls(text), fb ? ['https://synk.im/korean/name/'] : []);
+    assert.equal(text.includes('Профайл дахь линкээс Хангыль нэрийн карт'), !fb);
+  }
+});
+
+test('몽골 이름 카드 안내는 해당하는 두 계정의 새 이름 답글에만 붙고 원래의 검사를 지킨다', () => {
+  const fb = { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' };
+  const reply = (channel, more = {}) => 실행.이름답글시도({
+    persona: P('lab-mn'), channel, row: 몽골댓글행(1, 'Анужин', { platform: channel.platform }),
+    이름게시물: true, recentReplies: [], dmKeywords: [], config: { ...doc.defaults, autoAllowedLanguages: ['mn'] },
+    keyHash: 실행.keyHashOf('card-example'), ...more,
+  });
+  const url = 'https://synk.im/korean/name/';
+  const basic = reply({ ...fb, handle: '@unrelated' });
+  assert.ok(basic?.replyText.includes('Анужин → 아누진'));
+  assert.doesNotMatch(basic.replyText, /https?:|карт/);
+  const facebook = reply(fb);
+  assert.deepEqual(검증.findUrls(facebook.replyText), [url]);
+  assert.ok(facebook.replyText.endsWith(url));
+  assert.equal(reply({ ...fb, url: '', handle: '@synkworld' }).replyText, facebook.replyText);
+  assert.equal(reply({ ...fb, url: 'https://www.facebook.com/synkworld.bad' }).replyText, basic.replyText);
+  assert.equal(reply({ ...fb, id: 'wrong' }).replyText, basic.replyText);
+  const instagram = reply(몽골채널);
+  assert.match(instagram.replyText, /Профайл дахь линкээс Хангыль нэрийн карт/);
+  assert.deepEqual(검증.findUrls(instagram.replyText), []);
+  assert.doesNotMatch(reply({ ...몽골채널, platform: 'tiktok' }).replyText, /карт|https?:/);
+  assert.equal(reply(fb, { config: { ...doc.defaults, autoAllowedLanguages: ['mn'], maxReplyChars: [...basic.replyText].length + 2 } }).replyText, basic.replyText);
+  assert.notEqual(reply(fb, { recentReplies: [facebook.replyText] })?.replyText, facebook.replyText);
+  assert.doesNotMatch(reply(fb, { dmKeywords: ['карт'] })?.replyText || '', /https?:/);
+  assert.equal(reply(fb, { row: 몽골댓글행(2, '👍', { platform: 'facebook' }) }), null);
+});
+
 test('몽골 이름 자동 답글: lab-mn 이름 요청은 Claude 0회로 즉시 답글 · 문구 순환 · 익명 5키 requests.json만 내보낸다', async (t) => {
   const d = 임시(t);
   const expDir = path.join(임시(t), 'name-queue');

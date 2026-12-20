@@ -383,6 +383,37 @@ const 금지모집글인가 = (row, cache = null) => {
 };
 const 대댓글반응어 = new Set(['баярлалаа', 'баярлаа', 'баярласан', 'гоё', 'сайхан', 'сайн', 'тийм', 'үгүй', 'за', 'мөн',
   'thanks', 'thank', 'merci', '감사', '감사합니다', '고마워', '고마워요', 'hello', 'hi', 'ok', 'okay', 'yes', 'no', 'wow', 'nice']);
+// 체험과 사전예약 입구의 실제 공개를 확인한 다음에만 이 변경을 운영에 넣는다.
+// 답글 자체의 기존 판정을 유지하고 승인된 두 채널의 새 이름 답글에만 한 줄을 붙인다.
+function 이름카드안내(기존, { persona, channel, row, config, recentReplies, dmKeywords }) {
+  if (기존?.source !== 'mongolian_name_auto' || 기존.action !== 'reply' || persona?.id !== 'lab-mn' ||
+      !channel || !row || row.channelId !== channel.id || row.platform !== channel.platform) return 기존;
+  const 명시핸들 = String(channel.handle || channel.externalHandle || '').trim().toLowerCase().replace(/^@/, '');
+  const 계정주소 = String(channel.url || '').trim().toLowerCase();
+  const 핸들 = 명시핸들 || (row.platform === 'facebook' && /^https:\/\/(?:www\.)?facebook\.com\/synkworld\/?$/.test(계정주소) ? 'synkworld' :
+    row.platform === 'instagram' && /^https:\/\/(?:www\.)?instagram\.com\/synk\.mn\/?$/.test(계정주소) ? 'synk.mn' : '');
+  const 페북 = row.platform === 'facebook' && 핸들 === 'synkworld';
+  const 인스타 = row.platform === 'instagram' && 핸들 === 'synk.mn';
+  if (!페북 && !인스타) return 기존;
+  const 주소 = 'https://synk.im/korean/name/';
+  const 안내 = 페북
+    ? 'Дагаж бичээд карт болгон хадгалаарай. ' + 주소
+    : 'Профайл дахь линкээс Хангыль нэрийн карт хэсгийг олж, дагаж бичээд карт болгон хадгалаарай.';
+  const replyText = 기존.replyText + '\n' + 안내;
+  // 원래 검사를 통과한 본문에 사용자 정보가 없는 고정 주소 하나만 추가한다.
+  // 공통 허용 목록과 일반 생성 답글, 다른 채널의 검사에는 영향을 주지 않는다.
+  if (검증.findUrls(기존.replyText).length) return 기존;
+  const q = 검증.checkReplyQuality(replyText, {
+    persona: 페북 ? { ...persona, allowedLinks: [주소] } : persona,
+    comment: row, replyLanguage: 'mn', config, recentReplies, dmKeywords,
+  });
+  if (!q.ok) return 기존;
+  const 후보 = { ...기존, replyText };
+  if (인스타 && row.parentExternalId &&
+      대댓글답장검사(후보, row, { persona, config, recentReplies, dmKeywords }).action !== 'reply') return 기존;
+  return 후보;
+}
+
 function 이름답글시도(opts = {}) {
   if (opts.row?.parentExternalId) {
     const text = (opts.strippedText ?? opts.row.text ?? '').trim();
@@ -397,7 +428,7 @@ function 이름답글시도(opts = {}) {
   if (한국이름게시물인가(row, opts.rows, opts.한국이름캐시)) return null;
   // GE3: 문서 허용 언어(doc.autoAllowedLanguages → config.autoAllowedLanguages) 밖이면 무LLM 이름 답글을 쓰지 않는다
   if (!이름답글.자동허용언어인가(config, 언어)) return null;
-  if (언어 === 'mn') return 몽골이름답글시도본(opts);
+  if (언어 === 'mn') return 이름카드안내(몽골이름답글시도본(opts), opts);
   const res = 다국어이름.변환하기(row?.text, { 언어, 이름게시물: 이름게시물 === true });
   if (!res || res.허용 !== true) return null;
   // GE15 · GD9: 읽기가 둘 이상인 한자 이름(陽菜 → 히나 / 하루나)은 후보 장부에 쌓지 않는다 — 문구를 고르기 전에 정해
@@ -1422,7 +1453,7 @@ async function run(opts, deps = {}) {
         작성자한도 = Boolean(authorKey) && (state.authors[authorKey] || []).length >= cfg.perAuthorPer24h;
       }
       // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
-      const 이름결정 = 이름답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
+      const 이름결정 = 이름답글시도({ persona, channel, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
       // lab-mn 생일 · 날짜만 적은 댓글도 Claude 없이 결정적으로 답한다(12-11). 이름 후보 큐에는 넣지 않는다.
       // 게시물 판별은 행 전체를 훑으므로 lab-mn이고 이름 답글이 없을 때만 부른다(GA6)
       const 날짜결정 = !이름결정 && persona?.id === 'lab-mn' && 이름답글.자동허용언어인가(cfg, 'mn')
