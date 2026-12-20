@@ -20,6 +20,11 @@
 //  · 2화와 같은 일을 s1/소리/ep03-*와 s1/사진/ep03-*로 한다. 무엇을 내는지는 content-ep03.mjs가 정한다.
 //  · 3화가 다시 쓰는 2화의 되묻기(서하, 하린)와 1화의 코치 소리는 저마다 제 명령이 만든 사본을 함께 쓴다. 그래서 여기서 내지 않는다.
 //  · 새 소리나 사진이 들어오면 이 명령, build-drama-world.mjs --ep03 차례로 다시 돌린다.
+//
+// 4화와 5화(2026-12-19, 장 docs/오리진/판/261219-LIFE-seoul-drama-ep4-5-play.md): node tools/build-drama-pilot-assets.mjs --ep04 | --ep05 [--확인]
+//  · 3화와 같은 일을 s1/소리/ep04-*, ep05-*와 s1/사진/ep04-*, ep05-*로 한다. 무엇을 내는지는 content-ep04.mjs, content-ep05.mjs가 정한다.
+//  · 앞 화 녹음을 다시 쓰는 되묻기(4화의 선배, 하린, 회장 둘)는 그 화의 명령이 만든 사본을 함께 쓴다. 그래서 여기서 내지 않는다.
+//  · 새 소리나 사진이 들어오면 이 명령, build-drama-world.mjs --ep04(또는 --ep05) 차례로 다시 돌린다.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,6 +58,9 @@ const MANIFEST_FILE = path.join(OUT, 'manifest.json');
 export const isEp02Media = (name) => /^(?:ep02-|professor-ask-)/.test(name);
 /** 3화 명령이 맡는 재생 사본인가. */
 export const isEp03Media = (name) => /^ep03-/.test(name);
+/** 4화와 5화 명령이 맡는 재생 사본인가. 5화는 방 말풍선 옆 멤버 얼굴(PULSE 번호 이름, 계약 2절 10번의 media/<PULSE>.webp)도 맡는다. */
+export const isEp04Media = (name) => /^ep04-/.test(name);
+export const isEp05Media = (name) => /^ep05-/.test(name) || /^[FM]\d{2}\.webp$/.test(name);
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -181,11 +189,14 @@ function record(files, mine) {
 const STORY_ASSETS = {
  '--ep02': { n: 2, mine: isEp02Media, load: () => import('../experiences/drama/pilot/_src/content-ep02.mjs') },
  '--ep03': { n: 3, mine: isEp03Media, load: () => import('../experiences/drama/pilot/_src/content-ep03.mjs') },
+ '--ep04': { n: 4, mine: isEp04Media, load: () => import('../experiences/drama/pilot/_src/content-ep04.mjs') },
+ '--ep05': { n: 5, mine: isEp05Media, load: () => import('../experiences/drama/pilot/_src/content-ep05.mjs') },
 };
-/** 2화와 3화: 저장소에 든 소리와 사진에서 그 화의 재생 사본만 낸다. */
+/** 2화부터 5화: 저장소에 든 소리와 사진에서 그 화의 재생 사본만 낸다. */
 async function mainStory(flag) {
  const { n: number, mine, load } = STORY_ASSETS[flag];
- const { storySounds, STILLS, BACKDROP, stillFile, stillSource } = await load();
+ const content = await load();
+ const { storySounds, STILLS, BACKDROP, stillFile, stillSource } = content;
  const { checkStorySounds } = await import('./build-drama-world.mjs');
  fs.mkdirSync(OUT, { recursive: true });
  const files = [], waiting = [];
@@ -194,7 +205,7 @@ async function mainStory(flag) {
   if (!fs.existsSync(src)) { waiting.push(source); if (!CHECK_ONLY) fs.rmSync(dst, { force: true }); return; }
   const sourceSha256 = sha(src); // 베끼기 전에 잰다. 베끼는 사이에 원천이 바뀌어도 나중에 --확인이 알아본다
   if (!CHECK_ONLY) make(src, dst);
-  files.push({ file, kind, source: `s1/${path.basename(dir)}/${source}`, sourceSha256 });
+  files.push({ file, kind, source: path.relative(path.join(ROOT, 'experiences/drama'), src).replace(/\\/g, '/'), sourceSha256 });
  };
  // 코치의 말은 1화 명령이 만든 사본을 함께 쓴다. 태오의 되묻기는 2화 녹음(ep02-senior-05부터 07)이라 2화 명령이 낸다.
  const sounds = new Map([...storySounds()].filter(([file]) => mine(file)));
@@ -207,6 +218,11 @@ async function mainStory(flag) {
  };
  for (const n of STILLS) take(stillFile(n), 'image', PHOTO, stillSource(n), still);
  take(BACKDROP.file, 'image', PHOTO, stillSource(BACKDROP.from), (src, dst) => ff(['-i', src, '-vf', 'scale=144:256:force_original_aspect_ratio=increase,crop=144:256,gblur=sigma=6,scale=288:512', '-c:v', 'libwebp', '-quality', '60', ...CLEAN, dst]));
+ // 화면 조각의 그림을 그대로 쓰는 자리(5화 방 말풍선 옆 멤버 얼굴). 원천의 FACES는 [[재생 사본 이름, s1/화면조각/얼굴의 원천 이름]…]이다. 크기는 그대로 두고 메타만 뺀다.
+ for (const [file, source] of content.FACES ?? []) {
+  if (!mine(file)) throw new Error(`${number}화 명령이 맡지 않는 이름의 얼굴 사본이다: ${file}`);
+  take(file, 'image', path.join(ROOT, 'experiences/drama/s1/화면조각/얼굴'), source, (src, dst) => ff(['-i', src, '-c:v', 'libwebp', '-quality', '82', ...CLEAN, dst]));
+ }
  const changed = CHECK_ONLY ? changedSources(files, readRows()).map((file) => `${file}: 사본을 만든 뒤 원천이 바뀌었다. --확인 없이 다시 만든다`) : [];
  const problems = [...changed, ...inspect(files), ...record(files, mine)];
  console.log(`${number}화 파일 ${files.length}개 · ${(files.reduce((s, f) => s + (f.bytes || 0), 0) / 1024 / 1024).toFixed(2)}MB`);
@@ -275,6 +291,6 @@ function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
  const flags = Object.keys(STORY_ASSETS).filter((flag) => argv.includes(flag));
- if (flags.length > 1) throw new Error('한 번에 한 화만 낸다: --ep02 또는 --ep03');
+ if (flags.length > 1) throw new Error(`한 번에 한 화만 낸다: ${Object.keys(STORY_ASSETS).join(', ')} 가운데 하나`);
  await (flags.length ? mainStory(flags[0]) : main());
 }
