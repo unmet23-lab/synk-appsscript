@@ -41,6 +41,16 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
     if(valid(v.ready))notes.push('자격과 원가 근거 충족 '+v.ready+'건');
     if(valid(v.abroad)&&valid(v.holdAbroad)&&v.holdAbroad<=v.abroad)notes.push('해외 영상 '+v.abroad+'건 중 조건 확인 '+v.holdAbroad+'건');
     add(v.warm,'상담 또는 견적 후속 대상');
+    const fileQueue=path.join(dir,'수주요약.json');
+    if(fs.existsSync(fileQueue)){
+      try{
+        const q=JSON.parse(fs.readFileSync(fileQueue,'utf8'));
+        if(![date,day].includes(q.day)||!Array.isArray(q.follow)||!q.follow.every(t=>Number.isSafeInteger(t)&&t>0))throw Error();
+        add(q.rolling,'수시 모집 확인');add(q.submit,'승인 후 제출 대기');add(q.proof,'접수증 대조');
+        add(q.response,'의뢰 회신 후속');
+        add(q.follow.filter(t=>t<=Date.now()).length,'접수증 확인 후 48시간 경과');
+      }catch{notes.push('수주 목록 갱신 확인');}
+    }
     if(v.brand==='수정'||v.brand==='보류')notes.push('홍보안 '+v.brand);
     // v.days는 전날 회사 보고 기준이다. 지난 날짜를 오늘의 만료일로 표시하지 않는다.
     if(valid(v.days)&&v.days<=8){

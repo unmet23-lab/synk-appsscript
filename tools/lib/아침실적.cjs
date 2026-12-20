@@ -94,7 +94,9 @@ function 영업목록(folder, radar) {
   if (!rows.length) return 0;
   const dest = path.join(root, '영업검토.md');
   const tmp = dest + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp,'# 검토할 영업 초안\n\n발송 전 공고 마감과 외주 가능 여부를 확인하세요.\n\n' + rows.sort().join('\n') + '\n',{flag:'wx'});
+  const board = path.join(require('node:os').homedir(),'Documents','SYNK-보관함','홍보마케팅','뮤즈','수주목록.md');
+  const ongoing = fs.existsSync(board) ? '[이전 초안과 진행 중인 의뢰, 제출 후속 목록]('+require('node:url').pathToFileURL(board).href+')\n\n' : '';
+  fs.writeFileSync(tmp,'# 검토할 영업 초안\n\n'+ongoing+'아래는 새 알림입니다. 발송 전 공고 마감과 외주 가능 여부를 확인하세요.\n\n' + rows.sort().join('\n') + '\n',{flag:'wx'});
   fs.renameSync(tmp,dest);
   return rows.length;
 }

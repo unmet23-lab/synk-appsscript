@@ -1474,6 +1474,17 @@ async function 실행(옵션 = {}) {
     } catch { 수집이벤트.push({ id: 'result-error', needs_attention: true, title: '어제 진행 기록을 읽지 못했어요' }); }
   }
   let 판단요약='';
+  if (업무루트 && !dryRun && !process.env.NODE_TEST_CONTEXT && !옵션.resultRoot && !옵션.radarDir && !옵션.radarCheck && !옵션.skipRadarCheck) {
+    try {
+      const {board}=await import('./그록마케팅/수주목록.mjs');
+      const base=path.join(os.homedir(),'Documents','SYNK-보관함','홍보마케팅');
+      const {summary:s}=board({repo:업무루트,dir:path.join(base,'뮤즈'),root:path.join(base,'웹봇')},[],now.getTime());
+      const due=s.follow.filter(t=>t<=now.getTime()).length;
+      if(s.open) 수집이벤트.unshift({id:'sales-followup',needs_attention:true,
+        title:`수주 진행 ${s.open}건 중 오늘과 내일 마감 ${s.urgent}건, 수시 모집 ${s.rolling}건`,
+        detail:`승인 후 제출 대기 ${s.submit}건, 증빙 대조 ${s.proof}건, 48시간 경과 ${due}건. 홍보마케팅/뮤즈/수주목록.md`});
+    } catch { 수집이벤트.unshift({id:'sales-board-error',needs_attention:true,title:'수주 목록 갱신 실패. 이전 목록의 기준 시각을 확인하세요.'}); }
+  }
   if (!process.env.NODE_TEST_CONTEXT && 업무루트) {
     try {
       const {아침문구}=await import('./lib/판단사용.mjs');
