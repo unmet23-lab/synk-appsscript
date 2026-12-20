@@ -7,6 +7,30 @@
  },
  "weeks": [
   {
+   "week": "2026-12-14",
+   "published": "2026-12-19",
+   "verdict": {
+    "light": "change",
+    "headline": "Before AI answers a customer, give it ten lines of your shop rules.",
+    "body": "This week we made up a lunchbox shop that does not deliver and sent its customer messages to the free, logged-out versions of ChatGPT and Gemini. With no rules, ChatGPT promised to do its best on a discount, and two of Gemini's four drafts said delivery was fine. With only five lines of rules, both tools told the customer there was no group discount, which we had never written. Once we gave them ten lines covering discounts, refunds, add-on orders, and \"we will check and get back to you\" for anything undecided, neither one made up a promise. If you use the workspace folder from the book, save those ten lines in brand_voice.md inside the 01_brand folder."
+   },
+   "waste": {
+    "name": "Buying a reply tool before writing down your own rules",
+    "why": "In our test, logged-out Gemini stopped with an error after about fifteen messages, and logged-out ChatGPT placed ads under its replies. After a few moments like that, it is tempting to pay for a dedicated reply service before you have written down a single shop policy.",
+    "instead": "Build the ten-line rule sheet with the recipe below and try it on a few real messages first. Copy only the reply itself, and consider paying only if that still falls short."
+   },
+   "recipe": {
+    "title": "Build Your Ten-Line Shop Reply Rules",
+    "when": "Before using AI to answer customer messages when you have not written down your shop policies yet",
+    "prompt": "Help me put together ten lines of shop rules for answering customer messages. Interview me one item at a time across these ten topics: 1. what I sell and the price, 2. main customers, 3. order cutoff time, 4. pickup or delivery options (including whether I deliver), 5. daily quantity, 6. discounts, 7. cancellations and refunds, 8. add-on orders, 9. tone of voice (including whether to use emojis), and 10. what to say when a customer asks about something undecided. Ask only one question at a time and wait for my answer before moving on. If I say I do not know an answer, do not make anything up and record it as 'Not decided yet'. Once I finish all ten answers, output only the numbered list of ten lines with no extra symbols, intro, or bullet marks, and attach this rule at the end of the ten lines: never make promises that are not in these ten lines, and write 'I will check and get back to you' instead. Start now with question 1."
+   },
+   "summary": [
+    "Verdict: Paste ten lines of your shop rules, including discounts and refunds, before asking AI to draft a customer reply.",
+    "Waste Alert: Try ten lines of rules before you pay for a dedicated reply service.",
+    "Recipe: A prompt that asks about your shop one question at a time and turns the answers into ten rules."
+   ]
+  },
+  {
    "week": "2026-12-07",
    "published": "2026-12-07",
    "verdict": {

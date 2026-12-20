@@ -52,7 +52,7 @@ module.exports={
   },
   "policy": "취소 및 환불 규정 문의",
   "policyNote": "취소나 환불 처리 요청이 아니라 규정 문의로 보이니 적용 조건을 확인해 주세요.",
-  "follow": "내부 후속 확인일",
+  "follow": "내부 확인일",
   "balanceNote": "기록을 기준으로 계산한 금액이므로 실제 입금 내역을 확인해 주세요.",
   "quoteDate": "문의 기재 희망일",
   "newLabel": "변경 견적 초안",

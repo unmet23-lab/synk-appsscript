@@ -17,6 +17,7 @@ const SCOPES = Object.freeze([
   [/^synk:solio-mentor-/, 'mentor', NO_COMPARTMENT],
   [/^synk:solio-prefs-/, 'prefs', NO_COMPARTMENT],
   [/^synk:solio-bots-/, 'bots', NO_COMPARTMENT],
+  [/^synk:solio-calls-/, 'calls', NO_COMPARTMENT],
   [/^synk:solio-workflow-/, 'workflow', NO_COMPARTMENT],
   [/^synk:solio-export-/, null, 'company'], // 사무실, 정본, 사업계획서를 함께 읽어 내보낸다
   [/^synk:solio-ops-/, 'ops', NO_COMPARTMENT],
@@ -31,7 +32,7 @@ const SCOPES = Object.freeze([
   [/^synk:draft-recovery-/, 'draft', NO_COMPARTMENT],
   [/^synk:open-estimate$/, 'estimate', NO_COMPARTMENT],
   // 이 PC에 회원 자료를 두지는 않지만 로그인한 계정의 권한이나 이름으로 답하고 보낸다. 앞 화면의 부름이 다음 계정으로 처리되지 않게 열쇠를 대조한다
-  [/^synk:(?:site-visits|sns-health|rsi-health|solio-feedback|solio-books|solio-plan)-/, null, NO_COMPARTMENT],
+  [/^synk:(?:site-visits|sns-health|rsi-health|solio-feedback|solio-books|solio-plan|solio-hand)-/, null, NO_COMPARTMENT],
 ]);
 /* 이 PC의 회원 자료 뿌리를 읽거나 쓰지 않는 채널. 삭제 명령 둘은 자기가 올린 세대와 스스로 대조한다 */
 const NONE = /^synk:(?:environment|auth-|account-|company-|window-|orb-|data-wipe-|desktop-preferences|update-status|check-for-update|download-update|install-update|copy-platform-diagnostics|open-calm|open-public-app|open-portal-purpose|teacher-preview|product-preview|clients|prepare-client|install-client|cancel-preparation|open-installer|launch|pulse-|workspace-|card-reconciliation-|subscriptions-|solio-backup-|workflow-board-|solio-community|pc-audit-|pc-profile|pc-open-storage|open-client|uninstall-client|solio-open|client)/;

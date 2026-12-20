@@ -128,6 +128,9 @@
 #portal-entry .sh-f :is(input,select):focus{border-color:var(--pl-ink)}
 #portal-entry .sh-form .sh-dl{margin-top:18px;border-top:1px solid var(--pl-line)}
 #portal-entry .sh-form .sh-dl dd{font-size:14.5px}
+/* 칸 없이 표만 펼치는 구역(전화 문의의 켜기 안내)은 제목 줄 바로 아래에서 표를 시작한다. 제목 줄과 표의 윗줄이 겹쳐 두 줄로 보이지 않게 */
+#portal-entry .sh-form.bare{padding-top:0}
+#portal-entry .sh-form.bare>.sh-dl{margin-top:0;border-top:0}
 #portal-entry .sh-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 #portal-entry .sh-btns .sh-act{height:40px;padding:0 18px;border-radius:8px;font-size:14.5px}
 #portal-entry .sh-btns .sh-act.go{border-color:var(--pl-go);background:var(--pl-go);color:var(--pl-on-go)}
@@ -157,6 +160,9 @@
 #portal-entry .sh-plan-rows dd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;overflow:visible;-webkit-line-clamp:none;white-space:normal}
 #portal-entry .sh-plan-rows .dim dd{color:var(--pl-mute)}
 #portal-entry .sh-plan-acts{display:flex;flex-wrap:wrap;gap:8px}
+/* 요청서 칸의 「고치기」는 글 옆에서는 지금처럼 22px 떨어져 서고, 좁은 창에서 다음 줄로 내려가면 글의 첫 글자와 같은 자리에서 시작한다 */
+#portal-entry .sh-plan-rows dd:has(>.sh-plan-acts>.sh-lnk){column-gap:22px}
+#portal-entry .sh-plan-rows .sh-lnk{margin-left:-4px}
 #portal-entry .sh-plan-ask{padding:18px 0 2px;border-top:1px solid var(--pl-line)}
 #portal-entry .sh-plan-q{font-size:16px;font-weight:600;line-height:1.65;letter-spacing:-.01em;color:var(--pl-ink);text-wrap:pretty;outline:none}
 #portal-entry .sh-plan-ask[aria-busy="true"] .sh-plan-q{color:var(--pl-mute)}

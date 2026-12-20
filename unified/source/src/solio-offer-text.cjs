@@ -24,7 +24,7 @@ module.exports={
   "stageOpen": "접수",
   "stageWorking": "진행 중",
   "stageDone": "작업 완료",
-  "internalDue": "{date} 후속 확인일이 되었습니다.",
+  "internalDue": "내부 확인일({date})이 되었습니다.",
   "deliveryDue": "{date} 납품일이 다가왔거나 지났습니다.",
   "payDue": "{date} 잔금일이 되었거나 지났습니다. 남은 금액을 다시 확인해 주세요.",
   "checkPaid": "{date} 잔금일이 되었거나 지났는데 입금을 아직 확인하지 않았습니다.",

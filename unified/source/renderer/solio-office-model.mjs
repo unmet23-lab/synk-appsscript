@@ -4,6 +4,7 @@
    수와 때는 오늘 목록과 각 일의 판이 지금 들고 있는 값에서만 센다. 하지 않은 일을 했다고 말하지 않는다.
    화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
 import { timeWords, clockWords } from './solio-today-schedule.mjs';
+import { callsJournalText } from './solio-calls-model.mjs';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
@@ -129,7 +130,8 @@ export const lvOf = v => (v === 0 || v === 1 || v === 2 ? v : 0);
 
 /* ── 일지 장부(4-4) ──
    줄은 { b: 봇, at: 때, k: 종류, n: 수, p: 앞 칸 } 만 적는다. 글은 화면이 종류와 수로 짓는다(가게 글이나 공고 원문을 적지 않는다) */
-export const JOURNAL_KINDS = Object.freeze(['check', 'check-fail', 'extra', 'extra-fail', 'grant', 'grant-fail', 'collect', 'collect-fail', 'lv']);
+// calls: 영업 봇이 휴대폰 통화를 이 PC에서 받아쓴 회차(12-19, 개발판). n은 받아쓴 통 수다
+export const JOURNAL_KINDS = Object.freeze(['check', 'check-fail', 'extra', 'extra-fail', 'grant', 'grant-fail', 'collect', 'collect-fail', 'calls', 'lv']);
 export function officeLedgerRead(raw, now = Date.now()) {
   let v = raw;
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
@@ -288,6 +290,7 @@ function journalText(r) {
     case 'grant-fail': return '지원사업 공고를 읽지 못했습니다. 다음 차례에 다시 찾아봅니다.';
     case 'collect': return '자료를 모았습니다.';
     case 'collect-fail': return '자료를 모으지 못했습니다. 다음 차례에 다시 모읍니다.';
+    case 'calls': return callsJournalText(r.n);
     case 'lv': return lvChangeText(r.p, r.n);
     default: return '';
   }

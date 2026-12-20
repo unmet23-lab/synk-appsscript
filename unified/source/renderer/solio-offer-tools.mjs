@@ -126,6 +126,9 @@ function normalizePreviewRates(rawRates) {
   return { ok: true, rates: clean };
 }
 
+const rateRows = (list) => (Array.isArray(list) ? list : []).map((r) => ({ product: r.product, price: r.price, unit: r.unit }));
+const sameRates = (a, b) => JSON.stringify(rateRows(a)) === JSON.stringify(rateRows(b));
+
 function buildSupportSummary(st) {
   const deals = st && Array.isArray(st.book) ? st.book.length : 0;
   const tasks = st && Array.isArray(st.tasks) ? st.tasks.length : 0;
@@ -156,6 +159,11 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
   let copyPending = false;
   let ratesOpen = false;
   let previewRates = null;
+  // 가격표 비우기: 확인을 묻는 중인지, 방금 비운 표(wiped.value, 되돌리기용으로 메모리에만 둔다), 화면을 통째로 비운 차례.
+  // 다른 화면에 다녀오면 이 칸은 새로 지어지므로 비운 표는 부르는 쪽이 계정과 주문에 묶어 들고 있고, 버리는 일도 그쪽이 한다
+  let clearAsked = false;
+  const wiped = (ctx && ctx.wiped) || { value: null };
+  let wipeToken = 0;
   let lastSig = '';
   let boundInquiryEl = null;
   const dueDrafts = new Map();
@@ -168,7 +176,8 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
   const safeInvalidate = () => { if (isLive() && typeof invalidate === 'function') invalidate(); };
 
   clearNode(host);
-  host.setAttribute('style', 'box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;');
+  // 칸마다 위쪽 선이 앞 칸의 단추에 붙지 않게 사이를 띄운다
+  host.setAttribute('style', 'display:flex;flex-direction:column;gap:12px;box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;');
   setHidden(host, true);
 
   const ratesBox = makeEl(doc, 'div', 'sst-box');
@@ -187,6 +196,42 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
   setHidden(ratesBody, true);
   const ratesList = makeEl(doc, 'div', '');
   ratesBody.appendChild(ratesList);
+
+  const clearRow = makeEl(doc, 'div', 'sdz-actions');
+  const ratesClearBtn = makeEl(doc, 'button', 'sdz-btn', '가격표 비우기');
+  ratesClearBtn.setAttribute('type', 'button');
+  ratesClearBtn.setAttribute('data-journey', 'rates-clear-open');
+  clearRow.appendChild(ratesClearBtn);
+  const clearBox = makeEl(doc, 'div', 'sst-box');
+  const clearText = makeEl(doc, 'p', 'sdz-note', '');
+  clearText.setAttribute('data-journey', 'rates-clear-text');
+  const clearActions = makeEl(doc, 'div', 'sdz-actions');
+  const ratesClearConfirmBtn = makeEl(doc, 'button', 'sdz-btn sdz-main', '비우기 확정');
+  ratesClearConfirmBtn.setAttribute('type', 'button');
+  ratesClearConfirmBtn.setAttribute('data-journey', 'rates-clear-confirm');
+  const ratesClearCancelBtn = makeEl(doc, 'button', 'sdz-btn', '취소');
+  ratesClearCancelBtn.setAttribute('type', 'button');
+  ratesClearCancelBtn.setAttribute('data-journey', 'rates-clear-cancel');
+  clearActions.appendChild(ratesClearConfirmBtn);
+  clearActions.appendChild(ratesClearCancelBtn);
+  clearBox.appendChild(clearText);
+  clearBox.appendChild(clearActions);
+  const undoBox = makeEl(doc, 'div', '');
+  const undoText = makeEl(doc, 'p', 'sdz-note', '');
+  undoText.setAttribute('data-journey', 'rates-undo-text');
+  undoText.setAttribute('style', 'margin:0 0 8px;');
+  const undoActions = makeEl(doc, 'div', 'sdz-actions');
+  const ratesUndoBtn = makeEl(doc, 'button', 'sdz-btn', '비운 가격표 되돌리기');
+  ratesUndoBtn.setAttribute('type', 'button');
+  ratesUndoBtn.setAttribute('data-journey', 'rates-clear-undo');
+  undoActions.appendChild(ratesUndoBtn);
+  undoBox.appendChild(undoText);
+  undoBox.appendChild(undoActions);
+  for (const part of [clearRow, clearBox, undoBox]) {
+    part.setAttribute('style', 'margin:6px 0 14px;');
+    setHidden(part, true);
+    ratesBody.appendChild(part);
+  }
 
   const importGuide = makeEl(doc, 'div', 'sdz-note', '표 맨 위에 품목, 단가, 단위 제목 줄을 두고 100행까지 붙여넣어 주세요. 단가는 숫자만 적습니다. 파일은 CSV나 시트가 하나인 XLSX만 읽고, 여러 시트나 숨긴 행, 수식이 든 파일은 읽지 않습니다. 저장하면 지금 가격표 전체가 바뀌지만 이미 저장한 거래의 금액은 그대로입니다. 손님 이름이나 연락처는 넣지 마세요.');
   const ratesText = makeEl(doc, 'textarea', 'sdz-input');
@@ -297,6 +342,10 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     setDisabled(ratesReadBtn, locked);
     setDisabled(ratesFileBtn, locked);
     setDisabled(ratesSaveBtn, locked);
+    setDisabled(ratesClearBtn, locked);
+    setDisabled(ratesClearConfirmBtn, locked);
+    setDisabled(ratesClearCancelBtn, locked);
+    setDisabled(ratesUndoBtn, locked);
     setDisabled(pdfSaveBtn, locked);
     setDisabled(supportCopyBtn, copyPending);
     for (let i = 0; i < dynamicBtns.length; i += 1) setDisabled(dynamicBtns[i], locked);
@@ -311,8 +360,14 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     ratesConfirm.checked = false;
   }
 
+  function askClear(on) {
+    clearAsked = Boolean(on);
+    renderClear();
+  }
+
   function clearPreviewAndConsents(resetLogo) {
     clearRatesPreview();
+    askClear(false);
     pdfConfirm.checked = false;
     if (resetLogo) pdfLogo.checked = false;
   }
@@ -416,6 +471,34 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     }
   }
 
+  /* 저장한 표가 있으면 비우기를, 방금 비워 표가 없으면 되돌리기를 보인다 */
+  function renderClear() {
+    const saved = currentSt && Array.isArray(currentSt.rates) ? currentSt.rates.length : 0;
+    // 새 표가 저장됐으면 앞 표를 되돌릴 자리가 아니다. 비우기 전 판을 아직 들고 있을 때는 거두지 않는다
+    if (saved && wiped.value && currentSt.rev !== wiped.value.fromRev) wiped.value = null;
+    if (!saved) clearAsked = false;
+    const undoable = currentSt && !saved && wiped.value ? wiped.value.rates.length : 0;
+    setHidden(clearRow, !saved);
+    ratesClearBtn.setAttribute('aria-expanded', clearAsked ? 'true' : 'false');
+    setHidden(clearBox, !clearAsked);
+    clearText.textContent = clearAsked
+      ? `저장한 품목 ${saved}건을 모두 비웁니다. 저장한 거래의 금액은 그대로이고, 다음 견적부터는 위쪽 견적칸에 적은 단가로 바로 계산합니다. 계속할까요?`
+      : '';
+    setHidden(undoBox, !undoable);
+    undoText.textContent = undoable
+      ? `방금 비운 가격표 ${undoable}건은 여기서 되돌릴 수 있습니다. 새 가격표를 저장하거나 앱을 닫으면 되돌릴 수 없습니다.`
+      : '';
+  }
+
+  /* 누른 단추가 잠기거나 사라져 초점이 갈 곳을 잃었을 때만 같은 자리의 다음 단추로 옮긴다. 그사이 다른 곳으로 간 초점은 빼앗지 않는다 */
+  function settleFocus() {
+    if (!isLive()) return;
+    const at = doc.activeElement;
+    if (at && at !== doc.body && ![ratesClearBtn, ratesClearConfirmBtn, ratesClearCancelBtn, ratesUndoBtn].includes(at)) return;
+    const next = !undoBox.hidden ? ratesUndoBtn : (clearAsked ? ratesClearConfirmBtn : ratesClearBtn);
+    if (typeof next.focus === 'function') next.focus({ preventScroll: true });
+  }
+
   function renderPreview() {
     clearNode(previewList);
     if (!previewRates || !currentSt) {
@@ -495,7 +578,7 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     // 확인할 거래가 없으면 「오늘 확인할 거래입니다」와 미루기 설명을 숨기고 없다는 말만 둔다(12-17 재개 화면 검수 Fable F5)
     attentionHead.hidden = !items.length;
     if (!items.length) {
-      attentionList.appendChild(makeEl(doc, 'div', 'sdz-note', '오늘 확인할 후속 거래가 없습니다.'));
+      attentionList.appendChild(makeEl(doc, 'div', 'sdz-note', '오늘 확인할 거래가 없습니다.'));
       return;
     }
     for (let i = 0; i < items.length; i += 1) {
@@ -507,7 +590,10 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
       row.appendChild(head);
       const reasons = Array.isArray(att.reasons) && att.reasons.length ? att.reasons : ['확인이 필요한 거래입니다.'];
       for (const why of reasons) row.appendChild(makeEl(doc, 'div', 'sdz-note', String(why)));
-      row.appendChild(makeEl(doc, 'div', 'sdz-note', att.due ? `내부 확인일은 ${att.due}입니다.` : '내부 확인일은 아직 정하지 않았습니다.'));
+      // 내부 확인일이 된 거래는 까닭 줄에 날짜가 이미 있다. 같은 날짜를 두 줄로 되풀이하지 않는다
+      if (!reasons.some((why) => String(why).startsWith('내부 확인일'))) {
+        row.appendChild(makeEl(doc, 'div', 'sdz-note', att.due ? `내부 확인일은 ${att.due}입니다.` : '내부 확인일은 아직 정하지 않았습니다.'));
+      }
 
       const controls = makeEl(doc, 'div', 'sdz-actions');
       controls.setAttribute('style', 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;');
@@ -538,7 +624,7 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
         dueDrafts.set(draftKey, String(dueInput.value || ''));
       });
 
-      const delayBtn = makeEl(doc, 'button', 'sdz-btn', '확인일 미루기');
+      const delayBtn = makeEl(doc, 'button', 'sdz-btn', '내부 확인일 미루기');
       delayBtn.setAttribute('type', 'button');
       delayBtn.setAttribute('data-journey', 'attention-delay');
       listen(delayBtn, 'click', () => {
@@ -694,6 +780,7 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
   function renderAll() {
     dynamicBtns = [];
     renderCatalogAndRecommend();
+    renderClear();
     renderPreview();
     renderAttention();
     renderPdfSection();
@@ -723,6 +810,7 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     if (!isLive() || isBusy() || !currentSt) return;
     viewToken += 1;
     clearRatesPreview();
+    askClear(false);
     const reqRev = currentSt.rev;
     const reqView = viewToken;
     await runSerial(async (reqSession) => {
@@ -809,6 +897,67 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     }, '가격표 저장 중 오류가 발생했습니다.');
   });
 
+  /* 가격표를 통째로 비우거나(rates가 null) 비운 표를 되돌린다. 응답이 끊겨도 장부에는 이미 적혔을 수 있으니, 다시 읽은 목록이 말하는 대로 알린다 */
+  function replaceRates(rates, said) {
+    const reqRev = currentSt.rev;
+    const reqWipe = wipeToken;
+    return runSerial(async (reqSession) => {
+      const res = await ctx.ask({ op: 'catalogCase', rev: reqRev, rates, consent: true });
+      if (!isLive() || reqWipe !== wipeToken) return;
+      const code = res && res.code ? String(res.code) : '';
+      if (code === 'STALE' || code === 'VERSION_CONFLICT') {
+        if (rates === null) wiped.value = null;
+        if (reqSession === sessionToken && currentSt) await handleFailure(res, reqSession);
+        return;
+      }
+      const ok = Boolean(res && res.ok);
+      const read = typeof ctx.reload === 'function' ? await ctx.reload(ok ? res : undefined) : true;
+      if (!isLive() || reqWipe !== wipeToken) return;
+      const seen = read !== false && currentSt ? currentSt : null;
+      const landed = ok || Boolean(seen && seen.rev !== reqRev && sameRates(seen.rates, rates || []));
+      if (!landed && seen && rates === null) wiped.value = null;
+      safeNotify(landed ? (seen ? said.done : said.unread) : (seen ? said.failed : said.unknown));
+    }, said.unknown).then(settleFocus);
+  }
+
+  listen(ratesClearBtn, 'click', () => {
+    if (!isLive() || isBusy() || !currentSt) return;
+    askClear(!clearAsked);
+  });
+
+  listen(ratesClearCancelBtn, 'click', () => {
+    if (!isLive() || isBusy()) return;
+    askClear(false);
+    settleFocus();
+  });
+
+  listen(ratesClearConfirmBtn, 'click', () => {
+    if (!isLive() || isBusy() || !currentSt || !clearAsked) return;
+    const rows = rateRows(currentSt.rates);
+    if (!rows.length) return;
+    // 보내기 전에 챙긴다. 비워진 것이 확인돼야 되돌리기가 보인다(renderClear)
+    wiped.value = { rates: rows, fromRev: currentSt.rev };
+    replaceRates(null, {
+      done: '가격표를 비웠습니다. 저장한 거래의 금액은 그대로입니다. 잘못 비웠다면 가격표 칸의 「비운 가격표 되돌리기」를 눌러 주세요.',
+      unread: '가격표는 비웠지만 목록을 다시 읽지 못했습니다. 「최신 기록 다시 읽기」를 눌러 주세요.',
+      failed: '가격표를 비우지 못했습니다. 가격표는 그대로 있으니 잠시 뒤 다시 눌러 주세요.',
+      unknown: '가격표를 비웠는지 확인하지 못했습니다. 「최신 기록 다시 읽기」로 지금 가격표를 확인해 주세요.',
+    });
+  });
+
+  listen(ratesUndoBtn, 'click', () => {
+    if (!isLive() || isBusy() || !currentSt || !wiped.value) return;
+    // 지금 저장한 표가 있으면 덮지 않는다
+    if (Array.isArray(currentSt.rates) && currentSt.rates.length) return;
+    const rows = wiped.value.rates;
+    replaceRates(rows, {
+      done: `비우기 전 가격표 ${rows.length}건을 되돌렸습니다.`,
+      unread: '비우기 전 가격표는 되돌렸지만 목록을 다시 읽지 못했습니다. 「최신 기록 다시 읽기」를 눌러 주세요.',
+      failed: '비운 가격표를 되돌리지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
+      unknown: '가격표를 되돌렸는지 확인하지 못했습니다. 「최신 기록 다시 읽기」로 지금 가격표를 확인해 주세요.',
+    });
+  });
+
   listen(pdfSaveBtn, 'click', () => {
     if (!isLive() || isBusy() || !currentSt) return;
     const deal = resolveDeal(currentSt, currentSelected);
@@ -866,7 +1015,8 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
 
   ensureInquiryBinding();
 
-  function reset() {
+  /* 기록을 읽지 못한 동안 화면만 비운다. 방금 비운 가격표는 같은 기록의 것이라 다시 읽으면 되돌릴 수 있게 남긴다 */
+  function blank() {
     sessionToken += 1;
     viewToken += 1;
     currentSt = null;
@@ -891,10 +1041,16 @@ export function mountOfferTools({ doc, host, ctx, notify, open, live, invalidate
     setHidden(host, true);
   }
 
+  /* 화면을 떠나거나 계정, 주문, 기록이 바뀔 때 부른다. 보내 둔 비우기와 되돌리기의 답은 이 화면에서 더 다루지 않는다 */
+  function reset() {
+    wipeToken += 1;
+    blank();
+  }
+
   function refresh(st, selected, mode) {
     if (!isLive()) return;
     if (!st) {
-      reset();
+      blank();
       return;
     }
     ensureInquiryBinding();

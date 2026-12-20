@@ -2364,6 +2364,15 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     return `${st.stamp}|${String(st.version)}|${st.orderRef || ''}`;
   }
 
+  // 방금 비운 가격표(되돌리기용). 다른 화면에 다녀오면 거래 화면이 새로 지어지므로 여기서 계정과 주문에 묶어 들고 있는다.
+  // 화면을 접는 동안에는 계정과 주문이 빈 값으로 오니, 다른 값이 온 때만 버린다. 사업 정보를 고쳐 판 번호만 바뀐 때도 남긴다
+  let wipedRates = { stamp: '', orderRef: '', value: null };
+  function bindWipedRates(st) {
+    if (!st.stamp) return;
+    if (st.stamp === wipedRates.stamp && (!st.orderRef || st.orderRef === wipedRates.orderRef)) return;
+    wipedRates = { stamp: st.stamp, orderRef: st.orderRef || '', value: null };
+  }
+
   let initLoading = false;
 
   function syncAllControls(st = readState()) {
@@ -2443,7 +2452,9 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     let listLoaded = false;
     let listLoadError = '';
     let paidBooted = false;
-    let lastSeenRatesSig;
+    // 지금 초안을 만들 때 대조한 가격표. 장부를 읽지 못한 채 만든 초안은 가격표 없이 계산했으니 빈 표로 적고 그 사실(unread)을 남긴다
+    let draftRates = null;
+    const ratesSigOf = (rec) => JSON.stringify(rec && Array.isArray(rec.rates) ? rec.rates : []);
     let journeyWriteBusy = 0;
     let journeyWriteGen = 0;
     let unitNoticeActive = Boolean(importedUnit);
@@ -2870,6 +2881,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         syncAllControls();
       }
       lastQuoteRes = null;
+      draftRates = null;
       draftSeq += 1;
       copyButtons.forEach((b) => {
         if (b) b.disabled = true;
@@ -3365,12 +3377,8 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         );
       }
 
-      // 가격표가 실제로 바뀐 때만 위쪽 초안을 숨긴다. 장부 판(rev)은 거래 저장, 할 일, 기준 기억처럼 가격표와 상관없는 쓰기에도 바뀐다(12-17 재개 화면 검수 Fable F1)
-      const nextRatesSig = deskRecord && isValidDeskRecord(deskRecord) ? JSON.stringify(Array.isArray(deskRecord.rates) ? deskRecord.rates : []) : undefined;
-      if (nextRatesSig !== undefined && nextRatesSig !== lastSeenRatesSig) {
-        lastSeenRatesSig = nextRatesSig;
-        dropStaleQuote();
-      }
+      // 초안을 만들 때의 가격표와 다를 때만 위쪽 초안을 숨긴다. 장부 판(rev)은 거래 저장, 할 일, 기준 기억처럼 가격표와 상관없는 쓰기에도 바뀐다(12-17 재개 화면 검수 Fable F1)
+      if (deskRecord && isValidDeskRecord(deskRecord)) dropStaleQuote(ratesSigOf(deskRecord));
       rebuildBoardControls();
       syncPaidGuideNotes();
       if (isPaidLive()) journeyCtl?.update?.();
@@ -3382,8 +3390,15 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       return Boolean(deskRecord && Array.isArray(deskRecord.rates) && deskRecord.rates.length > 1);
     }
 
-    function dropStaleQuote() {
-      if (!paidBooted) return;
+    /* ratesSig는 지금 가격표다. 대조할 수 없으면 null을 주고, 그때는 초안을 숨기는 쪽을 고른다 */
+    function dropStaleQuote(ratesSig) {
+      if (!paidBooted || !draftRates) return;
+      if (draftRates.sig === ratesSig) {
+        draftRates.unread = false;
+        return;
+      }
+      const { unread } = draftRates;
+      draftRates = null;
       const hasStaleResult = Boolean(resultEl && !resultEl.hidden && !isInitialPendingVisible());
       const hadActive = Boolean(quoteBusy || lastQuoteRes || copyButtons.length > 0 || hasStaleResult);
       if (quoteBusy) {
@@ -3392,8 +3407,11 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       }
       if (hadActive) {
         invalidatePaidDraft();
-        // 이 길은 가격표가 바뀐 때만 온다. 사람이 입력을 고친 것이 아니니 까닭도 그렇게 적는다(12-17 재개 화면 검수 Fable F1)
-        if (quoteHintEl) quoteHintEl.textContent = '가격표가 바뀌어 이전 초안을 숨겼습니다. 초안 만들기를 눌러 최신 결과를 확인해 주세요.';
+        // 사람이 입력을 고친 것이 아니니 까닭도 그렇게 적는다(12-17 재개 화면 검수 Fable F1). 장부를 못 읽는 동안 만든 초안이면 가격표가 바뀐 것이 아니라 이제 불러온 것이다(12-19)
+        if (quoteHintEl) {
+          quoteHintEl.textContent = (unread ? '저장한 가격표를 불러와' : '가격표가 바뀌어')
+            + ' 이전 초안을 숨겼습니다. 초안 만들기를 눌러 최신 결과를 확인해 주세요.';
+        }
         lastQuoteRes = null;
         if (resultEl && !resultEl.hidden) {
           clearNode(resultEl);
@@ -3708,6 +3726,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       if (!quoteBusy) return;
       quoteSeq += 1;
       quoteBusy = false;
+      draftRates = null;
       clearNode(resultEl);
       quoteHintEl.hidden = false;
       quoteHintEl.textContent = '초안 생성을 취소했습니다.';
@@ -3734,6 +3753,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       }
       quoteHintEl.hidden = true;
       quoteHintEl.textContent = '';
+      draftRates = null;
 
       const pChk = checkNameInput(fProd.inp.value, true, '상품명');
       const bChk = checkNameInput(fBrand.inp.value, true, '상호');
@@ -3803,6 +3823,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       }
       lastQuoteRes = null;
       quoteBusy = true;
+      draftRates = { sig: ratesSigOf(deskRecord), unread: !deskRecord };
       clearNode(resultEl);
       resultEl.hidden = false;
       resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', '사업 기준과 문의 내용을 대조해 맞춤 초안을 만들고 있습니다.'));
@@ -4110,6 +4131,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
       doc,
       host: journeyHost,
       live: isPaidLive,
+      wiped: wipedRates,
       sources: [
         fInd.sel,
         fProd.inp,
@@ -4225,18 +4247,20 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
         }
         invalidatePaidDraft();
       },
-      // 새 거래로 돌아갈 때 부른다. 'restored'는 빌린 칸을 되돌린 것, 'loaded'는 사람이 직접 불러온 앞 거래 조건이 칸에 그대로 있는 것이다
+      // 조건 변경 견적에서 나갈 때 부른다. fields는 빌린 견적칸을 되돌린 것, inquiry는 그사이 달라진 문의 본문까지 되돌린 것,
+      // loaded는 사람이 직접 불러온 앞 거래 조건이 칸에 그대로 있는 것이다
       release: () => {
-        if (!isPaidLive()) return '';
-        let restored = false;
+        const back = { fields: false, inquiry: false, loaded: false };
+        if (!isPaidLive()) return back;
         if (borrowedDraft) {
           const d = borrowedDraft;
           borrowedDraft = null;
+          back.fields = true;
+          back.inquiry = String(fInquiry.area.value ?? '') !== d.inquiry;
           putDraft(d);
-          restored = true;
         }
-        if (holdsLoaded()) return 'loaded';
-        return restored ? 'restored' : '';
+        back.loaded = holdsLoaded();
+        return back;
       },
       ...(() => {
         const WRITE_CASE_OPS = new Set(['saveCase', 'markCase', 'undoCase', 'restoreCase', 'deleteCase', 'catalogCase', 'postponeCase']);
@@ -4320,7 +4344,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
             if (isWriteOp) {
               journeyWriteGen += 1;
               if (cmd.op === 'catalogCase') {
-                dropStaleQuote();
+                dropStaleQuote(isValidDeskRecord(res.desk) ? ratesSigOf(res.desk) : null);
                 syncPaidGuideNotes();
               }
             }
@@ -4488,6 +4512,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
     }
     paidHost = container;
     const st = readState();
+    bindWipedRates(st);
     if (!canShowPaid(st)) {
       clear();
       return;
@@ -4507,6 +4532,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
 
   function sync() {
     const st = readState();
+    bindWipedRates(st);
     if (!canShowPaid(st)) {
       if (paidRoot || paidKey) clear();
       return;
@@ -4524,6 +4550,7 @@ export function createPaidDesk({ doc, api, get, formatReuseLine } = {}) {
   }
 
   function onErased() {
+    wipedRates.value = null;
     if (eraseHandlerFn && paidRoot) {
       eraseHandlerFn();
     } else if (reloadFn && paidRoot) {

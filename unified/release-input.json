@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "product": "platform",
   "channel": "preview",
-  "version": "0.6.12",
-  "releaseId": "platform-preview-0.6.12",
-  "buildId": "20261219.3",
+  "version": "0.6.13",
+  "releaseId": "platform-preview-0.6.13",
+  "buildId": "20261220.1",
   "manifestUrl": "https://synk.im/desktop/releases/preview.json",
   "baselines": [
     {
@@ -63,7 +63,7 @@
     }
   ],
   "electronVersion": "44.10.0",
-  "sourceHash": "91d4fa85201e32b1ff6074f28a4614c4d48c99f77b46f52f76882af7905008b5",
+  "sourceHash": "73634503edf15f3ba8597d8b191ead74b0c6852878f4ae5f9d0a8031c3184a8c",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -132,13 +132,13 @@
     },
     {
       "path": "assets/books/patchnotes.en.json",
-      "bytes": 4583,
-      "sha256": "a41dc49fc922c123b140aaecf7741da1e4d8aac03c4ce6c474f32f5b2c1f6bff"
+      "bytes": 7513,
+      "sha256": "7044b5ee24f7a3a4ac635ddfed6437f5d1acbda309850336bd34e4e6420b6d12"
     },
     {
       "path": "assets/books/patchnotes.json",
-      "bytes": 4843,
-      "sha256": "481f3a29bbe2837dd3ae37d5ca75039853062c599b73f91a9c3b50c46d180f9b"
+      "bytes": 8078,
+      "sha256": "ed638510ecc36b98b07f0cdc957e6382d98e37bd2d1092cb472db3102c029973"
     },
     {
       "path": "assets/books/starter-kit/.gitignore.tmpl",
@@ -232,8 +232,8 @@
     },
     {
       "path": "assets/books/starter-kit-en/CHECKLIST.md",
-      "bytes": 2074,
-      "sha256": "3192315b44b6f12d408ccea1824bf720ae5b940c08e8953fe7b59be6e08ffde5"
+      "bytes": 2076,
+      "sha256": "467f2eb05449b5a5272bc408440f10544aee63945699c9a2d4955e2a07c15eba"
     },
     {
       "path": "assets/books/starter-kit-en/CLAUDE.md.tmpl",
@@ -782,8 +782,8 @@
     },
     {
       "path": "renderer/launcher.mjs",
-      "bytes": 33565,
-      "sha256": "70fd89e5eb797ab214870f25f4de8e4a06630833eafecf695ee6f25379ec43ae"
+      "bytes": 33635,
+      "sha256": "f53c0820748dc4de5bcd920b450a13324ea1c9817f9d6f1bca99f533bb6bbc4b"
     },
     {
       "path": "renderer/library.mjs",
@@ -1132,8 +1132,8 @@
     },
     {
       "path": "renderer/orb-face.mjs",
-      "bytes": 449833,
-      "sha256": "1c4dbe89ebf0a89ba61c0bc9998204d1d53632024bc051443d7789c93a942115"
+      "bytes": 457143,
+      "sha256": "bee1c7b356f3b97c4857f45be1f1cb74dd5d3e755586dfcf9cdf952151ced661"
     },
     {
       "path": "renderer/orb-rooms.mjs",
@@ -1316,6 +1316,11 @@
       "sha256": "c373cd9c855ddf7e34b47a26ee2ec5831f3c7b7e27ef3ebe8c5365e8cb10992f"
     },
     {
+      "path": "renderer/solio-calls-model.mjs",
+      "bytes": 9876,
+      "sha256": "29dba6fc1c2fb35c3376135c684222be3e68120f5e0ca89c9ecd4ddc50d4c989"
+    },
+    {
       "path": "renderer/solio-care-view.mjs",
       "bytes": 51148,
       "sha256": "dd319b0b439f4bb78c59119d83eecf8f38f917159721d9b18a5ed081a26cf175"
@@ -1456,6 +1461,16 @@
       "sha256": "2315f60c1d7de8ebdd13242aa697a339d491adb2c3756657bdda10ed3edb452c"
     },
     {
+      "path": "renderer/solio-hand-ctl.mjs",
+      "bytes": 17235,
+      "sha256": "7515f751d95a03ef00de7b73d941470cd3f8b6b7861ed837c3f5dbc84eb2287a"
+    },
+    {
+      "path": "renderer/solio-hand-model.mjs",
+      "bytes": 35672,
+      "sha256": "8f19dc1f5feaf603d83bdabe9df080698decfec7b517f82ae5a0d552a120e2b6"
+    },
+    {
       "path": "renderer/solio-inbox-view.mjs",
       "bytes": 5774,
       "sha256": "181a7e45de983ad6615ea0e43cfc0ccdb23577e73afc678a10e435265fb8f64e"
@@ -1472,8 +1487,8 @@
     },
     {
       "path": "renderer/solio-journey-view.mjs",
-      "bytes": 100338,
-      "sha256": "d3e28bd0551dbe23a64138deb977362cf10d1c497a8ee78d3331712c01379430"
+      "bytes": 101954,
+      "sha256": "4df6252461c5498b96bd33d29608d7fb883c3792aa6d8752d083c78751032fe3"
     },
     {
       "path": "renderer/solio-lobby.css",
@@ -1527,18 +1542,18 @@
     },
     {
       "path": "renderer/solio-offer-tools.mjs",
-      "bytes": 40323,
-      "sha256": "9c4ddd439b462df00883d90ad17d03c6333995b38d6810975e0da06c8000675d"
+      "bytes": 49181,
+      "sha256": "09fce3166bd231fadd8068be821da9a8f296051c0535df9d99d4f3b141ca9d1c"
     },
     {
       "path": "renderer/solio-offer-view.mjs",
-      "bytes": 9916,
-      "sha256": "c904b70e3ad300ff82a282da2e492517ce1ae8f34e2d580be489a339edaa08b9"
+      "bytes": 9902,
+      "sha256": "bb18e48601d5cec0de9cc0a0eb4b6fcfcc61838aaebad16bcce96f5302900207"
     },
     {
       "path": "renderer/solio-office-model.mjs",
-      "bytes": 36157,
-      "sha256": "df4d730c648ba5f3bb0e67450b9ba538820af20663e1e4c469ffa42c36c4ecde"
+      "bytes": 36393,
+      "sha256": "c2023a281e46d35c49f833700ccedca70621dcdd5d6d152c91e689d69a3f6843"
     },
     {
       "path": "renderer/solio-office-view.mjs",
@@ -1602,8 +1617,8 @@
     },
     {
       "path": "renderer/solio-places.css",
-      "bytes": 29106,
-      "sha256": "7408c1c3110fad9fb4f36e4efe9a72ccbc3015406dcfaf4f731ba3cd081bd538"
+      "bytes": 29728,
+      "sha256": "07a53e97d521b52e141b086504f469d87662b8cc9f072a1ca6dbf9c28ccd89ef"
     },
     {
       "path": "renderer/solio-places.mjs",
@@ -1622,13 +1637,13 @@
     },
     {
       "path": "renderer/solio-plan-view.mjs",
-      "bytes": 4852,
-      "sha256": "553b14a69a0c509c45115993aac1df4cea9d5c77c6b4a2da20ed7207f8c1185a"
+      "bytes": 5148,
+      "sha256": "727c6cf61a5a66824e03d68a604abbfe4b28c5acafd11e8c61a505cfb6d3132b"
     },
     {
       "path": "renderer/solio-practice-view.mjs",
-      "bytes": 178519,
-      "sha256": "21c55862fd0ee7f6aae2279c57287b7f773f012b2485279a4d4548e5b480d075"
+      "bytes": 180216,
+      "sha256": "d3af45d980ffad786f3e2a593f23b1c22978ee140def9d4d8c6ae58fa86a3d14"
     },
     {
       "path": "renderer/solio-queue.mjs",
@@ -1642,8 +1657,8 @@
     },
     {
       "path": "renderer/solio-shop-view.mjs",
-      "bytes": 34276,
-      "sha256": "8fd57518fbd54c83e8ecb66b85bf97bd4ea076f10c8f2d75bcfc59c920fec3cf"
+      "bytes": 35116,
+      "sha256": "e0164d5e436a02565d7e53bf60be2174aa08114642dfe25476257b17b533ed3a"
     },
     {
       "path": "renderer/solio-shortform-model.mjs",
@@ -1682,8 +1697,8 @@
     },
     {
       "path": "renderer/solio-today-list-ctl.mjs",
-      "bytes": 32156,
-      "sha256": "aca4922d274eb1a56d151cdb36dee5e3f383d8c5aa52b3199a8f14cad75c2e48"
+      "bytes": 32206,
+      "sha256": "38f5b84e17fb6e89f39655e2b40796504a8f73382c4c9e998fcbd2cf78b37e5f"
     },
     {
       "path": "renderer/solio-today-list-view.mjs",
@@ -1697,8 +1712,8 @@
     },
     {
       "path": "renderer/solio-today-list.mjs",
-      "bytes": 84355,
-      "sha256": "26913d8b906a5fb273e1abb50fd46909365a7fc459e8a49796a54b5fccde03f9"
+      "bytes": 85211,
+      "sha256": "417d788d363eddddb78073fe252943f6d019ea0f9b7da062f6eedace86979e7e"
     },
     {
       "path": "renderer/solio-today-money.mjs",
@@ -1767,8 +1782,8 @@
     },
     {
       "path": "renderer/state.mjs",
-      "bytes": 17691,
-      "sha256": "4a42b99293235408f1bba20057cc1c55ddbaaf49aa9eb2ea98d7a587ea38ee81"
+      "bytes": 17685,
+      "sha256": "3e0885fb1653a3ed65427aecf39d0ab676e4932bf452f2da02bd8aedf55a5415"
     },
     {
       "path": "renderer/subscriptions-model.mjs",
@@ -2012,8 +2027,8 @@
     },
     {
       "path": "src/channel-owners.json",
-      "bytes": 11803,
-      "sha256": "4b411a6160e3e9c7270bb2541cc066ac9cf88abf74ea318369630e63d4c34df9"
+      "bytes": 12056,
+      "sha256": "b15c54a46f8b43925de792feb558c76ff920cf16737937330eb9fcbfb40a1edd"
     },
     {
       "path": "src/chatgpt-connection.cjs",
@@ -2307,8 +2322,8 @@
     },
     {
       "path": "src/hand-wired-scopes.cjs",
-      "bytes": 3607,
-      "sha256": "a51748336038ba42608fba3021ca90fce6832fe2e968e05e21dbba3b6cff7c97"
+      "bytes": 3669,
+      "sha256": "a0d33fe99cb0e07fcaf65da6354d38182914ace2d5797c82396eb822dcec43ec"
     },
     {
       "path": "src/harness-clean-fs.cjs",
@@ -2412,8 +2427,8 @@
     },
     {
       "path": "src/main.cjs",
-      "bytes": 252542,
-      "sha256": "7b90ea1ce05429ee5024bbf69ed942f3f2ac6132a32b5e7cec034cd5c91f6bb6"
+      "bytes": 254175,
+      "sha256": "6a3325e2bbb3b1b1d96696d049d8b07999419b86ee1be9f68be7bae35402e893"
     },
     {
       "path": "src/messenger-teacher.cjs",
@@ -2532,8 +2547,8 @@
     },
     {
       "path": "src/native-content.cjs",
-      "bytes": 12309,
-      "sha256": "a29bb8aca0c7c2bd90b6be01973537adb389de330ac3fc883ba8886f6b25ab66"
+      "bytes": 12966,
+      "sha256": "65ed36a5c2e9b91ef33c8658ac1082e72401d4089833be5bf961553b73a77dde"
     },
     {
       "path": "src/notice-link.cjs",
@@ -3132,8 +3147,8 @@
     },
     {
       "path": "src/preload.cjs",
-      "bytes": 148347,
-      "sha256": "79418480504ffcd7670d62a2943af690dd415309ce99cfc2cb423d5af89c241f"
+      "bytes": 151407,
+      "sha256": "13d26142b0139b334669ff942b95b0b31fdbc5387536d114da0e24bac85351d5"
     },
     {
       "path": "src/product-main.cjs",
@@ -3252,8 +3267,8 @@
     },
     {
       "path": "src/shortform-ffmpeg-pins.cjs",
-      "bytes": 4504,
-      "sha256": "6f97f1d63711a49c3362f2251d25004a5f76bc9d94f4820980c0e88ab3ab0875"
+      "bytes": 4420,
+      "sha256": "62653a4f8bf240d6e3e6ca255c0699072ccf7699725cddaecf821f4bb78f5e78"
     },
     {
       "path": "src/sign-in-return.cjs",
@@ -3531,14 +3546,19 @@
       "sha256": "2ebd9781379945ca4058bd5a4a92e6f3205f32b0b9962f8bd7cb69bcee840ad9"
     },
     {
+      "path": "src/solio-hand.cjs",
+      "bytes": 23495,
+      "sha256": "4acdd708613908f1ff7f05b5bdc16c24a5a8a896f92e1f997f422dee24955863"
+    },
+    {
       "path": "src/solio-journey-text.cjs",
-      "bytes": 3947,
-      "sha256": "431cd0f14704a67b49a2eef843ac604fba39ad7999754f0325177768d3f34d24"
+      "bytes": 3940,
+      "sha256": "e54092cec4a277d5de4eb4ab2dfd105066ddc1c94616715d6d0c42ab712a1d91"
     },
     {
       "path": "src/solio-journey.cjs",
-      "bytes": 14309,
-      "sha256": "53abe0ffc99f327fbd514454b602e0aec0299dfef3e3a4a36e6a2edf4c8c8dd5"
+      "bytes": 14648,
+      "sha256": "6cac8714f6a7d42c96db0ce950982c7e3e174cb75dee84bf9b5f18e97dad4fb2"
     },
     {
       "path": "src/solio-launch.cjs",
@@ -3627,8 +3647,8 @@
     },
     {
       "path": "src/solio-offer-text.cjs",
-      "bytes": 2628,
-      "sha256": "2a0737f7dd2a97d2fe8e01f75c5cfcf6dfc1838afa3b6c8b8932019e842f500d"
+      "bytes": 2629,
+      "sha256": "dca0cc8584dae5311a8c598c9b749f90efcfafc74b12a098e82b45a74c1f6aca"
     },
     {
       "path": "src/solio-offer.cjs",
@@ -3767,8 +3787,8 @@
     },
     {
       "path": "src/solio-phone-calls.cjs",
-      "bytes": 27324,
-      "sha256": "c19d95ebca9e8c185f39188547d3c8d1aea25ebda8dddc88441c3aa4d9df1e93"
+      "bytes": 39993,
+      "sha256": "cb13bd67ca7d3852888ac9dfd3d601b62c3b851a7a25008677d4c743b757f4cb"
     },
     {
       "path": "src/solio-pick-engine.cjs",

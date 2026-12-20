@@ -121,13 +121,13 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const f = st.form;
     return { typing: f.typing, values: { ...f.values }, other: { ...f.other }, busy: f.busy, msg: f.msg, fail: f.fail };
   }
-  function scene({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, plan = null, sched = null, note = '', now: t = now() } = {}) {
+  function scene({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, plan = null, sched = null, note = '', now: t = now() } = {}) {
     sync();
     if (disposed || !st.account) { st.last = null; return null; }
     if (isObj(check)) remember(check);
     st.canon = isObj(setup?.canon) ? setup.canon : null;
     const build = () => buildTodayModel({ check: isObj(check) ? { ...check, memory: st.memory } : null, queue, ops, collect,
-      setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, plan: Array.isArray(plan) ? plan : null, ledger: ledger(), sched, ui: st.ui, now: t, note });
+      setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, calls: isObj(calls) ? calls : null, plan: Array.isArray(plan) ? plan : null, ledger: ledger(), sched, ui: st.ui, now: t, note });
     let model = build();
     // 고른 줄이 저절로 빠졌으면(그 자리 단추가 끝났다, 다른 방에서 끝냈다) 맨 위로 뛰지 않고 끝낸 줄처럼 옆 줄을 고른다(3-4)
     const slip = slipOf(st.last?.scene, model.scene);

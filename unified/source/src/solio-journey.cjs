@@ -243,6 +243,11 @@ function apply(o,c,ctx){
   }
   if(c.op==='catalogCase'){
     fields(c,['rates','consent']);check(c.consent===true,'CONSENT');
+    // rates가 null이면 통째로 비운다. 빈 목록은 실수로 온 것이라 validateRates가 계속 막는다.
+    // 칸째 지워 두어야 앞 판 앱도 장부를 손상된 것으로 보지 않는다(12-19).
+    if(c.rates===null){
+      check(Object.hasOwn(o.journey,'rates'),'MISSING');delete o.journey.rates;return;
+    }
     o.journey.rates=validateRates(c.rates,clean);return;
   }
   if(c.op==='rateQuoteCase'){

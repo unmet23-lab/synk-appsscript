@@ -12,6 +12,7 @@ import { collectSourceArgs } from './solio-collect-model.mjs';
 import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-today-ops.mjs';
 import { readMoney, trimDues } from './solio-today-money.mjs';
 import { readBots } from './solio-bots-model.mjs';
+import { callsTodayRow, CALLS_TEXT } from './solio-calls-model.mjs';
 import { BOT_ORDER, checkBot, bizBots, queueBot, opsBot, setupBot, friendOf } from './solio-office-model.mjs';
 export { dayWords };
 
@@ -537,6 +538,17 @@ export function fromBots(bots, now = Date.now()) {
   });
 }
 
+/* ── ④-3 휴대폰 통화 읽기의 점검 봇 줄(12-19) ──
+   켜 둔 계정의 휴대폰이 보이지 않거나 받아쓸 수 없을 때만 하나 선다. 글은 solio-calls-model.mjs가 정한다 */
+export function fromCalls(calls) {
+  const r = callsTodayRow(calls?.snap);
+  if (!r) return [];
+  const title = cutTitle(r.title);
+  const acts = [act('look', CALLS_TEXT.look, 'open', { run: { open: { kind: 'shop-calls' } } }), later()];
+  return [{ id: 'setup:' + r.key, src: 'setup', band: 'setup', rank: 145, title, line: r.line, meta: '', fp: fpOf(...r.fp), group: null, row: null, bot: 'guard',
+    detail: { kind: 'card', head: title, lead: r.lead, table: [], draft: null, note: '', acts: goOne(acts, a => a.id === 'look') } }];
+}
+
 /* ── ⑤ 처음 할 일(setup) ── */
 export const CANON_FIELDS = Object.freeze([
   Object.freeze({ key: 'oneLiner', path: Object.freeze(['identity', 'oneLiner']), label: '하는 일', hint: '예: 망원동 1인 사진관', max: 120 }),
@@ -697,7 +709,7 @@ function consentOf(c, label) {
     confirm: flat(c.confirm) || label, cancel: flat(c.cancel) || '닫기' };
 }
 
-export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, plan = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
+export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, plan = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
   const u = isObj(ui) ? ui : {};
   const src = { check, queue, ops, collect, setup };
   const running = isObj(check?.run) && (check.run.stage === 'checkup' || check.run.stage === 'office');
@@ -719,7 +731,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
   const s = fromSetup({ ...(ok('setup') ? setup || {} : {}), setups: c.setups, fixes: check?.fixes || null, planHeld });
 
-  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...(Array.isArray(plan) ? plan : []), ...s];
+  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...fromCalls(calls), ...(Array.isArray(plan) ? plan : []), ...s];
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
