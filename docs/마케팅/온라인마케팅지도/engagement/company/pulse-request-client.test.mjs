@@ -459,6 +459,41 @@ test('얼굴을 눌러 열면 새 의뢰서가 그 모델로 시작하고, 읽�
   });
 });
 
+test('칸을 열면 앞 칸에서 뜬 「바꿨습니다」 알림이 걷혀, 새로 연 칸의 후보를 덮지 않는다',async()=>{
+  await withDraft(async mount=>{
+    const answers={...emptyAnswers(),name:'온도 향수 50ml',kind:'beauty',models:['F12'],oneThing:'가까이 올수록 따뜻한 향',scene:'gallery',music:'warm',package:'s15'};
+    const one=mount(answers,{step:'draft',pageRead:{...READ},castPick:'M07'}),shown=()=>one.toasts[0].classList.contains('on');
+    assert.ok(shown(),'모델이 바뀌었다는 알림이 떠 있다');
+    one.press('open',{open:'scene'});
+    assert.match(one.view.innerHTML,/<div class="ch[^"]*" role="dialog" aria-label="장면 고르기">/);
+    assert.equal(shown(),false,'장면 칸을 열면 앞 알림은 걷힌다');
+  });
+});
+
+test('낮은 창에서 목차를 굴려 아래 칸을 누르면 굴린 자리가 남고, 열고 닫은 칸은 목차 안으로 들어온다. 목차를 접어 두는 세로 태블릿에서도 닫으면 그 자리다',async()=>{
+  await withDraft(async mount=>{
+    const answers={...emptyAnswers(),name:'온도 향수 50ml',kind:'beauty',models:['F12'],oneThing:'가까이 올수록 따뜻한 향',scene:'gallery',music:'warm',package:'s15'};
+    const one=mount(answers,{step:'draft',pageRead:{...READ}}),shown=[];
+    // 화면을 통째로 새로 그리면 목차는 맨 위로 돌아가고, 접힌 목차(높이 0)는 굴린 자리를 갖지 못한다. 브라우저가 하는 그 일을 흉내 낸다.
+    const rows=flowNode({clientHeight:300});let html=one.view.innerHTML,at=0,folds=false;
+    Object.defineProperty(rows,'scrollTop',{get:()=>rows.clientHeight?at:0,set:value=>{if(rows.clientHeight)at=value;}});
+    Object.defineProperty(one.view,'innerHTML',{configurable:true,get:()=>html,set:value=>{html=value;at=0;rows.clientHeight=folds&&/class="ch[ "]/.test(value)?0:300;}});
+    one.fields['.rail .rows']=rows;one.fields['.rail [data-open="end"]']=flowNode({scrollIntoView:options=>shown.push(options)});
+    rows.scrollTop=96;one.press('open',{open:'end'});
+    assert.match(html,/<li class="row is-open" data-open="end"/);
+    assert.equal(rows.scrollTop,96,'굴리던 자리 그대로다');
+    assert.deepEqual(shown,[{block:'nearest'}],'가려져 있을 때만 보이는 데까지 들인다');
+    one.press('pick',{pick:'black'});one.press('apply');
+    assert.equal(rows.scrollTop,96);assert.equal(shown.length,2,'닫을 때도 방금 바꾼 칸이 보이게 한다');
+    // 칸을 연 채 목차를 다른 데로 굴려 두었으면, 다시 그려도 그 자리를 빼앗지 않는다.
+    one.press('open',{open:'end'});rows.scrollTop=12;const before=shown.length;one.press('undo');
+    assert.equal(rows.scrollTop,12);assert.equal(shown.length,before,'다시 그릴 때는 목차를 움직이지 않는다');
+    one.press('close');folds=true;rows.scrollTop=96;one.press('open',{open:'end'});
+    assert.equal(rows.clientHeight,0,'고르는 동안 목차가 접혀 있다');
+    one.press('close');assert.equal(rows.scrollTop,96,'접었다 펴도 굴리던 자리다');
+  });
+});
+
 test('쓰던 초안이 있을 때 얼굴을 누르면 모델 칸만 바뀌고 되돌리기가 함께 뜬다. 같은 모델이거나 없는 이름이면 아무것도 바꾸지 않는다',async()=>{
   await withDraft(async mount=>{
     const draft=model=>({...emptyAnswers(),name:'온도 향수 50ml',kind:'beauty',models:[model],oneThing:'가까이 올수록 따뜻한 향',scene:'gallery',music:'warm',package:'s15'});

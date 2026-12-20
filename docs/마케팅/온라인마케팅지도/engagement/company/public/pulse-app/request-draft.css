@@ -76,7 +76,7 @@
 .pq .sent-r li{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid;font-size:14px;line-height:1.45}
 .pq .sent-r li b{font-weight:500;font-size:12.5px}
 .pq .sent-r .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;font-size:13px}
-.pq .sent-r .tot b{font-size:22px;font-weight:800;letter-spacing:-.03em}
+.pq .sent-r .tot b{font-size:22px;font-weight:800;letter-spacing:-.03em;white-space:nowrap}
 .pq.B .sent-r ul,.pq.B .sent-r li{border-color:var(--line)}
 .pq.B .sent-r li b,.pq.B .sent-r .tot{color:var(--soft)}
 .pq.B .sent-r .tot b{color:var(--ink)}
@@ -564,6 +564,7 @@
   .pq.B .ask{padding:28px 20px 48px;justify-content:flex-start;min-height:0}
   /* 초안 화면의 큰 제목 숨김(위 .big-line · .note)은 주소 칸 · 읽는 중 · 이름 적기에는 걸지 않는다. */
   .pq.B .ask .big-line{display:block;font-size:40px}
+  .pq.B .ask .big-line span{text-wrap:balance}
   .pq.B .ask .note{display:block;font-size:15px}
   .pq.B .ask-f{margin-top:30px}
   .pq.B .cap{flex-direction:column;align-items:flex-start}
@@ -577,4 +578,109 @@
 }
 @media (prefers-reduced-motion:reduce){
   .pq.B .rd li,.pq.B .rd-bar i{transition:none}
+}
+
+/* ───── 폭마다 맞추기(12-20) ─────
+   휴대폰(760px까지)과 PC 배치만 있어서, 세로로 든 태블릿에서 사진이 화면 밖으로 잘리고 고르는 이름이 「콘크…」로 줄고 읽어 온 것이 한 글자씩 세로로 섰다. */
+/* 고르는 이름과 그 아래 설명은 줄이지 않고 접는다. 숨긴 굵은 글이 자리를 미리 잡아, 고르거나 짚을 때 줄 수가 바뀌지 않는다. */
+.pq.B .it .n{display:grid;white-space:normal;overflow:visible}
+.pq.B .it .n>span,.pq.B .it .n::before{grid-area:1/1;min-width:0;overflow-wrap:anywhere}
+.pq.B .it .n::before{content:attr(data-n);visibility:hidden;font-weight:800}
+.pq.B .it .s,.pq.B .m-rows .row .val{white-space:normal;overflow-wrap:anywhere}
+@media (min-width:761px){
+  /* 휴대폰에서는 이 사이가 사진과 이름도 떼어 놓으니, 사진을 숨기는 폭에서만 걷는다. */
+  .pq.B .it:has(>.tg:empty){column-gap:0}
+  .pq.B .ch:has(:is(#pq-lc,#pq-el,.ch-len)) .it{padding:7px 0}
+  .pq.B .ch:has(:is(#pq-lc,#pq-el,.ch-len)) .it .n{line-height:1.18}
+  .pq.B .ch-stage .ch-big{max-width:100%}
+}
+/* 읽어 온 것: 사진 옆에 설 자리가 모자라면 표를 사진 아래로 내려 한 줄씩 읽히게 한다. 작은 컷 설명도 시각을 위로 올려 폭을 다 쓴다. */
+@media (min-width:761px) and (max-width:1359px){
+  .pq.B .shots{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pq.B .shots .spec{grid-column:1/-1;margin-top:8px}
+  .pq.B .look figcaption,.pq.B .look figcaption .tc{display:block}
+  .pq.B .look figcaption .wd{-webkit-line-clamp:3;min-height:4.35em}
+}
+/* 태블릿과 좁은 창: 목차를 조금 좁히고, 그림은 남는 폭과 높이 가운데 작은 쪽에 맞춘다. */
+@media (min-width:761px) and (max-width:1179px){
+  .pq.B .rail{width:280px}
+  .pq.B .canvas{left:280px}
+  .pq.B .rail .rail-top{padding:28px 22px 0}
+  .pq.B .rail .proj{padding:34px 22px 12px}
+  .pq.B .rail .hint{padding:0 22px 14px}
+  .pq.B .rail .row{grid-template-columns:24px minmax(0,1fr) auto;column-gap:10px;padding:12px 22px}
+  .pq.B .rail-b{padding:16px 22px 22px}
+  .pq.B .ask{padding:48px 36px 64px}
+  .pq.B .ask .big-line{font-size:40px}
+  .pq.B .ask.shot{grid-template-columns:minmax(0,1fr) 300px;column-gap:36px}
+  .pq.B .ask.shot.wide{grid-template-columns:minmax(0,1fr)}
+  .pq.B .spread{gap:36px;padding:32px 36px 44px}
+  .pq.B .big-line .l2{font-size:40px}
+  .pq.B .look{margin-top:36px}
+  .pq.B .sec{padding:44px 36px 0}
+  .pq.B .sec-h,.pq.B .readout{grid-template-columns:104px minmax(0,1fr)}
+  .pq.B .ch-top{padding:26px 36px 0}
+  .pq.B .ch-list{padding:26px 0 36px 36px}
+  .pq.B .ch-stage{padding:26px 36px 36px 28px}
+  .pq.B .ch-act{padding:14px 36px}
+  .pq.B .ch-stage .ch-big{width:min(100%,calc(max(240px,100vh - 356px)*3/4));height:auto;min-height:0;max-height:none}
+  .pq.B .ch-stage .ch-big.tall,.pq.B .ch-stage .frame{width:min(100%,calc(max(240px,100vh - 356px)*9/16));height:auto;min-height:0;max-height:none}
+  .pq .ch-empty{width:100%;height:auto;min-height:0;max-height:none}
+  .pq.B .ch-len .p{font-size:clamp(52px,7.4vw,76px)}
+  html[lang="en"] .pq.B .ch-len .p{font-size:clamp(44px,5vw,56px)}
+  /* 읽어 온 것을 고치는 화면은 적는 칸이 주인공이라 사진보다 넓게 쓴다 */
+  .pq.B .ch:has(.read-list){grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}
+  .pq .sent{grid-template-columns:minmax(0,1fr) 380px}
+  .pq .sent-in{padding:0 36px 56px}
+  .pq .sent-r{padding:0 36px 56px 0}
+}
+/* 세로로 든 태블릿: 초안은 큰 화면을 위에, 나머지 세 컷을 그 아래 한 줄로 세운다. 고르는 동안은 목차를 덮고 화면을 다 쓴다(휴대폰과 같은 뜻). */
+@media (min-width:761px) and (max-width:1179px) and (orientation:portrait){
+  .pq.B .rail{width:264px}
+  .pq.B .canvas{left:264px}
+  .pq.B .ask{padding:48px 32px 64px}
+  .pq.B .ask .big-line{font-size:36px}
+  .pq.B .ask.shot{display:flex;justify-content:flex-start}
+  .pq.B .shot-v,.pq.B .ask.shot.wide .shot-v{flex:none;margin-top:28px;max-height:52vh}
+  .pq.B .spread{display:flex;flex-direction:column;gap:0;min-height:0;padding:30px 32px 40px}
+  .pq.B .right{display:contents}
+  .pq.B .right .eyebrow{order:1}
+  .pq.B .right .big-line{order:2;margin-top:14px}
+  .pq.B .spread .lead{order:3;width:min(100%,calc(66vh*9/16));margin-top:22px}
+  .pq.B .spread .lead .frame{width:100%;height:auto;min-height:0;max-height:none}
+  .pq.B .look{order:4;width:100%;max-width:none;margin-top:34px}
+  .pq.B .right .note{order:5;margin-top:26px}
+  .pq.B .sec{padding:40px 32px 0}
+  .pq.B .sec-h,.pq.B .readout{display:block}
+  .pq.B .sec-h h2{margin-top:6px;font-size:26px}
+  .pq.B .readout{padding:24px 0 56px}
+  .pq.B:has(.ch) .rail{display:none}
+  .pq.B:has(.ch) .canvas{left:0}
+  .pq.B .ch{grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr)}
+  .pq.B .ch-stage .ch-info h3{font-size:34px}
+  .pq.B .ch-stage .ch-info h3.sm{font-size:26px}
+  .pq .sent{grid-template-columns:minmax(0,1fr);align-content:end}
+  .pq .sent-in{padding:56px 44px 40px}
+  .pq .sent h2{font-size:84px}
+  .pq .sent-r{padding:0 44px 60px}
+  .pq .sent .sent-r .tot{max-width:none}
+}
+/* 낮은 창: 13인치 노트북과 눕힌 태블릿에서 일곱 칸이 한눈에 들게 줄 사이를 좁힌다. */
+@media (min-width:761px) and (max-height:800px){
+  .pq.B .rail .row{padding-top:8px;padding-bottom:8px}
+}
+@media (min-width:761px) and (max-height:700px){
+  .pq.B .rail .rail-top{padding-top:20px}
+  .pq.B .rail .proj{padding-top:20px;padding-bottom:8px}
+  .pq.B .rail .hint{padding-bottom:12px}
+  .pq.B .rail-b{padding-top:12px;padding-bottom:16px}
+  .pq:has(.sheet) .toast{top:12px;bottom:auto}
+}
+/* 눕힌 휴대폰처럼 아주 낮은 창: 목차만 따로 굴리면 한 줄도 보이지 않아, 왼쪽을 통째로 굴리고 값과 보내기를 아래에 붙여 둔다. */
+@media (min-width:761px) and (max-height:560px){
+  .pq.B .rail{overflow-y:auto;overscroll-behavior:contain;scroll-padding-bottom:150px}
+  .pq.B .rail .rows{flex:none;overflow:visible}
+  .pq.B .rail-b{position:sticky;bottom:0;margin-top:auto;padding-top:10px;padding-bottom:12px;background:#fff}
+  .pq.B .rail-b .send{height:44px;margin-top:8px}
+  .pq.B .rail-b .need:not(.lk,.ok){display:none}
 }

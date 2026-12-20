@@ -1313,7 +1313,7 @@ export default {
   "반영했어요":"Done",
   "반영하고 있어요":"In progress",
   "의견 더 남기기":"Add more notes",
-  "범위: {scope} 일정: {schedule}":"Scope: {scope} — Schedule: {schedule}",
+  "범위: {scope} 일정: {schedule}":"Scope: {scope} Schedule: {schedule}",
   "담당자가 반영 방법과 일정을 정리하고 있어요.":"Your producer is working out how and when to make these changes.",
   "인스타그램":"Instagram",
   "유튜브":"YouTube",

@@ -84,7 +84,7 @@ html.sx.view-entry .app-header{display:none!important}
 .sx-hall{--sx-w0:84px;--sx-gap:3px;position:relative;overflow:hidden;background:#050505}
 .sx-hall-track{position:absolute;inset:0 auto 0 0;display:flex;gap:var(--sx-gap);height:100%;will-change:transform;transition:transform 1s var(--sx-out)}
 .sx-hall-track.is-still,.sx-hall-track.is-still :is(.sx-hall-strip,.sx-hall-tag){transition:none}
-.sx-hall-strip{position:relative;flex:none;width:var(--sx-w0);height:100%;overflow:hidden;background:#111;filter:saturate(.8) brightness(.8);transition:width 1s var(--sx-out),margin 1s var(--sx-out),opacity .7s var(--sx-io),filter .7s var(--sx-io)}
+.sx-hall-strip{position:relative;flex:none;width:var(--sx-ws,var(--sx-w0));height:100%;overflow:hidden;background:#111;filter:saturate(.8) brightness(.8);transition:width 1s var(--sx-out),margin 1s var(--sx-out),opacity .7s var(--sx-io),filter .7s var(--sx-io)}
 .sx-hall-strip.is-on{width:var(--sx-w1,40vw);filter:none}
 .sx-hall-strip>:is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%}
 .sx-hall-strip>img.is-char-img{object-position:56% 48%}
@@ -1199,7 +1199,7 @@ html[lang="en"] .sx-q-line{grid-template-columns:100px minmax(0,1fr)}
 .sx-pay-steps li::before{content:counter(sx-pay,decimal-leading-zero);position:absolute;left:0;top:.28em;font-family:var(--sx-mono);font-size:12px;color:var(--sx-faint)}
 .sx-pay-steps li.is-done{color:var(--sx-dim)}
 .sx-pay-steps li.is-done::before{content:'✓';color:var(--sx-ink)}
-.sx-pay-steps .sx-no{margin:0 4px;color:var(--sx-ink);white-space:nowrap}
+.sx-pay-steps .sx-no{margin:0 4px 0 0;color:var(--sx-ink);white-space:nowrap}
 .sx-pay-steps .sx-quiet{font-size:13px}
 .sx-pay-act{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
 .sx-pay-more summary{cursor:pointer;width:max-content}
@@ -1442,9 +1442,9 @@ html.sx.has-room-head:not(.is-staff) .app-header>#pulse-live{grid-area:1/3;margi
 /* 다섯 단계: 단추 글이 단계 이름이다(자동 안내가 이 글로 단계를 읽는다). 지난 칸은 흰 막대, 지금 칸은 노란 막대, 남은 칸은 옅은 막대 */
 .sx-head-steps{grid-area:2/1/3/5;width:min(600px,calc(100vw - var(--sky-pad) - var(--sky-side) - var(--side-w) - var(--side-gap)));margin:0;padding:0;border:0;display:block;pointer-events:auto}
 .sx-head-steps .sx-steps-run{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.sx-head-steps .sx-step{position:relative;min-width:0;padding:11px 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;line-height:1.3;text-align:left;color:rgba(255,255,255,.9);text-shadow:0 1px 10px rgba(3,21,46,.5);transition:opacity .2s}
+.sx-head-steps .sx-step{position:relative;min-width:0;padding:11px 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;line-height:1.3;text-align:left;color:rgba(255,255,255,.96);text-shadow:0 1px 10px rgba(3,21,46,.5);transition:opacity .2s}
 .sx-head-steps .sx-step::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;border-radius:2px;background:rgba(255,255,255,.3);transition:background .25s}
-.sx-head-steps .sx-step:disabled{cursor:default;color:rgba(255,255,255,.72)}
+.sx-head-steps .sx-step:disabled{cursor:default;color:rgba(255,255,255,.9)}/* 남은 단계는 막대가 옅은 것으로 안다 — 이름까지 흐리면 밝은 하늘에 묻힌다 */
 .sx-head-steps .sx-step.is-done::before{background:#fff}
 .sx-head-steps .sx-step.is-now{font-weight:800;color:#fff}
 .sx-head-steps .sx-step.is-now::before{background:var(--sky-mark)}
@@ -1463,11 +1463,12 @@ html.sx:not(.is-staff) .header-actions .sx-more .locale-option{display:inline-bl
 /* 알림 글(보냈어요 · 연결 안내)도 흰 알약 */
 html.sx.has-room-head:not(.is-staff) :is(.notice,.connection-banner),html.has-demo-nav .sx-demo-note{box-sizing:border-box;width:max-content;max-width:min(560px,calc(100vw - 32px));border-radius:22px;padding:10px 20px;background:#fff;color:var(--sky-navy);font-size:15px;font-weight:800;box-shadow:0 16px 36px -14px rgba(3,21,46,.6)}
 /* ── 방 짜임 ── */
-.sx-room[data-room-a]{background:none;min-height:100vh;min-height:100dvh}
+.sx-room[data-room-a]{background:none;min-height:100vh;min-height:calc(100dvh - var(--demo-bar,0px))}
 .sx-room-a{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--side-w));grid-template-rows:auto minmax(0,1fr);column-gap:var(--side-gap);height:100vh;height:calc(100dvh - var(--demo-bar,0px));padding:clamp(84px,11vh,104px) var(--sky-side) clamp(20px,3.4vh,36px) var(--sky-pad)}
 .sx-room-intro{grid-area:1/1;display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;padding-top:clamp(36px,6.4vh,60px);text-shadow:0 1px 14px rgba(3,21,46,.38)}
 .sx-room[data-room-a] .sx-display{max-width:12em;margin:0;font-weight:800;font-size:clamp(34px,min(4vw,6.6vh),56px);line-height:1.18;letter-spacing:-.045em;color:#fff}
-.sx-room[data-room-a] .sx-room-lead{max-width:34em;margin:0;font-size:17px;font-weight:500;line-height:1.55;color:var(--sx-dim)}
+/* 안내 글은 유리 없이 하늘 위에 바로 선다: 그림자를 글자 둘레에 붙여 구름 앞에서도 읽힌다 */
+.sx-room[data-room-a] .sx-room-lead{max-width:34em;margin:0;font-size:17px;font-weight:500;line-height:1.55;color:rgba(255,255,255,.94);text-shadow:0 0 3px rgba(3,21,46,.5),0 0 10px rgba(3,21,46,.6),0 0 24px rgba(3,21,46,.55)}
 /* 차례 줄: 차례 이름은 알약(내 차례는 노랑, 저희 차례는 남색 유리, 마쳤어요는 민트), 옆에 지금 확인하는 것 */
 .sx-room[data-room-a] .sx-turn{position:relative;isolation:isolate;display:grid;grid-auto-flow:column;grid-template-columns:auto auto auto;justify-content:start;align-items:center;column-gap:22px;margin:0 0 4px;padding-left:10px;font-size:13px;font-weight:800;line-height:1.3;color:#fff;text-shadow:none}
 .sx-room[data-room-a] .sx-turn i{position:absolute;z-index:-1;grid-area:1/1/2/2;inset:-5px -10px;width:auto;height:auto;border-radius:999px;background:var(--sky-sec);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);animation:none}
@@ -1475,7 +1476,7 @@ html.sx.has-room-head:not(.is-staff) :is(.notice,.connection-banner),html.has-de
 .sx-room[data-room-a] .sx-turn:has(>i.is-you){color:var(--sky-navy)}
 .sx-room[data-room-a] .sx-turn i.is-done{background:var(--sky-ok);box-shadow:none}
 .sx-room[data-room-a] .sx-turn:has(>i.is-done){color:var(--sky-navy)}
-.sx-room[data-room-a] .sx-turn span{margin:0;font-weight:500;color:#fff;text-shadow:0 1px 10px rgba(3,21,46,.5)}
+.sx-room[data-room-a] .sx-turn span{margin:0;font-weight:500;color:#fff;text-shadow:0 0 2px rgba(3,21,46,.6),0 0 6px rgba(3,21,46,.6),0 0 14px rgba(3,21,46,.6)}
 .sx-room[data-room-a] .sx-turn .sx-no{font-weight:800}
 /* 그림: 제 비율 그대로 둥근 모서리, 글 아래 왼쪽에 선다. 이름표는 그림 아래 한 줄 */
 .sx-room-stage{--cap:30px;grid-area:2/1;position:relative;min-width:0;min-height:0;margin-top:clamp(14px,2.8vh,26px)}
@@ -1487,8 +1488,9 @@ html.sx.has-room-head:not(.is-staff) :is(.notice,.connection-banner),html.has-de
 .sx-room-stage>video.sx-q-fill{aspect-ratio:auto 9/16}
 .sx-room-stage>video.sx-q-fill{aspect-ratio:auto 9/16}
 .sx-room-stage>img.sx-q-fill[data-cap]{max-width:min(100%,calc(var(--cap-w,9999px)*var(--cap-k)));max-height:min(calc(100% - var(--cap)),calc(var(--cap-h,9999px)*var(--cap-k)))}
-.sx-room-stage .sx-room-cap{position:absolute;left:0;right:0;top:var(--cap-top,auto);bottom:0;max-width:none;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px;text-align:left;color:var(--sx-dim);text-shadow:0 1px 10px rgba(3,21,46,.5)}
+.sx-room-stage .sx-room-cap{position:absolute;left:0;right:0;top:var(--cap-top,auto);bottom:0;max-width:none;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px;text-align:left;color:rgba(255,255,255,.94);text-shadow:0 0 2px rgba(3,21,46,.6),0 0 6px rgba(3,21,46,.6),0 0 14px rgba(3,21,46,.6)}
 .sx-room-stage .sx-room-cap b{font-weight:500}
+.sx-room-stage .sx-room-cap .sx-no{color:inherit}
 /* 누르면 열리는 그림(시안 · 최종본 · 장면 이미지): 누르는 자리는 그림 위에만(mountRoom이 잰다), 영상이면 흰 재생 표 */
 .sx-room-play{border-radius:24px}
 .sx-room-stage>.sx-room-play{left:var(--play-l,0);top:var(--play-t,0);right:auto;bottom:auto;width:var(--play-w,100%);height:var(--play-h,calc(100% - var(--cap)));z-index:2}
@@ -1507,7 +1509,13 @@ html.sx.has-room-head:not(.is-staff) :is(.notice,.connection-banner),html.has-de
 .sx-room-cutrow::-webkit-scrollbar{display:none}
 .sx-room-cutrow>li{position:relative;flex:none;height:100%;min-width:0}
 .sx-room-cutrow img{display:block;height:100%;width:auto;max-width:none;object-fit:contain;border-radius:20px}
-.sx-room-cutrow .sx-no{position:absolute;left:14px;top:10px;font-weight:800;color:#fff;text-shadow:0 1px 6px rgba(3,21,46,.7)}
+/* 컷 번호: 흰 바탕 제품 사진 위에서도 읽히게 남색 알약에 담는다 */
+.sx-room-cutrow .sx-no{position:absolute;left:10px;top:10px;padding:3px 9px;border-radius:999px;background:rgba(8,30,62,.66);font-size:13px;font-weight:800;line-height:18px;color:#fff}
+/* 좁은 PC 화면: 장면 이미지 설명이 한 줄에 다 안 들어 끝이 잘렸다 — 두 줄까지 둔다 */
+@media (min-width:821px) and (max-width:1199.98px) and (min-aspect-ratio:10001/10000){
+  .sx-room-stage:has(>.sx-room-cutrow){--cap:50px}
+  .sx-room-stage>.sx-room-cutrow~.sx-room-cap{top:calc(100% - 40px);bottom:auto;white-space:normal;text-wrap:balance}
+}
 /* 모델 복도(모델 제안 · 멈춘 복도)와 한 명 띠 */
 .sx-room-stage :is(.sx-room-hall,.sx-hall){position:absolute;inset:0 0 var(--cap) 0;height:auto;min-height:0;border-radius:24px;background:#0d2c56}
 .sx-room-stage .sx-room-hall>.sx-hall{inset:0}
@@ -1518,8 +1526,11 @@ html.sx.has-room-head:not(.is-staff) :is(.notice,.connection-banner),html.has-de
 .sx-hall.is-one .sx-hall-track{position:absolute;inset:0;display:flex;justify-content:flex-start;transform:none;transition:none}
 .sx-hall.is-one .sx-hall-strip{width:auto;height:100%;aspect-ratio:9/16;max-width:100%;border-radius:24px;filter:none;box-shadow:0 30px 60px -28px rgba(3,21,46,.65)}
 .sx-hall.is-one .sx-hall-tag{opacity:1;transform:none}
-.sx-room-stage>.sx-hall.is-one>.sx-hall-note{top:auto;right:auto;left:0;bottom:calc(-1*var(--cap));padding:0;background:none;font-size:13px;line-height:20px;color:var(--sx-dim)}
-.sx-room-hint{position:absolute;left:0;bottom:0;z-index:2;margin:0;line-height:20px;color:var(--sx-dim)}
+/* 제작 단계 판이 위에 선 낮은 화면에서는 사진이 작아진다(1024×768에서 폭 110px): 설명은 빼고 이름만 작게 두어 얼굴을 덮지 않는다 */
+.sx-room-stage>.sx-hall.is-one .sx-hall-strip{container-type:inline-size}
+@container (max-width:149.98px){.sx-room-stage>.sx-hall.is-one .sx-hall-tag{padding:36px 14px 12px}.sx-room-stage>.sx-hall.is-one .sx-hall-name{font-size:17px}.sx-room-stage>.sx-hall.is-one .sx-hall-tag .sx-small{display:none}}
+.sx-room-stage>.sx-hall.is-one>.sx-hall-note{top:auto;right:auto;left:0;bottom:calc(-1*var(--cap));padding:0;background:none;font-size:13px;line-height:20px;color:rgba(255,255,255,.94);text-shadow:0 0 2px rgba(3,21,46,.6),0 0 6px rgba(3,21,46,.6),0 0 14px rgba(3,21,46,.6)}
+.sx-room-hint{position:absolute;left:0;bottom:0;z-index:2;margin:0;line-height:20px;color:rgba(255,255,255,.94);text-shadow:0 0 2px rgba(3,21,46,.6),0 0 6px rgba(3,21,46,.6),0 0 14px rgba(3,21,46,.6)}
 /* ── 유리 판: 굴러가는 칸(.sx-room-main)과 늘 보이는 단추 줄(.sx-room-side-foot) ── */
 .sx-room-side{grid-area:1/2/3/3;position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;border-radius:28px;background:rgba(12,38,78,.3);-webkit-backdrop-filter:blur(20px) saturate(1.15);backdrop-filter:blur(20px) saturate(1.15);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 30px 60px -30px rgba(3,21,46,.5)}
 .sx-room-side>.sx-room-main{flex:1 1 auto;display:flex;flex-direction:column;gap:22px;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent;padding:32px 32px 28px}
@@ -1573,6 +1584,9 @@ button.sx-fold[aria-expanded=true]{background:var(--sky-fill-hover)}
 .sx-fold-t small{font-size:13px;font-weight:500;color:var(--sx-dim)}
 .sx-fold-t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:800;letter-spacing:-.02em}
 .sx-fold.is-new::after{content:'';position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--sky-mark)}
+/* 작은 휴대폰의 영어: 상태 칸은 판이 없어 오른쪽 여백이 보이지 않으니, 그만큼 글에 내주어 「Confirmed」가 줄지 않는다. */
+@media (max-width:374px){.sx-fold{gap:8px}.sx-fold.is-status{padding-right:0}}
+@media (max-width:339px){.sx-fold-ico{width:36px;height:36px}}
 .sx-room-chosen[hidden]{display:none}
 /* 상태 카드(되묻기 · 결제 · 끝맺음 · 모델 제안 · 고른 방향 · 맞춤 인물 · 입구): 판 안의 칸이라 줄 긋기 대신 사이를 띄운다 */
 .sx-room[data-room-a] :is(.sx-pay,.sx-done,.sx-persona,.sx-dp-chosen,.sx-propose){max-width:none;padding:0;border:0}
@@ -1589,9 +1603,11 @@ button.sx-fold[aria-expanded=true]{background:var(--sky-fill-hover)}
 .sx-room[data-room-a] .sx-asks li.is-answered>.sx-small{color:var(--sky-ok);font-weight:800}
 /* 결제: 값은 크게, 나머지는 줄로 */
 .sx-room[data-room-a] .sx-pay{gap:18px}
-.sx-room[data-room-a] .sx-pay-terms{grid-template-columns:repeat(3,minmax(0,auto));justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--sx-rule)}
+/* 값 · 기간 · 수정: 칸은 글 너비대로 서고 남는 자리는 사이로 간다. 긴 영어 값이 옆 칸에 붙던 것 — 그래도 모자라면 끝 칸이 아랫줄로 내려간다 */
+.sx-room[data-room-a] .sx-pay-terms{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 16px;padding-bottom:18px;border-bottom:1px solid var(--sx-rule)}
 .sx-room[data-room-a] .sx-pay-terms dt{font-size:15px;font-weight:500;color:var(--sx-dim)}
 .sx-room[data-room-a] .sx-pay-terms dd{margin-top:4px;font-size:34px;font-weight:800;line-height:1.15;letter-spacing:-.04em}
+html[lang="en"] .sx-room[data-room-a] .sx-pay-terms dd{font-size:30px}
 .sx-room[data-room-a] .sx-pay-fee{margin:0;font-size:15px}
 .sx-room[data-room-a] .sx-pay-guide{gap:6px;padding:18px 20px;border:0;border-radius:16px;background:#fff;color:var(--sky-navy)}
 .sx-room[data-room-a] .sx-pay-guide .sx-small{font-weight:800;color:rgba(11,37,69,.72)}
@@ -1619,8 +1635,11 @@ button.sx-fold[aria-expanded=true]{background:var(--sky-fill-hover)}
 /* 두 답은 나란한 단추다: 한 칸 띄어쓰기로는 한 문장처럼 읽힌다 */
 .sx-done-portfolio .sx-done-next{display:flex;flex-wrap:wrap;gap:4px 20px}
 .sx-audit{display:grid;gap:8px;max-width:34em;padding:14px 16px;border-radius:16px;background:rgba(11,37,69,.05);color:var(--sx-ink)}
-:is(.sx-room[data-room-a],.sx-brief) .sx-audit{background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);color:#fff}
+:is(.sx-room[data-room-a],.sx-brief) .sx-audit{max-width:none;background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);color:#fff}
+.sx-audit:not([open]){gap:0}
 .sx-audit summary{display:grid;gap:2px;cursor:pointer;list-style:none}
+.sx-audit summary>b::after{content:' +'}
+.sx-audit[open] summary>b::after{content:' −'}
 .sx-audit summary::-webkit-details-marker{display:none}
 .sx-audit summary .sx-small{color:var(--sx-dim)}
 .sx-audit h3{margin:10px 0 0;font-weight:800}
@@ -1628,6 +1647,7 @@ button.sx-fold[aria-expanded=true]{background:var(--sky-fill-hover)}
 .sx-audit-risks span{color:var(--sx-dim)}
 .sx-audit-hooks .sx-small{font-weight:800}
 .sx-audit-note{margin:6px 0 0;color:var(--sx-dim)}
+.sx-audit :is(ol,ul,.sx-audit-note){max-width:40em}
 .sx-tick.is-optional span{font-weight:500}
 /* 모델 제안 · 고른 방향 · 맞춤 인물 */
 .sx-room[data-room-a] .sx-propose{gap:10px;justify-items:stretch}
@@ -1647,10 +1667,11 @@ html.sx .sx-room-tail .sx-offer p{max-width:none;margin:4px 0 10px;font-size:13p
 .sx-dp-opts{display:grid;gap:8px;justify-items:start}
 .sx-dp-opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;width:100%;min-height:76px;padding:10px 18px 10px 10px;border-radius:20px;background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);color:#fff;text-align:left;transition:background .15s}
 .sx-dp-opt img{width:66px;height:88px;border-radius:12px;object-fit:cover;object-position:50% 25%}
-.sx-dp-opt-t{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;align-items:center;min-width:0}
-.sx-dp-opt-t b{font-size:17px;font-weight:800;line-height:1.35;letter-spacing:-.03em}
-.sx-dp-opt-t em{justify-self:start;padding:2px 9px;border-radius:999px;background:var(--sky-fill-hover);font-size:13px;font-weight:800;font-style:normal;line-height:1.5}
-.sx-dp-opt-t>span{grid-column:1/3;font-size:15px;font-weight:500;line-height:1.5;color:var(--sx-dim)}
+/* 이름과 「추천」은 한 줄에 서고, 자리가 모자라면 딱지가 통째로 다음 줄로 내려간다(360px에서 「추천」이 두 줄로 쪼개졌다) */
+.sx-dp-opt-t{display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:4px 8px;min-width:0}
+.sx-dp-opt-t b{min-width:0;font-size:17px;font-weight:800;line-height:1.35;letter-spacing:-.03em}
+.sx-dp-opt-t em{flex:none;padding:2px 9px;white-space:nowrap;border-radius:999px;background:var(--sky-fill-hover);font-size:13px;font-weight:800;font-style:normal;line-height:1.5}
+.sx-dp-opt-t>span{flex:1 0 100%;font-size:15px;font-weight:500;line-height:1.5;color:var(--sx-dim)}
 .sx-dp-opt.is-on{background:#fff;box-shadow:0 18px 34px -20px rgba(3,21,46,.75);color:var(--sky-navy)}
 .sx-dp-opt.is-on em{background:#E3ECF7}
 .sx-dp-opt.is-on .sx-dp-opt-t>span{color:rgba(11,37,69,.74)}
@@ -1739,7 +1760,7 @@ html.has-dp-sheet{overflow:hidden}
 .sx-draft:is([data-ratio="16:9"],[data-ratio="21:9"]){--thumb:136px}
 .sx-draft:is([data-ratio="1:1"],[data-ratio="4:5"],[data-ratio="4:3"],[data-ratio="3:4"]){--thumb:92px}
 .sx-draft-head{display:grid;gap:6px}
-.sx-draft-label{font-size:15px;color:var(--sx-dim)}
+.sx-draft-label{font-size:15px;color:rgba(255,255,255,.94);text-shadow:0 0 2px rgba(3,21,46,.6),0 0 6px rgba(3,21,46,.6),0 0 14px rgba(3,21,46,.6)}
 .sx-room[data-room-a] .sx-draft-line{max-width:15em;font-size:clamp(28px,min(3.2vw,5.4vh),44px);line-height:1.22}
 .sx-cuts{margin:0;padding:0;list-style:none}
 .sx-cut-facts{margin:0 0 4px;font-weight:800;color:#fff}
@@ -1927,6 +1948,7 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-watch .sx-note-row.is-done>.sx-no[data-no]::before{background:var(--sky-ok)}
 .sx-watch .sx-note-row .sx-body{font-size:15px;font-weight:500;line-height:1.55;color:#fff}
 .sx-watch .sx-note-row .sx-small{font-size:13px;line-height:1.55;color:var(--sx-dim)}
+.sx-note-ruling{margin-top:6px;white-space:pre-line}.sx-note-ruling>b{display:block}
 .sx-watch .sx-note-row .sx-link{margin:6px 16px 0 0;font-size:13px;font-weight:800;text-decoration:none;color:#fff}
 .sx-watch .sx-note-edit textarea{margin:6px 0 0}
 .sx-watch .sx-note-old summary{font-weight:800;color:#fff}
@@ -2091,9 +2113,30 @@ html.has-brief-open{overflow:hidden}
   .sx-room-side-foot{padding:12px 28px 22px}
   .sx-room[data-room-a] .sx-room-lead{font-size:15px}
 }
+/* 방향 고르기: 결정하는 자리라 값 · 받으실 날 · 수정이 「추천대로 맡기기」와 한 화면에 보여야 한다. 작은 노트북에서는 판 안의 그림과 틈을 줄여 다 담는다. */
+@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:900px){
+  .sx-room[data-dp] .sx-room-side>.sx-room-main{gap:18px}
+  .sx-room[data-dp] .sx-dp-opt img{width:51px;height:68px}
+}
+@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:820px){
+  .sx-room[data-dp] .sx-room-side>.sx-room-main{gap:14px;padding-top:24px}
+  .sx-room[data-dp] .sx-dp-opt img{width:42px;height:56px;border-radius:10px}
+  .sx-room[data-dp] .sx-dp-opts-more{padding-block:2px}
+  .sx-room[data-dp] .sx-fold{min-height:52px;padding-block:6px}
+  .sx-room[data-dp] .sx-fold-ico{width:40px;height:40px}
+  .sx-room[data-dp] .sx-dp-kv{padding-top:14px}
+  .sx-room[data-dp] .sx-dp-incl{margin-top:8px}
+  .sx-room[data-dp] .sx-room-side-foot{padding-top:10px;padding-bottom:22px}
+}
+@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:700px){
+  .sx-room[data-dp] .sx-dp-folds{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  .sx-room[data-dp] .sx-dp-folds .sx-fold{padding-inline:12px}
+  .sx-room[data-dp] .sx-dp-folds .sx-fold-ico{display:none}
+}
 /* ── 휴대폰 · 세로 창: 머리는 흐름 안(로고 · 단추 / 이름 · 지금 단계 / 막대), 글 → 그림 → 유리 판, 단추 줄은 아래에 붙는다 ── */
 @media (max-width:820px),(max-aspect-ratio:1/1){
-  :root{--sky-back:var(--sky-tint),linear-gradient(180deg,rgba(6,28,60,.42) 0%,rgba(6,28,60,.12) 45%,rgba(6,28,60,.4) 100%),#2A6BB0 url('./assets/request/sky-opalin.webp') 43% 100%/cover no-repeat}
+  /* 하늘은 위가 깊고 아래로 갈수록 밝다. 가장 밝은 자리는 글이 끝나는 절반 아래(66%)에 둔다 — 45%에 두면 작은 휴대폰에서 안내 글 끝줄이 밝은 구름 위에 서서 명암비가 1.5 아래로 떨어졌다(12-20) */
+  :root{--sky-back:var(--sky-tint),linear-gradient(180deg,rgba(6,28,60,.46) 0%,rgba(6,28,60,.32) 44%,rgba(6,28,60,.12) 66%,rgba(6,28,60,.4) 100%),#2A6BB0 url('./assets/request/sky-opalin.webp') 43% 100%/cover no-repeat}
   :is(html.sx.has-room-head:not(.is-staff) .app-header,.sx-room-bar.is-head){position:relative;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;padding:12px 20px 0}
   :is(html.sx.has-room-head:not(.is-staff) .app-header .brand,.sx-room-bar.is-head .sx-logo) img{height:20px}
   html.sx.has-room-head:not(.is-staff) .app-header>#pulse-live{grid-area:1/2;justify-self:end}
@@ -2120,7 +2163,15 @@ html.has-brief-open{overflow:hidden}
   :is(.sx-room-stage,.sx-dp-still)>:is(.sx-q-fill,.sx-dp-film){right:0;margin-inline:auto}
   .sx-room-stage .sx-room-cap{text-align:center}
   .sx-hall.is-one .sx-hall-track{justify-content:center}
-  .sx-room-cutrow{margin-right:-20px;padding-right:20px;border-radius:0}
+  .sx-room-stage>.sx-hall.is-one>.sx-hall-note{right:0;text-align:center}
+  /* 되묻기 · 결제 안내는 할 일 카드가 앞이라 그림이 그 뒤에 선다: 아래에 숨 쉴 자리를 두고, 「받으실 날」 줄은 그림 위를 가로지르지 않게 맨 끝에 붙는다 */
+  .sx-room-side~.sx-room-stage{margin-bottom:calc(env(safe-area-inset-bottom) + 26px)}
+  .sx-room-side:has(~.sx-room-stage)>.sx-room-side-foot{order:1}
+  .sx-room-cutrow{justify-content:safe center;margin-right:-20px;padding-right:20px;border-radius:0}
+  /* 장면 이미지 설명은 한 줄에 다 안 든다: 흐름에 두어 「달라질 수 있어요」까지 다 읽힌다 */
+  .sx-room-stage:has(>.sx-room-cutrow){height:auto}
+  .sx-room-stage>.sx-room-cutrow{position:relative;inset:auto;height:calc(var(--stage-h) - var(--cap))}
+  .sx-room-stage>.sx-room-cutrow~.sx-room-cap{position:static;margin-top:10px;overflow:visible;white-space:normal;text-wrap:balance}
   .sx-room-cutrow img{border-radius:16px}
   .sx-room-side{display:contents}
   .sx-room-side>.sx-room-main{flex:none;gap:20px;overflow:visible;margin:18px 0;padding:20px 18px;border-radius:24px;background:rgba(12,38,78,.36);-webkit-backdrop-filter:blur(20px) saturate(1.15);backdrop-filter:blur(20px) saturate(1.15);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
@@ -2181,6 +2232,7 @@ html.has-brief-open{overflow:hidden}
   /* 의견 보내기 판(50)을 연 채 머리의 「더 보기」를 열면 머리를 판보다 올려 그 목록이 판 뒤로 숨지 않게 한다(12-05 검수) */
   :is(html.sx.has-room-head:not(.is-staff) .app-header,.sx-room-bar.is-head):has(.sx-more:not([hidden])){z-index:52}
   .sx-room[data-room-a] .sx-pay-terms dd{font-size:26px}
+  html[lang="en"] .sx-room[data-room-a] .sx-pay-terms dd{font-size:22px}
   :is(.sx-brief,.sx-journal[data-place=drawer]){left:0;right:0;top:auto;bottom:0;width:auto;max-height:88vh;max-height:88dvh;padding:30px 20px calc(env(safe-area-inset-bottom) + 20px);border-radius:24px 24px 0 0;transform:translateY(100%)}
   :is(.sx-brief,.sx-journal[data-place=drawer])::before{content:'';position:absolute;left:50%;top:10px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:rgba(255,255,255,.4)}
   /* 판 아래 붙박이 줄이 무대 아래 줄(무대 설명 · 컷 번호 · 의견 칸)을 덮지 않게, svh를 아는 브라우저는 무대와 영상 높이를 화면 높이에서 정한다(12-05 검수).
@@ -2784,7 +2836,8 @@ button.sx-team-teaser{padding:0;border:0;background:none;font-family:inherit;cur
 .sx-q[data-act][data-step=model] .sx-q-foot{grid-area:3/2/4/3}
 .sx-q[data-act][data-step=model] .sx-q-screen{grid-area:1/1/4/2;margin-left:var(--q-pad);border-radius:24px;overflow:hidden;background:#06162c;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 30px 60px -30px rgba(3,21,46,.6)}
 /* 고르는 칸: 반투명 칸에 실선, 고르면 흰 바탕에 남색 글자 */
-.sx-q[data-act] .sx-rows{gap:8px;border:0}
+/* .sx-rows는 홈 화면 글 줄도 쓰는 이름이라 그쪽의 세로 한 줄 짜임과 안쪽 여백이 넘어온다(12-05부터 첫 물음의 카드 넷이 한 줄로 섰다). 짜임과 여백까지 여기서 정한다. */
+.sx-q[data-act] .sx-rows{display:grid;gap:8px;margin:0;padding:0;border:0}
 .sx-q[data-act] .sx-row{grid-template-columns:minmax(0,1fr) auto;min-height:64px;padding:12px 18px;border:0;border-radius:var(--q-r);background:var(--q-fill);box-shadow:inset 0 0 0 1px var(--q-line);color:#fff;transition:background .15s,color .15s,box-shadow .15s}
 @media (hover:hover){.sx-q[data-act] .sx-row:not(.is-on):hover{background:var(--q-fill-hover)}}
 .sx-q[data-act] .sx-row .sx-no,.sx-q[data-act] .sx-row-mark{display:none}
@@ -2807,9 +2860,14 @@ button.sx-team-teaser{padding:0;border:0;background:none;font-family:inherit;cur
 .sx-q[data-act] .sx-rows.is-groups .sx-row[data-id=brand]::before{background-image:url('./assets/films/dodam-heavy-poster-v1.webp');background-position:50% 50%;background-size:auto 112.5%}
 .sx-q[data-act] .sx-rows.is-groups :is(.sx-row-main,.sx-row-meta){padding:0 14px}
 .sx-q[data-act] .sx-rows.is-groups .sx-row-meta{justify-items:start;margin-top:6px}
-.sx-badge{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--q-mark,#FFD24D);color:var(--q-navy,#0B2545);font-family:var(--sx-sans);font-size:13px;font-weight:800;letter-spacing:-.02em;vertical-align:2px}
+/* 딱지 앞의 사이는 여백이 아니라 넓힌 빈칸이다 — 딱지가 다음 줄로 내려가면 빈칸은 윗줄 끝에서 사라져 글과 왼쪽이 맞는다. */
+.sx-gap{word-spacing:5px}
+.sx-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--q-mark,#FFD24D);color:var(--q-navy,#0B2545);font-family:var(--sx-sans);font-size:13px;font-weight:800;letter-spacing:-.02em;vertical-align:2px}
 /* 여러 개 가운데 고르는 줄: 남색 유리 홈 하나 안에서 고른 칸만 흰 젤리 알약 */
 .sx-q[data-act] .sx-chips{gap:4px;width:fit-content;max-width:100%;padding:4px;border-radius:18px;background:rgba(8,30,62,.34);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+/* 글 단추만 있는 줄(「직접 고를게요」 · 「다시 읽기」)에는 홈을 깔지 않는다 — 고를 칸이 없는 납작한 띠로 보였다. */
+.sx-q[data-act] .sx-chips:has(>.sx-link){gap:4px 18px;padding:0;border-radius:0;background:none;box-shadow:none}
+.sx-q[data-act] .sx-chips>.sx-link{min-height:40px}
 .sx-q[data-act] .sx-chip{display:inline-flex;align-items:center;min-height:42px;padding:0 16px;border-radius:14px;background:none;box-shadow:none;font-size:15px;font-weight:500;color:rgba(255,255,255,.88);transition:background .18s,color .18s,box-shadow .18s}
 @media (hover:hover){.sx-q[data-act] .sx-chip:not(.is-on):hover{background:rgba(255,255,255,.12);box-shadow:none}}
 .sx-q[data-act] .sx-chip.is-on{background:linear-gradient(180deg,#fff 0%,#EEF3FA 100%);color:var(--q-navy);font-weight:800;box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 6px 14px -6px rgba(3,21,46,.55)}
@@ -2898,9 +2956,15 @@ button.sx-team-teaser{padding:0;border:0;background:none;font-family:inherit;cur
 .sx-q[data-act] .sx-slot{padding:12px;border:0;border-radius:var(--q-r);background:var(--q-fill);box-shadow:inset 0 0 0 1px var(--q-line);grid-template-columns:88px minmax(0,1fr)}
 .sx-q[data-act] .sx-slot-frame{height:88px;border-radius:12px;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px var(--q-line)}
 @media (hover:hover){.sx-q[data-act] .sx-slot-frame:hover{box-shadow:inset 0 0 0 1.5px #fff}}
-.sx-q[data-act] .sx-slot-text h3{font-size:17px;font-weight:800;color:#fff}
+.sx-q[data-act] .sx-slot-text h3{display:block;font-size:17px;font-weight:800;color:#fff}
+.sx-q[data-act] .sx-slot-text h3>.sx-small:last-child{white-space:nowrap}
 .sx-q[data-act] .sx-slot.is-over{background:var(--q-fill-hover)}
 .sx-q[data-act] .sx-slot-note{border-bottom-color:var(--q-line)}
+.sx-q[data-act] .sx-slot-note:focus{border-bottom-color:#fff;box-shadow:inset 0 -1px 0 #fff}
+/* 「지금 없어요」는 고르는 줄 밖에 혼자 선 단추라 제 바탕과 실선을 갖는다(12-04에 고르는 줄을 홈 하나로 묶으며 바탕이 사라져 글처럼 보였다). */
+.sx-q[data-act] .sx-slot-text>.sx-chip{min-height:40px;margin-top:6px;border-radius:999px}
+.sx-q[data-act] .sx-slot-text>.sx-chip:not(.is-on){background:var(--q-sec);box-shadow:inset 0 0 0 1px var(--q-line);color:#fff}
+@media (hover:hover){.sx-q[data-act] .sx-slot-text>.sx-chip:not(.is-on):hover{background:var(--q-fill-hover)}}
 .sx-q[data-act] .sx-slots-more>summary{text-decoration:none;font-weight:800}
 .sx-q[data-act] .sx-slots-more>.sx-slots{border-top:0;margin-top:2px}
 .sx-q[data-act] .sx-led.is-wait{background:var(--q-warn)}
@@ -2922,7 +2986,7 @@ button.sx-team-teaser{padding:0;border:0;background:none;font-family:inherit;cur
 .sx-cal-day small{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:13px;line-height:1;font-weight:800;white-space:nowrap}
 .sx-cal-day.has-tag{padding-bottom:14px}
 .sx-q[data-act] .sx-duo.is-picks{gap:4px;padding:4px;border-radius:999px;background:rgba(8,30,62,.34);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
-.sx-q[data-act] .sx-duo.is-picks .sx-chip{width:100%;min-height:48px;border-radius:999px;justify-content:center}
+.sx-q[data-act] .sx-duo.is-picks .sx-chip{width:100%;min-height:48px;border-radius:999px;justify-content:center;text-align:center;text-wrap:balance}
 /* 아래 단추 줄: 흰 알약(다음) · 남색 유리 알약(이전), 빠진 칸 안내는 그 위 한 줄 */
 .sx-q[data-act] .sx-q-back{order:1;display:inline-flex;align-items:center;justify-content:center;min-width:88px;min-height:56px;padding:0 22px;border-radius:999px;background:var(--q-sec);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px var(--q-line);color:#fff;font-size:17px;font-weight:800;text-decoration:none}
 .sx-q[data-act] .sx-q-back[hidden]{display:none}
@@ -3889,6 +3953,8 @@ html.sx-trust-lock,html.sx-trust-lock body{overflow:hidden}
 .sx-make{box-sizing:border-box;width:min(100%,640px);margin-top:8px;padding:12px 16px;border-radius:20px;background:rgba(8,30,62,.66);-webkit-backdrop-filter:blur(20px) saturate(1.15);backdrop-filter:blur(20px) saturate(1.15);box-shadow:inset 0 0 0 1px var(--sky-line);text-shadow:none}
 .sx-make-run{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
 .sx-make-run[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* 네 칸은 휴대폰에서 이름이 칸을 꽉 채워 옆 이름과 한 낱말처럼 붙어 읽혔다(12-20) — 끝에 숨을 두면 긴 이름만 두 줄로 선다. */
+.sx-make-run[data-count="4"] .sx-make-name{padding-right:8px}
 .sx-make-cell{display:flex;flex-direction:column;align-items:flex-start;gap:7px;width:100%;min-height:44px;margin:0;padding:0 0 4px;border:0;background:none;color:rgba(255,255,255,.82);font:inherit;font-size:13px;font-weight:500;line-height:1.35;text-align:left;cursor:pointer}
 .sx-make-cell .sx-no{font-size:13px;color:inherit}
 .sx-make-name{min-width:0;overflow-wrap:anywhere;hyphens:auto}
@@ -3956,6 +4022,11 @@ html.sx-trust-lock,html.sx-trust-lock body{overflow:hidden}
 @media (max-width:600px){.sx-room-stage:has(>.sx-make-panel){--bar:60px}}
 /* 낮은 화면은 번호를 접어 그림 자리를 지킨다 */
 @media (max-height:800px){.sx-make{padding:11px 16px 8px}.sx-make-cell{gap:5px}.sx-make-cell .sx-no{display:none}}
+/* 영어 휴대폰: 긴 낱말이 있는 칸만 그 낱말이 통째로 설 만큼 넓힌다 — 여섯 칸이 똑같으면 「Strengthening」이 「Strengt」에서 잘렸다. 여섯 낱말이 다 못 서는 아주 좁은 화면(350px 아래)은 예전 그대로 나눈다. */
+@media (min-width:350px) and (max-width:820px){
+  html[lang="en"] .sx-make-run:not([data-count="4"]){grid-template-columns:repeat(6,minmax(min-content,1fr))}
+  html[lang="en"] .sx-make-name{overflow-wrap:break-word}
+}
 /* 일지 소식 줄: 그림 · 클립이 단추가 되어 누르면 크게 보기. 클립은 첫 장과 왼쪽 아래 재생 표시. */
 .sx-j-shot{position:relative;display:block;max-width:100%;margin:0;padding:0;border:0;background:none;cursor:zoom-in}
 .sx-j-shot:focus-visible{outline:2px solid var(--sx-ink);outline-offset:2px}
@@ -3979,7 +4050,7 @@ html.has-lightbox{overflow:hidden}
 .sx-lightbox:focus{outline:none}
 .sx-lightbox-count{position:absolute;left:0;right:0;bottom:18px;margin:0;text-align:center;color:rgba(255,255,255,.72);pointer-events:none}
 @media (max-width:820px),(max-aspect-ratio:1/1){
-  .sx-make{align-self:stretch;width:auto;max-width:640px;margin:4px -8px 0;padding:12px 10px 11px}
+  .sx-make{align-self:stretch;width:auto;max-width:none;margin:4px -8px 0;padding:12px 10px 11px}
   .sx-make-run{gap:3px}
   .sx-make-cell{gap:6px}
   .sx-make-cell .sx-no{display:none}

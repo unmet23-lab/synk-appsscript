@@ -72,7 +72,9 @@ const holdButton=(kind,paused)=>`<button type="button" class="sx-film-hold sx-sm
 const part=(step,index,total)=>`<p class="sx-q-part"><span class="sx-no">${String(index+1).padStart(2,'0')} / ${String(total).padStart(2,'0')}</span><b>${esc(t(step.part))}</b></p>`;
 // 세 막(11-26): 질문 머리(.sx-q-head — 단계 · 제목 · 한 줄)와 답하는 칸(.sx-q-body)을 나눠 그린다. 막마다 둘의 자리가 다르다(film.css .sx-q[data-act]).
 const ask=(step,index,total,title,lead,body)=>`<div class="sx-q-head">${part(step,index,total)}<h1 class="sx-q-title sx-serif" tabindex="-1" data-title>${esc(title)}</h1>${lead?`<p class="sx-body sx-q-lead" data-in>${esc(lead)}</p>`:''}</div><div class="sx-q-body">${body}</div>`;
-const badge=on=>on?`<span class="sx-badge">${esc(t('추천'))}</span>`:'';
+// 이름 뒤에 붙는 작은 글(딱지 · 「꼭」)의 사이. 여백이 아니라 빈칸이라 줄이 바뀌면 사라지고, 화면 낭독도 두 낱말로 읽는다.
+const GAP='<span class="sx-gap"> </span>';
+const badge=on=>on?`${GAP}<span class="sx-badge">${esc(t('추천'))}</span>`:'';
 // 보내기 전 확인의 받으실 날 · 수정 한 줄(결정 11-07). 날은 달력 기준이고 서버(pulse-requests payment_confirm)처럼 결제한 날부터 센다.
 // 12-03: 「자료가 다 모인 날부터」라 적고 「오늘 다 모이면」 날짜를 크게 보였는데 서버는 결제일부터 다시 세어, 손님이 처음 본 날보다 일주일쯤 늦게 받았다.
 // 오늘 보내면 받는 날은 결제 전에 방향 · 글 콘티(사진은 첫 장)를 주고받는 일주일(PAY_LEAD)을 더한 어림이라 「쯤」으로만 말한다. 달력의 넉넉한 날 · 추천 날짜도 같은 셈이다.
@@ -451,7 +453,7 @@ function slotView(a,slot){
   const files=filesOf(a,slot.id),need=needOf(a,slot),none=need&&!!a.slots[slot.id]?.none,label=t(slot.label);
   return `<article class="sx-slot ${files.length?'has-file':''} ${none?'is-none':''}" data-slot="${slot.id}" data-in>
     <label class="sx-slot-frame"><input type="file" class="sr" data-file="${slot.id}" accept="${esc(slot.accept)}" aria-label="${esc(t('{label} 파일 고르기',{label}))}" ${slot.multiple?'multiple':''}>${files.length?files.slice(0,3).map(fileThumb).join(''):'<span class="sx-slot-plus" aria-hidden="true">+</span>'}</label>
-    <div class="sx-slot-text"><h3>${esc(label)}<span class="sx-small">${esc(need?t('꼭'):t('있으면'))}</span></h3><p class="sx-small">${esc(t(slot.why))}</p>
+    <div class="sx-slot-text"><h3>${esc(label)}${GAP}<span class="sx-small">${esc(need?t('꼭'):t('있으면'))}</span></h3><p class="sx-small">${esc(t(slot.why))}</p>
       <div class="sx-small sx-slot-status" data-status="${slot.id}">${slotStatus(a,slot)}</div>
       ${files.length?`<ul class="sx-slot-files">${files.map((file,i)=>`<li class="sx-small"><span>${esc(file.fileName)}</span>${file.uploading?'':retryable.has(file)?`<span class="sx-slot-file-act"><button type="button" class="sx-link" data-do="retryfile" data-slot-id="${slot.id}" data-at="${i}" data-key="${fileKey(file)}" aria-label="${esc(t('{name} 다시 올리기',{name:file.fileName}))}">${esc(t('다시 올리기'))}</button>${`<button type="button" class="sx-link" data-do="removefile" data-slot-id="${slot.id}" data-at="${i}" data-key="${fileKey(file)}" aria-label="${esc(t('{name} 지우기',{name:file.fileName}))}">${esc(t('지우기',null,'file'))}</button>`}</span>`:`<button type="button" class="sx-link" data-do="removefile" data-slot-id="${slot.id}" data-at="${i}" data-key="${fileKey(file)}" aria-label="${esc(t('{name} 지우기',{name:file.fileName}))}">${esc(t('지우기',null,'file'))}</button>`}</li>`).join('')}</ul>`:''}
       ${slot.note?`<input class="sx-slot-note" data-bind="useNote" value="${esc(a.useNote)}" maxlength="200" placeholder="${esc(t(slot.note))}" aria-label="${esc(t('{label} 한 줄로 적기',{label}))}">`:''}

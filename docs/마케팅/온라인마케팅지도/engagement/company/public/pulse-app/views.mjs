@@ -13,7 +13,7 @@ import {arrow} from './film-home.mjs';
 import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON,shareCard,addonsCard,bonusReelName,bonusThumbCount,roomCopy} from './film-views.mjs';
 import {keepDay,usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,draftSendOpen,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest,mainFinal,finalGroups,inCurrentBundle,awaitsNewFinal} from './room-view.mjs';
 import {ACTIVE_ROSTER_MODELS,rosterWith} from './casting-catalog.mjs';
-import {MODEL_LINES,PACKAGES,BOLD,noticeLabel} from './request-data.mjs';
+import {MODEL_LINES,PACKAGES,BOLD,noticeLabel,ratioOf} from './request-data.mjs';
 import {t,k} from './i18n.mjs';
 import {BONUS_PRACTICE_URL} from './bonus-plan.mjs';
 import {localeMenu} from './locale-menu.mjs';
@@ -659,7 +659,7 @@ function watchCopy(p,{previews,latest,current,latestActive,approval,approved,pas
   return {turn,title:t('{name}{josa} 왔어요',{name,josa:igaOf(name)}),text};
 }
 function watchRoom(s,view){
-  const p=s.project,{versions,finals,latest,current,latestActive,approval,approved,past,previous,comparing,draftCount,collect,video,photo,marks,still,sceneRows,sceneEnd}=view,final=current.kind==='final',now=past?roomCopy(roomInfo(s)):null,copy=watchCopy(p,{...view,now}),ratio=draftModel(p)?.ratio||'9:16';
+  const p=s.project,{versions,finals,latest,current,latestActive,approval,approved,past,previous,comparing,draftCount,collect,video,photo,marks,still,sceneRows,sceneEnd}=view,final=current.kind==='final',now=past?roomCopy(roomInfo(s)):null,copy=watchCopy(p,{...view,now}),ratio=draftModel(p)?.ratio||ratioOf(p.studio?.request?.answers||{});
   // 판 고르기: 시안은 모두, 최종본은 지금 납품 묶음만 — 다시 납품한 뒤 같은 이름이 두 번 서지 않는다(앞 파일을 열어 본 때도 같다, 재검수 GC6). 앞 묶음의 파일은 납품 칸의 접힌 줄과 「나눈 말」에서 연다.
   const receiving=final&&inCurrentBundle(p,current);
   // 판 고르기에 함께 서는 최종본: 「나눈 말」의 「지금 화면」은 이 파일들의 줄에만 붙는다(195 핵심 검수 GB4). 지금 묶음을 볼 때는 그 묶음 전부이고,

@@ -91,8 +91,10 @@ export function mountHall(host,{items=hallItems(),onFilm,still=()=>false,quiet=(
   const wide=()=>{const w=box.clientWidth,h=box.clientHeight;if(alone)return Math.min(h*9/16,w);return Math.min(h*(center?.8:9/16),w*(w<520?.62:.46));};
   const anchor=()=>box.clientWidth<520?.2:.3;
   function place(animate=true){
-    const w1=wide(),w0=num('--sx-w0'),gap=num('--sx-gap');
-    box.style.setProperty('--sx-w1',`${w1}px`);
+    const w1=wide(),base=num('--sx-w0'),gap=num('--sx-gap');
+    // 모델이 몇 명뿐인 무대(방의 추천 네 명)는 기본 띠 폭으로 넓은 칸의 옆을 다 못 채워 빈 바탕이 남는다 — 나머지 사람이 양옆을 꼭 채울 만큼 띠를 넓힌다.
+    const w0=center&&!alone&&n>1?Math.max(base,Math.ceil((box.clientWidth-w1)/2/(n-1)-gap)):base;
+    box.style.setProperty('--sx-w1',`${w1}px`);box.style.setProperty('--sx-ws',`${w0}px`);
     const x=alone?(box.clientWidth-w1)/2:center?(box.clientWidth-w1)/2-cur*(w0+gap):box.clientWidth*anchor()-cur*(w0+gap);
     if(!animate)track.classList.add('is-still');
     track.style.transform=`translateX(${x}px)`;

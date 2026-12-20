@@ -122,16 +122,17 @@ function bindExampleBrief(root,say){
   root.addEventListener('keydown',event=>{if(event.key==='Escape'&&root.querySelector('[data-brief].is-open')&&!document.querySelector('.sx-round-sheet[open],dialog[open]'))closeExampleBrief(root);});
 }
 // 영상 확인 · 납품은 실제 화면을 그대로 그린다. 자료만 가짜이고 서버로 가지 않는다.
-// 판마다 영상이 오기 전에 깔 한 장(poster)은 멈춰 서는 자리(끝 컷 쪽)와 같은 구도의 장면 이미지다 — 실제 손님은 승인한 장면 이미지에서 고른다(views.mjs filmStill).
+// 판마다 영상이 오기 전에 깔 한 장(poster)은 영상이 멈춰 서는 자리(길이의 84%, views.mjs STILL_AT)와 같은 장면이다 — 두 시안 모두 그 자리가 노을 앞의 터빈이라 본편 표지를 쓴다.
+// 다른 장면을 깔면 칸을 열 때마다 두 그림이 겹쳐 바뀐다. 실제 손님은 승인한 장면 이미지에서 고른다(views.mjs filmStill).
 const BASE='/pulse-app/demo-assets/';
 const AT=KST(4,'14:00');
 // 영상 상자의 한 장은 views.mjs가 safeUrl로 원점 기준에 풀므로 영상처럼 절대 경로로 둔다.
-const POSTER=name=>`/pulse-app/assets/request/${name}.webp`;
+const POSTER='/pulse-app/assets/films/dodam-heavy-poster-v1.webp';
 // 2차 시안은 완성 광고의 본편과 같은 파일이다(같은 주소를 두 번 받지 않게).
 const FINAL='/pulse-app/assets/films/dodam-heavy-v1.mp4';
 function exampleState(){
-  const v1={id:'demo-v1',kind:'preview',label:'1차 시안',guide:'말과 그림이 맞는지, 끝 장면이 어떤지 중심으로 봐 주세요.',createdAt:KST(3,'19:00'),poster:POSTER('sheet-dodam-10'),media:{url:BASE+'dodam-v1.mp4',mimeType:'video/mp4',fileName:'도담중공업_1차.mp4'}};
-  const v2={id:'demo-v2',kind:'preview',label:'2차 시안',guide:'운전석 장면은 트럭이 앞으로 가게 다시 만들고, 자막은 영상 결에 맞는 명조로 바꾸고, 끝에 회사 로고를 세웠어요.',createdAt:AT,poster:POSTER('sheet-dodam-10'),media:{url:FINAL,mimeType:'video/mp4',fileName:'도담중공업_2차.mp4'}};
+  const v1={id:'demo-v1',kind:'preview',label:'1차 시안',guide:'말과 그림이 맞는지, 끝 장면이 어떤지 중심으로 봐 주세요.',createdAt:KST(3,'19:00'),poster:POSTER,media:{url:BASE+'dodam-v1.mp4',mimeType:'video/mp4',fileName:'도담중공업_1차.mp4'}};
+  const v2={id:'demo-v2',kind:'preview',label:'2차 시안',guide:'운전석 장면은 트럭이 앞으로 가게 다시 만들고, 자막은 영상 결에 맞는 명조로 바꾸고, 끝에 회사 로고를 세웠어요.',createdAt:AT,poster:POSTER,media:{url:FINAL,mimeType:'video/mp4',fileName:'도담중공업_2차.mp4'}};
   // 1차 시안에 남긴 의견 셋은 실제 제작 때 받은 말 그대로다(영상 시간 순).
   const asked=[[9.6,'자막이 방송 자막처럼 조금 가벼워 보여요. 영상 분위기에 맞게 바꿔 주실 수 있을까요?'],[32,'운전석 장면에서 트럭이 뒤로 가는 것처럼 보여요. 앞으로 나가는 게 보이면 좋겠어요.'],[59.5,'끝에 회사 로고가 너무 잠깐 지나가요. 로고로 마무리해 주세요.']].map(([seconds,text],i)=>({id:`demo-m${i+1}`,author:'customer',authorName:'예시 고객',action:'feedback',versionId:'demo-v1',seconds,text,resolved:true,at:KST(4,'09:38')}));
   const kinds=[{label:'합의한 범위 안의 수정',scopeNote:'자막 글꼴과 자리 바꾸기',scheduleNote:'2차 시안에 반영'},{label:'제작 오류 정정',scopeNote:'트럭이 앞으로 가는 장면으로 다시 만들기',scheduleNote:'2차 시안에 반영'},{label:'합의한 범위 안의 수정',scopeNote:'끝에 로고를 3초 가까이 세우기',scheduleNote:'2차 시안에 반영'}];

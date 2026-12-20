@@ -365,7 +365,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     const id=view.open,label=partLabel(id);
     if(id==='product')return productPanel();
     const v=view.pick??value[id](),list=candidates(id),groups=[...new Set(list.map(item=>item.grp))];
-    const item=c=>{const on=String(c.v)===String(v),isRec=String(c.v)===String(rec()[id]),isNow=String(c.v)===String(value[id]());return `<button class="it${on?' on':''}${c.img?'':' noth'}" data-pick="${c.v}" role="option" aria-selected="${on}">${c.img?`<img class="ti${c.pos?' '+c.pos:''}" src="${esc(c.img)}" alt="" loading="lazy">`:''}<span><span class="n">${esc(c.n)}</span><span class="s">${esc(c.s)}</span></span><span class="tg">${esc([isRec?t('추천'):'',isNow?t('지금'):''].filter(Boolean).join(', '))}</span></button>`;};
+    const item=c=>{const on=String(c.v)===String(v),isRec=String(c.v)===String(rec()[id]),isNow=String(c.v)===String(value[id]());return `<button class="it${on?' on':''}${c.img?'':' noth'}" data-pick="${c.v}" role="option" aria-selected="${on}">${c.img?`<img class="ti${c.pos?' '+c.pos:''}" src="${esc(c.img)}" alt="" loading="lazy">`:''}<span><span class="n" data-n="${esc(c.n)}"><span>${esc(c.n)}</span></span><span class="s">${esc(c.s)}</span></span><span class="tg">${esc([isRec?t('추천'):'',isNow?t('지금'):''].filter(Boolean).join(', '))}</span></button>`;};
     const custom=id==='line'?`<div class="ch-custom"><input id="pq-lc" value="${esc(view.lineCustom)}" maxlength="40" placeholder="${esc(t('예) 가까이 올수록 따뜻한 향'))}" aria-label="${esc(t('한마디 직접 쓰기'))}"></div>`
       :id==='end'?`<div class="ch-custom"><input id="pq-el" value="${esc(view.endDraft??a.endLine??'')}" maxlength="40" placeholder="${esc(t('행사 문구, 예) 12월 24일까지 각인 무료'))}" aria-label="${esc(t('행사 문구 적기'))}"></div>`:'';
     const pickName=id==='model'?mName(v):'';
@@ -442,8 +442,13 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   }
 
   // ── 그리기와 재생 ──
+  // 목차에서 굴리던 자리. 세로로 든 태블릿은 칸을 고르는 동안 목차를 접으니(높이 0), 보일 때 잰 값만 담아 두었다가 닫으면 되돌린다.
+  const RAILS=['.rail','.rail .rows'],railTop=[0,0];
+  // 목차에서 가려진 칸을 보이는 데까지만 들인다. 칸을 열고 닫을 때만 부른다 — 다시 그릴 때마다 부르면 손님이 굴려 둔 목차를 빼앗는다.
+  const railRow=id=>{const row=$(`.rail [data-open="${id}"]`);row?.scrollIntoView?.({block:'nearest'});return row;};
   function render(){
     const keep={};$$('[data-keep]').forEach(el=>{keep[el.dataset.keep]=el.scrollTop;});
+    RAILS.forEach((sel,i)=>{const el=$(sel);if(el?.clientHeight)railTop[i]=el.scrollTop;});
     // 이미 떠 있던 보내기 창은 다시 그려도 미끄러져 들어오지 않게 한다(빈칸 표시 · 보내는 중마다 창이 깜빡이지 않게).
     const listTop=$('.ch-list')?.scrollTop,rootTop=host.scrollTop,same=lastPhase===view.phase,sheetUp=!!$('.sheet'),shotFocus=document.activeElement?.dataset?.keep==='shot';
     const html=view.phase==='ask'?askHTML():view.phase==='reading'?readingHTML():view.phase==='name'?nameHTML():view.phase==='capture'?captureHTML():lookB()+(view.sent?sentHTML():view.sheet?sheetHTML():'');
@@ -456,6 +461,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(view.phase==='capture')paintCapture();
     if(same){$$('[data-keep]').forEach(el=>{if(keep[el.dataset.keep])el.scrollTop=keep[el.dataset.keep];});if(listTop!=null&&$('.ch-list'))$('.ch-list').scrollTop=listTop;host.scrollTop=rootTop;}
     else host.scrollTop=0;
+    // 목차도 굴리던 자리를 지킨다 — 낮은 창에서 아래 칸을 누르면 목차가 맨 위로 튀어 고른 칸이 사라졌다(12-20).
+    if(same)RAILS.forEach((sel,i)=>{const el=$(sel);if(el&&railTop[i])el.scrollTop=railTop[i];});else railTop.fill(0);
     if(same&&shotFocus&&view.phase==='capture')$('[data-keep="shot"]')?.focus({preventScroll:true});
     paintColors();
     curCut=-1;if(view.phase==='draft')sync(true);
@@ -716,15 +723,17 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   }
   function openPart(id){
     if(view.phase!=='draft'||!parts().includes(id))return;
-    stopListen();view.sheet=false;view.open=id;view.pick=id==='product'?null:value[id]();view.reUrl=null;view.recap='';view.lineCustom=lineFromAnswer();view.endDraft=id==='end'?clip(a.endLine,40):null;render();
+    // 앞 칸을 바꿨다는 알림이 새로 연 칸의 후보와 글 칸을 덮지 않게 걷는다(바꾼 값은 그 칸을 다시 열어 고치거나 Ctrl Z로 되돌린다).
+    layer.querySelector('.toast')?.classList.remove('on');
+    stopListen();view.sheet=false;view.open=id;view.pick=id==='product'?null:value[id]();view.reUrl=null;view.recap='';view.lineCustom=lineFromAnswer();view.endDraft=id==='end'?clip(a.endLine,40):null;render();railRow(id);
     const on=$('.ch .it.on')||$('.ch [data-close]');on?.focus({preventScroll:false});on?.scrollIntoView?.({block:'nearest'});
   }
-  function closePart(){const id=view.open;view.open=null;view.pick=null;view.recap='';view.lineCustom=lineFromAnswer();view.endDraft=null;stopListen();render();$(`.rail [data-open="${id}"]`)?.focus({preventScroll:true});}
+  function closePart(){const id=view.open;view.open=null;view.pick=null;view.recap='';view.lineCustom=lineFromAnswer();view.endDraft=null;stopListen();render();railRow(id)?.focus({preventScroll:true});}
   function applyPick(){
     const id=view.open;if(!id||id==='product'){closePart();return;}
     let v=view.pick;if(id==='line'&&v!=='custom')v=+v;
     if(id==='line'&&v==='custom'&&!view.lineCustom.trim()){toast(t('넣을 문장을 적어 주세요'));$('#pq-lc')?.focus();return;}
-    setPart(id,v);view.open=null;view.pick=null;view.lineCustom=lineFromAnswer();view.endDraft=null;stopListen();render();$(`.rail [data-open="${id}"]`)?.focus({preventScroll:true});
+    setPart(id,v);view.open=null;view.pick=null;view.lineCustom=lineFromAnswer();view.endDraft=null;stopListen();render();railRow(id)?.focus({preventScroll:true});
   }
   function previewPick(v){
     if(view.open==='sound')stopListen();
@@ -842,7 +851,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(d.reset!==undefined){setPart(d.reset,rec()[d.reset]);render();return;}
     if(d.why!==undefined){toast(part(d.why).why);return;}
     if(d.open!==undefined)return openPart(d.open);
-    if(d.cut!==undefined){T=startOf(+d.cut)+.01;view.playing=false;sync(true);playUI();if(el.tagName==='FIGURE'&&matchMedia('(max-width:760px)').matches)$('.lead')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
+    if(d.cut!==undefined){T=startOf(+d.cut)+.01;view.playing=false;sync(true);playUI();if(el.tagName==='FIGURE'&&matchMedia('(max-width:760px),(max-width:1179px) and (orientation:portrait)').matches)$('.lead')?.scrollIntoView({behavior:'smooth',block:'center'});return;}
     if(d.play!==undefined){view.playing=!view.playing;playUI();return;}
     if(d.send!==undefined)return openSheet();
     if(d.submit!==undefined)return trySend();

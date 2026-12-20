@@ -14,7 +14,7 @@ const filesStep=STEPS.find(step=>step.id==='files');
 const render=answers=>stepView('files',answers,filesStep,0,STEPS.length,{});
 // 한 칸의 HTML(<article data-slot="id"> … </article>)만 잘라 본다.
 const slotHtml=(html,id)=>{const at=html.indexOf(`data-slot="${id}"`);assert.ok(at>0,id);return html.slice(html.lastIndexOf('<article',at),html.indexOf('</article>',at)+10);};
-const needWord=html=>/<h3>[^<]*<span class="sx-small">([^<]+)<\/span><\/h3>/.exec(html)?.[1];
+const needWord=html=>/<h3>[^<]*<span class="sx-gap"> <\/span><span class="sx-small">([^<]+)<\/span><\/h3>/.exec(html)?.[1];
 
 test('hasPage: 열 수 있는 주소만 「주소 있음」이다',()=>{
   for(const value of [URL_OK,'instagram.com/brand','https://example.com/shop?item=1'])assert.equal(hasPage({pageUrl:value}),true,value);
