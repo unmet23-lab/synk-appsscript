@@ -34,6 +34,20 @@ export const PLANS = Object.freeze([
   { kmong: 'PREMIUM', productId: null, weeks: 52, price: 99000, help: 3 },
 ]);
 
+/** 매주 새 글 1년을 앞세운 짜임의 시안(2026-12-20). build.mjs --구성 year를 줄 때만 쓴다.
+ *  값 둘은 유호님이 12-20에 정하셨고, 화면은 보시기 전이다. 크몽 구성과 함께 바꿔야 해서 공개본은 아직 위의 셋을 쓴다. */
+export const YEAR = Object.freeze({
+  weeks: 52,
+  plans: [{ kmong: null, productId: null, weeks: 52, price: 59000, help: 0 }, { kmong: null, productId: null, weeks: 52, price: 99000, help: 3 }],
+  pic: { wide: 'hero-year-wide.webp', tall: 'hero-year-tall.webp', alt: '산호색 표지의 책과, 이번 주 글이 켜진 태블릿' },
+});
+/** 시안 글. 카본이 쓴 글(book-ko-words-year.json)이 같은 이름의 지금 글을 덮는다. */
+export function yearWords(release) {
+  const { faq_read, ...rest } = JSON.parse(fs.readFileSync(new URL('./book-ko-words-year.json', import.meta.url), 'utf8'));
+  const now = wordsFor(release);
+  return { ...now, ...rest, faq: now.faq.map((x, i) => (i === 3 ? { ...x, ...faq_read } : x)) };
+}
+
 export const TITLE = '실전 AI & 바이브 코딩 매뉴얼 | SYNK';
 export const DESCRIPTION = T.meta_desc;
 
@@ -49,6 +63,7 @@ export const UI = Object.freeze({
   week: '{년}년 {월}월 {일}일', copied: '복사했습니다', copyFail: '글을 길게 눌러 복사해 주세요',
   see: '이 장 미리보기', tocRest: '앞뒤 글과 부록',
   kitCut: '여기까지가 앞부분입니다. 전체 파일은 구매하면 받는 폴더에 들어 있습니다.',
+  yearPlan: '1년, 매주 새 글', yearPlanHelp: '질문 {회}회를 더한 1년', yearTerms: ['수수료', '이용 기간', '결제', '지금 사면'],
   won: '원', planWeeks: '{주}주', planWhat: '업데이트', planWhatHelp: '업데이트와 질문 {회}회',
   buyKmong: '크몽에서 {구성} 고르기', buyDirect: '이 구성으로 구매하기',
   barPrice: '39,000원부터', barForm: '전자책 PDF 84쪽', barBuy: { kmong: '크몽에서 구매', direct: '구매하기' },

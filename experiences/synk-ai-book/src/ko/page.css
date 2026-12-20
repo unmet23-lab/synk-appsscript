@@ -152,6 +152,18 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 @media (hover:hover){.copy:hover{background:var(--bk);color:var(--wh)}}
 .copy[data-on]{background:var(--bk);color:var(--wh)}
 
+/* ===== 매주 새 글 1년: 나온 글 목록 밑에 오늘 사면 언제까지 이어지는지 적는다 ===== */
+.issues-h{margin-top:40px;padding-bottom:14px;font-weight:800;font-size:17px;line-height:1.4;letter-spacing:-.03em}
+.year .issues{margin-top:0}
+.year .issues button{position:relative;padding-right:40px}
+.year .issues button[aria-selected="false"]::after{content:"";position:absolute;right:4px;top:50%;width:8px;height:8px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(-50%) rotate(45deg)}
+.year .today{margin-top:30px;font-weight:800;font-size:clamp(21px,1.74vw,25px);line-height:1.42;letter-spacing:-.04em;text-wrap:balance}
+.year .after{margin-top:12px;max-width:27em;font-size:17px;line-height:1.7;text-wrap:pretty}
+.year .copy{background:var(--bk);color:var(--wh)}
+.year .copy:hover{background:#2c2c2c}
+.year .prompt pre span{display:block}
+.year .prompt pre span+span{margin-top:9px}
+
 /* ===== 목차 ===== */
 .inside{padding:var(--gap) 0}
 .part{display:grid;grid-template-columns:minmax(0,4.6fr) minmax(0,7.4fr);gap:12px clamp(40px,6.6vw,96px);border-top:1px solid var(--line);padding:30px 0 34px}
@@ -230,6 +242,32 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 .plan .btn{width:100%;padding:0 12px}
 .fine{margin-top:26px;display:grid;gap:6px;font-size:16px;line-height:1.65}
 
+/* 1년 구성 둘: 하나를 크게, 하나를 곁에 */
+.duo{display:grid;grid-template-columns:minmax(0,7.4fr) minmax(0,4.6fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.duo .plan{display:flex;flex-direction:column;align-items:flex-start;min-height:0;padding:36px 0 40px;border:0}
+.duo .plan+.plan{padding-left:clamp(28px,3.4vw,48px);border-left:1px solid var(--line)}
+.duo .big{padding-right:clamp(28px,3.4vw,48px)}
+.duo .plan h3{font-weight:700;font-size:22px;line-height:1.4;letter-spacing:-.035em}
+.duo .price{margin-top:18px;text-align:left;font-size:24px;font-weight:700}
+.duo .price b{font-size:clamp(40px,3.9vw,56px);font-weight:600}
+.duo .big .price{font-size:34px}
+.duo .big .price b{font-size:clamp(76px,9.3vw,134px);line-height:.94;letter-spacing:-.045em}
+.duo .per{margin-top:18px;font-weight:700;font-size:19px;line-height:1.5;letter-spacing:-.03em}
+.duo .lines{display:flex;justify-content:space-between;width:100%;height:22px;margin-top:14px}
+.duo .lines i{width:2px;background:currentColor}
+.duo .for{margin-top:22px;max-width:27em;font-size:18px}
+.duo .btn{margin-top:30px;width:auto;min-width:min(100%,300px);padding:0 26px}
+.duo .plan:not(.big) .btn{margin-top:auto}
+.duo .how{margin-top:12px;max-width:27em;margin-bottom:30px;font-size:17px;line-height:1.65;text-wrap:pretty}
+.terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:26px clamp(24px,3.4vw,48px);margin-top:34px;font-size:16px;line-height:1.65}
+.terms dt{font-weight:800}
+.terms dd{margin-top:4px;text-wrap:pretty}
+.terms div:first-child dd{font-weight:700}
+.btn.line{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+@media (hover:hover){.btn.line:hover{background:var(--sun);color:var(--bk);box-shadow:none}}
+/* 매주 새 글 다음은 책 이야기다: 본문 미리보기와 목차를 검은 판 하나로 잇는다 */
+[data-pack="year"] .peek+script+.inside,[data-pack="year"] .inside{border-top:0}
+
 /* ===== 바닥 ===== */
 .foot{border-top:1px solid var(--line);padding:clamp(48px,5vw,72px) 0 44px}
 .foot-last{font-weight:700;font-size:clamp(22px,2.2vw,32px);line-height:1.4;letter-spacing:-.04em;text-wrap:balance}
@@ -305,6 +343,20 @@ html[data-sheet="1"]{overflow:hidden}
   .issue p+.lab{margin-top:38px}
   .prompt pre{padding:18px}
   .copy{padding:16px 18px}
+
+  .duo{grid-template-columns:minmax(0,1fr)}
+  .issues-h{margin-top:30px}
+  .duo .plan{display:flex;gap:0;padding:28px 0 32px}
+  .duo .plan>:is(h3,.price,.for,.btn){order:0}
+  .duo .big{padding-right:0}
+  .duo .plan+.plan{padding-left:0;border-left:0;border-top:1px solid var(--line)}
+  .duo .price b{font-size:40px}
+  .duo .big .price b{font-size:clamp(72px,22.6vw,120px)}
+  .duo .for{font-size:17px}
+  .duo .plan .btn,.duo .plan:not(.big) .btn{width:100%;margin-top:26px}
+  .duo .how{margin-bottom:0}
+  .duo .big .price{font-size:26px}
+  .terms{gap:18px}
 
   .part{padding:26px 0 28px;gap:18px}
   .part li{grid-template-columns:40px minmax(0,1fr) auto;gap:0 10px}

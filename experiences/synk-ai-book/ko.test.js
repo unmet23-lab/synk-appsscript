@@ -13,6 +13,7 @@ const MANUAL = path.join(HERE, '..', 'synk-ai-manual', 'src');
 const KO = path.join(HERE, 'src', 'ko');
 const json = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const words = json(path.join(KO, 'book-ko-words.json'));
+const words_year = () => json(path.join(KO, 'book-ko-words-year.json'));
 const ledger = json(path.join(MANUAL, 'data', 'channels.json'));
 const KMONG = ledger.channels.find((c) => c.id === 'kmong').url;
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
@@ -22,13 +23,13 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-book-ko-'));
 test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 
 /** 판매처 원장을 바꿔 짓는다. 원본 원장은 건드리지 않는다. */
-function build(name, { status, release } = {}) {
+function build(name, { status, release, pack } = {}) {
   const file = path.join(TMP, `${name}.json`);
   const copy = structuredClone(ledger);
   for (const [id, s] of Object.entries(status || {})) copy.channels.find((c) => c.id === id).status = s;
   fs.writeFileSync(file, JSON.stringify(copy));
   const out = path.join(TMP, name);
-  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--원장', file, '--나갈곳', out, ...(release ? ['--출시', release] : [])], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--원장', file, '--나갈곳', out, ...(release ? ['--출시', release] : []), ...(pack ? ['--구성', pack] : [])], { encoding: 'utf8' });
   const dir = path.join(out, 'ai', 'book');
   return { code: r.status, log: r.stdout + r.stderr, dir, html: r.status === 0 ? fs.readFileSync(path.join(dir, 'index.html'), 'utf8') : '' };
 }
@@ -75,6 +76,33 @@ test('출시 값 하나로 안내, 받는 법의 답, 검색 자료가 함께 �
   assert.notEqual(build('wrong', { release: '2027-03' }).code, 0);
 });
 
+test('매주 새 글 1년 시안: 유호님이 화면을 보시기 전이라 공개하는 자리에는 지어지지 않고, 따로 적지 않으면 지금 세 구성 그대로다', async () => {
+  const now = build('plain');
+  assert.equal(plans(now.html).length, 3);
+  assert.ok(!now.html.includes('data-pack') && !now.html.includes('noindex') && !now.html.includes('hero-year'));
+  const year = words_year();
+  for (const s of [year.hero.line1, year.weekly_title, year.buy_title, year.plan1_for]) assert.ok(!textOf(now.html).includes(s), s);
+
+  const { code, html, log, dir } = build('year', { pack: 'year' });
+  assert.equal(code, 0, log);
+  // 결제 시트는 홈페이지 결제가 열리기 전이라 닫힌 채 실려 있다. 보이는 쪽만 본다
+  const text = textOf(html.replace(/<div class="sheet-scrim"[\s\S]*<\/aside>/, ''));
+  assert.deepEqual([...html.matchAll(/<article class="plan[^"]*">[\s\S]*?<p class="price"><b>([\d,]+)<\/b>/g)].map((m) => m[1]), ['59,000', '99,000']);
+  assert.ok(!text.includes('39,000') && html.includes('<meta name="robots" content="noindex,nofollow">'));
+  assert.ok(html.indexOf('id="weekly"') < html.indexOf('id="peek"'));
+  assert.ok(fs.existsSync(path.join(dir, 'hero-year-wide.webp')) && !fs.existsSync(path.join(dir, 'hero-wide.webp')));
+  // 요일은 약속하지 않고, 책이 매주 바뀐다거나 값을 깎아 준다고 읽히는 말이 없다
+  const { yearWords } = await import('./src/ko/text.mjs');
+  const said = [];
+  (function walk(v) { if (typeof v === 'string') { if (text.includes(v)) said.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); })(yearWords('2027-02'));
+  assert.ok(said.length > 50, String(said.length));
+  for (const s of said) assert.doesNotMatch(s, /월요일|12주|24주|할인|정가|원래 (?:값|가격)|한정|책이 매주|매주 바뀌는 책/, s);
+  // 나갈 곳을 적지 않으면 공개하는 dist/가 되므로 짓지 않는다
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--구성', 'year'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout + r.stderr, /공개하는 dist\/에 짓지 않아요/);
+});
+
 test('살 수 있는 곳이 없으면 짓지 않는다', () => {
   const r = build('none', { status: { kmong: 'pending' } });
   assert.notEqual(r.code, 0);
@@ -107,7 +135,7 @@ test('주간 글과 작업 폴더는 웹북 원본 그대로다', async () => {
 
 test('판매 문구: 자리 글이 없고 쓰지 않기로 한 부호와 말이 없다', () => {
   const all = [];
-  (function walk(v) { if (typeof v === 'string') all.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); })(words);
+  (function walk(v) { if (typeof v === 'string') all.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); })([words, words_year()]);
   assert.ok(all.length > 60);
   for (const s of all) {
     assert.ok(s.trim(), '빈 문구');

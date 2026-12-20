@@ -1,4 +1,5 @@
 // 1호 책 판매 쪽 한국어 판의 화면 틀(2026-12-19 다시 지은 판). build.mjs가 부른다.
+//   짜임은 둘이다. 지금 공개하는 짜임(본문 먼저, 세 구성)과 매주 새 글을 앞세운 짜임(YEAR가 있을 때, 두 구성). 겉은 같다.
 //   글은 text.mjs, 미리보기 쪽은 peek.json, 목차는 toc.json, 주간 글은 웹북의 patchnotes.json, 작업 폴더는 웹북의 스타터킷 원본에서 온다.
 //   여기에는 문장을 적지 않는다. 단추 이름처럼 짧은 말도 text.mjs의 UI에 있다.
 
@@ -108,6 +109,44 @@ function weekly(T, UI, notes) {
 </section>`;
 }
 
+/* ---------- 매주 새 글 1년 (YEAR 짜임) ---------- */
+/** 산 사람의 작업 폴더 파일 이름이 든 문장은 처음 온 사람이 알 수 없어 뺀다. 나머지는 나온 글 그대로다. */
+const forNew = (s) => s.split(/(?<=\.) /).filter((x) => !/\w_\w+\.md/.test(x)).join(' ');
+/** 긴 요청문은 문장마다 줄을 바꿔 보인다. 복사되는 글은 원문 그대로다. */
+const bySentence = (s) => s.split(/(?<=\. )/).map((x) => `<span>${esc(x)}</span>`).join('');
+/** 왼쪽 목록에서 고르고 오른쪽에서 끝까지 읽는다. 목록은 나온 차례대로 세우고, 그 밑에 오늘 사면 언제까지 이어지는지 적는다. */
+function weeklyYear(T, UI, notes, YEAR) {
+  const out = [...notes.weeks].sort((a, b) => (a.week < b.week ? -1 : 1)).slice(-3), last = out.length - 1;
+  return `
+<section class="weekly year" id="weekly" aria-labelledby="weekly-h">
+  <div class="wrap cols">
+    <div class="side">
+      <h2 id="weekly-h">${esc(T.weekly_title)}</h2>
+      <p class="lead">${esc(T.weekly_lead)}</p>
+      <p class="issues-h">${esc(T.issues_label)}</p>
+      <div class="issues" role="tablist" aria-label="${esc(T.issues_label)}">${out.map((w, i) => `<button type="button" role="tab" id="wt${i}" aria-controls="wk${i}" aria-selected="${i === last}" tabindex="${i === last ? 0 : -1}" data-i="${i}"><time datetime="${esc(w.week)}">${esc(weekName(w.week, UI))}</time><span>${esc(w.verdict.headline)}</span></button>`).join('')}</div>
+      <p class="today" data-today="${esc(T.year_today)}" data-days="${YEAR.weeks * 7}" hidden></p>
+      <p class="after">${esc(T.year_lead)}</p>
+    </div>
+    <div class="body">${out.map((w, i) => `
+      <section class="issue" role="tabpanel" id="wk${i}" aria-labelledby="wt${i}"${i !== last ? ' hidden' : ''}>
+        <p class="lab">${esc(T.labels[0])}</p>
+        <h3>${esc(w.verdict.headline)}</h3>
+        <p>${esc(forNew(w.verdict.body))}</p>
+        <p class="lab">${esc(T.labels[1])}</p>
+        <h4>${esc(w.waste.name)}</h4>
+        <p>${esc(w.waste.why)}</p>
+        <p>${esc(w.waste.instead)}</p>
+        <p class="lab">${esc(T.labels[2])}</p>
+        <h4>${esc(w.recipe.title)}</h4>
+        <p>${esc(w.recipe.when)}</p>
+        <div class="prompt"><pre data-prompt>${bySentence(w.recipe.prompt)}</pre><button type="button" class="copy" data-copy data-done="${esc(UI.copied)}" data-fail="${esc(UI.copyFail)}">${esc(T.weekly_copy)}</button></div>
+      </section>`).join('')}
+    </div>
+  </div>
+</section>`;
+}
+
 /* ---------- 목차와 작업 폴더 ---------- */
 function toc(T, UI, parts, data) {
   const shown = data.spreads.flat();
@@ -171,6 +210,8 @@ const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h6.2l
 /* ---------- 맞는지와 질문 ---------- */
 /** 금액과 기간은 줄 끝에서 갈라지지 않게 붙여 둔다 */
 const keep = (s) => esc(s).replace(/(월|약|책) (?=\d)/g, '$1\u00a0').replace(/(\d만) (?=원)/g, '$1\u00a0');
+/** 책도 매주 바뀌는지 묻는 줄은 업데이트 글 질문 바로 다음에 둔다 */
+const withMore = (T, list) => (T.faq_update ? [...list.slice(0, 4), T.faq_update, ...list.slice(4)] : list);
 const fit = (T, over) => `
 <section class="fit" id="fit" aria-labelledby="fit-h">
   <div class="wrap">
@@ -179,7 +220,7 @@ const fit = (T, over) => `
       <div><h3>${esc(T.fit_yes_label)}</h3><ul>${T.fit_yes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
       <div><h3>${esc(T.fit_no_label)}</h3><ul>${T.fit_no.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
     </div>
-    <dl class="faq" id="faq">${T.faq.map((x, i) => over[i] || x).map((x) => `<div><dt>${esc(x.q)}</dt><dd>${x.s ? `<b>${keep(x.s)}</b> ` : ''}${keep(x.a)}</dd></div>`).join('')}</dl>
+    <dl class="faq" id="faq">${withMore(T, T.faq.map((x, i) => over[i] || x)).map((x) => `<div><dt>${esc(x.q)}</dt><dd>${x.s ? `<b>${keep(x.s)}</b> ` : ''}${keep(x.a)}</dd></div>`).join('')}</dl>
   </div>
 </section>`;
 
@@ -210,12 +251,46 @@ function buy(T, UI, route, plans) {
 </section>`;
 }
 
+/** 1년 구성 하나를 크게, 질문이 붙은 구성을 곁에 둔다. 둘 다 한 번만 결제한다. */
+function buyYear(T, UI, route, plans, YEAR) {
+  const a = `href="${esc(route.kmong)}" target="_blank" rel="noopener noreferrer" data-store="kmong"`;
+  const [main, more] = plans;
+  return `
+<section class="buy dark" id="buy" aria-labelledby="buy-h">
+  <div class="wrap">
+    <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(T.buy_lead)}</p></div>
+    <div class="duo">
+      <article class="plan big">
+        <h3>${esc(UI.yearPlan)}</h3>
+        <p class="price"><b>${won(main.price)}</b>${esc(UI.won)}</p>
+        <p class="per">${esc(T.plan1_week)}</p>
+        <div class="lines" aria-hidden="true">${'<i></i>'.repeat(YEAR.weeks)}</div>
+        <p class="for">${esc(T.plan1_for)}</p>
+        <a class="btn" ${a}>${esc(T.plan1_btn)}</a>
+      </article>
+      <article class="plan">
+        <h3>${esc(UI.yearPlanHelp.replace('{회}', more.help))}</h3>
+        <p class="price"><b>${won(more.price)}</b>${esc(UI.won)}</p>
+        <p class="for">${esc(T.plan2_for)}</p>
+        <p class="how">${esc(T.plan2_how)}</p>
+        <a class="btn line" ${a}>${esc(T.plan2_btn)}</a>
+      </article>
+    </div>
+    <dl class="terms">${[T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : '')).join('')}</dl>
+  </div>
+</section>`;
+}
+
 /* ---------- 한 쪽 전체 ---------- */
-export function renderPage({ T, UI, SALE, PLANS, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description }) {
+export function renderPage({ T, UI, SALE, PLANS, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null }) {
   const route = saleRoute(channels);
   const cta = route.first === 'direct' ? T.cta_direct : T.cta_kmong;
   const H = T.hero;
-  const nav = [['#peek', UI.navPeek], ['#weekly', UI.navWeekly], ['#toc', UI.navToc], ['#fit', UI.navFaq]];
+  const peekNav = ['#peek', UI.navPeek], weeklyNav = ['#weekly', UI.navWeekly];
+  const nav = [...(YEAR ? [weeklyNav, peekNav] : [peekNav, weeklyNav]), ['#toc', UI.navToc], ['#fit', UI.navFaq]];
+  const pic = YEAR ? YEAR.pic : { wide: 'hero-wide.webp', tall: 'hero-tall.webp', alt: UI.heroAlt };
+  const spec = YEAR ? T.spec : UI.spec.map(([k, v]) => [k, v ?? T.spec_update]);
+  const book = peek(T, UI, peekData, asset), news = YEAR ? weeklyYear(T, UI, notes, YEAR) : weekly(T, UI, notes);
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -225,7 +300,7 @@ export function renderPage({ T, UI, SALE, PLANS, FAQ_DIRECT, peekData, tocData, 
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#d9d8d5">
 <meta name="referrer" content="no-referrer">
-<meta name="synk-visit-scope" content="excluded">
+<meta name="synk-visit-scope" content="excluded">${YEAR ? '\n<meta name="robots" content="noindex,nofollow">' : ''}
 <link rel="canonical" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="ko" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="en" href="https://synk.im/ai/book/en/">
@@ -242,13 +317,13 @@ export function renderPage({ T, UI, SALE, PLANS, FAQ_DIRECT, peekData, tocData, 
 <link rel="icon" href="${asset('assets/brand/favicon.svg')}" type="image/svg+xml">
 ${jsonld}
 <link rel="preload" href="${asset('fonts/SUIT-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="preload" as="image" href="${asset('hero-wide.webp')}" media="(min-width:901px)">
-<link rel="preload" as="image" href="${asset('hero-tall.webp')}" media="(max-width:900px)">
+<link rel="preload" as="image" href="${asset(pic.wide)}" media="(min-width:901px)">
+<link rel="preload" as="image" href="${asset(pic.tall)}" media="(max-width:900px)">
 <link rel="stylesheet" href="${asset('page.css')}">
 <script type="module" src="${asset('book.mjs')}"></script>
 <script type="module" src="${asset('book-ko.mjs')}"></script>
 </head>
-<body data-locale="ko" data-route="${route.first}" data-release="${esc(SALE.release)}">
+<body data-locale="ko" data-route="${route.first}" data-release="${esc(SALE.release)}"${YEAR ? ' data-pack="year"' : ''}>
 <a class="skip" href="#main">${esc(UI.skip)}</a>
 <header class="top" data-top>
   <a class="logo" href="/" aria-label="SYNK"><img src="${asset('synk-master-dark.svg')}" alt="SYNK" width="92" height="23"></a>
@@ -258,25 +333,25 @@ ${jsonld}
 
 <main id="main">
 <section class="hero" data-hero aria-labelledby="hero-h">
-  <picture><source media="(max-width:900px)" srcset="${asset('hero-tall.webp')}" width="1170" height="2880"><img class="hero-bg" src="${asset('hero-wide.webp')}" alt="${esc(UI.heroAlt)}" width="5120" height="1560" fetchpriority="high"></picture>
+  <picture><source media="(max-width:900px)" srcset="${asset(pic.tall)}" width="1170" height="2880"><img class="hero-bg" src="${asset(pic.wide)}" alt="${esc(pic.alt)}" width="5120" height="1560" fetchpriority="high"></picture>
   <div class="hero-in">
     <p class="hero-name">${esc(UI.bookTitle)}</p>
     <h1 id="hero-h"><span>${esc(H.line1)}</span> <b>${esc(H.line2)}</b></h1>
     <p class="hero-sub">${esc(T.hero_sub)}</p>
-    <div class="act"><a class="btn" ${buyAttrs(route)} data-hero-buy>${esc(cta)}</a><a class="more" href="#peek">${esc(T.cta_peek)}${ARROW_R}</a></div>
+    <div class="act"><a class="btn" ${buyAttrs(route)} data-hero-buy>${esc(cta)}</a><a class="more" href="${YEAR ? '#weekly' : '#peek'}">${esc(T.cta_peek)}${ARROW_R}</a></div>
     <p class="hero-note">${esc(route.first === 'direct' ? T.hero_note_direct : T.hero_note)}</p>
   </div>
 </section>
-<dl class="spec">${UI.spec.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v ?? T.spec_update)}</dd></div>`).join('')}</dl>
-${peek(T, UI, peekData, asset)}
-${weekly(T, UI, notes)}
+<dl class="spec">${spec.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+${YEAR ? news + book : `${book}
+${news}`}
 <section class="inside dark" id="toc" aria-labelledby="toc-h">
   <div class="wrap">${toc(T, UI, tocData, peekData)}
 ${kit(T, UI, kitFiles)}
   </div>
 </section>
 ${fit(T, route.first === 'direct' ? FAQ_DIRECT : {})}
-${buy(T, UI, route, PLANS)}
+${YEAR ? buyYear(T, UI, route, PLANS, YEAR) : buy(T, UI, route, PLANS)}
 </main>
 
 <footer class="foot dark">
@@ -286,7 +361,7 @@ ${buy(T, UI, route, PLANS)}
   </div>
 </footer>
 
-<div class="bar" data-bar hidden><p><b>${esc(UI.barPrice)}</b><span>${esc(UI.barForm)}</span></p><a class="btn" ${buyAttrs(route)}>${esc(UI.barBuy[route.first])}</a></div>
+<div class="bar" data-bar hidden><p><b>${esc(YEAR ? T.bar[0] : UI.barPrice)}</b><span>${esc(YEAR ? T.bar[1] : UI.barForm)}</span></p><a class="btn" ${buyAttrs(route)}>${esc(UI.barBuy[route.first])}</a></div>
 ${sheet}
 </body>
 </html>

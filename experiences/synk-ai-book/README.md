@@ -9,9 +9,10 @@
 ```sh
 node experiences/synk-ai-book/build.mjs            # 공개하는 판 → dist/ai/book/ (한국어, 영어, 몽골어)
 node experiences/synk-ai-book/build.mjs --출시 now --나갈곳 experiences/synk-ai-book/dist-ko-now   # 판매 중 상태 미리보기
+node experiences/synk-ai-book/build.mjs --구성 year --나갈곳 experiences/synk-ai-book/dist-ko-year   # 매주 새 글 1년 시안(공개하지 않음)
 node --test experiences/synk-ai-book/ko.test.js    # 한국어 쪽: 판매처와 출시 값, 미리보기, 주간 글, 작업 폴더
 node --test experiences/synk-ai-book/app.test.js   # 결제 흐름(흉내 서버), 영어와 몽골어 쪽, 문구, 금칙어, 서체
-node experiences/synk-ai-book/qa/preview-ko.mjs    # 127.0.0.1:8931에서 / 사전예약, /now/ 판매 중
+node experiences/synk-ai-book/qa/preview-ko.mjs    # 127.0.0.1:8931에서 / 사전예약, /now/ 판매 중, /year/ 시안
 node experiences/synk-ai-book/qa/ko-눌러보기.mjs    # 띄워 둔 한국어 쪽을 1440, 1024, 390, 360에서 눌러 봄
 node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa/check.mjs   # 크롬 실측(결제 시트), 캡처는 %TEMP%/synk-ai-book-qa
 ```

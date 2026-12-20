@@ -112,6 +112,13 @@ tabs(wTabs, (i) => {
   const r = $('.weekly .body').getBoundingClientRect();
   if (narrow.matches || r.top < 0) $('.weekly .body').scrollIntoView();
 });
+// 매주 새 글 1년: 오늘 시작하면 언제까지 새 글이 오는지 적는다. 웹북이 알리는 날짜와 같은 셈이다(연 때부터 52 × 7일, 한국 날짜)
+const today = $('[data-today]');
+if (today) {
+  const end = Object.fromEntries(new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(Date.now() + Number(today.dataset.days) * 864e5).map((x) => [x.type, x.value]));
+  today.textContent = today.dataset.today.replace('{날짜}', `${end.year}년\u00a0${end.month}월\u00a0${end.day}일`);
+  today.hidden = false;
+}
 $$('[data-copy]').forEach((b) => {
   const label = b.textContent;
   let t = 0;

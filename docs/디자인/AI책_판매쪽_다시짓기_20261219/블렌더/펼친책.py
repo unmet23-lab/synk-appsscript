@@ -1,5 +1,6 @@
 # 판매 쪽 첫 화면 사진: 밝은 석회석 위에 산호색 표지의 책과, 52쪽과 53쪽이 펼쳐진 같은 책(2026-12-19).
-#   blender -b --factory-startup -P 펼친책.py -- <그림 폴더> <나갈 파일.png> <wide|tall> [가로 픽셀] [샘플]
+#   blender -b --factory-startup -P 펼친책.py -- <그림 폴더> <나갈 파일.png> <wide|tall> [가로 픽셀] [샘플] [태블릿 화면.png]
+# 끝에 태블릿 화면 그림(주간글찍기.cjs가 찍은 것)을 주면 펼친 책 대신 이번 주 글이 켜진 태블릿을 놓는다(2026-12-20, 매주 새 글 1년 시안).
 # 그림 폴더에는 cover.png, left.png(52쪽), right.png(53쪽)가 있어야 한다. 모두 보관함의 PDF에서 뽑는다(저장소에 두지 않는다).
 import bpy, math, os, sys
 from mathutils import Vector
@@ -8,6 +9,7 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 TEX, OUT, SHAPE = argv[0], argv[1], argv[2]
 W_PX = int(argv[3]) if len(argv) > 3 else 1440
 SPP = int(argv[4]) if len(argv) > 4 else 96
+SCREEN = argv[5] if len(argv) > 5 else None
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -149,7 +151,63 @@ bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, T + 0.00006)); c = bpy.
 c.scale = (W + 0.0004, H + 0.0004, 1); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 c.data.materials.append(COVER); c.parent = closed
 
-if SHAPE == 'wide':
+# ── 태블릿: 구매자 전용 웹 페이지의 이번 주 글 ──
+tablet = bpy.data.objects.new('tablet', None); col.objects.link(tablet)
+
+
+def rounded(w, h, r, z, seg=14):
+    pts = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for i in range(seg + 1):
+            a = math.radians(a0 + 90 * i / seg); pts.append((cx + r * math.cos(a), cy + r * math.sin(a), z))
+    return pts
+
+
+def plate(name, w, h, r, z0, z1, m, bevel=0.0):
+    lo, hi = rounded(w, h, r, z0), rounded(w, h, r, z1); n = len(lo)
+    f = [tuple(range(n, 2 * n)), tuple(reversed(range(n)))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    me = bpy.data.meshes.new(name); me.from_pydata(lo + hi, [], f); me.update(); me.materials.append(m)
+    o = bpy.data.objects.new(name, me); col.objects.link(o); o.parent = tablet
+    if bevel:
+        b = o.modifiers.new('b', 'BEVEL'); b.width = bevel; b.segments = 5; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(50)
+    for q in me.polygons: q.use_smooth = len(q.vertices) == 4
+    return o
+
+
+if SCREEN:
+    img = bpy.data.images.load(os.path.abspath(SCREEN)); ratio = img.size[1] / img.size[0]
+    SW = 0.152; SH = SW * ratio; BZ = 0.0075; TH = 0.0062
+    METAL = mat('metal', '#3A3A3C', 0.34); bsdf(METAL).inputs['Metallic'].default_value = 0.9
+    GLASS = mat('glass', '#050505', 0.09)
+    plate('body', SW + 2 * BZ, SH + 2 * BZ, 0.0125, 0.0, TH, METAL, 0.0011)
+    plate('front', SW + 2 * BZ - 0.0016, SH + 2 * BZ - 0.0016, 0.0118, TH - 0.0002, TH + 0.00012, GLASS)
+    pts = rounded(SW, SH, 0.0052, TH + 0.0002); me = bpy.data.meshes.new('screen'); me.from_pydata(pts, [], [tuple(range(len(pts)))]); me.update()
+    uv = me.uv_layers.new(name='uv')
+    for li, lp in enumerate(me.loops):
+        v = me.vertices[lp.vertex_index].co; uv.data[li].uv = (v.x / SW + 0.5, v.y / SH + 0.5)
+    sm = bpy.data.materials.new('screen'); sm.use_nodes = True; nt = sm.node_tree; b = bsdf(sm)
+    tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img; tx.interpolation = 'Cubic'; tx.extension = 'EXTEND'
+    nt.links.new(tx.outputs['Color'], b.inputs['Emission Color'])
+    # 화면 밝기: 방의 빛보다 살짝 밝은 정도로 두고, 빛이 오는 왼쪽 위가 조금 더 밝다. 더 올리면 화면만 떠 보인다
+    uvn = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(uvn.outputs['UV'], sep.inputs[0])
+    mx = nt.nodes.new('ShaderNodeMath'); mx.operation = 'MULTIPLY'; mx.inputs[1].default_value = -0.07; nt.links.new(sep.outputs['X'], mx.inputs[0])
+    my = nt.nodes.new('ShaderNodeMath'); my.operation = 'MULTIPLY_ADD'; my.inputs[1].default_value = 0.09; my.inputs[2].default_value = 0.66
+    nt.links.new(sep.outputs['Y'], my.inputs[0])
+    ad = nt.nodes.new('ShaderNodeMath'); ad.operation = 'ADD'; nt.links.new(mx.outputs[0], ad.inputs[0]); nt.links.new(my.outputs[0], ad.inputs[1])
+    nt.links.new(ad.outputs[0], b.inputs['Emission Strength'])
+    b.inputs['Base Color'].default_value = (0.004, 0.004, 0.004, 1); b.inputs['Roughness'].default_value = 0.07; b.inputs['Specular IOR Level'].default_value = 0.62
+    me.materials.append(sm); so = bpy.data.objects.new('screen', me); col.objects.link(so); so.parent = tablet
+
+if SCREEN:
+    for o in list(opened.children): bpy.data.objects.remove(o)
+    closed.rotation_euler = (0, 0, math.radians(8)); tablet.rotation_euler = (0, 0, math.radians(-5))
+    if SHAPE == 'wide':
+        closed.location = (0.094, 0.040, 0.0); tablet.location = (0.254, -0.022, 0.0088)
+        AIM, DIST, LENS = Vector((0.018, 0.008, 0.0)), 1.50, 70
+    else:
+        closed.location = (-0.062, 0.100, 0.0); tablet.location = (0.062, 0.010, 0.0090)
+        AIM, DIST, LENS = Vector((0.006, 0.064, 0.0)), 0.87, 85
+elif SHAPE == 'wide':
     closed.location = (0.044, 0.104, 0.0); closed.rotation_euler = (0, 0, math.radians(9))
     opened.location = (0.250, -0.058, 0.0088); opened.rotation_euler = (0, 0, math.radians(-6))
     AIM, DIST, LENS = Vector((0.018, 0.008, 0.0)), 1.81, 70
@@ -165,6 +223,18 @@ def area(name, loc, sx, sy, power, color, aim=(0.1, 0, 0)):
     d = bpy.data.lights.new(name, 'AREA'); d.shape = 'RECTANGLE'; d.size = sx; d.size_y = sy; d.energy = power; d.color = color
     o = bpy.data.objects.new(name, d); col.objects.link(o); o.location = loc
     o.rotation_euler = (Vector(aim) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+
+
+if SCREEN:
+    # 유리에 비치는 창: 카메라가 유리에 튕겨 보는 쪽에 흰 판을 두고 반사에만 보이게 한다. 판 끝이 화면을 비스듬히 지나며 옅은 빛 띠가 된다
+    el_ = math.radians(62 if SHAPE == 'wide' else 66); eye = AIM + Vector((0, -math.cos(el_), math.sin(el_))) * DIST
+    hit = tablet.location + Vector((0.122, 0.118, TH)); d = (hit - eye).normalized(); up = Vector((d.x, d.y, -d.z))
+    gl = bpy.data.materials.new('glow'); gl.use_nodes = True; e = gl.node_tree.nodes.new('ShaderNodeEmission'); e.inputs[1].default_value = 3.0
+    gl.node_tree.links.new(e.outputs[0], next(x for x in gl.node_tree.nodes if x.type == 'OUTPUT_MATERIAL').inputs[0])
+    far = 0.9; k = (eye - hit).length; sc = (k + far) / k
+    bpy.ops.mesh.primitive_plane_add(size=1, location=hit + up * far); c = bpy.context.active_object
+    c.scale = (0.085 * sc, 0.42 * sc, 1); c.rotation_euler = up.to_track_quat('Z', 'Y').to_euler(); c.rotation_euler.rotate_axis('Z', math.radians(-32)); c.data.materials.append(gl)
+    c.visible_camera = c.visible_diffuse = c.visible_shadow = c.visible_transmission = False
 
 
 # 왼쪽 뒤의 큰 창 하나가 주광이고, 오른쪽에서 약하게 되비친다
