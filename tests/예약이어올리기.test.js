@@ -63,7 +63,7 @@ test('목록을 잃어도 정확한 예약의 직속 사본만 고른다. 오래
   r.push(first.wt,first.info,7200000,{afterWorker:true});
   r.push(first.wt,first.info,3600000,{afterWorker:true});
   r.push(first.wt,first.info,120000,{afterWorker:true});
-  assert.deepEqual(calls.slice(1).map(x=>x.ms),[3900000,3600000,120000]);
+  assert.deepEqual(calls.slice(1).map(x=>x.ms),[R.POST_PUSH_MS,3600000,120000]);
   const round={before,left:left.map(x=>x.info)}, s={};
   R.update(s,round);R.update(s,round);assert.equal(s.lastPendingPush.fails,2);
   assert.match(r.find(s).first.wt.dir,/456$/);

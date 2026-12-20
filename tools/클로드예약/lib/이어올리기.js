@@ -3,9 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const PUSH_MS = 30 * 60_000;
-// 기존 회차의 재시도와 제작 예산은 유지한다. 워커 종료 뒤에만 남은 시간 안에서
-// PC 시험 자리 대기 30분 + 검사 15분 + 원격 갱신 후 재검사 15분 + 동기화 여유 5분까지 허용한다.
-const POST_PUSH_MS = 65 * 60_000;
+// 재시도와 제작 예산은 유지한다. 워커 종료 뒤에만 바깥 마감까지 남은 시간 안에서
+// PC 시험 자리 대기 60분 + 검사 30분 + 동기화 여유 5분까지 허용한다.
+const POST_PUSH_MS = 95 * 60_000;
 const MAX_AGE = 72 * 3600_000;
 
 const POOL_BRANCH = /^refs\/heads\/wsched\/([a-z0-9-]+)-([0-9a-f]{24})$/;
@@ -266,6 +266,6 @@ function findOnly(argv, { log = console.log, spawnSyncImpl = require('node:child
   return ok ? 0 : 1;
 }
 
-module.exports = { sameCopy, heldWork, PUSH_MS, MAX_AGE, previousNames, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
+module.exports = { sameCopy, heldWork, PUSH_MS, POST_PUSH_MS, MAX_AGE, previousNames, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
 
 if (require.main === module && process.argv.includes('--찾기만')) process.exitCode = findOnly(process.argv.slice(2));

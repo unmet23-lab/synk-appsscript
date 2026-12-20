@@ -597,6 +597,32 @@ test('실행: 시간 한도를 넘기면 프로세스를 끄고 124', async () =
   } finally { f.cleanup(); }
 });
 
+test('이어올리기: 워커 종료 뒤에만 POST_PUSH_MS까지 쓰고 남은 마감을 넘기지 않는다', () => {
+  const { resumeTools, POST_PUSH_MS, PUSH_MS } = require('../tools/클로드예약/lib/이어올리기.js');
+  assert.equal(POST_PUSH_MS, 95 * 60_000);
+  assert.equal(PUSH_MS, 30 * 60_000);
+  const wt = { dir: 'copy', branch: 'wsched/test' };
+  const head = 'a'.repeat(40);
+  const 한도들 = [];
+  const run = (cmd, args, timeout) => {
+    if (cmd === 'git') {
+      const stdout = { 'symbolic-ref': wt.branch, 'rev-parse': args.at(-1) === 'HEAD' ? head : 'common', status: '', log: '1000' };
+      return { status: 0, stdout: stdout[args[2]] };
+    }
+    assert.equal(args[1], '이어올리기');
+    한도들.push(timeout);
+    return { status: 0, stdout: JSON.stringify({ 결과: '올림', 원격확인: true }) };
+  };
+  const { inspect, push } = resumeTools({ mainRepo: 'main', repoRoot: 'repo', nodeBin: process.execPath, run, now: () => 1_000_000 });
+  const info = inspect(wt);
+  const 충분 = 120 * 60_000;
+  assert.ok(push(wt, info, 충분, { afterWorker: true }).ok);
+  assert.ok(push(wt, info, 45_678.9, { afterWorker: true }).ok);
+  assert.ok(push(wt, info, 충분, { afterWorker: false }).ok);
+  assert.equal(push(wt, info, 999.9, { afterWorker: true }).reason, 'budget');
+  assert.deepEqual(한도들, [POST_PUSH_MS, 45_678, PUSH_MS]);
+});
+
 // 진짜 git 저장소에서 회차를 네 번 돌고 바로올리기로 push까지 하는 시험이라 속도를 보지 않는다. 시험 하나의 기본 제한(120초)은 PC가 바쁘면 모자란다 —
 // 12-19 CPU 99%에서 122초에 끊겨 다른 변경의 올리기가 멈췄다. 이 시험만 5분을 준다.
 test('실행: 제작 한도 뒤 두 커밋을 같은 회차에 올리며 실패한 사본은 다음 지시문으로 넘긴다',{timeout:300_000},async () => {
@@ -610,7 +636,7 @@ test('실행: 제작 한도 뒤 두 커밋을 같은 회차에 올리며 실패�
     const spy=(cmd,args,o)=>{
       if (args[1]==='이어올리기') {
         tries++;
-        assert.equal(o.timeout, (tries <= 2 ? 65 : 30) * 60_000, '제작 뒤에만 여유를 쓰고 회차 전 복구는 30분');
+        assert.equal(o.timeout, (tries <= 2 ? 95 : 30) * 60_000, '제작 뒤에만 여유를 쓰고 회차 전 복구는 30분');
         assert.ok(o.cwd.startsWith(f.wtRoot));
         if (fail) return {status:4,stdout:'',stderr:''};
         return require('node:child_process').spawnSync(cmd,['-e',

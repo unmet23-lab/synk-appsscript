@@ -54,7 +54,7 @@ test('받기 E2E: 코드 패치는 두기만 한다(작업본 · origin 변화 �
   assert.equal(await 패치보기('../../x', pc.옵션), null);
 });
 
-test('받기 사본(12-13 C: 공간): 사본을 못 치워도 ref는 지우고 결과는 그대로이며, 90분 넘은 남은 사본은 다음 회차 치우기가 등록까지 거둔다', async (t) => {
+test('받기 사본(12-13 C: 공간): 사본을 못 치워도 ref는 지우고 결과는 그대로이며, 120분 지난 사본은 다음 회차 치우기가 등록까지 거둔다', async (t) => {
   const w = await 세상(t);
   const id = await 냄(w, 'tip-judge', 'docs/참고카드/카드/잠김.md', '글\n');
   const pc = PC(w, { 사본치우기: () => { throw Object.assign(new Error('잠김'), { code: 'EBUSY' }); } });
@@ -66,7 +66,7 @@ test('받기 사본(12-13 C: 공간): 사본을 못 치워도 ref는 지우고 �
   assert.match(git(pc.작업본, 'worktree', 'list', '--porcelain'), new RegExp(id));
   const { 옛사본치우기, 설정, 옛사본나이ms } = 받기모듈();
   const c = 설정({ 작업본: pc.작업본, 집: pc.옵션.집, 로컬: pc.옵션.로컬 });
-  assert.deepEqual(옛사본치우기(c).사본, [], '90분이 안 된 사본은 둔다');
+  assert.deepEqual(옛사본치우기(c, Date.now() + 110 * 60000).사본, [], '숨김실행 한도인 110분이 지나도 사본은 둔다');
   const 옛 = 옛사본치우기(c, Date.now() + 옛사본나이ms + 60000);
   assert.deepEqual([옛.사본, 옛.실패], [[id], []]);
   assert.ok(!fs.existsSync(사본));
@@ -102,11 +102,11 @@ test('받기 사본(12-13 C: 공간): 회차 시작 때 오래된 사본 · 짝 
   const 머리 = git(작업본, 'rev-parse', 'HEAD');
   for (const n of [옛이름, `name-queue-${옛ms}-77777777`, 젊은이름, `name-queue-${지금 - 1000}-88888888`, 'other-ref', 패치이름]) git(작업본, 'update-ref', `refs/synk-auto-pull/${n}`, 머리);
   const 남은ref = () => git(작업본, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/synk-auto-pull/').split('\n').filter(Boolean).sort();
-  // 10분 뒤: 폴더는 모두 막 만들어져(폴더 시각) 두고, 이름 속 시각이 90분 넘은 짝 잃은 ref만 걷는다. 같은 이름 사본이 남은 ref는 둔다
+  // 10분 뒤: 폴더는 모두 막 만들어져(폴더 시각) 두고, 이름 속 시각이 120분 넘은 짝 잃은 ref만 걷는다. 같은 이름 사본이 남은 ref는 둔다
   const r = 옛사본치우기(c, 지금 + 10 * 60000);
   assert.deepEqual([r.사본, r.ref, r.실패], [[], [`name-queue-${옛ms}-77777777`], []]);
   assert.deepEqual(남은ref(), [옛이름, `name-queue-${지금 - 1000}-88888888`, 젊은이름, 'other-ref', 패치이름].sort());
-  // 90분 뒤: 이 도구 이름의 진짜 폴더와 그 ref를 걷는다(패치 ref는 느슨한 ref 파일 시각). 다른 이름 · 링크 · 파일과 정션 너머는 그대로다
+  // 120분 뒤: 이 도구 이름의 진짜 폴더와 그 ref를 걷는다(패치 ref는 느슨한 ref 파일 시각). 다른 이름 · 링크 · 파일과 정션 너머는 그대로다
   const 뒤 = 옛사본치우기(c, 지금 + 옛사본나이ms + 120000);
   assert.deepEqual([뒤.사본.sort(), 뒤.실패], [[옛이름, 젊은이름, 패치이름].sort(), []]);
   assert.ok(fs.existsSync(path.join(바깥, '원본.txt')), '정션 너머 원본은 그대로다');
@@ -298,11 +298,23 @@ test('받기예약.ps1: 30분마다 운영 사본의 받기를 걸고, 같은 �
   const s = 읽(path.join(AUTO, '받기예약.ps1'));
   assert.equal(s.charCodeAt(0), 0xfeff, 'Windows PowerShell 5.1이 한글을 읽게 BOM을 둔다');
   assert.match(s, /\$name = 'SYNK 자동화 서버 받기'/);
-  assert.match(s, /'-X utf8 -B "\{0\}" --한도 4800 "\{1\}"' -f \$launcher, \$script/, '기본 280초에 끊기지 않는다(GE5)');
   assert.match(s, /RepetitionInterval \(New-TimeSpan -Minutes 30\)/);
   assert.match(s, /\[switch\]\$Apply, \[switch\]\$Remove/);
   assert.match(s, /Description -cne \$marker\) \{ throw/);
   assert.doesNotMatch(s, /서버 자동화 받기|server-ops/);
+});
+
+test('받기예약.ps1: 바로올리기 95분과 숨김실행 110분을 보장하고 예약 종료와 사본 정리는 120분으로 둔다', () => {
+  const { 바로올리기한도ms, 옛사본나이ms } = 받기모듈();
+  const s = 읽(path.join(AUTO, '받기예약.ps1'));
+  const 인자 = s.match(/'-X utf8 -B "\{0\}" --한도 (\d+) "\{1\}"' -f \$launcher, \$script/);
+  assert.ok(인자, '숨김실행에 한도를 명시한다');
+  const 숨김실행한도ms = Number(인자[1]) * 1000;
+  assert.equal(바로올리기한도ms, 95 * 60000);
+  assert.equal(숨김실행한도ms, 6600 * 1000);
+  assert.equal(옛사본나이ms, 120 * 60000);
+  assert.match(s, /-ExecutionTimeLimit \(New-TimeSpan -Minutes 120\)/);
+  assert.ok(옛사본나이ms >= 숨김실행한도ms && 숨김실행한도ms > 바로올리기한도ms);
 });
 
 // ---------- 1차 교차 검수 회귀(GA · GB · GC · CA · CB · CC) ----------

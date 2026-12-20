@@ -4,12 +4,13 @@
  * 실행 코드 · 시험 · 워크플로 · 서버 · 앱 · 루트 설정이 하나라도 섞이면 생략하지 않는다(fail-closed). 공개 검사 · 저장 용량 · 짝 검사 ·
  * 낡은 곳 · 크기 알림 · CI 경고는 이 판정과 상관없이 그대로 돈다(tools/lib/git-publish-core.cjs). 전체 시험은 GitHub CI가 다시 돈다.
  *
- * 생략하는 판은 둘뿐이다.
+ * 로컬 관련 시험을 생략하는 경로는 세 갈래다.
  *   갈래 A(문서·자료) — docs/** 아래 글 · 자료 · 정적 자산 확장자(허용문서확장자). 런타임·빌드 설정 파일 이름은 뺀다.
  *   갈래 B(영상 편) — docs/마케팅/<편폴더>/<나머지>. 편폴더는 표준 접두(편폴더접두식)이거나 편 표식(게시/준비.json · 컷표.json ·
  *     컷순서.json)이 정규 파일로 있어야 한다 — 옵션.표식확인(바로올리기: 올릴 커밋 트리) 또는 옵션.저장소(디스크, 링크 아님)로 본다.
  *     편 전용 렌더·조립 코드(허용편코드확장자)와 remotion/ 아래 package.json · package-lock.json · tsconfig(.*).json까지 받는다.
- * 두 갈래 모두보다 앞서 차단서브트리 · 숨김 자동화 폴더 · 시험 파일을 막는다.
+ *   갈래 C(문서·자료) — docs/ 밖 지정 폴더 아래 일반 .md만 받는다. 규칙, 스킬, 호스트, 숨김 폴더, 시험과 도구가 읽는 글은 뺀다.
+ * 세 갈래에 앞서 숨김 자동화 폴더와 시험 파일을 막고, docs/ 아래에서는 차단서브트리도 먼저 거른다.
  */
 const fs = require('fs');
 const path = require('path');
@@ -34,6 +35,15 @@ const 시험파일들 = [
   /(?:^|\/)(?:test|spec)[_-][^/]*\.(?:[cm]?[jt]s|[jt]sx|py|sh|ps1)$/i,
   /(?:^|\/)[^/]*[_-](?:test|spec)\.(?:[cm]?[jt]s|[jt]sx|py|sh|ps1)$/i,
   /(?:^|\/)(?:tests?|__tests__)\/.*\.(?:[cm]?[jt]s|[jt]sx|py|sh|ps1)$/i,
+];
+
+const 외부문서허용루트 = new Set(['tools', 'experiences', 'desktop', 'packages', 'atlas', 'strata', '캐러셀']);
+const 외부문서차단이름 = new Set(['agents.md', 'claude.md', 'gemini.md', 'design.md', 'skill.md', 'host.md']);
+const 외부문서차단경로 = [
+  /(?:^|\/)\.[^/]+\//,
+  /(?:^|\/)(?:tests?|__tests__|fixtures?|qa|지시문|prompts?)(?:\/|$)/i,
+  /^tools\/argon-schedules\/README\.md$/i, // tests/argon-역할목록.test.js가 읽는다.
+  /^tools\/shift-ops\/gas\/README\.md$/i, // tests/shift-ops.test.mjs가 읽는다.
 ];
 
 const 허용문서확장자 = new Set([
@@ -120,14 +130,22 @@ function 편표식있나(옵션, 편폴더) {
 function 비코드경로판정(원경로, 옵션 = {}) {
   const rel = 경로정규화(원경로);
   if (!rel) return { 허용: false, 경로: String(원경로), 까닭: '유효하지 않은 경로' };
-  if (!rel.startsWith('docs/')) return { 허용: false, 경로: rel, 까닭: 'docs/ 밖 경로' };
-  if (차단서브트리.some((r) => r.test(rel))) return { 허용: false, 경로: rel, 까닭: '실행 코드·QA·장부가 사는 docs 차단 자리' };
   if (숨김자동화.test(rel)) return { 허용: false, 경로: rel, 까닭: '자동화·스킬·워크플로·의존성 폴더' };
   if (시험파일들.some((r) => r.test(rel))) return { 허용: false, 경로: rel, 까닭: '시험 파일' };
 
   const 마디 = rel.split('/');
   const 이름 = path.posix.basename(rel).toLowerCase();
   const 확장자 = path.posix.extname(rel).toLowerCase();
+
+  // 갈래 C는 docs/의 자료 확장자나 편 표식을 적용하지 않는다.
+  if (!rel.startsWith('docs/')) {
+    if (마디.length >= 2 && 확장자 === '.md' && 외부문서허용루트.has(마디[0].toLowerCase())
+        && !외부문서차단이름.has(이름) && !외부문서차단경로.some((r) => r.test(rel))) {
+      return { 허용: true, 경로: rel, 분류: '문서·자료' };
+    }
+    return { 허용: false, 경로: rel, 까닭: 'docs/ 밖 경로' };
+  }
+  if (차단서브트리.some((r) => r.test(rel))) return { 허용: false, 경로: rel, 까닭: '실행 코드·QA·장부가 사는 docs 차단 자리' };
 
   // 갈래 B를 먼저 본다 — 편 폴더 안의 글도 「영상 편」으로 묶인다.
   if (마디.length >= 4 && 마디[1] === '마케팅' && !비편폴더.has(마디[2])) {
@@ -167,4 +185,7 @@ function 비코드푸시판정(경로들, 옵션 = {}) {
   return { 생략: true, 분류 };
 }
 
-module.exports = { 비코드푸시판정, 비코드경로판정, 경로정규화, 설정파일인가, 차단서브트리, 허용문서확장자, 허용편코드확장자, 편폴더접두식 };
+module.exports = {
+  비코드푸시판정, 비코드경로판정, 경로정규화, 설정파일인가, 차단서브트리, 허용문서확장자, 허용편코드확장자, 편폴더접두식,
+  외부문서허용루트, 외부문서차단이름, 외부문서차단경로,
+};

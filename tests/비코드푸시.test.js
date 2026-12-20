@@ -10,12 +10,16 @@ const path = require('node:path');
 
 const {
   비코드푸시판정, 비코드경로판정, 경로정규화, 설정파일인가, 차단서브트리, 허용문서확장자, 허용편코드확장자, 편폴더접두식,
+  외부문서허용루트, 외부문서차단이름, 외부문서차단경로,
 } = require('../tools/lib/비코드푸시.cjs');
 
 const 편 = 'docs/마케팅/LAB_시범_20261220';
 
 test('내보내는 표: 차단 자리 7종 · 문서 확장자에 코드가 없고 · 편 코드 확장자 · 편 접두', () => {
   assert.equal(차단서브트리.length, 7);
+  assert.equal(외부문서허용루트.size, 7);
+  assert.equal(외부문서차단이름.size, 6);
+  assert.equal(외부문서차단경로.length, 4);
   for (const x of ['.js', '.cjs', '.mjs', '.ts', '.py', '.html', '.css', '.yml', '.yaml', '.toml', '.sql', '.lock', '.sh', '.ps1']) {
     assert.equal(허용문서확장자.has(x), false, x);
   }
@@ -48,8 +52,48 @@ test('갈래 B(영상 편): 표준 접두 편 폴더의 렌더 코드 · remotio
   assert.deepEqual(비코드푸시판정(경로), { 생략: true, 분류: '영상 편' });
 });
 
+test('갈래 C: docs 밖 허용한 일곱 폴더의 일반 마크다운은 문서로 생략한다', () => {
+  const 경로 = [
+    'tools/그록마케팅/README.md', 'experiences/play-common/README.md', 'experiences/synk-ai-manual/설계_개인코드.md',
+    'desktop/README.md', 'packages/atlas/README.md', '캐러셀/원고/01.md', 'atlas/README.md', 'strata/사용법.md',
+    'experiences/x/a.md', 'Tools\\guide\\README.MD',
+  ];
+  for (const p of 경로) assert.deepEqual(비코드푸시판정([p]), { 생략: true, 분류: '문서·자료' }, p);
+  assert.deepEqual(비코드푸시판정(경로), { 생략: true, 분류: '문서·자료' });
+});
+
+test('갈래 C: 규칙, 스킬, 호스트, 시험, QA, 지시문과 파싱 대상 문서가 섞이면 생략하지 않는다', () => {
+  for (const p of [
+    'README.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'DESIGN.md',
+    'packages/sub/AGENTS.md', 'tools/x/CLAUDE.md', 'tools/x/GEMINI.md', 'tools/x/DESIGN.md', 'tools/x/SKILL.md', 'experiences/school-front/HOST.md',
+    'tests/README.md', 'desktop/tests/README.md', 'experiences/drama/qa/2화재생-20261215/속말_나라.md', 'tools/path자료/지시문/대학.md',
+    'tools/x/fixtures/a.md', 'tools/x/prompts/a.md', 'tools/test/a.md', 'tools/__tests__/a.md', 'tools/fixture/a.md', 'tools/prompt/a.md',
+    '.claude/skills/deploy/SKILL.md', '.github/README.md', 'tools/.hidden/README.md', 'packages/sub/.vscode/note.md',
+    'tools/argon-schedules/README.md', 'tools/shift-ops/gas/README.md', 'unknown-dir/README.md', 'company/README.md',
+    'tools/그록마케팅/note.txt', 'tools/그록마케팅/data.json', 'experiences/play-common/a.js',
+    'TOOLS/argon-schedules/README.md', 'Tools/x/SKILL.md', 'Experiences/drama/QA/note.md', 'tools/SHIFT-OPS/Gas/Readme.MD',
+  ]) {
+    const r = 비코드푸시판정(['desktop/README.md', p]);
+    assert.equal(r.생략, false, p);
+    assert.equal(r.차단경로, p);
+    assert.ok(r.까닭, p);
+  }
+});
+
+test('갈래 C: 경로 정규화와 숨김 자동화, 의존성, 시험 파일 차단이 문서 허용보다 앞선다', () => {
+  assert.equal(비코드경로판정('tools/../desktop/README.md').까닭, '유효하지 않은 경로');
+  assert.equal(비코드경로판정('tools\\shift-ops\\gas\\README.md').허용, false);
+  for (const p of ['.github/workflows/a.yml', '.claude/skills/a/SKILL.md', 'tools/.agents/a.md', 'tools/node_modules/a.md']) {
+    assert.equal(비코드경로판정(p).까닭, '자동화·스킬·워크플로·의존성 폴더', p);
+  }
+  for (const p of ['tests/a.test.js', 'tools/x/a.test.md', 'desktop/a.spec.MD']) {
+    assert.equal(비코드경로판정(p).까닭, '시험 파일', p);
+  }
+});
+
 test('섞임: 문서·자료와 영상 편만 섞이면 「문서·영상 편」으로 생략한다', () => {
   assert.deepEqual(비코드푸시판정([`${편}/기획.md`, 'docs/현장노트/a.md']), { 생략: true, 분류: '문서·영상 편' });
+  assert.deepEqual(비코드푸시판정(['tools/그록마케팅/README.md', `${편}/렌더.mjs`]), { 생략: true, 분류: '문서·영상 편' });
 });
 
 test('fail-closed: 빈 목록 · 배열 아님 · 경로 이탈 · 루트 파일 · 코드 폴더는 생략하지 않는다', () => {
@@ -58,8 +102,8 @@ test('fail-closed: 빈 목록 · 배열 아님 · 경로 이탈 · 루트 파일
   assert.deepEqual(비코드푸시판정('docs/a.md'), { 생략: false, 까닭: '변경 경로 없음' });
   assert.deepEqual(비코드푸시판정(['docs/../tools/a.js']), { 생략: false, 차단경로: 'docs/../tools/a.js', 까닭: '유효하지 않은 경로' });
   assert.equal(비코드푸시판정(['docs/a.md', '']).생략, false);
-  for (const p of ['a.txt', 'README.md', 'AGENTS.md', 'Code.js', 'package.json', 'tools/값.json', 'tests/a.test.js', 'desktop/src/main.cjs',
-    'experiences/x/a.md', 'company/a.md', 'packages/a/index.js', '.github/workflows/a.yml', '.claude/skills/a/SKILL.md', 'Docs/a.md']) {
+  for (const p of ['a.txt', 'README.md', 'AGENTS.md', 'Code.js', 'package.json', 'tools/값.json', 'desktop/src/main.cjs',
+    'experiences/x/a.txt', 'company/a.md', 'packages/a/index.js', 'Docs/a.md']) {
     const r = 비코드푸시판정(['docs/a.md', p]);
     assert.equal(r.생략, false, p);
     assert.equal(r.차단경로, p);
