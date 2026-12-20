@@ -2,9 +2,6 @@
   "schemaVersion": 1,
   "product": "platform",
   "channel": "preview",
-  "version": "0.6.15",
-  "releaseId": "platform-preview-0.6.15",
-  "buildId": "20261221.1",
   "manifestUrl": "https://synk.im/desktop/releases/preview.json",
   "baselines": [
     {
@@ -62,8 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
+  "buildId": "20261221.2",
+  "version": "0.6.16",
+  "releaseId": "platform-preview-0.6.16",
   "electronVersion": "44.10.0",
-  "sourceHash": "f2c33026196f9ea8c0365d5059ddf39203cf35057ab25846805f1c95768066ae",
+  "sourceHash": "27b81c21a20c3115a88932a6611e9c47f28a1cd79345fe870abe597048b27ad5",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2722,8 +2722,8 @@
     },
     {
       "path": "src/card-statement-xlsx.cjs",
-      "bytes": 9671,
-      "sha256": "9779ff16909b84eeabebec96acda6f9d0709fb7af837a40fd0afb1fe0784aaa7"
+      "bytes": 10055,
+      "sha256": "bb3107c9ced146ecdcd2451d0061f1050fe6fa79295e2f1217e80d182ad4199f"
     },
     {
       "path": "src/care-account.cjs",
@@ -3261,6 +3261,11 @@
       "sha256": "0f647522cb1d8ba3110794c4486afa0df5a611dd05893ddab1a86454ac961520"
     },
     {
+      "path": "src/native/solio-sheet.wasm",
+      "bytes": 20730,
+      "sha256": "850c02fe689505e4f99a20b010f42ca7c883871be4663ed4338a05d18340bc48"
+    },
+    {
       "path": "src/native/tray-memory-win-x64.node",
       "bytes": 221184,
       "sha256": "08e854b49533a6a967a5753134a53511ab51e43ecab752d86c3d3408655edc6f"
@@ -3642,8 +3647,8 @@
     },
     {
       "path": "src/office-ooxml.cjs",
-      "bytes": 23934,
-      "sha256": "9dde8caf5d385a0820a0db29382bcee91fa8a153bb9db9a1f9a675847469969f"
+      "bytes": 24168,
+      "sha256": "a8b5258dd143c1b09adea6351a7367c84115b85181be8ed46da70d9459d979b0"
     },
     {
       "path": "src/office-packaged-mail.cjs",
@@ -4407,8 +4412,8 @@
     },
     {
       "path": "src/solio-ops-book.cjs",
-      "bytes": 13324,
-      "sha256": "045318e084be63ee848db40f63021b2d9b97cc31d466138ee516ff3b04a13bc2"
+      "bytes": 13497,
+      "sha256": "0c31b5cea88709386834e7d5895d223b61df729005b74a16a504ab3ff567f876"
     },
     {
       "path": "src/solio-ops-files.cjs",
@@ -4559,6 +4564,11 @@
       "path": "src/solio-rate-sheet.cjs",
       "bytes": 1990,
       "sha256": "4a9419057b1bcb4201b1c1f148c0f9bf5bf40c025f47dcecd8d0661c4be4ca68"
+    },
+    {
+      "path": "src/solio-sheet.cjs",
+      "bytes": 1463,
+      "sha256": "8067a95543eb6ebecc870ab15e115276d2a24c8c71a92ab8db992e99c8b0b29f"
     },
     {
       "path": "src/solio-shortform-host.cjs",

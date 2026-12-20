@@ -4,12 +4,14 @@ const {readZip, wellFormed, tags, attr, decode, formatKinds} = require('./office
 
 const fail = (code = 'CARD_FORMAT') => Object.assign(new Error(code), {code});
 const ZIP_LIMITS = {entries:1000,entryBytes:16*1024*1024,totalBytes:32*1024*1024};
-const localName = token => token.name.split(':').at(-1);
+const localName = token => token.name.slice(token.name.lastIndexOf(':')+1);
 
-function xmlPart(zip,name) {
+function xmlPart(zip,name,sheet) {
   if (!zip.has(name)) throw fail();
   const text = new TextDecoder('utf-8',{fatal:true}).decode(zip.read(name));
   if (/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i.test(text) || !wellFormed(text)) throw fail();
+  // Native indexing starts only after the original JS validation succeeds.
+  if (sheet) sheet.index = require('./solio-sheet.cjs').sheetIndex(text);
   return text;
 }
 
@@ -123,14 +125,14 @@ function cellValue(cell,strings,kinds,date1904) {
   return Number.isInteger(n) && kind === 'date' ? timestamp.slice(0,10) : timestamp.slice(0,-1);
 }
 
-function worksheet(xml,strings,kinds,date1904,budget) {
+function worksheet(xml,strings,kinds,date1904,budget,index) {
   const table = [];
   let data = false, row = null, rowNumber = 0, column = 0, cell = null, valueStart = null, phonetic = false;
   function finishCell() {
     row[column-1] = cellValue(cell,strings,kinds,date1904);
     cell = null;
   }
-  for (const tag of tags(xml)) {
+  for (const tag of index ? index() : tags(xml)) {
     const name = localName(tag);
     if (name === 'sheetData' && !tag.self) { data = !tag.close; continue; }
     if (!data) continue;
@@ -175,7 +177,7 @@ function worksheet(xml,strings,kinds,date1904,budget) {
   return table;
 }
 
-function readBankWorkbook(buffer) {
+function readBankWorkbook(buffer, indexes) {
   const zip = readZip(buffer, ZIP_LIMITS);
   if (zip.entries.some(entry => /(?:^|\/)vbaProject\.bin$|^xl\/(?:externalLinks\/|connections\.xml$)/i.test(entry.name))) throw fail();
   const workbook = xmlPart(zip,'xl/workbook.xml');
@@ -205,7 +207,12 @@ function readBankWorkbook(buffer) {
   const strings = zip.has('xl/sharedStrings.xml') ? sharedStrings(xmlPart(zip,'xl/sharedStrings.xml')) : [];
   const kinds = zip.has('xl/styles.xml') ? bankFormatKinds(xmlPart(zip,'xl/styles.xml')) : [];
   const budget = {rows:0,cells:0};
-  return sheets.map(part => worksheet(xmlPart(zip,part),strings,kinds,date1904,budget));
+  return sheets.map(part => {
+    const sheet = {};
+    const xml = xmlPart(zip,part,sheet);
+    if (sheet.index && indexes instanceof Map) indexes.set(part,{xml,index:sheet.index});
+    return worksheet(xml,strings,kinds,date1904,budget,sheet.index);
+  });
 }
 
 module.exports = {readBankWorkbook};

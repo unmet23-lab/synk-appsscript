@@ -22,7 +22,7 @@ const width = col => /(?:내용|과제|안내|자료|주소|사항)$/.test(col) 
   /시작|종료|통화|단위|방향|동의|수량|순서/.test(col) ? 14 : 21;
 const M = 1024**2;
 const fail = (message,code='TABLE') => {throw Object.assign(new Error('사업자료.xlsx  ' + message),{ops:true,code});};
-const local = t => t.name.split(':').at(-1);
+const local = t => t.name.slice(t.name.lastIndexOf(':')+1);
 
 function styles() {
   const font = extra => '<font><name val="맑은 고딕"/><sz val="11"/>' + extra + '</font>';
@@ -110,10 +110,10 @@ function numberFormats(zip) {
 }
 
 // 명세 판독기의 시각과 번호 표시를 보완하고 Excel이 기록한 소수를 원래 자릿수로 복원한다.
-function applyFormats(xml, grid, formats, name) {
+function applyFormats(xml, grid, formats, name, index) {
   let inside=false, cell=false, i=-1, j=-1, numeric=false, format, start, ref;
   const bad = () => fail(name + ' 시트 ' + (ref || '') + '의 표시 형식을 확인하거나 값을 텍스트로 입력해 주세요.');
-  for (const t of tags(xml)) {
+  for (const t of index ? index() : tags(xml)) {
     const kind = local(t);
     if (kind==='mergeCell') fail(name + ' 시트에서 셀 병합을 풀어 주세요.');
     if (kind==='sheetData') inside = !t.close && !t.self;
@@ -172,11 +172,14 @@ function readBook(bytes, schemas, sheets) {
   try {
     const zip = readZip(bytes), names = sheetList(zip);
     for (const [name,part] of names) if(!part||!zip.has(part)) fail(name+' 시트 형식을 읽을 수 없습니다. 차트 시트를 제외한 원래 양식으로 저장해 주세요.');
-    const grids = readBankWorkbook(bytes), formats = numberFormats(zip);
+    const indexes = new Map();
+    const grids = readBankWorkbook(bytes,indexes), formats = numberFormats(zip);
     const tables = {};
     for (const [i,[name,part]] of names.entries()) {
       const grid = grids[i];
-      applyFormats(zip.text(part),grid,formats,name);
+      const sheet = indexes.get(part);
+      applyFormats(sheet?.xml ?? zip.text(part),grid,formats,name,sheet?.index);
+      indexes.delete(part);
       if (name==='안내' || !grid.length) continue;
       if (!Object.hasOwn(schemas,name)) fail('양식에 없는 시트가 있습니다. 시트 이름을 확인하세요.');
       const cols = schemas[name], header = Array.from(grid[0],v=>(v || '').trim());
