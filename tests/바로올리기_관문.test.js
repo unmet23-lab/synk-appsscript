@@ -944,3 +944,233 @@ test('관련 시험(공용 작업본): 깨진 시험이 남이 고치는 파일�
   assert.match(새.주의, /남의 미커밋\(tools\/남\.js\)/);
   assert.equal(둘.원격파일('tools/남.js'), 'module.exports = { 값: 1 };\n', '남의 미커밋은 올라가지 않는다');
 });
+
+// ── 비코드·영상 편 푸시의 로컬 관련 시험 생략(2026-12-20, tools/lib/비코드푸시.cjs) ─────────────
+
+const 시범편 = 'docs/마케팅/LAB_시범_20261220';
+// 편의 기획 글을 읽는 시험 — 기획.md를 바꾸면 깨진다(관련시험.js가 시험 글의 경로로 고른다)
+const 편시험 = "const { test } = require('node:test'); const assert = require('node:assert'); const fs = require('node:fs'); const path = require('node:path');\n"
+  + `test('${시범편}/기획.md 는 그대로다', () => { assert.equal(fs.readFileSync(path.join(__dirname, '..', '${시범편}/기획.md'), 'utf8'), '# 기획\\n'); });\n`;
+const 편판 = (t, 덧 = {}) => 새판(t, { 파일: {
+  '.github/workflows/syntax-check.yml': 관련흐름, 'tests/편.test.js': 편시험, 'tests/값.test.js': 값시험, 'tools/값.json': '{"값":1}\n',
+  'tools/공개검사_허용.json': `${JSON.stringify({ 판: 1, 설명: '시험', 허용: [] }, null, 2)}\n`, [`${시범편}/기획.md`]: '# 기획\n', 'a.txt': '1\n', ...덧,
+} });
+const 시험이어 = (...조각) => 조각.join('');
+
+test('비코드 생략: 영상 편 폴더만 올리면 깨지는 관련 시험이 있어도 로컬 시험을 돌지 않고 올린다 — 공개 검사는 그대로 막는다', async (t) => {
+  const 판 = 편판(t);
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${시범편}/기획.md`, '# 기획 바뀜\n');
+  워.쓰기(`${시범편}/remotion/src/Main.tsx`, 'export const Main = () => null;\n');
+  워.쓰기(`${시범편}/판본렌더.mjs`, 'export default 1;\n');
+  const 경로들 = [`${시범편}/기획.md`, `${시범편}/remotion/src/Main.tsx`, `${시범편}/판본렌더.mjs`];
+  const 미리 = await 도구.올리기({ 저장소: 워.폴더, 경로들, 메시지: '편 고침' });
+  assert.equal(미리.결과, '미리 보기', JSON.stringify(미리));
+  assert.equal(미리.관련시험.비코드생략, true);
+  assert.equal(미리.관련시험.비코드분류, '영상 편');
+  assert.equal(미리.관련시험.수, 0);
+  assert.match(도구._시험.올리기글(미리), /관련 시험: 비코드·영상 편 푸시라 로컬 생략\(영상 편 · 공개 검사·짝 검사 유지, 전체 시험은 GitHub CI · 강제 실행은 --시험강제\)/);
+  const r = await 도구.올리기({ 저장소: 워.폴더, 경로들, 메시지: '편 고침', 실행: true });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.관련시험.비코드생략, true);
+  assert.equal(r.관련시험.결과, undefined, '로컬 관련 시험은 돌지 않았다');
+  assert.equal(판.원격파일(`${시범편}/기획.md`), '# 기획 바뀜\n');
+
+  // 같은 편 폴더라도 개인정보가 들어가면 공개 검사가 막는다
+  워.쓰기(`${시범편}/연락.md`, `${시험이어('- 연락처 01', '0-3847-2913')}\n`);
+  const 전 = 판.원격머리();
+  for (const 실행 of [false, true]) {
+    const 막음 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/연락.md`], 메시지: '연락', 실행 });
+    assert.equal(막음.결과, '멈춤', JSON.stringify(막음));
+    assert.match(막음.이유, /공개 검사/);
+    assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+  }
+});
+
+test('비코드 생략: --시험강제 · SYNK_비코드시험생략=끔이면 같은 편 폴더라도 로컬 관련 시험을 돌아 깨진 시험을 잡는다', async (t) => {
+  const 판 = 편판(t);
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${시범편}/기획.md`, '# 기획 바뀜\n');
+  const 전 = 판.원격머리();
+  const 강제 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/기획.md`], 메시지: '편 고침', 실행: true, 시험강제: true });
+  assert.equal(강제.결과, '멈춤', JSON.stringify(강제));
+  assert.match(강제.이유, /관련 시험이 깨졌다/);
+  assert.ok(강제.관련시험.시험.includes('tests/편.test.js'), JSON.stringify(강제.관련시험));
+  assert.equal(강제.관련시험.비코드생략, undefined);
+  assert.equal(판.원격머리(), 전);
+
+  const 옛값 = process.env.SYNK_비코드시험생략;
+  process.env.SYNK_비코드시험생략 = '끔';
+  try {
+    const 끔 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/기획.md`], 메시지: '편 고침', 실행: true });
+    assert.equal(끔.결과, '멈춤', JSON.stringify(끔));
+    assert.match(끔.이유, /관련 시험이 깨졌다/);
+    assert.equal(끔.관련시험.비코드생략, undefined);
+  } finally {
+    if (옛값 === undefined) delete process.env.SYNK_비코드시험생략; else process.env.SYNK_비코드시험생략 = 옛값;
+  }
+  assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+  await assert.rejects(도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/기획.md`], 메시지: 'x', 시험강제: true, 시험건너뜀: '까닭' }), /--시험강제와 --시험건너뜀/);
+});
+
+test('비코드 생략: 영상 편 + 코드 파일이 섞이면 생략하지 않고 로컬 관련 시험을 돌아 막는다 · 기록 전용 경로는 예전처럼 기록 전용', async (t) => {
+  const 판 = 편판(t);
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${시범편}/remotion/src/Main.tsx`, 'export const Main = () => null;\n');
+  워.쓰기('tools/값.json', '{"값":2}\n');
+  const 전 = 판.원격머리();
+  const r = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/remotion/src/Main.tsx`, 'tools/값.json'], 메시지: '섞임', 실행: true });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /관련 시험이 깨졌다/);
+  assert.equal(r.관련시험.비코드생략, undefined);
+  assert.equal(r.관련시험.결과.실패[0].파일, 'tests/값.test.js');
+  assert.equal(판.원격머리(), 전);
+
+  워.쓰기('docs/_ops/트랙.md', '- 기록\n');
+  const 기록 = await 도구.올리기({ 저장소: 워.폴더, 경로들: ['docs/_ops/트랙.md'], 메시지: '트랙' });
+  assert.equal(기록.결과, '미리 보기', JSON.stringify(기록));
+  assert.equal(기록.관련시험.기록전용, true);
+  assert.equal(기록.관련시험.비코드생략, undefined);
+});
+
+test('비코드 생략: --시험강제 인자 · 생략 줄의 헛옵션 안내', () => {
+  assert.equal(도구.인자읽기(['a.md', '-m', 'x', '--시험강제']).시험강제, true);
+  assert.throws(() => 도구.인자읽기(['따라가기', '--시험강제']), /받지 않는다/);
+  assert.throws(() => 도구.인자읽기(['a.md', '-m', 'x', '--시험강제', '--시험건너뜀', '까닭']), /--시험강제와 --시험건너뜀을 함께 주지 않는다/);
+  const 글 = (x) => 도구._시험.올리기글({ 결과: '미리 보기', 관련시험: x });
+  assert.match(글({ 수: 0, 시험: [], 비코드생략: true, 비코드분류: '문서·영상 편' }), /로컬 생략\(문서·영상 편 · /);
+  assert.doesNotMatch(글({ 수: 0, 시험: [], 비코드생략: true, 비코드분류: '영상 편' }), /쓰이지 않았다/);
+  assert.match(글({ 수: 0, 시험: [], 비코드생략: true, 비코드분류: '영상 편', 건너뜀: '편만' }), /로컬 생략.*--시험건너뜀은 쓰이지 않았다/);
+  assert.match(글({ 수: 0, 시험: [], 비코드생략: true, 비코드분류: '영상 편', 무관실패: { 목록: ['tests/a.test.js'], 까닭: 'x' } }), /로컬 생략.*--무관실패는 쓰이지 않았다/);
+});
+
+test('비코드 생략: 영상 편 폴더의 짝 검사는 생략하지 않고 돌아 낡은 짝을 막는다', async (t) => {
+  const 생성 = `const fs = require('fs'), path = require('path');
+const 편 = path.resolve(__dirname, '..', '${시범편}');
+const 결과 = fs.readFileSync(path.join(편, '표지.html'), 'utf8').toUpperCase(), 자리 = path.join(편, '표지.txt');
+if (process.argv.includes('--check')) { if (fs.readFileSync(자리, 'utf8') !== 결과) throw new Error('낡았다: 표지.txt'); }
+else fs.writeFileSync(자리, 결과);
+`;
+  const 판 = 편판(t, { 'tools/표지만들기.js': 생성, [`${시범편}/표지.html`]: '<p>a</p>\n', [`${시범편}/표지.txt`]: '<P>A</P>\n' });
+  const 짝표 = [{ 이름: '표지 짝', 단계: '시험', 명령: ['tools/표지만들기.js', '--check'], 고침: 'node tools/표지만들기.js',
+    결과물: [`${시범편}/표지.txt`], 원천: [`${시범편}/*.html`], 낡음: /낡았다/ }];
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${시범편}/표지.html`, '<p>b</p>\n');
+  const 전 = 판.원격머리();
+  const 낡음 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/표지.html`], 메시지: '표지', 실행: true, 짝검사표: 짝표 });
+  assert.equal(낡음.결과, '멈춤', JSON.stringify(낡음));
+  assert.match(낡음.이유, /짝 파일이 원천과 어긋난다\(표지 짝\)/);
+  assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+
+  워.쓰기(`${시범편}/표지.txt`, '<P>B</P>\n');
+  const 됨 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/표지.html`, `${시범편}/표지.txt`], 메시지: '표지', 실행: true, 짝검사표: 짝표 });
+  assert.equal(됨.결과, '올림', JSON.stringify(됨));
+  assert.deepEqual(됨.짝검사.결과.막음, []);
+  assert.equal(됨.관련시험.비코드생략, true);
+});
+
+// ── 12-20 r2 교차 검수(아스트라 GA2 · GA4, 카본 A2) 회귀 ─────────────
+
+const 가편 = 'docs/마케팅/가편';
+const 가편시험 = "const { test } = require('node:test'); const assert = require('node:assert'); const fs = require('node:fs'); const path = require('node:path');\n"
+  + `test('${가편}/렌더.mjs 는 그대로다', () => { assert.equal(fs.readFileSync(path.join(__dirname, '..', '${가편}/렌더.mjs'), 'utf8'), 'export default 1;\\n'); });\n`;
+const 가편판 = (t, 덧 = {}) => 편판(t, { 'tests/가편.test.js': 가편시험, [`${가편}/렌더.mjs`]: 'export default 1;\n', ...덧 });
+
+test('[GA2·A2] 접두 없는 편 폴더: 작업본에만 있는 미추적 컷표.json으로는 영상 편이 되지 않고 로컬 관련 시험이 깨진 시험을 잡는다', async (t) => {
+  const 판 = 가편판(t);
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${가편}/컷표.json`, '{}\n');   // 올리지 않는 미추적 표식
+  워.쓰기(`${가편}/렌더.mjs`, 'export default 2;\n');
+  const 전 = 판.원격머리();
+  const 미리 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${가편}/렌더.mjs`], 메시지: '렌더' });
+  assert.equal(미리.결과, '미리 보기', JSON.stringify(미리));
+  assert.equal(미리.관련시험.비코드생략, undefined, '미커밋 표식으로 편이 되지 않는다');
+  const r = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${가편}/렌더.mjs`], 메시지: '렌더', 실행: true });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /관련 시험이 깨졌다/);
+  assert.ok(r.관련시험.시험.includes('tests/가편.test.js'), JSON.stringify(r.관련시험));
+  assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+
+  // 컷표.json을 함께 올리면 올릴 커밋 트리에 표식이 있으니 영상 편으로 생략한다
+  const 함께 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${가편}/렌더.mjs`, `${가편}/컷표.json`], 메시지: '렌더', 실행: true });
+  assert.equal(함께.결과, '올림', JSON.stringify(함께));
+  assert.equal(함께.관련시험.비코드생략, true);
+  assert.equal(함께.관련시험.비코드분류, '영상 편');
+  assert.equal(판.원격파일(`${가편}/컷표.json`), '{}\n');
+});
+
+test('[GA2·A2] 접두 없는 편 폴더: 원격 커밋에 이미 정규 파일 표식이 있으면 렌더 코드만 올려도 영상 편으로 생략한다', async (t) => {
+  const 판 = 가편판(t, { [`${가편}/게시/준비.json`]: '{}\n' });
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${가편}/렌더.mjs`, 'export default 2;\n');
+  const r = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${가편}/렌더.mjs`], 메시지: '렌더', 실행: true });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.관련시험.비코드생략, true);
+  assert.equal(r.관련시험.결과, undefined, '로컬 관련 시험은 돌지 않았다');
+  assert.equal(판.원격파일(`${가편}/렌더.mjs`), 'export default 2;\n');
+});
+
+test('[GA4] SYNK_관련시험=끔이어도 --시험강제면 관련 시험을 실제로 돌아 깨진 시험을 잡는다', async (t) => {
+  const 판 = 편판(t);
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${시범편}/기획.md`, '# 기획 바뀜\n');
+  const 전 = 판.원격머리();
+  const 옛값 = process.env.SYNK_관련시험;
+  process.env.SYNK_관련시험 = '끔';
+  try {
+    const 끔 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/기획.md`], 메시지: '편 고침' });
+    assert.equal(끔.관련시험, undefined, '강제가 없으면 예전처럼 관련 시험을 고르지 않는다');
+    const 강제 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/기획.md`], 메시지: '편 고침', 실행: true, 시험강제: true });
+    assert.equal(강제.결과, '멈춤', JSON.stringify(강제));
+    assert.match(강제.이유, /관련 시험이 깨졌다/);
+    assert.ok(강제.관련시험.시험.includes('tests/편.test.js'), JSON.stringify(강제.관련시험));
+    assert.equal(강제.관련시험.비코드생략, undefined);
+  } finally {
+    if (옛값 === undefined) delete process.env.SYNK_관련시험; else process.env.SYNK_관련시험 = 옛값;
+  }
+  assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+});
+
+// ── 12-20 r3 교차 검수(아스트라 GA2 · GA5) 회귀 ─────────────
+
+test('[GA2] 비코드 생략: push가 거절돼 다시 쌓은 커밋 트리에 편 표식이 없어지면 생략을 풀고 로컬 관련 시험이 깨진 시험을 잡는다', async (t) => {
+  const 판 = 가편판(t, { [`${가편}/컷표.json`]: '{}\n' });
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${가편}/렌더.mjs`, 'export default 2;\n');
+  const 미리 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${가편}/렌더.mjs`], 메시지: '렌더' });
+  assert.equal(미리.관련시험.비코드생략, true, '처음 커밋 트리에는 표식이 있어 영상 편이다');
+  const 차례들 = [];
+  let 지운 = null;
+  const r = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${가편}/렌더.mjs`], 메시지: '렌더', 실행: true,
+    시험고리: { push직전: (차례) => { 차례들.push(차례); if (차례 === 1) 지운 = 판.남push({ [`${가편}/컷표.json`]: null }, '컷표 지움'); } } });
+  assert.deepEqual(차례들, [1], '1회차 push만 시도했고 2회차는 시험에서 멈췄다');
+  assert.ok(지운);
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /관련 시험이 깨졌다/);
+  assert.equal(r.관련시험.비코드생략, undefined, '다시 쌓은 커밋에서 다시 판정했다');
+  assert.ok(r.관련시험.시험.includes('tests/가편.test.js'), JSON.stringify(r.관련시험));
+  assert.equal(판.원격머리(), 지운, '아무것도 올라가지 않았다');
+  assert.equal(판.원격파일(`${가편}/렌더.mjs`), 'export default 1;\n');
+  assert.equal(판.원격에있나(`${가편}/컷표.json`), false);
+});
+
+test('[GA5] 비코드 생략: SYNK_관련시험=끔이어도 SYNK_비코드시험생략=끔이면 관련 시험을 실제로 돌아 깨진 시험을 잡는다', async (t) => {
+  const 판 = 편판(t);
+  const 워 = 판.워크트리('wt');
+  워.쓰기(`${시범편}/기획.md`, '# 기획 바뀜\n');
+  const 전 = 판.원격머리();
+  const 옛 = { 관련: process.env.SYNK_관련시험, 생략: process.env.SYNK_비코드시험생략 };
+  process.env.SYNK_관련시험 = '끔';
+  process.env.SYNK_비코드시험생략 = '끔';
+  try {
+    const r = await 도구.올리기({ 저장소: 워.폴더, 경로들: [`${시범편}/기획.md`], 메시지: '편 고침', 실행: true });
+    assert.equal(r.결과, '멈춤', JSON.stringify(r));
+    assert.match(r.이유, /관련 시험이 깨졌다/);
+    assert.ok(r.관련시험.시험.includes('tests/편.test.js'), JSON.stringify(r.관련시험));
+    assert.equal(r.관련시험.비코드생략, undefined);
+  } finally {
+    if (옛.관련 === undefined) delete process.env.SYNK_관련시험; else process.env.SYNK_관련시험 = 옛.관련;
+    if (옛.생략 === undefined) delete process.env.SYNK_비코드시험생략; else process.env.SYNK_비코드시험생략 = 옛.생략;
+  }
+  assert.equal(판.원격머리(), 전, '아무것도 올라가지 않았다');
+});

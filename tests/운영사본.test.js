@@ -993,9 +993,9 @@ test('바로올리기: 운영 사본에서 올릴 때만 관련 시험을 운영
   const { 멈춤 } = require(path.join(REPO, 'tools', 'lib', 'git-commit-core.cjs'));
   const 관련 = require(path.join(REPO, 'tools', '관련시험.js'));
   t.mock.method(관련, '고르기', () => ({ 시험: ['tests/a.test.js'], 까닭: {} }));
-  판.운영.쓰기('docs/_ops/장부.jsonl', '{"n":2}\n');
+  판.운영.쓰기('tools/a.js', 'module.exports = 2;\n');
   const 앞머리 = 판.원격머리();
-  const r = await 바로.올리기({ 저장소: 판.운영.폴더, 경로들: ['docs/_ops/장부.jsonl'], 메시지: 'x', 실행: true, 관련시험돌리기: () => { throw new 멈춤('관련 시험 자리가 차 있다'); } });
+  const r = await 바로.올리기({ 저장소: 판.운영.폴더, 경로들: ['tools/a.js'], 메시지: 'x', 실행: true, 관련시험돌리기: () => { throw new 멈춤('관련 시험 자리가 차 있다'); } });
   assert.deepEqual([r.결과, 판.원격머리()], ['멈춤', 앞머리], JSON.stringify(r));
   assert.match(r.이유, /자리가 차 있다/);
   const 잠금 = 도구.잠그기(기본상태);
