@@ -2,13 +2,14 @@
 // 비트그리드 — 트랙 A 오디오 선행(소리 먼저 → 그림 나중) 도구. 영상 생성 크레딧을 쓰기 전에 리듬을 확정한다.
 //   node tools/비트그리드.mjs 분석 <오디오> [--밖 <beat_grid.json>] [--컷표 <컷표.json>] [--최대이동 0.25] [--json]
 //   node tools/비트그리드.mjs 애니매틱 --계획 <애니매틱.json> --밖 <out.mp4> [--json]
-// 1. 분석: ffmpeg로 오디오를 모노 16kHz s16le로 읽어 순수 Node로 20ms 에너지 포락선 · 온셋(에너지 급상승 피크)을 구하고
+// 1. 분석: ffmpeg로 오디오를 모노 16kHz s16le로 읽어 20ms 에너지 포락선 · 온셋(에너지 급상승 피크)을 구하고
 //    bpm · beats · strongHits를 beat_grid.json(synk-beat-grid/v1)으로 남긴다. --컷표를 주면 컷 경계를 가장 가까운 비트에 맞추는 제안 표도 낸다.
 // 2. 애니매틱: 시작 그림 + 컷 길이 + 가이드 음악/보이스를 묶어 재생 가능한 스틸 애니매틱 MP4(BT.709 태그)를 만든다.
 //    애니매틱.json = { "audio": "가이드.wav", "width": 1080, "height": 1920, "fps": 24, "cuts": [{ "image": "c1.png", "durationSec": 2.5 }, ...] }
 //    (상대 경로는 애니매틱.json 기준). 두 연출안의 리듬 · 호흡 · 타격감을 귀와 눈으로 먼저 비교한다.
 // 외부 npm 패키지 없음. ffmpeg 경로는 FFMPEG_PATH 환경 변수 또는 PATH의 ffmpeg.
 import fs from 'node:fs';
+import audioKernels from './media-gate-rs/audio.cjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,8 @@ export function decodePcm(audioPath, opts = {}) {
 /** 20ms 프레임 RMS 에너지 포락선(0~1). */
 export function energyEnvelope(samples, sampleRate = SAMPLE_RATE, frameSec = FRAME_SEC) {
   const hop = Math.max(1, Math.round(sampleRate * frameSec));
+  const fast = audioKernels.energy(samples, hop);
+  if (fast) return fast;
   const frames = Math.ceil(samples.length / hop);
   const env = new Float64Array(frames);
   for (let f = 0; f < frames; f += 1) {

@@ -58,7 +58,11 @@ function runBiquad(x, c) {
 }
 function noise(n, rnd) { const x = new Float64Array(n); for (let i = 0; i < n; i++) x[i] = rnd() * 2 - 1; return x; }
 function normalize(x, peak) {
-  let m = 0; for (const v of x) m = Math.max(m, Math.abs(v));
+  // Short UI effects cost less to normalize inline than to load a Wasm
+  // module in a new CLI process. A forced native run still tests both paths.
+  if ((x.length >= 32768 || process.env.SYNK_CORTEX_NATIVE === 'require') &&
+      require('./media-gate-rs/audio.cjs').normalize(x, peak)) return x;
+  let m = 0; for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i]));
   if (m === 0) return x;
   const g = peak / m; for (let i = 0; i < x.length; i++) x[i] *= g; return x;
 }
@@ -220,8 +224,10 @@ function makeMurmur(rnd, syllables, opt) {
   return normalize(out, opt.peak || 0.6);
 }
 // boing: 몸 되튐 «몽» — 꾹 눌렀다 놓으면 몸이 낮게 튕겨 돌아온다(목소리 아님 · 몸의 소리)
-function makeBoing(rnd) {
-  const dur = 0.19 + rnd() * 0.02, n = Math.round(SR * dur); // v4: 여운 길게 — «몽» 이 아니라 «모옹»
+// The pitch curve and envelope depend only on sample position, not the
+// duration or seed. Cache one 210 ms waveform and mix noise into a copy.
+let boingBody;
+function makeBoingBody(n) {
   const x = new Float64Array(n);
   let ph = 0;
   for (let i = 0; i < n; i++) {
@@ -232,6 +238,13 @@ function makeBoing(rnd) {
     const env = Math.exp(-t * 10) * Math.min(1, i / (SR * 0.004));
     x[i] = (Math.sin(ph) + 0.28 * Math.sin(2 * ph)) * env * wob;
   }
+  return x;
+}
+function makeBoing(rnd) {
+  const dur = 0.19 + rnd() * 0.02, n = Math.round(SR * dur);
+  const x = process.env.SYNK_CORTEX_NATIVE === 'off'
+    ? makeBoingBody(n)
+    : (boingBody ??= makeBoingBody(Math.ceil(SR * 0.21))).slice(0, n);
   let tick = noise(Math.round(SR * 0.02), rnd);
   tick = runBiquad(tick, biquad('lp', 480, 0.8));
   for (let i = 0; i < tick.length; i++) x[i] += tick[i] * 0.25 * Math.exp(-i / (tick.length * 0.4));
@@ -355,4 +368,5 @@ function main() {
   console.log(`[감각층소리합성 v5] ${rows.length}개 = A·B ${COUNTS.tap + COUNTS.grain + COUNTS.press}×2 + 옹알이 ${MURMURS.length} + 몸 2 · 합계 ${(total / 1024).toFixed(1)}KB · 씨앗 ${SEED_BASE}`);
   for (const r of rows) console.log(`  ${r.파일}  ${r.ms}ms  ${(r.bytes / 1024).toFixed(1)}KB`);
 }
-main();
+if (require.main === module) main();
+module.exports = { normalize, makeBoing, mulberry32 };

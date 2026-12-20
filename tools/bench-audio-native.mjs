@@ -1,0 +1,15 @@
+import {compare} from './bench-native-compare.mjs';
+import {createRequire} from 'node:module';
+import {analyzePcm,energyEnvelope} from './비트그리드.mjs';
+const require=createRequire(import.meta.url);
+const {makeBoing,mulberry32,normalize}=require('./감각층소리합성.js');
+const pcm=Int16Array.from({length:16000*180},(_,i)=>i%8000<400?28000:(i%401)-200);
+const rms=()=>energyEnvelope(pcm);
+compare('RMS 180s',rms,rms);
+const beats=()=>analyzePcm(pcm);
+compare('beat grid 180s',beats,beats);
+const signal=Float64Array.from({length:220500},(_,i)=>Math.sin(i*0.23));
+const gain=()=>normalize(signal.slice(),0.7);
+compare('normalize 10s',gain,gain);
+const synth=()=>Array.from({length:40},(_,i)=>makeBoing(mulberry32(i)));
+compare('synthesis 40',synth,synth);
