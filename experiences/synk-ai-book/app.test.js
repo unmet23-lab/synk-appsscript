@@ -11,7 +11,8 @@ const { pathToFileURL } = require('node:url');
 
 const HERE = __dirname;
 const REPO = path.resolve(HERE, '../..');
-const OUT = path.join(HERE, 'dist', 'ai', 'book');
+// 결제 시트, 영어와 몽골어 쪽, 문구 파일이 나오는 바탕을 본다. 공개하는 한국어 쪽은 ko.test.js가 본다
+const OUT = path.join(HERE, 'dist-base', 'ai', 'book');
 const load = (rel) => import(pathToFileURL(path.join(HERE, rel)).href);
 const sha10 = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 10);
 const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -21,8 +22,8 @@ const textOf = (html) => decode(html.replace(/<script[\s\S]*?<\/script>|<style[\
 let built = null;
 function build() {
   if (built) return built;
-  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { encoding: 'utf8' });
-  assert.equal(r.status, 0, `build.mjs 실패\n${r.stdout}\n${r.stderr}`);
+  const r = spawnSync(process.execPath, [path.join(HERE, 'build-base.mjs')], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `build-base.mjs 실패\n${r.stdout}\n${r.stderr}`);
   built = { log: r.stdout, html: fs.readFileSync(path.join(OUT, 'index.html'), 'utf8'), css: fs.readFileSync(path.join(OUT, 'book.css'), 'utf8'), js: fs.readFileSync(path.join(OUT, 'book.mjs'), 'utf8') };
   return built;
 }
@@ -99,12 +100,12 @@ const NEON = {
 const FORBIDDEN = ['체험', '데모', 'DEMO', '시안', '원클릭', '웹북 코드', '입장 코드', '스타터 킷', '미리보기', '예시입니다', '가격은 예시', '비교 허브', '✓', '✔'];
 
 /* =================== 빌드 =================== */
-test('빌드: dist/ai/book/에 페이지 · 스크립트 · 그림 · 서체 · 사용권이 모두 나온다', () => {
+test('빌드: dist-base/ai/book/에 페이지 · 스크립트 · 그림 · 서체 · 사용권이 모두 나온다', () => {
   const { log } = build();
   for (const f of ['index.html', 'en/index.html', 'mn/index.html', 'book.css', 'book.mjs', 'copy.mjs', 'copy_en.mjs', 'copy_mn.mjs', 'assets/book_obsidian.webp', 'assets/book_obsidian_en.webp', 'assets/book_obsidian_mn.webp', 'fonts/InterTight-Variable.woff2', 'fonts/SUIT-Variable.woff2', 'fonts/InterTight-Regular.woff2', 'fonts/InterTight-SemiBold.woff2', 'fonts/DMMono-Medium.woff2', 'fonts/SUIT-OFL.txt', 'fonts/InterTight-OFL.txt', 'fonts/DMMono-OFL.txt']) {
     assert.ok(fs.existsSync(path.join(OUT, f)), `${f}가 없다`);
   }
-  assert.match(log, /지음: experiences\/synk-ai-book\/dist\/ai\/book\//);
+  assert.match(log, /지음: experiences\/synk-ai-book\/dist-base\/ai\/book\//);
   assert.deepEqual(fs.readFileSync(path.join(OUT, 'assets/book_obsidian.webp')), fs.readFileSync(path.join(REPO, 'docs/디자인/자체결제_시안_20261207/assets/book_obsidian.webp')), '책 그림이 시안 원본과 다르다');
 });
 
@@ -640,7 +641,7 @@ test('다국어 빌드: ko · en · mn 세 페이지, en · mn은 ../로 공용 
       const [file, q] = r.split('?');
       if (L.dir) assert.ok(file.startsWith('../'), `${L.lang}: 공용 자산은 ../로 — ${r}`); else assert.ok(!file.startsWith('../'), `ko: ../ 없음 — ${r}`);
       const abs = path.resolve(OUT, L.dir, file);
-      assert.ok(!path.relative(OUT, abs).startsWith('..'), `${r}가 dist/ai/book/ 밖`);
+      assert.ok(!path.relative(OUT, abs).startsWith('..'), `${r}가 dist-base/ai/book/ 밖`);
       assert.equal(q, `v=${sha10(fs.readFileSync(abs))}`, `${L.lang}: ${r} 지문`);
     }
   }
@@ -971,7 +972,7 @@ test('GA2: 로컬 ?api=는 언어 전환 링크에도 이어 가고, 공개 주�
 });
 
 test('GA5: 빌드 검사 — 폴더 주소(…/)는 <a href>만, <img src="./"> · <script src> · <link href> 폴더 주소는 실패', async () => {
-  const { classifyLocalRefs } = await load('build.mjs'); // node가 직접 돌린 게 아니면 빌드는 돌지 않는다
+  const { classifyLocalRefs } = await load('build-base.mjs'); // node가 직접 돌린 게 아니면 빌드는 돌지 않는다
   const ok = classifyLocalRefs('<nav class="b-lang"><a href="./" lang="ko">KR</a><a href="../en/" lang="en">EN</a><a href="mn/">MN</a><a href="../">..</a></nav><img src="assets/a.webp?v=0123456789">');
   assert.deepEqual(ok.errors, []);
   assert.deepEqual(ok.links.map((r) => r.ref), ['./', '../en/', 'mn/', '../']);
@@ -991,13 +992,13 @@ test('GA5: 빌드 검사 — 폴더 주소(…/)는 <a href>만, <img src="./"> 
     assert.ok(r.assets.every((x) => /\?v=[0-9a-f]{10}$/.test(x.ref)), `${L.lang}: 자산은 모두 지문`);
   }
   // 빌드 스크립트가 같은 검사로 실패시킨다(자산 · 링크를 가리지 않던 endsWith('/') 허용 분기는 없다)
-  const src = fs.readFileSync(path.join(HERE, 'build.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(HERE, 'build-base.mjs'), 'utf8');
   assert.match(src, /const refs = classifyLocalRefs\(html\);\s*if \(refs\.errors\.length\) fail\(/);
   assert.ok(!src.includes("if (r.endsWith('/'))"));
 });
 
 test('판매처 단일 원장(channels.json) 연동: 원장의 승인된 외부 판매처만 각 언어판 첫 화면 · 시트 · 하단에 자동 반영한다', async () => {
-  const { approvedExternalStores } = await load('build.mjs');
+  const { approvedExternalStores } = await load('build-base.mjs');
   const channelsData = JSON.parse(fs.readFileSync(path.join(REPO, 'experiences/synk-ai-manual/src/data/channels.json'), 'utf8'));
   for (const L of LANGS) {
     const html = pageOf(L);
@@ -1014,7 +1015,7 @@ test('판매처 단일 원장(channels.json) 연동: 원장의 승인된 외부 
 });
 
 test('buildExternalStoresHtml: 승인된 외부 채널만 추리고 비HTTPS · 빈 이름 · 깨진 원장은 fail-closed 거부한다', async () => {
-  const { buildExternalStoresHtml } = await load('build.mjs');
+  const { buildExternalStoresHtml } = await load('build-base.mjs');
   const ui = { storesLabel: '공식 판매처', storesHeroLabel: '바로 구매', storesSheetLabel: '지금 바로 구매', storesHint: '부록 2 독자 코드로 솔리오 30일 혜택 연결' };
   const sample = {
     version: 1,

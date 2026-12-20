@@ -1,7 +1,7 @@
 {
   "version": 1,
   "bookId": "ai-manual-v1",
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-19",
   "webbookBuyLinksOpen": false,
   "channels": [
     {
@@ -36,10 +36,10 @@
     },
     {
       "id": "kmong",
-      "status": "pending",
+      "status": "approved",
       "lang": "ko",
       "label": "크몽",
-      "url": null,
+      "url": "https://kmong.com/gig/899460",
       "submissionId": null,
       "externalMarket": true,
       "solioClaimMode": "reader_code",

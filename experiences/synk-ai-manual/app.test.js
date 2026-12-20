@@ -1038,12 +1038,12 @@ test('판매처 원장(12-09): 실제 원장은 꼴이 맞고, 채널 열하나 
     if (c.status === 'pending' || c.status === 'planned') assert.equal(c.url, null, c.id);
     assert.equal(c.externalMarket, !c.id.startsWith('direct-'), c.id);
   }
-  assert.deepEqual(M.approvedChannels(d).map(c => c.id), ['gumroad', 'whop']);
-  assert.deepEqual(M.approvedChannels(d, 'ko', { externalOnly: true }), [], '한국어로 판매 중인 외부 판매처는 아직 없다');
+  assert.deepEqual(M.approvedChannels(d).map(c => c.id), ['kmong', 'gumroad', 'whop']);
+  assert.deepEqual(M.approvedChannels(d, 'ko', { externalOnly: true }).map(c => c.id), ['kmong'], '한국어로 판매 중인 외부 판매처는 크몽 하나(12-15 승인)');
   // 자체결제가 approved여도 externalOnly: true는 외부 서점만 고른다(A1)
   const withDirect = clone(d);
   withDirect.channels.find(c => c.id === 'direct-ko').status = 'approved';
-  assert.deepEqual(M.approvedChannels(withDirect, 'ko', { externalOnly: true }), []);
+  assert.deepEqual(M.approvedChannels(withDirect, 'ko', { externalOnly: true }).map(c => c.id), ['kmong']);
 });
 
 test('판매처 원장 꼴: 틀린 것은 멈춘다(approved인데 https:// 주소가 없으면 실패)', () => {
@@ -1052,11 +1052,11 @@ test('판매처 원장 꼴: 틀린 것은 멈춘다(approved인데 https:// 주�
   bad(d => { d.channels = {}; }, /배열이 아니다/);
   bad(d => { d.channels[1].id = 'direct-ko'; }, /id가 겹친다/);
   bad(d => { d.channels[0].status = 'selling'; }, /status는/);
-  bad(d => { d.channels[3].status = 'approved'; }, /kmong.*approved인데 https:/);
+  bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = null; }, /kmong.*approved인데 https:/);
   bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = ''; }, /approved인데 https:/);
   bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = 'http://kmong.com/gig/1'; }, /approved인데 https:/);
   bad(d => { d.channels[3].status = 'approved'; d.channels[3].url = 'javascript:alert(1)'; }, /approved인데 https:/);
-  bad(d => { d.channels[3].url = 'kmong.com'; }, /url은 https:/);
+  bad(d => { d.channels[4].url = 'taling.me'; }, /url은 https:/);
   bad(d => { d.webbookBuyLinksOpen = 'yes'; }, /webbookBuyLinksOpen/);
   assert.deepEqual(M.validateChannels({ version: 1, bookId: 'x', updatedAt: '2026-12-09', webbookBuyLinksOpen: false, channels: [] }), []);
   assert.equal(M.validateChannels(null).length, 1);
@@ -1083,9 +1083,9 @@ test('채널점검 CLI: 표 · 꼴 검사 종료 코드, --승인 <id> --주소 
   const r = 채널점검([]);
   assert.equal(r.status, 0, r.stderr);
   for (const w of ['판매중', '심사대기', '예약중', '예정', '꼴 검사: 통과', 'kmong', 'kdp']) assert.ok(r.stdout.includes(w), w);
-  assert.match(r.stdout, /합계: 판매중 2, 심사대기 5, 예약중 3, 예정 1/);
-  // 반영은 복사본에서
-  const file = tmpChannels(t);
+  assert.match(r.stdout, /합계: 판매중 3, 심사대기 4, 예약중 3, 예정 1/);
+  // 반영은 복사본에서. 실제 원장의 크몽은 이미 승인이라 복사본에서만 심사대기로 되돌려 놓고 시험한다
+  const file = tmpChannels(t, d => { Object.assign(d.channels.find(c => c.id === 'kmong'), { status: 'pending', url: null }); return d; });
   const before = fs.readFileSync(file, 'utf8');
   for (const [args, re] of [
     [['--승인', 'kmong', '--주소', 'http://kmong.com/gig/1'], /https:\/\//],
@@ -1146,7 +1146,7 @@ test('구매처 줄: 스위치를 켜고 사전예약 판이 아닐 때만, 판�
     assert.doesNotMatch(fs.readFileSync(path.join(pre, 'ai', 'manual', 'index.html'), 'utf8'), /mn-buy|kmong\.com/, '사전예약 판에는 켜져 있어도 싣지 않는다');
   }
   // 꼴이 틀린 원장이면 빌드가 멈춘다
-  const bad = tmpChannels(t, d => { d.channels[3].status = 'approved'; return d; });
+  const bad = tmpChannels(t, d => { d.channels[3].status = 'approved'; d.channels[3].url = null; return d; });
   const b = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--책판'], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out, SYNK_CHANNELS_FILE: bad } });
   assert.equal(b.status, 1);
   assert.match(b.stderr, /판매처 원장 꼴/);

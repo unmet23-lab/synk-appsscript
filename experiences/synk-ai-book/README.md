@@ -1,28 +1,35 @@
 # SYNK 1호 도서 상점 (`synk.im/ai/book/`)
 
-『실전 AI & 바이브 코딩 매뉴얼』 개정 1.3판을 홈페이지에서 직접 파는 정식 상점 페이지입니다. 디자인은 자체결제 시안 B 옵시디언 스튜디오(`docs/디자인/자체결제_시안_20261207/b.html`) 확정본에, 구매 버튼을 누르면 스크롤 없이 오른쪽에서 480px 순흑 결제 시트가 열리는 업그레이드를 더했습니다(모바일은 전폭).
+『실전 AI & 바이브 코딩 매뉴얼』 개정 1.3판을 홈페이지에서 직접 파는 정식 상점 페이지입니다. 영어와 몽골어 쪽, 결제 시트의 디자인은 자체결제 시안 B 옵시디언 스튜디오(`docs/디자인/자체결제_시안_20261207/b.html`) 확정본에, 구매 버튼을 누르면 스크롤 없이 오른쪽에서 480px 순흑 결제 시트가 열리는 업그레이드를 더했습니다(모바일은 전폭).
+
+한국어 쪽은 2026-12-20부터 사는 사람이 확인하는 순서로 다시 지은 판입니다. 영어와 몽골어 쪽은 아직 예전 짜임입니다. 참고한 판매 쪽과 출시 시기, 첫 단추를 바꾸는 자리는 [다시 지은 기록](../../docs/디자인/AI책_판매쪽_다시짓기_20261219/README.md)에 있습니다.
 
 ## 짓기 · 시험
 
 ```sh
-node experiences/synk-ai-book/build.mjs            # → experiences/synk-ai-book/dist/ai/book/
-node --test experiences/synk-ai-book/app.test.js   # 빌드 · 문구 · 검사 · 결제 흐름(흉내 서버) · 금칙어 · 서체
-node experiences/synk-ai-book/qa/check.mjs         # 크롬 실측(1440×900 · 결제 시트 · 390×844), 캡처는 %TEMP%/synk-ai-book-qa
+node experiences/synk-ai-book/build.mjs            # 공개하는 판 → dist/ai/book/ (한국어, 영어, 몽골어)
+node experiences/synk-ai-book/build.mjs --출시 now --나갈곳 experiences/synk-ai-book/dist-ko-now   # 판매 중 상태 미리보기
+node --test experiences/synk-ai-book/ko.test.js    # 한국어 쪽: 판매처와 출시 값, 미리보기, 주간 글, 작업 폴더
+node --test experiences/synk-ai-book/app.test.js   # 결제 흐름(흉내 서버), 영어와 몽골어 쪽, 문구, 금칙어, 서체
+node experiences/synk-ai-book/qa/preview-ko.mjs    # 127.0.0.1:8931에서 / 사전예약, /now/ 판매 중
+node experiences/synk-ai-book/qa/ko-눌러보기.mjs    # 띄워 둔 한국어 쪽을 1440, 1024, 390, 360에서 눌러 봄
+node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa/check.mjs   # 크롬 실측(결제 시트), 캡처는 %TEMP%/synk-ai-book-qa
 ```
 
-`qa/check.mjs`는 지은 `dist/`를 스스로 띄우고 같은 서버에서 `/api/store/*`를 흉내 냅니다. 실제 결제 서버와 PG는 부르지 않고, 포트원 SDK는 가짜를 끼웁니다. 설치된 Chrome이 없으면 `--번들`로 Playwright Chromium을 씁니다.
+`build-base.mjs`는 결제 시트, 문구 파일, 서체, 영어와 몽골어 쪽을 짓는 바탕입니다. `build.mjs`가 이것을 임시 폴더에 부른 뒤 한국어 쪽을 `src/ko/`로 갈아 끼웁니다. 바탕이 내는 한국어 쪽은 예전 판이니 `dist-base/`를 공개하지 않습니다.
+
+`qa/check.mjs`는 지은 `dist-base/`를 스스로 띄우고 같은 서버에서 `/api/store/*`를 흉내 냅니다. 실제 결제 서버와 PG는 부르지 않고, 포트원 SDK는 가짜를 끼웁니다. 설치된 Chrome이 없으면 `--번들`로 Playwright Chromium을 씁니다.
 
 ## 파일
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/index.html` | 페이지 틀. 글자는 `{{COPY.…}}` · `{{UI.…}}` 자리만 두고 빌드가 `copy.mjs`로 채웁니다. |
-| `src/copy.mjs` | `COPY` = 네온 확정 문구표 그대로(한 글자도 바꾸지 않음, `app.test.js`가 문구표와 1:1로 견줌). `UI` = 문구표에 없는 보조 문구(오류 안내, 단추 이름, 차례, 책 정보). |
-| `src/book.mjs` | 결제 논리. 위쪽은 DOM 없는 순수 함수(시험이 node에서 바로 부름), 맨 아래 `boot()`만 브라우저에서 돕니다. |
-| `src/book.css` | 옵시디언 스튜디오 스타일 + 결제 시트. 정본 서체를 상대 경로 `@font-face`로 부릅니다. |
-| `src/assets/book_obsidian.webp` | 블렌더 순흑 렌더 책(시안 원본 복사). |
-| `build.mjs` | 문구 채우기, 정본 서체 4벌 + OFL 사용권을 `fonts/`로 복사, 모든 자산에 `?v=<sha256 앞 10자>`, 스스로 검사(빈 자리 · 깨진 주소 · 지문 불일치 · 바깥 서체). |
-| `app.test.js` · `qa/check.mjs` | 위 「짓기 · 시험」. |
+| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`)과 요금제, `page.mjs`는 짜임, `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
+| `src/index.html` | 바탕과 영어, 몽골어 쪽의 틀. 글자는 `{{COPY.…}}` · `{{UI.…}}` 자리만 두고 빌드가 문구 파일로 채웁니다. |
+| `src/copy.mjs` · `copy_en.mjs` · `copy_mn.mjs` | `COPY` = 네온 확정 문구표 그대로(한 글자도 바꾸지 않음, `app.test.js`가 문구표와 1:1로 견줌). `UI` = 문구표에 없는 보조 문구(오류 안내, 단추 이름, 차례, 책 정보). |
+| `src/book.mjs` | 결제 논리. 위쪽은 DOM 없는 순수 함수(시험이 node에서 바로 부름), 맨 아래 `boot()`만 브라우저에서 돕니다. 세 언어가 같이 씁니다. |
+| `src/book.css` | 영어와 몽골어 쪽의 모양과 결제 시트. 한국어 쪽은 결제 시트 부분만 가져다 씁니다. |
+| `build-base.mjs` | 문구 채우기, 정본 서체 + OFL 사용권을 `fonts/`로 복사, 모든 자산에 `?v=<sha256 앞 10자>`, 스스로 검사(빈 자리 · 깨진 주소 · 지문 불일치 · 바깥 서체). |
 
 ## 서버 계약 (`workspace.synk.im`)
 
@@ -44,4 +51,4 @@ node experiences/synk-ai-book/qa/check.mjs         # 크롬 실측(1440×900 · 
 
 ## 서체
 
-`build.mjs`가 `docs/브랜드_폰트/SUIT/SUIT-Variable.woff2`, `플랫폼_웹/InterTight-Regular.woff2` · `InterTight-SemiBold.woff2` · `DMMono-Medium.woff2`를 바이트 그대로 `dist/ai/book/fonts/`에 복사하고 `book.css`의 `@font-face`가 직접 부릅니다. 원본 `src/book.css`는 정본을 상대 경로로 불러 `tests/지면폰트.test.js` ⑦의 「저장소 안 서체 파일을 상대 경로로 싣는다」 길을 탑니다. 바깥 CDN은 부르지 않습니다.
+`build-base.mjs`가 `docs/브랜드_폰트/SUIT/SUIT-Variable.woff2`, `플랫폼_웹/InterTight-Regular.woff2` · `InterTight-SemiBold.woff2` · `DMMono-Medium.woff2`를 바이트 그대로 `dist/ai/book/fonts/`에 복사하고 `book.css`의 `@font-face`가 직접 부릅니다. 원본 `src/book.css`는 정본을 상대 경로로 불러 `tests/지면폰트.test.js` ⑦의 「저장소 안 서체 파일을 상대 경로로 싣는다」 길을 탑니다. 바깥 CDN은 부르지 않습니다.

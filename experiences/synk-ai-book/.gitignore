@@ -1,2 +1,5 @@
-# 공개용 빌드(node build.mjs). 저장소에는 원천만 둔다.
+# 공개용 빌드(node build.mjs)와 바탕(build-base.mjs), 판매 중 상태 미리보기. 저장소에는 원천만 둔다.
 dist/
+dist-base/
+dist-ko/
+dist-ko-now/

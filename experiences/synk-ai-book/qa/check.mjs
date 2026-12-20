@@ -1,7 +1,7 @@
 // SYNK 1호 도서 상점 크롬 실측 — 데스크톱 1440×900 · 결제 시트 · 모바일 390×844 · 다국어 KR/EN/MN × 1440 · 375.
-//   node experiences/synk-ai-book/build.mjs && node experiences/synk-ai-book/qa/check.mjs [--캡처 <폴더>] [--번들]
+//   node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa/check.mjs [--캡처 <폴더>] [--번들]
 //   --번들   설치된 Chrome 대신 Playwright 번들 Chromium으로 연다(Chrome이 없는 PC).
-// 지은 dist/ai/book/을 이 스크립트 안의 작은 서버로 띄우고, 같은 서버가 /api/store/*를 흉내 낸다(실제 결제 서버 · PG는 부르지 않는다).
+// 지은 dist-base/ai/book/을 이 스크립트 안의 작은 서버로 띄우고, 같은 서버가 /api/store/*를 흉내 낸다(실제 결제 서버 · PG는 부르지 않는다).
 // 포트원 SDK는 page.route로 가짜를 넣는다. 바깥 주소로 나가는 요청은 모두 막고 센다.
 // 검사: 콘솔 오류 0 · 요청 실패 0 · 가로 넘침 0 · 서체 적재 · 첫 화면 구성 · 시트 즉시 열림(스크롤 그대로) · Esc 닫힘 ·
 //       입력 검사 · preorder_ready 예약 접수 · pg_live 결제 완료 · 서버 끊김 안내와 다시 시도 · ?open=checkout · ?orderId&token 영수증 ·
@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const REPO = path.resolve(ROOT, '../..');
-const DIST = path.join(ROOT, 'dist');
+const DIST = path.join(ROOT, 'dist-base');
 const require = createRequire(import.meta.url);
 const { 화면시험, 닫기 } = require(path.join(REPO, 'tools/lib/화면시험.cjs'));
 
@@ -31,7 +31,7 @@ function findPlaywright() {
 }
 const pw = findPlaywright();
 if (!pw) { console.error('[멈춤] playwright를 찾지 못했어요(저장소 맨 위 node_modules).'); process.exit(2); }
-if (!fs.existsSync(path.join(DIST, 'ai/book/index.html'))) { console.error('[멈춤] 먼저 짓는다: node experiences/synk-ai-book/build.mjs'); process.exit(1); }
+if (!fs.existsSync(path.join(DIST, 'ai/book/index.html'))) { console.error('[멈춤] 먼저 짓는다: node experiences/synk-ai-book/build-base.mjs'); process.exit(1); }
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const SHOTS = path.resolve(arg('--캡처', path.join(os.tmpdir(), 'synk-ai-book-qa')));
