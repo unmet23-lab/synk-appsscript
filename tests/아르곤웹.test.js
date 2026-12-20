@@ -1178,6 +1178,38 @@ test('일마다 새 탭(12-07) — 새 탭을 먼저 열고 남은 빈 탭만 �
   assert.deepEqual([남음.닫힘, 이름없음.닫힘], [false, false]);
 });
 
+test('태스크 끝에 실제 출처 단추가 붙은 때만 분리한다. 같은 글자가 본문이면 남긴다', async () => {
+  const 번호 = 'c'.repeat(24), 답 = 'START-' + 번호 + '\n답변\nEND-' + 번호;
+  const 읽기 = new Function('J','page', 덩이(페이지(), 'const answerNow = (p) => p.evaluate(') + '\nreturn answerNow(page)');
+  async function 확인(꼬리, { 추가 = '', 버튼 = true, 태스크 = true, id = 번호, 새 = false, 중간 = false } = {}) {
+    const 칩 = { innerText: 꼬리, style: { display: 'inline' }, querySelector: q => 버튼 && q === 'source-inline-chip button' };
+    칩.ariaLabel = 버튼 ? '인용에 대한 소스 세부정보를 봅니다.' : '평가하기';
+    const 응답 = {
+      getAttribute: () => 'settled',
+      get innerText() {
+        const 표시 = 칩.style.display !== 'none';
+        if (중간) return 답.replace('답변',표시 ? 꼬리 : '') + '\n' + 꼬리;
+        return 답 + 추가 + (표시 ? '\n' + 꼬리 : '');
+      },
+      querySelectorAll: q => q === (새 ? 'button[aria-label][aria-expanded]' : 'sources-carousel-inline') ? [칩] : [],
+    };
+    const doc = { querySelector: () => null, querySelectorAll: q => q === (새 ? '[data-test-id="model-response"]' : 'model-response') ? [응답] : [] };
+    const page = { evaluate: (fn, arg) => new Function('document','location','arg','return ('+fn+')(arg)')(doc,{pathname:'/app'},arg) };
+    const r = await 읽기({ 태스크, 태스크번호: id }, page);
+    assert.equal(칩.style.display,'inline');
+    return r.text;
+  }
+  for (const 꼬리 of ['예시 신문','site.example\n+ 4']) {
+    assert.equal(await 확인(꼬리), 답);
+    assert.equal(await 확인(꼬리,{새:true}), 답);
+    for (const 새 of [true,false]) assert.equal(await 확인(꼬리,{새,중간:true}),답.replace('답변',꼬리)+'\n'+꼬리);
+    assert.equal(웹.태스크본문(await 확인(꼬리,{새:true,버튼:false}),번호),'');
+    for (const 옵션 of [{버튼:false},{추가:'\n평가하기'},{태스크:false},{id:'d'.repeat(24)}]) {
+      assert.equal(웹.태스크본문(await 확인(꼬리,옵션),번호),'');
+    }
+  }
+});
+
 test('멈춤 단추(11-19) — 사이드바 「<제목> 옵션 더보기」의 Stop은 답하는 중으로 안 보고, 진짜 「대답 생성 중지」만 본다 · 보냄 근거를 남긴다', async () => {
   // 11-16 22시부터 77yuhbs 등의 사이드바에 「Stop-Motion End Card Creation」 대화가 생겨 모든 화면이 늘 「답하는 중」이었다 —
   // 사라짐을 12분 「늦음 0자」로, 200자 아래 답을 끝내지 못함, 누른 뒤 2초 만에 「보냄」(현장노트 gemini_사진 11-19 절)
@@ -1192,7 +1224,7 @@ test('멈춤 단추(11-19) — 사이드바 「<제목> 옵션 더보기」의 S
   const 돌려 = (블록, 이름, doc) => {
     const AsyncFunction = (async () => {}).constructor;
     const page = { evaluate: async (fn) => new Function('document', 'location', `return (${fn.toString()})();`)(doc, { pathname: '/u/2/app' }) };
-    return new AsyncFunction('page', `${블록}\nreturn await ${이름};`)(page);
+    return new AsyncFunction('page', 'J', `${블록}\nreturn await ${이름};`)(page, {});
   };
   const 사이드바 = ['Stop-Motion End Card Creation 옵션 더보기', 'Felt and Clay Stop-Motion End Card 옵션 더보기', '영상 생성 중지 요청 정리 옵션 더보기', '업로드 및 도구'];
   const st = 덩이(s, 'const state = () => page.evaluate(');

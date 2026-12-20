@@ -380,12 +380,12 @@ const 새화면답 = (key, json, { 끝 = true } = {}) => new 요소('model-respo
 const 가리기주소 = pathToFileURL(path.join(코드, 'lib', '가리기.mjs')).href;
 // 판정을 주면 조건 함수의 답(참 · 거짓)과 시간이 다 된 것('시간 초과')을 차례로 적고, 불림을 주면 기다림을 부른 인자(받을 회차 열쇠들)를 적는다
 // (수집 서버 d 검수 GPT B3: 기다림이 어떤 글에서 끝나고 일마다 몇 번 불리는지까지 본다).
-const 대화읽기 = async (t, 답들, keys, 꼴, { 늦게 = [], 판정 = [], 불림 = [], 이동, 누름 = [], 기다림 = [] } = {}) => {
+const 대화읽기 = async (t, 답들, keys, 꼴, { 늦게 = [], 판정 = [], 불림 = [], 이동, 누름 = [], 기다림 = [], 새판 = false } = {}) => {
   const { collect } = require('../tools/수집서버/대화복구.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-chat-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const 전 = globalThis.document;
-  globalThis.document = { querySelectorAll: (sel) => (sel === 'model-response' ? 답들 : []), createTextNode: (글) => new 글마디(글) };
+  globalThis.document = { querySelectorAll: (sel) => (sel === (새판 ? '[data-test-id="model-response"][data-turn-status="settled"]' : 'model-response') ? 답들 : []), createTextNode: (글) => new 글마디(글) };
   const page = {
     goto: async (url) => { page.href = 이동 ?? url; }, url: async () => page.href,
     waitForSelector: async (s) => { 기다림.push(s); }, click: async (s) => { 누름.push(s); },
@@ -433,6 +433,8 @@ test('PC 대화 받기(GA9 · GB1): 새 Gemini 화면의 접힌 코드 칸 속 J
   const 꼴 = JSON.parse(fs.readFileSync(path.join(코드, '카드스키마.json'), 'utf8'));
   const 카드 = { ...공고(), contact: '담당 주무관 010-0000-0000', facts: [{ ...공고().facts[0], phone: '010-0000-0000' }, 공고().facts[1]] };
   const 좋은 = JSON.stringify({ report: '공고 하나', unavailable: ['한 곳은 열리지 않음'], cards: [카드], debug: { 원문: '전체 글' } });
+  const 새판 = await 대화읽기(t, [새화면답('lecturer-gemini@2026-12-19T08:00', 좋은)], ['2026-12-19T08:00'], 꼴, { 새판:true });
+  assert.equal(새판.data.length, 1);
   const 답 = await 대화읽기(t, [
     새화면답('lecturer-gemini@2026-12-19T08:00', 좋은),
     새화면답('lecturer-gemini@2026-12-20T08:00', '{"cards":[', { 끝: false }), // 둘째 회차는 끝 표식이 잘렸다

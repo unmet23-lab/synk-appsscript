@@ -183,16 +183,35 @@ const 동의누르기 = async () => {
   await page.waitForTimeout(3000);
   return true;
 };
-const answerNow = (p) => p.evaluate(() => {
+const answerNow = (p) => p.evaluate((번호) => {
   const 옛답 = [...document.querySelectorAll("model-response")];
   const resp = 옛답.length ? 옛답 : [...document.querySelectorAll('[data-test-id="model-response"]')];
   const el = resp[resp.length - 1];
   // 새 화면(12-16)은 단추 그림이 글꼴 글자(content_copy · thumb_up …)라 답 글에 그대로 섞인다 — 읽는 동안만 감추고 곧바로 되돌린다(수식은 뺀다)
   const 그림글자 = el && !옛답.length
     ? [...el.querySelectorAll('[aria-hidden="true"]')].filter((x) => /^[a-z][a-z0-9_]*$/.test((x.textContent || "").trim()) && !x.closest(".katex")).map((x) => [x, x.style.display]) : [];
-  for (const [x] of 그림글자) x.style.display = "none";
-  const text = el ? el.innerText : "";
-  for (const [x, 앞] of 그림글자) x.style.display = 앞;
+  let text = "";
+  try {
+    for (const [x] of 그림글자) x.style.display = "none";
+    text = el ? el.innerText : "";
+    // 태스크 끝 표식 뒤에 Gemini가 그린 출처 단추만 뺀다. 본문 링크와 실제 덧붙임은 그대로 둔다.
+    if (/^[a-f0-9]{24}$/.test(번호) && text.includes("END-" + 번호)) {
+      const 끝 = "END-" + 번호;
+      const 꼬리 = text.slice(text.lastIndexOf(끝) + 끝.length).trim();
+      const 칩 = 꼬리 && (옛답.length
+        ? [...el.querySelectorAll("sources-carousel-inline")].filter(x => x.querySelector("source-inline-chip button")).at(-1)
+        : [...el.querySelectorAll("button[aria-label][aria-expanded]")].filter(x =>
+            /인용에 대한 소스 세부정보|view source details for (?:the )?citation/i.test(x.ariaLabel)).at(-1));
+      if (칩 && 칩.innerText.trim() === 꼬리) {
+        const 앞 = 칩.style.display;
+        try {
+          칩.style.display = "none";
+          const 본문 = el.innerText.trimEnd();
+          if (본문.endsWith(끝) && text.startsWith(본문)) text = 본문;
+        } finally { 칩.style.display = 앞; }
+      }
+    }
+  } finally { for (const [x, 앞] of 그림글자) x.style.display = 앞; }
   const 옛질문수 = document.querySelectorAll("user-query").length;
   // 사이드바 「<제목> 옵션 더보기」 단추는 뺀다(state()와 같은 까닭 — 11-16 밤부터 제목의 Stop이 멈춤 단추로 잡혔다)
   const 중지 = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "").filter((t) => /대답 생성 중지|생성 중지|Stop/.test(t) && !/옵션 더보기$/.test(t));
@@ -210,7 +229,7 @@ const answerNow = (p) => p.evaluate(() => {
   const 옛계획완료 = !!완료 && 옛답.length === 1 && uqN === 1 && !el.querySelector?.('message-actions copy-button button');
   const 계획뒤전송중 = !!완료 && 답상태 === "streaming" && uqN === 1 && resp.length === 1;
   return { text, 태스크완료, 옛계획완료, 계획뒤전송중, 완료표시: 답완료 && uqN === resp.length, busy: 중지.length > 0 || 답중, busyLabel: 중지[0] || (답중 ? `답 상태 ${답상태}` : ""), uqN, 끝남: 답상태 === "settled", path: location.pathname };
-});
+}, J.태스크 ? J.태스크번호 : "");
 // 보낸 글마다 글 전체와 보이는 그림 수(썸네일 크기만 — 작은 아이콘은 뺀다)
 const 보낸글읽기 = (p) => p.evaluate(() => [...(document.querySelectorAll("user-query").length ? document.querySelectorAll("user-query") : document.querySelectorAll('[data-test-id="user-query"]'))].map((q) => ({
   글: q.innerText || "",

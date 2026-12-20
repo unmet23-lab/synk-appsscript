@@ -898,6 +898,8 @@ async function main(argv = process.argv.slice(2)) {
       const 결과 = await require('./대화복구.cjs').recover(설정(옵션));
       if (결과) r.요약.대화복구 = 결과;
     } catch { r.요약.대화복구 = { 실패: true }; }
+    try { r.요약.검색점검 = require('./수집품질.cjs').점검(설정(옵션)); }
+    catch { r.요약.검색점검 = { 실패: true }; }
   }
   console.log(JSON.stringify(r.요약, null, 2));
   for (const line of r.알림) console.error(line);
