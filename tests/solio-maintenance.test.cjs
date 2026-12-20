@@ -221,7 +221,7 @@ test('overlap times out visibly and the lock is reusable after exit', async t =>
 
 
 const { scheduled, retryDelays } = require('../tools/solio-maintenance.cjs');
-const { queueTimeout } = require('../tools/lib/solio-index-refresh.cjs');
+const { queueTimeout, publishTimeout } = require('../tools/lib/solio-index-refresh.cjs');
 const { checkedReport } = require('../tools/lib/solio-check.cjs');
 
 test('only the operating checkout can directly scan, with both pins and a mandatory native engine', async t => {
@@ -407,6 +407,21 @@ const blocked = { id: 'first', job: 'watch', state: 'error', revision: 'old', in
     progress[progress.step] = { status: 2 };
     throw Error('transitive_hard_forbidden');
   }, () => {}) };
+test('publish timeout reserves five minutes for recovery and allows at least one minute', () => {
+  for (const [elapsed, remaining] of [[0, 115], [11, 104], [65, 50], [121, 1]]) {
+    assert.equal(publishTimeout(elapsed * 60), remaining * 60000);
+  }
+});
+test('the publish command is the one call that receives the remaining schedule time', () => {
+  const source = fs.readFileSync(require.resolve('../tools/lib/solio-index-refresh.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  const helper = source.slice(source.indexOf('const node = ('), source.indexOf('const publish = ('));
+  assert.match(helper, /^const node = \(args, vars = process\.env, timeout = \d+\) => execFileSync\([^;]*\btimeout \}\);\s*$/);
+  const calls = source.split("node(['tools/바로올리기.js', pins, seal,");
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].slice(0, calls[1].indexOf(';') + 1),
+    /SYNK_SOLIO_PC_ORDER: JSON\.stringify\(pending\) \}, publishTimeout\(\)\);$/);
+});
+
 async function replay(t, initial, changes = {}) {
   const io = storage(temp(t)), waits = [], runs = [];
   let held = false, seconds = 0, probes = 0, decisions = 0;
@@ -427,6 +442,7 @@ async function replay(t, initial, changes = {}) {
     assert.equal(err, null);
     assert.ok(held);
     runs.push(retryOf || 'first');
+    if (!retryOf) seconds += (changes.firstMinutes ?? 0) * 60;
     const row = retryOf ? { id: 'second', retryOf, state: 'miss' } : initial;
     io.save(row.id, row);
     io.save(initial.job, { id: row.id });
@@ -500,6 +516,13 @@ test('only a clean deadline with explicit refusal and complete rollback allows a
       실패수: 0, 취소: 0, 실패: [], 못봄: { 돌던중: 2, 안돌림: 0 }, 미완료PC: files,
       일꾼: { 결과: '통과', 이PC: { 결과: '시간 넘김' } }, ...changes } }, ...outer }), ...err });
   assert.deepEqual(classifyRun(), { incompletePC: files });
+  for (const minutes of ['5', '30', '120']) {
+    assert.deepEqual(classifyRun({}, { 이유: reason.replace('15분', minutes + '분') }), { incompletePC: files });
+  }
+  for (const text of ['분', '1234분', '30초', '30분쯤']) {
+    assert.deepEqual(classifyRun({}, { 이유: reason.replace('15분', text) }), {});
+  }
+  assert.deepEqual(classifyRun({}, { 이유: reason.replace('끝나지 않았다', '끝나지 못했다') }), {});
   // The list contains only mandatory files. The runner counts all files,
   // including optional checks that had no slot at the deadline.
   const mixed = reason.replace('못 본 파일 2개(돌던 중 2 · 안 돌림 0)', '못 본 파일 4개(돌던 중 3 · 안 돌림 1)');
@@ -522,13 +545,18 @@ test('only a clean deadline with explicit refusal and complete rollback allows a
   const first = { id: 'limited', job: 'refresh', step: 'publish', state: 'error', ...classifyRun() };
   for (const c of [{ retryOf: 'past' }, { recoveryError: 'conflict' }, { step: 'confirm' }])
     assert.deepEqual(retryDelays({ ...first, ...c }), []);
-  const result = await replay(t, first);
-  assert.deepEqual(result.waits, [1]);
-  assert.deepEqual(result.runs, ['first', 'limited']);
+  for (const firstMinutes of [57, 58]) {
+    const result = await replay(t, first, { firstMinutes });
+    assert.deepEqual(result.waits, [1]);
+    assert.deepEqual(result.runs, ['first', 'limited']);
+  }
+  const late = await replay(t, first, { firstMinutes: 59 });
+  assert.deepEqual(late.waits, []);
+  assert.deepEqual(late.runs, ['first']);
 });
 
 // Exercise the actual server/PC split, ledger parsing and option wiring. Only
-// the two workers are simulated so the test need not wait fifteen minutes.
+// the two workers are simulated so the test need not wait thirty minutes.
 test('a clean runner deadline identifies exactly the unfinished PC files', t => {
   const root = temp(t);
   const names = ['tests/hermes-synk-validation-data.test.cjs', 'tests/synk-id-provision-guard.test.cjs',

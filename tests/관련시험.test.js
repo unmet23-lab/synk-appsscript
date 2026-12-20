@@ -597,7 +597,7 @@ function 판정(파일들, { 끊김 = false, 끝 = true, 몰이 = { status: 0 },
 const 읽기오류 = (code) => Object.assign(new Error(code), { code });
 
 /** 돌리기를 vm에서 돌리고 몰이(spawnSync)만 흉내 낸다 — 일 파일을 읽어 장부와 TAP을 그 폴더에 쓴다. 걸린 시간은 단조 시계만 민다. */
-function 몰이흉내(t, { 시험 = ['tests/a.test.js'], 한도ms = 900000, 경과 = 0, platform = process.platform, 코어,
+function 몰이흉내(t, { 시험 = ['tests/a.test.js'], 한도ms = 900000, 경과 = 0, platform = process.platform, 코어, 덧 = {},
   응답 = (일) => ({ 장부: 몰이장부(일.시험.map(() => ({ 끝: 끝남 }))), tap: () => 완전보고서() }) } = {}) {
   const root = 저장소(t, {}), 파일 = require.resolve('../tools/관련시험.js');
   const 안require = require('node:module').createRequire(파일), 모듈 = { exports: {} }, calls = [];
@@ -616,7 +616,7 @@ function 몰이흉내(t, { 시험 = ['tests/a.test.js'], 한도ms = 900000, 경�
     module: 모듈, __dirname: path.dirname(파일), __filename: 파일,
     process: { ...process, platform, hrtime: { bigint: () => monotonic } }, Buffer, console,
   });
-  return { result: 모듈.exports.돌리기({ root, 시험, 워크트리: true, 새파일: ['tests/new.test.js'], 자리: false, 한도ms }), calls };
+  return { result: 모듈.exports.돌리기({ root, 시험, 워크트리: true, 새파일: ['tests/new.test.js'], 자리: false, 한도ms, ...덧 }), calls };
 }
 
 const 완전보고서 = (본문 = 'ok 1 - case', { tests = 1, pass = 1, fail = 0, cancelled = 0, skipped = 0, todo = 0, suites = 0 } = {}) =>
@@ -870,6 +870,17 @@ test('돌리기 — 몰이에 시험 목록 · 개별 한도 · 동시 수를 �
   assert.equal(몰이흉내(t, { 한도ms: 0 }).calls[0].options.timeout, 0, '한도 0은 전체 제한 없이 돈다');
   const 없음 = 몰이흉내(t, { 응답: () => ({ 장부: null, tap: () => null, 결과: { status: 2, stderr: '펑' } }) }).result;
   assert.equal(없음.통과함, false); assert.match(없음.TAP오류, /장부가 없다/);
+});
+
+test('기본 실행 한도 — 자리 줄에 서는 이 PC 몫은 30분, 줄에 서지 않는 판(자리: false · SYNK_관련시험_자리=끔)은 그대로 15분이다(12-19)', (t) => {
+  const 옛 = process.env.SYNK_관련시험_자리;
+  t.after(() => { if (옛 === undefined) delete process.env.SYNK_관련시험_자리; else process.env.SYNK_관련시험_자리 = 옛; });
+  const 본 = (자리) => { const { 일, options } = 몰이흉내(t, { platform: 'linux', 덧: { 한도ms: undefined, 자리 } }).calls[0]; return [일.한도ms, options.timeout]; };
+  delete process.env.SYNK_관련시험_자리;
+  assert.deepEqual(본({ 폴더: path.join(저장소(t, {}), '자리') }), [30 * 60e3, 30 * 60e3 + 30e3]);
+  assert.deepEqual(본(false), [15 * 60e3, 15 * 60e3 + 30e3], '운영 사본의 장부 올리기와 서버와의 대조가 이 길이다');
+  process.env.SYNK_관련시험_자리 = '끔';
+  assert.deepEqual(본(undefined), [15 * 60e3, 15 * 60e3 + 30e3]);
 });
 
 test('Windows에서만 묶음당 최대 네 파일을 돌리고 작은 PC와 Linux 일꾼의 병렬 수는 유지한다', (t) => {
@@ -1340,7 +1351,7 @@ test('자리 — 수만큼만 잡히고, 기다림이 지나면 자리 없이 �
   assert.deepEqual(표들(폴더), [남], '놓기는 제 이름의 표만 지운다');
 });
 
-test('자리 — 주인이 없거나 30분 넘게 그대로인 표는 치우고, 그 이름의 표만 지운다(새로 뽑은 남의 표는 안 지운다 · 아르곤 10-22 P1)', (t) => {
+test('자리 — 주인이 없거나 60분 넘게 그대로인 표는 치우고, 그 이름의 표만 지운다(새로 뽑은 남의 표는 안 지운다 · 아르곤 10-22 P1)', (t) => {
   const 폴더 = 자리폴더(t);
   const 죽은pid = spawnSync(process.execPath, ['-e', '']).pid;
   const 죽은표 = 표이름(Date.now() - 5000, 죽은pid);
@@ -1350,12 +1361,12 @@ test('자리 — 주인이 없거나 30분 넘게 그대로인 표는 치우고,
   assert.ok(!표들(폴더).includes(죽은표));
   가.놓기();
 
-  const 멈춘표 = 표이름(Date.now() - 3600e3, process.pid);
+  const 멈춘표 = 표이름(Date.now() - 2 * 3600e3, process.pid);
   fs.writeFileSync(path.join(폴더, 멈춘표), '');
-  const 옛 = (Date.now() - 3600e3) / 1000;
+  const 옛 = (Date.now() - 2 * 3600e3) / 1000;
   fs.utimesSync(path.join(폴더, 멈춘표), 옛, 옛);
   const 나 = 관련.자리잡기(폴더, { 수: 1, 기다림ms: 500, 간격ms: 50 });
-  assert.equal(나.번호, 0, '30분 넘게 그대로인 표는 주인이 살아 있어도 멈춘 것으로 본다');
+  assert.equal(나.번호, 0, '두 시간 그대로인 표는 주인이 살아 있어도 멈춘 것으로 본다');
   나.놓기();
 
   // 같은 pid로 다시 뽑은 새 표는 이름(뽑은 시각)이 달라 옛 표를 치울 때 같이 지워지지 않는다
@@ -1363,6 +1374,12 @@ test('자리 — 주인이 없거나 30분 넘게 그대로인 표는 치우고,
   fs.writeFileSync(path.join(폴더, 새표), '');
   const 다 = 관련.자리잡기(폴더, { 수: 1, 기다림ms: 200, 간격ms: 50 });
   assert.equal(다.번호, null, '살아 있는 새 표가 자리를 쥐었다');
+  assert.deepEqual(표들(폴더), [새표]);
+
+  const 사십분전 = new Date(Date.now() - 40 * 60e3);
+  fs.utimesSync(path.join(폴더, 새표), 사십분전, 사십분전);
+  const 라 = 관련.자리잡기(폴더, { 수: 1, 기다림ms: 0 });
+  assert.equal(라.번호, null, '주인이 살아 있는 40분 된 표는 그대로 둔다');
   assert.deepEqual(표들(폴더), [새표]);
 });
 
@@ -1932,6 +1949,7 @@ test('일꾼 — 두 번 다 되돌았거나 준비가 다시 해 볼 만한 까
   const 감당 = 관련.이PC감당수({ 한도ms });
   assert.equal(감당, Math.floor(60 * 관련.이PC동시() / 30), '한도초 × 동시 ÷ 파일당 30초');
   assert.equal(관련.이PC감당수({ 한도ms: 15 * 60e3, env: {}, platform: 'win32', 코어: 24 }), 120, '이 PC(24코어 · 동시 4)는 15분에 120개');
+  assert.equal(관련.이PC감당수({ 한도ms: 30 * 60e3, env: {}, platform: 'win32', 코어: 24 }), 120, '한도가 30분이 돼도 120개다 — 전에 시작하지 않고 멈추던 크기는 그대로 멈춘다');
   assert.equal(관련.이PC감당수({ 한도ms: 0 }), Infinity, '한도가 없으면 멈추지 않는다');
   // 감당보다 하나 많은 파일 — 이 PC에서 돌면 없는 파일이라 깨진다. 시작하지 않았으면 셈이 0이고 실패가 없다.
   const 많은 = Array.from({ length: 감당 + 1 }, (_, i) => `tests/없음${i}.test.js`);

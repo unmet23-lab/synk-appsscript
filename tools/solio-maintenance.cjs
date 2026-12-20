@@ -184,8 +184,8 @@ async function scheduled(job, io, lock, attempt, probe, {
   } finally { first.close(); }
   if (code !== 2 || original?.job !== job) return code;
   const checks = [];
-  // Leave enough of the Windows runner budget to finish a fresh attempt.
-  const latest = started + (job === 'watch' ? 9 : 44) * minute;
+  // A refresh retry at minute 59 leaves about 6 minutes for setup, 50 for publishing and 5 for recovery within two hours.
+  const latest = started + (job === 'watch' ? 9 : 59) * minute;
   for (const delay of retryDelays(original)) {
     if (clock() + delay * minute > latest) break;
     // Sleeping must not hold the shared lock or prevent a manual recovery.

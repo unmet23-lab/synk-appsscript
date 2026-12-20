@@ -260,6 +260,8 @@ function refusal(error) {
   try { report = JSON.parse(String(error.stdout)); } catch { return {}; }
   if (report?.결과 !== '멈춤' || typeof report.이유 !== 'string') return {};
   if (queueTimeout({ status: 1, stdout: '[멈춤] ' + report.이유 })) return { queueTimeout: true };
+  const minutes = report.이유.match(/ · (\d{1,3})분 안에 끝나지 않았다/)?.[1];
+  if (!minutes) return {};
   const result = report.관련시험?.결과;
   const files = result?.미완료PC;
   const count = result?.못봄;
@@ -273,9 +275,14 @@ function refusal(error) {
       !Array.isArray(result.실패) || result.실패.length || result.일꾼?.결과 !== '통과' ||
       result.일꾼?.이PC?.결과 !== '시간 넘김' ||
       !report.이유.startsWith('관련 시험이 깨졌다(0개 깨짐 · 끝까지 못 봄 · 이 PC에서만 볼 수 있는 파일 ' + files.length +
-        '개를 끝까지 못 봤다(서버도 CI도 못 보는 파일이다 — PC가 덜 바쁠 때 다시 올린다) · 15분 안에 끝나지 않았다 · 끝까지 못 본 파일 ' +
+        '개를 끝까지 못 봤다(서버도 CI도 못 보는 파일이다 — PC가 덜 바쁠 때 다시 올린다) · ' + minutes + '분 안에 끝나지 않았다 · 끝까지 못 본 파일 ' +
         (count.돌던중 + count.안돌림) + '개(돌던 중 ' + count.돌던중 + ' · 안 돌림 ' + count.안돌림 + ')) — 아무것도 올리지 않았다.')) return {};
   return { incompletePC: files };
+}
+
+// 올리기는 시험 자리를 60분까지 기다리고 30분까지 돈다(12-19). Windows 예약 두 시간에서 복구할 5분을 남기고 남은 시간을 모두 준다.
+function publishTimeout(seconds = process.uptime()) {
+  return Math.max(60000, Math.floor((115 * 60 - seconds) * 1000));
 }
 
 function refresh(workspace, record, save, pending = []) {
@@ -291,8 +298,8 @@ function refresh(workspace, record, save, pending = []) {
   fs.mkdirSync(binDir, { recursive: true });
   const status = () => git(root, 'status', '--porcelain', '--untracked-files=normal');
   const step = label => { record.step = label; save(); };
-  const node = (args, vars = process.env) => execFileSync(process.execPath, args,
-    { ...options, cwd: root, env: vars, timeout: 3600000 });
+  const node = (args, vars = process.env, timeout = 3600000) => execFileSync(process.execPath, args,
+    { ...options, cwd: root, env: vars, timeout });
   const publish = (...args) => node(['tools/바로올리기.js', ...args, '--실행']);
   step('follow');
   recover(root, journal);
@@ -370,7 +377,7 @@ function refresh(workspace, record, save, pending = []) {
     validateChange(before, after, digest, artifact);
     const log = node(['tools/바로올리기.js', pins, seal, '-m',
       'Windows 솔리오 격리 검사 참조표와 실행 파일 지문 갱신', '--실행', '--json'],
-      { ...process.env, SYNK_SOLIO_PC_ORDER: JSON.stringify(pending) });
+      { ...process.env, SYNK_SOLIO_PC_ORDER: JSON.stringify(pending) }, publishTimeout());
     record.publishSummary = publishSummary(log);
     record.publishLog = log.slice(-1200);
     step('confirm');
@@ -396,4 +403,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { publishSummary, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };

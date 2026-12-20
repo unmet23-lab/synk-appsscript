@@ -506,11 +506,12 @@ function 말없는자리(글, rel, { 도우미자리 = () => false, 트리: 받�
   const 안범위 = (n, 범위) => 표.get(n) || 범위;
 
   // 모듈 이름 — import의 곳이나 require('…')의 글. 없으면 null.
+  const 글자값 = (n) => (n?.type === 'Literal' ? String(n.value) : n?.type === 'TemplateLiteral' && !n.expressions.length ? n.quasis[0].value.cooked : null); // 끼운 식이 없는 백틱도 글자다
   const 모듈곳 = (n, 범위, 깊이 = 0) => {
     if (!n || 깊이 > 8) return null;
     if (n.type === 'AwaitExpression') return 모듈곳(n.argument, 범위, 깊이 + 1);
-    if (n.type === 'ImportExpression') return n.source.type === 'Literal' ? String(n.source.value) : null;
-    if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'require' && n.arguments[0]?.type === 'Literal') return String(n.arguments[0].value);
+    if (n.type === 'ImportExpression') return 글자값(n.source);
+    if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'require') return 글자값(n.arguments[0]);
     if (n.type === 'MemberExpression') return 모듈곳(n.object, 범위, 깊이 + 1);
     if (n.type === 'Identifier') {
       const d = 찾기(n.name, 범위);
@@ -1096,23 +1097,54 @@ const 시험쪽 = (p) => /(?:^|\/)(?:tests?|qa|__tests__)\//.test(p) || /\.test\
 // 여기 빠진 낱말로만 갈리는 시험은 구문을 읽지 않아 놓친다(GPT 검수 GA5 — os.type() === 'Windows_NT', path.delimiter, ProgramData).
 const 볼글 = /platform|\btype\s*\(|win32|Windows_NT|SYNK-talk|SYNK_|CHROME_PATH|_git밖|chrom|크롬|playwright|puppeteer|\bEOL\b|\bsep\b|\bdelimiter\b|\.exe|powershell|pwsh|\bcmd\b|taskkill|icacls|\breg\b|schtasks|wscript|cscript|Program\s?Files|ProgramW6432|ProgramData|APPDATA|SystemRoot|windir|ComSpec|OneDrive|is_?win/i;
 
+/** 커밋에서 읽을 때 시험과 그것이 부르는 시험 쪽 도우미를 한 번에 몇 묶음으로 받아 둔다 — 파일마다 git을 띄우면 바쁜 PC에서 수십 초가 든다. */
+function 미리읽기(읽기, 시험들, 자리들) {
+  const 본 = new Set();
+  let 층 = [...시험들];
+  while (층.length) {
+    for (const p of 층) 본.add(p);
+    읽기.미리(층);
+    const 다음 = new Set();
+    for (const p of 층) {
+      let 글;
+      try { 글 = 읽기(p); } catch { continue; }
+      for (const m of 글.matchAll(/['"`](\.\.?\/[^'"`\r\n]+)['"`]/g)) {
+        const 대상 = path.posix.join(path.posix.dirname(p), m[1]);
+        if (!대상.startsWith('..') && 시험쪽(대상)) for (const x of 자리들(대상)) if (!본.has(x)) 다음.add(x);
+      }
+    }
+    층 = [...다음];
+  }
+}
+
 /** 서버가 시험한 커밋의 작업 자리에서 부른다 — 시험마다 서버가 말없이 지나간 시험을 짚는다. ②(말없는자리)와 ③(바닥, 닿는시험)을 합친다 —
  *  한쪽이 전체면 전체, 아니면 이름의 합이다. { 바닥: false }는 시험에서 ②만 따로 볼 때만 쓴다.
+ *  읽기: 작업 자리 대신 어느 커밋의 글로 볼 때 주는 읽개(윈도우CI덮음.cjs 일괄읽개, rel → 글, 없으면 던짐).
  *  → { <시험 파일>: { 무늬: [...] } | { 전체: 까닭 } }. 그런 자리가 없는 파일은 넣지 않는다. 구문 도구(acorn)가 없으면 던진다 — 부르는 쪽이 옛 넓은 규칙으로 돈다. */
-function 말없는시험(root, 시험들, { 바닥 = true } = {}) {
+function 말없는시험(root, 시험들, { 바닥 = true, 읽기 = null } = {}) {
   require('acorn');
   const { checkSyntax } = require('./cortex-syntax.cjs');
   const 기억 = new Map();
   // 바로 앞에 읽은 구문 나무 — ②가 읽은 시험 파일의 나무를 ③이 다시 읽지 않고 쓴다
   let 방금 = null;
   const 나무 = (rel, 글) => (방금 && 방금.rel === rel && 방금.글 === 글 ? 방금.트리 : (방금 = { rel, 글, 트리: checkSyntax(rel, 글) }).트리);
-  const 파일 = (p) => [p, `${p}.js`, `${p}.cjs`, `${p}.mjs`, `${p}/index.js`].find((x) => { try { return fs.statSync(path.join(root, x)).isFile(); } catch { return false; } }) || null;
+  const 글읽기 = 읽기 || ((rel) => fs.readFileSync(path.join(root, rel), 'utf8'));
+  const 있나 = (x) => {
+    try { return 읽기 ? typeof 읽기(x) === 'string' : fs.statSync(path.join(root, x)).isFile(); } catch (e) {
+      // 커밋에 없거나(ENOENT) 폴더면(일괄읽개의 「파일이 아니다」) 없는 것이다. 읽기가 실패한 것은 없는 것이 아니다 — 그 시험을 못 읽은 것(전체)으로 친다
+      if (읽기 && e.code !== 'ENOENT' && !/파일이 아니다/.test(e.message)) throw e;
+      return false;
+    }
+  };
+  const 자리들 = (p) => [p, `${p}.js`, `${p}.cjs`, `${p}.mjs`, `${p}/index.js`];
+  const 파일 = (p) => 자리들(p).find(있나) || null;
+  if (읽기 && typeof 읽기.미리 === 'function') 미리읽기(읽기, 시험들, 자리들);
   const 보기 = (rel) => {
     if (기억.has(rel)) return 기억.get(rel);
     기억.set(rel, { 전체: null, 무늬: [], 함수자리: false }); // 서로 부르는 도우미
     let r;
     try {
-      const 글 = fs.readFileSync(path.join(root, rel), 'utf8');
+      const 글 = 글읽기(rel);
       const 도우미자리 = (곳) => {
         const 대상 = path.posix.join(path.posix.dirname(rel), 곳);
         const 본 = 시험쪽(대상) && 대상 !== rel ? 파일(대상) : null;
@@ -1121,7 +1153,7 @@ function 말없는시험(root, 시험들, { 바닥 = true } = {}) {
         return Boolean(속.전체 || 속.함수자리 || 속.무늬.length);
       };
       // 이 글에도 부르는 도우미에도 갈릴 낱말이 없으면 구문을 읽지 않는다
-      const 부름 = [...글.matchAll(/['"](\.\.?\/[^'"\n]+)['"]/g)].some((m) => 도우미자리(m[1]));
+      const 부름 = [...글.matchAll(/['"`](\.\.?\/[^'"`\n]+)['"`]/g)].some((m) => 도우미자리(m[1]));
       if (볼글.test(글) || 부름) {
         const 트리 = 나무(rel, 글);
         r = 말없는자리(글, rel, { 도우미자리, 트리 });
@@ -1148,7 +1180,7 @@ function 말없는시험(root, 시험들, { 바닥 = true } = {}) {
     while (남은.length && !r) {
       const p = 남은.pop();
       let g;
-      try { g = fs.readFileSync(path.join(root, p), 'utf8'); } catch { r = true; break; }
+      try { g = 글읽기(p); } catch { r = true; break; }
       if (환경무늬.test(g)) r = true;
       else for (const 곳 of 상대곳들(g)) { const q = 도우미곳(p, 곳); if (q && !본.has(q)) { 본.add(q); 남은.push(q); } }
     }
@@ -1157,7 +1189,7 @@ function 말없는시험(root, 시험들, { 바닥 = true } = {}) {
   };
   const 바닥보기 = (rel) => {
     let 글;
-    try { 글 = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { return null; } // 못 읽은 파일은 ②가 전체로 본다
+    try { 글 = 글읽기(rel); } catch { return null; } // 못 읽은 파일은 ②가 전체로 본다
     const 환경곳 = (곳) => { const q = 도우미곳(rel, 곳); return Boolean(q) && 환경도우미(q); };
     if (!환경무늬.test(글) && !상대곳들(글).some(환경곳)) return null;
     try { return 닿는시험(글, 나무(rel, 글), 환경곳); } catch (e) { return { 전체: `구문을 못 읽음(${e.code || e.message})` }; }

@@ -60,7 +60,8 @@ function 순서대로(폴더, {수, 간격ms=400, 기다림ms=1800000, 공유, �
   const 폭=공유?Math.min(4,파일수):4;
   const 작업=작업폴더 && path.basename(작업폴더);
   // PID를 다른 프로그램이 재사용해도 유한한 작업의 표가 영구히 남지 않게 한다.
-  // 기존 30분이나 실제 시험 제한 + 몰이 종료 여유 중 긴 쪽까지 기다린다.
+  // 자리 낡음 기준 60분과 실제 시험 제한 + 몰이 종료 여유 중 긴 쪽까지 기다린다.
+  // 표에 유효ms를 적어 두니 낡음 기준이 30분인 옛 판의 순서대로도 도는 중인 새 표를 치우지 않는다(12-19).
   const 유효ms=한도ms>0 ? Math.max(자리낡음ms, 한도ms+60000) : null;
   const 꼬리='-'+process.pid+'-'+randomBytes(8).toString('hex');
   const 이름=(n,ext)=>String(n).padStart(15,'0')+꼬리+ext;
