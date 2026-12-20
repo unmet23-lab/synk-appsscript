@@ -65,6 +65,9 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-vis
 .in{position:absolute;inset:0 var(--bleed);display:flex;flex-direction:column;padding:26px 24px calc(22px + var(--sb))}
 .in>*{flex-shrink:0}
 .in.fade{animation:fade .28s ease both}
+/* 다음 사진이 아직 그려지지 않았으면 새 글은 떠오르기 전에서 멈춰 기다린다(week.mjs scene) */
+.sheet.late .in.fade{animation-play-state:paused}
+.sheet.late .in{pointer-events:none}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}}
 .say{font-size:27px;line-height:1.16;font-weight:760;letter-spacing:-.025em;text-wrap:balance}
 .body{font-size:17px;line-height:1.38;font-weight:500;letter-spacing:-.01em;margin-top:10px;text-wrap:pretty}
@@ -208,6 +211,7 @@ button:focus-visible,[role=button]:focus-visible,input:focus-visible,a:focus-vis
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,6px)}}
 /* 지은 거리를 다 걸은 뒤 첫 화면의 TOPIK 기초 한 줄. 링크는 굵기로만 가른다(밑줄 없음) */
 .topik{margin-top:12px;font-size:15px;line-height:1.4}
+.nb{white-space:nowrap}
 .topik a{color:inherit;font-weight:750;text-decoration:none;white-space:nowrap}
 .topik a::after{content:' \2197'}
 .rm *,.rm *::before{animation-duration:.01ms!important;transition-duration:.01ms!important}

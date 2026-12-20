@@ -72,7 +72,8 @@ function talkUses(d, c) {
       const sums = last ? [...totalsOf(last.tiles)] : [];
       if (sums.some(Boolean)) board = new Set([...(sums.some((n) => !n) ? board : []), ...sums.filter(Boolean).map(priceLine)]);
     } else if (turn.clear) board = new Set(['']);
-    else if (turn.tell) { /* 판은 그대로다 */ }
+    else if (turn.hear) { c.street('said', turn.hear, 'single-choice'); board = new Set([turn.hear]); } // 듣고 뜻 고르기. 맞히면 그 말이 판에 남는다
+    else if (turn.tell || turn.clock) { /* 판은 그대로다 */ }
     else if (turn.line) board = new Set([turn.line]); // 두드리는 소리와 친구의 글은 판에 남는다
     else if (turn.tap) board = new Set([turn.word ?? '이거']);
     else if (turn.yn) { c.street('turn', '이거요?', 'binary-choice'); board = new Set(['네!']); }
@@ -90,7 +91,7 @@ function talkUses(d, c) {
 }
 
 // 걸음 꼴마다: 쓰임(uses)과 한 번 걸을 때 낼 수 있는 가장 많은 문항 수(most). 문항을 내지 않는 꼴은 QUIET에 있다
-const QUIET = new Set(['decode', 'swap', 'read', 'name', 'close', 'rest', 'turn', 'puff', 'called', 'link', 'sign', 'say', 'meet', 'count', 'frame', 'voice', 'table', 'finish']);
+const QUIET = new Set(['decode', 'swap', 'read', 'name', 'close', 'rest', 'turn', 'puff', 'called', 'link', 'sign', 'say', 'meet', 'count', 'frame', 'voice', 'table', 'clock', 'finish']);
 const one = () => 1;
 // 아침 길(첫 주 morning, 거리 recall): 정해진 차례를 다 낸 뒤 놓친 것을 두 차례까지 더 낸다
 const AGAIN = 2;
@@ -122,7 +123,7 @@ const BY_KIND = {
   },
   talk: {
     uses: (d, c) => talkUses(d, c),
-    most: (d) => d.turns.reduce((s, t) => s + (t.s || t.open || t.line || t.put || t.total || t.clear || t.tell || t.tap ? 0 : t.yn ? 1 : t.order || t.free ? (typeof t.order === 'string' ? 1 : 0) : t.build ? 1 : t.pick ? (t.right ? 1 : 0) : t.price ? 1 : 0), 0),
+    most: (d) => d.turns.reduce((s, t) => s + (t.hear ? 1 : t.s || t.open || t.line || t.put || t.total || t.clear || t.tell || t.tap ? 0 : t.yn ? 1 : t.order || t.free ? (typeof t.order === 'string' ? 1 : 0) : t.build ? 1 : t.pick ? (t.right ? 1 : 0) : t.price ? 1 : 0), 0),
   },
   serve: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'action')), most: (d) => d.rounds.length },
   have: { uses: (d, c) => d.rounds.forEach(([, said]) => c.street('said', said, 'single-choice')), most: (d) => d.rounds.length },
@@ -154,6 +155,10 @@ const BY_KIND = {
     most: (d) => d.rounds.length,
   },
   tags: { uses: (d, c) => (d.rounds ?? []).forEach((r) => c.street('said', r.say, 'single-choice')), most: (d) => (d.rounds ?? []).length },
+  // 노선도에서 역 찾기, 처음과 끝 긋기는 들은 말마다 하나. 열차는 정거장마다 하나(방송이 있으면 듣기, 없으면 이름판 읽기)와 문 쪽 하나다
+  map: { uses: (d, c) => d.rounds.forEach((r) => c.street('said', r.say, 'single-choice')), most: (d) => d.rounds.length },
+  span: { uses: (d, c) => d.rounds.forEach((r) => c.street('said', r.say, 'single-choice')), most: (d) => d.rounds.length },
+  ride: { uses: (d, c) => { d.stops.forEach((s) => c.street(s.say ? 'said' : 'page', s.say ?? s.show, 'binary-choice')); if (d.door) c.street('said', d.door.say, 'binary-choice'); }, most: (d) => d.stops.length + (d.door ? 1 : 0) },
   quiz: { uses: (d, c) => d.items.forEach((it) => c.street(it.talk ? 'talk' : 'page', it.id, 'single-choice')), most: (d) => d.items.length },
 };
 const stepOf = (kind, where) => {

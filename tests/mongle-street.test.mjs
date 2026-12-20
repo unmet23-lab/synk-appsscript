@@ -1,4 +1,4 @@
-// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35), 고시원과 내 방(Day 36~42)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목부터 12-19)
+// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35), 고시원과 내 방(Day 36~42), 지하철역(Day 43~48)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목부터 12-19)
 // 놓은 조각을 말한 대로 주문으로 읽는지, 몽골어 주문 뜻의 꼴, 하루의 차례, 보이는 말의 뜻과 나는 말의 소리가 빠짐없는지,
 // 엔진이 받는 길이의 문항 열쇠인지를 본다
 import test from 'node:test';
@@ -11,7 +11,7 @@ import { fileOfLine } from '../experiences/mongle-app/lib/voice-key.mjs';
 import { cardsView, deskFrame, deskOf, isDesk } from '../experiences/mongle-app/lib/frame.mjs';
 import { STREET_COPY } from '../experiences/mongle-app/street-copy.mjs';
 import { join, split } from '../experiences/mongle-app/lib/compose.mjs';
-import { GLUE, OB, PRICE, STREET_DAYS, STREET_PICS, cardSay, endingSay, haveRights, joinTiles, linesIn, meanOf, numberMean, orderMean, placeSay, placeShort, sayPrice, saysOf, shownIn, spoken, topicOf, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
+import { GLUE, OB, PRICE, STREET_DAYS, STREET_PICS, STREET_SIGNS, cardSay, endingSay, haveRights, hourSay, joinTiles, linesIn, meanOf, numberMean, orderMean, placeSay, placeShort, sayPrice, saysOf, shownIn, spoken, topicOf, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
 import { itemFor } from '../experiences/mongle-app/street-steps.mjs';
 import { allItems } from '../experiences/mongle-app/lib/bank.mjs';
 import { parseKey } from '../experiences/mongle-app/lib/record.mjs';
@@ -22,7 +22,8 @@ const MEETUP = [15, 16, 17, 18, 19, 20];
 const SHOPS = [22, 23, 24, 25, 26, 27, 28];
 const MEALS = [29, 30, 31, 32, 33, 34, 35];
 const ROOMS = [36, 37, 38, 39, 40, 41, 42];
-const SHORT = [...SHOPS, ...MEALS, ...ROOMS]; // 닫는 몫이 짧은 하루들(Day 22부터)
+const RAILS = [43, 44, 45, 46, 47, 48];
+const SHORT = [...SHOPS, ...MEALS, ...ROOMS, ...RAILS]; // 닫는 몫이 짧은 하루들(Day 22부터)
 const STREET = [...CAFE, ...MEETUP, 21, ...SHORT];
 // 하루의 걸음과, 그날을 닫은 뒤의 더 하기
 const stepsAll = (day) => [...STREET_DAYS[day].steps, ...(STREET_DAYS[day].more ?? [])];
@@ -84,7 +85,7 @@ test('몽골어 주문 뜻은 잔이면 аяга, 개면 ширхэг를 수사 
 });
 
 test('거리의 하루는 아침 길로 열고 오늘 할 수 있게 된 말로 닫는다', () => {
-  assert.equal(D.BUILT, 42);
+  assert.equal(D.BUILT, 48);
   for (const day of [...CAFE, ...MEETUP, ...SHORT]) {
     const steps = STREET_DAYS[day].steps, kinds = steps.map(([k]) => k);
     assert.equal(kinds[0], 'recall', `Day ${day}`);
@@ -238,6 +239,7 @@ test('가게에서 오가는 값은 그날의 값표와 영수증에 맞는다',
   assert.equal(sum([['bingsu']]), 12000, 'Day 34');
   assert.equal(sum([['tteok'], ['eomuk', 2], ['gimbap'], ['cola']]), 11500, 'Day 35');
   assert.equal(sum([['tteokbox', 4]]), 12000, 'Day 40');
+  assert.equal(sum([['khuushuur1', 2], ['suutei', 2]]), 13000, 'Day 48');
   assert.equal(sayPrice(22000), '이만 이천 원'); assert.equal(sayPrice(20000), '이만 원'); assert.equal(sayPrice(11500), '만 천오백 원');
   assert.equal(sayPrice(12400), '만 이천사백 원'); assert.equal(sayPrice(900), '구백 원'); assert.equal(sayPrice(17500), '만 칠천오백 원');
 });
@@ -422,6 +424,76 @@ test('사진 속 자리(spot, place): 누르는 자리와 놓는 자리가 그�
   assert.equal(cardSay('302호'), '삼백이 호'); assert.equal(cardSay('2층'), '이 층'); assert.equal(cardSay(12), '십이 번'); assert.equal(topicOf('책'), '책은'); assert.equal(topicOf('의자'), '의자는');
 });
 
+/* ── 지하철역(Day 43~48) ── */
+test('에서, 부터, 까지는 첫 만남 뒤에도 다른 장면에서 스스로 짓고 듣거나 읽으며, 입니다와 십시오는 듣고 읽기만 한다', () => {
+  const cut = (x) => x.split(/(?<=[.?!])\s+/);
+  const where = (id, side) => { const days = new Set(); for (const day of RAILS) for (const [kind, d] of stepsAll(day)) {
+    const built = [], heard = [];
+    if (kind === 'talk') d.turns.forEach((t) => { for (const x of [t.order, t.build]) if (typeof x === 'string') built.push(x); for (const x of [t.s, t.hear, t.face ? t.line : null]) if (x) heard.push(...cut(x)); });
+    if (kind === 'chat') { [d.reply ?? []].flat().forEach((r) => built.push(r.build)); d.msgs.forEach((m) => heard.push(...cut(m.text))); }
+    if (kind === 'write') built.push(d.word);
+    if (kind === 'map' || kind === 'span') (d.rounds ?? []).forEach((r) => heard.push(...cut(r.say)));
+    if (kind === 'ride') [...d.stops.map((x) => x.say), d.door?.say].filter(Boolean).forEach((x) => heard.push(...cut(x)));
+    if (kind === 'menu') d.rows.forEach(([x]) => heard.push(x));
+    if (kind === 'listen') d.talk.forEach((x) => heard.push(...cut(x.t)));
+    if ((side === 'built' ? built : heard).some((x) => unitsFor(x).includes(id))) days.add(day);
+  } return [...days]; };
+  // 지도 번호: G207 에서, S104 부터, S105 까지. 첫 만남의 날 말고도 두 날 넘게 스스로 짓고, 듣기나 읽기로도 만난다
+  for (const [id, first] of [['ko.grammar.G207', 44], ['ko.grammar.S104', 46], ['ko.grammar.S105', 46]]) {
+    const built = where(id, 'built'), heard = where(id, 'heard');
+    assert.equal(built[0], first, id); assert.ok(built.length >= 3, `${id} 짓기 ${built}`); assert.ok(heard.length >= 2, `${id} 듣기와 읽기 ${heard}`);
+  }
+  // 에는 앞 거리의 있는 곳에 이어 가는 곳과 때에도 붙는다
+  assert.ok(where('ko.grammar.G206', 'built').length >= 4, `에 짓기 ${where('ko.grammar.G206', 'built')}`);
+  const bank = allItems(), of = (id) => bank.filter((it) => it.units.includes(id)).map((it) => parseKey(it.itemKey));
+  for (const id of ['ko.grammar.S111', 'ko.grammar.S113']) { assert.ok(of(id).length >= 1, id); assert.ok(of(id).every((x) => ['said', 'page', 'talk'].includes(x.kind)), `${id}는 짓지 않는다`); assert.deepEqual(where(id, 'built'), []); }
+  assert.ok(unitsFor('이번 역은 시청, 시청역입니다.').includes('ko.grammar.S111') && unitsFor('기대지 마십시오').includes('ko.grammar.S113'));
+  assert.deepEqual(unitsFor('월요일에 쉬어요'), ['ko.word.w0746', 'ko.grammar.G206', 'ko.word.w0479', 'ko.grammar.G205']);
+  assert.ok(unitsFor('화요일부터 일요일까지예요').includes('ko.grammar.S104') && unitsFor('화요일부터 일요일까지예요').includes('ko.grammar.S105'));
+  assert.ok(unitsFor('두 시 반이에요').includes('ko.grammar.G212') && !unitsFor('시청역이에요').includes('ko.grammar.G212'));
+});
+
+test('노선도, 시계, 요일, 열차: 자료가 그림의 자리와 맞고, 맞는 답이 하나이며, 역은 실제 차례다', () => {
+  const inside = ([l, t, w, h]) => l >= 0 && t >= 0 && l + w <= 100 && t + h <= 100, pic = (f) => assert.ok(fs.existsSync(new URL(`assets/img/${f}.webp`, APP)), f);
+  // 2호선에서 이 거리가 지나는 두 토막(역 번호 240~243과 201, 202~205)
+  const LINE = [['이대', '아현', '충정로', '시청'], ['을지로입구', '을지로3가', '을지로4가', '동대문역사문화공원']];
+  const seen = { map: 0, clock: 0, span: 0, ride: 0 };
+  for (const day of RAILS) for (const [kind, d] of stepsAll(day)) {
+    const P = STREET_PICS[d.pic]; if (kind in seen) seen[kind] += 1;
+    if (kind === 'map') {
+      assert.equal(d.cards.length, P.cards.length, `Day ${day} 이름표`); P.cards.forEach((x) => assert.ok(inside(x)));
+      for (const r of d.rounds) assert.ok(cardSay(d.cards[r.right]) && r.say.includes(d.cards[r.right]), r.say);
+      assert.equal(new Set(d.ride.ways.map((w) => w.at)).size, d.ride.ways.length);
+      for (const w of [...d.ride.ways.flatMap((x) => x.legs)]) { pic(`ob-${w.ob}`); assert.ok(w.path.length >= 2 && w.path.flat().every((x) => x > 0 && x < 100)); }
+      for (const w of d.ride.ways) w.legs.forEach((x, i) => assert.equal(x.to === undefined, i === w.legs.length - 1, '갈아타는 역은 끝 역이 아니다'));
+    }
+    if (kind === 'clock') assert.ok(inside(P.dial) && d.hours[0] >= 2 && d.hours[0] < d.hours[1] && d.hours[1] <= 12);
+    if (kind === 'span') for (const r of d.rounds) { assert.equal(d.rows.length, P.slots.length); assert.ok(r.from < r.to); assert.ok(r.say.includes(`${d.rows[r.from][0]}부터 ${d.rows[r.to][0]}까지`), r.say); }
+    if (kind === 'ride') {
+      assert.deepEqual(d.stops.map((x) => Boolean(x.off)), d.stops.map((_, i) => i === d.stops.length - 1), '내릴 곳은 마지막 하나다');
+      assert.ok(LINE.some((x) => x.slice(-d.stops.length).join() === d.stops.map((y) => y.show).join()), `Day ${day} 역의 차례`); if (d.first?.[2]) assert.equal(d.first[2], d.stops.at(-1).show);
+      assert.notEqual(d.stay, d.off);
+      if (d.door) { assert.ok(inside(P.zones.왼쪽) && inside(P.zones.오른쪽)); assert.ok(d.door.say.includes(d.door.right)); }
+    }
+    let wall = P; // 말 차례에서 장면이 바뀌면 벽시계도 그 장면의 것이다
+    if (kind === 'talk') for (const t of d.turns) { if (t.pic) wall = STREET_PICS[t.pic]; if (t.clock || t.hands) assert.ok(inside(wall.dial)); if (t.open) assert.ok(P.zones[t.zone] && STREET_PICS[t.open]); if (t.hear) assert.ok(t.opts.length === 4 && new Set(t.opts.map((x) => [x].flat().join('|'))).size === 4 && t.right < 4); if (t.face) pic(`f-${t.face}`); }
+  }
+  assert.deepEqual(seen, { map: 2, clock: 1, span: 1, ride: 3 });
+  assert.equal(STREET_SIGNS[7].length, RAILS.length, '하루에 간판 하나');
+  // 박물관의 여는 때는 안내판, 직원의 말, 요일 긋기, 이튿날의 문자 답이 같고, 몽골 거리 식당의 답도 안내 글에 적은 시각과 같다
+  const span24 = (open) => open.split('–').map((x) => Number(x.split(':')[0])), in12 = (h) => (h > 12 ? h - 12 : h);
+  const spoke = (open) => { const [a, z] = span24(open); return `${hourSay(in12(a))}부터 ${hourSay(in12(z))}까지예요`; }, english = (open) => { const [a, z] = span24(open); return `${a} a.m. to ${z - 12} p.m.`; };
+  const oneLine = (x) => x.replace(/\s+/g, ' '), reply = (day) => [stepsAll(day).find(([k, d]) => k === 'chat' && d.reply)[1].reply].flat()[0];
+  const hours = stepsAll(46).find(([k]) => k === 'menu')[1].rows, turns46 = stepsAll(46).filter(([k]) => k === 'talk').flatMap(([, d]) => d.turns), museum = hours[1][1];
+  assert.deepEqual(hours.map((x) => x[1]), ['휴관', ...Array(6).fill(museum)]);
+  assert.ok(turns46.some((t) => t.s?.includes(`박물관은 ${hours[0][0]}에 쉬어요`)), '쉬는 날');
+  const told = turns46.find((t) => t.hear?.includes('부터')); assert.equal(told.hear, `${spoke(museum)}.`); assert.equal(told.opts[told.right], museum);
+  assert.equal(stepsAll(46).find(([k]) => k === 'span')[1].rounds[0].say, `박물관은 ${hours[1][0]}부터 ${hours.at(-1)[0]}까지예요.`);
+  assert.equal(reply(47).build, spoke(museum)); assert.ok(reply(47).text[0].includes(museum) && oneLine(reply(47).text[1]).includes(english(museum)), reply(47).text.join());
+  const diner = /\d+:00–\d+:00/.exec(reply(48).text[0])[0]; assert.equal(reply(48).build, spoke(diner)); assert.ok(oneLine(reply(48).text[1]).includes(english(diner)), reply(48).text.join());
+  assert.equal(hourSay(2, 30), '두 시 반'); assert.equal(meanOf('열두 시예요', 'mn'), '12 цаг болж байна.'); assert.equal(meanOf('두 시 반이에요.', 'en'), 'It’s 2:30.'); assert.equal(meanOf('다섯 시', 'en'), '5 o’clock');
+});
+
 test('넓은 창의 어떤 크기에서도 간판과 이름표, 누르는 자리가 사진 칸 안에 다 보인다', () => {
   // 1440×900에서 Day 39의 냉장고 아래 이름표 둘이 화면 밖으로 나가 하루가 닫히지 않았다(12-20). 창이 옆으로 길수록 그림의 위아래가 덜 보인다
   const SIZES = [[900, 640], [1024, 600], [1280, 640], [1366, 650], [1440, 900], [1536, 730], [1680, 930], [1920, 950], [1920, 1080], [2560, 1300], [3440, 1320]];
@@ -482,6 +554,14 @@ test('주문을 틀린 까닭으로 머리 글이 길어지면 아래 판을 다
   assert.match(week.match(/const KIT = \{[^\n]*/)?.[0] ?? '', /\bgrowSheet\b/, '걸음 도구에 판 키우기를 넘긴다');
   // 이 가게 차림표를 말하는 두 줄은 주문 그림이 있는 칸에서 세 줄까지 간다(머리 글은 두 줄을 넘으면 세 줄로 줄인다)
   for (const k of ['iced', 'hot']) assert.ok(STREET_COPY.mn.why[k].split('\n').length === 2 && STREET_COPY.en.why[k].split('\n').length === 2, k);
+});
+
+test('화면이 부르는 코드에는 iOS 16.4보다 앞선 아이폰이 못 읽는 뒤돌아보기 식이 없다', () => {
+  // 식 하나만 있어도 그 파일을 읽지 못해 앱이 아예 열리지 않는다(아이폰 7은 iOS 15까지다). 글 하나하나가 아니라 파일 전체를 본다
+  const list = ['', 'lib/'].flatMap((d) => fs.readdirSync(new URL(d, APP)).filter((f) => f.endsWith('.mjs')).map((f) => d + f));
+  const seen = list.map((f) => [f, fs.readFileSync(new URL(f, APP), 'utf8')]).filter(([, s]) => !/from 'node:/.test(s));
+  assert.ok(seen.some(([f]) => f === 'week.mjs') && seen.some(([f]) => f === 'lib/frame.mjs'), '화면 코드를 읽었다');
+  assert.deepEqual(seen.filter(([, s]) => /\(\?<[=!]/.test(s)).map(([f]) => f), []);
 });
 
 test('점원이 소리 내어 판에 남기는 말은 들은 말(S.said)로 남아, 그 말을 듣고 답하는 다음 걸음이 센다', () => {

@@ -53,7 +53,8 @@ const ONLY = (() => { const x = val('날'); if (!x) return null; const [a, b = a
 const CAP = val('최대') == null ? null : Number(val('최대')), STOP_OVER = 300, WORD_STOP_OVER = 50;
 const allOf = (day, L) => [...stepsOf(day, L), ...moreOf(day)]; // 하루의 걸음과 그날의 더 하기
 const single = (text) => /^[가-힣]+$/.test(text);
-const spokenOf = (text) => (single(text) ? `${text}.` : text); // 문장 소리의 낱말 하나는 마침표를 붙여 읽힌다
+const LINE_NO = { '1호선': '일호선', '2호선': '이호선' };
+const spokenOf = (text) => { const t = text.replace(/[12]호선/g, (x) => LINE_NO[x]); return single(t) ? `${t}.` : t; }; // 문장 소리의 낱말 하나는 마침표를 붙여 읽힌다. 호선의 숫자는 한글로 풀어 읽힌다
 const chars = (text) => [...text].length;
 const num = (n) => n.toLocaleString('en-US');
 

@@ -2,10 +2,10 @@
 // 하루마다 다른 글은 street-days.mjs의 자료 옆에 [몽골어, 영어]로 적는다.
 export const STREET_COPY = {
   mn: {
-    streets: { 1: 'Үсгийн гудамж', 2: 'Кафены гудамж', 3: 'Шинэ найзуудын гудамж', 4: 'Дэлгүүрийн гудамж', 5: 'Хоолны гудамж', 6: 'Шинэ байрны гудамж' }, prev: 'Өмнөх гудамж', after: 'Дараагийн гудамж',
+    streets: { 1: 'Үсгийн гудамж', 2: 'Кафены гудамж', 3: 'Шинэ найзуудын гудамж', 4: 'Дэлгүүрийн гудамж', 5: 'Хоолны гудамж', 6: 'Шинэ байрны гудамж', 7: 'Метроны гудамж' }, prev: 'Өмнөх гудамж', after: 'Дараагийн гудамж',
     signAsk: 'Самбарыг уншаад дотогш ороорой.',
     readSelf: 'Эхлээд өөрөө чанга уншаарай.', friendRead: 'Эхлээд өөрөө\nчанга уншаарай.',
-    saidIt: 'Дагаж хэлчихлээ', sayIt: 'Хэлэх', send: 'Илгээх', sent: 'Илгээгдлээ',
+    saidIt: 'Дагаж хэлчихлээ', judgeIt: 'Шалгах', send: 'Илгээх', sent: 'Илгээгдлээ',
     meet: 'Уншаад дараарай.\nЮу гарч ирэх вэ?',
     order: 'Үүнийг захиалаарай.', orderFree: 'Одоо хүссэнээ захиалаарай.',
     notThat: 'Яг таны хэлснээр гарлаа.\nГэхдээ энэ биш.', inCup: 'Та «잔» гэж хэлсэн болохоор\nаяганд хийж өглөө.',
@@ -29,13 +29,15 @@ export const STREET_COPY = {
     // Day 15부터: 이름표를 읽고 들은 것을 찾는다, 내 이름으로 말한다, 확인 문항 넷
     // 사진 속 자리(고시원 거리): 만나기, 듣고 찾기, 읽고 찾기, 어둠 속 불빛, 문 두드리기
     spotAll: 'Гэрэлтсэн бүхнийг\nнэг нэгээр нь дараарай.', spotHear: 'Сонссоноо олоод\nдараарай.', spotRead: 'Дараагийнх нь аль вэ?\nУншаад дараарай.', beam: 'Хуруугаараа чирвэл гэрэл дагаж хөдөлнө.\nОлсон зүйлээ дараарай.', beamMouse: 'Хулганаа хөдөлгөхөд гэрэл дагаж хөдөлнө.\nОлсон зүйлээ дараарай.', noSign: 'Хаяг нь хоосон хаалга', knockWho: '«Хэн бэ?» гэж асуулаа.\nХариулаарай.',
+    // 열차 안(지하철역 거리): 감은 눈 뜨기, 내릴 역을 지나쳤을 때, 아직 아닐 때
+    openEyes: 'Нүдээ нээх', rideMissed: '2-р шугам бол тойрог.\nБуудалдаа дахиад ирлээ.', rideNotYet: 'Хараахан болоогүй байна.\nДахиад нэг үзээрэй.',
     tagsRead: 'Нэг бүрчлэн дарж уншаарай.', tagsHear: 'Сонссоноо дараарай.',
-    standIn: 'Танд нэрийн пайз байхгүй тул\nөнөөдөр Сараа гэдэг нэрээр дасгал хийнэ.', tail: 'Дэвсгэр үсэгтэй бол 이에요,\nүгүй бол 예요.', tailSubject: 'Дэвсгэр үсэгтэй бол 이,\nүгүй бол 가.', tailObject: 'Дэвсгэр үсэгтэй бол 을,\nүгүй бол 를.', tailAnd: 'Дэвсгэр үсэгтэй бол 과,\nүгүй бол 와.', withAnd: 'Тэгж бас болно.\nОдоо 하고-гоор холбож хэлээрэй.', withObject: 'Тэгж бас болно.\nОдоо 을 эсвэл 를 залгаарай.', withJoin: 'Тэгж бас болно.\nОдоо 과 эсвэл 와 залгаарай.', withAt: 'Тэгсэн ч ойлгоно.\nОдоо газрын нэрд 에 залгаарай.', withOf: 'Тэгж бас болно.\nОдоо нэрийн ард 의 залгаарай.', iAm: (n) => `Намайг ${n} гэдэг.`,
+    standIn: 'Танд нэрийн пайз байхгүй тул\nөнөөдөр Сараа гэдэг нэрээр дасгал хийнэ.', tail: 'Дэвсгэр үсэгтэй бол 이에요,\nүгүй бол 예요.', tailSubject: 'Дэвсгэр үсэгтэй бол 이,\nүгүй бол 가.', tailObject: 'Дэвсгэр үсэгтэй бол 을,\nүгүй бол 를.', tailAnd: 'Дэвсгэр үсэгтэй бол 과,\nүгүй бол 와.', withAnd: 'Тэгж бас болно.\nОдоо 하고-гоор холбож хэлээрэй.', withObject: 'Тэгж бас болно.\nОдоо 을 эсвэл 를 залгаарай.', withJoin: 'Тэгж бас болно.\nОдоо 과 эсвэл 와 залгаарай.', tailPlace: 'Очих, байх газарт 에,\nюм хийх газарт 에서.', tailWhen: 'Цаг, гарагийн ард\n에서 биш, 에 залгана.', withAt: 'Тэгсэн ч ойлгоно.\nОдоо газрын нэрд 에 залгаарай.', withWhen: 'Тэгсэн ч ойлгоно.\nОдоо ард нь 에 залгаарай.', withFrom: 'Тэгсэн ч ойлгоно.\nОдоо газрын нэрд 에서 залгаарай.', withOf: 'Тэгж бас болно.\nОдоо нэрийн ард 의 залгаарай.', iAm: (n) => `Намайг ${n} гэдэг.`,
     checkDone: 'Бүх асуулт дууслаа.', checkEar: 'Сонсох', checkEye: 'Унших', checkRight: 'Зөв', checkMiss: 'Зөв хариулт', checkForm: (a, b) => `TOPIK I-ийн ${a}-${b}-р асуулт шиг`,
-    names: { mongle: 'Монгль', noya: 'Ноя', yuzu: 'Южү', bito: 'Бито', solio: 'Солио' },
+    names: { mongle: 'Монгль', noya: 'Ноя', yuzu: 'Южү', bito: 'Бито', solio: 'Солио', moru: 'Мору' },
     can: 'Би солонгосоор уншиж чадна', proofYes: 'Та уншиж чадаж байна.', proofYesBody: '8-р өдрөөс эхэлье. Үсгийн гудамж ч нээлттэй хэвээр байна.', proofNo: '1-р өдрөөс эхэлье.', proofNoBody: 'Долоо хоногийн дараа та бүх үсгийг уншдаг болно.',
     back: 'Дахин уулзлаа.', backBody: 'Мэддэг зүйлээсээ зургааг давтаад өдрөө эхэлье.', backGo: 'Эхлэх', backDone: 'Та мартаагүй байна.',
-    look: { 7: ['Эхний долоо хоног', 'Та солонгос үсэг уншдаг боллоо.'], 14: ['Хоёр дахь долоо хоног', 'Та кафед ганцаараа захиалга өгдөг боллоо.'], 21: ['Гурав дахь долоо хоног', 'Та хаягийн самбар уншиж, захиалга өгч, өөрийгөө танилцуулдаг боллоо.'], 28: ['Дөрөв дэх долоо хоног', 'Та дэлгүүрээс хэрэгтэй зүйлээ өөрөө асууж авдаг боллоо.'], 35: ['Тав дахь долоо хоног', 'Та өдөрт юу иддэг, юу уудгаа солонгосоор ярьдаг боллоо.'], 42: ['Зургаа дахь долоо хоног', 'Та өрөө олж, юу хаана байгааг солонгосоор хэлдэг боллоо.'] }, lookNext: { 7: 'Дараагийн гудамжинд кафе нээгдлээ.', 14: 'Дараагийн гудамжинд шинэ найзууд хүлээж байна.', 21: 'Дараагийн гудамжинд дэлгүүрүүд нээгдлээ.', 28: 'Дараагийн гудамжинд хоолны газрууд нээгдлээ.', 35: 'Дараагийн гудамжинд шинэ өрөө тань хүлээж байна.', 42: '' },
+    look: { 7: ['Эхний долоо хоног', 'Та солонгос үсэг уншдаг боллоо.'], 14: ['Хоёр дахь долоо хоног', 'Та кафед ганцаараа захиалга өгдөг боллоо.'], 21: ['Гурав дахь долоо хоног', 'Та хаягийн самбар уншиж, захиалга өгч, өөрийгөө танилцуулдаг боллоо.'], 28: ['Дөрөв дэх долоо хоног', 'Та дэлгүүрээс хэрэгтэй зүйлээ өөрөө асууж авдаг боллоо.'], 35: ['Тав дахь долоо хоног', 'Та өдөрт юу иддэг, юу уудгаа солонгосоор ярьдаг боллоо.'], 42: ['Зургаа дахь долоо хоног', 'Та өрөө олж, юу хаана байгааг солонгосоор хэлдэг боллоо.'], 48: ['Долоо дахь долоо хоног', 'Та метронд ганцаараа сууж, уулзах цагаа тохирдог боллоо.'] }, lookNext: { 7: 'Дараагийн гудамжинд кафе нээгдлээ.', 14: 'Дараагийн гудамжинд шинэ найзууд хүлээж байна.', 21: 'Дараагийн гудамжинд дэлгүүрүүд нээгдлээ.', 28: 'Дараагийн гудамжинд хоолны газрууд нээгдлээ.', 35: 'Дараагийн гудамжинд шинэ өрөө тань хүлээж байна.', 42: 'Дараагийн гудамжинд метроны буудал нээгдлээ.' },
     // 그날을 닫은 뒤의 더 하기(Day 22부터). 줄 이름은 걸음의 꼴마다 하나다
     more: 'Жаахан нэмж хийх', moreTitle: (n) => `${n}-р өдөр дууслаа.\nНэмж хийх үү?`, moreAgain: 'Энэ өдрийг эхнээс нь давтах',
     mins: (n) => `${n} минут`,
@@ -45,10 +47,10 @@ export const STREET_COPY = {
     topik: 'TOPIK I-ээс хялбар «TOPIK 기초» шалгалтыг гэрээсээ компьютер дээр үнэгүй өгч болно.', topikGo: 'TOPIK-ийн сайт',
   },
   en: {
-    streets: { 1: 'Hangul Street', 2: 'Café Street', 3: 'New Friends Street', 4: 'Shopping Street', 5: 'Food Street', 6: 'New Home Street' }, prev: 'Previous street', after: 'Next street',
+    streets: { 1: 'Hangul Street', 2: 'Café Street', 3: 'New Friends Street', 4: 'Shopping Street', 5: 'Food Street', 6: 'New Home Street', 7: 'Subway Street' }, prev: 'Previous street', after: 'Next street',
     signAsk: 'Read the sign and go in.',
     readSelf: 'Read it out loud first.', friendRead: 'Read it\nout loud first.',
-    saidIt: 'I said it too', sayIt: 'Say it', send: 'Send', sent: 'Delivered',
+    saidIt: 'I said it too', judgeIt: 'Check', send: 'Send', sent: 'Delivered',
     meet: 'Read, then tap.\nSee what shows up.',
     order: 'Order this.', orderFree: 'Now order anything you like.',
     notThat: 'That’s exactly what you asked for.\nJust not this.', inCup: 'You said 잔,\nso it came in a cup.',
@@ -70,13 +72,14 @@ export const STREET_COPY = {
     voiceNo: 'The microphone didn’t open.', rec: 'Record', recStop: 'Done', recAgain: 'Record again', voiceAll: 'That’s you, speaking Korean.', voicePlay: 'Play from the start',
     nightDone: 'All the lights are out.', canSay: 'You can now say this.',
     spotAll: 'Tap each thing\nthat’s lit up.', spotHear: 'Tap the place\nyou hear about.', spotRead: 'Who’s next?\nRead, then tap.', beam: 'Drag your finger and the light follows.\nTap what you’re looking for.', beamMouse: 'Move your mouse and the light follows.\nClick what you’re looking for.', noSign: 'Door with no sign', knockWho: 'They ask, “Who is it?”\nAnswer them.',
+    openEyes: 'Open your eyes', rideMissed: 'Line 2 is a loop,\nso your stop came around again.', rideNotYet: 'Not yet.\nTry once more.',
     tagsRead: 'Tap each one and read it.', tagsHear: 'Tap the one you hear.',
-    standIn: 'You don’t have a name tag yet,\nso today you’ll practice as 사라.', tail: 'With a bottom letter: 이에요.\nWithout one: 예요.', tailSubject: 'With a bottom letter: 이.\nWithout one: 가.', tailObject: 'With a bottom letter: 을.\nWithout one: 를.', tailAnd: 'With a bottom letter: 과.\nWithout one: 와.', withAnd: 'That works, too.\nNow join them with 하고.', withObject: 'That works, too.\nNow add 을 or 를.', withJoin: 'That works, too.\nNow add 과 or 와.', withAt: 'They’d understand you.\nNow add 에 after the place.', withOf: 'That works, too.\nNow add 의 after the name.', iAm: (n) => `I’m ${n}.`,
+    standIn: 'You don’t have a name tag yet,\nso today you’ll practice as 사라.', tail: 'With a bottom letter: 이에요.\nWithout one: 예요.', tailSubject: 'With a bottom letter: 이.\nWithout one: 가.', tailObject: 'With a bottom letter: 을.\nWithout one: 를.', tailAnd: 'With a bottom letter: 과.\nWithout one: 와.', withAnd: 'That works, too.\nNow join them with 하고.', withObject: 'That works, too.\nNow add 을 or 를.', withJoin: 'That works, too.\nNow add 과 or 와.', tailPlace: 'Where you go or are: 에.\nWhere you do something: 에서.', tailWhen: 'Times and days\ntake 에, not 에서.', withAt: 'They’d understand you.\nNow add 에 after the place.', withWhen: 'They’d understand you.\nNow add 에 to say when.', withFrom: 'They’d understand you.\nNow add 에서 after the place.', withOf: 'That works, too.\nNow add 의 after the name.', iAm: (n) => `I’m ${n}.`,
     checkDone: 'That’s all the questions.', checkEar: 'Listening', checkEye: 'Reading', checkRight: 'Right', checkMiss: 'Answer', checkForm: (a, b) => `Like TOPIK I, questions ${a} to ${b}`,
-    names: { mongle: 'Mongle', noya: 'Noya', yuzu: 'Yuzu', bito: 'Bito', solio: 'Solio' },
+    names: { mongle: 'Mongle', noya: 'Noya', yuzu: 'Yuzu', bito: 'Bito', solio: 'Solio', moru: 'Moru' },
     can: 'I can already read Hangul', proofYes: 'You can already read.', proofYesBody: 'Let’s start on Day 8. The first week’s street stays open too.', proofNo: 'Let’s start on Day 1.', proofNoBody: 'One week from now, you’ll read every letter.',
     back: 'Good to see you again.', backBody: 'Six quick ones you already know, then your next day.', backGo: 'Start', backDone: 'You still remember.',
-    look: { 7: ['Week 1', 'You can read Hangul now.'], 14: ['Week 2', 'You can order at a café on your own.'], 21: ['Week 3', 'You can read signs, order, and introduce yourself.'], 28: ['Week 4', 'You can shop for what you need on your own.'], 35: ['Week 5', 'You can talk about what you eat and drink all day.'], 42: ['Week 6', 'You can rent a room and say where everything is.'] }, lookNext: { 7: 'On the next street, the café just opened.', 14: 'On the next street, new friends are waiting.', 21: 'On the next street, the shops just opened.', 28: 'On the next street, the restaurants just opened.', 35: 'On the next street, your new room is waiting.', 42: '' },
+    look: { 7: ['Week 1', 'You can read Hangul now.'], 14: ['Week 2', 'You can order at a café on your own.'], 21: ['Week 3', 'You can read signs, order, and introduce yourself.'], 28: ['Week 4', 'You can shop for what you need on your own.'], 35: ['Week 5', 'You can talk about what you eat and drink all day.'], 42: ['Week 6', 'You can rent a room and say where everything is.'], 48: ['Week 7', 'You can ride the subway alone and set a time to meet.'] }, lookNext: { 7: 'On the next street, the café just opened.', 14: 'On the next street, new friends are waiting.', 21: 'On the next street, the shops just opened.', 28: 'On the next street, the restaurants just opened.', 35: 'On the next street, your new room is waiting.', 42: 'On the next street, the subway station just opened.' },
     more: 'Do a little more', moreTitle: (n) => `Day ${n} is done.\nWant a little more?`, moreAgain: 'Redo the whole day',
     mins: (n) => `${n} min`,
     moreKind: { night: 'Look back before bed', listen: 'Listen and answer', reading: 'Read and answer', write: 'Listen and write', voice: 'Say it in your own voice', chat: 'Text a friend back', quiz: 'Two questions like TOPIK I' },

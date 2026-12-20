@@ -38,7 +38,7 @@ const named = (x) => String(x).replace('@이에요', MYNAME + tailOf(MYNAME)).re
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const letters = (s) => [...s].filter((c) => c >= '가' && c <= '힣').join('');
 // 앞말에 빈칸 없이 붙는 조각(앱 street-days.mjs의 GLUE와 같다): 「삼천 원이에요」, 「한강 카페예요」
-const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '이 아니에요', '가 아니에요', '에', '의']);
+const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '이 아니에요', '가 아니에요', '에', '에서', '부터', '까지', '예요?', '의']);
 // 화면이 알린 말과 자료의 말이 같은가. 엔진 이름 칸(120자)을 넘는 긴 말은 빈칸 없이, 더 길면 앞부분과 표(~)로 알린다
 const same = (a, b) => Boolean(a && b) && (letters(a) === letters(b) || (b.includes('~') && letters(a).startsWith(letters(b.split('~')[0]))));
 // 소리 파일: 문장 소리(s/)와 낱말 소리는 다 구웠으니 없으면 문제로 센다. 낱말 소리는 무슨 낱말인지 풀어 보인다
@@ -57,7 +57,7 @@ const seed = (page) => page.addInitScript(([l, day, from, skipped, name]) => {
   for (let i = skipped ? 8 : 1; i < day; i += 1) days[i] = { step: 0, doneAt: Date.now() - 1000 * (day - i) };
   if (from) days[day] = { step: from, doneAt: null };
   const d = new Date(Date.now() - 4 * 3600000), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  localStorage.setItem('synk.miri-week.v1', JSON.stringify({ v: 1, prefs: { language: l, reduceMotion: 'system', tutor: 'yuzu' }, days, dates: [today], alley: [], name: skipped ? null : name, first: skipped ? null : 192, said: [], shown: ['hand:tiles', 'hand:shelf', 'hand:meet', 'hand:serve', 'hand:price', 'hand:count', 'hand:bones', 'hand:menu', 'hand:spot', 'hand:place', 'hand:open'], from: skipped ? 7 : 0 }));
+  localStorage.setItem('synk.miri-week.v1', JSON.stringify({ v: 1, prefs: { language: l, reduceMotion: 'system', tutor: 'yuzu' }, days, dates: [today], alley: [], name: skipped ? null : name, first: skipped ? null : 192, said: [], shown: ['hand:tiles', 'hand:shelf', 'hand:meet', 'hand:serve', 'hand:price', 'hand:count', 'hand:bones', 'hand:menu', 'hand:spot', 'hand:place', 'hand:open', 'hand:map', 'hand:clock', 'hand:dial', 'hand:span'], from: skipped ? 7 : 0 }));
 }, [L, DAY, FROM, SKIPPED, NAME]);
 // 그날 자료를 워커가 다 받고 화면 코드를 지금 판으로 옮길 때까지 기다린 뒤 연결을 끊는다
 async function cutOff(page) {
@@ -132,9 +132,10 @@ async function walk(page, shot) {
   await pic('집');
   const t0 = Date.now();
   await go();
-  let last = '', stuck = 0, wrongAt = new Set(), marks = {}, phase = '', moreEnd = !MORE;
+  let last = '', stuck = 0, wrongAt = new Set(), oops = new Set(), marks = {}, phase = '', moreEnd = !MORE;
   for (let guard = 0; guard < 2600; guard += 1) {
     await wait(300);
+    await page.waitForFunction(() => !document.querySelector('#sheet.late'), null, { timeout: 2000 }).catch(() => {}); // 사진이 늦으면 글도 숨어 기다린다
     const s = await page.evaluate(async ([day, l]) => {
       const q = (x) => document.querySelector(x), all = (x) => [...document.querySelectorAll(x)], label = (b) => b.getAttribute('aria-label') ?? b.textContent.trim();
       const st = window.__saved ?? JSON.parse(localStorage.getItem('synk.miri-week.v1')), m = await import('/week-days.mjs'), sd = await import('/street-days.mjs'), rc = await import('/lib/record.mjs');
@@ -171,6 +172,8 @@ async function walk(page, shot) {
     if (sig !== last && !(QUIET && JSON.parse(last || '[null]')[0] === `${s.step}/${s.at}`)) { await wait(620); await pic(s.at == null ? `${s.step}-${kind}` : `더${s.at}-${kind}`); }
     last = sig;
     const first = (key) => { if (marks[key]) return false; marks[key] = true; return true; };
+    // 바르게 걷는 판에서 보기 하나만 꺼졌으면 도구가 틀린 답을 눌렀거나 앱이 맞는 답을 틀렸다고 본 것이다
+    if (!WRONG) for (const list of [s.picks, s.four]) if (list.some((x) => x.off) && list.some((x) => !x.off) && !oops.has(ask.n)) { oops.add(ask.n); 흠들.push(`틀림으로 본 답(${ask.text})`); console.log('흠 바르게 걷는데 틀림으로 봄', JSON.stringify(ask), JSON.stringify(list)); }
     const slip = WRONG && !wrongAt.has(ask.n);
     const L2 = (p) => (p == null ? '' : typeof p === 'string' ? p : p[L === 'mn' ? 0 : 1]);
 
@@ -211,6 +214,32 @@ async function walk(page, shot) {
     }
     // 문을 두드린 뒤 건네는 말
     if (s.gift !== null) { if (!s.gift || !first(`건넴${ask.n}`)) { if (stuck > 14) marks = {}; continue; } await click('#sheet [data-gift]'); await wait(700); await pic('문엶'); await wait(500); continue; }
+    // 노선도: 들은 역을 누른 뒤(아래 tags와 같다), 듣기 단추가 없으면 어느 쪽으로 갈지 고르는 차례다. 열차가 끝 역에 설 때까지 본다
+    if (kind === 'map' && s.cards.length && !s.go && !s.ear) {
+      if (!first(`길${s.cards.join()}`)) { if (stuck > 20) marks = {}; continue; }
+      await pic('길고르기'); await nth('.pcard:not([disabled])', WRONG ? s.cards.length - 1 : 0); await wait(900); await pic('달림'); await wait(1600); await pic('닿음'); continue;
+    }
+    // 처음과 끝 긋기: 바르게 걸을 때는 끌고, 틀리게 걸을 때는 한 번 어긋나게 그은 뒤 두 줄을 차례로 누른다
+    if (kind === 'span' && s.rows.length && !s.go) {
+      const r = d.rounds.find((x) => same(x.say, ask.text));
+      if (!r || !first(`긋기${ask.n}`)) { if (stuck > 14) marks = {}; continue; }
+      const mid = async (i) => { const b = await page.locator('button.rowb').nth(i).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const drag = async (a, z) => { const [x0, y0] = await mid(a), [x1, y1] = await mid(z); await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 6 }); await page.mouse.move(x1, y1, { steps: 6 }); await wait(160); await pic('긋는중'); if (W >= 1200) await page.mouse.move(Math.min(W - 20, x1 + 700), y1, { steps: 4 }); await page.mouse.up(); }; // 넓은 창에서는 판 밖으로 나가 손을 뗀다
+      if (slip) { wrongAt.add(ask.n); for (const z of [r.to - 1, r.to - 2]) { await drag(r.from, z); await wait(260); await pic('긋기-틀림'); await wait(900); } await nth('button.rowb', r.from); await wait(400); await pic('첫줄'); await nth('button.rowb', r.to); } else await drag(r.from, r.to);
+      await wait(700); await pic('그음'); continue;
+    }
+    // 열차 안: 정거장마다 그대로 갈지 내릴지, 마지막에는 열리는 문 쪽
+    if (kind === 'ride' && s.zones.length) {
+      if (!first('문')) { if (stuck > 14) marks = {}; continue; }
+      if (slip) { wrongAt.add(ask.n); await click(`.cam>.zone[data-zone="${s.zones.find((x) => x !== d.door.right)}"]`); await wait(500); await pic('문-틀림'); await wait(1300); }
+      await click(`.cam>.zone[data-zone="${d.door.right}"]`); await wait(600); await pic('문'); await wait(900); continue;
+    }
+    if (kind === 'ride' && s.duo.length) {
+      const at = d.stops.find((x) => same(x.say ?? x.show, ask.text)), right = at?.off ? d.off : d.stay;
+      if (!at || s.duo.some((x) => x.off) || !first(`정거장${ask.n}`)) { if (stuck > 14) marks = {}; continue; }
+      if (slip) { wrongAt.add(ask.n); await click(`#sheet .duo [data-w]:not([data-w="${right}"])`); await wait(700); await pic('정거장-틀림'); await wait(700); }
+      await click(`#sheet .duo [data-w="${right}"]`); await wait(600); await pic('정거장'); await wait(700); continue;
+    }
     // 사진 속 자리: 새말 만나기(모두 누르면 다음이 켜진다), 듣거나 읽은 곳 누르기, 살림 놓기, 창문 열기
     if (s.zones.length) {
       const zone = (name) => `.cam>.zone[data-zone="${name}"]`;
@@ -241,7 +270,7 @@ async function walk(page, shot) {
         if (i < 0) { const say = await page.evaluate(async (ts) => { const sd = await import('/street-days.mjs'); return ts.map((x) => (/^[\d,]+$/.test(x) ? sd.sayPrice(Number(x.replace(/,/g, ''))) : '')); }, s.four.map((x) => x.t)); i = say.indexOf(ask.text); }
       }
       if (i < 0) {
-        const src = kind === 'chat' ? (d.asks ?? []).find((x) => x.id === ask.text) : kind === 'quiz' ? (d.items ?? []).find((x) => x.id === ask.text) : d, right = src?.opts?.[src.right];
+        const src = kind === 'chat' ? (d.asks ?? []).find((x) => x.id === ask.text) : kind === 'quiz' ? (d.items ?? []).find((x) => x.id === ask.text) : kind === 'talk' ? (d.turns ?? []).find((x) => x.hear && same(x.hear, ask.text)) : d, right = src?.opts?.[src.right];
         if (right !== undefined) i = Array.isArray(right?.[0]) ? s.four.findIndex((x) => x.ob === right.flatMap(([ob, n = 1]) => Array(n).fill(`ob-${ob}`)).join()) : s.four.findIndex((x) => x.t === (right?.ko ?? L2(right)) || (typeof right === 'string' && x.ob.includes(right)));
       }
       if (i < 0) { if (stuck > 8) throw new Error(`답을 찾지 못했다 ${kind} ${JSON.stringify(ask)} ${JSON.stringify(s.four)}`); continue; }
@@ -265,10 +294,11 @@ async function walk(page, shot) {
       if (slip) { wrongAt.add(ask.n); await nth('#sheet .picks button', open.find((x) => x !== right).i); await wait(900); await pic('문항-틀림'); continue; }
       await nth('#sheet .picks button', right.i); await wait(900); continue;
     }
-    // 할 말 고르기
+    // 할 말 고르기. 긴 문항의 열쇠는 120자에서 잘려 끝에 답이 없으니, 이야기의 고르기는 자료의 맞는 답으로 누른다
     if (s.picks.length) {
       const open = s.picks.map((x, i) => ({ ...x, i })).filter((x) => !x.off);
-      const best = open.filter((x) => !ask.text || letters(ask.text).endsWith(letters(x.t))).sort((a, b) => b.t.length - a.t.length)[0] ?? open[0];
+      const own = kind === 'talk' ? (d.turns ?? []).find((x) => x.right && x.pick?.length === s.picks.length && x.pick.every((y) => s.picks.some((z) => same(z.t, y)))) : null;
+      const best = open.find((x) => own && same(x.t, own.right)) ?? open.filter((x) => !ask.text || letters(ask.text).endsWith(letters(x.t))).sort((a, b) => b.t.length - a.t.length)[0] ?? open[0];
       if (!best) continue;
       if (slip && open.length > 1) { wrongAt.add(ask.n); await nth('#sheet .picks button', open.find((x) => x !== best).i); await wait(1900); await pic('틀림'); continue; }
       await nth('#sheet .picks button', best.i); await wait(900); continue;
@@ -308,7 +338,7 @@ async function walk(page, shot) {
     if (s.live) { await nth('.ob.onshelf.live', Math.min(1, s.live - 1)); await wait(700); continue; }
     if (s.pads.length) {
       // 숫자판: 듣기 단추가 없으면 글쇠마다 한 번씩 눌러 듣는 차례, 있으면 들은 숫자를 누르는 차례다
-      if (kind === 'digits' && !s.go && !s.ear) { if (first('숫자읽기')) { for (let i = 0; i < s.pads.length; i += 1) { await nth('#sheet .pad button:not([disabled])', i); await wait(320); } } else if (stuck > 20) marks = {}; continue; }
+      if ((kind === 'digits' || kind === 'clock') && !s.go && !s.ear) { if (first('숫자읽기')) { for (let i = 0; i < s.pads.length; i += 1) { await nth('#sheet .pad button:not([disabled])', i); await wait(320); if (kind === 'clock' && i === 3) await pic('시각읽기'); } } else if (stuck > 20) marks = {}; continue; }
       if (kind === 'digits' && ask.kind === 'said' && !s.go) { const names = await page.evaluate(async (xs) => { const sd = await import('/street-days.mjs'); return xs.map((x) => sd.sino(Number(x))); }, s.pads), at = names.findIndex((x) => same(x, ask.text)); if (at >= 0) await nth('#sheet .pad button:not([disabled])', at); else await nth('#sheet .pad button:not([disabled])', stuck % s.pads.length); await wait(420); continue; }
       if (s.go?.off) { for (let i = 0; i < s.pads.length; i += 1) { await nth('#sheet .pad button:not([disabled])', i); await wait(300); } continue; }
     }
@@ -318,7 +348,7 @@ async function walk(page, shot) {
       continue;
     }
     // 이름표, 꼬리표, 번호판: 읽는 차례에는 다음 단추가 있고 모두 누르면 켜진다. 듣는 차례에는 들은 말(rounds의 say)의 칸(right)을 누른다
-    if (kind === 'tags' && s.cards.length && !s.go) {
+    if ((kind === 'tags' || kind === 'map') && s.cards.length && !s.go) {
       const r = (d.rounds ?? []).find((x) => same(x.say, ask.text));
       if (!r || !first(`표${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
       if (slip) { wrongAt.add(ask.n); await nth('.pcard:not([disabled])', (r.right + 1) % s.cards.length); await wait(700); await pic('표-틀림'); }

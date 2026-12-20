@@ -28,6 +28,7 @@ export const PARTS = Object.freeze({
   '한국어 책': { k: 'item', id: 'textbook' }, 만화책: { k: 'item', id: 'comic' }, 사전: { k: 'item', id: 'dictionary' },
   떡볶이: { k: 'item', id: 'tteok' }, 어묵: { k: 'item', id: 'eomuk' }, 튀김: { k: 'item', id: 'twigim' }, 만두: { k: 'item', id: 'mandu' }, 김밥: { k: 'item', id: 'gimbap' }, 참치김밥: { k: 'item', id: 'tunagim' }, 국수: { k: 'item', id: 'noodle' },
   양념: { k: 'item', id: 'redchick' }, 후라이드: { k: 'item', id: 'goldchick' }, 반반: { k: 'item', id: 'halfchick' }, 비빔밥: { k: 'item', id: 'bibim' }, 밥: { k: 'item', id: 'rice' }, 국: { k: 'item', id: 'soup' }, 반찬: { k: 'item', id: 'banchan' }, 숟가락: { k: 'item', id: 'spoon' }, 젓가락: { k: 'item', id: 'chopsticks' }, 빙수: { k: 'item', id: 'bingsu' }, 떡: { k: 'item', id: 'tteokbox' },
+  호쇼르: { k: 'item', id: 'khuushuur1' }, 보즈: { k: 'item', id: 'buuz1' }, 수태차: { k: 'item', id: 'suutei', cup: true },
   한: { k: 'num', n: 1 }, 두: { k: 'num', n: 2 }, 세: { k: 'num', n: 3 }, 네: { k: 'num', n: 4 },
   하나: { k: 'count', n: 1 }, 둘: { k: 'count', n: 2 }, 셋: { k: 'count', n: 3 }, 넷: { k: 'count', n: 4 },
   잔: { k: 'unit', u: 'cup' }, 개: { k: 'unit', u: 'piece' },

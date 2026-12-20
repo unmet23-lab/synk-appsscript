@@ -25,11 +25,11 @@ import { isSyllable, join, split, strokesOf, typedAt } from './lib/compose.mjs';
 import { KEYS } from './keys.mjs';
 import { readOrder } from './lib/order.mjs';
 import { OWN } from './week-copy.mjs';
-import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, endingSay, isOrder, joinTiles, linesIn, meanOf, ordersFrom, placeSay, placeShort, priceLine, rowSay, sayPrice, saysOf, sino, topicOf, totalsOf, wordsMet } from './street-days.mjs';
+import { OB, POSE, STREET_DAYS, STREET_PICS, STREET_SAID, STREET_SIGNS, cardSay, endingSay, hourSay, isOrder, joinTiles, linesIn, meanOf, ordersFrom, placeSay, placeShort, priceLine, rowSay, sayPrice, saysOf, sino, topicOf, totalsOf, wordsMet } from './street-days.mjs';
 import { fileOf } from './sound.mjs';
 import { fileOfLine } from './lib/voice-key.mjs';
 
-export const BUILT = 42; // 지금 걸을 수 있는 마지막 Day
+export const BUILT = 48; // 지금 걸을 수 있는 마지막 Day
 // 다음 거리가 열리는 날(YYYY-MM-DD). 날짜가 정해진 때만 적는다. 비어 있으면 화면은 「다음 거리를 짓고 있어요」만 적는다(1년 설계 「따라잡혔을 때」)
 export const NEXT_STREET = null;
 // 지은 거리를 다 걸은 사람에게 권하는 TOPIK 기초의 공식 소개 쪽. 12-18에 다시 봤다: TOPIK I보다 쉬운 기초 단계, PC로 어디서나, 무료.
@@ -111,6 +111,8 @@ export const PICS = {
 };
 // 함께 걷는 다섯 친구. 생김새와 말투의 정본은 docs/캐릭터/오리지널5종_화보_20261208/, 얼굴 사진은 assets/img/f-<이름>.webp
 export const FRIENDS = { mongle: '몽글', noya: '노야', yuzu: '유주', bito: '비토', solio: '솔리오' };
+// 거리에서 나중에 만난 친구: 얼굴 그림만 있다(이름 소리는 그 친구가 나오는 문장에 들어 있다)
+const LATER = new Set(['moru']);
 // 액자 속 그림
 export const ART = { 눈: 'snow', 문: 'door', 물: 'water', 불: 'fire', 해: 'sun', 배: 'ship', 새: 'bird', 개: 'dog', 집: 'house', 짐: 'bags', 잠: 'sleep', 밤: 'night', 풀: 'grass', 뿔: 'horn', 꿀: 'honey' };
 // 길 그림의 일곱 간판(Day 차례, 그림의 %)
@@ -377,7 +379,7 @@ export const signOf = (day, lang) => { const s = DAYS[day]?.sign; return typeof 
 // 글만 남긴다: 물음표와 쉼표는 낱말이 아니다
 const bare = (text) => text.split(' ').map((w) => [...w].filter(isSyllable).join('')).filter(Boolean);
 // Day 8부터의 걸음은 글자가 아니라 말을 다룬다(street-steps.mjs)
-const STREET_KINDS = new Set(['recall', 'sign', 'say', 'meet', 'talk', 'spot', 'place', 'serve', 'share', 'kiosk', 'have', 'cards', 'count', 'frame', 'menu', 'reading', 'listen', 'chat', 'ending', 'call', 'voice', 'tags', 'quiz', 'digits', 'asks', 'table', 'night', 'finish']);
+const STREET_KINDS = new Set(['recall', 'sign', 'say', 'meet', 'talk', 'spot', 'place', 'serve', 'share', 'kiosk', 'have', 'cards', 'count', 'frame', 'menu', 'reading', 'listen', 'chat', 'ending', 'call', 'voice', 'tags', 'map', 'clock', 'span', 'ride', 'quiz', 'digits', 'asks', 'table', 'night', 'finish']);
 // 그 걸음에서 스스로 읽거나 지은 낱말
 export const wordsIn = ([kind, d]) => {
   if (kind === 'swap') return [d.from, d.to];
@@ -446,7 +448,8 @@ export function linesCalled([kind, d], day, lang) {
     for (const t of d.turns) {
       if (t.s) by(who, t.s);
       else if (t.line && t.face) mine(t.line); // 친구의 글은 읽은 뒤 나의 말로 들려준다
-      else if (t.put || t.clear || t.tell || t.open || t.knock) continue;
+      else if (t.hear) by(who, t.hear);
+      else if (t.put || t.clear || t.tell || t.open || t.knock || t.clock) continue;
       else if (t.total) { if (last) totalsOf(last).forEach((n) => n && by(who, priceLine(n))); }
       else if (t.tap) mine(t.word ?? '이거');
       else if (t.yn) { by(who, '이거요?'); by(who, '네!'); word('네'); word('아니요'); }
@@ -485,6 +488,11 @@ export function linesCalled([kind, d], day, lang) {
   if (kind === 'chat' && d.reply) for (const r of [d.reply].flat()) { r.tiles.forEach(word); [r.build, ...(r.also ?? [])].forEach(mine); if (r.free) ordersFrom(r.tiles).forEach((x) => mine(joinTiles(x))); }
   if (kind === 'ending') { d.rule.show.forEach(([w, e, own, merged]) => mine(endingSay(d, w, e, own, merged))); d.items.forEach(([w, e, , own, merged]) => mine(endingSay(d, w, e, own, merged))); }
   // 이름표, 꼬리표, 번호판: 누르면 그 칸을 읽고(번호는 「십이 번」), 듣는 차례에는 그 사람의 말
+  // 노선도: 이름표를 읽고 그 사람의 말을 듣는다. 시각 표: 나의 말. 열차: 방송(없으면 이름판을 나의 말로)과 내가 정한 말
+  if (kind === 'map') { d.cards.forEach(word); d.rounds.forEach((r) => by(r.who, r.say)); }
+  if (kind === 'clock') for (let h = d.hours[0]; h <= d.hours[1]; h += 1) word(hourSay(h));
+  if (kind === 'span') d.rounds.forEach((r) => by(d.who, r.say));
+  if (kind === 'ride') { if (d.first?.[2]) mine(d.first[2]); d.stops.forEach((s) => (s.say ? by(d.who, s.say) : word(s.show))); [d.stay, d.off].forEach(mine); if (d.door) by(d.who, d.door.say); }
   if (kind === 'tags') { if (d.title) word(d.title); d.cards.forEach((c) => word(cardSay(c))); (d.rounds ?? []).forEach((r) => by(r.who, r.say)); }
   // 확인 문항: 듣기 문항의 대화. 보기는 소리를 내지 않는다
   if (kind === 'quiz') d.items.forEach((it) => (it.talk ?? []).forEach(({ w, t }) => by(w, t)));
@@ -547,7 +555,7 @@ export function assetsOf(day, lang) {
   const out = new Set(), voice = (f) => f && out.add(`assets/voice/${f}`), pic = (src) => src && out.add(`assets/img/${src}.webp`);
   const seen = (x) => {
     if (typeof x === 'string') {
-      pic(PICS[x]?.src); if (ART[x]) pic(`art-${ART[x]}`); if (OB[x]) pic(`ob-${x}`); if (FRIENDS[x]) { pic(`f-${x}`); voice(fileOf(FRIENDS[x])); }
+      pic(PICS[x]?.src); if (ART[x]) pic(`art-${ART[x]}`); if (OB[x]) pic(`ob-${x}`); if (FRIENDS[x]) { pic(`f-${x}`); voice(fileOf(FRIENDS[x])); } else if (LATER.has(x)) pic(`f-${x}`);
       if (SOUND[x]) voice(fileOf(SOUND[x])); else if (WORDS[x]) voice(fileOf(x));
     } else if (Array.isArray(x)) x.forEach(seen);
     else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { seen(k); seen(v); }
@@ -558,6 +566,7 @@ export function assetsOf(day, lang) {
     for (const [, w] of wordsCalled(step, known)) voice(fileOf(w));
     teaches(step).forEach((u) => known.add(u));
     if ([...(step[1].turns ?? []), ...(step[1].finds ?? [])].some((x) => x?.knock)) out.add('assets/voice/knock.wav');
+    if (['map', 'ride'].includes(step[0])) out.add('assets/voice/chime.wav');
     if (STREET_DAYS[day]) for (const [who, text] of [...linesIn(step), ...linesCalled(step, day, lang)]) voice(fileOfLine(`${who}:${text}`));
     // 조각으로 지을 수 있는 주문마다 카운터에 놓이는 물건(케이크 두 잔처럼 시켜야 보이는 것까지)
     if (step[0] === 'talk') for (const t of step[1].turns) if (t.tiles) for (const x of ordersFrom(t.tiles)) (readOrder(x).items ?? []).forEach(({ ob }) => pic(`ob-${ob}`));
@@ -574,7 +583,7 @@ export function assetsOf(day, lang) {
 export const assetsUpTo = (day, lang) => [...new Set(Array.from({ length: Math.max(0, Math.min(BUILT, day)) }, (_, i) => assetsOf(i + 1, lang)).flat())];
 // 걸음 하나가 보일 장면 사진의 이름: 자료에 적힌 것(대화 중간에 바뀌는 사진, 아침 길의 그림까지)과 걸음의 코드가 스스로 부르는 것(STAGE).
 // 하루를 시작할 때 미리 부른다(week.mjs walk). 빠뜨리면 느린 연결에서 그 장면이 검은 바탕으로 먼저 열린다(12-19 문자 화면)
-export const scenesOf = ([kind, d]) => [...new Set([d?.pic, ...(d?.turns ?? []).flatMap((t) => [t.pic, t.open]), ...(d?.items ?? []).map((it) => it?.pic), ...Object.values({ ...d?.fresh, ...d?.again }), ...(d?.pic ? [] : STAGE[kind] ?? [])])].filter((x) => typeof x === 'string' && PICS[x]);
+export const scenesOf = ([kind, d]) => [...new Set([d?.pic, ...(d?.turns ?? []).flatMap((t) => [t.pic, t.open]), ...(d?.items ?? []).map((it) => it?.pic), ...[d?.rounds].flat().map((r) => r?.pic), ...Object.values({ ...d?.fresh, ...d?.again }), ...(d?.pic ? [] : STAGE[kind] ?? [])])].filter((x) => typeof x === 'string' && PICS[x]);
 // 그날 놓일 물건과 친구 얼굴의 주소
 export const smallPicsOf = (day, lang) => assetsOf(day, lang).filter((u) => /\/(ob|f)-[^/]+$/.test(u));
 
