@@ -28,7 +28,7 @@
  *     옵션 대기패치실행: true 또는 대기패치처리 함수를 줄 때만 부른다(CA6 · GC2). 그 오류는 받기의 끝 코드를 바꾸지 않는다.
  *   회차 시작 때(잠금 안) 끊긴 앞 회차가 남긴 .tmp/자동화서버/사본/의 임시 작업본(90분 넘은 것)과 짝 잃은 refs/synk-auto-pull/ 참조를 걷는다.
  *     사본을 못 치워도 ref 지우기와 결과는 막지 않는다(12-13 C: 공간 — 치우기 예외가 finally를 빠져나가 사본 21개 · ref가 쌓였다).
- * 끝 코드: 0 성공 · 2 서버에 못 붙음 · 1 그 밖. 시험: node --test tests/자동화서버.test.js
+ * 끝 코드: 0 성공 · 2 서버에 못 붙음 · 1 그 밖. 시험: node --test "tests/자동화서버_받기*.test.js" "tests/자동화서버_손글씨이름*.test.js"
  */
 const fs = require('node:fs');
 const os = require('node:os');
