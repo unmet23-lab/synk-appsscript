@@ -137,7 +137,8 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
     const today = kstDay(at), rows = mine(user), masked = digest(user);
     const bought = credits.view(user).lots.reduce((n, lot) => n + (lot.kind === 'bought' ? lot.left : 0), 0);
     // 끝난 일은 최근 것부터 recentMax개만 싣는다(앱은 열 개까지 보인다). 오래 쌓여도 응답이 앱의 크기 한도를 넘지 않는다.
-    const recent = rows.filter(r => !r.end || r.end.at + O.recentDays * DAY > at)
+    // 계정을 지운 뒤에는 넘긴 결과물도 싣지 않는다.
+    const recent = rows.filter(r => !r.account && (!r.end || r.end.at + O.recentDays * DAY > at))
       .sort((a, b) => Number(!!a.end) - Number(!!b.end) || (b.end?.at ?? b.asked.at) - (a.end?.at ?? a.asked.at));
     const orders = recent.slice(0, recent.filter(r => !r.end).length + O.recentMax).map(r => view(r, at));
     // ever: 맡긴 적이 있나. 끝난 지 오래된 일은 목록에 없고, 정리한 줄은 계정 대신 그 해시를 들고 있어 함께 본다.
@@ -344,14 +345,20 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
         brief: store.encrypt(input.brief), asked: { at }, quote: null, hold: null, made: null, trouble: null,
         fixUsed: 0, check: null, end: null, acts: [], admin: [], refunds: [], account: null, purged: null };
     } else {
+      // 같은 요청 번호로 다시 온 요청도 지금 다룰 수 있는 줄일 때만 앞 결과로 답한다.
+      if (!staff && row.account) return bad('NOT_FOUND');
+      const here = row.mode === credits.mode;
+      if (!here && !['note', 'refund', 'force'].includes(op) && !(op === 'cancel' && input.back === row.hold?.n)) return bad('MODE');
       const previous = row.acts.find(a => a.rid === rid);
       if (previous && (previous.who !== who || previous.op !== op)) return bad('INVALID_INPUT');
+      if (op === 'ask') {
+        // 의뢰는 종류와 요청서까지 같아야 같은 부탁이다.
+        const kept = briefOf(row);
+        if (row.kind !== input.kind || FIELDS.some(k => kept[k] !== input.brief[k])) return bad('INVALID_INPUT');
+      }
       if (previous || op === 'ask') return { ok: true, row };
-      if (!staff && row.account) return bad('NOT_FOUND');
       let expired = false;
-      if (row.mode !== credits.mode) {
-        if (!['note', 'refund', 'force'].includes(op) && !(op === 'cancel' && input.back === row.hold?.n)) return bad('MODE');
-      } else {
+      if (here) {
         // 잡기가 사라진 줄은 기한 정산도 실패하므로, 기한 뒤에도 사람이 닫을 수 있게 한다.
         const broken = op === 'force' && HOLDING.includes(row.state) && heldParts(row) === null;
         expired = !broken && expire(row, at);
@@ -406,7 +413,9 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
       let n = 0;
       for (const row of store.all(KIND)) {
         if ((row.user !== user && row.user !== masked) || row.account) continue;
-        if (['asked', 'quoted', 'held'].includes(row.state)) finish(row, 'account', at);
+        // 잡기가 어긋난 줄은 끝낼 수 없다. 요청서만 지우고 그대로 두면 관리 목록에 「어긋남」과 「계정 지움」이 함께 붙어 사람이 닫는다.
+        if (row.state === 'held' && heldParts(row) === null) report('account', row.id, new WalletFault('LOTS'));
+        else if (['asked', 'quoted', 'held'].includes(row.state)) finish(row, 'account', at);
         row.brief = null;
         row.acts = [];
         row.account = { gone: at };
@@ -422,6 +431,8 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
     if (row.quote) { row.quote.say = ''; row.quote.gets = ''; }
     if (row.made) { row.made.link = ''; row.made.say = ''; }
     row.end.say = '';
+    // 할인은 그것을 쓴 기간(한 달) 안에서만 되돌린다. 정리할 때까지 남은 되돌리기는 이미 늦었고, 주인을 가린 뒤에는 되돌릴 계정도 알 수 없다.
+    if (row.end.undo?.done == null) row.end.undo = null;
     row.admin = [];
     row.acts = [];
     if (row.purged == null) row.user = digest(row.user);

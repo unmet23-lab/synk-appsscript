@@ -351,6 +351,33 @@ test('응답을 잃고 같은 요청을 다시 보내도 잡기와 끝내기는 
   staffAgain(act(broken, 'force', { memo: '확인' }));
 });
 
+test('같은 요청 번호의 의뢰라도 종류나 요청서가 다르면 받지 않고, 판매 설정이 바뀌었거나 계정을 지웠으면 앞 결과로 답하지 않는다', async t => {
+  const s = setup(t), input = ask(), a = (await s.owner(input)).order;
+  for (const other of [{ kind: 's15' }, { brief: { ...brief, goods: '다른 앨범' } }]) await s.owner({ ...input, ...other }, A, 'INVALID_INPUT');
+  assert.deepEqual((await s.owner(input)).order, a);
+  assert.equal(s.store.all('solioOrders').length, 1);
+  // 판매가 닫힌 뒤에 다시 온 같은 의뢰는 이미 선 일을 알려 준다
+  s.selling = false;
+  assert.deepEqual((await s.owner(input)).order, a);
+  s.selling = true;
+
+  s.give(5000);
+  const quoting = act(a, 'quote', quote), refuse = act(s.admin(quoting).row, 'refuse');
+  await s.owner(refuse);
+  const h = await s.held(), cancel = act(h, 'cancel', { back: h.hold.n }), note = act(a, 'note', { rev: a.rev + 2, memo: '확인' });
+  s.boot('LIVE');
+  for (const again of [input, refuse]) await s.owner(again, A, 'MODE');
+  s.admin(quoting, 'MODE');
+  // 다른 판매 설정에서도 받는 관리 동작은 답을 잃고 다시 와도 한 번만 한다
+  for (const again of [cancel, note]) assert.deepEqual(s.admin(again), s.admin(again));
+  assert.equal(s.logsFor(h, 'settle').length, 1);
+  assert.equal(s.get(a).notes.length, 1);
+
+  s.boot();
+  assert.deepEqual(s.orders.closeAccount(A), { ok: true, n: 2 });
+  for (const again of [input, { ...input, kind: 's15' }, refuse]) await s.owner(again, A, 'NOT_FOUND');
+});
+
 test('종류별 열린 일과 한국 날짜별 다섯 건을 따로 세고 판매가 닫혀도 맡긴 일은 처리한다', async t => {
   const s = setup(t);
   s.give(4000);
@@ -844,6 +871,37 @@ test('다른 설정에서 전액 취소한 할인은 돌아왔을 때 한 번만
   assert.deepEqual(s.undos, [[A, 100 * C.won, 'period-1']]);
 });
 
+test('다른 설정에서 닫은 일을 90일 뒤 정리하면 남은 할인 되돌리기도 거둬, 가린 계정 표시로 할인을 되돌리지 않는다', async t => {
+  const s = setup(t);
+  s.perk();
+  s.give(3000);
+  const h = await s.held();
+  s.boot('LIVE');
+  const end = s.staff(h, 'cancel', { back: h.hold.n });
+  assert.deepEqual(s.raw(end).end.undo, { won: 100 * C.won, mark: 'period-1' });
+  s.at += O.keepDays * day;
+  assert.deepEqual(s.orders.sweep(), { done: 1, failed: 0 });
+  assert.deepEqual([s.raw(end).purged, s.raw(end).end.undo], [s.at, null]);
+  s.boot();
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.deepEqual(s.undos, []);
+  assert.deepEqual(s.store.all('solioPlans').map(row => row.user), [A]);
+  // 정리하기 전에 되돌린 할인은 되돌린 때를 그대로 남긴다
+  s.give(1000, 2);
+  s.perk(A, 0, s.at + 28 * day, 'period-2');
+  const second = await s.held();
+  s.boot('LIVE');
+  s.staff(second, 'cancel', { back: second.hold.n });
+  s.boot();
+  assert.equal(s.orders.sweep().done, 1);
+  const done = s.raw(second).end.undo.done;
+  assert.equal(done, s.at);
+  s.at += O.keepDays * day;
+  s.orders.sweep();
+  assert.deepEqual([s.raw(second).purged, s.raw(second).end.undo.done], [s.at, done]);
+  assert.deepEqual(s.undos, [[A, 100 * C.won, 'period-2']]);
+});
+
 test('계정 지우기는 모든 설정에서 요청서와 동작을 비우고 넘기기 전의 일만 닫는다', async t => {
   const s = setup(t), input = ask(), a = (await s.owner(input)).order, q = await s.quoted('s15');
   const other = await s.ask('photo', D);
@@ -853,7 +911,7 @@ test('계정 지우기는 모든 설정에서 요청서와 동작을 비우고 �
     assert.deepEqual([s.raw(r).acts, s.raw(r).brief, s.raw(r).account, s.get(r).end.how], [[], null, { gone: start }, 'account']);
     assert.ok(s.get(r).flags.includes('gone'));
   }
-  assert.equal((await s.owner(input)).order.brief, null);
+  await s.owner(input, A, 'NOT_FOUND');
   assert.deepEqual(s.get(other).brief, brief);
   s.give(3000, 1, start + 100 * day, E);
   s.perk(E);
@@ -881,6 +939,36 @@ test('계정 지우기는 모든 설정에서 요청서와 동작을 비우고 �
   assert.equal(s.get(m).brief, null);
 });
 
+test('계정 지우기는 잡기가 어긋난 줄이 섞여 있어도 나머지를 모두 닫고, 어긋난 줄은 요청서만 지워 사람이 닫게 남긴다', async t => {
+  // 어긋난 줄이 먼저 오든 나중에 오든 같다. 바깥 거래 안에서 불러도 같다
+  for (const [i, [at, ruin]] of [[0, 'gone'], [1, 'gone'], [0, 'short'], [1, 'short']].entries()) {
+    const s = setup(t);
+    s.give(5000);
+    s.perk();
+    const both = [await s.held('photo'), await s.held('s15')], broken = both[at], good = both[1 - at];
+    assert.equal(s.store.all('solioOrders')[at].id, broken.id);
+    if (ruin === 'gone') s.destroyHold(broken);
+    else {
+      const w = s.wallet();
+      w.holds.find(x => x.id === 'o:' + broken.id).parts[0].n--;
+      s.store.put('solioCredits', A, w);
+    }
+    const close = () => s.orders.closeAccount(A);
+    assert.deepEqual(i % 2 ? s.store.transaction(close) : close(), { ok: true, n: 2 });
+    assert.deepEqual([s.get(good).end.how, s.get(good).end.back], ['account', good.hold.n]);
+    const left = s.get(broken), raw = s.raw(broken);
+    assert.deepEqual([left.state, raw.brief, raw.acts, raw.account], ['held', null, [], { gone: start }]);
+    assert.ok(left.flags.includes('broken') && left.flags.includes('gone'));
+    assert.deepEqual(s.logs, [{ stage: 'account', id: broken.id.slice(0, 8), reason: 'LOTS' }]);
+    assert.deepEqual(close(), { ok: true, n: 0 });
+    await s.owner(act(broken, 'withdraw'), A, 'NOT_FOUND');
+    assert.equal(s.staff(left, 'force', { memo: '지갑과 대조함' }).end.how, 'force');
+    assert.equal(s.billing.discountLeft(A), B.discount.won, '두 일에 쓴 할인이 모두 돌아온다');
+    // 수가 맞지 않는 잡기는 주문을 닫아도 지갑에 남아, 사람이 장부를 맞출 때 근거가 된다
+    assert.equal(s.credits.holdsOf(A, 'order').length, ruin === 'gone' ? 0 : 1);
+  }
+});
+
 test('계정 닫기는 이미 넘긴 일의 자동 확인까지 기다리고 남은 충전만 얼린다', async t => {
   const s = setup(t);
   const send = async (target, input) => {
@@ -900,6 +988,7 @@ test('계정 닫기는 이미 넘긴 일의 자동 확인까지 기다리고 남
   assert.equal(s.get(h).end.back, 1000);
   assert.equal(s.get(m).state, 'made');
   assert.equal(s.get(m).brief, null);
+  assert.deepEqual(s.orders.status(A).orders, [], '계정을 지운 뒤에는 넘긴 결과물의 주소도 알려 주지 않는다');
   await s.billing.tick();
   assert.ok(plan().closing);
   assert.equal(s.get(m).lots[0].frozen, false);

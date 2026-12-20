@@ -1,6 +1,6 @@
 // 「내 가게」 맡기기를 단추에서 회사 서버까지 한 줄로 잇는다: 화면 모델(handInput) → 앱 본체(solio-hand.cjs) → 서버(solio-orders.mjs).
 // 서버가 주는 상태의 칸과 앱이 받는 칸, 앱이 보내는 입력과 서버가 받는 입력, 서버가 받는 결과물 주소와 앱이 여는 주소가 어긋나면 여기서 걸린다.
-// SYNK의 관리 동작은 관리 길(admin)로 보낸다. 할인은 이 시험에서 쓰지 않는다.
+// SYNK의 관리 동작은 관리 길(admin)로 보낸다. 울트라 할인은 남은 원(s.off)만 세는 가짜 요금제로 준다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -32,11 +32,13 @@ async function setup(t) {
   const { createSolioHand, safeLink } = createRequire(import.meta.url)('../../../../../desktop/src/solio-hand.cjs');
   const model = await import('../../../../../desktop/renderer/solio-hand-model.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'solio-orders-contract-')), store = new Store(dir);
-  const s = { time: atHour('2027-01-31', 12), opened: [], answer: null, model, safeLink, state: null, key: '' };
+  const s = { time: atHour('2027-01-31', 12), off: 0, opened: [], answer: null, model, safeLink, state: null, key: '' };
   const now = () => s.time;
   const credits = s.credits = createSolioCredits({ store, now, mode: 'TEST' });
   const orders = s.orders = createSolioOrders({ store, credits, now,
-    billing: { sellable: () => true, discountLeft: () => 0, useDiscount: () => null, undoDiscount: () => {} },
+    billing: { sellable: () => true, discountLeft: () => s.off,
+      useDiscount: (user, won) => { assert.ok(won > 0 && won <= s.off); s.off -= won; return 'period-1'; },
+      undoDiscount: (user, won, mark) => { assert.deepEqual([user, mark], [USER, 'period-1']); s.off += won; } },
     identity: async req => req.user, body: async req => req.data, clientAddress: req => req.user,
     send: (res, status, data) => Object.assign(res, { status, data }) });
   const hand = s.hand = createSolioHand({
@@ -73,6 +75,8 @@ async function setup(t) {
     const section = model.handSection(s.state, s.brief, { open: true, read: 'ok' }, s.time);
     return (section?.card?.rows || []).flatMap(r => r.acts || []).map(a => a.arg).filter(arg => !arg.startsWith('hand:field:'));
   };
+  // 펼친 카드에 적힌 글을 모두 이은 것
+  s.words = () => JSON.stringify(model.handSection(s.state, s.brief, { open: true, read: 'ok' }, s.time)).replaceAll('\\n', ' ');
   // 화면에 선 단추만 누른다. 문제 알리기의 까닭(why)은 묻는 자리에서 붙는다
   s.press = async (arg, extra = {}) => {
     assert.ok(s.buttons().includes(arg), arg + ' 단추가 없다: ' + s.buttons().join(' '));
@@ -215,6 +219,49 @@ test('거두기와 거절, 묻는 사이 바뀐 견적, 받을 날 뒤 거두기
   await s.look();
   await s.press('hand:reclaim:' + c);
   assert.deepEqual([s.order(c).state, s.order(c).end.how, s.order(c).end.back, s.state.bought], ['stopped', 'late', 3100, 5000]);
+});
+
+test('울트라 할인을 뺀 값을 화면이 그대로 보여 주고, 그 값으로 맡기고, 돌려받으면 할인도 돌아온다', { skip }, async t => {
+  const s = await setup(t);
+  s.off = 30000;
+  // 견적은 1,200크레딧이지만 할인 뒤 값(1,080)만 있으면 맡길 수 있다. 한 크레딧이라도 모자라면 충전 단추가 선다
+  s.give(1079);
+  await s.look();
+  const a = await s.ask('photo');
+  assert.equal(s.staff(a, 'quote', photoQuote).ok, true);
+  await s.look();
+  assert.deepEqual([s.order(a).quote.n, s.order(a).offer.n, s.order(a).offer.d], [1200, 1080, 120]);
+  assert.ok(s.buttons().includes('hand:charge') && !s.buttons().includes('hand:take:' + a));
+  assert.match(s.words(), /울트라 할인 120크레딧을 빼고 충전한 크레딧 1,080개가 필요합니다/);
+  assert.deepEqual(s.credits.give(USER, { id: PAY + '0', kind: 'bought', n: 1, until: s.time + 365 * DAY, pay: PAY + '0' }), { ok: true, again: false });
+  await s.look();
+  assert.match(s.words(), /울트라 할인 120크레딧을 빼고, 충전한 크레딧 1,080개 가운데 1,080개를 맡아 둡니다/);
+  assert.match(s.model.handAskText('hand:take:' + a, s.state, s.time), /견적 1,200크레딧에서 울트라 할인 120크레딧을 빼고, 충전한 크레딧 1,080개를 맡아 둡니다/);
+  await s.press('hand:take:' + a);
+  assert.deepEqual([s.order(a).state, s.order(a).hold.n, s.order(a).hold.d, s.state.bought, s.off], ['held', 1080, 120, 0, 18000]);
+  assert.equal(s.staff(a, 'made', { link: 'https://drive.google.com/x', say: '' }).ok, true);
+  await s.look();
+  await s.press('hand:done:' + a);
+  assert.deepEqual([s.order(a).end.used, s.order(a).end.back, s.off], [1080, 0, 18000]);
+
+  // 남은 할인이 열에 하나보다 적으면 남은 만큼만 뺀다. 묻는 사이 할인이 줄었으면 바뀐 값으로 다시 묻는다
+  assert.deepEqual(s.credits.give(USER, { id: PAY + '1', kind: 'bought', n: 5000, until: s.time + 365 * DAY, pay: PAY + '1' }), { ok: true, again: false });
+  const b = await s.ask('s15');
+  assert.equal(s.staff(b, 'quote', { ...O.kinds.s15, n: 3100, say: '' }).ok, true);
+  await s.look();
+  assert.deepEqual([s.order(b).offer.n, s.order(b).offer.d], [2920, 180]);
+  const old = s.model.handInput('hand:take:' + b, s.state, s.brief, s.time);
+  s.off = 5000;
+  const stale = await s.hand.act({ key: s.key, ...old });
+  assert.deepEqual([stale.ok, stale.code, stale.hand.bought, s.off], [false, 'CHANGED', 5000, 5000]);
+  s.state = stale.hand;
+  assert.deepEqual([s.order(b).offer.n, s.order(b).offer.d], [3050, 50]);
+  await s.press('hand:take:' + b);
+  assert.deepEqual([s.order(b).hold.n, s.order(b).hold.d, s.state.bought, s.off], [3050, 50, 1950, 0]);
+  s.time = atHour(s.order(b).hold.reclaim, 0);
+  await s.look();
+  await s.press('hand:reclaim:' + b);
+  assert.deepEqual([s.order(b).end.how, s.order(b).end.back, s.state.bought, s.off], ['late', 3050, 5000, 5000]);
 });
 
 test('서버가 받은 결과물 주소는 앱이 열고, 서버가 받은 글은 앱이 버리지 않는다', { skip }, async t => {
