@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameArray} from './same.mjs';
 import * as THREE from '../vendor/three.module.js';
 import {buildSceneryDetails} from '../scenery.js';
 
@@ -155,9 +156,9 @@ test('themes reuse geometry and dedicated caller-owned foliage while fixed chunk
   const matrices = parts.filter(p => p.isInstancedMesh).map(p => p.instanceMatrix.array.slice());
   const crown = model.group.getObjectByName('scenery-cherry-crowns');
   model.setTheme('bloom'); assert.equal(crown.material.color.getHexString(), 'fff6ed');
-  assert.equal(crown.material.map, blossomCanopy);
+  assert.ok(crown.material.map === blossomCanopy);
   model.setTheme('sunset'); assert.equal(crown.material.color.getHexString(), 'd4c58c');
-  assert.equal(crown.material.map, pineCanopy);
+  assert.ok(crown.material.map === pineCanopy);
   model.setTheme('unknown'); assert.equal(model.stats.theme, 'coast');
   assert.equal(texture.wrapS, wrapS); assert.equal(texture.colorSpace, space);
   for (const foliage of [pineCanopy, blossomCanopy]) {
@@ -174,7 +175,9 @@ test('themes reuse geometry and dedicated caller-owned foliage while fixed chunk
   assert(model.stats.visibleDrawCalls < middleCalls);
   assert.equal(model.stats.detailDistance, 260);
   assert.equal(model.group.userData.motion, false);
-  assert.deepEqual(parts.filter(p => p.isInstancedMesh).map(p => p.instanceMatrix.array), matrices);
+  const instanced = parts.filter(p => p.isInstancedMesh);
+  assert.equal(instanced.length, matrices.length);
+  instanced.forEach((p, i) => sameArray(p.instanceMatrix.array, matrices[i], `instance matrix ${i}`));
 });
 
 test('mobile quality reduces drawn tree triangles, foliage overlap and shadow calls without replacing high-detail data', () => {
@@ -202,12 +205,12 @@ test('mobile quality reduces drawn tree triangles, foliage overlap and shadow ca
   model.update({time: 10, playerS: 1125, detailDistance: 460, quality: 'high'});
   assert.deepEqual(model.stats, high, 'returning to high must restore the original complete tree/forest draw budget');
   for (let i = 0; i < parts.length; i++) {
-    assert.equal(parts[i].geometry, original[i].geometry);
-    assert.equal(parts[i].geometry.attributes.position.array, original[i].position);
-    assert.equal(parts[i].geometry.attributes.normal.array, original[i].normal);
-    assert.equal(parts[i].geometry.attributes.uv.array, original[i].uv);
-    assert.equal(parts[i].material, original[i].material);
-    assert.equal(parts[i].geometry.index, null, 'the original high draw uses every curved patch/branch');
+    assert.ok(parts[i].geometry === original[i].geometry);
+    assert.ok(parts[i].geometry.attributes.position.array === original[i].position);
+    assert.ok(parts[i].geometry.attributes.normal.array === original[i].normal);
+    assert.ok(parts[i].geometry.attributes.uv.array === original[i].uv);
+    assert.ok(parts[i].material === original[i].material);
+    assert.ok(parts[i].geometry.index === null, 'the original high draw uses every curved patch/branch');
   }
 });
 
@@ -226,7 +229,7 @@ test('quality changes apply immediately while index buffers are cached and balan
   assert.equal(model.stats.quality, 'high'); assert(crowns.every(part => part.castShadow));
   model.update({time: 5.03, playerS: 1125, detailDistance: 340, quality: 'low', motion: false});
   assert.equal(model.group.userData.motion, false);
-  crowns.forEach((part, i) => assert.equal(part.geometry.index, firstLowIndices[i], 'reuse cached element buffers'));
+  crowns.forEach((part, i) => assert.ok(part.geometry.index === firstLowIndices[i], 'reuse cached element buffers'));
   model.update({time: 5.04, playerS: 1125, detailDistance: 340, quality: 'unknown'});
   assert.equal(model.stats.quality, 'high');
 });
@@ -237,7 +240,7 @@ test('construction is deterministic for the same terrain and seeded placement so
   assert.deepEqual(first.stats, second.stats);
   const firstParts = meshes(first.group), secondParts = meshes(second.group);
   for (let i = 0; i < firstParts.length; i++) {
-    assert.deepEqual(firstParts[i].geometry.attributes.position.array, secondParts[i].geometry.attributes.position.array);
-    if (firstParts[i].isInstancedMesh) assert.deepEqual(firstParts[i].instanceMatrix.array, secondParts[i].instanceMatrix.array);
+    sameArray(firstParts[i].geometry.attributes.position.array, secondParts[i].geometry.attributes.position.array);
+    if (firstParts[i].isInstancedMesh) sameArray(firstParts[i].instanceMatrix.array, secondParts[i].instanceMatrix.array);
   }
 });

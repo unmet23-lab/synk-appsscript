@@ -41,7 +41,7 @@ test('full-depth table supports the folded film without hiding cups, notes or fa
     assert.ok(point.y >= space.placement.tableY + .008, 'film foreground must not intersect the wooden top');
   }
   for (const name of ['floor', 'ceiling', 'back-wall', 'left-wall', 'right-wall', 'applicant-chair', 'back-wall-photo']) assert.ok(space.group.getObjectByName(name), name);
-  for (const name of ['oak-door', 'left-window-blinds', 'window-mullion']) assert.equal(space.group.getObjectByName(name), undefined, 'no duplicate photographed architectural features');
+  for (const name of ['oak-door', 'left-window-blinds', 'window-mullion']) assert.ok(space.group.getObjectByName(name) === undefined, 'no duplicate photographed architectural features');
   space.dispose();
 });
 
@@ -50,7 +50,7 @@ test('room uses same-project photographs without claiming a panorama or cabinet 
   assert.equal(urls.length, 10);
   assert.ok(urls.every((url) => url.endsWith('-4k.jpg')), 'every loaded room photograph must use its 4K asset');
   const poster = space.group.getObjectByName('pre-start-reference').material;
-  assert.equal(poster.map, textures[urls.findIndex((url) => url.endsWith('/room-poster-4k.jpg'))], 'the idle frame is separate from the architecture reference');
+  assert.ok(poster.map === textures[urls.findIndex((url) => url.endsWith('/room-poster-4k.jpg'))], 'the idle frame is separate from the architecture reference');
   assert.equal(urls.every((url) => url.includes('/assets/interview/')), true);
   assert.equal(urls.some((url) => /panorama|generated_images/i.test(url)), false);
   assert.equal(space.source.rearWall, 'generated-rectilinear-photo-on-wall');
@@ -59,12 +59,12 @@ test('room uses same-project photographs without claiming a panorama or cabinet 
   assert.equal(space.source.wideExtension, true);
   assert.deepEqual(space.source.sideWalls, { left: 'physical-wall-uv', right: 'physical-wall-uv' });
   assert.equal(space.source.ceiling, 'dedicated-photo-on-physical-plane');
-  assert.equal(space.group.getObjectByName('back-cabinet'), undefined);
+  assert.ok(space.group.getObjectByName('back-cabinet') === undefined);
   const photo = space.group.getObjectByName('back-wall-photo');
   assert.equal(photo.material.map.repeat.x, 1, 'the rear elevation has no mirrored duplicate window');
   assert.equal(photo.userData.projection, 'orthographic-wall-elevation');
   assert.equal(photo.userData.cabinetDepth, false);
-  assert.equal(photo.material.map, textures[urls.findIndex((url) => url.endsWith('/back-wall-detail-4k.jpg'))]);
+  assert.ok(photo.material.map === textures[urls.findIndex((url) => url.endsWith('/back-wall-detail-4k.jpg'))]);
   assert.deepEqual(space.missingAssets, []);
   let triangles = 0;
   space.group.traverse((mesh) => { if (mesh.geometry) triangles += (mesh.geometry.index?.count || mesh.geometry.attributes.position.count) / 3 * (mesh.isInstancedMesh ? mesh.count : 1); });
@@ -76,7 +76,7 @@ test('poster and video share the same registered background, and room textures w
   const { space, textures } = await makeSpace();
   const uploaded = [];
   await space.warmTextures({ initTexture(texture) { uploaded.push(texture); } });
-  assert.deepEqual(uploaded, textures);
+  assert.ok(uploaded.length === textures.length && uploaded.every((texture, i) => texture === textures[i]));
   for (const texture of textures) {
     assert.equal(texture.colorSpace, THREE.SRGBColorSpace);
     assert.equal(texture.minFilter, THREE.LinearMipmapLinearFilter);
@@ -87,7 +87,7 @@ test('poster and video share the same registered background, and room textures w
     space.group.getObjectByName(name).material.onBeforeCompile(shader); return shader;
   };
   const poster = compile('pre-start-reference'), live = compile('original-film-layer-0');
-  assert.equal(poster.uniforms.filmReference, live.uniforms.filmReference);
+  assert.ok(poster.uniforms.filmReference === live.uniforms.filmReference);
   assert.equal(poster.fragmentShader, live.fragmentShader, 'starting must preserve the same room/wood edge blending');
   assert.notEqual(poster.uniforms.filmReference.value, space.group.getObjectByName('pre-start-reference').material.map);
   const desk = compile('interview-table'), floor = compile('floor');
@@ -153,7 +153,7 @@ test('opening the room after completion uploads the paused decoded film without 
   assert.equal(space.group.getObjectByName('pre-start-reference').visible, false);
   const uploadVersion = texture.version;
   space.update([{ video, opacity: 1 }], { phase: 'complete' });
-  assert.equal(layer.material.map, texture);
+  assert.ok(layer.material.map === texture);
   assert.equal(texture.version, uploadVersion, 'an unchanged paused frame must not upload every render');
   assert.equal(playCalls, 0); assert.equal(video.currentTime, 2.5);
   space.dispose();
@@ -189,7 +189,7 @@ test('decoded hidden video frames upload before first visibility and keep the sa
   assert.equal(callbacks, 2);
   for (const [index, layer] of layers.entries()) {
     assert.equal(layer.visible, false, 'warming must not expose a hidden first frame');
-    assert.equal(layer.material.map, uploaded[index]);
+    assert.ok(layer.material.map === uploaded[index]);
     assert.equal(layer.material.map.image, frames[index].video);
     assert.equal(layer.material.map.isVideoTexture, true, 'compileAsync must see the real video shader variant');
     assert.ok(layer.material.map.version > 0, 'paused decoded frames must be marked for upload without another callback');
@@ -198,7 +198,7 @@ test('decoded hidden video frames upload before first visibility and keep the sa
   assert.equal(callbacks, 2, 'first display must reuse the already prepared textures');
   assert.equal(layers[0].visible, true);
   assert.equal(layers[1].visible, false);
-  assert.equal(layers[0].material.map, uploaded[0]);
+  assert.ok(layers[0].material.map === uploaded[0]);
   space.dispose();
 });
 
@@ -253,7 +253,7 @@ test('missing extension reports the exact asset and keeps neutral room geometry 
   assert.deepEqual(space.missingAssets, ['room/front-room-extension-4k.jpg']);
   assert.equal(space.source.frontRoom, 'neutral-geometry-fallback');
   assert.equal(space.source.wideExtension, false);
-  assert.equal(space.group.getObjectByName('front-wall').material.map, null);
+  assert.ok(space.group.getObjectByName('front-wall').material.map === null);
   space.update([], { phase: 'error' });
   assert.equal(space.group.getObjectByName('pre-start-reference').visible, false);
   space.dispose();
@@ -295,7 +295,7 @@ test('dedicated ceiling covers the physical plane once with its front and window
   const { space, textures, urls } = await makeSpace();
   const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>' };
   space.group.getObjectByName('ceiling').material.onBeforeCompile(shader);
-  assert.equal(shader.uniforms.roomCeiling.value, textures[urls.findIndex((url) => url.endsWith('/ceiling-detail-4k.jpg'))]);
+  assert.ok(shader.uniforms.roomCeiling.value === textures[urls.findIndex((url) => url.endsWith('/ceiling-detail-4k.jpg'))]);
   assert.notEqual(shader.uniforms.roomCeiling.value, shader.uniforms.roomWide.value, 'ceiling detail must come from the full plane asset rather than the small wide-photo crop');
   assert.equal(shader.uniforms.roomCeilingReady.value, 1);
   assert.match(shader.fragmentShader, /texture2D\(roomCeiling, vec2\(planeUv.x, 1.0 - planeUv.y\)\)/);

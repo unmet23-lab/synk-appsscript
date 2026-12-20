@@ -25,7 +25,7 @@ test('every detail level is a complete upward-facing world-space terrain strip',
     assert(chunk.end - chunk.start <= 125 && chunk.end > chunk.start);
     for (const level of levels) {
       const mesh = chunk.meshes[level], geometry = mesh.geometry, position = geometry.attributes.position;
-      assert.equal(mesh.material, material);
+      assert.ok(mesh.material === material);
       assert.equal(mesh.castShadow, false);
       assert.equal(mesh.receiveShadow, true);
       assert.equal(mesh.frustumCulled, true);

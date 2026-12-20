@@ -61,12 +61,12 @@ test('transferred geometry bypasses all sampling and preserves exact attributes,
   assert.equal(actual.length, 66);
   for (let i = 0; i < actual.length; i++) {
     sameGeometry(actual[i].geometry, expected[i].geometry);
-    assert.equal(actual[i].material, material);
+    assert.ok(actual[i].material === material);
     assert.equal(actual[i].castShadow, false);
     assert.equal(actual[i].receiveShadow, true);
     assert.equal(actual[i].frustumCulled, true);
     for (const name of Object.keys(prepared.geometries[i].attributes)) {
-      assert.equal(actual[i].geometry.attributes[name].array, prepared.geometries[i].attributes[name].array, 'received buffers must not be copied');
+      assert.ok(actual[i].geometry.attributes[name].array === prepared.geometries[i].attributes[name].array, 'received buffers must not be copied');
     }
   }
   assert.deepEqual(result.stats, generated.stats);

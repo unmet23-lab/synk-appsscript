@@ -527,6 +527,8 @@ function createFakeDomEnvironment({
       },
       _listeners: elemListeners,
     };
+    // 마디를 견주다 깨질 때 화면 전체가 글로 풀려 node 하나가 수십 GB를 잡지 않게, 마디끼리 잇는 칸은 열거되지 않게 둔다(docs/현장노트/시험_화면확인.md)
+    for (const name of Object.keys(el)) if (name !== 'tagName') Object.defineProperty(el, name, { enumerable: false });
     return el;
   }
 

@@ -86,7 +86,7 @@ test('수신이 끊겨도 장부를 그리고, 잘못된 회차 뒤의 정상 �
   assert.equal(prior.artifactSource, 'previous-pc-map');
   assert.equal(prior.artifact.status, 'current');
   assert.equal(prior.exitCode, 1);
-  assert.deepEqual(fs.readFileSync(map), saved);
+  assert.ok(fs.readFileSync(map).equals(saved), '앞 지도가 한 바이트도 바뀌지 않는다');
   fs.unlinkSync(map);
   const missing = await 지도동기화(folder, config, { 수신: () => feed, 웹갱신 });
   assert.equal(missing.artifact.status, 'skipped');

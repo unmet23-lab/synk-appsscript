@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameArray} from './same.mjs';
 import * as THREE from '../vendor/three.module.js';
 import {createLandscapeHeight, buildDistantCoast} from '../landscape.js';
 
@@ -162,7 +163,7 @@ test('tidal light is one low-contrast merged wash with transparent edges and no 
   assert.equal(wash.material.depthWrite, false);
   assert.equal(wash.castShadow, false);
   assert.equal(wash.receiveShadow, false);
-  assert.equal(wash.material.map, null);
+  assert.ok(wash.material.map === null);
   const positions = wash.geometry.attributes.position, colors = wash.geometry.attributes.color;
   assert.equal(colors.itemSize, 4);
   assert(wash.geometry.index.count / 3 <= 400, 'shore contact must cost only a few hundred triangles');
@@ -177,17 +178,17 @@ test('tidal light is one low-contrast merged wash with transparent edges and no 
 
 test('landforms keep the supplied surface material contract and construction is deterministic', () => {
   const material = new THREE.MeshStandardMaterial({vertexColors: true}), first = coast({material}), second = coast({material});
-  assert.equal(first.children[0].material, material);
+  assert.ok(first.children[0].material === material);
   assert.deepEqual(first.userData.features, second.userData.features);
   assert.deepEqual(first.userData.stats, second.userData.stats);
   assert.deepEqual(first.userData.islandTrees, second.userData.islandTrees);
   for (const name of ['position', 'normal', 'color', 'uv', 'surface']) {
-    assert.deepEqual(first.children[0].geometry.attributes[name].array, second.children[0].geometry.attributes[name].array);
+    sameArray(first.children[0].geometry.attributes[name].array, second.children[0].geometry.attributes[name].array);
   }
-  assert.deepEqual(first.children[0].geometry.index.array, second.children[0].geometry.index.array);
+  sameArray(first.children[0].geometry.index.array, second.children[0].geometry.index.array);
   for (const name of ['coastal-island-pine-trunks', 'coastal-island-pine-crowns']) {
     const a = first.getObjectByName(name), b = second.getObjectByName(name);
-    assert.deepEqual(a.instanceMatrix.array, b.instanceMatrix.array);
+    sameArray(a.instanceMatrix.array, b.instanceMatrix.array);
   }
   // Opposite sides differ in both height and coastline; no mirrored mound.
   const geometry = first.children[0].geometry, positions = geometry.attributes.position, surfaces = geometry.attributes.surface;

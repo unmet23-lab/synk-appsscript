@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameArray} from './same.mjs';
 import * as THREE from '../vendor/three.module.js';
 import {buildAlternativeCar,customizeCar,createGarageStage,refineOriginalCar,setVehicleQuality} from '../vehicles.js';
 import {loadVehicleModel} from '../qa/load-vehicle-model.mjs';
@@ -61,9 +62,9 @@ test('paint, rims, jets and a shared badge customize one car without tinting ano
 test('studio preview replaces vehicles without disposing caller-owned geometry',()=>{
   const scene=new THREE.Scene(),studio=createGarageStage(scene),first=buildAlternativeCar('roadster'),second=buildAlternativeCar('rally');
   let disposed=false;second.userData.body[0].geometry.addEventListener('dispose',()=>{disposed=true;});
-  assert(!studio.group.visible);studio.place(first);assert(first.parent);studio.place(second);assert.equal(first.parent,null);
-  assert.equal(studio.clear(),second);assert.equal(second.parent,null);studio.place(second);studio.dispose();
-  assert.equal(studio.group.parent,null);assert.equal(second.parent,null);assert.equal(disposed,false);
+  assert(!studio.group.visible);studio.place(first);assert(first.parent);studio.place(second);assert.ok(first.parent===null);
+  assert.ok(studio.clear()===second);assert.ok(second.parent===null);studio.place(second);studio.dispose();
+  assert.ok(studio.group.parent===null);assert.ok(second.parent===null);assert.equal(disposed,false);
 });
 
 test('detailed wheels keep stationary calipers, independent rim colour and a bounded mobile mesh budget',()=>{
@@ -160,7 +161,7 @@ test('original GT refinement preserves world bounds and rolling groups while bat
   before.forEach((v,i)=>assert(Math.abs(v-after[i])<.000001,'baking must preserve each transformed exterior bound'));
   assert.deepEqual(wheels.map(w=>w.position.toArray()),axes);
   assert(wheels.every(w=>w.parent===model&&w.children.length===1));
-  assert(main.children.length<mainCount);assert.equal(main.getObjectByName('body'),body);
+  assert(main.children.length<mainCount);assert.ok(main.getObjectByName('body')===body);
   assert(body.material.roughnessMap.isDataTexture);
   customizeCar(car,{paint:'#4d9489',wheelColor:'#d0aa67'});
   assert.equal(body.material.color.getHexString(),'4d9489');
@@ -195,7 +196,7 @@ test('shipped GT low detail reduces geometry while preserving exterior bounds, a
   car.traverse(part=>{if(part.isMesh)reduced.set(part,part.geometry);});
   assert.equal(low.triangles,327929);assert(low.triangles<high.triangles*.92);
   assert.equal(low.shadowTriangles,high.shadowTriangles);assert.equal(low.drawCalls,high.drawCalls);
-  assert.equal(body.geometry,bodyGeometry,'the full exterior body is never simplified');
+  assert.ok(body.geometry===bodyGeometry,'the full exterior body is never simplified');
   assert.deepEqual(drivingBounds(car),bounds,'the collision/exterior envelope must stay exact');
   assert.deepEqual(car.userData.wheels.map(w=>w.position.toArray()),axes);
   for(const [part,geometry] of reduced){
@@ -203,16 +204,16 @@ test('shipped GT low detail reduces geometry while preserving exterior bounds, a
     assert(geometry.index.array.every(i=>i<position.count),'all triangle vertices must exist');
     assert(position.array.every(Number.isFinite));assert(normal.array.every(Number.isFinite));
     if(geometry.userData.mobileReduction)assert(geometry.userData.mobileReduction.maxDeviation<=Math.sqrt(3)*.006+1e-7,'6mm grid displacement must remain below its 10.4mm diagonal');
-    if(part.castShadow)assert.equal(geometry,originals.get(part),'the complete exterior shadow silhouette stays exact');
+    if(part.castShadow)assert.ok(geometry===originals.get(part),'the complete exterior shadow silhouette stays exact');
   }
   // Restoring quality or opening the garage swaps back to the same buffers,
   // and a second low transition uses the already-created geometry.
   for(const [quality,options] of [['balanced',{}],['high',{}],['low',{preview:true}]]){
     setVehicleQuality(car,quality,options);assert.equal(car.userData.modelStats.geometryLevel,'high');
-    for(const [part,geometry] of originals)assert.equal(part.geometry,geometry);
-    setVehicleQuality(car,'low');for(const [part,geometry] of reduced)assert.equal(part.geometry,geometry);
+    for(const [part,geometry] of originals)assert.ok(part.geometry===geometry);
+    setVehicleQuality(car,'low');for(const [part,geometry] of reduced)assert.ok(part.geometry===geometry);
   }
-  for(const [geometry,buffers] of sourceBuffers){assert.deepEqual(geometry.attributes.position.array,buffers.positions);assert.deepEqual(geometry.index.array,buffers.indices);}
+  for(const [geometry,buffers] of sourceBuffers){sameArray(geometry.attributes.position.array,buffers.positions);sameArray(geometry.index.array,buffers.indices);}
 });
 
 test('low geometry is lazy, shared across original clones and never disposes another car or preview buffers',()=>{
@@ -223,15 +224,15 @@ test('low geometry is lazy, shared across original clones and never disposes ano
   };
   const first=make(),second=make();let disposals=0;
   geometry.addEventListener('dispose',()=>disposals++);
-  assert.equal(first.part.userData.vehicleGeometryLevels.low,null);
-  setVehicleQuality(first.car,'balanced');assert.equal(first.part.userData.vehicleGeometryLevels.low,null);
+  assert.ok(first.part.userData.vehicleGeometryLevels.low===null);
+  setVehicleQuality(first.car,'balanced');assert.ok(first.part.userData.vehicleGeometryLevels.low===null);
   setVehicleQuality(first.car,'low');const low=first.part.geometry;low.addEventListener('dispose',()=>disposals++);
   assert.notEqual(low,geometry);assert(low.index.count<geometry.index.count);
-  assert.equal(second.part.geometry,geometry);
-  setVehicleQuality(second.car,'low');assert.equal(second.part.geometry,low,'the same source only needs one reduction');
+  assert.ok(second.part.geometry===geometry);
+  setVehicleQuality(second.car,'low');assert.ok(second.part.geometry===low,'the same source only needs one reduction');
   const scene=new THREE.Scene(),studio=createGarageStage(scene);studio.place(first.car);
-  setVehicleQuality(first.car,'low',{preview:true});assert.equal(first.part.geometry,geometry);assert.equal(second.part.geometry,low);
+  setVehicleQuality(first.car,'low',{preview:true});assert.ok(first.part.geometry===geometry);assert.ok(second.part.geometry===low);
   studio.dispose();assert.equal(disposals,0);
-  for(let i=0;i<6;i++){setVehicleQuality(first.car,'low');assert.equal(first.part.geometry,low);setVehicleQuality(first.car,'high');assert.equal(first.part.geometry,geometry);}
+  for(let i=0;i<6;i++){setVehicleQuality(first.car,'low');assert.ok(first.part.geometry===low);setVehicleQuality(first.car,'high');assert.ok(first.part.geometry===geometry);}
   assert.equal(disposals,0);
 });

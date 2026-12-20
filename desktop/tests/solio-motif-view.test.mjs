@@ -199,7 +199,8 @@ function phase2Snapshot(overrides = {}) {
 function fakeDom() {
   const kebab = k => k.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
   class Node_ {
-    constructor(doc) { this.ownerDocument = doc; this.parentNode = null; this.childNodes = []; }
+    // 마디를 견주다 깨질 때 화면 전체가 글로 풀려 node 하나가 수십 GB를 잡지 않게, 마디끼리 잇는 칸은 열거되지 않게 둔다(docs/현장노트/시험_화면확인.md)
+    constructor(doc) { for (const [name, value] of Object.entries({ ownerDocument: doc, parentNode: null, childNodes: [] })) Object.defineProperty(this, name, { value, writable: true, enumerable: false, configurable: true }); }
     get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === this.ownerDocument.body || n === this.ownerDocument; }
     get textContent() { return this.childNodes.map(c => c.textContent).join(''); }
     set textContent(v) { this.replaceChildren(); if (v !== '' && v != null) this.append(String(v)); }

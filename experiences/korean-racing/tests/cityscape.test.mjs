@@ -134,7 +134,7 @@ test('every course position observes a smaller mobile budget and quality is reve
   assert(maxima.high.triangles<24700);assert(maxima.high.calls<=61);
   assert(maxima.balanced.triangles<18700);assert(maxima.balanced.calls<=44);
   assert(maxima.low.triangles<12200);assert(maxima.low.calls<=33);
-  let index=0;c.group.traverse(mesh=>{if(mesh.isMesh)assert.equal(mesh.geometry,identities[index++]);});
+  let index=0;c.group.traverse(mesh=>{if(mesh.isMesh)assert.ok(mesh.geometry===identities[index++]);});
   c.dispose();
 });
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameArray} from './same.mjs';
 import fs from 'node:fs';
 import * as THREE from '../vendor/three.module.js';
 import {createCoastalRocks} from '../coastal-rocks.js';
@@ -51,7 +52,7 @@ test('shore finish preserves the original scan, UVs, triangle budget and central
  const c=createCoastalRocks(THREE,{source,pathX,groundHeight}),mesh=c.group.children[1],levels=[];
  for(const [quality,name] of [['high','coastal-rock-near'],['low','coastal-rock-far']]){
   c.update({playerS:mesh.userData.s,quality});const current=mesh.geometry,original=source.getObjectByName(name).geometry;
-  levels.push(current);assert.deepEqual(current.attributes.uv.array,original.attributes.uv.array);assert.deepEqual(current.index.array,original.index.array);
+  levels.push(current);sameArray(current.attributes.uv.array,original.attributes.uv.array);sameArray(current.index.array,original.index.array);
   assert.equal(current.attributes.position.count,original.attributes.position.count);
   let preserved=0,lowered=0;const p=current.attributes.position,n=current.attributes.normal;
   for(let i=0;i<p.count;i++){
@@ -62,6 +63,6 @@ test('shore finish preserves the original scan, UVs, triangle budget and central
   assert(preserved>100);assert(lowered>100);
  }
  assert.notEqual(levels[0],levels[1]);assert.equal(c.stats.nearTriangles,10491);assert.equal(c.stats.farTriangles,2298);
- for(let i=0;i<source.children.length;i++){assert.deepEqual(source.children[i].geometry.attributes.position.array,before[i].p);assert.deepEqual(source.children[i].geometry.attributes.normal.array,before[i].n);}
+ for(let i=0;i<source.children.length;i++){sameArray(source.children[i].geometry.attributes.position.array,before[i].p);sameArray(source.children[i].geometry.attributes.normal.array,before[i].n);}
  c.dispose();
 });

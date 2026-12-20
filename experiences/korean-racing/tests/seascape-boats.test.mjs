@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameArray} from './same.mjs';
 import * as THREE from '../vendor/three.module.js';
 import {createCoastalBoats} from '../seascape-boats.js';
 import {createLandscapeHeight,buildDistantCoast} from '../landscape.js';
@@ -63,7 +64,7 @@ test('boats travel along complete continuous loops, follow their heading and kee
 test('pause, reduced motion and a hidden group freeze boats and wake time without catch-up on resume',()=>{
   const b=build();b.update({time:1,dt:.1,playerS:240});const frozen=poses(b);
   const wake=b.group.getObjectByName('coastal-boat-wakes'),wakeTimes=wake.geometry.attributes.wakeTime.array.slice();
-  b.update({time:60,playerS:240,paused:true});assert.deepEqual(poses(b),frozen);assert.deepEqual(wake.geometry.attributes.wakeTime.array,wakeTimes);
+  b.update({time:60,playerS:240,paused:true});assert.deepEqual(poses(b),frozen);sameArray(wake.geometry.attributes.wakeTime.array,wakeTimes);
   b.update({time:120,playerS:240,motion:false});assert.deepEqual(poses(b),frozen);
   b.group.visible=false;b.update({time:180,playerS:240});assert.deepEqual(poses(b),frozen);assert.equal(b.stats.drawCalls,0);
   b.group.visible=true;b.update({time:180.02,playerS:240});
@@ -82,7 +83,7 @@ test('all quality tiers keep geometry allocations and a bounded one-draw wake ba
     assert(b.stats.wakeDrawCalls<=1);
     if(quality==='low')assert.equal(b.stats.wakeDrawCalls,0);
     snapshots.forEach((p,i)=>{assert.equal(b.group.userData.poseSnapshots[i],p.pose);assert.equal(p.pose.position,p.position);assert.equal(p.pose.rotation,p.rotation);});
-    let i=0;b.group.traverse(m=>{if(m.isMesh){assert.equal(m.geometry,geometry[i++]);assert.equal(m.castShadow,false);}});
+    let i=0;b.group.traverse(m=>{if(m.isMesh){assert.ok(m.geometry===geometry[i++]);assert.equal(m.castShadow,false);}});
   }
   assert(peak>2500);b.update({playerS:5000,motion:false});assert.equal(b.stats.drawCalls,0);b.dispose();
 });

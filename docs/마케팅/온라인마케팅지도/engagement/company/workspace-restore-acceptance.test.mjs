@@ -163,8 +163,8 @@ test('cloud-volume restore uses portable data layout and retains identity links 
   const f=await fixture(t),before=await hashes(f.root),destination=join(f.root,'cloud-volume');
   const report=await f.accept(f.latestCandidate,{destination,layout:'cloud-volume'});
   assert.equal(report.candidateMatchesDeclaredBaseline,true,JSON.stringify(report));assert.equal(report.preparedLayout,'cloud-volume');assert.equal(report.productionTrafficAllowed,false);
-  for(const name of ['company.sqlite','encryption.key'])assert.deepEqual(await readFile(join(destination,name)),await readFile(join(f.latest,'company',name)));
-  assert.deepEqual(await readFile(join(destination,'messenger','messenger.sqlite')),await readFile(join(f.latest,'messenger','messenger.sqlite')));
+  for(const name of ['company.sqlite','encryption.key'])assert.ok((await readFile(join(destination,name))).equals(await readFile(join(f.latest,'company',name))),name);
+  assert.ok((await readFile(join(destination,'messenger','messenger.sqlite'))).equals(await readFile(join(f.latest,'messenger','messenger.sqlite'))),'messenger.sqlite');
   const config=JSON.parse(await readFile(join(destination,'workspace-integration.json'),'utf8'));assert.equal(Object.hasOwn(config,'messengerDataDir'),false);assert.equal(config.identityLinks[0].companyUserId,f.active.id);
   assert.equal(JSON.stringify(config).includes(f.root),false);await access(join(destination,'PREPARATION_INCOMPLETE'));
   const after=await hashes(f.root);for(const [path,digest] of Object.entries(before))assert.equal(after[path],digest);noSecrets(f,report);

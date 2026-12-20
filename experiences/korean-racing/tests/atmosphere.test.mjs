@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sameArray} from './same.mjs';
 import * as THREE from '../vendor/three.module.js';
 import {createAtmosphere} from '../atmosphere.js';
 import {createLandscapeHeight} from '../landscape.js';
@@ -48,11 +49,11 @@ test('all themes share live sky, water and sunlight bindings without rotating ca
   const uniforms=a.ocean.material.uniforms;
   for(const theme of ['sunset','bloom','coast','sunset']){
     a.setTheme(theme);
-    assert.equal(uniforms.sky,a.sky.material.uniforms.map);
+    assert.ok(uniforms.sky===a.sky.material.uniforms.map);
     assert.equal(uniforms.golden,a.sky.material.uniforms.golden);
     assert.equal(uniforms.sun.value,sunDirection);
     assert.equal(a.sky.material.uniforms.sun.value,sunDirection);
-    assert.equal(uniforms.sky.value,theme==='sunset'?sunsetSky:daySky);
+    assert.ok(uniforms.sky.value===(theme==='sunset'?sunsetSky:daySky));
     assert.equal(uniforms.skyRotation.value,a.sky.rotation.y);
     assert(Math.abs(uniforms.skyBasis.value.length()-1)<1e-12);
     assert(Math.abs(uniforms.skyBasis.value.x-Math.cos(a.sky.rotation.y))<1e-12);
@@ -76,11 +77,11 @@ test('low quality removes near microdetail without changing water coverage or al
     a.setQuality(quality);
     assert.equal(material.uniforms.waterDetail.value,detail);
     assert.equal(a.stats.detail,detail);
-    assert.equal(a.ocean.geometry,geometry);assert.equal(a.ocean.material,material);
-    assert.deepEqual(geometry.attributes.position.array,positions);
-    assert.equal(material.uniforms.shoreMap.value,shoreMap);
+    assert.ok(a.ocean.geometry===geometry);assert.ok(a.ocean.material===material);
+    sameArray(geometry.attributes.position.array,positions);
+    assert.ok(material.uniforms.shoreMap.value===shoreMap);
     assert.equal(material.uniforms.skyBasis.value,basis);
-    assert.equal(material.uniforms.sky.value,sky);
+    assert.ok(material.uniforms.sky.value===sky);
     assert.equal(a.stats.theme,'sunset');
     assert.equal(geometry.index.count/3,2);assert.equal(a.stats.waterPasses,1);
     assert.equal(a.stats.reflectionCameras,0);

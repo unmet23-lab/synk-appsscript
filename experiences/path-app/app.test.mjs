@@ -60,6 +60,8 @@ class Element {
     this.checked = Object.hasOwn(attributes, 'checked');
     this.disabled = Object.hasOwn(attributes, 'disabled');
     this.hidden = Object.hasOwn(attributes, 'hidden');
+    // 마디를 견주다 깨질 때 화면 전체가 글로 풀려 node 하나가 수십 GB를 잡지 않게, 마디끼리 잇는 칸은 열거되지 않게 둔다(docs/현장노트/시험_화면확인.md)
+    for (const name of ['parentElement', 'children', 'ownerDocument']) Object.defineProperty(this, name, { value: this[name], writable: true, enumerable: false, configurable: true });
   }
   get id() { return this.attributes.id || ''; }
   get dataset() {

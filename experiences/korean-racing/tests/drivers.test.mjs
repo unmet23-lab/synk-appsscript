@@ -161,14 +161,14 @@ test('Noya flicks only the cream tail tip, gently, and only while driving with m
   assert(largest>.1&&largest<.2,'a small, calm flick');
   updateDriverPose(driver,{time:.27,speed:0});assert.equal(angle(),0,'parked cats keep still');
   updateDriverPose(driver,{time:.27,speed:60,motion:false});assert.equal(angle(),0,'reduced motion keeps the tail still');
-  assert.equal(buildDriver(THREE,'yuzu').userData.pose.tail,undefined);
+  assert.ok(buildDriver(THREE,'yuzu').userData.pose.tail===undefined);
 });
 
 test('car paint never recolours driver identity and height textures remain caller-owned',()=>{
   const texture=new THREE.Texture(),originalWrap=texture.wrapS,originalSpace=texture.colorSpace;
   const car=buildAlternativeCar('roadster'),noya=buildDriver(THREE,'noya',{feltTexture:texture}),yuzu=buildDriver(THREE,'yuzu',{feltTexture:texture});
   car.add(noya);car.add(yuzu);
-  assert.equal(named(noya,'noya-velvet-body').material.bumpMap,texture);
+  assert.ok(named(noya,'noya-velvet-body').material.bumpMap===texture);
   assert(meshes(noya).concat(meshes(yuzu)).every(p=>p.material.map===null),'the pink felt photo must not tint the friends');
   customizeCar(car,{paint:'#ff0000',wheelColor:'#ff0000'});
   assert.equal(named(noya,'noya-velvet-body').material.color.getHexString(),'1c1c38');

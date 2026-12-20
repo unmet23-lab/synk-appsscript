@@ -82,7 +82,7 @@ test('each quality level and theme is reversible with nine constant shared geome
   const distant=poses(life);for(let i=3;i<60;i++)life.update({time:i/10,playerS:-60,quality:'high'});assert.deepEqual(poses(life),distant);
   life.setTheme('bloom');assert.equal(life.group.visible,false);assert.equal(life.stats.visibleActors,0);assert.equal(life.stats.drawCalls,0);
   life.setTheme('sunset');assert(life.group.visible);assert(life.stats.drawCalls>0&&life.stats.drawCalls<=9);assert.equal(life.stats.shadowDrawCalls,0);
-  assert.deepEqual(life.group.children.map(m=>m.geometry),geometry);assert.deepEqual(life.group.children.map(m=>m.instanceMatrix.array.length),capacity);
+  assert(life.group.children.length===geometry.length&&life.group.children.every((m,i)=>m.geometry===geometry[i]));assert.deepEqual(life.group.children.map(m=>m.instanceMatrix.array.length),capacity);
   for(const mesh of life.group.children)assert(mesh.count*16<=mesh.instanceMatrix.array.length);
   life.dispose();
 });
@@ -217,7 +217,7 @@ test('a greeting in progress freezes on pause and reduced motion; low quality li
     assert(Math.abs(p.motion.reactionAge-old.motion.reactionAge)<=1/60+.0001,'resume must not catch up a paused greeting');
     assert(Math.hypot(...p.joints.handRight.map((v,i)=>v-old.joints.handRight[i]))<.05,'resume must not jump the raised hand');
   }
-  assert.deepEqual(life.group.children.map(m=>m.geometry),geometry);
+  assert(life.group.children.length===geometry.length&&life.group.children.every((m,i)=>m.geometry===geometry[i]));
   assert(life.stats.drawCalls<=9);assert.equal(life.stats.shadowDrawCalls,0);
   life.dispose();
 });
