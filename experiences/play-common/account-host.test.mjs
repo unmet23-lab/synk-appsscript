@@ -35,6 +35,49 @@ test('two devices conflicting on the same progress preserve both until explicit 
   assert.equal(b.storage().getItem(key),'{"last":2}');assert.equal(remote.accounts.get('a').state.records[key],'{"last":1}');
   await b.resolve('local');await a.retry();assert.equal(a.storage().getItem(key),'{"last":2}');a.stop();b.stop();
 });
+test('two devices saving the same value leave nothing to choose: the late draft has arrived, and drafts made after it still send',async t=>{
+  const remote=server(),local=storage(),a=make(remote),b=make(remote,'a',local);t.after(()=>{a.stop();b.stop();});await Promise.all([a.ready(),b.ready()]);
+  const saved=()=>remote.accounts.get('a').state.records[key],backups=()=>[...local.map.keys()].filter(k=>k.includes(':recovery:')).length,game=b.storage();assert.equal(game.getItem(key),null);
+  a.storage().setItem(key,'{"last":1}');await a.flush();game.setItem(key,'{"last":1}');await b.flush();
+  assert.equal(b.status().phase,'synced');assert.equal(b.status().pending,0);assert.deepEqual(b.conflicts(),[]);assert.equal(b.choosing(),false);assert.equal(backups(),0);assert.equal(remote.accounts.get('a').revision,1,'the account is not written again');
+  // The open game goes on from that value, and a draft waiting behind an arrived one is sent as usual
+  game.setItem(key,'{"last":2}');await b.flush();assert.equal(saved(),'{"last":2}');
+  await a.retry();const other=a.storage();other.getItem(key);other.setItem(key,'{"last":3}');await a.flush();game.setItem(key,'{"last":3}');game.setItem(key,'{"last":4}');await b.flush();
+  assert.equal(saved(),'{"last":4}');assert.equal(b.status().phase,'synced');
+  // The same removal on both devices is one removal
+  await a.retry();other.getItem(key);other.removeItem(key);await a.flush();game.removeItem(key);await b.flush();assert.equal(saved(),undefined);assert.equal(b.status().phase,'synced');
+});
+test('a refused draft is dropped only after the account value was read and is the same to the letter',async t=>{
+  const remote=server(),local=storage(),base=remote.client('a'),a=make(remote);let down=false,loads=0;
+  const client={...base,load:async()=>{loads++;if(down)throw Object.assign(Error('offline'),{code:'NETWORK'});return base.load();}},b=make(remote,'a',local,{client});t.after(()=>{a.stop();b.stop();});await a.ready();await b.ready();
+  const drafts=()=>[...local.map].filter(([k])=>k.includes(':pending:')).map(([,value])=>JSON.parse(value).body.changes[0].value);
+  // The account value could not be read after the refusal: the draft stays, as with any refused draft
+  a.storage().setItem(key,'{"last":1}');await a.flush();b.storage().setItem(key,'{"last":1}');down=true;await assert.rejects(b.flush(),{code:'REVISION_CONFLICT'});
+  assert.equal(b.status().phase,'conflict');assert.deepEqual(drafts(),['{"last":1}']);
+  // A device left with such a draft opens synced without a choice
+  down=false;b.stop();const again=make(remote,'a',local,{client});t.after(()=>again.stop());assert.equal((await again.ready()).phase,'synced');assert.deepEqual(drafts(),[]);
+  // The same content in other letters is a real conflict: the draft stays until the person chooses, and this host keeps the record and revision it had
+  await a.retry();const other=a.storage(),game=again.storage();other.getItem(key);game.getItem(key);other.setItem(key,'{"last":2,"by":"a"}');await a.flush();game.setItem(key,'{"by":"a","last":2}');loads=0;const {revision}=again.status();
+  await assert.rejects(again.flush(),{code:'REVISION_CONFLICT'});assert.equal(loads,1);assert.equal(again.status().phase,'conflict');assert.equal(again.status().revision,revision);assert.deepEqual(drafts(),['{"by":"a","last":2}']);
+  await again.resolve('local');assert.equal(remote.accounts.get('a').state.records[key],'{"by":"a","last":2}');
+});
+test('reading the account after a refusal never drops a draft for another account, an ended login or an unreadable answer',async t=>{
+  const fail=code=>{throw Object.assign(Error(code),{code});};
+  const cases=[
+    ['another account answers',{code:'PLAY_ACCOUNT_MISMATCH',phase:'stopped'},at=>at.remote.client('b').load()],
+    ['the login ends while the read is cut off',{code:'ACCOUNT_CHANGED',phase:'stopped'},async at=>{at.ended=true;fail('NETWORK');}],
+    // The host has already seen the same value when the login ends, one step before the draft would go
+    ['the login ends right after the same value arrived',{code:'PLAY_SESSION_ENDED',phase:'stopped'},at=>{let send;const held=new Promise(resolve=>{send=resolve;});void at.read().then(value=>{held.then(()=>at.host.stop());send(value);});return held;}],
+    ['the same value comes in an unreadable state',{code:'REVISION_CONFLICT',phase:'conflict'},async at=>{const value=await at.read();return {...value,state:{...value.state,wallet:null}};}]
+  ];
+  for(const [name,{code,phase},load] of cases)await t.test(name,async()=>{
+    const remote=server(),local=storage(),base=remote.client('a'),a=make(remote),at={remote,ended:false,bend:null,read:()=>base.load()};
+    at.host=make(remote,'a',local,{guard(){if(at.ended)fail('ACCOUNT_CHANGED');},client:{...base,load:()=>at.bend?at.bend(at):base.load()}});await a.ready();await at.host.ready();
+    a.storage().setItem(key,'{"last":1}');await a.flush();at.host.storage().setItem(key,'{"last":1}');at.bend=load;
+    await assert.rejects(at.host.flush(),{code});assert.equal(at.host.status().phase,phase);
+    assert.deepEqual([...local.map].filter(([k])=>k.includes(':pending:')).map(([,value])=>JSON.parse(value).body.changes[0].value),['{"last":1}']);a.stop();at.host.stop();
+  });
+});
 test('favorite removal survives a fresh device and unrelated records survive CAS',async()=>{
   const remote=server(),a=make(remote),fav='SYNK_SHIP_STARBOOK_V1:kept:'+'a'.repeat(32);await a.ready();a.storage().setItem(fav,'{"record":true}');a.storage().setItem(key,'{"last":1}');await a.flush();
   const b=make(remote);await b.ready();b.storage().removeItem(fav);await b.flush();const c=make(remote);await c.ready();assert.equal(c.storage().getItem(fav),null);assert.equal(c.storage().getItem(key),'{"last":1}');[a,b,c].forEach(x=>x.stop());

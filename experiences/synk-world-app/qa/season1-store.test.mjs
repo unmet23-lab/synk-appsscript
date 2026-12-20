@@ -314,6 +314,28 @@ test('peek: 받은 적이 없으면 null이고, 아직 보내지 못한 쓰기�
  await port.retry();assert.equal(port.peek().later,1,'다시 받으면 새 기록이다');
  server.down=true;progress.setArrival({lights:2});await assert.rejects(port.flush());assert.equal(port.peek().later,1);assert.equal(port.peek().arrival.lights,0);
 });
+test('peek: 갈린 채 다시 보내기가 이어지며 서버 기록이 거듭 바뀌어도, 고르기 전에는 호스트가 받아들인 판의 기록 그대로다',async t=>{
+ const server=accountServer();server.put('acc-a',now=>({...now,later:1}));const port=await portOf(server);t.after(()=>port.dispose());const progress=progressOf(port),{revision}=port.status();
+ progress.setArrival(student());
+ for(const later of [2,3,4]){server.put('acc-a',now=>({...now,later}));await assert.rejects(port.retry(),{code:'REVISION_CONFLICT'});assert.equal(port.status().phase,'conflict');assert.equal(port.status().revision,revision);assert.equal(port.peek()?.later,1,String(later));}
+ await port.resolve('remote',{combine:chosen=>chosen});assert.equal(port.status().phase,'synced');assert.equal(port.peek().later,4);
+});
+test('보내거나 갈림을 확인하는 사이 로그인이 끝나면 통로는 로그인이 끝났다고 하고, 원본이 깨졌다거나 받지 않은 기록이 있다고 하지 않는다',async t=>{
+ for(const where of ['mutate','load']){
+  const server=accountServer();server.put('acc-a',now=>now);const real=server.client('acc-a'),storage=memory(),seen=[];let ended=false;
+  const call=kind=>async body=>{if(ended&&kind===where)throw Object.assign(Error('SESSION_REVOKED'),{code:'SESSION_REVOKED'});return real[kind](body);};
+  const port=await createLifeProgressPort({accountId:'acc-a',storage,guard(){},target:{},onStatus:status=>seen.push([status.phase,status.rejected]),client:{load:call('load'),mutate:call('mutate')}});t.after(()=>port.dispose());const progress=progressOf(port);
+  server.put('acc-a',now=>({...now,later:1}));progress.setArrival(student());ended=true;seen.length=0;await assert.rejects(port.flush(),{code:'SESSION_REVOKED'});
+  const {phase,rejected,code}=port.status();assert.deepEqual([phase,rejected,code],['stopped',0,'SESSION_REVOKED'],where);assert.deepEqual(seen.at(-1),['stopped',0]);assert.ok([...storage.map.keys()].some(key=>key.includes(':pending:')),'보내지 못한 초안은 이 기기에 남는다');
+ }
+});
+test('peek: 먼저 떠난 읽기의 답이 그 뒤의 갈림보다 늦게 와도, 호스트가 받아들였으면 그 판의 기록을 낸다',async t=>{
+ const server=accountServer();server.put('acc-a',now=>({...now,later:1}));const real=server.client('acc-a'),storage=memory();let arrive=null,slow=false;
+ const port=await createLifeProgressPort({accountId:'acc-a',storage,guard(){},target:{},client:{mutate:body=>real.mutate(body),load:async()=>{const value=await real.load();if(slow){slow=false;await new Promise(resolve=>{arrive=resolve;});}return value;}}});t.after(()=>port.dispose());const progress=progressOf(port);
+ server.put('acc-a',now=>({...now,later:2}));slow=true;const late=port.retry();await settled();assert.ok(arrive);const {revision}=port.status();
+ progress.setArrival(student());for(const later of [3,4]){server.put('acc-a',now=>({...now,later}));await assert.rejects(port.flush(),{code:'REVISION_CONFLICT'});assert.equal(port.peek().later,1,String(later));}
+ arrive();await late;assert.equal(port.status().revision,revision+1);assert.equal(port.peek()?.later,2);
+});
 test('peek: 호스트가 받아들이지 않은 답(다른 자리, 다른 계정, 깨진 기록)은 확인한 기록을 바꾸지도 밀어내지도 않는다',async t=>{
  const forged=value=>{const life=JSON.parse(value.state.records[LIFE_PROGRESS_KEY]);return {...value,state:{...value.state,records:{...value.state.records,[LIFE_PROGRESS_KEY]:JSON.stringify({...life,later:'거짓'})}}};};
  const open=async()=>{

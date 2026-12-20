@@ -385,6 +385,24 @@ test('옛 창이 5화가 없는 기록으로 계정을 덮고 꿈까지 바꿔�
 });
 
 /* ── (가) 저장 중 두 번째 실행과 강제 중단 ── */
+test('두 기기가 계정에서 빠진 마친 때를 저마다 같은 값으로 되살리면, 늦게 이어진 기기도 고르지 않고 저장되고 그 화가 다시 열린다',async t=>{
+ for(const ep of [EP4,EP5])for(const reopen of [false,true]){
+  const label=`${ep} ${reopen?'막힌 채 닫았다 다시 연 창':'다시 이어진 창'}`,server=seed(accountServer(),{},ep===EP4?EP3_DONE:EP4_DONE),clock={now:10000};
+  const a=await openWindow({server,clock});let b=await openWindow({server,clock});t.after(()=>{a.close();b.close();});
+  assert.deepEqual(await (ep===EP4?await upTo(a,EP4,6):await through7(a)).finish(),{result:'account'},label);
+  const done=server.record('acc-a').season1.epDone[ep];await b.season.recheck({ep});await b.port.flush();assert.deepEqual(b.season.cell({ep}),IS('done'),label);
+  // 그 화를 모르는 옛 창이 계정의 마친 때를 지웠다. B는 되살릴 초안을 만든 채 끊기고, 그사이 A가 글자까지 같은 값을 먼저 보낸다
+  server.put('acc-a',now=>{const epDone={...now.season1.epDone};delete epDone[ep];return {...now,season1:{...now.season1,epDone}};});
+  await b.season.recheck({ep});b.link.down=true;assert.equal(b.port.status().pending,1,label);
+  await a.season.recheck({ep});await a.port.flush();assert.equal(server.record('acc-a').season1.epDone[ep],done,label);
+  const before=server.record('acc-a');b.link.down=false;
+  if(reopen){const {storage}=b;b.close();b=await openWindow({server,clock,storage});}else await b.port.retry();
+  assert.equal(b.port.status().phase,'synced',label);assert.equal(b.port.status().pending,0,label);assert.equal(b.port.lifeConflict(),false,label);assert.equal(b.calls.includes('choose'),false,label);
+  assert.deepEqual(server.record('acc-a'),before,`${label}: 계정 기록을 다시 적지 않는다`);assert.deepEqual(b.season.cell({ep}),IS('done'),label);
+  const opened=await b.season.story(ep).open();assert.equal(opened.ok,true,`${label} ${JSON.stringify(opened)}`);assert.equal(opened.done,true,label);assert.deepEqual(b.sent,[],label);
+ }
+});
+
 test('겹친 부름: 합격과 방 첫 대화를 겹쳐 불러도 기록은 한 벌이고, 5화 마침을 겹쳐 불러도 마친 때 하나와 셈 하나만 남는다',async t=>{
  const win=await account(t),story=await upTo(win,EP5,5);
  const passes=await Promise.all([story.pass(),story.pass()]);assert.deepEqual(passes,[{ok:true,door:'idol',bridge:null},{ok:true,door:'idol',bridge:null}]);

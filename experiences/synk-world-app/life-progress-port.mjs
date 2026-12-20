@@ -24,7 +24,7 @@ export async function createLifeProgressPort({accountId:id,client,guard,storage:
   }
   function lifeStatus(){
    const value=host.status(),prefix=`synk.play.account.v1:${encodeURIComponent(id)}:`;let pending=0,rejected=0,code;
-   if(disposed)return {...value,phase:'stopped',pending:0,rejected:0,message:'로그인이 끝나 생활 한국어 진도를 저장할 수 없어요.'};
+   if(disposed||value.phase==='stopped')return {...value,phase:'stopped',pending:0,rejected:0,message:'로그인이 끝나 생활 한국어 진도를 저장할 수 없어요.'};
    // A rejected command from another game must not relabel this lesson. Equally,
    // a rejected life record must never look saved merely because the host loaded.
    for(let index=0;index<cache.length;index++){const recordKey=cache.key(index);if(!recordKey?.startsWith(prefix))continue;
@@ -38,7 +38,9 @@ export async function createLifeProgressPort({accountId:id,client,guard,storage:
    return {...value,pending,rejected,...(rejected?{phase:'unsaved',code,message:'생활 한국어 진도는 아직 SYNK 계정에 저장되지 않았어요. 원본을 이 기기에 보관했어요.'}:value.phase==='synced'?{message:'생활 한국어 진도가 SYNK 계정에 저장됐어요.'}:{})};
   }
   // 서버가 확인해 준 생활 기록(peek). 호스트의 snapshot은 아직 보내지 못한 초안을 얹어 주므로 서버의 답에서 따로 붙잡아 둔다(판 번호 → 기록 글).
-  // 호스트가 받아들이지 않을 답(다른 자리, 다른 계정, 꼴이 틀린 기록)은 여기서도 두지 않는다. 읽을 때는 호스트가 받아들인 판 번호의 것만 낸다. 답은 가장 새로운 둘만 둔다.
+  // 호스트가 받아들이지 않을 답(다른 자리, 다른 계정, 꼴이 틀린 기록)은 여기서도 두지 않는다. 읽을 때는 호스트가 받아들인 판 번호의 것만 낸다. 답은
+  // 호스트가 받아들인 판과 그보다 새로운 판의 것을 둔다. 호스트는 판 번호가 뒤로 가는 답을 받아들이지 않으니 그보다 옛것은 다시 볼 일이 없고, 새것은 늦게라도 받아들일 수 있다
+  // (갈린 초안이 이미 닿았는지 보려고 받은 기록은 받아들이지 않을 수 있다. 그런 답은 고르기나 다음 저장이 새 판을 받아들일 때 함께 지워진다).
   const answers=new Map();
   const sound=value=>{try{return value?.ok===true&&value.scope===PLAY_SCOPE&&value.accountId===id&&Number.isSafeInteger(value.revision)&&value.revision>=0&&!!validatePlayState(value.state);}catch{return false;}};
   const watched=request=>async body=>{
@@ -46,7 +48,7 @@ export async function createLifeProgressPort({accountId:id,client,guard,storage:
    if(sound(value)){
     const record=value.state.records[LIFE_PROGRESS_KEY]??null;
     answers.set(value.revision,record);
-    for(const old of [...answers.keys()].sort((a,b)=>b-a).slice(2))answers.delete(old);
+    const accepted=host.status().revision;for(const old of answers.keys())if(old<accepted)answers.delete(old);
    }
    return value;
   };

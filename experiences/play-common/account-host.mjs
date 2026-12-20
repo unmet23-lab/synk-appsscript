@@ -45,8 +45,10 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
   }
   function status(){let count=0,rejected=0;try{count=pending().length;rejected=rejectionCount();}catch{}return {accountId,phase,pending:count,rejected,revision,recordKeys,canImport:loaded&&revision===0&&hasLegacy(),message:phase==='synced'?rejected?`계정에 저장했어요. 기록 ${rejected}개는 저장하지 못해 이 기기에 남겨 뒀어요.`:'게임 기록과 산 물건이 SYNK 계정에 저장됐어요.':phase==='loading'?'계정의 게임 기록을 불러오고 있어요.':phase==='saving'?'계정에 게임 기록을 저장하고 있어요.':phase==='conflict'?'다른 기기에서도 진도가 바뀌었어요. 사용할 진도를 골라 주세요.':phase==='stopped'?'로그인이 끝났어요.':lastError?.message||'아직 계정에 저장하지 못했어요. 인터넷이 연결되면 다시 저장해요.',code:lastError?.code};}
   function emit(next,reason=null){phase=next;lastError=reason;const value=status();onStatus(value);for(const fn of listeners)try{fn(value);}catch{}return value;}
+  // No answer is used for anything, not even a comparison, before it is known to be this account's.
+  function owned(value){if(value?.ok!==true||value.scope!==PLAY_SCOPE||value.accountId!==accountId||!Number.isSafeInteger(value.revision)||value.revision<0)throw error('PLAY_ACCOUNT_MISMATCH','계정에서 받은 게임 기록을 읽지 못했어요.');return value;}
   function accept(value){
-    check();if(value?.ok!==true||value.scope!==PLAY_SCOPE||value.accountId!==accountId||!Number.isSafeInteger(value.revision)||value.revision<0)throw error('PLAY_ACCOUNT_MISMATCH','계정에서 받은 게임 기록을 읽지 못했어요.');
+    check();owned(value);
     // A late read must never roll the confirmed wallet back, nor the record key list: the list
     // follows the same newest response whose state passed validation (GF1 c-GA1 · e-GA1).
     const keys=readRecordKeys(value.recordKeys);
@@ -65,6 +67,14 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
   // 'remote'(계정)를 골라 쓰기 없이 이 기기 초안을 지운 열쇠의 이 기기 값. 보낼 목록이 다 비기 전(고르기가 끝나기 전)에
   // 반대쪽을 누르면 이 값으로 다시 고른다(마지막에 고른 쪽이 이긴다). 보낼 목록이 다 비면 잊는다.
   const keptLocal=new Map();
+  // 서버가 앞값이 다르다며 받지 않은 진도 초안이 이미 닿은 값인가. 다른 기기가 글자까지 같은 값을 먼저 적으면 앞값은 어긋나도 고를 것은 없고(brokenKeys),
+  // 서버는 요청 번호로만 알아보므로 다시 보내도 늘 갈린다. 그래서 서버 기록을 새로 받아 초안의 값이 열쇠마다 글자까지 같을 때만 참이다.
+  // 값이 다르거나 기록을 받지 못했으면(꼴이 깨진 기록도) 갈린 초안 그대로다. 로그인이 끝났거나 다른 계정의 답이면 여기서도 멈추고 초안을 남긴다. 그때는 받은 기록을 이 호스트의 기록으로 삼지 않는다(고르기 전의 기록과 판 번호가 그대로 남는다).
+  async function reached(entry){
+    const same=records=>entry.body.changes.every(change=>(records?.[change.key]??null)===change.value);
+    try{const value=owned(await client.load());check();if(!same(value.state?.records))return false;accept(value);return same(state.records);}
+    catch(failure){check();if(terminal.has(failure?.code))throw failure;return false;}
+  }
   async function flush(){
     check();if(inflight)return inflight;
     inflight=serial(async()=>{
@@ -72,7 +82,7 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
       for(;;){const entry=pending()[0];if(!entry)break;
         check();emit('saving');let response;
         try{response=await client.mutate(entry.body);}
-        catch(cause){check();if(!rejection(cause))throw cause;preserveRejected(entry,cause);continue;}
+        catch(cause){check();if(cause?.code==='REVISION_CONFLICT'&&entry.body.action==='progress'&&await reached(entry)){check();storage.removeItem(prefix+entry.body.id);continue;}if(!rejection(cause))throw cause;preserveRejected(entry,cause);continue;}
         // A malformed acknowledgement may follow a successful commit. Never
         // quarantine it as if the command itself had been rejected.
         last=accept(response);check();
