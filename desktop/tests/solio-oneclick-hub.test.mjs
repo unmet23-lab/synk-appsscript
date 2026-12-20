@@ -2128,7 +2128,8 @@ test('command palette: 봇 여섯은 사무실 뒤 화면과 계정 앞에 서�
   assert.equal('low' in guard || 'order' in guard, false, '안에서 쓰는 칸은 내보내지 않는다');
   const top = (query, extra = {}) => buildCommandPalette({ query, officeBots: true, ...extra }).items.slice(0, 2).map(i => i.id);
   assert.deepEqual(top('몽글'), ['bot:guest']);
-  assert.deepEqual(top('노야'), ['bot:mkt', 'bot:design'], '노야는 마케팅과 디자인을 함께 맡는다');
+  assert.deepEqual(top('노야'), ['bot:mkt']);
+  assert.deepEqual(top('모루'), ['bot:design']);
   assert.deepEqual(top('비토'), ['bot:grant']);
   assert.equal(top('점검')[0], 'place:oneclick', '「점검」은 오늘이 먼저다');
   assert.equal(top('점검 봇')[0], 'bot:guard');

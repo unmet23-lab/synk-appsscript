@@ -272,10 +272,7 @@
 #portal-entry .room-more .or-stage.still :is(.or-world,.or-seat,.or-tray,.or-bubble,.or-dof){transition-duration:0s;transition-delay:0s}
 /* 이름표: 바닥에 바로 적힌 글. 검은 판은 고른 봇 하나에만 쓴다 */
 #portal-entry .room-more .or-seat{--or-halo:0 0 3px rgba(226,218,207,.95),0 0 9px rgba(226,218,207,.95);position:absolute;left:0;top:0;display:flex;flex-direction:column;transition:transform .62s var(--of-ease),opacity .25s}
-#portal-entry .room-more .or-seat.two{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:6px}
-#portal-entry .room-more .or-owner{grid-row:1;font-size:calc(14.5px*var(--k,1));font-weight:800;letter-spacing:-.03em;text-shadow:var(--or-halo)}
 #portal-entry .room-more .of .or-plate{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;height:max(24px,calc(28px*var(--k,1)));padding:0 10px;border-radius:9px;color:#0b0b0b;white-space:nowrap;text-shadow:var(--or-halo);transition:background-color .15s,color .15s}
-#portal-entry .room-more .of .two .or-plate{grid-column:2;height:max(22px,calc(25px*var(--k,1)));padding:0 8px}
 #portal-entry .room-more .of .or-plate:hover,#portal-entry .room-more .of .or-seat.near .or-plate:only-child{background:rgba(255,255,255,.62)}
 #portal-entry .room-more .of .or-plate.sel,#portal-entry .room-more .of .or-seat.near .or-plate.sel:only-child{background:#0b0b0b;color:#fff;text-shadow:none}
 #portal-entry .room-more .of :is(.or-plate,.or-tray,.or-far):focus-visible{outline:2px solid #0b0b0b;outline-offset:2px}

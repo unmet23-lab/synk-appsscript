@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
 import { createOfficeView } from '../renderer/solio-office-view.mjs';
-import { createOfficeRoom, botShown, poseOf, gestureOf, clipsOf, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
+import { createOfficeRoom, botOf, poseOf, gestureOf, CLIPS, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
 import { officeScene, roomSrc, roomFace, viewOf, BOT_ORDER, PAL, OFFICE_TEXT as T } from '../renderer/solio-office-model.mjs';
 
 const NOW = Date.parse('2026-12-19T14:00:00+09:00'), HOUR = 36e5, MARK = '비밀목록';
@@ -29,19 +29,18 @@ function mount() {
 
 test('봇의 상태가 친구의 모습이 된다: 일하면 일하고, 쉬면 자고, 나머지는 자리에 있다. 확인할 일이 생기면 손을 들고 끝내면 뛴다', () => {
   assert.equal(poseOf('guest', 'work'), 'work');
-  assert.equal(poseOf('mkt', 'work'), 'work2', '노야의 마케팅은 디자인과 다른 모습으로 일한다');
-  assert.equal(poseOf('design', 'work'), 'work');
   for (const s of ['rest', 'off']) assert.equal(poseOf('money', s), 'sleep');
   for (const s of ['check', 'miss', 'done']) assert.equal(poseOf('money', s), 'idle');
+  assert.equal(poseOf('design', 'off'), 'idle', '아직 정해진 일이 없는 모루는 자지 않고 자리를 지킨다');
+  assert.equal(poseOf('design', 'rest'), 'sleep');
   assert.deepEqual(['check', 'miss', 'done', 'work', 'rest', 'off'].map(gestureOf), ['alert', 'alert', 'joy', null, null, null]);
 });
 
-test('봇 둘을 맡은 노야는 더 급한 쪽을 보이고, 다가가서 고른 쪽이 있으면 그쪽을 보인다', () => {
-  const rows = (mkt, design) => ({ mkt: { state: mkt }, design: { state: design } });
-  assert.equal(botShown('noya', rows('rest', 'work')), 'design');
-  assert.equal(botShown('noya', rows('check', 'done')), 'mkt');
-  assert.equal(botShown('noya', rows('rest', 'work'), 'mkt'), 'mkt');
-  assert.equal(botShown('noya', rows('rest', 'work'), 'guard'), 'design', '다른 친구에게 다가간 동안은 노야의 모습이 바뀌지 않는다');
+test('친구 하나가 봇 하나를 맡는다. 방에 선 여섯 친구와 봇 여섯이 빠짐없이 짝이다', () => {
+  assert.equal(CHARS.length, 6);
+  assert.deepEqual(CHARS.map(botOf).sort(), [...BOT_ORDER].sort());
+  assert.deepEqual(CHARS.map(c => PAL[botOf(c)].c), [...CHARS]);
+  assert.deepEqual(ROOM.hit.map(([c]) => c).sort(), [...CHARS].sort(), '친구마다 누르는 자리가 있다');
 });
 
 test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 파일은 싣지 않는다', () => {
@@ -51,7 +50,7 @@ test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 �
   const need = new Set(['plate.webp', 'edge.webp']);
   for (const c of CHARS) {
     need.add(`${c}_mask.webp`); need.add(`card_${c}.webp`);
-    for (const k of clipsOf(c)) { need.add(`${c}_${k}.webm`); need.add(`${c}_${k}.webp`); }
+    for (const k of CLIPS) { need.add(`${c}_${k}.webm`); need.add(`${c}_${k}.webp`); }
     for (let i = 1; i <= TRAY_MAX; i++) need.add(`tray_${i}_${c}.webp`);
     for (let f = 1; f <= 5; f++) need.add(`face_${c}_${f}.webp`);
   }
@@ -79,7 +78,7 @@ test('간략히 보기에는 방도 방의 그림도 없다. 3D 보기를 고르
   m.view.render(scene());
   assert.ok(m.one('.or-stage'));
   assert.equal(m.one('.o-list').hidden, true);
-  assert.equal(m.host.querySelectorAll('.or-who video').length, 5);
+  assert.equal(m.host.querySelectorAll('.or-who video').length, 6);
   assert.equal(m.one('.of-detail .pt img').src.includes('/assets/office3d/face_'), true, '자세히의 얼굴도 방 안의 친구다');
   m.view.render(scene({ view: 'brief' }));
   assert.equal(m.one('.or-stage').hidden, true);
@@ -155,11 +154,11 @@ test('출시판의 방에는 개발판 기능 목록의 글이 없고, 계정이
   assert.equal(m.host.querySelectorAll('.or-tray-pic img').length, 0);
   m.view.render(scene({ sel: 'money' }, { money: 1 }));
   assert.equal(m.one('.or-tray .of-nm').textContent, '1');
-  assert.equal(m.host.querySelectorAll('.or-who video').length, 5);
+  assert.equal(m.host.querySelectorAll('.or-who video').length, 6);
   m.view.dispose();
 });
 
-test('좁은 판에서는 방의 이름표가 숨고 봇 줄이 대신한다. 노야의 두 봇 가운데 고른 봇만 말한다', () => {
+test('좁은 판에서는 방의 이름표가 숨고 봇 줄이 대신한다. 다가간 동안은 고른 봇만 말한다', () => {
   const m = mount();
   m.view.render(scene({ sel: 'mkt' }));
   m.tag('mkt').click();
@@ -233,5 +232,26 @@ test('솔리오는 일하며 구르던 바퀴를 마치고 제자리에 왔을 �
   roll.ended = true;
   roll.onended();
   assert.equal(now('solio').dataset.clip, 'idle');
+  room.dispose();
+});
+
+test('틈틈이 일하는 친구는 돌아가며 하나씩이다. 첫날처럼 깨어 있는 친구가 모루뿐이면 모루가 이어서 그린다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { room, put, now } = reel(), clip = c => now(c).dataset.clip;
+  const all = (state, over = {}) => put({ ...Object.fromEntries(BOT_ORDER.map(b => [b, { state, n: 0 }])), ...over });
+  const wait = () => t.mock.timers.tick(13100), done = c => { now(c).onended(); now(c).onended(); };
+  all('rest', { design: { state: 'off', n: 0 } });
+  t.mock.timers.tick(6000);
+  for (let i = 0; i < 3; i++) {
+    if (clip('moru') !== 'work') wait();
+    assert.equal(clip('moru'), 'work', `${i + 1}번째 연습`);
+    assert.equal(clip('noya'), 'sleep', '쉬는 친구는 깨우지 않는다');
+    done('moru');
+    assert.equal(clip('moru'), 'idle');
+  }
+  all('rest', { design: { state: 'off', n: 0 }, mkt: { state: 'done', n: 0 } });
+  done('noya');   // 끝냈다고 뛴 몸짓이 끝난 뒤
+  wait();
+  assert.equal(clip('noya'), 'work', '둘이 깨어 있으면 방금 한 모루 말고 노야 차례다');
   room.dispose();
 });

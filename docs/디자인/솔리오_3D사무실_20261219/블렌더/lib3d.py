@@ -185,6 +185,29 @@ def wool(name, color, light=None, dark=None, scale=9.0):
     return m
 
 
+def fleecy(name, color, light, dark, scale=7.0, through=0.42, lift=0.05, root=None):
+    """흰 털: 가닥을 뚫고 나온 빛이 속까지 번져 그늘도 회색으로 죽지 않는다."""
+    m, n = new_mat(name, color, rough=0.62, spec=0.30)
+    if n is None:
+        return m
+    f = n.noise(n.coord('Object'), scale, 4, 0.6, 0.5)
+    col = n.ramp(f, [(0.28, dark), (0.5, color), (0.74, light)])
+    if root:      # 뿌리 쪽을 가라앉혀 머리채 사이의 골이 보이게 한다
+        hi = n.node('ShaderNodeHairInfo')
+        col = n.mix(n.ramp(sock(hi, 'Intercept', True), [(0.0, '#000000'), (0.22, '#FFFFFF')]), root, col)
+    n.to('Base Color', col)
+    n.to('Emission Color', col)
+    setv(n.b, Emission_Strength=lift)
+    tr = n.node('ShaderNodeBsdfTranslucent')
+    n.link(col, sock(tr, 'Color'))
+    mx = n.node('ShaderNodeMixShader')
+    mx.inputs[0].default_value = through
+    n.link(sock(n.b, 'BSDF', True), mx.inputs[1])
+    n.link(sock(tr, 'BSDF', True), mx.inputs[2])
+    n.link(mx.outputs[0], sock(n.out, 'Surface'))
+    return m
+
+
 def plaster(name, color, var=0.07, scale=1.1, rough=0.78, spec=0.4, pores=True):
     """미장 벽과 콘크리트 받침: 큰 얼룩, 흙손 자국, 잔 기포."""
     m, n = new_mat(name, color, rough=rough, spec=spec)
@@ -501,6 +524,61 @@ def fur(ob, count, length, radius, material, lift=0.35, curl=0.6, flow=None, see
     return h
 
 
+def clumps(ob, count, length, radius, material, flow, guides=900, pull=0.75, lift=0.2, wave=0.10, turns=1.4, seed=1, keep=None, steps=9, jitter=0.35, name='clump'):
+    """뭉치로 흐르는 긴 털: 가닥 끝이 이웃 길잡이 쪽으로 모이고, 한 뭉치는 같은 결로 물결친다."""
+    from mathutils.kdtree import KDTree
+    rng = np.random.default_rng(seed)
+    p, n = sample(ob, count, rng, keep)
+    N = len(p)
+    g = rng.choice(N, size=min(guides, N), replace=False)
+    kd = KDTree(len(g))
+    for i, k in enumerate(g):
+        kd.insert(Vector(p[k]), i)
+    kd.balance()
+    own = np.array([kd.find(Vector(q))[1] for q in p])
+    G = len(g)
+
+    def frame(nn, pp, r):
+        t = r * 0.22 + flow(pp, nn)
+        t = t - (t * nn).sum(1, keepdims=True) * nn
+        t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
+        return t, np.cross(nn, t)
+    t, bt = frame(n, p, rng.normal(size=(N, 3)))
+    gt, gb = frame(n[g], p[g], rng.normal(size=(G, 3)))
+    gl = length * (1 - jitter + 2 * jitter * rng.random(G))
+    gph, gcv, gt2 = rng.random(G) * 6.28, (rng.random(G) - 0.5) * 0.9, turns * (0.8 + 0.4 * rng.random(G))
+    L = gl[own] * (0.82 + 0.36 * rng.random(N))
+    li = lift * (0.6 + 0.8 * rng.random(N))
+    s = np.linspace(0, 1, steps)
+    pts = np.empty((N, steps, 3), np.float32)
+    for k, q in enumerate(s):
+        ang = gcv[own] * q
+        d = gt[own] * np.cos(ang)[:, None] + gb[own] * np.sin(ang)[:, None]
+        up = n * (L * li * math.sin(q * math.pi * 0.72))[:, None]
+        w = gb[own] * (np.sin(gph[own] + q * gt2[own] * 6.28) * length * wave * (0.25 + 0.75 * q))[:, None]
+        w = w + n[g][own] * (np.cos(gph[own] + q * gt2[own] * 6.28) * length * wave * 0.5 * q)[:, None]
+        to = (p[g][own] - p) * (pull * q ** 1.2)
+        pts[:, k] = p - n * (length * 0.05) + to + d * (L * q)[:, None] + up + w
+    return strands(ob, pts, radius, material, rng, name)
+
+
+def strands(ob, pts, radius, material, rng, name, parent=True):
+    """(가닥, 마디, 3) 배열을 머리카락 물체로 굳힌다."""
+    N, steps = pts.shape[:2]
+    s = np.linspace(0, 1, steps)
+    nm = f'{ob.name}_{name}'
+    cu = bpy.data.hair_curves.new(nm)
+    cu.add_curves([steps] * N)
+    cu.position_data.foreach_set('vector', pts.astype(np.float32).ravel())
+    rad = np.tile(radius * (1 - 0.72 * s ** 2), N) * np.repeat(0.6 + 0.8 * rng.random(N), steps)
+    at = cu.attributes.get('radius') or cu.attributes.new('radius', 'FLOAT', 'POINT')
+    at.data.foreach_set('value', rad.astype(np.float32))
+    cu.materials.append(material)
+    h = bpy.data.objects.new(nm, cu)
+    link(h, ob if parent else None)
+    return h
+
+
 # ───────────── 면에 붙는 납작한 조각(눈)
 def patch(name, outline, project, material, parent=None, rings=6, lift=0.0):
     """outline: 2D 점 목록(중심 기준 별꼴). project(x, z) -> (점, 법선)."""
@@ -671,6 +749,55 @@ def yarn(name, color, light, dark):
     col = n.ramp(sock(a, 'Fac', True), [(0.0, dark), (0.45, color), (1.0, light)])
     n.to('Base Color', col)
     n.to('Normal', n.bump(n.noise(n.coord('Object'), 230, 6, 0.7), 0.35, 0.006))
+    return m
+
+
+# ───────────── 패딩: 솔기에서 잘록하고 주름이 잡히는 통통한 마디
+def puff(name, c, rx, ry, h, material, parent=None, pinch=0.84, pleat=0.016, freq=30, lump=0.008, seam=(), seg=288, rings=44, seed=0, r2=None):
+    """세로축 둘레의 쿠션 한 마디. 위아래 솔기(pinch)로 갈수록 잔주름이 깊어진다. seam: 세로 솔기의 방위각들. r2: 아래쪽 반지름 배율."""
+    V, F = [], []
+    cap = 4
+    prof = [(-1.0, k / cap) for k in range(1, cap)] + [(math.sin(math.pi / 2 * (2 * i / (rings - 1) - 1)), 1.0) for i in range(rings)] + [(1.0, 1 - k / cap) for k in range(1, cap)]
+    S = seed * 7.3
+    for v, k in prof:
+        w = abs(v)
+        rr = (pinch + (1 - pinch) * math.sqrt(max(0.0, 1 - w ** 2.4))) * (1 if r2 is None else (1 + r2) / 2 + (1 - r2) / 2 * v)
+        for j in range(seg):
+            th = 2 * math.pi * j / seg
+            x, y = math.cos(th), math.sin(th)
+            d = 0.0
+            if k == 1.0:
+                a = noise.noise(Vector((x * freq / 3.1, y * freq / 3.1, S + (2.0 if v > 0 else 5.0) + v * 0.9)))
+                b = noise.noise(Vector((x * freq / 1.5, y * freq / 1.5, S + 9 + v * 1.7)))
+                crease = (1 - abs(a) * 2.6) * 0.62 + (1 - abs(b) * 2.6) * 0.38
+                d -= pleat * max(0.0, crease) ** 1.5 * (0.10 + 0.90 * w ** 2.2) * (1 - 0.55 * max(0, (w - 0.93) / 0.07))
+                d += lump * noise.noise(Vector((x * 2.2, y * 2.2, S + v * 1.2)))
+                for s in seam:
+                    q = math.atan2(math.sin(th - s), math.cos(th - s)) * rx
+                    d -= 0.013 * math.exp(-(q / 0.0065) ** 2) * (1 - w ** 6)
+                    d -= 0.006 * math.exp(-(q / 0.030) ** 2) * (0.5 + 0.5 * math.sin(v * 22 + S))
+            V.append((c[0] + (rx * rr + d) * x * k, c[1] + (ry * rr + d) * y * k, c[2] + v * h / 2))
+    n = len(prof)
+    for i in range(n - 1):
+        for j in range(seg):
+            a, b = i * seg + j, i * seg + (j + 1) % seg
+            F.append((a, b, b + seg, a + seg))
+    F.append(tuple(reversed(range(seg))))
+    F.append(tuple((n - 1) * seg + j for j in range(seg)))
+    return mesh(name, V, F, material, parent)
+
+
+def nylon(name, color, light, dark):
+    """바스락거리는 패딩 천: 잔 구김과 은은한 윤기."""
+    m, n = new_mat(name, color, rough=0.42, spec=0.42, sheen=0.22, sheen_tint=light, sheen_rough=0.35, coat=0.06, coat_rough=0.35)
+    if n is None:
+        return m
+    v = n.coord('Object')
+    crk = n.noise(v, 34, 5, 0.62, 0.9)
+    big = n.noise(v, 6, 3, 0.5)
+    n.to('Base Color', n.ramp(big, [(0.3, dark), (0.52, color), (0.75, light)]))
+    rid = n.math('ABSOLUTE', n.math('SUBTRACT', crk, 0.5))
+    n.to('Normal', n.bump(n.math('ADD', n.math('MULTIPLY', rid, -1.6), n.math('MULTIPLY', n.noise(v, 190, 3, 0.6), 0.10)), 0.42, 0.010))
     return m
 
 

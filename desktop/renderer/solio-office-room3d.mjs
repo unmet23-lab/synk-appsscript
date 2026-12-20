@@ -3,47 +3,41 @@
    장면은 solio-office-model.mjs의 officeScene 하나만 받는다. 그리지 않은 상태를 지어내지 않는다: 일하는 중이면 일하고, 확인할 것이 생기면 손을 들고, 쉬면 존다.
    그림과 영상은 이 보기를 처음 열 때 불러온다(desktop/assets/office3d). 자리가 가려지거나 창이 숨으면 영상을 멈춘다.
    단추는 사무실 뷰의 btn이 만들고 누름도 사무실 뷰가 보낸다. 이 모듈은 어느 친구를 눌렀는지만 알린다(onPick, onTray) */
-import { PAL, BOTS, BOT_ORDER, OFFICE_TEXT as T, roomSrc } from './solio-office-model.mjs';
+import { PAL, BOTS, BOT_ORDER, OFFICE_TEXT as T, roomSrc, dozing } from './solio-office-model.mjs';
 
-/* 블렌더에서 구울 때 잰 자리. 방 그림의 너비와 높이에 대한 비율이고, crop만 그림의 픽셀이다. nap은 엎드려 잘 때의 머리 위다 */
+/* 블렌더에서 구울 때 잰 자리. 방 그림의 너비와 높이에 대한 비율이고, crop만 그림의 픽셀이다. nap은 엎드려 잘 때의 머리 위다.
+   label은 전체 보기에서 이름표끼리 겹치지 않게 벌린 자리, labelNear는 다가갔을 때 그 친구 바로 아래다 */
 export const ROOM = Object.freeze({
   size: [2560, 1600],
   friends: {
     mongle: { crop: [128, 176, 1064, 824], top: [0.1947, 0.2331], nap: [0.1947, 0.268], foot: [0.2062, 0.4331], left: 0.1315, right: 0.273, label: [0.316, 0.5071] },
-    yuzu: { crop: [920, 160, 1704, 920], top: [0.5038, 0.2092], foot: [0.5036, 0.4505], left: 0.4435, right: 0.5645, label: [0.4794, 0.5587] },
-    noya: { crop: [1648, 120, 2560, 936], top: [0.8688, 0.2083], nap: [0.838, 0.385], foot: [0.8487, 0.5003], left: 0.7868, right: 0.9222, label: [0.68, 0.463], labelNear: [0.705, 0.476], focus: [0.70, 0.04, 0.96, 0.53] },
-    bito: { crop: [0, 632, 1072, 1488], top: [0.1743, 0.5128], foot: [0.1902, 0.7595], left: 0.1238, right: 0.2461, label: [0.1402, 0.9004] },
+    yuzu: { crop: [920, 128, 1672, 920], top: [0.5008, 0.1694], foot: [0.5008, 0.4327], left: 0.4396, right: 0.5626, label: [0.409, 0.552], labelNear: [0.4794, 0.5587] },
+    moru: { crop: [1328, 80, 2144, 888], top: [0.6689, 0.135], foot: [0.6597, 0.4312], left: 0.576, right: 0.7494, label: [0.577, 0.552], labelNear: [0.634, 0.5287] },
+    noya: { crop: [1920, 144, 2560, 936], top: [0.8865, 0.2098], nap: [0.856, 0.385], foot: [0.8654, 0.5021], left: 0.8036, right: 0.9394, label: [0.8723, 0.5624] },
+    bito: { crop: [0, 576, 1088, 1488], top: [0.1788, 0.4871], foot: [0.1952, 0.7462], left: 0.1295, right: 0.2508, label: [0.1402, 0.9004] },
     solio: { crop: [1456, 624, 2560, 1592], top: [0.7477, 0.5173], foot: [0.7319, 0.8392], left: 0.6525, right: 0.8212, label: [0.7349, 0.9646] },
   },
   /* 누르는 자리. 앞에 선 친구부터 잡는다 */
-  hit: [['solio', [0.6, 0.5, 0.885, 0.955]], ['bito', [0.03, 0.45, 0.3, 0.88]], ['yuzu', [0.395, 0.19, 0.585, 0.55]], ['noya', [0.67, 0.2, 0.93, 0.55]], ['mongle', [0.13, 0.19, 0.39, 0.47]]],
+  hit: [['noya', [0.797, 0.19, 0.955, 0.55]], ['solio', [0.6, 0.517, 0.885, 0.955]], ['bito', [0.03, 0.475, 0.3, 0.88]], ['yuzu', [0.395, 0.16, 0.583, 0.55]], ['moru', [0.565, 0.12, 0.805, 0.535]], ['mongle', [0.13, 0.19, 0.39, 0.47]]],
   tray: { crop: [832, 1112, 1432, 1528], label: [0.4331, 0.9355], hit: [0.345, 0.78, 0.555, 0.94] },
   card: { w: 0.1371, x: 0.449, y: 0.8379, step: 0.003 },
 });
 const [PW, PH] = ROOM.size;
-export const CHARS = Object.freeze(['mongle', 'yuzu', 'noya', 'bito', 'solio']);
-/* 친구마다 구운 몸짓. 노야는 봇 둘을 맡아 일하는 모습도 둘이다 */
-export const clipsOf = c => ['idle', 'alert', 'joy', 'work', 'sleep', ...(c === 'noya' ? ['work2'] : [])];
+export const CHARS = Object.freeze(['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio']);
+/* 친구마다 구운 몸짓 */
+export const CLIPS = Object.freeze(['idle', 'alert', 'joy', 'work', 'sleep']);
 export const TRAY_MAX = 6;
 
 const CARD_MS = 880;
 const NEAR = 1.55;
 const hitOf = c => ROOM.hit.find(([k]) => k === c)[1];
-const botsOf = c => BOT_ORDER.filter(b => PAL[b].c === c);
-const asleep = s => s === 'rest' || s === 'off';
+/* 친구 하나가 봇 하나를 맡는다 */
+export const botOf = c => BOT_ORDER.find(b => PAL[b].c === c);
+/* 상태 점을 칠하지 않고 소식으로도 말하지 않는 상태. 자는지는 모델의 dozing이 정한다(디자인 봇은 쉬어도 깨어 있다) */
+const quiet = s => s === 'rest' || s === 'off';
 
-/* 한 친구가 봇 둘을 맡으면(노야) 다가가서 고른 쪽을, 아니면 더 급한 쪽을 보인다 */
-const RANK = { work: 5, check: 4, miss: 4, done: 2, rest: 1, off: 0 };
-export function botShown(c, rows, near = null) {
-  const mine = botsOf(c);
-  if (near && mine.includes(near)) return near;
-  return mine.reduce((best, b) => ((RANK[rows[b]?.state] ?? 0) > (RANK[rows[best]?.state] ?? 0) ? b : best), mine[0]);
-}
 /* 봇의 상태가 친구의 되풀이하는 모습이 된다 */
-export function poseOf(bot, state) {
-  if (state === 'work') return bot === 'mkt' ? 'work2' : 'work';
-  return asleep(state) ? 'sleep' : 'idle';
-}
+export const poseOf = (b, state) => (state === 'work' ? 'work' : dozing(b, state) ? 'sleep' : 'idle');
 /* 상태가 바뀐 순간에만 나오는 몸짓: 볼 일이 생기면 손을 들고, 끝냈으면 뛴다 */
 export const gestureOf = state => (state === 'check' || state === 'miss' ? 'alert' : state === 'done' ? 'joy' : null);
 
@@ -150,7 +144,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       was.loop = false;
       was.onended = start;
     };
-    // 처음 들어섰을 때 다섯이 한 박자로 움직이지 않게 되풀이의 다른 자리에서 시작한다
+    // 처음 들어섰을 때 여섯이 한 박자로 움직이지 않게 되풀이의 다른 자리에서 시작한다
     if (!times && !A.cur && !(v.readyState >= 1)) v.addEventListener('loadedmetadata', () => { if (!still() && v.duration > 0) v.currentTime = Math.random() * v.duration * 0.8; }, { once: true });
     else if (v.readyState) v.currentTime = 0;
     if (v.readyState >= 2 || !A.cur) turn();
@@ -166,12 +160,11 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     }
   }
   const near = () => (zoomed && !flat ? sel : null);
-  const shownOf = c => botShown(c, rows, near());
   function pose(news = true) {
     for (const c of CHARS) {
-      const A = ACT[c], b = shownOf(c);
+      const A = ACT[c], b = botOf(c);
       A.base = poseOf(b, rows[b]?.state);
-      const act = botsOf(c).map(x => (seen && seen[x] && news && fresh(x) ? gestureOf(rows[x].state) : null)).find(Boolean);
+      const act = news && fresh(b) ? gestureOf(rows[b].state) : null;
       if (act) show(c, act, 2);
       else if (A.next && !A.next.loop) continue;   // 한 번 하고 돌아올 몸짓을 불러오는 중이다. 끝나면 지금 모습으로 돌아온다
       else if (!A.cur || A.cur.loop || rows[b]?.state === 'work') show(c, A.base);
@@ -183,18 +176,17 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
   /* 누르거나 강도를 바꾸면 한 번 반긴다. 일하는 중인 친구는 하던 일을 한다 */
   function hop(b) {
     const c = PAL[b].c;
-    if (still() || rows[shownOf(c)]?.state === 'work') return;
+    if (still() || rows[b]?.state === 'work') return;
     show(c, 'joy', 1);
   }
 
   /* ── 여는 장면: 사무실을 처음 열면 오늘 목록에 올린 일이 있는 친구들이 그 일을 하던 모습을 한 번 보이고, 카드를 쟁반에 올린다.
      오늘 실제로 올린 일만 다룬다. 이름표와 쟁반의 수는 처음부터 지금 값이다 ── */
   let opening = false;
-  const putBy = c => botsOf(c).reduce((s, b) => s + (rows[b]?.n || 0), 0);
   function open() {
     opening = true;
     later(() => {
-      const busy = CHARS.filter(c => putBy(c) > 0), all = () => BOT_ORDER.flatMap(b => Array(Math.min(99, rows[b]?.n || 0)).fill(PAL[b].c));
+      const busy = CHARS.filter(c => rows[botOf(c)]?.n > 0), all = () => BOT_ORDER.flatMap(b => Array(Math.min(99, rows[b]?.n || 0)).fill(PAL[b].c));
       const land = () => {
         opening = false;
         const n = listed;
@@ -203,18 +195,21 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
         if (b && n && awake()) later(() => { if (!opening && seen) { tell(b); tags(); } }, Math.min(n, TRAY_MAX) * 260 + CARD_MS - 200);
       };
       if (!busy.length || !awake()) { land(); return; }
-      for (const c of busy) { const b = botsOf(c).find(x => rows[x]?.n) || shownOf(c); if (rows[b]?.state !== 'work') show(c, poseOf(b, 'work'), 1); }
+      for (const c of busy) if (rows[botOf(c)].state !== 'work') show(c, 'work', 1);
       later(land, 2300);
     }, awake() ? 1100 : 0);
   }
 
-  /* 오늘 일한 친구는 자리에서 틈틈이 자기 일을 만진다. 한 번에 한 친구, 이름표의 상태와 말풍선은 그대로다. 쉬는 친구는 깨우지 않는다 */
+  /* 오늘 일한 친구와 아직 맡은 일이 없는 모루는 자리에서 틈틈이 자기 일을 만진다. 한 번에 한 친구, 이름표의 상태와 말풍선은 그대로다. 쉬는 친구는 깨우지 않는다 */
   let tinker = null;
+  const canTinker = b => { const s = rows[b]?.state; return s === 'check' || s === 'done' || (s === 'off' && !dozing(b, s)); };
   function pass() {
     later(() => {
       if (seen && !opening && awake()) {
-        const free = CHARS.filter(c => c !== tinker && ACT[c].cur?.loop && !ACT[c].next && ['check', 'done'].includes(rows[shownOf(c)]?.state));
-        if (free.length) { tinker = free[Math.floor(Math.random() * free.length)]; show(tinker, poseOf(shownOf(tinker), 'work'), 2); }
+        const free = CHARS.filter(c => ACT[c].cur?.loop && !ACT[c].next && canTinker(botOf(c)));
+        // 같은 친구가 잇달아 하지 않게 하되, 첫날처럼 깨어 있는 친구가 모루뿐이면 모루가 이어서 그린다
+        const turn = free.length > 1 ? free.filter(c => c !== tinker) : free;
+        if (turn.length) { tinker = turn[Math.floor(Math.random() * turn.length)]; show(tinker, 'work', 2); }
       }
       pass();
     }, 7000 + Math.random() * 6000);
@@ -267,9 +262,9 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
   /* ── 시점: 방은 자리를 가득 채운다. 친구를 누르면 그 자리로 다가간다 ── */
   function fit() {
     const w = el.clientWidth || 1, h = el.clientHeight || 1, k = PW / PH;
-    V.h = Math.max(h, Math.min(w / k, h * 1.2));
+    V.h = Math.max(h, Math.min(w / k, h * 1.1));   // 넓은 창에서도 키 큰 모루의 머리와 유주의 잎이 잘리지 않을 만큼만 키운다
     V.w = V.h * k;
-    V.x = Math.min(0, (w - V.w) / 2);
+    V.x = Math.min(0, (w - V.w) * 0.6);   // 좁으면 창가 쪽을 조금 더 접는다. 오른쪽 끝에는 노야의 팻말이 있다
     V.y = h - V.h;
     ov.style.setProperty('--k', Math.max(0.9, Math.min(1.2, V.h / 706)).toFixed(3));
     ov.classList.toggle('tight', V.w < 880);
@@ -286,7 +281,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     el.classList.toggle('still', !!instant || still());
     farBtn.hidden = !b;
     world.style.transform = `translate(${V.tx}px, ${V.ty}px) scale(${V.s})`;
-    blur(b ? ROOM.friends[PAL[b].c].focus || hitOf(PAL[b].c) : null);
+    blur(b ? hitOf(PAL[b].c) : null);
     tags();
   }
   const at = (x, y) => [V.tx + x * V.w * V.s, V.ty + y * V.h * V.s];
@@ -322,17 +317,12 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     const seat = mk('div', 'or-seat'), bub = mk('div', `or-bubble${c === 'solio' ? ' side' : ''}`);
     seat.dataset.c = c;
     bub.setAttribute('aria-hidden', 'true');
-    const mine = botsOf(c);
-    if (mine.length > 1) { seat.classList.add('two'); seat.append(mk('span', 'or-owner', PAL[mine[0]].nick)); }
-    for (const b of mine) {
-      const t1 = mk('span', 't1'), t2 = mk('span', 't2'), dot = mk('i', 'or-st'), word = mk('span');
-      if (mine.length < 2) t1.append(mk('span', 'nk', PAL[b].nick));
-      t1.append(mk('small', '', mine.length < 2 ? BOTS[b].name : BOTS[b].name.replace(/ 봇$/, '')));
-      t2.append(dot, word);
-      const p = btn(`bot:${b}`, 'or-plate', x => x.append(t1, t2));
-      seat.append(p);
-      TAG[b] = { el: p, dot, word };
-    }
+    const b = botOf(c), t1 = mk('span', 't1'), t2 = mk('span', 't2'), dot = mk('i', 'or-st'), word = mk('span');
+    t1.append(mk('span', 'nk', PAL[b].nick), mk('small', '', BOTS[b].name));
+    t2.append(dot, word);
+    const p = btn(`bot:${b}`, 'or-plate', x => x.append(t1, t2));
+    seat.append(p);
+    TAG[b] = { el: p, dot, word };
     ov.append(bub, seat);
     SEAT[c] = { seat, bub };
   }
@@ -352,21 +342,24 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     Object.assign(talk, { b, until: clock() + ms, user });
     later(tags, ms + 20);
   }
+  const halfOf = c => (SEAT[c].seat.offsetWidth || 0) / 2 + 4;
   function tags() {
     const w = el.clientWidth || 0, h = el.clientHeight || 0, b0 = near();
     const live = talk.b && clock() < talk.until ? talk.b : null;
-    const says = b0 || live;   // 다가간 동안은 고른 봇만 말한다. 노야의 다른 봇이 하던 말이 남지 않는다
+    const says = b0 || live;   // 다가간 동안은 고른 봇만 말한다
     for (const c of CHARS) {
       const { seat, bub } = SEAT[c], F = ROOM.friends[c];
-      const half = (seat.offsetWidth || 0) / 2 + 4, [lx, ly] = at(...(b0 && F.labelNear ? F.labelNear : F.label));
+      const half = halfOf(c), [x, ly] = at(...((b0 && F.labelNear) || F.label));
+      // 유주와 모루의 이름표는 한 줄에 나란히 선다. 「12월 28일 오전 10시 30분」처럼 글이 길어지면 유주가 왼쪽으로 비킨다
+      const lx = c === 'yuzu' && !b0 ? Math.min(x, at(...ROOM.friends.moru.label)[0] - halfOf('moru') - half) : x;
       seat.style.transform = `translate(${Math.max(half, Math.min(w - half, lx))}px, ${Math.min(h - (seat.offsetHeight || 0) - (b0 ? 12 : 3), ly)}px) translate(-50%, 0)`;
       const far = !!b0 && PAL[b0].c !== c;
       seat.classList.toggle('dim', far);
-      for (const b of botsOf(c)) TAG[b].el.tabIndex = far ? -1 : 0;
+      TAG[botOf(c)].el.tabIndex = far ? -1 : 0;
       const on = !!says && PAL[says].c === c, text = on ? rows[says]?.say || '' : '';
       if (on && bub.textContent !== text) bub.textContent = text;
       const bw = (bub.offsetWidth || 0) / 2 + 12;
-      if (c === 'solio') {   // 머리 위는 노야의 이젤 자리라 왼쪽에서 말한다
+      if (c === 'solio') {   // 머리 위는 모루의 이젤 자리라 왼쪽에서 말한다
         const [bx, by] = at(F.left, (F.top[1] + F.foot[1]) / 2);
         bub.style.translate = `${Math.max(bw, bx - 4 - bw)}px ${by + (bub.offsetHeight || 0) / 2}px`;
       } else {
@@ -389,7 +382,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, inn = ([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1;
     if (!near() && inn(ROOM.tray.hit)) return 'tray';
     const h = ROOM.hit.find(([, box]) => inn(box));
-    return h ? shownOf(h[0]) : null;
+    return h ? botOf(h[0]) : null;
   }
   const onMove = e => {
     const b = hitAt(e), c = b && b !== 'tray' ? PAL[b].c : null;
@@ -413,7 +406,6 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     if (!zoomed) return false;
     zoomed = false;
     talk.b = null; talk.user = false;
-    pose();
     aim(false);
     return true;
   }
@@ -433,7 +425,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
         if (!r) continue;
         k.el.classList.toggle('sel', r.sel);
         if (r.sel) k.el.setAttribute('aria-current', 'true'); else k.el.removeAttribute('aria-current');
-        k.dot.className = `or-st${asleep(r.state) ? '' : ` ${r.state}`}`;
+        k.dot.className = `or-st${quiet(r.state) ? '' : ` ${r.state}`}`;
         if (k.word.textContent !== r.word) k.word.textContent = r.word;
         k.el.setAttribute('aria-label', `${r.nick} ${r.name}, ${r.word}`);
       }
@@ -445,7 +437,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       if (!first && !opening) setCards(n, BOT_ORDER.flatMap(b => Array(Math.max(0, Math.min(99, (rows[b]?.n || 0) - (seen[b]?.n || 0)))).fill(PAL[b].c)));
       if (!first) {
         // 봇이 스스로 낸 소식은 한 번에 하나만 말한다. 업무 강도를 바꾼 대답은 그 앞에 선다
-        const news = BOT_ORDER.find(b => fresh(b) && !asleep(rows[b].state));
+        const news = BOT_ORDER.find(b => fresh(b) && !quiet(rows[b].state));
         const lv = BOT_ORDER.find(b => seen[b] && seen[b].lv !== rows[b].lv && b === sel && seen[b].key === keyOf(rows[b]));
         if (lv) { tell(lv, 6000, true); hop(lv); } else if (news && !opening) tell(news);
         if (wasSel !== sel) hop(sel);
@@ -455,7 +447,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       if (first) { open(); pass(); runAll(); }
     },
     /* 고른 봇의 자리로 다가간다 */
-    near() { if (flat || !seen) return false; const was = zoomed; zoomed = true; if (!was) pose(); aim(false); return true; },
+    near() { if (flat || !seen) return false; zoomed = true; aim(false); return true; },
     far: leave,
     /* 키로 고른 봇이 바뀌면 그 친구가 한마디 한다 */
     say(b) { tell(b, 3600, true); tags(); },

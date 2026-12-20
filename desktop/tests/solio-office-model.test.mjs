@@ -23,10 +23,10 @@ const day = n => new Date(NOW + 9 * HOUR + n * 864e5).toISOString().slice(0, 10)
 const row = (key, tone, extra = {}) => ({ key, tone, word: tone === 'warn' ? '확인 필요' : tone === 'ok' ? '양호' : '확인 전', value: '', unit: '', line: `${key} 줄`, title: `${key} 제목`, open: { kind: 'room', key }, checked: false, result: null, why: [], ...extra });
 
 /* ── 봇과 친구 ── */
-test('봇은 여섯이고, 차례는 영업, 회계, 마케팅, 디자인, 기획, 점검이다. 노야가 마케팅과 디자인을 함께 맡는다', () => {
+test('봇은 여섯이고, 차례는 영업, 회계, 마케팅, 디자인, 기획, 점검이다. 친구 하나가 봇 하나를 맡고, 디자인은 모루다', () => {
   assert.deepEqual(BOT_ORDER, ['guest', 'money', 'mkt', 'design', 'grant', 'guard']);
   assert.deepEqual(BOT_ORDER.map(b => BOTS[b].name), ['영업 봇', '회계 봇', '마케팅 봇', '디자인 봇', '기획 봇', '점검 봇']);
-  assert.deepEqual(BOT_ORDER.map(b => PAL[b].nick), ['몽글', '유주', '노야', '노야', '비토', '솔리오']);
+  assert.deepEqual(BOT_ORDER.map(b => PAL[b].nick), ['몽글', '유주', '노야', '모루', '비토', '솔리오']);
   assert.equal(fullName('grant'), '기획 봇 비토');
   assert.equal(fullName('nope'), '');
 });
@@ -40,6 +40,8 @@ test('친구 얼굴 그림: 봇마다 표정 다섯과 전신이 앱 안에 있�
     }
     for (const n of [PAL[b].work, ...PAL[b].lv]) assert.ok(n >= 1 && n <= 5 && FACE_WORD[n]);
   }
+  assert.deepEqual(['mongle', 'yuzu', 'noya', 'moru', 'bito', 'solio'].map(c => faceSrc(c, 2)),
+    ['mongle_3', 'yuzu_2', 'noya_5', 'moru_2', 'bito_2', 'solio_1'].map(x => `/assets/friends/${x}.webp`), '웃는 반달눈은 유주만 쓴다');
   assert.deepEqual(friendOf('money'), { bot: 'money', nick: '유주', src: '/assets/friends/yuzu_1.webp', word: '회계 봇 유주, 기본 표정' });
   assert.equal(friendOf(null), null);
   assert.equal(friendOf(undefined), null);
@@ -169,6 +171,8 @@ test('상태는 위에서부터: 일하는 중, 확인하지 못함, 확인할 �
   const done = botState('guard', { tally: T('guard', {}), guard: GUARD, now: NOW });
   assert.equal(done.state, 'done');
   assert.equal(stateWord(done), '끝냄');
+  assert.equal(stateWord({ state: 'off' }, 'design'), '연습 중', '디자인 봇은 꺼 둔 것이 아니라 아직 정해진 일이 없다');
+  assert.equal(stateWord({ state: 'off' }, 'mkt'), '정해진 일 없음');
   assert.equal(stateWord(botState('guard', { tally: T('guard', { m: 3 }), guard: GUARD, now: NOW })), '확인할 것 3');
   const localGuard = { ...GUARD, next: LOCAL_EVENING + 2 * HOUR, last: null };
   assert.equal(stateWord(botState('guard', { tally: T('guard', {}), guard: localGuard, now: LOCAL_EVENING })), '오늘 밤 11시');
@@ -192,7 +196,8 @@ test('표정: 일하는 중은 몰두(몽글과 유주는 기본), 확인할 것
   assert.equal(faceOf('guest', { state: 'work' }), 1);
   assert.equal(faceOf('money', { state: 'check' }), 3);
   assert.equal(faceOf('mkt', { state: 'miss' }), 3);
-  assert.equal(faceOf('design', { state: 'off' }), 4);
+  assert.equal(faceOf('mkt', { state: 'off' }), 4);
+  assert.equal(faceOf('design', { state: 'off' }), 1, '디자인 봇은 꺼 둔 것이 아니라 아직 정해진 일이 없어 깨어 있다');
   assert.equal(faceOf('grant', { state: 'rest' }), 4);
   assert.equal(faceOf('guard', { state: 'done', just: true }), 2);
   assert.equal(faceOf('guard', { state: 'done', just: false }), 1);

@@ -10,7 +10,7 @@ const TAB = k => `#portal-entry [data-places-nav] .place[data-orb-arg="${k}"]`;
 const B = id => `${OF} [data-c="${id}"]`;
 const TAG = b => `${STAGE} [data-c="bot:${b}"]`;
 const ORDER = ['guest', 'money', 'mkt', 'design', 'grant', 'guard'];
-const CHAR = { guest: 'mongle', money: 'yuzu', mkt: 'noya', design: 'noya', grant: 'bito', guard: 'solio' };
+const CHAR = { guest: 'mongle', money: 'yuzu', mkt: 'noya', design: 'moru', grant: 'bito', guard: 'solio' };
 const pad = n => String(n).padStart(2, '0');
 const ymd = days => { const d = new Date(Date.now() + days * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
@@ -92,7 +92,7 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     const before = await asked(w);
     const p = await press(w, TAB('more'));
     const s1 = await see(w, v => v.shown && v.view === 'room' && v.vids.every(x => x.clip && x.ready >= 2 && !x.paused), 12000);
-    check('office3d 1 the office opens as the 3D room with five friends moving, and nothing of it is read before that', ok && before === 0 && p && s1.view === 'room' && s1.vids.length === 5 && s1.vids.every(x => x.ready >= 2 && !x.paused && !x.err), { ok, p, before, vids: s1.vids });
+    check('office3d 1 the office opens as the 3D room with six friends moving, and nothing of it is read before that', ok && before === 0 && p && s1.view === 'room' && s1.vids.length === 6 && s1.vids.every(x => x.ready >= 2 && !x.paused && !x.err), { ok, p, before, vids: s1.vids });
     check('office3d 2 every bot has a name tag inside the room with its state in words, the list rows stay away, and one bot is selected', s1.tags.length === 6 && ORDER.every(b => { const g = s1.tags.find(x => x.bot === b); return g && g.word && g.label.includes(g.word) && inside(g.box, s1.stage, 1); }) && s1.rows === 0 && s1.tags.filter(x => x.sel).length === 1 && !s1.wide, { tags: s1.tags, stage: s1.stage });
     // 여는 장면: 오늘 올린 일이 있는 친구들이 일하던 모습을 한 번 보이고 카드를 쟁반에 올린다
     await w.js(`(()=>{window.__clips=[];const f=()=>{for(const v of document.querySelectorAll(${JSON.stringify(STAGE + ' .or-who video')}))window.__clips.push(v.parentElement.dataset.c+':'+v.dataset.clip);if(document.querySelector(${JSON.stringify(STAGE + ' .or-fly')}))window.__clips.push('fly');if(window.__clips.length<400000)setTimeout(f,60);};f();return true;})()`);
@@ -106,7 +106,7 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     // 되풀이: 3초짜리 영상이 끝까지 가서 처음으로 돌아온다
     const beat = await w.js(`(async()=>{const box=[...document.querySelectorAll(${JSON.stringify(STAGE + ' .or-who')})],seen=box.map(()=>({c:'',n:0,log:[]})),last=box.map(()=>[null,0]);box.forEach((b,i)=>{seen[i].c=b.dataset.c;});
       const end=Date.now()+9000;let k=0;while(Date.now()<end&&!seen.every(x=>x.n)){box.forEach((b,i)=>{const v=b.lastElementChild;if(last[i][0]===v&&v.currentTime<last[i][1]-0.5)seen[i].n++;last[i]=[v,v.currentTime];if(k%10===0)seen[i].log.push(v.dataset.clip+' '+v.currentTime.toFixed(2)+(v.paused?' paused':'')+(v.ended?' ended':'')+(v.loop?'':' once')+' r'+v.readyState+' s'+v.seeking);});k++;await new Promise(r=>setTimeout(r,40));}return seen;})()`);
-    check('office3d 4 each friend keeps looping', beat.length === 5 && beat.every(x => x.n >= 1), beat.every(x => x.n >= 1) ? { loops: beat.map(x => x.n) } : { beat });
+    check('office3d 4 each friend keeps looping', beat.length === 6 && beat.every(x => x.n >= 1), beat.every(x => x.n >= 1) ? { loops: beat.map(x => x.n) } : { beat });
     // 틈틈이 일하기: 13초 안에 한 친구가 자기 일을 만지고, 이름표의 상태는 그대로다
     await w.js('window.__clips.length=0');
     const t0 = (await read(w)).tags.map(x => x.word).join();
@@ -128,18 +128,18 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     await key(w, 'Escape'); await wait(800);
     const n3 = await see(w, v => !v.dof && v.tags.every(x => !x.dim));
     check('office3d 7 Esc steps back to the whole room and keeps the selection', !n3.dof && n3.tags.every(x => !x.dim && x.tab === 0) && n3.tags.find(x => x.sel)?.bot === 'guard' && /J와 K/.test(n3.keys || ''), { tags: n3.tags, keys: n3.keys });
-    // 한 친구가 봇 둘을 맡는 노야: 이름표로 쪽을 고른다
+    // 이름표로도 고른다: 디자인 봇은 모루다
     await press(w, TAG('design'), 900);
     const n4 = await see(w, v => v.tags.find(x => x.sel)?.bot === 'design' && v.dof);
-    check('office3d 8 the name tag of a friend with two jobs picks that job', n4.tags.find(x => x.sel)?.bot === 'design' && n4.name.includes('노야') && n4.tags.filter(x => !x.dim).length === 2, { name: n4.name, tags: n4.tags });
-    await capture(w, 'office3d-near-noya-1440', { moving: true });
+    check('office3d 8 the name tag picks its friend and comes closer', n4.tags.find(x => x.sel)?.bot === 'design' && n4.name.includes('모루') && n4.tags.filter(x => !x.dim).every(x => CHAR[x.bot] === 'moru'), { name: n4.name, tags: n4.tags });
+    await capture(w, 'office3d-near-moru-1440', { moving: true });
     const fb = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(B('far'))});return !!b&&!b.hidden&&b.textContent.trim();})()`);
     await press(w, B('far'), 800);
     const n6 = await see(w, v => !v.dof);
     check('office3d 8b a button in the room steps back too, and the focus goes to the chosen tag', fb === '전체 보기' && !n6.dof && n6.focus === 'bot:design', { fb, focus: n6.focus });
     await press(w, TAG('design'), 900);
     await see(w, v => v.dof);
-    await mouse(w, 0.63, 0.3);
+    await mouse(w, 0.97, 0.05);
     const n5 = await see(w, v => !v.dof);
     check('office3d 9 a click on the empty wall steps back', !n5.dof && n5.tags.find(x => x.sel)?.bot === 'design' && !/Esc/.test(n5.keys || ''), { dof: n5.dof, keys: n5.keys });
 
@@ -226,6 +226,18 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
       check(`office3d 21 at ${W}x${H} nothing runs over: the room shows its tags apart, or the six rows stand under it`, z.shown && !z.wide && (z.flat ? z.rows === 6 && z.foot.includes('settings') && !(await w.js(`!!document.querySelector(${JSON.stringify(B('more'))})`)) : tags.length === 6 && hit.length === 0 && tags.every(x => inside(x.box, z.stage, 1))), { flat: z.flat, narrow: z.narrow, hit, stage: z.stage, tags: tags.map(x => [x.bot, x.box]), wide: z.wide });
       await capture(w, `office3d-size-${W}x${H}`, { moving: true });
     }
+    // 나란히 선 유주와 모루의 이름표는 유주의 상태 글이 가장 길 때도 겹치지 않는다
+    await sizeTo(w, 1280, 800);
+    await see(w, v => v.shown && !v.flat);
+    const word = JSON.stringify(`${B('bot:money')} .t2 span`), wordWas = await w.js(`(()=>{const e=document.querySelector(${word});const k=e.textContent;e.textContent='12월 28일 오전 10시 30분';return k})()`);
+    await sizeTo(w, 1272, 796);
+    const lw = await see(w, v => v.shown && !v.flat), lt = lw.tags.filter(x => x.box), ly = lt.find(x => x.bot === 'money');
+    const lh = lt.flatMap((a, i) => lt.slice(i + 1).filter(b => cross(a.box, b.box)).map(b => `${a.bot}/${b.bot}`));
+    check('office3d 21b the longest word on the accounting tag still leaves room for the design tag', lt.length === 6 && lh.length === 0 && !!ly && await w.js(`document.querySelector(${word}).textContent`) === '12월 28일 오전 10시 30분', { hit: lh, wordWas, tags: lt.map(x => [x.bot, x.box]) });
+    await capture(w, 'office3d-long-word-1272', { moving: true });
+    await w.js(`document.querySelector(${word}).textContent=${JSON.stringify(wordWas)}`);
+    await sizeTo(w, 390, 844);
+    await see(w, v => v.shown && v.flat && v.rows === 6);
     // 좁은 판: 방을 눌러도 다가가지 않고 그 봇의 자세히가 덮인다
     await w.js(`document.querySelector(${JSON.stringify(OF + ' .of-list')}).scrollTop=0`);
     await mouse(w, 0.74, 0.7);
@@ -248,7 +260,7 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     const r1 = await see(r.w, v => v.shown && v.vids.every(x => x.clip));
     await wait(700);
     const r2 = await read(r.w);
-    check('office3d 24 with reduced motion nobody moves and the room is still whole', r.ok && r1.vids.length === 5 && r2.vids.every(x => x.paused && !x.err) && r2.tags.length === 6, { vids: r2.vids });
+    check('office3d 24 with reduced motion nobody moves and the room is still whole', r.ok && r1.vids.length === 6 && r2.vids.every(x => x.paused && !x.err) && r2.tags.length === 6, { vids: r2.vids });
     await capture(r.w, 'office3d-still-1440', { moving: true });
     r.w.win.destroy();
 

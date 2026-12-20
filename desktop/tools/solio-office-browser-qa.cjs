@@ -14,7 +14,7 @@ const ROOM = '#portal-entry [data-room="solio-more"]', OF = ROOM + ' .of';
 const TAB = k => `#portal-entry [data-places-nav] .place[data-orb-arg="${k}"]`;
 const B = id => `${OF} [data-c="${id}"]`;
 const ORDER = ['guest', 'money', 'mkt', 'design', 'grant', 'guard'];
-const NICK = { guest: '몽글', money: '유주', mkt: '노야', design: '노야', grant: '비토', guard: '솔리오' };
+const NICK = { guest: '몽글', money: '유주', mkt: '노야', design: '모루', grant: '비토', guard: '솔리오' };
 const pad = n => String(n).padStart(2, '0');
 const ymd = days => { const d = new Date(Date.now() + days * 864e5); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const kstSlot = t => new Date(t + 9 * 36e5).toISOString().slice(0, 13);

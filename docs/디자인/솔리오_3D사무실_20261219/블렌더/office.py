@@ -1,8 +1,8 @@
-# 솔리오 사무실 — 창가 스튜디오에 다섯 친구의 자리를 짓고, 바탕 한 장과 상태별 고리를 굽는다 (Blender 5.3.1, Cycles)
+# 솔리오 사무실 — 창가 스튜디오에 여섯 친구의 자리를 짓고, 바탕 한 장과 상태별 고리를 굽는다 (Blender 5.3.1, Cycles)
 # blender -b --factory-startup -P office.py -- <일> [값…]
 #   still <png> [--poses mongle=work@0.3,...] [--res 1280x800] [--samples 64] [--only a,b]
 #   plate <png>                                 친구 없는 바탕
-#   clip  <폴더> --char c --list work:72,alert:48,idle:72,joy:48,sleep:48   그 친구의 자리만 잘라 굽는다(노야는 work2:72도)
+#   clip  <폴더> --char c --list work:72,alert:48,idle:72,joy:48,sleep:48   그 친구의 자리만 잘라 굽는다. 장마다 친구만 오린 실루엣(<자세>_a)도 함께 굽는다
 #         이미 있는 장은 건너뛰므로, 한 친구의 목록을 나눠 여러 갈래로 동시에 돌려도 된다
 #   tray  <폴더> --meta <json>                  오늘 목록 쟁반 0~6장, 맨 위 카드의 임자마다
 #   cards <폴더>                                날아가는 카드(투명)
@@ -33,9 +33,10 @@ tau = 2 * math.pi
 # 친구 자리 (x, y, z, 바라보는 쪽)
 SPOT = {
     'mongle': (-2.42, 0.95, Z0, 14),
-    'yuzu': (-0.12, 1.12, Z0, 6),
-    'noya': (2.46, 1.00, Z0, -10),
-    'bito': (-1.74, -1.50, 0.0, 6),
+    'yuzu': (-0.12, 0.98, Z0 + 0.16, 6),       # 낮은 의자 위
+    'moru': (1.04, 1.52, Z0, -4),
+    'noya': (2.58, 1.00, Z0, -10),
+    'bito': (-1.74, -1.40, 0.0, -9),
     'solio': (1.70, -1.52, 0.0, 4),
 }
 SIZE = dict(bito=1.06, solio=0.86)
@@ -43,9 +44,10 @@ UP = 9      # 카메라가 위에 있으니 다들 조금 올려다본다
 # 자리마다 잘라 구울 공간(친구, 소품, 그림자): x0, x1, y0, y1, z0, z1
 BOX = {
     'mongle': (-3.25, -0.98, 0.35, 1.85, Z0, Z0 + 1.28),
-    'yuzu': (-0.92, 0.98, 0.05, 1.90, Z0, Z0 + 1.42),
-    'noya': (1.02, 3.75, 0.40, 2.00, Z0, Z0 + 1.62),
-    'bito': (-2.60, -0.36, -2.40, -0.98, 0.0, 1.30),
+    'yuzu': (-0.92, 0.90, 0.05, 1.80, Z0, Z0 + 1.56),
+    'moru': (0.10, 2.20, 0.45, 2.25, Z0, Z0 + 1.62),
+    'noya': (1.76, 3.75, 0.40, 2.36, Z0, Z0 + 1.46),
+    'bito': (-2.60, -0.36, -2.40, -0.80, 0.0, 1.36),
     'solio': (0.80, 2.98, -2.26, -0.85, 0.0, 1.50),
 }
 
@@ -156,7 +158,7 @@ AZ, EL, LENS, DIST, AIM = math.radians(9), math.radians(27), 58, 11.2, (0.02, 0.
 
 def make_camera():
     d = Vector((math.sin(AZ) * math.cos(EL), -math.cos(AZ) * math.cos(EL), math.sin(EL)))
-    return L.camera(Vector(AIM) + d * DIST, AIM, LENS, fstop=0.9, focus=(0.1, -0.35, 0.5))
+    return L.camera(Vector(AIM) + d * DIST, AIM, LENS, fstop=1.25, focus=(0.1, -0.35, 0.5))
 
 
 # ───────────── 가구
@@ -226,7 +228,8 @@ def props(which):
         c, h = (-0.12, 0.45), 0.40
         z = Z0 + h
         table('ytable', 1.28, 0.56, h, c, Z0)
-        lc = Vector((c[0], c[1] - 0.02, z))
+        L.lathe('ystool', FR.smooth_prof([(0.235, 0.158), (0.262, 0.150), (0.270, 0.130), (0.262, 0.100), (0.205, 0.050), (0.215, 0.006), (0.200, 0.0)], 24), L.oak('Z'), None, (c[0], 0.98, Z0), seg=72)
+        lc = Vector((c[0], c[1] + 0.06, z))
         L.rbox('ledger_c', (0.60, 0.40, 0.016), 0.006, L.mat('ledger', '#5E6B58', rough=0.6), None, lc + Vector((0, 0, 0.008)))
         lines = L.mat('rule', '#B9AE9B', rough=0.9)
         for s in (-1, 1):
@@ -268,9 +271,9 @@ def props(which):
         L.lathe('cup', [(0.050, 0.125), (0.045, 0.122), (0.047, 0.06), (0.044, 0.004), (0.036, 0.0)], L.mat('clay', '#B98468', rough=0.75, spec=0.3), None, (c[0] - 0.47, c[1] + 0.02, z), seg=48)
         for i, (dx, dy, col) in enumerate(((0.16, 0.08, '#3F5A70'), (-0.14, 0.10, '#D9B04C'), (0.02, -0.16, '#E9E0D0'))):
             L.cyl(f'pen{i}', 0.0085, 0.22, L.mat('pen' + col, col, rough=0.5), None, (c[0] - 0.47 + dx * 0.10, c[1] + 0.02 + dy * 0.10, z + 0.135), rot=(-dy, dx, 0), seg=20)
-    if 'noya' in which:
+    if 'moru' in which:
         oak, oakz = L.oak('X'), L.oak('Z')
-        g = L.empty('easel', (1.50, 1.22, Z0), None, rot=(0, 0, math.radians(9)))
+        g = L.empty('easel', (1.69, 0.71, Z0), None, rot=(0, 0, math.radians(-24)))
         lean = math.radians(-13)
         for s in (-1, 1):
             L.rbox(f'easel_l{s}', (0.040, 0.030, 0.98), 0.009, oakz, g, (s * 0.20, 0.045, 0.485), rot=(lean, math.radians(-s * 5), 0))
@@ -286,8 +289,22 @@ def props(which):
         for i, (x0, x1, zz, col) in enumerate(((0.045, 0.285, 0.50, '#DDB555'), (0.085, 0.285, 0.425, '#8FA98E'), (0.055, 0.285, 0.35, '#E8A98F'))):
             arc = [(x0 + (x1 - x0) * u, zz + 0.006 * math.sin(6 * u + i)) for u in np.linspace(0, 1, 15)]
             L.strip(f'art_stroke{i}', arc, 0.024, plane, paint('s%d' % i, col), cv, lift=0.005, taper=0.1)
+        # 일하는 동안 톡톡 찍히는 점 셋과 작은 붓
+        P['canvas'], P['dabs'], P['dabm'] = cv, [], []
+        flat = lambda x, z_: (Vector((x, 0, z_)), Vector((0, -1, 0)))
+        for i, (x, zz, col) in enumerate(((-0.265, 0.262, '#DDB555'), (-0.195, 0.232, '#E27C62'), (-0.120, 0.258, '#DDB555'))):
+            e = L.empty(f'dab{i}', (x, -0.0165, zz), cv)
+            L.patch(f'dab{i}p', L.oval(0.050, 0.050, 32), flat, paint('dab' + col, col), e, lift=0.003)
+            P['dabs'].append(e)
+        br = P['mbrush'] = L.empty('mbrush', (0, 0, 0), None)      # 손이 쥔 자리가 원점, 붓끝이 +z
+        L.cyl('mbrush_w', 0.0125, 0.46, L.mat('brushwood', '#B9784A', rough=0.4, coat=0.3), br, (0, 0, 0.130), seg=24, r2=0.0165)
+        L.cyl('mbrush_m', 0.0180, 0.060, brass, br, (0, 0, 0.385), seg=24, r2=0.0190)
+        L.cyl('mbrush_t', 0.0225, 0.075, L.mat('brushtip', '#E27C62', rough=0.6), br, (0, 0, 0.450), seg=24, r2=0.005)
+        P['mbrush_len'] = 0.486
+    if 'noya' in which:
+        oak = L.oak('X')
         # 벽의 알림판: 카드마다 핀 하나, 핀을 축으로 살랑인다
-        b = L.empty('board', (1.36, 2.335, Z0 + 1.10), None)
+        b = L.empty('board', (2.36, 2.335, Z0 + 1.10), None)
         L.rbox('board_f', (1.10, 0.045, 0.66), 0.012, oak, b)
         L.rbox('board_c', (1.03, 0.030, 0.59), 0.006, L.wool('boardfelt', '#B9B2A5', light='#C9C2B6', dark='#A79F92', scale=30), b, (0, -0.014, 0))
         P['cards'] = []
@@ -356,11 +373,11 @@ def stack(n, top=None):
         done_card(g, i, top if i == n - 1 else None)
 
 
-TINT = dict(mongle='#DD6B58', yuzu='#D6AC4C', noya='#4A4674', bito='#3F6580', solio='#1B1B1E')
+TINT = dict(mongle='#DD6B58', yuzu='#E0B94A', moru='#A78FDB', noya='#4A4674', bito='#74B4D4', solio='#1B1B1E')
 
 
 def done_card(g, i, col=None):
-    col = col or list(TINT.values())[(i * 2) % 5]
+    col = col or list(TINT.values())[(i * 5) % 6]
     L.rbox(f'dc{i}', (0.56, 0.36, 0.014), 0.005, L.mat('paper', '#F7F1E5', rough=0.85, spec=0.25), g)
     L.cyl(f'dcd{i}', 0.044, 0.004, L.mat('tint' + col, col, rough=0.6), g, (-0.195, 0.09, 0.008), bevel=0.001, seg=40)
     for k, (w, y) in enumerate(((0.30, 0.105), (0.20, 0.065), (0.46, -0.03), (0.38, -0.085))):
@@ -416,50 +433,52 @@ def strength(m, v):
 
 
 class Tail:
-    """노야 꼬리: 몸을 감은 고리를 따라 끝으로 갈수록 크게 휜다(털도 함께)."""
+    """노야 꼬리: 몸을 감은 고리를 따라 끝으로 갈수록 크게 휜다(털도 함께). 좌우를 뒤집어 끝이 오른쪽에 오고, 끝에 작은 홍보 팻말을 쥔다."""
+    GRIP = np.array([[-0.418, 0.012, 0.150]], np.float32)
 
     def __init__(self, f):
         self.items = []
-        obs = f.parts['tail'] + f.parts['tip']
-        # 꼬리 끝에 쥔 붓
-        wood = L.mat('brushwood', '#C79A5E', rough=0.4, coat=0.3)
-        met = L.mat('brass', '#D2AC62', rough=0.28, metal=1.0)
-        tipm = L.mat('brushtip', '#E8A98F', rough=0.6)
-        a, b = Vector((-0.375, -0.070, 0.185)), Vector((-0.845, 0.015, 0.585))
-        self.brush = []
-        for nme, p0, p1, r0, r1, mm in (('w', 0.0, 0.74, 0.012, 0.0095, wood), ('m', 0.72, 0.84, 0.0125, 0.0135, met), ('t', 0.83, 1.0, 0.0165, 0.004, tipm)):
-            P0, P1 = a.lerp(b, p0), a.lerp(b, p1)
-            o = L.cyl('brush_' + nme, r0, (P1 - P0).length, mm, f.body, (P0 + P1) / 2, rot=(P1 - P0).to_track_quat('Z', 'Y').to_euler(), seg=24, r2=r1)
-            bpy.context.view_layer.update()
-            M = o.matrix_basis.copy()
-            o.data.transform(M)
-            o.matrix_basis = Matrix.Identity(4)
-            self.brush.append(o)
-        for ob in obs + self.brush:
+        for ob in f.parts['tail'] + f.parts['tip']:
             d = ob.data
             if ob.type == 'MESH':
                 co = np.empty(len(d.vertices) * 3, np.float32)
                 d.vertices.foreach_get('co', co)
+                d.flip_normals()
                 self.items.append((d, co.reshape(-1, 3).copy(), 'M'))
             else:
                 co = np.empty(len(d.points) * 3, np.float32)
                 d.position_data.foreach_get('vector', co)
                 self.items.append((d, co.reshape(-1, 3).copy(), 'H'))
+        g = self.sign = L.empty('sign', (0, 0, 0), f.body)
+        cream = L.mat('cardcream', '#FBF6EC', rough=0.85)
+        L.cyl('sign_stick', 0.0115, 0.50, L.oak('Z'), g, (0, 0, 0.185), bevel=0.003, seg=24)
+        L.rbox('sign_card', (0.300, 0.020, 0.230), 0.012, L.mat('signcoral', '#E58B74', rough=0.7, spec=0.3), g, (0, -0.014, 0.500))
+        face = lambda x, z_: (Vector((x, -0.0245, z_)), Vector((0, -1, 0)))
+        L.patch('sign_dot', L.shift(L.oval(0.104, 0.104), -0.062, 0.512), face, cream, g, lift=0.001)
+        for k, (w, z) in enumerate(((0.098, 0.538), (0.098, 0.506), (0.062, 0.474))):
+            L.rbox(f'sign_l{k}', (w, 0.002, 0.015), 0.001, cream, g, (0.022 + w / 2, -0.0248, z))
 
-    def set(self, swing, lift, brush=True):
-        for o in self.brush:
-            o.hide_render = not brush
+    @staticmethod
+    def bend(r, swing, lift):
+        a = np.degrees(np.arctan2(r[:, 1], r[:, 0]))
+        a = np.where(a > 140, a - 360, a)
+        w = np.clip((-75 - a) / 95, 0, 1)
+        w = w * w * (3 - 2 * w)
+        th = np.radians(swing) * w
+        q = r.copy()
+        q[:, 0] = -(r[:, 0] * np.cos(th) - r[:, 1] * np.sin(th))
+        q[:, 1] = r[:, 0] * np.sin(th) + r[:, 1] * np.cos(th)
+        q[:, 2] = r[:, 2] + lift * w
+        return q.astype(np.float32)
+
+    def set(self, swing, lift, roll=0.0, sign=True):
+        """swing: 꼬리 끝이 앞뒤로 도는 각, lift: 들리는 높이, roll: 팻말이 좌우로 기우는 각"""
+        for o in self.sign.children_recursive:
+            o.hide_render = not sign
+        self.sign.location = self.bend(self.GRIP, swing, lift)[0]
+        self.sign.rotation_euler = (math.radians(-4), math.radians(3 + roll), math.radians(4))
         for d, r, kind in self.items:
-            a = np.degrees(np.arctan2(r[:, 1], r[:, 0]))
-            a = np.where(a > 140, a - 360, a)
-            w = np.clip((-75 - a) / 95, 0, 1)
-            w = w * w * (3 - 2 * w)
-            th = np.radians(swing) * w
-            q = r.copy()
-            q[:, 0] = r[:, 0] * np.cos(th) - r[:, 1] * np.sin(th)
-            q[:, 1] = r[:, 0] * np.sin(th) + r[:, 1] * np.cos(th)
-            q[:, 2] = r[:, 2] + lift * w
-            q = q.astype(np.float32)
+            q = self.bend(r, swing, lift)
             if kind == 'M':
                 d.vertices.foreach_set('co', q.ravel())
                 d.update()
@@ -477,7 +496,7 @@ def pose(f, P, name, t):
         P['letter'].rotation_euler = (0, 0, math.radians(-2))
         P['handset'].rotation_euler = (0, 0, 0)
         P['handset'].location = (0, 0.018, 0.128)
-        eye = dict(work='open', alert='open', idle='open', joy='joy', sleep='sleep')[name]
+        eye = 'sleep' if name == 'sleep' else 'open'      # 눈은 그대로 두고 몸이 늘었다 준다. 웃는 반달눈은 유주만 쓴다
         if name != 'sleep':
             P['melt'].set(0)
         if name == 'work':        # 편지를 톡 밀면 봉투가 포물선으로 우편함에 들어간다
@@ -504,41 +523,62 @@ def pose(f, P, name, t):
         elif name == 'joy':
             z, sq = hop(t, 0.02, 0.48, 0.17)
             z2, sq2 = hop(t, 0.50, 0.96, 0.17)
-            set_body(f, z + z2, sq * sq2, ry=5 * math.sin(tau * t))
+            set_body(f, z + z2, 1 + 2.3 * (sq * sq2 - 1), ry=5 * math.sin(tau * t))     # 반죽처럼 길게 늘었다가 납작해진다
         elif name == 'sleep':
             set_body(f, 0, 1.0, x=-0.09, y=0.02)
             P['melt'].set(1, br)
         else:
-            set_body(f, 0, 1 + 0.010 * br, ry=2.2 * math.sin(tau * t + 0.6))
+            k = seg(t, 0.22, 0.46) * (1 - seg(t, 0.62, 0.88))     # 옆자리가 궁금해 반죽처럼 길어진다
+            set_body(f, 0, 1 + 0.010 * br + 0.085 * k, ry=1.6 * math.sin(tau * t + 0.6) + 7.5 * k, rz=10 * k)
     elif c == 'yuzu':
-        eye = dict(work='warm', alert='alert', idle='warm', joy='warm', sleep='sleep')[name]
+        eye = 'warm'              # 늘 같은 웃음이다. 표정은 머리 위 잎이 대신한다
+        hx, hy, hz = f.head_rest
+        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 8), hy + math.radians(roll), hz + math.radians(turn)))
+
+        def leaf(up, sway=0.0):
+            a, b, c_ = f.leaf_rest
+            f.parts['leaf'].rotation_euler = (a, b - math.radians(up), c_ + math.radians(sway))
+            f.parts['stem'].rotation_euler = (0, math.radians(7 - 0.12 * up), 0)
+        arm = lambda s, fwd, inn=10, out=0: setattr(f.parts[f'arm{s}'], 'rotation_euler', (math.radians(-fwd), math.radians(-s * out), math.radians(-s * inn)))
         for s in (-1, 1):
-            f.parts[f'arm{s}'].rotation_euler = (math.radians(-62), 0, math.radians(-s * 10))
+            arm(s, 66, 6)
+        head()
+        leaf(2 * br)
         u = 0.0
         if name == 'work':        # 장부를 한 장씩 넘긴다
             yaw = 4
             u = seg(t, 0.16, 0.62)
             reach = bell(t, 0.04, 0.66)
             tap = bell(t, 0.70, 0.96)
-            set_body(f, 0, 1 - 0.012 * reach, rx=3.5 + 1.5 * math.sin(tau * t), rz=7 * math.sin(tau * (t - 0.12)) * 0.6)
-            f.parts['arm1'].rotation_euler = (math.radians(-66 - 13 * reach), 0, math.radians(-8 - 22 * reach))
-            f.parts['arm-1'].rotation_euler = (math.radians(-62 - 9 * tap), 0, math.radians(8 + 6 * tap))
-        elif name == 'alert':
+            set_body(f, 0, 1 - 0.010 * reach, rx=5 + 1.5 * math.sin(tau * t), rz=5 * math.sin(tau * (t - 0.12)))
+            arm(1, 68 + 16 * reach, 4 + 22 * reach)
+            arm(-1, 66 + 10 * tap, 6 + 8 * tap)
+            head(5 + 2 * math.sin(tau * t), 2.5 * math.sin(tau * (t - 0.2)))
+            leaf(5 * math.sin(tau * 2 * t) - 4, 4 * math.sin(tau * t))
+        elif name == 'alert':     # 잎이 쫑긋 서고 한 팔을 든다
             yaw = 8
-            up = 0.5 - 0.5 * math.cos(tau * t)
             z, sq = hop(t, 0.0, 0.46, 0.05)
             set_body(f, z, sq)
-            f.parts['arm1'].rotation_euler = (math.radians(-118 - 14 * math.sin(tau * 2 * t)), 0, math.radians(16))
+            arm(1, 116 + 14 * math.sin(tau * 2 * t), -58)
+            k = seg(t, 0.0, 0.12) * (1 - seg(t, 0.86, 1.0))
+            leaf(34 * k + 9 * math.sin(tau * 3 * t) * k)
+            head(-3, 5 * math.sin(tau * t))
         elif name == 'joy':
-            z, sq = hop(t, 0.02, 0.48, 0.12)
-            z2, sq2 = hop(t, 0.50, 0.96, 0.12)
-            set_body(f, z + z2, sq * sq2, rz=0)
+            z, sq = hop(t, 0.02, 0.48, 0.075)          # 더 뛰면 잎 끝이 잘린 칸 밖으로 나간다
+            z2, sq2 = hop(t, 0.50, 0.96, 0.075)
+            set_body(f, z + z2, sq * sq2)
             for s in (-1, 1):
-                f.parts[f'arm{s}'].rotation_euler = (math.radians(-104 - 16 * math.sin(tau * 2 * t)), 0, math.radians(s * 26))
-        elif name == 'sleep':
-            set_body(f, 0, 0.965 + 0.014 * br, rx=7 + 0.8 * br, ry=3)
+                arm(s, 118 + 14 * math.sin(tau * 2 * t), -52)
+            head(-4, 5 * math.sin(tau * t))
+            leaf(12 + 16 * math.sin(tau * 2 * t - 0.9), 8 * math.sin(tau * t))
+        elif name == 'sleep':     # 잎이 축 처지고 장부 앞에서 존다
+            set_body(f, 0, 0.965 + 0.012 * br, rx=5 + 0.8 * br, ry=2)
+            head(15 + 1.4 * br, 8)
+            leaf(-58 + 2.5 * br)
         else:
-            set_body(f, 0, 1 + 0.008 * br, ry=1.6 * math.sin(tau * t))
+            set_body(f, 0, 1 + 0.008 * br, ry=1.4 * math.sin(tau * t))
+            head(0, 3 * math.sin(tau * t - 0.6), 5 * math.sin(tau * t))
+            leaf(6 * math.sin(tau * t - 1.2), 5 * math.sin(tau * t - 0.8))
         # 종이 한 장: 책등을 축으로 휘며 넘어간다
         N, d = P['leaf_n'], P['leaf'].data
         th0 = math.pi * u
@@ -556,8 +596,91 @@ def pose(f, P, name, t):
             z += seg_l * math.sin(a)
         d.vertices.foreach_set('co', co)
         d.update()
+    elif c == 'moru':
+        eye = 'sleep' if name == 'sleep' else 'open'
+        hx, hy, hz = f.head_rest
+        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 3), hy + math.radians(roll), hz + math.radians(turn)))
+        hands = {s: Vector((s * 0.140, -0.565, 0.735)) for s in (-1, 1)}     # 두 손으로 입가를 가린다
+        poles = {}
+        B, tipl = P['mbrush'], P['mbrush_len']
+        cv = P['canvas']
+        size = [0.0] * 3
+        stick = None
+        if name == 'work':        # 작은 붓으로 톡톡 찍고, 물러나 손 뒤에서 사장님을 곁눈질한다
+            yaw = -12
+            d = 1 - seg(t, 0.52, 0.64) * (1 - seg(t, 0.88, 0.99))
+            f.look(36 * d + 4 * (1 - d), -13 * d + 5 * (1 - d))
+            set_body(f, 0, 1 + 0.006 * br - 0.012 * d, rx=5 * d - 1.5, y=-0.05 * d + 0.03)
+            head(5 * d - 1, -5 * d + 5 * (1 - d), 12 * d - 4 * (1 - d))
+            at = [0.09, 0.25, 0.41]
+            hit = max(bell(t, a - 0.06, a + 0.06) for a in at)
+            for i, a in enumerate(at):
+                size[i] = seg(t, a - 0.015, a + 0.035) * (1 - seg(t, 0.90, 0.985))
+            u = seg(t, 0.14, 0.20) + seg(t, 0.30, 0.36) if t < 0.6 else 2 * (1 - seg(t, 0.70, 0.86))
+            bpy.context.view_layer.update()
+            pts = [cv.matrix_world @ Vector((e.location.x, -0.020, e.location.z)) for e in P['dabs']]
+            tip = pts[0].lerp(pts[1], min(1, u)) if u <= 1 else pts[1].lerp(pts[2], u - 1)
+            R = cv.matrix_world.to_3x3()
+            nn, left = (R @ Vector((0, -1, 0))).normalized(), (R @ Vector((-1, 0, 0))).normalized()
+            tip = tip + nn * 0.075 * (1 - hit)
+            back = (nn * 0.40 + left * 0.88 + Vector((0, 0, 0.10))).normalized()
+            stick = (tip + back * tipl, -back, d)
+            hands[-1] = Vector((-0.125, -0.565, 0.715))
+        elif name == 'alert':     # 두 손으로 눈을 가렸다가 손 하나를 내려 빼꼼 본다
+            yaw = 2
+            k = seg(t, 0.0, 0.17) * (1 - seg(t, 0.84, 1.0))
+            q = seg(t, 0.36, 0.48) * (1 - seg(t, 0.80, 0.92))
+            f.look(-34 + 38 * k, 4 * k)
+            for s in (-1, 1):
+                hands[s] = hands[s].lerp(Vector((s * 0.150, -0.545, 0.985)), k)
+            hands[-1] = hands[-1].lerp(Vector((-0.235, -0.560, 0.745)), q)
+            set_body(f, 0, 1 - 0.022 * k + 0.030 * q, ry=1.1 * math.sin(tau * 6 * t) * k * (1 - q) - 2.5 * q)
+            head(-2 * q, -5 * q)
+        elif name == 'joy':       # 두 손을 볼에 대고 들썩인다
+            yaw = 2
+            z, sq = hop(t, 0.02, 0.48, 0.055)
+            z2, sq2 = hop(t, 0.50, 0.96, 0.055)
+            set_body(f, z + z2, sq * sq2, ry=3.5 * math.sin(tau * t))
+            f.look(6 * math.sin(tau * t), 8)
+            for s in (-1, 1):
+                hands[s] = Vector((s * 0.285, -0.500, 0.775 + 0.012 * math.sin(tau * 2 * t)))
+            head(-3, 6 * math.sin(tau * t))
+        elif name == 'sleep':     # 앞머리와 손 뒤로 얼굴이 사라진다
+            yaw = 2
+            set_body(f, 0, 0.955 + 0.014 * br, rx=2)
+            head(17 + 1.2 * br, 4)
+            for s in (-1, 1):
+                hands[s] = Vector((s * 0.145, -0.575, 0.640))
+        else:                     # 손 뒤에서 이쪽저쪽을 슬쩍 본다
+            k = seg(t, 0.28, 0.38) * (1 - seg(t, 0.64, 0.76))
+            f.look(-35 + 41 * k, 5 * k)
+            set_body(f, 0, 1 + 0.010 * br, ry=1.0 * math.sin(tau * t))
+            head(0.8 * br, -2 + 4 * k, -3 + 5 * k)
+        f.root.rotation_euler = (0, 0, math.radians(yaw))
+        bpy.context.view_layer.update()
+        inv = f.body.matrix_world.inverted()
+        if stick:                 # 붓끝이 먼저고 손이 그 자리로 간다. 물러날 때는 붓을 세워 쥔 채 입가로
+            H, dr, d = stick
+            W = f.body.matrix_world @ hands[1]
+            H = W.lerp(H, d) + Vector((0, -0.05, 0.04)) * 4 * d * (1 - d)
+            up = Vector((0.30, -0.42, 1.0)).normalized()
+            dr = up.lerp(dr, d).normalized()
+            hands[1] = inv @ H
+            poles[1] = (0.75 - 0.65 * d, -0.10, -1.0)
+            B.location = H
+            B.rotation_mode = 'QUATERNION'
+            B.rotation_quaternion = dr.to_track_quat('Z', 'Y')
+        else:                     # 쉴 때는 이젤 받침 위에 놓여 있다
+            g = bpy.data.objects['easel'].matrix_world
+            B.location = g @ Vector((0.12, -0.062, 0.228))
+            B.rotation_mode = 'QUATERNION'
+            B.rotation_quaternion = (g.to_3x3() @ Vector((-1, 0, 0.0))).to_track_quat('Z', 'Y')
+        for s in (-1, 1):
+            f.reach(s, hands[s], poles.get(s))
+        for e, k in zip(P['dabs'], size):
+            e.scale = (max(k, 1e-4),) * 3
     elif c == 'noya':
-        eye = dict(work='chic', work2='chic', alert='alert', idle='chic', joy='chic', sleep='sleep')[name]
+        eye = dict(work='chic', alert='alert', idle='chic', joy='chic', sleep='sleep')[name]
         hx, hy, hz = f.head_rest
         head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 5), hy + math.radians(roll), math.radians(turn)))
         T = P['tail']
@@ -569,47 +692,43 @@ def pose(f, P, name, t):
         f.head.location = f.head_loc
         for pin, r in P['cards']:
             pin.rotation_euler = (0, r, 0)
-        if name == 'work':        # 꼬리에 쥔 붓으로 칠한다
-            yaw = -10
-            s = math.sin(tau * 2 * t)
-            T.set(2 + 5.5 * s, 0.012 + 0.040 * math.sin(tau * t), True)
-            head(0 + 1.5 * math.sin(tau * t), 2 * math.sin(tau * t), -9 + 3 * s)
-            set_body(f, 0, 1 + 0.006 * br, ry=-1.5)
-        elif name == 'work2':     # 알림판을 돌아보고 카드를 하나씩 고른다
-            yaw = -10
-            T.set(-8 + 7 * math.sin(tau * t), 0.02 + 0.02 * math.sin(tau * t), False)
-            head(-9 + 2 * math.sin(tau * t), 3, -34 + 9 * math.sin(tau * t))
-            set_body(f, 0, 1 + 0.006 * br, ry=-2)
+        if name == 'work':        # 고개는 그대로 두고 꼬리로 팻말만 건성으로 흔든다. 뒤 알림판의 카드가 살랑인다
+            yaw = -6
+            T.set(3 * math.sin(tau * t), 0.035 + 0.020 * math.sin(tau * 2 * t), 11 * math.sin(tau * 2 * t))
+            head(0.6 * math.sin(tau * t), 1.0, -3)
+            set_body(f, 0, 1 + 0.006 * br)
+            if 0.40 < t < 0.47:
+                eye = 'sleep'
             for i, (pin, r) in enumerate(P['cards']):
                 k = (t - i * 0.25) % 1.0
-                pin.rotation_euler = (math.radians(-9) * bell(k, 0, 0.30), r + math.radians(8) * math.sin(tau * 3 * k) * max(0, 1 - k * 2.2), 0)
+                pin.rotation_euler = (math.radians(-7) * bell(k, 0, 0.30), r + math.radians(7) * math.sin(tau * 3 * k) * max(0, 1 - k * 2.2), 0)
         elif name == 'alert':
             yaw = 4
-            T.set(-6 + 9 * math.sin(tau * 2 * t), 0.05 + 0.02 * math.sin(tau * 2 * t), False)
+            T.set(3 * math.sin(tau * 2 * t), 0.085 + 0.02 * math.sin(tau * 2 * t), 13 * math.sin(tau * 3 * t))
             z, sq = hop(t, 0, 0.5, 0.03)
             head(-5, 8 - 4 * math.sin(tau * t), 4)
             set_body(f, z, sq)
         elif name == 'joy':
             yaw = 2
-            T.set(-4 + 14 * math.sin(tau * 2 * t), 0.09 + 0.05 * math.sin(tau * 2 * t + 1), False)
+            T.set(4 * math.sin(tau * 2 * t), 0.11 + 0.04 * math.sin(tau * 2 * t + 1), 15 * math.sin(tau * 2 * t))
             z, sq = hop(t, 0.02, 0.5, 0.07)
             head(-7 + 3 * math.sin(tau * 2 * t), 7 * math.sin(tau * t), 5)
             set_body(f, z, sq)
         elif name == 'sleep':
             yaw = 2
-            T.set(-4, 0.0, False)
+            T.set(0, 0.0, 0, False)
             f.head.location = (-0.235, -0.165, 0.222 + 0.004 * br)
             head(-5 + 0.8 * br, -9, -2)
             set_body(f, 0, 1.0)
             f.parts['curl_g'].scale = (1 + 0.004 * br, 1 + 0.004 * br, 1 + 0.020 * br)
         else:
-            T.set(-4 + 5 * math.sin(tau * t), 0.015 + 0.015 * math.sin(tau * t + 1), False)
+            T.set(2 * math.sin(tau * t), 0.010 + 0.010 * math.sin(tau * t + 1), 4 * math.sin(tau * t))
             head(0, 2.5 * math.sin(tau * t), 4 * math.sin(tau * t - 0.8))
             set_body(f, 0, 1 + 0.008 * br)
     elif c == 'bito':
-        eye = dict(work='focus', alert='alert', idle='ready', joy='joy', sleep='sleep')[name]
+        eye = dict(work='focus', alert='alert', idle='ready', joy='wink' if t < 0.5 else 'alert', sleep='sleep')[name]      # 기쁠 때는 윙크했다가 눈이 커진다
         hx, hy, hz = f.head_rest
-        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 5), hy + math.radians(roll), math.radians(turn)))
+        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 19), hy + math.radians(roll), math.radians(turn)))
         arm = lambda s, fwd, out=0, inn=0: setattr(f.parts[f'arm{s}'], 'rotation_euler', (math.radians(-fwd), math.radians(-s * out), math.radians(-inn * s)))
         on = 0.0 if name == 'sleep' else 1.0
         strength(P['gridm'], 0.55 * on)
@@ -624,14 +743,18 @@ def pose(f, P, name, t):
                 if t > 0.93:
                     grow[i] = 1 - 0.70 * out
             k = math.sin(tau * 6 * t)
-            arm(1, 64 + 7 * k, 2, 14 - 10 * math.sin(tau * t))
-            arm(-1, 64 - 7 * k, 2, 14 + 10 * math.sin(tau * t))
-            head(9 + 1.5 * math.sin(tau * 2 * t), 3 * math.sin(tau * t), 9 * math.sin(tau * (t - 0.25)))
-            set_body(f, 0.004 * abs(k), 1.0, rx=3)
+            arm(1, 66 + 7 * k, 2, 12 - 10 * math.sin(tau * t))
+            arm(-1, 66 - 7 * k, 2, 12 + 10 * math.sin(tau * t))
+            show = seg(t, 0.72, 0.78) * (1 - seg(t, 0.94, 1.0))        # 다 맞추면 이쪽을 보며 윙크
+            eye = 'focus' if t < 0.14 else 'left' if t < 0.30 else 'right' if t < 0.46 else 'left' if t < 0.60 else 'focus' if t < 0.75 else 'wink' if t < 0.95 else 'focus'
+            head(7 - 9 * show + 1.5 * math.sin(tau * 2 * t), 3 * math.sin(tau * t) + 5 * show, 6 * math.sin(tau * (t - 0.25)) * (1 - show))
+            set_body(f, 0.004 * abs(k), 1.0, rx=6 - 4 * show)
+            if show:
+                arm(1, 64 + 60 * show, 2 + 26 * show, 14 * (1 - show))
         elif name == 'alert':
             z, sq = hop(t, 0.0, 0.46, 0.07)
             arm(1, 8, 128 + 14 * math.sin(tau * 2 * t))
-            arm(-1, 12, 6)
+            arm(-1, 10, 26)
             head(-4, 7 * math.sin(tau * t), 4)
             set_body(f, z, sq)
         elif name == 'joy':
@@ -642,23 +765,24 @@ def pose(f, P, name, t):
             head(-6, 6 * math.sin(tau * t))
             set_body(f, 0.75 * (z + z2), sq * sq2)
         elif name == 'sleep':
-            arm(1, 6, 3)
-            arm(-1, 6, 3)
+            arm(1, 8, 20)
+            arm(-1, 8, 20)
             head(13 + 1.2 * br, 9)
             set_body(f, 0, 1 + 0.004 * br, rx=2)
         else:
-            arm(1, 10 + 3 * br, 7)
-            arm(-1, 10 - 3 * br, 7)
-            head(2, 4 * math.sin(tau * t), 7 * math.sin(tau * t - 0.7))
+            arm(1, 8 + 3 * br, 26)
+            arm(-1, 8 - 3 * br, 26)
+            head(0, 4 * math.sin(tau * t), 7 * math.sin(tau * t - 0.7))
             set_body(f, 0, 1 + 0.006 * br)
+            eye = 'left' if 0.20 < t < 0.34 else 'right' if 0.70 < t < 0.86 else 'ready'
         for i in range(4):
             P['bars'][i].scale = (grow[i], 1, 1)
             strength(P['barm'][i], glowv[i])
     else:
-        eye = dict(work='focus', alert='alert', idle='calm', joy='joy', sleep='sleep')[name]
+        eye = dict(work='focus', alert='alert', idle='calm', joy='calm', sleep='sleep')[name]       # 기뻐도 눈은 그대로다. 높이와 기울기로만 안다
         led = [0.0] * 4
         if name == 'work':        # 타일 위를 미끄러지며 하나씩 살펴 등을 켠다
-            xs = [-0.40, -0.135, 0.135, 0.40]
+            xs = [-0.30, -0.10, 0.13, 0.36]      # 왼쪽은 모루의 이름표에 닿지 않을 만큼만 간다
             x = xs[0]
             for i in range(1, 4):
                 x += (xs[i] - xs[i - 1]) * seg(t, 0.20 * i - 0.06, 0.20 * i + 0.06)
@@ -674,7 +798,7 @@ def pose(f, P, name, t):
             set_body(f, z + z2, 1.0, ry=4 * math.sin(tau * t), rx=-UP - 3)
         elif name == 'joy':
             led = [2.0] * 4
-            set_body(f, 0.10 * (0.5 - 0.5 * math.cos(tau * 2 * t)), 1, ry=9 * math.sin(tau * t), rx=-UP - 5)
+            set_body(f, 0.11 * (0.5 - 0.5 * math.cos(tau * 2 * t)), 1, ry=13 * math.sin(tau * t), rx=-UP - 5)
         elif name == 'sleep':
             set_body(f, -0.24 + 0.018 * br, 1, rx=-6, ry=3)
         else:
@@ -686,7 +810,7 @@ def pose(f, P, name, t):
             off, on = L.lin('#CFC6B6'), L.lin('#F07A10')
             L.sock(b, 'Base Color').default_value = tuple(p + (q - p) * k for p, q in zip(off, on))
     # 깜빡임: 빛나는 눈과 고양이 눈만, 고리마다 한 번
-    if name in ('idle', 'alert') and c != 'mongle' and 0.56 < t < 0.605:
+    if name in ('idle', 'alert') and c in ('noya', 'bito', 'solio') and 0.56 < t < 0.605:
         eye = 'sleep'
     f.show(eye)
     f.root.rotation_euler = (0, 0, math.radians(yaw))
@@ -764,6 +888,44 @@ def rest_props(P):
     """친구가 없을 때(바탕)의 소품 모습."""
     if 'leaf' in P:
         P['leaf'].hide_render = True
+    if 'mbrush' in P:
+        for o in P['mbrush'].children_recursive:
+            o.hide_render = True
+        for e in P['dabs']:
+            e.scale = (1e-4,) * 3
+
+
+def own_props(c, P):
+    """친구와 함께 움직이는 소품을 켜고, 실루엣에 넣을 물체를 모은다."""
+    obs = []
+    if c == 'yuzu':
+        obs = [P['leaf']]
+    if c == 'moru':
+        obs = list(P['mbrush'].children_recursive)
+    for o in obs:
+        o.hide_render = False
+    if c == 'mongle':
+        obs = list(P['letter'].children_recursive) + list(P['handset'].children_recursive)
+    return obs
+
+
+def silhouette(f, extra, path):
+    """친구만 오린 알파 한 장. 벽과 색이 닮은 흰 털도 구멍 없이 오려 낸다."""
+    sc = L.scene()
+    mine = set(f.root.children_recursive) | set(extra)
+    cy, r = sc.cycles, sc.render
+    keep = (cy.samples, cy.use_denoising, cy.max_bounces, r.film_transparent, cy.use_adaptive_sampling)
+    for o in bpy.data.objects:
+        if o.type not in ('EMPTY', 'LIGHT', 'CAMERA'):
+            o.is_holdout = o not in mine
+    cy.samples, cy.use_denoising, cy.max_bounces, r.film_transparent, cy.use_adaptive_sampling = 12, False, 0, True, False
+    r.image_settings.color_mode = 'RGBA'
+    render(path)
+    r.image_settings.color_mode = 'RGB'
+    for o in bpy.data.objects:
+        if o.type not in ('EMPTY', 'LIGHT', 'CAMERA'):
+            o.is_holdout = False
+    cy.samples, cy.use_denoising, cy.max_bounces, r.film_transparent, cy.use_adaptive_sampling = keep
 
 
 # ───────────── 좌표
@@ -793,8 +955,8 @@ def render(path):
     bpy.ops.render.render(write_still=True)
 
 
-ALL = ['mongle', 'yuzu', 'noya', 'bito', 'solio']
-HEAD = dict(mongle=1.03, yuzu=1.22, noya=1.42, bito=1.11, solio=1.38)
+ALL = ['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio']
+HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.50, noya=1.42, bito=1.17, solio=1.38)
 
 L.reset()
 L.setup_render(RES, SAMPLES, look='AgX - Medium High Contrast', exposure=0.02)
@@ -826,9 +988,9 @@ if DO == 'meta':
         x, y, z, _ = SPOT[c]
         b = crop(cam, c)
         top, foot = px(cam, (x, y, z + HEAD[c])), px(cam, (x, y, z))
-        hw = dict(mongle=0.56, yuzu=0.46, noya=0.48, bito=0.40, solio=0.50)[c]
+        hw = dict(mongle=0.56, yuzu=0.46, moru=0.66, noya=0.48, bito=0.40, solio=0.50)[c]
         l, r = px(cam, (x - hw, y, z + 0.4)), px(cam, (x + hw, y, z + 0.4))
-        label = px(cam, dict(mongle=(-1.52, 0.30, Z0), yuzu=(-0.12, 0.02, Z0), noya=(2.30, 0.30, Z0), bito=(-1.72, -2.46, 0), solio=(1.74, -2.30, 0))[c])
+        label = px(cam, dict(mongle=(-1.52, 0.30, Z0), yuzu=(-0.12, 0.02, Z0), moru=(1.04, 0.42, Z0), noya=(2.60, 0.36, Z0), bito=(-1.72, -2.46, 0), solio=(1.74, -2.30, 0))[c])
         m['friends'][c] = dict(crop=b, top=top, foot=foot, left=l[0], right=r[0], label=label)
     tb = [px(cam, (TR[0] + sx * 0.60, TR[1] + sy * 0.44, z)) for sx in (-1, 1) for sy in (-1, 1) for z in (0, 0.42)]
     W, H = RES
@@ -861,8 +1023,7 @@ elif DO == 'still':
     rest_props(P)
     for c in only:
         f = make(c, P)
-        if c == 'yuzu':
-            P['leaf'].hide_render = False
+        own_props(c, P)
         nme, _, t = want[c].partition('@')
         pose(f, P, nme, float(t or 0.3))
     print('BUILT', round(time.time() - T0, 1))
@@ -879,20 +1040,22 @@ elif DO == 'clip':
     if not os.path.exists(base + '/none.png') and not only:
         render(base + '/none.png')
     f = make(c, P)
-    if c == 'yuzu':
-        P['leaf'].hide_render = False
+    extra = own_props(c, P)
     print('BUILT', round(time.time() - T0, 1), flush=True)
     for item in opt('--list').split(','):
         nme, N = item.split(':')
         N = int(N)
         d = os.path.join(base, nme)
         os.makedirs(d, exist_ok=True)
+        cut = c not in ('mongle', 'solio')      # 둘은 벽, 바닥과 색이 멀어 바탕과의 차이만으로 깨끗이 오려진다
         idx = range(N) if not only else [int(float(x) * N) for x in only.split('+')]
         for i in idx:
-            p = os.path.join(d, f'{i:03d}.png')
-            if os.path.exists(p):
+            p, a = os.path.join(d, f'{i:03d}.png'), os.path.join(d + '_a', f'{i:03d}.png')
+            if os.path.exists(p) and (not cut or os.path.exists(a)):
                 continue
             pose(f, P, nme, i / N)
             render(p)
+            if cut:
+                silhouette(f, extra, a)
         print('POSE', c, nme, round(time.time() - T0, 1), flush=True)
 print('DONE', DO, OUT, round(time.time() - T0, 1))

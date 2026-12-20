@@ -280,7 +280,7 @@ if(!process.versions.electron){
         if(only('office')&&mode==='main'){
           await require('./solio-office-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests,paletteRun});
         }
-        // 같은 방의 3D 보기(2026-12-19). 봇 다섯 친구의 영상, 다가가기, 쟁반, 보기 바꾸기
+        // 같은 방의 3D 보기(2026-12-19). 봇 여섯 친구의 영상, 다가가기, 쟁반, 보기 바꾸기
         if((only('office')||only('office3d'))&&mode==='main'){
           await require('./solio-office-room-browser-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
