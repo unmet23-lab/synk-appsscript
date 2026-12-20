@@ -5,7 +5,9 @@ import page from '../lib/공개쪽읽기.js';
 import {key,publicUrl,verify,DAY} from './선별.mjs';
 import {fit} from './협업.mjs';
 import {comparePlan} from './기획대조.mjs';
-import {article,isBoard,boardLinks,boardItem,boards,screen,invalid,request,video,agencyBuyer} from './영상게시판.mjs';
+import {article,isBoard,boardLinks,boardItem,boards,plain,screen,invalid,request,video,agencyBuyer} from './영상게시판.mjs';
+import {crew,crewPost,specialist} from './전문게시판.mjs';
+import {recent,observe,prioritize,report} from './반복발주.mjs';
 import {lanes,hunt,assess} from './영상조사.mjs';
 
 const signs=[
@@ -26,9 +28,9 @@ function hasDeadline(body,s){
   const [y,m,d]=s.split('-').map(Number);
   const stamp=y+'\\s*[-./년]\\s*0?'+m+'\\s*[-./월]\\s*0?'+d+'(?!\\d)';
   const marker='(?:모집|접수|제안|신청|지원|응모|입찰|제출)';
-  return new RegExp(marker+'\\s*(?:기간|마감일?|기한|일시)?[ :：~]*'+stamp+'|'+stamp+'\\s*(?:까지\\s*)?'+marker+'\\s*(?:마감|종료|접수|가능|해|하)').test(body);
+  return new RegExp(marker+'\\s*(?:기간|마감일?|기한|일시)?[ :：~]*'+stamp+'|'+stamp+'(?:일)?\\s*(?:까지\\s*)?'+marker+'\\s*(?:마감|종료|접수|가능|해|하)').test(body);
 }
-export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,local=false){
+export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,local=false,track){
   const url=publicUrl(x?.url);
   if(!url||!date(x.date)||x.date>day||Date.parse(day)-Date.parse(x.date)>30*DAY||
     !clean(x.evidence,local?8:15,90)||(!local&&!inputs(x))||!index||index.missing?.length||
@@ -38,15 +40,16 @@ export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,
   const doc=await read(url,{전체시한:12000,시한:8500});
   if(!doc?.됨)return reject('접속 또는 판독 실패');
   if(publicUrl(doc.끝주소)!==url||await verify({url,evidence:x.evidence},async()=>doc)!=='근거 일치')return reject('원문 주소와 인용');
-  const body=article(doc.글,url);
+  const post=local&&url.startsWith(crew+'/')?crewPost(url,doc,day):null;
+  const body=post?.body??article(doc.글,url);
   const i=body.toLowerCase().indexOf(x.evidence.toLowerCase());
   if(i<0)return reject('연속 인용');
-  const known=boards.some(b=>url.startsWith(b+'/'));
+  const known=!!post||boards.some(b=>url.startsWith(b+'/'));
   if(known){
-    const original=boardItem(url,doc);
+    const original=post??boardItem(url,doc);
     if(!original||original.date!==x.date||original.deadline!==x.deadline)return reject('게시일과 마감 대조');
   }
-  const near=known?body:body.slice(Math.max(0,i-450),i+1000);
+  const near=(known?body:body.slice(Math.max(0,i-450),i+1000)).replace(/(?:정규직|시급)이\s*아닌\s*(?=건별|건당|편당)/g,'');
   const risk=fit({evidence:near},day).issues.filter(k=>k!=='발주 전 신호');
   const rolling=!x.deadline&&/충원\s*시|상시\s*모집/.test(near)&&/건당|건별|유상/.test(near);
   if(risk.some(k=>k!=='상시 등록'||!rolling)||invalid.test(near))return reject('접수 제한과 채용');
@@ -60,11 +63,13 @@ export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,
   if(info.error)return reject(info.error);
   if(!x.deadline&&!rolling)return reject('접수 마감 미확인');
   if(x.lane==='대행사'&&!agencyBuyer(near))return reject('대행사 발주 근거 미확인');
+  if(post&&!x.deadline)return reject('접수 마감 미확인');
   if(!rolling&&!known&&!hasDeadline(near,x.deadline))return reject('신청 마감 근거 불일치');
   const signal=rolling?'수시 접수 확인 필요':'공개 모집 확인 필요';
   // 공개 게시판은 원문이나 제목을 기록하지 않고 PC가 확인한 고정 분류만 남긴다.
   if(local)c.evidence=info.tags.join(', ');
-  return {...c,...info,signal,deadline:x.deadline,sourceVersion:key(near)};
+  const row={...c,...info,signal,deadline:x.deadline,sourceVersion:key(near)};
+  return track?track(row,near,x):row;
 }
 
 async function attempt(task){
@@ -76,8 +81,8 @@ async function attempt(task){
     }catch(e){if(retry)throw e;}
   }
 }
-// 두 게시판의 목록 3개 외에 상세 원문은 합계 10곳까지 읽는다. 게시판도 같은 분야의 수집량과 확인량에 포함한다.
-export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read=page.읽기,links=boardLinks,choose=assess}){
+// 모든 경로에서 상세 10곳까지 읽는다. 공식 대행사 후보와 전문 게시판을 함께 배정한다.
+export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read=page.읽기,links=boardLinks,choose=assess,extra=links===boardLinks?specialist:null,historyDir=dir,remaining=10}){
   const file=huntFile(dir,day);
   if(fs.existsSync(file))return JSON.parse(fs.readFileSync(file,'utf8'));
   const errors=[],excluded={},rows=[],attempted=new Set(seen);
@@ -87,37 +92,75 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
     const items=await attempt(retry=>find(day,focus,l,retry));
     return items.slice(0,l.limit);
   }));
-  const urls=await links(read,seen,errors,prefer==='게시판');
+  const history=recent(historyDir,day,errors),records=[];
+  const limit=Number.isInteger(remaining)?Math.max(0,Math.min(10,remaining)):10;
+  const [regular,special,results]=await Promise.all([links(read,seen,errors,prefer==='게시판'),
+    extra?extra(read,day,history,errors):[],search]);
+  const agencyReserve=Math.min(results[1].value?.length||0,prefer==='공식'?4:3);
+  const reserve=agencyReserve+Math.min(2,(results[0].value?.length||0)+(results[2].value?.length||0));
+  const options=new Map();
+  for(const item of special)if(!attempted.has(key(item.url))&&!options.has(item.url))options.set(item.url,item);
+  const urls=regular.slice(0,Math.max(0,limit-reserve-Math.min(2,options.size)));
+  for(const url of options.keys())if(!urls.includes(url)&&urls.length<limit-reserve)urls.push(url);
+  function register(x,body,post){
+    const org=post?.org??body.match(/(?:저희|당사)는?\s*((?:주식회사|\(주\)|㈜)\s*[가-힣a-z0-9]{2,20})(?:입니다|에서)/i)?.[1];
+    const r=observe({...x,body,org,stamp:options.get(x.url)?.stamp,agency:agencyBuyer(body),closed:post?.closed||!!x.deadline&&x.deadline<=day||/이미 마감|모집 종료(?:됨|되었습니다)|모집마감(?:됨|되었습니다)|접수마감(?:됨|되었습니다)|마감된 공고/.test(body)},history);
+    records.push(r);
+    return r;
+  }
+  function track(c,body,x){
+    const r=records.find(v=>v.url===c.url)??register(x,body);
+    if(r.status!=='검증 대기')return reject(r.status);
+    r.status=isBoard(c.url)?'그록 보류':'선별';
+    return prioritize(c,r);
+  }
   const board=await Promise.all(urls.map(async url=>{
     attempted.add(key(url));
     try{
       const doc=await read(url,{전체시한:12000,시한:8500});
-      const x=boardItem(url,doc);
+      const film=url.startsWith(crew+'/');
+      const post=film?crewPost(url,doc,day):null;
+      const x=film?(post&&{url,date:post.date,evidence:post.evidence,deadline:post.deadline,lane:agencyBuyer(post.body)?'대행사':'중소기업'}):boardItem(url,doc);
       if(!x)return reject(doc?.됨?'게시판 본문 형식':'접속 또는 판독 실패');
       const lane=stats[x.lane];
       lane.received++;lane.checked++;
-      return await validateLead(x,day,index,async()=>doc,reject,true);
+      if(!date(x.date)||x.date>day||Date.parse(day)-Date.parse(x.date)>30*DAY)return reject('게시일 확인');
+      const org=url.startsWith(boards[1]+'/')?plain(doc.글.match(/<ul class="rc_wrap1_ul3 font-B">([^<]{1,60})<\/ul>/)?.[1]||''):'';
+      const record=register(x,post?.body??article(doc.글,url),post||{org:org||undefined});
+      if(record.status!=='검증 대기')return reject(record.status);
+      const c=await validateLead(x,day,index,async()=>doc,reject,true,track);
+      if(!c)record.status='원문 조건 미충족';
+      return c;
     }catch{return reject('접속 또는 판독 실패');}
   }));
   const valid=board.filter(Boolean);
-  if(valid.length){
+  // 사전 협업은 같은 비식별 검토에 넣되 제안 대기열이나 원문 일치 건수에 섞지 않는다.
+  const partners=records.filter(r=>r.status==='협업 후보'&&isBoard(r.url)&&r.deadline>day).slice(0,2);
+  if(valid.length||partners.length){
     let selected;
     try{
       const facts=valid.map(({tags,flags,deadline},n)=>({n,tags,flags,기한:!!deadline}));
+      for(const r of partners)facts.push({n:facts.length,tags:[r.type,'협업 후보'],flags:['발주 미확정'],기한:true});
       selected=await attempt(()=>choose(facts));
     }catch{selected=[];errors.push('그록 게시판 검토 미완료');}
+    for(const [i,r] of partners.entries()){
+      const a=selected.find(x=>x?.n===valid.length+i&&inputs(x));
+      if(a)r.preparation=a.edge.replace(/[\[\]()*#|`]/g,' ');
+    }
     for(const [n,c] of valid.entries()){
       const answer=selected.find(x=>x?.n===n&&inputs(x));
       if(!answer||comparePlan({url:c.url,idea:answer.edge},index))reject('그록 선정 보류 또는 기획 중복');
-      else rows.push({...c,...hypothesis(answer)});
+      else {
+        records.find(r=>r.url===c.url).status='선별';
+        rows.push({...c,...hypothesis(answer)});
+      }
     }
   }
-  const results=await search;
-  if(!rows.length&&results.every(r=>r.status==='rejected'))throw Error('그록 조사 미완료');
+  if(!records.length&&!rows.length&&results.every(r=>r.status==='rejected'))throw Error('그록 조사 미완료');
   const queues=lanes.map(({name,limit},i)=>{
     const r=results[i],lane=stats[name];
     if(r.status==='rejected'){errors.push(name+' 조사 미완료');return [];}
-    const items=r.value.slice(0,limit-lane.received);
+    const items=r.value.slice(0,Math.max(0,limit-lane.received));
     lane.received+=items.length;
     return items.map(x=>({...x,lane:name}));
   });
@@ -128,18 +171,18 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
   let cursor=0;
   while(queues.some(q=>q.length)){
       const reserve=Math.max(0,(preferred?4:3)-stats.대행사.checked);
-      const i=queues[1].length&&reserve>0&&10-checked<=reserve?1:rotation[cursor++%rotation.length];
+      const i=queues[1].length&&reserve>0&&limit-checked<=reserve?1:rotation[cursor++%rotation.length];
       const x=queues[i].shift();
       if(!x)continue;
       const url=publicUrl(x.url);
       if(!url){reject('공개 원문 주소 확인');continue;}
       if(attempted.has(key(url))){reject('기존 원문 중복');continue;}
-      if(checked>=10){reject('원문 대조 한도');continue;}
+      if(checked>=limit){reject('원문 대조 한도');continue;}
       try{
         const c=await validateLead(x,day,index,async(u,opts)=>{
           attempted.add(key(u));checked++;stats[x.lane].checked++;
           return read(u,opts);
-        },reject);
+        },reject,false,track);
         if(c)rows.push(c);
       }catch{reject('접속 또는 판독 실패');}
   }
@@ -148,7 +191,13 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
   const received=rows.length+Object.values(excluded).reduce((n,v)=>n+v,0);
   const unknown=checked-Object.values(stats).reduce((n,s)=>n+s.checked,0);
   if(unknown)stats.게시판미확인={received:unknown,checked:unknown,matched:0};
-  const result={day,rows,excluded,received,checked,stats,errors};
+  records.sort((a,b)=>Number(b.status==='선별')-Number(a.status==='선별')||Number(b.agency)-Number(a.agency)||a.url.localeCompare(b.url));
+  if(records.length){
+    const stem=path.join(historyDir,day+'.발주관찰');
+    save(stem+'.md',report(day,records));
+    save(stem+'.json',JSON.stringify({day,records})+'\n');
+  }
+  const result={day,rows,excluded,received,checked,stats,errors,observed:records.length};
   save(file,JSON.stringify(result)+'\n');
   return result;
 }

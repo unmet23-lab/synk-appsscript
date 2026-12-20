@@ -86,7 +86,7 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   for(const r of follow.rows)stages[r.stage]=(stages[r.stage]||0)+1;
   const brief={조사방향:focus,후속:stages,성과:follow.metrics,영상경로14일:follow.video,조사수신:batch?.received??null,원문일치:rows.length,
     대상:pick?{단계:status,제품:product,신호:pick.signal,마감일수:pick.days??null,보완:pick.notes,시연:source?.flags?source.tags.join(', '):pick.sample}:null};
-  return {flow,joint,desk:{day,pick,follow,brief,errors,quotes,excluded:batch?.excluded,stats:batch?.stats,checked:batch?.checked,
+  return {flow,joint,desk:{day,pick,follow,brief,errors,quotes,excluded:batch?.excluded,stats:batch?.stats,observed:batch?.observed,checked:batch?.checked,
     inquiries:rows.filter(c=>c.flags&&!events.some(e=>e.id===c.id)),ready:joint.order.shortlist.length},list};
 }
 
@@ -104,6 +104,7 @@ export function saveDesk(dir,d,result,save){
   if(!d)return;
   const {pick:p,day,follow}=d;
   const out=['# '+day+' 수주 준비와 후속 검토','',d.brief.조사방향,...d.errors,''];
+  if(d.observed)out.push('[반복 의뢰 기록과 예상 작업비](./'+day+'.발주관찰.md)','');
   if(d.brief.조사수신!=null){
     out.push('추가 조사 '+d.brief.조사수신+'건, 원문 확인 '+d.brief.원문일치+'건.');
     if(d.stats){
