@@ -225,48 +225,63 @@ function JSON쓰기(파일, 값) {
 const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue']);
 // 12-19 트랙 남은 일의 날짜 알림(tools/남은일날짜.js)도 여덟 자리를 쓰지 않고 맨 끝 「날이 된 남은 일」 칸에 따로 싣는다.
 const 날짜알림 = (x) => x?.kind === 'track_due';
+const 성적표알림 = (x) => x?.id === 'marketing-play-scoreboard';
 const 날짜알림상한 = require('./남은일날짜.js').아침상한;
 function 보고항목(목록) {
   const 기회 = 목록.filter(x => 영업알림.has(x.id));
-  const 일반 = 목록.filter(x => !영업알림.has(x.id) && !날짜알림(x)).slice(0, 8);
+  const 일반 = 목록.filter(x => !영업알림.has(x.id) && !날짜알림(x) && !성적표알림(x)).slice(0, 8);
   const 날 = 목록.filter(날짜알림);
   // 날이 된 줄은 상한까지, 일주일 넘게 묵은 줄의 수(track-due-older)는 늘 맨 끝에 싣는다.
   const 날표시 = [...날.filter(x => x.id !== 'track-due-older').slice(0, 날짜알림상한), ...날.filter(x => x.id === 'track-due-older')];
   // 이 단계에서 원래 우선 경보 여덟 개는 유지한다. 고객 문의와 영업 기회, 날이 된 남은 일은 별도다.
-  return [...기회, ...일반, ...날표시];
+  return [...기회, ...목록.filter(성적표알림).slice(0, 1), ...일반, ...날표시];
 }
 
 function 본문만들기(항목들, 되살림, 실적 = '') {
-  const 줄들 = ['SYNK · 아침 점검'];
+  const 머리 = ['SYNK · 아침 점검'];
   if (되살림?.예약) {
-    줄들.push(`- 백업 자동 재시작: ${되살림.예약} (${되살림.결과 || '시작함'})`);
+    머리.push(clean('- 백업 자동 재시작: ' + 되살림.예약 + ' (' + (되살림.결과 || '시작함') + ')', 150));
   }
   const 표시 = 보고항목(항목들);
   const 영업수 = 표시.filter(x => 영업알림.has(x.id)).length;
-  const 날표시 = 표시.filter(날짜알림);
-  // 날이 된 남은 일 칸의 길이만큼 일반 설명을 줄여, 날짜 칸이 붙어도 한 통 한도(3,900자) 안에 든다. 날짜 칸이 없으면 예전 그대로다.
-  const 날블록 = 날표시.length ? 날표시.reduce((s, x) => s + Math.min(150, String(x.title || '').length) + Math.min(90, String(x.detail || '').length) + 8, 16) : 0;
-  const 일반상한 = 표시.length - 날표시.length > 8 ? Math.max(75, Math.floor((3400 - 영업수 * 396) / 8) - 157) : 240;
-  const 줄인상한 = 날블록 ? Math.max(75, Math.min(일반상한, Math.floor((3400 - 영업수 * 396 - 날블록) / 8) - 157)) : 일반상한;
-  if (영업수) 줄들.push('오늘 볼 영업 기회');
-  // 텔레그램 한 통 한도 이내에서 모든 제목, 초안 위치와 재시작 안내를 보장한다.
-  let 날머리 = false;
-  for (const [번호, x] of 표시.entries()) {
-    if (영업수 && 번호 === 영업수 && !날짜알림(x)) 줄들.push('확인할 일');
-    if (날짜알림(x) && !날머리) { 줄들.push('날이 된 남은 일'); 날머리 = true; }
-    const 제목 = clean(x.title, 150);
-    const 상한 = 날짜알림(x) ? 90 : 영업알림.has(x.id) ? 240 : 줄인상한;
-    const 설명 = x.detail ? clean(x.detail, 상한) : '';
-    줄들.push(`- ${제목}${설명 ? `\n  ${설명}` : ''}`);
-  }
-  if (실적) 줄들.push(clean(실적, 240));
-  const 날넘침 = 항목들.filter(날짜알림).length - 날표시.length;
+  const 날수 = 표시.filter(날짜알림).length;
+  const 날넘침 = 항목들.filter(날짜알림).length - 날수;
   const 일반넘침 = 항목들.length - 표시.length - 날넘침;
-  if (일반넘침 > 0) {
-    줄들.push(`그 밖에 ${일반넘침}건 더 있어요.`);
+  const 끝 = [];
+  if (실적) 끝.push(clean(실적, 240));
+  if (일반넘침 > 0) 끝.push('그 밖에 ' + 일반넘침 + '건 더 있어요.');
+  if (날넘침 > 0) 끝.push('날이 된 남은 일이 ' + 날넘침 + '줄 더 있어요(node tools/남은일날짜.js).');
+
+  const 항목 = 표시.map(x => ({
+    제목: clean(x.title, 150), 설명: clean(x.detail, 성적표알림(x) ? 800 : 날짜알림(x) ? 90 : 240),
+    영업: 영업알림.has(x.id), 날짜: 날짜알림(x), 성적표: 성적표알림(x),
+  }));
+  function 구성(일반상한, 제목상한 = 150, 날짜상한 = 90, 성적표상한 = 800) {
+    const 줄들 = [...머리];
+    if (영업수) 줄들.push('오늘 볼 영업 기회');
+    for (const [번호, x] of 항목.entries()) {
+      if (영업수 && 번호 === 영업수 && !x.날짜) 줄들.push('확인할 일');
+      if (x.날짜 && 번호 === 항목.length - 날수) 줄들.push('날이 된 남은 일');
+      const 상한 = x.성적표 ? 성적표상한 : x.날짜 ? 날짜상한 : x.영업 ? 240 : 일반상한;
+      const 설명 = x.설명.slice(0, 상한);
+      줄들.push('- ' + x.제목.slice(0, 제목상한) + (설명 ? '\n  ' + 설명 : ''));
+    }
+    return [...줄들, ...끝].join('\n');
   }
-  if (날넘침 > 0) 줄들.push(`날이 된 남은 일이 ${날넘침}줄 더 있어요(node tools/남은일날짜.js).`);
-  return 줄들.join('\n');
+
+  // 실제 본문 길이로 계산해 영업 초안 위치와 일반 경보마다 최소 60자를 확보한다.
+  const 한도 = 3890;
+  const 일반수 = 항목.filter(x => !x.영업 && !x.날짜 && !x.성적표 && x.설명).length;
+  const 기본 = 구성(60);
+  if (기본.length <= 한도) {
+    const 줄인상한 = Math.min(240, 60 + Math.floor((한도 - 기본.length) / Math.max(1, 일반수)));
+    return 구성(줄인상한);
+  }
+  // 긴 제목과 날짜가 겹치면 먼저 줄이고 남은 공간에 성적표를 넣는다.
+  const 짧게 = 구성(60, 40, 40);
+  if (짧게.length <= 한도) return 짧게;
+  const 성적표길이 = 항목.find(x => x.성적표)?.설명.length ?? 0;
+  return 구성(60, 40, 40, Math.max(0, 성적표길이 - (짧게.length - 한도)));
 }
 
 /**
@@ -1404,6 +1419,22 @@ async function 실행(옵션 = {}) {
     }
   }
 
+  // 지난주 길별 성적표는 한국 시각 월요일에만 싣는다. 시험에서는 주입한 점검만 실행한다.
+  if (옵션.skipScoreboardCheck !== true && (옵션.scoreboardCheck || !process.env.NODE_TEST_CONTEXT)
+      && new Date(kst날짜(now)).getUTCDay() === 1) {
+    try {
+      const 점검 = 옵션.scoreboardCheck
+        || (await import(require('node:url').pathToFileURL(path.join(__dirname, '마케팅성적표', '성적표.mjs')).href)).아침점검용;
+      const 결과 = await 점검({ 지금: now.getTime(), 쓰기: !dryRun });
+      for (const e of Array.isArray(결과) ? 결과 : 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'marketing-play-scoreboard-failed', kind: 'marketing_scoreboard', needs_attention: true, notify: true,
+        title: '마케팅 길별 성적표 확인 못 함',
+        detail: `성적표 집계가 멈췄어요(${까닭}). node tools/마케팅성적표/성적표.mjs 요약으로 확인할 수 있어요.` });
+    }
+  }
+
   // 12-19 앱 소개서(tools/앱소개서점검.mjs, 유호님 「응, 붙여 줘」): 소개서가 출시 예정으로 적은 기능이 열렸는지와
   //   소개서 PDF 세 사본(저장소 판, 홈 사본, synk.im 파일)이 같은지 본다. 열렸는데 출시 예정 줄이 남았으면 고칠 소개서와 쪽을
   //   날마다 싣고, 사본 다름과 못 읽음은 둘째 날부터(파일 없음은 바로) 싣는다. 문제가 없는 날은 아무것도 싣지 않는다.
@@ -1567,7 +1598,10 @@ async function 실행(옵션 = {}) {
   if (radarRes && 업무루트 && !옵션.radarCheck && (radarRes.pendingBriefs?.length || radarRes.pendingLeads?.length)) {
     try {
       const 수 = 영업목록(옵션.radarDir || path.join(업무루트, '.tmp', '레이더'), radarRes);
-      if (수) text = text.replace('오늘 볼 영업 기회', '오늘 볼 영업 기회  PC 목록 .tmp/레이더/영업검토.md');
+      if (수) {
+        const 목록안내 = text.replace('오늘 볼 영업 기회', '오늘 볼 영업 기회  PC 목록 .tmp/레이더/영업검토.md');
+        if (목록안내.length <= 4096) text = 목록안내;
+      }
     } catch { /* 본문의 원래 초안 위치를 유지한다 */ }
   }
   let sendResult;

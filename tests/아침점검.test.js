@@ -722,8 +722,15 @@ test('앱 예약: 확인이 예외를 던지면 아침 점검은 끝까지 돌�
 test('앱 예약: 실제 예약멈춤.js --json을 띄워 읽고, 상한을 넘기거나 결과가 깨지면 「모름」과 까닭을 준다', () => {
   const 빈폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-앱예약-'));
   try {
-    const 실제 = 아침점검.앱예약읽기({ 띄우기: (명령, 인자, 설정) =>
-      spawnSync(명령, 인자, { ...설정, env: { ...process.env, SYNK_CLAUDE_SESSIONS: path.join(빈폴더, '없음') } }) });
+    const 실제 = 아침점검.앱예약읽기({ 띄우기: (명령, 인자, 설정) => {
+      const 출력 = path.join(빈폴더, '예약결과.json');
+      const fd = fs.openSync(출력, 'w');
+      try {
+        const 결과 = spawnSync(명령, 인자, { ...설정, stdio: ['ignore', fd, 'inherit'],
+          env: { ...process.env, SYNK_CLAUDE_SESSIONS: path.join(빈폴더, '없음') } });
+        return { ...결과, stdout: fs.readFileSync(출력, 'utf8') };
+      } finally { fs.closeSync(fd); }
+    } });
     assert.deepEqual(실제, { 상태: '모름', 이유: '앱 세션 기록 폴더(claude-code-sessions)를 못 찾았다', 회차들: [] });
   } finally {
     fs.rmSync(빈폴더, { recursive: true, force: true });
@@ -1815,5 +1822,22 @@ test('남은 일 날짜 알림: 여덟 자리를 쓰지 않고 맨 끝 칸에 �
     assert.equal(sent.length, 0);
   } finally {
     환경.지우기();
+  }
+});
+
+test('월요일 성적표와 영업 네 건, 날짜 알림을 함께 실어도 일반 경보 여덟 건의 상세를 남긴다', () => {
+  const 영업 = ['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue']
+    .map(id => ({ id, title: '영업'.repeat(75), detail: '가'.repeat(235) + '초안 위치' }));
+  const 성적표 = { id: 'marketing-play-scoreboard', title: '월요일 성적표', detail: '길별 실적'.repeat(200) };
+  const 일반 = Array.from({ length: 8 }, (_, i) => ({ id: 'warning-' + i, title: '일반 경보'.repeat(30), detail: '상세' + i + '나'.repeat(240) }));
+  const 날짜 = Array.from({ length: 8 }, (_, i) => ({ id: i ? 'due-' + i : 'track-due-older', kind: 'track_due',
+    title: '남은 일'.repeat(40), detail: '다'.repeat(120) }));
+  for (const 날 of [[], 날짜]) {
+    const 본문 = 아침점검.본문만들기([성적표, ...영업, ...일반, ...날], { 예약: '백업' }, '실적'.repeat(150));
+    assert.ok(본문.length <= 4096, String(본문.length));
+    assert.ok(본문.includes('길별 실적'));
+    assert.equal(본문.match(/초안 위치/g).length, 4);
+    for (const x of 일반) assert.ok(본문.includes(x.detail.slice(0, 60)), x.id);
+    if (날.length) assert.ok(본문.includes('날이 된 남은 일'));
   }
 });

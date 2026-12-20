@@ -1,0 +1,265 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { main as issue } from '../tools/책코드.mjs';
+import { main, mailOrders, normalizeOrder, parseIssued } from '../tools/책자동화/주문코드초안.mjs';
+
+const now = Date.parse('2030-01-06T16:00Z');
+const today = '2030-01-07';
+const orderId = () => 'mock7-' + randomUUID();
+const personal = () => ['SYNK', ...Array.from({ length: 2 }, () => randomBytes(2).toString('hex').toUpperCase())].join('-');
+function setup(t, rows) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orders-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const inbox = path.join(tmp, 'inbox.json');
+  const ledger = path.join(tmp, 'private/processed.json');
+  const archive = path.join(tmp, 'archive');
+  fs.writeFileSync(inbox, JSON.stringify(rows));
+  const args = ['--입력', inbox, '--원장', ledger, '--보관폴더', archive];
+  return { tmp, inbox, ledger, archive, args, execute: [...args, '--실행'] };
+}
+
+// 실제 CLI가 찍는 안내문을 사용한다. 서버 연결과 응답만 대체한다.
+async function reply(args, accessCode) {
+  const output = [];
+  await issue(args.slice(1), {
+    connect: async () => ({ post: async (_, { weeks }) => ({
+      codeId: 'rc_' + randomBytes(12).toString('hex'), accessCode, weeks,
+    }) }),
+    log: s => output.push(s),
+  });
+  return output.join('\r\n') + '\r\n';
+}
+
+test('기본 미리보기는 주문번호를 가리고 발급, 원장, 보관 폴더 생성이 없다', async t => {
+  const id = orderId();
+  const { tmp, args } = setup(t, { orders: [{ channel: '크몽', productId: 899460, orderId: id }, { channel: 'whop', productId: 'vibe-coding', orderId: id }] });
+  const result = await main(args, { runner: assert.fail, now });
+  assert.deepEqual(result.newOrders.map(x => [x.channel, x.lang, x.weeks]), [['kmong', 'ko', 52], ['whop', 'en', 52]]);
+  assert.match(result.newOrders[0].command, /책코드.mjs 발급 --판매처 kmong --주문 \[가림\] --주 52 --언어 ko/);
+  assert.ok(!JSON.stringify(result).includes(id));
+  assert.deepEqual(fs.readdirSync(tmp), ['inbox.json']);
+  await assert.rejects(main([...args, '--실행', '--미리보기'], { runner: assert.fail }));
+});
+
+test('개인 코드는 공식 안내문에만, 원장에는 판매처와 정규화한 해시 및 처리일만 보관한다', async t => {
+  const id = orderId();
+  const { execute, ledger, archive } = setup(t, [
+    { channel: 'kmong', productId: '899460', orderId: ' ' + id + ' ' }, { channel: 'kmong', productId: '899460', orderId: id.toUpperCase() },
+    { channel: 'gumroad', productId: 'ai-manual', orderId: id, weeks: '24' }, { channel: 'taling', productName: '실전 AI', orderId: id, weeks: 12 },
+  ]);
+  const calls = [], codes = [];
+  const result = await main(execute, { now, runner: async args => {
+    calls.push(args);
+    const code = personal();
+    codes.push(code);
+    return reply(args, code);
+  } });
+  assert.deepEqual(calls[0], ['tools/책코드.mjs', '발급', '--판매처', 'kmong', '--주문', id, '--주', '52', '--언어', 'ko']);
+  assert.equal(result.issued, 3);
+  assert.equal(result.duplicateSkipped, 1);
+  const sha = createHash('sha256').update(id.toUpperCase()).digest('hex');
+  const text = fs.readFileSync(ledger, 'utf8');
+  const state = JSON.parse(text);
+  assert.deepEqual(Object.keys(state).sort(), ['gumroad', 'kmong', 'taling'].map(ch => ch + ':' + sha));
+  assert.ok(!text.includes(id) && !JSON.stringify(result).includes(id));
+  for (const [i, channel] of ['kmong', 'gumroad', 'taling'].entries()) {
+    const filename = path.join(archive, today, channel + '-' + sha.slice(0, 8) + '.md');
+    const message = fs.readFileSync(filename, 'utf8');
+    assert.equal(message, (await reply(calls[i], codes[i])).split('\r\n').slice(1).join('\n'));
+    assert.ok(message.includes('#k=' + codes[i]));
+    assert.ok(!message.includes(id) && !text.includes(codes[i]) && !JSON.stringify(result).includes(codes[i]));
+    if (process.platform !== 'win32') assert.equal(fs.statSync(filename).mode & 0o777, 0o600);
+  }
+  const second = await main(execute, { now, runner: assert.fail });
+  assert.equal(second.duplicateSkipped, 4);
+  assert.equal(second.issued, 0);
+  assert.deepEqual(second.errors, []);
+});
+
+test('발급 실패와 손상된 링크는 기록하지 않고 다음 회차에 다시 시도한다', async t => {
+  const id = orderId(), code = personal();
+  const { execute, ledger } = setup(t, [{ channel: 'whop', productId: 'vibe-coding', orderId: id }]);
+  for (const runner of [
+    () => { throw Error(id + code); },
+    async args => (await reply(args, code)).replace('#k=', '#invalid='),
+    async args => (await reply(args, code)).replace('52주', '24주'),
+  ]) {
+    const report = await main(execute, { runner, now });
+    assert.equal(report.errors.length, 1);
+    assert.ok(!JSON.stringify(report).includes(id) && !JSON.stringify(report).includes(code));
+    assert.equal(fs.existsSync(ledger), false);
+  }
+  const report = await main(execute, { runner: args => reply(args, code), now });
+  assert.equal(report.issued, 1);
+  assert.throws(() => parseIssued('', { weeks: 52, lang: 'ko' }));
+});
+
+test('판매처, 기간, 언어, 주문번호가 모호하거나 같은 주문의 조건이 다르면 발급하지 않는다', async t => {
+  const row = { channel: 'kmong', productId: '899460', orderId: orderId() };
+  const invalid = [{ channel: 'other' }, { lang: 'fr' }, { weeks: 13 }, { weeks: null }, { status: 'pending' },
+    { orderId: '../escape' }, { orderId: '--flag' }, { orderId: 'invalid\n' }, { orderId: '899460' }, { orderId: 'unknown' }];
+  const { execute, ledger } = setup(t, [...invalid.map(x => ({ ...row, orderId: orderId(), ...x })), row, { ...row, lang: 'en' }]);
+  const result = await main(execute, { now, runner: assert.fail });
+  assert.equal(result.needsManualReview.length, invalid.length + 1);
+  assert.equal(result.newOrders.length, 0);
+  assert.equal(fs.existsSync(ledger), false);
+});
+
+test('최근 7일 요약의 한 줄에서 상품과 주문을 식별하고 답장 초안과 오래된 파일은 건너뛴다', async t => {
+  const { tmp, args } = setup(t, [{ channel: 'taling', productName: '실전 AI', orderId: orderId() }]);
+  const dir = path.join(tmp, 'mail-sweep');
+  fs.mkdirSync(dir);
+  const lines = [
+    '- 크몽 상품번호 899460 새 주문번호: ' + orderId(),
+    '- Gumroad Practical AI sale ID: ' + orderId(),
+    '- Whop Vibe Coding order #' + orderId(),
+    '- 탈잉 바이브 코딩 주문번호 불명',
+    '- 크몽 실전 AI 주문번호: ' + orderId() + ' 환불',
+    '- 크몽 실전 AI 주문번호: ' + orderId() + ' 주문번호: ' + orderId(),
+    '- 크몽 다른 상품 주문번호: ' + orderId(),
+    '- 크몽 실전 AI 주문번호: 899460',
+    '### 답장 초안', '- 크몽 실전 AI 주문번호: ' + orderId(),
+  ];
+  fs.writeFileSync(path.join(dir, '2030-01-01.md'), lines.join('\n'));
+  fs.writeFileSync(path.join(dir, '2029-12-31.md'), lines[0]);
+  args[1] = tmp;
+  const report = await main(args, { now, runner: assert.fail });
+  assert.deepEqual(report.newOrders.map(x => x.channel), ['taling', 'kmong', 'gumroad', 'whop']);
+  assert.equal(report.needsManualReview.length, 5);
+  assert.equal(normalizeOrder(mailOrders('Gumroad sale without number')[0]), undefined);
+});
+
+test('원장이 손상됐거나 다른 실행이 선점하면 발급하지 않는다', async t => {
+  const { execute, ledger } = setup(t, [{ channel: 'taling', productName: '실전 AI', orderId: orderId() }]);
+  fs.mkdirSync(path.dirname(ledger));
+  fs.writeFileSync(ledger, '[]');
+  await assert.rejects(main(execute, { now, runner: assert.fail }), /원장/);
+  assert.equal(fs.readFileSync(ledger, 'utf8'), '[]');
+  fs.writeFileSync(ledger + '.lock', '');
+  await assert.rejects(main(execute, { now, runner: assert.fail }), /사용 중/);
+});
+
+test('실제 CLI는 저장소 안의 보관함과 원장을 종료 2로 막는다', t => {
+  const { inbox, tmp } = setup(t, []);
+  for (const flag of ['--보관폴더', '--원장']) {
+    const file = path.join(tmp, 'error.txt');
+    const fd = fs.openSync(file, 'w');
+    try {
+      const result = spawnSync(process.execPath, ['tools/책자동화/주문코드초안.mjs', '--입력', inbox, flag, process.cwd(), '--json'],
+        { stdio: ['ignore', 'ignore', fd] });
+      assert.equal(result.status, 2);
+    } finally { fs.closeSync(fd); }
+    assert.match(fs.readFileSync(file, 'utf8'), /저장소/);
+  }
+});
+
+test('취소와 같은 주문이 함께 들어오면 순서와 무관하게 주문 전체를 보류한다', async t => {
+  const id = orderId();
+  const paid = '크몽 상품번호 899460 주문번호 ' + id;
+  const cancelled = '크몽 주문번호 ' + id + ' 취소';
+  for (const lines of [[paid, cancelled], [cancelled, paid]]) {
+    const { tmp, execute } = setup(t, []);
+    fs.writeFileSync(path.join(tmp, today + '.md'), lines.join('\n'));
+    execute[1] = tmp;
+    const result = await main(execute, { now, runner: assert.fail });
+    assert.equal(result.newOrders.length, 0);
+    assert.equal(result.needsManualReview[0].line, lines.indexOf(cancelled) + 1);
+    assert.ok(!JSON.stringify(result).includes(id));
+  }
+});
+
+test('중첩 실행은 선점한 원장이 풀릴 때까지 발급을 차단한다', async t => {
+  const { execute, ledger } = setup(t, [{ channel: 'gumroad', productId: 'ai-manual', orderId: orderId() }]);
+  const result = await main(execute, { now, runner: async args => {
+    await assert.rejects(main(execute, { now, runner: assert.fail }), /사용 중/);
+    return reply(args, personal());
+  } });
+  assert.equal(result.issued, 1);
+  assert.ok(!fs.existsSync(ledger + '.lock'));
+});
+
+test('메일 제목이나 본문의 불확실한 상태가 섹션의 모든 주문과 다른 입력의 중복 발급을 막는다', async t => {
+  const ids = Array.from({ length: 10 }, orderId);
+  const { tmp, args } = setup(t, ids.map(orderId => ({ channel: 'kmong', productId: '899460', orderId })));
+  const lines = [
+    '## 크몽 환불', '실전 AI 주문번호 ' + ids[0], '주문번호 ' + ids[1],
+    ...['취소', '미결제', '입금 전', '문의', '대기', '보류'].flatMap((status, i) =>
+      ['## 판매 알림', '크몽 실전 AI 주문번호 ' + ids[i + 2], '', '처리 상태 ' + status]),
+    '## 크몽 실전 AI', '주문번호 ' + ids[8], '### 답장 초안', '환불',
+    '## 크몽 실전 AI', '주문번호 ' + orderId() + ', ' + ids[9],
+    '## 크몽 결제완료', '상품번호 899460', '주문번호 ' + orderId(), '24주',
+    '### 답장 초안', '크몽 실전 AI 주문번호 ' + orderId(),
+  ];
+  fs.writeFileSync(path.join(tmp, today + '.md'), lines.join('\r\n'));
+  args[1] = tmp;
+  const report = await main(args, { now, runner: assert.fail });
+  assert.deepEqual(report.newOrders.map(x => [x.channel, x.weeks]), [['kmong', 52], ['kmong', 24]]);
+  assert.equal(report.duplicateSkipped, 1);
+  assert.equal(report.needsManualReview.length, 8);
+  assert.equal(report.needsManualReview[0].line, 2);
+  for (const id of ids) assert.ok(!JSON.stringify(report).includes(id));
+});
+
+test('금액, 날짜, 시각, 수량과 기간은 주문번호와 구분하고 두 번째 주문만 보류한다', () => {
+  const line = '크몽 실전 AI 주문번호 AB-123';
+  for (const tail of ['35,000원', '59,000 KRW', '$39', '2026-12-14', '2026.12.14', '14:20', '1건', '2개',
+    '52주', '52 weeks', '35,000원, 2026-12-14 14:20 2개 52주']) {
+    assert.equal(normalizeOrder(mailOrders(line + ' ' + tail)[0])?.orderId, 'AB-123', tail);
+  }
+  for (const tail of [', CD-456', '/98765', ' 또는 F9', ' & B_2', ' 123456', ' 1건, AB-457']) {
+    assert.equal(normalizeOrder(mailOrders(line + tail)[0]), undefined, tail);
+  }
+});
+
+test('네 판매처 모두 1호 책을 식별할 수 없거나 상품 정보가 서로 다르면 발급을 보류한다', async t => {
+  const rows = [];
+  for (const channel of ['kmong', 'gumroad', 'whop', 'taling']) {
+    for (const product of [{}, { productId: ' ', productName: '' }, { productId: 'other' },
+      { productName: '다른 책' }, { productId: '8994600', productName: '실전 AI' },
+      { productId: 'ai-manual', productName: '다른 책' }, { productId: ['899460'] }]) {
+      rows.push({ channel, orderId: orderId(), ...product });
+    }
+    for (const product of [{ productId: 899460 }, { productId: 'ai-manual', productName: '' },
+      { productId: 'vibe-coding' }, { productId: 'ai-manual-en-24w' }, { productName: '실전 AI' },
+      { productId: ' ', productName: '바이브 코딩' }, { productName: 'AI & Vibe Coding' }]) {
+      assert.ok(normalizeOrder({ channel, orderId: orderId(), ...product }), JSON.stringify(product));
+    }
+  }
+  const { execute, ledger } = setup(t, rows);
+  const report = await main(execute, { now, runner: assert.fail });
+  assert.equal(report.needsManualReview.length, rows.length);
+  assert.deepEqual(report.newOrders, []);
+  assert.deepEqual(report.errors, []);
+  assert.equal(fs.existsSync(ledger), false);
+});
+
+test('구매 본문에서만 불확실한 표현을 찾고 링크의 물음표와 답장 초안은 제외한다', () => {
+  const paid = '## 크몽 구매완료\n실전 AI 주문번호: 2026122101';
+  for (const tail of ['\nhttps://example.org/order?ref=abc', '\n### 답장 초안\n환불 문의가 있으신가요? 주문번호: 99999',
+    '\nhttps://example.org/?refund=0\n### 답장 초안\n취소 요청']) {
+    const rows = mailOrders(paid + tail, today);
+    assert.equal(rows.length, 1);
+    assert.equal(normalizeOrder(rows[0])?.orderId, '2026122101', tail);
+  }
+  for (const tail of [' 환불', ' 결제 완료?', '\nhttps://example.org/?ok=1 취소']) {
+    assert.equal(normalizeOrder(mailOrders(paid + tail, today)[0]), undefined);
+  }
+});
+
+test('마크다운으로 강조한 주문번호와 끝 마침표를 벗기되 번호 내부의 기호는 보존한다', () => {
+  for (const label of ['**주문번호**: 2026122101', '주문번호: **2026122101**', '주문번호: `2026122101`',
+    '주문번호: 2026122101.', '**주문번호**: **2026122101**.', 'Order ID: `2026122101`.']) {
+    const [row] = mailOrders('크몽 실전 AI ' + label, today);
+    assert.equal(normalizeOrder(row)?.orderId, '2026122101', label);
+  }
+  const base = '크몽 실전 AI **주문번호**: **AB_1-2**';
+  assert.equal(normalizeOrder(mailOrders(base + '.', today)[0])?.orderId, 'AB_1-2');
+  for (const tail of [', CD-456', ' 또는 98765', ', **CD-456**.', ' 또는 `98765`.', ' 환불']) {
+    assert.equal(normalizeOrder(mailOrders(base + tail, today)[0]), undefined);
+  }
+});
