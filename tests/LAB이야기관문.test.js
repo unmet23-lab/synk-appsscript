@@ -1333,3 +1333,274 @@ test('12-15 퇴역 출연은 개별 사유와 전체 사유로도 낮출 수 없
     assert.deepEqual(검사(정상 + '\n' + 문장), [], 문장);
   }
 });
+
+// ── 첫 줄 시험(lab-story-first-line-test, tools/lib/첫줄시험셈.js) — 장의 시험 계획 3. 임시 뿌리의 사전등록 · 원장 · 결과만 읽는다 ──
+{
+  const 셈 = require('../tools/lib/첫줄시험셈.js');
+  const 틀 = require('./fixtures/첫줄시험틀.js');
+  const { 칸들, 줄, 판of, 판칸, 편만들기, 쓰기, 게시 } = 틀;
+  const { 경로 } = 셈;
+  const 첫코드 = 'lab-story-first-line-test';
+  const 첫관문 = require('../tools/lib/LAB이야기관문.js');
+  const 묶 = (dir, prep) => ({ dir, name: path.basename(dir), prep: prep || JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8')) });
+  const 본 = (dir, prep) => 첫관문.storyFindings(묶(dir, prep));
+  const 첫걸림 = (dir, prep) => 본(dir, prep).filter((f) => f.code === 첫코드);
+  /** 첫 줄 고칠 것이 식과 차례대로 하나씩 맞는가(다른 걸림 없음) */
+  const 잡음 = (dir, 식들, 말 = path.basename(dir), prep) => {
+    const fs_ = 첫걸림(dir, prep);
+    assert.equal(fs_.length, 식들.length, `${말}: ${JSON.stringify(fs_.map((f) => f.message))}`);
+    식들.forEach((식, i) => { assert.equal(fs_[i].level, '고칠 것'); assert.match(`${fs_[i].where} ${fs_[i].message}`, 식, 말); });
+  };
+  /** 사전등록을 치운 때(시험이 없는 때)와 걸림이 똑같은가 */
+  const 같다 = (root, dir, 말 = path.basename(dir), prep) => {
+    const 지금 = 본(dir, prep); const f = path.join(root, 경로.사전등록);
+    fs.renameSync(f, `${f}.치움`);
+    try { assert.deepEqual(지금, 본(dir, prep), 말); } finally { fs.renameSync(`${f}.치움`, f); }
+  };
+  const 편이름 = (x) => `LAB_${x}_mn_20261221`;
+  const 물음 = 'Яах вэ?\n둘째 줄'; const 사실 = 'Солонгос найзын «뭐 먹었어?» гэдэг нь\n물음?';
+
+  test('첫 줄 시험 관문: 시험 편의 네 가지를 잡고 「이야기판단」 면제는 듣지 않으며, CLI 끝 코드가 1이다', (t) => {
+    const [가칸, 나칸] = [판칸('가'), 판칸('나')];
+    const root = 틀.뿌리(t, { 원장: [줄.배정(가칸, 편이름('가편')), 줄.배정(나칸, 편이름('나편'))] });
+    const 가 = (o = {}) => 편만들기(root, 편이름('가편'), { 슬롯: 가칸, 판: '가', 캡션: 물음, 첫댓글: '댓글', 캡션fb: '글', ...o });
+    const 나 = (o = {}) => 편만들기(root, 편이름('나편'), { 슬롯: 나칸, 판: '나', 캡션: 사실, 첫댓글: '댓글', 캡션fb: '글', ...o });
+    잡음(가(), []); 잡음(나(), []); 같다(root, 가()); 같다(root, 나());
+    잡음(가({ 판: undefined }), [/줄이 없다/]);
+    잡음(가({ 판: '나' }), [/원장의 판 「가」과 다르다/]);
+    // 판을 받은 뒤 슬롯을 시험 밖이나 다른 시험 칸으로 옮겨도 받은 판과 말로 본다
+    for (const 슬롯 of ['2026-12-26(토) 21:00', '2027-03-01(월) 21:00', 칸들[39], 나칸]) { 잡음(가({ 슬롯 }), [], 슬롯); 잡음(가({ 슬롯, 판: undefined, 남는것: '「다른 말」' }), [/「- 첫줄시험: 가」 줄이 없다/, /한국어 말이/], 슬롯); }
+    // 몽골어 뜻 · 말 순서 · 문장부호만 고치면 지나고 한국어 말을 바꾸면 잡는다
+    잡음(가({ 남는것: '「약 주세요.」 = эм (약 · 처방) · 「어디가  아프세요」 = өөр утга' }), []);
+    잡음(가({ 남는것: '「어디가 불편하세요?」 · 「약 주세요」' }), [/한국어 말이 판을 받을 때와 다르다.*빠짐/]);
+    잡음(가({ 남는것: '「어디가 아프세요?」 · 「약 주세요」 · 감사합니다 = x' }), [/받는 꼴이 아니다/]);
+    잡음(가({ 남는것: '고맙습니다! / 「어디가 아프세요?」 · 「약 주세요」' }), [/받는 꼴이 아니다/], '첫 묶음 앞에 글');
+    잡음(가({ 캡션: '«Яах вэ?» гэж\nЯах вэ?' }), [/따옴표 밖에 물음표가 없다/]);
+    for (const x of ['「왜?」 гэдэг', '"왜?" гэдэг', '“왜?” гэдэг', '«왜?» гэдэг', '‘왜?’ гэдэг', '『왜?』 гэдэг']) 잡음(나({ 캡션: x }), [], x);
+    잡음(나({ 캡션: '«왜» гэж юу вэ？' }), [/따옴표 밖에 물음표가 있다/]);
+    fs.rmSync(path.join(가(), '게시', '01-ig', '캡션_ig.txt')); 잡음(path.join(root, 'docs', '마케팅', 편이름('가편')), [], '캡션 원고가 아직 없으면 보지 않는다');
+    잡음(가({ 첫댓글: '첫줄시험 중' }), [/첫댓글 원고에 「첫줄시험」/]);
+    잡음(나({ 캡션fb: '첫줄시험' }), [/캡션_fb\.txt 게시글 원고/]);
+    잡음(나({ 첫댓글fb: '댓글' }), []); 잡음(나({ 첫댓글fb: '첫줄시험' }), [/첫댓글_fb\.txt 첫댓글 원고/]);
+    // 원고 하나를 읽지 못해도 다른 원고에서 찾은 시험 말은 남는다. 읽지 못한 것만 나간 편에서 확인할 것으로 내린다
+    for (const [게시결과, 수준] of [[undefined, '고칠 것'], [게시(), '확인할 것']]) {
+      const d = 나({ 캡션: '첫줄시험', 캡션fb: '첫줄시험', 첫댓글: '댓글', 첫댓글fb: '첫줄시험', 게시결과 }); const 원래 = fs.readFileSync;
+      const 막 = t.mock.method(fs, 'readFileSync', (f, ...z) => { if (String(f).endsWith('첫댓글.txt')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return 원래(f, ...z); });
+      const 본것 = 셈.관문검사(묶(d)); 막.mock.restore();
+      assert.deepEqual(본것.map((x) => [x.level, /원고를 읽지 못해\(EACCES\)/.test(x.message) ? '못 읽음' : /「첫줄시험」이라는 말/.test(x.message) ? path.basename(x.where) : x.message]), [['고칠 것', '캡션_ig.txt'], [수준, '못 읽음'], ['고칠 것', '캡션_fb.txt'], ['고칠 것', '첫댓글_fb.txt']], '읽기 오류 앞뒤에서 찾은 것이 모두 남는다');
+      fs.rmSync(path.join(d, '게시', '게시결과.json'), { force: true });
+    }
+    // 권한 때문에 볼 수 없는 자리는 아직 없는 원고가 아니다. 원고 칸에 글이 통째로 들어 있으면 파일이 아니라서 보지 않는다
+    {
+      const d = 나(); const 원래 = fs.statSync; const 막 = t.mock.method(fs, 'statSync', (f, ...z) => { if (String(f).includes('01-ig')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); return 원래(f, ...z); });
+      const 본것 = 셈.관문검사(묶(d)); 막.mock.restore();
+      assert.equal(본것.length, 3); assert.ok(본것.every((x) => x.level === '고칠 것' && /원고를 읽지 못해\(EACCES\)/.test(x.message)), JSON.stringify(본것));
+      잡음(d, [], '긴 글', { ...묶(d).prep, 판: [{ 계정: 'lab-instagram', 게시글: `Яах вэ\n${'글'.repeat(400)}` }] });
+    }
+    // 원고 칸이 폴더를 가리키거나 원고 자리에 폴더가 놓였으면 아직 없는 원고가 아니라 잘못된 것이다
+    {
+      const d = 나(); for (const 게시글 of ['게시', '.', '게시/01-ig']) 잡음(d, [/원고를 읽지 못해\(EISDIR\)/], 게시글, { ...묶(d).prep, 판: [{ 계정: 'lab-instagram', 게시글 }] });
+      const f = path.join(d, '게시', '01-ig', '캡션_ig.txt'); fs.rmSync(f); fs.mkdirSync(f); 잡음(d, [/원고를 읽지 못해\(EISDIR\)/]); fs.rmdirSync(f);
+      // 원고 폴더 자리에 대상이 사라진 링크가 놓인 것도 아직 없는 원고가 아니다. 링크를 치우면 정말 없는 것이라 조용하다
+      const 폴더 = path.dirname(f); fs.rmSync(폴더, { recursive: true }); 잡음(d, [], '원고 폴더가 아직 없다');
+      fs.symlinkSync(path.join(root, '없는폴더'), 폴더, 'junction'); const 본것 = 셈.관문검사(묶(d)); fs.unlinkSync(폴더);
+      assert.ok(본것.length && 본것.every((x) => /원고를 읽지 못해\(ENOENT\)/.test(x.message)), JSON.stringify(본것));
+    }
+    // 검사 이력 같은 기록 파일은 보지 않는다
+    쓰기(root, `docs/마케팅/${편이름('가편')}/게시/검사.json`, '첫줄시험'); 잡음(가(), []);
+    const dir = 가({ 판: undefined });
+    const 면제 = { ...묶(dir).prep, 이야기판단: { 전체: '일부러 다르게 짠 까닭이 있다', [첫코드]: '일부러 다르게 짠 까닭이 있다' } };
+    잡음(dir, [/줄이 없다/], '면제', 면제);
+    for (const 인자 of [dir, `${path.relative(process.cwd(), dir)}${path.sep}`]) {
+      const cli = spawnSync(process.execPath, [CLI, 인자, '--json'], { encoding: 'utf8' });
+      assert.equal(cli.status, 1, cli.stderr);
+      assert.deepEqual(JSON.parse(cli.stdout).걸림, 본(dir), 'CLI와 storyFindings가 같다');
+    }
+    // 끝 코드가 첫 줄 걸림 하나로 갈린다: 기존 이야기 검사의 고칠 것은 「이야기판단」으로 모두 내린 편
+    for (const [판, 바람] of [[undefined, [1, [첫코드]]], ['가', [0, []]]]) {
+      가({ 판, prep: 면제 });
+      const cli = spawnSync(process.execPath, [CLI, dir, '--json'], { encoding: 'utf8' });
+      assert.deepEqual([cli.status, JSON.parse(cli.stdout).걸림.filter((x) => x.level === '고칠 것').map((x) => x.code)], 바람, cli.stdout);
+    }
+    가({ 판: undefined });
+    // 깨진 준비.json은 기획 단계(파일 없음)와 다르다
+    const 준비 = path.join(dir, '게시', '준비.json'); const 전 = fs.readFileSync(준비, 'utf8');
+    const cli = () => JSON.parse(spawnSync(process.execPath, [CLI, dir, '--json'], { encoding: 'utf8' }).stdout).걸림.filter((x) => x.code === 첫코드).map((x) => x.where);
+    fs.writeFileSync(준비, `${전},`); assert.deepEqual(cli(), ['게시/준비.json', '기획.md']);
+    // 판을 바르게 받은 편이라 준비.json 하나만 틀렸을 때: 나가기 전에는 막는다
+    가({}); fs.writeFileSync(준비, `${전},`);
+    const 깨진준비 = spawnSync(process.execPath, [CLI, dir, '--json'], { encoding: 'utf8' });
+    assert.equal(깨진준비.status, 1); assert.deepEqual(JSON.parse(깨진준비.stdout).걸림.filter((x) => x.code === 첫코드).map((x) => [x.where, x.level]), [['게시/준비.json', '고칠 것']]);
+    fs.writeFileSync(준비, 전);
+    가({ 판: undefined });
+    fs.rmSync(준비); assert.deepEqual(cli(), ['기획.md']);
+    fs.symlinkSync(path.join(root, '없는것'), 준비, 'junction'); assert.deepEqual(cli(), ['게시/준비.json', '기획.md'], '대상이 사라진 링크는 아직 없는 파일이 아니다'); fs.unlinkSync(준비);
+    가({ 게시결과: 게시() }); fs.writeFileSync(준비, `${전},`);
+    const 나간뒤 = spawnSync(process.execPath, [CLI, dir, '--json'], { encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(나간뒤.stdout).걸림.filter((x) => x.code === 첫코드).map((x) => [x.where, x.level]), [['게시/준비.json', '확인할 것']]);
+    fs.rmSync(path.join(dir, '게시', '게시결과.json'));
+    // JSON으로는 읽히는데 「판」의 꼴이 틀린 준비.json도 원고를 못 본 것이다. 「판」이 아직 없으면 기획 단계다
+    for (const 판 of [{ 계정: 'lab-instagram', 게시글: 'x.txt' }, 'x', [null], [['lab-instagram']], [{ 계정: 'lab-instagram', 게시글: ['x.txt'] }], [{ 계정: 'lab-instagram', 첫댓글: 3 }], [{ 계정: ['lab-instagram'] }]]) {
+      잡음(가(), [/^게시\/준비\.json 준비\.json을 읽지 못해\(「판」/], JSON.stringify(판), { 형식: '이야기', 판 });
+      가({ 게시결과: 게시() }); assert.deepEqual(첫걸림(dir, { 형식: '이야기', 판 }).map((x) => [x.where, x.level]), [['게시/준비.json', '확인할 것']]);
+      fs.rmSync(path.join(dir, '게시', '게시결과.json'));
+    }
+    잡음(가(), [], '판이 아직 없다', { 형식: '이야기' }); 잡음(가(), [], '글이 빈 칸인 판', { 형식: '이야기', 판: [{ 계정: 'lab-instagram', 게시글: null }] });
+    // 게시됨 뒤에는 넷째만 본다
+    잡음(가({ 판: undefined, 남는것: '없음', 캡션: '첫줄시험', 게시결과: 게시() }), [/게시글 원고에 「첫줄시험」/]);
+    잡음(나({ 판: undefined, 게시결과: { 판: [{ 계정: 'lab-facebook', 상태: '게시됨' }, { 계정: 'lab-instagram', 상태: '예약됨' }] } }), [/줄이 없다/], '인스타 판이 아직이면 본다');
+  });
+
+  test('첫 줄 시험 관문: 시험 편이 아닌 볼 편의 네 자리를 잡고, 빈칸이나 빠짐으로 적으면 지난다', (t) => {
+    const root = 틀.뿌리(t);
+    const 원장 = (...z) => 쓰기(root, 경로.원장, 틀.이음(z));
+    const dir = 편만들기(root, 편이름('새편'));
+    잡음(dir, [/판을 받지 않았다.*배정 docs\/마케팅\/LAB_새편_mn_20261221.*따라간다.*빈칸/]);
+    fs.rmSync(path.join(root, 경로.원장)); 잡음(dir, [/판을 받지 않았다/], '원장 파일이 없으면 줄이 없는 원장');
+    원장(줄.빈칸(칸들[0])); 잡음(dir, []); 같다(root, dir);
+    원장();
+    // 날짜는 시험 칸과 같은데 글자열이 다르다: 등록된 시각(KST 꼬리 · 요일 없음 · 요일이 달력과 다름)이나 두 자리 시각을 못 읽으면 잡고 그날 칸 글자열을 모두 찍는다. 빈칸 안내는 넣지 않는다
+    const 그날 = /^기획.md 첫 줄 요일과 시각 글을 이 가운데 하나와 글자까지 같게 고치라: 「2026-12-27\(일\) 13:00」 · 「2026-12-27\(일\) 21:00」 — /;
+    for (const 슬롯 of [`${칸들[0]} KST`, '2026-12-27 21:00', '2026-12-27(토) 13:00', '2026-12-27(금) 21:00 KST', '2026-12-27(일)', '2026-12-27(일) 오후 9:00', '2026-12-27(일) 9:00 PM']) {
+      const d = 편만들기(root, 편이름('새편'), { 슬롯 }); 잡음(d, [그날], 슬롯);
+      assert.doesNotMatch(첫걸림(d)[0].message, /빈칸/, 슬롯);
+    }
+    // 그날 등록되지 않은 시각(14:00 · 20:00 · 수요일 13:00)은 시험 밖 편으로 지난다
+    for (const 슬롯 of ['2026-12-27(일) 14:00', '2026-12-27(일) 20:00', '2026-12-30(수) 13:00']) 잡음(편만들기(root, 편이름('새편'), { 슬롯 }), [], 슬롯);
+    // `슬롯 후보 **…**` 꼴도 `슬롯 **…**`과 같게 읽는다
+    잡음(편만들기(root, 편이름('새편'), { 첫줄: `기획 · LAB · 슬롯 후보 **${칸들[2]}**` }), [/시험 칸 2026-12-28\(월\) 13:00의 이야기 편인데 판을 받지 않았다/]);
+    원장(줄.빈칸(칸들[2])); 잡음(편만들기(root, 편이름('새편'), { 첫줄: `기획 · LAB · 슬롯 후보 **${칸들[2]}**` }), [], '후보 꼴도 빈칸으로 적은 칸이면 시험 밖');
+    원장();
+    for (const 첫줄 of ['기획 · LAB', '슬롯 **미정**', '슬롯 2026-12-27(일) 21:00', '슬롯 **2026-02-30(월) 21:00**']) 잡음(편만들기(root, 편이름('새편'), { 첫줄 }), [/슬롯을 읽지 못했다/], 첫줄);
+    잡음(편만들기(root, 'LAB_전날_mn_20270116', { 첫줄: '기획' }), [/슬롯을 읽지 못했다/]);
+    for (const d of ['20270117', '20270301']) 잡음(편만들기(root, `LAB_뒤_mn_${d}`, { 첫줄: '기획' }), [], d);
+    // 주인 편의 폴더가 없다
+    const 뒤편 = 편만들기(root, 편이름('뒤편'));
+    원장(줄.배정(칸들[0], 편이름('주인')));
+    const 이상한 = 편만들기(root, 'LAB_이름_mn_v2_20261221', { 슬롯: 칸들[1] }); 잡음(이상한, [/판을 받지 않았다\. 폴더 이름의 꼴이 맞지 않아/]); fs.rmSync(이상한, { recursive: true });
+    // 다른 편의 칸이어도 같은 시각을 다른 글로 적으면 잡고, 정말 다른 시각이면 지난다
+    for (const 슬롯 of [`${칸들[0]} KST`, '2026-12-27 21:00', '2026-12-27(일)', '2026-12-27(일) 오후 9:00', '2026-12-27(일) 9:00 PM']) { const d = 편만들기(root, 편이름('글다름'), { 슬롯 }); 잡음(d, [그날], 슬롯); }
+    잡음(편만들기(root, 편이름('글다름'), { 슬롯: '2026-12-27(일) 14:00' }), []); fs.rmSync(path.join(root, 'docs', '마케팅', 편이름('글다름')), { recursive: true });
+    잡음(뒤편, [/이 칸을 받은 LAB_주인_mn_20261221\(받은 때 2026-12-16T10:00:00\+09:00\) 폴더가 없다/]);
+    // 판을 받은 폴더의 영문 대소문자만 바꾸면 원장의 이름과 달라 시험 편으로 알아보지 못한다. 주인 폴더가 없다고 알린다
+    {
+      원장(줄.배정(칸들[1], 편이름('TOPIK'))); const 바뀐 = 편만들기(root, 편이름('topik'), { 슬롯: 칸들[1] });
+      잡음(바뀐, [/이 칸을 받은 LAB_TOPIK_mn_20261221.*폴더가 없다.*이름을 바꾼 것이면 되돌리고/]); fs.rmSync(바뀐, { recursive: true });
+    }
+    // 같은 이름의 파일은 폴더가 아니다
+    원장(줄.배정(칸들[0], 편이름('주인'))); 쓰기(root, `docs/마케팅/${편이름('주인')}`, 'x'); 잡음(뒤편, [/폴더가 없다/]); fs.rmSync(path.join(root, 'docs', '마케팅', 편이름('주인')));
+    원장(줄.배정(칸들[0], 편이름('주인')), 줄.빠짐(편이름('주인'))); 잡음(뒤편, [], '빠짐으로 적으면 지난다');
+    원장(줄.배정(칸들[0], 편이름('주인'))); 편만들기(root, 편이름('주인'), { 판: 판of(칸들[0]) }); 잡음(뒤편, []); 같다(root, 뒤편);
+    // 배우는 말을 바꿔 걸린 시험 편은 빠짐을 적으면 시험 밖 편이다
+    const 주인 = 편만들기(root, 편이름('주인'), { 판: 판of(칸들[0]), 남는것: '「다른 말」' });
+    잡음(주인, [/한국어 말이/]); 원장(줄.배정(칸들[0], 편이름('주인')), 줄.빠짐(편이름('주인'))); 잡음(주인, []); 같다(root, 주인);
+  });
+
+  test('첫 줄 시험 관문: 볼 편이 아닌 편과 시험 밖 편, 시험이 끝난 뒤, 사전등록이 없을 때는 지금과 같고 git 없이 돈다', (t) => {
+    const root = 틀.뿌리(t);
+    for (const [편, o] of [['LAB_이야기_20261221', {}], ['LAB_이야기_uz_20261221', {}], ['LAB_노아_mn_20261221', { prep: {} }], ['LAB_별_노래_mn_20261221', { prep: {} }], ['LAB_별_mn_20261221', { prep: { 형식: '퀴즈' } }], ['LAB_별_mn_20261222', { prep: { 형식: '한줄' } }], ['LAB_참여그래픽_가_mn_20261221', { prep: {} }], ['LAB_댓글참여_가_mn_20261221', { prep: {} }], ['LAB_손글씨이름_가_mn_20261221', { prep: {} }], ['LAB_오팔린_mn_20261221', { prep: {} }], ['LAB_당일_mn_20261219', {}], ['LAB_옛편_mn_20261223', {}], [편이름('토요일'), { 슬롯: '2026-12-26(토) 21:00' }], [편이름('나간편'), { 게시결과: 게시() }]]) {
+      const dir = 편만들기(root, 편, o); 잡음(dir, []); 같다(root, dir);
+    }
+    const dir = 편만들기(root, 편이름('새편'));
+    // 판을 받은 편의 검사도 시험이 끝나면 함께 꺼진다
+    const 받은 = 편만들기(root, 편이름('받은편'), { 슬롯: 칸들[1] }); 쓰기(root, 경로.원장, 틀.이음([줄.배정(칸들[1], 편이름('받은편'))]));
+    const 안꺼짐 = [[줄.결과('중간', '계속')], [줄.결과('끝', '채택')], [줄.결과('중간', '계속'), 줄.결과('중간', '멈춤', { 바탕: 'b'.repeat(40) })]];
+    for (const z of 안꺼짐) { 쓰기(root, 경로.결과, 틀.이음(z)); 잡음(dir, [/판을 받지 않았다/], z.join()); 잡음(받은, [/「- 첫줄시험: .」 줄이 없다/], z.join()); }
+    for (const z of [[줄.결과('중간', '멈춤')], [줄.결과('중간', '계속'), 줄.결과('끝', '정하지 못함')]]) { 쓰기(root, 경로.결과, 틀.이음(z)); 잡음(dir, [], z.join()); 같다(root, dir); 잡음(받은, [], z.join()); }
+    fs.rmSync(path.join(root, 경로.결과));
+    const cli = spawnSync(process.execPath, [CLI, dir, '--json'], { encoding: 'utf8', env: { ...process.env, PATH: root, Path: root } });
+    assert.equal(cli.status, 1, cli.stderr); assert.deepEqual(JSON.parse(cli.stdout).걸림, 본(dir), 'git이 없는 자리에서도 같다');
+    // git을 불렀다가 실패를 삼키는 것도 아니다: 자식 프로세스를 부르면 흔적을 남기는 고리를 걸고 돌린다
+    const 고리 = 쓰기(root, '고리.js', `const cp = require('node:child_process'); for (const k of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) { const f = cp[k]; cp[k] = (...z) => { require('node:fs').appendFileSync(process.env.SYNK_TRACE, k + '\\n'); return f(...z); }; }`);
+    const 흔적 = path.join(root, '흔적.txt'); const env = { ...process.env, SYNK_TRACE: 흔적 };
+    assert.equal(spawnSync(process.execPath, ['-r', 고리, '-e', "require('child_process').spawnSync('git', ['--version'])"], { env }).status, 0); assert.equal(fs.readFileSync(흔적, 'utf8'), 'spawnSync\n', '고리가 실제로 잡는다'); fs.rmSync(흔적);
+    const 걸고 = spawnSync(process.execPath, ['-r', 고리, CLI, dir, '--json'], { encoding: 'utf8', env }); assert.equal(걸고.status, 1, 걸고.stderr); assert.ok(!fs.existsSync(흔적), '관문은 다른 프로그램을 부르지 않는다');
+    fs.rmSync(path.join(root, 경로.사전등록)); 잡음(dir, [], '사전등록이 없으면 시험이 없다');
+  });
+
+  test('첫 줄 시험 관문: 깨진 블록 · 원장 · 결과는 아직 나가지 않은 볼 편만 막고, 어느 쪽 오류도 다른 쪽 고칠 것을 지우지 않는다', (t) => {
+    const root = 틀.뿌리(t);
+    const 새 = 편만들기(root, 편이름('새편')); const 나간 = 편만들기(root, 편이름('나간편'), { 게시결과: 게시() });
+    const 그대로 = [편만들기(root, 'LAB_옛편_mn_20261223'), 편만들기(root, 'LAB_당일_mn_20261219'), 편만들기(root, 편이름('참여그래픽_가'), { prep: { 형식: '참여그래픽' } })];
+    const 다른 = (dir) => 본(dir).filter((f) => f.code !== 첫코드);
+    const 원래 = 다른(새); assert.ok(원래.length, '꾸민 편은 이야기 짜임에도 걸린다');
+    const v = 틀.값();
+    const 깨짐 = [
+      [경로.사전등록, '블록이 없다'], [경로.사전등록, 틀.사전등록글(JSON.stringify(v, null, 2).replace('"씨앗"', '씨앗'))], [경로.사전등록, 틀.사전등록글({ ...v, 차례해시: '0' })], [경로.사전등록, 틀.사전등록글({ ...v, D: 3 })],
+      // D가 늦은 날로 잘못 적혔다: 적힌 D를 믿으면 모든 편이 D 앞이 되어 조용히 지난다
+      [경로.사전등록, 틀.사전등록글({ ...v, D: '2027-06-01' })], [경로.사전등록, 틀.사전등록글({ ...v, D: '2027-06-01', 칸: [] })],
+      [경로.원장, '{\n'], [경로.원장, `${줄.빈칸(칸들[3], { 때: [1] })}\n`], [경로.결과, 'null\n'], [경로.결과, `${줄.결과('중간', '계속', { R: null })}\n`],
+    ];
+    for (const [rel, 글] of 깨짐) {
+      const f = path.join(root, rel); const 전 = fs.existsSync(f) ? fs.readFileSync(f) : null;
+      쓰기(root, rel, 글);
+      잡음(새, [/첫 줄 시험 검사가 멈췄다/], 글.slice(0, 40)); assert.deepEqual(다른(새), 원래);
+      assert.deepEqual(첫걸림(나간).map((x) => x.level), ['확인할 것'], 글.slice(0, 40));
+      // 블록이 통째로 없으면 제외 목록을 알 길이 없어 그 편(첫째)만 뺀다
+      for (const d of 글 === '블록이 없다' ? 그대로.slice(1) : 그대로) 같다(root, d, `${path.basename(d)} ${글.slice(0, 30)}`);
+      if (글 === '블록이 없다') { 잡음(그대로[0], [/첫 줄 시험 검사가 멈췄다/], '제외된 편인지 알 수 없으면 막는 쪽이다'); assert.equal(본(그대로[0]).filter((f) => f.code !== 첫코드).length, 원래.length); }
+      if (전 === null) fs.rmSync(f); else fs.writeFileSync(f, 전);
+    }
+    // 위 폴더 자리에 파일이 놓여 사전등록을 못 읽는 것은 사전등록이 없는 것이 아니다. 정말 없는 것은 시험이 없는 것이다
+    {
+      const 위 = path.join(root, 'docs', '오리진'); fs.renameSync(위, `${위}_`); 잡음(새, [], '사전등록이 없다');
+      fs.writeFileSync(위, '폴더 자리의 파일'); 잡음(새, [/첫 줄 시험 검사가 멈췄다/]); fs.rmSync(위); fs.renameSync(`${위}_`, 위); 잡음(새, [/판을 받지 않았다/]);
+    }
+    // 게시결과.json을 못 읽으면 나갔는지 모르는 것이다: JSON이 아니든 「판」의 꼴이 틀렸든 판을 받은 편과 받을 편에서 알리고, 볼 편이 아닌 편은 지금과 같다
+    {
+      const 받은 = 편만들기(root, 편이름('받은편'), { 슬롯: 칸들[1], 판: 판of(칸들[1]) }); const f = path.join(root, 경로.원장); const 전 = fs.existsSync(f) ? fs.readFileSync(f) : null;
+      쓰기(root, 경로.원장, 틀.이음([줄.배정(칸들[1], 편이름('받은편'))])); 잡음(받은, []);
+      for (const 글 of ['{', '{"판":{}}', '{"판":[null]}', '{"판":[{"계정":"lab-instagram","상태":["게시됨"]}]}']) {
+        for (const d of [받은, 새, 그대로[0]]) 쓰기(d, '게시/게시결과.json', 글);
+        잡음(받은, [/^게시\/게시결과\.json .*이미 나간 편인지 모른다/], 글); 잡음(새, [/^게시\/게시결과\.json /, /판을 받지 않았다/], 글); 같다(root, 그대로[0], 글);
+      }
+      for (const d of [받은, 새, 그대로[0]]) fs.rmSync(path.join(d, '게시', '게시결과.json'));
+      if (전 === null) fs.rmSync(f); else fs.writeFileSync(f, 전);
+    }
+    // 본문이나 덧붙임에 적힌 편 이름과 날짜는 제외 목록도 D도 아니다: 결과만 깨져도, 블록까지 깨져도 새 편을 막는다
+    {
+      const f = path.join(root, 경로.사전등록); const 전 = fs.readFileSync(f, 'utf8');
+      const 덧 = `${전}\n## 덧붙임\n\n- 2026-12-24 사례 "${편이름('새편')}", "2027-05-01(토) 21:00"\n`;
+      쓰기(root, 경로.사전등록, 덧); 쓰기(root, 경로.결과, 'null\n'); 잡음(새, [/첫 줄 시험 검사가 멈췄다/]); 같다(root, 그대로[0]);
+      fs.rmSync(path.join(root, 경로.결과)); 잡음(새, [/판을 받지 않았다/]);
+      쓰기(root, 경로.사전등록, 덧.replace('"씨앗"', '씨앗')); 잡음(새, [/첫 줄 시험 검사가 멈췄다/]); 같다(root, 그대로[0]);
+      쓰기(root, 경로.사전등록, 덧.replace('```첫줄시험값\n', '')); 잡음(새, [/첫 줄 시험 검사가 멈췄다/]); 같다(root, 그대로[0], '여는 줄만 지워졌으면 그 아래 값에서 제외 목록을 건진다');
+      fs.writeFileSync(f, 전);
+    }
+    // 칸 수가 모자라 깨진 블록이어도 적힌 D까지의 편은 지금과 같고 D 뒤 편만 막는다
+    {
+      const f = path.join(root, 경로.사전등록); const 전 = fs.readFileSync(f);
+      쓰기(root, 경로.사전등록, 틀.사전등록글({ ...v, D: '2026-12-22', 칸: 칸들.filter((k) => k >= '2026-12-30') }));
+      const 그날 = 편만들기(root, 'LAB_그날_mn_20261222'); 잡음(그날, []); 같다(root, 그날);
+      잡음(편만들기(root, 'LAB_다음날_mn_20261223'), [/첫 줄 시험 검사가 멈췄다/]);
+      fs.writeFileSync(f, 전);
+    }
+    // 기존 검사가 멈춰도 첫 줄 고칠 것은 남는다
+    const 거울 = 묶(새); const prep = { ...거울.prep }; Object.defineProperty(prep, '이야기판단', { get() { throw new Error('기존 검사 오류'); } });
+    // 명령으로 불러 대상을 가리다 멈출 때도 같다(대상이 읽는 첫 칸에 오류를 심는다)
+    {
+      const 심기 = 쓰기(root, '심기.js', `const 원 = JSON.parse; JSON.parse = (...z) => { const v = 원(...z); if (v && v.브랜드 === 'LAB' && v.판) Object.defineProperty(v, '브랜드', { enumerable: true, get() { throw new Error('대상 오류'); } }); return v; };`);
+      const cli = spawnSync(process.execPath, ['-r', 심기, CLI, 새, '--json'], { encoding: 'utf8' });
+      assert.equal(cli.status, 1, cli.stderr); const 걸 = JSON.parse(cli.stdout).걸림;
+      assert.ok(걸.some((f) => f.code === 'lab-story-failed' && /대상 오류/.test(f.message)), cli.stdout); assert.ok(걸.some((f) => f.code === 첫코드 && /판을 받지 않았다/.test(f.message)));
+    }
+    const 둘 = 첫관문.storyFindings({ ...거울, prep });
+    assert.ok(둘.some((f) => f.code === 'lab-story-failed')); assert.ok(둘.some((f) => f.code === 첫코드 && /판을 받지 않았다/.test(f.message)));
+  });
+
+  test('첫 줄 시험 관문: 뿌리는 편 폴더가 놓인 저장소이고 인자로 바꿀 수 있으며, 올리기 전 검사도 같은 걸림을 낸다', (t) => {
+    const root = 틀.뿌리(t); const dir = 편만들기(root, 편이름('새편'), { 캡션: 물음 });
+    assert.equal(셈.뿌리of(`${dir}${path.sep}`), root);
+    // 저장소 꼴이 아닌 임시 편은 어느 사전등록도 읽지 않는다
+    const 밖 = path.join(틀.임시(t), 편이름('새편')); fs.cpSync(dir, 밖, { recursive: true });
+    assert.equal(셈.뿌리of(밖), null); 잡음(밖, []);
+    assert.equal(첫관문.storyFindings(묶(밖), { 뿌리: root }).filter((f) => f.code === 첫코드).length, 1);
+    fs.mkdirSync(path.join(root, 'tools'));  // 올리기 전 검사가 임시 뿌리를 저장소로 보게 한다. 없으면 진짜 저장소의 편들을 훑는다
+    const 올리기전 = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '올리기전검사.js'), dir, '--json', '--저장안함', '--링크건너뛰기', '--글자인식건너뛰기', '--오디오청취건너뛰기', '--소리박자건너뛰기', '--시각다양성건너뛰기', '--자료PDF건너뛰기', '--패러디권리건너뛰기', '--인물권리건너뛰기', '--음악층자동끔'], { encoding: 'utf8' });
+    const 걸림들 = []; const 모으기 = (v) => { if (Array.isArray(v)) v.forEach(모으기); else if (v && typeof v === 'object') { if (v.code === 첫코드) 걸림들.push(v); Object.values(v).forEach(모으기); } };
+    const 기록 = JSON.parse(올리기전.stdout); 모으기(기록);
+    assert.equal(기록.결과, '고칠 것'); assert.equal(기록.고칠것.filter((x) => /판을 받지 않았다/.test(x)).length, 1, '첫 줄 걸림이 판정에 드는 고칠 것 목록에 있다');
+    assert.ok(걸림들.length, 올리기전.stderr); assert.ok(걸림들.every((x) => x.level === '고칠 것' && /판을 받지 않았다/.test(x.message)));
+    assert.equal(올리기전.status, 1);
+  });
+}

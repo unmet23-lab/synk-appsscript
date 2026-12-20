@@ -31,6 +31,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { FIX, LOOK } = require('./게시글규칙.js');
 const 실사기록 = require('./실사기록.js');
+const 첫줄시험 = require('./첫줄시험셈.js');
 
 const STORY_FROM = '20261204';
 const RUNTIME_WARN_FROM = '20261207';
@@ -761,8 +762,13 @@ function 실사판정(bundle) {
   return out;
 }
 
-/** 올리기 전 검사 ㉖ — bundle: { dir, name, prep } · opts.강제: 날짜 컷오프를 넘는다(진단용) */
+/** 올리기 전 검사 ㉖ — bundle: { dir, name, prep } · opts.강제: 날짜 컷오프를 넘는다(진단용) · opts.뿌리: 첫 줄 시험 기록을 읽을 저장소 뿌리
+ *  첫 줄 시험(lab-story-first-line-test, tools/lib/첫줄시험셈.js)은 기존 검사의 try 밖에서 따로 돌려 이어 붙인다. 어느 쪽 오류도 다른 쪽
+ *  고칠 것을 지우지 않고, 「이야기판단」 면제는 첫 줄 고칠 것에 듣지 않는다. */
 function storyFindings(bundle, opts = {}) {
+  return [...기존검사(bundle, opts), ...첫줄시험.관문검사(bundle, opts)];
+}
+function 기존검사(bundle, opts = {}) {
   try {
     const 판 = 대상(bundle, opts);
     if (!판.대상) return [];
@@ -786,19 +792,21 @@ function main(argv) {
   if (!dirArg) { console.error('사용: node tools/lib/LAB이야기관문.js <편 폴더> [--강제] [--json]'); return 2; }
   const dir = path.resolve(dirArg);
   if (!fs.existsSync(dir)) { console.error(`편 폴더가 없다: ${dirArg}`); return 2; }
-  let prep = {};
-  try { prep = JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8').replace(/^﻿/, '')); } catch { /* 기획 단계 — 준비.json 전 */ }
-  const bundle = { dir, name: path.basename(dir), prep };
-  const 판 = 대상(bundle, { 강제 });
-  const findings = 판.대상 ? storyFindings(bundle, { 강제 }) : [];
+  let prep = {}; let 준비오류 = null; const 준비자리 = path.join(dir, '게시', '준비.json');
+  try { prep = JSON.parse(fs.readFileSync(준비자리, 'utf8').replace(/^﻿/, '')); } catch (e) { if (!첫줄시험.없는자리(준비자리, e)) 준비오류 = e.message; /* 정말 없으면 기획 단계다 */ }
+  const bundle = { dir, name: path.basename(dir), prep, 준비오류 };
+  // 대상을 가리다 멈춰도 첫 줄 시험 검사는 돈다. 그 오류는 기존검사가 같은 대상()에서 다시 만나 고칠 것으로 낸다
+  let 판; try { 판 = 대상(bundle, { 강제 }); } catch { 판 = { 대상: true }; }
+  const findings = storyFindings(bundle, { 강제 });
   const 고칠 = findings.filter((f) => f.level === FIX).length;
   if (json) { console.log(JSON.stringify({ 편: bundle.name, 대상: 판.대상, 까닭: 판.까닭 || null, 고칠것: 고칠, 걸림: findings }, null, 2)); return 고칠 ? 1 : 0; }
-  if (!판.대상) { console.log(`${bundle.name}: 이야기 관문 밖 — ${판.까닭}`); return 0; }
+  if (!판.대상 && !findings.length) { console.log(`${bundle.name}: 이야기 관문 밖 — ${판.까닭}`); return 0; }
   for (const f of findings) console.log(`${f.level} · ${f.code} · ${f.where} — ${f.message}`);
   console.log(`${bundle.name}: 이야기 관문 ${고칠 ? `고칠 것 ${고칠}` : '통과'}${findings.length - 고칠 ? ` · 확인할 것 ${findings.length - 고칠}` : ''}${강제 ? '(--강제 진단)' : ''}`);
   return 고칠 ? 1 : 0;
 }
 
-if (require.main === module) process.exitCode = main(process.argv.slice(2));
-
 module.exports = { storyFindings, 판정, 실사판정, 별칸형식, 편형식판정, 칸형식들, 실사칸형식들, 실사칸인가, 같은칸형식인가, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, REFORM_FROM, REFORM_MAX_SEC, REFORM_LEARN_SLOW_CUT, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };
+
+// module.exports를 채운 뒤에 돌린다 — 첫줄시험셈.js가 이 파일의 편형식판정 · 기획읽기를 되불러 쓴다
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
