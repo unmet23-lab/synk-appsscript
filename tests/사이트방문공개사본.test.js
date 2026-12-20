@@ -32,7 +32,7 @@ function 시험자리(t) {
   return { 폴더, 기준, 출력: path.join(폴더, '후보') };
 }
 
-test('Windows 공개 사본은 잠깐 잠긴 폴더만 재시도하고 다른 작업자가 만든 출력은 보존한다', { skip: process.platform !== 'win32' }, async t => {
+test('공개 사본의 일시 잠금은 Windows에서만 재시도하고 다른 작업자의 출력은 모든 환경에서 보존한다', async t => {
   const { 공개사본 } = await 공개도구;
   const { 폴더, 기준, 출력 } = 시험자리(t);
   const 원본 = path.resolve(__dirname, '../experiences/idiom-daily');
@@ -48,9 +48,16 @@ test('Windows 공개 사본은 잠깐 잠긴 폴더만 재시도하고 다른 �
     }
     return 기존(from, to);
   });
-  assert.equal(공개사본({ 원본, 기준, 출력, 경로: 관용구 }), 출력);
-  assert.ok(시도 >= 2);
-  assert.ok(fs.existsSync(path.join(출력, 'korean/idioms/index.html')));
+  const 만들기 = () => 공개사본({ 원본, 기준, 출력, 경로: 관용구 });
+  if (process.platform === 'win32') {
+    assert.equal(만들기(), 출력);
+    assert.ok(시도 >= 2);
+    assert.ok(fs.existsSync(path.join(출력, 'korean/idioms/index.html')));
+  } else {
+    assert.throws(만들기, { code: 'EPERM' });
+    assert.equal(시도, 1);
+    assert.equal(fs.existsSync(출력), false);
+  }
   assert.throws(() => 공개사본({ 원본, 기준, 출력: 경합, 경로: 관용구 }), { code: 'EACCES' });
   assert.deepEqual(fs.readdirSync(경합), ['기존.txt']);
   assert.equal(fs.readFileSync(path.join(경합, '기존.txt'), 'utf8'), '유지');
