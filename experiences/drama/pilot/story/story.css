@@ -344,15 +344,9 @@ html[lang="ko"] .today-log p, .today-log p:lang(ko) { letter-spacing: -.03em; }
 .story .app { --win-top: min(36%, max(calc(var(--layer-top) - 42px), calc(100% - var(--dock-gap) - var(--dock-h, 80px) - 56px))); }
 .story .win { top: var(--win-top); }
 .story .spark { top: calc(var(--win-top) + 21px) !important; }
-/* 12-19 바닥선 대조: 4화와 5화는 무채색으로 둔다. 끝난 표시는 흰 바탕에 검은 체크, 넓은 화면의 뒤 배경과 그림자에는 색을 싣지 않는다.
-   1화부터 3화는 12-19 장의 조건대로 지금 겉(사진 빛이 도는 배경) 그대로다. 오늘 기록의 흰 체크는 아래에서 모든 화가 함께 쓴다 */
-.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .backdrop { filter: blur(34px) saturate(.12) brightness(.3); }
-.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .backdrop::after { background: radial-gradient(70% 60% at 50% 45%, rgba(255,255,255,.02), rgba(6,6,8,.9)); }
+/* 12-19 바닥선 대조: 4화와 5화의 끝난 표시는 흰 바탕에 검은 체크다. 넓은 화면의 뒤 배경과 그림자는 12-20부터 모든 화가 같은 무채색이다(pilot.css) */
 .story:is([data-ep="s1e04"], [data-ep="s1e05"]) .tick.on { background: var(--ink); }
 .story:is([data-ep="s1e04"], [data-ep="s1e05"]) .tick.on::after { border-color: #0b0b0b; }
-@media (min-width: 560px) {
-  .story:is([data-ep="s1e04"], [data-ep="s1e05"]) .app { box-shadow: 0 50px 120px -40px rgba(0,0,0,.9), inset 0 0 0 1px rgba(255,255,255,.08), 0 0 0 1px #000; }
-}
 /* 저장 결과와 단추 하나: 기록이 길어도 늘 보이게 바닥에 붙인다. 밀려 내려간 글은 단추 줄 위에서 잘리지 않고 흐려지며 들어간다: 아래에 더 있다는 표시다(12-19 맹검 [C018]) */
 .save-row { position: sticky; z-index: 1; bottom: 0; display: grid; gap: 10px; margin: 14px -8px 0; padding: 6px 8px 2px; background: #09090b; }
 .save-row::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), #09090b); }

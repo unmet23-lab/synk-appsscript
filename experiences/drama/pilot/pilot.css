@@ -29,14 +29,15 @@ body { font-size: 15px; line-height: 1.5; letter-spacing: -.01em; overflow: hidd
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
-.backdrop { position: fixed; inset: -40px; background: var(--backdrop) center/cover no-repeat; filter: blur(34px) saturate(1.1) brightness(.32); transform: scale(1.1); z-index: 0; }
-.backdrop::after { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 45%, rgba(139,123,255,.08), rgba(6,6,8,.9)); }
+/* 넓은 화면의 뒤 배경과 그림자에는 색을 싣지 않는다(12-20 유호님 「맞춰 줘」: 1화부터 3화도 4화, 5화와 같은 무채색) */
+.backdrop { position: fixed; inset: -40px; background: var(--backdrop) center/cover no-repeat; filter: blur(34px) saturate(.12) brightness(.3); transform: scale(1.1); z-index: 0; }
+.backdrop::after { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 45%, rgba(255,255,255,.02), rgba(6,6,8,.9)); }
 
 /* 화면 한 장(휴대폰은 꽉 차게, 넓은 화면은 가운데 세로 화면 하나) */
 .app { position: relative; z-index: 1; height: 100dvh; width: 100%; overflow: hidden; background: var(--scr); isolation: isolate; }
 @media (min-width: 560px) {
  body { display: grid; place-items: center; }
- .app { width: min(440px, calc(100vw - 48px)); height: min(calc(100dvh - 48px), 940px); border-radius: 36px; box-shadow: 0 50px 120px -40px rgba(120,100,255,.35), inset 0 0 0 1px rgba(255,255,255,.08), 0 0 0 1px #000; }
+ .app { width: min(440px, calc(100vw - 48px)); height: min(calc(100dvh - 48px), 940px); border-radius: 36px; box-shadow: 0 50px 120px -40px rgba(0,0,0,.9), inset 0 0 0 1px rgba(255,255,255,.08), 0 0 0 1px #000; }
 }
 
 /* 1 장면 — 영상은 위에 밝게, 글자는 그 아래 어두운 판에(결정 11-05 자막 규칙: 글자가 사람을 덮지 않는다). 높이는 아래 판 크기와 상관없이 일정해 화면이 바뀌어도 영상이 뛰지 않는다. */
