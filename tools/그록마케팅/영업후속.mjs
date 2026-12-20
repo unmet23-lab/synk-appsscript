@@ -5,6 +5,8 @@ import {DAY,seoul} from './선별.mjs';
 import {reasons} from './성과.mjs';
 
 const next={
+  '문의승인':'승인 범위와 실제 발송 여부 확인', '견적요청':'요청한 납품 범위와 견적 회신 여부 확인',
+  '유료테스트':'유료 테스트 범위와 납품 및 정산일 확인','입금':'신규 영업 중단. 정산 기록과 납품 상태 대조',
   '제출':'48시간 동안 회신 기록 확인', '무응답 확인':'접수 여부와 원문부터 확인하고 후속 질문 하나를 검토',
   '문의':'받은 조건을 정리하고 빠진 납품 조건 하나만 확인', '회신':'회신의 관심 여부와 요청 사항을 분류',
   '관심':'공개 가능한 사례 한 편과 납품 일정 확인', '견적':'견적 이후의 응답과 유효 기간 확인',
@@ -13,7 +15,7 @@ const next={
   '계약':'신규 영업 중단. 계약서와 납품 일정 인계. 입금은 별도 확인',
   '거절':'재접촉 중단. 거절 사유만 조사에 반영','보류':'보류 사유가 해소될 때까지 연락 중단','제외':'후속 중단'
 };
-const terminal=['계약','거절','보류','제외'];
+const terminal=['입금','계약','거절','보류','제외'];
 const lanes=['국내수주','국내제휴','해외영상'];
 const dateOK=s=>typeof s==='string'&&/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 export function followSales(flow,events,day,now=Date.now()){
@@ -35,7 +37,13 @@ export function followSales(flow,events,day,now=Date.now()){
     if(!Number.isFinite(time)||e.time!==undefined&&(time>now||new Date(time).toISOString()!==e.time||seoul(time)!==e.at))continue;
     valid.push({...e,id});
     const prev=records.get(id);
-    if(prev&&(prev.stage==='계약'||(e.stage!=='계약'&&(terminal.includes(prev.stage)&&!terminal.includes(e.stage)||time<prev.time))))continue;
+    // 문의 승인은 실제 발송이나 그 이후 단계를 되돌리지 않는다. 입력 순서와 무관하게 적용한다.
+    if(prev){
+      if(prev.stage==='입금'||e.stage==='문의승인')continue;
+      if(e.stage!=='입금'&&prev.stage==='계약')continue;
+      if(!['입금','계약'].includes(e.stage)&&prev.stage!=='문의승인'&&
+         (terminal.includes(prev.stage)&&!terminal.includes(e.stage)||time<prev.time))continue;
+    }
     records.set(id,{id:s.id,lane:s.lane,stage:e.stage,time,at:e.at,reason:reasons.includes(e.reason)?e.reason:null});
   }
   const counts={},rows=[],metrics=Object.fromEntries(lanes.map(k=>[k,{제출:0,견적:0,계약:0}]));
@@ -58,7 +66,32 @@ export function followSales(flow,events,day,now=Date.now()){
     rows.push({...r,due,action:next[label]});
   }
   rows.sort((a,b)=>Number(terminal.includes(a.stage))-Number(terminal.includes(b.stage))||Number(b.due)-Number(a.due)||a.time-b.time);
-  return {rows,counts,metrics};
+  return {rows,counts,metrics,video:videoResults(groups,valid,day)};
+}
+
+// 최근 14일에 처음 발굴한 영상 의뢰를 같은 기간의 실제 기록과 연결한다. 단계 간 추론은 하지 않는다.
+const milestones=['문의승인','제출','회신','견적요청','견적','유료테스트','계약','입금'];
+function videoResults(groups,events,day){
+  const outcomes=new Map(),result={};
+  for(const {id,stage} of events){
+    if(!outcomes.has(id))outcomes.set(id,new Set());
+    outcomes.get(id).add(stage);
+  }
+  for(const [id,s] of groups){
+    if(!['게시판','공식'].includes(s.channel)||!dateOK(s.date)||s.date>day||Date.parse(day)-Date.parse(s.date)>=14*DAY)continue;
+    const name=s.channel+(s.agency===true?' 대행사':' 일반');
+    const stats=result[name]??={원문일치:0,...Object.fromEntries(milestones.map(k=>[k,0]))};
+    stats.원문일치++;
+    for(const stage of milestones)if(outcomes.get(id)?.has(stage))stats[stage]++;
+  }
+  return result;
+}
+
+export function agencyPreference(follow){
+  const agencies=Object.entries(follow.video||{}).filter(([name])=>name.endsWith(' 대행사'));
+  const stage=['입금','계약','유료테스트','견적요청','회신'].find(k=>agencies.some(([,s])=>s[k]>0));
+  const winners=stage?agencies.filter(([,s])=>s[stage]>0):[];
+  return {stage,channel:winners.length===1?winners[0][0].split(' ')[0]:null};
 }
 
 export function searchFocus(flow,follow){
@@ -68,7 +101,10 @@ export function searchFocus(flow,follow){
     .sort(([,a],[,b])=>(b.이익근거||0)-(a.이익근거||0)||b.계약-a.계약||(b.견적후계약률||0)-(a.견적후계약률||0)||b.견적-a.견적);
   const topic=byLane.length?'실제 계약 또는 견적 기록이 있는 '+byLane[0][0]+' 분야부터 조사한다.':'';
   const objections=follow.counts.가격부담||flow.lost?.가격?'예산과 소규모 납품 범위가 명시된 건을 우선한다.':'';
-  return [base,topic,objections,flow.lost?.일정?'충분한 제작 기간이 명시된 발주를 찾는다.':'',
+  const {stage:best,channel}=agencyPreference(follow);
+  const feedback=best?'최근 14일 대행사 의뢰에서 '+best+' 기록이 있다. 광고주 원본 인계와 실제 납품 조건이 분명한 유사 공고를 우선한다.':'';
+  const direction=channel?(channel==='공식'?'대행사 공식 공고':'게시판의 대행사 의뢰')+'를 우선 대조한다.':'';
+  return [base,topic,feedback,direction,objections,flow.lost?.일정?'충분한 제작 기간이 명시된 발주를 찾는다.':'',
     flow.lost?.자격?'국내 법인의 참여 자격이 명시된 건을 먼저 확인한다.':''].filter(Boolean).join(' ');
 }
 
@@ -94,7 +130,7 @@ export function remember(dir,flow,events,day,save,chosen){
     const s=flow.sources.get(id);
     if(!s||!lanes.includes(s.lane)||!dateOK(s.date)||s.date>day)continue;
     const row=book[id]??={date:s.date,lane:s.lane,alias:flow.references.get(id)};
-    if(chosen?.id===id&&chosen.model&&!events.some(x=>x.id===id&&x.stage==='계약')){
+    if(chosen?.id===id&&chosen.model&&!events.some(x=>x.id===id&&['계약','입금'].includes(x.stage))){
       row.qualified=chosen.status==='제안 준비 검토';row.estimateDay=day;
     }
   }

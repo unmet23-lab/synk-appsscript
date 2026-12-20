@@ -3,7 +3,8 @@ import path from 'node:path';
 import {offset} from './인계자료.mjs';
 import {publicUrl,key,seoul,rejectionTypes} from './선별.mjs';
 import {measure} from './전환.mjs';
-import {readJson,rejection} from './성과.mjs';
+import {readJson,rejection,stages} from './성과.mjs';
+import {isBoard} from './영상게시판.mjs';
 import {fit} from './협업.mjs';
 import radar from '../레이더후속처리.js';
 
@@ -97,7 +98,16 @@ export function pipeline({repo,dir,root,day,events=[]}){
     if(extra?.day===date&&Array.isArray(extra.rows)){
       for(const x of extra.rows){
         const url=publicUrl(x?.url);
-        if(url&&x.id===key(url)&&x.deadline>date)see(url,'그록',date,'발주탐색','공개 모집 확인 필요','국내수주');
+        if(!url||x.id!==key(url))continue;
+        const rolling=x.deadline===''&&x.signal==='수시 접수 확인 필요'&&Array.isArray(x.flags);
+        if(!rolling&&!(x.deadline>date))continue;
+        see(url,'그록',date,'발주탐색',rolling?'수시 접수 확인 필요':'공개 모집 확인 필요','국내수주');
+        const source=sources.get(x.id);
+        if(source?.date===date&&source.type==='발주탐색'&&Array.isArray(x.tags)){
+          source.channel=isBoard(url)?'게시판':'공식';
+          // 구판의 '대행사 단서'는 부정문도 포함하므로 성과를 대행사로 귀속하지 않는다.
+          source.agency=x.tags.includes('대행사 발주 근거');
+        }
       }
     }
     const folder=path.join(repo,'.tmp','레이더',date),backup=read(path.join(dir,'해외보충',date+'.json'));
@@ -213,7 +223,7 @@ export function foreignPage(day,p){
 }
 // 기존 확인기록과 같은 단계만 남긴다. 개인 정보, 원문, 주소는 입력받지 않는다.
 export function appendOutcome(dir,day,id,stage,analysis,now=Date.now(),reason){
-  if(!/^[a-f0-9]{16}$/.test(id)||!['문의','제출','회신','상담','계약','거절','보류','제외','견적','관심','가격부담'].includes(stage)||
+  if(!/^[a-f0-9]{16}$/.test(id)||!stages.includes(stage)||
       day!==seoul(now)||!analysis.tracking.some(x=>x.id===id&&x.date<=day))throw Error('대상 확인');
   fs.appendFileSync(path.join(dir,'확인기록.jsonl'),JSON.stringify({at:day,id,stage,...rejection(stage,reason),time:new Date(now).toISOString()})+'\n',{mode:0o600});
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {key,publicUrl} from './선별.mjs';
 import {fit,collaboration} from './협업.mjs';
-import {followSales,searchFocus,remember,margins} from './영업후속.mjs';
+import {followSales,searchFocus,agencyPreference,remember,margins} from './영업후속.mjs';
 import {isBoard} from './영상게시판.mjs';
 import {scout,huntFile} from './발주탐색.mjs';
 import {verifyOne,fileOf,citations} from './발주대조.mjs';
@@ -34,7 +34,8 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   const errors=[];
   let book={},fault=false;
   try{book=remember(dir,flow,events,day);}catch{fault=true;errors.push('진행 중인 영업 장부 확인 필요');}
-  let focus=searchFocus(flow,margins(followSales(flow,events,day,now),book));
+  const history=margins(followSales(flow,events,day,now),book);
+  let focus=searchFocus(flow,history);
   const yesterday=new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
   try{
     const prev=readBatch(dir,yesterday)?.excluded;
@@ -46,7 +47,7 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   try{
     batch=readBatch(dir,day);
     if((!batch||!batch.stats&&!batch.rows.length)&&!readOnly&&!missing){
-      batch=await scout({day,dir,index,save,focus,find,read,seen:new Set([...flow.sources.keys(),...flow.references.keys(),...flow.references.values(),...ranked.map(x=>x.id)])});
+      batch=await scout({day,dir,index,save,focus,prefer:agencyPreference(history).channel,find,read,seen:new Set([...flow.sources.keys(),...flow.references.keys(),...flow.references.values(),...ranked.map(x=>x.id)])});
       if(batch.rows.length)flow=pipeline({repo,dir,root,day,events});
     }
   }catch{errors.push('그록의 추가 원문 조사 미완료');}
@@ -83,7 +84,7 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   try{if(!isBoard(pick?.url))quotes=citations(dir,day,pick);}catch{errors.push('당일 인용 확인 필요');}
   const stages={};
   for(const r of follow.rows)stages[r.stage]=(stages[r.stage]||0)+1;
-  const brief={조사방향:focus,후속:stages,성과:follow.metrics,조사수신:batch?.received??null,원문일치:rows.length,
+  const brief={조사방향:focus,후속:stages,성과:follow.metrics,영상경로14일:follow.video,조사수신:batch?.received??null,원문일치:rows.length,
     대상:pick?{단계:status,제품:product,신호:pick.signal,마감일수:pick.days??null,보완:pick.notes,시연:source?.flags?source.tags.join(', '):pick.sample}:null};
   return {flow,joint,desk:{day,pick,follow,brief,errors,quotes,excluded:batch?.excluded,stats:batch?.stats,checked:batch?.checked,
     inquiries:rows.filter(c=>c.flags&&!events.some(e=>e.id===c.id)),ready:joint.order.shortlist.length},list};
@@ -112,6 +113,7 @@ export function saveDesk(dir,d,result,save){
         out.push('',c.id+'  <'+c.url+'>',clean(c.evidence),
           (c.deadline?'지원 마감 '+c.deadline:'수시 접수 여부 확인 필요')+(isBoard(c.url)?'':' / '+c.tags.join(', ')),
           '원문 검토 항목  '+(c.flags.join(', ')||'예산과 원가 대조')+' / 최종 판단은 검토 근거를 따릅니다.');
+        if(c.edge&&c.question)out.push('납품 방법 가설  '+clean(c.edge),'첫 확인 질문  '+clean(c.question));
       }
       out.push('','### 이번 탐색에서 제외한 이유','');
     }
@@ -142,6 +144,13 @@ export function saveDesk(dir,d,result,save){
     }
     out.push('','GPT가 자격과 납품 근거를 확인하고 Gemini가 대외 문안을 작성한 뒤 Claude가 독립 검수합니다. 이 자료는 내부용이며 발송과 제출은 별도 승인이 필요합니다.');
   }else out.push('새로 제안을 준비할 후보가 없습니다. 기존 건의 후속 상태만 확인합니다.');
+  out.push('','## 최근 14일에 처음 확인한 영상 의뢰','');
+  const channels=Object.entries(follow.video||{});
+  if(!channels.length)out.push('해당 기간에 확인한 영상 의뢰가 없습니다.');
+  for(const [name,v] of channels){
+    out.push('- '+name+'  '+Object.entries(v).map(([stage,n])=>stage+' '+n+'건').join(', '));
+  }
+  out.push('일반에는 발주자 유형이 미확인인 의뢰도 포함합니다. 견적은 실제 전달한 건이며 계약과 입금은 별도 확인 기록만 셉니다.');
   out.push('','## 확인된 영업 기록','');
   if(!follow.rows.length)out.push('연결된 영업 기록이 없습니다.');
   for(const x of follow.rows)out.push('- '+x.id+'  '+x.at+' '+x.stage+(x.reason?' ('+x.reason+')':'')+'  '+x.action);

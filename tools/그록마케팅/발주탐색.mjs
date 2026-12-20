@@ -5,7 +5,7 @@ import page from '../lib/공개쪽읽기.js';
 import {key,publicUrl,verify,DAY} from './선별.mjs';
 import {fit} from './협업.mjs';
 import {comparePlan} from './기획대조.mjs';
-import {article,isBoard,boardLinks,boardItem,boards,screen,invalid,request,video,agency} from './영상게시판.mjs';
+import {article,isBoard,boardLinks,boardItem,boards,screen,invalid,request,video,agencyBuyer} from './영상게시판.mjs';
 import {lanes,hunt,assess} from './영상조사.mjs';
 
 const signs=[
@@ -31,7 +31,7 @@ function hasDeadline(body,s){
 export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,local=false){
   const url=publicUrl(x?.url);
   if(!url||!date(x.date)||x.date>day||Date.parse(day)-Date.parse(x.date)>30*DAY||
-    !clean(x.evidence,15,90)||(!local&&!inputs(x))||!index||index.missing?.length||
+    !clean(x.evidence,local?8:15,90)||(!local&&!inputs(x))||!index||index.missing?.length||
     comparePlan({url,idea:x.edge||''},index))return reject('입력 조건과 기획 중복');
   if(!local&&isBoard(url))return reject('게시판 PC 전담');
   if(x.lane!=='관찰'&&x.deadline&&(!date(x.deadline)||x.deadline<=day))return reject('마감 지남 또는 날짜 오류');
@@ -55,11 +55,11 @@ export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,
     const signal=signs.find(([,re])=>re.test(x.evidence))?.[0];
     return signal?{...c,signal}:reject('발주나 변화 근거');
   }
-  if(!video.test(x.evidence)||!request.test(x.evidence))return reject('영상 제작 요청 미확인');
+  if(!known&&(!video.test(x.evidence)||!request.test(x.evidence)))return reject('영상 제작 요청 미확인');
   const info=screen(near);
   if(info.error)return reject(info.error);
   if(!x.deadline&&!rolling)return reject('접수 마감 미확인');
-  if(x.lane==='대행사'&&!agency.test(near))return reject('대행사 발주 근거 미확인');
+  if(x.lane==='대행사'&&!agencyBuyer(near))return reject('대행사 발주 근거 미확인');
   if(!rolling&&!known&&!hasDeadline(near,x.deadline))return reject('신청 마감 근거 불일치');
   const signal=rolling?'수시 접수 확인 필요':'공개 모집 확인 필요';
   // 공개 게시판은 원문이나 제목을 기록하지 않고 PC가 확인한 고정 분류만 남긴다.
@@ -76,8 +76,8 @@ async function attempt(task){
     }catch(e){if(retry)throw e;}
   }
 }
-// 목록 2개 외에 상세 원문은 합계 10곳까지 읽는다. 게시판도 같은 분야의 수집량과 확인량에 포함한다.
-export async function scout({day,dir,index,save,focus,seen,find=hunt,read=page.읽기,links=boardLinks,choose=assess}){
+// 두 게시판의 목록 3개 외에 상세 원문은 합계 10곳까지 읽는다. 게시판도 같은 분야의 수집량과 확인량에 포함한다.
+export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read=page.읽기,links=boardLinks,choose=assess}){
   const file=huntFile(dir,day);
   if(fs.existsSync(file))return JSON.parse(fs.readFileSync(file,'utf8'));
   const errors=[],excluded={},rows=[],attempted=new Set(seen);
@@ -87,7 +87,7 @@ export async function scout({day,dir,index,save,focus,seen,find=hunt,read=page.�
     const items=await attempt(retry=>find(day,focus,l,retry));
     return items.slice(0,l.limit);
   }));
-  const urls=await links(read,seen,errors);
+  const urls=await links(read,seen,errors,prefer==='게시판');
   const board=await Promise.all(urls.map(async url=>{
     attempted.add(key(url));
     try{
@@ -122,9 +122,13 @@ export async function scout({day,dir,index,save,focus,seen,find=hunt,read=page.�
     return items.map(x=>({...x,lane:name}));
   });
   let checked=urls.length;
-  // 순환 대조로 대행사 외주가 중소기업 의뢰 뒤에 밀리지 않게 한다.
+  // 게시판에서 대조한 대행사 건도 포함한다. 중복과 입력 탈락은 대조 횟수를 쓰지 않는다.
+  const preferred=prefer==='공식';
+  const rotation=preferred?[1,0,1,0,1,2,1,0,0,2]:[0,1,0,1,0,2,0,1,0,2];
+  let cursor=0;
   while(queues.some(q=>q.length)){
-    for(const i of [0,1,0,1,0,2,0,1,0,2]){
+      const reserve=Math.max(0,(preferred?4:3)-stats.대행사.checked);
+      const i=queues[1].length&&reserve>0&&10-checked<=reserve?1:rotation[cursor++%rotation.length];
       const x=queues[i].shift();
       if(!x)continue;
       const url=publicUrl(x.url);
@@ -138,7 +142,6 @@ export async function scout({day,dir,index,save,focus,seen,find=hunt,read=page.�
         },reject);
         if(c)rows.push(c);
       }catch{reject('접속 또는 판독 실패');}
-    }
   }
   for(const c of rows)stats[c.lane].matched++;
   rows.sort((a,b)=>Number(!!b.deadline)-Number(!!a.deadline)||(b.priority??-10)-(a.priority??-10));
