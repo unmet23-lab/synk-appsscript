@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadWatch } from './_부하판정.cjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -241,7 +242,7 @@ function gitRepo() {
   return { d, c1, c2: git(d, 'rev-parse', 'HEAD') };
 }
 
-test('B1 Warm Pool — 첫 회차는 슬롯을 만들고, 다음 회차는 더럽혀진 슬롯을 다시 풀지 않고 대상 커밋에 정확히 맞춘다(트리 40자리 일치 · 깨끗함)', () => {
+test('B1 Warm Pool — 첫 회차는 슬롯을 만들고, 다음 회차는 더럽혀진 슬롯을 다시 풀지 않고 대상 커밋에 정확히 맞춘다(트리 40자리 일치 · 깨끗함)', (t) => {
   const { d, c1, c2 } = gitRepo();
   try {
     const a = pool.acquireWarmSlot({ repoRoot: d, targetSha: c1, holderId: 'run-1', lightSparse: false, fetchRemote: null });
@@ -254,7 +255,11 @@ test('B1 Warm Pool — 첫 회차는 슬롯을 만들고, 다음 회차는 더�
     fs.writeFileSync(path.join(a.slotDir, 'a.txt'), 'dirty\n');
     fs.writeFileSync(path.join(a.slotDir, 'untracked.tmp'), 'x');
     assert.deepEqual(pool.releaseWarmSlot(a, { reset: false }), { released: true, reset: false });
+    // 5초는 한가한 PC의 목표라 못 채웠을 때만 측정 앞, 동안, 뒤의 부하로 판정한다(tests/_부하판정.cjs). 슬롯을 다시 쓰고 커밋에 맞추는지는 늘 본다.
+    // 12-19 CPU 99%인 PC에서 7.2초가 걸려 시험 한도 변경의 올리기가 멈췄다.
+    const 부하 = loadWatch();
     const b = pool.acquireWarmSlot({ repoRoot: d, targetSha: c2, holderId: 'run-2', lightSparse: false, fetchRemote: null });
+    if (b.elapsedMs >= 5000) 부하.missed();
     assert.equal(b.slot, 1, '빈 슬롯 1을 다시 쓴다');
     assert.equal(b.reused, true);
     assert.equal(b.tree, git(d, 'rev-parse', `${c2}^{tree}`));
@@ -262,8 +267,9 @@ test('B1 Warm Pool — 첫 회차는 슬롯을 만들고, 다음 회차는 더�
     assert.equal(fs.existsSync(path.join(b.slotDir, 'untracked.tmp')), false, 'clean -ffd');
     assert.equal(fs.existsSync(path.join(b.slotDir, 'src', 'b.txt')), false);
     assert.equal(fs.readFileSync(path.join(b.slotDir, 'a.txt'), 'utf8'), 'two\n');
-    assert.ok(b.elapsedMs < 5000, `재사용 슬롯 증분 리셋은 5초 미만이어야 한다(${b.elapsedMs}ms)`);
     assert.equal(pool.releaseWarmSlot(b).released, true);
+    if (b.elapsedMs >= 5000 && 부하.skipIfLoaded(t, `재사용 슬롯 증분 리셋(${b.elapsedMs}ms < 5000)`)) return;
+    assert.ok(b.elapsedMs < 5000, `재사용 슬롯 증분 리셋은 5초 미만이어야 한다(${b.elapsedMs}ms)`);
   } finally {
     try { git(d, 'worktree', 'remove', '--force', path.join(pool.defaultPoolDir(d), 'slot-1')); } catch { /* */ }
     rm(d);
