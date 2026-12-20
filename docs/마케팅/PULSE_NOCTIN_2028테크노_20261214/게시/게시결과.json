@@ -255,6 +255,32 @@
       "판본": "EP.01 멤버 숏폼 02 KYLE & 04 DOHA",
       "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
       "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-21T00:16:00+09:00",
+      "주소": "https://www.youtube.com/shorts/aeMfFJTjBTM",
+      "게시물ID": "aeMfFJTjBTM",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk) · NOCTIN_EP02_SHORT_01_STUDIO_XENON.mp4(10.0s) · 12-ep02-after-hours-master/공식게시_문구표_숏폼.json items[0] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @noctin_synk), Studio 수정 화면 제목·설명 원문 일치·AI 사용 예·아동용 아님·공개 재확인, 공개 시청 화면 AI 라벨 노출 확인",
+      "AI라벨": true,
+      "판본": "EP.02 멤버 숏폼 01 STUDIO TO XENON STAGE",
+      "승인": "유호님 2026-12-21 「전부 승인할게. 니가 알아서 해줘」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-21T00:18:00+09:00",
+      "주소": "https://www.youtube.com/shorts/R4LRk3r3A8o",
+      "게시물ID": "R4LRk3r3A8o",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk) · NOCTIN_EP02_SHORT_02_JAYDENB_TAEHYUK.mp4(10.0s) · 12-ep02-after-hours-master/공식게시_문구표_숏폼.json items[1] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @noctin_synk), Studio 수정 화면 제목·설명 원문 일치·AI 사용 예·아동용 아님·공개 재확인, 공개 시청 화면 AI 라벨 노출 확인",
+      "AI라벨": true,
+      "판본": "EP.02 멤버 숏폼 02 JAYDEN & TAEHYUK RAIN DUO",
+      "승인": "유호님 2026-12-21 「전부 승인할게. 니가 알아서 해줘」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     }
   ]
 }

@@ -253,6 +253,32 @@
       "판본": "EP.01 멤버 숏폼 03 RUI & 04 REA",
       "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
       "편ID": "PULSE_RIVET_2028데이레이브_20261214"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-21T00:20:00+09:00",
+      "주소": "https://www.youtube.com/shorts/xTEG8J1KLBM",
+      "게시물ID": "xTEG8J1KLBM",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk) · RIVET_EP02_SHORT_01_CAMCORDER_DDP.mp4(10.0s) · 12-ep02-sunlight-signal-master/공식게시_문구표_숏폼.json items[0] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Studio 수정 화면 제목·설명 원문 일치·AI 사용 예·아동용 아님·공개 재확인",
+      "AI라벨": true,
+      "판본": "EP.02 멤버 숏폼 01 ROOFTOP CAMCORDER TO DDP",
+      "승인": "유호님 2026-12-21 「전부 승인할게. 니가 알아서 해줘」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-21T00:22:00+09:00",
+      "주소": "https://www.youtube.com/shorts/QHht94YLzEM",
+      "게시물ID": "QHht94YLzEM",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk) · RIVET_EP02_SHORT_02_RELAY_HANRIVER.mp4(10.0s) · 12-ep02-sunlight-signal-master/공식게시_문구표_숏폼.json items[1] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Studio 수정 화면 제목·설명 원문 일치·AI 사용 예·아동용 아님·공개 재확인",
+      "AI라벨": true,
+      "판본": "EP.02 멤버 숏폼 02 SUNLIGHT RELAY & HAN RIVER",
+      "승인": "유호님 2026-12-21 「전부 승인할게. 니가 알아서 해줘」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214"
     }
   ]
 }
