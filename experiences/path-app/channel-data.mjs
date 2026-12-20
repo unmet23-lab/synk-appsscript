@@ -42,7 +42,7 @@ export const POSTS = Object.freeze([
       L('TOPIK 성적은 성적 발표일로부터 2년 동안 유효해요.', 'TOPIK scores are valid for two years from the results date.')
     ],
     source: { title: L('TOPIK 누리집 시험 일정', 'TOPIK official test schedule'), url: 'https://www.topik.go.kr/TWGUID/TWGUID0020.do?searchGubun=ALL' },
-    checkedAt: '2026-12-19', postedAt: '2026-11-21',
+    checkedAt: '2026-12-20', postedAt: '2026-11-21',
     dates: [
       { id: 'topik-ibt16-exam-mn', kind: 'exam', start: '2026-11-28', label: L('IBT 제16회 시험(몽골)', 'IBT round 16 test (Mongolia)'), url: 'https://topik.mn/ibt/Home/Content/3' },
       { id: 'topik-pbt108-result', kind: 'result', start: '2026-12-10', label: L('PBT 제108회 성적 발표', 'PBT round 108 results') },
@@ -80,7 +80,7 @@ export const POSTS = Object.freeze([
     note: L('시험 날 가져갈 신분증의 영문 성명이 수험표의 영문 성명과 일부라도 다르면 시험을 볼 수 없고, 모바일 신분증은 인정되지 않아요. 이 글은 한국에서 보는 시험 안내이고, 시각은 모두 한국 시간이에요. 몽골에서 보는 시험은 topik.mn에서 따로 접수해요.',
       'If the English name on your ID differs at all from the one on your test ticket, you cannot take the test, and mobile IDs are not accepted. This post covers the test held in Korea; all times are Korean time (KST). Tests taken in Mongolia are registered separately at topik.mn.'),
     source: { title: L('TOPIK 누리집 「제110회 한국어능력시험(TOPIK) 접수 안내[대한민국]」(2026-12-01)', 'TOPIK site: Round 110 TOPIK registration notice for Korea (2026-12-01)'), url: 'https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140265' },
-    checkedAt: '2026-12-19', postedAt: '2026-12-01',
+    checkedAt: '2026-12-20', postedAt: '2026-12-01',
     dates: [
       { id: 'topik-110-kr-reg', kind: 'apply', start: '2026-12-08', end: '2026-12-14', label: L('제110회 TOPIK 접수(한국)', 'TOPIK round 110 registration (Korea)') },
       { id: 'topik-110-kr-exam', kind: 'exam', start: '2027-01-10', label: L('제110회 TOPIK 시험(한국)', 'TOPIK round 110 test (Korea)') },
@@ -111,7 +111,7 @@ export const POSTS = Object.freeze([
       L('몽골어 서류에는 번역본과 번역자 신분증 사본, 「번역자 확인서」를 함께 내요. 심사는 20일 걸리고, KVAC에 본인이 직접 접수할 수 있어요.', 'Mongolian-language documents need a translation, a copy of the translator’s ID and a translator’s confirmation form. Review takes 20 days, and you can apply at KVAC yourself.')
     ],
     source: { title: L('KVAC 몽골 「유학(D-2-1~D-2-4)」 서류 목록', 'KVAC Mongolia: Study visa (D-2-1 to D-2-4) documents'), url: KVAC_D2 },
-    checkedAt: '2026-12-19', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-12-20', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('KVAC 유학 비자 서류 목록', 'KVAC student visa document list'), url: KVAC_D2 }
   },
   // 2026-11-30 자료 회차: 대사관 공지 본문과 첨부 공고문(hwp)에서 직접 읽었다.
@@ -125,7 +125,7 @@ export const POSTS = Object.freeze([
     ],
     note: L('업체가 등록하려면 몽골 법인으로 3년 이상, 한국 비자 관련 실적 3년 이상, 한국어 능통 직원(TOPIK 4급 이상 등) 1명 이상 같은 요건을 갖춰야 해요. 허위 · 위조 서류를 내면 업무가 정지되거나 등록이 취소돼요. 등록 업체는 과장 광고를 할 수 없어요. 등록 업체 명단은 대사관 공지사항의 「사증 대리신청업체 등록 결과 공고」(2026-12-16) 첨부 파일에 있어요.', 'To register, an agency needs, among other things, 3 or more years as a Mongolian company, 3 or more years of Korean visa work, and at least one staff member fluent in Korean (such as TOPIK level 4). Agencies that submit false or forged documents can be suspended or removed. Registered agencies may not use exaggerated advertising. The list of registered agencies is attached to the embassy notice “Results of visa application agency registration” (2026-12-16).'),
     source: { title: L('주몽골 한국대사관 「사증 대리신청 업체 등록 공고」(2026-11-23)', 'Korean Embassy in Mongolia: Registration of visa application agencies (2026-11-23)'), url: 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567' },
-    checkedAt: '2026-12-19', postedAt: '2026-11-30',
+    checkedAt: '2026-12-20', postedAt: '2026-11-30',
     dates: [{ id: 'visa-agent-list-20261216', kind: 'result', start: '2026-12-16', label: L('대사관 비자 대리신청 등록 업체 발표', 'Embassy list of registered visa agencies') }],
     forYou: null, action: { label: L('KVAC 공식 누리집', 'KVAC official site'), url: 'https://www.visaforkorea.mn/' }
   },
@@ -138,7 +138,7 @@ export const POSTS = Object.freeze([
       L('장학생은 한국어연수 1년과 학위 과정 동안 등록금(학기당 500만 원 한도), 왕복 항공료, 학업장려금(학위 기간 한 해 1,440만 원)을 받아요. 최종 합격 발표는 2027년 1월 7일 예정이에요.', 'Scholars get one year of Korean training plus the degree, with tuition (up to ₩5,000,000 a semester), round-trip airfare and a stipend (₩14,400,000 a year during the degree). Final results are planned for Jan 7, 2027.')
     ],
     source: { title: L('주몽골 한국대사관 「2027 정부초청 외국인(몽골국적) 학부 장학생 모집」', 'Korean Embassy in Mongolia: 2027 GKS undergraduate call'), url: 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339551' },
-    checkedAt: '2026-12-19', postedAt: '2026-11-21',
+    checkedAt: '2026-12-20', postedAt: '2026-11-21',
     dates: [{ id: 'gks-2027-u-final', kind: 'result', start: '2027-01-07', label: L('GKS 학부 최종 합격 발표(예정)', 'GKS undergraduate final results (planned)') }],
     forYou: 'gksGrade', criteria: { gradePct: 80, of: L('고등학교 전 학년 성적', 'all high school years'), other: L('또는 석차 상위 20% 안, 또는 CGPA 2.64/4.0 이상', 'or the top 20% of your class, or a CGPA of 2.64/4.0 or higher') },
     action: null
@@ -187,7 +187,7 @@ export const POSTS = Object.freeze([
       L('대사관은 정해진 수수료보다 많은 돈을 요구하면 사기라고 경고했어요(2026-02-06 취업비자 안내). 의심스러우면 대사관이나 KVAC에 알리세요.', 'The embassy has warned that asking for more than the set fee is a scam (2026-02-06, work visa notice). If something seems wrong, tell the embassy or KVAC.')
     ],
     source: { title: L('KVAC 몽골 「Important Notices」', 'KVAC Mongolia: Important Notices'), url: 'https://www.visaforkorea.mn/important-notices' },
-    checkedAt: '2026-12-19', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-12-20', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('KVAC 공식 누리집', 'KVAC official site'), url: 'https://www.visaforkorea.mn/' }
   },
   {
@@ -199,7 +199,7 @@ export const POSTS = Object.freeze([
       L('KVAC도 학생비자를 신청하기 전에 Study in Korea의 인증 대학 명단에서 학교를 확인하라고 안내해요.', 'KVAC also tells students to check the school against the certified list on Study in Korea before applying for a student visa.')
     ],
     source: { title: L('법무부 · 교육부 「2025년 교육국제화역량 인증 결과」 보도자료(2026-02-12)', 'Ministries of Justice and Education: 2025 certification results (2026-02-12)'), url: 'https://www.moj.go.kr/bbs/moj/182/603491/artclView.do' },
-    checkedAt: '2026-12-19', postedAt: '2026-11-21', dates: [],
+    checkedAt: '2026-12-20', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('Study in Korea 인증 대학 명단', 'Study in Korea certified list'), url: 'https://www.studyinkorea.go.kr/ko/plan/certifiedUniversity.do' }
   },
   {
