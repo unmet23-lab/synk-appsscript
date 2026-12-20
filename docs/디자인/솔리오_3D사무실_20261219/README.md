@@ -25,6 +25,8 @@
 
 검수(묶음 `solio-office3d-six-20261220`, 이어서 `b`): 앱 창 시험 130개와 관련 단위 시험 443개가 통과했다. 카본 2건(유주 이름표가 길어지면 모루 이름표와 겹칠 수 있음, 뜻이 흐린 이름)과 Fable 3건(찾기 시험의 옛 짝, 첫날처럼 모루만 깨어 있으면 그림 연습이 한 번에서 멈춤, 실제로 나오지 않는 시험 글)을 모두 고쳤고 다시 검수에서 남은 지적이 없다.
 
+같은 날 밤, 다음 PC 판을 맡은 세션이 앱 창 시험을 여섯 번 되풀이하다 친구가 몸짓 끝에 멈추는 일을 찾았다. 봇의 상태가 몇 초 안에 두 번 바뀌면 어느 PC에서나 나던 일이다. 고치면서 모습이 바뀌는 사이에 또 바뀌면 친구가 0.2초쯤 사라지던 것도 함께 고쳤다(커밋 `50946978c9`, 검수 묶음 `solio-office3d-freeze-20261220`, 이어서 `b`). 영상이나 몸짓이 바뀌는 차례를 고칠 때는 아래 `solio-office-room-fuzz.cjs`를 함께 돌린다. 까닭은 [현장 노트](../../현장노트/시험_화면확인.md#video-rewind-stuck-1220)에 있다.
+
 아래는 12-19에 다섯 친구로 지은 첫 판의 기록이다. `index.html`과 `scene/`은 그때의 시안 그대로이고, 지금 모습의 정본은 앱(`desktop/assets/office3d/`)이다.
 
 ## 첫 판 (2026-12-19)
@@ -123,6 +125,7 @@ python 묶기.py <구운 폴더> <나갈 폴더> --마무리
 | `desktop/assets/office3d/` | 여섯 친구판의 그림 110장과 영상 30개. 영상은 `.gitignore`의 예외로 Git에 있고, 파일마다 해시를 `tools/git-storage-policy.json`에 적는다 |
 | `desktop/src/native-content.cjs` | 앱 안 주소에서 영상을 조각으로 내주어 되풀이가 끊기지 않게 한다 |
 | `desktop/tools/solio-office-room-browser-qa.cjs` | 앱 창 화면 시험. `ORB_QA_ONLY=office3d node desktop/tools/orb-face-browser-qa.cjs <나갈 폴더>` |
+| `desktop/tools/solio-office-room-fuzz.cjs` | 상태를 아무 순서로나 바꿔 가며 멈춤, 다른 모습, 비침을 잰다. `node desktop/tools/solio-office-room-fuzz.cjs`(느린 PC 흉내는 `4 3 0 2`). 앱에는 실리지 않는다 |
 
 시안과 다른 점은 셋이다.
 
