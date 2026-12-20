@@ -10,6 +10,19 @@ const { sha256Hex } = require('../tools/lib/cortex-common.cjs');
 const { assess, watch, storage, acquire, run } = require('../tools/solio-maintenance.cjs');
 const { coverage, readyToPublish, validateChange, installExclusive, recover, pair, guard } = require('../tools/lib/solio-index-refresh.cjs');
 
+test('Windows 두 사본 검사만 가용 CPU를 나누고 기존 Rayon 설정은 유지한다', () => {
+  const { stagedEnv } = require('../tools/lib/solio-index-refresh.cjs');
+  const env = Object.freeze({ SYNK_CORTEX_NATIVE: 'off', EXAMPLE: 'retained' });
+  const required = { ...env, SYNK_CORTEX_NATIVE: 'require' };
+  assert.deepEqual(stagedEnv(env, 'win32', 24), { ...required, RAYON_NUM_THREADS: '12' });
+  assert.equal(stagedEnv(env, 'win32', 25).RAYON_NUM_THREADS, '12');
+  assert.deepEqual(stagedEnv(env, 'linux', 24), required);
+  assert.deepEqual(stagedEnv(env, 'win32', 16), required);
+  for (const key of ['RAYON_NUM_THREADS', 'rayon_num_threads', 'RAYON_RS_NUM_CPUS']) {
+    assert.deepEqual(stagedEnv({ ...env, [key]: '4' }, 'win32', 24), { ...required, [key]: '4' });
+  }
+});
+
 function temp(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-maint-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 4 }));

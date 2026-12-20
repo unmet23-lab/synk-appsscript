@@ -566,7 +566,18 @@ fn separate_paths(records: &[String], names: &[&String]) -> bool {
         }
         files.insert(key);
     }
-    records.par_iter().with_min_len(512).all(|name| {
+    let few_ascii = names.len() <= 16 && names.iter().all(|p| p.is_ascii());
+    let independent = |name: &String| {
+        // For two ASCII paths normalization is a no-op. Compare only full
+        // names or slash-delimited ancestors, in both directions.
+        if few_ascii && name.is_ascii() {
+            return !names.iter().any(|other| {
+                let (a, b) = (name.as_bytes(), other.as_bytes());
+                let n = a.len().min(b.len());
+                (a.len() == b.len() || a.get(n) == Some(&b'/') || b.get(n) == Some(&b'/'))
+                    && a[..n].eq_ignore_ascii_case(&b[..n])
+            });
+        }
         let key = if name.is_ascii() {
             name.to_ascii_lowercase()
         } else {
@@ -577,7 +588,53 @@ fn separate_paths(records: &[String], names: &[&String]) -> bool {
             && !key
                 .match_indices('/')
                 .any(|(slash, _)| files.contains(&key[..slash]))
-    })
+    };
+    // The same worker pool is reading source files. For ordinary indexes,
+    // waiting on nested work stealing costs more than a single traversal.
+    if records.len() <= 32_768 {
+        records.iter().all(independent)
+    } else {
+        records.par_iter().with_min_len(512).all(independent)
+    }
+}
+
+#[test]
+fn few_ascii_paths_match_the_normalized_fallback() {
+    let name = String::from("experiences/app/a.js");
+    let slow = vec![&name; 17];
+    for (path, expected) in [
+        ("experiences/app", false),
+        ("EXPERIENCES/App/A.js", false),
+        ("experiences/app/A.js/child", false),
+        ("experiences/ap", true),
+        ("experiences/app/a.js.map", true),
+        ("experiences/App/a.jsx/child", true),
+        ("experiences/app/á.js", true),
+    ] {
+        let records = [path.to_owned()];
+        assert_eq!(separate_paths(&records, &[&name]), expected);
+        assert_eq!(separate_paths(&records, &slow), expected);
+    }
+    let other = String::from("desktop/renderer/view.js");
+    assert!(!separate_paths(&["desktop/renderer".into()], &[&name, &other]));
+}
+
+#[test]
+fn both_index_sizes_reject_aliases_and_ancestors() {
+    let name = String::from("experiences/demo/a\u{301}.ts");
+    let paths = [&name];
+    for size in [32_768, 32_769] {
+        let mut records = vec![String::from("experiences/demo/a.ts"); size];
+        assert!(separate_paths(&records, &paths));
+        for collision in [
+            "EXPERIENCES/demo/Á.TS",
+            "experiences/demo",
+            "experiences/demo/á.ts/child.js",
+        ] {
+            *records.last_mut().unwrap() = collision.to_owned();
+            assert!(!separate_paths(&records, &paths));
+        }
+    }
 }
 
 #[test]

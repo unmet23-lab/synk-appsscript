@@ -89,6 +89,17 @@ function boundedSpawn(closed, ...args) {
   return child;
 }
 
+// Only the two simultaneous Windows scans share a CPU budget. Explicit
+// Rayon settings take precedence, including case variants on Windows.
+function stagedEnv(env, platform, cpus) {
+  const child = { ...env, SYNK_CORTEX_NATIVE: 'require' };
+  const custom = Object.keys(env).some(k => /^(RAYON_NUM_THREADS|RAYON_RS_NUM_CPUS)$/i.test(k));
+  if (platform === 'win32' && cpus >= 24 && !custom) {
+    child.RAYON_NUM_THREADS = String(Math.floor(cpus / 2));
+  }
+  return child;
+}
+
 async function stagedChecks(other, expected, digest) {
   const { runNativeCommand } = require('./cortex-native-bridge.cjs');
   const { checkedReport } = require('./solio-check.cjs');
@@ -98,12 +109,13 @@ async function stagedChecks(other, expected, digest) {
     assert.equal(current.digest, digest);
   }
   const closed = [];
+  const env = stagedEnv(process.env, process.platform, require('node:os').availableParallelism());
   const pending = [ops, path.resolve(other)].map(async repoRoot => {
     verify();
     const reply = await runNativeCommand({
       cmd: 'solio-isolation', workspaceRoot: repoRoot,
       payload: { repoRoot, bundlePaths: [], skipSource: false },
-      env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' },
+      env,
       spawnImpl: boundedSpawn.bind(null, closed), timeoutMs: 60000,
     });
     return requirePass(checkedReport(reply));
@@ -403,4 +415,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
