@@ -902,6 +902,14 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 
 ## 이력 훑기
 
+<a id="git-date-hangul-1220"></a>
+### `git log --date=format:`에 한글을 넣으면 git이 1초에 몇 GB씩 잡다가 「Out of memory, realloc failed」로 죽는다 (2026-12-20 Claude)
+
+- 증상: `git log --format=%cd --date=format:'%m-%d %H시'`가 한 줄도 내지 않고 `fatal: Out of memory, realloc failed`로 끝난다. 실제 메모리 63GB에 30GB 넘게 남아 있던 PC에서 났다.
+- 원인: 이 PC의 git(2.56.0.windows.4)은 `--date=format:` 안에 한글이 들면 날짜를 적을 자리를 두 배씩 늘리며 다시 해 보기를 그치지 않는다. 시작하고 1초 안에 1.5GB, 3GB로 커지는 것을 쟀고, 한글이 한 글자든 두 글자든, `LC_ALL`을 `ko_KR.UTF-8`이나 `C.UTF-8`로 바꾸든 같았다. 그동안 다른 프로그램이 쓸 메모리까지 줄어든다.
+- 고침: 날짜 형식에는 영문, 숫자, 기호만 쓰고 한글은 바깥 형식에 둔다. `git log --format='%cd시' --date=format:'%m-%d %H'`는 바로 답한다.
+- 다시 확인: 고친 명령이 커밋마다 한 줄씩 바로 내는지 본다. 12-20에 `tools/`와 `.claude/`에는 `date=format`을 쓰는 곳이 없었다. 깨지는 꼴을 일부러 돌려 볼 때는 메모리 1GB에서 끄는 장치를 붙인다.
+
 ### 큰 blob을 거른 클론에서 `git log -S`·`--find-object`가 「could not fetch」로 끝난다
 - 증상: `git clone --bare --filter=blob:limit=1m`로 받은 이력(1MB 넘는 blob 1,787개 빠짐)에서 `GIT_NO_LAZY_FETCH=1 git log --all -S<값>`과 `--find-object=<blob>`이 `fatal: could not fetch <blob> from promisor remote`로 끝났다(10-17 클라우드 비밀값 점검). 환경 변수가 없으면 빠진 큰 blob을 하나씩 받으러 간다.
 - 원인: 경로를 주지 않으면 모든 경로의 바뀐 blob을 읽는다(`-S`는 내용 비교, 이름 바뀜 탐지도 내용을 읽는다). 받지 않은 큰 blob에서 멈춘다. 둘 중 어느 쪽이 먼저 막혔는지는 가르지 않았다.
