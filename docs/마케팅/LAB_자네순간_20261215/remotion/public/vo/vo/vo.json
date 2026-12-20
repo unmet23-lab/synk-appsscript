@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "happy",
+  "intensity": 0.9,
+  "tempo": 1,
+  "seed": 12151,
+  "lufs": -16
+ },
+ "made": "2026-12-15T07:08:58.394Z",
+ "lines": [
+  {
+   "id": "r1",
+   "text": "자!",
+   "dur": 0.416,
+   "syllablesPerSec": 2.4,
+   "src": "r1.wav",
+   "key": "de9e3b2710100ccc2b3516d03e15ceac",
+   "words": 1
+  },
+  {
+   "id": "r2",
+   "text": "자, 하나 둘 셋!",
+   "dur": 1.578,
+   "syllablesPerSec": 3.17,
+   "src": "r2.wav",
+   "key": "4168f0a7e508b6e35e1c412d23845fa0",
+   "words": 4
+  },
+  {
+   "id": "r3",
+   "text": "자!",
+   "dur": 0.407,
+   "syllablesPerSec": 2.46,
+   "src": "r3.wav",
+   "key": "a8de715f82e1f091c9de911d1c90c684",
+   "words": 1
+  },
+  {
+   "id": "r4",
+   "text": "자!",
+   "dur": 0.455,
+   "syllablesPerSec": 2.2,
+   "src": "r4.wav",
+   "key": "787d80252ae3c73557bd423aed87f8b8",
+   "words": 1
+  },
+  {
+   "id": "p1",
+   "text": "자!",
+   "dur": 0.847,
+   "syllablesPerSec": 1.18,
+   "src": "p1.wav",
+   "key": "3345e4897b932f15f8d43c6aeba71320",
+   "words": 1
+  },
+  {
+   "id": "p2",
+   "text": "자!",
+   "dur": 1.056,
+   "syllablesPerSec": 0.95,
+   "src": "p2.wav",
+   "key": "10debe4c6b7f78a9151ea5b2f9eb2082",
+   "words": 1
+  },
+  {
+   "id": "m9",
+   "text": "자!",
+   "dur": 0.316,
+   "syllablesPerSec": 3.16,
+   "src": "m9.wav",
+   "key": "cb90559ff2d8d35487a75b373b0fda90",
+   "words": 1
+  }
+ ]
+}

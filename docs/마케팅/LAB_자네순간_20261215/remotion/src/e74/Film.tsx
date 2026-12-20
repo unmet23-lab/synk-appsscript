@@ -106,7 +106,7 @@ const Notebook: React.FC = () => {
   const { fps } = useVideoConfig();
   const s = interpolate(frame, [fr(0.6), fr(1.0)], [0, 1], clamp);
   const c = 뜸(frame, 0.5, fps);
-  const w = 뜸(frame, 0.5, fps);
+  const w = 뜸(frame, 0, fps);
   return (
     <AbsoluteFill style={{ background: '#E9DCC6' }}>
       <div style={{ position: 'absolute', left: 65, width: 855, top: 415, textAlign: 'center', fontFamily: EN, fontWeight: 800, fontSize: 54, color: '#6B5A4E' }}>3 meanings so far…</div>
@@ -118,13 +118,11 @@ const Notebook: React.FC = () => {
           <div style={{ position: 'absolute', inset: '-8px -21px', boxSizing: 'border-box', border: '7px solid #D92D20', borderRadius: 46, opacity: c, transform: `scale(${1.1 - 0.1 * c})` }} />
         </div>
       </Paper>
-      {frame >= fr(0.5) ? (
-        <div style={{ position: 'absolute', left: 65, width: 855, top: 1160, textAlign: 'center', opacity: Math.min(1, w * 1.5) }}>
-          <span style={{ display: 'inline-block', background: INK, color: '#fff', fontFamily: EN, fontWeight: 800, fontSize: 50, borderRadius: 28, padding: '12px 30px 16px', whiteSpace: 'nowrap' }}>
-            The newest one wins: <span style={{ fontFamily: KO, color: '#FFC9BF' }}>자</span> = SLEEP
-          </span>
-        </div>
-      ) : null}
+      <div style={{ position: 'absolute', left: 65, width: 855, top: 1160, textAlign: 'center', opacity: Math.min(1, w * 1.5) }}>
+        <span style={{ display: 'inline-block', background: INK, color: '#fff', fontFamily: EN, fontWeight: 800, fontSize: 50, borderRadius: 28, padding: '12px 30px 16px', whiteSpace: 'nowrap' }}>
+          The newest one wins: <span style={{ fontFamily: KO, color: '#FFC9BF' }}>자</span> means SLEEP
+        </span>
+      </div>
     </AbsoluteFill>
   );
 };
@@ -134,18 +132,18 @@ const Flash: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const p = 뜸(frame, 0, fps);
-  const out = interpolate(frame, [fr(1.9), fr(2.2)], [1, 0], clamp);
+  const out = interpolate(frame, [fr(2.05), fr(2.2)], [1, 0], clamp);
   const glow = 0.5 + 0.5 * Math.sin(frame / 2.2);
   return (
     <>
       {out > 0 ? (
         <div style={{ position: 'absolute', left: 65, width: 855, top: 360, textAlign: 'center', opacity: out * Math.min(1, p * 1.5), transform: `scale(${0.7 + 0.3 * p})` }}>
           <span style={{ display: 'inline-block', background: PAPER, border: '6px solid #D92D20', borderRadius: 26, padding: '10px 34px 14px', fontFamily: EN, fontWeight: 900, fontSize: 84, color: INK, boxShadow: `0 0 ${30 + 30 * glow}px rgba(255,214,120,0.9)` }}>
-            <span style={{ fontFamily: KO, color: ME }}>자</span> = SLEEP
+            <span style={{ fontFamily: KO, color: ME }}>자</span> means SLEEP
           </span>
         </div>
       ) : null}
-      <Zs at={1.0} x={300} y={900} />
+      <Zs at={0.7} x={300} y={900} />
     </>
   );
 };
@@ -172,8 +170,8 @@ const Zs: React.FC<{ at: number; x: number; y: number }> = ({ at, x, y }) => {
 const Meaning: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  if (frame < fr(0.3)) return null;
-  const p = 뜸(frame, 0.3, fps);
+  if (frame < fr(0.15)) return null;
+  const p = 뜸(frame, 0.15, fps);
   return (
     <div style={{ position: 'absolute', left: 65, width: 855, top: 330, textAlign: 'center', opacity: Math.min(1, p * 1.5), transform: `scale(${0.9 + 0.1 * p})` }}>
       <span style={{ display: 'inline-block', background: '#FFFDF7', border: `6px solid ${INK}`, borderRadius: 32, padding: '14px 36px 18px', fontFamily: EN, fontWeight: 900, fontSize: 66, color: INK }}>
@@ -202,8 +200,8 @@ const Head: React.FC = () => {
 
 // 1~3칸 수첩 — 칸 아래쪽에 머물며 한 줄씩 쌓인다(P12 · P15)
 const NOTE_LINES: [number, string][] = [
-  [1.3, 'here you go'],
-  [SHOTS.s2.at + 1.2, 'ready'],
+  [0.95, 'here you go'],
+  [SHOTS.s2.at + 1.1, 'ready'],
   [SHOTS.s3.at + 1.1, 'go to sleep'],
 ];
 const RunningNotes: React.FC = () => {
@@ -212,14 +210,14 @@ const RunningNotes: React.FC = () => {
   const p = 뜸(frame, NOTE_LINES[0][0], fps);
   if (frame < fr(NOTE_LINES[0][0])) return null;
   return (
-    <div style={{ position: 'absolute', left: 120, width: 740, top: 1390, opacity: Math.min(1, p * 1.5) }}>
-      <div style={{ background: PAPER, borderRadius: 18, boxShadow: '0 10px 26px rgba(0,0,0,0.35)', padding: '14px 32px 18px', backgroundImage: 'repeating-linear-gradient(#FFFBEF 0px, #FFFBEF 62px, #CFE0F2 63px, #FFFBEF 65px)' }}>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 32, color: '#9A7B5C' }}>Mongle's notes</div>
+    <div style={{ position: 'absolute', left: 65, width: 650, bottom: 508, opacity: Math.min(1, p * 1.5) }}>
+      <div style={{ background: PAPER, borderRadius: 18, boxShadow: '0 10px 26px rgba(0,0,0,0.35)', padding: '10px 26px 14px', backgroundImage: 'repeating-linear-gradient(#FFFBEF 0px, #FFFBEF 48px, #CFE0F2 49px, #FFFBEF 51px)' }}>
+        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 28, color: '#9A7B5C' }}>Mongle's notes</div>
         {NOTE_LINES.map(([at, m], i) => {
           if (frame < fr(at)) return null;
           const q = 뜸(frame, at, fps);
           return (
-            <div key={i} style={{ fontFamily: EN, fontWeight: 800, fontSize: 43, color: INK, lineHeight: 1.16, opacity: Math.min(1, q * 1.5), transform: `translateX(${(1 - q) * -24}px)` }}>
+            <div key={i} style={{ fontFamily: EN, fontWeight: 800, fontSize: 38, color: INK, lineHeight: 1.16, opacity: Math.min(1, q * 1.5), transform: `translateX(${(1 - q) * -24}px)` }}>
               {i + 1}. <span style={{ fontFamily: KO, color: ME }}>자</span> means {m}
             </div>
           );
@@ -237,20 +235,20 @@ const PhotoFlash: React.FC<{ at: number }> = ({ at }) => {
 };
 
 // 끝 다시 보기 수첩(마지막 1.2초)
-const RECAP_AT = FILM - 1.7;
+const RECAP_AT = FILM - 1.95;
 const Recap: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   if (frame < fr(RECAP_AT)) return null;
   const p = 뜸(frame, RECAP_AT, fps);
   return (
-    <div style={{ position: 'absolute', left: 90, width: 800, top: 1390, opacity: Math.min(1, p * 1.5), transform: `scale(${0.9 + 0.1 * p})`, transformOrigin: '50% 100%' }}>
-      <div style={{ background: PAPER, borderRadius: 18, boxShadow: '0 10px 26px rgba(0,0,0,0.35)', padding: '16px 24px 20px', textAlign: 'center' }}>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 44, whiteSpace: 'nowrap', color: INK, lineHeight: 1.25 }}>
-          <span style={{ fontFamily: KO, color: ME }}>자!</span> here you go · ready · let's start
+    <div style={{ position: 'absolute', left: 75, width: 830, bottom: 508, opacity: Math.min(1, p * 1.5), transform: `scale(${0.9 + 0.1 * p})`, transformOrigin: '50% 100%' }}>
+      <div style={{ background: PAPER, borderRadius: 18, boxShadow: '0 10px 26px rgba(0,0,0,0.35)', padding: '12px 24px 16px', textAlign: 'center' }}>
+        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 42, whiteSpace: 'nowrap', color: INK, lineHeight: 1.25 }}>
+          <span style={{ fontFamily: KO, color: ME }}>자!</span> here you go · ready · start
         </div>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 48, color: '#6B5A4E', lineHeight: 1.25, whiteSpace: 'nowrap' }}>
-          only bedtime <span style={{ fontFamily: KO, color: ME }}>자</span> = go to sleep
+        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 42, color: '#6B5A4E', lineHeight: 1.25, whiteSpace: 'nowrap' }}>
+          only bedtime <span style={{ fontFamily: KO, color: ME }}>자</span> means sleep
         </div>
       </div>
     </div>
@@ -259,7 +257,7 @@ const Recap: React.FC = () => {
 
 // 소리 [초, 파일, 크기] — 사건마다 하나(톡 · 찰칵 · 딸깍 · 사각 · 짝 · 털썩 · 반짝 · 스르륵)
 const SFX: [number, string, number][] = [
-  [0.3, 'pop.wav', 0.4], // 캔 톡
+  [0.95, 'pop.wav', 0.4], // 캔 톡
   [NOTE_LINES[0][0], 'tick.wav', 0.35], // 수첩 사각
   [SHOTS.s2.at + 1.5, 'click.wav', 0.55], // 셀카 찰칵
   [NOTE_LINES[1][0], 'tick.wav', 0.35],
@@ -278,13 +276,13 @@ const SFX: [number, string, number][] = [
   [RECAP_AT, 'tada.wav', 0.3],
 ];
 const VO: [number, string][] = [
-  [0.3, 'r1'],
-  [SHOTS.s2.at + 0.3, 'r2'],
-  [SHOTS.s3.at + 0.3, 'r3'],
-  [SHOTS.s4.at + 0.25, 'p1'],
+  [0.95, 'r1'],
+  [SHOTS.s2.at + 0.15, 'r2'],
+  [SHOTS.s3.at + 0.15, 'r3'],
+  [SHOTS.s4.at + 0.15, 'p1'],
   [SHOTS.s6.at + 0.4, 'r4'],
   [SHOTS.s7.at + 0.35, 'm9'],
-  [SHOTS.s8.at + 0.25, 'p2'],
+  [SHOTS.s8.at + 0.15, 'p2'],
 ];
 
 // 배경 음악(보유곡 05_Toddler-Kids 4~29초 — 0~4초 도입부는 조용해 음악층 꺼짐) — 평소 0.13, 말 동안 0.08, 끝 0.5초에 닫는다
@@ -306,22 +304,22 @@ export const Film: React.FC = () => (
     ))}
     <Sequence from={0} durationInFrames={fr(SHOTS.s1.len)} layout="none">
       <Head />
-      <Say at={0.4} ko="자!" read="ja!" mean="here you go" left={250} top={620} tail="right" />
+      <Say at={0.95} ko="자!" read="ja!" mean="here you go" left={250} top={620} tail="right" />
     </Sequence>
     <Sequence from={fr(SHOTS.s2.at)} durationInFrames={fr(SHOTS.s2.len)} layout="none">
       <PhotoFlash at={1.5} />
       <When text="That afternoon" />
-      <Say at={0.3} ko="자, 하나 둘 셋!" read="ja, ha-na dul set!" mean="ready, 1, 2, 3!" left={95} top={420} tail="right" size={100} />
+      <Say at={0} ko="자, 하나 둘 셋!" read="ja, ha-na dul set!" mean="ready, 1, 2, 3!" left={95} top={420} tail="right" size={100} />
     </Sequence>
     <Sequence from={fr(SHOTS.s3.at)} durationInFrames={fr(SHOTS.s3.len)} layout="none">
       <When text="That night" />
-      <Say at={0.3} ko="자!" read="ja!" mean="go to sleep" left={560} top={390} tail="left" />
+      <Say at={0} ko="자!" read="ja!" mean="go to sleep" left={560} top={390} tail="left" />
     </Sequence>
     <Sequence from={0} durationInFrames={fr(NOTE.at)} layout="none"><RunningNotes /></Sequence>
     <Sequence from={fr(NOTE.at)} durationInFrames={fr(NOTE.len)} layout="none"><Notebook /></Sequence>
     <Sequence from={fr(SHOTS.s4.at)} durationInFrames={fr(SHOTS.s4.len)} layout="none">
       <When text="Next morning, 9 a.m. class" />
-      <Say at={0.2} ko="자!" read="ja!" mean="(Alright…)" left={420} top={420} tail="right" />
+      <Say at={0} ko="자!" read="ja!" mean="(Alright…)" left={420} top={420} tail="right" />
     </Sequence>
     <Sequence from={fr(SHOTS.s5.at)} durationInFrames={fr(SHOTS.s5.len)} layout="none"><Flash /></Sequence>
     <Sequence from={fr(SHOTS.s5b.at)} durationInFrames={fr(SHOTS.s5b.len + SHOTS.s5c.len)} layout="none">
@@ -337,7 +335,7 @@ export const Film: React.FC = () => (
       <Say at={0.35} ko="자!" read="ja!" mean="here you go" small="(sorry!)" left={90} top={560} tail="down" color={ME} />
     </Sequence>
     <Sequence from={fr(SHOTS.s8.at)} durationInFrames={fr(SHOTS.s8.len)} layout="none">
-      <Say at={0.2} ko="자!" read="ja!" mean="let's start!" left={420} top={430} tail="right" />
+      <Say at={0} ko="자!" read="ja!" mean="let's start!" left={420} top={430} tail="right" />
       <Zs at={1.2} x={560} y={1000} />
     </Sequence>
     <Recap />

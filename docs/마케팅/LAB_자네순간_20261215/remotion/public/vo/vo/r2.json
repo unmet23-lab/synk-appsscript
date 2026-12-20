@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2",
+ "text": "자, 하나 둘 셋!",
+ "dur": 1.578,
+ "words": [
+  {
+   "text": "자,",
+   "start": 0.02,
+   "end": 0.141
+  },
+  {
+   "text": "하나",
+   "start": 0.382,
+   "end": 0.624
+  },
+  {
+   "text": "둘",
+   "start": 0.865,
+   "end": 1.087
+  },
+  {
+   "text": "셋!",
+   "start": 1.268,
+   "end": 1.578
+  }
+ ],
+ "source": {
+  "key": "4168f0a7e508b6e35e1c412d23845fa0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "happy",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 12152,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 166
+ }
+}

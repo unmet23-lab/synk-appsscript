@@ -29,7 +29,7 @@ const Shot: React.FC<{ c: Cut }> = ({ c }) => {
   const f = useCurrentFrame();
   const dur = c.b - c.a;
   const p = interpolate(f, [0, sec(dur)], [0, 1], clamp);
-  const z = (1 + (c.push ?? 0.05) * p) * interpolate(f, [0, 8], [1.03, 1], { ...clamp, easing: EASE_OUT });
+  const z = 1 + (c.push ?? 0.05) * p;
   const w = 1080 * c.k;
   const h = 1920 * c.k;
   const left = c.x ?? (1080 - w) / 2;
@@ -57,32 +57,191 @@ const Jolt: React.FC<{ at: number; from: number; children: React.ReactNode }> = 
 };
 
 
-// 화면 금 — at에 한 점에서 갈라져 0.35초 만에 퍼지고, 칸 끝까지 남는다(유리 금 · 흰 선 · 아주 옅은 그늘)
+// 화면 금 — at에 한 점에서 갈라져 0.35초 만에 퍼지고, 칸 끝까지 남는다(유리 금 · 흰 선 · 아주 옅은 그늘).
+// 화면 전체 번쩍임은 가짜 컷 경계로 읽혀 뺐고, 갈라지는 순간 중심점에만 얇은 충격 링을 둔다. 금은 위 큰 글 자리(y < 780)에 들어가지 않는다
 const RAYS: [number, number][] = [[-160, -10], [-120, 60], [-40, 110], [-75, 170], [20, 160], [70, 210], [130, 260], [-10, 300], [100, 330], [-140, 250], [160, 30], [-100, 330]];
 export const Crack: React.FC<{ from: number; at: number; cx: number; cy: number; scale: number }> = ({ from, at, cx, cy, scale }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const p = interpolate(t, [at, at + 0.35], [0, 1], { ...clamp, easing: EASE_OUT });
   if (p <= 0) return null;
-  const flash = interpolate(t, [at, at + 0.05, at + 0.25], [0, 0.55, 0], clamp);
   const len = 520 * scale;
+  const clipId = `crack-clip-${Math.round(from * 100)}`;
+  const ringR = interpolate(t, [at, at + 0.32], [18 * scale, Math.min(176, 168 * scale)], { ...clamp, easing: EASE_OUT });
+  const ringO = interpolate(t, [at, at + 0.05, at + 0.32], [0, 0.52, 0], clamp);
   return (
     <AbsoluteFill style={{ zIndex: 4, pointerEvents: 'none' }}>
       <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
-        {RAYS.map(([deg, l], i) => {
-          const a = ((deg - 90) * Math.PI) / 180;
-          const L = (len * (0.45 + (l % 200) / 300)) * p;
-          const mx = cx + Math.cos(a) * L * 0.5 + (i % 2 ? 14 : -12) * scale;
-          const my = cy + Math.sin(a) * L * 0.5 + (i % 3 ? -10 : 12) * scale;
-          const ex = cx + Math.cos(a) * L;
-          const ey = cy + Math.sin(a) * L;
-          return <polyline key={i} points={`${cx},${cy} ${mx},${my} ${ex},${ey}`} fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth={(i % 3 ? 5 : 8) * scale} strokeLinejoin="miter" style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.65))' }} />;
-        })}
-        {[60, 120].map((r, i) => (
-          <circle key={`r${i}`} cx={cx} cy={cy} r={r * scale * p} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={2 * scale} strokeDasharray={`${18 * scale} ${26 * scale}`} />
-        ))}
+        <defs>
+          <clipPath id={clipId}>
+            <rect x={0} y={780} width={1080} height={1140} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          {RAYS.map(([deg, l], i) => {
+            const a = ((deg - 90) * Math.PI) / 180;
+            const L = (len * (0.45 + (l % 200) / 300)) * p;
+            const mx = cx + Math.cos(a) * L * 0.5 + (i % 2 ? 14 : -12) * scale;
+            const my = cy + Math.sin(a) * L * 0.5 + (i % 3 ? -10 : 12) * scale;
+            const ex = cx + Math.cos(a) * L;
+            const ey = cy + Math.sin(a) * L;
+            return <polyline key={i} points={`${cx},${cy} ${mx},${my} ${ex},${ey}`} fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth={(i % 3 ? 5 : 8) * scale} strokeLinejoin="miter" style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.65))' }} />;
+          })}
+          {[60, 120].map((r, i) => (
+            <circle key={`r${i}`} cx={cx} cy={cy} r={r * scale * p} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={2 * scale} strokeDasharray={`${18 * scale} ${26 * scale}`} />
+          ))}
+          {ringO > 0 ? <circle cx={cx} cy={cy} r={ringR} fill="none" stroke={`rgba(255,255,255,${ringO})`} strokeWidth={2.2 * scale} /> : null}
+        </g>
       </svg>
-      <AbsoluteFill style={{ background: `rgba(255,255,255,${flash})` }} />
+    </AbsoluteFill>
+  );
+};
+
+// 「AI로 만든 가짜 같다」(13.85~17.35초) — 재연 영상 대신 어두운 폰 한 대. 확인 체크가 「AI로」에 일곱 조각으로 갈라져 흩어지고,
+// 빈 점선 원과 작은 회색 한 줄만 남는다. 위(y < 760)는 꼬리말과 큰 글 자리로 비우고, 그림은 모두 y 790 아래 · x 84~920 안에 둔다.
+// 색은 먹(#0A0A0A) · 화면(#121212) · 테(#2B2B2B) · 흰/회색 · 초록 체크(#19C838)뿐(버터는 위 큰 글 한 곳에만)
+const FAKE_FROM = 13.85;
+const FAKE_TO = 17.35;
+const PHONE = { left: 292, top: 845, w: 496, h: 870, r: 54 };
+const ICON = { cx: 540, cy: 1205, r: 104 };
+const CHECK_GREEN = '#19C838';
+const SPLIT = { x: -6, y: 6 }; // 원 안의 균열점(아이콘 중심 기준)
+// 조각 경계 각(SVG 좌표, 90° = 아래). 아래 90°에서 나뉘어 아래 두 조각은 좌우 대각 아래로 갈라진다
+const SHARD_EDGES = [30, 90, 150, 200, 255, 300, 345, 390];
+const SHARDS = SHARD_EDGES.slice(0, -1).map((a0, i) => {
+  const a1 = SHARD_EDGES[i + 1];
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const pt = (d: number, r: number) => `${SPLIT.x + Math.cos(rad(d)) * r},${SPLIT.y + Math.sin(rad(d)) * r}`;
+  const mid = (a0 + a1) / 2;
+  const dir = i === 0 ? 26 : i === 1 ? 154 : mid; // 아래 두 조각은 더 옆으로 비켜 아래 한 줄을 가리지 않게
+  const gx = SPLIT.x + Math.cos(rad(mid)) * 66;
+  const gy = SPLIT.y + Math.sin(rad(mid)) * 66;
+  return {
+    poly: `${SPLIT.x},${SPLIT.y} ${pt(a0, 230)} ${pt(mid, 230)} ${pt(a1, 230)}`,
+    edges: [a0, a1].map((d) => ({ x: SPLIT.x + Math.cos(rad(d)) * 112, y: SPLIT.y + Math.sin(rad(d)) * 112 })),
+    ux: Math.cos(rad(dir)),
+    uy: Math.sin(rad(dir)),
+    gx,
+    gy,
+    drift: 105 + ((i * 37) % 31), // 105~135px
+    spin: (i % 2 ? -1 : 1) * (14 + ((i * 29) % 21)), // 14°~34°
+  };
+});
+
+const CheckIcon: React.FC = () => (
+  <>
+    <circle cx={0} cy={0} r={ICON.r} fill={CHECK_GREEN} />
+    <polyline points="-46,2 -14,34 50,-34" fill="none" stroke="#fff" strokeWidth={18} strokeLinecap="round" strokeLinejoin="round" />
+  </>
+);
+
+const FakeAppBreak: React.FC = () => {
+  const f = useCurrentFrame();
+  const t = FAKE_FROM + f / FPS;
+  const u = interpolate(t, [FAKE_FROM, FAKE_TO], [0, 1], clamp);
+  const el = t - FAKE_FROM;
+  const broken = t >= BEAT.ai;
+  const dt = Math.max(0, t - BEAT.ai);
+  const tail = FAKE_TO - BEAT.ai;
+  // 폰 전체가 3.5초 내내 고르게 다가온다
+  const zoom = 0.96 + 0.1 * u;
+  const lift = 10 - 20 * u;
+  // 화면 안 격자와 스캔 선 — 멈추지 않고 흐른다
+  const GRID = 31;
+  const off = (el * 22) % GRID;
+  const scanY = ((el * 290) % (PHONE.h + 120)) - 60;
+  // 갈라지기 전 떨림 — 「AI로」에 가까울수록 커진다
+  const amp = broken ? 0 : interpolate(t, [FAKE_FROM + 0.55, BEAT.ai], [0, 4.5], { ...clamp, easing: Easing.in(Easing.quad) });
+  const jx = Math.sin(t * 53) * amp;
+  const jy = Math.cos(t * 41) * amp;
+  const slices = amp > 0.6 ? [0, 1, 2] : [];
+  // 갈라진 뒤 — 0.35초 첫 분리 + 끝까지 이어지는 선형 흐름 · 회전
+  const split = interpolate(dt, [0, 0.35], [0, 45], { ...clamp, easing: EASE_OUT });
+  const flow = interpolate(dt, [0, tail], [0, 1], clamp);
+  const shardO = interpolate(dt, [0, tail], [1, 0.55], clamp);
+  const ghostO = interpolate(dt, [0.1, 0.6], [0, 1], { ...clamp, easing: EASE_OUT });
+  const noteP = interpolate(dt, [0.35, 0.85], [0, 1], { ...clamp, easing: EASE_OUT });
+  return (
+    <AbsoluteFill style={{ backgroundColor: INK, overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${lift}px) scale(${zoom})`, transformOrigin: `540px ${PHONE.top + PHONE.h / 2}px` }}>
+        <div style={{ position: 'absolute', left: PHONE.left, top: PHONE.top, width: PHONE.w, height: PHONE.h, borderRadius: PHONE.r, border: '1.5px solid #2B2B2B', background: '#121212', overflow: 'hidden', boxSizing: 'border-box' }}>
+          <svg width={PHONE.w} height={PHONE.h} style={{ position: 'absolute', inset: 0 }}>
+            {Array.from({ length: Math.ceil(PHONE.w / GRID) + 2 }, (_, i) => (
+              <line key={`v${i}`} x1={i * GRID - off} y1={0} x2={i * GRID - off} y2={PHONE.h} stroke="rgba(255,255,255,0.065)" strokeWidth={1} />
+            ))}
+            {Array.from({ length: Math.ceil(PHONE.h / GRID) + 2 }, (_, i) => (
+              <line key={`h${i}`} x1={0} y1={i * GRID + off - GRID} x2={PHONE.w} y2={i * GRID + off - GRID} stroke="rgba(255,255,255,0.065)" strokeWidth={1} />
+            ))}
+            <line x1={0} y1={scanY} x2={PHONE.w} y2={scanY} stroke="rgba(255,255,255,0.18)" strokeWidth={1} />
+            <rect x={PHONE.w / 2 - 44} y={22} width={88} height={8} rx={4} fill="#2B2B2B" />
+          </svg>
+        </div>
+        <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
+          <defs>
+            <clipPath id="fab-safe">
+              <rect x={0} y={780} width={1080} height={1140} />
+            </clipPath>
+            <clipPath id="fab-circle">
+              <circle cx={0} cy={0} r={ICON.r} />
+            </clipPath>
+            {SHARDS.map((s, i) => (
+              <clipPath key={`sc${i}`} id={`fab-shard-${i}`}>
+                <polygon points={s.poly} />
+              </clipPath>
+            ))}
+            {slices.map((k) => (
+              <clipPath key={`bc${k}`} id={`fab-band-${k}`}>
+                <rect x={-140} y={(((el * 0.9 + k * 0.37) % 1) * 240) - 120} width={280} height={7 + k * 3} />
+              </clipPath>
+            ))}
+          </defs>
+          <g clipPath="url(#fab-safe)">
+          {!broken ? (
+            <g transform={`translate(${ICON.cx + jx},${ICON.cy + jy})`}>
+              <circle cx={0} cy={0} r={128} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth={1} />
+              <CheckIcon />
+              {slices.map((k) => (
+                <g key={`b${k}`} clipPath={`url(#fab-band-${k})`}>
+                  <g transform={`translate(${Math.sin(t * 31 + k * 2.1) * amp * 4},0)`}>
+                    <rect x={-140} y={-140} width={280} height={280} fill="#121212" />
+                    <CheckIcon />
+                  </g>
+                </g>
+              ))}
+            </g>
+          ) : (
+            <>
+              <g transform={`translate(${ICON.cx},${ICON.cy}) rotate(${dt * 14})`} opacity={ghostO}>
+                <circle cx={0} cy={0} r={102} fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth={2} strokeDasharray="9 10" />
+              </g>
+              {SHARDS.map((s, i) => {
+                const d = split + s.drift * flow;
+                const x = ICON.cx + s.ux * d;
+                const y = ICON.cy + s.uy * d;
+                const rot = s.spin * flow + (s.spin > 0 ? 3 : -3) * (split / 45);
+                return (
+                  <g key={`s${i}`} opacity={shardO} transform={`translate(${x},${y}) translate(${s.gx},${s.gy}) rotate(${rot}) translate(${-s.gx},${-s.gy})`}>
+                    <g clipPath={`url(#fab-shard-${i})`}>
+                      <CheckIcon />
+                    </g>
+                    <g clipPath="url(#fab-circle)">
+                      {s.edges.map((e, j) => (
+                        <line key={j} x1={SPLIT.x} y1={SPLIT.y} x2={e.x} y2={e.y} stroke="rgba(255,255,255,0.38)" strokeWidth={1.5} />
+                      ))}
+                    </g>
+                  </g>
+                );
+              })}
+            </>
+          )}
+          </g>
+        </svg>
+        {broken ? (
+          <div style={{ position: 'absolute', left: PHONE.left, top: 1384, width: PHONE.w, textAlign: 'center', fontFamily: KO, fontSize: 30, fontWeight: 500, lineHeight: 1.3, color: 'rgba(255,255,255,0.45)', whiteSpace: 'nowrap', opacity: noteP, transform: `translateY(${(1 - noteP) * 12}px)` }}>
+            확인 안 된 가짜 화면
+          </div>
+        ) : null}
+      </div>
     </AbsoluteFill>
   );
 };
@@ -177,9 +336,10 @@ export const Film: React.FC = () => (
   <AbsoluteFill style={{ background: BG }}>
     {CUTS.map((c, i) => (
       <Seq key={i} a={c.a} b={c.b}>
-        {i === 3 ? <Jolt at={BEAT.nobody} from={c.a}><Shot c={c} /></Jolt> : <Shot c={c} />}
+        {c.a <= BEAT.nobody && BEAT.nobody < c.b ? <Jolt at={BEAT.nobody} from={c.a}><Shot c={c} /></Jolt> : <Shot c={c} />}
       </Seq>
     ))}
+    <Seq a={FAKE_FROM} b={FAKE_TO}><FakeAppBreak /></Seq>
     {CRACKS.map((k, i) => (
       <Seq key={`k${i}`} a={k.a} b={k.b}><Crack from={k.a} at={k.at} cx={k.cx} cy={k.cy} scale={k.scale} /></Seq>
     ))}

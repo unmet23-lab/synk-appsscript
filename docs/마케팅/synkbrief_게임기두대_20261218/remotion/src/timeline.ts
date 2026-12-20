@@ -39,19 +39,17 @@ export const TOTAL = 28.8;
 export type Cut = { a: number; b: number; vid: string; from: number; k: number; y: number; x?: number; push?: number; shadeH?: number; rate?: number; zoomAt?: number; zoomTo?: number; zoomO?: string };
 export const CUTS: Cut[] = [
   { a: 0, b: 3.6, vid: 'o_counter2', from: 0, k: 1, y: 230, push: 0.06, shadeH: 640, zoomAt: BEAT.two, zoomTo: 1.06, zoomO: '50% 62%' }, // 훅 — 폰 체크 · 엄지 · 계산 안 한 상자, 1.5초 금
-  { a: 3.6, b: 6.8, vid: 'o_counter', from: 0.6, k: 1, y: 160, push: 0.05, shadeH: 760 }, // 엄지를 내리고 폰을 거두고 상자를 챙김
+  { a: 3.6, b: 6.8, vid: 'o_counter', from: 1.65, rate: 0.72, k: 1.12, x: -30, y: 120, push: 0.05, shadeH: 760 }, // 엄지를 내리고 폰을 거두고 상자를 챙김
   { a: 6.8, b: 11.3, vid: 'o_exit', from: 0, k: 1, y: 200, push: 0.05, shadeH: 760 }, // 상자를 안고 자동문으로
   { a: 11.3, b: 13.85, vid: 'o_lookup', from: 0, k: 1, y: 260, push: 0.06, shadeH: 760, zoomAt: BEAT.nobody, zoomTo: 1.18, zoomO: '78% 25%' }, // 반전 — 빈 조회 화면
-  { a: 13.85, b: 17.35, vid: 'o_counter2', from: 0.5, k: 1.35, x: -190, y: -160, push: 0.06, shadeH: 760 }, // 폰 체크를 크게 — 「AI로」에 금이 번진다
   { a: 17.35, b: CARD_FROM, vid: 'o_car', from: 0, k: 1, y: 220, push: 0.05, shadeH: 760 }, // 차 뒷좌석의 상자들
-  { a: SHARE_FROM, b: END_FROM, vid: 'o_counter2', from: 1.5, k: 1.35, x: -190, y: -160, push: 0.06, shadeH: 760 }, // 끝 3초 — 금 간 체크 화면을 크게 다시(r1 haiku · GPT 「흐지부지」)
+  { a: SHARE_FROM, b: END_FROM, vid: 'o_counter2', from: 1.4, k: 1.28, x: -150, y: -60, push: 0.06, shadeH: 760 }, // 끝 3초 — 금 간 체크 화면을 크게 다시(r1 haiku · GPT 「흐지부지」)
 ];
 
 // 화면 금 — 그 칸 안의 초(시작 · 다 퍼짐)와 중심
 export const CRACKS: { a: number; b: number; at: number; cx: number; cy: number; scale: number }[] = [
   { a: 0, b: 3.6, at: BEAT.crack, cx: 600, cy: 1260, scale: 1 },
-  { a: 13.85, b: 17.35, at: BEAT.ai, cx: 640, cy: 1080, scale: 1.4 },
-  { a: SHARE_FROM, b: END_FROM, at: SHARE_FROM - 0.4, cx: 640, cy: 1240, scale: 1.05 }, // 금이 큰 글을 가로지르지 않게
+  { a: SHARE_FROM, b: END_FROM, at: SHARE_FROM - 0.4, cx: 640, cy: 1260, scale: 0.95 }, // 금이 큰 글을 가로지르지 않게
 ];
 
 // 위 작은 줄 — 칸마다 무엇인지 밝힌다(재연 · 출처)
@@ -77,8 +75,7 @@ export const LINES: Line[] = [
   { lines: ['나중에 확인해 보니', '[아무도] 주문 안 했다'], from: 11.3, to: 13.85, at: [11.3, BEAT.nobody - 0.05], size: 108 }, // r1 sonnet · GPT 「왜 다시 창구에서 조회하나」
   { lines: ['그 앱 화면은', '[AI로 만든] 가짜 같다'], from: 13.85, to: 17.35, at: [13.85, BEAT.ai - 0.05], size: 104 },
   { lines: ['그날 바로 [체포]', '차에선 새 상자 여럿'], from: 17.35, to: CARD_FROM, at: [17.35, BEAT.boxes - 0.05], size: 108 },
-  { lines: ['폰 화면 말고', '[주문 번호]로 확인'], from: SHARE_FROM, to: SHARE_FROM + 1.05, at: [SHARE_FROM, SHARE_FROM], size: 112 },
-  { lines: ['카운터에서 일하는', '[가족]에게 보내 주세요'], from: SHARE_FROM + 1.05, to: END_FROM, at: [SHARE_FROM + 1.05, SHARE_FROM + 1.05], size: 104 },
+  { lines: ['카운터에서 일하는', '[가족]에게 보내 주세요'], from: SHARE_FROM, to: END_FROM, at: [SHARE_FROM, SHARE_FROM + 0.85], size: 104 },
 ];
 
 // 저장 카드 — 큰 두 줄과 석 줄(캡션 · 고정 댓글과 같은 말)
@@ -101,7 +98,7 @@ export const SOUNDS: { t: number; src: string; vol: number }[] = [
 ];
 
 // 배경음 — public/bgm.wav(시티팝_147 30~61초, 빈 마디 없는 27~104초 구간 안), 목소리 아래로 낮게 깔고 끝 0.9초만 닫는다
-export const BGM = { t: [0, 0.3, TOTAL - 0.9, TOTAL], v: [0.12, 0.18, 0.18, 0] };
+export const BGM = { t: [0, 0.3, TOTAL - 0.9, TOTAL], v: [0.16, 0.25, 0.25, 0] };
 
 // 한 장면 심사용(말 없이): 훅 3.6초 → 상자 챙김
 export const SCENE_DUR = 6.0;
