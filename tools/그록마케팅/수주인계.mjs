@@ -4,7 +4,7 @@ import {key,publicUrl} from './선별.mjs';
 import {fit,collaboration} from './협업.mjs';
 import {followSales,searchFocus,agencyPreference,remember,margins} from './영업후속.mjs';
 import {isBoard} from './영상게시판.mjs';
-import {budget,loadBook,combine,hourOf} from './속보장부.mjs';
+import {budget,loadBook,combine,hourOf,focusCount} from './속보장부.mjs';
 import {scout,huntFile} from './발주탐색.mjs';
 import {verifyOne,fileOf,citations} from './발주대조.mjs';
 import {pipeline} from './기회분석.mjs';
@@ -43,14 +43,14 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
     const prev=readBatch(dir,yesterday)?.excluded;
     if(prev?.['원문 주소와 인용']||prev?.['연속 인용']||prev?.['접속 또는 판독 실패'])focus+=' 전날 원문 대조가 어려웠으므로 로그인 없이 열리는 발주처 본문에서 연속 문장을 고른다.';
     if(prev?.['발주나 변화 근거']||prev?.['기존 원문 중복'])focus+=' 전날과 다른 업종에서 실제 변화가 발표된 새 원문을 우선한다.';
-    if(prev?.['접수 제한과 채용'])focus+=' 기업 채용 페이지를 제외하고 제작사 입찰 게시판으로 한정한다.';
+    if(prev?.['접수 제한과 채용'])focus+=' 기업 채용은 제외하되 대행사의 외주와 제작 공지, 협력사 의뢰를 함께 찾는다.';
   }catch{errors.push('전날 조사 제외 사유 확인 필요');}
   let batch=null;
   try{
     batch=readBatch(dir,day,true);
     if((!batch||!batch.stats&&!batch.rows.length)&&!readOnly&&!missing){
       const account=budget(dir,day,save);
-      const remaining=Math.max(0,(hourOf(now??Date.now())<18?7:10)-account.spent());
+      const remaining=Math.max(0,(hourOf(now??Date.now())<18?7:10)-account.spent()+focusCount(account.book));
       batch=await scout({day,dir,index,save,focus,remaining,debit:account.debit,prefer:agencyPreference(history).channel,find,read,seen:new Set([...account.book.charges.map(x=>x.id),...Object.keys(account.book.changes),...flow.sources.keys(),...flow.references.keys(),...flow.references.values(),...ranked.map(x=>x.id)])});
       if(batch.rows.length)flow=pipeline({repo,dir,root,day,events});
     }

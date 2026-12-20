@@ -15,6 +15,8 @@ export function loadBook(dir,day){
   }
   return data;
 }
+export const focused=['대행사','긴급','탐색'];
+export const focusCount=b=>b.charges.filter(x=>focused.includes(x.kind)).length;
 export const hourOf=now=>new Date(now+9*3600000).getUTCHours();
 export function budget(dir,day,save){
   const file=liveFile(dir,day);
@@ -27,7 +29,8 @@ export function budget(dir,day,save){
   const flush=()=>save(file,JSON.stringify(book)+'\n');
   const spent=()=>Math.max(used,book.base+book.charges.length);
   const debit=(url,kind='기본')=>{
-    if(spent()>=10)throw Error('일일 상세 한도');
+    const special=focusCount(book);
+    if(spent()>=30||(focused.includes(kind)?special>=20:spent()-special>=10))throw Error('일일 상세 한도');
     book.charges.push({id:key(url),kind});
     flush(); // 읽기 전에 기록한다. 중단이나 재시작으로 같은 몫을 두 번 쓰지 않는다.
   };
@@ -44,7 +47,7 @@ export function combine(batch,live){
   }
   const rows=[...map.values()].sort((a,b)=>(b.priority??-10)-(a.priority??-10));
   const stats=structuredClone(batch?.stats||{});
-  const checked=live.charges.filter(c=>c.kind==='속보').length;
+  const checked=live.charges.filter(c=>c.kind==='속보'||focused.includes(c.kind)).length;
   stats.속보={received:checked,checked,matched:changes.filter(([,v])=>v.row&&!v.manual).length};
   const manual=changes.filter(([,v])=>v.manual);
   if(manual.length)stats.별도대조={received:manual.length,checked:manual.length,matched:manual.filter(([,v])=>v.row).length};

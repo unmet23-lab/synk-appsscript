@@ -100,6 +100,6 @@ test('대행사 신규 글 우선, 재게시와 같은 제목은 제외하고 3�
   const items=await specialist(async site=>({됨:true,형식:'text/html',끝주소:site,글:'<a href="/crewRecruitingPro/2345">기업 영상 편집 외주</a> 제작 예시스튜디오 제목 다음 영상'}),day,prior,[],true);
   assert.equal(items[0].priorCount,3);assert.equal(items[0].priorAgency,true);
   const list=[{...item,url:crew+'/2001',low:true,score:150},items[0],{...items[0],url:crew+'/3000',score:1,known:false,priorAgency:false}];
-  const selected=select(list,{list:{},changes:{},charges:[]},null,[],new Set(),now+13*3600000,9);
+  const selected=select(list,{list:{},changes:{},charges:[]},null,[],new Set(),now+13*3600000,10);
   assert.equal(selected.picked[0].url,items[0].url);assert.equal(selected.waiting,1);
 });

@@ -7,6 +7,7 @@ import {fit} from './협업.mjs';
 import {comparePlan} from './기획대조.mjs';
 import {article,isBoard,boardLinks,boardItem,boards,plain,screen,invalid,request,video,agencyBuyer} from './영상게시판.mjs';
 import {crew,crewPost,specialist} from './전문게시판.mjs';
+import {salesRank} from './월간손익.mjs';
 import {recent,observe,prioritize,report} from './반복발주.mjs';
 import {lanes,hunt,assess} from './영상조사.mjs';
 
@@ -45,7 +46,7 @@ export async function validateLead(x,day,index,read=page.읽기,reject=()=>null,
   const body=post?.body??article(doc.글,url);
   const i=body.toLowerCase().indexOf(x.evidence.toLowerCase());
   if(i<0)return reject('연속 인용');
-  const known=!!post||boards.some(b=>url.startsWith(b+'/'));
+  const known=!!post||local&&isBoard(url);
   if(known){
     const original=post??boardItem(url,doc);
     if(!original||original.date!==x.date||original.deadline!==x.deadline)return reject('게시일과 마감 대조');
@@ -100,7 +101,7 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
   const agencyReserve=Math.min(results[1].value?.length||0,prefer==='공식'?4:3);
   const reserve=agencyReserve+Math.min(2,(results[0].value?.length||0)+(results[2].value?.length||0));
   const options=new Map();
-  for(const item of special)if(!attempted.has(key(item.url))&&!options.has(item.url))options.set(item.url,item);
+  for(const item of special)if(!item.closed&&!item.low&&!attempted.has(key(item.url))&&!options.has(item.url))options.set(item.url,item);
   const urls=regular.slice(0,Math.max(0,limit-reserve-Math.min(2,options.size)));
   for(const url of options.keys())if(!urls.includes(url)&&urls.length<limit-reserve)urls.push(url);
   function register(x,body,post){
@@ -162,6 +163,9 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
         records.find(r=>r.url===c.url).status='선별';
         const selectedWork=sample(answer,c.tags);
         const line=hypothesis(answer);
+        const m=c.estimate?.monthly;
+        if(m?.state==='단가 분리')line.question='편집자가 맡게 될 작업 유형별로 기본 단가와 포함 수정 횟수는 어떻게 되나요?';
+        else if(m?.count&&!m.fixed)line.question='첫 유료 편집 이후 한 업체에 매월 보장되는 최소 편수는 몇 편인가요?';
         if(c.flags.includes('2인 제작팀 필요 여부 확인')&&c.tags.includes('편집 단독 조건')){
           line.question='PD와 편집자 2인 팀을 모집하셨는데, 편집만 맡는 형태로도 지원할 수 있을까요?';
         }
@@ -200,7 +204,7 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
       }catch{reject('접속 또는 판독 실패');}
   }
   for(const c of rows)stats[c.lane].matched++;
-  rows.sort((a,b)=>Number(!!b.deadline)-Number(!!a.deadline)||(b.priority??-10)-(a.priority??-10));
+  rows.sort((a,b)=>Number(!!b.deadline)-Number(!!a.deadline)||salesRank(b)-salesRank(a)||(b.priority??-10)-(a.priority??-10));
   const received=rows.length+Object.values(excluded).reduce((n,v)=>n+v,0);
   const unknown=checked-Object.values(stats).reduce((n,s)=>n+s.checked,0);
   if(unknown)stats.게시판미확인={received:unknown,checked:unknown,matched:0};

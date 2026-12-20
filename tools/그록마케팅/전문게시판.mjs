@@ -6,7 +6,7 @@ import {buyerId} from './반복발주.mjs';
 
 export const crew='https://www.filmmakers.co.kr/crewRecruitingPro';
 const box=boards[1]+'?sca='+encodeURIComponent('편집');
-const pages=['26079823','26079843','26079843/page/2','26079844','27853851'].map(v=>crew+'/category/'+v).concat(box,box+'&page=2');
+const pages=['26079823','26079843','26079843/page/2','26079843/page/3','26079844','27853851','27853851/page/2'].map(v=>crew+'/category/'+v).concat(box,box+'&page=2',box+'&page=3');
 const validDate=s=>Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 export function urgency(day,due){
   if(!due||!validDate(due))return 0;
@@ -19,11 +19,14 @@ export function hints(title,card,day,due){
   const unit=m?.[2]||m?.[3];
   const value=m?Number(m[1].replaceAll(',',''))*(unit==='만'?10000:unit==='천'?1000:1):0;
   const high=value>=300000&&!/월급|시급|총액|묶음|수정 무제한|상한|이하|미만|최대/.test(words);
-  const low=/시급|월급|알바|정규직/.test(words)||value>0&&value<130000;
+  const employment=/시급|월급|알바|정규직/.test(words.replace(/(?:정규직|시급)이\s*아닌/g,''));
+  const mixed=/분당|[0-9]개\s*분야|본편.{0,30}(?:숏폼|쇼츠)|(?:숏폼|쇼츠).{0,30}본편/.test(words)||(words.match(/(?:건당|건별|편당|작품당|회차당)\s*(?:최저\s*)?\d/g)||[]).length>1;
+  const repeatCut=/(?:월|매달)\s*(?:고정|최소|평균)?\s*\d+\s*(?:편|건|개)|정기|장기/.test(words)&&/템플릿|리사이[즈징]|단순 변형|훅 변형/.test(words);
+  const low=employment||value>0&&value<130000&&!mixed&&!repeatCut;
   const fast=urgency(day,due);
-  const recurring=/정기|매월|매주|장기|지속|월\s*\d+편|반복|꾸준/.test(words);
+  const recurring=repeatCut||/정기|매월|매주|장기|지속|월\s*\d+편|반복|꾸준/.test(words);
   const agency=/광고\s*대행|에이전시|프로덕션|후반작업|외주 업체|광고주|커머스 광고/.test(words);
-  return {high,low,fast,recurring,agency,due:due||'',bonus:low?-25:(high?10:0)+fast*(high?14:4)+3*Number(agency)+2*Number(recurring)};
+  return {high,low,mixed,fast,recurring,agency,due:due||'',bonus:low?-25:(high?10:0)+fast*(high?14:4)+3*Number(agency)+2*Number(recurring)};
 }
 export const stable=s=>s.replace(/D-(?:\d+|DAY)|오늘\s*마감|조회\s*[\d,]+/gi,'').replace(/\s+/g,' ').trim();
 function links(html,film,day,history,full){
@@ -33,7 +36,7 @@ function links(html,film,day,history,full){
   for(const m of html.matchAll(re)){
     const title=plain(m[2]);
     if(!/제작팀|유튜브|편집|영상|릴스|숏폼|쇼츠|후반|2D|모션|리사이|소재|색보정/i.test(title)||
-      !/광고|기업|대행|외주|커머스|브랜드|장기|정기|제작사|프로덕션|릴스|숏폼|업체|협업|파트너|제품|소재|월\s*\d+편|건별|유료 테스트/.test(title)||
+      !/광고|기업|대행|외주|커머스|브랜드|장기|정기|제작사|프로덕션|릴스|숏폼|업체|협업|파트너|제품|소재|월\s*\d+편|건별|유료 테스트|인터뷰|병의원|정보성|원본 제공|편집자|편집 가능|변형|리사이징|월 정산/.test(title)||
       invalid.test(title.replace(/\[마감\]/g,'')))continue;
     const url=(film?crew:boards[1])+'/'+m[1];
     const after=m.index+m[0].length;
@@ -48,6 +51,7 @@ function links(html,film,day,history,full){
     const buyer=buyerId(org,true);
     const stamp=key(stable(title)+stable(card.split(/마감\s*\d{4}-/)[0].replace(/신규|인기/g,''))+due);
     const hint=hints(title,card,day,due);
+    const explore=/인터뷰|병의원|정보성|원본 제공|편집자|편집 가능|변형|리사이징|월 정산/.test(title);
     const prev=history.find(h=>h.url===url);
     if(!full&&prev?.stamp===stamp&&Date.parse(day)-Date.parse(prev.day)<(prev.status==='마감'?14:3)*DAY)continue;
     const closed=invalid.test(title)||!!due&&due<day||/(?:^| )마감\s+20\d\d-\d\d-\d\d\s+\d\d:\d\d$/.test(before);
@@ -58,7 +62,7 @@ function links(html,film,day,history,full){
     const score=Number(/시급|월급|알바/.test(title+card))*(-5)+Number(/대행사|프로덕션|업체|협업|파트너/.test(title))*7+Number(/외주|장기|정기/.test(title+card))*4+
       Number(/광고|브랜드|커머스/.test(title))*2+Number(/(?:건|작품|편)당\s*(?:최저\s*)?(?:[3-9]\d|\d{3,})만/.test(card))*3+
       Number(known)*6+(inWindow?3:0)+(track?.score||0)-Number(closed)*5-Number(!!prev&&prev.stamp===stamp)*4+Number(/정기계약/.test(card))*3-Number(!film&&/건별\s*\d{4,5}\b/.test(card))*5;
-    out.push({url,stamp,score:score+hint.bonus,date,postedAt,closed,...hint,known,priorAgency:!!track?.agency,priorCount:track?.unique.length||0});
+    out.push({url,stamp,score:score+hint.bonus,date,postedAt,closed,...hint,explore,known,priorAgency:!!track?.agency,priorCount:track?.unique.length||0});
   }
   return out;
 }
@@ -100,7 +104,7 @@ export function crewPost(url,doc,day){
   const action=plain(html.slice(end,end+12500)).split(/목록|댓글/)[0];
   const direct=/^이 프로젝트에 참여하고 싶으신가요\? 로그인 후 바로지원(?: |$)/.test(action);
   const body=evidence+' '+description+' 페이 '+fee+(direct?' 지원 방법 로그인 후 바로지원':'');
-  const closed=/마감되어 블라인드|이미 마감된/i.test(header)||/이미 마감된 구인글|모집이 종료되었/.test(description)||!!deadline&&deadline<day;
+  const closed=/\[전체\s*마감\]/.test(evidence)||/추가\s*지원.{0,10}받지\s*않/.test(description)||/마감되어 블라인드|이미 마감된/i.test(header)||/이미 마감된 구인글|모집이 종료되었/.test(description)||!!deadline&&deadline<day;
   if(!closed&&!deadline&&/오늘 마감|D-DAY/i.test(header))deadline=day;
   return {date,deadline,evidence,body,org,closed};
 }

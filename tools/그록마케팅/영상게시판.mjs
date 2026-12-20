@@ -2,7 +2,7 @@
 import {publicUrl,key} from './선별.mjs';
 export const boards=['https://www.filmmakers.co.kr/productionrequest','https://creativebox.kr/recruit'];
 export function isBoard(url){
-  return typeof url==='string'&&/^https:\/\/(?:[\w-]+\.)*(?:filmmakers\.co\.kr|creativebox\.kr)(?:\/|$)/i.test(url);
+  return typeof url==='string'&&/^https:\/\/(?:[\w-]+\.)*(?:filmmakers\.co\.kr|creativebox\.kr|wishket\.com)(?:\/|$)/i.test(url);
 }
 export function plain(html){
   return html.replace(/<(script|style|noscript|template|nav|footer)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
@@ -10,15 +10,15 @@ export function plain(html){
     .replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/\s+/g,' ').trim();
 }
 const target=/브랜드|광고|커머스|홍보|제품|기업|전시|쇼핑|대행사|프로덕션|외주|광고주|콘티 제공|소재 변형|베리에이션|배리에이션|리사이징|리사이즈|월 정산|물량 초과/;
-export const video=/영상|숏폼|쇼츠|릴스|필름|컷\s*편집|후반\s*작업|동영상|모션그래픽|video/i;
-export const request=/의뢰|(?<!(?:재|제\s*3\s*자|2\s*차)\s*)외주(?!\s*(?:불가|금지))|제작\s*(?:요청|용역)|제안\s*요청|입찰|(?:업체|제작사|제작자|편집자|파트너|전문가|포스트\s*프로덕션|팀).{0,12}(?:모집|찾|구합|구함|모십)|견적\s*요청|\brfp\b/i;
-export const invalid=/채용|정규직|계약직|출연자|모델\s*모집|상근|일반\s*채용|제작해\s*드립니다|상시\s*등록|아르바이트|인턴\s*모집|구직|제작해\s*드|제작합니다|견적\s*안내|현물만|제품만\s*제공|무보수|체험단|공모전|인재풀|협력사\s*풀|무료\s*편집|무페이|(?<!(?:재|제\s*3\s*자|2\s*차)\s*)외주\s*(?:금지|불가)|AI.{0,16}(?:금지|불가|받지 않|허용하지 않)|종료된|마감된 의뢰|마감됨|\[마감\]|(?:마감|접수)\s*종료|조기\s*마감되|(?:모집|접수|지원)\s*(?:종료|완료)|마감했|마감되었|applications? closed|careers?|job description/i;
+export const video=/유튜브.{0,15}편집|영상|숏폼|쇼츠|릴스|필름|컷\s*편집|후반\s*작업|동영상|모션그래픽|video/i;
+export const request=/의뢰|(?<!(?:재|제\s*3\s*자|2\s*차)\s*)외주(?!\s*(?:불가|금지))|제작\s*(?:요청|용역)|제안\s*요청|입찰|(?:업체|제작사|제작자|편집자|파트너|전문가|포스트\s*프로덕션|팀).{0,12}(?:모집|찾|구합|구함|모십)|(?:편집자|편집 가능하신 분|제작자|파트너)(?:을|를)?\s*(?:찾|모집|구하|구합|모십|구함)|견적\s*요청|\brfp\b/i;
+export const invalid=/채용|정규직|계약직|출연자|모델\s*모집|상근|일반\s*채용|편집.{0,14}해\s*드립니다|제작해\s*드립니다|상시\s*등록|아르바이트|인턴\s*모집|구직|제작해\s*드|제작합니다|견적\s*안내|현물만|제품만\s*제공|무보수|체험단|공모전|인재풀|협력사\s*풀|무료\s*편집|무페이|(?<!(?:재|제\s*3\s*자|2\s*차)\s*)외주\s*(?:금지|불가)|AI.{0,16}(?:금지|불가|받지 않|허용하지 않)|종료된|마감된 의뢰|마감됨|\[(?:전체\s*)?마감\]|(?:마감|접수)\s*종료|조기\s*마감되|(?:모집|접수|지원)\s*(?:종료|완료)|마감했|마감되었|applications? closed|careers?|job description/i;
 const remote=/온라인\s*\/\s*상관없음|원격|재택|비대면|(?:원본|소스).{0,8}(?:전달|제공)|remote/i;
 const urgent=/납기 임박|긴급|교체|급구|일정 지연|납품 차질/;
 // 발주 주체와 직접 작업 의무는 독립이다. 광고주가 대행사를 찾는다는 말은 자기소개가 아니다.
 const agencySelf=/(?:대행사|프로덕션)\s*(?:입니다|인\s*저희|로서|인\s*당사)|(?:저희|당사|우리)\s*(?:는|가|은)?[^.!?]{0,28}(?:대행사|프로덕션)(?:로|를)\s*(?:운영|활동)/;
 // 상호가 들어간 자기소개만 인정한다. 발주자가 광고대행사를 찾는 문구와 과거 경력은 분리한다.
-const namedAgency=/(?:안녕하세요[.!\s]*|저희(?:는|가)?\s*|^)(?:광고|마케팅)\s*(?:대행사|에이전시)\s+[가-힣a-z0-9]{2,20}(?:입니다|에서(?:는)?\s*(?:직접\s*)?(?:광고주|유튜브|영상|편집자|콘텐츠|숏폼|광고\s*영상))/i;
+const namedAgency=/(?:안녕하세요[,.!，。\s]*|저희(?:는|가)?\s*|^)(?:광고|마케팅)\s*(?:대행사|에이전시)\s+[가-힣a-z0-9]{2,20}(?:입니다|에서(?:는)?\s*(?:직접\s*)?(?:광고주|유튜브|영상|편집자|콘텐츠|숏폼|광고\s*영상))/i;
 const agencyHiring=/(?:대행사|프로덕션)에서\s*(?:직접\s*)?(?:광고주|외주|영상|편집자|숏폼|릴스|협력|제작사|파트너)[^.!?]{0,36}(?:모집|구합|찾습|의뢰합|모십)/;
 const seeking=/(?:대행사|프로덕션)(?:를|을|와|과|도)?\s*(?:선정|모집|구합|구함|찾|추천|지원|입찰|교체)|(?:대행사|프로덕션)\s*(?:아닙니다|가\s*아니|가\s*아닌)/;
 const directOnly=/(?:재\s*(?:외주|위탁|하청)|대리\s*작업|(?:제\s*3\s*자|2\s*차)\s*(?:위탁|외주))[^.!?]{0,12}(?:금지|불가|불허|허용하지|안\s*됩|없이|않습)|본인\s*(?:직접\s*)?(?:작업|편집)\s*필수/;
@@ -30,6 +30,7 @@ export function agencyBuyer(body){
 }
 const payment=/\d[\d,.]*\s*(?:만|천)?\s*원|유료|유상|건당\s*(?:기본\s*)?제작비|(?:예산|제작비|단가|비용|페이)\s*(?:별도\s*)?협의/;
 const applied=/접수\s*(?:방법|창구|주소|양식)|신청\s*(?:방법|하기|양식)|제출|지원\s*(?:시|방법|하기)|보내\s*주|제안\s*방법|양식으로 접수/;
+const wishket=/^https:\/\/project\.wishket\.com\/project\/\d+\/$/;
 const item=/^https:\/\/(?:www\.filmmakers\.co\.kr\/productionrequest|creativebox\.kr\/recruit)\/\d+$/;
 export function candidates(html,site,full=false){
   const links=[];
@@ -49,6 +50,11 @@ export function candidates(html,site,full=false){
 }
 export function article(html,url){
   const main=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]??html;
+  if(wishket.test(url)){
+    const text=plain(main).split('유사 프로젝트 모집')[0];
+    const at=text.search(/모집 중 외주 등록일자/);
+    return at<0?'':text.slice(at).split('프로젝트 지원하기')[0]+(text.slice(at).includes('프로젝트 지원하기')?' 프로젝트 지원하기':'');
+  }
   if(url.startsWith(boards[0]+'/')){
     const head=main.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i)?.[1]||'';
     if(!/모집 중/.test(plain(head)))return '';
@@ -99,9 +105,14 @@ export function screen(body){
 }
 export const openDate=s=>s?.replace(/\s/g,'').replace(/\./g,'-').replace(/-(\d)(?=-|$)/g,'-0$1');
 export function boardItem(url,doc){
-  if(!item.test(url)||!doc?.됨||!doc.형식?.includes('html')||publicUrl(doc.끝주소)!==url)return null;
+  if(!(item.test(url)||wishket.test(url))||!doc?.됨||!doc.형식?.includes('html')||publicUrl(doc.끝주소)!==url)return null;
   const html=doc.글,body=article(html,url);
   if(!body)return null;
+  if(wishket.test(url)){
+    const post=body.match(/모집 중 외주 등록일자 (20\d\d\.\d\d\.\d\d)\. (.{8,90}?) 모집 마감일: (20\d\d\.\d\d\.\d\d)\./);
+    if(!post||!body.includes('프로젝트 지원하기'))return null;
+    return {url,date:openDate(post[1]),deadline:openDate(post[3]),evidence:post[2],lane:agencyBuyer(body)?'대행사':'중소기업',board:true};
+  }
   const film=url.startsWith(boards[0]+'/');
   const date=film?html.match(/<time datetime="(\d{4}-\d\d-\d\d)/)?.[1]:html.match(/property="article:published_time" content="(\d{4}-\d\d-\d\d)/)?.[1];
   const deadline=openDate(film?body.match(/(\d{4}\.\s*\d\d?\.\s*\d\d?)\s*모집 마감/)?.[1]:

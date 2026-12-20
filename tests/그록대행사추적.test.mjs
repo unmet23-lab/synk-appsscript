@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+import {agencyBuyer,boardItem} from '../tools/그록마케팅/영상게시판.mjs';
+import {specialist,hints,crew} from '../tools/그록마케팅/전문게시판.mjs';
+import {watch,cleanHints,checkHomes} from '../tools/그록마케팅/대행사추적.mjs';
+import {select,save,scan} from '../tools/그록마케팅/외주속보.mjs';
+import {budget} from '../tools/그록마케팅/속보장부.mjs';
+import {observe,prioritize} from '../tools/그록마케팅/반복발주.mjs';
+import {monthlyNote,salesRank} from '../tools/그록마케팅/월간손익.mjs';
+
+const day='2026-12-21',now=Date.parse(day+'T08:10:00+09:00');
+const html=(url,글)=>({됨:true,끝주소:url,글,형식:'text/html'});
+function setup(t){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agency-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+test('쉼표를 낀 대행사 소개와 업종만 적힌 제목도 판독한다',async()=>{
+  assert.ok(agencyBuyer('안녕하세요, 광고대행사 가상컴퍼니에서 유튜브 콘텐츠를 진행합니다.'));
+  assert.equal(agencyBuyer('광고대행사를 찾습니다. 영상 광고 편집자 모집'),false);
+  const list=await specialist(async u=>html(u,u.endsWith('26079823')?'<a href="/crewRecruitingPro/5423">병의원 인터뷰 정보성 유튜브 영상 편집 가능하신 분</a>':''),day,[],[],true);
+  assert.equal(list.length,1);assert.equal(list[0].explore,true);
+  assert.equal(hints('숏폼 건당 6만원, 유튜브 분당 2만원','',day,'').low,false);
+  assert.equal(hints('숏폼 건당 6만원','',day,'').low,true);
+  assert.equal(hints('광고 소재 리사이징 월 고정 20편','건당 10만원',day,'').low,false);
+});
+test('기본 조사 10건과 별도 대조 20건을 이중 차감하지 않는다',t=>{
+  const a=budget(setup(t),day,save);
+  for(let i=0;i<10;i++)a.debit(crew+'/'+i);
+  const list=Array.from({length:35},(_,i)=>({url:crew+'/'+(i+100),score:5,agency:i<23,fast:i>=23&&i<29?1:0,explore:i>=29,stamp:'a'}));
+  for(let h=0;h<5;h++){
+    const {picked}=select(list,a.book,null,[],new Set(),now+h*3600000,a.spent());
+    for(const p of picked){a.debit(p.url,p.pool);a.book.list[p.id].checked=now;}
+  }
+  assert.deepEqual(['대행사','긴급','탐색'].map(pool=>a.book.charges.filter(x=>x.kind===pool).length),[12,4,4]);
+  assert.equal(a.spent(),30);assert.throws(()=>a.debit(list[0].url,'긴급'));
+});
+test('위시켓은 외주 상세만 사용하며 다른 프로젝트의 날짜를 섞지 않는다',()=>{
+  const u='https://project.wishket.com/project/55555/';
+  const doc='모집 중 외주 등록일자 2026.12.20. 제품 영상 편집 외주 모집 마감일: 2026.12.24. 프로젝트 지원하기 유사 프로젝트 모집 중';
+  assert.equal(boardItem(u,html(u,doc)).deadline,'2026-12-24');
+  assert.equal(boardItem(u,html(u,doc.replace('외주 등록','기간제 등록'))),null);
+});
+test('공식 명부 100곳을 겹치지 않게 검색한다. 개인 연락처, 게시글, 임의 주소는 저장하지 않는다',async t=>{
+  const dir=setup(t),errors=[];
+  const source=Array.from({length:102},(_,n)=>'<li class="agency_item"><strong class="agency_name">예시광고'+n+'</strong><a href="https://example'+n+'.com"></a></li>').join('');
+  const read=async u=>html(u,u.includes('naver.com')?source:'가상 회사 '.repeat(20)+'광고 대행 수주 010-0000-0000');
+  let groups=0;
+  const find=async (d,orgs)=>{groups++;assert.equal(orgs.length,20);return [{url:crew+'/3333',signal:'반복 공고',text:'내부 메일'},{url:'https://example.org/a',signal:'반복 공고'}];};
+  let data;
+  for(const hour of [8,8,10,13,16,19,21])data=await watch({dir,history:[],read,find,save,errors,day,hour});
+  assert.equal(groups,5);assert.equal(new Set(data.groups.flatMap(g=>g.aliases)).size,100);
+  assert.equal(data.groups.flatMap(g=>g.visits).filter(x=>x.ok).length,100);
+  assert.equal(data.groups[0].found.length,1);
+  assert.doesNotMatch(JSON.stringify(data),/010-0000|내부 메일|example\.org/);
+  assert.deepEqual(cleanHints([{url:crew+'/logout',signal:'물량 증가'}],[]),[]);
+  const fail=await checkHomes([data.companies[0]],async()=>({됨:false}),day);
+  assert.equal(fail[0].ok,false);
+  const tomorrow=await watch({dir,history:[],read:async u=>html(u,(await read(u)).글+' 편집 파트너 모집'),find,save,errors,day:'2026-12-22',hour:8});
+  assert.deepEqual(tomorrow.groups[0].visits[0].added,['편집 재외주']);
+  assert.deepEqual(cleanHints([{url:'https://www.threads.com/@someone/post/test',signal:'물량 증가'}],[]),[]);
+});
+const row=body=>observe({url:crew+'/3000',date:day,deadline:'2026-12-28',body,evidence:'영업 시연',agency:true},[]);
+test('월 고정 물량과 가정, 계약, 입금은 구분한다. 작업별 단가를 합산하지 않는다',()=>{
+  const s=row('숏폼 편집 편당 25만원 월 12편 보장, 수정 2회');
+  assert.equal(s.rate.monthly.net,1440000);
+  assert.equal(s.rate.monthly.hours,48);
+  assert.equal(s.rate.monthly.fixed,true);
+  const c=prioritize({tags:['대행사 발주 근거'],flags:[],priority:0},s);
+  assert.ok(salesRank(c)>salesRank({estimate:{grade:'우선 검토'}}));
+  const q=row('숏폼 편집 월 평균 4~12편 편당 25만원');
+  assert.equal(q.rate.monthly.fixed,false);assert.equal(q.rate.monthly.count,4);
+  for(const risk of ['물량 보장 없음','성과에 따라','테스트 통과 후','월 최대 20편','이월','수수료 5%','기본 외 성과급','검수 완료 건에 한함']){
+    assert.notEqual(row('숏폼 월 10편 보장 건당 35만원 '+risk).rate.monthly?.fixed,true,risk);
+  }
+  const rank=s=>salesRank({estimate:row('숏폼 편당 35만원 '+s).rate,tags:['대행사 발주 근거']});
+  assert.ok(rank('월 1편 고정')>rank('수습 후 월 고정 10편 가능'));
+  assert.equal(rank('월 2편 예상'),rank('월 99편 예상'));
+  assert.equal(row('숏폼 편당 35만원 월 최소 4~6편 보장').rate.monthly.fixed,true);
+  assert.equal(row('숏폼 편당 35만원 월 고정 10편 가능').rate.monthly.fixed,false);
+  const templated=row('숏폼 리사이징 월 20편 보장 편당 10만원');
+  assert.equal(templated.rate.monthly.maxMinutes,120);
+  assert.equal(templated.status,'손익 보류');
+  assert.equal(row('편당 35만원 월 12편 보장 불가').rate.monthly.net,undefined);
+  const mixed=row('3개 분야 모집. 숏폼 건당 6만원. 본편 분당 2만원 월 10편');
+  assert.equal(mixed.status,'검증 대기');assert.equal(mixed.rate.low,undefined);
+  assert.match(monthlyNote(mixed.rate),/단가 분리/);
+  assert.equal(row('협업 후보 모집. 월 12편 보장 건당 35만원').rate.monthly,undefined);
+});
+test('그록의 공개 글 단서는 원문 대조를 거쳐서만 수주 목록에 들어가고 다음 회차에 재사용된다',async t=>{
+  const dir=setup(t),u=crew+'/98888';
+  const body='<h1>병의원 인터뷰 영상 편집자 모집</h1> 2026.12.19 10:10 제작 가상스튜디오 담당자 예시 페이 편당 25만원 계약서 작성 모집 마감일 ~12월 28일 (월) D-7 '+
+    '<!--BeforeDocument(98888,123)-->안녕하세요, 광고대행사 가상스튜디오에서 유튜브 콘텐츠를 진행합니다. 숏폼 편집자 모집. 원본 제공. 월 12편 보장, 수정 2회. 지원 방법은 포트폴리오 제출. <!--AfterDocument(98888,123)-->';
+  let count=0;
+  const opts={repo:dir,root:path.join(dir,'web'),dir,now,events:[],index:{entries:[],missing:[]},listing:async()=>[],
+    monitor:async()=>[{url:u,signal:'반복 공고'},{url:u,signal:'물량 증가'}],
+    read:async site=>{
+      if(site===u){count++;return html(site,body);}
+      return html(site,site.includes('naver.com')?'<li class="agency_item"><strong class="agency_name">가상스튜디오</strong><a href="https://example.org"></a></li>':'');
+    },choose:async facts=>{
+      assert.equal(facts.length,1);assert.doesNotMatch(JSON.stringify(facts),/가상스튜디오|편당 25만원/);
+      return [{n:0,reason:'정기 물량 확인',edge:'첫 유상 작업을 제안합니다',question:'수정 상한이 몇 회입니까?'}];
+    }};
+  const r=await scan(opts);
+  assert.equal(r.선별,1,JSON.stringify(r));
+  await scan({...opts,now:now+3600000});
+  assert.equal(count,1);
+  const md=fs.readFileSync(path.join(dir,'수주목록.md'),'utf8');
+  const id=fs.readdirSync(path.join(dir,'수주자료'))[0];
+  const prep=fs.readFileSync(path.join(dir,'수주자료',id,'준비.md'),'utf8');
+  assert.match(prep,/1,440,000원/);assert.match(prep,/다음 달 최소 편수/);
+  assert.match(md,/1,440,000원/);assert.match(md,/대행사추적.md/);
+});

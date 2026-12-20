@@ -1,6 +1,7 @@
 // 사내 검토용. 알림 여부와 무관하게 보관한 원문 판정과 증빙을 매번 다시 연결한다.
 import fs from 'node:fs';
 import {combine,loadBook,liveFile} from './속보장부.mjs';
+import {salesRank,monthlyNote} from './월간손익.mjs';
 import {buyerReport} from './발주처이력.mjs';
 import {opportunity} from './맞춤준비.mjs';
 import path from 'node:path';
@@ -235,12 +236,14 @@ function publish(dir,items,day,now,events){
     '','내부 초안과 접수증은 구분합니다. 제출 대기 건은 해당 원문에서 직접 접수합니다.',''];
   md.push('## 수주 전환','',Object.entries(funnel).map(([k,v])=>k+' '+v+'건').join(', ')+'.',
     '현재 목록의 공고별로 기록된 단계만 셉니다. 문의는 지원과 구분하며 한 공고가 여러 단계에 포함될 수 있습니다.','');
+  if(fs.existsSync(join(dir,'대행사추적.md')))md.push('[광고대행사 확인 현황](./대행사추적.md)','');
   md.push('[발주처별 의뢰 이력과 다음 확인일](./발주처이력.md)','');
   if(fs.existsSync(liveFile(dir,day)))md.push('[오늘 새로 발견한 외주와 변경 사항](./외주속보.md)','');
   for(const [heading,rows] of [['진행 중',active],['조사와 조건 보류',items.filter(x=>x.n===8)],['마감과 종료',items.filter(x=>x.n===10)]]){
     md.push('## '+heading+' '+rows.length+'건','');
     for(const x of rows){
       if(x.notes)prepare(x,dir,day);
+      if(x.notes&&x.estimate?.monthly)md.push(monthlyNote(x.estimate));
       md.push('- **'+x.step+'**  '+(x.deadline?'마감 '+x.deadline+'  ':'')+x.type+'  ['+x.id+'](<'+x.url+'>)  '+clean(x.action),
         '  '+[x.notes?'[제안 준비 자료](./수주자료/'+x.id+'/준비.md)':'',x.draft?'[조사 초안]('+link(x.draft)+')':'',
           x.notes?'[작성안](./수주자료/'+x.id+'/'+x.f.stamp+'-작성안.md)':'',
@@ -262,7 +265,7 @@ export function board(paths,args=[],now=Date.now()){
     const events=[root,path.dirname(root),dir].flatMap(p=>feedback(p,day));
     const items=collect(paths,day);
     const build=()=>items.map(x=>status(x,events,current(join(box(dir,x.id),'문서.json'),null),proof,day,now,dir))
-      .sort((a,b)=>a.n-b.n||Number(b.estimate?.grade==='우선 검토')-Number(a.estimate?.grade==='우선 검토')||(a.deadline||'9999').localeCompare(b.deadline||'9999')||b.priority-a.priority||a.id.localeCompare(b.id));
+      .sort((a,b)=>a.n-b.n||Number(!!b.deadline&&b.deadline<=seoul(now+DAY))-Number(!!a.deadline&&a.deadline<=seoul(now+DAY))||salesRank(b)-salesRank(a)||Number(b.estimate?.grade==='우선 검토')-Number(a.estimate?.grade==='우선 검토')||(a.deadline||'9999').localeCompare(b.deadline||'9999')||b.priority-a.priority||a.id.localeCompare(b.id));
     let rows=build();
     if(args.length){
       const [action,id,arg,extra,receipt]=args;

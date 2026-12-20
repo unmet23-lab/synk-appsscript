@@ -55,14 +55,15 @@ test('정오 조사 후에도 긴급 고단가 공고를 먼저 읽고 중단 �
   const list=[{...item,score:100},{...item,url:crew+'/2',...hints('광고','편당 2만원',day,day)},
     {...item,url:crew+'/3',...hints('외주','편당 30만원',day,'2026-12-21')}];
   const due=h=>select(list,account.book,null,[],new Set(),at(h),account.spent()).picked;
-  assert.equal(due(12).length,0);
-  assert.deepEqual(due(16).map(x=>x.url),[crew+'/3']);
+  assert.deepEqual(due(12).map(x=>x.url),[crew+'/3',item.url]);
+  assert.equal(due(16)[0].url,crew+'/3');
+  for(let i=0;i<20;i++)account.debit(crew+'/90'+i,'대행사');
   account.debit(crew+'/3','속보');
   assert.equal(due(17).length,0);
   account.debit(crew+'/4','속보');
   account.debit(crew+'/5','속보');
   const next=budget(dir,day,save);
-  assert.equal(next.spent(),10);
+  assert.equal(next.spent(),30);
   assert.throws(()=>next.debit(url),/한도/);
 });
 test('같은 날 새 글을 발견하고 변경 시 기존 자료를 무효화하며 마감과 재개를 구분한다',async t=>{
@@ -97,6 +98,7 @@ test('접수 기록이 있는 공고는 다시 읽지 않고 한도가 끝난 �
   assert.equal(first.상세,0);
   const a=budget(o.dir,day,save);
   for(let i=0;i<10;i++)a.debit(crew+'/'+i);
+  for(let i=0;i<20;i++)a.debit(crew+'/900'+i,'대행사');
   const next=await scan({...o,listing:async()=>[{...item,url:crew+'/1999'}],now:at(22)});
   assert.equal(next.대기,1);
   assert.match(fs.readFileSync(path.join(o.dir,'외주속보.md'),'utf8'),/상세 원문 확인 대기[\s\S]+1999/);

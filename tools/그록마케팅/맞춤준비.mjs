@@ -4,6 +4,7 @@ export function workLink(sample){
   if(sample==='jamkkan')return '[잠깐](https://synk.im/studio/#work-jamkkan)  13초의 시점 전환과 31초의 말자막을 확인합니다.';
   return '요청에 맞는 실적과 직접 담당한 범위를 먼저 확인합니다.';
 }
+import {monthlyNote} from './월간손익.mjs';
 export function opportunity(row){
   if(!row?.estimate)return [];
   const a=row.estimate,t=row.tags||[],short=t.includes('숏폼')&&!t.includes('본편 포함');
@@ -35,11 +36,13 @@ export function opportunity(row){
   return ['## 편집 협업 준비','',
     agency?'대행사나 제작사 발주 단서가 있습니다. 광고주가 넘기는 자료와 최종 승인 담당자를 확인합니다.':'발주처와 계약 주체를 확인합니다.',
     recurring?'반복 의뢰 단서가 있습니다. 첫 유료 1편의 수정 범위를 정한 뒤 다음 물량과 월 정산일을 협의합니다.':'첫 작업의 유상 범위와 납품 규격을 확인합니다.',
+    ...(a.monthly?[monthlyNote(a)]:[]),
+    ...(agency&&recurring?['첫 편은 유료로 진행하고 광고주와 대행사의 수정 요청을 한 번에 받도록 협의합니다. 다음 달 최소 편수, 추가 버전 비용, 원본 제공일과 지급일을 서면으로 확인합니다.']:[]),
     short?video:'본편이나 후반 작업 실적을 확인합니다. 세로형 숏폼을 본편 납품 사례로 사용하지 않습니다.',
     ...(short&&row.sample!=='none'?['SYNK 자체 작품에서 유호가 맡은 범위는 총괄 연출, 편집, 자막과 음향입니다.']:[]),
     '가정한 작업 시간 '+a.hours+'시간, 수정 '+a.changes+'회, 시간당 3만 원과 기타 비용 1만 원을 포함한 비용 '+a.cost+'원.',
     a.low?'원문 단가 하한 '+a.low+'원, 세금 등 차감 전 잔액 '+a.net+'원, 비율 '+(100*a.net/a.low).toFixed(1)+'%.':'편당 예산 미확인. 원본 분량과 여러 편의 총액 여부를 확인합니다.',
-    '잔액률 30% 기준 최소 '+suggested+'원. '+(a.low&&fee<=a.low?'편당 '+fee+'원부터 내부 검토합니다.':'원본과 수정 조건을 확인하기 전에는 금액 제시를 보류합니다.'),
+    '잔액률 30% 기준 최소 '+suggested+'원. '+(a.low&&fee<=a.low?'공고 하한인 편당 '+a.low+'원부터 내부 검토합니다.':'원본과 수정 조건을 확인하기 전에는 금액 제시를 보류합니다.'),
     a.rush?'급행 추가 시간과 현재 작업 일정을 확인합니다.':'초안과 최종본 희망일을 구분합니다.',
     '견적과 실적 모두 내부 검토용입니다. 원문과 제안 조건을 확인한 뒤 Gemini가 문안을 작성하고 Claude가 검수합니다. 제출은 별도 승인이 필요합니다.',''];
 }

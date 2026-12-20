@@ -9,12 +9,14 @@ import locks from '../lib/backup-primitives.cjs';
 import shared from '../lib/공용작업본.js';
 import {seoul,key,DAY} from './선별.mjs';
 import {plans} from './기획대조.mjs';
-import {boardLinks} from './영상게시판.mjs';
+import {monthlyNote,salesRank} from './월간손익.mjs';
+import {watch} from './대행사추적.mjs';
+import {plain,boardLinks} from './영상게시판.mjs';
 import {specialist,hints,stable} from './전문게시판.mjs';
 import {recent} from './반복발주.mjs';
 import {scout} from './발주탐색.mjs';
 import {board} from './수주목록.mjs';
-import {budget,loadBook,hourOf} from './속보장부.mjs';
+import {budget,loadBook,hourOf,focused,focusCount} from './속보장부.mjs';
 import {workLink} from './맞춤준비.mjs';
 import {week} from './속보성과.mjs';
 import {feedback} from './성과.mjs';
@@ -33,9 +35,25 @@ export function closing(headline,day){
   const year=Number(day.slice(0,4))+Number(day.slice(5,7)==='12'&&Number(md[1])===1);
   return year+'-'+md[1].padStart(2,'0')+'-'+md[2].padStart(2,'0');
 }
+async function projectList(read,errors){
+  const site='https://www.wishket.com/project/';
+  try{
+    const r=await read(site,{전체시한:10000,시한:7500});
+    if(r?.됨&&r.끝주소===site&&r.형식?.includes('html')){
+      const rows=[];
+      for(const m of r.글.matchAll(/project-link" href="(https:\/\/project\.wishket\.com\/project\/\d+\/)">([\s\S]*?)<\/a>/g)){
+        const title=plain(m[2]);
+        if(!/(영상|숏폼|쇼츠|릴스|모션그래픽)/.test(title)||/개발|솔루션|앱 구축|플랫폼 구축|시스템/.test(title))continue;
+        rows.push({url:m[1],stamp:key(stable(title)),score:5,explore:true,closed:false,...hints(title,'','','')});
+      }
+      return rows;
+    }
+  }catch{}
+  errors.push('위시켓 공개 목록 미확인');return [];
+}
 export async function discover(read,day,history,errors){
-  const [specific,normal]=await Promise.all([
-    specialist(read,day,history,errors,true),boardLinks(read,new Set(),errors,false,true)
+  const [specific,normal,projects]=await Promise.all([
+    specialist(read,day,history,errors,true),boardLinks(read,new Set(),errors,false,true),projectList(read,errors)
   ]);
   const unique=new Map();
   for(const {url,headline,priority,closed} of normal){
@@ -43,7 +61,7 @@ export async function discover(read,day,history,errors){
     const cue=hints(headline,'',day,due);
     unique.set(url,{url,stamp:key(stable(headline)),score:priority+cue.bonus+Number(/(?:[3-9]\d|\d{3,})만\s*~\s*\d+만원/.test(headline))*5,closed,...cue});
   }
-  for(const item of specific)unique.set(item.url,item);
+  for(const item of [...specific,...projects])unique.set(item.url,item);
   return [...unique.values()];
 }
 const time=ms=>new Date(ms+9*3600000).toISOString().slice(0,16).replace('T',' ');
@@ -72,7 +90,7 @@ export function select(items,book,previous,history,handled,now,spent){
     }
     const urgentRefresh=!linked?.manual&&item.fast&&!item.low&&checked&&seoul(checked)<seoul(now)&&!main;
     if(recentMatch||same&&checked&&now-checked<3*DAY&&!urgentRefresh)continue;
-    if(book.charges.filter(x=>x.id===id&&x.kind==='속보').length>=2&&!update)continue;
+    if(book.charges.filter(x=>x.id===id&&(x.kind==='속보'||focused.includes(x.kind))).length>=2&&!update)continue;
     if(!update&&main)continue;
     if(handled.has(id))continue;
     if(update){
@@ -81,15 +99,31 @@ export function select(items,book,previous,history,handled,now,spent){
     }else if(!old)fresh++;
     const newPost=!old||update||now-updated<2*3600000;
     const fast=item.fast&&!item.low;
-    if(hour>=14&&hour<21&&!newPost&&!fast&&!item.known&&!item.high)continue;
+    if(hour>=14&&hour<21&&!newPost&&!fast&&!item.known&&!item.high&&!item.agency&&!item.recurring&&!item.explore)continue;
     if(item.low)continue;
     const rank=item.score+Number(!!item.agency||!!item.priorAgency)*6+Number(!!item.recurring)*4+(newPost?4:0)+(update?6:0)+(item.known?5:0);
     pending.push({...item,id,rank,first});
   }
   pending.sort((a,b)=>Number(!!b.fast&&b.high)-Number(!!a.fast&&a.high)||b.rank-a.rank||(b.date||'').localeCompare(a.date||'')||a.url.localeCompare(b.url));
-  const n=Math.max(0,Math.min(cap-spent,hour>=21?10:hour>=14?1:2));
-  const queue=pending.slice(n,n+5).map(({url,due,high,fast,known,recurring,priorAgency,priorCount})=>({url,due,high,fast,known,recurring,priorAgency,priorCount}));
-  return {picked:pending.slice(0,n),changed,fresh,queue,waiting:Math.max(0,pending.length-n)};
+  const special=focusCount(book),picked=[];
+  let normal=Math.max(0,Math.min(cap-(spent-special),hour>=21?10:hour>=14?1:2));
+  // 기본 10건과 별개로 최대 20건. 18시 전에는 대행사 12, 긴급 4, 제목만으로 모호한 글 4건을 보호한다.
+  const count=k=>book.charges.filter(c=>c.kind===k).length+picked.filter(c=>c.pool===k).length;
+  const quota={'대행사':12,'긴급':4,'탐색':4};
+  const room=()=>picked.length<5&&spent+picked.length<30;
+  for(const item of pending){
+    if(!room()||special+picked.length>=20)break;
+    const pool=item.agency||item.grok||item.known||item.priorAgency?'대행사':item.fast?'긴급':item.recurring||item.explore||item.mixed?'탐색':'';
+    if(!pool||hour<18&&count(pool)>=quota[pool])continue;
+    picked.push({...item,pool});
+  }
+  for(const item of pending){
+    if(!room()||normal<=0)break;
+    if(!picked.some(x=>x.id===item.id)){picked.push(item);normal--;}
+  }
+  const rest=pending.filter(item=>!picked.some(x=>x.id===item.id));
+  const queue=rest.slice(0,5).map(({url,due,high,fast,known,recurring,priorAgency,priorCount})=>({url,due,high,fast,known,recurring,priorAgency,priorCount}));
+  return {picked,changed,fresh,queue,waiting:rest.length};
 }
 export function summaryText(book){
   const s=book.scans.at(-1);
@@ -97,6 +131,7 @@ export function summaryText(book){
     '목록 후보 '+s.found+'건 중 처음 본 공고 '+s.fresh+'건, 변경 '+s.changed+'건. 이번 상세 대조 '+s.checked+'건, 오늘 누적 '+s.spent+'건.',
     '마감일만 있는 내일 공고는 긴급 확인용입니다. 정확한 시각과 접수 상태를 다시 확인합니다.',
     ...s.errors,'','[수주 진행 목록](./수주목록.md)',''];
+  if(book.tracked!=null)out.push('[대행사 추적](./대행사추적.md)  그록 검색 대상 '+book.tracked+'곳. 개별 확인 건수와 다릅니다.','');
   const manual=Object.values(book.changes).filter(v=>v.manual);
   const queue=(s.queue||[]).filter(q=>!book.changes[key(q.url)]?.manual);
   if(manual.length)out.push('별도 원문 검토 '+manual.length+'건을 합쳤습니다. 자동 조회 횟수와 구분합니다.','');
@@ -106,12 +141,13 @@ export function summaryText(book){
       (q.high?' 30만 원 이상 표시, 지급 단위 확인':'')+(q.recurring||q.known?' 반복 발주 단서':'')+(q.priorAgency?' 과거 대행사 또는 제작사 공고와 회사명 일치':''));
     out.push('');
   }
-  const values=Object.values(book.changes).sort((a,b)=>(b.row?.priority??-100)-(a.row?.priority??-100));
+  const values=Object.values(book.changes).sort((a,b)=>salesRank(b.row)-salesRank(a.row)||(b.row?.priority??-100)-(a.row?.priority??-100));
   for(const x of values){
     const v=x.row,r=x.record;
     out.push('## '+(v?v.estimate?.grade||'조건 확인':r?.status||x.reason),time(x.at)+' 확인  [원문]('+x.url+')  '+(v?.deadline||r?.deadline||'마감 확인 필요'));
     if(r)out.push(r.type+(r.agency?' / 대행사 또는 제작사':'')+(r.repeat?' / 장기 협업 언급':'')+(r.previous?' / 직전 공고와 '+r.gap+'일 간격':''));
     if(v){
+      if(v.estimate?.monthly)out.push(monthlyNote(v.estimate));
       if(v.estimate?.projectMin)out.push('게시 총예산 '+v.estimate.projectMin/10000+'만 원부터 '+v.estimate.projectMax/10000+'만 원까지. 작업량 확인 전 수익성 판단 보류.');
       if(v.estimate?.editFloor)out.push('편집만 맡는 경우 편당 '+v.estimate.editFloor/10000+'만 원부터 협의. 별도 계약 여부 확인.');
       if(v.estimate?.low)out.push('편당 하한 '+v.estimate.low+'원, 가정한 비용 차감 후 잔액 '+v.estimate.net+'원.');
@@ -128,7 +164,7 @@ export function summaryText(book){
   if(!values.length)out.push('이번에 추가로 대조한 상세 공고가 없습니다.');
   return out.join('\n')+'\n';
 }
-export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose,listing=discover,index,events,refresh=true}){
+export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose,listing=discover,index,events,refresh=true,monitor=listing===discover&&read===page.읽기}){
   const day=seoul(now),errors=[];
   if(hourOf(now)<8||hourOf(now)>22)return {결과:'운영 시간 밖'};
   fs.mkdirSync(dir,{recursive:true});
@@ -156,7 +192,23 @@ export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose
       }
       return r;
     };
+    const tracking=monitor?watch({dir,day,hour:hourOf(now),history,read,save,errors,...(typeof monitor==='function'?{find:monitor}:{})})
+      .catch(()=>{errors.push('대행사 추적 장부 확인');return null;}):null;
     const items=await listing(read,day,history,errors);
+    const data=await tracking;
+    if(data){
+      const map=new Map(items.map(x=>[x.url,x]));
+      for(const g of data.groups)for(const h of g.found){
+        if(!h.board)continue;
+        const hit=map.get(h.url);
+        if(hit){if(!hit.grok)hit.score+=6;hit.grok=true;}
+        else{
+          const item={url:h.url,agency:true,stamp:key('단서/'+h.url),score:15,closed:false,explore:true};
+          map.set(h.url,item);items.push(item);
+        }
+      }
+      book.tracked=data.groups.filter(g=>g.ok).reduce((n,g)=>n+g.aliases.length,0);
+    }
     if(!items.length&&errors.length&&!Object.values(book.retry).some(t=>t>now))throw Error('외주 목록 대조 미완료');
     const {picked,changed,fresh,waiting,queue}=select(items,book,previous,history,handled,now,spent());
     for(const item of picked){
@@ -165,7 +217,7 @@ export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose
     flush();
     if(picked.length){
       const result=await scout({dir,day,index,save,increment:true,read,choose,remaining:picked.length,
-        debit:url=>account.debit(url,'속보'),past:history,seen:new Set(),links:async()=>[],extra:async()=>picked,find:async()=>[]});
+        debit:url=>account.debit(url,picked.find(i=>i.url===url)?.pool||'속보'),past:history,seen:new Set(),links:async()=>[],extra:async()=>picked,find:async()=>[]});
       errors.push(...result.errors);
       for(const item of picked){
         const row=result.rows.find(x=>x.id===item.id),record=result.records.find(x=>x.url===item.url);
