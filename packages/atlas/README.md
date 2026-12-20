@@ -60,7 +60,7 @@ node packages/atlas/tools/build.mjs --out <폴더>
 |---|---|---|
 | 포맷터 | Biome 2.6.4 — 폭 100 · 들여쓰기 2칸 · 작은따옴표 · 세미콜론, `useSingleVarDeclarator` | `biome.json` |
 | 함수 복잡도 | `noExcessiveCognitiveComplexity` 15(인지 복잡도) | 올리지 않는다 — 함수를 나눈다 |
-| 묶음 압축 용량 | `atlas.mjs` gzip 64KiB · `loader.js` gzip 2KiB · 지도 `map/index.json` 96KiB · `units.json` 8KiB · `words.json` 20KiB · 은행 조각 가장 큰 것 48KiB | 설계값이다. 실제 값에 맞춰 올리지 않고, 올릴 때는 [결정 표](../../docs/_ops/결정.md)에 까닭을 적는다 |
+| 묶음 압축 용량 | `atlas.mjs` gzip 64KiB · `loader.js` gzip 2KiB · 지도 `map/index.json` 160KiB(서버 접기와 도구만 읽는다) · `units.json` 8KiB · `words.json` 20KiB · 은행 조각 가장 큰 것 48KiB | 설계값이다. 실제 값에 맞춰 올리지 않고, 올릴 때는 [결정 표](../../docs/_ops/결정.md)에 까닭을 적는다 |
 
 옛 `atlas/`에는 줄 수 상한이 없고 「새 모듈을 더하지 않는다」는 파일 수 울타리만 있다(`tests/atlas-size-budget.test.js`).
 
