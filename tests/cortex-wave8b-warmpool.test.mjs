@@ -281,7 +281,9 @@ function scheduleFixture(t) {
   return { ...f, stateDir, schedule, wtRoot, reported: () => fs.readFileSync(REPORT, 'utf8') };
 }
 
-test('미반영 예약 5회 뒤에도 보존본과 네 슬롯이 서로 독립적으로 남는다', async t => {
+// 이 시험과 아래 「풀 포화와 off는…」은 진짜 예약 회차를 여러 번 돌며 결과만 본다(속도를 재지 않는다). 올리기 전 시험의 기본 제한(120초)은
+// PC가 바쁘면 모자란다 — 12-19에 134.9초, 12-20에 135.3초와 155.3초에서 끊겨 다른 변경의 올리기가 멈췄다. 이 둘에만 5분을 준다.
+test('미반영 예약 5회 뒤에도 보존본과 네 슬롯이 서로 독립적으로 남는다', { timeout: 300_000 }, async t => {
   const { repoRoot, take, schedule, reported } = scheduleFixture(t);
   const first = await schedule();
   assert.equal(first.status, 'ok', JSON.stringify(first));
@@ -343,7 +345,7 @@ test('중단된 임대는 깨끗하면 재사용하고 미푸시 커밋은 풀 �
   clean(d, first);
 });
 
-test('풀 포화와 off는 일회성 사본을 정리하고 off에서 기존 데운 사본을 계속 쓴다', async t => {
+test('풀 포화와 off는 일회성 사본을 정리하고 off에서 기존 데운 사본을 계속 쓴다', { timeout: 300_000 }, async t => {
   const { take, give, schedule, wtRoot, reported, stateDir } = scheduleFixture(t);
   const busy = Array.from({ length: 4 }, () => take());
   const lock = await scheduler.acquireWorktreeCreateLock({ stateDir, waitMs: 0, nowMs: Date.now });
