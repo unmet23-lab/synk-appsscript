@@ -255,6 +255,8 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 .duo .per{margin-top:18px;font-weight:700;font-size:19px;line-height:1.5;letter-spacing:-.03em}
 .duo .lines{display:flex;justify-content:space-between;width:100%;height:22px;margin-top:14px}
 .duo .lines i{width:2px;background:currentColor}
+.duo .price+.lines{margin-top:26px}
+.duo .plan:only-child{grid-column:1/-1;padding-right:0}
 .duo .for{margin-top:22px;max-width:27em;font-size:18px}
 .duo .btn{margin-top:30px;width:auto;min-width:min(100%,300px);padding:0 26px}
 .duo .plan:not(.big) .btn{margin-top:auto}

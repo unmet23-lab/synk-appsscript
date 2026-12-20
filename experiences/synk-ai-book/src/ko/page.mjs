@@ -1,5 +1,6 @@
 // 1호 책 판매 쪽 한국어 판의 화면 틀(2026-12-19 다시 지은 판). build.mjs가 부른다.
-//   짜임은 둘이다. 지금 공개하는 짜임(본문 먼저, 세 구성)과 매주 새 글을 앞세운 짜임(YEAR가 있을 때, 두 구성). 겉은 같다.
+//   짜임은 둘이다. 지금 공개하는 짜임(본문 먼저)과 매주 새 글을 앞세운 짜임(YEAR가 있을 때). 겉은 같다.
+//   값 칸은 구성의 꼴을 따라간다. 기간이 다른 셋이면 buy, 1년 구성이면 buyYear다(text.mjs의 planKind).
 //   글은 text.mjs, 미리보기 쪽은 peek.json, 목차는 toc.json, 주간 글은 웹북의 patchnotes.json, 작업 폴더는 웹북의 스타터킷 원본에서 온다.
 //   여기에는 문장을 적지 않는다. 단추 이름처럼 짧은 말도 text.mjs의 UI에 있다.
 
@@ -252,29 +253,30 @@ function buy(T, UI, route, plans) {
 }
 
 /** 1년 구성 하나를 크게, 질문이 붙은 구성을 곁에 둔다. 둘 다 한 번만 결제한다. */
-function buyYear(T, UI, route, plans, YEAR) {
+function buyYear(T, UI, route, plans) {
   const a = `href="${esc(route.kmong)}" target="_blank" rel="noopener noreferrer" data-store="kmong"`;
   const [main, more] = plans;
+  const price = (p) => `<p class="price">${p.price ? `<b>${won(p.price)}</b>${esc(UI.won)}` : esc(UI.priceOpen)}</p>`;
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
   <div class="wrap">
-    <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(T.buy_lead)}</p></div>
+    <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(more ? T.buy_lead : T.buy_lead_one)}</p></div>
     <div class="duo">
       <article class="plan big">
         <h3>${esc(UI.yearPlan)}</h3>
-        <p class="price"><b>${won(main.price)}</b>${esc(UI.won)}</p>
-        <p class="per">${esc(T.plan1_week)}</p>
-        <div class="lines" aria-hidden="true">${'<i></i>'.repeat(YEAR.weeks)}</div>
+        ${price(main)}${T.plan1_week ? `
+        <p class="per">${esc(T.plan1_week)}</p>` : ''}
+        <div class="lines" aria-hidden="true">${'<i></i>'.repeat(main.weeks)}</div>
         <p class="for">${esc(T.plan1_for)}</p>
         <a class="btn" ${a}>${esc(T.plan1_btn)}</a>
-      </article>
+      </article>${more ? `
       <article class="plan">
         <h3>${esc(UI.yearPlanHelp.replace('{회}', more.help))}</h3>
-        <p class="price"><b>${won(more.price)}</b>${esc(UI.won)}</p>
-        <p class="for">${esc(T.plan2_for)}</p>
-        <p class="how">${esc(T.plan2_how)}</p>
+        ${price(more)}
+        <p class="for">${esc(T.plan2_for)}</p>${more.addon && T.plan2_how ? `
+        <p class="how">${esc(T.plan2_how)}</p>` : ''}
         <a class="btn line" ${a}>${esc(T.plan2_btn)}</a>
-      </article>
+      </article>` : ''}
     </div>
     <dl class="terms">${[T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : '')).join('')}</dl>
   </div>
@@ -282,9 +284,9 @@ function buyYear(T, UI, route, plans, YEAR) {
 }
 
 /* ---------- 한 쪽 전체 ---------- */
-export function renderPage({ T, UI, SALE, PLANS, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null }) {
+export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null }) {
   const route = saleRoute(channels);
-  const cta = route.first === 'direct' ? T.cta_direct : T.cta_kmong;
+  const cta = (route.first === 'direct' ? T.cta_direct : T.cta_kmong) || UI.barBuy[route.first];
   const H = T.hero;
   const peekNav = ['#peek', UI.navPeek], weeklyNav = ['#weekly', UI.navWeekly];
   const nav = [...(YEAR ? [weeklyNav, peekNav] : [peekNav, weeklyNav]), ['#toc', UI.navToc], ['#fit', UI.navFaq]];
@@ -351,7 +353,7 @@ ${kit(T, UI, kitFiles)}
   </div>
 </section>
 ${fit(T, route.first === 'direct' ? FAQ_DIRECT : {})}
-${YEAR ? buyYear(T, UI, route, PLANS, YEAR) : buy(T, UI, route, PLANS)}
+${kind === 'year' ? buyYear(T, UI, route, PLANS) : buy(T, UI, route, PLANS)}
 </main>
 
 <footer class="foot dark">
@@ -361,7 +363,7 @@ ${YEAR ? buyYear(T, UI, route, PLANS, YEAR) : buy(T, UI, route, PLANS)}
   </div>
 </footer>
 
-<div class="bar" data-bar hidden><p><b>${esc(YEAR ? T.bar[0] : UI.barPrice)}</b><span>${esc(YEAR ? T.bar[1] : UI.barForm)}</span></p><a class="btn" ${buyAttrs(route)}>${esc(UI.barBuy[route.first])}</a></div>
+<div class="bar" data-bar hidden><p><b>${esc(T.bar[0] || UI.yearPlan)}</b><span>${esc(T.bar[1])}</span></p><a class="btn" ${buyAttrs(route)}>${esc(UI.barBuy[route.first])}</a></div>
 ${sheet}
 </body>
 </html>

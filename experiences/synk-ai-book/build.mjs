@@ -4,6 +4,7 @@
 //   2) 주간 글은 웹북의 patchnotes.json, 작업 폴더는 웹북의 스타터킷 원본에서 가져온다. 판매처와 결제 방향은 channels.json이 정한다.
 //   3) 주소에 ?v=<내용 지문>을 붙이고, 지은 뒤 스스로 검사한다.
 //   --구성 year는 매주 새 글 1년을 앞세운 시안이다(2026-12-20, 유호님이 화면을 보시기 전). 공개하는 dist/에는 지을 수 없고 검색에도 걸리지 않는다.
+//   --구성표 <구성.json>은 값과 구성의 후보를 text.mjs의 PLANS를 고치지 않고 미리 지어 본다. 이것도 dist/에는 지을 수 없다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,13 +38,13 @@ export function kitFiles(dir = KIT) {
 }
 
 /** 검색에 주는 상품 자료: 지금 실제로 살 수 있는 곳과 값만 적는다. */
-export function jsonLd({ UI, SALE, PLANS, channels, description }) {
+export function jsonLd({ UI, SALE, PLANS, kind, channels, description }) {
   const route = saleRoute(channels);
   const org = { '@id': 'https://synk.im/#org' };
   const offers = PLANS.map((p) => {
     const direct = route.first === 'direct' && p.productId;
-    if (!direct && !route.kmong) return null;
-    return { '@type': 'Offer', name: `${p.weeks}주`, price: String(p.price), priceCurrency: 'KRW', url: direct ? 'https://synk.im/ai/book/' : route.kmong, availability: `https://schema.org/${SALE.release === 'now' ? 'InStock' : 'PreOrder'}` };
+    if (!p.price || (!direct && !route.kmong)) return null;
+    return { '@type': 'Offer', ...(p.sku ? { sku: p.sku } : {}), name: kind !== 'year' ? `${p.weeks}주` : p.help ? UI.yearPlanHelp.replace('{회}', p.help) : UI.yearPlan, price: String(p.price), priceCurrency: 'KRW', url: direct ? 'https://synk.im/ai/book/' : route.kmong, availability: `https://schema.org/${SALE.release === 'now' ? 'InStock' : 'PreOrder'}` };
   }).filter(Boolean);
   const data = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'Organization', ...org, name: 'SYNK', url: 'https://synk.im/', logo: 'https://synk.im/assets/v13/img/synk-master-dark.svg' },
@@ -59,14 +60,16 @@ if (IS_MAIN) {
   const channelsPath = path.resolve(arg('--원장') || process.env.SYNK_CHANNELS_FILE || path.join(MANUAL, 'data', 'channels.json'));
   const OUT = path.join(path.resolve(arg('--나갈곳') || path.join(HERE, 'dist')), 'ai', 'book');
   const json = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-  const { wordsFor, yearWords, YEAR: YEAR0, UI, SALE: SALE0, PLANS: PLANS0, FAQ_DIRECT, TITLE, DESCRIPTION } = await import(pathToFileURL(path.join(KO, 'text.mjs')).href);
+  const { wordsFor, yearWords, YEAR: YEAR0, UI, SALE: SALE0, PLANS: PLANS0, plansFor, planKind, FAQ_DIRECT, TITLE, DESCRIPTION } = await import(pathToFileURL(path.join(KO, 'text.mjs')).href);
   const SALE = { ...SALE0, ...(arg('--출시') ? { release: arg('--출시') } : {}) };
   const pack = arg('--구성');
   if (pack && pack !== 'year') fail(`모르는 구성: ${pack} (year)`);
-  const YEAR = pack ? YEAR0 : null, PLANS = YEAR ? YEAR.plans : PLANS0;
+  const YEAR = pack ? YEAR0 : null, table = arg('--구성표');
   if (YEAR && path.resolve(OUT) === path.join(HERE, 'dist', 'ai', 'book')) fail('--구성 year는 유호님이 보시기 전의 시안이라 공개하는 dist/에 짓지 않아요. --나갈곳으로 다른 폴더를 적어 주세요');
-  let T;
-  try { T = YEAR ? yearWords(SALE.release) : wordsFor(SALE.release); } catch (e) { fail(e.message); }
+  if (table && path.resolve(OUT) === path.join(HERE, 'dist', 'ai', 'book')) fail('--구성표는 정해지기 전의 후보라 공개하는 dist/에 짓지 않아요. 정해졌으면 text.mjs의 PLANS를 고쳐 주세요');
+  let T, PLANS, kind;
+  try { PLANS = plansFor(pack, table ? json(path.resolve(table)) : PLANS0); kind = planKind(PLANS); T = (YEAR ? yearWords : wordsFor)(SALE.release, PLANS); } catch (e) { fail(e.message); }
+  if (!YEAR && PLANS.some((p) => !(p.price > 0))) fail('값이 비어 있는 구성이 있어요');
   const channels = json(channelsPath);
 
   /* 1. 바탕을 임시 폴더에 지어 그대로 쓸 것을 가져온다 */
@@ -80,7 +83,7 @@ if (IS_MAIN) {
 
   const put = (rel, data) => { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, data); };
   const peekData = json(path.join(KO, 'peek.json'));
-  if (YEAR && saleRoute(channels).first === 'direct') fail('1년 구성은 홈페이지 결제 상품이 아직 없어 크몽이 먼저일 때만 지어요');
+  if (kind === 'year' && saleRoute(channels).first === 'direct') fail('1년 구성은 홈페이지 결제 상품이 아직 없어 크몽이 먼저일 때만 지어요');
   const pics = [...(YEAR ? [YEAR.pic.wide, YEAR.pic.tall] : ['hero-wide.webp', 'hero-tall.webp']), 'synk-master-dark.svg', ...peekData.spreads.flat().map((p) => `pages/${p}.webp`), ...Object.values(peekData.pages).flatMap((p) => p.blocks.filter((b) => b.t === 'fig').map((b) => b.src))];
   for (const f of pics) put(f, fs.readFileSync(path.join(KO, f)));
   put('book-ko.mjs', fs.readFileSync(path.join(KO, 'book-ko.mjs')));
@@ -113,9 +116,9 @@ if (IS_MAIN) {
   const files = kitFiles();
   if (files.length !== 11) fail(`작업 폴더 파일이 ${files.length}개예요(11개여야 함)`);
   const html = renderPage({
-    T, UI, SALE, PLANS, FAQ_DIRECT, peekData, channels, asset, sheet,
+    T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, channels, asset, sheet,
     tocData: json(path.join(KO, 'toc.json')), notes: json(path.join(MANUAL, 'data', 'patchnotes.json')), kitFiles: files,
-    jsonld: jsonLd({ UI, SALE, PLANS, channels, description: YEAR ? T.meta_desc : DESCRIPTION }), title: TITLE, description: YEAR ? T.meta_desc : DESCRIPTION, YEAR,
+    jsonld: jsonLd({ UI, SALE, PLANS, kind, channels, description: YEAR ? T.meta_desc : DESCRIPTION }), title: TITLE, description: YEAR ? T.meta_desc : DESCRIPTION, YEAR,
   });
   put('index.html', html);
 
@@ -131,7 +134,7 @@ if (IS_MAIN) {
   }
 
   /* 5. 스스로 검사 */
-  if (/undefined|\[object Object\]|NaN/.test(html.replace(/<script[\s\S]*?<\/script>/g, ''))) fail('화면에 빈 값이 글자로 남았어요');
+  if (/undefined|\[object Object\]|NaN|\{(최저|차액|합계|주값)\}/.test(html.replace(/<script[\s\S]*?<\/script>/g, ''))) fail('화면에 빈 값이 글자로 남았어요');
   for (const m of html.matchAll(/(?:href|src|srcset)="(?!https?:|mailto:|#|\/)([^"?#]+)[^"]*"/g)) if (!m[1].endsWith('/') && !fs.existsSync(path.join(OUT, m[1]))) fail(`없는 파일을 불러요: ${m[1]}`);
   for (const m of html.matchAll(/(?:href="#|aria-controls="|aria-labelledby=")([\w-]+)"/g)) if (!html.includes(`id="${m[1]}"`)) fail(`없는 자리를 가리켜요: #${m[1]}`);
   if (Object.keys(peekData.pages).some((p) => p >= 80)) fail('부록 쪽은 미리보기에 실을 수 없어요(독자 코드가 있음)');

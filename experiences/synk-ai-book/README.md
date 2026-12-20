@@ -25,7 +25,7 @@ node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`)과 요금제, `page.mjs`는 짜임, `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
+| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`)과 구성과 값(`PLANS`, 여기 한 곳만 고치면 쪽 전체의 값이 바뀝니다), `page.mjs`는 짜임, `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
 | `src/index.html` | 바탕과 영어, 몽골어 쪽의 틀. 글자는 `{{COPY.…}}` · `{{UI.…}}` 자리만 두고 빌드가 문구 파일로 채웁니다. |
 | `src/copy.mjs` · `copy_en.mjs` · `copy_mn.mjs` | `COPY` = 네온 확정 문구표 그대로(한 글자도 바꾸지 않음, `app.test.js`가 문구표와 1:1로 견줌). `UI` = 문구표에 없는 보조 문구(오류 안내, 단추 이름, 차례, 책 정보). |
 | `src/book.mjs` | 결제 논리. 위쪽은 DOM 없는 순수 함수(시험이 node에서 바로 부름), 맨 아래 `boot()`만 브라우저에서 돕니다. 세 언어가 같이 씁니다. |

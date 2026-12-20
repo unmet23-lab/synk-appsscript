@@ -37,6 +37,7 @@ node --test experiences/synk-ai-book/ko.test.js            # 원장과 출시 �
 | --- | --- |
 | 출시 시기 | `experiences/synk-ai-book/src/ko/text.mjs`의 `SALE.release`. 지금 값은 `'2027-02'`(2027년 2월 정식 출시 전 사전예약)이고 `'now'`가 판매 중이다. 첫 화면 안내, 「결제하면 무엇을 언제 받나요」의 굵은 답, 값 아래 안내 한 줄, 검색 자료가 함께 바뀐다. 나머지 글은 두 상태가 같다. 사전예약 글은 `book-ko-words.json`의 `feb` 묶음이다. 유호님이 12-19에 「아직 . 다 되고나서 다시 확이냏보자」라고 하셔서 지금 값을 그대로 둔다. |
 | 먼저 사는 곳 | `experiences/synk-ai-manual/src/data/channels.json`의 `direct-ko` 상태. `approved`가 되면 홈페이지 결제가 첫 단추가 되고, 아니면 승인된 크몽이 첫 단추다. 52주 구성은 홈페이지 상품이 없어 늘 크몽으로 간다. |
+| 값과 구성 | `experiences/synk-ai-book/src/ko/text.mjs`의 `PLANS`. 첫 화면 단추, 아래 띠, 값 칸, 검색 자료가 이 표 하나를 따라간다. 글이 준비된 꼴과 후보를 미리 보는 법은 [시안 문서](매주_새글_1년_시안.md#값과-구성이-정해지면)에 있다. |
 | 판매 문구 | `experiences/synk-ai-book/src/ko/book-ko-words.json`(카본이 쓴 글) |
 | 주간 글 | 웹북의 `patchnotes.json`을 빌드할 때 그대로 가져온다. 지금 맨 앞 글은 12월 14일 주 |
 
