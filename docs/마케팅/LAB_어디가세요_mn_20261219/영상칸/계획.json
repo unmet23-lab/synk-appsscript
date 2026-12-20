@@ -7,8 +7,12 @@
       "읽기": "о-ди ка-сэ-ё?",
       "뜻": "Сайн уу? (ойр зуурын мэнд)",
       "초": 3.5,
-      "칸": ["s7"],
-      "음성": ["s7"]
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "s7"
+      ]
     }
   ],
   "s1": {
@@ -17,8 +21,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s1",
-    "key": "waves warmly toward Mongle and Yuzu in the sunny alley"
+    "start": "s1n",
+    "key": "lemon-yellow Yuzu on the left give one eager polite little nod toward her"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -26,8 +30,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s2",
-    "key": "stays seated completely flat and firmly planted on the stone pavement"
+    "start": "s2c",
+    "key": "stretching a little taller as if giving a very serious answer"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -35,8 +39,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s3",
-    "key": "tilts forward holding open its pink notebook and street map eagerly"
+    "start": "s3n",
+    "key": "leans its big round knit head forward eagerly and holds the open street map"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -62,8 +66,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s6",
-    "key": "squashing slightly downward and stretching softly upward in place with rosy cheeks"
+    "start": "s6n",
+    "key": "Yuzu tilts its big round knit head warmly holding the closed pink felt notebook"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -80,8 +84,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s8",
-    "key": "salutes briskly while holding out its folded map as its glowing blue eyes flash"
+    "start": "s8n",
+    "key": "lifts the folded paper map a little as it puffs up its padded chest"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -89,7 +93,7 @@
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "s9",
-    "key": "rests firmly flat on the alley stones without lifting off the ground, wobbling briskly"
+    "start": "s9n",
+    "key": "settles flat on the alley stones and stays there, wobbling briskly side to side"
   }
 }

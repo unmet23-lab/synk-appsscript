@@ -7,8 +7,12 @@
       "읽기": "от-то-ке о-щёс-со-ё?",
       "뜻": "Ямар хэргээр ирсэн бэ?",
       "초": 3.5,
-      "칸": ["s7"],
-      "음성": ["s7"]
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "s7"
+      ]
     }
   ],
   "s1": {
@@ -17,8 +21,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s1",
-    "key": "smiles warmly and gestures welcomingly inside the sunny hair salon"
+    "start": "s1n",
+    "key": "Yuzu's single green leaf wobbling softly on top, both staying on the wooden floor"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -35,8 +39,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s3",
-    "key": "holds up the open pastel-green felt pocket map eagerly"
+    "start": "s3m",
+    "key": "wiggle the open pastel-green felt map low in front of its body"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -62,8 +66,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s6",
-    "key": "hops happily off the wooden floor with rosy felt cheeks"
+    "start": "s6n",
+    "key": "stretches up tall and squashes down twice with elastic bouncy joy in place"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -80,8 +84,8 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s8",
-    "key": "salutes briskly in the salon doorway as its glowing ice-blue eyes flash"
+    "start": "s8n",
+    "key": "puffs up its padded chest and blinks its two square-pixel eyes twice"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -89,7 +93,7 @@
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "s9",
-    "key": "squashing and stretching vertically in comic exasperation beside saluting Bito"
+    "start": "s9n",
+    "key": "sky-blue padded astronaut Bito on the left keeps saluting rigidly and proudly"
   }
 }
