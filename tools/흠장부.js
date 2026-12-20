@@ -266,11 +266,11 @@ function 편읽기(dir, 기준, 자료) {
   };
 }
 
-function 모으기(root, 기준, { 부터 = '' } = {}) {
+function 모으기(root, 기준, { 부터 = '', preScanned = null } = {}) {
   const out = [];
-  const native = bridge.marketingScan({ root, mode: 'defect-ledger' });
-  for (const row of native?.folders || 편폴더들(root)) {
-    const p = native ? 편읽기(path.join(root, row.rel), 기준, row) : 편읽기(row, 기준);
+  const rows = Array.isArray(preScanned) ? preScanned : bridge.marketingScan({ root, mode: 'defect-ledger' })?.folders;
+  for (const row of rows ?? 편폴더들(root)) {
+    const p = rows ? 편읽기(path.join(root, row.rel), 기준, row) : 편읽기(row, 기준);
     if (!p) continue;
     if (부터 && p.마지막 < 부터) continue;
     out.push(p);

@@ -459,6 +459,61 @@ const 시험Git환경 = (() => {
 const 파일쓰기 = (파일, 글) => { fs.mkdirSync(path.dirname(파일), { recursive: true }); fs.writeFileSync(파일, 글); };
 const 시각맞추기 = (파일, iso) => { const t = new Date(iso); fs.utimesSync(파일, t, t); };
 
+test('재기는 공용 마케팅을 한 번 읽고 네이티브를 끈 경우와 같은 전체 결과를 낸다', async t => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'health-marketing-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const 공용 = path.join(tmp, 'common');
+  const root = path.join(공용, 'docs', '마케팅');
+  const rel = 'synkbrief_sample_20261129';
+  const 게시 = path.join(root, rel, '게시');
+  const prep = { 브랜드: 'synkbrief' };
+  const result = { 판: [{ 주소: 'https://instagram.com/p/example', 계정: 'sb-ig' }] };
+  const final = { 시각: '2026-11-29T01:00:00Z', 결과: '통과' };
+  const firstLine = '# 관문 못 넘음 (재미)';
+  파일쓰기(path.join(root, rel, '기획.md'), firstLine);
+  파일쓰기(path.join(root, rel, '컷표.json'), '[]');
+  파일쓰기(path.join(게시, '준비.json'), JSON.stringify(prep));
+  파일쓰기(path.join(게시, '게시결과.json'), JSON.stringify(result));
+  파일쓰기(path.join(게시, '최종확인_이력.jsonl'), JSON.stringify(final));
+  파일쓰기(path.join(root, 'sns-계정.json'), JSON.stringify({ accounts: { 'sb-ig': { dailyLine: 'synkbrief' } } }));
+  파일쓰기(path.join(공용, 'docs', '_ops', '게시성과.jsonl'), JSON.stringify({
+    kind: '판정', post: 'instagram:example', platform: 'instagram', point: '72h',
+    publishedAt: '2026-11-29T02:00:00Z', multiple: { value: 4 },
+  }));
+  const 재기 = () => 시스템건강.재기({ 저장소: path.join(tmp, 'repo'), 공용, 운영: tmp, 보관함: tmp,
+    기준날: '2026-12-01', 윈도예약조회: () => null });
+  const 원본 = bridge.marketingScan;
+  const scan = t.mock.method(bridge, 'marketingScan', opts =>
+    원본({ ...opts, env: { SYNK_CORTEX_NATIVE: 'off' } }));
+  const 기준 = 재기();
+  assert.equal(기준.완성도.길.컷표영상.편수, 1);
+  assert.equal(기준.속도.관문대조.못넘음3배이상, 1);
+  assert.deepEqual(scan.mock.calls.map(c => c.arguments[0].mode), ['both', 'defect-ledger', 'post-perf-index']);
+  const 비교 = (t, 스캔) => {
+    scan.mock.resetCalls();
+    scan.mock.mockImplementation(스캔);
+    const read = t.mock.method(fs, 'readFileSync');
+    const 실제 = 재기();
+    assert.deepEqual(scan.mock.calls.map(c => c.arguments[0]), [{ root, mode: 'both' }]);
+    assert.ok(!read.mock.calls.some(c => String(c.arguments[0]).startsWith(게시 + path.sep)));
+    assert.deepEqual(실제, 기준);
+    assert.equal(JSON.stringify(실제), JSON.stringify(기준));
+  };
+  await t.test('미리 읽은 두 목록을 그대로 쓴다', t => {
+    비교(t, () => ({
+      schemaVersion: 1, mode: 'both', root,
+      postPerfFolders: [{ rel, prep, result, hasPlan: true, firstLine, urls: [[result.판[0].주소, 2]] }],
+      defectLedgerFolders: [{ rel, prep, finals: [final], single: null, checks: null, legacy: {},
+        blind: null, alternate: null, hasCuts: true }],
+    }));
+  });
+  await t.test('Rust marketing-scan 실제 바이너리로 한 번만 잰다', t => {
+    const pin = testPin(tmp);
+    비교(t, opts => 원본({ ...opts, ...pin, env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' } }));
+    assert.equal(scan.mock.calls[0].result?.engine, 'rust');
+  });
+});
+
 test('blob해시일괄 — git 저장소에서는 --stdin-paths를 정확히 한 번 불러 단건 git hash-object와 같은 해시를 내고, 줄바꿈 경로는 단건(--path --stdin) · 비-git 저장소는 LF 해시로 돌아간다(rsi-opt GA5)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-blob-'));
   try {

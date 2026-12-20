@@ -356,12 +356,12 @@ function 지침측정(저장소, 기준날) {
   };
 }
 
-function 흠측정(공용, 최근) {
+function 흠측정(공용, 최근, { preScanned = null } = {}) {
   const 마케팅방 = path.join(공용, 'docs', '마케팅');
   if (!fs.existsSync(마케팅방)) return { 상태: '확인불가', 이유: 'docs/마케팅 없음', 길: {} };
   try {
     const 기준 = 흠장부.기준읽기(공용);
-    const 편들 = 흠장부.모으기(마케팅방, 기준);
+    const 편들 = 흠장부.모으기(마케팅방, 기준, { preScanned });
     const 길결과 = {};
     let 통과율합 = 0, 통과길수 = 0, 넘김합 = 0, 막기뒤합 = 0, 넘김측정길 = 0;
     const 반복차례 = [];
@@ -655,12 +655,12 @@ function 최근검수묶음(검수방, 컷) {
   return 이름들.sort();
 }
 
-function 속도측정(공용, 운영, 일수, 기준ms) {
+function 속도측정(공용, 운영, 일수, 기준ms, { preScanned = null } = {}) {
   let 관문결과 = { 상태: '확인불가', 못넘음3배이상: 0, 자리상위: [] };
   const 성과파일 = path.join(공용, 'docs', '_ops', '게시성과.jsonl');
   if (fs.existsSync(성과파일)) {
     try {
-      const { judgments, index } = 관문cli.판정목록(공용);
+      const { judgments, index } = 관문cli.판정목록(공용, { preScanned });
       // GC27: --기준날로 지난 날을 잴 때 그 뒤에 나간 게시물이 섞이지 않게 기준 시각까지의 판정만, 기준 시각으로 자른다
       const 기준전판정 = (Array.isArray(judgments) ? judgments : []).filter((j) => Date.parse(j?.publishedAt) <= 기준ms);
       const rows = 관문계산.표({ judgments: 기준전판정, index, 날: 일수, now: 기준ms });
@@ -781,13 +781,15 @@ function 재기(옵션 = {}) {
   const 기준ms = 기준시각.getTime();
 
   const 지침 = 지침측정(저장소, 기준날);
-  const 완성도 = 흠측정(공용, 최근);
+  const 마케팅방 = path.join(공용, 'docs', '마케팅');
+  const 스캔 = fs.existsSync(마케팅방) ? bridge.marketingScan({ root: 마케팅방, mode: 'both' }) : null;
+  const 완성도 = 흠측정(공용, 최근, { preScanned: 스캔?.defectLedgerFolders });
   const 고르심결과 = 고르심측정(공용);
   const 수집 = 수집측정(저장소, 공용, 보관함, 기준ms, {
     운영,
     윈도예약조회: typeof 옵션.윈도예약조회 === 'function' ? 옵션.윈도예약조회 : null,
   });
-  const 속도 = 속도측정(공용, 운영, 일수, 기준ms);
+  const 속도 = 속도측정(공용, 운영, 일수, 기준ms, { preScanned: 스캔?.postPerfFolders });
   const 후보 = 후보만들기(지침, 완성도, 수집, 속도);
 
   return {

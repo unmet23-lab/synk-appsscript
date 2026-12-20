@@ -290,6 +290,13 @@ function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000, platform = proc
   const 띄운때 = new Map(), 잰 = new Map();
   let 다음 = 0, 끊김 = false, 마침 = false, 한도시계 = null, 끝시계 = null;
   적기({ 몰이판: 1, 수 });
+  // 서버 등에서 몰이만 직접 부른 경우에도 같은 격리를 적용한다. 부모가 준 경로는 정리하지 않는다.
+  const env = { ...process.env };
+  const 임시통계 = !env.SYNK_CORTEX_TELEMETRY_DIR && path.resolve(일.폴더, 'wal-telemetry');
+  if (임시통계) {
+    fs.mkdirSync(임시통계, { recursive: true, mode: 0o700 });
+    env.SYNK_CORTEX_TELEMETRY_DIR = 임시통계;
+  }
   return new Promise((풀기) => {
     const 마치기 = () => {
       if (마침) return;
@@ -307,12 +314,12 @@ function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000, platform = proc
       const 좁힘 = Boolean(무늬 || 빼고), 볼이름 = 빼고 ? 빼고.볼 || [] : [];
       let 자식;
       try {
-        const 인자 = 자식명령(일, 번호, 무늬, 빼고 ? [빼고.뺄, ...볼이름] : []), 띄울것 = { stdio: 'ignore', windowsHide: true };
+        const 인자 = 자식명령(일, 번호, 무늬, 빼고 ? [빼고.뺄, ...볼이름] : []), 띄울것 = { stdio: 'ignore', windowsHide: true, env };
         if (빼고) {
           // 찾는 판은 훅 지켜봄을 싣는다. 앞 기록을 먼저 지우고, 그 파일을 도는 자식만 적게 파일 자리를 함께 준다
           fs.rmSync(훅자리(일, 번호), { force: true });
           자식 = 띄우기(process.execPath, [`--require=${훅지켜봄}`, ...인자],
-            { ...띄울것, env: { ...process.env, SYNK_HOOK_WATCH: 훅자리(일, 번호), SYNK_HOOK_WATCH_FILE: path.resolve(일.시험[번호]) } });
+            { ...띄울것, env: { ...env, SYNK_HOOK_WATCH: 훅자리(일, 번호), SYNK_HOOK_WATCH_FILE: path.resolve(일.시험[번호]) } });
         } else 자식 = 띄우기(process.execPath, 인자, 띄울것);
       } catch (e) {
         if (좁힘) 돌기(번호); // 무늬가 든 명령줄을 띄우지 못하면(ENAMETOOLONG 따위) 파일 전체를 돈다(GPT GA4)
@@ -370,6 +377,11 @@ function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000, platform = proc
     }, 일.한도ms);
     채우기();
     끝보기();
+  }).finally(() => {
+    if (임시통계) {
+      try { fs.rmSync(임시통계, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+      catch { /* 임시 폴더 정리 실패가 몰기 완료 결과를 덮어쓰지 않는다 */ }
+    }
   });
 }
 

@@ -564,31 +564,51 @@ function reviewBundles({ root, cutoffMs, env, timeoutMs = 60_000, pinsPath, binD
 
 function marketingScan({ root, mode, env, timeoutMs = 120_000, pinsPath, binDir }) {
   const posts = mode === 'post-perf-index';
-  if (!posts && mode !== 'defect-ledger') {
+  if (!posts && mode !== 'defect-ledger' && mode !== 'both') {
     const code = 'CORTEX_NATIVE_REQUEST_INVALID';
     throw Object.assign(new Error(code), { code });
   }
   const workspaceRoot = path.resolve(root);
-  const frame = runNativeCommandSync({
+  const run = () => runNativeCommandSync({
     cmd: 'marketing-scan', checkCommand: true, workspaceRoot, payload: { root: workspaceRoot, mode },
     env, timeoutMs, pinsPath, binDir, jsFallback: () => null,
   });
+  // Older binaries advertise marketing-scan but reject "both". Never hand
+  // back a partial pair. The individual calls enforce their own error rules.
+  if (mode === 'both') {
+    try {
+      const frame = run();
+      const raw = frame.result;
+      if (!frame.ok || raw?.schemaVersion !== 1 || raw.mode !== mode || raw.root !== workspaceRoot ||
+          !Array.isArray(raw.postPerfFolders) || !Array.isArray(raw.defectLedgerFolders)) return null;
+      frame.result = {
+        schemaVersion: raw.schemaVersion, mode, root: raw.root,
+        postPerfFolders: decodeMarketingRows(raw.postPerfFolders, true),
+        defectLedgerFolders: decodeMarketingRows(raw.defectLedgerFolders, false),
+      };
+      return nativeResult(frame);
+    } catch {
+      return null;
+    }
+  }
+  const frame = run();
   if (frame.meta.engine === 'js') return null;
   const result = nativeResult(frame);
   try {
-    return decodeMarketingRows(frame.ok ? result : null, posts);
+    decodeMarketingRows(frame.ok ? result?.folders : null, posts);
+    return result;
   } catch (error) {
     if (parseNativeMode(env) === 'require') throw error;
     return null;
   }
 }
 
-function decodeMarketingRows(result, posts) {
+function decodeMarketingRows(folders, posts) {
   const invalid = () => { throw Error('INVALID_SCAN_RESULT'); };
-  if (!Array.isArray(result?.folders)) invalid();
+  if (!Array.isArray(folders)) invalid();
   const fields = posts ? ['prep', 'result'] : ['prep', 'finals', 'single', 'checks', 'legacy', 'blind', 'alternate'];
   const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
-  for (const row of result.folders) {
+  for (const row of folders) {
     if (typeof row?.rel !== 'string' || path.isAbsolute(row.rel) || path.normalize(row.rel) !== row.rel ||
         (process.platform === 'win32' && row.rel.includes(':')) ||
         row.rel.split(path.sep).some((p) => !p || p === '.' || p === '..') ||
@@ -630,7 +650,7 @@ function decodeMarketingRows(result, posts) {
     }
     delete row.retry;
   }
-  return result;
+  return folders;
 }
 
 function staleScan(payload, opts = {}) {

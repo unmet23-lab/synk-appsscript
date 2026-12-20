@@ -123,15 +123,19 @@ pub fn replace_backup(copy: &Path, original: &Path) -> io::Result<()> {
 #[cfg(target_os = "linux")]
 pub fn move_new(src: &Path, dest: &Path) -> io::Result<()> {
     use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    // Use the Linux ABI from <linux/fs.h> without requiring a libc renameat2 wrapper.
+    const RENAME_NOREPLACE: libc::c_uint = 1;
+
     let from = CString::new(src.as_os_str().as_bytes())?;
     let to = CString::new(dest.as_os_str().as_bytes())?;
     let rc = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD as libc::c_long,
             from.as_ptr(),
-            libc::AT_FDCWD,
+            libc::AT_FDCWD as libc::c_long,
             to.as_ptr(),
-            libc::RENAME_NOREPLACE,
+            RENAME_NOREPLACE as libc::c_long,
         )
     };
     if rc != 0 {

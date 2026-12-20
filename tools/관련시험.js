@@ -1519,6 +1519,8 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 새파일 = [], �
   let 폴더 = null, 판정, 차례 = null, 함께 = false;
   try {
     폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-'));
+    // 시험이 NODE_TEST_CONTEXT를 지워도 WAL 사용량은 이 실행의 임시 폴더에만 남긴다.
+    env.SYNK_CORTEX_TELEMETRY_DIR ||= path.join(폴더, 'wal-telemetry');
     if (설정 && process.platform === 'win32' && 설정.기다림ms === undefined && !require('./lib/ego차례.js').가드꺼짐(env)) {
       const 공유 = 동시 === 4 && !자리?.수 && !env.SYNK_관련시험_자리;
       설정.기다림ms = 줄한도ms;

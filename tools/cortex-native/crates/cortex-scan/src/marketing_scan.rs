@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::OsStr,
     fs::{self, File, Metadata},
     io::{ErrorKind, Read},
@@ -23,6 +23,7 @@ const UNSAFE: &str = "CORTEX_MARKETING_UNSAFE_PATH";
 enum Mode {
     PostPerfIndex,
     DefectLedger,
+    Both,
 }
 
 #[derive(Deserialize)]
@@ -42,39 +43,82 @@ pub(super) fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Valu
     }
     check_chain(root.ancestors().last().ok_or(UNSAFE)?, root).map_err(|_| UNSAFE)?;
     let folders = match input.mode {
-        Mode::PostPerfIndex => {
-            let mut dirs = directories(root, deadline)?;
-            // libuv scandir uses byte order on Unix and directory order on Windows.
-            if cfg!(unix) {
-                dirs.sort_unstable();
-            }
-            dirs.into_par_iter()
-                .map(|name| post(root, name, deadline))
-                .collect::<Result<Vec<_>, _>>()?
-                .into_iter()
-                .flatten()
-                .collect()
-        }
+        Mode::Both => return both(root, deadline),
+        Mode::PostPerfIndex => post_dirs(root, deadline)?
+            .into_par_iter()
+            .map(|name| post(root, name, deadline, None))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
+            .collect(),
         Mode::DefectLedger => {
             let groups = directories(root, deadline)?
                 .into_par_iter()
-                .filter(|name| !skip(name))
-                .map(|name| {
-                    let mut group = Vec::new();
-                    episodes(root, &root.join(name), 1, &mut group, deadline)?;
-                    Ok(group)
-                })
+                .map(|name| episode_group(root, &name, deadline))
                 .collect::<Result<Vec<_>, String>>()?;
             let mut dirs: Vec<_> = groups.into_iter().flatten().collect();
             dirs.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
             dirs.into_par_iter()
-                .map(|rel| ledger(root, rel, deadline))
+                .map(|rel| ledger(root, rel, deadline, None))
                 .collect::<Result<Vec<_>, _>>()?
         }
     };
     deadline.check()?;
     let mut result = Map::new();
     result.insert("folders".into(), Value::Array(folders));
+    Ok(Value::Object(result))
+}
+
+fn post_dirs(root: &Path, deadline: Deadline) -> Result<Vec<String>, String> {
+    let mut dirs = directories(root, deadline)?;
+    // libuv scandir uses byte order on Unix and directory order on Windows.
+    if cfg!(unix) {
+        dirs.sort_unstable();
+    }
+    Ok(dirs)
+}
+
+fn episode_group(root: &Path, name: &str, deadline: Deadline) -> Result<Vec<String>, String> {
+    let mut group = Vec::new();
+    if !skip(name) {
+        episodes(root, &root.join(name), 1, &mut group, deadline)?;
+    }
+    Ok(group)
+}
+
+// Only a top-level episode can belong to both lists. Keep the overlapping
+// URL sources for that episode only, including failed reads (None).
+type SharedJson = HashMap<&'static str, Option<String>>;
+
+fn both(root: &Path, deadline: Deadline) -> Result<Value, String> {
+    let groups = post_dirs(root, deadline)?
+        .into_par_iter()
+        .map(|name| {
+            let rels = episode_group(root, &name, deadline)?;
+            let mut shared = (rels.first() == Some(&name)).then(SharedJson::new);
+            let post = post(root, name, deadline, shared.as_mut())?;
+            let rows = rels.into_iter()
+                .map(|rel| ledger(root, rel, deadline, shared.take()))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok((post, rows))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let mut posts = Vec::new();
+    let mut ledgers = Vec::new();
+    for (post, rows) in groups {
+        posts.extend(post);
+        ledgers.extend(rows);
+    }
+    ledgers.sort_unstable_by(|a, b| {
+        a["rel"].as_str().unwrap().encode_utf16().cmp(b["rel"].as_str().unwrap().encode_utf16())
+    });
+    deadline.check()?;
+    let mut result = Map::new();
+    result.insert("schemaVersion".into(), Value::from(1));
+    result.insert("mode".into(), Value::from("both"));
+    result.insert("root".into(), Value::from(root.to_str().ok_or(UNSAFE)?));
+    result.insert("postPerfFolders".into(), Value::Array(posts));
+    result.insert("defectLedgerFolders".into(), Value::Array(ledgers));
     Ok(Value::Object(result))
 }
 
@@ -86,6 +130,8 @@ fn metadata(path: &Path) -> Option<Metadata> {
 
 fn directories(dir: &Path, deadline: Deadline) -> Result<Vec<String>, String> {
     let mut names = Vec::new();
+    #[cfg(test)]
+    tests::record_read(dir);
     let Ok(entries) = fs::read_dir(dir) else {
         return Ok(names);
     };
@@ -134,6 +180,8 @@ fn text(dir: &Path, name: &str, deadline: Deadline) -> Result<Option<String>, St
     if meta.len() > LIMIT {
         return Err("CORTEX_MARKETING_FILE_TOO_LARGE".into());
     }
+    #[cfg(test)]
+    tests::record_read(&path);
     let mut bytes = Vec::with_capacity(meta.len() as usize);
     if File::open(path).and_then(|f| f.take(LIMIT + 1).read_to_end(&mut bytes)).is_err() {
         return Ok(None);
@@ -226,7 +274,9 @@ fn post_file(name: &OsStr) -> bool {
     })
 }
 
-fn post(root: &Path, name: String, deadline: Deadline) -> Result<Option<Value>, String> {
+fn post(
+    root: &Path, name: String, deadline: Deadline, mut shared: Option<&mut SharedJson>,
+) -> Result<Option<Value>, String> {
     deadline.check()?;
     let dir = root.join(&name);
     check_chain(root, &dir).map_err(|_| UNSAFE)?;
@@ -247,6 +297,8 @@ fn post(root: &Path, name: String, deadline: Deadline) -> Result<Option<Value>, 
     row.insert("result".into(), Value::Null);
     if has_pub {
         check_chain(&dir, &publish).map_err(|_| UNSAFE)?;
+        #[cfg(test)]
+        tests::record_read(&publish);
         let entries = fs::read_dir(&publish).map_err(|e| match e.kind() {
             ErrorKind::PermissionDenied => "EACCES",
             _ => "CORTEX_MARKETING_READ",
@@ -265,14 +317,23 @@ fn post(root: &Path, name: String, deadline: Deadline) -> Result<Option<Value>, 
         }
         // Read the two JSON files only once, also using their source for URL matches.
         for file in files {
-            let Some(body) = text(&publish, &file, deadline)? else { continue };
-            for (filename, field) in [("준비.json", "prep"), ("게시결과.json", "result")] {
-                if file == filename || (cfg!(windows) && file.eq_ignore_ascii_case(filename)) {
-                    row.insert(field.into(), inputs.one(field, Some(&body)));
+            let body = text(&publish, &file, deadline)?;
+            let matches = |name: &str| file == name || (cfg!(windows) && file.eq_ignore_ascii_case(name));
+            if let Some(source) = body.as_deref() {
+                for (filename, field) in [("준비.json", "prep"), ("게시결과.json", "result")] {
+                    if matches(filename) {
+                        row.insert(field.into(), inputs.one(field, Some(source)));
+                    }
+                }
+                let strong = file.starts_with("게시결과") || file.starts_with("게시글");
+                urls(&mut hits, source, if strong { 2.0 } else { 1.5 }, deadline)?;
+            }
+            if let Some(cache) = shared.as_deref_mut() {
+                let names = ["준비.json", "미학맹검.json", "미학맹검_대체.json", "최종확인.json", "최종본검사.json"];
+                if let Some(name) = names.into_iter().find(|name| matches(name)) {
+                    cache.insert(name, body);
                 }
             }
-            let strong = file.starts_with("게시결과") || file.starts_with("게시글");
-            urls(&mut hits, &body, if strong { 2.0 } else { 1.5 }, deadline)?;
         }
     }
     let plan = text(&dir, "기획.md", deadline)?;
@@ -383,12 +444,17 @@ fn sanitize_lone_surrogates_in_json(s: &str) -> String {
     clean
 }
 
-fn ledger(root: &Path, rel: String, deadline: Deadline) -> Result<Value, String> {
+fn ledger(
+    root: &Path, rel: String, deadline: Deadline, mut shared: Option<SharedJson>,
+) -> Result<Value, String> {
     deadline.check()?;
     let dir = root.join(&rel);
     let publish = dir.join("게시");
     check_chain(root, &publish).map_err(|_| UNSAFE)?;
-    let read = |file| text(&publish, file, deadline);
+    let mut read = |file: &str| match shared.as_mut().and_then(|cache| cache.remove(file)) {
+        Some(body) => Ok(body),
+        None => text(&publish, file, deadline),
+    };
     let mut inputs = JsonInputs::default();
     let mut row = Map::new();
     row.insert("rel".into(), Value::String(rel));
@@ -439,7 +505,113 @@ fn ledger(root: &Path, rel: String, deadline: Deadline) -> Result<Value, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
     use std::time::{Duration, Instant, UNIX_EPOCH};
+
+    // Rayon workers share the trace only during the combined scan.
+    static READS: Mutex<Option<Vec<PathBuf>>> = Mutex::new(None);
+
+    pub(super) fn record_read(path: &Path) {
+        if let Some(reads) = READS.lock().unwrap().as_mut() {
+            reads.push(path.to_owned());
+        }
+    }
+
+    #[test]
+    fn both_matches_each_serialized_folder_list() {
+        let root = std::env::temp_dir().canonicalize().unwrap()
+            .join(format!("marketing-both-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let write = |rel: &str, body: &str| {
+            let file = root.join(rel);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, body).unwrap();
+        };
+        write("계획/기획.md", "<!-- comment -->\n첫 줄 https://youtu.be/ABCDEFGHIJK");
+        write("😀/컷표.json", "[]");
+        write("😀/게시/준비.json", r#"{"memo":"\ud800","url":"https://instagram.com/p/prep"}"#);
+        write("😀/게시/게시결과.json", r#"{"url":"https://youtu.be/ABCDEFGHIJK"}"#);
+        write("😀/게시/게시글.TXT", "https://instagram.com/p/post");
+        write("😀/게시/참고.md", "https://instagram.com/p/ref");
+        write("😀/게시/최종확인_이력.jsonl", "{\"결과\":\"통과\"}\ninvalid\n");
+        write("😀/게시/최종확인.json", r#"{"결과":"old"}"#);
+        write("😀/게시/검사이력.jsonl", r#"{"메모":"끝\ud83d"}"#);
+        write("😀/게시/미학맹검.json", r#"{"url":"https://instagram.com/p/blind"}"#);
+        write("😀/게시/미학맹검_대체.json", r#"{"value":0.10000000000000005}"#);
+        write("😀/하위/게시/준비.json", "{}");
+        write("ｱ/게시/최종확인.json", r#"{"결과":"통과"}"#);
+        write("받음/게시/준비.json", "{}");
+        write("묶음/A/B/C/게시/준비.json", r#"{"nested":true}"#);
+        write("묶음/A/B/D/E/게시/준비.json", "{}");
+        write("outside.mp4", "out");
+        let mtime = fs::metadata(root.join("outside.mp4")).unwrap().modified().unwrap();
+        write("😀/게시/최종본검사.json", &json!({
+            "../outside.mp4": {"수정": modified_iso(mtime), "바이트": 3, "결과": true}
+        }).to_string());
+
+        let target = root.join("😀");
+        let link = root.join("묶음/link");
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            fs::write(target.join("게시").join(OsStr::from_bytes(b"\xff.png")), "").unwrap();
+        }
+        #[cfg(windows)]
+        assert!(std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "mklink", "/J"]).arg(&link).arg(&target)
+            .output().unwrap().status.success());
+
+        let run = |mode: &str| {
+            let request = RequestFrame {
+                request_id: "both".into(),
+                workspace_root: root.to_str().unwrap().into(),
+                cmd: "marketing-scan".into(),
+                timeout_ms: 5000,
+                payload: json!({"root": root, "mode": mode}),
+            };
+            execute(&request, Deadline::new(Instant::now(), request.timeout_ms))
+        };
+        *READS.lock().unwrap() = Some(Vec::new());
+        let pair = run("both").unwrap();
+        let reads = READS.lock().unwrap().take().unwrap();
+        let mut seen = HashSet::new();
+        for path in reads.iter().filter(|p| p.starts_with(&root)) {
+            assert!(seen.insert(path), "duplicate read: {path:?}");
+        }
+        for path in [root.clone(), target.join("게시"), target.join("게시/준비.json")] {
+            assert!(seen.contains(&path), "missing read: {path:?}");
+        }
+        assert_eq!(pair["schemaVersion"], 1);
+        assert_eq!(pair["mode"], "both");
+        assert_eq!(pair["root"], json!(root));
+        for (field, mode) in [
+            ("postPerfFolders", "post-perf-index"),
+            ("defectLedgerFolders", "defect-ledger"),
+        ] {
+            let single = run(mode).unwrap();
+            assert_eq!(serde_json::to_vec(&pair[field]).unwrap(),
+                serde_json::to_vec(&single["folders"]).unwrap());
+        }
+        assert_eq!(pair["postPerfFolders"].as_array().unwrap().len(), 4);
+        let rows = pair["defectLedgerFolders"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0]["rel"], json!(Path::new("묶음").join("A").join("B").join("C")));
+        assert_eq!(rows[1]["rel"], "😀");
+        assert_eq!(rows[1]["hasCuts"], true);
+        assert_eq!(rows[1]["legacy"], json!({}));
+        assert_eq!(rows[1]["single"], Value::Null);
+        assert_eq!(rows[2]["rel"], "ｱ");
+        assert_eq!(rows[2]["single"]["결과"], "통과");
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            fs::write(target.join("게시").join(OsStr::from_bytes(b"\xff.JsOn")), "").unwrap();
+            assert_eq!(run("both").unwrap_err(), format!("{UNSAFE}:NON_UTF8_FILENAME"));
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn only_unpaired_surrogates_in_json_strings_are_replaced() {

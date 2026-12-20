@@ -132,10 +132,69 @@ function linkDirectory(target, link) {
   fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
 }
 
+test('both는 네이티브를 끄거나 설치하지 않은 경우 CJS와 ESM에서 null을 돌려준다', async () => {
+  const esm = await import('../tools/lib/cortex-native-bridge.mjs');
+  assert.equal(esm.marketingScan, bridge.marketingScan);
+  for (const api of [bridge, esm]) {
+    for (const mode of ['off', 'auto', 'require']) {
+      assert.equal(api.marketingScan({ root: dir, mode: 'both', pinsPath: path.join(dir, 'missing.json'),
+        env: { SYNK_CORTEX_NATIVE: mode } }), null);
+    }
+  }
+});
+
 describe('Rust marketing-scan', () => {
   before(() => {
     pin = testPin(dir);
     assert.ok(bridge.verifyForCommand(pin.pinsPath, dir, 'marketing-scan').available);
+  });
+
+  test('both는 CJS와 ESM에서 각 모드의 행과 순서, JSON을 보존한다', async () => {
+    const esm = await import('../tools/lib/cortex-native-bridge.mjs');
+    const root = fixture();
+    const opts = { ...pin, env, root };
+    const postPerfFolders = bridge.marketingScan({ ...opts, mode: 'post-perf-index' }).folders;
+    const defectLedgerFolders = bridge.marketingScan({ ...opts, mode: 'defect-ledger' }).folders;
+    const expected = { schemaVersion: 1, mode: 'both', root, postPerfFolders, defectLedgerFolders };
+    for (const api of [bridge, esm]) {
+      const pair = api.marketingScan({ ...opts, mode: 'both' });
+      assert.equal(pair.engine, 'rust');
+      assert.deepEqual(pair, expected);
+      assert.equal(JSON.stringify(pair.postPerfFolders), JSON.stringify(postPerfFolders));
+      assert.equal(JSON.stringify(pair.defectLedgerFolders), JSON.stringify(defectLedgerFolders));
+      assert.equal(api.marketingScan({ ...opts, mode: 'both', env: { SYNK_CORTEX_NATIVE: 'off' } }), null);
+    }
+  });
+
+  test('both를 모르는 구형 바이너리와 불완전한 응답은 두 목록을 함께 포기한다', t => {
+    const root = fixture();
+    const key = require.resolve('../tools/lib/cortex-native-bridge.cjs');
+    const previous = require.cache[key];
+    const pair = { schemaVersion: 1, mode: 'both', root, postPerfFolders: [], defectLedgerFolders: [] };
+    let result = null;
+    const spawn = t.mock.method(require('node:child_process'), 'spawnSync', (_file, args, options) => {
+      if (args[0] === '--optional-commands') return { status: 0, stdout: 'marketing-scan\n' };
+      const { requestId } = JSON.parse(options.input);
+      const exitCode = result ? 0 : 2;
+      const meta = { engine: 'rust', protocolVersion: 1, elapsedMs: 1 };
+      return { status: exitCode, stdout: Buffer.from(JSON.stringify({ requestId, ok: !exitCode, exitCode, meta,
+        result, error: result ? null : 'CORTEX_NATIVE_REQUEST_INVALID' })) };
+    });
+    try {
+      delete require.cache[key];
+      const older = require(key);
+      const run = () => older.marketingScan({ ...pin, env, root, mode: 'both' });
+      for (result of [null, { folders: [] }, { ...pair, postPerfFolders: null },
+        { ...pair, defectLedgerFolders: [{ rel: '../escape' }] }]) {
+        assert.equal(run(), null);
+      }
+      result = pair;
+      assert.deepEqual(run(), pair);
+      assert.equal(spawn.mock.callCount(), 6);
+    } finally {
+      require.cache[key] = previous;
+      spawn.mock.restore();
+    }
   });
 
   test('재시도 없이 읽은 독립 숫자는 V8의 반올림과 일치한다', () => {
@@ -177,6 +236,7 @@ describe('Rust marketing-scan', () => {
     assert.deepEqual(ledger.모으기(root, rules), expected);
     const rows = scan.mock.calls[0].result.folders;
     assert.deepEqual(rows.find(r => r.rel === '옛편').legacy, JSON.parse(raw));
+    assert.deepEqual(bridge.marketingScan({ root, mode: 'both' }).defectLedgerFolders, rows);
   });
 
   test('게시 안의 비 UTF-8 파일명은 대상 확장자에서만 JS로 넘긴다', t => {
@@ -203,9 +263,11 @@ describe('Rust marketing-scan', () => {
     if (process.platform === 'win32') t.after(() => wide(['.mp4', '.png', '.JsOn'], true));
     put('.mp4', '.png');
     assert.equal(bridge.marketingScan(options).engine, 'rust');
+    assert.equal(bridge.marketingScan({ ...options, mode: 'both' }).engine, 'rust');
     put('.JsOn');
     assert.throws(() => bridge.marketingScan(options), { code: 'CORTEX_MARKETING_UNSAFE_PATH' });
     assert.equal(bridge.marketingScan({ ...options, env: { ...env, SYNK_CORTEX_NATIVE: 'auto' } }), null);
+    assert.equal(bridge.marketingScan({ ...options, mode: 'both' }), null);
   });
 
   test('깊은 폴더 링크를 따라 편을 찾거나 최종본과 대조하지 않는다', () => {
@@ -233,7 +295,7 @@ describe('Rust marketing-scan', () => {
     assert.ok(!bridge.marketingScan({ ...opts, mode: 'defect-ledger' }).folders.some(r => r.rel === '빈편'));
   });
 
-  test('게시 안의 파일 링크는 두 모드에서 모두 읽지 않는다', t => {
+  test('게시 안의 파일 링크는 개별 스캔과 합친 스캔에서 모두 읽지 않는다', t => {
     const root = fixture();
     const pub = path.join(root, '옛편', '게시');
     const outside = path.join(fixture(), '😀', '게시');
@@ -245,8 +307,11 @@ describe('Rust marketing-scan', () => {
       t.diagnostic('파일 링크 권한이 없어 같은 이름의 디렉터리 정션으로 검증합니다.');
       linkDirectory(outside, link);
     }
-    for (const mode of ['defect-ledger', 'post-perf-index']) {
-      const row = bridge.marketingScan({ ...pin, env, root, mode }).folders.find(r => r.rel === '옛편');
+    const pair = bridge.marketingScan({ ...pin, env, root, mode: 'both' });
+    for (const [mode, combined] of [['defect-ledger', pair.defectLedgerFolders], ['post-perf-index', pair.postPerfFolders]]) {
+      const { folders } = bridge.marketingScan({ ...pin, env, root, mode });
+      assert.deepEqual(combined, folders);
+      const row = folders.find(r => r.rel === '옛편');
       assert.equal(row.prep, null);
       if (row.urls) assert.deepEqual(row.urls, []);
     }
@@ -280,6 +345,11 @@ describe('Rust marketing-scan', () => {
       const actual = run();
       assert.deepEqual(reads, []);
       assert.deepEqual(scan.mock.calls.map(c => c.result?.engine), ['rust', 'rust', 'rust']);
+      if (real) {
+        const pair = bridge.marketingScan({ root, mode: 'both' });
+        assert.equal(JSON.stringify(pair.postPerfFolders), JSON.stringify(scan.mock.calls[0].result.folders));
+        assert.equal(JSON.stringify(pair.defectLedgerFolders), JSON.stringify(scan.mock.calls[1].result.folders));
+      }
       for (const [i, data] of actual.entries()) {
         assert.deepStrictEqual(data, expected[i]);
         assert.equal(JSON.stringify(data), JSON.stringify(expected[i]));
@@ -302,7 +372,7 @@ describe('Rust marketing-scan', () => {
     t.mock.method(bridge, 'reviewBundles', opts => reviewBundles({ ...opts, env, ...pin }));
     const actual = snapshot();
     assert.equal(actual.완성도.상태, '측정됨');
-    assert.deepEqual(scan.mock.calls.map(c => c.result?.engine), ['rust', 'rust']);
+    assert.deepEqual(scan.mock.calls.map(c => [c.arguments[0].mode, c.result?.engine]), [['both', 'rust']]);
     assert.equal(JSON.stringify(actual), JSON.stringify(expected));
   });
 
@@ -316,12 +386,16 @@ describe('Rust marketing-scan', () => {
     const link = path.join(root, 'link');
     fs.symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir');
     assert.throws(() => bridge.marketingScan({ ...opts, root: link }), { code: 'CORTEX_MARKETING_UNSAFE_PATH' });
+    const both = root => bridge.runNativeCommandSync({ ...pin, env, cmd: 'marketing-scan',
+      workspaceRoot: root, payload: { root, mode: 'both' } });
+    assert.equal(both(link).error, 'CORTEX_MARKETING_UNSAFE_PATH');
     for (const mode of ['post-perf-index', 'defect-ledger']) {
       assert.ok(bridge.marketingScan({ ...opts, mode }).folders.every(r => !r.rel.startsWith('link')));
     }
     const huge = path.join(root, '빈편', '기획.md');
     fs.truncateSync(huge, (64 << 20) + 1);
     assert.throws(() => bridge.marketingScan(opts), { code: 'CORTEX_MARKETING_FILE_TOO_LARGE' });
+    assert.equal(both(root).error, 'CORTEX_MARKETING_FILE_TOO_LARGE');
   });
 });
 
@@ -342,6 +416,12 @@ test('스캔 결과만으로 게시 주소와 흠을 계산하고 파일을 다�
     t.mock.method(fs, key, () => assert.fail(key)));
   const index = buildIndex(root);
   const episodes = ledger.모으기(root, rules);
+  const [posts, defects] = scan.mock.calls.map(c => c.result.folders);
+  assert.deepEqual(buildIndex(root, new Map(), { preScanned: posts }).folders, index.folders);
+  assert.deepEqual(ledger.모으기(root, rules, { preScanned: defects }), episodes);
+  assert.deepEqual(ledger.모으기(root, rules, { preScanned: defects, 부터: '2026-01-02' }), []);
+  assert.equal(buildIndex(root, new Map(), { preScanned: [] }).folders.size, 0);
+  assert.deepEqual(ledger.모으기(root, rules, { preScanned: [] }), []);
   for (const spy of spies) {
     spy.mock.restore();
     assert.equal(spy.mock.callCount(), 0);

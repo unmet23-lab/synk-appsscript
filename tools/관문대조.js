@@ -14,11 +14,11 @@ const 관문 = require('./lib/관문대조.js');
 
 const argValue = name => { const i = process.argv.indexOf(name); return i > -1 ? process.argv[i + 1] : null; };
 
-function 판정목록(repo) {
+function 판정목록(repo, { preScanned = null } = {}) {
   const ledger = 도구.readLedger(path.join(repo, 'docs', '_ops', '게시성과.jsonl'));
   const connections = 연결.latest(ledger);
   const usable = ledger.filter(l => !connections.has(l.post) || connections.get(l.post).group === '콘텐츠');
-  const index = 편.buildIndex(path.join(repo, 'docs', '마케팅'), connections);
+  const index = 편.buildIndex(path.join(repo, 'docs', '마케팅'), connections, preScanned ? { preScanned } : undefined);
   const judgments = [...도구.latestJudgments(usable).values()].map(l => {
     const found = index.resolve(l.post);
     return found && found.info ? { ...l, folder: found.info.folder, account: found.account || l.account } : l;

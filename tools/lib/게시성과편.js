@@ -121,15 +121,15 @@ function* scanFolders(root) {
 }
 
 /** docs/마케팅 아래 편 폴더를 훑어 주소 → 편 색인을 만든다 */
-function buildIndex(root, connections = new Map()) {
+function buildIndex(root, connections = new Map(), { preScanned = null } = {}) {
   const folders = new Map();
   const hits = new Map(); // postKey → [{folder, strength, account}]
   const hit = (key, folder, strength, account = null) => {
     if (!hits.has(key)) hits.set(key, []);
     hits.get(key).push({ folder, strength, account });
   };
-  const native = bridge.marketingScan({ root, mode: 'post-perf-index' });
-  for (const row of native?.folders || scanFolders(root)) {
+  const rows = Array.isArray(preScanned) ? preScanned : bridge.marketingScan({ root, mode: 'post-perf-index' })?.folders;
+  for (const row of rows ?? scanFolders(root)) {
     const info = folderInfo(path.join(root, row.rel), row);
     folders.set(row.rel, info);
     for (const p of resultRows(info.result)) {

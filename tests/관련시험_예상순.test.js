@@ -20,7 +20,7 @@ for (const 이름 of ['SYNK_LOCAL_TEST_CONCURRENCY', 'SYNK_SOLIO_PC_ORDER']) del
 const 진짜spawnSync = cp.spawnSync;
 let 몰이받기 = null;
 cp.spawnSync = function 몰이만가로챔(command, args, options) {
-  if (몰이받기 && String(args?.[0] || '').endsWith('관련시험몰이.cjs')) return 몰이받기(JSON.parse(fs.readFileSync(args[1], 'utf8')));
+  if (몰이받기 && String(args?.[0] || '').endsWith('관련시험몰이.cjs')) return 몰이받기(JSON.parse(fs.readFileSync(args[1], 'utf8')), options);
   return 진짜spawnSync.call(this, command, args, options);
 };
 const 관련 = require('../tools/관련시험.js');
@@ -428,7 +428,8 @@ test('관련시험 — 일꾼이 돈 판의 이 PC 몫은 일 파일에 앞 묶�
   });
   const 시험 = ['tests/가.test.js', 'tests/나.test.js'];
   const 받은 = [];
-  몰이받기 = (일) => {
+  몰이받기 = (일, { env }) => {
+    assert.equal(env.SYNK_CORTEX_TELEMETRY_DIR, process.env.SYNK_CORTEX_TELEMETRY_DIR || path.join(일.폴더, 'wal-telemetry'));
     받은.push(일);
     const 줄 = [{ 몰이판: 1, 수: 일.시험.length }, ...일.시험.flatMap((_, 번호) => [{ 번호, 시작: true }, { 번호, 종료: 0, 신호: null }]), { 끝: true }];
     fs.writeFileSync(path.join(일.폴더, '장부.jsonl'), 줄.map((x) => `${JSON.stringify(x)}\n`).join(''));
@@ -584,4 +585,81 @@ test('이PC몫 — 앞수는 차례 앞쪽의 꼭 볼 것과 서버가 깨뜨린
   const 꼭몫 = 관련.이PC몫(root4, 넷, { ...원격, 이PC전용: ['tests/라.test.js'] }, 서버봄, null);
   assert.equal(꼭몫.꼭.has('tests/라.test.js') && !꼭몫.꼭.has('tests/가.test.js'), true);
   assert.deepEqual([꼭몫.차례, 꼭몫.앞수], [['tests/나.test.js', 'tests/라.test.js', 'tests/가.test.js', 'tests/다.test.js'], 2]);
+});
+
+test('단독 몰이는 기존 WAL 폴더를 허용하고 정리가 막혀도 정상 완료한다', async t => {
+  const name = 'SYNK_CORTEX_TELEMETRY_DIR', old = process.env[name];
+  t.after(() => { if (old === undefined) delete process.env[name]; else process.env[name] = old; });
+  delete process.env[name];
+  const 폴더 = 새폴더(t, 'synk-wal-busy-'), dir = path.join(폴더, 'wal-telemetry');
+  fs.mkdirSync(dir);
+  const remove = fs.rmSync;
+  let attempts = 0;
+  t.mock.method(fs, 'rmSync', (target, options) => {
+    if (target !== dir) return remove(target, options);
+    attempts++;
+    throw Object.assign(Error('busy'), { code: 'EBUSY' });
+  });
+  const paths = [];
+  await 몰기({ 폴더, 시험: ['tests/wal.test.js'], 고정: ['--test'], 동시: 1, 한도ms: 0 }, {
+    띄우기(_, args, { env }) {
+      paths.push(env[name]);
+      const child = new EventEmitter();
+      setImmediate(() => child.emit('close', 0, null));
+      return child;
+    },
+  });
+  assert.deepEqual(paths, [dir]);
+  assert.equal(attempts, 1);
+  assert.deepEqual(장부(폴더).at(-1), { 끝: true });
+});
+
+test('관련 시험과 단독 몰이는 직접 지정하지 않은 WAL 경로만 격리하고 종료 뒤 지운다', async t => {
+  희소읽기끔(t);
+  const name = 'SYNK_CORTEX_TELEMETRY_DIR', old = process.env[name];
+  t.after(() => { if (old === undefined) delete process.env[name]; else process.env[name] = old; });
+  delete process.env[name];
+  const root = 새폴더(t, 'synk-wal-run-'), 시험 = ['tests/wal.test.js'];
+  fs.mkdirSync(path.join(root, 'tests'));
+  fs.writeFileSync(path.join(root, 시험[0]), `
+    require('node:test')('WAL', () => {
+      delete process.env.NODE_TEST_CONTEXT;
+      process.env.SYNK_CORTEX_NATIVE = 'off';
+      const fs = require('node:fs'), path = require('node:path');
+      const assert = require('node:assert/strict');
+      const wal = require(${JSON.stringify(require.resolve('../tools/worker-loop/wal-telemetry.cjs'))});
+      const dir = process.env.SYNK_CORTEX_TELEMETRY_DIR;
+      assert.ok(dir && path.isAbsolute(dir));
+      assert.equal(wal.telemetryDir(), dir);
+      wal.recordWalUsage('fallback');
+      const usage = fs.readdirSync(dir).find(name => name.startsWith('wal-usage-') && name.endsWith('.json'));
+      assert.equal(JSON.parse(fs.readFileSync(path.join(dir, usage))).fallback, 1);
+      fs.writeFileSync('where.txt', dir);
+    });
+  `);
+  const custom = path.join(root, 'custom');
+  for (const explicit of [false, true]) {
+    const result = 관련.돌리기({ root, 시험, 자리: false, 시간장부: null, 추가환경: explicit ? { [name]: custom } : {} });
+    assert.equal(result.통과함, true, JSON.stringify(result));
+    const dir = fs.readFileSync(path.join(root, 'where.txt'), 'utf8');
+    if (explicit) assert.equal(dir, custom);
+    else assert.equal(path.basename(dir), 'wal-telemetry');
+    assert.equal(fs.existsSync(dir), explicit);
+    assert.equal(process.env[name], undefined);
+  }
+  for (const explicit of [false, true]) {
+    if (explicit) process.env[name] = custom;
+    const 폴더 = 새폴더(t, 'synk-wal-direct-'), paths = [];
+    await 몰기({ 폴더, 시험, 고정: ['--test'], 동시: 1, 한도ms: 0, 빼고: { 0: { 뺄: 'skip' } } }, {
+      띄우기(_, args, { env }) {
+        paths.push([env[name], Boolean(env.SYNK_HOOK_WATCH)]);
+        const child = new EventEmitter();
+        setImmediate(() => child.emit('close', 1, null)); // 찾기 실패 후 파일 전체 재시도
+        return child;
+      },
+    });
+    const dir = explicit ? custom : path.join(폴더, 'wal-telemetry');
+    assert.deepEqual(paths, [[dir, true], [dir, false]]);
+    assert.equal(fs.existsSync(dir), explicit);
+  }
 });
