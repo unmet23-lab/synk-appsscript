@@ -496,6 +496,118 @@ test('가져온 캡처(--캡처): 전·후/<기기>/<이름>.png를 그대로 �
   assert.match(fs.readFileSync(path.join(폴더, 목록.묶음.at(-1).파일), 'utf8'), /화면 「홈」[\s\S]*-옛 글[\s\S]*\+새 글/);
 });
 
+test('가져온 캡처(11-12 P2): 재지 않은 넘침 · 오류는 「없음 · 0」이 아니라 「안 잼」으로 적고, 가져온 폴더의 capture-report.json이 있으면 그 값을 싣는다', async t => {
+  let odiff = null;
+  try { odiff = require('odiff-bin'); } catch { /* 건너뜀 */ }
+  if (!odiff) return t.skip('odiff-bin이 없다');
+  const { 준비하기 } = await tool();
+  const r = 임시저장소(t, { 'a.txt': '1\n' });
+  r.쓰기('a.txt', '2\n');
+  const 흰 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+  const 검 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const 찍기 = 원본 => { for (const [p, b] of [['전/1440/홈.png', 흰], ['후/1440/홈.png', 검], ['전/390/홈.png', 흰], ['후/390/홈.png', 검]]) { fs.mkdirSync(path.dirname(path.join(원본, p)), { recursive: true }); fs.writeFileSync(path.join(원본, p), b); } };
+  // ① 보고 파일이 없으면 모든 칸이 안 잼이다 — 없다(0)고 적지 않는다
+  const 맨 = path.join(r.뿌리, '찍어둔-맨');
+  찍기(맨);
+  const a = await 준비하기({ 이름: '가져옴-맨', 폴더: path.join(r.뿌리, 'out-맨'), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕, 캡처: 맨 });
+  const 페a = fs.readFileSync(path.join(a.폴더, 'fable.md'), 'utf8');
+  assert.match(페a, /\| 홈 \| 1440 \| [^\n]*\| 안 잼 \| 안 잼 \|/);
+  assert.match(페a, /\| 홈 \| 390 \| [^\n]*\| 안 잼 \| 안 잼 \|/);
+  assert.doesNotMatch(페a, /\| 홈 \| \d+ \| [^\n]*\| 없음 \| 0 \|/, '재지 않은 칸을 「없음 · 0」으로 적지 않는다');
+  const 글a = fs.readFileSync(path.join(a.폴더, a.목록.묶음.at(-1).파일), 'utf8');
+  assert.match(글a, /- 1440px: 가로 넘침 후 안 잼\(전 안 잼\) · 오류 후 안 잼\(전 안 잼\)/);
+  assert.doesNotMatch(글a, /가로 넘침 후 없음|오류 후 0/);
+  // ② capture-report.json(캡처 스크립트가 쓰는 version · width · name · overflow · errors 꼴)이 있으면 잰 칸만 그 값으로 채운다
+  const 잰 = path.join(r.뿌리, '찍어둔-잰');
+  찍기(잰);
+  fs.writeFileSync(path.join(잰, 'capture-report.json'), '﻿' + JSON.stringify([   // PowerShell이 붙이는 BOM이 있어도 읽는다
+    { version: '전', width: 1440, name: '홈', overflow: false, errors: ['GET /fonts/a.woff2 404'] },
+    { version: '후', width: 1440, name: '홈', overflow: true, errors: ['GET /fonts/a.woff2 404', 'TypeError: x is undefined'] },
+    { version: '후', width: 390, name: '홈', errors: [] },
+  ]));
+  const b = await 준비하기({ 이름: '가져옴-잰', 폴더: path.join(r.뿌리, 'out-잰'), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕, 캡처: 잰 });
+  const 페b = fs.readFileSync(path.join(b.폴더, 'fable.md'), 'utf8');
+  assert.match(페b, /\| 홈 \| 1440 \| [^\n]*\| 있음 \| 2 \|/);
+  assert.match(페b, /\| 홈 \| 390 \| [^\n]*\| 안 잼 \| 0 \|/, '넘침을 적지 않은 줄은 넘침만 안 잼, 빈 오류 배열은 잰 0이다');
+  const 글b = fs.readFileSync(path.join(b.폴더, b.목록.묶음.at(-1).파일), 'utf8');
+  assert.match(글b, /- 1440px: 가로 넘침 후 있음\(전 없음\) · 오류 후 2\(전 1\)/);
+  assert.match(글b, /새 오류: TypeError: x is undefined/);
+  assert.doesNotMatch(글b, /새 오류: GET \/fonts\/a\.woff2 404/, '전후 같은 오류는 새 오류가 아니다');
+  assert.match(글b, /- 390px: 가로 넘침 후 안 잼\(전 안 잼\) · 오류 후 0\(전 안 잼\)/);
+  assert.match(페b, /capture-report\.json에서 읽었다\(3장\)/);
+  // 보고 파일의 칸 이름이 달라 한 장도 못 맞추면 그렇게 적는다(조용히 안 잼만 찍지 않는다)
+  const 딴꼴 = path.join(r.뿌리, '찍어둔-딴꼴');
+  찍기(딴꼴);
+  fs.writeFileSync(path.join(딴꼴, 'capture-report.json'), JSON.stringify([{ version: '후', viewport: '1440', scene: '홈', overflow: true, errors: ['x'] }]));
+  const c = await 준비하기({ 이름: '가져옴-딴꼴', 폴더: path.join(r.뿌리, 'out-딴꼴'), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕, 캡처: 딴꼴 });
+  assert.match(fs.readFileSync(path.join(c.폴더, 'fable.md'), 'utf8'), /\| 홈 \| 1440 \| [^\n]*\| 안 잼 \| 안 잼 \|[\s\S]*맞는 장을 찾지 못했다/);
+  // 도구 꼴 줄의 잼 칸이 거짓이면 값이 있어도 안 잼이고, 글 칸 없는 오류 객체는 칸 이름만 옮기며(요청 머리 값을 싣지 않는다),
+  // 표 칸의 세로줄은 열을 밀지 않고, 전 그림이 없는 가져온 캡처의 오류는 「새 오류」라고 하지 않는다
+  const 넷 = path.join(r.뿌리, '찍어둔-넷');
+  찍기(넷);
+  fs.rmSync(path.join(넷, '전', '390', '홈.png'));
+  fs.writeFileSync(path.join(넷, 'capture-report.json'), JSON.stringify({ 장들: [
+    { 판: '전', 기기: '1440', 이름: '홈', 넘침: null, 오류: [], 잼: { 넘침: false, 오류: false } },
+    { 판: '후', 기기: '1440', 이름: '홈', 넘침: '왼쪽 4px | 오른쪽 8px', 오류: [{ status: 403, headers: { Authorization: 'Bearer SAMPLE' } }], 잼: { 넘침: true, 오류: true } },
+    { 판: '후', 기기: '390', 이름: '홈', 오류: ['E'] },
+  ] }));
+  const d = await 준비하기({ 이름: '가져옴-넷', 폴더: path.join(r.뿌리, 'out-넷'), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕, 캡처: 넷 });
+  const 페d = fs.readFileSync(path.join(d.폴더, 'fable.md'), 'utf8'), 글d = fs.readFileSync(path.join(d.폴더, d.목록.묶음.at(-1).파일), 'utf8');
+  assert.match(페d, /\| 홈 \| 1440 \| [^\n]*\| 왼쪽 4px \\\| 오른쪽 8px \| 1 \|/);
+  assert.match(글d, /- 1440px: 가로 넘침 후 왼쪽 4px \| 오른쪽 8px\(전 안 잼\) · 오류 후 1\(전 안 잼\)/);
+  assert.match(글d, /오류\(전은 안 잼\): \(글 칸 없는 오류 객체 — 칸: status, headers · 지문 [0-9a-f]{8}\)/);
+  assert.match(글d, /- 390px: 가로 넘침 후 안 잼 · 오류 후 1[^\n]*\n {2}- 오류\(전 그림 없음\): E/);
+  assert.doesNotMatch(`${페d}${글d}`, /Bearer SAMPLE|새 오류/);
+  // 값만 다른 글 칸 없는 오류 객체는 지문으로 갈리고, 오류 글의 인증 값(머리 · 쿼리)은 가린다
+  const 다섯 = path.join(r.뿌리, '찍어둔-다섯');
+  찍기(다섯);
+  fs.writeFileSync(path.join(다섯, 'capture-report.json'), JSON.stringify([
+    { version: '전', width: 1440, name: '홈', overflow: false, errors: [{ status: 404 }] },
+    { version: '후', width: 1440, name: '홈', overflow: false, errors: [{ status: 500 }, 'Authorization: Bearer SAMPLE', 'GET https://x.test/api?token=abc123&v=1 401'] },
+  ]));
+  const e = await 준비하기({ 이름: '가져옴-다섯', 폴더: path.join(r.뿌리, 'out-다섯'), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕, 캡처: 다섯 });
+  const 글e = fs.readFileSync(path.join(e.폴더, e.목록.묶음.at(-1).파일), 'utf8');
+  assert.match(글e, /새 오류: \(글 칸 없는 오류 객체 — 칸: status · 지문 [0-9a-f]{8}\)/);
+  assert.match(글e, /없어진 오류: \(글 칸 없는 오류 객체 — 칸: status · 지문 [0-9a-f]{8}\)/);
+  assert.match(글e, /새 오류: Authorization: ‹가림›/);
+  assert.match(글e, /새 오류: GET https:\/\/x\.test\/api\?token=‹가림›&v=1 401/);
+  assert.doesNotMatch(`${글e}${fs.readFileSync(path.join(e.폴더, 'fable.md'), 'utf8')}`, /SAMPLE|abc123/);
+  // ③ 읽을 수 없는 보고 파일은 조용히 안 잼으로 넘기지 않고 멈춘다
+  const 깨짐 = path.join(r.뿌리, '찍어둔-깨짐');
+  찍기(깨짐);
+  fs.writeFileSync(path.join(깨짐, 'capture-report.json'), '{ 깨진');
+  await assert.rejects(준비하기({ 이름: '가져옴-깨짐', 폴더: path.join(r.뿌리, 'out-깨짐'), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕, 캡처: 깨짐 }), /capture-report\.json을 읽지 못했다/);
+});
+
+test('가져온 캡처(11-12 P2): 오류비밀가림은 따옴표 · JSON 이스케이프 꼴 머리, 토큰, 비밀 쿼리, 사용자:암호@, 긴 토큰 꼴을 가리고 자원 이름과 쓸모 있는 글은 남기며, 긴 글도 빨리 줄인다', async () => {
+  const { 오류비밀가림: 가림 } = await tool();
+  const 숨김 = s => { assert.doesNotMatch(s, /SAMPLE|EXAMPLE|abc123|s3cr3t|dXNlcjpwYXNz/, s); return s; };
+  assert.match(숨김(가림('{"headers":{"Cookie":"sid=SAMPLE","Authorization":"Token EXAMPLE"}}')), /\{"headers":\{"Cookie":‹가림›$/);
+  assert.match(숨김(가림('{\\"Authorization\\":\\"Token EXAMPLE\\"}')), /Authorization\\":‹가림›$/);
+  숨김(가림('Authorization: Bearer SAMPLE'));
+  숨김(가림('request failed: Bearer SAMPLE')); 숨김(가림('Basic dXNlcjpwYXNz rejected'));
+  // 넷째 고리 GA1: 짧은 Basic 값(u:p의 base64)과 소문자만으로 된 Bearer 토큰도 앞 판처럼 가린다
+  assert.equal(가림('request failed: Basic dTpw'), 'request failed: Basic ‹가림›');
+  assert.equal(가림('request failed: Bearer abcdefghijklmnopqrstuvwxyzabcdef'), 'request failed: Bearer ‹가림›');
+  // 넷째 고리 GA2: 4,000자에서 자른 자리가 사용자:암호@의 @ 앞이어도 암호가 남지 않는다(잘린 끝 덩어리를 버린다)
+  for (const 앞길이 of [3980, 3990, 3995, 3999, 4000]) 숨김(가림(`${'https://x.test/?token='.padEnd(앞길이, 'a')} https://user:SAMPLE@x.test/a`));
+  숨김(가림(`${'x '.repeat(1995)}https://user:SAMPLE@x.test/a`));
+  assert.equal(숨김(가림('GET https://x.test/api?token=abc123&v=1 401')), 'GET https://x.test/api?token=‹가림›&v=1 401');
+  assert.equal(숨김(가림('fetch https://user:s3cr3t@x.test/a failed')), 'fetch https://‹가림›@x.test/a failed');
+  assert.equal(가림(`token rejected: Ab3${'x9'.repeat(20)}`), 'token rejected: ‹가림›');
+  // 다섯째 고리 GA1 · GA2: 낱말처럼 보이는 Bearer 토큰, Basic 바로 뒤의 사용자:암호@, 겹친 Bearer Basic도 가린다(가림 식은 원문에 따로 맞춰 칸을 합친다)
+  assert.equal(가림('request failed: Bearer cREdEnTiaLs='), 'request failed: Bearer ‹가림›');
+  숨김(가림('GET failed: Basic https://user:SAMPLE@x.test/a')); 숨김(가림('Bearer Basic dTpwSAMPLE')); 숨김(가림('?token=Bearer SAMPLE'));
+  assert.equal(가림('UnhandledPromiseRejectionWarning: Basic authentication required'), 'UnhandledPromiseRejectionWarning: Basic ‹가림› required', 'Bearer · Basic 뒤는 낱말이어도 가린다(더 가리는 쪽은 한계)');
+  for (const 그대로 of ['GET /assets/main-3f9a8b7c6d5e4f3a2b1c0d9e.js 404', 'UnhandledPromiseRejectionWarning: x', 'TypeError: x is undefined']) assert.equal(가림(그대로), 그대로);
+  // 긴 base64 · 긴 한 덩어리도 빨리 끝나고 300자에 원문 지문을 붙여 줄인다(같은 원문은 같은 글)
+  for (const 긴 of [`data:image/png;base64,${'A+b/9-'.repeat(40000)}`, 'A1b2'.repeat(60000), `https://${'a.b-'.repeat(50000)}`, 'eyJ'.repeat(70000), `x ${'eyJ'.repeat(70000)}`]) {
+    const t0 = Date.now(), c = 가림(긴);
+    assert.ok(Date.now() - t0 < 1000, `${Date.now() - t0}ms`);
+    assert.match(c, / …\(원문 \d+자 · 지문 [0-9a-f]{8}\)$/); assert.ok(c.length < 400); assert.equal(가림(긴), c);
+  }
+});
+
 // 1×1 RGBA 두 장(거르개 1) — 노란 반투명 · 파란 반투명
 const 노점 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
 const 파점 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -1657,6 +1769,184 @@ test('다시: 대상 지적 없는 고침(P2)도 정책의 첫 검수자가 보�
   assert.match(api.검수확인(y.폴더).사유.join(' / '), /다시 검수 아르곤 미완료.*GPT 검수가 한도·로그인으로 막혀 대신/);
   await api.아르곤보내기(y.폴더, y.목록, { call: 다시답하기(), 몫: 몫충분 });
   assert.deepEqual(api.검수확인(y.폴더).사유, []);
+});
+
+test('다시(11-13 P1): 앞 끝 → 새 끝 사이에 사슬 파일을 고친 커밋이 경로 밖 파일도 고쳤으면 그 목록을 찍고 멈추고, --경로로 더하거나 --경로밖 까닭으로 넘긴다 — 남의 커밋만 지나간 파일과 기록 · 시험 파일은 걸지 않는다', async t => {
+  const api = await tool(), r = 임시저장소(t, { 'src/a.js': 'a=1\n', 'lib/out.js': 'o=1\n', 'lib/other.js': 'x=1\n', 'docs/_ops/트랙.md': '트랙\n', 'tests/a.test.js': 't=1\n' });
+  const 커밋 = (제목, 표) => { for (const [p, v] of Object.entries(표)) r.쓰기(p, v); r.g('add', '-A'); r.g('commit', '-q', '-m', 제목); return r.g('rev-parse', 'HEAD').trim(); };
+  커밋('처음 고침', { 'src/a.js': 'a=2\n' });
+  const x = await api.준비하기({ 이름: 'out-x', 폴더: path.join(r.뿌리, 'out-x'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 경로: ['src'] });
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기([{ ...지적하나('src/a.js:1'), quote: 'a=2' }]), 몫: 몫충분 });
+  api.지적표고치기(x.폴더, 표 => api.처리하기(표, ['GA1=반영']));
+  커밋('남의 일', { 'lib/other.js': 'x=2\n' });
+  const 고침 = 커밋('고침: a와 out을 같이', { 'src/a.js': 'a=3\n', 'lib/out.js': 'o=2\n', 'docs/_ops/트랙.md': '트랙 고침\n', 'tests/a.test.js': 't=2\n' });
+  await assert.rejects(api.다시하기({ 이름: 'out-y0', 폴더: path.join(r.뿌리, 'out-y0'), 앞: x.폴더 }), e => {
+    assert.match(e.message, /경로 밖/);
+    assert.match(e.message, new RegExp(`${고침.slice(0, 9)}[^\\n]*lib/out\\.js`), '고친 커밋과 그 커밋이 함께 고친 경로 밖 파일을 찍는다');
+    assert.doesNotMatch(e.message, /lib\/other\.js/, '사슬 파일을 건드리지 않은 남의 커밋은 걸지 않는다');
+    assert.doesNotMatch(e.message, /트랙\.md|a\.test\.js/, '트랙 · 결정 · 현장 기록과 시험 파일은 배포 파일이 아니라 걸지 않는다');
+    assert.match(e.message, /--경로 /); assert.match(e.message, /--경로밖 /);
+    return true;
+  });
+  assert.equal(fs.existsSync(path.join(r.뿌리, 'out-y0', '묶음.json')), false, '멈추면 묶음을 만들지 않는다');
+  // 까닭을 적어 넘기면 묶음 글에 경로 밖 파일과 까닭이 보이고, 그 파일은 묶이지 않는다
+  const 넘김 = await api.다시하기({ 이름: 'out-y1', 폴더: path.join(r.뿌리, 'out-y1'), 앞: x.폴더, 경로밖: 'lib/out.js는 이 검수와 상관없는 설정 이름 바꿈' });
+  assert.deepEqual(넘김.목록.바뀐경로.소스, ['src/a.js']);
+  assert.equal(넘김.목록.경로밖.까닭, 'lib/out.js는 이 검수와 상관없는 설정 이름 바꿈');
+  assert.deepEqual(넘김.목록.경로밖.고침.map(c => [c.커밋, c.밖]), [[고침, ['lib/out.js']]]);
+  const 넘김글 = fs.readFileSync(path.join(넘김.폴더, '묶음-A.txt'), 'utf8');
+  assert.match(넘김글, /경로 밖[^\n]*lib\/out\.js[^\n]*설정 이름 바꿈/);
+  // --경로로 더하면 그 파일을 바탕 판 → 지금 판으로 묶고 증명에 넣는다
+  const y = await api.다시하기({ 이름: 'out-y', 폴더: path.join(r.뿌리, 'out-y'), 앞: x.폴더, 경로: ['lib/out.js'] });
+  assert.deepEqual(y.목록.설정.경로, ['src', 'lib/out.js']);
+  assert.deepEqual(y.목록.바뀐경로.소스, ['lib/out.js', 'src/a.js']);
+  const 글 = fs.readFileSync(path.join(y.폴더, '묶음-A.txt'), 'utf8');
+  assert.match(글, /-o=1\n\+o=2/); assert.match(글, /-a=2\n\+a=3/);
+  await api.GPT보내기(y.폴더, y.목록, { call: 다시답하기(), 몫: 몫충분 });
+  const ok = api.검수확인(y.폴더);
+  assert.deepEqual(ok.사유, []);
+  assert.ok(ok.증명.최종파일.some(f => f.경로 === 'lib/out.js'), '더한 경로의 파일이 증명 해시에 든다');
+  // 다음 다시는 더한 경로를 물려받는다 — 그 파일만 고친 커밋은 걸지 않고 바뀐 줄을 싣는다
+  커밋('out만 다시', { 'lib/out.js': 'o=3\n' });
+  const z = await api.다시하기({ 이름: 'out-z', 폴더: path.join(r.뿌리, 'out-z'), 앞: y.폴더, 함께올림: '시험' });
+  assert.deepEqual(z.목록.설정.경로, ['src', 'lib/out.js']);
+  assert.match(fs.readFileSync(path.join(z.폴더, '묶음-A.txt'), 'utf8'), /-o=2\n\+o=3/);
+  // 저장소 전체가 범위인 사슬에는 밖이 없다 — 더할 경로를 받지 않는다
+  const 전체 = await api.준비하기({ 이름: 'out-all', 폴더: path.join(r.뿌리, 'out-all'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕 });
+  await api.GPT보내기(전체.폴더, 전체.목록, { call: 답하기([{ ...지적하나('src/a.js:1'), quote: 'a=3' }]), 몫: 몫충분 });
+  api.지적표고치기(전체.폴더, 표 => api.처리하기(표, ['GA1=반영']));
+  커밋('전체 고침', { 'src/a.js': 'a=4\n', 'lib/out.js': 'o=4\n' });
+  await assert.rejects(api.다시하기({ 이름: 'out-all-b', 폴더: path.join(r.뿌리, 'out-all-b'), 앞: 전체.폴더, 경로: ['lib/out.js'] }), /저장소 전체/);
+  const 전체다시 = await api.다시하기({ 이름: 'out-all-c', 폴더: path.join(r.뿌리, 'out-all-c'), 앞: 전체.폴더 });
+  assert.deepEqual(전체다시.목록.설정.경로, []);
+});
+
+test('다시(11-13 P1): 바로올리기가 커밋을 origin 위에 다시 얹어 앞 끝이 새 끝의 조상이 아니어도, 검수 전 커밋의 재생본은 경로 밖으로 걸지 않는다', async t => {
+  const api = await tool(), r = 임시저장소(t, { 'src/a.js': 'a=1\n', 'lib/x.js': 'x=1\n', 'lib/other.js': 'o=1\n' });
+  const 커밋 = (제목, 표) => { for (const [p, v] of Object.entries(표)) r.쓰기(p, v); r.g('add', '-A'); r.g('commit', '-q', '-m', 제목); return r.g('rev-parse', 'HEAD').trim(); };
+  const 처음 = 커밋('처음 일: a와 x', { 'src/a.js': 'a=2\n', 'lib/x.js': 'x=2\n' });
+  const x = await api.준비하기({ 이름: 'rb-x', 폴더: path.join(r.뿌리, 'rb-x'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 경로: ['src'] });
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기([{ ...지적하나('src/a.js:1'), quote: 'a=2' }]), 몫: 몫충분 });
+  api.지적표고치기(x.폴더, 표 => api.처리하기(표, ['GA1=반영']));
+  r.g('reset', '-q', '--hard', r.바탕);
+  커밋('남의 일', { 'lib/other.js': 'o=2\n' });
+  r.g('cherry-pick', 처음);
+  커밋('고침', { 'src/a.js': 'a=3\n' });
+  const y = await api.다시하기({ 이름: 'rb-y', 폴더: path.join(r.뿌리, 'rb-y'), 앞: x.폴더 });
+  assert.deepEqual(y.목록.바뀐경로.소스, ['src/a.js']);
+  assert.equal(y.목록.경로밖, undefined, '검수 전에 있던 처음 일(lib/x.js)은 다시 얹혀도 앞 끝 뒤 고침이 아니다');
+  // 다시 얹은 뒤에 경로 밖을 함께 고친 커밋은 그대로 잡는다
+  커밋('고침 둘', { 'src/a.js': 'a=4\n', 'lib/x.js': 'x=3\n' });
+  await assert.rejects(api.다시하기({ 이름: 'rb-z', 폴더: path.join(r.뿌리, 'rb-z'), 앞: x.폴더 }), /고침 둘 — lib\/x\.js/);
+  // 다시 얹으며 경로 밖 고침을 더 실은 커밋은 재생본이 아니다 — 경로 안 고침이 같아도 잡는다(경로 안 patch-id만 견주면 빠진다)
+  r.g('reset', '-q', '--hard', r.바탕);
+  커밋('남의 일 둘', { 'lib/other.js': 'o=3\n' });
+  r.g('cherry-pick', '--no-commit', 처음);
+  const 덧재생 = 커밋('처음 일: a와 x', { 'lib/y.js': 'y=1\n' });
+  커밋('고침 셋', { 'src/a.js': 'a=5\n' });
+  await assert.rejects(api.다시하기({ 이름: 'rb-w', 폴더: path.join(r.뿌리, 'rb-w'), 앞: x.폴더 }), new RegExp(`${덧재생.slice(0, 9)}[^\\n]*lib/y\\.js`));
+});
+
+test('다시(11-13 P1): GPT 작성 사슬의 --끝판은 Claude가 본 고리 뒤 중간 고리가 --경로밖으로 넘긴 파일과 까닭도 묶음 글에 싣는다', async t => {
+  const api = await tool(), r = 임시저장소(t, { 'src/a.js': 'a=1\n', 'lib/out.js': 'o=1\n' });
+  const 커밋 = (제목, 표) => { for (const [p, v] of Object.entries(표)) r.쓰기(p, v); r.g('add', '-A'); r.g('commit', '-q', '-m', 제목); return r.g('rev-parse', 'HEAD').trim(); };
+  커밋('처음 고침', { 'src/a.js': 'a=2\n' });
+  const x = await api.준비하기({ 이름: 'fe-x', 폴더: path.join(r.뿌리, 'fe-x'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 정책판: 10, 바탕: r.바탕, 경로: ['src'] });
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기([{ ...지적하나('src/a.js:1'), quote: 'a=2' }]), 몫: 몫충분 });
+  await api.Claude보내기(x.폴더, x.목록, { call: 답하기() });
+  const G번호 = api.지적표읽기(x.폴더).지적.find(z => z.출처 === 'GPT').번호;
+  api.지적표고치기(x.폴더, s => api.처리하기(s, [`${G번호}=반영`]));
+  const 고침 = 커밋('고침: a와 out', { 'src/a.js': 'a=3\n', 'lib/out.js': 'o=2\n' });
+  const y = await api.다시하기({ 이름: 'fe-y', 폴더: path.join(r.뿌리, 'fe-y'), 앞: x.폴더, 경로밖: 'out은 상관없는 이름 바꿈' });
+  assert.deepEqual(y.목록.검수자들, ['GPT']);
+  await api.GPT보내기(y.폴더, y.목록, { call: 다시답하기(), 몫: 몫충분 });
+  const z = await api.다시하기({ 이름: 'fe-z', 폴더: path.join(r.뿌리, 'fe-z'), 앞: y.폴더, 끝판: true });
+  assert.ok(z.목록.검수자들.includes('Claude'));
+  assert.equal(z.목록.경로밖, undefined, '끝 판 사이에 새 커밋이 없어 이번 고리의 경로 밖 기록은 없다');
+  const 글 = fs.readFileSync(path.join(z.폴더, '묶음-A.txt'), 'utf8');
+  assert.match(글, new RegExp(`앞 고리 fe-y: 경로 밖\\(묶지 않음\\) lib/out\\.js — 커밋 ${고침.slice(0, 9)}[^\\n]*out은 상관없는 이름 바꿈`));
+});
+
+test('다시(11-13 P1): 병합 커밋이 충돌을 풀며 사슬 파일과 경로 밖 파일을 손으로 고쳤으면 잡고, 깨끗한 병합은 걸지 않는다', async t => {
+  const 넷줄 = (k, 값들) => 값들.map((v, i) => `${k}${i}=${v}\n`).join('');
+  const api = await tool(), r = 임시저장소(t, { 'src/a.js': 넷줄('a', [1, 1, 1, 1]), 'lib/out.js': 넷줄('o', [1, 1, 1, 1]) });
+  const 커밋 = (제목, 표) => { for (const [p, v] of Object.entries(표)) r.쓰기(p, v); r.g('add', '-A'); r.g('commit', '-q', '-m', 제목); return r.g('rev-parse', 'HEAD').trim(); };
+  const 병합인가 = () => assert.equal(r.g('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 3, '병합 커밋이다');
+  커밋('처음 고침', { 'src/a.js': 넷줄('a', [2, 1, 1, 1]) });
+  const x = await api.준비하기({ 이름: 'mg-x', 폴더: path.join(r.뿌리, 'mg-x'), 저장소: r.저장소, 종류: '백엔드', 바탕: r.바탕, 경로: ['src'] });
+  await api.GPT보내기(x.폴더, x.목록, { call: 답하기([{ ...지적하나('src/a.js:1'), quote: 'a0=2' }]), 몫: 몫충분 });
+  api.지적표고치기(x.폴더, 표 => api.처리하기(표, ['GA1=반영']));
+  const 앞머리 = r.g('rev-parse', 'HEAD').trim();
+  // 깨끗한 병합: 양쪽이 사슬 파일과 경로 밖 파일을 따로 된 커밋으로 고쳤고 줄이 겹치지 않는다 — 병합 결과가 두 부모와 다 달라도 손 고침이 없다
+  r.g('checkout', '-q', '-b', 'side1');
+  커밋('곁: a 둘째 줄', { 'src/a.js': 넷줄('a', [2, 2, 1, 1]) });
+  커밋('곁: out 둘째 줄', { 'lib/out.js': 넷줄('o', [1, 2, 1, 1]) });
+  r.g('checkout', '-q', '-');
+  커밋('고침: a 넷째 줄', { 'src/a.js': 넷줄('a', [2, 1, 1, 3]) });
+  커밋('남의 일: out 넷째 줄', { 'lib/out.js': 넷줄('o', [1, 1, 1, 3]) });
+  r.g('merge', '-q', '--no-edit', 'side1');
+  병합인가();
+  const y = await api.다시하기({ 이름: 'mg-y', 폴더: path.join(r.뿌리, 'mg-y'), 앞: x.폴더 });
+  assert.equal(y.목록.경로밖, undefined, '깨끗한 병합과 남의 가지 커밋은 걸지 않는다');
+  // 손 고친 병합: 곁가지는 경로 안만 고쳤는데, 병합하며 사슬 파일과 경로 밖 파일을 함께 고쳤다
+  r.g('reset', '-q', '--hard', 앞머리);
+  r.g('checkout', '-q', '-b', 'side2');
+  커밋('곁: a만', { 'src/a.js': 넷줄('a', [4, 1, 1, 1]) });
+  r.g('checkout', '-q', '-');
+  r.g('merge', '-q', '--no-ff', '--no-commit', 'side2');
+  const 합침 = 커밋('합침: 손으로 a와 out', { 'src/a.js': 넷줄('a', [5, 1, 1, 1]), 'lib/out.js': 넷줄('o', [3, 1, 1, 1]) });
+  병합인가();
+  await assert.rejects(api.다시하기({ 이름: 'mg-z', 폴더: path.join(r.뿌리, 'mg-z'), 앞: x.폴더 }), new RegExp(`${합침.slice(0, 9)}[^\\n]*lib/out\\.js`));
+  // 충돌을 상대 판 그대로 골라 풀며 경로 밖만 손댄 병합 — 사슬 파일이 두 부모 가운데 하나와 같아도 잡는다
+  r.g('reset', '-q', '--hard', 앞머리);
+  r.g('checkout', '-q', '-b', 'side3');
+  커밋('곁: a 첫 줄 7', { 'src/a.js': 넷줄('a', [7, 1, 1, 1]) });
+  r.g('checkout', '-q', '-');
+  커밋('고침: a 첫 줄 6', { 'src/a.js': 넷줄('a', [6, 1, 1, 1]) });
+  assert.throws(() => r.g('merge', '-q', '--no-edit', 'side3'), '충돌이 난다');
+  r.g('checkout', 'side3', '--', 'src/a.js');
+  const 골라풂 = 커밋('합침: 곁 판을 고르고 out도', { 'lib/out.js': 넷줄('o', [9, 1, 1, 1]) });
+  병합인가();
+  await assert.rejects(api.다시하기({ 이름: 'mg-w', 폴더: path.join(r.뿌리, 'mg-w'), 앞: x.폴더 }), new RegExp(`${골라풂.slice(0, 9)}[^\\n]*lib/out\\.js`));
+  // 사슬 파일을 고친 내 가지가 남의 가지를 합치며 병합 커밋에서 경로 밖만 손댄 경우 — 병합의 사슬 파일이 남의 부모와 달라 잡힌다
+  r.g('reset', '-q', '--hard', 앞머리);
+  r.g('checkout', '-q', '-b', 'side4');
+  커밋('남의 가지: out 셋째 줄', { 'lib/out.js': 넷줄('o', [1, 1, 5, 1]) });
+  r.g('checkout', '-q', '-');
+  커밋('고침: a 셋째 줄', { 'src/a.js': 넷줄('a', [2, 1, 8, 1]) });
+  r.g('merge', '-q', '--no-ff', '--no-commit', 'side4');
+  const 밖만손 = 커밋('합침: out만 손으로', { 'lib/out.js': 넷줄('o', [1, 1, 5, 6]) });
+  병합인가();
+  await assert.rejects(api.다시하기({ 이름: 'mg-v', 폴더: path.join(r.뿌리, 'mg-v'), 앞: x.폴더 }), new RegExp(`${밖만손.slice(0, 9)}[^\\n]*lib/out\\.js`));
+  // 이진 파일 충돌을 첫 부모 판으로 푼 병합 — merge-tree 나무에는 첫 부모 판이 그대로 들어 나무 차이로는 안 보이니 충돌 목록으로 잡는다(Fable 설계 검토)
+  r.g('reset', '-q', '--hard', 앞머리);
+  커밋('남의 일: 그림 처음', { 'lib/b.bin': '\0\x01bin1' });
+  r.g('checkout', '-q', '-b', 'side5');
+  커밋('곁: 그림 2', { 'lib/b.bin': '\0\x01bin2' });
+  r.g('checkout', '-q', '-');
+  커밋('고침: a 둘째 줄 9', { 'src/a.js': 넷줄('a', [2, 9, 1, 1]) });
+  커밋('남의 일: 그림 3', { 'lib/b.bin': '\0\x01bin3' });
+  assert.throws(() => r.g('merge', '-q', '--no-edit', 'side5'), '이진 충돌이 난다');
+  r.g('checkout', '--ours', '--', 'lib/b.bin');
+  const 이진풂 = 커밋('합침: 그림은 내 판으로', {});
+  병합인가();
+  await assert.rejects(api.다시하기({ 이름: 'mg-s', 폴더: path.join(r.뿌리, 'mg-s'), 앞: x.폴더 }), new RegExp(`${이진풂.slice(0, 9)}[^\\n]*lib/b\\.bin`));
+  // 문어발 병합 — 다시 합쳐 볼 수 없으니 어느 부모와라도 다른 경로 밖 파일을 모두 찍고 「가르지 못함」을 적는다. --경로밖으로 넘기면 묶음 글에도 남는다
+  r.g('reset', '-q', '--hard', 앞머리);
+  r.g('checkout', '-q', '-b', 'side6');
+  커밋('남의 가지: out 둘째 줄', { 'lib/out.js': 넷줄('o', [1, 7, 1, 1]) });
+  r.g('checkout', '-q', '-');
+  r.g('checkout', '-q', '-b', 'side7');
+  커밋('남의 가지: o2', { 'lib/o2.js': 'x\n' });
+  r.g('checkout', '-q', '-');
+  커밋('고침: a 셋째 줄 4', { 'src/a.js': 넷줄('a', [2, 1, 4, 1]) });
+  r.g('merge', '-q', '--no-edit', 'side6', 'side7');
+  assert.equal(r.g('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').length, 4, '부모 셋인 문어발 병합이다');
+  const 문어발 = r.g('rev-parse', 'HEAD').trim();
+  await assert.rejects(api.다시하기({ 이름: 'mg-u', 폴더: path.join(r.뿌리, 'mg-u'), 앞: x.폴더 }), new RegExp(`${문어발.slice(0, 9)}[^\\n]*lib/out\\.js[^\\n]*부모 3개인 문어발 병합이라`));
+  const u = await api.다시하기({ 이름: 'mg-t', 폴더: path.join(r.뿌리, 'mg-t'), 앞: x.폴더, 경로밖: '남의 가지 둘을 한꺼번에 합쳤다' });
+  assert.deepEqual(u.목록.경로밖.고침.map(c => [c.커밋, c.밖]), [[문어발, ['lib/o2.js', 'lib/out.js']]]);
+  assert.match(fs.readFileSync(path.join(u.폴더, '묶음-A.txt'), 'utf8'), new RegExp(`경로 밖\\(묶지 않음\\) lib/out\\.js — 커밋 ${문어발.slice(0, 9)}[^\\n]*문어발 병합이라[^\\n]*까닭: 남의 가지 둘을`));
 });
 
 test('다시(화면): 반영한 Fable P1은 같은 Fable이 고친 diff만 다시 확인하고, Fable 최종 전에 고친 아르곤 지적은 대상이 아니다', async t => {
