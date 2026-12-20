@@ -371,6 +371,7 @@
 - 원인: 도구가 입력의 일부 `\uXXXX`(보이지 않는 글자 · 줄 구분 글자)를 글자로 풀어 쓴다. 어느 범위를 푸는지는 나누어 보지 않았다.
 - 고침: 그 두 줄만 파이썬으로 다시 썼다. 역슬래시는 `chr(92)`로 이어 붙여 도구가 풀 글자가 입력에 없게 했다. 시험 파일의 보이지 않는 글자는 `String.fromCodePoint(0x200b)`처럼 코드로 만들었다.
 - 다시 확인: `grep -n` 결과에 `\u200b-\u200f`가 이스케이프 그대로 보이고, 0x2000~0x206f · 0xfeff 글자가 파일에 없으며(파이썬으로 셈), 서버 알림 시험 사례 그대로 옮긴 시험이 통과한다(`tests/PULSE의뢰확인.test.js`).
+- 12-19 덧붙임(Claude): 솔리오 맡기기 계약 시험(`company/solio-orders-contract.test.mjs`)을 Write 도구로 새로 쓰며 같은 일을 다시 겪었다. 새 시험 파일의 보이지 않는 글자는 처음부터 `String.fromCharCode(0x200b)`처럼 코드로 만들고, 기존 파일을 고치는 바꾸기 표는 `String.raw` 템플릿에 담아 이스케이프가 글자 그대로 들어가게 했다. 고친 뒤에는 파일의 보이지 않는 글자 수를 node로 세어 0인지 본다.
 
 ### Bash 도구의 히어독으로 코드를 덧붙이면 역슬래시가 빠지고, 긴 히어독은 셸이 따옴표를 못 맞춰 멈춘다 (2026-12-01 Claude)
 - 증상: 솔리오 「오픈소스」 짓기에서 `cat >> 파일 <<'EOF'`로 시험과 코드를 덧붙였더니 정규식의 역슬래시가 빠져(`p{L}`, `/d/`) 인용 확인이 조용히 틀렸다. 따옴표로 막은 히어독이어도 같았다. 130줄 넘는 `python - <<'PY'` 수정 스크립트는 「unexpected EOF while looking for matching」으로 한 줄도 돌지 않았다.
@@ -1236,6 +1237,12 @@
 - 고침: ① `codexExec인자`가 Windows(`win32`)에서 `-c windows.sandbox="elevated"`를 자동 전달한다(POSIX 기존 인자 유지, MSI PowerShell 7 추가 설치 불필요 — 기존 Store `pwsh.exe`로 0.1~0.5초 내 정상 동작). ② `윈도우샌드박스준비`가 실행 전 본 계정(`~/.codex`)에서 `bake1`·`bake2`로 `.sandbox-secrets/sandbox_users.json`과 `.sandbox/setup_marker.json` 2파일만 자동 동기화한다(`auth.json`·`config.toml`·`sessions/` 무접근, `CODEX_BIN` 시험 환경 격리, `node:sqlite` 지연 로드 OS 커널 배타 락 `BEGIN IMMEDIATE` + `busy_timeout`, 루트~말단 및 명시 `CODEX_BAKE_DIR` 전 세그먼트 정션·심볼릭 링크 차단, `O_RDONLY` fd `bigint` `(dev, ino)` 검증, JSON 필수 칸·사용자 이름 교차 검증, 전용 스테이징 폴더 선잠금 + `System32\icacls.exe` 현재 사용자 SID 단독 ACL `(OI)(CI)(F)`/`(F)`, `bigint` `(dev, ino)`+해시 동시 대조 롤백, 바꿔치기 감지 시 정리 생략·비재귀 `unlinkSync`+`rmdirSync`). ③ `샌드박스차단사유`에 `helper_sandbox_lock_failed`와 router ERROR `CreateProcessAsUserW failed` 감지를 추가하고 에코 프롬프트·모델 최종 답변(`codex\n<stdout>`) 오탐을 차단했다. ④ `본초기기준보강`이 `초기사본맵` 크기 차이와 CRLF→LF 정규화 바이트 일치만 빠르게 대조(64MB·바이너리 제외, 실행 중 실제 내용 수정은 충돌 유지)해 줄끝 오탐을 제거했다. ⑤ 로컬 `D:\data\.codex-bake\{bake1,bake2}\.sandbox-bin`의 옛 관리자 소유 폴더를 백업 이동하고 현재 사용자 소유로 재생성했다.
 - 운영 전제·한계: ① 새 `bake` 계정을 Windows에 추가할 때 `.sandbox-bin`은 반드시 현재 사용자 소유(관리자 전용 소유 금지)여야 한다. ② `D:\data\.codex-bake`처럼 비시스템 드라이브(`D:\`)는 상위에서 `Authenticated Users:(M)`을 상속할 수 있으므로, 공유 PC라면 해당 폴더 상속 ACL을 현재 사용자·`CodexSandboxUsers` 기준으로 점검한다(동기화 파일 자체는 매번 현재 사용자 단독 ACL로 잠근다). ③ 순수 Node.js 표준 `fs`(`renameSync`·`unlinkSync`·`rmdirSync`)에는 커널 핸들 기반 삭제·잠금 밖 외부 쓰기 배제 원자 비교교체 호출이 없어 남는 마이크로초 경계는 Fable 5.2 설계검토와 유호님 12-10 한계 승인(`gpt-worker-win-sandbox-r5-20261210`)으로 받아들인다.
 - 다시 확인: Windows `node --test tests/GPT워커.test.js tests/검수판11_이원화.test.mjs`(141/141 통과) · 리눅스 `synk-worker-1` `tests/GPT워커.test.js`(126/126 통과, Windows 전용 3건 건너뜀) · 실계정 `bake1` 자격 삭제 후 `node tools/GPT워커.js` E2E 실행(`sandbox: workspace-write`, `pwsh.exe`+`node -v` 0.38초 성공, 단독 ACL 확인, `안전 반입 1건 · 종료 0`).
+
+### `tools/GPT워커.js --허용경로`는 폴더 접두어와 파일 이름 그대로만 맞는다: 파일 이름 앞부분이나 별표를 주면 워커가 다 한 일도 허용 밖으로 잡혀 종료 4로 버려진다 (2026-12-19 Claude)
+- 증상: 솔리오 맡기기 서버 쪽(주문 모듈과 그 시험 등 여섯 파일)을 워커에 맡기며 `--허용경로`에 파일 이름 앞부분만 적었더니, 워커가 일과 시험 234건을 다 마친 뒤 여섯 파일을 모두 허용 밖으로 막아 아무것도 들여오지 못했고 격리 사본도 버려졌다(종료 4).
+- 원인: `경로검사`가 허용 목록을 접두어로만 본다. 바뀐 경로가 목록의 값과 같거나 `<값>/`로 시작해야 맞는다. 별표를 풀지 않고, `…/solio-orders` 같은 이름 앞부분은 `solio-orders.mjs`에도 `solio-orders.test.mjs`에도 맞지 않는다.
+- 고침: 새 파일과 고칠 파일은 경로를 이름 그대로 하나씩 쉼표로 적거나, 그 일만 쓰는 폴더 접두어로 준다. 맡기기 전에 목록이 바뀔 파일을 모두 덮는지 위 규칙으로 한 번 대 본다.
+- 다시 확인: `tools/GPT워커.js`의 `경로검사`(186행 근처)가 `k === 접두 || k.startsWith(접두 + '/')`로 대조하는지 보고, 허용 목록에 바뀔 파일 경로가 그대로 들어 있는지 본다.
 
 ### 헤르메스만 다른 GPT 계정으로 바꾸려면 독립 OAuth와 활성 자격을 함께 확인한다
 - 증상: 10-18 사용자 요청으로 헤르메스 접수 GPT를 다른 Microsoft(Outlook) 계정으로 바꿨다. 기존 Codex 그림 굽기에도 같은 계정 로그인이 있었지만 refresh token 사본을 함께 쓰면 회전 때문에 다른 세션이 무효가 될 수 있다.
