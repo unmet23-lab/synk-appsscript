@@ -9,6 +9,8 @@ const { randomBytes } = require('node:crypto');
 const 웹 = require('./아르곤웹.js');
 const { 아르곤웹돌리기 } = require('./lib/카본웹부르기.js');
 const { 웹먼저인가 } = require('./lib/카본웹먼저.js');
+const { 전부막힘 } = require('./lib/오리진웹상태.js');
+const { 구독대체 } = require('./lib/오리진구독대체.js');
 
 const 샌드박스 = path.join(os.homedir(), 'workspace', 'mcp-sandbox');
 const 기본폴더 = path.join(샌드박스, 'origin-tasks');
@@ -69,14 +71,30 @@ function 결과읽기(out, 번호) {
   return { 상태: '완료', 번호, 대화, 답 };
 }
 
+function 구독답(파일, 번호) {
+  const 답 = 웹.태스크본문(fs.readFileSync(파일, 'utf8'), 번호);
+  return 답 ? { 상태: '완료', 번호, 통로: 'AGY', 답 }
+    : { 상태: '확인필요', 번호, 통로: 'AGY', 사유: '구독 응답 확인 필요. 재전송하지 않습니다.' };
+}
+
+// 같은 일괄 접수에서 구독 실행기를 한꺼번에 여러 개 띄우지 않는다.
+let 구독순서 = Promise.resolve();
+function 차례대로(실행) {
+  const 완료 = 구독순서.then(실행);
+  구독순서 = 완료.catch(() => {});
+  return 완료;
+}
+
 async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   폴더 = 기본폴더, 실행 = 아르곤웹돌리기, 사용 = 웹먼저인가, 알림 = () => {}, 출발전,
+  막힘 = 폴더 === 기본폴더 ? 전부막힘 : () => false, 대체 = 구독대체,
 } = {}) {
   if (회수 !== undefined && !번호꼴.test(회수)) throw Error('회수 번호를 확인해 주세요.');
   const 번호 = 회수 || randomBytes(12).toString('hex');
   const dir = path.join(폴더, 번호);
   const 작업파일 = path.join(dir, '업무.json');
   const out = path.join(dir, '답.md');
+  const 구독파일 = path.join(dir, '구독답.txt');
   const 표시 = 웹.표시경로(out);
   const 내용 = 회수 ? null : 작업내용(글, 번호);
   if (미리보기) return { 상태: '미리보기', 내용 };
@@ -85,6 +103,7 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   if (회수) {
     if (!자리확인(dir, true) || !자리확인(작업파일, false)) throw Error('이 번호에 해당하는 의뢰가 없습니다.');
     if (자리확인(out, false)) return 결과읽기(out, 번호);
+    if (자리확인(구독파일, false)) return 구독답(구독파일, 번호);
     if (!자리확인(표시, false) || !웹.대화아이디(웹.표시읽기(out)?.대화)) return { 상태: '확인필요', 번호, 사유: '기록된 대화 주소가 없어 다시 보내지 않았습니다.' };
   }
   if (!사용()) return { 상태: '로컬', 사유: '현재 환경에서 Gemini 웹을 사용할 수 없습니다.' };
@@ -103,6 +122,27 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   }
   알림('오리진 태스크 ' + 번호 + (회수 ? ' 결과 확인' : 출발전 ? ' 동시출발 접수' : ' 대기열 등록'), 번호);
   const 동료 = 출발전 && !회수 ? await 출발전(계정인자, 웹.줄이름([{ out }])) : null;
+  // 웹을 호출하기 전에만 나눈다. 웹을 한번이라도 시도했거나 회수 중인 건은 구독으로 재전송하지 않는다.
+  if (!회수 && 막힘(계정인자)) {
+    const 대체결과 = await 차례대로(async () => {
+      const 재확인 = () => 자리확인(dir, true) && 자리확인(작업파일, false)
+        && JSON.stringify(태스크인자(폴더, null)) === JSON.stringify(계정인자)
+        && !자리확인(표시, false) && !자리확인(out, false) && !자리확인(구독파일, false);
+      if (!재확인()) throw Error('기존 접수나 등록 변경 확인 필요');
+      if (!막힘(계정인자)) return null;
+      const 대체방 = path.join(dir, '구독');
+      fs.mkdirSync(대체방);
+      try {
+        const 원문 = await 대체({ prompt: 내용.prompt, dir: 대체방, 인자: 계정인자,
+          재확인: () => 재확인() && 막힘(계정인자) });
+        fs.writeFileSync(구독파일, 원문, { flag: 'wx' });
+        return 구독답(구독파일, 번호);
+      } catch {
+        return { 상태: '로컬', 번호, 통로: '현재 세션', 사유: '웹 전송 전 전체 중지, AGY 답 미확인. 현재 세션에서 직접 처리하고 외부에 재전송하지 마세요.' };
+      }
+    });
+    if (대체결과) return 대체결과;
+  }
   const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', ...계정인자];
   if (동료) 인자.push('--동시표', 동료);
   if (병렬 && !회수) 인자.push('--태스크병렬', 병렬);

@@ -305,3 +305,103 @@ test('등록 계정을 줄이면 추가 계정을 찾지 않고 일반 배정에
   assert.equal(호출.length, 5);
   assert.deepEqual(r.출발, { 이유: '일반 배정', 대기ms: 0 });
 });
+
+test('사용 중인 계정은 대기하고 전체 한도나 사람 확인 때만 구독으로 전환한다', t => {
+  const { 상태, 전부막힘 } = require('../tools/lib/오리진웹상태.js');
+  const 인자 = 태스크인자(임시(t, true), null);
+  let 꺼짐 = false, 맞음 = true, 쉼 = null, 까닭 = '';
+  const api = {
+    꺼진줄: () => 꺼짐, 줄쉼: () => 쉼, 구독끝난줄: () => false,
+    태스크가족: () => ({ 맞음: () => 맞음 }),
+    줄들읽기: () => [{ 키: 'a', 줄: 'gemini-a', 쥔이: 'busy', 꺼진까닭: 까닭 }],
+  };
+  assert.equal(상태(인자, api).빈자리, 0);
+  assert.equal(전부막힘(인자, api), false);
+  쉼 = { 꼴: '권한창', 까지: Date.now() + 1000 };
+  assert.equal(전부막힘(인자, api), false);
+  쉼.꼴 = '한도';
+  assert.equal(전부막힘(인자, api), true);
+  꺼짐 = true;
+  assert.equal(전부막힘(인자, api), false);
+  까닭 = '로봇 확인(sorry)';
+  assert.equal(전부막힘(인자, api), true);
+  맞음 = false;
+  assert.equal(전부막힘(인자, api), false);
+});
+
+test('전체 장애에서는 독립 업무를 한 번씩 순서대로 구독에 보내고 회수는 저장 답으로 끝낸다', async t => {
+  const 폴더 = 임시(t, true);
+  let 동시 = 0, 시도 = 0, 알림 = 0;
+  const 설정 = { 폴더, 사용, 막힘: () => true, 알림: () => 알림++, 실행: assert.fail,
+    대체: async ({ prompt, 재확인 }) => {
+      시도++;
+      assert.equal(++동시, 1);
+      assert.ok(재확인());
+      const 번호 = /START-([a-f0-9]{24})/.exec(prompt)[1];
+      await new Promise(resolve => setImmediate(resolve));
+      동시--;
+      return ['START-' + 번호, '남은 재고는 8개입니다. 처음 10개에서 3개를 빼고 1개를 더합니다.', 'END-' + 번호].join('\n');
+    } };
+  const r = await 동시분배([글, 글 + ' 재고 수를 두 번 확인해 줘.'], 설정);
+  assert.equal(r.상태, '완료');
+  assert.equal(알림, 2);
+  for (const x of r.결과) {
+    assert.equal(x.통로, 'AGY');
+    assert.deepEqual(await 분배({ 회수: x.번호 }, { ...설정, 사용: () => false }), x);
+  }
+  assert.equal(시도, 2);
+});
+
+test('웹 전송 직후 장애와 구독 실패 때 다른 통로로 중복 전송하지 않는다', async t => {
+  const 폴더 = 임시(t, true);
+  let 막힘 = false, 구독수 = 0, 웹수 = 0;
+  const 설정 = { 폴더, 사용, 막힘: () => 막힘,
+    실행: async () => { 웹수++; 막힘 = true; return { 꼬리: '웹 태스크 결과 미확인' }; },
+    대체: async () => { 구독수++; throw Error('실패'); } };
+  const 첫 = await 분배({ 글 }, 설정);
+  assert.equal(구독수, 0);
+  assert.equal((await 분배({ 회수: 첫.번호 }, 설정)).상태, '확인필요');
+  const 둘 = await 분배({ 글 }, 설정);
+  assert.equal(둘.상태, '로컬');
+  assert.equal((await 분배({ 회수: 둘.번호 }, 설정)).상태, '확인필요');
+  assert.deepEqual([웹수, 구독수], [1, 1]);
+});
+
+test('등록한 구독 계정만 쓰고 변경된 등록과 다른 계정의 응답은 거절한다', async t => {
+  const { 구독대체 } = require('../tools/lib/오리진구독대체.js');
+  const dir = 임시(t, true);
+  const 가상계정 = 이름 => ({ 집: dir, 이름, 메일: 이름 + '@gmail.com' });
+  const a = 가상계정('testa');
+  let 보냄 = 0, account = 'testa', 가능 = true;
+  const 계정 = { 계정들: () => [a, 가상계정('testb'), { ...a, 메일: '' }],
+    고르기: ({ 목록 }) => { assert.deepEqual(목록, [a]); return a; } };
+  const 구독 = {
+    넘기며부르기: ({ 고르기, 부름 }) => 부름({ 계정: 고르기([]) }),
+    한번부르기: () => { 보냄++; return { route: 'google-ai-subscription', selectedModel: 'gemini-4-carbon-high', account, finishReason: 'SUCCESS', text: '답' }; },
+  };
+  const 요청 = () => 구독대체({ dir, prompt: 글, 인자: 태스크인자(dir, null), 재확인: () => 가능 }, { 계정, 구독 });
+  assert.equal(await 요청(), '답');
+  account = 'testb';
+  await assert.rejects(요청, /응답 확인/);
+  가능 = false;
+  await assert.rejects(요청, /등록 변경/);
+  assert.equal(보냄, 2);
+});
+
+test('자동 감시가 전체 중지와 복구를 한 번씩 알리고 실패한 알림만 다시 보낸다', t => {
+  const { 점검 } = require('../tools/오리진태스크감시.js');
+  const 폴더 = 임시(t);
+  let 가능 = 1, 시도 = 0;
+  const 읽기 = () => ({ 가능, 계정: [{ 키: 'a', 상태: 가능 ? '가능' : '사람 확인' }], 대체가능: !가능 });
+  const 실행 = () => 점검({ 폴더, 읽기, 알리기: () => ++시도 > 1 });
+  실행();
+  가능 = 0;
+  assert.equal(실행().알림성공, false);
+  assert.equal(실행().알림성공, true);
+  실행();
+  가능 = 1;
+  실행();
+  실행();
+  assert.equal(시도, 3);
+  assert.equal(fs.readFileSync(path.join(폴더, '자동감시', '변화.jsonl'), 'utf8').trim().split('\n').length, 4);
+});
