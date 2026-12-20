@@ -60,4 +60,4 @@ if(require.main===module){
   새로읽기().then(snapshot=>{fs.mkdirSync(parent,{recursive:true});console.log(run(snapshot,parent));})
     .catch(()=>{console.error('공개 측정 범위와 방문 통계, 저장 폴더를 확인하세요.');process.exitCode=1;});
 }
-module.exports={report,run,canon};
+module.exports={report,run,canon,tables};

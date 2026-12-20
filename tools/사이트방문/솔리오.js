@@ -18,7 +18,26 @@ const 방문시작 = Date.parse('2026-12-08T19:57:05Z');
 const 폴더 = () => path.join(path.dirname(요약자리()), 'solio');
 class 안내 extends Error {}
 
-function 일별자료(값들, 범위, 지금, 이전 = null) {
+function 게시반응(줄들, days, keys, firstDay) {
+  const registered = new Set(keys.filter(k => /^m-[a-z0-9-]{3,34}$/.test(k)));
+  const rows = new Map();
+  for (const {date, first, limited, counts} of days.slice(1)) {
+    if (first || limited || !counts || date <= '2026-12-16') continue;
+    for (const key of registered) rows.set(key + '/' + date, {
+      게시키: key, 날짜: date, 방문: 0, 체험: firstDay && date >= firstDay ? 0 : null
+    });
+  }
+  for (const r of 줄들) {
+    if (r.쪽 !== '/shift/solio/' || !registered.has(r.꼬리표)) continue;
+    const row = rows.get(r.꼬리표 + '/' + 한국날(r.시각));
+    if (!row) continue;
+    if (r.기록 === 기록.들어옴) row.방문++;
+    if (row.체험 !== null && r.기록 === 기록.누름 && r.누른것 === '체험 열기') row.체험++;
+  }
+  return [...rows.values()].map(r => ({...r, 방문:String(r.방문), 체험:r.체험 === null ? '' : String(r.체험)}));
+}
+
+function 일별자료(값들, 범위, 지금, 이전 = null, campaign) {
   const 시각 = 지금.toISOString();
   const 경로들 = [...페이지.keys()];
   if (!경로들.every(p => 범위.measured.includes(p))) throw new 안내('솔리오의 공개 측정 범위를 확인할 수 없습니다.');
@@ -54,15 +73,17 @@ function 일별자료(값들, 범위, 지금, 이전 = null) {
     });
     return { label: 페이지.get(쪽), days };
   });
-  return { asOf: new Date(+지금 + 540 * 60000).toISOString().slice(0, 16).replace('T', ' '), pages };
+  const result = { asOf: new Date(+지금 + 540 * 60000).toISOString().slice(0, 16).replace('T', ' '), pages };
+  if (campaign) result.게시반응 = 게시반응(판독.줄들, pages[0].days, campaign.keys, campaign.firstDay);
+  return result;
 }
 
-async function 새로읽기({ 지금 = new Date(), 이전 = 요약읽기(), 읽기 = 시트조회, fetch기 = fetch } = {}) {
+async function 새로읽기({ 지금 = new Date(), 이전 = 요약읽기(), 읽기 = 시트조회, fetch기 = fetch, campaign } = {}) {
   const 범위 = await 범위읽기({ 설정, 앞요약: 이전, fetch기, 지금 });
   if (범위.상태 !== '공개본 확인' || ![...페이지.keys()].every(p => 범위.measured.includes(p))) {
     throw new 안내('현재 사이트의 방문 통계 적용 목록을 확인할 수 없습니다.');
   }
-  return 일별자료(await 읽기(), 범위, 지금, 이전);
+  return 일별자료(await 읽기(), 범위, 지금, 이전, campaign);
 }
 
 async function 시트조회() {
@@ -121,4 +142,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 일별자료, 새로읽기, 보고서, 저장, 폴더, 바로가기 };
+module.exports = { 일별자료, 새로읽기, 보고서, 저장, 폴더, 바로가기, 게시반응 };

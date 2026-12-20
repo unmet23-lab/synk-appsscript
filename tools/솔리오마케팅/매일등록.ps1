@@ -1,0 +1,20 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param([switch]$Apply)
+$ErrorActionPreference='Stop'
+$name='SYNK Solio Daily Marketing'
+$mark='SYNK / Solio / daily local marketing v1'
+$dir=Join-Path $env:LOCALAPPDATA 'synk\ops\SYNK-appsscript'
+$file=Join-Path $dir 'tools\솔리오마케팅\매일.cjs'
+$node=(Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+$identity=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$old=Get-ScheduledTask -TaskPath '\' -TaskName $name -ErrorAction SilentlyContinue
+if($old -and ($old.Description -ne $mark -or $old.Principal.UserId.Split('\')[-1] -ne $identity.Split('\')[-1])){throw 'Task name already used'}
+if([TimeZoneInfo]::Local.Id -ne 'Korea Standard Time'){throw 'KST required'}
+if(!$Apply){Write-Output "$name 08:30 KST, interactive, $file";return}
+if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw 'Update the operations checkout first'}
+$action=New-ScheduledTaskAction -Execute $node -Argument ('"'+$file+'"') -WorkingDirectory $dir
+$daily=New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(8).AddMinutes(30))
+$settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 15) -Hidden
+$principal=New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName $name -TaskPath '\' -Description $mark -Action $action -Trigger $daily -Settings $settings -Principal $principal -Force | Select-Object TaskName,State

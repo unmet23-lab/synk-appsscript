@@ -6,14 +6,17 @@ const {checkUrl}=require('./site-probe.cjs');
 const {privateText}=require('./office-page-privacy.cjs');
 const {hash}=require('./solio-ops-sources.cjs');
 const {content}=require('./solio-marketing-content.cjs');
+const daily=require('./solio-marketing-daily.cjs');
 
 const schemas={
   마케팅근거:['확인일','구분','채널','주제','방식','반응','주소'],
   홍보소재:['상품','질문','설명','행동','주소','사진'],
   홍보성과:['실험','상품','채널','시작일','종료일','안','노출','방문','문의','구매','매출','비교확인'],
-  단골기록:['가명','날짜','상품','주기','동의']
+  단골기록:['가명','날짜','상품','주기','동의'],
+  ...daily.schemas
 };
 const guide={
+  ...daily.guide,
   마케팅근거:'최근 30일에 확인한 수요 또는 경쟁 자료입니다. 주제에 사업계획서의 상품명이나 업종을 넣으세요. 방식에는 찾는 조건이나 경쟁사의 제안을, 반응에는 확인한 횟수만 적으세요. 공개 https 주소 한 곳에 한 줄입니다.',
   홍보소재:'한 번에 한 상품입니다. 사업계획서에 있는 상품명과 공개할 질문, 설명, 행동을 각각 42자 안으로 적으세요. 공개 https 주소는 선택입니다. 사진을 함께 쓰려면 원본/홍보에 대표.jpg 한 장을 넣고 사진 칸에 대표.jpg를 적으세요.',
   홍보성과:'같은 기간과 상품, 채널의 A와 B를 한 줄씩 적으세요. 중복 없이 나눈 두 집단에서 같은 기간에 앞 단계까지 거친 사람과 매출(원)을 집계했다면 비교확인에 예를 적으세요. 미확인은 공란입니다.',
@@ -177,7 +180,8 @@ function build(ctx){
   // Drop leading empty fields before internal() can truncate them to an ellipsis.
   const channel=internal((canon.channels||'').replace(/^[\s,，/]+/u,''));
   const channels=channel.split(/[,，\n/]/).map(x=>x.trim()).filter(Boolean);
-  const primary=channels.find(c=>needs.some(n=>n.채널===c))||channels[0]||'고객이 질문하는 공개 채널 하나를 고르세요';
+  const morning=daily.plan(ctx,{needs,channels,product,goal,focus,clean,address,number,plus});
+  const primary=morning.primary;
   const summary=['대상  '+who,'상품  '+product,'목표  '+goal,'우선 채널  '+primary,next,
     focus?'직접 보여 줄 차별점  '+focus:'첫 사용 예시를 한 건 보여 주세요.',
     rivals.length?'경쟁사가 강조한 내용  '+rivals[0].방식+'\n우리 상품을 쓸 때 달라지는 점을 같은 상황에서 보여 주세요.':'같은 상품을 알리는 다른 업체의 안내 한 곳을 찾아보세요.',
@@ -191,6 +195,7 @@ function build(ctx){
     label:'홍보 계획과 기준값 저장',outputs:[file('홍보 계획',summary),file('수요와 경쟁',source),file('점검일 성과',baseline)],
     choices:started?[{id:'clear',label:'점검 마치기',key:'marketingTest',value:null}]:
       [{id:'start',label:'일주일 뒤에 점검하기',key:'marketingTest',value:{date:plus(today,7),proof}}]}];
+  cards.push(morning.card);
   if(tables.홍보성과?.length)cards.push({id:'order-promo-results',kind:'work',title:'방문부터 구매까지 살펴보기',detail:baseline,outputs:[file('홍보 성과와 다음 실험',baseline)],label:'비교 결과 저장'});
   if(tables.단골기록?.length){
     const regular=regulars(tables.단골기록,today);

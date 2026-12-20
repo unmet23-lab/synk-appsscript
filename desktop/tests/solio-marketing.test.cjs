@@ -13,6 +13,52 @@ const copy={상품:'딸기 케이크',질문:'크기를 어떻게 고를까요?'
 const metric={실험:'첫 줄',안:'A',채널:'블로그',상품:'딸기 케이크',시작일:'2026-12-01',종료일:'2026-12-18',노출:'200',방문:'100',문의:'15',구매:'5',매출:'200000',비교확인:'예'};
 const member={가명:'P0012',상품:'딸기 케이크',날짜:'2026-11-19',동의:'예',주기:'30'};
 const ctx={today,canon,state:{},tables:{},files:[]};
+const daily=(tables,day=today)=>build({...ctx,today:day,canon:{...canon,channels:'지역 게시판,블로그'},tables})
+  .find(x=>x.id==='order-promo-daily');
+const post={게시키:'m-blog-test',상품:canon.products,채널:'블로그',게시일:'2026-12-11'};
+const event={게시키:post.게시키,날짜:'2026-12-18',방문:'12',체험:'0'};
+const lead={건번호:'D0001',게시키:post.게시키,단계:'상담',변경일:'2026-12-17',다음확인일:today};
+test('draft schedule is stable on a second run, includes three formats and crosses New Year',()=>{
+  const tables={홍보소재:[copy]};
+  const agenda=day=>daily(tables,day).outputs[1].bytes;
+  const first=agenda('2026-12-30');
+  assert.equal(first,agenda('2026-12-30'));
+  assert.match(first,/2026-12-30  숏폼/);
+  assert.match(first,/2027-01-01  SNS/);
+  assert.match(first,/2027-01-04  블로그/);
+  const tags=s=>[...s.matchAll(/\?from=(m-[a-z0-9-]+)/g)].map(m=>m[1]);
+  assert.equal(new Set(tags(first)).size,3);
+  assert.equal(tags(first)[1],tags(agenda('2026-12-31'))[0]);
+  assert.match(daily(tables).detail,/실제 문의 기록이 없습니다/);
+});
+test('confirmed cases rank channels, counters alone never create a sale',()=>{
+  const tables={게시기록:[post],게시반응:[event],영업진행:[lead],마케팅근거:[row]};
+  const report=daily(tables).detail;
+  assert.match(report,/추천 채널  블로그/);
+  assert.match(report,/D0001  상담/);
+  assert.match(report,/매출확인 0건/);
+  assert.match(report,/방문 12회  체험 0회  연결 문의 1건/);
+  const paid={...lead,단계:'매출확인',다음확인일:''};
+  assert.match(daily({...tables,영업진행:[paid]}).detail,/연결 문의 1건  매출확인 1건/);
+  assert.match(daily({...tables,게시기록:[post,post]}).detail,/D0001  상담  .*경로 미확인/);
+  for(const suffix of ['?item=3','#x'])assert.doesNotMatch(daily({홍보소재:[{...copy,주소:copy.주소+suffix}]}).detail,/from=m-/);
+  const sites=[{label:'수요 게시판',status:'ok',url:'https://example.org/post',text:'딸기 케이크 추천해 주세요'}];
+  assert.match(build({...ctx,canon:{...canon,channels:'블로그,example.org'},sites}).find(x=>x.id==='order-promo-plan').detail,/우선 채널  블로그/);
+  const weak=daily({...tables,영업진행:[],마케팅근거:[],게시기록:[{...post,채널:'지역 게시판'}]}).detail;
+  assert.match(weak,/링크 앞에 결과 예시/);
+  assert.match(weak,/실제 문의 기록이 없습니다/);
+});
+test('ambiguous rows, future days, duplicate keys, bad dates and private values are excluded',()=>{
+  const tables={게시기록:[post],게시반응:[event,event,{...event,날짜:today},{...event,날짜:'2026-12-10'}],
+    영업진행:[lead,lead,{...lead,건번호:'D0003',다음확인일:'2026-12-14'},{...lead,건번호:'010-1234-5678'}]};
+  const report=daily(tables).detail;
+  assert.match(report,/방문 미측정  체험 미측정  연결 문의 0건/);
+  assert.doesNotMatch(report,/010-|D0001|D0003/);
+  assert.match(report,/8행/);
+  assert.match(daily({...tables,게시기록:[post,post]}).detail,/등록되기 전/);
+  const partial=daily({게시기록:[post],게시반응:[{...event,체험:''}]}).detail;
+  assert.match(partial,/방문 12회  체험 미측정/);
+});
 test('channel selection uses the same fallback and priority in the card and saved plan',()=>{
   const check=(channels,expected)=>{
     const plan=build({...ctx,canon:{...canon,channels},tables:{마케팅근거:[row]}})
@@ -92,7 +138,7 @@ test('live ops host, today routing, preview, consent, local export, stale input 
   await run('connect');
   const {opsBot}=await import('../renderer/solio-office-model.mjs');
   const cards=d.data.cards.filter(c=>c.id.startsWith('order-promo-'));
-  assert.equal(cards.length,4);
+  assert.equal(cards.length,5);
   const plan=cards.find(c=>c.id.endsWith('-plan'));
   assert.match(plan.detail,/후보 2건/);
   assert.match(plan.detail,/월 매출 3000000원/);
@@ -107,8 +153,8 @@ test('live ops host, today routing, preview, consent, local export, stale input 
   assert.ok(card().canExport);
   const {fromOps}=await import('../renderer/solio-today-list.mjs');
   const todayRows=fromOps(d.data).items.filter(item=>item.id.startsWith('ops:order-promo-'));
-  assert.equal(todayRows.length,4);
-  for(const kind of ['plan','copy','results']){
+  assert.equal(todayRows.length,5);
+  for(const kind of ['plan','copy','results','daily']){
     const item=todayRows.find(item=>item.id.endsWith('-'+kind));
     assert.ok(item.detail.acts.some(a=>a.run?.ops?.make),kind);
   }
