@@ -1,0 +1,196 @@
+// 시간별 PC 수집. 그록에는 기존 선별기의 비식별 분류만 전달한다. 게시판 원문, 개인 정보와 본문 인용은 저장하지 않는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import page from '../lib/공개쪽읽기.js';
+import locks from '../lib/backup-primitives.cjs';
+import shared from '../lib/공용작업본.js';
+import {seoul,key,DAY} from './선별.mjs';
+import {plans} from './기획대조.mjs';
+import {boardLinks} from './영상게시판.mjs';
+import {specialist,hints,stable} from './전문게시판.mjs';
+import {recent} from './반복발주.mjs';
+import {scout} from './발주탐색.mjs';
+import {board} from './수주목록.mjs';
+import {budget,loadBook,hourOf} from './속보장부.mjs';
+import {workLink} from './맞춤준비.mjs';
+import {week} from './속보성과.mjs';
+import {feedback} from './성과.mjs';
+
+export function save(file,data){
+  const tmp=file+'.'+randomUUID()+'.tmp';
+  fs.writeFileSync(tmp,data,{flag:'wx',mode:0o600});
+  fs.renameSync(tmp,file);
+}
+export function closing(headline,day){
+  if(/오늘 마감|D-DAY/i.test(headline))return day;
+  const iso=headline.match(/(20\d\d-\d\d-\d\d)\s*(?:모집\s*)?마감/)?.[1];
+  if(iso)return iso;
+  const md=headline.match(/(\d{1,2})\/(\d{1,2})\s*모집 마감/);
+  if(!md)return '';
+  const year=Number(day.slice(0,4))+Number(day.slice(5,7)==='12'&&Number(md[1])===1);
+  return year+'-'+md[1].padStart(2,'0')+'-'+md[2].padStart(2,'0');
+}
+export async function discover(read,day,history,errors){
+  const [specific,normal]=await Promise.all([
+    specialist(read,day,history,errors,true),boardLinks(read,new Set(),errors,false,true)
+  ]);
+  const unique=new Map();
+  for(const {url,headline,priority,closed} of normal){
+    const due=closing(headline,day);
+    const cue=hints(headline,'',day,due);
+    unique.set(url,{url,stamp:key(stable(headline)),score:priority+cue.bonus+Number(/(?:[3-9]\d|\d{3,})만\s*~\s*\d+만원/.test(headline))*5,closed,...cue});
+  }
+  for(const item of specific)unique.set(item.url,item);
+  return [...unique.values()];
+}
+const time=ms=>new Date(ms+9*3600000).toISOString().slice(0,16).replace('T',' ');
+export function select(items,book,previous,history,handled,now,spent){
+  const hour=hourOf(now);
+  // 오전에는 기본 조사 몫을 남기고, 오후에는 새 공고와 긴급 건만 쓴다. 마지막 두 회차에서 남은 자리를 푼다.
+  const cap=hour<12?2:hour<14?3:hour<18?8:hour<21?9:10;
+  const pending=[];
+  let changed=0,fresh=0;
+  for(const item of items){
+    const id=key(item.url),old=book.list[id]||previous?.list[id];
+    const known=history.find(r=>r.url===item.url);
+    const same=!!old&&old.stamp===item.stamp&&old.closed===!!item.closed;
+    const update=old?!same:!!known?.stamp&&known.stamp!==item.stamp;
+    const first=old?.first??now;
+    const updated=update?now:old?.updated??first;
+    const linked=book.changes[id]||previous?.changes[id];
+    const main=!book.changes[id]&&(book.charges.some(x=>x.id===id&&x.kind==='기본')||known?.main);
+    const recentMatch=!old&&known?.stamp===item.stamp&&(!item.fast||known.day===seoul(now))&&Date.parse(seoul(now))-Date.parse(known.day)<3*DAY;
+    const checked=same&&old.checked||(!update&&(main||recentMatch)?now:0);
+    book.list[id]={stamp:item.stamp,first,updated,checked,closed:!!item.closed,postedAt:old?.postedAt||item.postedAt||null};
+    if(item.closed||item.due&&item.due<seoul(now)){
+      if(linked?.row||main||known)book.changes[id]={url:item.url,at:now,reason:'목록 마감 확인',
+        ...(linked?.record?{record:{...linked.record,status:'마감'}}:{})};
+      continue;
+    }
+    const urgentRefresh=item.fast&&!item.low&&checked&&seoul(checked)<seoul(now)&&!main;
+    if(recentMatch||same&&checked&&now-checked<3*DAY&&!urgentRefresh)continue;
+    if(book.charges.filter(x=>x.id===id&&x.kind==='속보').length>=2&&!update)continue;
+    if(!update&&main)continue;
+    if(handled.has(id))continue;
+    if(update){
+      changed++;
+      book.changes[id]={url:item.url,at:now,reason:'조건 변경으로 재확인 필요'};
+    }else if(!old)fresh++;
+    const newPost=!old||update||now-updated<2*3600000;
+    const fast=item.fast&&!item.low;
+    if(hour>=14&&hour<21&&!newPost&&!fast&&!item.known&&!item.high)continue;
+    if(item.low&&hour<21)continue;
+    const rank=item.score+(newPost?4:0)+(update?6:0)+(item.known?5:0);
+    pending.push({...item,id,rank,first});
+  }
+  pending.sort((a,b)=>Number(!!b.fast&&b.high)-Number(!!a.fast&&a.high)||b.rank-a.rank||(b.date||'').localeCompare(a.date||'')||a.url.localeCompare(b.url));
+  const n=Math.max(0,Math.min(cap-spent,hour>=21?10:hour>=14?1:2));
+  const queue=pending.slice(n,n+5).map(({url,due,high,fast,known,recurring})=>({url,due,high,fast,known,recurring}));
+  return {picked:pending.slice(0,n),changed,fresh,queue,waiting:Math.max(0,pending.length-n)};
+}
+export function summaryText(book){
+  const s=book.scans.at(-1);
+  const out=['# 외주 조기 발견', '',time(s.at)+' 한국 시각 기준','',
+    '목록 후보 '+s.found+'건 중 처음 본 공고 '+s.fresh+'건, 변경 '+s.changed+'건. 이번 상세 대조 '+s.checked+'건, 오늘 누적 '+s.spent+'건.',
+    '마감일만 있는 내일 공고는 긴급 확인용입니다. 정확한 시각과 접수 상태를 다시 확인합니다.',
+    ...s.errors,'','[수주 진행 목록](./수주목록.md)',''];
+  if(s.queue?.length){
+    out.push('## 상세 원문 확인 대기 '+s.waiting+'건','목록에서 확인한 단서입니다. 지원 자격과 수익성은 아직 검증하지 않았습니다.','');
+    for(const q of s.queue)out.push('- [원문]('+q.url+')  '+(q.due||'마감 확인 필요')+(q.fast?' 접수 시각 확인':'')+
+      (q.high?' 30만 원 이상 표시, 지급 단위 확인':'')+(q.recurring||q.known?' 반복 발주 단서':''));
+    out.push('');
+  }
+  const values=Object.values(book.changes).sort((a,b)=>(b.row?.priority??-100)-(a.row?.priority??-100));
+  for(const x of values){
+    const v=x.row,r=x.record;
+    out.push('## '+(v?v.estimate?.grade||'조건 확인':r?.status||x.reason),time(x.at)+' 확인  [원문]('+x.url+')  '+(v?.deadline||r?.deadline||'마감 확인 필요'));
+    if(r)out.push(r.type+(r.agency?' / 대행사 또는 제작사':'')+(r.repeat?' / 장기 협업 언급':'')+(r.previous?' / 직전 공고와 '+r.gap+'일 간격':''));
+    if(v){
+      if(v.estimate?.projectMin)out.push('게시 총예산 '+v.estimate.projectMin/10000+'만 원부터 '+v.estimate.projectMax/10000+'만 원까지. 작업량 확인 전 수익성 판단 보류.');
+      if(v.estimate?.editFloor)out.push('편집만 맡는 경우 편당 '+v.estimate.editFloor/10000+'만 원부터 협의. 별도 계약 여부 확인.');
+      if(v.estimate?.low)out.push('편당 하한 '+v.estimate.low+'원, 가정한 비용 차감 후 잔액 '+v.estimate.net+'원.');
+      out.push(v.tags.join(', '),'[준비 자료](./수주자료/'+v.id+'/준비.md)  [검토 단계](./수주목록.md)');
+    }
+    else if(r?.preparation){
+      out.push(r.preparation,workLink(r.sample),'첫 확인 질문  '+(r.question||'실제 발주 일정과 범위를 확인합니다.'));
+      if(r.rate?.low)out.push('예정 단가 하한 '+r.rate.low+'원. 발주 확정 전에는 수익으로 잡지 않습니다.');
+    }
+    const first=book.list[key(x.url)]?.first;
+    if(first)out.push('목록 첫 확인 '+time(first)+(book.list[key(x.url)].checked?'  상세 확인 '+time(book.list[key(x.url)].checked):''));
+    out.push('');
+  }
+  if(!values.length)out.push('이번에 추가로 대조한 상세 공고가 없습니다.');
+  return out.join('\n')+'\n';
+}
+export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose,listing=discover,index,events,refresh=true}){
+  const day=seoul(now),errors=[];
+  if(hourOf(now)<8||hourOf(now)>22)return {결과:'운영 시간 밖'};
+  fs.mkdirSync(dir,{recursive:true});
+  const unlock=locks.acquireLock(path.join(dir,'.brief.lock'));
+  if(!unlock)throw Error('회사 조사 진행 중');
+  try{
+    index??=plans(repo);
+    if(!index||index.missing?.length)throw Error('기획 장부 누락');
+    const account=budget(dir,day,save),{book,flush,spent}=account;
+    const previous=loadBook(dir,seoul(now-DAY));
+    const history=[...Object.values(book.changes).map(x=>x.record).filter(Boolean).map(x=>({...x,day})),
+      ...(account.main?.rows||[]).map(x=>({url:x.url,main:true,day})),...account.prior.map(x=>({...x,day})),...recent(dir,day,errors)];
+    events??=[root,path.dirname(root),dir].flatMap(p=>feedback(p,day));
+    const handled=new Set(events.map(e=>e.id));
+    book.retry??=previous?.retry||{};
+    const get=read;
+    read=async(url,opts)=>{
+      const host=new URL(url).hostname;
+      if(book.retry[host]>now)return {됨:false,상태:429};
+      const r=await get(url,opts);
+      if([403,429].includes(r?.상태)){
+        book.retry[host]=now+3*3600000;
+        if(!errors.includes(host+' 접근 제한으로 3시간 대기'))errors.push(host+' 접근 제한으로 3시간 대기');
+        flush();
+      }
+      return r;
+    };
+    const items=await listing(read,day,history,errors);
+    if(!items.length&&errors.length&&!Object.values(book.retry).some(t=>t>now))throw Error('외주 목록 대조 미완료');
+    const {picked,changed,fresh,waiting,queue}=select(items,book,previous,history,handled,now,spent());
+    for(const item of picked){
+      book.changes[item.id]={url:item.url,at:now,reason:'상세 확인 중'};
+    }
+    flush();
+    if(picked.length){
+      const result=await scout({dir,day,index,save,increment:true,read,choose,remaining:picked.length,
+        debit:url=>account.debit(url,'속보'),past:history,seen:new Set(),links:async()=>[],extra:async()=>picked,find:async()=>[]});
+      errors.push(...result.errors);
+      for(const item of picked){
+        const row=result.rows.find(x=>x.id===item.id),record=result.records.find(x=>x.url===item.url);
+        if(record&&!(record.status==='그록 보류'&&result.errors.length))book.list[item.id].checked=now;
+        if(row){
+          row.priority+=item.fast&&!item.low?4:0;
+          row.sourceVersion=key(row.sourceVersion+item.stamp);
+        }
+        book.changes[item.id]={url:item.url,at:now,row,record,reason:record?'선정 보류':'원문 확인 실패'};
+      }
+    }
+    const scan={at:now,found:items.length,fresh,changed,checked:picked.length,waiting,queue,spent:spent(),errors};
+    book.scans.push(scan);
+    flush();
+    const metrics=week(dir,now,events);
+    book.week=metrics.count;
+    flush();
+    save(path.join(dir,'외주속보.md'),summaryText(book)+'\n'+metrics.lines.join('\n'));
+    if(refresh)board({repo,dir,root},[],now);
+    const rows=Object.values(book.changes).filter(x=>x.row);
+    return {결과:errors.length?'일부 확인 필요':'받음',목록후보:items.length,처음발견:fresh,조건변경:changed,상세:scan.checked,
+      오늘누적:scan.spent,대기:waiting,선별:rows.length,우선:rows.filter(x=>x.row.estimate?.grade==='우선 검토').length,경고:errors};
+  }finally{unlock();}
+}
+if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
+  if(process.argv.slice(2).join(' ')!=='--실행')throw Error('외주속보.mjs --실행');
+  const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
+  const base=path.join(os.homedir(),'Documents','SYNK-보관함','홍보마케팅');
+  try{console.log(JSON.stringify(await scan({repo,root:path.join(base,'웹봇'),dir:path.join(base,'뮤즈')})));}
+  catch(e){console.error('외주 조사 실패',e.code||e.message);process.exitCode=1;}
+}

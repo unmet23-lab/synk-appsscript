@@ -51,7 +51,15 @@ function 요일(날짜) { return 요일표[new Date(Date.parse(`${날짜}T12:00:
  *  주간 주기 {"매주": "일" | ["일", "수"], "시각": "HH:MM"}는 요일이 맞든 아니든 회차를 주고 요일맞음 · 요일목록을 붙인다(12-08 주간 AI 레이더). */
 function 오늘회차(일, 지금) {
   const 주기 = 일.주기 || {};
-  const 시각 = 주기.매일 || 주기.시각;
+  let 시각 = 주기.매일 || 주기.시각;
+  if (주기.매시 != null) {
+    if (!Array.isArray(주기.매시) || 주기.매시.length !== 2 || !주기.매시.every(Number.isInteger)) return null;
+    const [시작, 끝] = 주기.매시;
+    if (시작 < 0 || 끝 > 23 || 시작 > 끝) return null;
+    // 절전 뒤에는 해당 시간만 처리하고 지난 회차를 한꺼번에 실행하지 않는다.
+    const 시 = Math.max(시작, Math.min(끝, Number(서울(지금).slice(11,13))));
+    시각 = String(시).padStart(2, '0') + ':00';
+  }
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(시각 || '')) return null;
   const 날짜 = 서울(지금).slice(0, 10);
   const 회차 = { 열쇠: `${날짜} ${시각}`, 때ms: 서울시각(날짜, 시각) };
@@ -84,6 +92,7 @@ function 때인가(일, 기록, 지금) {
   if (일.켜짐 === false) return { 돌림: false, 까닭: '꺼짐' };
   const 회차 = 오늘회차(일, 지금);
   if (!회차) return { 돌림: false, 까닭: '주기 꼴이 아님' };
+  if (일.주기?.매시 && 지금 >= 회차.때ms + 3600e3) return { 돌림: false, 까닭: '매시 수집 시간 밖' };
   if (회차.요일맞음 === false) return { 돌림: false, 까닭: `매주 ${회차.요일목록.join(' · ')}요일 회차` };
   if (지금 < 회차.때ms) return { 돌림: false, 까닭: `오늘 ${회차.열쇠.slice(11)} 전` };
   if (지금 - 회차.때ms > 늦음한도ms) return { 돌림: false, 까닭: '시각에서 12시간 넘게 늦음 — 다음 회차' };

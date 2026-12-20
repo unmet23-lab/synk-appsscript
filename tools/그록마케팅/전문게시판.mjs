@@ -5,40 +5,63 @@ import {buyerId} from './반복발주.mjs';
 
 export const crew='https://www.filmmakers.co.kr/crewRecruitingPro';
 const box=boards[1]+'?sca='+encodeURIComponent('편집');
-const pages=['26079843','26079843/page/2','26079844','27853851'].map(v=>crew+'/category/'+v).concat(box,box+'&page=2');
+const pages=['26079823','26079843','26079843/page/2','26079844','27853851'].map(v=>crew+'/category/'+v).concat(box,box+'&page=2');
 const validDate=s=>Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
-function links(html,film,day,history){
+export function urgency(day,due){
+  if(!due||!validDate(due))return 0;
+  return due===day?2:Date.parse(due)-Date.parse(day)===DAY?1:0;
+}
+// 목록의 금액은 순서에만 반영한다. 표시된 상한이나 묶음 총액을 단가로 간주하지 않는다.
+export function hints(title,card,day,due){
+  const words=title+' '+card;
+  const m=words.match(/(?:건당|건별|편당|작품당|회차당)\s*(?:최저\s*)?([\d,]+(?:\.\d+)?)\s*(만|천)?\s*원?(?:\s*[~～〜-]\s*[\d,]+(?:\.\d+)?\s*(만|천)?)?/);
+  const unit=m?.[2]||m?.[3];
+  const value=m?Number(m[1].replaceAll(',',''))*(unit==='만'?10000:unit==='천'?1000:1):0;
+  const high=value>=300000&&!/월급|시급|총액|묶음|수정 무제한|상한|이하|미만|최대/.test(words);
+  const low=/시급|월급|알바|정규직/.test(words)||value>0&&value<130000;
+  const fast=urgency(day,due);
+  const recurring=/정기|매월|매주|장기|지속|월\s*\d+편|반복|꾸준/.test(words);
+  const agency=/광고\s*대행|에이전시|프로덕션|후반작업|외주 업체|광고주|커머스 광고/.test(words);
+  return {high,low,fast,recurring,agency,due:due||'',bonus:low?-25:(high?10:0)+fast*(high?14:4)+3*Number(agency)+2*Number(recurring)};
+}
+export const stable=s=>s.replace(/D-(?:\d+|DAY)|오늘\s*마감|조회\s*[\d,]+/gi,'').replace(/\s+/g,' ').trim();
+function links(html,film,day,history,full){
   const out=[];
   const re=film?/<a\b[^>]*href="\/crewRecruitingPro\/(\d+)(?:\?[^"]*)?"[^>]*>([\s\S]*?)<\/a>/gi:
     /<a\b[^>]*href="(?:https:\/\/creativebox\.kr)?\/recruit\/(\d+)(?:\?[^"]*)?"[^>]*>([\s\S]*?)<\/a>/gi;
   for(const m of html.matchAll(re)){
     const title=plain(m[2]);
-    if(!/편집|영상|릴스|숏폼|쇼츠|후반|2D|모션|리사이|소재|색보정/i.test(title)||
-      !/광고|기업|대행|외주|커머스|브랜드|장기|정기|제작사|프로덕션|릴스|숏폼|업체|협업|파트너|제품|소재/.test(title)||
+    if(!/제작팀|유튜브|편집|영상|릴스|숏폼|쇼츠|후반|2D|모션|리사이|소재|색보정/i.test(title)||
+      !/광고|기업|대행|외주|커머스|브랜드|장기|정기|제작사|프로덕션|릴스|숏폼|업체|협업|파트너|제품|소재|월\s*\d+편|건별|유료 테스트/.test(title)||
       invalid.test(title.replace(/\[마감\]/g,'')))continue;
     const url=(film?crew:boards[1])+'/'+m[1];
     const after=m.index+m[0].length;
     const card=film?plain(html.slice(after,after+3700).split('onclick=')[0]):plain(html.slice(after,after+1700).split('bbs_prd_list_wrap')[0]);
-    const due=card.match(/마감\s*(\d{4}-\d\d-\d\d)/)?.[1];
-    const date=film?plain(html.slice(Math.max(0,m.index-350),m.index)).match(/(\d{4}-\d\d-\d\d)\s+\d\d:\d\d/)?.[1]:'';
+    const before=plain(html.slice(Math.max(0,m.index-610),m.index));
+    const due=film?card.match(/마감\s*(\d{4}-\d\d-\d\d)/)?.[1]:before.match(/~\s*(\d{4}-\d\d-\d\d)\s*$/)?.[1];
+    const posted=film&&!/마감\s+20\d\d-\d\d-\d\d\s+\d\d:\d\d$/.test(before)?before.match(/(\d{4}-\d\d-\d\d)\s+(\d\d:\d\d)$/):null;
+    const date=posted?.[1]||'';
+    const postedAt=posted?Date.parse(date+'T'+posted[2]+':00+09:00'):null;
     if(date&&(date>day||Date.parse(day)-Date.parse(date)>30*DAY))continue;
     const buyer=buyerId(film?card.match(/제작\s+(.{1,40}?)\s+제목/)?.[1]:card.split(/\s+(?:기타|재택|프리랜서|건별)/)[0]);
-    const stamp=key(title+card.split(/마감\s*\d{4}-/)[0]+due);
+    const stamp=key(stable(title)+stable(card.split(/마감\s*\d{4}-/)[0].replace(/신규|인기/g,''))+due);
+    const hint=hints(title,card,day,due);
     const prev=history.find(h=>h.url===url);
-    if(prev?.stamp===stamp&&Date.parse(day)-Date.parse(prev.day)<(prev.status==='마감'?14:3)*DAY)continue;
-    const closed=!!due&&due<=day;
+    if(!full&&prev?.stamp===stamp&&Date.parse(day)-Date.parse(prev.day)<(prev.status==='마감'?14:3)*DAY)continue;
+    const closed=invalid.test(title)||!!due&&due<day||/(?:^| )마감\s+20\d\d-\d\d-\d\d\s+\d\d:\d\d$/.test(before);
+    const known=!!buyer&&history.some(h=>h.buyer===buyer&&h.url!==url&&h.status!=='제외'&&(!date||h.date<date));
     const score=Number(/시급|월급|알바/.test(title+card))*(-5)+Number(/대행사|프로덕션|업체|협업|파트너/.test(title))*7+Number(/외주|장기|정기/.test(title+card))*4+
       Number(/광고|브랜드|커머스/.test(title))*2+Number(/(?:건|작품|편)당\s*(?:최저\s*)?(?:[3-9]\d|\d{3,})만/.test(card))*3+
-      Number(!!buyer&&history.some(h=>h.buyer===buyer))*6-Number(closed)*5-Number(!!prev&&prev.stamp===stamp)*4+Number(/정기계약/.test(card))*3-Number(!film&&/건별\s*\d{4,5}\b/.test(card))*5;
-    out.push({url,stamp,score,date,closed});
+      Number(known)*6-Number(closed)*5-Number(!!prev&&prev.stamp===stamp)*4+Number(/정기계약/.test(card))*3-Number(!film&&/건별\s*\d{4,5}\b/.test(card))*5;
+    out.push({url,stamp,score:score+hint.bonus,date,postedAt,closed,...hint,known});
   }
   return out;
 }
-export async function specialist(read,day,history,errors){
+export async function specialist(read,day,history,errors,full=false){
   const all=await Promise.all(pages.map(async site=>{
     try{
       const d=await read(site,{전체시한:10000,시한:7500});
-      if(d?.됨&&d.형식?.includes('html')&&new URL(d.끝주소).href===site)return links(d.글,site.startsWith(crew),day,history);
+      if(d?.됨&&d.형식?.includes('html')&&new URL(d.끝주소).href===site)return links(d.글,site.startsWith(crew),day,history,full);
     }catch{}
     errors.push(new URL(site).hostname+' 전문 목록 미확인');
     return [];
@@ -69,7 +92,10 @@ export function crewPost(url,doc,day){
   const evidence=plain(title[1]);
   const description=plain(html.slice(start,end)).replace(/채용은 적합한 분을 선정하면 조기 마감할 수 있습니다\.?/g,'');
   if(!description)return null;
-  const body=evidence+' '+description+' 페이 '+fee;
-  const closed=/마감되어 블라인드|이미 마감된|오늘 마감|D-DAY/i.test(header)||/이미 마감된 구인글|모집이 종료되었/.test(description)||!!deadline&&deadline<=day;
+  const action=plain(html.slice(end,end+12500)).split(/목록|댓글/)[0];
+  const direct=/^이 프로젝트에 참여하고 싶으신가요\? 로그인 후 바로지원(?: |$)/.test(action);
+  const body=evidence+' '+description+' 페이 '+fee+(direct?' 지원 방법 로그인 후 바로지원':'');
+  const closed=/마감되어 블라인드|이미 마감된/i.test(header)||/이미 마감된 구인글|모집이 종료되었/.test(description)||!!deadline&&deadline<day;
+  if(!closed&&!deadline&&/오늘 마감|D-DAY/i.test(header))deadline=day;
   return {date,deadline,evidence,body,org,closed};
 }

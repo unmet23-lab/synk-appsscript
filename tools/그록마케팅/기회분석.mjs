@@ -4,6 +4,7 @@ import {offset} from './인계자료.mjs';
 import {publicUrl,key,seoul,rejectionTypes} from './선별.mjs';
 import {measure} from './전환.mjs';
 import {readJson,rejection,stages} from './성과.mjs';
+import {combine,loadBook} from './속보장부.mjs';
 import {isBoard} from './영상게시판.mjs';
 import {fit} from './협업.mjs';
 import radar from '../레이더후속처리.js';
@@ -94,7 +95,7 @@ export function pipeline({repo,dir,root,day,events=[]}){
         today.초안=web.drafts?.length??0;
       }
     }
-    const extra=read(path.join(dir,date+'.영상의뢰.json'))??read(path.join(dir,date+'.발주탐색.json'));
+    const extra=combine(read(path.join(dir,date+'.영상의뢰.json'))??read(path.join(dir,date+'.발주탐색.json')),loadBook(dir,date));
     if(extra?.day===date&&Array.isArray(extra.rows)){
       for(const x of extra.rows){
         const url=publicUrl(x?.url);

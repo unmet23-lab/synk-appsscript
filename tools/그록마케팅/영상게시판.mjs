@@ -29,19 +29,19 @@ export function agencyBuyer(body){
 const payment=/\d[\d,.]*\s*(?:만|천)?\s*원|유료|유상|건당\s*(?:기본\s*)?제작비|(?:예산|제작비|단가|비용|페이)\s*(?:별도\s*)?협의/;
 const applied=/접수\s*(?:방법|창구|주소|양식)|신청\s*(?:방법|하기|양식)|제출|지원\s*(?:시|방법|하기)|보내\s*주|제안\s*방법|양식으로 접수/;
 const item=/^https:\/\/(?:www\.filmmakers\.co\.kr\/productionrequest|creativebox\.kr\/recruit)\/\d+$/;
-export function candidates(html,site){
+export function candidates(html,site,full=false){
   const links=[];
   const re=site===boards[0]?/<a\b[^>]*href="\/productionrequest\/(\d+)(?:\?[^"]*)?"[^>]*>([\s\S]*?)<\/a>/gi:
     /<a\b[^>]*href="https:\/\/creativebox\.kr\/recruit\/(\d+)"[^>]*>([\s\S]*?)<\/a>/gi;
   for(const [,id,part] of html.matchAll(re)){
     const headline=plain(part);
-    if(site===boards[0]&&!/모집 중/.test(headline))continue;
+    if(site===boards[0]&&!/모집 중/.test(headline)&&!full)continue;
     const hint=handoff.test(headline);
     if(!target.test(headline)&&!hint)continue;
     if(!video.test(headline)&&!(hint&&/편집/.test(headline)))continue;
-    if(invalid.test(headline)||/오늘 마감/.test(headline))continue;
+    if(!full&&(invalid.test(headline)||/오늘 마감/.test(headline)))continue;
     const url=publicUrl(site+'/'+id);
-    if(url&&item.test(url))links.push({url,priority:Number(remote.test(headline))+2*Number(hint||agencyBuyer(headline))});
+    if(url&&item.test(url))links.push({url,...(full?{headline,closed:invalid.test(headline)||/마감됨/.test(headline)||site===boards[0]&&!/모집 중/.test(headline)}:{}),priority:Number(remote.test(headline))+2*Number(hint||agencyBuyer(headline))});
   }
   return links;
 }
@@ -79,6 +79,12 @@ export function screen(body){
   const buyer=agencyBuyer(body);
   const tags=[buyer?'대행사 발주 근거':'발주처 유형 확인',remote.test(body)?'원격 단서':'현장 여부 확인',
     ...['숏폼','브랜드','제품','전시','부스','엔지니어','조립','로봇','다국어','자막','편집','색보정','사운드','그래픽','원본','성과급'].filter(k=>body.includes(k))];
+  if(/쇼츠|릴스/.test(body)&&!tags.includes('숏폼'))tags.push('숏폼');
+  if(/본편|롱폼/.test(body))tags.push('본편 포함');
+  if(/로그인 후 바로지원/.test(body))flags.push('로그인 후 접수 가능 여부 확인');
+  if(/(?:2인|두 명).{0,30}제작팀|PD.{0,8}편집.{0,10}제작팀/i.test(body))flags.push('2인 제작팀 필요 여부 확인');
+  if(/편집만\s*(?:진행할 경우|진행 시|의뢰|가능|맡)/.test(body))tags.push('편집 단독 조건');
+  if(/북클럽|책을.{0,10}소개|도서 소개/.test(body))tags.push('도서 소개');
   if(/소리 없이|무음/.test(body))tags.push('음소거 상영 시 이해도 확인');
   if(/원본.{0,8}(?:제공|전달)|제공.{0,10}원본/.test(body))tags.push('촬영 원본 제공 단서');
   if(/광고주\s*(?:촬영|영상|원본|소스|자료)|(?:콘티|기획안)\s*(?:을|를)?\s*(?:제공|전달)/.test(body))tags.push('광고주 자료 또는 기획안 인계');
@@ -102,17 +108,18 @@ export function boardItem(url,doc){
   const lane=agencyBuyer(body)?'대행사':'중소기업';
   return {url,date,deadline,evidence,lane,board:true};
 }
-export async function boardLinks(read,seen,errors,preferAgency=false){
+export async function boardLinks(read,seen,errors,preferAgency=false,full=false){
   const lists=await Promise.all([...boards,boards[1]+'?page=2'].map(async site=>{
     try{
       const d=await read(site,{전체시한:10000,시한:7500});
-      if(d?.됨&&d.형식?.includes('html')&&publicUrl(d.끝주소)===site)return candidates(d.글,site.split('?')[0]);
+      if(d?.됨&&d.형식?.includes('html')&&publicUrl(d.끝주소)===site)return candidates(d.글,site.split('?')[0],full);
     }catch{}
     errors.push(new URL(site).hostname+' 목록 미확인');
     return [];
   }));
   const ranked=[...new Map(lists.flat().sort((a,b)=>b.priority-a.priority).map(x=>[x.url,x])).values()]
     .filter(x=>!seen.has(key(x.url)));
+  if(full)return ranked;
   const extra=preferAgency&&ranked[4]?.priority>=2;
   return ranked.slice(0,extra?5:4).map(x=>x.url);
 }

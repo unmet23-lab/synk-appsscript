@@ -4,6 +4,7 @@ import {key,publicUrl} from './선별.mjs';
 import {fit,collaboration} from './협업.mjs';
 import {followSales,searchFocus,agencyPreference,remember,margins} from './영업후속.mjs';
 import {isBoard} from './영상게시판.mjs';
+import {budget,loadBook,combine,hourOf} from './속보장부.mjs';
 import {scout,huntFile} from './발주탐색.mjs';
 import {verifyOne,fileOf,citations} from './발주대조.mjs';
 import {pipeline} from './기회분석.mjs';
@@ -15,13 +16,14 @@ function matched(rows,day,ranked){
     row:{구분:'lead',제품:'PULSE',상태:'조건 확인',마감까지:(Date.parse(c.deadline)-Date.parse(day))/86400000}
   }));
 }
-export function readBatch(dir,day){
+export function readBatch(dir,day,original=false){
   const current=huntFile(dir,day);
   const f=fs.existsSync(current)?current:path.join(dir,day+'.발주탐색.json');
-  if(!fs.existsSync(f))return null;
+  const live=original?null:loadBook(dir,day);
+  if(!fs.existsSync(f))return combine(null,live);
   const batch=JSON.parse(fs.readFileSync(f,'utf8'));
   if(batch.day!==day||!Array.isArray(batch.rows)||batch.rows.some(x=>!publicUrl(x.url)||key(x.url)!==x.id))throw Error('탐색 일자 확인');
-  return batch;
+  return combine(batch,live);
 }
 export function addOffers(dir,day,ranked){
   const batch=readBatch(dir,day);
@@ -45,12 +47,15 @@ export async function salesDesk({repo,dir,root,day,ranked,index,trials,missing,s
   }catch{errors.push('전날 조사 제외 사유 확인 필요');}
   let batch=null;
   try{
-    batch=readBatch(dir,day);
+    batch=readBatch(dir,day,true);
     if((!batch||!batch.stats&&!batch.rows.length)&&!readOnly&&!missing){
-      batch=await scout({day,dir,index,save,focus,prefer:agencyPreference(history).channel,find,read,seen:new Set([...flow.sources.keys(),...flow.references.keys(),...flow.references.values(),...ranked.map(x=>x.id)])});
+      const account=budget(dir,day,save);
+      const remaining=Math.max(0,(hourOf(now??Date.now())<18?7:10)-account.spent());
+      batch=await scout({day,dir,index,save,focus,remaining,debit:account.debit,prefer:agencyPreference(history).channel,find,read,seen:new Set([...account.book.charges.map(x=>x.id),...Object.keys(account.book.changes),...flow.sources.keys(),...flow.references.keys(),...flow.references.values(),...ranked.map(x=>x.id)])});
       if(batch.rows.length)flow=pipeline({repo,dir,root,day,events});
     }
-  }catch{errors.push('그록의 추가 원문 조사 미완료');}
+    batch=combine(batch,loadBook(dir,day));
+  }catch{batch=null;errors.push('그록의 추가 원문 조사 미완료');}
   if(batch?.errors)errors.push(...batch.errors);
   const rows=batch?.rows||[];
   const list=[...ranked,...matched(rows,day,ranked)];

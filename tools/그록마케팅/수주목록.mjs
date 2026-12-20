@@ -1,5 +1,7 @@
 // 사내 검토용. 알림 여부와 무관하게 보관한 원문 판정과 증빙을 매번 다시 연결한다.
 import fs from 'node:fs';
+import {combine,loadBook,liveFile} from './속보장부.mjs';
+import {opportunity} from './맞춤준비.mjs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
@@ -72,12 +74,12 @@ function collect({repo,root,dir},day){
     if(type==='해외기업'&&prev&&prev.type!=='해외기업')return;
     if(prev?.type==='영상의뢰'&&type!=='영상의뢰')return;
     const {kind,f,issue,flags}=classify(c,type,day);
-    const row={id,url,type,kind,date,first:prev?.first||date,deadline:dated(c.deadline)?c.deadline:'',
+    const row={id,url,type,kind,date,estimate:c.estimate,sample:c.sample,priority:c.priority||0,first:prev?.first||date,deadline:dated(c.deadline)?c.deadline:'',
       f,issue,flags,edge:clean(c.edge||c.idea||c.title),question:clean(c.question),tags:(c.tags||[]).map(clean),
       draft:draft||prev?.draft,product:clean(c.product||'PULSE')};
     byId.set(id,row);
   };
-  const dates=[...new Set([...list(root),...list(folder),...list(dir).filter(x=>/^\d{4}-\d\d-\d\d\.(영상의뢰|발주탐색)\.json$/.test(x)).map(x=>x.slice(0,10))])].filter(x=>dated(x)&&x<=day).sort();
+  const dates=[...new Set([...list(root),...list(folder),...list(dir).filter(x=>/^\d{4}-\d\d-\d\d\.(영상의뢰|발주탐색|외주속보)\.json$/.test(x)).map(x=>x.slice(0,10))])].filter(x=>dated(x)&&x<=day).sort();
   for(const d of dates){
     for(const file of list(join(folder,d)).filter(x=>/^서버_(pulse-briefs|shift-b2b-leads)-grok-.*\.json$/.test(x))){
       const r=readJson(join(folder,d,file));
@@ -95,7 +97,13 @@ function collect({repo,root,dir},day){
     if(web?.day===d&&web.run==='daily')for(const c of web.cards){
       if(c.status==='근거 일치'&&!c.older&&c.desk!=='market'&&c.id===key(publicUrl(c.url)))put(c,'웹봇',d);
     }
-    const v=current(join(dir,d+'.영상의뢰.json'),null)??current(join(dir,d+'.발주탐색.json'),null);
+    const live=loadBook(dir,d);
+    const v=combine(current(join(dir,d+'.영상의뢰.json'),null)??current(join(dir,d+'.발주탐색.json'),null),live);
+    for(const [id,value] of Object.entries(live?.changes||{})){
+      if(value.row||!byId.has(id))continue;
+      const old=byId.get(id);
+      byId.set(id,{...old,kind:'hold',issue:['모집 조건 변경 또는 마감. 새 원문 재확인']});
+    }
     if(v?.day===d)for(const c of v.rows)if(c.id===key(publicUrl(c.url)))put(c,'영상의뢰',d);
   }
   return [...byId.values()];
@@ -116,7 +124,7 @@ function status(item,events,state,proof,day,now,dir){
     const folder=box(dir,id);
     try{receipt=list(folder).some(name=>name.startsWith(send.receipt+'.')&&fileHash(join(folder,name))===send.receipt);}catch{/* 증빙 재확인 */}
   }
-  const out={...item,verified:!!receipt,version:key(JSON.stringify([f.stamp,item.flags,item.tags,proof[id]??null]))};
+  const out={...item,verified:!!receipt,version:key(JSON.stringify([f.stamp,item.flags,item.tags,proof[id]??null,...(item.sample?[item.sample]:[])]))};
   const done=(step,action,n)=>({...out,step,action,n});
   if(closed)return done(closed.stage,'연락 종료',10);
   if(history.some(e=>e.stage==='보류'))return done('보류','사유 해소 전 연락 중지',7);
@@ -164,7 +172,7 @@ function prepare(x,dir,day){
     '## 제안에 반영할 내용','',x.edge||x.f.sample,'',x.tags.join(', '),'',
     x.question?'첫 질문  '+x.question:'첫 질문  납품 범위와 일정, 수정 횟수를 확인하세요.',
     '',x.amount?'견적 검토액  '+x.amount+' '+x.currency:'금액은 원가와 범위 확인 후 기입합니다.',
-    '', '## 확인할 조건','',...questions.map(v=>'- '+v),'',
+    '', ...opportunity(x),'## 확인할 조건','',...questions.map(v=>'- '+v),'',
     '원문과 작업 범위, 실제 담당 실적, 일정, 견적과 수정 범위를 대조합니다. Gemini가 대외 문안을 작성하고 Claude가 독립 검수한 뒤 개별 승인을 확인합니다.',''];
   write(join(target,'준비.md'),pack.join('\n'));
   const draft=join(target,x.f.stamp+'-작성안.md');
@@ -173,7 +181,7 @@ function prepare(x,dir,day){
       '## 요청과 납품 방식','',x.edge||x.f.sample,'',x.tags.join(', '),'',
       '## 일정과 견적','','착수일과 1차본, 최종본 일정  [작업 가능 시간 확인]',
       '','총액과 부가세, 포함 수정 횟수  [준비 자료의 최신 견적과 대조]','',
-      '## 관련 실적','','[공개할 수 있는 유사 작업 링크와 실제 담당 범위]','',
+      ...(x.estimate?opportunity(x):['## 관련 실적','','[공개할 수 있는 유사 작업 링크와 실제 담당 범위]','']),
       '## 착수 전 확인','',''+(x.question||'원본 분량, 사용 권한과 납품 규격을 확인해 주세요.'),''].join('\n'));
   }
   const form={day,stamp:x.f.stamp,eligible:null,capacity:null,budget:null,application:null,original:null,
@@ -192,6 +200,7 @@ function publish(dir,items,day,now){
   const md=['# 수주 진행 목록','',stamp(now)+' 한국 시각 기준. 알림을 확인해도 이 목록에는 남습니다.',
     '','오늘과 내일 마감 '+summary.urgent+'건, 수시 모집 확인 '+summary.rolling+'건, 승인 후 제출 대기 '+summary.submit+'건, 48시간 경과 '+summary.follow.filter(t=>t<=now).length+'건.',
     '','내부 초안과 접수증은 구분합니다. 제출 대기 건은 해당 원문에서 직접 접수합니다.',''];
+  if(fs.existsSync(liveFile(dir,day)))md.push('[오늘 새로 발견한 외주와 변경 사항](./외주속보.md)','');
   for(const [heading,rows] of [['진행 중',active],['조사와 조건 보류',items.filter(x=>x.n===8)],['마감과 종료',items.filter(x=>x.n===10)]]){
     md.push('## '+heading+' '+rows.length+'건','');
     for(const x of rows){
@@ -217,7 +226,7 @@ export function board(paths,args=[],now=Date.now()){
     const events=[root,path.dirname(root),dir].flatMap(p=>feedback(p,day));
     const items=collect(paths,day);
     const build=()=>items.map(x=>status(x,events,current(join(box(dir,x.id),'문서.json'),null),proof,day,now,dir))
-      .sort((a,b)=>a.n-b.n||(a.deadline||'9999').localeCompare(b.deadline||'9999')||a.id.localeCompare(b.id));
+      .sort((a,b)=>a.n-b.n||Number(b.estimate?.grade==='우선 검토')-Number(a.estimate?.grade==='우선 검토')||(a.deadline||'9999').localeCompare(b.deadline||'9999')||b.priority-a.priority||a.id.localeCompare(b.id));
     let rows=build();
     if(args.length){
       const [action,id,arg,extra,receipt]=args;
