@@ -16,7 +16,7 @@
     },
     {
       "계정": "synkbrief-youtube",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
       "시각": "2026-12-20T12:00:00.000Z",
       "방법": "작업실",
@@ -28,7 +28,11 @@
       ],
       "편ID": "synkbrief_잔고증명서_20261215",
       "원고ID": "5bb44e8a-1f1a-4673-8b97-4c4019430fc8",
-      "추적계정": "synkbrief-youtube"
+      "추적계정": "synkbrief-youtube",
+      "주소": "https://www.youtube.com/watch?v=DuGYqVhcqZc",
+      "게시관측시각": "2026-12-20T12:00:44.000Z",
+      "플랫폼": "youtube",
+      "게시물ID": "DuGYqVhcqZc"
     },
     {
       "계정": "synkbrief-tiktok",
