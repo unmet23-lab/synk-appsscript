@@ -32,6 +32,31 @@ function 시험자리(t) {
   return { 폴더, 기준, 출력: path.join(폴더, '후보') };
 }
 
+test('Windows 공개 사본은 잠깐 잠긴 폴더만 재시도하고 다른 작업자가 만든 출력은 보존한다', { skip: process.platform !== 'win32' }, async t => {
+  const { 공개사본 } = await 공개도구;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.resolve(__dirname, '../experiences/idiom-daily');
+  const 기존 = fs.renameSync;
+  let 시도 = 0;
+  const 경합 = path.join(폴더, '먼저만듦');
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === 출력 && ++시도 === 1) throw Object.assign(new Error('일시 잠금'), { code: 'EPERM' });
+    if (to === 경합) {
+      fs.mkdirSync(경합);
+      fs.writeFileSync(path.join(경합, '기존.txt'), '유지');
+      throw Object.assign(new Error('이미 생성'), { code: 'EACCES' });
+    }
+    return 기존(from, to);
+  });
+  assert.equal(공개사본({ 원본, 기준, 출력, 경로: 관용구 }), 출력);
+  assert.ok(시도 >= 2);
+  assert.ok(fs.existsSync(path.join(출력, 'korean/idioms/index.html')));
+  assert.throws(() => 공개사본({ 원본, 기준, 출력: 경합, 경로: 관용구 }), { code: 'EACCES' });
+  assert.deepEqual(fs.readdirSync(경합), ['기존.txt']);
+  assert.equal(fs.readFileSync(path.join(경합, '기존.txt'), 'utf8'), '유지');
+  assert.equal(fs.readdirSync(폴더).some(n => n.startsWith('.core-action-')), false);
+});
+
 test('관용구 공개 후보는 원본과 분리하고 명시한 현재 측정 목록을 보존한다', async t => {
   const { 공개사본, 화면앱 } = await 공개도구;
   const { 기준, 출력 } = 시험자리(t);

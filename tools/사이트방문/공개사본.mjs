@@ -880,6 +880,23 @@ export function 새출력자리(출력) {
   return 새폴더;
 }
 
+// Windows에서 방금 쓴 파일을 다른 프로세스가 읽는 동안 폴더 이름 변경이 일시적으로 거절될 수 있다.
+// 새 출력 자리만 허용한다. 다른 작업자가 만든 폴더에는 덮어쓰거나 복사하지 않는다.
+function 후보확정(임시, 새폴더) {
+  const 대기 = [20, 50, 100, 200, 400];
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(임시, 새폴더);
+      return;
+    } catch (e) {
+      if (process.platform !== 'win32' || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code) || i >= 대기.length) throw e;
+      if (fs.lstatSync(새폴더, { throwIfNoEntry: false })) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 대기[i]);
+      새출력자리(새폴더);
+    }
+  }
+}
+
 export function 공개사본({ 원본, 기준, 경로, 출력 }) {
   const 범위 = 범위도구.공개사본범위(JSON.parse(fs.readFileSync(기준, 'utf8')), 경로);
   const 새폴더 = 새출력자리(출력);
@@ -908,7 +925,7 @@ export function 공개사본({ 원본, 기준, 경로, 출력 }) {
       fs.writeFileSync(대상, 내용);
     }
     fs.writeFileSync(path.join(임시, 'site-visit-scope.json'), JSON.stringify(범위, null, 2) + '\n');
-    fs.renameSync(임시, 새폴더);
+    후보확정(임시, 새폴더);
   } finally {
     // mkdtemp로 직접 만든 .tmp 하위 작업 폴더만 정리한다.
     if (path.dirname(임시) === 부모) fs.rmSync(임시, { recursive: true, force: true });
