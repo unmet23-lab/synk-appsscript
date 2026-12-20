@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { randomBytes } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const 실행파일 = require('node:util').promisify(execFile);
 const 웹 = require('./아르곤웹.js');
 const { 아르곤웹돌리기 } = require('./lib/카본웹부르기.js');
 const { 웹먼저인가 } = require('./lib/카본웹먼저.js');
@@ -157,6 +159,17 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   return { 상태: 대기 ? '대기' : 보냄 || 사유.includes('확인 필요') ? '확인필요' : '로컬', 번호, 사유 };
 }
 
+// 한 묶음에서 한 번만 확인한다. 이 동안 어느 계정에도 표를 두지 않는다.
+async function 다섯자리(키) {
+  const 시작 = performance.now();
+  const { stdout } = await 실행파일('python', ['-B', '-X', 'utf8',
+    require.resolve('./lib/태스크차례.py'), 웹.차례경로(), '--group-ready', 키],
+    { windowsHide: true, timeout: 255000, maxBuffer: 16384 });
+  const 상태 = stdout.trim();
+  if (!['ready', 'timeout', 'unavailable'].includes(상태)) throw Error('동시 출발 상태 확인 필요');
+  return { 상태, 대기ms: Math.round(performance.now() - 시작) };
+}
+
 async function 동시분배(글들, 설정 = {}) {
   if (!Array.isArray(글들) || 글들.length < 2 || 글들.length > 5 || !Array.from(글들).every(x => typeof x === 'string')) throw Error(안내);
   // 전부 검사하기 전에는 첫 건도 넘기지 않는다. 한 건이 실패해도 다른 결과는 입력 순서대로 보존한다.
@@ -165,19 +178,26 @@ async function 동시분배(글들, 설정 = {}) {
   let 출발;
   if (설정.동시출발) {
     if (목록.length !== 5) throw Error('동시출발은 독립적인 업무 다섯 건에만 쓸 수 있습니다.');
-    const { 폴더 = 기본폴더 } = 설정;
+    const { 폴더 = 기본폴더, 출발확인 = 폴더 === 기본폴더 ? 다섯자리 : null } = 설정;
     const 준비 = [];
     let 함께;
     const 출발전 = (계정인자, 표) => {
       준비.push({ 계정: JSON.stringify(계정인자), 표 });
-      // 다섯 번호가 모두 만들어진 뒤 한 번 대조한다. 대기열 밖에서 빈자리를 기다리지 않는다.
-      함께 ??= Promise.resolve().then(() => {
+      // 업무 번호는 즉시 발급한다. 공용 대기표는 다섯 자리가 준비된 뒤 함께 받는다.
+      함께 ??= Promise.resolve().then(async () => {
         if (준비.length !== 5) throw Error('동시출발 준비 미완료');
         const 등록 = 태스크인자(폴더, null);
         if (준비.some(x => x.계정 !== JSON.stringify(등록))) throw Error('등록 변경');
         const 표들 = 준비.map(x => x.표);
         if (new Set(표들).size !== 5) throw Error('동시출발 번호표 중복');
         const 다섯 = 등록[1].split(',').length === 5;
+        if (다섯 && 출발확인) {
+          const { 상태, 대기ms } = await 출발확인(등록[1]);
+          if (JSON.stringify(태스크인자(폴더, null)) !== JSON.stringify(등록)) throw Error('대기 중 등록 변경');
+          출발 = { 이유: 상태 === 'ready' ? '다섯 자리 확인' : 상태 === 'timeout' ? '대기 상한' : '가용 계정 변경', 대기ms };
+          // 기한이 끝나면 공용 차례 안에서 다시 동시 출발을 기다리지 않는다.
+          return 상태 === 'ready' ? 표들.join(',') : null;
+        }
         출발 = { 이유: 다섯 ? '즉시 대기열 등록' : '일반 배정', 대기ms: 0 };
         return 다섯 ? 표들.join(',') : null;
       });

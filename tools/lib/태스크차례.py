@@ -10,6 +10,7 @@ import time
 
 SPARE_AT = 24
 EXPAND_AT = 120
+ADMISSION_LIMIT = 240
 
 
 def resting(directory, keys):
@@ -31,6 +32,35 @@ def resting(directory, keys):
         except (OSError, ValueError, TypeError, OverflowError, RecursionError):
             pass  # 기록 중이거나 형식이 다르면 배정 후 실행기의 기존 검사로 넘긴다.
     return result
+
+
+def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
+    """다섯 건이 함께 쓸 자리를 관찰한다. 대기표와 잠금은 만들거나 바꾸지 않는다."""
+    if len(set(keys)) != 5 or len(keys) != 5 or not all(re.fullmatch("[a-z]", k) for k in keys):
+        raise ValueError("동시 출발 계정 확인 필요")
+    res = queue["Res"]("gemini")
+    lanes = [ln for ln in res.lanes if ln.key in keys]
+    if len(lanes) != 5 or {ln.key for ln in lanes} != set(keys):
+        raise ValueError("공용 차례 계정 확인 필요")
+    start = clock()
+    while True:
+        if any(res.lane_off(ln) for ln in lanes) or resting(queue.get("HERE"), keys):
+            return "unavailable"
+        # 단독 요청은 브라우저 전체에서, 병렬 요청은 이번 다섯 계정에서만 양보한다.
+        # 먼저 선 요청이 아직 잠금을 잡지 않아도 그 요청의 차례를 보존한다.
+        if all(res.free_lane(ln) for ln in lanes) and not any(
+                not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
+                for ln in res.lanes):
+            for _, owner, _ in res.waiting():
+                kind, wanted = res.spec(owner)
+                if kind != queue["MULTI"] or wanted.intersection(keys):
+                    break
+            else:
+                return "ready"
+        remaining = ADMISSION_LIMIT - (clock() - start)
+        if remaining <= 0:
+            return "timeout"
+        sleep(min(1.0, remaining))
 
 
 def initial(keys, batch):
@@ -211,6 +241,9 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[2] == "--group-ready":
+        print(wait_for_group(runpy.run_path(sys.argv[1]), sys.argv[3].split(",")))
+        sys.exit(0)
     _, source, ticket, label, lanes, *batch = sys.argv
     sys.exit(wait_task(runpy.run_path(source), ticket, label, lanes.split(","),
                        batch=batch[0] if batch else "", cohort=batch[1] if len(batch) > 1 else ""))

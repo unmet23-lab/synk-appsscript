@@ -254,8 +254,15 @@ function 다섯설정(t) {
   return { 설정, 호출, 번호들, 쓰기, 등록, 목록: ['첫째','둘째','셋째','넷째','다섯째'] };
 }
 
-test('동시출발은 빈자리를 기다리지 않고 다섯 표를 서로 다른 순번으로 함께 보낸다', async t => {
+test('동시출발은 한 번 준비를 확인한 뒤 다섯 표를 서로 다른 순번으로 함께 보낸다', async t => {
   const { 설정, 호출, 번호들, 목록 } = 다섯설정(t);
+  let 횟수 = 0;
+  설정.출발확인 = async 키 => {
+    횟수++;
+    assert.equal(키, 'a,d,e,g,h');
+    assert.equal(호출.length, 0);
+    return { 상태: 'ready', 대기ms: 125000 };
+  };
   const p = 동시분배(목록, 설정);
   assert.equal(번호들.length, 5);
   assert.equal(호출.length, 0);
@@ -266,7 +273,48 @@ test('동시출발은 빈자리를 기다리지 않고 다섯 표를 서로 다�
   assert.deepEqual(호출.map(o => o.태스크병렬), 목록.map((_, i) => (i+1) + '/5'));
   assert.ok(호출.every(o => o.동시표 === 표들.join(',')));
   assert.deepEqual(r.결과.map(x => x.번호), 번호들);
-  assert.deepEqual(r.출발, { 이유: '즉시 대기열 등록', 대기ms: 0 });
+  assert.equal(횟수, 1);
+  assert.deepEqual(r.출발, { 이유: '다섯 자리 확인', 대기ms: 125000 });
+});
+
+test('다섯 건이 대기하는 도중 일반 업무가 별도로 접수되고 먼저 끝난다', async t => {
+  const { 설정, 호출, 목록 } = 다섯설정(t);
+  let 풀기;
+  const 준비 = new Promise(resolve => { 풀기 = resolve; });
+  const 묶음 = 동시분배(목록, { ...설정, 출발확인: () => 준비 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(호출.length, 0);
+  const 중간 = await 분배({ 글 }, 설정);
+  assert.equal(중간.상태, '완료');
+  assert.equal(호출.length, 1);
+  assert.ok(!호출[0].동시표);
+  풀기({ 상태: 'ready', 대기ms: 123000 });
+  assert.equal((await 묶음).상태, '완료');
+  assert.equal(호출.length, 6);
+});
+
+test('대기 중 등록 변경이나 관측 실패는 다섯 건 모두 전송 전에 멈춘다', async t => {
+  for (const 실패 of [false, true]) {
+    const { 설정, 호출, 목록, 등록, 쓰기 } = 다섯설정(t);
+    설정.출발확인 = async () => {
+      if (실패) throw Error('상태 확인 실패');
+      쓰기(등록.slice().reverse());
+      return { 상태: 'ready', 대기ms: 10000 };
+    };
+    assert.notEqual((await 동시분배(목록, 설정)).상태, '완료');
+    assert.equal(호출.length, 0);
+  }
+});
+
+test('교대 대기 상한과 계정 휴식 때는 일반 배정으로 돌아가 두 번 기다리지 않는다', async t => {
+  for (const 상태 of ['timeout', 'unavailable']) {
+    const { 설정, 호출, 목록 } = 다섯설정(t);
+    설정.출발확인 = async () => ({ 상태, 대기ms: 240000 });
+    const r = await 동시분배(목록, 설정);
+    assert.equal(호출.length, 5);
+    assert.ok(호출.every(x => x.태스크병렬 && !x.동시표));
+    assert.equal(r.출발.대기ms, 240000);
+  }
 });
 
 test('다섯 건의 등록 순서가 바뀌면 한 건도 보내지 않는다', async t => {

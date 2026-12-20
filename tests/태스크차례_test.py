@@ -12,6 +12,52 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
+    def admission(self, state, disabled=None, directory=None):
+        keys = list("adegh")
+        now = 0
+
+        def advance(seconds):
+            nonlocal now
+            now += seconds
+
+        # 관찰 중 잠금, 표를 건드리는 메서드는 제공하지 않는다.
+        res = SimpleNamespace(
+            lanes=[SimpleNamespace(key=k, ego="", held=lambda k=k: k in state(now)[0],
+                                   holder_kind=lambda: "multi") for k in keys],
+            free_lane=lambda ln: ln.key not in state(now)[0],
+            lane_off=lambda ln: bool(disabled and disabled(now, ln.key)),
+            waiting=lambda: [(0, i, "") for i in range(len(state(now)[1]))],
+            spec=lambda owner: state(now)[1][owner])
+        queue = dict(Res=lambda _: res, MULTI="multi", HERE=directory)
+        status = adapter["wait_for_group"](queue, keys, clock=lambda: now, sleep=advance)
+        return status, now
+
+    def test_group_yields_to_arrivals_and_their_handover(self):
+        def traffic(t):
+            occupied = set("ade") if t < 158 else set()
+            requests = []
+            if 8 <= t < 40:
+                requests.append(("multi", {"g"}))
+            if 40 <= t < 181:
+                occupied.add("g")
+            if 169 <= t < 184:
+                requests.append(("multi", {"h"}))
+            if 184 <= t < 225:
+                occupied.add("h")
+            return occupied, requests
+        self.assertEqual(self.admission(traffic), ("ready", 225))
+        self.assertEqual(self.admission(lambda t: (set(), [])), ("ready", 0))
+        self.assertEqual(self.admission(lambda t: (set(), [("multi", {"b"})])), ("ready", 0))
+        self.assertEqual(self.admission(lambda t: (set(), [("plain", {"b"})])), ("timeout", 240))
+
+    def test_group_stops_waiting_for_continuous_load_or_disabled_accounts(self):
+        busy = lambda t: ({"a"}, [])
+        self.assertEqual(self.admission(busy), ("timeout", 240))
+        self.assertEqual(self.admission(busy, lambda t, k: t >= 12 and k == "e"), ("unavailable", 12))
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "gemini-h.쉼").write_text(json.dumps({"까지": time.time()*1000 + 60000}), encoding="utf8")
+            self.assertEqual(self.admission(busy, directory=d), ("unavailable", 0))
+
     def test_align_only_while_uncontested(self):
         keys = list("adegh")
         peers = [f"argonweb-{i:06d}" for i in range(5)]
