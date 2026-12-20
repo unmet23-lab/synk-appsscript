@@ -1,0 +1,2615 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SYNK — 이야기와 소프트웨어</title>
+<link rel="icon" href="img/synk-master-dark.svg" type="image/svg+xml">
+<meta name="description" content="오리지널 애니메이션과 버추얼 그룹, 한국어 학습과 실무를 돕는 AI 소프트웨어를 만듭니다.">
+<style>
+@font-face {
+  font-family: 'SUIT';
+  src: url('fonts/SUIT.woff2') format('woff2-variations'),
+       url('fonts/SUIT.woff2') format('woff2');
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter Tight';
+  src: url('fonts/InterTight-Variable.woff2') format('woff2-variations'),
+       url('fonts/InterTight-Variable.woff2') format('woff2');
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030-0039, U+0041-005A, U+0061-007A, U+002B, U+002D-002F, U+003A, U+0040;
+}
+
+:root {
+  --ink: #0a0a0a;
+  --paper: #ffffff;
+  --line-dark: rgba(255, 255, 255, 0.2);
+  --line-light: rgba(10, 10, 10, 0.15);
+  --muted-on-dark: rgba(255, 255, 255, 0.68);
+  --muted-on-light: rgba(10, 10, 10, 0.64);
+  --pad: clamp(1rem, 4vw, 3.5rem);
+  --max: 1440px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+html {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: 'Inter Tight', 'SUIT', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-weight: 300;
+  line-height: 1.6;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  overflow-x: hidden;
+  background: var(--ink);
+}
+
+img, video, svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 1.5px solid currentColor;
+  outline-offset: 4px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.en {
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.wrap {
+  width: 100%;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0.75rem 1.25rem;
+  font-weight: 700;
+}
+.skip-link:focus {
+  left: var(--pad);
+  top: 0.75rem;
+}
+
+/* Header */
+.site-header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 90;
+  background: transparent;
+  color: var(--paper);
+  border-bottom: 1px solid transparent;
+  transition: background-color 0.35s var(--ease), color 0.35s var(--ease), border-color 0.35s var(--ease);
+}
+
+.site-header.is-light {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ink);
+  border-bottom-color: var(--line-light);
+}
+
+.site-header.menu-open {
+  background: transparent;
+  color: var(--paper);
+  border-bottom-color: var(--line-dark);
+}
+
+.header-inner {
+  max-width: var(--max);
+  margin-inline: auto;
+  padding: 0.9rem var(--pad);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.brand-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 120px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 120px;
+  aspect-ratio: 109 / 27;
+  height: auto;
+  transition: opacity 0.3s var(--ease);
+}
+
+.brand-logo-dark {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.site-header.is-light:not(.menu-open) .brand-logo-white {
+  opacity: 0;
+}
+.site-header.is-light:not(.menu-open) .brand-logo-dark {
+  opacity: 1;
+}
+
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.25rem, 2.6vw, 2.5rem);
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 44px;
+  padding-inline: 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  position: relative;
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.55rem;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s var(--ease);
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.mobile-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: var(--ink);
+  color: var(--paper);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 6.25rem var(--pad) 2.5rem;
+}
+
+.mobile-nav-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-dark);
+}
+
+.mobile-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--line-dark);
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.mobile-menu-foot {
+  font-size: 0.95rem;
+  color: var(--muted-on-dark);
+}
+
+/* Section 1: Hero Cinema Screen */
+.hero {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  min-height: 520px;
+  background: var(--ink);
+  color: var(--paper);
+  overflow: hidden;
+  user-select: none;
+}
+
+.hero-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.9s var(--ease), visibility 0.9s;
+}
+
+.hero-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  z-index: 1;
+}
+
+.hero-poster,
+.hero-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-poster-bridge {
+  object-position: 50% 36%;
+}
+
+.hero-poster-noctin {
+  object-position: 50% 45%;
+}
+
+.hero-poster-jamkkan {
+  object-position: 50% 42%;
+}
+
+.hero-video {
+  opacity: 0;
+  transition: opacity 1.6s var(--ease);
+  pointer-events: none;
+}
+
+.hero-video.is-playing {
+  opacity: 1;
+}
+
+.hero-shade-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: clamp(110px, 18svh, 190px);
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 10, 10, 0.78) 0%, rgba(10, 10, 10, 0.34) 54%, rgba(10, 10, 10, 0) 100%);
+}
+
+.hero-shade-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: clamp(210px, 38svh, 360px);
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(0deg, rgba(10, 10, 10, 0.92) 0%, rgba(10, 10, 10, 0.62) 48%, rgba(10, 10, 10, 0) 100%);
+}
+
+.hero-ui {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 4;
+  padding-bottom: clamp(1.1rem, 2.8svh, 2.2rem);
+}
+
+.hero-caption-box {
+  transition: opacity 0.38s var(--ease), transform 0.38s var(--ease);
+}
+
+.hero-caption-box.is-fading {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.hero-kicker {
+  margin: 0 0 0.35rem;
+  font-size: clamp(0.88rem, 1.15vw, 1.08rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(2.35rem, 6.35vw, 6.2rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.042em;
+  white-space: nowrap;
+}
+
+.hero-bar {
+  margin-top: clamp(0.75rem, 1.8svh, 1.35rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hero-watch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding-right: 0.5rem;
+  font-size: clamp(0.95rem, 1.1vw, 1.05rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hero-watch-btn .play-circle {
+  transition: transform 0.3s var(--ease);
+}
+
+.hero-watch-btn:hover .play-circle {
+  transform: scale(1.08);
+}
+
+.hero-duration {
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.78);
+  margin-left: 0.15rem;
+}
+
+.hero-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--paper);
+  opacity: 0.86;
+  transition: opacity 0.25s ease, transform 0.25s var(--ease);
+}
+
+.ctrl-btn:hover {
+  opacity: 1;
+}
+
+.ctrl-prev:hover svg {
+  transform: translateX(-3px);
+}
+
+.ctrl-next:hover svg {
+  transform: translateX(3px);
+}
+
+.ctrl-btn svg {
+  transition: transform 0.25s var(--ease);
+}
+
+.hero-index {
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  padding-inline: 0.35rem;
+  white-space: nowrap;
+}
+
+.hero-index .total {
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.hero-progress {
+  margin-top: 0.65rem;
+  width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 33.333%;
+  background: var(--paper);
+  transition: transform 0.55s var(--ease);
+}
+
+/* Shared Editorial Surfaces */
+.surface-white {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.surface-black {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.hairline-light {
+  border-top: 1px solid var(--line-light);
+}
+
+.hairline-dark {
+  border-top: 1px solid var(--line-dark);
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  border-bottom: 1px solid currentColor;
+  padding-block: 0.35rem;
+  transition: opacity 0.25s ease, gap 0.25s var(--ease);
+}
+
+.text-link:hover {
+  opacity: 0.72;
+  gap: 0.72rem;
+}
+
+/* Section 2: White Editorial Spread */
+.about-section {
+  padding-block: clamp(4.2rem, 8.5vw, 7.8rem);
+}
+
+.about-grid {
+  padding-top: clamp(1.5rem, 3vw, 2.5rem);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(1.75rem, 3.5vw, 3rem);
+  align-items: start;
+}
+
+.about-headline {
+  grid-column: 1 / 8;
+  margin: 0;
+  font-size: clamp(2rem, 4.3vw, 4.1rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.about-headline .thin {
+  display: block;
+  font-weight: 300;
+}
+
+.about-headline .bold {
+  display: block;
+  font-weight: 800;
+  margin-top: 0.08em;
+}
+
+.about-body {
+  grid-column: 8 / 13;
+  margin-top: clamp(0.5rem, 4.5vw, 4.2rem);
+}
+
+.about-copy {
+  margin: 0 0 1.6rem;
+  font-size: clamp(1rem, 1.18vw, 1.12rem);
+  font-weight: 300;
+  line-height: 1.78;
+  color: rgba(10, 10, 10, 0.86);
+}
+
+.about-copy strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* Section 3: SOLIO Product Showcase */
+.tech-section {
+  padding-block: clamp(4.2rem, 8.5vw, 7.8rem);
+}
+
+.tech-meta {
+  padding-top: 1.25rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted-on-dark);
+}
+
+.tech-meta strong {
+  font-weight: 700;
+  color: var(--paper);
+}
+
+.solio-wordmark {
+  margin: clamp(0.8rem, 1.8vw, 1.4rem) 0 clamp(1.8rem, 3.6vw, 3.2rem);
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-size: clamp(4.2rem, 12.6vw, 11.8rem);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.048em;
+}
+
+.solio-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 4.3fr) minmax(0, 7.7fr);
+  gap: clamp(2rem, 4.2vw, 4.2rem);
+  align-items: start;
+}
+
+.solio-lead {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1rem, 1.15vw, 1.1rem);
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.solio-tabs {
+  border-top: 1px solid var(--line-dark);
+}
+
+.solio-tab {
+  width: 100%;
+  min-height: 56px;
+  padding: 0.95rem 0;
+  border-bottom: 1px solid var(--line-dark);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.64);
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.solio-tab:hover {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.solio-tab.is-active {
+  color: var(--paper);
+  border-bottom-color: var(--paper);
+}
+
+.solio-tab-left {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+}
+
+.solio-tab-num {
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.solio-tab-label {
+  font-size: clamp(1.02rem, 1.25vw, 1.18rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.solio-tab-line {
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0.45);
+  transform-origin: right;
+  transition: transform 0.3s var(--ease);
+}
+
+.solio-tab.is-active .solio-tab-line {
+  transform: scaleX(1);
+}
+
+.solio-desc {
+  margin: 1.35rem 0 1.6rem;
+  min-height: 3.4em;
+  font-size: 0.98rem;
+  line-height: 1.72;
+  color: var(--muted-on-dark);
+  transition: opacity 0.25s ease;
+}
+
+.solio-desc.is-fading {
+  opacity: 0.25;
+}
+
+.solio-screen-wrap {
+  width: 100%;
+}
+
+.solio-zoom-trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: #000000;
+  border-top: 1px solid var(--line-dark);
+  border-bottom: 1px solid var(--line-dark);
+  overflow: hidden;
+  text-align: left;
+}
+
+.solio-shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.38s var(--ease);
+}
+
+.solio-shot.is-active {
+  opacity: 1;
+}
+
+.solio-screen-bar {
+  margin-top: 0.65rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.88rem;
+  color: var(--muted-on-dark);
+}
+
+.solio-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--paper);
+}
+
+/* Section 4: Works, Artists, Awards & Original Characters */
+.works-section {
+  padding-block: clamp(4.5rem, 9vw, 8.5rem);
+}
+
+.section-head {
+  padding-top: 1.25rem;
+  margin-bottom: clamp(2.5rem, 5vw, 4.5rem);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.section-title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.1vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.section-sub {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--muted-on-light);
+}
+
+.artists-spread {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(2rem, 3.5vw, 3.2rem);
+  align-items: start;
+  margin-bottom: clamp(4rem, 8vw, 7.2rem);
+}
+
+.artist-primary {
+  grid-column: 1 / 8;
+}
+
+.artist-secondary {
+  grid-column: 8 / 13;
+  margin-top: clamp(0rem, 6.5vw, 6.2rem);
+}
+
+.artist-photo-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #f2f2f2;
+}
+
+.artist-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.8s var(--ease);
+}
+
+.artist-block:hover .artist-photo {
+  transform: scale(1.02);
+}
+
+.artist-foot {
+  padding-top: 1.1rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--line-light);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.artist-name {
+  margin: 0;
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-size: clamp(2.3rem, 4.8vw, 4.4rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+}
+
+.artist-secondary .artist-name {
+  font-size: clamp(2rem, 3.8vw, 3.4rem);
+}
+
+.artist-note {
+  width: 100%;
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  color: var(--muted-on-light);
+}
+
+.inline-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.inline-play-btn:hover {
+  opacity: 0.68;
+}
+
+/* Short Films & Awards Integrated Editorial */
+.films-editorial {
+  padding-top: clamp(2.2rem, 4vw, 3.5rem);
+  margin-bottom: clamp(4rem, 7.5vw, 6.8rem);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.films-heading-col {
+  grid-column: 1 / 4;
+}
+
+.films-heading {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.films-list-col {
+  grid-column: 4 / 13;
+}
+
+.film-entry {
+  padding-bottom: clamp(1.8rem, 3.2vw, 2.6rem);
+  margin-bottom: clamp(1.8rem, 3.2vw, 2.6rem);
+  border-bottom: 1px solid var(--line-light);
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(180px, 0.85fr);
+  gap: clamp(1.25rem, 2.8vw, 2.5rem);
+  align-items: start;
+}
+
+.film-entry-compact {
+  grid-template-columns: minmax(0, 1.55fr) minmax(150px, 0.65fr);
+}
+
+.film-entry-textonly {
+  grid-template-columns: 1fr;
+  margin-bottom: 0;
+}
+
+.award-line {
+  margin: 0 0 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--muted-on-light);
+}
+
+.film-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.film-title {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.3vw, 2.05rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.film-runtime {
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 300;
+  color: var(--muted-on-light);
+}
+
+.film-synopsis {
+  margin: 0.7rem 0 0.9rem;
+  font-size: 0.98rem;
+  line-height: 1.72;
+  color: rgba(10, 10, 10, 0.82);
+}
+
+.film-thumb-btn {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  background: #eaeaea;
+  position: relative;
+}
+
+.film-thumb-169 {
+  aspect-ratio: 16 / 9;
+}
+
+.film-thumb-43 {
+  aspect-ratio: 4 / 3;
+}
+
+.film-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.7s var(--ease);
+}
+
+.film-thumb-btn:hover img {
+  transform: scale(1.03);
+}
+
+/* Original Characters Spread */
+.characters-spread {
+  padding-top: clamp(2.2rem, 4vw, 3.5rem);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(1.75rem, 3.5vw, 3rem);
+  align-items: end;
+}
+
+.characters-text {
+  grid-column: 1 / 5;
+}
+
+.characters-title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.characters-copy {
+  margin: 0 0 1.35rem;
+  font-size: 0.98rem;
+  line-height: 1.72;
+  color: rgba(10, 10, 10, 0.82);
+}
+
+.characters-media {
+  grid-column: 5 / 13;
+}
+
+.characters-media img {
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+/* Section 5: Contact & Footer */
+.footer-section {
+  padding-top: clamp(4.5rem, 8.5vw, 7.5rem);
+  padding-bottom: clamp(2.2rem, 4vw, 3.2rem);
+}
+
+.contact-block {
+  padding-bottom: clamp(3.2rem, 6.5vw, 5.5rem);
+}
+
+.contact-label {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.contact-sub {
+  margin: 0 0 1.6rem;
+  font-size: 0.96rem;
+  color: var(--muted-on-dark);
+}
+
+.contact-mail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-family: 'Inter Tight', 'SUIT', sans-serif;
+  font-size: clamp(1.75rem, 6.2vw, 5.6rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+  padding-bottom: 0.15em;
+  transition: border-color 0.3s ease, opacity 0.3s ease;
+}
+
+.contact-mail:hover {
+  border-bottom-color: var(--paper);
+  opacity: 0.84;
+}
+
+.footer-bottom {
+  padding-top: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+}
+
+.footer-logo {
+  width: 109px;
+  aspect-ratio: 109 / 27;
+  height: auto;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem clamp(1.1rem, 2.4vw, 2.2rem);
+}
+
+.footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.93rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.footer-link:hover {
+  color: var(--paper);
+}
+
+.top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.top-btn:hover {
+  color: var(--paper);
+}
+
+/* Dialog Modals (Film Player & Screen Zoom) */
+.cinema-dialog {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cinema-dialog:not([open]) {
+  display: none;
+}
+
+.cinema-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.cinema-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.92);
+}
+
+.dialog-top {
+  width: 100%;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding: 0.85rem var(--pad);
+  border-bottom: 1px solid var(--line-dark);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-shrink: 0;
+}
+
+.dialog-info {
+  min-width: 0;
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: clamp(1.05rem, 1.5vw, 1.3rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.dialog-meta {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted-on-dark);
+}
+
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.dialog-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--paper);
+}
+
+.dialog-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(0.75rem, 2vw, 1.75rem) var(--pad);
+}
+
+.dialog-video {
+  width: 100%;
+  max-width: 1240px;
+  max-height: calc(100dvh - 7.5rem);
+  object-fit: contain;
+  background: #000000;
+}
+
+.dialog-error {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-dark);
+  text-align: center;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.zoom-viewport {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y pinch-zoom;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem var(--pad);
+}
+
+.zoom-viewport.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.zoom-image {
+  width: 100%;
+  max-width: 1280px;
+  max-height: calc(100dvh - 6.5rem);
+  object-fit: contain;
+}
+
+.zoom-viewport.is-zoomed .zoom-image {
+  width: max(1120px, 135vw);
+  max-width: none;
+  max-height: none;
+}
+
+@media (max-width: 767px) {
+  body .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+}
+
+@media (max-width: 430px) {
+  .hero .hero-controls {
+    border-top: none;
+  }
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 960px) {
+  .about-headline,
+  .about-body {
+    grid-column: 1 / -1;
+  }
+  .about-body {
+    margin-top: 0;
+  }
+  .solio-layout {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+  .artist-primary,
+  .artist-secondary {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .films-heading-col,
+  .films-list-col,
+  .characters-text,
+  .characters-media {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .desktop-nav {
+    display: none;
+  }
+  .menu-btn {
+    display: inline-flex;
+  }
+  .hero {
+    min-height: 460px;
+  }
+  .hero-title {
+    font-size: clamp(1.48rem, 7.6vw, 2.55rem);
+  }
+  .film-entry,
+  .film-entry-compact {
+    grid-template-columns: 1fr;
+  }
+  .film-thumb-btn {
+    order: -1;
+  }
+  .dialog-top {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 430px) {
+  .hero-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+  .hero-controls {
+    justify-content: space-between;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    padding-top: 0.25rem;
+  }
+  .hero-index {
+    margin-right: auto;
+    padding-left: 0;
+  }
+  .solio-screen-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .hero {
+    min-height: 340px;
+  }
+  .header-inner {
+    padding-block: 0.4rem;
+  }
+  .hero-shade-top {
+    height: 80px;
+  }
+  .hero-shade-bottom {
+    height: 165px;
+  }
+  .hero-ui {
+    padding-bottom: 0.65rem;
+  }
+  .hero-kicker {
+    font-size: 0.8rem;
+    margin-bottom: 0.15rem;
+  }
+  .hero-title {
+    font-size: clamp(1.5rem, 4.1vw, 2.3rem);
+  }
+  .hero-bar {
+    margin-top: 0.35rem;
+    flex-direction: row;
+    align-items: center;
+  }
+  .hero-progress {
+    margin-top: 0.35rem;
+  }
+  .dialog-top {
+    padding-block: 0.4rem;
+  }
+  .dialog-video {
+    max-height: calc(100dvh - 4.8rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html {
+  scroll-padding-top: 4.5rem;
+}
+
+#top {
+  scroll-margin-top: 0;
+}
+
+section[id],
+#about,
+#works,
+#tech {
+  scroll-margin-top: 4.5rem;
+}
+
+.brand-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.brand-head .brand-link {
+  flex-shrink: 0;
+}
+
+.brand-tagline {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  transition: color 0.35s var(--ease);
+}
+
+.site-header.is-light .brand-tagline {
+  color: rgba(10, 10, 10, 0.68);
+}
+
+.site-header.menu-open .brand-tagline {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.hero-watch-btn {
+  gap: 0.75rem;
+  font-size: 1.125rem;
+}
+
+.hero-watch-btn .play-circle {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.dialog-top > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dialog-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog-action-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  html {
+    scroll-padding-top: 3.75rem;
+  }
+  section[id],
+  #about,
+  #works,
+  #tech {
+    scroll-margin-top: 3.75rem;
+  }
+  .brand-head {
+    gap: 0.55rem;
+  }
+  .brand-head .brand-link,
+  .brand-head .brand-logo {
+    width: 96px;
+    height: 24px;
+  }
+  .brand-tagline {
+    font-size: 0.8125rem;
+  }
+  .hero-watch-btn {
+    gap: 0.6rem;
+    font-size: 1rem;
+  }
+  .hero-watch-btn .play-circle {
+    width: 36px;
+    height: 36px;
+  }
+  .about-grid,
+  .artists-spread,
+  .films-editorial,
+  .characters-spread,
+  .solio-layout,
+  .film-entry,
+  .film-entry-compact {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .about-grid > *,
+  .artists-spread > *,
+  .films-editorial > *,
+  .characters-spread > *,
+  .solio-layout > *,
+  .film-entry > *,
+  .film-entry-compact > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  #tech {
+    padding-block: 2rem 2.6rem;
+  }
+  .tech-meta {
+    padding-top: 0.55rem;
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .solio-wordmark {
+    margin: 0.35rem 0 0.7rem;
+    font-size: clamp(2.45rem, 9.8vw, 3.2rem);
+  }
+  .solio-layout {
+    gap: 0.75rem;
+  }
+  .solio-lead {
+    margin-bottom: 0.6rem;
+    font-size: 0.93rem;
+    line-height: 1.54;
+  }
+  .solio-layout > :first-child button {
+    padding-block: 0.42rem;
+    min-height: 36px;
+  }
+  .solio-screen-bar {
+    margin-top: 0.4rem;
+  }
+  .dialog-top {
+    padding: 0.7rem var(--pad);
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .dialog-title {
+    font-size: clamp(0.9rem, 3.7vw, 1rem);
+    line-height: 1.35;
+  }
+  .dialog-meta {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .dialog-actions {
+    gap: 0.35rem;
+  }
+  .dialog-action-btn {
+    padding-inline: 0.4rem;
+    font-size: 0.84rem;
+  }
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+  .hero-title {
+    font-size: clamp(1.625rem, 9.1vw, 2.32rem);
+  }
+}
+
+@media (max-width: 767px) and (max-aspect-ratio: 4/5) {
+  .hero-shade-top {
+    height: 92px;
+    background: linear-gradient(180deg, rgba(10, 10, 10, 0.7) 0%, rgba(10, 10, 10, 0.24) 56%, rgba(10, 10, 10, 0) 100%);
+  }
+  .hero-slide[data-slide="0"] {
+    inset: 0 0 auto 0;
+    height: min(80svh, 176vw);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 68%, rgba(0, 0, 0, 0.68) 80%, rgba(0, 0, 0, 0.24) 91%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 68%, rgba(0, 0, 0, 0.68) 80%, rgba(0, 0, 0, 0.24) 91%, transparent 100%);
+  }
+  .hero-slide[data-slide="0"] .hero-poster-bridge,
+  .hero-slide[data-slide="0"] .hero-video {
+    object-fit: cover;
+    object-position: 50% 36%;
+  }
+}
+
+@media (max-width: 359px) {
+  .brand-head {
+    gap: 0.42rem;
+  }
+  .brand-head .brand-link,
+  .brand-head .brand-logo {
+    width: 84px;
+    height: 21px;
+  }
+  .brand-tagline {
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 340px) and (orientation: portrait) {
+  .hero-title {
+    font-size: clamp(1.5rem, 8.6vw, 1.8rem);
+    white-space: normal;
+  }
+}
+[hidden]{display:none!important}
+.mobile-menu{max-height:100vh;max-height:100dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+.site-header .mobile-menu{max-height:calc(100vh - 72px);max-height:calc(100dvh - 72px)}
+@media (max-width:767px) and (max-height:480px){body>.mobile-menu{bottom:0}.mobile-menu{justify-content:flex-start;padding-bottom:14px}.site-header .mobile-menu{padding-top:10px}.mobile-nav-list{gap:2px}.mobile-nav-link{padding-block:8px}.mobile-menu-foot{margin-top:10px;padding-top:10px}}
+</style>
+</head>
+<body id="top">
+<a class="skip-link" href="#main">본문 바로가기</a>
+
+<header class="site-header" id="siteHeader">
+  <div class="header-inner">
+    <div class="brand-head">
+      <a class="brand-link" href="#top" aria-label="SYNK 첫 화면으로 이동">
+        <img class="brand-logo brand-logo-white" src="img/synk-master-white.svg" width="120" height="30" alt="SYNK">
+        <img class="brand-logo brand-logo-dark" src="img/synk-master-dark.svg" width="120" height="30" alt="" aria-hidden="true">
+      </a>
+      <span class="brand-tagline">콘텐츠와 업무용 AI</span>
+    </div>
+
+    <nav class="desktop-nav" aria-label="주요 메뉴">
+      <a class="nav-link" href="#about">회사 소개</a>
+      <a class="nav-link" href="#works">작품</a>
+      <a class="nav-link" href="#tech">메일과 견적 AI</a>
+      <a class="nav-link" href="mailto:hello@synk.im">
+        <span>문의</span>
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/>
+        </svg>
+      </a>
+    </nav>
+
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="mobileMenu">
+      <span id="menuBtnText">메뉴</span>
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <line id="menuLineTop" x1="2" y1="7" x2="18" y2="7"/>
+        <line id="menuLineBot" x1="2" y1="13" x2="18" y2="13"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="mobile-menu" id="mobileMenu" hidden>
+  <nav class="mobile-nav-list" aria-label="모바일 메뉴">
+    <a class="mobile-nav-link" href="#about">회사 소개</a>
+    <a class="mobile-nav-link" href="#works">작품</a>
+    <a class="mobile-nav-link" href="#tech">메일과 견적 AI</a>
+    <a class="mobile-nav-link" href="mailto:hello@synk.im">
+      <span>문의</span>
+      <svg width="18" height="18" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+        <path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/>
+      </svg>
+    </a>
+  </nav>
+  <div class="mobile-menu-foot en">hello@synk.im</div>
+</div>
+
+<main id="main">
+  <!-- 1. Hero Cinema Screen -->
+  <section class="hero" id="heroSection" aria-label="대표 상영작">
+    <div class="hero-stage">
+      <div class="hero-slide is-active" data-slide="0">
+        <img class="hero-poster hero-poster-bridge" src="img/works/works-bridge-169.webp" alt="석양이 지는 서울로 위를 함께 걷는 할머니와 손주" fetchpriority="high" decoding="sync">
+        <video class="hero-video" muted loop playsinline preload="metadata" data-src="https://cdn.synk.im/site/v1/home/8036a1476a388836/home-works-bridge-20261219.mp4" aria-hidden="true"></video>
+      </div>
+      <div class="hero-slide" data-slide="1">
+        <img class="hero-poster hero-poster-noctin" src="img/works/works-noctin-1610.webp" alt="비 내리는 밤의 도로 위에 선 버추얼 그룹 NOCTIN" loading="eager">
+        <video class="hero-video" muted loop playsinline preload="none" data-src="https://cdn.synk.im/site/v1/home/14b717be0d54f223/noctin-loop-20261217.mp4" aria-hidden="true"></video>
+      </div>
+      <div class="hero-slide" data-slide="2">
+        <img class="hero-poster hero-poster-jamkkan" src="img/works/works-jamkkan-43.webp" alt="단편 애니메이션 잠깐의 한 장면" loading="eager">
+      </div>
+    </div>
+
+    <div class="hero-shade-top" aria-hidden="true"></div>
+    <div class="hero-shade-bottom" aria-hidden="true"></div>
+
+    <div class="hero-ui">
+      <div class="wrap">
+        <div class="hero-caption-box" id="heroCaptionBox">
+          <p class="hero-kicker" id="heroKicker">서울역 앞 서울로미디어캔버스 상영작</p>
+          <h1 class="hero-title" id="heroTitle">다리가 기억하는 것</h1>
+        </div>
+
+        <div class="hero-bar">
+          <button class="hero-watch-btn" id="heroWatchBtn" type="button" data-film="bridge">
+            <svg class="play-circle" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.15" aria-hidden="true">
+              <circle cx="16" cy="16" r="15"/>
+              <polygon points="13.5,11.2 21.5,16 13.5,20.8" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>작품 보기</span>
+            <span class="hero-duration" id="heroDuration">02:58</span>
+          </button>
+
+          <div class="hero-controls" aria-label="상영작 전환 및 배경 제어">
+            <button class="ctrl-btn" id="bgPauseBtn" type="button" aria-label="배경 영상 일시정지" hidden>
+              <svg id="bgPauseIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <line x1="5.5" y1="3" x2="5.5" y2="13"/>
+                <line x1="10.5" y1="3" x2="10.5" y2="13"/>
+              </svg>
+              <svg id="bgPlayIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" hidden>
+                <polygon points="4.5,3 13,8 4.5,13"/>
+              </svg>
+            </button>
+
+            <span class="hero-index" aria-live="polite">
+              <span id="heroCurrentNum">01</span>
+              <span class="total"> / 03</span>
+            </span>
+
+            <button class="ctrl-btn ctrl-prev" id="heroPrevBtn" type="button" aria-label="이전 작품">
+              <svg width="28" height="14" viewBox="0 0 28 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                <line x1="26" y1="7" x2="2" y2="7"/>
+                <polyline points="7,2 2,7 7,12"/>
+              </svg>
+            </button>
+
+            <button class="ctrl-btn ctrl-next" id="heroNextBtn" type="button" aria-label="다음 작품">
+              <svg width="28" height="14" viewBox="0 0 28 14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                <line x1="2" y1="7" x2="26" y2="7"/>
+                <polyline points="21,2 26,7 21,12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-progress" aria-hidden="true">
+          <div class="hero-progress-bar" id="heroProgressBar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. White Editorial Spread: Company Essence -->
+  <section class="surface-white about-section" id="about" data-surface="light" aria-labelledby="aboutHeading">
+    <div class="wrap">
+      <div class="hairline-light about-grid">
+        <h2 class="about-headline" id="aboutHeading">
+          <span class="thin">즐거울 때,</span>
+          <span class="bold">가장 빠르게 흡수됩니다.</span>
+        </h2>
+
+        <div class="about-body">
+          <p class="about-copy">
+            <strong>SYNK</strong>는 콘텐츠와 AI 소프트웨어를 만드는 기업입니다. 드라마로 한국어 대사를 말해 보는 <strong>SYNK LEVEL</strong>과 견적서를 만드는 <strong>솔리오(SOLIO)</strong>는 복잡한 과정을 줄여 사람이 핵심에 집중하게 합니다.
+          </p>
+          <a class="text-link" href="https://synk.im/founder/">
+            <span>회사 소개</span>
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+              <line x1="0" y1="6" x2="14" y2="6"/>
+              <polyline points="9.5,1.5 14,6 9.5,10.5"/>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Black Full-Bleed: SYNK SHIFT — SOLIO -->
+  <section class="surface-black tech-section" id="tech" data-surface="dark" aria-labelledby="solioHeading">
+    <div class="wrap">
+      <div class="hairline-dark tech-meta">
+        <strong>SYNK SHIFT</strong>
+        <span>PC 미리보기판</span>
+      </div>
+
+      <h2 class="solio-wordmark" id="solioHeading">SOLIO</h2>
+
+      <div class="solio-layout">
+        <div class="solio-control-col">
+          <p class="solio-lead">
+            솔리오가 메일과 문서의 내용을 바탕으로 초안을 작성해 줍니다.
+          </p>
+
+          <div class="solio-tabs" role="tablist" aria-label="솔리오 주요 작업 시연">
+            <button class="solio-tab is-active" type="button" role="tab" aria-selected="true" data-solio="0">
+              <span class="solio-tab-left">
+                <span class="solio-tab-num">01</span>
+                <span class="solio-tab-label">받은 메일을 견적 초안으로</span>
+              </span>
+              <span class="solio-tab-line" aria-hidden="true"></span>
+            </button>
+
+            <button class="solio-tab" type="button" role="tab" aria-selected="false" data-solio="1">
+              <span class="solio-tab-left">
+                <span class="solio-tab-num">02</span>
+                <span class="solio-tab-label">사업계획서 검토</span>
+              </span>
+              <span class="solio-tab-line" aria-hidden="true"></span>
+            </button>
+
+            <button class="solio-tab" type="button" role="tab" aria-selected="false" data-solio="2">
+              <span class="solio-tab-left">
+                <span class="solio-tab-num">03</span>
+                <span class="solio-tab-label">답장 초안 확인</span>
+              </span>
+              <span class="solio-tab-line" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <p class="solio-desc" id="solioDesc" aria-live="polite">
+            문의 메일의 요청 내용을 바탕으로 품목과 조건을 정리한 견적서 초안을 작성합니다.
+          </p>
+
+          <a class="text-link" href="https://synk.im/shift/solio/">
+            <span>솔리오 자세히 보기</span>
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+              <line x1="0" y1="6" x2="14" y2="6"/>
+              <polyline points="9.5,1.5 14,6 9.5,10.5"/>
+            </svg>
+          </a>
+        </div>
+
+        <div class="solio-screen-wrap">
+          <button class="solio-zoom-trigger" id="solioZoomTrigger" type="button" aria-label="솔리오 PC 화면 크게 보기">
+            <img class="solio-shot is-active" src="img/solio-quote-real.webp" alt="솔리오 PC 미리보기판 — 받은 메일을 견적 초안으로 변환한 실제 화면" data-shot="0">
+            <img class="solio-shot" src="img/solio-plan-real.webp" alt="솔리오 PC 미리보기판 — 사업계획서 검토 실제 화면" data-shot="1" loading="lazy">
+            <img class="solio-shot" src="img/solio-todo-real.webp" alt="솔리오 PC 미리보기판 — 할 일 대조 및 답장 초안 확인 실제 화면" data-shot="2" loading="lazy">
+          </button>
+
+          <div class="solio-screen-bar">
+            <span id="solioScreenCaption">01 · 받은 메일을 견적 초안으로 (PC 미리보기판)</span>
+            <button class="solio-expand-btn" id="solioExpandBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+                <polyline points="10,2 14,2 14,6"/>
+                <line x1="14" y1="2" x2="9.2" y2="6.8"/>
+                <polyline points="6,14 2,14 2,10"/>
+                <line x1="2" y1="14" x2="6.8" y2="9.2"/>
+              </svg>
+              <span>화면 확대해 읽기</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Works, Artists, Awards & Original Characters -->
+  <section class="surface-white works-section" id="works" data-surface="light" aria-labelledby="worksHeading">
+    <div class="wrap">
+      <div class="hairline-light section-head">
+        <h2 class="section-title" id="worksHeading">작품과 아티스트</h2>
+        <p class="section-sub">단편 애니메이션, 버추얼 그룹, 오리지널 캐릭터</p>
+      </div>
+
+      <!-- Virtual Artists Asymmetric Spread -->
+      <div class="artists-spread">
+        <article class="artist-block artist-primary">
+          <div class="artist-photo-frame">
+            <img class="artist-photo" src="img/group-rivet.webp" alt="맑은 파란 하늘과 한강을 배경으로 선 RIVET 네 멤버" loading="lazy">
+          </div>
+          <div class="artist-foot">
+            <h3 class="artist-name">RIVET</h3>
+            <button class="inline-play-btn" type="button" data-open-film="rivet">
+              <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+                <circle cx="16" cy="16" r="14.8"/>
+                <polygon points="13.5,11.2 21.5,16 13.5,20.8" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>데뷔 필름 보기</span>
+            </button>
+            <p class="artist-note">맑은 한강과 서울의 낮을 무대로 한 4인조 버추얼 그룹 · 데뷔 필름 30초</p>
+          </div>
+        </article>
+
+        <article class="artist-block artist-secondary">
+          <div class="artist-photo-frame">
+            <img class="artist-photo" src="img/group-noctin.webp" alt="검은 대리석 홀에 함께 선 NOCTIN 네 멤버" loading="lazy">
+          </div>
+          <div class="artist-foot">
+            <h3 class="artist-name">NOCTIN</h3>
+            <button class="inline-play-btn" type="button" data-open-film="noctin">
+              <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+                <circle cx="16" cy="16" r="14.8"/>
+                <polygon points="13.5,11.2 21.5,16 13.5,20.8" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>데뷔 필름 보기</span>
+            </button>
+            <p class="artist-note">어두운 도시의 밤을 무대로 한 4인조 버추얼 그룹 · 데뷔 필름 30초</p>
+          </div>
+        </article>
+      </div>
+
+      <!-- Short Films & Awards Integrated Editorial (No duplication) -->
+      <div class="hairline-light films-editorial">
+        <div class="films-heading-col">
+          <h3 class="films-heading">단편 영화와 수상 기록</h3>
+        </div>
+
+        <div class="films-list-col">
+          <article class="film-entry">
+            <div>
+              <p class="award-line">2026 서울로미디어캔버스 단편 애니메이션 공모 당선</p>
+              <div class="film-title-row">
+                <h4 class="film-title">다리가 기억하는 것</h4>
+                <span class="film-runtime">02:58</span>
+              </div>
+              <p class="film-synopsis">
+                할머니와 손주가 서울로7017을 함께 걸으며 다리에 얽힌 옛이야기를 나누는 2분 58초 단편 애니메이션입니다. 2026.12부터 2027.02까지 서울역 앞 서울로미디어캔버스에서 상영됩니다.
+              </p>
+              <button class="inline-play-btn" type="button" data-open-film="bridge">
+                <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+                  <circle cx="16" cy="16" r="14.8"/>
+                  <polygon points="13.5,11.2 21.5,16 13.5,20.8" fill="currentColor" stroke="none"/>
+                </svg>
+                <span>본편 바로 재생</span>
+              </button>
+            </div>
+            <button class="film-thumb-btn film-thumb-169" type="button" data-open-film="bridge" aria-label="다리가 기억하는 것 본편 재생">
+              <img src="img/works/works-bridge-169.webp" alt="다리가 기억하는 것 스틸컷" loading="lazy">
+            </button>
+          </article>
+
+          <article class="film-entry film-entry-compact">
+            <div>
+              <p class="award-line">제1회 유스업 SDGs 공모전 숏츠 부문 대상</p>
+              <div class="film-title-row">
+                <h4 class="film-title">잠깐</h4>
+                <span class="film-runtime">00:40</span>
+              </div>
+              <p class="film-synopsis">
+                학교 앞에 잠깐 세운 차의 위험을 아이의 눈높이에서 깨닫는 아빠의 이야기를 담은 40초 단편입니다.
+              </p>
+              <button class="inline-play-btn" type="button" data-open-film="jamkkan">
+                <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+                  <circle cx="16" cy="16" r="14.8"/>
+                  <polygon points="13.5,11.2 21.5,16 13.5,20.8" fill="currentColor" stroke="none"/>
+                </svg>
+                <span>본편 바로 재생</span>
+              </button>
+            </div>
+            <button class="film-thumb-btn film-thumb-43" type="button" data-open-film="jamkkan" aria-label="잠깐 본편 재생">
+              <img src="img/works/works-jamkkan-43.webp" alt="잠깐 스틸컷" loading="lazy">
+            </button>
+          </article>
+
+          <article class="film-entry film-entry-textonly">
+            <div>
+              <p class="award-line">CTS 국제 AI 단편영화 제작지원사업 최종 선정</p>
+              <div class="film-title-row">
+                <h4 class="film-title">문 밖에 서서</h4>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Original Characters -->
+      <div class="hairline-light characters-spread">
+        <div class="characters-text">
+          <h3 class="characters-title">오리지널 캐릭터</h3>
+          <p class="characters-copy">
+            몽글과 솔리오 등 오리지널 캐릭터 여섯 친구가 함께하는 일상의 이야기를 만듭니다.
+          </p>
+          <a class="text-link" href="https://synk.im/entertainment/artist/#characters">
+            <span>오리지널 캐릭터 보기</span>
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+              <line x1="0" y1="6" x2="14" y2="6"/>
+              <polyline points="9.5,1.5 14,6 9.5,10.5"/>
+            </svg>
+          </a>
+        </div>
+        <div class="characters-media">
+          <img src="img/originals-night-20261219.webp" alt="따뜻한 밤 조명이 켜진 방 안에 모인 몽글과 솔리오 등 오리지널 캐릭터 여섯 친구" loading="lazy">
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 5. Contact & Footer -->
+<footer class="surface-black footer-section" id="contact" data-surface="dark">
+  <div class="wrap">
+    <div class="contact-block">
+      <p class="contact-label">사업 제휴와 제작 문의</p>
+      <p class="contact-sub">오리지널 영상 제작, 버추얼 그룹 협업, 기업용 AI 도입을 함께 논의합니다.</p>
+      <a class="contact-mail" href="mailto:hello@synk.im">hello@synk.im</a>
+    </div>
+
+    <div class="hairline-dark footer-bottom">
+      <img class="footer-logo" src="img/synk-master-white.svg" width="109" height="27" alt="SYNK">
+
+      <nav class="footer-links" aria-label="SYNK 바로가기">
+        <a class="footer-link" href="https://synk.im/entertainment/">엔터테인먼트</a>
+        <a class="footer-link" href="https://synk.im/shift/">SHIFT</a>
+        <a class="footer-link" href="https://synk.im/ai/">AI 교육</a>
+        <a class="footer-link" href="https://synk.im/studio/">광고 제작</a>
+      </nav>
+
+      <button class="top-btn" id="backToTopBtn" type="button" aria-label="페이지 맨 위로 이동">
+        <span>위로 가기</span>
+        <svg width="13" height="15" viewBox="0 0 14 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+          <line x1="7" y1="15" x2="7" y2="2"/>
+          <polyline points="2.5,6.5 7,2 11.5,6.5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</footer>
+
+<!-- Native Film Player Dialog -->
+<dialog class="cinema-dialog" id="filmDialog" aria-labelledby="filmDialogTitle">
+  <div class="dialog-top">
+    <div class="dialog-info">
+      <h2 class="dialog-title" id="filmDialogTitle">다리가 기억하는 것</h2>
+      <p class="dialog-meta" id="filmDialogMeta">단편 애니메이션 · 02:58</p>
+    </div>
+    <div class="dialog-actions">
+      <a class="dialog-action-btn" id="filmDialogLink" href="https://synk.im/studio/#work-bridge">
+        <span>작품 상세</span>
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/>
+        </svg>
+      </a>
+      <button class="dialog-action-btn" id="filmDialogClose" type="button" aria-label="영상 창 닫기">
+        <span>닫기</span>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <line x1="3" y1="3" x2="13" y2="13"/>
+          <line x1="13" y1="3" x2="3" y2="13"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="dialog-stage" id="filmDialogStage">
+    <video class="dialog-video" id="filmDialogVideo" controls playsinline preload="metadata"></video>
+    <div class="dialog-error" id="filmDialogError" hidden>
+      <p style="margin:0 0 0.6rem;">영상을 불러오지 못했습니다. 작품 상세 페이지에서 볼 수 있습니다.</p>
+      <a class="text-link" id="filmDialogErrorLink" href="https://synk.im/studio/#work-bridge">
+        <span>작품 상세 페이지로 이동</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <path d="M2.5 9.5L9.5 2.5M4 2.5H9.5V8"/>
+        </svg>
+      </a>
+    </div>
+  </div>
+</dialog>
+
+<!-- SOLIO Screen Zoom Dialog -->
+<dialog class="cinema-dialog" id="zoomDialog" aria-labelledby="zoomDialogTitle">
+  <div class="dialog-top">
+    <div class="dialog-info">
+      <h2 class="dialog-title" id="zoomDialogTitle">받은 메일을 견적 초안으로</h2>
+      <p class="dialog-meta">SOLIO PC 미리보기판</p>
+    </div>
+    <div class="dialog-actions">
+      <button class="dialog-action-btn" id="zoomToggleModeBtn" type="button">글자 확대</button>
+      <button class="dialog-action-btn" id="zoomDialogClose" type="button" aria-label="확대 화면 닫기">
+        <span>닫기</span>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+          <line x1="3" y1="3" x2="13" y2="13"/>
+          <line x1="13" y1="3" x2="3" y2="13"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="zoom-viewport" id="zoomViewport">
+    <img class="zoom-image" id="zoomImage" src="img/solio-quote-real.webp" alt="솔리오 PC 화면 확대 보기">
+  </div>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  var reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function prefersReducedMotion() {
+    return reduceMotionQuery.matches;
+  }
+
+  var FILMS = {
+    bridge: {
+      title: '다리가 기억하는 것',
+      meta: '단편 애니메이션 · 02:58 · 서울역 앞 서울로미디어캔버스 상영 (2026.12—2027.02)',
+      src: 'https://cdn.synk.im/site/v1/studio/27ff84b8bcf5025e/pulse-film-seoullo-169-ko-20261215.mp4',
+      poster: 'img/works/works-bridge-169.webp',
+      url: 'https://synk.im/studio/#work-bridge'
+    },
+    noctin: {
+      title: 'NOCTIN',
+      meta: '버추얼 그룹 데뷔 필름 · 00:30 · 비 내리는 밤의 도로 위 네 멤버의 첫 장면',
+      src: 'https://cdn.synk.im/site/v1/studio/ffb817c38b0f9506/works-noctin-ep01-20261217.mp4',
+      poster: 'img/works/works-noctin-1610.webp',
+      url: 'https://synk.im/studio/#work-noctin'
+    },
+    jamkkan: {
+      title: '잠깐',
+      meta: '단편 애니메이션 · 00:40 · 제1회 유스업 SDGs 공모전 숏츠 부문 대상',
+      src: 'https://cdn.synk.im/site/v1/studio/84d9fe2f9fffb32c/works-jamkkan-20261215.mp4',
+      poster: 'img/works/works-jamkkan-43.webp',
+      url: 'https://synk.im/studio/#work-jamkkan'
+    },
+    rivet: {
+      title: 'RIVET',
+      meta: '버추얼 그룹 데뷔 필름 · 00:30 · 한강과 파란 하늘 아래 네 멤버의 첫 장면',
+      src: 'https://cdn.synk.im/site/v1/studio/2e6a53ccd5115db2/works-rivet-ep01-20261217.mp4',
+      poster: 'img/group-rivet.webp',
+      url: 'https://synk.im/studio/#work-rivet'
+    }
+  };
+
+  var HERO_SLIDES = [
+    {
+      key: 'bridge',
+      kicker: '서울역 앞 서울로미디어캔버스 상영작',
+      title: '다리가 기억하는 것',
+      duration: '02:58',
+      delay: 5500
+    },
+    {
+      key: 'noctin',
+      kicker: '버추얼 그룹 데뷔 필름',
+      title: 'NOCTIN',
+      duration: '00:30',
+      delay: 900
+    },
+    {
+      key: 'jamkkan',
+      kicker: '제1회 유스업 SDGs 공모전 숏츠 부문 대상',
+      title: '잠깐',
+      duration: '00:40',
+      delay: 0
+    }
+  ];
+
+  var SOLIO_ITEMS = [
+    {
+      label: '받은 메일을 견적 초안으로',
+      caption: '01 · 받은 메일을 견적 초안으로 (PC 미리보기판)',
+      desc: '문의 메일의 요청 내용을 바탕으로 품목과 조건을 정리한 견적서 초안을 작성합니다.',
+      img: 'img/solio-quote-real.webp'
+    },
+    {
+      label: '사업계획서 검토',
+      caption: '02 · 사업계획서 검토 (PC 미리보기판)',
+      desc: '사업계획서에서 보완이 필요한 근거와 문장을 항목별로 정리해 검토를 돕습니다.',
+      img: 'img/solio-plan-real.webp'
+    },
+    {
+      label: '답장 초안 확인',
+      caption: '03 · 답장 초안 확인 (PC 미리보기판)',
+      desc: '주고받은 메일과 남은 할 일을 대조해 검토할 답장 초안을 작성합니다.',
+      img: 'img/solio-todo-real.webp'
+    }
+  ];
+
+  /* Header & Mobile Menu */
+  var header = document.getElementById('siteHeader');
+  var heroSection = document.getElementById('heroSection');
+  var menuBtn = document.getElementById('menuBtn');
+  var menuBtnText = document.getElementById('menuBtnText');
+  var menuLineTop = document.getElementById('menuLineTop');
+  var menuLineBot = document.getElementById('menuLineBot');
+  var mobileMenu = document.getElementById('mobileMenu');
+  var menuOpen = false;
+
+  function updateHeaderTone() {
+    if (menuOpen) return;
+    var heroBottom = heroSection.getBoundingClientRect().bottom;
+    if (heroBottom <= 64) {
+      header.classList.add('is-light');
+    } else {
+      header.classList.remove('is-light');
+    }
+  }
+
+  var mainEl = document.getElementById('main');
+  var footerEl = document.querySelector('body > footer') || document.querySelector('footer');
+
+  function setMenuState(open) {
+    var isOpen = Boolean(open);
+    menuOpen = isOpen;
+    menuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    menuBtnText.textContent = isOpen ? '닫기' : '메뉴';
+    if (mainEl) {
+      mainEl.inert = isOpen;
+      if (isOpen) mainEl.setAttribute('inert', '');
+      else mainEl.removeAttribute('inert');
+    }
+    if (footerEl) {
+      footerEl.inert = isOpen;
+      if (isOpen) footerEl.setAttribute('inert', '');
+      else footerEl.removeAttribute('inert');
+    }
+    if (open) {
+      mobileMenu.hidden = false;
+      header.classList.add('menu-open');
+      document.body.style.overflow = 'hidden';
+      menuLineTop.setAttribute('y1', '4');
+      menuLineTop.setAttribute('y2', '16');
+      menuLineBot.setAttribute('y1', '16');
+      menuLineBot.setAttribute('y2', '4');
+    } else {
+      mobileMenu.hidden = true;
+      header.classList.remove('menu-open');
+      document.body.style.overflow = '';
+      menuLineTop.setAttribute('y1', '7');
+      menuLineTop.setAttribute('y2', '7');
+      menuLineBot.setAttribute('y1', '13');
+      menuLineBot.setAttribute('y2', '13');
+      updateHeaderTone();
+    }
+  }
+
+  document.querySelectorAll('#siteHeader .brand-link').forEach(function (el) {
+    el.addEventListener('click', function () {
+      if (menuOpen) setMenuState(false);
+      document.querySelectorAll('[inert]').forEach(function (n) { n.inert = false; n.removeAttribute('inert'); });
+    });
+  });
+  menuBtn.addEventListener('click', function () {
+    setMenuState(!menuOpen);
+  });
+
+  var mobileLinks = mobileMenu.querySelectorAll('a');
+  for (var i = 0; i < mobileLinks.length; i++) {
+    mobileLinks[i].addEventListener('click', function () {
+      setMenuState(false);
+    });
+  }
+
+  window.addEventListener('scroll', updateHeaderTone, { passive: true });
+  window.addEventListener('resize', function () {
+    if (window.innerWidth > 767 && menuOpen) setMenuState(false);
+    updateHeaderTone();
+  });
+  updateHeaderTone();
+
+  /* Hero Gallery & 3s Dissolve Video */
+  var slideEls = document.querySelectorAll('.hero-slide');
+  var captionBox = document.getElementById('heroCaptionBox');
+  var kickerEl = document.getElementById('heroKicker');
+  var titleEl = document.getElementById('heroTitle');
+  var durationEl = document.getElementById('heroDuration');
+  var watchBtn = document.getElementById('heroWatchBtn');
+  var currentNumEl = document.getElementById('heroCurrentNum');
+  var progressBar = document.getElementById('heroProgressBar');
+  var prevBtn = document.getElementById('heroPrevBtn');
+  var nextBtn = document.getElementById('heroNextBtn');
+  var bgPauseBtn = document.getElementById('bgPauseBtn');
+  var bgPauseIcon = document.getElementById('bgPauseIcon');
+  var bgPlayIcon = document.getElementById('bgPlayIcon');
+
+  var currentSlide = 0;
+  var dissolveTimer = null;
+  var userPausedBg = false;
+  var modalOpen = false;
+
+  var lastBgControl = true;
+  function updateBgPauseUI(isPlaying, hasActiveControl) {
+    if (typeof hasActiveControl === 'boolean') lastBgControl = hasActiveControl;
+    else hasActiveControl = lastBgControl && !prefersReducedMotion();
+    if (!hasActiveControl) {
+      bgPauseBtn.hidden = true;
+      return;
+    }
+    bgPauseBtn.hidden = false;
+    bgPauseIcon.toggleAttribute('hidden', !isPlaying);
+    bgPlayIcon.toggleAttribute('hidden', !!isPlaying);
+    bgPauseBtn.setAttribute('aria-label', isPlaying ? '배경 영상 일시정지' : '배경 영상 재생');
+  }
+
+  function stopAllHeroVideos(keepPosterState) {
+    updateBgPauseUI(false);
+    if (dissolveTimer) {
+      clearTimeout(dissolveTimer);
+      dissolveTimer = null;
+    }
+    for (var s = 0; s < slideEls.length; s++) {
+      var vid = slideEls[s].querySelector('.hero-video');
+      if (vid) {
+        vid.pause();
+        if (!keepPosterState) {
+          vid.classList.remove('is-playing');
+        }
+      }
+    }
+  }
+
+  function scheduleHeroVideo(index) {
+    if (dissolveTimer) {
+      clearTimeout(dissolveTimer);
+      dissolveTimer = null;
+    }
+    var slideEl = slideEls[index];
+    var video = slideEl ? slideEl.querySelector('.hero-video') : null;
+    if (!video || prefersReducedMotion() || document.hidden || modalOpen) {
+      updateBgPauseUI(false, false);
+      return;
+    }
+
+    if (!video.getAttribute('src')) {
+      video.setAttribute('src', video.getAttribute('data-src'));
+      video.load();
+    }
+
+    if (userPausedBg) {
+      updateBgPauseUI(false, true);
+      return;
+    }
+
+    var waitMs = HERO_SLIDES[index].delay;
+    dissolveTimer = setTimeout(function () {
+      if (currentSlide !== index || userPausedBg || modalOpen || document.hidden || prefersReducedMotion()) return;
+      var playPromise = video.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise.then(function () {
+          if (currentSlide === index && !userPausedBg && !modalOpen) {
+            video.classList.add('is-playing');
+            updateBgPauseUI(true, true);
+          }
+        }).catch(function () {
+          video.classList.remove('is-playing');
+          updateBgPauseUI(false, false);
+        });
+      }
+    }, waitMs);
+  }
+
+  var captionTimer = null;
+
+  function goToSlide(nextIndex) {
+    var total = HERO_SLIDES.length;
+    var target = (nextIndex + total) % total;
+    if (target === currentSlide) return;
+
+    stopAllHeroVideos(false);
+    slideEls[currentSlide].classList.remove('is-active');
+    currentSlide = target;
+    slideEls[currentSlide].classList.add('is-active');
+
+    var info = HERO_SLIDES[currentSlide];
+    watchBtn.setAttribute('data-film', info.key);
+    if (captionTimer) clearTimeout(captionTimer);
+    captionBox.classList.add('is-fading');
+    captionTimer = setTimeout(function () {
+      captionTimer = null;
+      kickerEl.textContent = info.kicker;
+      titleEl.textContent = info.title;
+      if (info.title === 'NOCTIN') {
+        titleEl.classList.add('en');
+      } else {
+        titleEl.classList.remove('en');
+      }
+      durationEl.textContent = info.duration;
+      durationEl.hidden = !info.duration;
+      captionBox.classList.remove('is-fading');
+    }, 170);
+
+    currentNumEl.textContent = '0' + (currentSlide + 1);
+    progressBar.style.transform = 'translateX(' + (currentSlide * 100) + '%)';
+    updateBgPauseUI(false, false);
+    scheduleHeroVideo(currentSlide);
+  }
+
+  prevBtn.addEventListener('click', function () {
+    goToSlide(currentSlide - 1);
+  });
+
+  nextBtn.addEventListener('click', function () {
+    goToSlide(currentSlide + 1);
+  });
+
+  bgPauseBtn.addEventListener('click', function () {
+    var video = slideEls[currentSlide].querySelector('.hero-video');
+    if (!video) return;
+    if (!video.paused) {
+      userPausedBg = true;
+      video.pause();
+      updateBgPauseUI(false, true);
+    } else {
+      userPausedBg = false;
+      var p = video.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          video.classList.add('is-playing');
+          updateBgPauseUI(true, true);
+        }).catch(function () {});
+      }
+    }
+  });
+
+  /* Touch Swipe on Hero */
+  var touchStartX = 0;
+  var touchStartY = 0;
+  heroSection.addEventListener('touchstart', function (e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  heroSection.addEventListener('touchend', function (e) {
+    if (!e.changedTouches || e.changedTouches.length !== 1) return;
+    var dx = e.changedTouches[0].clientX - touchStartX;
+    var dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      if (dx < 0) goToSlide(currentSlide + 1);
+      else goToSlide(currentSlide - 1);
+    }
+  }, { passive: true });
+
+  scheduleHeroVideo(0);
+
+  /* Visibility & Reduced Motion Listeners */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      stopAllHeroVideos(true);
+    } else if (!modalOpen && !userPausedBg) {
+      scheduleHeroVideo(currentSlide);
+    }
+  });
+
+  if (typeof reduceMotionQuery.addEventListener === 'function') {
+    reduceMotionQuery.addEventListener('change', function () {
+      if (prefersReducedMotion()) {
+        stopAllHeroVideos(false);
+        updateBgPauseUI(false, false);
+      } else {
+        scheduleHeroVideo(currentSlide);
+      }
+    });
+  }
+
+  /* Native Film Dialog */
+  function closeDialog(d) {
+    if (!d || (!d.open && !d.hasAttribute('open'))) return;
+    if (typeof d.close === 'function') d.close();
+    else {
+      d.removeAttribute('open');
+      d.open = false;
+      d.dispatchEvent(new Event('close'));
+    }
+  }
+  var filmDialog = document.getElementById('filmDialog');
+  var filmDialogTitle = document.getElementById('filmDialogTitle');
+  var filmDialogMeta = document.getElementById('filmDialogMeta');
+  var filmDialogLink = document.getElementById('filmDialogLink');
+  var filmDialogClose = document.getElementById('filmDialogClose');
+  var filmDialogVideo = document.getElementById('filmDialogVideo');
+  var filmDialogError = document.getElementById('filmDialogError');
+  var filmDialogErrorLink = document.getElementById('filmDialogErrorLink');
+  var filmDialogStage = document.getElementById('filmDialogStage');
+  var lastTriggerEl = null;
+
+  function openFilmModal(filmKey, triggerEl) {
+    var film = FILMS[filmKey];
+    if (!film) return;
+    lastTriggerEl = triggerEl || document.activeElement;
+    modalOpen = true;
+    stopAllHeroVideos(true);
+
+    filmDialogTitle.textContent = film.title;
+    filmDialogMeta.textContent = film.meta;
+    filmDialogLink.setAttribute('href', film.url);
+    filmDialogErrorLink.setAttribute('href', film.url);
+    filmDialogError.hidden = true;
+
+    filmDialogVideo.pause();
+    filmDialogVideo.setAttribute('poster', film.poster);
+    filmDialogVideo.setAttribute('src', film.src);
+    filmDialogVideo.load();
+
+    document.body.style.overflow = 'hidden';
+    if (typeof filmDialog.showModal === 'function') {
+      filmDialog.showModal();
+    } else {
+      filmDialog.setAttribute('open', '');
+    }
+    filmDialogVideo.controls = true;
+    try {
+      var playPromise = filmDialogVideo.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(function () {
+          filmDialogVideo.controls = true;
+        });
+      }
+    } catch (e) {
+      filmDialogVideo.controls = true;
+    }
+    filmDialogClose.focus();
+  }
+
+  function closeFilmModal() {
+    if (!filmDialog.hasAttribute('open')) return;
+    closeDialog(filmDialog);
+  }
+
+  filmDialog.addEventListener('close', function () {
+    filmDialogVideo.pause();
+    filmDialogVideo.removeAttribute('src');
+    filmDialogVideo.load();
+    modalOpen = false;
+    if (!menuOpen) document.body.style.overflow = '';
+    if (!userPausedBg) scheduleHeroVideo(currentSlide);
+    if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
+      lastTriggerEl.focus();
+    }
+  });
+
+  filmDialogVideo.addEventListener('error', function () {
+    if (filmDialog.hasAttribute('open') && filmDialogVideo.getAttribute('src')) {
+      filmDialogError.hidden = false;
+    }
+  });
+
+  filmDialogClose.addEventListener('click', closeFilmModal);
+  filmDialogStage.addEventListener('click', function (e) {
+    if (e.target === filmDialogStage) closeFilmModal();
+  });
+
+  watchBtn.addEventListener('click', function () {
+    openFilmModal(watchBtn.getAttribute('data-film'), watchBtn);
+  });
+
+  var openFilmBtns = document.querySelectorAll('[data-open-film]');
+  for (var f = 0; f < openFilmBtns.length; f++) {
+    openFilmBtns[f].addEventListener('click', function () {
+      openFilmModal(this.getAttribute('data-open-film'), this);
+    });
+  }
+
+  /* SOLIO Interactive Demo & Zoom Dialog */
+  var solioTabs = document.querySelectorAll('.solio-tab');
+  var solioShots = document.querySelectorAll('.solio-shot');
+  var solioDesc = document.getElementById('solioDesc');
+  var solioScreenCaption = document.getElementById('solioScreenCaption');
+  var solioZoomTrigger = document.getElementById('solioZoomTrigger');
+  var solioExpandBtn = document.getElementById('solioExpandBtn');
+  var currentSolio = 0;
+
+  var solioDescTimer = null;
+
+  function selectSolio(idx) {
+    if (idx === currentSolio) return;
+    currentSolio = idx;
+    for (var t = 0; t < solioTabs.length; t++) {
+      var active = t === idx;
+      solioTabs[t].classList.toggle('is-active', active);
+      solioTabs[t].setAttribute('aria-selected', active ? 'true' : 'false');
+      solioTabs[t].setAttribute('tabindex', active ? '0' : '-1');
+    }
+    for (var k = 0; k < solioShots.length; k++) {
+      solioShots[k].classList.toggle('is-active', k === idx);
+    }
+    if (solioDescTimer) clearTimeout(solioDescTimer);
+    solioDesc.classList.add('is-fading');
+    solioDescTimer = setTimeout(function () {
+      solioDescTimer = null;
+      solioDesc.textContent = SOLIO_ITEMS[idx].desc;
+      solioDesc.classList.remove('is-fading');
+    }, 140);
+    solioScreenCaption.textContent = SOLIO_ITEMS[idx].caption;
+  }
+
+  for (var st = 0; st < solioTabs.length; st++) {
+    solioTabs[st].setAttribute('tabindex', st === currentSolio ? '0' : '-1');
+    solioTabs[st].addEventListener('click', function () {
+      selectSolio(parseInt(this.getAttribute('data-solio'), 10));
+    });
+    solioTabs[st].addEventListener('keydown', function (e) {
+      var idx = parseInt(this.getAttribute('data-solio'), 10);
+      var last = solioTabs.length - 1;
+      var next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        next = idx >= last ? 0 : idx + 1;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        next = idx <= 0 ? last : idx - 1;
+      } else if (e.key === 'Home') {
+        next = 0;
+      } else if (e.key === 'End') {
+        next = last;
+      }
+      if (next !== -1) {
+        e.preventDefault();
+        selectSolio(next);
+        solioTabs[next].focus();
+      }
+    });
+  }
+
+  var zoomDialog = document.getElementById('zoomDialog');
+  var zoomDialogTitle = document.getElementById('zoomDialogTitle');
+  var zoomViewport = document.getElementById('zoomViewport');
+  var zoomImage = document.getElementById('zoomImage');
+  var zoomToggleModeBtn = document.getElementById('zoomToggleModeBtn');
+  var zoomDialogClose = document.getElementById('zoomDialogClose');
+  var zoomTriggerOrigin = null;
+
+  function setZoomMode(zoomed) {
+    zoomViewport.classList.toggle('is-zoomed', zoomed);
+    zoomToggleModeBtn.textContent = zoomed ? '화면 맞춤' : '글자 확대';
+  }
+
+  function openZoomDialog(origin) {
+    var item = SOLIO_ITEMS[currentSolio];
+    zoomTriggerOrigin = origin;
+    modalOpen = true;
+    stopAllHeroVideos(true);
+
+    zoomDialogTitle.textContent = item.label;
+    zoomImage.setAttribute('src', item.img);
+    zoomImage.setAttribute('alt', '솔리오 PC 미리보기판 확대 — ' + item.label);
+    setZoomMode(window.innerWidth <= 820);
+
+    document.body.style.overflow = 'hidden';
+    if (typeof zoomDialog.showModal === 'function') {
+      zoomDialog.showModal();
+    } else {
+      zoomDialog.setAttribute('open', '');
+    }
+    zoomDialogClose.focus();
+    zoomViewport.scrollTop = 0;
+    zoomViewport.scrollLeft = 0;
+    zoomDialog.scrollTop = 0;
+    zoomDialog.scrollLeft = 0;
+  }
+
+  zoomToggleModeBtn.addEventListener('click', function () {
+    setZoomMode(!zoomViewport.classList.contains('is-zoomed'));
+  });
+
+  zoomDialogClose.addEventListener('click', function () {
+    closeDialog(zoomDialog);
+  });
+
+  zoomViewport.addEventListener('click', function (e) {
+    if (e.target === zoomViewport) closeDialog(zoomDialog);
+  });
+
+  zoomDialog.addEventListener('close', function () {
+    modalOpen = false;
+    if (!menuOpen) document.body.style.overflow = '';
+    if (!userPausedBg) scheduleHeroVideo(currentSlide);
+    if (zoomTriggerOrigin && typeof zoomTriggerOrigin.focus === 'function') {
+      zoomTriggerOrigin.focus();
+    }
+  });
+
+  solioZoomTrigger.addEventListener('click', function () {
+    openZoomDialog(solioZoomTrigger);
+  });
+  solioExpandBtn.addEventListener('click', function () {
+    openZoomDialog(solioExpandBtn);
+  });
+
+  /* Global ESC & Back to Top */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && menuOpen) {
+      setMenuState(false);
+      menuBtn.focus();
+    }
+  });
+
+  document.getElementById('backToTopBtn').addEventListener('click', function () {
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+  });
+})();
+</script>
+</body>
+</html>
