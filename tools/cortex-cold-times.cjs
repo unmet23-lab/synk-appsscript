@@ -32,9 +32,12 @@ function writeOne() {
     const runId = 'cold-measure';
     const input = { repoRoot, runId, entries: [{ op: 'MODIFY', rel, sourcePath,
       baseStartHash: sha(before), baseStartFileId: st.dev + ':' + st.ino, sourceHash: sha(after) }] };
+    const readTiming = require('./lib/cortex-native-bridge.cjs').timeNextWalCommit();
+    const usage = process.cpuUsage();
     const start = clock();
     const result = wal.commitWithWal(input);
     const ms = clock() - start;
+    const cpu = process.cpuUsage(usage);
     assert.equal(result.code, 0);
     assert.deepEqual(result.imported, [rel]);
     assert.deepEqual(fs.readFileSync(target), after);
@@ -46,7 +49,11 @@ function writeOne() {
       assert.equal(row.native, 1);
       assert.equal(row.fallback, 0);
     }
-    return { ms, pid: process.pid };
+    const { begin, end, engineMs } = readTiming();
+    assert.ok(begin >= start && end >= begin && end <= start + ms + 0.001 &&
+      Number.isFinite(engineMs) && engineMs >= 0);
+    return { ms, pid: process.pid, timing: { setupMs: begin - start, childMs: end - begin,
+      engineMs, completionMs: start + ms - end, nodeCpuMs: (cpu.user + cpu.system) / 1000 } };
   } finally {
     fs.rmSync(dir, { force: true, recursive: true, maxRetries: 4 });
   }
@@ -107,7 +114,7 @@ function sample(progress) {
     files: scan.value.scannedSourceFiles, scanPid: scan.pid, writePid: one.pid,
     scanMs: scan.elapsed, scanEngineMs: scan.value.meta.elapsedMs,
     scanTiming: scan.value.meta.timing,
-    singleMs: one.value.ms, singleWithFixtureMs: one.elapsed,
+    singleMs: one.value.ms, singleWithFixtureMs: one.elapsed, singleTiming: one.value.timing,
   };
 }
 

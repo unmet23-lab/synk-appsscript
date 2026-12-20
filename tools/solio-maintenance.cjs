@@ -16,6 +16,33 @@ function head() {
   return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30000 }).trim();
 }
 
+// Phase medians are diagnostic only. In particular, a child interval minus
+// its engine timer includes protocol and exit costs, not just scheduler wait.
+function phases(rows) {
+  const series = {
+    scanOuterMs: r => r.scanMs - r.scanTiming?.readyMs - r.scanTiming?.setupMs - r.scanTiming?.childMs,
+    scanReadyMs: r => r.scanTiming?.readyMs,
+    scanSetupMs: r => r.scanTiming?.setupMs,
+    scanChildExtraMs: r => r.scanTiming?.childMs - r.scanEngineMs,
+    scanEngineMs: r => r.scanEngineMs,
+    singleSetupMs: r => r.singleTiming?.setupMs,
+    singleChildExtraMs: r => r.singleTiming?.childMs - r.singleTiming?.engineMs,
+    singleEngineMs: r => r.singleTiming?.engineMs,
+    singleCompletionMs: r => r.singleTiming?.completionMs,
+    singleNodeCpuMs: r => r.singleTiming?.nodeCpuMs,
+  };
+  const result = {};
+  for (const [key, value] of Object.entries(series)) {
+    const values = rows.map(value);
+    if (!values.every(v => Number.isFinite(v) && v >= 0)) continue;
+    values.sort((a, b) => a - b);
+    const n = values.length;
+    result[key] = { median: (values[(n - 1) >> 1] + values[n >> 1]) / 2,
+      p95: values[Math.ceil(n * 0.95) - 1], max: values[n - 1] };
+  }
+  return result;
+}
+
 function assess(data, baseline) {
   const rows = data.rows;
   if (data.failed || rows.length !== count || rows.some(r => !(r.files > 0) ||
@@ -35,7 +62,7 @@ function assess(data, baseline) {
     const prev = baseline[name];
     const comparable = prev && prev.priority === group[0].priority && prev.node === data.node;
     groups[name] = { state: stats.ok ? 'pass' : 'miss', samples: group.length, ...stats,
-      inputs: data.inputs, node: data.node, priority: group[0].priority, startedAt: data.startedAt,
+      phases: phases(group), inputs: data.inputs, node: data.node, priority: group[0].priority, startedAt: data.startedAt,
       previous: comparable ? prev.startedAt : null };
     if (comparable) {
       for (const key of ['scan', 'single']) {
@@ -87,7 +114,11 @@ function watch(record, saveProgress, io, take = measure, revision = head, hash =
   delete record.cpuAtLeast90;
   delete record.ok;
   if (data.failed) throw Error(data.failed.message);
-  if (hash() !== record.inputs || revision() !== record.revision) throw Error('checkout changed during measurement');
+  const endInputs = hash(), endRevision = revision();
+  if (endInputs !== record.inputs || endRevision !== record.revision) {
+    record.drift = { endInputs, endRevision };
+    throw Error('checkout changed during measurement');
+  }
   const result = assess(record, baseline);
   Object.assign(record, result);
   for (const [key, group] of Object.entries(result.groups)) {
@@ -97,7 +128,7 @@ function watch(record, saveProgress, io, take = measure, revision = head, hash =
   io.save('baseline', baseline);
 }
 
-function run(job, workspace, dir, lockError, waitedMs, retryOf, completed, pending) {
+function run(job, workspace, dir, lockError, waitedMs, retryOf, completed, pending, runWatch = watch) {
   const io = storage(dir);
   const id = job + '-' + new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID();
   const record = { id, job, state: 'running', start: new Date().toISOString() };
@@ -108,7 +139,7 @@ function run(job, workspace, dir, lockError, waitedMs, retryOf, completed, pendi
   io.save(job, { id });
   try {
     if (lockError) { record.step = 'lock'; throw lockError; }
-    if (job === 'watch') watch(record, save, io);
+    if (job === 'watch') runWatch(record, save, io);
     else Object.assign(record, require('./lib/solio-index-refresh.cjs').refresh(workspace, record, save, pending));
   } catch (error) {
     record.state = 'error';
@@ -154,6 +185,12 @@ function retryDelays(record) {
   if (record.job === 'refresh' && record.step === 'publish' && record.queueTimeout === true) return [5];
   // A timed-out PC shard gets a single fresh run after its changes were restored.
   if (record.job === 'refresh' && record.step === 'publish' && record.incompletePC?.length) return [1];
+  // A complete but invalidated fixture series can be measured once from
+  // scratch. A failed or incomplete WAL request is never submitted again.
+  if (record.job === 'watch' && record.drift && !record.failed && record.completed === count &&
+      record.requested === count && record.revision && record.inputs &&
+      record.drift.endRevision && record.drift.endInputs &&
+      (record.drift.endRevision !== record.revision || record.drift.endInputs !== record.inputs)) return [1];
   if (record.job === 'watch' && record.failed?.step === 'solio-isolation' &&
       record.failed['solio-isolation']?.status === 2 && record.revision && record.inputs) return [2, 5];
   return [];

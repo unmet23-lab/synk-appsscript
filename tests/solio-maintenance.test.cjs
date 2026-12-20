@@ -615,3 +615,66 @@ test('a clean runner deadline identifies exactly the unfinished PC files', t => 
   status = 2;
   assert.equal(runSplit().미완료PC, undefined);
 });
+
+test('완료 후 판이 바뀌면 원본과 비교 기준을 보존하고 한 번만 다시 측정한다', async t => {
+  const dir = temp(t), io = storage(dir);
+  const base = { busy: { marker: 'previous' } };
+  io.save('baseline', base);
+  const take = (_, save) => {
+    const data = samples();
+    delete data.inputs;
+    data.rows.forEach(save);
+    return data;
+  };
+  let rev = 0, summary;
+  const runWatch = (record, save, store) =>
+    watch(record, save, store, take, () => ++rev === 1 ? 'old' : 'new', () => 'a');
+  assert.equal(run('watch', null, dir, null, 0, undefined, result => { summary = result; }, undefined, runWatch), 2);
+  assert.match(summary.error, /checkout/);
+  assert.deepEqual(summary.drift, { endRevision: 'new', endInputs: 'a' });
+  assert.equal(summary.completed, 30);
+  assert.equal(summary.requested, 30);
+  assert.equal(io.read(summary.id).rows.length, 30);
+  assert.deepEqual(io.read('watch-status'), summary);
+  assert.deepEqual(io.read('baseline'), base);
+  const result = await replay(t, summary);
+  assert.deepEqual(result.waits, [1]);
+  assert.deepEqual(result.runs, ['first', summary.id]);
+  assert.equal(result.probes, 1);
+  assert.equal(result.code, 1);
+  assert.deepEqual(retryDelays({ ...summary, drift: { endRevision: 'old', endInputs: 'b' } }), [1]);
+  for (const fix of [{ failed: { step: 'wal-commit' } }, { failed: { step: 'checkpoint' } },
+      { state: 'miss' }, { retryOf: 'prior' }, { completed: 29 }, { requested: 29 },
+      { recoveryError: 'fail' }, { drift: { endRevision: 'old', endInputs: 'a' } }]) {
+    assert.deepEqual(retryDelays({ ...summary, ...fix }), []);
+  }
+  let n = 0;
+  for (const changes of [{ newer: true }, { busy: true }, { slow: true }, { firstMinutes: 9 },
+      { probe: { scan() { throw Error('still broken'); } } },
+      { probe: { head: () => ++n } }, { probe: { head: () => 'old', hash: () => 'a' } }]) {
+    const skipped = await replay(t, summary, changes);
+    assert.deepEqual(skipped.runs, ['first']);
+    assert.equal(skipped.code, 2);
+  }
+});
+
+test('단계 통계는 빠진 값을 보간하거나 단건 기준을 대체하지 않는다', () => {
+  const data = samples(30, 302, 7);
+  for (const row of data.rows) {
+    row.scanTiming = { readyMs: 30, setupMs: 10, childMs: 200 };
+    row.scanEngineMs = 175;
+    row.singleTiming = { setupMs: 1, childMs: 5, engineMs: 3, completionMs: 1, nodeCpuMs: 0 };
+  }
+  const result = assess(data, {});
+  assert.equal(result.state, 'miss');
+  assert.equal(result.groups.busy.phases.scanOuterMs.median, 62);
+  assert.equal(result.groups.busy.phases.scanChildExtraMs.p95, 25);
+  assert.equal(result.groups.busy.phases.singleChildExtraMs.max, 2);
+  assert.equal(result.groups.busy.phases.singleNodeCpuMs.max, 0);
+  delete data.rows[2].singleTiming;
+  data.rows[1].scanEngineMs = 222;
+  const phases = assess(data, {}).groups.busy.phases;
+  assert.equal(phases.singleEngineMs, undefined);
+  assert.equal(phases.scanChildExtraMs, undefined);
+  assert.equal(phases.scanReadyMs.max, 30);
+});

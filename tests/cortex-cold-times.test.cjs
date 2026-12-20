@@ -113,3 +113,16 @@ test('단발 진단은 새 검사 한 건의 시간만 추가하고 기본 응�
   }
   assert.deepEqual({ ...traced, meta: { engine: traced.meta.engine, elapsedMs: traced.meta.elapsedMs } }, basic);
 });
+
+test('새 원장 프로세스는 실제 한 건의 전체 시간 안에서만 세부 구간을 측정한다', t => {
+  const { pin, native } = require('./_cortex-native.cjs');
+  if (!pin.available && native.skip) return t.skip(String(native.skip));
+  const { execFileSync } = require('node:child_process');
+  const json = execFileSync(process.execPath, [require.resolve('../tools/cortex-cold-times.cjs'), '--one'],
+    { encoding: 'utf8', timeout: 95000, windowsHide: true });
+  const { timing, ms, pid } = JSON.parse(json);
+  assert.ok(pid > 0 && pid !== process.pid);
+  assert.ok(Object.values(timing).every(x => Number.isFinite(x) && x >= 0));
+  assert.ok(timing.childMs > 0 && timing.engineMs >= 0 && timing.nodeCpuMs >= 0);
+  assert.ok(Math.abs(ms - (timing.setupMs + timing.childMs + timing.completionMs)) < 0.001);
+});

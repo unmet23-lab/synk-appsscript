@@ -623,6 +623,15 @@ function staleScan(payload, opts = {}) {
   return nativeResult(frame);
 }
 
+// One synchronous commit in a disposable benchmark process. Allocate the
+// numeric slots before the measurement. Do not install a callback in the WAL.
+let nextWalTiming = null;
+function timeNextWalCommit() {
+  const timing = { begin: NaN, end: NaN, engineMs: NaN };
+  nextWalTiming = timing;
+  return () => timing;
+}
+
 function executeSync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
   jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn, checkCommand = cmd === 'public-scan',
@@ -651,13 +660,22 @@ function executeSync({
   const input = JSON.stringify(request) + '\n';
   let child, response;
   try {
+    const trace = cmd === 'wal-commit' && nextWalTiming;
+    if (trace) nextWalTiming = null;
+    const begin = trace ? nowMonotonicMs() : 0;
     child = spawnImpl(v.binPath, [cmd, '--stdio-json'], {
       env, input, windowsHide: true, shell: false, timeout, killSignal: 'SIGKILL',
       maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
     });
     if (child.error) throw child.error;
     if (child.signal || child.status == null) throw new Error('CORTEX_NATIVE_SIGNAL');
+    const end = trace ? nowMonotonicMs() : 0;
     response = checkedFrame(child.stdout, request, child.status, v);
+    if (trace) {
+      trace.begin = begin;
+      trace.end = end;
+      trace.engineMs = response.meta.elapsedMs;
+    }
   } catch (cause) {
     if (!child?.pid && ['ENOENT', 'EACCES', 'ENOEXEC'].includes(cause.code)) {
       if (mode === 'require') throw cause;
@@ -823,7 +841,7 @@ function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNati
 }
 
 module.exports = {
-  staleScan, retiredPathsScan, docGraphScan, repoInventory, marketingScan,
+  timeNextWalCommit, staleScan, retiredPathsScan, docGraphScan, repoInventory, marketingScan,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
