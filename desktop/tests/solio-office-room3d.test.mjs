@@ -185,7 +185,8 @@ function reel(ready = 4) {
   for (const k of ['clientWidth', 'clientHeight']) Object.defineProperty(room.el, k, { value: 1000 });   // 보이는 방이라야 영상이 돈다
   const put = (over, ui) => { const sc = scene(ui); for (const r of sc.rows) Object.assign(r, over[r.bot]); room.render(sc, { flat: false }); };
   const vids = c => [...room.el.querySelectorAll(`.or-who[data-c="${c}"] video`)];
-  return { window, room, put, vids, now: c => vids(c).at(-1) };
+  const now = c => vids(c).at(-1), covered = c => now(c).dispatchEvent(new window.Event('transitionend'));   // 맨 위의 영상이 다 스며들었다
+  return { window, room, put, vids, now, covered };
 }
 const later = ms => new Promise(r => setTimeout(r, ms));
 
@@ -206,12 +207,13 @@ test('누른 친구의 반기는 몸짓은 영상을 읽는 사이에 다시 그
 });
 
 test('소식은 일이 늘었을 때만이다. 사장님이 하나를 처리해 줄어들면 손을 들지 않고 수만 바뀐다', async () => {
-  const { room, put, now } = reel();
+  const { room, put, now, covered } = reel();
   const n = v => ({ guard: { state: 'check', n: v } });
   put(n(0));
   await later(3600);   // 여는 장면이 끝난 뒤
   put(n(4));
   assert.equal(now('solio').dataset.clip, 'alert');
+  covered('solio');
   now('solio').onended(); now('solio').onended();
   assert.equal(now('solio').dataset.clip, 'idle');
   put(n(3));
@@ -237,9 +239,9 @@ test('솔리오는 일하며 구르던 바퀴를 마치고 제자리에 왔을 �
 
 test('틈틈이 일하는 친구는 돌아가며 하나씩이다. 첫날처럼 깨어 있는 친구가 모루뿐이면 모루가 이어서 그린다', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { room, put, now } = reel(), clip = c => now(c).dataset.clip;
+  const { room, put, now, covered } = reel(), clip = c => now(c).dataset.clip;
   const all = (state, over = {}) => put({ ...Object.fromEntries(BOT_ORDER.map(b => [b, { state, n: 0 }])), ...over });
-  const wait = () => t.mock.timers.tick(13100), done = c => { now(c).onended(); now(c).onended(); };
+  const wait = () => t.mock.timers.tick(13100), done = c => { covered(c); now(c).onended(); now(c).onended(); covered(c); };
   all('rest', { design: { state: 'off', n: 0 } });
   t.mock.timers.tick(6000);
   for (let i = 0; i < 3; i++) {
@@ -253,5 +255,82 @@ test('틈틈이 일하는 친구는 돌아가며 하나씩이다. 첫날처럼 �
   done('noya');   // 끝냈다고 뛴 몸짓이 끝난 뒤
   wait();
   assert.equal(clip('noya'), 'work', '둘이 깨어 있으면 방금 한 모루 말고 노야 차례다');
+  room.dispose();
+});
+
+/* 진짜 브라우저의 두 버릇. 되감으면 그 자리에서 준비 상태가 1로 내려가고 loadeddata는 처음 한 번만 온다. 되풀이를 켜면 ended가 꺼진다 */
+function likeBrowser(v, window) {
+  let t = 0, over = false;
+  v.readyState = 4;
+  Object.defineProperty(v, 'currentTime', { get: () => t, set(x) { t = x; over = false; v.readyState = 1; } });
+  Object.defineProperty(v, 'ended', { get: () => over && !v.loop });
+  v.dispatchEvent(new window.Event('loadeddata'));
+  return () => { if (v.loop) return; t = v.duration; over = true; v.paused = true; v.onended?.(); };   // 끝까지 돌았다
+}
+
+test('몸짓이 끝나면 이미 불러 둔 영상으로도 돌아온다. 되감는 동안 준비 상태가 내려가도 기다리다 멈추지 않는다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { window, room, put, now } = reel(0), made = [], doc = room.el.ownerDocument, make = doc.createElement;
+  doc.createElement = tag => { const n = make(tag); if (tag === 'video') made.push(n); return n; };
+  const take = (c, name) => made.filter(v => v.dataset.clip === name && v.src.includes(c)).at(-1), end = {}, load = (c, name) => { end[name] = likeBrowser(take(c, name), window); };
+  // 점검 봇이 일하던 중에 사무실을 열고, 여는 장면 바로 앞에서 점검이 끝난다
+  put({ guard: { state: 'work', n: 4 } });
+  load('solio', 'work');
+  t.mock.timers.tick(600);
+  put({ guard: { state: 'check', n: 4 } });
+  load('solio', 'idle');
+  t.mock.timers.tick(700);   // 오늘 올린 일을 한 번 보이는 몸짓이 같은 영상에 걸린다
+  end.work();
+  assert.deepEqual([now('solio').dataset.clip, now('solio').paused], ['idle', false]);
+  room.dispose();
+});
+
+test('일하던 모습이 막 끝난 순간 다시 일이 시작되면 이어서 일한다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { window, room, put, now } = reel(0), n = { state: 'check', n: 1 };
+  put({ guest: n });
+  likeBrowser(now('mongle'), window);
+  const doc = room.el.ownerDocument, made = [], make = doc.createElement;
+  doc.createElement = tag => { const x = make(tag); if (tag === 'video') made.push(x); return x; };
+  t.mock.timers.tick(1200);
+  const work = made.find(v => v.dataset.clip === 'work' && v.src.includes('mongle')), end = likeBrowser(work, window);
+  assert.equal(now('mongle'), work);
+  t.mock.timers.tick(1600);
+  end();   // 쉬는 영상을 다시 불러오는 중이다
+  put({ guest: { state: 'work', n: 1 } });
+  assert.deepEqual([now('mongle').dataset.clip, now('mongle').paused, now('mongle').loop], ['work', false, true]);
+  room.dispose();
+});
+
+test('스며드는 도중에 또 바뀌면 다 덮인 뒤에 이어서 바꾼다. 친구가 비치지 않게 맨 위 바로 아래에는 늘 다 보이는 영상이 있다', () => {
+  const { room, put, vids, now, covered } = reel(), clips = c => vids(c).map(v => v.dataset.clip);
+  const rest = Object.fromEntries(BOT_ORDER.map(b => [b, { state: 'rest', n: 0 }]));
+  put(rest, { sel: 'mkt' }); room.run();
+  const go = (state, n, sel = 'mkt') => put({ ...rest, money: { state, n } }, { sel });
+  assert.deepEqual(clips('yuzu'), ['sleep']);
+  go('done', 0);
+  assert.deepEqual(clips('yuzu'), ['sleep', 'idle'], '여는 장면에서는 소식이 아니라 바탕 모습만 바뀐다');
+  go('work', 0);
+  assert.deepEqual(clips('yuzu'), ['sleep', 'idle'], '아직 스며드는 중이다');
+  covered('yuzu');
+  assert.deepEqual(clips('yuzu'), ['idle', 'work'], '다 덮인 영상 위에 다음 모습이 스며든다');
+  go('rest', 0); go('done', 0);
+  covered('yuzu');
+  assert.deepEqual(clips('yuzu'), ['work', 'idle'], '그 사이에 두 번 바뀌었으면 마지막 모습 하나로 간다');
+  covered('yuzu');
+  assert.deepEqual([clips('yuzu'), now('yuzu').paused], [['idle'], false]);
+  room.dispose();
+});
+
+test('솔리오가 구르던 바퀴를 마치는 사이에 상태가 또 바뀌면 마지막 상태의 모습으로 선다', () => {
+  const { room, put, now, covered } = reel(), at = state => put({ guard: { state, n: 0 } });
+  at('work'); room.run();
+  const roll = now('solio');
+  at('done'); at('rest');
+  assert.equal(now('solio'), roll);
+  roll.ended = true;
+  roll.onended();
+  covered('solio');
+  assert.equal(now('solio').dataset.clip, 'sleep');
   room.dispose();
 });

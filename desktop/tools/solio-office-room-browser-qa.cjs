@@ -94,8 +94,9 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     const s1 = await see(w, v => v.shown && v.view === 'room' && v.vids.every(x => x.clip && x.ready >= 2 && !x.paused), 12000);
     check('office3d 1 the office opens as the 3D room with six friends moving, and nothing of it is read before that', ok && before === 0 && p && s1.view === 'room' && s1.vids.length === 6 && s1.vids.every(x => x.ready >= 2 && !x.paused && !x.err), { ok, p, before, vids: s1.vids });
     check('office3d 2 every bot has a name tag inside the room with its state in words, the list rows stay away, and one bot is selected', s1.tags.length === 6 && ORDER.every(b => { const g = s1.tags.find(x => x.bot === b); return g && g.word && g.label.includes(g.word) && inside(g.box, s1.stage, 1); }) && s1.rows === 0 && s1.tags.filter(x => x.sel).length === 1 && !s1.wide, { tags: s1.tags, stage: s1.stage });
+    // 친구마다 맨 위의 영상만 적는다. 앞 영상은 다 덮일 때까지 아래에 남는데, 숨은 창은 장을 청할 때만 그려서 오래 남는다
     // 여는 장면: 오늘 올린 일이 있는 친구들이 일하던 모습을 한 번 보이고 카드를 쟁반에 올린다
-    await w.js(`(()=>{window.__clips=[];const f=()=>{for(const v of document.querySelectorAll(${JSON.stringify(STAGE + ' .or-who video')}))window.__clips.push(v.parentElement.dataset.c+':'+v.dataset.clip);if(document.querySelector(${JSON.stringify(STAGE + ' .or-fly')}))window.__clips.push('fly');if(window.__clips.length<400000)setTimeout(f,60);};f();return true;})()`);
+    await w.js(`(()=>{window.__clips=[];const f=()=>{for(const b of document.querySelectorAll(${JSON.stringify(STAGE + ' .or-who')}))if(b.lastElementChild)window.__clips.push(b.dataset.c+':'+b.lastElementChild.dataset.clip);if(document.querySelector(${JSON.stringify(STAGE + ' .or-fly')}))window.__clips.push('fly');if(window.__clips.length<400000)setTimeout(f,60);};f();return true;})()`);
     await roll(w, 1700);
     await shoot(w, 'office3d-opening-1440', { moving: true });
     await roll(w, 3800);
@@ -108,8 +109,9 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
       const end=Date.now()+9000;let k=0;while(Date.now()<end&&!seen.every(x=>x.n)){box.forEach((b,i)=>{const v=b.lastElementChild;if(last[i][0]===v&&v.currentTime<last[i][1]-0.5)seen[i].n++;last[i]=[v,v.currentTime];if(k%10===0)seen[i].log.push(v.dataset.clip+' '+v.currentTime.toFixed(2)+(v.paused?' paused':'')+(v.ended?' ended':'')+(v.loop?'':' once')+' r'+v.readyState+' s'+v.seeking);});k++;await new Promise(r=>setTimeout(r,40));}return seen;})()`);
     check('office3d 4 each friend keeps looping', beat.length === 6 && beat.every(x => x.n >= 1), beat.every(x => x.n >= 1) ? { loops: beat.map(x => x.n) } : { beat });
     // 틈틈이 일하기: 13초 안에 한 친구가 자기 일을 만지고, 이름표의 상태는 그대로다
-    await w.js('window.__clips.length=0');
     const t0 = (await read(w)).tags.map(x => x.word).join();
+    await roll(w);
+    await w.js('window.__clips.length=0');
     const busy = await poll(() => w.js('[...new Set(window.__clips)].filter(x=>/:work/.test(x))'), v => v.length > 0, { timeout: 15000, every: 200, hold: 0 });
     check('office3d 4b between things, a friend tinkers with its own work and no state word changes', busy.length === 1 && (await read(w)).tags.map(x => x.word).join() === t0, { busy, t0 });
 
@@ -276,3 +278,8 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     for (const x of wins) { try { if (!x.win.isDestroyed()) x.win.destroy(); } catch { /* 이미 닫힌 창 */ } }
   }
 };
+// 혼자 돌리면 확인은 하나도 하지 않고 성공으로 끝나므로 막는다.
+if (require.main === module) {
+  console.error('혼자 돌지 않는 파일이다. ORB_QA_ONLY=office3d node desktop/tools/orb-face-browser-qa.cjs <결과 폴더>');
+  process.exitCode = 2;
+}

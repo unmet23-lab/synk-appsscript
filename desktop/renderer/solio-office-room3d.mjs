@@ -66,7 +66,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     box.dataset.c = c;
     place(box, ROOM.friends[c].crop);
     world.append(box);
-    ACT[c] = { box, clips: {}, cur: null, next: null, base: 'idle', want: 0 };
+    ACT[c] = { box, clips: {}, cur: null, next: null, base: 'idle', want: 0, fade: null, after: null };
   }
   const trayPic = mk('div', 'or-tray-pic');
   place(trayPic, ROOM.tray.crop);
@@ -80,6 +80,8 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     for (const c of CHARS) ACT[c].box.style.setProperty('--or-mask', `url("${roomSrc(`${c}_mask.webp`)}")`);
   }
   const awake = () => !doc.hidden && !still() && el.isConnected && (el.clientWidth || 0) > 0;
+  /* 한 번이라도 불러온 영상. 되감는 동안 준비 상태(readyState)는 잠깐 1로 내려가지만 loadeddata는 다시 오지 않으니, 준비됐는지는 여기서 본다 */
+  const loaded = new WeakSet();
   const play = v => { try { v.play?.()?.catch?.(() => {}); } catch { /* 영상을 못 열어도 첫 장 그림이 남는다 */ } };
   function clip(c, name) {
     const A = ACT[c];
@@ -88,6 +90,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     v.muted = true; v.playsInline = true; v.loop = true; v.preload = 'auto'; v.disablePictureInPicture = true; v.tabIndex = -1;
     v.setAttribute('aria-hidden', 'true');
     v.dataset.clip = name;
+    v.addEventListener('loadeddata', () => loaded.add(v), { once: true });
     v.poster = roomSrc(`${c}_${name}.webp`);
     v.src = roomSrc(`${c}_${name}.webm`);
     // 창이 잠깐 가려지면 브라우저가 소리 없는 영상을 전기를 아끼려고 멈춘다. 다시 보이는데 멈춰 있으면 이어서 튼다
@@ -111,7 +114,13 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     const A = ACT[c];
     if (times && still()) { name = A.base; times = 0; }
     const v = clip(c, name);
-    if (A.cur === v && !times) { if (A.next) { A.want++; A.next = null; } v.loop = true; if (v.ended && awake()) play(v); return; }
+    if (A.cur === v && !times) {
+      if (A.next) { A.want++; A.next = null; }
+      if (v.ended) v.currentTime = 0;   // 되풀이를 켜면 ended가 꺼지므로 먼저 본다
+      v.loop = true;
+      if (v.paused && awake()) play(v);
+      return;
+    }
     const ticket = ++A.want;
     let left = times;
     A.next = v;
@@ -120,6 +129,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     const start = () => {
       if (ticket !== A.want) return;
       if (times && still()) { A.next = null; show(c, A.base); return; }
+      if (A.fade) { A.after = start; return; }   // 반쯤 스며든 위에 또 스며들면 친구가 비친다. 다 덮인 뒤에 이어서 바꾼다
       const before = A.cur;
       A.cur = v;
       A.next = null;
@@ -128,8 +138,12 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
         v.classList.toggle('in', soft);
         A.box.append(v);
         // 다 덮인 뒤에 앞의 영상을 내린다. 장이 밀리는 PC에서 친구가 잠깐 비치지 않게 시간이 아니라 스며들기의 끝을 본다
-        if (soft) { frame(() => frame(() => v.classList.remove('in'))); v.addEventListener('transitionend', () => letGo(c), { once: true }); }
-        later(() => letGo(c), soft ? 1500 : 0);
+        const mark = {}, done = () => { if (A.fade !== mark) return; A.fade = null; letGo(c); const go = A.after; A.after = null; go?.(); };
+        A.fade = mark;
+        // 끝 신호가 오지 않는 때(움직임 줄이기로 바뀜, 방이 잠깐 떼어짐)에는 정말 다 덮였는지 보고 내린다
+        const look = () => { if (A.fade === mark) { if (el.isConnected && +win?.getComputedStyle?.(v).opacity < 1) later(look, 300); else done(); } };
+        if (soft) { frame(() => frame(() => v.classList.remove('in'))); v.addEventListener('transitionend', done, { once: true }); later(look, 600); }
+        else done();
         if (seen) tags();   // 엎드리거나 일어서면 말풍선도 머리를 따라간다
       }
       if (awake()) play(v);
@@ -144,10 +158,11 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       was.loop = false;
       was.onended = start;
     };
+    const had = loaded.has(v) || v.readyState >= 2 || !!v.error;   // 아래에서 되감기 전에 본다
     // 처음 들어섰을 때 여섯이 한 박자로 움직이지 않게 되풀이의 다른 자리에서 시작한다
     if (!times && !A.cur && !(v.readyState >= 1)) v.addEventListener('loadedmetadata', () => { if (!still() && v.duration > 0) v.currentTime = Math.random() * v.duration * 0.8; }, { once: true });
     else if (v.readyState) v.currentTime = 0;
-    if (v.readyState >= 2 || !A.cur) turn();
+    if (had || !A.cur) turn();
     else { v.addEventListener('loadeddata', turn, { once: true }); v.addEventListener('error', turn, { once: true }); }
   }
   function runAll() {
@@ -167,7 +182,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       const act = news && fresh(b) ? gestureOf(rows[b].state) : null;
       if (act) show(c, act, 2);
       else if (A.next && !A.next.loop) continue;   // 한 번 하고 돌아올 몸짓을 불러오는 중이다. 끝나면 지금 모습으로 돌아온다
-      else if (!A.cur || A.cur.loop || rows[b]?.state === 'work') show(c, A.base);
+      else if (!A.cur || A.cur.loop || A.next || rows[b]?.state === 'work') show(c, A.base);   // 다음 모습을 기다리는 중이어도 지금 상태로 다시 맞춘다
     }
   }
   const keyOf = r => `${r.state}|${r.n}`;
@@ -459,7 +474,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     clear() {
       for (const t of timers) clearTimeout(t);
       timers.clear();
-      for (const c of CHARS) { const A = ACT[c]; A.want++; A.cur = null; A.next = null; letGo(c); A.box.replaceChildren(); SEAT[c].bub.textContent = ''; SEAT[c].bub.classList.remove('on'); }
+      for (const c of CHARS) { const A = ACT[c]; A.want++; A.cur = null; A.next = null; A.fade = null; A.after = null; letGo(c); A.box.replaceChildren(); SEAT[c].bub.textContent = ''; SEAT[c].bub.classList.remove('on'); }
       for (const b of BOT_ORDER) { TAG[b].word.textContent = ''; TAG[b].el.removeAttribute('aria-label'); TAG[b].el.removeAttribute('aria-current'); TAG[b].el.classList.remove('sel'); }
       for (const x of world.querySelectorAll('.or-fly')) x.remove();
       trayN.textContent = ''; trayTag.removeAttribute('aria-label');
