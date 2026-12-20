@@ -402,6 +402,13 @@ function 예약하기(키, 어림, { 기록경로, 상태, 시각, 용도, model
   const 예약 = `${지금.getTime().toString(36)}-${process.pid}-${Math.random().toString(36).slice(2, 10)}`;
   fs.mkdirSync(path.dirname(기록경로), { recursive: true });
   const 내줄 = JSON.stringify({ 시각: 지금.toISOString(), 키이름: 키.이름, 용도: 용도 ?? null, model, 단계: '예약', 예약, 어림USD: 어림 });
+  // PC 전용 한도는 순번 부여부터 승인까지 같은 잠금 안에서 끝낸다.
+  if (키.대조장부) {
+    if (댓글장부대조(키.대조장부, 기록경로, {내줄, 키})) return 예약;
+    if (기록읽기(기록경로).some(r=>r.예약===예약 && r.단계==='예약'))
+      예약취소(키, 예약, {기록경로, 지금});
+    return null;
+  }
   fs.appendFileSync(기록경로, 내줄 + '\n');
   const 기록 = 기록읽기(기록경로);
   const 내자리 = 기록.findIndex((r) => r.단계 === '예약' && r.예약 === 예약 && JSON.stringify(r) === 내줄);
@@ -468,17 +475,106 @@ function 운영자격경로(단위, {기록경로, 상태경로, 지금}) {
   if (기록경로 !== 장부 + '/claude-key-ledger.jsonl' || 상태경로 !== 장부 + '/claude-key-state.json') return null;
   return `/run/credentials/synk-auto-${단위}.service`;
 }
+// PC 댓글만 서버에서 떼어 둔 한도를 쓴다. 경로를 지정한 실행과 시험용 전송은 받지 않는다.
+function 댓글전용경로(단위, 자리, 옵션) {
+  if (단위 !== 'sns-comment' || 옵션.한도키제외 !== true ||
+      옵션.지금 !== undefined || 옵션.fetch !== undefined || 옵션.검수전용키 !== undefined) return null;
+  const dir = path.join(os.homedir(), 'SYNK_보안');
+  if (자리.목록경로 !== path.join(dir, '클로드_키목록.json') ||
+      자리.기록경로 !== path.join(dir, '클로드_사용기록.jsonl') ||
+      자리.상태경로 !== path.join(dir, '클로드_키상태.json')) return null;
+  return path.join(dir, 'sns-comment-promo');
+}
+// PC에서 대조 기록만 직렬화한다. 잠금이 남거나 정산 확인이 실패하면 점검 전까지 예비 키만 쓴다.
+function 댓글장부대조(파일, 기록경로, {내줄, 키, 정산줄} = {}) {
+  const 잠금 = 파일+'.lock';
+  let 획득 = false, 완료 = false;
+  try {
+    for (let i=0; i<50; i++) {
+      try { fs.mkdirSync(잠금); 획득 = true; break; }
+      catch (e) {
+        // Windows에서 앞 잠금이 삭제 대기 중일 때 접근 거부로 보이기도 한다.
+        if (!['EEXIST','EBUSY','EPERM','EACCES'].includes(e.code)) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);
+      }
+    }
+    if (!획득) return false;
+    if (내줄) fs.appendFileSync(기록경로, 내줄+'\n',{flush:true});
+    if (정산줄) fs.appendFileSync(기록경로, 정산줄+'\n',{flush:true});
+    const 차단 = () => fs.existsSync(파일+'.blocked') || fs.existsSync(파일+'.hold') || !fs.existsSync(파일);
+    if (차단()) return false;
+    const 기록 = fs.readFileSync(파일,'utf8');
+    const 원장 = fs.readFileSync(기록경로);
+    if (!기록.endsWith('\n') || 원장.at(-1) !== 10) return false;
+    const 줄들 = 원장.toString('utf8').split('\n').filter(s=>s.trim());
+    const 행 = 줄들.map(s=>JSON.parse(s));
+    if (!행.every(온전한줄) || (정산줄 && !줄들.includes(정산줄))) return false;
+    let n = 0, hash;
+    for (const row of 기록.trimEnd().split(/\r?\n/)) {
+      const m = /^([1-9]\d*) ([a-f0-9]{64})$/.exec(row);
+      if (!m || Number(m[1]) > 원장.length || Number(m[1]) < n ||
+          (Number(m[1]) === n && hash !== m[2])) return false;
+      if (Number(m[1]) > n) { n = Number(m[1]); hash = m[2]; }
+    }
+    const 지문 = b => crypto.createHash('sha256').update(b).digest('hex');
+    if (지문(원장.subarray(0,n)) !== hash) return false;
+    if (내줄) {
+      const pos = 줄들.indexOf(내줄);
+      if (pos < 0 || pos !== 줄들.lastIndexOf(내줄)) return false;
+      // 뒤늦은 정산도 포함한다. 다음 PC 예약은 잠금을 돌려준 뒤에만 추가될 수 있다.
+      if (행.some((r,i)=>i!==pos && r.예약===행[pos].예약) ||
+          !(누적USD(키,행) <= 키.한도USD)) return false;
+    }
+    // 한도 때문에 다음 요청이 거절되는 경우에도 마지막 정산까지 보존한다.
+    if (원장.length > n) {
+      // 정산 실패로 이름을 바꿔 둔 지문을 다시 만들지 않는다.
+      fs.appendFileSync(파일, 원장.length+' '+지문(원장)+'\n', {
+        flag:fs.constants.O_WRONLY | fs.constants.O_APPEND, flush:true
+      });
+    }
+    완료 = fs.readFileSync(기록경로).subarray(0,원장.length).equals(원장) && !차단();
+  } catch { 완료 = false; }
+  finally {
+    let 유지 = false;
+    if (정산줄 && !완료) {
+      // 잠금을 못 잡았으면 아직 쓰기를 시도하지 않았다. 일반 장부와 같은 방식으로 한 번만 남긴다.
+      if (!획득) {
+        try { fs.appendFileSync(기록경로, 정산줄+'\n',{flush:true}); }
+        catch { console.error('PC 댓글 정산 저장 실패. 사용 내역 수동 대조 필요'); }
+      }
+      try { fs.writeFileSync(파일+'.blocked',new Date().toISOString(),{flush:true}); }
+      catch {
+        유지 = true;
+        // 새 파일이나 잠금조차 만들 수 없을 때는 기존 지문을 보존한 채 경로를 닫는다.
+        if (!획득) {
+          try { fs.renameSync(파일,파일+'.hold'); }
+          catch { console.error('PC 댓글 장부 접근 불가. 예약 상한을 유지하고 수동 대조 필요'); }
+        }
+      }
+    }
+    if (획득 && !유지) {
+      try { fs.rmdirSync(잠금); } catch { 완료 = false; }
+    }
+  }
+  return 완료;
+}
 function 운영프로모션(옵션, 지금) {
   const 단위 = 운영단위.get(옵션.용도);
   if (!단위 || 옵션.운영전용 !== true || 옵션.검수전용키 !== undefined) return [];
   const 자리 = 경로들(옵션);
-  const 폴더 = process.env.NODE_TEST_CONTEXT ? 옵션.시험운영폴더 :
+  const 시험 = !!process.env.NODE_TEST_CONTEXT;
+  const pc = 시험 ? 옵션.시험PC댓글 === true : process.platform === 'win32';
+  const 폴더 = 시험 ? 옵션.시험운영폴더 : pc ? 댓글전용경로(단위, 자리, 옵션) :
     process.platform === 'linux' && 운영자격경로(단위, {...자리, 지금:옵션.지금});
   if (!폴더) return [];
   const 목록경로 = path.join(폴더, 'automation-promo.json');
   try {
     const 목록 = JSON읽기(목록경로, null);
     if (!목록 || 목록.단위 !== 단위 || !Array.isArray(목록.키) || 목록.키.length || !Array.isArray(목록.한도키)) return [];
+    if (pc && (단위 !== 'sns-comment' || 목록.한도키.length !== 1 ||
+        목록.한도키[0].이름 !== 'promo-pc' || !Number.isFinite(목록.한도키[0].한도USD) ||
+        목록.한도키[0].한도USD > 25 || !Array.isArray(목록.허용용도) ||
+        !목록.허용용도.includes(옵션.용도))) return [];
     // 자동충전과 구매 잔액을 확인한 회차만 한시 허용한다. 다음 결제 주기로 자동 연장하지 않는다.
     const 확인 = Date.parse(목록.확인시각), 종료 = Date.parse(목록.종료시각);
     if (목록.자동충전꺼짐 !== true || 목록.구매잔액0 !== true ||
@@ -489,8 +585,10 @@ function 운영프로모션(옵션, 지금) {
     // 기존 운영 장부가 사라지거나 잘렸으면 잔액을 원래 한도로 돌리지 않는다.
     const 원장 = fs.readFileSync(자리.기록경로, 'utf8');
     if (!원장.endsWith('\n') || 원장.split('\n').some(s=>s.trim() && !온전한줄(JSON.parse(s)))) return [];
+    const 대조장부 = pc ? path.join(폴더, 'ledger.checkpoints') : null;
+    if (pc && !댓글장부대조(대조장부, 자리.기록경로)) return [];
     return 목록읽기(목록경로, 옵션, 목록).map(k => ({
-      ...k, 운영전용: 목록경로, 만료: new Date(Math.min(종료, k.만료?.getTime() ?? 종료)),
+      ...k, 대조장부, 운영전용: 목록경로, 만료: new Date(Math.min(종료, k.만료?.getTime() ?? 종료)),
     }));
   } catch {
     // 잘못된 보조 설정은 원문이나 비밀값을 출력하지 않고 제외한다.
@@ -560,11 +658,16 @@ async function 보내기(본문, 옵션 = {}) {
     // 그 밖에 usage가 없으면(5xx 등) 추정을 비워 두고, 한도 키는 누적에서 보내기 전 위 어림으로 센다.
     const 거절됨 = !응답.ok && 응답.status >= 400 && 응답.status < 500 && 응답.status !== 408;
     const 추정 = 추정USD(본문.model, usage) ?? (거절됨 && !usage ? 0 : null);
-    fs.mkdirSync(path.dirname(기록경로), { recursive: true });
-    fs.appendFileSync(기록경로, JSON.stringify({
+    if (!키.대조장부) fs.mkdirSync(path.dirname(기록경로), { recursive: true });
+    const 정산줄 = JSON.stringify({
       시각: 지금.toISOString(), 키이름: 키.이름, 용도: 옵션.용도 ?? null, model: 본문.model,
       http: 응답.status, usage, 추정USD: 추정, ...(예약 ? { 예약, 어림USD: 어림 } : {}),
-    }) + '\n');
+    });
+    if (!키.대조장부) fs.appendFileSync(기록경로, 정산줄+'\n');
+    else if (!댓글장부대조(키.대조장부, 기록경로, {정산줄})) {
+      // 이미 받은 결과는 그대로 돌려주고 재청구를 피한다.
+      console.error('PC 댓글 정산 대조 실패. 무료 한도 사용 중지 후 기록 점검 필요');
+    }
 
     if (!응답.ok) {
       if (키.운영전용 && !usage && [403, 429].includes(응답.status)) {
@@ -844,7 +947,7 @@ async function 배치결과(배치id, 키이름, 옵션 = {}) {
   return { 결과, 합계 };
 }
 
-module.exports = { 운영자격경로, 보내기, 상태보기, 풀기, 상태잠금, 바꿔넣기, 키고르기, 키읽기, 소진표시, 기록남기기, 다음갱신, 순서, 크레딧부족, 추정USD, 단가,
+module.exports = { 운영자격경로, 댓글전용경로, 보내기, 상태보기, 풀기, 상태잠금, 바꿔넣기, 키고르기, 키읽기, 소진표시, 기록남기기, 다음갱신, 순서, 크레딧부족, 추정USD, 단가,
   배치보내기, 배치보기, 배치결과, 누적USD, 요청어림USD, 상태고치기 };
 
 if (require.main === module) {
