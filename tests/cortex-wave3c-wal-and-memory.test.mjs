@@ -100,14 +100,35 @@ test('large ASAR and ZIP containers have the same entry budget inside a folder',
 // On a busy PC one of them can run out (12-19 and 12-20: icacls at 30 s four times, the compile at 180 s once). The commit then
 // fails closed. That is late, not wrong, but only in the words a limit leaves and only once that much time has passed:
 // the same words sooner, or any other reason, still fail.
-const BRIDGE_LIMITS = [
-  [/^error:Win32 브리지의 PowerShell 7 탐지가 끝나지 않았다\(ETIMEDOUT\)/, 20_000],
+const COMMIT_RETRY_LIMITS = [
   [/^error:Win32 브리지 캐시 폴더 DACL 실패: \{"status":"icacls_failed","error":"spawnSync .*icacls\.exe ETIMEDOUT"\}$/, 30_000],
-  [/^error:Win32 브리지 실패\(null\): $/, 120_000],
   [/^error:Win32 브리지 컴파일 실패\(null\): $/, 180_000],
 ];
-const bridgeLate = (result, ms) => win && result.code === 5
-  && BRIDGE_LIMITS.some(([words, limit]) => ms >= limit && words.test(result.reason));
+const BRIDGE_LIMITS = [
+  ...COMMIT_RETRY_LIMITS,
+  [/^error:Win32 브리지의 PowerShell 7 탐지가 끝나지 않았다\(ETIMEDOUT\)/, 20_000],
+  [/^error:Win32 브리지 실패\(null\): $/, 120_000],
+];
+const bridgeLate = (result, ms, limits = BRIDGE_LIMITS) => win && result.code === 5
+  && limits.some(([words, limit]) => ms >= limit && words.test(result.reason));
+
+// Only repeat the final JS commit, never the simulated crash or recovery.
+function commitWithBridgeRetry(t, f, engine) {
+  if (!win || engine !== 'off') return wal.commitWithWal(f);
+  const snapshot = file => ({ id: id(file), bytes: fs.readFileSync(file) });
+  const target = snapshot(f.target);
+  const source = snapshot(f.sourcePath);
+  const start = performance.now();
+  const result = wal.commitWithWal(f);
+  const elapsed = performance.now() - start;
+  if (!bridgeLate(result, elapsed, COMMIT_RETRY_LIMITS)) return result;
+  assert.equal(result.recovery?.code, 0, JSON.stringify(result));
+  assert.equal(fs.existsSync(f.walDir), false);
+  assert.deepEqual(snapshot(f.target), target);
+  assert.deepEqual(snapshot(f.sourcePath), source);
+  t.diagnostic('Retrying once after ' + Math.round(elapsed) + ' ms: ' + result.reason);
+  return wal.commitWithWal(f);
+}
 
 test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs', native, t => {
   const watch = loadWatch();
@@ -186,7 +207,7 @@ test('Both engines reject changed bytes, replaced identities, links and frozen-s
         fs.writeFileSync(f.target, 'before');
       } else fs.writeFileSync(f.target, 'external');
       const changed = id(f.target);
-      const result = wal.commitWithWal(f);
+      const result = commitWithBridgeRetry(t, f, engine);
       assert.equal(result.code, 5);
       assert.equal(result.reason, replace ? 'isolate_file_id_mismatch' : 'isolate_hash_mismatch');
       assert.equal(id(f.target), changed);
@@ -238,7 +259,7 @@ for (const [writer, reader] of [['require', 'off'], ['off', 'require']]) {
       assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
       assert.equal(wal.recoverOrRollbackWal(f).note, 'no_wal');
       if (step !== 'STEP1_ISOLATING') assert.notEqual(id(path.join(result.archiveDir, 'old-0')), original);
-      const retry = wal.commitWithWal(f);
+      const retry = commitWithBridgeRetry(t, f, reader);
       assert.equal(retry.code, 0, JSON.stringify(retry));
       assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
     });
