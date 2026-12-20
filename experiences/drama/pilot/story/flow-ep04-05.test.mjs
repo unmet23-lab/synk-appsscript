@@ -5,10 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { BRIDGES, cellKey, fillMeaning, fillText, itemFor, roomModel, sceneLines, spokenLines, promptOf } from './flow.mjs';
+import { BRIDGES, cellKey, fillMeaning, fillText, itemFor, offBranch, sentenceWith, roomModel, sceneLines, spokenLines, promptOf, OWN_LINES } from './flow.mjs';
 import { CELLS, EPISODES, SEATS, checkStoryLesson, roomMessage, sceneCount, studentForms } from './lesson-shape.mjs';
 import { WORDS, wordsOf } from './words.mjs';
-import { createFakeHost } from './fake-host.mjs';
+import { createFakeHost, OWN_LINES as FAKE_LINES } from './fake-host.mjs';
 import { sampleLesson } from './qa/sample-lessons.mjs';
 import { dramaLines, readEpisodes } from '../../../../tools/build-world-speaking-talk.mjs';
 
@@ -22,11 +22,11 @@ const where = (dream, team = 'rivet', more = {}) => ({ dream, team, student: sar
 const copy = (ep) => structuredClone(sample[ep]);
 const find = (lesson, id) => lesson.scenes.flatMap((s) => s.items ?? []).find((x) => x.id === id);
 
-test('장면 수는 화마다 EPISODES 표가 정한다: 2화와 3화 다섯, 4화 여섯, 5화 여덟', () => {
-  assert.deepEqual(['s1e02', 's1e03', 's1e04', 's1e05'].map(sceneCount), [5, 5, 6, 8]);
+test('장면 수는 화마다 EPISODES 표가 정한다: 2화와 3화 다섯, 4화 여섯, 5화와 6화 여덟', () => {
+  assert.deepEqual(['s1e02', 's1e03', 's1e04', 's1e05', 's1e06'].map(sceneCount), [5, 5, 6, 8, 8]);
   assert.deepEqual(Object.values(EPISODES.s1e05.scenes), ['story', 'story', 'story', 'story', 'story', 'story', 'story', 'review']);
   assert.equal(EPISODES.s1e04.scenes[6], 'review');
-  for (const odd of ['s1e06', 'constructor', undefined]) assert.equal(sceneCount(odd), 0, String(odd));
+  for (const odd of ['s1e09', 'constructor', undefined]) assert.equal(sceneCount(odd), 0, String(odd));
   const short = copy('s1e05');
   short.lesson.scenes.pop();
   assert.throws(() => checkStoryLesson(short), /장면이 8개가 아니다: 7/u);
@@ -181,7 +181,7 @@ test('가짜 통로(5화): 합격, 방 초대, 방 첫 대화, 멤버 색을 진
   const app0 = { call: '언니', team: 'rivet', addr: '언니' };
   const idol = createFakeHost({ ep: 's1e05', scene: 1, application: app0 });
   const { host } = idol;
-  assert.deepEqual(Object.keys(host).filter((k) => typeof host[k] === 'function').sort(), ['finish', 'memberColor', 'open', 'pass', 'road', 'roomDone', 'roomInvite', 'sceneEnd']);
+  assert.deepEqual(Object.keys(host).filter((k) => typeof host[k] === 'function').sort(), ['finish', 'memberColor', 'open', 'ownLine', 'pass', 'road', 'roomDone', 'roomInvite', 'sceneEnd']);
   assert.equal((await host.open()).door, null);
   assert.deepEqual(await host.roomInvite(), { ok: false, reason: '합격없음' });
   assert.deepEqual(await host.memberColor('coral'), { ok: false, reason: '합격없음' });
@@ -278,4 +278,30 @@ test('진짜 강의(있으면): 4화와 5화의 꼴 검사를 통과하고, 방�
       assert.ok(file.lesson.scenes[4].items.some((x) => x.event === 'pass'), '합격 전화는 5번 장면');
     }
   }
+});
+
+test('이어 하기로 말투를 잊은 창(6화): 고른 후보로 적힌 말도 견주어, 이번에 하지 않은 말투의 옛 줄을 가려낸다', () => {
+  const { lesson } = JSON.parse(readFileSync(new URL('../world-lesson-s1e06.json', import.meta.url), 'utf8'));
+  const where = { dream: 'idol', team: 'rivet', cell: 'idol.eonni.rivet', student: { name: '사라', nameEn: 'SARA', from: '몽골' }, chosen: {}, picked: {} };
+  const at = (n) => [{ at: n }];
+  // 앞 판은 반말(두 번째 후보), 이번 판은 존댓말
+  const before = { 's1e06-a5-c2': at(1), 's1e06-a6-c2': at(2), 's1e06-a7': at(3), 's1e06-a8': at(4), 's1e06-a5-yo-c2': at(11), 's1e06-a6-yo-c2': at(12) };
+  for (const id of ['s1e06-a5', 's1e06-a5-c2', 's1e06-a6-c2', 's1e06-a7', 's1e06-a8']) assert.equal(offBranch(lesson, where, before, id), true, id);
+  for (const id of ['s1e06-a5-yo-c2', 's1e06-a6-yo-c2', 's1e06-a7-yo', 's1e06-8', 's1e06-a2-c2']) assert.equal(offBranch(lesson, where, before, id), false, id);
+  // 이 창에서 말투를 골랐으면 줄 목록이 이미 그 갈래뿐이다
+  assert.equal(offBranch(lesson, { ...where, chosen: { register: 'jon' } }, before, 's1e06-a7'), false);
+});
+
+test('시험용 가짜 통로가 아는 고친 대사의 이름은 재생기의 것과 같다', () => { assert.deepEqual(FAKE_LINES, OWN_LINES); });
+
+test('한 번 더 카드에는 까닭을 말한 문장만 내 말로 띄운다(6화): 엄마에게 한 말을 옮긴 문장은 띄우지 않는다', () => {
+  const { lesson } = JSON.parse(readFileSync(new URL('../world-lesson-s1e06.json', import.meta.url), 'utf8'));
+  let again = null;
+  JSON.stringify(lesson, (k, v) => { if (v?.retake?.of === 's1e06-a8') again = v; return v; });
+  const words = again.retake.any;
+  assert.equal(sentenceWith('엄마한테는 공부하러 왔다고 했어.', words), null);
+  assert.equal(sentenceWith('엄마한테는 공부하려고 왔다고 말했어.', words), null);
+  assert.equal(sentenceWith('엄마한테는 공부하러 왔다고 했어. 사실 연기하고 싶어서 왔어.', words), '사실 연기하고 싶어서 왔어.');
+  assert.equal(sentenceWith('엄마한테는 공부하러 왔다고 했는데 사실 무대에 서고 싶어서 왔어', words), '엄마한테는 공부하러 왔다고 했는데 사실 무대에 서고 싶어서 왔어');
+  assert.equal(sentenceWith('사실 노래하러 왔어', words), '사실 노래하러 왔어');
 });

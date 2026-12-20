@@ -295,7 +295,7 @@ test('진도 칸: 칸 이름이 모듈과 같고, 모듈이 적은 값은 읽기
 
 test('진도 칸: 꼴이 틀린 칸만 없는 것으로 읽고, 기록이 없던 학생은 빈 칸이다', async () => {
  const {rec}=await progressed();
- const bad={team:7,addr:{},auditionDoor:[],door:'x'.repeat(41),memberColor:null,epOpen:[],epDone:'x',preShoot:'3',roomInvite:-1,roomScenes:null,room:{},auditions:'[]',보낼사건:{}};
+ const bad={team:7,addr:{},auditionDoor:[],door:'x'.repeat(41),memberColor:null,epOpen:[],epDone:'x',preShoot:'3',roomInvite:-1,roomScenes:null,room:{},ownLine:{},auditions:'[]',보낼사건:{}};
  const empty=readArrival({version:1});
  assert.deepEqual(Object.keys(bad).sort(),[...PROGRESS_FIELDS].sort());
  for(const [k,v] of Object.entries(bad)){

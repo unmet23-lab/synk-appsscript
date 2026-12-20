@@ -287,7 +287,7 @@ test('1화를 마친 기록에는 2화가 열리고, 마치지 않은 기록에�
   // 학교 다리처럼 문자열 id로 적힌 1화 끝도 센다(서울행 episodeDone과 같다)
   assert.equal(진도.일화마침({ scenes: ['s1e01.wrap'] }), true);
   const 새 = 진도.진도칸읽기(일화기록());
-  assert.deepEqual(새, { team: null, addr: null, auditionDoor: null, door: null, memberColor: null, epOpen: {}, epDone: {}, preShoot: null, roomInvite: null, roomScenes: {}, room: [], auditions: [], 보낼사건: [] });
+  assert.deepEqual(새, { team: null, addr: null, auditionDoor: null, door: null, memberColor: null, ownLine: null, epOpen: {}, epDone: {}, preShoot: null, roomInvite: null, roomScenes: {}, room: [], auditions: [], 보낼사건: [] });
   assert.equal(진도.화열수있나(일화기록(), 's1e03').까닭, '앞화안마침');
   assert.equal(진도.자리에서열것(일화기록(), '1급').열것, '닫힘');
   const 나 = 학생({ ...일화기록(), scenes: [] });
@@ -366,10 +366,33 @@ test('5화 합격은 1급 기록이 없으면 첫판을 auditionDoor로, 지금 
     assert.deepEqual([칸.door, 칸.auditionDoor, 칸.memberColor], [꿈, 첫판, 꿈 === 'idol' ? 'lime' : null]);
     assert.ok(진도.방들어온때(나.기록) !== null);
     assert.deepEqual(ids(진도.문에서보일줄(나.기록)), 오화ids);
-    // 6화 뒤의 잠금(7화의 3급)은 그대로다
+    // 7화와 8화, 8화 뒤도 급 잠금 없이 앞 화만 마치면 열린다(장 261220-LIFE-seoul-drama-ep6-8-play)
     육화마침까지(나);
-    assert.equal(진도.화열수있나(나.기록, 's1e07').까닭, '오디션안붙음');
+    화지나기(나, 's1e07'); 화지나기(나, 's1e08');
+    assert.deepEqual(진도.화열수있나(나.기록, 'after8'), { ok: true });
+    assert.deepEqual(나.칸().auditions, [], '응시 기록은 끝까지 하나도 없다');
+    assert.deepEqual(진도.불변식어김(나.기록), []);
   }
+});
+
+test('고친 대사: 5화가 열린 뒤에만 셋 가운데 하나를 적고, 다시 고르면 바뀌며, 화의 차례와 합격은 그 값을 보지 않는다(장 261220-LIFE-seoul-drama-ep6-8-play)', () => {
+  assert.deepEqual([...진도.고친대사들], ['s1e05-a3', 's1e05-a3-c2', 's1e05-a3-c3']);
+  const 나 = 학생(일화기록());
+  가기까지(나, '일급');
+  나.거절(진도.고친대사고르기, '앞화안마침', 's1e05-a3');
+  화지나기(나, 's1e03'); 화지나기(나, 's1e04');
+  assert.equal(나.칸().ownLine, null);
+  // 5화가 열렸으면(앞 화를 마쳤으면) 5화를 연 기록이 없어도 적는다
+  const r = 나.쓰기(진도.고친대사고르기, 's1e05-a3-c2');
+  assert.deepEqual([r.patch, r.사건], [{ ownLine: 's1e05-a3-c2' }, []]);
+  나.그대로(진도.고친대사고르기, 's1e05-a3-c2');
+  for (const 틀림 of ['s1e05-a3-c4', 's1e05-a5', '', null, undefined, 2]) 나.거절(진도.고친대사고르기, '모르는대사', 틀림);
+  assert.equal(나.칸().ownLine, 's1e05-a3-c2');
+  오화마침까지(나, {});
+  assert.deepEqual(나.쓰기(진도.고친대사고르기, 's1e05-a3').patch, { ownLine: 's1e05-a3' }, '나중에 고쳐도 된다');
+  assert.equal(진도.합격다리(나.기록), 진도.합격다리({ ...나.기록, ownLine: 's1e05-a3-c3' }));
+  assert.deepEqual(진도.불변식어김(나.기록), []);
+  for (const 망가짐 of ['s1e05-a9', 3, {}, ['s1e05-a3']]) assert.equal(진도.진도칸읽기({ ...나.기록, ownLine: 망가짐 }).ownLine, null);
 });
 
 test('5화 합격은 1급 합격 기록이 있으면 첫판을 보지 않고 그것을 쓴다', () => {
@@ -500,7 +523,7 @@ test('서울행 장면 기록은 1화 장면 id만 받고, 1화의 네 장면 id
 // ── 2. 정상 경로와 불변식 ───────────────────────────────────────────────
 
 const 적는칸 = new Set(['call', 'team', 'addr', 'auditionDoor', 'door', 'memberColor', 'epOpen', 'epDone', 'preShoot', 'roomInvite', 'roomScenes', 'room', 'auditions', 'dream']);
-const 진도칸기본 = { team: null, addr: null, auditionDoor: null, door: null, memberColor: null, epOpen: {}, epDone: {}, preShoot: null, roomInvite: null, roomScenes: {}, room: [], auditions: [], 보낼사건: [] };
+const 진도칸기본 = { team: null, addr: null, auditionDoor: null, door: null, memberColor: null, ownLine: null, epOpen: {}, epDone: {}, preShoot: null, roomInvite: null, roomScenes: {}, room: [], auditions: [], 보낼사건: [] };
 
 function 지난화다시하기(나) {
   나.그대로(진도.화열기, 's1e02', { 때: 지금() });
@@ -636,7 +659,7 @@ test('차례에 맞지 않는 쓰기는 거절되고 기록은 그대로다', ()
   둘.거절(진도.촬영전마침, '6화안마침', { 때: 지금() });
   둘.쓰기(진도.화마침, 's1e06', { 때: 지금() });
   둘.거절(진도.응시시작, '촬영전없음', '3급', 시작인자('3급'));
-  둘.거절(진도.화열기, '오디션안붙음', 's1e07', { 때: 지금() });
+  둘.거절(진도.화열기, '앞화안마침', 's1e08', { 때: 지금() });
   assert.deepEqual(진도.불변식어김(둘.기록), []);
 });
 
@@ -756,7 +779,7 @@ test('계측: 지원서는 처음 낼 때 한 번, 화를 처음 연 사건과 �
   assert.equal(나.사건.length, 9);
 });
 
-test('8화 뒤: 아이돌 문은 고른 색의 응원봉, 배우 문은 크레딧이고, ⑦ 합격부터 「내 길」의 이름이 「내 일정」이다', () => {
+test('8화 뒤: 아이돌 문은 고른 색의 응원봉, 배우 문은 크레딧이고, 8화를 마친 때부터 「내 길」의 이름이 「내 일정」이다(⑦ 합격을 보지 않는다, 장 261220-LIFE-seoul-drama-ep6-8-play)', () => {
   const 나 = 가기까지(학생(), '이급');
   assert.equal(진도.내길이름(나.기록), '내 길');
   나.쓰기(진도.화열기, 's1e05', { 때: 지금() });
@@ -766,10 +789,12 @@ test('8화 뒤: 아이돌 문은 고른 색의 응원봉, 배우 문은 크레�
   나.쓰기(진도.방장면마침, 오화방, { 모범대사: 모범(나), 때: 지금() });
   나.쓰기(진도.멤버색고르기, 'coral');
   나.쓰기(진도.화마침, 's1e05', { 때: 지금() });
-  가기까지(나, '팔화', { 부터: '육화' });
+  가기까지(나, '삼급', { 부터: '육화' });
+  화지나기(나, 's1e07');
+  나.쓰기(진도.화열기, 's1e08', { 때: 지금() });
   assert.equal(진도.팔화뒤보상(나.기록), null);
   assert.equal(진도.내길이름(나.기록), '그룹 활동 일정');
-  응시하기(나, '4급');
+  나.쓰기(진도.화마침, 's1e08', { 때: 지금() });
   // 8화 뒤 장면 도중에 나갔다 「오늘」을 열어도 「내 일정」이다
   나.나갔다돌아오기();
   assert.equal(진도.내길이름(나.기록), '내 일정');
@@ -911,7 +936,7 @@ test('4급 다섯 번째 응시: 다시 나온 벌은 혼자 해냄 없이도 �
     assert.equal(다섯.응시.벌다시, true);
     assert.equal(다섯.칸.말하기, 찬다, 이름표);
     assert.equal(다섯.결과, 찬다 ? '붙음' : '떨어짐', 이름표);
-    assert.equal(진도.내길이름(나.기록), 찬다 ? '내 일정' : '그룹 활동 일정', 이름표);
+    assert.equal(진도.내길이름(나.기록), '내 일정', '8화를 마쳤으면 붙든 떨어지든 내 일정이다');
   }
 });
 
@@ -1056,8 +1081,9 @@ test('자리 규칙: 붙은 자리는 지나가고 회차가 늘지 않으며, �
   const 길 = 진도.자리에서열것(둘.기록, '4급');
   assert.equal(길.열것, '재오디션길');
   assert.deepEqual(길.놓친칸, ['듣기']);
-  assert.equal(진도.화열수있나(둘.기록, 'after8').까닭, '오디션안붙음');
-  assert.equal(진도.팔화뒤보상(둘.기록), null);
+  // ⑦에 떨어졌어도 8화를 마쳤으면 8화 뒤와 보상은 열려 있다(급 잠금이 없다)
+  assert.deepEqual(진도.화열수있나(둘.기록, 'after8'), { ok: true });
+  assert.equal(진도.팔화뒤보상(둘.기록).종류, '응원봉');
 });
 
 test('촬영하는 날의 「촬영 전」 장면: 처음, 도중에 나감, 다시 하는 길, 재오디션 길', () => {
@@ -1736,7 +1762,7 @@ test('적힌 결과가 답과 맞지 않거나 결과 값이나 끝 시각이 �
   const 떨어짐 = 저장(원래);
   떨어짐.auditions[0].결과 = '떨어짐';
   assert.equal(진도.진도칸읽기(떨어짐).auditions.length, 0);
-  // 망가진 2급 붙음 줄은 걸러지고(5화는 2급을 보지 않아 그대로 열린다, 장 261219-LIFE-seoul-drama-ep4-5-play), 망가진 3급 붙음 줄은 7화를 열지 않는다
+  // 망가진 2급 붙음 줄은 걸러지고(5화는 2급을 보지 않아 그대로 열린다, 장 261219-LIFE-seoul-drama-ep4-5-play), 망가진 3급 붙음 줄도 걸러지지만 7화는 3급을 보지 않아 그대로 열린다(장 261220-LIFE-seoul-drama-ep6-8-play)
   const 이급 = 저장(가기까지(학생(), '이급').기록);
   이급.auditions.find(a => a.자리 === '2급').읽기답 = {};
   assert.equal(진도.화열수있나(이급, 's1e05').ok, true);
@@ -1744,7 +1770,7 @@ test('적힌 결과가 답과 맞지 않거나 결과 값이나 끝 시각이 �
   const 삼급 = 저장(가기까지(학생(), '삼급').기록);
   assert.equal(진도.화열수있나(삼급, 's1e07').ok, true);
   삼급.auditions.find(a => a.자리 === '3급').읽기답 = {};
-  assert.equal(진도.화열수있나(삼급, 's1e07').까닭, '오디션안붙음');
+  assert.equal(진도.화열수있나(삼급, 's1e07').ok, true);
   assert.equal(진도.자리에서열것(삼급, '3급').열것, '첫응시');
 });
 

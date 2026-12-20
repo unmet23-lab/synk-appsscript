@@ -10,6 +10,7 @@ import {publicBank} from './build-world-writing-items.mjs';
 import {LEARN_SOON} from '../experiences/synk-world-app/world-learn-soon.mjs';
 import {멤버자리,자리사람,팀값} from '../experiences/drama/s1/인물표.mjs';
 import {WORLD_PAGE,VISIT_ASSET} from '../experiences/synk-world-app/world-core-action.mjs';
+import {열린화} from '../experiences/synk-world-app/season1-store.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 // 공용 three.js 정본(experiences/play-common/vendor)이 있으면 그것을, 없으면 홈 scene-assets 사본을 쓴다. 공개본의 /scene-assets/는 홈 사본이 그대로 실리고
 // 게임들은 바이트가 같을 때만 그 공용 사본을 부르므로, 홈 사본이 있는데 정본과 1바이트라도 다르면 멈춘다(산출물이 어느 쪽을 써도 같아야 한다).
@@ -415,10 +416,12 @@ copyFile(path.join(inviteRoot, 'invite.css'), 'invite/invite.css');
  dramaPage=story.placePage('experiences/drama/pilot/index.html',dramaPage);
  write('drama/index.html',Buffer.from(dramaPage),indexSource);
  for(const file of story.files()){sourceHashes.set(file.source,file.sourceSha256);write(file.path,file.bytes,file.source);}
- for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json','world-lesson-s1e02.json','world-lesson-s1e03.json','world-lesson-s1e04.json','world-lesson-s1e05.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
+ // 강의와 그 화의 소리, 사진은 학생에게 연 화(season1-store.mjs의 열린화)의 것만 싣는다. 짓는 중인 화는 저장소에 있어도 나가지 않는다.
+ for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json',...열린화.map(ep=>`world-lesson-${ep}.json`)])copyFile(path.join(dramaRoot,name),'drama/'+name);
  const mediaManifest=path.join(dramaRoot,'media/manifest.json');if(!fs.existsSync(mediaManifest))throw Error('Drama media missing: run node tools/build-drama-pilot-assets.mjs first');
  for(const item of JSON.parse(fs.readFileSync(mediaManifest,'utf8')).files){
   if(!/^[A-Za-z0-9_.-]+$/.test(item.file))throw Error('Invalid drama media name: '+item.file);
+  const own=/^ep0([2-8])-/.exec(item.file);if(own&&!열린화.includes('s1e0'+own[1]))continue;
   const source=path.join(dramaRoot,'media',item.file);if(!fs.existsSync(source)||sha(fs.readFileSync(source))!==item.sha256)throw Error('Drama media differs from its manifest: '+item.file);
   copyFile(source,'drama/media/'+item.file);
  }}

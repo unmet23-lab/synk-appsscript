@@ -14,13 +14,13 @@ const plain=value=>JSON.parse(JSON.stringify(value));   // 흉내 방에서 만�
 
 /* ── 2화 창 열기 ── */
 // 열기 하나에서 일어난 일을 log에 차례로 적는다. cell은 문보다 먼저 맞춘 기록의 2화 칸이고, rebuild가 참이면 맞추는 사이 생활 기록이 다시 서서 앞 입구의 문이 닫힌다.
-function room({on=true,on3=true,on4=true,on5=true,guest=false,cell={state:'start',scene:null,reason:null},rebuild=false,blocked=false,play='ready',ready={ok:true}}={}){
+function room({on=true,on3=true,on4=true,on5=true,on6=true,on7=true,on8=true,guest=false,cell={state:'start',scene:null,reason:null},rebuild=false,blocked=false,play='ready',ready={ok:true}}={}){
  const log=[],screens=[],resources=[],asked=[],story={story:true};
  const entrance=name=>({gameReady:async game=>{log.push(`문 확인 ${game} ${name}`);return ready;},gameDoor:async()=>{log.push(`문 열기 ${name}`);return {api:{door:name},dispose:()=>log.push(`문 닫기 ${name}`)};},gameUnavailable:()=>()=>{},failure:()=>null});
  const session={status:()=>({play:{phase:play}}),dispose:()=>log.push('놀이 기록 버림'),closeGame(){}};
  const context=vm.createContext({games:{drama:{title:'드라마',path:'drama/',microphone:true},runner:{title:'바람길',path:'korean-runner/'}},DRAMA:'drama',
   dramaInvite:{},operating:true,client:{snapshot:guest?null:{accountId:'acc-a'}},gameLaunch:0,activeGameSession:null,screen:'',GUEST_GAMES:new Set(),guestTrials:{open:()=>[]},front:null,
-  ep2On:()=>on,ep3On:()=>on3,ep4On:()=>on4,ep5On:()=>on5,signInForEp2:()=>log.push('2화 로그인'),signIn:()=>log.push('로그인'),seoulText:key=>key,lifeBlocked:()=>blocked,lifeKeyBlocked:()=>context.lifeBlocked(),showLifeRecovery:()=>context.show('고르기','','life-recovery'),
+  ep2On:()=>on,ep3On:()=>on3,ep4On:()=>on4,ep5On:()=>on5,ep6On:()=>on6,ep7On:()=>on7,ep8On:()=>on8,signInForEp2:()=>log.push('2화 로그인'),signIn:()=>log.push('로그인'),seoulText:key=>key,lifeBlocked:()=>blocked,lifeKeyBlocked:()=>context.lifeBlocked(),showLifeRecovery:()=>context.show('고르기','','life-recovery'),
   season1:{story:ep=>(asked.push(ep),log.push('통로 만들기'),story),async recheck(options){asked.push(options);log.push('기록 맞추기');if(rebuild)context.life.atlasNext=entrance('새 입구');await context.during?.();return cell;}},seoul:{refreshRoad:()=>log.push('칸 다시 그리기')},
   home:{isMaru:true,openPanel:()=>context.worldPanel.open?context.screen:'',attachPanelResource:resource=>resources.push(resource)},
   life:{education:{applyPreferences:()=>true},atlasNext:entrance('입구'),closed:false,recoveryShown:true,ensure:async()=>{},reload:async()=>{}},
@@ -123,29 +123,32 @@ test('3화 창: 맞춰 보니 열 수 없으면 틀을 띄우지 않고, 열다 
  stuck.context.close();await stuck.run("launchGame('drama',{seoul:true})");assert.match(stuck.log.at(-1),/^틀 drama\/ /,'1화로 옮겨 가면 3화 다시 열기가 남지 않는다');
 });
 test('스위치: 뒤 화를 열면 앞 화의 길도 열리고, 앞 화만 열면 뒤 화는 닫힌 채다. 저장 통로와 서울행 입구가 같은 스위치를 본다(4화와 5화는 장 261219-LIFE-seoul-drama-ep4-5-play)',()=>{
- const switches=(two,three,four=false,five=false)=>{
-  const context=vm.createContext({location:{search:'',hostname:'synk.im'},ep2Open:()=>two,ep3Open:()=>three,ep4Open:()=>four,ep5Open:()=>five});
-  for(const name of ['ep5Asked','ep4Asked','ep3Asked','ep2Asked','epOn'])vm.runInContext(statements.declaration(name),context);
-  return plain(vm.runInContext("[ep2On(),ep3On(),ep4On(),ep5On(),...['s1e02','s1e03','s1e04','s1e05',undefined,'s1e06'].map(epOn)]",context));
+ const switches=(two,three,four=false,five=false,six=false,seven=false,eight=false)=>{
+  const context=vm.createContext({location:{search:'',hostname:'synk.im'},ep2Open:()=>two,ep3Open:()=>three,ep4Open:()=>four,ep5Open:()=>five,ep6Open:()=>six,ep7Open:()=>seven,ep8Open:()=>eight});
+  for(const name of ['ep8Asked','ep7Asked','ep6Asked','ep5Asked','ep4Asked','ep3Asked','ep2Asked','epOn'])vm.runInContext(statements.declaration(name),context);
+  return plain(vm.runInContext("[ep2On(),ep3On(),ep4On(),ep5On(),...['s1e02','s1e03','s1e04','s1e05',undefined,'s1e09'].map(epOn),ep6On(),epOn('s1e06'),ep7On(),epOn('s1e07'),ep8On(),epOn('s1e08')]",context));
  };
  for(const [two,three,want] of [[false,false,[false,false]],[true,false,[true,false]],[false,true,[true,true]],[true,true,[true,true]]])assert.deepEqual(switches(two,three).slice(0,2),want);
- assert.deepEqual(switches(false,false,true,false),[true,true,true,false,true,true,true,false,true,true],'4화를 열면 2화와 3화 길도 열린다. 모르는 화 이름은 2화 스위치다');
- assert.deepEqual(switches(false,false,false,true),[true,true,true,true,true,true,true,true,true,true],'5화를 열면 앞 화가 모두 열린다');
- assert.deepEqual(switches(true,true,false,false),[true,true,false,false,true,true,false,false,true,true],'3화까지만 열면 4화와 5화는 닫힌 채다');
- assert.deepEqual(switches(true,true,true,false),[true,true,true,false,true,true,true,false,true,true]);
+ assert.deepEqual(switches(false,false,true,false),[true,true,true,false,true,true,true,false,true,true,false,false,false,false,false,false],'4화를 열면 2화와 3화 길도 열린다. 모르는 화 이름은 2화 스위치다');
+ assert.deepEqual(switches(false,false,false,true),[true,true,true,true,true,true,true,true,true,true,false,false,false,false,false,false],'5화를 열면 앞 화가 모두 열린다');
+ assert.deepEqual(switches(false,false,false,false,true),[...Array(12).fill(true),false,false,false,false],'6화를 열면 앞 화가 모두 열린다');
+ assert.deepEqual(switches(false,false,false,false,false,true),[...Array(14).fill(true),false,false],'7화를 열면 앞 화가 모두 열린다');
+ assert.deepEqual(switches(false,false,false,false,false,false,true),Array(16).fill(true),'8화를 열면 앞 화가 모두 열린다');
+ assert.deepEqual(switches(true,true,false,false),[true,true,false,false,true,true,false,false,true,true,false,false,false,false,false,false],'3화까지만 열면 4화와 5화는 닫힌 채다');
+ assert.deepEqual(switches(true,true,true,false),[true,true,true,false,true,true,true,false,true,true,false,false,false,false,false,false]);
  assert.match(shell,/ ep2:\{open:ep=>epOn\(ep\),get season1\(\)/);assert.match(shell,/createSeason1Host\(\{life,open:ep=>epOn\(ep\),/);
 });
 
-test('4화와 5화 창: 3화와 같은 길로 그 화의 통로와 제목, 주소로 열고, 그 화의 스위치가 닫혀 있으면 아무 일도 없다. 손님에게는 로그인 판도 띄우지 않는다',async()=>{
- for(const [ep,title] of [['s1e04','dramaTitle4'],['s1e05','dramaTitle5']]){
+test('4화부터 8화까지의 창: 3화와 같은 길로 그 화의 통로와 제목, 주소로 열고, 그 화의 스위치가 닫혀 있으면 아무 일도 없다. 손님에게는 로그인 판도 띄우지 않는다',async()=>{
+ for(const [ep,title] of [['s1e04','dramaTitle4'],['s1e05','dramaTitle5'],['s1e06','dramaTitle6'],['s1e07','dramaTitle7'],['s1e08','dramaTitle8']]){
   const f=room();await f.open({seoul:true,ep});
   assert.deepEqual(f.log,['통로 만들기','놀이 기록','기록 맞추기','문 확인 drama 입구','문 열기 입구','말하기 통로',`틀 drama/?ep=${ep} 통로 true`],ep);
   assert.deepEqual(plain(f.asked),[ep,{ep}],ep);assert.deepEqual(plain(f.screens.map(({title:shown,type})=>[shown,type])),[[title,'world-game-loading'],[title,'game']],ep);
   f.context.close();f.screens.length=0;await f.run("launchAgain('drama')");assert.match(f.log.at(-1),new RegExp(`\\?ep=${ep}`),`${ep}: 다시 열기도 그 화다`);
-  const off=room(ep==='s1e04'?{on4:false}:{on5:false});await off.open({seoul:true,ep});assert.deepEqual([off.log,off.screens],[[],[]],ep);
+  const off=room({[`on${ep.slice(-1)}`]:false});await off.open({seoul:true,ep});assert.deepEqual([off.log,off.screens],[[],[]],ep);
   const guest=room({guest:true});await guest.open({seoul:true,ep});assert.deepEqual([guest.log,guest.screens],[[],[]],ep);
  }
- const unknown=room();await unknown.open({seoul:true,ep:'s1e06'});assert.ok(!unknown.log.some(line=>line.includes('?ep=s1e06')),'모르는 화는 그 화로 열지 않는다');
+ const unknown=room();await unknown.open({seoul:true,ep:'s1e09'});assert.ok(!unknown.log.some(line=>line.includes('?ep=s1e09')),'모르는 화는 그 화로 열지 않는다');
 });
 
 test('기록 고르기 창: 2화를 연 판에서는 영어와 몽골어 화면에 한국어가 섞이지 않고 긴 제목도 자르지 않는다. 한국어와 스위치가 닫힌 판은 지금 글 그대로다',()=>{

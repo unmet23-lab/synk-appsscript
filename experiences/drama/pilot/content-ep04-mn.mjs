@@ -25,7 +25,7 @@ export const EP04_MN = Object.freeze({
   'speaker.partner-noctin': ['녹틴 도하', 'NOCTIN хамтлагийн Доха'],
   'speaker.visual-rivet': ['리벳 루이', 'RIVET хамтлагийн Руи'],
   'speaker.visual-noctin': ['녹틴 카일', 'NOCTIN хамтлагийн Кайл'],
-  'speaker.maknae-rivet': ['리벳 보니', 'RIVET хамтлагийн Бони'],
+  'speaker.maknae-rivet': ['리벳 윤슬', 'RIVET хамтлагийн Юнсүл'],
   'speaker.maknae-noctin': ['녹틴 제이든', 'NOCTIN хамтлагийн Жэйдэн'],
   'speaker.leader-rivet': ['리벳 리더 카린', 'RIVET хамтлагийн ахлагч Карин'],
   'speaker.leader-noctin': ['녹틴 리더 태혁', 'NOCTIN хамтлагийн ахлагч Тэхёг'],

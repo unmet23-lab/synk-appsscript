@@ -125,7 +125,7 @@ test('5화 장면 이름 여덟은 계약의 장면 나눔이고, 5화 강의 �
 test('4화와 5화 칸의 글이 모두 세 언어에 있고, 다른 언어에서 한국어가 섞이지 않는다(대본이 일부러 남긴 「연기」만 그대로다)',()=>{
  const f=road();
  const cells=[IS('start'),IS('done'),IS('saved'),IS('locked'),GUEST3,WAIT('불러오는중'),WAIT('고를것있음'),WAIT('읽지못함')];
- const words=[...cells,...NAMES4.map((_,i)=>IS('continue',i+1))].flatMap(c=>Object.values(f.ep4Words(c))).concat([...cells,...NAMES5.map((_,i)=>IS('continue',i+1))].flatMap(c=>[...Object.values(f.ep5Words(c)),...Object.values(f.ep5Words(c,IS('start')))]));
+ const words=[...cells,...NAMES4.map((_,i)=>IS('continue',i+1))].flatMap(c=>Object.values(f.laterWords(f.LATER[0],c))).concat([...cells,...NAMES5.map((_,i)=>IS('continue',i+1))].flatMap(c=>[...Object.values(f.laterWords(f.LATER[1],c)),...Object.values(f.laterWords(f.LATER[1],c,IS('start')))]));
  const extra=['4화','5화','아픈 날','봄 축제','4화에서 더 와요.','5화가 열리면 더 와요.','5화에서 더 와요.','6화가 열리면 더 와요.','시험 전날, 병원에 가기','고향 음식 부스 열고, 입구에서 표 확인하기','촬영하는 날'];
  for(const key of [...new Set([...words,...extra])])for(const lang of ['en','mn']){
   assert.ok(TEXT_TABLES.UI[lang][key],`${lang}: ${key}`);assert.doesNotMatch(TEXT_TABLES.UI[lang][key].replace('연기',''),/[가-힣]|(\d|\})-р/,`${key}: 좁은 칸에서 「4-」와 「р」로 갈라지지 않게 붙임표는 U+2011이다`);

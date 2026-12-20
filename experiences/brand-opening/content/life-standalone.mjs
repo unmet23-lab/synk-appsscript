@@ -16065,7 +16065,7 @@ function readSign(value, name) {
   }
   return { w, s };
 }
-var PROGRESS_TEXT = ["team", "addr", "auditionDoor", "door", "memberColor"];
+var PROGRESS_TEXT = ["team", "addr", "auditionDoor", "door", "memberColor", "ownLine"];
 var PROGRESS_TIME = ["preShoot", "roomInvite"];
 var PROGRESS_MAP = ["epOpen", "epDone", "roomScenes"];
 var PROGRESS_LIST = ["room", "auditions", "\uBCF4\uB0BC\uC0AC\uAC74"];
@@ -16121,7 +16121,7 @@ function readArrival(value) {
 }
 
 // experiences/synk-world-app/season1-store.mjs
-var \uC5F4\uB9B0\uD654 = Object.freeze(["s1e02", "s1e03", "s1e04", "s1e05"]);
+var \uC5F4\uB9B0\uD654 = Object.freeze(["s1e02", "s1e03", "s1e04", "s1e05", "s1e06"]);
 var EP1_WRAP = "s1e01.wrap";
 var DREAMS2 = /* @__PURE__ */ new Set(["idol", "actor"]);
 var OVER_MAX = 40;

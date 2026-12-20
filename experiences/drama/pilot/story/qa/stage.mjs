@@ -1,4 +1,4 @@
-// 2화부터 5화 재생기를 실제 브라우저에서 눌러 보는 무대(시험 story.browser.test.mjs, story-ep03.browser.test.mjs, story-ep04-05.browser.test.mjs와 캡처 shots.mjs가 함께 쓴다).
+// 2화부터 7화 재생기를 실제 브라우저에서 눌러 보는 무대(시험 story.browser.test.mjs, story-ep03.browser.test.mjs, story-ep04-05.browser.test.mjs, story-ep06.browser.test.mjs, story-ep07.browser.test.mjs와 캡처 shots.mjs가 함께 쓴다).
 // 공개판에는 싣지 않는다.
 // 앱과 같은 꼴이다: 같은 출처 부모 창이 가짜 이야기 통로(fake-host.mjs), 말하기 통로, 학습 기록 문을 두고 재생기를 틀로 띄운다. 운영 계정이나 서버를 부르지 않는다.
 //  · 포트를 열지 않는다. 주소(https://drama.test/)로 온 요청에 저장소 파일을 그대로 낸다. 1화의 소리와 사진은 git 밖이라 공용 작업본의 것을 읽는다.
@@ -25,10 +25,10 @@ export const hasLesson = (ep) => fs.existsSync(path.join(ROOT, PILOT, `world-les
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const pause = (ms) => new Promise((res) => { setTimeout(res, ms); });
-// 2화부터 5화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
-// 4화와 5화의 강의 원천은 만드는 중일 수 있어 읽히는 것만 쓴다. 5화 방의 멤버 얼굴(F12 등)은 화면조각의 얼굴 원본이다.
+// 2화부터 7화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
+// 4화부터의 강의 원천은 만드는 중일 수 있어 읽히는 것만 쓴다. 5화 방의 멤버 얼굴(F12 등)은 화면조각의 얼굴 원본이다.
 const later = [];
-for (const name of ['content-ep04.mjs', 'content-ep05.mjs']) {
+for (const name of ['content-ep04.mjs', 'content-ep05.mjs', 'content-ep06.mjs', 'content-ep07.mjs']) {
   try { later.push(await import(`../../_src/${name}`)); } catch { /* 아직 없는 원천 */ }
 }
 const sources = (mod) => { try { const { BACKDROP, STILLS, stillFile, stillSource, storySounds } = mod; return [...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]; } catch { return []; } };
@@ -132,7 +132,7 @@ export function hands(frame) {
 
 /**
  * 무대를 연다.
- * ep 's1e02'(기본) | 's1e03' | 's1e04' | 's1e05' · lesson 강의 파일 대신 낼 강의(시험용 강의, qa/sample-lessons.mjs) · size [너비, 높이] · lang 화면 언어 · motion 움직임을 보일지(기본은 줄인다) · host createFakeHost에 줄 값, null이면 이야기 통로가 없다
+ * ep 's1e02'(기본) | 's1e03' | 's1e04' | 's1e05' | 's1e06' | 's1e07' · lesson 강의 파일 대신 낼 강의(시험용 강의, qa/sample-lessons.mjs) · size [너비, 높이] · lang 화면 언어 · motion 움직임을 보일지(기본은 줄인다) · host createFakeHost에 줄 값, null이면 이야기 통로가 없다
  * speaking false면 말하기 통로가 없다. { hear(줄 이름, 몇 번째) → 받아 적은 글, status: {…덮을 값}, limit: 오늘 받아 적을 수 있는 횟수 } · mic false면 마이크를 거절한다
  * atlas false면 학습 기록 문이 없다. { seen: [줄 이름…] } 전에 본 줄 · sound 'all'(강의 그대로) | 'none'(주소를 모두 비운다) | 'broken'(주소는 있는데 받지 못한다)
  * patch(강의 파일)로 강의를 고쳐 낸다 · miss { 주소의 끝: 몇 번 } 처음 몇 번은 못 받게 한다 · orb false면 구를 그리지 않는다
@@ -188,7 +188,7 @@ export async function openStage({ ep = 's1e02', lesson: given = null, size = [39
     const seen = window.__seen = {};
     const look = () => {
       for (const at of ['#subs .ko', '#subs .told', '#subs .mean', '#subs .who', '.bubble .ko', '.unread b', '.paper .ko', '.fridge .ko', '.fridge .pen', '#subs[data-call] .who', '#subs[data-far] .who', '.turn.self .cardline', '.form-line', '.cardline', '.heard-now .ko', '#panel .lead', '#panel h2', '#panel .mean', '#slate .t', '#epTag', '.said',
-        '.glass.call .caller', '.glass.room .room b', '.glass.room .count', '.says .sys', '.notice-card .title', '.notice-card .ko', '.doc-card .title', '.say.member .name b', '.say.mine .ko', '.sline.struck .ko', '.sline.revised .ko', '#subs .thought', '#subs .goal']) for (const el of document.querySelectorAll(at)) {
+        '.glass.call .caller', '.glass.room .room b', '.glass.room .count', '.says .sys', '.notice-card .title', '.notice-card .ko', '.doc-card .title', '.say.member .name b', '.say.mine .ko', '.say.theirs .ko', '.says .day', '.choice .name', '.lookup.told', '.one-more .k b', '.sline.struck .ko', '.sline.revised .ko', '#subs .thought', '#subs .goal']) for (const el of document.querySelectorAll(at)) {
         // 회차 표는 보이는 글이 화면 말이라, 시험이 견주는 영문 꼬리표(data-tag)를 모은다
         const text = (at === '#epTag' ? el.dataset.tag ?? el.textContent : el.textContent).trim().replace(/\s+/gu, ' ');
         if (text && (seen[at] ||= []).at(-1) !== text) seen[at].push(text);
@@ -246,7 +246,7 @@ export async function openStage({ ep = 's1e02', lesson: given = null, size = [39
 }
 
 // 한 화면에서 할 일의 차례. 앞의 것이 있으면 그것부터 누른다.
-const ORDER = ['dialog-yes', 'dialog-ok', 'finish', 'start', 'resume', 'go-on', 'again-start', 'pick-now', 'next', 'record-again'];
+const ORDER = ['dialog-yes', 'dialog-ok', 'finish', 'start', 'resume', 'go-on', 'again-start', 'pick-now', 'next', 'send', 'again-play', 'record-again'];
 /**
  * 멈출 때(until)까지 학생처럼 누르며 간다. 바뀐 화면마다 each(지금 화면)를 부르고, each가 'stop'을 내면 멈춘다.
  * picks: 먼저 누를 이름들(예: ['pick-later', 'interp', 'skip']). call과 team은 지원서에 적을 값이다.

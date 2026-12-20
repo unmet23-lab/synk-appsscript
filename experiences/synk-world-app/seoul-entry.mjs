@@ -20,11 +20,11 @@ const REPLACE_AT=new Set(['card','left']);
 // brand-opening/opening.mjs의 SEEN과 같은 글자다(시험이 대조한다). 이 탭에서 오프닝을 본 적 있으면 오프닝이 건너뛴다.
 const OPENING_SEEN='synk.brand-opening.v1.seen';
 const FRAME_WAIT_MS=15000;
-const EP2='s1e02',EP3='s1e03',EP4='s1e04',EP5='s1e05',LATER_EPS=Object.freeze([EP3,EP4,EP5]);
+const EP2='s1e02',EP3='s1e03',EP4='s1e04',EP5='s1e05',EP6='s1e06',EP7='s1e07',EP8='s1e08',LATER_EPS=Object.freeze([EP3,EP4,EP5,EP6,EP7,EP8]);
 // 앱 쪽 글(화면 언어). world-strings.mjs에 넣으면 드라마 시범판 학습 묶음까지 다시 만들어야 해서 여기 둔다. 틀 안 글은 seoul-arrival/strings.mjs.
 const TEXT={
  road:{ko:'내 길',en:'My road',mn:'Миний зам'},
- // 5화 합격 뒤 「내 길」의 이름(진도 기록 모듈 내길이름, 그룹 합류 설계 3-7). 아이돌 문은 그룹 활동 일정, 배우 문은 촬영 일정, ⑦ 합격 뒤는 내 일정이다.
+ // 5화 합격 뒤 「내 길」의 이름(진도 기록 모듈 내길이름, 그룹 합류 설계 3-7). 아이돌 문은 그룹 활동 일정, 배우 문은 촬영 일정, 8화를 마친 뒤는 내 일정이다.
  roadIdol:{ko:'그룹 활동 일정',en:'Group schedule',mn:'Хамтлагийн хуваарь'},
  roadActor:{ko:'촬영 일정',en:'Shooting schedule',mn:'Зураг авалтын хуваарь'},
  roadMine:{ko:'내 일정',en:'My schedule',mn:'Миний хуваарь'},
@@ -41,6 +41,10 @@ const TEXT={
  // 4화와 5화 창의 이름(장 261219-LIFE-seoul-drama-ep4-5-play). 내 길의 4화와 5화 칸과 같은 말이다.
  dramaTitle4:{ko:'4화 · 아픈 날',en:'Episode 4 · A sick day',mn:'4‑р анги · Өвдсөн өдөр'},
  dramaTitle5:{ko:'5화 · 봄 축제',en:'Episode 5 · Spring festival',mn:'5‑р анги · Хаврын фестиваль'},
+ // 6화부터 8화 창의 이름(장 261220-LIFE-seoul-drama-ep6-8-play). 내 길의 그 화 칸과 같은 말이다.
+ dramaTitle6:{ko:'6화 · 여름 MT',en:'Episode 6 · Summer retreat',mn:'6‑р анги · Зуны аялал'},
+ dramaTitle7:{ko:'7화 · 가을',en:'Episode 7 · Autumn',mn:'7‑р анги · Намар'},
+ dramaTitle8:{ko:'8화 · 가을 축제',en:'Episode 8 · Autumn festival',mn:'8‑р анги · Намрын фестиваль'},
  // 2화 칸에서 연 로그인 판의 첫 줄과 돌아가는 단추(app-shell signInForEp2)
  ep2Lead:{ko:'로그인하면 2화가 이어져요',en:'Sign in to go on to Ep. 2',mn:'Нэвтэрвэл 2‑р анги үргэлжилнэ'},
  ep2Back:{ko:'내 길로',en:'To my road',mn:'Зам руугаа'},
@@ -341,7 +345,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  // 그 사이에 누르면 여는 길이 기록을 기다린다(app-shell launchGame의 recheck, 저장된 내 길은 follow). 직전 값은 화마다 따로 둔다.
  const lastCell={};
  function cellOf(ep){
-  let value=null;try{value=ep2.season1.cell({keep:!!(session?.keep||session?.replay),ep});}catch{return null;}
+  let value=null;try{value=ep2.season1.cell({keep:!!(session?.keep||session?.replay),ep,road:true});}catch{return null;}
   const last=lastCell[ep];
   if(value?.state==='wait'&&value.reason==='불러오는중')return last?.session===session&&last.owner===owner()?last.value:value;
   lastCell[ep]={session,owner:owner(),value};return value;
@@ -365,7 +369,7 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
  });
  // 내 길의 4화와 5화 칸(장 261219-LIFE-seoul-drama-ep4-5-play 「누가 언제 여나」). 3화 칸과 같은 일을 그 화의 값으로 한다. 손님에게는 단추가 없어 로그인이 없다.
  const laterBridge=ep=>Object.freeze({cell:()=>cellOf(ep),saved:()=>savedRoad(),choose:chooseOver,recheck:()=>ep2.season1.recheck({ep})});
- const ep4Bridge=laterBridge(EP4),ep5Bridge=laterBridge(EP5);
+ const ep4Bridge=laterBridge(EP4),ep5Bridge=laterBridge(EP5),ep6Bridge=laterBridge(EP6),ep7Bridge=laterBridge(EP7),ep8Bridge=laterBridge(EP8);
  const host=Object.freeze({
   ready(api){const s=session;if(!s)return;s.api=api;try{api.setLang(currentLang());}catch{}s.markReady?.(api);},
   reduced:()=>!!home.state?.reduced,insets,save,prepareEpisode,openEpisode,
@@ -385,6 +389,9 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   // 4화와 5화도 그 화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 그 칸을 지금 모양(곧 열려요) 그대로 그린다.
   get ep4(){return epOn(EP4)?ep4Bridge:undefined;},
   get ep5(){return epOn(EP5)?ep5Bridge:undefined;},
+  get ep6(){return epOn(EP6)?ep6Bridge:undefined;},
+  get ep7(){return epOn(EP7)?ep7Bridge:undefined;},
+  get ep8(){return epOn(EP8)?ep8Bridge:undefined;},
  });
  function installHost(){window.SYNKSeoulHost=host;}
 

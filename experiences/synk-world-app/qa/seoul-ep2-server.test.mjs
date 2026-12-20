@@ -35,13 +35,13 @@ test('재생기 문서에서 시작해 부르는 모듈, 모양, 글꼴, 강의�
   for(const [,value] of code.matchAll(/\bfetch\(\s*'([^']+\.json)'/g))call('/drama/',value);   // fetch의 주소는 문서에서 잰다
   for(const [,value] of code.matchAll(/\bnew URL\(\s*['"`](\.{1,2}\/[^'"`]+)['"`]\s*,\s*import\.meta\.url/g)){
    if(!value.includes('${')){call(address,value);continue;}
-   const folder=value.slice(0,value.lastIndexOf('/')+1),place=path.join(drama,'s1/화면조각',folder);pictures.push(folder);if(fs.existsSync(place))for(const name of fs.readdirSync(place))call(address,folder+name);   // 누구의 얼굴인지는 실행 중에 정해진다
+   const folder=value.slice(0,value.lastIndexOf('/')+1),place=path.join(drama,'s1/화면조각',folder);pictures.push(folder);const names=fs.existsSync(place)?fs.readdirSync(place):[];assert.ok(names.length>0,`${folder}에 그림이 없다`);for(const name of names)call(address,folder+name);   // 누구의 얼굴인지는 실행 중에 정해진다
   }
  }
  assert.deepEqual(missing,[]);
  for(const address of ['/drama/story/screen.mjs','/drama/story/story.css','/drama/world-lesson-s1e02.json','/drama/world-lesson-s1e03.json','/drama/world-lesson.json','/s1/화면조각/지원서.mjs','/s1/화면조각/공통.mjs','/s1/화면조각/조각.css','/s1/진도기록.mjs','/synk-world-app/drama-lines.mjs'])assert.ok(seen.has(address),address);
- assert.deepEqual(pictures.sort(),['./얼굴/','./틀/']);assert.ok([...seen].filter(address=>address.startsWith('/drama/media/ep02-')).length>20);
- for(const address of ['/s1/화면조각/얼굴/F12.webp','/s1/화면조각/틀/rivet.webp'])assert.ok([200,500].includes((await ask(address)).status),address);
+ assert.deepEqual(pictures.sort(),['./객석/','./얼굴/','./틀/']);assert.ok([...seen].filter(address=>address.startsWith('/drama/media/ep02-')).length>20);
+ for(const address of ['/s1/화면조각/얼굴/F12.webp','/s1/화면조각/틀/rivet.webp','/s1/화면조각/객석/객석.webp','/s1/화면조각/객석/빛.webp','/s1/화면조각/객석/심.webp'])assert.ok([200,500].includes((await ask(address)).status),address);
 });
 test('대본, 강의 원천, 녹음 목록, 가짜 통로, 시험, 문서와 폴더 밖은 내주지 않는다',async t=>{
  const ask=await serve(t);

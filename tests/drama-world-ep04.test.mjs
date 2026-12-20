@@ -4,6 +4,7 @@
 // 화면의 움직임은 재생기 시험이, 대본의 품질은 tests/drama-s1-ep02-08.test.mjs가 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 열린화 } from '../experiences/synk-world-app/season1-store.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -350,7 +351,8 @@ test('재생 사본 목록: 4화의 이름은 앞 화의 줄을 지우지 않고
 // ── 공개판 ──
 test('공개 빌드와 개발 서버는 4화 강의를 내고, 강의 원천과 녹음 목록은 내지 않는다', () => {
   const tool = read('tools/build-world-app-public.mjs');
-  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*'world-lesson-s1e04\.json'[^\]]*\]\)copyFile\(path\.join\(dramaRoot,name\),'drama\/'\+name\)/);
+  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*\.\.\.열린화\.map\(ep=>`world-lesson-\$\{ep\}\.json`\)\]\)copyFile\(path\.join\(dramaRoot,name\),'drama\/'\+name\)/);
+  assert.ok(열린화.includes('s1e04'));
   const server = read('experiences/synk-world-app/server.mjs');
   const allowed = new RegExp(/\/\^\\\/drama\\\/(.*?)\$\/\.test\(pathname\)/.exec(server)[0].slice(1, -'/.test(pathname)'.length));
   assert.ok(allowed.test('/drama/world-lesson-s1e04.json'));

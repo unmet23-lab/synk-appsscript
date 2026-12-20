@@ -60,8 +60,10 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
         if (await stage.frame.locator('#subs .goal').count()) goals.push(await stage.frame.locator('#subs .goal').innerText());
       } });
       const { calls, state } = await stage.fake(), seen = await stage.seen(), records = await stage.records();
+      // 2장면에서 고른 고친 대사는 6화가 다시 부르도록 그 자리에서 통로에 적는다
       // 저장 차례: 장면 다섯 → 합격 → 장면 여섯 → 방 초대 → 방 첫 대화 → 멤버 색 → 장면 일곱 → 마침
-      assert.deepEqual(names(calls), ['open', 'sceneEnd', 'sceneEnd', 'sceneEnd', 'sceneEnd', 'pass', 'sceneEnd', 'sceneEnd', 'roomInvite', 'roomDone', 'memberColor', 'sceneEnd', 'finish']);
+      assert.deepEqual(calls.filter((c) => c.name === 'ownLine').map((c) => c.id), ['s1e05-a3-c2']);
+      assert.deepEqual(names(calls), ['open', 'sceneEnd', 'ownLine', 'sceneEnd', 'sceneEnd', 'sceneEnd', 'pass', 'sceneEnd', 'sceneEnd', 'roomInvite', 'roomDone', 'memberColor', 'sceneEnd', 'finish']);
       assert.deepEqual(calls.filter((c) => c.name === 'sceneEnd').map((c) => [c.scene, c.said]), [[1, 1], [2, 3], [3, 1], [4, 2], [5, 1], [6, 2], [7, 4]]);
       assert.deepEqual(calls.find((c) => c.name === 'roomDone').model, Object.fromEntries(['s1e05-8', 's1e05-9', 's1e05-10', 's1e05-11'].map((id) => [id, bank.get(`${id}:idol.eonni.rivet`).line])));
       assert.deepEqual([state.door, state.memberColor, state.done], ['idol', 'lemon', true]);
@@ -84,7 +86,7 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
       assert.deepEqual(last.rows.filter(([from]) => from === 'me').map(([, text]) => text), ['8', '9', '10', '11'].map((n) => bank.get(`s1e05-${n}:idol.eonni.rivet`).line));
       // 얼굴과 이름은 메신저처럼 한 사람이 이어 보낸 말의 첫 줄에만 있다(내 말 뒤에 다시 말하면 다시 붙는다). 얼굴은 리벳 넷의 PULSE 얼굴이다
       assert.equal(last.faces.length, last.heads);
-      assert.deepEqual([...new Set(last.faces.map(([src]) => src.replace(/^.*\//u, '')))].sort(), ['F12.webp', 'F13.webp', 'F14.webp', 'F15.webp']);
+      assert.deepEqual([...new Set(last.faces.map(([src]) => src.replace(/^.*\//u, '')))].sort(), ['F08.webp', 'F12.webp', 'F13.webp', 'F14.webp']);
       assert.ok(last.faces.every(([, ok]) => ok), '얼굴 그림이 깨졌다');
       assert.ok(flat(seen['.notice-card .title']).includes('우리 약속') && flat(seen['.doc-card .title']).includes('「안녕, 서울」 대본 1권'));
       assert.ok(flat(seen['#panel h2']).includes(ko.colorTitle) && flat(seen['#panel h2']).includes('레몬'));

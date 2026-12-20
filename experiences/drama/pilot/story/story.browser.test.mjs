@@ -535,8 +535,8 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     });
   }
 
-  test('1화는 2화부터 5화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', opt, async () => {
-    for (const query of ['', 'ep=s1e01', 'ep=s1e06', 'ep=S1E02']) {   // 4화와 5화도 이야기판이 되었으므로 아직 없는 6화를 정하지 않은 이름으로 본다
+  test('1화는 2화부터 7화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', opt, async () => {
+    for (const query of ['', 'ep=s1e01', 'ep=s1e09', 'ep=S1E02']) {   // 시즌은 8화까지다. 없는 회차 이름으로 본다
       const stage = await (await stageFor({ host: {} })).enter(query);
       await stage.frame.waitForFunction(() => document.querySelector('#panel button'));
       assert.doesNotMatch((await stage.look()).tag, /EP\.0[2-9]/u);

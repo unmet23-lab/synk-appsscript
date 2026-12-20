@@ -9,7 +9,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {judgeModule,judgeExports,checkJudgeExports,dramaLines,readEpisodes,linesModule,linesHash,previousBank,previousOf,answerSecOf,TALK_FILES,JUDGE_FILE} from '../tools/build-world-speaking-talk.mjs';
+import {judgeModule,judgeExports,checkJudgeExports,dramaLines,readEpisodes,linesModule,linesHash,previousBank,previousOf,lessonVersions,answerSecOf,TALK_FILES,JUDGE_FILE} from '../tools/build-world-speaking-talk.mjs';
 import * as judge from '../tools/lib/드라마판정.mjs';
 import {syllables} from '../tools/lib/말하기피드백.mjs';
 import {dramaReviewRows,dramaSpecOf,dramaSpecUnit,dramaSpecHash} from '../tools/lib/drama-spec-review-unit.mjs';
@@ -125,7 +125,7 @@ test('빌더가 talk에 쓴 드라마 두 사본은 지금 원본에서 만든 �
  const build=(...args)=>spawnSync(process.execPath,[builder,'--talk',made,...args],{encoding:'utf8',windowsHide:true});
  const wrote=build();
  assert.equal(wrote.status,0,wrote.stderr);
- const lines=dramaLines(await readEpisodes()),want={[TALK_FILES.judge]:judgeModule(),[TALK_FILES.lines]:linesModule(lines,previousOf(lines,previousBank(null,{now:linesHash(lines)})))};
+ const lines=dramaLines(await readEpisodes()),want={[TALK_FILES.judge]:judgeModule(),[TALK_FILES.lines]:linesModule(lines,previousOf(lines,previousBank(null,{now:linesHash(lines)}),Object.keys(lessonVersions())))};
  for(const talk of [made,process.env.SYNK_TALK_ROOT].filter(Boolean))for(const [rel,content] of Object.entries(want))
   assert.equal(fs.readFileSync(path.join(talk,rel),'utf8').replace(/\r\n/g,'\n'),content,`${rel} — node tools/build-world-speaking-talk.mjs --talk ${talk}`);
  const same=build('--check');
@@ -166,7 +166,7 @@ test('대사 은행: 부르는 말 표가 있는 줄은 원문 줄 id 없이 칸
   ['언니, 내일 3시에 갈게요.','형, 내일 3시에 갈게요.','선배, 내일 3시에 갈게요.','선배, 내일 3시에 갈게요.',
    '선배님, 내일 3시에 갈게요.','선배님, 내일 3시에 갈게요.','선배님, 내일 3시에 갈게요.','선배님, 내일 3시에 갈게요.']);
  assert.ok(lines.filter(line=>line.id.startsWith('x-call-maknae:')).every(line=>line.line==='그래, 우리 말 놓자.'&&!line.spec.calls.length));
- assert.deepEqual([lineOf('x-call-leader:idol.hyeong.noctin').spec.callName,lineOf('x-call-maknae:actor.eonni.rivet').spec.callName],['태혁','보니']);
+ assert.deepEqual([lineOf('x-call-leader:idol.hyeong.noctin').spec.callName,lineOf('x-call-maknae:actor.eonni.rivet').spec.callName],['태혁','윤슬']);
  // 표가 없는 줄은 섞여 있어도 지금처럼 원문 그대로 싣는다.
  const ep=본보기편();
  const mixed=dramaLines([{...ep,촬영일:[...ep.촬영일,{줄:[{누가:'리더',말:'내일 봐요.'},{누가:'학생',id:'x-plain',말:'교수님, 안녕하세요.',명세:{to:'professor',keys:[{word:'안녕하세요'}]}}]}]}]);

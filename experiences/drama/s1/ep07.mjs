@@ -53,7 +53,7 @@ const 후보줄검수=[
 
 // 5화 그날 밤 방에 걸린 약속 공지(s1e05-r2)와 같은 차례다. 7화 연습실 문 앞에서 벽 종이로 다시 보인다.
 const 약속글=`1. 학교는 빠지지 않기\n2. 한국어는 매일 공부하고, 달마다 점검받기\n3. 밥은 거르지 않기`;
-const 약속뜻=`1. Never skip school.\n2. Study Korean every day, and get checked every month.\n3. Never skip meals.`;
+const 약속뜻=`1. Never skip school.\n2. Study Korean every day, and have your progress checked every month.\n3. Never skip meals.`;
 
 export default {
  id:'s1e07',
@@ -118,7 +118,7 @@ export default {
    {지문:'첫 촬영 다음 날 아침. 정 실장의 전화다'},
    {누가:'정실장',전화:true,말:'어제 축제 위원장님이 모니터로 보고 가셨어요.',뜻:'Yesterday the festival chair watched the shoot on the monitor before leaving.',지문:'인사도 없이, 건조하게'},
    {누가:'정실장',전화:true,말:'다음 주 저녁 자리에 주연을 부르셨고, 남은 촬영을 평일 오전으로 당기자는 얘기도 나왔어요. 시간표부터 보내 줄래요?',뜻:'The chair invited the lead to a dinner next week, and there was also talk of moving the remaining shoots up to weekday mornings. Could you send me your timetable first?'},
-   {글:'시간표',쓴사람:'학생',말:'화요일, 목요일 오전 9:00 전공 수업(문지영 교수)',뜻:'Tuesday and Thursday, 9:00 a.m., major class (Prof. Moon Jiyoung)',지문:'학생이 바로 찍어 보낸다. 오전 칸의 전공 수업이 눈에 들어온다'},
+   {글:'시간표',쓴사람:'학생',말:'화요일, 목요일 오전 9:00 전공 수업(문지영 교수)',뜻:'Tuesday and Thursday, 9:00 a.m., class for your major (Prof. Moon Jiyoung)',지문:'학생이 바로 찍어 보낸다. 오전 칸의 전공 수업이 눈에 들어온다'},
   ]},
   {n:3,이름:'꿈 장면 ④: 위원장 저녁 자리',그릇:'실사',칸:[2,3],
    get 줄(){return 은행줄(this.꿈,고른후보,후보줄검수);},
@@ -126,9 +126,9 @@ export default {
     판:{
      공통:{장소:'학교 앞 식당의 긴 상, 축제 위원장과 운영진의 저녁 자리',상황:'정 실장이 축제 위원장에게 나를 소개한다. 위원장은 나를 옆에 앉히고 밥부터 권한다.',남는것:'깨끗이 비운 밥 한 공기',
       줄:[
-       {누가:'정실장',말:'위원장님, 지난주에 모니터로 보신 그 학생이에요. 가을 축제 무대에 서요. 인사드려요.',뜻:'Chair, this is the student you saw on the monitor last week. They\'ll be on the fall festival stage. Go on, say hello.',지문:'긴 상의 위원장 옆으로 학생을 데려오며, 짧게',
-        꿈판:{아이돌:{말:'위원장님, 지난주에 모니터로 보신 그 학생이에요. 가을 무대에 {팀} 다섯 번째 멤버로 서요. 인사드려요.',뜻:'Chair, this is the student you saw on the monitor last week. They\'ll be on the fall stage as {team}\'s fifth member. Go on, say hello.'},
-         배우:{말:'위원장님, 지난주에 모니터로 보신 그 학생이에요. 「안녕, 서울」 주연이에요. 인사드려요.',뜻:'Chair, this is the student you saw on the monitor last week. The lead of "Hello, Seoul." Go on, say hello.'}}},
+       {누가:'정실장',말:'위원장님, 지난주에 모니터로 보신 그 학생이에요. 가을 축제 무대에 서요. 인사드려요.',뜻:'Chair, this is the student you saw on the monitor last week. They\'ll be performing at the fall festival. Go on, introduce yourself.',지문:'긴 상의 위원장 옆으로 학생을 데려오며, 짧게',
+        꿈판:{아이돌:{말:'위원장님, 지난주에 모니터로 보신 그 학생이에요. 가을 무대에 {팀} 다섯 번째 멤버로 서요. 인사드려요.',뜻:'Chair, this is the student you saw on the monitor last week. They\'ll be performing at the fall festival as {team}\'s fifth member. Go on, introduce yourself.'},
+         배우:{말:'위원장님, 지난주에 모니터로 보신 그 학생이에요. 「안녕, 서울」 주연이에요. 인사드려요.',뜻:'Chair, this is the student you saw on the monitor last week. They play the lead in "Hello, Seoul." Go on, introduce yourself.'}}},
        {누가:'학생',id:'s1e07-i1',검수:'passed',검수지문:'5dc3787c37373803',듣는이:'위원장',능력:'ko.speaking.greet',난도:3,판정:'새 상황',말:'안녕하십니까. 이번 가을 축제 무대에 서는 신인입니다.',뜻:'Good evening. I\'m the newcomer who\'ll be on stage at this fall\'s festival.',지문:'허리를 숙여 인사하고, 내 이름을 먼저 또박또박 말한 뒤',문법:['-습니다(합쇼체로 맺는 인사)','-는(지금 하는 일로 꾸미기)'],어휘:['신인','무대','축제'],
         명세:{to:'elder',free:true,minSyllables:8,keys:[{word:'안녕하십니까',alts:['안녕하세요','처음 뵙겠습니다','반갑습니다']},{word:'신인입니다',alts:['신인 가수입니다','신인 가수예요','신인이에요','저는 신인']}],variants:['안녕하세요. 이번 가을 축제 무대에 서는 신인이에요.','처음 뵙겠습니다. 이번 축제 무대에 서는 신인입니다.']}},
        {누가:'위원장',말:'반가워요. 여기 앉아요. 밥부터 먹어요.',뜻:'Nice to meet you. Sit here. Let\'s eat first.',지문:'옆자리를 두드리며'},
@@ -176,7 +176,7 @@ export default {
        {누가:'나',판정:false,셈:true,까닭:'맞을 때까지 해 보고 싶어서 하는 말이라 몇 번을 말해도 맞다. 판정하지 않고, 말할 때마다 화면 구석의 숫자가 하나씩 오른다',말:'거의 다 왔는데, 마지막만 저 혼자 늦었죠? 한 번만 더요!',뜻:'We\'re almost there. I was only late at the very end, right? Just one more time!',지문:'숨을 고르며, 내가 먼저'},
        {누가:'비주얼',말:'내가 남아서 같이 세 줄게.',뜻:'I\'ll stay and count with you.',지문:'벗어 둔 겉옷을 다시 내려놓고 학생 옆에 선다'},
        {지문:'비주얼이 손가락으로 박자를 센다. 화면 구석의 숫자가 빠르게 5까지 오른다. 네 번째에 딱 맞아 둘이 손뼉을 마주치고, 다섯 번째에 다시 늦는다'},
-       {누가:'리더',말:'다섯 번 했으면 많이 했어. 내일 수업 있지? 둘 다 가자, 데려다줄게.',뜻:'Five times is plenty. You\'ve got class tomorrow, right? Come on, both of you. I\'ll walk you back.',지문:'문간에서 기다리다가, 학생의 가방을 들어 주며'},
+       {누가:'리더',말:'다섯 번 했으면 많이 했어. 내일 수업 있지? 둘 다 가자, 데려다줄게.',뜻:'Five times is plenty. You\'ve got class tomorrow, right? Come on, both of you, I\'ll walk you back.',지문:'문간에서 기다리다가, 학생의 가방을 들어 주며'},
        {지문:'셋이 기숙사 앞까지 나란히 걷는다. 둘이 손을 흔들고 돌아간다. 학생은 방에 들어가 아침 알람을 맞추고 눕는다. 눈을 감아도 늦은 반 박자가 자꾸 되풀이된다. 한 시간을 뒤척이다 다시 운동화를 신는다. 딱 한 번만 맞춰 보고 올 생각이다'},
        {지문:'불 하나만 켠 연습실. 학생이 혼자 다시 선다. 드디어 맞는다. 잊어버릴까 봐 한 번 더 한다. 그 한 번이 쌓여 시계가 새벽을 넘긴다'},
       ]},
@@ -192,7 +192,7 @@ export default {
    {누가:'교수',말:'이 수업은 세 번 빠지면 F예요. 벌써 두 번 빠졌어요. 성적이 떨어지면 내년 3월 비자 연장 때 문제가 될 수 있어요.',뜻:'Miss this class three times and it\'s an F. You\'ve already missed it twice. If your grades drop, it could be a problem when you extend your visa next March.',지문:'겁주지 않고, 사실만 또박또박'},
    {누가:'학생',id:'s1e07-3',검수:'passed',검수지문:'98ef8cd56f498613',듣는이:'교수',능력:'ko.speaking.ask',말:'죄송합니다. 지금 제가 할 수 있는 게 있을까요?',뜻:'I\'m sorry. Is there anything I can do now?',지문:'고개를 숙였다가, 다시 들고',문법:['-(으)ㄹ 수 있다(할 수 있는 것)','-(으)ㄹ까요?(조심스럽게 여쭙기)'],어휘:['죄송하다'],
     명세:{to:'professor',minSyllables:9,keys:[{word:'죄송합니다',alts:['죄송해요','죄송했습니다','죄송했어요']},{word:'할 수 있는 게 있을까요',alts:['할 수 있는 게 있어요','할 수 있는 게 있나요','할 수 있는 일이 있을까요','할 수 있는 게 뭐예요','뭘 하면 될까요','어떻게 하면 될까요','어떻게 해야 할까요','어떻게 해야 돼요','무엇을 하면 될까요','뭘 해야 해요','할 수 있는 게 있습니까','할 수 있는 일이 있습니까']},{word:'제가',alts:['저는','저도']}],variants:['죄송해요. 지금 할 수 있는 게 있을까요?','죄송합니다. 어떻게 하면 될까요?','죄송합니다. 지금 할 수 있는 게 있을까요?','죄송합니다. 뭘 하면 될까요?','죄송합니다. 지금 뭘 하면 될까요?','죄송합니다. 어떻게 해야 돼요?','죄송합니다. 어떻게 해야 할까요?','죄송합니다. 어떻게 하면 돼요?','죄송해요. 어떻게 하면 될까요?','죄송합니다, 교수님. 어떻게 하면 될까요?','죄송합니다. 지금 제가 할 수 있는 게 있습니까?']}},
-   {누가:'교수',말:'사유서를 써 와요. 사유서로 안 되는 결석도 있지만, 왜 빠졌는지는 적어 둬야 해요.',뜻:'Write a statement of reasons. Some absences can\'t be excused that way, but you need to put down why you missed class.',지문:'메모지에 「사유서」라고 적어 건넨다'},
+   {누가:'교수',말:'사유서를 써 와요. 사유서로 안 되는 결석도 있지만, 왜 빠졌는지는 적어 둬야 해요.',뜻:'Write a statement of reasons and bring it to me. Some absences can\'t be excused that way, but you need to put down why you missed class.',지문:'메모지에 「사유서」라고 적어 건넨다'},
    {누가:'교수',말:'비자는 국제처가 담당이에요. 직접 가서 물어보는 게 제일 정확해요.',뜻:'Visas are handled by the International Office. Going there and asking in person is the surest way.',지문:'메모지 아래에 「국제처」를 한 줄 더 적는다'},
    {누가:'교수',말:'다음 주 금요일 오후 여섯 시까지예요. 늦게 내면 안 돼요.',뜻:'By 6 p.m. next Friday. No late submissions.',지문:'1화와 같은 말. 달력을 짚으며, 마지막 말은 또박또박 단호하게'},
    {누가:'학생',id:'s1e07-4',검수:'passed',검수지문:'adb0b1fb060f75de',듣는이:'교수',능력:'ko.speaking.promise',말:'네, 금요일까지 꼭 내겠습니다.',뜻:'Yes, I\'ll be sure to hand it in by Friday.',지문:'메모지를 두 손으로 받으며',문법:['-겠습니다(다짐)','명사+까지(마감)'],어휘:['내다'],
@@ -202,10 +202,10 @@ export default {
   {n:7,이름:'장면 3: 연습실 문 앞',그릇:'실사',장소:'학교 연습실 앞 복도, 면담한 날 저녁',칸:[10],줄:[
    {지문:'그날 저녁. 학생이 연습실 문을 연다. 음악이 멈추고 리더와 막내, 비주얼이 복도로 나온다. 문은 열어 둔 채다'},
    {누가:'막내',말:'너 오늘 수업도 안 왔다며. 걱정했잖아.',뜻:'I heard you didn\'t come to class today either. I was worried.',지문:'제일 먼저 뛰어나오며. 같은 학교라 넷 가운데 먼저 들었다'},
-   {누가:'리더',말:'무슨 일 있었어? 혼내려는 거 아니야.',뜻:'Did something happen? I\'m not here to scold you.',지문:'학생의 얼굴을 보고, 목소리를 낮춰. 대답을 기다린다'},
+   {누가:'리더',말:'무슨 일 있었어? 혼내려는 거 아니야.',뜻:'Did something happen? I\'m not trying to tell you off.',지문:'학생의 얼굴을 보고, 목소리를 낮춰. 대답을 기다린다'},
    {누가:'나',판정:false,까닭:'넷 몰래 한 일을 처음 털어놓는 말이라 어떤 말로 해도 맞다. 판정하지 않는다',말:'그날 밤에 혼자 다시 왔어요. 새벽까지 연습하다가 늦잠을 잤어요.',뜻:'I came back alone that night. I practiced until dawn and overslept.',지문:'한참 있다가, 사실대로'},
    {누가:'비주얼',말:'…나한테 전화하지. 그럼 자라고 했을 텐데.',뜻:'…You should have called me. I would\'ve told you to go to sleep.',지문:'속상한 얼굴로'},
-   {누가:'리더',말:'학교 놓치면 가을 무대도 없어. 너 빼고는 우리도 안 서.',뜻:'If you lose school, there\'s no fall stage either. And we\'re not going up there without you.',지문:'벽에 붙은 약속 1번을 손끝으로 짚으며'},
+   {누가:'리더',말:'학교 놓치면 가을 무대도 없어. 너 빼고는 우리도 안 서.',뜻:'If you lose your place at school, there\'s no fall show either. And we\'re not going up there without you.',지문:'벽에 붙은 약속 1번을 손끝으로 짚으며'},
    {글:'벽에 붙은 약속',쓴사람:'리더',제목:'우리 약속',제목뜻:'Our promises',말:약속글,뜻:약속뜻,지문:'5화 그날 밤 방의 공지와 같은 글',
     꿈판:{아이돌:{제목:'연습실 약속',제목뜻:'Practice-room promises'},배우:{제목:'촬영장 약속',제목뜻:'On-set promises'}}},
    {누가:'리더',말:'촬영은 그대로 하고, 연습만 잠깐 쉬자. 언제 다시 같이 할까?',뜻:'We\'ll keep the shoots as they are and just pause practice for a bit. When should we start again?'},
@@ -217,20 +217,20 @@ export default {
   ]},
   {n:8,이름:'장면 4: 처음 쓰는 사유서',그릇:'정지 사진과 글',장소:'창업 동아리 카페(며칠 뒤 밤), 문 교수 연구실 앞(금요일 오후)',칸:[11,12],줄:[
    {지문:'며칠 뒤 밤, 카페 구석. 학생이 사유서 양식 앞에서 한참 멈춰 있다. 휴대폰으로 사유서 쓰는 법을 찾아, 맨 위에 뜬 사과문을 그대로 옮겨 적는다'},
-   {글:'사유서',쓴사람:'학생',말:'물의를 일으켜 진심으로 사죄드립니다. 자숙의 시간을 갖겠습니다.',뜻:'I sincerely apologize for causing a public controversy. I will take time for self-reflection.',지문:'검색해서 찾은 사과문을 그대로 옮긴 첫 장'},
+   {글:'사유서',쓴사람:'학생',말:'물의를 일으켜 진심으로 사죄드립니다. 자숙의 시간을 갖겠습니다.',뜻:'I sincerely apologize for causing a public controversy. I will step away for a time of self-reflection.',지문:'검색해서 찾은 사과문을 그대로 옮긴 첫 장'},
    {지문:'서하가 장부를 들고 옆을 지나간다'},
    {누가:'학생',id:'s1e07-5',검수:'passed',검수지문:'2c50c045a05b4a75',부름:'서하',듣는이:'서하',능력:'ko.speaking.ask',말:'선배, 사유서를 처음 써 봐서요. 이렇게 쓰면 될까요?',뜻:'I\'ve never written one of these before. Is this the right way to write it?',지문:'종이를 두 손으로 내밀며',문법:['-아/어 보다(해 본 일)','-아/어서요','-(으)면 되다(해도 되는지 묻기)'],어휘:['사유서'],
     명세:{to:'senior',names:['서하','누나','언니'],minSyllables:9,keys:[{word:'쓰면 될까요',alts:['쓰면 돼요','써도 될까요','써도 돼요','쓰면 되나요','쓰면 괜찮을까요','써도 괜찮을까요','봐 주실래요','봐 주실 수 있어요','봐 주세요','봐 주시겠어요']},{word:'처음 써 봐서요',alts:['처음 써 봐서','처음 써 봐요','처음 쓰는 거라서','처음이라서','처음 써 봤어요','처음 써 봤는데','처음 쓰는데']},{word:'사유',alts:['이거','이것','이 종이','이 서류']}],variants:['선배, 사유서를 처음 써 봐서요. 좀 봐 주실래요?','사유서를 처음 써 봐요. 이렇게 써도 돼요?','선배, 처음 써 봐서요. 이렇게 쓰면 될까요?','처음인데 봐 주세요.','선배, 처음인데 봐 주세요.']}},
-   {누가:'서하',말:'…이건 기자회견 말이에요. 그리고 자숙하면 또 결석이에요.',뜻:'…This is press-conference talk. And if you "take time for self-reflection," that\'s just more absences.',지문:'종이를 받아 읽다가 입술을 깨물고 웃음을 참는다. 학생 귀에 손을 대고 귓속말'},
+   {누가:'서하',말:'…이건 기자회견 말이에요. 그리고 자숙하면 또 결석이에요.',뜻:'…That\'s what people say at a press conference. And if you step away for self-reflection, that\'s just more absences.',지문:'종이를 받아 읽다가 입술을 깨물고 웃음을 참는다. 학생 귀에 손을 대고 귓속말'},
    {지문:'학생이 웃음을 터뜨렸다가 얼른 입을 막는다. 서하가 펜 끝으로 새 종이에 칸 세 개를 그려 준다. 무슨 일이 있었는지, 왜 그랬는지, 앞으로 어떻게 할지'},
-   {글:'사유서',쓴사람:'학생',말:'지난주 화요일과 목요일, 문지영 교수님의 전공 수업에 빠졌습니다. 밤늦게까지 혼자 연습하다가 늦잠을 잤기 때문입니다. 학생으로서 수업을 지키지 못해 죄송할 따름입니다. 앞으로는 수업에 빠지지 않고자 연습은 밤 열 시까지만 하겠습니다.',뜻:'Last Tuesday and Thursday, I missed Professor Moon Jiyoung\'s major class. It was because I practiced alone late into the night and overslept. As a student, I can only say I am sorry for not keeping up with class. From now on, so that I do not miss class, I will practice only until ten at night.',지문:'고쳐 쓴 사유서. 학생의 글씨'},
+   {글:'사유서',쓴사람:'학생',말:'지난주 화요일과 목요일, 문지영 교수님의 전공 수업에 빠졌습니다. 밤늦게까지 혼자 연습하다가 늦잠을 잤기 때문입니다. 학생으로서 수업을 지키지 못해 죄송할 따름입니다. 앞으로는 수업에 빠지지 않고자 연습은 밤 열 시까지만 하겠습니다.',뜻:'Last Tuesday and Thursday, I missed Professor Moon Jiyoung\'s class, which is required for my major. It was because I practiced alone late into the night and overslept. As a student, I can only say how sorry I am for failing to attend class. From now on, I will practice only until ten at night so that I do not miss class.',지문:'고쳐 쓴 사유서. 학생의 글씨'},
    {지문:'금요일 오후 다섯 시. 마감 한 시간 전, 문 교수 연구실 문을 두드린다'},
    {누가:'교수',말:'들어와요.',뜻:'Come in.',지문:'문 너머에서'},
    {누가:'학생',id:'s1e07-6',검수:'passed',검수지문:'75819695fb97419d',듣는이:'교수',능력:'ko.speaking.purpose',말:'교수님, 사유서를 내러 왔습니다.',뜻:'Professor, I\'ve come to hand in my statement of reasons.',지문:'고친 사유서를 두 손으로 내밀며',문법:['-(으)러 오다(목적)','-습니다(합쇼체로 맺는 인사)'],어휘:['사유서','내다'],
     명세:{to:'professor',minSyllables:6,keys:[{word:'내러 왔습니다',alts:['내러 왔어요','제출하러 왔습니다','제출하러 왔어요','드리러 왔습니다','드리러 왔어요','가지고 왔습니다','가지고 왔어요','가져왔습니다','가져왔어요','내러 온 거예요','내러 온 겁니다','내려고 왔어요','내려고 왔습니다','제출하러 온 거예요']},{word:'사유서',alts:['사유서를']},{word:'내러',alts:['내려고','제출','드리러','드리려고','가지고 왔','가져왔']},{word:'왔',alts:['온 거','온 겁']}],variants:['교수님, 사유서 내러 왔어요.','사유서를 제출하러 왔습니다.']}},
    {누가:'교수',말:'…받을게요. 마감 전에 왔네요.',뜻:'…I\'ll take it. You came before the deadline.',지문:'사유서를 끝까지 읽고, 웃지 않고'},
    {지문:'연구실을 나온 복도. 휴대폰이 울린다. 엄마의 쪽지다. 학보 기사 캡처 한 장과 한 줄'},
-   {글:'학보 기사 제목',말:'가을 축제 한 달 앞으로… 신인 오디션 합격자, 밤낮없는 연습',뜻:'One month to the fall festival… The new audition winner practices night and day',지문:'9월 학보 특집 기사의 캡처. 사진 설명에 내 이름이 한글로 찍혀 있고, 엄마가 그 이름에 동그라미를 쳐 두었다'},
+   {글:'학보 기사 제목',말:'가을 축제 한 달 앞으로… 신인 오디션 합격자, 밤낮없는 연습',뜻:'One month to the fall festival… Newcomer who passed the audition practices night and day',지문:'9월 학보 특집 기사의 캡처. 사진 설명에 내 이름이 한글로 찍혀 있고, 엄마가 그 이름에 동그라미를 쳐 두었다'},
    {지문:'학생은 답을 쓰다 지우고, 또 쓰다 지운다. 아무것도 보내지 못한다'},
   ]},
   {n:9,이름:'장면 5: 바보야',그릇:'글과 실사',장소:'연습실 앞과 기숙사 방문 앞(금요일 저녁부터 주말까지), 기숙사 앞 벤치(일요일 밤)',칸:[13,14],줄:[

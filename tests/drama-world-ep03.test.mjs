@@ -4,6 +4,7 @@
 // 화면의 움직임은 재생기 시험(story/story-ep03.browser.test.mjs)이, 대본의 품질은 tests/drama-s1-ep02-08.test.mjs가 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 열린화 } from '../experiences/synk-world-app/season1-store.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -287,7 +288,8 @@ test('재생 사본 목록: 3화의 이름은 1화와 2화의 줄을 지우지 �
 // ── 공개판 ──
 test('공개 빌드는 3화 강의를 싣고, 강의 원천과 녹음 목록은 싣지 않는다', () => {
   const tool = read('tools/build-world-app-public.mjs');
-  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*'world-lesson-s1e03\.json'[^\]]*\]\)copyFile\(path\.join\(dramaRoot,name\),'drama\/'\+name\)/);
+  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*\.\.\.열린화\.map\(ep=>`world-lesson-\$\{ep\}\.json`\)\]\)copyFile\(path\.join\(dramaRoot,name\),'drama\/'\+name\)/);
+  assert.ok(열린화.includes('s1e03'));
   // 실제 재생기에서 이야기 화면을 부르는 줄부터 따라가면 3화의 원천이 하나도 딸려 오지 않는다
   const SEASON = ['진도기록.mjs', '인물표.mjs', '팀정하기.mjs'];
   const published = new Map([['drama-lines.mjs', 'a'.repeat(12)], ...['strings.mjs', 'takes.mjs', 'orbloom.mjs', 'atlas-next-play.mjs', 'kit/atlas-next.mjs'].map((n) => [`drama/${n}`, 'b'.repeat(12)]), ...SEASON.map((n) => [`drama/s1/${n}`, 'c'.repeat(12)])]);

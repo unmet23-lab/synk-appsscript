@@ -87,10 +87,10 @@ const firstLang = startLang();
 // 「오늘」 한 장(11-14, experiences/drama/qa/오늘한장-20261114): 주소에 ?today=1이 있을 때만 — 둘째 날부터 첫 화면 대신 오늘 할 것(today/)을 보인다.
 // 깃발이 없으면 today/를 불러오지 않고 아래 갈래(S.today)도 비어 있어 지금 흐름 그대로다. 공개 빌드는 today/를 싣지 않는다.
 const TODAY = (() => { try { return new URLSearchParams(location.search).get('today') === '1'; } catch { return false; } })();
-// 2화부터 5화(12-15 장 261215-LIFE-seoul-drama-ep2-play, 12-17 장 261217-LIFE-seoul-drama-ep3-play, 12-19 장 261219-LIFE-seoul-drama-ep4-5-play):
-// 주소가 ?ep=s1e02, s1e03, s1e04, s1e05일 때만 이야기판(story/)을 받아 돈다.
+// 2화부터 6화(12-15 장 261215-LIFE-seoul-drama-ep2-play, 12-17 장 261217-LIFE-seoul-drama-ep3-play, 12-19 장 261219-LIFE-seoul-drama-ep4-5-play,
+// 12-20 장 261220-LIFE-seoul-drama-ep6-8-play): 주소가 ?ep=s1e02, s1e03, s1e04, s1e05, s1e06, s1e07, s1e08일 때만 이야기판(story/)을 받아 돈다.
 // 아래의 S.story가 있는 갈래는 모두 그 몫이고, 정한 이름이 아니면 story/를 받지 않고 S.story도 없어 1화 흐름 그대로다.
-const STORY = (() => { try { const ep = new URLSearchParams(location.search).get('ep'); return ['s1e02', 's1e03', 's1e04', 's1e05'].includes(ep) ? ep : null; } catch { return null; } })();
+const STORY = (() => { try { const ep = new URLSearchParams(location.search).get('ep'); return ['s1e02', 's1e03', 's1e04', 's1e05', 's1e06', 's1e07', 's1e08'].includes(ep) ? ep : null; } catch { return null; } })();
 const STORY_TAG = STORY && `EP.0${Number(STORY.slice(-2))}`;
 if (STORY) { ui.ep.dataset.tag = STORY_TAG; ui.ep.replaceChildren(); }
 const savedLang = () => { try { return localStorage.getItem('synk.world.lang'); } catch { return null; } };
@@ -732,8 +732,13 @@ function blanked(text, item) {
  }
  return out;
 }
-function soundBtn(label, url, s, cls = 'ghost') {
- return h('button', { type: 'button', class: `${cls} sound`, data: { sound: '1', go: 'listen' }, on: { click: () => { if (live(s)) playUrl(url, s); } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
+function soundBtn(label, url, s, cls = 'ghost', onPlay = null) {
+ return h('button', { type: 'button', class: `${cls} sound`, data: { sound: '1', go: 'listen' }, on: { click: () => {
+  if (!live(s)) return;
+  // onPlay는 소리가 실제로 나기 시작할 때 한 번 부른다. 받지 못했으면 들은 것이 아니다
+  if (onPlay) ui.voice.addEventListener('playing', onPlay, { once: true });
+  playUrl(url, s).then(() => { if (onPlay) ui.voice.removeEventListener('playing', onPlay); });
+ } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
 }
 function mineBtn(take, s, label = tx('playMine'), go = 'mine') {
  return h('button', { type: 'button', class: 'ghost sound', data: { sound: '1', go }, on: { click: () => { if (live(s)) playTake(take, s); } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
@@ -814,14 +819,15 @@ async function boot() {
  intro();
 }
 
-// 2화부터 5화(주소 ?ep=s1e02 … s1e05): 이야기판(story/screen.mjs)을 받아 장면을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
+// 2화부터 8화(주소 ?ep=s1e02 … s1e08): 이야기판(story/screen.mjs)을 받아 장면을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
 async function bootStory() {
  S.step = 'boot';
  panel(h('div', { class: 'wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tx('loading')));
  try {
   const story = await import('./story/screen.mjs');
   await story.start({ ep: STORY, S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, isScopeActive: live, sleep, choose, setProg, showTag, playUrl, followCues, soundBtn, mineBtn, takeById,
-   line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion });
+   line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion,
+   recordOnce, addTake, playTake, micUnusable, micWaitPanel, recordingPanel });
  } catch (error) {
   if (S.story) throw error; // 이야기가 이미 돌고 있었으면 불러오기 실패가 아니다
   hideMic(); hideSlate(); subs(null);
@@ -1020,13 +1026,15 @@ async function reask(s, idx, item) {
  subs(null); // 듣는 고리는 다음 차례 패널을 그릴 때 다시 건다(studentTurn).
 }
 
+// 뜻만 보이는 차례인가(대사 카드를 아직 열지 않았다). 이야기 장면의 카드 없는 줄(6화)은 마이크를 못 쓰면 보고 읽을 대사가 있어야 하므로 카드를 연다.
+const asPractice = (ctx, L) => ctx.mode === 'practice' && !L.practiceOpened && !(ctx.phase === 'scene' && micUnusable());
 // 내 차례 패널. 돌려줌: 'record' | 'next' | 'skip' | 'mic' | 'open' | null
 // 대사 카드(유리): YOUR TURN + 한글 안내, 빈칸 대사, 뜻, 작은 단추. 녹음은 아래 음성 구를 누른다.
 function turnPanel(item, s, ctx, extra = []) {
  const L = line(item.id);
  const showFull = L.opened || micUnusable() || ctx.mode === 'readAlong';
- const practice = ctx.mode === 'practice' && !L.practiceOpened;
- const hint = () => practice ? tx('cardHintPractice') : ctx.phase === 'retake' ? tx('cardHintRetake') : ctx.phase === 'review' && !showFull ? tx('cardHintReview') : showFull ? tx('cardHintFull') : tx('cardHint');
+ const practice = asPractice(ctx, L);
+ const hint = () => practice ? S.story?.text?.practiceTag || tx('cardHintPractice') : ctx.phase === 'retake' ? tx('cardHintRetake') : ctx.phase === 'review' && !showFull ? tx('cardHintReview') : showFull ? tx('cardHintFull') : tx('cardHint');
  const was = ctx.phase === 'review' ? S.review?.mistake?.kind : null;
  const p = choose(s, (go) => {
   if (micUnusable()) hideMic();
@@ -1043,10 +1051,11 @@ function turnPanel(item, s, ctx, extra = []) {
      ? [h('p', { class: 'mean big', lang: meaningLang(item) }, meaningOf(item)), h('p', { class: 'fine' }, S.story?.text?.practiceHint || tx('practiceHint'))]
      : [h('p', { class: 'cardline ko', lang: 'ko' }, showFull ? item.text : blanked(item.text, item)), meaningOf(item) && !hidden ? h('p', { class: 'mean', lang: meaningLang(item) }, meaningOf(item)) : null],
     h('div', { class: 'row aux' },
-     item.modelAudio ? soundBtn(tx('modelListen'), item.modelAudio, s) : null,
+     // 카드 없는 줄에서 모범 읽기를 들으면 대사를 본 것과 같은 도움이다
+     item.modelAudio ? soundBtn(tx('modelListen'), item.modelAudio, s, 'ghost', practice && ctx.phase === 'scene' ? () => { L.helped = true; L.trail?.help('answer'); } : null) : null,
      (!showFull || practice) ? h('button', { type: 'button', class: 'ghost', data: { go: 'open' }, on: { click: () => go('open') } }, tx('openCard')) : null,
      S.story?.aux?.(item, ctx) ?? null,
-     micUnusable() || item.noSkip ? null : h('button', { type: 'button', class: 'link', data: { go: 'skip' }, on: { click: () => go('skip') } }, tx('skipLine'))),
+     micUnusable() || item.noSkip ? null : h('button', { type: 'button', class: 'link', data: { go: 'skip' }, on: { click: () => go('skip') } }, S.story?.skipText?.(item) ?? tx('skipLine'))),
     micUnusable()
      ? h('div', { class: 'row main' },
        h('p', { class: 'fine' }, tx('readAlong')),
@@ -1142,7 +1151,7 @@ async function studentTurn(item, s, ctx) {
   // 장면 줄의 차례는 줄 상태에 둔다 — 장면이 끝난 뒤 그 줄에 준 코치 노트를 같은 보임의 도움(explanation)으로 남긴다(afterScene).
   // 같은 줄을 다시 그려도 보임을 새로 열지 않는다(노트가 시도 없는 새 보임에 붙지 않게, 화면 검수 A2).
   if (ctx.phase === 'scene' && L.trail !== undefined) P = L.trail;
-  else P = (S.story ? S.trail?.open({ lineId: item.id, skillId: item.skill, phase: ctx.phase, difficulty: item.difficulty })
+  else P = (item.unrecorded ? null : S.story ? S.trail?.open({ lineId: item.id, skillId: item.skill, phase: ctx.phase, difficulty: item.difficulty })
    : S.trail?.open({ lineId: item.id, skillId: item.skill, phase: ctx.phase })) || null;
   if (ctx.phase === 'scene') L.trail = P;
   // 테이크 2 앞의 코치 카드(afterScene)가 이 줄의 한국어 대사 전체와 모범 듣기를 이미 보였다.
@@ -1152,7 +1161,7 @@ async function studentTurn(item, s, ctx) {
  // 카드가 보인 정도를 도움으로 남긴다 — turnPanel과 같은 조건(연습 모드는 뜻만 보여 한국어 도움이 없다). 차례 안에서 마이크가 막혀 대사가
  // 다 펼쳐지는 것까지 잡게 카드를 그릴 때마다 본다(같은 도움은 한 번만 남는다).
  const noteHelp = () => {
-  if (ctx.mode === 'practice' && !L.practiceOpened) return;
+  if (asPractice(ctx, L)) return;
   P?.help('text');
   if (L.opened || micUnusable() || ctx.mode === 'readAlong') P?.help('answer');
  };
@@ -1215,7 +1224,7 @@ async function studentTurn(item, s, ctx) {
    L.misses += 1;
    if (obs.note.kind === 'ending') L.endingMissed = true;
    if (L.misses === 1) { await reask(s, 0, item); continue; }
-   if (L.misses === 2) { L.opened = true; L.helped = true; P?.help('answer'); continue; }
+   if (L.misses === 2) { L.opened = true; if (ctx.mode === 'practice') L.practiceOpened = true; L.helped = true; P?.help('answer'); continue; }
   }
   // 통과: 빈칸에 낱말이 넘겨 들어가고, 되물은 뒤 스스로 고친 줄이면 해낸 순간(크롬 칩 · 불꽃). 말로 판정하지는 않는다.
   if (obs.kind === 'pass') {

@@ -1,0 +1,4101 @@
+{
+ "version": 2,
+ "ep": "s1e08",
+ "linesVersion": "3130cee0919bc503",
+ "lesson": {
+  "id": "s1e08",
+  "tag": "EP.08",
+  "kicker": "Episode 08",
+  "title": {
+   "ko": "몇 시?",
+   "en": "What time?",
+   "mn": "Хэдэн цагт?"
+  },
+  "hero": {
+   "ko": "나는 오늘 무대에 서는 유학생",
+   "en": "You're an international student going on stage today",
+   "mn": "Би өнөөдөр тайзан дээр гарах гадаад оюутан"
+  },
+  "logline": {
+   "ko": "10월이에요. 결석한 까닭을 내 입으로 설명하고, 축제 무대에서 통역 없이 인사해요. 내 차례가 오면 대사를 소리 내어 말해 보세요.",
+   "en": "It's October. You'll explain your absences yourself and greet the festival crowd with no interpreter. When it's your turn, say your line out loud.",
+   "mn": "10-р сар боллоо. Хичээлээ яагаад тасалснаа өөрийн амаар тайлбарлаж, фестивалийн тайзан дээр орчуулагчгүйгээр мэндчилнэ. Ээлж тань ирэхэд үгээ чангаар хэлээрэй."
+  },
+  "recap": {
+   "ko": "수업을 빠져서 연습을 잠깐 쉬기로 했고, 처음 쓴 사유서를 냈어요. 엄마에게 처음으로 먼저 문자를 보냈지만, 읽지 않음이었어요.",
+   "en": "You missed classes, so you agreed to take a short break from practice, and you turned in your first statement of reasons. You texted Mom first for the first time ever, but the message stayed unread.",
+   "mn": "Хичээлээ тасалсан тул бэлтгэлээ түр завсарлахаар болж, анх удаа тайлбар бичиж өгсөн. Ээж рүүгээ анх удаа түрүүлж мессеж бичсэн ч ээж одоо хүртэл уншаагүй байлаа."
+  },
+  "goalLine": "s1e08-1",
+  "family": {
+   "notice": {
+    "ko": "가족 이야기가 나와요. 넘어가도 이야기는 이어져요.",
+    "en": "This part touches on family. You can skip it, and the story will go on.",
+    "mn": "Гэр бүлийн тухай яриа гарна. Алгассан ч түүх цааш үргэлжилнэ."
+   }
+  },
+  "speakers": {
+   "office": {
+    "name": {
+     "ko": "국제처 담당자",
+     "en": "International Office staff",
+     "mn": "Гадаад харилцааны албаны ажилтан"
+    },
+    "label": "Intl. Office"
+   },
+   "chair": {
+    "name": {
+     "ko": "회장",
+     "en": "Club president",
+     "mn": "Клубийн тэргүүн"
+    },
+    "label": "President"
+   },
+   "professor": {
+    "name": {
+     "ko": "문 교수",
+     "en": "Professor Moon",
+     "mn": "Мүн багш"
+    },
+    "label": "Prof. Moon"
+   },
+   "junior": {
+    "name": {
+     "ko": "입구 스태프",
+     "en": "Entrance staff",
+     "mn": "Үүдний ажилтан"
+    },
+    "label": "Staff"
+   },
+   "senior": {
+    "name": {
+     "ko": "태오",
+     "en": "Taeo",
+     "mn": "Тэо"
+    },
+    "label": "Taeo"
+   },
+   "host": {
+    "name": {
+     "ko": "진행자",
+     "en": "Radio host",
+     "mn": "Хөтлөгч"
+    },
+    "label": "Host"
+   },
+   "jung": {
+    "name": {
+     "ko": "정 실장",
+     "en": "Director Jung",
+     "mn": "Жон дарга"
+    },
+    "label": "Director Jung"
+   },
+   "harin": {
+    "name": {
+     "ko": "하린",
+     "en": "Harin",
+     "mn": "Харин"
+    },
+    "label": "Harin"
+   },
+   "jiho": {
+    "name": {
+     "ko": "지호",
+     "en": "Jiho",
+     "mn": "Жихо"
+    },
+    "label": "Jiho"
+   },
+   "audience": {
+    "name": {
+     "ko": "객석",
+     "en": "Audience",
+     "mn": "Үзэгчид"
+    },
+    "label": "Audience"
+   },
+   "stage": {
+    "name": {
+     "ko": "무대감독",
+     "en": "Stage manager",
+     "mn": "Тайзны менежер"
+    },
+    "label": "Stage manager"
+   },
+   "mom": {
+    "name": {
+     "ko": "엄마",
+     "en": "Mom",
+     "mn": "Ээж"
+    },
+    "label": "Mom"
+   },
+   "imo": {
+    "name": {
+     "ko": "식당 이모",
+     "en": "Cafeteria cook",
+     "mn": "Цайны газрын эгч"
+    },
+    "label": "Cook"
+   },
+   "leader-rivet": {
+    "name": {
+     "ko": "카린",
+     "en": "Karin",
+     "mn": "Карин"
+    },
+    "label": "Karin"
+   },
+   "leader-noctin": {
+    "name": {
+     "ko": "태혁",
+     "en": "Taehyuk",
+     "mn": "Тэхёг"
+    },
+    "label": "Taehyuk"
+   },
+   "visual-rivet": {
+    "name": {
+     "ko": "루이",
+     "en": "Rui",
+     "mn": "Руи"
+    },
+    "label": "Rui"
+   },
+   "visual-noctin": {
+    "name": {
+     "ko": "카일",
+     "en": "Kyle",
+     "mn": "Кайл"
+    },
+    "label": "Kyle"
+   },
+   "maknae-rivet": {
+    "name": {
+     "ko": "윤슬",
+     "en": "Yunseul",
+     "mn": "Юнсүл"
+    },
+    "label": "Yunseul"
+   },
+   "maknae-noctin": {
+    "name": {
+     "ko": "제이든",
+     "en": "Jayden",
+     "mn": "Жэйдэн"
+    },
+    "label": "Jayden"
+   },
+   "partner-rivet": {
+    "name": {
+     "ko": "레아",
+     "en": "Rea",
+     "mn": "Реа"
+    },
+    "label": "Rea"
+   },
+   "partner-noctin": {
+    "name": {
+     "ko": "도하",
+     "en": "Doha",
+     "mn": "Доха"
+    },
+    "label": "Doha"
+   },
+   "other-rivet": {
+    "name": {
+     "ko": "태혁",
+     "en": "Taehyuk",
+     "mn": "Тэхёг"
+    },
+    "label": "Taehyuk"
+   },
+   "other-noctin": {
+    "name": {
+     "ko": "카린",
+     "en": "Karin",
+     "mn": "Карин"
+    },
+    "label": "Karin"
+   }
+  },
+  "members": {
+   "rivet": {
+    "leader": {
+     "name": {
+      "ko": "카린",
+      "en": "Karin",
+      "mn": "Карин"
+     },
+     "face": "media/F12.webp"
+    },
+    "visual": {
+     "name": {
+      "ko": "루이",
+      "en": "Rui",
+      "mn": "Руи"
+     },
+     "face": "media/F14.webp"
+    },
+    "maknae": {
+     "name": {
+      "ko": "윤슬",
+      "en": "Yunseul",
+      "mn": "Юнсүл"
+     },
+     "face": "media/F08.webp"
+    },
+    "partner": {
+     "name": {
+      "ko": "레아",
+      "en": "Rea",
+      "mn": "Реа"
+     },
+     "face": "media/F13.webp"
+    }
+   },
+   "noctin": {
+    "leader": {
+     "name": {
+      "ko": "태혁",
+      "en": "Taehyuk",
+      "mn": "Тэхёг"
+     },
+     "face": "media/M11.webp"
+    },
+    "visual": {
+     "name": {
+      "ko": "카일",
+      "en": "Kyle",
+      "mn": "Кайл"
+     },
+     "face": "media/M12.webp"
+    },
+    "maknae": {
+     "name": {
+      "ko": "제이든",
+      "en": "Jayden",
+      "mn": "Жэйдэн"
+     },
+     "face": "media/M13.webp"
+    },
+    "partner": {
+     "name": {
+      "ko": "도하",
+      "en": "Doha",
+      "mn": "Доха"
+     },
+     "face": "media/M14.webp"
+    }
+   }
+  },
+  "reasks": {
+   "office": [
+    {
+     "text": "네? 다시 한번 말씀해 주시겠어요?",
+     "audio": "media/ep08-office-06.mp3",
+     "speaker": "office"
+    },
+    {
+     "text": "죄송해요, 잘 못 들었어요. 천천히 다시 말해 주세요.",
+     "audio": "media/ep08-office-07.mp3",
+     "speaker": "office"
+    },
+    {
+     "text": "괜찮아요. 천천히 하세요.",
+     "audio": "media/ep08-office-08.mp3",
+     "speaker": "office"
+    }
+   ],
+   "chair": [
+    {
+     "text": "…응?",
+     "audio": "media/ep03-chair-04.mp3",
+     "speaker": "chair"
+    },
+    {
+     "text": "한 번 더 읽어 봐.",
+     "audio": "media/ep08-chair-02.mp3",
+     "speaker": "chair"
+    },
+    {
+     "text": "천천히 해. 종이 안 도망가.",
+     "audio": "media/ep08-chair-03.mp3",
+     "speaker": "chair"
+    }
+   ],
+   "professor": [
+    {
+     "text": "네? 다시 한번 말해 볼래요?",
+     "audio": "media/ep01-professor-07.mp3",
+     "speaker": "professor"
+    },
+    {
+     "text": "음, 잘 못 들었어요. 조금만 더 크게 말해 줄래요?",
+     "audio": "media/ep01-professor-08.mp3",
+     "speaker": "professor"
+    },
+    {
+     "text": "천천히 말해도 괜찮아요.",
+     "audio": "media/ep01-professor-09.mp3",
+     "speaker": "professor"
+    }
+   ],
+   "host": [
+    {
+     "text": "네? 다시 한번 말해 줄래요?",
+     "audio": "media/ep08-host-09.mp3",
+     "speaker": "host"
+    },
+    {
+     "text": "헤드폰 때문에 잘 못 들었어요.",
+     "audio": "media/ep08-host-10.mp3",
+     "speaker": "host"
+    },
+    {
+     "text": "천천히 해요. 녹음이라 괜찮아요.",
+     "audio": "media/ep08-host-11.mp3",
+     "speaker": "host"
+    }
+   ],
+   "jung": [
+    {
+     "text": "…다시.",
+     "audio": "media/ep02-jung-10.mp3",
+     "speaker": "jung"
+    },
+    {
+     "text": "못 들었어요. 한 번 더.",
+     "audio": "media/ep02-jung-11.mp3",
+     "speaker": "jung"
+    },
+    {
+     "text": "천천히 해요. 시간은 있어요.",
+     "audio": "media/ep02-jung-12.mp3",
+     "speaker": "jung"
+    }
+   ],
+   "harin": [
+    {
+     "text": "…뭐?",
+     "audio": "media/ep07-harin-08.mp3",
+     "speaker": "harin"
+    },
+    {
+     "text": "무전 때문에 못 들었어. 다시 말해 봐.",
+     "audio": "media/ep08-harin-08.mp3",
+     "speaker": "harin"
+    },
+    {
+     "text": "천천히 해. 아직 시간 있어.",
+     "audio": "media/ep08-harin-09.mp3",
+     "speaker": "harin"
+    }
+   ],
+   "jiho": [
+    {
+     "text": "네? 다시 말씀해 주세요.",
+     "audio": "media/ep08-jiho-03.mp3",
+     "speaker": "jiho"
+    },
+    {
+     "text": "잘 못 들었습니다. 한 번 더요.",
+     "audio": "media/ep08-jiho-04.mp3",
+     "speaker": "jiho"
+    },
+    {
+     "text": "천천히 하셔도 됩니다.",
+     "audio": "media/ep08-jiho-05.mp3",
+     "speaker": "jiho"
+    }
+   ],
+   "audience": [
+    {
+     "text": "네?",
+     "audio": "media/ep08-audience-05.mp3",
+     "speaker": "audience"
+    },
+    {
+     "text": "다시 한번요!",
+     "audio": "media/ep08-audience-06.mp3",
+     "speaker": "audience"
+    },
+    {
+     "text": "천천히 해도 돼요!",
+     "audio": "media/ep08-audience-07.mp3",
+     "speaker": "audience"
+    }
+   ],
+   "mom": [
+    {
+     "text": "응? 뭐라고?",
+     "own": {
+      "ko": "응? 뭐라고?",
+      "en": "Hm? What was that?",
+      "mn": "Аан? Юу гэсэн бэ?"
+     },
+     "speaker": "mom"
+    },
+    {
+     "text": "천천히 다시 말해 봐.",
+     "own": {
+      "ko": "천천히 다시 말해 봐.",
+      "en": "Say it again, slowly.",
+      "mn": "Аажуухан дахиад хэлээч."
+     },
+     "speaker": "mom"
+    },
+    {
+     "text": "괜찮아. 엄마 기다릴게.",
+     "own": {
+      "ko": "괜찮아. 엄마 기다릴게.",
+      "en": "It's okay. Mom's not going anywhere.",
+      "mn": "Зүгээр дээ. Ээж нь хүлээе."
+     },
+     "speaker": "mom"
+    }
+   ]
+  },
+  "coach": {
+   "noteEnding": {
+    "text": "끝에 '요'를 붙여 봐요. 이 장면을 다시 해 볼까요?",
+    "audio": "media/coach-note-ending.mp3"
+   },
+   "noteOther": {
+    "text": "이 장면을 다시 해 볼까요?",
+    "audio": "media/coach-note.mp3"
+   },
+   "wrap": {
+    "text": "오늘은 여기까지! 수고했어요.",
+    "audio": "media/coach-wrap.mp3"
+   }
+  },
+  "parts": [
+   {
+    "from": 8,
+    "title": {
+     "ko": "같이 먹자",
+     "en": "Let's eat together",
+     "mn": "Хамт хооллоё"
+    },
+    "last": {
+     "ko": "국제처에서 내 입으로 사정을 말했고, 무대 인사를 통역 없이 마쳤어요. 막이 내리자 통화 시간 47분, 박수 소리, 그리고 엄마 목소리. 「…밥 먹었어?」",
+     "en": "You explained your situation at the International Office in your own words, and you greeted the audience with no interpreter. When the curtain came down, there were 47 minutes on the call, the sound of applause, and Mom's voice. 「…밥 먹었어?」 (Did you eat?)",
+     "mn": "Гадаад харилцааны албанд нөхцөл байдлаа өөрийн амаар тайлбарлаж, тайзан дээрх мэндчилгээгээ орчуулагчгүйгээр дуусгасан. Хөшиг буухад дуудлага 47 минут үргэлжилсэн байлаа. Алга ташилт, тэгээд ээжийн дуу хоолой: «…밥 먹었어?» (Хоолоо идсэн үү?)"
+    },
+    "goal": {
+     "ko": "남이 물은 말을 「-냐고」로 바꿔 전해요.",
+     "en": "Pass on what someone asked by turning it into 「-냐고」.",
+     "mn": "Бусдын асуусан зүйлийг «-냐고» хэлбэрт оруулж дамжуулна."
+    }
+   }
+  ],
+  "scenes": [
+   {
+    "n": 1,
+    "id": "s1e08.1",
+    "title": {
+     "ko": "국제처",
+     "en": "The International Office",
+     "mn": "Гадаад харилцааны алба"
+    },
+    "place": {
+     "ko": "국제처 창구, 10월 첫 주",
+     "en": "The International Office counter, first week of October",
+     "mn": "Гадаад харилцааны албаны лангуу, 10-р сарын эхний долоо хоног"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-1",
+      "setup": true,
+      "caption": {
+       "ko": "10월 첫 주, 국제처 창구. 번호표를 뽑고 혼자 기다렸다. 결석한 까닭을 오늘은 내 입으로 말한다.",
+       "en": "The first week of October, at the International Office counter. You took a number and waited on your own. Today you explain your absences yourself.",
+       "mn": "10-р сарын эхний долоо хоног, Гадаад харилцааны албаны лангуу. Дугаар аваад ганцаараа хүлээлээ. Хичээлээ яагаад тасалснаа өнөөдөр өөрийн амаар хэлнэ."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-office-01",
+      "speaker": "office",
+      "text": "네, 무슨 일로 오셨어요?",
+      "meaning": "Yes, what brings you here?",
+      "meaningMn": "За, ямар ажлаар ирсэн бэ?",
+      "audio": "media/ep08-office-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-1",
+      "text": "결석이 왜 많았는지 말씀드리러 왔습니다.",
+      "meaning": "I've come to explain why I had so many absences.",
+      "meaningMn": "Хичээлээ яагаад их тасалснаа тайлбарлахаар ирлээ.",
+      "skill": "ko.speaking.purpose",
+      "difficulty": 1,
+      "to": "staff",
+      "modelAudio": "media/ep08-model-01.mp3",
+      "blanks": [
+       "많았는지",
+       "말씀드리러 왔습니다"
+      ],
+      "reaskBy": "office",
+      "goal": true,
+      "answerSec": 13,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-office-02",
+      "speaker": "office",
+      "text": "아, 메일 받은 학생이죠? 네, 말씀하세요.",
+      "meaning": "Ah, you're the student who got the email? Go ahead.",
+      "meaningMn": "Аа, имэйл авсан оюутан мөн үү? За, ярина уу.",
+      "audio": "media/ep08-office-02.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-2",
+      "text": "학교 축제를 준비하느라 수업에 많이 빠졌습니다.",
+      "meaning": "I missed a lot of classes because I was preparing for the school festival.",
+      "meaningMn": "Сургуулийн фестивальд бэлтгэж байгаад хичээлээ олон тасалсан.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "staff",
+      "modelAudio": "media/ep08-model-02.mp3",
+      "blanks": [
+       "준비하느라",
+       "빠졌습니다"
+      ],
+      "reaskBy": "office",
+      "answerSec": 14,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-office-03",
+      "speaker": "office",
+      "text": "축제 무대요? 그때 정 실장님과 통화한 학교 작품 맞죠? 그 뒤로 조건이 바뀐 건 없어요?",
+      "meaning": "The festival show? That's the school production we talked about on the phone with Director Jung, right? Have any of the terms changed since then?",
+      "meaningMn": "Фестивалийн тайз уу? Тэр үед Жон даргатай утсаар ярьсан сургуулийн бүтээл мөн биз дээ? Түүнээс хойш нөхцөл нь өөрчлөгдөөгүй биз?",
+      "audio": "media/ep08-office-03.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-3",
+      "text": "네, 학교 축제라서 돈은 받지 않습니다.",
+      "meaning": "Right, it's the school festival, so I don't get paid.",
+      "meaningMn": "Тийм, сургуулийн фестиваль учраас мөнгө авахгүй.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "staff",
+      "modelAudio": "media/ep08-model-03.mp3",
+      "blanks": [
+       "축제라서",
+       "받지 않습니다"
+      ],
+      "reaskBy": "office",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-office-04",
+      "speaker": "office",
+      "text": "그럼 그때 확인한 그대로예요. 문제는 수업이에요.",
+      "meaning": "Then it's just as we confirmed back then. The problem is your classes.",
+      "meaningMn": "Тэгвэл тэр үед нягталсан хэвээрээ байна. Асуудал нь хичээл.",
+      "audio": "media/ep08-office-04.mp3"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-office-05",
+      "speaker": "office",
+      "text": "결석은 지워지지 않아요. 남은 수업은 하나도 빠지면 안 되고, 다음 학기 출석도 같이 볼게요.",
+      "meaning": "The absences stay on your record. You can't miss a single class from here on, and we'll look at next semester's attendance as well.",
+      "meaningMn": "Тасалсан хичээл арилахгүй. Үлдсэн хичээлээсээ нэгийг ч тасалж болохгүй, дараагийн улирлын ирцийг ч хамт харна.",
+      "audio": "media/ep08-office-05.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "nod",
+      "caption": {
+       "ko": "출석 표를 오래 본다. 그리고 고개를 끄덕인다.",
+       "en": "You look at the attendance sheet for a long time. Then you nod.",
+       "mn": "Ирцийн хуудсыг удаан ширтлээ. Тэгээд толгой дохив."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "read-mark",
+      "still": null,
+      "caption": {
+       "ko": "며칠 뒤, 기숙사 방. 엄마에게 보낸 문자 옆의 표시가 바뀌어 있다. 답은 없다.",
+       "en": "A few days later, in your dorm room. The mark next to the text you sent Mom has changed. There's no reply.",
+       "mn": "Хэд хоногийн дараа, дотуур байрны өрөө. Ээжид явуулсан мессежийн хажуугийн тэмдэг өөрчлөгджээ. Хариу алга."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "mark",
+      "view": "chat",
+      "kind": "dm",
+      "room": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "messages": [
+       {
+        "from": "me",
+        "text": "합격자는 나야. 미안해. 10월에 무대에 서. …밥 먹었어?",
+        "meaning": "The one who passed is me. I'm sorry. I'm going on stage in October. …Did you eat?",
+        "meaningMn": "Тэнцсэн хүн нь би. Уучлаарай. 10-р сард тайзан дээр гарна. …Хоолоо идсэн үү?",
+        "byDream": {
+         "idol": {
+          "text": "합격자는 나야. 미안해. 10월에 무대에 서. …밥 먹었어?",
+          "meaning": "The one who passed is me. I'm sorry. I'm going on stage in October. …Did you eat?",
+          "meaningMn": "Тэнцсэн хүн нь би. Уучлаарай. 10-р сард тайзан дээр гарна. …Хоолоо идсэн үү?"
+         },
+         "actor": {
+          "text": "합격자는 나야. 미안해. 10월에 내 드라마가 나와. …밥 먹었어?",
+          "meaning": "The one who passed is me. I'm sorry. My drama comes out in October. …Did you eat?",
+          "meaningMn": "Тэнцсэн хүн нь би. Уучлаарай. 10-р сард миний драм гарна. …Хоолоо идсэн үү?"
+         }
+        },
+        "status": {
+         "text": "읽음",
+         "meaning": "Read",
+         "meaningMn": "Уншсан"
+        }
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "two-weeks",
+      "caption": {
+       "ko": "10월 둘째 주. 문자를 보낸 지 2주 만에 휴대폰이 울린다.",
+       "en": "The second week of October. Two weeks after you sent that text, your phone buzzes.",
+       "mn": "10-р сарын хоёр дахь долоо хоног. Мессеж явуулснаас хойш хоёр долоо хоногийн дараа утас дуугарлаа."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "note-mom-1",
+      "view": "chat",
+      "kind": "dm",
+      "clock": "21:30",
+      "room": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "messages": [
+       {
+        "from": "mom",
+        "text": "선생님, 몇 시? 여기서 볼게.",
+        "meaning": "Teacher, what time? I'll watch from here.",
+        "meaningMn": "Багш аа, хэдэн цагт вэ? Эндээс үзнэ ээ."
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "ticket",
+      "view": "paper",
+      "label": {
+       "ko": "공연장 표",
+       "en": "Concert hall ticket",
+       "mn": "Тоглолтын тасалбар"
+      },
+      "title": {
+       "byDream": {
+        "idol": {
+         "text": "가을 축제 무대와 「안녕, 서울」 1화 상영",
+         "meaning": "Fall Festival show and \"Hello, Seoul\" episode 1 screening",
+         "meaningMn": "Намрын фестивалийн тоглолт ба «Сайн уу, Сөүл» киноны 1-р ангийн нээлт"
+        },
+        "actor": {
+         "text": "가을 축제 「안녕, 서울」 1화 상영과 무대 인사",
+         "meaning": "Fall Festival \"Hello, Seoul\" episode 1 screening and cast greeting",
+         "meaningMn": "Намрын фестиваль: «Сайн уу, Сөүл» киноны 1-р ангийн нээлт ба жүжигчдийн мэндчилгээ"
+        }
+       }
+      },
+      "lines": [
+       {
+        "text": "학교 공연장",
+        "meaning": "School Concert Hall",
+        "meaningMn": "Сургуулийн тоглолтын танхим",
+        "role": "line"
+       },
+       {
+        "text": "10월 셋째 금요일 저녁 7시",
+        "meaning": "Third Friday of October, 7 p.m.",
+        "meaningMn": "10-р сарын гурав дахь баасан гараг, оройн 7 цаг",
+        "role": "line"
+       },
+       {
+        "text": "출연자 몫",
+        "meaning": "Reserved for a performer",
+        "meaningMn": "Оролцогчид олгосон тасалбар",
+        "role": "line"
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "seat-map",
+      "still": null,
+      "caption": {
+       "ko": "좌석표에서 맨 앞 줄 가운데를 손가락으로 짚는다. 표를 찍어 엄마에게 보낸다. 다른 말은 쓰지 않는다.",
+       "en": "On the seating chart, your finger lands on the middle of the front row. You take a photo of the ticket and send it to Mom. You don't write anything else.",
+       "mn": "Суудлын зураг дээр хамгийн урд эгнээний голыг хуруугаараа заалаа. Тасалбарынхаа зургийг дараад ээж рүүгээ явууллаа. Өөр үг бичсэнгүй."
+      }
+     }
+    ]
+   },
+   {
+    "n": 2,
+    "id": "s1e08.2",
+    "title": {
+     "ko": "철거 유예",
+     "en": "Demolition postponed",
+     "mn": "Буулгах ажил хойшилсон нь"
+    },
+    "place": {
+     "ko": "학생회관 게시판 앞, 10월 셋째 주",
+     "en": "The student center bulletin board, third week of October",
+     "mn": "Оюутны төвийн мэдээллийн самбарын өмнө, 10-р сарын гурав дахь долоо хоног"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-2",
+      "setup": true,
+      "caption": {
+       "ko": "10월 셋째 주, 학생회관 게시판 앞. 동아리 카페의 심사 결과가 붙었다. 회장이 종이에 얼굴을 바짝 대고 한 글자씩 짚는다.",
+       "en": "The third week of October, at the student center bulletin board. The result of the club café's review is up. The club president leans in close and traces the words with a finger, one letter at a time.",
+       "mn": "10-р сарын гурав дахь долоо хоног, оюутны төвийн мэдээллийн самбарын өмнө. Клубийн кафены шалгаруулалтын дүн гарчээ. Клубийн тэргүүн цаасанд нүүрээ ойртуулж, үсэг бүрийг хуруугаараа дагуулан уншиж байна."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "board",
+      "view": "notice",
+      "lines": [
+       {
+        "text": "공간 심사 결과",
+        "meaning": "Club space review results",
+        "meaningMn": "Байрны шалгаруулалтын дүн",
+        "role": "title"
+       },
+       {
+        "text": "창업 동아리 카페, 철거 유예",
+        "meaning": "Startup club cafe, demolition postponed",
+        "meaningMn": "Стартап клубийн кафе: буулгах ажлыг хойшлуулав",
+        "role": "body"
+       }
+      ]
+     },
+     {
+      "type": "student",
+      "id": "s1e08-4",
+      "text": "철거 유예래요. 카페 그대로 써도 된대요.",
+      "meaning": "They say the demolition's been postponed. We can keep using the cafe as it is.",
+      "meaningMn": "Буулгахыг хойшлуулсан гэнэ. Кафегаа хэвээр нь ашиглаж болно гэнэ.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep08-model-04.mp3",
+      "blanks": [
+       "유예래요",
+       "써도 된대요"
+      ],
+      "reaskBy": "chair",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "stage",
+      "id": "no-word",
+      "caption": {
+       "ko": "회장은 아무 말 없이 종이를 한 번 더 보고, 카페 쪽으로 걸어간다.",
+       "en": "The president looks at the paper once more without a word and walks toward the café.",
+       "mn": "Клубийн тэргүүн үг дуугүй цаасыг дахин нэг хараад, кафе руу алхлаа."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "take-down",
+      "still": null,
+      "caption": {
+       "ko": "카페 문 앞. 회장과 지호가 「철거」 공지를 한쪽씩 잡고 같이 뗀다. 둘 다 말이 없다.",
+       "en": "At the café door. The president and Jiho each take a side of the 「철거」 (demolition) notice and peel it off together. Neither says anything.",
+       "mn": "Кафены хаалганы өмнө. Клубийн тэргүүн, Жихо хоёр «철거» (буулгана) гэсэн зарлалыг хоёр талаас нь барьж хамт хууллаа. Хоёулаа дуугүй байна."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "inside",
+      "still": null,
+      "caption": {
+       "ko": "카페 안. 회장이 빈 컵을 내 앞에 내민다.",
+       "en": "Inside the café. The president holds out an empty cup to you.",
+       "mn": "Кафе дотор. Клубийн тэргүүн над руу хоосон аяга сарвайлаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-chair-01",
+      "speaker": "chair",
+      "text": "한 잔 더.",
+      "meaning": "One more cup.",
+      "meaningMn": "Дахиад нэг аяга.",
+      "audio": "media/ep08-chair-01.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "pour",
+      "caption": {
+       "ko": "웃으며 커피를 따른다. 서하가 카페 장부와 펜을 내 쪽으로 밀어 놓는다. 아무 말도 하지 않는다.",
+       "en": "You smile and pour the coffee. Seoha slides the café account book and a pen over to you without saying a thing.",
+       "mn": "Инээмсэглээд кофе хийж өглөө. Сөха кафены тооцооны дэвтэр, үзгийг над руу түлхэж тавив. Юу ч хэлсэнгүй."
+      }
+     }
+    ]
+   },
+   {
+    "n": 3,
+    "id": "s1e08.3",
+    "title": {
+     "ko": "발표",
+     "en": "The presentation",
+     "mn": "Илтгэл"
+    },
+    "place": {
+     "ko": "국제학부 강의실, 축제 전날",
+     "en": "A classroom in International Studies, the day before the festival",
+     "mn": "Олон улсын сургуулийн танхим, фестивалийн өмнөх өдөр"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-3",
+      "setup": true,
+      "caption": {
+       "ko": "축제 전날, 문 교수 수업. 내 발표 차례다. 강의실 앞에 서서 두 나라의 전화 화면을 띄운다.",
+       "en": "The day before the festival, in Professor Moon's class. It's your turn to present. You stand at the front and put up two phone screens, one from each country.",
+       "mn": "Фестивалийн өмнөх өдөр, Мүн багшийн хичээл. Миний илтгэл тавих ээлж. Танхимын урд зогсоод хоёр орны утасны дэлгэцийг зэрэгцүүлэн гаргалаа."
+      }
+     },
+     {
+      "type": "choice",
+      "id": "mother",
+      "family": "how",
+      "question": {
+       "ko": "우리 어머니는 전화하면 먼저 무엇을 묻나요?",
+       "en": "When your mother calls, what does she ask first?",
+       "mn": "Манай ээж утсаар ярихдаа эхлээд юу асуудаг вэ?"
+      },
+      "options": [
+       {
+        "id": "how",
+        "label": {
+         "ko": "잘 지내는지 물어요",
+         "en": "Whether I'm doing well",
+         "mn": "Сайн байгаа эсэхийг асуудаг"
+        },
+        "items": [
+         {
+          "type": "actor",
+          "id": "ask-present",
+          "speaker": "professor",
+          "text": "다음 발표, 시작할까요?",
+          "meaning": "Shall we begin the next presentation?",
+          "meaningMn": "Дараагийн илтгэлээ эхлэх үү?",
+          "audio": "media/ep08-professor-01.mp3"
+         },
+         {
+          "type": "student",
+          "id": "s1e08-5",
+          "text": "저희 어머니는 전화하면 먼저 잘 지내는지 묻습니다. 한국에서는 밥을 먹었는지 묻습니다.",
+          "meaning": "When my mother calls, she first asks whether I'm doing well. In Korea, people ask whether you've eaten.",
+          "meaningMn": "Манай ээж утсаар ярихдаа эхлээд сайн байгаа эсэхийг асуудаг. Солонгост хоолоо идсэн эсэхийг асуудаг.",
+          "skill": "ko.speaking.explain",
+          "difficulty": 1,
+          "to": "class",
+          "modelAudio": "media/ep08-model-05.mp3",
+          "blanks": [
+           "잘 지내는지",
+           "먹었는지 묻습니다"
+          ],
+          "reaskBy": "professor",
+          "familySeat": true,
+          "unrecorded": true,
+          "answerSec": 22,
+          "reviewed": true
+         },
+         {
+          "type": "student",
+          "id": "s1e08-6",
+          "text": "그럼 한국 사람들은 왜 밥을 먹었냐고 물을까요?",
+          "meaning": "So why do Koreans ask whether you've eaten?",
+          "meaningMn": "Тэгвэл солонгосчууд яагаад хоолоо идсэн үү гэж асуудаг юм бол?",
+          "skill": "ko.speaking.explain",
+          "difficulty": 1,
+          "to": "class",
+          "modelAudio": "media/ep08-model-06.mp3",
+          "blanks": [
+           "먹었냐고",
+           "물을까요"
+          ],
+          "reaskBy": "professor",
+          "unrecorded": true,
+          "answerSec": 14,
+          "reviewed": true
+         }
+        ]
+       },
+       {
+        "id": "meal",
+        "label": {
+         "ko": "밥을 먹었는지 물어요",
+         "en": "Whether I've eaten",
+         "mn": "Хоолоо идсэн эсэхийг асуудаг"
+        },
+        "items": [
+         {
+          "type": "actor",
+          "id": "ask-present-meal",
+          "speaker": "professor",
+          "text": "다음 발표, 시작할까요?",
+          "meaning": "Shall we begin the next presentation?",
+          "meaningMn": "Дараагийн илтгэлээ эхлэх үү?",
+          "audio": "media/ep08-professor-01.mp3"
+         },
+         {
+          "type": "student",
+          "id": "s1e08-5-bap",
+          "text": "저희 어머니도 전화하면 먼저 밥을 먹었는지 묻습니다. 그런데 한국에서는 누구에게 묻는지에 따라 말이 달라집니다.",
+          "meaning": "My mother also asks first whether I've eaten when she calls. But in Korea, the words change depending on who you're asking.",
+          "meaningMn": "Манай ээж ч утсаар ярихдаа эхлээд хоолоо идсэн эсэхийг асуудаг. Гэхдээ Солонгост хэнээс асууж байгаагаас хамаарч үг нь өөр болдог.",
+          "skill": "ko.speaking.explain",
+          "difficulty": 1,
+          "to": "class",
+          "modelAudio": "media/ep08-model-07.mp3",
+          "blanks": [
+           "먹었는지 묻습니다",
+           "말이 달라집니다"
+          ],
+          "reaskBy": "professor",
+          "familySeat": true,
+          "unrecorded": true,
+          "answerSec": 28,
+          "reviewed": true
+         },
+         {
+          "type": "student",
+          "id": "s1e08-6-bap",
+          "text": "그럼 교수님께도 밥 먹었냐고 물을까요?",
+          "meaning": "So, would we ask a professor whether they've \"eaten,\" too?",
+          "meaningMn": "Тэгвэл профессор багшаасаа ч хоолоо идсэн үү гэж асуух уу?",
+          "skill": "ko.speaking.explain",
+          "difficulty": 1,
+          "to": "class",
+          "modelAudio": "media/ep08-model-08.mp3",
+          "blanks": [
+           "교수님께도",
+           "먹었냐고"
+          ],
+          "reaskBy": "professor",
+          "unrecorded": true,
+          "answerSec": 12,
+          "reviewed": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "finish-talk",
+      "caption": {
+       "ko": "준비한 몇 장을 넘기고 발표를 마친다. 물음에 답을 다 말하지는 않는다.",
+       "en": "You go through the few slides you prepared and finish. You leave part of the question open.",
+       "mn": "Бэлдсэн хэдэн слайдаа үзүүлээд илтгэлээ дуусгалаа. Тавьсан асуултад бүрэн хариулсангүй."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-professor-02",
+      "speaker": "professor",
+      "text": "좋은 발표였어요. 그런데, 밥은 먹었어요?",
+      "meaning": "That was a good presentation. By the way, have you eaten?",
+      "meaningMn": "Сайхан илтгэл байлаа. Харин та хоолоо идсэн үү?",
+      "audio": "media/ep08-professor-02.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "laugh",
+      "caption": {
+       "ko": "앞줄의 몇 명이 먼저 웃음을 터뜨린다. 나도 웃느라 대답을 못 한다. 문 교수만 웃지 않고 다음 발표자를 부른다.",
+       "en": "A few people in the front row burst out laughing first. You're laughing too hard to answer. Only Professor Moon keeps a straight face and calls the next presenter.",
+       "mn": "Урд эгнээний хэдэн хүн түрүүлж инээд алдлаа. Би ч бас инээд алдаад хариулж чадсангүй. Зөвхөн Мүн багш инээлгүй, дараагийн илтгэгчийг дуудлаа."
+      }
+     }
+    ]
+   },
+   {
+    "n": 4,
+    "id": "s1e08.4",
+    "title": {
+     "ko": "출연자 입구와 인터뷰",
+     "en": "Stage door and interview",
+     "mn": "Хаалга ба ярилцлага"
+    },
+    "place": {
+     "ko": "학교 공연장 출연자 입구, 축제 날 오후",
+     "en": "The performers' entrance at the concert hall, the afternoon of the festival",
+     "mn": "Сургуулийн тоглолтын танхимын оролцогчдын хаалга, фестивалийн өдрийн үдээс хойш"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-4",
+      "setup": true,
+      "caption": {
+       "ko": "가을 축제 날 오후, 공연장 출연자 입구. 수업이 끝나자마자 뛰어왔다. 스태프가 출연자 띠를 들고 서 있다.",
+       "en": "The afternoon of the fall festival, at the performers' entrance. You ran here straight from class. A staff member is waiting with a performer's wristband.",
+       "mn": "Намрын фестивалийн өдрийн үдээс хойш, тоглолтын танхимын оролцогчдын хаалга. Хичээл тармагц гүйгээд ирлээ. Нэг ажилтан оролцогчийн бугуйвч бариад зогсож байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-junior-01",
+      "speaker": "junior",
+      "text": "출연자시죠? 이쪽으로 들어가세요.",
+      "meaning": "You're a performer, right? Please come in this way.",
+      "meaningMn": "Та оролцогч биз дээ? Ийшээ орно уу.",
+      "audio": "media/ep08-junior-01.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "wristband",
+      "still": null,
+      "caption": {
+       "ko": "띠를 손목에 감는데, 입구 옆 계단에서 낯익은 목소리가 들린다.",
+       "en": "As you wrap the band around your wrist, you hear a familiar voice from the stairs by the entrance.",
+       "mn": "Бугуйвчаа зүүж байтал хаалганы хажуугийн шатнаас танил дуу сонсогдлоо."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-senior-01",
+      "speaker": "senior",
+      "text": "신입생, 오늘은 정문 지도 앞에서 안 돌았네요? 길 안 잃고 잘 왔어요.",
+      "meaning": "Hey, freshman, no circling the campus map by the main gate today? You made it here without getting lost.",
+      "meaningMn": "Шинэ оюутан аа, өнөөдөр гол хаалганы газрын зургийн өмнө эргэлдээгүй юм уу? Төөрөлгүй олоод иржээ.",
+      "audio": "media/ep08-senior-01.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "wave",
+      "caption": {
+       "ko": "웃으며 고개를 숙인다. 태오가 손을 한 번 흔들고 객석 쪽으로 간다.",
+       "en": "You smile and bow. Taeo waves once and heads for the seats.",
+       "mn": "Инээмсэглээд толгой бөхийлөө. Тэо нэг удаа гараараа даллаад, үзэгчдийн суудал руу явлаа."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "booth",
+      "still": null,
+      "caption": {
+       "ko": "학교 방송국 라디오 부스, 축제 특집 인터뷰. 헤드폰을 쓴 진행자 맞은편에 앉자 빨간 불이 켜진다.",
+       "en": "The campus radio booth, for a special festival interview. You sit down across from a host in headphones, and the red light comes on.",
+       "mn": "Сургуулийн радиогийн студи, фестивалийн тусгай ярилцлага. Чихэвч зүүсэн хөтлөгчийн өөдөөс харж суумагц улаан гэрэл аслаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-host-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "host",
+        "text": "오늘 무대 순서는 위원회 추첨에 의하여 정해졌어요. 녹틴 무대 바로 다음이에요.",
+        "meaning": "The committee drew lots for today's order. You're right after NOCTIN.",
+        "meaningMn": "Өнөөдрийн тайзны дарааллыг хорооны сугалаагаар тогтоосон. NOCTIN хамтлагийн яг дараа гарна.",
+        "audio": "media/ep08-host-01.mp3"
+       },
+       "noctin": {
+        "speaker": "host",
+        "text": "오늘 무대 순서는 위원회 추첨에 의하여 정해졌어요. 리벳 무대 바로 다음이에요.",
+        "meaning": "The committee drew lots for today's order. You're right after RIVET.",
+        "meaningMn": "Өнөөдрийн тайзны дарааллыг хорооны сугалаагаар тогтоосон. RIVET хамтлагийн яг дараа гарна.",
+        "audio": "media/ep08-host-02.mp3"
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-host-03",
+      "speaker": "host",
+      "byDream": {
+       "idol": {
+        "text": "새 멤버에 주연까지, 혼자 해낸 거죠?",
+        "meaning": "A new member, and the lead role too. You did it all on your own, right?",
+        "meaningMn": "Шинэ гишүүн болсон, дээр нь гол дүр ч авсан, бүгдийг ганцаараа хийсэн биз дээ?",
+        "audio": "media/ep08-host-03.mp3"
+       },
+       "actor": {
+        "text": "첫 주연인데, 혼자 해낸 거죠?",
+        "meaning": "Your first lead role. You did it all on your own, right?",
+        "meaningMn": "Анхны гол дүрээ ганцаараа бүтээсэн, тийм үү?",
+        "audio": "media/ep08-host-04.mp3"
+       }
+      }
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i1",
+      "text": "아니요, 혼자 한 게 아니에요. 빈 연습실에서 밤늦게 제 발음을 잡아 준 동기가 있거든요.",
+      "meaning": "No, I didn't do it alone. There's a classmate who worked on my pronunciation with me late at night in an empty practice room.",
+      "meaningMn": "Үгүй ээ, ганцаараа хийгээгүй. Хоосон бэлтгэлийн өрөөнд шөнө орой болтол дуудлагыг минь засаж өгсөн нэг курсийн найз бий.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 3,
+      "to": "host",
+      "modelAudio": "media/ep08-model-09.mp3",
+      "blanks": [
+       "혼자 한 게 아니에요",
+       "잡아 준 동기"
+      ],
+      "reaskBy": "host",
+      "branch": {
+       "any": [
+        "혼자 한 게 아니에요",
+        "혼자 한 거 아니에요",
+        "혼자가 아니었어요",
+        "혼자가 아니에요",
+        "혼자 아니에요",
+        "혼자 하지 않았어요",
+        "혼자 못 했어요",
+        "혼자서는 못 했어요",
+        "혼자 한 게 아닙니다",
+        "혼자 안 했어요",
+        "잡아 준 동기",
+        "잡아 준 친구",
+        "잡아 준 사람",
+        "고쳐 준 동기",
+        "고쳐 준 친구",
+        "고쳐 준 사람",
+        "도와준 동기",
+        "도와준 친구",
+        "도와준 사람",
+        "봐 준 동기",
+        "봐 준 친구",
+        "잡아 줬어요",
+        "고쳐 줬어요",
+        "고쳐 줬죠",
+        "고쳐 줬습니다",
+        "도와줬어요",
+        "도와줬죠",
+        "도와줬습니다"
+       ],
+       "again": {
+        "speaker": "host",
+        "text": "네? 잘 못 들었어요. 혼자 다 해낸 거 맞죠?",
+        "meaning": "Sorry? I didn't catch that. You did it all on your own, right?",
+        "meaningMn": "Юу гэнэ ээ? Сайн сонссонгүй. Бүгдийг ганцаараа хийсэн, зөв үү?",
+        "audio": "media/ep08-host-05.mp3"
+       },
+       "options": [
+        {
+         "id": "friend",
+         "items": [
+          {
+           "type": "self",
+           "id": "s1e08-i1-friend",
+           "text": "아니요, 도와준 동기가 있었어요.",
+           "meaning": "No, there was a classmate who helped me.",
+           "meaningMn": "Үгүй ээ, надад тусалсан нэг курсийн найз байсан.",
+           "audio": "media/ep08-model-10.mp3"
+          }
+         ]
+        },
+        {
+         "id": "alone",
+         "items": [
+          {
+           "type": "self",
+           "id": "s1e08-i1-alone",
+           "text": "네, 혼자 했어요.",
+           "meaning": "Yes, I did it on my own.",
+           "meaningMn": "Тийм, ганцаараа хийсэн.",
+           "audio": "media/ep08-model-11.mp3"
+          },
+          {
+           "type": "actor",
+           "id": "ep08-host-06",
+           "speaker": "host",
+           "text": "그럼 오늘 무대 기대할게요.",
+           "meaning": "Then I'm looking forward to your performance today.",
+           "meaningMn": "Тэгвэл өнөөдрийн тоглолтыг тэсэн ядан хүлээе.",
+           "audio": "media/ep08-host-06.mp3"
+          }
+         ]
+        }
+       ]
+      },
+      "answerSec": 21,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-host-07",
+      "speaker": "host",
+      "text": "그 동기가 누구예요? 이름 좀 알려 주세요.",
+      "meaning": "Who's that classmate? Tell us their name.",
+      "meaningMn": "Тэр найз чинь хэн бэ? Нэрийг нь хэлж өгөөч.",
+      "audio": "media/ep08-host-07.mp3",
+      "unless": {
+       "of": "s1e08-i1",
+       "is": "alone"
+      }
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i2",
+      "text": "이름은 말하지 않을게요. 지금도 무대 뒤에서 제일 바쁠 거예요.",
+      "meaning": "I won't say the name. Right now, they're probably the busiest person backstage.",
+      "meaningMn": "Нэрийг нь хэлэхгүй ээ. Одоо ч тайзны ард хамгийн завгүй яваа байх.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 3,
+      "to": "host",
+      "modelAudio": "media/ep08-model-12.mp3",
+      "blanks": [
+       "말하지 않을게요",
+       "바쁠 거예요"
+      ],
+      "reaskBy": "host",
+      "unless": {
+       "of": "s1e08-i1",
+       "is": "alone"
+      },
+      "answerSec": 17,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-host-08",
+      "speaker": "host",
+      "text": "…그럼 이렇게 적을게요.",
+      "meaning": "…Then I'll write it like this.",
+      "meaningMn": "…Тэгвэл ингэж бичье.",
+      "audio": "media/ep08-host-08.mp3",
+      "unless": {
+       "of": "s1e08-i1",
+       "is": "alone"
+      }
+     },
+     {
+      "type": "screen",
+      "id": "sheet",
+      "view": "paper",
+      "label": {
+       "ko": "방송 순서지",
+       "en": "Broadcast rundown",
+       "mn": "Нэвтрүүлгийн хөтөлбөр"
+      },
+      "lines": [
+       {
+        "text": "출연자 {이름}",
+        "meaning": "Guest: {name}",
+        "meaningMn": "Оролцогч: {name}",
+        "role": "line"
+       },
+       {
+        "text": "함께한 사람",
+        "meaning": "Who worked with them",
+        "meaningMn": "Хамт байсан хүн",
+        "role": "line"
+       }
+      ],
+      "unless": {
+       "of": "s1e08-i1",
+       "is": "alone"
+      }
+     },
+     {
+      "type": "stage",
+      "id": "red-off",
+      "caption": {
+       "ko": "빨간 불이 꺼진다. 진행자가 순서지를 접어 내게 건넨다.",
+       "en": "The red light goes off. The host folds the rundown and hands it to you.",
+       "mn": "Улаан гэрэл унтарлаа. Хөтлөгч хөтөлбөрийн хуудсаа нугалаад надад өглөө."
+      }
+     }
+    ]
+   },
+   {
+    "n": 5,
+    "id": "s1e08.5",
+    "title": {
+     "ko": "한 번에",
+     "en": "In one take",
+     "mn": "Нэг удаагаар"
+    },
+    "place": {
+     "ko": "학교 공연장, 축제 날 리허설",
+     "en": "The concert hall, rehearsal on festival day",
+     "mn": "Сургуулийн тоглолтын танхим, фестивалийн өдрийн сургуулилт"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-5",
+      "setup": true,
+      "caption": {
+       "ko": "축제 날 리허설, 학교 공연장 무대. 바닥에 테이프로 붙인 내 자리에 선다. 정 실장이 빈 객석 뒤쪽에서 클립보드를 들고 본다.",
+       "en": "Festival-day rehearsal, on the concert hall stage. You stand on the spot marked for you with tape. Director Jung watches from behind the empty seats, clipboard in hand.",
+       "mn": "Фестивалийн өдрийн сургуулилт, сургуулийн тоглолтын танхимын тайз. Шалан дээр скочоор тэмдэглэсэн байрандаа зогслоо. Жон дарга хоосон суудлын ард цаасны хавтсаа бариад харж байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-jung-01",
+      "speaker": "jung",
+      "text": "상영 끝나고 할 인사, 한 번만 맞춰 볼게요.",
+      "meaning": "Let's run through your greeting after the screening, just once.",
+      "meaningMn": "Үзүүлбэрийн дараах мэндчилгээгээ нэг л удаа давтъя.",
+      "audio": "media/ep08-jung-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i3",
+      "text": "안녕하세요. 처음엔 제가 이 무대에 서도 되나 싶었어요. 다섯이 같이 서서인지 생각보다 덜 떨렸어요.",
+      "meaning": "Hello. At first I wondered if it was really okay for me to be on this stage. Maybe because the five of us stood together, I was less nervous than I expected.",
+      "meaningMn": "Сайн байна уу. Эхэндээ би энэ тайзан дээр зогсож болох юм болов уу гэж бодсон. Тавуулаа хамт зогссон болоод ч тэр үү, бодсоноосоо бага сандарлаа.",
+      "skill": "ko.speaking.greet",
+      "difficulty": 1,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-13.mp3",
+      "blanks": [
+       "되나 싶었어요",
+       "서서인지"
+      ],
+      "reaskBy": "jung",
+      "take": true,
+      "only": "idol",
+      "answerSec": 24,
+      "reviewed": true
+     },
+     {
+      "type": "student",
+      "id": "s1e08-a3",
+      "text": "안녕하세요. 처음엔 제가 주연을 맡아도 되나 싶었어요. 다들 옆에 있어서인지 생각보다 덜 떨려요.",
+      "meaning": "Hello. At first I wondered if it was really okay for me to play the lead. Maybe because everyone is beside me, I'm less nervous than I expected.",
+      "meaningMn": "Сайн байна уу. Эхэндээ би гол дүрд тоглож болох юм болов уу гэж бодсон. Бүгд хажууд минь байгаа болоод ч тэр үү, бодсоноосоо бага сандарч байна.",
+      "skill": "ko.speaking.greet",
+      "difficulty": 1,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-15.mp3",
+      "blanks": [
+       "되나 싶었어요",
+       "있어서인지"
+      ],
+      "reaskBy": "jung",
+      "take": true,
+      "only": "actor",
+      "answerSec": 24,
+      "reviewed": true
+     },
+     {
+      "type": "self",
+      "id": "s1e08-once",
+      "text": "한 번만…",
+      "meaning": "Just one more…",
+      "meaningMn": "Ганц удаа…",
+      "audio": "media/ep08-model-14.mp3",
+      "count": 1
+     },
+     {
+      "type": "actor",
+      "id": "ep08-jung-02",
+      "speaker": "jung",
+      "text": "…됐어요. 한 번에.",
+      "meaning": "…That's it. In one take.",
+      "meaningMn": "…Болсон. Нэг удаагаар.",
+      "audio": "media/ep08-jung-02.mp3"
+     }
+    ]
+   },
+   {
+    "n": 6,
+    "id": "s1e08.6",
+    "title": {
+     "ko": "맨 앞 가운데 자리",
+     "en": "Front row, center",
+     "mn": "Урд эгнээний голын суудал"
+    },
+    "place": {
+     "ko": "학교 공연장 무대 뒤, 막이 오르기 전",
+     "en": "Backstage at the concert hall, before the curtain goes up",
+     "mn": "Сургуулийн тоглолтын танхимын тайзны ард, хөшиг нээгдэхээс өмнө"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-6",
+      "setup": true,
+      "caption": {
+       "ko": "막이 오르기 전, 공연장 무대 뒤 복도. 조연출 하린이 무전기를 차고 뛰어다닌다. 그때 내 휴대폰이 울린다.",
+       "en": "Before the curtain goes up, in the hallway backstage. Harin, the assistant director, is running around with a radio. Then your phone buzzes.",
+       "mn": "Хөшиг нээгдэхээс өмнө, тайзны ард байрлах хонгил. Туслах найруулагч Харин рацаа зүүгээд гүйж явна. Яг тэр үед миний утас дуугарлаа."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "note-mom-2",
+      "view": "chat",
+      "kind": "dm",
+      "clock": "18:20",
+      "room": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "messages": [
+       {
+        "from": "mom",
+        "text": "선생님, 학교 사람들도 보겠대. 미안.",
+        "meaning": "Teacher, people from my school say they'll watch too. Sorry.",
+        "meaningMn": "Багш аа, сургуулийн хүмүүс ч бас үзнэ гэнэ. Уучлаарай."
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "no-answer",
+      "caption": {
+       "ko": "답장 칸에 손가락을 올렸다가 내린다. 하린이 나를 보고 멈춰 선다.",
+       "en": "Your finger hovers over the reply box, then drops. Harin sees you and stops.",
+       "mn": "Хариу бичих зайн дээр хуруугаа аваачсанаа буцаалаа. Харин намайг хараад зогслоо."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-harin-01",
+      "speaker": "harin",
+      "text": "오늘은 내가 먼저 왔다.",
+      "meaning": "Today I got here first.",
+      "meaningMn": "Өнөөдөр би түрүүлж ирлээ.",
+      "audio": "media/ep08-harin-01.mp3"
+     },
+     {
+      "type": "choice",
+      "id": "choice",
+      "question": {
+       "ko": "하린에게 먼저 뭐라고 할까요?",
+       "en": "What will you say to Harin first?",
+       "mn": "Харинд эхлээд юу гэж хэлэх вэ?"
+      },
+      "options": [
+       {
+        "id": "first",
+        "label": {
+         "ko": "먼저 온 걸 알아본다",
+         "en": "Notice that Harin got here first",
+         "mn": "Түрүүлж ирснийг нь анзаарна"
+        },
+        "items": [
+         {
+          "type": "self",
+          "id": "s1e08-see-first",
+          "text": "진짜네. 네가 먼저 왔네.",
+          "meaning": "You're right. You got here first.",
+          "meaningMn": "Нээрээ юу. Чи түрүүлж ирсэн байна.",
+          "audio": "media/ep08-model-16.mp3"
+         },
+         {
+          "type": "actor",
+          "id": "ep08-harin-02",
+          "speaker": "harin",
+          "text": "적어 둬. 오늘 날짜로.",
+          "meaning": "Write it down. With today's date.",
+          "meaningMn": "Тэмдэглээд ав. Өнөөдрийн огноогоор.",
+          "audio": "media/ep08-harin-02.mp3"
+         }
+        ]
+       },
+       {
+        "id": "radio",
+        "label": {
+         "ko": "무전기를 알아본다",
+         "en": "Notice the radio",
+         "mn": "Рацыг нь анзаарна"
+        },
+        "items": [
+         {
+          "type": "self",
+          "id": "s1e08-see-radio",
+          "text": "무전기 잘 어울린다.",
+          "meaning": "The radio suits you.",
+          "meaningMn": "Рац чамд зохиж байна.",
+          "audio": "media/ep08-model-17.mp3"
+         },
+         {
+          "type": "actor",
+          "id": "ep08-harin-03",
+          "speaker": "harin",
+          "text": "알아. 나도 놀랐어.",
+          "meaning": "I know. Even I was surprised.",
+          "meaningMn": "Мэднэ. Би ч бас гайхсан.",
+          "audio": "media/ep08-harin-03.mp3"
+         }
+        ]
+       },
+       {
+        "id": "sorry",
+        "label": {
+         "ko": "다시 사과한다",
+         "en": "Say sorry again",
+         "mn": "Дахин уучлалт гуйна"
+        },
+        "items": [
+         {
+          "type": "self",
+          "id": "s1e08-see-sorry",
+          "text": "그때 일… 다시 미안해.",
+          "meaning": "About what happened… I'm sorry, again.",
+          "meaningMn": "Тэр үеийн хэрэгт… дахиад уучлаарай.",
+          "audio": "media/ep08-model-18.mp3"
+         },
+         {
+          "type": "actor",
+          "id": "ep08-harin-04",
+          "speaker": "harin",
+          "text": "…그 얘기는 이따 해. 지금 바빠.",
+          "meaning": "…Save that for later. I'm busy right now.",
+          "meaningMn": "…Тэр тухай дараа ярья. Одоо завгүй байна.",
+          "audio": "media/ep08-harin-04.mp3"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "student",
+      "id": "s1e08-7",
+      "text": "하린아, 부탁 하나만. 통화 걸어 둘게. 이 휴대폰 좀 맨 앞 가운데에 놓아 줘.",
+      "meaning": "Harin, just one favor. I'll leave a call running. Could you put this phone in the front row, right in the middle?",
+      "meaningMn": "Харин аа, нэг зүйл гуйя. Дуудлагаа залгаатай орхино. Энэ утсыг хамгийн урд эгнээний голд тавьж өгөөч.",
+      "skill": "ko.speaking.ask",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep08-model-19.mp3",
+      "blanks": [
+       "맨 앞",
+       "놓아 줘"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 18,
+      "reviewed": true
+     },
+     {
+      "type": "stage",
+      "id": "video-call",
+      "caption": {
+       "ko": "엄마에게 영상 통화를 건다. 연결된 것을 보고, 말없이 하린에게 휴대폰을 건넨다.",
+       "en": "You start a video call to Mom. Once it connects, you hand the phone to Harin without a word.",
+       "mn": "Ээж рүүгээ видео дуудлага хийлээ. Холбогдсоныг хараад, үг дуугүй утсаа Харинд өглөө."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-harin-05",
+      "speaker": "harin",
+      "text": "…나 무대 뒤가 더 재밌더라.",
+      "meaning": "…Turns out I like it better backstage.",
+      "meaningMn": "…Надад тайзны ард байх нь илүү сонирхолтой юм билээ.",
+      "audio": "media/ep08-harin-05.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "front-row",
+      "still": null,
+      "caption": {
+       "ko": "객석. 하린이 맨 앞 줄 가운데로 내려가고, 내가 뒤따른다. 객석 안내를 맡은 지호가 수첩을 들고 막아선다.",
+       "en": "In the seats. Harin goes down to the middle of the front row, and you follow. Jiho, who's working as an usher, steps in front of you with a notebook.",
+       "mn": "Үзэгчдийн танхим. Харин урд эгнээний гол руу бууж, би араас нь дагалаа. Үзэгчдэд суудал зааж өгдөг Жихо дэвтрээ бариад замыг маань хаалаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-jiho-01",
+      "speaker": "jiho",
+      "text": "규정상 좌석에 물건을 두면 안 됩니다.",
+      "meaning": "According to the rules, you can't leave things on the seats.",
+      "meaningMn": "Дүрмийн дагуу суудал дээр эд зүйл тавьж болохгүй.",
+      "audio": "media/ep08-jiho-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-8",
+      "text": "우리 어머니 자리예요. 표도 있어요.",
+      "meaning": "This is my mother's seat. I have a ticket, too.",
+      "meaningMn": "Манай ээжийн суудал. Тасалбар ч бий.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep08-model-20.mp3",
+      "blanks": [
+       "어머니 자리예요",
+       "표도 있어요"
+      ],
+      "reaskBy": "jiho",
+      "familySeat": true,
+      "answerSec": 11,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-jiho-02",
+      "speaker": "jiho",
+      "text": "…표가 있으면 손님이네요.",
+      "meaning": "…If there's a ticket, that makes her a guest.",
+      "meaningMn": "…Тасалбартай бол зочин юм байна.",
+      "audio": "media/ep08-jiho-02.mp3"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-harin-06",
+      "speaker": "harin",
+      "text": "소리는 껐어. 불빛도 안 새게 가릴게.",
+      "meaning": "I turned the sound off. I'll cover it so no light gets out.",
+      "meaningMn": "Дууг нь хаасан. Гэрэл нь ч гарахгүйгээр халхалъя.",
+      "audio": "media/ep08-harin-06.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "cover",
+      "still": null,
+      "caption": {
+       "ko": "하린이 휴대폰을 자리에 기대 세우고 검은 천으로 감싼다. 카메라만 무대를 본다.",
+       "en": "Harin props the phone up on the seat and wraps it in black cloth. Only the camera faces the stage.",
+       "mn": "Харин утсыг суудал дээр түшүүлж тавиад хар даавуугаар ороолоо. Зөвхөн камер нь тайз руу харна."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "curtain",
+      "still": null,
+      "caption": {
+       "ko": "다시 무대 뒤. 막 너머에서 앞 무대의 인사가 들린다.",
+       "en": "Backstage again. Through the curtain, you hear the act before yours saying hello.",
+       "mn": "Дахин тайзны ард. Хөшигний цаанаас өмнөх хамтлагийн мэндчилгээ сонсогдлоо."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-other-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "other-rivet",
+        "text": "안녕하세요, 녹틴입니다! 오늘 축제 무대, 저희가 먼저 열게요!",
+        "meaning": "Hello, we're NOCTIN! We're kicking off today's festival!",
+        "meaningMn": "Сайн байна уу, бид NOCTIN байна! Өнөөдрийн фестивалийн тайзыг бид түрүүлж нээе!",
+        "audio": "media/ep08-other-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "other-noctin",
+        "text": "안녕하세요, 리벳입니다! 오늘 축제 무대, 저희가 먼저 열게요!",
+        "meaning": "Hello, we're RIVET! We're kicking off today's festival!",
+        "meaningMn": "Сайн байна уу, бид RIVET байна! Өнөөдрийн фестивалийн тайзыг бид түрүүлж нээе!",
+        "audio": "media/ep08-other-noctin-01.mp3"
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "hand-over",
+      "still": {
+       "idol": null,
+       "actor": null
+      },
+      "caption": {
+       "idol": {
+        "rivet": {
+         "ko": "카린이 내 마이크 끝에 내 멤버 색 테이프를 한 바퀴 감는다.",
+         "en": "Karin wraps a strip of tape in your member color around the end of your mic.",
+         "mn": "Карин микрофоны минь үзүүрт миний өнгийн скочийг нэг тойруулж наалаа."
+        },
+        "noctin": {
+         "ko": "태혁이 내 마이크 끝에 내 멤버 색 테이프를 한 바퀴 감는다.",
+         "en": "Taehyuk wraps a strip of tape in your member color around the end of your mic.",
+         "mn": "Тэхёг микрофоны минь үзүүрт миний өнгийн скочийг нэг тойруулж наалаа."
+        }
+       },
+       "actor": {
+        "rivet": {
+         "ko": "레아가 무대 인사 큐카드를 한 장 건넨다.",
+         "en": "Rea hands you a cue card for your greeting on stage.",
+         "mn": "Реа тайзны мэндчилгээний санамж картыг надад өглөө."
+        },
+        "noctin": {
+         "ko": "도하가 무대 인사 큐카드를 한 장 건넨다.",
+         "en": "Doha hands you a cue card for your greeting on stage.",
+         "mn": "Доха тайзны мэндчилгээний санамж картыг надад өглөө."
+        }
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "오늘 객석에 이 색 불빛이 켜질 거야.",
+        "meaning": "Tonight, lights in this color will come on in the audience.",
+        "meaningMn": "Өнөөдөр үзэгчдийн дунд энэ өнгийн гэрэл асна.",
+        "audio": "media/ep08-leader-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "오늘 객석에 이 색 불빛이 켜질 거야.",
+        "meaning": "Tonight, lights in this color will come on in the audience.",
+        "meaningMn": "Өнөөдөр үзэгчдийн дунд энэ өнгийн гэрэл асна.",
+        "audio": "media/ep08-leader-noctin-01.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-partner-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "partner-rivet",
+        "text": "안 봐도 되는 거 알아. 그래도 손에 쥐고 있어.",
+        "meaning": "I know you don't need to look at it. Still, keep it in your hand.",
+        "meaningMn": "Харахгүй байсан ч болно гэдгийг мэднэ. Гэхдээ гартаа барьж байгаарай.",
+        "audio": "media/ep08-partner-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "partner-noctin",
+        "text": "안 봐도 되는 거 알아. 그래도 손에 쥐고 있어.",
+        "meaning": "I know you don't need to look at it. Still, keep it in your hand.",
+        "meaningMn": "Харахгүй байсан ч болно гэдгийг мэднэ. Гэхдээ гартаа барьж байгаарай.",
+        "audio": "media/ep08-partner-noctin-01.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "stage",
+      "id": "hands",
+      "still": {
+       "rivet": null,
+       "noctin": null
+      },
+      "caption": {
+       "ko": "다섯 손이 처음으로 포개진다. 아무도 구호를 외치지 않는다.",
+       "en": "For the first time, five hands stack on top of each other. No one shouts a chant.",
+       "mn": "Таван гар анх удаа давхарлан нийллээ. Хэн ч уриа хашхирсангүй."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-harin-07",
+      "speaker": "harin",
+      "text": "스탠바이 5초 전. …떨지 마, 예비 3번.",
+      "meaning": "Stand by, five seconds. …Don't be nervous, Reserve Number Three.",
+      "meaningMn": "Бэлтгэл, 5 секунд үлдлээ. …Битгий сандар, гурав дахь нөөц.",
+      "audio": "media/ep08-harin-07.mp3"
+     }
+    ]
+   },
+   {
+    "n": 7,
+    "id": "s1e08.7",
+    "title": {
+     "ko": "무대 인사, 통역 없이",
+     "en": "On stage, no interpreter",
+     "mn": "Орчуулагчгүй мэндчилгээ"
+    },
+    "place": {
+     "ko": "학교 공연장 무대, 저녁 7시",
+     "en": "On stage at the concert hall, 7 p.m.",
+     "mn": "Сургуулийн тоглолтын танхимын тайз, оройн 7 цаг"
+    },
+    "still": {
+     "idol": {
+      "rivet": null,
+      "noctin": null
+     },
+     "actor": null
+    },
+    "kind": "story",
+    "noMeaning": true,
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-7",
+      "setup": true,
+      "caption": {
+       "idol": {
+        "ko": "저녁 7시, 학교 공연장. 막이 오르고 다섯이 제자리에 선다. 맨 앞 가운데에 검은 천을 두른 휴대폰 한 대가 앉아 있다.",
+        "en": "7 p.m., the concert hall. The curtain goes up and the five of you take your places. In the middle of the front row sits a phone wrapped in black cloth.",
+        "mn": "Оройн 7 цаг, сургуулийн тоглолтын танхим. Хөшиг нээгдэж, бид тав байрандаа зогслоо. Урд эгнээний голын суудал дээр хар даавуугаар ороосон гар утас байна."
+       },
+       "actor": {
+        "ko": "저녁 7시, 학교 공연장. 큰 화면에 「안녕, 서울」 1화가 흐르고, 나는 무대 옆에서 차례를 기다린다. 맨 앞 가운데에 검은 천을 두른 휴대폰 한 대가 앉아 있다.",
+        "en": "7 p.m., the concert hall. Episode 1 of “Hello, Seoul” plays on the big screen while you wait in the wings. In the middle of the front row sits a phone wrapped in black cloth.",
+        "mn": "Оройн 7 цаг, сургуулийн тоглолтын танхим. Том дэлгэцээр «Сайн уу, Сөүл» драмын 1-р анги гарч, би тайзны хажууд ээлжээ хүлээж байна. Урд эгнээний голын суудал дээр хар даавуугаар ороосон гар утас байна."
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "music",
+      "caption": {
+       "rivet": {
+        "ko": "음악이 시작된다. 하나, 둘, 셋. 늘 반 박자 늦던 첫 소절에서 숨이 걸린다. 옆을 보니 윤슬의 눈이 나를 기다리고 있다.",
+        "en": "The music starts. One, two, three. At the first line, where you were always half a beat late, your breath catches. You glance to the side, and Yunseul is waiting to catch your eye.",
+        "mn": "Хөгжим эхэллээ. Нэг, хоёр, гурав. Миний үргэлж хагас цохилтоор хоцорч эхэлдэг байсан хэсэгт ирэхэд амьсгаа минь түгжрэх шиг боллоо. Хажуу тийш харвал Юнсүл над руу харж, хүлээж байна."
+       },
+       "noctin": {
+        "ko": "음악이 시작된다. 하나, 둘, 셋. 늘 반 박자 늦던 첫 소절에서 숨이 걸린다. 옆을 보니 제이든의 눈이 나를 기다리고 있다.",
+        "en": "The music starts. One, two, three. At the first line, where you were always half a beat late, your breath catches. You glance to the side, and Jayden is waiting to catch your eye.",
+        "mn": "Хөгжим эхэллээ. Нэг, хоёр, гурав. Миний үргэлж хагас цохилтоор хоцорч эхэлдэг байсан хэсэгт ирэхэд амьсгаа минь түгжрэх шиг боллоо. Хажуу тийш харвал Жэйдэн над руу харж, хүлээж байна."
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "stage",
+      "id": "four",
+      "caption": {
+       "rivet": {
+        "ko": "눈이 맞는다. 넷. 다섯 팔이 한꺼번에 올라간다. 루이가 작게 고개를 끄덕이고, 객석에서 함성이 터진다.",
+        "en": "Your eyes meet. Four. Five arms go up at once. Rui gives a small nod, and the crowd roars.",
+        "mn": "Бидний харц тулгарлаа. Дөрөв. Таван гар зэрэг өргөгдөв. Руи үл мэдэг толгой дохиж, танхимаар дүүрэн хашхираан дэгдлээ."
+       },
+       "noctin": {
+        "ko": "눈이 맞는다. 넷. 다섯 팔이 한꺼번에 올라간다. 카일이 작게 고개를 끄덕이고, 객석에서 함성이 터진다.",
+        "en": "Your eyes meet. Four. Five arms go up at once. Kyle gives a small nod, and the crowd roars.",
+        "mn": "Бидний харц тулгарлаа. Дөрөв. Таван гар зэрэг өргөгдөв. Кайл үл мэдэг толгой дохиж, танхимаар дүүрэн хашхираан дэгдлээ."
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "stage",
+      "id": "song-ends",
+      "still": null,
+      "caption": {
+       "ko": "노래가 끝난다. 다섯의 숨소리가 한 박자로 들린다. 조명이 꺼지고, 큰 화면에 「안녕, 서울」 1화가 흐른다.",
+       "en": "The song ends. You can hear the five of you breathing in time. The lights go down, and episode 1 of “Hello, Seoul” plays on the big screen.",
+       "mn": "Дуу дууслаа. Бид тавын амьсгал нэг хэмнэлээр сонсогдоно. Гэрэл унтарч, том дэлгэцээр «Сайн уу, Сөүл» драмын 1-р анги гарч эхэллээ."
+      },
+      "only": "idol"
+     },
+     {
+      "type": "stage",
+      "id": "lineup-idol",
+      "still": {
+       "rivet": null,
+       "noctin": null
+      },
+      "caption": {
+       "ko": "상영이 끝나고 불이 켜진다. 다섯이 어깨를 나란히 하고 무대 앞에 선다. 내 자리는 한가운데다.",
+       "en": "The screening ends and the lights come on. The five of you stand shoulder to shoulder at the front of the stage. Your place is right in the middle.",
+       "mn": "1-р анги дуусаж, гэрэл аслаа. Бид тав мөр зэрэгцэн тайзны урд зогслоо. Би яг голд нь зогсож байна."
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-02",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "다 같이 인사할게요. 둘, 셋!",
+        "meaning": "Let's all say hello. Two, three!",
+        "meaningMn": "Бүгдээрээ мэндчилье. Хоёр, гурав!",
+        "audio": "media/ep08-leader-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "다 같이 인사할게요. 둘, 셋!",
+        "meaning": "Let's all say hello. Two, three!",
+        "meaningMn": "Бүгдээрээ мэндчилье. Хоёр, гурав!",
+        "audio": "media/ep08-leader-noctin-02.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "self",
+      "id": "s1e08-hello-team",
+      "byTeam": {
+       "rivet": {
+        "text": "안녕하세요, 리벳입니다!",
+        "meaning": "Hello, we're RIVET!",
+        "meaningMn": "Сайн байна уу, бид RIVET байна!",
+        "audio": "media/ep08-model-21.mp3"
+       },
+       "noctin": {
+        "text": "안녕하세요, 녹틴입니다!",
+        "meaning": "Hello, we're NOCTIN!",
+        "meaningMn": "Сайн байна уу, бид NOCTIN байна!",
+        "audio": "media/ep08-model-22.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "cheer-team",
+      "byTeam": {
+       "rivet": {
+        "speaker": "audience",
+        "text": "리벳! 리벳! 리벳!",
+        "meaning": "RIVET! RIVET! RIVET!",
+        "meaningMn": "RIVET! RIVET! RIVET!",
+        "audio": "media/ep08-audience-01.mp3"
+       },
+       "noctin": {
+        "speaker": "audience",
+        "text": "녹틴! 녹틴! 녹틴!",
+        "meaning": "NOCTIN! NOCTIN! NOCTIN!",
+        "meaningMn": "NOCTIN! NOCTIN! NOCTIN!",
+        "audio": "media/ep08-audience-02.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-03",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "리더 카린입니다. 오늘 와 주셔서 정말 감사해요.",
+        "meaning": "I'm Karin, the leader. Thank you so much for coming today.",
+        "meaningMn": "Би ахлагч Карин. Өнөөдөр ирсэнд үнэхээр их баярлалаа.",
+        "audio": "media/ep08-leader-rivet-03.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "리더 태혁입니다. 오늘 와 주셔서 정말 감사해요.",
+        "meaning": "I'm Taehyuk, the leader. Thank you so much for coming today.",
+        "meaningMn": "Би ахлагч Тэхёг. Өнөөдөр ирсэнд үнэхээр их баярлалаа.",
+        "audio": "media/ep08-leader-noctin-03.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-visual-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "visual-rivet",
+        "text": "루이입니다. 오늘 무대, 마음에 드셨어요?",
+        "meaning": "I'm Rui. Did you enjoy the show today?",
+        "meaningMn": "Би Руи. Өнөөдрийн тоглолт таалагдсан уу?",
+        "audio": "media/ep08-visual-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "visual-noctin",
+        "text": "카일입니다. 오늘 무대, 마음에 드셨어요?",
+        "meaning": "I'm Kyle. Did you enjoy the show today?",
+        "meaningMn": "Би Кайл. Өнөөдрийн тоглолт таалагдсан уу?",
+        "audio": "media/ep08-visual-noctin-01.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-partner-02",
+      "byTeam": {
+       "rivet": {
+        "speaker": "partner-rivet",
+        "text": "레아입니다. 1화에서 옥상에 같이 서 있던 사람, 저예요.",
+        "meaning": "I'm Rea. The one on the rooftop with our lead in episode 1? That was me.",
+        "meaningMn": "Би Реа. 1-р ангид гардаг, дээвэр дээр гол дүртэй хамт зогсож байсан хүн нь би шүү дээ.",
+        "audio": "media/ep08-partner-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "partner-noctin",
+        "text": "도하입니다. 1화에서 옥상에 같이 서 있던 사람, 저예요.",
+        "meaning": "I'm Doha. The one on the rooftop with our lead in episode 1? That was me.",
+        "meaningMn": "Би Доха. 1-р ангид гардаг, дээвэр дээр гол дүртэй хамт зогсож байсан хүн нь би шүү дээ.",
+        "audio": "media/ep08-partner-noctin-02.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-maknae-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "maknae-rivet",
+        "text": "막내 윤슬입니다! 저 지금 심장이 너무 뛰어요!",
+        "meaning": "I'm Yunseul, the youngest! My heart is pounding right now!",
+        "meaningMn": "Би багийн отгон Юнсүл! Одоо зүрх минь маш хүчтэй цохилж байна!",
+        "audio": "media/ep08-maknae-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "maknae-noctin",
+        "text": "막내 제이든입니다! 저 지금 심장이 너무 뛰어요!",
+        "meaning": "I'm Jayden, the youngest! My heart is pounding right now!",
+        "meaningMn": "Би багийн отгон Жэйдэн! Одоо зүрх минь маш хүчтэй цохилж байна!",
+        "audio": "media/ep08-maknae-noctin-01.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-04",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "그리고 우리 다섯 번째 멤버, {이름}!",
+        "meaning": "And our fifth member, {name}!",
+        "meaningMn": "Тэгээд манай тав дахь гишүүн, {name}!",
+        "audio": "media/ep08-leader-rivet-04.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "그리고 우리 다섯 번째 멤버, {이름}!",
+        "meaning": "And our fifth member, {name}!",
+        "meaningMn": "Тэгээд манай тав дахь гишүүн, {name}!",
+        "audio": "media/ep08-leader-noctin-04.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i4",
+      "text": "안녕하세요. 처음엔 제가 이 무대에 서도 되나 싶었어요. 다섯이 같이 서서인지 생각보다 덜 떨렸어요.",
+      "meaning": "Hello. At first I wondered if it was really okay for me to be on this stage. Maybe because the five of us stood together, I was less nervous than I expected.",
+      "meaningMn": "Сайн байна уу. Эхэндээ би энэ тайзан дээр зогсож болох юм болов уу гэж бодсон. Тавуулаа хамт зогссон болоод ч тэр үү, бодсоноосоо бага сандарлаа.",
+      "skill": "ko.speaking.greet",
+      "difficulty": 1,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-13.mp3",
+      "blanks": [
+       "되나 싶었어요",
+       "서서인지"
+      ],
+      "reaskBy": "audience",
+      "take": true,
+      "only": "idol",
+      "answerSec": 24,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ask-seoul",
+      "byTeam": {
+       "rivet": {
+        "speaker": "partner-rivet",
+        "text": "서울, 어때요?",
+        "meaning": "So, how's Seoul?",
+        "meaningMn": "Сөүл ямар байна?",
+        "audio": "media/ep06-partner-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "partner-noctin",
+        "text": "서울, 어때요?",
+        "meaning": "So, how's Seoul?",
+        "meaningMn": "Сөүл ямар байна?",
+        "audio": "media/ep06-partner-noctin-02.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i5",
+      "text": "아직 잘 몰라요. 그래서 매일 재밌어요.",
+      "meaning": "I still don't know much. That's why every day is fun.",
+      "meaningMn": "Одоохондоо сайн мэдэхгүй байна. Тийм болохоор өдөр бүр сонирхолтой байна.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep05-model-04.mp3",
+      "blanks": [
+       "잘 몰라요",
+       "그래서"
+      ],
+      "reaskBy": "audience",
+      "slot": "ownLine",
+      "take": true,
+      "pick": {
+       "ko": "무대에서 할 내 대사",
+       "en": "The line you'll say on stage",
+       "mn": "Тайзан дээр хэлэх миний үг"
+      },
+      "candidates": [
+       {
+        "id": "s1e08-i5",
+        "text": "아직 잘 몰라요. 그래서 매일 재밌어요.",
+        "meaning": "I still don't know much. That's why every day is fun.",
+        "meaningMn": "Одоохондоо сайн мэдэхгүй байна. Тийм болохоор өдөр бүр сонирхолтой байна.",
+        "skill": "ko.speaking.explain",
+        "to": "friend",
+        "difficulty": 1,
+        "modelAudio": "media/ep05-model-04.mp3",
+        "blanks": [
+         "잘 몰라요",
+         "그래서"
+        ],
+        "answerSec": 12,
+        "reviewed": true
+       },
+       {
+        "id": "s1e08-i5-c2",
+        "text": "아직 서툴러요. 그래도 어제보다 오늘이 나아요.",
+        "meaning": "I'm still clumsy. But today is better than yesterday.",
+        "meaningMn": "Одоохондоо болхи байна. Гэхдээ өнөөдөр өчигдрийнхөөс дээр байна.",
+        "skill": "ko.speaking.status",
+        "to": "friend",
+        "difficulty": 1,
+        "modelAudio": "media/ep05-model-05.mp3",
+        "blanks": [
+         "그래도",
+         "어제보다"
+        ],
+        "answerSec": 14,
+        "reviewed": true
+       },
+       {
+        "id": "s1e08-i5-c3",
+        "text": "길을 자주 잃어요. 그래서 매일 새 길을 알게 돼요.",
+        "meaning": "I get lost a lot. So every day I find a new street.",
+        "meaningMn": "Би байнга төөрдөг. Тийм болохоор өдөр бүр шинэ гудамж олж мэддэг.",
+        "skill": "ko.speaking.explain",
+        "to": "friend",
+        "difficulty": 1,
+        "modelAudio": "media/ep05-model-06.mp3",
+        "blanks": [
+         "그래서",
+         "알게 돼요"
+        ],
+        "answerSec": 14,
+        "reviewed": true
+       }
+      ],
+      "only": "idol",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-05",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "자, 이제 관객분들이 질문 보드에 붙여 주신 질문 두 장을 뽑아 볼게요!",
+        "meaning": "All right, now let's pick two of the questions you posted on the question board!",
+        "meaningMn": "За, одоо үзэгчдийн асуултын самбарт наасан асуултаас хоёрыг сугалъя!",
+        "audio": "media/ep08-leader-rivet-05.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "자, 이제 관객분들이 질문 보드에 붙여 주신 질문 두 장을 뽑아 볼게요!",
+        "meaning": "All right, now let's pick two of the questions you posted on the question board!",
+        "meaningMn": "За, одоо үзэгчдийн асуултын самбарт наасан асуултаас хоёрыг сугалъя!",
+        "audio": "media/ep08-leader-noctin-05.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-06",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "첫 번째 질문이에요. 「오늘 무대에서 제일 아찔했던 순간은요?」",
+        "meaning": "First question. \"What was the scariest moment on stage today?\"",
+        "meaningMn": "Эхний асуулт. «Өнөөдөр тайзан дээр хамгийн их сандарсан мөч юу байсан бэ?»",
+        "audio": "media/ep08-leader-rivet-06.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "첫 번째 질문이에요. 「오늘 무대에서 제일 아찔했던 순간은요?」",
+        "meaning": "First question. \"What was the scariest moment on stage today?\"",
+        "meaningMn": "Эхний асуулт. «Өнөөдөр тайзан дээр хамгийн их сандарсан мөч юу байсан бэ?»",
+        "audio": "media/ep08-leader-noctin-06.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i6",
+      "text": "아까 첫 소절에서 반 박자 늦을 뻔했어요. 옆에서 맞춰 준 멤버들한테 정말 고마워요.",
+      "meaning": "Just now I almost came in half a beat late on the first line. I'm really grateful to the members beside me who kept me in time.",
+      "meaningMn": "Түрүүн дууны эхний мөрийг хагас цохилтоор хоцроож эхлэх шахлаа. Хажууд минь хэмнэлээ тааруулж өгсөн гишүүддээ үнэхээр их баярлалаа.",
+      "skill": "ko.speaking.thank",
+      "difficulty": 3,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-23.mp3",
+      "blanks": [
+       "뻔했어요",
+       "고마워요"
+      ],
+      "reaskBy": "audience",
+      "only": "idol",
+      "answerSec": 21,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-maknae-02",
+      "byTeam": {
+       "rivet": {
+        "speaker": "maknae-rivet",
+        "text": "저도요! 저는 신발이 벗겨질 뻔했어요!",
+        "meaning": "Me too! My shoe almost came off!",
+        "meaningMn": "Би ч бас! Миний гутал мултрах шахсан!",
+        "audio": "media/ep08-maknae-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "maknae-noctin",
+        "text": "저도요! 저는 신발이 벗겨질 뻔했어요!",
+        "meaning": "Me too! My shoe almost came off!",
+        "meaningMn": "Би ч бас! Миний гутал мултрах шахсан!",
+        "audio": "media/ep08-maknae-noctin-02.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-07",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "두 번째요. 「이 노래, 처음부터 좋았어요?」",
+        "meaning": "Second one. \"Did you like this song from the start?\"",
+        "meaningMn": "Хоёр дахь нь. «Энэ дуу анхнаасаа таалагдсан уу?»",
+        "audio": "media/ep08-leader-rivet-07.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "두 번째요. 「이 노래, 처음부터 좋았어요?」",
+        "meaning": "Second one. \"Did you like this song from the start?\"",
+        "meaningMn": "Хоёр дахь нь. «Энэ дуу анхнаасаа таалагдсан уу?»",
+        "audio": "media/ep08-leader-noctin-07.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-i7",
+      "text": "연습할수록 이 노래가 더 좋아졌어요. 같이 연습해 준 멤버들 덕분이에요.",
+      "meaning": "The more we practiced, the more I loved this song. It's thanks to the members who practiced with me.",
+      "meaningMn": "Бэлтгэл хийх тусам энэ дуу надад улам их таалагдсан. Хамт бэлтгэл хийсэн гишүүдийн маань ач.",
+      "skill": "ko.speaking.thank",
+      "difficulty": 3,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-24.mp3",
+      "blanks": [
+       "할수록",
+       "덕분이에요"
+      ],
+      "reaskBy": "audience",
+      "only": "idol",
+      "answerSec": 19,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-audience-03",
+      "speaker": "audience",
+      "text": "{이름}! {이름}! 사랑해!",
+      "meaning": "{name}! {name}! We love you!",
+      "meaningMn": "{name}! {name}! Бид чамд хайртай!",
+      "audio": "media/ep08-audience-03.mp3",
+      "still": null,
+      "only": "idol"
+     },
+     {
+      "type": "actor",
+      "id": "cheer-team-again",
+      "byTeam": {
+       "rivet": {
+        "speaker": "audience",
+        "text": "리벳! 리벳! 리벳!",
+        "meaning": "RIVET! RIVET! RIVET!",
+        "meaningMn": "RIVET! RIVET! RIVET!",
+        "audio": "media/ep08-audience-01.mp3"
+       },
+       "noctin": {
+        "speaker": "audience",
+        "text": "녹틴! 녹틴! 녹틴!",
+        "meaning": "NOCTIN! NOCTIN! NOCTIN!",
+        "meaningMn": "NOCTIN! NOCTIN! NOCTIN!",
+        "audio": "media/ep08-audience-02.mp3"
+       }
+      },
+      "only": "idol"
+     },
+     {
+      "type": "stage",
+      "id": "curtain-falls-idol",
+      "still": {
+       "rivet": null,
+       "noctin": null
+      },
+      "caption": {
+       "ko": "다섯이 손을 잡고 높이 들었다가 같이 고개를 숙인다. 통역 없이 3분. 막이 내린다.",
+       "en": "You join hands, raise them high, and bow together. Three minutes with no interpreter. The curtain comes down.",
+       "mn": "Бид тав гар гараасаа барилцаж, дээш өргөөд хамт бөхийлөө. Орчуулагчгүйгээр 3 минут. Хөшиг хаагдлаа."
+      },
+      "only": "idol"
+     },
+     {
+      "type": "stage",
+      "id": "lineup-actor",
+      "still": {
+       "rivet": null,
+       "noctin": null
+      },
+      "caption": {
+       "ko": "상영이 끝나고 불이 켜진다. 출연진 다섯이 함께 걸어 나와 화면 앞에 나란히 선다. 내 자리는 한가운데다.",
+       "en": "The screening ends and the lights come on. The five of you in the cast walk out together and line up in front of the screen. Your place is right in the middle.",
+       "mn": "1-р анги дуусаж, гэрэл аслаа. Жүжигчид бид тав хамт гарч ирээд дэлгэцийн өмнө зэрэгцэн зогслоо. Би яг голд нь зогсож байна."
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "greet-actor",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "다 같이 인사할게요. 둘, 셋!",
+        "meaning": "Let's all say hello. Two, three!",
+        "meaningMn": "Бүгдээрээ мэндчилье. Хоёр, гурав!",
+        "audio": "media/ep08-leader-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "다 같이 인사할게요. 둘, 셋!",
+        "meaning": "Let's all say hello. Two, three!",
+        "meaningMn": "Бүгдээрээ мэндчилье. Хоёр, гурав!",
+        "audio": "media/ep08-leader-noctin-02.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "self",
+      "id": "s1e08-hello-cast",
+      "text": "안녕하세요, 「안녕, 서울」입니다!",
+      "meaning": "Hello, we're the cast of \"Hello, Seoul\"!",
+      "meaningMn": "Сайн байна уу, бид «Сайн уу, Сөүл» драмын жүжигчид байна!",
+      "audio": "media/ep08-model-25.mp3",
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-08",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "카린입니다. 오늘 보러 와 주셔서 정말 감사해요.",
+        "meaning": "I'm Karin. Thank you so much for coming to watch today.",
+        "meaningMn": "Би Карин. Өнөөдөр үзэхээр ирсэнд үнэхээр их баярлалаа.",
+        "audio": "media/ep08-leader-rivet-08.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "태혁입니다. 오늘 보러 와 주셔서 정말 감사해요.",
+        "meaning": "I'm Taehyuk. Thank you so much for coming to watch today.",
+        "meaningMn": "Би Тэхёг. Өнөөдөр үзэхээр ирсэнд үнэхээр их баярлалаа.",
+        "audio": "media/ep08-leader-noctin-08.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-visual-02",
+      "byTeam": {
+       "rivet": {
+        "speaker": "visual-rivet",
+        "text": "루이입니다. 1화, 재미있게 보셨어요?",
+        "meaning": "I'm Rui. Did you enjoy episode 1?",
+        "meaningMn": "Би Руи. 1-р анги сонирхолтой байсан уу?",
+        "audio": "media/ep08-visual-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "visual-noctin",
+        "text": "카일입니다. 1화, 재미있게 보셨어요?",
+        "meaning": "I'm Kyle. Did you enjoy episode 1?",
+        "meaningMn": "Би Кайл. 1-р анги сонирхолтой байсан уу?",
+        "audio": "media/ep08-visual-noctin-02.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-partner-03",
+      "byTeam": {
+       "rivet": {
+        "speaker": "partner-rivet",
+        "text": "주원 역을 맡은 레아입니다. 옥상에 바람이 정말 많이 불었어요.",
+        "meaning": "I'm Rea, and I play Juwon. It was really windy up on that rooftop.",
+        "meaningMn": "Би Жүвоны дүрд тоглосон Реа. Дээвэр дээр үнэхээр их салхитай байсан.",
+        "audio": "media/ep08-partner-rivet-03.mp3"
+       },
+       "noctin": {
+        "speaker": "partner-noctin",
+        "text": "주원 역을 맡은 도하입니다. 옥상에 바람이 정말 많이 불었어요.",
+        "meaning": "I'm Doha, and I play Juwon. It was really windy up on that rooftop.",
+        "meaningMn": "Би Жүвоны дүрд тоглосон Доха. Дээвэр дээр үнэхээр их салхитай байсан.",
+        "audio": "media/ep08-partner-noctin-03.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-maknae-03",
+      "byTeam": {
+       "rivet": {
+        "speaker": "maknae-rivet",
+        "text": "윤슬입니다! 저는 제 얼굴이 나올 때마다 눈을 감았어요!",
+        "meaning": "I'm Yunseul! I closed my eyes every time my face came up!",
+        "meaningMn": "Би Юнсүл! Дэлгэц дээр царай минь гарах болгонд нүдээ аниад байсан!",
+        "audio": "media/ep08-maknae-rivet-03.mp3"
+       },
+       "noctin": {
+        "speaker": "maknae-noctin",
+        "text": "제이든입니다! 저는 제 얼굴이 나올 때마다 눈을 감았어요!",
+        "meaning": "I'm Jayden! I closed my eyes every time my face came up!",
+        "meaningMn": "Би Жэйдэн! Дэлгэц дээр царай минь гарах болгонд нүдээ аниад байсан!",
+        "audio": "media/ep08-maknae-noctin-03.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-09",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "그리고 우리 주연, {이름}!",
+        "meaning": "And our lead, {name}!",
+        "meaningMn": "Тэгээд манай гол дүрийн жүжигчин, {name}!",
+        "audio": "media/ep08-leader-rivet-09.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "그리고 우리 주연, {이름}!",
+        "meaning": "And our lead, {name}!",
+        "meaningMn": "Тэгээд манай гол дүрийн жүжигчин, {name}!",
+        "audio": "media/ep08-leader-noctin-09.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-a4",
+      "text": "안녕하세요. 처음엔 제가 주연을 맡아도 되나 싶었어요. 다들 옆에 있어서인지 생각보다 덜 떨려요.",
+      "meaning": "Hello. At first I wondered if it was really okay for me to play the lead. Maybe because everyone is beside me, I'm less nervous than I expected.",
+      "meaningMn": "Сайн байна уу. Эхэндээ би гол дүрд тоглож болох юм болов уу гэж бодсон. Бүгд хажууд минь байгаа болоод ч тэр үү, бодсоноосоо бага сандарч байна.",
+      "skill": "ko.speaking.greet",
+      "difficulty": 1,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-15.mp3",
+      "blanks": [
+       "되나 싶었어요",
+       "있어서인지"
+      ],
+      "reaskBy": "audience",
+      "take": true,
+      "only": "actor",
+      "answerSec": 24,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ask-seoul-actor",
+      "byTeam": {
+       "rivet": {
+        "speaker": "partner-rivet",
+        "text": "서울, 어때요?",
+        "meaning": "So, how's Seoul?",
+        "meaningMn": "Сөүл ямар байна?",
+        "audio": "media/ep06-partner-rivet-02.mp3"
+       },
+       "noctin": {
+        "speaker": "partner-noctin",
+        "text": "서울, 어때요?",
+        "meaning": "So, how's Seoul?",
+        "meaningMn": "Сөүл ямар байна?",
+        "audio": "media/ep06-partner-noctin-02.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-a7",
+      "text": "아직 잘 몰라요. 그래서 매일 재밌어요.",
+      "meaning": "I still don't know much. That's why every day is fun.",
+      "meaningMn": "Одоохондоо сайн мэдэхгүй байна. Тийм болохоор өдөр бүр сонирхолтой байна.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep05-model-04.mp3",
+      "blanks": [
+       "잘 몰라요",
+       "그래서"
+      ],
+      "reaskBy": "audience",
+      "slot": "ownLine",
+      "take": true,
+      "pick": {
+       "ko": "무대에서 할 내 대사",
+       "en": "The line you'll say on stage",
+       "mn": "Тайзан дээр хэлэх миний үг"
+      },
+      "candidates": [
+       {
+        "id": "s1e08-a7",
+        "text": "아직 잘 몰라요. 그래서 매일 재밌어요.",
+        "meaning": "I still don't know much. That's why every day is fun.",
+        "meaningMn": "Одоохондоо сайн мэдэхгүй байна. Тийм болохоор өдөр бүр сонирхолтой байна.",
+        "skill": "ko.speaking.explain",
+        "to": "friend",
+        "difficulty": 1,
+        "modelAudio": "media/ep05-model-04.mp3",
+        "blanks": [
+         "잘 몰라요",
+         "그래서"
+        ],
+        "answerSec": 12,
+        "reviewed": true
+       },
+       {
+        "id": "s1e08-a7-c2",
+        "text": "아직 서툴러요. 그래도 어제보다 오늘이 나아요.",
+        "meaning": "I'm still clumsy. But today is better than yesterday.",
+        "meaningMn": "Одоохондоо болхи байна. Гэхдээ өнөөдөр өчигдрийнхөөс дээр байна.",
+        "skill": "ko.speaking.status",
+        "to": "friend",
+        "difficulty": 1,
+        "modelAudio": "media/ep05-model-05.mp3",
+        "blanks": [
+         "그래도",
+         "어제보다"
+        ],
+        "answerSec": 14,
+        "reviewed": true
+       },
+       {
+        "id": "s1e08-a7-c3",
+        "text": "길을 자주 잃어요. 그래서 매일 새 길을 알게 돼요.",
+        "meaning": "I get lost a lot. So every day I find a new street.",
+        "meaningMn": "Би байнга төөрдөг. Тийм болохоор өдөр бүр шинэ гудамж олж мэддэг.",
+        "skill": "ko.speaking.explain",
+        "to": "friend",
+        "difficulty": 1,
+        "modelAudio": "media/ep05-model-06.mp3",
+        "blanks": [
+         "그래서",
+         "알게 돼요"
+        ],
+        "answerSec": 14,
+        "reviewed": true
+       }
+      ],
+      "only": "actor",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-10",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "자, 이제 질문을 받을게요! 먼저 질문 보드에서 한 장 뽑아 볼게요.",
+        "meaning": "All right, time for questions! First, let's pick one from the question board.",
+        "meaningMn": "За, одоо асуулт авъя! Эхлээд асуултын самбараас нэгийг сугалъя.",
+        "audio": "media/ep08-leader-rivet-10.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "자, 이제 질문을 받을게요! 먼저 질문 보드에서 한 장 뽑아 볼게요.",
+        "meaning": "All right, time for questions! First, let's pick one from the question board.",
+        "meaningMn": "За, одоо асуулт авъя! Эхлээд асуултын самбараас нэгийг сугалъя.",
+        "audio": "media/ep08-leader-noctin-10.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-11",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "첫 번째 질문이에요. 「옥상 장면 찍을 때 제일 힘들었던 건 뭐예요?」",
+        "meaning": "First question. \"What was the hardest part of shooting the rooftop scene?\"",
+        "meaningMn": "Эхний асуулт. «Дээвэр дээрх хэсгийн зургийг авахад хамгийн хэцүү нь юу байсан бэ?»",
+        "audio": "media/ep08-leader-rivet-11.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "첫 번째 질문이에요. 「옥상 장면 찍을 때 제일 힘들었던 건 뭐예요?」",
+        "meaning": "First question. \"What was the hardest part of shooting the rooftop scene?\"",
+        "meaningMn": "Эхний асуулт. «Дээвэр дээрх хэсгийн зургийг авахад хамгийн хэцүү нь юу байсан бэ?»",
+        "audio": "media/ep08-leader-noctin-11.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-a5",
+      "text": "옥상 장면은 해가 너무 빨리 져서 다 못 찍을 뻔했어요. 끝까지 같이 뛰어 준 스태프분들께 정말 감사해요.",
+      "meaning": "For the rooftop scene, the sun set so fast that we almost didn't finish shooting. I'm really grateful to the staff who ran with us to the end.",
+      "meaningMn": "Дээвэр дээрх хэсгийг авах үед нар хэт хурдан жаргаад, бүгдийг нь авч амжихгүй шахсан. Эцсийг нь хүртэл хамт гүйсэн ажилтнууддаа үнэхээр их баярлалаа.",
+      "skill": "ko.speaking.thank",
+      "difficulty": 3,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-26.mp3",
+      "blanks": [
+       "뻔했어요",
+       "감사해요"
+      ],
+      "reaskBy": "audience",
+      "only": "actor",
+      "answerSec": 25,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-12",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "다음은 객석에서 직접 받을게요. 네, 거기 손 드신 분!",
+        "meaning": "Next, one straight from the audience. Yes, you with your hand up!",
+        "meaningMn": "Дараагийн асуултыг танхимаас шууд авъя. За, тэнд гараа өргөсөн хүн!",
+        "audio": "media/ep08-leader-rivet-12.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "다음은 객석에서 직접 받을게요. 네, 거기 손 드신 분!",
+        "meaning": "Next, one straight from the audience. Yes, you with your hand up!",
+        "meaningMn": "Дараагийн асуултыг танхимаас шууд авъя. За, тэнд гараа өргөсөн хүн!",
+        "audio": "media/ep08-leader-noctin-12.mp3"
+       }
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-audience-04",
+      "speaker": "audience",
+      "text": "방금 인사하면서 하신 말이요, 옥상 장면에도 나왔잖아요. 그 대사는 작가님이 쓰신 거예요?",
+      "meaning": "What you said in your greeting just now was in the rooftop scene too, right? Did the screenwriter come up with that line?",
+      "meaningMn": "Сая мэндлэхдээ хэлсэн үг чинь дээвэр дээрх хэсэгт ч гардаг шүү дээ. Тэр үгийг зохиолч бичсэн үү?",
+      "audio": "media/ep08-audience-04.mp3",
+      "only": "actor"
+     },
+     {
+      "type": "student",
+      "id": "s1e08-a6",
+      "text": "아니요, 제가 고친 대사예요. 그 줄을 믿어 주신 감독님께 감사드려요.",
+      "meaning": "No, it's a line I rewrote. I'm grateful to the director, who trusted that line.",
+      "meaningMn": "Үгүй ээ, миний засаж бичсэн үг. Тэр мөрөнд итгэсэн найруулагчдаа баярлалаа.",
+      "skill": "ko.speaking.thank",
+      "difficulty": 3,
+      "to": "audience",
+      "modelAudio": "media/ep08-model-27.mp3",
+      "blanks": [
+       "제가 고친 대사예요",
+       "감사드려요"
+      ],
+      "reaskBy": "audience",
+      "only": "actor",
+      "answerSec": 18,
+      "reviewed": true
+     },
+     {
+      "type": "stage",
+      "id": "curtain-falls-actor",
+      "caption": {
+       "ko": "객석이 박수를 친다. 다섯이 손을 잡고 같이 고개를 숙인다. 통역 없이 3분. 막이 내린다.",
+       "en": "The audience claps. You join hands and bow together. Three minutes with no interpreter. The curtain comes down.",
+       "mn": "Үзэгчид алга ташлаа. Бид тав гар гараасаа барилцаад хамт бөхийлөө. Орчуулагчгүйгээр 3 минут. Хөшиг хаагдлаа."
+      },
+      "only": "actor"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-stage-01",
+      "speaker": "stage",
+      "text": "잘했어.",
+      "meaning": "Good job.",
+      "meaningMn": "Сайн хийлээ.",
+      "audio": "media/ep08-stage-01.mp3",
+      "gloss": true
+     },
+     {
+      "type": "stage",
+      "id": "stairs",
+      "still": null,
+      "caption": {
+       "ko": "무대 뒤 계단. 하린이 휴대폰의 천을 걷고 소리를 켜서 말없이 건넨다. 그리고 무전을 받으며 돌아선다.",
+       "en": "The backstage stairs. Harin takes the cloth off your phone, turns the sound on, and hands it to you without a word. Then a call comes in on the radio, and Harin turns away.",
+       "mn": "Тайзны ар талын шат. Харин утасны даавууг авч, дууг нь нээгээд үг дуугүй надад өглөө. Тэгээд рацаар ярьсаар эргэж явлаа."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "call",
+      "view": "call",
+      "caller": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "clock": "19:41",
+      "from": 47,
+      "time": {
+       "ko": "통화 시간 47분",
+       "en": "Call time 47 min",
+       "mn": "Дуудлагын хугацаа 47 минут"
+      },
+      "still": null
+     },
+     {
+      "type": "stage",
+      "id": "applause",
+      "caption": {
+       "ko": "휴대폰 저쪽에서 박수 소리가 들린다. 음악은 없다.",
+       "en": "From the other end of the phone, you hear applause. There's no music.",
+       "mn": "Утасны цаанаас алга ташилт сонсогдож байна. Хөгжим алга."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-mom-01",
+      "speaker": "mom",
+      "text": "…밥 먹었어?",
+      "meaning": "…Did you eat?",
+      "meaningMn": "…Хоолоо идсэн үү?",
+      "audio": "media/ep08-mom-01.mp3",
+      "phone": true,
+      "family": true,
+      "gloss": true
+     }
+    ]
+   },
+   {
+    "n": 8,
+    "id": "s1e08.8",
+    "title": {
+     "ko": "같이 먹자",
+     "en": "Let's eat together",
+     "mn": "Хамт хооллоё"
+    },
+    "place": {
+     "ko": "무대 뒤 계단, 막이 내린 뒤",
+     "en": "The backstage stairs, after the curtain comes down",
+     "mn": "Тайзны ар талын шат, хөшиг хаагдсаны дараа"
+    },
+    "still": null,
+    "kind": "story",
+    "items": [
+     {
+      "type": "stage",
+      "id": "setup-8",
+      "setup": true,
+      "caption": {
+       "ko": "무대 뒤 계단, 막이 내린 바로 뒤. 영상 통화가 아직 이어져 있다. 엄마가 내 대답을 기다린다.",
+       "en": "The backstage stairs, right after the curtain came down. The video call is still on. Mom is waiting for your answer.",
+       "mn": "Тайзны ар талын шат, хөшиг дөнгөж хаагдсаны дараа. Видео дуудлага үргэлжилсээр байна. Ээж миний хариуг хүлээж байна."
+      }
+     },
+     {
+      "type": "self",
+      "id": "s1e08-to-mom",
+      "aloud": true,
+      "family": true,
+      "skippable": true,
+      "text": "아니. 엄마는 밥 먹었어?",
+      "meaning": "No. Did you eat, Mom?",
+      "meaningMn": "Үгүй. Ээж хоолоо идсэн үү?"
+     },
+     {
+      "type": "actor",
+      "id": "ep08-mom-02",
+      "speaker": "mom",
+      "text": "…아니.",
+      "meaning": "…No.",
+      "meaningMn": "…Үгүй.",
+      "audio": "media/ep08-mom-02.mp3",
+      "phone": true,
+      "family": true
+     },
+     {
+      "type": "stage",
+      "id": "footsteps",
+      "still": {
+       "rivet": null,
+       "noctin": null
+      },
+      "caption": {
+       "rivet": {
+        "ko": "계단 위에서 발소리 넷이 쏟아진다. 윤슬이 제일 먼저 나를 끌어안고, 나머지 셋의 팔이 그 위로 포개진다.",
+        "en": "Four sets of footsteps come pounding down the stairs. Yunseul throws both arms around you first, and the other three pile on.",
+        "mn": "Шатны дээрээс дөрвөн хүний хөлийн чимээ буулаа. Юнсүл хамгийн түрүүнд намайг тэвэрч, нөгөө гурав маань дээрээс нь тэврэлдлээ."
+       },
+       "noctin": {
+        "ko": "계단 위에서 발소리 넷이 쏟아진다. 제이든이 제일 먼저 나를 끌어안고, 나머지 셋의 팔이 그 위로 포개진다.",
+        "en": "Four sets of footsteps come pounding down the stairs. Jayden throws both arms around you first, and the other three pile on.",
+        "mn": "Шатны дээрээс дөрвөн хүний хөлийн чимээ буулаа. Жэйдэн хамгийн түрүүнд намайг тэвэрч, нөгөө гурав маань дээрээс нь тэврэлдлээ."
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-maknae-04",
+      "byTeam": {
+       "rivet": {
+        "speaker": "maknae-rivet",
+        "text": "여기 있었네! 한참 찾았잖아. 우리 해냈어!",
+        "meaning": "There you are! We've been looking everywhere for you. We did it!",
+        "meaningMn": "Энд байсан юм уу! Чамайг зөндөө хайлаа. Бид чадлаа!",
+        "audio": "media/ep08-maknae-rivet-04.mp3"
+       },
+       "noctin": {
+        "speaker": "maknae-noctin",
+        "text": "여기 있었네! 한참 찾았잖아. 우리 해냈어!",
+        "meaning": "There you are! We've been looking everywhere for you. We did it!",
+        "meaningMn": "Энд байсан юм уу! Чамайг зөндөө хайлаа. Бид чадлаа!",
+        "audio": "media/ep08-maknae-noctin-04.mp3"
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-visual-03",
+      "byTeam": {
+       "rivet": {
+        "speaker": "visual-rivet",
+        "byDream": {
+         "idol": {
+          "text": "찾았네, 네 박자.",
+          "meaning": "You found it. Your own beat.",
+          "meaningMn": "Олчихсон байна, өөрийнхөө хэмнэлийг.",
+          "audio": "media/ep08-visual-rivet-03.mp3"
+         },
+         "actor": {
+          "text": "찾았네, 네 호흡.",
+          "meaning": "You found it. Your own timing.",
+          "meaningMn": "Олчихсон байна, өөрийнхөө амьсгалыг.",
+          "audio": "media/ep08-visual-rivet-04.mp3"
+         }
+        }
+       },
+       "noctin": {
+        "speaker": "visual-noctin",
+        "byDream": {
+         "idol": {
+          "text": "찾았네, 네 박자.",
+          "meaning": "You found it. Your own beat.",
+          "meaningMn": "Олчихсон байна, өөрийнхөө хэмнэлийг.",
+          "audio": "media/ep08-visual-noctin-03.mp3"
+         },
+         "actor": {
+          "text": "찾았네, 네 호흡.",
+          "meaning": "You found it. Your own timing.",
+          "meaningMn": "Олчихсон байна, өөрийнхөө амьсгалыг.",
+          "audio": "media/ep08-visual-noctin-04.mp3"
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-13",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "밥 먹으러 가자. 다섯이 다 같이.",
+        "meaning": "Let's go eat. All five of us.",
+        "meaningMn": "Хоолонд явцгаая. Тавуулаа бүгдээрээ.",
+        "audio": "media/ep08-leader-rivet-13.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "밥 먹으러 가자. 다섯이 다 같이.",
+        "meaning": "Let's go eat. All five of us.",
+        "meaningMn": "Хоолонд явцгаая. Тавуулаа бүгдээрээ.",
+        "audio": "media/ep08-leader-noctin-13.mp3"
+       }
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-leader-14",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "…어머니셔? 그럼 오늘은 어머니랑 먹어. 우리도 오늘은 집에 갈게. 밥은 내일 다섯이 다 같이 먹자.",
+        "meaning": "…Is that your mother? Then eat with her tonight. We'll all head home too. Let's have that meal tomorrow, all five of us.",
+        "meaningMn": "…Ээж чинь үү? Тэгвэл өнөөдөр ээжтэйгээ хамт идээрэй. Бид ч өнөөдөр гэртээ харья. Маргааш тавуулаа хамт хооллоё.",
+        "audio": "media/ep08-leader-rivet-14.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "…어머니셔? 그럼 오늘은 어머니랑 먹어. 우리도 오늘은 집에 갈게. 밥은 내일 다섯이 다 같이 먹자.",
+        "meaning": "…Is that your mother? Then eat with her tonight. We'll all head home too. Let's have that meal tomorrow, all five of us.",
+        "meaningMn": "…Ээж чинь үү? Тэгвэл өнөөдөр ээжтэйгээ хамт идээрэй. Бид ч өнөөдөр гэртээ харья. Маргааш тавуулаа хамт хооллоё.",
+        "audio": "media/ep08-leader-noctin-14.mp3"
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "bow",
+      "caption": {
+       "ko": "넷이 휴대폰 화면에 대고 꾸벅 고개를 숙인다. 화면 속에서 엄마의 손이 흔들린다. 넷은 발소리를 죽이며 계단을 올라간다.",
+       "en": "The four of them bow to the phone screen. On it, you see Mom's hand wave back. Then they tiptoe back up the stairs.",
+       "mn": "Дөрвүүлээ утасны дэлгэц рүү бөхийлөө. Дэлгэцэн дээр ээжийн гар даллаж байна. Дөрвүүлээ хөлийн чимээгээ намдаан шатаар өгслөө."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "cafeteria",
+      "still": null,
+      "caption": {
+       "ko": "그날 밤, 문 닫은 학생 식당. 이모가 불 하나를 켠다. 휴대폰을 식탁에 세워 둔다. 화면에는 엄마의 손만 보이고, 벽시계 소리가 들린다.",
+       "en": "That night, in the closed cafeteria. The cook turns on one light. You prop your phone up on the table. All you can see on the screen is Mom's hands, and you can hear the wall clock ticking.",
+       "mn": "Тэр шөнө, хаасан цайны газар. Цайны газрын эгч нэг гэрэл асаалаа. Утсаа ширээн дээр босгож тавив. Дэлгэцэн дээр зөвхөн ээжийн гар харагдаж, ханын цагны чимээ сонсогдоно."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-imo-01",
+      "speaker": "imo",
+      "text": "어머니, 식사하셨어요?",
+      "meaning": "Ma'am, have you had your meal?",
+      "meaningMn": "Ээж нь ээ, та хоолоо идсэн үү?",
+      "audio": "media/ep08-imo-01.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "mom-asks",
+      "caption": {
+       "ko": "화면 속 손이 멈춘다. 엄마가 우리말로 묻는다. 뭐라고 하시는 거야?",
+       "en": "The hands on the screen stop. Mom asks you in your own language: What is she saying?",
+       "mn": "Дэлгэцэн дээрх гар зогслоо. Ээж төрөлх хэлээрээ асуув. Юу гэж байна?"
+      }
+     },
+     {
+      "type": "student",
+      "id": "s1e08-9",
+      "text": "밥 먹었냐고 물어봐.",
+      "meaning": "She's asking if you've eaten.",
+      "meaningMn": "Хоолоо идсэн үү гэж асууж байна.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "parent",
+      "modelAudio": "media/ep08-model-28.mp3",
+      "blanks": [
+       "먹었냐고"
+      ],
+      "reaskBy": "mom",
+      "familySeat": true,
+      "answerSec": 8,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep08-mom-03",
+      "speaker": "mom",
+      "text": "아니요.",
+      "meaning": "No.",
+      "meaningMn": "Үгүй.",
+      "audio": "media/ep08-mom-03.mp3",
+      "phone": true,
+      "family": true
+     },
+     {
+      "type": "stage",
+      "id": "table",
+      "still": null,
+      "caption": {
+       "ko": "이모가 밥상을 차린다. 내가 늘 먹던 그대로다.",
+       "en": "The cook sets the table. It's just what you always have.",
+       "mn": "Цайны газрын эгч хоолоо зассан. Миний байнга иддэг хоол яг хэвээрээ."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-imo-02",
+      "speaker": "imo",
+      "text": "너희 나라 음식은 못 구했다. 다음에 가르쳐 줘.",
+      "meaning": "I couldn't find food from your country. Teach me next time.",
+      "meaningMn": "Танай орны хоолыг олж чадсангүй. Дараа надад зааж өгөөрэй.",
+      "audio": "media/ep08-imo-02.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "eat-together",
+      "caption": {
+       "ko": "화면에서 엄마의 손이 사라졌다가, 밥그릇을 들고 돌아온다. 그렇게 같이 먹는다.",
+       "en": "Mom's hands disappear from the screen, then come back holding a bowl of rice. And so you eat together.",
+       "mn": "Ээжийн гар дэлгэцээс алга болсноо, аягатай хоол барьсаар буцаж ирлээ. Ингээд хамтдаа хооллов."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-imo-03",
+      "speaker": "imo",
+      "text": "한국엔 언제 오세요?",
+      "meaning": "When are you coming to Korea?",
+      "meaningMn": "Солонгост хэзээ ирэх вэ?",
+      "audio": "media/ep08-imo-03.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "pass-on",
+      "caption": {
+       "ko": "이모의 말을 우리말로 엄마에게 옮겨 준다. 화면 속에서 쪽지를 펴는 소리가 난다.",
+       "en": "You pass the question on to Mom in your own language. On the other end, you hear a note being unfolded.",
+       "mn": "Цайны газрын эгчийн үгийг төрөлх хэлээрээ ээжид дамжууллаа. Дэлгэцийн цаанаас цаас дэлгэх чимээ сонсогдоно."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep08-mom-04",
+      "speaker": "mom",
+      "text": "방학에 갈게요.",
+      "meaning": "I'll come during the break.",
+      "meaningMn": "Амралтаар очно оо.",
+      "audio": "media/ep08-mom-04.mp3",
+      "phone": true,
+      "family": true
+     },
+     {
+      "type": "stage",
+      "id": "spoons",
+      "caption": {
+       "ko": "수저 소리와 벽시계 소리만 들린다.",
+       "en": "The only sounds are the spoons and the wall clock.",
+       "mn": "Халбага савхны чимээ, ханын цагны чимээ л сонсогдоно."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "door-note",
+      "still": null,
+      "caption": {
+       "ko": "그날 밤, 기숙사 방문 앞. 옆방 사람이 포스트잇 한 장을 붙여 두었다.",
+       "en": "That night, at your dorm room door. The person next door has left a sticky note.",
+       "mn": "Тэр шөнө, дотуур байрны өрөөний хаалганы өмнө. Хажуу өрөөний хүн нэг зурвас нааж орхижээ."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "postit",
+      "view": "postit",
+      "byDream": {
+       "idol": {
+        "text": "잘 봤어요. 2절까지.",
+        "meaning": "I enjoyed it. All the way through the second verse.",
+        "meaningMn": "Сайхан үзлээ. Хоёр дахь бадаг хүртэл."
+       },
+       "actor": {
+        "text": "잘 봤어요. 싸우는 게 아니었네요.",
+        "meaning": "I enjoyed it. So you weren't fighting after all.",
+        "meaningMn": "Сайхан үзлээ. Хэрэлдэж байгаагүй юм байна."
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "drawer",
+      "still": null,
+      "caption": {
+       "ko": "책상 서랍을 연다. 그동안 받은 포스트잇이 모여 있다.",
+       "en": "You open your desk drawer. All the sticky notes you've gotten so far are in there.",
+       "mn": "Ширээнийхээ шургуулгыг нээлээ. Өдий хүртэл авсан зурвасууд минь тэнд цугларчээ."
+      }
+     },
+     {
+      "type": "stage",
+      "id": "group-photo",
+      "still": {
+       "rivet": null,
+       "noctin": null
+      },
+      "caption": {
+       "ko": "휴대폰이 울린다. 다섯의 방에 사진 한 장이 올라왔다. 막이 오르기 전에 포개진 다섯 손이다.",
+       "en": "Your phone buzzes. There's a photo in the group chat for the five of you. It's your five hands, stacked before the curtain went up.",
+       "mn": "Утас дуугарлаа. Бид тавын чатад нэг зураг орж ирэв. Хөшиг нээгдэхээс өмнө давхарласан таван гар."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "room-hands",
+      "view": "room",
+      "read": true,
+      "names": {
+       "idol": {
+        "rivet": {
+         "ko": "리벳",
+         "en": "RIVET",
+         "mn": "RIVET"
+        },
+        "noctin": {
+         "ko": "녹틴",
+         "en": "NOCTIN",
+         "mn": "NOCTIN"
+        }
+       },
+       "actor": {
+        "ko": "「안녕, 서울」 출연진",
+        "en": "\"Hello, Seoul\" cast",
+        "mn": "«Сайн уу, Сөүл»-ийн жүжигчид"
+       }
+      },
+      "clock": "23:40",
+      "message": {
+       "kind": "bubble",
+       "from": "partner",
+       "text": "하린이 무대 옆에서 찍어 줬어. 우리 손이야.",
+       "meaning": "Harin took this from the side of the stage. It's our hands.",
+       "meaningMn": "Харин тайзны хажуугаас авч өгсөн. Бидний гар."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "room-shaking",
+      "view": "room",
+      "read": true,
+      "names": {
+       "idol": {
+        "rivet": {
+         "ko": "리벳",
+         "en": "RIVET",
+         "mn": "RIVET"
+        },
+        "noctin": {
+         "ko": "녹틴",
+         "en": "NOCTIN",
+         "mn": "NOCTIN"
+        }
+       },
+       "actor": {
+        "ko": "「안녕, 서울」 출연진",
+        "en": "\"Hello, Seoul\" cast",
+        "mn": "«Сайн уу, Сөүл»-ийн жүжигчид"
+       }
+      },
+      "clock": "23:41",
+      "message": {
+       "kind": "bubble",
+       "from": "maknae",
+       "text": "다들 수고했어!!!! 나 집에 왔는데 아직도 떨려.",
+       "meaning": "Great work, everyone!!!! I'm home and I'm still shaking.",
+       "meaningMn": "Бүгдээрээ сайн ажиллалаа!!!! Гэртээ ирсэн ч одоо хүртэл чичирсээр байна."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "room-meal",
+      "view": "room",
+      "read": true,
+      "names": {
+       "idol": {
+        "rivet": {
+         "ko": "리벳",
+         "en": "RIVET",
+         "mn": "RIVET"
+        },
+        "noctin": {
+         "ko": "녹틴",
+         "en": "NOCTIN",
+         "mn": "NOCTIN"
+        }
+       },
+       "actor": {
+        "ko": "「안녕, 서울」 출연진",
+        "en": "\"Hello, Seoul\" cast",
+        "mn": "«Сайн уу, Сөүл»-ийн жүжигчид"
+       }
+      },
+      "clock": "23:42",
+      "message": {
+       "kind": "bubble",
+       "from": "leader",
+       "text": "수고했어. {이름}, 밥은 잘 먹었지?",
+       "meaning": "Great work. {name}, you had a good dinner, right?",
+       "meaningMn": "Сайн ажиллалаа. {name}, хоолоо сайн идсэн биз дээ?"
+      }
+     },
+     {
+      "type": "self",
+      "id": "s1e08-text-thanks",
+      "typed": "room",
+      "text": "네, 잘 먹었어요. 다들 고마워요!",
+      "meaning": "Yes, I ate well. Thank you, everyone!",
+      "meaningMn": "Тийм ээ, сайхан хооллосон. Бүгдэд нь баярлалаа!",
+      "names": {
+       "idol": {
+        "rivet": {
+         "ko": "리벳",
+         "en": "RIVET",
+         "mn": "RIVET"
+        },
+        "noctin": {
+         "ko": "녹틴",
+         "en": "NOCTIN",
+         "mn": "NOCTIN"
+        }
+       },
+       "actor": {
+        "ko": "「안녕, 서울」 출연진",
+        "en": "\"Hello, Seoul\" cast",
+        "mn": "«Сайн уу, Сөүл»-ийн жүжигчид"
+       }
+      },
+      "clock": "23:43"
+     },
+     {
+      "type": "stage",
+      "id": "next-morning",
+      "still": null,
+      "caption": {
+       "ko": "다음 날 아침. 축제는 끝났는데 다섯의 방은 또 울린다.",
+       "en": "The next morning. The festival is over, but the group chat buzzes again.",
+       "mn": "Маргааш өглөө нь. Фестиваль дууссан ч бид тавын чат дахин дуугарлаа."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "room-lunch",
+      "view": "room",
+      "read": true,
+      "names": {
+       "idol": {
+        "rivet": {
+         "ko": "리벳",
+         "en": "RIVET",
+         "mn": "RIVET"
+        },
+        "noctin": {
+         "ko": "녹틴",
+         "en": "NOCTIN",
+         "mn": "NOCTIN"
+        }
+       },
+       "actor": {
+        "ko": "「안녕, 서울」 출연진",
+        "en": "\"Hello, Seoul\" cast",
+        "mn": "«Сайн уу, Сөүл»-ийн жүжигчид"
+       }
+      },
+      "clock": "09:10",
+      "message": {
+       "kind": "bubble",
+       "from": "maknae",
+       "text": "오늘 점심 다섯이 먹는 거 안 잊었지? 몇 시?",
+       "meaning": "You didn't forget that all five of us are having lunch today, right? What time?",
+       "meaningMn": "Өнөөдөр тавуулаа өдрийн хоол иднэ гэснээ мартаагүй биз дээ? Хэдэн цагт?"
+      }
+     },
+     {
+      "type": "screen",
+      "id": "note-mom-3",
+      "view": "chat",
+      "kind": "dm",
+      "clock": "09:12",
+      "room": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "messages": [
+       {
+        "from": "mom",
+        "text": "밥 먹엇어? 선생님, 맞아?",
+        "meaning": "Did you eat? Teacher, did I spell that right?",
+        "meaningMn": "Хоолоо идсэн үү? Багш аа, зөв үү?"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "n": 9,
+    "id": "s1e08.9",
+    "title": {
+     "ko": "한 번 더",
+     "en": "One more time",
+     "mn": "Дахин нэг удаа"
+    },
+    "place": {
+     "ko": "이야기가 끝난 뒤",
+     "en": "After the story",
+     "mn": "Түүх дууссаны дараа"
+    },
+    "still": null,
+    "kind": "review",
+    "goal": "s1e08-1",
+    "candidates": [
+     {
+      "id": "s1e08-t1",
+      "prompt": {
+       "ko": "학과 사무실이에요. 조교님이 먼저 글을 보냈는데, 며칠이나 지나서야 나도 글을 썼어요. 수업에 낼 것을 끝내는 데 매달려 있었다고 까닭을 붙이고, 격식 있게 사과해 보세요.",
+       "en": "You're at the department office. The TA messaged you first, and it took you days to write back. In formal speech, explain that you were busy finishing an assignment, and apologize.",
+       "mn": "Тэнхимийн ажлын өрөөнд байна. Туслах ажилтны имэйлд хэд хоногийн дараа л хариу бичлээ. Даалгавраа дуусгах гэж завгүй байсан гэсэн шалтгаанаа хэлээд, албан ёсоор уучлалт гуйгаарай."
+      },
+      "skill": "ko.speaking.explain",
+      "difficulty": 3,
+      "to": "staff",
+      "answerSec": 15,
+      "reviewed": true
+     },
+     {
+      "id": "s1e08-t2",
+      "prompt": {
+       "ko": "도서관에 왔는데, 내가 미리 잡아 둔 책상에 모르는 학생이 앉아 있어요. 공손하게 말을 꺼내 내가 맡아 둔 곳이라고 하고, 그걸 보여 줄 기록도 가지고 있다고 말해 보세요.",
+       "en": "At the library, a student you don't know is sitting at the desk you booked. Politely get their attention, say you reserved that seat, and add that you have the booking record to show it.",
+       "mn": "Номын санд иртэл урьдчилж захиалсан ширээнд чинь танихгүй оюутан сууж байна. Эелдгээр үг дуугарч, таны захиалсан суудал гэдгийг хэлээд, захиалгын баталгаа ч байгааг нэмж хэлээрэй."
+      },
+      "skill": "ko.speaking.explain",
+      "difficulty": 3,
+      "to": "stranger",
+      "answerSec": 16,
+      "reviewed": true
+     },
+     {
+      "id": "s1e08-t3",
+      "prompt": {
+       "ko": "수업에서 설이나 추석 같은 날을 두 나라로 견주어 발표해요. 내가 자란 곳도 그날이면 온 집안이 한집에 온다고 하고, 하지만 상에 오르는 것은 한국과 꽤 차이가 난다고 격식 있게 말해 보세요.",
+       "en": "In a class presentation, you're comparing holidays like Lunar New Year and Chuseok in two countries. In formal speech, say that in your hometown, too, the whole family gets together on those days, but the food on the table is quite different from Korea's.",
+       "mn": "Хичээл дээр баярын өдрүүдийг хоёр орноор харьцуулж илтгэнэ. Таны төрсөн нутагт ч баяраар гэр бүлээрээ цуглардаг, гэхдээ иддэг хоол нь Солонгосынхоос нэлээд өөр гэж албан ёсоор хэлээрэй."
+      },
+      "skill": "ko.speaking.explain",
+      "difficulty": 3,
+      "to": "class",
+      "family": true,
+      "answerSec": 20,
+      "reviewed": true
+     },
+     {
+      "id": "s1e08-t4",
+      "prompt": {
+       "ko": "강의가 끝나자 문지영 선생님이 나를 불러, 내 친구가 수업에 낼 것을 마무리하고 왔는지 알고 싶어 하세요. 말을 놓은 그 친구에게, 누가 무엇을 알고 싶어 하는지 그대로 옮겨 주세요.",
+       "en": "After class, Professor Moon Jiyoung called you over and asked whether your friend had finished the assignment. In casual speech, tell your friend who asked and what they asked.",
+       "mn": "Хичээл тарахад Мүн Жиён багш таныг дуудаад, найз чинь даалгавраа дуусгасан эсэхийг асуулаа. «Чи» гэж ярьдаг тэр найздаа хэн юу асуусныг дамжуулж хэлээрэй."
+      },
+      "skill": "ko.speaking.explain",
+      "difficulty": 3,
+      "to": "friend",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "id": "s1e08-t5",
+      "prompt": {
+       "ko": "학기 마지막 수업이에요. 선생님과 반 친구들 앞에서 격식 있게 작별 인사를 해요. 지금까지 고마웠다고 하고, 함께한 사람들이 있어서 얻은 것이 크다고 말해 보세요.",
+       "en": "It's the last class of the semester. In formal speech, say goodbye to your teacher and classmates. Thank them for everything, and say how much you learned thanks to them.",
+       "mn": "Улирлын сүүлийн хичээл. Багш, ангийнхныхаа өмнө албан ёсоор салах ёс гүйцэтгэнэ. Өдий хүртэл баярлаж явснаа хэлээд, бүгдийн ачаар их зүйл сурсан гэж хэлээрэй."
+      },
+      "skill": "ko.speaking.thank",
+      "difficulty": 3,
+      "to": "class",
+      "answerSec": 16,
+      "reviewed": true
+     },
+     {
+      "id": "s1e08-t6",
+      "prompt": {
+       "ko": "한국에서 보낸 맨 처음 몇 달이 끝났어요. 힘들 때마다 곁에서 챙겨 준 윗학년 사람에게, 그 사람이 있어서 끝까지 견뎠다고 하고 감사하는 마음을 전해 보세요.",
+       "en": "Your first few months in Korea are over. Tell the older student who looked out for you whenever things were hard that you made it through thanks to them, and say how grateful you are.",
+       "mn": "Солонгост өнгөрүүлсэн анхны улирал чинь дууслаа. Хэцүү болгонд хажууд чинь байж анхаарч явсан ахлах курсийн оюутанд түүний ачаар эцсийг нь хүртэл тэвчсэнээ хэлж, талархлаа илэрхийлээрэй."
+      },
+      "skill": "ko.speaking.thank",
+      "difficulty": 3,
+      "to": "senior",
+      "answerSec": 15,
+      "reviewed": true
+     }
+    ],
+    "after": [
+     {
+      "type": "screen",
+      "id": "seats",
+      "view": "seats",
+      "total": 24,
+      "halls": {
+       "idol": {
+        "base": "media/ep08-hall-idol.webp",
+        "people": "media/ep08-seats-idol.webp",
+        "w": 941,
+        "h": 1572,
+        "sit": false,
+        "reserved": [
+         470,
+         1330,
+         210
+        ],
+        "seats": [
+         [
+          0,
+          919,
+          408,
+          453,
+          327,
+          780
+         ],
+         [
+          337,
+          762,
+          253,
+          365,
+          647,
+          1249
+         ],
+         [
+          604,
+          687,
+          213,
+          365,
+          0,
+          1639
+         ],
+         [
+          524,
+          687,
+          158,
+          278,
+          268,
+          2006
+         ],
+         [
+          74,
+          722,
+          141,
+          335,
+          334,
+          1639
+         ],
+         [
+          675,
+          880,
+          266,
+          300,
+          0,
+          2006
+         ],
+         [
+          0,
+          866,
+          117,
+          354,
+          215,
+          1639
+         ],
+         [
+          301,
+          708,
+          140,
+          327,
+          477,
+          1639
+         ],
+         [
+          758,
+          710,
+          114,
+          192,
+          637,
+          2006
+         ],
+         [
+          183,
+          687,
+          124,
+          233,
+          428,
+          2006
+         ],
+         [
+          432,
+          726,
+          116,
+          104,
+          314,
+          2308
+         ],
+         [
+          51,
+          705,
+          80,
+          143,
+          0,
+          2308
+         ],
+         [
+          696,
+          686,
+          91,
+          88,
+          636,
+          2308
+         ],
+         [
+          808,
+          698,
+          82,
+          139,
+          82,
+          2308
+         ],
+         [
+          611,
+          669,
+          94,
+          161,
+          904,
+          2006
+         ],
+         [
+          422,
+          675,
+          104,
+          81,
+          729,
+          2308
+         ],
+         [
+          331,
+          681,
+          57,
+          93,
+          577,
+          2308
+         ],
+         [
+          860,
+          779,
+          81,
+          215,
+          554,
+          2006
+         ],
+         [
+          0,
+          771,
+          79,
+          115,
+          166,
+          2308
+         ],
+         [
+          249,
+          689,
+          48,
+          80,
+          869,
+          2308
+         ],
+         [
+          387,
+          672,
+          50,
+          61,
+          603,
+          2453
+         ],
+         [
+          466,
+          655,
+          54,
+          77,
+          0,
+          2453
+         ],
+         [
+          263,
+          655,
+          74,
+          99,
+          432,
+          2308
+         ],
+         [
+          398,
+          643,
+          115,
+          47,
+          603,
+          2532
+         ]
+        ]
+       },
+       "actor": {
+        "base": "media/ep08-hall-actor.webp",
+        "people": "media/ep08-seats-actor.webp",
+        "w": 941,
+        "h": 1422,
+        "sit": true,
+        "reserved": [
+         478,
+         1212,
+         300
+        ],
+        "seats": [
+         [
+          597,
+          1100,
+          186,
+          322,
+          372,
+          803
+         ],
+         [
+          409,
+          1018,
+          120,
+          130,
+          586,
+          1152
+         ],
+         [
+          399,
+          966,
+          77,
+          119,
+          896,
+          1152
+         ],
+         [
+          0,
+          1084,
+          199,
+          338,
+          171,
+          803
+         ],
+         [
+          131,
+          989,
+          135,
+          197,
+          746,
+          803
+         ],
+         [
+          291,
+          959,
+          102,
+          139,
+          349,
+          1152
+         ],
+         [
+          469,
+          902,
+          84,
+          100,
+          548,
+          1325
+         ],
+         [
+          772,
+          1075,
+          169,
+          347,
+          0,
+          803
+         ],
+         [
+          735,
+          1018,
+          104,
+          185,
+          883,
+          803
+         ],
+         [
+          653,
+          943,
+          134,
+          171,
+          0,
+          1152
+         ],
+         [
+          585,
+          908,
+          107,
+          107,
+          244,
+          1325
+         ],
+         [
+          208,
+          960,
+          56,
+          123,
+          708,
+          1152
+         ],
+         [
+          226,
+          897,
+          68,
+          120,
+          826,
+          1152
+         ],
+         [
+          0,
+          1018,
+          108,
+          168,
+          136,
+          1152
+         ],
+         [
+          77,
+          966,
+          80,
+          108,
+          162,
+          1325
+         ],
+         [
+          569,
+          873,
+          64,
+          88,
+          808,
+          1325
+         ],
+         [
+          392,
+          827,
+          77,
+          91,
+          678,
+          1325
+         ],
+         [
+          128,
+          921,
+          61,
+          101,
+          485,
+          1325
+         ],
+         [
+          255,
+          845,
+          58,
+          122,
+          766,
+          1152
+         ],
+         [
+          637,
+          844,
+          78,
+          77,
+          546,
+          1444
+         ],
+         [
+          315,
+          838,
+          77,
+          81,
+          236,
+          1444
+         ],
+         [
+          471,
+          809,
+          74,
+          75,
+          847,
+          1444
+         ],
+         [
+          549,
+          844,
+          56,
+          79,
+          370,
+          1444
+         ],
+         [
+          154,
+          879,
+          60,
+          85,
+          124,
+          1444
+         ]
+        ]
+       }
+      }
+     },
+     {
+      "type": "screen",
+      "id": "s1e08-after",
+      "view": "reward"
+     },
+     {
+      "type": "screen",
+      "id": "recap",
+      "view": "recap",
+      "frames": [
+       {
+        "ep": 1,
+        "still": "media/taeo-still.webp",
+        "voice": {
+         "speaker": "imo",
+         "text": "태오야, 저 학생 아침도 못 먹은 얼굴이다. 가서 좀 챙겨라.",
+         "meaning": "Taeo, that student looks like they haven't even had breakfast. Go look after them.",
+         "meaningMn": "Тэо, тэр оюутны царай өглөөний цай ч ууж амжаагүй хүнийх байна. Очоод жаахан анхаараад өг.",
+         "audio": "media/ep07-imo-ep01.mp3"
+        }
+       },
+       {
+        "ep": 2,
+        "still": {
+         "idol": "media/ep02-still-11-idol.webp",
+         "actor": "media/ep02-still-11-actor.webp"
+        }
+       },
+       {
+        "ep": 3,
+        "still": "media/ep03-still-06.webp",
+        "voice": {
+         "speaker": "chair",
+         "text": "한 잔 더.",
+         "meaning": "One more cup.",
+         "meaningMn": "Дахиад нэг аяга.",
+         "audio": "media/ep03-chair-02.mp3"
+        }
+       },
+       {
+        "ep": 4,
+        "still": "media/ep04-still-12.webp",
+        "voice": {
+         "speaker": "harin",
+         "text": "내일 늦지 마.",
+         "meaning": "Don't be late tomorrow.",
+         "meaningMn": "Маргааш битгий хоцроорой.",
+         "audio": "media/ep04-harin-05.mp3"
+        }
+       },
+       {
+        "ep": 5,
+        "still": "media/ep05-still-13.webp",
+        "voice": {
+         "speaker": "jung",
+         "text": "붙었어요. 조건이 하나 있어요. 가을 무대 인사 3분, 통역 없이.",
+         "meaning": "You're in. There's one condition. Three minutes of stage greeting this fall, with no interpreter.",
+         "meaningMn": "Тэнцлээ. Нэг болзол бий. Намрын тайзан дээр орчуулагчгүйгээр 3 минутын мэндчилгээ дэвшүүлэх.",
+         "audio": "media/ep05-jung-03.mp3"
+        }
+       },
+       {
+        "ep": 6,
+        "still": {
+         "rivet": "media/ep06-still-14-r.webp",
+         "noctin": "media/ep06-still-14-n.webp"
+        },
+        "voice": {
+         "byTeam": {
+          "rivet": {
+           "speaker": "partner-rivet",
+           "text": "서울, 어때요?",
+           "meaning": "How do you like Seoul?",
+           "meaningMn": "Сөүл ямар байна?",
+           "audio": "media/ep06-partner-rivet-02.mp3"
+          },
+          "noctin": {
+           "speaker": "partner-noctin",
+           "text": "서울, 어때요?",
+           "meaning": "How do you like Seoul?",
+           "meaningMn": "Сөүл ямар байна?",
+           "audio": "media/ep06-partner-noctin-02.mp3"
+          }
+         }
+        }
+       },
+       {
+        "ep": 7,
+        "still": null,
+        "voice": {
+         "speaker": "harin",
+         "text": "밥 먹었어?",
+         "meaning": "Did you eat?",
+         "meaningMn": "Чи хоолоо идсэн үү?",
+         "audio": "media/ep07-harin-01.mp3"
+        }
+       },
+       {
+        "ep": 8,
+        "still": null
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "cookie",
+      "view": "chat",
+      "kind": "dm",
+      "clock": "13:05",
+      "room": {
+       "ko": "엄마",
+       "en": "Mom",
+       "mn": "Ээж"
+      },
+      "messages": [
+       {
+        "from": "mom",
+        "text": "도착.",
+        "meaning": "Arrived.",
+        "meaningMn": "Ирлээ."
+       }
+      ],
+      "still": null
+     }
+    ]
+   }
+  ],
+  "card": {
+   "title": {
+    "ko": "격식 있게 사정 말하기, 규정 앞에서 내 말로 설득하기, 남의 말 전하기",
+    "en": "Explaining your situation formally, making your case when there's a rule, passing on what people say",
+    "mn": "Албан ёсоор нөхцөл байдлаа тайлбарлах, дүрмийн өмнө өөрийн үгээр ятгах, бусдын үгийг дамжуулах"
+   },
+   "lines": [
+    {
+     "text": "사정은 「-느라」로 붙여요. 「학교 축제를 준비하느라 수업에 많이 빠졌습니다.」",
+     "meaning": "To explain yourself, add the reason with 「-느라」: 「학교 축제를 준비하느라 수업에 많이 빠졌습니다.」",
+     "meaningMn": "Нөхцөл байдлаа тайлбарлахдаа шалтгаанаа «-느라» гэж холбоно. Жишээ нь: «학교 축제를 준비하느라 수업에 많이 빠졌습니다.»",
+     "to": {
+      "ko": "사정 말하기",
+      "en": "Explaining what happened",
+      "mn": "Нөхцөл байдлаа тайлбарлах"
+     }
+    },
+    {
+     "text": "규정 앞에서는 목소리를 높이지 말고 사실을 하나씩 보태요. 「우리 어머니 자리예요. 표도 있어요.」",
+     "meaning": "When there's a rule in the way, don't raise your voice. Add one fact at a time: 「우리 어머니 자리예요. 표도 있어요.」",
+     "meaningMn": "Дүрэм тулгарсан үед дуугаа өндөрсгөхгүй, баримтыг нэг нэгээр нь нэмж хэлнэ. Жишээ нь: «우리 어머니 자리예요. 표도 있어요.»",
+     "to": {
+      "ko": "규정 앞에서 말하기",
+      "en": "Speaking up when there's a rule",
+      "mn": "Дүрмийн өмнө ярих"
+     }
+    },
+    {
+     "text": "들은 말은 「-대요/-래요」로, 남이 물은 말은 「-냐고」로 전해요. 「철거 유예래요.」 「밥 먹었냐고 물어봐.」",
+     "meaning": "Pass on what you heard with 「-대요/-래요」, and what someone asked with 「-냐고」: 「철거 유예래요.」 「밥 먹었냐고 물어봐.」",
+     "meaningMn": "Сонссон үгээ «-대요/-래요», бусдын асуусан зүйлийг «-냐고» гэж дамжуулна. Жишээ нь: «철거 유예래요.» «밥 먹었냐고 물어봐.»",
+     "to": {
+      "ko": "들은 말, 물은 말 전하기",
+      "en": "Passing on what people say and ask",
+      "mn": "Сонссон үг, асуусан зүйлийг дамжуулах"
+     }
+    },
+    {
+     "text": "무대 인사는 입말로 마음을 그대로 말해요. 「처음엔 제가 이 무대에 서도 되나 싶었어요.」 「반 박자 늦을 뻔했어요.」 「연습할수록 이 노래가 더 좋아졌어요.」",
+     "meaning": "On stage, say what you feel in everyday spoken Korean: 「처음엔 제가 이 무대에 서도 되나 싶었어요.」 「반 박자 늦을 뻔했어요.」 「연습할수록 이 노래가 더 좋아졌어요.」",
+     "meaningMn": "Тайзан дээр мэндлэхдээ сэтгэлээ ярианы хэлээр шууд илэрхийлнэ. Жишээ нь: «처음엔 제가 이 무대에 서도 되나 싶었어요.» «반 박자 늦을 뻔했어요.» «연습할수록 이 노래가 더 좋아졌어요.»",
+     "to": {
+      "ko": "무대에서 인사하기",
+      "en": "Greeting an audience",
+      "mn": "Тайзан дээрээс мэндчилэх"
+     }
+    }
+   ]
+  },
+  "next": null,
+  "assets": {
+   "poster": {
+    "rivet": null,
+    "noctin": null
+   },
+   "backdrop": null,
+   "wrap": null
+  }
+ },
+ "reveals": {
+  "s1e08-t1": {
+   "text": "과제를 마무리하느라 답장이 늦었습니다. 죄송합니다.",
+   "modelAudio": "media/ep08-model-29.mp3"
+  },
+  "s1e08-t2": {
+   "text": "죄송한데 여기 제가 예약한 자리예요. 예약 내역도 있어요.",
+   "modelAudio": "media/ep08-model-30.mp3"
+  },
+  "s1e08-t3": {
+   "text": "제 고향에서도 명절에는 가족이 다 모입니다. 그런데 먹는 음식은 많이 다릅니다.",
+   "modelAudio": "media/ep08-model-31.mp3"
+  },
+  "s1e08-t4": {
+   "text": "교수님이 너 과제 다 했냐고 물어보셨어.",
+   "modelAudio": "media/ep08-model-32.mp3"
+  },
+  "s1e08-t5": {
+   "text": "그동안 정말 감사했습니다. 여러분 덕분에 많이 배웠습니다.",
+   "modelAudio": "media/ep08-model-33.mp3"
+  },
+  "s1e08-t6": {
+   "text": "선배 덕분에 첫 학기를 잘 버텼어요. 정말 고마웠어요.",
+   "modelAudio": "media/ep08-model-34.mp3"
+  }
+ }
+}

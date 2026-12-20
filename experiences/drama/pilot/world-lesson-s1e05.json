@@ -1,7 +1,7 @@
 {
  "version": 2,
  "ep": "s1e05",
- "linesVersion": "c0cdd61845f94721",
+ "linesVersion": "3130cee0919bc503",
  "lesson": {
   "id": "s1e05",
   "tag": "EP.05",
@@ -129,11 +129,11 @@
     },
     "maknae": {
      "name": {
-      "ko": "보니",
-      "en": "Bonnie",
-      "mn": "Бони"
+      "ko": "윤슬",
+      "en": "Yunseul",
+      "mn": "Юнсүл"
      },
-     "face": "media/F15.webp"
+     "face": "media/F08.webp"
     },
     "partner": {
      "name": {
@@ -1428,7 +1428,7 @@
     "id": "s1e05.7",
     "title": {
      "ko": "그날 밤의 방",
-     "en": "The chat room that night",
+     "en": "The group chat that night",
      "mn": "Тэр шөнийн чат"
     },
     "place": {

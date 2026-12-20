@@ -47,14 +47,14 @@ async function through7(win,{color=null}={}){
 }
 
 /* ── 모양 ── */
-test('통로의 모양: 4화는 3화와 같은 이름이고, 5화에만 합격, 방 초대, 방 첫 대화, 멤버 색 문 넷이 더 있다. 6화부터는 모른다',async t=>{
+test('통로의 모양: 4화는 3화와 같은 이름이고, 5화에는 합격, 방 초대, 방 대화, 멤버 색, 고친 대사의 문 다섯이 더 있다. 없는 화는 모른다',async t=>{
  const win=await account(t);
  const four=win.season.story(EP4),five=win.season.story(EP5);
  assert.deepEqual(Object.keys(four).sort(),['ep','finish','open','road','sceneEnd','version']);
- assert.deepEqual(Object.keys(five).sort(),['ep','finish','memberColor','open','pass','road','roomDone','roomInvite','sceneEnd','version']);
- assert.ok(Object.isFrozen(four)&&Object.isFrozen(five));assert.equal(typeof win.season.story('s1e03').pass,'undefined','3화에는 문 넷이 없다');
- for(const ep of ['s1e06','after8'])assert.throws(()=>win.season.story(ep),TypeError,ep);
- assert.equal(win.season.cell({ep:'s1e06'}),null);
+ assert.deepEqual(Object.keys(five).sort(),['ep','finish','memberColor','open','ownLine','pass','road','roomDone','roomInvite','sceneEnd','version']);
+ assert.ok(Object.isFrozen(four)&&Object.isFrozen(five));assert.equal(typeof win.season.story('s1e03').pass,'undefined','3화에는 그 문이 없다');
+ for(const ep of ['s1e09','after8'])assert.throws(()=>win.season.story(ep),TypeError,ep);
+ assert.equal(win.season.cell({ep:'s1e09'}),null);
 });
 
 test('5화 방 표는 대본(ep05 촬영일 8)과 방 줄의 차례, 꼴, id가 같고, 학생 줄 넷의 모범 대사는 여덟 칸 모두 판정기의 칸 펼치기와 같다',()=>{
@@ -459,11 +459,11 @@ test('시간 한도: 서버가 받아 적은 직후 답이 늦어 8초가 지나
 });
 
 /* ── 기기 칸 ── */
-test('기기 칸: 4화와 5화의 것은 4판 칸으로 화마다 적고, 3판 칸(3화까지 아는 판)도 읽는다',async t=>{
+test('기기 칸: 4화와 5화의 것은 지금 판(7판) 칸으로 화마다 적고, 3판 칸(3화까지 아는 판)도 읽는다',async t=>{
  const win=await account(t,{},EP3_DONE),story=await upTo(win,EP4,6);await win.port.flush();await split(win);
  assert.deepEqual(await story.finish(),{result:'choose'});
  const keys=kept(win.storage);assert.equal(keys.length,1);
- const entry=JSON.parse(win.storage.getItem(keys[0]));assert.equal(entry.version,4);assert.deepEqual(Object.keys(entry.done).sort(),['s1e02','s1e03','s1e04','s1e05']);assert.ok(entry.done.s1e04>0);
+ const entry=JSON.parse(win.storage.getItem(keys[0]));assert.equal(entry.version,7);assert.deepEqual(Object.keys(entry.done).sort(),['s1e02','s1e03','s1e04','s1e05','s1e06','s1e07','s1e08']);assert.ok(entry.done.s1e04>0);
  win.close();
  const next=await openWindow({server:win.server,storage:win.storage,clock:win.clock});t.after(()=>next.close());
  assert.deepEqual(await next.choose('remote'),{ok:true});await next.port.flush();

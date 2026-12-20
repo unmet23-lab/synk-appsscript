@@ -11,7 +11,7 @@ import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {isDeepStrictEqual} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {dramaLines,readEpisodes,linesHash,linesModule,previousBank,previousOf,lessonVersions,LESSONS_DIR,RELEASES_DIR,TALK_FILES} from '../tools/build-world-speaking-talk.mjs';
+import {dramaLines,readEpisodes,linesHash,linesModule,previousBank,previousOf,droppedVersions,lessonVersions,LESSONS_DIR,RELEASES_DIR,TALK_FILES} from '../tools/build-world-speaking-talk.mjs';
 
 const require=createRequire(import.meta.url);
 const BUILDER=fileURLToPath(new URL('../tools/build-world-speaking-talk.mjs',import.meta.url));
@@ -66,6 +66,28 @@ test('번호가 같은 은행을 다시 만들면 그 은행이 받던 앞 판�
  assert.deepEqual(previousOf(next,now),{version:linesHash(both),ids:ids(both).slice(0,-1)});
 });
 
+test('은행이 두 번 바뀌어도 공개 강의가 아직 쥔 번호는 더 옛 판으로 이어지고, 아무 강의도 쥐지 않은 번호는 이어지지 않는다',()=>{
+ const v1=linesHash(first),v2=linesHash(both),second=bankOf(both,previousOf(both,bankOf(first)));
+ const next=copy(both);next.find(line=>line.id==='s1e01-2').line+='!';next.at(-1).line+='!';
+ const kept=previousOf(next,second,[v1,v2]);
+ assert.deepEqual(kept,{version:v2,ids:ids(both).filter(id=>!['s1e01-2',ids(both).at(-1)].includes(id)),older:[{version:v1,ids:ids(first).filter(id=>id!=='s1e01-2')}]});
+ const made=bankOf(next,kept);
+ assert.deepEqual([made.PREVIOUS,made.OLDER],[{version:v2,ids:kept.ids},kept.older],'PREVIOUS의 꼴은 전과 같다');
+ assert.deepEqual(bankOf(both,previousOf(both,bankOf(first))).OLDER,[]);
+ assert.equal(previousOf(next,second,[v2]).older,undefined,'쥔 강의가 없는 번호');
+ assert.deepEqual(previousOf(next,made,[v1]),kept,'같은 은행을 다시 만들면 더 옛 판까지 그대로 잇는다');
+ const after=copy(next);after[0].line+='!';
+ const third=previousOf(after,made,[v1,v2]);
+ assert.deepEqual([third.version,third.older.map(old=>old.version)],[linesHash(next),[v1,v2]],'오래된 것부터');
+ assert.ok(third.older.every(old=>!old.ids.includes(after[0].id)),'한 번이라도 바뀐 줄은 옛 판에서도 빠진다');
+ assert.deepEqual(droppedVersions(linesHash(next),kept,[v1,v2,linesHash(next)]),[]);
+ assert.deepEqual(droppedVersions(linesHash(next),previousOf(next,second),[v1,v2]),[v1]);
+ assert.deepEqual(droppedVersions(linesHash(next),null,[v1]),[v1]);
+ // 대본을 되돌려 지금 판이 앞 은행의 앞 판과 같아지면 그 번호는 더 옛 판에 다시 실리지 않는다(서버가 받는 판 목록에 같은 번호가 두 번 들어가지 않는다)
+ const back=previousOf(both,bankOf(next,previousOf(next,second,[v1,v2])),[v1,v2]);
+ assert.deepEqual([back.version,(back.older??[]).map(old=>old.version)],[linesHash(next),[v1]]);
+});
+
 test('실제로 나갔던 얼린 8판과 7판에서도, 줄마다 글과 명세를 따로 견준 그대로인 1화 줄만 실린다',()=>{
  const line=new Map(all.map(entry=>[entry.id,entry]));
  for(const [name,version] of [['drama-judge-8','279c34ccdf821cb8'],['drama-judge-7','cf6cf8b2039fe364']]){
@@ -81,7 +103,9 @@ test('실제로 나갔던 얼린 8판과 7판에서도, 줄마다 글과 명세�
 test('견줄 은행은 공개 강의가 쥔 번호의 얼린 은행이고, 없으면 멈춰 묻는다. 파일이나 none으로 직접 고를 수 있다',t=>{
  const now=linesHash(all),older=Object.keys(lessonVersions()).filter(version=>version!==now);
  assert.ok(older.length<=1,`공개 강의들이 쥔 앞 판이 둘이면 다음 은행을 만들 수 없다: ${older}`);
- if(older.length)assert.equal(previousBank(null,{now}).LINES_HASH,older[0]);
+ const same=previousBank(null,{now});assert.equal(same.LINES_HASH,now,'지금 판을 쥔 강의가 있으니 그 판의 얼린 은행을 고른다');
+ assert.deepEqual([same.PREVIOUS.version,same.OLDER.map(old=>old.version)],['c0cdd61845f94721',older],'받던 앞 판들이 그대로 이어진다');
+ assert.deepEqual(droppedVersions(now,previousOf(all,same,[now,...older]),[now,...older]),[]);
  assert.ok(Object.values(lessonVersions()).flat().includes('world-lesson.json'),LESSONS_DIR);
  assert.equal(previousBank('none'),null);
  assert.equal(previousBank(released('drama-judge-7')).LINES_HASH,'cf6cf8b2039fe364');
@@ -104,7 +128,8 @@ test('화마다 다른 판을 쥐고 있으면: 지금 만드는 판을 쥔 화�
  // 2화를 더한 첫 공개: 1화는 앞 판, 2화는 지금 만드는 판이다.
  say('world-lesson.json',linesHash(first));say('world-lesson-s1e02.json',now);
  assert.deepEqual(lessonVersions(lessons),{[linesHash(first)]:['world-lesson.json'],[now]:['world-lesson-s1e02.json']});
- assert.equal(previousBank(null,{lessons,releases,now}).LINES_HASH,linesHash(first));
+ assert.throws(()=>previousBank(null,{lessons,releases,now}),/이미 쥐고 있는데 그 얼린 은행이 .*--previous <파일>로 주세요/,'1화가 쥔 옛 판을 조용히 고르지 않는다');
+ assert.equal(previousBank(path.join(releases,'가','world-drama-lines.cjs'),{lessons,releases,now}).LINES_HASH,linesHash(first));
  // 그다음 은행: 1화 창과 2화 창이 쥔 판이 다르다. 어느 쪽을 골라도 다른 쪽이 빠진다.
  freeze('나',linesModule(both,previousOf(both,bankOf(first))));
  const next=linesHash(all);
@@ -124,18 +149,31 @@ test('--talk는 고른 앞 판을 사본에 싣고 번호와 줄 수를 알린�
   assert.notEqual(run(...args).status,0,args.join(' '));
   assert.deepEqual(fs.readdirSync(path.join(talk,'lib')),[],args.join(' '));
  }
- const bank=previousBank(null,{now:linesHash(all)}),previous=previousOf(all,bank),made=run();
+ const bank=previousBank(null,{now:linesHash(all)}),previous=previousOf(all,bank,Object.keys(lessonVersions())),made=run();
  assert.equal(made.status,0,made.stderr);
  assert.equal(fs.readFileSync(file,'utf8'),linesModule(all,previous));
  assert.ok(made.stdout.includes(previous?`함께 받는 앞 판 ${previous.version} · 그대로인 줄 ${previous.ids.length}`:'함께 받는 앞 판 없음'));
  assert.equal(run('--check').status,0);
- const older=run('--previous',released('drama-judge-7'));
+ // 공개 강의가 쥔 번호를 받지 않게 되는 앞 판은 직접 골라도 멈추고, 있던 사본을 건드리지 않는다.
+ const before=fs.readFileSync(file,'utf8'),lost=run('--previous',released('drama-judge-7'));
+ assert.notEqual(lost.status,0);
+ assert.match(lost.stderr,/공개 강의가 쥔 대사 판 .*279c34ccdf821cb8.*받지 않는다/);
+ assert.equal(fs.readFileSync(file,'utf8'),before);
+ // 1화 강의의 판을 받던 은행을 앞 판으로 주면 1화의 판이 더 옛 판으로 이어지고, 바뀐 줄은 이름을 대며 알린다.
+ const judge8=require(released('drama-judge-8')),edited=copy(all);edited.find(line=>line.id==='s1e01-t5').line+='!';
+ const live=path.join(talk,'라이브 은행.cjs');fs.writeFileSync(live,linesModule(edited,previousOf(edited,judge8)));
+ const older=run('--previous',live);
  assert.equal(older.status,0,older.stderr);
- assert.equal(load(fs.readFileSync(file,'utf8')).PREVIOUS.version,'cf6cf8b2039fe364');
- assert.match(older.stderr,/앞 판 cf6cf8b2039fe364에서 글이나 판정 명세가 바뀌었거나 없어진 줄 .*s1e01-t5/);
- const none=run('--previous','none');
- assert.equal(none.status,0,none.stderr);
- assert.match(none.stdout,/함께 받는 앞 판 없음/);
- assert.equal(load(fs.readFileSync(file,'utf8')).PREVIOUS,null);
- if(previous){const stale=run('--check');assert.equal(stale.status,1,'앞 판이 빠진 사본은 낡은 사본이다');assert.match(stale.stderr,/낡음: lib\/world-drama-lines\.js/);}
+ const chained=load(fs.readFileSync(file,'utf8'));
+ assert.equal(chained.PREVIOUS.version,linesHash(edited));
+ assert.deepEqual(chained.OLDER,[{version:'279c34ccdf821cb8',ids:ids(judge8.LINES).filter(id=>id!=='s1e01-t5')}]);
+ assert.match(older.stdout,/함께 받는 더 옛 판 279c34ccdf821cb8 · 그대로인 줄 17/);
+ assert.ok(older.stderr.includes(`앞 판 ${linesHash(edited)}에서 글이나 판정 명세가 바뀌었거나 없어진 줄 s1e01-t5`));
+ // none도 같다. 옛 판을 쥔 공개 강의가 남아 있으면 만들지 않고, 있던 사본을 건드리지 않는다.
+ const kept=fs.readFileSync(file,'utf8'),none=run('--previous','none');
+ assert.notEqual(none.status,0);
+ assert.match(none.stderr,/공개 강의가 쥔 대사 판 .*279c34ccdf821cb8.*받지 않는다/);
+ assert.equal(fs.readFileSync(file,'utf8'),kept);
+ fs.writeFileSync(file,linesModule(all));
+ const stale=run('--check');assert.equal(stale.status,1,'앞 판이 빠진 사본은 낡은 사본이다');assert.match(stale.stderr,/낡음: lib\/world-drama-lines\.js/);
 });

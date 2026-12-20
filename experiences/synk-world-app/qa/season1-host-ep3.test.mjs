@@ -33,8 +33,8 @@ test('3화 통로의 모양: 2화 통로와 같은 이름에 지원서만 없고
  const win=await account(t),story=win.season.story(EP3);
  assert.deepEqual(Object.keys(story).sort(),['ep','finish','open','road','sceneEnd','version']);assert.deepEqual([story.version,story.ep],[1,EP3]);assert.ok(Object.isFrozen(story));
  const second=win.season.story();assert.equal(second.ep,'s1e02');assert.equal(typeof second.apply,'function');
- for(const ep of ['s1e06','s1e01','x',null])assert.throws(()=>win.season.story(ep),TypeError,String(ep));
- assert.equal(win.season.cell({ep:'s1e06'}),null);
+ for(const ep of ['s1e09','s1e01','x',null])assert.throws(()=>win.season.story(ep),TypeError,String(ep));
+ assert.equal(win.season.cell({ep:'s1e09'}),null);
 });
 
 /* ── 열림 표 ── */
@@ -933,7 +933,7 @@ test('기기 칸: 기록에 적지 못한 3화의 것은 화마다 나눈 3판 �
  const win=await account(t),story=await upTo(win);await win.port.flush();await split(win);
  assert.deepEqual(await story.finish(),{result:'choose'});
  const keys=kept(win.storage);assert.equal(keys.length,1);
- const entry=JSON.parse(win.storage.getItem(keys[0]));assert.equal(entry.version,4);assert.deepEqual(Object.keys(entry.opened).sort(),['s1e02','s1e03','s1e04','s1e05']);assert.deepEqual(Object.keys(entry.done).sort(),['s1e02','s1e03','s1e04','s1e05']);assert.ok(entry.done.s1e03>0);
+ const entry=JSON.parse(win.storage.getItem(keys[0]));assert.equal(entry.version,7);assert.deepEqual(Object.keys(entry.opened).sort(),['s1e02','s1e03','s1e04','s1e05','s1e06','s1e07','s1e08']);assert.deepEqual(Object.keys(entry.done).sort(),['s1e02','s1e03','s1e04','s1e05','s1e06','s1e07','s1e08']);assert.ok(entry.done.s1e03>0);
  win.close();
  const next=await openWindow({server:win.server,storage:win.storage,clock:win.clock});t.after(()=>next.close());
  assert.deepEqual(ep3(next),WAIT('고를것있음'));assert.deepEqual(await next.choose('remote'),{ok:true});await next.port.flush();

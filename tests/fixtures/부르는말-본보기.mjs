@@ -8,7 +8,7 @@ export const 여섯호칭 = Object.freeze(['언니', '형', '누나', '오빠', 
 export const 조사 = Object.freeze(['아', '야', '이', '가', '은', '는', '을', '를', '도', '께', '께서', '한테', '에게', '랑', '이랑', '하고', '요']);
 // 본보기의 상대 이름(설계 3-6 인물표). talk 은행은 인물표에서 찾으므로, talk 시험이 인물표와 이 표가 같은지 먼저 본다.
 export const 이름 = Object.freeze({
-  rivet: Object.freeze({ 리더: '카린', 비주얼: '루이', 상대역: '레아', 막내: '보니' }),
+  rivet: Object.freeze({ 리더: '카린', 비주얼: '루이', 상대역: '레아', 막내: '윤슬' }),
   noctin: Object.freeze({ 리더: '태혁', 비주얼: '카일', 상대역: '도하', 막내: '제이든' }),
 });
 
@@ -128,7 +128,7 @@ export const 문예 = [
     ['x-call-maknae', door, '형', 'noctin', '형, 우리 말 놓자', 'call-wrong'],
     ['x-call-maknae', door, '형', 'noctin', '제이든 씨, 우리 말 놓아요', 'ending'],
     ['x-call-maknae', door, '선배', 'noctin', '선배, 우리 말 놓자', 'call-wrong'],
-    ['x-call-maknae', door, '언니', 'rivet', '보니야, 우리 말 놓자', 'pass'],
+    ['x-call-maknae', door, '언니', 'rivet', '윤슬아, 우리 말 놓자', 'pass'],
     ['x-call-maknae', door, '언니', 'rivet', '언니, 우리 말 놓자', 'call-wrong'],
   ]),
 ];

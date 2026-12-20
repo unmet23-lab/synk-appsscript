@@ -1,7 +1,7 @@
 {
  "version": 2,
  "ep": "s1e04",
- "linesVersion": "c0cdd61845f94721",
+ "linesVersion": "3130cee0919bc503",
  "lesson": {
   "id": "s1e04",
   "tag": "EP.04",
@@ -126,11 +126,11 @@
    },
    "maknae-rivet": {
     "name": {
-     "ko": "리벳 보니",
-     "en": "Bonnie of RIVET",
-     "mn": "RIVET хамтлагийн Бони"
+     "ko": "리벳 윤슬",
+     "en": "Yunseul of RIVET",
+     "mn": "RIVET хамтлагийн Юнсүл"
     },
-    "label": "Bonnie"
+    "label": "Yunseul"
    },
    "maknae-noctin": {
     "name": {

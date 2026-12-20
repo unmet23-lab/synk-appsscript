@@ -1,6 +1,7 @@
-// 2화부터 5화까지 재생의 화면 글(한국어, 영어, 몽골어). 대사와 뜻, 지문은 강의(world-lesson-<화>.json)에 있고 여기에는 단추와 안내만 둔다.
+// 2화부터 6화까지 재생의 화면 글(한국어, 영어, 몽골어). 대사와 뜻, 지문은 강의(world-lesson-<화>.json)에 있고 여기에는 단추와 안내만 둔다.
 // 화마다 다른 글은 아래 EPISODE_WORDS에 따로 적는다. WORDS는 여러 화가 함께 쓰는 글과 2화의 글이다.
 // 4화와 5화에 더한 글(장 261219-LIFE-seoul-drama-ep4-5-play의 「새로 그리는 것」): 통화 화면, 대본 한 쪽, 유리벽 너머, 해 보는 30초, 시즌 목표, 방, 멤버 색, 합격 뒤 저장이 막혔을 때.
+// 6화에 더한 글(장 261220-LIFE-seoul-drama-ep6-8-play): 부분 카드, 카드 없이 말하기, 고친 대사 다시 부르기, 한 번 더와 두 녹음 고르기, 모니터, 공고의 낱말 뜻.
 // 1화와 같은 뜻의 글(다음으로, 다시 듣기, 이 대사는 넘어가기, 오늘 기록 …)은 strings.mjs의 것을 그대로 쓴다.
 // 규칙: 급 이름, 점수, 내부 말, 가운뎃점, 줄표를 쓰지 않는다. 저장이 끝나기 전에는 저장했다고 말하지 않는다.
 
@@ -56,6 +57,47 @@ const ko = {
   noteFormal: '이 대사는 \'-요\'나 \'-습니다\'로 끝내요.',
   notePlain: '친구에게는 \'요\'를 빼고 편하게 말해 봐요.',
   noteCheck: '받아쓰기가 틀렸을 수도 있어요. 내 녹음을 들어 보고 확인해 봐요.',
+
+  // 6화: 부분 카드, 카드 없이 말하기, 고친 대사 다시 부르기, 한 번 더, 모니터, 공고의 낱말
+  partGoal: '이번에 할 일',
+  partNotYet: '아직 저장하지 못했어요. 지금 쉬면 앞 장면을 다시 하게 될 수도 있어요.',
+  partRest: '오늘은 여기까지',
+  blankTag: '내 말로 대답하기',
+  blankHint: { ban: '대사가 정해지지 않은 빈 줄이에요. 뜻을 보고 반말로 대답해 봐요.', jon: '대사가 정해지지 않은 빈 줄이에요. 뜻을 보고 존댓말로 대답해 봐요.' },
+  pickArt: '하나를 고르면 그 이야기로 대답해요.',
+  otherLine: '다른 대사였어요',
+  oneMoreMine: '방금 내가 한 말이에요',
+  oneMoreModel: '이 대사를 한 번 더',
+  oneMoreSkip: '그냥 갈게요',
+  takesTitle: '어느 녹음을 쓸까요?',
+  takesLead: '누르면 들려요. 고른 녹음은 이 장면에만 쓰고 저장하지 않아요.',
+  takeFirst: '첫 번째',
+  takeSecond: '두 번째',
+  takeUse: '이 녹음으로 하기',
+  seconds: (n) => `${n}초`,
+  monitorStop: '잠시 멈추기',
+  // 7화: 자막을 먼저 띄우지 않는 말, 다시 듣기, 글로 보내는 말, 세는 표시
+  quietOpen: '대사 보기',
+  againPlay: '듣기',
+  againMore: '다시 듣기',
+  againGet: '다시 받기',
+  rewardLost: '선물을 아직 받지 못했어요.',
+  send: '보내기',
+  sendSkip: '이야기에 맡기기',
+  tries: (n) => `${n}번째`,
+  // 8화: 가족 이야기, 엄마에게 하는 말, 인터뷰의 갈림, 내 객석, 저장이 안 된 채 이어 보기
+  familySee: '볼게요',
+  familyPass: '넘어갈게요',
+  familyLine: '말하지 않고 넘어가기',
+  aloudLead: '엄마에게 소리 내어 말해 봐요. 녹음하지 않아요.',
+  aloudDone: '말했어요',
+  branchAsk: '어느 쪽으로 대답할까요?',
+  seatsOk: '확인',
+  seatsLit: (n) => `내 객석에 불이 ${n}개 켜졌어요`,
+  goUnsaved: '저장하지 않고 이어 보기',
+  monitorGo: '이어 보기',
+  monitorSkip: '넘어가기',
+  lookup: (word) => `「${word}」 뜻 보기`,
 
   newTitle: '처음 보는 대사',
   againTitle: '다시 해 보는 대사',
@@ -142,6 +184,44 @@ const en = {
   notePlain: 'With a friend, drop the \'요\' and keep it casual.',
   noteCheck: 'The transcript could be wrong. Play your recording to check.',
 
+  partGoal: 'What you\'ll do',
+  partNotYet: 'Not saved yet. If you stop now, you may have to do the last scene again.',
+  partRest: 'That\'s all for today',
+  blankTag: 'Answer in your own words',
+  blankHint: { ban: 'This line is empty in the script. Look at the meaning and answer in casual speech.', jon: 'This line is empty in the script. Look at the meaning and answer in polite speech.' },
+  pickArt: 'Pick one and answer about it.',
+  otherLine: 'It was a different line',
+  oneMoreMine: 'What you just said',
+  oneMoreModel: 'This line, one more time',
+  oneMoreSkip: 'Keep it as it is',
+  takesTitle: 'Which recording should we use?',
+  takesLead: 'Tap to listen. The one you choose is only used for this scene and isn\'t saved.',
+  takeFirst: 'First',
+  takeSecond: 'Second',
+  takeUse: 'Use this one',
+  seconds: (n) => `${n}s`,
+  monitorStop: 'Pause',
+  quietOpen: 'Show the line',
+  againPlay: 'Listen',
+  againMore: 'Listen again',
+  againGet: 'Try again',
+  rewardLost: 'Your gift hasn\'t loaded yet.',
+  send: 'Send',
+  sendSkip: 'Let the story send it',
+  tries: (n) => `Try ${n}`,
+  familySee: 'Show it',
+  familyPass: 'Skip it',
+  familyLine: 'Move on without saying it',
+  aloudLead: 'Say it to Mom out loud. We won\'t record it.',
+  aloudDone: 'I said it',
+  branchAsk: 'Which answer will you give?',
+  seatsOk: 'OK',
+  seatsLit: (n) => `${n} ${n === 1 ? 'light is' : 'lights are'} on in my audience`,
+  goUnsaved: 'Keep watching without saving',
+  monitorGo: 'Keep watching',
+  monitorSkip: 'Skip',
+  lookup: (word) => `What does 「${word}」 mean?`,
+
   newTitle: 'A line you haven\'t seen',
   againTitle: 'A line to try again',
   itemPass: 'The transcript included the words this situation needs. This is an automatic rule check, not a teacher\'s assessment.',
@@ -225,6 +305,44 @@ const mn = {
   noteFormal: 'Энэ өгүүлбэрийг \'-요\' эсвэл \'-습니다\' гэж төгсгөөрэй.',
   notePlain: 'Найздаа хэлэхдээ \'요\'-г хасаад чөлөөтэй хэлээрэй.',
   noteCheck: 'Бичвэрт буруу буулгасан байж магадгүй. Бичлэгээ сонсоод шалгаарай.',
+
+  partGoal: 'Энэ удаа хийх зүйл',
+  partNotYet: 'Хараахан хадгалагдаагүй байна. Энд зогсвол өмнөх хэсгийг дахин хийх хэрэгтэй болж магадгүй.',
+  partRest: 'Өнөөдөртөө хангалттай',
+  blankTag: 'Өөрийн үгээр хариулах',
+  blankHint: { ban: 'Зохиолд үг нь бичигдээгүй хоосон мөр байна. Утгыг нь хараад найзтайгаа ярьдаг энгийн хэлбэрээр хариулаарай.', jon: 'Зохиолд үг нь бичигдээгүй хоосон мөр байна. Утгыг нь хараад хүндэтгэлийн хэлбэрээр хариулаарай.' },
+  pickArt: 'Нэгийг нь сонгоод, түүнийхээ тухай ярьж хариулаарай.',
+  otherLine: 'Өөр өгүүлбэр байсан',
+  oneMoreMine: 'Таны сая хэлсэн үг',
+  oneMoreModel: 'Энэ өгүүлбэрийг дахиад нэг удаа хэлээрэй',
+  oneMoreSkip: 'Ингээд үргэлжлүүлье',
+  takesTitle: 'Аль бичлэгийг ашиглах вэ?',
+  takesLead: 'Дарвал сонсогдоно. Сонгосон бичлэгийг зөвхөн энэ үзэгдэлд ашиглах бөгөөд хадгалахгүй.',
+  takeFirst: 'Эхнийх',
+  takeSecond: 'Хоёр дахь',
+  takeUse: 'Энэ бичлэгийг ашиглах',
+  seconds: (n) => `${n} сек`,
+  monitorStop: 'Түр зогсоох',
+  quietOpen: 'Хэлсэн үгийг харах',
+  againPlay: 'Сонсох',
+  againMore: 'Дахин сонсох',
+  againGet: 'Дахин татах',
+  rewardLost: 'Бэлгээ хараахан авч чадаагүй байна.',
+  send: 'Илгээх',
+  sendSkip: 'Автоматаар илгээх',
+  tries: (n) => `${n} дахь удаа`,
+  familySee: 'Үзье',
+  familyPass: 'Алгасъя',
+  familyLine: 'Хэлэхгүйгээр үргэлжлүүлэх',
+  aloudLead: 'Ээждээ чангаар хэлээрэй. Бид бичлэг хийхгүй.',
+  aloudDone: 'Хэллээ',
+  branchAsk: 'Аль хариултыг хэлэх вэ?',
+  seatsOk: 'За',
+  seatsLit: (n) => `Миний үзэгчдийн танхимд ${n} гэрэл асаалаа`,
+  goUnsaved: 'Хадгалахгүйгээр үргэлжлүүлэх',
+  monitorGo: 'Үргэлжлүүлж үзэх',
+  monitorSkip: 'Алгасах',
+  lookup: (word) => `«${word}» гэдгийн утгыг харах`,
 
   newTitle: 'Анх удаа харж буй үг',
   againTitle: 'Дахин хэлж үзэх үг',
@@ -354,12 +472,105 @@ const EPISODE_WORDS = {
       },
     },
   },
+  s1e06: {
+    ko: {
+      start: '6화 시작하기',
+      goalLead: '밥을 못 먹은 까닭을 있는 그대로 말한 대사를 한 번 더 해 봐요. 뜻은 그대로 두고 내 말로 바꿔도 좋아요.',
+      goalHint: '예: 「떨려서 못 먹었어요」를 「긴장돼서 못 먹었어요」로 바꿔 봐요.',
+      doorFail: { roomDone: '방에서 나눈 말을 내 기록에 저장하지 못했어요.' },
+      stop: {
+        통로없음: '내 기록에 연결하지 못해서 6화를 시작하지 못했어요. 내 길에서 다시 열어 주세요.',
+        앞화안마침: '5화를 마치면 6화가 열려요.',
+        저장못함: '지금은 저장할 수 없어서 6화를 시작하지 못했어요. 잠시 뒤에 다시 열어 주세요.',
+      },
+    },
+    en: {
+      start: 'Start Episode 6',
+      goalLead: 'One more time, say the line where you told the truth about why you hadn\'t eaten. Keep the meaning, and feel free to use your own words.',
+      goalHint: 'e.g. change 「떨려서 못 먹었어요」 to 「긴장돼서 못 먹었어요」.',
+      doorFail: { roomDone: 'We couldn\'t save your group chat to your record.' },
+      stop: {
+        통로없음: 'We couldn\'t connect to your record, so Episode 6 didn\'t start. Please open it again from My road.',
+        앞화안마침: 'Episode 6 opens when you finish Episode 5.',
+        저장못함: 'We can\'t save right now, so Episode 6 didn\'t start. Please open it again in a moment.',
+      },
+    },
+    mn: {
+      start: '6-р ангийг эхлүүлэх',
+      goalLead: 'Яагаад хоолоо идээгүйгээ үнэнээр нь хэлсэн үгээ дахин нэг удаа хэлээрэй. Утгыг нь хэвээр үлдээгээд өөрийн үгээр хэлж болно.',
+      goalHint: 'Жишээ нь: «떨려서 못 먹었어요» гэдгийг «긴장돼서 못 먹었어요» болгож хэлж үзээрэй.',
+      doorFail: { roomDone: 'Бүлгийн чатад ярьсан зүйлийг таны бүртгэлд хадгалж чадсангүй.' },
+      stop: {
+        앞화안마침: '5-р ангийг дуусгавал 6-р анги нээгдэнэ.',
+      },
+    },
+  },
+  s1e07: {
+    ko: {
+      start: '7화 시작하기',
+      goalLead: '교수님께 수업에 빠진 까닭을 말한 대사를 한 번 더 해 봐요. 뜻은 그대로 두고 내 말로 바꿔도 좋아요.',
+      goalHint: '예: 「연습하느라 늦잠을 자서」를 「연습하다가 늦잠을 자서」로 바꿔 봐요.',
+      stop: {
+        통로없음: '내 기록에 연결하지 못해서 7화를 시작하지 못했어요. 내 길에서 다시 열어 주세요.',
+        앞화안마침: '6화를 마치면 7화가 열려요.',
+        저장못함: '지금은 저장할 수 없어서 7화를 시작하지 못했어요. 잠시 뒤에 다시 열어 주세요.',
+      },
+    },
+    en: {
+      start: 'Start Episode 7',
+      goalLead: 'One more time, say the line where you told your professor why you missed class. Keep the meaning, and feel free to use your own words.',
+      goalHint: 'e.g. change 「연습하느라 늦잠을 자서」 to 「연습하다가 늦잠을 자서」.',
+      stop: {
+        통로없음: 'We couldn\'t connect to your record, so Episode 7 didn\'t start. Please open it again from My road.',
+        앞화안마침: 'Episode 7 opens when you finish Episode 6.',
+        저장못함: 'We can\'t save right now, so Episode 7 didn\'t start. Please open it again in a moment.',
+      },
+    },
+    mn: {
+      start: '7-р ангийг эхлүүлэх',
+      goalLead: 'Багшдаа яагаад хичээл тасалснаа хэлсэн үгээ дахин нэг удаа хэлээрэй. Утгыг нь хэвээр үлдээгээд өөрийн үгээр хэлж болно.',
+      goalHint: 'Жишээ нь: «연습하느라 늦잠을 자서» гэдгийг «연습하다가 늦잠을 자서» болгож хэлж үзээрэй.',
+      stop: {
+        앞화안마침: '6-р ангийг дуусгавал 7-р анги нээгдэнэ.',
+      },
+    },
+  },
+  s1e08: {
+    ko: {
+      start: '8화 시작하기',
+      goalLead: '국제처에 왜 왔는지 말한 대사를 한 번 더 해 봐요. 뜻은 그대로 두고 내 말로 바꿔도 좋아요.',
+      goalHint: '예: 「말씀드리러 왔습니다」를 「설명드리러 왔습니다」로 바꿔 봐요.',
+      stop: {
+        통로없음: '내 기록에 연결하지 못해서 8화를 시작하지 못했어요. 내 길에서 다시 열어 주세요.',
+        앞화안마침: '7화를 마치면 8화가 열려요.',
+        저장못함: '지금은 저장할 수 없어서 8화를 시작하지 못했어요. 잠시 뒤에 다시 열어 주세요.',
+      },
+    },
+    en: {
+      start: 'Start Episode 8',
+      goalLead: 'One more time, say the line where you told the International Office why you came. Keep the meaning, and feel free to use your own words.',
+      goalHint: 'e.g. change 「말씀드리러 왔습니다」 to 「설명드리러 왔습니다」.',
+      stop: {
+        통로없음: 'We couldn\'t connect to your record, so Episode 8 didn\'t start. Please open it again from My road.',
+        앞화안마침: 'Episode 8 opens when you finish Episode 7.',
+        저장못함: 'We can\'t save right now, so Episode 8 didn\'t start. Please open it again in a moment.',
+      },
+    },
+    mn: {
+      start: '8-р ангийг эхлүүлэх',
+      goalLead: 'Гадаад харилцааны албанд яагаад ирснээ хэлсэн үгээ дахин нэг удаа хэлээрэй. Утгыг нь хэвээр үлдээгээд өөрийн үгээр хэлж болно.',
+      goalHint: 'Жишээ нь: «말씀드리러 왔습니다» гэдгийг «설명드리러 왔습니다» болгож хэлж үзээрэй.',
+      stop: {
+        앞화안마침: '7-р ангийг дуусгавал 8-р анги нээгдэнэ.',
+      },
+    },
+  },
 };
 /** 그 화의 화면 글 묶음({ ko, en, mn }). 따로 적은 글만 덮으므로, 적은 것이 없는 화(2화)는 WORDS 그대로다. */
 export function wordsOf(ep) {
   if (!Object.hasOwn(EPISODE_WORDS, ep)) return WORDS;
   return Object.freeze(Object.fromEntries(Object.entries(WORDS).map(([lang, shared]) => {
     const own = EPISODE_WORDS[ep][lang];
-    return [lang, Object.freeze({ ...shared, ...own, stop: Object.freeze({ ...shared.stop, ...own.stop }) })];
+    return [lang, Object.freeze({ ...shared, ...own, stop: Object.freeze({ ...shared.stop, ...own.stop }), doorFail: Object.freeze({ ...shared.doorFail, ...own.doorFail }) })];
   })));
 }

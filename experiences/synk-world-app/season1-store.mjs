@@ -14,7 +14,9 @@ import {PROGRESS_FIELDS,readArrival,readProgress} from './seoul-record.mjs';
 // 12-16에 2화를 열었다: 1화 앞 판과 2화 대사를 함께 받는 말하기 서버(운영 v54)가 먼저 올라갔고, 진도 기록의 회차 번호는 무작위 발급으로 바꿔 재검수(진도기록-회차뽑기-1215)를 닫았다.
 // 's1e03'이 들어 있으면 내 길의 3화 칸과 단추가 열린다(장 261217-LIFE-seoul-drama-ep3-play 「스위치」). 3화 대사는 라이브 대사 은행에 이미 있어 말하기 서버를 다시 올리지 않는다.
 // 's1e04'와 's1e05'도 같다(장 261219-LIFE-seoul-drama-ep4-5-play 「스위치」). 두 화의 학생 줄도 라이브 은행(판 c0cdd61845f94721)에 이미 있다.
-export const 열린화=Object.freeze(['s1e02','s1e03','s1e04','s1e05']);
+// 's1e06'부터는 한 화가 끝날 때마다 하나씩 넣는다(장 261220-LIFE-seoul-drama-ep6-8-play). 대본을 고쳐 대사 판이 바뀌었으므로(3130cee0919bc503)
+// 앞 판과 새 판을 함께 받는 말하기 서버를 운영에 먼저 올린 뒤에 연다.
+export const 열린화=Object.freeze(['s1e02','s1e03','s1e04','s1e05','s1e06']);
 export const GUEST_SEASON1_KEY='synk.world.season1.v1:guest';
 const EP1_WRAP='s1e01.wrap',DREAMS=new Set(['idol','actor']),OVER_MAX=40;
 // seoul-entry.mjs의 GUEST_ARRIVAL_KEY와 같은 글자다(시험이 대조한다). 이 칸이 생기기 전에 1화를 마친 손님은 그 사본에만 1화 마침이 있다.
@@ -43,6 +45,21 @@ export function ep4Open({search='',hostname='',열린=열린화}={}){
 export function ep5Open({search='',hostname='',열린=열린화}={}){
  if(열린.includes('s1e05'))return true;
  return ['127.0.0.1','localhost'].includes(hostname)&&new URLSearchParams(search).get('ep5')==='1';
+}
+/** 6화를 여나. 5화와 같은 규칙이고, 열린 화에 없으면 이 PC 주소에서만 ep6=1로 미리 본다(장 261220-LIFE-seoul-drama-ep6-8-play 「누가 언제 여나」). */
+export function ep6Open({search='',hostname='',열린=열린화}={}){
+ if(열린.includes('s1e06'))return true;
+ return ['127.0.0.1','localhost'].includes(hostname)&&new URLSearchParams(search).get('ep6')==='1';
+}
+/** 7화를 여나. 6화와 같은 규칙이고(ep7=1), 6화 마침만 있으면 열린다. 급 잠금은 없다. */
+export function ep7Open({search='',hostname='',열린=열린화}={}){
+ if(열린.includes('s1e07'))return true;
+ return ['127.0.0.1','localhost'].includes(hostname)&&new URLSearchParams(search).get('ep7')==='1';
+}
+/** 8화를 여나. 7화와 같은 규칙이고(ep8=1), 7화 마침만 있으면 열린다. */
+export function ep8Open({search='',hostname='',열린=열린화}={}){
+ if(열린.includes('s1e08'))return true;
+ return ['127.0.0.1','localhost'].includes(hostname)&&new URLSearchParams(search).get('ep8')==='1';
 }
 
 // 깨진 자리는 하던 판이 없는 것으로 읽는다(2화를 처음부터 열고, 낸 지원서는 그대로다).

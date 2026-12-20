@@ -4,6 +4,7 @@
 // 화면의 움직임은 재생기 시험이, 대본의 품질은 tests/drama-s1-ep02-08.test.mjs가 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 열린화 } from '../experiences/synk-world-app/season1-store.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -300,7 +301,7 @@ test('공개판: 재생기와 지원서 조각이 부르는 파일만 실리고,
   assert.match(text, /import\('\.\/s1\/화면조각\/지원서\.mjs\?v=[0-9a-f]{12}'\)/, '형제 폴더의 주소를 공개본 자리로 바꾸고 꼬리표를 단다');
   const names = files.map((file) => file.path);
   for (const name of names) assert.doesNotMatch(name, /시험쪽|본보기기록|fake-host|recordings|content|\.test\./, '싣지 않기로 한 파일');
-  for (const name of ['방.mjs', '일정.mjs', '통화.mjs', '멤버색.mjs', '조각.mjs']) assert.ok(!names.includes(`drama/s1/화면조각/${name}`), `2화가 열지 않는 조각: ${name}`);
+  for (const name of ['방.mjs', '통화.mjs', '멤버색.mjs', '조각.mjs']) assert.ok(!names.includes(`drama/s1/화면조각/${name}`), `재생기가 열지 않는 조각: ${name}`);   // 일정.mjs는 8화 끝의 보상이 연다
   // 지원서 조각이 실행 중에 고르는 얼굴과 틀이 실제로 실렸다.
   for (const address of applyPictures()) assert.ok(names.includes(path.posix.join('drama/s1/화면조각', address)), address);
   assert.equal(applyPictures().length, 10);
@@ -360,7 +361,8 @@ test('공개판: 없는 파일, 싣지 않을 파일, 알아볼 수 없는 꼴�
 
 test('공개 빌드는 2화 강의와 시즌 저장 모듈을 싣고, 강의에 적힌 소리와 사진이 공개본에 있는지 본다', () => {
   const tool = read('tools/build-world-app-public.mjs');
-  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*'world-lesson\.json','world-lesson-s1e02\.json'[^\]]*\]\)copyFile/);
+  assert.match(tool, /for\(const name of \['pilot\.css'[^\]]*'world-lesson\.json',\.\.\.열린화\.map\(ep=>`world-lesson-\$\{ep\}\.json`\)\]\)copyFile/);
+  assert.ok(열린화.includes('s1e02'));
   // life-progress.mjs가 season1-store.mjs를 정적으로 부른다. 빠지면 공개판에서 앱이 통째로 뜨지 않는다.
   assert.match(tool, /for\(const name of \['world-bootstrap\.js'[^\]]*'season1-store\.mjs','season1-host\.mjs'[^\]]*\]\)copyFile/);
   assert.match(tool, /for\(const value of lessonMedia\(JSON\.parse\([^\n]*checkReference\('drama\/index\.html',value\)/);

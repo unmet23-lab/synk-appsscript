@@ -9,8 +9,8 @@ export const WORLD_PAGE='/world/';
 // 세는 것은 지원서처럼 season1-host.mjs가 저장 결과를 받은 뒤다.
 // 앱 안 실전 모의(장 261217-LIFE-level-in-app-full-mock 「재는 값」): 한 회를 끝낸 기기가 적은 결과가 계정에 처음 확인되어 지울 때 world_keep4_full_mock을 회마다 한 번,
 // 그 회의 시계가 처음 돌 때 world_keep4_full_mock_start를 보낸다. 다시 매긴 점수, 결과 보기에서 매긴 점수, 다른 기기는 세지 않는다(world-full-mock.mjs).
-// SYNK LEVEL 4화와 5화(장 261219-LIFE-seoul-drama-ep4-5-play 「재는 값」): 3화와 같은 규칙으로 처음 마쳐 저장했을 때 world_ep4_done, world_ep5_done을 한 번씩 보낸다.
-export const WORLD_ACTIONS=Object.freeze(['world_apply_submit','world_keep4_date','world_keep4_renew','world_keep4_get4','world_keep4_plan','world_ep3_done','world_keep4_full_mock','world_keep4_full_mock_start','world_ep4_done','world_ep5_done']);
+// SYNK LEVEL 4화와 5화(장 261219-LIFE-seoul-drama-ep4-5-play 「재는 값」): 3화와 같은 규칙으로 처음 마쳐 저장했을 때 world_ep4_done, world_ep5_done을 한 번씩 보낸다. 6화(장 261220-LIFE-seoul-drama-ep6-8-play)는 world_ep6_done, 7화는 world_ep7_done, 8화는 world_ep8_done이다.
+export const WORLD_ACTIONS=Object.freeze(['world_apply_submit','world_keep4_date','world_keep4_renew','world_keep4_get4','world_keep4_plan','world_ep3_done','world_keep4_full_mock','world_keep4_full_mock_start','world_ep4_done','world_ep5_done','world_ep6_done','world_ep7_done','world_ep8_done']);
 export const VISIT_ASSET='/assets/v10/visit-count.js?v=37cff7e301e4';
 
 /** 행동 하나를 보낸다. 보냈으면 true. 세지 않는 자리(다른 쪽, 개발 서버, 로봇)이거나 실패하면 false이고, 화면은 멈추지 않는다. */

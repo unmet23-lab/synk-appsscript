@@ -1,6 +1,7 @@
-// 나의 서울 드라마 2화부터 5화의 저장 통로(장 261215-LIFE-seoul-drama-ep2-play 「누가 언제 2화를 여나」, 「이번 판에서 이룬 것」, 「저장한 뒤」,
-// 장 261217-LIFE-seoul-drama-ep3-play 「누가 언제 3화를 여나」, 「저장」, 장 261219-LIFE-seoul-drama-ep4-5-play 「통로와 저장」).
+// 나의 서울 드라마 2화부터 8화의 저장 통로(장 261215-LIFE-seoul-drama-ep2-play 「누가 언제 2화를 여나」, 「이번 판에서 이룬 것」, 「저장한 뒤」,
+// 장 261217-LIFE-seoul-drama-ep3-play 「누가 언제 3화를 여나」, 「저장」, 장 261219-LIFE-seoul-drama-ep4-5-play 「통로와 저장」, 장 261220-LIFE-seoul-drama-ep6-8-play 「통로와 저장」).
 // 4화와 5화는 3화의 짜임 그대로이고, 5화 통로에만 합격, 방 초대, 방 첫 대화, 멤버 색을 적는 문 넷이 더 있다(오화문).
+// 6화 통로에는 그날 밤의 방을 적는 문(roomDone)이 있고(7화와 8화는 방이 오가지만 이어지는 장면이 아니라 적지 않는다), 5화부터는 고친 대사를 적는 문(ownLine)이 있다. 8화에는 새 문이 없고 여는 답에 멤버 색이 더 온다(끝의 보상).
 // 부모 창(app-shell.mjs, seoul-entry.mjs)이 하나 만들어 들고 쓴다. 내 길의 화 칸 값(cell)과 재생기가 부르는 화마다의 통로(story)를 낸다.
 // 화마다 다른 것은 EPISODES 한 곳에 있다. 이어 하기 자리는 화와 상관없이 한 칸이다. 이미 마친 화를 다시 하는 판은 자리에 아직 마치지 않은 다른 화의 판이 있으면
 // 그 자리를 덮지 않고 그 창에서만 든다(3화를 하던 중에 2화를 다시 해도 3화의 이어 하기가 남는다).
@@ -20,16 +21,19 @@ import {createSeason1Store,readSeason1,readOver,mergeArrival,ep1WrapAt} from './
 import {createLifeProgress,LIFE_PROGRESS_KEY} from './life-progress.mjs';
 import {PROGRESS_FIELDS,readArrival} from './seoul-record.mjs';
 import {keep4ReadState} from './keep4/keep4-host.mjs';
-import {화열수있나,화열기,처음연때당기기,꿈바꾸기,지원서내기,화마침,처음마친때맞추기,적기,진도칸읽기,부스고정,일화마침,합격,합격다리,방초대열기,방장면마침,처음합류때맞추기,합류비우기,멤버색고르기,오화다음} from '../drama/s1/진도기록.mjs';
+import {화열수있나,화열기,처음연때당기기,꿈바꾸기,지원서내기,화마침,처음마친때맞추기,적기,진도칸읽기,부스고정,일화마침,합격,합격다리,방초대열기,방장면마침,처음합류때맞추기,합류비우기,멤버색고르기,오화다음,고친대사고르기} from '../drama/s1/진도기록.mjs';
 
 // 화마다 다른 것: 장면 수, 지원서를 내는 장면과 첫 오디션 장면(없으면 null), 처음 마쳐 저장됐을 때 보내는 방문 셈(없으면 null),
 // 판의 꿈을 첫 오디션의 꿈으로 고르나(firstDream). 3화에는 지원서와 오디션이 없고, 처음 마친 것을 world_ep3_done으로 한 번 센다(3화 장 「저장」).
-// 3화의 꿈은 첫 오디션의 꿈이고(3화 장 「정해진 결정과 어긋나는 곳」 2번), 4화와 5화의 꿈은 지금 꿈(합격 뒤에는 door)이다(계약 3절 「학생 칸」).
+// 3화의 꿈은 첫 오디션의 꿈이고(3화 장 「정해진 결정과 어긋나는 곳」 2번), 4화부터의 꿈은 지금 꿈(합격 뒤에는 door)이다(계약 3절 「학생 칸」).
 const EPISODES=Object.freeze({
  s1e02:Object.freeze({scenes:5,apply:2,audition:3,done:null,firstDream:false}),
  s1e03:Object.freeze({scenes:5,apply:null,audition:null,done:'world_ep3_done',firstDream:true}),
  s1e04:Object.freeze({scenes:6,apply:null,audition:null,done:'world_ep4_done',firstDream:false}),
  s1e05:Object.freeze({scenes:8,apply:null,audition:null,done:'world_ep5_done',firstDream:false}),
+ s1e06:Object.freeze({scenes:8,apply:null,audition:null,done:'world_ep6_done',firstDream:false}),
+ s1e07:Object.freeze({scenes:8,apply:null,audition:null,done:'world_ep7_done',firstDream:false}),
+ s1e08:Object.freeze({scenes:9,apply:null,audition:null,done:'world_ep8_done',firstDream:false}),
 });
 const JOIN_EP='s1e05';   // 그룹 합류(합격, 방 초대, 방 첫 대화, 멤버 색)가 있는 화
 // 5화 그날 밤의 방(대본 experiences/drama/s1/ep05.mjs 촬영일 8, 계약 3절 roomDone). 진도 기록의 방장면마침이 읽는 꼴만 옮겼다:
@@ -47,25 +51,40 @@ const ROOM5=Object.freeze({방장면:Object.freeze({id:'s1e05.room'}),줄:Object
  {누가:'학생',방:true,id:'s1e05-11',말:'{호칭}, 좋아요. 내일 연습 끝나고 같이 맞춰 볼까요?',호칭:{idol:ADDR_CALL,actor:ADDR_CALL}},
  {글:'방',id:'s1e05-r11'},
 ].map(line=>Object.freeze(line)))});
-/** 5화 방의 학생 줄을 학생 칸(door, addr)으로 펼친 모범 대사. 받아 적은 답이 아니다(장 「5화가 흐르는 차례」). 칸이 없으면 던진다. */
+// 6화 그날 밤의 방(대본 experiences/drama/s1/ep06.mjs 촬영일 6). 지문 줄(r0)은 방 줄이 아니라 넣지 않는다. 대본과 같은지는 qa/season1-host-ep6.test.mjs가 본다.
+const ROOM6=Object.freeze({방장면:Object.freeze({id:'s1e06.room'}),줄:Object.freeze([
+ {글:'방',id:'s1e06-r1'},
+ {누가:'학생',방:true,id:'s1e06-10',말:'지금 기숙사야. 방금 바다에서 돌아왔어.',호칭:null},
+ {글:'방',id:'s1e06-r2'},
+ {누가:'학생',방:true,id:'s1e06-11',말:'{호칭}, 네, 먹었어요. 다 같이 먹고 왔어요.',호칭:{idol:ADDR_CALL,actor:ADDR_CALL}},
+ {글:'방',id:'s1e06-r3'},{글:'카드',id:'s1e06-r4'},{글:'방',id:'s1e06-r5'},
+].map(line=>Object.freeze(line)))});
+const ROOMS=Object.freeze({s1e05:ROOM5,s1e06:ROOM6});   // 방 장면이 있는 화와 그 방의 줄
+// 5화의 방은 합격과 한 벌(join)로 다니고, 6화부터의 방은 그 장면을 마친 때 하나로 다닌다(nights). 기록에서 그 때를 읽는다.
+const NIGHT_EPS=Object.freeze(Object.keys(ROOMS).filter(ep=>ep!=='s1e05'));
+const perNight=fn=>Object.fromEntries(NIGHT_EPS.map(ep=>[ep,fn(ep)]));
+const nightsIn=record=>{const {roomScenes}=진도칸읽기(record);return perNight(ep=>roomScenes[ROOMS[ep].방장면.id]??null);};
+/** 5화와 6화 방의 학생 줄을 학생 칸(door, addr)으로 펼친 모범 대사. 받아 적은 답이 아니다(장 「5화가 흐르는 차례」). 칸이 없으면 던진다. */
 export function roomModel(line,{door,addr}={}){
- if(typeof line?.말!=='string')throw new TypeError(`5화 방에 없는 학생 줄: ${line?.id}`);
+ if(typeof line?.말!=='string')throw new TypeError(`방에 없는 학생 줄: ${line?.id}`);
  if(!line.말.includes('{호칭}'))return line.말;
  const call=line.호칭?.[door]?.[addr];
- if(typeof call!=='string')throw new TypeError(`5화 방의 부르는 말 칸이 없다: ${line.id} ${door} ${addr}`);
+ if(typeof call!=='string')throw new TypeError(`방의 부르는 말 칸이 없다: ${line.id} ${door} ${addr}`);
  return line.말.split('{호칭}').join(call);
 }
-export {ROOM5};
-const NOW_DREAM=new Set(['s1e04','s1e05']);   // 판을 이어 할 때도 지금 꿈으로 흐르는 화
+export {ROOM5,ROOM6};
+const OWN_EPS=new Set(['s1e05','s1e06','s1e07','s1e08']);   // 고친 대사(ownLine)를 묻고 다시 부르는 화. 5화에서 고르고 6화부터 다시 부른다
+const NOW_DREAM=new Set(['s1e04','s1e05','s1e06','s1e07','s1e08']);   // 판을 이어 할 때도 지금 꿈으로 흐르는 화
 const FIRST_EP='s1e02',EPS=Object.freeze(Object.keys(EPISODES)),KNOWN=new Set(EPS),WAIT_MS=8000,SAID_MAX=200;
 const perEp=fn=>Object.fromEntries(EPS.map(ep=>[ep,fn(ep)]));   // 화마다 하나씩 둔 값({s1e02, s1e03})
 const SAID_KEY='synk.world.season1.said.v1',KEPT_KEY='synk.world.season1.kept.v2:';   // 뒤의 것에는 계정 이름과 칸 이름이 붙는다
 // 이 기기에 적어 두는 칸의 판. 2판은 2화만 알던 판이 적은 것(처음 연 때와 마친 때가 2화 값 하나씩)이고, 3판부터 화마다 둔다.
 // 판을 올려 두면 열려 있던 옛 창은 새 칸을 읽지도 지우지도 않는다(옛 창이 새 칸을 지우고 2화 값만 다시 적으면 3화의 것을 잃는다).
 // 4판은 4화와 5화를 아는 판이다. 꼴은 3판과 같아 3판 칸도 읽는다(3화까지만 아는 옛 창이 4판 칸을 읽고 지우면 4화와 5화의 것을 잃으므로 판을 올렸다).
-const KEPT_VERSION=4,KEPT_READ=new Set([2,3,KEPT_VERSION]);
+// 5판은 6화를, 6판은 7화를, 7판은 8화를 아는 판이다(같은 까닭). 화를 하나 더 알게 될 때마다 올린다.
+const KEPT_VERSION=7,KEPT_READ=new Set([2,3,4,5,6,KEPT_VERSION]);
 const DROPPED_KEY='synk.world.season1.dropped.v1:';   // 계정 이름이 붙는다. 고르기에서 놓은 판의 시작 때(새 판부터 마흔)
-const SEEN_KEY='synk.world.season1.seen.v1:';         // 계정 이름이 붙는다. 서버가 확인해 준 3화부터의 처음 연 때와 마친 때(본 사실)
+const SEEN_KEY='synk.world.season1.seen.v1:',SEEN_MORE_KEY='synk.world.season1.seen.more.v1:';         // 계정 이름이 붙는다. 서버가 확인해 준 3화부터의 처음 연 때와 마친 때(본 사실)
 const MARK_KEY='synk.world.season1.mark.v1:';         // 계정 이름과 화가 붙는다. 이 기기가 처음 마친 화의 마친 때 후보들(셈 표시). 셈의 결정(셌음, 버림)은 끝에 ':end'를 붙인 열쇠에 둔다
 const DREAMS=new Set(['idol','actor']),CARD=new Set(['card','left']);
 // 기록의 상태(keep4ReadState)와 생활 기록이 던진 오류를 화면이 아는 까닭 이름으로 옮긴다.
@@ -145,9 +164,9 @@ export function createSeason1Host({
  // join은 5화의 합류 기록(합격한 문, 첫 오디션 문, 방 초대와 방 첫 대화의 때, 멤버 색)이다. 이것이 없으면 5화 마침도 적을 수 없다(오화다음).
  // made는 학생증이다. 1화를 마친 그 판에서 서울행 틀이 저장하려던 값이며, 고른 기록에 학생증이 없을 때만 쓴다. keys는 이 기기에 적어 둔 칸 가운데 이 창이 읽었거나 적은 것의 열쇠다.
  let held=null,gathered=null;
- const hold=who=>held?.who===who?held:(held={who,ep1:null,made:null,opened:perEp(()=>null),application:null,first:null,done:perEp(()=>null),run:null,over:[],dropped:[],join:null,keys:new Set()});
- const empty=h=>!h.over.length&&!h.dropped.length&&['ep1','made','application','first','run','join'].every(item=>h[item]===null)&&EPS.every(ep=>h.opened[ep]===null&&h.done[ep]===null);
- const copyOf=h=>({...h,opened:{...h.opened},done:{...h.done},over:[...h.over],dropped:[...h.dropped],alt:[...(h.alt??[])],keys:new Set(h.keys)});   // 더하기(join)와 채우기(fill)는 칸을 갈아 끼우기만 하므로 이 사본으로 든 것이 바뀌지 않는다
+ const hold=who=>held?.who===who?held:(held={who,ep1:null,made:null,opened:perEp(()=>null),application:null,first:null,done:perEp(()=>null),run:null,over:[],dropped:[],join:null,nights:perNight(()=>null),keys:new Set()});
+ const empty=h=>!h.over.length&&!h.dropped.length&&['ep1','made','application','first','run','join'].every(item=>h[item]===null)&&EPS.every(ep=>h.opened[ep]===null&&h.done[ep]===null)&&NIGHT_EPS.every(ep=>h.nights[ep]===null);
+ const copyOf=h=>({...h,opened:{...h.opened},done:{...h.done},nights:{...h.nights},over:[...h.over],dropped:[...h.dropped],alt:[...(h.alt??[])],keys:new Set(h.keys)});   // 더하기(join)와 채우기(fill)는 칸을 갈아 끼우기만 하므로 이 사본으로 든 것이 바뀌지 않는다
  let submitted=null;   // 이 창에서 처음 낸 지원서 {who, application, counted}. 고른 기록에 다시 적어도 세는 것은 한 번이다
  const known=(who,application)=>submitted?.who===who&&sameApplication(submitted.application,application);
  let saving=0;         // 지원서나 마침을 저장하는 중. 그동안 다른 길은 셈을 보내지 않는다
@@ -175,6 +194,7 @@ export function createSeason1Host({
   h.ep1=earliest(h.ep1,facts.ep1);h.opened=perEp(ep=>earliest(h.opened[ep],facts.opened?.[ep]));
   const five=tie({join:h.join,done:h.done[JOIN_EP]},{join:facts.join??null,done:facts.done?.[JOIN_EP]??null});
   h.join=five.join;h.done=perEp(ep=>ep===JOIN_EP?five.done:earliest(h.done[ep],facts.done?.[ep]));
+  h.nights=perNight(ep=>earliest(h.nights[ep],facts.nights?.[ep]??null));
   if(facts.first&&!(h.first?.at<=facts.first.at))h.first=facts.first;
   if(facts.made)h.made??=facts.made;
   h.over=readOver([...h.over,...facts.over]);h.dropped=readOver([...h.dropped,...(facts.dropped??[])].filter(at=>!h.withdrawn?.has(at)));   // 계정 기록에 적힌 놓은 판은 고른 글에도 남긴다(뒤집은 앞 고르기가 놓은 것은 빼고)
@@ -189,7 +209,7 @@ export function createSeason1Host({
   if(next?.counted===false&&!submitted&&sameApplication(h.application,next))submitted={who:h.who,application:next,counted:false};
  }
  // 기록 한 벌(look의 값)에 있는 시즌 1의 사실. 기록에 있는 지원서는 전부터 있던 것이라 다시 적어도 세지 않는다.
- const factsOf=(who,saved,from)=>({ep1:saved.ep1At,made:saved.card?{who,base:null,patch:saved.record}:null,opened:saved.opened,done:saved.doneAt,first:saved.first,run:saved.run,over:saved.season.runsOver,dropped:saved.season.runsDropped,join:joinIn(saved.record),application:saved.application&&{...saved.application,from,counted:true,stored:true}});
+ const factsOf=(who,saved,from)=>({ep1:saved.ep1At,made:saved.card?{who,base:null,patch:saved.record}:null,opened:saved.opened,done:saved.doneAt,first:saved.first,run:saved.run,over:saved.season.runsOver,dropped:saved.season.runsDropped,join:joinIn(saved.record),nights:nightsIn(saved.record),application:saved.application&&{...saved.application,from,counted:true,stored:true}});
  // 그 기록에 있는 시즌 1의 사실을 든다. 이 창의 기록이면 이번 판이 딛고 선 것이고(고른 기록에 지원서가 없으면 2화 마침을, 2화 마침이 없으면 3화를 적을 수 없다), 고르지 않은 쪽의 기록이면 그쪽에만 있던 것이다.
  function remember(h,other=null,from='here'){const saved=other??seen();if(!saved)return;if(!other)part(h,saved);join(h,factsOf(h.who,saved,from));}
  // 같은 문의 합류 기록 둘을 더한다: 문과 첫 문과 색은 앞의 것, 때는 이른 쪽이다(기록마다 초대, 첫 대화, 마침 차례라 이른 쪽끼리 모아도 차례가 그대로다). 문이 다르면 앞의 것이다.
@@ -216,6 +236,7 @@ export function createSeason1Host({
   h.done=perEp(ep=>server.doneAt[ep]!==null?null:h.done[ep]);
   // 합류 기록은 5화를 마친 때와 한 벌이라 마친 때가 서버에 닿은 뒤에 함께 놓는다(문 없는 마친 때를 들고 있지 않는다)
   if(h.done[JOIN_EP]===null&&h.join?.door===theirs.door&&['invite','talk'].every(key=>h.join[key]===null||(theirs[key]!==null&&!before(h.join[key],theirs[key])))&&(h.join.color===null||theirs.color!==null))h.join=null;
+  const nights=nightsIn(server.record);h.nights=perNight(ep=>nights[ep]!==null?null:h.nights[ep]);
   if(h.run&&sameRun(server.season.run,h.run)&&server.season.run.day>=h.run.day)h.run=null;
   h.over=h.over.filter(at=>!server.season.runsOver.includes(at)&&fits(server.season.runsOver,at));
   h.dropped=h.dropped.filter(at=>!server.season.runsDropped.includes(at)&&fits(server.season.runsDropped,at));
@@ -238,7 +259,7 @@ export function createSeason1Host({
   const times=raw=>value.version===2?perEp(ep=>ep===FIRST_EP&&time(raw)?raw:null):perEp(ep=>object(raw)&&time(raw[ep])?raw[ep]:null);
   const season=readSeason1({ep1DoneAt:value.ep1,run:value.run,runsOver:value.over,runsDropped:value.dropped,firstAudition:value.first}),student=object(value.made)?madeHere({base:null,patch:value.made}):null,a=value.application;
   const application=object(a)&&typeof a.team==='string'&&typeof a.call==='string'&&(typeof a.addr==='string'||a.addr===null)?{call:a.call,team:a.team,addr:a.addr,from:a.from==='server'?'server':'here',counted:a.counted!==false,stored:a.stored===true}:null;
-  return {ep1:season.ep1DoneAt,made:student&&{who,base:null,patch:student},opened:times(value.opened),done:times(value.done),first:season.firstAudition,run:season.run,over:season.runsOver,dropped:season.runsDropped,join:joinSeen(value.join),application};
+  return {ep1:season.ep1DoneAt,made:student&&{who,base:null,patch:student},opened:times(value.opened),done:times(value.done),first:season.firstAudition,run:season.run,over:season.runsOver,dropped:season.runsDropped,join:joinSeen(value.join),nights:perNight(ep=>object(value.nights)&&time(value.nights[ep])?value.nights[ep]:null),application};
  }
  // 본 사실. 서버가 확인해 준 3화부터의 처음 연 때와 마친 때를 계정마다 이 기기에 남긴다(note). 서버 기록을 볼 때마다 남기므로 3화를 하지 않고 읽기만 한 기기도 남긴다.
  // 한번 생기면 사라지지 않는 사실이라, 2화만 아는 옛 창이 갈린 기록에서 「이 기기」를 골라 그것 없는 기록으로 계정을 덮어도 이 기기로 돌아오면 채울 때 되살린다(fill).
@@ -246,11 +267,19 @@ export function createSeason1Host({
  // 처음 마친 때가 바뀌는 단 하나의 경우이고, 되살려도 세지 않는다.
  // 2화의 것은 옛 창도 합치므로 두지 않는다. 되살릴 것은 든 것에 넣지 않고, 채울 기록에서 그 화를 열 수 있을 때(앞 화를 마쳤다)만 적어 되살림 때문에 다른 쓰기가 막히지 않게 한다.
  const LATER=EPS.filter(ep=>ep!==FIRST_EP);
- const seenKey=who=>SEEN_KEY+encodeURIComponent(who);
+ // 칸은 둘이다. 앞 칸(SEEN_KEY)은 5화까지만 아는 옛 창도 제 화만 담아 통째로 다시 쓰므로, 6화부터의 것은 옛 창이 모르는 뒤 칸(SEEN_MORE_KEY)에 둔다
+ // (아직 닫지 않은 옛 창이 5화의 때를 새로 보고 앞 칸을 다시 써도 6화의 본 사실은 남는다).
+ const SEEN_EPS=new Set(['s1e03','s1e04','s1e05']);
+ const seenKey=who=>SEEN_KEY+encodeURIComponent(who),moreKey=who=>SEEN_MORE_KEY+encodeURIComponent(who);
  function seenOf(who){
-  let value=null;try{value=JSON.parse(device?.getItem(seenKey(who))||'null');}catch{/* 깨진 값은 없는 것으로 읽는다 */}
-  const pick=map=>perEp(ep=>LATER.includes(ep)&&object(map)&&time(map[ep])?map[ep]:null);
-  return {opened:pick(value?.opened),done:pick(value?.done),join:joinSeen(value?.join)};
+  const read=key=>{try{return JSON.parse(device?.getItem(key)||'null');}catch{return null;/* 깨진 값은 없는 것으로 읽는다 */}};
+  const value=read(seenKey(who)),more=read(moreKey(who));
+  const pick=name=>perEp(ep=>{const map=LATER.includes(ep)?(SEEN_EPS.has(ep)?value:more)?.[name]:null;return object(map)&&time(map[ep])?map[ep]:null;});
+  // rest는 이 판이 모르는 화의 때다. 더 새 판의 창이 적은 것을 이 창이 다시 쓰며 지우지 않게 그대로 되적는다(note)
+  const rest=name=>Object.fromEntries(Object.entries(object(more?.[name])?more[name]:{}).filter(([ep,at])=>!KNOWN.has(ep)&&time(at)));
+  // 6화부터의 방을 지난 때도 본 사실이다. 화를 마치지 않고 닫은 학생의 방 줄이 옛 창의 덮어쓰기로 사라져도 이 기기로 돌아오면 채울 때 되살린다
+  const night=perNight(ep=>object(more?.nights)&&time(more.nights[ep])?more.nights[ep]:null);
+  return {opened:pick('opened'),done:pick('done'),nights:night,join:joinSeen(value?.join),rest:{opened:rest('opened'),done:rest('done'),nights:rest('nights')}};
  }
  // 5화의 합격, 방 초대, 방 첫 대화, 멤버 색도 본 사실에 든다. 문과 색은 처음 본 값, 때는 이른 값이다. 이 넷이 없으면 5화 마침도 되살릴 수 없다(오화다음).
  // 계정의 문이 다르게 바뀌어 있으면(다른 문으로 간 기기를 골랐다) 합류 기록과 5화 마침 모두 그 기록의 것으로 새로 든다. 다만 본 것만 마쳤으면(옛 창이 마친 기록을 덮었다) 본 것을 둔다(tie)
@@ -264,8 +293,10 @@ export function createSeason1Host({
   const was=seenOf(who),later=fn=>perEp(ep=>LATER.includes(ep)?fn(ep):null);
   const had={join:was.join,done:was.done[JOIN_EP]},now={join:joinIn(server.record),done:server.doneAt[JOIN_EP]},five=now.join.door&&now.join.door!==had.join.door?tie(now,had):tie(had,now),join=five.join;
   const opened=later(ep=>earliest(was.opened[ep],server.opened[ep])),done=later(ep=>ep===JOIN_EP?five.done:earliest(was.done[ep],server.doneAt[ep]));
-  if(EPS.every(ep=>opened[ep]===was.opened[ep]&&done[ep]===was.done[ep])&&Object.keys(join).every(key=>join[key]===was.join[key]))return;
-  try{device?.setItem(seenKey(who),JSON.stringify({version:1,opened,done,join}));}catch{/* 다음에 다시 적는다 */}
+  const there=nightsIn(server.record),nights=perNight(ep=>earliest(was.nights[ep],there[ep]));
+  if(EPS.every(ep=>opened[ep]===was.opened[ep]&&done[ep]===was.done[ep])&&NIGHT_EPS.every(ep=>nights[ep]===was.nights[ep])&&Object.keys(join).every(key=>join[key]===was.join[key]))return;
+  const part=(map,old)=>Object.fromEntries(Object.entries(map).filter(([ep])=>LATER.includes(ep)&&SEEN_EPS.has(ep)===old));
+  for(const [key,what] of [[moreKey(who),{version:1,opened:{...was.rest.opened,...part(opened,false)},done:{...was.rest.done,...part(done,false)},nights:{...was.rest.nights,...nights}}],[seenKey(who),{version:1,opened:part(opened,true),done:part(done,true),join}]])try{device?.setItem(key,JSON.stringify(what));}catch{/* 다음에 다시 적는다 */}
  }
  const noteNow=who=>note(who,confirmed());   // 든 것이 없어도 서버가 확인해 준 기록을 볼 때마다 남긴다
  /* ── 셈 표시 ── 3화부터 처음 마친 것을 world_ep3_done으로 한 번 센다. 처음 마친 때는 계정에 먼저 닿은 값이 남고 바뀌지 않으므로(fill, resolve),
@@ -362,7 +393,9 @@ export function createSeason1Host({
   const talk=sum.invite===null?null:sum.talk,color=talk!==null&&door==='idol'?here.color??진도칸읽기({...view.record,memberColor:sum.color}).memberColor:null,want={door,first:sum.first??door,invite:sum.invite,talk,color};
   return Object.keys(want).some(key=>want[key]!==null&&want[key]!==here[key])?{...want,clear}:null;
  }
- const restoring=(who,view)=>{const back=restoreFor(who,view);return LATER.some(ep=>back.opened[ep]!==null||back.done[ep]!==null)||joinBack(who,view)!==null;};
+ // 되살릴 6화부터의 방: 본 적이 있는데 이 기록에 방 줄이 없고, 5화의 방과 그 화를 열 수 있는 기록일 때만 낸다(차례에 맞지 않는 쓰기로 다른 쓰기가 막히지 않게)
+ const nightBack=(who,record)=>{const was=seenOf(who).nights,now=nightsIn(record);return perNight(ep=>was[ep]!==null&&now[ep]===null&&joinIn(record).talk!==null&&화열수있나(record,ep).ok?was[ep]:null);};
+ const restoring=(who,view)=>{const back=restoreFor(who,view);return LATER.some(ep=>back.opened[ep]!==null||back.done[ep]!==null)||joinBack(who,view)!==null||(!!view&&NIGHT_EPS.some(ep=>nightBack(who,view.record)[ep]!==null));};
  const lacking=who=>restoring(who,seen());
  function take(h){
   for(const key of keptKeys(h.who)){
@@ -376,7 +409,7 @@ export function createSeason1Host({
  function keep(h){
   if(!device)return;
   const {application}=h,key=newKey(h.who);
-  const entry={version:KEPT_VERSION,ep1:h.ep1,made:madeHere(h.made),opened:{...h.opened},done:{...h.done},first:h.first,run:h.run,over:h.over,dropped:h.dropped,join:h.join,
+  const entry={version:KEPT_VERSION,ep1:h.ep1,made:madeHere(h.made),opened:{...h.opened},done:{...h.done},first:h.first,run:h.run,over:h.over,dropped:h.dropped,join:h.join,nights:{...h.nights},
    application:application&&{call:application.call,team:application.team,addr:application.addr,from:application.from,stored:application.stored===true,counted:application.counted||(known(h.who,application)&&submitted.counted)}};
   try{device.setItem(key,JSON.stringify(entry));}catch{return;}   // 저장 공간이 없으면 이 창이 떠 있는 동안만 든다. 앞서 적은 칸도 그대로 둔다
   forget(h);h.keys.add(key);   // 새 칸에 든 것이 모두 있으니 이 창이 읽었거나 적은 칸은 지운다
@@ -413,10 +446,10 @@ export function createSeason1Host({
   const saved=season.run,run=h.run&&!gone(h.run)?h.run:null;
   if(KNOWN.has(saved?.ep)&&gone(saved))return run;
   if(!saved)return run??undefined;
-  // 다른 기기에서 천분의 1초까지 같은 때에 시작한 다른 화의 판이 자리에 있으면(시작 때로는 가를 수 없어 놓은 판으로 비우지 못한다), 여는 자리와 고르기의 규칙처럼
-  // 아직 마치지 않은 화의 판이 이미 마친 화를 다시 하던 판을 이긴다
+  // 다른 기기가 적은 다른 화의 판이 자리에 있으면, 여는 자리와 고르기의 규칙처럼 아직 마치지 않은 화의 판이 이미 마친 화를 다시 하던 판을 이긴다
+  // (이 기기에서 못 적은 8화의 이어 하기가, 다른 기기에서 7화를 다시 하던 자리에 밀려 처음부터가 되지 않게 한다)
   const finished=ep=>time(h.done[ep]??doneAt?.[ep]);
-  if(run&&KNOWN.has(saved.ep)&&saved.ep!==run.ep&&saved.at===run.at&&!finished(run.ep)&&finished(saved.ep))return run;
+  if(run&&KNOWN.has(saved.ep)&&saved.ep!==run.ep&&!finished(run.ep)&&finished(saved.ep))return run;
   return run&&KNOWN.has(saved.ep)&&sameRun(saved,run)&&saved.day<run.day?{...saved,day:run.day}:undefined;
  }
  // 든 것 가운데 지금 기록에 비어 있는 것만 차례로 적는다. 막히면 까닭을 던지고, 못 적은 것은 든 채로 남는다.
@@ -455,6 +488,12 @@ export function createSeason1Host({
     if(join.color!==null)module(멤버색고르기,join.color);
    }
    const ready=ep!==JOIN_EP||오화다음(lookIn(target).record)==='마침';
+   // 6화의 방: 든 때(갈린 기록의 다른 쪽에서 마친 방)가 있고 이 기록에 방 줄이 없으면 그때로 적는다. 화를 마치지 않았어도 방을 지난 사실과 줄이 남는다.
+   // 마침은 방 줄을 요구하고(진도 기록), 마침을 적으려 한다는 것이 방을 지났다는 사실이라 든 때가 없으면 마친 때로 먼저 적는다. 방의 때는 마친 때보다 늦지 않다
+   if(NIGHT_EPS.includes(ep)&&nightsIn(lookIn(target).record)[ep]===null){
+    const gone=at??done,here=lookIn(target).record,night=earliest(earliest(h.nights[ep],nightBack(h.who,here)[ep]),gone);
+    if(night!==null&&(gone!==null||(화열수있나(here,ep).ok&&lookIn(target).opened[ep]!==null)))module(방장면마침,ROOMS[ep],{모범대사:line=>roomModel(line,진도칸읽기(here)),때:night});
+   }
    if(done!==null&&at===null){if(ready)module(화마침,ep,{때:done});}   // 연 때를 적어도 마친 때는 그대로다
    else if(done!==null&&done!==at)module(처음마친때맞추기,ep,{때:done});
   };
@@ -472,7 +511,11 @@ export function createSeason1Host({
    }
    if(h.done[ep]!==null&&saved.doneAt[ep]===null)module(화마침,ep,{때:h.done[ep]});
   }
-  const here=lookIn(target),run=seatOf(h,here),over=h.over.filter(at=>!here.season.runsOver.includes(at)&&fits(here.season.runsOver,at));
+  const here=lookIn(target),sat=here.season.run;
+  // 든 판과 기록의 자리에 있는 판이 다르면, 이 기기의 다른 칸에서 읽은 같은 판의 더 나아간 장면을 든다(자리의 판이 남으므로 그 나아간 장면도 남아야 한다)
+  // 든 판이 그 자리를 이기면(아직 마치지 않은 화의 판이 다시 하던 판을 이긴다) 든 판을 바꾸지 않는다
+  const ahead=sat&&!(h.run&&sameRun(h.run,sat))&&seatOf(h,here)===undefined?(h.alt??[]).filter(run=>sameRun(run,sat)&&run.day>sat.day).reduce((best,run)=>best&&best.day>=run.day?best:run,null):null;if(ahead)h.run=ahead;
+  const run=seatOf(h,here),over=h.over.filter(at=>!here.season.runsOver.includes(at)&&fits(here.season.runsOver,at));
   if(run!==undefined)next.run=run;
   else if(h.run&&here.season.run&&!sameRun(here.season.run,h.run))h.run=null;   // 고른 기록에 다른 판이 있으면 그 판이 이긴다. 든 판은 놓아, 그 판이 다른 곳에서 끝난 뒤에 되살아나지 않게 한다
   if(h.run&&(overOf(here.season.runsOver,h.run,ep=>here.doneAt[ep]??h.done[ep])||here.season.runsDropped.includes(h.run.at)||droppedOf(h.who).includes(h.run.at)))h.run=null;   // 끝났거나 놓은 판은 든 것에서도 놓는다
@@ -502,7 +545,9 @@ export function createSeason1Host({
   // 5화의 합격, 방 초대, 방 첫 대화, 멤버 색도 같다(든 것에서 채웠어야 한다). 다만 두 쪽이 서로 다른 문으로 합격했으면 학생이 고른 문이나 이미 마친 문의 한 벌이 남는다(배우 문에는 멤버 색이 없다)
   const joinedOf=view=>{if(!view)return [];const s=진도칸읽기(view.record);return [s.door,s.roomInvite,s.roomScenes[ROOM5.방장면.id]??null,s.memberColor];};
   const joinLost=!!other&&!apart(was,other)&&!apart(made,other)&&joinedOf(other).some((value,index)=>value!=null&&joinedOf(was)[index]==null&&joinedOf(made)[index]==null);
-  const lost=other&&(['ep1At','first'].some(key=>missing(key))||EPS.some(ep=>missing('opened',ep)||missing('doneAt',ep))||joinLost);
+  // 6화부터의 방도 같다. 그 화를 열 수 있는 글인데 다른 쪽에 있던 방이 빠졌으면 던진다
+  const nightsOf=view=>view?nightsIn(view.record):perNight(()=>null),nightLost=!!other&&!!made&&NIGHT_EPS.some(ep=>nightsOf(other)[ep]!==null&&nightsOf(was)[ep]===null&&nightsOf(made)[ep]===null&&화열수있나(made.record,ep).ok);
+  const lost=other&&(['ep1At','first'].some(key=>missing(key))||EPS.some(ep=>missing('opened',ep)||missing('doneAt',ep))||joinLost||nightLost);
   if(other&&((want&&!sameApplication(made?.application,want))||lost||(other.card&&!was?.card&&!made?.card)))throw foldFailed();
   // 남길 판의 자리, 끝낸 판, 놓은 판도 합친 글에 있어야 한다(자리 쓰기가 크기 제한 등으로 막혀 판이 빠진 글로 계정을 덮지 않게)
   const season=made?.season;
@@ -661,7 +706,8 @@ export function createSeason1Host({
      // door는 5화 합격으로 적힌 문('idol'|'actor', 그 전에는 null)이다. 재생기는 합격 뒤 학생 칸과 꿈 갈래를 이것으로 고른다(계약 3절)
      // 4화와 5화는 지금 꿈으로 흐른다(계약 2절). 하던 판을 닫고 꿈을 바꿨으면 이어 할 때 바꾼 꿈으로 답한다. 2화와 3화는 판을 시작할 때의 꿈 그대로다
      const dream=NOW_DREAM.has(ep)?door??record.dream??run.dream:run.dream;
-     return {ok:true,run:{scene:run.day,dream,again:run.again},student:{name:record.name,nameEn:record.nameEn,from:record.from},call:application?.call??record.call,application,door,done:doneAt[ep]!==null};
+     return {ok:true,run:{scene:run.day,dream,again:run.again},student:{name:record.name,nameEn:record.nameEn,from:record.from},call:application?.call??record.call,application,door,done:doneAt[ep]!==null,
+      ...(OWN_EPS.has(ep)?{ownLine:진도칸읽기(record).ownLine}:{}),...(ep===EPS.at(-1)?{memberColor:진도칸읽기(record).memberColor}:{})};
     }catch(error){
      check();if(!error?.code)console.warn('Season 1 open failed',error?.message);
      return no(reasonOf(error));
@@ -715,14 +761,18 @@ export function createSeason1Host({
     return result.ok?{ok:true,door:진도칸읽기(result.record).door,bridge:합격다리(result.record)}:result;
    },
    async roomInvite(){const result=join(방초대열기,()=>[{때:now()}]);return result.ok?{ok:true}:result;},
-   // 방 첫 대화를 마칠 때. 학생 줄의 값은 통로가 기록의 학생 칸(door, addr)으로 대본에서 펼친 모범 대사다. 재생기가 넘긴 model은 쓰지 않는다
-   // (받아 적은 답이나 다른 칸의 글이 방 목록에 들어가지 않게, 장 「한계 잣대」 1번).
-   async roomDone(_answer={}){
-    const result=join(방장면마침,()=>[ROOM5,{모범대사:line=>roomModel(line,진도칸읽기(live.store.읽기())),때:now()}]);
-    return result.ok?{ok:true}:result;
-   },
    async memberColor(id){const result=join(멤버색고르기,()=>[id]);return result.ok?{ok:true}:result;},
   };
+  // 방 장면이 있는 화(5화, 6화)의 문. 방 장면을 마칠 때 부른다. 학생 줄의 값은 통로가 기록의 학생 칸(door, addr)으로 대본에서 펼친 모범 대사다. 재생기가 넘긴 model은 쓰지 않는다
+  // (받아 적은 답이나 다른 칸의 글이 방 목록에 들어가지 않게, 장 「한계 잣대」 1번).
+  const roomDoor={
+   async roomDone(_answer={}){
+    const result=join(방장면마침,()=>[ROOMS[ep],{모범대사:line=>roomModel(line,진도칸읽기(live.store.읽기())),때:now()}]);
+    return result.ok?{ok:true}:result;
+   },
+  };
+  // 5화부터의 문: 고친 대사의 줄 id 하나를 적는다(장 261220 「고친 대사 칸」). 잃어도 다시 물을 수 있는 값이라 든 것에 넣지 않고, 막히면 까닭만 답한다(재생기는 이야기를 이어 간다)
+  const ownDoor={async ownLine(id){const result=join(고친대사고르기,()=>[id]);return result.ok?{ok:true}:result;}};
   const NEED={합격:'합격없음',방초대:'초대없음',방첫대화:'첫대화없음',멤버색:'멤버색없음'};
   const rest={
    async finish({t2=false,tr=false}={}){
@@ -742,12 +792,12 @@ export function createSeason1Host({
    },
    road(){check();tell(leave);},
   };
-  return Object.freeze({version:1,ep,...doors,...(shape.apply?apply:{}),...(ep===JOIN_EP?joinDoors:{}),...rest});
+  return Object.freeze({version:1,ep,...doors,...(shape.apply?apply:{}),...(ep===JOIN_EP?joinDoors:{}),...(ROOMS[ep]?roomDoor:{}),...(OWN_EPS.has(ep)?ownDoor:{}),...rest});
  }
 
  /* ── 부모 창이 부르는 것 ── */
  // 내 길의 화 칸. 손님에게는 2화부터 로그인이 필요하다. 3화 칸은 손님에게 지금처럼 「곧 열려요」라서, 계정의 잠김과 가르게 까닭에 손님을 적는다.
- function cell({keep=false,ep=FIRST_EP}={}){
+ function cell({keep=false,ep=FIRST_EP,road=false}={}){
   if(!KNOWN.has(ep)||!isOpen(ep))return null;
   const value=(state,scene=null,reason=null)=>({state,scene,reason});
   if(owner()==='guest')return ep===FIRST_EP?value(guest?.done()?'login':'locked'):value('locked',null,'손님');
@@ -756,7 +806,7 @@ export function createSeason1Host({
   if(!화열수있나(now.record,ep).ok)return value('locked');
   if(keep)return value('saved');
   const run=runOf(now,ep);
-  if(run)return value('continue',run.day);
+  if(run)return {...value('continue',run.day),...(road&&now.doneAt[ep]!==null?{again:true}:{})};   // 내 길에는 이미 마친 화를 다시 하는 중인지도 알린다(지난 장면을 다시 잠그지 않게)
   return value(now.doneAt[ep]===null?'start':'done');
  }
  return Object.freeze({

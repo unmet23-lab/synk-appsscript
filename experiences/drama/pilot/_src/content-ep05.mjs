@@ -65,7 +65,7 @@ const TEXT = {
  'scene-5.place': ['학교 공연장 입구, 축제 날 오후', 'The entrance to the campus theater, festival afternoon'],
  'scene-6.title': ['국제처 전화', 'A call to the International Office'],
  'scene-6.place': ['학교 방송국 회의실, 축제 날 오후 늦게', 'The campus broadcasting station\'s meeting room, late on festival afternoon'],
- 'scene-7.title': ['그날 밤의 방', 'The chat room that night'],
+ 'scene-7.title': ['그날 밤의 방', 'The group chat that night'],
  'scene-7.place': ['기숙사 방, 축제 날 밤', 'Your dorm room, the night of the festival'],
  'scene-8.title': ['한 번 더', 'One more time'],
  'scene-8.place': ['이야기가 끝난 뒤', 'After the story'],

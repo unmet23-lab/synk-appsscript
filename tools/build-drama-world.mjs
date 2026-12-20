@@ -23,6 +23,16 @@
 //  · 같은 일을 원천 content-ep04.mjs, content-ep05.mjs와 결과 world-lesson-s1e04.json, world-lesson-s1e05.json으로 한다.
 //  · 소리나 사진이 아직 없으면 그 자리를 null로 두고 강의를 낸다(재생기는 글과 뜻으로 이어 간다). 몇 개가 비었는지는 끝줄에 적는다.
 //    공개하기 전에는 그 수가 모두 0이어야 한다(장 「완료 조건」의 「소리가 모두 있고」).
+//
+// 6화(2026-12-20, 장 docs/오리진/판/261220-LIFE-seoul-drama-ep6-8-play.md): node tools/build-drama-world.mjs --ep06 [--check]
+//  · 같은 일을 원천 content-ep06.mjs와 결과 world-lesson-s1e06.json으로 한다. 방 밖에서도 부르는 말 칸(byCell)으로 갈리는 줄이 있어, 칸마다 은행과 견준다.
+//
+// 7화(2026-12-20, 같은 장): node tools/build-drama-world.mjs --ep07 [--check]
+//  · 같은 일을 원천 content-ep07.mjs와 결과 world-lesson-s1e07.json으로 한다. 다시 듣기의 이모 소리는 1화 앞 식당 소리 파일 그대로라(원천의 from) 녹음 기록이 없다.
+//    글을 견줄 기록 대신 그 파일이 정해진 파일 그대로인지를 지문으로 본다.
+//
+// 8화(2026-12-20, 같은 장): node tools/build-drama-world.mjs --ep08 [--check]
+//  · 같은 일을 원천 content-ep08.mjs와 결과 world-lesson-s1e08.json으로 한다. 되감기가 다시 트는 앞 화의 말도 그 화의 녹음 기록과 견준다.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -43,6 +53,9 @@ export const STORY_DESTINATION = path.join(ROOT, 'experiences/drama/pilot/world-
 export const STORY_DESTINATION_EP03 = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e03.json');
 export const STORY_DESTINATION_EP04 = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e04.json');
 export const STORY_DESTINATION_EP05 = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e05.json');
+export const STORY_DESTINATION_EP06 = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e06.json');
+export const STORY_DESTINATION_EP07 = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e07.json');
+export const STORY_DESTINATION_EP08 = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e08.json');
 export const WORLD_LESSON_VERSION = 'drama-world-1';
 const MEDIA_LIST = path.join(ROOT, 'experiences/drama/pilot/media-list.json');
 const SOUND_DIR = path.join(ROOT, 'experiences/drama/s1/소리');
@@ -140,13 +153,16 @@ export async function buildCandidateWorldLesson(pilot = PILOT) {
 }
 export const serialize = (value) => `${JSON.stringify(value, null, 1)}\n`;
 
-// ── 2화부터 5화 ──
+// ── 2화부터 8화 ──
 // 원천은 부를 때만 읽는다. 한 화의 원천에 탈이 나도 다른 화의 명령은 돈다.
 const STORY_SOURCES = {
  s1e02: { flag: '--ep02', destination: STORY_DESTINATION, load: () => import('../experiences/drama/pilot/_src/content-ep02.mjs') },
  s1e03: { flag: '--ep03', destination: STORY_DESTINATION_EP03, load: () => import('../experiences/drama/pilot/_src/content-ep03.mjs') },
  s1e04: { flag: '--ep04', destination: STORY_DESTINATION_EP04, load: () => import('../experiences/drama/pilot/_src/content-ep04.mjs') },
  s1e05: { flag: '--ep05', destination: STORY_DESTINATION_EP05, load: () => import('../experiences/drama/pilot/_src/content-ep05.mjs') },
+ s1e06: { flag: '--ep06', destination: STORY_DESTINATION_EP06, load: () => import('../experiences/drama/pilot/_src/content-ep06.mjs') },
+ s1e07: { flag: '--ep07', destination: STORY_DESTINATION_EP07, load: () => import('../experiences/drama/pilot/_src/content-ep07.mjs') },
+ s1e08: { flag: '--ep08', destination: STORY_DESTINATION_EP08, load: () => import('../experiences/drama/pilot/_src/content-ep08.mjs') },
 };
 /** 그 화가 견줄 대사 은행. 공개 1화 강의가 쓰는 얼린 은행(서버에 오른 판)에 그 화의 줄이 있으면 그것이고, 아직 없으면 지금 대본으로 낸 은행이다. */
 export async function storyBank(released = releasedBank, ep = EPISODE) {
@@ -160,8 +176,14 @@ export async function storyBank(released = releasedBank, ep = EPISODE) {
 /** 재생 사본이 있는 소리마다 그 원천의 녹음 기록에서 「말」을 찾아 강의의 글과 견준다. 이름만 맞고 다른 말이 담긴 소리를 막는다. */
 export function checkStorySounds(sounds, have, soundDir = SOUND_DIR) {
  const records = new Map();
- for (const [file, { source, text }] of sounds) {
+ for (const [file, { source, text, from, sha256: mark }] of sounds) {
   if (!have.has(file)) continue;
+  // 다른 화면이 트는 소리 파일을 그대로 쓰는 자리(7화 다시 듣기): 녹음 기록이 없으므로, 받아 적어 글을 확인한 그 파일인지 지문으로 본다.
+  if (from) {
+   const found = sha256(fs.readFileSync(path.join(ROOT, from)));
+   if (found !== mark) throw new Error(`그대로 다시 트는 소리가 글을 확인한 파일과 다르다: ${from}(${found}). 받아 적은 글이 「${text}」인지 다시 듣고 지문을 고친다`);
+   continue;
+  }
   const head = source.replace(/-\d+\.mp3$/, '');
   if (!records.has(head)) {
    const record = path.join(soundDir, `${head}.json`);
@@ -172,7 +194,7 @@ export function checkStorySounds(sounds, have, soundDir = SOUND_DIR) {
   if (said !== text) throw new Error(`소리의 글이 강의와 다르다: ${source}. 녹음은 ${said === undefined ? '기록에 없고' : `「${said}」이고`} 강의는 「${text}」이다`);
  }
 }
-/** 2화부터 5화의 강의. source는 그 화 원천(content-ep0N.mjs)의 storySource() 결과, sounds는 storySounds() 결과, bank는 storyBank() 결과, media는 재생 사본 이름들이다(시험이 바꿔 넣는다). */
+/** 2화부터의 강의. source는 그 화 원천(content-ep0N.mjs)의 storySource() 결과, sounds는 storySounds() 결과, bank는 storyBank() 결과, media는 재생 사본 이름들이다(시험이 바꿔 넣는다). */
 export async function buildStoryLesson({ ep = EPISODE, source, sounds, bank, media = readJson(MEDIA_LIST), soundDir = SOUND_DIR } = {}) {
  if (!Object.hasOwn(STORY_SOURCES, ep)) throw new Error(`강의를 낼 수 없는 화다: ${ep}`);
  const content = source && sounds ? null : await STORY_SOURCES[ep].load();
@@ -190,9 +212,9 @@ export async function buildStoryLesson({ ep = EPISODE, source, sounds, bank, med
  const unseen = out.lesson.scenes.flatMap((scene) => scene.candidates || []);
  // 4화부터: 학생 줄 하나가 판정 줄 여럿을 품을 수 있다. 고친 대사 고르기의 후보(candidates)와 방 학생 줄의 칸(byCell)도 저마다 은행의 줄이다.
  // 칸에는 듣는 사람(to)을 따로 적지 않아도 된다(그 줄의 듣는 사람을 쓴다). 적었으면 은행과 같아야 한다.
- // 방 학생 줄 자체의 id는 은행에 없고(은행에는 「줄:칸」만 있다), 칸만 견준 뒤 아래에서 첫 칸의 값을 줄 자체에 옮긴다.
+ // 칸으로 갈린 줄(방 학생 줄, 6화부터는 부르는 말로 여는 대사도) 자체의 id는 은행에 없고(은행에는 「줄:칸」만 있다), 칸만 견준 뒤 아래에서 첫 칸의 값을 줄 자체에 옮긴다.
  const parents = new Map(students.flatMap((item) => Object.values(item.byCell || {}).map((cell) => [cell, item])));
- const judged = students.flatMap((item) => (item.room ? Object.values(item.byCell || {}) : [item, ...(item.candidates || [])]));
+ const judged = students.flatMap((item) => (item.room || item.byCell ? Object.values(item.byCell || {}) : [item, ...(item.candidates || [])]));
  for (const item of [...judged, ...unseen]) {
   const mine = specs.get(item.id), line = byId.get(item.id);
   if (!mine || !line || line.kind !== mine.kind) throw new Error(`대사 은행에 없는 줄이다: ${item.id}`);
@@ -202,9 +224,9 @@ export async function buildStoryLesson({ ep = EPISODE, source, sounds, bank, med
   item.answerSec = line.answerSec;
   item.reviewed = line.review.status === 'passed';
  }
- // 방 학생 줄 자체는 첫 칸과 같은 녹음 상한과 검수 상태를 갖는다(꼴 검사가 줄 자체와 첫 칸이 같은지 본다).
+ // 칸으로 갈린 줄 자체는 첫 칸과 같은 녹음 상한과 검수 상태를 갖는다(꼴 검사가 줄 자체와 첫 칸이 같은지 본다).
  for (const item of students) {
-  const first = item.room ? item.byCell?.[CELLS[0]] : null;
+  const first = item.byCell?.[CELLS[0]];
   if (first) { item.answerSec = first.answerSec; item.reviewed = first.reviewed; }
  }
  checkStoryLesson(out);

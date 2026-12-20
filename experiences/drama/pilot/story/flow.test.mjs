@@ -268,7 +268,7 @@ test('주소: story/의 화면 파일은 정한 세 꼴로만 다른 파일을 �
     }
     assert.ok(!/import\(\s*[^'"\s]/u.test(code), `${name}: 이어 붙인 주소로 import한다`);
     assert.ok(!/new URL\(\s*[^'"\s]/u.test(code), `${name}: 이어 붙인 주소를 쓴다`);
-    for (const m of code.matchAll(/fetch\(\s*([^,)]+)/gu)) assert.match(m[1], /^'world-lesson-s1e0[2-5]\.json'$/u, `${name}: 강의 말고 다른 것을 받는다`);
+    for (const m of code.matchAll(/fetch\(\s*([^,)]+)/gu)) assert.match(m[1], /^'world-lesson-s1e0[2-8]\.json'$/u, `${name}: 강의 말고 다른 것을 받는다`);
     assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie|sendBeacon/u.test(code), `${name}: 이 창에 무언가를 저장하거나 보낸다`);
   }
 });

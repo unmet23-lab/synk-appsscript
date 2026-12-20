@@ -21,7 +21,7 @@ function readSign(value,name){
 // 그래서 여기서는 칸의 겉꼴(글자, 시각, 표, 목록)만 보고 속은 받은 그대로 깊은 사본으로 지킨다. 겉꼴이 틀린 칸만 없는 것으로 읽는다.
 // 이 칸을 버리면 서울행이나 학교 화면이 무엇이든 한 번 저장할 때 2화 이후 기록이 통째로 사라진다. 칸 이름은 모듈의 진도칸읽기와 같다(시험이 대조한다).
 // 모듈을 불러 읽지 않는 까닭: 생활 단독 묶음과 WORLD 맨 위 파일이 드라마 모듈을 싣지 않게 하고, 모듈이 일부러 남기는 줄을 여기서 걸러 내지 않으려는 것이다.
-const PROGRESS_TEXT=['team','addr','auditionDoor','door','memberColor'],PROGRESS_TIME=['preShoot','roomInvite'],PROGRESS_MAP=['epOpen','epDone','roomScenes'],PROGRESS_LIST=['room','auditions','보낼사건'];
+const PROGRESS_TEXT=['team','addr','auditionDoor','door','memberColor','ownLine'],PROGRESS_TIME=['preShoot','roomInvite'],PROGRESS_MAP=['epOpen','epDone','roomScenes'],PROGRESS_LIST=['room','auditions','보낼사건'];
 export const PROGRESS_FIELDS=Object.freeze([...PROGRESS_TEXT,...PROGRESS_MAP,...PROGRESS_TIME,...PROGRESS_LIST]);
 const rawCopy=value=>{try{return JSON.parse(JSON.stringify(value));}catch{return null;}};
 // 생활 기록 맨 위의 시즌 1 칸(season1-store.mjs)도 진도 칸을 같은 눈으로 읽는다.

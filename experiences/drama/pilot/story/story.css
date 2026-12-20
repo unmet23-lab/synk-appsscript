@@ -1,5 +1,5 @@
-/* 2화부터 5화 화면(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play, 261219-LIFE-seoul-drama-ep4-5-play). 1화의 겉(pilot.css)을 그대로 쓰고,
-   사진 위에 놓이는 물건과 이야기판에만 있는 판만 여기 둔다. 주소가 ?ep=s1e02부터 s1e05일 때만 붙는다.
+/* 2화부터 8화 화면(장 261215-LIFE-seoul-drama-ep2-play, 261217-LIFE-seoul-drama-ep3-play, 261219-LIFE-seoul-drama-ep4-5-play, 261220-LIFE-seoul-drama-ep6-8-play). 1화의 겉(pilot.css)을 그대로 쓰고,
+   사진 위에 놓이는 물건과 이야기판에만 있는 판만 여기 둔다. 주소가 ?ep=s1e02부터 s1e08일 때만 붙는다.
    물건은 이야기 속의 것이다: 손에 든 휴대폰(단톡방, 1:1 문자, 걸려 온 전화, 그날 밤의 방), 게시판의 흰 종이, 방문의 쪽지, 냉장고 문의 포스트잇, 대본 한 쪽, 지원서.
    흰 종이 위의 글자는 검정 하나(#0a0a0a)에 진하기만 다르고, 선은 1px다. 움직임은 떠오르기와 걷히기뿐이다. */
 .story { --paper: #fff; --on-paper: #0a0a0a; --on-paper-2: rgba(10,10,10,.6); --paper-line: rgba(10,10,10,.14); --layer-top: calc(max(14px, env(safe-area-inset-top)) + 76px); }
@@ -27,6 +27,8 @@
 .story .w { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 
 /* 자막은 휴대폰과 종이보다 위 */
+.story .ep span { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 8px 0; margin: -8px 0; } /* 장면 이름이 길어도 언어 단추를 덮지 않는다 */
+.story .top-row .tools { flex: none; }
 .story .subs { z-index: 12; }
 /* 320 너비: 한 화면에 두 줄까지라는 약속(flow.mjs)을 지키게 한 치수 낮춘다 */
 @media (max-width: 340px) { .story .subs .ko { font-size: 17.5px; } }
@@ -34,6 +36,8 @@
    12-17과 12-19 맹검이 「검은 여백에 가운데로 맞춘 작은 고딕 두 줄」을 두 번 짚었다([C011]). 글자가 하나뿐일 때만이라 다른 자막의 자리는 그대로다 */
 .story .subs:has(> .told:only-child) { justify-items: start; padding: 0 24px; text-align: left; }
 .story .subs:has(> .told:only-child)::before { inset: -96px 0 -16px; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.5) 88px, rgba(9,9,11,.74)); }
+/* 손에 든 휴대폰 앞의 지문: 낮은 화면에서 다섯 줄이 되면 마지막 말풍선 위에 선다. 지문이 선 자리는 말풍선 글이 비치지 않게 다 가린다(12-20 화면 검수) */
+.app:has(.story-layer[data-view="phone"]) .subs:has(> .told:only-child)::before { inset: -72px 0 -16px; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.82) 44px, #09090b 66px); }
 .story .subs .told { margin: 0; max-width: 30em; font-size: 18px; font-weight: 400; line-height: 1.55; letter-spacing: -.014em; color: rgba(255,255,255,.94); text-shadow: 0 1px 14px rgba(0,0,0,.55); text-wrap: pretty; }
 .story .told .w:empty { display: block; } /* 문장이 끝난 자리(빈칸 둘, _src/content-ep03.mjs bySentence): 다음 문장은 새 줄에서 시작한다 */
 /* 한국어 지문은 부호까지 한 글꼴로 그린다 */
@@ -176,6 +180,27 @@ html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 .margin .ko { font-size: 14.5px; font-weight: 500; line-height: 1.55; letter-spacing: -.02em; color: #2b2b30; }
 .margin .gloss { margin-top: 2px; color: var(--on-paper-2); }
 
+/* 이야기 속 종이(7화 시간표, 메일, 일정표, 사유서, 약속, 학보 기사): 공고와 같은 흰 종이에 무슨 종이인지를 맨 위에 작게 적는다.
+   지운 줄은 흐리게 하고 가운데 줄을 긋는다. 고친 줄은 그 바로 아래에 다른 줄과 같은 굵기로 선다. 처음부터 다 보이고 움직이지 않는다 */
+.paper.memo { padding: 20px 22px 22px; }
+.paper.memo .head { margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--on-paper); font-size: 12px; font-weight: 700; letter-spacing: -.01em; color: var(--on-paper-2); }
+.paper.memo .title .ko { font-size: 20px; line-height: 1.35; }
+.paper.memo .title + .rows { margin-top: 16px; }
+.paper.memo .rows { display: grid; gap: 13px; }
+.paper.memo .row-line .ko { font-size: 15.5px; font-weight: 550; line-height: 1.55; letter-spacing: -.025em; text-wrap: pretty; }
+.paper.memo .row-line.struck .ko { color: var(--on-paper-2); font-weight: 450; }
+.paper.memo del { text-decoration-line: line-through; text-decoration-thickness: 1.5px; text-decoration-color: #3d3d42; }
+.paper.memo .row-line.revised { margin-top: -7px; }
+/* 보낸 문자 아래의 상태(7화 「전송됨. 읽지 않음」): 말풍선 바깥에 시각처럼 작게 */
+.say .sent { margin: 6px 3px 0; text-align: right; font-size: 12.5px; font-weight: 600; line-height: 1.4; letter-spacing: -.01em; color: var(--on-paper-2); }
+.say .sent .gloss { font-weight: 400; font-size: 12px; }
+/* 글로 보내는 말: 문장이 길어 카드 글씨를 한 단계 낮춘다 */
+.turn.typed .cardline { font-size: 18px; line-height: 1.5; }
+/* 몇 번째인지 세는 표시(7화 「한 번만 더」): 위 띠 바로 아래의 짧은 막대 다섯. 한 번 셀 때마다 하나씩 찬다 */
+.tally { position: absolute; z-index: 13; left: 0; right: 0; top: var(--layer-top); display: flex; justify-content: center; gap: 7px; pointer-events: none; }
+.tally i { width: 26px; height: 3px; border-radius: 1.5px; background: rgba(255,255,255,.3); box-shadow: 0 0 10px rgba(0,0,0,.35); transition: background .24s ease; }
+.tally i.on { background: #fff; }
+
 /* 종이: 게시판의 공고와 결과, 방문의 쪽지. 길면 안에서 민다 */
 .paper { position: relative; align-self: center; width: min(344px, calc(100% - 32px)); max-height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 18px); margin-bottom: calc(var(--dock-h, 80px) + var(--dock-gap) + 18px); overflow-y: auto; overscroll-behavior: contain; padding: 34px 24px 26px; background: var(--paper); color: var(--on-paper); box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 26px 60px -12px rgba(0,0,0,.62); scrollbar-width: thin; scrollbar-color: rgba(10,10,10,.3) transparent; }
 .paper .pin { position: absolute; left: 50%; top: 11px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #1b1b1e; box-shadow: 0 3px 4px rgba(0,0,0,.35); }
@@ -267,6 +292,36 @@ html[lang="mn"] .app:has(.story-layer[data-view="fridge"]) .pick-row .choice { f
 /* 지원서: 위 띠 아래부터 바닥까지 흰 종이 한 장. 조각의 단추 줄이 이 상자의 바닥에 붙는다 */
 .apply-sheet { position: absolute; z-index: 13; inset: var(--layer-top) 0 0; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); color-scheme: light; scrollbar-width: thin; scrollbar-color: rgba(10,10,10,.3) transparent; }
 
+/* 공고의 낱말 뜻(6화 「철거」): 종이 아래쪽의 작은 글 단추. 누르면 그 자리에 낱말과 뜻이 남는다 */
+.paper .lookup { display: flex; align-items: center; min-height: 44px; margin: 14px 0 -8px; padding: 0; border: 0; background: none; color: var(--on-paper); font: 700 13.5px/1.4 var(--sans); letter-spacing: -.02em; text-align: left; cursor: pointer; }
+.paper .lookup.told { gap: 10px; align-items: baseline; padding: 12px 0; cursor: default; }
+.paper .lookup.told b { font-size: 15px; font-weight: 800; letter-spacing: -.03em; }
+.paper .lookup.told .gloss { margin: 0; }
+/* 단톡방의 날짜 줄(6화) */
+.says .sys.day { margin: 12px 0 2px; font-size: 11.5px; font-weight: 600; }
+.says .sys.day:first-child { margin-top: 0; }
+
+/* 촬영장 모니터(6화): 사진의 네 귀에 얇은 화면 틀. 사진과 소리만 흐르고 글은 자막 하나뿐이다 */
+.monitor { position: relative; width: 100%; height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 112px); pointer-events: none; }
+.monitor i { position: absolute; width: 26px; height: 26px; border: solid rgba(255,255,255,.78); border-width: 1.5px 0 0 1.5px; }
+.monitor i:nth-child(1) { left: 22px; top: 6px; }
+.monitor i:nth-child(2) { right: 22px; top: 6px; border-width: 1.5px 1.5px 0 0; }
+.monitor i:nth-child(3) { left: 22px; bottom: 0; border-width: 0 0 1.5px 1.5px; }
+.monitor i:nth-child(4) { right: 22px; bottom: 0; border-width: 0 1.5px 1.5px 0; }
+.app:has(.monitor) .go-row { justify-content: space-between; }
+/* 이미 이어져 있던 통화(8화): 옮긴 글이 없어 휴대폰을 낮게 들고 사진을 더 보인다 */
+.phone.low { align-self: end; height: min(46%, 300px); }
+.phone.low .glass.call .who { border-bottom: 0; }
+/* 내 객석(8화): 무대에서 본 객석이 화면을 다 채운다. 글이 없고 단추만 뜬다 */
+.story-layer[data-view="seats"] { inset: 0; z-index: 4; }
+.seats, .seats .hall { width: 100%; height: 100%; }
+.seats .hall { display: block; object-fit: cover; object-position: 50% 78%; }
+.story-layer[data-view="seats"]::after { content: ''; position: absolute; inset: auto 0 0; height: 150px; pointer-events: none; background: linear-gradient(0deg, rgba(9,9,11,.82), rgba(9,9,11,0)); }
+/* 문마다의 보상(8화): 서울행과 같은 조각을 검은 바탕 가운데에 둔다 */
+.story-layer[data-view="reward"] { inset: 0; z-index: 4; padding: var(--layer-top) 0 calc(var(--dock-h, 80px) + var(--dock-gap)); background: #0a0a0a; }
+.reward { width: 100%; max-width: 560px; align-self: center; max-height: 100%; overflow-y: auto; }
+.wg-after span[lang] { margin-left: 3px; font-weight: 400; }
+
 /* ── 판 ── */
 /* 나란한 두 갈래는 무게가 같다 */
 .pick .lead { margin: 2px 2px 12px; font-size: 17px; letter-spacing: -.02em; }
@@ -274,11 +329,39 @@ html[lang="mn"] .app:has(.story-layer[data-view="fridge"]) .pick-row .choice { f
 .pick-row .choice { min-height: 52px; padding: 12px 18px; border: 0; border-radius: 16px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); color: var(--ink); font-size: 15.5px; font-weight: 700; line-height: 1.4; text-align: left; cursor: pointer; transition: background .15s, transform .15s var(--spring); }
 .pick-row .choice:hover { background: rgba(255,255,255,.17); }
 .pick-row .choice:active { transform: scale(.985); }
+/* 앞에서 고른 것이 골라진 채로 놓이는 물음(8화 가족 이야기) */
+.pick.family .pick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pick.family .choice { text-align: center; }
+.pick-row .choice.was { background: var(--ink); color: #0a0a0a; box-shadow: none; }
 /* 고친 대사 고르기(5화): 후보마다 대사와 뜻을 함께 */
 .pick.lines .fine { margin: -6px 2px 12px; }
 .pick-row .choice.line { display: grid; gap: 3px; padding: 13px 18px 14px; }
 .choice.line .ko { font-size: 16px; font-weight: 700; line-height: 1.45; letter-spacing: -.03em; }
 .choice.line .mean { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--dim); }
+/* 그림으로 고르는 대답(6화의 빈 줄): 사진 같은 그림 세 장과 그 이름. 한국어 대사는 미리 보이지 않는다 */
+.pick.art .fine { margin: -6px 2px 12px; }
+.pick.art .pick-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pick-row .choice.card { display: grid; align-content: start; gap: 0; padding: 0; overflow: hidden; }
+.choice.card img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: rgba(255,255,255,.06); }
+.choice.card .name { padding: 10px 10px 12px; font-size: 13.5px; font-weight: 700; line-height: 1.35; letter-spacing: -.03em; text-wrap: balance; }
+.choice.card .mean { margin-top: -8px; padding: 0 10px 12px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--dim); }
+.pick.art .pick-row:not(:has(img)) { grid-template-columns: minmax(0, 1fr); }
+.pick.art .pick-row:not(:has(img)) .name { padding: 13px 18px 12px; font-size: 15.5px; }
+.pick.art .pick-row:not(:has(img)) .mean { padding: 0 18px 14px; font-size: 12.5px; }
+@media (max-height: 640px) { .choice.card img { aspect-ratio: 1; } }
+/* 두 녹음 고르기(6화 한 번 더): 누르면 들리고 골라진다. 고른 쪽은 바탕이 밝아지고 이름이 굵어진다(멤버 색과 같은 규칙) */
+.takes h2 { margin: 2px 0 6px; }
+.takes .fine { margin: 0 0 14px; }
+.take-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.take-pair .take { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 64px; padding: 12px 16px; border: 0; border-radius: 16px; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); color: var(--dim); font: 500 14.5px/1.35 var(--sans); letter-spacing: -.02em; text-align: left; cursor: pointer; }
+.take-pair .take:hover { background: rgba(255,255,255,.12); }
+.take-pair .take[aria-pressed="true"] { background: rgba(255,255,255,.17); color: var(--ink); font-weight: 800; }
+.take-pair .sec { font-size: 12.5px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* 부분 카드(6화 「촬영하는 날」): 지난 이야기 한 줄과 이번에 할 일 한 줄 */
+.story .part .eyebrow { margin: 14px 0 4px !important; }
+.story .part h2 { margin-bottom: 0; }
+.story .part .why { margin: 0; font-size: 14px; line-height: 1.6; color: var(--dim); text-wrap: pretty; }
+.story .part .lead { margin: 0 0 14px; font-size: 15.5px; text-wrap: pretty; }
 /* 멤버 색(5화): 세 색 가운데 하나를 누르고 한 번 더 눌러 정한다. 고른 색은 바탕이 밝아지고 이름이 굵어진다 */
 .member-color h2 { margin: 2px 0 6px; }
 .member-color .fine { margin: 0 0 14px; }
@@ -344,9 +427,9 @@ html[lang="ko"] .today-log p, .today-log p:lang(ko) { letter-spacing: -.03em; }
 .story .app { --win-top: min(36%, max(calc(var(--layer-top) - 42px), calc(100% - var(--dock-gap) - var(--dock-h, 80px) - 56px))); }
 .story .win { top: var(--win-top); }
 .story .spark { top: calc(var(--win-top) + 21px) !important; }
-/* 12-19 바닥선 대조: 4화와 5화의 끝난 표시는 흰 바탕에 검은 체크다. 넓은 화면의 뒤 배경과 그림자는 12-20부터 모든 화가 같은 무채색이다(pilot.css) */
-.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .tick.on { background: var(--ink); }
-.story:is([data-ep="s1e04"], [data-ep="s1e05"]) .tick.on::after { border-color: #0b0b0b; }
+/* 12-19 바닥선 대조: 4화부터 끝난 표시는 흰 바탕에 검은 체크다. 넓은 화면의 뒤 배경과 그림자는 12-20부터 모든 화가 같은 무채색이다(pilot.css) */
+.story:is([data-ep="s1e04"], [data-ep="s1e05"], [data-ep="s1e06"], [data-ep="s1e07"], [data-ep="s1e08"]) .tick.on { background: var(--ink); }
+.story:is([data-ep="s1e04"], [data-ep="s1e05"], [data-ep="s1e06"], [data-ep="s1e07"], [data-ep="s1e08"]) .tick.on::after { border-color: #0b0b0b; }
 /* 저장 결과와 단추 하나: 기록이 길어도 늘 보이게 바닥에 붙인다. 밀려 내려간 글은 단추 줄 위에서 잘리지 않고 흐려지며 들어간다: 아래에 더 있다는 표시다(12-19 맹검 [C018]) */
 .save-row { position: sticky; z-index: 1; bottom: 0; display: grid; gap: 10px; margin: 14px -8px 0; padding: 6px 8px 2px; background: #09090b; }
 .save-row::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), #09090b); }

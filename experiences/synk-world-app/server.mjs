@@ -149,8 +149,8 @@ const server=http.createServer(async(req,res)=>{
    const html=fs.readFileSync(path.resolve(root,'../drama/pilot/index.html'),'utf8').replace('<html lang="ko">','<html lang="ko" data-drama="world">');
    res.writeHead(200,{'Content-Type':mime['.html'],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:html);return;
   }
-  else if(/^\/drama\/(?:(?:pilot|strings|takes|orbloom|atlas-next-play|kit\/atlas-next)\.mjs|pilot\.css|world-lesson(?:-s1e0[2-5])?\.json|story\/(?!(?:recordings-|fake-host|stage))[a-z0-9-]+\.(?:mjs|css)|media\/[A-Za-z0-9_-]+\.(?:mp3|mp4|webp|woff2))$/.test(pathname)){base=path.resolve(root,'../drama/pilot');pathname=pathname.slice('/drama'.length);}
-  else if(/^(?:\/drama)?\/s1\/(?:(?:진도기록|인물표|팀정하기)\.mjs|화면조각\/(?:지원서\.mjs|공통\.mjs|조각\.css|(?:얼굴|틀)\/[A-Za-z0-9]+\.webp))$/.test(pathname)){base=path.resolve(root,'../drama/s1');pathname=pathname.slice(pathname.indexOf('/s1/')+3);}
+  else if(/^\/drama\/(?:(?:pilot|strings|takes|orbloom|atlas-next-play|kit\/atlas-next)\.mjs|pilot\.css|world-lesson(?:-s1e0[2-8])?\.json|story\/(?!(?:recordings-|fake-host|stage))[a-z0-9-]+\.(?:mjs|css)|media\/[A-Za-z0-9_-]+\.(?:mp3|mp4|webp|woff2))$/.test(pathname)){base=path.resolve(root,'../drama/pilot');pathname=pathname.slice('/drama'.length);}
+  else if(/^(?:\/drama)?\/s1\/(?:(?:진도기록|인물표|팀정하기)\.mjs|화면조각\/(?:(?:지원서|일정|공통)\.mjs|조각\.css|(?:얼굴|틀)\/[A-Za-z0-9]+\.webp|객석\/(?:객석|빛|심)\.webp))$/.test(pathname)){base=path.resolve(root,'../drama/s1');pathname=pathname.slice(pathname.indexOf('/s1/')+3);}
   else if(pathname==='/synk-world-app/drama-lines.mjs'){base=root;pathname='/drama-lines.mjs';}
   // 재생기 모양표(story.css)가 부르는 글꼴. 공개 빌드는 모양표의 주소를 따라가 싣는다.
   else if(/^\/drama\/story\/[a-z0-9-]+\.woff2$/.test(pathname)){base=path.resolve(root,'../drama/pilot');pathname=pathname.slice('/drama'.length);}

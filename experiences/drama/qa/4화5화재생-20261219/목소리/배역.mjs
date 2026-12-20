@@ -72,7 +72,7 @@ export const 배역 = Object.freeze({
  } },
  'ep04-visual-rivet': { 역: '루이', 길: '대화', 이름: 'Song Minji', id: 'p2xZkzkFxWKwxEX7emTj', 줄: { 1: ['[firmly] [flatly]'] } },
  'ep04-visual-noctin': { 역: '카일', 길: '대화', 이름: 'Hanul', id: '9wRywvNDV9ZqRYcUarba', 줄: { 1: ['[firmly] [flatly]'] } },
- 'ep04-maknae-rivet': { 역: '보니', 길: '대화', 이름: 'Duri', id: 'gT64YmObGzsf52kf6Vpk', 줄: { 1: ['[frustrated] [loudly]'], 2: ['[cheerful] [excited]'] } },
+ 'ep04-maknae-rivet': { 역: '윤슬', 길: '대화', 이름: 'Yoori', id: 'Tidwm4B0bzuRBhn59G2P', 줄: { 1: ['[frustrated] [loudly]'], 2: ['[cheerful] [excited]'] } },
  'ep04-maknae-noctin': { 역: '제이든', 길: '대화', 이름: 'Mr.J', id: '4tnmdm623RXdJI9qJ3yn', 줄: { 1: ['[frustrated] [loudly]'], 2: ['[cheerful] [excited]'] } },
  'ep04-leader-rivet': { 역: '카린', 길: '대화', 이름: 'Jihyun', id: 'l9GzD9dSj1MfqaciIXaK', 줄: { 1: ['[warmly] [casually]'] } },
  'ep04-leader-noctin': { 역: '태혁', 길: '대화', 이름: 'Suhyun', id: '6Xm2Zt2645PEKQsDN1aw', 줄: { 1: ['[warmly] [casually]'] } },

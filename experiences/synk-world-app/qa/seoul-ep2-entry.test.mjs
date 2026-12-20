@@ -338,7 +338,7 @@ test('4화와 5화 스위치: 그 화가 닫혀 있으면 다리에 그 화가 �
  assert.deepEqual(await page.host.openEpisode({ep:EP5}),{status:'closed'});assert.deepEqual(page.launched,[]);
  const off=await roadOf(t,DONE4,{},{on:ep=>ep===EP4||ep===EP5,search:'?seoul=1'});assert.deepEqual([off.host.ep4,off.host.ep5],[undefined,undefined]);
  assert.deepEqual(await off.host.openEpisode({ep:EP4}),{status:'closed'});assert.deepEqual(off.launched,[]);
- const unknown=await roadOf(t,DONE4);await unknown.host.openEpisode({ep:'s1e06'});assert.ok(!unknown.launched.some(call=>Array.isArray(call)&&call[1]?.ep),'모르는 화 이름은 2화부터 5화의 길(화 이름을 붙인 열기)로 가지 않는다');
+ const unknown=await roadOf(t,DONE4);await unknown.host.openEpisode({ep:'s1e09'});assert.ok(!unknown.launched.some(call=>Array.isArray(call)&&call[1]?.ep),'모르는 화 이름은 2화부터의 길(화 이름을 붙인 열기)로 가지 않는다');
 });
 test('내 길의 4화와 5화 칸은 저장 통로의 값을 그대로 낸다: 앞 화를 마쳐야 열리고, 손님은 손님이라는 까닭으로 잠기며 로그인이 없다',async t=>{
  for(const [season,four,five] of [[DONE2,IS('locked'),IS('locked')],[DONE3B,IS('start'),IS('locked')],[DONE4,IS('done'),IS('start')]]){

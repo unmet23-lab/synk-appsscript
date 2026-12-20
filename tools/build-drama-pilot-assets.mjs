@@ -25,6 +25,14 @@
 //  · 3화와 같은 일을 s1/소리/ep04-*, ep05-*와 s1/사진/ep04-*, ep05-*로 한다. 무엇을 내는지는 content-ep04.mjs, content-ep05.mjs가 정한다.
 //  · 앞 화 녹음을 다시 쓰는 되묻기(4화의 선배, 하린, 회장 둘)는 그 화의 명령이 만든 사본을 함께 쓴다. 그래서 여기서 내지 않는다.
 //  · 새 소리나 사진이 들어오면 이 명령, build-drama-world.mjs --ep04(또는 --ep05) 차례로 다시 돌린다.
+// 6화(2026-12-20, 장 docs/오리진/판/261220-LIFE-seoul-drama-ep6-8-play.md): node tools/build-drama-pilot-assets.mjs --ep06 [--확인]
+//  · 같은 일을 s1/소리/ep06-*와 s1/사진/ep06-*로 한다. 5화의 모범 읽기와 되묻기를 다시 쓰는 줄은 그 화의 명령이 낸 사본을 함께 쓴다.
+// 7화(2026-12-20, 같은 장): node tools/build-drama-pilot-assets.mjs --ep07 [--확인]
+//  · 같은 일을 s1/소리/ep07-*와 s1/사진/ep07-*로 한다. 앞 화에서 아무 명령도 내지 않던 1화 교수의 되묻기 사본(ep01-professor-*)도 맡는다.
+//  · 다시 듣기의 이모 소리는 서울행 1화가 트는 파일(원천의 from)을 한 바이트도 바꾸지 않고 베낀다. 같은 소리라는 것이 이야기의 핵심이라 지문으로 견준다.
+// 8화(2026-12-20, 같은 장): node tools/build-drama-pilot-assets.mjs --ep08 [--확인]
+//  · 같은 일을 s1/소리/ep08-*와 s1/사진/ep08-*로 한다. 되감기의 사진과 말은 앞 화들의 명령이 낸 사본을 함께 쓴다.
+//  · 내 객석의 그림(원천의 PICTURES)은 서울행 「내 팬」이 이미 공개한 객석 파일을 한 바이트도 바꾸지 않고 베낀다.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -61,6 +69,9 @@ export const isEp03Media = (name) => /^ep03-/.test(name);
 /** 4화와 5화 명령이 맡는 재생 사본인가. 5화는 방 말풍선 옆 멤버 얼굴(PULSE 번호 이름, 계약 2절 10번의 media/<PULSE>.webp)도 맡는다. */
 export const isEp04Media = (name) => /^ep04-/.test(name);
 export const isEp05Media = (name) => /^ep05-/.test(name) || /^[FM]\d{2}\.webp$/.test(name);
+export const isEp06Media = (name) => /^ep06-/.test(name);
+export const isEp07Media = (name) => /^ep07-/.test(name) || /^ep01-professor-\d{2}\.mp3$/.test(name);
+export const isEp08Media = (name) => /^ep08-/.test(name);
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -145,6 +156,8 @@ function inspect(files) {
   const p = path.join(OUT, f.file);
   if (!fs.existsSync(p)) { problems.push(`${f.file}: 없음`); continue; }
   f.bytes = fs.statSync(p).size; f.sha256 = sha(p);
+  // 이미 공개된 파일을 그대로 베낀 것은 한 바이트도 다르지 않은지만 본다. 꼬리표를 지우면 같은 소리 파일이 아니게 된다.
+  if (f.asIs) { if (f.sha256 !== f.sourceSha256) problems.push(`${f.file}: 그대로 베낀 파일이 원천과 다르다`); continue; }
   if (f.kind !== 'font') { const t = probeTags(p); if (Object.keys(t).length) problems.push(`${f.file}: 메타 남음 ${JSON.stringify(t)}`); }
   if (f.kind === 'video-silent') {
    const a = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', p], { encoding: 'utf8' }).trim();
@@ -191,8 +204,11 @@ const STORY_ASSETS = {
  '--ep03': { n: 3, mine: isEp03Media, load: () => import('../experiences/drama/pilot/_src/content-ep03.mjs') },
  '--ep04': { n: 4, mine: isEp04Media, load: () => import('../experiences/drama/pilot/_src/content-ep04.mjs') },
  '--ep05': { n: 5, mine: isEp05Media, load: () => import('../experiences/drama/pilot/_src/content-ep05.mjs') },
+ '--ep06': { n: 6, mine: isEp06Media, load: () => import('../experiences/drama/pilot/_src/content-ep06.mjs') },
+ '--ep07': { n: 7, mine: isEp07Media, load: () => import('../experiences/drama/pilot/_src/content-ep07.mjs') },
+ '--ep08': { n: 8, mine: isEp08Media, load: () => import('../experiences/drama/pilot/_src/content-ep08.mjs') },
 };
-/** 2화부터 5화: 저장소에 든 소리와 사진에서 그 화의 재생 사본만 낸다. */
+/** 2화부터: 저장소에 든 소리와 사진에서 그 화의 재생 사본만 낸다. */
 async function mainStory(flag) {
  const { n: number, mine, load } = STORY_ASSETS[flag];
  const content = await load();
@@ -200,17 +216,20 @@ async function mainStory(flag) {
  const { checkStorySounds } = await import('./build-drama-world.mjs');
  fs.mkdirSync(OUT, { recursive: true });
  const files = [], waiting = [];
- const take = (file, kind, dir, source, make) => {
+ const take = (file, kind, dir, source, make, more = {}) => {
   const src = path.join(dir, source), dst = path.join(OUT, file);
   if (!fs.existsSync(src)) { waiting.push(source); if (!CHECK_ONLY) fs.rmSync(dst, { force: true }); return; }
   const sourceSha256 = sha(src); // 베끼기 전에 잰다. 베끼는 사이에 원천이 바뀌어도 나중에 --확인이 알아본다
   if (!CHECK_ONLY) make(src, dst);
-  files.push({ file, kind, source: path.relative(path.join(ROOT, 'experiences/drama'), src).replace(/\\/g, '/'), sourceSha256 });
+  files.push({ file, kind, source: path.relative(path.join(ROOT, 'experiences/drama'), src).replace(/\\/g, '/'), sourceSha256, ...more });
  };
  // 코치의 말은 1화 명령이 만든 사본을 함께 쓴다. 태오의 되묻기는 2화 녹음(ep02-senior-05부터 07)이라 2화 명령이 낸다.
  const sounds = new Map([...storySounds()].filter(([file]) => mine(file)));
- checkStorySounds(sounds, new Set([...sounds].filter(([, s]) => fs.existsSync(path.join(SOUND, s.source))).map(([file]) => file)));
- for (const [file, { source }] of sounds) take(file, 'audio', SOUND, source, cleanMp3);
+ checkStorySounds(sounds, new Set([...sounds].filter(([, s]) => s.from || fs.existsSync(path.join(SOUND, s.source))).map(([file]) => file)));
+ for (const [file, { source, from }] of sounds) {
+  if (from) take(file, 'audio', path.join(ROOT, path.dirname(from)), path.basename(from), (src, dst) => fs.copyFileSync(src, dst), { asIs: true });
+  else take(file, 'audio', SOUND, source, cleanMp3);
+ }
  const still = (src, dst) => {
   const { width, height } = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', src], { encoding: 'utf8' })).streams[0];
   if (!(width >= 720 && height >= 1280)) throw new Error(`${path.basename(src)}: 세로 720×1280보다 작은 사진이다(${width}×${height})`);
@@ -222,6 +241,11 @@ async function mainStory(flag) {
  for (const [file, source] of content.FACES ?? []) {
   if (!mine(file)) throw new Error(`${number}화 명령이 맡지 않는 이름의 얼굴 사본이다: ${file}`);
   take(file, 'image', path.join(ROOT, 'experiences/drama/s1/화면조각/얼굴'), source, (src, dst) => ff(['-i', src, '-c:v', 'libwebp', '-quality', '82', ...CLEAN, dst]));
+ }
+ // 이미 공개된 그림을 그대로 쓰는 자리(8화 내 객석): [재생 사본 이름, 저장소 경로]. 꼬리표까지 그대로 둔다.
+ for (const [file, from] of content.PICTURES ?? []) {
+  if (!mine(file)) throw new Error(`${number}화 명령이 맡지 않는 이름의 그림 사본이다: ${file}`);
+  take(file, 'image', path.join(ROOT, path.dirname(from)), path.basename(from), (src, dst) => fs.copyFileSync(src, dst), { asIs: true });
  }
  const changed = CHECK_ONLY ? changedSources(files, readRows()).map((file) => `${file}: 사본을 만든 뒤 원천이 바뀌었다. --확인 없이 다시 만든다`) : [];
  const problems = [...changed, ...inspect(files), ...record(files, mine)];
