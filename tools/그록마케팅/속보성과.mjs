@@ -30,9 +30,9 @@ export function week(dir,now,events){
     }
     if(v?.row?.estimate?.grade==='우선 검토')count.profitable++;
   }
-  for(const stage of ['제출','견적','회신','유료테스트','계약','입금']){
+  for(const stage of ['문의발송','정기계약','견적요청','제출','견적','회신','유료테스트','계약','입금']){
     count.events[stage]=new Set(events.filter(e=>e.stage===stage&&e.at>=firstDay&&e.at<=seoul(now)&&ever.has(e.id)&&
-      (!['제출','견적'].includes(stage)||/^[a-f0-9]{64}$/.test(e.receipt))).map(e=>e.id)).size;
+      (!['제출','견적','문의발송','정기계약'].includes(stage)||/^[a-f0-9]{64}$/.test(e.receipt))).map(e=>e.id)).size;
   }
   const fraction=(a,n)=>n?a+'/'+n+'건 ('+Math.round(a/n*100)+'%)':'판정 가능 자료 없음';
   return {count,lines:['## 최근 7일 외주 속보','',

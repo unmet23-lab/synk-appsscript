@@ -70,7 +70,7 @@ export function select(items,book,previous,history,handled,now,spent){
         ...(linked?.record?{record:{...linked.record,status:'마감'}}:{})};
       continue;
     }
-    const urgentRefresh=item.fast&&!item.low&&checked&&seoul(checked)<seoul(now)&&!main;
+    const urgentRefresh=!linked?.manual&&item.fast&&!item.low&&checked&&seoul(checked)<seoul(now)&&!main;
     if(recentMatch||same&&checked&&now-checked<3*DAY&&!urgentRefresh)continue;
     if(book.charges.filter(x=>x.id===id&&x.kind==='속보').length>=2&&!update)continue;
     if(!update&&main)continue;
@@ -82,13 +82,13 @@ export function select(items,book,previous,history,handled,now,spent){
     const newPost=!old||update||now-updated<2*3600000;
     const fast=item.fast&&!item.low;
     if(hour>=14&&hour<21&&!newPost&&!fast&&!item.known&&!item.high)continue;
-    if(item.low&&hour<21)continue;
-    const rank=item.score+(newPost?4:0)+(update?6:0)+(item.known?5:0);
+    if(item.low)continue;
+    const rank=item.score+Number(!!item.agency||!!item.priorAgency)*6+Number(!!item.recurring)*4+(newPost?4:0)+(update?6:0)+(item.known?5:0);
     pending.push({...item,id,rank,first});
   }
   pending.sort((a,b)=>Number(!!b.fast&&b.high)-Number(!!a.fast&&a.high)||b.rank-a.rank||(b.date||'').localeCompare(a.date||'')||a.url.localeCompare(b.url));
   const n=Math.max(0,Math.min(cap-spent,hour>=21?10:hour>=14?1:2));
-  const queue=pending.slice(n,n+5).map(({url,due,high,fast,known,recurring})=>({url,due,high,fast,known,recurring}));
+  const queue=pending.slice(n,n+5).map(({url,due,high,fast,known,recurring,priorAgency,priorCount})=>({url,due,high,fast,known,recurring,priorAgency,priorCount}));
   return {picked:pending.slice(0,n),changed,fresh,queue,waiting:Math.max(0,pending.length-n)};
 }
 export function summaryText(book){
@@ -97,10 +97,13 @@ export function summaryText(book){
     '목록 후보 '+s.found+'건 중 처음 본 공고 '+s.fresh+'건, 변경 '+s.changed+'건. 이번 상세 대조 '+s.checked+'건, 오늘 누적 '+s.spent+'건.',
     '마감일만 있는 내일 공고는 긴급 확인용입니다. 정확한 시각과 접수 상태를 다시 확인합니다.',
     ...s.errors,'','[수주 진행 목록](./수주목록.md)',''];
-  if(s.queue?.length){
-    out.push('## 상세 원문 확인 대기 '+s.waiting+'건','목록에서 확인한 단서입니다. 지원 자격과 수익성은 아직 검증하지 않았습니다.','');
-    for(const q of s.queue)out.push('- [원문]('+q.url+')  '+(q.due||'마감 확인 필요')+(q.fast?' 접수 시각 확인':'')+
-      (q.high?' 30만 원 이상 표시, 지급 단위 확인':'')+(q.recurring||q.known?' 반복 발주 단서':''));
+  const manual=Object.values(book.changes).filter(v=>v.manual);
+  const queue=(s.queue||[]).filter(q=>!book.changes[key(q.url)]?.manual);
+  if(manual.length)out.push('별도 원문 검토 '+manual.length+'건을 합쳤습니다. 자동 조회 횟수와 구분합니다.','');
+  if(queue.length){
+    out.push('## 상세 원문 확인 대기 '+(s.waiting-s.queue.length+queue.length)+'건','목록에서 확인한 단서입니다. 지원 자격과 수익성은 아직 검증하지 않았습니다.','');
+    for(const q of queue)out.push('- [원문]('+q.url+')  '+(q.due||'마감 확인 필요')+(q.fast?' 접수 시각 확인':'')+
+      (q.high?' 30만 원 이상 표시, 지급 단위 확인':'')+(q.recurring||q.known?' 반복 발주 단서':'')+(q.priorAgency?' 과거 대행사 또는 제작사 공고와 회사명 일치':''));
     out.push('');
   }
   const values=Object.values(book.changes).sort((a,b)=>(b.row?.priority??-100)-(a.row?.priority??-100));

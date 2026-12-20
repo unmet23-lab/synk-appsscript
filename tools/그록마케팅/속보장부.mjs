@@ -45,6 +45,8 @@ export function combine(batch,live){
   const rows=[...map.values()].sort((a,b)=>(b.priority??-10)-(a.priority??-10));
   const stats=structuredClone(batch?.stats||{});
   const checked=live.charges.filter(c=>c.kind==='속보').length;
-  stats.속보={received:checked,checked,matched:changes.filter(([,v])=>v.row).length};
+  stats.속보={received:checked,checked,matched:changes.filter(([,v])=>v.row&&!v.manual).length};
+  const manual=changes.filter(([,v])=>v.manual);
+  if(manual.length)stats.별도대조={received:manual.length,checked:manual.length,matched:manual.filter(([,v])=>v.row).length};
   return {...batch,day:live.day,rows,stats,checked:(batch?.checked||0)+checked,received:(batch?.received||0)+checked};
 }

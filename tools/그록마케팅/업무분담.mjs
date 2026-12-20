@@ -344,7 +344,7 @@ export async function main(args){
   if(args[0]==='수주목록'){
     const {summary,rows}=board({repo,dir:companyDir,root},args.slice(1));
     return {결과:'갱신',진행:summary.open,수시:summary.rolling,제출대기:summary.submit,
-      후속:summary.follow.filter(t=>t<=Date.now()).length,단계:rows.find(x=>x.id===args[2])?.step};
+      후속:summary.follow.filter(t=>t<=Date.now()).length,문의확인:summary.inquiries.filter(t=>t<=Date.now()).length,단계:rows.find(x=>x.id===args[2])?.step};
   }
   const privateDir=path.join(vault,'개인비서','뮤즈');
   if(args.length===1&&args[0]==='--저녁확인')return eveningCheck(privateDir,day);

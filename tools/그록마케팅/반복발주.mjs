@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {key,DAY} from './선별.mjs';
 
-export function buyerId(name=''){
-  if(!/(?:주식회사|\(주\)|㈜|프로덕션|스튜디오|미디어|에이전시|커뮤니케이션|컴퍼니|studio|production)/i.test(name)||
+export function buyerId(name='',declared=false){
+  if((!declared&&!/(?:주식회사|\(주\)|㈜|프로덕션|스튜디오|미디어|에이전시|커뮤니케이션|컴퍼니|studio|production)/i.test(name))||
     /미정|비공개|가칭|익명|개인|프리랜서|@|https|회원|공개불가|협의/.test(name))return '';
   const id=name.normalize('NFKC').toLowerCase().replace(/\s*\([a-z ]{3,}\)$/,'').replace(/주식회사|\(주\)|[\s._-]/g,'');
   return id.length>=3&&!/^(?:스튜디오|미디어|프로덕션|studio|production|에이전시|컴퍼니)$/.test(id)?key('org/'+id):'';
@@ -55,9 +55,10 @@ export function economy(body){
   return {...terms,low,high,net,grade};
 }
 export function observe({url,date,deadline,body,evidence,org,closed,stamp,agency},history){
-  const buyer=buyerId(org)||buyerId(body.match(/제작하는\s+([가-힣a-z0-9]{2,15}\s*스튜디오)입니다/i)?.[1]);
+  const declared=body.match(/(?:콘텐츠 제작사|영상 제작사|광고대행사|마케팅 대행사)\s+([가-힣a-z0-9]{3,18})입니다/i)?.[1];
+  const buyer=buyerId(org,!!declared&&declared===org)||buyerId(body.match(/제작하는\s+([가-힣a-z0-9]{2,15}\s*스튜디오)입니다/i)?.[1]);
   const work=key(evidence.replace(/재공고|재모집|끌올|재등록|재업|[^\p{L}\p{N}]/gu,''));
-  const previous=buyer?history.filter(h=>h.buyer===buyer&&h.url!==url&&h.date<date&&h.status!=='제외'):[];
+  const previous=buyer?history.filter(h=>h.buyer===buyer&&h.url!==url&&h.date<date&&!['제외','재게시 확인','협업 후보','원문 조건 미충족'].includes(h.status)):[];
   const repost=/재공고|재모집|끌올|재등록|재업|중도하차/.test(evidence)||previous.some(h=>h.work===work&&!(h.deadline&&h.deadline<date&&Date.parse(date)-Date.parse(h.date)>=14*DAY));
   const prior=repost?null:previous.sort((a,b)=>b.date.localeCompare(a.date))[0];
   const repeat=/향후 프로젝트도 계속|정기|꾸준|반복|장기|매월|매주|지속적|월\s*\d+\s*편|주\s*\d+\s*편|시즌\s*2/.test(body);
@@ -73,6 +74,7 @@ export function observe({url,date,deadline,body,evidence,org,closed,stamp,agency
 }
 export function prioritize(c,r){
   if(r.repeat)c.tags.push('정기 협업 언급');
+  if(r.agency&&r.repeat)c.tags.push('대행사 반복 협업 단서');
   if(r.previous)c.tags.push('동일 업체의 후속 공고 단서');
   if(r.sameTitle)c.flags.push('동일 제목의 신규 발주 여부 확인');
   if(r.rate.rush)c.flags.push('긴급 납기 확인');

@@ -1,6 +1,7 @@
 // 목록의 가격과 만료 표시는 읽는 순서에만 쓴다. 본문과 작성자 영역을 분리한다.
 import {plain,boards,invalid} from './영상게시판.mjs';
 import {key,publicUrl,DAY} from './선별.mjs';
+import {buyerStats} from './발주처이력.mjs';
 import {buyerId} from './반복발주.mjs';
 
 export const crew='https://www.filmmakers.co.kr/crewRecruitingPro';
@@ -43,17 +44,21 @@ function links(html,film,day,history,full){
     const date=posted?.[1]||'';
     const postedAt=posted?Date.parse(date+'T'+posted[2]+':00+09:00'):null;
     if(date&&(date>day||Date.parse(day)-Date.parse(date)>30*DAY))continue;
-    const buyer=buyerId(film?card.match(/제작\s+(.{1,40}?)\s+제목/)?.[1]:card.split(/\s+(?:기타|재택|프리랜서|건별)/)[0]);
+    const org=film?card.match(/제작\s+(.{1,40}?)\s+제목/)?.[1]:card.split(/\s+(?:기타|재택|프리랜서|건별)/)[0];
+    const buyer=buyerId(org,true);
     const stamp=key(stable(title)+stable(card.split(/마감\s*\d{4}-/)[0].replace(/신규|인기/g,''))+due);
     const hint=hints(title,card,day,due);
     const prev=history.find(h=>h.url===url);
     if(!full&&prev?.stamp===stamp&&Date.parse(day)-Date.parse(prev.day)<(prev.status==='마감'?14:3)*DAY)continue;
     const closed=invalid.test(title)||!!due&&due<day||/(?:^| )마감\s+20\d\d-\d\d-\d\d\s+\d\d:\d\d$/.test(before);
-    const known=!!buyer&&history.some(h=>h.buyer===buyer&&h.url!==url&&h.status!=='제외'&&(!date||h.date<date));
+    const prior=buyer?history.filter(h=>h.buyer===buyer&&h.url!==url&&!['제외','재게시 확인','협업 후보','원문 조건 미충족'].includes(h.status)&&(!date||h.date<date)):[];
+    const known=prior.length>0&&!/재공고|재모집|끌올|재게시/.test(title);
+    const track=known?buyerStats(prior,day)[0]:null;
+    const inWindow=track?.watch&&Math.abs(Date.parse(day)-Date.parse(track.watch))<=2*DAY;
     const score=Number(/시급|월급|알바/.test(title+card))*(-5)+Number(/대행사|프로덕션|업체|협업|파트너/.test(title))*7+Number(/외주|장기|정기/.test(title+card))*4+
       Number(/광고|브랜드|커머스/.test(title))*2+Number(/(?:건|작품|편)당\s*(?:최저\s*)?(?:[3-9]\d|\d{3,})만/.test(card))*3+
-      Number(known)*6-Number(closed)*5-Number(!!prev&&prev.stamp===stamp)*4+Number(/정기계약/.test(card))*3-Number(!film&&/건별\s*\d{4,5}\b/.test(card))*5;
-    out.push({url,stamp,score:score+hint.bonus,date,postedAt,closed,...hint,known});
+      Number(known)*6+(inWindow?3:0)+(track?.score||0)-Number(closed)*5-Number(!!prev&&prev.stamp===stamp)*4+Number(/정기계약/.test(card))*3-Number(!film&&/건별\s*\d{4,5}\b/.test(card))*5;
+    out.push({url,stamp,score:score+hint.bonus,date,postedAt,closed,...hint,known,priorAgency:!!track?.agency,priorCount:track?.unique.length||0});
   }
   return out;
 }

@@ -5,6 +5,7 @@ import {DAY,seoul} from './선별.mjs';
 import {reasons} from './성과.mjs';
 
 const next={
+  '문의발송':'편집 지원 가능 여부와 회신 확인. 중복 문의 금지','정기계약':'월 물량과 단가, 납품과 정산 일정 인계',
   '문의승인':'승인 범위와 실제 발송 여부 확인', '견적요청':'요청한 납품 범위와 견적 회신 여부 확인',
   '유료테스트':'유료 테스트 범위와 납품 및 정산일 확인','입금':'신규 영업 중단. 정산 기록과 납품 상태 대조',
   '제출':'48시간 동안 회신 기록 확인', '무응답 확인':'접수 여부와 원문부터 확인하고 후속 질문 하나를 검토',
@@ -15,7 +16,7 @@ const next={
   '계약':'신규 영업 중단. 계약서와 납품 일정 인계. 입금은 별도 확인',
   '거절':'재접촉 중단. 거절 사유만 조사에 반영','보류':'보류 사유가 해소될 때까지 연락 중단','제외':'후속 중단'
 };
-const terminal=['입금','계약','거절','보류','제외'];
+const terminal=['정기계약','입금','계약','거절','보류','제외'];
 const lanes=['국내수주','국내제휴','해외영상'];
 const dateOK=s=>typeof s==='string'&&/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 export function followSales(flow,events,day,now=Date.now()){
@@ -40,8 +41,8 @@ export function followSales(flow,events,day,now=Date.now()){
     // 문의 승인은 실제 발송이나 그 이후 단계를 되돌리지 않는다. 입력 순서와 무관하게 적용한다.
     if(prev){
       if(prev.stage==='입금'||e.stage==='문의승인')continue;
-      if(e.stage!=='입금'&&prev.stage==='계약')continue;
-      if(!['입금','계약'].includes(e.stage)&&prev.stage!=='문의승인'&&
+      if(e.stage!=='입금'&&(prev.stage==='정기계약'||prev.stage==='계약'&&e.stage!=='정기계약'))continue;
+      if(!['입금','계약','정기계약'].includes(e.stage)&&prev.stage!=='문의승인'&&
          (terminal.includes(prev.stage)&&!terminal.includes(e.stage)||time<prev.time))continue;
     }
     records.set(id,{id:s.id,lane:s.lane,stage:e.stage,time,at:e.at,reason:reasons.includes(e.reason)?e.reason:null});
@@ -60,8 +61,8 @@ export function followSales(flow,events,day,now=Date.now()){
     v.견적후계약률=quoted.length?Math.round(won*100/quoted.length):null;
   }
   for(const r of records.values()){
-    const due=['제출','견적'].includes(r.stage)&&now-r.time>=2*DAY;
-    const label=due?'무응답 확인':r.stage;
+    const due=r.stage==='문의발송'?now-r.time>=DAY:['제출','견적'].includes(r.stage)&&now-r.time>=2*DAY;
+    const label=r.stage==='문의발송'?r.stage:due?'무응답 확인':r.stage;
     counts[label]=(counts[label]||0)+1;
     rows.push({...r,due,action:next[label]});
   }
@@ -70,7 +71,7 @@ export function followSales(flow,events,day,now=Date.now()){
 }
 
 // 최근 14일에 처음 발굴한 영상 의뢰를 같은 기간의 실제 기록과 연결한다. 단계 간 추론은 하지 않는다.
-const milestones=['문의승인','제출','회신','견적요청','견적','유료테스트','계약','입금'];
+const milestones=['문의발송','정기계약','문의승인','제출','회신','견적요청','견적','유료테스트','계약','입금'];
 function videoResults(groups,events,day){
   const outcomes=new Map(),result={};
   for(const {id,stage} of events){
@@ -89,7 +90,7 @@ function videoResults(groups,events,day){
 
 export function agencyPreference(follow){
   const agencies=Object.entries(follow.video||{}).filter(([name])=>name.endsWith(' 대행사'));
-  const stage=['입금','계약','유료테스트','견적요청','회신'].find(k=>agencies.some(([,s])=>s[k]>0));
+  const stage=['입금','정기계약','계약','유료테스트','견적요청','회신'].find(k=>agencies.some(([,s])=>s[k]>0));
   const winners=stage?agencies.filter(([,s])=>s[stage]>0):[];
   return {stage,channel:winners.length===1?winners[0][0].split(' ')[0]:null};
 }

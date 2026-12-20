@@ -1,6 +1,7 @@
 // 사내 검토용. 알림 여부와 무관하게 보관한 원문 판정과 증빙을 매번 다시 연결한다.
 import fs from 'node:fs';
 import {combine,loadBook,liveFile} from './속보장부.mjs';
+import {buyerReport} from './발주처이력.mjs';
 import {opportunity} from './맞춤준비.mjs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
@@ -108,28 +109,49 @@ function collect({repo,root,dir},day){
   }
   return [...byId.values()];
 }
-const end=['거절','제외','계약','입금'];
+const end=['거절','제외','계약','정기계약','입금'];
+const evidenceStages=['문의발송','견적요청','유료테스트','정기계약','입금'];
+const advice={
+  견적요청:'원본 분량과 납기, 수정 한도, 추가 비용을 확인하고 견적 준비',
+  유료테스트:'한 편의 유료 범위와 정산일을 확인하고 납품 후 월 물량 협의',
+  계약:'납품 일정과 정산 조건 인계. 입금 별도 확인',
+  정기계약:'매월 최소 편수와 단가, 갱신일 인계. 입금 별도 확인',
+  입금:'입금과 납품 내역 대조'
+};
 const answered=['문의','회신','상담','관심','가격부담','견적요청','유료테스트'];
 const sent=['제출','견적'];
+function verifiedReceipt(dir,e){
+  if(!e?.time||!/^[a-f0-9]{64}$/.test(e.receipt))return false;
+  const folder=box(dir,e.id);
+  try{return list(folder).some(name=>{
+    if(!name.startsWith(e.receipt+'.'))return false;
+    try{return fileHash(join(folder,name))===e.receipt;}catch{return false;}
+  });}
+  catch{return false;}
+}
 function status(item,events,state,proof,day,now,dir){
   const {id,kind,deadline,f}=item;
   const history=events.filter(e=>e.id===id&&dated(e.at)&&e.at>=item.first&&e.at<=day)
     .map(e=>({...e,ms:Date.parse(e.time??e.at+'T00:00:00+09:00')}))
     .filter(e=>Number.isFinite(e.ms)&&e.ms<=now&&seoul(e.ms)===e.at).sort((a,b)=>a.ms-b.ms);
-  const closed=history.findLast(e=>end.includes(e.stage));
-  const send=history.filter(e=>sent.includes(e.stage)).sort((a,b)=>a.ms-b.ms||Number(!!a.receipt)-Number(!!b.receipt)).at(-1);
+  const closed=history.findLast(e=>e.stage==='입금')||history.findLast(e=>end.includes(e.stage));
+  const send=history.filter(e=>sent.includes(e.stage)||e.stage==='문의발송').sort((a,b)=>a.ms-b.ms||Number(!!a.receipt)-Number(!!b.receipt)).at(-1);
   const reply=history.findLast(e=>answered.includes(e.stage)&&(!send||e.ms>=send.ms));
-  let receipt=false;
-  if(send?.time&&/^[a-f0-9]{64}$/.test(send.receipt)){
-    const folder=box(dir,id);
-    try{receipt=list(folder).some(name=>name.startsWith(send.receipt+'.')&&fileHash(join(folder,name))===send.receipt);}catch{/* 증빙 재확인 */}
-  }
+  const receipt=verifiedReceipt(dir,send);
   const out={...item,verified:!!receipt,version:key(JSON.stringify([f.stamp,item.flags,item.tags,proof[id]??null,...(item.sample?[item.sample]:[])]))};
   const done=(step,action,n)=>({...out,step,action,n});
-  if(closed)return done(closed.stage,'연락 종료',10);
+  if(history.some(e=>e.receipt&&evidenceStages.includes(e.stage)&&!verifiedReceipt(dir,e)))return done('후속 증빙 확인','기록과 증빙 파일 대조. 중복 연락 금지',1);
+  if(closed)return done(closed.stage,advice[closed.stage]||'연락 종료',10);
   if(history.some(e=>e.stage==='보류'))return done('보류','사유 해소 전 연락 중지',7);
-  if(reply)return done(reply.stage,'응답 내용과 다음 일정 확인',1);
-  if(send){
+  const resume=reply&&state?.resume===reply.ms&&state?.day===day;
+  if(reply&&!resume)return done(reply.stage,advice[reply.stage]||'회신 내용과 지원 가능 여부 확인',1);
+  if(send&&!resume){
+    if(send.stage==='문의발송'){
+      if(!receipt)return done('후속 증빙 확인','발송 증빙 재확인. 중복 문의 금지',1);
+      out.checkAt=Math.min(send.ms+DAY,deadline?Date.parse(deadline+'T08:00:00+09:00'):Infinity);
+      out.checkAt=Math.max(send.ms,out.checkAt);
+      return done('문의발송',(now>=out.checkAt?'지금':stamp(out.checkAt))+' 회신과 접수 상태 확인. 자동 재발송 없음',now>=out.checkAt?0:4);
+    }
     if(!receipt)return done('증빙 확인','기존 제출 시각과 접수증 대조. 중복 제출 금지',1);
     out.until=send.ms+2*DAY;
     return now>=out.until?done('48시간 경과','접수 상태와 회신 확인. 자동 재연락 없음',0):
@@ -144,7 +166,7 @@ function status(item,events,state,proof,day,now,dir){
   if(item.type==='해외영상'&&proof[id]?.original!==true)notes.push('발주처 원문 확인');
   if(rolling&&(proof[id]?.open!==true||proof[id]?.day!==day||proof[id]?.stamp!==f.stamp))notes.unshift('오늘도 접수 가능한지 확인');
   if(deadline===day&&proof[id]?.open!==true)notes.unshift('당일 접수 시각 확인');
-  if(history.some(e=>e.stage!=='문의승인'))notes.push('기존 연락 이력 확인');
+  if(!resume&&history.some(e=>e.stage!=='문의승인'))notes.push('기존 연락 이력 확인');
   out.notes=notes;
   out.amount=check.model&&proof[id]?.revenue;
   out.currency=check.model?.currency;
@@ -191,15 +213,29 @@ function prepare(x,dir,day){
   if(!fs.existsSync(template))write(template,JSON.stringify({[x.id]:form},null,2)+'\n');
 }
 const link=file=>pathToFileURL(file).href.replaceAll('(','%28').replaceAll(')','%29');
-function publish(dir,items,day,now){
+function publish(dir,items,day,now,events){
+  const ids=new Map(items.map(x=>[x.id,x]));
+  const funnel={};
+  for(const stage of ['문의발송','제출','회신','견적요청','견적','유료테스트','계약','정기계약','입금']){
+    const matches=events.filter(e=>e.stage===stage&&ids.has(e.id)&&e.at>=ids.get(e.id).first&&e.at<=day&&
+      (!e.time||Date.parse(e.time)<=now&&seoul(Date.parse(e.time))===e.at));
+    funnel[stage]=new Set(matches.filter(e=>{
+      if(!e.receipt)return ![...sent,'문의발송','정기계약'].includes(stage);
+      return verifiedReceipt(dir,e);
+    }).map(e=>e.id)).size;
+  }
   const active=items.filter(x=>x.n<8);
   const summary={day,open:active.length,rolling:active.filter(x=>x.step==='수시 모집 확인').length,
-    submit:active.filter(x=>x.step==='제출 대기').length,proof:active.filter(x=>x.step==='증빙 확인').length,
+    submit:active.filter(x=>x.step==='제출 대기').length,proof:active.filter(x=>x.step.endsWith('증빙 확인')).length,
     follow:active.filter(x=>x.until).map(x=>x.until),response:active.filter(x=>answered.includes(x.step)).length,
-    urgent:active.filter(x=>x.deadline&&x.deadline<=seoul(now+DAY)&&x.notes).length};
+    funnel,inquiries:active.filter(x=>x.checkAt).map(x=>x.checkAt),
+    urgent:active.filter(x=>x.deadline&&x.deadline>=day&&x.deadline<=seoul(now+DAY)&&(x.notes||x.checkAt||answered.includes(x.step))).length};
   const md=['# 수주 진행 목록','',stamp(now)+' 한국 시각 기준. 알림을 확인해도 이 목록에는 남습니다.',
     '','오늘과 내일 마감 '+summary.urgent+'건, 수시 모집 확인 '+summary.rolling+'건, 승인 후 제출 대기 '+summary.submit+'건, 48시간 경과 '+summary.follow.filter(t=>t<=now).length+'건.',
     '','내부 초안과 접수증은 구분합니다. 제출 대기 건은 해당 원문에서 직접 접수합니다.',''];
+  md.push('## 수주 전환','',Object.entries(funnel).map(([k,v])=>k+' '+v+'건').join(', ')+'.',
+    '현재 목록의 공고별로 기록된 단계만 셉니다. 문의는 지원과 구분하며 한 공고가 여러 단계에 포함될 수 있습니다.','');
+  md.push('[발주처별 의뢰 이력과 다음 확인일](./발주처이력.md)','');
   if(fs.existsSync(liveFile(dir,day)))md.push('[오늘 새로 발견한 외주와 변경 사항](./외주속보.md)','');
   for(const [heading,rows] of [['진행 중',active],['조사와 조건 보류',items.filter(x=>x.n===8)],['마감과 종료',items.filter(x=>x.n===10)]]){
     md.push('## '+heading+' '+rows.length+'건','');
@@ -231,13 +267,42 @@ export function board(paths,args=[],now=Date.now()){
     if(args.length){
       const [action,id,arg,extra,receipt]=args;
       const x=rows.find(v=>v.id===id);
-      if(!x||x.n===10&&action!=='접수증')throw Error('대상 확인');
+      const settlement=action==='후속'&&['정기계약','입금'].includes(arg)&&['계약','정기계약'].includes(x?.step)&&arg!==x.step;
+      if(!x||x.step==='후속 증빙 확인'&&action!=='증빙복구'||x.n===10&&action!=='접수증'&&!settlement)throw Error('대상 확인');
       const target=box(dir,id);
       fs.mkdirSync(target,{recursive:true});
       const file=join(target,'문서.json'),prev=current(file,null);
-      if(action==='후속'&&['문의','회신','상담','관심','가격부담','보류','제외','계약','거절'].includes(arg)&&args.length<=5){
+      if(action==='증빙복구'&&args.length===3&&x.step==='후속 증빙 확인'){
+        const hash=proofFile(arg);
+        if(!events.some(e=>e.id===id&&evidenceStages.includes(e.stage)&&e.receipt===hash&&!verifiedReceipt(dir,e)))throw Error('기존 원본과 다른 증빙');
+        const dest=join(target,hash+'.복구-'+randomUUID()+path.extname(arg).toLowerCase());
+        fs.copyFileSync(arg,dest,fs.constants.COPYFILE_EXCL);
+        if(fileHash(dest)!==hash)throw Error('복구 파일 대조');
+      }else if(action==='제안재개'&&args.length===2&&answered.includes(x.step)&&x.step!=='유료테스트'&&(!x.deadline||x.deadline>=day)){
+        const resume=Math.max(...events.filter(e=>e.id===id&&e.stage===x.step&&e.at<=day)
+          .map(e=>Date.parse(e.time??e.at+'T00:00:00+09:00')).filter(t=>t<=now));
+        if(prev?.file){
+          const archive=join(target,'문서-'+randomUUID()+'.json');
+          fs.copyFileSync(file,archive,fs.constants.COPYFILE_EXCL);
+        }
+        const priorDoc=prev?.resume===resume&&prev.file?{file:prev.file,hash:prev.hash}:{};
+        write(file,JSON.stringify({day,resume,...priorDoc}));
+      }else if(action==='후속'&&evidenceStages.includes(arg)&&args.length===5){
         const ms=eventTime(extra,now),at=seoul(ms);
-        if(at<x.first)throw Error('기록 시각 확인');
+        const past=events.filter(e=>e.id===id);
+        if(at<x.first||past.some(e=>e.stage==='보류'&&!settlement||e.stage===arg||Date.parse(e.time??e.at+'T00:00:00+09:00')>ms)||
+          arg==='문의발송'&&(!x.notes||!past.some(e=>e.stage==='문의승인'&&e.at>=x.first&&e.at<=at)||past.some(e=>e.stage!=='문의승인')||x.deadline&&at>x.deadline))throw Error('진행 이력 확인');
+        const hash=proofFile(receipt);
+        if(hash===prev?.hash||events.some(e=>e.receipt===hash))throw Error('중복 증빙 확인');
+        const dest=join(target,hash+path.extname(receipt).toLowerCase());
+        if(!fs.existsSync(dest))fs.copyFileSync(receipt,dest,fs.constants.COPYFILE_EXCL);
+        if(fileHash(dest)!==hash)throw Error('증빙 다시 확인');
+        const event={at,time:new Date(ms).toISOString(),id,stage:arg,receipt:hash};
+        fs.appendFileSync(join(dir,'확인기록.jsonl'),JSON.stringify(event)+'\n',{mode:0o600});
+        events.push(event);
+      }else if(action==='후속'&&['문의승인','문의','회신','상담','관심','가격부담','보류','제외','계약','거절'].includes(arg)&&args.length<=5){
+        const ms=eventTime(extra,now),at=seoul(ms);
+        if(at<x.first||arg==='문의승인'&&(!x.notes||events.some(e=>e.id===id&&e.stage!=='문의승인')))throw Error('기록 시각 확인');
         const event={id,stage:arg,at,time:new Date(ms).toISOString(),...rejection(arg,receipt)};
         if(!events.some(e=>e.id===id&&e.stage===arg&&e.time===event.time)){
           fs.appendFileSync(join(dir,'확인기록.jsonl'),JSON.stringify(event)+'\n',{mode:0o600});
@@ -245,7 +310,7 @@ export function board(paths,args=[],now=Date.now()){
         }
       }else if(action==='제안서'&&args.length===3&&x.notes&&/\.(?:pdf|docx|md)$/i.test(arg)){
         const doc=path.resolve(arg);
-        write(file,JSON.stringify({file:doc,hash:fileHash(doc),day,version:x.version}));
+        write(file,JSON.stringify({file:doc,hash:fileHash(doc),day,version:x.version,resume:prev?.resume}));
       }else if(['검수완료','제출승인'].includes(action)&&args.length===3&&
           x.step===(action==='검수완료'?'검수 대기':'승인 대기')&&x.document&&path.resolve(arg)===x.document){
         if(action==='제출승인'&&prev.version!==x.version)throw Error('조건 재검수');
@@ -272,7 +337,8 @@ export function board(paths,args=[],now=Date.now()){
       }else throw Error('단계와 입력 확인');
       rows=build();
     }
-    const summary=publish(dir,rows,day,now);
+    write(join(dir,'발주처이력.md'),buyerReport(dir,day,events.filter(e=>!e.receipt||verifiedReceipt(dir,e))));
+    const summary=publish(dir,rows,day,now,events);
     return {summary,rows};
   }finally{release();}
 }

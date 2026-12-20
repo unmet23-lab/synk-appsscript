@@ -31,6 +31,8 @@ test('대행사가 보내는 외주와 대행사를 찾는 광고주, 재위탁 
     assert.equal(agencyBuyer(offer+' '+note),false,note);
     assert.notEqual(boardItem(url,page(note)).lane,'대행사');
   }
+  assert.equal(agencyBuyer('안녕하세요. 광고대행사 예시컴퍼니에서 유튜브 콘텐츠를 진행하고 있습니다.'),true);
+  assert.equal(agencyBuyer('광고대행사 예시컴퍼니에서 근무한 경력자 우대'),false);
   assert.equal(agencyBuyer('광고대행사입니다. 기존 프로덕션 교체로 편집자 급구'),true);
   for(const note of ['제3자 외주 불가','2차 외주 금지','재 외주 불가']){
     assert.ok(screen(offer+' '+details+' '+note).flags.includes('계약자 직접 수행 조건 확인'));
@@ -78,7 +80,7 @@ test('수시 의뢰의 실제 결과만 단계별로 세며 접수 확인 전에
   const events=feedback(opts.dir,day);
   events.push({at:day,stage:'입금',time:new Date(now+10000).toISOString(),id});
   const result=followSales(flow,events,day,now);
-  assert.deepEqual(result.video['게시판 대행사'],{원문일치:1,문의승인:1,제출:0,회신:0,견적요청:1,견적:0,유료테스트:1,계약:0,입금:0});
+  assert.deepEqual(result.video['게시판 대행사'],{원문일치:1,문의발송:0,정기계약:0,문의승인:1,제출:0,회신:0,견적요청:1,견적:0,유료테스트:1,계약:0,입금:0});
   assert.deepEqual(agencyPreference(result),{channel:'게시판',stage:'유료테스트'});
   assert.match(searchFocus(flow,result),/유료테스트/);
   assert.doesNotMatch(searchFocus(flow,result),/9876|https/);

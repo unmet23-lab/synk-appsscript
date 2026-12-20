@@ -48,6 +48,7 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
         if(![date,day].includes(q.day)||!Array.isArray(q.follow)||!q.follow.every(t=>Number.isSafeInteger(t)&&t>0))throw Error();
         add(q.rolling,'수시 모집 확인');add(q.submit,'승인 후 제출 대기');add(q.proof,'접수증 대조');
         add(q.response,'의뢰 회신 후속');
+        add((q.inquiries||[]).filter(t=>t<=Date.now()).length,'문의 발송 후 회신 확인');
         add(q.follow.filter(t=>t<=Date.now()).length,'접수증 확인 후 48시간 경과');
       }catch{notes.push('수주 목록 갱신 확인');}
     }

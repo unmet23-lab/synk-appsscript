@@ -64,7 +64,7 @@ export function feedback(root,day) {
   const f=path.join(root,'확인기록.jsonl');
   if(!fs.existsSync(f))return [];
   return fs.readFileSync(f,'utf8').split(/\r?\n/).filter(Boolean).map(l=>JSON.parse(l))
-    .filter(x=>x.at<=day&&stages.includes(x.stage)&&/^[a-f0-9]{16}$/.test(x.id));
+    .filter(x=>x.at<=day&&(stages.includes(x.stage)||['문의발송','정기계약'].includes(x.stage)&&/^[a-f0-9]{64}$/.test(x.receipt))&&/^[a-f0-9]{16}$/.test(x.id));
 }
 
 export function learn(history,events,day) {
@@ -72,7 +72,7 @@ export function learn(history,events,day) {
   const stats={};
   const blocked=new Set();
   for (const {id,stage,at} of events) {
-    if(stages.includes(stage))blocked.add(id);
+    if(stages.includes(stage)||['문의발송','정기계약'].includes(stage))blocked.add(id);
     const card=byId.get(id);
     if(!card||Date.parse(day)-Date.parse(at)>=14*DAY)continue;
     const k=card.product+'/'+card.role;
