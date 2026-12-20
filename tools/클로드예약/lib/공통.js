@@ -637,6 +637,7 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
       '- 문서, 수집, 제작, 기록과 마감은 직접 맡는다. 코드를 직접 고치지 않는다. 백엔드와 시험 구현은 node tools/GPT워커.js로 맡긴다(일상 high, 핵심 xhigh, 전면 구현 max). 화면 구현은 카본에 맡긴다. 검수에는 실제 작성자를 밝힌다.',
       '- Claude는 기존 독립 검수와 복잡한 판단에서만 구독으로 부른다. 검수묶음의 Claude와 GPT에는 --API크레딧안씀을 준다. 한도가 막혀도 API나 다른 워커로 재실행하지 않는다.',
       '- 기존 마감 시각, 품질, 검수와 게시 조건, 권한 범위를 지킨다. 재개 시 이미 게시한 결과와 남은 사본부터 대조한다. 서비스 API, 결제, 로그인 설정은 바꾸지 않는다.',
+      ...require('./네온허락.js').쓰는법,
     ] : [
     '- 지금은 Claude 데스크톱 앱이 아니라 `tools/오푸스워커.js --로컬`(솔리오 12개 구독 계정 자동 순환)로 돌고 있다. `mcp__ccd_session_mgmt__archive_session`, `mcp__ccd_session_mgmt__get_usage`, `SendUserFile` 같은 데스크톱 앱 전용 도구는 호출하지 마라.',
     '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
