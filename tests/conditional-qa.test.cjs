@@ -18,8 +18,18 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 475);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 253, linux: 17, local: 205 });
+  assert.equal(check(root), 476);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 253, linux: 17, local: 206 });
+});
+test('단건 원장 시간 시험은 실행 파일이 설치된 PC의 기본 묶음에 포함한다', () => {
+  const row = selected.find(item => item.id === 'S476');
+  assert.equal(row.file, 'tests/cortex-cold-times.test.cjs');
+  assert.equal(row.profile, 'default');
+  assert.equal(row.name, '새 원장 프로세스는 실제 한 건의 전체 시간 안에서만 세부 구간을 측정한다');
+  const source = fs.readFileSync(path.join(root, row.file), 'utf8');
+  assert.ok(source.includes("test('" + row.name + "',"));
+  const omitted = { file: row.file, name: row.name, reason: 'BINARY_NOT_FOUND' };
+  assert.deepEqual(c.partitionUnknownSkips(manifest, [omitted], root).blocking, []);
 });
 test('솔리오 미추적 파일과 강제 실행 경로는 로컬의 고정된 네이티브 검사기로 검증한다', () => {
   const rows = manifest.cases.filter(row => ['S452', 'S453', 'S454', 'S455'].includes(row.id));

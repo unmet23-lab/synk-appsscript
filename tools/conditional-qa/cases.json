@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 475,
+  "expectedCount": 476,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3804,6 +3804,14 @@
       "name": "예약의 중단 잔류, 직전 성공과 새 고속 완료를 실제 PowerShell 분기에서 구분한다",
       "group": "Windows 전용",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S476",
+      "file": "tests/cortex-cold-times.test.cjs",
+      "name": "새 원장 프로세스는 실제 한 건의 전체 시간 안에서만 세부 구간을 측정한다",
+      "group": "CORTEX 원장 단건 처리",
+      "route": "local",
       "profile": "default"
     }
   ]
