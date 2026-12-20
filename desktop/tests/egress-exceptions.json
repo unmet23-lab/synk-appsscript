@@ -149,7 +149,7 @@
    "kind": "service",
    "what": "여러 서비스에 fetch를 넘기고 설치기와 하위 앱을 띄운다. AI 입구를 부르는 자리는 아래 entries가 센다",
    "places": {
-    "fetch": 22,
+    "fetch": 24,
     "modules": 1
    }
   },
@@ -459,6 +459,13 @@
   "solio-feedback.cjs": {
    "kind": "service",
    "what": "의견 보내기",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-hand.cjs": {
+   "kind": "service",
+   "what": "솔리오 맡기기의 SYNK 서버",
    "places": {
     "fetch": 1
    }

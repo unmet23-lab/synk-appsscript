@@ -349,6 +349,54 @@ test('solioPlan crosses only the plan acts the main process accepts, each rebuil
   assert.equal(listeners.at(-1)[0], 'synk:solio-plan-changed');
 });
 
+test('solioHand crosses only the order acts the company server takes, each rebuilt with its own fields and the page key, and opens a result by order number only (3단계 설계 10장)', async () => {
+  const {exposed, calls, listeners} = load();
+  const {solioHand} = exposed[0][1];
+  assert.ok(Object.isFrozen(solioHand));
+  assert.deepEqual(Object.keys(solioHand), ['snapshot', 'act', 'open', 'onChanged']);
+  const crossed = async run => { const from = calls.length; const out = await run(); return {out: plain(out), went: calls.slice(from).map(plain)}; };
+  const once = async (run, expected, label = '') => assert.deepEqual((await crossed(run)).went, [expected], label);
+  const VALUE = {ok: false, code: 'VALUE'}, act = 'synk:solio-hand-act', key = '7c0e2b9a-5f1d-4e3a-9b8c-2d4f6a1e3c5b', id = '0123456789abcdef'.repeat(2);
+  const brief = {name: '달빛 베이커리', line: '동네 빵집', field: '제과점', goods: '식빵', guests: '근처 직장인', where: '인스타그램', mood: '따뜻하게', avoid: ''};
+
+  await once(() => solioHand.snapshot(true), ['synk:solio-hand-snapshot', true]);
+  await once(() => solioHand.snapshot('yes'), ['synk:solio-hand-snapshot', false]);
+  const good = [
+    {op: 'ask', kind: 's15', brief}, {op: 'ask', kind: 'photo', brief}, {op: 'withdraw', id, rev: 0}, {op: 'refuse', id, rev: 2}, {op: 'confirm', id, rev: 4}, {op: 'reclaim', id, rev: 3},
+    {op: 'take', id, rev: 2, n: 2900, due: '2026-12-29'}, {op: 'trouble', id, rev: 4, why: 'fix'},
+  ];
+  for (const body of good) {
+    const input = {...body, key, rid: 'r'.repeat(16), note: 'drop me', url: 'https://example.com/'};
+    await once(() => solioHand.act(input), [act, {...body, key}], body.op);
+    assert.notEqual(calls.at(-1)[1], input, 'a new object crosses');
+  }
+  // 요청서는 여덟 칸만 새 객체로 건너간다
+  const sent = {op: 'ask', kind: 's15', brief: {...brief, extra: 'x'}, key};
+  await once(() => solioHand.act(sent), [act, {op: 'ask', kind: 's15', brief, key}]);
+  assert.notEqual(calls.at(-1)[1].brief, sent.brief, '넘긴 요청서 객체가 아니라 새 객체가 건너간다');
+  assert.equal(sent.brief.extra, 'x', '넘긴 객체는 고치지 않는다');
+  for (const bad of [undefined, null, 'ask', [], {}, {op: 'ask', kind: 's15', brief},
+    {op: 'status', key}, {op: 'ask', kind: 'reel', brief, key}, {op: 'ask', kind: 's15', key}, {op: 'ask', kind: 's15', brief: {...brief, mood: 1}, key},
+    {op: 'ask', kind: 's15', brief: {...brief, goods: '가'.repeat(301)}, key}, {op: 'ask', kind: 's15', brief: {name: '달빛'}, key}, {op: '__proto__', key}, {op: 'toString', key},
+    {op: 'confirm', id: 'ABCDEF0123456789'.repeat(2), rev: 0, key}, {op: 'confirm', id, rev: -1, key}, {op: 'confirm', id, rev: 1.5, key}, {op: 'confirm', id, key},
+    {op: 'take', id, rev: 2, n: 0, due: '2026-12-29', key}, {op: 'take', id, rev: 2, n: 30001, due: '2026-12-29', key}, {op: 'take', id, rev: 2, n: 2900, due: '12/29', key},
+    {op: 'take', id, rev: 2, n: '2900', due: '2026-12-29', key}, {op: 'trouble', id, rev: 4, why: 'other', key}, {op: 'trouble', id, rev: 4, key},
+    {op: 'confirm', id, rev: 0}, {op: 'confirm', id, rev: 0, key: ''}, {op: 'confirm', id, rev: 0, key: 'short'}, {op: 'confirm', id, rev: 0, key: 'a'.repeat(65)},
+    {op: 'confirm', id, rev: 0, key: '../../x/y'}, {op: 'confirm', id, rev: 0, key: {toString: () => key}}]) {
+    const {out, went} = await crossed(() => solioHand.act(bad));
+    assert.deepEqual([out, went], [VALUE, []], JSON.stringify(bad));
+  }
+  // 결과물 열기: 주문 번호와 판의 열쇠만 건너가고, 주소는 건너가지 않는다
+  await once(() => solioHand.open({key, id, url: 'https://evil.example/'}), ['synk:solio-hand-open', {key, id}]);
+  for (const bad of [undefined, {key}, {id}, {key, id: 'x'}, {key: 'short', id}, {key, id: 'https://synk.im/'}]) {
+    const {out, went} = await crossed(() => solioHand.open(bad));
+    assert.deepEqual([out, went], [VALUE, []], JSON.stringify(bad));
+  }
+
+  solioHand.onChanged(() => {});
+  assert.equal(listeners.at(-1)[0], 'synk:solio-hand-changed');
+});
+
 test('solioCanon and solioDesign are frozen, use their own channels, and pass only rebuilt whitelisted values (디자인실 12-08)', async () => {
   const {exposed, calls, listeners} = load();
   const {solioCanon, solioDesign} = exposed[0][1];

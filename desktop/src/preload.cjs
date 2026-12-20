@@ -386,6 +386,28 @@ function solioPlanInput(input){
   out.key=input.key;
   return out;
 }
+// 솔리오 맡기기(3단계 설계 10장): 동작마다 정해진 칸만 새 객체로 건너간다. 요청서는 여덟 칸의 글만, 맡기기의 잡을 수와 받을 날은 서버가 보여 준 값을
+// 그대로 돌려보내는 것이고 본체(solio-hand.cjs)와 회사 서버가 다시 맞춰 본다. 요청 번호는 본체가 붙인다
+const SOLIO_HAND_FIELDS={ask:['kind','brief'],withdraw:['id','rev'],refuse:['id','rev'],confirm:['id','rev'],reclaim:['id','rev'],take:['id','rev','n','due'],trouble:['id','rev','why']};
+const SOLIO_HAND_BRIEF=['name','line','field','goods','guests','where','mood','avoid'];
+const SOLIO_HAND_ID=/^[0-9a-f]{32}$/;
+const SOLIO_HAND_OK={kind:v=>v==='s15'||v==='photo',id:v=>typeof v==='string'&&SOLIO_HAND_ID.test(v),rev:v=>Number.isSafeInteger(v)&&v>=0,
+  n:v=>Number.isSafeInteger(v)&&v>=1&&v<=30000,due:v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v),why:v=>v==='diff'||v==='open'||v==='fix',
+  brief:v=>solioPlain(v)&&SOLIO_HAND_BRIEF.every(k=>typeof v[k]==='string'&&v[k].length<=300)};
+function solioHandInput(input){
+  if(!solioPlain(input)||typeof input.op!=='string'||!Object.hasOwn(SOLIO_HAND_FIELDS,input.op)||typeof input.key!=='string'||!/^[\w-]{8,64}$/.test(input.key))return null;
+  const fields=SOLIO_HAND_FIELDS[input.op];
+  if(fields.some(k=>!SOLIO_HAND_OK[k](input[k])))return null;
+  const out={op:input.op};
+  for(const k of fields)out[k]=k==='brief'?Object.fromEntries(SOLIO_HAND_BRIEF.map(b=>[b,input.brief[b]])):input[k];
+  out.key=input.key;
+  return out;
+}
+// 결과물 열기는 주문 번호만 건너간다. 주소는 본체가 들고 있는 상태에서 꺼낸다
+function solioHandOpen(input){
+  if(!solioPlain(input)||typeof input.key!=='string'||!/^[\w-]{8,64}$/.test(input.key)||typeof input.id!=='string'||!SOLIO_HAND_ID.test(input.id))return null;
+  return {key:input.key,id:input.id};
+}
 function siteProbeAdd(input){
   if(!solioPlain(input))return null;
   const url=input.url,label=input.label;
@@ -707,6 +729,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     act:input=>{const value=solioPlanInput(input);return value?ipcRenderer.invoke('synk:solio-plan-act',value):solioInvalid();},
     terms:()=>ipcRenderer.invoke('synk:solio-plan-terms'),
     onChanged:callback=>subscribe('synk:solio-plan-changed',callback),
+  }),
+  solioHand:Object.freeze({
+    snapshot:fresh=>ipcRenderer.invoke('synk:solio-hand-snapshot',fresh===true),
+    act:input=>{const value=solioHandInput(input);return value?ipcRenderer.invoke('synk:solio-hand-act',value):solioInvalid();},
+    open:input=>{const value=solioHandOpen(input);return value?ipcRenderer.invoke('synk:solio-hand-open',value):solioInvalid();},
+    onChanged:callback=>subscribe('synk:solio-hand-changed',callback),
   }),
   // 솔리오 사업계획서 정본(12-08): 정해진 동작과 값만 건너간다. 정본 내용은 본체(solio-canon.cjs)가 칸마다 다시 거르고 비밀값을 막는다
   solioCanon:(()=>{

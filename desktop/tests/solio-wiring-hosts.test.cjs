@@ -1196,6 +1196,21 @@ test('main: 요금제와 크레딧은 손 배선 길로만 열리고, 로그인 
   for (const ch of ['synk:solio-plan-snapshot', 'synk:solio-plan-act', 'synk:solio-plan-terms', 'synk:solio-plan-changed']) assert.deepEqual(handWiredScope(ch), {product: null, compartment: NO_COMPARTMENT}, ch);
 });
 
+test('main: 맡기기는 손 배선 길로만 열리고, 로그인 변경과 종료가 닿으며, 이 PC의 회원 자료 뿌리를 쓰지 않는다(3단계 설계 10장)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  for (const ch of ['snapshot', 'act', 'open']) assert.match(main, new RegExp(`^ {4}'synk:solio-hand-${ch}':[^\\n]*=>solioHostCall\\(solioHand,`, 'm'), ch);
+  assert.match(main, /'synk:solio-hand-snapshot':fresh=>solioHostCall\(solioHand,service=>service\.snapshot\(\{fresh:fresh===true\}\)\)/, '새로 묻기는 참일 때만');
+  assert.match(main, /solioHandService=require\('\.\/solio-hand\.cjs'\)\.createSolioHand\(\{getAuthState:accountStatus,getAccessToken:\(\)=>auth\.getAccessToken\(\),/);
+  assert.match(main, /openExternal:url=>shell\.openExternal\(url\),changed:\(\)=>sendDesktop\('synk:solio-hand-changed'\)\}\);\r?\n {2}app\.once\('will-quit',\(\)=>solioHandService\?\.dispose\(\)\);/, '종료 때 기다리던 다시 묻기를 거둔다');
+  assert.match(main, /function solioHostsAccountChanged\(state\)\{[^\n]*solioHandService\?\.accountChanged\(\);/);
+  const {handWiredScope} = require('../src/hand-wired-scopes.cjs');
+  const {NO_COMPARTMENT} = require('../src/write-guard.cjs');
+  for (const ch of ['synk:solio-hand-snapshot', 'synk:solio-hand-act', 'synk:solio-hand-open', 'synk:solio-hand-changed']) assert.deepEqual(handWiredScope(ch), {product: null, compartment: NO_COMPARTMENT}, ch);
+  // 화면은 런처 창의 다리에서만 맡기기를 받는다
+  const launcher = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'launcher.mjs'), 'utf8');
+  assert.match(launcher, /solioHand:bridge\?\.solioHand\|\|null/);
+});
+
 test('main: 정본 · 디자인실은 플랫폼 창 로그인 회원에게 열리고, 로그인 변경과 종료가 소켓 호스트에 닿는다(12-08)', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
   assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*solioDesignAccountChanged\(state\);/);
