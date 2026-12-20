@@ -31,20 +31,28 @@ export const BOTS = Object.freeze({
   grant: Object.freeze({ name: '기획 봇', pub: '가게의 다음 걸음을 준비합니다.' }),
   guard: Object.freeze({ name: '점검 봇', pub: '가게 일이 멈추지 않게 살핍니다.' }),
 });
-/* 봇마다 맡은 친구(오리지널 5종). 노야는 마케팅과 디자인을 함께 맡는다(12-17 「노야가 겸하게」).
+/* 봇마다 맡은 친구. 친구 하나가 봇 하나를 맡는다(여섯째 친구 모루가 디자인을 맡았다, 12-20 「시작해 줘」).
    얼굴 번호는 정본 표정컷 번호다(1 기본, 2 기쁨, 3 놀람, 4 졸림, 5 몰두). work는 일하는 중의 표정, lv는 업무 강도 하, 중, 상을 막 고른 때의 표정 */
 const pal = (c, nick, work, lv) => Object.freeze({ c, nick, work, lv: Object.freeze(lv) });
 export const PAL = Object.freeze({
   guest: pal('mongle', '몽글', 1, [4, 1, 2]),
   money: pal('yuzu', '유주', 1, [4, 1, 2]),
   mkt: pal('noya', '노야', 5, [4, 1, 2]),
-  design: pal('noya', '노야', 5, [4, 1, 2]),
+  design: pal('moru', '모루', 5, [4, 1, 2]),
   grant: pal('bito', '비토', 5, [4, 1, 2]),
   guard: pal('solio', '솔리오', 5, [4, 1, 5]),
 });
-export const FACE_WORD = Object.freeze(['', '기본 표정', '웃는 얼굴', '놀란 얼굴', '조는 얼굴', '몰두한 얼굴']);
+export const FACE_WORD = Object.freeze(['', '기본 표정', '기쁜 얼굴', '놀란 얼굴', '조는 얼굴', '몰두한 얼굴']);
 /* 앱 안 주소. /assets/는 desktop/assets로 풀린다(src/native-content.cjs) */
-export const faceSrc = (c, n, full = false) => `/assets/friends/${c}_${n}${full ? '_full' : ''}.webp`;
+/* 기쁨(2)에 눈을 뜬 정본 컷을 쓰는 친구. 웃는 반달눈은 유주만 쓴다(여섯 친구 정본, 12-19). 나머지는 몸짓으로 기뻐한다 */
+const GLAD = Object.freeze({ mongle: 3, noya: 5, solio: 1 });
+export const faceSrc = (c, n, full = false) => `/assets/friends/${c}_${(n === 2 && GLAD[c]) || n}${full ? '_full' : ''}.webp`;
+/* 3D 보기의 그림과 영상(solio-office-room3d.mjs). 얼굴은 방 안의 친구를 그대로 잘라 쓴다 */
+export const roomSrc = name => `/assets/office3d/${name}`;
+export const roomFace = (c, n) => roomSrc(`face_${c}_${n}.webp`);
+/* 사무실을 보는 두 가지: 3D 사무실(방 안에서 일하는 친구들), 간략히(봇 여섯 줄). 고른 보기는 계정마다 이 PC에 둔다 */
+export const VIEW_KEY = 'synk.solio.officeview.';
+export const viewOf = v => (v === 'brief' ? 'brief' : 'room');
 export const isBot = b => typeof b === 'string' && Object.hasOwn(BOTS, b);
 export const fullName = b => (isBot(b) ? `${BOTS[b].name} ${PAL[b].nick}` : '');
 /* 오늘 목록 줄의 친구(5절). 봇이 없는 줄은 null이고, 뷰는 줄 번호를 그대로 둔다 */
@@ -159,7 +167,7 @@ const LV_SAY = Object.freeze({
   guest: ['응! 월요일 아침에 같이 몰아서 하자!', '좋아! 매일 밤 같이 챙길게!', '우와, 하루 세 번이나? 같이 신나게 해 보자!'],
   money: ['월요일 아침에 천천히 모아서 볼게요. 괜찮아요.', '매일 밤 차분히 맞춰 둘게요.', '하루 세 번 챙길게요. 그래도 밤 11시엔 꼭 쉬어요.'],
   mkt: ['음… 월요일에 한 번이면 충분하지. 대신 제대로 볼게.', '매일 밤 둘러볼게. 볼 만한 것만 골라 줄게.', '후후, 하루 세 번? 좋아, 하나하나 다듬어 둘게.'],
-  design: ['음… 월요일 아침에 모아서 볼게. 대신 꼼꼼히.', '좋아, 그날 것은 그날 밤에 볼게.', '후후, 나오면 바로 볼게.'],
+  design: ['저… 월요일 아침에 모아서 볼게요. 꼼꼼히 볼게요.', '네, 네! 그날 것은 그날 밤에 볼게요.', '하, 할 수 있어요! 나오면 바로 볼게요.'],
   grant: ['실험 12호, 절전 모드! 월요일 아침에 몰아서 스캔할게!', '삐빅! 매일 밤 스캔 모드 개시!', '삐빅! 하루 세 번 출동! 하나도 안 놓칠게!'],
 });
 function lvSay(b, v, time) {
@@ -170,21 +178,21 @@ function lvSay(b, v, time) {
   return LV_SAY[b]?.[v] || '';
 }
 const SAY = Object.freeze({
-  work: { guest: '오! 지금 같이 보는 중이야. 조금만 기다려 줘!', money: '지금 맞춰 보는 중이에요. 금방 끝나요.', mkt: '음… 지금 둘러보는 중이야.', design: '후후, 지금 보는 중이야.', grant: '스캔! 지금 훑는 중!', guard: '지금 확인하는 중입니다.' },
-  miss: { guest: '어? 이번엔 다 못 봤어. 다음에 다시 볼게!', money: '이번엔 다 확인하지 못했어요. 다음에 다시 볼게요.', mkt: '음… 이번엔 다 못 봤어. 다시 볼게.', design: '음… 이번엔 다 못 봤어. 다시 볼게.', grant: '삐빅… 연결 실패! 다음에 재접속!', guard: '이번에는 다 확인하지 못했습니다. 다음 회차에 다시 보겠습니다.' },
-  off: { guest: '지금은 쉬는 중이야. 일이 생기면 바로 올릴게!', money: '지금은 쉬어요. 일이 생기면 올려 둘게요.', mkt: '음… 지금은 볼 게 없네.', design: '음… 지금은 맡은 게 없네. 곧 생길 거야.', grant: '절전 모드… 켜 주면 바로 출동!', guard: '매일 점검이 꺼져 있습니다. 켜시면 다시 살피겠습니다.' },
-  done: { guest: '다 봤어! 지금은 올릴 게 없어!', money: '다 맞춰 봤어요. 지금은 괜찮아요.', mkt: '후후, 다 봤어. 지금은 조용해.', design: '다 봤어. 지금은 손볼 게 없어.', grant: '스캔 완료! 지금은 새 소식 없음!', guard: '확인했습니다. 모두 괜찮습니다.' },
+  work: { guest: '오! 지금 같이 보는 중이야. 조금만 기다려 줘!', money: '지금 맞춰 보는 중이에요. 금방 끝나요.', mkt: '음… 지금 둘러보는 중이야.', design: '저… 지금 보고 있어요. 조금만요.', grant: '스캔! 지금 훑는 중!', guard: '지금 확인하는 중입니다.' },
+  miss: { guest: '어? 이번엔 다 못 봤어. 다음에 다시 볼게!', money: '이번엔 다 확인하지 못했어요. 다음에 다시 볼게요.', mkt: '음… 이번엔 다 못 봤어. 다시 볼게.', design: '앗… 이번엔 다 못 봤어요. 다시 볼게요.', grant: '삐빅… 연결 실패! 다음에 재접속!', guard: '이번에는 다 확인하지 못했습니다. 다음 회차에 다시 보겠습니다.' },
+  off: { guest: '지금은 쉬는 중이야. 일이 생기면 바로 올릴게!', money: '지금은 쉬어요. 일이 생기면 올려 둘게요.', mkt: '음… 지금은 볼 게 없네.', design: '저… 아직 맡은 일이 없어서 그림 연습하고 있어요.', grant: '절전 모드… 켜 주면 바로 출동!', guard: '매일 점검이 꺼져 있습니다. 켜시면 다시 살피겠습니다.' },
+  done: { guest: '다 봤어! 지금은 올릴 게 없어!', money: '다 맞춰 봤어요. 지금은 괜찮아요.', mkt: '후후, 다 봤어. 지금은 조용해.', design: '다, 다 봤어요! 지금은 손볼 게 없어요.', grant: '스캔 완료! 지금은 새 소식 없음!', guard: '확인했습니다. 모두 괜찮습니다.' },
 });
 function stateSay(b, st) {
   const n = st.n;
   if (st.state === 'check') {
     return { guest: `오늘 목록에 ${n}가지 올려 뒀어! 같이 보자!`, money: `오늘 목록에 ${n}가지 올려 두었어요. 천천히 같이 봐요.`, mkt: `후후, 오늘 목록에 ${n}가지 올려 뒀어.`,
-      design: `후후, ${n}가지 골라서 올려 뒀어.`, grant: `삐빅! ${n}가지 발견! 오늘 목록에 올려 뒀어!`, guard: `오늘 목록에 ${n}가지 올려 두었습니다.` }[b];
+      design: `저기… ${n}가지 골라서 올려 뒀어요.`, grant: `삐빅! ${n}가지 발견! 오늘 목록에 올려 뒀어!`, guard: `오늘 목록에 ${n}가지 올려 두었습니다.` }[b];
   }
   if (st.state === 'rest') {
     const w = st.nextWords;
     return { guest: w ? `${w}에 다시 볼게!` : '조금 쉬었다 볼게!', money: w ? `${w}에 다시 맞춰 볼게요.` : '조금 쉬었다 볼게요.', mkt: w ? `${w}에 다시 둘러볼게.` : '조금 쉬었다 볼게.',
-      design: w ? `${w}에 다시 볼게.` : '조금 쉬었다 볼게.', grant: w ? `충전 중… ${w}에 재접속!` : '충전 중… 곧 재접속!', guard: w ? `${w}에 다시 살피겠습니다.` : '곧 다시 살피겠습니다.' }[b];
+      design: w ? `${w}에 다시 볼게요.` : '조금만 쉬었다 볼게요.', grant: w ? `충전 중… ${w}에 재접속!` : '충전 중… 곧 재접속!', guard: w ? `${w}에 다시 살피겠습니다.` : '곧 다시 살피겠습니다.' }[b];
   }
   return SAY[st.state]?.[b] || SAY.done[b];
 }
@@ -245,7 +253,12 @@ function clockAhead(at, now) {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${tm}`;
 }
 const STATE_WORD = Object.freeze({ work: '일하는 중', miss: '확인하지 못함', off: '정해진 일 없음', done: '끝냄' });
-export function stateWord(st) {
+/* 디자인 봇은 꺼 둔 것이 아니라 아직 정해진 일이 없다. 모루는 자지 않고 자리에서 그림을 연습한다 */
+const PRACTICE = '연습 중';
+const practicing = (b, state) => b === 'design' && state === 'off';
+export const dozing = (b, state) => state === 'rest' || (state === 'off' && !practicing(b, state));
+export function stateWord(st, b = null) {
+  if (practicing(b, st.state)) return PRACTICE;
   if (st.state === 'check') return `확인할 것 ${st.n}`;
   if (st.state === 'rest') return st.nextWords || '쉬는 중';
   return STATE_WORD[st.state] || '';
@@ -256,7 +269,7 @@ export function faceOf(b, st, say = null, now = Date.now()) {
   if (isObj(say) && say.b === b && now - say.at < SAY_MS) return p.lv[lvOf(say.v)];
   if (st.state === 'work') return p.work;
   if (st.state === 'check' || st.state === 'miss') return 3;
-  if (st.state === 'off' || st.state === 'rest') return 4;
+  if (dozing(b, st.state)) return 4;
   if (st.state === 'done' && st.just) return 2;
   return 1;
 }
@@ -359,7 +372,7 @@ export function levelOf(b, { guard = null, grant = null, tz = new Date().getTime
    tally: 오늘 목록이 낸 봇마다의 수({ bots: { [봇]: { m, k, miss, failed, ids } }, total: { listed, fine }, failedSrc }).
    guard: 매일 점검({ on, time, lv, next, last, extraLast }). grant: 지원사업 찾기 판. collect: 자료 모으기 판. run: 지금 도는 단계({ bot, extra, label }).
    ledger: 사무실 일지 장부. inbox: 알림 장면의 줄. dev: 개발판에서 본체가 넘긴 기능 목록(출시판과 「출시판으로 보기」에서는 쓰지 않는다).
-   ui: { sel, narrow, open, say, toast, menu, release, bump } */
+   ui: { sel, narrow, open, say, toast, menu, release, bump, view } */
 const STATE_LINE = Object.freeze({ work: '지금 일하는 중입니다.', miss: '지난 회차에서 다 확인하지 못했습니다.' });
 function stateLine(b, st) {
   if (STATE_LINE[st.state]) return STATE_LINE[st.state];
@@ -391,7 +404,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   const rows = BOT_ORDER.map(b => {
     const st = states[b], f = faceOf(b, st, say, now);
     return { bot: b, name: BOTS[b].name, nick: PAL[b].nick, face: faceSrc(PAL[b].c, f), faceWord: `${PAL[b].nick}, ${FACE_WORD[f]}`, say: sayOf(b, st, say, { time, now }),
-      state: st.state, word: stateWord(st), lv: levels[b].cur, locked: !!levels[b].locked, sel: b === sel };
+      state: st.state, n: st.n, word: stateWord(st, b), lv: levels[b].cur, locked: !!levels[b].locked, sel: b === sel };
   });
   const total = isObj(tally?.total) ? tally.total : null;
   // 머리는 지금 오늘 목록에 있는 봇의 일을 말한다. 없으면 숫자 문장을 쓰지 않고, 끝난 회차가 하나라도 있으면 올린 일이 없다고, 없으면 아직 확인한 것이 없다고 말한다(4-2)
@@ -408,7 +421,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   const level = levels[sel];
   const devLv = mine && Array.isArray(mine.lv) ? mine.lv : null;
   const detail = {
-    bot: sel, name: BOTS[sel].name, nick: PAL[sel].nick, full: faceSrc(PAL[sel].c, f, true), faceWord: `${PAL[sel].nick}, ${FACE_WORD[f]}`,
+    bot: sel, name: BOTS[sel].name, nick: PAL[sel].nick, full: faceSrc(PAL[sel].c, f, true), inRoom: roomFace(PAL[sel].c, f), faceWord: `${PAL[sel].nick}, ${FACE_WORD[f]}`,
     state: st.state, stateLine: stateLine(sel, st), say: sayOf(sel, st, say, { time, now }),
     pub: mine && flat(mine.job) ? flat(mine.job) : BOTS[sel].pub, did: didLine(t, didOf(sel)),
     level: { ...level, cells: level.cells.map(c => ({ ...c, do: devLv && flat(devLv[c.v]) ? flat(devLv[c.v]) : '' })), bump: isObj(u.bump) && u.bump.b === sel ? u.bump.v : null },
@@ -423,7 +436,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   return {
     date: `${d.getMonth() + 1}월 ${d.getDate()}일 ${['일', '월', '화', '수', '목', '금', '토'][d.getDay()]}요일`, head,
     stats: [{ k: 'listed', label: '오늘 목록에 있는 일', n: total?.listed || 0 }, { k: 'fine', label: '괜찮은 것', n: total?.fine || 0 }],
-    rows, sel, detail,
+    rows, sel, detail, listed, view: u.view === 'room' ? 'room' : 'brief',
     narrow: u.narrow === true, open: u.narrow === true && u.open === true,
     toast: isObj(u.toast) && flat(u.toast.text) ? { text: flat(u.toast.text), undo: u.toast.undo === true } : null,
     // 오른쪽 클릭 메뉴: 그 봇이 오늘 목록에 올린 일이 있으면 「오늘 목록에서 보기」가 그 첫 줄로 간다(4-1)
@@ -439,8 +452,10 @@ export const OFFICE_TEXT = Object.freeze({
   caps: '지원하는 기능', capsSub: '개발판에서만 보입니다',
   note: '봇에게 따로 시킬 일은 없습니다. 얼마나 자주 할지만 업무 강도로 고르시면, 봇이 내 가게 정보를 보고 알아서 하고 사장님이 보실 것만 오늘 목록에 올립니다.',
   dev: '개발판', toRelease: '출시판으로 보기', toDev: '개발판으로 보기', undo: '되돌리기', toList: '오늘 목록에서 보기',
-  keys: 'J와 K로 봇을 고르고, 왼쪽과 오른쪽 화살표로 업무 강도를 바꿉니다',
+  keys: 'J와 K로 봇을 고르고, 왼쪽과 오른쪽 화살표로 업무 강도를, V로 보기를 바꿉니다',
+  views: '사무실 보기', brief: '간략히', room: '3D 사무실', stage: '봇 여섯이 일하는 사무실', put: '올린 일', more: '다른 메뉴', far: '전체 보기',
+  keysRoom: '봇을 누르면 가까이 갑니다. J와 K로 봇을 고르고, V로 보기를 바꿉니다', keysNear: 'Esc로 사무실 전체를 봅니다. J와 K로 다른 봇에게 갑니다',
 });
 /* 화면 글 검사용(가운뎃점, 줄표) */
 export const allOfficeStrings = () => [...Object.values(OFFICE_TEXT), ...Object.values(BOTS).flatMap(b => [b.name, b.pub]), ...Object.values(LV_SAY).flat(), ...Object.values(SAY).flatMap(o => Object.values(o)),
-  ...allLockedWords(), ...GRANT_WHEN, ...Object.values(STATE_WORD), ...Object.values(STATE_LINE)];
+  ...allLockedWords(), ...GRANT_WHEN, ...Object.values(STATE_WORD), PRACTICE, ...Object.values(STATE_LINE)];

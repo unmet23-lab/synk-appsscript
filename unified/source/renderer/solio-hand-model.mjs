@@ -61,7 +61,7 @@ export const HAND_TEXT = Object.freeze({
   trouble: '문제 알리기',
   whyDiff: '약속과 다르다고 알렸습니다.',
   whyOpen: '파일이 열리지 않는다고 알렸습니다.',
-  whyFix: '고칠 곳이 있다고 알렸습니다.',
+  whyFix: '수정을 요청했습니다. 수정할 항목과 원하는 내용은 앱 내 ‘문의’로 따로 남겨 주세요.',
   troubleLine: 'SYNK가 살펴보고 다시 넘기거나 크레딧을 돌려드립니다.',
   check: '결제를 확인한 뒤 마무리합니다.',
   confirm: '확인',

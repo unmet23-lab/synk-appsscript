@@ -2,12 +2,16 @@
    장면은 solio-office-model.mjs의 officeScene이 짓고, 이 모듈은 그리기와 누름만 맡는다. 화면 글은 장면과 OFFICE_TEXT에서만 온다.
    단추는 모두 아래 btn 하나가 만든다. 누르면 send({ act: 'c', id }), 키는 send({ act: 'key', key, id }),
    자리 폭이 860px을 넘나들면 send({ act: 'size', narrow })를 보낸다. 무엇을 할지는 조정기가 정한다.
-   단추 열쇠: bot:<봇>, back, lv:<봇>:<칸>, lvgo:<곳>, torow:<줄 열쇠>, release, undo.
+   단추 열쇠: bot:<봇>, back, lv:<봇>:<칸>, lvgo:<곳>, torow:<줄 열쇠>, release, undo, view:<brief|room>, today. more(다른 메뉴 펴기)와 far(방 전체 보기)는 이 뷰 안에서만 쓴다.
+   보기는 둘이다. 간략히는 봇 여섯 줄이고, 3D 사무실은 solio-office-room3d.mjs가 그리는 방이다. 자세히는 두 보기가 함께 쓴다.
    foot은 사무실 발치 줄(옛 더 보기 줄 목록)이다. 이 뷰는 그 줄을 목록 칸 아래에 붙여 두기만 하고 안을 건드리지 않는다 */
 import { OFFICE_TEXT as T } from './solio-office-model.mjs';
+import { createOfficeRoom } from './solio-office-room3d.mjs';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 const NARROW = 860;
+/* 방이 양옆으로 잘릴 만큼 칸이 좁으면 방 전체를 위에 작게 두고 봇 여섯 줄을 아래에 세운다 */
+const FLAT = 1.44;
 const FACE_MS = 340;
 const KNOB_MS = 480;
 
@@ -67,7 +71,13 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
   const topEl = mk(doc, 'div', 'of-top');
   const dateEl = mk(doc, 'p', 'of-date');
   const devEl = mk(doc, 'p', 'of-dev');
-  topEl.append(dateEl, devEl);
+  // 보기 고르기는 날짜 바로 옆에 둔다. 두 보기에서 같은 자리라 눌러도 단추가 손끝에서 달아나지 않는다
+  const viewEl = mk(doc, 'div', 'of-seg');
+  viewEl.setAttribute('role', 'radiogroup');
+  viewEl.setAttribute('aria-label', T.views);
+  viewEl.append(mk(doc, 'span', 'of-pill'));
+  for (const k of ['brief', 'room']) { const b = btn(`view:${k}`, '', T[k]); b.setAttribute('role', 'radio'); viewEl.append(b); }
+  topEl.append(dateEl, viewEl, devEl);
   const headEl = mk(doc, 'h2', 'of-head');
   headEl.tabIndex = -1;
   const sumEl = mk(doc, 'p', 'of-sum');
@@ -84,7 +94,8 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     if (typeof fill === 'function') fill(b); else if (fill !== undefined) numText(doc, b, fill);
     return b;
   }
-  const byC = id => [...root.querySelectorAll('[data-c]')].find(n => n.dataset.c === id) || null;
+  // 같은 봇이 방의 이름표와 목록 줄에 함께 있다. 지금 보기에서 보이는 쪽을 고른다
+  const byC = id => [...root.querySelectorAll('[data-c]')].find(n => n.dataset.c === id && !n.closest('[hidden]')) || null;
   const focusKey = () => { const a = doc.activeElement; return a && root.contains(a) && a.dataset?.c ? a.dataset.c : null; };
   /* 초점 옮기기: 열쇠나 요소를 받는다. 메뉴의 강도 칸은 자세히의 강도 칸과 열쇠가 같으니 메뉴 칸은 요소로 넘긴다.
      그 열쇠의 요소에 이미 초점이 있으면 그대로 둔다. 다시 그릴 때 메뉴 안의 초점을 자세히의 같은 열쇠 칸으로 빼앗지 않는다(카본 검수 E1).
@@ -232,7 +243,7 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
   }
   function renderDetail(sc) {
     const d = sc.detail;
-    const key = sig([d, sc.narrow, sc.open]);
+    const key = sig([d, sc.narrow, sc.open, sc.view]);
     if (key === lastDetail) return false;
     lastDetail = key;
     const same = d.bot === detailBot;
@@ -253,7 +264,7 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     name.append(mk(doc, 'span', 'j-role', d.name));
     const say = mk(doc, 'p', `say${fresh ? ' fresh' : ''}`, d.say);
     id.append(numText(doc, mk(doc, 'p', 'd-k'), d.stateLine), name, say);
-    head.append(face(`j:${d.bot}`, d.full, 'pt', 0, d.faceWord), id);
+    head.append(face(`j:${d.bot}`, sc.view === 'room' ? d.inRoom : d.full, 'pt', 0, d.faceWord), id);
     out.push(head, mk(doc, 'p', 'j-job', d.pub));
     out.push(meta([...(d.dev ? [[T.sees, d.dev.sees], [T.reads, d.dev.reads.length ? d.dev.reads.join(', ') : T.readsNone]] : []), [T.did, d.did]]));
     out.push(levelSec(d, bumpFresh));
@@ -318,11 +329,61 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
 
   /* ── 상태줄, 알림, 메뉴 ── */
   let lastFoot = '', lastToast = '', lastMenu = '', menuAt = null;
-  function renderFoot() {
-    if (lastFoot) return;
-    lastFoot = '1';
-    footEl.replaceChildren(mk(doc, 'span', 'of-keys', T.keys));
+  function renderFoot(sc) {
+    const big = sc.view === 'room' && !flat, key = !big ? 'keys' : room?.zoomed ? 'keysNear' : 'keysRoom';
+    if (`${big}:${key}` === lastFoot) return;
+    lastFoot = `${big}:${key}`;
+    footEl.replaceChildren(mk(doc, 'span', 'of-keys', T[key]));
+    // 방이 크게 서면 사무실 발치 줄(알림, 설정, 내 계정 같은 다른 자리)을 이 단추가 편다
+    if (big && foot) { const b = btn('more', 'of-tools', T.more); b.setAttribute('aria-expanded', String(root.hasAttribute('data-more'))); footEl.append(b); }
   }
+  function moreOpen(on) {
+    if (root.hasAttribute('data-more') === on) return false;
+    root.toggleAttribute('data-more', on);
+    footEl.querySelector('.of-tools')?.setAttribute('aria-expanded', String(on));
+    if (on) foot?.querySelector?.('button')?.focus?.({ preventScroll: true });
+    return true;
+  }
+
+  /* ── 3D 사무실. 처음 고를 때 짓는다. 그 전에는 그림도 영상도 읽지 않는다 ── */
+  let room = null, flat = false;
+  const pick = bot => { send({ act: 'c', id: `bot:${bot}` }); if (room?.near()) renderFoot(scene); };
+  /* 방 전체로 물러난다. 눌렀던 단추가 사라지므로 초점은 고른 봇의 이름표로 간다 */
+  function stepBack() {
+    if (!room || room.el.hidden || !room.zoomed) return false;
+    const held = room.el.contains(doc.activeElement);
+    room.far();
+    renderFoot(scene);
+    if (held) byC(`bot:${scene.sel}`)?.focus({ preventScroll: true });
+    return true;
+  }
+  function roomOn(sc) {
+    const on = sc.view === 'room';
+    root.dataset.view = on ? 'room' : 'brief';
+    viewEl.style.setProperty('--i', on ? '1' : '0');
+    for (const b of viewEl.querySelectorAll('[role="radio"]')) { const me = b.dataset.c === `view:${on ? 'room' : 'brief'}`; b.setAttribute('aria-checked', String(me)); b.tabIndex = me ? 0 : -1; }
+    if (!on) { moreOpen(false); if (room && !room.el.hidden) { room.far(); room.el.hidden = true; room.run(); } ul.hidden = false; flat = false; root.removeAttribute('data-flat'); return; }
+    if (!room) {
+      room = createOfficeRoom(doc, { btn, reduced, onPick: pick, onTray: () => send({ act: 'c', id: 'today' }), onFar: stepBack, icon: k => icon(doc, k) });
+      room.el.setAttribute('role', 'group');
+      room.el.setAttribute('aria-label', T.stage);
+      ul.before(room.el);
+      fro?.observe(list);
+    }
+    const back = room.el.hidden;
+    room.el.hidden = false;
+    flat = !!sc.narrow || flatNow();
+    root.toggleAttribute('data-flat', flat);
+    ul.hidden = !flat;
+    if (flat) moreOpen(false);
+    room.render(sc, { flat });
+    if (back) room.run();
+  }
+  function flatNow() {
+    const w = list.clientWidth || 0, h = (list.clientHeight || 0) - Math.max(0, (room?.el.offsetTop || 0) - (list.offsetTop || 0));
+    return w > 0 && h > 0 ? w / h < FLAT : flat;
+  }
+  const fro = doc.defaultView?.ResizeObserver ? new doc.defaultView.ResizeObserver(() => { if (scene?.view === 'room' && list.clientWidth && (!!scene.narrow || flatNow()) !== flat) render(scene); }) : null;
   function renderToast(sc) {
     const key = sig(sc.toast);
     if (key === lastToast) return;
@@ -396,9 +457,10 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     root.toggleAttribute('data-release', !!sc.release);
     renderList(sc);
     list.hidden = !!sc.open;
+    roomOn(sc);
     pane.hidden = !!sc.narrow && !sc.open;
     const got = renderDetail(sc);
-    renderFoot();
+    renderFoot(sc);
     renderToast(sc);
     const menuFocus = renderMenu(sc);
     // 초점: 메뉴가 열리면 고른 칸, 닫히면 그 줄. 좁은 판의 자세히가 열리면 「사무실」, 닫히면 고른 줄. 키로 고른 줄을 옮기면 그 줄. 그 밖에는 같은 열쇠에 그대로 둔다
@@ -440,20 +502,28 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
   }
   const onClick = e => {
     const b = e.target?.closest?.('[data-c]');
+    // 편 메뉴에서 하나를 고르면 메뉴를 접는다. 다녀온 자리가 초점을 돌려줄 곳은 「다른 메뉴」 단추다
+    if (root.hasAttribute('data-more') && foot?.contains?.(e.target) && e.target.closest?.('button')) { footEl.querySelector('.of-tools')?.focus?.({ preventScroll: true }); moreOpen(false); }
     if (!b || !root.contains(b)) return;
     e.preventDefault();
     if (b.disabled) return;
+    if (b.dataset.c === 'more') { moreOpen(!root.hasAttribute('data-more')); return; }
+    if (b.dataset.c === 'far') { stepBack(); return; }
+    // 방 안의 이름표를 누르면 고르고 그 친구에게 다가간다
+    if (room?.el.contains(b) && b.dataset.c.startsWith('bot:')) { pick(b.dataset.c.slice(4)); return; }
     const hit = pane.contains(b) ? blockedAt(b.dataset.c) : null;
     send({ act: 'c', id: b.dataset.c });
     bounceOn(hit);
   };
-  const onDown = e => { if (!menuEl.hidden && !menuEl.contains(e.target)) send({ act: 'key', key: 'esc' }); };
+  const onDown = e => {
+    if (!menuEl.hidden && !menuEl.contains(e.target)) send({ act: 'key', key: 'esc' });
+    if (root.hasAttribute('data-more') && !foot?.contains?.(e.target) && !e.target?.closest?.('.of-tools')) moreOpen(false);
+  };
   const rowOf = t => { const b = t?.closest?.('[data-c^="bot:"]'); return b && root.contains(b) ? b : null; };
   const onContext = e => {
-    const b = rowOf(e.target);
-    if (!b) return;
+    const b = rowOf(e.target), bot = b ? b.dataset.c.slice(4) : room && !room.el.hidden && room.el.contains(e.target) ? room.hit(e) : null;
+    if (!bot) return;
     e.preventDefault();
-    const bot = b.dataset.c.slice(4);
     menuAt = { bot, x: e.clientX, y: e.clientY };
     send({ act: 'key', key: 'menu', id: bot });
   };
@@ -475,10 +545,19 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     }
     if (e.key === 'Escape') {
       if (typingIn(t)) return;
-      if (!menuEl.hidden || root.hasAttribute('data-open')) { e.preventDefault(); send({ act: 'key', key: 'esc' }); }
+      if (!menuEl.hidden || root.hasAttribute('data-open')) { e.preventDefault(); send({ act: 'key', key: 'esc' }); return; }
+      // 편 메뉴를 먼저 접고, 그다음 다가간 친구에게서 물러난다
+      if (moreOpen(false)) { e.preventDefault(); footEl.querySelector('.of-tools')?.focus?.({ preventScroll: true }); return; }
+      if (stepBack()) e.preventDefault();
       return;
     }
     if (typingIn(t)) return;
+    // 편 메뉴 안에서는 위아래가 메뉴를 옮긴다. 뒤의 사무실은 움직이지 않는다
+    if (root.hasAttribute('data-more') && foot?.contains?.(t) && !ctrl && !e.altKey) {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, items = [...foot.querySelectorAll('button:not([disabled])')];
+      if (step && items.length) { e.preventDefault(); items[(items.indexOf(t) + step + items.length) % items.length]?.focus?.(); }
+      return;
+    }
     if (ctrl && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); send({ act: 'key', key: 'undo' }); return; }
     if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') {
       const b = rowOf(t);
@@ -486,13 +565,21 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
       return;
     }
     if (ctrl || e.altKey || e.shiftKey) return;
+    // V와, 보기 고르기 위의 좌우 화살표: 두 보기를 바꾼다. 다시 그리며 되살릴 초점은 고른 칸으로 옮긴다
+    const onSeg = viewEl.contains(t) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
+    if ((e.key === 'v' || e.key === 'V') && !root.hasAttribute('data-open') || onSeg) {
+      e.preventDefault();
+      const to = onSeg ? (e.key === 'ArrowRight' ? 'room' : 'brief') : scene?.view === 'room' ? 'brief' : 'room';
+      if (scene && to !== scene.view) { send({ act: 'c', id: `view:${to}` }); if (onSeg) refocus(`view:${to}`); }
+      return;
+    }
     // 줄에서 Enter: 그 봇을 고르고 초점을 자세히의 지금 업무 강도 칸으로 보낸다(설계 4-1).
     // 좁은 판은 단추에 맡긴다(줄을 누르면 자세히가 덮이며 「사무실」로 초점이 간다)
     if (e.key === 'Enter' && !root.hasAttribute('data-narrow')) {
       const b = rowOf(t);
       if (b && list.contains(b)) {
         e.preventDefault();
-        send({ act: 'c', id: b.dataset.c });
+        if (room?.el.contains(b)) pick(b.dataset.c.slice(4)); else send({ act: 'c', id: b.dataset.c });
         if (scene?.detail?.bot === b.dataset.c.slice(4)) refocus(pane.querySelector('.lv [role="radio"][tabindex="0"]') || pane.querySelector('button:not([disabled])'), true);
         return;
       }
@@ -520,7 +607,9 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     if (!k) return;
     e.preventDefault();
     follow = true;
+    const was = scene?.sel;
     send({ act: 'key', key: k });
+    if (room && !room.el.hidden && scene && scene.sel !== was) room.say(scene.sel);
   };
 
   /* 손잡이 끌기: 누르면 들리고, 끄는 빠르기만큼 기울고, 놓은 자리에서 가까운 칸으로 간다. 요금제가 막은 칸으로는 뻑뻑하게 조금만 끌린다.
@@ -621,7 +710,9 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
       toastEl.hidden = true;
       menuEl.replaceChildren();
       menuEl.hidden = true;
-      for (const a of ['data-narrow', 'data-open', 'data-release']) root.removeAttribute(a);
+      for (const a of ['data-narrow', 'data-open', 'data-release', 'data-flat', 'data-more']) root.removeAttribute(a);
+      room?.clear();
+      flat = false;
       list.hidden = false;
       pane.hidden = false;
       lastList = ''; lastDetail = ''; detailBot = ''; sayWas = ''; lvWas = null; bumpWas = null; dropX = null;
@@ -635,6 +726,8 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
       doc.removeEventListener('keydown', onKey);
       doc.removeEventListener('pointerdown', onDown, true);
       ro?.disconnect();
+      fro?.disconnect();
+      room?.dispose();
       for (const t of timers) clearTimeout(t);
       timers.clear();
     },
