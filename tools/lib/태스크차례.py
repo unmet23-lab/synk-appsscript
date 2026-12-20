@@ -46,9 +46,20 @@ def initial(keys, batch):
     return set(keys[(number - 1) % groups::groups])
 
 
+def in_handover(res, lane, multi, elapsed):
+    """잠금 중에는 선행 웹 태스크만, 반환 후에는 공용 교대 시간만 기다린다."""
+    cool = min(60, getattr(res, "cfg", {}).get("cool", 0))
+    if not cool or elapsed >= EXPAND_AT + 2 * cool or res.lane_off(lane):
+        return False
+    if not lane.held():
+        return not res.free_lane(lane)
+    return (elapsed < EXPAND_AT + cool and lane.holder_kind() == multi
+            and bool(re.fullmatch(r"argonweb-[0-9a-f]{6}", lane.holder() or "")))
+
+
 def align_pending(res, peers, keys, multi, elapsed):
-    """앞선 작업을 기다리는 동안 같은 묶음의 빈 자리에서만 사전 확인을 이어간다."""
-    if elapsed >= EXPAND_AT or len(keys) != 5:
+    """선행 업무가 반환한 줄의 교대 시간도 함께 본다. 실제 배정은 공용 차례만 한다."""
+    if len(keys) != 5:
         return False
     lanes = [ln for ln in res.lanes if ln.key in keys]
     if len(lanes) != 5 or any(res.lane_off(ln) or ln.holder() in peers for ln in lanes):
@@ -60,13 +71,22 @@ def align_pending(res, peers, keys, multi, elapsed):
             here.add(other)
             continue
         kind, wanted = res.spec(other)
-        if kind != multi or (here and wanted.intersection(keys)):
-            # 단독 표 또는 뒤에 온 다른 업무가 있으면 동시 출발을 위한 추가 대기는 끝낸다.
+        # 단독 표에는 언제나 양보한다. 뒤 표가 선행 작업 중이거나 교대 중인
+        # 줄만 원하면, 아직 쓸 수 없는 줄 때문에 무관한 빈 줄을 먼저 출발시키지 않는다.
+        # 그 줄이 실제로 열리거나 뒤 표가 빈 줄까지 넓히면 즉시 일반 배정으로 돌아간다.
+        if kind != multi or (here and wanted.intersection(free)):
+            return False
+        if not here and elapsed >= EXPAND_AT and wanted.intersection(keys):
             return False
         free.difference_update(wanted)
     if here != peers:
         return elapsed < 3  # 다섯 실행기의 기동 시차만 허용한다.
-    return len(free) < 5
+    if elapsed < EXPAND_AT:
+        return len(free) < 5
+    # 일반 후보 확장 시각에 먼저 빈 두 줄만 출발하면, 나머지 세 줄은 교대가
+    # 끝나기도 전에 첫 답이 올 수 있다. 앞 표가 남아 있으면 기존 규칙으로 돌린다.
+    return len(free) < 5 and all(in_handover(res, ln, multi, elapsed)
+                                 for ln in lanes if ln.key not in free)
 
 
 def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""):
@@ -89,10 +109,12 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
     preferred = sorted(keys, key=lambda key: key not in assigned)
     pick = (queue["MULTI"], assigned.copy(), preferred)
 
+    five_ready = bool(peers and not paused and len(keys) == 5)
+
     class TaskQueue(queue["Res"]):
         checking = None
         paused = frozenset()
-        align = bool(peers and not paused and len(keys) == 5)
+        align = five_ready
         # 공용 차례가 같은 번호표로 미리 확인한 연속 대기 구간을 이어 센다.
         # 계정별 휴식, 단독 사용과 마지막 브라우저 확인은 공용 차례에서 그대로 처리한다.
         task_precheck = True
@@ -140,6 +162,13 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
                 self.align = not blocked and align_pending(self, peers, keys, queue["MULTI"], elapsed)
                 if self.align:
                     return None
+            # 동시 출발 대기가 먼저 풀려도 내 줄이 정상 교대 중이면 동료의
+            # 자리를 빌리지 않는다. 일반 병렬, 오류 복귀와 장시간 대기는 원래대로 둔다.
+            if (owner == name and five_ready and not blocked and not lane
+                    and elapsed >= SPARE_AT and pick[1] == assigned
+                    and any(ln.key in assigned and in_handover(self, ln, queue["MULTI"], elapsed)
+                            for ln in self.lanes)):
+                return None
             if (owner == name and len(assigned) < len(keys) and elapsed >= SPARE_AT
                     and (not lane or (elapsed < EXPAND_AT and lane.key not in assigned))):
                 # 한 건도 모든 계정 맨 앞에 서지 않는다. 확인 중 자리가 사라지면

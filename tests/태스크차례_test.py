@@ -48,6 +48,124 @@ class TicketTest(unittest.TestCase):
         self.assertTrue(pending(1))
         self.assertFalse(pending(3))
 
+    def test_align_through_actual_handover(self):
+        # 12월 20일 실측. 선행 세 건이 95~98초에 끝났고 교대는 60초다.
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        rows = peers.copy()
+        release = dict(a=98, d=95, e=97, g=-100, h=-100)
+        owners = {k: "argonweb-abcdef" for k in keys}
+        now = 0
+        res = SimpleNamespace(
+            cfg={"cool": 60},
+            lanes=[SimpleNamespace(key=k, held=lambda k=k: now < release[k],
+                                   holder=lambda k=k: owners[k] if now < release[k] else None,
+                                   holder_kind=lambda: "multi") for k in keys],
+            waiting=lambda: [(i, x, "") for i, x in enumerate(rows)],
+            spec=lambda other: ("multi", {"d"}),
+            free_lane=lambda lane: now >= release[lane.key] + 60, lane_off=lambda lane: False)
+
+        def pending(t):
+            nonlocal now
+            now = t
+            return adapter["align_pending"](res, set(peers), keys, "multi", t)
+
+        self.assertEqual(next(t for t in range(300) if not pending(t)), 158)
+        rows.append("later")
+        self.assertTrue(pending(120))
+        self.assertFalse(pending(155))
+        rows.pop()
+        rows.insert(0, "earlier")
+        self.assertFalse(pending(120))
+        rows.pop(0)
+        release["a"] = 170
+        self.assertTrue(pending(125))
+        self.assertTrue(pending(229))
+        self.assertFalse(pending(230))
+        release["a"] = 600
+        self.assertFalse(pending(180))
+        owners["a"] = "outside"
+        self.assertFalse(pending(120))
+        release["a"] = 230
+        self.assertFalse(pending(240))
+
+    def test_late_request_needs_an_actual_opening(self):
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        rows = ["lead", *peers, "late"]
+        claimed = {"lead": {"a"}, "late": {"a"}}
+        blocked = {"d", "e"}
+        res = SimpleNamespace(
+            lanes=[SimpleNamespace(key=k, holder=lambda: None) for k in keys],
+            waiting=lambda: [(i, x, "") for i, x in enumerate(rows)],
+            spec=lambda name: ("multi", claimed[name]),
+            free_lane=lambda ln: ln.key not in blocked,
+            lane_off=lambda ln: False)
+
+        def pending():
+            return adapter["align_pending"](res, set(peers), keys, "multi", 30)
+
+        self.assertTrue(pending())            # 앞 표가 a를 기다림
+        rows.remove("lead")
+        blocked.add("a")
+        self.assertTrue(pending())            # a가 사용 중
+        claimed["late"].add("h")
+        self.assertFalse(pending())           # 빈 h까지 요청
+        claimed["late"].remove("h")
+        blocked.remove("a")
+        self.assertFalse(pending())           # a 교대 종료
+
+    def test_five_tickets_keep_their_lanes_until_handover_or_contention(self):
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        release = dict(a=98, d=95, e=97, g=-100, h=-100)
+        now, rows = [0], peers.copy()
+
+        class Fake:
+            def __init__(self, name):
+                self.keys, self.cfg = keys, {"cool": 60}
+                self.lanes = [SimpleNamespace(
+                    key=k, held=lambda k=k: now[0] < release[k],
+                    holder=lambda k=k: "argonweb-abcdef" if now[0] < release[k] else None,
+                    holder_kind=lambda: "multi") for k in keys]
+
+            def spec(self, owner):
+                return ("multi", {keys[peers.index(owner)]}) if owner in peers else ("plain", {"g"})
+
+            def lane_off(self, lane):
+                return False
+
+            def free_lane(self, lane):
+                return now[0] >= release[lane.key] + self.cfg["cool"]
+
+            def lane_for(self, name):
+                return next((ln for ln in self.lanes
+                             if ln.key in self.spec(name)[1] and self.free_lane(ln)), None)
+
+            def waiting(self):
+                return [(i, x, "") for i, x in enumerate(rows)]
+
+        def wait(res, name, what, pick):
+            for now[0] in [0, 95, 98, 119, 120, 130, 155, 157, 158]:
+                lane = res.lane_for(name)
+                if lane:
+                    return now[0], lane.key
+
+        def run(i):
+            now[0] = 0
+            queue = dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=self.fail)
+            return wait_task(queue, peers[i], "test", keys, lambda: now[0],
+                             batch=f"{i+1}/5", cohort=",".join(peers))
+
+        self.assertEqual([run(i) for i in range(5)], [(158, k) for k in keys])
+        rows.append("exclusive")
+        self.assertEqual(run(3), (0, "g"))
+        # 동시 대기가 해제돼도 d의 교대가 끝나기 전에 a나 h를 빌리지 않는다.
+        self.assertEqual(run(1), (155, "d"))
+        rows.remove(peers[4])
+        rows.remove("exclusive")
+        self.assertEqual(run(1), (155, "d"))
+
     def test_invalid_group_does_not_wait(self):
         with self.assertRaises(ValueError):
             wait_task({}, "argonweb-123abc", "test", list("adegh"), batch="1/5", cohort="bad")
