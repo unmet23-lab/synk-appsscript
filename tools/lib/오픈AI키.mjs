@@ -241,7 +241,8 @@ async function 키마다부르기(만들기, 키들, 뺀말, { 알림, 제한ms,
     const 요청 = res.headers.get('x-request-id');
     if (res.ok && !답.error) return { 답, 글, 요청, 초, 쓴키: k.이름 };
     const 오류 = 답.error || {};
-    const 바닥 = 오류.code === 'credit_balance_exhausted';
+    // 크레딧 바닥은 두 꼴로 온다(credit_balance_exhausted · insufficient_quota 429) — 검수 길의 크레딧바닥과 같게 둘 다 다음 키로 넘긴다(12-19)
+    const 바닥 = ['credit_balance_exhausted', 'insufficient_quota'].includes(오류.code) || 오류.type === 'insufficient_quota';
     if ((바닥 || res.status === 401 || res.status === 403) && i < 키들.length - 1) {
       알림(`${k.이름} 키: ${res.status} ${오류.code || ''} — 다음 키(${키들[i + 1].이름})로 다시 부른다`);
       continue;

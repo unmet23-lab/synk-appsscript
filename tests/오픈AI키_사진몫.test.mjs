@@ -210,3 +210,27 @@ test('어림을 안 주면 코드 2, API가 거절한 부르기는 적은 어림
     s.close();
   }
 });
+
+test('키 하나의 크레딧이 바닥나 insufficient_quota(429)를 받아도 다음 키로 넘어가고, 마지막 키까지 바닥이면 코드 3(12-19)', async () => {
+  // code나 type 한쪽에만 적혀 와도 같은 바닥이다
+  const 바닥답 = (칸) => ({ 상태: 429, 글: JSON.stringify({ error: { message: 'You exceeded your current quota', ...칸 } }) });
+  let 칸 = {};
+  const 둘다바닥 = { 값: false };
+  const { s, 받은, 바탕 } = await 서버((req) => (둘다바닥.값 || /photo-a/.test(req.headers.authorization || '') ? 바닥답(칸) : { 글: '{"id":"batch-x"}' }));
+  try {
+    const d = 자리(오늘몫());
+    await 환경(d, 바탕, async () => {
+      for (칸 of [{ type: 'insufficient_quota' }, { type: 'invalid_request_error', code: 'insufficient_quota' }]) {
+        받은.length = 0;
+        const r = await 차례로부르기(만들기(바탕), { 용도: '사진', 어림USD: 0 });
+        assert.strictEqual(r.쓴키, '둘째');
+        assert.strictEqual(r.답.id, 'batch-x');
+        assert.strictEqual(받은.length, 2);
+      }
+      둘다바닥.값 = true;
+      await assert.rejects(차례로부르기(만들기(바탕), { 용도: '사진', 어림USD: 0 }), (e) => e instanceof 부르기오류 && e.코드 === 3 && /API 크레딧이 바닥났다\(마지막 키 둘째/.test(e.message));
+    });
+  } finally {
+    s.close();
+  }
+});
