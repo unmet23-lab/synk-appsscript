@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { injectWorkerMemory } = require(path.join(ROOT, 'tools/lib/워커기억주입.js'));
+const { loadWatch } = require('./_부하판정.cjs');
 const resolverCjsPath = path.join(ROOT, 'tools/lib/cjs-readonly-resolver.cjs');
 const resolverEsmPath = path.join(ROOT, 'tools/lib/esm-readonly-resolver.mjs');
 const { buildSafeNodeOptions, toSafeFileUrl } = require(resolverCjsPath);
@@ -228,15 +229,29 @@ function cardsRoot() {
   return root;
 }
 
-test('워커기억주입: 정상 카드 주입은 180ms 안에 끝난다', async () => {
+test('워커기억주입: 정상 카드 주입은 180ms 안에 끝난다', async (t) => {
   const root = cardsRoot();
   await injectWorkerMemory({ prompt: 'warm', command: '카본조사', cardsRoot: root }); // 첫 스레드 예열
-  const r = await injectWorkerMemory({ prompt: '원래 지시', command: 'node tools/수요스캔/카본조사.js', cardsRoot: root });
-  assert.equal(r.injected, true, JSON.stringify(r));
-  assert.ok(r.elapsedMs < 180, `elapsed ${r.elapsedMs}`);
-  assert.deepEqual(r.cardIds, ['TEST-CARD-01']);
-  assert.match(r.prompt, /TEST-CARD-01/);
-  assert.ok(r.prompt.endsWith('원래 지시'));
+  // 180ms 목표는 첫 물음으로 본다. 늦으면 놓침으로 적어 끝에서 부하로 판정하고(tests/_부하판정.cjs), 내용은 두 번까지 더 물어 제때 온 답으로 본다.
+  const watch = loadWatch();
+  const late = [];
+  let r;
+  for (let n = 1; n <= 3; n++) {
+    r = await injectWorkerMemory({ prompt: '원래 지시', command: 'node tools/수요스캔/카본조사.js', cardsRoot: root });
+    assert.ok(Number.isFinite(r.elapsedMs), JSON.stringify(r));
+    if (r.timedOut || r.elapsedMs >= 180) { late.push(`${r.elapsedMs}ms`); watch.missed(); }
+    if (!r.timedOut) break;
+    assert.equal(r.injected, false);
+    assert.equal(r.prompt, '원래 지시', '늦은 답은 지시를 바꾸지 않는다');
+  }
+  if (!r.timedOut) {
+    assert.equal(r.injected, true, JSON.stringify(r));
+    assert.deepEqual(r.cardIds, ['TEST-CARD-01']);
+    assert.match(r.prompt, /TEST-CARD-01/);
+    assert.ok(r.prompt.endsWith('원래 지시'));
+  }
+  const what = `정상 카드 주입 180ms 목표(${late.join(', ')})`;
+  if (late.length && !watch.skipIfLoaded(t, what)) assert.fail(`한가한 기계에서 ${what}를 못 채웠다`);
 });
 
 test('워커기억주입: 워커가 3000ms 동기 블로킹이어도 250ms 안에 원본을 돌려준다(terminate 비대기)', async () => {
@@ -450,20 +465,44 @@ function scenario(fix, { reviewFindings2 = [] } = {}) {
 const TEST_PATHS = ['tests/old.test.mjs', 'tests/sum-f1.test.mjs'];
 const baseOpts = (repo, extra = {}) => ({ repoRoot: repo, allowedPaths: ['lib'], testPaths: TEST_PATHS, injectMemory: false, ...extra });
 
-test('[A2] 기본 기억 주입과 쓰기 감시를 함께 켠 실제 루프에서 카드와 지시를 받는다', async () => {
-  const repoRoot = makeRepo();
-  let received;
-  const r = await loop.runWorkerReviewLoop({
-    repoRoot, allowedPaths: ['lib'], prompt: '원래 지시', memoryCommand: '카본조사', cardsRoot: cardsRoot(),
-    runWorker: async ({ workDir, prompt }) => {
-      received = prompt;
-      write(workDir, 'lib/sum.mjs', FIX_SUM);
-      return { ok: true };
-    },
-    runReview: async () => ({ findings: [] }),
-  });
+// 올리기 전 시험은 비동기 시험 하나를 120초에 끊는다(tools/관련시험.js). 바쁜 PC에서는 한 판에 1분 남짓이라 다시 받으면 그 한도를 넘으므로 제 한도를 둔다.
+test('[A2] 기본 기억 주입과 쓰기 감시를 함께 켠 실제 루프에서 카드와 지시를 받는다', { timeout: 600_000 }, async (t) => {
+  // 카드가 180ms를 넘겨 오면 제품은 원래 지시만 넘긴다(12-20 바쁜 PC에서 252.7ms). 카드와 지시를 받는지를 보는 시험이지 속도 시험이 아니므로
+  // 늦은 답은 새 루프로 세 번까지 다시 받고, 세 번 다 늦을 때만 기계가 바빴는지로 판정한다(tests/_부하판정.cjs).
+  // 늦은 답은 제품이 약속한 꼴(timedOut이고 원래 지시 그대로)만 받는다. 제때 온 답이 틀리면 바쁜 기계에서도 깨진다.
+  const watch = loadWatch();
+  const late = [];
+  let repoRoot, received, r, memory;
+  for (let n = 1; n <= 3; n++) {
+    repoRoot = makeRepo();
+    received = undefined;
+    r = await loop.runWorkerReviewLoop({
+      repoRoot, allowedPaths: ['lib'], prompt: '원래 지시', memoryCommand: '카본조사', cardsRoot: cardsRoot(),
+      runWorker: async ({ workDir, prompt }) => {
+        received = prompt;
+        if (prompt === '원래 지시' && n < 3) return { ok: false }; // 카드 없이 온 판은 검수와 반입까지 돌리지 않는다. 마지막 판은 끝까지 돈다.
+        write(workDir, 'lib/sum.mjs', FIX_SUM);
+        return { ok: true };
+      },
+      runReview: async () => ({ findings: [] }),
+    });
+    memory = r.log.find((e) => e.step === 'memory');
+    assert.ok(memory, JSON.stringify(r));
+    if (!memory.timedOut) break;
+    late.push(`${memory.elapsedMs}ms`);
+    watch.missed();
+    assert.equal(memory.injected, false);
+    assert.equal(received, '원래 지시', '늦은 답은 지시를 바꾸지 않는다');
+    if (n < 3) assert.equal(r.reason, 'worker_failed', JSON.stringify(r));
+  }
+  if (!memory.timedOut) assert.equal(memory.injected, true, JSON.stringify(r));
   assert.equal(r.code, 0, JSON.stringify(r));
-  assert.equal(r.log.find((e) => e.step === 'memory').injected, true);
+  if (memory.timedOut) {
+    assert.equal(read(repoRoot, 'lib/sum.mjs'), FIX_SUM);
+    const what = `기억 카드의 180ms 제한(${late.join(', ')})`;
+    if (!watch.skipIfLoaded(t, what)) assert.fail(`한가한 기계에서 ${what}을 세 번 넘겼다`);
+    return;
+  }
   assert.match(received, /TEST-CARD-01/);
   assert.ok(received.endsWith('원래 지시'));
   assert.equal(read(repoRoot, 'lib/sum.mjs'), FIX_SUM);
@@ -1388,7 +1427,8 @@ function outsideWriter() {
   return { write: (f, b) => new Promise((res) => { cp.stdout.once('data', res); cp.stdin.write(JSON.stringify([f, b])); }), close: () => cp.kill() };
 }
 
-test('[GA6·GA53] 원본 직접 쓰기: 인프로세스 쓰기는 쓰기 전에 막고, 자식 프로세스의 허용·시험 범위 쓰기는 지문으로 잡고, 범위 밖 사용자 문서 편집은 통과', async () => {
+// 루프를 여러 번 도는 시험이라 바쁜 PC에서 150초가 걸려 올리기 전 시험의 120초 한도에 끊겼다(12-20). 속도를 보는 시험이 아니라 제 한도를 둔다.
+test('[GA6·GA53] 원본 직접 쓰기: 인프로세스 쓰기는 쓰기 전에 막고, 자식 프로세스의 허용·시험 범위 쓰기는 지문으로 잡고, 범위 밖 사용자 문서 편집은 통과', { timeout: 600_000 }, async () => {
   // GC1 ①: 워커의 자식 Node(루프가 준 환경)는 범위 밖 원본 문서도 쓰기 전에 EACCES로 막힌다
   let repo = makeRepo();
   write(repo, 'docs/user.md', 'v1');
@@ -2311,6 +2351,21 @@ test('[GA4] 브리지 DLL은 PowerShell 7에서 디스크 없이 메모리로 �
   assert.equal(loop.bridgeManifestOk(r.manifest), true);
   for (const bad of [{ ...r.manifest, pinvoke: [...r.manifest.pinvoke, 'kernel32.dll!DeleteFileW'] }, { ...r.manifest, public: r.manifest.public.filter((x) => x !== 'RemoveTree') },
     { ...r.manifest, types: [...r.manifest.types, 'Evil'] }, { ...r.manifest, il: '' }]) assert.equal(loop.bridgeManifestOk(bad), false, JSON.stringify(bad).slice(0, 200));
+  // 따로 컴파일해도 바이트가 같아 캐시에는 같은 이름 하나만 남는다(예전에는 컴파일마다 하나씩 쌓였다)
+  const { lowIntegrityHelper } = require(path.join(ROOT, 'tools/worker-loop/win32-acl.cjs'));
+  assert.ok(lowIntegrityHelper(top)); const dir = path.join(top, fs.readdirSync(top)[0]); const dll = `bridge-${r.sha.slice(0, 16)}.dll`;
+  assert.deepEqual(fs.readdirSync(dir), [dll]);
+  // 다른 프로세스가 먼저 놓고 읽는 중이라 덮어쓰기가 거절되면 놓인 파일을 쓰고, 그 파일이 신뢰본과 다르면 멈춘다. 쓰다 실패해도 임시 파일은 남기지 않는다
+  const { renameSync, writeFileSync } = fs; const fault = (code) => { throw Object.assign(new Error(code), { code }); };
+  for (const [what, stub, ok, left] of [
+    ['같은 DLL이 먼저 놓임', { renameSync: (from, to) => { writeFileSync(to, r.bytes); fault('EPERM'); } }, true, [dll]],
+    ['다른 파일이 놓임', { renameSync: (from, to) => { writeFileSync(to, 'other'); fault('EPERM'); } }, false, [dll]],
+    ['쓰다가 자리가 참', { writeFileSync: (f, b, o) => { writeFileSync(f, 'half', o); if (String(f).endsWith('.tmp')) fault('ENOSPC'); } }, false, []],
+  ]) {
+    fs.rmSync(path.join(dir, dll), { force: true }); Object.assign(fs, stub);
+    try { assert.equal(Boolean(lowIntegrityHelper(top)), ok, what); } finally { Object.assign(fs, { renameSync, writeFileSync }); }
+    assert.deepEqual(fs.readdirSync(dir), left, what);
+  }
 });
 
 test('[GA6] 동결 지문과 반입 계획은 동결 복사 때 한 번 읽은 바이트의 맵에서만 만든다', () => {
@@ -2573,7 +2628,36 @@ test('[r7 GA4 · GA7 · GA9] 감시 등록이 하나라도 실패하면 READY �
   assert.throws(() => loop.startMissingWatcher(d, ['gone.mjs'], {}, { failWatch: true }), (e) => e instanceof loop.LoopExit && e.exitCode === EXIT.SCOPE && e.reason === 'missing_watch_unavailable' && /ENOSPC/.test(String(e.detail.error)));
   assert.throws(() => loop.startMissingWatcher(d, [], { lib: dirId(path.join(d, 'lib')) }, { failWatch: true }), (e) => e.reason === 'missing_watch_unavailable', '상위 폴더 감시만 걸 때도 같다');
   assert.equal(fs.existsSync(`${d}.loop-watch-ready`), false);
-  const w = loop.startMissingWatcher(d, ['gone.mjs']); assert.equal(w.finish(), null, '정상 등록이면 적중 없이 끝난다');
+  let w = loop.startMissingWatcher(d, ['gone.mjs']); assert.equal(w.finish(), null, '정상 등록이면 적중 없이 끝난다');
+  // 시험 도중 감시가 죽었거나, 물음을 못 남겼거나, 물어도 제때 답이 없으면 적중이 없어도 그 시험을 믿지 않는다. 어떻게 끝나도 감시 프로세스와 곁 파일을 남기지 않는다
+  const closed = (reason) => (e) => e instanceof loop.LoopExit && e.exitCode === EXIT.SCOPE && e.reason === 'missing_watch_unavailable' && reason.test(e.detail.reason);
+  const clean = (what) => {
+    let on = true; try { process.kill(w.pid, 0); on = process.platform !== 'linux' || !/\) [ZX] /.test(fs.readFileSync(`/proc/${w.pid}/stat`, 'latin1')); } catch { on = false; }
+    assert.equal(on, false, `${what}: 감시 프로세스가 남았다`);
+    assert.deepEqual(['hit.json', 'hit.json.err', 'ready', 'ask', 'ack'].filter((x) => fs.existsSync(`${d}.loop-watch-${x}`)), [], `${what}: 곁 파일이 남았다`);
+  };
+  const flash = () => { write(d, 'gone.mjs', 'x'); fs.unlinkSync(path.join(d, 'gone.mjs')); };
+  w = loop.startMissingWatcher(d, ['gone.mjs']); fs.writeFileSync(`${d}.loop-watch-hit.json.err`, 'EIO'); process.kill(w.pid, 'SIGKILL'); // 감시가 까닭을 적고 끝난 모양
+  assert.throws(() => w.finish(), (e) => closed(/^watcher_died$/)(e) && e.detail.error === 'EIO', '죽은 감시'); clean('죽은 감시');
+  w = loop.startMissingWatcher(d, ['gone.mjs'], {}, { mode: 'perdir', lagMs: 30000, answerMs: 300 }); write(d, 'other.tmp', 'x');
+  assert.throws(() => w.finish(), closed(/^watcher_late$/), '답이 늦은 감시'); clean('답이 늦은 감시');
+  // 시험이 예외로 끝나면 적중이 적힌 뒤라도 stop()이 모두 치운다
+  w = loop.startMissingWatcher(d, ['gone.mjs']); flash();
+  for (const end = Date.now() + 5000; !fs.existsSync(`${d}.loop-watch-hit.json`) && Date.now() < end;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+  assert.equal(fs.existsSync(`${d}.loop-watch-hit.json`), true); w.stop(); clean('예외로 끝난 시험');
+  // 곁 파일을 못 지워도 판정은 그대로다
+  const { rmSync } = fs; w = loop.startMissingWatcher(d, ['gone.mjs']); flash();
+  fs.rmSync = (f, o) => { if (String(f).includes('.loop-watch-')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); return rmSync(f, o); };
+  try { assert.equal(w.finish(), 'gone.mjs', '곁 파일을 못 지운 때'); } finally { fs.rmSync = rmSync; }
+  w.stop(); clean('곁 파일을 다시 지운 때');
+  if (process.getuid?.() !== 0) { // 관리자(root)는 읽기 전용 파일에도 쓴다
+    const lock = (x) => { const f = `${d}.loop-watch-${x}`; fs.writeFileSync(f, ''); fs.chmodSync(f, 0o444); };
+    w = loop.startMissingWatcher(d, ['gone.mjs']); lock('ask');
+    assert.throws(() => w.finish(), closed(/^ask_failed /), '물음을 못 남긴 때'); clean('물음을 못 남긴 때');
+    // 적중 파일을 못 쓰는 동안 난 적중도 답에 실려 온다
+    w = loop.startMissingWatcher(d, ['gone.mjs']); lock('hit.json'); flash();
+    assert.equal(w.finish(), 'gone.mjs', '적중 파일을 못 쓴 때'); clean('적중 파일을 못 쓴 때');
+  }
 });
 
 test('[r7 GA5] 개별 대상의 상위 폴더는 형제 산출물은 허용하고, 시험 중 잠깐 바꿔치기했다 되돌려도 잡는다', () => {
@@ -2590,7 +2674,7 @@ test('[r7 GA5] 개별 대상의 상위 폴더는 형제 산출물은 허용하�
   assert.equal(w.finish(), 'lib', '다른 폴더로 교체');
 });
 
-// 감시 방식: 기본(Windows · macOS 루트 재귀 감시, Linux python3 inotify)과 관심 폴더 · 하위 폴더별 fs.watch 감시(perdir)를 둘 다 돌린다
+// 감시 방식: 기본(Windows 루트 재귀 감시, Linux python3 inotify)과 관심 폴더 · 하위 폴더별 fs.watch 감시(perdir)를 둘 다 돌린다
 const WATCH_MODES = [undefined, 'perdir'];
 const modeName = (m) => m || (process.platform === 'linux' ? 'inotify' : 'recursive');
 // 감시를 붙이기도 전에 생겼다 사라진 관심 폴더를 적중으로 닫는 방식 — mask로 폴더(IN_ISDIR)를 가르는 Linux inotify뿐이다.
@@ -2730,6 +2814,14 @@ test('[GA1 · GA2 · GA3 · GA7 · GA10] 옮겨 온 폴더의 본 경로 추적 
     d = watchDir(); write(d, 'gen1/b.mjs', 'b'); w = loop.startMissingWatcher(d, ['gen1/a.mjs', 'gen2/b.mjs'], {}, { mode });
     fs.renameSync(path.join(d, 'gen1'), path.join(d, 'gen2')); fs.unlinkSync(path.join(d, 'gen2/b.mjs'));
     assert.equal(w.finish(), 'gen2/b.mjs', `${modeName(mode)}: gen1 → gen2 이동 뒤 gen2/b.mjs만 지움`);
+    // 바쁜 PC: 감시가 사건을 600ms 늦게 처리해도 끝내기 전에 밀린 사건을 다 본다(120ms만 기다리던 때는 놓쳤다). 늦어도 아무 일이 없었으면 적중 없음이다
+    d = watchDir(); w = loop.startMissingWatcher(d, ['gone.mjs'], {}, { mode, lagMs: 600 });
+    write(d, 'gone.mjs', 'x'); fs.unlinkSync(path.join(d, 'gone.mjs'));
+    assert.equal(w.finish(), 'gone.mjs', `${modeName(mode)}: 600ms 늦은 감시`);
+    d = watchDir(); w = loop.startMissingWatcher(d, ['gone.mjs'], {}, { mode, lagMs: 600 });
+    write(d, 'other.tmp', 'x'); fs.unlinkSync(path.join(d, 'other.tmp'));
+    assert.equal(w.finish(), null, `${modeName(mode)}: 600ms 늦은 감시, 다른 파일`);
+    for (const x of ['hit.json', 'ready', 'ask', 'ack']) assert.equal(fs.existsSync(`${d}.loop-watch-${x}`), false, `${modeName(mode)}: 감시가 쓰던 ${x} 파일이 남았다`);
   }
 });
 

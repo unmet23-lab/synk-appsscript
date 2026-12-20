@@ -330,7 +330,7 @@ const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),
  * r2 A1·CA1: 폴더가 사라지거나(IN_IGNORED) 짝 없이 나가면(IN_MOVE_SELF · 남은 MOVED_FROM) 그 경로 아래의 하위 감시 가운데 지금 디스크의 폴더(dev, ino)와
  *  맞지 않는 것을 모두 뗀다. 감시 여부는 경로 문자열이 아니라 (경로, dev, ino)로 대조한다.
  * r2 GA3: 관심 경로에 폴더가 아닌 것이 생기면 그 자리에서 lstat해 심볼릭 링크인지(lnk)만 싣는다.
- * stdin이 닫히면(감시 프로세스가 끝나면) 함께 끝난다.
+ * stdin에 글이 오면 커널 대기열을 다 비운 뒤 flushed로 답한다. stdin이 닫히면(감시 프로세스가 끝나면) 함께 끝난다.
  */
 const INOTIFY_WATCH_PY = String.raw`import ctypes, errno, json, os, select, stat, struct, sys, time
 root = sys.argv[1]; spec = json.loads(sys.argv[2])
@@ -425,12 +425,16 @@ for rel in sorted(interest, key=depth):
     if r == 'ok': walk(rel, True)
 out({'t': 'ready'})
 if spec.get('lagMs'): time.sleep(spec['lagMs'] / 1000.0)
-stdin = sys.stdin.fileno()
+stdin = sys.stdin.fileno(); asked = False
 while True:
-    rs = select.select([fd, stdin], [], [], 0.05 if moved else None)[0]
-    if stdin in rs and not os.read(stdin, 4096): sys.exit(0)
+    rs = select.select([fd, stdin], [], [], 0 if asked else 0.05 if moved else None)[0]
+    if stdin in rs:
+        if not os.read(stdin, 4096): sys.exit(0)
+        asked = True
     if fd not in rs:
-        sweep(); continue
+        sweep()
+        if asked: asked = False; out({'t': 'flushed'})
+        continue
     try: data = os.read(fd, 65536)
     except BlockingIOError: continue
     i = 0
@@ -469,8 +473,9 @@ while True:
  * r7 GA4·GA7·GA9: 감시 등록이 하나라도 실패하면 READY 없이 끝낸다(2).
  * r7 GA5: 지킬 폴더(개별 대상의 상위 폴더 · 폴더 대상)가 이름 바뀜 · 삭제 사건을 받거나 dev:ino가 달라지면 적중이다 — 안의 형제 파일 생성 · 삭제는 아니다.
  * r7 GA6: 적중은 삭제 예정 경로와 그 하위만이다. 없던 상위 폴더가 새로 생기면 즉시 감시를 붙이고 그 안에 삭제 예정 경로가 이미 있는지 바로 본다.
- * 방식: Windows · macOS는 루트 재귀 감시 하나만 건다(하위 폴더에 핸들을 따로 열면 Windows가 그 상위 폴더의 이름 바꾸기를 EPERM으로 막는다).
+ * 방식: Windows는 루트 재귀 감시 하나만 건다(하위 폴더에 핸들을 따로 열면 Windows가 그 상위 폴더의 이름 바꾸기를 EPERM으로 막는다).
  *  Linux는 python3 inotify 감시기이고, 그것을 쓸 수 없으면 조용히 내려가지 않고 linux_inotify_unavailable로 끝낸다(r2 CA2, Fail-Closed).
+ *  macOS는 통지(FSEvents)가 딴 실을 거쳐 늦게 와 「밀린 사건을 다 봤다」고 답할 수 없으므로 macos_watch_unsupported로 끝낸다(Fail-Closed). 이 루프를 macOS에서 돌리는 곳은 없다.
  *  perdir(fs.watch 폴더별 감시)는 시험이 명시하거나 재귀 감시를 지원하지 않는 플랫폼에서만 쓴다 — .git · node_modules를 뺀 모든 실제 폴더에 붙이고(관심 밖 폴더의 실패는 무시 — CA7),
  *  붙일 때 안의 항목을 읽어 둔다. 사라지거나 다른 폴더로 바뀐 자리의 감시는 하위까지 닫고(r2 A1), 그 낡은 감시의 사건은 경로를 믿지 않는다.
  * r2 GA1·GA7·GA10: 재귀 · 폴더별 감시는 본 경로를 모두 seenPaths에 적어 두고, 삭제 예정 경로의 상위 폴더 r에 이름 바뀜 사건이 오면
@@ -483,9 +488,18 @@ const win = process.platform === 'win32'; const key = (s) => (win ? s.toLowerCas
 if (cfg.failWatch) fs.watch = () => { throw Object.assign(new Error('watch 자원 없음(시험 주입)'), { code: 'ENOSPC' }); };
 const missing = new Map(cfg.missing.map((r) => [key(r), r]));
 const guard = new Map(Object.entries(cfg.guard || {}).map(([r, id]) => [key(r), { rel: r, id }]));
-let done = false;
-const hit = (r) => { if (done) return; done = true; try { fs.writeFileSync(hitFile, JSON.stringify({ rel: r })); } catch {} };
+let found = null;
+const hit = (r) => { if (found !== null) return; found = r; try { fs.writeFileSync(hitFile, JSON.stringify({ rel: r })); } catch {} };
 const fail = (e) => { try { fs.writeFileSync(hitFile + '.err', String((e && (e.code || e.message)) || e)); } catch {} process.exit(2); };
+// 끝내기 물음: 부모가 cfg.askFile을 두면 밀린 사건을 다 본 뒤 cfg.ackFile로 답한다. 답에 적중을 실어 적중 파일을 못 썼어도(ENOSPC 등) 잃지 않고, 답을 못 쓰면 쓸 때까지 다시 쓴다.
+// inotify는 감시기에 물어 flushed를 받고, fs.watch는 5ms 걸음 셋 동안 새 사건이 없으면 다 본 것이다(이미 난 사건은 다음 걸음 전에 닿는다).
+let events = 0; let marked = 0; let still = 0; let asked = false; let flush = null; let drained = false; let acked = false;
+const ack = () => { if (acked) return; try { fs.writeFileSync(cfg.ackFile, JSON.stringify({ rel: found })); acked = true; } catch {} };
+const answer = () => {
+  if (!asked) { if (!fs.existsSync(cfg.askFile)) return; asked = true; marked = events; if (flush) flush(); return; }
+  if (!flush) { still = events === marked ? still + 1 : 0; marked = events; if (still >= 3) drained = true; }
+  if (drained) ack();
+};
 const abs = (rel) => (rel === '.' ? dir : path.join(dir, ...rel.split('/')));
 const lst = (rel) => { try { return fs.lstatSync(abs(rel)); } catch { return null; } };
 const has = (rel) => !!lst(rel);
@@ -565,6 +579,7 @@ let lagged = !cfg.lagMs;
 const lag = () => { if (lagged) return; lagged = true; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cfg.lagMs); };
 const rel2 = (base, f) => path.posix.normalize(path.posix.join(base, String(f).replace(/\\/g, '/')));
 function seen(base, type, f, w) {
+  events++;
   lag();
   if (mode === 'perdir') {
     const bk = key(base); const c = watched.get(bk);
@@ -606,7 +621,7 @@ const onKernel = (e) => {
   }
   poll();
 };
-const finishSetup = () => { booting = false; setInterval(poll, 5); poll(); fs.writeFileSync(readyFile, 'READY'); process.stdout.write('READY\n'); };
+const finishSetup = () => { booting = false; setInterval(() => { poll(); answer(); }, 5); poll(); fs.writeFileSync(readyFile, 'READY'); process.stdout.write('READY\n'); };
 const startPerDir = () => {
   mode = 'perdir';
   attach('.');
@@ -627,16 +642,18 @@ const startKernel = () => {
     buf += d; let i;
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1); let e; try { e = JSON.parse(line); } catch { continue; }
-      if (e.t === 'ready' && phase === 'starting') { phase = 'kernel'; finishSetup(); }
+      if (e.t === 'ready' && phase === 'starting') { phase = 'kernel'; flush = () => py.stdin.write('flush\n'); finishSetup(); }
+      else if (e.t === 'flushed') { drained = true; ack(); }
       else if (e.t === 'fail') fail(e.err);
       else if (e.t === 'unavailable') unavailable();
       else if (phase === 'kernel') onKernel(e);
     }
   });
 };
-if (cfg.mode === 'perdir') startPerDir();
+if (process.platform === 'darwin') fail('macos_watch_unsupported');
+else if (cfg.mode === 'perdir') startPerDir();
 else if (process.platform === 'linux') { if (cfg.py) startKernel(); else fail('linux_inotify_unavailable'); }
-else if (!win && process.platform !== 'darwin') startPerDir();
+else if (!win) startPerDir();
 else {
   let rw = null;
   try { rw = fs.watch(dir, { recursive: true }, (type, f) => seen('.', type, f)); }
@@ -647,43 +664,54 @@ else {
 /**
  * 사본 밖(형제 파일)에 적중 · 준비 파일을 두어 시험이 지우거나 위조할 수 없게 한다. 준비될 때까지 동기로 기다리고, 못 띄우거나 감시 등록에 실패하면 시험하지 않는다(Fail-Closed).
  * missing: 삭제 예정 상대 경로, guard: 지킬 폴더 상대 경로 → 'dev:ino'. opts.failWatch는 시험용 감시 등록 실패 주입이다(닫히는 쪽으로만 작동).
- * opts.lagMs는 시험 전용 사건 처리 지연(닫히는 쪽으로만 작동), opts.mode === 'perdir'은 시험 전용으로 fs.watch 폴더별 감시를 어느 OS에서든 그대로 돌려 본다.
+ * opts.lagMs는 시험 전용 사건 처리 지연, opts.answerMs는 시험 전용 답 한도(둘 다 닫히는 쪽으로만 작동), opts.mode === 'perdir'은 시험 전용으로 fs.watch 폴더별 감시를 어느 OS에서든 그대로 돌려 본다.
  * r2 GA6: opts.watchedFile을 주면 감시를 붙인 상대 경로를 그 파일에 한 줄씩 적는다(루트 재귀 감시는 '**') — 시험이 고정 대기 대신 부착을 확인한다.
- * finish(): 늦게 닿는 파일 통지를 위해 120ms 기다린 뒤 감시를 끝내고 적중 경로(없으면 null)를 돌려준다.
+ * finish(): 늦게 닿는 파일 통지를 위해 120ms 기다린 뒤, 감시에게 밀린 사건을 다 봤는지 묻고 답을 받아 끝낸다. 적중 경로(없으면 null)를 돌려준다.
+ *  시간만 재던 때는 CPU 100%인 PC에서 감시가 120ms 안에 차례를 못 얻어, 이미 난 사건을 놓치고 「적중 없음」으로 통과했다(12-19). 10초 안에 답이 없으면 시험을 믿지 않는다(Fail-Closed).
+ *  기한은 기다리는 한도다. 와 있는 답은 늦었어도 밀린 사건을 다 본 답이므로 그대로 쓴다.
  */
 function startMissingWatcher(execDir, missing, guard = {}, opts = {}) {
   const hitFile = `${execDir}.loop-watch-hit.json`; const readyFile = `${execDir}.loop-watch-ready`; const errFile = `${hitFile}.err`;
-  for (const f of [hitFile, readyFile, errFile]) fs.rmSync(f, { force: true });
+  const askFile = `${execDir}.loop-watch-ask`; const ackFile = `${execDir}.loop-watch-ack`; const sides = [hitFile, readyFile, errFile, askFile, ackFile];
+  for (const f of sides) fs.rmSync(f, { force: true });
   if (opts.watchedFile) fs.rmSync(opts.watchedFile, { force: true });
   const env = { ...process.env }; delete env.NODE_OPTIONS;
-  const cfg = JSON.stringify({ missing, guard, ...(opts.failWatch ? { failWatch: true } : {}), ...(opts.mode === 'perdir' ? { mode: 'perdir' } : {}), ...(opts.lagMs ? { lagMs: Number(opts.lagMs) } : {}), ...(opts.watchedFile ? { watchedFile: path.resolve(String(opts.watchedFile)) } : {}), ...(process.platform === 'linux' ? { py: INOTIFY_WATCH_PY } : {}) });
+  const cfg = JSON.stringify({ missing, guard, askFile, ackFile, ...(opts.failWatch ? { failWatch: true } : {}), ...(opts.mode === 'perdir' ? { mode: 'perdir' } : {}), ...(opts.lagMs ? { lagMs: Number(opts.lagMs) } : {}), ...(opts.watchedFile ? { watchedFile: path.resolve(String(opts.watchedFile)) } : {}), ...(process.platform === 'linux' ? { py: INOTIFY_WATCH_PY } : {}) });
   const child = spawn(process.execPath, ['-e', MISSING_WATCH_SCRIPT, execDir, hitFile, readyFile, cfg], { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true, env });
   child.unref();
   const deadline = Date.now() + 5000;
-  const alive = () => { try { process.kill(child.pid, 0); return true; } catch { return false; } };
+  // 리눅스에서 끝난 자식은 부모의 이벤트 루프가 거둘 때까지 좀비(Z)로 남아 신호 0에 답한다. 이 함수는 그 루프를 멈춘 채 기다리므로 /proc로 가린다
+  const zombie = () => { try { return process.platform === 'linux' && /\) [ZX] /.test(fs.readFileSync(`/proc/${child.pid}/stat`, 'latin1')); } catch { return false; } };
+  const alive = () => { try { process.kill(child.pid, 0); } catch { return false; } return !zombie(); };
   while (!fs.existsSync(readyFile) && !fs.existsSync(errFile) && Date.now() < deadline) sleepSync(10);
   let stopped = false;
-  const stop = () => {
+  const kill = () => {
     if (stopped) return; stopped = true;
     try { child.kill(); } catch { /* 이미 끝남 */ }
     for (const end = Date.now() + 2000; Date.now() < end && alive(); sleepSync(10));
-    fs.rmSync(readyFile, { force: true });
   };
+  // 어느 길로 끝나도 곁 파일을 모두 지운다. 못 지워도(다른 프로그램이 잡은 때 등) 판정은 바뀌지 않는다 — 다음 감시가 시작할 때 다시 지우고, 그때도 못 지우면 시작하지 않는다
+  const stop = () => { kill(); for (const f of sides) try { fs.rmSync(f, { force: true }); } catch { /* 위 설명 */ } };
+  const errText = () => { try { return fs.readFileSync(errFile, 'utf8').slice(0, 200); } catch { return null; } };
   if (!fs.existsSync(readyFile) || fs.existsSync(errFile)) {
-    let error = null; try { error = fs.readFileSync(errFile, 'utf8').slice(0, 200); } catch { /* 없음 */ }
-    stop(); fs.rmSync(errFile, { force: true }); fs.rmSync(hitFile, { force: true });
+    const error = errText(); stop();
     throw new LoopExit(EXIT.SCOPE, 'missing_watch_unavailable', { execDir: path.basename(execDir), missing: missing.slice(0, 20), guard: Object.keys(guard).slice(0, 20), error });
   }
   const finish = () => {
     sleepSync(120);
-    const died = !alive(); // 감시가 시험 중에 죽었으면 사건 수집을 보증할 수 없다
-    stop();
-    let rel = null; try { rel = JSON.parse(fs.readFileSync(hitFile, 'utf8')).rel; } catch { /* 적중 없음 */ }
-    fs.rmSync(hitFile, { force: true });
-    if (!rel && died) throw new LoopExit(EXIT.SCOPE, 'missing_watch_unavailable', { execDir: path.basename(execDir), missing: missing.slice(0, 20), reason: 'watcher_died' });
+    let ans = null; let failed = null;
+    const answered = () => { try { ans = JSON.parse(fs.readFileSync(ackFile, 'utf8')); } catch { /* 아직 없거나 쓰는 중 */ } return !!ans; };
+    try { fs.writeFileSync(askFile, 'ASK'); } catch (e) { failed = `ask_failed ${e.code || e.message}`; }
+    for (const end = Date.now() + (opts.answerMs || 10000); !failed && !answered() && alive() && Date.now() < end; sleepSync(5));
+    const died = !alive(); // 감시가 시험 중에 죽었거나 답하지 못했으면 사건 수집을 보증할 수 없다
+    kill();
+    let rel = ans && ans.rel;
+    if (!rel) try { rel = JSON.parse(fs.readFileSync(hitFile, 'utf8')).rel; } catch { /* 적중 없음 */ }
+    const error = errText(); stop();
+    if (!rel && (died || !ans)) throw new LoopExit(EXIT.SCOPE, 'missing_watch_unavailable', { execDir: path.basename(execDir), missing: missing.slice(0, 20), reason: died ? 'watcher_died' : failed || 'watcher_late', error });
     return rel;
   };
-  return { finish, stop };
+  return { finish, stop, pid: child.pid };
 }
 
 module.exports = {

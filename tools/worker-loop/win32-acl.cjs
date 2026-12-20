@@ -82,7 +82,10 @@ function compileBridgeBytes(shell, top = DEFAULT_BRIDGE_ROOT) {
 function ensureBridge(top = DEFAULT_BRIDGE_ROOT) {
   const shell = findPowerShell();
   if (!shell) throw new Error('Win32 bridge requires PowerShell 7+ in-memory Roslyn compilation');
-  const cacheDir = path.join(top, `${sha256(BRIDGE_CS).slice(0, 16)}-${shell.exe.replace(/\W/g, '')}${shell.major}`);
+  // 칸 이름에 컴파일 방법도 넣는다. 예전에는 컴파일마다 DLL 바이트가 달라 한 칸에 2,200개 넘게 쌓였고, 권한을 잠글 때마다 icacls가 모두 훑었다(12-19).
+  // 이제 같은 소스와 방법은 늘 같은 DLL이라(WithDeterministic) 새 칸에는 하나만 남는다. 맨 위 폴더 이름은 바꾸지 않는다. 스토어 앱(Claude 앱) 안에서
+  // AppData 바로 밑에 새로 만든 폴더는 앱 전용 자리로 돌려져, 아래 링크 검사에 걸린다.
+  const cacheDir = path.join(top, `${sha256(`${BRIDGE_CS}\0${BRIDGE_PS_ROSLYN}`).slice(0, 16)}-${shell.exe.replace(/\W/g, '')}${shell.major}`);
   fs.mkdirSync(cacheDir, { recursive: true });
   for (const d of [top, cacheDir]) {
     if (fs.lstatSync(d).isSymbolicLink() || !samePath(fs.realpathSync.native(d), d)) throw new Error(`Win32 브리지 캐시 폴더가 링크다: ${d}`);
@@ -93,10 +96,11 @@ function ensureBridge(top = DEFAULT_BRIDGE_ROOT) {
     trustedDllHashes.set(cacheDir, compileBridgeBytes(shell, top)); // GA4
   }
   const trusted = trustedDllHashes.get(cacheDir);
-  const dll = path.join(cacheDir, `bridge-${trusted.sha.slice(0, 16)}.dll`); // 내용 주소 이름 — 같은 캐시를 쓰는 다른 프로세스의 빌드와 겹쳐 쓰지 않는다
+  const dll = path.join(cacheDir, `bridge-${trusted.sha.slice(0, 16)}.dll`); // 내용 주소 이름 — 소스나 컴파일러가 다른 빌드와 겹쳐 쓰지 않는다
   if (hashOrNull(dll) !== trusted.sha) { // 디스크 사본이 다르면 메모리 신뢰본으로 원자 교체한다(로드는 PowerShell이 읽은 바이트 해시를 다시 맞춘 뒤 메모리에서)
     const t = `${dll}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    fs.writeFileSync(t, trusted.bytes, { flag: 'wx' }); fs.renameSync(t, dll);
+    // 이름이 같으니 다른 프로세스가 먼저 놓은 DLL을 PowerShell이 읽는 동안에는 Windows가 덮어쓰기를 거절한다. 놓인 파일이 신뢰본과 같으면 그대로 쓴다. 쓰다 실패한 임시 파일도 남기지 않는다.
+    try { fs.writeFileSync(t, trusted.bytes, { flag: 'wx' }); fs.renameSync(t, dll); } catch (e) { fs.rmSync(t, { force: true }); if (hashOrNull(dll) !== trusted.sha) throw e; }
   }
   const head = (vars, body) => encodePs(`$dll = ${psLiteral(dll)}; $dllHash = ${psLiteral(trusted.sha)}; ${vars}\n${BRIDGE_PS1}\n${body}`);
   return { shell, head, lowil: JSON.stringify({ exe: shell.exe, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', head('', BRIDGE_LOWIL)] }) };

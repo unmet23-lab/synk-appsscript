@@ -746,6 +746,7 @@ function Emit([byte[]]$raw) { $man = Manifest $raw; [Console]::Out.Write((Sha $r
 const BRIDGE_PS_ROSLYN = String.raw`$refs = New-Object 'Collections.Generic.List[Microsoft.CodeAnalysis.MetadataReference]'
 foreach ($f in Get-ChildItem (Join-Path $PSHOME 'ref') -Filter *.dll) { $refs.Add([Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($f.FullName)) }
 $opt = New-Object Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions([Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary)
+$opt = $opt.WithDeterministic($true)
 $comp = [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create('SynkWalBridge', [Microsoft.CodeAnalysis.SyntaxTree[]]@([Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($code)), $refs, $opt)
 $ms = New-Object IO.MemoryStream; $res = $comp.Emit($ms)
 if (-not $res.Success) { throw (($res.Diagnostics | Where-Object { $_.Severity -eq 'Error' } | ForEach-Object { $_.ToString() }) -join ' | ') }
