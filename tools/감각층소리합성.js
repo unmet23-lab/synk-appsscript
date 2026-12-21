@@ -66,19 +66,28 @@ function normalize(x, peak) {
   if (m === 0) return x;
   const g = peak / m; for (let i = 0; i < x.length; i++) x[i] *= g; return x;
 }
-function writeWav(file, x) {
-  const n = x.length, data = Buffer.alloc(n * 2);
+function writeWav(file, x, pending) {
+  const n = x.length, bytes = n * 2;
+  // One private buffer per file. All 44 header bytes and all samples are set before dispatch.
+  const h = Buffer.allocUnsafe(44 + bytes);
   for (let i = 0; i < n; i++) {
     const v = Math.max(-1, Math.min(1, x[i]));
-    data.writeInt16LE(Math.round(v * 32767), i * 2);
+    h.writeInt16LE(Math.round(v * 32767), 44 + i * 2);
   }
-  const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + bytes, 4); h.write('WAVE', 8);
   h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
   h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(data.length, 40);
-  fs.writeFileSync(file, Buffer.concat([h, data]));
-  return { ms: Math.round(n / SR * 1000), bytes: 44 + data.length };
+  h.write('data', 36); h.writeUInt32LE(bytes, 40);
+  if (pending) {
+    // Only a private staging folder can receive concurrent writes.
+    const slot = pending.next++ % pending.writes.length;
+    const save = () => fs.promises.writeFile(file, h);
+    pending.writes[slot] = pending.writes[slot] ? pending.writes[slot].then(save) : save();
+  } else {
+    // Existing projects must stop at the first error, in original output order.
+    fs.writeFileSync(file, h);
+  }
+  return { ms: Math.round(n / SR * 1000), bytes: h.length };
 }
 
 // ── 동작 3종 ──────────────────────────────────────────────────────────────
@@ -181,6 +190,7 @@ function makeMurmur(rnd, syllables, opt) {
     p += v / SR;
     const vib = 1 + 0.008 * Math.sin(2 * Math.PI * 6.3 * i / SR); // 미세 파르르(사람 비브라토 아님)
     ph += 2 * Math.PI * p * vib / SR;
+    if (env[i] === 0) continue; // Keep phase continuous across silent gaps.
     /* 악기 갈래 — `opt.악기` 가 없으면 아래 몽글 식 그대로(바이트 불변). 있으면 그 «배음표»로 낸다.
        🔑 목소리를 가르는 것은 값이 아니라 «악기»다(유호 반려 08-27~28 의 교훈) — 같은 식에서
           음높이·속도만 바꾸면 원리상 「같은 목소리의 흉내」가 된다. 사운드킷 확정 악기와 같은 표를 쓴다. */
@@ -270,28 +280,13 @@ const PROFILES = {
 const COUNTS = { tap: 4, grain: 8, press: 3 };
 const MAKERS = { tap: makeTap, grain: makeGrain, press: makePress };
 
-function main() {
+async function main() {
   const outIdx = process.argv.indexOf('--out');
   if (outIdx === -1 || !process.argv[outIdx + 1]) {
     console.error('사용: node tools/감각층소리합성.js --out <디렉터리> [--가이드 몽글|까몽]');
     process.exit(1);
   }
-  const outRoot = process.argv[outIdx + 1];
-  const rows = [];
-  for (const [prof, p] of Object.entries(PROFILES)) {
-    const dir = path.join(outRoot, prof);
-    fs.mkdirSync(dir, { recursive: true });
-    for (const [kind, count] of Object.entries(COUNTS)) {
-      for (let i = 0; i < count; i++) {
-        const seed = SEED_BASE + prof.charCodeAt(0) * 1000 + kind.length * 100 + i;
-        const rnd = mulberry32(seed);
-        const x = MAKERS[kind](rnd, p);
-        const file = path.join(dir, `${kind}_${i + 1}.wav`);
-        const info = writeWav(file, x);
-        rows.push({ 파일: `${prof}/${kind}_${i + 1}.wav`, ms: info.ms, bytes: info.bytes });
-      }
-    }
-  }
+  const destination = path.resolve(process.argv[outIdx + 1]);
   /* ── 가이드 결 (2026-08-26 신설) ────────────────────────────────────────
    * `--가이드 까몽` 을 주면 옹알이만 «까몽의 결»로 낸다. 인자를 안 주면 **바이트가 안 바뀐다**
    *   (아래 결 표의 몽글 줄이 전부 1배 · 대조로 확인함).
@@ -331,6 +326,47 @@ function main() {
     process.exit(1);
   }
 
+  let rows;
+  // POSIX rename may replace an empty destination directory created by
+  // another writer. Keep its original ordered mkdir/write behaviour.
+  if (process.platform !== 'win32' || fs.existsSync(destination)) {
+    rows = render(destination, 결, null);
+  } else {
+    // Publish a new set only once all 39 writes have closed successfully.
+    const parent = path.dirname(destination);
+    fs.mkdirSync(parent, { recursive: true });
+    const stage = fs.mkdtempSync(path.join(parent, '.synk-wav-'));
+    const pending = { next: 0, writes: Array(4) };
+    try {
+      rows = render(stage, 결, pending);
+      await Promise.all(pending.writes);
+      if (fs.existsSync(destination)) throw Error('Output folder already exists: ' + destination);
+      fs.renameSync(stage, destination);
+    } catch (error) {
+      await Promise.allSettled(pending.writes);
+      fs.rmSync(stage, {recursive:true, force:true});
+      throw error;
+    }
+  }
+  report(rows);
+}
+
+function render(outRoot, 결, pending) {
+  const rows = [];
+  for (const [prof, p] of Object.entries(PROFILES)) {
+    const dir = path.join(outRoot, prof);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [kind, count] of Object.entries(COUNTS)) {
+      for (let i = 0; i < count; i++) {
+        const seed = SEED_BASE + prof.charCodeAt(0) * 1000 + kind.length * 100 + i;
+        const rnd = mulberry32(seed);
+        const x = MAKERS[kind](rnd, p);
+        const file = path.join(dir, `${kind}_${i + 1}.wav`);
+        const info = writeWav(file, x, pending);
+        rows.push({ 파일: `${prof}/${kind}_${i + 1}.wav`, ms: info.ms, bytes: info.bytes });
+      }
+    }
+  }
   const mDir = path.join(outRoot, 'M');
   fs.mkdirSync(mDir, { recursive: true });
   MURMURS.forEach((m, i) => {
@@ -352,7 +388,7 @@ function main() {
         };
     const x = makeMurmur(rnd, syl, opt);
     const file = path.join(mDir, `murmur_${i + 1}.wav`);
-    const info = writeWav(file, x);
+    const info = writeWav(file, x, pending);
     rows.push({ 파일: `M/murmur_${i + 1}.wav (${m.이름})`, ms: info.ms, bytes: info.bytes });
   });
   const bDir = path.join(outRoot, 'body');
@@ -361,12 +397,19 @@ function main() {
     const rnd = mulberry32(SEED_BASE + 88000 + i);
     const x = makeBoing(rnd);
     const file = path.join(bDir, `boing_${i + 1}.wav`);
-    const info = writeWav(file, x);
+    const info = writeWav(file, x, pending);
     rows.push({ 파일: `body/boing_${i + 1}.wav`, ms: info.ms, bytes: info.bytes });
   }
+  return rows;
+}
+
+function report(rows) {
   const total = rows.reduce((s, r) => s + r.bytes, 0);
   console.log(`[감각층소리합성 v5] ${rows.length}개 = A·B ${COUNTS.tap + COUNTS.grain + COUNTS.press}×2 + 옹알이 ${MURMURS.length} + 몸 2 · 합계 ${(total / 1024).toFixed(1)}KB · 씨앗 ${SEED_BASE}`);
-  for (const r of rows) console.log(`  ${r.파일}  ${r.ms}ms  ${(r.bytes / 1024).toFixed(1)}KB`);
+  console.log(rows.map(r => `  ${r.파일}  ${r.ms}ms  ${(r.bytes / 1024).toFixed(1)}KB`).join('\n'));
 }
-if (require.main === module) main();
+if (require.main === module) main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
 module.exports = { normalize, makeBoing, mulberry32 };

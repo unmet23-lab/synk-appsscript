@@ -64,44 +64,94 @@ function captionBlock(streams,n) {
   });
 }
 
-// Check the encoded stream without inflating every pixel a second time.
-function hasPngData(out) {
-  if (out.length < 57 || out.readUInt32BE(8) !== 13 || out.readUInt32BE(12) !== 0x49484452) return false;
-  let data = 0;
-  for (let offset=8; offset+12<=out.length;) {
-    const length=out.readUInt32BE(offset), type=out.readUInt32BE(offset+4);
-    const end=offset+8+length;
-    if (end+4>out.length) return false;
-    if (require('node:zlib').crc32(out.subarray(offset+4,end))!==out.readUInt32BE(end)) return false;
-    if (type===0x49444154) data+=length; // IDAT
-    if (type===0x49454e44) return data>0 && length===0 && end+4===out.length; // IEND
-    offset=end+4;
+const zlib = require('node:zlib');
+function pngHeader(p) {
+  return Buffer.isBuffer(p) && p.length >= 33 && p.readBigUInt64BE() === 0x89504e470d0a1a0an &&
+    p.readUInt32BE(8) === 13 && p.readUInt32BE(12) === 0x49484452 &&
+    p.readUInt32BE(16) > 0 && p.readUInt32BE(20) > 0 && p[24] === 8 &&
+    (p[25] === 2 || p[25] === 6) && !p[26] && !p[27] && !p[28];
+}
+
+// Native output is non-interlaced RGB or RGBA. A valid chunk CRC alone
+// cannot prove that the compressed stream contains every scanline.
+function hasPngData(out, allowAncillary = false) {
+  if (!pngHeader(out) || out.length > maxBytes) return false;
+  const stride = 1 + out.readUInt32BE(16) * (out[25] === 2 ? 3 : 4);
+  const expected = stride * out.readUInt32BE(20);
+  if (expected > maxBytes) return false;
+  let compressed = 0;
+  const payload = Buffer.allocUnsafe(out.length);
+  for (let offset = 8; offset + 12 <= out.length;) {
+    const size = out.readUInt32BE(offset), type = out.readUInt32BE(offset + 4);
+    const end = offset + 8 + size;
+    if (end + 4 > out.length ||
+        zlib.crc32(out.subarray(offset + 4, end)) !== out.readUInt32BE(end)) return false;
+    if (type === 0x49444154) { // IDAT, including legal empty chunks
+      if (size) compressed += out.copy(payload, compressed, offset + 8, end);
+    }
+    else if (type === 0x49454e44) { // IEND
+      if (!compressed || size || end + 4 !== out.length) return false;
+      try {
+        const data = payload.subarray(0, compressed);
+        const {buffer, engine} = zlib.inflateSync(data, {maxOutputLength: expected, info: true});
+        if (buffer.length !== expected || engine.bytesWritten !== data.length) return false;
+        for (let i = 0; i < expected; i += stride) if (buffer[i] > 4) return false;
+        return true;
+      } catch { return false; }
+    } else if (offset !== 8 && !(allowAncillary && (type & 0x20000000))) return false;
+    offset = end + 4;
   }
   return false;
 }
 
-function joinPng(parts) {
-  if (process.env.SYNK_CORTEX_NATIVE === 'off' || parts.length < 2 ||
-      parts.some(p => !Buffer.isBuffer(p) || p.length < 33 ||
-        p.readBigUInt64BE() !== 0x89504e470d0a1a0an || p.toString('ascii',12,16) !== 'IHDR')) return null;
-  const width = parts[0].readUInt32BE(16);
+function joinBlock(parts) {
   const height = parts.reduce((h,p) => h + p.readUInt32BE(20), 0);
-  if (width * height < 1000000 && process.env.SYNK_CORTEX_NATIVE !== 'require') return null;
-  if (parts.length > 64 && process.env.SYNK_CORTEX_NATIVE === 'require') {
-    const groups = [];
-    for (let i = 0; i < parts.length; i += 64) {
-      const group = parts.slice(i, i+64);
-      groups.push(group.length === 1 ? group[0] : joinPng(group));
-    }
-    return joinPng(groups);
-  }
   return batch('join-png', parts, out => {
-    if (!out.subarray(0,8).equals(parts[0].subarray(0,8)) ||
-        out.readUInt32BE(16) !== width || out.readUInt32BE(20) !== height ||
-        out[24] !== 8 || out[25] !== parts[0][25] || !hasPngData(out)) {
+    if (!pngHeader(out) || out.readUInt32BE(16) !== parts[0].readUInt32BE(16) ||
+        out.readUInt32BE(20) !== height || out[25] !== parts[0][25] || !hasPngData(out)) {
       throw Error('incomplete PNG');
     }
     return out;
   });
+}
+
+function joinPng(parts) {
+  const mode = process.env.SYNK_CORTEX_NATIVE || 'auto';
+  if (mode === 'off') return null;
+  let width = 0, height = 0, total = 0, raw = 0;
+  for (const p of parts) {
+    if (!pngHeader(p) || (width && (p.readUInt32BE(16) !== width || p[25] !== parts[0][25]))) {
+      if (mode === 'require') throw Error('unsupported PNG header or incompatible dimensions');
+      return null;
+    }
+    width = p.readUInt32BE(16);
+    const rows = p.readUInt32BE(20);
+    height += rows;
+    total += p.length;
+    raw += rows * (1 + width * (p[25] === 2 ? 3 : 4));
+    if (raw > maxBytes || total > maxBytes) {
+      if (mode === 'require') throw Error('media batch limit');
+      return null;
+    }
+  }
+  if (parts.length < 2) {
+    // No subprocess will decode a single image. Check it here in strict mode.
+    if (parts.length && mode === 'require' && !hasPngData(parts[0], true)) throw Error('incomplete PNG');
+    return null;
+  }
+  if (width * height < 1000000 && mode !== 'require') return null;
+  // Apply the area threshold only to the full image. The last group may
+  // be much smaller, and no partial result should reach the caller.
+  while (parts.length > 64) {
+    const groups = [];
+    for (let i = 0; i < parts.length; i += 64) {
+      const group = parts.slice(i, i + 64);
+      const joined = group.length === 1 ? group[0] : joinBlock(group);
+      if (!joined) return null;
+      groups.push(joined);
+    }
+    parts = groups;
+  }
+  return joinBlock(parts);
 }
 module.exports = { captions, joinPng, hasPngData };

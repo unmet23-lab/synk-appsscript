@@ -48,9 +48,12 @@ function readPair(targets,engine) {
       // Both slots start together. Estimate each completion on the local clock
       // so the slower peer's wait does not age a previously healthy result.
       const elapsed = reply.elapsedMs;
-      const wait = Number.isFinite(elapsed) && elapsed <= now-started && elapsed <= timeoutMs + 5000 &&
-        Number.isFinite(r.elapsedMs) && r.elapsedMs >= 0 && r.elapsedMs <= elapsed
-        ? Math.round(elapsed - r.elapsedMs) : 0;
+      // Clamp small scheduler overruns to the observed interval. A single
+      // remaining target has no peer, so its setup time is never deducted.
+      const span = Number.isFinite(elapsed) ? Math.min(elapsed, Math.max(0, now - started), timeoutMs + 5000) : 0;
+      const wait = targets.length === 2 &&
+        Number.isFinite(r.elapsedMs) && r.elapsedMs >= 0 && r.elapsedMs < span
+        ? Math.round(span - r.elapsedMs) : 0;
       return {stdout:r.stdout, finishedAt:now-wait};
     });
 }

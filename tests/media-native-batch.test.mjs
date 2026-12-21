@@ -65,7 +65,24 @@ test('auto mode uses the native path at both thresholds and tracks changes in th
   assert.notDeepEqual(expected[5],expected[6]);
   assert.equal(batch.captions(input,23),null);
   assert.deepEqual(batch.captions(input,24),expected);
+  // Exercise real Rust groups with varying rows and filters, including the
+  // single trailing image that is carried into the next round unchanged.
+  for(const n of [65,66,129]) {
+    const pieces=Array.from({length:n},(_,i)=>png(500,31+i%3,4,i%5));
+    process.env.SYNK_CORTEX_NATIVE='auto';
+    const joined=batch.joinPng(pieces);
+    assert.ok(joined);
+    process.env.SYNK_CORTEX_NATIVE='off';
+    assert.deepEqual(png풀기(joined),png풀기(그림잇기(pieces)));
+  }
+  process.env.SYNK_CORTEX_NATIVE='auto';
   const pair=[png(1000,500),png(1000,500)];
+  const corrupt=Buffer.from(pair[0]);
+  corrupt[43]^=1; // valid IHDR, corrupted compressed bytes
+  assert.equal(batch.joinPng([corrupt,pair[1]]),null);
+  process.env.SYNK_CORTEX_NATIVE='require';
+  assert.throws(()=>batch.joinPng([corrupt,pair[1]]));
+  process.env.SYNK_CORTEX_NATIVE='auto';
   assert.equal(batch.joinPng([png(1000,499),pair[1]]),null);
   const actual=batch.joinPng(pair);
   assert.ok(actual);

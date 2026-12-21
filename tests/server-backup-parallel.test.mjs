@@ -55,6 +55,28 @@ test('a slow peer does not expire the first heartbeat',t=>{
   assert.equal(healthOf(node,value,read()[0].finishedAt),'failed');
 });
 
+test('scheduler overruns are bounded by local time and a last unpaired target keeps its own clock',t=>{
+  const start=Date.UTC(2026,11,21);
+  let clock=start;
+  t.mock.method(Date,'now',()=>clock);
+  const jobs=targets(5);
+  const check=(local,reported)=>{
+    clock=start;
+    return probes.probeTimed([...jobs,{...jobs[0],id:'third'}],{
+      isAvailable:()=>true,probeSlots({targets}){
+        clock+=targets.length===2?local:1010;
+        return {elapsedMs:targets.length===2?reported:1010,results:targets.map(({id},i)=>({
+          id,ok:true,stdout:'ok',exitCode:0,elapsedMs:i?reported:1000
+        }))};
+      }
+    }).map(r=>r.finishedAt-start);
+  };
+  assert.deepEqual(check(95001,95001),[1001,95001,96011]);
+  assert.deepEqual(check(90000,90001),[1000,90000,91010]);
+  assert.deepEqual(check(500,90001),[500,500,1510]);
+  assert.deepEqual(check(12000,NaN),[12000,12000,13010]);
+});
+
 test('Go probe executes local mock commands, keeping the successful peer', {skip:!engine.isAvailable()},t=>{
   const dispatch=t.mock.method(engine,'probeSlots');
   const jobs=targets(50);
