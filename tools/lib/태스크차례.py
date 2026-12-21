@@ -14,6 +14,9 @@ ADMISSION_LIMIT = 240
 # 공용 차례는 교대 종료 36초 전부터 사전 확인을 허용한다. 10초 간격으로
 # 세 번 확인하고 다섯 실행기가 뜨는 동안 마지막 교대와 겹칠 수 있는 구간.
 PREPARE_AT = 32
+# 먼저 열린 자리에서 공용 브라우저 확인 세 번(10초 간격)을 하는 동안
+# 늦게 반환된 한두 자리의 교대가 더 진행된다. 공용 차례의 검사 자체는 그대로 둔다.
+CHECK_SPAN = 20
 
 
 def resting(directory, keys):
@@ -37,14 +40,29 @@ def resting(directory, keys):
     return result
 
 
-def preparing_handover(res, lane, age):
+def preparing_handover(res, lane, age, window=PREPARE_AT):
     """아직 배정할 수 없지만 공용 차례가 곧 확인을 시작할 수 있는 반환된 자리."""
     cfg = getattr(res, "cfg", {})
     if not age or cfg.get("clear") != "ego" or lane.held() or res.lane_off(lane):
         return False
     elapsed = age(lane.released)
     return (elapsed is not None and elapsed >= 0
-            and 0 < cfg.get("cool", 0) - elapsed <= PREPARE_AT)
+            and 0 < cfg.get("cool", 0) - elapsed <= window)
+
+
+def group_window(res, lanes, age, free):
+    """세 자리가 준비돼도 실제 반납 전이나 다른 표에 양보한 자리가 있으면 기다린다."""
+    ready = len(free)
+    for lane in lanes:
+        if lane.key in free:
+            continue
+        if res.free_lane(lane):
+            return False  # 앞 표에 남겨 둔 빈자리
+        if preparing_handover(res, lane, age):
+            ready += 1
+        elif not preparing_handover(res, lane, age, PREPARE_AT + CHECK_SPAN):
+            return False
+    return ready >= 3
 
 
 def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
@@ -61,8 +79,8 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
             return "unavailable"
         # 단독 요청은 브라우저 전체에서, 병렬 요청은 이번 다섯 계정에서만 양보한다.
         # 먼저 선 요청이 아직 잠금을 잡지 않아도 그 요청의 차례를 보존한다.
-        if all(res.free_lane(ln) or preparing_handover(res, ln, queue.get("age"))
-               for ln in lanes) and not any(
+        free = {ln.key for ln in lanes if res.free_lane(ln)}
+        if group_window(res, lanes, queue.get("age"), free) and not any(
                 not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
                 for ln in res.lanes):
             for _, owner, _ in res.waiting():
@@ -127,8 +145,7 @@ def align_pending(res, peers, keys, multi, elapsed, age=None):
         return elapsed < 3  # 다섯 실행기의 기동 시차만 허용한다.
     # 앞 표에 양보한 줄과 사용 중인 줄은 교대 준비로 치지 않는다. 각자 자기
     # 번호표로 브라우저 확인을 시작하되 실제 배정은 여전히 free_lane을 거친다.
-    if all(ln.key in free or (not res.free_lane(ln) and preparing_handover(res, ln, age))
-           for ln in lanes):
+    if group_window(res, lanes, age, free):
         return False
     if elapsed < EXPAND_AT:
         return len(free) < 5

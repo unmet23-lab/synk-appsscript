@@ -16,7 +16,7 @@ class TicketTest(unittest.TestCase):
         keys = list("adegh")
         now = [0]
         peers = [f"argonweb-{i:06d}" for i in range(5)]
-        # 마지막 반납은 117초. 145초부터 확인, 배정은 여전히 177초부터.
+        # 마지막 반납은 117초. 세 번째 자리가 준비되는 135초에 함께 진입한다.
         released = dict(a=107, d=110, e=75, g=117, h=-100)
         rows = []
         res = SimpleNamespace(
@@ -36,7 +36,7 @@ class TicketTest(unittest.TestCase):
             self.assertEqual(adapter["wait_for_group"](
                 queue, keys, clock=lambda: now[0], sleep=advance), "ready")
         run()
-        self.assertEqual(now[0], 145)
+        self.assertEqual(now[0], 135)
         rows.extend(peers)
         self.assertFalse(adapter["align_pending"](res, set(peers), keys, "multi", 1, age))
         self.assertFalse(res.free_lane(res.lanes[3]))
@@ -48,6 +48,28 @@ class TicketTest(unittest.TestCase):
             self.assertFalse(adapter["preparing_handover"](res, lane, lambda _: bad))
         lane.held = lambda: True
         self.assertFalse(adapter["preparing_handover"](res, lane, age))
+
+    def test_group_starts_checks_with_two_late_returns_but_never_skips_cooldown(self):
+        lanes = [SimpleNamespace(key=k, released=k, held=lambda: False) for k in 'adegh']
+        res = SimpleNamespace(cfg=dict(clear="ego", cool=60), free_lane=lambda ln: ln.key in "aeh",
+                              lane_off=lambda ln: False)
+        ages = dict(a=61, d=8, e=78, g=24, h=90)
+        def ready():
+            return adapter["group_window"](res, lanes, ages.get, set("aeh"))
+        self.assertTrue(ready())
+        self.assertFalse(res.free_lane(lanes[1]))
+        ages['d'] = 7.99
+        self.assertFalse(ready())
+        ages['d'] = 8
+        self.assertFalse(adapter["group_window"](res, lanes, ages.get, set("ae")))
+        # 세 자리가 아직 32초보다 많이 남았으면 두 자리만 먼저 출발하지 않는다.
+        res.free_lane = lambda ln: ln.key in "ah"
+        ages['e'] = 27
+        self.assertFalse(adapter["group_window"](res, lanes, ages.get, set("ah")))
+        ages['e'] = 28
+        self.assertTrue(adapter["group_window"](res, lanes, ages.get, set("ah")))
+        lanes[1].held = lambda: True
+        self.assertFalse(adapter["group_window"](res, lanes, ages.get, set("ah")))
 
     def test_single_checks_only_unclaimed_spare_without_registering_it(self):
         keys = ["a", "d", "e"]
