@@ -43,6 +43,12 @@ const 관문경로들 = Object.freeze([
   /배포/,
   /(?:^|[/._-])(?:sign-?(?:in|up|out)|log-?out|credentials|passkeys?|refunds?)(?:[/._-]|$)/i,
   /로그인|로그아웃|비밀번호|자격증명|환불|정산/,
+  // 손님의 로그인, 돈과 개인정보가 사는 서버와 계정 자리는 폴더째 든다 — 이름으로 가르면 새 파일이 조용히 빠진다(12-20 실측: 회사 서버 바로 아래
+  // 모듈 276개 가운데 270개가 빠져, 결제사 연동 solio-portone.mjs와 신원 확인 synk-identity.mjs도 좁혀졌다). 화면(public/)과 시험은 뺀다
+  /\/engagement\/company\/(?!(?:public|solio-cake-public|qa|verification|archive|vendor)\/|.*\.test\.[^/]+$)/,
+  /^(?:account|experiences\/(?:synk-account|synk-shield)|tools\/synk-id)\//,
+  /^(?:Code|엔진_synkbrief)\.js$/,
+  /^(?!.*(?:\.test\.[^/]+$|\/qa\/))(?:.*[/._-])?(?:accounts?|identity|vault|portone|checkout)(?:[/._-]|$)/i,
 ]);
 function 관문인가(경로) {
   if (typeof 경로 !== 'string' || !경로) return false;

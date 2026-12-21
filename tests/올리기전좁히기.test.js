@@ -329,6 +329,19 @@ test('관문인가 — 올리기와 시험 도구를 불러들일 때 함께 실
   assert.deepEqual(r.빠짐, []);
 });
 
+test('관문인가 — 손님의 로그인과 돈을 다루는 서버와 계정 자리는 이름에 그런 낱말이 없어도 모두 돈다(12-20)', () => {
+  const 회사 = 'docs/마케팅/온라인마케팅지도/engagement/company/';
+  for (const p of ['solio-portone.mjs', 'solio-credits.mjs', 'solio-orders.mjs', 'solio-plans.mjs', 'book-store.mjs', 'pulse-ledger.mjs', 'synk-identity.mjs', 'customer-identity.mjs', 'admin-role.mjs', 'server.mjs', '새로생긴.mjs', 'pulse-mail-relay/코드.gs']) {
+    assert.equal(좁.관문인가(회사 + p), true, p);
+  }
+  for (const p of ['account/world-learning-host.js', 'experiences/synk-account/src/app.mjs', 'experiences/synk-shield/crates/shield-core/src/lib.rs', 'tools/synk-id/lib.js', 'Code.js', '엔진_synkbrief.js',
+    'desktop/src/personal-account.cjs', 'desktop/src/chatgpt-identity.cjs', 'experiences/synk-home-v2/public/shift/solio/checkout/checkout.mjs', 'tools/cortex-native/crates/cortex-vault/src/lib.rs']) assert.equal(좁.관문인가(p), true, p);
+  // 서버의 화면과 시험, 문서, 딴 자리의 같은 낱말은 넓히지 않는다
+  for (const p of [회사 + 'public/pulse-app/film-views.mjs', 회사 + 'qa/verify-social-workspace.mjs', 회사 + 'solio-orders.test.mjs', 회사 + 'solio-portone.test.mjs', 회사 + 'qa/verify-identity.mjs', 회사 + 'README.md', 'experiences/drama/Code.js', 'desktop/src/accounting-view.cjs', 'tools/무엇.js']) {
+    assert.equal(좁.관문인가(p), false, p);
+  }
+});
+
 test('미룸확인 — push 바로 앞에서 올릴 커밋과 저장소 상태를 다시 보고, 어긋나거나 던지면 까닭을 낸다', async (t) => {
   뿌리 = 저장소(t, { ...실행목록, 'tests/나.test.js': 통과시험 });
   const 확인 = (덧) => 좁.미룸확인({ root: 뿌리, 미룬: ['tests/나.test.js'], 목록: 좁.시험목록글(글읽기), 바뀐: ['tools/무엇.js'], 앞: 'O', 머리: 'C', 가지: 'master', 환경: {}, 실행, 글읽기, 상태: 좋은상태, ...덧 });
