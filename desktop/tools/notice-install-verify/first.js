@@ -1,3 +1,4 @@
+const beganAt = Date.now();
 w.setBackgroundThrottling(false);
 const until=async(expr,n=200)=>{for(let i=0;i<n;i++){if(await run(expr))return;await wait(130)}throw Error('Timeout '+expr)};
 const clickText=async t=>{const find="Array.from(document.querySelectorAll('button')).find(b=>b.getClientRects().length&&b.innerText.trim().startsWith("+JSON.stringify(t)+")&&!b.disabled)";await until('!!'+find);await run(find+'.click()')};
@@ -10,7 +11,17 @@ if(step==='1'){
 }
 await until("document.querySelector('#portal-entry')?.dataset.portalState==='entered'");
 await wait(850);
-await clickText("내 AI 세팅");
+const ready = async (selector) => {
+  const node = 'document.querySelector(' + JSON.stringify(selector) + ')';
+  await until(node + '?.getClientRects().length && !' + node + '.disabled && !' + node + '.closest("[inert]")');
+  await run(node + ".scrollIntoView({block:'center'}); " + node + '.click()');
+};
+const times = { homeMs: Date.now() - beganAt };
+await ready('[data-places-nav] [data-orb-act="place"][data-orb-arg="setup"]');
+await ready('[data-room="solio-shop"] [data-sec="work"] button[data-sh^="field:"]');
+await until("document.querySelector('[data-room=solio-design] [data-act=canon-save]')?.getClientRects().length");
+times.fieldsMs = Date.now() - beganAt;
+await shot('shop-info');
 await wait(850);
 const snap=()=>run("synkDesktop.solioCanon.snapshot().then(r=>[r.ok,r.canon?.version,r.canon?.identity.industry,r.canon?.essence.products])");
 const input=async(sel,value)=>run("(()=>{const e=document.querySelector("+JSON.stringify(sel)+"); e.scrollIntoView({block:'center'}); e.focus();e.value="+JSON.stringify(value)+"; e.dispatchEvent(new Event('input',{bubbles:true}));})()");
@@ -20,11 +31,12 @@ if(step==='1'){
   const field=label=>run("Array.from(document.querySelectorAll('label[for]')).find(l=>l.innerText.trim()==="+JSON.stringify(label)+")?.htmlFor");
   await input('#'+await field('업종'),'교육 창업 제조 수출');await wait(300);
   await input('#'+await field('상품과 서비스'),'수업 자료');await wait(500);
-  await clickText('정본 저장');
+  await ready('[data-room=solio-design] [data-act=canon-save]');
   await until('synkDesktop.solioCanon.snapshot().then(x=>x.canon?.version===1)');
   await wait(400);
 } else check('다른 프로세스에 같은 정본이 남음',initial[1]===1&&initial[2]==='교육 창업 제조 수출'&&initial[3]==='수업 자료');
 const after=await snap();
+times.canonMs=Date.now()-beganAt;
 check('두 칸 저장과 다시 읽기',after[1]===1&&after[2]==='교육 창업 제조 수출'&&after[3]==='수업 자료');
 const text=step==='1'?'○ 업종: 교육 창업 제조 수출\n□ 제품: 동화책\n\n- 제출서류: 사업자등록증\n소재지: 공고 원문 확인':'① 상품: 수업 자료\n1. 구비서류: 신청서\n마감일은 첨부 참고';
 const verify=await run('synkDesktop.solioCanon.snapshot().then(({sessionStamp,expectedVersion})=>synkDesktop.solioCanon.compareNotice({sessionStamp,expectedVersion,text:'+JSON.stringify(text)+'})).then(({ok,code,comparisons,preparation})=>({ok,code,comparisons,preparation}))');
@@ -87,6 +99,7 @@ if(step==='1'){
  await wait(450);
  await run(ck+'.click()');
  await within('check',async()=>(await board()).items[0]?.checked?.length===1);
+ times.firstWorkMs=Date.now()-beganAt;
  check('automatic progress save',true);
 }else{
  const item=savedBefore.items.find(v=>v.title===title);
@@ -137,4 +150,4 @@ if(step==='1'){
  check('second notice does not inherit reminders',!!(await board()).items.find(v=>v.text===secondText&&!v.remind&&!v.checked.length));
  await capture('open-item','both390');
 }
-return {initial,after,rec,list,afterBoard:await board()};
+return {times,initial,after,rec,list,afterBoard:await board()};
