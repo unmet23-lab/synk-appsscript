@@ -138,13 +138,23 @@ function extendQueue(state, head, commits) {
   }
   state.seen = head; return state;
 }
-function acquire(state, { reclaimDead = true } = {}) {
+function acquire(state, { reclaimDead = true, deferIfBusy = false } = {}) {
   const file = path.join(state, 'worker.lock');
   if (fs.existsSync(file)) {
     if (!reclaimDead) throw Error('Local verifier is already running or the lock was abandoned. Check its owner before resuming.');
     const owner = read(file); let alive = true;
+    if (!Number.isSafeInteger(owner?.pid) || owner.pid <= 0 || owner.pid > 0x7fffffff)
+      throw Error('Invalid worker lock PID');
+    const created = Date.parse(owner.createdAt);
+    if (deferIfBusy && (!Number.isFinite(created) || new Date(created).toISOString() !== owner.createdAt || created > Date.now()))
+      throw Error('Invalid worker lock timestamp');
     try { process.kill(owner.pid, 0); } catch (error) { if (error.code === 'ESRCH') alive = false; else throw error; }
-    if (alive) throw Error('Local verifier is already running');
+    if (alive) {
+      // The scheduler may wake during a manual verification. An old or
+      // malformed lock is still an error, including a possible recycled PID.
+      if (deferIfBusy && Date.now() - created < 2 * 3600_000) return null;
+      throw Error('Local verifier is already running');
+    }
     // Remove only the dead worker's exact lock, never a process selected by its name.
     fs.unlinkSync(file);
   }
@@ -392,7 +402,9 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
   }
   // The receipts, the run folders and the disk check follow the state to its real folder, like the checkouts (inputs.cjs realFolder).
   stateDir = realFolder(stateDir);
-  const config = loadConfig(stateDir), release = acquire(stateDir, { reclaimDead: scheduled }), queueFile = path.join(stateDir, 'queue.json'), started = Date.now();
+  const config = loadConfig(stateDir), release = acquire(stateDir, { reclaimDead: scheduled, deferIfBusy: idleOnly });
+  if (!release) return { deferred: 'worker-busy' };
+  const queueFile = path.join(stateDir, 'queue.json'), started = Date.now();
   try {
     const root = cloneRoot(config), queue = read(queueFile); let head, notRunPublished = 0;
     if (queue.version !== 1 || !Array.isArray(queue.items)) throw Error('Invalid local queue');
@@ -585,6 +597,7 @@ if (require.main === module) {
   if (interval && (!idleOnly || at !== args.lastIndexOf('--catch-up'))) throw Error('Use one catch-up interval with --idle-only');
   const promise = args.includes('--initialize') ? Promise.resolve(initialize(stateDir, args[args.indexOf('--initialize') + 1])) : tick(stateDir, { idleOnly, interval, requestedCommit, requestedCommits, waitForRoom, fullRunEveryMs: FULL_RUN_EVERY_MS });
   promise.then(summary => {
+    if (summary.deferred) console.log(JSON.stringify(summary));
     if (requestedCommits !== null) process.exitCode = batchExit(summary.batch);
     if (requestedCommit !== null && summary.requested.status !== 'passed') process.exitCode = summary.requested.status === 'failed' ? 1 : 2;
   }).catch(error => { console.error(error.message); process.exitCode = requestedCommits === null ? 1 : 3; });

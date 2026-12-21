@@ -1856,6 +1856,41 @@ test('a manual list respects load, preserves failures and resumes only the outst
   assert.deepEqual(f.published.filter(([c]) => c === commits[1]).map(x => x[1]), ['pending', 'failure']);
 });
 
+test('only idle triggers defer on a live recent worker lock without changing its receipts, queue or status', async t => {
+  const commits = tickCommits(2), f = tickFixture(t, commits), options = { ...f.deps, idleOnly: true, interval: commits };
+  const lock = path.join(f.state, 'worker.lock'), last = path.join(f.state, 'last-run.json');
+  const unlock = acquire(f.state), owner = fs.readFileSync(lock, 'utf8'), before = f.queue();
+  write(last, { active: true });
+  assert.deepEqual(await tick(f.state, options), { deferred: 'worker-busy' });
+  await assert.rejects(tick(f.state, f.deps), /already running/);
+  await assert.rejects(tick(f.state, { ...f.deps, requestedCommits: commits }), /already running/);
+  assert.equal(fs.readFileSync(lock, 'utf8'), owner);
+  assert.deepEqual(f.queue(), before);
+  assert.deepEqual(JSON.parse(fs.readFileSync(last, 'utf8')), { active: true });
+  assert.equal(f.published.length, 0);
+  const cli = (...args) => require('node:child_process').spawnSync(process.execPath,
+    [require.resolve('../tools/conditional-qa/worker.cjs'), '--state', f.state, ...args],
+    { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const idle = cli('--idle-only', '--catch-up', ...commits);
+  assert.equal(idle.status, 0, idle.stderr);
+  assert.deepEqual(JSON.parse(idle.stdout), { deferred: 'worker-busy' });
+  assert.equal(cli('--registered-commit', commits[0]).status, 1);
+  write(lock, { pid: process.pid, createdAt: new Date(Date.now() - 7200000).toISOString() });
+  await assert.rejects(tick(f.state, options), /already running/);
+  for (const createdAt of ['invalid', new Date(Date.now() + 60000).toISOString()]) {
+    write(lock, { pid: 2147483646, createdAt });
+    await assert.rejects(tick(f.state, options), /Invalid worker lock timestamp/);
+    assert.equal(JSON.parse(fs.readFileSync(lock)).createdAt, createdAt);
+  }
+  for (const pid of [0, -1, '999999', 1.5, 2147483648]) {
+    write(lock, { pid, createdAt: new Date().toISOString() });
+    await assert.rejects(tick(f.state, options), /Invalid worker lock PID/);
+    assert.equal(JSON.parse(fs.readFileSync(lock)).pid, pid);
+  }
+  fs.writeFileSync(lock, owner);
+  unlock();
+});
+
 test('manual resumption keeps the lock rule, retries interrupted work after release and ignores new arrivals', async t => {
   const [interrupted, other, arrival] = tickCommits(3), f = tickFixture(t, [interrupted, other]);
   const lock = path.join(f.state, 'worker.lock'), file = path.join(f.state, 'queue.json');
