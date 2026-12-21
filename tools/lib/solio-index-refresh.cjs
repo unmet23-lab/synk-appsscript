@@ -40,6 +40,65 @@ function pair(root, binDir = defaultNativeBinDir(), platform = process.platform)
   assert.equal(sha256FileSync(pin.binPath), pin.sha256, 'BINARY_HASH_MISMATCH');
   return { bin: pin.binPath, hash: pin.sha256, refs, digest };
 }
+// The digest in the executable covers the reference table. Its first line
+// separately identifies the extraction inputs compiled by index.rs. Updating
+// a shared lockfile can invalidate those inputs even if every doc still matches.
+function extractionFingerprint(root, operationsLF) {
+  const inputs = ['refs.rs', 'policy.rs', 'source.rs', 'archive/content.rs']
+    .map(name => 'tools/cortex-native/crates/cortex-scan/src/' + name)
+    .concat('tools/cortex-native/solio-policy.json', 'tools/cortex-native/crates/cortex-scan/Cargo.toml');
+  const hash = require('node:crypto').createHash('sha256');
+  for (const file of inputs) {
+    const text = read(root, file);
+    if (text.includes('\r')) throw Error('SOLIO_BUILD_INPUT_MISMATCH: expected LF in ' + file);
+    hash.update(text);
+  }
+  const lock = read(root, 'tools/Cargo.lock');
+  // Only the lockfile has no eol=lf attribute. The Windows builder uses CRLF.
+  const lf = lock.replaceAll('\r\n', '\n');
+  const canonical = lf.replaceAll('\n', '\r\n');
+  if (lf.includes('\r') || (lock !== canonical && !(operationsLF && lock === lf))) {
+    throw Error('SOLIO_BUILD_INPUT_MISMATCH: tools/Cargo.lock requires CRLF in the Windows build checkout; mixed line endings are invalid');
+  }
+  hash.update(canonical);
+  return hash.digest('hex');
+}
+
+function verifyInputs(root, installed, rows, operationsLF = false) {
+  const fingerprint = extractionFingerprint(root, operationsLF);
+  const prefix = Buffer.from('{"fingerprint":"' + fingerprint + '","docs":{\n');
+  const refs = fs.readFileSync(installed.refs);
+  assert.equal(sha256Hex(refs), installed.digest, 'SOLIO_REFS_CHANGED');
+  const binary = fs.readFileSync(installed.bin);
+  assert.equal(sha256Hex(binary), installed.hash, 'SOLIO_BINARY_CHANGED');
+  // A useful early mismatch check only. A full locked rebuild remains mandatory
+  // before updating the pair, regardless of the presence of these bytes.
+  assert.ok(binary.includes(installed.digest), 'SOLIO_EMBEDDED_INDEX_MISMATCH');
+  if (![rows, refs].every(data => data.subarray(0, prefix.length).equals(prefix))) {
+    throw Error('SOLIO_BUILD_INPUT_MISMATCH: check tools/Cargo.lock and cortex-scan inputs, rebuild Windows binary and index together');
+  }
+  return fingerprint;
+}
+
+// A fresh, dedicated Node process starts two separate one-shot Rust children.
+// The same bounded path already checks staged candidates. Recheck both live
+// pins in the parent so an installation change during the scans is visible.
+function compareScans(root, operating, expected, node, getPair = pair) {
+  assert.deepEqual(getPair(operating), expected);
+  const reports = JSON.parse(node(['tools/lib/solio-index-refresh.cjs', '--verify-staged',
+    operating, expected.hash, expected.digest]));
+  assert.equal(reports.length, 2);
+  for (const [i, repo] of [root, operating].entries()) {
+    const report = reports[i];
+    assert.equal(report.repoRoot, repo);
+    assert.ok(report.ok === true && report.code === 0 && report.exitCode === 0 &&
+      Number.isSafeInteger(report.scannedSourceFiles) && report.scannedSourceFiles > 0);
+    assert.deepEqual(report.violations, []);
+    assert.deepEqual(getPair(repo), expected);
+  }
+  return reports;
+}
+
 function exportRows(cwd, binary) {
   const request = { requestId: randomUUID(), workspaceRoot: cwd, cmd: 'solio-index',
     timeoutMs: 60000, payload: {} };
@@ -329,13 +388,17 @@ function refresh(workspace, record, save, pending = []) {
   step('compare');
   assertNoSymlinkChain(root, path.join(root, 'experiences/study-cost-check/generated'));
   node(['experiences/study-cost-check/sync-data.mjs']);
-  const report = scan(root);
-  const operatingReport = scan(ops);
+  const parallel = git(ops, 'rev-parse', 'HEAD') === base;
+  record.parallel = parallel;
+  const [report, operatingReport] = parallel ? compareScans(root, ops, old, node) : [scan(root), scan(ops)];
+  step('preflight');
   const rows = exportRows(root, old.bin);
+  record.fingerprint = verifyInputs(root, old, rows);
   const digest = sha256Hex(rows);
   record.files = report.scannedSourceFiles;
   record.index = digest;
   const operating = exportRows(ops, old.bin);
+  verifyInputs(ops, pair(ops), operating, true);
   record.uncachedGenerated = coverage(rows, operating);
   if (digest === old.digest) return { state: 'current', binary: old.hash };
 
@@ -368,7 +431,9 @@ function refresh(workspace, record, save, pending = []) {
     step('verify');
     const staged = pair(root, binDir);
     node(['tools/cortex-native/install.cjs'], env);
-    assert.equal(sha256Hex(exportRows(root, staged.bin)), digest);
+    const candidateRows = exportRows(root, staged.bin);
+    verifyInputs(root, staged, candidateRows);
+    assert.equal(sha256Hex(candidateRows), digest);
     const reports = JSON.parse(node(['tools/lib/solio-index-refresh.cjs', '--verify-staged',
       ops, staged.hash, digest], env));
     assert.deepEqual(reports, [report, operatingReport]);
@@ -415,4 +480,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };

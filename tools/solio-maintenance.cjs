@@ -151,9 +151,24 @@ function storage(dir) {
   };
 }
 
+function preflight(reproduce = false) {
+  const { pair, exportRows, verifyInputs } = require('./lib/solio-index-refresh.cjs');
+  const { sha256FileSync } = require('./lib/cortex-common.cjs');
+  const installed = pair(root);
+  const rows = exportRows(root, installed.bin);
+  const fingerprint = verifyInputs(root, installed, rows, !reproduce);
+  if (reproduce) {
+    const candidate = require('./cortex-native/install.cjs').build();
+    if (sha256FileSync(candidate) !== installed.hash) throw Error('SOLIO_REPRODUCE_MISMATCH');
+    require('node:assert/strict').deepEqual(pair(root), installed);
+    verifyInputs(root, installed, rows);
+  }
+  return { binary: installed.hash, index: installed.digest, fingerprint, reproduced: reproduce,
+    inputs: sha256Hex(rows) };
+}
+
 function inputHash() {
-  const { pair, exportRows } = require('./lib/solio-index-refresh.cjs');
-  return sha256Hex(exportRows(root, pair(root).bin));
+  return preflight().inputs;
 }
 
 function watch(record, saveProgress, io, take = measure, revision = head, hash = inputHash,
@@ -347,9 +362,14 @@ async function scheduled(job, io, lock, attempt, probe, {
 
 async function main([job, workspace, ...extra]) {
   if (process.platform !== 'win32' || process.arch !== 'x64' || !process.env.LOCALAPPDATA ||
-      !['watch', 'refresh', 'status'].includes(job) || extra.length ||
-      (job === 'refresh' ? !workspace : workspace !== undefined)) {
-    throw Error('Windows x64: solio-maintenance.cjs watch | refresh <worktree> | status');
+      !['watch', 'refresh', 'status', 'preflight'].includes(job) || extra.length ||
+      (job === 'refresh' ? !workspace : job === 'preflight'
+        ? workspace !== undefined && workspace !== '--reproduce' : workspace !== undefined)) {
+    throw Error('Windows x64: solio-maintenance.cjs watch | refresh <worktree> | status | preflight [--reproduce]');
+  }
+  if (job === 'preflight') {
+    console.log(JSON.stringify(preflight(workspace === '--reproduce')));
+    return;
   }
   const dir = path.join(process.env.LOCALAPPDATA, 'SYNK', 'solio-health');
   assertNoSymlinkChain(process.env.LOCALAPPDATA, dir);

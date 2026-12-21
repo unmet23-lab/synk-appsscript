@@ -823,3 +823,145 @@ test('감시는 드라이브 원시값 조회 성공과 빈 응답을 구분하�
     assert.equal(record.state, 'pass');
   }
 });
+
+test('Windows build inputs bind both exported and installed index headers including Cargo.lock', t => {
+  const { verifyInputs } = require('../tools/lib/solio-index-refresh.cjs');
+  const root = temp(t);
+  const files = ['src/refs.rs', 'src/policy.rs', 'src/source.rs', 'src/archive/content.rs']
+    .map(name => 'tools/cortex-native/crates/cortex-scan/' + name)
+    .concat('tools/cortex-native/solio-policy.json', 'tools/cortex-native/crates/cortex-scan/Cargo.toml', 'tools/Cargo.lock');
+  const inputs = files.map((file, i) => {
+    const dest = path.join(root, file);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const value = String(i) + (i === 6 ? '\r\n' : '\n');
+    fs.writeFileSync(dest, value);
+    return value;
+  });
+  const fingerprint = sha256Hex(Buffer.from(inputs.join('')));
+  const rows = Buffer.from('{"fingerprint":"' + fingerprint + '","docs":{\n}}');
+  const digest = sha256Hex(rows);
+  const bin = path.join(root, 'binary'), refs = path.join(root, 'table');
+  const bytes = Buffer.from('executable/' + digest);
+  fs.writeFileSync(bin, bytes);
+  fs.writeFileSync(refs, rows);
+  const installed = { bin, refs, digest, hash: sha256Hex(bytes) };
+  assert.equal(verifyInputs(root, installed, rows), fingerprint);
+  for (const [i, name] of files.entries()) {
+    fs.appendFileSync(path.join(root, name), 'changed');
+    assert.throws(() => verifyInputs(root, installed, rows), /SOLIO_BUILD_INPUT_MISMATCH/);
+    if (i < 6) {
+      for (const ending of ['\r\n', '\r', '\r\nmore\n']) {
+        fs.writeFileSync(path.join(root, name), i + ending);
+        for (const ops of [false, true]) {
+          assert.throws(() => verifyInputs(root, installed, rows, ops), /SOLIO_BUILD_INPUT_MISMATCH: expected LF/);
+        }
+      }
+    }
+    fs.writeFileSync(path.join(root, name), inputs[i]);
+  }
+  fs.writeFileSync(path.join(root, files[6]), '6\n');
+  assert.throws(() => verifyInputs(root, installed, rows), /SOLIO_BUILD_INPUT_MISMATCH/);
+  assert.equal(verifyInputs(root, installed, rows, true), fingerprint);
+  // An LF builder and matching LF pair used to agree with each other but not
+  // with the Windows reference expected by the operations checkout.
+  const lf = sha256Hex(Buffer.from(inputs.join('').replaceAll('\r\n', '\n')));
+  const lfRows = Buffer.from(rows.toString().replace(fingerprint, lf));
+  const lfDigest = sha256Hex(lfRows);
+  const lfBin = Buffer.from('executable/' + lfDigest);
+  const lfPair = { ...installed, hash: sha256Hex(lfBin), digest: lfDigest };
+  fs.writeFileSync(bin, lfBin);
+  fs.writeFileSync(refs, lfRows);
+  assert.throws(() => verifyInputs(root, lfPair, lfRows), /requires CRLF/);
+  assert.throws(() => verifyInputs(root, lfPair, lfRows, true), /SOLIO_BUILD_INPUT_MISMATCH/);
+  fs.writeFileSync(bin, bytes);
+  fs.writeFileSync(refs, rows);
+  for (const invalid of ['6\r\n7\n', '6\r7\n']) {
+    fs.writeFileSync(path.join(root, files[6]), invalid);
+    for (const ops of [true, false]) {
+      assert.throws(() => verifyInputs(root, installed, rows, ops), /mixed line endings/);
+    }
+  }
+  fs.writeFileSync(path.join(root, files[6]), '6\n');
+  assert.throws(() => verifyInputs(root, installed, Buffer.alloc(0), true), /SOLIO_BUILD_INPUT_MISMATCH/);
+  fs.appendFileSync(refs, 'x');
+  assert.throws(() => verifyInputs(root, installed, rows, true), /SOLIO_REFS_CHANGED/);
+  fs.writeFileSync(refs, rows);
+  fs.writeFileSync(bin, 'wrong');
+  assert.throws(() => verifyInputs(root, installed, rows, true), /SOLIO_BINARY_CHANGED/);
+  installed.hash = sha256Hex(Buffer.from('wrong'));
+  assert.throws(() => verifyInputs(root, installed, rows, true), /SOLIO_EMBEDDED_INDEX_MISMATCH/);
+});
+
+test('the two fresh refresh scans keep their roots, reports and pins in order', () => {
+  const { compareScans } = require('../tools/lib/solio-index-refresh.cjs');
+  const expected = { hash: 'a'.repeat(64), digest: 'b'.repeat(64) };
+  const reports = ['builder', 'ops'].map(repoRoot =>
+    ({ repoRoot, scannedSourceFiles: 7, code: 0, exitCode: 0, violations: [], ok: true }));
+  const runPair = (values, getPair = () => expected) => compareScans('builder', 'ops', expected, args => {
+    assert.deepEqual(args, ['tools/lib/solio-index-refresh.cjs', '--verify-staged', 'ops', expected.hash, expected.digest]);
+    return JSON.stringify(values);
+  }, getPair);
+  assert.deepEqual(runPair(reports), reports);
+  assert.throws(() => runPair(reports.slice(0, 1)));
+  assert.throws(() => runPair([...reports].reverse()));
+  for (const bad of [{ violations: [{}] }, { exitCode: 2 }, { scannedSourceFiles: 0 }, { ok: false }]) {
+    assert.throws(() => runPair([reports[0], { ...reports[1], ...bad }]));
+  }
+  for (let fail = 0; fail < 3; fail++) {
+    let call = 0;
+    assert.throws(() => runPair(reports, () => call++ === fail ? { ...expected, digest: 'changed' } : expected));
+  }
+});
+
+test('preflight validates its arguments, rebuild hash and stable inputs without installing', t => {
+  const dir = temp(t);
+  const cli = path.join(dir, 'tools', 'solio-maintenance.cjs');
+  fs.mkdirSync(path.join(dir, 'tools/lib'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tools/cortex-native'));
+  fs.copyFileSync(require.resolve('../tools/solio-maintenance.cjs'), cli);
+  fs.writeFileSync(path.join(dir, 'tools/cortex-cold-times.cjs'), '');
+  fs.writeFileSync(path.join(dir, 'tools/lib/cortex-common.cjs'), `
+    exports.sha256Hex = rows => rows.toString();
+    exports.sha256FileSync = file => file;
+  `);
+  fs.writeFileSync(path.join(dir, 'tools/lib/solio-index-refresh.cjs'), `
+    let calls = 0, checks = 0;
+    exports.pair = () => ({ bin: 'exe', hash: 'pin',
+      digest: ++calls > 1 && process.env.TEST_CHANGE === 'pin' ? 'changed' : 'index' });
+    exports.exportRows = () => Buffer.from('rows');
+    exports.verifyInputs = (root, installed, rows, ops) => {
+      if (++checks > 1 && process.env.TEST_CHANGE === 'lock') throw Error('changed inputs');
+      return ops ? 'quick' : 'strict';
+    };
+  `);
+  fs.writeFileSync(path.join(dir, 'tools/cortex-native/install.cjs'), `
+    exports.build = () => process.env.TEST_CHANGE === 'build' ? 'wrong' : 'pin';
+  `);
+  // No platform or environment changes escape this disposable CLI process.
+  const host = path.join(dir, 'host.cjs');
+  fs.writeFileSync(host, `
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    Object.defineProperty(process, 'arch', { value: 'x64' });
+  `);
+  function invoke(args, change = '') {
+    return require('node:child_process').spawnSync(process.execPath, ['--require', host, cli, 'preflight', ...args],
+      { cwd: dir, timeout: 20000, windowsHide: true, encoding: 'utf8',
+        env: { ...process.env, LOCALAPPDATA: dir, TEST_CHANGE: change } });
+  }
+  const full = ['--reproduce'];
+  for (const [args, change, reason] of [
+    [['--wrong'], '', /Windows x64/], [[...full, 'extra'], '', /Windows x64/],
+    [full, 'build', /SOLIO_REPRODUCE_MISMATCH/], [full, 'pin', /changed/], [full, 'lock', /changed inputs/],
+  ]) {
+    const r = invoke(args, change);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, reason);
+    assert.equal(r.stdout, '');
+  }
+  for (const args of [[], full]) {
+    const r = invoke(args, args.length ? '' : 'build');
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { binary: 'pin', index: 'index', inputs: 'rows',
+      fingerprint: args.length ? 'strict' : 'quick', reproduced: !!args.length });
+  }
+});
