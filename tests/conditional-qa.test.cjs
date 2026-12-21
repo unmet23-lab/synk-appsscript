@@ -784,7 +784,17 @@ test('the scheduled worker runs at normal priority, and only a logged sleep turn
   write(path.join(state, 'owner.json'), { version: 1, purpose: 'synk-conditional-qa', state });
   write(path.join(state, 'config.json'), { version: 1, repo: github.REPO, state, root: path.join(state, 'workspace/SYNK-appsscript') });
   assert.match(plan({ state, ops, pythonw }).script, /New-ScheduledTaskSettingsSet [^\n]* -Priority 4\n/);
-  assert.match(plan({ state, ops, pythonw }).script, /-RepetitionInterval \(New-TimeSpan -Hours 6\)/);
+  const scheduled = plan({ state, ops, pythonw });
+  assert.match(scheduled.script, /-RepetitionInterval \(New-TimeSpan -Minutes 10\)/);
+  assert.match(scheduled.script, /-MultipleInstances IgnoreNew/);
+  assert.match(scheduled.args, /--idle-only/);
+  const after = 'a'.repeat(40), through = 'b'.repeat(40);
+  write(path.join(state, 'queue.json'), {items: [{commit: after}, {commit: through}]});
+  const { install } = require('../tools/conditional-qa/install.cjs');
+  assert.throws(() => install({state, ops, pythonw}), /Existing queue/);
+  assert.match(install({state, ops, pythonw, after, through}).args, new RegExp('--idle-only --catch-up '+after+' '+through));
+  assert.throws(() => plan({state, ops, pythonw, after}), /two full SHA/);
+  assert.throws(() => plan({state, ops, pythonw, after: through, through: after}), /catch-up order/);
   assert.equal(localStatus.STALL_MS, 14 * 3600_000);
   const asked = [], run = (command, args) => { asked.push(args.join(' ')); return asked.length === 1 ? "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System/></Event>" : ''; };
   assert.equal(sleptDuring('2026-11-01T12:55:27.726Z', '2026-11-01T13:12:00.909Z', { platform: 'win32', run }), true);
@@ -1442,6 +1452,69 @@ function tickFixture(t, commits, { slot = true } = {}) {
   return { state, published, queue, receiptFor, deps: { hub, runGit, cloneRoot: config => config.root, first: reading => reading !== null && reading < 85, room: () => true, meter: () => 10, recheckMs: 1, warmUpMs: 0, calmMs: 0, slept: () => false, statfs: roomyDisk } };
 }
 const tickCommits = n => Array.from({ length: n }, (_, i) => String(i + 1).repeat(40).slice(0, 40));
+test('install rejects omitted, duplicated or glued catch-up arguments before planning a scheduled action', () => {
+  const installer = require.resolve('../tools/conditional-qa/install.cjs');
+  for (const args of [['--after'], ['--through'], ['--through', '--after'], ['--after=abc'], ['--through=x'], ['--after','a','--after','b']]) {
+    const res = require('node:child_process').spawnSync(process.execPath, [installer, ...args], { encoding: 'utf8', windowsHide: true });
+    assert.notEqual(res.status, 0);
+    assert.match(res.stderr, /Missing or duplicate option|separate arguments/);
+  }
+});
+
+test('idle schedule with no pushes after the protected head still runs that head', async t => {
+  t.mock.method(os, 'freemem', () => 12 * 1024 ** 3);
+  const commits = tickCommits(2), f = tickFixture(t, commits);
+  const done = await tick(f.state, { ...f.deps, idleOnly: true, interval: commits, fullRunEveryMs: 60000,
+    verifyCommit: async (config, commit, output) => {
+      assert.equal(commit, commits[1]);
+      write(path.join(output, 'result.json'), f.receiptFor(commit));
+      return { count: selected.length, digest: manifest.digest };
+    } });
+  assert.equal(done.slots, 1);
+  assert.deepEqual(f.queue().map(row => row.status), ['queued', 'passed']);
+});
+
+test('idle schedule requires sustained spare CPU and memory and refuses incomplete readings', () => {
+  const { idleRoom } = require('../tools/conditional-qa/worker.cjs');
+  const enough = 8 * 1024 ** 3;
+  for (const value of [null, undefined, NaN, -1, 45, 100]) assert.equal(idleRoom(value, enough), false);
+  assert.equal(idleRoom(44, enough - 1), false);
+  assert.equal(idleRoom(44, enough), true);
+  let clock = 0;
+  const guard = calmGate(busy => idleRoom(busy, enough), { now: () => clock });
+  guard.observe(10); clock += 119999; assert.equal(guard.calm(), false);
+  guard.observe(45); clock++; guard.observe(10); assert.equal(guard.calm(), false);
+  clock += 120000; guard.observe(10); assert.equal(guard.calm(), true);
+});
+
+test('idle schedule protects every catch-up commit from a newer full pass and leaves earlier records alone', async t => {
+  t.mock.method(os, 'freemem', () => 12 * 1024 ** 3);
+  const commits = tickCommits(6), f = tickFixture(t, commits), seen = [];
+  const before = f.queue().slice(0, 2);
+  const options = { ...f.deps, idleOnly: true, interval: [commits[1], commits[3]], fullRunEveryMs: 6 * 3600000,
+    verifyCommit: async (config, commit, output) => {
+      seen.push(commit);
+      write(path.join(output, 'result.json'), f.receiptFor(commit));
+      return { count: selected.length, digest: manifest.digest };
+    } };
+  const busy = await tick(f.state, { ...options, meter: () => 45, holdTickMs: 1 });
+  assert.ok(busy.roomHeld > 0); assert.deepEqual(seen, []);
+  const done = await tick(f.state, options);
+  assert.equal(done.slots, 1);
+  assert.deepEqual(seen, [commits[5]]);
+  assert.equal(fs.existsSync(path.join(f.state, 'worker.lock')), false);
+  for (const count of [2, 3]) {
+    await tick(f.state, options);
+    assert.equal(seen.length, count);
+    assert.equal(fs.existsSync(path.join(f.state, 'worker.lock')), false);
+  }
+  assert.deepEqual(new Set(seen), new Set([commits[2], commits[3], commits[5]]));
+  assert.deepEqual(f.queue().slice(0, 2), before);
+  assert.deepEqual(f.queue().slice(2).map(i => i.status), ['passed','passed','not-run','passed']);
+  await assert.rejects(tick(f.state, { ...options, requestedCommits: [commits[0]] }), /Scheduled options/);
+  await assert.rejects(tick(f.state, { ...options, interval: [commits[0], 'a'.repeat(40)] }), /boundary/);
+});
+
 test('a tick below the disk limit keeps its place and opens nothing', async t => {
   const commits = tickCommits(2), f = tickFixture(t, commits);
   const summary = await tick(f.state, { ...f.deps, statfs: () => ({ bsize: 4096n, bavail: 1024n }), verifyCommit: () => assert.fail('no room on the disk') });

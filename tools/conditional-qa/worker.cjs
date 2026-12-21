@@ -18,6 +18,26 @@ const MIN_VERIFICATION_FREE_BYTES = 15 * 1024 ** 3;
 // So a verification opens only on a PC that has stayed calm for a while, and another beside it needs more room. This only waits; it never relaxes a limit or a verdict.
 const roomFor = ({ cpu, memory }) => (busy, freeMemory = os.freemem()) => busy !== null && busy < cpu && freeMemory >= memory;
 const roomForFirst = roomFor({ cpu: 85, memory: 3 * 1024 ** 3 }), roomForAnother = roomFor({ cpu: 70, memory: 6 * 1024 ** 3 });
+// Only the scheduled entry opts into this stricter policy. Never turn missing samples into idle time.
+const idleRoom = (busy, memory = os.freemem()) =>
+  Number.isFinite(busy) && busy >= 0 && busy < 45 && memory >= 8 * 1024 ** 3;
+
+// Keep the requested interval out of both not-run paths. Slices share the queue's
+// own rows. Discovery appends only, so we refresh both views after every fetch.
+function scheduledWindow(queue, interval) {
+  if (!interval) return { active: queue, future: queue };
+  const [after, through] = interval;
+  github.validCommit(after); github.validCommit(through);
+  const find = id => {
+    const at = queue.items.findIndex(x => x.commit === id);
+    if (at < 0 || at !== queue.items.findLastIndex(x => x.commit === id)) throw Error('Missing or duplicate catch-up boundary');
+    return at;
+  };
+  const start = find(after), end = find(through);
+  if (start >= end) throw Error('Invalid catch-up order');
+  return { active: { items: queue.items.slice(start + 1) },
+    future: { items: queue.items.slice(end + 1), fullRunSlot: queue.fullRunSlot } };
+}
 const CALM_MS = 2 * 60_000, ROOM_RECHECK_MS = 30_000;
 // A reading only says something about a verification that has been running: right after one opens, it still shows the PC without it.
 const ROOM_WARM_UP_MS = 60_000;
@@ -355,9 +375,15 @@ function batchExit(rows) {
     row.resumePending || row.publicationError)) return 2;
   return rows.every(row => row.status === 'passed') ? 0 : 1;
 }
-async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, requestedCommit = null, requestedCommits = null, waitForRoom = false, fullRunEveryMs = null, notRunPerRound = NOT_RUN_PER_ROUND, hub = github, runGit = git, cloneRoot = clone, verifyCommit = verify, first = roomForFirst, room = roomForAnother, meter = cpuMeter(), recheckMs = ROOM_RECHECK_MS, warmUpMs = ROOM_WARM_UP_MS, calmMs = CALM_MS, holdTickMs = HOLD_TICK_MS, statfs = fs.statfsSync } = {}) {
+async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BUDGET_MS, slept = sleptDuring, requestedCommit = null, requestedCommits = null, waitForRoom = false, fullRunEveryMs = null, notRunPerRound = NOT_RUN_PER_ROUND, hub = github, runGit = git, cloneRoot = clone, verifyCommit = verify, first = roomForFirst, room = roomForAnother, meter = cpuMeter(), recheckMs = ROOM_RECHECK_MS, warmUpMs = ROOM_WARM_UP_MS, calmMs = CALM_MS, holdTickMs = HOLD_TICK_MS, statfs = fs.statfsSync } = {}) {
   if (requestedCommit !== null) github.validCommit(requestedCommit);
   const scheduled = requestedCommit === null && requestedCommits === null;
+  if ((idleOnly || interval) && !scheduled) throw Error('Scheduled options cannot be mixed with manual verification');
+  if (idleOnly) {
+    first = idleRoom;
+    // Release the lock before the next ten-minute trigger on a busy PC.
+    holdTickMs = Math.min(holdTickMs, 5 * 60_000);
+  }
   if (requestedCommits !== null) {
     if (requestedCommit !== null || !Array.isArray(requestedCommits) || !requestedCommits.length ||
         requestedCommits.length > 300 || new Set(requestedCommits).size !== requestedCommits.length)
@@ -379,15 +405,20 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
     const save = () => { try { write(queueFile, queue); } catch (error) { queueNotSaved = error.message.slice(0, 300); console.error(`The queue was not saved: ${error.message}`); } };
     // Refetched after every verification, so commits pushed meanwhile join this tick instead of waiting for the next one.
     // The queue is read once: every writer holds the lock, and a running verification keeps pointing at these same items.
+    let active = queue, future = queue;
     const refresh = () => {
       runGit(root, ['fetch', 'origin', 'master']); head = runGit(root, ['rev-parse', 'origin/master']);
       github.validCommit(queue.seen); runGit(root, ['merge-base', '--is-ancestor', queue.seen, head]);
       const commits = runGit(root, ['rev-list', '--reverse', '--first-parent', `${queue.seen}..${head}`]).split(/\r?\n/).filter(Boolean);
       extendQueue(queue, head, commits);
       if (scheduled) {
-        markUntouched(queue, root, head, { runGit });
+        ({ active, future } = scheduledWindow(queue, interval));
+        if (future.items.length) markUntouched(future, root, head, { runGit });
         // Off unless the scheduled entry asks for it (main below), so a requested verification never moves the schedule.
-        if (fullRunEveryMs) scheduleFullRun(queue, head, Date.now(), fullRunEveryMs);
+        if (fullRunEveryMs && future.items.length) {
+          scheduleFullRun(future, head, Date.now(), fullRunEveryMs);
+          queue.fullRunSlot = future.fullRunSlot;
+        }
       }
       save();
     };
@@ -402,7 +433,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       try { checkSavedReceipt(root, item, runGit); }
       catch (error) { invalid.set(item.commit, error.message.slice(0, 300)); }
     }
-    const scope = batch ? { items: batch.filter(item => !invalid.has(item.commit)) } : queue;
+    const scope = batch ? { items: batch.filter(item => !invalid.has(item.commit)) } : { get items() { return active.items; } };
     const settle = () => { republishFailures(scope, hub.publish); resumeFinished(scope, hub.resumeWaitingWorkflow); notRunPublished += publishNotRun(scope, hub.publish, notRunPerRound); save(); };
     try { markCancelledRuns(scope, hub.cancelledRuns()); } catch (error) { console.error(`Cancelled runs were not listed: ${error.message}`); }
     settle();
@@ -410,10 +441,12 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
     // Each commit is attempted once per tick, so an unavailable API cannot spin on the same publication.
     const attempted = new Set(), calmFirst = calmGate(first, { calmMs }), calmAnother = calmGate(room, { calmMs });
     let diskWait = null, busy = null, held = 0, holdingSince = null;
-    const spent = () => Date.now() - started >= budgetMs || (holdingSince !== null && Date.now() - holdingSince >= holdTickMs);
+    // Hand the lock back to manual requests after one actual verification.
+    let startedVerification = false;
+    const spent = () => (idleOnly && startedVerification) || Date.now() - started >= budgetMs || (holdingSince !== null && Date.now() - holdingSince >= holdTickMs);
     const next = () => {
       const now = Date.now();
-      if (requestedCommits === null) return nextItem(queue, head, attempted, now, requestedCommit);
+      if (requestedCommits === null) return nextItem({ items: active.items, nextTurn: queue.nextTurn }, head, attempted, now, requestedCommit);
       // Failed tests still need an explicit retry.cjs request. A full-run target
       // checked here must not supersede a single older commit.
       const ready = scope.items.filter(row => !attempted.has(row.commit) && due(row, now));
@@ -428,6 +461,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       diskWait = diskWaitFor(item, stateDir, statfs);
       if (diskWait) return undefined;
       attempted.add(item.commit);
+      if (item.status !== 'publish-pending') startedVerification = true;
       return item;
     };
     const run = async (item, checkout) => {
@@ -454,7 +488,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
         try { hub.publish(item.commit, 'success', github.description(item.count, item.digest)); }
         catch (error) { item.error = `Not published yet: ${error.message}`.slice(0, 1000); save(); return {}; }
         item.status = 'passed'; item.endedAt = new Date().toISOString(); item.resumePending = true; delete item.error; delete item.publicationError;
-        if (item.fullRun && scheduled) supersede(queue, item);
+        if (item.fullRun && scheduled && future.items.includes(item)) supersede(future, item);
         save();
       } catch (error) {
         item.error = error.message.slice(0, 1000);
@@ -483,7 +517,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
       // Outside the result's try: a file left locked or a missing folder never turns a published pass into anything else.
       try { trimPassedRun(item.output); } catch (error) { console.error(`Passed run was not trimmed: ${error.message}`); }
     };
-    const checkouts = requestedCommit === null ? [config, ...slotConfigs(stateDir)] : [config];
+    const checkouts = requestedCommit === null && !idleOnly ? [config, ...slotConfigs(stateDir)] : [config];
     // An unattended request waits only for its own verification. Publishing a saved receipt needs no spare checkout.
     const nothingToHold = () => {
       if (spent() || (requestedCommit !== null && !waitForRoom)) return true;
@@ -502,7 +536,7 @@ async function tick(stateDir, { budgetMs = BUDGET_MS, slept = sleptDuring, reque
     await runPool({ slots: checkouts, pick, run, recheckMs, watch, finished: () => { refresh(); settle(); }, mayOpenFirst, mayOpenAnother });
     if (scheduled && holdingSince !== null && Date.now() - (queue.heldNoticeAt || 0) >= HOLD_NOTICE_MS) {
       // On a commit nothing has verified yet, so it replaces no result. Pending is never a pass.
-      const newest = queue.items.findLast(row => row.status === 'queued');
+      const newest = active.items.findLast(row => row.status === 'queued');
       try { if (newest) { hub.publish(newest.commit, 'pending', HOLDING); queue.heldNoticeAt = Date.now(); save(); } }
       catch (error) { console.error(`The hold notice was not published: ${error.message}`); }
     }
@@ -545,10 +579,14 @@ if (require.main === module) {
   const requestedCommits = list < 0 ? null : fs.readFileSync(args[list + 1], 'utf8').trim().split(/\s+/);
   const waitForRoom = args.includes('--wait-for-room');
   if (waitForRoom && requestedCommit === null) throw Error('--wait-for-room requires --registered-commit. A list always waits for room.');
-  const promise = args.includes('--initialize') ? Promise.resolve(initialize(stateDir, args[args.indexOf('--initialize') + 1])) : tick(stateDir, { requestedCommit, requestedCommits, waitForRoom, fullRunEveryMs: FULL_RUN_EVERY_MS });
+  const idleOnly = args.includes('--idle-only');
+  const at = args.indexOf('--catch-up');
+  const interval = at < 0 ? null : [args[at + 1], args[at + 2]];
+  if (interval && (!idleOnly || at !== args.lastIndexOf('--catch-up'))) throw Error('Use one catch-up interval with --idle-only');
+  const promise = args.includes('--initialize') ? Promise.resolve(initialize(stateDir, args[args.indexOf('--initialize') + 1])) : tick(stateDir, { idleOnly, interval, requestedCommit, requestedCommits, waitForRoom, fullRunEveryMs: FULL_RUN_EVERY_MS });
   promise.then(summary => {
     if (requestedCommits !== null) process.exitCode = batchExit(summary.batch);
     if (requestedCommit !== null && summary.requested.status !== 'passed') process.exitCode = summary.requested.status === 'failed' ? 1 : 2;
   }).catch(error => { console.error(error.message); process.exitCode = requestedCommits === null ? 1 : 3; });
 }
-module.exports = { batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };
+module.exports = { idleRoom, scheduledWindow, batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };
