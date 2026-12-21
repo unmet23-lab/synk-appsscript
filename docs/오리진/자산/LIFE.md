@@ -16,6 +16,8 @@
 - SYNK WORLD: 회화와 재미로 한국에 사는 유학생이 4급을 지키게 하는 자리다. [SYNK WORLD 3D 홈](../../../experiences/synk-world-home/README.md): 방 · 아바타 · 옷장 시제품의 코드와 검증 기록이다. 지금 공개된 WORLD의 첫 화면은 [앱](../../../experiences/synk-world-app/README.md)이다.
 - LAB 숏폼 게시 줄(계정 분류 키는 옛 LAB 그대로)은 영어 네 채널(유튜브 · 인스타그램 · 페이스북 · 틱톡)과 영어 텔레그램에 관용구 화면(`synk.im/korean/idioms/`), 몽골어 네 채널에 TOPIK 실전 모의시험(`synk.im/korean/topik-mock/`, 2026-12-11 `261210-ACADEMY-topik-mock-doors`), 몽골어 텔레그램에 한국 유학 확인 화면(`synk.im/study-abroad/check/`) 주소가 걸려 있다([지금걸주소](../지금걸주소.json)).
 - `synk.im/korean/`과 `synk.im/en/korean/` 첫 화면에 관용구 화면(2026-12-06)과 TOPIK 실전 모의시험(2026-12-11)으로 들어가는 단추가 있고, 두 화면 모두 사이트맵에 올라 있다.
+- TOPIK 성적 만료일 무료 확인 `synk.im/study-abroad/topik-expiry/`(2026-12-18 반영, 장 `261214-LIFE-topik-expiry-check`): 가입 없이 성적 발표일 하나만 넣으면 만료일과 다음 접수 때를 보여 준다.
+- SYNK LEVEL 학교 홈 맨 위의 「내 4급」(2026-12-16 반영, 장 `261214-LIFE-keep4-home`, `b827249389`): 첫날 홈에서 4급 성적의 2년 주기를 챙기게 한다.
 
 ## 가동 자산
 
