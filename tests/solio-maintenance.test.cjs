@@ -965,3 +965,99 @@ test('preflight validates its arguments, rebuild hash and stable inputs without 
       fingerprint: args.length ? 'strict' : 'quick', reproduced: !!args.length });
   }
 });
+
+test('게시 뒤 다른 운영 갱신이 바쁘면 이전 조합과 교체 중인 두 파일만 기다린다', () => {
+  const { confirmInstallation: confirm } = require('../tools/lib/solio-index-refresh.cjs');
+  const confirmInstallation = (...args) => confirm(...args, () => false);
+  const before = { [pins]: 'old', [seal]: 'old-index' };
+  const after = { [pins]: 'new', [seal]: 'new-index' };
+  const busy = JSON.stringify({ 결과: '올림', 운영따라가기: { 결과: '바쁨' } });
+  const values = [before, { ...before, [pins]: after[pins] }, { ...before, [seal]: after[seal] }, after];
+  let waited = 0;
+  assert.equal(confirmInstallation(busy, before, after, () => values.shift(), () => waited++), 3);
+  assert.equal(waited, 3);
+  assert.equal(confirmInstallation(busy, before, after, () => after, assert.fail), 0);
+  waited = 0;
+  assert.throws(() => confirmInstallation(busy, before, after, () => before, () => waited++),
+    { code: 'ERR_ASSERTION' });
+  assert.equal(waited, 120);
+  const noPause = () => { throw Error('unexpected pause'); };
+  for (const log of ['bad', '{}', busy.replace('올림', '멈춤'), busy.replace('바쁨', '실패')]) {
+    assert.throws(() => confirmInstallation(log, before, after, () => before, noPause), { code: 'ERR_ASSERTION' });
+  }
+  assert.throws(() => confirmInstallation(busy, before, after, () => ({ ...before, [pins]: 'third' }), noPause),
+    { code: 'ERR_ASSERTION' });
+  assert.throws(() => confirmInstallation(busy, before, after, () => { throw Error('unreadable'); }, noPause),
+    /unreadable/);
+});
+
+test('파일이 먼저 교체돼도 운영 갱신 잠금이 풀린 뒤 읽고 일시적인 공유 오류만 다시 확인한다', () => {
+  const { confirmInstallation } = require('../tools/lib/solio-index-refresh.cjs');
+  const before = { [pins]: 'old', [seal]: 'old-index' }, after = { [pins]: 'new', [seal]: 'new-index' };
+  const busy = JSON.stringify({ 결과: '올림', 운영따라가기: { 결과: '바쁨', 이유: '다른 갱신이 돌고 있다' } }, null, 2);
+  let pauses = 0, reads = 0;
+  const delays = ['ENOENT', 'EBUSY', 'EACCES', 'EPERM'];
+  const count = confirmInstallation(busy, before, after, () => {
+    assert.ok(pauses >= 2);
+    reads++;
+    if (delays.length) throw Object.assign(Error('locked'), { code: delays.shift() });
+    return after;
+  }, () => pauses++, () => pauses < 2);
+  assert.equal(count, 6);
+  assert.equal(reads, 5);
+  pauses = 0;
+  assert.throws(() => confirmInstallation(busy, before, after, assert.fail, () => pauses++, () => true),
+    /SOLIO_OPERATIONS_STILL_BUSY/);
+  assert.equal(pauses, 120);
+  assert.throws(() => confirmInstallation(busy, before, after, () => {
+    throw Object.assign(Error('still unavailable'), { code: 'EBUSY' });
+  }, () => {}, () => false), /still unavailable/);
+});
+
+test('운영 잠금 파일 조회의 일시적 공유 오류와 영구 오류를 구분한다', t => {
+  const { confirmInstallation } = require('../tools/lib/solio-index-refresh.cjs');
+  const dir = temp(t);
+  const previous = process.env.SYNK_운영사본_상태;
+  process.env.SYNK_운영사본_상태 = dir;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SYNK_운영사본_상태;
+    else process.env.SYNK_운영사본_상태 = previous;
+  });
+  const lock = path.join(dir, '갱신.lock');
+  const busy = JSON.stringify({ 결과: '올림', 운영따라가기: { 결과: '바쁨' } });
+  const after = { [pins]: 'new', [seal]: 'new-index' };
+  const real = fs.lstatSync;
+  const errors = ['EPERM', 'EBUSY', 'EACCES'];
+  let permanent = false;
+  t.mock.method(fs, 'lstatSync', (file, ...opts) => {
+    if (file === lock && (permanent || errors.length)) {
+      throw Object.assign(Error('lock sharing'), { code: permanent ? 'EPERM' : errors.shift() });
+    }
+    return real(file, ...opts);
+  });
+  assert.equal(confirmInstallation(busy, {}, after, () => after, () => {}), 3);
+  permanent = true;
+  let pauses = 0;
+  assert.throws(() => confirmInstallation(busy, {}, after, assert.fail, () => pauses++), /lock sharing/);
+  assert.equal(pauses, 120);
+});
+
+test('운영 파일만 교체됐거나 커밋 뒤 파일이 달라지면 적용된 판을 보고하지 않는다', t => {
+  const { confirmApplied } = require('../tools/lib/solio-index-refresh.cjs');
+  const d = temp(t);
+  const git = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=Fixture',
+    '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: d, windowsHide: true, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'test');
+  fs.mkdirSync(path.dirname(path.join(d, pins)), { recursive: true });
+  const after = { [pins]: 'new\n', [seal]: 'new-index\n' };
+  for (const file of [pins, seal]) fs.writeFileSync(path.join(d, file), 'before\n');
+  git('add', '--', pins, seal);
+  git('commit', '-q', '-m', 'old');
+  for (const file of [pins, seal]) fs.writeFileSync(path.join(d, file), after[file]);
+  assert.throws(() => confirmApplied(d, after), { code: 'ERR_ASSERTION' });
+  git('commit', '-qam', 'new');
+  assert.equal(confirmApplied(d, after), git('rev-parse', 'HEAD'));
+  fs.appendFileSync(path.join(d, seal), 'changed');
+  assert.throws(() => confirmApplied(d, after), { code: 'ERR_ASSERTION' });
+});

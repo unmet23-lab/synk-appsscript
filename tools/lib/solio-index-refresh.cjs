@@ -267,6 +267,50 @@ function snapshot(root) {
   return { [pins]: read(root, pins), [seal]: read(root, seal) };
 }
 
+// The remote push can finish while a different updater still owns the
+// operating checkout. Read its existing lock only, never acquire or clear it.
+function updatingOps() {
+  const state = process.env.SYNK_운영사본_상태 || path.join(process.env.LOCALAPPDATA, 'synk', 'ops');
+  return !!fs.lstatSync(path.join(state, '갱신.lock'), { throwIfNoEntry: false });
+}
+
+function confirmInstallation(log, before, after, readPair = () => snapshot(ops),
+    pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500),
+    updating = updatingOps) {
+  let result;
+  try { result = JSON.parse(String(log)); } catch { /* strict check below */ }
+  const busy = result?.결과 === '올림' && result.운영따라가기?.결과 === '바쁨';
+  for (let waits = 0; ; waits++) {
+    if (waits) pause();
+    let current;
+    try {
+      if (busy && updating()) {
+        if (waits >= 120) throw Error('SOLIO_OPERATIONS_STILL_BUSY');
+        continue;
+      }
+      current = readPair();
+    } catch (error) {
+      if (busy && waits < 120 && ['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code)) continue;
+      throw error;
+    }
+    if (busy && waits < 120 && [pins, seal].every(file =>
+        current[file] === before[file] || current[file] === after[file]) &&
+        (current[pins] !== after[pins] || current[seal] !== after[seal])) continue;
+    assert.deepEqual(current, after);
+    return waits;
+  }
+}
+
+// Do not report a checkout whose files changed before its Git ref.
+function confirmApplied(root, after) {
+  const applied = git(root, 'rev-parse', 'HEAD');
+  for (const file of [pins, seal]) {
+    assert.equal(git(root, 'show', applied + ':' + file), after[file].trimEnd());
+  }
+  assert.deepEqual(snapshot(root), after);
+  return applied;
+}
+
 // The journal contains hashes, not replacement bytes. Recovery accepts only our
 // exact output (or the unchanged original) on the same clean base. Recover the
 // prior bytes from Git, never from operator input or the journal.
@@ -461,11 +505,11 @@ function refresh(workspace, record, save, pending = []) {
     for (const file of [pins, seal]) {
       assert.equal(git(root, 'show', 'origin/master:' + file), after[file].trimEnd());
     }
-    assert.deepEqual(snapshot(ops), after);
+    record.confirmWaits = confirmInstallation(log, before, after);
     assert.equal(pair(ops).hash, staged.hash);
     assert.equal(sha256Hex(exportRows(ops, staged.bin)), sha256Hex(operating));
     assert.deepEqual(scan(ops), operatingReport);
-    return { state: 'updated', binary: staged.hash, applied: git(ops, 'rev-parse', 'HEAD') };
+    return { state: 'updated', binary: staged.hash, applied: confirmApplied(ops, after) };
   } catch (error) {
     if (record.step === 'publish') {
       record.publishSummary = publishSummary(error.stdout);
@@ -480,4 +524,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
