@@ -207,6 +207,50 @@ const 덩이 = (s, 머리) => {
   const m = /\n(?:const |let |if \(mode)/.exec(뒤);
   return s.slice(i, i + 머리.length + (m ? m.index : 뒤.length));
 };
+test('글 태스크만 화면 신호를 기다리고, 입력창과 단추가 함께 준비돼야 일찍 진행한다', () => {
+  const src = 페이지();
+  const body = src.slice(src.indexOf('const 태스크준비 ='), src.indexOf('const 화면대기 ='));
+  const make = new Function('document', 'location', body + '\nreturn 태스크준비;');
+  const box = { getBoundingClientRect: () => ({ width: 100 }) };
+  const send = { ...box, disabled: false, getAttribute: () => null };
+  const ed = { ...box, innerText: '', contains: el => el === ed };
+  const tabs = [{ ...box, innerText: '태스크', matches: () => true }];
+  const doc = { activeElement: null, querySelectorAll: () => tabs,
+    querySelector: s => s.includes('prompt-input') ? ed : s.includes('메시지 보내기') ? send : null };
+  const loc = { pathname: '/u/0/app' };
+  const ready = make(doc, loc);
+  const step = 단계 => ready({ 단계, 길이: 2 });
+  assert.equal(step('첫화면'), true);
+  assert.equal(step('선택'), true);
+  tabs.push(tabs[0]);
+  assert.equal(step('선택'), false);
+  assert.equal(step('초점'), false);
+  doc.activeElement = ed;
+  assert.equal(step('지움'), true);
+  ed.innerText = '일';
+  assert.equal(step('지움'), false);
+  assert.equal(step('입력'), false);
+  ed.innerText = '일 이';
+  assert.equal(step('입력'), true);
+  send.disabled = true;
+  assert.equal(step('입력'), false);
+  assert.equal(step('접수'), false);
+  loc.pathname += '/abc';
+  assert.equal(step('접수'), true);
+  assert.match(src, /const 글태스크 = J.태스크 && mode === "보내기" && !files.length/);
+});
+test('태스크 화면 대기는 초점을 잃거나 로봇 확인으로 넘어가면 멈춘다', async () => {
+  const src = 페이지();
+  const body = src.slice(src.indexOf('const 화면대기 ='), src.indexOf('const 글태스크 ='));
+  const make = new Function('page','태스크준비','promptLen','사람넘김','fail', body + '\nreturn 화면대기;');
+  const page = { waitForFunction: async () => { throw Error('timeout'); }, url: async () => '/app' };
+  const wait = make(page, () => {}, 2, () => false, msg => { throw Error(msg); });
+  await assert.rejects(wait('초점', 5), /입력창/);
+  await assert.rejects(wait('지움', 5), /입력창/);
+  await wait('접수', 5);
+  page.url = async () => '/sorry';
+  await assert.rejects(wait('첫화면', 5), /로봇 확인/);
+});
 test('태스크 입력과 보낸 질문에 적은 한도 예문은 제외하고 별도 경고는 남긴다', () => {
   const 읽기 = new Function('page', 'document', 'location', 덩이(페이지(), 'const state = () =>') + '\nreturn state();');
   function 확인(초안, 질문, 경고, 옛화면 = false) {

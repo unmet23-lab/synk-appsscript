@@ -628,6 +628,45 @@ const 위치창닫기 = async () => {
   return true;
 };
 
+// 글만 보내는 태스크의 화면 전환을 기다린다. 브라우저 안에서 읽기만 하고,
+// 이 신호만으로 전송이나 접수 성공을 판정하지 않는다.
+const 태스크준비 = ({ 단계, 길이 }) => {
+  if (location.pathname.includes("/sorry")) return true;
+  if (단계 === "접수") {
+    return /\/app\/[0-9a-f]+/.test(location.pathname) ||
+      !!document.querySelector('user-query, [data-test-id="user-query"]');
+  }
+  const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]') ||
+    document.querySelector('[data-test-id="prompt-input"]');
+  if (!ed || !ed.getBoundingClientRect().width) return false;
+  if (단계 === "첫화면") return true;
+  if (단계 === "초점") return ed.contains(document.activeElement);
+  const len = ed.innerText.replace(/\s+/g, "").length;
+  if (단계 === "지움") return len === 0 && ed.contains(document.activeElement);
+  if (단계 === "입력") {
+    const send = document.querySelector('[aria-label="메시지 보내기"]');
+    return len === 길이 && !!send?.getBoundingClientRect().width && !send.disabled &&
+      send.getAttribute("aria-disabled") !== "true";
+  }
+  if (단계 === "선택") {
+    const tabs = [...document.querySelectorAll('[role="tab"],button[aria-pressed]')]
+      .filter(e => e.getBoundingClientRect().width && /^(태스크|Tasks?)$/i.test(e.innerText.trim()));
+    return tabs.length === 1 && tabs[0].matches('[aria-selected="true"],[aria-pressed="true"]');
+  }
+  return false;
+};
+const 화면대기 = async (단계, timeout) => {
+  try {
+    await page.waitForFunction(태스크준비, { 단계, 길이: promptLen }, { timeout });
+  } catch (e) {
+    if (사람넘김(e) || !/timeout|timed out/i.test(e.message)) throw e;
+    // 늦은 화면은 아래의 원래 상태 검사에서 판정한다. 키 입력은 초점이 확실할 때만 한다.
+    if (단계 === "초점" || 단계 === "지움") await fail("태스크 입력창 준비 확인 실패", "멈춤");
+  }
+  if (/sorry/.test(await page.url())) await fail("로봇 확인 화면(sorry) — 멈춤, 유호님 손", "멈춤");
+};
+const 글태스크 = J.태스크 && mode === "보내기" && !files.length;
+
 // 같은 계정 첫 화면을 열고 sorry · 한도 · 계정을 본다(보내기 · 확인 · 사이드바 찾기). 한도 문구는 보낼 때만 멈춘다 — 읽기는 모델 몫이 없어도 된다.
 const 첫화면 = async () => {
   await page.info();
@@ -635,7 +674,7 @@ const 첫화면 = async () => {
   if (win.bounds.windowState === "minimized") { await page.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }); await page.waitForTimeout(1500); }
   await 알림막기(); // Gemini로 가기 전에 이 프로필의 gemini.google.com 알림을 「거부」로(12-09 — 보낸 직후 알림 권한 창이 공간을 사람 몫으로 넘겼다)
   for (let i = 0; ; i++) {
-    try { await page.goto(`https://gemini.google.com/u/${u}/app`); break; } catch (e) {
+    try { await page.goto(`https://gemini.google.com/u/${u}/app`, 글태스크 ? { waitUntil: "domcontentloaded" } : {}); break; } catch (e) {
       if (/navigation committed/.test(e.message)) break;
       if (i >= 2 || !/ERR_ABORTED|timeout/i.test(e.message)) throw e;
       await page.waitForTimeout(3000);
@@ -643,7 +682,11 @@ const 첫화면 = async () => {
   }
   let s = { mode: "", len: -1 };
   // sorry 화면에서는 입력창이 영영 안 뜬다 — 바퀴마다 주소부터 본다(11-07 확인 차례가 sorry 화면에서 이 고리를 다 돌며 a 줄을 26분 쥠)
-  for (let i = 0; i < 45; i++) { await page.waitForTimeout(2000); if (/sorry/.test(await page.url().catch(() => ""))) break; s = await state().catch(() => ({ mode: "", len: -1, limit: false })); if (s.mode || s.len >= 0) break; }
+  if (글태스크) {
+    await 화면대기("첫화면", 90000);
+    s = await state();
+    log({ step: "task-ready" });
+  } else for (let i = 0; i < 45; i++) { await page.waitForTimeout(2000); if (/sorry/.test(await page.url().catch(() => ""))) break; s = await state().catch(() => ({ mode: "", len: -1, limit: false })); if (s.mode || s.len >= 0) break; }
   if (/sorry/.test(await page.url())) await fail("로봇 확인 화면(sorry) — 멈춤, 유호님 손", "멈춤");
   if (!J.태스크 && s.limit && mode !== "읽기") await fail("사용량 한도 문구가 보임", "멈춤");
   await 위치창닫기();
@@ -889,6 +932,7 @@ if (mode === "읽기") {
       if (!눌렀음 && v === "대기") {
         await page.click('loc=css:[data-synk-task="tab"]', { timeout: 8000, label: "Gemini 태스크 선택" });
         눌렀음 = true;
+        if (글태스크) { await 화면대기("선택", 700); continue; }
       }
       await page.waitForTimeout(700);
     }
@@ -1054,12 +1098,15 @@ if (mode === "읽기") {
 
     // 지시문 → 보내기
     await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch((e) => fail("입력창 누르기 실패: " + e.message));
-    await page.waitForTimeout(500);
+    if (글태스크) await 화면대기("초점", 2000);
+    else await page.waitForTimeout(500);
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Backspace");
-    await page.waitForTimeout(400);
+    if (글태스크) await 화면대기("지움", 2000);
+    else await page.waitForTimeout(400);
     await page.keyboard.insertText(prompt);
-    await page.waitForTimeout(2500);
+    if (글태스크) await 화면대기("입력", 2500);
+    else await page.waitForTimeout(2500);
     s = await state();
     if (Math.abs(s.len - promptLen) > 3) await fail(`지시문 길이가 다름 ${s.len}/${promptLen}`);
     if (s.mode && !OK(s.mode)) { await chooseCarbon(); s = await state(); if (!OK(s.mode)) await fail("보내기 직전 모드가 바뀜: " + s.mode); }
@@ -1105,8 +1152,9 @@ if (mode === "읽기") {
     // 보냈는지 — 대화 주소, 보낸 글의 지시문 앞머리, 멈춤 단추 가운데 하나. 60초가 지나도 보낸 글이 없고 입력창에 지시문이 그대로면 안 간 것.
     let url = await page.url(), sent = false, notSent = false, 근거 = "";
     const t1 = Date.now();
-    while (Date.now() - t1 < sentWait) {
-      await page.waitForTimeout(2000);
+    for (let poll = 0; Date.now() - t1 < sentWait; poll++) {
+      if (글태스크 && poll === 0) await 화면대기("접수", 2000);
+      else await page.waitForTimeout(2000);
       await 알림막기(); // 보낸 직후가 알림 권한을 묻는 때다 — 2초마다 다시 건다(12-09)
       // 권한 창으로 공간이 사람 몫이 됐으면 3분을 헛기다리지 않는다(12-09 02:40 — 「보낸 글도 대화 주소도 안 보임」으로 끝났다). 맨 끝 catch가 「권한창」으로 적는다
       const st = await state().catch((e) => { if (사람넘김(e)) throw e; return null; });

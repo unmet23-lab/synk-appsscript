@@ -1445,7 +1445,7 @@ async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
     clearInterval(자리살핌);
     놓기();
     console.log(`  ${시각()} 답 기다림 — ego 자리를 돌려준다(탭은 답을 받을 때까지 둔다)`);
-  }, 설정.살핌) : null;
+  }, job.태스크 && mode === '보내기' ? Math.min(설정.살핌, 200) : 설정.살핌) : null;
   if (자리살핌 && typeof 자리살핌.unref === 'function') 자리살핌.unref(); // 실행기가 끝나면 아래에서 멈춘다 — 혹시 남아도 프로세스를 붙잡지 않는다
   if (잠금) {
     const 여유 = 설정.끄기여유;
