@@ -15,6 +15,15 @@ const read=(over={})=>({at:'2026-12-18T00:00:00.000Z',url:'https://shop.example.
   feats:['우드 향','6시간 지속'],lines:[{t:'가까이 올수록 따뜻한 향',why:''},{t:'하루 끝까지 남는 잔향',why:''}],color:'',rec:{kind:'beauty',action:'buy'},images:[],logo:'',ai:false,...over});
 const fresh=(over={})=>({...emptyAnswers(),...over});
 
+test('A1 파일 목록 없이 없음만 표시한 칸에도 페이지 사진을 한 번씩 옮긴다',()=>{
+  const page={id:'page',source:'page',slot:'space'},mine={id:'mine',slot:'space'};
+  const a=fresh({kind:'beauty',slots:{front:{none:true},space:{files:[page,mine]},screens:{files:[{...page,slot:'screens'}]}}});
+  data.alignPagePhotos(a);
+  assert.deepEqual(a.slots.front,{none:false,files:[{...page,slot:'front'}]});
+  assert.deepEqual(a.slots.space.files,[mine]);
+  assert.deepEqual(a.slots.screens.files,[]);
+});
+
 test('손님이 직접 누른 행동은 읽기 추천과 우연히 같았어도 다음 읽기가 비우지 않는다(아스트라 1218h GA2)',async()=>{
   const readA=read({rec:{kind:'food',action:'ask'}}),readB=read({rec:{kind:'food',action:'buy'}});
   const picked=fresh({kind:'food',action:'ask',actionPicked:true});applyPageRead(picked,readA,null);applyPageRead(picked,readB,readA);

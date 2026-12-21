@@ -79,7 +79,11 @@ const KIND_WORDS=Object.freeze({
 const enHit=(line,word)=>new RegExp(`(^|[^a-z])${word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}([^a-z]|$)`).test(line);
 const kindScores=text=>{const line=String(text||'').toLowerCase(),flat=line.replace(/\s/g,''),score={};for(const [kind,[ko,en]] of Object.entries(KIND_WORDS))score[kind]=flat?ko.filter(word=>flat.includes(word)).length+en.filter(word=>enHit(line,word)).length:0;return score;};
 const bestOf=score=>{const best=Object.entries(score).sort((a,b)=>b[1]-a[1])[0];return best&&best[1]>0?best[0]:'';};
-export function guessKind(head,body=''){return isDigitalProduct(head)?'digital':bestOf(kindScores(head))||(isDigitalProduct(body)?'digital':bestOf(kindScores(body)));}
+const isDigitalHead=text=>isDigitalProduct(text)||/(?:^|[^a-z])pdf(?![a-z])/i.test(text);
+export function guessKind(head,body='',{allowDigital=true}={}){
+  const classify=text=>allowDigital&&isDigitalProduct(text)?'digital':bestOf(kindScores(text));
+  return classify(head)||classify(body);
+}
 
 // ── 정해진 뽑기 ──
 const resolveUrl=(value,base)=>{const raw=typeof value==='string'?value.trim():'';if(!raw||raw.length>1000)return '';try{const url=new URL(raw,base||undefined);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}};
@@ -116,20 +120,24 @@ export function pageFacts(page,pageUrl){
   const images=[...new Set([...imageUrlsOf(product?.image||digital?.image),metas['og:image:secure_url'],metas['og:image'],metas['og:image:url'],metas['twitter:image'],metas['twitter:image:src'],...imageUrlsOf(app?.screenshot)].map(item=>resolveUrl(item,base)).filter(Boolean))].slice(0,8);
   const logo=resolveUrl(imageUrlsOf(org?.logo||product?.brand?.logo||org?.image)[0],base);
   const themeRaw=String(metas['theme-color']||'').trim().toLowerCase(),color=/^#[0-9a-f]{6}$/.test(themeRaw)?themeRaw:/^#[0-9a-f]{3}$/.test(themeRaw)?'#'+[...themeRaw.slice(1)].map(c=>c+c).join(''):'';
-  const evidence=[base,pageUrl,name,page?.title,description,metas['og:type'],metas['og:title'],metas['og:description'],metas['product:category'],metas.keywords,textOf(product?.category),textOf(product?.description)].join(' ');
-  const typed=digital||isDigitalProduct(evidence)?'digital':app?'app':local&&!product?'place':'';
+  const headEvidence=[base,pageUrl,name,page?.title,metas['og:title'],metas['product:category'],textOf(product?.category)].join(' ');
+  const digitalTyped=Boolean(digital);
+  const typed=digitalTyped?'digital':app?'app':local&&!product?'place':'';
+  const strongDigital=digitalTyped||(!typed&&isDigitalHead(headEvidence));
   const ogProduct=/^product/i.test(String(metas['og:type']||''));
-  let kind=typed||guessKind([name,description,textOf(product?.category)].join(' '),String(page?.text||'').slice(0,4000));
-  if(ogProduct&&['app','place','brand',''].includes(kind))kind=guessKind([name,description].join(' '))||'living';
-  if(!kind)kind=product?'living':org?'brand':'brand';
+  // 상품 설명과 본문에는 사은품으로 주는 전자책이나 강의도 나온다. 디지털 상품은 위의 제목, 주소, 분류로 확인한다.
+  const options={allowDigital:!product&&!ogProduct};
+  let kind=strongDigital?'digital':typed||guessKind([name,description,textOf(product?.category)].join(' '),String(page?.text||'').slice(0,4000),options);
+  if(!typed&&ogProduct&&['app','place','brand',''].includes(kind))kind=guessKind([name,description].join(' '),'',options)||'living';
+  if(!kind)kind=product?'living':'brand';
   const pool=sentences([textOf(product?.description),description].filter(Boolean).join('\n')).filter(item=>item!==name);
   const feats=[...new Set(pool.filter(item=>item.length>=4&&item.length<=60))].slice(0,3);
   const lines=[...new Set(pool.filter(item=>item.length>=6&&fitsLine(item)))].slice(0,3);
-  return {name,brand,price,description,images,logo,color,kind,feats,lines,product:!!product};
+  return {name,brand,price,description,images,logo,color,kind,feats,lines,product:!!product,digital:strongDigital};
 }
 // 이름과 한 줄 소개만 있을 때(주소 없음 · 못 읽음).
 export function noteFacts(name,note){
-  const kind=guessKind([name,note].join(' '))||'living',pieces=sentences(note).filter(Boolean);
+  const kind=guessKind(name,note)||'living',pieces=sentences(note).filter(Boolean);
   return {name:clip(name,120),brand:'',price:'',description:clip(note,400),images:[],logo:'',color:'',kind,feats:pieces.filter(item=>item.length<=60).slice(0,3),lines:pieces.filter(item=>item.length>=6&&fitsLine(item)).slice(0,3),product:false};
 }
 // AI 없이 낸 추천(까닭 글은 비운다 — 화면이 자기 말로 채운다).
@@ -330,7 +338,9 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
     // 캡처는 AI가 그림에서 이름을 얻었을 때만 읽은 것이다. AI가 답했는데 이름이 없으면 까닭은 'capture'다(손님이 이름을 적어 잇는다).
     // AI가 답하지 못했으면(하루 상한, 장애, 시간 넘김, 키 없음) 'busy'다. 캡처 탓으로 알리면 손님이 다른 캡처로 헛수고를 되풀이한다(12-15 설계 검토).
     const ok=shot?!!ai?.name:!!page?.ok&&!!(ai?.name||facts.name),reason=(url||shot)&&!ok?clip(page?.ok?'empty':shot?(ai?'capture':'busy'):page?.reason||'error',40):'',keep=!!page?.ok&&(ok||!!name);
-    const kind=facts.kind==='digital'||isDigitalProduct([url,name,note,ai?.name].join(' '))?'digital':ai?.kind||facts.kind,plain=plainRec(kind);
+    // 열린 페이지의 주소는 JSON-LD와 함께 이미 판정했다.
+    const digital=facts.digital||isDigitalHead([page?.ok?'':url,name,ai?.name].join(' '));
+    const kind=digital?'digital':ai?.kind||facts.kind,plain=plainRec(kind);
     const lines=(ai?.lines?.length?ai.lines:facts.lines.map(t=>({t,why:''}))).slice(0,3);
     const out={
       at:new Date(now()).toISOString(),url:url||'',ok,...(reason?{reason}:{}),...(shot?{from:'capture'}:{}),

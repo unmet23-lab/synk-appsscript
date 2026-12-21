@@ -264,6 +264,7 @@ export function alignPagePhotos(a){
   for(const [key,slot] of Object.entries(a.slots)){
     if(key===to||key==='logo'||!slot.files?.some(file=>file.source==='page'))continue;
     const target=a.slots[to]??={files:[]};
+    if(!Array.isArray(target.files))target.files=[];
     for(const file of slot.files)if(file.source==='page'&&!target.files.some(item=>item.id===file.id))target.files.push({...file,slot:to});
     target.none=false;
     slot.files=slot.files.filter(file=>file.source!=='page');

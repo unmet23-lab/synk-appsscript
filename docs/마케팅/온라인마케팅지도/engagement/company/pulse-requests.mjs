@@ -925,7 +925,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
     /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):AUDIT_CORE_FIELDS.every(key=>(before[key]??'')===(kept[key]??''));
     const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
-    if((kept.kind||kept.pendingProduct)&&request.files?.length){
+    const pendingProduct=kept.pendingProduct||(!kept.kind&&incoming?.pendingProduct===true);
+    if((kept.kind||pendingProduct)&&request.files?.length){
       const slot=pagePhotoSlot(kept.kind);
       const ids=new Set(request.files.filter(file=>file.source==='page'&&file.slot!=='logo'&&file.slot!==slot).map(file=>file.id));
       if(ids.size){

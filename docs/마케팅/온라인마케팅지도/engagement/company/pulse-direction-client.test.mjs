@@ -146,6 +146,18 @@ test('the home page and the request words name the first check as direction and 
   const flow=read('request-flow.mjs');assert.match(flow,/방향 두 안과 값 · 받으실 날을 보내 드려요/);assert.ok(flow.includes("[k('방향 두 안을 보내 드려요'),"));assert.ok(flow.includes('<li><b>${esc(t(title))}</b>'),'다국어 판 2: 접수증의 다음 일은 번역 틀을 지난 한 줄씩');
   const css=read('film.css');assert.match(css,/\.sx-dp\{--frame:min\(37vw,calc\(100dvh\*9\/16\),calc\(\(100vw - 400px\)\/2\)\)/);assert.match(css,/\.sx-dp-kv dd\{[^}]*white-space:nowrap/);
 });
+test('A2 제안 모델이 사라지고 업종별 후보도 없으면 방향 그림을 무대에만 띄운다',()=>{
+  const p=roomModel(project({direction:open({modelId:'Z99'}),answers:{kind:''}}));
+  assert.equal(p.direction.noModel,false);
+  const html=directionView(p);
+  assert.match(html,/class="sx-dp-still" data-dp-frame="a"/);
+  assert.doesNotMatch(html,/class="sx-dp-hero"|class="sx-dp-hall"/);
+  assert.match(html,/data-stage="still"/);
+  const fallback=directionView(roomModel(project({direction:open({modelId:'Z99'})})));
+  assert.match(fallback,/data-stage="models"/);
+  assert.match(fallback,/class="sx-dp-hero"/);
+  assert.match(fallback,/class="sx-dp-hall"/);
+});
 test('a product-only proposal shows the direction picture on the stage with its sample buttons; a persona shows its face; a changed proposal drops the old screen state',()=>{
   const p=roomModel(project({direction:open({modelId:undefined}),answers:{modelChoice:'none'}})),html=directionView(p);
   assert.equal(p.direction.noModel,true);
@@ -158,6 +170,7 @@ test('a product-only proposal shows the direction picture on the stage with its 
   withPersona.studio.strategy.data={castingSelection:{personaRef:ids}};withPersona.persona={id:ids.personaId,name:'맞춤 인물 미나',revision:{id:ids.revisionId,reference:{assets:[{url:'/pulse/api/persona/face.jpg',mimeType:'image/jpeg'}]}}};
   const persona=roomModel(withPersona);assert.deepEqual(persona.direction.persona,{name:'맞춤 인물 미나',image:'/pulse/api/persona/face.jpg'});
   const face=directionView(persona);assert.match(face,/data-stage="persona"/);assert.match(face,/<img class="sx-q-fill" src="\/pulse\/api\/persona\/face\.jpg" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">맞춤 인물 미나<\/p>/);
+  assert.match(face,/class="sx-dp-hero"/);
   assert.match(face,/<span class="sx-fold is-status is-done"><span class="sx-fold-ico"><img src="\/pulse\/api\/persona\/face\.jpg"[^>]*><\/span><span class="sx-fold-t"><small>인물<\/small><span>맞춤 인물 미나<\/span>/);assert.doesNotMatch(face,/data-dp-fold="(outfit|hair|model)"/);
   assert.match(read('views.mjs'),/ui:s\.directionUi\?\.key===key\?s\.directionUi:\{\}/,'old model, open sheets and the neither view are dropped before a new proposal is drawn');
   assert.match(read('app.mjs'),/if\(s\.directionUi\?\.key!==key\)s\.directionUi=\{key\};directionHandle=mountDirection\(main,info,\{ui:s\.directionUi,animate\}\);/);

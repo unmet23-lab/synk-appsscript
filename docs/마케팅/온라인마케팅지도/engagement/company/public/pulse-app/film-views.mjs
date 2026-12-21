@@ -485,8 +485,8 @@ function dpFolds(d,ui){
 // 무대: 모델이 있는 의뢰는 후보 복도(1판 복도와 같은 띠 — 저절로 넘기지 않고 고른 사람이 가운데에서 걷는다), 모델 없는 의뢰는 보는 방향의 그림,
 // 맞춤 인물 · 전용 인물은 그 인물 그림 한 장(기준 얼굴이 아직 없으면 보는 방향의 그림).
 const zoomButton=o=>`<button type="button" class="sx-dp-zoom" data-dp-zoom="${esc(o.id)}" aria-label="${esc(t('{name} 크게 보기',{name:o.name}))}" aria-haspopup="dialog"${o.src?'':' hidden'}><span aria-hidden="true">＋</span></button>`;
-function dpStage(d,ui){
-  if(!d.noModel){const ids=dpCandidates(d);if(ids.length)return `<div class="sx-dp-hall" id="dp-hall">${hallView(hallModels(ids),{start:dpModelId(d,ui),key:`dp:${ids.join(',')}`,hold:false,label:t('모델 고르기')})}</div><p class="sx-small sx-room-hint" data-dp-hint>${esc(dpHint(d,ui))}</p>`;}
+function dpStage(d,ui,ids){
+  if(ids.length)return `<div class="sx-dp-hall" id="dp-hall">${hallView(hallModels(ids),{start:dpModelId(d,ui),key:`dp:${ids.join(',')}`,hold:false,label:t('모델 고르기')})}</div><p class="sx-small sx-room-hint" data-dp-hint>${esc(dpHint(d,ui))}</p>`;
   if(d.persona?.image)return `<img class="sx-q-fill" src="${esc(d.persona.image)}" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">${esc(d.persona.name)}</p>`;
   const o=focusOf(d,ui);
   return `<div class="sx-dp-still" data-dp-frame="${esc(o.id)}" data-dp-stage-frame>${o.src?`<img class="sx-q-fill" src="${esc(o.src)}" data-cap alt="" decoding="async" data-dp-still>`:'<img class="sx-q-fill" data-cap alt="" decoding="async" data-dp-still hidden>'}${zoomButton(o)}<p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">${esc(o.no)}</span> ${esc(o.name)}</p></div><div class="sx-dp-stage-acts" data-dp-stage-acts>${dpFilmButtons(o)}</div>`;
@@ -521,17 +521,18 @@ const lookFields=(d,ui)=>{if(!d.looks)return '';const now=lookOf(lookModel(d,ui)
 export function directionView(p,{top='',ui={},journal='',bar=false}={}){
   const d=p.direction;seedDirection(d,ui);
   const c=dpCopy(d,ui),o=focusOf(d,ui);
+  const ids=d.noModel?[]:dpCandidates(d),stage=ids.length?'models':d.persona?.image?'persona':'still';
   return `<div class="sx-room is-direction" data-state="direction" data-room-a data-dp${ui.sheet?` data-sheet="${esc(ui.sheet)}"`:''}>
     ${bar?exampleHead(p,{tab:'pick'}):''}
-    <section class="sx-room-a" data-stage="${d.noModel?(d.persona?.image?'persona':'still'):'models'}">
+    <section class="sx-room-a" data-stage="${stage}">
       <div class="sx-room-intro">
         ${top}
         <p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"></i>${esc(t('내 차례'))}<span>${esc(t('방향과 모델 확인'))} <b class="sx-no">1/3</b></span>${d.round>1?`<span>${esc(t('다시 보내 드린 안'))}</span>`:''}</p>
         <h1 class="sx-display" data-room-title data-dp-title>${esc(c.title)}</h1>
         <p class="sx-body sx-room-lead" data-room-in data-dp-lede>${esc(c.lede)}</p>
       </div>
-      ${!d.noModel||d.persona?.image?`<div class="sx-dp-hero" data-dp-hero${o.src?'':' hidden'}><img${o.src?` src="${esc(o.src)}"`:''} alt="" decoding="async">${zoomButton(o)}</div>`:''}
-      <div class="sx-room-stage" data-room-stage data-dp-stage>${dpStage(d,ui)}</div>
+      ${stage!=='still'?`<div class="sx-dp-hero" data-dp-hero${o.src?'':' hidden'}><img${o.src?` src="${esc(o.src)}"`:''} alt="" decoding="async">${zoomButton(o)}</div>`:''}
+      <div class="sx-room-stage" data-room-stage data-dp-stage>${dpStage(d,ui,ids)}</div>
       <div class="sx-room-side">
         <div class="sx-room-main">
           ${d.lead?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(d.lead)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager||t('담당자'))}</b></figcaption>${whoMark(p.manager)}</figure>`:''}

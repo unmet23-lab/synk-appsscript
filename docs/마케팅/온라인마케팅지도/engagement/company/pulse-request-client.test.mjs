@@ -1098,6 +1098,20 @@ test('제품 광고 선택은 업종을 고르기 전에도 저장하고 복원�
     second.flow.unmount();
   });
 });
+test('B2 세부 업종 없이 제품 광고로 제출해도 페이지 사진은 정면 칸으로 옮긴다',async()=>{
+  const {applyRequestAction}=await import('./pulse-requests.mjs');
+  const files=['space','screens','scene','logo'].map(slot=>({id:slot,source:'page',slot}));
+  files.push({id:'mine',slot:'space'});
+  const studio={request:request({status:'writing',files}),assets:structuredClone(files)};
+  const answers=answersForServer({...full(),kind:'',pendingProduct:true,slots:{front:{none:true}}});
+  applyRequestAction({studio,staff:false,input:{action:'request_submit',answers},stamp:{at:'2026-12-21T00:00:00Z'}});
+  assert.equal(studio.request.status,'submitted');
+  assert.equal(studio.request.answers.pendingProduct,false);
+  for(const list of [studio.request.files,studio.assets]){
+    assert.deepEqual(list.map(file=>file.slot),['front','front','front','logo','space']);
+  }
+  assert.equal(studio.request.answers.slots.front,undefined);
+});
 test('추천대로 마무리와 빠른 의뢰의 보내기 창에서 보는 사람을 선택 입력한다',async()=>{
   await withFlow(async mount=>{
     const m=mount({...emptyAnswers(),kind:'digital'},{step:'more'});
@@ -1109,6 +1123,38 @@ test('추천대로 마무리와 빠른 의뢰의 보내기 창에서 보는 사�
     m.host.dispatchEvent({type:'input',target:flowNode({id:'pq-audience',value:'첫 창업자'})});
     assert.equal(answersForServer(m.answers).audience,'첫 창업자');
   });
+});
+
+test('B1 설명이나 본문에 나온 사은품은 매장과 앱, 실물 상품의 업종을 바꾸지 않는다',async()=>{
+  const {pageFacts}=await import('./pulse-request-read.mjs');
+  for(const [type,title,kind] of [['LocalBusiness','오후 카페','place'],['SoftwareApplication','일정 관리','app'],['Product','진정 세럼','beauty'],['Product','수제 비누','living']]){
+    const description='PDF 가이드 증정, 전자책 이벤트';
+    const page={title,ld:[JSON.stringify({'@type':type,name:title,description})],metas:type==='Product'?{}:{'og:description':description},text:'회원 전용 강의 제공'};
+    assert.equal(pageFacts(page,'https://example.com/item').kind,kind,title);
+  }
+});
+
+test('B1 소개에만 나온 전자책은 AI 분류를 덮지 않고 제목, 주소, 구조화된 디지털 상품은 우선한다',async()=>{
+  const {createPulseRequestReader}=await import('./pulse-request-read.mjs');
+  const reader=page=>createPulseRequestReader({
+    env:{PULSE_READ_ANTHROPIC_API_KEY:'x'.repeat(24)},fetchPage:async()=>({ok:true,...page}),
+    fetchImpl:async()=>({ok:true,json:async()=>({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({kind:'app',action:'install'})}]})}),
+  });
+  const app=await reader().read({name:'일정 관리 앱',note:'신규 가입 시 전자책 증정'});
+  assert.equal(app.read.ai,true);
+  assert.equal(app.read.rec.kind,'app');
+  const weak=await reader({title:'일정 관리',metas:{'og:description':'전자책 이벤트'}}).read({url:'https://example.com/item'});
+  assert.equal(weak.read.rec.kind,'app');
+  for(const page of [
+    {title:'습관 기록 PDF'},
+    {title:'앱 다운로드',url:'https://synk.im/ai/book'},
+    {title:'일정 관리',ld:[JSON.stringify({'@type':'Book'})]},
+    {title:'일정 관리',metas:{'product:category':'템플릿'}},
+  ]){
+    const {read}=await reader(page).read({url:page.url||'https://example.com/item'});
+    assert.equal(read.rec.kind,'digital',page.title);
+    assert.equal(read.rec.action,'buy');
+  }
 });
 
 test('책과 강의는 상세 주소, 메타, 직접 입력에서 디지털 상품으로 읽고 직원 요약에도 같은 이름이 나온다',async()=>{
