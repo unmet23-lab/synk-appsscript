@@ -30,8 +30,11 @@ test('L0 공급자마다 원래 업무만 리허설 SQL과 주간 증류에서 �
 test('closed_features는 판단기가 쓰는 닫힌 특징만 같은 이름으로 투영한다', () => {
   const body = sql.match(/jsonb_strip_nulls\(jsonb_build_object\(([^)]+)\)\) as closed_features/)?.[1];
   assert.ok(body);
+  const mailRfcKeys = ['hasUnsubscribe', 'autoSubmitted', 'isBulk'];
   assert.deepEqual(body.split(/,\s*/).map(s => s.trim()), decision.sovereignFeatureKeys.flatMap(k =>
-    ["'" + k + "'", "t.state_snapshot->'" + k + "'"]));
+    [`'${k}'`, mailRfcKeys.includes(k)
+      ? `case when t.task_signature = 'motif.mail_triage.verdict' then t.state_snapshot->'${k}' end`
+      : `t.state_snapshot->'${k}'`]));
 });
 
 test('관측 정답원의 업무와 선택지가 주간 증류, 리허설, 판단기의 계약에 맞는다', () => {

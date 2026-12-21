@@ -82,7 +82,6 @@ function 정책점검(manifestPath, packPath, now, 원문포함 = false) {
 function 댓글자문합산({ fluencyAdvisoryStatsFile, env = process.env } = {}) {
   let 진단;
   try { 진단 = require('./댓글고유진단.js'); } catch { return null; }
-  const 읽어보기 = statsFile => { try { return 진단.읽기댓글자문통계({ statsFile, env }); } catch { return null; } };
   let 대상;
   if (fluencyAdvisoryStatsFile) 대상 = [fluencyAdvisoryStatsFile];
   else if (process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT) {
@@ -91,7 +90,13 @@ function 댓글자문합산({ fluencyAdvisoryStatsFile, env = process.env } = {}
     if (env.SYNK_FLUENCY_ADVISORY_STATS) 대상.push(진단.통계경로(undefined, env));
     if (env.SYNK_FLUENCY_ADVISORY_SERVER_STATS) 대상.push(진단.서버수신통계경로(undefined, env));
   } else 대상 = [진단.통계경로(undefined, env), 진단.서버수신통계경로(undefined, env)];
-  const 통계들 = [...new Set(대상)].map(읽어보기);
+  return 자문합산(대상, statsFile => 진단.읽기댓글자문통계({ statsFile, env }));
+}
+
+function 자문합산(대상, 읽어보기) {
+  const 통계들 = [...new Set(대상.filter(Boolean))].map(file => {
+    try { return 읽어보기(file); } catch { return null; }
+  });
   const 유효 = 통계들.filter(Boolean);
   if (!유효.length) return null;
   const 합 = { total: 0, hits: 0, misses: 0, agreed: 0, disagreed: 0 };
@@ -104,6 +109,7 @@ function 댓글자문합산({ fluencyAdvisoryStatsFile, env = process.env } = {}
 function 고유엔진건강점검({
   manifestPath = 기본매니페스트, packPath = 기본팩, stateFile = 고유엔진상태경로(manifestPath),
   now = new Date(), persist = false, guardAdvisoryStatsFile, fluencyAdvisoryStatsFile, env = process.env,
+  motifMailAdvisoryStatsFile, tasteFinalCheckAdvisoryStatsFile, guardWeakeningAdvisoryStatsFile,
 } = {}) {
   const result = 정책점검(manifestPath, packPath, now);
   if (guardAdvisoryStatsFile || !(process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)) {
@@ -120,6 +126,29 @@ function 고유엔진건강점검({
   const 명시경로 = env !== process.env && Boolean(env.SYNK_FLUENCY_ADVISORY_STATS || env.SYNK_FLUENCY_ADVISORY_SERVER_STATS);
   if (fluencyAdvisoryStatsFile || 명시경로 || !(process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)) {
     result.fluencyAdvisory = 댓글자문합산({ fluencyAdvisoryStatsFile, env });
+  }
+  const 시험 = process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT;
+  const 메일명시 = env !== process.env && (env.SYNK_MAIL_ADVISORY_STATS || env.SYNK_MAIL_ADVISORY_SERVER_STATS || env.SYNK_MAIL_STATE_DIR);
+  if (motifMailAdvisoryStatsFile || 메일명시 || !시험) {
+    result.motifMailAdvisory = null;
+    try {
+      const 진단 = require('./메일고유진단.js');
+      const 대상 = motifMailAdvisoryStatsFile ? [motifMailAdvisoryStatsFile]
+        : [진단.통계경로(undefined, env), 진단.서버수신통계경로(undefined, env)];
+      result.motifMailAdvisory = 자문합산(대상, statsFile => 진단.읽기메일자문통계({ statsFile, env }));
+    } catch { /* 참고 통계 */ }
+  }
+  for (const [field, profile, file, envKey] of [
+    ['tasteFinalCheckAdvisory', 'finalCheck', tasteFinalCheckAdvisoryStatsFile, 'SYNK_FINAL_CHECK_ADVISORY_STATS'],
+    ['guardWeakeningAdvisory', 'testWeakening', guardWeakeningAdvisoryStatsFile, 'SYNK_WEAKENING_ADVISORY_STATS'],
+  ]) {
+    if (시험 && !file && !(env !== process.env && env[envKey])) continue;
+    result[field] = null;
+    try {
+      const 진단 = require('./관문고유진단.js');
+      const 대상 = 진단.통계경로(profile, file, env);
+      result[field] = 자문합산([대상], statsFile => 진단.읽기관문자문통계({ profile, statsFile, env }));
+    } catch { /* 참고 통계 */ }
   }
   if (result.status !== 'active') return result;
 

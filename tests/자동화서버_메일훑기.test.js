@@ -1187,6 +1187,21 @@ test('메일 L0은 불리언이 아닌 발송 신호를 분류와 포집 모두�
   }
 });
 
+test('메일 L0은 누락된 발송 신호를 채워 포집과 자문에 같은 여섯 특징을 보낸다', async t => {
+  const { L0메일포집 } = await imp('bin/메일훑기.mjs');
+  const 진단 = require('../tools/lib/메일고유진단.js');
+  const snapshots = [], inputs = [], pending = [];
+  t.mock.method(require('../tools/lib/고유학습포집.js'), 'capturePrivateDecision', async build => snapshots.push(build().stateSnapshot));
+  t.mock.method(진단, '메일고유예측', async ({ env, ...features }) => inputs.push(features));
+  t.mock.method(진단, '기록메일자문통계', () => {});
+  const mail = { 보낸곳: 'notify@media.example' };
+  L0메일포집([mail, { ...mail, 대량메일: true, 자동제출: 1 }], new Set(), { SYNK_MAIL_STATE_DIR: 'unused' }, pending);
+  await Promise.all(pending);
+  const expected = { category: 'info', urgent: false, structured: true, hasUnsubscribe: false, autoSubmitted: false, isBulk: false };
+  assert.deepEqual(snapshots, [expected, { ...expected, isBulk: true }]);
+  assert.deepEqual(inputs, snapshots);
+});
+
 test('메일 L0은 발송 신호를 조합하되 사람의 CRM 메일과 기관, 중요 알림, 회신은 검토에 남긴다', async () => {
   const { L0메일선분류 } = await imp('bin/메일훑기.mjs');
   const 사람 = { 보낸곳: 'john@partner.example', 제목: '자료 공유' };
@@ -1261,4 +1276,78 @@ test('mail-sweep은 메일 처리 중 오류가 나도 기록을 공유하고 �
   fs.symlinkSync(box, link, process.platform === 'win32' ? 'junction' : 'dir');
   assert.deepEqual(await mailSweep({ ...c, env: { SYNK_TIER4_SPOOL_DIR: link } }), skipped);
   assert.equal(mode(), process.platform === 'linux' ? 0o600 : originalMode);
+});
+
+test('메일 자문은 일반 계정의 L0 판정만 대조하고 서버는 지문 없는 요약만 내보낸다', async t => {
+  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
+  const { 메일훑기, 건수만계정 } = await imp('bin/메일훑기.mjs');
+  const 진단 = require('../tools/lib/메일고유진단.js');
+  const { p } = await 서버폴더(t);
+  const env = { SYNK_MAIL_STATE_DIR: path.join(p.state, 'mail') };
+  const calls = [];
+  t.mock.method(진단, '메일고유예측', async input => {
+    calls.push(input);
+    return { ok: true, verdict: input.urgent ? 'skip' : 'review' };
+  });
+  계정들(p, ['mail@example.com', 건수만계정]);
+  const nowSec = 지금ms / 1000;
+  const { fetch } = 가짜메일({
+    'rt-mail@example.com': [
+      통('private-1', nowSec - 60, { from: 'notifications@github.com', subject: 'private-title' }),
+      통('private-2', nowSec - 30, { from: 'customer@example.org', subject: '긴급 문의', snippet: 'private-snippet' }),
+    ],
+    ['rt-' + 건수만계정]: [통('private-founder', nowSec - 40, { from: 'notifications@github.com' })],
+  });
+  const summarized = [];
+  const result = await mailSweep({ p, now: () => 지금ms, log() {},
+    메일: opts => 메일훑기({ ...opts, fetch, 판단env: env, L0분류: true,
+      요약: async input => { summarized.push(...JSON.parse(input)); return '{"요약":["확인"],"중요":[]}'; } }) });
+  assert.equal(result.status, 'ok');
+  assert.equal(result.detail.l0Routine, 1);
+  assert.deepEqual(summarized.map(x => x.제목), ['긴급 문의']);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(JSON.stringify(calls), /private-|@|긴급 문의/);
+  const stats = 진단.읽기메일자문통계({ env });
+  assert.deepEqual([stats.total, stats.hits, stats.disagreed], [2, 2, 2]);
+  const file = path.join(p.exports, 'mail-sweep', 진단.filename);
+  assert.deepEqual(JSON.parse(읽(file)), 진단.요약메일자문통계(stats));
+  assert.doesNotMatch(읽(file), /recordedKeys|private-|@|긴급 문의/);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o640);
+});
+
+test('메일 자문은 회차에 지정한 통계 파일에서 최신 요약을 내보낸다', async t => {
+  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
+  const 진단 = require('../tools/lib/메일고유진단.js');
+  const { p, d } = await 서버폴더(t);
+  const env = { SYNK_MAIL_ADVISORY_STATS: path.join(d, 'custom', 'stats.json') };
+  const statsFile = path.join(p.state, 'mail', 진단.filename);
+  assert.ok(진단.기록메일자문통계({ statsFile, key: 'old', actualVerdict: 'skip' }).recorded);
+  await mailSweep({ p, env, now: () => 지금ms, 메일: async ({ 판단env }) => {
+    assert.ok(진단.기록메일자문통계({ env: 판단env, key: 'new', actualVerdict: 'review' }).recorded);
+    return { status: 'skipped', code: 'NO_ACCOUNTS' };
+  } });
+  const exported = JSON.parse(읽(path.join(p.exports, 'mail-sweep', 진단.filename)));
+  assert.deepEqual(exported.byVerdict, { review: { total: 1, hits: 0, agreed: 0 } });
+  assert.deepEqual(exported, 진단.요약메일자문통계(진단.읽기메일자문통계({ env })));
+});
+
+test('메일 자문 통계가 손상되거나 내보낼 폴더가 링크여도 회차 상태와 이전 요약은 그대로다', async t => {
+  const { mailSweep } = await imp('jobs/mail-sweep.mjs');
+  const 진단 = require('../tools/lib/메일고유진단.js');
+  const { p, d } = await 서버폴더(t);
+  const statsFile = path.join(p.state, 'mail', 진단.filename);
+  const dir = path.join(p.exports, 'mail-sweep');
+  const skipped = { status: 'skipped', code: 'NO_ACCOUNTS' };
+  const run = () => mailSweep({ p, now: () => 지금ms, 메일: async () => skipped });
+  write(statsFile, '{');
+  write(path.join(dir, 진단.filename), 'previous');
+  assert.deepEqual(await run(), skipped);
+  assert.equal(읽(path.join(dir, 진단.filename)), 'previous');
+  fs.unlinkSync(statsFile);
+  assert.ok(진단.기록메일자문통계({ statsFile, key: 'k', actualVerdict: 'skip' }).recorded);
+  const outside = path.join(d, 'outside');
+  fs.renameSync(dir, outside);
+  fs.symlinkSync(outside, dir, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.deepEqual(await run(), skipped);
+  assert.equal(읽(path.join(outside, 진단.filename)), 'previous');
 });

@@ -18,7 +18,7 @@ import { example, INTERNAL_L2_RULE_PROVIDERS, INTERNAL_L0_RULE_PROVIDERS, INTERN
   multiEngineExtractionSql, rehearseMultiEngine, runMultiEngineRehearsal,
   publishSovereignArtifacts, evaluateSovereignPack } from '../tools/결정론리허설.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
-import { fallbackStatus, sources, retirement, statusSql, targets } from '../tools/은퇴판정.mjs';
+import { checkLogs, fallbackStatus, logReceipt, sources, retirement, statusSql, targets } from '../tools/은퇴판정.mjs';
 
 test('ACL 도우미는 WAL 폴백 없이 실행되고 PowerShell 일시 오류만 다시 탐지한다', async () => {
   for (const key of Object.keys(acl)) assert.equal(wal[key], acl[key], key);
@@ -64,35 +64,59 @@ const samples = [
 const many = (row, n = 100) => Array.from({ length: n }, (_, i) => ({ ...row, epoch: i + 1 }));
 const all = () => rehearseMultiEngine(samples.flatMap(s => many(s)));
 const nowMs = Date.parse('2026-12-15T00:00:00Z');
+const minute = 60000, hour = 60 * minute, day = 24 * hour;
+
+function timeline(timestamps, end) {
+  const aggregate = (from, to) => {
+    const events = timestamps.filter(ts => ts >= from && ts < to);
+    const hours = new Set(events.map(ts => Math.floor(ts / hour))).size;
+    return { events: events.length, hours, errors: 0, denied: 0 };
+  };
+  return {
+    receipt: (from, to) => ({ from, to, ...aggregate(from, to) }),
+    logs: async (_, from, to) => aggregate(Math.max(from, end - day), to),
+  };
+}
+
+function timestampsBetween(from, to, minutes = [10, 45]) {
+  const times = [];
+  for (let t = Math.floor(from / hour) * hour; t < to; t += hour) {
+    for (const m of minutes) {
+      const ts = t + m * minute;
+      if (ts >= from && ts < to) times.push(ts);
+    }
+  }
+  return times;
+}
+
+function cleanEvidence(end) {
+  return sources.flatMap(source => Array.from({ length: 14 }, (_, i) => ({
+    source, date: new Date(end - (i + 1) * day).toISOString().slice(0, 10), native: 2, fallback: 0, coveredSeconds: 86400,
+  })));
+}
 
 async function watchReport({ cleanHours = 168, active = false, incident, pending = false, scans = [], firstHours } = {}) {
-  const hour = 3600000, day = 24 * hour, start = nowMs;
+  const start = nowMs;
   const end = start + day + cleanHours * hour + (pending ? hour / 2 : 0);
   const iso = t => new Date(t).toISOString();
-  const evidence = sources.flatMap(source => Array.from({ length: 14 }, (_, i) => ({
-    source, date: iso(end - (i + 1) * day).slice(0, 10), native: 2, fallback: 0, coveredSeconds: 86400,
-  })));
   const tables = targets.map((table_reg, i) => ({
     table_reg, started_at: iso(start), due_at: iso(start + 7 * day), read_delta: 0, write_delta: 0,
     non_owner_grant_leaks: 0, quarantine_active: true, stats_reset_valid: true, track_counts_on: true,
     drop_eligible: true, ...scans[i],
   }));
   const query = async () => [{ status: { checked_at: iso(end), tables, all_drop_eligible: true } }];
-  const logs = async (_, from, to) => {
-    const missing = from === start || from === start + day || (pending && to === end);
-    const hours = missing ? 0 : Math.ceil((to - from) / hour);
-    return { events: hours, hours, errors: 0, denied: 0 };
-  };
-  const receipt = { from: start + day, to: start + 2 * day, events: 24, hours: 24, errors: 0, denied: 0 };
-  if (incident) receipt[incident] = 1;
-  const archive = active ? [{ ...receipt, from: start - day, to: start }, receipt] : [receipt];
-  if (firstHours) archive.unshift({ ...receipt, from: start + hour, to: start + (1 + firstHours) * hour, hours: firstHours });
-  return retirement({ query, logs }, evidence, () => false, archive);
+  const { logs, receipt } = timeline(timestampsBetween(start - day, start + day + cleanHours * hour), end);
+  const archive = [];
+  for (let from = start + day; from < end - day; from += day) archive.push(receipt(from, from + day));
+  if (incident) archive[0][incident] = 1;
+  if (active) archive.unshift(receipt(start - day, start));
+  if (firstHours) archive.unshift(receipt(start + hour, start + (1 + firstHours) * hour));
+  return retirement({ query, logs }, cleanEvidence(end), () => false, archive, { clock: () => 0 });
 }
 
 test('보관 시작 전 만료만 남으면 끝까지 연속 무사고 168시간부터 별도 검토할 수 있다', async () => {
   const ready = await watchReport();
-  assert.equal(ready.log.restored, 1);
+  assert.equal(ready.log.restored, 6);
   assert.equal(ready.diagnostics.logExpiredGaps.reason, 'PRE_ARCHIVER_RETENTION_EXPIRED');
   assert.deepEqual([ready.log.verifiedCleanHours, ready.log.rolling168hVerified, ready.database, ready.decision],
     [168, true, true, 'REVIEW']);
@@ -205,6 +229,9 @@ function sqliteExtractionSql(db) {
     .replace(/action \? ('[^']+')/g, 'has_any(action,$1)')
     .replace('jsonb_array_elements(choices) c(v)', 'json_each(choices)')
     .replace('jsonb_each(features) f(k,v)', 'json_each(features)').replace('case k ', 'case key ')
+    .replace('k in (', 'key in (')
+    // SQLite의 비교 결과 0과 1을 구형 검수의 JSON 불린으로 되돌린다.
+    .replace("coalesce(truncated_flag = 'true', false)", "json(case when $& then 'true' else 'false' end)")
     .replaceAll('jsonb_typeof(v)', 'jsonb_typeof(json -> fullkey)')
     .replaceAll("v#>>'{}'", 'scalar_text(json -> fullkey)').replaceAll("label#>>'{}'", 'scalar_text(label)')
     .replaceAll(' !~ ', ' not regexp ').replaceAll(' ~ ', ' regexp ')
@@ -283,6 +310,42 @@ test('SQL 투영은 허용 어휘와 형식, 선택지 길이, 일곱 자리 숫
 });
 
 const humanDiff = human_final_payload => ({ has_human_diff: true, verified_by_test: true, human_final_payload });
+
+test('메일 RFC 특징은 불린만 허용하고 false도 그대로 투영한다', t => {
+  const query = extractionFixture(t);
+  const row = { task: 'motif.mail_triage.verdict', provider: 'internal-mail-l0', execution_layer: 'L0_CODE',
+    choices: ['skip', 'review'], chosen_action: { verdict: 'skip' } };
+  for (const key of ['hasUnsubscribe', 'autoSubmitted', 'isBulk']) {
+    for (const value of [false, true]) {
+      const features = { category: 'policy', [key]: value };
+      assert.deepEqual(query.observations({ ...row, features })[0]?.features, features);
+    }
+    for (const value of [1, 0, 123456, 'true', 'false', {}, []]) {
+      assert.deepEqual(query.observations({ ...row, features: { [key]: value } }), [], key + '=' + JSON.stringify(value));
+    }
+  }
+});
+
+test('메일 RFC 키가 없는 구형 행은 남기고 명시적 null은 다른 특징이 있어도 제외한다', t => {
+  const query = extractionFixture(t);
+  const row = { task: 'motif.mail_triage.verdict', provider: 'internal-mail-l0', execution_layer: 'L0_CODE',
+    choices: ['skip', 'review'], chosen_action: { verdict: 'skip' }, features: { category: 'policy' } };
+  assert.deepEqual(query.observations(row)[0]?.features, row.features);
+  for (const key of ['hasUnsubscribe', 'autoSubmitted', 'isBulk']) {
+    assert.deepEqual(query.observations({ ...row, features: { ...row.features, [key]: null } }), [], key);
+  }
+});
+
+test('메일 RFC 특징이 섞인 구형 검수도 검수 기본 특징을 유지한다', t => {
+  const query = extractionFixture(t);
+  const row = { task: 'guard.review.p1_resolved', provider: 'internal-review-capture',
+    choices: [{}, {}], chosen_action: { verifiedByReview: true } };
+  for (const features of [{ isBulk: false }, { hasUnsubscribe: true, autoSubmitted: false }]) {
+    const [observed] = query.observations({ ...row, features });
+    assert.deepEqual(observed?.features, { category: 'quality', findingCount: 2, truncated: false });
+    assert.equal(observed.label, 'resolved');
+  }
+});
 
 test('사람 수정은 검증된 최종 답만 SQL과 리허설 양쪽에 남기고 원래 답이나 보상으로 복구하지 않는다', t => {
   const query = extractionFixture(t);
@@ -434,6 +497,19 @@ test('네 선판정의 공급자와 업무가 모두 맞는 L0만 SQL과 원시 
     assert.equal(projected.source, 'internal_rule');
     assert.equal(projected.label, verdict);
     assert.deepEqual(projected.features, features);
+    const wrongTask = task === 'motif.collect_judge.verdict' ? 'motif.mail_triage.verdict' : 'motif.collect_judge.verdict';
+    const corrected = { ...row, ...humanDiff({ verdict: choices.find(choice => choice !== verdict) }) };
+    for (const invalid of [
+      { ...row, task: wrongTask, execution_layer: 'L3_HUMAN' },
+      { ...row, execution_layer: 'L3_HUMAN' },
+      { ...corrected, execution_layer: 'L2_SYSTEM2_LLM' },
+      { ...corrected, task: wrongTask },
+    ]) {
+      assert.equal(query(invalid), undefined, provider);
+    }
+    assert.deepEqual(query.observations(corrected), [
+      { ...projected, source: 'human_verified', label: corrected.human_final_payload.verdict },
+    ]);
     const raw = rehearseMultiEngine(many(row));
     assert.deepEqual(raw, rehearseMultiEngine(many(projected)));
     assert.equal(raw.graduatedRules[0].engine, task.startsWith('motif.') ? 'SYNK-Motif-Policy-1' : 'SYNK-Fluency-1');
@@ -905,4 +981,195 @@ test('파일 로더는 캐시 뒤의 같은 크기 변조, 바이트만 달라�
   `], { env, cwd: new URL('../', import.meta.url), encoding: 'utf8', windowsHide: true });
   assert.equal(child.status, 0, child.stderr);
   assert.deepEqual(JSON.parse(child.stdout), [true, true, false, false, true, false]);
+});
+
+const windowStart = nowMs + 6 * day;
+async function stitchedReport({ prefixHours = 19, gap = 0, archiveTail = false, missingHours = [],
+  omitLate19 = false, prefix = {}, tail = {}, noPrefix = false, elapsed = 19 * hour,
+  queryMs = 0, advanceMs = 0, deniedAt } = {}) {
+  const mid = windowStart + prefixHours * hour, until = windowStart + day;
+  const end = until + elapsed;
+  const iso = ms => new Date(ms).toISOString();
+  const tables = targets.map(table_reg => ({
+    table_reg, started_at: iso(nowMs), due_at: iso(until), read_delta: 0, write_delta: 0,
+    non_owner_grant_leaks: 0, quarantine_active: true, stats_reset_valid: true, track_counts_on: true, drop_eligible: true,
+  }));
+  let wall = 0;
+  const query = async () => {
+    wall += queryMs;
+    return [{ status: { checked_at: iso(end), tables, all_drop_eligible: true } }];
+  };
+  const times = timestampsBetween(nowMs, end).filter(ts =>
+    !missingHours.includes(Math.floor((ts - windowStart) / hour)) &&
+    !(omitLate19 && ts === windowStart + 19 * hour + 45 * minute));
+  const source = timeline(times, end);
+  const archive = [];
+  for (let from = nowMs; from < windowStart; from += day) archive.push(source.receipt(from, from + day));
+  if (!noPrefix) {
+    archive.push({ ...source.receipt(windowStart, windowStart + 12 * hour), ...prefix },
+      source.receipt(windowStart + (12 + gap) * hour, mid));
+  }
+  if (archiveTail) archive.push({ ...source.receipt(mid, until), ...tail });
+  const calls = [];
+  const logs = async (sql, from, to) => {
+    wall += advanceMs;
+    const retained = Math.max(from, end + wall - day);
+    const row = await source.logs(sql, retained, to);
+    if (deniedAt >= retained && deniedAt < to) row.denied++;
+    if (from === mid) {
+      calls.push([from, to]);
+      return { ...row, ...tail };
+    }
+    if (from === windowStart) {
+      row.errors += tail.errors ?? 0;
+      row.denied += tail.denied ?? 0;
+    }
+    return row;
+  };
+  const report = await retirement({ query, logs }, cleanEvidence(end), () => false, archive, { clock: () => wall });
+  return { ...report, calls, mid, until };
+}
+
+test('보관 19시간과 보존 경계에서 시작한 실시간 5시간을 이어 무사고 시간을 보존한다', async () => {
+  const { log, calls, mid, until, database, decision } = await stitchedReport();
+  assert.equal(decision, 'REVIEW');
+  assert.deepEqual(calls, [[mid, until]]);
+  assert.deepEqual([log.gaps, log.restored, log.quietHours, log.verifiedCleanHours, database], [0, 7, 0, 187, true]);
+  assert.equal((await stitchedReport({ missingHours: [20, 21, 22] })).log.quietHours, 3);
+});
+
+test('상태 조회에만 2초가 걸려 19시 00분 01초의 거부가 사라지면 보류한다', async () => {
+  const deniedAt = windowStart + 19 * hour + 1000;
+  assert.equal((await stitchedReport({ deniedAt })).log.denied, 1);
+  const r = await stitchedReport({ queryMs: 2000, advanceMs: 0, deniedAt });
+  assert.equal(r.log.denied, 0);
+  assert.ok(r.log.gaps >= 1);
+  assert.deepEqual([r.database, r.decision], [false, 'HOLD']);
+});
+
+test('조회마다 500ms가 지나 일곱 번째 창에서 19시 00분 01초의 거부가 사라지면 보류한다', async () => {
+  const deniedAt = windowStart + 19 * hour + 1000;
+  assert.equal((await stitchedReport({ deniedAt })).log.denied, 1);
+  const r = await stitchedReport({ advanceMs: 500, deniedAt });
+  assert.equal(r.log.denied, 0);
+  assert.deepEqual(r.calls, []);
+  assert.ok(r.log.gaps >= 1);
+  assert.equal(r.diagnostics.logExpiredGaps.reason, 'ACTIVE_LOG_GAPS');
+  assert.deepEqual([r.usageClear, r.database, r.decision], [true, false, 'HOLD']);
+});
+
+test('일곱 번째 창의 꼬리 조회 중 보존 경계가 영수증 끝을 지나면 봉합을 취소한다', async () => {
+  const r = await stitchedReport({ advanceMs: 500, elapsed: 19 * hour - 3500 });
+  assert.deepEqual(r.calls, [[r.mid, r.until]]);
+  assert.deepEqual([r.log.gaps, r.log.restored, r.database, r.decision], [1, 6, false, 'HOLD']);
+  assert.equal(r.diagnostics.logExpiredGaps.reason, 'ACTIVE_LOG_GAPS');
+});
+
+test('실시간 하루를 조회하는 동안 시작이 만료되면 보관 기록이 필요하다', async () => {
+  const end = windowStart + day;
+  const source = timeline(timestampsBetween(windowStart, end), end);
+  let wall = 0;
+  const logs = (...args) => { wall += 500; return source.logs(...args); };
+  const check = archive => checkLogs(logs, windowStart, end, archive, { clock: () => wall });
+  assert.equal((await check([])).gaps, 1);
+  const saved = await check([source.receipt(windowStart, end)]);
+  assert.deepEqual([saved.gaps, saved.restored], [0, 1]);
+});
+
+test('이벤트가 있는데 활동 시간은 0인 실시간 집계를 거부한다', async () => {
+  const logs = async () => ({ events: 1, hours: 0, errors: 0, denied: 0 });
+  await assert.rejects(checkLogs(logs, windowStart, windowStart + hour), /TIER4_LOGS_INCOMPLETE/);
+  await assert.rejects(stitchedReport({ tail: { events: 1, hours: 0 } }), /TIER4_LOGS_INCOMPLETE/);
+});
+
+test('19.5시간과 4.5시간으로 나뉜 창은 경계 중복을 빼고 조각별 유휴 시간을 합친다', async () => {
+  for (const archiveTail of [false, true]) {
+    for (const [missingHours, quiet] of [[[], 0], [[19], 1], [[3, 19], 2], [[3], 1]]) {
+      const { log, calls, mid, until, database } = await stitchedReport({
+        prefixHours: 19.5, missingHours, archiveTail,
+      });
+      assert.deepEqual(calls, archiveTail ? [] : [[mid, until]]);
+      assert.deepEqual([log.gaps, log.restored, log.quietHours, log.verifiedCleanHours, database],
+        [0, 7, quiet, 187, true]);
+    }
+    const onlyEarly = await stitchedReport({ prefixHours: 19.5, omitLate19: true, archiveTail });
+    assert.deepEqual([onlyEarly.log.quietHours, onlyEarly.log.gaps, onlyEarly.database], [0, 0, true]);
+  }
+});
+
+test('실시간 사고는 중복 없이 보관 사고에 더하고 해당 창에서 무사고 시간을 끊는다', async () => {
+  for (const incident of ['errors', 'denied']) {
+    for (const previous of [0, 2]) {
+      const { log, database } = await stitchedReport({ tail: { [incident]: 1 }, prefix: { [incident]: previous } });
+      assert.deepEqual([log[incident], log.gaps, log.restored, log.verifiedCleanHours, database], [previous + 1, 0, 7, 19, false]);
+    }
+  }
+});
+
+test('보관 끝이 실시간 보존 경계보다 이르거나 영수증이 끊기면 봉합하지 않는다', async () => {
+  for (const options of [{ prefixHours: 18 }, { gap: 1 }]) {
+    const { log, diagnostics, calls, database } = await stitchedReport(options);
+    assert.deepEqual(calls, []);
+    assert.equal(diagnostics.logExpiredGaps.reason, 'ACTIVE_LOG_GAPS');
+    assert.deepEqual([log.gaps, log.restored, log.verifiedCleanHours, database], [1, 6, 19, false]);
+  }
+});
+
+test('실시간 꼬리에 관측이 없으면 공백으로 남기고 잘못된 꼬리 집계는 거부한다', async () => {
+  const { log, diagnostics, database } = await stitchedReport({ missingHours: [19, 20, 21, 22, 23] });
+  assert.equal(diagnostics.logExpiredGaps.reason, 'ACTIVE_LOG_GAPS');
+  assert.deepEqual([log.gaps, log.restored, log.verifiedCleanHours, database], [1, 6, 19, false]);
+  await assert.rejects(stitchedReport({ tail: { hours: 6, events: 6 } }), /TIER4_LOGS_INCOMPLETE/);
+});
+
+test('12시 45분부터 19시 15분까지 6시간 반에 걸친 정시 버킷 8개를 보관하고 복원한다', async () => {
+  const noon = windowStart + 12 * hour + 45 * minute;
+  const mid = windowStart + 19 * hour + 15 * minute;
+  const until = windowStart + day, end = until + 19 * hour;
+  const { receipt, logs } = timeline(timestampsBetween(windowStart, end), end);
+  const prefix = [receipt(windowStart, noon), receipt(noon, mid)];
+  assert.equal(logReceipt(prefix[1]).hours, 8);
+  assert.throws(() => logReceipt({ ...prefix[1], hours: 9 }), /TIER4_EVIDENCE_INVALID/);
+  for (const archive of [prefix, [...prefix, receipt(mid, until)]]) {
+    const log = await checkLogs(logs, windowStart, end, archive);
+    assert.deepEqual([log.gaps, log.restored, log.quietHours, log.verifiedCleanHours], [0, 1, 0, 43]);
+  }
+});
+
+test('10시 45분부터 하루 동안 25개 버킷과 다음 날 5시 50분 이후 꼬리 6개를 검증한다', async () => {
+  const from = windowStart + 10 * hour + 45 * minute, until = from + day;
+  const mid = windowStart + day + 5 * hour + 50 * minute, end = until + 19 * hour;
+  const times = timestampsBetween(from, end, [10, 45, 55]);
+  const live = timeline(times, until);
+  assert.equal((await live.logs(null, from, until)).hours, 25);
+  const full = await checkLogs(live.logs, from, until, [], { clock: () => 0 });
+  assert.deepEqual([full.windows, full.gaps, full.quietHours, full.verifiedCleanHours], [1, 0, 0, 24]);
+  const { logs, receipt } = timeline(times, end);
+  const calls = [];
+  const stitched = await checkLogs(async (sql, start, to) => {
+    const row = await logs(sql, start, to);
+    calls.push([start, to, row.hours]);
+    return row;
+  }, from, end, [receipt(from, mid)]);
+  assert.deepEqual(calls[1], [mid, until, 6]);
+  assert.deepEqual([stitched.gaps, stitched.restored, stitched.quietHours, stitched.verifiedCleanHours], [0, 1, 0, 43]);
+});
+
+test('첫 40분이 만료되면 00시 45분부터 24개 버킷이 모두 남아 있어도 미보관 공백으로 차단한다', async () => {
+  const until = windowStart + day, elapsed = 40 * minute, end = until + elapsed;
+  const { logs, receipt } = timeline(timestampsBetween(windowStart, end), end);
+  const surviving = await logs(null, windowStart, until);
+  assert.deepEqual([surviving.events, surviving.hours], [47, 24]);
+  const fixedClock = { clock: () => 0 };
+  const uncovered = await checkLogs(logs, windowStart, end, [], fixedClock);
+  assert.deepEqual([uncovered.gaps, uncovered.pending, uncovered.restored], [1, 0, 0]);
+  const boundary = end - day;
+  const short = await checkLogs(logs, windowStart, end, [receipt(windowStart, boundary - 1)], fixedClock);
+  assert.deepEqual([short.gaps, short.restored], [1, 0]);
+  const exact = await checkLogs(logs, windowStart, end, [receipt(windowStart, boundary)], fixedClock);
+  assert.deepEqual([exact.gaps, exact.restored, exact.quietHours], [0, 1, 0]);
+  // 은퇴 판정의 앞선 6일은 보관해 마지막 하루의 누락만 분리한다.
+  const { log, diagnostics, database } = await stitchedReport({ noPrefix: true, elapsed });
+  assert.deepEqual([log.gaps, log.restored, log.verifiedCleanHours, database], [1, 6, 0, false]);
+  assert.deepEqual(diagnostics.logExpiredGaps, { hasGaps: true, expired: 0, active: 1, reason: 'ACTIVE_LOG_GAPS' });
 });

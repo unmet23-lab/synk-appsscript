@@ -72,72 +72,117 @@ export const logSql = `select count() as events, uniqExact(toStartOfHour(timesta
 
 const count = x => Number.isSafeInteger(x) && x >= 0;
 const epoch = value => typeof value === 'string' ? Date.parse(value) : value;
-const validLog = (r, duration) => [r?.events, r?.hours, r?.errors, r?.denied].every(count)
-  && r.events >= r.hours && r.hours <= Math.ceil(duration / HOUR);
+const hourBuckets = (from, to) => Math.ceil(to / HOUR) - Math.floor(from / HOUR);
+const validLog = (r, from, to) => [r?.events, r?.hours, r?.errors, r?.denied].every(count)
+  && (r.events === 0 || r.hours > 0) && r.events >= r.hours && r.hours <= hourBuckets(from, to);
+const quietHours = (r, from, to) => hourBuckets(from, to) - r.hours;
+
+// 정각에서만 버킷이 완전히 분리된다. 경계 양쪽의 중복 활동이 다른 묶음의 유휴 시간을 지우지 않게 한다.
+function partitionQuietHours(pieces) {
+  let quiet = 0, clusterFrom, active = 0;
+  for (const { from, to, hours } of pieces) {
+    clusterFrom ??= from;
+    active += hours;
+    if (to % HOUR === 0 || to === pieces.at(-1).to) {
+      quiet += Math.max(0, hourBuckets(clusterFrom, to) - active);
+      clusterFrom = undefined;
+      active = 0;
+    }
+  }
+  return quiet;
+}
 
 export function logReceipt(row) {
   const from = epoch(row?.from), to = epoch(row?.to);
   if (!count(from) || !count(to) || from >= to || to - from > DAY ||
-      !validLog(row, to - from)) throw Error('TIER4_EVIDENCE_INVALID');
+      !validLog(row, from, to)) throw Error('TIER4_EVIDENCE_INVALID');
   const { events, hours, errors, denied } = row;
   return { from, to, events, hours, errors, denied };
 }
 
 // 시작·끝이 모두 일치하는 영수증만 이어 붙인다. 조회 실패나 실측 오류는 보관본으로 지우지 않는다.
-function archivedLog(windows, from, to) {
-  const total = { events: 0, hours: 0, errors: 0, denied: 0 };
+function archivedRange(windows, from, to) {
+  const total = { events: 0, errors: 0, denied: 0 };
+  const pieces = [];
   let cursor = from;
   for (const w of windows) {
     if (w.from < from || w.to > to) continue;
     if (w.from !== cursor || !w.hours) return null;
-    for (const key of Object.keys(total)) total[key] += w[key];
+    pieces.push({ from: w.from, to: w.to, hours: w.hours });
+    total.events += w.events;
+    total.errors += w.errors;
+    total.denied += w.denied;
     cursor = w.to;
   }
-  return cursor === to && validLog(total, to - from) ? total : null;
+  if (cursor === from || !Object.values(total).every(count)) return null;
+  return { to: cursor, ...total, pieces, quietHours: partitionQuietHours(pieces) };
 }
 
-export async function checkLogs(logs, start, end, archivedWindows = []) {
-  return (await inspectLogs(logs, start, end, archivedWindows)).report;
+function archivedLog(windows, from, to) {
+  const range = archivedRange(windows, from, to);
+  return range?.to === to ? range : null;
 }
 
-async function inspectLogs(logs, start, end, archivedWindows) {
+export async function checkLogs(logs, start, end, archivedWindows = [], { clock } = {}) {
+  return (await inspectLogs(logs, start, end, archivedWindows, { clock })).report;
+}
+
+async function inspectLogs(logs, start, end, archivedWindows, { clock = Date.now, wallStart = clock() } = {}) {
   const report = { windows: 0, gaps: 0, pending: 0, errors: 0, denied: 0, quietHours: 0, restored: 0 };
   const archive = archivedWindows.map(logReceipt).sort((a, b) => a.from - b.from);
   const firstReceipt = archive.find(w => w.from < end)?.from;
   let expired = 0, cleanStreakHours = 0;
-  for (let i = Math.floor(start / HOUR) * HOUR; i < end; i += DAY) {
+  for (let i = start; i < end; i += DAY) {
     const until = Math.min(i + DAY, end);
     report.windows++;
     const r = await logs(logSql, i, until);
+    // 서버 기준 시각에 상태 조회와 로그 조회 시간을 더한다. 응답이 올 때까지 만료된 구간은 보관본으로 입증한다.
+    const elapsed = Math.max(0, clock() - wallStart);
+    const effectiveRetentionStart = end + elapsed - DAY;
     const hours = (until - i) / HOUR;
-    if (!validLog(r, until - i)) throw Error('TIER4_LOGS_INCOMPLETE');
-    const saved = archivedLog(archive, i, until);
+    if (!validLog(r, i, until)) throw Error('TIER4_LOGS_INCOMPLETE');
     // 전체를 복원하기 부족한 영수증이라도 이미 확인한 오류를 지울 수 없다.
     const overlap = archive.filter(w => w.to > i && w.from < until);
-    const windowErrors = Math.max(r.errors, overlap.reduce((n, w) => n + w.errors, 0));
-    const windowDenied = Math.max(r.denied, overlap.reduce((n, w) => n + w.denied, 0));
-    report.errors += windowErrors;
-    report.denied += windowDenied;
+    let windowErrors = Math.max(r.errors, overlap.reduce((n, w) => n + w.errors, 0));
+    let windowDenied = Math.max(r.denied, overlap.reduce((n, w) => n + w.denied, 0));
     let hasGap = false, isPending = false;
-    if (r.hours !== Math.ceil(hours)) {
-      // 24시간 밖의 잘린 조회를 유휴 시간으로 처리하면 보존 만료가 가려진다.
-      if (i < end - DAY && saved && (r.hours > 0 || r.events === 0)) {
+    if (i < effectiveRetentionStart) {
+      // 첫 버킷에 로그가 남아 있어도 보존 경계 이전의 사고까지 확인한 것은 아니다.
+      const range = archivedRange(archive, i, until);
+      const saved = range?.to === until ? range : null;
+      const prefix = range && range.to < until ? range : null;
+      let restoredQuietHours = saved?.quietHours ?? null;
+      if (prefix && prefix.to >= effectiveRetentionStart) {
+        const tail = await logs(logSql, prefix.to, until);
+        const tailRetentionStart = end + Math.max(0, clock() - wallStart) - DAY;
+        if (!validLog(tail, prefix.to, until)) throw Error('TIER4_LOGS_INCOMPLETE');
+        windowErrors = Math.max(windowErrors, prefix.errors + tail.errors);
+        windowDenied = Math.max(windowDenied, prefix.denied + tail.denied);
+        if (prefix.to >= tailRetentionStart && tail.hours > 0) {
+          restoredQuietHours = partitionQuietHours([...prefix.pieces, { from: prefix.to, to: until, hours: tail.hours }]);
+        }
+      }
+      if (restoredQuietHours !== null) {
         report.restored++;
-        report.quietHours += Math.ceil(hours) - saved.hours;
-      } else if (r.hours > 0 && i >= end - DAY) {
-        report.quietHours += Math.ceil(hours) - r.hours;
-      } else if (!r.hours && hours < 1) {
-        isPending = true;
-        report.pending++;
+        report.quietHours += restoredQuietHours;
       } else {
         hasGap = true;
         report.gaps++;
         // 첫 보관 시각을 입증할 수 없는 공백이나 보관 시작 뒤 누락은 만료로 단정하지 않는다.
         // 첫 영수증이 창 중간에 시작했다면 그 이후부터 끝까지의 보관 기록도 빠짐없이 있어야 한다.
-        if (i < end - DAY && i < firstReceipt &&
-            (until <= firstReceipt || archivedLog(archive, firstReceipt, until))) expired++;
+        if (i < firstReceipt && (until <= firstReceipt || archivedLog(archive, firstReceipt, until))) expired++;
       }
+    } else if (r.hours > 0) {
+      report.quietHours += quietHours(r, i, until);
+    } else if (until - i < HOUR) {
+      isPending = true;
+      report.pending++;
+    } else {
+      hasGap = true;
+      report.gaps++;
     }
+    report.errors += windowErrors;
+    report.denied += windowDenied;
     if (!hasGap && !isPending && windowErrors === 0 && windowDenied === 0) cleanStreakHours += Math.floor(hours);
     else cleanStreakHours = 0;
   }
@@ -196,8 +241,9 @@ function fallbackBlockers(fallbacks, evidence, now) {
   });
 }
 
-export async function retirement({ query, logs }, evidence = [], isImported = walDependency, archivedWindows = []) {
+export async function retirement({ query, logs }, evidence = [], isImported = walDependency, archivedWindows = [], { clock = Date.now } = {}) {
   if (!Array.isArray(evidence)) ({ evidence, logWindows: archivedWindows } = parseEvidence(evidence));
+  const wallStart = clock();
   const [{ status } = {}] = await query(statusSql);
   const now = Date.parse(status?.checked_at);
   const rows = status?.tables;
@@ -223,7 +269,9 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
       retainedActive: isConditional && !ok && intact && count(r.read_delta) && count(r.write_delta),
     };
   });
-  const { report: log, logExpiredGaps } = await inspectLogs(logs, Math.min(...times), now, archivedWindows);
+  // 운영 관측 창은 collectLogWindows가 보관하는 시작 정각에 맞춘다.
+  const logStart = Math.floor(Math.min(...times) / HOUR) * HOUR;
+  const { report: log, logExpiredGaps } = await inspectLogs(logs, logStart, now, archivedWindows, { clock, wallStart });
   const fallbacks = fallbackStatus(evidence, now);
   const logsClear = (log.windows > 0 && log.gaps === 0 && log.pending === 0 && log.errors === 0 && log.denied === 0)
     || log.rolling168hVerified === true;

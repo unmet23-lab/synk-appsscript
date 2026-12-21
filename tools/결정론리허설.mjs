@@ -198,9 +198,10 @@ const l0TaskByProvider = Object.freeze({
   'internal-mail-l0': 'motif.mail_triage.verdict',
   'internal-coach-l0': 'fluency.coach_note.verdict',
 });
+const INTERNAL_SCOPED_L0_RULE_PROVIDERS = Object.freeze(Object.keys(l0TaskByProvider));
 export const INTERNAL_L0_RULE_PROVIDERS = Object.freeze(['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
   'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate',
-  ...Object.keys(l0TaskByProvider)]);
+  ...INTERNAL_SCOPED_L0_RULE_PROVIDERS]);
 // 구형 포집 모듈에 추가 정답원이 없으면 게시 성과만 허용한다.
 const { delayedRewardVerdict, outcomeSources = {} } = capture;
 const outcomeTaskSet = new Set(Object.values(outcomeSources).map(s => s.taskSignature));
@@ -223,7 +224,10 @@ const rewardSql = `t.execution_layer = 'L0_CODE' and (
 // 배열이 아닌 jsonb에 jsonb_array_length를 호출하지 않는다.
 const legacyPostSql = `t.task_signature like 'marketing.post_perf.%' and r.trace_id is not null
       and case when jsonb_typeof(t.candidate_actions)='array' then jsonb_array_length(t.candidate_actions)=0 else true end`;
-const featureSql = sovereignFeatureKeys.map(k => `'${k}', t.state_snapshot->'${k}'`).join(',\n      ');
+const mailRfcKeys = ['hasUnsubscribe', 'autoSubmitted', 'isBulk'];
+const featureSql = sovereignFeatureKeys.map(k => mailRfcKeys.includes(k)
+  ? `'${k}', case when t.task_signature = 'motif.mail_triage.verdict' then t.state_snapshot->'${k}' end`
+  : `'${k}', t.state_snapshot->'${k}'`).join(',\n      ');
 // 형식만 맞는 외부 식별자도 SQL 결과로 내보내지 않는다. 실행기와 같은 어휘로 제한한다.
 const featureTokenSql = Object.entries(sovereignFeatureTokens)
   .map(([k, values]) => `when '${k}' then lower(v#>>'{}') in (${literals(values)})`).join('\n          ');
@@ -266,6 +270,8 @@ export const multiEngineExtractionSql = `with candidates as (
     and t.training_eligible_after is not null and t.training_eligible_after <= now()
     and t.execution_layer in ('L0_CODE', 'L2_SYSTEM2_LLM', 'L3_HUMAN') and t.created_at <= now()
     and (r.trace_id is null or r.reward_no_user = 1)
+    and (t.model_provider_id is null or t.model_provider_id not in (${literals(INTERNAL_SCOPED_L0_RULE_PROVIDERS)})
+      or (t.execution_layer = 'L0_CODE' and (${l0TaskSql})))
     and (h.trace_id is not null or t.execution_layer = 'L3_HUMAN'
       or (t.sovereign_model_id is null and t.frontier_assimilation_id is null
         and (${ruleSql}
@@ -273,6 +279,8 @@ export const multiEngineExtractionSql = `with candidates as (
             and t.created_at <= r.observed_at and r.observed_at <= now()
             and r.reward_score >= 0 and r.reward_score <= 10 and r.penalty_score >= 0 and r.penalty_score <= 10))))
     and t.task_signature in (${literals(multiTasks)})
+    and (t.task_signature <> 'motif.mail_triage.verdict' or not coalesce(
+      ${mailRfcKeys.map(k => `jsonb_typeof(t.state_snapshot->'${k}') = 'null'`).join('\n      or ')}, false))
     and (h.trace_id is null or (
       h.synk_user_id is null and h.privacy_scrub_status = 'SCRUBBED_VERIFIED'
       and h.training_eligible_after is not null and h.training_eligible_after <= now()
@@ -309,6 +317,7 @@ export const multiEngineExtractionSql = `with candidates as (
   where valid_choices and jsonb_array_length(choices) <= 10
     and not exists (select 1 from jsonb_each(features) f(k,v)
       where jsonb_typeof(v) not in ('boolean','number','string') or v#>>'{}' !~ '^[A-Za-z0-9_.:-]{1,64}$' or v#>>'{}' ~ '[0-9]{7}'
+        or (k in (${literals(mailRfcKeys)}) and jsonb_typeof(v) <> 'boolean')
         or (jsonb_typeof(v)='string' and not case k ${featureTokenSql} else false end))
     and jsonb_typeof(label) in ('boolean','number','string') and label#>>'{}' ~ '^[A-Za-z0-9_.:-]{1,64}$'
     and (jsonb_typeof(label)<>'string' or label#>>'{}' in (${choiceTokenSql}))

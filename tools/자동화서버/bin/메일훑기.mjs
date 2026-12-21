@@ -381,23 +381,41 @@ export function L0메일선분류(목록) {
   return { routine, needsReview };
 }
 
+// 본 회차의 분류와 알림은 기다리지 않는다. 로컬 판단기가 끝나지 않아도 내보내기를 막지 않는다.
+async function 메일자문(features, actualVerdict, key, env) {
+  let timer;
+  try {
+    const 진단 = require('../../lib/메일고유진단.js');
+    if (!진단.통계경로(undefined, env)) return;
+    const advisory = await Promise.race([
+      진단.메일고유예측({ ...features, env }),
+      new Promise(resolve => { timer = setTimeout(resolve, 2000, null); }),
+    ]);
+    진단.기록메일자문통계({ key, actualVerdict, advisory, env });
+  } catch { /* 자문 실패는 분류, 요약, 커서에 반영하지 않는다. */ }
+  finally { clearTimeout(timer); }
+}
+
 // 분류 자체는 순수 함수로 둔다. 운영 루프에서 L1이 일상으로 내리기 전의 L0 결과만 기록한다.
-export function L0메일포집(목록, 일상) {
+export function L0메일포집(목록, 일상, env = process.env, 자문들 = []) {
   for (const [index, m] of 목록.entries()) {
     try {
-      require('../../lib/고유학습포집.js').capturePrivateDecision(() => {
-        const 주소 = 보낸주소(String(m.보낸곳 || ''));
-        const urgent = 주의메일인가(m, 주소);
-        const structured = 주소 === 깃허브알림 || 자동발신.test(주소);
-        return {
-          source: 'mail_l0_triage', businessUnit: 'CORE_OPS', taskSignature: 'motif.mail_triage.verdict',
-          executionLayer: 'L0_CODE', provider: 'internal-mail-l0',
-          stateSnapshot: { category: urgent ? 'policy' : 'info', urgent, structured,
-            hasUnsubscribe: m.구독해지있음 === true, autoSubmitted: m.자동제출 === true, isBulk: m.대량메일 === true },
-          candidateActions: ['skip', 'review'], chosenAction: { verdict: 일상.has(m) ? 'skip' : 'review' },
-          seed: 'mail_l0:' + (m.id || crypto.createHash('sha256').update(String(m.t || 0) + ':' + index).digest('hex')),
-        };
-      }).catch(() => {});
+      if (String(m.계정 || '').toLowerCase() === 건수만계정) continue;
+      const 주소 = 보낸주소(String(m.보낸곳 || ''));
+      const urgent = 주의메일인가(m, 주소);
+      const structured = 주소 === 깃허브알림 || 자동발신.test(주소);
+      const features = { category: urgent ? 'policy' : 'info', urgent, structured,
+        hasUnsubscribe: m.구독해지있음 === true, autoSubmitted: m.자동제출 === true, isBulk: m.대량메일 === true };
+      const verdict = 일상.has(m) ? 'skip' : 'review';
+      const seed = 'mail_l0:' + (m.id || crypto.createHash('sha256').update(String(m.t || 0) + ':' + index).digest('hex'));
+      require('../../lib/고유학습포집.js').capturePrivateDecision(() => ({
+        source: 'mail_l0_triage', businessUnit: 'CORE_OPS', taskSignature: 'motif.mail_triage.verdict',
+        executionLayer: 'L0_CODE', provider: 'internal-mail-l0',
+        stateSnapshot: features,
+        candidateActions: ['skip', 'review'], chosenAction: { verdict }, seed,
+      })).catch(() => {});
+      const key = crypto.createHash('sha256').update(seed).digest('hex');
+      자문들.push(메일자문(features, verdict, key, env));
     } catch { /* 포집 오류는 메일 요약이나 커서에 반영하지 않는다. */ }
   }
 }
@@ -905,7 +923,7 @@ export function 창업알림줄(새글) {
 
 /** 하루 요약 한 장을 만든다 → { status, code, detail }. 의존성은 시험이 바꿔 끼운다. */
 // L0분류는 요약을 바꿔 끼우지 않은 운영 회차에서 기본으로 켜진다(시험은 L0분류: true로 켠다). 판단 · 판단env는 L1 시험용이다.
-export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now = Date.now(), 요약 = null, 초안생성 = null, 예산ms = 기본예산ms, 시계 = Date.now, L0분류 = 요약 == null, 판단, 판단env = process.env } = {}) {
+export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now = Date.now(), 요약 = null, 초안생성 = null, 예산ms = 기본예산ms, 시계 = Date.now, L0분류 = 요약 == null, 판단, 판단env = process.env, 자문들 } = {}) {
   const file = p.cred ? path.join(p.cred, 'mail-accounts.json') : null;
   if (!file || !fs.existsSync(file)) return { status: 'skipped', code: 'NO_ACCOUNTS' };
   const v = JSON읽기(file, null);
@@ -1127,7 +1145,8 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
         const 갈래 = L0메일선분류(고른);
         let 검토 = 갈래.needsReview;
         for (const m of 갈래.routine) L0일상.add(m);
-        L0메일포집(고른, L0일상);
+        L0메일포집(고른, L0일상, 판단env?.SYNK_MAIL_STATE_DIR || process.env.NODE_TEST_CONTEXT || 판단env?.NODE_TEST_CONTEXT
+          ? 판단env : { ...판단env, SYNK_MAIL_STATE_DIR: dir }, 자문들);
         if (검토.length) {
           // L1은 본 요약 예산을 깎지 않게 남은 요약 시간에서 30초를 남기고 최대 15초만 쓴다(30초 미만이면 건너뛴다).
           const L1예산 = Math.min(15_000, Math.max(0, 요약마감 - 시계() - 30_000));

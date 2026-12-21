@@ -469,7 +469,11 @@ const start = Date.parse('2026-12-13T00:00:00Z'), due = start + 7 * day;
 const complete = sources.flatMap(source => Array.from({ length: 14 }, (_, i) => ({
   source, date: iso(due - (i + 1) * day).slice(0, 10), native: 1, fallback: 0, coveredSeconds: 86400,
 })));
+const fixedClock = { clock: () => 0 };
 const logsOK = { events: 24, hours: 24, denied: 0, errors: 0 };
+const archivedDays = Array.from({ length: 6 }, (_, i) => ({
+  from: start + i * day, to: start + (i + 1) * day, ...logsOK,
+}));
 function reader({ reads = [], gaps = [] } = {}) {
   const tables = targets.map((table_reg, i) => ({
     table_reg, started_at: iso(start), due_at: iso(due), stats_reset_valid: true, track_counts_on: true,
@@ -477,40 +481,42 @@ function reader({ reads = [], gaps = [] } = {}) {
   }));
   return {
     query: async () => [{ status: { checked_at: iso(due), tables, all_drop_eligible: !reads.some(Boolean) } }],
-    logs: async (_, from) => gaps.includes((from - start) / day) ? { ...logsOK, events: 0, hours: 0 } : logsOK,
+    logs: async (_, from) => from < due - day || gaps.includes((from - start) / day)
+      ? { ...logsOK, events: 0, hours: 0 } : logsOK,
   };
 }
 
 test('은퇴 진단은 보관 전 만료와 현재 누락을 구분하고 활성 Drive 표를 은퇴 대상에 섞지 않는다', async () => {
-  const archive = [{ from: start + day, to: start + 2 * day, ...logsOK }];
-  const result = await retirement(reader({ reads: [3, 0, 1, 0, 0, 0, 7], gaps: [0, 1] }), complete, () => false, archive);
+  const archive = archivedDays.slice(1);
+  const result = await retirement(reader({ reads: [3, 0, 1, 0, 0, 0, 7], gaps: [0, 1] }), complete, () => false, archive, fixedClock);
   assert.deepEqual([result.decision, exitFor(result), result.reviewOnly], ['HOLD', 1, true]);
   assert.deepEqual(result.retainActiveTables, [targets[6]]);
   assert.deepEqual(result.diagnostics.retiredNonZeroReads, [
     { table: targets[0], reads: 3, writes: 0, seqScanDelta: null, idxScanDelta: null, readPattern: 'none' },
     { table: targets[2], reads: 1, writes: 0, seqScanDelta: null, idxScanDelta: null, readPattern: 'none' },
   ]);
-  assert.deepEqual([result.log.gaps, result.log.restored], [1, 1]);
+  assert.deepEqual([result.log.gaps, result.log.restored], [1, 5]);
   assert.deepEqual(result.diagnostics.logExpiredGaps, {
     hasGaps: true, reason: 'PRE_ARCHIVER_RETENTION_EXPIRED', expired: 1, active: 0,
   });
-  const active = await retirement(reader({ gaps: [0, 4, 6] }), complete, () => false, archive);
+  const active = await retirement(reader({ gaps: [0, 4, 6] }), complete, () => false,
+    archive.filter(w => w.from !== start + 4 * day), fixedClock);
   assert.deepEqual(active.diagnostics.logExpiredGaps, { hasGaps: true, reason: 'ACTIVE_LOG_GAPS', expired: 1, active: 2 });
   assert.equal(active.log.gaps, 3);
   assert.equal(active.decision, 'HOLD');
-  const ready = await retirement(reader(), complete, () => false);
+  const ready = await retirement(reader(), complete, () => false, archivedDays, fixedClock);
   assert.deepEqual([ready.decision, exitFor(ready), ready.usageClear, ready.diagnostics.logExpiredGaps.hasGaps],
     ['REVIEW', 0, true, false]);
   assert.deepEqual(ready.diagnostics.fallbackBlockers, []);
-  assert.equal((await retirement(reader(), complete, () => true)).decision, 'HOLD');
+  assert.equal((await retirement(reader(), complete, () => true, archivedDays, fixedClock)).decision, 'HOLD');
 });
 
 test('관측 시작 직전까지 영수증이 있으면 초반 이틀 공백은 보관 중 누락으로 본다', async () => {
   const archivedWindows = [
     { from: start - day, to: start, ...logsOK },
-    { from: start + 2 * day, to: start + 3 * day, ...logsOK },
+    ...archivedDays.slice(2),
   ];
-  const result = await retirement(reader({ gaps: [0, 1] }), complete, () => false, archivedWindows);
+  const result = await retirement(reader({ gaps: [0, 1] }), complete, () => false, archivedWindows, fixedClock);
   assert.equal(result.decision, 'HOLD');
   assert.deepEqual(result.diagnostics.logExpiredGaps, {
     hasGaps: true, reason: 'ACTIVE_LOG_GAPS', expired: 0, active: 2,
@@ -520,7 +526,7 @@ test('관측 시작 직전까지 영수증이 있으면 초반 이틀 공백은 
 test('보류 원인은 완료된 UTC 14일만으로 분류하고 증빙 부족이나 폴백 한 번도 통과시키지 않는다', async () => {
   const evidence = [{ ...complete[0], date: iso(due).slice(0, 10), fallback: 1 },
     { ...complete[14], coveredSeconds: 86399 }, complete[28]];
-  const r = await retirement(reader(), { evidence, logWindows: [] }, () => false);
+  const r = await retirement(reader(), { evidence, logWindows: archivedDays }, () => false, [], fixedClock);
   assert.equal(r.usageClear, false);
   assert.equal(exitFor(r), 1);
   assert.deepEqual(r.diagnostics.fallbackBlockers.map(x => [x.source, x.reason]), [
@@ -528,7 +534,7 @@ test('보류 원인은 완료된 UTC 14일만으로 분류하고 증빙 부족�
   ]);
   const one = { ...complete[0], fallback: 1 };
   for (const rows of [[one], [one, ...complete.slice(1)]]) {
-    const used = await retirement(reader(), rows, () => false);
+    const used = await retirement(reader(), rows, () => false, archivedDays, fixedClock);
     assert.equal(used.decision, 'HOLD');
     assert.equal(used.diagnostics.fallbackBlockers[0].reason, 'FALLBACK_NONZERO');
   }

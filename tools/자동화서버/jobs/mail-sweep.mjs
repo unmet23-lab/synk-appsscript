@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import { shareSegmentsAt } from '../../lib/원장스풀공유.mjs';
 import { 가리기, 원자JSON } from '../lib/공통.mjs';
 import { 민감가리기, 링크가리기, 알린묶음읽기, 대기읽기, 대기쓰기, 대기최대, 초안알린묶음읽기, 초안대기읽기, 초안대기쓰기, 초안건열쇠, 초안부모열쇠, 초안대기최대, 초안알린묶음최대 } from '../bin/메일훑기.mjs';
@@ -211,11 +212,41 @@ async function 초안보내기(c, r, dir, now, 더적기) {
   if (남은.length) 더적기({ pendingDrafts: 남은.length, oldestPendingDraftAgeHours: Math.max(0, Math.floor((now - Math.min(...남은.map((b) => b.at))) / 3_600_000)) });
 }
 
+// 이 계정이 쓰는 mail-sweep 폴더 안에서만 교체한다. 지문과 임의 필드는 전송하지 않는다.
+export async function exportMailAdvisory(c) {
+  if (!c?.p?.state || !c.p.exports) return null;
+  const { default: 진단 } = await import('../../lib/메일고유진단.js');
+  const { default: { assertNoSymlinkChain, writeJsonAtomicSync } } = await import('../../lib/cortex-common.cjs');
+  const env = c.env ?? process.env;
+  const statsFile = env.SYNK_MAIL_ADVISORY_STATS || path.join(c.p.state, 'mail', 진단.filename);
+  const summary = 진단.요약메일자문통계(진단.읽기메일자문통계({ statsFile }));
+  if (!summary) return null;
+  const dir = path.resolve(c.p.exports, 'mail-sweep'), file = path.join(dir, 진단.filename);
+  const rootDir = path.parse(file).root;
+  assertNoSymlinkChain(rootDir, file);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o750 });
+  const st = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (st && !st.isFile()) throw Error('INVALID_ADVISORY_TARGET');
+  writeJsonAtomicSync(file, summary, { mode: 0o640, rootDir });
+  return 'ok';
+}
+
 async function mailSweep(c) {
+  const 자문들 = [];
+  try { return await 메일처리(c, 자문들); }
+  finally {
+    try {
+      await Promise.allSettled(자문들);
+      await exportMailAdvisory(c);
+    } catch { /* 통계 파일 오류는 메일 상태와 알림에 영향을 주지 않는다. */ }
+  }
+}
+
+async function 메일처리(c, 자문들) {
   const boxDir = c.env?.SYNK_TIER4_SPOOL_DIR || process.env.SYNK_TIER4_SPOOL_DIR;
   let r;
   try {
-    r = await c.메일({ p: c.p, now: c.now() });
+    r = await c.메일({ p: c.p, now: c.now(), 판단env: c.env ?? process.env, 자문들 });
   } finally {
     if (boxDir) {
       try {

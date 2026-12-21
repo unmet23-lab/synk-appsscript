@@ -52,7 +52,7 @@ function listLine(x) {
 }
 
 function 포집최종확인판정(bundle, r, opts = {}) {
-  return capturePrivateDecision(() => {
+  const build = () => {
     const brand = String(bundle.prep?.브랜드 || '');
     const files = Array.isArray(r.파일) ? r.파일 : [];
     const media = files.map(f => f.sha256 || f.해시 || '').join(':');
@@ -70,7 +70,21 @@ function 포집최종확인판정(bundle, r, opts = {}) {
       },
       seed: `final_check:${bundle.name}:${media}:${r.결과}`,
     };
-  }, opts.spoolDir);
+  };
+  let trace;
+  const captured = capturePrivateDecision(() => (trace = build()), opts.spoolDir);
+  try {
+    // 시험에서 스풀을 생략해도 명시한 자문 파일은 독립적으로 대조한다.
+    if (trace === undefined) trace = build();
+    if (trace) {
+      const { brand, videoCount } = trace.stateSnapshot;
+      require('./lib/관문고유진단.js').기록관문자문통계({
+        profile: 'finalCheck', env: opts.env, key: sha256Hex(trace.seed),
+        features: { brand, videoCount }, actualVerdict: trace.chosenAction.verdict,
+      });
+    }
+  } catch { /* 자문 기록은 본 판정과 포집 결과를 바꾸지 않는다. */ }
+  return captured;
 }
 
 function main(argv) {

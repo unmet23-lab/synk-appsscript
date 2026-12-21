@@ -1733,7 +1733,7 @@ function 게시검사특징(videoCount, defectCount, findingCount) {
 function 포집올리기전검사판정(bundle, record, findings, opts = {}) {
   if (opts?.noSave === true) return { ok: true, skipped: true, reason: 'no_save' };
   const { capturePrivateDecision } = require('./lib/고유학습포집.js');
-  return capturePrivateDecision(() => {
+  const build = () => {
     const { sha256Hex } = require('./lib/cortex-common.cjs');
     const detFindings = (Array.isArray(findings) ? findings : []).filter(자체검사항목);
     const detFixes = detFindings.filter(f => f.level === FIX);
@@ -1754,7 +1754,21 @@ function 포집올리기전검사판정(bundle, record, findings, opts = {}) {
       chosenAction: { verdict, defectCount: Math.min(99, detFixes.length), findingCount: Math.min(99, detLooks.length) },
       seed: 'pre_publish_gate:' + String(bundle?.name || '') + ':' + mediaRaw + ':' + verdict + ':' + detFixes.length + ':' + detLooks.length,
     };
-  }, opts.spoolDir);
+  };
+  let trace;
+  const captured = capturePrivateDecision(() => (trace = build()), opts.spoolDir);
+  try {
+    // 시험에서 스풀을 생략해도 명시한 자문 파일은 독립적으로 대조한다.
+    if (trace === undefined) trace = build();
+    if (trace) {
+      const { category, passed, defectCount, findingCount, videoCount } = trace.stateSnapshot;
+      require('./lib/관문고유진단.js').기록관문자문통계({
+        profile: 'finalCheck', env: opts.env, key: require('./lib/cortex-common.cjs').sha256Hex(trace.seed),
+        features: { category, passed, defectCount, findingCount, videoCount }, actualVerdict: trace.chosenAction.verdict,
+      });
+    }
+  } catch { /* 자문 기록은 본 판정과 포집 결과를 바꾸지 않는다. */ }
+  return captured;
 }
 
 // 현지어 편의 같은 언어를 여러 계정에 올려도 한 번만 센다. 다른 언어 판의 결함은 섞지 않는다.

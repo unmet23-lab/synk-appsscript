@@ -412,3 +412,146 @@ test('r2 CE2 · GE13: 깨진 manifest도 목록과 보기에 나오고, 화면�
   }
   assert.doesNotMatch(await 패치보기(id(2), pc.옵션), /^가짜 줄/m, '한 줄 칸에 새 줄을 끼워 넣지 못한다');
 });
+
+const 자문자료 = [
+  ['MAIL', 'mail-sweep/motif-mail-advisory.json', 'synk-motif-mail-advisory/v1'],
+  ['FLUENCY', 'telemetry/fluency-advisory.json', 'synk-fluency-advisory/v1'],
+];
+const 빈자문 = schema => ({ schema, updatedAt: '2026-12-20T00:00:00Z', total: 0, hits: 0, misses: 0,
+  agreed: 0, disagreed: 0, byVerdict: {} });
+const 자문환경 = w => ({
+  SYNK_MAIL_ADVISORY_STATS: path.join(w.d, 'MAIL.json'),
+  SYNK_FLUENCY_ADVISORY_STATS: path.join(w.d, 'FLUENCY.json'),
+});
+
+test('메일과 댓글 자문 수신 경로가 PC 기록 파일과 같거나 하드 링크이면 교체를 거부한다', async t => {
+  const w = await 세상(t);
+  const pc = PC(w);
+  const real = path.join(w.d, 'stats'), linked = path.join(w.d, 'alias');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, linked, process.platform === 'win32' ? 'junction' : 'dir');
+  for (const [name, rel, schema] of 자문자료) {
+    const summary = 빈자문(schema);
+    const local = path.join(real, name + '.json'), alias = local + '.link';
+    const file = write(path.join(w.p.exports, rel), JSON.stringify(summary));
+    const receive = (src, dest) => pc.받기({ env: {
+      ...자문환경(w),
+      [`SYNK_${name}_ADVISORY_STATS`]: src, [`SYNK_${name}_ADVISORY_SERVER_STATS`]: dest,
+    } });
+    const first = await receive(path.join(linked, path.basename(local)), local);
+    assert.deepEqual(first.요약.실패, [rel + '(ADVISORY_PATH_CONFLICT)']);
+    assert.equal(fs.existsSync(local), false);
+    const original = JSON.stringify({ ...summary, recordedKeys: ['a'.repeat(16)] });
+    write(local, original);
+    fs.utimesSync(local, 1, 1);
+    fs.linkSync(local, alias);
+    for (const dest of [local, alias]) {
+      const r = await receive(local, dest);
+      assert.deepEqual(r.요약.실패, [rel + '(ADVISORY_PATH_CONFLICT)']);
+      assert.equal(r.코드, 1);
+      assert.equal(읽(local), original);
+      assert.equal(읽(dest), original);
+    }
+    fs.unlinkSync(file);
+  }
+});
+
+test('메일과 댓글 자문이 상대쪽 PC 통계를 덮으려 하면 양방향 모두 거부하고 recordedKeys를 보존한다', async t => {
+  const w = await 세상(t);
+  const pc = PC(w);
+  for (const [name, rel, schema] of 자문자료) {
+    const [other, , otherSchema] = 자문자료.find(([key]) => key !== name);
+    const env = 자문환경(w);
+    const local = env[`SYNK_${other}_ADVISORY_STATS`];
+    const original = JSON.stringify({ ...빈자문(otherSchema), recordedKeys: ['a'.repeat(16)] });
+    write(local, original);
+    fs.utimesSync(local, 1, 1);
+    const file = write(path.join(w.p.exports, rel), JSON.stringify(빈자문(schema)));
+    const r = await pc.받기({ env: { ...env, [`SYNK_${name}_ADVISORY_SERVER_STATS`]: local } });
+    assert.deepEqual(r.요약.실패, [rel + '(ADVISORY_PATH_CONFLICT)']);
+    assert.equal(r.코드, 1);
+    assert.equal(읽(local), original);
+    fs.unlinkSync(file);
+  }
+});
+
+test('메일과 댓글 자문이 같은 서버 수신 파일을 쓰면 양쪽 모두 폴더를 만들기 전에 거부한다', async t => {
+  const w = await 세상(t);
+  const dest = path.join(w.d, 'shared', 'server.json');
+  const pc = PC(w, { env: 자문환경(w), 메일자문: dest, fluency자문: dest });
+  for (const [, rel, schema] of 자문자료) write(path.join(w.p.exports, rel), JSON.stringify(빈자문(schema)));
+  for (const 미리보기 of [true, false]) {
+    const r = await pc.받기({ 미리보기 });
+    assert.deepEqual(r.요약.실패.sort(), 자문자료.map(([, rel]) => rel + '(ADVISORY_PATH_CONFLICT)').sort());
+    assert.equal(fs.existsSync(path.dirname(dest)), false);
+  }
+});
+
+test('끊긴 정션이 미생성 자문 수신 폴더를 가리키면 미리보기와 실행 모두 폴더 생성 없이 거부한다', async t => {
+  const w = await 세상(t);
+  const [, rel, schema] = 자문자료[0];
+  const dir = path.join(w.d, 'missing'), link = path.join(w.d, 'alias');
+  fs.symlinkSync(dir, link, process.platform === 'win32' ? 'junction' : 'dir');
+  write(path.join(w.p.exports, rel), JSON.stringify(빈자문(schema)));
+  const pc = PC(w, { env: {
+    ...자문환경(w),
+    SYNK_MAIL_ADVISORY_STATS: path.join(link, 'sub', 'stats.json'),
+    SYNK_MAIL_ADVISORY_SERVER_STATS: path.join(dir, 'sub', 'stats.json'),
+  } });
+  for (const 미리보기 of [true, false]) {
+    const r = await pc.받기({ 미리보기 });
+    assert.deepEqual(r.요약.실패, [rel + '(ADVISORY_PATH_CONFLICT)']);
+    assert.equal(fs.existsSync(dir), false);
+  }
+});
+
+test('메일 자문은 날짜별 요약과 따로 받고 검증한 최신 숫자만 PC 서버 수신 파일에 둔다', async t => {
+  const w = await 세상(t);
+  const rel = 'mail-sweep/motif-mail-advisory.json';
+  const { 받을칸인가, 설정, PC자리 } = 받기모듈();
+  assert.equal(받을칸인가(rel), true);
+  for (const wrong of ['mail-sweep/other.json', 'mail-sweep/motif-mail-advisory.json.bak', 'mail-sweep/../motif-mail-advisory.json']) {
+    assert.equal(받을칸인가(wrong), false);
+  }
+  const local = path.join(w.d, 'mail-local.json'), dest = path.join(w.d, 'telemetry', 'motif-mail-advisory-server.json');
+  const pc = PC(w, { env: { ...자문환경(w), SYNK_MAIL_ADVISORY_SERVER_STATS: dest, SYNK_MAIL_ADVISORY_STATS: local } });
+  const c = 설정(pc.옵션);
+  assert.equal(PC자리(rel, c), dest);
+  const daily = 'mail-sweep/2026-12-20.md';
+  write(path.join(w.p.exports, daily), '오늘 메일');
+  write(local, 'local');
+  const summary = { schema: 'synk-motif-mail-advisory/v1', updatedAt: '2026-12-20T00:00:00Z',
+    total: 1, hits: 1, misses: 0, agreed: 1, disagreed: 0, byVerdict: { review: { total: 1, hits: 1, agreed: 1 } } };
+  const file = path.join(w.p.exports, rel);
+  let ms = 지금ms;
+  const receive = async data => {
+    write(file, JSON.stringify(data));
+    const when = new Date(ms += 60000);
+    fs.utimesSync(file, when, when);
+    return (await pc.받기()).요약;
+  };
+  assert.deepEqual((await receive(summary)).꼴틀림, []);
+  assert.equal(읽(PC자리(daily, c)), '오늘 메일');
+  assert.deepEqual(JSON.parse(읽(dest)), { ...summary, updatedAt: '2026-12-20T00:00:00.000Z' });
+  const next = { ...summary, total: 2, misses: 1, byVerdict: { ...summary.byVerdict, skip: { total: 1, hits: 0, agreed: 0 } } };
+  await receive(next);
+  assert.equal(JSON.parse(읽(dest)).total, 2);
+  const before = 읽(dest);
+  const previousMtime = fs.statSync(dest).mtimeMs;
+  const stale = await receive({ ...summary, updatedAt: '2026-12-19T23:59:59Z' });
+  assert.ok(fs.statSync(file).mtimeMs > previousMtime);
+  assert.equal(stale.그대로, 1);
+  assert.equal(읽(dest), before);
+  assert.equal(fs.statSync(dest).mtimeMs, previousMtime);
+  for (const extra of [{ recordedKeys: [] }, { subject: 'private' }, { hits: 0 }, { schema: 'synk-fluency-advisory/v1' },
+    { byVerdict: { review: { ...summary.byVerdict.review, sender: 'private' } } }, { text: 'x'.repeat(32769) }]) {
+    assert.deepEqual((await receive({ ...summary, ...extra })).꼴틀림, [rel + '(SHAPE)']);
+    assert.equal(읽(dest), before);
+  }
+  assert.equal(읽(local), 'local');
+  const outside = path.join(w.d, 'outside');
+  fs.renameSync(path.dirname(dest), outside);
+  fs.symlinkSync(outside, path.dirname(dest), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.deepEqual((await receive(summary)).실패, [rel + '(SYMLINK_REJECTED)']);
+  assert.equal(읽(path.join(outside, path.basename(dest))), before);
+});

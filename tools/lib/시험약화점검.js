@@ -477,23 +477,37 @@ function inspectTestWeakening({ workDir, baseRef = 'origin/master', env = proces
     }
     const findings = analyzeChanges(out, untracked.newFiles, env, pairs);
     const newPaths = new Set(untracked.newFiles.map(f => f.rel));
-    capturePrivateDecision(() => {
+    const features = { findingCount: Math.min(999, findings.length), truncated: Boolean(truncated) };
+    const verdict = findings.length ? 'weakened' : 'clean';
+    let digest;
+    const diffKey = () => {
+      if (digest) return digest;
       const counts = new Map();
       for (const { file, kind } of findings) if (newPaths.has(file)) counts.set(kind, (counts.get(kind) ?? 0) + 1);
       const summary = [...counts].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-      const diffDigest = sha256Hex(summary.length ? out + '\0' + JSON.stringify(summary) : out);
+      digest = sha256Hex(summary.length ? out + '\0' + JSON.stringify(summary) : out);
+      return digest;
+    };
+    capturePrivateDecision(() => {
+      const diffDigest = diffKey();
       return {
         source: 'test_weakening_guard', businessUnit: 'CORE_OPS', taskSignature: 'guard.test_weakening.verdict',
         executionLayer: 'L0_CODE', provider: 'internal-test-weakening-guard',
-        stateSnapshot: { diffDigest, findingCount: Math.min(999, findings.length), truncated: Boolean(truncated) },
+        stateSnapshot: { diffDigest, ...features },
         candidateActions: ['clean', 'weakened'],
         chosenAction: {
-          verdict: findings.length ? 'weakened' : 'clean',
+          verdict,
           kinds: [...new Set(findings.map(f => f.kind).filter(k => /^[a-z_]{1,32}$/.test(k)))].sort(),
         },
         seed: `test_weakening:${diffDigest}:${findings.length}:${truncated ? '1' : '0'}`,
       };
     }, spoolDir);
+    try {
+      require('./관문고유진단.js').기록관문자문통계({
+        profile: 'testWeakening', env, features, actualVerdict: verdict,
+        key: `test_weakening:${diffKey()}:${findings.length}:${truncated ? '1' : '0'}`,
+      });
+    } catch { /* 자문 실패로 실제 지적이 사라지면 안 된다. */ }
     return { ran: true, weakened: findings.length > 0, truncated, findings };
   } catch {
     return failOpen();

@@ -27,6 +27,7 @@ const logs = async (sql, from, to) => {
   assert.equal(sql, logSql);
   return { events: 100, hours: Math.ceil((to - from) / hour), errors: 0, denied: 0 };
 };
+const fixedClock = { clock: () => 0 };
 const empty = { events: 0, hours: 0, errors: 0, denied: 0 };
 function reader(status = watch(), get = logs) {
   return { query: async sql => { assert.equal(sql, statusSql); return [{ status }]; }, logs: get };
@@ -375,7 +376,7 @@ test('12시간 실측 두 번을 관측 시작 정각에 맞춰 이어 24시간 
   assert.deepEqual(archive[0], { from: start, to: start + day, events: 300, hours: 24, errors: 0, denied: 0 });
   assert.equal(archive[1].hours, 7);
   assert.deepEqual(await collectLogWindows(query, archive, t + day), archive);
-  assert.equal((await checkLogs(async () => empty, start, start + 2 * day, archive)).gaps, 1);
+  assert.equal((await checkLogs(async () => empty, start, start + 2 * day, archive, fixedClock)).gaps, 1);
 });
 
 test('보존 중인 조용한 7시간과 만료로 잘린 창을 구분하고 사라진 창은 일치하는 실측 기록만 복원한다', async () => {
@@ -383,14 +384,14 @@ test('보존 중인 조용한 7시간과 만료로 잘린 창을 구분하고 �
   const to = start + 2 * day;
   const receipt = { from: iso(start), to: iso(start + day), ...quiet };
   const current = async (_, from) => from === start ? empty : quiet;
-  assert.equal((await checkLogs(current, start, to)).gaps, 1);
-  assert.equal((await checkLogs(async () => quiet, start, to)).gaps, 1);
-  const good = await checkLogs(current, start, to, [receipt]);
+  assert.equal((await checkLogs(current, start, to, [], fixedClock)).gaps, 1);
+  assert.equal((await checkLogs(async () => quiet, start, to, [], fixedClock)).gaps, 1);
+  const good = await checkLogs(current, start, to, [receipt], fixedClock);
   assert.deepEqual([good.gaps, good.quietHours, good.restored], [0, 14, 1]);
-  assert.equal((await checkLogs(current, start, to, [{ ...receipt, from: start + hour }])).gaps, 1);
-  assert.equal((await checkLogs(current, start, to, [{ ...receipt, denied: 1 }])).denied, 1);
-  assert.equal((await checkLogs(async () => ({ ...empty, errors: 1 }), start, to, [receipt])).errors, 2);
-  await assert.rejects(checkLogs(async () => ({ ...quiet, events: 1 }), start, to), /INCOMPLETE/);
+  assert.equal((await checkLogs(current, start, to, [{ ...receipt, from: start + hour }], fixedClock)).gaps, 1);
+  assert.equal((await checkLogs(current, start, to, [{ ...receipt, denied: 1 }], fixedClock)).denied, 1);
+  assert.equal((await checkLogs(async () => ({ ...empty, errors: 1 }), start, to, [receipt], fixedClock)).errors, 2);
+  await assert.rejects(checkLogs(async () => ({ ...quiet, events: 1 }), start, to, [], fixedClock), /INCOMPLETE/);
 });
 
 test('은퇴 여섯 표와 사용 중인 동기화 표를 분리하며 보관 로그, 통계, 차단 건수와 14일 폴백을 모두 확인한다', async () => {
