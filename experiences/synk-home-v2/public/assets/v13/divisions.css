@@ -1,19 +1,11 @@
 /* 두 사업부 쪽(/entertainment/, /shift/ 한영). lando.css 위에 얹는다.
    첫 화면은 lando의 선언문(.say.page)과 세 칸 릴, 아래는 팀 역할, 작품, 자료 순서다. */
 
-/* 첫 화면 릴: 세 팀을 한 줄로. 그림이 없는 연구 칸은 예시 글 두 줄로 채운다 */
+/* 첫 화면 릴 */
 .say.page .reel.n3 figcaption b{font-family:var(--logo);font-weight:600;letter-spacing:.12em;font-size:12px;opacity:.9}
 .say.page .reel.n3 figcaption span{font-size:14px;opacity:.86;margin-top:4px}
-/* ACADEMY 강의장 그림: 홈 강의 카드처럼 스크린에 SYNK 로고를 비춘다(그림 2:3을 16:10 칸에 38% 높이로 맞춘 무대) */
-.reel-hall{position:relative;display:block;width:100%;aspect-ratio:16/10;overflow:hidden;border-radius:6px;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px}
-.reel-hall-stage{position:absolute;left:0;top:38%;width:100%;aspect-ratio:2/3;transform:translateY(-38%);isolation:isolate}
-.reel .reel-hall img{position:absolute;left:0;top:0;width:100%;height:100%;aspect-ratio:auto;object-fit:fill;border-radius:0;outline:0}
-.reel .reel-hall .reel-hall-logo{left:44%;top:45%;width:30%;height:auto;transform:translate(-50%,-50%);mix-blend-mode:multiply;opacity:.8}
-.reel-note{display:flex;flex-direction:column;justify-content:center;gap:10px;width:100%;aspect-ratio:16/10;padding:clamp(14px,1.6vw,22px);border-radius:6px;background:#141414;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px;text-align:left;transition:opacity .3s}
-.reel a:hover .reel-note{opacity:.82}
-.reel-note>span{display:block;font-family:var(--kr);font-size:clamp(12px,.95vw,14px);font-weight:500;line-height:1.5;letter-spacing:-.02em;color:rgba(255,255,255,.58)}
-.reel-note>span+span{padding-top:10px;border-top:1px solid rgba(255,255,255,.14);color:#fff;font-weight:600}
-.reel-note small{display:block;font-size:11px;font-weight:600;letter-spacing:0;color:rgba(255,255,255,.46);margin-bottom:3px}
+.app-frame{background:#0b0b0b;border:1px solid var(--hl);border-radius:10px;overflow:hidden;aspect-ratio:3/2}
+.app-frame img{display:block;width:100%;height:100%;object-fit:cover}
 
 /* 세 팀: 큰 라틴 팀 이름, 굵은 역할, 비전 한 줄, 링크 */
 .teams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(56px,6vw,96px);border-top:1px solid var(--hl)}
@@ -87,7 +79,6 @@
   /* 옆으로 넘기는 줄은 위쪽 안여백이 없으면 키보드로 들어온 카드의 표시선 윗줄이 잘린다 */
   .reel,.reel.n3,.reel.n4{margin-top:28px;padding-top:8px}
   .say.page .reel.n3 figcaption span{font-size:13px}
-  .reel-note>span{font-size:12.5px}
   .teams{grid-template-columns:1fr;margin-top:40px}
   .team-col,.team-col:first-child,.team-col:last-child{padding:28px 0 32px;border-right:0;border-bottom:1px solid var(--hl)}
   .team-col:last-child{border-bottom:0;padding-bottom:0}

@@ -16,7 +16,7 @@
 <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="color-scheme" content="only light">
 <link rel="stylesheet" href="/assets/v13/lando.css?v=a495bbdff76d">
-<link rel="stylesheet" href="/assets/v13/home.css?v=c5b133ba1058">
+<link rel="stylesheet" href="/assets/v13/home.css?v=1aae5c0c0071">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script>(()=>{const a=document.documentElement.lang==='en'?'/en':'',m={'#atlas':a+'/founder/#atlas','#principles':a+'/founder/#principle','#philosophy':a+'/founder/#principle','#drama':a+'/korean/','#founder':a+'/founder/','#founder-quote':a+'/founder/','#synk-id':'/shift/solio/#synk-id','#platform':a?'/en/shift/#platform':'/shift/solio/#platform','#platform-get':a?'/en/shift/#platform':'/shift/solio/#platform'},go=()=>{const t=m[location.hash];if(t)location.replace(t)};go();addEventListener('hashchange',go);let moved=0;for(const e of ['wheel','touchstart','keydown','pointerdown'])addEventListener(e,()=>{moved=1},{passive:true,once:true});const settle=()=>{if(moved||!location.hash)return;let id;try{id=decodeURIComponent(location.hash.slice(1))}catch(e){return}const el=document.getElementById(id);if(el&&!el.closest('dialog'))el.scrollIntoView({block:'start',behavior:'instant'})};addEventListener('load',()=>{for(const ms of [0,400,1000,1800,2800])setTimeout(settle,ms)})})()</script>
@@ -37,34 +37,19 @@
   <h1><span class="l1">즐거울 때,</span> <span class="l2">가장 빠르게 흡수됩니다.</span></h1>
   <p class="sub">지식을 경험으로, 경험을 체화로.</p>
   <div class="services" role="group" aria-label="주요 서비스">
-    <a class="service service--ai" href="/ai/" aria-describedby="hall-agenda">
-      <span class="service-media" aria-hidden="true">
-        <span class="hall-stage">
-          <img class="hall-bg" src="/assets/v12/home/hall.webp?v=7787c9231379" alt="대형 스크린 앞에서 강사가 관객에게 발표하는 어두운 강연장" width="1024" height="1536" decoding="async" fetchpriority="high">
-          <span class="hall-screen">
-            <span class="hall-top">
-              <img class="hall-logo" src="/assets/v13/img/synk-master-dark.svg" alt="" width="109" height="27" decoding="async">
-              <span class="hall-now"><span class="hall-city">서울</span><time class="hall-clock"><span class="hall-hm"></span><span class="hall-sec"></span></time></span>
-            </span>
-            <span class="hall-live">
-              <span class="hall-label">자동화 일정</span>
-              <span class="hall-jobs"></span>
-            </span>
-          </span>
-        </span>
-      </span>
+    <a class="service service--ai" href="/ai/">
+      <span class="service-media" aria-hidden="true"><img class="service-img" src="/assets/v13/img/home-ai-workshop-20261221.webp" alt="어두운 스튜디오 테이블에 모여 노트북으로 AI 실무 과제를 실습하는 장면" width="1600" height="900" decoding="async" fetchpriority="high"></span>
       <span class="service-copy">
-        <span class="service-head"><strong class="service-title">AI 활용 강의</strong><svg class="service-chev" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="service-head"><strong class="service-title">AI 활용 강의</strong><i class="service-arr" aria-hidden="true">→</i></span>
         <span class="service-desc">1기 모집 중, 무료 실습과 출강</span>
       </span>
     </a>
-    <span id="hall-agenda" hidden></span>
     <a class="service service--studio" href="/studio/">
       <span class="service-media" aria-hidden="true">
         <video class="service-img" src="https://cdn.synk.im/site/v1/home/14b717be0d54f223/noctin-loop-20261217.mp4" poster="/assets/v13/img/home-noctin.webp?v=fe52ac5dc775" aria-label="NOCTIN 데뷔 필름 미리보기" width="720" height="900" muted loop playsinline preload="none" tabindex="-1"></video>
       </span>
       <span class="service-copy">
-        <span class="service-head"><strong class="service-title">광고 제작</strong><svg class="service-chev" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="service-head"><strong class="service-title">광고 제작</strong><i class="service-arr" aria-hidden="true">→</i></span>
         <span class="service-desc">브랜드 영상과 AI 모델 광고</span>
       </span>
     </a>
@@ -81,18 +66,18 @@
       <div class="stack ent">
         <h2 class="big" id="ent-t">엔터테인먼트</h2>
         <nav class="ways" aria-labelledby="ent-t">
-          <a class="team" href="/entertainment/contents/#shelf"><span class="team-id" lang="en">STUDIOS</span><span class="team-role">버추얼 아이돌과 한국어 단편 애니메이션</span><span class="team-desc">음악과 영상, 캐릭터의 이야기로 다시 찾고 싶은 작품을 만듭니다.</span></a>
-          <a class="team" href="/entertainment/marketing/"><span class="team-id" lang="en">PULSE</span><span class="team-role">기업 브랜드 필름과 AI 모델 광고</span><span class="team-desc">고객사가 손님에게 먼저 떠올라 선택받도록 광고와 브랜딩을 만듭니다.</span></a>
-          <a class="team" href="/entertainment/life/"><span class="team-id" lang="en">LIFE</span><span class="team-role">외국인 한국어 학습 앱과 정착 지원</span><span class="team-desc">한국 유학부터 취업까지, 함께 준비합니다.</span></a>
+          <a class="team" href="/entertainment/contents/#shelf"><span class="team-id" lang="en">STUDIOS</span><span class="team-role">버추얼 아이돌과 한국어 단편 애니메이션</span></a>
+          <a class="team" href="/entertainment/marketing/"><span class="team-id" lang="en">PULSE</span><span class="team-role">기업 브랜드 필름과 AI 모델 광고</span></a>
+          <a class="team" href="/entertainment/life/"><span class="team-id" lang="en">LIFE</span><span class="team-role">외국인 한국어 학습 앱과 정착 지원</span></a>
         </nav>
         <a class="go" href="/entertainment/"><span>SYNK 엔터테인먼트 소개</span> <i aria-hidden="true">→</i></a>
       </div>
       <div class="stack shift">
         <h2 class="big" id="shift-t">SHIFT</h2>
         <nav class="ways" aria-labelledby="shift-t">
-          <a class="team" href="/shift/solio/"><span class="team-id" lang="en">PRODUCTS</span><span class="team-role">업무용 AI PC 앱 솔리오</span><span class="team-desc">혼자 일하는 사람과 기업이 업무 정리와 점검에 바로 쓰는 AI 도구를 만듭니다.</span></a>
-          <a class="team" href="/shift/motif/"><span class="team-id" lang="en">LABS</span><span class="team-role">개인화 기술 모티프와 작업 자동화</span><span class="team-desc">일할 때의 선호를 기억해 초안을 맞추고 반복 업무를 덜어 주는 AI를 연구합니다.</span></a>
-          <a class="team" href="/ai/"><span class="team-id" lang="en">ACADEMY</span><span class="team-role">AI 강사 양성과 무료 실습, 전자책 <span class="team-note">(1기 사전 모집 중)</span></span><span class="team-desc">1인 사업자와 기업 실무자가 현업에 바로 쓰는 AI 실무 교육을 만듭니다.</span></a>
+          <a class="team" href="/shift/solio/"><span class="team-id" lang="en">PRODUCTS</span><span class="team-role">업무용 AI PC 앱 솔리오</span></a>
+          <a class="team" href="/shift/motif/"><span class="team-id" lang="en">LABS</span><span class="team-role">개인화 기술 모티프와 작업 자동화</span></a>
+          <a class="team" href="/ai/"><span class="team-id" lang="en">ACADEMY</span><span class="team-role">AI 강사 양성과 무료 실습, 전자책</span></a>
         </nav>
         <a class="go" href="/shift/"><span>SYNK SHIFT 소개</span> <i aria-hidden="true">→</i></a>
       </div>
@@ -103,13 +88,13 @@
 
 <section class="wk" id="works" aria-label="수상작과 연출 필름">
   <div class="wk-lead">
-    <a class="wkf wkf--wide" href="/studio/#work-bridge"><img src="/assets/v13/img/home-works-bridge.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/8036a1476a388836/home-works-bridge-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b>다리가 기억하는 것<svg class="wkf-play" viewBox="0 0 16 18" aria-hidden="true" focusable="false"><path d="M1 1l14 8-14 8z"/></svg></b><span>2026 서울로미디어캔버스 단편 애니메이션 공모 당선</span></span></a>
+    <a class="wkf wkf--wide" href="/studio/#work-bridge"><img src="/assets/v13/img/home-works-bridge.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/8036a1476a388836/home-works-bridge-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b>다리가 기억하는 것<i class="wkf-arr" aria-hidden="true">→</i></b><span>2026 서울로미디어캔버스 단편 애니메이션 공모 당선</span></span></a>
     <button class="wk-toggle" type="button" hidden aria-label="작품 영상 멈춤" data-stop="작품 영상 멈춤" data-play="작품 영상 재생"><span aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path class="s" d="M4.5 3.5h2.2v9H4.5zm4.8 0h2.2v9H9.3z"/><path class="p" d="M5.2 3.4l7.2 4.6-7.2 4.6z"/></svg></span></button>
   </div>
   <div class="wkf-row">
-    <a class="wkf" href="/studio/#work-rivet" style="--pos:50% 34%"><img src="/assets/v13/img/home-works-rivet.webp" alt="" width="720" height="1280" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/c1b3ad6631573edc/home-works-rivet-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b lang="en">RIVET<svg class="wkf-play" viewBox="0 0 16 18" aria-hidden="true" focusable="false"><path d="M1 1l14 8-14 8z"/></svg></b><span>버추얼 그룹 데뷔 필름</span></span></a>
-    <a class="wkf" href="/studio/#work-jamkkan" style="--pos:50% 62%"><img src="/assets/v13/img/home-works-jamkkan.webp" alt="" width="720" height="1280" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/c7f6afa33c14c048/home-works-jamkkan-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b>잠깐<svg class="wkf-play" viewBox="0 0 16 18" aria-hidden="true" focusable="false"><path d="M1 1l14 8-14 8z"/></svg></b><span>유스업 SDGs 공모전 숏츠 부문 대상</span></span></a>
-    <a class="wkf" href="/studio/#work-noctin" style="--pos:50% 34%"><img src="/assets/v13/img/home-works-noctin.webp" alt="" width="720" height="1280" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/ea7a5aea72e98787/home-works-noctin-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b lang="en">NOCTIN<svg class="wkf-play" viewBox="0 0 16 18" aria-hidden="true" focusable="false"><path d="M1 1l14 8-14 8z"/></svg></b><span>버추얼 그룹 데뷔 필름</span></span></a>
+    <a class="wkf" href="/studio/#work-rivet" style="--pos:50% 34%"><img src="/assets/v13/img/home-works-rivet.webp" alt="" width="720" height="1280" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/c1b3ad6631573edc/home-works-rivet-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b lang="en">RIVET<i class="wkf-arr" aria-hidden="true">→</i></b><span>버추얼 그룹 데뷔 필름</span></span></a>
+    <a class="wkf" href="/studio/#work-jamkkan" style="--pos:50% 62%"><img src="/assets/v13/img/home-works-jamkkan.webp" alt="" width="720" height="1280" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/c7f6afa33c14c048/home-works-jamkkan-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b>잠깐<i class="wkf-arr" aria-hidden="true">→</i></b><span>유스업 SDGs 공모전 숏츠 부문 대상</span></span></a>
+    <a class="wkf" href="/studio/#work-noctin" style="--pos:50% 34%"><img src="/assets/v13/img/home-works-noctin.webp" alt="" width="720" height="1280" loading="lazy" decoding="async"><video data-src="https://cdn.synk.im/site/v1/home/ea7a5aea72e98787/home-works-noctin-20261219.mp4" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><span class="wkf-name"><b lang="en">NOCTIN<i class="wkf-arr" aria-hidden="true">→</i></b><span>버추얼 그룹 데뷔 필름</span></span></a>
   </div>
 </section>
 
@@ -126,9 +111,11 @@
 </section>
 <section class="pals" id="originals" aria-labelledby="pals-t">
   <a href="/entertainment/artist/#characters">
-    <h2 class="pals-name" id="pals-t">오리지널 캐릭터 <i aria-hidden="true">→</i></h2>
-    <img class="pals-walk" src="/assets/v13/img/originals-walk-20261219.webp" alt="한 줄로 걸어가는 SYNK 오리지널 캐릭터들" width="2000" height="1126" loading="lazy" decoding="async">
-    <img class="pals-selfie" src="/assets/v13/img/originals-selfie-20261219.webp" alt="함께 셀카를 찍는 SYNK 오리지널 캐릭터들" width="1600" height="900" loading="lazy" decoding="async">
+    <div class="pals-bar"><div class="pals-bar-in"><h2 class="pals-name" id="pals-t">오리지널 캐릭터</h2><i class="pals-go" aria-hidden="true">→</i></div></div>
+    <div class="pals-frame">
+      <img class="pals-walk" src="/assets/v13/img/originals-walk-20261219.webp" alt="한 줄로 걸어가는 SYNK 오리지널 캐릭터들" width="2000" height="1126" decoding="async">
+      <img class="pals-selfie" src="/assets/v13/img/originals-selfie-20261219.webp" alt="함께 셀카를 찍는 SYNK 오리지널 캐릭터들" width="1600" height="900" decoding="async">
+    </div>
   </a>
 </section>
 </main>
@@ -136,7 +123,7 @@
   <div class="ask"><strong>무엇이든 물어보세요 <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="/diagnosis/">60초 맞춤 진단</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a><a href="/reserve/">앱 사전예약</a></div></div>
   <div class="small"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/">SHIFT</a><a href="/founder/">회사 소개</a><a href="/guides/">실무 가이드</a><a href="/account/platform.html#home">SYNK ID 내 홈</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a><a href="/data-deletion/">데이터 삭제</a><span>© 2026 SYNK</span></div>
   <p class="foot-id">SYNK ID로 통합 로그인하면 솔리오를 비롯한 SYNK 서비스를 이어서 이용할 수 있습니다. <a href="/shift/solio/#synk-id">SYNK ID와 Gmail 연결 안내</a></p>
-  <div class="foot-bottom"><span>회사 및 사업 안내 기준일 <time class="mono" datetime="2026-12-19">2026.12.19</time></span><a href="/privacy/#website-questions">문의할 때의 개인정보 처리</a></div>
+  <div class="foot-bottom"><span>회사 및 사업 안내 기준일 <time class="mono" datetime="2026-12-21">2026.12.21</time></span><a href="/privacy/#website-questions">문의할 때의 개인정보 처리</a></div>
   <div class="word" aria-hidden="true">synk</div>
 </footer>
 <script type="module" src="/assets/v12/concierge-widget.js?v=20261208-solio"></script>

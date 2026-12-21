@@ -20,8 +20,8 @@ const require = createRequire(import.meta.url);
 const ARGS = new Set(process.argv.slice(2));
 const SHOT_DIR = path.join(REPO, '.tmp/v2-qa-shots');
 
-// /classroom/ · /en/classroom/은 2026-12-12 몽골 오프라인 학원 미노출로 /korean/ · /en/korean/ 넘김 쪽이 되어 뺐다.
-// /entertainment/academy/ · /en/entertainment/academy/도 2026-12-12 아카데미를 SHIFT로 옮기며 검색 제외 안내 쪽이 되어 뺐다
+// /classroom/, /en/classroom/은 2026-12-12 몽골 오프라인 학원 미노출로 /korean/, /en/korean/ 넘김 쪽이 되어 뺐다.
+// /entertainment/academy/, /en/entertainment/academy/도 2026-12-12 아카데미를 SHIFT로 옮기며 검색 제외 안내 쪽이 되어 뺐다
 // (방문 측정 제외, 사이트맵 제외. handoff.test.mjs 「옛 아카데미 주소」가 지킨다).
 const ROUTES = [
   '/', '/entertainment/', '/entertainment/artist/', '/entertainment/contents/', '/entertainment/life/',
@@ -53,7 +53,7 @@ const warn = (m) => { if (warns.includes(m)) return; warns.push(m); console.log(
 const ok = (m) => console.log('  ✓ ' + m);
 
 const decode = (s) => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-  .replace(/&middot;/g, '·').replace(/&mdash;/g, '—').replace(/&ndash;/g, '–').replace(/&copy;/g, '©')
+  .replace(/&middot;/g, '\u00b7').replace(/&mdash;/g, '\u2014').replace(/&ndash;/g, '\u2013').replace(/&copy;/g, '©')
   .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&amp;/g, '&');
 const strip = (html, sep) => decode(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<head[\s\S]*?<\/head>/i, '').replace(/<[^>]+>/g, sep)).replace(/\s+/g, ' ').trim();
 
@@ -104,7 +104,7 @@ for (const f of textFiles) {
   const lines = fs.readFileSync(f, 'utf8').split('\n');
   lines.forEach((raw, i) => {
     const line = decode(raw);
-    for (const c of ['·', '—', '–']) if (line.includes(c)) { banHits++; fail(`${rel}:${i + 1} 금지 문자 「${c}」 ${line.trim().slice(0, 80)}`); }
+    for (const c of ['\u00b7', '\u2014', '\u2013']) if (line.includes(c)) { banHits++; fail(`${rel}:${i + 1} 금지 문자 「${c}」 ${line.trim().slice(0, 80)}`); }
     const t = rules.덩어리빼기(raw);
     const m = t.match(rules.AI이름) || t.match(rules.AI한글이름) || t.match(rules.AI표현);
     if (m) { banHits++; fail(`${rel}:${i + 1} 공개.js AI 이름 또는 표현 「${m[0]}」`); }
@@ -149,7 +149,7 @@ for (const [face] of css.matchAll(/@font-face\s*\{[^}]*\}/g)) {
   const range = face.match(/font-weight:\s*(\d+)\s+(\d+)/), src = face.match(/url\(['"]?([^'")]+)/);
   if (!range || !src || range[1] === range[2] || !fs.existsSync(path.join(PUBLIC, src[1]))) continue;
   const tags = woff2Tables(fs.readFileSync(path.join(PUBLIC, src[1])));
-  if (!tags?.includes('fvar')) { staticRange++; fail(`lando.css: ${src[1]}을 굵기 ${range[1]}~${range[2]}로 선언했는데 가변 축(fvar)이 없는 파일이다 — 모든 굵기가 한 굵기로 나온다`); }
+  if (!tags?.includes('fvar')) { staticRange++; fail(`lando.css: ${src[1]}을 굵기 ${range[1]}~${range[2]}로 선언했는데 가변 축(fvar)이 없는 파일이다, 모든 굵기가 한 굵기로 나온다`); }
 }
 if (!staticRange) ok('굵기 범위로 선언한 글꼴은 모두 가변 축(fvar)이 든 파일');
 for (const gone of ['shift-office.webp', 'mkt-omitok.webp']) if (fs.existsSync(path.join(PUBLIC, 'assets/v13/img', gone))) fail(`쓰지 않기로 한 그림이 남음 ${gone}`);
@@ -217,6 +217,7 @@ for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
   const works = (s.match(/<section class="wk" id="works"[\s\S]*?<\/section>/) || [''])[0];
   const films = [...works.matchAll(/<a class="wkf(?: wkf--wide)?" href="([^"]+)"[^>]*><img src="([^"]+)" alt="" width="\d+" height="\d+" loading="lazy" decoding="async"><video data-src="([^"]+)" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"><\/video>/g)];
   chk(films.length === FILMS.length, `작품 ${films.length}편(넷이어야 함)`);
+  chk(count(works, /<i class="wkf-arr" aria-hidden="true">→<\/i>/g) === FILMS.length && !works.includes('wkf-play'), '작품 제목 화살표');
   films.forEach(([, href, img, video], i) => {
     const id = FILMS[i];
     chk(href === `${studio}#work-${id}` && (html[studio] || '').includes(`id="work-${id}"`), `${i + 1}번째 작품 링크 ${href}`);
@@ -229,6 +230,8 @@ for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
   chk(/<script defer src="\/assets\/v13\/home-works\.js\?v=[0-9a-f]{12}"><\/script>/.test(s), '작품 재생 코드 home-works.js');
   const pals = (s.match(/<section class="pals" id="originals"[\s\S]*?<\/section>/) || [''])[0];
   chk(pals.includes(`href="${r === '/' ? '' : '/en'}/entertainment/artist/#characters"`), '캐릭터 사진의 링크');
+  chk(pals.includes('<div class="pals-bar"><div class="pals-bar-in"><h2 class="pals-name" id="pals-t">') &&
+    pals.includes('<div class="pals-frame">') && !pals.includes('loading="lazy"'), '캐릭터 제목과 사진 즉시 로드');
   for (const f of ['walk', 'selfie']) chk(pals.includes(`src="/assets/v13/img/originals-${f}-20261219.webp"`) && fs.existsSync(path.join(PUBLIC, `assets/v13/img/originals-${f}-20261219.webp`)), `캐릭터 단체 사진 ${f}`);
   if (!bad) ok(`${r}: 첫 화면, 관문, 작품 4편, 수상 4줄, 캐릭터 사진 차례와 작품마다 대표 장면, 반복 영상, 작품 쪽 링크`);
 }
@@ -249,7 +252,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
   const pub = require(path.join(REPO, 'desktop/tools/publish-platform-release.cjs'));
   const v = '0.5.99', id = 'platform-preview-' + v;
   const art = (platform, arch, file) => ({ platform, arch, url: `https://github.com/unmet23-lab/synk-policy/releases/download/${id}/SYNK-Platform-Preview-${v}-Signal-${file}`, bytes: 1000, sha256: 'a'.repeat(64), asarSHA256: 'b'.repeat(64) });
-  const manifest = { schemaVersion: 1, product: 'platform', channel: 'preview', version: v, releaseId: id, buildId: 'qa', publishedAt: '2026-12-20T03:00:00Z',
+  const manifest = { schemaVersion: 1, product: 'platform', channel: 'preview', version: v, releaseId: id, buildId: 'qa', publishedAt: '2026-12-22T03:00:00Z',
     artifacts: [art('win32', 'x64', 'win-x64.exe'), art('darwin', 'arm64', 'mac-arm64.dmg'), art('darwin', 'x64', 'mac-x64.dmg')] };
   const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-qa-'));
   const clientFile = path.join(clientDir, 'client.js');
@@ -268,7 +271,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
     if (!w) continue;
     const before = fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
     chk(!w.value.includes('0.5.47') && !w.value.includes('0.5.44'), `${rel}: 구판 번호가 남음`);
-    chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-20">2026\.12\.20<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-20으로 안 바뀜`);
+    chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-22">2026\.12\.22<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-22로 바뀌지 않음`);
     chk(counterInstallation(w.value) === 'installed', `${rel}: 치환 뒤 방문 측정 태그 ${counterInstallation(w.value)}`);
     if (homes.includes(rel)) {
       // 홈에는 판 번호 줄이 없으므로 바닥 기준일 말고는 한 글자도 바뀌지 않는다
@@ -422,7 +425,7 @@ const DEVIATE = new Map([
     let graph = [];
     try { graph = [...s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1])['@graph']); } catch (e) { chk(false, `${r}: JSON-LD 해석 실패 ${e.message}`); }
     for (const o of graph.filter((n) => n['@type'] === 'Organization')) {
-      // founder는 언어마다 이름이 달라(양유호 · Yuho Yang) 빼고 견주고, 아래에서 따로 본다
+      // founder는 언어마다 이름이 달라(양유호, Yuho Yang) 빼고 견주고, 아래에서 따로 본다
       const { founder, ...rest } = o;
       const t = JSON.stringify(rest);
       if (!org) org = t;
@@ -500,7 +503,7 @@ const FIT_EN_H1 = '60-Second Ad Quote Check';
   if (fails.length === before) ok(`${FIT_EN}: 원본 파일, <h1>, 미리보기 연결, 공개 사본 실빌드(정적 <h1>, 방문 측정, 전환 송신, 필수 자산) 후 임시 자리 정리${offline ? '' : ', 라이브 200'}`);
 }
 
-// 1-관용구. 검색에 내는 관용구 말 쪽 88개와 목록 쪽(/en/korean/idioms/w/). ROUTES · PAIRS · 확정문구표에는 넣지 않고 따로 본다.
+// 1-관용구. 검색에 내는 관용구 말 쪽 88개와 목록 쪽(/en/korean/idioms/w/). ROUTES, PAIRS, 확정문구표에는 넣지 않고 따로 본다.
 // 경로는 영문풀이.json에서 tools/build-idiom-pages.js가 정하는 그대로 읽는다(장 261212-MARKETING-idiom-pages-search-door).
 const IDIOM = { routes: [], shots: [] };
 {
@@ -654,7 +657,7 @@ try {
     if (home) {
       // 첫 화면에서 두 서비스를 고른 뒤 각 서비스로 바로 이동할 수 있어야 한다.
       const stage = await page.evaluate(async () => {
-        const hall = document.querySelector('.service--ai .hall-stage');
+        const workshop = document.querySelector('.service--ai img.service-img');
         const film = document.querySelector('.service--studio video');
         const still = new Image();
         if (!film?.poster) return { film: false };
@@ -662,13 +665,12 @@ try {
         return {
           film: film.muted && film.loop && film.playsInline && film.src.includes('/site/v1/home/') && film.src.endsWith('/noctin-loop-20261217.mp4') &&
             film.poster.includes('/img/home-noctin.webp') && await still.decode().then(() => true, () => false),
-          schedule: !!hall?.querySelector('.hall-logo') && /\d{2}:\d{2}/.test(hall.innerText) &&
-            !!document.querySelector('#hall-agenda')?.textContent.match(/\d{2}:\d{2}/) &&
-            ['.hall-city', '.hall-label'].every((sel) => hall.querySelector(sel)?.getClientRects().length),
+          workshop: workshop?.getAttribute('src') === '/assets/v13/img/home-ai-workshop-20261221.webp' &&
+            workshop.complete && workshop.naturalWidth > 0 && workshop.clientWidth > 0 && workshop.clientHeight > 0,
         };
       });
       if (!stage.film) bad.push('NOCTIN 영상 또는 정지 이미지 오류');
-      if (!stage.schedule) bad.push('강의장 로고 또는 서울 시각 누락');
+      if (!stage.workshop) bad.push('AI 활용 강의 실습 사진 표시 오류');
       const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
       if (!targets(m.services, [r + 'ai/', r + 'studio/'])) bad.push('AI 활용 강의, 광고 제작 링크 오류');
       const ko = r === '/';
@@ -860,7 +862,7 @@ try {
     if (bad.length) bad.forEach((b) => fail(`${FIT_EN} ${w}×${h}: ${b}`)); else ok(`${FIT_EN} ${w}×${h}: HTTP 200, 오류 0건, 가로 넘침 0건, 정적 <h1>, 첫 물음 선택지 4개`);
     await ctx.close();
   }
-  // 관용구 말 쪽 다섯과 목록 쪽: 넘침, 오류, 390 첫 화면에 표제 · 로마자 · 뜻 · 글자 그대로
+  // 관용구 말 쪽 다섯과 목록 쪽: 넘침, 오류, 390 첫 화면에 표제, 로마자, 뜻, 글자 그대로
   for (const r of IDIOM.shots) for (const [w, h] of [[1440, 900], [390, 844]]) {
     const { ctx, page, errs } = await open(r, w, h);
     const bad = [];

@@ -47,7 +47,7 @@ test('상수: 서버 주소, 저장 열쇠, 경로별 같은 탭 열쇠가 글�
 
 test('파일 위생: 가운뎃점, 줄표, AI 도구 이름, innerHTML 0건이고 화면 글은 textContent로만 넣는다', () => {
   const src = fs.readFileSync(FILE, 'utf8');
-  for (const c of ['·', '—', '–']) assert.ok(!src.includes(c), c);
+  for (const c of ['\u00b7', '\u2014', '\u2013']) assert.ok(!src.includes(c), c);
   assert.ok(!/chatgpt|claude|gpt|gemini|opus|sonnet|codex|클로드|제미나이|챗GPT/i.test(src));
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(src));
   assert.match(src, /textContent = text/);
@@ -433,7 +433,7 @@ test('Wave 4B JSON-LD 11쪽: JSON.parse 통과, inLanguage는 WebPage, FAQPage, 
         for (const q of n.mainEntity) assert.ok(q['@type'] === 'Question' && q.name && q.acceptedAnswer['@type'] === 'Answer' && q.acceptedAnswer.text);
       }
     }
-    assert.ok(!/[·—–]/.test(JSON.stringify(g)), r + ' JSON-LD 금지 문자');
+    assert.ok(!/[\u00b7\u2014\u2013]/.test(JSON.stringify(g)), r + ' JSON-LD 금지 문자');
   }
 });
 
@@ -621,13 +621,12 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
   }
 });
 
-test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광고 영상은 NOCTIN 데뷔 필름을 소리 없이 보여 준다', () => {
+test('한영 홈에서 AI 실습 사진을 불러오고 광고 영상은 NOCTIN 데뷔 필름을 소리 없이 보여 준다', () => {
   for (const base of ['/', '/en/']) {
     const cover = page(base).split('id="gate"')[0];
     const media = (key) => cover.match(new RegExp('<a class="service service--' + key + '"[\\s\\S]*?</a>'))?.[0] || '';
-    assert.match(media('ai'), /class="hall-logo"/);
-    assert.match(media('ai'), /aria-describedby="hall-agenda"/);
-    assert.match(cover, /id="hall-agenda"/);
+    assert.match(media('ai'), /<img class="service-img" src="\/assets\/v13\/img\/home-ai-workshop-20261221\.webp"[^>]*>/);
+    assert.doesNotMatch(cover, /hall-logo|hall-agenda|hall-stage/);
     assert.match(cover, /<script\b[^>]+src="\/assets\/v13\/hall-live\.js\?/);
     const film = media('studio').match(/<video\b[^>]*>/)?.[0] || '';
     assert.match(film, /src="https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/noctin-loop-20261217\.mp4"/);

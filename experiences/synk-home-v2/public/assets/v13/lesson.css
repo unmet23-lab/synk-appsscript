@@ -2,6 +2,13 @@
    첫 화면은 이전판의 흰 좌우 첫 화면(say split is-white)이고, 오른쪽에는 실습 결과물 견본 한 장을 흑백 문서로 놓는다.
    아래 띠는 lando의 두 단 머리(look-head, hof-head), 1px 헤어라인 목록, 흑백 띠 교차를 그대로 쓴다. */
 
+.ls-sublinks{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px;font-family:var(--kr);font-size:14px;font-weight:700;letter-spacing:-.015em;color:#555}
+:lang(en) .ls-sublinks{font-family:var(--mix)}
+.ls-sublinks a{display:inline-flex;align-items:center;gap:5px;transition:color .2s}
+.ls-sublinks a i{font-style:normal;transition:transform .25s var(--ease)}
+.ls-sublinks a:hover{color:var(--ink)}
+.ls-sublinks a:hover i{transform:translateX(3px)}
+
 /* 첫 화면 오른쪽: 실습 결과물 견본 */
 .ls-doc{min-width:0;background:#fff;color:var(--ink);border:1px solid #0a0a0a;font-family:var(--kr)}
 .ls-doc-top{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:14px 22px;background:#0a0a0a;color:#fff;font-size:13px;font-weight:700;letter-spacing:-.01em}
@@ -45,9 +52,9 @@
   .ls-hero .ls-doc{max-width:640px}
 }
 @media (max-width:860px){
-  /* 모집 바로가기가 여섯 개라 세로로 쌓으면 첫 화면이 단추로 찬다. 두 칸씩 세 줄로 놓는다 */
-  .ls-go{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .ls-go .btn{min-height:46px;padding:10px 8px;gap:7px;font-size:14px}
+  .ls-go{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ls-go .btn{min-height:46px;padding:10px 6px;gap:5px;font-size:14px}
+  .ls-sublinks{gap:12px 16px;margin-top:18px;max-width:420px}
   .sec-bar{grid-template-columns:1fr}
   .ls-doc-top,.ls-doc-foot{padding-left:18px;padding-right:18px}
   .ls-doc-title{padding:22px 18px 0;font-size:21px}
