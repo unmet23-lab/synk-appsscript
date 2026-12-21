@@ -59,6 +59,7 @@ const 지도이름 = 'test-read-map';
 const 지도파일이름 = 'test-read-map.json';
 const 받기간격ms = 6 * 3600e3;
 const 받기쉼ms = 30 * 60e3; // 받기에 실패하면(아직 artifact가 없거나 gh가 안 되면) 이만큼은 다시 묻지 않는다
+const 받기전체ms = 120e3; // 실행 목록을 받은 뒤 지도 내려받기 전체에 쓰는 시간 상한
 const 흔한이름 = new Set(['index.html', 'index.js', 'index.mjs', 'index.cjs', 'README.md', 'package.json', 'package-lock.json', 'main.js', 'app.js', 'app.mjs',
   'core.mjs', 'SKILL.md', 'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore',
   'paused.json', '목록.json', '상태.json', '결과.json', '기록.jsonl', '설계.md', 'settings.json', 'docs.json', 'policy.json', 'cases.json',
@@ -252,8 +253,18 @@ function 지도자리(root) {
   return g ? path.join(g.trim(), 'synk-관련시험') : null;
 }
 
-/** 최신 master syntax-check run에서 지도 artifact를 받는다. GitHub 원격이 아니거나 gh가 안 되면 null. */
-function 지도받기(root, { gh = null } = {}) {
+function 쓸지도인가(지도) {
+  if (!지도 || typeof 지도 !== 'object' || Array.isArray(지도)) return false;
+  const { 시험 } = 지도;
+  if (!시험 || typeof 시험 !== 'object' || Array.isArray(시험)) return false;
+  const 원형 = Object.getPrototypeOf(시험);
+  return (원형 === Object.prototype || 원형 === null) && Object.keys(시험).length > 0;
+}
+
+/** 최신 master syntax-check run에서 지도 artifact를 받는다. GitHub 원격이 아니거나 gh가 안 되면 null.
+ * 시험 단계 전에 멈춘 실행의 빈 지도가 온전한 지도를 덮지 않도록 건너뛴다.
+ * 목록 조회와 별도로 내려받기는 한 번에 최대 60초, 전체 120초로 제한한다. */
+function 지도받기(root, { gh = null, 시계 = Date.now } = {}) {
   const 자리 = 지도자리(root);
   if (!자리) return null;
   const 원격 = (git(root, ['remote', 'get-url', 'origin'], 10000) || '').trim().match(/github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i);
@@ -263,16 +274,20 @@ function 지도받기(root, { gh = null } = {}) {
     const r = spawnSync('gh', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout });
     return r.status === 0 ? String(r.stdout) : null;
   });
-  const 목록 = 부르기(['run', 'list', '--repo', repo, '--workflow', 'syntax-check.yml', '--branch', 'master', '--status', 'completed', '--limit', '5', '--json', 'databaseId,headSha,createdAt'], 20000);
+  const 목록 = 부르기(['run', 'list', '--repo', repo, '--workflow', 'syntax-check.yml', '--branch', 'master', '--status', 'completed', '--limit', '10', '--json', 'databaseId,headSha,createdAt'], 20000);
   let runs = [];
   try { runs = JSON.parse(목록 || '[]'); } catch { return null; }
+  const 마감 = 시계() + 받기전체ms;
   for (const run of runs) {
+    const 남은시간 = 마감 - 시계();
+    if (남은시간 <= 0) break;
     const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-'));
     try {
-      if (부르기(['run', 'download', String(run.databaseId), '--repo', repo, '--name', 지도이름, '--dir', 임시], 60000) === null) continue;
+      if (부르기(['run', 'download', String(run.databaseId), '--repo', repo, '--name', 지도이름, '--dir', 임시], Math.min(60000, 남은시간)) === null) continue;
       const 받은 = path.join(임시, 지도파일이름);
       if (!fs.existsSync(받은)) continue;
       const 지도 = JSON.parse(fs.readFileSync(받은, 'utf8'));
+      if (!쓸지도인가(지도)) continue;
       fs.mkdirSync(자리, { recursive: true });
       const 값 = { ...지도, run: run.databaseId, sha: run.headSha, 받은때: new Date().toISOString() };
       // 여러 세션이 같은 공용 git 폴더에 쓴다 — 임시 이름이 겹치지 않게
@@ -290,6 +305,7 @@ function 지도읽기(root, { 받기 = true, 지금ms = Date.now(), gh = null } 
   const 자리 = 지도자리(root);
   let 지도 = null;
   try { 지도 = 자리 && JSON.parse(fs.readFileSync(path.join(자리, '지도.json'), 'utf8')); } catch { 지도 = null; }
+  if (!쓸지도인가(지도)) 지도 = null;
   if (받기 && 자리 && (!지도 || 지금ms - Date.parse(지도.받은때) > 받기간격ms)) {
     const 쉼파일 = path.join(자리, '받기실패.txt');
     let 쉼 = 0;
@@ -300,7 +316,7 @@ function 지도읽기(root, { 받기 = true, 지금ms = Date.now(), gh = null } 
       else { try { fs.mkdirSync(자리, { recursive: true }); fs.writeFileSync(쉼파일, new Date(지금ms).toISOString()); } catch { /* 다음에 다시 */ } }
     }
   }
-  return 지도 && 지도.시험 ? 지도 : null;
+  return 지도;
 }
 
 // ── 고르기 ────────────────────────────────────────────────────────────────────
@@ -1895,6 +1911,10 @@ function main(argv = process.argv.slice(2)) {
     if (!trace || !out) { console.error('사용: node tools/관련시험.js 지도 --trace <기록 폴더> --out <파일> [--root <저장소>]'); return 2; }
     const 추적들 = (git(저장소, ['-c', 'core.quotepath=false', 'ls-files', '-z']) || '').split('\0').filter(Boolean);
     const 시험 = 지도만들기(기록읽기(trace), 저장소, 추적들);
+    if (!쓸지도인가({ 시험 })) {
+      console.log('지도: 시험 0개 — 읽기 기록에 시험이 없다(시험 단계가 돌지 않은 실행). 빈 지도는 쓰지 않는다');
+      return 0;
+    }
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
     fs.writeFileSync(out, JSON.stringify({ 판: 1, 만든때: new Date().toISOString(), 시험 }));
     console.log(`지도: 시험 ${Object.keys(시험).length}개 · ${(fs.statSync(out).size / 1024).toFixed(0)}KB → ${out}`);
@@ -1930,4 +1950,4 @@ function main(argv = process.argv.slice(2)) {
 if (require.main === module) process.exitCode = main();
 
 module.exports = { 고르기, 추적목록, 돌리기, 개발시험자리, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 바뀐것읽은시험, 환경시험, 이PC볼파일, 이PC몫, 시간만넘김,
-  다시돌만한가, 이PC동시, 이PC감당수, 미리멈춤판, 자리잡기, 자리글, 실패글, 남긴TAP글, 실패TAP남기기, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };
+  다시돌만한가, 이PC동시, 이PC감당수, 미리멈춤판, 자리잡기, 자리글, 실패글, 남긴TAP글, 실패TAP남기기, 지도만들기, 쓸지도인가, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };

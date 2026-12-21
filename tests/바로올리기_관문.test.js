@@ -933,16 +933,19 @@ test('관련 시험(공용 작업본): 깨진 시험이 남이 고치는 파일�
   assert.match(r.주의, /남의 미커밋\(tools\/값\.json\)/);
   assert.equal(판.원격파일('tools/값.json'), '{"값":1}\n', '남의 미커밋은 올라가지 않는다');
 
-  const 둘 = 새판(t, { 파일: { '.github/workflows/syntax-check.yml': 관련흐름, 'tools/남.js': 'module.exports = { 값: 1 };\n', 'a.txt': '1\n' } });
-  지도두기(둘, {});
-  둘.공용.쓰기('tools/남.js', 'module.exports = { 값: 2 };\n'); // 다른 세션의 미커밋 — 새 시험이 내 도구를 거쳐 불러온다
-  둘.공용.쓰기('tools/새.js', "module.exports = require('./남.js');\n");
-  둘.공용.쓰기('tests/새.test.js', 새시험글);
-  const 새 = await 도구.올리기({ 저장소: 둘.공용.폴더, 경로들: ['tools/새.js', 'tests/새.test.js'], 메시지: '새 도구', 실행: true });
-  assert.equal(새.결과, '올림', JSON.stringify(새));
-  assert.equal(새.관련시험.결과.통과함, false);
-  assert.match(새.주의, /남의 미커밋\(tools\/남\.js\)/);
-  assert.equal(둘.원격파일('tools/남.js'), 'module.exports = { 값: 1 };\n', '남의 미커밋은 올라가지 않는다');
+  for (const 지도있음 of [true, false]) {
+    const 둘 = 새판(t, { 파일: { '.github/workflows/syntax-check.yml': 관련흐름, 'tools/남.js': 'module.exports = { 값: 1 };\n', 'a.txt': '1\n' } });
+    지도두기(둘, 지도있음 ? { 'tests/옛.test.js': { 읽음: [], 폴더: [], 무늬: [] } } : {});
+    둘.공용.쓰기('tools/남.js', 'module.exports = { 값: 2 };\n'); // 다른 세션의 미커밋 — 새 시험이 내 도구를 거쳐 불러온다
+    둘.공용.쓰기('tools/새.js', "module.exports = require('./남.js');\n");
+    둘.공용.쓰기('tests/새.test.js', 새시험글);
+    const 새 = await 도구.올리기({ 저장소: 둘.공용.폴더, 경로들: ['tools/새.js', 'tests/새.test.js'], 메시지: '새 도구', 실행: true });
+    const 판이름 = 지도있음 ? '새 시험이 없는 온전한 지도' : '12-20에 받은 빈 지도';
+    assert.equal(새.결과, '올림', `${판이름}: ${JSON.stringify(새)}`);
+    assert.equal(새.관련시험.결과.통과함, false, 판이름);
+    assert.match(새.주의, /남의 미커밋\(tools\/남\.js\)/, 판이름);
+    assert.equal(둘.원격파일('tools/남.js'), 'module.exports = { 값: 1 };\n', `${판이름}: 남의 미커밋은 올라가지 않는다`);
+  }
 });
 
 // ── 비코드·영상 편 푸시의 로컬 관련 시험 생략(2026-12-20, tools/lib/비코드푸시.cjs) ─────────────
