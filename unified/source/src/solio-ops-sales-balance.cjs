@@ -153,4 +153,4 @@ function balance(g, ctx, helpers, quotes) {
       : choices.length ? {} : { blocked: true }) };
 }
 
-module.exports = { balance };
+module.exports = { balance, currency, payments };
