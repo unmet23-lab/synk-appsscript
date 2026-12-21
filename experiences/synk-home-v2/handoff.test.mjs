@@ -639,6 +639,14 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
   }
 });
 
+test('한국어 스튜디오에서만 제작비 안내 버튼 바로 아래에 크몽 안전결제 링크를 표시한다', () => {
+  const rates = sectionOf(page('/studio/'), 'rates');
+  const url = 'https://kmong.com/gig/898976';
+  const afterButtons = rates.split(/<div class="btns l">.*?<\/div>\s*/s)[1];
+  assert.ok(afterButtons?.startsWith(`<div class="ps-sublinks"><a href="${url}" target="_blank" rel="noopener">크몽 안전결제로 의뢰하기 <i aria-hidden="true">→</i></a></div>`));
+  assert.ok(!page('/en/studio/').includes(url));
+});
+
 test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 들고, 작품은 스튜디오에서 그대로 재생된다', () => {
   // 12-15 결정: 수상작(다리가 기억하는 것, 잠깐)과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
   // 서울로 본편은 16:9로 다시 편집한 판이고, 한국어 쪽은 한국어 자막 판, 영어 쪽은 자막 없는 판을 튼다
@@ -661,7 +669,7 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
       const video = works.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?(<video\\b[^>]*>)'))?.[1] || '';
       assert.match(video, /\scontrols playsinline preload="none"\s/, pre + id);
       // 아이돌 둘은 정식 공개한 EP.01(30초)로 바꿨고, 수상작은 그대로 둔다
-      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep01-20261217';
+      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep02-20261221';
       assert.match(video, new RegExp('src="https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/' + file + '\\.mp4"'), pre + id);
       const poster = video.match(/poster="([^"]+)"/)?.[1];
       assert.equal(poster, '/assets/v13/img/works/works-' + id + '-poster.webp');

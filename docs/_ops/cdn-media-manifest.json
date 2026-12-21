@@ -511,6 +511,24 @@
       "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/c1b3ad6631573edc/home-works-rivet-20261219.mp4",
       "bytes": 2460007,
       "sha256": "c1b3ad6631573edc1874f6d1b822d55d6913fb4242b9947bc9a6771799186c58"
+    },
+    "assets/v13/video/works-noctin-ep02-20261221.mp4": {
+      "group": "studio-ep02",
+      "object": "site/v1/studio/4fad241dd97474bf/works-noctin-ep02-20261221.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/4fad241dd97474bf/works-noctin-ep02-20261221.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/4fad241dd97474bf/works-noctin-ep02-20261221.mp4",
+      "bytes": 8219209,
+      "sha256": "4fad241dd97474bf1596607b89dfb5d31da482d539cc0f2cff81e1434b0174e5",
+      "note": "NOCTIN EP.02 AFTER HOURS 30초 720p 웹 정본(2026-12-21)"
+    },
+    "assets/v13/video/works-rivet-ep02-20261221.mp4": {
+      "group": "studio-ep02",
+      "object": "site/v1/studio/655faec3b33b825f/works-rivet-ep02-20261221.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/655faec3b33b825f/works-rivet-ep02-20261221.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/655faec3b33b825f/works-rivet-ep02-20261221.mp4",
+      "bytes": 10022319,
+      "sha256": "655faec3b33b825fbd2f5336ef09a371156c1f1a3e1b47546814ad1a55fcce09",
+      "note": "RIVET EP.02 SUNLIGHT SIGNAL 30초 720p 웹 정본(2026-12-21)"
     }
   },
   "archivedOrphans": [
