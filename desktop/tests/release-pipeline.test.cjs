@@ -1,5 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+// @electron/asar 3.4.1은 out.end() 직후 쓰기 스트림을 돌려준다. 마지막 파일까지 디스크에 쓴 뒤 읽는다.
+const {finished}=require('node:stream/promises');
+async function createTestAsar(asar,src,dest){
+  const output=await asar.createPackage(src,dest);
+  await finished(output);
+}
 const {freeze,inventory}=require('../tools/freeze-platform-release.cjs');
 const {validateSnapshot,verifySignalPackage,sha,command}=require('../tools/build-platform-release.cjs');
 // 숏폼 준비는 조상 링크를 거절한다(GA7). macOS /var → /private/var 같은 시스템 링크를 피하려고 실제 경로의 임시 폴더를 쓴다
@@ -354,7 +360,7 @@ test('GJ1 (macOS · 유니버설 · 가짜 퓨즈 와이어): 4개 퓨즈와 Inf
   fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify({name:'synk-gj1',version:'0.0.1',main:'main.cjs'}));
   fs.writeFileSync(path.join(stage,'main.cjs'),'module.exports=1;\n');
   const asarPath=path.join(resDir,'app.asar');
-  await asar.createPackage(stage,asarPath);
+  await createTestAsar(asar,stage,asarPath);
   const hash=runtime.computeAsarHeaderSha256(asarPath,asar);
   const plistPath=path.join(appBundle,'Contents','Info.plist');
   fs.writeFileSync(plistPath,plist.build({CFBundleExecutable:'SYNKPlatformPreview',ElectronAsarIntegrity:{'Resources/app.asar':{algorithm:'SHA256',hash}}}));
@@ -381,7 +387,7 @@ test('GJ1 (macOS · 유니버설 · 가짜 퓨즈 와이어): 4개 퓨즈와 Inf
   // 정상 퓨즈 복원 후 app.asar 1바이트(내용) 재패키징 변조 → 헤더 해시 불일치 거부
   fs.writeFileSync(fwBin,makeSyntheticFuseBuffer([goodSlice]));
   fs.writeFileSync(path.join(stage,'main.cjs'),'module.exports=2;\n');
-  await asar.createPackage(stage,asarPath);
+  await createTestAsar(asar,stage,asarPath);
   assert.throws(()=>runtime.verifyPlatformAsarIntegrityAndFuses({appPath:appBundle,platform:'darwin',asar,plist}),/ASAR integrity hash mismatch/);
 });
 
@@ -393,7 +399,7 @@ test('GJ1 (Windows PE · 실 electron.exe 또는 모의 resedit): 4개 퓨즈 + 
   fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify({name:'synk-gj1-win',version:'0.0.1',main:'main.cjs'}));
   fs.writeFileSync(path.join(stage,'main.cjs'),'module.exports=1;\n');
   const asarPath=path.join(resDir,'app.asar');
-  await asar.createPackage(stage,asarPath);
+  await createTestAsar(asar,stage,asarPath);
   const exePath=path.join(appDir,'SYNKPlatformPreview.exe');
   const realElectron=path.join(__dirname,'..','node_modules','electron','dist','electron.exe');
   if(fs.existsSync(realElectron)){
@@ -415,7 +421,7 @@ test('GJ1 (Windows PE · 실 electron.exe 또는 모의 resedit): 4개 퓨즈 + 
     assert.equal(verified.ok,true);assert.equal(verified.asarHeaderSha256,first.hash);
     // app.asar 변조 → 헤더 해시 불일치 거부
     fs.writeFileSync(path.join(stage,'main.cjs'),'module.exports=99;\n');
-    await asar.createPackage(stage,asarPath);
+    await createTestAsar(asar,stage,asarPath);
     assert.throws(()=>runtime.verifyPlatformAsarIntegrityAndFuses({appPath:appDir,platform:'win32',productFilename:'SYNKPlatformPreview',asar,resedit}),/ASAR integrity hash mismatch/);
     // 다시 replaceWinAsarIntegrity 갱신하면 통과
     runtime.replaceWinAsarIntegrity(exePath,asarPath,{asar,resedit});
@@ -497,7 +503,7 @@ function gjWinRig(t,prefix){
   const goodSlice=[48,48,48,49,49,49,48,49,49];
   const makeApp=async(appDir,rows)=>{
     fs.mkdirSync(path.join(appDir,'resources'),{recursive:true});
-    const asarPath=path.join(appDir,'resources','app.asar');await asar.createPackage(stage,asarPath);
+    const asarPath=path.join(appDir,'resources','app.asar');await createTestAsar(asar,stage,asarPath);
     const hash=runtime.computeAsarHeaderSha256(asarPath,asar);
     fs.writeFileSync(path.join(appDir,'SYNKPlatformPreview.exe'),makeSyntheticFuseBuffer([goodSlice]));
     return {hash,entries:[{type:'INTEGRITY',id:'ELECTRONASAR',lang:1033,codepage:1200,bin:Buffer.from(JSON.stringify(rows(hash)))}]};
@@ -520,7 +526,7 @@ test('GG3: macOS Info.plist ElectronAsarIntegrity 해시는 대문자면 거부�
   const stage=path.join(dir,'stage'),appBundle=path.join(dir,'SYNKPlatformPreview.app'),resDir=path.join(appBundle,'Contents','Resources'),fwDir=path.join(appBundle,'Contents','Frameworks','Electron Framework.framework');
   for(const d of [stage,resDir,fwDir])fs.mkdirSync(d,{recursive:true});
   fs.writeFileSync(path.join(stage,'package.json'),JSON.stringify({name:'synk-gg3',version:'0.0.1',main:'main.cjs'}));fs.writeFileSync(path.join(stage,'main.cjs'),'module.exports=1;\n');
-  const asarPath=path.join(resDir,'app.asar');await asar.createPackage(stage,asarPath);
+  const asarPath=path.join(resDir,'app.asar');await createTestAsar(asar,stage,asarPath);
   const hash=runtime.computeAsarHeaderSha256(asarPath,asar);
   fs.writeFileSync(path.join(fwDir,'Electron Framework'),makeSyntheticFuseBuffer([[48,48,48,49,49,49,48,49,49]]));
   const write=h=>fs.writeFileSync(path.join(appBundle,'Contents','Info.plist'),plist.build({ElectronAsarIntegrity:{'Resources/app.asar':{algorithm:'SHA256',hash:h}}}));
@@ -614,7 +620,7 @@ test('A2 · GA22: 불완전한 플랫폼 전체 후보는 베이스의 app.asar.
   fs.writeFileSync(path.join(stagePinned,'runtime.json'),JSON.stringify({clientId:'platform',motifNodeSha256:sha(goodNode)}));
   const makePinned=async appDir=>{
     fs.mkdirSync(path.join(appDir,'resources'),{recursive:true});
-    const asarPath=path.join(appDir,'resources','app.asar');await asar.createPackage(stagePinned,asarPath);
+    const asarPath=path.join(appDir,'resources','app.asar');await createTestAsar(asar,stagePinned,asarPath);
     const hash=runtime.computeAsarHeaderSha256(asarPath,asar);
     fs.writeFileSync(path.join(appDir,'SYNKPlatformPreview.exe'),makeSyntheticFuseBuffer([goodSlice]));
     return [{type:'INTEGRITY',id:'ELECTRONASAR',lang:1033,codepage:1200,bin:Buffer.from(JSON.stringify([{file:'resources\\app.asar',alg:'SHA256',value:hash}]))}];
@@ -633,7 +639,7 @@ test('A2 · GA22: 불완전한 플랫폼 전체 후보는 베이스의 app.asar.
   assert.deepEqual(fs.readFileSync(path.join(okNative,'resources','motif-node','node.exe')),goodNode);
   // 3) ASAR 전용 후보: 조립된 native의 낡은 베이스 Node는 runtime.json 핀에 막힌다
   const asarOnly=path.join(dir,'asar-only');fs.mkdirSync(path.join(asarOnly,'resources'),{recursive:true});
-  const nativeAsarOnly=native();await asar.createPackage(stagePinned,path.join(nativeAsarOnly,'resources','app.asar'));
+  const nativeAsarOnly=native();await createTestAsar(asar,stagePinned,path.join(nativeAsarOnly,'resources','app.asar'));
   fs.writeFileSync(path.join(nativeAsarOnly,'SYNKPlatformPreview.exe'),makeSyntheticFuseBuffer([goodSlice]));
   let peEntries=[{type:'INTEGRITY',id:'ELECTRONASAR',lang:1033,codepage:1200,bin:Buffer.from('[]')}];
   const rwResedit={NtExecutable:{from:buf=>({buf,generate:()=>buf})},NtExecutableResource:{from:()=>{const r={entries:[...peEntries],outputResource(){peEntries=r.entries;}};return r;}},Resource:{VersionInfo:{fromEntries:()=>[]}}};
@@ -765,7 +771,7 @@ test('PC audit native addon: win32-x64 platform만 asarUnpack, .sha256은 app.as
   fs.writeFileSync(path.join(asarSrc,'src','main.cjs'),'module.exports=1;\n');
   fs.writeFileSync(path.join(asarSrc,'src','native','pc-audit-win-x64.sha256'),modSha+'\n');
   const asarPath=path.join(resDir,'app.asar');
-  await asar.createPackage(asarSrc,asarPath);
+  await createTestAsar(asar,asarSrc,asarPath);
 
   const guardedCfg=pkg.prepare('platform',{mode:'development',platform:'win32',arch:'x64'},{desktopRoot:root,verifyRenderer:()=>{}});
   const pcGuard=pkg.guardPcAuditNative(guardedCfg,{platform:'win32',arch:'x64'},{asar});
@@ -783,10 +789,10 @@ test('PC audit native addon: win32-x64 platform만 asarUnpack, .sha256은 app.as
 
   // 봉인된 app.asar 안의 .sha256이 언팩된 .node/expectedSha256과 다르면 삼중 대조에서 거부
   fs.writeFileSync(path.join(asarSrc,'src','native','pc-audit-win-x64.sha256'),'0'.repeat(64)+'\n');
-  await asar.createPackage(asarSrc,asarPath);
+  await createTestAsar(asar,asarSrc,asarPath);
   assert.throws(()=>pcGuard.verifyBuilt(),/Sealed app\.asar pc-audit SHA-256 pin differs/);
   fs.writeFileSync(path.join(asarSrc,'src','native','pc-audit-win-x64.sha256'),modSha+'\n');
-  await asar.createPackage(asarSrc,asarPath);
+  await createTestAsar(asar,asarSrc,asarPath);
 
   // .sha256이 언팩되면 거부(GE4), .node가 변조되면 거부
   fs.writeFileSync(path.join(unpackedNative,'pc-audit-win-x64.sha256'),modSha+'\n');
