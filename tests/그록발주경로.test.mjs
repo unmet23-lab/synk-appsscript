@@ -24,6 +24,9 @@ test('겸업과 채용, 지원 제한을 구별한다',()=>{
   assert.equal(agencyBuyer('마케팅 에이전시이자 브랜드사 입니다.'),true);
   assert.equal(agencyBuyer('광고 대행사를 찾습니다'),false);
   assert.equal(prospect(body).state,'인재풀');
+  assert.equal(prospect('정규직 상시 인재풀 영상 편집 외주 관리 지원하기').state,'제한 확인');
+  assert.equal(agencyBuyer('기존 광고 대행사에서 진행하던 작업, 대행사가 아닌 브랜드'),false);
+  assert.equal(agencyBuyer('마케팅 대행사에서 대행사를 교체'),false);
   assert.equal(prospect(body+' 모집 종료').state,'마감');
   assert.equal(prospect(body+' 무료 테스트').state,'제한 확인');
   assert.equal(prospect('정규직 영상 편집자 채용 외주 관리 지원하기').state,'제한 확인');
@@ -78,7 +81,34 @@ test('인재풀 접수, 첫 유료 테스트, 추가 발주와 입금을 구분�
   run('유료테스트',2,pdf(2));run('입금',3,pdf(3));
   const result=run('추가발주',4,pdf(4));assert.equal(result.summary.funnel.추가발주,1);
   assert.equal(result.summary.funnel.정기계약,0);assert.equal(result.rows[0].step,'추가발주');
+  assert.throws(()=>run('추가발주',5,pdf(5)));
+  assert.throws(()=>run('입금',5,pdf(3)));
+  assert.equal(run('입금',5,pdf(5)).rows[0].step,'입금');
+  assert.equal(run('추가발주',6,pdf(6)).rows[0].step,'추가발주');
+  assert.equal(run('입금',7,pdf(7)).summary.funnel.입금,1);
   assert.match(plan({pool:true}).join(' '),/인재풀/);
+});
+test('일시 실패 때 이전 근거를 보존하고 다음 시간에 다시 읽는다. 접수 후 마감돼도 후속 거래 가능',async t=>{
+  const dir=setup(t),paths={dir,root:path.join(dir,'web'),repo:dir};
+  const next='2026-12-22';
+  const scan=(date,hour,text)=>inspectRoutes({dir,day:date,hour,data:{companies:[],groups:[]},save,history:[],seeds:[seed],read:async u=>text?html(u,text):null});
+  const row=()=>JSON.parse(fs.readFileSync(path.join(dir,'발주경로.json'),'utf8')).rows[0];
+  const run=(date,stage,n)=>{
+    const file=path.join(dir,n+'.pdf');save(file,'%PDF-sample-'+n);
+    return board(paths,['후속',id,stage,date+'T09:00:0'+n+'+09:00',file],Date.parse(date+'T12:00:00+09:00')).rows[0].step;
+  };
+  await scan(day,8,body+' 마감일 '+day);
+  assert.equal(run(day,'인재풀접수',1),'인재풀접수');
+  const prev=row();await scan(next,8,null);
+  assert.equal(row().state,'미확인');assert.equal(row().deadline,day);assert.equal(row().stamp,prev.stamp);
+  assert.equal((await scan(next,8,null)).checked,0);
+  assert.equal((await scan(next,9,body+' 신규 광고주 영입 마감일 '+day)).checked,1);
+  assert.deepEqual(row().added,['광고주 수주']);
+  assert.equal(row().state,'마감');
+  assert.equal(run(next,'견적요청',2),'견적요청');
+  assert.equal(run(next,'정기계약',3),'정기계약');
+  assert.equal(run(next,'추가발주',4),'추가발주');
+  assert.equal(run(next,'입금',5),'입금');
 });
 test('입금액은 확인한 증빙과 실작업 기록이 같은 경우에만 쓰고 추가 견적의 하한을 잡는다',()=>{
   assert.equal(quote(1.07,0).cost,32100);

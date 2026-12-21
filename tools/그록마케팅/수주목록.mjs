@@ -137,7 +137,7 @@ function status(item,events,state,proof,day,now,dir){
   const history=events.filter(e=>e.id===id&&dated(e.at)&&e.at>=item.first&&e.at<=day)
     .map(e=>({...e,ms:Date.parse(e.time??e.at+'T00:00:00+09:00')}))
     .filter(e=>Number.isFinite(e.ms)&&e.ms<=now&&seoul(e.ms)===e.at).sort((a,b)=>a.ms-b.ms);
-  const closed=history.findLast(e=>e.stage==='입금')||history.findLast(e=>end.includes(e.stage));
+  const closed=history.findLast(e=>end.includes(e.stage));
   const send=history.filter(e=>sent.includes(e.stage)||e.stage==='문의발송').sort((a,b)=>a.ms-b.ms||Number(!!a.receipt)-Number(!!b.receipt)).at(-1);
   const reply=history.findLast(e=>answered.includes(e.stage)&&(!send||e.ms>=send.ms));
   const receipt=verifiedReceipt(dir,send);
@@ -145,7 +145,7 @@ function status(item,events,state,proof,day,now,dir){
   const done=(step,action,n)=>({...out,step,action,n});
   if(history.some(e=>e.receipt&&evidenceStages.includes(e.stage)&&!verifiedReceipt(dir,e)))return done('후속 증빙 확인','기록과 증빙 파일 대조. 중복 연락 금지',1);
   const repeat=history.findLast(e=>e.stage==='추가발주');
-  if(repeat&&!history.some(e=>e.stage==='보류')&&(!closed||repeat.ms>closed.ms&&closed.stage==='입금'))return done('추가발주','첫 납품의 실제 손익을 반영해 월 최소 편수와 지급일 협의',1);
+  if(repeat&&!history.some(e=>e.stage==='보류')&&(!closed||repeat.ms>closed.ms&&['입금','계약','정기계약'].includes(closed.stage)))return done('추가발주','첫 납품의 실제 손익을 반영해 월 최소 편수와 지급일 협의',1);
   if(closed)return done(closed.stage,advice[closed.stage]||'연락 종료',10);
   if(history.some(e=>e.stage==='보류'))return done('보류','사유 해소 전 연락 중지',7);
   const resume=reply&&state?.resume===reply.ms&&state?.day===day;
@@ -162,7 +162,7 @@ function status(item,events,state,proof,day,now,dir){
     return now>=out.until?done('48시간 경과','접수 상태와 회신 확인. 자동 재연락 없음',0):
       done('반응 대기',stamp(out.until)+'까지 회신 확인',4);
   }
-  if(deadline&&deadline<day)return done('마감','기한 경과',10);
+  if(deadline&&deadline<day&&!(kind==='partner'&&history.some(e=>e.stage==='인재풀접수'&&e.at<=deadline)))return done('마감','기한 경과',10);
   if(kind==='partner'){
     if(history.some(e=>e.stage==='인재풀접수'))return done('인재풀접수','프로젝트 연락 대기. 등록은 수주와 구분하고 중복 접수하지 않습니다.',6);
     if(!item.open)return done('원문 재확인','이전 모집 정보만으로 지원하지 않습니다.',8);
@@ -316,7 +316,12 @@ export function board(paths,args=[],now=Date.now()){
         const past=events.filter(e=>e.id===id);
         if(arg==='인재풀접수'&&(x.step!=='인재풀 검토'||!x.open||at!==day))throw Error('인재풀 원문 확인');
         if(arg==='추가발주'&&!past.some(e=>e.at>=x.first&&e.at<=at&&['유료테스트','입금','정기계약'].includes(e.stage)&&verifiedReceipt(dir,e)))throw Error('첫 거래 증빙 확인');
-        if(at<x.first||past.some(e=>e.stage==='보류'&&!settlement||e.stage===arg||Date.parse(e.time??e.at+'T00:00:00+09:00')>ms)||
+        // 같은 의뢰의 이중 정산은 막고, 추가 발주와 정산은 증빙별로 번갈아 기록한다.
+        const cycle=['입금','추가발주'].includes(arg);
+        const when=e=>Date.parse(e.time??e.at+'T00:00:00+09:00');
+        const last=cycle&&past.filter(e=>['입금','추가발주'].includes(e.stage)&&e.at>=x.first).sort((a,b)=>when(a)-when(b)).at(-1);
+        if(last&&(last.stage===arg||when(last)>=ms||!verifiedReceipt(dir,last)))throw Error('정산 순서와 증빙 확인');
+        if(at<x.first||past.some(e=>e.stage==='보류'&&!settlement||!cycle&&e.stage===arg||Date.parse(e.time??e.at+'T00:00:00+09:00')>ms)||
           arg==='문의발송'&&(!x.notes||!past.some(e=>e.stage==='문의승인'&&e.at>=x.first&&e.at<=at)||past.some(e=>e.stage!=='문의승인')||x.deadline&&at>x.deadline))throw Error('진행 이력 확인');
         const hash=proofFile(receipt);
         if(hash===prev?.hash||events.some(e=>e.receipt===hash))throw Error('중복 증빙 확인');

@@ -26,7 +26,7 @@ export function prospect(body){
   const open=/지원하기|접수하기|지금 지원|지원 방법|지원서 작성|신청하기|접수방법|입사지원|상시채용/.test(t);
   const closed=/접수.{0,4}종료|마감된|마감되었|모집 종료|채용이 종료|지원 마감되었습니다|공고가 종료|모집마감|채용 마감|모집\s*\(마감\)/.test(t);
   const eligible=/(?:영상|숏폼|릴스|쇼츠)/.test(t)&&/편집|제작/.test(t)&&/외주|프리랜서|협력사 모집|제작 파트너/.test(t);
-  const staff=/정규직|아르바이트|근무시간|시급|월급|연봉|주 5일|인턴 모집/.test(t)&&!pool;
+  const staff=/정규직|아르바이트|근무시간|시급|월급|연봉|주 5일|인턴 모집/.test(t);
   const state=closed?'마감':risk||staff?'제한 확인':!eligible||!open?'원문 보류':pool?'인재풀':agency?'대행사 조건 확인':'발주 주체 확인';
   return {agency,repeat,state,scope:/기획|성과 모니터링|성과 분석|리포트/.test(t)?'기획과 성과 보고 별도 확인':'편집 범위 확인'};
 }
@@ -71,12 +71,15 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
     for(const v of g.visits||[])for(const u of v.links||[])add(u,data.companies.find(c=>c.alias===v.alias));
   }
   for(const r of rows.values())if(r.state!=='마감')add(r.url,data.companies.find(c=>c.host===new URL(r.url).hostname.replace(/^www\./,'')));
-  const pending=[...todo].filter(([u])=>rows.get(u)?.day!==day).slice(0,10);
+  const pending=[...todo].filter(([u])=>{
+    const r=rows.get(u);
+    return r?.day!==day||r.state==='미확인'&&(r.tries||1)<2&&hour>r.hour;
+  }).slice(0,10);
   const checked=pending.length;
   async function worker(){
     while(pending.length){
       const [url,org]=pending.shift(),prev=rows.get(url);
-      const row={url,day,wasLead:!!prev?.wasLead||['인재풀','대행사 조건 확인'].includes(prev?.state),first:prev?.first||day,state:'미확인',signals:[],added:[],id:key(url)};
+      const row={url,day,hour,tries:prev?.day===day?(prev.tries||1)+1:1,wasLead:!!prev?.wasLead||['인재풀','대행사 조건 확인'].includes(prev?.state),first:prev?.first||day,state:'미확인',signals:[],added:[],id:key(url)};
       try{
         const d=await read(url,{시한:5000,전체시한:6800});
         if(!d?.됨||!d.형식?.includes('html')||publicUrl(d.끝주소)!==url)throw Error();
@@ -86,7 +89,7 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
         if(t.length<65||/access denied|captcha|just a moment/i.test(t))throw Error();
         if(org&&nameOK(org.name)&&cleanName(t).includes(cleanName(org.name)))row.name=org.name;
         row.signals=demand(t);
-        if(prev&&prev.state!=='미확인')row.added=row.signals.filter(x=>!prev.signals.includes(x));
+        if(prev?.stamp)row.added=row.signals.filter(x=>!prev.signals.includes(x));
         Object.assign(row,prospect(t));
         if(!partnerSite(url))row.state='회사 소식';
         row.stamp=key(t);
@@ -97,7 +100,11 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
           row.rate=offer.rate;
           if(offer.status!=='검증 대기')row.state=offer.status==='손익 보류'?'손익 보류':'조건 보류';
         }
-      }catch{/* 미확인은 오늘 영업 후보로 사용하지 않는다. */}
+      }catch{
+        // 전회 근거는 보관하되 오늘 확인하기 전에는 지원 후보로 쓰지 않는다.
+        rows.set(url,{...prev,url,day,hour,tries:row.tries,first:row.first,id:row.id,wasLead:row.wasLead,state:'미확인',signals:prev?.signals||[],added:[]});
+        continue;
+      }
       rows.set(url,row);
     }
   }
