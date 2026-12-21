@@ -73,7 +73,7 @@ async function walk(page, shot) {
     return bad;
   });
   let n = 0;
-  const pic = async (name) => { n += 1; await shot(`${String(n).padStart(2, '0')}-${name}`); const bad = await spill(); if (bad.length) console.log('흠', name, bad.join(' / ')); };
+  const pic = async (name) => { n += 1; await shot(`${String(n).padStart(2, '0')}-${name}`); let bad = await spill(); if (bad.length) { await wait(650); const again = await spill(); bad = bad.filter((x) => again.some((y) => y.split(/ -?\d/)[0] === x.split(/ -?\d/)[0])); } if (bad.length) console.log('흠', name, bad.join(' / ')); };
   // 화면이 막 넘어간 때에 누른 것은 다음 바퀴에서 다시 본다
   const click = (q) => page.locator(q).first().click({ force: true, timeout: 2500 }).catch(() => {});
   const lib = (fn, x) => page.evaluate(async ([f, a]) => (await import('/lib/compose.mjs'))[f](a), [fn, x]);

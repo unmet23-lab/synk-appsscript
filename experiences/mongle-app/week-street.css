@@ -137,7 +137,8 @@
 .gloss p{min-height:40px;font-size:21px;line-height:1.2;font-weight:640;letter-spacing:-.015em;padding:0 4px}
 .chunks{display:flex;align-items:center;justify-content:center}
 .chunks.col{flex-direction:column;gap:22px}
-.chunk{display:block}
+.chunk{display:block;transition:opacity .2s ease}
+.chunk.later{opacity:.34}
 .chunk.chunks{display:flex} /* 규칙 판의 한 줄(오 + 아요 → 와요)은 누르는 단추이면서 가로로 선다 */
 .hole{display:grid;place-items:center;border-bottom:3px solid rgba(244,234,216,.4)}
 .hole.on{border-color:transparent}
@@ -183,6 +184,37 @@
 .hud .way b{font-weight:740;padding:0 2px}
 .hud .way .ic[disabled]{opacity:.28}
 .hud .way .ic{width:40px}
+/* 시장 거리: 미끄러지고 끌리는 물건 */
+.cam>img.ob.slide{transition:left .46s cubic-bezier(.3,.85,.35,1),bottom .46s cubic-bezier(.3,.85,.35,1),width .46s cubic-bezier(.3,.85,.35,1),opacity .25s ease}
+.cam>img.ob.grab{pointer-events:auto;cursor:grab;touch-action:none;-webkit-user-drag:none;-webkit-touch-callout:none;user-select:none}
+.cam>img.ob.grab:active{cursor:grabbing}
+.cam>img.ob.slide.into{opacity:0;transition:left .46s cubic-bezier(.3,.85,.35,1),bottom .46s cubic-bezier(.3,.85,.35,1),opacity .18s ease .34s}
+/* 접힌 목록: 지난 줄은 그어져 있고 오늘 줄은 접혀 있다 */
+.roll{position:absolute;left:0;top:0;perspective:620px;filter:drop-shadow(0 7px 8px rgba(70,44,16,.28))}
+.fold{position:relative;display:grid;place-items:center;width:100%;background-repeat:no-repeat}
+.fold.past canvas{opacity:.5}
+.fold.past::after{content:'';position:absolute;left:50%;top:51%;width:var(--lw);height:2.5px;margin-left:calc(var(--lw)/-2);border-radius:2px;background:#7A5636;rotate:-1.2deg}
+.fold.shut{transform-origin:50% 0;transform:rotateX(-44deg);filter:brightness(1.08) drop-shadow(0 3px 2px rgba(70,44,16,.34))}
+.fold.shut canvas{opacity:0}
+.fold.open{transform-origin:50% 0;animation:unfold .42s cubic-bezier(.3,.9,.35,1) both}
+.fold.open canvas{animation:inkin .24s ease .26s both}
+@keyframes unfold{from{transform:rotateX(-44deg);filter:brightness(1.08)}to{transform:none;filter:none}}
+@keyframes inkin{from{opacity:0}to{opacity:1}}
+/* 두 가게의 값: 비싸요와 싸요가 가게와 같은 쪽에 선다 */
+.sides{display:grid;grid-template-columns:1fr 1fr;margin:0 -24px 14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sides button{display:grid;place-items:center;align-content:center;gap:4px;height:104px}
+.sides button+button{border-left:1px solid var(--line)}
+.sides small{font-size:18px;line-height:22px;font-weight:560;color:var(--soft)}
+.in.tight .sides button{height:88px}
+/* 친구의 부탁 글: 길 장면에는 큰 판이 없어 아래 판에 선다 */
+.asked{min-height:48px;margin-top:14px}
+/* 유리에 낀 김 */
+.cam>canvas.fog{position:absolute;pointer-events:none}
+/* 호떡: 누르개가 내려오고 반죽이 눌린다 */
+.cam>img.ob.cake{transform-origin:50% 100%;transition:transform .18s ease-out,opacity .2s ease}
+.cam>img.ob.cake.sink{transform:scale(1.14,.66);transition:transform .58s linear,opacity .2s ease}
+.cam>img.ob.iron{translate:0 -64%;transition:translate .15s ease-out}
+.cam>img.ob.iron.down{translate:0 0}
 @media (hover:hover){
 .picks button:hover:not([disabled]),.pad button:hover:not([disabled]):not(.ok),.goods button:hover,.words button:hover,.script button:hover{background:rgba(127,127,127,.14)}
 .tl:hover:not([disabled]){opacity:.88}

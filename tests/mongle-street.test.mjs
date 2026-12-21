@@ -1,4 +1,4 @@
-// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35), 고시원과 내 방(Day 36~42), 지하철역(Day 43~48)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목부터 12-19)
+// SYNK HANGUL 365의 Day 8부터, 카페 골목(Day 8~14), 새 친구 거리(Day 15~21), 편의점 골목(Day 22~28), 분식집 거리(Day 29~35), 고시원과 내 방(Day 36~42), 지하철역(Day 43~49), 시장(Day 50~56)의 하루 자료와 주문 읽기 (2026-12-16, 편의점 골목부터 12-19)
 // 놓은 조각을 말한 대로 주문으로 읽는지, 몽골어 주문 뜻의 꼴, 하루의 차례, 보이는 말의 뜻과 나는 말의 소리가 빠짐없는지,
 // 엔진이 받는 길이의 문항 열쇠인지를 본다
 import test from 'node:test';
@@ -8,13 +8,14 @@ import * as D from '../experiences/mongle-app/week-days.mjs';
 import * as C from '../experiences/mongle-app/lib/course.mjs';
 import { PARTS, groupsOf, readOrder } from '../experiences/mongle-app/lib/order.mjs';
 import { fileOfLine } from '../experiences/mongle-app/lib/voice-key.mjs';
-import { cardsView, deskFrame, deskOf, isDesk } from '../experiences/mongle-app/lib/frame.mjs';
+import { bandOver, cardsView, deskFrame, deskOf, isDesk, phoneOf, streetY } from '../experiences/mongle-app/lib/frame.mjs';
 import { STREET_COPY } from '../experiences/mongle-app/street-copy.mjs';
 import { join, split } from '../experiences/mongle-app/lib/compose.mjs';
 import { GLUE, OB, PRICE, STREET_DAYS, STREET_PICS, STREET_SIGNS, cardSay, endingSay, haveRights, hourSay, joinTiles, linesIn, meanOf, numberMean, orderMean, placeSay, placeShort, sayPrice, saysOf, shownIn, spoken, topicOf, totalOf, totalsOf, unitsFor, wordsMet } from '../experiences/mongle-app/street-days.mjs';
 import { itemFor } from '../experiences/mongle-app/street-steps.mjs';
 import { allItems } from '../experiences/mongle-app/lib/bank.mjs';
 import { parseKey } from '../experiences/mongle-app/lib/record.mjs';
+import { MEMO } from '../experiences/mongle-app/street-8.mjs';
 
 const APP = new URL('../experiences/mongle-app/', import.meta.url);
 const CAFE = [8, 9, 10, 11, 12, 13, 14];
@@ -22,8 +23,9 @@ const MEETUP = [15, 16, 17, 18, 19, 20];
 const SHOPS = [22, 23, 24, 25, 26, 27, 28];
 const MEALS = [29, 30, 31, 32, 33, 34, 35];
 const ROOMS = [36, 37, 38, 39, 40, 41, 42];
-const RAILS = [43, 44, 45, 46, 47, 48];
-const SHORT = [...SHOPS, ...MEALS, ...ROOMS, ...RAILS]; // 닫는 몫이 짧은 하루들(Day 22부터)
+const RAILS = [43, 44, 45, 46, 47, 48, 49];
+const STALLS = [50, 51, 52, 53, 54, 55, 56];
+const SHORT = [...SHOPS, ...MEALS, ...ROOMS, ...RAILS, ...STALLS]; // 닫는 몫이 짧은 하루들(Day 22부터)
 const STREET = [...CAFE, ...MEETUP, 21, ...SHORT];
 // 하루의 걸음과, 그날을 닫은 뒤의 더 하기
 const stepsAll = (day) => [...STREET_DAYS[day].steps, ...(STREET_DAYS[day].more ?? [])];
@@ -85,7 +87,7 @@ test('몽골어 주문 뜻은 잔이면 аяга, 개면 ширхэг를 수사 
 });
 
 test('거리의 하루는 아침 길로 열고 오늘 할 수 있게 된 말로 닫는다', () => {
-  assert.equal(D.BUILT, 48);
+  assert.equal(D.BUILT, 56);
   for (const day of [...CAFE, ...MEETUP, ...SHORT]) {
     const steps = STREET_DAYS[day].steps, kinds = steps.map(([k]) => k);
     assert.equal(kinds[0], 'recall', `Day ${day}`);
@@ -175,7 +177,7 @@ test('「하고」는 앞 물건에 붙어 두 가지를 잇고, 잇는 것이 �
   for (const bad of [['하고', '사과', '주세요'], ['사과', '하고', '하고', '배', '주세요'], ['사과', '배', '하고', '주세요'], ['사과', '하고', '주세요']]) assert.equal(read(...bad).why, 'order', bad.join(' '));
   assert.deepEqual(groupsOf(['사과', '하고', '배', '주세요']), [['사과', '하고'], ['배', '주세요']], '소리는 「사과하고」에서 끊는다');
   assert.deepEqual(groupsOf(['사과', '하고', '배', '하고', '주세요']), [['사과', '하고'], ['배', '하고'], ['주세요']], '「배하고」와 「주세요」는 굽지 않은 한 덩이로 읽지 않는다');
-  for (const x of ['을', '를', '과', '와', '하고']) assert.ok(GLUE.has(x), `${x}는 앞말에 붙여 쓴다`);
+  for (const x of ['을', '를', '과', '와', '하고', '이랑', '랑']) assert.ok(GLUE.has(x), `${x}는 앞말에 붙여 쓴다`);
 });
 
 test('짧은 하루: 닫는 몫은 열 걸음 안이고 숙제는 하나이며, 새 낱말은 여섯에서 아홉(거리의 마지막 날은 없음)이며, 나머지는 더 하기로 뗀다', () => {
@@ -193,7 +195,7 @@ test('짧은 하루: 닫는 몫은 열 걸음 안이고 숙제는 하나이며, 
     assert.equal(new Set(words).size, words.length);
     if (day % 7 === 0) { assert.deepEqual([words, says], [[], []]); } else { assert.ok(words.length >= 6 && words.length <= 9, `Day ${day} 새 낱말 ${words.length}`); assert.ok(says.length); }
     // 새 낱말은 앞에서 만난 적이 없고, 그날 화면에 나온다
-    const before = new Set(wordsMet(day - 1)), shown = new Set([...steps.flatMap(shownIn), ...steps.flatMap(linesIn).map((x) => x[1])].flatMap((x) => [x, ...x.replace(/[.,!?]/g, '').split(' ')]));
+    const before = new Set(wordsMet(day - 1)), shown = new Set([...steps.flatMap(shownIn), ...steps.flatMap(linesIn).map((x) => x[1]), ...steps.filter(([k]) => k === 'chat').flatMap(([, d]) => [...(d.msgs ?? []), ...(d.after ?? [])].map((m) => m.text))].flatMap((x) => [x, ...x.replace(/[.,!?]/g, '').split(' ')]));
     for (const w of words) { assert.ok(!before.has(w), `Day ${day} 「${w}」는 앞에서 만났다`); assert.ok([...shown].some((x) => x === w || x.startsWith(w) || x.includes(w)), `Day ${day} 「${w}」가 화면에 나오지 않는다`); }
     assert.ok(more.length >= 2 && more.length <= 4, `Day ${day} 더 하기 ${more.length}`);
     for (const [kind] of more) assert.ok(STREET_COPY.mn.moreKind[kind] && STREET_COPY.en.moreKind[kind], `더 하기 ${kind}의 이름`);
@@ -219,7 +221,7 @@ test('있는지, 어디 있는지 답하기(have): 손님마다 맞는 답이 �
 });
 
 test('가게에서 오가는 값은 그날의 값표와 영수증에 맞는다', () => {
-  const sum = (put) => put.reduce((s, [ob, n = 1]) => s + PRICE[ob] * n, 0), won = (s) => Number((numberMean(s.replace(/^모두 /, '').replace(/[.!?]$/, '')) ?? ['', ''])[1].replace(/[^0-9]/g, ''));
+  const sum = (put) => put.reduce((s, [ob, n = 1]) => s + PRICE[ob] * n, 0), won = (s) => Number((numberMean(s.replace(/^모두 /, '').replace(/^.+에 /, '').replace(/[.!?]$/, '')) ?? ['', ''])[1].replace(/[^0-9]/g, ''));
   let checked = 0;
   for (const day of SHORT) for (const [kind, d] of stepsAll(day)) {
     if (kind === 'talk') d.turns.forEach((t, i) => { if (t.price) { assert.equal(won(d.turns[i - 1].s), t.price, `Day ${day} 들은 값과 답`); if (t.opts) assert.ok(t.opts.includes(t.price) && new Set(t.opts).size === 4, `Day ${day} 값 보기`); checked += 1; } });
@@ -240,6 +242,7 @@ test('가게에서 오가는 값은 그날의 값표와 영수증에 맞는다',
   assert.equal(sum([['tteok'], ['eomuk', 2], ['gimbap'], ['cola']]), 11500, 'Day 35');
   assert.equal(sum([['tteokbox', 4]]), 12000, 'Day 40');
   assert.equal(sum([['khuushuur1', 2], ['suutei', 2]]), 13000, 'Day 48');
+  assert.equal(sum([['cucumber'], ['potato']]), 1800, 'Day 51');
   assert.equal(sayPrice(22000), '이만 이천 원'); assert.equal(sayPrice(20000), '이만 원'); assert.equal(sayPrice(11500), '만 천오백 원');
   assert.equal(sayPrice(12400), '만 이천사백 원'); assert.equal(sayPrice(900), '구백 원'); assert.equal(sayPrice(17500), '만 칠천오백 원');
 });
@@ -494,6 +497,88 @@ test('노선도, 시계, 요일, 열차: 자료가 그림의 자리와 맞고, �
   assert.equal(hourSay(2, 30), '두 시 반'); assert.equal(meanOf('열두 시예요', 'mn'), '12 цаг болж байна.'); assert.equal(meanOf('두 시 반이에요.', 'en'), 'It’s 2:30.'); assert.equal(meanOf('다섯 시', 'en'), '5 o’clock');
 });
 
+/* ── 유실물센터(Day 49)와 시장(Day 50~56) ── */
+test('이랑과 랑, 안, 고 싶어요는 첫 만남 뒤에도 다른 장면에서 스스로 짓고, 듣거나 읽는다', () => {
+  const cut = (x) => x.split(/(?<=[.?!])\s+/);
+  const where = (id, side) => { const days = new Set(); for (const day of STALLS) for (const [kind, d] of stepsAll(day)) {
+    const built = [], heard = [], turns = kind === 'talk' ? d.turns : kind === 'errand' ? d.stops.flatMap((s) => s.turns) : [];
+    turns.forEach((t) => { for (const x of [t.order, t.build]) if (typeof x === 'string') built.push(x); for (const x of [t.s, t.hear, t.face ? t.line : null]) if (x) heard.push(...cut(x)); });
+    if (kind === 'chat') { [d.reply ?? []].flat().forEach((r) => built.push(r.build)); [...d.msgs, ...(d.after ?? [])].forEach((m) => heard.push(...cut(m.text))); }
+    if (kind === 'write') built.push(d.word);
+    if (['offer', 'wipe', 'press'].includes(kind)) d.rounds.forEach((r) => heard.push(...cut(r.say)));
+    if (kind === 'cart') d.rounds.forEach((r) => heard.push(...r.say));
+    if (kind === 'errand') d.stops.forEach((s) => heard.push(...cut(s.line)));
+    if (kind === 'have') d.rounds.forEach(([, x]) => heard.push(x));
+    if (kind === 'listen') d.talk.forEach((x) => heard.push(...cut(x.t)));
+    if ((side === 'built' ? built : heard).some((x) => unitsFor(x).includes(id))) days.add(day);
+  } return [...days]; };
+  // 지도 번호: S103 이랑/랑, G209 안, G301 고 싶어요. 첫 만남의 날 말고도 두 날 넘게 스스로 짓고, 듣기나 읽기로도 만난다
+  for (const [id, first] of [['ko.grammar.S103', 50], ['ko.grammar.G209', 51], ['ko.grammar.G301', 52]]) {
+    const built = where(id, 'built'), heard = where(id, 'heard');
+    assert.equal(built[0], first, id); assert.ok(built.length >= 3, `${id} 짓기 ${built}`); assert.ok(heard.length >= 2, `${id} 듣기와 읽기 ${heard}`);
+  }
+  // 이가 붙은 이름(오이)에서 자르고, 세는 말 뒤의 에는 자리가 아니며, 안쪽의 안과 아니다의 안을 가른다
+  assert.deepEqual(unitsFor('오이랑 감자 주세요').slice(0, 2), ['ko.word.w0019', 'ko.grammar.S103']);
+  assert.ok(unitsFor('귤이랑 배 주세요').includes('ko.grammar.S103') && !unitsFor('귤이 많아요').includes('ko.grammar.S103'));
+  for (const x of ['사과 세 개에 오천 원이에요', '두 마리에 칠천 원이에요']) assert.ok(!unitsFor(x).includes('ko.grammar.G206'), x);
+  const room = unitsFor('방 안에서 신발을 안 신어요');
+  assert.ok(['ko.word.w0148', 'ko.grammar.G207', 'ko.grammar.G209'].every((x) => room.includes(x)), `안쪽의 안과 아니다의 안 ${room}`);
+  assert.ok(!unitsFor('가방 안에 있어요').includes('ko.grammar.G209'));
+  assert.ok(unitsFor('만두를 먹고 싶어요').includes('ko.grammar.G301') && unitsFor('무슨 만두를 먹고 싶어요?').includes('ko.grammar.G301'));
+});
+
+test('길 묻기와 시장의 손짓: 자료가 그림의 자리와 맞고, 맞는 답이 하나다', () => {
+  const inside = ([l, t, w, h]) => l >= 0 && t >= 0 && l + w <= 100 && t + h <= 100, apart = (list) => list.every((a, i) => list.every((b, j) => j <= i || a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]));
+  const ob = (x) => { assert.ok(OB[x], `물건 ${x}`); assert.ok(fs.existsSync(new URL(`assets/img/ob-${x}.webp`, APP)), `그림 ob-${x}`); };
+  const zonesOf = (pic, names) => { const z = STREET_PICS[pic].zones; assert.deepEqual(Object.keys(z).sort(), [...names].sort(), `${pic}의 누를 자리`); Object.values(z).forEach((x) => assert.ok(inside(x), `${pic} ${x}`)); assert.ok(apart(Object.values(z)), `${pic}의 누를 자리가 겹친다`); };
+  const cardsOf = (pic, n) => { const c = STREET_PICS[pic].cards; assert.equal(c.length, n, `${pic} 이름표`); c.forEach((x) => assert.ok(inside(x))); assert.ok(apart(c), `${pic} 이름표가 겹친다`); };
+  const won = (s) => Number(numberMean(s.replace(/^.+(에|가|이) /, '').replace(/[.!?]$/, ''))[1].replace(/[^0-9]/g, '')), SIDES = ['왼쪽', '오른쪽'];
+  const seen = { memo: 0, cart: 0, offer: 0, wipe: 0, press: 0, way: 0, errand: 0 };
+  for (const day of [49, ...STALLS]) for (const [kind, d] of stepsAll(day)) {
+    const P = STREET_PICS[d.pic]; if (kind in seen) seen[kind] += 1;
+    if (kind === 'memo') {
+      assert.equal(d.n, day - 49, `Day ${day}에 펴는 줄`); const { src, r, folds } = STREET_PICS.memo.strip;
+      assert.ok(fs.existsSync(new URL(`assets/img/${src}.webp`, APP)), src); assert.ok(r > 1); assert.equal(folds.length, MEMO.length + 1); assert.equal(folds[0], 0); assert.equal(folds.at(-1), 100); assert.ok(folds.every((x, i) => !i || x > folds[i - 1]), '접힌 선은 아래로 갈수록 크다');
+    }
+    if (kind === 'cart') {
+      zonesOf(d.pic, SIDES); cardsOf(d.pic, 2); ob('cart'); assert.ok(P.stalls[0] < 50 && P.stalls[1] > 50 && P.shelf < P.floor && d.who.length === 2);
+      for (const r of d.rounds) { ob(r.ob[0]); r.say.forEach((x, k) => assert.equal(won(x), r.cost[k], x)); assert.notEqual(...r.cost); }
+      assert.equal(new Set(d.rounds.map((r) => r.cost[0] < r.cost[1])).size, 2, '싼 가게가 늘 같은 쪽이 아니다');
+    }
+    if (kind === 'offer') { // 들은 말이 답이고, 빨가면 맵다는 짐작과는 어긋난다
+      assert.equal(d.answers.length, 2);
+      for (const r of d.rounds) { ob(r.ob); assert.equal(Boolean(r.take), /(^| )안 매워요/.test(r.say), r.say); for (const L of ['mn', 'en']) assert.ok(meanOf(r.say, L), r.say); }
+      assert.ok(d.rounds.every((r) => r.say.endsWith('드릴까요?')), '드리냐고 물어야 괜찮아요가 사양으로 들린다'); assert.equal(new Set(d.rounds.map((r) => Boolean(r.take))).size, 2);
+      assert.ok(d.rounds.every((r) => (r.ob === 'pepperred') === Boolean(r.take)), '색으로 짐작하면 어긋난다');
+    }
+    if (kind === 'wipe') {
+      zonesOf(d.pic, d.cards); cardsOf(d.pic, d.cards.length); const [l, t, w, h] = P.glass; assert.ok(inside(P.glass));
+      P.cards.forEach(([x, y, cw, ch]) => assert.ok(x >= l && y >= t && x + cw <= l + w && y + ch <= t + h, '이름표는 김이 끼는 유리 안에 있다'));
+      for (const r of d.rounds) assert.deepEqual(d.cards.filter((c) => r.say.startsWith(c)), [r.right], r.say);
+    }
+    if (kind === 'press') {
+      zonesOf(d.pic, ['호떡']); ['dough', 'hotteokraw', 'hotteok', 'press'].forEach(ob); assert.equal((d.learn.length + d.rounds.length) % 2, 0, '두 번 누르면 한 장이 된다');
+      for (const r of [...d.learn, ...d.rounds]) { assert.equal(Boolean(r.slow), r.say.includes('천천히'), r.say); assert.notEqual(r.say.includes('천천히'), r.say.includes('빨리'), r.say); }
+      assert.equal(new Set(d.rounds.map((r) => Boolean(r.slow))).size, 2);
+    }
+    if (kind === 'way') for (const l of d.legs) { const names = Object.keys(STREET_PICS[l.pic ?? d.pic].zones); zonesOf(l.pic ?? d.pic, names); assert.deepEqual(names.filter((x) => l.say.includes(x)), [l.right], l.say); }
+    if (kind === 'errand') {
+      zonesOf(d.pic, d.signs); cardsOf(d.pic, d.signs.length);
+      for (const s of d.stops) { assert.ok(d.signs.includes(s.at), s.at); assert.ok(STREET_PICS[s.pic], s.pic); assert.ok(fs.existsSync(new URL(`assets/img/f-${s.face}.webp`, APP)), s.face); }
+      assert.equal(new Set(d.stops.map((s) => s.at)).size, d.stops.length, '같은 가게를 두 번 보내지 않는다');
+    }
+    if (kind === 'talk') for (const t of d.turns) { if (t.open) assert.ok(P.zones[t.zone] && STREET_PICS[t.open], t.open); if (t.face) assert.ok(fs.existsSync(new URL(`assets/img/f-${t.face}.webp`, APP)), t.face); }
+    if (kind === 'have') { const rights = haveRights(d); d.rounds.forEach(([, said], i) => { assert.ok(d.answers.includes(rights[i]), said); for (const L of ['mn', 'en']) assert.ok(meanOf(said, L), said); }); assert.deepEqual([...new Set(rights)].sort(), [...d.answers].sort(), '쓰이지 않는 답이 있다'); }
+  }
+  assert.deepEqual(seen, { memo: 7, cart: 1, offer: 1, wipe: 1, press: 1, way: 1, errand: 1 });
+  assert.equal(MEMO.length, STALLS.length); assert.equal(STREET_SIGNS[8].length, STALLS.length, '하루에 간판 하나');
+  for (const x of MEMO) for (const L of ['mn', 'en']) assert.ok(meanOf(x, L), `목록의 「${x}」`);
+  // 생선 가게에서는 고등어만 판다. 호떡집이 끝나는 때는 전단과 이튿날의 문자 답이 같다
+  assert.deepEqual(haveRights(stepsAll(53).find(([k]) => k === 'have')[1]), ['네, 팔아요', '아니요, 안 팔아요']);
+  const flyer = stepsAll(55).find(([k]) => k === 'reading')[1], reply = stepsAll(55).find(([k]) => k === 'chat')[1].reply;
+  assert.ok(flyer.rows.some(([x]) => x.endsWith(reply.build)), '전단의 때'); assert.equal(flyer.opts[flyer.right], /^(\S+) 개$/.exec(flyer.rows.find((r) => r[1] === '5,000')[0])[1] === '세' ? '3' : '', '가진 돈으로 사는 수');
+});
+
 test('넓은 창의 어떤 크기에서도 간판과 이름표, 누르는 자리가 사진 칸 안에 다 보인다', () => {
   // 1440×900에서 Day 39의 냉장고 아래 이름표 둘이 화면 밖으로 나가 하루가 닫히지 않았다(12-20). 창이 옆으로 길수록 그림의 위아래가 덜 보인다
   const SIZES = [[900, 640], [1024, 600], [1280, 640], [1366, 650], [1440, 900], [1536, 730], [1680, 930], [1920, 950], [1920, 1080], [2560, 1300], [3440, 1320]];
@@ -503,7 +588,7 @@ test('넓은 창의 어떤 크기에서도 간판과 이름표, 누르는 자리
     for (const [name, P] of Object.entries(D.PICS)) {
       if (P.box[3] >= 95) continue; // 길 사진은 오늘 간판에 맞춘다
       const a = deskFrame(P, { bw: P.bw, see: P.cards ? cardsView(P, true) : null }, d);
-      const must = [P.box, ...(P.src === 'hw-phone' ? [[P.box[0], 13.9, P.box[2], 3]] : []), ...(P.cards ?? []), ...Object.values(P.zones ?? {}), ...Object.values(P.plates ?? {}), ...Object.values(P.places ?? {}).flatMap((x) => (x.zone ? [x.zone] : [])), ...[P.dial, P.slip, P.frame].filter(Boolean)];
+      const must = [P.box, ...(P.src === 'hw-phone' ? [[P.box[0], 13.9, P.box[2], 3]] : []), ...(P.cards ?? []), ...Object.values(P.zones ?? {}), ...Object.values(P.plates ?? {}), ...Object.values(P.places ?? {}).flatMap((x) => (x.zone ? [x.zone] : [])), ...[P.dial, P.slip, P.frame, P.glass].filter(Boolean)];
       for (const [l, top, w, h] of must) {
         const up = a.y + (top / 100) * a.Hp, down = a.y + ((top + h) / 100) * a.Hp, left = a.x + (l / 100) * a.W, right = a.x + ((l + w) / 100) * a.W;
         assert.ok(up >= -1 && down <= a.ph + 1, `${vw}×${vh} ${name}: 위 ${Math.round(up)}, 아래 ${Math.round(down)} / ${Math.round(a.ph)}`);
@@ -513,6 +598,25 @@ test('넓은 창의 어떤 크기에서도 간판과 이름표, 누르는 자리
       assert.ok(a.y <= .5 && a.y + a.Hp >= a.ph - .5, `${vw}×${vh} ${name}: 사진 위아래에 빈 자리가 없다`);
     }
   }
+});
+
+test('휴대폰의 집 화면에서 오늘 간판은 거리 이름 줄과 아래 판 사이에 다 보이고, 그 줄에 걸치는 간판은 되도록 없다', () => {
+  // 아래 판은 두 줄 인사까지 326, 사진은 판 밑으로 40 더 내려간다(week.mjs home)
+  const sizes = [[320, 568], [360, 640], [360, 740], [375, 667], [390, 693], [390, 844], [412, 915], [430, 932], [768, 1024]], sh = 326;
+  let clear = 0, all = 0;
+  for (const [vw, vh] of sizes) for (let st = 2; st <= Math.ceil(D.BUILT / 7); st += 1) {
+    const signs = D.signsOf(st), { H, pw, bleed } = phoneOf(vw, vh), ph = H - sh + 40, W = Math.max(430 / .98, pw, ph / 1.5), Hp = W * 1.5, x = Math.max(pw - W, Math.min(0, pw / 2 - .51 * W)), band = [bleed, 0, bleed + 370, 52];
+    signs.forEach((today, i) => {
+      const first = Math.max(ph - Hp, Math.min(0, (H - sh) * .52 - (today[1] / 100) * Hp)), y = streetY({ x, y: first, W, Hp }, signs, band, { keep: today, ph, foot: ph - 46 });
+      const top = y + (today[1] / 100) * Hp, over = (v) => bandOver({ x, y: v, W, Hp }, signs, band), label = `${vw}×${vh} Day ${(st - 1) * 7 + i + 1}`;
+      assert.ok(y <= 0 && y >= ph - Hp - .01, `${label}: 사진이 칸을 다 채운다`);
+      assert.ok(top + (today[3] / 100) * Hp <= ph - 40, `${label}: 오늘 간판이 아래 판 위에 있다`);
+      assert.ok(top >= 52 || y === 0, `${label}: 오늘 간판이 거리 이름 줄 아래에 있다(그림 맨 위의 간판은 사진을 다 내린 자리까지)`);
+      assert.ok(over(y) <= over(first) + .01, `${label}: 옮긴 자리가 처음보다 나쁘지 않다`);
+      all += 1; if (over(y) < 1) clear += 1;
+    });
+  }
+  assert.ok(clear / all > .85, `이름 줄에 아무 간판도 걸치지 않는 화면이 ${clear} / ${all}`);
 });
 
 test('방과 자리와 임자를 말하는 말의 뜻은 조각으로 짓고, 앞 거리의 뜻은 그대로다', () => {
@@ -571,4 +675,8 @@ test('점원이 소리 내어 판에 남기는 말은 들은 말(S.said)로 남�
     && !/S\.said = \{ text: '([^']+)', p: sayAs\(S\.who, '\1'\) \}/.test(l) && !/await sayAs\(S\.who, '네\?'\)/.test(l));
   assert.deepEqual(bare, [], '점원의 말을 S.said 없이 내는 줄');
   assert.equal((steps.match(/S\.said = \{ text: '네!', p: sayAs\(S\.who, '네!'\) \}/g) ?? []).length, 2, '고르기 맞힘(yesNo 끝)과 주문(order)의 「네!」');
+});
+
+test('시작 단추에 적는 시간은 모든 Day에 있고, 짧은 하루는 여덟 분을 넘지 않는다', () => {
+  for (let day = 1; day <= D.BUILT; day += 1) assert.ok(Number.isInteger(D.DAYS[day].mins) && D.DAYS[day].mins > 0 && D.DAYS[day].mins <= (day < 22 ? 16 : 8), `Day ${day}: ${D.DAYS[day].mins}`);
 });

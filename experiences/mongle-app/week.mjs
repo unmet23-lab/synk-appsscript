@@ -18,7 +18,7 @@ import { ACCOUNT_COPY } from './account-copy.mjs';
 import { canMove, createAccount } from './week-account.mjs';
 import { maxAsks, maxMore } from './lib/bank.mjs';
 import { cardOf, searchNames } from './lib/names.mjs';
-import { PANEL, deskFrame, deskOf, isDesk } from './lib/frame.mjs';
+import { PANEL, deskFrame, deskOf, isDesk, phoneOf, streetY } from './lib/frame.mjs';
 import { chromeIntentOf, inAppNoticeDue, isAndroid } from './lib/inapp.mjs';
 import { sendFirstDayOne, sendLater } from './lib/core-action.mjs';
 import { keepLoadLog, readyOffline, startOffline, warmUrls } from './lib/offline.mjs';
@@ -81,7 +81,6 @@ let startedAt = 0; // 첫 간판을 읽기 시작한 때
 let run = 0; // 지금 걷는 길의 번호. 나가면 올라가고, 앞 길의 남은 일은 버려진다
 const timers = new Set();
 
-const MIN_HEIGHT = 744;
 const COLOR = { off: '#46506F', coral: '#F2674F', cream: '#F4EAD8', butter: '#F9CB4A', brown: '#2A1F19', pale: '#CDBB9E' };
 // 길 화면에서 아직 안 간 간판의 글자. 간판 바탕색을 밝힌 색이라 꺼진 글자로 보이되 읽힌다(반투명은 글자 모양을 다듬을 때 지워져 쓰지 않는다)
 const UNREAD = { sign1: '#5A679A', sign2: '#4F9A72', sign3: '#B4506A', sign4: '#A07358', sign5: '#7C726E', sign6: '#4FADA9', sign7: '#6478B4' };
@@ -186,11 +185,8 @@ const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i -
 let typing = false; // 글자판이 올라와 창이 줄어든 동안에는 크기를 다시 재지 않는다
 function layout() {
   if (typing) return;
-  const vw = window.innerWidth, vh = window.innerHeight, cs = getComputedStyle(app), desk = isDesk(vw, vh), wide = desk ? deskOf(vw, vh) : null;
-  let s, H;
-  if (desk) { s = wide.s; H = wide.H; } else { s = vw / 390; H = vh / s; if (H < MIN_HEIGHT) { H = MIN_HEIGHT; s = vh / H; } }
-  const bleed = desk ? (PANEL - 390) / 2 : Math.max(0, (vw / s - 390) / 2), pw = desk ? wide.pw : 390 + bleed * 2;
-  dim = { H, bleed, desk, pw, k: desk ? wide.k : 1, st: desk ? 18 : (parseFloat(cs.paddingTop) || 0) / s, sb: desk ? 30 : (parseFloat(cs.paddingBottom) || 0) / s };
+  const vw = window.innerWidth, vh = window.innerHeight, cs = getComputedStyle(app), desk = isDesk(vw, vh), size = desk ? deskOf(vw, vh) : phoneOf(vw, vh), { s, H, pw } = size;
+  dim = { H, bleed: desk ? (PANEL - 390) / 2 : size.bleed, desk, pw, k: desk ? size.k : 1, st: desk ? 18 : (parseFloat(cs.paddingTop) || 0) / s, sb: desk ? 30 : (parseFloat(cs.paddingBottom) || 0) / s };
   app.classList.toggle('desk', desk);
   el.style.height = `${H}px`;
   el.style.left = desk ? `${vw - (PANEL * s) / 2}px` : '';
@@ -217,11 +213,8 @@ function aimOf(name, { bw = 330, yc = 190, sh = 356, yd = null, see = null, all 
   const Hp = W * ratio;
   const x = Math.max(wide - W, Math.min(0, wide / 2 - ((l + w / 2) / 100) * W));
   let y = Math.max(ph - Hp, Math.min(0, yc + dim.st - ((top + h / 2) / 100) * Hp));
-  // hud: 휴대폰 길 화면에서 오른쪽 위 설정 단추 밑에 간판이 깔리지 않게, 겹치는 만큼 사진을 내린다. 크기를 다시 잴 때마다 새로 잰다
-  // 사진 윗변이 화면 위로 내려오면 검은 띠가 생긴다(위쪽 안전 영역이 있는 홈 화면 앱). 그 앞에서 멈추고, 남는 겹침은 단추가 덮는다
-  // keep(오늘 간판)이 아래 판에 가려지기 전에서도 멈춘다. 낮은 화면에서는 오늘 간판이 보이는 쪽이 먼저다
-  const room = keep ? ph - 46 - ((keep[1] + keep[3]) / 100) * Hp : 0;
-  if (hud) for (let i = 0; i < 3 && y < 0; i += 1) { const more = underHud({ x, y, W, Hp }, hud, hudAll); if (more <= 0) break; const next = Math.min(0, y + more, Math.max(y, room)); if (next <= y) break; y = next; }
+  // hud: 휴대폰 길 화면에서 오른쪽 위 설정 단추(거리가 둘 넘게 열리면 거리 이름 줄까지) 밑에 간판이 걸치지 않게 사진을 옮긴다. 크기를 다시 잴 때마다 새로 잰다
+  if (hud) y = streetY({ x, y, W, Hp }, hud, [dim.bleed + (hudAll ? 0 : 326), dim.st, dim.bleed + 370, dim.st + 52], { keep, ph, foot: ph - 46 });
   return { W, Hp, x, y, ph };
 }
 function aim(cut = false) {
@@ -420,10 +413,11 @@ const toast = (msg) => {
   el.appendChild(d); setTimeout(() => d.remove(), Math.min(6000, Math.max(2200, msg.length * 60)));
 };
 // 처음 한 번, 무엇을 누르는지 손가락이 보여 준다. 먼저 누르면 나오지 않는다
-function showHand(target, tag, wait = 1300) {
+function showHand(target, tag, wait = 1300, scope = target) {
   if (!target || state.shown.includes(tag)) return;
+  scope ??= target;
   let early = false;
-  target.addEventListener('pointerdown', () => { early = true; }, { once: true });
+  scope?.addEventListener('pointerdown', () => { early = true; }, { once: true });
   later(() => {
     if (early) return;
     if (!target.isConnected || !firstTime(tag)) return;
@@ -433,7 +427,7 @@ function showHand(target, tag, wait = 1300) {
     Object.assign(h.style, { left: `${x - 8}px`, top: `${y - 4}px` });
     $('#over').appendChild(h);
     const go = calm() ? null : h.animate([{ transform: 'translate(22px,34px)', opacity: 0 }, { transform: 'translate(0,0)', opacity: 1, offset: .34 }, { transform: 'translate(0,0) scale(.88)', offset: .46 }, { transform: 'translate(0,0)', offset: .58 }, { transform: 'translate(0,0)', opacity: 1, offset: .85 }, { transform: 'translate(10px,16px)', opacity: 0 }], { duration: 1500, iterations: 2, easing: 'ease-in-out' });
-    target.addEventListener('pointerdown', () => h.remove(), { once: true });
+    scope.addEventListener('pointerdown', () => h.remove(), { once: true });
     if (go) go.onfinish = () => h.remove(); else setTimeout(() => h.remove(), 2400);
   }, wait);
 }
@@ -1311,7 +1305,7 @@ async function walk(day, { again = false } = {}) {
   // Day 1을 처음 닫으면 익명 완료 집계 한 줄을 보낸다(synk.im에서 방문 집계를 허락한 브라우저만, 끊겼으면 다음에 열 때, lib/core-action.mjs)
   if (!again) { const first = !C.isDone(state, day); state = C.finish(state, day, now()); save(); sendFirstDayOne(day, first, { store: storage }); warmUrls(aheadUrls(day + 1)); }
   if (!again && (day % WEEK === 0 || day === BUILT)) { await lookBack(day); if (mine !== run) return; } // 엿새인 거리도 지은 마지막 날에 돌아본다
-  // 지은 마지막 Day를 처음 닫으면 첫 거리부터 간판이 차례로 켜진다(장의 흐름 8, 한 번)
+  // 지은 마지막 Day를 처음 닫으면 마지막 세 거리의 간판이 차례로 켜진다(장의 흐름 8, 한 번)
   if (!again && day === BUILT && firstTime(`end:${day}`)) { await glowStreets(); if (mine !== run) return; }
   // 계정 권유(D4) — Day 1, 7, 21을 처음 닫을 때 한 번씩. 손님이고, 이 기기에만 두기로 정한 책이 아니고, 자물쇠가 있는 브라우저일 때만
   if (!again && A.INVITE_ON && !account.who() && locks && C.inviteDue(state, day) && firstTime(`invite:${day}`)) { await account.invite(); if (mine !== run) return; }
@@ -1362,14 +1356,15 @@ const lookBack = (day) => until((ok) => {
   $('[data-go]', p).onclick = ok;
 });
 
-/* ── 지은 거리를 모두 걸은 날: 첫 거리부터 마지막 거리까지 간판이 앞에서부터 하나씩 켜진다 ──
+/* ── 지은 거리를 모두 걸은 날: 마지막 세 거리의 간판이 앞에서부터 하나씩 켜진다 ──
+   거리가 늘수록 길어져 마침이 늘어진다는 말을 듣고 셋으로 줄였다(2026-12-20).
    거리 사이는 자르기로 넘기고 화면을 밀거나 키우지 않는다. 거리 그림은 간판 일곱이 다 보이게 통째로 보인다(fit).
    움직임 줄이기에서는 한 거리의 간판을 한꺼번에 켜고 멈춘 채 보인다.
    어디든 누르거나 Enter, 빈칸, Esc를 치면 바로 끝난다(기다리던 시간을 깨운다). 거리 하나에 1.4초 안팎이다.
    손을 뗀 뒤에 끝나도록 누름(click)으로 받는다 — 누르는 순간(pointerdown)에 끝나면 떼는 손이 첫 화면의 단추를 누른다.
    연출이 시작된 뒤에 눌린(pointerdown) 누름만 센다 — 돌아보기의 「다음」 누름이 아직 퍼지는 중에 연출이 시작되므로, 그 누름이 위로 퍼져 와도 끝내지 않는다 */
 // 거리 그림을 미리 풀어 둔다. 그림이 늦게 오면 간판 글만 검은 화면에 먼저 뜬다
-const streetPics = () => Array.from({ length: streetOf(BUILT) }, (_, i) => (i ? `street${i + 1}` : 'street'));
+const glowFrom = () => Math.max(1, streetOf(BUILT) - 2), streetPics = () => Array.from({ length: streetOf(BUILT) }, (_, i) => (i ? `street${i + 1}` : 'street')).slice(glowFrom() - 1);
 const decoded = new Map();
 const decodePic = (name) => {
   if (!decoded.has(name)) { const i = new Image(); i.src = img(PICS[name].src); decoded.set(name, i.decode().catch(() => {})); }
@@ -1387,7 +1382,7 @@ async function glowStreets() {
   el.addEventListener('pointerdown', arm); el.addEventListener('click', tap); addEventListener('keydown', key, true); parting.add(off);
   const wait = (p) => Promise.race([p, woke]);
   try {
-    for (let st = 1; st <= far && !skip; st += 1) {
+    for (let st = glowFrom(); st <= far && !skip; st += 1) {
       const signs = signsOf(st), from = (st - 1) * WEEK, pic = st === 1 ? 'street' : `street${st}`;
       await wait(Promise.race([decodePic(pic), pause(800)])); // 보통은 돌아보기 동안 다 풀렸다. 못 받으면 0.8초 뒤 그대로 간다
       if (mine !== run) return;
@@ -1506,17 +1501,6 @@ function title() {
   const g = $('[data-go]', n); if (g) g.onclick = () => { sound.unlock(); walk(1); };
   const li = $('[data-login]', n); if (li) li.onclick = () => { sound.unlock(); account.login(); };
 }
-// 설정 단추(오른쪽 20px 안쪽의 44px 네모)와 겹치는 간판이 있으면, 그 간판 윗변이 단추 아래로 내려오려면 사진을 몇 px 내려야 하는지
-// 거리가 둘 넘게 열려 거리 이름 줄이 위에 서면(all) 위쪽 띠 전체를 본다
-const underHud = (a, signs, all = false) => {
-  const x1 = dim.bleed + 370, x0 = all ? dim.bleed : x1 - 44, y1 = dim.st + 52;
-  let need = 0;
-  (Array.isArray(signs) ? signs : signsOf(1)).forEach(([l, top, w, h]) => {
-    const sx = a.x + (l / 100) * a.W, sy = a.y + (top / 100) * a.Hp;
-    if (sx + (w / 100) * a.W > x0 && sx < x1 && sy + (h / 100) * a.Hp > dim.st && sy < y1) need = Math.max(need, y1 + 4 - sy);
-  });
-  return need;
-};
 // 이레 막대는 달력이다. 칸 아래에 요일을 달고, 오늘(맨 오른쪽)만 진하게 쓴다
 const weekdays = () => { const t0 = Date.parse(C.dateOf(now())); return Array.from({ length: 7 }, (_, i) => t().weekdays[new Date(t0 - (6 - i) * 86400000).getUTCDay()]); };
 // 다음 거리가 열리는 날(NEXT_STREET, YYYY-MM-DD)을 화면 언어로 적는다

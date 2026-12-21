@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { assemble, built, keysOf, split, join } from '../experiences/mongle-app/lib/compose.mjs';
 import * as C from '../experiences/mongle-app/lib/course.mjs';
-import { fileOf } from '../experiences/mongle-app/sound.mjs';
+import { createSound, fileOf } from '../experiences/mongle-app/sound.mjs';
 import { ACCOUNT_INVITE_DAYS } from '../experiences/mongle-app/lib/progress.mjs';
 
 const at = (y, m, d, h = 10) => new Date(y, m - 1, d, h).getTime();
@@ -348,4 +348,23 @@ test('계정 권유는 Day 1, 7, 21을 처음 닫을 때 한 번씩이고 그 �
   assert.equal(C.inviteDue(s, 21), true);
   // 옮겨 온 기록에 표시가 있으면 다시 권하지 않는다
   assert.equal(C.inviteDue(C.load({ getItem: () => JSON.stringify({ ...C.fresh(), shown: ['invite:1'] }) }), 1), false);
+});
+
+test('소리 장치가 멈춰 끝났다는 소식이 오지 않아도 하루가 멈추지 않고, 다음 소리에서 길을 새로 연다', async (t) => {
+  // 걷는 도중 PC의 소리 장치가 오류를 내자 앱이 소리가 끝나기를 끝없이 기다렸다(2026-12-20, Day 43)
+  const made = [], was = globalThis.fetch;
+  class Ctx {
+    constructor() { this.state = 'running'; made.push(this); }
+    decodeAudioData() { return Promise.resolve({ duration: .01 }); }
+    createGain() { return { gain: {}, connect: (x) => x }; }
+    createBufferSource() { const way = this, src = { connect: (x) => x, stop() {}, start() { if (!way.dead) setTimeout(() => src.onended(), 1); } }; return src; }
+    close() { this.closed = true; return Promise.resolve(); }
+  }
+  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  t.after(() => { globalThis.fetch = was; });
+  const sound = createSound({ AudioContext: Ctx, navigator: {} });
+  assert.equal(await sound.play('가방'), true); assert.equal(made.length, 1);
+  made[0].dead = true;
+  assert.equal(await sound.play('가방'), false, '못 들은 것으로 하고 넘어간다'); assert.ok(made[0].closed);
+  assert.equal(await sound.play('가방'), true, '새 길에서 다시 난다'); assert.equal(made.length, 2);
 });

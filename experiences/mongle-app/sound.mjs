@@ -69,12 +69,19 @@ export function createSound(win = window) {
       if (!buf || ctx.state !== 'running') return false;
     }
     return new Promise((res) => {
-      src = ctx.createBufferSource();
+      const way = ctx;
+      src = way.createBufferSource();
       src.buffer = buf;
-      const gain = ctx.createGain();
+      const gain = way.createGain();
       gain.gain.value = effect ? .55 : 1;
-      src.connect(gain).connect(ctx.destination);
-      src.onended = () => res(cut ? null : true);
+      src.connect(gain).connect(way.destination);
+      // 이어폰이 빠지거나 소리 장치가 멈추면 끝났다는 소식이 오지 않는다. 소리 길이보다 오래 걸리면 못 들은 것으로 하고 넘어가고, 멈춘 소리 길은 닫아 다음 소리에서 새로 연다
+      const late = setTimeout(() => {
+        try { src.stop(); } catch { /* 이미 멈춘 소리 */ }
+        if (ctx === way) { ctx = null; way.close?.()?.catch(() => {}); }
+        res(cut ? null : false);
+      }, (buf.duration || 0) * 1000 + 1500);
+      src.onended = () => { clearTimeout(late); res(cut ? null : true); };
       src.start();
     });
   }

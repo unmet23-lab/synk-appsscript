@@ -16,6 +16,7 @@
 // 이 사본은 셋째 거리(Day 15~21)를 걸으려고 넓혔다(2026-12-16): 이름표와 번호판(tags), 확인 문항(quiz), 손님 이름 조각(@), 여러 줄 문자 답, 꼬리 뒷말(after).
 // 넷째 거리(Day 22~28)를 걸으려고 한 번 더 넓혔다(2026-12-19): 있는지와 어디 있는지 답하기(have), 붙는 조각 을, 를, 과, 와, 하고, 줄마다 다른 뒷말, 더 하기.
 // 다섯째 거리(Day 29~35)를 걸으려고 또 넓혔다(2026-12-19): 주문 기계(kiosk), 친구에게 건네기(share), 먹기(talk의 eat), 만나서 줄어드는 꼬리(ending의 다섯째 칸).
+// 여덟째 거리(Day 50~56)와 유실물센터(Day 49)를 걸으려고 또 넓혔다(2026-12-20): 접힌 목록(memo), 수레(cart), 권하기(offer), 김 닦기(wipe), 누르기(press), 길 묻기(way), 친구의 부탁(errand).
 // 문장 소리(s/)가 없는 것도 문제로 센다.
 // 무엇을 묻는지는 화면이 보내는 「miri:ask」 알림으로 안다. 낸 문항이 모두 문항 은행(lib/bank.mjs)에 있는지, 걸음마다 낸 수가 그 걸음의 상한(maxAsks)을 넘지 않는지도 본다.
 // 찍은 그림은 저장소 밖에 둔다(만든 도구의 표식이 들어 있다).
@@ -38,7 +39,7 @@ const named = (x) => String(x).replace('@이에요', MYNAME + tailOf(MYNAME)).re
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const letters = (s) => [...s].filter((c) => c >= '가' && c <= '힣').join('');
 // 앞말에 빈칸 없이 붙는 조각(앱 street-days.mjs의 GLUE와 같다): 「삼천 원이에요」, 「한강 카페예요」
-const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '이 아니에요', '가 아니에요', '에', '에서', '부터', '까지', '예요?', '의']);
+const GLUE = new Set(['이에요', '예요', '은', '는', '이', '가', '도', '을', '를', '과', '와', '하고', '만', '이 아니에요', '가 아니에요', '에', '에서', '부터', '까지', '예요?', '의', '이랑', '랑']);
 // 화면이 알린 말과 자료의 말이 같은가. 엔진 이름 칸(120자)을 넘는 긴 말은 빈칸 없이, 더 길면 앞부분과 표(~)로 알린다
 const same = (a, b) => Boolean(a && b) && (letters(a) === letters(b) || (b.includes('~') && letters(a).startsWith(letters(b.split('~')[0]))));
 // 소리 파일: 문장 소리(s/)와 낱말 소리는 다 구웠으니 없으면 문제로 센다. 낱말 소리는 무슨 낱말인지 풀어 보인다
@@ -108,6 +109,11 @@ async function walk(page, shot) {
     if (app) for (const n of q('.cam>img.ob,.cam>img.mate')) { const r = n.getBoundingClientRect(); if (r.width && (r.left < app.left - 3 || r.right > app.right + 3)) bad.push(`물건 밖 ${n.dataset.ob ?? '몽글'} ${Math.round(Math.max(app.left - r.left, r.right - app.right))}`); }
     // 누르는 이름표와 자리, 벽의 글씨가 화면 위아래로 나간 자리(넓은 화면. 길 전체의 간판이 걸리는 홈과 마지막 연출은 본디 일부만 보인다)
     if (app && document.querySelector('#app').classList.contains('desk')) for (const n of q(`.cam .pcard,.cam .zone:not([disabled])${q('.cam .board').length === 1 ? ',.cam .board .lw' : ''}`)) { const r = n.getBoundingClientRect(); if (r.width && !n.closest('.cam[style*="hidden"]') && (r.top < app.top - 2 || r.bottom > app.bottom + 2)) bad.push(`화면 밖 ${n.getAttribute('aria-label') ?? n.className} ${Math.round(Math.max(app.top - r.top, r.bottom - app.bottom))}`); }
+    // 휴대폰에서 오늘 펼 줄과 누를 자리의 가운데가 아래 판에 덮인 자리
+    const foot = document.querySelector('#sheet')?.getBoundingClientRect().top;
+    if (app && foot && !document.querySelector('#app').classList.contains('desk')) for (const n of q('.fold.shut,.fold.open,.cam>.zone:not([disabled])')) { const r = n.getBoundingClientRect(), low = n.matches('.fold') ? r.bottom : (r.top + r.bottom) / 2; if (r.width && low > foot + 1) bad.push(`판에 덮임 ${n.dataset.zone ?? n.dataset.ob ?? '목록의 줄'} ${Math.round(low - foot)}`); }
+    // 휴대폰에서 고를 이름표나 간판이 화면 밖으로 잘린 자리
+    if (app && !document.querySelector('#app').classList.contains('desk') && q('.cam>.zone:not([disabled])').length) for (const n of q('.cam>.pcard')) { const r = n.getBoundingClientRect(); if (r.width && (r.left < -1 || r.right > visualViewport.width + 1 || r.top < -1)) bad.push(`이름표 잘림 ${n.querySelector('[aria-label]')?.getAttribute('aria-label') ?? ''} ${Math.round(r.left)},${Math.round(r.top)}`); }
     return bad;
   });
   let count = 0;
@@ -149,7 +155,7 @@ async function walk(page, shot) {
         picks: all('#sheet .picks button').map((b) => ({ t: label(b), off: b.disabled })), tiles: all('#sheet .tiles .tl').map(label), line: all('#sheet .line .tl').map(label), say: q('#sheet .say-go') ? !q('#sheet .say-go').disabled : null,
         goods: all('#sheet .goods button').length, foods: all('#sheet .goods button img').map((i) => i.src.split('/').at(-1).replace('ob-', '').replace('.webp', '')), eat: all('.ob.got.live').length,
         kio: q('.kio') ? { cls: q('.kio').className, off: all('.kio button').every((b) => b.disabled), btns: all('.kio button').map(label), pop: Boolean(q('.kio .pop')), act: q('.kio .act') ? { t: label(q('.kio .act')), off: q('.kio .act').disabled } : null } : null, duo: all('#sheet .duo [data-w]').map((b) => ({ t: b.dataset.w, off: b.disabled })), words: all('#sheet .words button').length,
-        live: all('.ob.onshelf.live').length, picked: q('.ob.onshelf.picked')?.dataset.ob ?? null, want: all('#sheet .want .pics img').map((i) => i.src.split('/').at(-1).replace('ob-', '').replace('.webp', '')),
+        folded: Boolean(q('.fold.shut')), msgs: all('.thread .msg').length, live: all('.ob.onshelf.live').length, picked: q('.ob.onshelf.picked')?.dataset.ob ?? null, want: all('#sheet .want .pics img').map((i) => i.src.split('/').at(-1).replace('ob-', '').replace('.webp', '')),
         chunks: all('.chunk').length, cards: all('.pcard:not([disabled]):not(.sign_)').map((b) => b.getAttribute('aria-label')), zones: all('.cam>.zone:not([disabled])').map((b) => b.dataset.zone), gift: q('#sheet [data-gift]') ? !q('#sheet [data-gift]').disabled : null, rows: all('button.rowb').map(label), pads: all('#sheet .pad button:not([disabled])').map(label),
         go: q('#sheet [data-go]') ? { off: q('#sheet [data-go]').disabled, t: q('#sheet [data-go]').textContent.trim() } : null, skip: Boolean(q('#sheet [data-skip]')), next: q('#sheet [data-next]') ? getComputedStyle(q('#sheet [data-next]')).visibility === 'visible' : false, play: Boolean(q('#sheet [data-play]')), rec: Boolean(q('#sheet .go.on')), ear: Boolean(q('#sheet [data-ear]')),
       };
@@ -166,13 +172,14 @@ async function walk(page, shot) {
     if (s.step >= UNTIL) { 다걸음 = true; break; }
     const kind = s.now?.[0], d = s.now?.[1] ?? {}, ask = s.ask ?? { text: '', kind: '', n: 0 };
     if (phase !== `${s.step}/${s.at}`) { phase = `${s.step}/${s.at}`; marks = {}; }
-    const sig = JSON.stringify([`${s.step}/${s.at}`, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.eat, s.kio && [s.kio.cls, s.kio.btns.join(), s.kio.pop, s.kio.act?.t], s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page, s.zones.join(), s.gift]);
+    const sig = JSON.stringify([`${s.step}/${s.at}`, ask.n, s.txt, s.go?.t, s.four.map((x) => x.t + x.ob).join(), s.picks.map((x) => x.t).join(), s.tiles.join(), s.want.join(), s.goods, s.eat, s.kio && [s.kio.cls, s.kio.btns.join(), s.kio.pop, s.kio.act?.t], s.duo.length, s.words, s.live, s.chunks, s.cards.length, s.rows.length, s.keys.length, s.field, s.page, s.zones.join(), s.gift, s.folded]);
     stuck = sig === last ? stuck + 1 : 0;
     if (stuck > 90) { await pic('멈춤'); throw new Error(`멈춤 ${kind} ${JSON.stringify(s).slice(0, 900)}`); }
     if (sig !== last && !(QUIET && JSON.parse(last || '[null]')[0] === `${s.step}/${s.at}`)) { await wait(620); await pic(s.at == null ? `${s.step}-${kind}` : `더${s.at}-${kind}`); }
     last = sig;
     const first = (key) => { if (marks[key]) return false; marks[key] = true; return true; };
     // 바르게 걷는 판에서 보기 하나만 꺼졌으면 도구가 틀린 답을 눌렀거나 앱이 맞는 답을 틀렸다고 본 것이다
+    if (kind === 'chat' && s.four.length && s.msgs < d.msgs.length && !oops.has(`문자${ask.n}`)) { oops.add(`문자${ask.n}`); 흠들.push(`위의 문자가 사라진 채 묻는다 ${s.msgs}/${d.msgs.length}(${ask.text})`); console.log('흠 문자가 사라짐', s.msgs, d.msgs.length); }
     if (!WRONG) for (const list of [s.picks, s.four]) if (list.some((x) => x.off) && list.some((x) => !x.off) && !oops.has(ask.n)) { oops.add(ask.n); 흠들.push(`틀림으로 본 답(${ask.text})`); console.log('흠 바르게 걷는데 틀림으로 봄', JSON.stringify(ask), JSON.stringify(list)); }
     const slip = WRONG && !wrongAt.has(ask.n);
     const L2 = (p) => (p == null ? '' : typeof p === 'string' ? p : p[L === 'mn' ? 0 : 1]);
@@ -240,6 +247,48 @@ async function walk(page, shot) {
       if (slip) { wrongAt.add(ask.n); await click(`#sheet .duo [data-w]:not([data-w="${right}"])`); await wait(700); await pic('정거장-틀림'); await wait(700); }
       await click(`#sheet .duo [data-w="${right}"]`); await wait(600); await pic('정거장'); await wait(700); continue;
     }
+    // 시장의 손짓: 접힌 줄 펴기, 수레 밀기, 권하는 것에 답하기, 김 닦기, 때맞춰 누르기. 바르게 걸을 때는 끌고, 틀리게 걸을 때는 두 번 다른 자리를 누른 뒤 맞는 자리를 누른다
+    const zq = (name) => `.cam>.zone[data-zone="${name}"]`, SIDE = ['왼쪽', '오른쪽'];
+    const mid = async (x) => { const b = await page.locator(x).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b.width, b.height]; };
+    const pull = async (a, z, name) => { await page.mouse.move(a[0], a[1]); await page.mouse.down(); await page.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, { steps: 6 }); await page.mouse.move(z[0], z[1], { steps: 6 }); await wait(140); await pic(name); await page.mouse.up(); };
+    const twice = async (names, name, ms) => { wrongAt.add(ask.n); for (let i = 0; i < 2; i += 1) { await click(zq(names[i % names.length])); await wait(800); await pic(`${name}-틀림${i + 1}`); await wait(ms); } };
+    if (kind === 'memo' && s.folded) { if (!first('펴기')) { if (stuck > 14) marks = {}; continue; } await click('.fold.shut'); await wait(800); await pic('폄'); continue; }
+    if (kind === 'cart' && s.zones.length) {
+      const r = d.rounds.find((x) => x.say.some((y) => same(y, ask.text))), k = r ? Number(r.cost[0] > r.cost[1]) : -1;
+      if (k < 0 || !first(`수레${ask.n}`)) { if (stuck > 14) marks = {}; continue; }
+      if (slip) { await twice([SIDE[1 - k]], '수레', 1500); await click(zq(SIDE[k])); } else { const a = await mid('.ob.mine'), z = await mid(zq(SIDE[k])); await pull(a, [z[0], a[1]], '미는중'); }
+      await wait(900); await pic('수레'); continue;
+    }
+    if (kind === 'offer' && s.duo.length) {
+      const r = d.rounds.find((x) => same(x.say, ask.text)), right = d.answers[r?.take ? 0 : 1];
+      if (!r || s.duo.some((x) => x.off) || !first(`권함${ask.n}`)) { if (stuck > 14) marks = {}; continue; }
+      if (slip) { wrongAt.add(ask.n); await click(`#sheet .duo [data-w]:not([data-w="${right}"])`); await wait(1700); await pic('권함-틀림'); }
+      await click(`#sheet .duo [data-w="${right}"]`); await wait(500); await pic('권함'); await wait(700); continue;
+    }
+    if (kind === 'wipe' && s.zones.length) {
+      const r = d.rounds.find((x) => same(x.say, ask.text));
+      if (!r || !first(`닦기${ask.n}`)) { if (stuck > 14) marks = {}; continue; }
+      if (r === d.rounds[0]) { // 첫 판에 손끝으로 문지르면 둘째 판에는 이름이 이미 보인다
+        for (const j of d.cards.keys()) { const [x, y, w, h] = await mid(`.pcard.sign_ >> nth=${j}`); await page.mouse.move(x - w * .5, y); await page.mouse.down(); for (const [dx, dy] of [[.5, -.25], [-.5, .2], [.5, .3]]) await page.mouse.move(x + w * dx, y + h * dy, { steps: 8 }); if (j === 1) await pic('닦는중'); await page.mouse.up(); await wait(220); }
+        await pic('닦음');
+      }
+      if (slip) await twice(d.cards.filter((c) => c !== r.right), '이름', 300);
+      await click(zq(r.right)); await wait(800); await pic('이름'); continue;
+    }
+    if (kind === 'press' && s.zones.length) {
+      const r = d.rounds.find((x) => same(x.say, ask.text)) ?? d.learn.find((x) => same(x.say, s.wall));
+      if (!r || !first(`누름${ask.n}/${d.rounds.includes(r) ? '' : s.wall}`)) { if (stuck > 14) marks = {}; continue; }
+      const hold = async (slow) => { const [x, y] = await mid(zq('호떡')); await page.mouse.move(x, y); await page.mouse.down(); await wait(slow ? 380 : 60); if (slow) { await pic('누르는중'); await wait(340); } await page.mouse.up(); };
+      if (slip && d.rounds.includes(r)) { wrongAt.add(ask.n); await hold(!r.slow); await wait(700); await pic('누름-틀림'); await wait(900); }
+      await hold(Boolean(r.slow)); await wait(700); await pic('누름'); continue;
+    }
+    // 길 묻기의 갈림길과 친구의 부탁: 들은 쪽이나 갈 가게를 누른다
+    if ((kind === 'way' || kind === 'errand') && s.zones.length) {
+      const hit = (kind === 'way' ? d.legs.map((x) => [x.say, x.right]) : d.stops.map((x) => [x.line, x.at])).find(([x]) => same(x, ask.text));
+      if (!hit || !first(`갈곳${ask.n}`)) { if (stuck > 14) marks = {}; continue; }
+      if (slip) await twice(s.zones.filter((x) => x !== hit[1]), '갈곳', 500);
+      await click(zq(hit[1])); await wait(800); await pic('갈곳'); continue;
+    }
     // 사진 속 자리: 새말 만나기(모두 누르면 다음이 켜진다), 듣거나 읽은 곳 누르기, 살림 놓기, 창문 열기
     if (s.zones.length) {
       const zone = (name) => `.cam>.zone[data-zone="${name}"]`;
@@ -281,7 +330,7 @@ async function walk(page, shot) {
     if (kind === 'have' && (s.picks.length || s.duo.length)) {
       const q = s.duo.length ? '#sheet .duo [data-w]' : '#sheet .picks button', list = s.duo.length ? s.duo : s.picks, round = d.rounds.find(([, said]) => same(said, ask.text));
       if (!round || list.some((x) => x.off) || !first(`답${ask.n}`)) { if (stuck > 12) marks = {}; continue; }
-      const ob = round[2], right = d.rounds.slice(0, d.rounds.indexOf(round)).some((r) => r[2] === ob) ? d.answers.at(-1) : (d.near ?? []).includes(ob) ? d.answers[0] : d.shelf.includes(ob) ? d.answers.at(-2) : d.answers.at(-1), at = list.findIndex((x) => x.t === right);
+      const ob = round[2], right = round[3] ? round[3] : d.rounds.slice(0, d.rounds.indexOf(round)).some((r) => r[2] === ob) ? d.answers.at(-1) : (d.near ?? []).includes(ob) ? d.answers[0] : d.shelf.includes(ob) ? d.answers.at(-2) : d.answers.at(-1), at = list.findIndex((x) => x.t === right);
       if (slip) { wrongAt.add(ask.n); await nth(q, (at + 1) % list.length); await wait(1500); await pic('답-틀림'); }
       await nth(q, at); await wait(500); await pic('답'); await wait(900); continue;
     }
@@ -309,7 +358,7 @@ async function walk(page, shot) {
       // 자료에서 같은 조각을 쓰는 차례를 찾아 그 말을 짓는다. 같은 조각 묶음이 여럿이면 화면이 알린 말과 같은 차례다.
       // 마음대로 시키는 차례면 자료가 정한 말(walk)이나 본보기(build), 없으면 첫 물건을 시킨다
       // 손님 이름 조각(@)은 화면에서 이름으로 보인다. 문자 답이 여럿이면(Day 20) 지금 화면의 조각 묶음과 같은 답이다
-      const bag = (xs) => [...(xs ?? [])].map(named).sort().join(), cand = [...(d.turns ?? []), ...[d.reply ?? []].flat()].filter((x) => x && bag(x.tiles) === bag(s.tiles));
+      const bag = (xs) => [...(xs ?? [])].map(named).sort().join(), cand = [...(d.turns ?? []), ...(d.ask?.tiles ? [d.ask] : []), ...(d.stops ?? []).flatMap((x) => x.turns), ...[d.reply ?? []].flat()].filter((x) => x && bag(x.tiles) === bag(s.tiles));
       const turn = cand.find((x) => [x.order, x.build, x.hidden].some((y) => typeof y === 'string' && same(y, ask.text))) ?? cand[0];
       const text = turn?.free ? (turn.walk ?? turn.build ?? `${s.tiles.find((x) => x !== '주세요' && !/^(아이스|따뜻한|한|두|세|네|잔|개|그리고|아니요)$/.test(x))} 주세요`) : turn?.order ?? (turn?.build ? named(turn.build) : null) ?? (kind === 'asks' ? '이거 얼마예요?' : ask.text);
       if (slip && ask.kind === 'line' && text.includes(' ')) { wrongAt.add(ask.n); await compose(text, true); await wait(2300); await pic('틀림'); await unmake(); continue; }

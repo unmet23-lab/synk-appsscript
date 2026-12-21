@@ -65,6 +65,8 @@ const SITES = {
     ['hearPick', "ask('said', hear, 'single-choice')"], // talk의 hear
     ['span', "ask('said', r.say, 'single-choice')"], // 처음과 끝 긋기. 노선도(map)는 tags가 묻는다
     ['ride', "ask(s.say ? 'said' : 'page', s.say ?? s.show, 'binary-choice')"], ['ride', "ask('said', door.say, 'binary-choice')"], // 정거장마다, 열리는 문 쪽
+    // 시장: 싼 가게, 권하는 것, 이름표, 손의 빠르기, 갈 가게. 길 묻기(way)는 sentence와 spot이 묻는다
+    ['cart', "ask('said', r.say[low], 'binary-choice')"], ['offer', "ask('said', r.say, 'binary-choice')"], ['wipe', "ask('page', r.say, 'single-choice')"], ['press', "ask('said', r.say, 'binary-choice')"], ['errand', "ask('page', s.line, 'single-choice')"],
     ['quiz', "ask(kind, ko, 'single-choice', sense)"], // recall, night
   ],
 };
@@ -185,10 +187,16 @@ const SCREEN = {
   map: (d) => d.rounds.map((r) => S('said', r.say, 'single-choice')),
   span: (d) => d.rounds.map((r) => S('said', r.say, 'single-choice')),
   ride: (d) => [...d.stops.map((x) => (x.say ? S('said', x.say, 'binary-choice') : S('page', x.show, 'binary-choice'))), ...(d.door ? [S('said', d.door.say, 'binary-choice')] : [])],
+  cart: (d) => d.rounds.map((r) => S('said', r.say[r.cost.indexOf(Math.min(...r.cost))], 'binary-choice')),
+  offer: (d) => d.rounds.map((r) => S('said', r.say, 'binary-choice')),
+  wipe: (d) => d.rounds.map((r) => S('page', r.say, 'single-choice')),
+  press: (d) => d.rounds.map((r) => S('said', r.say, 'binary-choice')), // 배우는 둘(learn)은 묻지 않는다
+  way: (d, { slips }) => [...talkAsks({ who: d.who, turns: [d.ask] }, slips), ...d.legs.map((l) => S('said', l.say, 'single-choice'))],
+  errand: (d, { slips }) => d.stops.flatMap((s) => [S('page', s.line, 'single-choice'), ...talkAsks(s, slips)]),
   quiz: (d) => d.items.map((it) => S(it.talk ? 'talk' : 'page', it.id, 'single-choice')),
 };
 // 문항을 내지 않는 걸음(화면 원문에 묻는 자리가 없다)
-const QUIET = new Set(['decode', 'swap', 'read', 'name', 'close', 'rest', 'turn', 'puff', 'called', 'link', 'sign', 'say', 'meet', 'count', 'frame', 'voice', 'table', 'clock', 'finish']);
+const QUIET = new Set(['decode', 'swap', 'read', 'name', 'close', 'rest', 'turn', 'puff', 'called', 'link', 'sign', 'say', 'meet', 'count', 'frame', 'voice', 'table', 'clock', 'memo', 'finish']);
 
 // 화면이 낼 수 있는 문항 전부: 열쇠 → { it, glosses: 말 → Set }. 같은 열쇠를 두 자리가 다른 단위로 지으면 problems에 적는다
 function fromScreen(slips) {
@@ -341,11 +349,19 @@ test('maxAsks: 자료로 셀 수 있는 걸음은 손으로 센 값과 같다', 
     [45, 'talk', 1, 1, '광장에서 시각 짓기'],
     [46, 'talk', 1, 2, '묻는 말 짓기, 듣고 뜻 고르기'],
     [47, 'ride', 0, 4, '정거장 셋과 열리는 문'],
+    [49, 'way', 0, 3, '묻는 말 짓기와 갈림길 둘'],
+    [50, 'memo', 0, 0, '목록의 줄 펴기'],
+    [50, 'cart', 0, 2, '과일 둘의 값'],
+    [51, 'offer', 0, 2, '권하는 고추 둘'],
+    [52, 'wipe', 0, 2, '친구 둘의 글'],
+    [54, 'chat', 0, 2, '친구 넷의 문자에서 둘'],
+    [55, 'press', 0, 2, '배우는 둘을 뺀 듣기 둘'],
+    [56, 'errand', 0, 6, '부탁 글 둘과 말 짓기 넷'],
   ];
   for (const [day, kind, nth, want, why] of COUNTED) assert.equal(maxAsks(day, at(day, kind, nth), { lang: 'mn' }), want, `Day ${day} ${kind}: ${why}`);
   // 자료 길이로 정해지는 걸음은 모든 Day에서 그 길이다
   const LENGTH = { ladder: (d) => d.to.length, rows: (d) => d.asks.reduce((s, [, want]) => s + want.length, 0), serve: (d) => d.rounds.length, have: (d) => d.rounds.length, ending: (d) => d.items.length,
-    call: (d) => d.rounds.length, map: (d) => d.rounds.length, span: (d) => d.rounds.length, ride: (d) => d.stops.length + (d.door ? 1 : 0), quiz: (d) => d.items.length, tags: (d) => (d.rounds ?? []).length, menu: (d) => (d.finds ?? []).length,
+    call: (d) => d.rounds.length, map: (d) => d.rounds.length, span: (d) => d.rounds.length, ride: (d) => d.stops.length + (d.door ? 1 : 0), quiz: (d) => d.items.length, tags: (d) => (d.rounds ?? []).length, cart: (d) => d.rounds.length, offer: (d) => d.rounds.length, wipe: (d) => d.rounds.length, press: (d) => d.rounds.length, menu: (d) => (d.finds ?? []).length,
     night: (d) => Math.min(d.list.length, PICS.windows.panes.length), street: () => WEEK, stops: () => 1, what: () => 1, hear: () => 1, write: () => 1, reply: () => 1, reading: () => 1, listen: () => 1 };
   for (const L of LANGS)
     for (let day = 1; day <= BUILT; day += 1)

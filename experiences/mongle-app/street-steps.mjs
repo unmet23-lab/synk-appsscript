@@ -12,6 +12,7 @@ import { cardsView } from './lib/frame.mjs';
 import { STREET_COPY } from './street-copy.mjs';
 import { GLUE, KIN, OB, POSE, cardSay, endingSay, haveRights, hourSay, isOrder, joinTiles, meanOf, placeSay, placeShort, priceLine, rowSay, saysOf, sayPrice, sino, topicOf, totalOf, unitsFor, wordsMet } from './street-days.mjs';
 import { PEOPLE, STAND_IN } from './street-3.mjs';
+import { MEMO } from './street-8.mjs';
 import { PICS, WORDS, recallPool, recallWords, signOf, wordsUpTo } from './week-days.mjs';
 
 export const letters = (s) => [...s].filter(isSyllable).join('');
@@ -79,7 +80,7 @@ export function streetSteps(K) {
   const shownTile = (x) => (x === '@' ? myName() : x);
   const MINE = '저는 ○○이에요';
   // 받침을 보고 고르는 꼬리 네 짝. 꼬리만 틀린 말이면 처음 틀린 꼬리의 규칙을 다시 보여 준다(없으면 null)
-  const TAILS = [['이에요', '예요', 'tail'], ['이', '가', 'tailSubject'], ['을', '를', 'tailObject'], ['과', '와', 'tailAnd'], ['에', '에서', 'tailPlace']], tailIn = (x) => TAILS.find((p) => p.indexOf(x) === 0 || p.indexOf(x) === 1);
+  const TAILS = [['이에요', '예요', 'tail'], ['이', '가', 'tailSubject'], ['을', '를', 'tailObject'], ['과', '와', 'tailAnd'], ['이랑', '랑', 'tailWith'], ['에', '에서', 'tailPlace']], tailIn = (x) => TAILS.find((p) => p.indexOf(x) === 0 || p.indexOf(x) === 1);
   // 때(시, 반, 요일) 뒤에는 늘 에다. 곳 뒤의 에와 에서와 달리 말해 준다
   const WHEN = /(^|[^가-힣])시$|시 반$|^반$|요일$/;
   const tailSlip = (got, list, tiles) => {
@@ -91,8 +92,8 @@ export function streetSteps(K) {
     }
     return null;
   };
-  // 빼고 말해도 통하는 조각: 을과 를, 과와 와, 하고. 맞는 말에서 이것만 빠졌으면(「우유 사요」) 틀렸다고 적지 않고, 빠진 것을 붙여 한 번 더 말하게 한다(아니면 null)
-  const LINKS = { 하고: 'withAnd', 을: 'withObject', 를: 'withObject', 과: 'withJoin', 와: 'withJoin', 에: 'withAt', 에서: 'withFrom', 의: 'withOf' };
+  // 빼고 말해도 통하는 조각: 을과 를, 과와 와, 하고, 이랑과 랑, 이와 가. 맞는 말에서 이것만 빠졌으면(「우유 사요」) 틀렸다고 적지 않고, 빠진 것을 붙여 한 번 더 말하게 한다(아니면 null)
+  const LINKS = { 하고: 'withAnd', 이랑: 'withRang', 랑: 'withRang', 이: 'withSubject', 가: 'withSubject', 을: 'withObject', 를: 'withObject', 과: 'withJoin', 와: 'withJoin', 에: 'withAt', 에서: 'withFrom', 의: 'withOf' };
   const linkLost = (got, list, tiles) => {
     for (const right of list) {
       const want = cutBy(right, tiles) ?? [], lost = []; let i = 0;
@@ -116,7 +117,7 @@ export function streetSteps(K) {
   /* ── 무대: 벽의 판, 진열장, 카운터 위 ── */
   const bare = () => { const b = shot.board; b.replaceChildren(); b.removeAttribute('role'); b.tabIndex = -1; b.removeAttribute('aria-label'); b.onclick = null; shot.word = null; return b; };
   // 줄이 바뀌어도 갈라지지 않는 말
-  const KEEP = ['두 시 반이에요', '이번 역은', '다음 역이에요?', '몽골 거리에서', '몽골 거리에', '나가는 곳이', '타는 곳', '몇 시부터', '몇 시까지예요?', '몇 시예요?', '몇 시에', '두 시에', '열 시부터', '여섯 시까지예요', '네 명이', '두 개!', '더 주세요!', '네 개예요', '네 개예요?', '더 주세요', '할인 카드', '삼 층에', '사 층에', '한 달에', '책상 위에', '침대 위에', '침대 아래에', '책상 아래에', '가방 안에', '창문 앞에', '의자 뒤에', '거울 옆에', '부엌 옆에', '부엌 위에', '화장실 위에', '방 안에', '식탁 위에', '제 방은', '삼백이 호예요', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
+  const KEEP = ['먹고 싶어요?', '먹고 싶어요', '안 매워요', '안 비싸요', '안 작아요', '안 커요', '안 사요', '안 팔아요', '안 신어요', '안 먹어요', '안 좋아해요', '두 개에', '세 개에', '네 개에', '한 마리에', '두 마리에', '한 마리', '두 마리', '너무 많아요', '너무 커요!', '너무 작아요', '아주 매워요', '조금 매워요', '무슨 반찬', '무슨 색이에요?', '몇 시에 끝나요?', '조금만 기다리세요', '조금만 주세요', '지금 여섯 시예요', '두 시 반이에요', '이번 역은', '다음 역이에요?', '몽골 거리에서', '몽골 거리에', '나가는 곳이', '타는 곳', '몇 시부터', '몇 시까지예요?', '몇 시예요?', '몇 시에', '두 시에', '열 시부터', '여섯 시까지예요', '네 명이', '두 개!', '더 주세요!', '네 개예요', '네 개예요?', '더 주세요', '할인 카드', '삼 층에', '사 층에', '한 달에', '책상 위에', '침대 위에', '침대 아래에', '책상 아래에', '가방 안에', '창문 앞에', '의자 뒤에', '거울 옆에', '부엌 옆에', '부엌 위에', '화장실 위에', '방 안에', '식탁 위에', '제 방은', '삼백이 호예요', '원 플러스 원이에요', '원 플러스 원', '한국어 책을', '한국어 책은', '한국어 책'];
   const HOUR = /(^|[^가-힣])((?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두|몇) 시(?: 반)?)(?=$|[\s.?!,]|에|부터|까지|예요|이에요)/g; // 「두 시 반」 같은 시각도 가르지 않는다
   const wordsOf = (text) => KEEP.reduce((s, k) => s.replaceAll(k, k.replaceAll(' ', '\u00a0')), text).replace(HOUR, (_, a, b) => a + b.replaceAll(' ', '\u00a0')).split(' ').map((w) => w.replaceAll('\u00a0', ' '));
   // 판에 말을 적는다. 길면 두세 줄로 나누고, 판에 가득 차는 크기를 고른다. 크기가 비슷하면(다섯에 하나까지) 문장이 끝나는 곳에서 나눈다. units를 주면 그 덩이(「초코 케이크」 같은 조각) 안에서는 줄을 바꾸지 않는다
@@ -200,7 +201,7 @@ export function streetSteps(K) {
     const P = PICS[pic], d = K.dim(), same = shot.name === pic;
     tone(false);
     scene(pic, { bw: P.bw ?? 328, yc: (P.yc ?? 106) + (d.desk ? 0 : Math.max(0, Math.min(14, (d.H - 744) * .14))), sh, dim });
-    if (same) { clear('got'); clear('given'); cool(); if (!shelf) clear('onshelf'); clear('home'); const fronts = [...shot.cam.querySelectorAll('.front')]; setTimeout(() => fronts.forEach((x) => x.remove()), 170); shot.cam.querySelectorAll('.pcard,.slipno,.zone,.veil,.opened,.dial,.train').forEach((x) => x.remove()); }
+    if (same) { clear('got'); clear('given'); cool(); if (!shelf) clear('onshelf'); clear('home'); const fronts = [...shot.cam.querySelectorAll('.front')]; setTimeout(() => fronts.forEach((x) => x.remove()), 170); shot.cam.querySelectorAll('.pcard,.slipno,.zone,.veil,.opened,.dial,.train,.fog,.ob.mine,.ob.ware,.ob.cake,.ob.iron,.ob.ready').forEach((x) => x.remove()); }
     bare();
     if (P.dial) dial(...(hands ?? P.hands)); // 빈 시계판이 보이지 않게 늘 바늘을 세운다
     if (!alone && !P.alone) mate.stand();
@@ -248,10 +249,11 @@ export function streetSteps(K) {
     shot.cam.appendChild(b); return b;
   });
   // 문마다의 팻말. 글이 비면 빈 팻말이고 알아낸 뒤에 적는다
-  function signsOn(cards) {
+  // at: 이름마다의 자리. 주지 않으면 그 사진의 팻말 자리(plates)다
+  function signsOn(cards, at = PICS[shot.name].plates) {
     const P = PICS[shot.name], W0 = shot.base, H0 = (W0 * P.size[1]) / P.size[0];
     return Object.fromEntries(Object.entries(cards).map(([name, label]) => {
-      const [l, top, w, h] = P.plates[name], x = document.createElement('span');
+      const [l, top, w, h] = at[name], x = document.createElement('span');
       x.className = 'pcard sign_'; Object.assign(x.style, { left: `${l}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` });
       x.show = (text, color = COLOR.brown) => x.replaceChildren(...(text ? [ink(text, Math.min(((H0 * h) / 100) * .76, (((W0 * w) / 100) * .84) / (widthOf(text, 1000) / 1000)), color, { pad: 2, k: .3 })] : []));
       x.show(label); shot.cam.appendChild(x); return [name, x];
@@ -295,7 +297,7 @@ export function streetSteps(K) {
   async function openUp({ open: next, zone, text, plain = false }) {
     const [l, top, w, h] = zoneOf(zone), [b] = zoneButtons([zone]), was = shot.cam.querySelector('img').src;
     await until((ok) => { panel(head(L2(text)), talkSh()); b.onclick = ok; showHand(b, 'hand:open', 1200); });
-    b.remove(); counter(next);
+    b.remove(); counter(next); panel('', talkSh());
     if (plain) { play('earn'); jolt(shot.cam.querySelector('img')); await sleep(900); return; }
     const lid = (up) => `inset(${top}% ${100 - l - w}% ${100 - top - h * (1 - up)}% ${l}%)`, photo = shot.cam.querySelector('img'), f = document.createElement('img');
     f.className = 'front'; f.alt = ''; f.src = was; f.style.clipPath = lid(0); photo.after(f);
@@ -464,7 +466,7 @@ export function streetSteps(K) {
   /* ── 말이 오간다. 자료의 차례(turns)를 그대로 걷는다 ── */
   async function talk({ pic, who, shelf = null, prices = null, keep = null, cards = null, turns }, ctx) {
     const onshelf = counter(pic, { shelf });
-    if (cards) signsOn(cards); // 문마다 팻말이 붙은 사진
+    if (cards) (Array.isArray(cards) ? labels : signsOn)(cards); // 문마다 팻말이 붙은 사진. 배열이면 사진의 이름표 차례다
     if (keep) homeAgain(keep); // Day 37에 놓은 살림이 그대로 있다
     if (turns.some((x) => x.knock)) K.warm(['knock']);
     if (prices && PICS[pic].cards) priceCards(prices, PICS[pic]); // 값표가 붙은 진열장: 값을 보고 말한다
@@ -472,10 +474,12 @@ export function streetSteps(K) {
     const S = { who, point: null, shelf: onshelf };
     // 낸 소리의 결과(끝까지 남 true, 나지 않음 false, 끊김 null)를 판의 글과 함께 S.said에 남긴다. 그 말을 듣고 답하는 걸음이 heardBy로 쓴다
     const staff = (text) => { const w = lines(text), p = sayAs(S.who, text); S.said = { text, p }; return p.then(() => w); };
+    // 점원의 말만 나는 동안 판이 비어 있으면 기다리는지 눌러야 하는지 알 수 없다(시험관들의 답, 2026-12-20). 듣는 때라고 적어 둔다
+    const hush = () => { if (!$('#sheet').textContent.trim()) panel(`<div class="row"><span class="ear" aria-hidden="true">${K.icon.ear}</span><p class="say" style="font-size:24px">${esc(T().hush)}</p></div>`, talkSh()); };
     const pointAt = (ob) => S.shelf?.forEach((x) => { x.classList.toggle('picked', x.dataset.ob === ob); x.classList.toggle('faded', Boolean(ob) && x.dataset.ob !== ob); x.classList.remove('taken'); });
     for (const turn of turns) {
       if (turn.heat) hot();
-      if (turn.s) { if (turn.at) pointAt(turn.at); const p = staff(turn.s); if (turn.wait) { await p; await sleep(260); } } // 점원의 말. 듣는 동안 먼저 답해도 된다
+      if (turn.s) { if (turn.at) pointAt(turn.at); const p = staff(turn.s); if (turn.wait) { hush(); await p; await sleep(260); } } // 점원의 말. 듣는 동안 먼저 답해도 된다
       else if (turn.hear) await hearPick(S, turn); // 말을 듣고 뜻이 맞는 칸을 고른다
       else if (turn.clock) await shot.cam.querySelector('.dial').go(...turn.clock); // 벽시계가 그 시각까지 간다
       else if (turn.open) { await openUp(turn); S.shelf = null; }
@@ -1012,21 +1016,25 @@ export function streetSteps(K) {
   }
 
   /* ── 말의 뼈대: 조각마다의 뜻을 보고, 한 자리만 바꿔 다른 말을 만든다 ── */
-  async function frame({ chunks, gloss, whole, swap, note }) {
+  async function frame({ chunks, gloss, whole, swap, note, quick = false }) {
     tone(false);
     scene('board', { bw: 352, yc: 178, sh: 352 });
     const b = bare(), a = aimOf('board', shot.opt), BW = (a.W * PICS.board.box[2]) / 100, k_ = K.dim().k;
     // 붙는 꼬리(예요, 이에요 같은 것)는 따로 누르는 조각이어도 앞 말에 바짝 붙인다. 띄우면 「진희 예요」처럼 틀린 띄어쓰기로 보인다
-    const gapW = .5, gaps = (list) => list.filter((c, i) => i && !GLUE.has(c)).length, glued = (list, i) => Boolean(i && GLUE.has(list[i]));
+    const gapW = .85, gaps = (list) => list.filter((c, i) => i && !GLUE.has(c)).length, glued = (list, i) => Boolean(i && GLUE.has(list[i]));
     const total = chunks.reduce((s, c) => s + widthOf(c, 1000) / 1000, 0) + gapW * gaps(chunks), px = Math.min(72 * k_, (BW * .9) / total);
     const row = document.createElement('div'); row.className = 'chunks'; row.style.gap = `${px * gapW}px`; b.appendChild(row);
     const cells = chunks.map((c, i) => { const lw = liveWord(c, px, { color: COLOR.cream }), x = document.createElement('button'); x.className = 'chunk'; x.setAttribute('aria-label', c); if (glued(chunks, i)) x.style.marginLeft = `${-px * gapW}px`; x.appendChild(lw.el); row.appendChild(x); return { x, lw, c }; });
-    await until((ok) => {
+    // quick: 이미 여러 번 지어 본 문장이면 조각을 하나씩 눌러 보는 앞 단계 없이 바로 바꿔 끼운다
+    if (!quick) await until((ok) => {
       const n = panel(`<p class="say" style="font-size:24px;min-height:30px">${nl(T().bones)}</p><div class="gloss n${chunks.length}">${chunks.map(() => '<p></p>').join('')}</div><p class="say" data-whole style="font-size:30px;min-height:36px;margin-top:14px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`);
       const seen = new Set(), slots = n.querySelectorAll('.gloss p');
+      // 아직 차례가 아닌 조각은 옅게 두어 어디까지가 한 조각인지 보인다(어느 것을 먼저 눌러도 된다)
+      const dim = () => { const next = chunks.findIndex((_, i) => !seen.has(i)); cells.forEach(({ x }, i) => x.classList.toggle('later', next >= 0 && i > next && !seen.has(i))); };
+      dim();
       cells.forEach(({ x, lw, c }, i) => { x.onclick = () => {
         sayWord(c); lw.all(COLOR.butter, { pop: true });
-        slots[i].textContent = L2(gloss[i]); seen.add(i);
+        slots[i].textContent = L2(gloss[i]); seen.add(i); dim();
         if (seen.size === chunks.length) { $('[data-whole]', n).textContent = L2(whole); $('[data-go]', n).disabled = false; later(() => sayMine(joinTiles(chunks)), 600); }
       }; });
       $('[data-go]', n).onclick = ok;
@@ -1039,8 +1047,12 @@ export function streetSteps(K) {
     const fit = slots.map((s) => fitTiles(s.words)).reduce((a, b) => (b.px < a.px ? b : a));
     const words = slots.flatMap((s, r) => s.words.map((w) => ({ w, r })));
     await until((ok) => {
-      const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(T().swapIn)}</p>${slots.map((s, r) => `<div class="tiles" data-row="${r}" style="margin-top:8px">${s.words.map((w) => { const i = words.findIndex((x) => x.w === w && x.r === r); return `<button class="tl" data-i="${i}" aria-label="${esc(w)}" style="width:${plateW(w, fit.px, fit.pad)}px;height:${fit.h}px"></button>`; }).join('')}</div>`).join('')}<p class="say" data-mean style="font-size:28px;min-height:34px;margin-top:${slots.length > 1 ? 12 : 18}px"></p>${goButton(esc(t().next), 'data-go disabled', 'push')}`);
+      const n = panel(`<p class="say" style="font-size:24px;min-height:54px">${nl(T().swapIn)}</p>${slots.map((s, r) => `<div class="tiles" data-row="${r}" style="margin-top:8px">${s.words.map((w) => { const i = words.findIndex((x) => x.w === w && x.r === r); return `<button class="tl" data-i="${i}" aria-label="${esc(w)}" style="width:${plateW(w, fit.px, fit.pad)}px;height:${fit.h}px"></button>`; }).join('')}</div>`).join('')}<p class="say" data-mean style="font-size:28px;min-height:34px;margin-top:${slots.length > 1 ? 12 : 18}px"></p>${goButton(`${esc(t().next)}<small>0/${Math.min(3, words.length)}</small>`, 'data-go disabled', 'push')}`);
       const seen = new Set(), all = [...n.querySelectorAll('[data-i]')], byI = (i) => all.find((x) => Number(x.dataset.i) === i);
+      if (quick) { // 앞 단계가 없으니 처음 문장의 소리와 뜻부터 보인다
+        $('[data-mean]', n).textContent = L2(whole); later(() => { if (!seen.size) sayMine(joinTiles(chunks)); }, 500);
+        cells.forEach(({ x, lw, c }) => { x.onclick = () => { sayWord(c); lw.all(COLOR.butter, { pop: true }); }; });
+      }
       words.forEach(({ w, r }, i) => { const x = byI(i), { at } = slots[r]; x.appendChild(plate(w, plateW(w, fit.px, fit.pad), fit.h, fit.px)); x.onclick = () => {
         words.forEach((y, j) => { if (y.r === r) byI(j).classList.toggle('used', j === i); });
         now_[at] = w; touched.add(at);
@@ -1055,7 +1067,11 @@ export function streetSteps(K) {
         const p = $('[data-mean]', n), go = $('[data-go]', n);
         sayMine(text); p.style.fontSize = '28px'; p.textContent = mean(text);
         for (let k = 27; k >= 20 && go.offsetTop - p.offsetTop - p.offsetHeight < 10; k -= 1) p.style.fontSize = `${k}px`;
-        seen.add(i); if (seen.size >= Math.min(3, words.length) && slots.every((s) => touched.has(s.at))) $('[data-go]', n).disabled = false;
+        seen.add(i); const need = Math.min(3, words.length), small = $('[data-go] small', n);
+        const done = seen.size >= need && slots.every((s) => touched.has(s.at)); // 자리가 둘이면 두 자리를 다 바꿔 봐야 한다
+        if (small) small.textContent = done ? '' : `${Math.min(seen.size, need - 1)}/${need}`;
+        if (done) go.disabled = false;
+        else if (slots.length > 1 && seen.size >= need - 1) { const r2 = slots.findIndex((s) => !touched.has(s.at)); if (r2 >= 0) showHand(n.querySelector('[data-row="' + r2 + '"] .tl'), 'hand:swap:row', 200, n.closest('#phone')); } // 한 줄만 바꿔 보고 멈추면 아직 안 바꾼 줄을 한 번 짚어 준다
       }; });
       $('[data-go]', n).onclick = ok;
     });
@@ -1126,8 +1142,8 @@ export function streetSteps(K) {
   }
 
   /* ── 듣기 한 편: 두 사람의 말을 듣고 무슨 일인지 고른다. 맞힌 뒤에는 글로도 본다 ── */
-  async function listen({ pic, id, talk: script, text, opts, right }) {
-    counter(pic, { dim: true });
+  async function listen({ pic, id, talk: script, text, opts, right, cards = null }) {
+    counter(pic, { dim: true }); if (cards) labels(cards);
     const q = ask('talk', id, 'single-choice'), at = shuffle(opts.map((_, i) => i));
     let token = 0;
     // 한 줄이라도 소리가 나지 않았으면(false) 끝까지 읽고 false를 낸다. 들은 것으로 세지 않는다(lib/record.mjs)
@@ -1869,5 +1885,309 @@ export function streetSteps(K) {
     if (done) await flash(L2(done[0]), L2(done[1])); else await sleep(620);
   }
 
-  return { recall, sign, say, meet, talk, spot, place, serve, share, kiosk, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, map, clock, span, ride, quiz: topik, table, night, finish };
+  /* ── 시장 거리의 손놀림: 끌어 옮기기, 이름표 적기 ── */
+  const SIDES = ['왼쪽', '오른쪽'], midOf = ([l, , w]) => l + w / 2;
+  // 들은 말의 뜻: 들은 말이 문장이면 뜻도 문장으로 맺는다(낱말로 적어 둔 뜻에는 끝점이 없다)
+  const told = (ko) => { const a = cap(mean(ko)), m = /[.!?]$/.test(ko) && !/[.!?…]$/.test(a) ? a + ko.slice(-1) : a; return m.length > 22 ? m.replace(/([.!?]) (?=\S)/g, '$1\n') : m; };
+  // 사진의 빈 이름표(cards의 차례)에 글을 하나씩 적는다
+  const labels = (list, color = COLOR.brown) => { const P = PICS[shot.name], made = Object.values(signsOn(Object.fromEntries(list.map((x) => [x, x])), Object.fromEntries(list.map((x, i) => [x, P.cards[i]])))); made.forEach((b, i) => b.show(list[i], color)); return made; };
+  // 물건을 정한 자리(그림의 %)로 미끄러뜨린다
+  const slideTo = async (x, to, ms = 470) => { x.classList.toggle('slide', !calm()); x.getBoundingClientRect(); Object.assign(x.style, to); await sleep(calm() ? 0 : ms); };
+  // 물건을 손끝으로 끈다. 손을 떼면 그 자리(그림의 %)를 넘긴다. 거의 움직이지 않았으면 그냥 누른 것이라 넘기지 않는다. flat이면 옆으로만 움직인다
+  function drag(x, drop, { flat = false } = {}) {
+    let from = null, left = 0, low = 0, far = 0;
+    const w = parseFloat(x.style.width);
+    x.draggable = false; x.classList.add('grab');
+    x.onpointerdown = (e) => { from = pointIn(e); left = parseFloat(x.style.left); low = parseFloat(x.style.bottom); far = 0; x.classList.remove('slide'); try { x.setPointerCapture(e.pointerId); } catch { /* 이미 손을 뗐다 */ } };
+    x.onpointermove = (e) => {
+      if (!from) return;
+      const p = pointIn(e), dx = p[0] - from[0], dy = p[1] - from[1];
+      far = Math.max(far, Math.hypot(dx, dy * 1.5));
+      if (far < 2.4) return;
+      x.style.left = `${Math.max(1, Math.min(99 - w, left + dx))}%`; if (!flat) x.style.bottom = `${low - dy}%`;
+    };
+    x.onpointerup = (e) => { if (!from) return; const p = pointIn(e); from = null; if (far >= 2.4) drop(p); };
+    x.onpointercancel = () => { if (!from) return; from = null; if (far >= 2.4) drop(null); };
+    return () => { x.classList.remove('grab'); x.onpointerdown = null; x.onpointermove = null; x.onpointerup = null; x.onpointercancel = null; };
+  }
+
+  /* ── 접힌 장보기 목록: 하루에 한 줄씩 편다. 지난 줄은 그어져 있다. 남은 줄이 몇인지는 말하지 않는다 ── */
+  // 종이는 일곱 칸으로 접힌 긴 그림 한 장(assets/img/c-memostrip)이고, 칸마다 잘라 보인다. folds: 접힌 선의 자리(그림 높이의 %)
+  async function memo({ n: today, text, done = null }) {
+    const sh = Math.max(lowSh('memo'), 252), P = PICS.memo;
+    counter('memo', { sh, alone: true });
+    const a = aimOf('memo', shot.opt), b = bare(), W = (shot.base * P.box[2]) / 100, all = W * P.strip.r, u = shot.base / 390;
+    const roll = document.createElement('div'); roll.className = 'roll'; roll.style.width = `${W}px`;
+    const folds = MEMO.slice(0, today).map((line, i) => {
+      const [top, end] = [P.strip.folds[i], P.strip.folds[i + 1]].map((x) => (all * x) / 100), x = document.createElement(i === today - 1 ? 'button' : 'div');
+      x.className = 'fold'; Object.assign(x.style, { height: `${(end - top).toFixed(2)}px`, backgroundImage: `url("assets/img/${P.strip.src}.webp")`, backgroundSize: `${W}px ${all}px`, backgroundPosition: `0 ${-top}px` });
+      const px = Math.min((end - top) * .6, (W * .8) / (widthOf(line, 1000) / 1000)), word = ink(line, px, COLOR.brown, { pad: 3, k: .34 });
+      x.appendChild(word); roll.appendChild(x);
+      if (i < today - 1) { x.classList.add('past'); x.style.setProperty('--lw', `${Math.round((widthOf(line, 1000) / 1000) * px + 14)}px`); } else { x.classList.add('shut'); x.setAttribute('aria-label', T().unfold); }
+      return x;
+    });
+    b.appendChild(roll);
+    // 낮은 화면에서는 종이를 위로 올려 오늘 줄이 늘 아래 판 위에 있게 한다
+    const k = a.W / shot.base, foot = (a.y + (a.Hp * P.box[1]) / 100) + ((all * P.strip.folds[today]) / 100) * k, edge = (K.dim().desk ? a.ph : K.dim().H - (shot.opt.sh ?? sh)) - 14 * u;
+    if (foot > edge) roll.style.marginTop = `${-((foot - edge) / k).toFixed(1)}px`;
+    if (today === 1) roll.style.marginTop = `${Math.round(W * .42)}px`; // 첫날에는 접힌 한 장뿐이라 구석에 두면 못 보고 지나친다
+    const x = folds.at(-1), word = MEMO[today - 1];
+    await until((ok) => {
+      panel(`<p class="say" style="margin-top:12px;font-size:26px">${nl(L2(text))}</p>`, sh);
+      x.onclick = () => { x.onclick = null; ok(); };
+      showHand(x, 'hand:memo', 1300);
+    });
+    x.classList.remove('shut'); x.classList.add('open'); x.setAttribute('aria-label', word); play('earn');
+    await sleep(calm() ? 0 : 420);
+    await until((ok) => {
+      const n = panel(`<p class="say" style="font-size:38px;margin-top:8px">${esc(cap(mean(word)))}</p><div class="push"></div><div class="dual">${earButton()}${goButton(esc(t().next), 'data-go')}</div>`, sh), hear = () => sayWord(word);
+      $('[data-ear]', n).onclick = hear; x.onclick = hear; hear(); $('[data-go]', n).onclick = ok;
+    });
+    x.onclick = null;
+    if (done) await flash(L2(done[0]), L2(done[1]), () => sayWord(word));
+  }
+
+  /* ── 두 가게가 같은 것의 값을 부른다: 듣고 싼 쪽으로 수레를 민다(가게를 눌러도 된다) ── */
+  // 맞히면 두 값이 값표에 적히고, 비싸요와 싸요가 아래 판에서 그 가게와 같은 쪽에 선다
+  async function cart({ pic, who, rounds, text }) {
+    const sh = Math.max(lowSh(pic), 252), P = PICS[pic];
+    counter(pic, { sh, alone: true }); aimLow(P.floor + 1);
+    const [car] = things([['cart', 1]], { at: [50], base: P.floor, wide: 400, drop: false, mark: 'mine' }), w = parseFloat(car.style.width), stand = (x) => ({ left: `${x - w / 2}%` });
+    for (const [i, r] of rounds.entries()) {
+      const low = r.cost[0] < r.cost[1] ? 0 : 1, q = ask('said', r.say[low], 'binary-choice'), [ob, n = 1] = r.ob, one = OB[ob].h * 1.5 * OB[ob].r, tall = Math.min(.8, 33 / (n * one * 1.06)), step = one * tall * 1.06;
+      const goods = SIDES.map((_, k) => things([[ob, n]], { at: Array.from({ length: n }, (__, j) => P.stalls[k] + (j - (n - 1) / 2) * step), base: P.shelf, tall, wide: 400, mark: 'ware' }));
+      const price = priceCards(r.cost, P); price.forEach((b) => { b.show(null); b.removeAttribute('aria-label'); });
+      bare();
+      await until((ok) => {
+        let lock = false, over = false, open = false, misses = 0, heard = 0; car.style.pointerEvents = '';
+        const point = (k) => goods.forEach((list, j) => list.forEach((x) => x.classList.toggle('faded', k != null && j !== k)));
+        const hear = async () => {
+          const me = (heard += 1), got = [];
+          for (const k of [0, 1]) { if (over) return; point(k); if (open) lines(r.say[k]); const y = await sayAs(who[k], r.say[k]); if (y === null || over) { if (!over && me === heard) point(null); return; } got.push(y); await sleep(160); } // 다른 소리에 끊기면 흐린 가게를 되돌린다(새로 들은 것이 끊은 때는 그대로 둔다)
+          point(null); q.heard(got.every(Boolean));
+        };
+        const m = panel(`<div class="row" style="margin-top:14px">${earButton()}<p class="say" data-say style="font-size:24px">${nl(L2(text))}</p></div>`, sh);
+        $('[data-ear]', m).onclick = hear; later(hear, i ? 420 : 620);
+        const zones = zoneButtons(SIDES, mean), stop = drag(car, (p) => { const at = parseFloat(car.style.left) + w / 2; if (!p || Math.abs(at - 50) < 12) slideTo(car, stand(50)); else pick(at < 50 ? 0 : 1); }, { flat: true });
+        async function pick(k) {
+          if (lock) return; lock = true; car.style.pointerEvents = 'none'; // 수레가 가는 동안에는 다시 끌지 못한다
+          const good = k === low;
+          q.answer({ correct: good, selected: SIDES[k], right: SIDES[low] }); // 다시 고른 답도 싣는다
+          if (good) over = true;
+          await slideTo(car, stand(P.stalls[k]));
+          if (!good) { // 들은 말을 글로도 보이고, 두 번 어긋나면 값표에 값을 적어 준다
+            misses += 1; open = true; q.help('hint'); jolt(car); if (misses >= 2) price.forEach((b, j) => b.show(r.cost[j]));
+            await slideTo(car, stand(50)); lock = false; car.style.pointerEvents = ''; hear(); return;
+          }
+          stop(); zones.forEach((z) => { z.disabled = true; }); point(null);
+          price.forEach((b, j) => b.show(r.cost[j], j === low ? RED : COLOR.brown)); lines(r.say[low]).lit(); play('earn');
+          goods[low].forEach((x, j) => later(() => { slideTo(x, { left: `${P.stalls[low] - parseFloat(x.style.width) / 2}%`, bottom: `${100 - P.floor + OB.cart.h * .62}%` }, 0); x.classList.add('into'); }, j * 90));
+          const word = ['싸요', '비싸요'], side = low ? [word[1], word[0]] : word, f = panel(`<div class="sides push">${side.map((x) => `<button data-w="${x}" aria-label="${esc(x)}, ${esc(cap(mean(x)))}"><span data-ink></span><small>${esc(cap(mean(x)))}</small></button>`).join('')}</div>${goButton(esc(t().next), 'data-go')}`, sh);
+          f.querySelectorAll('[data-w]').forEach((b) => { $('[data-ink]', b).appendChild(ink(b.dataset.w, 40, b.dataset.w === word[0] ? COLOR.butter : COLOR.cream, { k: .35 })); b.onclick = () => sayWord(b.dataset.w); });
+          let gone = false; $('[data-go]', f).onclick = () => { gone = true; ok(); }; // 다음 판으로 넘어가면 남은 새말 소리를 내지 않는다
+          if (!i) { await sleep(260); if (!gone && (await sayWord(word[1])) !== null) { await sleep(200); if (!gone) sayWord(word[0]); } } else { await sleep(260); if (!gone) sayWord(word[0]); } // 첫 판에서는 새말을 먼저 들려준다
+        }
+        zones.forEach((z, k) => { z.onclick = () => pick(k); });
+        if (!i) showHand(car, 'hand:cart', 5200, shot.cam);
+      });
+      noZones(); clear('ware'); await slideTo(car, stand(50), 300);
+    }
+    clear('mine'); shot.cam.querySelectorAll('.pcard').forEach((x) => x.remove()); bare(); play('achieve'); await sleep(320);
+  }
+
+  /* ── 점원이 하나씩 권한다. 들은 말이 답이다: 바란 것이면 받고, 아니면 사양한다 ── */
+  // answers: [받는 말, 사양하는 말]. 고른 뒤에는 들은 말을 글과 뜻으로 보이고, 다음 것으로는 스스로 넘긴다
+  async function offer({ pic, who, answers, rounds, text }) {
+    counter(pic);
+    const px = Math.min(46, 142 / Math.max(...answers.map((x) => widthOf(x, 1000) / 1000)));
+    for (const [i, r] of rounds.entries()) {
+      const q = ask('said', r.say, 'binary-choice'), right = answers[r.take ? 0 : 1];
+      bare(); clear(); things([[r.ob, 1]], { tall: r.tall ?? 1, wide: 400 });
+      await until((ok) => {
+        const n = panel(`<div class="row" style="min-height:54px">${earButton()}<p class="say" style="font-size:24px">${nl(L2(text))}</p></div><div class="duo push big">${answers.map((w) => `<button data-w="${esc(w)}" aria-label="${esc(w)}"><span data-ink></span></button>`).join('')}</div>`, talkSh());
+        const btns = [...n.querySelectorAll('[data-w]')], face = (b, color) => $('[data-ink]', b).replaceChildren(ink(b.dataset.w, px, color, { k: .35 }));
+        let lock = false;
+        const hear = async () => { if (lock) return; const y = await sayAs(who, r.say); if (y !== null) q.heard(y); };
+        $('[data-ear]', n).onclick = hear; shot.board.onclick = hear; later(hear, i ? 420 : 620);
+        btns.forEach((b) => { face(b, COLOR.cream); b.onclick = async () => {
+          if (lock) return;
+          const good = b.dataset.w === right;
+          q.answer({ correct: good, selected: b.dataset.w, right }); // 다시 고른 답도 싣는다
+          if (!good) { b.classList.add('no'); jolt(b); lines(r.say); q.help('hint'); hear(); return; } // 어긋나면 들은 말을 글로도 보이고 다시 들려준다
+          lock = true; shot.board.onclick = null; btns.forEach((x) => { x.disabled = true; x.classList.toggle('no', x !== b); }); face(b, COLOR.butter);
+          lines(r.say).lit(); play('earn'); if (!r.take) clear();
+          await sayMine(right); await sleep(220);
+          const m = panel(`<div class="row" style="min-height:54px">${earButton()}<p class="say" style="font-size:24px">${nl(told(r.say))}</p></div>${r.note ? `<p class="body" style="font-size:18px">${nl(L2(r.note))}</p>` : ''}${goButton(esc(t().next), 'data-go', 'push')}`, talkSh()), again = () => sayAs(who, r.say);
+          $('[data-ear]', m).onclick = again; shot.board.onclick = again; $('[data-go]', m).onclick = ok;
+        }; });
+      });
+      shot.board.onclick = null;
+    }
+    play('achieve'); await sleep(320);
+  }
+
+  /* ── 김 서린 유리: 문지른 자리만 맑아진다. 이름표를 그냥 눌러도 그 자리가 닦인다 ── */
+  // glass [왼쪽, 위, 너비, 높이](그림의 %). 이름표(tags: 이름 → 자리)의 글이 거의 다 드러나면 마저 닦고 seen을 부른다
+  function frost([l, top, w, h], board, tags, seen) {
+    const W = 360, H = Math.round((W * h * 1.5) / w), R = 30, c = document.createElement('canvas'), g = c.getContext('2d'), shown = new Set();
+    c.width = W; c.height = H; c.className = 'fog'; c.setAttribute('aria-hidden', 'true'); Object.assign(c.style, { left: `${l}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` });
+    const at = ([x, y]) => [((x - l) / w) * W, ((y - top) / h) * H], boxOf = ([x, y, bw, bh]) => { const [a, b] = at([x, y]), [d, e] = at([x + bw, y + bh]); return [a, b, d, e]; };
+    const dotsOf = () => Object.fromEntries(Object.entries(tags).map(([name, box]) => { const [a, b, d, e] = boxOf(box); return [name, Array.from({ length: 20 }, (_, i) => [a + ((d - a) * ((i % 10) + .5)) / 10, b + ((e - b) * (Math.floor(i / 10) + .5)) / 2])]; }));
+    const dots = dotsOf(); let last = null;
+    // 매끈한 김: 등불에 물든 흰색이 유리 위쪽에서는 비치고 접시 높이부터 짙다. 무늬는 없다. 유리 앞에 걸린 간판은 비켜 간다
+    const full = document.createElement('canvas'), f = full.getContext('2d'); full.width = W; full.height = H;
+    {
+      const [a, b, d, e] = boxOf(board), s = f.createLinearGradient(0, 0, 0, H), low = e / H;
+      for (const [at, v] of [[0, 0], [low * .55, .34], [low * 1.02, .9], [Math.min(.94, low + .16), .965], [1, .965]]) s.addColorStop(at, `rgba(240,232,220,${v})`);
+      f.fillStyle = s; f.fillRect(0, 0, W, H); f.globalCompositeOperation = 'destination-out';
+      for (const [x0, y0, x1, y1] of [[0, 0, 12, 0], [W, 0, W - 12, 0], [0, H, 0, H - 14]]) { const k = f.createLinearGradient(x0, y0, x1, y1); k.addColorStop(0, 'rgba(0,0,0,1)'); k.addColorStop(1, 'rgba(0,0,0,0)'); f.fillStyle = k; f.fillRect(0, 0, W, H); }
+      f.fillStyle = '#000'; f.fillRect(a, b, d - a, e - b); f.lineJoin = 'round'; f.strokeStyle = 'rgba(0,0,0,.28)';
+      for (let i = 1; i <= 7; i += 1) { f.lineWidth = i * 2.6; f.strokeRect(a, b, d - a, e - b); }
+    }
+    const fill = () => { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, W, H); g.drawImage(full, 0, 0); };
+    const dab = (x, y, r = R) => { const s = g.createRadialGradient(x, y, r * .5, x, y, r); s.addColorStop(0, 'rgba(0,0,0,1)'); s.addColorStop(1, 'rgba(0,0,0,0)'); g.globalCompositeOperation = 'destination-out'; g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    const open = (name) => { const [a, b, d, e] = boxOf(tags[name]), y = (b + e) / 2; for (let x = a; x <= d; x += R * .5) { dab(x, y); dab(x, y - (e - b) * .5); dab(x, y + (e - b) * .5); } dots[name] = []; if (!shown.has(name)) { shown.add(name); seen(name); } };
+    fill();
+    return {
+      el: c, open, has: (name) => shown.has(name),
+      lift: () => { last = null; },
+      rub(p) {
+        const [x, y] = at(p), [a, b] = last ?? [x, y], steps = Math.max(1, Math.ceil(Math.hypot(x - a, y - b) / (R * .4)));
+        for (let i = 1; i <= steps; i += 1) { const px = a + ((x - a) * i) / steps, py = b + ((y - b) * i) / steps; dab(px, py); for (const name of Object.keys(dots)) dots[name] = dots[name].filter(([dx, dy]) => Math.hypot(dx - px, dy - py) > R * .78); }
+        last = [x, y];
+        for (const name of Object.keys(dots)) if (!shown.has(name) && dots[name].length <= 5) open(name);
+      },
+    };
+  }
+  async function wipe({ pic, cards, rounds, text, ask: askText }) {
+    const sh = Math.max(lowSh(pic), 252), P = PICS[pic];
+    counter(pic, { sh, alone: true });
+    const made = labels(cards), tag = Object.fromEntries(cards.map((x, i) => [x, made[i]])), box = Object.fromEntries(cards.map((x, i) => [x, P.cards[i]]));
+    aimLow(Math.max(...P.cards.map(([, top, , h]) => top + h)) + 2);
+    let seen = () => {}; const [bx, by, bw, bh] = P.box, fog = frost(P.glass, [bx - 2, by - 1.2, bw + 4, bh + 2.5], box, (name) => seen(name)); // 간판 테까지 비킨다
+    shot.cam.appendChild(fog.el);
+    for (const [i, r] of rounds.entries()) {
+      made.forEach((b, k) => b.show(cards[k]));
+      const w = lines(r.say), q = ask('page', r.say, 'single-choice');
+      await until((ok) => {
+        const n = panel(whoRow(r.face, L2(i ? askText : text)), sh), zones = zoneButtons(cards, (x) => (fog.has(x) ? x : T().steamed)), cam = shot.cam, glass = P.glass;
+        let from = null, far = 0, slid = false, lock = false, misses = 0, openAt = null;
+        seen = (name) => { const z = zones.find((x) => x.dataset.zone === name); z?.setAttribute('aria-label', name); if (!i && !misses) retell(n, L2(askText)); };
+        // 손끝이 닿은 동안만 닦인다(마우스는 누른 채로)
+        const inGlass = ([x, y]) => x > glass[0] - 4 && x < glass[0] + glass[2] + 4 && y > glass[1] - 4 && y < glass[1] + glass[3] + 4;
+        cam.style.touchAction = 'none'; cam.querySelector('img').draggable = false; // 마우스로 닦을 때 브라우저가 사진을 집어 가지 않게
+        cam.onpointerdown = (e) => { from = pointIn(e); far = 0; slid = false; openAt = new Set(cards.filter((x) => fog.has(x))); if (lock || !inGlass(from)) return; fog.lift(); fog.rub(from); };
+        cam.onpointermove = (e) => { if (!from || lock || !e.buttons) return; const p = pointIn(e); far = Math.max(far, Math.hypot(p[0] - from[0], (p[1] - from[1]) * 1.5)); if (far > 3) slid = true; if (inGlass(p)) fog.rub(p); };
+        cam.onpointerup = () => { from = null; fog.lift(); }; cam.onpointercancel = cam.onpointerup;
+        zones.forEach((z) => { z.onclick = (e) => {
+          const name = z.dataset.zone;
+          if (lock || (e.detail && slid)) return; // 문지르다 이름표 위에서 손을 뗀 것은 고른 것이 아니다
+          if (!fog.has(name) || (e.detail && openAt && !openAt.has(name))) { fog.open(name); return; } // 누르는 손끝이 마저 닦아 막 드러난 이름표는 이번에는 열기만 한다(읽기 전에 고른 것으로 적지 않는다)
+          const good = name === r.right;
+          q.answer({ correct: good, selected: name, right: r.right }); // 다시 고른 답도 싣는다
+          if (!good) { misses += 1; jolt(tag[name]); sayWord(name); q.help('hint'); if (misses >= 2) { retell(n, told(r.say)); fog.open(r.right); tag[r.right].show(r.right, RED); } return; } // 잘못 고른 이름표는 소리로 읽어 준다
+          lock = true; zones.forEach((x) => { x.disabled = true; }); cam.style.touchAction = ''; cam.onpointerdown = null; cam.onpointermove = null; cam.onpointerup = null; cam.onpointercancel = null;
+          tag[name].show(name, RED); w.lit(); play('earn');
+          const m = panel(`${whoRow(r.face, mean(r.say))}${goButton(esc(t().next), 'data-go', 'push')}`, sh); $('[data-go]', m).onclick = ok; later(() => sayMine(r.say), 320);
+        }; });
+        if (!i) showHand(zones[0], 'hand:wipe', 1700, shot.cam);
+      });
+      noZones();
+    }
+    seen = () => {}; fog.el.remove(); bare(); play('achieve'); await sleep(320);
+  }
+
+  /* ── 손의 빠르기로 듣는다: 천천히는 길게 누르고, 빨리는 톡 누른다 ── */
+  // 처음 둘(learn)은 글과 뜻을 보며 해 보는 것이라 적지 않는다. 뒤의 것(rounds)은 소리만 듣고 누른다. 두 번 누르면 호떡 한 장이 된다
+  async function press({ pic, who, first = null, learn, rounds, text, done = null }) {
+    const sh = talkSh(), P = PICS[pic], HOLD = 620, words = ['천천히', '빨리'], plates = [[25, 49], [75, 49]];
+    counter(pic, { alone: true, sh });
+    if (first) { const w = lines(first.say), hear = () => sayAs(who, first.say); w.lit(); later(hear, 360); await flash(L2(first.tell[0]), L2(first.tell[1]), hear); }
+    const all = [...learn.map((x) => ({ ...x, learn: true })), ...rounds];
+    let cake = [], step = 0, made = 0;
+    const show = (k) => cake.forEach((x, j) => { x.style.opacity = j === k ? '1' : '0'; });
+    const fresh = () => { cake = things([['dough', 1], ['hotteokraw', 1], ['hotteok', 1]], { at: [50, 50, 50], base: [P.hob - 2.5, P.hob, P.hob], tall: P.tall ?? 1, wide: 400, drop: false, mark: 'cake' }); step = 0; show(0); if (!calm()) cake[0].animate([{ opacity: 0, transform: 'translateY(-16px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.3,.9,.4,1)' }); };
+    const [iron] = things([['press', 1]], { at: [50], base: P.hob - 6, tall: P.tall ?? 1, wide: 400, drop: false, mark: 'iron' });
+    for (const [i, r] of all.entries()) {
+      if (i % 2 === 0) fresh();
+      const q = r.learn ? null : ask('said', r.say, 'binary-choice'), [b] = zoneButtons(['호떡'], () => T().pressIt);
+      b.style.touchAction = 'none'; // 길게 누르는 동안 손끝이 조금 밀려도 브라우저가 쓸기로 받아 눌림을 취소하지 않게(누르기 전에 걸어야 듣는다)
+      let w = r.learn ? lines(r.say) : null; if (!w) bare();
+      await until((ok) => {
+        const n = panel(r.learn ? `<p class="say" style="font-size:38px;margin-top:4px">${esc(cap(mean(r.say)))}</p><p class="say" style="font-size:24px;margin-top:10px">${nl(L2(r.text))}</p><div data-two></div>` : `<div class="row" style="margin-top:8px">${earButton()}<p class="say" data-say style="font-size:24px">${nl(L2(text))}</p></div><div data-two></div>`, sh);
+        const hear = () => sayAs(who, r.say).then((y) => { if (y !== null) q?.heard(y); });
+        const e0 = $('[data-ear]', n); if (e0) e0.onclick = hear; shot.board.onclick = hear; later(hear, i ? 360 : 520);
+        let lock = false, since = 0, timer = 0, misses = 0;
+        const top = () => cake[Math.min(step, 2)];
+        const rise = () => { iron.classList.remove('down'); top().classList.remove('sink'); };
+        async function judge(slow) {
+          if (lock) return; lock = true; clearTimeout(timer); since = 0;
+          const good = slow === Boolean(r.slow);
+          q?.answer({ correct: good, selected: words[slow ? 0 : 1], right: words[r.slow ? 0 : 1] }); // 다시 누른 답도 싣는다
+          rise();
+          if (!good) { // 호떡은 제자리로 돌아온다. 들은 말을 글과 뜻으로 보이고 다시 들려준다
+            misses += 1; jolt(top()); w ??= lines(r.say); q?.help('hint'); if (!r.learn) retell(n, told(r.say)); else jolt($('.say', n));
+            await sleep(260); lock = false; hear(); return;
+          }
+          b.onpointerdown = null; b.disabled = true; shot.board.onclick = null;
+          const was = top(); step += 1;
+          if (!slow && !calm()) was.animate([{ transform: 'none' }, { transform: 'translateY(-38%) rotateX(90deg)' }], { duration: 200, easing: 'ease-out' });
+          await sleep(slow || calm() ? 0 : 180); show(step); play('earn');
+          if (!calm()) top().animate(slow ? [{ transform: 'scale(.94,1.1)' }, { transform: 'none' }] : [{ transform: 'translateY(-38%) rotateX(-90deg)' }, { transform: 'none' }], { duration: slow ? 260 : 240, easing: 'ease-in' });
+          (w ?? lines(r.say)).lit();
+          if (!r.learn) { retell(n, told(r.say)); await sleep(180); await sayAs(who, r.say); }
+          await sleep(620); ok();
+        }
+        b.oncontextmenu = (e) => e.preventDefault(); // 길게 눌러도 브라우저 메뉴가 뜨지 않는다
+        b.onpointerdown = (e) => { if (lock) return; since = performance.now(); try { b.setPointerCapture(e.pointerId); } catch { /* 이미 손을 뗐다 */ } iron.classList.add('down'); top().classList.add('sink'); timer = later(() => judge(true), HOLD); };
+        b.onpointerup = () => { if (since && !lock) judge(false); };
+        b.onpointercancel = () => { if (!since || lock) return; clearTimeout(timer); since = 0; rise(); };
+        // 자판과 화면 읽기로는 길이를 잴 수 없어 두 단추로 고른다
+        b.onclick = (e) => { if (e.detail || lock) return; const x = $('[data-two]', n); if (x.firstChild) return; x.innerHTML = `<div class="duo push">${[true, false].map((s) => `<button data-s="${s ? 1 : ''}">${esc(T()[s ? 'pressLong' : 'pressTap'])}</button>`).join('')}</div>`; x.querySelectorAll('button').forEach((y) => { y.onclick = () => judge(Boolean(y.dataset.s)); }); x.querySelector('button').focus(); };
+        if (!i) showHand(b, 'hand:press', 1900);
+      });
+      noZones();
+      if (i % 2 === 1 && i < all.length - 1) { // 다 구운 것은 철판 뒤쪽으로 비켜 둔다
+        const [x, base] = plates[made % 2]; made += 1;
+        const ready = cake[2]; cake.slice(0, 2).forEach((y) => y.remove()); ready.classList.replace('cake', 'ready'); const k = .56, ow = parseFloat(ready.style.width) * k;
+        await slideTo(ready, { left: `${x - ow / 2}%`, bottom: `${100 - base}%`, width: `${ow}%` }, 420); iron.before(ready);
+      }
+    }
+    iron.remove(); bare(); play('achieve');
+    if (done) await flash(L2(done[0]), L2(done[1])); else await sleep(520);
+    clear('cake'); clear('ready');
+  }
+
+  /* ── 길 묻기: 한 번 묻고, 갈림길마다 들은 쪽으로 간다 ── */
+  async function way({ pic, who, ask: first, legs, text }) {
+    counter(pic, { alone: true });
+    await sentence({ who, point: null, shelf: null }, first);
+    for (const leg of legs) { await spot({ pic: leg.pic ?? pic, finds: [{ who, say: leg.say, right: leg.right, text: leg.text ?? text }] }); await sleep(260); }
+  }
+
+  /* ── 친구의 부탁을 읽고 갈 가게를 스스로 고른다. 맞으면 그 가게 안에서 말이 오간다 ── */
+  async function errand({ pic, signs, stops, text }) {
+    for (const s of stops) {
+      const sh = Math.max(lowSh(pic), 286), q = ask('page', s.line, 'single-choice');
+      counter(pic, { sh, alone: true });
+      const made = labels(signs, COLOR.cream), zones = zoneButtons(signs), px = Math.min(34, 268 / (widthOf(s.line, 1000) / 1000));
+      const note = (n, color) => { const x = $('[data-line]', n); x.setAttribute('role', 'img'); x.setAttribute('aria-label', s.line); x.lang = 'ko'; x.replaceChildren(ink(s.line, px, color, { pad: 3, k: .35 })); return n; };
+      aimLow(Math.max(...PICS[pic].cards.map(([, top, , h]) => top + h)) + 2);
+      await until((ok) => {
+        const n = note(panel(`${whoRow(s.face, L2(text))}<div class="asked" data-line></div>`, sh), COLOR.cream); let lock = false, misses = 0, v = null;
+        zones.forEach((z, k) => { z.onclick = () => {
+          if (lock) return;
+          const name = z.dataset.zone, good = name === s.at;
+          q.answer({ correct: good, selected: name, right: s.at }); // 다시 고른 답도 싣는다
+          if (!good) { misses += 1; jolt(made[k]); q.help('hint'); retell(n, told(s.line)); if (misses >= 2) { v ??= veil(.5); v.hold(zoneOf(s.at)); } return; } // 어긋나면 글의 뜻을 보이고, 두 번째에는 맞는 가게를 밝힌다
+          lock = true; zones.forEach((x) => { x.disabled = true; }); v?.off(); made[k].show(name, COLOR.butter); play('earn');
+          const m = note(panel(`${whoRow(s.face, mean(s.line))}<div class="asked" data-line></div>${goButton(esc(T().goIn), 'data-go', 'push')}`, sh), COLOR.butter); $('[data-go]', m).onclick = ok; later(() => sayMine(s.line), 280);
+        }; });
+      });
+      noZones();
+      await talk({ pic: s.pic, who: s.who, turns: s.turns });
+    }
+  }
+
+  return { recall, sign, say, meet, talk, spot, place, serve, share, kiosk, have, digits, cards, asks, count, frame, menu, reading, listen, chat, ending, call, voice, tags, map, clock, span, ride, memo, cart, offer, wipe, press, way, errand, quiz: topik, table, night, finish };
 }
