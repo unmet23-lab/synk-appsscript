@@ -503,7 +503,7 @@
     "place": {
      "ko": "국제처 창구, 10월 첫 주",
      "en": "The International Office counter, first week of October",
-     "mn": "Гадаад харилцааны албаны лангуу, 10-р сарын эхний долоо хоног"
+     "mn": "Гадаад харилцааны албаны үйлчилгээний цонх, 10-р сарын эхний долоо хоног"
     },
     "still": null,
     "kind": "story",
@@ -515,7 +515,7 @@
       "caption": {
        "ko": "10월 첫 주, 국제처 창구. 번호표를 뽑고 혼자 기다렸다. 결석한 까닭을 오늘은 내 입으로 말한다.",
        "en": "The first week of October, at the International Office counter. You took a number and waited on your own. Today you explain your absences yourself.",
-       "mn": "10-р сарын эхний долоо хоног, Гадаад харилцааны албаны лангуу. Дугаар аваад ганцаараа хүлээлээ. Хичээлээ яагаад тасалснаа өнөөдөр өөрийн амаар хэлнэ."
+       "mn": "10-р сарын эхний долоо хоног, Гадаад харилцааны албаны үйлчилгээний цонх. Дугаар аваад ганцаараа хүлээлээ. Хичээлээ яагаад тасалснаа өнөөдөр өөрийн амаар хэлнэ."
       }
      },
      {
@@ -615,7 +615,7 @@
       "speaker": "office",
       "text": "결석은 지워지지 않아요. 남은 수업은 하나도 빠지면 안 되고, 다음 학기 출석도 같이 볼게요.",
       "meaning": "The absences stay on your record. You can't miss a single class from here on, and we'll look at next semester's attendance as well.",
-      "meaningMn": "Тасалсан хичээл арилахгүй. Үлдсэн хичээлээсээ нэгийг ч тасалж болохгүй, дараагийн улирлын ирцийг ч хамт харна.",
+      "meaningMn": "Таслалт чинь арилахгүй. Үлдсэн хичээлээсээ нэгийг ч тасалж болохгүй, дараагийн улирлын ирцийг ч хамт харна.",
       "audio": "media/ep08-office-05.mp3"
      },
      {
@@ -1352,7 +1352,7 @@
     "title": {
      "ko": "한 번에",
      "en": "In one take",
-     "mn": "Нэг удаагаар"
+     "mn": "Анхны оролдлогоор"
     },
     "place": {
      "ko": "학교 공연장, 축제 날 리허설",
@@ -1436,7 +1436,7 @@
       "speaker": "jung",
       "text": "…됐어요. 한 번에.",
       "meaning": "…That's it. In one take.",
-      "meaningMn": "…Болсон. Нэг удаагаар.",
+      "meaningMn": "…Боллоо. Анхны оролдлогоор л болчихлоо.",
       "audio": "media/ep08-jung-02.mp3"
      }
     ]
@@ -1493,7 +1493,7 @@
       "caption": {
        "ko": "답장 칸에 손가락을 올렸다가 내린다. 하린이 나를 보고 멈춰 선다.",
        "en": "Your finger hovers over the reply box, then drops. Harin sees you and stops.",
-       "mn": "Хариу бичих зайн дээр хуруугаа аваачсанаа буцаалаа. Харин намайг хараад зогслоо."
+       "mn": "Хариу бичих хэсэгт хуруугаа ойртуулснаа буцааж татлаа. Найз Харин маань намайг хараад зогслоо."
       }
      },
      {
@@ -1581,7 +1581,7 @@
           "id": "s1e08-see-sorry",
           "text": "그때 일… 다시 미안해.",
           "meaning": "About what happened… I'm sorry, again.",
-          "meaningMn": "Тэр үеийн хэрэгт… дахиад уучлаарай.",
+          "meaningMn": "Тэр үеийн явдалд… дахин уучлалт гуйя.",
           "audio": "media/ep08-model-18.mp3"
          },
          {
@@ -1815,7 +1815,7 @@
       "caption": {
        "ko": "다섯 손이 처음으로 포개진다. 아무도 구호를 외치지 않는다.",
        "en": "For the first time, five hands stack on top of each other. No one shouts a chant.",
-       "mn": "Таван гар анх удаа давхарлан нийллээ. Хэн ч уриа хашхирсангүй."
+       "mn": "Таван гар анх удаа дээр дээрээсээ давхарлагдлаа. Хэн ч уриа хашхирсангүй."
       }
      },
      {
@@ -1876,12 +1876,12 @@
        "rivet": {
         "ko": "음악이 시작된다. 하나, 둘, 셋. 늘 반 박자 늦던 첫 소절에서 숨이 걸린다. 옆을 보니 윤슬의 눈이 나를 기다리고 있다.",
         "en": "The music starts. One, two, three. At the first line, where you were always half a beat late, your breath catches. You glance to the side, and Yunseul is waiting to catch your eye.",
-        "mn": "Хөгжим эхэллээ. Нэг, хоёр, гурав. Миний үргэлж хагас цохилтоор хоцорч эхэлдэг байсан хэсэгт ирэхэд амьсгаа минь түгжрэх шиг боллоо. Хажуу тийш харвал Юнсүл над руу харж, хүлээж байна."
+        "mn": "Хөгжим эхэллээ. Нэг, хоёр, гурав. Миний үргэлж хагас цохилтоор хоцорч эхэлдэг байсан хэсэгт ирэхэд амьсгаа минь давчдах шиг боллоо. Хажуу тийш харвал Юнсүл над руу харж, хүлээж байна."
        },
        "noctin": {
         "ko": "음악이 시작된다. 하나, 둘, 셋. 늘 반 박자 늦던 첫 소절에서 숨이 걸린다. 옆을 보니 제이든의 눈이 나를 기다리고 있다.",
         "en": "The music starts. One, two, three. At the first line, where you were always half a beat late, your breath catches. You glance to the side, and Jayden is waiting to catch your eye.",
-        "mn": "Хөгжим эхэллээ. Нэг, хоёр, гурав. Миний үргэлж хагас цохилтоор хоцорч эхэлдэг байсан хэсэгт ирэхэд амьсгаа минь түгжрэх шиг боллоо. Хажуу тийш харвал Жэйдэн над руу харж, хүлээж байна."
+        "mn": "Хөгжим эхэллээ. Нэг, хоёр, гурав. Миний үргэлж хагас цохилтоор хоцорч эхэлдэг байсан хэсэгт ирэхэд амьсгаа минь давчдах шиг боллоо. Хажуу тийш харвал Жэйдэн над руу харж, хүлээж байна."
        }
       },
       "only": "idol"
@@ -2692,7 +2692,7 @@
       "id": "s1e08-a5",
       "text": "옥상 장면은 해가 너무 빨리 져서 다 못 찍을 뻔했어요. 끝까지 같이 뛰어 준 스태프분들께 정말 감사해요.",
       "meaning": "For the rooftop scene, the sun set so fast that we almost didn't finish shooting. I'm really grateful to the staff who ran with us to the end.",
-      "meaningMn": "Дээвэр дээрх хэсгийг авах үед нар хэт хурдан жаргаад, бүгдийг нь авч амжихгүй шахсан. Эцсийг нь хүртэл хамт гүйсэн ажилтнууддаа үнэхээр их баярлалаа.",
+      "meaningMn": "Дээвэр дээрх хэсгийн зургийг авах үед нар хэт хурдан жаргаад, бүгдийг нь авч амжихгүй болох шахсан. Дуустал нь хамт гүйж явсан багийнханд үнэхээр их баярлалаа.",
       "skill": "ko.speaking.thank",
       "difficulty": 3,
       "to": "audience",
@@ -2742,7 +2742,7 @@
       "id": "s1e08-a6",
       "text": "아니요, 제가 고친 대사예요. 그 줄을 믿어 주신 감독님께 감사드려요.",
       "meaning": "No, it's a line I rewrote. I'm grateful to the director, who trusted that line.",
-      "meaningMn": "Үгүй ээ, миний засаж бичсэн үг. Тэр мөрөнд итгэсэн найруулагчдаа баярлалаа.",
+      "meaningMn": "Үгүй ээ, миний засаж бичсэн үг. Тэр өгүүлбэрт итгэсэн найруулагчдаа баярлалаа.",
       "skill": "ko.speaking.thank",
       "difficulty": 3,
       "to": "audience",
@@ -2783,7 +2783,7 @@
       "caption": {
        "ko": "무대 뒤 계단. 하린이 휴대폰의 천을 걷고 소리를 켜서 말없이 건넨다. 그리고 무전을 받으며 돌아선다.",
        "en": "The backstage stairs. Harin takes the cloth off your phone, turns the sound on, and hands it to you without a word. Then a call comes in on the radio, and Harin turns away.",
-       "mn": "Тайзны ар талын шат. Харин утасны даавууг авч, дууг нь нээгээд үг дуугүй надад өглөө. Тэгээд рацаар ярьсаар эргэж явлаа."
+       "mn": "Тайзны ар талын шат. Найз Харин маань утасны дээрх даавууг аваад, дууг нь асааж, утсыг минь үг дуугүй өглөө. Тэгээд рацаар ярингаа эргээд явчихлаа."
       }
      },
      {
@@ -2861,7 +2861,7 @@
       "skippable": true,
       "text": "아니. 엄마는 밥 먹었어?",
       "meaning": "No. Did you eat, Mom?",
-      "meaningMn": "Үгүй. Ээж хоолоо идсэн үү?"
+      "meaningMn": "Үгүй. Ээж ээ, та хоолоо идсэн үү?"
      },
      {
       "type": "actor",
@@ -2885,12 +2885,12 @@
        "rivet": {
         "ko": "계단 위에서 발소리 넷이 쏟아진다. 윤슬이 제일 먼저 나를 끌어안고, 나머지 셋의 팔이 그 위로 포개진다.",
         "en": "Four sets of footsteps come pounding down the stairs. Yunseul throws both arms around you first, and the other three pile on.",
-        "mn": "Шатны дээрээс дөрвөн хүний хөлийн чимээ буулаа. Юнсүл хамгийн түрүүнд намайг тэвэрч, нөгөө гурав маань дээрээс нь тэврэлдлээ."
+        "mn": "Шатаар бууж ирэх дөрвөн хүний хөлийн чимээ сонсогдлоо. Юнсүл хамгийн түрүүнд намайг тэвэрч, нөгөө гурав маань дээрээс нь тэврэлдлээ."
        },
        "noctin": {
         "ko": "계단 위에서 발소리 넷이 쏟아진다. 제이든이 제일 먼저 나를 끌어안고, 나머지 셋의 팔이 그 위로 포개진다.",
         "en": "Four sets of footsteps come pounding down the stairs. Jayden throws both arms around you first, and the other three pile on.",
-        "mn": "Шатны дээрээс дөрвөн хүний хөлийн чимээ буулаа. Жэйдэн хамгийн түрүүнд намайг тэвэрч, нөгөө гурав маань дээрээс нь тэврэлдлээ."
+        "mn": "Шатаар бууж ирэх дөрвөн хүний хөлийн чимээ сонсогдлоо. Жэйдэн хамгийн түрүүнд намайг тэвэрч, нөгөө гурав маань дээрээс нь тэврэлдлээ."
        }
       }
      },
@@ -2924,13 +2924,13 @@
          "idol": {
           "text": "찾았네, 네 박자.",
           "meaning": "You found it. Your own beat.",
-          "meaningMn": "Олчихсон байна, өөрийнхөө хэмнэлийг.",
+          "meaningMn": "Хэмнэлээ олчихжээ.",
           "audio": "media/ep08-visual-rivet-03.mp3"
          },
          "actor": {
           "text": "찾았네, 네 호흡.",
           "meaning": "You found it. Your own timing.",
-          "meaningMn": "Олчихсон байна, өөрийнхөө амьсгалыг.",
+          "meaningMn": "Амьсгалаа тааруулчихжээ.",
           "audio": "media/ep08-visual-rivet-04.mp3"
          }
         }
@@ -2941,13 +2941,13 @@
          "idol": {
           "text": "찾았네, 네 박자.",
           "meaning": "You found it. Your own beat.",
-          "meaningMn": "Олчихсон байна, өөрийнхөө хэмнэлийг.",
+          "meaningMn": "Хэмнэлээ олчихжээ.",
           "audio": "media/ep08-visual-noctin-03.mp3"
          },
          "actor": {
           "text": "찾았네, 네 호흡.",
           "meaning": "You found it. Your own timing.",
-          "meaningMn": "Олчихсон байна, өөрийнхөө амьсгалыг.",
+          "meaningMn": "Амьсгалаа тааруулчихжээ.",
           "audio": "media/ep08-visual-noctin-04.mp3"
          }
         }
@@ -3019,7 +3019,7 @@
       "speaker": "imo",
       "text": "어머니, 식사하셨어요?",
       "meaning": "Ma'am, have you had your meal?",
-      "meaningMn": "Ээж нь ээ, та хоолоо идсэн үү?",
+      "meaningMn": "Ээж ээ, та хоолоо идсэн үү?",
       "audio": "media/ep08-imo-01.mp3"
      },
      {
@@ -3067,7 +3067,7 @@
       "caption": {
        "ko": "이모가 밥상을 차린다. 내가 늘 먹던 그대로다.",
        "en": "The cook sets the table. It's just what you always have.",
-       "mn": "Цайны газрын эгч хоолоо зассан. Миний байнга иддэг хоол яг хэвээрээ."
+       "mn": "Цайны газрын эгч хоол тавьж өглөө. Миний байнга иддэг хоол яг хэвээрээ."
       }
      },
      {
@@ -3085,7 +3085,7 @@
       "caption": {
        "ko": "화면에서 엄마의 손이 사라졌다가, 밥그릇을 들고 돌아온다. 그렇게 같이 먹는다.",
        "en": "Mom's hands disappear from the screen, then come back holding a bowl of rice. And so you eat together.",
-       "mn": "Ээжийн гар дэлгэцээс алга болсноо, аягатай хоол барьсаар буцаж ирлээ. Ингээд хамтдаа хооллов."
+       "mn": "Ээж дэлгэцээс түр алга болсноо, аягатай будаа бариад эргэж ирлээ. Ингээд хамтдаа хооллов."
       }
      },
      {
@@ -3144,12 +3144,12 @@
        "idol": {
         "text": "잘 봤어요. 2절까지.",
         "meaning": "I enjoyed it. All the way through the second verse.",
-        "meaningMn": "Сайхан үзлээ. Хоёр дахь бадаг хүртэл."
+        "meaningMn": "Үнэхээр сайхан байлаа. Хоёр дахь бадгийг нь дуустал үзлээ."
        },
        "actor": {
         "text": "잘 봤어요. 싸우는 게 아니었네요.",
         "meaning": "I enjoyed it. So you weren't fighting after all.",
-        "meaningMn": "Сайхан үзлээ. Хэрэлдэж байгаагүй юм байна."
+        "meaningMn": "Үнэхээр сайхан байлаа. Хэрэлдэж байгаагүй юм байна."
        }
       }
      },
@@ -3206,7 +3206,7 @@
        "from": "partner",
        "text": "하린이 무대 옆에서 찍어 줬어. 우리 손이야.",
        "meaning": "Harin took this from the side of the stage. It's our hands.",
-       "meaningMn": "Харин тайзны хажуугаас авч өгсөн. Бидний гар."
+       "meaningMn": "Найз Харин маань тайзны хажуугаас авч өгсөн зураг. Бидний гар шүү."
       }
      },
      {
@@ -3403,7 +3403,7 @@
       "prompt": {
        "ko": "도서관에 왔는데, 내가 미리 잡아 둔 책상에 모르는 학생이 앉아 있어요. 공손하게 말을 꺼내 내가 맡아 둔 곳이라고 하고, 그걸 보여 줄 기록도 가지고 있다고 말해 보세요.",
        "en": "At the library, a student you don't know is sitting at the desk you booked. Politely get their attention, say you reserved that seat, and add that you have the booking record to show it.",
-       "mn": "Номын санд иртэл урьдчилж захиалсан ширээнд чинь танихгүй оюутан сууж байна. Эелдгээр үг дуугарч, таны захиалсан суудал гэдгийг хэлээд, захиалгын баталгаа ч байгааг нэмж хэлээрэй."
+       "mn": "Номын санд иртэл урьдчилж захиалсан ширээнд чинь танихгүй оюутан сууж байна. Эелдгээр ярьж эхлээд, энэ нь өөрийн чинь захиалсан суудал гэдгийг хэлж, захиалгын баталгаа ч бас байгааг нэмж хэлээрэй."
       },
       "skill": "ko.speaking.explain",
       "difficulty": 3,
@@ -3430,7 +3430,7 @@
       "prompt": {
        "ko": "강의가 끝나자 문지영 선생님이 나를 불러, 내 친구가 수업에 낼 것을 마무리하고 왔는지 알고 싶어 하세요. 말을 놓은 그 친구에게, 누가 무엇을 알고 싶어 하는지 그대로 옮겨 주세요.",
        "en": "After class, Professor Moon Jiyoung called you over and asked whether your friend had finished the assignment. In casual speech, tell your friend who asked and what they asked.",
-       "mn": "Хичээл тарахад Мүн Жиён багш таныг дуудаад, найз чинь даалгавраа дуусгасан эсэхийг асуулаа. «Чи» гэж ярьдаг тэр найздаа хэн юу асуусныг дамжуулж хэлээрэй."
+       "mn": "Хичээл тарахад Мүн Жиён багш чамайг дуудаад, найз чинь даалгавраа дуусгасан эсэхийг асуулаа. «Чи» гэж харьцдаг тэр найздаа хэн юу асуусныг дамжуулж хэлээрэй."
       },
       "skill": "ko.speaking.explain",
       "difficulty": 3,
@@ -3456,7 +3456,7 @@
       "prompt": {
        "ko": "한국에서 보낸 맨 처음 몇 달이 끝났어요. 힘들 때마다 곁에서 챙겨 준 윗학년 사람에게, 그 사람이 있어서 끝까지 견뎠다고 하고 감사하는 마음을 전해 보세요.",
        "en": "Your first few months in Korea are over. Tell the older student who looked out for you whenever things were hard that you made it through thanks to them, and say how grateful you are.",
-       "mn": "Солонгост өнгөрүүлсэн анхны улирал чинь дууслаа. Хэцүү болгонд хажууд чинь байж анхаарч явсан ахлах курсийн оюутанд түүний ачаар эцсийг нь хүртэл тэвчсэнээ хэлж, талархлаа илэрхийлээрэй."
+       "mn": "Солонгост өнгөрүүлсэн анхны улирал чинь дууслаа. Хэцүү үе бүрд хажууд чинь байж, халамжилж явсан ахлах курсийн оюутанд тусламжийнх нь ачаар эцсийг нь хүртэл тэссэнээ хэлж, талархлаа илэрхийлээрэй."
       },
       "skill": "ko.speaking.thank",
       "difficulty": 3,
@@ -3903,7 +3903,7 @@
          "speaker": "imo",
          "text": "태오야, 저 학생 아침도 못 먹은 얼굴이다. 가서 좀 챙겨라.",
          "meaning": "Taeo, that student looks like they haven't even had breakfast. Go look after them.",
-         "meaningMn": "Тэо, тэр оюутны царай өглөөний цай ч ууж амжаагүй хүнийх байна. Очоод жаахан анхаараад өг.",
+         "meaningMn": "Тэо, тэр оюутан өглөөний цайгаа ч ууж амжаагүй царайтай байна. Очоод жаахан анхаарал тавиад өг.",
          "audio": "media/ep07-imo-ep01.mp3"
         }
        },
@@ -3974,7 +3974,7 @@
        },
        {
         "ep": 7,
-        "still": null,
+        "still": "media/ep07-still-14.webp",
         "voice": {
          "speaker": "harin",
          "text": "밥 먹었어?",
@@ -4033,7 +4033,7 @@
     {
      "text": "규정 앞에서는 목소리를 높이지 말고 사실을 하나씩 보태요. 「우리 어머니 자리예요. 표도 있어요.」",
      "meaning": "When there's a rule in the way, don't raise your voice. Add one fact at a time: 「우리 어머니 자리예요. 표도 있어요.」",
-     "meaningMn": "Дүрэм тулгарсан үед дуугаа өндөрсгөхгүй, баримтыг нэг нэгээр нь нэмж хэлнэ. Жишээ нь: «우리 어머니 자리예요. 표도 있어요.»",
+     "meaningMn": "Дүрэм сануулж байгаа хүнтэй дуугаа өндөрсгөлгүй ярьж, шалтгаанаа нэг нэгээр нь хэлнэ. Жишээ нь: «우리 어머니 자리예요. 표도 있어요.»",
      "to": {
       "ko": "규정 앞에서 말하기",
       "en": "Speaking up when there's a rule",

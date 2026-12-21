@@ -279,7 +279,7 @@ export function checkStoryLesson(file) {
   if (item.card !== undefined && item.card !== false) bad(where, `대사 카드 없이 하는 줄의 표시가 false가 아니다: ${item.card}`);
   if (item.byDream !== undefined) {
    if (item.candidates || item.byCell) bad(where, '문마다의 보기와 후보나 칸이 함께 있다');
-   for (const d of DREAMS) for (const x of ['text', 'meaning', 'meaningMn', 'modelAudio', 'blanks']) if (x in item && !(x in (item.byDream?.[d] ?? {}))) bad(where, `문마다의 보기 ${d}에 ${x}가 없다`);
+   for (const d of DREAMS) for (const x of ['text', 'meaning', 'meaningMn', 'modelAudio', 'blanks']) if (x in item && !(isObject(item.byDream?.[d]) && x in item.byDream[d])) bad(where, `문마다의 보기 ${d}에 ${x}가 없다`);
    for (const d of DREAMS) spoken({ ...item, ...(isObject(item.byDream?.[d]) ? item.byDream[d] : { text: null }) }, `${where} ${d}`);
   }
   if (item.mismatch !== undefined) each(item.mismatch, `${where} 말투가 다를 때`, (one, at) => voice(one, at, lesson));

@@ -16,7 +16,7 @@ import {PROGRESS_FIELDS,readArrival,readProgress} from './seoul-record.mjs';
 // 's1e04'와 's1e05'도 같다(장 261219-LIFE-seoul-drama-ep4-5-play 「스위치」). 두 화의 학생 줄도 라이브 은행(판 c0cdd61845f94721)에 이미 있다.
 // 's1e06'부터는 한 화가 끝날 때마다 하나씩 넣는다(장 261220-LIFE-seoul-drama-ep6-8-play). 대본을 고쳐 대사 판이 바뀌었으므로(3130cee0919bc503)
 // 앞 판과 새 판을 함께 받는 말하기 서버를 운영에 먼저 올린 뒤에 연다.
-export const 열린화=Object.freeze(['s1e02','s1e03','s1e04','s1e05','s1e06']);
+export const 열린화=Object.freeze(['s1e02','s1e03','s1e04','s1e05','s1e06','s1e07']);
 export const GUEST_SEASON1_KEY='synk.world.season1.v1:guest';
 const EP1_WRAP='s1e01.wrap',DREAMS=new Set(['idol','actor']),OVER_MAX=40;
 // seoul-entry.mjs의 GUEST_ARRIVAL_KEY와 같은 글자다(시험이 대조한다). 이 칸이 생기기 전에 1화를 마친 손님은 그 사본에만 1화 마침이 있다.
