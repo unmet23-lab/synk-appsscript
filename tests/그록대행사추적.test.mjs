@@ -49,10 +49,10 @@ test('공식 명부 100곳을 겹치지 않게 검색한다. 개인 연락처, �
   const source=Array.from({length:102},(_,n)=>'<li class="agency_item"><strong class="agency_name">예시광고'+n+'</strong><a href="https://example'+n+'.com"></a></li>').join('');
   const read=async u=>html(u,u.includes('naver.com')?source:'가상 회사 '.repeat(20)+'광고 대행 수주 010-0000-0000');
   let groups=0;
-  const find=async (d,orgs)=>{groups++;assert.equal(orgs.length,20);return [{url:crew+'/3333',signal:'반복 공고',text:'내부 메일'},{url:'https://example.org/a',signal:'반복 공고'}];};
+  const find=async (d,orgs)=>{groups++;assert.equal(orgs.length,10);return [{url:crew+'/3333',signal:'반복 공고',text:'내부 메일'},{url:'https://example.org/a',signal:'반복 공고'}];};
   let data;
-  for(const hour of [8,8,10,13,16,19,21])data=await watch({dir,history:[],read,find,save,errors,day,hour});
-  assert.equal(groups,5);assert.equal(new Set(data.groups.flatMap(g=>g.aliases)).size,100);
+  for(const hour of [8,8,9,10,11,12,13,14,15,16,17,19,21])data=await watch({dir,history:[],read,find,save,errors,day,hour});
+  assert.equal(groups,10);assert.equal(new Set(data.groups.flatMap(g=>g.aliases)).size,100);
   assert.equal(data.groups.flatMap(g=>g.visits).filter(x=>x.ok).length,100);
   assert.equal(data.groups[0].found.length,1);
   assert.doesNotMatch(JSON.stringify(data),/010-0000|내부 메일|example\.org/);

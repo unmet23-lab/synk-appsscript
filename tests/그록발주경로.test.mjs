@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {key,publicUrl} from '../tools/그록마케팅/선별.mjs';
+import {cleanHints,watch} from '../tools/그록마케팅/대행사추적.mjs';
+import {sourceLinks,prospect,demand,inspectRoutes,salesSeeds} from '../tools/그록마케팅/발주경로.mjs';
+import {buyerType,agencyBuyer} from '../tools/그록마케팅/영상게시판.mjs';
+import {plan,quote,realized} from '../tools/그록마케팅/대행사거래.mjs';
+import {board} from '../tools/그록마케팅/수주목록.mjs';
+const day='2026-12-21',url='https://sample.ninehire.site/job_posting/Abc123',id=key(url);
+const save=(f,s)=>fs.writeFileSync(f,s),html=(u,s)=>({됨:true,형식:'text/html',끝주소:u,글:s});
+const seed={url,name:'예시미디어',kind:'광고대행사',date:day};
+const body='예시미디어 우리는 광고 회사이지만 영상 기획과 편집도 합니다. 정규직 채용이 아닌 외주 협업입니다. 숏폼 영상 제작 외주 파트너 모집. 프리랜서 인재풀 상시모집. 지원하기';
+function setup(t){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agency-sales-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  save(path.join(dir,'발주처원문.json'),JSON.stringify([seed,{...seed,date:'2025-01-01'}]));
+  return dir;
+}
+test('겸업과 채용, 지원 제한을 구별한다',()=>{
+  assert.equal(buyerType('마케팅 에이전시이자 브랜드사 입니다.'),'겸업');
+  assert.equal(agencyBuyer('마케팅 에이전시이자 브랜드사 입니다.'),true);
+  assert.equal(agencyBuyer('광고 대행사를 찾습니다'),false);
+  assert.equal(prospect(body).state,'인재풀');
+  assert.equal(prospect(body+' 모집 종료').state,'마감');
+  assert.equal(prospect(body+' 무료 테스트').state,'제한 확인');
+  assert.equal(prospect('정규직 영상 편집자 채용 외주 관리 지원하기').state,'제한 확인');
+  assert.equal(prospect('광고대행사입니다. 숏폼 영상 편집 외주 지원하기').state,'대행사 조건 확인');
+});
+test('채용 포털은 공고 상세만 받는다. 회사 페이지에서 외부 폼과 로그인 주소를 따라가지 않는다',()=>{
+  const urls=[url,'https://www.saramin.co.kr/zf_user/jobs/view?rec_idx=123','https://www.wanted.co.kr/wd/10000','https://zighang.com/recruitment/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'];
+  const found=cleanHints([...urls,url+'/apply',url+'?user=1',urls[1]+'&member=1','https://sample.ninehire.site.fake.com/job_posting/Abc123'].map(url=>({url,signal:'파트너 모집'})),[]);
+  assert.equal(cleanHints([{url:'https://www.filmmakers.co.kr/proCrewRecruiting/5555?category=12',signal:'반복 공고'}],[])[0].url,'https://www.filmmakers.co.kr/crewRecruitingPro/5555');
+  assert.deepEqual(found.map(x=>x.url),urls);assert.ok(found.every(x=>!x.board));
+  assert.equal(publicUrl(urls[1]+'&member=1'),'');
+  const links=sourceLinks('<a href="/news">소식</a><a href="https://bad.example/partners">협력</a><a href="/logout">채용</a>','https://example.org/',{host:'example.org'});
+  assert.deepEqual(links,['https://example.org/news']);
+  assert.deepEqual(demand('신규 광고주 영입 이후 영상 물량 증가'),['광고주 수주','소재 증편']);
+});
+test('180일 이력과 현행 공고를 연결하고 마감되면 영업에서 제외한다',async t=>{
+  const dir=setup(t),seeds=salesSeeds(dir,day);
+  assert.equal(seeds.length,1);
+  const data={companies:[],groups:[]};
+  let calls=0;
+  const check=(date,text)=>inspectRoutes({dir,day:date,hour:8,data,save,history:[],seeds,read:async u=>{calls++;return html(u,text);}});
+  assert.equal((await check(day,body)).leads,1);
+  await check(day,body);assert.equal(calls,1);
+  assert.equal((await check('2026-12-22',body+' 모집 종료')).leads,0);
+  assert.equal((await check('2026-12-23',body+' 신규 광고주 영입')).leads,1);
+  const stored=fs.readFileSync(path.join(dir,'발주경로.json'),'utf8');
+  assert.doesNotMatch(stored,/우리는 광고 회사/);assert.deepEqual(JSON.parse(stored).rows[0].added,['광고주 수주']);
+});
+test('검색 시간 초과 뒤 다음 시각에 작은 묶음으로 재시도하고 이미 읽은 첫 화면은 중복 조회하지 않는다',async t=>{
+  const dir=setup(t),errors=[],groups=[];
+  const companies=Array.from({length:20},(_,i)=>({alias:'a'+i,host:'example'+i+'.com',name:'광고'+i,home:'https://example'+i+'.com/',sources:[]}));
+  save(path.join(dir,day+'.대행사추적.json'),JSON.stringify({day,sourceDay:day,companies,groups:[]}));
+  let calls=0;
+  const read=async u=>{if(u!==url)calls++;return html(u,body);};
+  const find=async(d,g,priority)=>{groups.push(g.length);assert.ok(priority.includes(seed.name));if(groups.length===1)throw Object.assign(Error(),{code:'TIMEOUT'});return [];};
+  let r;
+  for(const hour of [8,8,9,10,11])r=await watch({dir,day,hour,history:[],read,save,find,errors});
+  assert.deepEqual(groups,[10,5,5,10]);assert.equal(calls,20);
+  assert.equal(new Set(r.groups.filter(g=>g.ok).flatMap(g=>g.aliases)).size,20);
+  assert.equal(r.groups[0].failure,'시간 초과');
+});
+test('인재풀 접수, 첫 유료 테스트, 추가 발주와 입금을 구분하고 증빙 중복을 거부한다',async t=>{
+  const dir=setup(t),paths={dir,root:path.join(dir,'web'),repo:dir};
+  await inspectRoutes({dir,day,hour:8,data:{companies:[],groups:[]},save,history:[],seeds:[seed],read:async u=>html(u,body)});
+  const run=(stage,sec,file)=>board(paths,stage?['후속',id,stage,day+'T09:00:0'+sec+'+09:00',file]:[],Date.parse(day+'T12:00:00+09:00'));
+  const pdf=n=>{let f=path.join(dir,n+'.pdf');save(f,'%PDF-sample-'+n);return f;};
+  assert.equal(run().rows[0].step,'인재풀 검토');
+  assert.throws(()=>run('추가발주',1,pdf(1)));
+  const a=run('인재풀접수',1,pdf(1)).summary;
+  assert.equal(a.funnel.인재풀접수,1);assert.equal(a.funnel.제출,0);assert.equal(a.funnel.계약,0);
+  assert.throws(()=>run('유료테스트',2,pdf(1)));
+  run('유료테스트',2,pdf(2));run('입금',3,pdf(3));
+  const result=run('추가발주',4,pdf(4));assert.equal(result.summary.funnel.추가발주,1);
+  assert.equal(result.summary.funnel.정기계약,0);assert.equal(result.rows[0].step,'추가발주');
+  assert.match(plan({pool:true}).join(' '),/인재풀/);
+});
+test('입금액은 확인한 증빙과 실작업 기록이 같은 경우에만 쓰고 추가 견적의 하한을 잡는다',()=>{
+  assert.equal(quote(1.07,0).cost,32100);
+  assert.equal(quote(2,24000).unit,120000);
+  assert.equal(quote(1.4,0).unit,60000);
+  assert.deepEqual(quote(4,10000),{cost:130000,unit:190000,total:190000});
+  const x={id,first:day},e=[{id,stage:'입금',receipt:'r',at:day}],a={receipt:'r',hours:5,units:1,paid:260000,expenses:10000};
+  assert.equal(realized(x,e,()=>true,{...a,units:undefined}),'');
+  assert.equal(realized(x,[{...e[0],amount:1}],()=>true,a),'');
+  assert.equal(realized(x,e,()=>false,a),'');
+  assert.equal(realized(x,e,()=>true,{...a,receipt:'z'}),'');
+  assert.match(realized(x,e,()=>true,a),/100,000원.*230,000원/);
+});

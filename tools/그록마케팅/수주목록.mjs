@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import {combine,loadBook,liveFile} from './속보장부.mjs';
 import {salesRank,monthlyNote} from './월간손익.mjs';
 import {buyerReport} from './발주처이력.mjs';
+import {partners,plan,realized} from './대행사거래.mjs';
 import {opportunity} from './맞춤준비.mjs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
@@ -108,10 +109,11 @@ function collect({repo,root,dir},day){
     }
     if(v?.day===d)for(const c of v.rows)if(c.id===key(publicUrl(c.url)))put(c,'영상의뢰',d);
   }
+  for(const p of partners(current(join(dir,'발주경로.json'),null),day))if(!byId.has(p.id))byId.set(p.id,p);
   return [...byId.values()];
 }
 const end=['거절','제외','계약','정기계약','입금'];
-const evidenceStages=['문의발송','견적요청','유료테스트','정기계약','입금'];
+const evidenceStages=['인재풀접수','추가발주','문의발송','견적요청','유료테스트','정기계약','입금'];
 const advice={
   견적요청:'원본 분량과 납기, 수정 한도, 추가 비용을 확인하고 견적 준비',
   유료테스트:'한 편의 유료 범위와 정산일을 확인하고 납품 후 월 물량 협의',
@@ -142,6 +144,8 @@ function status(item,events,state,proof,day,now,dir){
   const out={...item,verified:!!receipt,version:key(JSON.stringify([f.stamp,item.flags,item.tags,proof[id]??null,...(item.sample?[item.sample]:[])]))};
   const done=(step,action,n)=>({...out,step,action,n});
   if(history.some(e=>e.receipt&&evidenceStages.includes(e.stage)&&!verifiedReceipt(dir,e)))return done('후속 증빙 확인','기록과 증빙 파일 대조. 중복 연락 금지',1);
+  const repeat=history.findLast(e=>e.stage==='추가발주');
+  if(repeat&&!history.some(e=>e.stage==='보류')&&(!closed||repeat.ms>closed.ms&&closed.stage==='입금'))return done('추가발주','첫 납품의 실제 손익을 반영해 월 최소 편수와 지급일 협의',1);
   if(closed)return done(closed.stage,advice[closed.stage]||'연락 종료',10);
   if(history.some(e=>e.stage==='보류'))return done('보류','사유 해소 전 연락 중지',7);
   const resume=reply&&state?.resume===reply.ms&&state?.day===day;
@@ -159,6 +163,12 @@ function status(item,events,state,proof,day,now,dir){
       done('반응 대기',stamp(out.until)+'까지 회신 확인',4);
   }
   if(deadline&&deadline<day)return done('마감','기한 경과',10);
+  if(kind==='partner'){
+    if(history.some(e=>e.stage==='인재풀접수'))return done('인재풀접수','프로젝트 연락 대기. 등록은 수주와 구분하고 중복 접수하지 않습니다.',6);
+    if(!item.open)return done('원문 재확인','이전 모집 정보만으로 지원하지 않습니다.',8);
+    return item.pool?done('인재풀 검토','개인 지원 자격과 포트폴리오 확인. 단가와 물량 미확정',5):
+      done('외주 조건 확인','프로젝트별 예산, 실제 접수 상태, 보장 편수와 수정 범위 확인',3);
+  }
   if(!['brief','rolling'].includes(kind))return done(groups[kind],item.issue.join(', ')||'발주 확인 전 연락 보류',8);
   const rolling=kind==='rolling';
   const f2=rolling?{...f,issues:f.issues.filter(v=>v!=='상시 등록')}:f;
@@ -195,7 +205,7 @@ function prepare(x,dir,day){
     '## 제안에 반영할 내용','',x.edge||x.f.sample,'',x.tags.join(', '),'',
     x.question?'첫 질문  '+x.question:'첫 질문  납품 범위와 일정, 수정 횟수를 확인하세요.',
     '',x.amount?'견적 검토액  '+x.amount+' '+x.currency:'금액은 원가와 범위 확인 후 기입합니다.',
-    '', ...opportunity(x),'## 확인할 조건','',...questions.map(v=>'- '+v),'',
+    '', ...opportunity(x),...(x.tags.includes('대행사 발주 근거')&&x.tags.includes('정기 협업 언급')&&!x.estimate?.projectMin&&!x.estimate?.editFloor?plan(x):[]),'## 확인할 조건','',...questions.map(v=>'- '+v),'',
     '원문과 작업 범위, 실제 담당 실적, 일정, 견적과 수정 범위를 대조합니다. Gemini가 대외 문안을 작성하고 Claude가 독립 검수한 뒤 개별 승인을 확인합니다.',''];
   write(join(target,'준비.md'),pack.join('\n'));
   const draft=join(target,x.f.stamp+'-작성안.md');
@@ -217,11 +227,11 @@ const link=file=>pathToFileURL(file).href.replaceAll('(','%28').replaceAll(')','
 function publish(dir,items,day,now,events){
   const ids=new Map(items.map(x=>[x.id,x]));
   const funnel={};
-  for(const stage of ['문의발송','제출','회신','견적요청','견적','유료테스트','계약','정기계약','입금']){
+  for(const stage of ['인재풀접수','추가발주','문의발송','제출','회신','견적요청','견적','유료테스트','계약','정기계약','입금']){
     const matches=events.filter(e=>e.stage===stage&&ids.has(e.id)&&e.at>=ids.get(e.id).first&&e.at<=day&&
       (!e.time||Date.parse(e.time)<=now&&seoul(Date.parse(e.time))===e.at));
     funnel[stage]=new Set(matches.filter(e=>{
-      if(!e.receipt)return ![...sent,'문의발송','정기계약'].includes(stage);
+      if(!e.receipt)return ![...sent,'인재풀접수','추가발주','문의발송','정기계약'].includes(stage);
       return verifiedReceipt(dir,e);
     }).map(e=>e.id)).size;
   }
@@ -237,17 +247,28 @@ function publish(dir,items,day,now,events){
   md.push('## 수주 전환','',Object.entries(funnel).map(([k,v])=>k+' '+v+'건').join(', ')+'.',
     '현재 목록의 공고별로 기록된 단계만 셉니다. 문의는 지원과 구분하며 한 공고가 여러 단계에 포함될 수 있습니다.','');
   if(fs.existsSync(join(dir,'대행사추적.md')))md.push('[광고대행사 확인 현황](./대행사추적.md)','');
+  if(fs.existsSync(join(dir,'발주경로.md')))md.push('[외주 파트너 모집과 발주처별 단서](./발주경로.md)','');
   md.push('[발주처별 의뢰 이력과 다음 확인일](./발주처이력.md)','');
   if(fs.existsSync(liveFile(dir,day)))md.push('[오늘 새로 발견한 외주와 변경 사항](./외주속보.md)','');
   for(const [heading,rows] of [['진행 중',active],['조사와 조건 보류',items.filter(x=>x.n===8)],['마감과 종료',items.filter(x=>x.n===10)]]){
     md.push('## '+heading+' '+rows.length+'건','');
     for(const x of rows){
       if(x.notes)prepare(x,dir,day);
+      if(x.kind==='partner'){
+        const target=box(dir,x.id);
+        fs.mkdirSync(target,{recursive:true});
+        write(join(target,'파트너.md'),['# 대행사 외주 검토','','[모집 원문](<'+x.url+'>)',x.action,x.scope||'',...plan(x)].join('\n'));
+      }
       if(x.notes&&x.estimate?.monthly)md.push(monthlyNote(x.estimate));
       md.push('- **'+x.step+'**  '+(x.deadline?'마감 '+x.deadline+'  ':'')+x.type+'  ['+x.id+'](<'+x.url+'>)  '+clean(x.action),
         '  '+[x.notes?'[제안 준비 자료](./수주자료/'+x.id+'/준비.md)':'',x.draft?'[조사 초안]('+link(x.draft)+')':'',
+          x.kind==='partner'?'[협업 조건과 내부 계산](./수주자료/'+x.id+'/파트너.md)':'',
           x.notes?'[작성안](./수주자료/'+x.id+'/'+x.f.stamp+'-작성안.md)':'',
           x.approved?'[제출용 승인본]('+link(x.approved)+')':x.document?'[등록한 제안서]('+link(x.document)+')':''].filter(Boolean).join('  '));
+      let actual;
+      try{actual=current(join(box(dir,x.id),'실제작업.json'),null);}catch{md.push('  실제 작업 기록 형식 확인 필요');}
+      const result=realized(x,events,e=>e.at<=day&&verifiedReceipt(dir,e),actual);
+      if(result)md.push('  '+result);
     }
   }
   write(join(dir,'수주목록.md'),md.join('\n')+'\n');
@@ -270,7 +291,7 @@ export function board(paths,args=[],now=Date.now()){
     if(args.length){
       const [action,id,arg,extra,receipt]=args;
       const x=rows.find(v=>v.id===id);
-      const settlement=action==='후속'&&['정기계약','입금'].includes(arg)&&['계약','정기계약'].includes(x?.step)&&arg!==x.step;
+      const settlement=action==='후속'&&((['정기계약','입금'].includes(arg)&&['계약','정기계약'].includes(x?.step)&&arg!==x.step)||(arg==='추가발주'&&['계약','정기계약','입금'].includes(x?.step)));
       if(!x||x.step==='후속 증빙 확인'&&action!=='증빙복구'||x.n===10&&action!=='접수증'&&!settlement)throw Error('대상 확인');
       const target=box(dir,id);
       fs.mkdirSync(target,{recursive:true});
@@ -293,6 +314,8 @@ export function board(paths,args=[],now=Date.now()){
       }else if(action==='후속'&&evidenceStages.includes(arg)&&args.length===5){
         const ms=eventTime(extra,now),at=seoul(ms);
         const past=events.filter(e=>e.id===id);
+        if(arg==='인재풀접수'&&(x.step!=='인재풀 검토'||!x.open||at!==day))throw Error('인재풀 원문 확인');
+        if(arg==='추가발주'&&!past.some(e=>e.at>=x.first&&e.at<=at&&['유료테스트','입금','정기계약'].includes(e.stage)&&verifiedReceipt(dir,e)))throw Error('첫 거래 증빙 확인');
         if(at<x.first||past.some(e=>e.stage==='보류'&&!settlement||e.stage===arg||Date.parse(e.time??e.at+'T00:00:00+09:00')>ms)||
           arg==='문의발송'&&(!x.notes||!past.some(e=>e.stage==='문의승인'&&e.at>=x.first&&e.at<=at)||past.some(e=>e.stage!=='문의승인')||x.deadline&&at>x.deadline))throw Error('진행 이력 확인');
         const hash=proofFile(receipt);

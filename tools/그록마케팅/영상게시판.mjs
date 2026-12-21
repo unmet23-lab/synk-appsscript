@@ -23,10 +23,16 @@ const agencyHiring=/(?:대행사|프로덕션)에서\s*(?:직접\s*)?(?:광고�
 const seeking=/(?:대행사|프로덕션)(?:를|을|와|과|도)?\s*(?:선정|모집|구합|구함|찾|추천|지원|입찰|교체)|(?:대행사|프로덕션)\s*(?:아닙니다|가\s*아니|가\s*아닌)/;
 const directOnly=/(?:재\s*(?:외주|위탁|하청)|대리\s*작업|(?:제\s*3\s*자|2\s*차)\s*(?:위탁|외주))[^.!?]{0,12}(?:금지|불가|불허|허용하지|안\s*됩|없이|않습)|본인\s*(?:직접\s*)?(?:작업|편집)\s*필수/;
 const handoff=/광고주\s*(?:촬영|영상|원본|소스|자료)|(?:콘티|기획안|원본|소스)\s*(?:을|를)?\s*(?:제공|전달)|소재\s*(?:변형|[베배]리에이션)|리사이[즈징]|월\s*정산|물량\s*초과|화이트\s*라벨/;
+export function buyerType(body){
+  if(/(?:마케팅|광고)\s*(?:대행사|에이전시)이자\s*브랜드사/.test(body))return '겸업';
+  if(/(?:마케팅|광고|디지털)\s*(?:대행사|에이전시|회사)\s*(?:입니다|이자|로서|에서)|우리는 광고 회사이지만/.test(body))return '광고대행사';
+  if(/제작하는.{0,16}스튜디오입니다|(?:제작사|프로덕션)입니다/.test(body))return '제작사';
+  return '';
+}
 export function agencyBuyer(body){
   if(invalid.test(body))return false;
   // 제작사 교체 대상이나 과거 직장에 대한 언급보다 발주자 본인의 명시적인 소개를 우선한다.
-  return agencySelf.test(body)||/(?:광고|마케팅)\s*에이전시\s*입니다|(?:광고|브랜드).{0,12}영상.{0,8}제작하는[^.?!]{1,20}스튜디오입니다/.test(body)||(!seeking.test(body)&&(agencyHiring.test(body)||namedAgency.test(body)));
+  return !!buyerType(body)||agencySelf.test(body)||/(?:광고|마케팅)\s*에이전시\s*입니다|(?:광고|브랜드).{0,12}영상.{0,8}제작하는[^.?!]{1,20}스튜디오입니다/.test(body)||(!seeking.test(body)&&(agencyHiring.test(body)||namedAgency.test(body)));
 }
 const payment=/\d[\d,.]*\s*(?:만|천)?\s*원|유료|유상|건당\s*(?:기본\s*)?제작비|(?:예산|제작비|단가|비용|페이)\s*(?:별도\s*)?협의/;
 const applied=/접수\s*(?:방법|창구|주소|양식)|신청\s*(?:방법|하기|양식)|제출|지원\s*(?:시|방법|하기)|보내\s*주|제안\s*방법|양식으로 접수/;

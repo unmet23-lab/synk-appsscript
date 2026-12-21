@@ -15,6 +15,7 @@ export function publicUrl(raw) {
   try {
     if (typeof raw!=='string'||raw.length>700||!스크래핑출처차단검사(raw).ok) return '';
     const u=new URL(raw);
+    if(/^https:\/\/(?:www\.saramin\.co\.kr\/zf_user\/jobs\/view|m\.saramin\.co\.kr\/job-search\/view)\?rec_idx=\d+$/.test(raw))return u.href;
     if(u.hostname==='www.g2b.go.kr'&&/UntyAtchFile/i.test(u.pathname))return noticeUrl(raw);
     if(u.protocol!=='https:'||u.port||u.username||u.password||!/\.[a-z]{2,}$/i.test(u.hostname)||
        /@|(?:^|\/)(?:unsubscribe|logout|invite|reset|confirm|delete|account|profile|users?)(?:\/|$)/i.test(decodeURIComponent(u.pathname)))return '';

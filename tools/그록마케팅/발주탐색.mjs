@@ -5,7 +5,7 @@ import page from '../lib/공개쪽읽기.js';
 import {key,publicUrl,verify,DAY} from './선별.mjs';
 import {fit} from './협업.mjs';
 import {comparePlan} from './기획대조.mjs';
-import {article,isBoard,boardLinks,boardItem,boards,plain,screen,invalid,request,video,agencyBuyer} from './영상게시판.mjs';
+import {article,isBoard,boardLinks,boardItem,boards,plain,screen,invalid,request,video,agencyBuyer,buyerType} from './영상게시판.mjs';
 import {crew,crewPost,specialist} from './전문게시판.mjs';
 import {salesRank} from './월간손익.mjs';
 import {recent,observe,prioritize,report} from './반복발주.mjs';
@@ -108,6 +108,8 @@ export async function scout({day,dir,index,save,focus,prefer,seen,find=hunt,read
     const org=post?.org??body.match(/(?:저희|당사)는?\s*((?:주식회사|\(주\)|㈜)\s*[가-힣a-z0-9]{2,20})(?:입니다|에서)/i)?.[1];
     const r=observe({...x,body,org,stamp:options.get(x.url)?.stamp,agency:agencyBuyer(body),closed:post?.closed||!!x.deadline&&x.deadline<day||/이미 마감|모집 종료(?:됨|되었습니다)|모집마감(?:됨|되었습니다)|접수마감(?:됨|되었습니다)|마감된 공고/.test(body)},history);
     if(r.deadline===day&&r.status==='검증 대기')r.status='당일 접수 시각 확인';
+    const type=buyerType(body);
+    if(type){r.buyerType=type;r.agency=true;}
     records.push(r);
     return r;
   }

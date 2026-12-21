@@ -5,6 +5,7 @@ import {plain} from './영상게시판.mjs';
 import {buyerId} from './반복발주.mjs';
 import {key,DAY,publicUrl} from './선별.mjs';
 import grok from '../lib/그록호출.js';
+import {partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
 import {safety} from './역할.mjs';
 
 const naver='https://ads.naver.com/sub/partner';
@@ -60,7 +61,7 @@ export async function directory(read,day,errors){
 }
 
 const readJSON=f=>fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null;
-const signals=['편집 재외주','신규 광고주','물량 증가','제작사 교체','반복 공고'];
+const signals=['편집 재외주','신규 광고주','물량 증가','제작사 교체','반복 공고','파트너 모집','운영 인력 모집'];
 const social=/^https:\/\/(?:x\.com\/i\/status\/\d+|(?:www\.)?threads\.(?:net|com)\/t\/[\w-]+)\/?$/;
 const portal=/^https:\/\/(?:www\.filmmakers\.co\.kr\/(?:crewRecruitingPro|productionrequest)\/\d+|creativebox\.kr\/recruit\/\d+|project\.wishket\.com\/project\/\d+\/)$/;
 export function shortlist(companies,history){
@@ -68,26 +69,29 @@ export function shortlist(companies,history){
     Number(r.sources.length>1)*2+Number(/애드|마케팅|미디어|커뮤니케이션|퍼포먼스/.test(r.name));
   return [...companies].sort((a,b)=>priority(b)-priority(a)||a.alias.localeCompare(b.alias)).slice(0,100);
 }
-export async function probe(day,group){
-  const msg=[safety,day+' 한국 기준. 공개 웹 검색으로 영상 편집을 실제로 발주하는 광고대행사와 제작사를 찾아라. 다음 공식 대행사 목록을 우선하고 명단 밖의 신규 업체는 지정 게시판과 소셜의 공개 글로만 찾는다.',
-    '최근 30일 이내를 검색한다. 먼저 아래 회사의 공식 공지나 공개 채널에서 광고주 수주, 제작 물량 증가, 기존 제작사 교체, 편집 파트너 재모집을 찾는다.',
-    '이어 필름메이커스 crewRecruitingPro와 productionrequest, 크리에이티브박스 recruit, 아이보스 대행의뢰, 위시켓 프로젝트, X와 Threads 공개 글(계정명 없이 열리는 원본 공유 주소만) 중 월 고정 편집, 광고주 원본 제공, 소재 변형, 화이트라벨, 납품 파트너, 병의원 인터뷰, 커머스 리사이징을 찾는다. 같은 제목도 새 발주일 수 있다.',
-    '실제 공개 상세 주소만. 채용, 판매, 콘테스트, 이미 끝난 의뢰, 연락처, 본문 인용과 개인정보는 제외한다. 원문을 찾지 못하면 빈 배열. 최대 8개. 분류는 '+signals.join(', ')+' 중 하나. URL과 신호 이외는 쓰지 않는다.',
-    'JSON {"items":[{"url":"https://...","signal":"편집 재외주"}]}',JSON.stringify(group.map(({name,host})=>[name,host]))].join('\n');
-  const r=await grok.부르기({프롬프트:msg,웹:true,턴:15,노력:'low',시간초:105});
+export async function probe(day,group,priority=[],round=0){
+  const channel=['site:ninehire.site/job_posting OR site:zighang.com/recruitment 외주 파트너 인재풀 숏폼',
+    'site:wanted.co.kr/wd OR site:saramin.co.kr 영상 편집 프리랜서 광고 외주 협력',
+    '필름메이커스 crewRecruitingPro productionrequest 또는 크리에이티브박스 recruit 광고주 원본 편집 재외주',
+    '아이보스 대행의뢰 위시켓 프로젝트 X Threads 월 고정 화이트라벨 소재 변형'][round%4];
+  const msg=[safety,day+' 한국 기준 공개 검색. 1차로 '+channel+' 중 광고대행사의 장기 외주를 찾아라. 상시 모집과 최근 30일 공고만. 정규채용, 판매, 마감 제외.',
+    '2차로 이전 발주처 '+JSON.stringify(priority)+'와 다음 회사의 공개 공지 중 신규 광고 수주, 소재 증편, 외주 업체 교체를 찾아라. 회사 자체 공고나 위 플랫폼의 정확한 상세 주소만. 검색은 두 차례 이내.',
+    JSON.stringify(group.map(({name,host})=>[name,host])),
+    'URL과 분류 외 연락처, 원문, 계정명, 설명 금지. 분류는 '+signals.join(', ')+' 중 하나. 최대 6건. 없으면 빈 배열. JSON {"items":[{"url":"https://...","signal":"파트너 모집"}]}'].join('\n');
+  const r=await grok.부르기({프롬프트:msg,웹:true,턴:9,노력:'low',시간초:90});
   const items=(r.구조답??grok.마지막JSON(r.글))?.items;
   if(!Array.isArray(items))throw Error('공개 조사 응답 확인');
-  return items.slice(0,8);
+  return items.slice(0,6);
 }
 export function cleanHints(items,group){
   const found=new Map();
   for(const x of items){
     // 계정명이 들어 있는 주소는 제외한다. 추정 주소를 만들지 않는다.
-    const raw=x?.url;
+    const raw=typeof x?.url==='string'?x.url.replace(/^https:\/\/www\.filmmakers\.co\.kr\/(?:proCrewRecruiting|crewRecruitingPro)\/(\d+)(?:\?category=\d+)?$/,'https://www.filmmakers.co.kr/crewRecruitingPro/$1'):'';
     const url=publicUrl(raw);
     if(!url||!signals.includes(x.signal)||found.has(url))continue;
     const host=cleanHost(url),org=group.find(c=>c.host===host);
-    if(!org&&!portal.test(url)&&!social.test(url)&&!/^https:\/\/www\.i-boss\.co\.kr\/ab-1958-\d+$/.test(url))continue;
+    if(!org&&!partnerSite(url)&&!portal.test(url)&&!social.test(url)&&!/^https:\/\/www\.i-boss\.co\.kr\/ab-1958-\d+$/.test(url))continue;
     if(org&&new URL(url).pathname==='/'&&!new URL(url).search)continue;
     found.set(url,{url,signal:x.signal,board:portal.test(url),...(org?{alias:org.alias}:{})});
   }
@@ -99,6 +103,7 @@ export function watchText(data,history){
   const read=[...visits.values()].filter(v=>v.ok);
   const md=['# 광고대행사 추적','',data.day+' 한국 기준. 공식 파트너 '+data.companies.length+'곳 중 '+new Set(work.flatMap(g=>g.aliases)).size+'곳을 그록의 검색 대상에 포함했습니다.',
     '명부 기준일 '+data.sourceDay+'. 첫 화면 '+visits.size+'곳 대조 시도, 본문 확인 '+read.length+'곳. 확인하지 못한 곳은 수요가 없는 것으로 세지 않습니다.',
+    ...(data.routes?['[실제 발주 이력과 파트너 모집](./발주경로.md)  과거 공고 '+data.routes.history+'건, 오늘 원문 대조한 협업 후보 '+data.routes.leads+'건. 등록과 계약은 따로 셉니다.']:[]),
     '첫 화면의 수주나 광고주 언급에는 과거 실적도 포함됩니다. 게시일과 외주 모집 여부를 따로 확인합니다.',
     '','## 첫 화면에 나온 문구. 게시일과 현재 모집 여부 미확인','',
     ...read.filter(v=>v.signals.length).sort((a,b)=>(b.added?.length||0)-(a.added?.length||0)).map(v=>{
@@ -132,19 +137,31 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     data={day,sourceDay:entry.day,companies,groups:[]};
     save(file,JSON.stringify(data));
   }
-  const slots=[8,10,13,16,19];
-  const index=slots.findIndex((t,i)=>t<=hour&&i*20<data.companies.length&&!data.groups.some(g=>g.index===i&&g.ok)&&
-    !data.groups.some(g=>g.index===i&&g.hour===hour)&&data.groups.filter(g=>g.index===i).length<2);
-  if(index>=0){
-    const group=data.companies.slice(index*20,index*20+20);
+  let seeds=[];
+  try{seeds=salesSeeds(dir,day);}catch{errors.push('발주처 원문 목록 확인');}
+  // 이전 20곳 단위의 완료 기록도 회사별로 읽는다. 실패한 묶음은 10곳으로 다시 나눈다.
+  const completed=new Set(data.groups.filter(g=>g.ok).flatMap(g=>g.aliases));
+  const attempted=c=>data.groups.filter(g=>g.aliases.length<=10&&g.aliases.includes(c.alias)).length;
+  const names=[...new Set(seeds.map(s=>s.name))];
+  const beforeSignals=new Set((prior?.groups||[]).flatMap(g=>g.visits||[]).filter(v=>v.added?.length).map(v=>v.alias));
+  const retry=data.groups.some(g=>!g.ok&&g.aliases.length<=10&&g.aliases.some(a=>!completed.has(a)&&data.groups.filter(r=>r.aliases.length<=10&&r.aliases.includes(a)).length===1));
+  const group=data.companies.filter(c=>!completed.has(c.alias)&&attempted(c)<2)
+    .sort((a,b)=>(retry?-1:1)*(attempted(a)-attempted(b))||Number(beforeSignals.has(b.alias))-Number(beforeSignals.has(a.alias))).slice(0,retry?5:10);
+  const index=data.groups.length;
+  if((group.length||!data.companies.length&&names.length&&index<2)&&!data.groups.some(g=>g.hour===hour)){
+    const priority=Array.from({length:Math.min(5,names.length)},(_,i)=>names[(index*5+i)%names.length]);
     const item={hour,index,aliases:group.map(c=>c.alias),ok:false,found:[]};
     data.groups.push(item);save(file,JSON.stringify(data));
     const visited=new Set(data.groups.flatMap(g=>g.visits||[]).map(v=>v.alias));
     const pending=checkHomes(group.filter(c=>!visited.has(c.alias)),read,day);
     try{
-      item.found=cleanHints(await find(day,group),data.companies);
+      item.found=cleanHints(await find(day,group,priority,index),data.companies);
+      item.priorityCount=priority.length;
       item.ok=true;
-    }catch{errors.push('그록 대행사 검색 미완료 '+(index+1)+'조');}
+    }catch(e){
+      item.failure=/TIMEOUT|초 안에/.test(String(e?.code)+' '+e?.message)?'시간 초과':'검색 응답 미확인';
+      errors.push('그록 대행사 검색 미완료 '+(index+1)+'조 '+item.failure);
+    }
     item.visits=await pending;
     const before=new Map((prior?.groups||[]).flatMap(g=>g.visits||[]).filter(v=>v.ok).map(v=>[v.alias,v.signals]));
     for(const v of item.visits){
@@ -153,6 +170,10 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     }
     save(file,JSON.stringify(data));
   }
+  try{
+    data.routes=await inspectRoutes({dir,day,hour,data,read,save,history,seeds});
+    save(file,JSON.stringify(data));
+  }catch{errors.push('외주 파트너 경로 확인');}
   save(path.join(dir,'대행사추적.md'),watchText(data,history));
   return data;
 }
@@ -173,6 +194,7 @@ export async function checkHomes(group,read,day){
         const text=plain(doc.글);
         if(text.length<70||/captcha|access denied|just a moment|도메인 판매|도메인 만료|접근이 제한/i.test(text))continue;
         row.ok=true;
+        row.links=sourceLinks(doc.글,url,c);
         const cues=[
           ['편집 재외주',/(?:편집|영상 제작|후반 작업).{0,24}(?:외주 모집|파트너 모집|파트너를 찾|협력사 모집|재외주)/],
           ['제작사 교체',/(?:제작사|편집 업체).{0,10}(?:교체|재선정)/],
