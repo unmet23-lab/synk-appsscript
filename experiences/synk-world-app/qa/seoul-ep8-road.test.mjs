@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {sourceStatements} from '../../../tests/lib/source-statements.cjs';
 import {L,TEXT_TABLES} from '../../seoul-arrival/strings.mjs';
+import {내길이름} from '../../drama/s1/진도기록.mjs';
 import {road,IS,WAIT,GUEST3,SEVEN,DINNER,MOVED,EIGHT,INTERVIEW,GREETING,NOW} from './seoul-road-fixture.mjs';
 
 const DONE=IS('done'),NAMES8=['국제처','철거 유예','발표','출연자 입구와 인터뷰','한 번에','맨 앞 가운데 자리','무대 인사, 통역 없이','같이 먹자','한 번 더'];
@@ -44,16 +45,19 @@ test('다음 무대: 넷째 장면 전에는 인터뷰, 그 뒤로는 무대 인
  for(const [cell8,want] of [[IS('start'),[5,'8화 다음']],[IS('continue',4),[5,'8화 다음']],[IS('continue',5),[6,'8화 다음']],[IS('continue',7),[6,'8화 다음']],[IS('continue',8),null],[DONE,null]])assert.deepEqual(at(after7(cell8)),want,JSON.stringify(cell8));
  assert.equal(at(after7(IS('start'),{best:{s1e08:{n:0,t2:false,tr:false}}})),null,'8화 객석을 본 기기');
 });
-test('마치고 닫으면 객석을 다시 열지 않고 내 길로 돌아온다. 말한 줄만 내 팬에 더해 적고, 도중에 닫은 판은 적지 않는다. 7화까지는 객석이 선다',async()=>{
+test('마치고 닫으면 객석을 다시 열지 않고 내 길로 돌아온다. 말한 줄만 내 팬에 더해 적고, 도중에 닫은 판은 적지 않는다. 7화까지는 객석이 선다. 마치면 이 판의 앞 기록에도 8화 마침이 맞춰져 길 이름이 「내 일정」이 된다',async()=>{
  const statements=sourceStatements(fs.readFileSync(new URL('../../seoul-arrival/app.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
  const log=[],people=Array.from({length:40},(_,i)=>i),later=n=>({open:async()=>log.push(`${n}화 창`)});let answer;
- const state={dream:'idol',best:{s1e08:{n:3,t2:true,tr:false}},lights:0};
- const context=vm.createContext({state,HALLS:{idol:{data:{people}}},HOST:{},save:patch=>log.push(['save',JSON.parse(JSON.stringify(patch))]),litCount:()=>7,backToRoad:()=>log.push('내 길'),crowdScene:(_,ep)=>log.push(['객석',ep]),answer:()=>answer,console});
+ const state={dream:'idol',best:{s1e08:{n:3,t2:true,tr:false}},lights:0,held:{door:'idol',epDone:{s1e05:1,s1e07:2}}};
+ const context=vm.createContext({state,HALLS:{idol:{data:{people}}},HOST:{},save:patch=>log.push(['save',JSON.parse(JSON.stringify(patch))]),litCount:()=>7,held:()=>state.held||{},backToRoad:()=>log.push('내 길'),crowdScene:(_,ep)=>log.push(['객석',ep]),answer:()=>answer,console});
  for(const name of ['NO_FANS','EP8','seatFans'])vm.runInContext(statements.declaration(name),context);
  const source=statements.declaration('playLater'),tail=source.slice(source.indexOf("if(out?.status!=='wrap')"));assert.ok(tail.length>40,'마친 뒤의 갈래를 찾지 못했다');
  const finish=vm.runInContext(`(async(ep,out)=>{${tail}`.replace(/\}\s*$/,'})'),context);
  await finish('s1e08',{status:'wrap',lines:{n:6,t2:false,tr:true}});assert.deepEqual(log.splice(0),[['save',{best:{s1e08:{n:6,t2:true,tr:true}},lights:7}],'내 길']);
- await finish('s1e08',{status:'closed'});await finish('s1e08',undefined);assert.deepEqual(log.splice(0),['내 길','내 길']);
+ assert.ok(Number.isFinite(state.held.epDone.s1e08)&&state.held.epDone.s1e05===1&&state.held.epDone.s1e07===2&&state.held.door==='idol',JSON.stringify(state.held));
+ assert.equal(내길이름(state.held),'내 일정');
+ state.held={door:'idol',epDone:{s1e07:2}};
+ await finish('s1e08',{status:'closed'});await finish('s1e08',undefined);assert.deepEqual(log.splice(0),['내 길','내 길']);assert.deepEqual(state.held,{door:'idol',epDone:{s1e07:2}},'도중에 닫으면 앞 기록을 건드리지 않는다');
  await finish('s1e07',{status:'wrap',lines:{n:2}});assert.deepEqual(log,[['객석','s1e07']]);
 });
 test('8화 칸의 글이 모두 세 언어에 있고, 다른 언어에서 한국어가 섞이지 않는다. 장면 이름 아홉은 8화 강의 자료와 세 언어에서 같다',()=>{

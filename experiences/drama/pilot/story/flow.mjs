@@ -160,7 +160,7 @@ export const heardAny = (text, words) => { const all = flat(text); return Boolea
  *  남에게 한 말로 옮긴 데(「…왔다고 했어」, 「…왔다고 거짓말했어」)에만 그 말이 있는 문장은 까닭을 말한 문장이 아니라 고르지 않는다.
  *  제 생각을 말한 문장(「…싶다고 생각했어」)과 못 한 말(「…왔다고 말 못 했어」)은 옮긴 말이 아니다.
  *  그 말이 나온 자리마다 바로 뒤가 옮긴 말인지 본다: 까닭이 앞에 있고 옮긴 말이 뒤에 오는 문장(「사실 연기하고 싶어서 왔는데 엄마한테는 …왔다고 했어」)은 고른다. */
-const TOLD = /^.{0,25}?[다라]고(?:그냥|거짓|말|얘기|이야기|대답|설명|계속|늘|항상|미리|또|다|만)*(?:했|하고|말씀드|그랬|둘러댔|전했|속였)/u;
+const TOLD = /^.{0,25}?[다라]고(?:그냥|거짓|말|얘기|이야기|대답|설명|계속|늘|항상|미리|또|다|만)*(?:했|하고(?!싶)|말씀드|그랬|둘러댔|전했|속였)/u;
 /** 그 말의 끝 글자부터 절이 끝나는 데(는데, 지만, 거든, 「왔고」의 고)까지. 「…다고」와 「…고 싶다」의 고는 절 끝이 아니다. */
 const clause = (tail) => { const end = tail.search(/는데|지만|근데|거든|[^다라]고(?!싶)/u); return end < 0 ? tail : tail.slice(0, end + 2); };
 const saidOwn = (text, words) => { const all = flat(text); return words.some((w) => { const f = flat(w); for (let at = all.indexOf(f); at >= 0; at = all.indexOf(f, at + 1)) if (!TOLD.test(clause(all.slice(at + f.length - 1)))) return true; return false; }); };

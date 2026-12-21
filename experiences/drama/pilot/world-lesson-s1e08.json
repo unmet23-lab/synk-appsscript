@@ -505,7 +505,7 @@
      "en": "The International Office counter, first week of October",
      "mn": "Гадаад харилцааны албаны үйлчилгээний цонх, 10-р сарын эхний долоо хоног"
     },
-    "still": null,
+    "still": "media/ep08-still-01.webp",
     "kind": "story",
     "items": [
      {
@@ -630,7 +630,7 @@
      {
       "type": "stage",
       "id": "read-mark",
-      "still": null,
+      "still": "media/ep08-still-02.webp",
       "caption": {
        "ko": "며칠 뒤, 기숙사 방. 엄마에게 보낸 문자 옆의 표시가 바뀌어 있다. 답은 없다.",
        "en": "A few days later, in your dorm room. The mark next to the text you sent Mom has changed. There's no reply.",
@@ -749,7 +749,7 @@
      {
       "type": "stage",
       "id": "seat-map",
-      "still": null,
+      "still": "media/ep08-still-03.webp",
       "caption": {
        "ko": "좌석표에서 맨 앞 줄 가운데를 손가락으로 짚는다. 표를 찍어 엄마에게 보낸다. 다른 말은 쓰지 않는다.",
        "en": "On the seating chart, your finger lands on the middle of the front row. You take a photo of the ticket and send it to Mom. You don't write anything else.",
@@ -771,7 +771,7 @@
      "en": "The student center bulletin board, third week of October",
      "mn": "Оюутны төвийн мэдээллийн самбарын өмнө, 10-р сарын гурав дахь долоо хоног"
     },
-    "still": null,
+    "still": "media/ep08-still-04.webp",
     "kind": "story",
     "items": [
      {
@@ -833,7 +833,7 @@
      {
       "type": "stage",
       "id": "take-down",
-      "still": null,
+      "still": "media/ep08-still-04b.webp",
       "caption": {
        "ko": "카페 문 앞. 회장과 지호가 「철거」 공지를 한쪽씩 잡고 같이 뗀다. 둘 다 말이 없다.",
        "en": "At the café door. The president and Jiho each take a side of the 「철거」 (demolition) notice and peel it off together. Neither says anything.",
@@ -843,7 +843,7 @@
      {
       "type": "stage",
       "id": "inside",
-      "still": null,
+      "still": "media/ep08-still-05.webp",
       "caption": {
        "ko": "카페 안. 회장이 빈 컵을 내 앞에 내민다.",
        "en": "Inside the café. The president holds out an empty cup to you.",
@@ -883,7 +883,7 @@
      "en": "A classroom in International Studies, the day before the festival",
      "mn": "Олон улсын сургуулийн танхим, фестивалийн өмнөх өдөр"
     },
-    "still": null,
+    "still": "media/ep08-still-06.webp",
     "kind": "story",
     "items": [
      {
@@ -1066,7 +1066,7 @@
      "en": "The performers' entrance at the concert hall, the afternoon of the festival",
      "mn": "Сургуулийн тоглолтын танхимын оролцогчдын хаалга, фестивалийн өдрийн үдээс хойш"
     },
-    "still": null,
+    "still": "media/ep08-still-07.webp",
     "kind": "story",
     "items": [
      {
@@ -1091,7 +1091,7 @@
      {
       "type": "stage",
       "id": "wristband",
-      "still": null,
+      "still": "media/ep08-still-07b.webp",
       "caption": {
        "ko": "띠를 손목에 감는데, 입구 옆 계단에서 낯익은 목소리가 들린다.",
        "en": "As you wrap the band around your wrist, you hear a familiar voice from the stairs by the entrance.",
@@ -1119,7 +1119,7 @@
      {
       "type": "stage",
       "id": "booth",
-      "still": null,
+      "still": "media/ep08-still-08.webp",
       "caption": {
        "ko": "학교 방송국 라디오 부스, 축제 특집 인터뷰. 헤드폰을 쓴 진행자 맞은편에 앉자 빨간 불이 켜진다.",
        "en": "The campus radio booth, for a special festival interview. You sit down across from a host in headphones, and the red light comes on.",
@@ -1359,7 +1359,7 @@
      "en": "The concert hall, rehearsal on festival day",
      "mn": "Сургуулийн тоглолтын танхим, фестивалийн өдрийн сургуулилт"
     },
-    "still": null,
+    "still": "media/ep08-still-10.webp",
     "kind": "story",
     "items": [
      {
@@ -1454,7 +1454,7 @@
      "en": "Backstage at the concert hall, before the curtain goes up",
      "mn": "Сургуулийн тоглолтын танхимын тайзны ард, хөшиг нээгдэхээс өмнө"
     },
-    "still": null,
+    "still": "media/ep08-still-11.webp",
     "kind": "story",
     "items": [
      {
@@ -1636,7 +1636,7 @@
      {
       "type": "stage",
       "id": "front-row",
-      "still": null,
+      "still": "media/ep08-still-12.webp",
       "caption": {
        "ko": "객석. 하린이 맨 앞 줄 가운데로 내려가고, 내가 뒤따른다. 객석 안내를 맡은 지호가 수첩을 들고 막아선다.",
        "en": "In the seats. Harin goes down to the middle of the front row, and you follow. Jiho, who's working as an usher, steps in front of you with a notebook.",
@@ -1692,7 +1692,7 @@
      {
       "type": "stage",
       "id": "cover",
-      "still": null,
+      "still": "media/ep08-still-12b.webp",
       "caption": {
        "ko": "하린이 휴대폰을 자리에 기대 세우고 검은 천으로 감싼다. 카메라만 무대를 본다.",
        "en": "Harin props the phone up on the seat and wraps it in black cloth. Only the camera faces the stage.",
@@ -1702,7 +1702,7 @@
      {
       "type": "stage",
       "id": "curtain",
-      "still": null,
+      "still": "media/ep08-still-12c.webp",
       "caption": {
        "ko": "다시 무대 뒤. 막 너머에서 앞 무대의 인사가 들린다.",
        "en": "Backstage again. Through the curtain, you hear the act before yours saying hello.",
@@ -1733,8 +1733,8 @@
       "type": "stage",
       "id": "hand-over",
       "still": {
-       "idol": null,
-       "actor": null
+       "idol": "media/ep08-still-12ci.webp",
+       "actor": "media/ep08-still-12ca.webp"
       },
       "caption": {
        "idol": {
@@ -1809,8 +1809,8 @@
       "type": "stage",
       "id": "hands",
       "still": {
-       "rivet": null,
-       "noctin": null
+       "rivet": "media/ep08-still-12d-r.webp",
+       "noctin": "media/ep08-still-12d-n.webp"
       },
       "caption": {
        "ko": "다섯 손이 처음으로 포개진다. 아무도 구호를 외치지 않는다.",
@@ -1844,10 +1844,10 @@
     },
     "still": {
      "idol": {
-      "rivet": null,
-      "noctin": null
+      "rivet": "media/ep08-still-13o-r.webp",
+      "noctin": "media/ep08-still-13o-n.webp"
      },
-     "actor": null
+     "actor": "media/ep08-still-13s.webp"
     },
     "kind": "story",
     "noMeaning": true,
@@ -1906,7 +1906,7 @@
      {
       "type": "stage",
       "id": "song-ends",
-      "still": null,
+      "still": "media/ep08-still-13s.webp",
       "caption": {
        "ko": "노래가 끝난다. 다섯의 숨소리가 한 박자로 들린다. 조명이 꺼지고, 큰 화면에 「안녕, 서울」 1화가 흐른다.",
        "en": "The song ends. You can hear the five of you breathing in time. The lights go down, and episode 1 of “Hello, Seoul” plays on the big screen.",
@@ -1918,8 +1918,8 @@
       "type": "stage",
       "id": "lineup-idol",
       "still": {
-       "rivet": null,
-       "noctin": null
+       "rivet": "media/ep08-still-13i-r.webp",
+       "noctin": "media/ep08-still-13i-n.webp"
       },
       "caption": {
        "ko": "상영이 끝나고 불이 켜진다. 다섯이 어깨를 나란히 하고 무대 앞에 선다. 내 자리는 한가운데다.",
@@ -2341,7 +2341,7 @@
       "meaning": "{name}! {name}! We love you!",
       "meaningMn": "{name}! {name}! Бид чамд хайртай!",
       "audio": "media/ep08-audience-03.mp3",
-      "still": null,
+      "still": "media/ep08-still-13q.webp",
       "only": "idol"
      },
      {
@@ -2369,8 +2369,8 @@
       "type": "stage",
       "id": "curtain-falls-idol",
       "still": {
-       "rivet": null,
-       "noctin": null
+       "rivet": "media/ep08-still-13i-r.webp",
+       "noctin": "media/ep08-still-13i-n.webp"
       },
       "caption": {
        "ko": "다섯이 손을 잡고 높이 들었다가 같이 고개를 숙인다. 통역 없이 3분. 막이 내린다.",
@@ -2383,8 +2383,8 @@
       "type": "stage",
       "id": "lineup-actor",
       "still": {
-       "rivet": null,
-       "noctin": null
+       "rivet": "media/ep08-still-13a-r.webp",
+       "noctin": "media/ep08-still-13a-n.webp"
       },
       "caption": {
        "ko": "상영이 끝나고 불이 켜진다. 출연진 다섯이 함께 걸어 나와 화면 앞에 나란히 선다. 내 자리는 한가운데다.",
@@ -2779,7 +2779,7 @@
      {
       "type": "stage",
       "id": "stairs",
-      "still": null,
+      "still": "media/ep08-still-14.webp",
       "caption": {
        "ko": "무대 뒤 계단. 하린이 휴대폰의 천을 걷고 소리를 켜서 말없이 건넨다. 그리고 무전을 받으며 돌아선다.",
        "en": "The backstage stairs. Harin takes the cloth off your phone, turns the sound on, and hands it to you without a word. Then a call comes in on the radio, and Harin turns away.",
@@ -2802,7 +2802,7 @@
        "en": "Call time 47 min",
        "mn": "Дуудлагын хугацаа 47 минут"
       },
-      "still": null
+      "still": "media/ep08-still-14b.webp"
      },
      {
       "type": "stage",
@@ -2840,7 +2840,7 @@
      "en": "The backstage stairs, after the curtain comes down",
      "mn": "Тайзны ар талын шат, хөшиг хаагдсаны дараа"
     },
-    "still": null,
+    "still": "media/ep08-still-14b.webp",
     "kind": "story",
     "items": [
      {
@@ -2878,8 +2878,8 @@
       "type": "stage",
       "id": "footsteps",
       "still": {
-       "rivet": null,
-       "noctin": null
+       "rivet": "media/ep08-still-14c-r.webp",
+       "noctin": "media/ep08-still-14c-n.webp"
       },
       "caption": {
        "rivet": {
@@ -3006,7 +3006,7 @@
      {
       "type": "stage",
       "id": "cafeteria",
-      "still": null,
+      "still": "media/ep08-still-15.webp",
       "caption": {
        "ko": "그날 밤, 문 닫은 학생 식당. 이모가 불 하나를 켠다. 휴대폰을 식탁에 세워 둔다. 화면에는 엄마의 손만 보이고, 벽시계 소리가 들린다.",
        "en": "That night, in the closed cafeteria. The cook turns on one light. You prop your phone up on the table. All you can see on the screen is Mom's hands, and you can hear the wall clock ticking.",
@@ -3063,7 +3063,7 @@
      {
       "type": "stage",
       "id": "table",
-      "still": null,
+      "still": "media/ep08-still-15b.webp",
       "caption": {
        "ko": "이모가 밥상을 차린다. 내가 늘 먹던 그대로다.",
        "en": "The cook sets the table. It's just what you always have.",
@@ -3129,7 +3129,7 @@
      {
       "type": "stage",
       "id": "door-note",
-      "still": null,
+      "still": "media/ep08-still-16.webp",
       "caption": {
        "ko": "그날 밤, 기숙사 방문 앞. 옆방 사람이 포스트잇 한 장을 붙여 두었다.",
        "en": "That night, at your dorm room door. The person next door has left a sticky note.",
@@ -3156,7 +3156,7 @@
      {
       "type": "stage",
       "id": "drawer",
-      "still": null,
+      "still": "media/ep08-still-16b.webp",
       "caption": {
        "ko": "책상 서랍을 연다. 그동안 받은 포스트잇이 모여 있다.",
        "en": "You open your desk drawer. All the sticky notes you've gotten so far are in there.",
@@ -3167,8 +3167,8 @@
       "type": "stage",
       "id": "group-photo",
       "still": {
-       "rivet": null,
-       "noctin": null
+       "rivet": "media/ep08-still-12d-r.webp",
+       "noctin": "media/ep08-still-12d-n.webp"
       },
       "caption": {
        "ko": "휴대폰이 울린다. 다섯의 방에 사진 한 장이 올라왔다. 막이 오르기 전에 포개진 다섯 손이다.",
@@ -3306,7 +3306,7 @@
      {
       "type": "stage",
       "id": "next-morning",
-      "still": null,
+      "still": "media/ep08-still-16c.webp",
       "caption": {
        "ko": "다음 날 아침. 축제는 끝났는데 다섯의 방은 또 울린다.",
        "en": "The next morning. The festival is over, but the group chat buzzes again.",
@@ -3381,7 +3381,7 @@
      "en": "After the story",
      "mn": "Түүх дууссаны дараа"
     },
-    "still": null,
+    "still": "media/ep08-still-01.webp",
     "kind": "review",
     "goal": "s1e08-1",
     "candidates": [
@@ -3985,7 +3985,7 @@
        },
        {
         "ep": 8,
-        "still": null
+        "still": "media/ep08-still-17.webp"
        }
       ]
      },
@@ -4065,11 +4065,11 @@
   "next": null,
   "assets": {
    "poster": {
-    "rivet": null,
-    "noctin": null
+    "rivet": "media/ep08-still-12d-r.webp",
+    "noctin": "media/ep08-still-12d-n.webp"
    },
-   "backdrop": null,
-   "wrap": null
+   "backdrop": "media/ep08-backdrop.webp",
+   "wrap": "media/ep08-still-17.webp"
   }
  },
  "reveals": {

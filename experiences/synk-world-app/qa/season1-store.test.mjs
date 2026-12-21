@@ -26,8 +26,8 @@ function record({storage=memory(),phase='synced',rejected=0,now=9000,owner='acc-
  return {progress,storage,state,store:createSeason1Store({progress:()=>progress}),saved:()=>JSON.parse(storage.getItem(LIFE_PROGRESS_KEY)??'null')};
 }
 
-test('스위치: 12-16에 2화를 열어 어느 주소에서나 열린다. 3화부터 7화도 열린 화에 있어 어느 주소에서나 열린다. 8화는 아직 닫혀 있다',()=>{
- assert.deepEqual([...열린화],['s1e02','s1e03','s1e04','s1e05','s1e06','s1e07'],'2화는 말하기 서버(운영 v54)와 진도 기록 회차 번호 재검수 뒤에, 3화와 4화, 5화는 대사가 라이브 은행에 있어 그대로, 6화와 7화는 새 대사 판을 받는 말하기 서버를 먼저 올린 뒤 연다');
+test('스위치: 12-16에 2화를 열어 어느 주소에서나 열린다. 3화부터 마지막 8화까지 모두 열린 화에 있어 어느 주소에서나 열린다',()=>{
+ assert.deepEqual([...열린화],['s1e02','s1e03','s1e04','s1e05','s1e06','s1e07','s1e08'],'2화는 말하기 서버(운영 v54)와 진도 기록 회차 번호 재검수 뒤에, 3화와 4화, 5화는 대사가 라이브 은행에 있어 그대로, 6화부터 8화는 새 대사 판을 받는 말하기 서버를 먼저 올린 뒤 연다');
  assert.ok(Object.isFrozen(열린화));
  for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep2=0'},{hostname:'localhost'}])assert.equal(ep2Open(at),true,JSON.stringify(at));
  for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep3=0'},{hostname:'localhost'}])assert.equal(ep3Open(at),true,JSON.stringify(at));
@@ -35,7 +35,7 @@ test('스위치: 12-16에 2화를 열어 어느 주소에서나 열린다. 3화�
  for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep5=0'},{hostname:'localhost'}])assert.equal(ep5Open(at),true,JSON.stringify(at));
  for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep6=0'},{hostname:'localhost'}])assert.equal(ep6Open(at),true,JSON.stringify(at));
  for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep7=0'},{hostname:'localhost'}])assert.equal(ep7Open(at),true,JSON.stringify(at));
- for(const [open,name] of [[ep8Open,'ep8']])for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:`?${name}=1`},{hostname:'localhost'}])assert.equal(open(at),false,`${name} ${JSON.stringify(at)}`);
+ for(const at of [{},{hostname:'synk.im'},{hostname:'synk.im',search:'?ep8=0'},{hostname:'localhost'}])assert.equal(ep8Open(at),true,JSON.stringify(at));
 });
 
 test('스위치: 6화부터 8화는 열린 화에 없으면 이 PC 주소에 제 글(ep6=1, ep7=1, ep8=1)을 붙인 때만 열리고, 다른 화의 글로는 열리지 않는다(장 261220-LIFE-seoul-drama-ep6-8-play)',()=>{

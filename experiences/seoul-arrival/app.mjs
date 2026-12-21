@@ -1701,6 +1701,8 @@ async function playLater(ep,cell){
   // 8화는 화 안에 내 객석과 보상이 있다. 1화의 객석을 다시 부르지 않고 말한 줄만 내 팬에 더한 뒤 내 길로 돌아간다
   if(out?.status!=='wrap')return backToRoad();
   if(ep!==EP8)return void crowdScene(out.lines||{},ep);
+  // 8화를 마치면 내 길의 이름이 「내 일정」이 된다(진도 기록 내길이름). 틀을 열 때 실은 앞 기록(held)에는 8화 마침이 없어, 이 판 안에서만 맞춰 둔다(저장하지 않는다. 계정의 마침은 재생기와 부모 창이 적는다)
+  const h=held();state.held={...h,epDone:{...(h.epDone&&typeof h.epDone==='object'?h.epDone:{}),[EP8]:h.epDone?.[EP8]??Date.now()}};
   seatFans(out.lines||{},ep);backToRoad();
 }
 // 장면 기록은 1화 장면 id(s1e01.로 시작)만 받는다 — 2화~8화와 승급 오디션은 진도 기록(drama/s1/진도기록.mjs)에 적고, 여기에 줄을 더해 1화 마침을 밀어내지 않는다(그룹 합류 설계 4절).

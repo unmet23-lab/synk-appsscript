@@ -1549,7 +1549,13 @@
      {
       "type": "stage",
       "id": "open-door",
-      "still": "media/ep07-still-10b.webp",
+      "still": {
+       "idol": {
+        "rivet": "media/ep07-still-10b-r.webp",
+        "noctin": "media/ep07-still-10b-n.webp"
+       },
+       "actor": "media/ep07-still-10b.webp"
+      },
       "caption": {
        "idol": {
         "ko": "복도 모퉁이에서 돌아본다. 문이 아직 열려 있다. 넷이 거울 앞에 내 자리 하나를 비워 두고, 음악을 처음부터 다시 튼다.",

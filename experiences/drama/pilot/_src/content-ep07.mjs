@@ -29,7 +29,7 @@ export const GOAL_LINE = 's1e07-2';
 
 // 사진 원천(experiences/drama/s1/사진/ep07-<칸>.webp) → 재생 사본. 칸은 대본 「칸」의 번호이고, i와 a는 아이돌 문과 배우 문, 끝의 r과 n은 리벳과 녹틴이다.
 // b와 c가 붙은 칸은 같은 자리의 다른 순간이다. 다섯이 연습하는 사진은 6화의 첫 연습을, 다시 듣기의 사진은 1화 학생 식당을 그대로 쓴다.
-export const STILLS = Object.freeze(['01', '02', '03', '04', '05', '06-r', '06-n', '06b-r', '06b-n', '06c-r', '06c-n', '07', '08', '08b', '09', '10-r', '10-n', '10b', '11', '11b', '11c', '12', '13', '13b',
+export const STILLS = Object.freeze(['01', '02', '03', '04', '05', '06-r', '06-n', '06b-r', '06b-n', '06c-r', '06c-n', '07', '08', '08b', '09', '10-r', '10-n', '10b', '10b-r', '10b-n', '11', '11b', '11c', '12', '13', '13b',
  '14', '14b', '14c', '15', '15b', '16']);
 export const stillFile = (n) => `ep07-still-${n}.webp`;
 export const stillSource = (n) => `ep07-${n}.webp`;
@@ -172,7 +172,7 @@ export function storySource({ script = ep07, mn = EP07_MN, text = TEXT } = {}) {
   const 제목 = { byDream: Object.fromEntries(Object.entries(DREAM_OF).map(([part, dream]) => [dream, said(`promise.title.${dream}`, { 말: promise.꿈판[part].제목, 뜻: promise.꿈판[part].제목뜻 })])) };
   out.push(paper('promise', T('paper.promise'), { title: 제목, lines: pieces(promise) }));
   out.push(actor(r.says('리더', '촬영은 그대로')), self(r.says('나', '다음 주 금요일')), actor(r.says('리더', '좋아. 금요일')), actor(r.says('비주얼', '대본 잠깐')));
-  r.note('학생이 복도를 걸어'); out.push(stage('open-door', { still: pic('10b') }));
+  r.note('학생이 복도를 걸어'); out.push(stage('open-door', { still: { idol: { rivet: pic('10b-r'), noctin: pic('10b-n') }, actor: pic('10b') } }));
   r.note('며칠 뒤 밤, 카페'); out.push(stage('cafe', { still: pic('11') }));
   out.push(paper('statement-1', T('paper.statement'), { lines: pieces(r.shows('사유서', '물의를')) }));
   r.note('서하가 장부를'); out.push(stage('seoha-by'));

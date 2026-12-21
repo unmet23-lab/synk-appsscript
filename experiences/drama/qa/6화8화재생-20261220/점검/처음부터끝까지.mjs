@@ -107,6 +107,15 @@ async function throughCrowd(page, name) {
   await noMom(road); await pause(500); await lab.shot(page, `${name}-내길`);
   return { road, fans };
 }
+// 8화는 화 안에 객석과 보상이 있어, 마치면 1화의 객석을 다시 부르지 않고 바로 내 길로 돌아온다(app.mjs). 팬 수는 내 길 위의 「내 팬」에서 읽는다.
+async function straightToRoad(page, name) {
+  const road = await lab.frameAt(page, '/seoul-arrival/');
+  await road.waitForSelector('#s-path.on #road .ep5', { timeout: 40e3 });
+  check('8화를 마치면 객석을 다시 부르지 않고 내 길로 돌아온다', !(await road.locator('#s-crowd.on').count()));
+  await noMom(road); await pause(700); await lab.shot(page, `${name}-내길`);
+  const fans = Number((await road.locator('#fansBtn').innerText()).match(/\d+/u)?.[0]);
+  return { road, fans };
+}
 
 /* ── 기록 ── */
 const season = (account) => account.life()?.season1 ?? null;
@@ -161,7 +170,7 @@ async function episode(page, road, account, device, ep, name, { lang = 'ko', pic
   check(`${ep}화를 처음 마친 수를 한 번만 보냈고 이름, 팀, 색이 없다`, visits(device, ep).length === 1 && !secrets.test(visits(device, ep)[0]), JSON.stringify(device.visits));
   if (lesson.next) check(`${ep}화 끝에 다음 화 예고가 보인다`, wrap.includes(lesson.next.title[lang]) && wrap.includes(lesson.next.line[lang]), wrap.slice(-260));
   await stage.click('road');
-  return throughCrowd(page, `${name}-${ep}화뒤`);
+  return ep === 8 ? straightToRoad(page, `${name}-${ep}화뒤`) : throughCrowd(page, `${name}-${ep}화뒤`);
 }
 // 가족 이야기의 답, 나라 물음의 답, 엄마에게 한 말은 계정 어디에도 적히지 않는다(한계 잣대). 이 판이 부른 이름으로 찾는다.
 const FAMILY = /family|가족안내|나라물음|momSaid/u;
@@ -184,12 +193,12 @@ const runs = {
     if (lang === 'ko') same(`${EP}화 단추의 글`, [open.here?.go, open.startHere], [`${EP}화 시작`, `${EP}화 시작`]);
 
     const here = await episode(page, mid.road, account, device, EP, name, { lang, picks }), done = await steps(here.road);
-    check(`객석의 팬이 ${P}화 뒤보다 늘었다`, here.fans > mid.fans, `${mid.fans} → ${here.fans}`);
+    check(`${EP === 8 ? '내 팬' : '객석의 팬'}이 ${P}화 뒤보다 늘었다`, here.fans > mid.fans, `${mid.fans} → ${here.fans}`);
     check(`${EP}화 칸은 끝났다고 말하고 다시 할 수 있으며, 큰 단추는 학교다`, done.here?.done && done.here.go && !done.startHere && done.home, JSON.stringify(done));
     if (EP < 8) check(`${EP + 1}화를 열지 않았으면 그 칸은 「곧 열려요」다`, done.next ? true : !done.startNext, JSON.stringify(done.next));
     same('합격, 방, 멤버 색, 고친 대사가 그대로다', { ...facts(account), room6: null }, { ...had, room6: null });
     if (EP === 6) check('6화 밤의 방이 계정에 남았다', facts(account).room6);
-    if (EP === 8) { const text = (await here.road.locator('#s-path').innerText()).replace(/\s+/gu, ' '); check('8화를 마치면 길의 이름이 「내 일정」이다', lang !== 'ko' || text.includes('내 일정'), text.slice(0, 160)); }
+    if (EP === 8) { const name = await here.road.locator('#s-path').getAttribute('aria-label'); check('8화를 마치면 길의 이름(내 길 화면의 이름표)이 「내 일정」이다', lang !== 'ko' || name === '내 일정', name); }
     check('가족 이야기와 나라 물음의 답은 계정에 없다', !FAMILY.test(JSON.stringify(account.life())), '');
     await here.road.locator('#goHome').click();
     const school = await schoolAt(page).catch((error) => { console.log(`     ${error.message.slice(0, 200)}`); return null; });
@@ -263,15 +272,17 @@ const runs = {
   // 마지막 장면에서 연결이 끊겼다: 이 기기에 저장했다고 말하고, 이어지면 계정에 닿는다. 셈은 한 번이다.
   async 끊김() {
     const id = `s1e0${EP}`, lastScene = NAMES[EP].length - 1, account = await student(after({})), device = await newDevice({ account, label: '끊김' }), page = await device.window(OPEN), stage = await play(page, await openRoad(page), EP);
-    let cut = false;
-    await walk(stage, { picks: picksOf(), limit: 600e3, until: (now) => now.gos.includes('road'), each: async (now) => { if (!cut && (now.tag.startsWith(`EP.0${EP} Scene ${lastScene}`) || now.gos.includes('finish'))) { cut = true; await until(() => season(account)?.run?.day === lastScene, 10e3); account.offline = true; } } });
-    const told = (await stage.frame.evaluate(() => document.querySelector('#panel').innerText)).replace(/\s+/gu, ' ');
+    // 8화는 오늘 기록에서 저장을 알린 뒤 내 객석과 쿠키로 이어지고 내 길 단추는 쿠키에 있다. 그래서 끊은 뒤 지나간 판의 글을 모두 모아 본다
+    let cut = false, seen = '';
+    const panel = async () => (await stage.frame.evaluate(() => document.querySelector('#panel')?.innerText ?? '')).replace(/\s+/gu, ' ');
+    await walk(stage, { picks: picksOf(), limit: 600e3, until: (now) => now.gos.includes('road'), each: async (now) => { if (!cut && (now.tag.startsWith(`EP.0${EP} Scene ${lastScene}`) || now.gos.includes('finish'))) { cut = true; await until(() => season(account)?.run?.day === lastScene, 10e3); account.offline = true; } else if (cut) seen += ` ${await panel()}`; } });
+    const told = `${seen} ${await panel()}`;
     await pause(400); await lab.shot(page, '끊김-끝');
     check('마지막 이야기 장면에서 끊었다', cut);
     check('끊긴 동안에는 이 기기에 저장했다고 말한다', /이 기기에 저장했어요/u.test(told), told.slice(-200));
     account.offline = false;
     await stage.click('road');
-    await throughCrowd(page, '끊김');
+    await (EP === 8 ? straightToRoad : throughCrowd)(page, '끊김');
     await until(() => season(account)?.epDone?.[id], 40e3);
     check('이어지면 마친 때가 계정에 닿는다', Number.isFinite(season(account)?.epDone?.[id]), JSON.stringify(season(account)?.epDone));
     check('셈은 모두 합쳐 한 번이다', visits(device, EP).length === 1, JSON.stringify(device.visits));
