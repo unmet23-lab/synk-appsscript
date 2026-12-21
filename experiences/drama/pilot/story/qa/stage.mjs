@@ -25,16 +25,26 @@ export const hasLesson = (ep) => fs.existsSync(path.join(ROOT, PILOT, `world-les
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const pause = (ms) => new Promise((res) => { setTimeout(res, ms); });
-// 2화부터 7화의 사진과 소리는 재생 사본(media/, git 밖)을 쓰고, 아직 만들지 않은 작업 사본에서는 저장소에 든 원본을 낸다.
+// 재생 사본(media/, git 밖)을 만들지 않은 검사 환경에서는 강의가 지정한 저장소 원본을 낸다.
 // 4화부터의 강의 원천은 만드는 중일 수 있어 읽히는 것만 쓴다. 5화 방의 멤버 얼굴(F12 등)은 화면조각의 얼굴 원본이다.
 const later = [];
-for (const name of ['content-ep04.mjs', 'content-ep05.mjs', 'content-ep06.mjs', 'content-ep07.mjs']) {
+for (const name of ['content-ep04.mjs', 'content-ep05.mjs', 'content-ep06.mjs', 'content-ep07.mjs', 'content-ep08.mjs']) {
   try { later.push(await import(`../../_src/${name}`)); } catch { /* 아직 없는 원천 */ }
 }
-const sources = (mod) => { try { const { BACKDROP, STILLS, stillFile, stillSource, storySounds } = mod; return [...[...storySounds()].map(([file, { source }]) => [file, `소리/${source}`]), ...STILLS.map((n) => [stillFile(n), `사진/${stillSource(n)}`]), [BACKDROP.file, `사진/${stillSource(BACKDROP.from)}`]]; } catch { return []; } };
-const FACE_DIR = path.join(ROOT, 'experiences/drama/s1/화면조각/얼굴');
-const ORIGINALS = new Map([...[...later].reverse(), ep03, ep02].flatMap(sources)
-  .concat(fs.existsSync(FACE_DIR) ? fs.readdirSync(FACE_DIR).filter((x) => x.endsWith('.webp')).map((x) => [x, `화면조각/얼굴/${x}`]) : []));
+const SEASON = path.join(ROOT, 'experiences/drama/s1');
+const FACE_DIR = path.join(SEASON, '화면조각/얼굴');
+const ORIGINALS = new Map([['taeo-still.webp', path.join(ROOT, PILOT, 'story/fixtures/taeo-still.webp')]]);
+for (const { BACKDROP, STILLS, stillFile, stillSource, storySounds, PICTURES = [] } of [...later.reverse(), ep03, ep02]) {
+  for (const [file, { source, from }] of storySounds()) {
+    ORIGINALS.set(file, from ? path.join(ROOT, from) : path.join(SEASON, '소리', source));
+  }
+  for (const n of STILLS) ORIGINALS.set(stillFile(n), path.join(SEASON, '사진', stillSource(n)));
+  ORIGINALS.set(BACKDROP.file, path.join(SEASON, '사진', stillSource(BACKDROP.from)));
+  for (const [file, source] of PICTURES) ORIGINALS.set(file, path.join(ROOT, source));
+}
+if (fs.existsSync(FACE_DIR)) {
+  for (const file of fs.readdirSync(FACE_DIR)) if (file.endsWith('.webp')) ORIGINALS.set(file, path.join(FACE_DIR, file));
+}
 // media/를 만들지 않은 검사 사본에서는 build-drama-pilot-assets.mjs에 쓰는 원본 글꼴을 읽는다.
 const FONT_SOURCES = new Map([
   ['SUIT-Variable.woff2', 'SUIT/SUIT-Variable.woff2'],
@@ -46,8 +56,7 @@ const FONT_SOURCES = new Map([
 const original = (rel) => {
   const font = FONT_SOURCES.get(rel.slice(`${PILOT}media/`.length));
   if (font) return path.join(ROOT, 'docs/브랜드_폰트', font);
-  const name = ORIGINALS.get(path.posix.basename(rel));
-  return name ? path.join(ROOT, 'experiences/drama/s1', name) : null;
+  return ORIGINALS.get(path.posix.basename(rel));
 };
 // 그리지 않는 구. 구는 보이기만 하고 일은 #orbBtn이 하므로, 구의 그림을 보지 않는 시험은 이것으로 가볍게 돈다.
 const PLAIN_ORB = 'export const createOrbTheme = (x) => x;\nexport const createOrb = () => ({ setState() {}, setAudioLevel() {}, attachAudioSource: () => () => {} });\n';

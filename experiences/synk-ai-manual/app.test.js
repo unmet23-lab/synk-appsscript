@@ -732,12 +732,20 @@ function englishPage(dir) {
   assert.ok(files.every(f => f.path.startsWith('AI_Workspace_Kit_EN/')), '설치 안내가 말하는 폴더 이름');
 }
 
+// 배포 중인 판과 무관하게 별도 프로세스에서 사전예약 판을 짓는다. 원본 설정과 dist는 건드리지 않는다.
+function buildPreorder(out, env = {}) {
+  return spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import copy from './src/copy.js';
+    copy.PREORDER.on = true;
+    await import('./build.mjs');
+  `], { cwd: HERE, encoding: 'utf8', env: { ...process.env, ...env, SYNK_MANUAL_OUT: out } });
+}
+
 test('사전예약 판(12-01, 12-19): 사전예약 안내와 「이미 구매하신 독자」 입구 · 책 본문 · 영어 쪽을 함께 짓는다', t => {
-  if (!C.PREORDER.on) { t.skip('사전예약 판이 꺼져 있다'); return; }
   if (!글꼴도구()) { t.skip('fontTools · brotli가 없다'); return; }
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-pre-'));
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
-  const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out } });
+  const r = buildPreorder(out);
   assert.equal(r.status, 0, r.stderr);
   const dir = path.join(out, 'ai', 'manual');
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
@@ -782,8 +790,9 @@ test('사전예약 판(12-01, 12-19): 사전예약 안내와 「이미 구매하
   const pre = fs.readFileSync(path.join(dir, 'preorder.js'), 'utf8');
   for (const leak of [...C.READER.hashes, C.READER.salt, 'book-data', 'pn-fallback']) assert.ok(!pre.includes(leak), `사전예약 접수 글에 책 판 값이 새지 않는다: ${leak}`);
   assert.doesNotMatch(pre, /\/\*/, '원천 주석을 싣지 않는다');
-  // 스크립트도 내부 메모 없이 싣고, 값은 원천과 같다
-  for (const [file, want] of [['copy.js', C], ['en/copy.js', null]]) {
+  // 사전예약을 켠 시험 사본은 그 스위치 외에 원본 설정이 달라지면 안 된다.
+  const expectedCopy = { ...C, PREORDER: { ...C.PREORDER, on: true } };
+  for (const [file, want] of [['copy.js', expectedCopy], ['en/copy.js', null]]) {
     const src = fs.readFileSync(path.join(dir, file), 'utf8');
     const box = {};
     require('node:vm').runInNewContext(src, box);
@@ -804,9 +813,9 @@ test('사전예약 판(12-01, 12-19): 사전예약 안내와 「이미 구매하
   assert.doesNotMatch(sample, /아래 레시피로|아래는/);
   assert.ok(!sample.includes(w.recipe.prompt.split('\n').at(-1)), '레시피는 한 줄 맛보기만 싣는다');
   assert.ok(html.indexOf('mn-sample') > html.indexOf('class="mn-peek"'), '샘플 카드는 흐린 예시 그림 아래');
-  // 12주 시즌제 안내와 PULSE 다리
-  assert.match(html, /12주/);
-  assert.match(html, /월 구독/);
+  // 1년 업데이트 안내와 PULSE 다리
+  assert.match(html, /출간 후 1년 동안/);
+  assert.match(html, /자동으로 다시 결제되지 않습니다/);
   assert.match(html, /<a class="mn-bridge" href="\/studio\/fit\/"><b class="arr">SYNK PULSE 광고 영상 제작<\/b><span>직접 만들기 벅찬 신제품 메인 광고는 전문가에게 맡겨 보세요\. 60초 무료 광고 진단부터 시작합니다\.<\/span><\/a>/);
   assert.ok(html.includes(SOLIO_BRIDGE), '솔리오 다리 카드는 두 판 모두 확정 문구(12-09)');
   assert.ok(html.includes(SOLIO_TIP), '킷 아래 솔리오 안내');
@@ -944,14 +953,14 @@ test('사전예약 접수(12-07): 이메일 꼴 · 들어온 곳은 웹북과 �
   assert.doesNotMatch(src, /localStorage|sessionStorage/, '이메일을 이 브라우저에 남기지 않는다');
 });
 
-test('실제 자료: 시즌 1은 12주, 출시 전 판결은 시즌 회차로 세지 않는다(주간 글은 매주 맨 앞에 늘어난다)', () => {
+test('실제 자료: 시즌 1은 1년(52회), 출시 전 판결은 시즌 회차로 세지 않는다(주간 글은 매주 맨 앞에 늘어난다)', () => {
   const patch = realPatch();
-  assert.deepEqual(patch.season, { name: '시즌 1 (12주)', start: '2027-02-01', promised: 12 });
+  assert.deepEqual(patch.season, { name: '시즌 1 (1년)', start: '2027-02-01', promised: 52 });
   assert.ok(patch.weeks[0].week >= '2026-12-14', patch.weeks[0].week);
   assert.ok(patch.weeks.some(w => w.week === '2026-12-07'), '지난 주 글은 남는다');
   assert.equal(M.weekTitle('2026-12-07'), '12월 1주차 업데이트');
   const before = patch.weeks.filter(w => w.week < patch.season.start);
-  assert.equal(M.countLabel(before, patch.season), '시즌 1 (12주) 시작 전', '출시 전 판결은 시즌 회차로 세지 않는다');
+  assert.equal(M.countLabel(before, patch.season), '시즌 1 (1년) 시작 전', '출시 전 판결은 시즌 회차로 세지 않는다');
 });
 
 test('GB1: 보낸 주소를 고정하고 보내는 동안 칸을 잠그며, 완료 문구는 보낸 주소로 쓴다(실패하면 잠금을 푼다)', async () => {
@@ -1009,8 +1018,8 @@ test('GB2 · CB1~CB10: 사전예약 동의 문구가 폼 항목과 맞고, 웹�
   // 폼의 객관식 보기 글은 한 글자도 바꾸지 않는다(다르면 폼이 거절한다)
   assert.equal(C.FORM.consentValue, '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.');
   assert.equal(C.FORM.typeValue, '출시 소식 문의');
-  assert.ok(pre.includes('<h2 id="pre-say" class="mn-say">출간 후 12주 동안<br>매주 월요일 웹북이 업데이트됩니다</h2>'));
-  assert.ok(pre.includes('<li><b>시즌 1, 12회</b><span>출간 후 매주 월요일, 실무 검증을 거친 도구 판결이 총 12회 웹북에 업데이트됩니다.</span></li>'));
+  assert.ok(pre.includes('<h2 id="pre-say" class="mn-say">출간 후 1년 동안<br>매주 월요일 웹북이 업데이트됩니다</h2>'));
+  assert.ok(pre.includes('<li><b>1년, 52회</b><span>출간 후 매주 월요일, 실무 검증을 거친 도구 판결이 총 52회 웹북에 업데이트됩니다.</span></li>'));
   assert.doesNotMatch(pre, /세팅값|지시문|첫 시즌|개인정보 처리방침/);
   assert.doesNotMatch(html, /개인정보 처리방침/);
   assert.equal(C.T.privacyLink, '개인정보처리방침');
@@ -1138,13 +1147,11 @@ test('구매처 줄: 스위치를 켜고 사전예약 판이 아닐 때만, 판�
   assert.ok(html.includes('<a class="go arr" href="https://kmong.com/gig/899460" rel="noopener" data-channel="kmong">크몽</a>'));
   assert.doesNotMatch(html, /gumroad|whop\.com|BUILD:BUY/, '영문 판매처는 한국어 웹북에 싣지 않는다');
   assert.ok(html.indexOf('class="mn-buy"') < html.indexOf('id="book"'), '웹북 문턱 앞(열람 코드 안내 칸)');
-  if (C.PREORDER.on) {
-    const pre = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-buypre-'));
-    t.after(() => fs.rmSync(pre, { recursive: true, force: true }));
-    const p = spawnSync(process.execPath, [path.join(HERE, 'build.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: pre, SYNK_CHANNELS_FILE: file } });
-    assert.equal(p.status, 0, p.stderr);
-    assert.doesNotMatch(fs.readFileSync(path.join(pre, 'ai', 'manual', 'index.html'), 'utf8'), /mn-buy|kmong\.com/, '사전예약 판에는 켜져 있어도 싣지 않는다');
-  }
+  const pre = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-buypre-'));
+  t.after(() => fs.rmSync(pre, { recursive: true, force: true }));
+  const p = buildPreorder(pre, { SYNK_CHANNELS_FILE: file });
+  assert.equal(p.status, 0, p.stderr);
+  assert.doesNotMatch(fs.readFileSync(path.join(pre, 'ai', 'manual', 'index.html'), 'utf8'), /mn-buy|kmong\.com/, '사전예약 판에는 켜져 있어도 싣지 않는다');
   // 꼴이 틀린 원장이면 빌드가 멈춘다
   const bad = tmpChannels(t, d => { d.channels[3].status = 'approved'; d.channels[3].url = null; return d; });
   const b = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--책판'], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out, SYNK_CHANNELS_FILE: bad } });
