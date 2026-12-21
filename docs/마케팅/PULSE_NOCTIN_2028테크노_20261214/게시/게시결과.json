@@ -281,6 +281,84 @@
       "판본": "EP.02 멤버 숏폼 02 JAYDEN & TAEHYUK RAIN DUO",
       "승인": "유호님 2026-12-21 「전부 승인할게. 니가 알아서 해줘」",
       "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-21T10:12:00+09:00",
+      "주소": "https://www.youtube.com/shorts/NCYQDsb9SLs",
+      "게시물ID": "NCYQDsb9SLs",
+      "방법": "ego-browser · Profile 7(@synkpulse · UCvCOJtdC-JgotRgAsbdNFBg) · noctin_ep03_zero_hour.mp4(27.5s, 1080x1920) · 13-ep03-zero-hour-master/공식게시_문구표.json 원문(youtube_pulse) · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200, Data API public 및 제목·설명 원문 일치, Studio 수정 화면 AI 사용 예·아동용 아님·공개 재확인",
+      "AI라벨": true,
+      "판본": "EP.03 ZERO HOUR",
+      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-21T10:14:00+09:00",
+      "주소": "https://www.youtube.com/shorts/MRGULAwHVDQ",
+      "게시물ID": "MRGULAwHVDQ",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk · UCtw3xrupij61YVBR_IgBVUQ) · noctin_ep03_zero_hour.mp4(27.5s) · 13-ep03-zero-hour-master/공식게시_문구표.json 원문(youtube_artist) · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200, Data API public 및 원문 일치, Studio 수정 화면 AI 사용 예·아동용 아님·공개 재확인",
+      "AI라벨": true,
+      "판본": "EP.03 ZERO HOUR",
+      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-21T10:18:00+09:00",
+      "주소": "https://www.instagram.com/synkpulse/reel/DhMQY0dhuve/",
+      "게시물ID": "DhMQY0dhuve",
+      "방법": "ego-browser · Profile 21(@synkpulse) · noctin_ep03_zero_hour.mp4 · 13-ep03-zero-hour-master/공식게시_문구표.json 원문(instagram) · 9:16 Original · 커스텀 커버 · Add AI label 켬 · Facebook 교차 공유 끔",
+      "확인": "비로그인 HTTP 200, 릴스 화면 AI content 표시 및 캡션 원문 일치 확인",
+      "AI라벨": true,
+      "판본": "EP.03 ZERO HOUR",
+      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-facebook",
+      "상태": "게시됨",
+      "시각": "2026-12-21T10:22:00+09:00",
+      "주소": "https://www.facebook.com/reel/1818435585881389/",
+      "게시물ID": "1818435585881389",
+      "방법": "ego-browser · Profile 5(SYNK PULSE Business Suite) · noctin_ep03_zero_hour.mp4 · 13-ep03-zero-hour-master/공식게시_문구표.json 원문(facebook) · Facebook 단독 릴스 · 전체 공개 · 릴스 수정에서 AI 레이블 켬 저장(완료 후 개인 프로필 복귀)",
+      "확인": "비로그인 HTTP 200, 릴스 수정 화면 재열기에서 AI 레이블 aria-checked=true 확인",
+      "AI라벨": true,
+      "판본": "EP.03 ZERO HOUR",
+      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-x",
+      "실계정": "yuhobuilds-x",
+      "상태": "게시됨",
+      "시각": "2026-12-21T10:25:00+09:00",
+      "주소": "https://x.com/synk_pulse/status/2134822993213989059",
+      "게시물ID": "2134822993213989059",
+      "답글주소": "https://x.com/synk_pulse/status/2134823093252263939",
+      "방법": "ego-browser · Profile 7(@synk_pulse) · noctin_ep03_zero_hour.mp4 · 13-ep03-zero-hour-master/공식게시_문구표.json 원문(x.글[0]) · Made with AI 켬 · 답글 2134823093252263939(x.글[1] + 커버 PNG, Made with AI 켬)",
+      "확인": "본글·답글 모두 비로그인 oEmbed HTTP 200 및 Made with AI 표시 확인",
+      "AI라벨": true,
+      "판본": "EP.03 ZERO HOUR",
+      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-tiktok",
+      "상태": "막힘",
+      "시각": "2026-12-21T10:28:00+09:00",
+      "방법": "ego-browser · Profile 7 TikTok Studio",
+      "확인": "Profile 7 틱톡 로그인 만료 상태 유지(EP.02와 동일 사유). 유호님 재로그인 후 EP.02·EP.03 일괄 게시",
+      "AI라벨": null,
+      "판본": "EP.03 ZERO HOUR",
+      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     }
   ]
 }

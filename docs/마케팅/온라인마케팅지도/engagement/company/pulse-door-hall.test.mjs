@@ -243,12 +243,12 @@ test('복도: 현행 출연진 16종(버추얼 아이돌 8명 · 전속 솔로 �
   for(const item of films)assert.equal(FINISHED_FILMS.find(film=>film.id===item.id)?.orientation,'portrait',item.id);
   // 2026-11-26: 남긴 세 편은 모두 가로라 복도에는 모델만 섰다. 세로 작품을 다시 올리면 저절로 사이에 선다.
   // 12-06: 세로라도 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있으면 서지 않는다.
-  // 12-15: 세로 공모전 수상작 「잠깐」은 작품 쪽과 상영 창에서만 보이고, 저희 아이돌 데뷔 필름 두 편(NOCTIN · RIVET)이 복도 모델 사이에 선다.
+  // 세로 공모전 수상작 「잠깐」은 작품 쪽과 상영 창에서만 보인다.
   assert.equal(films.length,FINISHED_FILMS.filter(film=>film.orientation==='portrait'&&!film.entry&&!film.fine).length);
   assert.ok(FINISHED_FILMS.some(film=>film.id==='jamkkan'&&film.orientation==='portrait'&&film.entry),'세로 수상작 「잠깐」이 목록에 있다');
   assert.ok(!items.some(item=>item.id==='jamkkan'),'공모전 수상작은 복도에 서지 않는다');
-  // 12-16: 두 데뷔 필름 대신 RIVET EP.01이, 12-17부터 NOCTIN EP.01이 함께 복도 모델 사이에 선다.
-  assert.deepEqual(films.map(item=>item.id),['rivet-ep01','noctin-ep01'],'RIVET EP.01과 NOCTIN EP.01이 복도에 선다');
+  // 복도에는 두 팀의 최신 공식 필름만 보인다.
+  assert.deepEqual(films.map(item=>item.id),['rivet-ep02','noctin-ep02'],'RIVET EP.02과 NOCTIN EP.02이 복도에 선다');
   const html=hallView(items),n=items.length;
   assert.equal((html.match(/class="sx-hall-strip /g)||[]).length,n*3);
   assert.equal((html.match(/ aria-hidden="true" aria-label=/g)||[]).length,n*2,'바깥 두 벌은 화면 읽기에서 뺀다');

@@ -3015,7 +3015,7 @@ export default {
   "칸마다 되돌리기와 까닭 보기":"Undo a part or see why",
   "단축키":"Shortcuts",
   "로고 + 제품":"Logo + product",
-  // 12-16 기능 중심 첫 화면(1쪽 주소 칸과 초안 예시 · 2쪽 맡길 수 있는 일 · 방향 두 안) · 작품 칸 RIVET EP.01
+  // 12-16 기능 중심 첫 화면(1쪽 주소 칸과 초안 예시 · 2쪽 맡길 수 있는 일 · 방향 두 안)
   "상세페이지 주소만 넣으면":"Paste a product page link",
   "15초 광고 초안이 나와요":"Get a 15-second ad draft",
   "모델과 장면, 한마디, 소리, 끝 화면까지 채운 초안을 무료로 보고 마음에 들 때 맡기면 돼요.":"See a free draft with model, scenes, key line, audio, and end screen filled in, and place an order only if you like it.",
@@ -3049,8 +3049,8 @@ export default {
   "추적 링크를 무료로 세팅해 한 달 뒤 판매 숫자를 함께 봐요. 반응 좋은 영상의 앞 3초 변형이나 상세페이지 보강, 채널 확산도 내 광고 방에서 상의해 이어 가요.":"We set up free tracking links and review sales with you a month later. Use your ad room for new 3s hooks on top ads, page updates, and wider reach.",
   "제1회 유스업 SDGs 공모전 숏츠 부문 대상작 「잠깐」의 한 장면이에요.":"A still from \"Just a Moment,\" Shorts Grand Prize winner at the 1st Youth UP! SDGs Contest.",
   "맡길 수 있는 일":"Services",
-  "RIVET EP.01":"RIVET EP.01",
-  "NOCTIN EP.01":"NOCTIN EP.01",
+  "RIVET EP.02":"RIVET EP.02",
+  "NOCTIN EP.02":"NOCTIN EP.02",
   "숏폼 · 30초":"Short-form · 30 sec",
   // 12-18 제작 세부 단계 띠 · 칸마다 자료 · 크게 보기
   "제작 단계":"Production steps",

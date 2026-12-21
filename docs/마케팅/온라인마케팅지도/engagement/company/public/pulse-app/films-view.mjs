@@ -10,7 +10,7 @@ import {t,k} from './i18n.mjs';
 // 12-05에 깨노니 「깨노니로 깨어나라」(2026 깨노니 CM송 가요제 출품작, 세로 9:16)를 넷째로 더했다. synk.im 작품 쪽처럼 본편을 열면 공모 필수 문구(fine)를 제목 아래에 함께 적는다.
 // 12-15 대표 자리는 수상작과 우리 아이돌 최근 영상만 둔다(결정 12-15): 「잠깐」(유스업 SDGs 공모전 숏츠 부문 대상) · 「다리가 기억하는 것」 · NOCTIN · RIVET 데뷔 필름을 세우고,
 // 도담중공업과 깨노니는 목록에서 내렸다. 도담 파일은 예시 프로젝트 체험이 아직 써서 서버가 그대로 내고, 깨노니는 서버 공개 목록에서도 뺐다.
-// 12-16 두 팀의 옛 데뷔 티저(NOCTIN 17초 · RIVET 15초)는 공식 채널에서 내려 목록에서도 내리고, 그 자리는 새로 공개한 RIVET EP.01(30초)이 잇는다. NOCTIN은 새 영상이 나오면 다시 세운다.
+// 버추얼 아이돌 대표작은 RIVET과 NOCTIN의 두 번째 공식 필름이다.
 // 예전 방향 안이 「비슷한 작품」으로 내린 작품을 가리키면 그 단추만 숨는다(목록에 있는 작품만 연다). 「시스루」는 새 뮤직비디오가 나올 때까지 첫 화면 완성 작품 칸의 뮤직비디오 자리에 선다(12-16부터 세로 장면).
 // 내린 작품은 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열/작품.json의 down에 있다.
 // featured는 첫 화면 쇼릴(film-home.mjs REEL)에 나오는 편과 같다. 새 영상 · 포스터는 굽기.cjs가 최종본에서 만들고 메타데이터를 비운다.
@@ -33,17 +33,17 @@ export const FINISHED_FILMS=Object.freeze([
     entry:'2026 서울로미디어캔버스 단편 애니메이션 공모',origin:k('공모전 당선작'),finished:'2026년 11월', // i18n-skip
   },
   {
-    id:'rivet-ep01',kind:'short',title:k('RIVET EP.01'),orientation:'portrait',featured:true,line:k('숏폼 · 30초'),
-    poster:'./assets/films/rivet-ep01-poster-v1.webp',
-    full:{src:'./assets/films/rivet-ep01-v1.mp4',duration:k('30초')},
-    description:'한낮의 서울 현대 건축과 한강 다리를 손에 든 16mm 필름 질감으로 담아냈어요. 버추얼 걸그룹 RIVET의 네 멤버가 빠르게 스치는 컷과 은빛 금속 로고로 끝나요.', // i18n-skip
+    id:'rivet-ep02',kind:'short',title:k('RIVET EP.02'),orientation:'portrait',featured:true,line:k('숏폼 · 30초'),
+    poster:'./assets/films/rivet-ep02-poster-v1.webp',
+    full:{src:'./assets/films/rivet-ep02-v1.mp4',duration:k('30초')},
+    description:'햇살 가득한 옥상에서 DDP 무대와 한강 산책로로 이어지는 버추얼 걸그룹 RIVET의 두 번째 공식 필름이에요. 네 멤버의 합과 은빛 금속 로고로 끝나요.', // i18n-skip
     cast:'RIVET',origin:k('버추얼 걸그룹'),finished:'2026년 12월', // i18n-skip
   },
   {
-    id:'noctin-ep01',kind:'short',title:k('NOCTIN EP.01'),orientation:'portrait',featured:true,line:k('숏폼 · 30초'),
-    poster:'./assets/films/noctin-ep01-poster-v1.webp',
-    full:{src:'./assets/films/noctin-ep01-v1.mp4',duration:k('30초')},
-    description:'비 젖은 서울의 밤거리와 콘크리트 회랑을 35mm 필름 질감으로 담아냈어요. 버추얼 보이그룹 NOCTIN의 네 멤버가 빗속에 서는 클라이맥스와 단조 금속 로고로 끝나요.', // i18n-skip
+    id:'noctin-ep02',kind:'short',title:k('NOCTIN EP.02'),orientation:'portrait',featured:true,line:k('숏폼 · 30초'),
+    poster:'./assets/films/noctin-ep02-poster-v1.webp',
+    full:{src:'./assets/films/noctin-ep02-v1.mp4',duration:k('30초')},
+    description:'어두운 스튜디오에서 빗속 무대로 이어지는 버추얼 보이그룹 NOCTIN의 두 번째 공식 필름이에요. 네 멤버의 클라이맥스와 단조 금속 로고로 끝나요.', // i18n-skip
     cast:'NOCTIN',origin:k('버추얼 보이그룹'),finished:'2026년 12월', // i18n-skip
   },
   {
