@@ -14,27 +14,13 @@
       "offers": [
         {
           "@type": "Offer",
-          "sku": "ai-manual-12w",
-          "name": "12주 주간 업데이트 포함",
-          "price": "39000",
-          "priceCurrency": "KRW",
-          "availability": "https://schema.org/PreOrder",
-          "url": "https://synk.im/ai/book/#cmp-h",
-          "seller": {
-            "@id": "https://synk.im/#org"
-          }
+          "name": "1년, 매주 새 글",
+          "url": "https://synk.im/ai/book/#cmp-h"
         },
         {
           "@type": "Offer",
-          "sku": "ai-manual-24w",
-          "name": "24주 주간 업데이트 포함",
-          "price": "59000",
-          "priceCurrency": "KRW",
-          "availability": "https://schema.org/PreOrder",
-          "url": "https://synk.im/ai/book/#cmp-h",
-          "seller": {
-            "@id": "https://synk.im/#org"
-          }
+          "name": "질문 3회를 더한 1년",
+          "url": "https://synk.im/ai/book/#cmp-h"
         }
       ]
     },

@@ -243,7 +243,7 @@ function buy(T, UI, route, plans) {
   };
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
-  <div class="wrap">
+  <div id="cmp-h" class="wrap">
     <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(T.buy_lead)}</p></div>
     <div class="plans">${plans.map(col).join('')}
     </div>
@@ -259,7 +259,7 @@ function buyYear(T, UI, route, plans) {
   const price = (p) => `<p class="price">${p.price ? `<b>${won(p.price)}</b>${esc(UI.won)}` : esc(UI.priceOpen)}</p>`;
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
-  <div class="wrap">
+  <div id="cmp-h" class="wrap">
     <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(more ? T.buy_lead : T.buy_lead_one)}</p></div>
     <div class="duo">
       <article class="plan big">

@@ -55,6 +55,8 @@ test('기본 판은 52주 두 구성 모두 크몽에서 판매 중이며 질문
   for (const a of plans(html)) assert.ok(a.includes(KMONG), a);
   assert.match(html, /data-release="now" data-pack="year"/);
   assert.match(html, /class="top-buy" href="#buy">가격과 구매</);
+  assert.strictEqual((html.match(/\bid="cmp-h"/g) ?? []).length, 1);
+  assert.match(html, /<section class="buy dark" id="buy" aria-labelledby="buy-h">\s*<div id="cmp-h" class="wrap">\s*<div class="head"><h2 id="buy-h">/);
   assert.deepEqual([...html.matchAll(/<p class="price"><b>([\d,]+)<\/b>원/g)].map((m) => m[1]), ['59,000', '99,000']);
   const text = textOf(publicPage(html));
   assert.doesNotMatch(text, /사전예약 중|2027년 2월|값은 정하는 중|39,000원|12주|24주/);

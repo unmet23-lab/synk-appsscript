@@ -2,20 +2,35 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { publicCatalog } from '../docs/마케팅/온라인마케팅지도/engagement/company/book-store.mjs';
+import { PLANS, UI } from '../experiences/synk-ai-book/src/ko/text.mjs';
 import { readPage, readMarket, build, route, observe, liveURL, audit, feedURL } from '../tools/신사업/판매연결.mjs';
 import { orders, readDemand, summarize } from '../tools/신사업/구매문의.mjs';
 
 const ledger = JSON.parse(readFileSync(new URL('../experiences/synk-ai-manual/src/data/channels.json',import.meta.url)));
 const en12={lang:'en',weeks:12,currency:'USD'};
+const ko52={lang:'ko',weeks:52,currency:'KRW'};
 const vendor = id => ledger.channels.find(c=>c.id===id).url;
+const buyButton = '<a data-store="kmong" href="'+vendor('kmong')+'">크몽에서 1년 구성 구매</a>';
+const compare = '<div id="cmp-h"><article><h3>1년, 매주 새 글</h3><p class="price"><b>59,000</b>원</p>'+buyButton+
+  '</article><article><h3>질문 3회를 더한 1년</h3><p class="price"><b>99,000</b>원</p>'+buyButton.replace('1년 구성','질문 포함')+'</article></div>';
 function data() {
   const store={version:1,mode:'preorder_ready',books:publicCatalog()};
   const pages={};
   for(const b of store.books) {
     const url=vendor('direct-'+b.lang);
-    pages[b.lang]={book:{'@type':'Book',url,inLanguage:b.lang,name:b.title,offers:b.plans.map(p=>({
-      sku:p.productId,price:String(p.price),priceCurrency:b.currency,url
-    }))},links:b.lang==='en'?[vendor('gumroad'),vendor('whop')]:[]};
+    const offers=b.lang==='ko'
+      ? PLANS.map(p=>({
+          '@type':'Offer',
+          name:p.help?UI.yearPlanHelp.replace('{회}',String(p.help)):UI.yearPlan,
+          price:String(p.price),
+          priceCurrency:'KRW',
+          url:vendor('kmong'),
+          availability:'https://schema.org/InStock'
+        }))
+      : b.plans.map(p=>({
+          sku:p.productId,price:String(p.price),priceCurrency:b.currency,url
+        }));
+    pages[b.lang]={book:{'@type':'Book',url,inLanguage:b.lang,name:b.title,offers},links:b.lang==='en'?[vendor('gumroad'),vendor('whop')]:[]};
   }
   return {store,pages,sellers:{gumroad:true,whop:true}};
 }
@@ -26,12 +41,35 @@ test('세 언어 여섯 옵션과 실제 주문 경계를 구분한다',()=>{
   for(const b of input.store.books)for(const p of b.plans){
     const args={lang:b.lang,currency:b.currency,weeks:p.weeks};
     const hit=route(input,args);
+    if(b.lang==='ko'){
+      assert.equal(hit,null);
+      continue;
+    }
     assert.equal(hit.price,String(p.price));
     assert.equal(hit.status,'preorder');
     assert.equal(hit.sku,p.productId);
     assert.equal(hit.url,vendor('direct-'+b.lang)+'#cmp-h');
   }
+  assert.deepEqual(route(input,ko52),{url:vendor('direct-ko')+'#cmp-h',status:'compare'});
+  const koBook=result['@graph'].find(x=>x.inLanguage==='ko');
+  assert.deepEqual(koBook.offers,[
+    {'@type':'Offer',name:'1년, 매주 새 글',url:vendor('direct-ko')+'#cmp-h'},
+    {'@type':'Offer',name:'질문 3회를 더한 1년',url:vendor('direct-ko')+'#cmp-h'}
+  ]);
+  assert.deepEqual(koBook.offers.map(o=>Object.keys(o).sort()),[['@type','name','url'],['@type','name','url']]);
+  assert.equal(koBook.sameAs,undefined);
+  assert.ok(!JSON.stringify(koBook).includes('kmong.com'));
+  assert.ok(!JSON.stringify(koBook).includes('PreOrder'));
+  assert.ok(!JSON.stringify(koBook).includes('InStock'));
+  assert.ok(!JSON.stringify(koBook).includes('KRW'));
   assert.deepEqual(input,snapshot);
+  assert.equal(route(input,{...ko52,currency:'USD'}),null);
+  assert.equal(route(input,{...ko52,weeks:12}),null);
+  assert.equal(route(input,{...ko52,weeks:24}),null);
+  assert.equal(route(input,{lang:'ko',channel:'kmong'}),null);
+  assert.equal(route(input,{...ko52,channel:'kmong'}),null);
+  assert.equal(route(input,{...en12,weeks:52}),null);
+  assert.equal(route(input,{lang:'mn',currency:'MNT',weeks:52}),null);
   assert.equal(route(input,{...en12,currency:'KRW'}),null);
   assert.equal(route(input,{...en12,weeks:13}),null);
   assert.equal(route(input,{...en12,channel:'gumroad'}),null);
@@ -53,14 +91,33 @@ for(const [reason,change] of Object.entries({
   '결제 상태 전환':({store})=>store.mode='pg_live',
   '화면 언어판 오연결':({pages})=>pages.en=pages.ko,
   '매장 응답 없음':d=>delete d.store,
-  '예약을 즉시 판매로 표시':({pages})=>pages.en.book.offers[1].availability='https://schema.org/InStock'
+  '예약을 즉시 판매로 표시':({pages})=>pages.en.book.offers[1].availability='https://schema.org/InStock',
+  '한국어 표시 가격 변경':({pages})=>pages.ko.book.offers[0].price='58000',
+  '한국어 표시 통화 변경':({pages})=>pages.ko.book.offers[0].priceCurrency='USD',
+  '한국어 표시 판매처 변경':({pages})=>pages.ko.book.offers[0].url='https://example.org/gig',
+  '한국어 표시 자사 링크 오연결':({pages})=>pages.ko.book.offers[0].url=vendor('direct-ko'),
+  '한국어 표시 이름 변경':({pages})=>pages.ko.book.offers[1].name='다른 구성',
+  '한국어 표시 상태 변경':({pages})=>pages.ko.book.offers[0].availability='https://schema.org/PreOrder',
+  '한국어 표시 중복':({pages})=>pages.ko.book.offers[1]=structuredClone(pages.ko.book.offers[0]),
+  '한국어 표시 SKU 잔존':({pages})=>pages.ko.book.offers[0].sku='ai-book-ko-12w',
+  '한국어 표시 타입 변경':({pages})=>pages.ko.book.offers[0]['@type']='AggregateOffer',
+  '크몽 채널 보류':(d,l)=>{l.channels.find(c=>c.id==='kmong').status='pending';},
+  '크몽 링크 변경':(d,l)=>{l.channels.find(c=>c.id==='kmong').url='https://kmong.com/gig/999999';},
+  '크몽 언어 불일치':(d,l)=>{l.channels.find(c=>c.id==='kmong').lang='en';},
+  '크몽 외부몰 아님':(d,l)=>{l.channels.find(c=>c.id==='kmong').externalMarket=false;},
+  '크몽 채널 중복':(d,l)=>{l.channels.push(structuredClone(l.channels.find(c=>c.id==='kmong')));},
+  '크몽 채널 누락':(d,l)=>{l.channels=l.channels.filter(c=>c.id!=='kmong');},
+  '한국어 원장 가격 변경':({store})=>store.books[0].plans[0].price++,
+  '한국어 원장 통화 변경':({store})=>store.books[0].currency='USD'
 })){
   test('변경 직후 옛 결과를 돌려주지 않는다 / '+reason,()=>{
     const original=data(), before=structuredClone(original),next=structuredClone(original),l=structuredClone(ledger);
     assert.equal(route(original,en12).price,'29');
+    assert.equal(route(original,ko52).status,'compare');
     change(next,l);
     const copy=structuredClone(next);
     assert.equal(route(next,en12,{ledger:l}),null);
+    assert.equal(route(next,ko52,{ledger:l}),null);
     assert.deepEqual(next,copy);
     assert.deepEqual(original,before);
   });
@@ -87,7 +144,7 @@ test('비교하는 입력과 발행본의 내용이 다르거나 상점이 없�
   const fake=async url=>{
     const item=Object.values(d.pages).find(v=>v.book.url===url);
     const text=url===liveURL?JSON.stringify(d.store):url===feedURL?JSON.stringify(remote):item?
-      '<h2 id="cmp-h"></h2><script type="application/ld+json">'+JSON.stringify({'@graph':[item.book]})+'</script>'+item.links.map(l=>'<a href="'+l+'">').join(''):
+      (item.book.inLanguage==='ko'?compare:'<h2 id="cmp-h"></h2>')+'<script type="application/ld+json">'+JSON.stringify({'@graph':[item.book]})+'</script>'+item.links.map(l=>'<a href="'+l+'">').join(''):
       '<title>Practical AI &amp; Vibe Coding Manual (Rev 1.3)</title> 102 pages 11-File 12-week 24 weeks';
     return {ok:true,url,status:200,text:async()=>text};
   };
@@ -96,7 +153,33 @@ test('비교하는 입력과 발행본의 내용이 다르거나 상점이 없�
   remote['@graph'][0].offers[0].price='1';
   assert.equal((await audit(fake)).matches,false);
   assert.throws(()=>readPage('<html><h2 id="cmp-h">Plans</h2></html>'),/도서 식별/);
+  const koLd='<script type="application/ld+json">'+JSON.stringify({'@graph':[d.pages.ko.book]})+'</script>';
   assert.throws(()=>readPage('<script type="application/ld+json">'+JSON.stringify({'@graph':[d.pages.en.book]})+'</script>'),/비교표/);
+  assert.throws(()=>readPage('<div data-id="cmp-h"></div>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<h2 id="CMP-H"></h2>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<!-- <h2 id="cmp-h"></h2> -->'+koLd),/비교표/);
+  assert.throws(()=>readPage('<script>const s=`<h2 id="cmp-h"></h2>`;</script>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<script id="cmp-h"></script>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<h2 id="cmp-h"></h2><div id="cmp-h"></div>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<template><h2 id="cmp-h"></h2></template>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<noscript><h2 id="cmp-h"></h2></noscript>'+koLd),/비교표/);
+  assert.throws(()=>readPage('<h2 id="cmp-h"></h2><!-- '+koLd+' -->'),/도서 식별/);
+  assert.throws(()=>readPage('<h2 id="cmp-h"></h2><template>'+koLd+'</template>'),/도서 식별/);
+  assert.deepEqual(readPage('<html><head>'+koLd+'</head><body><!-- <h2 id="cmp-h"></h2> --><template><div id="cmp-h"></div></template><noscript><div id="cmp-h"></div></noscript><script>const s=`<h2 id="cmp-h"></h2>`;</script><div id="CMP-H"></div>'+compare+'</body></html>'),d.pages.ko);
+  for (const bad of [
+    [{...PLANS[0], addon:true},PLANS[1]],
+    [PLANS[0],{...PLANS[1],addon:false}],
+    [PLANS[1], PLANS[0]],
+    [PLANS[0], PLANS[0]],
+    [{...PLANS[0], help:1}, PLANS[1]],
+    [PLANS[0], {...PLANS[1], price:99000.5}],
+    [{...PLANS[0], price:0}, PLANS[1]],
+    [{...PLANS[0], price:Number.MAX_SAFE_INTEGER+1}, PLANS[1]],
+    [PLANS[0]]
+  ]) {
+    assert.throws(()=>build(d,{plans:bad}),/한국어 판매 구성/);
+    assert.equal(route(d,ko52,{plans:bad}),null);
+  }
   assert.equal(readMarket('<title>Unlisted</title>'),false);
   const sale='<title>\n Practical AI &amp; Vibe Coding Manual (Rev 1.3) \n</title> 102 pages 11-File 12-week 24 weeks';
   assert.equal(readMarket(sale),true);
@@ -174,4 +257,64 @@ test('예약, 입금 대기, 결제 확인, 환불과 미조회 외부 매출을
   assert.deepEqual(r.direct.grouped[productId],{reserved:1,pending:1,paid:1,refunded:1});
   assert.equal(r.direct.exceptions,1);
   assert.equal(r.direct.external,null);
+});
+
+test('숨은 중복 표식이 먼저 나오면 비교 위치를 확정하지 않는다',()=>{
+  const ld='<script type="application/ld+json">'+JSON.stringify(data().pages.ko.book)+'</script>';
+  for (const extra of ['<div hidden><p id="cmp-h"></p></div>', '<script id="cmp-h"></script>', '<svg id="cmp-h"></svg>', '<meta id="cmp-h">']) {
+    assert.throws(()=>readPage(ld+extra+compare),/비교표/);
+  }
+  assert.throws(()=>readPage(ld+'<div hidden>'+compare+'</div>'),/비교표/);
+});
+test('한국어판 구매 링크 두 개와 비교표 밖의 크몽 링크도 실제 목적지를 확인한다',()=>{
+  const ld='<script type="application/ld+json">'+JSON.stringify(data().pages.ko.book)+'</script>';
+  for (const page of [compare.replace('899460','999999'),compare.replace('kmong.com','example.org'),
+    compare.replace(buyButton,''),compare.replace('<a ','<a hidden '),compare.replace('data-store="kmong"',''),
+    compare+'<a href="https://kmong.com/gig/99999">구매</a>',buyButton.replace('899460','99999')+compare]) {
+    assert.throws(()=>readPage(ld+page),/구매 링크/);
+  }
+  assert.deepEqual(readPage(ld+buyButton+compare),data().pages.ko);
+});
+
+test('한국어 구성별 제목과 버튼은 활성 상태여야 하며 도움말은 구매 버튼이 아니다',()=>{
+  const book=data().pages.ko.book;
+  const ld='<script type="application/ld+json">'+JSON.stringify([null,book])+'</script>';
+  for(const invalid of [compare.replace('질문 3회를 더한 1년','1년, 매주 새 글'),compare.replace('질문 포함','1년 구성'),
+    compare.replace('<a ', '<a style="display:none" '),compare.replace('<a ', '<a aria-disabled="true" '),
+    compare.replace('<article>', '<article inert>')]) assert.throws(()=>readPage(ld+invalid),/구매 링크/);
+  const help='<a href="#faq">도움말</a>';
+  assert.deepEqual(readPage(ld+compare.replace('</article>',help+'</article>')),data().pages.ko);
+  assert.throws(()=>readPage(ld+'<div inert>'+compare+'</div>'),/비교표/);
+});
+
+test('화면 가격, 구매 문구, 구성 순서와 비교표 밖의 구매 경로를 구분한다',()=>{
+  const item=data().pages.ko;
+  const ld=b=>'<script type="application/ld+json">'+JSON.stringify(b)+'</script>';
+  for (const bad of [compare.replace('59,000','39,000'), compare.replace('</h3>','</h3><p>39,000원</p>'),
+    compare.replace('질문 포함','질문 미포함'), compare.replace('<article>','<dialog><article>').replace('</article>','</article></dialog>'),
+    compare+'<a href="https://example.org/gig/899460">크몽에서 1년 구성 구매</a>']) {
+    assert.throws(()=>readPage(ld(item.book)+bad),/구매 링크/);
+  }
+  const reversed=structuredClone(item.book);
+  reversed.offers.reverse();
+  const swapped=compare.replace('질문 3회를 더한 1년','TEMP').replace('1년, 매주 새 글','질문 3회를 더한 1년').replace('TEMP','1년, 매주 새 글');
+  assert.throws(()=>readPage(ld(reversed)+swapped),/구매 링크/);
+  const help='<a href="https://support.kmong.com/hc/ko">크몽 도움말</a>';
+  assert.deepEqual(readPage(ld(item.book)+compare.replace('</article>',help+'</article>')),item);
+});
+
+test('표준 포트, 가격 태그와 클릭 불가 상태를 구분하고 관련 질문과 닫힌 창은 제외한다',()=>{
+  const item=data().pages.ko;
+  const ld='<script type="application/ld+json">'+JSON.stringify(item.book)+'</script>';
+  for(const extra of ['<a href="https://kmong.com:443/gig/123456">구매하기</a>', '<a href="//kmong.com/gig/123456">보기</a>',
+    '<a href="https://example.org/gig/899460">구매하기</a>', '<a href="https://example.org/gig/899460">크몽에서 구매하기 ↗</a>']) assert.throws(()=>readPage(ld+compare+extra),/구매 링크/);
+  for(const extra of ['<div class="price"><b>39,000</b>원</div>', '<p style="pointer-events:none">39,000원</p>',
+    '<p aria-disabled="true">39,000원</p>', '<span>39,000원</span>']) {
+    assert.throws(()=>readPage(ld+compare.replace('</h3>','</h3>'+extra)),/구매 링크/);
+  }
+  for(const extra of ['<a href="#buy">가격과 구매</a>', '<a href="#faq">크몽 구매 관련 자주 묻는 질문</a>',
+    '<dialog><a href="https://kmong.com/gig/123456">크몽에서 구매</a></dialog>']) {
+    assert.deepEqual(readPage(ld+compare.replace('</article>',extra+'</article>')),item);
+  }
+  assert.throws(()=>readPage(ld+compare.replace('<a ', '<a style="pointer-events:none" ')),/구매 링크/);
 });
