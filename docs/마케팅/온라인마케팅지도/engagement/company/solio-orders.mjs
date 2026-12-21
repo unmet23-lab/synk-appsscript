@@ -99,7 +99,14 @@ class WalletFault extends Error {
   constructor(code, short) { super(code); this.code = code; this.short = short; }
 }
 
-export function createSolioOrders({ store, credits, billing, identity, body, send,
+// 대표 알림에는 고정 문구만 담아 고객 · 주문 식별자를 노출하지 않는다.
+const ALERT_ABORT = Symbol('alert-abort');
+const ALERT_META = Object.freeze({
+  ask: Object.freeze({ action: 'solio-ask', text: '솔리오 맡기기 새 의뢰가 들어왔습니다. 관리자 화면을 열어 확인해 주세요.' }),
+  trouble: Object.freeze({ action: 'solio-trouble', text: '솔리오 맡기기 문제 신고가 들어왔습니다. 관리자 화면을 열어 확인해 주세요.' }),
+});
+
+export function createSolioOrders({ store, credits, billing, identity, body, send, ownerAlerts = null,
   now = () => Date.now(), stopping = () => false, clientAddress = createClientAddress(), log = () => {} }) {
   const tx = fn => store.db?.isTransaction ? fn() : store.transaction(fn);
   const attempts = createAttemptLimiter({ limit: 120, windowMs: 60000, maxEntries: 2000, now });
@@ -271,6 +278,7 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
   function expire(row, at) {
     const due = deadline(row);
     if (due === null || due > at) return false;
+    delete row.alert;
     if (row.state === 'made') finish(row, 'auto', at, row.hold.n);
     else if (row.state === 'quoted') finish(row, 'quote-old', at);
     else if (row.state === 'asked') finish(row, 'no-quote', at);
@@ -362,7 +370,10 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
         // 잡기가 사라진 줄은 기한 정산도 실패하므로, 기한 뒤에도 사람이 닫을 수 있게 한다.
         const broken = op === 'force' && HOLDING.includes(row.state) && heldParts(row) === null;
         expired = !broken && expire(row, at);
-        if (expired) save(row);
+        if (expired) {
+          if (row.alert) delete row.alert;
+          save(row);
+        }
       }
       // 기한 정리는 뒤 동작이 거절되어도 남긴다.
       if (!canDo(row, op)) {
@@ -379,8 +390,15 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
     }
     row.acts.push({ rid, who, op, state: row.state, rev: row.rev + 1, at });
     row.acts = row.acts.slice(-O.acts);
+    let alertId = null;
+    if (ownerAlerts && (op === 'ask' || op === 'trouble')) {
+      row.alert = op === 'ask' ? { op, at } : { op, at, round: row.trouble.round };
+      alertId = row.id;
+    } else if (row.alert && op !== 'note' && op !== 'refund') {
+      delete row.alert;
+    }
     save(row);
-    return { ok: true, row };
+    return alertId ? { ok: true, row, alertId } : { ok: true, row };
   }
 
   function admin(input, by) {
@@ -418,6 +436,7 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
         else if (['asked', 'quoted', 'held'].includes(row.state)) finish(row, 'account', at);
         row.brief = null;
         row.acts = [];
+        delete row.alert;
         row.account = { gone: at };
         save(row);
         n++;
@@ -449,16 +468,79 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
     // 정리한 뒤에 더한 메모는 처음 더한 때부터 같은 기한을 세어 다시 지운다.
     ['purge', r => !r.end ? null : r.purged == null ? r.end.at + O.keepDays * DAY : r.admin.length ? r.admin[0].at + O.keepDays * DAY : null],
   ];
-  const retry = new Map();
+  const retry = new Map(), alertRetry = new Map();
   function defer(stage, id, error) {
     retry.set(id, now() + O.skipMs);
     report(stage, id, error);
+  }
+  function deferAlert(id, error) {
+    alertRetry.set(id, now() + O.skipMs);
+    report('alert', id, error);
+  }
+  const sameAlert = (a, b) => !!a && !!b && a.op === b.op && a.at === b.at && (a.round ?? null) === (b.round ?? null);
+  function alertEligible(row, at) {
+    const pending = row?.alert;
+    if (!pending || !ALERT_META[pending.op]) return false;
+    if (!credits.mode || row.mode !== credits.mode) return false;
+    if (row.end || row.account || row.purged != null) return false;
+    if (pending.op === 'ask') {
+      if (row.state !== 'asked' || row.asked?.at !== pending.at) return false;
+    } else if (row.state !== 'trouble' || row.trouble?.at !== pending.at || row.trouble?.round !== pending.round) {
+      return false;
+    }
+    const due = deadline(row);
+    return due === null || due > at;
+  }
+  function clearAlert(id, pending) {
+    return tx(() => {
+      const live = store.get(KIND, id);
+      if (!live || !sameAlert(live.alert, pending)) return false;
+      delete live.alert;
+      store.put(KIND, live.id, live);
+      return true;
+    });
+  }
+  function deliverAlert(id) {
+    if (!ownerAlerts || stopping() || !credits.mode || store.db?.isTransaction) return false;
+    const row = store.get(KIND, id), at = now(), pending = row?.alert;
+    if (!pending || row.mode !== credits.mode) return false;
+    if (!alertEligible(row, at)) { clearAlert(id, pending); return false; }
+    const meta = ALERT_META[pending.op];
+    let cleared = false;
+    try {
+      // 알림 저장과 보류 표시 제거를 같은 거래에서 처리해 중복 · 누락을 막는다.
+      const saved = ownerAlerts.record({
+        actorId: null,
+        action: meta.action,
+        text: meta.text,
+        afterWrite: () => {
+          const live = store.get(KIND, id);
+          if (!live || !sameAlert(live.alert, pending) || !alertEligible(live, now())) throw ALERT_ABORT;
+          delete live.alert;
+          store.put(KIND, live.id, live);
+          cleared = true;
+        },
+      });
+      if (!saved) return false;
+      return cleared;
+    } catch (error) {
+      if (error === ALERT_ABORT) return false;
+      throw error;
+    }
+  }
+  function flushAlert(id) {
+    try { deliverAlert(id); }
+    catch (error) {
+      if (store.db?.isTransaction) throw error;
+      report('alert', id, error);
+    }
   }
   function sweep() {
     const start = now(), result = { done: 0, failed: 0 };
     if (stopping()) return result;
     for (const [id, until] of retry) if (start >= until) retry.delete(id);
-    const rows = store.all(KIND);
+    for (const [id, until] of alertRetry) if (start >= until) alertRetry.delete(id);
+    const rows = store.all(KIND), swept = new Set();
     for (const [stage, when] of stages) {
       if (stage !== 'purge' && !credits.mode) continue;
       const candidates = [];
@@ -492,13 +574,36 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
               row.check.seenAt = at;
               finish(row, row.check.how, at, row.hold.n);
             } else if (!expire(row, at)) return false;
+            if (row.alert && (row.end || row.purged != null)) delete row.alert;
             save(row);
             return true;
           });
-          if (changed) result.done++;
+          if (changed) {
+            swept.add(id);
+            result.done++;
+          }
         } catch (error) {
           if (store.db?.isTransaction) throw error;
           defer(stage, id, error);
+          result.failed++;
+        }
+      }
+    }
+    if (ownerAlerts && credits.mode && !store.db?.isTransaction) {
+      // 기한 정리 뒤에 남은 보류 알림만 최신 저장본 기준으로 다시 보낸다.
+      const pending = [];
+      for (const row of rows) {
+        if (!row.alert || swept.has(row.id) || alertRetry.has(row.id) || row.mode !== credits.mode) continue;
+        pending.push({ id: row.id, due: Number.isSafeInteger(row.alert.at) ? row.alert.at : 0 });
+      }
+      pending.sort((a, b) => a.due - b.due);
+      for (const { id } of pending.slice(0, O.batch)) {
+        if (stopping()) return result;
+        try {
+          if (deliverAlert(id)) result.done++;
+        } catch (error) {
+          if (store.db?.isTransaction) throw error;
+          deferAlert(id, error);
           result.failed++;
         }
       }
@@ -535,11 +640,14 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
   function owner(user, input) {
     try {
       tidy(user);
-      return tx(() => {
+      const { out, alertId } = tx(() => {
         const at = now();
         const result = input.op === 'status' ? { ok: true } : change(input, 'owner', user, at);
-        return answer(user, result, at);
+        return { out: answer(user, result, at), alertId: result.alertId || null };
       });
+      // 주문 커밋 뒤 별도 거래로 대표 알림을 남긴다.
+      if (alertId) flushAlert(alertId);
+      return out;
     } catch (error) {
       if (store.db?.isTransaction) throw error;
       if (error instanceof WalletFault && ['SHORT', 'BUSY'].includes(error.code)) {

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { Duplex } from 'node:stream';
 import { Store, hash } from './store.mjs';
 import { createSolioOrders, SOLIO_ORDERS_PATH as path } from './solio-orders.mjs';
+import { createOwnerAlertsService } from './owner-alerts.mjs';
 import { createSolioBilling, planMark } from './solio-billing.mjs';
 import { createSolioCredits } from './solio-credits.mjs';
 import { SOLIO_BILLING as B, SOLIO_CREDITS as C, SOLIO_ORDERS as O } from './solio-plans.mjs';
@@ -53,12 +54,23 @@ function portone(now) {
   };
 }
 
-function setup(t) {
+function setup(t, { alerts = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'solio-orders-')), store = new Store(dir);
   t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
-  const s = { store, at: start, selling: true, logs: [], undos: [] };
+  const s = { store, at: start, selling: true, logs: [], undos: [], notified: [], pushed: [] };
   const now = () => s.at, fetcher = portone(now);
-  const options = { store, now, fetcher, stopping: () => !!s.stop, log: x => s.logs.push(x), clientAddress: req => req.user,
+  // 알림 회귀 시험에서만 실제 대표 알림 서비스를 주입한다.
+  if (alerts) {
+    const notify = ids => s.notified.push({ ids, tx: !!store.db?.isTransaction });
+    s.ownerAlerts = createOwnerAlertsService({
+      store,
+      clock: () => new Date(s.at).toISOString(),
+      onChange: ids => { notify(ids); s.pushed.push({ ids, tx: !!store.db?.isTransaction }); },
+      onInternalChange: notify,
+    });
+  }
+  const options = { store, now, fetcher, ...(s.ownerAlerts ? { ownerAlerts: s.ownerAlerts } : {}),
+    stopping: () => !!s.stop, log: x => s.logs.push(x), clientAddress: req => req.user,
     identity: async req => { await s.wait?.(); return req.user; },
     body: async (req, limits) => {
       s.limits = limits;
@@ -135,6 +147,407 @@ function setup(t) {
   };
   return s;
 }
+
+function registerBoss(store, active = true) {
+  store.put('users', 'boss', { id: 'boss', active, role: 'admin' });
+  store.put('settings', 'workspaceOwner', { userId: 'boss' });
+}
+
+test('새 의뢰와 문제 신고마다 대표에게만 커밋 뒤 1회 알림을 남기고 민감정보를 숨긴다', async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store);
+  s.store.put('users', 'other-admin', { id: 'other-admin', active: true, role: 'admin' });
+  s.give();
+
+  const reqAsk = ask();
+  const r1 = (await s.owner(reqAsk)).order;
+  assert.equal(r1.rev, 1);
+  assert.equal(s.raw(r1).alert, undefined);
+  assert.ok(!('alert' in r1) && !('alert' in s.get(r1)));
+  // 같은 요청 번호 재전송은 중복 알림을 남기지 않는다.
+  const r1Dup = (await s.owner(reqAsk)).order;
+  assert.equal(r1Dup.id, r1.id);
+  assert.equal(s.store.all('ownerAlerts').length, 1);
+
+  const q1 = s.view(s.staff(r1, 'quote', quote));
+  const h1 = await s.take(q1);
+  const m1 = s.staff(h1, 'made', made);
+  const reqTrouble = act(m1, 'trouble', { why: 'fix' });
+  const t1 = (await s.owner(reqTrouble)).order;
+  const t1Dup = (await s.owner(reqTrouble)).order;
+  assert.equal(t1Dup.rev, t1.rev);
+  assert.equal(s.store.all('ownerAlerts').length, 2);
+
+  // 다시 납품한 뒤 새 문제 신고는 다시 1회 알린다.
+  const m2 = s.staff(t1, 'made', made);
+  const t2 = await s.trouble(m2, 'open');
+  assert.equal(s.raw(t2).alert, undefined);
+
+  const rawAlerts = s.store.all('ownerAlerts');
+  assert.equal(rawAlerts.length, 3);
+  assert.deepEqual(rawAlerts.map(r => r.action).sort(), ['solio-ask', 'solio-trouble', 'solio-trouble']);
+  assert.equal(s.notified.length, 3);
+  assert.ok(s.notified.every(n => n.tx === false && n.ids.length === 1 && n.ids[0] === 'boss'));
+  assert.equal(s.ownerAlerts.list({ id: 'other-admin' }).notifications.length, 0);
+  const list = s.ownerAlerts.list({ id: 'boss' }).notifications;
+  assert.equal(list.length, 3);
+  for (const item of rawAlerts) {
+    assert.equal(item.ownerId, 'boss');
+    assert.equal(item.actorId, null);
+    assert.equal(item.href, undefined);
+    assert.ok(item.text.includes('솔리오') && item.text.includes('맡기기') && item.text.includes('관리자'));
+    for (const secret of [A, BY, brief.name, brief.line, reqAsk.rid, reqTrouble.rid, r1.id, made.link, '1000']) {
+      assert.ok(!item.text.includes(secret), secret);
+    }
+  }
+  assert.equal(s.pushed.length, 0);
+  assert.deepEqual(list.map(item => item.title).sort(), ['솔리오 맡기기 문제 신고', '솔리오 맡기기 문제 신고', '솔리오 맡기기 새 의뢰']);
+  for (const item of list) {
+    assert.equal(item.href, '/?tab=admin');
+    assert.equal(item.pushEligible, false);
+    assert.ok(item.title === '솔리오 맡기기 새 의뢰' || item.title === '솔리오 맡기기 문제 신고');
+  }
+  assert.deepEqual(list.map(row => ({ ...row })).filter(row => row.pushEligible !== false), []);
+
+  // 다른 유형 알림은 기존 payload와 외부 푸시(onChange) 규약을 유지하고, 사내 전용 알림만 푸시 대상에서 빠진다.
+  const other = s.ownerAlerts.record({ actorId: 'boss', action: 'cs-urgent', text: '긴급 문의 확인' });
+  assert.ok(other);
+  assert.equal(s.notified.length, 4);
+  assert.deepEqual(s.notified[3], { ids: ['boss'], tx: false });
+  assert.deepEqual(s.pushed, [{ ids: ['boss'], tx: false }]);
+  const afterList = s.ownerAlerts.list({ id: 'boss' }).notifications;
+  const pushable = afterList.map(row => ({ ...row })).filter(row => row.pushEligible !== false);
+  assert.equal(pushable.length, 1);
+  assert.equal(pushable[0].id, `owner-alert:${other.id}`);
+  assert.equal(pushable[0].title, '긴급 고객 문의');
+  assert.ok(!('pushEligible' in pushable[0]));
+});
+
+test('같은 시각에 사내 알림 200개가 있어도 방금 등록한 의뢰 알림을 남긴다', async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store);
+  s.give();
+  for (let i=0; i<200; i++) {
+    const id='z-'+i;
+    s.store.put('ownerAlerts', id, { schema:1, id, ownerId:'boss', actorId:null, action:'solio-ask',
+      text:'이전 의뢰', createdAt:new Date(s.at).toISOString(), readAt:null });
+  }
+  const order = await s.ask();
+  const saved = s.store.all('ownerAlerts');
+  assert.equal(saved.length, 200);
+  assert.equal(saved.filter(row => row.text !== '이전 의뢰').length, 1);
+  assert.ok(!saved.some(row => row.id === 'z-0'));
+  assert.ok(saved.some(row => row.id === 'z-199'));
+  assert.equal(s.raw(order).alert, undefined);
+});
+
+for (const close of [false, true]) test('문제 신고 알림 저장 실패 후 '+(close?'계정을 지우면 즉시 중단한다':'재시작하면 한 번만 알린다'), async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store);
+  s.give();
+  const order = await s.ask();
+  const accepted = await s.take(s.view(s.staff(order, 'quote', quote)));
+  const copy = s.staff(accepted, 'made', made);
+  const realPut = s.store.put.bind(s.store);
+  s.store.put = (kind, key, value) => {
+    if (kind === 'ownerAlerts') throw new Error('alert-db-fail');
+    return realPut(kind, key, value);
+  };
+  const issue = await s.trouble(copy, 'fix');
+  assert.equal(s.raw(issue).alert.op, 'trouble');
+  s.store.put = realPut;
+  if (close) {
+    s.orders.closeAccount(A);
+    assert.equal(s.raw(issue).alert, undefined);
+  }
+  s.boot();
+  s.orders.sweep();
+  s.orders.sweep();
+  assert.equal(s.raw(issue).alert, undefined);
+  assert.equal(s.store.all('ownerAlerts').filter(r => r.action === 'solio-trouble').length, close ? 0 : 1);
+});
+
+test('알림 저장 실패에도 의뢰는 보존되고 재시작 뒤 정리에서 다시 보낸다', async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store);
+  s.give();
+  const realPut = s.store.put.bind(s.store);
+  let failAlerts = true;
+  s.store.put = (kind, key, value) => {
+    if (failAlerts && kind === 'ownerAlerts') throw new Error('alert-db-fail');
+    return realPut(kind, key, value);
+  };
+
+  const order = await s.ask();
+  assert.equal(order.rev, 1);
+  assert.equal(s.store.all('ownerAlerts').length, 0);
+  assert.equal(s.notified.length, 0);
+  assert.ok(s.raw(order).alert);
+  const listed = s.admin({ op: 'list' });
+  assert.equal(listed.ok, true);
+  assert.ok(Array.isArray(listed.rows));
+  assert.ok(listed.rows.some(r => r.id === order.id));
+  assert.ok(!('alert' in s.view(order)) && !('alert' in s.get(order)) && listed.rows.every(r => !('alert' in r)));
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 1 });
+  assert.equal(s.store.all('ownerAlerts').length, 0);
+  assert.equal(s.notified.length, 0);
+
+  // 장애 복구 후 재시작하면 정리에서 1회 재시도하고 rev는 바꾸지 않는다.
+  failAlerts = false;
+  s.store.put = realPut;
+  s.boot();
+  assert.deepEqual(s.orders.sweep(), { done: 1, failed: 0 });
+  assert.equal(s.store.all('ownerAlerts').length, 1);
+  assert.equal(s.store.all('ownerAlerts')[0].action, 'solio-ask');
+  assert.deepEqual(s.notified, [{ ids: ['boss'], tx: false }]);
+  assert.equal(s.raw(order).alert, undefined);
+  assert.equal(s.raw(order).rev, 1);
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.equal(s.store.all('ownerAlerts').length, 1);
+});
+
+test('알림 저장 뒤 주문 내부표시 제거 실패 시 알림을 롤백하고 다음 정리에서 한 번만 보낸다', async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store);
+  s.give();
+  const realPut = s.store.put.bind(s.store);
+  let alertPuts = 0, clearFails = 0, order;
+  s.store.put = (kind, key, value) => {
+    if (kind === 'ownerAlerts') alertPuts += 1;
+    if (kind === 'solioOrders' && s.store.get('solioOrders', key)?.alert && !value?.alert) {
+      clearFails += 1;
+      throw new Error('order-alert-clear-fail');
+    }
+    return realPut(kind, key, value);
+  };
+  try {
+    order = await s.ask();
+    assert.equal(order.rev, 1);
+    assert.equal(alertPuts, 1);
+    assert.equal(clearFails, 1);
+    assert.equal(s.store.all('ownerAlerts').length, 0);
+    assert.ok(s.raw(order)?.alert);
+    assert.equal(s.raw(order).rev, 1);
+    assert.equal(s.notified.length, 0);
+    assert.equal(s.pushed.length, 0);
+  } finally {
+    s.store.put = realPut;
+  }
+
+  assert.deepEqual(s.orders.sweep(), { done: 1, failed: 0 });
+  assert.equal(s.store.all('ownerAlerts').length, 1);
+  assert.equal(s.store.all('ownerAlerts')[0].action, 'solio-ask');
+  assert.deepEqual(s.notified, [{ ids: ['boss'], tx: false }]);
+  assert.equal(s.pushed.length, 0);
+  assert.equal(s.raw(order).alert, undefined);
+  assert.equal(s.raw(order).rev, 1);
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.equal(s.store.all('ownerAlerts').length, 1);
+  assert.equal(s.notified.length, 1);
+});
+
+test('대표 미등록 · 비활성 보류 알림은 대표 복구 후에만 전달하고 이후 철회 · 만료 · 다른 모드 · 계정 지움은 추가하지 않는다', async t => {
+  const s = setup(t, { alerts: true });
+  s.store.put('users', 'other-admin', { id: 'other-admin', active: true, role: 'admin' });
+  const o0 = await s.ask('photo', A);
+  assert.equal(o0.state, 'asked');
+  assert.ok(s.raw(o0).alert);
+  assert.equal(s.store.all('ownerAlerts').length, 0);
+  assert.equal(s.ownerAlerts.list({ id: 'other-admin' }).notifications.length, 0);
+  registerBoss(s.store, false);
+  const o1 = await s.ask('photo', D);
+  assert.equal(o1.state, 'asked');
+  assert.ok(s.raw(o1).alert);
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.ok(s.raw(o0).alert && s.raw(o1).alert);
+  assert.equal(s.store.all('ownerAlerts').length, 0);
+  assert.equal(s.ownerAlerts.list({ id: 'other-admin' }).notifications.length, 0);
+  assert.equal(s.notified.length, 0);
+  registerBoss(s.store, true);
+  assert.deepEqual(s.orders.sweep(), { done: 2, failed: 0 });
+  assert.equal(s.store.all('ownerAlerts').length, 2);
+  assert.equal(s.ownerAlerts.list({ id: 'other-admin' }).notifications.length, 0);
+  assert.equal(s.ownerAlerts.list({ id: 'boss' }).notifications.length, 2);
+  assert.equal(s.notified.length, 2);
+  assert.ok(s.notified.every(n => n.tx === false && n.ids.length === 1 && n.ids[0] === 'boss'));
+  assert.equal(s.raw(o0).alert, undefined);
+  assert.equal(s.raw(o1).alert, undefined);
+  assert.equal(s.raw(o0).rev, 1);
+  assert.equal(s.raw(o1).rev, 1);
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.equal(s.store.all('ownerAlerts').length, 2);
+
+  const realPut = s.store.put.bind(s.store);
+  let failAlerts = true;
+  s.store.put = (kind, key, value) => {
+    if (failAlerts && kind === 'ownerAlerts') throw new Error('alert-db-fail');
+    return realPut(kind, key, value);
+  };
+  const oWithdraw = await s.ask('s15', A);
+  const oExpire = await s.ask('s15', D);
+  const oMode = await s.ask('photo', E);
+  const oClosed = await s.ask('photo', F);
+  failAlerts = false;
+  s.store.put = realPut;
+
+  // 철회 · 다른 모드 · 종료 · 계정 지움 · 상태 변경 · 만료에서는 기존 2건에서 추가 전송하지 않는다.
+  await s.owner(act(oWithdraw, 'withdraw'), A);
+  assert.equal(s.raw(oWithdraw).alert, undefined);
+  s.boot('LIVE');
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.ok(s.raw(oMode).alert);
+  s.boot('TEST');
+  s.stop = true;
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  s.stop = false;
+  s.orders.closeAccount(F);
+  assert.ok(s.raw(oClosed).account);
+  assert.equal(s.raw(oClosed).alert, undefined);
+  s.staff(oMode, 'quote', quote);
+  assert.equal(s.raw(oMode).alert, undefined);
+  s.at += O.noQuoteDays * day;
+  assert.equal(s.orders.sweep().failed, 0);
+  assert.equal(s.raw(oExpire).end.how, 'no-quote');
+  assert.equal(s.raw(oExpire).alert, undefined);
+  assert.equal(s.raw(oClosed).alert, undefined);
+  assert.equal(s.store.all('ownerAlerts').length, 2);
+  assert.equal(s.notified.length, 2);
+});
+
+test('철회 · 만료 · 계정 지움 · 종료 · 모드 격리에서는 알림을 보내지 않는다', async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store, true);
+  const realPut = s.store.put.bind(s.store);
+  let failAlerts = true;
+  s.store.put = (kind, key, value) => {
+    if (failAlerts && kind === 'ownerAlerts') throw new Error('alert-db-fail');
+    return realPut(kind, key, value);
+  };
+  const oWithdraw = await s.ask('s15', A);
+  const oExpire = await s.ask('s15', D);
+  const oMode = await s.ask('photo', E);
+  const oClosed = await s.ask('photo', F);
+  failAlerts = false;
+  s.store.put = realPut;
+
+  // 철회 · 다른 모드 · 종료 · 계정 지움 · 상태 변경 · 만료에서는 전송하지 않는다.
+  await s.owner(act(oWithdraw, 'withdraw'), A);
+  assert.equal(s.raw(oWithdraw).alert, undefined);
+  s.boot('LIVE');
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  assert.ok(s.raw(oMode).alert);
+  s.boot('TEST');
+  s.stop = true;
+  assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
+  s.stop = false;
+  s.orders.closeAccount(F);
+  assert.ok(s.raw(oClosed).account);
+  assert.equal(s.raw(oClosed).alert, undefined);
+  s.staff(oMode, 'quote', quote);
+  assert.equal(s.raw(oMode).alert, undefined);
+  s.at += O.noQuoteDays * day;
+  assert.equal(s.orders.sweep().failed, 0);
+  assert.equal(s.raw(oExpire).end.how, 'no-quote');
+  assert.equal(s.raw(oClosed).alert, undefined);
+  assert.equal(s.store.all('ownerAlerts').length, 0);
+  assert.equal(s.notified.length, 0);
+});
+
+test('사내 전용 알림이 200건을 넘어도 기존 대표 알림을 보존하고 읽기 채널을 분리한다', t => {
+  const s = setup(t);
+  registerBoss(s.store, true);
+  const fixedAt = '2026-04-01T00:00:00.000Z';
+  let nowAt = fixedAt;
+  const externalCalls = [];
+  const internalCalls = [];
+  const alerts = createOwnerAlertsService({
+    store: s.store,
+    clock: () => nowAt,
+    onChange: ids => externalCalls.push(ids),
+    onInternalChange: ids => internalCalls.push(ids),
+  });
+  const otherOwnerAlert = {
+    schema: 1,
+    id: randomUUID(),
+    ownerId: 'other-owner',
+    actorId: null,
+    action: 'solio-ask',
+    text: '다른 소유자 알림',
+    createdAt: fixedAt,
+    readAt: null,
+  };
+  s.store.put('ownerAlerts', otherOwnerAlert.id, otherOwnerAlert);
+
+  const urgent = alerts.record({ actorId: 'boss', action: 'cs-urgent', text: '기존 긴급 문의' });
+  assert.ok(urgent);
+  assert.equal(urgent.createdAt, fixedAt);
+  assert.deepEqual(externalCalls, [['boss']]);
+  assert.deepEqual(internalCalls, []);
+
+  for (let i = 0; i < 201; i++) {
+    alerts.record({
+      actorId: null,
+      action: i % 2 === 0 ? 'solio-ask' : 'solio-trouble',
+      text: `솔리오 사내 알림 ${i}`,
+    });
+  }
+  assert.equal(externalCalls.length, 1);
+  assert.equal(internalCalls.length, 201);
+
+  const bossStored = s.store.all('ownerAlerts').filter(row => row.ownerId === 'boss');
+  assert.equal(bossStored.length, 201);
+  assert.ok(s.store.get('ownerAlerts', urgent.id));
+  assert.equal(bossStored.filter(row => row.action === 'cs-urgent').length, 1);
+  assert.equal(bossStored.filter(row => row.action === 'solio-ask' || row.action === 'solio-trouble').length, 200);
+  assert.equal(s.store.get('ownerAlerts', otherOwnerAlert.id)?.id, otherOwnerAlert.id);
+
+  const listed = alerts.list({ id: 'boss' });
+  assert.equal(listed.notifications.length, 201);
+  assert.equal(listed.unreadCount, 201);
+  const listedUrgent = listed.notifications.find(item => item.id === `owner-alert:${urgent.id}`);
+  assert.ok(listedUrgent);
+  assert.equal(listedUrgent.title, '긴급 고객 문의');
+  assert.ok(!('pushEligible' in listedUrgent));
+  const expectedIds = [...bossStored]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .map(row => `owner-alert:${row.id}`);
+  assert.deepEqual(listed.notifications.map(item => item.id), expectedIds);
+
+  externalCalls.length = 0;
+  internalCalls.length = 0;
+  const oneInternal = bossStored.find(row => row.action === 'solio-ask' || row.action === 'solio-trouble');
+  assert.ok(oneInternal);
+  const readInternal = alerts.read({ id: 'boss' }, `owner-alert:${oneInternal.id}`);
+  assert.equal(readInternal.ok, true);
+  assert.equal(readInternal.unreadCount, 200);
+  assert.equal(externalCalls.length, 0);
+  assert.deepEqual(internalCalls, [['boss']]);
+
+  externalCalls.length = 0;
+  internalCalls.length = 0;
+  const readUrgent = alerts.read({ id: 'boss' }, `owner-alert:${urgent.id}`);
+  assert.equal(readUrgent.ok, true);
+  assert.equal(readUrgent.unreadCount, 199);
+  assert.deepEqual(externalCalls, [['boss']]);
+  assert.equal(internalCalls.length, 0);
+
+  externalCalls.length = 0;
+  internalCalls.length = 0;
+  const readAllInternal = alerts.readAll({ id: 'boss' });
+  assert.deepEqual(readAllInternal, { ok: true, count: 199, unreadCount: 0 });
+  assert.equal(externalCalls.length, 0);
+  assert.deepEqual(internalCalls, [['boss']]);
+
+  nowAt = '2026-04-01T00:00:01.000Z';
+  alerts.record({ actorId: 'boss', action: 'cs-urgent', text: '혼합 확인 기존 문의' });
+  alerts.record({ actorId: null, action: 'solio-trouble', text: '혼합 확인 사내 알림' });
+  externalCalls.length = 0;
+  internalCalls.length = 0;
+  const readAllMixed = alerts.readAll({ id: 'boss' });
+  assert.deepEqual(readAllMixed, { ok: true, count: 2, unreadCount: 0 });
+  assert.deepEqual(externalCalls, [['boss']]);
+  assert.equal(internalCalls.length, 0);
+});
 
 test('값 표와 손님 답에는 공개할 칸만 있고 요청서와 관리 메모는 암호화된다', async t => {
   const s = setup(t);
@@ -1214,7 +1627,7 @@ async function post(server, target, input, headers = {}) {
   server.emit('connection', socket);
   const raw = input ? JSON.stringify(input) : '';
   const head = { Host: url.host, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(raw), Connection: 'close', ...headers };
-  socket.push((input ? 'POST ' : 'GET ') + target + ' HTTP/1.1\r\n' + Object.entries(head).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\n\r\n' + raw);
+  socket.push((input ? 'POST ' : 'GET ') + target + (target.startsWith('/messenger/') ? ' HTTP/1.0\r\n' : ' HTTP/1.1\r\n') + Object.entries(head).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\n\r\n' + raw);
   await done.promise;
   socket.destroy();
   const [meta, data] = Buffer.concat(parts).toString().split('\r\n\r\n');
@@ -1252,7 +1665,7 @@ test('회사 서버는 손님 인증과 관리자 세션을 검사하고 시험 
     return interval(() => {}, 2 ** 31 - 1).unref();
   });
   t.mock.method(globalThis, 'fetch', async () => { throw Error(); });
-  const app = createCompanyApp({ dataDir: dir, messengerDataDir: join(dir, 'messenger'), origin: base, port: 0, host: '127.0.0.1',
+  const app = createCompanyApp({ webPushEnabled:true, webPushSend:async()=>{ throw Error('연결 금지'); }, dataDir: dir, messengerDataDir: join(dir, 'messenger'), origin: base, port: 0, host: '127.0.0.1',
     platformUrl: base + '/platform/', channelCollectionEnabled: false, workNotificationsEnabled: false, deviceNotificationsEnabled: false,
     synkIdentityConfig: loginConfig, teachingConfig: null, synkIdentityNow: () => adminNow, synkIdentityFetch: loginFetch,
     synkIdentityVerifier: async token => {
@@ -1288,6 +1701,7 @@ test('회사 서버는 손님 인증과 관리자 세션을 검사하고 시험 
   const password = 'fictional-local-password';
   const manager = app.store.createUser({ name: '매니저', email: 'manager@demo.test', role: 'manager', password });
   const admin = app.store.createUser({ name: '관리자', email: 'admin@demo.test', role: 'admin', password });
+  app.store.put('settings', 'workspaceOwner', { userId: admin.id });
   const session = (user, fields = {}) => app.store.mint('session', user.id, { csrfToken: 'test-csrf', ...fields }, 10);
   const headers = cookie => ({ Origin: base, Cookie: 'synk_company_session=' + cookie, 'X-CSRF-Token': 'test-csrf' });
   assert.equal((await send(adminPath, list, headers(session(manager)))).http, 403);
@@ -1333,22 +1747,79 @@ test('회사 서버는 손님 인증과 관리자 세션을 검사하고 시험 
   const h = (await owner(accept(offer))).order;
   const m = (await staff(act(h, 'made', made))).data.row;
   assert.equal((await owner(act(m, 'confirm'))).order.end.used, 1000);
-  const a2 = (await owner(ask())).order;
-  await staff(act(a2, 'quote', quote));
+  // 실제 서버 요청에서 대표 알림이 새 의뢰 · 문제 신고마다 1회씩 쌓이는지 확인한다.
+  const ticks = t.mock.method(app.deviceNotifications, 'tick', async () => {});
+  const seenAlerts = new Set(app.store.all('ownerAlerts').map(r => r.id));
+  const takeAlerts = () => {
+    const added = app.store.all('ownerAlerts').filter(r => r.action.startsWith('solio-') && !seenAlerts.has(r.id));
+    for (const item of added) seenAlerts.add(item.id);
+    return added;
+  };
+  const reqAsk = ask();
+  const a2 = (await owner(reqAsk)).order;
+  assert.equal((await owner(reqAsk)).order.id, a2.id);
+  assert.ok(!('alert' in a2) && !('alert' in (await staff({ op: 'get', id: a2.id })).data.row));
+  const askAlerts = takeAlerts();
+  assert.equal(askAlerts.length, 1);
+  assert.deepEqual([askAlerts[0].ownerId, askAlerts[0].actorId, askAlerts[0].action], [admin.id, null, 'solio-ask']);
+  assert.equal((await staff(act(a2, 'quote', quote))).http, 200);
   const h2 = (await owner(accept((await owner({ op: 'status' })).status.orders[0]))).order;
   const sent = (await staff(act(h2, 'made', made))).data.row;
   const tr = (await owner(act(sent, 'trouble', { why: 'fix' }))).order;
+  const fixAlerts = takeAlerts();
+  assert.equal(fixAlerts.length, 1);
+  assert.deepEqual([fixAlerts[0].ownerId, fixAlerts[0].actorId, fixAlerts[0].action], [admin.id, null, 'solio-trouble']);
   const again = (await staff(act(tr, 'made', made))).data.row;
   const problem = (await owner(act(again, 'trouble', { why: 'open' }))).order;
+  const openAlerts = takeAlerts();
+  assert.equal(openAlerts.length, 1);
+  assert.deepEqual([openAlerts[0].ownerId, openAlerts[0].actorId, openAlerts[0].action], [admin.id, null, 'solio-trouble']);
   const part = (await staff(act(problem, 'cancel', { back: 400 }))).data.row;
   assert.deepEqual([part.end.used, part.end.back], [600, 400]);
   const pending = (await owner(ask())).order;
+  const pendingAlerts = takeAlerts();
+  assert.equal(pendingAlerts.length, 1);
+  assert.equal(pendingAlerts[0].action, 'solio-ask');
+  const solioAlerts = [...askAlerts, ...fixAlerts, ...openAlerts, ...pendingAlerts];
+  for (const item of solioAlerts) {
+    assert.ok(item.text.includes('솔리오') && item.text.includes('맡기기') && item.text.includes('관리자'));
+    assert.ok(!item.text.includes(brief.name) && !item.text.includes(a2.id) && !item.text.includes(pending.id) && !item.text.includes(made.link));
+  }
+  await Promise.resolve();
+  assert.equal(ticks.mock.callCount(), 0);
+  const inbox = await request('/messenger/api/notifications?limit=50');
+  assert.equal(inbox.http, 200);
+  for (const item of solioAlerts) {
+    const shown = inbox.data.items.filter(row => row.id === 'owner-alert:' + item.id);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0].text, item.text);
+  }
   at += 14 * day;
   const before = seen;
   timer.fn();
   await app.waitForIdle();
   assert.equal(seen, before + 1);
   assert.equal(app.store.get('solioOrders', pending.id).end.how, 'no-quote');
+  assert.equal(takeAlerts().length, 0);
+  const syntheticAlert = {
+    schema: 1,
+    id: randomUUID(),
+    ownerId: admin.id,
+    action: 'cs-urgent',
+    text: '가상 시험',
+    createdAt: new Date().toISOString(),
+    readAt: null,
+    actorId: null,
+  };
+  app.store.put('ownerAlerts', syntheticAlert.id, syntheticAlert);
+  const rawPush = await app.messenger.notificationsForCompanyUser(admin.id);
+  const pushList = Array.isArray(rawPush) ? rawPush : rawPush?.notifications;
+  assert.ok(Array.isArray(pushList));
+  const pushIds = new Set(pushList.map(item => item.id));
+  for (const item of solioAlerts) {
+    assert.ok(!pushIds.has(`owner-alert:${item.id}`));
+  }
+  assert.ok(pushIds.has(`owner-alert:${syntheticAlert.id}`));
 });
 
 test('기한을 읽을 수 없는 줄 하나가 같은 단계의 다음 줄을 막지 않는다', async t => {

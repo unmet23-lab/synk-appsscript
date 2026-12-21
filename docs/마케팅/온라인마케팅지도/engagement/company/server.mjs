@@ -901,7 +901,7 @@ export function createCompanyApp(options={}) {
   const automationHealthSource=createAutomationHealthService({store,studio,publicationPackages,publicationInbox,postPerformance,publicationLinks,publicationWorkflow,publicationLearning,clientProjects,clientWorkflow,clientDelivery,clientRights,weeklySummary,clock,runtime:()=>Object.fromEntries(Object.entries(automationRuntime).map(([id,row])=>[id,{...row,...(row.projects?{projects:Object.fromEntries(Object.entries(row.projects).map(([projectId,project])=>[projectId,{...project}]))}:{})}]))});
   const automationHealth={get:user=>automationReadScope.run(()=>automationHealthSource.get(user)),getForNotifications:(user,ids)=>automationReadScope.run(()=>automationHealthSource.getForNotifications(user,ids))};
   automationNotifications=createAutomationNotificationsService({store,automationHealth,clock,onChange:ids=>messenger.notifyCompanyUsers(ids)});
-  ownerAlerts=createOwnerAlertsService({store,clock,onChange:ids=>{messenger.notifyCompanyUsers(ids);notifyPulseDevices();}});
+  ownerAlerts=createOwnerAlertsService({store,clock,onChange:ids=>{messenger.notifyCompanyUsers(ids);notifyPulseDevices();},onInternalChange:ids=>messenger.notifyCompanyUsers(ids)});
   // 3단 고객응대관 · 동의 핸드오프(Wave 3C). 긴급 경보 글에는 접수 번호 · 분류 · 시각 · 링크만 있다.
   let csHandoffRoutes=null;
   if(csTriageHandoffModules){
@@ -1009,7 +1009,7 @@ export function createCompanyApp(options={}) {
   const solioScenes = createSolioScenes({ store, credits, producer: options.solioScenesProducer ?? null, now: planNow,
     identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
     body, send: writeResponse, stopping: () => stopRequested, clientAddress, log: event => console.warn(JSON.stringify(event)) });
-  const solioOrders = createSolioOrders({ store, credits, now: planNow,
+  const solioOrders = createSolioOrders({ store, credits, ownerAlerts, now: planNow,
     billing: { sellable: solioBilling.sellable, discountLeft: solioBilling.discountLeft,
       useDiscount: solioBilling.useDiscount, undoDiscount: solioBilling.undoDiscount },
     identity: createNativeBearerIdentity({ customerConfig, fetch: options.synkEntryIdentityFetch, now: options.synkCustomerIdentityNow, stopping: () => stopRequested }),
