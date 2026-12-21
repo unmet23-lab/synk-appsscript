@@ -60,17 +60,20 @@ async function render(ff,photo,lines,signal){
     await fsp.rm(dir,{recursive:true,force:true,maxRetries:3});
   }
 }
-function content(ctx,{address,clean}){
+function content(ctx,{address,clean,selected}){
   const card={kind:'work',id:'order-promo-copy',title:'홍보물 준비'};
   const rows=ctx.tables.홍보소재||[];
   if(!rows.length)return [{...card,detail:'홍보소재에 공개할 상품, 질문, 설명, 행동을 한 줄로 적으세요. 사진은 선택입니다.'}];
-  const r=rows[0],lines=[r.질문,r.설명,r.행동];
-  if(rows.length!==1||![r.상품,...lines].every(x=>clean(x,42))||!ctx.canon.products?.includes(r.상품)||
-    r.주소&&!address(r.주소)||r.사진&&r.사진!=='대표.jpg')
-    return [{...card,blocked:true,detail:'사업계획서의 상품명과 공개 문구 네 칸을 각 42자 이내로 한 줄만 적으세요. 연락처나 개인 정보는 빼고 공개 주소는 https로 시작하세요. 사진은 대표.jpg만 쓸 수 있습니다.'}];
-  const matches=r.사진?ctx.files.filter(f=>f.name.normalize('NFKC').toUpperCase()==='원본/홍보/대표.JPG'):[];
-  const photo=matches.length===1&&matches[0].bytes;
-  if(r.사진&&!jpeg(photo))return [{...card,blocked:true,detail:'원본/홍보/대표.jpg를 확인하세요. 가로와 세로 320픽셀 이상, 2400만 화소 이하, 8MB 이하의 JPG 한 장을 사용하세요.'}];
+  const products=new Set(ctx.canon.products?.split(/[,，/]/).map(x=>x.trim()));
+  if(rows.some(r=>![r.상품,r.질문,r.설명,r.행동].every(x=>clean(x,42))||!products.has(r.상품)||
+    r.주소&&!address(r.주소)||r.사진&&r.사진!=='대표.jpg'))
+    return [{...card,blocked:true,detail:'사업계획서의 상품명과 공개 문구를 각 42자 이내로 적으세요. 연락처나 개인 정보는 빼고 공개 주소는 https로 시작하세요. 사진은 대표.jpg만 쓸 수 있습니다.'}];
+  if(rows.length>1&&!selected)return [{...card,blocked:true,detail:'여러 소재를 편성하려면 상품별로 질문을 다르게 적고 공개 주소를 확인하세요.'}];
+  const r=selected||rows[0],lines=[r.질문,r.설명,r.행동];
+  const matches=rows.some(x=>x.사진)?ctx.files.filter(f=>f.name.normalize('NFKC').toUpperCase()==='원본/홍보/대표.JPG'):[];
+  const image=matches.length===1&&matches[0].bytes;
+  if(rows.some(x=>x.사진)&&!jpeg(image))return [{...card,blocked:true,detail:'원본/홍보/대표.jpg를 확인하세요. 가로와 세로 320픽셀 이상, 2400만 화소 이하, 8MB 이하의 JPG 한 장을 사용하세요.'}];
+  const photo=r.사진&&image;
   const stamp=createHash('sha256').update(JSON.stringify([ctx.canon.brandName,r])).update(photo||'').digest('hex');
   const approved=ctx.state.marketingCopy===stamp;
   const ending=[r.행동,r.주소].filter(Boolean).join('\n');

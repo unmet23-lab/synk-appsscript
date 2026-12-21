@@ -4,6 +4,7 @@
 // different sources. Neither anonymous activity nor a draft creates a deal.
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash}=require('./solio-ops-sources.cjs');
+const week=require('./solio-marketing-week.cjs');
 const schemas={
   게시기록:['게시키','상품','채널','게시일'],
   게시반응:['게시키','날짜','방문','체험'],
@@ -73,6 +74,8 @@ function plan({tables,today},{needs,channels,product,goal,focus,clean,address,nu
   const demand=needs.slice(0,8).map(r=>[r.auto?'원문 확인 전':'관찰한 수요',r.주제,r.방식,r.주소].join('  '));
   const metrics=['어제까지 최근 7일입니다. 방문과 체험은 각각의 횟수이며 문의는 해당 글에 연결된 전체 건수입니다.'];
   const confirmed=new Map();
+  const views=week.impressions(tables.마케팅근거||[],posts,{today,address,number});
+  const amounts=week.receipts(tables.입금||[],deals,posts,today);
   for(const d of deals)if(d.key&&d.stage==='매출확인')confirmed.set(d.key,(confirmed.get(d.key)||0)+1);
   let change='';
   for(const p of list){
@@ -81,7 +84,8 @@ function plan({tables,today},{needs,channels,product,goal,focus,clean,address,nu
     const v=sum(0), t=sum(1);
     const display=n=>n===null?'미측정':n+'회';
     metrics.push([p.게시키,p.상품,p.채널,p.게시일,rows.length+'일 기록','방문 '+display(v),'체험 '+display(t),'연결 문의 '+p.inquiries+'건',
-      '매출확인 '+(confirmed.get(p.게시키)||0)+'건'].join('  '));
+      '매출확인 '+(confirmed.get(p.게시키)||0)+'건',views.get(p.게시키)||'조회 미측정',
+      '순입금 '+(amounts.get(p.게시키)?.join(', ')||'미확인')].join('  '));
     if(!change&&products.has(p.상품)&&p.채널===primary&&p.게시일<today&&p.게시일>=plus(today,-29)){
       change=p.게시키+'  '+(p.inquiries?'문의에서 반복된 질문 하나에 답하는 후속 글을 준비하세요.':
         v===null||t===null?'링크별 측정 기록을 먼저 확인하세요.':
@@ -115,10 +119,20 @@ function plan({tables,today},{needs,channels,product,goal,focus,clean,address,nu
   const next=change||'먼저 예시 한 건과 체험 링크를 검토하세요. 아직 성과를 판단하지 않습니다.';
   const header=[today+'  '+product,'추천 채널  '+primary,why,next,'수요 후보 '+needs.length+'건. 구매 의사는 원문에서 별도로 확인하세요.'];
   const pack=(name,lines)=>({name:name+'.txt',bytes:lines.join('\n')});
-  return {primary,posts,card:{id:'order-promo-daily',kind:'work',title:'오늘의 마케팅과 영업 확인',
-    detail:[...header,...sales,...calendar,...metrics.slice(0,5),...demand.slice(0,3)].join('\n'),
+  const materials=unique((tables.홍보소재||[]).filter(r=>products.has(r.상품)&&
+    ['상품','질문','설명','행동'].every(k=>clean(r[k],42))&&address(r.주소)),r=>JSON.stringify([r.상품,r.질문]))
+    .filter(r=>r.상품===material?.상품).slice(0,20).map(r=>({...r,주소:address(r.주소)}));
+  const weekly=week.schedule({today,materials,channel:primary,posts,events,plus});
+  const byDay=weekly.slots.slice(0,7).map(s=>s.taken?[s.date+'  게시 기록 있음']:
+    [s.date+'  검토용  '+s.angle,s.item.질문,s.item.설명,s.item.행동,s.link]);
+  const brief=[...weekly.lines,...byDay.flat()];
+  const overview=[today+'  공개 기록 '+posts.size+'편  연결 문의 '+deals.filter(d=>d.key).length+'건  다음 확인 '+pending.length+'건',
+    weekly.result,next,'조회는 확인일 누적값이며 방문과 체험은 어제까지 7일의 기록입니다. 순입금은 매출확인 건에서 환불과 취소를 반영한 값입니다.'];
+  return {primary,posts,weekly,card:{id:'order-promo-daily',kind:'work',title:'오늘의 마케팅과 영업 확인',
+    detail:[...overview,...header,...sales,...calendar,...metrics.slice(0,5),...demand.slice(0,3)].join('\n'),
     label:'마케팅 일정과 영업 점검표 저장',
     outputs:[pack('오늘의 마케팅',[...header,...demand]),pack('일주일 콘텐츠 일정',calendar),
-      pack('게시물별 반응',metrics),pack('영업 점검',sales)]}};
+      pack('게시물별 반응',metrics),pack('영업 점검',sales),pack('주간 소재 비교와 매일 홍보안',brief),
+      pack('아침 한 장',[...overview,...metrics.slice(1,4),...(byDay[0]||[])])]}};
 }
 module.exports={schemas,guide,plan};

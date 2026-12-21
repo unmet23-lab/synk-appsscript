@@ -17,7 +17,7 @@ const schemas={
 };
 const guide={
   ...daily.guide,
-  마케팅근거:'최근 30일에 확인한 수요 또는 경쟁 자료입니다. 주제에 사업계획서의 상품명이나 업종을 넣으세요. 방식에는 찾는 조건이나 경쟁사의 제안을, 반응에는 확인한 횟수만 적으세요. 공개 https 주소 한 곳에 한 줄입니다.',
+  마케팅근거:'최근 30일의 수요나 경쟁 자료는 공개 주소마다 한 줄씩 적으세요. 게시물 조회는 구분에 조회, 주제에 게시키, 방식에 누적, 반응에 공개 주소에서 확인한 횟수를 날짜별 한 줄로 적으세요.',
   홍보소재:'한 번에 한 상품입니다. 사업계획서에 있는 상품명과 공개할 질문, 설명, 행동을 각각 42자 안으로 적으세요. 공개 https 주소는 선택입니다. 사진을 함께 쓰려면 원본/홍보에 대표.jpg 한 장을 넣고 사진 칸에 대표.jpg를 적으세요.',
   홍보성과:'같은 기간과 상품, 채널의 A와 B를 한 줄씩 적으세요. 중복 없이 나눈 두 집단에서 같은 기간에 앞 단계까지 거친 사람과 매출(원)을 집계했다면 비교확인에 예를 적으세요. 미확인은 공란입니다.',
   단골기록:'고객마다 고정된 P와 숫자 4~8자리만 씁니다. 구매 날짜와 상품, 다시 찾는 간격(일수), 홍보 연락 동의(예, 아니오, 철회)를 적으세요. 철회는 같은 가명으로 그 날짜와 철회만 기록해도 됩니다.'
@@ -59,7 +59,7 @@ function sources(ctx){
     seen.add(url);
     rows.push({...r,주소:url,reaction,auto});
   }
-  for(const r of ctx.tables.마케팅근거||[])add(r);
+  for(const r of ctx.tables.마케팅근거||[])if(r.구분!=='조회')add(r);
   // Only use pages already fetched by the site checker after the owner opted in.
   for(const site of ctx.sites||[]){
     const kind=/^(수요|경쟁)[ :]/.exec(site.label)?.[1];
@@ -201,7 +201,7 @@ function build(ctx){
     const regular=regulars(tables.단골기록,today);
     cards.push({id:'order-promo-regular',kind:'work',title:'재구매 제안 검토 '+regular.count+'명',detail:regular.detail});
   }
-  cards.push(...content(ctx,{address,clean}));
+  cards.push(...content(ctx,{address,clean,selected:morning.weekly.slots[0]?.item}));
   return cards;
 }
 module.exports={build,schemas,guide,sources,regulars,results};
