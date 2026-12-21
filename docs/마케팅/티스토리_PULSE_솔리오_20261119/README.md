@@ -275,6 +275,32 @@ Aside에는 솔리오 새 글 탭 둘이 남아 있다. 발행되지 않은 시�
 
 이 회차는 기록을 올리던 중 시간 한도(5400초)에 걸려 끝났다. 원고 둘, 검수 기록 여섯, 이 절과 트랙 줄은 같은 날 23시대에 곁 세션이 회차의 보존 사본에서 그대로 옮겨 올렸다.
 
+<a id="weekly-1222"></a>
+### 다섯째 회차(12월 22일부터 28일까지)
+
+12월 21일 20시 20분에 시작한 주간 회차입니다. 이전 실행기는 정지 상태였습니다. 지난주 PULSE 7편과 솔리오 5편의 제목, 시각, 주소를 관리 목록과 대조하고 공개 RSS에서도 발행을 확인했습니다. 솔리오의 20일과 21일은 지난 날짜라 채우지 않았습니다.
+
+Gemini가 작성하고 윤문한 [PULSE 원고](일주일/pulse-1222.json)와 [솔리오 원고](일주일/solio-1222.json)를 [GPT](검수/1222_GPT.md)와 [Gemini](검수/1222_카본.md)가 따로 검수했습니다. [검수용 원고](검수/1222_지시문.md)에서는 체험 주소의 날짜별 코드를 생략했습니다. 첫 편으로 발행 직전까지 시험한 뒤 한 편씩 등록했습니다.
+
+12월 21일 21시 27분 기준으로 아래 14편은 모두 **예약**입니다. 관리 목록에서 날짜마다 한 편씩 제목, 분류, 시각과 주소를 확인했습니다. 로그인한 상태로 각 글을 열어 PULSE의 진단 및 의뢰 링크 14개와 솔리오의 날짜별 체험 링크 7개가 각각 원고와 일치함을 확인했습니다. 빠진 날과 중복은 없습니다. 실제 공개 여부는 발행 시각이 지난 뒤 RSS로 확인합니다.
+
+| 블로그 | 한국 시각 | 제목 | 예약 글 주소 |
+|---|---|---|---|
+| PULSE | 12-22 10:30 | 무음 매장 광고에서 길 안내 순서 잡는 편집법 | <https://hoyoointernational.tistory.com/35> |
+| PULSE | 12-23 10:30 | 제품 크기 비교 광고, 파우치 옆에 볼펜을 놓는 이유 | <https://hoyoointernational.tistory.com/36> |
+| PULSE | 12-24 10:30 | 공연 홍보 영상, 예매일과 공연일을 한눈에 구별하는 자막 | <https://hoyoointernational.tistory.com/37> |
+| PULSE | 12-25 10:30 | 카페 신메뉴 영상에서 두 음료의 차이 나란히 보여주기 | <https://hoyoointernational.tistory.com/38> |
+| PULSE | 12-26 10:30 | 학원 수업 홍보 영상에서 학생 얼굴 없이 수업 방식 전하기 | <https://hoyoointernational.tistory.com/39> |
+| PULSE | 12-27 10:30 | 온라인 쇼핑몰 광고에서 옵션과 기본 구성품 구분법 | <https://hoyoointernational.tistory.com/40> |
+| PULSE | 12-28 10:30 | 숙소 소개 영상에서 공용 공간과 객실 동선 잇는 편집 | <https://hoyoointernational.tistory.com/41> |
+| 솔리오 | 12-22 13:30 | 학원 회화 수업 문의, 다음 달 수강 가능 여부를 묻는 메일에 답하는 법 | <https://throneandliberty.tistory.com/29> |
+| 솔리오 | 12-23 13:30 | 케이크 공방 토요일 픽업 문의, 딸기 케이크 예약 전에 물을 두 가지 | <https://throneandliberty.tistory.com/30> |
+| 솔리오 | 12-24 13:30 | 사진관 가족사진 촬영 비용 문의에 인원과 날짜를 함께 묻는 이유 | <https://throneandliberty.tistory.com/31> |
+| 솔리오 | 12-25 13:30 | 영상 제작사에 제품 소개 영상 문의가 왔을 때, 길이와 납기일을 묻는 답장 | <https://throneandliberty.tistory.com/32> |
+| 솔리오 | 12-26 13:30 | 인테리어 주방 견적 문의에 공사 면적과 입주 예정일을 먼저 묻는 이유 | <https://throneandliberty.tistory.com/33> |
+| 솔리오 | 12-27 13:30 | 학원 회화 상담, 내 실력을 모르겠다는 수강생에게 건넬 선택지 | <https://throneandliberty.tistory.com/34> |
+| 솔리오 | 12-28 13:30 | 케이크 공방 크기 상담, 몇 호를 골라야 할지 모르는 손님에게 보낼 답장 | <https://throneandliberty.tistory.com/35> |
+
 ## 다시 할 때
 
 - Aside u0 상주 실행기와 단계 스크립트: `C:/Users/q1212/aside/tistory-twoblogs-20261119/`(git 밖). `gen-setting.cjs`(블로그 설정) · `gen-cat.cjs`(카테고리) · `gen-post.cjs`(첫 글)는 `<pulse|solio> <dry|go>`로 단계 파일을 만든다.
