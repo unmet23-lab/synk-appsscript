@@ -23,7 +23,7 @@ test('syntax-check runs the shared media installer before the full safety suite 
   assert.doesNotMatch(syntax, /^ +sudo apt-get (?:update|install)\b/m);
 });
 
-test('루트 회귀 검사에서 원장 대조에 쓸 Rust 실행 파일을 시험 시작 전에 빌드한다', () => {
+test('루트 회귀 검사 전에 원장과 미디어 실행 파일을 빌드하고 큰 자막 묶음도 검사한다', () => {
   const wide = workflow.split('\n  wide:\n')[1]?.split(/\n  [\w.-]+:/)[0] || '';
   const bundles = wide.match(/^        bundle: \[([^\]]+)\]$/m)?.[1].split(/\s*,\s*/);
   assert.ok(bundles?.includes('루트'));
@@ -31,7 +31,9 @@ test('루트 회귀 검사에서 원장 대조에 쓸 Rust 실행 파일을 시�
   const run = steps.findIndex(step => step.startsWith('name: run tests '));
   assert.ok(run > 1 && steps[run].includes('tools/ci넓은시험.js "$BUNDLE"'));
   assert.match(steps[run], /^          BUNDLE: \$\{\{ matrix\.bundle \}\}$/m);
-  assert.match(steps[run - 1].trimEnd(), /^name: [^\n]+\n        if: matrix\.bundle == '루트'\n        run: cargo build --locked --quiet --release --manifest-path tools\/Cargo\.toml --bin synk-cortex$/);
+  assert.match(steps[run - 1].trimEnd(), /^name: [^\n]+\n        if: matrix\.bundle == '루트'\n        run: cargo build --locked --quiet --release --manifest-path tools\/Cargo\.toml --bin synk-cortex --bin synk-media-gate$/);
+  assert.ok(steps[run].split('\n').includes("          SYNK_MEDIA_GATE_TEST_EXE: ${{ matrix.bundle == '루트' && format('{0}/SYNK-appsscript/tools/target/release/synk-media-gate', github.workspace) || '' }}"));
+  assert.ok(steps[run].split('\n').includes("          SYNK_LARGE_MEDIA_TEST: ${{ matrix.bundle == '루트' && '1' || '0' }}"));
   const ledger = fs.readFileSync(path.join(__dirname, '고유엔진_4대포집_및_스크럽검증.test.mjs'), 'utf8');
   assert.ok(ledger.includes("['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml', '--bin', 'synk-cortex', '--', ...args]"));
   // 7단계는 cargo run 대신 설치 도구를 호출한다. 선행 빌드와 같은 파일을 받아야 한다.

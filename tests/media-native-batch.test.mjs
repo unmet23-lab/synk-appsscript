@@ -5,6 +5,11 @@ import {frames,baselineCaptions,png} from '../tools/bench-media-native.mjs';
 import {그림잇기,png풀기} from '../tools/lib/검수캡처.mjs';
 import batch from '../tools/media-gate-rs/batch.cjs';
 import install from '../tools/media-gate-rs/install.cjs';
+// 이 파일에서만 CI가 빌드한 실행 파일을 쓴다. 경로가 지정됐다면 설치판으로 대체하지 않는다.
+if (process.env.SYNK_MEDIA_GATE_TEST_EXE) {
+  assert.ok(existsSync(process.env.SYNK_MEDIA_GATE_TEST_EXE), 'CI 미디어 실행 파일이 없다');
+  process.env.SYNK_MEDIA_GATE_BIN = process.env.SYNK_MEDIA_GATE_TEST_EXE;
+}
 const native={skip:!existsSync(process.env.SYNK_MEDIA_GATE_BIN||install.defaultInstallPath())};
 function compare(fn,project=x=>x) {
   const old=process.env.SYNK_CORTEX_NATIVE;
