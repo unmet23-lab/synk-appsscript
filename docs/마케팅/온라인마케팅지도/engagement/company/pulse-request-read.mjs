@@ -111,9 +111,12 @@ export function pageFacts(page,pageUrl){
   const digital=nodes.find(node=>hasType(node,'book','course','ebook','audiobook'));
   const app=nodes.find(node=>hasType(node,'softwareapplication','mobileapplication','webapplication'))||null;
   const local=nodes.find(node=>hasType(node,'localbusiness','restaurant','cafeorcoffeeshop','foodestablishment','hotel','lodgingbusiness','healthandbeautybusiness','medicalbusiness','store','educationalorganization'))||null;
+  const digitalTyped=Boolean(digital);
+  const typed=digitalTyped?'digital':app?'app':local&&!product?'place':'';
   const site=clip(metas['og:site_name'],60);
   const brand=cleanBrand(textOf(product?.brand)||site||textOf(org?.name)||textOf(app?.publisher)||'');
-  const name=clip(textOf(product?.name)||textOf(digital?.name)||textOf(app?.name)||productName(metas['og:title']||metas['twitter:title']||page?.title,[site,brand]),120);
+  // 매장 제목이 상호와 같으면 브랜드를 뺀 뒤에도 JSON-LD의 매장 이름을 쓴다.
+  const name=clip(textOf(product?.name)||textOf(digital?.name)||textOf(app?.name)||productName(metas['og:title']||metas['twitter:title']||page?.title,[site,brand])||(typed==='place'?textOf(local.name):''),120);
   const offer=asList(product?.offers).flatMap(item=>item&&typeof item==='object'?[item,...asList(item.offers)]:[]).find(item=>item?.price!=null||item?.lowPrice!=null);
   const price=offer?priceText(offer.price??offer.lowPrice,offer.priceCurrency):priceText(metas['product:price:amount']||metas['og:price:amount'],metas['product:price:currency']||metas['og:price:currency']);
   const description=clip(metas['og:description']||page?.description||textOf(product?.description),400);
@@ -121,8 +124,6 @@ export function pageFacts(page,pageUrl){
   const logo=resolveUrl(imageUrlsOf(org?.logo||product?.brand?.logo||org?.image)[0],base);
   const themeRaw=String(metas['theme-color']||'').trim().toLowerCase(),color=/^#[0-9a-f]{6}$/.test(themeRaw)?themeRaw:/^#[0-9a-f]{3}$/.test(themeRaw)?'#'+[...themeRaw.slice(1)].map(c=>c+c).join(''):'';
   const headEvidence=[base,pageUrl,name,page?.title,metas['og:title'],metas['product:category'],textOf(product?.category)].join(' ');
-  const digitalTyped=Boolean(digital);
-  const typed=digitalTyped?'digital':app?'app':local&&!product?'place':'';
   const strongDigital=digitalTyped||(!typed&&isDigitalHead(headEvidence));
   const ogProduct=/^product/i.test(String(metas['og:type']||''));
   // 상품 설명과 본문에는 사은품으로 주는 전자책이나 강의도 나온다. 디지털 상품은 위의 제목, 주소, 분류로 확인한다.
@@ -133,7 +134,7 @@ export function pageFacts(page,pageUrl){
   const pool=sentences([textOf(product?.description),description].filter(Boolean).join('\n')).filter(item=>item!==name);
   const feats=[...new Set(pool.filter(item=>item.length>=4&&item.length<=60))].slice(0,3);
   const lines=[...new Set(pool.filter(item=>item.length>=6&&fitsLine(item)))].slice(0,3);
-  return {name,brand,price,description,images,logo,color,kind,feats,lines,product:!!product,digital:strongDigital};
+  return {name,brand,price,description,images,logo,color,kind,feats,lines,product:!!product,typed,digitalTyped,digital:strongDigital};
 }
 // 이름과 한 줄 소개만 있을 때(주소 없음 · 못 읽음).
 export function noteFacts(name,note){
@@ -338,9 +339,16 @@ export function createPulseRequestReader({env=process.env,fetchImpl=globalThis.f
     // 캡처는 AI가 그림에서 이름을 얻었을 때만 읽은 것이다. AI가 답했는데 이름이 없으면 까닭은 'capture'다(손님이 이름을 적어 잇는다).
     // AI가 답하지 못했으면(하루 상한, 장애, 시간 넘김, 키 없음) 'busy'다. 캡처 탓으로 알리면 손님이 다른 캡처로 헛수고를 되풀이한다(12-15 설계 검토).
     const ok=shot?!!ai?.name:!!page?.ok&&!!(ai?.name||facts.name),reason=(url||shot)&&!ok?clip(page?.ok?'empty':shot?(ai?'capture':'busy'):page?.reason||'error',40):'',keep=!!page?.ok&&(ok||!!name);
-    // 열린 페이지의 주소는 JSON-LD와 함께 이미 판정했다.
-    const digital=facts.digital||isDigitalHead([page?.ok?'':url,name,ai?.name].join(' '));
-    const kind=digital?'digital':ai?.kind||facts.kind,plain=plainRec(kind);
+    // JSON-LD에 종류가 없을 때만 이름과 주소로 AI가 앱으로 읽은 디지털 상품을 보정한다.
+    let kind=ai?.kind||facts.kind;
+    if(facts.digitalTyped)kind='digital';
+    else if(!facts.typed){
+      const digital=ai?.kind
+        ?ai.kind==='app'&&(facts.digital||isDigitalHead([page?.ok?'':url,name,ai.name].join(' ')))
+        :facts.digital||(!page?.ok&&isDigitalHead([url,name].join(' ')));
+      if(digital)kind='digital';
+    }
+    const plain=plainRec(kind);
     const lines=(ai?.lines?.length?ai.lines:facts.lines.map(t=>({t,why:''}))).slice(0,3);
     const out={
       at:new Date(now()).toISOString(),url:url||'',ok,...(reason?{reason}:{}),...(shot?{from:'capture'}:{}),

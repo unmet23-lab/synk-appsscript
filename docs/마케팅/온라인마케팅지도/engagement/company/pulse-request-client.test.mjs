@@ -1157,6 +1157,27 @@ test('B1 소개에만 나온 전자책은 AI 분류를 덮지 않고 제목, 주
   }
 });
 
+for(const {type,note,ai,expected=ai} of [
+  {type:'SoftwareApplication',ai:{name:'PDF 스캐너',kind:'app',action:'install'}},
+  {type:'LocalBusiness',ai:{name:'동네 책 카페',kind:'place',action:'visit'}},
+  {type:'Product',ai:{name:'원목 책 거치대',kind:'living',action:'buy'}},
+  {note:'커피와 디저트',ai:{name:'동네 책 카페',kind:'place',action:'visit'}},
+  {ai:{name:'실전 AI PDF 매뉴얼',kind:'app',action:'install'},expected:{kind:'digital',action:'buy'}},
+]){
+  test(`A1/A2 ${type||(note?'직접 입력':'페이지 제목')} ${ai.name}의 업종과 행동`,async()=>{
+    const {createPulseRequestReader}=await import('./pulse-request-read.mjs');
+    const reader=createPulseRequestReader({
+      env:{PULSE_READ_ANTHROPIC_API_KEY:'x'.repeat(24)},
+      fetchPage:async()=>({ok:true,title:ai.name,ld:type?[JSON.stringify({'@type':type,name:ai.name})]:[]}),
+      fetchImpl:async()=>({ok:true,json:async()=>({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(ai)}]})}),
+    });
+    const {read}=await reader.read(note?{name:ai.name,note}:{url:'https://example.com/item'});
+    assert.equal(read.ai,true);
+    assert.equal(read.rec.kind,expected.kind);
+    assert.equal(read.rec.action,expected.action);
+  });
+}
+
 test('책과 강의는 상세 주소, 메타, 직접 입력에서 디지털 상품으로 읽고 직원 요약에도 같은 이름이 나온다',async()=>{
   const {guessKind,pageFacts,plainRec}=await import('./pulse-request-read.mjs');
   const {guessGroup}=await import('./public/pulse-app/request-data.mjs');
