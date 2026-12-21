@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -351,7 +352,7 @@ describe('Rust marketing-scan', () => {
         assert.equal(JSON.stringify(pair.defectLedgerFolders), JSON.stringify(scan.mock.calls[1].result.folders));
       }
       for (const [i, data] of actual.entries()) {
-        assert.deepStrictEqual(data, expected[i]);
+        큰견줌(data, expected[i]);
         assert.equal(JSON.stringify(data), JSON.stringify(expected[i]));
       }
     });

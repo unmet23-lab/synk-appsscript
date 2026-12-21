@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { Readable } = require('node:stream');
@@ -45,7 +46,7 @@ test('local-only history restores from a standalone encrypted bundle and needs e
   fs.writeFileSync(restored, plain); f.git(['init', '--bare', empty], f.root);
   f.git(['bundle', 'verify', restored], empty);
   for (const head of receipt.heads) f.git(['fetch', restored, head.ref + ':' + head.ref], empty);
-  assert.deepEqual(f.git(['show', 'refs/heads/archive-source:history.bin'], empty), fs.readFileSync(path.join(f.source, 'history.bin')));
+  큰견줌(f.git(['show', 'refs/heads/archive-source:history.bin'], empty), fs.readFileSync(path.join(f.source, 'history.bin')));
   const state = path.join(f.root, 'github-backup-status.json'), report = { repositories: [record] };
   await reconcileEncryptedArchives(report, state, false);
   assert.equal(record.status, 'attention');

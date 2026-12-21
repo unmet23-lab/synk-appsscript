@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -97,7 +98,7 @@ test('uncheckpointed database sidecars prevent pair checks without touching the 
   const f = fixture(t), bytes = fs.readFileSync(f.databasePath);
   fs.writeFileSync(f.databasePath + '-wal', 'synthetic uncheckpointed writes');
   assert.throws(() => f.inspect(), /restore-database-not-checkpointed/);
-  assert.deepEqual(fs.readFileSync(f.databasePath), bytes);
+  큰견줌(fs.readFileSync(f.databasePath), bytes);
   assert.equal(fs.readFileSync(f.databasePath + '-wal', 'utf8'), 'synthetic uncheckpointed writes');
 });
 

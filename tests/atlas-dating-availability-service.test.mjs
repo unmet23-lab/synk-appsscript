@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -135,7 +136,7 @@ test('a missing lifecycle receipt rolls the gate, original history and consent c
 test('a full introduction history cannot prevent availability enforcement or erase the original',async t=>{
   const f=await fixture(t),pairId=await f.connected();f.store.transaction(tx=>{const old=tx.introduction(A,B),document=structuredClone(old.document);
     while(document.events.length<2000){const count=document.events.length;document.events.push({kind:'close',actor:A,requestId:`full-${count}`,expectedRevision:count,at:document.events.at(-1).at});document.revision++;}tx.putIntroduction(A,B,document,old.revision);});
-  const original=state(f).intros[0].document;assert.equal((await f.deliver(event())).status,'applied');assert.deepEqual(state(f).archived[0].document,original);
+  const original=state(f).intros[0].document;assert.equal((await f.deliver(event())).status,'applied');큰견줌(state(f).archived[0].document,original);
   assert.equal(state(f).pairs.find(p=>p.id===pairId).status,'closed');assert.ok(state(f).intros[0].document.events.length<=2);
 });
 

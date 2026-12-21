@@ -1,6 +1,7 @@
 // 대표 노트 채점기(tools/대표노트채점.mjs · tools/lib/대표노트비교.mjs) — API를 부르지 않는 부분만 잰다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -219,7 +220,7 @@ test('수집 원문만 7판으로 재채점하고 같은 이름이나 7판 지�
   const 새표본 = 원문.replace('"출처":"합성"', '"출처":"합성","대사판":"cf6cf8b2039fe364"').replace('안녕하세요 교수님', '안녕 교수님');
   const 현재 = await 은행읽기(새표본);
   assert.equal(현재.대사검수판, DRAMA_JUDGE_VERSION);
-  assert.deepEqual(현재, await 은행읽기());
+  큰견줌(현재, await 은행읽기());
   const 첫째 = 입력읽기(새표본).항목[0], 후보줄 = 현재.은행.find((줄) => 줄.id === 첫째.줄);
   assert.throws(() => 채점할대사([{ id: 첫째.줄, review: { status: 'draft' } }], 첫째), /검수를 통과하지 않은 대사/);
   assert.equal(채점할대사([{ id: 첫째.줄, review: { status: 'passed' } }], 첫째).id, 첫째.줄);

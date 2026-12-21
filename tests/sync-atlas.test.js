@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -50,9 +51,9 @@ test('Talk receives exactly what it imports and what that loads, with a manifest
   // Flow reads Temper's guard in temper.js; the simulation (temper-flow.js) is not loaded by anything Talk imports.
   const copied = ['account-summary.js', 'education.js', 'engine.js', 'experiences.js', 'flow.js', 'game-flow.js', 'game-learning.js', 'learning-ledger.js', 'learning-pages.js', 'learning-sync.js', 'learning.js',
     'memory-sync.js', 'preferences.js', 'temper.js', 'trail-member-observations.js', 'trail-periods.js', 'trail.js', 'vellum-flow.js', 'vellum.js'];
-  for (const name of copied) assert.deepEqual(fs.readFileSync(path.join(talk, 'lib/atlas', name)), fs.readFileSync(path.join(root, 'atlas', name)), name);
+  for (const name of copied) 큰견줌(fs.readFileSync(path.join(talk, 'lib/atlas', name)), fs.readFileSync(path.join(root, 'atlas', name)), name);
   const strata = ['index.js', 'maps/ko.json', 'maps/topik-i.json', 'topik-i-examples.js', 'topik-i.situation-examples.json'];
-  for (const name of strata) assert.deepEqual(fs.readFileSync(path.join(talk, 'lib/atlas/strata', name)), fs.readFileSync(path.join(root, 'strata', name)));
+  for (const name of strata) 큰견줌(fs.readFileSync(path.join(talk, 'lib/atlas/strata', name)), fs.readFileSync(path.join(root, 'strata', name)));
   // The example layer brings only its sentences: neither the form reader nor the word list follows it.
   for (const name of ['topik-i-forms.js', 'topik-i.words.json', 'topik-i.grammar.json']) assert.equal(fs.existsSync(path.join(talk, 'lib/atlas/strata', name)), false, name);
   assert.equal(fs.existsSync(path.join(talk, 'lib/atlas/ask.js')), false, 'nothing in Talk imports it');
@@ -223,7 +224,7 @@ test('explicit legacy website sync copies only its imports and preserves files o
   fs.writeFileSync(path.join(atlas, 'local-custom.js'), '// existing consumer work');
   const result = run('--consumer', 'website');
   assert.equal(result.status, 0, result.stderr);
-  for (const name of ['engine.js', 'experiences.js']) assert.deepEqual(fs.readFileSync(path.join(atlas, name)), fs.readFileSync(path.join(root, 'atlas', name)));
+  for (const name of ['engine.js', 'experiences.js']) 큰견줌(fs.readFileSync(path.join(atlas, name)), fs.readFileSync(path.join(root, 'atlas', name)));
   assert.deepEqual(fs.readdirSync(atlas).sort(), ['engine.js', 'experiences.js', 'local-custom.js']);
   assert.equal(fs.readFileSync(path.join(atlas, 'local-custom.js'), 'utf8'), '// existing consumer work');
   assert.equal(fs.existsSync(path.join(talk, 'lib')), false);

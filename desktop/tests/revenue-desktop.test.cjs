@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
+const { 큰견줌 } = require('../../tests/lib/큰견줌.cjs');
 const path=require('node:path');
 const os=require('node:os');
 const fs=require('node:fs');
@@ -110,7 +111,7 @@ test('같은 회원 결제 비서의 실제 결제와 환불만 월별로 연결
   assert.deepEqual((await call('snapshot')).flow,s.flow);
   assert.ok(!JSON.stringify(s.flow).includes(paid.mailId));
   assert.equal((await call('snapshot',{month:'2026-11'})).flow.rows[0].spend,'10000');
-  assert.deepEqual(fs.readFileSync(file),before);
+  큰견줌(fs.readFileSync(file),before);
   const add=await call('add',{entry:{id:'double',ref:'B',type:'비용',dept:'제작',date:'2026-12-01',currency:'KRW',amount:'200000'}});
   const held=add.flow.rows.find(x=>x.currency==='KRW');
   assert.equal(held.conflicts,1);

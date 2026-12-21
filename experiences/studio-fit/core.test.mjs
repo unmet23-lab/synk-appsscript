@@ -1,6 +1,7 @@
 // node --test experiences/studio-fit/core.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../tests/lib/큰견줌.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -1050,7 +1051,7 @@ test('8. 실제 공개사본.mjs로 /studio/fit/ 공개 사본을 임시 폴더�
   const made = 공개사본({ 원본: HERE, 기준: path.join(ROOT, 'tools/사이트방문/site-visit-scope.json'), 경로: '/studio/fit/', 출력 });
   const 화면 = path.join(made, 'studio/fit');
   for (const f of ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'core-action.mjs', 'share-card.mjs']) assert.ok(fs.existsSync(path.join(화면, f)), f);
-  assert.deepEqual(fs.readFileSync(path.join(화면, 'handoff.mjs')), fs.readFileSync(path.join(HERE, 'handoff.mjs')));
+  큰견줌(fs.readFileSync(path.join(화면, 'handoff.mjs')), fs.readFileSync(path.join(HERE, 'handoff.mjs')));
   assert.match(fs.readFileSync(path.join(화면, 'index.html'), 'utf8'), /src="\.\/app\.js\?v=6"/);
 });
 

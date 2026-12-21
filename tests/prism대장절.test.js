@@ -2,6 +2,7 @@
 // 합성 뿌리·외부 JSONL만 쓴다. 생성기 통합 시험도 임시 산출로 돌린다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -164,7 +165,7 @@ test('대장 생성기는 임시 산출에 제목을 한 번만 붙이며 실물
   assert.ok(html.indexOf('<div class="범례">') < html.indexOf(제목));
   assert.ok(html.indexOf(제목) < html.indexOf('📎 함께 볼 것'));
   assert.match(html, /⚠ 안 재봤다/);
-  assert.deepEqual(fs.readFileSync(실물), 전);
+  큰견줌(fs.readFileSync(실물), 전);
 });
 
 test('절 부품이 던져도 생성기는 오류를 한 줄로 드러내고 대장을 계속 만든다', (t) => {

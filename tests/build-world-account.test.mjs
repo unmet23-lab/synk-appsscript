@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
@@ -17,7 +18,7 @@ test('compact WORLD bundle retains exports, reviewed learning content and recomm
   assert.deepEqual(Object.keys(generated),Object.keys(canonical));
   assert.deepEqual(generated.worldPosition.items,canonical.worldPosition.items);
   assert.deepEqual(generated.worldPosition.hangulLayer,canonical.worldPosition.hangulLayer);
-  assert.deepEqual(generated.worldLearning.SKILLS,canonical.worldLearning.SKILLS);
+  큰견줌(generated.worldLearning.SKILLS,canonical.worldLearning.SKILLS);
   for(const progress of [{},{hangul:{answer:'new'}},{lessons:{'greeting-hello':{completedAt:'2026-10-27T00:00:00.000Z'}}}]){
     const options={now:Date.parse('2026-10-28T00:00:00.000Z'),progress,recommendActivities:canonical.worldLearning.recommendActivities};
     assert.deepEqual(generated.createWorldLearningPlan(options),canonical.createWorldLearningPlan(options));

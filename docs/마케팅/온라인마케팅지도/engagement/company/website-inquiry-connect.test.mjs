@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import {PassThrough,Readable} from 'node:stream';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {join,resolve,dirname} from 'node:path';
@@ -54,7 +55,7 @@ test('private stdin cancels or rejects truncation with listeners removed and no 
 test('memory-input plan verifies without opening a write store or changing data bytes',async t=>{
   const f=await fixture(t),before=await readFile(join(f.dataDir,'company.sqlite'));
   assert.equal((await f.run()).installed,false);assert.ok(f.calls.length>0);
-  assert.deepEqual(await readFile(join(f.dataDir,'company.sqlite')),before);assert.deepEqual(f.secret(),sentinel);
+  큰견줌(await readFile(join(f.dataDir,'company.sqlite')),before);assert.deepEqual(f.secret(),sentinel);
 });
 
 test('installation verifies metadata before final active-writer gate and encrypted write',async t=>{
@@ -71,7 +72,7 @@ test('provider denial, cancelled verify and denied final writer gate preserve pr
     if(mode==='denied')f.behavior.denied=true;
     if(mode==='cancel')f.behavior.hook=()=>controller.abort();
     await assert.rejects(f.run({execute:true,signal:controller.signal,assertInstall:()=>{if(mode==='gate')throw Error('ACTIVE_OWNER_CHANGED');}}));
-    assert.deepEqual(await readFile(join(f.dataDir,'company.sqlite')),before);assert.deepEqual(f.secret(),sentinel);
+    큰견줌(await readFile(join(f.dataDir,'company.sqlite')),before);assert.deepEqual(f.secret(),sentinel);
   }
 });
 

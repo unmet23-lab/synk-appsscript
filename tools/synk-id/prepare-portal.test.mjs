@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../tests/lib/큰견줌.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -55,7 +56,7 @@ test('explicit generated configuration preserves Fortune browser/native and lega
   assert.ok(learningScript.searchParams.get('v'));
   assert.doesNotMatch(html, /href="\.\/platform.html"/);
   assert.equal(result.files.length, 7);assert.equal(result.clients, 4);
-  assert.deepEqual(fs.readFileSync(path.join(result.output, 'dist/app.js')), fs.readFileSync(path.join(options.root, 'experiences/synk-account/dist/app.js')));
+  큰견줌(fs.readFileSync(path.join(result.output, 'dist/app.js')), fs.readFileSync(path.join(options.root, 'experiences/synk-account/dist/app.js')));
 });
 
 test('missing current or candidate is rejected; both environments preserve published Fortune registrations', async t => {

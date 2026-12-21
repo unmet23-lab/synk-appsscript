@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import {cp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve,sep} from 'node:path';
@@ -40,7 +41,7 @@ test('HTTP WAV range playback, snapshot confirmations, stale ordering and restar
 test('temporary WAV originals survive backup and acceptance refuses a missing referenced sound',async t=>{
   const f=await fixture(t),wav=fixtureWav(1),media=await f.upload('임시-소리.wav','audio/wav',wav),stored=f.app.store.get('clientProjects',f.row.id).studio.assets.find(asset=>asset.id===media.id);
   await f.stop();const baseline=await backupWorkspace({destination:join(f.directory,'backups'),companyDataDir:join(f.directory,'data'),messengerDataDir:join(f.directory,'data','messenger')});
-  assert.deepEqual(await readFile(join(baseline,'company','studio-media',stored.diskName)),wav);
+  큰견줌(await readFile(join(baseline,'company','studio-media',stored.diskName)),wav);
   const manifest=JSON.parse(await readFile(join(baseline,'integration-manifest.json'),'utf8'));assert.equal(manifest.mediaCount,1);
   const candidate=join(f.directory,'candidate');await cp(baseline,candidate,{recursive:true});
   const params={candidateDirectory:candidate,baselineDirectory:baseline,freshnessEvidence:{kind:'synthetic-rehearsal',declaredLatest:true,writersStopped:true,writersStoppedAt:manifest.createdAt,baselineCreatedAt:manifest.createdAt,recordedAt:new Date().toISOString()}};

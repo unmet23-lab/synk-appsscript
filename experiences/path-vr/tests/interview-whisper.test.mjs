@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../tests/lib/큰견줌.cjs';
 import { WhisperModel } from '../interview/whisper-model.mjs';
 import { createPcmBuffer, createWhisperWorkerRuntime, decoderWords, loadWhisperBackend, OUTPUT_RATE, whisperModelBases } from '../interview/whisper-worker.mjs';
 
@@ -58,7 +59,7 @@ test('48 kHz resampling is chunk invariant and attenuates frequencies above the 
   whole.append(input); whole.flush();
   for (let index = 0; index < input.length; index += 137) split.append(input.slice(index, index + 137));
   split.flush();
-  assert.deepEqual(split.snapshot(), whole.snapshot());
+  큰견줌(split.snapshot(), whole.snapshot());
   assert.ok(whole.size >= 16000 && whole.size < 16032);
   const aliased = createPcmBuffer(48000); aliased.append(pcm(1, 48000, 12000)); aliased.flush();
   assert.equal(aliased.snapshot(), null, '12 kHz cannot fold into a false 4 kHz speech signal');

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import { mkdtemp, mkdir, readFile, writeFile, readdir, copyFile, rm, symlink, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep, dirname } from 'node:path';
@@ -111,13 +112,13 @@ test('the company host serves screen and messenger files from the set without a 
   assert.ok(firstBundle.text.includes('/* /app.js */\n'+app.toString()),'the set app.js is inside the bundle');
   const direct=createHash('sha256').update(app).digest('base64url');
   const script=await wire(base,'/app.js?v='+direct,{headers:{'Accept-Encoding':'br'}});
-  assert.deepEqual(decoded(script),app);assert.equal(script.headers['cache-control'],'public, max-age=31536000, immutable');
-  const style=await wire(base,'/style.css',{headers:{'Accept-Encoding':'identity'}});assert.deepEqual(style.body,await readFile(join(here,'public/style.css')));
+  큰견줌(decoded(script),app);assert.equal(script.headers['cache-control'],'public, max-age=31536000, immutable');
+  const style=await wire(base,'/style.css',{headers:{'Accept-Encoding':'identity'}});큰견줌(style.body,await readFile(join(here,'public/style.css')));
   const chat=await wire(base,'/messenger/app.js',{headers:{'Accept-Encoding':'identity'}});assert.equal(chat.status,200);assert.match(chat.body.toString(),/messenger set one/);
   const second=await makeSet(join(root,'static'),{[COMPANY+'/public/app.js']:Buffer.from('"use strict";console.log("two");'),[COMPANY+'/public/style.css']:Buffer.from('body{}')},{origins:{[COMPANY+'/public/style.css']:'0'.repeat(64)}});await point(join(root,'static'),second);
   const again=await wire(base,'/app.js',{headers:{'Accept-Encoding':'identity'}});assert.equal(again.body.toString(),'"use strict";console.log("two");');
   // style.css was made against other bytes than the image now holds, so the image copy wins.
-  const imageStyle=await wire(base,'/style.css',{headers:{'Accept-Encoding':'identity'}});assert.deepEqual(imageStyle.body,await readFile(join(here,'public/style.css')));
+  const imageStyle=await wire(base,'/style.css',{headers:{'Accept-Encoding':'identity'}});큰견줌(imageStyle.body,await readFile(join(here,'public/style.css')));
   const entry=await wire(base,'/');assert.doesNotMatch(entry.body.toString(),/static set one/);
   const secondBundle=await bundled(entry);assert.notEqual(secondBundle.digest,firstBundle.digest);
   assert.ok(secondBundle.text.includes('/* /app.js */\n"use strict";console.log("two");'),'the second set app.js reaches the bundle at once');
@@ -139,7 +140,7 @@ test('the company host serves screen and messenger files from the set without a 
   assert.equal(twoDirect.headers['cache-control'],'public, max-age=31536000, immutable');
   const imageChat=await wire(base,'/messenger/app.js',{headers:{'Accept-Encoding':'identity'}});assert.doesNotMatch(imageChat.body.toString(),/messenger set one/);
   await rm(join(root,'static','current'));
-  const fallback=await wire(base,'/app.js',{headers:{'Accept-Encoding':'identity'}});assert.deepEqual(fallback.body,await readFile(join(here,'public/app.js')));
+  const fallback=await wire(base,'/app.js',{headers:{'Accept-Encoding':'identity'}});큰견줌(fallback.body,await readFile(join(here,'public/app.js')));
   const imageBundle=await bundled(await wire(base,'/'));
   assert.ok(imageBundle.text.includes('/* /app.js */\n'+await readFile(join(here,'public/app.js'),'utf8')),'without a current set the image app.js is bundled again');
   assert.ok(![firstBundle.digest,secondBundle.digest].includes(imageBundle.digest));

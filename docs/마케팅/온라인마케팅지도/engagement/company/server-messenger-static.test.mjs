@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import { mkdtemp, readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -58,7 +59,7 @@ test('embedded messenger JS and CSS use compressed public responses with unchang
     assert.match(response.headers['content-security-policy'], /frame-ancestors 'self'/);
     assert.equal(Number(response.headers['content-length']), response.body.length);
     assert.ok(response.body.length < expected.length / 2, file);
-    assert.deepEqual(brotliDecompressSync(response.body), expected, file);
+    큰견줌(brotliDecompressSync(response.body), expected, file);
   }
 });
 
@@ -74,7 +75,7 @@ test('messenger reloads validate the selected encoding, HEAD is empty, and exclu
   assert.equal(gzip.status, 200);
   assert.equal(gzip.headers['content-encoding'], 'gzip');
   assert.notEqual(gzip.headers.etag, br.headers.etag);
-  assert.deepEqual(gunzipSync(gzip.body), await readFile(join(publicDir, 'app.js')));
+  큰견줌(gunzipSync(gzip.body), await readFile(join(publicDir, 'app.js')));
   const head = await wire(fx.base, path, { method: 'HEAD', headers: { 'Accept-Encoding': 'gzip' } });
   assert.equal(head.status, 200);
   assert.equal(head.body.length, 0);

@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const { createGame, createLearningSync, KEY } = require('../atlas/game-learning');
 const { SYNC_KEY } = require('../atlas/learning-sync');
 const { createWorldLearningHost } = require('../account/world-learning-host');
@@ -118,7 +119,7 @@ test('an account history past 20,000 events stays durable in pages, and a failed
   const published = storage.getItem(eventKey);
   assert.equal(JSON.parse(published).paged, 1);
   const durable = createGame({ gameId: 'synthetic-reading', map, storage, storageScope: 'account', accountKey, historyComplete: false }).syncPort.events();
-  assert.deepEqual(durable.slice(0, events.length), events, 'Every earlier record is durable');
+  큰견줌(durable.slice(0, events.length), events, 'Every earlier record is durable');
   assert.ok(durable.slice(events.length).some(event => event.type === 'practice.presented'), 'The new observation is durable too');
   assert.equal(storage.getItem(eventKey), published, 'Reading the pages writes nothing');
   const pageKeys = () => [...storage.values.keys()].filter(key => key.startsWith(`${eventKey}.page.`)).sort(), pagesBefore = pageKeys();

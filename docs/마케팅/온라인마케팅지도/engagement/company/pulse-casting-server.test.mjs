@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
@@ -82,7 +83,7 @@ test('server serves casting modules, stylesheet and all six prepared portraits w
   for(const [file,type]of files){
     const result=await f.request('/pulse-app/'+file,{anonymous:true});
     assert.equal(result.status,200,file+': '+result.status);assert.ok(result.headers.get('content-type')?.startsWith(type),file+' content type');
-    const source=await readFile(join(companyDir,'public','pulse-app',file));assert.deepEqual(result.bytes,source,file+' exact served contents');assert.ok(result.bytes.length>0,file+' is not empty');
+    const source=await readFile(join(companyDir,'public','pulse-app',file));큰견줌(result.bytes,source,file+' exact served contents');assert.ok(result.bytes.length>0,file+' is not empty');
     if(type==='image/webp'){assert.equal(result.bytes.subarray(0,4).toString(),'RIFF');assert.equal(result.bytes.subarray(8,12).toString(),'WEBP');}
   }
   // 2026-12-09 지운 옛 스톡모델 12명의 대표 사진 주소는 더 이상 열리지 않는다.

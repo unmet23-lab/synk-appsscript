@@ -2,6 +2,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('../../tests/lib/큰견줌.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -175,7 +176,7 @@ test('완료 이력과 두 확인이 매번 필요하며 빈 장부와 구판에
   const done = act({op: 'done', id, done: true});
   const before = fs.readFileSync(file);
   assert.deepEqual(act(recall(code)), {...done, serviceNote: none});
-  assert.deepEqual(fs.readFileSync(file), before);
+  큰견줌(fs.readFileSync(file), before);
   for (const x of [remember(code), recall(code)]) {
     refuse({...x, code: 'invalid'}, 'VALUE');
     refuse({...x, revision: '0'}, 'STALE');

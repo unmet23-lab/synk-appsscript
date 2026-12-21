@@ -2,6 +2,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('../../tests/lib/큰견줌.cjs');
 const os = require('node:os');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
@@ -63,7 +64,7 @@ test('미리보기는 장부에서 재계산하고 새 파일 한 개와 평소 
   assert.equal(estimate.totalWon, 72000);
   const result = await send(request);
   assert.deepEqual(result, read());
-  assert.deepEqual(fs.readFileSync(db), before);
+  큰견줌(fs.readFileSync(db), before);
   assert.deepEqual(fs.readFileSync(file), pdf);
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(fs.readdirSync(dir).length, 2);
@@ -381,7 +382,7 @@ test('로고를 고르는 동안에도 확인한 입력과 옵션을 고정하�
     properties: ['openFile'], filters: [{name: 'PNG/JPG 이미지', extensions: ['png', 'jpg', 'jpeg']}]
   }]);
   assert.deepEqual(resize.mock.calls[0].arguments, [{width: 512, height: 256, quality: 'best'}]);
-  assert.deepEqual(encode.mock.calls[0].arguments, [bitmap, {width: 512, height: 256}]);
+  큰견줌(encode.mock.calls[0].arguments, [bitmap, {width: 512, height: 256}]);
   assert.deepEqual(render.mock.calls[0].arguments[0], {shop: form.shop, account: form.account, memo: form.memo,
     date: view.today, logo: 'data:image/png;base64,' + png.toString('base64'), number: null, pickup: '', estimate});
   assert.equal(JSON.stringify(view).includes('data:image'), false);

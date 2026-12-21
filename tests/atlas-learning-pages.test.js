@@ -1,5 +1,6 @@
 'use strict';
 const { test } = require('node:test'), assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const { createGame, createLearningSync, KEY } = require('../atlas/game-learning');
 const { createPages, encodePage, decodePage, PAGE_ITEMS } = require('../atlas/learning-pages');
 const { SYNC_KEY } = require('../atlas/learning-sync');
@@ -43,7 +44,7 @@ test('unchanged paged history flushes without a quota write, including after reo
   const storage=disk(),adapter=game(storage),events=Array.from({length:300},(_,n)=>graph(n)).flat();adapter.syncPort.importEvents(events);
   assert.equal(JSON.parse(storage.getItem(KEY+'.device')).paged,1);const before=storage.writes.length,write=storage.setItem;let attempts=0;
   storage.setItem=()=>{attempts++;throw Object.assign(Error('synthetic full origin'),{name:'QuotaExceededError'});};
-  assert.equal(adapter.flush(),true);const restored=game(storage);assert.equal(restored.flush(),true);assert.equal(attempts,0);assert.equal(storage.writes.length,before);assert.deepEqual(restored.syncPort.events(),events);
+  assert.equal(adapter.flush(),true);const restored=game(storage);assert.equal(restored.flush(),true);assert.equal(attempts,0);assert.equal(storage.writes.length,before);큰견줌(restored.syncPort.events(),events);
   storage.setItem=write;restored.syncPort.importEvents(graph(300));assert.ok(storage.writes.length>before,'a changed log still persists');const after=storage.writes.length;assert.equal(restored.flush(),true);assert.equal(storage.writes.length,after);
 });
 
@@ -101,7 +102,7 @@ test('legacy history migrates without changing its epoch, account owner or event
   const before = JSON.parse(storage.getItem(KEY + '.device')); assert.equal(before.version, 1); assert.equal(before.paged, undefined);
   const more = Array.from({ length: 260 }, (_, n) => graph(n + 1)).flat(); adapter.syncPort.importEvents(more);
   const root = JSON.parse(storage.getItem(KEY + '.device')); assert.equal(root.data.epoch, before.epoch); assert.equal(root.data.owner, before.owner);
-  assert.deepEqual(game(storage).syncPort.events(), [...first, ...more]);
+  큰견줌(game(storage).syncPort.events(), [...first, ...more]);
   assert.throws(() => game(storage, 'different').syncPort.events(), /durable/);
 });
 

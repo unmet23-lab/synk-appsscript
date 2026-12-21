@@ -4,6 +4,7 @@
 // git 찾기, 백업용 연결 확인, 봉투 세대. 모든 파일은 임시 폴더 안에서만 만든다. 시험 값만 쓴다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('../../../../tests/lib/큰견줌.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -106,7 +107,7 @@ test('listSecretVaultSnapshots: newest first, device and key from the tags; read
   // And it opens: the .env comes back whole.
   const opened = sv.decryptSecretVault(got.text, { recoveryCode: code, repositoryId: ID });
   assert.equal(opened.entries[0].data.length, 100 * 1024 + 5);
-  assert.deepEqual(opened.entries[0].data, await fs.readFile(big));
+  큰견줌(opened.entries[0].data, await fs.readFile(big));
 
   await assert.rejects(f.engine.readSecretVaultSnapshot('XYZ'), e => e.code === 'BAD_INPUT');
   await assert.rejects(f.engine.readSecretVaultSnapshot('e'.repeat(64)), e => e.code === 'NOT_FOUND');

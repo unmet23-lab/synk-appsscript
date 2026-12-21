@@ -4,6 +4,7 @@
 // 화면의 움직임은 재생기 시험이, 대본의 품질은 tests/drama-s1-ep02-08.test.mjs가 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import { 열린화 } from '../experiences/synk-world-app/season1-store.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -253,7 +254,7 @@ test('대사나 판정 명세가 은행과 다르면 멈춘다', async () => {
 
 test('얼린 은행에 4화 줄이 있으면 그것을 쓰고, 번호가 줄과 다르면 멈춘다', async () => {
   const frozen = { LINES: bank.lines, LINES_HASH: linesHash(bank.lines) };
-  assert.deepEqual(await storyBank(frozen, 's1e04'), { lines: bank.lines, version: frozen.LINES_HASH, frozen: true });
+  큰견줌(await storyBank(frozen, 's1e04'), { lines: bank.lines, version: frozen.LINES_HASH, frozen: true });
   await assert.rejects(storyBank({ ...frozen, LINES_HASH: '0000000000000000' }, 's1e04'), /얼린 은행의 번호가 그 줄들에서 셈한 값과 다르다/);
   // 얼린 은행에 3화까지만 있고 4화가 없으면 4화는 지금 대본의 은행을 쓴다
   const upTo3 = bank.lines.filter((line) => line.episode !== 's1e04'), half = { LINES: upTo3, LINES_HASH: linesHash(upTo3) };

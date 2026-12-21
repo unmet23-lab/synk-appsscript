@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('../../tests/lib/큰견줌.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -100,7 +101,7 @@ test('1,280 deterministic random event transitions match full recomputation incl
       state = apply(state, type, data);
       const incremental = core.evaluate(state, { previousProjection: previous.projectionCache });
       const full = core.evaluate(state, { forceFull: true });
-      assert.deepEqual(clean(incremental), clean(full), `seed=${seed}, step=${i}, event=${type}`);
+      큰견줌(clean(incremental), clean(full), `seed=${seed}, step=${i}, event=${type}`);
       reused += incremental.computation.reusedPreviousCells;
       transitions++;
       previous = incremental;
@@ -181,7 +182,7 @@ test('forty-response correction reuses unrelated projections and gives the same 
   state = apply(state, 'review-response', { responseId: 'scale-20', text: '친구가 만나서 카페에 갔어요', confirmed: true, performanceTimeConfirmed: true });
   const result = core.evaluate(state, { previousProjection: previous.projectionCache });
   const full = core.evaluate(state, { forceFull: true });
-  assert.deepEqual(clean(result), clean(full));
+  큰견줌(clean(result), clean(full));
   assert.ok(result.computation.evaluatedCells < full.computation.evaluatedCells / 10);
   assert.ok(result.computation.reusedPreviousCells > 400);
   assert.ok(result.computation.invalidated.every(c => c.key.includes('scale-20')));

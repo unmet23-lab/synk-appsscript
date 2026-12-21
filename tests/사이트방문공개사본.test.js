@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -152,7 +153,7 @@ test('두 실제 화면을 이어서 준비하면 같은 측정 목록에 들어
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(다음, 'site-visit-scope.json'))).measured, ['/', 관용구, 업무]);
   const 화면 = path.join(다음, 'shift/ai-one-task');
   for (const 파일 of ['style.css', 'core.mjs', 'data.mjs', 'share-card.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt']) {
-    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)));
+    큰견줌(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)));
   }
   assert.match(fs.readFileSync(path.join(화면, 'core-action.mjs'), 'utf8'), /ai_one_task_copy/);
   assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'share-card.mjs', 'style.css']);
@@ -298,7 +299,7 @@ test('광고 진단 공개 후보는 실제 원본에서 성공 분기 한 곳�
   assert.match(받아('core-action.mjs'), /studio_fit_brief_copy/);
   assert.equal((받아('index.html').match(/visit-count\.js\?v=37cff7e301e4/g) || []).length, 1);
   for (const 파일 of 진단필수.filter(f => !['app.js', 'index.html'].includes(f))) {
-    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)), 파일);
+    큰견줌(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)), 파일);
   }
   assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'audit.mjs', 'core-action.mjs', 'core.mjs', 'data.mjs', 'handoff.mjs', 'index.html', 'share-card.mjs', 'style.css']);
   // 진단 인계 코드 꺼내기는 handoff.mjs가 내보낸 HANDOFF_REDEEM_URL을 app.js가 fetch 첫 인자로 그대로 넘긴다
@@ -667,7 +668,7 @@ test('관용구 사본은 data.json이 가리키는 소리만 싣고, 소리 폴
   const 실린 = fs.readdirSync(path.join(출력, 'korean/idioms/assets/say')).sort();
   assert.deepEqual(실린, 가리킴);
   for (const 이름 of 실린.slice(0, 3)) {
-    assert.deepEqual(fs.readFileSync(path.join(출력, 'korean/idioms/assets/say', 이름)), fs.readFileSync(path.join(원본, 'assets/say', 이름)));
+    큰견줌(fs.readFileSync(path.join(출력, 'korean/idioms/assets/say', 이름)), fs.readFileSync(path.join(원본, 'assets/say', 이름)));
   }
   const 소리 = path.join(원본, 'assets/say');
   let 차례 = 0;
@@ -715,7 +716,7 @@ test('60초 진단 공개 후보는 실제 원본의 문서 전체 복사 성공
   assert.equal((받아('index.html').match(/visit-count\.js\?v=37cff7e301e4/g) || []).length, 1);
   assert.match(받아('index.html'), /<link rel="canonical" href="https:\/\/synk\.im\/diagnosis\/">/);
   for (const 파일 of 맞춤진단필수.filter(f => !['app.js', 'index.html'].includes(f))) {
-    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(맞춤진단원본, 파일)), 파일);
+    큰견줌(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(맞춤진단원본, 파일)), 파일);
   }
   // 바깥 요청은 handoff-client.mjs가 내보낸 두 주소 상수를 app.js가 fetch 첫 인자로 그대로 넘기는 두 곳뿐이다
   assert.match(받아('handoff-client.mjs'), /^export const HANDOFF_ENDPOINT = 'https:\/\/workspace\.synk\.im\/api\/public\/handoff';$/m);
@@ -905,7 +906,7 @@ test('영문 광고 진단 공개 후보는 doCopy 성공 분기 한 곳에만 �
   assert.equal(fs.readFileSync(path.join(영문광고원본, 'app.js'), 'utf8'), 원문);
   assert.deepEqual(파일목록(화면), [...영문광고필수, 'core-action.mjs'].sort());
   for (const 파일 of 영문광고필수.filter(f => !['app.js', 'index.html'].includes(f))) {
-    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(영문광고원본, 파일)), 파일);
+    큰견줌(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(영문광고원본, 파일)), 파일);
   }
   const 사본 = 받아('app.js');
   assert.equal(사본.split('./core-action.mjs').length, 2);

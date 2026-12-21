@@ -2,6 +2,7 @@
 // 실제 그림을 읽거나 고치지 않는다. 합성 RGBA와 모의 브라우저만 검사한다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -117,7 +118,7 @@ test('v2 12px softAlpha는 경계 알파만 단조롭게 감쇠하고 내부로 
     assert.equal(p[3], expectedAlpha[depth - 1], `0.2+0.8 smoothstep 감쇠: 깊이 ${depth}`);
   }
   for (let p = 0; p < width * height; p++) assert.ok(output[p * 4 + 3] <= data[p * 4 + 3]);
-  assert.deepEqual(data, before);
+  큰견줌(data, before);
 });
 
 test('v2 12px softAlpha에서도 세 보호 영역·12px 밖·투명 바탕의 RGBA는 불변이다', () => {
@@ -167,7 +168,7 @@ test('v2 브라우저 API 모의: 승인 버전 8표정만 12px 감쇠 recipe를
   }
   assert.equal(pixel(frames[0].data, base.width, base.inset + 6, 32)[3], 202, '6px를 넘어선 깊이 7에서 승인 버전 12px 옵션이 적용된다');
   const ordinary = await browser.api.읽기('expression-0', normalBase);
-  assert.deepEqual(ordinary.data, assets['expression-0'].data, '다른 버전에는 불투명 경계 옵션을 일반화하지 않는다');
+  큰견줌(ordinary.data, assets['expression-0'].data, '다른 버전에는 불투명 경계 옵션을 일반화하지 않는다');
 });
 
 test('흰 잔색의 밝기와 알파를 낮추되 어떤 픽셀도 알파가 늘지 않는다', () => {

@@ -3,6 +3,7 @@
 // WORLD 통로(SYNKDramaHost)를 두고 지우는 자리, 공개 빌드가 싣는 것.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -112,7 +113,7 @@ test('후보 강의의 지문·녹음 상한·검수 상태는 현재 talk 생�
   const cli = spawnSync(process.execPath, ['tools/build-drama-world.mjs', '--candidate'], { cwd: REPO, encoding: 'utf8' });
   assert.equal(cli.status, 0, cli.stderr);
   assert.deepEqual(JSON.parse(cli.stdout), candidate);
-  assert.deepEqual(fs.readFileSync(DESTINATION), before);
+  큰견줌(fs.readFileSync(DESTINATION), before);
 });
 
 test('강의 원천의 명세가 공개 은행과 달라지면 과거의 통과를 붙이지 않는다', async () => {

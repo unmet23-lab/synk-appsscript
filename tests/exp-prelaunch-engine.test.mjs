@@ -4,6 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import http from 'node:http';
 import path from 'node:path';
 import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -837,7 +838,7 @@ test('GA7: 맞지 않는 기존 파일은 WAL 전환도 없이 1바이트도 바
       db.close();
       const before = readFileSync(file);
       assert.throws(() => openTicketStore(file), (e) => e.code === 'incompatible_schema', name);
-      assert.deepEqual(readFileSync(file), before, `${name}: 원본 바이트 그대로`);
+      큰견줌(readFileSync(file), before, `${name}: 원본 바이트 그대로`);
       assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith(`${name}.sqlite-`)), [], `${name}: -wal · -shm을 만들지 않는다`);
       const check = new DatabaseSync(file, { readOnly: true });
       assert.equal(check.prepare('PRAGMA journal_mode').get().journal_mode, 'delete', `${name}: WAL로 바꾸지 않는다`);

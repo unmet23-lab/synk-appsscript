@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -181,7 +182,7 @@ test('EXDEV이면 인수함 안에서 동기화한 임시 파일을 한 번에 �
   assert.equal(path.dirname(moves[1][0]), inbox);
   assert.match(path.basename(moves[1][0]), /^\.take-[\da-f-]+\.tmp$/);
   assert.equal(moves[1][1], target);
-  assert.deepEqual(fs.readFileSync(target), bytes);
+  큰견줌(fs.readFileSync(target), bytes);
   assert.equal(fs.existsSync(file), false);
   assert.deepEqual(fs.readdirSync(inbox), [path.basename(target)]);
   if (linux) assert.equal(fs.statSync(target).mode & 0o777, 0o600);
@@ -235,7 +236,7 @@ test('EXDEV 복사 중 원본 이름이 바뀌어도 새 파일을 지우지 않
     put(file, 'replacement');
   });
   take();
-  assert.deepEqual(fs.readFileSync(target), bytes);
+  큰견줌(fs.readFileSync(target), bytes);
   assert.equal(read(file), 'replacement');
 });
 
@@ -247,7 +248,7 @@ test('EXDEV 복사 도중 대상이 생기면 양쪽 파일을 보존하고 임�
   take();
   assert.equal(moves.length, 1);
   assert.equal(read(target), 'existing');
-  assert.deepEqual(fs.readFileSync(file), bytes);
+  큰견줌(fs.readFileSync(file), bytes);
   assert.deepEqual(fs.readdirSync(inbox), [path.basename(target)]);
 });
 
@@ -255,7 +256,7 @@ test('EXDEV 동기화 실패는 원본을 남기고 임시 파일을 회수한�
   const { file, bytes, inbox, take } = crossMount(t);
   t.mock.method(fs, 'fsyncSync', () => { throw Error('disk full'); });
   assert.throws(take, /disk full/);
-  assert.deepEqual(fs.readFileSync(file), bytes);
+  큰견줌(fs.readFileSync(file), bytes);
   assert.deepEqual(fs.readdirSync(inbox), []);
 });
 

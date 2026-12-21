@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,7 +63,7 @@ test('demo history expansion backs up and preserves every existing row, identity
   for(const key of ['members','channels','teams','posts','hypeObservations'])assert.deepEqual(extended.data[key],original[key]);
   for(const key of ['snapshots','channelSnapshots']){
     const ids=new Set(original[key].map(row=>row.id));
-    assert.deepEqual(extended.data[key].filter(row=>ids.has(row.id)),original[key]);
+    큰견줌(extended.data[key].filter(row=>ids.has(row.id)),original[key]);
     assert.ok(extended.data[key].filter(row=>!ids.has(row.id)).every(row=>row.date<original.dataFrom));
     assert.equal(new Set(extended.data[key].map(row=>row.id)).size,extended.data[key].length);
   }

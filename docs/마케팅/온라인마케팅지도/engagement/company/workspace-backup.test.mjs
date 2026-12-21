@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, access, symlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
@@ -70,7 +71,7 @@ test('workspace backup refuses data-directory destinations including resolved di
   const f=await closedFixture(t),link=join(f.root,'linked-company');await symlink(f.companyDir,link,'junction');
   const before=await readFile(join(f.companyDir,'company.sqlite'));
   for(const destination of [f.companyDir,join(f.companyDir,'backups'),f.messengerDir,join(link,'backups')])await assert.rejects(backupWorkspace({destination,companyDataDir:f.companyDir}),/운영 데이터 폴더 밖/);
-  assert.deepEqual(await readFile(join(f.companyDir,'company.sqlite')),before);await assert.rejects(access(join(f.companyDir,'backups')),{code:'ENOENT'});
+  큰견줌(await readFile(join(f.companyDir,'company.sqlite')),before);await assert.rejects(access(join(f.companyDir,'backups')),{code:'ENOENT'});
 });
 
 test('invalid original key fails before any backup output and is never regenerated',async t=>{

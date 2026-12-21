@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import { mkdtemp, readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -64,7 +65,7 @@ test('wrong, truncated, duplicate, extra and unversioned queries retain revalida
   for(const suffix of ['', '?v=bad', '?v='+digest.slice(0,42), '?v='+digest+'&v='+digest, '?v='+digest+'&other=1']){const response=await wire(base,url.pathname+suffix);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'public, max-age=0, must-revalidate');}
   const br=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'br'}});assert.equal(br.headers.etag,'"'+digest+'.br"');
   const again=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'br','If-None-Match':br.headers.etag}});assert.equal(again.status,304);assert.equal(again.body.length,0);assert.equal(again.headers['cache-control'],'public, max-age=31536000, immutable');
-  const gzip=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'gzip','If-None-Match':br.headers.etag}});assert.equal(gzip.status,200);assert.equal(gzip.headers.etag,'"'+digest+'.gzip"');assert.deepEqual(decoded(gzip),decoded(br));
+  const gzip=await wire(base,url.pathname+url.search,{headers:{'Accept-Encoding':'gzip','If-None-Match':br.headers.etag}});assert.equal(gzip.status,200);assert.equal(gzip.headers.etag,'"'+digest+'.gzip"');큰견줌(decoded(gzip),decoded(br));
   const head=await wire(base,url.pathname+url.search,{method:'HEAD',headers:{'Accept-Encoding':'gzip'}});assert.equal(head.status,200);assert.equal(head.body.length,0);assert.equal(head.headers.etag,gzip.headers.etag);assert.equal(Number(head.headers['content-length']),gzip.body.length);
   assert.equal(hash(decoded(br)),digest,url.pathname);
   }

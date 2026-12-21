@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
@@ -203,7 +204,7 @@ test('남은 계획 자료 8개와 장소 사진 13장은 원본 바이트와 �
     const response = await fetch(`${base}/${file}`);
     assert.equal(response.status, 200, file);
     assert.equal(response.headers.get('content-type').split(';')[0], type, file);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(new URL(`../experiences/path-travel/${file}`, import.meta.url)), file);
+    큰견줌(Buffer.from(await response.arrayBuffer()), await readFile(new URL(`../experiences/path-travel/${file}`, import.meta.url)), file);
   }
   for (const entry of ['/', '/planner.html']) {
     const html = await (await fetch(base + entry)).text();

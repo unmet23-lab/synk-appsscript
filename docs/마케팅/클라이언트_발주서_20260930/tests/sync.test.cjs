@@ -1,5 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),S=require('../receiver/sync.cjs');
+const { 큰견줌 } = require('../../../../tests/lib/큰견줌.cjs');
 const TOKEN='abc123'.repeat(10)+'abcd',ENDPOINT='https://script.google.com/macros/s/test_deployment/exec',RECEIPT='p_'+'a'.repeat(32),RECEIVED='2026-10-01T09:00:00.000Z';
 const json=value=>({status:200,headers:new Headers(),text:async()=>JSON.stringify(value)});
 async function setup(t,{content=Buffer.from('고객 원본 자료'),name='제품.png',manifestChange}={}){
@@ -24,7 +25,7 @@ test('fake HTTP downloads six artifacts and chunked originals with truthful loca
   assert.deepEqual(result.downloaded,[RECEIPT]);assert.deepEqual(result.failed,[]);
   const folder=path.join(fixture.config.inboxDir,RECEIPT),manifest=JSON.parse(await fs.readFile(path.join(folder,'manifest.json'),'utf8'));
   assert.equal(manifest.download_verified,true);assert.equal(manifest.analysis_status,'pending');assert.equal(manifest.received_at,RECEIVED);assert.equal(manifest.artifacts.length,6);assert.equal(manifest.files[0].type,'image/png');
-  assert.deepEqual(await fs.readFile(path.join(folder,manifest.files[0].path)),fixture.content);
+  큰견줌(await fs.readFile(path.join(folder,manifest.files[0].path)),fixture.content);
   assert.equal(await fs.readFile(path.join(folder,'AGENT_NOTES.md'),'utf8'),S.AGENT_NOTES);assert(!JSON.stringify(manifest).includes(TOKEN));
   assert.deepEqual(fixture.calls.filter(c=>c.action==='readFile'&&c.args.fileIndex===0).map(c=>c.args.offset),[0,S.CHUNK_BYTES]);
   const before=fixture.calls.filter(c=>c.action==='readFile').length,again=await S.runSync(fixture.config,{fetchImpl:fixture.fetchImpl});assert.deepEqual(again.skipped,[RECEIPT]);assert.equal(fixture.calls.filter(c=>c.action==='readFile').length,before);

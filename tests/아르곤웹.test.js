@@ -4,6 +4,7 @@
 // 올리기 잠금(11-08)은 임시 폴더 · 가짜 ego(node 스크립트) · 살아 있는 남의 프로세스로 실제로 잡고 · 넘겨받고 · 푸는 것까지 본다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -914,15 +915,15 @@ test('실행기 원문 — exit 1의 긴 stdout · stderr 바이트와 오류 �
     assert.equal(a.결과, '보냄');
     assert.equal(a.까닭, 'TypeError: 읽기 원인', '마지막 실행기 종료 줄 대신 원래 오류 머리를 보인다');
     assert.equal(a.종료코드, 1);
-    assert.deepEqual(fs.readFileSync(a.실행기기록.stdout), out);
-    assert.deepEqual(fs.readFileSync(a.실행기기록.stderr), err);
+    큰견줌(fs.readFileSync(a.실행기기록.stdout), out);
+    큰견줌(fs.readFileSync(a.실행기기록.stderr), err);
     const meta = JSON.parse(fs.readFileSync(a.실행기기록.실행));
     assert.deepEqual(meta.바이트, { stdout: out.length, stderr: err.length });
     assert.equal(meta.code, 1);
     assert.equal(meta.관닫음, false);
     const b = await 웹.한건(j, 1, '읽기', 'acct');
     assert.notEqual(a.실행기기록.폴더, b.실행기기록.폴더, '재시도는 원본을 덮지 않는다');
-    assert.deepEqual(fs.readFileSync(a.실행기기록.stderr), err);
+    큰견줌(fs.readFileSync(a.실행기기록.stderr), err);
     assert.deepEqual(fs.readFileSync(mark), 원표시, '실패해도 보냄 표시를 안 지운다');
     assert.equal(fs.existsSync(웹.설정.폴더), false, '읽기는 올리기 잠금을 쥐지 않는다');
   });

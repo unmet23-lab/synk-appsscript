@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import {mkdtemp,rm,readdir,mkdir,writeFile,readFile,cp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
@@ -67,7 +68,7 @@ test('full intake remains staff-only and originals download as attachments with 
   assert.doesNotMatch(publicProject.text,/PRIVATE FULL REPORT|PRIVATE HTML ORIGINAL|\.intake|참고 &lt;script|reportText/);
   assert.equal((await request('/pulse/api/media/'+html.id,{customer})).status,404);
   assert.equal(dirname(resolve(inbox)),resolve(directory));await rm(inbox,{recursive:true,force:true});
-  for(const file of row.intake.files){const stored=await request('/api/client-projects/'+row.id+'/intake-files/'+file.id);assert.equal(stored.status,200);assert.deepEqual(stored.bytes,source.contents.get(file.fileName));}
+  for(const file of row.intake.files){const stored=await request('/api/client-projects/'+row.id+'/intake-files/'+file.id);assert.equal(stored.status,200);큰견줌(stored.bytes,source.contents.get(file.fileName));}
   await writeFile(join(directory,'studio-media',html.diskName),'tampered stored original');assert.equal((await request(url)).status,409);
 });
 
@@ -85,7 +86,7 @@ test('full original intake documents and attachments survive backup and missing 
   assert.equal(result.status,201);const files=result.data.project.intake.files,backupRoot=await mkdtemp(join(tmpdir(),'synk-intake-backup-'));
   t.after(async()=>{assert.equal(dirname(resolve(backupRoot)),resolve(tmpdir()));await rm(backupRoot,{recursive:true,force:true});});
   await app.stop();const baseline=await backupWorkspace({destination:join(backupRoot,'backups'),companyDataDir:directory,messengerDataDir:join(directory,'messenger')});
-  for(const file of files)assert.deepEqual(await readFile(join(baseline,'company','studio-media',file.diskName)),source.contents.get(file.fileName));
+  for(const file of files)큰견줌(await readFile(join(baseline,'company','studio-media',file.diskName)),source.contents.get(file.fileName));
   const manifest=JSON.parse(await readFile(join(baseline,'integration-manifest.json'),'utf8'));assert.equal(manifest.mediaCount,7);
   const candidate=join(backupRoot,'candidate');await cp(baseline,candidate,{recursive:true});await rm(join(candidate,'company','studio-media',files.at(-1).diskName));
   const report=await acceptWorkspaceRestore({candidateDirectory:candidate,baselineDirectory:baseline,freshnessEvidence:{kind:'synthetic-rehearsal',declaredLatest:true,writersStopped:true,writersStoppedAt:manifest.createdAt,baselineCreatedAt:manifest.createdAt,recordedAt:new Date().toISOString()}});

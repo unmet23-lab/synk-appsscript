@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../../../tests/lib/큰견줌.cjs';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -32,7 +33,7 @@ test('approved M03 and F12 portraits serve exact source bytes and media type wit
     const bytes=await readFile(join(here,'public/pulse-app/assets/casting',file));assert.ok(bytes.length>0);
     const url=base+'/pulse-app/assets/casting/'+file,response=await fetch(url);
     assert.equal(response.status,200,file);assert.equal(response.headers.get('content-type'),type,file);assert.equal(response.headers.get('content-length'),String(bytes.length));assert.equal(response.headers.get('set-cookie'),null);
-    const served=Buffer.from(await response.arrayBuffer());assert.deepEqual(served,bytes,file);
+    const served=Buffer.from(await response.arrayBuffer());큰견줌(served,bytes,file);
     if(file==='m03.webp'){
       assert.equal(sha256(served),M03_SHA256,'M03 유호 대표 사진은 승인된 정본 그대로다');
       if(existsSync(M03_MASTER))assert.deepEqual(served,await readFile(M03_MASTER),'M03 유호 대표 사진은 상위 정본 파일과 같은 바이트다');

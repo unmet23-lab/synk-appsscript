@@ -2,6 +2,7 @@
 // JS 경로(SYNK_CORTEX_NATIVE=off)가 판정 규칙의 정본이고, Rust는 같은 입력에서 같은 값을 내야 한다.
 // 릴리스 핀을 바꾸지 않고, 이 작업본에서 빌드한 실행 파일을 임시 핀으로 봉인해 실제 검증·IPC 경로를 그대로 쓴다.
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -55,7 +56,7 @@ function assertSame(native, js) {
   const b = plain(native);
   // 키 순서까지 같아야 --json 출력이 엔진에 따라 달라지지 않는다.
   assert.deepEqual(Object.keys(b), Object.keys(a));
-  for (const key of Object.keys(a)) assert.deepStrictEqual(b[key], a[key], key);
+  for (const key of Object.keys(a)) 큰견줌(b[key], a[key], key);
   assert.equal(JSON.stringify(b), JSON.stringify(a));
 }
 

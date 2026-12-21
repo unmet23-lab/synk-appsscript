@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from '../../../tests/lib/큰견줌.cjs';
 import { readFile } from 'node:fs/promises';
 import { createServer as pathServer } from '../../path-vr/server.mjs';
 import { sharedAccountServer } from '../server-shared.mjs';
@@ -22,7 +23,7 @@ test('travel chooser is served byte-for-byte with every shared transitive import
   const shared = sharedAccountServer({ config });
   const entry = '/path-travel/planner-chooser.mjs';
   const served = await shared.read(entry);
-  assert.deepEqual(served.body, await readFile(new URL('../../path-travel/planner-chooser.mjs', import.meta.url)));
+  큰견줌(served.body, await readFile(new URL('../../path-travel/planner-chooser.mjs', import.meta.url)));
   const pending = [entry, '/synk-account/src/personal-data.mjs'], seen = new Set();
   while (pending.length) {
     const pathname = pending.shift();

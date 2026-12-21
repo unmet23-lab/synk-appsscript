@@ -3,6 +3,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('../../tests/lib/큰견줌.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
@@ -127,7 +128,7 @@ test('빌드: dist-base/ai/book/에 페이지 · 스크립트 · 그림 · 서�
     assert.ok(fs.existsSync(path.join(OUT, f)), `${f}가 없다`);
   }
   assert.match(log, /지음: experiences\/synk-ai-book\/dist-base\/ai\/book\//);
-  assert.deepEqual(fs.readFileSync(path.join(OUT, 'assets/book_obsidian.webp')), fs.readFileSync(path.join(REPO, 'docs/디자인/자체결제_시안_20261207/assets/book_obsidian.webp')), '책 그림이 시안 원본과 다르다');
+  큰견줌(fs.readFileSync(path.join(OUT, 'assets/book_obsidian.webp')), fs.readFileSync(path.join(REPO, 'docs/디자인/자체결제_시안_20261207/assets/book_obsidian.webp')), '책 그림이 시안 원본과 다르다');
 });
 
 test('빌드: 모든 자산 주소의 ?v= 지문이 그 파일 내용과 맞는다', () => {

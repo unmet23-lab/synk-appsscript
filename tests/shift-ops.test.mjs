@@ -1,6 +1,7 @@
 // SHIFT 출강 운영 툴킷(tools/shift-ops) 시험. 실행: node --test tests/shift-ops.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -876,7 +877,7 @@ test('PDF GA24: 실제 Chrome/Edge로 구우면 제안서는 정확히 3쪽, D+1
     const again = renderPdfFromHtml(path.join(dir, 'p.html'), rr.pdfPath);
     assert.equal(again.ok, false);
     assert.equal(again.code, 'EEXIST');
-    assert.deepEqual(fs.readFileSync(rr.pdfPath), before);
+    큰견줌(fs.readFileSync(rr.pdfPath), before);
     const forced = renderPdfFromHtml(path.join(dir, 'p.html'), rr.pdfPath, { force: true });
     assert.equal(forced.ok, true, forced.error);
     assert.equal(pdfPages(rr.pdfPath), 3, '--force면 덮어쓴다');

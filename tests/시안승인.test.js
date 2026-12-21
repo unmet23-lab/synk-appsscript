@@ -3,6 +3,7 @@
 //   실제 텔레그램에는 보내지 않는다(가짜 fetchImpl). 정본 장부와 실제 state.json은 건드리지 않는다(임시 장부 + 임시 state).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { 큰견줌 } = require('./lib/큰견줌.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -1940,7 +1941,7 @@ test('65. (final2 GC2) 세션 워크트리에서 --장부 <공용 작업본 정�
   // 대조군: 저장소 밖 별도 장부 + 별도 state는 격리
   r = 승인.격리판정({ 장부: path.join(판.폴더, '시험장부.jsonl'), env: 판.env, 기본장부: path.join(판.폴더, '내작업본', 'docs', '_ops', '고르심기록.jsonl') });
   assert.equal(r.ok, true); assert.equal(r.격리, true);
-  assert.deepEqual(fs.existsSync(공용정본) ? fs.readFileSync(공용정본) : null, 앞, '공용 정본 장부는 건드리지 않는다');
+  큰견줌(fs.existsSync(공용정본) ? fs.readFileSync(공용정본) : null, 앞, '공용 정본 장부는 건드리지 않는다');
 });
 
 test('66. (final2 GC3 · CC4) pendingConfirm에는 지적 · 글 원문을 두지 않고 지적있음만 둔다 — PC 보정 피드백 줄에도 원문이 없다', async (t) => {
