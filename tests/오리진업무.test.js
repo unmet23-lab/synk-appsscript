@@ -306,6 +306,15 @@ test('대기 중 등록 변경이나 관측 실패는 다섯 건 모두 전송 �
   }
 });
 
+test('모든 계정이 사용 또는 교대 중이면 다섯 표의 사전 확인을 함께 시작한다', async t => {
+  const { 설정, 호출, 목록 } = 다섯설정(t);
+  설정.출발확인 = async () => ({ 상태: 'precheck', 대기ms: 159000 });
+  const r = await 동시분배(목록, 설정);
+  assert.equal(호출.length, 5);
+  assert.ok(호출.every(x => x.태스크병렬 && x.동시표.split(',').length === 5));
+  assert.deepEqual(r.출발, { 이유: '교대 중 사전 확인', 대기ms: 159000 });
+});
+
 test('교대 대기 상한과 계정 휴식 때는 일반 배정으로 돌아가 두 번 기다리지 않는다', async t => {
   for (const 상태 of ['timeout', 'unavailable']) {
     const { 설정, 호출, 목록 } = 다섯설정(t);

@@ -75,6 +75,7 @@ class TicketTest(unittest.TestCase):
         keys = ["a", "d", "e"]
         rows = {"first": ("multi", {"a"}), "other": ("multi", {"d"})}
         name = "argonweb-abcdef"
+        now = [0]
         class Fake:
             def __init__(self, _):
                 self.keys = keys
@@ -83,8 +84,10 @@ class TicketTest(unittest.TestCase):
             def spec(self, x):
                 return rows.get(x, ("multi", {"a"}))
             def can_prepare(self, owner, *, upcoming=False, occupied=False):
-                return "e" in self.spec(owner)[1]
+                return "e" in self.spec(owner)[1] and (now[0] == 0 or upcoming)
         def wait(res, owner, what, pick):
+            self.assertTrue(res.can_prepare(owner, upcoming=True))
+            now[0] = 80
             self.assertTrue(res.can_prepare(owner, upcoming=True))
             self.assertEqual(pick[1], {"a"})
             self.assertEqual(res.spec(owner)[1], {"a"})
@@ -93,7 +96,7 @@ class TicketTest(unittest.TestCase):
                 rows["later"] = claim
                 self.assertFalse(res.can_prepare(owner, upcoming=True))
         wait_task(dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=self.fail),
-                  name, "test", keys, lambda: 0)
+                  name, "test", keys, lambda: now[0])
 
     def admission(self, state, disabled=None, directory=None):
         keys = list("adegh")
@@ -128,18 +131,69 @@ class TicketTest(unittest.TestCase):
             if 184 <= t < 225:
                 occupied.add("h")
             return occupied, requests
-        self.assertEqual(self.admission(traffic), ("ready", 225))
+        self.assertEqual(self.admission(traffic), ("timeout", 180))
         self.assertEqual(self.admission(lambda t: (set(), [])), ("ready", 0))
         self.assertEqual(self.admission(lambda t: (set(), [("multi", {"b"})])), ("ready", 0))
-        self.assertEqual(self.admission(lambda t: (set(), [("plain", {"b"})])), ("timeout", 240))
+        self.assertEqual(self.admission(lambda t: (set(), [("plain", {"b"})])), ("timeout", 180))
 
     def test_group_stops_waiting_for_continuous_load_or_disabled_accounts(self):
         busy = lambda t: ({"a"}, [])
-        self.assertEqual(self.admission(busy), ("timeout", 240))
+        self.assertEqual(self.admission(busy), ("timeout", 180))
         self.assertEqual(self.admission(busy, lambda t, k: t >= 12 and k == "e"), ("unavailable", 12))
         with tempfile.TemporaryDirectory() as d:
             Path(d, "gemini-h.쉼").write_text(json.dumps({"까지": time.time()*1000 + 60000}), encoding="utf8")
             self.assertEqual(self.admission(busy, directory=d), ("unavailable", 0))
+
+    def test_busy_five_prechecks_without_taking_a_free_lane(self):
+        keys = list("adegh")
+        now = [0]
+        rows = [("multi", {"d"})]
+        lanes = [SimpleNamespace(key=k, ego=False, held=lambda: True,
+                                 holder=lambda: "argonweb-123abc", holder_kind=lambda: "multi")
+                 for k in keys]
+        res = SimpleNamespace(cfg={"cool": 60}, lanes=lanes, lane_off=lambda ln: False,
+                              free_lane=lambda ln: False, waiting=lambda: [(0, i, "") for i in range(len(rows))],
+                              spec=lambda owner: rows[owner])
+        def run(clear=None):
+            now[0] = 0
+            def advance(dt):
+                now[0] += dt
+                if now[0] == clear:
+                    rows.clear()
+            status = adapter["wait_for_group"](dict(Res=lambda _: res, MULTI="multi"),
+                                               keys, lambda: now[0], advance)
+            return status, now[0]
+        self.assertEqual(run(), ("precheck", 180))
+        self.assertEqual(run(159), ("precheck", 159))
+        rows.append(("plain", {"a"}))
+        self.assertEqual(run(), ("timeout", 180))
+        rows.clear()
+        res.free_lane = lambda ln: ln.key == "a"
+        self.assertEqual(run(), ("timeout", 180))
+
+    def test_busy_handover_releases_for_competition_and_limits_skew(self):
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        rows = peers.copy()
+        releases = dict(a=214.7, d=230.5, e=189, g=226.9, h=149.4)
+        now = [0]
+        lanes = [SimpleNamespace(key=k, released=k, held=lambda k=k: now[0] < releases[k],
+                                 holder=lambda: None) for k in keys]
+        res = SimpleNamespace(cfg=dict(clear="ego", cool=60), lanes=lanes,
+                              free_lane=lambda ln: now[0] >= releases[ln.key]+60,
+                              lane_off=lambda ln: False, spec=lambda owner: ("multi", {"h"}),
+                              waiting=lambda: [(0, x, "") for x in rows])
+        def pending(t):
+            now[0] = t
+            return adapter["align_pending"](res, set(peers), keys, "multi", t-180, lambda k: t-releases[k])
+        self.assertTrue(pending(210))
+        rows.append("late")
+        self.assertFalse(pending(210))
+        rows.pop()
+        self.assertTrue(pending(272))
+        self.assertFalse(pending(273))
+        releases["d"] = 900
+        self.assertFalse(pending(240))
 
     def test_align_only_while_uncontested(self):
         keys = list("adegh")

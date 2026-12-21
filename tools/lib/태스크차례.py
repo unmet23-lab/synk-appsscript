@@ -10,7 +10,8 @@ import time
 
 SPARE_AT = 24
 EXPAND_AT = 120
-ADMISSION_LIMIT = 240
+# 다른 대기표에 양보하는 시간은 일반 후보 확장과 한 번의 교대까지만 둔다.
+ADMISSION_LIMIT = EXPAND_AT + 60
 # 공용 차례는 교대 종료 36초 전부터 사전 확인을 허용한다. 10초 간격으로
 # 세 번 확인하고 다섯 실행기가 뜨는 동안 마지막 교대와 겹칠 수 있는 구간.
 PREPARE_AT = 32
@@ -80,16 +81,24 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
         # 단독 요청은 브라우저 전체에서, 병렬 요청은 이번 다섯 계정에서만 양보한다.
         # 먼저 선 요청이 아직 잠금을 잡지 않아도 그 요청의 차례를 보존한다.
         free = {ln.key for ln in lanes if res.free_lane(ln)}
-        if group_window(res, lanes, queue.get("age"), free) and not any(
+        ready = group_window(res, lanes, queue.get("age"), free)
+        # 전부 사용 중이거나 교대 중이면 빈자리를 선점하지 않고도 자기 표로
+        # 확인할 수 있다. 앞선 표가 대체 계정을 고르는 동안에는 진입하지 않는다.
+        pipeline = not free and all(
+            in_handover(res, ln, queue["MULTI"], 0) for ln in lanes)
+        remaining = ADMISSION_LIMIT - (clock() - start)
+        if (ready or pipeline) and not any(
                 not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
                 for ln in res.lanes):
             for _, owner, _ in res.waiting():
                 kind, wanted = res.spec(owner)
-                if kind != queue["MULTI"] or wanted.intersection(keys):
+                # 상한에서 빈자리가 전혀 없으면 일반 등록과 똑같이 앞 표 뒤에
+                # 선다. 단독 요청이 있으면 묶음 대기 없이 일반 배정만 한다.
+                if kind != queue["MULTI"] or (wanted.intersection(keys)
+                                               and not (pipeline and remaining <= 0)):
                     break
             else:
-                return "ready"
-        remaining = ADMISSION_LIMIT - (clock() - start)
+                return "ready" if ready else "precheck"
         if remaining <= 0:
             return "timeout"
         sleep(min(1.0, remaining))
@@ -145,7 +154,14 @@ def align_pending(res, peers, keys, multi, elapsed, age=None):
         return elapsed < 3  # 다섯 실행기의 기동 시차만 허용한다.
     # 앞 표에 양보한 줄과 사용 중인 줄은 교대 준비로 치지 않는다. 각자 자기
     # 번호표로 브라우저 확인을 시작하되 실제 배정은 여전히 free_lane을 거친다.
-    if group_window(res, lanes, age, free):
+    # 이미 자기 표로 브라우저 확인을 진행했다면 늦은 두 줄에 20초를
+    # 더 허용할 이유가 없다. 가장 늦은 교대까지 18초 안에 모은다.
+    if age and elapsed >= CHECK_SPAN and getattr(res, "cfg", {}).get("clear") == "ego":
+        if all(ln.key in free or preparing_handover(res, ln, age, 18) for ln in lanes):
+            return False
+        if elapsed >= 60 and any(ln.held() for ln in lanes):
+            return False
+    elif group_window(res, lanes, age, free):
         return False
     if elapsed < EXPAND_AT:
         return len(free) < 5
@@ -217,17 +233,16 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
         def can_prepare(self, owner, *, upcoming=False, occupied=False):
             if super().can_prepare(owner, upcoming=upcoming, occupied=occupied):
                 return True
-            # 단건이 첫 계정을 기다리는 동안에도 경쟁 없는 빈자리의 확인을
-            # 겹친다. 후보 조회에만 쓰고 24초 후 실제 확장 때는 다시 판정한다.
-            if (owner != name or batch or occupied or not upcoming or not self.task_precheck
-                    or clock() - start >= SPARE_AT):
+            # 24초 뒤에도 경쟁 없는 대체 계정의 교대 중 브라우저를 확인한다.
+            # 후보 등록과 실제 획득은 lane_for가 매번 다시 판정한다.
+            if owner != name or batch or occupied or not upcoming or not self.task_precheck:
                 return False
             spare = self.unused() - self.paused
             if not spare:
                 return False
             try:
                 self.checking = spare
-                return super().can_prepare(owner, upcoming=False)
+                return super().can_prepare(owner, upcoming=True)
             finally:
                 self.checking = None
 

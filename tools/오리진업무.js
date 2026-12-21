@@ -166,7 +166,7 @@ async function 다섯자리(키) {
     require.resolve('./lib/태스크차례.py'), 웹.차례경로(), '--group-ready', 키],
     { windowsHide: true, timeout: 255000, maxBuffer: 16384 });
   const 상태 = stdout.trim();
-  if (!['ready', 'timeout', 'unavailable'].includes(상태)) throw Error('동시 출발 상태 확인 필요');
+  if (!['ready', 'precheck', 'timeout', 'unavailable'].includes(상태)) throw Error('동시 출발 상태 확인 필요');
   return { 상태, 대기ms: Math.round(performance.now() - 시작) };
 }
 
@@ -194,9 +194,10 @@ async function 동시분배(글들, 설정 = {}) {
         if (다섯 && 출발확인) {
           const { 상태, 대기ms } = await 출발확인(등록[1]);
           if (JSON.stringify(태스크인자(폴더, null)) !== JSON.stringify(등록)) throw Error('대기 중 등록 변경');
-          출발 = { 이유: 상태 === 'ready' ? '다섯 자리 확인' : 상태 === 'timeout' ? '대기 상한' : '가용 계정 변경', 대기ms };
+          const 이유 = { ready: '다섯 자리 확인', precheck: '교대 중 사전 확인', timeout: '대기 상한' };
+          출발 = { 이유: 이유[상태] || '가용 계정 변경', 대기ms };
           // 기한이 끝나면 공용 차례 안에서 다시 동시 출발을 기다리지 않는다.
-          return 상태 === 'ready' ? 표들.join(',') : null;
+          return 상태 === 'ready' || 상태 === 'precheck' ? 표들.join(',') : null;
         }
         출발 = { 이유: 다섯 ? '즉시 대기열 등록' : '일반 배정', 대기ms: 0 };
         return 다섯 ? 표들.join(',') : null;
