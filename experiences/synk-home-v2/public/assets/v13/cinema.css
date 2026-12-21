@@ -105,6 +105,9 @@
 .ps-sublinks{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:22px;font-size:15px;font-weight:700;letter-spacing:-.01em}
 .ps-sublinks a{padding-bottom:2px;border-bottom:1px solid var(--hl-l);transition:border-color .2s}
 .ps-sublinks a:hover{border-color:var(--ink)}
+.ps-rates .ps-sublinks a{display:inline-flex;align-items:center;gap:6px}
+.ps-rates .ps-sublinks a i{font-style:normal;transition:transform .3s var(--ease)}
+.ps-rates .ps-sublinks a:hover i{transform:translateX(3px)}
 .dp-marketing .price dd b{font-size:clamp(26px,2.4vw,34px)}
 
 /* ───────── 폭별 ───────── */
