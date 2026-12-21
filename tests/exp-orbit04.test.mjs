@@ -3,6 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -971,7 +972,7 @@ async function assertBlockedIntact(t, { dir, dataFile, original, name }) {
   await assert.rejects(app.store.appendResponse({ day: '2026-12-15', duplicate: false, immersion: '그렇다', value: '보통이다', recommend: '권하겠다' }), (e) => e.code === 'store_write_blocked');
   await assert.rejects(app.store.incrementDailyVisit('2026-12-15'), (e) => e.code === 'store_write_blocked');
   await app.close();
-  assert.deepEqual(readFileSync(dataFile), original, `${name}: 원본이 1바이트도 바뀌지 않는다`);
+  큰견줌(readFileSync(dataFile), original, `${name}: 원본이 1바이트도 바뀌지 않는다`);
   assert.deepEqual(readdirSync(dir), ['runtime-store.sqlite'], `${name}: 원본을 옮기거나 새 파일(.broken·-wal·-shm)을 만들지 않는다`);
 }
 

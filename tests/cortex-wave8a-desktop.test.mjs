@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { 큰견줌 } from './lib/큰견줌.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -181,7 +182,7 @@ test('harness inventory, analysis and host summary agree across engines, includi
     assert.equal(inventory.issues.filter(i => i.kind === 'hardlink').length, 2);
     assert.ok(inventory.issues.some(i => i.kind === 'symlink' && i.path === 'redirect'));
     assert.equal(inventory.files.some(f => /escaped|ignored/.test(f.path)), false);
-    if (previous) assert.deepEqual(inventory, previous);
+    if (previous) 큰견줌(inventory, previous);
     previous = inventory;
     const current = await responsive(t, mode + ' host', () => host.act(ctx));
     assert.equal(current.ok, true);
