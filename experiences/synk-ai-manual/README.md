@@ -38,7 +38,7 @@
 - 코드 문턱은 예의이지 자물쇠가 아니다. 정적 쪽이라 파일 주소를 아는 사람은 자료를 열 수 있다. 그래서 PDF는 이 쪽에 두지 않는다.
 - 강의장 화면 왼쪽에 흐린 책(`src/assets/book-blur.webp`), 오른쪽에 「2027.2 출시 · 현재 사전예약 중」이 뜬다. 아래 흰 칸에는 시험 자료로 연 웹북을 찍어 흐리게 한 예시 화면(`peek-wide.webp` · `peek-tall.webp`)이 있다. 예시 글 자체는 공개 쪽에 싣지 않는다.
 - 12-07부터 사전예약 판에도 이메일 접수 폼이 있다. `src/preorder.js`(주석을 뺀 채 `dist/`에 싣는다)가 웹북 주간 메일과 같은 구글 폼으로 `no-cors` POST를 보내고, 문의 내용 첫 줄은 `copy.js` `PRE_FORM.marker`(`[AI 매뉴얼 시즌 1 사전예약]`)다. 폼 값과 화면 글은 빌드가 `copy.js`의 `FORM` · `PRE_FORM`에서 골라 `#pre-config` JSON으로 넣는다.
-- 같은 날부터 12주 시즌제 안내와, 흐린 예시 그림 아래에 「이번 주 실측 판결 샘플 미리보기」 카드가 있다. 빌드가 `src/data/patchnotes.json` 맨 앞 주로 판결 신호등 · 헛돈 경보 · 레시피 첫 문장만 정적 HTML로 짓는다.
+- 같은 날부터 1년 업데이트 안내(12-20까지는 12주 시즌제)와, 흐린 예시 그림 아래에 「이번 주 실측 판결 샘플 미리보기」 카드가 있다. 빌드가 `src/data/patchnotes.json` 맨 앞 주로 판결 신호등 · 헛돈 경보 · 레시피 첫 문장만 정적 HTML로 짓는다.
 - 책 그림 다시 굽기: `python -X utf8 "docs/디자인/synk.im_AI매뉴얼웹북_20261130/가2판/블렌더/인쇄면.py" <인쇄면>` → `blender -b --factory-startup -P "…/가2판/블렌더/책.py" -- <인쇄면> <폴더> tall 1200 160` → `python -X utf8 experiences/synk-ai-manual/art.py book <폴더>/base.png experiences/synk-ai-manual/src/assets/book-blur.webp`. 실제 표지를 받으면 `인쇄면.py`의 표지 그림만 바꾼다.
 - 예시 화면 다시 찍기: `node experiences/synk-ai-manual/build.mjs --시험자료` → `node experiences/synk-ai-manual/qa/엿보기.mjs`. 예시 화면은 아직 본편을 채우기 전의 겉이다. 바꿀지는 공개 전에 정한다(아래).
 - 사전예약을 끝내면 `PREORDER.on`을 끄고 짓는다. 코드 칸이 강의장 화면 안으로 들어가고 사전예약 안내가 빠진다. 그 판을 미리 보려면 `build.mjs --책판`(`qa/build-book/`, 공개하지 않는다).

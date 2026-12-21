@@ -269,7 +269,9 @@ test('「제2의 나」 사진 화면: 초대 → 동의 → 고르기 → 누�
   // ── 옷 가게(11-05) — 시트 위에 뜨는 두 번째 대화 상자. 봉 · 자세히 · 앞뒤 · 팁 · 입어 보기 · 배송 조회 ──
   const SHOP='dialog.m2s-dialog[open]',SHOP_ORDER=['outfit-trench','outfit-cardigan','outfit-varsity','outfit-bomber','outfit-rugby','outfit-leather','outfit-denim','outfit-vest'];
   const shopHanger=id=>page.locator(`${SHOP} .m2s-hanger[data-i="${SHOP_ORDER.indexOf(id)}"]`);
-  const openShop=async()=>{await page.locator('[data-me2-root] [data-me2="shop"]').click();await page.locator(`${SHOP} .m2s[data-ready="yes"]`).waitFor();await page.waitForFunction(sel=>[...document.querySelectorAll(sel+' img')].filter(img=>img.getAttribute('src')).every(img=>img.complete&&img.naturalWidth>0),SHOP);};
+  const enterShop=async()=>{await page.locator('[data-me2-root] [data-me2="shop"]').click();await page.locator(`${SHOP} .m2s[data-ready="yes"]`).waitFor();};
+  const shopImages=()=>page.waitForFunction(sel=>[...document.querySelectorAll(sel+' img')].filter(img=>img.getAttribute('src')).every(img=>img.complete&&img.naturalWidth>0),SHOP);
+  const openShop=async()=>{await enterShop();await shopImages();};
   const closeShop=async()=>{if(await page.locator(`${SHOP} .m2s-stage:not([hidden])`).count()){await page.keyboard.press('Escape');await page.locator(`${SHOP} .m2s-stage[hidden]`).waitFor({state:'attached'});}await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('dialog.m2s-dialog'));};
   const shopMeasure=()=>page.evaluate(sel=>{
    const d=document.querySelector(sel);
@@ -362,10 +364,11 @@ test('「제2의 나」 사진 화면: 초대 → 동의 → 고르기 → 누�
   await page.emulateMedia({reducedMotion:'no-preference'});
   // 느린 기기 — 가게를 연 뒤 첫 그리기가 1.5초 늦어도 상자가 열린다(11-25 CI에서 한 번: 상자 차례가 옷이 걸리기 전에 지나가 도착한 사진이 숨은 채 남았다)
   await page.evaluate(()=>{const raw=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>setTimeout(()=>raw(fn),1500);window.__rafBack=()=>{window.requestAnimationFrame=raw;delete window.__rafBack;};});
-  await openShop();
-  await page.evaluate(()=>window.__rafBack());
+  // 뚜껑은 1.56초만 열린다. 첫 그리기 직후 원래 속도로 돌리고 그림 로딩과 별개로 열린 순간을 확인한다.
+  try{await enterShop();}finally{await page.evaluate(()=>window.__rafBack());}
   await page.locator(`${SHOP} .m2s-unbox.is-open`).waitFor({timeout:8000});
   await page.waitForTimeout(420);const unboxShot='11-가게-도착상자-390.png';await page.screenshot({path:path.join(out,unboxShot)});shots.push(unboxShot);
+  await shopImages();
   await page.waitForFunction(sel=>!document.querySelector(sel+' .m2s-print-tag.is-boxed')&&document.querySelector(sel+' .m2s-unbox').hidden,SHOP,{timeout:20000});
   assert.match(await page.locator(`${SHOP} .m2s-toast`).textContent(),/도착했어요/,'도착을 알린다');
   const opened=await page.evaluate(()=>JSON.parse(localStorage.getItem('synk.world.me2.shop.unboxed')||'[]'));
