@@ -1164,16 +1164,23 @@ test('GA8 · CA3 · 같은 계정을 쓰던 두 작업이 차례로 죽으면 ac
   원격.임대비정상표시(무.상태파일, 열쇠, 'c-deadb', 2);
   쓰기(무.서버집, 'slots-auth/slot-1/c-deada-1/.credentials.json', 'x');
   const 쥔 = await 죽은슬롯쥐기(무, t, 'c-deadb', 2);
-  const r = await 무.돌기({ aaa: {}, bbb: { write: { 'b.txt': 'b' } } }, { 덧: { ...무.슬롯덧, 비정상대기ms: 500 } });
+  // 두 번 모두 모의 서버에서 끝나야 한다. 로컬 대체는 파일을 쓰지 않고도 0을 돌려줘 실패 원인을 가린다.
+  const 원격실행 = (계획, 비정상대기ms) => 무.돌기(계획, {
+    인자: [], 덧: { ...무.슬롯덧, 잠금대기초: 원격.로컬대체잠금대기초, 비정상대기ms },
+  });
+  const r = await 원격실행({ aaa: {}, bbb: { write: { 'b.txt': 'b' } } }, 500);
   assert.equal(r.code, 0, r.stderr);
+  assert.equal(읽기(무.뿌리, 'b.txt'), 'b', r.stderr);
   assert.match(r.stderr, /계정 aaa 건너뜀 · 지시문을 보내기 전 확인실패/);
   assert.ok(!무.명령들.some(c => c.input.includes('tok-aaa')), 'aaa의 로그인을 보냈다');
   assert.deepEqual(이력행들(무.상태파일), [['c-deadb', 2]], '확인한 슬롯 1의 줄만 지워야 한다');
+  const 닫힘 = new Promise(끝 => 쥔.once('close', 끝));
   쥔.stdin.end('@@CLEAN_RELEASE\n');
-  await 기한(new Promise(끝 => 쥔.once('close', 끝)), 30000);
+  assert.equal(await 기한(닫힘, 30000), 0, '슬롯 2를 정상 해제하지 못했다');
   // 슬롯 2도 비면 다음 작업이 남은 줄을 확인해 지우고 aaa로 돈다.
-  const r2 = await 무.돌기({ aaa: { write: { 'ga8.txt': 'a' } }, bbb: { full: true } }, { 덧: { ...무.슬롯덧, 비정상대기ms: 5000 } });
+  const r2 = await 원격실행({ aaa: { write: { 'ga8.txt': 'a' } }, bbb: { full: true } }, 5000);
   assert.equal(r2.code, 0, r2.stderr);
+  assert.ok(fs.existsSync(path.join(무.뿌리, 'ga8.txt')), r2.stderr);
   assert.equal(읽기(무.뿌리, 'ga8.txt'), 'a', r2.stderr); // 첫 실행에서 고정된 bbb는 한도로 건너뛰고 aaa로 돈다
   assert.deepEqual(이력행들(무.상태파일), [], '두 슬롯을 모두 확인했는데 이력이 남았다');
 });
