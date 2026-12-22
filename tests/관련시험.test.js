@@ -324,6 +324,24 @@ test('고르기 — 화면 파일은 확장자를 뺀 이름만으로 고르지 
   assert.deepEqual(고름(['experiences/a/profile.js']), ['tests/주소.test.mjs']);
 });
 
+test('고르기 — 폴더 나열과 git 무늬는 파일이 생기거나 없어질 때만 고르고, 있던 파일의 내용만 바뀌면 읽은 시험만 고른다(12-22)', (t) => {
+  const root = 저장소(t, {
+    'tests/나열.test.js': '// 폴더만 본다\n', 'tests/읽기.test.js': '// 내용을 본다\n',
+    'docs/방/있던글.txt': '하나', 'docs/방/지울글.txt': '둘',
+  });
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', ...a], { cwd: root, stdio: 'pipe', encoding: 'utf8' }).trim();
+  const 지도 = { run: 7, sha: g('rev-parse', 'HEAD'), 시험: {
+    'tests/나열.test.js': { 읽음: [], 폴더: ['docs/방'], 무늬: ['*.txt'] },
+    'tests/읽기.test.js': { 읽음: ['docs/방/있던글.txt'], 폴더: ['docs/방'], 무늬: [] },
+  } };
+  const 고름 = (바뀐, 쓸 = 지도) => 관련.고르기({ root, 바뀐, 지도: 쓸 }).시험;
+  assert.deepEqual(고름(['docs/방/있던글.txt']), ['tests/읽기.test.js'], '내용만 바뀜');
+  assert.deepEqual(고름(['docs/방/새글.txt']), ['tests/나열.test.js', 'tests/읽기.test.js'], '지도 뒤에 생긴 파일');
+  g('rm', '-q', 'docs/방/지울글.txt');
+  assert.deepEqual(고름(['docs/방/지울글.txt']), ['tests/나열.test.js', 'tests/읽기.test.js'], '없어진 파일');
+  assert.deepEqual(고름(['docs/방/있던글.txt'], { ...지도, sha: '0'.repeat(40) }), ['tests/나열.test.js', 'tests/읽기.test.js'], '지도의 커밋을 모르면 모두 본다');
+});
+
 test('고르기 — 지도가 모르는 시험(지도를 못 받음·지도 뒤에 생김)은 기록 경로가 섞이면 records-check.yml 목록으로 고른다(10-22)', (t) => {
   const root = 저장소(t, {
     '.github/workflows/records-check.yml': 기록흐름,
