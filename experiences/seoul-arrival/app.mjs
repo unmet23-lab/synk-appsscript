@@ -1353,7 +1353,7 @@ function roadMarks(road){
 const SHOOT_TITLE='촬영하는 날';
 // 「내 길」의 이름도 모듈이 정한다: 합격 전 내 길, 5화 합격 뒤 아이돌 문 그룹 활동 일정, 배우 문 촬영 일정, ⑦ 합격 뒤 내 일정(그룹 합류 설계 3-7).
 const ROAD_NAMES={'내 길':['내 길','내 길 보기','내 길로'],'그룹 활동 일정':['그룹 활동 일정','그룹 활동 일정 보기','그룹 활동 일정으로'],'촬영 일정':['촬영 일정','촬영 일정 보기','촬영 일정으로'],'내 일정':['내 일정','내 일정 보기','내 일정으로']};
-// 5화부터 7화를 열고 돌아온 판은 부모 창의 지금 기록으로 본다(같은 판에서 5화를 합격했으면 앞 기록에는 문이 없다). 부모 창이 모르면 앞 기록의 이름 그대로다.
+// 2화부터 7화를 열고 돌아온 판은 부모 창의 지금 기록으로 본다(같은 판에서 5화를 합격했으면 앞 기록에는 문이 없다). 부모 창이 모르면 앞 기록의 이름 그대로다.
 let roadNow=false;
 function roadNames(){let n='내 길';try{n=내길이름(held());}catch{}if(roadNow&&n!=='내 일정')try{const now=HOST?.roadName?.();if(now!=='내 길'&&Object.hasOwn(ROAD_NAMES,now))n=now;}catch{}return ROAD_NAMES[n]||ROAD_NAMES['내 길'];}
 function paintRoadName(){
@@ -1647,7 +1647,7 @@ async function playEp2(cell){
   await sleep(reduce?600:2300);
   SND.stopAll(.3);
   let out=null;try{out=await HOST.openEpisode({ep:EP2});}catch{out=null;}
-  playing=false;
+  playing=false;roadNow=true;paintRoadName();
   if(out?.status==='wrap')crowdScene(out.lines||{},EP2);else backToRoad();
 }
 // 3화(장 261217-LIFE-seoul-drama-ep3-play): 2화와 같다. 첫 장면의 이름이 이 화의 제목과 같아서, 그때는 「이어 하기」만 둔다.
@@ -1659,7 +1659,7 @@ async function playEp3(cell){
   await sleep(reduce?600:2300);
   SND.stopAll(.3);
   let out=null;try{out=await HOST.openEpisode({ep:EP3});}catch{out=null;}
-  playing=false;
+  playing=false;roadNow=true;paintRoadName();
   if(out?.status==='wrap')crowdScene(out.lines||{},EP3);else backToRoad();
 }
 // 4화부터(장 261219-LIFE-seoul-drama-ep4-5-play): 3화와 같다. 장면 카드의 밑글은 처음이면 길 칸의 글, 이어 하면 멈춘 장면 이름이다.
@@ -1673,7 +1673,7 @@ async function playLater(ep,cell){
   SND.stopAll(.3);
   let out=null;try{out=await HOST.openEpisode({ep});}catch{out=null;}
   playing=false;
-  if(ep===EP5||ep===EP6||ep===EP7){roadNow=true;paintRoadName();}   // 재생기 끝 단추가 부른 이름과 객석의 돌아가기 단추, 내 길의 이름이 같게
+  if(ep!==EP8){roadNow=true;paintRoadName();}   // 재생기 끝 단추가 부른 이름과 객석의 돌아가기 단추, 내 길의 이름이 같게
   // 8화는 화 안에 내 객석과 보상이 있다. 1화의 객석을 다시 부르지 않고 말한 줄만 내 팬에 더한 뒤 내 길로 돌아간다
   if(out?.status!=='wrap')return backToRoad();
   if(ep!==EP8)return void crowdScene(out.lines||{},ep);
@@ -1791,11 +1791,19 @@ function drawCrowd(before,gain,keep,gap=650){
 }
 /* 객석 보상 공통: 늦게 오는 타이머를 모아 두었다가 화면을 떠날 때 함께 끊는다 — 안 그러면 숨은 화면에서 박수 · 진동이 난다 */
 let crowdTimers=[];
+// 좁고 짧은 폰에서 글이 길어지면(320 몽골어) 안내 글이 관객 얼굴에 얹힌다. 글이 끝나는 곳까지 사진을 내린다. 겹치지 않으면 그대로 둔다. 가로로 돌린 폰(480px 이하)은 내려도 비킬 자리가 없어 그대로 둔다
+function cineRoom(){
+  const s=$('#s-crowd'),c=$('#cinema'),S=HALLS[state.dream].data;s.style.removeProperty('--cine-top');s.style.removeProperty('--cine-melt');
+  const W=c.clientWidth,H=c.clientHeight;if(!H||s.clientHeight<=480)return;
+  const k=Math.max(W/S.w,H/S.h),heads=c.offsetTop+H-S.h*k+Math.min(...S.seats.map(p=>p[1]))*k;
+  const copy=s.querySelector('.crowd-copy'),over=Math.min(copy.offsetTop+copy.offsetHeight-heads,s.clientHeight*.12);
+  if(over>=8){s.style.setProperty('--cine-top',Math.round(over)+'px');s.style.setProperty('--cine-melt','48px');}
+}
 function crowdLater(fn,ms){crowdTimers.push(setTimeout(fn,ms));}
 function crowdStop(){crowdTimers.forEach(clearTimeout);crowdTimers=[];cancelAnimationFrame(window.__crowd);}
 // 돌리거나 크기가 바뀌면 캔버스를 다시 잰다(새로 켜지는 움직임 없이 지금 수만큼)
 addEventListener('resize',()=>{const fans=$('#s-fans').classList.contains('on');if(!fans&&!$('#s-crowd').classList.contains('on'))return;clearTimeout(window.__crowdRs);
-  window.__crowdRs=setTimeout(()=>{if(fans){fansSpot(fansAt);return;}if(document.body.classList.contains('no-cine'))drawCrowd(state.lights,0,true);if(CC.on&&CC.i>=0)ccSpot(CC.says[CC.i].fan);},150);});
+  window.__crowdRs=setTimeout(()=>{if(fans){fansSpot(fansAt);return;}cineRoom();if(document.body.classList.contains('no-cine'))drawCrowd(state.lights,0,true);if(CC.on&&CC.i>=0)ccSpot(CC.says[CC.i].fan);},150);});
 
 /* 1화 끝 보상: 실사 객석(12판 배우 상영관 · 14판 아이돌 콘서트 — 11-03 유호님 「관객석이 너무 AI 같다 — 디자인 사이트 참고해서 제대로」, 11-04 「아이돌도 바꿔 줘」).
  * 배우: 무대에서 본 시사회 상영관(스크린 빛만 닿는 객석 — Sugimoto 「Theaters」, 화면 쪽에서 본 관객 — Eyerman의 LIFE 사진). 말한 줄마다 빈 좌석에 한 사람씩 앉는다.
@@ -1821,7 +1829,7 @@ function cineLoad(k=state.dream){
   return cinePics[k];
 }
 function drawCinema(seated,freshSeats,keep,gap=650){
-  if(!keep)crowdStop();$('#crowdStage').removeAttribute('src');document.body.classList.remove('no-cine');
+  if(!keep)crowdStop();$('#crowdStage').removeAttribute('src');document.body.classList.remove('no-cine');cineRoom();   // 부르는 쪽이 글을 다 넣은 뒤다
   const H=HALLS[state.dream],S=H.data,cv=$('#cinema'),x=cv.getContext('2d'),aside=$('#crowdAside'),gain=freshSeats.length;
   if(cv.width!==S.w||cv.height!==S.h){cv.width=S.w;cv.height=S.h;}
   const sat=seated.map(s=>({s,t0:-1e9})),fresh=freshSeats;

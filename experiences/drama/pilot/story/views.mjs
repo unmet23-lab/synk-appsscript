@@ -196,7 +196,7 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     const title = h('p', { class: 'room' }, h('b', { lang: 'ko' }, item.room.ko), lang === 'ko' ? null : h('span', { lang }, item.room[lang]));
     const list = h('div', { class: 'says', role: 'log', 'aria-label': item.room[lang] ?? item.room.ko });
     const scroll = h('div', { class: 'scroll', tabindex: '0' }, list);
-    keep?.disconnect(); keep?.observe(scroll);
+    keep?.disconnect(); keep?.observe(list); keep?.observe(scroll);   // 단추 판이 높아지면 글 묶음 끝의 빈자리가 커지고(story.css), 창이 낮아지면 칸이 줄어든다
     const face = [h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', {}, item.clock ?? '9:12'), h('i')),
       h('div', { class: 'head' }, icon('M14.5 5.5 8 12l6.5 6.5'), title), scroll];
     hold(key, 'chat', item, face, { list, scroll, title, dm: item.kind === 'dm' });
@@ -346,7 +346,7 @@ export function createLayer({ h, anim, app, before, lang: langNow, home, words }
     const title = h('p', { class: 'room' }, h('b', { lang: 'ko' }, item.roomName.ko, count), lang === 'ko' ? null : h('span', { lang }, item.roomName[lang]));
     const list = h('div', { class: 'says', role: 'log', 'aria-label': item.roomName[lang] ?? item.roomName.ko });
     const scroll = h('div', { class: 'scroll', tabindex: '0' }, list);
-    keep?.disconnect(); keep?.observe(scroll);
+    keep?.disconnect(); keep?.observe(list); keep?.observe(scroll);
     const face = [h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', {}, item.clock ?? '22:47'), h('i')), h('div', { class: 'head' }, icon('M14.5 5.5 8 12l6.5 6.5'), title), scroll];
     hold('room', 'room', item, face, { list, scroll, title, count, names: item.roomName });
     if (item.thread) { for (const message of item.thread) list.append(roomMessage(message)); settle(); } // 글로 보내는 말에 앞서 와 있던 글(7화)

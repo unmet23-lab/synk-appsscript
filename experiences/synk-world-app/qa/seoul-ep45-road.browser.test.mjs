@@ -125,3 +125,15 @@ test('칸의 동그라미를 눌러도 단추와 같고, 저장된 내 길과 �
  }
  const f=await road(t,ROWS[2][1]);await f.frame.click('#road .ep4 .dot');await f.frame.waitForSelector('#s-scene.on');await f.page.waitForFunction(()=>window.close2);assert.deepEqual(await f.log(),[['open','s1e04']]);
 });
+// 좁고 짧은 폰에서는 글이 길어져 관객 얼굴에 얹혔다(12-22). 겹치는 만큼만 사진을 내리고, 겹치지 않는 화면은 그대로 둔다
+test('객석의 안내 글은 관객 사진 위에 얹히지 않는다: 320 너비의 세 언어, 두 꿈. 390 너비는 사진을 내리지 않는다',async t=>{
+ if(none)return t.skip(none);
+ for(const dream of ['idol','actor'])for(const lang of ['ko','en','mn']){
+  const f=await road(t,{...ROWS[4][1],arrival:{...ARRIVAL,dream},lang,width:320,height:568});await f.frame.click('#startEp5');await f.page.waitForFunction(()=>window.close2,null,{timeout:15000});
+  await f.page.evaluate(()=>window.close2({status:'wrap',ep:'s1e05',lines:{n:7,t2:true,tr:true}}));await f.frame.waitForSelector('#s-crowd.on #crowdFoot.on',{timeout:20000});
+  const read=()=>f.frame.evaluate(async dream=>{const {THEATER,ARENA}=await import(new URL('data.mjs',document.querySelector('script[src*="app.mjs"]').src).href),S=dream==='actor'?THEATER:ARENA,c=document.querySelector('#cinema'),b=c.getBoundingClientRect(),k=Math.max(c.clientWidth/S.w,c.clientHeight/S.h);
+   return {over:Math.round(document.querySelector('.crowd-copy').getBoundingClientRect().bottom-(b.top+c.clientHeight-S.h*k+Math.min(...S.seats.map(s=>s[1]))*k)),top:c.offsetTop};},dream);
+  const small=await read();assert.ok(small.over<8,`${dream} ${lang} ${JSON.stringify(small)}`);
+  await f.page.setViewportSize({width:390,height:844});await f.page.waitForTimeout(400);assert.equal((await read()).top,0,`${dream} ${lang} 390`);
+ }
+});

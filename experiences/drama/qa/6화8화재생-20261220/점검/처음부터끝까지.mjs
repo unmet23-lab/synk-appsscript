@@ -156,7 +156,7 @@ const secrets = /사라|SARA|rivet|noctin|누나|언니|선배|coral|lemon|lime/
 
 // 재생기 끝 단추는 돌아간 화면의 이름을 부른다(12-22 유호님 「여기서 맞춰 줘」)
 const roadLabel = async (stage) => { const el = stage.frame.locator('[data-go="road"]').first(); const wide = await el.evaluate((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= innerWidth); check('끝 단추의 글이 잘리지 않는다', wide); return (await el.innerText()).trim(); };
-const sameRoad = async (ep, label, road) => ep < 5 ? check(`${ep}화 끝 단추는 예전 그대로 「내 길로」다`, ['내 길로', 'To my road', 'Зам руугаа'].includes(label), label) : same(`${ep}화 끝 단추가 돌아간 화면의 이름과 같다`, label, (await road.locator('#backPath').textContent()).trim());
+const sameRoad = async (ep, label, road) => { same(`${ep}화 끝 단추가 돌아간 화면의 이름과 같다`, label, (await road.locator('#backPath').textContent()).trim()); check(`${ep}화 끝 단추가 합격한 뒤의 이름이다`, !['내 길로', 'To my road', 'Зам руугаа'].includes(label), label); };
 /** 한 화를 열어 끝까지 하고, 오늘 기록과 객석을 지나 내 길로 돌아온다. */
 async function episode(page, road, account, device, ep, name, { lang = 'ko', picks = picksOf() } = {}) {
   const id = `s1e0${ep}`, lesson = LESSONS[ep], found = new Set(), stage = await play(page, road, ep);
@@ -254,6 +254,21 @@ const runs = {
     }
   },
 
+  // 합격한 학생이 2화부터 4화를 다시 하면, 끝 단추가 객석과 내 길이 부르는 이름과 같다(12-22). 화면은 언어를 바꿔 가며 본다.
+  async 앞화다시() {
+    for (const [ep, dream, lang, viewport] of [[2, 'idol', 'ko', { width: 390, height: 844 }], [3, 'actor', 'en', { width: 390, height: 844 }], [4, 'idol', 'mn', { width: 320, height: 568 }]]) {
+      const name = `앞화다시-${ep}화-${dream}-${lang}`, account = await student(after({ dream, upTo: 5 })), device = await newDevice({ account, viewport, lang, label: name }), page = await device.window(OPEN), had = facts(account), found = new Set();
+      const stage = await play(page, await openRoad(page), ep);
+      await walk(stage, { picks: ['pick-thanks', ...picksOf()], limit: 600e3, until: (now) => now.gos.includes('road'), each: async (now) => { for (const flaw of await flaws(stage).catch(() => [])) found.add(`${now.tag} ${flaw}`); } });
+      await pause(400); await lab.shot(page, `${name}-오늘기록`);
+      const label = await roadLabel(stage);
+      await stage.click('road');
+      const back = await throughCrowd(page, name);
+      await sameRoad(ep, label, back.road);
+      noFlaw(name, found); same(`${name}: 합격이 그대로다`, facts(account), had); quiet(device, name); await device.context.close();
+    }
+  },
+
   // 앞 화를 마치지 않은 계정에는 이 화를 누를 것이 없다.
   async 잠김() {
     const account = await student(after({ upTo: EP - 2 })), device = await newDevice({ account, label: `${EP - 2}화까지` }), page = await device.window(OPEN), cell = await steps(await openRoad(page));
@@ -305,6 +320,7 @@ const list = {
   몽골어320: () => runs.한바퀴({ viewport: { width: 320, height: 568 }, lang: 'mn', call: '언니', team: 'rivet', again: true }),
   영어: () => runs.한바퀴({ lang: 'en', dream: 'actor', picks: picksOf('pick-jon', 'pick-breath', 'pick-meal', 'pick-sorry', ...(EP === 8 ? ['family-pass'] : [])) }),
   이어하기: () => runs.이어하기(),
+  앞화다시: () => runs.앞화다시(),
   잠김: () => runs.잠김(),
   말하기없이: () => runs.말하기없이(),
   끊김: () => runs.끊김(),

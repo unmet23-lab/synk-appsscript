@@ -136,9 +136,8 @@ export async function start(ctx) {
     if (link) return h('a', { class: cls, data: { go: 'road' }, href: '../?seoul=road', target: '_top' }, tx('toRoad'));
     return button(cls, 'road', roadLabel(), leave);
   }
-  // 5화부터 8화는 돌아갈 화면의 이름을 그대로 부른다(진도 기록 내길이름): 8화를 마쳤으면 내 일정, 합격했으면 문의 일정, 합격 전이면 내 길. 4화까지는 내 길(12-22 범위)
-  const NAMED = ['s1e05', 's1e06', 's1e07', 's1e08'].includes(ep);
-  const roadLabel = () => { const w = words().toRoad; return !NAMED ? tx('toRoad') : run.road === '내 일정' ? w.mine : run.door ? w[run.door] : tx('toRoad'); };
+  // 끝 단추는 돌아갈 화면의 이름을 그대로 부른다(진도 기록 내길이름): 8화를 마쳤으면 내 일정, 합격했으면 문의 일정, 합격 전이면 내 길. 합격한 뒤 앞 화를 다시 할 때도 같다(12-22)
+  const roadLabel = () => { const w = words().toRoad; return run.road === '내 일정' ? w.mine : run.door ? w[run.door] : tx('toRoad'); };
   function leave() { try { host.road(); } catch { changed(); } }
 
   /* ── 차례의 테두리 ── */

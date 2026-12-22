@@ -28,7 +28,7 @@ const EPISODES = {
   s1e07: { scenes: 8, apply: null, audition: null, own: true },
   s1e08: { scenes: 9, apply: null, audition: null, own: true, color: true },
 };
-const DOOR_EPS = new Set(['s1e04', 's1e05', 's1e06', 's1e07', 's1e08']);   // 꿈을 합격의 문으로 정하고 door를 답하는 화
+const DOOR_EPS = new Set(['s1e04', 's1e05', 's1e06', 's1e07', 's1e08']);   // 꿈을 합격의 문으로 정하는 화. door는 실제 통로처럼 모든 화가 답한다
 const COLORS = ['coral', 'lemon', 'lime'];              // 인물표의 고를색 id. 두 팀이 같다
 const NEED = { 합격: '합격없음', 방초대: '초대없음', 방첫대화: '첫대화없음', 멤버색: '멤버색없음' };
 
@@ -63,7 +63,7 @@ export function createFakeHost({ ep = 's1e02', scene = 1, dream = 'idol', again 
       // 4화부터의 꿈은 실제 통로처럼 5화 합격의 문 → 기록의 꿈 → idol 차례로 정한다
       const dreamNow = DOOR_EPS.has(ep) ? state.door ?? state.dream ?? 'idol' : state.dream;
       return { ok: true, run: { scene: state.scene, dream: dreamNow, again: state.again }, student: { ...student }, call: state.application?.call ?? call, application: state.application && { ...state.application },
-        ...(DOOR_EPS.has(ep) ? { door: state.door } : {}), ...(OWN ? { ownLine: state.ownLine } : {}), ...(COLOR ? { memberColor: state.memberColor } : {}), done: state.done };
+        door: state.door, ...(OWN ? { ownLine: state.ownLine } : {}), ...(COLOR ? { memberColor: state.memberColor } : {}), done: state.done };
     },
     async sceneEnd({ scene: n, dream: played = null, said = 0 } = {}) {
       const ok = await ask('sceneEnd', { scene: n, ...(played ? { dream: played } : {}), said }, true);

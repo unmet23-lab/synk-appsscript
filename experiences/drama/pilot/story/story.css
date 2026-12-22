@@ -94,7 +94,11 @@ html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 .glass .room { min-width: 0; }
 .glass .room b { display: block; font-size: 14.5px; font-weight: 750; line-height: 1.35; letter-spacing: -.03em; }
 .glass .room span { display: block; font-size: 11.5px; line-height: 1.4; color: var(--on-paper-2); }
-.glass .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px calc(var(--dock-h, 80px) + var(--dock-gap) + var(--fade, 114px) + 42px); scrollbar-width: none; }
+.glass .scroll { --tail: 42px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px 0; scrollbar-width: none; }
+/* 단추 판에 가리는 만큼의 빈자리. 여백으로 두면 판이 높을 때 여백이 칸보다 커져 칸이 넘치고 끝까지 밀리지 않으므로, 글 묶음 끝의 자리로 둔다. 판의 높이가 바뀌면 글 묶음의 높이가 바뀌어 views.mjs의 크기 감시가 안다 */
+.glass .scroll > *::after { content: ''; display: block; height: calc(var(--dock-h, 80px) + var(--dock-gap) + var(--fade, 114px) + var(--tail)); }
+.glass .scroll > .says::after { margin-top: -8px; } /* 글 묶음의 칸 사이만큼 */
+.glass .scroll > .talk::after { margin-top: -10px; }
 .glass .scroll::-webkit-scrollbar { display: none; }
 .glass .scroll:focus-visible { outline-offset: -2px; }
 .says { display: grid; gap: 8px; }
@@ -130,12 +134,16 @@ html[lang="mn"] .story .today-log p + p { font-weight: 400; }
 /* 짧은 화면(주소창이 뜬 360×640, 320×568): 내 차례 판이 서면 방에 남는 높이가 말풍선 하나뿐이다. 상태 줄을 걷고 어둠을 줄이고, 방금 읽은 말은 한국어만 남겨 대답할 말이 보이게 한다 */
 @media (max-height: 660px) {
   .story-layer[data-view="phone"]:has(.glass.room) { --fade: 38px; }
-  .glass.room .scroll { padding-bottom: calc(var(--dock-h, 80px) + var(--dock-gap) + var(--fade) + 58px); }
+  .glass.room .scroll { --tail: 58px; }
   .glass.room .bar { display: none; }
   .glass.room .head { padding: 10px 16px 8px 12px; }
   .glass.room .head .room b, .glass.room .head .room > span { display: inline; }
   .glass.room .head .room > span { margin-left: 8px; }
   .app:has(#mic:not([hidden]), .swatches) .glass.room .gloss { display: none; }
+  /* 글이 긴 언어에서는 내 차례 판이 더 높다(320×568 몽골어 360px). 방 이름을 한국어 한 줄로 줄이고 어둠을 더 줄여, 대답할 말이 어둠에 묻히지 않고 다 보이게 한다 */
+  .app.crowded:has(#mic:not([hidden]), .swatches) .story-layer[data-view="phone"]:has(.glass.room) { --fade: 16px; }
+  .app.crowded:has(#mic:not([hidden]), .swatches) .glass.room .head { padding: 6px 16px 5px 12px; }
+  .app.crowded:has(#mic:not([hidden]), .swatches) .glass.room .head .room > span:not(.count) { display: none; }
 }
 /* 앱의 위 띠까지 얹힌 320×568(안쪽 높이 500): 판 위에 휴대폰 머리 한 줄만 남는다. 말은 방금 다 읽었으니 휴대폰을 내려놓고 뒤의 사진을 보인다 */
 @media (max-height: 540px) {

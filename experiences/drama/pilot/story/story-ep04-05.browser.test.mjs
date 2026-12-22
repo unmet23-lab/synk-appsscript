@@ -215,6 +215,38 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
     }
   });
 
+  // 320×568 몽골어는 내 차례 판이 가장 높다(360px). 그때도 휴대폰의 마지막 말이 어둠 위에 있고, 목록이 끝까지 밀려 있다(12-22)
+  test('작은 휴대폰의 몽골어에서도 내 차례 판 위에 대답할 말이 보인다', opt, async () => {
+    const stage = await (await stageFor('s1e05', { size: [320, 568], lang: 'mn', host: { scene: 7, door: 'actor', dream: 'actor' } })).enter();
+    const tight = [];
+    await go(stage, { until: (now) => now.tag === 'EP.05 Scene 8', each: async (now) => {
+      if (!now.orb) return;
+      const at = await stage.frame.evaluate(() => { const list = document.querySelector('.glass.room .scroll'), last = [...document.querySelectorAll('.glass.room .bubble')].at(-1); if (!last || !document.querySelector('.app.crowded')) return null; const box = list.getBoundingClientRect(), r = last.getBoundingClientRect(), dock = document.querySelector('.dock').getBoundingClientRect(); return { left: Math.round(list.scrollHeight - list.clientHeight - list.scrollTop), seen: Math.round(Math.min(r.bottom, dock.top) - Math.max(r.top, box.top)), over: Math.round(list.getBoundingClientRect().height - list.parentElement.getBoundingClientRect().bottom + box.top) }; });
+      if (at) tight.push(at);
+    } });
+    assert.ok(tight.length >= 2, '판이 높은 때를 보았다');
+    for (const at of tight) assert.ok(Math.abs(at.left) <= 1 && at.seen >= 40 && at.over <= 1, JSON.stringify(at));
+    await clean(stage);
+  });
+
+  test('말하는 동안 창의 높이만 줄어도 휴대폰의 마지막 말이 단추 판 위로 다시 밀린다', opt, async () => {
+    const stage = await (await stageFor('s1e05', { size: [1000, 900], host: { scene: 7, door: 'idol', dream: 'idol' } })).enter();
+    const left = () => stage.frame.evaluate(() => { const s = document.querySelector('.glass.room .scroll'); return s && Math.round(s.scrollHeight - s.clientHeight - s.scrollTop); });
+    await go(stage, { until: (now) => !!now.orb, each: async () => {} });
+    assert.ok(Math.abs(await left()) <= 1);
+    for (const h of [780, 700]) { await stage.page.setViewportSize({ width: 1000, height: h }); await new Promise((r) => setTimeout(r, 500)); assert.ok(Math.abs(await left()) <= 1, `${h}: ${await left()}`); }
+    await clean(stage);
+  });
+
+  test('합격한 학생이 2화부터 4화를 다시 하면 끝 단추가 돌아갈 화면의 이름을 부르고, 합격 전에는 내 길이다', opt, async () => {
+    for (const [ep, scene, door, lang, want] of [['s1e02', 5, 'idol', 'ko', '그룹 활동 일정으로'], ['s1e03', 5, 'actor', 'en', 'To shooting schedule'], ['s1e04', 6, 'idol', 'mn', 'Хамтлагийн хуваарь руу'], ['s1e02', 5, null, 'ko', '내 길로'], ['s1e04', 6, null, 'en', 'To my road']]) {
+      const stage = await (await stageFor(ep, { lang, host: { scene, door, again: !!door, done: !!door } })).enter();
+      await go(stage, { until: (now) => now.gos.includes('road') });
+      assert.equal(await stage.frame.locator('[data-go="road"]').innerText(), want, `${ep} ${door} ${lang}`);
+      await clean(stage);
+    }
+  });
+
   test('5화 마침이 모자라면 끝 화면이 까닭을 말하고, 그 장면으로 되돌아가 다시 한 뒤 다시 하기 장면 없이 마친다', opt, async () => {
     // 방 초대가 적히지 않은 판(다른 기기에서 저장이 끊긴 것처럼): 방 장면으로 돌아가 초대부터 멤버 색까지 다시 적는다
     const room = await (await stageFor('s1e05', { host: { scene: 8, door: 'idol' } })).enter();

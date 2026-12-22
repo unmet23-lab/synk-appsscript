@@ -130,7 +130,7 @@ const noFlaw = (name, found) => same(`${name}: 화면의 흠이 없다`, [...fou
 const visits = (device, ep) => device.visits.filter((x) => new RegExp(`world_ep${ep}_done`, 'u').test(String(x)));
 const secrets = /사라|SARA|rivet|noctin|누나|언니|선배|coral|lemon|lime/u;
 
-// 5화의 끝 단추는 돌아간 화면의 이름을 부른다(12-22). 4화까지는 늘 「내 길로」다.
+// 5화의 끝 단추는 돌아간 화면의 이름을 부른다(12-22). 4화를 마칠 때는 아직 합격 전이라 「내 길로」다.
 const roadLabel = async (stage) => { const el = stage.frame.locator('[data-go="road"]').first(); check('끝 단추의 글이 잘리지 않는다', await el.evaluate((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= innerWidth)); return (await el.innerText()).trim(); };
 /** 한 화를 열어 끝까지 하고, 오늘 기록과 객석을 지나 내 길로 돌아온다. */
 async function episode(page, road, account, device, ep, name, { lang = 'ko', shoot = true } = {}) {
