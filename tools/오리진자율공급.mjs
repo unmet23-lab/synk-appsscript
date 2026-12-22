@@ -13,6 +13,7 @@
 //   node tools/오리진자율공급.mjs --저장소 <repo> [--rsi <rsi스냅샷폴더>] [--출력 <파일>] [--현재 <ms>] [--json]
 // 끝 코드: 0 됨 · 2 쓰는 법 · 출력 자리(조상 포함)가 심볼릭 링크 · 1 그 밖의 오류(판 · 수집함 폴더를 못 읽거나 둘 다 없음 포함 — 호출자가 상태 조회로 물러난다).
 import 판 from './오리진판.js';
+import 판밖 from './lib/오리진판밖.cjs';
 import 성과 from './lib/오리진성과.cjs';
 import 부서 from './lib/부서정의.cjs';
 import fs from 'node:fs';
@@ -90,15 +91,14 @@ function section(text, name) {
   for (const l of lines.slice(i + 1)) { if (l.startsWith('## ')) break; out.push(l); }
   return out.join('\n');
 }
-/** 기록 절에서 마지막 「반영됨」 상태 줄의 시각(서울 시각) → ISO. 없으면 null. */
+/**
+ * 기록 절에서 마지막 「반영됨」 상태 줄의 시각(서울 시각) → ISO. 없으면 null.
+ * 판 밖에서 끝난 장을 닫은 줄은 적은 시각이 아니라 실제로 올라간 날이다(반응 판정의 반영시각ms와 같은 값이어야 후속 판단이 이어진다).
+ */
 export function deployedAtOf(text) {
-  let last = null;
-  for (const l of section(text, '기록').split(/\r?\n/)) {
-    const m = /^- (\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}) .+?: 반영됨(?:\s|$)/.exec(l);
-    if (m) last = `${m[1]}T${m[2]}:${m[3]}:00+09:00`;
-  }
-  if (!last) return null;
-  const t = Date.parse(last);
+  // 적기 줄의 글에 「: 반영됨」이 있어도 상태 줄로 읽지 않게 판 도구의 읽기를 쓴다.
+  const last = 판.장풀기(String(text ?? '')).기록.findLast((e) => e.상태 === '반영됨');
+  const t = last ? 판밖.반영시각(last) : null;
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 const PATH_TOKEN = /^(?!https?:)(?!\/)(?!.*\.\.)[\p{L}\p{N}._@-]+(?:\/[\p{L}\p{N}._@-]+)+\/?$/u;

@@ -27,6 +27,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const RSI = require('./lib/오리진RSI.js');
+const 판밖 = require('./lib/오리진판밖.cjs');
 const 판 = require('./오리진판.js');
 const 요약도구 = require('./사이트방문/요약.js');
 
@@ -249,6 +250,9 @@ function 반영기록경로(장, idx) {
   return 반영기록경로정보(장, idx).쪽;
 }
 
+/** 반영됨 줄의 반영 날. 판 밖에서 끝난 장을 닫은 줄은 적은 날이 아니라 실제로 올라간 날(올린날)이다. 꼴이 틀리면 null. */
+const 줄반영날 = (e) => 판밖.올린날(e) ?? (날ms(e.날) !== null ? e.날 : null);
+
 /** 장의 마지막 「반영됨」 기록 요약({ idx, e, 날, 기록경로, 기록경로상태, 기록경로보완 }). 반영됨 줄이 없으면 null. */
 function 마지막반영(장) {
   const 기록 = Array.isArray(장?.기록) ? 장.기록 : [];
@@ -256,7 +260,7 @@ function 마지막반영(장) {
     if (기록[i]?.상태 === '반영됨') {
       const e = 기록[i];
       const 정보 = 반영기록경로정보(장, i);
-      return { idx: i, e, 날: 날ms(e.날) !== null ? e.날 : null, 기록경로: 정보.쪽, 기록경로상태: 정보.상태, 기록경로보완: Boolean(정보.보완됨) };
+      return { idx: i, e, 날: 줄반영날(e), 기록경로: 정보.쪽, 기록경로상태: 정보.상태, 기록경로보완: Boolean(정보.보완됨) };
     }
   }
   return null;
@@ -313,7 +317,7 @@ function 경로소유정리(장들) {
     const 확정표 = RSI.경로확정표(x);
     for (const idx of 반영자리들) {
       const e = 기록[idx];
-      const 날 = 날ms(e.날) !== null ? e.날 : null;
+      const 날 = 줄반영날(e);
       const 정보 = 반영기록경로정보(x, idx, 확정표);
       const 활성 = 지금반영됨 && idx === 마지막자리 && 날 !== null;
       if (정보.상태 === '경로') {
@@ -581,7 +585,7 @@ function 판정하기(o = {}) {
     const r = 카드반응판정(x, 문맥);
     if (o.성과) {
       const 막 = 마지막반영(x);
-      r.반영시각ms = 막?.e?.ms ?? null;
+      r.반영시각ms = 막 ? 판밖.반영시각(막.e) : null;
       r.측정대상 = Object.hasOwn(행동목록, r.쪽);
       if (r.측정대상 && 막?.날 && !r.측정일수 && r.판정 !== '인계됨') {
         const 줄 = 일별.filter(v => v.쪽 === r.쪽 && v.날 >= 막.날 && v.날 < 한국날(지금ms) && v.방문 !== null && 원천(v, '방문').확정);

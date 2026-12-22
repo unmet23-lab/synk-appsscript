@@ -97,6 +97,11 @@ test('보류가 끝나면 현재 담당에서 빼고 확인된 과거 증거는 
   const v=실행({p,root,r:{...건(),진행:'반영됨',유효:'단계 종료'}});
   assert.equal(v.요약.현재담당작업,0);assert.equal(v.요약.활용확인,1);
 });
+test('반영됨으로 닫은 줄에만 적힌 올린 커밋도 이 담당의 반영으로 본다',()=>{
+  const 닫음={종류:'상태',상태:'반영됨',글:'완료 조건을 확인했다 (올린 커밋 '+sha.slice(0,10)+')',ms:t+8*m};
+  assert.equal(실행({p:장([담당,닫음],'반영됨')}).요약.반영작업,1);
+  assert.equal(실행({p:장([담당,{...닫음,상태:'기획됨'}],'기획됨')}).요약.반영작업,0);
+});
 test('임시 저장소의 원격 판, 담당 시각, 커밋 표식과 검수본을 끝까지 대조한다',ctx=>{
   const {root}=검수(ctx);
   const env={...process.env,GIT_AUTHOR_DATE:new Date(t+4*m).toISOString(),GIT_COMMITTER_DATE:new Date(t+4*m).toISOString()};

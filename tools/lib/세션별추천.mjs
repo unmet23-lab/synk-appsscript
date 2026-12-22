@@ -1,7 +1,8 @@
 // 담당을 바꾸거나 조회만으로 판에 기록하지 않는다. 담당자가 적은 원격 판의 근거만 센다.
 import {createHash} from 'node:crypto';
+import 판밖 from './오리진판밖.cjs';
 
-export const 맡음=e=>e?.종류==='상태' && e.상태==='보류' && /^판 밖에서 만든다\s*[:：]/.test(e.글??'');
+export const 맡음=e=>e?.종류==='상태' && 판밖.판밖보류인가(e);
 export function 다른담당(장) {
   if (장?.머리?.상태!=='보류') return;
   const e=장.전체기록?.findLast(x=>x.종류==='상태');
