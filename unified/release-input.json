@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261222.5",
-  "version": "0.6.20",
-  "releaseId": "platform-preview-0.6.20",
+  "buildId": "20261222.6",
+  "version": "0.6.21",
+  "releaseId": "platform-preview-0.6.21",
   "electronVersion": "44.10.0",
-  "sourceHash": "96050f47e730b853a81cd7d52ade2b7078f3453a31d8ffb13eef3cf0aa5aea79",
+  "sourceHash": "e57da3ede5b83ed4fc4d52f1e60f37b2fbdb43df792577b81fc6cc536f624485",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2512,8 +2512,8 @@
     },
     {
       "path": "renderer/solio-workflow-map-model.mjs",
-      "bytes": 14730,
-      "sha256": "c4927381b1ab89733c3230640dd1bd072ce9daa08f7f0805bf29dcf5df303828"
+      "bytes": 14527,
+      "sha256": "5541d30312f4552c4846096291d84aa3ca80d23a5d2a67c015745599f5cea8a8"
     },
     {
       "path": "renderer/solio-workflow-map-view.mjs",
@@ -3468,12 +3468,12 @@
     {
       "path": "src/office-feature-competitors.cjs",
       "bytes": 24066,
-      "sha256": "feb30f22b39331f645636ec703462387713a36933bd7ca63307603042d0056b0"
+      "sha256": "12fd02ca7f511263a4b894efec70ad6d7097d32460f6913e54c5bceb62a09ccc"
     },
     {
       "path": "src/office-feature-contests.cjs",
       "bytes": 58602,
-      "sha256": "b804c78a0ef029ae9e0bc7f2c173fa70fe143debc8920f1da926d285eba065bc"
+      "sha256": "1ea54b510a12aa1c9e4e450a97e184795a3604df764db4d84eb0b47ebaebabbb"
     },
     {
       "path": "src/office-feature-files.cjs",
@@ -3923,7 +3923,7 @@
     {
       "path": "src/preload.cjs",
       "bytes": 151656,
-      "sha256": "6a1a76135f6184a4cffb8411809a093630a5ad4cc9eb3212c27b43402af76c89"
+      "sha256": "4df2712a2db329c70a5cca81ff407963379aa77aa3632ea27e0c754030fdfaa6"
     },
     {
       "path": "src/product-main.cjs",
@@ -4152,8 +4152,8 @@
     },
     {
       "path": "src/solio-byok-providers.cjs",
-      "bytes": 35089,
-      "sha256": "6d210e21192452884d6676f628c8d116dc38f3098125f263276d67c08e1c1efa"
+      "bytes": 34548,
+      "sha256": "b8be878532c2f2ee5dd6e52e8b4961f8388f4a7ef85c1bcd86ea34df3fcdee59"
     },
     {
       "path": "src/solio-byok-storage-ready.cjs",
@@ -4707,8 +4707,8 @@
     },
     {
       "path": "src/solio-workflow-config.cjs",
-      "bytes": 42452,
-      "sha256": "213f5c86e3d5d66d579863b65ce300ad176ca35639adf786bc2a4ec07066bdaa"
+      "bytes": 41943,
+      "sha256": "f954ac7990870486e025f662c17eae2784adeaaf5f67b9735c9d12f4cad77649"
     },
     {
       "path": "src/space-view.cjs",
