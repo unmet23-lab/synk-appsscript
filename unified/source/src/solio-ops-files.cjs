@@ -2,7 +2,7 @@
 const fs = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const {randomUUID, createHash} = require('node:crypto');
-const {fsp, sameKey, sameFile, readRegular} = require('./solio-member-file.cjs');
+const {fsp, sameKey, sameFile, readRegular, renameChecked} = require('./solio-member-file.cjs');
 
 const {createBook,readBook}=require('./solio-ops-book.cjs');
 const bookName='사업자료.xlsx';
@@ -237,9 +237,10 @@ async function publish(parent,label,entries,guard,setup=false){
       }
       await fsp.writeFile(path.join(base,parts.at(-1)),e.bytes,{flag:'wx',mode:0o600});
     }
-    check();
-    if(!sameFile(root,folder(tmp))||fs.existsSync(target))throw bad();
-    fs.renameSync(tmp,target);
+    await renameChecked(()=>{
+      check();
+      if(!sameFile(root,folder(tmp))||fs.existsSync(target))throw bad();
+    },()=>fs.renameSync(tmp,target),true);
     return target;
   }catch(e){
     // Only our private, unpublished temporary folder may be discarded.

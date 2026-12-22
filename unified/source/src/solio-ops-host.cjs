@@ -78,7 +78,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
         const save=async()=>{
           const text=JSON.stringify(doc);
           if(Buffer.byteLength(text)>512*1024)throw error('LIMIT','저장된 처리 기록이 많습니다. 완료한 건을 자료에서 정리해 주세요.');
-          await writeAtomic(fsp,base,held.id,text,()=>!signal.aborted&&login.same(held));
+          await writeAtomic(fsp,base,held.id,text,()=>!signal.aborted&&login.same(held),null,true);
           guard();
         };
         const remote=async payload=>{

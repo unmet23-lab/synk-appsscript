@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261222.9",
-  "version": "0.6.24",
-  "releaseId": "platform-preview-0.6.24",
+  "buildId": "20261222.10",
+  "version": "0.6.25",
+  "releaseId": "platform-preview-0.6.25",
   "electronVersion": "44.10.0",
-  "sourceHash": "8fa469c3200ea7b7951f7823e5453e6679361661488cf68884c956698f8fa060",
+  "sourceHash": "d2f38ac91cf951e35828e3c7a4c5e5958d71525b877e57216627aed1a53e9672",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -4412,8 +4412,8 @@
     },
     {
       "path": "src/solio-member-file.cjs",
-      "bytes": 12251,
-      "sha256": "5bff17e0f74860737930983c23591ffce4504fd7f03c506525e7b43596237e60"
+      "bytes": 13364,
+      "sha256": "abe384fc360468cd33520bcb44d51a39438060f392427ed31d6499e42417f107"
     },
     {
       "path": "src/solio-mentor-anonymizer.cjs",
@@ -4517,13 +4517,13 @@
     },
     {
       "path": "src/solio-ops-files.cjs",
-      "bytes": 12900,
-      "sha256": "ea6820f1e599ea15b3fcb59437f92b2188188efd63506680c529f5095c2225a2"
+      "bytes": 12961,
+      "sha256": "9556d099f5b63ccd04f515a54b08123ad89342a850c35ca01c8e9730409eb7d7"
     },
     {
       "path": "src/solio-ops-host.cjs",
-      "bytes": 27384,
-      "sha256": "62efc8a308a3c5b9094035de552d3311392a1fc41f682675b51b90c0c24d5eea"
+      "bytes": 27394,
+      "sha256": "5747d8116c6d344a4a5fa9fb3d98c745118c1a595cf23e128a87f0c1a7614275"
     },
     {
       "path": "src/solio-ops-pack-excel.cjs",

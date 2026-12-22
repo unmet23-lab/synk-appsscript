@@ -145,9 +145,22 @@ async function readMemberJson(io, base, id, maxBytes = 64 * 1024) {
   return value;
 }
 
+// Windows에서 방금 쓴 파일이나 폴더가 잠시 잠기면, 매번 원본과 권한을 다시 확인한 직후에만 바꾼다.
+async function renameChecked(validate, rename, retryLocks = false) {
+  const waits = [30, 90, 240];
+  for (let i = 0; ; i++) {
+    validate();
+    try { rename(); return; }
+    catch (e) {
+      if (!retryLocks || i >= waits.length || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      await new Promise(resolve => setTimeout(resolve, waits[i]));
+    }
+  }
+}
+
 /* 같은 폴더의 임시 파일에 쓰고 이름을 바꿔 넣는다. 마지막 확인(폴더 · 대상 파일 · guard)과 이름 바꾸기는 기다림 없이 한 번에 한다.
    guard()가 참이 아니면 아무것도 바꾸지 않고 AUTH_CHANGED다. beforeCommit은 임시 파일을 다 쓴 뒤 마지막 확인 앞에서 한 번 기다린다 */
-async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit = null) {
+async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit = null, retryLocks = false) {
   const dir = base.root, file = memberFile(dir, id);
   if (!guard()) throw fail('AUTH_CHANGED');
   try { base.expected(); } catch (e) { if (await io.lstat(path.dirname(dir)).catch(() => null)) throw e; } // userData가 아직 없으면 아래에서 만든다
@@ -160,26 +173,42 @@ async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit 
     let st;
     try { st = lstatSync(file, {bigint: true}); } catch (e) { if (e.code === 'ENOENT') return; throw fail('STORAGE'); }
     try { checkRegular(st); } catch { throw fail('STORAGE'); }
+    return st;
   };
-  target();
+  const initial = target();
   const temp = path.join(root.real, '.' + path.basename(file) + '.' + crypto.randomUUID() + '.tmp');
   let renamed = false, ours;
   rootInPlace(io, base);
   try {
     const handle = await io.open(temp, CREATE_FLAGS, 0o600);
-    try { await handle.writeFile(text, 'utf8'); await handle.sync(); ours = await handle.stat({bigint: true}); } finally { await handle.close(); }
+    try {
+      ours = await handle.stat({bigint: true});
+      await handle.writeFile(text, 'utf8');
+      await handle.sync();
+    } finally { await handle.close(); }
     if (beforeCommit) await beforeCommit();
-    // 여기부터 이름 바꾸기까지 기다림이 없다
-    rootInPlace(io, base);
-    const now = lstatSync(dir, {bigint: true});
-    if (now.isSymbolicLink() || !sameFile(now, root.stat) || !sameKey(syncOf(io, 'realpathSync')(dir), root.real)) throw fail('STORAGE');
-    if (!sameFile(lstatSync(temp, {bigint: true}), ours)) throw fail('STORAGE');
-    target();
-    if (!guard()) throw fail('AUTH_CHANGED');
-    syncOf(io, 'renameSync')(temp, path.join(root.real, path.basename(file)));
-    renamed = true;
+    const unchanged = (a,b) => sameFile(a,b) && a.size === b.size && a.mtimeNs === b.mtimeNs && a.birthtimeNs === b.birthtimeNs;
+    let staged;
+    await renameChecked(() => {
+      rootInPlace(io, base);
+      const now = lstatSync(dir, {bigint: true});
+      if (now.isSymbolicLink() || !sameFile(now, root.stat) || !sameKey(syncOf(io, 'realpathSync')(dir), root.real)) throw fail('STORAGE');
+      const tmp = lstatSync(temp, {bigint: true});
+      checkRegular(tmp);
+      if (!sameFile(tmp, ours)) throw fail('STORAGE');
+      if (staged && !unchanged(staged,tmp)) throw fail('STORAGE');
+      staged = tmp;
+      const current = target();
+      if (retryLocks && (initial || current) && !unchanged(initial,current)) throw fail('STORAGE');
+      if (!guard()) throw fail('AUTH_CHANGED');
+    }, () => {
+      syncOf(io, 'renameSync')(temp, path.join(root.real, path.basename(file)));
+      renamed = true;
+    }, retryLocks);
   } finally {
-    if (!renamed) try { syncOf(io, 'unlinkSync')(temp); } catch { /* 만들지 못한 임시 파일 */ }
+    if (!renamed) try {
+      if (ours && sameFile(lstatSync(temp, {bigint: true}), ours)) syncOf(io, 'unlinkSync')(temp);
+    } catch { /* 만들지 못한 임시 파일 */ }
   }
 }
 
@@ -197,4 +226,4 @@ function createLine() {
 }
 
 module.exports = {fail, sha256, CONTROL, SECRET, hasSecret, loginOf, createLogin, memberFile, memberBase, readMemberJson, writeAtomic, createLine, fsp,
-  CREATE_FLAGS, READ_FLAGS, syncOf, sameKey, sameFile, checkRegular, readRegular, readRegularSync};
+  CREATE_FLAGS, READ_FLAGS, syncOf, sameKey, sameFile, checkRegular, readRegular, readRegularSync, renameChecked};
