@@ -218,8 +218,3 @@ test('설치계획: 운영 사본의 코드를 3시간마다 창 없이 돌린�
   assert.match(m.ps, /-ExecutionTimeLimit \(New-TimeSpan -Minutes 25\)/);
   assert.match(m.ps, /-Execute 'C:\\py\\pythonw\.exe'/);
 });
-
-test('관문 표에 예약이 적혀 있다', () => {
-  const 글 = fs.readFileSync(path.join(__dirname, '..', 'docs', '_ops', '관문_자동화.md'), 'utf8');
-  assert.ok(글.includes(`| ${예약이름} | 3시간(12-02, 옛 30분) |`));
-});

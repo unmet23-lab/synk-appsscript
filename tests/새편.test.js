@@ -642,7 +642,7 @@ test('편 이름 풀기 · 적용 가르기 — 명령과 틀 대조 시험이 �
 
 test('명령줄 — 미리 보기는 진짜 원천으로 돌고, 다름이 있으면 종료 1 · 쓰는 법이 틀리면 종료 2', (t) => {
   const 무 = 무대(t);
-  const 돌리기 = (...인자) => spawnSync(process.execPath, [도구, ...인자], { cwd: REPO, encoding: 'utf8', env: { ...process.env, SYNK_REMOTION_PARTS_DIR: 무.자리 } });
+  const 돌리기 = (...인자) => spawnSync(process.execPath, [도구, ...인자], { cwd: REPO, encoding: 'utf8', env: { ...process.env, SYNK_REMOTION_PARTS_DIR: 무.자리, SYNK_FLAW_LEDGER: 'off' } });
   const 편 = path.join(무.바닥, 'LAB_명령줄_20261112');
   const 가 = 돌리기(편, '--json');
   assert.strictEqual(가.status, 0, 가.stderr);
@@ -668,7 +668,7 @@ test('명령줄 — --실행이 찍고 잇는다 · --갱신이 있어야 덮는
   const 무 = 무대(t);
   // 진짜 원천의 열쇠 자리에 가짜 부품을 미리 깔아 둔다 — 명령이 진짜 npm을 부르지 않게
   assert.strictEqual(새편.부품깔기({ 자리: 무.자리, 실행: true, 설치기: 가짜설치 }).결과, '깖');
-  const 돌리기 = (...인자) => spawnSync(process.execPath, [도구, ...인자], { cwd: REPO, encoding: 'utf8', env: { ...process.env, SYNK_REMOTION_PARTS_DIR: 무.자리 } });
+  const 돌리기 = (...인자) => spawnSync(process.execPath, [도구, ...인자], { cwd: REPO, encoding: 'utf8', env: { ...process.env, SYNK_REMOTION_PARTS_DIR: 무.자리, SYNK_FLAW_LEDGER: 'off' } });
   // 진짜 틀.json의 「적용」에 맞춘 편 이름 — 적용 브랜드가 하나도 없으면(되돌린 상태) 이미 있는 편은 부품만이라 다름으로 멈추지 않는다
   const [적용브랜드, 적용날짜] = Object.entries(새편.틀읽기().적용)[0] || [];
   const 편 = path.join(무.바닥, 적용브랜드 ? `${적용브랜드}_명령줄_${적용날짜}` : 'LAB_명령줄_20261112'), 프 = path.join(편, 'remotion');

@@ -23,9 +23,12 @@ test('목록 — 무대 도우미를 쓰는 시험 파일은 모두 덧 없이 �
     assert.equal(부르나(줄), true, 줄);
   }
   for (const 줄 of [`// 이전 경로는 '${길}.js'였다.`, ` * 예: require('${길}.js')`, `const 설명 = '도우미는 ${길}.js다';`]) assert.equal(부르나(줄), false, 줄);
-  const 쓰는것 = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => /\.test\.[cm]?js$/.test(f))
-    .filter((f) => 부르나(fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8')))
-    .map((f) => `tests/${f}`).sort();
+  // 도우미 이름이 적힌 시험만 git이 골라 준다. 시험 폴더를 통째로 읽으면 어느 시험을 고쳐도 이 파일이 관련 시험으로 붙는다(12-22).
+  const 찾기 = spawnSync('git', ['-c', 'core.quotepath=false', 'grep', '-lz', '--fixed-strings', '원격오푸스워커_무대', '--', 'tests/*.test.*'],
+    { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+  assert.equal(찾기.status, 0, 찾기.stderr);
+  const 쓰는것 = 찾기.stdout.split('\0').filter((p) => /^tests\/[^/]+\.test\.[cm]?js$/.test(p))
+    .filter((p) => 부르나(fs.readFileSync(path.join(ROOT, p), 'utf8'))).sort();
   assert.ok(쓰는것.length >= 10, `무대 시험이 너무 적다: ${쓰는것.length}`);
   assert.deepEqual(목록.파일.filter((x) => !x.덧).map((x) => x.경로).sort(), 쓰는것);
   // 덧은 무대 시험이 아닌 것만(무대 시험에 덧을 붙이면 위 대조가 그 파일을 놓친다)

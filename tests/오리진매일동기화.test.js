@@ -379,7 +379,7 @@ test('쓸 자리 보호: 기본 폴더 · 남의 파일 · 서로 겹치는 자�
   거절(s.p('out', '장부.jsonl'), s.p('out'));
   거절(s.p('out'), s.p('out.lock', 'state.json'));
   거절(장부, 장부);
-  for (const f of 밖) assert.ok(!fs.readdirSync(path.dirname(f)).includes(path.basename(f)), f);
+  for (const f of 밖) assert.equal(fs.lstatSync(f, { throwIfNoEntry: false }), undefined, f);
 });
 
 test('방문 요약: 파일이 없으면 정상이고, 있는데 깨졌거나 필수 칸이 빠졌으면 오류다', (t) => {
