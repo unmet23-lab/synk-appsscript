@@ -13,6 +13,10 @@ export type NameItem = {
   vo?: { syl: number[]; full: number };
 };
 
+// 두 번 적는 소리 — л이 모음 사이에 있으면 한글은 ㄹ을 받침과 첫소리로 두 번 적는다(한 번이면 р로 읽힌다).
+// mark: 원래 말 글자 · jamo: 한글 자모 · right · wrong: [한글, 읽히는 소리] · at: 규칙 목소리에서 둘째 문장이 시작하는 때(초)
+export type DoubleSound = { mark: string; jamo: string; right: [string, string]; wrong: [string, string]; at: number };
+
 export type NameConfig = {
   mongolian: string;
   hangul: string;
@@ -30,6 +34,7 @@ export type NameConfig = {
   display?: string;
   meaning?: string | null;
   opening?: string;
+  double?: DoubleSound;
   items?: NameItem[];
 };
 
@@ -42,9 +47,10 @@ export const CONFIG: NameConfig = {
   pieces: ['хул', 'лан'],
   hot: [false, false],
   sylIds: ['s1', 's2'],
-  rule: ['Хоёрхон үетэй,', 'бичихэд үнэхээр амархан!'],
-  vo: { hook: 2.406, syl: [0.331, 0.484], full: 0.535, rule: 2.267, cta: 4.988 },
+  rule: ['Энэ нэрийн «Л» үсгийг', 'хоёр удаа бичнэ!'],
+  vo: { hook: 2.99, syl: [0.443, 0.436], full: 0.615, rule: 4.45, cta: 3.963 },
+  double: { mark: 'л', jamo: 'ㄹ', right: ['훌란', 'Хулан'], wrong: ['후란', 'Хуран'], at: 2.78 },
   lang: 'mn',
   variant: '단독',
-  opening: '완성먼저',
+  opening: '조립',
 };

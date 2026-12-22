@@ -5,16 +5,17 @@ import React from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { EN } from '../lib/fonts';
 import type { Pt } from '../film/geo';
-import { nameStrokes } from '../film/hangul';
+import { inkRatio, nameStrokes } from '../film/hangul';
 import { CONFIG } from './config';
-import { along, Bubble, C, clamp, Ink, InkDefs, prog, sec, Sfx, TIP } from './Film';
-import { at, len, NAME, OPENING, T, Timed, W } from './timeline';
+import { along, Bubble, C, clamp, HI, Ink, InkDefs, Piece, prog, sec, Sfx, TIP } from './Film';
+import { at, DOUBLE, len, NAME, OPENING, PAIR, T, Timed, W } from './timeline';
 
 const SEED = CONFIG.mongolian.toLowerCase();
 const CX = 492; // 오른쪽 단추 안전선(920px) 안쪽 가운데 — 이름표 장면과 같다
 const WIDE = 800; // 글자가 쓰는 폭(x 92~892)
 const WOBBLE = 0.004; // 크게 쓰는 글씨는 떨림을 줄인다
 const chars = [...CONFIG.hangul];
+const PEN = inkRatio(CONFIG.hangul) / 0.115; // 획이 빽빽한 이름은 큰 글씨도 가늘게 쓴다
 
 type Stroke = { d: string; syl: number };
 type Band = { top: number; bottom: number; cy: number };
@@ -81,7 +82,7 @@ const WriteFirst: React.FC = () => {
     <BigTag band={BAND1} transform={`translate(${(CX - eye[0]) * 0.09}px, ${(BAND1.cy - eye[1]) * 0.07}px) scale(${z})`}>
       <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
         <InkDefs />
-        {big.map((s, k) => <Ink key={k} d={s.d} p={prog(t, s.t)} w={S1 * 0.1} />)}
+        {big.map((s, k) => <Ink key={k} d={s.d} p={prog(t, s.t)} w={S1 * 0.1 * PEN} />)}
       </svg>
       <BigMarker tip={pos.tip} lift={1 - pos.down} scale={1.12} />
     </BigTag>
@@ -154,7 +155,7 @@ const RewindName: React.FC = () => {
       <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
         <InkDefs />
         <g transform={beat === 1 ? undefined : `translate(${CX} ${band.cy}) scale(${beat}) translate(${-CX} ${-band.cy})`}>
-          {strokes.map((x, i) => <Ink key={i} d={x.d} p={inkOf(i, t)} w={s * 0.112} />)}
+          {strokes.map((x, i) => <Ink key={i} d={x.d} p={inkOf(i, t)} w={s * 0.112 * PEN} />)}
         </g>
       </svg>
       <BigMarker tip={tip} lift={touching ? 0 : 1} scale={Math.min(1, s / 300)} />
@@ -166,6 +167,9 @@ const RewindName: React.FC = () => {
 const flipStart = (k: number) => 0.26 + k * Math.min(0.42, 1.26 / chars.length);
 const FLIP = 0.3;
 const JOIN = flipStart(chars.length - 1) + FLIP + 0.1;
+// 두 번 적는 소리(DOUBLE) — 붙은 뒤 두 자리를 차례로 물들이고 「Л × 2?」를 띄운다
+const LIT = JOIN + 0.16;
+const ASK = LIT + 0.22;
 const TileFlip: React.FC = () => {
   const t = sec(useCurrentFrame());
   const rows = rowsOf(chars.length);
@@ -199,13 +203,18 @@ const TileFlip: React.FC = () => {
             <div key={k} style={{ position: 'absolute', left: cx - w / 2, top: cy - h / 2, width: w, height: h, perspective: 1400, transform: `translateY(${-70 * (1 - settle) - 34 * jump}px) rotate(${(1 - settle) * (k % 2 ? 7 : -7)}deg)` }}>
               <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `rotateY(${turn}deg)` }}>
                 <div style={{ ...face, background: hot ? C.red : C.brown, boxShadow: `0 ${14 + 16 * jump}px ${26 + 18 * jump}px rgba(40,25,10,0.30)` }}>
-                  <span style={{ fontFamily: EN, fontWeight: 900, fontSize: Math.min(w * 0.5, (w * 0.78) / Math.max(1, [...piece].length * 0.62)), lineHeight: 1, color: '#FFFFFF' }}>{piece}</span>
+                  <span style={{ fontFamily: EN, fontWeight: 900, fontSize: Math.min(w * 0.5, (w * 0.78) / Math.max(1, [...piece].length * 0.62)), lineHeight: 1, color: '#FFFFFF' }}><Piece k={k} /></span>
                 </div>
                 <div style={{ ...face, background: '#FFFFFF', border: `7px solid ${hot ? C.red : C.brown}`, transform: 'rotateY(180deg)', boxShadow: `0 ${14 + 16 * jump}px ${26 + 18 * jump}px rgba(40,25,10,0.24)` }}>
                   <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ position: 'absolute', left: -7, top: -7, overflow: 'visible' }}>
                     {ink.map((x, q) => {
                       const a = f0 + FLIP * 0.5 + (q / ink.length) * 0.2;
-                      return <Ink key={q} d={x.d} p={prog(t, [a, a + 0.12])} w={s * 0.118} />;
+                      return <Ink key={q} d={x.d} p={prog(t, [a, a + 0.12])} w={s * 0.118 * PEN} />;
+                    })}
+                    {ink.map((x, q) => {
+                      const o = PAIR.get(`${k}-${q}`);
+                      const a = LIT + (o ? o.side * 0.2 + o.q * 0.06 : 0);
+                      return o ? <Ink key={`c${q}`} d={x.d} p={prog(t, [a, a + 0.12])} w={s * 0.118 * PEN} color={HI} /> : null;
                     })}
                   </svg>
                 </div>
@@ -214,6 +223,11 @@ const TileFlip: React.FC = () => {
           );
         });
       })}
+      {DOUBLE && t >= ASK ? (
+        <div style={{ position: 'absolute', left: CX - 200, width: 400, top: band.cy - (h * rows.length + gap * (rows.length - 1)) / 2 - 138, display: 'flex', justifyContent: 'center' }}>
+          <span style={{ background: HI, color: '#FFFFFF', fontFamily: EN, fontWeight: 900, fontSize: 68, lineHeight: 1, padding: '18px 40px 22px', borderRadius: 999, whiteSpace: 'nowrap', boxShadow: '0 12px 24px rgba(40,25,10,0.28)', transform: `scale(${interpolate(t, [ASK, ASK + 0.22], [0.5, 1], { ...clamp, easing: Easing.out(Easing.back(2.4)) })})` }}>{`${DOUBLE.mark.toUpperCase()} × 2?`}</span>
+        </div>
+      ) : null}
     </BigTag>
   );
 };
@@ -242,6 +256,7 @@ export const OpeningSound: React.FC = () => {
         <>
           {chars.map((_, k) => <Sfx key={k} src="sfx_cc0/pop.wav" at={flipStart(k) + FLIP * 0.5} vol={0.22} />)}
           <Sfx src="sfx_cc0/sparkle.wav" at={JOIN + 0.06} vol={0.14} />
+          {DOUBLE ? [LIT + 0.04, LIT + 0.24, ASK].map((x, k) => <Sfx key={`d${k}`} src="sfx_cc0/pop.wav" at={x} vol={k === 2 ? 0.22 : 0.16} />) : null}
         </>
       ) : null}
     </>
