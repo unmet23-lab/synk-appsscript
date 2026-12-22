@@ -1,6 +1,6 @@
 # 명함 세 시안의 실물 사진. render.cjs가 구운 층(잉크, 누름, 유광)을 실제 크기 판에 입혀 찍는다.
 #   blender -b --factory-startup -P blender_실물.py -- <면 그림 폴더> <나갈 폴더> <A|B|C> [미리보기=0]
-# A의 누름은 범프가 아니라 0.08mm 격자를 실제로 0.22mm 내려 만든다. 벽에 진짜 그늘이 진다.
+# A의 누름은 범프가 아니라 0.08mm 격자를 실제로 0.12mm 내려 만든다. 벽에 진짜 그늘이 진다.
 # B는 0.45mm 반투명 판의 윗면에 자음 잉크, 밑면에 모음 잉크를 따로 붙인다. 겹침과 번짐은 빛이 판을 지나며 생긴다.
 import bpy, sys, os, math
 import numpy as np
@@ -10,6 +10,7 @@ PREVIEW = (sys.argv[sys.argv.index('--') + 1:] + ['0'] * 4)[3] == '1'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene; C = S.collection
 W, H = .090, .050
+GLOW = (-.03, .72, 1.12)   # C 화면에 비치는 빛의 자리
 
 
 def lin(h):
@@ -143,10 +144,10 @@ if SHOT == 'A':
         m, nt, b = mat(face, rough=.88, Specular_IOR_Level=.25)
         t = img(m, face + '-ink'); nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
         grain(nt, b, ((260, .16, .00012), (900, .34, .00006), (2600, .30, .00004)))
-        h = blur(pix(face + '-press'), 2) * .00022 + blur(1 - pix(face + '-ink'), 2) * .00006
+        h = blur(pix(face + '-press'), 3) * .00012 + blur(1 - pix(face + '-ink'), 2) * .00006
         return paper(face, m, T, h)
     place(cotton('A-front'), -.012, .0285, T, 7); place(cotton('A-back'), .012, -.0315, T, 7)
-    sun(158, 21, 4.4, .8); window(158, 21, .004, -.006, .27, .158, 24); sky(.34); camera((0, -.001, 0), .425, 68, 0, focus=(0, 0, 0))
+    sun(158, 24, 4.0, 3.2); window(158, 24, .004, -.006, .27, .158, 24); sky(.34); camera((0, -.001, 0), .425, 68, 0, focus=(0, 0, 0))
 elif SHOT == 'B':
     floor('#d2d2d0', .9)
     T = .00045
@@ -166,7 +167,7 @@ elif SHOT == 'B':
         o = paper(name, pm, T); plane(name + 'u', -T, pm, o); plane(name + 'k', .000004, km, o); plane(name + 'y', -T - .000004, ym, o); return o
     # 앞면 카드는 낮은 받침에 세워 뒤에서 드는 햇빛이 지나가게 하고, 뒷면 카드는 옆에 돌려 세운다
     place(pp('B1'), -.022, 0, .0265, 6, 80); place(pp('B2'), .070, .050, .0265, 156, 80)
-    sm, sn, sb = mat('stand', '#f2f2f0', .7)
+    sm, sn, sb = mat('stand', '#8f8f8d', .8)
     for x, y, r in ((-.022, 0, 6), (.070, .050, -24)):
         bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.active_object; o.scale = (.058, .011, .0042); o.location = (x, y + .0, .0021); o.rotation_euler.z = math.radians(r)
         v = o.modifiers.new('b', 'BEVEL'); v.width = .0005; v.segments = 3; o.data.materials.append(sm)
@@ -184,7 +185,14 @@ elif SHOT == 'C':
         return paper(face, m, T)
     place(black('C-front'), -.012, .0285, T, 7); place(black('C-back'), .012, -.0315, T, 7)
     sun(152, 30, 3.4, .8); window(152, 30, -.012, .002, .25, .135, 16); sky(.10)
-    a = area((-.255, .62, 1.12), (-.03, .04, 0), (.10, 1.2), 1.1); a.rotation_euler.z += .5; a.visible_diffuse = False
+    # 유광 화면에만 비치는 둥근 빛. 가장자리 없이 스러져 화면이 스스로 밝은 것처럼 보인다
+    m = bpy.data.materials.new('glow'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    co, mp, gr = (nt.nodes.new(k) for k in ('ShaderNodeTexCoord', 'ShaderNodeMapping', 'ShaderNodeTexGradient')); gr.gradient_type = 'QUADRATIC_SPHERE'
+    e, mt, out = (nt.nodes.new(k) for k in ('ShaderNodeEmission', 'ShaderNodeMath', 'ShaderNodeOutputMaterial')); mt.operation = 'MULTIPLY'; mt.inputs[1].default_value = 1.5
+    mp.inputs['Scale'].default_value = (2.9, 3.6, 1); nt.links.new(co.outputs['Object'], mp.inputs[0]); nt.links.new(mp.outputs[0], gr.inputs[0]); nt.links.new(gr.outputs['Fac'], mt.inputs[0])
+    nt.links.new(mt.outputs[0], e.inputs['Strength']); nt.links.new(e.outputs[0], out.inputs[0])
+    bpy.ops.mesh.primitive_plane_add(size=2); o = bpy.context.active_object; o.data.materials.append(m); o.location = GLOW; o.rotation_euler = (-Vector(GLOW)).to_track_quat('Z', 'Y').to_euler()
+    o.visible_camera = o.visible_diffuse = o.visible_shadow = False
     camera((0, -.001, 0), .425, 66, 0, focus=(0, 0, 0))
 
 r = S.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = 2400, 1800; r.resolution_percentage = 45 if PREVIEW else 100

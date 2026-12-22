@@ -21,6 +21,7 @@ body.one .face { display: none; } body.one .face.on { display: block; }
 /* A 한 문장: 잉크로 찍는 말과 눌러 찍는 말이 같은 줄에서 이어진다 */
 .say { position: absolute; left: 7mm; top: 0; height: 54mm; display: flex; flex-direction: column; justify-content: center; font-size: 5.75mm; line-height: 1.36; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
 .say b { font-weight: 800; } .say u { text-decoration: none; font-weight: 900; }
+.say b + i, .say i + b { margin-left: .32mm; }
 .say.en { font-size: 5.6mm; letter-spacing: -.03em; }
 .say i { font-style: normal; font-weight: 600; color: #f3f3f3; text-shadow: -.05mm -.05mm .04mm #9a9a9a, .05mm .06mm .05mm #fff; }
 .mark { position: absolute; right: 7mm; top: 8.5mm; width: 8.4mm; height: 8.4mm; }
@@ -30,16 +31,16 @@ body.one .face { display: none; } body.one .face.on { display: block; }
 .B { background: #eceeee; }
 .B svg.name { position: absolute; inset: 0; width: 94mm; height: 54mm; }
 .B .con { fill: var(--ink); } .B .vow { fill: var(--yellow); }
-.low { position: absolute; left: 7mm; right: 7mm; bottom: 7mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 2.55mm; line-height: 1.42; letter-spacing: -.01em; font-weight: 500; }
+.low { position: absolute; left: 7mm; right: 7mm; bottom: 7mm; display: grid; grid-template-columns: 27.4mm 27.4mm 25.2mm; font-size: 2.55mm; line-height: 1.42; letter-spacing: -.01em; font-weight: 500; }
 .low b { font-weight: 800; }
 
 /* C 영화 한 편: 앞면은 자막, 뒷면은 엔딩 크레딧 */
 .C { background: #0b0b0b; color: #fff; }
-.screen { position: absolute; left: 0; right: 0; top: 8.2mm; bottom: 8.2mm; background: linear-gradient(112deg, #0b0b0b 0 30%, #191919 44%, #0d0d0d 45%, #0b0b0b); }
-.sub { position: absolute; left: 0; right: 0; bottom: 11.6mm; text-align: center; font-size: 3.7mm; line-height: 1.42; font-weight: 600; letter-spacing: -.025em; }
-.roll { position: absolute; left: 0; right: 0; top: 9.6mm; display: grid; grid-template-columns: 45.4mm auto; column-gap: 3.2mm; font-size: 2.75mm; line-height: 1.62; letter-spacing: -.005em; }
-.roll span { text-align: right; font-weight: 400; } .roll b { font-weight: 700; }
-.roll .gap { grid-column: 1 / 3; height: 2.2mm; }
+.screen { position: absolute; left: 0; right: 0; top: 8.2mm; bottom: 8.2mm; background: radial-gradient(75% 120% at 52% 0, #3a3a3a, #1c1c1c 70%, #171717); }
+.sub { position: absolute; left: 0; right: 0; bottom: 11.6mm; text-align: center; font-size: 4.1mm; line-height: 1.4; font-weight: 700; letter-spacing: -.03em; }
+.sub small { font-size: 2.6mm; font-weight: 500; letter-spacing: -.01em; }
+.roll { position: absolute; left: 0; right: 0; top: 8.6mm; display: grid; grid-template-columns: 41mm auto; column-gap: 3mm; align-items: baseline; font-size: 3.45mm; line-height: 1.5; letter-spacing: -.015em; }
+.roll span { text-align: right; font-size: 2.35mm; font-weight: 500; letter-spacing: 0; } .roll b { font-weight: 700; } .roll .gap { margin-top: 2mm; }
 .end { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8.4mm; width: 17mm; }
 
 /* 층 나누기 */
@@ -88,23 +89,22 @@ body[data-layer=gloss] .C { background: #000; } body[data-layer=gloss] .screen {
     </g>
   </svg>
   <div class="low">
-    <p><b>양유호</b> SYNK 대표<br>Yuho Yang, Founder &amp; CEO</p>
+    <p><b>양유호</b><br>SYNK 대표</p>
+    <p><b>Yuho Yang</b><br>Founder &amp; CEO</p>
     <p><span data-k="phone">010 0000 0000</span><br><span data-k="email">founder@synk.im</span></p>
-    <p><br>synk.im</p>
   </div>
 </section>
 <section class="face B" data-face="B-back" style="transform:scaleX(-1)"></section>
 
 <section class="face C" data-face="C-front">
   <div class="screen"></div>
-  <p class="sub">(명함을 건네며)<br>반갑습니다. 양유호입니다.</p>
+  <p class="sub"><small>(명함을 건네며)</small><br>반갑습니다. 양유호입니다.</p>
 </section>
 <section class="face C" data-face="C-back">
   <div class="roll">
     <span>대표</span><b>양유호</b>
     <span>Founder &amp; CEO</span><b>Yuho Yang</b>
-    <div class="gap"></div>
-    <span>전화</span><b data-k="phone">010 0000 0000</b>
+    <span class="gap">전화</span><b class="gap" data-k="phone">010 0000 0000</b>
     <span>메일</span><b data-k="email">founder@synk.im</b>
     <span>홈페이지</span><b>synk.im</b>
   </div>
