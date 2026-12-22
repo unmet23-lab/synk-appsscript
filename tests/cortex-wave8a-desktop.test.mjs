@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { 큰견줌 } from './lib/큰견줌.cjs';
+import { loadWatch } from './_부하판정.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -108,27 +109,43 @@ test('required mode exposes load, execution, timeout and cancellation errors, of
   assert.equal(calls, 0);
 });
 
-async function responsive(t, label, operation) {
-  let last = performance.now(), max = 0, ticks = 0;
-  const start = last;
-  const tick = () => {
-    const now = performance.now();
-    max = Math.max(max, now - last - 10);
-    last = now;
+// The 100 ms target is judged only when the machine was quiet before, during and after the measurements, as S390
+// (tests/_부하판정.cjs). On 12-20 a busy PC held this probe for 112 ms and blocked an unrelated push. The verdict waits
+// for every other check of the test, because a check that fails after t.skip is reported as skipped, not failed.
+function responsiveWatch(t) {
+  const watch = loadWatch();
+  const blocked = [];
+  return {
+    async run(label, operation) {
+      let last = performance.now(), max = 0, ticks = 0;
+      const start = last;
+      const tick = () => {
+        const now = performance.now();
+        max = Math.max(max, now - last - 10);
+        last = now;
+      };
+      // Queue a turn before starting the worker. A fast reply need not span two
+      // Windows timer intervals, but synchronous work must still fail this probe.
+      let yielded = false;
+      const turn = setImmediate(() => { yielded = true; });
+      const timer = setInterval(() => { ticks++; tick(); }, 10);
+      let result;
+      try {
+        result = await operation();
+        tick(); // Include message deserialization at the end of the last turn.
+      } finally { clearImmediate(turn); clearInterval(timer); }
+      t.diagnostic(label + ' ' + Math.round(last - start) + ' ms, ' + ticks + ' ticks, max delay ' + max.toFixed(1) + ' ms');
+      assert.ok(yielded, label + ' must yield while the scan is running');
+      if (!(max < 100)) { blocked.push(label + ' blocked for ' + max.toFixed(1) + ' ms'); watch.missed(); }
+      return result;
+    },
+    /** Call last, after every other check of the test. */
+    judge() {
+      if (blocked.length && !watch.skipIfLoaded(t, 'event loop 100 ms target (' + blocked.join(', ') + ')')) {
+        assert.fail('blocked in a quiet run: ' + blocked.join(', '));
+      }
+    },
   };
-  // Queue a turn before starting the worker. A fast reply need not span two
-  // Windows timer intervals, but synchronous work must still fail this probe.
-  let yielded = false;
-  const turn = setImmediate(() => { yielded = true; });
-  const timer = setInterval(() => { ticks++; tick(); }, 10);
-  try {
-    const result = await operation();
-    tick(); // Include message deserialization at the end of the last turn.
-    t.diagnostic(label + ' ' + Math.round(last - start) + ' ms, ' + ticks + ' ticks, max delay ' + max.toFixed(1) + ' ms');
-    assert.ok(yielded, label + ' must yield while the scan is running');
-    assert.ok(max < 100, label + ' blocked for ' + max.toFixed(1) + ' ms');
-    return result;
-  } finally { clearImmediate(turn); clearInterval(timer); }
 }
 
 test('harness inventory, analysis and host summary agree across engines, including ordered limits and link rejection', async t => {
@@ -173,9 +190,10 @@ test('harness inventory, analysis and host summary agree across engines, includi
   };
   t.after(() => host.keepOnly(null));
   modeForTest(t, modes[0]);
+  const loop = responsiveWatch(t);
   for (const mode of modes) {
     process.env.SYNK_DESKTOP_NATIVE = mode;
-    const {engine, inventory} = await responsive(t, mode + ' inventory', () => native.harnessFastInventory(dir));
+    const {engine, inventory} = await loop.run(mode + ' inventory', () => native.harnessFastInventory(dir));
     assert.equal(engine, mode === 'require' ? 'rust' : 'js');
     assert.equal(inventory.files.length, files + 3 + (stress ? 49994 : 0));
     assert.deepEqual(inventory.directories, ['node_modules']);
@@ -184,7 +202,7 @@ test('harness inventory, analysis and host summary agree across engines, includi
     assert.equal(inventory.files.some(f => /escaped|ignored/.test(f.path)), false);
     if (previous) 큰견줌(inventory, previous);
     previous = inventory;
-    const current = await responsive(t, mode + ' host', () => host.act(ctx));
+    const current = await loop.run(mode + ' host', () => host.act(ctx));
     assert.equal(current.ok, true);
     assert.equal(current.issues, 3);
     assert.equal(current.counts.protected, files + (stress ? 49994 : 0));
@@ -221,6 +239,7 @@ test('harness inventory, analysis and host summary agree across engines, includi
   const original = scanProject(clean);
   for (const mode of modes) assert.deepEqual(await scanProjectAsync(clean, {env: env(mode)}), original);
   assert.ok(original.files.some(f => f.path === 'orphan.js' && f.category === 'orphan'));
+  loop.judge();
 });
 
 // Creating 50,000 files is setup, not the work under test. On a busy Windows

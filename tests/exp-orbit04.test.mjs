@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { 큰견줌 } from './lib/큰견줌.cjs';
+import { loadWatch } from './_부하판정.cjs';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -381,6 +382,21 @@ function loopProbe(t) {
   onAfter(t, () => clearInterval(timer));
   return { stop() { clearInterval(timer); return worst; } };
 }
+// 시간 목표(방송 도달, 이벤트 루프 공백, 조회 시간)는 PC가 한가할 때만 판정한다(tests/_부하판정.cjs). 다른 시험과 나란히 도는 바쁜 PC에서는
+// 이벤트 루프가 260ms까지 멈춰 고침과 상관없는 올리기를 막았다(12-21). 재기 직전에 부르고, 재기가 끝난 자리에서 check로 적은 뒤 판정은 다른 확인을
+// 다 본 맨 끝의 judge가 한다. 먼저 건너뛰면 뒤에서 깨진 확인이 건너뜀으로 찍혀 가려진다. 목표가 있는 방송을 기다리는 한도(5초)는 영영 오지 않는
+// 방송만 끊고, 늦은 방송은 목표가 가린다.
+function speedWatch(what) {
+  const watch = loadWatch();
+  const late = [];
+  return {
+    check(ok, detail) { if (!ok) { late.push(detail); watch.missed(); } },
+    judge(t) {
+      const text = `${what}(${late.join(', ')})`;
+      if (late.length && !watch.skipIfLoaded(t, text)) assert.fail(`한가한 PC에서 못 채움: ${text}`);
+    },
+  };
+}
 
 test('서버: 4인 WS 실시간 동기화와 기기별 화면 격리', async (t) => {
   const { url, wsUrl } = await startServer(t);
@@ -406,12 +422,14 @@ test('서버: 4인 WS 실시간 동기화와 기기별 화면 격리', async (t)
   for (const v of Object.values(views)) for (const c of v.clues) order[c.order - 1] = c.symbol;
   const seq = order.map((s) => views.power.stage1.breakers.find((b) => b.symbol === s).slot);
   const since = Object.fromEntries(Object.entries(clients).map(([r, c]) => [r, c.inbox.length]));
+  const speed = speedWatch('네 기기 동기화 500ms 목표');
   const sent = performance.now();
   const res = await post(`${url}/api/rooms/${id}/action`, { actor: 'power', type: 'submit_breakers', sequence: seq });
   assert.equal(res.status, 200);
   assert.equal(res.json.ok, true);
   const got = await Promise.all(Object.entries(clients).map(([r, c]) => c.waitFor((m) => m.type === 'state' && m.view.stage1.breakersCleared === true, { since: since[r] })));
-  for (const g of got) assert.ok(g.atMs - sent < 500, '네 기기 모두 바로 받는다');
+  const slowest = Math.max(...got.map((g) => g.atMs - sent)); // 네 기기 모두 바로 받는다
+  speed.check(slowest < 500, `가장 늦은 기기 ${slowest.toFixed(1)}ms`);
   for (const [role, g] of Object.entries(clients)) {
     const v = g.inbox.at(-1).msg.view;
     assert.equal(v.role, role, '기기마다 자기 화면만 받는다');
@@ -428,6 +446,7 @@ test('서버: 4인 WS 실시간 동기화와 기기별 화면 격리', async (t)
   await assert.rejects(connectWsClient(`${wsUrl}?room=${id}&role=host&key=wrong`));
   await assert.rejects(connectWsClient(`${wsUrl}?room=${id}&role=crew_a`));
   assert.equal((await post(`${url}/api/rooms/${id}/action`, { actor: 'host', key: 'nope', type: 'emergency_stop' })).status, 403);
+  speed.judge(t);
 });
 
 test('서버: 진행자 전체 즉시 중단이 WS로 모든 손님 기기에 200ms 안에 닿는다', async (t) => {
@@ -438,16 +457,18 @@ test('서버: 진행자 전체 즉시 중단이 WS로 모든 손님 기기에 20
   onAfter(t, () => [...players, host].forEach((c) => c.close()));
   await Promise.all(players.map((c) => c.waitFor((m) => m.type === 'state')));
   await host.waitFor((m) => m.type === 'state' && m.view.viewer === 'host');
+  const speed = speedWatch('즉시 중단 방송 200ms 목표');
   const since = players.map((c) => c.inbox.length);
   const sent = performance.now();
   host.json({ type: 'action', id: 9, action: { type: 'emergency_stop' } });
-  const arrivals = await Promise.all(players.map((c, i) => c.waitFor((m) => m.type === 'emergency_stop' && m.veilActive === true, { since: since[i], timeoutMs: 1000 })));
+  const arrivals = await Promise.all(players.map((c, i) => c.waitFor((m) => m.type === 'emergency_stop' && m.veilActive === true, { since: since[i], timeoutMs: 5000 })));
   const worst = Math.max(...arrivals.map((a) => a.atMs - sent));
-  assert.ok(worst <= 200, `가장 늦은 도달 ${worst.toFixed(1)}ms`);
+  speed.check(worst <= 200, `가장 늦은 도달 ${worst.toFixed(1)}ms`);
   const blocked = await post(`${url}/api/rooms/${id}/action`, { actor: 'power', type: 'submit_breakers', sequence: ['B1', 'B2', 'B3'] });
   assert.equal(blocked.json.error, 'veil_active');
   host.json({ type: 'action', id: 10, action: { type: 'resume_room' } });
   await Promise.all(players.map((c, i) => c.waitFor((m) => m.type === 'resume_room', { since: since[i] })));
+  speed.judge(t);
 });
 
 test('출구 질문지: 만 14세 미만 차단·미저장, 식별자 400, 6주 중복 제외, 최소치', async (t) => {
@@ -603,16 +624,18 @@ test('서버: 마감 직후 GET /api/rooms가 먼저 tick을 돌려도 WS 기기
   onAfter(t, () => { a.close(); host.close(); });
   await a.waitFor((m) => m.type === 'state' && m.view.role === 'crew_a');
   await host.waitFor((m) => m.type === 'state' && m.view.viewer === 'host');
+  const speed = speedWatch('마감 방송 200ms 목표');
   const since = [a.inbox.length, host.inbox.length];
   clock = T0 + MISSION_MS + 1;
   // 도달 시간은 마감을 일으키는 GET /api/rooms 직전부터 잰다
   const sent = performance.now();
   const list = await fetch(`${url}/api/rooms`).then((r) => r.json());
   assert.equal(list.rooms.find((r) => r.id === id).status, 'failed_timeout');
-  const got = await Promise.all([a, host].map((c, i) => c.waitFor((m) => m.type === 'state' && m.view.status === 'failed_timeout', { since: since[i], timeoutMs: 1000 })));
+  const got = await Promise.all([a, host].map((c, i) => c.waitFor((m) => m.type === 'state' && m.view.status === 'failed_timeout', { since: since[i], timeoutMs: 5000 })));
   for (const g of got) {
     const arrival = g.atMs - sent;
-    assert.ok(arrival >= 0 && arrival <= 200, `마감 방송 도달 ${arrival.toFixed(1)}ms`);
+    assert.ok(arrival >= 0);
+    speed.check(arrival <= 200, `도달 ${arrival.toFixed(1)}ms`);
   }
   // 같은 마감을 두 번 방송하지 않는다
   await new Promise((r) => setTimeout(r, 50));
@@ -628,6 +651,7 @@ test('서버: 마감 직후 GET /api/rooms가 먼저 tick을 돌려도 WS 기기
   clock = T0 + MISSION_MS + 1;
   assert.equal((await fetch(`${url}/api/rooms/${id2}/player/crew_a`).then((r) => r.json())).view.status, 'failed_timeout');
   await b.waitFor((m) => m.type === 'state' && m.view.status === 'failed_timeout', { since: s2, timeoutMs: 1000 });
+  speed.judge(t);
 });
 
 // ───────────────────────── r2 재검수 회귀
@@ -829,11 +853,21 @@ function runVerify(args = []) {
   });
 }
 
-test('verify-tls.mjs: 로컬 HTTPS·WSS 통과(OpenSSL 경로)', async () => {
-  const { code, out } = await runVerify();
+// 확인 도구는 즉시 중단 방송 200ms도 함께 판정해 늦으면 1로 끝난다. 그 한 칸만 늦었으면 늦음으로 적고, 나머지 칸은 그대로 본다.
+function assertVerified({ code, out }, speed) {
+  const stop = out.checks?.emergencyStop;
+  const onlyLate = stop?.ok === false && stop.rawMaxMs > 200
+    && Object.entries(out.checks).every(([name, check]) => name === 'emergencyStop' || check.ok);
+  if (onlyLate) return speed.check(false, `TLS 도달 ${stop.rawMaxMs.toFixed(1)}ms`);
   assert.equal(code, 0, JSON.stringify(out));
   assert.equal(out.ok, true);
-  assert.ok(out.checks.emergencyStop.rawMaxMs <= 200, '판정은 반올림 전 값으로');
+  assert.ok(stop.rawMaxMs <= 200, '판정은 반올림 전 값으로');
+}
+
+test('verify-tls.mjs: 로컬 HTTPS·WSS 통과(OpenSSL 경로)', async (t) => {
+  const speed = speedWatch('TLS 즉시 중단 방송 200ms 목표');
+  const { code, out } = await runVerify();
+  assertVerified({ code, out }, speed);
   assert.equal(out.checks.untrustedRejected.ok, true);
   // OpenSSL이 이 기기에 있으면 정말 OpenSSL로 만든 인증서여야 한다(몰래 pure-der로 넘어가면 실패)
   let hasOpenssl = true;
@@ -841,15 +875,17 @@ test('verify-tls.mjs: 로컬 HTTPS·WSS 통과(OpenSSL 경로)', async () => {
   assert.equal(out.certSource, hasOpenssl ? 'openssl' : 'pure-der');
   assert.equal(Boolean(out.opensslVersion), hasOpenssl);
   assert.equal(out.checks.certSource.ok, true);
+  speed.judge(t);
 });
 
-test('verify-tls.mjs --pure: 외부 도구 없이 Node만으로 만든 인증서로도 통과', async () => {
+test('verify-tls.mjs --pure: 외부 도구 없이 Node만으로 만든 인증서로도 통과', async (t) => {
+  const speed = speedWatch('TLS 즉시 중단 방송 200ms 목표');
   const { code, out } = await runVerify(['--pure']);
-  assert.equal(code, 0, JSON.stringify(out));
+  assertVerified({ code, out }, speed);
   assert.equal(out.certSource, 'pure-der');
   assert.equal(out.checks.certSource.ok, true);
   assert.match(out.certSubjectAltName, /IP Address:127\.0\.0\.1/);
-  assert.equal(out.ok, true);
+  speed.judge(t);
 });
 
 // ───────────────────────── SQLite(WAL) 저장소: 재기동 복구 · 다중 서버 · 손상 격리 · Commit-First · BUSY
@@ -1035,6 +1071,7 @@ test('저장: 응답 20만 건 SQLite 파일도 호출 스택 넘침 없이 SQL 
     db.exec('COMMIT');
   });
   const { url } = await startServer(t, { dataFile });
+  const speed = speedWatch('20만 건 조회 2초 목표');
   const started = performance.now();
   const res = await fetch(`${url}/api/survey/exit/summary?guests=500000`);
   const took = performance.now() - started;
@@ -1045,7 +1082,8 @@ test('저장: 응답 20만 건 SQLite 파일도 호출 스택 넘침 없이 SQL 
   assert.equal(s.meetsMinimum, true, '200000 ≥ 500000의 30%');
   assert.equal(s.counts.immersion['그렇다'], 200_000);
   assert.equal(s.counts.recommend['꼭 권하겠다'], 0, '고르지 않은 보기도 0으로 채운다');
-  assert.ok(took < 2000, `20만 건 조회 ${took.toFixed(0)}ms`);
+  speed.check(took < 2000, `${took.toFixed(0)}ms`);
+  speed.judge(t);
 });
 
 test('Commit-First: 쓰기가 250ms 걸리는 동안 미확정 응답·방문은 조회에 보이지 않고, 즉시 중단 방송은 200ms 안에 닿는다', async (t) => {
@@ -1061,6 +1099,7 @@ test('Commit-First: 쓰기가 250ms 걸리는 동안 미확정 응답·방문은
   await Promise.all(players.map((c) => c.waitFor((m) => m.type === 'state')));
   await host.waitFor((m) => m.type === 'state' && m.view.viewer === 'host');
 
+  const speed = speedWatch('저장 대기 중 반응 시간 목표');
   slow = true;
   const heldAt = performance.now();
   const probe = loopProbe(t);
@@ -1075,23 +1114,25 @@ test('Commit-First: 쓰기가 250ms 걸리는 동안 미확정 응답·방문은
   const since = players.map((c) => c.inbox.length);
   const sent = performance.now();
   host.json({ type: 'action', id: 21, action: { type: 'emergency_stop' } });
-  const arrivals = await Promise.all(players.map((c, i) => c.waitFor((m) => m.type === 'emergency_stop' && m.veilActive === true, { since: since[i], timeoutMs: 1000 })));
+  const arrivals = await Promise.all(players.map((c, i) => c.waitFor((m) => m.type === 'emergency_stop' && m.veilActive === true, { since: since[i], timeoutMs: 5000 })));
   const worst = Math.max(...arrivals.map((a) => a.atMs - sent));
-  assert.ok(worst <= 200, `저장 대기 중 가장 늦은 도달 ${worst.toFixed(1)}ms`);
-  assert.ok(arrivals.every((a) => a.atMs < heldAt + 250), '방송은 저장이 끝나기 전에 닿았다');
 
   const [q, s] = await Promise.all([qr, surveyRes]);
   const worstGap = probe.stop();
   assert.ok(performance.now() - heldAt >= 250);
+  // 재기가 다 끝난 뒤에 적는다. 도중에 적으면 부하를 재느라 멈춘 1초가 이벤트 루프 공백으로 잡힌다
+  speed.check(worst <= 200, `가장 늦은 도달 ${worst.toFixed(1)}ms`);
+  speed.check(arrivals.every((a) => a.atMs < heldAt + 250), '저장이 끝난 뒤에 닿은 방송');
+  speed.check(worstGap < 100, `이벤트 루프 최대 공백 ${worstGap.toFixed(1)}ms`);
   assert.equal(q.status, 302);
   assert.match(q.headers.get('set-cookie'), /^o4day=/);
   assert.equal(s.status, 201);
-  assert.ok(worstGap < 100, `저장 대기 중 이벤트 루프 최대 공백 ${worstGap.toFixed(1)}ms`);
   const disk = readDisk(dataFile);
   assert.equal(disk.responses.length, 1);
   assert.deepEqual(disk.dailyVisits, { '2026-12-15': 1 });
   assert.equal(app.survey.responses.length, 1, '확정된 뒤에는 집계에 들어간다');
   assert.deepEqual(app.dailyVisits, { '2026-12-15': 1 });
+  speed.judge(t);
 });
 
 test('Commit-First: 한꺼번에 들어온 설문 20건과 방문이 줄 서서 하나도 빠지지 않고 저장된다', async (t) => {
@@ -1117,6 +1158,7 @@ test('저장: 다른 연결이 BEGIN EXCLUSIVE로 잠그면 이벤트 루프를 
   const { app, url } = await startServer(t, { dataFile, now: () => fixed, storeHooks: { busyRetryMs: 80 } });
   assert.equal((await post(`${url}/api/survey/exit`, GOOD_SURVEY)).status, 201);
 
+  const speed = speedWatch('잠긴 저장소의 반응 시간 목표'); // 부하는 잠금을 쥐기 전에 잰다
   const locker = new DatabaseSync(dataFile);
   onAfter(t, () => { try { locker.close(); } catch {} });
   locker.exec('BEGIN EXCLUSIVE');
@@ -1128,7 +1170,6 @@ test('저장: 다른 연결이 BEGIN EXCLUSIVE로 잠그면 이벤트 루프를 
   assert.equal(r.status, 503);
   assert.equal(r.json.error, 'store_failed');
   assert.ok(tookMs >= 70, `busyRetryMs 동안 다시 시도했다(${tookMs.toFixed(0)}ms)`);
-  assert.ok(tookMs < 1000, `오래 붙잡지 않는다(${tookMs.toFixed(0)}ms)`);
   const visit = await fetch(`${url}/go/exp-orbit04/`, { redirect: 'manual' });
   assert.equal(visit.status, 302);
   assert.equal(visit.headers.get('set-cookie'), null, '못 센 방문에는 쿠키를 주지 않는다');
@@ -1136,7 +1177,8 @@ test('저장: 다른 연결이 BEGIN EXCLUSIVE로 잠그면 이벤트 루프를 
   assert.deepEqual((await fetch(`${url}/api/go/summary`).then((x) => x.json())).dailyVisits, {});
   assert.equal((await fetch(`${url}/api/survey/exit/summary?guests=10`).then((x) => x.json())).total, 1);
   const worstGap = probe.stop();
-  assert.ok(worstGap < 50, `잠금을 기다리는 동안 이벤트 루프 최대 공백 ${worstGap.toFixed(1)}ms`);
+  speed.check(tookMs < 1000, `설문 503까지 ${tookMs.toFixed(0)}ms`); // 오래 붙잡지 않는다
+  speed.check(worstGap < 50, `이벤트 루프 최대 공백 ${worstGap.toFixed(1)}ms`);
 
   locker.exec('ROLLBACK');
   locker.close();
@@ -1146,6 +1188,7 @@ test('저장: 다른 연결이 BEGIN EXCLUSIVE로 잠그면 이벤트 루프를 
   assert.equal(disk.responses.length, 2);
   assert.deepEqual(disk.dailyVisits, { '2026-12-15': 1 }, '잠근 쪽이 되돌린 행은 남지 않는다');
   assert.equal(app.survey.responses.length, 2);
+  speed.judge(t);
 });
 
 test('현장 QR 경로: 저장에 실패하면 방문 수를 세지 않고 쿠키를 주지 않는다, HEAD는 세지 않는다', async (t) => {
@@ -1309,6 +1352,7 @@ test('WebSocket: 손님이 Close만 보내고 TCP를 닫지 않아도 1초 뒤 �
     assert.ok(performance.now() < connectBy, '2초 안에 서버 접속 목록에 들어와야 한다');
     await new Promise((r) => setTimeout(r, 5));
   }
+  const speed = speedWatch('반쯤 닫힌 손님을 빼는 2초 목표');
   const p = Buffer.alloc(2); p.writeUInt16BE(1000, 0);
   const sentAt = performance.now();
   sock.write(encodeFrame(0x8, p, true));
@@ -1321,8 +1365,10 @@ test('WebSocket: 손님이 Close만 보내고 TCP를 닫지 않아도 1초 뒤 �
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(app.ws.clients.size, 1, '1초 동안은 상대의 FIN을 기다린다');
   while (app.ws.clients.size > 0 && performance.now() - sentAt < 3000) await new Promise((r) => setTimeout(r, 20));
+  const dropped = performance.now() - sentAt;
   assert.equal(app.ws.clients.size, 0, 'FIN이 안 와도 접속 목록에서 빠진다');
-  assert.ok(performance.now() - sentAt < 2000);
+  speed.check(dropped < 2000, `${dropped.toFixed(0)}ms`);
+  speed.judge(t);
 });
 
 test('WebSocket: 조각 프레임 누적 길이가 1MB를 넘으면 1009로 닫는다', async (t) => {
