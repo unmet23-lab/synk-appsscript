@@ -75,7 +75,7 @@ function 꼴일치(x, rule) {
     Object.keys(x).every((k) => Object.hasOwn(rule.properties, k) && 꼴일치(x[k], rule.properties[k]));
 }
 
-function 이어진카드답(글, 스키마) {
+function 이어진카드답(글, 스키마, 프롬프트) {
   if (!스키마?.properties?.cards) return null;
   const 덩이 = JSON덩이들(글);
   if (덩이.length < 2) return null;
@@ -91,7 +91,14 @@ function 이어진카드답(글, 스키마) {
     답들.push(값);
   }
   const 끝 = 답들.pop();
-  if (글.slice(i).trim() || !끝.cards.length || 답들.some((a) => a.cards.length || a.unavailable.length)) return null;
+  // 공고가 없는 날도 끝난 조사만 복구한다. 중간 보고끼리 붙었거나 두 번 완료했다면 재시도한다.
+  const 완료 = '공개 의뢰 조사 완료 0건';
+  if (글.slice(i).trim() || 답들.some((a) => a.cards.length || a.unavailable.length || a.report.includes(완료))) return null;
+  if (!끝.cards.length) {
+    const 줄 = 끝.report.trim().split(/\r?\n/);
+    if (!프롬프트?.includes(완료) || 줄.length !== 4 || 줄[3] !== 완료 || !['검색어', '확인한 출처', '제외 사유'].every((s, i) =>
+      줄[i].startsWith(s + ':') && 줄[i].slice(s.length + 1).trim() && !줄[i].includes(완료))) return null;
+  } else if (끝.report.includes(완료)) return null;
   return 끝;
 }
 
@@ -133,7 +140,7 @@ export async function 그록부르기({ bin, 홈, 프롬프트, 스키마, 시�
       // text는 모델이 쓴 조사 내용이다. 여기에 든 credit이나 limit로 줄을 멈추지 않는다.
       const code = 오류가르기([r.err, 답.오류글].join('\n'));
       const 구조 = r.code === 0 && !code && !답.오류글 && 답.멈춘까닭 === 'end_turn' && !답.구조답
-        ? 이어진카드답(답.글, 스키마) : null;
+        ? 이어진카드답(답.글, 스키마, 프롬프트) : null;
       if (!구조) return { 됨: false, code: code || 'BAD_OUTPUT', ...기록 };
       return { 됨: true, code: null, 답: 구조, 원문: 답.글, 멈춘까닭: 답.멈춘까닭, 턴수: 답.턴수, ...기록 };
     }

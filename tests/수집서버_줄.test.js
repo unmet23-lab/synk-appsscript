@@ -938,21 +938,27 @@ test('grok 줄: 진행 보고 뒤에 붙은 완전한 최종 답만 살리고 �
   const 항목 = 카드(7, { debate: { motion: null, keyFacts: [], policy: [], sideA: [], sideB: [], fit: null, fitWhy: null }, mediaRefs: [] });
   const 끝 = JSON.stringify({ report: '완료', unavailable: ['닫힌 곳'], cards: [항목] });
   const text = 앞 + '\n\n' + 앞 + 끝;
-  const 실행 = async (옵션) => {
-    const p = await 판(t, { 줄: 'grok', 일들: ['contest-grok'] });
+  const 실행 = async (옵션, 해외 = false) => {
+    const p = await 판(t, { 줄: 'grok', 일들: [해외 ? 'pulse-briefs-grok' : 'contest-grok'] });
     p.도구설정('grok', { do: 'schema-error', text, ...옵션 });
-    p.때('2026-12-03', '09:00');
+    p.때(해외 ? '2026-12-22' : '2026-12-03', 해외 ? '04:30' : '09:00');
     await p.돌리기();
-    p.때('2026-12-03', '19:31');
+    p.때(해외 ? '2026-12-22' : '2026-12-03', 해외 ? '05:41' : '19:31');
     const r = await p.돌리기();
     return [r.code, p.상태().state, p.편지(p.받은편지()[0]).cards.map((c) => c.title)];
   };
   assert.deepEqual(await 실행({}), [null, 'idle', [항목.title]]);
-  for (const 옵션 of [{ text: 끝 + 끝 }, { text: 앞 + 앞 }, { text: text + '{' }, { text: '안내' + text },
+  const 빈끝 = JSON.stringify({ report: '검색어: video RFP\n확인한 출처: 공공 구매 게시판\n제외 사유: 직원 채용\n공개 의뢰 조사 완료 0건', unavailable: ['접근 제한'], cards: [] });
+  assert.deepEqual(await 실행({ text: 앞 + 앞 + 빈끝 }), ['BAD_OUTPUT', 'idle', []]);
+  assert.deepEqual(await 실행({ text: 앞 + 앞 + 빈끝 }, true), [null, 'idle', []]);
+  for (const 옵션 of [{ text: 앞 + 빈끝 + 빈끝 }, { text: 앞 + 빈끝 + 끝 }, { text: 앞 + 빈끝 + '{' },
+    { text: 앞 + 빈끝.replace('직원 채용', ' ') }, { text: 앞 + 빈끝.replace('공개 의뢰 조사 완료 0건','확인 중') },
+    { text: 앞 + 빈끝, stop: 'max_turns' }, { text: 앞 + 빈끝, exit: 1 },
+    { text: 끝 + 끝 }, { text: 앞 + 앞 }, { text: text + '{' }, { text: '안내' + text },
     { text: JSON.stringify({ report: '일부', unavailable: ['빠진 출처'], cards: [] }) + 끝 },
     { text: text.replace('"quote":', '"extra":') }, { text: text.replace('"contest"', '"other"') },
     { text: text.replace('"mediaRefs":[]', '"mediaRefs":{}') }, { stop: 'max_turns' }, { exit: 1 }]) {
-    assert.deepEqual(await 실행(옵션), ['BAD_OUTPUT', 'idle', []]);
+    assert.deepEqual(await 실행(옵션, 옵션.text?.includes('검색어:')), ['BAD_OUTPUT', 'idle', []]);
   }
   assert.deepEqual(await 실행({ err: 'Error: insufficient credits' }), ['BILLING', 'stopped', []]);
   assert.deepEqual(await 실행({ err: 'Error: rate limit exceeded (429)' }), ['QUOTA', 'stopped', []]);
@@ -1459,7 +1465,9 @@ test('입구 bin/줄.mjs: 할 일 없음 · 다시 켜기 · 멈춤(muse 설정 
   const 설정 = path.join(바닥, 'config.json');
   fs.writeFileSync(설정, '{}');
   const 입구 = path.join(코드, 'bin', '줄.mjs');
-  const 돌림 = (args, 덧 = {}) => spawnSync(process.execPath, [입구, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: 홈, USERPROFILE: 홈, SYNK_COLLECT_ROOT: 뿌리, SYNK_COLLECT_CONFIG: 설정, ...덧 } });
+  // 실제 실행 날짜와 관계없이 구독 전환 경계 양쪽에서 같은 입구를 실행한다.
+  const 전환 = (await 부르기('lib/목록.mjs')).뮤즈만료;
+  const 돌림 = (args, 덧 = {}, 시각 = 전환 - 1000) => spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent('Date.now = () => ' + 시각), 입구, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: 홈, USERPROFILE: 홈, SYNK_COLLECT_ROOT: 뿌리, SYNK_COLLECT_CONFIG: 설정, ...덧 } });
   let r = 돌림(['gpt']);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), { 줄: 'gpt', 한일: 'none' });
@@ -1479,6 +1487,10 @@ test('입구 bin/줄.mjs: 할 일 없음 · 다시 켜기 · 멈춤(muse 설정 
   r = 돌림(['muse']);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), { 줄: 'muse', 한일: 'stopped', code: 'CONFIG_INVALID' });
+  r = 돌림(['muse'], {}, 전환);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { 줄: 'muse', 한일: 'none' });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(뿌리, 'state', 'lane-muse.json'), 'utf8')).state, 'idle');
   fs.writeFileSync(설정, '{ 깨진');
   r = 돌림(['gpt']);
   assert.equal(r.status, 3);
