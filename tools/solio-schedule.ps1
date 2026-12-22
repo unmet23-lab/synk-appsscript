@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Workspace,
     [switch]$Apply
@@ -17,8 +17,9 @@ if ($Apply) {
     if ($LASTEXITCODE -ne 0) { throw 'Unexpected worktree' }
 }
 $jobs = @(
-    @{ Key='refresh'; At=@('03:15'); Limit=7200; Args=('refresh "{0}"' -f $work) },
-    @{ Key='watch'; At=@('00:45','06:45','12:45','18:45'); Limit=900; Args='watch' }
+    # The 6-hourly SYNK-Solio-watch task was removed on 2026-12-22 at the owner's request.
+    # Run solio-maintenance.cjs watch by hand from the operating copy when a measurement is needed.
+    @{ Key='refresh'; At=@('03:15'); Limit=7200; Args=('refresh "{0}"' -f $work) }
 )
 $prepared = @()
 foreach ($job in $jobs) {
@@ -28,8 +29,6 @@ foreach ($job in $jobs) {
     $spec = New-ScheduledTaskAction -Execute $action.Execute -Argument $action.Arguments -WorkingDirectory $ops
     $triggers = @($job.At | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ })
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds ($job.Limit + 120))
-    # Match normal interactive measurements. Keep the build at its background priority.
-    if ($job.Key -eq 'watch') { $settings.Priority = 5 }
     if (!$Apply) {
         Write-Output "$name priority=$($settings.Priority) $($job.At -join ',') $($action.Execute) $($action.Arguments)"
         continue
