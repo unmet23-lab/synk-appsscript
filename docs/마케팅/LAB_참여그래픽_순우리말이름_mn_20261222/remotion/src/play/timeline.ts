@@ -18,14 +18,12 @@ export const ACCENT = PALETTE.accent;
 export const PAPER = PALETTE.hookBottom;
 export const PAPER_INK = '#111111';
 export const PAPER_DIM = '#555555';
-export const PAPER_HAIR = 'rgba(17,17,17,0.22)';
 // 2분할 무대 — 이 편만의 색(config.ts PALETTE)
 export const HOOK_TOP = PALETTE.hookTop;
 export const HOOK_LINE = PALETTE.hookLine;
 export const CTA_TOP = PALETTE.ctaTop;
 export const CTA_BOTTOM = PALETTE.ctaBottom;
 export const CREAM = PALETTE.cream;
-export const HOOK_SPLIT = 922; // 위 48% · 아래 52%
 export const CTA_SPLIT = 1037; // 위 54% · 아래 46%
 
 // 장면 — 프레임 단위로 잇고, 초는 프레임 / 30

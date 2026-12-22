@@ -96,6 +96,19 @@ const Ground: React.FC<{ t: number; t0: number; icon?: Icon; glyph?: string }> =
   );
 };
 
+// 해설이 첫 줄을 읽기 전 — 고를 네 값(성 글자나 뜻 그림)을 아래에 나란히 늘어놓는다. 첫 줄이 켜지면 그 값의 큰 그림에 자리를 내준다.
+const Lineup: React.FC<{ t: number; from: number; to: number; items: readonly Pick[] }> = ({ t, from, to, items }) => (
+  <>
+    {items.map((x, k) => {
+      const p = interpolate(t, [from + k * 0.1, from + 0.42 + k * 0.1], [0, 1], { ...clamp, easing: BACK });
+      return (
+        <div key={x.mn} style={{ position: 'absolute', left: 60 + k * 245, top: 1516, width: 216, textAlign: 'center', opacity: Math.min(1, p * 1.6) * (1 - ramp(t, to - 0.12, 0.16)), transform: `translateY(${(1 - p) * 150 + 12 * Math.sin((t - from) * 2.4 + k * 1.1)}px)` }}>
+          {x.icon ? <MeaningIcon kind={x.icon} size={204} t={t + k} /> : <div style={{ ...type('ko', 800, 176, 1.1), color: ACCENT }}>{x.ko}</div>}
+        </div>
+      );
+    })}
+  </>
+);
 // 단계 — 표는 처음부터 옅게 다 놓여 있어 제 달과 날을 바로 찾을 수 있고, 해설이 그 줄을 읽을 때 하나씩 또렷해진다.
 // 막 나온 줄은 다음 줄이 나올 때까지 켜져 있다(한 구성 4초 이하). 긴 뜻은 낱말에서 두 줄로 바꿔 36px 아래로 줄이지 않는다.
 const TABLE = { top: 520, h: 186, gap: 16, koX: 372 };
@@ -110,7 +123,7 @@ const StepView: React.FC<View & { label: string; items: Pick[]; at: number[] }> 
   const cur = items[now];
   return (
     <>
-    <Ground key={now} t={t} t0={Math.max(s.from, at[now] - 0.08)} icon={cur.icon} glyph={cur.icon ? undefined : cur.ko} />
+    {t < at[0] - 0.08 ? <Lineup t={t} from={s.from} to={at[0] - 0.08} items={items} /> : <Ground key={now} t={t} t0={at[now] - 0.08} icon={cur.icon} glyph={cur.icon ? undefined : cur.ko} />}
     <Drift s={s} t={t}>
       <Row top={412} style={{ ...type('latin', 800, fit([label], COL, 68), 1.05), letterSpacing: '-0.02em', ...rise(t, s.from) }}>{label}</Row>
       {items.map((x, k) => {
@@ -126,7 +139,7 @@ const StepView: React.FC<View & { label: string; items: Pick[]; at: number[] }> 
                 {/* 두 줄로 바꿀 때는 네 줄 모두 낱말마다 줄을 바꿔 모양을 맞춘다 */}
                 <div style={{ width: mn.wrap ? 'min-content' : undefined }}>{x.mn}</div>
               </div>
-              <div style={{ position: 'absolute', inset: 0, opacity: 0.36 + 0.64 * Math.min(1, Math.max(0, p * 1.5)), transform: `scale(${0.97 + 0.03 * p})`, transformOrigin: `${TABLE.koX}px center` }}>
+              <div style={{ position: 'absolute', inset: 0, opacity: 0.5 + 0.5 * Math.min(1, Math.max(0, p * 1.5)), transform: `scale(${0.97 + 0.03 * p})`, transformOrigin: `${TABLE.koX}px center` }}>
                 <div style={{ position: 'absolute', left: TABLE.koX - 64, top: 0, bottom: 0, display: 'flex', alignItems: 'center', ...type('latin', 400, 40), color: on > 0.5 ? ACCENT : DIM }}>→</div>
                 <div style={{ position: 'absolute', left: TABLE.koX, width: KO_W, top: 0, bottom: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
                   <div style={{ ...type('ko', 800, koSize, 1.08), letterSpacing: '-0.03em', whiteSpace: 'nowrap' }}>{x.ko}</div>

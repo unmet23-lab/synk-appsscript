@@ -91,9 +91,9 @@ export const ReelHook: React.FC<{ t: number; drift?: number }> = ({ t, drift = 0
           <div style={{ position: 'absolute', left: -60, right: -60, top: bandTop + PITCH - 3, height: 3, background: PAPER_INK, opacity: 0.9 }} />
           <div style={{ position: 'absolute', left: SPLIT_X, width: 2, top: -200, bottom: -200, background: 'rgba(17,17,17,0.18)' }} />
           {HIT.icon ? (
-            <div style={{ position: 'absolute', left: 764, width: 144, top: bandTop + 78, opacity: Math.min(1, pop * 2), transform: `scale(${pop})` }}>
+            <div style={{ position: 'absolute', left: 756, width: 120, top: bandTop + 90, opacity: Math.min(1, pop * 2), transform: `scale(${pop})` }}>
               <svg width={0} height={0} style={{ position: 'absolute' }} />
-              <div style={{ width: 144, height: 144, borderRadius: 72, background: HOOK_TOP, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MeaningIcon kind={HIT.icon} size={104} t={t} /></div>
+              <div style={{ width: 120, height: 120, borderRadius: 60, background: HOOK_TOP, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><MeaningIcon kind={HIT.icon} size={88} t={t} /></div>
             </div>
           ) : null}
         </div>
