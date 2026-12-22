@@ -6,10 +6,10 @@
   "format": "shorts",
   "language": "en",
   "audioLanguage": "en",
-  "title": "How Hangul Fixes Cafe Name Fails",
-  "caption": "See how Korean sound blocks clear up confusing English name spellings at a coffee shop. In this clip, Steven and Stephen share the same pronunciation, though pronunciation varies from person to person.\n\nhttps://synk.im/en/korean/?from=lab-us-youtube",
-  "pinnedComment": "Without rewatching, guess how many misspelled cups were sitting on the counter in the opening shot.",
+  "title": "Why Hangul Can't Fix Every Cafe Name Fail",
+  "caption": "For this scene only, Steven and Stephen share the same pronunciation, and since Hangul writes sounds instead of spelling, it still can't tell the two names apart.\n\nhttps://synk.im/en/korean/?from=lab-us-youtube",
+  "pinnedComment": "Without rewatching, what eventually happened to the stack of three misspelled cups?",
   "alteredContent": true,
   "category": "Education",
-  "version": "e93-en-draft1"
+  "version": "e93-en-draft2"
 }
