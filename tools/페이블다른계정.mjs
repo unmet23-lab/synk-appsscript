@@ -5,10 +5,10 @@
 //   node tools/페이블다른계정.mjs <검수 이름 | fable.md 경로> [--계정 <이름>] [--빼기 <이름,…>] [--시간 <분>] [--페이블만]
 //
 // 계정은 tools/lib/클로드구독계정.js가 고른 차례(기본 로그인 → 남은 몫이 많은 계정)로 돈다. 한도나 로그인 오류면 다음 계정으로 넘어간다.
-// 모든 계정의 Fable이 막히면 멈추지 않고 같은 계정들을 다시 돌며 Opus 5.5로 같은 검수를 받는다(운영 원칙 「한도」,
+// 모든 계정의 Fable이 막히면 멈추지 않고 같은 계정들을 다시 돌며 Opus 5.6으로 같은 검수를 받는다(운영 원칙 「한도」,
 // 유호님 12-16 「페이블 한도가 전부 없다면 오푸스로 진행해야지 멈추면 안되잔항 ;」). 한도 근거는 검수 폴더의 페이블-한도근거.txt에 남긴다.
 // 넘기지 않는 때: 한도가 하나도 없이 로그인만 풀렸을 때, --계정으로 하나만 골라 나머지를 보지 않았을 때, --페이블만.
-// 받는 모델은 부른 모델 하나다(claude-fable-5-2, 대체일 때 claude-opus-5-5). 실행 기록(modelUsage)에 그 모델이 없으면 답을 받지 않는다.
+// 받는 모델은 부른 모델 하나다(claude-fable-5-2, 대체일 때 claude-opus-5-6). 실행 기록(modelUsage)에 그 모델이 없으면 답을 받지 않는다.
 // 도구는 Read, Glob, Grep만 준다(고치지 않는다). 원문은 검수 폴더의 페이블-원문-<계정>.json, 사람이 읽는 답은 페이블-답-<계정>.md에 남기고
 // 다음에 칠 「페이블받기」 명령을 보인다.
 import { spawn } from 'node:child_process';
@@ -22,7 +22,7 @@ import { 막힘증거 } from './lib/검수증명.mjs';
 const require = createRequire(import.meta.url);
 const 저장소 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const 모델 = 'claude-fable-5-2';
-export const 대체모델 = 'claude-opus-5-5';
+export const 대체모델 = 'claude-opus-5-6';
 // 검수묶음.mjs의 claude실행과 같이 구독 로그인만 쓰게 API 키, 외부 엔드포인트, 중첩 세션 환경을 비운다
 const 비울환경 = ['ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'ANTHROPIC_CUSTOM_HEADERS',
   'ANTHROPIC_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL',
@@ -35,7 +35,7 @@ export const 인자 = 인자만들기(모델);
 // 대체 답이 diff를 끝까지 읽지 않아 페이블받기에서 거절된 적이 있다(12-16). 대신 맡길 때만 이 조건을 붙인다.
 const 대체조건 = [
   '',
-  '[대체 검수 조건] 모든 계정의 Fable 5.2가 막혀 Opus 5.5가 같은 기준으로 대신 맡는다.',
+  '[대체 검수 조건] 모든 계정의 Fable 5.2가 막혀 Opus 5.6이 같은 기준으로 대신 맡는다.',
   '묶음, diff.patch, 내용 폴더의 파일이 길면 Read의 offset과 limit로 나눠 끝까지 읽는다. 긴 한 줄도 건너뛰지 않는다.',
   'fable.md와 묶음이 정한 검토 대상을 하나도 빠뜨리지 말고 모두 읽은 뒤 답한다. 읽지 못한 항목이 남았으면 답을 쓰지 말고 마저 읽는다.',
 ];
@@ -83,7 +83,7 @@ export function 결과읽기(표준출력, 표준오류 = '', { 해시필요 = t
     const 막힘 = 막힘증거('Claude', `${글}\n${표준오류}`);
     return { 종류: 막힘 ? 막힘.종류 : '오류', 글, 모델들, 까닭: 글.trim().slice(0, 300) || String(j.subtype || '실패') };
   }
-  if (!모델들.includes(받을모델)) return { 종류: '오류', 글, 모델들, 까닭: `실행 기록에 ${받을모델}가 없다(받은 모델: ${모델들.join(', ') || '없음'}) — 답을 받지 않는다` };
+  if (!모델들.includes(받을모델)) return { 종류: '오류', 글, 모델들, 까닭: `실행 기록에 ${받을모델}${받을모델 === 대체모델 ? '이' : '가'} 없다(받은 모델: ${모델들.join(', ') || '없음'}) — 답을 받지 않는다` };
   if (!답꼴맞나(글, { 해시필요 })) return { 종류: '오류', 글, 모델들, 까닭: `답 끝에 ${해시필요 ? 'endMarker와 reviewInputHash가' : 'endMarker가'} 든 \`\`\`json 블록이 없다` };
   return { 종류: '답', 글, 모델들, 까닭: null };
 }
@@ -118,7 +118,7 @@ export function 한번돌리기({ configDir, 입력, 분 = 60, cwd = 저장소, 
 
 const 파일이름 = s => String(s || '계정').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40);
 
-/** 차례대로 돌려 첫 답을 남긴다. 모든 계정의 Fable이 막히면 같은 차례로 Opus 5.5에게 같은 검수를 맡긴다. 돌리기는 시험에서 바꿔 끼운다. */
+/** 차례대로 돌려 첫 답을 남긴다. 모든 계정의 Fable이 막히면 같은 차례로 Opus 5.6에게 같은 검수를 맡긴다. 돌리기는 시험에서 바꿔 끼운다. */
 export async function 페이블받기돌리기({ fableMd, 계정들, 돌리기 = 한번돌리기, 분 = 60, 알리기 = () => {}, 대체 = true }) {
   const 폴더 = path.dirname(fableMd), 지나온 = [];
   // 최종 검수 fable.md는 JSON 꼴에 reviewInputHash를 묻고, 다시 검수 fable.md는 묻지 않는다
@@ -127,7 +127,7 @@ export async function 페이블받기돌리기({ fableMd, 계정들, 돌리기 =
     const 입력 = 부탁글(fableMd, { 대체: 쓸모델 !== 모델 });
     for (const 계정 of 계정들) {
       const 시작 = Date.now();
-      알리기(`${계정.이름}${계정.사용률 != null ? `(주간 ${계정.사용률}%)` : ''} 계정의 ${쓸모델}로 검수를 맡긴다`);
+      알리기(`${계정.이름}${계정.사용률 != null ? `(주간 ${계정.사용률}%)` : ''} 계정의 ${쓸모델}에 검수를 맡긴다`);
       const r = await 돌리기({ configDir: 계정.configDir, 입력, 분, 쓸모델 });
       const 결과 = 결과읽기(r.표준출력, r.표준오류, { 해시필요, 받을모델: 쓸모델 }), 분수 = ((Date.now() - 시작) / 60000).toFixed(1);
       지나온.push({ 계정: 계정.이름, 모델: 쓸모델, 종류: 결과.종류, 까닭: 결과.까닭, 분: Number(분수) });
@@ -149,10 +149,10 @@ export async function 페이블받기돌리기({ fableMd, 계정들, 돌리기 =
   }
   const 근거파일 = path.join(폴더, '페이블-한도근거.txt');
   fs.writeFileSync(근거파일, 지나온.map(x => `${x.계정} · ${x.모델} · ${x.종류}: ${x.까닭 || ''}`).join('\n') + '\n', 'utf8');
-  알리기(`모든 계정의 ${모델}가 막혔다 — 운영 원칙 「한도」에 따라 ${대체모델}로 같은 검수를 이어 받는다(근거: ${근거파일})`);
+  알리기(`모든 계정의 ${모델}가 막혔다 — 운영 원칙 「한도」에 따라 ${대체모델}으로 같은 검수를 이어 받는다(근거: ${근거파일})`);
   const 대신 = await 돌기(대체모델, 'opus대체-');
   if (대신) return { ...대신, 대체: true, 근거파일 };
-  throw Object.assign(new Error(`모든 계정의 ${모델}와 ${대체모델}가 막혔다 — 몫이 돌아온 계정이 생기면 같은 명령을 다시 친다`), { 지나온 });
+  throw Object.assign(new Error(`모든 계정의 ${모델}와 ${대체모델}이 막혔다 — 몫이 돌아온 계정이 생기면 같은 명령을 다시 친다`), { 지나온 });
 }
 
 function 인자읽기(argv) {
@@ -184,7 +184,7 @@ async function 주(argv) {
   const 받음 = await 페이블받기돌리기({ fableMd, 계정들, 분: o.분, 알리기: s => console.log(s), 대체: !o.페이블만 && !o.지정 });
   const 이름 = 직접 ? path.basename(path.dirname(fableMd)) : o.대상;
   console.log(`받음: ${받음.계정} 계정 · ${받음.모델들.join(', ')} · ${받음.분}분 → ${받음.답파일}`);
-  if (받음.대체) console.log(`Opus 5.5 대체 검수다. 보고와 커밋 글에 그렇게 적는다(한도 근거: ${받음.근거파일}).`);
+  if (받음.대체) console.log(`Opus 5.6 대체 검수다. 보고와 커밋 글에 그렇게 적는다(한도 근거: ${받음.근거파일}).`);
   console.log(`다음: node tools/검수묶음.mjs 페이블받기 ${이름} "${받음.답파일}"`);
 }
 

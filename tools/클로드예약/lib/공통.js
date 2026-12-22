@@ -640,7 +640,7 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
       ...require('./네온허락.js').쓰는법,
     ] : [
     '- 지금은 Claude 데스크톱 앱이 아니라 `tools/오푸스워커.js --로컬`(솔리오 12개 구독 계정 자동 순환)로 돌고 있다. `mcp__ccd_session_mgmt__archive_session`, `mcp__ccd_session_mgmt__get_usage`, `SendUserFile` 같은 데스크톱 앱 전용 도구는 호출하지 마라.',
-    '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
+    '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.6로 이어서 진행한다.',
     ]),
     ...(recordHandoff ? [
       '- 이번 회차는 저장을 두 번 기다리지 않는다. 본문의 바로올리기, push, 예약사본 끝 지시보다 이 절차가 우선한다.',

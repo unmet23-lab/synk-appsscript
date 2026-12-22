@@ -35,7 +35,7 @@ test('a new inquiry gets one automatic guide from customer-visible facts and sta
   assert.deepEqual(await f.service.tick(),{handled:1});
   assert.equal(f.calls.length,1);const call=f.calls[0];
   assert.equal(call.url,'https://api.anthropic.com/v1/messages');assert.equal(call.init.headers['x-api-key'],KEY);assert.equal(call.init.redirect,'error');
-  assert.equal(call.body.model,'claude-opus-5-5');assert.equal(call.body.output_config.format.type,'json_schema');assert.equal(call.body.output_config.effort,'medium');assert.equal(call.body.thinking,undefined);
+  assert.equal(call.body.model,'claude-opus-5-6');assert.equal(call.body.output_config.format.type,'json_schema');assert.equal(call.body.output_config.effort,'medium');assert.equal(call.body.thinking,undefined);
   const sent=JSON.stringify(call.body);assert.match(sent,/봄 신메뉴 15초 광고/);assert.match(sent,/2026-10-24/);assert.match(sent,/언제쯤 받을 수 있을까요/);
   assert.doesNotMatch(sent,/PRIVATE-NOTE|PRIVATE-CONTACT|010-0000-0000/,'internal notes and contacts never reach the model');
   // 운영 조각 5: 「오늘」은 서버 시계(문의를 받은 때)의 한국 날짜, 의뢰서가 없는 프로젝트는 앞 판처럼 프로젝트 단계를 넘긴다.

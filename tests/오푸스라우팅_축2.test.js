@@ -216,7 +216,7 @@ test('축2 --동기화경로 · auto가 원격에 --동기화경로를 넘긴다
   const 뿌리 = 저장소만들기(t);
   const 판값 = 라우팅판();
   await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리, '--동기화경로', 'src\\x', '--로컬사유', 'test'], { SYNK_OPUS_REMOTE: '1' }, 판값.덧));
-  assert.deepEqual(판값.기록.원격[0].argv, ['--model', 'claude-opus-5-5', '--작업폴더', 뿌리, '--동기화경로', process.platform === 'win32' ? 'src/x' : 'src\\x']);
+  assert.deepEqual(판값.기록.원격[0].argv, ['--model', 'claude-opus-5-6', '--작업폴더', 뿌리, '--동기화경로', process.platform === 'win32' ? 'src/x' : 'src\\x']);
 });
 
 test('축2 로컬스냅샷 · --동기화경로 밖은 보내지 않고 제외(동기화경로 밖)에 남겨 충돌 보호를 유지한다 · 미지정이면 그대로', t => {

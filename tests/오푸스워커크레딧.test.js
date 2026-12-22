@@ -146,7 +146,7 @@ test('기본(제한 없음) — 만료 12일 · 45일 남은 키와 만료일 �
     assert.equal(풀.임박일수, null, 글);
     assert.deepEqual(풀.임박.map(k => k.이름), ['soon', 'mid', 'far', 'noEnd'], 글);
     assert.deepEqual(풀.나머지, [], 글);
-    const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, 판.env, { 지금 });
+    const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-6' }, 판.env, { 지금 });
     assert.equal(계획.모드, 'auto', 글);
     assert.equal(계획.임박일수, null, 글);
     assert.deepEqual(계획.임박.map(k => k.이름), ['soon', 'mid', 'far', 'noEnd'], 글);
@@ -165,24 +165,24 @@ test('기본(제한 없음) — 만료 12일 · 45일 남은 키와 만료일 �
 test('호환 필터 — --크레딧임박일 · SYNK_OPUS_CREDIT_EXPIRY_DAYS를 명시했을 때만 그 일수로 좁히고, 플래그가 환경변수보다 우선한다', t => {
   const 지금 = new Date();
   const 판 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'later', 만료더할일: 25 }], { 위: { 워커임박일수: 31 } });
-  const 환경 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
+  const 환경 = 크레딧.크레딧계획({ model: 'claude-opus-5-6' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
   assert.equal(환경.임박일수, 10);
   assert.deepEqual(환경.임박.map(k => k.이름), ['soon']);
   assert.deepEqual(환경.나머지.map(k => k.이름), ['later']);
   const 환경요약 = 크레딧.크레딧점검요약({ ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
   assert.equal(환경요약.임박일수, 10);
   assert.deepEqual(환경요약.나머지.map(k => k.이름), ['later']);
-  const 플래그 = 크레딧.크레딧계획({ model: 'claude-opus-5-5', 크레딧임박일: 0 }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
+  const 플래그 = 크레딧.크레딧계획({ model: 'claude-opus-5-6', 크레딧임박일: 0 }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '10' }, { 지금 });
   assert.equal(플래그.임박일수, 0);
   assert.deepEqual(플래그.임박, []);
   assert.deepEqual(플래그.나머지.map(k => k.이름), ['soon', 'later']);
   // 틀린 환경변수는 무시하고 기본(제한 없음)으로 돌아간다 — 목록의 워커임박일수(31)도 보지 않는다.
-  const 틀림 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }, { 지금 });
+  const 틀림 = 크레딧.크레딧계획({ model: 'claude-opus-5-6' }, { ...판.env, SYNK_OPUS_CREDIT_EXPIRY_DAYS: '99' }, { 지금 });
   assert.equal(틀림.임박일수, null);
   assert.deepEqual(틀림.임박.map(k => k.이름), ['soon', 'later']);
   assert.deepEqual(틀림.나머지, []);
   // fallback 모드는 예전처럼 1단계 없이 전부 3단계다.
-  const 폴백 = 크레딧.크레딧계획({ model: 'claude-opus-5-5' }, { ...판.env, SYNK_OPUS_CREDIT_MODE: 'fallback' }, { 지금 });
+  const 폴백 = 크레딧.크레딧계획({ model: 'claude-opus-5-6' }, { ...판.env, SYNK_OPUS_CREDIT_MODE: 'fallback' }, { 지금 });
   assert.deepEqual([폴백.임박, 폴백.나머지.map(k => k.이름)], [[], ['soon', 'later']]);
 });
 
@@ -406,7 +406,7 @@ test('인자 — --크레딧 · --구독만 · --크레딧임박일을 읽고 �
     assert.equal(await 종료(['--크레딧', '--model', m]), 2, m);
     assert.equal(크레딧.페이블인가(m), true, m);
   }
-  for (const m of ['claude-opus-5-5', 'opus', 'fabled', 'sonnet[1m]']) assert.equal(크레딧.페이블인가(m), false, m);
+  for (const m of ['claude-opus-5-6', 'opus', 'fabled', 'sonnet[1m]']) assert.equal(크레딧.페이블인가(m), false, m);
   // GA7 · --agent(프로젝트 에이전트 정의로 본 세션)도 --크레딧과 함께면 종료 2.
   assert.equal(await 종료(['--크레딧', '--', '--agent', 'video-prompt-review']), 2);
   assert.equal(await 종료(['--크레딧', '--', '--agent=video-prompt-review']), 2);
@@ -475,14 +475,14 @@ test('GA4 · 이름이 키 원문인 항목이 있어도 워커 알림 · 걸림
 
 test('Fable 차단 · --fallback-model · --agents는 --크레딧이면 종료 2, auto · fallback이면 크레딧을 쓰지 않고, 크레딧 실행도 거부한다', async () => {
   for (const 넘길 of [['--fallback-model', 'claude-sonnet-5-5'], ['--fallback-model=claude-fable-5-2'], ['--agents', '{"r":{"model":"fable"}}'], ['--agent', 'video-prompt-review'], ['--agent=x']]) {
-    assert.throws(() => 크레딧.크레딧모드검사({ model: 'claude-opus-5-5', 넘길 }, { SYNK_OPUS_CREDIT_MODE: 'only' }), e => e.종료 === 2, 넘길.join(' '));
-    assert.throws(() => 크레딧.크레딧계획({ model: 'claude-opus-5-5', 크레딧: true, 넘길 }, {}), e => e.종료 === 2);
+    assert.throws(() => 크레딧.크레딧모드검사({ model: 'claude-opus-5-6', 넘길 }, { SYNK_OPUS_CREDIT_MODE: 'only' }), e => e.종료 === 2, 넘길.join(' '));
+    assert.throws(() => 크레딧.크레딧계획({ model: 'claude-opus-5-6', 크레딧: true, 넘길 }, {}), e => e.종료 === 2);
     for (const 모드 of ['auto', 'fallback']) {
-      const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-5', 넘길 }, { SYNK_OPUS_CREDIT_MODE: 모드 });
+      const 계획 = 크레딧.크레딧계획({ model: 'claude-opus-5-6', 넘길 }, { SYNK_OPUS_CREDIT_MODE: 모드 });
       assert.deepEqual([계획.모드, 계획.임박, 계획.나머지], ['off', [], []], `${모드} ${넘길.join(' ')}`);
     }
     let 띄움 = 0;
-    const r = await 크레딧.한번돌리기크레딧({ 띄우기: () => { 띄움++; throw new Error('띄우면 안 된다'); }, 지시문: 'x', 옵션: { model: 'claude-opus-5-5', 넘길 } });
+    const r = await 크레딧.한번돌리기크레딧({ 띄우기: () => { 띄움++; throw new Error('띄우면 안 된다'); }, 지시문: 'x', 옵션: { model: 'claude-opus-5-6', 넘길 } });
     assert.deepEqual([r.code, r.막힘, 띄움], [2, '확인실패', 0]);
   }
   assert.equal(크레딧.크레딧넘길까닭(['--max-turns', '3']), null);
@@ -508,9 +508,9 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', x => { buf += x; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) got(JSON.parse(l)); } });
 function got(m) {
   if (m.type === 'control_request') return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { account: { apiKeySource: 'ANTHROPIC_API_KEY', apiProvider: 'firstParty' }, current_permission_mode: 'auto' } } });
-  out({ type: 'system', subtype: 'init', apiKeySource: 'ANTHROPIC_API_KEY', permissionMode: 'auto', model: 판 === 'init' ? 'claude-fable-5-2' : 'claude-opus-5-5', session_id: 's' });
-  out({ type: 'assistant', message: { model: 판 === 'assistant' ? 'claude-fable-5-2' : 'claude-opus-5-5', content: [{ type: 'text', text: '일' }] } });
-  out({ type: 'result', subtype: 'success', is_error: false, result: 'done', modelUsage: 판 === 'result' ? { 'claude-opus-5-5': {}, 'claude-fable-5-2': {} } : { 'claude-opus-5-5': {}, 'claude-haiku-5-5': {} } });
+  out({ type: 'system', subtype: 'init', apiKeySource: 'ANTHROPIC_API_KEY', permissionMode: 'auto', model: 판 === 'init' ? 'claude-fable-5-2' : 'claude-opus-5-6', session_id: 's' });
+  out({ type: 'assistant', message: { model: 판 === 'assistant' ? 'claude-fable-5-2' : 'claude-opus-5-6', content: [{ type: 'text', text: '일' }] } });
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'done', modelUsage: 판 === 'result' ? { 'claude-opus-5-6': {}, 'claude-fable-5-2': {} } : { 'claude-opus-5-6': {}, 'claude-haiku-5-5': {} } });
   setTimeout(() => process.exit(0), 판 === 'ok' ? 0 : 3000);
 }
 `);
@@ -518,7 +518,7 @@ function got(m) {
   const 돌기 = 판 => {
     const 원래 = process.stderr.write;
     process.stderr.write = () => true;
-    return 크레딧.한번돌리기크레딧({ 띄우기: (args, stdio) => spawn(process.execPath, [대본, 판], { stdio }), 지시문: 'x', 옵션: { model: 'claude-opus-5-5', 넘길: [] } })
+    return 크레딧.한번돌리기크레딧({ 띄우기: (args, stdio) => spawn(process.execPath, [대본, 판], { stdio }), 지시문: 'x', 옵션: { model: 'claude-opus-5-6', 넘길: [] } })
       .finally(() => { process.stderr.write = 원래; });
   };
   const 됨 = await 돌기('ok');
@@ -656,7 +656,7 @@ function 로컬판(t, 키들, { 폴더들 = ['claude-aaa'], 보드사용률 = 10
       FAKE_PLAN: JSON.stringify(계획), FAKE_EDIT: JSON.stringify(바꿈), FAKE_INIT_EDIT: JSON.stringify(처음바꿈), FAKE_FETCH_EDIT: JSON.stringify(사전바꿈), FAKE_LOG: 판.log, FAKE_FETCH_PLAN: JSON.stringify(사전), FAKE_FETCH_LOG: 판.fetchLog,
       ANTHROPIC_API_KEY: 'sk-ant-api03-parent-should-not-pass', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-should-not-pass', CLAUDE_CODE_ENTRYPOINT: 'cli', ANTHROPIC_BASE_URL: 'https://evil.invalid',
       CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_MODEL: 'x', CLAUDECODE: '1', ...환경 };
-    const r = spawnSync(process.execPath, ['-r', path.join(d, 'fetch.js'), 워커, '--model', 'claude-opus-5-5', '--로컬', ...인자], { input: '원래 지시', env, encoding: 'utf8', timeout: 120000 });
+    const r = spawnSync(process.execPath, ['-r', path.join(d, 'fetch.js'), 워커, '--model', 'claude-opus-5-6', '--로컬', ...인자], { input: '원래 지시', env, encoding: 'utf8', timeout: 120000 });
     const 읽기 = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
     const 모두 = 읽기(판.log);
     return { code: r.status, stdout: r.stdout, stderr: r.stderr, 모두, 지시: 모두.filter(x => x.prompt != null), 실행: 모두.filter(x => x.run), 인증: 모두.filter(x => x.auth), 사전: 읽기(판.fetchLog) };
@@ -697,7 +697,7 @@ test('1단계 · 무료 키를 구독보다 먼저 쓰고, 끝나면 구독 계�
   const 실행 = r.실행[0];
   assert.equal(실행.cfg, 판.크레딧폴더);
   assert.equal(실행.키지문, 크레딧.키지문계산(키값('soon')), '부모의 ANTHROPIC_API_KEY가 넘어갔다');
-  assert.equal(실행.subagent, 'claude-opus-5-5', '하위 에이전트 모델(CLAUDE_CODE_SUBAGENT_MODEL)을 본 모델로 두지 않았다');
+  assert.equal(실행.subagent, 'claude-opus-5-6', '하위 에이전트 모델(CLAUDE_CODE_SUBAGENT_MODEL)을 본 모델로 두지 않았다');
   // GA2 · GB2 · GB3 — 프로젝트 · 로컬 설정과 에이전트를 읽지 않고(--setting-sources user), 에이전트 정의의 model보다 본 모델을 앞세운다.
   // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB은 두지 않는다(2.1.336 실기: Windows에서 auto 권한을 default로 낮춘다).
   const 자리 = 실행.args.indexOf('--setting-sources');
@@ -708,7 +708,7 @@ test('1단계 · 무료 키를 구독보다 먼저 쓰고, 끝나면 구독 계�
   assert.ok(!실행.files.includes('.credentials.json'));
   assert.match(r.stderr, /1단계 · 무료 API 크레딧을 구독보다 먼저 쓴다: API soon\(D-\d+\)/);
   const 비용 = 판.키.기록().find(x => x.용도 === 'opus-worker:local');
-  assert.deepEqual([비용.키이름, 비용.추정USD, 비용.model], ['soon', 0.0125, 'claude-opus-5-5']);
+  assert.deepEqual([비용.키이름, 비용.추정USD, 비용.model], ['soon', 0.0125, 'claude-opus-5-6']);
   assert.equal(고정읽기(판), null, '크레딧 실행이 고정 계정을 적었다');
   assert.ok(!r.사전.some(x => x.who === 'key-card'), '한도키를 썼다');
   키샘없음(r);

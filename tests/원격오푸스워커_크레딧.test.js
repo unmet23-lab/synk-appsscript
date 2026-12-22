@@ -70,7 +70,7 @@ test('클로드명령 · 크레딧이 아니면 예전과 바이트까지 같고
   // 2.1.336 실기 — CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1은 Linux 서버에서 bubblewrap을 요구해 종료 1로 실패한다. 두지 않는다.
   assert.ok(!/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB/.test(글));
   // 모델을 따로 주면 그 모델을, 없으면 args의 --model을 쓴다. 셸 따옴표를 깰 수 있는 이름은 받지 않는다.
-  assert.match(원격.클로드명령({ ...바탕, 크레딧: true, 모델: 'claude-opus-5-5[1m]' }), /CLAUDE_CODE_SUBAGENT_MODEL="claude-opus-5-5\[1m\]"/);
+  assert.match(원격.클로드명령({ ...바탕, 크레딧: true, 모델: 'claude-opus-5-6[1m]' }), /CLAUDE_CODE_SUBAGENT_MODEL="claude-opus-5-6\[1m\]"/);
   assert.throws(() => 원격.클로드명령({ ...바탕, 크레딧: true, 모델: 'x"; rm -rf / #' }), /모델 이름/);
   assert.match(글, /env -i HOME="\$JOB_DIR\/home" PATH="\$PATH" CLAUDE_CONFIG_DIR="\$AUTH_DIR"/);
   assert.ok(!/sk-ant/.test(글));
@@ -363,8 +363,8 @@ test('GB4 · CB2 · 사전 길이 · 모델 이름 검사는 실제로 쓸 길�
   for (let n = 1000; n < 9000 && !글; n += 20) {
     const 넘길 = ['--append-system-prompt', 'a'.repeat(n)];
     let 구독됨 = true, 크레딧됨 = true;
-    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: ['-p', '--model', 'claude-opus-5-5', ...넘길] })); } catch { 구독됨 = false; }
-    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }), 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' })); } catch { 크레딧됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: ['-p', '--model', 'claude-opus-5-6', ...넘길] })); } catch { 구독됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길 }), 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-6' })); } catch { 크레딧됨 = false; }
     if (구독됨 && !크레딧됨) 글 = 'a'.repeat(n);
   }
   assert.ok(글, '구독 명령만 들어가는 길이를 찾지 못했다');
@@ -378,7 +378,7 @@ test('GB4 · CB2 · 사전 길이 · 모델 이름 검사는 실제로 쓸 길�
   // Fable · --agent 등 크레딧을 쓰지 않는 조합의 auto는 크레딧 명령을 보지 않는다.
   assert.equal((await 돌기(['--model', 'fable[1m]', '--', '--append-system-prompt', 글])).code, 0);
   // --크레딧은 구독 명령을 보지 않는다(명령 자체는 크레딧 쪽 길이로 본다).
-  assert.equal((await 돌기(['--크레딧', '--model', 'claude-opus-5-5'])).code, 0);
+  assert.equal((await 돌기(['--크레딧', '--model', 'claude-opus-5-6'])).code, 0);
 });
 
 test('CB3 · API 키 보내기 실패 오류는 원래 객체(클래스 · 붙은 속성)를 그대로 두고 글만 가린다', () => {
@@ -488,11 +488,11 @@ test('GA2 · 사전 명령 길이 검사는 실제 작업 폴더의 앞길로 �
   const 상태파일 = path.join(방(t, 'state'), 'pin.sqlite');
   const 글 = 'a'.repeat(4000);
   // 가상의 100자 앞길이면 크레딧 명령이 넘친다 — 이 시험이 그 차이를 실제로 가른다.
-  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5', args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길: ['--append-system-prompt', 글] }) };
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-6', args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길: ['--append-system-prompt', 글] }) };
   assert.throws(() => 원격.원격명령(원격.클로드명령({ ...바탕, 앞길: 긴앞길 })), /너무 길다/);
   원격.원격명령(원격.클로드명령({ ...바탕, 앞길: '' }));
   // 서버 열쇠가 없다고 답해 서버 · 계정 검사 전에 멈추게 한다(--로컬대체 없음 → 종료 1).
-  const 돌기 = 폴더 => 조용히(() => 원격.실행(['--작업폴더', 폴더, '--model', 'claude-opus-5-5', '--', '--append-system-prompt', 글], { SYNK_OPUS_WORKER_STATE: 상태파일 },
+  const 돌기 = 폴더 => 조용히(() => 원격.실행(['--작업폴더', 폴더, '--model', 'claude-opus-5-6', '--', '--append-system-prompt', 글], { SYNK_OPUS_WORKER_STATE: 상태파일 },
     { 열쇠있음: () => false, 일꾼서버: { 주소얻기: async () => null }, 원래글: 'x' }));
   const 짧은 = await 돌기(저장소);
   assert.notEqual(짧은.code, 2, 짧은.stderr);
@@ -641,12 +641,12 @@ test('CC1 · --점검 글 모드도 무료 API 크레딧을 쓰지 않는 까닭
 
 // ── 「프로모소진키」(2026-12-09) — 서버에서도 남은 상한을 --max-budget-usd로 건다 ───────────────────────
 test('사전 길이 검사 · 프로모 실행의 --max-budget-usd까지 붙인 크레딧 명령도 길이 제한 안에 든다', () => {
-  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' };
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-6' };
   const 길이검사 = { 프로모소진: true, 남은한도USD: 99999.99, 전달상한USD: 99999.99 };
-  const 글 = 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길: [] }, 길이검사) }));
+  const 글 = 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길: [] }, 길이검사) }));
   assert.match(글, /'--verbose' '--max-budget-usd' '99999\.99'$/);
   // 부른 쪽 값이 더 작으면 그 값을 한 번만 남긴다.
-  const 글2 = 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길: ['--max-budget-usd', '500'] }, 길이검사) }));
+  const 글2 = 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길: ['--max-budget-usd', '500'] }, 길이검사) }));
   assert.match(글2, /'--verbose' '--max-budget-usd' '500\.00'$/);
   assert.equal(글2.split('--max-budget-usd').length, 2, '부른 쪽 --max-budget-usd를 떼지 않았다');
 });
@@ -686,18 +686,18 @@ test('끝까지 · 프로모소진키가 서버에서 남은 상한에 닿으면
 // ── promo-drain-20261209 교차 검수 GA9 ─────────────────────────────────────────
 test('GA9 · 사전 명령 길이 검사는 쓸 프로모 후보가 있을 때만 --max-budget-usd 붙은 꼴로 보고, 없으면 일반 크레딧 명령 길이로 본다', async t => {
   const 상태파일 = path.join(방(t, 'state'), 'pin.sqlite');
-  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' };
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-6' };
   const 길이 = { 프로모소진: true, 남은한도USD: 99999.99, 전달상한USD: 99999.99 };
   let 글 = null;
   for (let n = 1000; n < 12000 && !글; n += 4) {
     const 넘길 = ['--append-system-prompt', 'a'.repeat(n)];
     let 일반됨 = true, 프로모됨 = true;
-    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }) })); } catch { 일반됨 = false; }
-    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }, 길이) })); } catch { 프로모됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길 }) })); } catch { 일반됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길 }, 길이) })); } catch { 프로모됨 = false; }
     if (일반됨 && !프로모됨) 글 = 'a'.repeat(n);
   }
   assert.ok(글, '일반 크레딧 명령만 들어가는 길이를 찾지 못했다');
-  const 돌기 = env => 조용히(() => 원격.실행(['--점검', '--json', '--크레딧', '--model', 'claude-opus-5-5', '--', '--append-system-prompt', 글], { SYNK_OPUS_WORKER_STATE: 상태파일, ...env },
+  const 돌기 = env => 조용히(() => 원격.실행(['--점검', '--json', '--크레딧', '--model', 'claude-opus-5-6', '--', '--append-system-prompt', 글], { SYNK_OPUS_WORKER_STATE: 상태파일, ...env },
     { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
   const 키만 = 키판(t, [{ 이름: 'soon', 만료더할일: 3 }]);
   assert.notEqual((await 돌기(키만.env)).code, 2, '프로모 후보가 없는데 프로모 명령 길이로 거절했다');
@@ -707,19 +707,19 @@ test('GA9 · 사전 명령 길이 검사는 쓸 프로모 후보가 있을 때�
 
 test('r2 GA5 · 프로모 후보만 있을 때는 중복 --max-budget-usd가 합쳐진 실제 프로모 명령 길이만 본다', async t => {
   const 상태파일 = path.join(방(t, 'state'), 'pin.sqlite');
-  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-5' };
+  const 바탕 = { 작업ID: 'c-0000000000000-00000000', 앞길: '', 한도초: 3660, 크레딧: true, 모델: 'claude-opus-5-6' };
   const 길이 = { 프로모소진: true, 남은한도USD: 99999.99, 전달상한USD: 99999.99 };
   let 글 = null;
   for (let n = 1000; n < 12000 && !글; n += 4) {
     const 넘길 = ['--max-budget-usd', '10', '--max-budget-usd', '20', '--append-system-prompt', 'a'.repeat(n)];
     let 일반됨 = true, 프로모됨 = true;
-    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }) })); } catch { 일반됨 = false; }
-    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-5', 넘길 }, 길이) })); } catch { 프로모됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길 }) })); } catch { 일반됨 = false; }
+    try { 원격.원격명령(원격.클로드명령({ ...바탕, args: 크레딧.크레딧인자({ model: 'claude-opus-5-6', 넘길 }, 길이) })); } catch { 프로모됨 = false; }
     if (!일반됨 && 프로모됨) 글 = 'a'.repeat(n);
   }
   assert.ok(글, '프로모 명령만 들어가는 길이를 찾지 못했다');
   const 프로모만 = 키판(t, [], { 프로모: [{ 이름: 'promo' }] });
-  const r = await 조용히(() => 원격.실행(['--점검', '--json', '--크레딧', '--model', 'claude-opus-5-5', '--', '--max-budget-usd', '10', '--max-budget-usd', '20', '--append-system-prompt', 글],
+  const r = await 조용히(() => 원격.실행(['--점검', '--json', '--크레딧', '--model', 'claude-opus-5-6', '--', '--max-budget-usd', '10', '--max-budget-usd', '20', '--append-system-prompt', 글],
     { SYNK_OPUS_WORKER_STATE: 상태파일, ...프로모만.env }, { 열쇠있음: () => true, 일꾼서버: { 주소얻기: async () => null } }));
   assert.notEqual(r.code, 2, '프로모 후보만 있는데 일반 크레딧 명령 길이로 거절했다');
 });

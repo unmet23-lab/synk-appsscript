@@ -22,7 +22,7 @@ node --test tests/반응리포트.test.js
 | 플랫폼 | 게시 성과 장부(`docs/_ops/게시성과.jsonl`, 읽기만) → 회사 서버 하루 숫자(`tools/lib/게시성과읽기.cjs`, 읽기 전용 SSH) → 손 입력 → 유튜브 `videos.list` | 그 게시물 줄에 까닭 |
 | 댓글 | 유튜브 `commentThreads`(수요 스캔 `API부르개`, 댓글 0인 편은 안 부름). 인스타 · 페이스북 · 틱톡은 장부의 댓글 수만 | 「못 읽음」 |
 | 랜딩 | Clarity 하루 장부(`.tmp/반응리포트/_clarity/<프로젝트>.jsonl`) + 칸 지도 | 「측정 전」 — 칸 지도만 보인다 |
-| 나누기 · 글 | Claude Opus 5.5(나누기 low · 글 high), 무료 크레딧 키 | 낱말 규칙 · 숫자만 담은 페이지 |
+| 나누기 · 글 | Claude Opus 5.6(나누기 low · 글 high), 무료 크레딧 키 | 낱말 규칙 · 숫자만 담은 페이지 |
 
 ## 캠페인 설정 — 고객사 것은 git 밖
 

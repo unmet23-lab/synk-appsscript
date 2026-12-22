@@ -200,7 +200,7 @@ test('구글 — 서비스 계정 JWT 서명과 서치콘솔 칸(끝은 오늘�
 });
 
 test('AI — Claude 응답 읽기(인용 · 검색 결과 · 검색 오류 객체)', () => {
-  const r = AI.클로드읽기({ model: 'claude-opus-5-5', stop_reason: 'end_turn', usage: { input_tokens: 12000, output_tokens: 900, server_tool_use: { web_search_requests: 2 } }, content: [
+  const r = AI.클로드읽기({ model: 'claude-opus-5-6', stop_reason: 'end_turn', usage: { input_tokens: 12000, output_tokens: 900, server_tool_use: { web_search_requests: 2 } }, content: [
     { type: 'server_tool_use', name: 'web_search' },
     { type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://synk.im/pulse/' }, { url: 'https://kmong.com/a' }] },
     { type: 'web_search_tool_result', content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' } },

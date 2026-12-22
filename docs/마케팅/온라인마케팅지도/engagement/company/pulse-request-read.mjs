@@ -188,7 +188,7 @@ export async function fetchPublicImage(raw,{lookup,get=imageGet,timeoutMs=READ_L
 
 // ── Claude 읽기 ──
 const ENDPOINT='https://api.anthropic.com/v1/messages';
-export const READ_MODEL='claude-opus-5-5';
+export const READ_MODEL='claude-opus-5-6';
 const KEY_NAMES=Object.freeze(['PULSE_READ_ANTHROPIC_API_KEY',...SOLIO_BIZPLAN_KEY_NAMES]);
 const SCENE_NOTE={gallery:'콘크리트 갤러리: 콘크리트 벽과 아침 빛, 정돈되고 고급스러운 결',linen:'창가의 하얀 침구: 흰 침구와 커튼 사이 겨울 햇살, 포근하고 부드러운 결',bar:'밤의 바: 검은 돌 바와 작은 램프, 깊고 성숙한 결'};
 const MUSIC_NOTE={warm:'따뜻한 연주: 포근하게 깔리는 피아노',night:'낮은 신스: 밤공기처럼 낮게 깔리는 신스',quiet:'음악 없이: 제품 소리와 숨소리만'};

@@ -53,7 +53,7 @@ const 조사관들 = Object.freeze({
   sol: { 이름: 'GPT', 모델: 수집모델.SOL.모델, 추론: 수집모델.SOL.추론 },
 });
 /* 기본 조사관 둘 밖의 조사관. 솔리오 워크플로우 지도에서 손님이 그 자리에 Claude 모델을 직접 고른 때만 부른다(GPT 검수 WFCLI-R5 P1-2) */
-const 보조조사관 = Object.freeze({ claude: Object.freeze({ 이름: 'Claude', 모델: 'claude-opus-5-5' }) });
+const 보조조사관 = Object.freeze({ claude: Object.freeze({ 이름: 'Claude', 모델: 'claude-opus-5-6' }) });
 /* 아는 조사관 전부(기본 둘 + Claude). 인자 · 보고 · 답 파일은 이 차례로 본다 */
 const 모든조사관 = Object.freeze(['carbon', 'sol', 'claude']);
 const 조사관이름 = (k) => 조사관들[k]?.이름 || 보조조사관[k]?.이름 || k;

@@ -63,7 +63,7 @@ function riskOf(raw) {
 const 글칸 = (v) => (typeof v === 'string' ? v.trim() : '');
 const 긴급먼저 = (cats) => [...cats].sort((a, b) => (URGENT_CATEGORIES.has(b) - URGENT_CATEGORIES.has(a)) || (RISK_CATEGORIES.indexOf(a) - RISK_CATEGORIES.indexOf(b)))[0];
 
-const MODEL = 'claude-opus-5-5';
+const MODEL = 'claude-opus-5-6';
 const 요청틀 = (system, user) => ({
   model: MODEL, max_tokens: 4000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' },
   system, messages: [{ role: 'user', content: user }],

@@ -194,14 +194,14 @@ test('지문재기: 작업 머리 · 인자 · 지시문 · 내보낸 함수가 
   const 판 = (모델, 더 = '') => "module.exports = { 모델: '" + 모델 + "', 노력: 'high', 인자({ 크레딧 }) { return ['-p', String(크레딧), this.모델]; }, 지시문(자료, ctx) { return 자료.줄.length + ctx.루트; }" + 더 + ' };\n';
   const env = 관문.환경(path.join(방, '시도'), { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot });
   const 재기 = () => 관문.지문재기({ 사본: 방, 종류: 종류, env });
-  fs.writeFileSync(파일, 판('claude-opus-5-5'));
+  fs.writeFileSync(파일, 판('claude-opus-5-6'));
   const 앞 = 재기();
-  assert.ok(앞.글 && JSON.parse(앞.글).인자[0].includes('claude-opus-5-5'), JSON.stringify(앞));
-  fs.writeFileSync(파일, '// 주석만 바꿈\n' + 판('claude-opus-5-5'));
+  assert.ok(앞.글 && JSON.parse(앞.글).인자[0].includes('claude-opus-5-6'), JSON.stringify(앞));
+  fs.writeFileSync(파일, '// 주석만 바꿈\n' + 판('claude-opus-5-6'));
   assert.equal(재기().글, 앞.글);
   fs.writeFileSync(파일, 판('claude-haiku'));
   assert.notEqual(재기().글, 앞.글);
-  fs.writeFileSync(파일, 판('claude-opus-5-5', ', 새것() {}'));
+  fs.writeFileSync(파일, 판('claude-opus-5-6', ', 새것() {}'));
   assert.notEqual(재기().글, 앞.글, '내보낸 함수가 늘면 다르다');
   fs.writeFileSync(파일, 'throw new Error("불러오기 실패");\n');
   assert.match(재기().오류, /지문을 재지 못했다/);

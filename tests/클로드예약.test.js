@@ -111,7 +111,7 @@ function fixture({ withGit = false } = {}) {
     const { env: extraEnv, ...rest } = extra;
     return runScheduledTask({
       // 이 fixture는 Claude 구독 경로와 기존 워커 계약을 검사한다. 실제 구독 분기는 네온 통합 시험에서 확인한다.
-      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-5' } : t) },
+      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-6' } : t) },
       id,
       stateDir: f.stateDir,
       appTasksDir: f.appTasksDir,
@@ -149,7 +149,7 @@ test('목록: 스키마 · 23종(18 + 1 + 4) · 중복 없음 · 시각 형식',
   assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 23);
   for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
     assert.equal(t.taskName, `SYNK 클로드예약 ${t.id}`);
-    assert.equal(t.model, ['synk-friday-judgment','synk-sns-final-check'].includes(t.id) ? 'claude-opus-5-5' : 'gemini-4-neon-high');
+    assert.equal(t.model, ['synk-friday-judgment','synk-sns-final-check'].includes(t.id) ? 'claude-opus-5-6' : 'gemini-4-neon-high');
     for (const tm of t.schedule.times) assert.match(tm, C.TIME_RE);
   }
   // origin-build는 전용 그룹(origin-build:2)의 두 줄기로 나뉜다(Wave 2C) — 예전 단일 id는 남지 않는다.
@@ -220,7 +220,7 @@ test('공통: 정지 스텁 판별 · 어댑터 머리말 · 상태 폴더 기�
   assert.equal(C.isStoppedStub('# 게시\n비상 정지 상태면 즉시 종료한다. 그 외에는 오늘 게시분을 올린다.'), false);
   assert.equal(C.isStoppedStub('# 정지\n자동화 서버로 옮겨 정지했다. 아무 도구도 호출하지 말고 즉시 종료하라.'), false);
   assert.equal(C.isStoppedStub(`${LEGACY_STOP}\n${'긴 본문 '.repeat(800)}`), false, '4000바이트 넘으면 레거시 규칙을 쓰지 않는다');
-  const p = C.buildAdapterPrompt({ task: { id: 'a', model: 'claude-opus-5-5' }, skillText: SKILL('a'), worktreePath: '/w/x', nowIso: 'T' });
+  const p = C.buildAdapterPrompt({ task: { id: 'a', model: 'claude-opus-5-6' }, skillText: SKILL('a'), worktreePath: '/w/x', nowIso: 'T' });
   assert.match(p, /^\[자동 계정 순환 CLI 실행 안내\]/);
   assert.match(p, /EnterWorktree/);
   assert.match(p, /mcp__ccd_session_mgmt__archive_session/);
@@ -426,7 +426,7 @@ test('실행: 드라이런은 계획만 JSON으로 주고 잠금을 푼다', asy
     f.writeSkill('synk-daily-lab');
     const r = await f.run('synk-daily-lab', { dryRun: true });
     assert.equal(r.status, 'dry_run');
-    assert.equal(r.plan.model, 'claude-opus-5-5');
+    assert.equal(r.plan.model, 'claude-opus-5-6');
     assert.equal(r.plan.concurrencyGroup, 'video-heavy');
     assert.equal(r.plan.groupSlots, 3);
     assert.ok(r.plan.promptBytes > r.plan.skillBytes);
@@ -505,7 +505,7 @@ test('실행(축 2): 워커 인자 끝에 --로컬사유 scheduler를 붙이고 
     const r = await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'ok');
     const got = JSON.parse(fs.readFileSync(args, 'utf8'));
-    assert.deepEqual(got.argv.slice(0, 3), ['--로컬', '--model', 'claude-opus-5-5']);
+    assert.deepEqual(got.argv.slice(0, 3), ['--로컬', '--model', 'claude-opus-5-6']);
     assert.deepEqual(got.argv.slice(-2), ['--로컬사유', 'scheduler']);
     assert.equal(got.argv.filter(a => a === '--로컬사유').length, 1);
     assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'tools', '클로드예약', '실행.js'), 'utf8').includes('SYNK_LOCAL_REASON'));
@@ -526,7 +526,7 @@ test('실행: 워커 인자 · 어댑터 지시문 · 임시 파일 정리 · �
     const r = await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
     assert.equal(r.status, 'ok');
     const got = JSON.parse(fs.readFileSync(args, 'utf8'));
-    assert.deepEqual(got.argv.slice(0, 3), ['--로컬', '--model', 'claude-opus-5-5']);
+    assert.deepEqual(got.argv.slice(0, 3), ['--로컬', '--model', 'claude-opus-5-6']);
     assert.equal(got.argv[got.argv.indexOf('--작업폴더') + 1], path.resolve(f.ext));
     assert.match(got.prompt, /^\[자동 계정 순환 CLI 실행 안내\]/);
     assert.match(got.prompt, /synk-daily-threads 본문/);

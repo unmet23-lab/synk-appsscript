@@ -3,7 +3,7 @@
 // 키(PATH_CASES_ANTHROPIC_API_KEY)가 없거나, 하루 횟수(PATH_CASES_TRANSLATE_DAILY, 기본 300)를 넘거나, 부르기가 실패하면 null을 돌려준다.
 // 그때 화면은 원문만 보인다. 번역할 글과 결과는 기록에 쓰지 않는다.
 const ENDPOINT = 'https://api.anthropic.com/v1/messages';
-export const PATH_CASE_TRANSLATE_MODEL = 'claude-opus-5-5';
+export const PATH_CASE_TRANSLATE_MODEL = 'claude-opus-5-6';
 const USAGE = 'pathCaseTranslateUsage', MAX_TEXTS = 12, MAX_CHARS = 6000, TIMEOUT_MS = 60000;
 const LANG_NAMES = { ko: '한국어', mn: '몽골어', en: '영어' };
 const SYSTEM = `당신은 유학 상담 기록을 옮기는 번역자입니다. 입력 JSON의 texts 배열에 있는 글을 to 언어로 옮깁니다.

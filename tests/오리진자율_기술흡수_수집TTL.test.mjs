@@ -553,8 +553,10 @@ test('C3b 파레토 관문 — highRiskFnCount 양쪽 필수 · 건수/비율 �
 
 test('C4 멀티벤더 밸런서 — 기본 배선 · 단일 벤더 고갈 폴백 · 전원 고갈 · 대외 카피 정책 잠금', () => {
   const full = { claude: { remainingPct: 40 }, openai: { remainingPct: 60 }, gemini: { remainingPct: 80 } };
-  assert.equal(kernel.routeTask({ taskKind: 'ui_experience', quotas: full }).lane, 'remote-opus');
-  assert.deepEqual(kernel.routeTask({ taskKind: 'ui_experience', quotas: full }).command.slice(-1), ['--로컬대체']);
+  const ui = kernel.routeTask({ taskKind: 'ui_experience', quotas: full });
+  assert.equal(ui.lane, 'remote-opus');
+  assert.equal(ui.model, 'claude-opus-5-6');
+  assert.deepEqual(ui.command.slice(-1), ['--로컬대체']);
   assert.equal(kernel.routeTask({ taskKind: 'backend_auto', quotas: full }).lane, 'gpt-sol');
   assert.equal(kernel.routeTask({ taskKind: 'core_astra_r3', quotas: full }).lane, 'gpt-astra');
   assert.equal(kernel.routeTask({ taskKind: 'public_copy', quotas: full }).lane, 'neon');

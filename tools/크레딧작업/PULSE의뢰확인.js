@@ -277,7 +277,7 @@ function 메모만(답) {
 
 module.exports = {
   설명: '새 PULSE 의뢰서 → 직원만 보는 1차 확인',
-  모델: 'claude-opus-5-5',
+  모델: 'claude-opus-5-6',
   노력: 'high',
   비용상한USD: 6,
   시간제한: 30 * 60 * 1000,

@@ -11,10 +11,10 @@ import {customerRoomFacts,roomPayHow,roomPayPhase,roomSeatLine,roomStageName,mak
 
 export const PULSE_AUTO_REPLY_KIND='pulseAutoReplies';
 const SETTINGS_KIND='pulseAutoReplySettings',SECRET='pulse-auto-reply:anthropic',ENDPOINT='https://api.anthropic.com/v1/messages';
-export const PULSE_AUTO_REPLY_MODEL='claude-opus-5-5';
-// USD / 100만 토큰(Opus 5.5 공시 단가, 추정용).
+export const PULSE_AUTO_REPLY_MODEL='claude-opus-5-6';
+// USD / 100만 토큰(Opus 5.6 공시 단가, 추정용).
 const PRICE={input:4,output:20,cacheRead:0.2,cacheWrite:5};
-// Opus 5.5는 생각을 끌 수 없고 생각 토큰이 max_tokens에 들어간다. 상한은 넉넉히 두고, 한도 판단에는 보통 쓰는 양(예약 출력 6,000)을 쓴다.
+// Opus 5.6은 생각을 끌 수 없고 생각 토큰이 max_tokens에 들어간다. 상한은 넉넉히 두고, 한도 판단에는 보통 쓰는 양(예약 출력 6,000)을 쓴다.
 const MAX_TOKENS=12000,RESERVE_OUTPUT_TOKENS=6000,TIMEOUT_MS=90000,LEASE_MS=10*60000,PER_TICK=5,MAX_FACTS=24000,MAX_REPLY=700;
 const DEFAULTS=Object.freeze({enabled:false,dailyUsd:3,monthlyUsd:30,perProjectDaily:10});
 const LIMITS=Object.freeze({dailyUsd:[0.1,50],monthlyUsd:[1,500],perProjectDaily:[1,50]});

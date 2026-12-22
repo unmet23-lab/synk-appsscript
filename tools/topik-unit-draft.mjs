@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // TOPIK 3→4급 단원 글 원고와 문항 초안을 Claude API 무료 크레딧으로 만든다(2026-12-04 유호님 「1번은 지금 바로 진행하자」).
-// 단원 원천(strata/topik-ii.units.draft.json)의 문형 · 기능 · 유형과 U14 원고 · 문항을 본보기로 넣고, Opus 5.5가 uNN.json과 tii-uNN.json을 함께 쓴다.
+// 단원 원천(strata/topik-ii.units.draft.json)의 문형 · 기능 · 유형과 U14 원고 · 문항을 본보기로 넣고, Opus 5.6이 uNN.json과 tii-uNN.json을 함께 쓴다.
 // 부르는 통로는 tools/lib/클로드키.js 그대로다 — 결제 수단 없는 키만(한도키제외) 갱신일이 가까운 것부터 쓴다. 새 LLM 실행기가 아니다.
 //
 //   node tools/topik-unit-draft.mjs 보내기 U17 U18 [--바로]     초안 요청(기본은 Message Batches 반값, --바로는 한 건씩)
@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url);
 const 클로드 = require('./lib/클로드키.js');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'output/topik-unit-draft');
-export const MODEL = 'claude-opus-5-5';
+export const MODEL = 'claude-opus-5-6';
 const MAX_TOKENS = 96000;
 const LOCKED = new Set(['U13', 'U14', 'U15', 'U16']);
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');

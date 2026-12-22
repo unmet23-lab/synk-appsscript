@@ -4,7 +4,7 @@
  *
  * SYNK_SITE_CHECK_MODE=light_search 또는 경량검색 공급자를 쓰면 검색 결과에서 바로 센다.
  * 기본 설정에서는 11-16 기준선의 질문 세트(일반 24 · 브랜드 6)를 공식 API 두 곳에 묻는다.
- *  - Claude: 웹 검색 도구를 켠 claude-opus-5-5, 결제 수단 없는 조직의 무료 크레딧 키(tools/lib/클로드키.js).
+ *  - Claude Opus 5.6: 웹 검색 도구를 켠 claude-opus-5-6, 결제 수단 없는 조직의 무료 크레딧 키(tools/lib/클로드키.js).
  *    검색 도구는 기본 판 web_search_20250305를 쓴다. 새 판(web_search_20260209, 동적 거르기)은 답 글에 인용을 달지 않아
  *    synk.im이 검색에 걸려도 인용으로 셀 수 없었다(11-17 실측, 브랜드 질문 B01).
  *    거절되면 다른 모델로 넘기지 않는다(fallbacks를 켜지 않음) — 재는 대상이 바뀌면 회차끼리 견줄 수 없어서다. 거절은 「답 없음」.
@@ -25,7 +25,7 @@ const 보관함 = () => process.env.SYNK_VAULT || path.join(os.homedir(), 'Docum
 const 기준선폴더 = () => path.join(보관함(), 'PULSE_마케팅_내부검증', 'AI검색_기준선');
 const 질문세트자리 = () => process.env.SYNK_AI_QUESTIONS || path.join(기준선폴더(), '질문세트_v1.json');
 
-const 클로드모델 = 'claude-opus-5-5';
+const 클로드모델 = 'claude-opus-5-6';
 const 제미나이모델 = 'gemini-4-hydrogen';
 
 /**

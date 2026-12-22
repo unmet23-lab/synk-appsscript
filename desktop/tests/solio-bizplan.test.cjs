@@ -49,7 +49,7 @@ function fakeServer({left=3,failTurns=false,hold=null,holdStart=false,netAfter=n
       if(failAfter!=null&&answered>=failAfter){provider=true;throw code('PROVIDER');}
       if(hold!=null&&answered>=hold)return new Promise((_,reject)=>{const stop=()=>reject(code('CANCELLED'));if(opts.signal?.aborted)stop();else opts.signal?.addEventListener('abort',stop,{once:true});});
       answered++;if(!counted){counted=true;used++;}
-      return {value:answerFor(prompt,schema),model:'claude-opus-5-5'};
+      return {value:answerFor(prompt,schema),model:'claude-opus-5-6'};
     },
     // 같은 표로 다시 불러도 처음 결과를 돌려준다(닫힌 표 8개까지, 회사 판 99)
     finish:async(ticket,ok)=>{calls.push(['finish',ok]);if(hangFinish)return new Promise(()=>{});if(dropFinish>0){dropFinish--;throw code('NETWORK');}if(!ok&&provider&&counted){counted=false;used--;}return {counted,free:free()};},
@@ -601,8 +601,8 @@ test('서버 길 꼴: 받은 답에 글 길이와 개수를 다시 걸고, 서�
   await assert.rejects(api.status(),{code:'LOGIN'});
   api=createBizplanServer({getAccessToken:async()=>null,fetcher:respond(200,{})});
   await assert.rejects(api.status(),{code:'LOGIN'});
-  api=createBizplanServer({getAccessToken:async()=>'tok',fetcher:respond(200,{version:1,value:{notes:[{why:'abcdef'}]},model:'claude-opus-5-5'})});
-  assert.deepEqual(await api.turn('t','prompt',schema),{value:{notes:[{why:'abc'}]},model:'claude-opus-5-5'});
+  api=createBizplanServer({getAccessToken:async()=>'tok',fetcher:respond(200,{version:1,value:{notes:[{why:'abcdef'}]},model:'claude-opus-5-6'})});
+  assert.deepEqual(await api.turn('t','prompt',schema),{value:{notes:[{why:'abc'}]},model:'claude-opus-5-6'});
   api=createBizplanServer({getAccessToken:async()=>'tok',fetcher:respond(502,{error:{code:'PROVIDER',retryable:true}})});
   await assert.rejects(api.turn('t','p',schema),{code:'PROVIDER'});
 });

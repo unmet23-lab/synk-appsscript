@@ -100,7 +100,7 @@ test('5만 자를 넘는 계획서는 표를 열지 않고 횟수도 쓰지 않�
   assert.deepEqual((await s.call({ op: 'status' })).free, { limit: 3, used: 0, left: 3 });
 });
 
-test('심사 한 번: Opus 5.5로 묻고 답을 돌려주며, 마치면 한 번으로 센다. 계획서 글은 남지 않는다', async () => {
+test('심사 한 번: Opus 5.6으로 묻고 답을 돌려주며, 마치면 한 번으로 센다. 계획서 글은 남지 않는다', async () => {
   const s = setup();
   const { start, turn, finish } = await review(s);
   assert.deepEqual(start.free, { limit: 3, used: 0, left: 3 });
@@ -110,7 +110,7 @@ test('심사 한 번: Opus 5.5로 묻고 답을 돌려주며, 마치면 한 번�
   assert.deepEqual(finish.free, { limit: 3, used: 1, left: 2 });
   const sent = s.api.calls[0];
   assert.equal(sent.url, 'https://api.anthropic.com/v1/messages');
-  assert.equal(sent.body.model, 'claude-opus-5-5');
+  assert.equal(sent.body.model, 'claude-opus-5-6');
   assert.equal(sent.init.headers['x-api-key'], KEY.SOLIO_BIZPLAN_ANTHROPIC_API_KEY);
   assert.equal(sent.body.messages[0].content, PLAN);
   // Structured outputs가 받지 않는 제약은 빼고 보낸다

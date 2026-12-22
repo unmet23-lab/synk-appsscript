@@ -137,9 +137,9 @@ test('GitHub 토큰이 없거나 모르는 저장소면 아무것도 만들지 �
   } finally { t.지우기(); }
 });
 
-test('에이전트 정의: 무인 실행 규칙(브랜치만 push·배포 금지)과 Opus 5.5·auto 권한·웹 검색 끔', () => {
+test('에이전트 정의: 무인 실행 규칙(브랜치만 push·배포 금지)과 Opus 5.6·auto 권한·웹 검색 끔', () => {
   const 정의 = 클라우드.에이전트정의;
-  assert.equal(정의.model, 'claude-opus-5-5');
+  assert.equal(정의.model, 'claude-opus-5-6');
   assert.match(정의.system, /claude\/cloud-<작업 ID>/);
   assert.match(정의.system, /master·main·기본 브랜치에 커밋·push 하지 않는다/);
   assert.equal(정의.tools[0].default_config.permission_policy.type, 'auto');

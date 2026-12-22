@@ -42,7 +42,7 @@ test('결과 읽기: 한도, 로그인, 다른 모델, 꼴 없는 답, 맞는 �
   assert.equal(결과읽기(한도).종류, '한도');
   assert.equal(결과읽기('Not logged in · Please run /login').종류, '로그인');
   assert.equal(결과읽기("Claude AI usage limit reached|1734220800").종류, '한도');
-  const 오푸스 = 결과읽기(성공(답글(), ['claude-opus-5-5']));
+  const 오푸스 = 결과읽기(성공(답글(), ['claude-opus-5-6']));
   assert.equal(오푸스.종류, '오류');
   assert.match(오푸스.까닭, /claude-fable-5-2가 없다/);
   assert.equal(결과읽기(성공('JSON 없는 보고')).종류, '오류');
@@ -67,7 +67,7 @@ test('한도 계정은 건너뛰고 다음 계정의 답을 검수 폴더에 남
   assert.ok(fs.existsSync(path.join(폴더, '페이블-원문-founder.json')));
 });
 
-test('모든 계정의 Fable이 한도면 멈추지 않고 같은 차례로 Opus 5.5에게 같은 검수를 받는다(유호님 12-16)', async () => {
+test('모든 계정의 Fable이 한도면 멈추지 않고 같은 차례로 Opus 5.6에게 같은 검수를 받는다(유호님 12-16)', async () => {
   const { 폴더, fableMd } = 검수폴더();
   const 부른 = [], 알림 = [];
   const 받음 = await 페이블받기돌리기({ fableMd, 계정들, 알리기: s => 알림.push(s), 돌리기: async ({ configDir, 입력, 쓸모델 }) => {
@@ -85,7 +85,7 @@ test('모든 계정의 Fable이 한도면 멈추지 않고 같은 차례로 Opus
   assert.ok(fs.existsSync(path.join(폴더, '페이블-원문-opus대체-founder.json')));
   const 근거 = fs.readFileSync(받음.근거파일, 'utf8');
   for (const 이름 of ['기본', 'founder', 'unmet23']) assert.match(근거, new RegExp(`${이름} · claude-fable-5-2 · 한도: You've hit your weekly limit`));
-  assert.ok(알림.some(x => /claude-opus-5-5로 같은 검수를 이어 받는다/.test(x)));
+  assert.ok(알림.some(x => /claude-opus-5-6으로 같은 검수를 이어 받는다/.test(x)));
 });
 
 test('Fable이 하나라도 되면 Opus를 부르지 않고, 대체 모델 인자도 읽기 전용이다', async () => {
@@ -98,7 +98,7 @@ test('Fable이 하나라도 되면 Opus를 부르지 않고, 대체 모델 인�
   assert.deepEqual(모델들, [모델, 모델, 모델]);
   assert.equal(받음.대체, false);
   const 대신 = 인자만들기(대체모델);
-  assert.equal(대신[대신.indexOf('--model') + 1], 'claude-opus-5-5');
+  assert.equal(대신[대신.indexOf('--model') + 1], 'claude-opus-5-6');
   assert.deepEqual(대신.filter(x => x !== 대체모델), 인자.filter(x => x !== 모델));
 });
 
@@ -112,18 +112,18 @@ test('한도 없이 로그인만 풀렸거나, 대체를 끄거나, Opus까지 �
   await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: 모두한도, 대체: false }), /모든 계정.*Opus 대체/);
   assert.deepEqual(부른, [모델, 모델, 모델]);
   부른.length = 0;
-  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: 모두한도 }), e => /claude-fable-5-2와 claude-opus-5-5가 막혔다/.test(e.message) && e.지나온.length === 6);
+  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: 모두한도 }), e => /claude-fable-5-2와 claude-opus-5-6이 막혔다/.test(e.message) && e.지나온.length === 6);
   assert.deepEqual(부른, [모델, 모델, 모델, 대체모델, 대체모델, 대체모델]);
 });
 
 test('부른 모델이 아닌 모델의 답은 다음 계정으로 넘기지 않고 멈춘다', async () => {
   const { fableMd } = 검수폴더();
   let 횟수 = 0;
-  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async () => { 횟수++; return { 표준출력: 성공(답글(), ['claude-opus-5-5']), 표준오류: '', 끝: 0 }; } }), /답을 받지 않았다/);
+  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async () => { 횟수++; return { 표준출력: 성공(답글(), ['claude-opus-5-6']), 표준오류: '', 끝: 0 }; } }), /답을 받지 않았다/);
   assert.equal(횟수, 1);
   // 대체 단계에서 Opus 대신 다른 모델이 답해도 같다
   await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async ({ 쓸모델 }) => (쓸모델 === 모델 ? { 표준출력: 한도, 표준오류: '', 끝: 1 }
-    : { 표준출력: 성공(답글(), ['claude-sonnet-5-5']), 표준오류: '', 끝: 0 }) }), /claude-opus-5-5가 없다/);
+    : { 표준출력: 성공(답글(), ['claude-sonnet-5-5']), 표준오류: '', 끝: 0 }) }), /claude-opus-5-6이 없다/);
 });
 
 test('다시 검수 fable.md는 reviewInputHash를 묻지 않으므로 endMarker만 있는 답을 받고, 최종 검수 fable.md는 계속 그 칸을 요구한다(12-15)', async () => {

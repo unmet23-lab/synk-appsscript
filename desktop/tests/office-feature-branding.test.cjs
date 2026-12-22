@@ -619,7 +619,7 @@ test('REM-R2 P2-2 · P2-3: 글이 아닌 색과 번호는 VALUE다', async () =>
 
 test('워크플로우 지도: 작성과 구현(writer)에 고른 같은 회사 모델이 바로 만들기와 업무 줄 모두에 실린다', async () => {
   for (const [chosen, tool, want] of [
-    ['claude-opus-5-5', 'claude', {model: 'claude-opus-5-5'}],
+    ['claude-opus-5-6', 'claude', {model: 'claude-opus-5-6'}],
     ['claude-haiku-5-5', 'claude', {model: 'haiku'}],
     ['gpt-6.3-astra', 'codex', {model: 'gpt-6.3-astra', effort: 'high'}],
     ['gpt-6.3-astra', 'claude', {}],

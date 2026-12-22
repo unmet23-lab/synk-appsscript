@@ -222,14 +222,14 @@ function 모의클로드(답) {
 const 안전역번역 = { replyKo: '고마워요, 한국어 공부 함께 해 봐요' };
 const 답글 = (replyText, o = {}) => ({ decision: 'reply', replyText, replyLanguage: 'ko', detectedLanguage: 'ko', commentKo: o.commentKo || '', reasonKo: '일반 응원', escalationCategory: 'none', suggestedReply: '', confidence: 0.92, ...o });
 
-test('생성: 요청은 claude-opus-5-5 · max_tokens 4000 · adaptive thinking · effort medium, 외국어는 독립 번역에서 환불이 보이면 답글 생성 없이 escalate', async () => {
+test('생성: 요청은 claude-opus-5-6 · max_tokens 4000 · adaptive thinking · effort medium, 외국어는 독립 번역에서 환불이 보이면 답글 생성 없이 escalate', async () => {
   const call = 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { commentKo: '가격이 얼마예요?', detectedLanguage: 'mn' } : 답글('x')));
   const r = await 생성.generateReply({ persona: P('lab-mn'), comment: { text: 'Une ni hed ve?', author: 'v' }, allowedLanguages: doc.autoAllowedLanguages, config: doc.defaults, callClaudeImpl: call });
   assert.equal(r.action, 'escalate');
   assert.equal(r.category, 'business_inquiry');
   assert.equal(call.calls.length, 1, '번역 한 번만');
   const b = call.calls[0].body;
-  assert.deepEqual([b.model, b.max_tokens, b.thinking.type, b.output_config.effort], ['claude-opus-5-5', 4000, 'adaptive', 'medium']);
+  assert.deepEqual([b.model, b.max_tokens, b.thinking.type, b.output_config.effort], ['claude-opus-5-6', 4000, 'adaptive', 'medium']);
   assert.ok(!('tools' in b), '도구 없는 순수 호출');
 });
 

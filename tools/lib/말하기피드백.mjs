@@ -22,6 +22,7 @@ export const PRICES=Object.freeze({
  'gpt-transcribe':Object.freeze({perMinute:.0045}),
  'claude-sonnet-5-5':Object.freeze({input:2,output:10,cacheRead:.2,cacheWrite5m:2.5}),
  'claude-haiku-5-5':Object.freeze({input:.1,output:.5,cacheRead:.01,cacheWrite5m:.125}),
+ 'claude-opus-5-6':Object.freeze({input:4,output:20,cacheRead:.2,cacheWrite5m:5}),
  'claude-opus-5-5':Object.freeze({input:4,output:20,cacheRead:.2,cacheWrite5m:5})
 });
 export const LANGS=Object.freeze(['ko','en','mn']);

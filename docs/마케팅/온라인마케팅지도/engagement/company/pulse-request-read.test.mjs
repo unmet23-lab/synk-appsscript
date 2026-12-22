@@ -69,7 +69,7 @@ test('read: 키가 있으면 Claude(서버 쪽 대체 모델 켬)가 고르고, 
   assert.equal(url,'https://api.anthropic.com/v1/messages');
   assert.equal(init.headers['anthropic-beta'],'server-side-fallback-2026-07-01');
   assert.equal(body.model,READ_MODEL);
-  assert.equal(body.model,'claude-opus-5-5');
+  assert.equal(body.model,'claude-opus-5-6');
   assert.equal(body.fallbacks,'default');
   assert.equal(body.output_config.effort,'low');
   assert.equal(body.output_config.format.type,'json_schema');

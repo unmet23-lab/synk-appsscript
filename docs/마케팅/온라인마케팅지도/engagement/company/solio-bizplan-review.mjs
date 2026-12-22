@@ -40,7 +40,7 @@ import { SOLIO_CREDITS } from './solio-plans.mjs';
 //   글자 수 · 차례 수 상한은 지나치게 큰 부르기를 일찍 돌려보내는 문이다.
 //   「계획서 5만 자까지」는 PC 앱이 놓기 전에 지키는 안내다. start의 chars(앱이 알리는 계획서 크기)가 5만 자를 넘으면 표를 열지 않는 것은
 //   정직한 앱에 같은 선을 다시 알려 주는 것일 뿐, 지시문 속 계획서 크기를 지키는 장치가 아니다.
-// - 모든 차례는 Claude Opus 5.5다(묶음 읽기, 평가 항목, 심사위원). 키는 서버 환경 변수에서만 읽는다.
+// - 모든 차례는 Claude Opus 5.6이다(묶음 읽기, 평가 항목, 심사위원). 키는 서버 환경 변수에서만 읽는다.
 // - 크레딧 심사(2단계 설계 9장): 무료 3번을 다 쓴 계정이 앱에서 크레딧으로 하기를 확인받아 start에 pay:'credits'를 보내면, 표를 여는
 //   거래에서 크레딧 50개를 잡는다. 무료가 남아 있으면 무엇을 보내든 무료로 연다. 크레딧 표는 무료 횟수를 다시 보지도 바꾸지도 않고
 //   하루 몫(dayTokens)에도 넣지 않는다. 표 하나의 상한과 하루 여덟 번 선은 그대로다.
@@ -57,7 +57,7 @@ import { SOLIO_CREDITS } from './solio-plans.mjs';
 //     지난 뒤에 한다. 그래도 섞여 표의 크레딧 표시(paid · hold)를 잃은 행이 생기면 되살리지 않는다. 그 잡기는 표가 열려 있는 동안 두었다가
 //     기한에 돌려준다(설계 11장 3번, 크레딧을 잡은 일의 결과를 끝내 모르면 돌려준다).
 export const SOLIO_BIZPLAN_REVIEW_PATH = '/api/native/solio/bizplan-review';
-export const SOLIO_BIZPLAN_MODEL = 'claude-opus-5-5';
+export const SOLIO_BIZPLAN_MODEL = 'claude-opus-5-6';
 export const SOLIO_BIZPLAN_FREE = 3;
 export const SOLIO_BIZPLAN_MAX_CHARS = 50000;
 const ENDPOINT = 'https://api.anthropic.com/v1/messages';

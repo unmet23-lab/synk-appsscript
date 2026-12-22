@@ -17,7 +17,7 @@
 export const TASK_KINDS = Object.freeze(['ui_experience', 'backend_auto', 'core_astra_r3', 'public_copy']);
 
 export const LANES = Object.freeze({
-  'remote-opus': Object.freeze({ vendor: 'claude', alias: 'opus', label: '원격 오푸스 8슬롯', model: 'claude-opus-5-5', command: Object.freeze(['node', 'tools/원격오푸스워커.js', '--로컬대체']), maxSlots: 8 }),
+  'remote-opus': Object.freeze({ vendor: 'claude', alias: 'opus', label: '원격 오푸스 8슬롯', model: 'claude-opus-5-6', command: Object.freeze(['node', 'tools/원격오푸스워커.js', '--로컬대체']), maxSlots: 8 }),
   'gpt-sol': Object.freeze({ vendor: 'openai', alias: 'sol', label: '로컬 격리 GPT워커(Sol)', model: 'sol', command: Object.freeze(['node', 'tools/GPT워커.js', '--모델', 'sol']) }),
   'gpt-astra': Object.freeze({ vendor: 'openai', alias: 'astra', label: '로컬 격리 GPT워커(Astra r3)', model: 'astra', command: Object.freeze(['node', 'tools/GPT워커.js', '--모델', 'astra', '--사유', 'core_astra_r3']) }),
   // 네온은 Antigravity 심층 모델, 카본은 agy 카본 호출 — 실행 명령과 모델 식별자를 따로 둔다

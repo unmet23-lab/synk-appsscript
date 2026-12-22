@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 업종 반응 브리핑 · 나누기 — 댓글 · 쇼츠 제목 · 광고 문구를 정해 둔 주제로 나눈다(Claude Opus 5.5, effort low, 구조화 출력).
+ * 업종 반응 브리핑 · 나누기 — 댓글 · 쇼츠 제목 · 광고 문구를 정해 둔 주제로 나눈다(Claude Opus 5.6, effort low, 구조화 출력).
  * 주제는 업종 공통 + 설정의 업종 고유. 한 글이 여러 주제에 들 수 있고, 어느 것도 아니면 「기타」.
  * 같은 원자료 → 같은 숫자: 나눈 결과를 (종류·주제 목록·모델·글)의 지문으로 캐시에 두고, 다시 돌릴 때는 캐시에 없는 글만 부른다.
  * 묶음이 거절 · 잘림 · 형식 틀림으로 실패하면 반으로 쪼개 다시 부르고, 끝까지 안 되는 글은 낱말 규칙으로 나눈다(낱말로 — 페이지에 수를 밝힌다).
@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const { containsSensitiveOrPii, decisionModelEnabled } = require('../lib/판단모델.js');
 const { tryDecideYesNoBatch } = require('../lib/판단모델연결.js');
 
-const 모델 = 'claude-opus-5-5';
+const 모델 = 'claude-opus-5-6';
 const 묶음크기 = 100;
 const 최소쪼갬 = 6;
 

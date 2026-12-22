@@ -9,7 +9,7 @@ const csrf='pulse-auto-reply-test-csrf',KEY='sk-ant-api03-'+'k'.repeat(40);
 
 test('an admin key switches on automatic guides that reach the customer app and its notifications',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'synk-server-pulse-auto-reply-'));let at='2026-10-19T03:00:00.000Z';const calls=[];
-  const fakeFetch=async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,text:async()=>JSON.stringify({model:'claude-opus-5-5',stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({decision:'answer',reply:'첫 시안은 제작 중이에요. 올라오면 이 화면에서 바로 알려 드릴게요.',handoffReason:'none'})}],usage:{input_tokens:2000,output_tokens:300}})};};
+  const fakeFetch=async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,text:async()=>JSON.stringify({model:'claude-opus-5-6',stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({decision:'answer',reply:'첫 시안은 제작 중이에요. 올라오면 이 화면에서 바로 알려 드릴게요.',handoffReason:'none'})}],usage:{input_tokens:2000,output_tokens:300}})};};
   const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,schedule:false,backgroundJobsEnabled:'0',clock:()=>at,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null,pulseAutoReplyFetch:fakeFetch});
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});
   const address=await app.start(),base='http://127.0.0.1:'+address.port;
@@ -32,6 +32,7 @@ test('an admin key switches on automatic guides that reach the customer app and 
   at='2026-10-19T03:05:00.000Z';
   const asked=await customer('action',{revision:row().revision,action:'support',text:'첫 시안은 언제 볼 수 있나요?'});assert.equal(asked.status,200);
   assert.deepEqual(await app.pulseAutoReply.tick(),{handled:1});assert.equal(calls.length,1);
+  assert.equal(calls[0].body.model,'claude-opus-5-6');
   assert.doesNotMatch(JSON.stringify(calls[0].body),/PRIVATE-MAKER-NOTES/);assert.match(JSON.stringify(calls[0].body),/AUTO REPLY TEST/);
   const project=(await customer('project')).data.project,last=project.messages.at(-1);
   assert.equal(last.automated,true);assert.equal(last.authorName,'자동 안내');assert.match(last.text,/첫 시안은 제작 중이에요/);

@@ -553,7 +553,7 @@ function 만들기({
 
   const 작업 = {
     설명: '매일 건강 계기판 스냅샷과 7일 검증을 돌고, 수요일·일요일에 무료 크레딧으로 지침 군살 정리와 개선 제안을 수행한다',
-    모델: 'claude-opus-5-5',
+    모델: 'claude-opus-5-6',
     노력: 'high',
     비용상한USD: 8,
     시간제한: 45 * 60 * 1000,
@@ -1161,7 +1161,7 @@ ${교훈요약}
         const 배경 = [
           `# 배경 — 무인 자기 개선 doc-diet (${자료.id})`,
           '',
-          `Claude Opus 5.5가 시스템 건강 계기판 근거로 아래 문서를 정리했다: ${경로들.join(', ')}`,
+          `Claude Opus 5.6가 시스템 건강 계기판 근거로 아래 문서를 정리했다: ${경로들.join(', ')}`,
           `- 고치기 전: ${말.전}`,
           `- 고친 뒤: ${말.후}`,
           `- 정리 내용: ${말.무엇}`,
@@ -1188,7 +1188,7 @@ ${교훈요약}
           '',
           표식,
           '',
-          'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>',
+          'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>',
           '',
         ].join('\n');
 

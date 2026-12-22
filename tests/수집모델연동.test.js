@@ -109,7 +109,7 @@ function 오픈소스보관함() {
   return { 보관함, 날짜, 날폴더: path.join(보관함, 날짜) };
 }
 const 오픈소스답 = JSON.stringify({ hot: [], fit: [] });
-const 옛클로드답 = (모델 = 'claude-opus-5-5') => JSON.stringify({ 결과: '받음', 고른답: { hot: [], fit: [], extra: [], a1: { when: '옛 세션', take: '옛 답', skip: '' } }, 모델, 추론: null, 초: 1 });
+const 옛클로드답 = (모델 = 'claude-opus-5-6') => JSON.stringify({ 결과: '받음', 고른답: { hot: [], fit: [], extra: [], a1: { when: '옛 세션', take: '옛 답', skip: '' } }, 모델, 추론: null, 초: 1 });
 
 test('기존 SOL · 카본 · 네온 값과 허용표 · 수집 노드는 그대로 얼어 있다', () => {
   assert.deepEqual({ ...수집모델.SOL }, { 이름: 'SOL', 모델: 'gpt-6.3-astra', 추론: 'high' });
@@ -208,7 +208,7 @@ test('16KB 초과 · 시간 초과 · 깨진 JSON · 비활성 · 세션 번호 
   const 다듬음 = await 읽어(활성({ collectOss: 'gpt-6-luna', collectDesign: 'rm -rf /', bogus: 'gpt-6-luna' }, { chosen: ['collectOss', 'collectDesign', 'bogus', 'toString'], 더: { memberId: 'member-a', email: 'a@b.c' } }));
   assert.deepEqual(다듬음, { v: 1, active: true, sessionId: 세션A, assignments: { collectOss: 'gpt-6-luna' }, chosen: ['collectOss'], updatedAt: 1 });
   // 다른 회사 도구 · 고르지 않은 자리 · 수집 밖 노드는 기본값
-  const s = await 시험서버(활성({ collectOss: 'gpt-6-luna', collectDesign: 'gemini-4-neon', writer: 'claude-opus-5-5' }, { chosen: ['collectOss', 'writer'] }));
+  const s = await 시험서버(활성({ collectOss: 'gpt-6-luna', collectDesign: 'gemini-4-neon', writer: 'claude-opus-5-6' }, { chosen: ['collectOss', 'writer'] }));
   const 노 = (노드, 도구) => 수집모델.노드모델(노드, 도구, { 기본: { 모델: '기본값' }, 엔드포인트: s.엔드포인트 });
   assert.equal((await 노('collectOss', 'carbon')).출처, '기본', 'GPT 배정은 agy에 넣지 않는다');
   assert.equal((await 노('collectOss', 'claude')).출처, '기본');
@@ -228,6 +228,13 @@ test('과도기 구버전 Solio 앱이 보낸 gpt-6.2-astra는 정본 gpt-6.3-as
   assert.equal((await 수집모델.노드모델('collectContests', 'sol', { 기본: 수집모델.SOL, 엔드포인트: s.엔드포인트 })).출처, '기본');
   const 밖만 = await 시험서버(활성({ collectOss: 'gpt-6.1-astra' }));
   assert.equal(await 수집모델.워크플로우읽기({ 엔드포인트: 밖만.엔드포인트 }), null, '별칭에 없는 옛 번호');
+});
+
+test('구버전 Solio 앱이 IPC로 보낸 Opus 5.5 배정을 Opus 5.6으로 올린다', async () => {
+  assert.equal(Object.hasOwn(수집모델.허용모델, 'claude-opus-5-5'), false);
+  const s = await 시험서버(활성({ collectOss: 'claude-opus-5-5' }));
+  assert.deepEqual(await 수집모델.노드모델('collectOss', 'claude', { 엔드포인트: s.엔드포인트 }),
+    { 모델: 'claude-opus-5-6', 출처: 'solio', 선택모델ID: 'claude-opus-5-6', 세션ID: 세션A });
 });
 
 test('6.3 Astra 전환: 구버전 Solio 앱이 보낸 gpt-6.2-sol-max는 데스크톱 별칭과 같은 gpt-6.3-astra-xhigh로 올리고, 허용표에서 옛 SOL은 빠진다', async () => {
@@ -382,11 +389,11 @@ test('R8 P0-2 · P1-4 오픈소스조사: 띄우기 직전 세션이 바뀌면 �
     // B 회원으로 전환(같은 Fable이지만 다른 세션) → Claude 건너뜀, 답 파일은 덮어쓰지 않고(R10 P1-1) 보고에 Claude 없음
     r = await 돌려((s) => s.바꾸기(활성({ collectOss: 'claude-fable-5-2' }, { sessionId: 세션B })));
     assert.deepEqual(r.claude, []);
-    assert.deepEqual([r.답.결과, r.답.모델], ['받음', 'claude-opus-5-5'], '건너뛰어도 답 파일을 건드리지 않는다');
+    assert.deepEqual([r.답.결과, r.답.모델], ['받음', 'claude-opus-5-6'], '건너뛰어도 답 파일을 건드리지 않는다');
     assert.doesNotMatch(r.보고, /Claude/);
     // 로그아웃 → 건너뜀
     r = await 돌려((s) => s.바꾸기(꺼짐));
-    assert.deepEqual([r.claude, r.답.모델], [[], 'claude-opus-5-5']);
+    assert.deepEqual([r.claude, r.답.모델], [[], 'claude-opus-5-6']);
     assert.doesNotMatch(r.보고, /Claude/);
     // 같은 세션에서 다른 Claude 모델로 바뀜 → 고를 때 모델로 부르지 않는다
     r = await 돌려((s) => s.바꾸기(활성({ collectOss: 'claude-haiku-5-5' })));
@@ -456,7 +463,7 @@ test('R8 P1-4 디자인참고: 자동 Claude를 건너뛰거나 이번 회차에
     // 세션 전환 · 로그아웃 → 건너뜀, 답 파일은 건드리지 않고(R10 P1-1) 판에 Claude 없음
     for (const 바꿈 of [(s) => s.바꾸기(활성({ collectDesign: 'claude-fable-5-2' }, { sessionId: 세션B })), (s) => s.바꾸기(꺼짐), (s) => s.닫기()]) {
       r = await 돌려(바꿈);
-      assert.deepEqual([r.부름, r.답.결과, r.답.모델], [0, '받음', 'claude-opus-5-5']);
+      assert.deepEqual([r.부름, r.답.결과, r.답.모델], [0, '받음', 'claude-opus-5-6']);
       assert.deepEqual(r.판[0].reviewers, []);
       assert.equal(r.판[0].take.how, '');
     }
@@ -483,7 +490,7 @@ test('R8 P1-5 디자인참고: Claude를 명시했고 배정이 없다가 띄우
       return 조사.부르기(누가, 글내용, 시간ms, { ...옵션, 실행: a.실행 });
     };
     await 조용히(() => 디.읽기단계({ 보관함, 날짜, 시간분: 1 }, { 부르기, 엔드포인트: 서버.엔드포인트, 설정env: { SYNK_DESIGN_REVIEWERS: 'claude' } }));
-    assert.deepEqual([받음.length, 받음[0].모델, 받음[0].출처], [1, 'claude-opus-5-5', '기본'], '고를 때는 배정이 없어 기본 Opus였다');
+    assert.deepEqual([받음.length, 받음[0].모델, 받음[0].출처], [1, 'claude-opus-5-6', '기본'], '고를 때는 배정이 없어 기본 Opus였다');
     assert.deepEqual(a.부름.map((x) => 값(x.인자들, '--model')), ['claude-haiku-5-5']);
     const 답 = 읽기(path.join(보관함, 날짜, '답_claude.json'));
     assert.deepEqual([답.결과, 답.모델, 답.추론], ['받음', 'claude-haiku-5-5', null]);
@@ -623,7 +630,7 @@ test('R9 P1-4 실물 데스크톱: collectDesign에 Fable을 배정한 뒤 write
   const 처음 = wf.liveSnapshot().sessionId;
   await 바이너리(async () => {
     const { 보관함, 날짜 } = 디자인보관함();
-    const a = 도중바꿈(디자인답, async () => { assert.equal((await wf.setAssignment({ nodeId: 'reviewFinal', modelId: 'claude-opus-5-5' })).ok, true); });
+    const a = 도중바꿈(디자인답, async () => { assert.equal((await wf.setAssignment({ nodeId: 'reviewFinal', modelId: 'claude-opus-5-6' })).ok, true); });
     const 부르기 = async (누가, 글내용, 시간ms, 옵션) => {
       if (누가 !== 'claude') return { 막힘: '실패', 까닭: '시험' };
       assert.equal(옵션.선택모델.자동추가, true);

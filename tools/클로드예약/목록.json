@@ -167,7 +167,7 @@
       "worktree": "light",
       "concurrencyGroup": "browser-publish",
       "timeoutMin": 90,
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-6"
     },
     {
       "id": "synk-daily-lab-versions",
@@ -222,7 +222,7 @@
       "worktree": "full",
       "concurrencyGroup": "final-check",
       "timeoutMin": 90,
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-6"
     },
     {
       "id": "synk-monday-trend-scan-2",

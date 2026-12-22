@@ -575,8 +575,8 @@ test('답장 초안 CA5: 초안생성을 주입하지 않으면 claude-keys.json
   try { r = await 메일훑기({ p: s.w.p, fetch, now: 지금ms, 예산ms: 20_000, 시계: () => 0 }); } finally { AbortSignal.timeout = 원; }
   assert.deepEqual([r.status, r.drafts.length, r.detail.draftError], ['ok', 2, undefined]);
   assert.deepEqual(부름, [
-    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 8000, output_config: { effort: 'medium' }, 종류: '요약', 키: true, 모델: 'claude-opus-5-5' },
-    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 8000, output_config: { effort: 'medium' }, 종류: '초안', 키: true, 모델: 'claude-opus-5-5' },
+    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 8000, output_config: { effort: 'medium' }, 종류: '요약', 키: true, 모델: 'claude-opus-5-6' },
+    { 주소: 'https://api.anthropic.com/v1/messages', max_tokens: 8000, output_config: { effort: 'medium' }, 종류: '초안', 키: true, 모델: 'claude-opus-5-6' },
   ]);
   // 요약은 180초, 본문 조회는 남은 20초, 초안은 남은 20초 - 5초
   assert.ok(잰.includes(180_000));

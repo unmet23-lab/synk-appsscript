@@ -43,12 +43,16 @@ const 허용 = Object.freeze({
   'gpt-6-luna': Object.freeze({ vendor: 'gpt', 모델: 'gpt-6-luna', 추론: 'low' }),
   'gemini-4-carbon-high': Object.freeze({ vendor: 'gemini', 모델: 'gemini-4-carbon-high' }),
   'gemini-4-neon': Object.freeze({ vendor: 'gemini', 모델: 'gemini-4-neon' }),
-  'claude-opus-5-5': Object.freeze({ vendor: 'claude', 모델: 'claude-opus-5-5' }),
+  'claude-opus-5-6': Object.freeze({ vendor: 'claude', 모델: 'claude-opus-5-6' }),
   'claude-fable-5-2': Object.freeze({ vendor: 'claude', 모델: 'claude-fable-5-2' }),
   'claude-haiku-5-5': Object.freeze({ vendor: 'claude', 모델: 'claude-haiku-5-5' }),
 });
 /* 과도기에 구버전 Solio 앱이 IPC로 보내는 옛 모델 번호를 정본으로 올린다 */
-const 구형모델별칭 = Object.freeze({ 'gpt-6.2-astra': 'gpt-6.3-astra', 'gpt-6.2-sol-max': 'gpt-6.3-astra-xhigh' });
+const 구형모델별칭 = Object.freeze({
+  'gpt-6.2-astra': 'gpt-6.3-astra',
+  'gpt-6.2-sol-max': 'gpt-6.3-astra-xhigh',
+  'claude-opus-5-5': 'claude-opus-5-6',
+});
 const 해시 = (글) => crypto.createHash('sha256').update(글).digest('hex').slice(0, 16);
 const 내uid = () => (typeof process.getuid === 'function' ? process.getuid() : -1);
 const 객체 = (j) => !!j && typeof j === 'object' && !Array.isArray(j);

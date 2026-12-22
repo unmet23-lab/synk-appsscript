@@ -17,7 +17,7 @@ const packet = units => ({ name: 'p', rubric: { id: 'topik-review-r1', sha: '0'.
 const criteria = Object.fromEntries(['answer_unique', 'distractors', 'type_fit', 'level_fit', 'naturalness', 'explanation', 'culture_bias', 'exam_similarity', 'skill_fit', 'difficulty_fit'].map(c => [c, { ok: true, note: '' }]));
 const review = (verdict, solved = 1, extra = {}) => ({ solved, verdict, criteria, fixes: [], suggestedSkillId: null, suggestedDifficulty: null, summary: verdict, ...extra });
 const blind = (solved = 1, alsoDefensible = []) => ({ solved, confidence: 'high', alsoDefensible, reason: '근거' });
-const succeeded = (custom_id, value, extra = {}) => ({ custom_id, result: { type: 'succeeded', message: { model: 'claude-opus-5-5', stop_reason: 'end_turn',
+const succeeded = (custom_id, value, extra = {}) => ({ custom_id, result: { type: 'succeeded', message: { model: 'claude-opus-5-6', stop_reason: 'end_turn',
   content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(value) }], usage: { input_tokens: 10, output_tokens: 10 }, ...extra } } });
 
 test('Claude 일괄 요청: 문항마다 블라인드 풀이와 기준 검수 둘, 기준은 1시간 캐시, 블라인드에는 정답·해설이 없다', async () => {
@@ -25,9 +25,9 @@ test('Claude 일괄 요청: 문항마다 블라인드 풀이와 기준 검수 �
   const requests = claudeRequests(packet([{ ref: 'u001', view: view() }, { ref: 'u002', view: view(2) }]), { text: '기준', sha: 'x' });
   assert.deepEqual(requests.map(r => r.custom_id), ['u001-blind', 'u001-review', 'u002-blind', 'u002-review']);
   for (const r of requests) {
-    assert.equal(r.params.model, 'claude-opus-5-5');
+    assert.equal(r.params.model, 'claude-opus-5-6');
     assert.deepEqual(r.params.system[0].cache_control, { type: 'ephemeral', ttl: '1h' });
-    assert.equal(r.params.thinking, undefined); // Opus 5.5는 적응형 생각이 기본이고 끌 수 없다
+    assert.equal(r.params.thinking, undefined); // Opus 5.6은 적응형 생각이 기본이고 끌 수 없다
     assert.equal('fallbacks' in r.params, false); // 일괄은 fallbacks를 거절한다
   }
   assert.deepEqual(requests[0].params.output_config.format.schema, BLIND_SCHEMA);
@@ -297,7 +297,7 @@ test('찻집 평가 판 — W10 증거는 기준 · 판정 계약 · 두 검수�
   const lines = JSON.parse(fs.readFileSync(path.join(root, 'experiences/synk-town/town/data/lines/tea.json'), 'utf8'));
   const axes = JSON.parse(fs.readFileSync(path.join(root, 'experiences/synk-town/town/data/tea.json'), 'utf8')).axes;
   const frame = lines.find(l => l.id === 'guest.tea.req-mine.1');
-  const doc = { task: 'town-w10-tea', rubric: 'rubric-compose-r1', judge: TEA_JUDGE, reviewers: [{ stage: 'claude', model: 'claude-opus-5-5' }, { stage: 'argon', model: 'gemini-4-argon-high' }],
+  const doc = { task: 'town-w10-tea', rubric: 'rubric-compose-r1', judge: TEA_JUDGE, reviewers: [{ stage: 'claude', model: 'claude-opus-5-6' }, { stage: 'argon', model: 'gemini-4-argon-high' }],
     results: [{ id: frame.id, hash: teaReviewUnitHash(frame, axes), verdict: 'pass', levels: ['L1', 'L2'] }] };
   assert.deepEqual(teaAssessmentMetadata([frame], axes, null, doc)[frame.id].levels, ['L1', 'L2']);
   assert.deepEqual(teaAssessmentMetadata([frame], axes, null, { ...doc, reviewers: [{ stage: 'claude', model: 'x' }] })[frame.id].levels, [], '2차 검수자가 없으면 받지 않는다');

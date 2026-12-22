@@ -17,13 +17,14 @@ const 읽기 = (p) => fs.readFileSync(path.join(뿌리, p), 'utf8').replace(/\r\
 const 임시 = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synk-prompt-review-'));
 
 function 부르기(스크립트, 입력) {
-  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys, json\nsys.path.insert(0, sys.argv[1])\nimport 컷연속성검사 as k\n' + 스크립트, 도구폴더],
-    { input: JSON.stringify(입력), encoding: 'utf8' });
+  // 표준 입력이 닫히지 않는 실행 환경에서도 JSON 한 줄만 읽고 끝낸다.
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys, json\nsys.path.insert(0, sys.argv[1])\nimport 컷연속성검사 as k\n입력 = json.loads(sys.stdin.readline())\n' + 스크립트, 도구폴더],
+    { input: JSON.stringify(입력) + '\n', encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
 const 판도구 = (...a) => spawnSync('python', ['-I', '-X', 'utf8', path.join(도구폴더, '지시문검수판.py'), ...a], { encoding: 'utf8', maxBuffer: 1 << 24 });
-const 결과검사 = 'a = json.load(sys.stdin)\nprint(json.dumps(k.지시문검수결과검사(a["seq"], a["폴더"], a["판"])))';
+const 결과검사 = 'a = 입력\nprint(json.dumps(k.지시문검수결과검사(a["seq"], a["폴더"], a["판"])))';
 
 test('지시문 흠 표 — 지1부터 빈 번호 없이 줄마다 세 칸이 차 있고, 모든 줄을 검수자가 본다 · 컨셉 팩이 끄지 못한다 · 지시문 틀과 쓰는 손이 가리킨다', () => {
   const 표 = 읽기('docs/마케팅/제작양식/영상양식/지시문_흠표.md');
@@ -60,7 +61,7 @@ test('검수자 정의 — 쓰는 손(video-prompts)과 다른 모델이고, 판
 });
 
 test('지시문 지문 — 줄끝 · 줄 끝 빈칸 · 앞뒤 빈 줄은 같은 글로 보고, 글자 하나가 다르면 다른 글로 본다', { skip: 건너뜀 }, () => {
-  const [a, b, c] = 부르기('a = json.load(sys.stdin)\nprint(json.dumps([k.지시문지문(x) for x in a]))',
+  const [a, b, c] = 부르기('a = 입력\nprint(json.dumps([k.지시문지문(x) for x in a]))',
     ['ONE SHOT.\nACTION: at 0.3 s she turns.\n', '\n\nONE SHOT.  \r\nACTION: at 0.3 s she turns.\r\n\r\n', 'ONE SHOT.\nACTION: at 0.4 s she turns.\n']);
   assert.match(a, /^[0-9a-f]{16}$/);
   assert.equal(a, b);
@@ -74,7 +75,7 @@ test('지시문검수결과검사 — 검수 없음 · 고침 · 글 바뀜 · �
     const 그림 = path.join(새편, '정지', 'C1.png'); fs.writeFileSync(그림, 'x');
     const 옛때 = new Date(Date.now() - 3600_000); fs.utimesSync(그림, 옛때, 옛때);
     const 글 = 'ONE SHOT.\nACTION: at 0.3 s she turns.';
-    const 지문 = 부르기('print(json.dumps(k.지시문지문(json.load(sys.stdin))))', 글);
+    const 지문 = 부르기('print(json.dumps(k.지시문지문(입력)))', 글);
     const 적기 = (이름, 판) => { const d = path.join(새편, '검수', 이름); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, '결과.json'), JSON.stringify({ 판 })); };
     const seq = { 틀: 2, 편: { 이름: '새 편' }, detail: [{ cut: 'C1', 시작그림: '정지/C1.png' }, { cut: 'C2' }] };
     const 판 = [['C1', 글, ['C1']], ['C2', 글, ['C2']]];
@@ -147,7 +148,7 @@ test('지시문검수판.py — 판은 판마다 지문 · 컷표 줄 · 앞뒤 
     assert.equal(x.앞컷.cut, 'C1');
     assert.equal(x.뒤컷.cut, 'C3');
     assert.equal(x.컷표[0].시작그림.있음, true);
-    assert.equal(x.지문, 부르기('print(json.dumps(k.지시문지문(json.load(sys.stdin))))', fs.readFileSync(지시문파일, 'utf8')));
+    assert.equal(x.지문, 부르기('print(json.dumps(k.지시문지문(입력)))', fs.readFileSync(지시문파일, 'utf8')));
     assert.ok(Object.keys(x.인물표).includes('수아') && Object.keys(x.소품표).includes('컵'));
     assert.ok('지1' in 판.흠 && '지14' in 판.흠);
     assert.equal(판.컨셉, '감동');
@@ -247,7 +248,7 @@ test('개편 전날과 당일, 날짜 없는 편의 작성자 배정이 세 검�
   const 결과 = 부르기(`
 from pathlib import Path
 import 지시문검수판 as 판, 최상급대조 as 대조
-root = Path(json.load(sys.stdin))
+root = Path(입력)
 rows = []
 for 컨셉 in ("코믹", "감동", "B급", "멜로", "홍보"):
     for 날 in ("20261216", "20261217", None):
@@ -404,7 +405,7 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     const 옛꼴출력 = path.join(새편1201, '검수', '지시문검수_99999999-9999');
     fs.mkdirSync(옛꼴출력, { recursive: true });
     fs.writeFileSync(path.join(옛꼴출력, '결과.json'), JSON.stringify({
-      판: { C2: { 지문: 부르기('print(json.dumps(k.지시문지문(json.load(sys.stdin))))', C2지시문글), 판정: '그대로' } },
+      판: { C2: { 지문: 부르기('print(json.dumps(k.지시문지문(입력)))', C2지시문글), 판정: '그대로' } },
     }), 'utf8');
     const 옛꼴검사 = 부르기(결과검사, { seq: JSON.parse(fs.readFileSync(새컷표경로, 'utf8')), 폴더: 새편1201, 판: [['C2', C2지시문글, ['C2']]] });
     assert.equal(옛꼴검사.length, 1);
@@ -500,7 +501,7 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
 
     // GB7 · GA14 · GA4: 상위 검수자.모델이 비었거나 여럿일 때 판별 모델 누락 거절, 상위 검수자 생략 시에도 작성자 기록 보존
     fs.writeFileSync(path.join(gpt출력, '판정.json'), JSON.stringify({
-      검수자: { 모델들: ['claude-fable-5-2', 'claude-opus-5-5'] },
+      검수자: { 모델들: ['claude-fable-5-2', 'claude-opus-5-6'] },
       판: Object.fromEntries(컷이름들.map((id, idx) => [id, { 판정: '그대로', 흠: [], 고칠것: [], ...(idx === 0 ? { 모델: 'claude-fable-5-2' } : {}) }])),
     }), 'utf8');
     const 일부모델누락 = 판도구('적기', gpt출력);
@@ -577,7 +578,7 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     }, '허용 목록 외 모든 환경변수 및 외부 설정 차단 확인');
     const claude결과 = JSON.parse(fs.readFileSync(path.join(claude출력, '결과.json'), 'utf8'));
     assert.equal(claude결과.검수자.작성자, 'gpt');
-    assert.deepEqual(claude결과.검수자.모델들, ['claude-opus-5-5']);
+    assert.deepEqual(claude결과.검수자.모델들, ['claude-opus-5-6']);
     assert.equal(claude결과.판.C2.판정, '고침');
 
     // GB9: 컷표에 gemini 하나만 적힌 비주얼 공동 주전 편에서 검수 실행 시 재귀 충돌 없이 Claude 눈으로 완주한다
@@ -585,7 +586,7 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     assert.equal(공동완주.status, 2, 공동완주.stdout + 공동완주.stderr);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(공동작성편, '검수', '공동완주', '결과.json'), 'utf8')).검수자.작성자들, ['gemini', 'gpt']);
 
-    // GA8: 다중 묶음에서 첫 묶음은 Fable 5.2가 보고 둘째 묶음부터 한도 대체로 Opus 5.5가 보면 두 모델이 모두 정확히 남는다
+    // GA8: 다중 묶음에서 첫 묶음은 Fable 5.2가 보고 둘째 묶음부터 한도 대체로 Opus 5.6이 보면 두 모델이 모두 정확히 남는다
     const 다중gpt편 = path.join(바탕, '다중gpt편_20261201');
     fs.cpSync(다중편, 다중gpt편, { recursive: true });
     const 다중gpt표 = JSON.parse(fs.readFileSync(path.join(다중gpt편, '컷표.json'), 'utf8'));
@@ -616,9 +617,9 @@ test('12-01 타사 지시문 검수(검수 하위 명령) 및 최상급대조 �
     const 혼합검수 = 환경실행('지시문검수판.py', ['검수', 다중gpt편, '--출력', 혼합출력], { SYNK_CLAUDE_BIN: 가짜혼합claude });
     assert.equal(혼합검수.status, 0, 혼합검수.stdout + 혼합검수.stderr);
     const 혼합결과 = JSON.parse(fs.readFileSync(path.join(혼합출력, '결과.json'), 'utf8'));
-    assert.deepEqual(혼합결과.검수자.모델들, ['claude-fable-5-2', 'claude-opus-5-5']);
+    assert.deepEqual(혼합결과.검수자.모델들, ['claude-fable-5-2', 'claude-opus-5-6']);
     assert.equal(혼합결과.판.M1.모델, 'claude-fable-5-2');
-    assert.equal(혼합결과.판.M14.모델, 'claude-opus-5-5');
+    assert.equal(혼합결과.판.M14.모델, 'claude-opus-5-6');
 
     // 4) GA4 · GA8: 최상급대조.py 눈gpt 공동 편집 거절 및 동시 적기 원자적 잠금 보존
     const 회차 = path.join(편, '검수', '최상급_20261201-0400');
@@ -726,7 +727,7 @@ globalThis.fetch = async (url, init) => {
     SYNK_CLAUDE_REVIEW_KEY_LEDGER: path.join(바탕, '키기록.jsonl'), NODE_OPTIONS: `--require "${가짜fetch.replace(/\\/g, '/')}"`,
   };
   const 읽은줄들 = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
-  const F = 'claude-fable-5-2', O = 'claude-opus-5-5';
+  const F = 'claude-fable-5-2', O = 'claude-opus-5-6';
   let 번호 = 0;
   const 돌리기 = (규칙들, { 인자 = [], 환경 = 키환경 } = {}) => {
     for (const f of [부른기록, API기록]) fs.rmSync(f, { force: true });
@@ -844,7 +845,7 @@ test('CB2 · GB4 · GB2 지시문검수판.py — 무료 API 부르기의 실행
   t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
   const 가짜 = (이름, 글) => { const p = path.join(바탕, 이름); fs.writeFileSync(p, 글, 'utf8'); return p; };
   const 배열답 = 가짜('array.js', "process.stdout.write('[1,2]');");
-  const 받음답 = 가짜('ok.js', "process.stdout.write(JSON.stringify({ text: '{}', selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · hoyoointernational)' }));");
+  const 받음답 = 가짜('ok.js', "process.stdout.write(JSON.stringify({ text: '{}', selectedModel: 'claude-opus-5-6 (무료 API 크레딧 · hoyoointernational)' }));");
   const 깨진답 = 가짜('broken.js', "process.stdout.write('{ 깨짐');");
   const 거짓답 = 가짜('partial.js', "process.stdout.write(JSON.stringify({ 계정들: [{ 이름: '기본', configDir: null }], 전체확인됨: false, 사유: '시험' }));");
   const 코드 = [
@@ -870,7 +871,7 @@ test('CB2 · GB4 · GB2 지시문검수판.py — 무료 API 부르기의 실행
   const o = JSON.parse(r.stdout.trim().split('\n').pop());
   assert.deepEqual(o.배열, [null, null, 4]);
   assert.match(r.stderr, /JSON 객체가 아니다/);
-  assert.deepEqual(o.받음, ['{}', 'claude-opus-5-5 (무료 API 크레딧 · hoyoointernational)', 0]);
+  assert.deepEqual(o.받음, ['{}', 'claude-opus-5-6 (무료 API 크레딧 · hoyoointernational)', 0]);
   assert.equal(o.받음회사, 'claude');
   assert.deepEqual(o.실행실패, [null, null, 4]);
   assert.deepEqual(o.서브실패, [null, null, 4]);

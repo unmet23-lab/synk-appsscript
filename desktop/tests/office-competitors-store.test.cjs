@@ -726,7 +726,7 @@ test('RSS가 바뀌거나 링크에 캐시 방지·이메일 쿼리가 붙어도
 });
 
 test('단계마다 정해진 모델로 부르고 Claude는 별칭이 아닌 정식 이름을 쓴다',async t=>{
-  const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.3-astra',effort:'high'}}};
+  const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-6'},codex:{model:'gpt-6.3-astra',effort:'high'}}};
   for(const level of [undefined,1,2,3])for(const provider of ['claude','codex']){
     const f=await setup(t);
     await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});

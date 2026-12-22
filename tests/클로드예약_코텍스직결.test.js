@@ -744,7 +744,7 @@ test('inspectTestWeakening: git 실패 · 시간 초과 · 예외 · 잘못된 �
 // ───────────────────────── 공통.buildAdapterPrompt ─────────────────────────
 
 test('buildAdapterPrompt(GA10): comprehensionBrief가 비면 줄이 늘지 않고(\'\' · 공백 · undefined · 생략 모두 같음), 있으면 안내 블록 끝(--- 앞)에 붙는다', () => {
-  const task = { ...C.loadCatalog().tasks.find((x) => x.id === 'origin-build-shift'), model: 'claude-opus-5-5' };
+  const task = { ...C.loadCatalog().tasks.find((x) => x.id === 'origin-build-shift'), model: 'claude-opus-5-6' };
   const skillText = '---\nname: x\ndescription: y\n---\n\n# 본문\n할 일\n';
   for (const remoteEnabled of [true, false]) {
     const args = { task, skillText, worktreePath: 'W', nowIso: '2026-12-12T00:00:00.000Z', remoteEnabled };
@@ -756,7 +756,7 @@ test('buildAdapterPrompt(GA10): comprehensionBrief가 비면 줄이 늘지 않�
     for (const must of [
       '- 이미 전용 회차 워크트리 W 안에서 origin/master 기준으로 시작했고 `node tools/예약사본.js 들기 --실행`을 마쳤다.',
       '`mcp__ccd_session_mgmt__archive_session`',
-      '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
+      '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.6로 이어서 진행한다.',
       '- 마감 45분 전까지 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라.',
       '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
     ]) assert.ok(head.includes(must), must);
@@ -838,7 +838,7 @@ function runFixture() {
     if (!extraEnv || !('SYNK_COMPREHENSION_ENFORCE' in extraEnv)) delete env.SYNK_COMPREHENSION_ENFORCE;
     return runScheduledTask({
       // 이 fixture는 Claude 구독 경로와 기존 워커 계약을 검사한다. 실제 구독 분기는 네온 통합 시험에서 확인한다.
-      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-5' } : t) },
+      catalog: { ...C.loadCatalog(), tasks: C.loadCatalog().tasks.map(t => t.mode === 'local-rotate' ? { ...t, model: 'claude-opus-5-6' } : t) },
       id, stateDir: f.stateDir, appTasksDir: f.appTasksDir, repoRoot: f.codeRoot, mainRepo: g.repo, wtRoot: path.join(g.dir, 'wt'),
       notifyImpl: async () => ({ ok: true }), slotWaitMs: 200, slotPollMs: 20, workDir: f.ext, env, ...rest,
     });

@@ -822,8 +822,8 @@ def claude구독계정들():
 
 def claude무료API부르기(질문, 그림들):
     """결제 수단 없는 무료 Claude API 키로 한 번 묻는다 → (답글, 모델, 코드). 코드 3은 무료 키까지 모두 소진.
-    모델은 무료 API가 돌려준 selectedModel(「claude-opus-5-5 (무료 API 크레딧 · <키이름>)」)이라 구독 Opus와 기록에서 구별된다."""
-    모델 = "claude-opus-5-5"
+    모델은 무료 API가 돌려준 selectedModel(「claude-opus-5-6 (무료 API 크레딧 · <키이름>)」)이라 구독 Opus와 기록에서 구별된다."""
+    모델 = "claude-opus-5-6"
     print(f"지시문검수판: Claude 구독 계정이 모두 한도다 — 무료 Claude API 크레딧({모델})으로 이어 간다", file=sys.stderr)
     입력 = json.dumps({"prompt": 질문, "images": 그림들, "model": 모델, "용도": "prompt-review-fallback"}, ensure_ascii=False)
     try:
@@ -983,7 +983,7 @@ def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=
             return None, None, 4  # 로그인만 막혔다 — API 크레딧으로 넘기지 않는다
         opus한도계정, opus로그인실패 = [], []
         for 계정 in fable한도계정:
-            꼴, 답글, 실제모델 = 한번("claude-opus-5-5", 계정)
+            꼴, 답글, 실제모델 = 한번("claude-opus-5-6", 계정)
             if 꼴 == "받음":
                 답저장(답글)
                 return 답글, 실제모델, 0
@@ -1010,7 +1010,7 @@ def claude검수부르기(판, 그림목록, 작성표시, 출력, 묶음번호=
             (
                 "이 메시지에 첨부된 그림들을 아래 「그림 대응표」 차례대로 직접 보고 JSON만 답한다.\n\n"
                 if 복사표시 else "아래 글만으로 판단해 JSON만 답한다.\n\n"
-            ) + 검수질문(판, 복사표시, 작성표시, "claude-opus-5-5"),
+            ) + 검수질문(판, 복사표시, 작성표시, "claude-opus-5-6"),
             [str(방 / 이름) for 이름, _ in 복사표시],
         )
         if 코드 == 0:

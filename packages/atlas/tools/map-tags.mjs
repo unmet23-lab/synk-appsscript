@@ -21,7 +21,7 @@ import { ALL_ITEMS, MULTI_ONLY, tagContent } from './map-tags-content.mjs';
 const require = createRequire(import.meta.url);
 // r2(11-11): r1에 낱말 뜻(표제어 하나) · 보조 용언과 부정 「안 · 못」은 문형 — 두 줄을 더함(낱말 뜻 고르기와 함께).
 export const RUBRIC_ID = 'atlas-tags-r2';
-const CLAUDE_MODEL = 'claude-opus-5-5';
+const CLAUDE_MODEL = 'claude-opus-5-6';
 // 11-11 유호님 「제미나이 관련한 검수 … 전부 카본(max)」 — 아르곤 검수 모델은 Gemini 4 Carbon high(agy의 가장 높은 수준).
 const ARGON = { model: 'gemini-4-carbon', thinking: 'high', label: 'gemini-4-carbon-high' };
 const WORK = path.join(REPO_ROOT, '.tmp', 'atlas-map-tags');

@@ -33,7 +33,7 @@ test('지도: 3열(기획과 작성 → 검수 시스템 → 수집 시스템)�
   const sc = wfMapScene(view(DEFAULT), { sel: 'reviewPrimary' });
   assert.deepEqual(sc.columns.map(c => [c.title, c.cards.map(k => k.id)]), [['기획과 작성', ['writer']], ['검수 시스템', ['reviewPrimary', 'reviewFinal']], ['수집 시스템', ['collectDesign', 'collectOss', 'collectContests']]]);
   const writer = sc.columns[0].cards[0];
-  assert.deepEqual([writer.name, writer.model, writer.vendor, writer.conn, writer.fallback], ['작성과 구현', 'Claude Opus 5.5', 'Anthropic', '연결됨', 'GPT 6.3 Astra']);
+  assert.deepEqual([writer.name, writer.model, writer.vendor, writer.conn, writer.fallback], ['작성과 구현', 'Claude Opus 5.6', 'Anthropic', '연결됨', 'GPT 6.3 Astra']);
   assert.equal(sc.columns[1].cards[0].sel, true);
   assert.equal(sc.columns[2].cards[1].name, 'GitHub와 허깅페이스 수집');
   assert.equal(sc.columns[2].cards[1].conn, '미연결', 'Gemini 구독이 없으면 미연결');

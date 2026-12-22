@@ -15,7 +15,7 @@ const { spawnSync } = require('node:child_process');
 const 지금 = new Date('2026-11-27T00:30:00Z');   // KST 11-27 09:30
 const 묶음 = 'event-' + 'a'.repeat(24);
 const 원천 = ["const 파이썬 = 'p';", 'const 판단언제 = {};', 'const 설정 = {', '  permissions: { allow: [], deny: [] },', '};', 'function 줄(x) { return x.trim(); }',
-  'module.exports = {', "  모델: 'claude-opus-5-5',", '  줄,', '  async 사전확인() { return { 할일: false }; },', '  인자() {', "    return ['-p'];", '  },', '};', ''].join('\n');
+  'module.exports = {', "  모델: 'claude-opus-5-6',", '  줄,', '  async 사전확인() { return { 할일: false }; },', '  인자() {', "    return ['-p'];", '  },', '};', ''].join('\n');
 const 고친원천 = 원천.replace('return x.trim();', "return String(x ?? '').trim();");
 const 새시험 = 'tests/알림고침-팁빈값.test.js';
 const 새시험글 = "const test = require('node:test');\nconst assert = require('node:assert/strict');\ntest('빈 값도 넘긴다', () => assert.equal(require('../tools/크레딧작업/팁적용안.js').줄(undefined), ''));\n";
@@ -106,7 +106,7 @@ test('인자: 파일 도구만, 고치기는 그 종류의 원천과 새 시험 
   assert.equal(값('--permission-mode'), 'dontAsk');
   assert.equal(값('--setting-sources'), '');
   assert.equal(값('--max-budget-usd'), '6');
-  assert.equal(값('--model'), 'claude-opus-5-5');
+  assert.equal(값('--model'), 'claude-opus-5-6');
   const 설정 = JSON.parse(값('--settings'));
   assert.deepEqual(설정.permissions.allow, ['Edit(//c/x/시도/repo/tools/크레딧작업/팁적용안.js)', 'Edit(//c/x/시도/repo/tools/크레딧작업/팁판단자료.js)',
     'Edit(//c/x/시도/repo/tests/알림고침-팁*.test.js)', 'Write(//c/x/시도/repo/tests/알림고침-팁*.test.js)']);
@@ -138,7 +138,7 @@ test('사후: 고치고 GPT가 먼저 읽고 격리 시험(고치기 전 깨짐 
   assert.deepEqual([올.원천, 올.새시험], [['tools/크레딧작업/팁적용안.js'], [새시험]]);
   assert.match(올.메시지, /^알림 고침\(무인\): 팁 적용안 처리 · 실패 — 빈 값을 거르는 줄을 더함/);
   assert.match(올.메시지, /새 시험 1개가 고치기 전 1개 실패 → 고친 뒤 \d+\/\d+ 통과/);
-  assert.match(올.메시지, /Co-Authored-By: Claude Opus 5\.5/);
+  assert.match(올.메시지, /Co-Authored-By: Claude Opus 5\.6/);
   assert.ok(fs.existsSync(path.join(f.고침방, 기록.id, 'patch.diff')), '고침안이 남는다');
   assert.equal(fs.existsSync(자료.사본), false, '사본은 지운다');
 });

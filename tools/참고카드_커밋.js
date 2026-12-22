@@ -31,7 +31,7 @@ const { 살피기 } = require('./git잠금.js');
 
 const 저장소 = path.resolve(__dirname, '..');
 const 경로 = 'docs/참고카드';
-const 서명 = 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>';
+const 서명 = 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>';
 
 function git(args, { env, input } = {}) {
   return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {

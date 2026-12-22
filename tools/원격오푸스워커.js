@@ -477,7 +477,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
 const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯', '--슬롯범위', '--크레딧임박일', '--동기화경로']);
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null, 슬롯범위: null,
+  const 옵션 = { model: 'claude-opus-5-6', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null, 슬롯범위: null,
     크레딧: false, 구독만: false, 크레딧임박일: null, 동기화경로: [], 기억안함: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -2207,7 +2207,7 @@ function 클로드명령({ 작업ID, 앞길, args, 한도초 = null, 시도 = 1,
   let 키읽기 = '';
   if (크레딧) {
     const i = args.indexOf('--model');
-    const 하위모델 = String(모델 || (i >= 0 ? args[i + 1] : '') || 'claude-opus-5-5');
+    const 하위모델 = String(모델 || (i >= 0 ? args[i + 1] : '') || 'claude-opus-5-6');
     // /bin/sh -c '…' 안에 큰따옴표로 들어간다 — 따옴표 · $ · 역따옴표 · 역슬래시가 들어갈 수 없는 꼴만 받는다.
     // Fable은 여기서 막지 않는다 — auto의 명령 길이 사전 검사도 이 함수를 부르고, 크레딧 시도 자체는 한번돌리기크레딧이 Fable을 거부한다.
     if (!/^[A-Za-z0-9._:@\[\]\/-]+$/.test(하위모델)) throw new 인자오류(`크레딧 실행의 모델 이름을 쓸 수 없다(${짧게(하위모델, 80)})`);

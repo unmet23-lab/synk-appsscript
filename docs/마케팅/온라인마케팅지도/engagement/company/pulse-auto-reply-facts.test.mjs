@@ -30,7 +30,7 @@ const kst=iso=>new Date(Date.parse(iso)+9*3600000).toISOString().slice(0,16).rep
 async function fixture(t){
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-auto-reply-facts-'));let offset=0;const calls=[];
   const clock=()=>new Date(Date.now()+offset).toISOString();
-  let hold=null;const fakeFetch=async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});if(hold){const run=hold;hold=null;await run();}return {ok:true,status:200,text:async()=>JSON.stringify({model:'claude-opus-5-5',stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({decision:'answer',reply:'지금 화면에 보이는 대로 진행하고 있어요.',handoffReason:'none'})}],usage:{input_tokens:2000,output_tokens:300}})};};
+  let hold=null;const fakeFetch=async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});if(hold){const run=hold;hold=null;await run();}return {ok:true,status:200,text:async()=>JSON.stringify({model:'claude-opus-5-6',stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({decision:'answer',reply:'지금 화면에 보이는 대로 진행하고 있어요.',handoffReason:'none'})}],usage:{input_tokens:2000,output_tokens:300}})};};
   const options={dataDir:join(directory,'server'),clientIntakeDir:join(directory,'inbox'),host:'127.0.0.1',port:0,origin:'http://127.0.0.1:0',allowTestHost:true,schedule:false,workNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,pulseRequestFreeBytes:async()=>100*1024**3,clock,pulseAutoReplyFetch:fakeFetch};
   const app=createCompanyApp(options),address=await app.start(),base='http://127.0.0.1:'+address.port;
   const admin=app.store.createUser({name:'관리자',email:'founder@pulse-synthetic.test',role:'admin'});

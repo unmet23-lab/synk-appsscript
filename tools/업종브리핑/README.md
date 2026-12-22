@@ -22,8 +22,8 @@ node --test tests/업종브리핑.test.js
 | 유튜브 | YouTube Data API(수요 스캔 `API부르개`, LAB 자격, 읽기만) | 「못 읽음」 — 영상 · 댓글 칸이 빈다 |
 | 네이버 | ego(lite) 안 데이터랩 `page.fetch`(10분 상한) | 쇼핑 · 검색 갈래마다 따로 「못 읽음」 |
 | 메타 | ego(lite) 안 광고 라이브러리(6분 상한) | 광고 칸이 빈다 |
-| 나누기 | Claude Opus 5.5 effort low, 지문 캐시 | 반으로 쪼개 다시 → 끝내 안 되면 낱말 규칙(페이지에 수를 밝힘) |
-| 글 | Claude Opus 5.5 effort high, 검사 세 번 | 숫자만 담은 페이지 + 까닭 |
+| 나누기 | Claude Opus 5.6 effort low, 지문 캐시 | 반으로 쪼개 다시 → 끝내 안 되면 낱말 규칙(페이지에 수를 밝힘) |
+| 글 | Claude Opus 5.6 effort high, 검사 세 번 | 숫자만 담은 페이지 + 까닭 |
 
 ## 설정(`설정/<이름>.json`) — 업종 몫만
 

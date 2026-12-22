@@ -26,7 +26,7 @@ const 클로드 = require('./lib/클로드키.js');
 
 const 주소 = 'https://api.anthropic.com';
 const 베타 = 'managed-agents-2026-04-01';
-const 모델 = 'claude-opus-5-5';
+const 모델 = 'claude-opus-5-6';
 const 저장소표 = Object.freeze({
   'synk-appsscript': { url: 'https://github.com/unmet23-lab/synk-appsscript' },
   'SYNK-talk': { url: 'https://github.com/unmet23-lab/SYNK-talk' },

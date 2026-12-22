@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { 가리기, 가린끝, JSON읽기, 원자JSON, 자식환경, 돌리기, 샌드박스실행준비 } from './공통.mjs';
 
 const 클로드 = createRequire(import.meta.url)('../../lib/클로드키.js');
-export const 모델 = 'claude-opus-5-5';
+export const 모델 = 'claude-opus-5-6';
 export const 기본CLI = '/opt/synk-auto/bin/claude';
 
 export class 클로드오류 extends Error { constructor(code, m = code) { super(m); this.code = code; } }

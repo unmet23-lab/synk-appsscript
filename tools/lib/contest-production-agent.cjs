@@ -3,7 +3,7 @@
 // 공모 원문만 입력한다. API 키는 호출 프로세스에만 있고 세션에는 저장소, 자격증명, 도구를 붙이지 않는다.
 const { createHash } = require('node:crypto');
 
-const model = 'claude-opus-5-5';
+const model = 'claude-opus-5-6';
 const environment = {
   name: 'SYNK private contest planning',
   config: { type: 'cloud', networking: { type: 'limited', allow_package_managers: false, allow_mcp_servers: false, allowed_hosts: [] } },

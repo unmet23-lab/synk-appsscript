@@ -47,7 +47,7 @@
  *   적는다(5 MiB 로테이션 · 쓰기 실패 무시). node --test · SYNK_CLAUDE_BIN 시험 맥락은 경고 · 장부를 모두 생략한다.
  *
  * 규칙
- * - 지시문은 기본 stdin, --지시문 파일이 있으면 그 파일. 기본 모델 claude-opus-5-5, 언제나 --permission-mode auto.
+ * - 지시문은 기본 stdin, --지시문 파일이 있으면 그 파일. 기본 모델 claude-opus-5-6, 언제나 --permission-mode auto.
  * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 후보마다 정리된 환경과 실행과 같은 폴더(--작업폴더, 없으면 지금 폴더)에서
  *   `claude auth status`를 보고 loggedIn · authMethod claude.ai · apiProvider firstParty인 후보만 남긴다(실행이나 읽기에 실패하면 확인실패).
  *   중복은 email과 조직을 둘 다 알 때만 뺀다(email|id:orgId, orgId가 없으면 email|name:orgName). 조직을 모르면 같은 email이라도 둘 다 둔다.
@@ -183,7 +183,7 @@ function 넘길인자검사(넘길) {
 }
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null, 로컬사유: null, 동기화경로: [], 기억안함: false };
+  const 옵션 = { model: 'claude-opus-5-6', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null, 로컬사유: null, 동기화경로: [], 기억안함: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }

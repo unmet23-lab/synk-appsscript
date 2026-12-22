@@ -303,7 +303,7 @@ test('클로드실행: 키 묶음을 잠깐 펴고 모델을 띄우기 전에 �
     assert.equal(cmd, '/opt/synk-auto/bin/claude');
     assert.deepEqual(fs.readdirSync(tmpRoot).filter((x) => x.startsWith('synk-auto-keys-')), [], '모델이 도는 동안 키 파일이 없다');
     assert.ok(o.env.CLAUDE_CONFIG_DIR.startsWith(tmpRoot));
-    assert.deepEqual([args[args.indexOf('--model') + 1], args[args.indexOf('--permission-mode') + 1], args.includes('--no-session-persistence')], ['claude-opus-5-5', 'dontAsk', true]);
+    assert.deepEqual([args[args.indexOf('--model') + 1], args[args.indexOf('--permission-mode') + 1], args.includes('--no-session-persistence')], ['claude-opus-5-6', 'dontAsk', true]);
     const perm = JSON.parse(args[args.indexOf('--settings') + 1]).permissions;
     assert.ok(perm.deny.includes('Read(//run/credentials/**)') && perm.deny.includes('Bash(git push:*)'));
     for (const k of ['CREDENTIALS_DIRECTORY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_AUTH_TOKEN']) assert.equal(o.env[k], undefined, k);
@@ -349,7 +349,7 @@ test('클로드API요약: 같은 묶음의 무료 키만 차례로 쓰고, 다 �
   const tmpRoot = path.join(d, 'tmp'); fs.mkdirSync(tmpRoot);
   const credFile = write(path.join(d, 'claude-keys.json'), JSON.stringify(번들()));
   const 키들 = [];
-  const fetch = async (u, o) => { 키들.push(o.headers['x-api-key']); assert.equal(JSON.parse(o.body).model, 'claude-opus-5-5'); return 키들.length === 1 ? 응답(400, 부족) : 응답(200, { content: [{ type: 'text', text: '요약 줄' }], usage: { input_tokens: 1, output_tokens: 1 } }); };
+  const fetch = async (u, o) => { 키들.push(o.headers['x-api-key']); assert.equal(JSON.parse(o.body).model, 'claude-opus-5-6'); return 키들.length === 1 ? 응답(400, 부족) : 응답(200, { content: [{ type: 'text', text: '요약 줄' }], usage: { input_tokens: 1, output_tokens: 1 } }); };
   assert.equal(await 클로드API요약({ credFile, stateDir: path.join(d, 's'), 입력: 'x', fetch, tmpRoot }), '요약 줄');
   assert.equal(new Set(키들).size, 2);
   await assert.rejects(클로드API요약({ credFile, stateDir: path.join(d, 's2'), 입력: 'x', fetch: async () => 응답(400, 부족), tmpRoot }), (e) => e.code === 'NO_CLAUDE_KEY');

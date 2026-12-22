@@ -27,7 +27,7 @@ export const WF_PRESET_SAY = Object.freeze({
 export const WF_CUSTOM_SAY = '직접 고른 모델 구성입니다.';
 /* 모델 강점 한 줄(본체 설명을 화면 말로 다듬었다) */
 export const WF_MODEL_STRENGTH = Object.freeze({
-  'claude-opus-5-5': '복잡한 구현과 긴 문서 작성에 강합니다',
+  'claude-opus-5-6': '복잡한 구현과 긴 문서 작성에 강합니다',
   'claude-fable-5-2': '설계 검토와 최종 품질 검수에 강합니다',
   'claude-haiku-5-5': '빠르고 가벼운 첫 분류에 맞습니다',
   'gpt-6.3-astra-xhigh': '독립 교차 검수와 정밀 구조 점검에 강합니다',

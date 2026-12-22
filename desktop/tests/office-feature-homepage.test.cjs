@@ -839,10 +839,10 @@ test('REM-R3-BB P1-5: 값이 없는 칸이 섞여도 나머지를 저장한다',
 test('워크플로우 지도: 초안과 고치기 모두 작성과 구현(writer)에 고른 같은 회사 모델로 부르고, 디자인 참고 수집 자리는 보지 않는다', async () => {
   const strip = ({timeoutMs, signal, ...rest}) => rest;
   for (const [map, want] of [
-    [{collectDesign: 'claude-fable-5-2', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
+    [{collectDesign: 'claude-fable-5-2', writer: 'claude-opus-5-6'}, {model: 'claude-opus-5-6'}],
     [{writer: 'claude-haiku-5-5'}, {model: 'haiku'}],
     [{collectDesign: 'claude-fable-5-2'}, {}],
-    [{collectDesign: 'gpt-6.3-astra-xhigh', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
+    [{collectDesign: 'gpt-6.3-astra-xhigh', writer: 'claude-opus-5-6'}, {model: 'claude-opus-5-6'}],
     [{collectDesign: 'gemini-4-carbon-high'}, {}],
     [{}, {}],
   ]) {
