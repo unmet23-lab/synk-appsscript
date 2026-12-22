@@ -8,6 +8,64 @@ const observed = key => { actions[key] = Math.round(performance.now() - actionSt
 w.setBackgroundThrottling(false);
 const until=async(expr,n=200)=>{for(let i=0;i<n;i++){if(await run(expr))return;await wait(130)}throw Error('Timeout '+expr)};
 const clickText=async t=>{const find="Array.from(document.querySelectorAll('button')).find(b=>b.getClientRects().length&&b.innerText.trim().startsWith("+JSON.stringify(t)+")&&!b.disabled)";await until('!!'+find);await run(find+'.click()')};
+// Observe the installed renderer without changing its navigation or motion.
+function observeEntry() {
+  const root = document.querySelector('#portal-entry');
+  if (!root) return false;
+  const samples = [], start = performance.now();
+  let previous, frames = 0, last = start, longest = 0, ended = false, stoppedAtMs = null;
+  const read = () => {
+    const setup = root.querySelector('[data-places-nav] [data-orb-arg="setup"]');
+    const stage = root.querySelector('[data-ui][data-space]');
+    const row = {
+      auth: root.dataset.portalAuthStatus === 'signed-in',
+      entered: root.dataset.portalState === 'entered',
+      app: root.dataset.orbClient === 'app',
+      layer: stage?.dataset.ui === 'app',
+      shutter: stage?.dataset.shutter === 'open',
+      noHiddenAttribute: !!setup && !setup.closest('[hidden]'),
+      inert: !!setup?.closest('[inert]'),
+      enabled: !!setup && !setup.disabled
+    };
+    const key = JSON.stringify(row);
+    if (previous !== key && samples.length < 64) {
+      samples.push({ ms: Math.round(performance.now() - start), ...row });
+      previous = key;
+    }
+  };
+  const observer = new MutationObserver(read);
+  observer.observe(root, { subtree: true, childList: true, attributes: true,
+    attributeFilter: ['data-portal-auth-status','data-portal-state','data-orb-client','data-ui','data-shutter','inert','hidden','disabled'] });
+  const tick = () => {
+    if (ended) return;
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+    frames++;
+    if (now - start > 30000) { stoppedAtMs = Math.round(now - start); observer.disconnect(); return; }
+    requestAnimationFrame(tick);
+  };
+  read();
+  requestAnimationFrame(tick);
+  window.__solioReadEntry = () => {
+    if (stoppedAtMs === null) longest = Math.max(longest, performance.now() - last);
+    ended = true;
+    observer.disconnect();
+    read();
+    return { samples, frames, stoppedAtMs, longestFrameMs: Math.round(longest), elapsedMs: Math.round(performance.now() - start),
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches, hidden: document.hidden };
+  };
+  return true;
+}
+const observingEntry = await (async () => {
+  try { return await run('(' + observeEntry.toString() + ')()') ? null : 'portal-absent'; }
+  catch { return 'observe-failed'; }
+})();
+async function readEntry() {
+  if (observingEntry) return { missing: observingEntry };
+  try { return await run("window.__solioReadEntry?.() ?? null") ?? { missing: "document-changed" }; }
+  catch { return { missing: 'read-failed' }; }
+}
 if(step==='1'){
  const button="Array.from(document.querySelectorAll('[data-orb-act=signin]')).find(b=>b.getClientRects().length&&!b.disabled&&!b.closest('[inert]'))";
  await until("!!"+button);
@@ -25,11 +83,14 @@ const ready = async (selector) => {
   const node = 'document.querySelector(' + JSON.stringify(selector) + ')';
   await until(node + '?.getClientRects().length && !' + node + '.disabled && !' + node + '.closest("[inert]")');
   const readyAt = performance.now();
+  if (navigation.length === 0) times.entry = await readEntry();
+  const clickAt = performance.now();
   await run(node + ".scrollIntoView({block:'center'}); " + node + '.click()');
-  navigation.push({ waitMs: Math.round(readyAt - start), clickMs: Math.round(performance.now() - readyAt) });
+  navigation.push({ waitMs: Math.round(readyAt - start), clickMs: Math.round(performance.now() - clickAt) });
 };
 // In order: shop, field, then save for a new account. No user input is collected.
 const times = { homeMs: Date.now() - beganAt, actions, navigation };
+// Read immediately before the first click, so it cannot include work from opening the room.
 begin();
 await ready('[data-places-nav] [data-orb-act="place"][data-orb-arg="setup"]');
 await ready('[data-room="solio-shop"] [data-sec="work"] button[data-sh^="field:"]');
