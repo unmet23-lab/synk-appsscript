@@ -1,6 +1,6 @@
 // PULSE 직원 실무 도우미(2026-12-07): 카톡 1클릭 안내문 · 방향 2안 초안 자동 채우기 · 빠진 것 정리 · 통계 업로드 초안 적용.
 // 직원 화면에서만 늦게 불러온다(손님 오프라인 셸 sw.js에 넣지 않는다).
-import {PACKAGES,MODEL_LINES,KINDS} from './request-data.mjs';
+import {PACKAGES,MODEL_LINES,KINDS,paidPriceOf} from './request-data.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
 
 export const KAKAO_STAGES=Object.freeze([
@@ -187,7 +187,8 @@ export function autoDraftDirection(project){
     recommended:false,
   };
 
-  const price=pkg?.price?Math.round(Number(pkg.price)*10000):'';
+  // 정가를 넣지 않는다: 할인이나 무료 주문에서 그대로 나간다. 확인한 결제 금액만 채운다(12-20).
+  const price=paidPriceOf(r);
   const revisions=pkg&&Number.isSafeInteger(pkg.revisions)?pkg.revisions:'';
   return {
     lead:`${product}의 핵심 강점은 그대로 두고, 첫 3초 시선을 잡는 방식만 두 가지로 나눠 제안해 드려요.`,

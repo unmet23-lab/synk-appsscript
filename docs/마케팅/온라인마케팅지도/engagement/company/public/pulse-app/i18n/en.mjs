@@ -754,6 +754,7 @@ export default {
   [`claim${C}세계 최초`]:"World’s first",
   [`claim${C}업계 1위`]:"No. 1 in the industry",
   [`claim${C}수익 보장`]:"Guaranteed returns",
+  [`claim${C}합격 보장`]:"Guaranteed to pass",
   [`claim${C}예약 1위`]:"No. 1 in bookings",
   "끝까지 보게 하고, 끝에서 마음이 움직여요.":"It keeps people watching to the end, then moves them.",
   "「다리가 기억하는 것」 · 공모전 당선작":"“What the Bridge Remembers” · Contest winner",

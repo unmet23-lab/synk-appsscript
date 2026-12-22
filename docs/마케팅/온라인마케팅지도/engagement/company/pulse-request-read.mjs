@@ -103,35 +103,102 @@ export function priceText(amount,currency){
   if(code==='KRW')return `${Math.round(number).toLocaleString('ko-KR')}원`;
   return clip(`${code} ${number.toLocaleString('en-US',{maximumFractionDigits:2})}`,40);
 }
+// ── 쪽의 주인공 하나 ──
+// 상세페이지에는 파는 것 말고도 딸린 항목이 함께 적힌다(카메라 쪽의 무료 강의, 책 쪽의 엽서 세트, 쇼핑몰의 자기 앱).
+// 그래서 주인공 하나를 먼저 고르고 이름 · 값 · 설명 · 사진 · 업종을 모두 그 묶음에서만 가져온다(12-22).
+const BOOKS=['book','ebook','audiobook'],LESSONS=['course','courseinstance'],PRODUCTS=['product','productgroup','individualproduct'],APPS=['softwareapplication','mobileapplication','webapplication'];
+const isBookish=node=>hasType(node,...BOOKS,...LESSONS);
+// 띄어쓰기와 문장부호는 쪽마다 달라 견줄 때 뺀다(「달빛정원」과 「달빛 정원」은 같은 이름).
+const nameKey=value=>textOf(value).toLowerCase().replace(/[\s\p{P}]+/gu,'');
+// 제목과 견줄 때 쓰는 눈금: 이름이 같거나, 더 붙은 글자가 판 표시뿐인가(「개정판」은 가깝고 「엽서 세트」는 아니다). 두 항목을 합치는 데에는 쓰지 않는다.
+const EDITION=/개정|증보|초판|신판|특별판|한정판|완전판|양장본?|반양장|무선(?:제본|판)|문고판?|큰글자|종이책|전자책|도서|제?\d+[판쇄]|(?:19|20)\d\d년?|판|ebook|paperback|hardcover|kindle|revised|\d+(?:st|nd|rd|th)|edition/g;
+const sameName=(a,b)=>{const [x,y]=[nameKey(a),nameKey(b)].sort((p,q)=>p.length-q.length);return !!x&&(x===y||y.includes(x)&&!y.replace(x,'').replace(EDITION,''));};
+// 제목과의 가까움 [단계, 점수]: 3 같은 이름(판 표시만 다른 것 포함) · 2 제목에 몇 글자 더 붙은 이름 · 1 제목 안에 든 이름 · 0 상관없음
+function closeness(node,title){
+  const name=nameKey(node?.name),key=nameKey(title);
+  if(!name||!key)return [0,0];
+  if(sameName(name,key))return [3,name===key?1:0];
+  if(name.includes(key))return [2,key.length-name.length];
+  return key.includes(name)?[1,name.length+(key.startsWith(name)?100:0)]:[0,0];
+}
+/** 주인공 묶음 {kind, nodes, tool, shelf, others}. nodes에서 이름 · 값 · 설명 · 사진을 읽고, tool은 화면을 쓸 앱, others는 사진을 섞지 않을 딸린 항목이다. */
+function pageSubject(nodes,{title,siteTitle,mall=[],isBook,ogProduct,local}){
+  const books=nodes.filter(isBookish),products=nodes.filter(node=>hasType(node,...PRODUCTS)),product=products[0]||null,apps=nodes.filter(node=>hasType(node,...APPS)),app=apps[0]||null;
+  const all=[...new Set([...books,...products,...apps])];
+  // 항목 합치기는 이름이 똑같을 때만 한다. 고르기가 틀리면 이름 칸에 보이지만, 합치기가 틀리면 남의 값과 사진이 조용히 들어간다(12-22 설계 검토).
+  const same=(a,b)=>a===b||!!nameKey(a?.name)&&nameKey(a.name)===nameKey(b?.name);
+  const lesson=node=>hasType(node,...LESSONS)&&!hasType(node,...BOOKS),order=node=>hasType(node,...BOOKS)?0:lesson(node)?3:hasType(node,...APPS)?2:1;
+  const pick=(list,by)=>list.map(node=>({node,near:closeness(node,by)})).filter(item=>item.near[0]>0)
+    .sort((x,y)=>y.near[0]-x.near[0]||y.near[1]-x.near[1]||order(x.node)-order(y.node))[0]?.node||null;
+  const courses=books.filter(node=>lesson(node)&&hasType(node,'course')),classes=books.filter(node=>lesson(node)&&!hasType(node,'course'));
+  const group=seed=>{
+    // 이름 없는 상품 항목 하나는 주인공의 값과 사진을 따로 적은 것이다.
+    const list=[seed,...new Set([...books,...products])].filter((node,i,whole)=>whole.indexOf(node)===i&&(same(node,seed)||products.length===1&&node===product&&!nameKey(node.name)));
+    // 한 강의를 Course(소개와 사진)와 CourseInstance(분반과 수강료)로 나눠 적은 쪽: 분반 이름이 강의 이름을 품을 때만 묶는다(「파이썬 입문 주말반」은 「파이썬 입문」의 분반이고, 「파이썬 입문 종합 패키지」는 다른 상품이다). 분반이 여럿이면 강의 이름에 수강료를 붙이지 않는다.
+    const kin=(course,klass)=>!!nameKey(course.name)&&nameKey(klass.name).includes(nameKey(course.name));
+    const klass=list.find(node=>classes.includes(node)),parent=list.find(node=>courses.includes(node));
+    if(klass&&!parent)list.push(...courses.filter(node=>kin(node,klass)).sort((x,y)=>nameKey(y.name).length-nameKey(x.name).length).slice(0,1));
+    if(parent&&!klass&&classes.length===1&&kin(parent,classes[0]))list.push(classes[0]);
+    return list;
+  };
+  const made=(list,more={})=>{
+    // 판 표시만 다른 책이 곁에 있으면 업종은 책이다. 그 책의 값과 사진은 가져오지도 지우지도 않는다.
+    const edition=node=>isBookish(node)&&sameName(node.name,list[0].name);
+    const digital=isBook||list.some(isBookish)||books.some(edition),tool=digital?null:apps.find(item=>list.some(node=>same(node,item)))||null,seed=list[0];
+    const own=[...new Set([...list,tool].filter(Boolean))];
+    return {kind:digital?'digital':tool?'app':'product',nodes:own,tool,shelf:false,others:all.filter(node=>!own.includes(node)&&!(digital&&sameName(node.name,seed.name))),...more};
+  };
+  // og:type이 book이어도 책을 상품으로만 적는 서점이 있다. 고르기는 늘 제목과의 가까움 하나로 하고, 같으면 책이 먼저다(order).
+  let seed=pick(all,title);
+  // 제목이 사이트 이름뿐인 쪽: 앱 소개면 앱이 맞고, 상품 쪽이라고 밝힌 쇼핑몰이면 사이트 이름과 같은 앱을 고르지 않는다.
+  if(!seed&&!isBook&&!title)seed=pick(ogProduct?all.filter(node=>!apps.includes(node)||products.includes(node)):all,siteTitle);
+  if(seed)return made(group(seed));
+  // 제목에 맞는 것이 없다. 책을 여럿 늘어놓은 쪽은 업종만 알고 아무 한 권의 이름, 값, 표지를 쓰지 않는다.
+  const twin=books.find(node=>products.some(item=>same(item,node)));
+  if(books.length&&(isBook||twin||!product&&!app&&!local)){
+    const list=group(twin||books[0]);
+    return books.every(node=>list.includes(node))?made(list):{kind:'digital',nodes:[],tool:null,shelf:true,others:all};
+  }
+  if(isBook)return product?made([product]):{kind:'digital',nodes:[],tool:null,shelf:false,others:all};
+  // 앱과 상품이 함께 있고 제목으로 가를 수 없으면 앱으로 보되, 이름과 값은 상품 항목에서만 읽는다(앱의 값이 상품 이름에 붙지 않게).
+  if(product)return app&&!apps.some(item=>same(item,product))&&!(ogProduct&&[siteTitle,...mall].some(name=>sameName(app.name,name)))?{kind:'app',nodes:[product],tool:app,shelf:false,others:all.filter(node=>node!==product&&node!==app)}:made(group(product));
+  return app?made([app]):{kind:'',nodes:[],tool:null,shelf:false,others:[]};
+}
 // 쪽 읽기 결과(fetchPublicPageText {assets:true})에서 사실만 뽑는다. AI가 없어도 이것만으로 초안을 띄운다.
 export function pageFacts(page,pageUrl){
   const metas=page?.metas||{},nodes=ldNodes(page?.ld||[]),base=page?.url||pageUrl;
-  const product=nodes.find(node=>hasType(node,'product','productgroup','individualproduct'))||null;
   const org=nodes.find(node=>hasType(node,'organization','brand','corporation','store','localbusiness','onlinestore'))||null;
-  const digital=nodes.find(node=>hasType(node,'book','course','ebook','audiobook'));
-  const app=nodes.find(node=>hasType(node,'softwareapplication','mobileapplication','webapplication'))||null;
   const local=nodes.find(node=>hasType(node,'localbusiness','restaurant','cafeorcoffeeshop','foodestablishment','hotel','lodgingbusiness','healthandbeautybusiness','medicalbusiness','store','educationalorganization'))||null;
-  const digitalTyped=Boolean(digital);
-  const typed=digitalTyped?'digital':app?'app':local&&!product?'place':'';
-  const site=clip(metas['og:site_name'],60);
-  const brand=cleanBrand(textOf(product?.brand)||site||textOf(org?.name)||textOf(app?.publisher)||'');
+  const site=clip(metas['og:site_name'],60),title=metas['og:title']||metas['twitter:title']||page?.title;
+  const ogProduct=/^product/i.test(String(metas['og:type']||'')),own=productName(title,[site,textOf(org?.name)]);
+  const subject=pageSubject(nodes,{title:own,siteTitle:productName(title,[]),mall:[site,textOf(org?.name)],isBook:/^books?(\.|$)/i.test(String(metas['og:type']||'')),ogProduct,local}),main=subject.nodes,first=pick=>main.map(pick).find(Boolean);
+  const product=nodes.find(node=>hasType(node,...PRODUCTS))||null,tool=subject.tool;
+  const category=first(node=>textOf(node.category))||'';
+  const digitalTyped=subject.kind==='digital',mallApp=subject.kind==='product'&&subject.others.some(node=>hasType(node,...APPS));
+  const typed=digitalTyped||tool?subject.kind:local&&!product?'place':'';
+  const brand=cleanBrand(textOf(first(node=>textOf(node.brand)))||site||textOf(org?.name)||textOf(tool?.publisher)||'');
   // 매장 제목이 상호와 같으면 브랜드를 뺀 뒤에도 JSON-LD의 매장 이름을 쓴다.
-  const name=clip(textOf(product?.name)||textOf(digital?.name)||textOf(app?.name)||productName(metas['og:title']||metas['twitter:title']||page?.title,[site,brand])||(typed==='place'?textOf(local.name):''),120);
-  const offer=asList(product?.offers).flatMap(item=>item&&typeof item==='object'?[item,...asList(item.offers)]:[]).find(item=>item?.price!=null||item?.lowPrice!=null);
-  const price=offer?priceText(offer.price??offer.lowPrice,offer.priceCurrency):priceText(metas['product:price:amount']||metas['og:price:amount'],metas['product:price:currency']||metas['og:price:currency']);
-  const description=clip(metas['og:description']||page?.description||textOf(product?.description),400);
-  const images=[...new Set([...imageUrlsOf(product?.image||digital?.image),metas['og:image:secure_url'],metas['og:image'],metas['og:image:url'],metas['twitter:image'],metas['twitter:image:src'],...imageUrlsOf(app?.screenshot)].map(item=>resolveUrl(item,base)).filter(Boolean))].slice(0,8);
-  const logo=resolveUrl(imageUrlsOf(org?.logo||product?.brand?.logo||org?.image)[0],base);
+  const name=clip(first(node=>textOf(node.name))||productName(title,[site,brand])||(typed==='place'?textOf(local.name):''),120);
+  // 통화가 빠진 값 하나가 뒤의 온전한 값을 가리지 않게, 읽을 수 있는 첫 값을 쓴다. 숫자가 없는 칸(빈 글, 「문의」)은 값으로 세지 않는다.
+  const offers=main.flatMap(node=>asList(node.offers)).flatMap(item=>item&&typeof item==='object'?[item,...asList(item.offers)]:[]).map(item=>({amount:[item?.price,item?.lowPrice].map(value=>String(value??'').trim()).find(value=>/\d/.test(value))||'',currency:item?.priceCurrency})).filter(item=>item.amount);
+  // 0원 요금제가 앞선 앱은 무료 앱이다. 뒤의 유료 요금제나 쪽에 적힌 값을 앱의 값으로 쓰지 않는다.
+  const zero=item=>/^0+(\.0+)?$/.test(item.amount),offer=offers.find(item=>tool&&zero(item)||priceText(item.amount,item.currency));
+  const price=subject.shelf?'':offer?priceText(offer.amount,offer.currency):priceText(metas['product:price:amount']||metas['og:price:amount'],metas['product:price:currency']||metas['og:price:currency']);
+  const description=clip(metas['og:description']||page?.description||first(node=>textOf(node.description)),400);
+  const urls=list=>list.map(item=>resolveUrl(item,base)).filter(Boolean),shots=node=>[...imageUrlsOf(node.image),...imageUrlsOf(node.screenshot)];
+  // 앱은 아이콘보다 화면이 먼저다(상품 표시가 함께 붙은 앱만 아이콘도 남긴다). 딸린 항목의 사진은 공유 그림으로 적혀 있어도 뺀다. 틀린 사진을 채우느니 비운다.
+  const mine=urls([...imageUrlsOf(tool?.screenshot),...main.filter(node=>node!==tool||hasType(node,...PRODUCTS)).flatMap(node=>digitalTyped?shots(node):imageUrlsOf(node.image))]),stated=urls(main.flatMap(shots)),theirs=new Set(urls(subject.others.flatMap(shots)).filter(url=>!stated.includes(url)));
+  const images=[...new Set([...mine,...urls([metas['og:image:secure_url'],metas['og:image'],metas['og:image:url'],metas['twitter:image'],metas['twitter:image:src']])])].filter(url=>!theirs.has(url)).slice(0,8);
+  const logo=resolveUrl(imageUrlsOf(org?.logo||first(node=>node.brand?.logo)||org?.image)[0],base);
   const themeRaw=String(metas['theme-color']||'').trim().toLowerCase(),color=/^#[0-9a-f]{6}$/.test(themeRaw)?themeRaw:/^#[0-9a-f]{3}$/.test(themeRaw)?'#'+[...themeRaw.slice(1)].map(c=>c+c).join(''):'';
-  const headEvidence=[base,pageUrl,name,page?.title,metas['og:title'],metas['product:category'],textOf(product?.category)].join(' ');
+  const headEvidence=[base,pageUrl,name,page?.title,metas['og:title'],metas['product:category'],category].join(' ');
   const strongDigital=digitalTyped||(!typed&&isDigitalHead(headEvidence));
-  const ogProduct=/^product/i.test(String(metas['og:type']||''));
   // 상품 설명과 본문에는 사은품으로 주는 전자책이나 강의도 나온다. 디지털 상품은 위의 제목, 주소, 분류로 확인한다.
   const options={allowDigital:!product&&!ogProduct};
-  let kind=strongDigital?'digital':typed||guessKind([name,description,textOf(product?.category)].join(' '),String(page?.text||'').slice(0,4000),options);
-  if(!typed&&ogProduct&&['app','place','brand',''].includes(kind))kind=guessKind([name,description].join(' '),'',options)||'living';
+  let kind=strongDigital?'digital':typed||guessKind([name,description,category].join(' '),String(page?.text||'').slice(0,4000),options);
+  if(!typed&&(ogProduct||mallApp)&&['app','place','brand',''].includes(kind))kind=guessKind([name,description].join(' '),'',options)||'living';
   if(!kind)kind=product?'living':'brand';
-  const pool=sentences([textOf(product?.description),description].filter(Boolean).join('\n')).filter(item=>item!==name);
+  const pool=sentences([first(node=>textOf(node.description)),description].filter(Boolean).join('\n')).filter(item=>item!==name);
   const feats=[...new Set(pool.filter(item=>item.length>=4&&item.length<=60))].slice(0,3);
   const lines=[...new Set(pool.filter(item=>item.length>=6&&fitsLine(item)))].slice(0,3);
   return {name,brand,price,description,images,logo,color,kind,feats,lines,product:!!product,typed,digitalTyped,digital:strongDigital};
@@ -248,7 +315,7 @@ const CAPTURE_HEAD=['[손님이 올린 상세페이지 캡처]','함께 보낸 �
   'price는 이 제품을 파는 값이다. amount는 쉼표 없는 숫자(예: 89000), currency는 통화 세 글자(예: KRW)로 쓴다. 할인가가 있으면 할인가를 쓰고, 그림에서 값이나 통화를 확인할 수 없으면 둘 다 빈 글로 둔다.'].join('\n');
 function userPrompt({url,page,facts,name,note}){
   if(page?.ok){
-    const ld=ldNodes(page.ld||[]).filter(node=>hasType(node,'product','productgroup','softwareapplication','mobileapplication','localbusiness','organization','brand')).map(node=>{const pick={};for(const key of ['@type','name','description','category','brand','offers','slogan','applicationCategory','servesCuisine','address'])if(node[key]!=null)pick[key]=node[key];return pick;});
+    const ld=ldNodes(page.ld||[]).filter(node=>hasType(node,'product','productgroup','book','ebook','audiobook','course','courseinstance','softwareapplication','mobileapplication','localbusiness','organization','brand')).map(node=>{const pick={};for(const key of ['@type','name','description','category','brand','offers','slogan','applicationCategory','servesCuisine','address'])if(node[key]!=null)pick[key]=node[key];return pick;});
     const shown=['[상품 페이지]',`주소: ${clip(bareUrl(url),300)}`,`제목: ${clip(page.title,200)}`,`설명: ${facts.description}`,facts.price&&`값: ${facts.price}`,ld.length&&`상품 정보: ${clip(JSON.stringify(ld,noLinks),READ_LIMITS.promptLd)}`,`본문 앞부분:\n${String(page.text||'').slice(0,READ_LIMITS.promptText)}`].filter(Boolean).join('\n');
     return [redact(shown,secretsOf(url)),name&&`손님이 적은 제품 이름: ${clip(name,120)}`,note&&`손님이 적은 한 줄 소개: ${clip(note,300)}`].filter(Boolean).join('\n');
   }

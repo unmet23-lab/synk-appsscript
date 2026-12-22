@@ -587,6 +587,10 @@ test('진단서 정밀판 — 메모 뒤에 칸만 옮겨 올리고, 실패해�
   const ctx3 = { 방: 방3, 알림, 의뢰도구: 셋.의뢰도구 };
   const 자료3 = await 작업.사전확인(ctx3);
   assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: [] } }), 자료3, ctx3), { 메모: true });
+  const 겹친자료 = { ...자료3, 방: 방만들기() };
+  // 말끝이 겹친 문장이 든 카드는 손님 방에 올리지 않는다(방에 이미 있는 1차판이 남는다, 12-20).
+  assert.deepEqual(await 작업.사후(답({ auditCard: { ...카드, strengths: ['후기를 모았어요 못했어요'] } }), 겹친자료, ctx3), { 메모: true });
+  assert.match(fs.readFileSync(path.join(겹친자료.방, '자료한장.md'), 'utf8'), /진단서 정밀판을 올리지 않았다.*후기를 모았어요 못했어요/, '직원이 까닭과 걸린 문장을 본다');
   assert.equal(불림, 0);
   // 지시문은 손님에게 보이는 칸이라는 것과 auditCard 꼴을 알린다.
   const 글 = 작업.지시문({ 번호: 'P-1207-0001', 방: 'C:/orders/P-1207-0001' });

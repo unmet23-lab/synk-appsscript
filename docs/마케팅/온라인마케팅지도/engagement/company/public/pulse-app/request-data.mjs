@@ -125,7 +125,7 @@ export const WATCH_WORDS=Object.freeze({
   beauty:['재생','치료','여드름 개선','주름 제거','피부과 추천'], // i18n-skip
   living:['살균 100%','세계 최초','업계 1위'], // i18n-skip
   fashion:['세계 최초','업계 1위'], // i18n-skip
-  digital:['업계 1위','수익 보장'], // i18n-skip
+  digital:['수익 보장','합격 보장','업계 1위'], // i18n-skip
   app:['업계 1위','수익 보장'], // i18n-skip
   place:['업계 1위','예약 1위'], // i18n-skip
   brand:['세계 최초','업계 1위'], // i18n-skip
@@ -257,6 +257,8 @@ const readFill=r=>({name:String(r?.name||'').slice(0,120),kind:KINDS.some(item=>
   oneThing:String(r?.lines?.[0]?.t||'').slice(0,300),action:readAction(r)});
 const readAction=r=>{const group=KINDS.some(item=>item.id===r?.rec?.kind)?groupOf(r.rec.kind):null,action=ACTIONS.some(item=>item.id===r?.rec?.action)?r.rec.action:'';return action&&action!==ACTION_DEFAULT[group?.id||'product']?action:'';};
 // 자동으로 읽은 사진만 옮긴다. 직접 올린 자료와 로고는 원래 칸에 둔다.
+// 방향 보내기 창에 먼저 채울 값(직원, 12-20): 확인한 결제가 있으면 그 금액이고, 없으면 비워 둔다. 정가는 안내로만 보인다.
+export const paidPriceOf=request=>request?.payment?.status==='confirmed'&&Number.isSafeInteger(request.payment.amount)&&request.payment.amount>=10000?request.payment.amount:'';
 export const pagePhotoSlot=kind=>({app:'screens',place:'space',brand:'scene'})[kind]||'front';
 export function alignPagePhotos(a){
   if(!a.slots||(!a.kind&&!a.pendingProduct))return;

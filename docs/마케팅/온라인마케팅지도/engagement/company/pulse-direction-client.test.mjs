@@ -228,5 +228,13 @@ test('새 방향의 패키지 가격은 안내에만 보이고, 이미 보낸 �
   for(const value of [undefined,null,'',0])assert.match(price({price:value}),/value=""/);
   assert.match(price({packagePrice:590000}),/value="".*placeholder="패키지 참고가 590,000원" required/);
   assert.match(price({price:120000}),/value="120000"/);
-  assert.match(read('app.mjs'),/price:'',packagePrice:pkg\?\.days&&pkg.price>0/);
+  assert.match(read('app.mjs'),/price:paidPriceOf\(r\),packagePrice:pkg\?\.days&&pkg.price>0/);
+});
+test('방향 값: 확인한 결제 금액만 먼저 채우고, 자동 채우기도 정가를 넣지 않으며, 원 단위 값을 막지 않는다(12-20)',async()=>{
+  const {paidPriceOf}=await import('./public/pulse-app/request-data.mjs'),{dialogContent}=await import('./public/pulse-app/views.mjs'),{autoDraftDirection}=await import('./public/pulse-app/staff-helpers.mjs');
+  const paid={status:'confirmed',amount:150000};
+  assert.equal(paidPriceOf({payment:paid}),150000);assert.equal(paidPriceOf({payment:{...paid,status:'requested'}}),'');assert.equal(paidPriceOf({payment:{status:'confirmed'}}),'');assert.equal(paidPriceOf(undefined),'');
+  const draft=payment=>autoDraftDirection({studio:{request:{answers:{package:'s15',name:'합성'},payment}}});
+  assert.equal(draft().price,'');assert.equal(draft().priceBlank,true);assert.equal(draft(paid).price,150000);assert.equal(draft(paid).priceBlank,false);
+  assert.match(dialogContent('desk-direction',{models:[],price:275500}).match(/<input[^>]*name="price"[^>]*>/)[0],/value="275500".*min="10000" max="100000000" step="1"/);
 });
