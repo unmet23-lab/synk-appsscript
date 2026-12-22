@@ -218,6 +218,7 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
     const room = await (await stageFor('s1e05', { host: { scene: 8, door: 'idol' } })).enter();
     let lead = null;
     await go(room, { limit: 150000, picks: ['scene-back', 'color-lime'], until: (now) => now.gos.includes('road'), each: async (now) => { if (now.gos.includes('scene-back')) lead ??= await room.frame.locator('.save-row .lead').innerText(); } });
+    assert.equal(await room.frame.locator('[data-go="road"]').innerText(), '내 길로', '5화까지의 끝 단추는 합격한 뒤에도 그대로다');
     const after = await room.fake();
     assert.equal(lead, ko.joinWhy.초대없음);
     assert.deepEqual(names(after.calls).filter((x) => x !== 'sceneEnd'), ['open', 'finish', 'roomInvite', 'roomDone', 'memberColor', 'finish']);

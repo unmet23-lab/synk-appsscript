@@ -47,6 +47,7 @@ describe('7화 재생기', { concurrency: 3 }, () => {
       const { calls, state } = await stage.fake(), records = await stage.records(), seen = await stage.seen();
       // 방에 오간 글은 적지 않는다. 통로가 부르는 것은 열기, 장면 마침, 화 마침뿐이다
       assert.deepEqual(calls.map((c) => c.name), ['open', ...Array(7).fill('sceneEnd'), 'finish']);
+      assert.equal(await text(stage, '[data-go="road"]'), door === 'idol' ? '그룹 활동 일정으로' : '촬영 일정으로');
       assert.equal(state.done, true);
       const sent = ['s1e07-i1', 's1e07-i2', 's1e07-a3', 's1e07-a4', 's1e07-a5-c2', 's1e07-2', 's1e07-3', 's1e07-4', 's1e07-5', 's1e07-6', 's1e07-7', 's1e07-8', 's1e07-2', 's1e07-t1', 's1e07-t2'];
       assert.deepEqual(stage.takes.map((t) => t.line), sent);

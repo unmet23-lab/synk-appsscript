@@ -115,6 +115,7 @@ const ko = {
   joinWhy: { 합격없음: '최종 심사 결과가 내 기록에 없어서 5화를 마치지 못했어요.', 초대없음: '방에 들어간 것이 내 기록에 없어서 5화를 마치지 못했어요.', 첫대화없음: '방의 첫 대화가 내 기록에 없어서 5화를 마치지 못했어요.', 멤버색없음: '멤버 색이 내 기록에 없어서 5화를 마치지 못했어요.' },
   joinLead: '그 장면을 다시 하면 기록에 남고, 그다음 5화를 마칠 수 있어요.',
   sceneBack: (title) => `「${title}」 다시 하기`,
+  toRoad: { idol: '그룹 활동 일정으로', actor: '촬영 일정으로', mine: '내 일정으로' }, // 6화부터 8화 끝 단추. 서울행 화면(seoul-arrival/strings.mjs)의 길 이름과 같은 글
   saveWhy: { 저장충돌: '다른 곳에서 같은 기록을 먼저 고쳤어요. 다시 저장해 주세요.', 지원서없음: '저장된 지원서를 찾지 못했어요. 다시 저장해 주세요.', 그밖: '잠시 뒤에 다시 저장해 주세요.' },
 
   spokenNow: (n) => `이번에 소리 내어 말한 대사 ${n}줄`,
@@ -237,6 +238,7 @@ const en = {
   joinWhy: { 합격없음: 'Your final round result isn\'t in your record, so Episode 5 couldn\'t finish.', 초대없음: 'Joining the group chat isn\'t in your record, so Episode 5 couldn\'t finish.', 첫대화없음: 'Your first group chat conversation isn\'t in your record, so Episode 5 couldn\'t finish.', 멤버색없음: 'Your member color isn\'t in your record, so Episode 5 couldn\'t finish.' },
   joinLead: 'Play that scene again to save it, and then you can finish Episode 5.',
   sceneBack: (title) => `Replay "${title}"`,
+  toRoad: { idol: 'To group schedule', actor: 'To shooting schedule', mine: 'To my schedule' },
   saveWhy: { 저장충돌: 'The same record was changed somewhere else first. Please save again.', 지원서없음: 'We couldn\'t find your saved application. Please save again.', 그밖: 'Please save it again in a moment.' },
 
   spokenNow: (n) => `${n} ${n === 1 ? 'line' : 'lines'} spoken out loud this time`,
@@ -359,6 +361,7 @@ const mn = {
   joinWhy: { 합격없음: 'Эцсийн шатны үр дүн таны бүртгэлд байхгүй тул 5-р ангийг дуусгаж чадсангүй.', 초대없음: 'Бүлгийн чатад нэгдсэн мэдээлэл таны бүртгэлд байхгүй тул 5-р ангийг дуусгаж чадсангүй.', 첫대화없음: 'Бүлгийн чат дахь анхны яриа таны бүртгэлд байхгүй тул 5-р ангийг дуусгаж чадсангүй.', 멤버색없음: 'Гишүүний өнгө таны бүртгэлд байхгүй тул 5-р ангийг дуусгаж чадсангүй.' },
   joinLead: 'Тэр үзэгдлийг дахин тоглосны дараа 5-р ангийг дуусгаж болно.',
   sceneBack: (title) => `«${title}» үзэгдлийг дахин тоглох`,
+  toRoad: { idol: 'Хамтлагийн хуваарь руу', actor: 'Зураг авалтын хуваарь руу', mine: 'Хуваарь руугаа' },
   saveWhy: { 저장충돌: 'Энэ мэдээллийг өөр газраас түрүүлж өөрчилсөн байна. Дахин хадгална уу.', 지원서없음: 'Хадгалсан өргөдөл олдсонгүй. Дахин хадгална уу.', 그밖: 'Түр хүлээгээд дахин хадгална уу.' },
 
   spokenNow: (n) => `Энэ удаа чангаар хэлсэн үг: ${n}`,

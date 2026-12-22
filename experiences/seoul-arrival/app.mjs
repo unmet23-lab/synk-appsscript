@@ -1353,7 +1353,9 @@ function roadMarks(road){
 const SHOOT_TITLE='촬영하는 날';
 // 「내 길」의 이름도 모듈이 정한다: 합격 전 내 길, 5화 합격 뒤 아이돌 문 그룹 활동 일정, 배우 문 촬영 일정, ⑦ 합격 뒤 내 일정(그룹 합류 설계 3-7).
 const ROAD_NAMES={'내 길':['내 길','내 길 보기','내 길로'],'그룹 활동 일정':['그룹 활동 일정','그룹 활동 일정 보기','그룹 활동 일정으로'],'촬영 일정':['촬영 일정','촬영 일정 보기','촬영 일정으로'],'내 일정':['내 일정','내 일정 보기','내 일정으로']};
-function roadNames(){let n='내 길';try{n=내길이름(held());}catch{}return ROAD_NAMES[n]||ROAD_NAMES['내 길'];}
+// 6화나 7화를 열고 돌아온 판은 부모 창의 지금 기록으로 본다(같은 판에서 5화를 합격했으면 앞 기록에는 문이 없다). 부모 창이 모르면 앞 기록의 이름 그대로다.
+let roadNow=false;
+function roadNames(){let n='내 길';try{n=내길이름(held());}catch{}if(roadNow&&n!=='내 일정')try{const now=HOST?.roadName?.();if(now!=='내 길'&&Object.hasOwn(ROAD_NAMES,now))n=now;}catch{}return ROAD_NAMES[n]||ROAD_NAMES['내 길'];}
 function paintRoadName(){
   const [name,see,back]=roadNames().map(k=>L(k));
   $('#s-path')?.setAttribute('aria-label',name);
@@ -1671,6 +1673,7 @@ async function playLater(ep,cell){
   SND.stopAll(.3);
   let out=null;try{out=await HOST.openEpisode({ep});}catch{out=null;}
   playing=false;
+  if(ep===EP6||ep===EP7){roadNow=true;paintRoadName();}   // 재생기 끝 단추가 부른 이름과 객석의 돌아가기 단추, 내 길의 이름이 같게
   // 8화는 화 안에 내 객석과 보상이 있다. 1화의 객석을 다시 부르지 않고 말한 줄만 내 팬에 더한 뒤 내 길로 돌아간다
   if(out?.status!=='wrap')return backToRoad();
   if(ep!==EP8)return void crowdScene(out.lines||{},ep);

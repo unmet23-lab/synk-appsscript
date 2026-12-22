@@ -306,3 +306,11 @@ test('가짜 통로: 자리와 지원서가 실제 통로처럼 남고, 정한 �
   await assert.rejects(createFakeHost({ answers: { open: 'changed' } }).host.open(), { code: 'ACCOUNT_CHANGED' });
   assert.deepEqual(await createFakeHost({ answers: { open: '1화안마침' } }).host.open(), { ok: false, reason: '1화안마침' });
 });
+
+test('끝 단추의 길 이름은 서울행 화면의 돌아가기 단추와 세 언어에서 같은 글이다', async () => {
+  const arrival = readFileSync(new URL('../../../seoul-arrival/strings.mjs', import.meta.url), 'utf8');
+  for (const [key, ko] of [['idol', '그룹 활동 일정으로'], ['actor', '촬영 일정으로'], ['mine', '내 일정으로']]) {
+    assert.equal(WORDS.ko.toRoad[key], ko);
+    for (const lang of ['en', 'mn']) assert.ok(arrival.includes(`'${ko}':'${WORDS[lang].toRoad[key]}'`), `${lang} ${key}`);
+  }
+});

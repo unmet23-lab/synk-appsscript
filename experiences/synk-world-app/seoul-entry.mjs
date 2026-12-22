@@ -382,6 +382,8 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   // 내 길 목표 칸 아래 「내 4급」 줄(내 4급 장 만들 것 6). 셸이 openKeep4를 주고 학교를 열 수 있는 계정일 때만 함수가 있다 — 없으면 틀이 줄을 숨긴다.
   // 누르면 서울행을 마친 것으로 적지 않고(stage:'left'를 쓰지 않는다) 모은 값만 저장한 뒤 틀을 닫고, 셸이 바로가기 ?keep4=1과 같은 길로 학교 홈의 「내 4급」을 연다.
   get keep4(){return keep4Ready()?openKeep4Now:undefined;},
+  // 지금 저장된 기록으로 본 내 길의 이름. 틀이 받은 앞 기록(held)은 여는 때의 것이라, 같은 판에서 합격하면 낡는다.
+  roadName:()=>{try{return 내길이름(mine(owner())||{});}catch{return null;}},
   // 2화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 지금 모양 그대로 그린다.
   get ep2(){return ep2On()?ep2Bridge:undefined;},
   // 3화를 학생에게 열었을 때만 이름이 있다 — 없으면 틀은 3화 칸을 지금 모양(곧 열려요) 그대로 그린다.

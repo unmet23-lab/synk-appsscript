@@ -154,6 +154,9 @@ const noFlaw = (name, found) => same(`${name}: 화면의 흠이 없다`, [...fou
 const visits = (device, ep) => device.visits.filter((x) => new RegExp(`world_ep${ep}_done`, 'u').test(String(x)));
 const secrets = /사라|SARA|rivet|noctin|누나|언니|선배|coral|lemon|lime/u;
 
+// 재생기 끝 단추는 돌아간 화면의 이름을 부른다(12-22 유호님 「여기서 맞춰 줘」)
+const roadLabel = async (stage) => { const el = stage.frame.locator('[data-go="road"]').first(); const wide = await el.evaluate((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= innerWidth); check('끝 단추의 글이 잘리지 않는다', wide); return (await el.innerText()).trim(); };
+const sameRoad = async (ep, label, road) => ep < 6 ? check(`${ep}화 끝 단추는 예전 그대로 「내 길로」다`, ['내 길로', 'To my road', 'Зам руугаа'].includes(label), label) : same(`${ep}화 끝 단추가 돌아간 화면의 이름과 같다`, label, (await road.locator('#backPath').textContent()).trim());
 /** 한 화를 열어 끝까지 하고, 오늘 기록과 객석을 지나 내 길로 돌아온다. */
 async function episode(page, road, account, device, ep, name, { lang = 'ko', picks = picksOf() } = {}) {
   const id = `s1e0${ep}`, lesson = LESSONS[ep], found = new Set(), stage = await play(page, road, ep);
@@ -169,8 +172,11 @@ async function episode(page, road, account, device, ep, name, { lang = 'ko', pic
   same(`${ep}화 뒤 이어 하기 자리는 비었다`, kept?.run ?? null, null);
   check(`${ep}화를 처음 마친 수를 한 번만 보냈고 이름, 팀, 색이 없다`, visits(device, ep).length === 1 && !secrets.test(visits(device, ep)[0]), JSON.stringify(device.visits));
   if (lesson.next) check(`${ep}화 끝에 다음 화 예고가 보인다`, wrap.includes(lesson.next.title[lang]) && wrap.includes(lesson.next.line[lang]), wrap.slice(-260));
+  const label = await roadLabel(stage);
   await stage.click('road');
-  return ep === 8 ? straightToRoad(page, `${name}-${ep}화뒤`) : throughCrowd(page, `${name}-${ep}화뒤`);
+  const back = await (ep === 8 ? straightToRoad(page, `${name}-${ep}화뒤`) : throughCrowd(page, `${name}-${ep}화뒤`));
+  await sameRoad(ep, label, back.road);
+  return back;
 }
 // 가족 이야기의 답, 나라 물음의 답, 엄마에게 한 말은 계정 어디에도 적히지 않는다(한계 잣대). 이 판이 부른 이름으로 찾는다.
 const FAMILY = /family|가족안내|나라물음|momSaid/u;
@@ -187,8 +193,10 @@ const runs = {
     if (lang === 'ko') same(`잠긴 까닭은 「${P}화를 마치면 열려요」다`, before.here?.note, [`${P}화를 마치면 열려요`]);
     const prior = await play(page, road, P);
     await walk(prior, { limit: 600e3, picks, until: (now) => now.gos.includes('road') });
+    const priorLabel = await roadLabel(prior);
     await prior.click('road');
     const mid = await throughCrowd(page, `${name}-${P}화뒤`), open = await steps(mid.road);
+    await sameRoad(P, priorLabel, mid.road);
     check(`${P}화를 마치면 ${EP}화 칸이 「지금 여기」이고 큰 단추는 ${EP}화 시작이다`, open.here?.now && !open.here.locked && open.here.go && open.startHere && !open.startBefore, JSON.stringify(open));
     if (lang === 'ko') same(`${EP}화 단추의 글`, [open.here?.go, open.startHere], [`${EP}화 시작`, `${EP}화 시작`]);
 

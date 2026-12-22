@@ -88,7 +88,7 @@ export async function start(ctx) {
   // 6화부터: chosen(고르기 id → 고른 갈래), heard(학생 줄 id → 이번에 받아 적은 글), takes(학생 줄 id → 한 번 더에서 고른 녹음), reel(모니터에 다시 흐를 줄)도 이 창에만 있다.
   // ownLine만 통로가 적는다(5화에서 고른 고친 대사의 줄 id).
   // 8화: family(가족 이야기를 볼지, null이면 아직 묻지 않았다)와 passed(말하지 않고 넘긴 가족 줄)도 이 창에만 있다.
-  const run = { family: null, passed: new Set(), memberColor: null, scene: 1, dream: 'idol', door: null, bridge: undefined, picked: {}, chosen: {}, heard: {}, takes: {}, reel: [], ownLine: null, call: null, application: null, student: { name: null, nameEn: null, from: null } };
+  const run = { family: null, passed: new Set(), memberColor: null, scene: 1, dream: 'idol', door: null, bridge: undefined, picked: {}, chosen: {}, heard: {}, takes: {}, reel: [], ownLine: null, call: null, application: null, road: null, student: { name: null, nameEn: null, from: null } };
   const interp = { left: 0, open: new Set(), heard: null };
   let lesson = null, reveals = {}, host = null, audition = null;   // audition은 오디션 장면의 번호다. 오디션이 없는 화(3화부터)에서는 늘 null이다
   let caption = null, poster = null, sheet = null;     // 언어를 바꿀 때 그 자리에서 다시 그릴 것: 지문, 첫 화면 표지, 지원서
@@ -134,8 +134,11 @@ export async function start(ctx) {
   // 내 길로: 통로가 있으면 이 창을 닫고, 없으면 나의 서울 드라마로 가는 링크다.
   function road(cls, link = !host) {
     if (link) return h('a', { class: cls, data: { go: 'road' }, href: '../?seoul=road', target: '_top' }, tx('toRoad'));
-    return button(cls, 'road', tx('toRoad'), leave);
+    return button(cls, 'road', roadLabel(), leave);
   }
+  // 6화부터 8화는 돌아갈 화면의 이름을 그대로 부른다(진도 기록 내길이름): 8화를 마쳤으면 내 일정, 그 전에는 문의 일정. 5화까지는 내 길(12-22 범위)
+  const NAMED = ['s1e06', 's1e07', 's1e08'].includes(ep);
+  const roadLabel = () => { const w = words().toRoad; return !NAMED ? tx('toRoad') : run.road === '내 일정' ? w.mine : run.door ? w[run.door] : tx('toRoad'); };
   function leave() { try { host.road(); } catch { changed(); } }
 
   /* ── 차례의 테두리 ── */
@@ -1167,6 +1170,7 @@ export async function start(ctx) {
       // 답이 오기 전에는 저장했다고 말하지 않는다. 자리 저장이 아직 가고 있으면 그것부터 기다린다.
       void saves.then(() => toHost(() => host.finish(result))).then((out) => {
         save = ['account', 'device', 'choose'].includes(out?.result) ? { state: out.result } : { state: 'failed', reason: out?.reason };
+        if (ep === 's1e08' && ['account', 'device'].includes(save.state)) run.road = '내 일정';
         if (isScopeActive(s)) repaint();
       }, () => {});
       const asked = choose(s, draw);
@@ -1315,7 +1319,7 @@ export async function start(ctx) {
     }
     const { scene, dream } = opened.run;
     Object.assign(run, { scene: Math.min(SCENES, Math.max(1, Math.trunc(Number(scene)) || 1)), dream: dream === 'actor' ? 'actor' : 'idol', door: ['idol', 'actor'].includes(opened.door) ? opened.door : null,
-      call: opened.call ?? null, application: opened.application ?? null, ownLine: opened.ownLine ?? null, memberColor: opened.memberColor ?? null, student: { ...run.student, ...opened.student } });
+      call: opened.call ?? null, application: opened.application ?? null, ownLine: opened.ownLine ?? null, memberColor: opened.memberColor ?? null, road: opened.road ?? null, student: { ...run.student, ...opened.student } });
     run.resumed = run.scene > 1;
     // 이어 하기로 지나온 장면에서 다시 부른 고친 대사도 이 판에서 고른 것이다(복습, 대본 쪽, 모니터가 본다). 그 줄을 다시 지나면 거기서 새로 정한다
     const own = OWN_LINES.indexOf(run.ownLine);

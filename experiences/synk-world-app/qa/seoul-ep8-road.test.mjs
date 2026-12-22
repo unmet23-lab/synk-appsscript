@@ -60,6 +60,19 @@ test('마치고 닫으면 객석을 다시 열지 않고 내 길로 돌아온다
  await finish('s1e08',{status:'closed'});await finish('s1e08',undefined);assert.deepEqual(log.splice(0),['내 길','내 길']);assert.deepEqual(state.held,{door:'idol',epDone:{s1e07:2}},'도중에 닫으면 앞 기록을 건드리지 않는다');
  await finish('s1e07',{status:'wrap',lines:{n:2}});assert.deepEqual(log,[['객석','s1e07']]);
 });
+test('6화나 7화를 열고 돌아온 판의 길 이름은 틀을 연 뒤의 합격도 안다. 5화까지는 앞 기록대로이고, 부모 창이 모르거나 낡은 이름을 주면 앞 기록의 이름 그대로다',()=>{
+ const statements=sourceStatements(fs.readFileSync(new URL('../../seoul-arrival/app.mjs',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
+ const name=(had,HOST,roadNow=true)=>{const context=vm.createContext({HOST,held:()=>had,내길이름,roadNow});for(const part of ['ROAD_NAMES','roadNames'])vm.runInContext(statements.declaration(part),context);return vm.runInContext('roadNames()[0]',context);};
+ const joined={door:'idol',epDone:{s1e05:1}},eight={door:'actor',epDone:{s1e08:1}},says=value=>({roadName:()=>value});
+ assert.equal(name({},says('촬영 일정')),'촬영 일정','같은 판에서 5화를 합격하고 6화를 마친 판');
+ assert.equal(name({},says('촬영 일정'),false),'내 길','5화를 막 마친 판은 앞 기록대로');
+ assert.equal(name(joined,says('모르는 이름')),'그룹 활동 일정');
+ assert.match(statements.declaration('playLater'),/if\(ep===EP6\|\|ep===EP7\)\{roadNow=true;paintRoadName\(\);\}/u);
+ assert.equal(name(joined,says('내 일정')),'내 일정');
+ assert.equal(name(eight,says('촬영 일정')),'내 일정','8화를 막 마친 판을 되돌리지 않는다');
+ for(const host of [undefined,{},says(null),says('내 길'),says('모르는 이름'),{roadName(){throw new Error('끊김');}}])assert.equal(name({},host),'내 길');
+ assert.equal(name(joined,says('내 길')),'그룹 활동 일정');
+});
 test('8화 칸의 글이 모두 세 언어에 있고, 다른 언어에서 한국어가 섞이지 않는다. 장면 이름 아홉은 8화 강의 자료와 세 언어에서 같다',()=>{
  const f=road(),eight=f.LATER.find(e=>e.n===8),cells=[IS('start'),DONE,IS('saved'),IS('locked'),GUEST3,WAIT('불러오는중'),WAIT('고를것있음'),WAIT('읽지못함'),...NAMES8.map((_,i)=>IS('continue',i+1))];
  assert.deepEqual(f.EP8_SCENES,NAMES8);

@@ -21,7 +21,7 @@ import {createSeason1Store,readSeason1,readOver,mergeArrival,ep1WrapAt} from './
 import {createLifeProgress,LIFE_PROGRESS_KEY} from './life-progress.mjs';
 import {PROGRESS_FIELDS,readArrival} from './seoul-record.mjs';
 import {keep4ReadState} from './keep4/keep4-host.mjs';
-import {화열수있나,화열기,처음연때당기기,꿈바꾸기,지원서내기,화마침,처음마친때맞추기,적기,진도칸읽기,부스고정,일화마침,합격,합격다리,방초대열기,방장면마침,처음합류때맞추기,합류비우기,멤버색고르기,오화다음,고친대사고르기} from '../drama/s1/진도기록.mjs';
+import {화열수있나,화열기,처음연때당기기,꿈바꾸기,지원서내기,화마침,처음마친때맞추기,적기,진도칸읽기,부스고정,일화마침,합격,합격다리,방초대열기,방장면마침,처음합류때맞추기,합류비우기,멤버색고르기,오화다음,고친대사고르기,내길이름} from '../drama/s1/진도기록.mjs';
 
 // 화마다 다른 것: 장면 수, 지원서를 내는 장면과 첫 오디션 장면(없으면 null), 처음 마쳐 저장됐을 때 보내는 방문 셈(없으면 null),
 // 판의 꿈을 첫 오디션의 꿈으로 고르나(firstDream). 3화에는 지원서와 오디션이 없고, 처음 마친 것을 world_ep3_done으로 한 번 센다(3화 장 「저장」).
@@ -706,8 +706,9 @@ export function createSeason1Host({
      // door는 5화 합격으로 적힌 문('idol'|'actor', 그 전에는 null)이다. 재생기는 합격 뒤 학생 칸과 꿈 갈래를 이것으로 고른다(계약 3절)
      // 4화와 5화는 지금 꿈으로 흐른다(계약 2절). 하던 판을 닫고 꿈을 바꿨으면 이어 할 때 바꾼 꿈으로 답한다. 2화와 3화는 판을 시작할 때의 꿈 그대로다
      const dream=NOW_DREAM.has(ep)?door??record.dream??run.dream:run.dream;
+     // road는 8화를 마친 기록에만 있다. 재생기 끝 단추가 돌아갈 화면의 이름을 부른다(그 전의 이름은 door로 안다)
      return {ok:true,run:{scene:run.day,dream,again:run.again},student:{name:record.name,nameEn:record.nameEn,from:record.from},call:application?.call??record.call,application,door,done:doneAt[ep]!==null,
-      ...(OWN_EPS.has(ep)?{ownLine:진도칸읽기(record).ownLine}:{}),...(ep===EPS.at(-1)?{memberColor:진도칸읽기(record).memberColor}:{})};
+      ...(OWN_EPS.has(ep)?{ownLine:진도칸읽기(record).ownLine}:{}),...(ep===EPS.at(-1)?{memberColor:진도칸읽기(record).memberColor}:{}),...(내길이름(record)==='내 일정'?{road:'내 일정'}:{})};
     }catch(error){
      check();if(!error?.code)console.warn('Season 1 open failed',error?.message);
      return no(reasonOf(error));

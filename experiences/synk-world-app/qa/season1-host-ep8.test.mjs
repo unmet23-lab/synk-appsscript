@@ -27,6 +27,11 @@ async function upTo(win,scene){
 test('본보기 칸: 7화를 마친 기록이 진도 기록의 불변식을 지킨다',async t=>{
  const win=await account(t);assert.deepEqual(불변식어김(win.progress.arrival()),[]);assert.deepEqual([win.now().door,win.now().room.length>0],['actor',true]);
 });
+test('돌아갈 길의 이름: 8화를 마친 기록에만 「내 일정」을 싣는다',async t=>{
+ const fresh=await (await account(t)).season.story(EP8).open();assert.equal(Object.hasOwn(fresh,'road'),false);
+ const win=await account(t,{...SEVEN,epOpen:{...SEVEN.epOpen,s1e08:14000},epDone:{...SEVEN.epDone,s1e08:15000}});
+ for(const ep of [EP8,EP7])assert.equal((await win.season.story(ep).open()).road,'내 일정',ep);
+});
 test('통로의 모양: 고친 대사를 적는 문만 더 있고, 방과 합격과 초대와 멤버 색을 적는 문은 없다',async t=>{
  const win=await account(t),seven=win.season.story(EP8);assert.deepEqual(Object.keys(seven).sort(),['ep','finish','open','ownLine','road','sceneEnd','version']);assert.ok(Object.isFrozen(seven));
 });

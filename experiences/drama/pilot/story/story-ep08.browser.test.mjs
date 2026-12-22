@@ -71,6 +71,7 @@ describe('8화 재생기', { concurrency: 3 }, () => {
       assert.match(lit, /^내 객석에 불이 \d+개 켜졌어요$/u);
       assert.match(reward, door === 'idol' ? /라임으로 켜졌어요/u : /주연\s*사라/u);
       assert.deepEqual(cookie, ['도착.']);
+      assert.equal(await text(stage, '[data-go="road"]'), '내 일정으로', '8화를 마치면 돌아갈 화면의 이름을 부른다');
       await stage.click('road');
       await stage.page.waitForFunction(() => window.roads === 1);
       await clean(stage);
