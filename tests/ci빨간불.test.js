@@ -330,6 +330,17 @@ test('실패읽기 — CI 로그의 describe 안 하위 시험은 잎으로 읽�
   assert.deepEqual(r.시험.map((x) => [x.이름, x.위치]), [['묶음 › 잎', 'tests/x.test.js:9']]);
 });
 
+test('실패읽기 — 이름이 같아도 파일이 다르면 따로 세고, 파일 없이 다시 찍힌 요약 줄은 더 세지 않는다', () => {
+  const 줄 = (파일) => `not ok 1 - 저장\n  ---\n  location: '/repo/SYNK-appsscript/tests/${파일}.test.js:3:1'\n  ...`;
+  const r = ci.실패읽기([줄('a'), 줄('b'), 'not ok 2 - 저장', '✗ 새 실패: tests/a.test.js — 저장'].join('\n'));
+  assert.deepEqual(r.시험.map((x) => x.위치).sort(), ['tests/a.test.js', 'tests/b.test.js:3']);
+  assert.equal(new Set(r.실패식별자).size, 2);
+  // 파일을 모르는 줄이 먼저 나와도 뒤에 파일이 밝혀지면 그 파일의 시험이다 — 실행마다 찍히는 차례가 달라도 같은 식별자가 된다
+  const 넓은 = (...파일들) => ci.실패읽기(파일들.map((f) => `✗ 새 실패: ${f} — 저장`).join('\n'));
+  assert.deepEqual(넓은('(파일 모름)', 'tests/a.test.js').실패식별자, 넓은('tests/a.test.js').실패식별자);
+  assert.deepEqual(넓은('tests/a.test.js', '(파일 모름)').실패식별자, 넓은('tests/a.test.js').실패식별자);
+});
+
 test('과거 검사의 복구로 첫 빨강 경계가 이동해도 같은 원인은 다시 알리지 않는다', () => {
   const t0 = Date.parse('2026-10-21T08:10:00Z');
   const 빨강 = (첫run, 확실) => ({ 상태: '빨강', 확인시각: '', 워크플로: [{ 워크플로: 'syntax-check', 상태: '빨강', 회수: 50, 첫빨강확실: 확실,

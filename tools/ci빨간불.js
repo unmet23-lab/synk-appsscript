@@ -220,7 +220,7 @@ function 요약run(r) {
 }
 
 /** --log-failed 글에서 깨진 잎 시험(「부모 › 잎」·위치)과 시험이 찍은 「→」 안내를 뽑는다. 한 줄은 「잡\t단계\t시각 글」 꼴이다. */
-function 실패읽기(로그) {
+function 실패읽기(로그, { 상한 = 5 } = {}) {
   const 줄들 = String(로그 || '').replace(/\r/g, '').split('\n').map((l) => {
     const 칸 = l.split('\t');
     const 글 = 칸.length >= 3 ? 칸.slice(2).join('\t') : l;
@@ -228,27 +228,37 @@ function 실패읽기(로그) {
   });
   // 깨진 잎 시험은 tools/lib/tap실패.js가 읽는다(describe 안의 하위 시험은 「부모 › 잎」). wide-tests(tools/ci넓은시험.js)는
   // 기준선에 없는 실패만 「✗ 새 실패: 파일 — 시험」으로 찍으니 그 줄도 읽는다.
-  const 시험들 = new Map();
+  // 이름이 같아도 파일이 다르면 다른 시험이다(12-22). 한쪽에 파일이 없으면 같은 것이 다시 찍힌 것으로 보고, 파일을 아는 쪽을 남긴다.
+  const 시험들 = [], 이름별 = new Map();
+  const 더하기 = (이름, 위치, 안내) => {
+    if (!이름별.has(이름)) 이름별.set(이름, []);
+    const 앞 = 이름별.get(이름), 파일 = 줄번호빼기(위치);
+    if (앞.some((x) => !파일 || 줄번호빼기(x.위치) === 파일)) return;
+    const 모름 = 앞.find((x) => !x.위치);
+    if (모름) { Object.assign(모름, { 위치, 안내: 안내.length ? 안내 : 모름.안내 }); return; }
+    const 새 = { 이름: 이름.slice(0, 200), 위치, 안내 };
+    앞.push(새); 시험들.push(새);
+  };
   for (const { 글 } of 줄들) {
     const 넓은 = 글.match(/^\s*✗ 새 실패: (.+?) — (.+?)\s*$/);
-    if (넓은 && !시험들.has(넓은[2])) 시험들.set(넓은[2], { 이름: 넓은[2].slice(0, 200), 위치: 넓은[1] === '(파일 모름)' ? null : 넓은[1], 안내: [] });
+    if (넓은) 더하기(넓은[2], 넓은[1] === '(파일 모름)' ? null : 넓은[1], []);
   }
-  for (const x of tap실패(줄들.map((x) => x.글).join('\n')).실패) {
-    if (!시험들.has(x.시험)) 시험들.set(x.시험, { 이름: x.시험.slice(0, 200), 위치: x.위치, 안내: x.안내 });
-  }
+  for (const x of tap실패(줄들.map((x) => x.글).join('\n')).실패) 더하기(x.시험, x.위치, x.안내);
   const 단계들 = [...new Set(줄들.map((x) => x.단계).filter(Boolean))];
-  return { 시험: [...시험들.values()].slice(0, 5), 시험수: 시험들.size, 단계: 단계들.slice(0, 5),
-    실패식별자: [...시험들.values()].map(시험식별자) };
+  return { 시험: 시험들.slice(0, 상한), 시험수: 시험들.length, 단계: 단계들.slice(0, 5), 실패식별자: 시험들.map(시험식별자) };
 }
 
 const 식별해시 = value => createHash('sha256').update(value).digest('hex');
-function 시험식별자(t) { return 식별해시(`test:${String(t.위치 || '').replace(/:\d+(?::\d+)?$/, '')}:${t.이름}`); }
+const 단계식별자 = 이름 => 식별해시(`step:${이름}`);
+const 미기동식별자 = 식별해시('startup_failure');
+function 줄번호빼기(위치) { return String(위치 || '').replace(/:\d+(?::\d+)?$/, ''); }
+function 시험식별자(t) { return 식별해시(`test:${줄번호빼기(t.위치)}:${t.이름}`); }
 function 실패식별자(w) {
   const x = w.자세히 || {};
   if (x.실패식별자?.length) return x.실패식별자;
   if (x.시험?.length) return x.시험.map(시험식별자);
-  if (x.미기동) return [식별해시('startup_failure')];
-  return (x.단계 || []).map(s => 식별해시(`step:${s}`));
+  if (x.미기동) return [미기동식별자];
+  return (x.단계 || []).map((s) => 단계식별자(s));
 }
 
 /** 한 번 읽기 안에서 같은 run의 로그·작업을 두 번 받지 않는다(최신 빨강 run은 알림 식별자와 작업별 자세히가 함께 쓴다). */
@@ -713,4 +723,5 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 시험진단, 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약등록실행, 예약이름, 실행기 };
+module.exports = { 시험진단, 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약등록실행, 예약이름, 실행기,
+  gh실행, 시험식별자, 단계식별자, 미기동식별자, 줄번호빼기, 미기동인가, 깨진단계들 };
