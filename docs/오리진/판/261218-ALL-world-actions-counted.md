@@ -1,12 +1,12 @@
 # SYNK LEVEL 앱에서 보낸 핵심 행동이 집계에서 버려지지 않게 /world/를 세는 쪽에 넣는다
 
-- 상태: 보류
+- 상태: 반영됨
 - 부서: ALL
 - 크기: 작음
 - 차례: 1
 - 만든날: 2026-12-18
-- 결과:
-- 검수:
+- 결과: tools/사이트방문/site-visit-scope.json
+- 검수: 첫 검수 통과
 - 유호님:
 
 ## 한 문장
@@ -72,3 +72,4 @@ SYNK LEVEL 앱(`/world/`)에서 학생이 발표일을 적고, 지원서를 내�
 - 2026-12-18 15:29 Claude Opus 5.5 곁 세션, claude/world-actions-counted-0170e5: 적음 — 공개 e6c0617ef의 배포 점검 통과(실행 50230762744가 이 커밋을 품음, 306장 중 달라진 2장은 홈 첫 쪽이고 /world/는 같음, 접근성 새 위반 0), https://synk.im/world/ 과 https://synk.im/site-visit-scope.json 200. 첫 점검 50227135987은 /world/talk-rally/collection.js의 일시 503 한 건으로 실패했고 그 주소는 지금 200이다
 - 2026-12-19 00:39 Claude Opus 5.5 곁 세션, claude/world-actions-counted-0170e5: 적음 — 12-19 00:37 다음 수집을 미리 계산했다(운영 summary.json은 그대로, 장부는 사본, 목적·검색·AI는 건너뜀): 범위 공개본 확인, /world/ measured, 수신진단 집계 시험 통과, 12-18 방문 1회. 12-19 03:50 반응 장부와 04:20 기획은 앞 요약(12-18 06:27)을 읽어 /world/를 아직 집계 범위 누락으로 볼 수 있으나 다시 고칠 일이 아니다. 06:15 무렵 수집부터 통과로 나오고, 핵심 행동은 첫 실제 행동 전까지 기존 규칙대로 미측정이다. 같은 진단의 /korean/mongle/ 누락은 미공개 앱(장 261207-ACADEMY-mongle-first-three-weeks)이라 이 장과 무관하다
 - 2026-12-22 14:59 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 적음 — 검수 묶음 world-actions-counted-1218c
+- 2026-12-22 15:26 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 high(GPT 한도 대체)」 검수묶음 「world-actions-counted-1218c」 결과 「tools/사이트방문/site-visit-scope.json」 경로 「없음」 올린날 「2026-12-18」 글: 완료 조건 여섯을 확인한 기록이 이 장에 있다. 12-22에 라이브 측정 범위를 다시 열어 /world/가 들어 있는 것을 봤다 (검수 확인은 올린 커밋 56f8899860의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 4561a26242 cffa9b65d9 411eb78a49 10a51a8f4c)

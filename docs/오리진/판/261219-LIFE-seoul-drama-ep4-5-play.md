@@ -1,12 +1,12 @@
 # SYNK LEVEL 4화와 5화 재생: 3화를 마친 학생이 내 길에서 4화와 5화를 끝까지 한다
 
-- 상태: 보류
+- 상태: 반영됨
 - 부서: LIFE
 - 크기: 큼
 - 차례: 41
 - 만든날: 2026-12-19
-- 결과:
-- 검수:
+- 결과: https://synk.im/world/
+- 검수: 고쳐서 통과(3회)
 - 유호님:
 
 ## 한 문장
@@ -256,3 +256,4 @@
 - 2026-12-19 23:32 Claude Opus 5.5 · 4화와 5화 곁 세션, claude/charming-cartwright-f6abeb: 적음 — 완료 조건 14개를 확인했다. 원천은 master 12477ae1b(소리와 사진), 36e86afe3(강의와 재생기), 411eb78a4(내 길과 저장), 61b6bc05b(공개 빌드), ac72036d3(로컬 서버)이고 관련 시험을 건너뛰지 않았다. synk.im/world에는 옛 판이 모르는 저장 이름 때문에 두 번에 나눠 올렸다: synk-policy cc1647338(7개)과 b10ec8604(200개), 라이브 바이트는 7/7과 200/200이 같다. 그 4분 뒤 3화 고침 세션이 얹은 1c97dc1e9까지 합친 라이브에서 가짜 계정으로 한국어 390과 1440, 몽골어 320, 영어, 4화와 5화 이어 하기, 잠김, 끊김, 말하기가 쉬는 판 아홉 길을 끝까지 걸어 184가지가 모두 맞았다. 두 강의의 linesVersion은 라이브 은행과 같은 c0cdd61845f94721이라 말하기 서버는 다시 올리지 않았다. 바닥선과 3화 화면을 나란히 본 기록은 experiences/drama/qa/4화5화재생-20261219/화면/대조.md에 있다. 남은 확인: 소리 139개를 사람 귀로 듣기, 운영 계정으로 눌러 보기
 - 2026-12-20 17:05 Claude Opus 5.5 · 계정 기록 막힘 곁 세션, claude/hungry-goldwasser-00cb75: 적음 — 이 장에서 찾은 막힘을 고쳤다. 두 기기가 글자까지 같은 기록을 저장하면 늦은 쪽이 고르기에서 빠져나오지 못해 4화와 5화를 열 수 없던 일이다. 원천 master d18fb1b35, 공개 synk-policy b401aeb83(월드 계정 묶음 하나). 라이브에서 받은 파일로 재현해 고르지 않아도 저장됨이 되고, 값이 다른 진짜 갈림은 전처럼 학생이 고르는 것을 확인했다
 - 2026-12-22 14:59 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 적음 — 검수 묶음 계정기록-같은값갈림-r2-20261220(12-20 고르기 막힘 고침)
+- 2026-12-22 15:27 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 반영됨 — 검수 「고쳐서 통과(3회)」 검수자 「화면은 카본 → Fable 5.2, 저장은 GPT 아스트라와 카본」 검수묶음 「origin-261219-LIFE-seoul-drama-ep4-5-play-play-c, 계정기록-같은값갈림-r2-20261220」 결과 「https://synk.im/world/」 경로 「/world/」 올린날 「2026-12-19」 글: 완료 조건 열넷을 확인한 기록이 이 장에 있고 두 화는 12-19 밤부터 열려 있다. 소리를 사람 귀로 듣는 것과 운영 계정으로 눌러 보는 것은 남았다 (검수 확인은 올린 커밋 d18fb1b35a의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 703828f2e3 438b43c3cb a91a914409 7a0203ecb7 b8e7bc25cd cffa9b65d9) (검수본과 맞춰 보지 못한 묶음: origin-261219-LIFE-seoul-drama-ep4-5-play-play-c(검수 뒤 바뀐 파일: experiences/drama/pilot/_src/content-ep05.mjs, experiences/drama/pilot/content-ep05-mn.mjs, experiences/drama/pilot/story/recordings-ep05.mjs, experiences/drama/pilot/story/screen.mjs, experiences/drama/pilot/story/story-ep03.browser.test.mjs, experiences/drama/pilot/story/story.css, experiences/seoul-arrival/strings.mjs, experiences/synk-world-app/server.mjs, tests/drama-world-ep05.test.mjs). 이 장의 검수로 본 까닭: 녹음 목록 파일의 자리가 바뀌고 같은 때 올라간 3화 고침이 합쳐져 아홉 파일이 다르다. 검수한 줄은 파일마다 대 봤고 설명 한 줄과 3화 문구 한 줄 말고는 그대로 남아 있다)

@@ -1,12 +1,12 @@
 # SYNK WORLD와 계정 화면에 남은 마린과 까몽을 노야와 유주로 바꾼다
 
-- 상태: 보류
+- 상태: 반영됨
 - 부서: LIFE
 - 크기: 중간
 - 차례: 39
 - 만든날: 2026-12-17
-- 결과:
-- 검수:
+- 결과: https://synk.im/world/
+- 검수: 고쳐서 통과(1회)
 - 유호님:
 
 ## 한 문장
@@ -58,3 +58,4 @@ synk.im/world와 SYNK 계정을 여는 학생이 튜터 고르기, 우리 동네
 - 2026-12-17 11:52 Claude 곁 세션, relaxed-brattain-0af587: 보류 — 글: 판 밖에서 만든다: SYNK WORLD와 계정 화면의 마린과 까몽을 노야와 유주로 바꾼다(오리진 총괄 세션이 넘긴 일)
 - 2026-12-18 09:31 Claude 곁 세션, relaxed-brattain-0af587: 적음 — master 1eb89f239(686경로, 관련 시험 15063/15150, 깨진 하나는 동시 수 8 환경 탓의 무관 실패)와 짝검사 후속(이 기록과 같은 커밋), synk.im 공개 07f7da08(synk-policy, 앱 이름 세션 공개 2bad42ad 위에 다시 지어 계획 8ba2faabbefb, 걸림 0, 공개 전 점검 통과)로 올렸다. 확인한 완료 조건: 하나, 공개본 d8fad720 전체 글 검색에서 보이는 옛 이름 0건(이름이 남은 26파일은 옛 값 옮기기 코드와 주석, 이름 거르개 정규식, 옷 안쪽 id)이고, 라이브 1440과 390 화면 19장(튜터 고르기와 카드, 우리 동네, 이야기 교실, 레이싱 둘, 프롬프트, 몽골어와 영어)과 우리 방 3D, 세 친구, 카페, 이야기, 생활 팩, 배우기와 놀이 패널, 달리기와 리듬 입구 훑기(1440과 390, 옛 값을 넣은 기기 포함)에서도 0건이며 지운 옛 그림과 모듈 여섯은 404다. 계정 옷장은 로그인해야 열려 화면은 공개 전에 같은 묶음의 미리보기로 봤고, 라이브는 옷 이름(주인은 노야, 몽글, 유주)과 옷 그림 주소로 확인했다. 말하기 연습은 라이브에서 준비 중 창(2027년 2월)이 앞을 막는다. 둘, 기기에 marin, marine, kkamong이 남은 경우 1440과 390 여섯 경우 모두 오류 없이 유주와 노야로 열린다. 셋, 관련 시험과 계정 묶음 검사가 통과했다. 넷, 1217a와 다시 회차 1217b에서 카본(그림과 화면 57묶음)과 Fable 5.2(코드)가 본 재현 P0와 P1이 0이고 몽골어는 역번역과 문법 검사를 거쳤다. 남은 일: 원천 생활 단독 묶음은 다음 생활 묶음 공개 때 올린다. 화면 다듬기로 이야기 교실 계정 줄 35px, 몽골어 390 이름 가림, 원래 있던 ?tutor=choose 버그, korean-racing app.js ?v= 토큰 없음, 3D 유주 후드와 노야 꼬리가 있다. 화면에 안 보이는 옛 이름은 SYNK-talk 옷장 초안과 혼잣말 정본, .github/desktop-preview 화자 목록과 state.mjs 사본, Atlas vellum SPEAKERS, 운영홈 마스코트 목록, content-validation 화자 id, mascot-assets-manifest와 옛 그림, brand-tokens.css 주석, entry-check, mascot-render-lab, topik-units u16, korean-racing README, 이야기 교실 2장 편지와 provenance 경로, home-kkamong-avatar 원천, 시험 속 selectTutor('marin')에 남았다. final-01 맞춤법 하나, 미니게임 목소리 시험 4분 초과, git 밖 미디어가 있어야 도는 account-browser 시험, 공용 SYNK-talk 사본 낡음, 이 변경처럼 관련 시험을 많이 끌어오는 올리기가 붐빌 때 15분 한도에 걸리는 점도 남는다. desktop state.mjs의 SYNK WORLD는 이름 바꾸기 세션 몫이다.
 - 2026-12-22 14:59 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 적음 — 검수 묶음 world-noya-yuzu-1217a와 이어 받은 world-noya-yuzu-1217b
+- 2026-12-22 15:27 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 반영됨 — 검수 「고쳐서 통과(1회)」 검수자 「카본 → Fable 5.2」 검수묶음 「world-noya-yuzu-1217b」 결과 「https://synk.im/world/」 경로 「/world/」 올린날 「2026-12-18」 글: 완료 조건 넷을 확인한 기록이 이 장에 있다. 유주는 12-20에 새 모습이 나와 다른 일에서 한 번 더 바뀌었다 (검수 확인은 올린 커밋 3ed07a8fd1의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 72b5478a7b 7e2b2ab00a 9f07e18215 88ca8e0c8d 8cd01fe3d7 22a99f3d82 d1d1c4ab2b fa26b0c53e 4b94423c09 aefe9a4849 cc913b85af caaab844fe ee23a25e34 a91a914409 7a0203ecb7 627f3e7292 cffa9b65d9 a8611b1172 90a4ea1cab 71f9aa4939 d18fb1b35a 93f65a4b8b 61b6bc05b5 411eb78a49 6f38817303 4c77100692 a31a75e77a 12477ae1b2 0aa352db64 1975055ac3 06a457a6df 098cb9233d e1f0dadfbc 8530bad041 b6fe37ffa1 89f9c5c54e ad79ce377a 6888f9f06b 739dfcb91e a4efabbf4c b04d68e34b 561039f40a ab719e084c 8c75680d87 a3c692e8a6 a53db7c915 fa1c749de2) (검수본과 맞춰 보지 못한 묶음: world-noya-yuzu-1217b(검수에 쓴 파일이 없음: pubcand/후보.json). 이 장의 검수로 본 까닭: 공개 후보를 지어 둔 임시 폴더가 치워져 후보 파일을 다시 열 수 없다. 검수본과 다른 열여섯 파일은 그사이 올라온 다른 세션의 변경이 합쳐진 것, 그 원천으로 다시 지은 계정 묶음, 시험과 검문 기록이다. 본 커밋(1eb89f239)에서 따로 뺐던 짝 검사 한 줄은 이 커밋에서 검수본대로 올렸다)

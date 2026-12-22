@@ -1,12 +1,12 @@
 # PATH 앱과 유학 안내 홈을 고르신 C 겉으로 옮긴다: 열자마자 지금 걸음과 다음 마감이 보인다
 
-- 상태: 보류
+- 상태: 반영됨
 - 부서: LIFE
 - 크기: 큼
 - 차례: 37
 - 만든날: 2026-12-15
-- 결과:
-- 검수:
+- 결과: https://synk.im/study-abroad/
+- 검수: 고쳐서 통과(3회)
 - 유호님:
 
 ## 한 문장
@@ -72,3 +72,4 @@
 - 2026-12-18 03:20 Claude Opus 5.5 · intro-path-8a13e0: 적음 — 12월 18일 새벽: 일자리 화면의 공고 카드가 두 칸 격자라 휴대폰에서 직무 이름이 한 글자씩 끊기던 것을 한 칸 쌓기로 고치고 공고 시각을 분까지만 보이게 했다(커밋 d52bd2285, 공개 f9073e5f). 확인한 완료 조건: 라이브에서 1440, 1180, 390, 375, 360, 320 여섯 폭 모두 창 가로 넘침, 콘솔 오류, 실패한 요청이 0이고 직무 이름이 1~3줄로 읽힌다. 앱 시험 1,523건 통과, 카본 웹 겉 검수(P2 셋 반영), Fable 5.2 최종 그대로(남긴 P3 둘을 고친 뒤 다시 그대로). 새 기준 위에서 자료 회차 짓기도 통과했다(바뀌는 것은 자료 파일 넷뿐). d52bd2285 커밋 글의 검수 자리 표시는 채우지 못하고 올라갔으며 바른 검수 결과는 이 줄과 같다.
 - 2026-12-18 05:06 Claude Opus 5.5 · path-tools-1216: 적음 — 12-18 계정 저장 후속 고침을 공개했다. 판 1 계정이 새 앱으로 넘어올 때 되돌린 고침을 지키고, 거둔 동의의 기록을 탭에서 비우고, 정리 뒤 남은 초안 목록을 엔진과 맞춘다(앱 dc8ca9e9b, 공개 5951f172). 검수 path-consent-v2-1218-gc 배포 조건 충족, 앱 전체 시험 1,493건 통과, 공개 주소 바이트 3/3 같음, 라이브 점검 세 주소 네 폭에서 넘침과 콘솔 오류와 실패 요청 모두 0.
 - 2026-12-22 14:59 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 적음 — 검수 묶음 path-c-move-1216c, path-after-1217a, path-consent-v2-1217-ui2-r2, path-consent-v2-1217-be-r5, path-consent-v2-1218-gc
+- 2026-12-22 15:27 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 반영됨 — 검수 「고쳐서 통과(3회)」 검수자 「화면은 카본과 GPT 아스트라 → Fable 5.2(첫 공개의 마지막 회차는 Fable 한도로 Opus 5.5 대체), 계정 저장은 GPT 아스트라와 카본」 검수묶음 「path-c-move-1216c, path-after-1217a, path-consent-v2-1217-ui2-r2, path-consent-v2-1217-be-r5, path-consent-v2-1218-gc」 결과 「https://synk.im/study-abroad/」 경로 「/study-abroad/」 올린날 「2026-12-16」 글: 완료 조건 아홉을 확인한 기록이 이 장에 있고 뒤 고침마다 라이브를 다시 쟀다. 새 겉을 처음 공개한 날은 12-16이다. 아이폰 실기 확인은 남았다 (검수 확인은 올린 커밋 dc8ca9e9b4의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 1f9c329cb4 1936fa3e35 85a51f1189 a5b443864d b8e7bc25cd 04ac6a4fe2 90b2d2e9da dab92485ee 77d808a596 3b5270497b 4561a26242 cffa9b65d9 9c2cc3ab16 a8611b1172 90a4ea1cab be6780eee7 411eb78a49 c622758185 96b4888117 66aa5383ae c393e84408 1acbf4b544 aae2f6462d b04d68e34b eafe15ec6b 56f8899860 a53db7c915 04f9af0437 d6fa8ca8bf 5afd1c5ee8) (검수본과 맞춰 보지 못한 묶음: path-c-move-1216c(검수 뒤 바뀐 파일: docs/오리진/본질.md, experiences/path-app/app.mjs, experiences/path-app/app.test.mjs, experiences/path-app/ask-ui.mjs, experiences/path-app/index.html, experiences/path-app/path-ui.mjs, experiences/path-app/settle-90d-ui.mjs, experiences/path-app/study-ui.mjs, experiences/path-app/styles.css, experiences/path-app/view-text.mjs, experiences/path-app/view-ui.mjs, experiences/path-app/view.test.mjs, experiences/synk-home-v2/확정문구표_공개정본.md, experiences/synk-home-v2/확정문구표_영문정본.md, experiences/synk-home-v2/public/assets/v13/study-home.css, experiences/synk-home-v2/public/assets/v13/study-home.js, experiences/synk-home-v2/public/en/study-abroad/index.html, experiences/synk-home-v2/public/study-abroad/index.html, experiences/synk-home-v2/study-home.test.mjs, tests/사이트방문공개사본.test.js, tests/사이트방문행동.test.js, tools/사이트방문/공개사본.mjs, tools/사이트방문/핵심행동목록.json), path-after-1217a(검수 뒤 바뀐 파일: experiences/path-app/app.mjs, experiences/path-app/app.test.mjs, experiences/path-app/ask-help.mjs, experiences/path-app/channel-ui.mjs, experiences/path-app/content.mjs, experiences/path-app/jobs-ui.mjs, experiences/path-app/jobs-ui.test.mjs, experiences/path-app/path-ui.mjs, experiences/path-app/styles.css, experiences/synk-home-v2/public/en/study-abroad/index.html, experiences/synk-home-v2/public/study-abroad/index.html), path-consent-v2-1217-ui2-r2(검수 뒤 바뀐 파일: experiences/path-app/study-account.mjs, experiences/path-app/styles.css), path-consent-v2-1217-be-r5(검수 뒤 바뀐 파일: experiences/path-app/study-account.mjs, experiences/path-app/study-account.test.mjs). 이 장의 검수로 본 까닭: 첫 공개 뒤 여러 번 더 고쳐 올렸고 세 고침은 저마다 묶음이 있어, 앞 묶음의 파일은 뒤 고침만큼 다르다. 묶음 없이 오른 것은 둘이다. 320 폭 표의 글자 크기 몇 줄(d880106aa)과 일자리 카드 고침(d52bd2285)이고, 뒤의 것은 카본과 Fable이 봤다고 이 장에 적혀 있다. 나머지 차이는 다른 세션이 올린 홈 문구, 이름, 방문 측정이 합쳐진 것이다)

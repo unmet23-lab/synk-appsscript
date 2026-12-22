@@ -1,12 +1,12 @@
 # 솔리오 디자인부 공동 템플릿 카탈로그 및 워크스페이스 관리 기능
 
-- 상태: 보류
+- 상태: 반영됨
 - 부서: SHIFT
 - 크기: 큼
 - 차례: 2
 - 만든날: 2026-12-08
-- 결과:
-- 검수:
+- 결과: desktop/src/solio-design-catalog.cjs (회사 서버 판 137, 솔리오 PC 0.5.43)
+- 검수: 고쳐서 통과(5회)
 - 유호님: 보일 것: docs/설계_솔리오_디자인부_공동템플릿_20261208.md (워크스페이스 관리 기능 및 솔리오 디자인부 공동 템플릿 연동 설계 확정본, 10판)
 
 ## 한 문장
@@ -92,3 +92,4 @@
 - 2026-12-08 21:47 네온: 적음 — 솔리오 PC 0.5.43(platform-preview-0.5.43, buildId 20261208.4) 3-OS 라이브 배포 완료: 6d183889c4 동결 553파일(sourceHash 4f64341869e5), CI 48056184176 3/3 통과, Ed25519(5880c54d9101974c) 서명, GitHub 릴리스 3종 바이트·SHA-256 일치, synk.im(2c7ed248, Pages 48059751941) 4/4 실라이브 확인.
 - 2026-12-10 04:28 기획 · sched-origin-plan-1210-0421: 적음 — 기획 회차가 옮기지 않는다: 구현과 배포(회사 서버 판 137, 솔리오 0.5.43)는 끝났고 12-08 07:41 기록에 유호님 승인이 적혀 있지만, 크기 큼인 장의 보셨음은 유호님과 대화하는 오리진 세션만 적는다. 대화 세션이 유호님께로 올린 뒤 그때의 승인과 지문 9947c5d4c009를 대 보고 기획됨으로 옮기면 구현이 닫는다
 - 2026-12-22 14:59 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 적음 — 검수 묶음 solio-design-tpl-company-testfix-20261208-r2, solio-design-tpl-company-ui-20261208-r3, solio-design-tpl-desktop-ui-20261208-r2, solio-design-tpl-company-jelly-20261208, solio-design-tpl-company-backend-20261208-r6, solio-design-tpl-desktop-backend-20261208-r6
+- 2026-12-22 15:28 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 반영됨 — 검수 「고쳐서 통과(5회)」 검수자 「화면은 Opus와 카본 → Fable 5.2, 백엔드는 GPT」 검수묶음 「solio-design-tpl-company-testfix-20261208-r2, solio-design-tpl-company-ui-20261208-r3, solio-design-tpl-desktop-ui-20261208-r2, solio-design-tpl-company-jelly-20261208, solio-design-tpl-company-backend-20261208-r6, solio-design-tpl-desktop-backend-20261208-r6」 결과 「desktop/src/solio-design-catalog.cjs (회사 서버 판 137, 솔리오 PC 0.5.43)」 경로 「/solio/design-templates/」 올린날 「2026-12-08」 글: 세 단계가 회사 서버 판 137과 솔리오 PC 0.5.43으로 12-08에 나갔고 완료 조건을 확인한 기록이 이 장에 있다. 유호님 승인은 12-08 07:41 기록에 있다 (검수 확인은 올린 커밋 33ad7f535e의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 1936fa3e35 879f323cc2 8d18ef2448 862b745b18 90a4ea1cab 8df1d6bff2 edc004a33c 765e88c489 76f294531d 51cee5f21d fd0fb93401 d4de8520e5 585f6cd926 872cb5cf72 7849e4563b cc505a17c5 3c2c004a98 7c5740b4f7 d6b3eb9e4d 9ff65c63de 6273dae421 eb73e69d23 5666053557 af38d86be1 e99504d7c6 84a537fc3c ed4cd432fb 526fe7c9e0 c4b2768e40 eed128db1a b34e697172 b33550f843 15cdc9a82e 0fd8e6cadd fa1409d3a7 de35c3afe0 22741bcfc5 70ff7cb5e6 22b57e0a2a 7ef8688fae be99c83171 719105bda6 7e9789d3c3 118ba1e4bf 6c4301a007 cddba197f6 e5061906e9 8f2ef05744 0cfb379801 574d12c2b1 18db14b42f d2a7a276bb f4943562bd 385d3db23b 28d8d0fc87 3153cb239d b803617a35 6ad7765a5a ce9b9ec1ff 6066c23955 f18307014d 0c28a5fe07 0c96dab05d 953ed28c87 7a30b6c7e6 ef64aa9816 6666381e90 c494990b46 c18f6bd05a 2f9697fdd8 695f9d5ee9 e5921f2808 9de7486c1e c1916a69e3 9e1bcbe318 7742dfc723 cb967f802a 8d07cf6ac0 729da31c07 0529b9660f afc96f4682 c624b894d7 b20ab86f4a ad0bc38be6 09def719c6 cd475603e4 5c28b16e8a 02c55082ab 51a70bc67b e9dc99e100 1396a4428a ef11a94824 5d5b6931c4 b068287c9c 0d11e33946 e250cb934c a299f00875 4521fd015e ec4642a35d bb897f9be8 9ccc33369f 6a5bb0e890 fa04a0b358 9ee80a0266 d0098846b8 4f12e58bf3 79b5e5d746 727395d528 e8fcc8c6f3 985597c08f 51de1702a7 04bc2ce09e dbcffb6f51 bf09a085da 982486820d e821cc76ae d48adc26f0 acd0f3e4fd fa8a35edcc a753738423 1555f69400 f330c360ef 003306b602 d5ba87d3a0 15de11c3bb 96edb613c9 14abf8b8cc 353a04ecf7 3fa135b56a e423349cf8 715a4a6c17 10d782cbc4 f47b3337be 86b3e41052 f43d4130e3 75dec81255 40b062f38d 6b37aa915e 4eee0bcbc4 17968d9a35 351cbeba06 4a51dc802b 6820168cfc 7686b75365 a25d862622 d323a592f0 1812f50359 67fb93f230 90d1fbba52 770b044028 8e2c3b73fa c961117b7a 6e9a9eb40a ba0f53d020 a13fdc4b49 979299d6ea db2355ad94 5df3504f5a 9be4b471b6 5d7f1b88d9) (검수본과 맞춰 보지 못한 묶음: solio-design-tpl-company-ui-20261208-r3(검수 뒤 바뀐 파일: docs/마케팅/온라인마케팅지도/engagement/company/workspace-jelly.test.mjs), solio-design-tpl-company-backend-20261208-r6(검수 뒤 바뀐 파일: docs/마케팅/온라인마케팅지도/engagement/company/design-templates.test.mjs, docs/마케팅/온라인마케팅지도/engagement/company/server.mjs). 이 장의 검수로 본 까닭: 회사 화면 묶음은 다른 세션이 더한 시험 줄만 다르고, 회사 서버 묶음은 같은 날 들어온 Threads 연결이 합쳐진 것과 뒤 묶음(testfix-r2)이 다시 본 시험 파일만 다르다)

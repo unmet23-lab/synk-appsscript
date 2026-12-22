@@ -1,12 +1,12 @@
 # 몽골어 댓글에 낱말 하나를 남기면 무료 TOPIK 모의시험이 DM으로 간다
 
-- 상태: 보류
+- 상태: 반영됨
 - 부서: MARKETING
 - 크기: 중간
 - 차례: 19
 - 만든날: 2026-12-14
-- 결과:
-- 검수:
+- 결과: https://synk.im/korean/topik-mock/
+- 검수: 고쳐서 통과(5회)
 - 유호님:
 
 ## 한 문장
@@ -186,3 +186,4 @@ LAB 몽골 게시물의 조회는 크지만 사람을 체험 화면으로 데려
 - 2026-12-19 09:42 Claude Opus 5.5 곁 세션, claude/mn-comment-dm-doors-d7d6ee: 적음 — 아침 점검의 낱말 댓글 셈을 고쳤다(c4d7e5fc0c). 문제가 없는 날의 셈은 알림 대신 이 장 기록에 저절로 적고, 끊김, 못 읽음, 1-15 끝줄 물음, 다섯째 14일 10건 미만, 장에 못 적은 날만 알린다. 서버가 보낸 답글을 작업실 받은편지함의 outboundSent로 메타 답글과 갈라 세고, 지난 이틀 낱말 댓글에 서버 답글이 달리면 한 줄로 알린다. @yuhobuilds 자동화 지문과 겹침 검사는 장부에 적힌 꼴 모두로 본다. 검수 mn-word-check-1219-c → r2 → r3(아스트라 세 회차, 카본 첫 회차): 첫 회차 11건과 r2 2건을 처리하고 r3 지적 0건, 관련 시험 여섯 파일 387/387. 관문표 아침 점검 줄은 이 기록과 같은 커밋에서 맞췄다.
 - 2026-12-21 00:47 아침 점검(자동): 적음 — 계정 낱말 L0001 1번째 셈(2026-12-21): 지난 사흘 인스타그램 낱말 댓글 0건, 메타 자동 공개 답글 1건, 서버 답글 0건; 페이스북 낱말 댓글 0건, 메타 자동 공개 답글 0건, 서버 답글 0건. 12월 19일부터 모두 낱말 댓글 0건, 메타 자동 공개 답글 1건, 서버 답글 0건.
 - 2026-12-22 14:59 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 적음 — 검수 묶음 mn-comment-dm-ui-1218-r2, mn-comment-dm-be-core-1218g, mn-comment-dm-case-1218-r2, mn-word-check-1219-core-r3, mn-word-check-1219-c-r3
+- 2026-12-22 15:27 Claude Opus 5.6 · 판 닫기, claude/board-close-outside-20261222: 반영됨 — 검수 「고쳐서 통과(5회)」 검수자 「화면은 카본 → Fable 5.2, 백엔드는 GPT 아스트라와 카본」 검수묶음 「mn-comment-dm-ui-1218-r2, mn-comment-dm-be-core-1218g, mn-comment-dm-case-1218-r2, mn-word-check-1219-core-r3, mn-word-check-1219-c-r3」 결과 「https://synk.im/korean/topik-mock/」 경로 「/korean/topik-mock/」 올린날 「2026-12-18」 글: 완료 조건 여섯을 확인한 기록이 이 장에 있다. 낱말 줄은 12-18 저녁부터 2027-01-17까지 켜져 있고, 아침 점검이 셈을 이 장에 적는다 (검수 확인은 올린 커밋 c4d7e5fc0c의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 b8ef1de0bb 91be3b44dd 9830381c64 1936fa3e35 b633fda103 44dc361351 e76833211c 770f4f1bff 063e15bb6d 383e515c06) (검수본과 맞춰 보지 못한 묶음: mn-comment-dm-be-core-1218g(검수 뒤 바뀐 파일: docs/마케팅/댓글DM_계정낱말.json, tests/댓글DM계정낱말.test.js, tests/메타댓글자동화.test.js, tools/메타댓글자동화.js, tools/원고주소.js, tools/lib/댓글DM계정낱말.js, tools/lib/메타댓글자동화_화면.mjs, tools/lib/지금걸주소.js), mn-comment-dm-case-1218-r2(검수 뒤 바뀐 파일: docs/마케팅/댓글DM_계정낱말.json, tests/댓글DM계정낱말.test.js, tests/메타댓글자동화.test.js, tools/메타댓글자동화.js, tools/lib/댓글DM계정낱말.js), mn-word-check-1219-core-r3(검수 뒤 바뀐 파일: tests/댓글낱말점검.test.js, tests/메타댓글자동화.test.js, tests/아침점검.test.js, tools/댓글낱말원장.cjs, tools/댓글낱말점검.mjs, tools/아침점검.js), mn-word-check-1219-c-r3(검수 뒤 바뀐 파일: tools/아침점검.js). 이 장의 검수로 본 까닭: 세 번에 나눠 지었고 앞 묶음에서 달라진 도구와 시험은 마지막 묶음이 다시 봤다. 마지막 묶음 뒤에 다른 것은 아침점검 파일에 다른 세션의 변경이 깨끗이 합쳐진 것이고, 원고주소와 지금걸주소 두 파일은 다른 세션의 계정별 방문 표식(cd0dbeb605)과 합친 뒤 시험으로만 봤고 따로 다시 검수하지 않았다)
