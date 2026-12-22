@@ -1496,6 +1496,9 @@ async function 한건(job, u, mode, 계정, 전체 = [job], 선택 = {}) {
   const 붙기실패 = /Failed to connect|ego_cli bootstrap/i.test(run.출력); // 이름 붙은 ego가 꺼졌거나 판이 다르다(브라우저 노트 11-09)
   let r = 결과가르기(run.출력, fs.existsSync(표시경로(job.out)), 새답(job.out, 시작));
   if (job.시간기록 && mode === '보내기') {
+    if (r.결과 === '멈춤' && r.까닭 === '태스크 탭을 확인하지 못해 보내지 않음') {
+      r.입력전중지 = !/"step"\s*:\s*"(?:clicking|sent|done)"/.test(run.출력);
+    }
     const t = Number(/^\s*\{"step":"clicking","전송시도":(\d{13}),/m.exec(run.출력)?.[1]);
     if (t >= 시작 && t <= Date.now()) job.시간기록.전송시도 = t;
   }
@@ -1577,6 +1580,7 @@ async function 돌리기(jobs, o, 처음) {
   let 줄들 = o.차례없이 ? [] : 줄들읽기();
   const 줄계정 = 줄계정표(줄들);
   const 못씀 = new Map(); // 줄 → 이 실행에서 못 쓰는 까닭
+  let 태스크탭교체 = false;
   const 줄안됨 = (줄) => {
     const l = 줄들.find((x) => x.줄 === 줄);
     if (!l) return '공용 차례에 없는 줄';
@@ -1745,6 +1749,19 @@ async function 돌리기(jobs, o, 처음) {
         }
         // 줄 쉼(12-07) — 서버 오류 · 사라짐 · 빈 답 · 사용량 한도면 이 줄을 쉬게 한다. 새 보내기는 쉬지 않는 다른 줄로 간다(보낼줄)
         // 큰 일(100KB 넘음)의 서버 오류 · 빈 답 · 사라짐은 일 탓으로 보고 쉬게 하지 않는다(12-17 큰일쉼면제) — 다시 보내기는 이 줄을 비켜 다른 계정 줄로 간다(피할줄)
+        // 빈 탭에서 입력 전 멈춘 경우에만 같은 업무 번호로 다시 선다.
+        // 권한, 초기 안내, 로그인 또는 전송 뒤 상태가 불명확한 경우는 포함하지 않는다.
+        if (가족 && !태스크탭교체 && !잃음 && j.태스크 && j.할일 === '보내기' &&
+            r.입력전중지 === true &&
+            r.보냄 === false && !r.권한창 && !j.시간기록?.전송시도 &&
+            !fs.existsSync(표시경로(j.out)) && !fs.existsSync(j.out) && 다른줄(줄).length) {
+          태스크탭교체 = true;
+          못씀.set(줄, '이번 작업의 태스크 탭 미확인');
+          쓰임기록(줄, 계정, 이름, j, r, 역할);
+          console.log(`  ${시각()} ${줄} 태스크 탭 미확인 — 입력 전 중지, 다른 등록 계정에 한 번만 다시 선다`);
+          남은.unshift(j0);
+          break;
+        }
         const 본쉼꼴 = o.차례없이 ? '' : 쉼까닭(r);
         const 큰일 = 큰일쉼면제(본쉼꼴, j);
         const 쉼꼴 = 큰일 ? '' : 본쉼꼴;

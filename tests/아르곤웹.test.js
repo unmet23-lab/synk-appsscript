@@ -2459,6 +2459,11 @@ process.stdin.on('end', () => {
     process.exit(1);
   }
   // 사용량 한도(12-07) — 첫 화면에서 한도 문구를 보고 보내지 않은 채 멈춘다(표시를 쓰지 않는다)
+  if (process.env.FAKE_LIMIT === '탭없음:' + J.account || ['모두탭없음','클릭뒤탭없음'].includes(process.env.FAKE_LIMIT)) {
+    if (process.env.FAKE_LIMIT === '클릭뒤탭없음') console.error(JSON.stringify({ step: 'clicking' }));
+    console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '태스크 탭을 확인하지 못해 보내지 않음' }));
+    process.exit(1);
+  }
   if (process.env.FAKE_LIMIT === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '멈춤', why: '사용량 한도 문구가 보임(가짜 — 첫 화면, 보내지 않음)' })); process.exit(1); }
   // 모드 단추 없음(12-16) — FAKE_NOMODE=<계정 이름>이면 보내기 전에 모드 단추를 못 찾아 「실패」로 끝난다(표시를 쓰지 않는다)
   if (process.env.FAKE_NOMODE === J.account && J.mode === '보내기') { console.error(JSON.stringify({ step: 'fail', kind: '실패', why: '모드 단추가 없음(도구 판을 열어도)', 단추들: ['Neon'] })); process.exit(1); }
@@ -3528,6 +3533,24 @@ test('오리진 다섯 건은 일시 오류 계정을 복귀 후보에만 두고
     assert.deepEqual(기록.find(x => x.후보)?.후보, ['d', 'a']);
     assert.deepEqual(본.차례().at(-1).깃발, ['--줄', 'd']);
   }, { 환경: { FAKE_CANDIDATES: '1' } });
+});
+
+test('오리진 입력 전 태스크 탭 미확인은 등록 계정에서 한 번만 다시 확인한다', async () => {
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const 계정 = 웹.줄들읽기().filter(l => ['a','d','e'].includes(l.키));
+    const 옵션 = { 줄: 'a,d,e', 태스크우선: 'dae', 태스크대조: 계정.map(l => 웹.태스크계정값(l.계정)).join(',') };
+    const 작업 = n => 웹.작업만들기({ 태스크: true, files: [], prompt: '공개 계산', out: n+'.md' }, dir, '계산');
+    process.env.FAKE_LIMIT = '탭없음:' + 계정[1].계정;
+    assert.equal(await 웹.돌리기([작업(1)], 옵션, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.쓰임().map(x => [x.줄, x.결과]), [['gemini-d','멈춤'],['gemini-a','받음']]);
+    process.env.FAKE_LIMIT = '모두탭없음';
+    assert.equal(await 웹.돌리기([작업(2)], 옵션, '보내기'), 1);
+    assert.equal(본.차례().length, 4);
+    assert.equal(웹.줄쉼('gemini-d') == null, true);
+    process.env.FAKE_LIMIT = '클릭뒤탭없음';
+    assert.equal(await 웹.돌리기([작업(3)], 옵션, '보내기'), 1);
+    assert.equal(본.차례().length, 5);
+  });
 });
 
 test('오리진 가족 태스크는 첫 계정부터 기다리고 전송 전 한도에서 다음 계정에 한 번 맡긴다', async () => {
