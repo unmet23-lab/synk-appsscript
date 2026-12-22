@@ -74,8 +74,8 @@ from PIL import Image
     'mongle': 'MONGLE: coral wool-felt bell shape, two glossy black bead eyes, wavy hem with cream hand stitches. No mouth, no nose, no arms, no legs.',
     'solio': 'SOLIO: a perfect matte satin-black sphere floating in the air, two small eyes made of warm white LED dots. No mouth, no limbs.',
     'noya': 'NOYA: slender seated cat spirit in midnight-indigo short velvet, half-closed amber glass eyes, tail curled around the body with a cream tip. No mouth drawn.',
-    'yuzu': 'YUZU: a small spirit fully covered by a yellow chunky ribbed cashmere knit hood-cape; inside the dark hood, two warm honey-gold crescent eyes glow. No face, no mouth.',
-    'bito': 'BITO: small astronaut in matte steel-blue suit, black visor showing two ice-blue rectangular screen eyes, coral capsule backpack, black boots and gloves.',
+    'yuzu': 'YUZU: a small doll knitted in pale lemon ribbed yarn, a big round citron-shaped head with a green knitted stem and one leaf on top, a cream oval face with two brown embroidered smiling crescent eyes, a small bell-shaped knitted body with two short arms. No mouth, no nose.',
+    'bito': 'BITO: small astronaut with a round white helmet, a light sky-blue visor showing two navy pixel-block eyes, a sky-blue puffer space suit with a coral chest strap and round button, a coral capsule backpack, white shoes. No mouth.',
 }
 # 캐릭터 조각: 가운데 경도, 맡은 캐릭터(이 조각에서 떠 오는 것), 참고로 함께 보낼 캐릭터(가장자리에 걸치는 것 포함, 그림은 다섯 장까지)
 캐릭터조각들 = [

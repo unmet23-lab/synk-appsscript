@@ -87,8 +87,8 @@
 .avatar i{display:block;width:34px;height:34px;border-radius:50%;background:#efe6d8 no-repeat}
 .avatar[data-who=narrator] i{background:url(kit/felt/sparkle.webp) center/64% no-repeat}
 .avatar[data-who=teacher] i{background-image:url(assets/teacher.webp);background-size:250% auto;background-position:51% 3%}
-/* 친구 얼굴: 1024 캔버스에서 머리 둘레 정사각을 잘라 보인다(유주 338,356부터 352 · 노야 282,262부터 376). 고른 친구 배지는 집중 그림이라 자리가 조금 다르다 */
-.avatar[data-who=yuzu] i{background-image:url(assets/yuzu-body.webp);background-size:290.9% auto;background-position:50.3% 53%}
+/* 친구 얼굴: 1024 캔버스에서 머리 둘레 정사각을 잘라 보인다(유주 299,415부터 410 · 노야 282,262부터 376). 고른 친구 배지는 집중 그림이라 자리가 조금 다르다 */
+.avatar[data-who=yuzu] i{background-image:url(assets/yuzu-body.webp);background-size:249.8% auto;background-position:48.7% 67.6%}
 .avatar[data-who=noya] i{background-image:url(assets/noya-body.webp);background-size:272.3% auto;background-position:43.5% 40.4%}
 .avatar[data-who=mongle] i{background-image:url(assets/mongle-body.webp);background-size:125% auto;background-position:50% 30%}
 .avatar.small{width:34px;height:34px}
@@ -131,7 +131,7 @@
 .step.now .step-badge{color:var(--coral-deep)}
 .step-badge .thumb{width:70%;height:70%;object-fit:contain;filter:drop-shadow(0 2px 2px rgba(45,30,20,.25))}
 .step-badge .face{display:block;width:84%;height:84%;border-radius:50%;background-color:#efe6d8;background-repeat:no-repeat;filter:none}
-.step-badge .face[data-who=yuzu]{background-image:url(assets/yuzu-focus.webp);background-size:282.9% auto;background-position:49.8% 53.8%}
+.step-badge .face[data-who=yuzu]{background-image:url(assets/yuzu-focus.webp);background-size:249.8% auto;background-position:49.5% 68.4%}
 .step-badge .face[data-who=noya]{background-image:url(assets/noya-focus.webp);background-size:275.3% auto;background-position:44.5% 43.6%}
 button.step-badge:active{translate:0 2px}
 .step-text{display:grid;min-width:0}

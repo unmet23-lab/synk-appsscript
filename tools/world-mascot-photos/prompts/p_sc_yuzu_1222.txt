@@ -1,0 +1,16 @@
+Image to generate: a stop-motion contact sheet for a game sprite set. Landscape 3:2 image made of exactly THREE equal tall frames side by side in a single row (3 columns, 1 row), separated by thin straight light-grey gutter lines about 12 pixels wide. No outer border, no labels, no numbers, no text anywhere.
+
+All three frames are the SAME locked-off camera shot of the SAME real handmade toy Yuzu (see MASCOTS; REFERENCE 1 shows Yuzu's body from four sides, REFERENCE 2 is an expression chart of the real toy, REFERENCE 3 is a close studio photo). It is a cut-out product photograph on a seamless pure white studio backdrop. Same camera distance, same 50mm lens look, same light, and Yuzu is exactly the same size and stands on exactly the same spot in every frame, like three consecutive frames of a stop-motion film where the animator only moves the two tiny knitted mitten arms, the head tilt and the embroidered eyes. The bell-shaped body and its bottom hem stay where they are.
+
+The shot (same in every frame): Yuzu stands upright, facing the camera almost straight on, the whole toy visible from the tip of the green knitted leaf to the bottom hem. Soft, even, warm-neutral studio light from the front-left like a classroom on a bright day, with gentle fill from the right. The toy hangs on an invisible thread in front of the white backdrop: there is NO floor, NO floor line, NO contact shadow and NO shadow of any kind under or behind it. Framing inside each frame: Yuzu is horizontally centred, the bottom hem at about 86 percent of the frame height and the leaf tip at about 20 percent, with clean white margin on every side, wide enough that raised arms are never cropped and never touch the gutter lines.
+
+Yuzu in each frame:
+1. left: warm default - both tiny mitten arms rest relaxed at its sides; two brown embroidered upward-curving smiling arcs for eyes.
+2. middle: calm and ready to help - one tiny mitten arm raised forward at chest height as if about to lift something, the other relaxed; the same brown embroidered smiling arcs, the head tilted a few degrees toward the raised arm.
+3. right: bright joy - the head tilted about 10 degrees, both tiny mitten arms lifted high and open in a happy cheer; the two brown embroidered eyes are the joyful shape of the joy cell in REFERENCE 2 (squeezed happy eyes like > and <).
+The arm ends are always closed, rounded knit: no hands, no fingers, no feet, no mouth, no nose, no eyebrows.
+
+Absolutely no letters, numbers or logos.
+
+{{MASCOTS}}
+Only Yuzu appears in this image, three times (once per frame). The toy touches nothing: there is no contact shadow at all and the background stays pure white in every frame.

@@ -5,21 +5,21 @@
     "DESIGN.md",
     "tools/lib/마스코트자산.js",
     "docs/캐릭터/오리지널5종_화보_20261208/캐릭터바이블_상세.md",
+    "docs/캐릭터/여섯친구_20261219/README.md",
     "docs/브랜드_폰트_정본.md",
     "docs/브랜드_사운드킷/_사운드킷.md"
   ],
-  "policy": "Mongle keeps the approved mascot derivative unchanged. Since 2026-12-17 the two friends are Yuzu and Noya, drawn anew for this classroom with the canon cut-outs and expression cuts as references only. Sounds are byte-for-byte kit copies.",
+  "policy": "Mongle keeps the approved mascot derivative unchanged. Since 2026-12-17 the two friends are Yuzu and Noya, drawn anew for this classroom with the canon cut-outs and expression cuts as references only. Yuzu was redrawn on 2026-12-22 in the new citron look. Sounds are byte-for-byte kit copies.",
   "assets": [
     {
       "path": "assets/yuzu-body.webp",
       "kind": "mascot",
       "source": [
-        "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
-        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트"
       ],
-      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
-      "bytes": 61008,
-      "sha256": "f51fbd2d357e6ba34d30b0dca922bc9c55d915870b74bee9d57e85cdddb1b1d1",
+      "method": "여섯 친구 정본의 유주 본체와 표정표를 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 밑단 선과 몸 가운데를 맞춤",
+      "bytes": 66814,
+      "sha256": "1256474d9d28411ccdbe20f631e329858fac323f321d7ceb39c677b8bb87a1cb",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -27,27 +27,26 @@
         255
       ],
       "alphaBBox": [
-        313,
-        369,
-        705,
-        983
+        312,
+        340,
+        697,
+        985
       ],
       "character": "유주",
       "pose": "기본",
-      "look": "두 소매를 내리고 꿀빛 초승달 눈으로 선 기본",
-      "made": "2026-12-17",
+      "look": "두 팔을 내리고 갈색 초승달 눈으로 웃는 기본",
+      "made": "2026-12-22",
       "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
       "path": "assets/yuzu-focus.webp",
       "kind": "mascot",
       "source": [
-        "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
-        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트"
       ],
-      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
-      "bytes": 61548,
-      "sha256": "942dd4598172585a4b5b7fbb1047ded2ed8286010da5da75107c11b0cca649f8",
+      "method": "여섯 친구 정본의 유주 본체와 표정표를 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 밑단 선과 몸 가운데를 맞춤",
+      "bytes": 65828,
+      "sha256": "b0f33493631a1170baf8819756abc262c684f7642a9ecec96487a152b64bc580",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -55,27 +54,26 @@
         255
       ],
       "alphaBBox": [
-        298,
-        374,
-        706,
-        983
+        322,
+        338,
+        696,
+        985
       ],
       "character": "유주",
       "pose": "집중",
-      "look": "한쪽 소매를 가슴 앞으로 들고 옮길 준비를 하는 모습",
-      "made": "2026-12-17",
+      "look": "고개를 살짝 기울이고 한 팔을 가슴 앞으로 든, 옮길 준비를 하는 모습",
+      "made": "2026-12-22",
       "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {
       "path": "assets/yuzu-happy.webp",
       "kind": "mascot",
       "source": [
-        "docs/캐릭터/오리지널5종_화보_20261208/누끼/yuzu-cutout.webp",
-        "docs/캐릭터/오리지널5종_화보_20261208/기준시트/표정컷"
+        "docs/캐릭터/오리지널5종_화보_20261208/기준시트"
       ],
-      "method": "정본 누끼와 표정컷을 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 발바닥 선과 몸 가운데를 맞춤",
-      "bytes": 66444,
-      "sha256": "09da3af8095abb14239c25506c3dd59910f415976bc0b9c28eda8c7b7966d5c7",
+      "method": "여섯 친구 정본의 유주 본체와 표정표를 생김새 참고로만 쓰고 이 교실용으로 세 자세를 한 장에 새로 구운 뒤, 칸마다 배경을 걷어 밑단 선과 몸 가운데를 맞춤",
+      "bytes": 65388,
+      "sha256": "0dbd80945dd5bb67711d60cd525f3ec00ee8bfb5561bf5d5027aebd60130659c",
       "width": 1024,
       "height": 1024,
       "alphaExtrema": [
@@ -83,15 +81,15 @@
         255
       ],
       "alphaBBox": [
-        281,
-        379,
-        740,
-        983
+        325,
+        339,
+        707,
+        985
       ],
       "character": "유주",
       "pose": "기쁨",
-      "look": "두 소매를 높이 들고 기뻐하는 모습",
-      "made": "2026-12-17",
+      "look": "두 팔을 번쩍 들고 눈을 꼭 감은 채 크게 웃는 모습",
+      "made": "2026-12-22",
       "usage": "Keep full 1024x1024 transparent canvas and aspect ratio. The three moods share one floor line and body centre, so swapping them does not move the friend."
     },
     {

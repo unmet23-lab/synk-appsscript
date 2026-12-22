@@ -1,0 +1,10 @@
+Image to generate: one square 1:1 image, an edited copy of REFERENCE 1.
+REFERENCE 1 is a close crop of a photographed miniature hanok courtyard at sunset, with three small toys sitting on a wooden deck.
+Keep EVERYTHING else exactly the same - same camera, framing, perspective, scale, light, colours, grain, buildings, plants, sky, ground and every other figure, in exactly the same place, size and pose, pixel for pixel wherever possible.
+Change ONLY this one friend:
+- on the LEFT, the figure in the yellow knitted hood-cape with glowing crescent eyes in a dark hood: replace it with the new Yuzu toy, standing on the same spot of the deck, facing the camera like before, brown embroidered smiling arcs, both mitten arms relaxed, its leaf tip reaching about the height of the old hood tip.
+VERY IMPORTANT - LIGHT: the whole scene is dim, deep-amber golden hour. The only strong light is the very low orange sun from the RIGHT side. Yuzu must be lit exactly like the coral ghost next to it: overall as dark and as warm as Mongle, its pale lemon yarn tinted to a deep warm honey-amber, a soft orange glow along its RIGHT side, its LEFT side and the underside of its head falling into warm brown shade, the cream face ring and face tinted warm peach, never white. The green leaf is a warm dusky olive green. No studio light, no daylight, no flat frontal light.
+Where the old figure was larger or shaped differently than the new one, the background behind it shows through as normal. The new figures sit in the scene's own light, with the same colour temperature, sharpness, depth of field and grain as the other friends, and real soft shadows on the ground falling in the same direction as the other friends' shadows - never pasted on. No people added, no text, letters, numbers or logos.
+
+{{MASCOTS}}
+REFERENCE 2 shows the real Yuzu toy from four sides and REFERENCE 3 is a close photo of it. Copy their bodies, colours, proportions and materials exactly, never the backgrounds of those photos.

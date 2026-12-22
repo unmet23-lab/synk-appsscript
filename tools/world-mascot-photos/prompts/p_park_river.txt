@@ -1,0 +1,10 @@
+Image to generate: one landscape 4:3 image, an edited copy of REFERENCE 1.
+REFERENCE 1 is a photograph of a wooden riverside deck at golden hour, with five small friends seen from behind, looking at the river.
+Keep EVERYTHING else exactly the same - same camera, framing, perspective, scale, light, colours, grain, buildings, plants, sky, ground and every other figure, in exactly the same place, size and pose, pixel for pixel wherever possible.
+Change ONLY these two friends:
+- on the far LEFT, the small steel-blue astronaut with a black visor sitting on the edge of the wall, seen from behind and the side: replace it with the new Bito toy sitting on the same spot in the same pose and at the same size: off-white matte rounded helmet with the edge of its pale sky-blue screen visible, pale sky-blue quilted puffer suit, smooth coral capsule backpack, pale blue puffer boots with white soles.
+- the FOURTH figure from the left, the figure in the yellow knitted hood-cape with glowing crescent eyes in a dark hood, turned away toward the river: replace it with the new Yuzu toy on the same spot, seen from behind and slightly from the side at the same overall height: round pale lemon rib-knit head with the green stem and leaf on top, small bell-shaped knitted body.
+Where the old figure was larger or shaped differently than the new one, the background behind it shows through as normal. The new figures sit in the scene's own light, with the same colour temperature, sharpness, depth of field and grain as the other friends, and real soft shadows on the ground falling in the same direction as the other friends' shadows - never pasted on. No people added, no text, letters, numbers or logos.
+
+{{MASCOTS}}
+REFERENCE 2 shows the real Yuzu toy from four sides and REFERENCE 3 is a close photo of it; REFERENCE 4 shows the real Bito toy from four sides and REFERENCE 5 is a close photo of it. Copy their bodies, colours, proportions and materials exactly, never the backgrounds of those photos.

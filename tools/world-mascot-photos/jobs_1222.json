@@ -1,0 +1,97 @@
+[
+ {
+  "name": "sc_yuzu",
+  "prompt": "p_sc_yuzu_1222.txt",
+  "refs": [
+   "ref/본체_yuzu.jpg",
+   "ref/표정표_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "court_1222",
+  "prompt": "p_court_1222.txt",
+  "refs": [
+   "in/court.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg"
+  ]
+ },
+ {
+  "name": "P2",
+  "prompt": "p_park_P2.txt",
+  "refs": [
+   "in/P2.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "P3",
+  "prompt": "p_park_P3.txt",
+  "refs": [
+   "in/P3.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "village",
+  "prompt": "p_park_village.txt",
+  "refs": [
+   "in/village.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "stage",
+  "prompt": "p_park_stage.txt",
+  "refs": [
+   "in/stage.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "river",
+  "prompt": "p_park_river.txt",
+  "refs": [
+   "in/river.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "map",
+  "prompt": "p_park_map.txt",
+  "refs": [
+   "in/map.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ },
+ {
+  "name": "bye",
+  "prompt": "p_park_bye.txt",
+  "refs": [
+   "in/bye.png",
+   "ref/본체_yuzu.jpg",
+   "ref/화보_yuzu.jpg",
+   "ref/본체_bito.jpg",
+   "ref/화보_bito.jpg"
+  ]
+ }
+]
