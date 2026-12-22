@@ -215,17 +215,17 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
     }
   });
 
-  // 320×568 몽골어는 내 차례 판이 가장 높다(360px). 그때도 휴대폰의 마지막 말이 어둠 위에 있고, 목록이 끝까지 밀려 있다(12-22)
+  // 320×568 몽골어는 내 차례 판이 가장 높다(360px). 그때도 휴대폰의 마지막 말이 판에 가리지 않고 마지막 줄이 온전히 보이며, 목록이 끝까지 밀려 있다(12-22). 글꼴에 따라 판의 높이가 달라 보이는 폭은 줄 높이로 잰다
   test('작은 휴대폰의 몽골어에서도 내 차례 판 위에 대답할 말이 보인다', opt, async () => {
     const stage = await (await stageFor('s1e05', { size: [320, 568], lang: 'mn', host: { scene: 7, door: 'actor', dream: 'actor' } })).enter();
     const tight = [];
     await go(stage, { until: (now) => now.tag === 'EP.05 Scene 8', each: async (now) => {
       if (!now.orb) return;
-      const at = await stage.frame.evaluate(() => { const list = document.querySelector('.glass.room .scroll'), last = [...document.querySelectorAll('.glass.room .bubble')].at(-1); if (!last || !document.querySelector('.app.crowded')) return null; const box = list.getBoundingClientRect(), r = last.getBoundingClientRect(), dock = document.querySelector('.dock').getBoundingClientRect(); return { left: Math.round(list.scrollHeight - list.clientHeight - list.scrollTop), seen: Math.round(Math.min(r.bottom, dock.top) - Math.max(r.top, box.top)), over: Math.round(list.getBoundingClientRect().height - list.parentElement.getBoundingClientRect().bottom + box.top) }; });
+      const at = await stage.frame.evaluate(() => { const list = document.querySelector('.glass.room .scroll'), last = [...document.querySelectorAll('.glass.room .bubble')].at(-1); if (!last || !document.querySelector('.app.crowded')) return null; const css = getComputedStyle(last), box = list.getBoundingClientRect(), r = last.getBoundingClientRect(), dock = document.querySelector('.dock').getBoundingClientRect(); return { left: Math.round(list.scrollHeight - list.clientHeight - list.scrollTop), under: Math.round(r.bottom - dock.top), seen: Math.round(Math.min(r.bottom, dock.top) - Math.max(r.top, box.top)), line: Math.ceil(parseFloat(css.lineHeight) + parseFloat(css.paddingBottom)), over: Math.round(list.getBoundingClientRect().height - list.parentElement.getBoundingClientRect().bottom + box.top) }; });
       if (at) tight.push(at);
     } });
     assert.ok(tight.length >= 2, '판이 높은 때를 보았다');
-    for (const at of tight) assert.ok(Math.abs(at.left) <= 1 && at.seen >= 40 && at.over <= 1, JSON.stringify(at));
+    for (const at of tight) assert.ok(Math.abs(at.left) <= 1 && at.under <= 0 && at.seen >= at.line && at.over <= 1, JSON.stringify(at));
     await clean(stage);
   });
 
