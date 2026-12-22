@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {createServer}=require('../tools/운영홈');
+const {크롬찾기}=require('../tools/lib/크롬조종.js');
 const ROOT=path.resolve(__dirname,'..');
 
 test('업무 다음 일·백업 수리 근거·서로 다른 측정 기간을 PC와 휴대폰에서 구분해 읽는다',{timeout:90000},async t=>{
@@ -28,8 +29,10 @@ test('업무 다음 일·백업 수리 근거·서로 다른 측정 기간을 PC
         metricProvenance:{averageWatchSeconds:{source:'api:youtube',observedAt:at,kind:'window',startDate:'2026-10-15',endDate:'2026-10-17',timeZone:'America/Los_Angeles',estimated:false}}}]}]}});
   const server=createServer({root:fixtureRoot,port:0,backupRoot:backup,hermesHome,snsCacheFile:cache});
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-  const browser=await chromium.launch({channel:'chrome',headless:true});
-  t.after(async()=>{await browser.close();await new Promise(resolve=>server.close(resolve));});
+  // 크롬을 못 띄워도 서버를 닫아야 시험이 끝난다. 이 PC에서는 구글 크롬, 리눅스 서버에서는 크로미움을 찾는다.
+  let browser;
+  t.after(async()=>{await browser?.close();await new Promise(resolve=>server.close(resolve));});
+  browser=await chromium.launch({executablePath:크롬찾기(),headless:true});
   const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],url='http://127.0.0.1:'+server.address().port;
   let resumeReads=0;page.on('request',r=>{if(r.url().startsWith(url+'/api/resume?'))resumeReads++;});
   page.on('pageerror',e=>errors.push(e.message));
