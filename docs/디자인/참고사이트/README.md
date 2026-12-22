@@ -355,6 +355,26 @@ PATH 앱 준비 탭을 「고른 과정의 수속 한 장」으로 다시 짓기
 - **한계:** Awwwards 점수는 웹 읽기 도구가 정리한 값이고, 2026-03-03 이전 오늘의 사이트는 목록으로 훑지 못했다. 일부 캡처에 쿠키 배너가 남았다.
 - 캡처 · 실측 · 한눈 판(`README.md`, `candidates.json`, `rows.json`, `sheet-1~6.jpg`, `shots/`): 보관함 `조사/디자인참고_20261106/홈두줄기_20261208/`. 시안: [두 줄기 홈 리디자인 README](../synk.im_두줄기_리디자인_20261208/README.md).
 
+## 5-26. 회사 홈 임팩트 견줌(2026-12-22, synk.im 홈 다시 짓기 시안 3종)
+
+「임팩트가 부족하고 설명투가 많다」는 말씀에 맞춰, 설명을 덜고 작품 하나로 첫 화면을 채우는 영화사, 제작사, 음악 회사의 홈을 상으로 증명된 곳에서 찾았다. 제작사와 스튜디오 31곳을 1440×900과 390×844로 찍고, 첫 화면 글자 수와 글자 크기 종류를 쟀다.
+
+| 곳 | 증명 | 첫 화면 글자 / 쪽 전체 글자 / 크기 종류 |
+|---|---|---|
+| [A24](https://www.awwwards.com/sites/a24) | Awwwards 오늘의 사이트 2026-10-26 | 18 / 2,115 / 14 |
+| Division | [D&AD 올해의 제작사 2025](https://campaignbrief.com/?p=288846)(회사 상이고 홈페이지 상은 찾지 못함) | 49 / 55 / 2 |
+| [Pantheon Media Group](https://www.awwwards.com/sites/pantheon-media-group) | 오늘의 사이트 2025-09-22, 7.46 | 86 / 99 / 3 |
+| [Preymaker](https://www.awwwards.com/sites/preymaker) | 오늘의 사이트 2026-11-14, 7.26 | 101 / 1,870 / 7 |
+| [Fine Acts](https://www.awwwards.com/sites/fine-acts) | 오늘의 사이트 2026-12-13, 7.33 | 112 / 1,122 / 13 |
+| [Fellowship](https://www.siteinspire.com/website/13691-fellowship) | siteinspire 선정 2026-12-09 | 202 / 202 / 3 |
+| [T11](https://www.cssdesignawards.com/sites/t11/49112) | CSS Design Awards 2026-04-10, 8.41 | 259 / 2,119 / 7 |
+| 그때의 synk.im 홈 | | 전체 704 / 크기 20 |
+
+- **가져온 것:** ① 첫 화면은 작품이나 인물로 끝까지 채우고 글은 100자 안팎이다. ② 작품에는 이름 하나와 사실 한 줄만 붙인다. ③ 화면을 둘로 갈라 다른 두 세계를 붙이거나(Division), 이름을 인물 뒤에 세운다(Daddy Yankee, Pantheon). ④ 끝도 큰 낱말로 닫는다(Fine Acts).
+- **가져오지 않은 것:** 스크롤 붙잡기, 가로 흐름, 마우스를 따라다니는 사진.
+- **한계:** 상과 점수는 2026-12-22에 각 상 쪽에서 읽은 값이다. Daddy Yankee([오늘의 사이트 2026-12-01](https://www.awwwards.com/sites/daddy-yankee))는 점수를 찾지 못했다.
+- 캡처와 실측: 보관함 `조사/디자인참고_20261106/홈임팩트_20261222/`. 시안: [synk.im 홈 다시 짓기 README](../synk.im_홈_임팩트_20261222/README.md).
+
 ## 6. 다시 재는 법
 
 보관함 폴더의 스크립트를 그 폴더에서 돌린다(Playwright는 저장소 `node_modules`, 브라우저는 설치된 크롬).
