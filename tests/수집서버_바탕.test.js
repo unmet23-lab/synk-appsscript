@@ -199,37 +199,38 @@ test('가리기: 구분 기호 앞뒤에 빈칸을 둔 전화 · 주민번호(01
   }
 });
 
-test('내보내기 갈래: 공모전 · 영화제 · 경진대회 · 챌린지 · 어워드만 PC 공모 지도로 가고, 지원사업 · 입찰 · 액셀러레이터 · 크레딧과 비영상 해커톤(갈래 · 제목)은 빠지며, 영상 출품 해커톤은 유지한다', async () => {
+test('내보내기 갈래: 공모전 · 영화제 · 해커톤 · 경진대회 · 챌린지 · 어워드는 PC 공모 지도로 가고, 지원사업 · 입찰 · 액셀러레이터 · 크레딧 · 강사 모집은 빠진다(12-22 해커톤 재포함)', async () => {
   const { 공모전인가, 공모보고서 } = await 부르기('lib/내보내기.mjs');
   const 카드 = (갈래, i, 덧 = {}) => ({ title: `공고 ${i}`, officialUrl: `https://gongmo.synk-qa.kr/notice/${i}`, url: null, facts: [...(갈래 ? [{ name: '갈래', value: 갈래, sourceUrl: null, quote: null }] : []), ...(덧.facts || [])], ...(덧.title ? { title: 덧.title } : {}) });
   const 갈래들 = [['공모전', true], ['영화제', true], ['AI 영상 공모', true], [null, true],
     ['AI 경진대회', true], ['챌린지', true], ['어워드', true], ['Startup Challenge', true],
-    ['해커톤', false], ['AI Hackathon', false], ['AI 해커톤 공모', false],
+    ['해커톤', true], ['AI Hackathon', true], ['AI 해커톤 공모', true],
     ['정부 지원사업 공모', false], ['정부 지원사업 해커톤', false], ['창업 지원사업', false], ['영상 용역 입찰', false], ['액셀러레이터 모집', false], ['스타트업 크레딧', false],
     // 12-17 강사 모집 갈래를 걷었다(유호님 「강사 모집 지원은 없애자」): 강사 · 전문가 · 컨설턴트 인력풀과 운영기관 모집도 지도로 가지 않는다
     ['강사 모집', false], ['AI 강사 인력풀 모집', false], ['소상공인 컨설턴트 모집 지원사업', false], ['교육 운영기관 모집', false], ['전문가 풀', false], ['멘토링 지원사업', false], ['해외리드', false]];
   for (const [갈래, 기대] of 갈래들) assert.equal(공모전인가(카드(갈래, 0)), 기대, String(갈래));
-  // 비영상 해커톤 · 개발자 경진대회 · 개발 플랫폼은 갈래가 경진대회여도 차단, 영상 출품 해커톤(트랙: 영상 또는 영상: 예/「예」)과 조기 마감 정정 공지(접수 상태: 마감)는 유지(12-09)
-  assert.equal(공모전인가(카드('경진대회', 90, { title: 'OO AI 에이전트 개발 해커톤', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }] })), false, '갈래 오표기 비영상 해커톤 차단');
-  assert.equal(공모전인가(카드('경진대회', 901, { title: 'AIHackathon: AI Agents Challenge 2026', facts: [{ name: '영상', value: '아니오' }] })), false, '붙여 쓴 영문 AIHackathon 차단');
-  assert.equal(공모전인가(카드('경진대회', 902, { title: '2026 인공지능코딩 경진대회', facts: [{ name: '영상', value: '아니오' }] })), false, '한글 앞붙임 코딩 경진대회 제목 차단');
-  assert.equal(공모전인가(카드('경진대회', 9020, { title: '바이브코딩 경진대회', facts: [{ name: '영상', value: '아니오' }] })), false, '바이브코딩 경진대회 제목 차단');
-  assert.equal(공모전인가(카드('경진대회', 9021, { title: 'AI 사진 판독 경진대회', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '학습 모델 파일(.onnx)' }] })), false, '제목이 평범해도 학습 모델 파일(.onnx) 제출물만으로 차단');
+  // 비영상 해커톤 · 개발자 경진대회 · 개발 플랫폼도 영상 출품 해커톤 · 조기 마감 정정 공지와 함께 지도로 간다(12-22 해커톤 재포함)
+  assert.equal(공모전인가(카드('경진대회', 90, { title: 'OO AI 에이전트 개발 해커톤', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }] })), true, '갈래가 경진대회인 비영상 해커톤 통과');
+  assert.equal(공모전인가(카드('경진대회', 901, { title: 'AIHackathon: AI Agents Challenge 2026', facts: [{ name: '영상', value: '아니오' }] })), true, '붙여 쓴 영문 AIHackathon 통과');
+  assert.equal(공모전인가(카드('경진대회', 902, { title: '2026 인공지능코딩 경진대회', facts: [{ name: '영상', value: '아니오' }] })), true, '코딩 경진대회 통과');
+  assert.equal(공모전인가(카드('경진대회', 9020, { title: '바이브코딩 경진대회', facts: [{ name: '영상', value: '아니오' }] })), true, '바이브코딩 경진대회 통과');
+  assert.equal(공모전인가(카드('경진대회', 9021, { title: 'AI 사진 판독 경진대회', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '학습 모델 파일(.onnx)' }] })), true, '학습 모델 파일(.onnx)을 내는 경진대회 통과');
   assert.equal(공모전인가(카드('공모전', 90211, { title: 'AI 활용 수업 혁신 공모전', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '교수·학습 모델 설계안, 수업 지도안' }] })), true, '교육 공모 교수·학습 모델 제출물 오탐 방지');
   assert.equal(공모전인가(카드('공모전', 90212, { title: '캐릭터 3D 공모전', facts: [{ name: '트랙', value: '일반' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '3D 모델 파일(.obj), 작품 설명서' }] })), true, '3D 모델 파일(.obj) 제출물 오탐 방지');
   assert.equal(공모전인가(카드('경진대회', 9022, { title: '2026 AI 비즈니스 모델 개발 경진대회', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '사업계획서' }] })), true, '비즈니스 모델 개발 경진대회 오탐 방지');
   assert.equal(공모전인가(카드('공모전', 9023, { title: 'AI 활용 수업 모델 개발 공모전', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '수업 지도안' }] })), true, '수업 모델 개발 공모전 오탐 방지');
   assert.equal(공모전인가(카드('경진대회', 9024, { title: 'AI 기반 사진 데이터 분석 경진대회', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '분석 보고서, 기획서' }] })), true, '비개발 데이터 분석 경진대회 오탐 방지');
   assert.equal(공모전인가(카드('챌린지', 9025, { title: 'AI 노코딩 챌린지', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '서비스 기획서' }] })), true, 'AI 노코딩 챌린지 오탐 방지');
-  assert.equal(공모전인가({ title: 'Kaggle LLM Challenge 2026', officialUrl: 'https://www.kaggle.com/competitions/llm-2026', url: null, facts: [{ name: '갈래', value: '경진대회' }, { name: '영상', value: '아니오' }] }), false, '개발 플랫폼 도메인(kaggle.com) 차단');
-  assert.equal(공모전인가(카드('해커톤', 903, { title: 'AI 에이전트 개발 해커톤', facts: [{ name: '영상', value: '영상은 데모 시연만 제출' }] })), false, '자유문장 영상 사실 오탐 차단');
+  assert.equal(공모전인가({ title: 'Kaggle LLM Challenge 2026', officialUrl: 'https://www.kaggle.com/competitions/llm-2026', url: null, facts: [{ name: '갈래', value: '경진대회' }, { name: '영상', value: '아니오' }] }), true, '개발 플랫폼(kaggle.com) 대회 통과');
+  assert.equal(공모전인가(카드('해커톤', 903, { title: 'AI 에이전트 개발 해커톤', facts: [{ name: '영상', value: '영상은 데모 시연만 제출' }] })), true, '영상 사실이 자유문장이어도 해커톤 통과');
   assert.equal(공모전인가(카드('해커톤', 91, { title: 'Global AI Film Hackathon 2026', facts: [{ name: '트랙', value: '영상' }] })), true, '트랙: 영상인 AI 영화제 해커톤 유지');
   assert.equal(공모전인가(카드('해커톤', 92, { title: 'AI 단편영상 해커톤', facts: [{ name: '영상', value: '「예」' }] })), true, '낫표 정규화된 영상: 「예」 AI 영상 해커톤 유지');
   assert.equal(공모전인가(카드('해커톤', 921, { title: '기존 수집 AI 해커톤', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '접수 상태', value: '마감' }] })), true, '이미 수집된 해커톤의 조기 마감 정정 공지는 accepting:false 전달을 위해 통과');
   assert.equal(공모전인가(카드('공모전', 922, { title: '2026 공공데이터 활용 행정혁신 아이디어 공모전', facts: [{ name: '트랙', value: 'SHIFT' }, { name: '영상', value: '아니오' }, { name: '제출물', value: '기획서, 발표자료' }] })), true, '비개발 AI 활용 SHIFT 공모전 유지');
   assert.equal(공모전인가(카드('정부 지원사업', 93, { title: 'AI 영상 지원사업', facts: [{ name: '트랙', value: '영상' }] })), false, '지원사업은 영상이어도 지도 밖');
+  assert.equal(공모전인가(카드('해커톤', 94, { title: 'AI 강사 모집' })), false, '갈래가 해커톤이어도 강사 모집 제목은 지도 밖');
   const 보고서 = 공모보고서({ slot: '2026-12-03T01:30:00.000Z', who: 'gpt', job: 'contest-gpt', status: 'ok', cards: 갈래들.map(([갈래], i) => 카드(갈래, i)) });
-  assert.deepEqual(보고서.items.map((x) => x.title), ['공고 0', '공고 1', '공고 2', '공고 3', '공고 4', '공고 5', '공고 6', '공고 7']);
+  assert.deepEqual(보고서.items.map((x) => x.title), ['공고 0', '공고 1', '공고 2', '공고 3', '공고 4', '공고 5', '공고 6', '공고 7', '공고 8', '공고 9', '공고 10']);
   assert.equal(보고서.importedAt, '2026-12-03T01:30:00.000Z', '끝난 시각이 없으면 회차 시각');
 });
 
@@ -387,10 +388,14 @@ test('요청문 · 조건표: 공모 일 넷은 마감을 새로 지원하는 �
   assert.match(조건, /「거를 것」이 먼저다/);
   const 예외 = 조건.indexOf('이 예외는'), 통과 = 조건.indexOf('근거 주소가 있으면 통과다');
   assert.ok(예외 > 0 && 통과 > 예외, '통과 문장은 예외 범위와 거를 것 우선 뒤에 온다');
-  for (const name of ['contest-gpt.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
+  const 해커톤제외 = /개발 중심의 AI 해커톤|해커톤[^\n.]{0,12}제외|비개발 공모전/;
+  for (const name of ['contest-gpt.md', 'contest-gemini.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
     const 글 = 읽기('요청문', name);
     assert.match(글, /SHIFT/, `${name}: SYNK SHIFT 커리어 갈래 포함`);
-    assert.match(글, /코딩.*개발 중심의 AI 해커톤/, `${name}: 개발 · 코딩 해커톤 제외 지시`);
+    assert.match(글, /바이브코딩 · AI 서비스 · 도구 개발 해커톤과 경진대회\(국내외 · 지역\/지자체 · 대학\/기관 AI 해커톤 포함\)/, `${name}: 해커톤 수집 지시`);
+    assert.match(글, /공모전 · 영화제 · 해커톤 · 경진대회 · 지원사업/, `${name}: 갈래에 해커톤`);
+    assert.match(글, /전북 · 전주 지역 해커톤/, `${name}: 전북 지역 해커톤`);
+    assert.doesNotMatch(글, 해커톤제외, `${name}: 해커톤 제외 문구 없음`);
     assert.match(글, /글로 쓰는.*공모전|글쓰기.*아이디어|글쓰기 · 기획/, `${name}: 글쓰기 · 기획 공모 수집 지시`);
     assert.match(글, /새로 찾은 공고 가운데.*선착순.*조기 종료/, `${name}: 신규 선착순 조기 마감 제외`);
     assert.match(글, /선착순 조기 마감.*바뀐 점|바뀐 점.*선착순 조기 마감/, `${name}: 기수집 공고 선착순 조기 마감 정정 공지 예외`);
@@ -399,7 +404,10 @@ test('요청문 · 조건표: 공모 일 넷은 마감을 새로 지원하는 �
   }
   const 공모조건 = 읽기('조건표', 'contest.md');
   assert.match(공모조건, /SYNK SHIFT 커리어/);
-  assert.match(공모조건, /코딩.*개발 중심의 AI 해커톤/);
+  assert.match(공모조건, /AI 서비스\/모델 개발 해커톤 · 경진대회\(지역 · 오프라인 해커톤 포함\)/);
+  assert.match(공모조건, /제출물 자체의 AI 기능을 금지한 개발 · 해커톤 공모/);
+  assert.match(공모조건, /강사 · 강사 인력풀 · 전문가 풀 · 운영기관 모집 공고/);
+  assert.doesNotMatch(공모조건, 해커톤제외);
   assert.match(공모조건, /글쓰기 · 수기 · 사례 · 정책 · 아이디어 · 기획서 공모/);
   assert.match(공모조건, /선착순 인원 마감 등으로 조기 종료/);
 });
@@ -431,17 +439,14 @@ test('contest-muse · benchmark-product-muse(12-09): 뮤즈는 글로벌 AI 영�
   }
 });
 
-test('요청문 · 조건표 · 카드검사(12-09): SHIFT 비개발 고정 원천 · 해커톤 원천 제거 · 비용 · 수상 규모 사실, 유료 결제 필수 메모', async () => {
+test('요청문 · 조건표 · 카드검사(12-22): SHIFT 고정 원천 · 해커톤 원천 · 비용 · 수상 규모 사실, 유료 결제 필수 메모', async () => {
   const 읽기 = (...p) => fs.readFileSync(path.join(코드, ...p), 'utf8');
-  for (const name of ['contest-gpt.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
+  for (const name of ['contest-gpt.md', 'contest-gemini.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
     const 글 = 읽기('요청문', name);
-    for (const 원천 of ['event-us.kr', 'data.go.kr', 'k-startup.go.kr', 'nipa.kr', 'nia.or.kr', '과학기술정보통신부', '위비티 · 씽굿 · 올콘']) {
+    for (const 원천 of ['dacon.io', 'aifactory.space', 'devpost.com', 'kaggle.com', 'aihub.or.kr', 'hackable.co.kr', 'event-us.kr', 'data.go.kr', 'k-startup.go.kr', 'nipa.kr', 'nia.or.kr', '과학기술정보통신부', '위비티 · 씽굿 · 올콘']) {
       assert.ok(글.includes(원천), `${name}: ${원천}`);
     }
-    for (const 뺀원천 of ['dacon.io', 'aifactory.space', 'devpost.com', 'kaggle.com', 'aihub.or.kr']) {
-      assert.ok(!글.includes(뺀원천), `${name}: 해커톤 원천 제거(${뺀원천})`);
-    }
-    assert.match(글, /기획\/아이디어 · 글쓰기\/에세이 · 논문\/리포트/, `${name}: 모음 사이트 카테고리`);
+    assert.match(글, /논문\/리포트 · 기획\/아이디어 · 글쓰기\/에세이 · IT\/SW/, `${name}: 모음 사이트 카테고리`);
     assert.match(글, /`비용`.*`유료 결제 필수`.*`무료 크레딧 지원`.*`무료`/, `${name}: 비용 사실`);
     assert.match(글, /`수상 규모`.*총 22편, 750만 원/, `${name}: 수상 규모 사실`);
   }

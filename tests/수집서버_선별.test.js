@@ -1065,7 +1065,7 @@ test('조기 마감 정정 공지: 선별이 원문에서 exports/contest 보고
   assert.equal(보고.items[0].accepting, false);
 });
 
-test('contest-muse 공식 게시판 훑기: 선별이 공모전 카드는 exports/contest/report-...-server-muse.json으로 PC 공모 지도에 내보내고, 지원사업 · 개발 해커톤 카드는 거른다', async (t) => {
+test('contest-muse 공식 게시판 훑기: 선별이 공모전 · 해커톤 카드는 exports/contest/report-...-server-muse.json으로 PC 공모 지도에 내보내고, 지원사업 카드는 거른다', async (t) => {
   const { 선별돌리기 } = await 부르기('lib/선별.mjs');
   const 뿌리 = 뿌리만들기(t);
   const T1 = Date.UTC(2026, 11, 7, 5, 0);
@@ -1076,6 +1076,6 @@ test('contest-muse 공식 게시판 훑기: 선별이 공모전 카드는 export
   await 선별돌리기({ 뿌리, 지금: () => T1, 설정: {}, 근거읽기 });
   assert.ok(있나(뿌리, 'exports', 'contest', 'report-20261207-1330-server-muse.json'), 'contest-muse는 contest 내보내기를 만든다');
   const 보고 = 읽기(뿌리, 'exports', 'contest', 'report-20261207-1330-server-muse.json');
-  assert.deepEqual(보고.items.map((x) => x.title), ['2026 AI 영상 공모전'], '지원사업 · 개발 해커톤 카드는 지도로 가지 않는다');
+  assert.deepEqual(보고.items.map((x) => x.title), ['2026 AI 영상 공모전', '2026 AI 에이전트 개발 해커톤'], '해커톤은 지도로 가고 지원사업 카드는 가지 않는다');
   assert.equal(보고.finder, 'muse', '찾은 쪽은 muse');
 });

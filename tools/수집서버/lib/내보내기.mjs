@@ -54,44 +54,23 @@ function 영상사실판정(card) {
   return null;
 }
 
-/** 공모전만 지도로 간다(정부 지원사업 · 입찰 · 액셀러레이터 · 크레딧과 비영상 개발 해커톤 · 개발자 경진대회는 제외). 갈래가 없으면 공모전으로 본다.
+/** 공모전만 지도로 간다(정부 지원사업 · 입찰 · 액셀러레이터 · 크레딧은 제외). 갈래가 없으면 공모전으로 본다.
  *  「정부 지원사업 공모」처럼 공모라는 말이 함께 붙어도 지도 밖 갈래면 먼저 뺀다.
- *  제목이나 갈래에 해커톤이 붙더라도 영상 출품작(트랙: 영상 또는 영상: 예)인 AI 영화제 · 단편영상 행사는 유지하고,
- *  이미 수집된 공고의 마감 정정(접수 상태: 마감)은 PC 지도의 accepting:false 동기화를 위해 통과시킨다(12-09).
+ *  해커톤 · 개발 경진대회는 영상이든 개발이든 공모전으로 보고 지도로 보낸다(12-09에 뺐던 비영상 개발 해커톤을 12-22 유호님
+ *  「앞으로 해커톤도 수집해서 공모전 수집 반영되도록해줘」로 다시 넣었다). 갈래가 「정부 지원사업 해커톤」이면 지원사업이라 뺀다.
  *  12-14에 더했던 AI 교육 강사 · 운영기관 모집 갈래는 12-17 유호님 「강사 모집 지원은 없애자」로 걷었다. 강사 모집 공고는 12-18부터
  *  lecturer 칸이 따로 모으고(export none) 공모전 요청문 넷이 넣지 않으므로 지도로 가지 않는다.
  *  그래도 공모전 칸 답에 강사 · 운영 기관 모집이 섞여 오면(요청문을 어긴 답) 지도 앞에서 뺀다(12-18 수집 서버 검수 b GB2). 갈래 칸에 사람 꼴이
- *  있으면 차례를 따지지 않고 빼고(요청문이 갈래를 일곱 낱말 가운데 하나로 적게 한다), 제목은 PC 공모 지도가 보고서를 읽을 때와 같은 한 규칙
+ *  있으면 차례를 따지지 않고 빼고(요청문이 갈래를 여덟 낱말 가운데 하나로 적게 한다), 제목은 PC 공모 지도가 보고서를 읽을 때와 같은 한 규칙
  *  (tools/lib/grok-contests.cjs의 사람모집제목인가)으로 가른다. 두 곳이 같은 함수를 써야 서버가 남긴 공모전을 PC가 다시 빼지 않는다
  *  (c 사슬 r2 설계 검토 필수 1). 그 규칙은 확실한 꼴만 빼고 애매하면 남기는 안전망이고, 꼴과 한계는 그 함수의 주석과
  *  설계 docs/SHIFT/강사관리와_모집공고_설계_20261218.md 7절 「수집 서버 대화 받기 · 앞 판 옮기기 잣대」의 고칠 것 7과 한계 10 ~ 14에 있다. */
 const 지도밖갈래 = /지원\s*사업|지원금|입찰|용역|액셀러레이터|엑셀러레이터|크레딧|accelerator|credit|grant|tender/i;
-const 해커톤식 = /해커톤|hackathons?/i;
-const 개발플랫폼식 = /(?:^|\.)(?:devpost\.com|kaggle\.com|dacon\.io|aifactory\.space|aihub\.or\.kr)$/i;
-const 개발경진제목식 = /(?:개발자|(?<!노\s*)코딩|알고리즘|프로그래밍|소프트웨어\s*개발|SW\s*개발)\s*(?:경진|대회|챌린지|공모)/i;
-const 개발제출물식 = /소스\s*코드|모델\s*가중치|가중치\s*파일|추론\s*코드|학습\s*코드|(?<![a-z])(?:github|gitlab)\s*(?:저장소|리포|repo)|pull\s*request|\.(?:ipynb|onnx|pt|pth|ckpt|safetensors)(?![a-z])|(?<![a-z])weights?(?![a-z])\s*파일/i;
-const 영상카드인가 = (card) => {
-  const track = 트랙판정(card);
-  if (track) return track === 'video';
-  return 영상사실판정(card) === true;
-};
-const 개발플랫폼인가 = (card) => [card?.officialUrl, card?.url].some((u) => {
-  if (typeof u !== 'string' || !u.trim()) return false;
-  try { return 개발플랫폼식.test(new URL(u.trim()).hostname.toLowerCase()); } catch { return false; }
-});
-const 개발경진인가 = (card, 갈래, 제목) => {
-  if (해커톤식.test(갈래) || 해커톤식.test(제목)) return true;
-  if (개발플랫폼인가(card)) return true;
-  if (개발경진제목식.test(제목)) return true;
-  const 제출물 = 글(사실(card, '제출물')?.value || '', 300);
-  return Boolean(제출물 && 개발제출물식.test(제출물));
-};
 export const 공모전인가 = (card) => {
   const 갈래 = 사실(card, '갈래')?.value || '';
   if (지도밖갈래.test(갈래)) return false;
   const 제목 = 글(card?.title || '', 220);
   if (그록.사람꼴인가(갈래) || 그록.사람모집제목인가(제목)) return false;
-  if (접수상태판정(card) !== false && !영상카드인가(card) && 개발경진인가(card, 갈래, 제목)) return false;
   return !갈래 || /공모|대회|영화제|해커톤|경진|챌린지|어워드|contest|competition|award|festival|hackathon|challenge/i.test(갈래);
 };
 

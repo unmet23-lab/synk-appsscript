@@ -1309,11 +1309,11 @@ test('공모 지도 경계(수집 서버 d 검수 GPT A2 · 카본 C2 · C3): �
   for (const [갈래, [원답, 낱말들]] of Object.entries(목록)) {
     for (const w of 낱말들) assert.ok(뒤집는제목(w, 원답, 제목들).length > 0, `${갈래} 낱말 「${w}」의 자리를 지워 뒤집히는 제목이 표에 없다`);
   }
-  // 해커톤 · hackathon은 서버가 영상 표시 없는 공모 카드를 개발 경진 규칙으로 따로 빼(PC는 남긴다) 표에 둘 수 없다. 규칙 함수로 바로 본다.
+  // 해커톤 · hackathon은 표에 제목을 두지 않고 규칙 함수로 바로 본다. 12-22부터 해커톤도 공모전이라 서버도 남긴다.
   for (const [w, t] of [['해커톤', 'AI 교육 강사 모집 홍보영상 해커톤'], ['hackathon', 'AI 멘토 모집 기념 GenAI hackathon']]) {
     assert.equal(그록.사람모집제목인가(t), false, t);
     assert.deepEqual(뒤집는제목(w, false, [t]), [t], `「${w}」를 지우면 사람 모집이다`);
-    assert.equal(공모전인가({ ...공고(), section: 'contest', title: t, facts: [{ name: '갈래', value: '공모전', sourceUrl: 주소, quote: '공모전' }] }), false, '서버는 개발 경진으로 뺀다');
+    assert.equal(공모전인가({ ...공고(), section: 'contest', title: t, facts: [{ name: '갈래', value: '공모전', sourceUrl: 주소, quote: '공모전' }] }), true, '서버도 해커톤을 공모전으로 남긴다');
   }
   // 잇단 모집 낱말: 「강사은행 등록 공모」에서 앞 낱말(등록)만 지우면 둘째 낱말(공모)이 작품 낱말로 남아 거짓이 되고, 둘째 낱말까지 지우면 참으로
   // 돌아온다 — 뒤집기를 만드는 것은 둘째 낱말이다.
