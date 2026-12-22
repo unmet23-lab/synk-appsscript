@@ -586,8 +586,9 @@ function boot() {
   try { storage = window.sessionStorage; } catch { storage = null; }
   const pendingConfirm = loadPendingConfirm(storage);
   const resume = isResumeQuery(entrySearch);
-  // 크몽 전용 1년판에는 홈페이지 상품이 없다. 이미 진행 중인 결제의 복귀와 확인만 이어 간다.
-  if (document.body.dataset.pack === 'year' && document.body.dataset.route === 'kmong' && !resume && !pendingConfirm) {
+  // 크몽에서만 파는 1년판에는 홈페이지 상품이 없어 주문서를 싣지 않는다. 이미 주문한 분의 영수증과 결제 확인만 연다.
+  const receiptOnly = document.body.dataset.pack === 'year' && document.body.dataset.route === 'kmong';
+  if (receiptOnly && !resume && !pendingConfirm) {
     html.dataset.ready = '1';
     return;
   }
@@ -606,10 +607,12 @@ function boot() {
 
   /* --- 화면 갱신 --- */
   function syncPay() {
+    if (receiptOnly) return;
     payBtn.disabled = busy || !catalogReady || Boolean(locked);
     payBtn.setAttribute('aria-busy', String(busy || !catalogReady));
   }
   function paint() {
+    if (receiptOnly) return;
     const p = prices[state.productId];
     const supplyEl = $('[data-qa=supply]'), vatEl = $('[data-qa=vat]'); // 공급가액 · 부가세 줄은 한국어판만 있다
     if (supplyEl) supplyEl.textContent = formatPrice(p.supplyPrice);
@@ -645,6 +648,7 @@ function boot() {
     busy = on;
     form.dataset.paying = on ? '1' : '0';
     sheet.dataset.swipe = on ? '1' : '0';
+    if (receiptOnly) { alertBox.dataset.busy = on ? '1' : '0'; showAlert(on ? label : ''); return; }
     if (on) { $('[data-qa=pay-label]').textContent = label; syncPay(); } else paint();
   }
   /** 확인 대기 잠금: 결제 단추 · 입력을 모두 막고 「결제 확인 다시 시도」만 남긴다(다시 결제창을 여는 길이 없다). */
@@ -652,6 +656,7 @@ function boot() {
     locked = pending || null;
     const on = Boolean(locked);
     form.dataset.locked = on ? '1' : '0';
+    if (receiptOnly) return;
     $$('[data-qa=opt],[data-qa=method],[data-qa=proof]', form).forEach((b) => { b.disabled = on; });
     emailIn.disabled = on; proofIn.disabled = on; agreeIn.disabled = on;
     syncPay();
@@ -678,7 +683,7 @@ function boot() {
     html.dataset.sheet = '1';
     sheet.inert = false;
     sheet.removeAttribute('inert');
-    requestAnimationFrame(() => (!result.hidden ? result : locked && !retryBtn.hidden ? retryBtn : $('[data-qa=opt][aria-pressed=true]')).focus({ preventScroll: true }));
+    requestAnimationFrame(() => (!result.hidden ? result : locked && !retryBtn.hidden ? retryBtn : $('[data-qa=opt][aria-pressed=true]') || $('[data-qa=sheet-x]')).focus({ preventScroll: true }));
   }
   function close() {
     // 결제 · 확인 중에는 닫지 않는다(영수증이나 확인 경고가 닫힌 시트 안에 묻히지 않게)
@@ -719,10 +724,10 @@ function boot() {
     proof: $('[data-qa=err-proof]').hidden ? undefined : UI.errProof,
     agree: $('[data-qa=err-agree]').hidden ? undefined : UI.errAgree,
   });
-  emailIn.addEventListener('input', () => { state.email = emailIn.value; if (!$('[data-qa=err-email]').hidden && validEmail(state.email)) showErrors({ ...currentErrors(), email: undefined }); });
-  emailIn.addEventListener('blur', () => { if (state.email.trim() && !validEmail(state.email)) showErrors({ ...currentErrors(), email: UI.errEmail }); });
-  proofIn.addEventListener('input', () => { state.proofNo = proofIn.value; });
-  agreeIn.addEventListener('change', () => { state.agree = agreeIn.checked; if (state.agree) showErrors({ ...currentErrors(), agree: undefined }); });
+  if (!receiptOnly) emailIn.addEventListener('input', () => { state.email = emailIn.value; if (!$('[data-qa=err-email]').hidden && validEmail(state.email)) showErrors({ ...currentErrors(), email: undefined }); });
+  if (!receiptOnly) emailIn.addEventListener('blur', () => { if (state.email.trim() && !validEmail(state.email)) showErrors({ ...currentErrors(), email: UI.errEmail }); });
+  if (!receiptOnly) proofIn.addEventListener('input', () => { state.proofNo = proofIn.value; });
+  if (!receiptOnly) agreeIn.addEventListener('change', () => { state.agree = agreeIn.checked; if (state.agree) showErrors({ ...currentErrors(), agree: undefined }); });
 
   /** 리다이렉트 결제 전에 남긴 선택값으로 폼을 되살린다(동의는 다시 받는다). */
   function restoreForm(saved) {
@@ -744,6 +749,7 @@ function boot() {
     result.focus({ preventScroll: true });
   }
   function backToForm() {
+    if (receiptOnly) { keepUrl('', ''); close(); return; }
     result.hidden = true; result.innerHTML = ''; form.hidden = false;
     state.requestId = null; state.reqKey = '';
     delete html.dataset.step;
@@ -769,6 +775,7 @@ function boot() {
     }
     if (out.kind === 'pg-failed') {
       keepUrl('', '');
+      if (receiptOnly) { showAlert(errorText(out.error)); return; }
       if (resumed) {
         // 리다이렉트에서 돌아온 실패: 폼이 비어 있으니 저장해 둔 선택값을 되살리고, 다시 시도는 이메일 칸으로 돌려보낸다
         restoreForm(out.form);
@@ -855,7 +862,7 @@ function boot() {
 
   /* --- 시작 --- */
   paint();
-  client.catalog().then((json) => {
+  if (!receiptOnly) client.catalog().then((json) => {
     const c = parseCatalog(json);
     mode = c.mode;
     html.dataset.mode = mode;
@@ -879,7 +886,7 @@ function boot() {
     lockForm(pendingConfirm);
     setBusy(true, UI.busyLive);
     retryPendingConfirm(deps, pendingConfirm).then((out) => { setBusy(false); render(out); });
-  } else if (q.get('open') === 'checkout') {
+  } else if (!receiptOnly && q.get('open') === 'checkout') {
     open();
   }
   html.dataset.ready = '1';

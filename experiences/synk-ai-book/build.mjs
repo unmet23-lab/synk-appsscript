@@ -37,6 +37,14 @@ export function kitFiles(dir = KIT) {
   return [...out.filter((f) => !f.name.includes('/')), ...out.filter((f) => f.name.includes('/')).sort((a, b) => (a.name < b.name ? -1 : 1))];
 }
 
+/** 크몽에서만 파는 판의 시트: 이미 주문한 분의 영수증과 결제 확인만 보인다. 고르는 칸, 값, 주문 단추는 싣지 않는다. */
+export function receiptOnly(sheet) {
+  const part = (re, what) => { const m = sheet.match(re); if (!m) throw new Error(`결제 시트에서 ${what}을 찾지 못했어요`); return m[0]; };
+  const alert = part(/<div class="ck-alert"[\s\S]*?<\/div>/, '알림 칸');
+  const stores = part(/<div class="ck-stores"[\s\S]*?<\/div>\s*<\/div>/, '판매처 칸');
+  return sheet.replace(/<form [\s\S]*<\/form>/, `<div class="ck" id="ck">\n      ${alert}\n      ${stores}\n    </div>`);
+}
+
 /** 검색에 주는 상품 자료: 지금 실제로 살 수 있는 곳과 값만 적는다. */
 export function jsonLd({ UI, SALE, PLANS, kind, channels, description }) {
   const route = saleRoute(channels);
@@ -115,8 +123,9 @@ if (IS_MAIN) {
 
   /* 3. 화면 */
   const oldHtml = fs.readFileSync(path.join(BASE, 'index.html'), 'utf8');
-  const sheet = (oldHtml.match(/<div class="sheet-scrim"[\s\S]*<\/aside>/) || [])[0];
-  if (!sheet) fail('바탕에서 결제 시트를 찾지 못했어요');
+  const oldSheet = (oldHtml.match(/<div class="sheet-scrim"[\s\S]*<\/aside>/) || [])[0];
+  if (!oldSheet) fail('바탕에서 결제 시트를 찾지 못했어요');
+  const sheet = YEAR ? receiptOnly(oldSheet) : oldSheet;
   const files = kitFiles();
   if (files.length !== 11) fail(`작업 폴더 파일이 ${files.length}개예요(11개여야 함)`);
   const html = renderPage({

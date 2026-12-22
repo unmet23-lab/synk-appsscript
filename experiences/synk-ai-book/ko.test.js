@@ -64,6 +64,20 @@ test('기본 판은 52주 두 구성 모두 크몽에서 판매 중이며 질문
   assert.match(html, /<\/article>\s*<\/div>\s*<dl class="terms"><div><dt>수수료<\/dt><dd>[^<]*4\.5%/);
 });
 
+test('크몽 전용 판에는 옛 홈페이지 구성과 주문 단추가 없고 영수증 자리만 있다', () => {
+  const { html, dir } = build('kmong');
+  const sheet = html.match(/<aside class="sheet"[\s\S]*<\/aside>/)[0];
+  assert.doesNotMatch(html, /39,000|12주|24주|ai-manual-(?:12|24)w|주문 예약|data-qa="(?:opt|method|pay|email|agree)"|<form/);
+  for (const qa of ['alert', 'alert-text', 'retry', 'result', 'sheet-x', 'sheet-stores']) assert.ok(sheet.includes(`data-qa="${qa}"`), qa);
+  // 영어와 몽골어 쪽의 주문서는 그대로다
+  for (const d of ['en', 'mn']) {
+    const other = fs.readFileSync(path.join(dir, d, 'index.html'), 'utf8');
+    assert.equal(other.match(/data-qa="opt"/g).length, 2);
+    assert.match(other, /<form class="ck" id="ck"/);
+    assert.doesNotMatch(other, /data-pack=/);
+  }
+});
+
 test('홈페이지 결제는 상품이 있는 기간별 구성에서만 열리고 1년 기본 판은 잘못 연결하지 않는다', async () => {
   const status = { 'direct-ko': 'approved' };
   const blocked = build('direct-year', { status });
@@ -217,4 +231,18 @@ test('판매 문구: 자리 글이 없고 쓰지 않기로 한 부호와 말이 
     assert.ok(s.trim(), '빈 문구');
     assert.doesNotMatch(s, /자리 글|[·—–~!]|\p{Extended_Pictographic}|하네스|에이전트|워크플로|프롬프트|혁신|압도적|완벽|단 하나|5천만|3,000시간/u, s);
   }
+});
+
+test('공개 후보는 라이브의 유입 측정을 새 book.mjs에 그대로 옮기고 꼴이 다르면 멈춘다', async () => {
+  const { carry } = await import('./공개후보.mjs');
+  const source = fs.readFileSync(path.join(HERE, 'src', 'book.mjs'), 'utf8');
+  const order = 'const made = parseOrderResponse(await deps.client.createOrder(body));';
+  const head = 'function snsOrigin1219(){}\nconst snsCapture1219={};\ntry{if(new URL(window.location.href).searchParams.has("from"))snsOrigin1219("land")}catch{}\n';
+  const live = `${head}옛 원천\n${order}\n  void snsCapture1219.order(made.order);\n`;
+  const out = carry(live, source);
+  assert.ok(out.startsWith(head));
+  assert.ok(!out.includes('옛 원천'));
+  assert.ok(out.replace(head, '').replace('\n  void snsCapture1219.order(made.order);', '') === source);
+  assert.throws(() => carry(source, source), /꼴이 다릅니다/);
+  assert.throws(() => carry(live, out), /이미 유입 측정이/);
 });

@@ -290,6 +290,7 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 .sheet :is(.ck-opt,.ck-m,.ck-pf)[aria-pressed="true"]{border-color:#fff}
 .sheet .num{font-family:var(--num);font-variant-numeric:tabular-nums}
 .sheet .mono{font-family:var(--mono)}
+.ck-alert[data-busy="1"]{border-color:var(--hair);background:none}
 html[data-sheet="1"]{overflow:hidden}
 
 @media (max-width:1390px){.weeks{--u:6px}}
