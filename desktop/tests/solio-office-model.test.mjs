@@ -239,6 +239,9 @@ test('기획 봇의 강도 칸: 받기 전, 실패, 열리지 않음, 켜지 않
   assert.equal(lowered.cur, 0);
   assert.equal(lowered.note, '요금제를 바꿔 지금은 하까지 돕니다. 요금제가 다시 오르면 고르신 칸으로 돌아갑니다.');
   for (const b of ['guest', 'money', 'mkt', 'design']) assert.ok(levelOf(b).locked, `${b}는 판 1에서 잠근다`);
+  assert.match(levelOf('mkt').locked.why, /^정해진 때에 하는 일이 생기면/);
+  assert.match(levelOf('mkt', { busy: true }).locked.why, /^정해진 때에 알아서 일합니다/, '이미 정해진 때에 일하는 봇에게 아직 일이 없다고 말하지 않는다');
+  assert.match(levelOf('grant', { grant: { ok: true, known: true, open: false }, busy: true }).locked.why, /^정해진 때에 알아서 일합니다/, '매일 점검으로 일하는 기획 봇을 쓸 수 없는 봇처럼 말하지 않는다');
 });
 
 /* ── 일지(4-4) ── */

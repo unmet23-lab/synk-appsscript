@@ -330,6 +330,7 @@ export function journalOf(b, { ledger = null, inbox = [], time = '23:00', now = 
 const KST_OFFSET = -540;
 const LOCKED = Object.freeze({
   later: '정해진 때에 하는 일이 생기면 업무 강도를 고르실 수 있습니다.',
+  daily: '정해진 때에 알아서 일합니다. 업무 강도는 아직 고르실 수 없습니다.',
   guardOff: '매일 점검이 꺼져 있습니다.',
   wait: '확인하는 중입니다.',
   fail: '지금은 불러오지 못했습니다.',
@@ -340,7 +341,7 @@ const LOCKED = Object.freeze({
 const topWhy = name => `지금 요금제에서는 ${name}까지 고르실 수 있습니다.`;
 const loweredNote = name => `요금제를 바꿔 지금은 ${name}까지 돕니다. 요금제가 다시 오르면 고르신 칸으로 돌아갑니다.`;
 export const allLockedWords = () => [...Object.values(LOCKED), ...LV_NAMES.map(topWhy), ...LV_NAMES.map(loweredNote)];
-export function levelOf(b, { guard = null, grant = null, tz = new Date().getTimezoneOffset() } = {}) {
+export function levelOf(b, { guard = null, grant = null, busy = false, tz = new Date().getTimezoneOffset() } = {}) {
   const cells = (when, can = () => true, why = '') => [0, 1, 2].map(v => ({ v, name: LV_NAMES[v], when: when(v), can: can(v), why: can(v) ? '' : why }));
   if (b === 'guard') {
     const time = str(guard?.time) || '23:00';
@@ -359,13 +360,15 @@ export function levelOf(b, { guard = null, grant = null, tz = new Date().getTime
     if (!isObj(s)) return lock(LOCKED.wait);
     if (s.ok !== true) return lock(LOCKED.fail);
     if (s.known !== true) return lock(LOCKED.wait);
-    if (s.open !== true) return lock(LOCKED.closed);
+    if (s.open !== true) return lock(busy ? LOCKED.daily : LOCKED.closed);
     if (s.on !== true) return lock(LOCKED.grantOff, { label: '내 가게에서 켜기', go: 'setup' });
     const top = Number.isInteger(s.top) && s.top >= 1 && s.top <= 3 ? s.top : 1;
     const end = LV_NAMES[top - 1];
     return { cur: Math.min(run, top - 1), cells: cells(when, v => v + 1 <= top, topWhy(end)), locked: null, note: want != null && want + 1 > top ? loweredNote(end) : '' };
   }
-  return { cur: 0, cells: cells(() => '', () => false, LOCKED.later), locked: { why: LOCKED.later, act: null }, note: '' };
+  // busy: 매일 점검이나 자료 모으기가 이 봇의 일을 이미 하고 있다. 다음 차례를 알려 준 바로 아래에서 정해진 일이 아직 없다고 말하지 않는다(Fable 검수 F3)
+  const why = busy ? LOCKED.daily : LOCKED.later;
+  return { cur: 0, cells: cells(() => '', () => false, why), locked: { why, act: null }, note: '' };
 }
 
 /* ── 사무실 장면(4-1) ──
@@ -398,7 +401,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   const ctx = { tally, guard, grant, collect, run, now };
   const states = Object.fromEntries(BOT_ORDER.map(b => [b, botState(b, ctx)]));
   const say = isObj(u.say) ? u.say : null;
-  const levels = Object.fromEntries(BOT_ORDER.map(b => [b, levelOf(b, { guard, grant, ...(tz === undefined ? {} : { tz }) })]));
+  const levels = Object.fromEntries(BOT_ORDER.map(b => [b, levelOf(b, { guard, grant, busy: states[b].next != null || states[b].last != null, ...(tz === undefined ? {} : { tz }) })]));
   // 처음 열면 확인할 것이 가장 많은 봇, 모두 0이면 영업 봇
   const sel = isBot(u.sel) ? u.sel : BOT_ORDER.reduce((best, b) => (states[b].state === 'check' && states[b].n > (states[best].state === 'check' ? states[best].n : 0) ? b : best), 'guest');
   const rows = BOT_ORDER.map(b => {

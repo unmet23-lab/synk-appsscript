@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
 import { createOfficeView } from '../renderer/solio-office-view.mjs';
-import { createOfficeRoom, botOf, poseOf, gestureOf, CLIPS, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
+import { createOfficeRoom, botOf, poseOf, gestureOf, lowRoom, roomHeight, CLIPS, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
 import { officeScene, roomSrc, roomFace, viewOf, BOT_ORDER, PAL, OFFICE_TEXT as T } from '../renderer/solio-office-model.mjs';
 
 const NOW = Date.parse('2026-12-19T14:00:00+09:00'), HOUR = 36e5, MARK = '비밀목록';
@@ -47,9 +47,9 @@ test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 �
   // CI는 그림과 영상을 받지 않으므로 git이 아는 목록도 함께 본다
   const dir = fileURLToPath(new URL('../assets/office3d/', import.meta.url)), known = spawnSync('git', ['ls-files', '--', 'assets/office3d'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', windowsHide: true });
   const have = new Set([...(fs.existsSync(dir) ? fs.readdirSync(dir) : []), ...String(known.stdout || '').split(/\r?\n/).filter(Boolean).map(f => f.split('/').pop())]);
-  const need = new Set(['plate.webp', 'edge.webp']);
+  const need = new Set(['plate.webp', 'edge.webp', 'wall.webp']);
   for (const c of CHARS) {
-    need.add(`${c}_mask.webp`); need.add(`card_${c}.webp`);
+    need.add(`${c}_mask.webp`); need.add(`near_${c}.webp`); need.add(`card_${c}.webp`);
     for (const k of CLIPS) { need.add(`${c}_${k}.webm`); need.add(`${c}_${k}.webp`); }
     for (let i = 1; i <= TRAY_MAX; i++) need.add(`tray_${i}_${c}.webp`);
     for (let f = 1; f <= 5; f++) need.add(`face_${c}_${f}.webp`);
@@ -333,4 +333,25 @@ test('솔리오가 구르던 바퀴를 마치는 사이에 상태가 또 바뀌�
   covered('solio');
   assert.equal(now('solio').dataset.clip, 'sleep');
   room.dispose();
+});
+
+test('3D 보기의 자세히 판은 오늘 목록에 올린 일이 업무 강도보다 먼저 오고 몇 가지인지를 「지금」 줄에서 되풀이하지 않는다. 간략히와 올린 일이 없는 봇은 그대로다', () => {
+  const t = tally({ guard: 1 });
+  t.bots.guard.ids = [{ id: 'pc:1', title: '내 PC 보안 확인하기' }];
+  const at = ui => { const m = mount(); m.view.render(officeScene({ tally: t, guard: GUARD, grant: GRANT, dev: null, ui: { view: 'room', ...ui }, now: NOW, tz: -540 })); const d = m.one('.of-detail'); return { secs: [...d.querySelectorAll('.d-sec > h3 > b')].map(x => x.textContent), did: [...d.querySelectorAll('.j-meta dt')].map(x => x.textContent).includes(T.did) }; };
+  const room = at({ sel: 'guard' }), brief = at({ sel: 'guard', view: 'brief' }), none = at({ sel: 'grant' });
+  assert.deepEqual(room, { secs: [T.listed, T.lv, T.journal], did: false });
+  assert.deepEqual(brief, { secs: [T.lv, T.listed, T.journal], did: true });
+  assert.deepEqual(none, { secs: [T.lv, T.journal], did: true });
+});
+
+test('낮은 창에서는 제목이 한 줄로 서고, 뒷줄 친구의 머리는 어느 창에서나 제목 아래에 남는다', () => {
+  // [창 너비, 방 높이]: 방 높이는 앱 창에서 위아래 줄을 뺀 값이다
+  for (const [w, h] of [[1536, 705], [1440, 589], [1366, 617], [1280, 529]]) assert.equal(lowRoom(w, h), true, `${w}x${h}`);
+  for (const [w, h] of [[1920, 922], [1440, 821], [1280, 689], [960, 569]]) assert.equal(lowRoom(w, h), false, `${w}x${h}`);
+  for (const [w, h] of [[1920, 922], [1536, 705], [1440, 589], [1366, 617], [1280, 529], [900, 369], [2560, 900]]) {
+    const H = roomHeight(w, h);
+    assert.ok(H >= h, `${w}x${h} 방이 자리를 채운다`);
+    for (const c of CHARS) assert.ok(h - H + ROOM.friends[c].top[1] * H > 64, `${w}x${h} ${c}`);
+  }
 });

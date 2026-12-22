@@ -59,10 +59,10 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     return {shown:true,place,view:of.dataset.view,flat:of.hasAttribute('data-flat'),narrow:of.hasAttribute('data-narrow'),stage:sb,vids,tags,
       seg:[...of.querySelectorAll('.of-seg [role=radio]')].map(b=>({c:b.dataset.c,on:b.getAttribute('aria-checked')==='true',box:box(b)})),
       tray:(()=>{const b=of.querySelector('.or-tray'),im=of.querySelector('.or-tray-pic img');return {n:t(b?.querySelector('.of-nm')),dim:!!b?.classList.contains('dim'),pic:im?im.src.split('/').pop():'',label:b?.getAttribute('aria-label')||''};})(),
-      bubble:[...of.querySelectorAll('.or-bubble.on')].map(b=>({text:t(b),box:box(b)})),dof:of.querySelector('.or-dof')?.classList.contains('on')||false,
+      bubble:[...of.querySelectorAll('.or-bubble.on')].map(b=>({text:t(b),box:box(b)})),title:(()=>{const g=document.createRange(),h=of.querySelector('.of-head');if(!vis(h))return null;g.selectNodeContents(h);return box(g);})(),dof:of.querySelector('.or-dof')?.classList.contains('on')||false,
       rows:[...of.querySelectorAll('.o-row')].filter(vis).length,foot:[...of.querySelectorAll('.of-more .mo-row')].filter(vis).map(b=>b.dataset.orbArg),more:of.hasAttribute('data-more'),
-      detail:vis(of.querySelector('.of-detail')),name:t(of.querySelector('.d-h')),cells:[...of.querySelectorAll('.of-detail .lv [role=radio]')].map(c=>c.getAttribute('aria-checked')==='true'),
-      pic:pic?{src:pic.getAttribute('src'),ok:pic.complete&&pic.naturalWidth>0}:null,toast:vis(of.querySelector('.of-toast'))?t(of.querySelector('.of-toast')):null,
+      detail:vis(of.querySelector('.of-detail')),pane:vis(of.querySelector('.of-detail'))?box(of.querySelector('.of-detail')):null,name:t(of.querySelector('.d-h')),cells:[...of.querySelectorAll('.of-detail .lv [role=radio]')].map(c=>c.getAttribute('aria-checked')==='true'),
+      pic:pic?{src:pic.getAttribute('src'),ok:pic.complete&&pic.naturalWidth>0}:null,toast:vis(of.querySelector('.of-toast'))?t(of.querySelector('.of-toast')):null,toastBox:vis(of.querySelector('.of-toast'))?box(of.querySelector('.of-toast')):null,
       menu:vis(of.querySelector('.of-menu'))?[...of.querySelectorAll('.of-menu [role^=menuitem]')].map(x=>x.dataset.c||''):null,
       keys:vis(of.querySelector('.of-keys'))?t(of.querySelector('.of-keys')):null,focus:a&&of.contains(a)?(a.dataset.c||a.dataset.orbArg||a.className):null,
       wide:document.documentElement.scrollWidth>innerWidth+1||of.scrollWidth>of.clientWidth+1||[...of.querySelectorAll('.of-list,.of-detail')].filter(vis).some(x=>x.scrollWidth>x.clientWidth+1)};})()`);
@@ -83,6 +83,13 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     return { w, ok: a.ok };
   }
   const inside = (b, s, gap = 0) => !!b && !!s && b[0] >= s[0] - gap && b[1] >= s[1] - gap && b[2] <= s[2] + gap && b[3] <= s[3] + gap;
+  // 말풍선이 제 친구의 얼굴(몸의 가운데)을 덮지 않는다
+  const face = async (w, bot) => {
+    const { ROOM: R } = await import('../renderer/solio-office-room3d.mjs'), f = R.friends[CHAR[bot]];
+    const r = await w.js(`(()=>{const r=document.querySelector(${JSON.stringify(STAGE + ' .or-world')}).getBoundingClientRect();return [r.left,r.top,r.width,r.height];})()`);
+    const x = v => r[0] + v * r[2], y = v => r[1] + v * r[3], dx = (f.right - f.left) * 0.12, dy = (f.foot[1] - f.top[1]) * 0.12;
+    return [x(f.left + dx), y(f.top[1] + dy), x(f.right - dx), y(f.foot[1] - dy)];
+  };
   const cross = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
 
   try {
@@ -117,9 +124,11 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
 
     /* ── 2. 친구를 누르면 다가가고, 자세히가 그 봇이 된다. Esc와 빈 자리가 물러난다 ── */
     await w.js('window.__clips.length=0');
-    await mouse(w, 0.18, 0.66);
+    await mouse(w, 0.27, 0.66);
+    await roll(w, 1000);   // 다가가고 판이 나오는 움직임이 끝난 뒤에 자리를 잰다
     const n1 = await see(w, v => v.tags?.find(x => x.sel)?.bot === 'grant' && v.dof);
-    check('office3d 5 a click on a friend selects that bot, comes closer and lets it speak', n1.tags.find(x => x.sel)?.bot === 'grant' && n1.name.includes('비토') && n1.bubble.length === 1 && inside(n1.bubble[0].box, n1.stage) && n1.tags.filter(x => !x.dim).every(x => CHAR[x.bot] === 'bito') && n1.tray.dim && /face_bito_/.test(n1.pic?.src || '') && n1.pic.ok && /Esc/.test(n1.keys || ''), n1);
+    const clear = n1.pane && [n1.stage[0], n1.stage[1], n1.pane[0], n1.stage[3]];   // 자세히 판이 가리지 않는 자리
+    check('office3d 5 a click on a friend selects that bot, comes closer, lets it speak and brings its panel over the room', !s3.detail && n1.detail && inside(n1.pane, n1.stage) && inside(n1.tags.find(x => x.sel)?.box, clear) && n1.tags.find(x => x.sel)?.bot === 'grant' && n1.name.includes('비토') && n1.bubble.length === 1 && inside(n1.bubble[0].box, clear) && n1.tags.filter(x => !x.dim).every(x => CHAR[x.bot] === 'bito') && n1.tray.dim && /face_bito_/.test(n1.pic?.src || '') && n1.pic.ok && /Esc/.test(n1.keys || ''), n1);
     const hi = await poll(() => w.js('[...new Set(window.__clips)].filter(x=>/:joy/.test(x))'), v => v.length > 0, { timeout: 4000, every: 100, hold: 0 });
     check('office3d 5b the friend that was clicked greets once', hi.join() === 'bito:joy', { hi });
     await capture(w, 'office3d-near-bito-1440', { moving: true });
@@ -127,41 +136,58 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     const n2 = await see(w, v => v.tags.find(x => x.sel)?.bot === 'guard');
     check('office3d 6 J walks to the next friend while staying close', n2.tags.find(x => x.sel)?.bot === 'guard' && n2.dof && n2.tags.filter(x => !x.dim).every(x => CHAR[x.bot] === 'solio'), { tags: n2.tags });
     await capture(w, 'office3d-near-solio-1440', { moving: true });
-    await key(w, 'Escape'); await wait(800);
+    await key(w, 'Escape'); await roll(w, 900);   // 판이 접히고 방이 물러날 때까지 장을 돌린다
     const n3 = await see(w, v => !v.dof && v.tags.every(x => !x.dim));
-    check('office3d 7 Esc steps back to the whole room and keeps the selection', !n3.dof && n3.tags.every(x => !x.dim && x.tab === 0) && n3.tags.find(x => x.sel)?.bot === 'guard' && /J와 K/.test(n3.keys || ''), { tags: n3.tags, keys: n3.keys });
+    check('office3d 7 Esc steps back to the whole room, folds the panel and keeps the selection', !n3.dof && !n3.detail && n3.tags.every(x => !x.dim && x.tab === 0) && n3.tags.find(x => x.sel)?.bot === 'guard' && /J와 K/.test(n3.keys || ''), { tags: n3.tags, keys: n3.keys });
     // 이름표로도 고른다: 디자인 봇은 모루다
     await press(w, TAG('design'), 900);
     const n4 = await see(w, v => v.tags.find(x => x.sel)?.bot === 'design' && v.dof);
     check('office3d 8 the name tag picks its friend and comes closer', n4.tags.find(x => x.sel)?.bot === 'design' && n4.name.includes('모루') && n4.tags.filter(x => !x.dim).every(x => CHAR[x.bot] === 'moru'), { name: n4.name, tags: n4.tags });
     await capture(w, 'office3d-near-moru-1440', { moving: true });
+    // 나머지 셋도 다가간 모습이 판에 가리지 않는다. 노야는 방의 오른쪽 끝에 앉아 있어 벽을 이어 붙인 자리까지 보인다
+    for (const b of ['guest', 'money', 'mkt']) {
+      await key(w, 'Escape'); await roll(w, 700);   // 다가간 동안 다른 이름표는 누를 수 없다
+      const went = await press(w, TAG(b), 300);
+      await roll(w, 1000);
+      const v = await see(w, x => x.tags.find(y => y.sel)?.bot === b && x.dof && x.bubble.length === 1), free = v.pane && [v.stage[0], v.stage[1], v.pane[0], v.stage[3]];
+      check(`office3d 8a close to ${CHAR[b]}, its tag and its words stay clear of the panel`, went && v.dof && v.tags.find(x => x.sel)?.bot === b && !!free && inside(v.tags.find(x => x.sel)?.box, free) && v.bubble.length === 1 && inside(v.bubble[0].box, free) && !cross(v.bubble[0].box, await face(w, b)), { went, pane: v.pane, tag: v.tags.find(x => x.sel), bubble: v.bubble });
+      await capture(w, `office3d-near-${CHAR[b]}-1440`, { moving: true });
+    }
+    await key(w, 'Escape'); await roll(w, 700);
+    await press(w, TAG('design'), 900);
+    await see(w, v => v.dof);
     const fb = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(B('far'))});return !!b&&!b.hidden&&b.textContent.trim();})()`);
     await press(w, B('far'), 800);
     const n6 = await see(w, v => !v.dof);
     check('office3d 8b a button in the room steps back too, and the focus goes to the chosen tag', fb === '전체 보기' && !n6.dof && n6.focus === 'bot:design', { fb, focus: n6.focus });
     await press(w, TAG('design'), 900);
-    await see(w, v => v.dof);
-    await mouse(w, 0.97, 0.05);
+    const again = await see(w, v => v.dof && v.detail);
+    check('office3d 8c the tag of the bot that is already chosen comes closer again and brings its panel', again.dof && again.detail && again.name.includes('모루'), { dof: again.dof, detail: again.detail, name: again.name });
+    await mouse(w, 0.5, 0.07);
     const n5 = await see(w, v => !v.dof);
     check('office3d 9 a click on the empty wall steps back', !n5.dof && n5.tags.find(x => x.sel)?.bot === 'design' && !/Esc/.test(n5.keys || ''), { dof: n5.dof, keys: n5.keys });
 
     /* ── 3. 오른쪽 클릭은 그 친구의 메뉴다 ── */
-    await mouse(w, 0.74, 0.7, { button: 'right' });
+    await mouse(w, 0.68, 0.7, { button: 'right' });
     const m1 = await see(w, v => Array.isArray(v.menu) && v.menu.length > 0);
     check('office3d 10 a right click on a friend opens the menu of its bot', Array.isArray(m1.menu) && m1.menu.filter(x => /^lv:guard:/.test(x)).length === 3, { menu: m1.menu });
     await key(w, 'Escape');
     await see(w, v => v.menu === null);
 
-    /* ── 4. 업무 강도를 바꾸면 그 친구가 바뀐 강도로 말하고, 되돌리기 알림은 오른쪽 칸에 선다 ── */
-    await press(w, TAG('guard'), 900);
-    await key(w, 'Escape'); await wait(700);
+    /* ── 4. 업무 강도를 바꾸면 그 친구가 바뀐 강도로 말하고, 되돌리기 알림은 떠 있는 판 위에 선다 ── */
+    // 자판만으로: 이름표에서 Enter를 누르면 다가가고, 초점은 떠오른 판의 업무 강도 칸으로 간다
+    await focus(w, TAG('guard')); await key(w, 'Enter'); await roll(w, 1000);
+    const e1 = await see(w, v => v.dof && /^lv:guard:/.test(v.focus || ''));
+    check('office3d 10b Enter on a name tag comes closer and puts the focus on the work level in the panel', e1.dof && e1.detail && e1.tags.find(x => x.sel)?.bot === 'guard' && /^lv:guard:/.test(e1.focus || ''), { focus: e1.focus, dof: e1.dof, detail: e1.detail });
     await press(w, B('lv:guard:1'), 500);
     const g1 = await see(w, v => v.cells?.[1] && v.bubble.length === 1 && !!v.toast);
-    const overlap = await w.js(`(()=>{const b=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];},t=document.querySelector(${JSON.stringify(OF + ' .of-toast')}),s=document.querySelector(${JSON.stringify(STAGE)});return {toast:b(t),stage:b(s)};})()`);
-    check('office3d 11 changing the work level makes that friend answer, and the undo line stays out of the room', g1.cells[1] && g1.bubble.length === 1 && g1.tags.find(x => x.sel)?.bot === 'guard' && /업무 강도/.test(g1.toast) && overlap.toast[0] >= overlap.stage[2] - 1, { cells: g1.cells, bubble: g1.bubble, toast: g1.toast, overlap });
+    await roll(w, 700);
+    const overlap = await w.js(`(()=>{const b=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];},t=document.querySelector(${JSON.stringify(OF + ' .of-toast')}),s=document.querySelector(${JSON.stringify(OF + ' .of-detail')});return {toast:b(t),pane:b(s)};})()`);
+    check('office3d 11 changing the work level makes that friend answer, and the undo line stays off the friend', g1.cells[1] && g1.bubble.length === 1 && g1.tags.find(x => x.sel)?.bot === 'guard' && /업무 강도/.test(g1.toast) && overlap.toast[0] >= overlap.pane[0] - 1, { cells: g1.cells, bubble: g1.bubble, toast: g1.toast, overlap });
     await capture(w, 'office3d-level-1440', { moving: true });
     await press(w, B('undo'));
     await see(w, v => v.cells?.[0]);
+    await key(w, 'Escape'); await wait(700);
 
     /* ── 5. 일이 새로 올라오면 친구가 손을 들고 카드가 날아가 쌓인다. 끝내면 걷힌다 ── */
     const was = Number((await read(w)).tray.n);
@@ -227,8 +253,59 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
       const tags = z.tags.filter(x => x.box), hit = tags.flatMap((a, i) => tags.slice(i + 1).filter(b => cross(a.box, b.box)).map(b => `${a.bot}/${b.bot}`));
       check(`office3d 21 at ${W}x${H} nothing runs over: the room shows its tags apart, or the six rows stand under it`, z.shown && !z.wide && (z.flat ? z.rows === 6 && z.foot.includes('settings') && !(await w.js(`!!document.querySelector(${JSON.stringify(B('more'))})`)) : tags.length === 6 && hit.length === 0 && tags.every(x => inside(x.box, z.stage, 1))), { flat: z.flat, narrow: z.narrow, hit, stage: z.stage, tags: tags.map(x => [x.bot, x.box]), wide: z.wide });
       await capture(w, `office3d-size-${W}x${H}`, { moving: true });
+      if (z.flat || ![1920, 1280, 960].includes(W)) continue;
+      // 전체 보기에서 봇을 하나씩 골라 말하게 한다. 말풍선이 벽 위의 제목이나 방 밖으로 나가지 않는다
+      await focus(w, TAG(ORDER[0]));
+      const over = [], said = new Set();
+      let was = z.tags.find(x => x.sel)?.bot;
+      for (const k of 'KJJJJJKKKKK') {   // 어디서 시작하든 여섯이 한 번씩은 새로 골라져 말한다
+        await key(w, k);
+        await roll(w, 450);
+        const now = (await read(w)).tags.find(x => x.sel)?.bot;
+        if (now === was) continue;
+        was = now;
+        if (said.has(now)) continue;
+        const v = await see(w, x => x.bubble.length === 1 && !x.dof, 3000), say = v.bubble[0]?.box;
+        if (say) said.add(now);
+        if (!say || !v.title || cross(say, v.title) || !inside(say, v.stage, 1)) over.push([now, say, v.title]);
+        if (W !== 1280 && ['money', 'design'].includes(now)) await shoot(w, `office3d-say-${now}-${W}`, { moving: true });
+      }
+      check(`office3d 21b at ${W}x${H} what each friend says stays clear of the headline and inside the room`, said.size === ORDER.length && over.length === 0, { over, said: [...said] });
     }
-    // 나란히 선 유주와 모루의 이름표는 유주의 상태 글이 가장 길 때도 겹치지 않는다
+    // 넓고 낮은 창에서도 벽 위의 제목이 친구의 얼굴에 얹히지 않는다
+    for (const [W, H] of [[1920, 1040], [1536, 816], [1440, 700], [1366, 700], [1280, 640], [900, 480]]) {
+      await sizeTo(w, W, H);
+      const z = await see(w, v => v.shown && !v.flat && !!v.title), on = [];
+      for (const b of ORDER) { const f = await face(w, b); if (z.title && cross(z.title, f)) on.push([b, f.map(Math.round)]); }
+      check(`office3d 21c at ${W}x${H} the headline on the wall stays off every face`, !!z.title && on.length === 0, { title: z.title, on });
+      await shoot(w, `office3d-low-${W}x${H}`, { moving: true });
+    }
+    // 전체 보기에서 오른쪽 클릭 메뉴로 업무 강도를 바꿔도 되돌리기 알림이 이름표를 덮지 않는다
+    for (const [W, H] of [[1440, 940], [960, 680]]) {
+      await sizeTo(w, W, H);
+      await see(w, v => v.shown && !v.flat);
+      await mouse(w, 0.68, 0.7, { button: 'right' });
+      const m = await see(w, v => Array.isArray(v.menu) && v.menu.length > 0), to = (m.menu || []).filter(x => /^lv:guard:/.test(x));
+      const cur = await w.js(`[...document.querySelectorAll(${JSON.stringify(OF + ' .of-menu [aria-checked]')})].findIndex(x=>x.getAttribute('aria-checked')==='true')`);
+      await press(w, `${OF} .of-menu [data-c="${to[cur === 1 ? 2 : 1]}"]`, 300);
+      const v = await see(w, x => !!x.toastBox), under = v.tags.filter(x => x.box && v.toastBox && cross(x.box, v.toastBox)).map(x => x.bot);
+      check(`office3d 21d at ${W}x${H} the undo line in the whole room stays off the name tags`, !!v.toastBox && !v.dof && under.length === 0, { toast: v.toastBox, under, tags: v.tags.map(x => [x.bot, x.box]) });
+      await roll(w, 500);
+      await shoot(w, `office3d-toast-${W}`, { moving: true });
+      await see(w, x => !x.toastBox, 12000);
+    }
+    // 방이 보이는 가장 좁은 창에서 다가가도 친구와 말풍선이 판에 가리지 않는다
+    await sizeTo(w, 960, 680);
+    await see(w, v => v.shown && !v.flat);
+    for (const b of ['mkt', 'guard']) {
+      const went = await press(w, TAG(b), 300);
+      await roll(w, 1000);
+      const v = await see(w, x => x.dof && x.tags.find(y => y.sel)?.bot === b && x.bubble.length === 1), free = v.pane && [v.stage[0], v.stage[1], v.pane[0], v.stage[3]];
+      check(`office3d 21a at 960x680 close to ${CHAR[b]}, its tag and its words stay clear of the panel`, went && v.dof && !v.wide && !!free && inside(v.tags.find(x => x.sel)?.box, free) && v.bubble.length === 1 && inside(v.bubble[0].box, free) && !cross(v.bubble[0].box, await face(w, b)), { went, pane: v.pane, tag: v.tags.find(x => x.sel), bubble: v.bubble, wide: v.wide });
+      await capture(w, `office3d-near-${CHAR[b]}-960`, { moving: true });
+      await key(w, 'Escape'); await roll(w, 700);
+    }
+    // 이름표는 유주의 상태 글이 가장 길 때도 서로 겹치지 않는다
     await sizeTo(w, 1280, 800);
     await see(w, v => v.shown && !v.flat);
     const word = JSON.stringify(`${B('bot:money')} .t2 span`), wordWas = await w.js(`(()=>{const e=document.querySelector(${word});const k=e.textContent;e.textContent='12월 28일 오전 10시 30분';return k})()`);
@@ -242,7 +319,7 @@ module.exports = async function checkOfficeRoom({ open, boot, until, wait, captu
     await see(w, v => v.shown && v.flat && v.rows === 6);
     // 좁은 판: 방을 눌러도 다가가지 않고 그 봇의 자세히가 덮인다
     await w.js(`document.querySelector(${JSON.stringify(OF + ' .of-list')}).scrollTop=0`);
-    await mouse(w, 0.74, 0.7);
+    await mouse(w, 0.68, 0.7);
     const q1 = await see(w, v => v.detail);
     check('office3d 22 at 390 a tap on a friend opens its detail over the list', q1.detail && q1.name.includes('솔리오'), { detail: q1.detail, name: q1.name });
     await capture(w, 'office3d-narrow-detail-390', { moving: true });

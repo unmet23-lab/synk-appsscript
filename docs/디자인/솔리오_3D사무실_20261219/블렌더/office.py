@@ -2,6 +2,7 @@
 # blender -b --factory-startup -P office.py -- <일> [값…]
 #   still <png> [--poses mongle=work@0.3,...] [--res 1280x800] [--samples 64] [--only a,b]
 #   plate <png>                                 친구 없는 바탕
+#   edge  <png>                                 바탕의 오른쪽 바로 옆을 이어 구운 방(EDGE점). 넓고 낮은 창을 채운다. 이음매를 보려고 바탕과 LAP점만큼 겹쳐 굽는다
 #   clip  <폴더> --char c --list work:72,alert:48,idle:72,joy:48,sleep:48   그 친구의 자리만 잘라 굽는다. 장마다 친구만 오린 실루엣(<자세>_a)도 함께 굽는다
 #         이미 있는 장은 건너뛰므로, 한 친구의 목록을 나눠 여러 갈래로 동시에 돌려도 된다
 #   tray  <폴더> --meta <json>                  오늘 목록 쟁반 0~6장, 맨 위 카드의 임자마다
@@ -15,6 +16,7 @@ from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 import lib3d as L
 import friends as FR
+FR.HAIR = float(os.environ.get('HAIR', '1'))     # 구도와 빛을 볼 때만 털을 줄인다
 
 A = sys.argv[sys.argv.index('--') + 1:]
 
@@ -24,78 +26,195 @@ def opt(k, d=None):
 
 
 DO, OUT = A[0], A[1]
-RES = tuple(int(v) for v in opt('--res', '2560x1600').split('x'))
+RES = tuple(int(v) for v in opt('--res', '3200x1720').split('x'))
 SAMPLES = int(opt('--samples', '96'))
+EDGE, LAP = 800, 160
 T0 = time.time()
 Z0 = 0.24          # 뒤 단의 높이
 tau = 2 * math.pi
 
-# 친구 자리 (x, y, z, 바라보는 쪽)
+# 친구 자리 (x, y, z, 바라보는 쪽). 앞줄은 뒷줄의 사이에 앉힌다: 여섯이 저마다 제 세로줄을 가져 이름표가 바로 아래에 놓인다
 SPOT = {
-    'mongle': (-2.42, 0.95, Z0, 14),
-    'yuzu': (-0.12, 0.98, Z0 + 0.16, 6),       # 낮은 의자 위
-    'moru': (1.04, 1.52, Z0, -4),
-    'noya': (2.58, 1.00, Z0, -10),
-    'bito': (-1.74, -1.40, 0.0, -9),
-    'solio': (1.70, -1.52, 0.0, 4),
+    'mongle': (-2.66, 0.98, Z0, 14),
+    'yuzu': (-0.46, 1.02, Z0 + 0.16, 6),       # 낮은 의자 위
+    'moru': (0.94, 1.52, Z0, -4),
+    'noya': (2.84, 1.04, Z0, -12),
+    'bito': (-1.62, -1.46, 0.0, -7),
+    'solio': (1.74, -1.52, 0.0, 3),
 }
-SIZE = dict(bito=1.06, solio=0.86)
+SIZE = dict(bito=1.10, solio=0.90)
 UP = 9      # 카메라가 위에 있으니 다들 조금 올려다본다
-# 자리마다 잘라 구울 공간(친구, 소품, 그림자): x0, x1, y0, y1, z0, z1
-BOX = {
-    'mongle': (-3.25, -0.98, 0.35, 1.85, Z0, Z0 + 1.28),
-    'yuzu': (-0.92, 0.90, 0.05, 1.80, Z0, Z0 + 1.56),
-    'moru': (0.10, 2.20, 0.45, 2.25, Z0, Z0 + 1.62),
-    'noya': (1.76, 3.75, 0.40, 2.36, Z0, Z0 + 1.46),
-    'bito': (-2.60, -0.36, -2.40, -0.80, 0.0, 1.36),
-    'solio': (0.80, 2.98, -2.26, -0.85, 0.0, 1.50),
+WALL = 2.42        # 뒷벽 앞면의 y
+STEP = -0.36       # 뒤 단의 앞 모서리 y
+# 자리마다 잘라 구울 공간(친구, 소품, 그림자). 친구 자리에서 잰다: x0, x1, y0, y1, z0, z1
+BOX_ = {
+    'mongle': (-0.86, 1.46, -0.62, 0.95, 0.0, 1.30),
+    'yuzu': (-0.82, 1.06, -0.95, 0.85, -0.16, 1.42),
+    'moru': (-0.95, 2.06, -1.10, 0.78, 0.0, 1.64),
+    'noya': (-0.84, 1.56, -0.62, 1.40, 0.0, 1.48),
+    'bito': (-0.90, 1.81, -1.04, 0.66, 0.0, 1.40),
+    'solio': (-0.95, 1.77, -0.80, 0.72, 0.0, 1.54),
 }
+BOX = {c: (SPOT[c][0] + b[0], SPOT[c][0] + b[1], SPOT[c][1] + b[2], SPOT[c][1] + b[3], SPOT[c][2] + b[4], SPOT[c][2] + b[5]) for c, b in BOX_.items()}
 
 
-# ───────────── 방
+def by(c, dx, dy):
+    """친구 자리에서 잰 소품의 자리"""
+    return SPOT[c][0] + dx, SPOT[c][1] + dy
+
+
+# ───────────── 방: 늦은 오후의 창가 사무실
 def build_room():
-    wall = L.plaster('wall', '#D6CDBF', var=0.06)
-    floor = L.plaster('floor', '#CFC5B5', var=0.06, scale=0.8)
-    stone = L.plaster('stone', '#D9D2C5', scale=1.4)
-    L.rbox('floor', (16, 14, 0.4), 0.02, floor, None, (0, -2.0, -0.2))
-    L.rbox('step', (16, 3.2, Z0 + 0.2), 0.022, stone, None, (0, 1.55, (Z0 - 0.2) / 2))
-    back = L.rbox('back', (16, 0.8, 6.0), 0.02, wall, None, (0, 2.75, 2.6))
+    wall = L.plaster('wall', '#A49D92', var=0.05, scale=0.55, rough=0.86, spec=0.25, pores=False)
+    floor = L.plaster('floor', '#A9A196', var=0.06, scale=0.8, rough=0.50, spec=0.45)
+    stone = L.plaster('stone', '#D3CCC1', scale=1.4)
+    paint = L.mat('frame', '#EDE5D8', rough=0.5, spec=0.4)
+    L.rbox('floor', (17, 16, 0.4), 0.02, floor, None, (3.6, -3.0, -0.2))     # 왼쪽은 창까지만. 그 너머로는 뜰이 보인다
+    depth = 4.2 - STEP
+    L.rbox('step', (17, depth, Z0 + 0.2), 0.026, stone, None, (3.6, STEP + depth / 2, (Z0 - 0.2) / 2))
+    back = L.rbox('back', (17, 0.9, 7.0), 0.02, wall, None, (3.6, WALL + 0.45, 3.1))
     back.modifiers.clear()
-    nx, nw, nz, nh = -1.28, 1.42, Z0 + 1.02, 0.66       # 벽감
-    cut = L.rbox('cut', (nw, 0.72, nh), 0.03, None, None, (nx, 2.36, nz))
+    nx, nw, nz, nh = -1.52, 1.50, Z0 + 0.92, 0.54       # 벽감
+    cut = L.rbox('cut', (nw, 0.76, nh), 0.03, None, None, (nx, WALL, nz))
     cut.hide_render = True
     bo = back.modifiers.new('n', 'BOOLEAN')
     bo.object, bo.operation, bo.solver = cut, 'DIFFERENCE', 'EXACT'
     bv = back.modifiers.new('b', 'BEVEL')
-    bv.width, bv.segments, bv.limit_method = 0.016, 4, 'ANGLE'
-    # 왼쪽은 바닥까지 내려오는 큰 창. 창살 그림자가 방을 가로지른다
-    frame = L.mat('frame', '#3A3733', rough=0.5, spec=0.4)
-    X = -4.05
-    L.rbox('sill', (0.5, 16, 0.34), 0.02, stone, None, (X, -3.0, 0.17))
-    for k in range(9):
-        y = 2.25 - 1.28 * k
-        L.rbox(f'mul{k}', (0.09, 0.085, 7), 0.012, frame, None, (X, y, 3.6))
-    for k, z in enumerate((1.75, 3.35, 4.95)):
-        L.rbox(f'tran{k}', (0.07, 16, 0.07), 0.012, frame, None, (X, -3.0, z))
-    # 벽감의 도자기
+    bv.width, bv.segments, bv.limit_method = 0.018, 4, 'ANGLE'
+    window(paint, stone)
+    # 벽감의 도자기와 책
     cream = L.mat('cream', '#EFE7DA', rough=0.42, spec=0.45, coat=0.18, coat_rough=0.25)
-    sage = L.mat('sage', '#A9B39B', rough=0.55, spec=0.4, coat=0.08)
-    clay = L.mat('clay', '#B98468', rough=0.75, spec=0.3)
-    by, bz = 2.18, nz - nh / 2
+    sage = L.mat('sage', '#93A287', rough=0.5, spec=0.4, coat=0.12)
+    clay = L.mat('clay', '#B5714F', rough=0.72, spec=0.3)
+    by_, bz = WALL + 0.20, nz - nh / 2
     sp = FR.smooth_prof
-    L.lathe('vase1', sp([(0.052, 0.44), (0.044, 0.40), (0.040, 0.34), (0.072, 0.27), (0.118, 0.18), (0.122, 0.09), (0.086, 0.01), (0.07, 0.0)], 30), cream, None, (nx - 0.42, by, bz), seg=72)
-    L.lathe('vase2', sp([(0.085, 0.215), (0.078, 0.205), (0.112, 0.16), (0.135, 0.10), (0.118, 0.03), (0.075, 0.0)], 24), clay, None, (nx - 0.10, by + 0.03, bz), seg=72)
-    L.lathe('vase3', sp([(0.032, 0.30), (0.026, 0.27), (0.026, 0.20), (0.056, 0.14), (0.070, 0.07), (0.050, 0.0)], 24), sage, None, (nx + 0.16, by - 0.02, bz), seg=72)
-    for i, (w, c, r) in enumerate(((0.30, '#D8CDBB', 3), (0.27, '#8F9A86', -5), (0.25, '#C9A98B', 2))):
-        L.rbox(f'book{i}', (w, 0.21, 0.045), 0.006, L.mat(f'book{i}', c, rough=0.7), None, (nx + 0.46, by, bz + 0.023 + 0.047 * i), rot=(0, 0, math.radians(r)))
+    V1 = [(0.052, 0.44), (0.044, 0.40), (0.040, 0.34), (0.072, 0.27), (0.118, 0.18), (0.122, 0.09), (0.086, 0.01), (0.07, 0.0)]
+    V2 = [(0.085, 0.215), (0.078, 0.205), (0.112, 0.16), (0.135, 0.10), (0.118, 0.03), (0.075, 0.0)]
+    V3 = [(0.032, 0.30), (0.026, 0.27), (0.026, 0.20), (0.056, 0.14), (0.070, 0.07), (0.050, 0.0)]
+    L.lathe('vase1', sp(V1, 30), cream, None, (nx - 0.50, by_, bz), seg=72).scale = (1.15,) * 3
+    L.lathe('vase2', sp(V2, 24), clay, None, (nx - 0.13, by_ + 0.03, bz), seg=72).scale = (1.15,) * 3
+    L.lathe('vase3', sp(V3, 24), sage, None, (nx + 0.18, by_ - 0.02, bz), seg=72).scale = (1.15,) * 3
+    books('nbook', (nx + 0.54, by_, bz), ((0.32, '#D9CDB9', 3), (0.29, '#6E7F6C', -5), (0.27, '#C08457', 2)))
+    # 오른쪽 끝의 낮은 참나무 장: 책, 화분, 종이 등
+    cx, cy, cw, ch = 4.55, WALL - 0.30, 1.30, 0.80
+    L.rbox('cab', (cw, 0.52, ch), 0.016, L.oak('X'), None, (cx, cy, Z0 + ch / 2 + 0.06))
+    for k in range(3):
+        L.rbox(f'cab_d{k}', (cw - 0.08, 0.02, ch / 3 - 0.035), 0.008, L.oak('X'), None, (cx, cy - 0.262, Z0 + 0.06 + ch / 3 * (k + 0.5)))
+        L.ball(f'cab_k{k}', 0.020, L.mat('brass', '#D2AC62', rough=0.28, metal=1.0), None, (cx, cy - 0.285, Z0 + 0.06 + ch / 3 * (k + 0.5)))
+    top = Z0 + 0.06 + ch
+    for i, (w, h, c) in enumerate(((0.050, 0.31, '#7C8B78'), (0.062, 0.34, '#E6DAC6'), (0.044, 0.29, '#B5714F'), (0.056, 0.33, '#D9B25A'), (0.050, 0.30, '#44506B'))):
+        L.rbox(f'sbook{i}', (w, 0.21, h), 0.006, L.mat('sbook' + c, c, rough=0.75), None, (cx + 0.10 + 0.062 * i, cy, top + h / 2))
+    L.lathe('spot', sp([(0.118, 0.20), (0.108, 0.196), (0.116, 0.15), (0.104, 0.05), (0.088, 0.0)], 20), clay, None, (cx - 0.40, cy - 0.06, top), seg=72)
+    trailing((cx - 0.40, cy - 0.07, top + 0.18))
+    # 앞줄 아래의 둥근 러그. 결이 고운 털실이라 무늬 없이 짜임만 보인다
+    rug()
     # 창가 올리브나무
-    pot = L.lathe('pot', sp([(0.200, 0.40), (0.188, 0.395), (0.205, 0.33), (0.205, 0.18), (0.170, 0.03), (0.150, 0.0)], 24), cream, None, (-3.42, 1.88, Z0), seg=80)
-    L.cyl('soil', 0.185, 0.02, L.mat('soil', '#4A3A2E', rough=1), None, (-3.42, 1.88, Z0 + 0.36))
-    tree((-3.42, 1.88, Z0 + 0.36))
+    L.lathe('pot', sp([(0.300, 0.52), (0.284, 0.512), (0.306, 0.43), (0.300, 0.22), (0.246, 0.03), (0.220, 0.0)], 28), cream, None, (-3.92, 1.92, Z0), seg=96)
+    L.cyl('soil', 0.28, 0.02, L.mat('soil', '#4A3A2E', rough=1), None, (-3.92, 1.92, Z0 + 0.47))
+    tree((-3.92, 1.92, Z0 + 0.47), 1.55)
     return dict(cream=cream, sage=sage, clay=clay, stone=stone)
 
 
-def tree(base):
+def books(name, at, items):
+    x, y, z = at
+    for i, (w, c, r) in enumerate(items):
+        L.rbox(f'{name}{i}', (w, 0.23, 0.050), 0.007, L.mat(f'{name}{i}', c, rough=0.72), None, (x, y, z + 0.026 + 0.052 * i), rot=(0, 0, math.radians(r)))
+
+
+def window(paint, stone):
+    """왼쪽은 낮은 턱 위로 트인 큰 창. 창살과 바깥 나무의 그림자가 방을 가로지른다"""
+    X = -4.62
+    L.rbox('sill', (0.62, 18, 0.62), 0.025, stone, None, (X, -3.6, 0.31))
+    L.rbox('sill_t', (0.74, 18, 0.05), 0.012, paint, None, (X + 0.02, -3.6, 0.645))
+    for k in range(9):
+        w = 0.17 if k % 2 == 0 else 0.075
+        L.rbox(f'mul{k}', (0.12, w, 7), 0.014, paint, None, (X, 2.72 - 0.92 * k, 3.9))
+    for k, z in enumerate((1.86, 3.05, 4.24)):
+        L.rbox(f'tran{k}', (0.09, 18, 0.075), 0.012, paint, None, (X, -3.6, z))
+    # 바깥: 햇빛 든 뜰이 흐리게 보인다
+    m = bpy.data.materials.new('MAT-garden')
+    m.use_nodes = True
+    n = L.NT(m)
+    n.nt.nodes.remove(n.b)
+    v = n.coord('Object')
+    sep = n.node('ShaderNodeSeparateXYZ')
+    n.link(v, L.sock(sep, 'Vector'))
+    big = n.noise(v, 0.55, 5, 0.62, 0.4)
+    fine = n.noise(v, 2.6, 6, 0.65, 0.3)
+    leaf = n.ramp(n.math('ADD', n.math('MULTIPLY', big, 0.55), n.math('MULTIPLY', fine, 0.45)), [(0.36, '#3E5233'), (0.50, '#7E9A5C'), (0.60, '#C6D393'), (0.70, '#FBF7E2')])
+    up = n.math('MULTIPLY_ADD', L.sock(sep, 'Z', True), 0.11, n.math('MULTIPLY_ADD', big, 1.4, -0.10), clamp=True)
+    e = n.node('ShaderNodeEmission')
+    n.link(n.mix(up, leaf, '#F4F3EC'), L.sock(e, 'Color'))
+    L.setv(e, Strength=2.3)
+    n.link(L.sock(e, 'Emission', True), L.sock(n.out, 'Surface'))
+    g = L.mesh('garden', [(0, -30, -26), (0, 30, -26), (0, 30, 9), (0, -30, 9)], [(0, 1, 2, 3)], m, None, (-10.5, 2.0, 0), smooth=False)
+    g.visible_shadow = g.visible_diffuse = False
+    # 창밖 가지: 그림자만 방 안으로 든다
+    rng = np.random.default_rng(5)
+    V, F = [], []
+    for cy, cz, r, cnt in ((-3.6, 5.3, 1.05, 420), (-1.2, 6.2, 0.95, 330), (1.3, 5.2, 0.85, 260)):
+        for _ in range(cnt):
+            q = rng.normal(size=3) * r * np.array((0.5, 0.62, 0.62))
+            p = Vector((X - 1.7, cy, cz)) + Vector(q)
+            d, u = Vector(rng.normal(size=3)).normalized(), Vector(rng.normal(size=3)).normalized()
+            w = d.cross(u).normalized()
+            L_ = 0.11 + 0.09 * rng.random()
+            o = len(V)
+            V += [p - d * L_, p + w * L_ * 0.36, p + d * L_, p - w * L_ * 0.36]
+            F.append((o, o + 1, o + 2, o + 3))
+    b = L.mesh('gobo', V, F, L.mat('gobo', '#4F6238', rough=0.9), None, smooth=False)
+    b.visible_camera = b.visible_glossy = False
+
+
+def rug():
+    m, n = L.new_mat('rug', '#EFE7DA', rough=0.96, spec=0.12, sheen=0.3, sheen_tint='#FFF8EC', sheen_rough=0.5)
+    v = n.coord('Object')
+    f = n.noise(v, 2.2, 4, 0.55, 0.4)
+    n.to('Base Color', n.ramp(f, [(0.3, '#E6DCCB'), (0.5, '#EFE7DA'), (0.72, '#F7F1E7')]))
+    n.to('Normal', n.bump(n.noise(v, 70, 5, 0.75), 0.7, 0.02))
+    R, H = (3.05, 1.20), 0.045
+    V, F, N = [], [], 220
+    P = [(0.0, H), (0.90, H), (0.965, H), (0.992, H * 0.72), (1.0, H * 0.30), (0.996, 0.0)]
+    for r, z in P[1:]:
+        for i in range(N):
+            a = 2 * math.pi * i / N
+            V.append((R[0] * r * math.cos(a), R[1] * r * math.sin(a), z))
+    for k in range(len(P) - 2):
+        for i in range(N):
+            a, b = k * N + i, k * N + (i + 1) % N
+            F.append((a, a + N, b + N, b))
+    F.append(tuple(range(N)))
+    ob = L.mesh('rug', V, F, m, None, (0.08, -1.86, 0.0))
+    L.fur(ob, int(420000 * FR.HAIR), 0.030, 0.0011, m, lift=0.55, curl=0.9, flow=lambda p, n: np.tile(np.array([[0.7, -0.5, 0.0]]), (len(p), 1)), seed=91, keep=lambda p: p[:, 2] > 0.004, name='loop')
+
+
+def trailing(at):
+    """선반에서 늘어지는 작은 화초"""
+    rng = np.random.default_rng(31)
+    leafm = L.mat('ivy', '#6E8A56', rough=0.5, spec=0.35, sss=0.10, sss_radius=(0.6, 1.0, 0.3), sss_scale=0.02)
+    stem = L.mat('ivystem', '#7C8A58', rough=0.8)
+    V, F = [], []
+    for k in range(13):
+        a = math.pi * (1.02 + 0.96 * k / 12)
+        d = Vector((math.cos(a), math.sin(a) * 0.7, 0.55))
+        p, pts = Vector(at), []
+        n_ = 9 + int(rng.random() * 5)
+        for i in range(n_):
+            pts.append(p.copy())
+            d = (d + Vector((0, 0, -0.42)) + Vector(rng.normal(size=3)) * 0.12).normalized()
+            p = p + d * 0.062
+            p.y = min(p.y, WALL - 0.03)
+            if i > 1 or k % 2:
+                o, s = len(V), 0.036 + 0.020 * rng.random()
+                u = (d + Vector(rng.normal(size=3)) * 0.8).normalized()
+                w = u.cross(Vector((0.1, -1, 0.3))).normalized()
+                V += [p, p + (u * 0.5 + w * 0.52) * s, p + u * 1.25 * s, p + (u * 0.5 - w * 0.52) * s]
+                F.append((o, o + 1, o + 2, o + 3))
+        L.tube('ivys', pts, 0.0045, stem, None, res=2)
+    L.mesh('ivy', V, F, leafm, None, subsurf=1)
+
+
+def tree(base, size=1.0):
     rng = np.random.default_rng(8)
     bark = L.mat('bark', '#7A6753', rough=0.9)
     leafm, n = L.new_mat('leaf', '#7F8F6C', rough=0.55, spec=0.35, sss=0.10, sss_radius=(0.6, 1.0, 0.3), sss_scale=0.02)
@@ -134,10 +253,12 @@ def tree(base):
                 for s in (-1, 1):
                     side = Vector(rng.normal(size=3))
                     side = (side - d * side.dot(d)).normalized()
-                    leaf(p, (d * 0.6 + side * 0.9), Vector((0, 0, 1)) + side * 0.3, 0.105 * (0.8 + 0.5 * rng.random()))
+                    leaf(p, (d * 0.6 + side * 0.9), Vector((0, 0, 1)) + side * 0.3, 0.115 * size ** 0.4 * (0.8 + 0.5 * rng.random()))
         L.tube('twig', pts, r, bark, None, radii=[1 - 0.55 * i / n_ for i in range(n_ + 1)], res=3)
-    branch(B, Vector((0.05, -0.04, 1)), 0.95, 0.020, 2)
-    branch(B + Vector((0.03, 0, 0)), Vector((0.36, -0.22, 0.9)), 0.78, 0.014, 2)
+    branch(B, Vector((0.05, -0.04, 1)), 0.95 * size, 0.022 * size, 2)
+    branch(B + Vector((0.03, 0, 0)), Vector((0.36, -0.22, 0.9)), 0.78 * size, 0.016 * size, 2)
+    if size > 1.2:
+        branch(B + Vector((0, 0.02, 0)), Vector((-0.20, 0.05, 1)), 0.88 * size, 0.017 * size, 2)
     L.mesh('leaves', V, F, leafm, None, attr=R, subsurf=1)
 
 
@@ -146,19 +267,24 @@ def lights():
     L.scene().world = w
     w.use_nodes = True
     bg = w.node_tree.nodes['Background']
-    bg.inputs[0].default_value = L.lin('#D3D7DC')
-    bg.inputs[1].default_value = 0.42
-    L.lamp('sun', 'SUN', 5.2, (1.0, 0.875, 0.725), aim=(0.60, 0.26, -0.76), angle=math.radians(1.6))
-    L.lamp('win', 'AREA', 420, (0.92, 0.96, 1.0), loc=(-6.4, -1.6, 3.4), aim=(0.3, -0.2, 0.3), size=5.5, size_y=4.5)
-    L.lamp('soft', 'AREA', 90, (1.0, 0.95, 0.88), loc=(4.2, -6.5, 5.2), aim=(0, -0.2, 0.4), size=4.0)
+    bg.inputs[0].default_value = L.lin(opt('--sky', '#C9D3E0'))
+    bg.inputs[1].default_value = float(opt('--fill', '0.30'))
+    L.lamp('sun', 'SUN', float(opt('--sun', '7.2')), (1.0, 0.83, 0.63), aim=(0.72, 0.17, -0.60), angle=math.radians(1.3))
+    L.lamp('win', 'AREA', float(opt('--win', '420')), (0.86, 0.93, 1.0), loc=(-7.2, -1.4, 3.2), aim=(0.3, 0.2, 0.4), size=6.5, size_y=4.5)
+    L.lamp('soft', 'AREA', float(opt('--soft', '260')), (1.0, 0.92, 0.82), loc=(3.4, -8.2, 5.6), aim=(0, 0, 0.5), size=5.0).visible_glossy = False     # 솔리오에 빛이 두 점 맺히지 않게 창빛만 비친다
 
 
-AZ, EL, LENS, DIST, AIM = math.radians(9), math.radians(27), 58, 11.2, (0.02, 0.06, 0.52)
+AZ, EL, LENS, DIST, AIM = math.radians(8), math.radians(25), 58.4, 14.6, (0.04, 0.30, 0.66)
+
+
+LENS0 = 58      # 카드 그림을 당겨 굽는 렌즈의 바탕
 
 
 def make_camera():
     d = Vector((math.sin(AZ) * math.cos(EL), -math.cos(AZ) * math.cos(EL), math.sin(EL)))
-    return L.camera(Vector(AIM) + d * DIST, AIM, LENS, fstop=1.25, focus=(0.1, -0.35, 0.5))
+    cam = L.camera(Vector(AIM) + d * DIST, AIM, LENS, fstop=0.95, focus=(0.1, -0.30, 0.55))
+    cam.data.shift_y = 0.0006      # 위로는 제목이 얹힐 벽, 아래로는 이름표가 놓일 바닥을 남긴다
+    return cam
 
 
 # ───────────── 가구
@@ -194,7 +320,7 @@ def props(which):
     brass = L.mat('brass', '#D2AC62', rough=0.28, metal=1.0)
     paper = L.mat('paper', '#F7F1E5', rough=0.85, spec=0.25)
     if 'mongle' in which:
-        c, h = (-1.50, 0.98), 0.40
+        c, h = by('mongle', 0.92, 0.03), 0.40
         z = Z0 + h
         table('mtable', 0.92, 0.64, h, c, Z0)
         for i in range(4):
@@ -225,10 +351,10 @@ def props(which):
         L.clay('handset_m', [('chain', [(-0.098, 0, -0.012), (-0.06, 0, 0.010), (0, 0, 0.018), (0.06, 0, 0.010), (0.098, 0, -0.012)], [0.027, 0.019, 0.017, 0.019, 0.027]),
                              ('ball', (-0.104, 0, -0.016), (0.034, 0.034, 0.022)), ('ball', (0.104, 0, -0.016), (0.034, 0.034, 0.022))], 0.005, 4, sage, hs)
     if 'yuzu' in which:
-        c, h = (-0.12, 0.45), 0.40
+        c, h = by('yuzu', 0.0, -0.53), 0.40
         z = Z0 + h
         table('ytable', 1.28, 0.56, h, c, Z0)
-        L.lathe('ystool', FR.smooth_prof([(0.235, 0.158), (0.262, 0.150), (0.270, 0.130), (0.262, 0.100), (0.205, 0.050), (0.215, 0.006), (0.200, 0.0)], 24), L.oak('Z'), None, (c[0], 0.98, Z0), seg=72)
+        L.lathe('ystool', FR.smooth_prof([(0.235, 0.158), (0.262, 0.150), (0.270, 0.130), (0.262, 0.100), (0.205, 0.050), (0.215, 0.006), (0.200, 0.0)], 24), L.oak('Z'), None, (c[0], c[1] + 0.53, Z0), seg=72)
         lc = Vector((c[0], c[1] + 0.06, z))
         L.rbox('ledger_c', (0.60, 0.40, 0.016), 0.006, L.mat('ledger', '#5E6B58', rough=0.6), None, lc + Vector((0, 0, 0.008)))
         lines = L.mat('rule', '#B9AE9B', rough=0.9)
@@ -273,7 +399,7 @@ def props(which):
             L.cyl(f'pen{i}', 0.0085, 0.22, L.mat('pen' + col, col, rough=0.5), None, (c[0] - 0.47 + dx * 0.10, c[1] + 0.02 + dy * 0.10, z + 0.135), rot=(-dy, dx, 0), seg=20)
     if 'moru' in which:
         oak, oakz = L.oak('X'), L.oak('Z')
-        g = L.empty('easel', (1.69, 0.71, Z0), None, rot=(0, 0, math.radians(-24)))
+        g = L.empty('easel', (*by('moru', 0.65, -0.81), Z0), None, rot=(0, 0, math.radians(-24)))
         lean = math.radians(-13)
         for s in (-1, 1):
             L.rbox(f'easel_l{s}', (0.040, 0.030, 0.98), 0.009, oakz, g, (s * 0.20, 0.045, 0.485), rot=(lean, math.radians(-s * 5), 0))
@@ -304,7 +430,7 @@ def props(which):
     if 'noya' in which:
         oak = L.oak('X')
         # 벽의 알림판: 카드마다 핀 하나, 핀을 축으로 살랑인다
-        b = L.empty('board', (2.36, 2.335, Z0 + 1.10), None)
+        b = L.empty('board', (SPOT['noya'][0] - 0.10, WALL - 0.02, Z0 + 1.22), None)
         L.rbox('board_f', (1.10, 0.045, 0.66), 0.012, oak, b)
         L.rbox('board_c', (1.03, 0.030, 0.59), 0.006, L.wool('boardfelt', '#B9B2A5', light='#C9C2B6', dark='#A79F92', scale=30), b, (0, -0.014, 0))
         P['cards'] = []
@@ -319,7 +445,7 @@ def props(which):
             L.ball(f'pin{i}b', 0.014, brass, pin, (0, -0.014, 0.0))
             P['cards'].append((pin, math.radians(r)))
     if 'bito' in which:
-        c, h = (-1.72, -2.03), 0.33
+        c, h = by('bito', 0.02, -0.65), 0.33
         oak = L.oak('X')
         L.rbox('plan_top', (1.36, 0.66, 0.055), 0.020, oak, None, (c[0], c[1], h - 0.0275))
         legs('plan', 1.36, 0.66, h - 0.055, 0.026, L.oak('Z'), c, 0)
@@ -337,7 +463,7 @@ def props(which):
         for k in range(5):
             L.rbox(f'grid{k}', (0.0022, 0.42, 0.002), 0.0008, g, None, (c[0] - 0.46 + 0.23 * k, c[1], h + 0.0098))
     if 'solio' in which:
-        c, h = (1.74, -2.00), 0.20
+        c, h = by('solio', 0.04, -0.50), 0.20
         L.rbox('bench', (1.50, 0.40, 0.055), 0.020, L.oak('X'), None, (c[0], c[1], h - 0.0275))
         for s in (-1, 1):
             L.rbox(f'bench_l{s}', (0.06, 0.32, h - 0.055), 0.014, L.oak('Z'), None, (c[0] + s * 0.60, c[1], (h - 0.055) / 2))
@@ -353,7 +479,7 @@ def props(which):
     return P
 
 
-TR = (0.02, -1.98)
+TR = (0.10, -2.00)
 
 
 def tray(n):
@@ -782,7 +908,7 @@ def pose(f, P, name, t):
         eye = dict(work='focus', alert='alert', idle='calm', joy='calm', sleep='sleep')[name]       # 기뻐도 눈은 그대로다. 높이와 기울기로만 안다
         led = [0.0] * 4
         if name == 'work':        # 타일 위를 미끄러지며 하나씩 살펴 등을 켠다
-            xs = [-0.30, -0.10, 0.13, 0.36]      # 왼쪽은 모루의 이름표에 닿지 않을 만큼만 간다
+            xs = [-0.24, -0.06, 0.13, 0.33]      # 양옆 모루와 노야의 이름표에 닿지 않을 만큼만 간다
             x = xs[0]
             for i in range(1, 4):
                 x += (xs[i] - xs[i - 1]) * seg(t, 0.20 * i - 0.06, 0.20 * i + 0.06)
@@ -959,7 +1085,9 @@ ALL = ['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio']
 HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.50, noya=1.42, bito=1.17, solio=1.38)
 
 L.reset()
-L.setup_render(RES, SAMPLES, look='AgX - Medium High Contrast', exposure=0.02)
+L.setup_render(RES, SAMPLES, look='AgX - ' + opt('--look', 'Medium High Contrast'), exposure=float(opt('--ev', '0.28')))
+if opt('--view'):
+    L.scene().view_settings.view_transform = opt('--view')
 if DO == 'cards':
     L.setup_render((480, 480), SAMPLES, transparent=True, exposure=0.10)
     lights()
@@ -969,7 +1097,7 @@ if DO == 'cards':
             bpy.data.objects.remove(o)
         g = L.empty('CARD', AIM, None, rot=(0, 0, math.radians(-5)))
         done_card(g, 0, TINT[c])
-        cam.data.lens = 58 * 8.4
+        cam.data.lens = LENS0 * 8.4
         cam.data.dof.use_dof = False
         render(os.path.join(OUT, f'card_{c}.png'))
     print('DONE cards', round(time.time() - T0, 1))
@@ -990,17 +1118,50 @@ if DO == 'meta':
         top, foot = px(cam, (x, y, z + HEAD[c])), px(cam, (x, y, z))
         hw = dict(mongle=0.56, yuzu=0.46, moru=0.66, noya=0.48, bito=0.40, solio=0.50)[c]
         l, r = px(cam, (x - hw, y, z + 0.4)), px(cam, (x + hw, y, z + 0.4))
-        label = px(cam, dict(mongle=(-1.52, 0.30, Z0), yuzu=(-0.12, 0.02, Z0), moru=(1.04, 0.42, Z0), noya=(2.60, 0.36, Z0), bito=(-1.72, -2.46, 0), solio=(1.74, -2.30, 0))[c])
+        label = px(cam, (*by(c, *dict(mongle=(-0.40, -0.66), yuzu=(0, -0.90), moru=(-0.12, -0.86), noya=(0, -0.62), bito=(0.02, -1.08), solio=(0.04, -0.82))[c]), Z0 if y > STEP else 0))
         m['friends'][c] = dict(crop=b, top=top, foot=foot, left=l[0], right=r[0], label=label)
     tb = [px(cam, (TR[0] + sx * 0.60, TR[1] + sy * 0.44, z)) for sx in (-1, 1) for sy in (-1, 1) for z in (0, 0.42)]
     W, H = RES
     m['tray']['label'] = px(cam, (TR[0], TR[1] - 0.42, 0))
     m['tray']['crop'] = [math.floor(min(u for u, _ in tb) * W / 8) * 8, math.floor(min(v for _, v in tb) * H / 8) * 8,
                          math.ceil(max(u for u, _ in tb) * W / 8) * 8, math.ceil(max(v for _, v in tb) * H / 8) * 8]
+    # 날아가는 카드(cards)의 크기와 쌓이는 자리. 카드 그림은 같은 카메라로 렌즈만 당겨 구운 정사각형이다
+    q = [px(cam, (*TR, 0.134 + 0.0165 * i)) for i in (0, 5)]
+    wide = px(cam, (TR[0] + 0.5, TR[1], 0.134))[0] - px(cam, (TR[0] - 0.5, TR[1], 0.134))[0]       # 쟁반 자리에서 폭 1이 화면에서 차지하는 몫
+    m['card'] = dict(w=wide / math.cos(AZ) * 36 / (LENS0 * 8.4) * DIST, x=q[0][0], y=q[0][1], step=(q[0][1] - q[1][1]) / 5)
     json.dump(m, open(OUT, 'w', encoding='utf-8'), indent=1)
     print('META', OUT)
+elif DO == 'depth':
+    # 다가갔을 때 흐릴 자리를 고르는 데 쓴다. 화면을 5점마다 하나씩 쏘아 방 안쪽으로 얼마나 들어간 자리인지(y) 잰다
+    for o in bpy.data.objects:
+        if o.name.startswith(('gobo', 'garden', 'cut')):
+            o.hide_viewport = True
+    bpy.context.view_layer.update()
+    dg, sc, inv = bpy.context.evaluated_depsgraph_get(), L.scene(), cam.matrix_world
+    fr = [inv @ v for v in cam.data.view_frame(scene=sc)]       # 오른쪽 위, 오른쪽 아래, 왼쪽 아래, 왼쪽 위
+    W, H, eye = RES[0] // 5, RES[1] // 5, inv.translation
+    deep = np.full((H, W), 9.0, np.float32)
+    for j in range(H):
+        for i in range(W):
+            u, v = (i + 0.5) / W, (j + 0.5) / H
+            p = fr[3].lerp(fr[0], u).lerp(fr[2].lerp(fr[1], u), v)
+            hit = sc.ray_cast(dg, eye, (p - eye).normalized())
+            if hit[0]:
+                deep[j, i] = hit[1].y
+    np.savez_compressed(OUT, y=deep, **{c: SPOT[c][1] - 0.15 for c in ALL})
 elif DO == 'plate':
     rest_props(P)
+    render(OUT)
+elif DO == 'edge':
+    rest_props(P)
+    # 렌즈와 자리는 그대로 두고 화면만 오른쪽으로 넓힌다. 바탕과 같은 점에 같은 것이 맺힌다
+    W, H = RES
+    RES = (W + EDGE, H)
+    L.scene().render.resolution_x = RES[0]
+    cam.data.sensor_fit = 'HORIZONTAL'
+    cam.data.sensor_width *= RES[0] / W
+    cam.data.shift_x, cam.data.shift_y = EDGE / 2 / RES[0], cam.data.shift_y * W / RES[0]
+    set_border((W - LAP, 0, RES[0], H))
     render(OUT)
 elif DO == 'tray':
     rest_props(P)
@@ -1047,15 +1208,16 @@ elif DO == 'clip':
         N = int(N)
         d = os.path.join(base, nme)
         os.makedirs(d, exist_ok=True)
-        cut = c not in ('mongle', 'solio')      # 둘은 벽, 바닥과 색이 멀어 바탕과의 차이만으로 깨끗이 오려진다
+        cut = c != 'mongle'      # 몽글은 벽, 바닥과 색이 멀고 맨 뒤에 앉아 바탕과의 차이만으로 깨끗이 오려진다
         idx = range(N) if not only else [int(float(x) * N) for x in only.split('+')]
         for i in idx:
             p, a = os.path.join(d, f'{i:03d}.png'), os.path.join(d + '_a', f'{i:03d}.png')
             if os.path.exists(p) and (not cut or os.path.exists(a)):
                 continue
             pose(f, P, nme, i / N)
-            render(p)
-            if cut:
+            if not os.path.exists(p):
+                render(p)
+            if cut and not os.path.exists(a):
                 silhouette(f, extra, a)
         print('POSE', c, nme, round(time.time() - T0, 1), flush=True)
 print('DONE', DO, OUT, round(time.time() - T0, 1))

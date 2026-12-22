@@ -72,8 +72,8 @@ class Friend:
 # ───────────── 몽글: 산호 양모 펠트
 def mongle(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('mongle', 1.0, parent, loc, scale)
-    skin = L.wool('mongle_wool', '#E88A72', light='#EF9F88', dark='#DE755C', scale=7)
-    hair = L.wool('mongle_hair', '#F0A189', light='#F9C2AE', dark='#E78C74', scale=12)
+    skin = L.wool('mongle_wool', '#E5725C', light='#EE8B74', dark='#D65D49', scale=7)
+    hair = L.wool('mongle_hair', '#EF8E77', light='#F9B39D', dark='#E27661', scale=12)
     prof = smooth_prof([(0.0, 1.0), (0.12, 0.99), (0.235, 0.95), (0.335, 0.875), (0.405, 0.77), (0.437, 0.65), (0.445, 0.52),
                         (0.448, 0.40), (0.456, 0.29), (0.474, 0.19), (0.498, 0.10), (0.508, 0.045), (0.49, 0.008), (0.44, 0.0), (0.34, 0.03)], 96)
     prof[0] = (0, 1.0)
@@ -186,8 +186,8 @@ def solio(parent=None, loc=(0, 0, 0), scale=1.0):
 # ───────────── 노야: 미드나이트 인디고 벨벳 고양이
 def noya(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('noya', 1.38, parent, loc, scale)
-    skin = L.wool('noya_velvet', '#474463', light='#545174', dark='#393653', scale=6)
-    hair = L.wool('noya_hair', '#605D7E', light='#7A769C', dark='#4D4A6A', scale=9)
+    skin = L.wool('noya_velvet', '#363357', light='#44416E', dark='#2A2846', scale=6)
+    hair = L.wool('noya_hair', '#4C4A78', light='#6A6799', dark='#3B395F', scale=9)
     cream = L.wool('noya_cream', '#E9DFCC', light='#FBF5E9', dark='#D3C5AC', scale=9)
     body = L.clay('noya_torso', [
         ('chain', [(0, 0.02, 0.25), (0, 0.018, 0.33), (0, 0.018, 0.45), (0, 0.022, 0.58), (0, 0.03, 0.72), (0, 0.035, 0.86), (0, 0.035, 0.98)],
@@ -353,8 +353,8 @@ def noya(parent=None, loc=(0, 0, 0), scale=1.0):
 def yuzu(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('yuzu', 1.30, parent, loc, scale)
     rng = np.random.default_rng(4)
-    lemon = L.yarn('yuzu_yarn', '#FFDC6A', '#FFEE9E', '#F5C546')
-    cream = L.yarn('yuzu_cream', '#F6E6C8', '#FFF6E2', '#E6D2AE')
+    lemon = L.yarn('yuzu_yarn', '#FFDF78', '#FFEBA6', '#F9CE58')
+    cream = L.yarn('yuzu_cream', '#FBE6C6', '#FFF3DE', '#EDD6B0')
     under = L.wool('yuzu_under', '#EDC24E', light='#F5D064', dark='#D9A93A')
     skin = L.wool('yuzu_skin', '#E6D3AF', light='#EFDFC1', dark='#D3BD95')
     fuzz = L.wool('yuzu_fuzz', '#F8E9A8', light='#FFF8D6', dark='#EBD27C')
@@ -746,9 +746,9 @@ def bito(parent=None, loc=(0, 0, 0), scale=1.0):
 def moru(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('moru', 1.52, parent, loc, scale)
     skin = L.fleecy('moru_wool', '#E6E2E7', '#F2EFF2', '#D2CAD8', 5, through=0.0, lift=0.07)
-    hair = L.fleecy('moru_hair', '#F4F1F3', '#FEFDFD', '#E6E0E9', 7, through=0.26, lift=0.045)
-    lock = L.fleecy('moru_lock', '#F7F5F6', '#FFFFFF', '#EAE5ED', 7, through=0.24, lift=0.05, root='#E2DCE8')
-    paw = L.fleecy('moru_paw', '#F2EFF2', '#FDFCFC', '#E3DDE7', 9, through=0.26, lift=0.045)
+    hair = L.fleecy('moru_hair', '#ECE7E9', '#F8F5F5', '#DCD4DE', 7, through=0.26, lift=0.045)
+    lock = L.fleecy('moru_lock', '#F1EDEE', '#FCFAF9', '#E1DAE4', 7, through=0.24, lift=0.05, root='#E2DCE8')
+    paw = L.fleecy('moru_paw', '#EAE5E8', '#F7F4F4', '#D9D1DC', 9, through=0.26, lift=0.045)
     body = L.clay('moru_torso', [
         ('ball', (0, 0.04, 0.27), (0.680, 0.575, 0.40)),
         ('ball', (0, 0.03, 0.52), (0.610, 0.520, 0.44)),
@@ -777,12 +777,12 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
     f.head.rotation_euler = f.head_rest
     hc, hr = np.array((0.0, 0.0, 0.045)), np.array((0.400, 0.385, 0.445))
     skull = L.clay('moru_skull', [('ball', tuple(hc), tuple(hr)), ('ball', (0, 0.0, -0.10), (0.440, 0.395, 0.33))], 0.016, 8, skin, f.head)
-    EX, EZ, ER = 0.142, 0.045, 0.114
-    EY = -0.352
+    EX, EZ, ER = 0.150, 0.040, 0.124
+    EY = -0.372
     Ec = [np.array((s * EX, EY, EZ)) for s in (-1, 1)]
 
     def keep(p):
-        return np.min([np.linalg.norm(p - e, axis=1) for e in Ec], axis=0) > ER * 1.0
+        return np.min([np.linalg.norm(p - e, axis=1) for e in Ec], axis=0) > ER * 1.17
 
     def face(p, n):
         return np.stack([p[:, 0] * 1.4, np.full(len(p), 0.0), np.full(len(p), -0.8)], 1) * 1.3
@@ -794,16 +794,16 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
         sep = n.node('ShaderNodeSeparateXYZ')
         n.link(n.coord('Object'), L.sock(sep, 'Vector'))
         x, y, z = (L.sock(sep, k, True) for k in 'XYZ')
-        d = n.math('SQRT', n.math('ADD', n.math('POWER', n.math('DIVIDE', x, 0.084), 2.0), n.math('POWER', n.math('DIVIDE', z, 0.094), 2.0)))
+        d = n.math('SQRT', n.math('ADD', n.math('POWER', n.math('DIVIDE', x, 0.082), 2.0), n.math('POWER', n.math('DIVIDE', z, 0.092), 2.0)))
         frt = n.math('LESS_THAN', y, 0.0)
-        pup = n.math('MULTIPLY', n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('SUBTRACT', d, 0.80), 3.2, clamp=True), clamp=True), frt)
-        low = n.math('MULTIPLY_ADD', z, 4.0, 0.55, clamp=True)
-        base = n.mix(low, '#E4DAF7', '#C3B2EA')
-        dark = n.mix(n.math('MULTIPLY_ADD', z, -6.0, 0.45, clamp=True), '#1F0A4A', '#4A2496')
+        pup = n.math('MULTIPLY', n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('SUBTRACT', d, 0.90), 9.0, clamp=True), clamp=True), frt)
+        low = n.math('MULTIPLY_ADD', z, 4.4, 0.50, clamp=True)
+        base = n.mix(low, '#D9CBF8', '#8468D2')              # 알은 위가 짙고 아래로 빛이 고인다
+        dark = n.mix(n.math('MULTIPLY_ADD', z, -7.0, 0.38, clamp=True), '#0E0436', '#3A1F96')
         col = n.mix(pup, base, dark)
         n.to('Base Color', col)
         n.to('Emission Color', col)
-        L.setv(n.b, Emission_Strength=0.16)
+        L.setv(n.b, Emission_Strength=0.05)
     f.parts['ball'] = []
     g = f.eye('open', f.head)
     for s, c in zip((-1, 1), Ec):
@@ -861,7 +861,7 @@ def bangs(skull, c, r, material):
 
     def end(th):        # 앞은 눈 위, 옆과 뒤는 더 내려온다
         fr = 0.5 + 0.5 * math.cos(th - FRONT)
-        return math.radians(112 - 33 * fr ** 2.6)
+        return math.radians(112 - 38 * fr ** 2.6)
     def flow(th, a, jit):     # 이웃한 머리채가 나란히 물결치되, 둘레를 따라 물결이 천천히 어긋난다
         return 2 * math.pi * a / 0.335 + 6.0 * noise.noise(Vector((math.cos(th) * 1.25, math.sin(th) * 1.25, 3.1))) + 1.6 * noise.noise(Vector((math.cos(th) * 4.2, math.sin(th) * 4.2, 6.6))) + jit
     sets = ((20, 0.03, 0.22, 0.060, 0.085, 1100, 0.040, 0.026), (38, 0.20, 0.56, 0.046, 0.092, 900, 0.040, 0.026), (54, 0.48, 0.95, 0.040, 0.090, 760, 0.038, 0.024),

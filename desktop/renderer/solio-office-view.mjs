@@ -12,6 +12,8 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const NARROW = 860;
 /* 방이 양옆으로 잘릴 만큼 칸이 좁으면 방 전체를 위에 작게 두고 봇 여섯 줄을 아래에 세운다 */
 const FLAT = 1.44;
+/* 3D 보기에서 친구에게 다가가면 오른쪽에 뜨는 자세히 판의 폭과 양옆 여백(solio-office.css의 384px, 16px) */
+const ASIDE = 384 + 16 * 2;
 const FACE_MS = 340;
 const KNOB_MS = 480;
 
@@ -241,6 +243,13 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     if (!L.locked && cur) s.append(meta([[T.when, cur.when], ...(cur.do ? [[T.does, cur.do]] : [])]));
     return s;
   }
+  function listedSec(d) {
+    const s = sec('', T.listed, `${d.listed.length}가지`);
+    const q = mk(doc, 'div', 'd-q');
+    for (const x of d.listed) q.append(btn(`torow:${x.id}`, 'd-qi', b => { b.append(mk(doc, 'span', '', x.title), icon(doc, 'right', 'ic chev')); }));
+    s.append(q);
+    return s;
+  }
   function renderDetail(sc) {
     const d = sc.detail;
     const key = sig([d, sc.narrow, sc.open, sc.view]);
@@ -266,7 +275,11 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     id.append(numText(doc, mk(doc, 'p', 'd-k'), d.stateLine), name, say);
     head.append(face(`j:${d.bot}`, sc.view === 'room' ? d.inRoom : d.full, 'pt', 0, d.faceWord), id);
     out.push(head, mk(doc, 'p', 'j-job', d.pub));
-    out.push(meta([...(d.dev ? [[T.sees, d.dev.sees], [T.reads, d.dev.reads.length ? d.dev.reads.join(', ') : T.readsNone]] : []), [T.did, d.did]]));
+    // 3D 보기의 판은 볼 일이 먼저고 설정이 그다음이다. 몇 가지인지는 이름 아래와 목록 머리에 이미 있어 「지금」 줄은 볼 일이 없을 때만 둔다
+    const first = sc.view === 'room' && d.listed.length > 0;
+    const facts = meta([...(d.dev ? [[T.sees, d.dev.sees], [T.reads, d.dev.reads.length ? d.dev.reads.join(', ') : T.readsNone]] : []), [T.did, first ? '' : d.did]]);
+    if (facts.childElementCount) out.push(facts);
+    if (first) out.push(listedSec(d));
     out.push(levelSec(d, bumpFresh));
     if (d.dev && d.dev.caps.length) {
       const s = sec('caps', T.caps, T.capsSub);
@@ -282,13 +295,7 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
       out.push(s);
     }
     if (d.now) { const s = sec('', T.nowSec); s.append(mk(doc, 'p', 'd-p', d.now)); out.push(s); }
-    if (d.listed.length) {
-      const s = sec('', T.listed, `${d.listed.length}가지`);
-      const q = mk(doc, 'div', 'd-q');
-      for (const x of d.listed) q.append(btn(`torow:${x.id}`, 'd-qi', b => { b.append(mk(doc, 'span', '', x.title), icon(doc, 'right', 'ic chev')); }));
-      s.append(q);
-      out.push(s);
-    }
+    if (d.listed.length && !first) out.push(listedSec(d));
     const js = sec('', T.journal, T.journalSub);
     if (!d.journal.length) js.append(mk(doc, 'p', 'j-none', T.journalNone));
     for (const g of d.journal) {
@@ -347,12 +354,21 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
 
   /* ── 3D 사무실. 처음 고를 때 짓는다. 그 전에는 그림도 영상도 읽지 않는다 ── */
   let room = null, flat = false;
-  const pick = bot => { send({ act: 'c', id: `bot:${bot}` }); if (room?.near()) renderFoot(scene); };
+  /* 자세히는 친구에게 다가간 동안에만 방 위에 뜬다. 전체를 볼 때는 방만 보인다 */
+  /* 낮은 창의 3D 보기: 제목이 친구 얼굴에 얹히지 않게 날짜와 보기 단추 옆 한 줄에 선다. 그 줄에서 마지막으로 보이는 것의 오른쪽 끝에 맞춘다 */
+  const lineUp = low => {
+    const last = devEl.hidden ? viewEl : devEl, x = (last.offsetLeft || 0) + (last.offsetWidth || 0);
+    root.toggleAttribute('data-low', !!low);
+    if (low) root.style.setProperty('--of-line-x', `${x + 22}px`);
+  };
+  const closeUp = () => root.toggleAttribute('data-near', !!room?.zoomed && !room.el.hidden && !flat);
+  const pick = bot => { send({ act: 'c', id: `bot:${bot}` }); if (room?.near()) { closeUp(); renderFoot(scene); } };
   /* 방 전체로 물러난다. 눌렀던 단추가 사라지므로 초점은 고른 봇의 이름표로 간다 */
   function stepBack() {
     if (!room || room.el.hidden || !room.zoomed) return false;
-    const held = room.el.contains(doc.activeElement);
+    const held = room.el.contains(doc.activeElement) || pane.contains(doc.activeElement);
     room.far();
+    closeUp();
     renderFoot(scene);
     if (held) byC(`bot:${scene.sel}`)?.focus({ preventScroll: true });
     return true;
@@ -362,13 +378,13 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     root.dataset.view = on ? 'room' : 'brief';
     viewEl.style.setProperty('--i', on ? '1' : '0');
     for (const b of viewEl.querySelectorAll('[role="radio"]')) { const me = b.dataset.c === `view:${on ? 'room' : 'brief'}`; b.setAttribute('aria-checked', String(me)); b.tabIndex = me ? 0 : -1; }
-    if (!on) { moreOpen(false); if (room && !room.el.hidden) { room.far(); room.el.hidden = true; room.run(); } ul.hidden = false; flat = false; root.removeAttribute('data-flat'); return; }
+    if (!on) { moreOpen(false); if (room && !room.el.hidden) { room.far(); room.el.hidden = true; room.run(); } ul.hidden = false; flat = false; root.removeAttribute('data-flat'); closeUp(); return; }
     if (!room) {
-      room = createOfficeRoom(doc, { btn, reduced, onPick: pick, onTray: () => send({ act: 'c', id: 'today' }), onFar: stepBack, icon: k => icon(doc, k) });
+      room = createOfficeRoom(doc, { btn, reduced, onPick: pick, onTray: () => send({ act: 'c', id: 'today' }), onFar: stepBack, icon: k => icon(doc, k), aside: () => ASIDE, title: () => [headEl, viewEl], onLow: lineUp });
       room.el.setAttribute('role', 'group');
       room.el.setAttribute('aria-label', T.stage);
       ul.before(room.el);
-      fro?.observe(list);
+      fro?.observe(body);
     }
     const back = room.el.hidden;
     room.el.hidden = false;
@@ -377,13 +393,14 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
     ul.hidden = !flat;
     if (flat) moreOpen(false);
     room.render(sc, { flat });
+    closeUp();
     if (back) room.run();
   }
   function flatNow() {
-    const w = list.clientWidth || 0, h = (list.clientHeight || 0) - Math.max(0, (room?.el.offsetTop || 0) - (list.offsetTop || 0));
+    const w = body.clientWidth || 0, h = body.clientHeight || 0;
     return w > 0 && h > 0 ? w / h < FLAT : flat;
   }
-  const fro = doc.defaultView?.ResizeObserver ? new doc.defaultView.ResizeObserver(() => { if (scene?.view === 'room' && list.clientWidth && (!!scene.narrow || flatNow()) !== flat) render(scene); }) : null;
+  const fro = doc.defaultView?.ResizeObserver ? new doc.defaultView.ResizeObserver(() => { if (scene?.view === 'room' && body.clientWidth && (!!scene.narrow || flatNow()) !== flat) render(scene); }) : null;
   function renderToast(sc) {
     const key = sig(sc.toast);
     if (key === lastToast) return;
@@ -710,7 +727,7 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
       toastEl.hidden = true;
       menuEl.replaceChildren();
       menuEl.hidden = true;
-      for (const a of ['data-narrow', 'data-open', 'data-release', 'data-flat', 'data-more']) root.removeAttribute(a);
+      for (const a of ['data-narrow', 'data-open', 'data-release', 'data-flat', 'data-more', 'data-near']) root.removeAttribute(a);
       room?.clear();
       flat = false;
       list.hidden = false;

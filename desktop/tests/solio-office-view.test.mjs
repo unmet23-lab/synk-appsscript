@@ -147,12 +147,12 @@ test('메뉴와 알림: 메뉴는 그 봇의 강도 칸을 보이고 고를 수 
   m.view.render(scene({ sel: 'guest', menu: 'guest' }));
   const locked = [...m.host.querySelectorAll('.of-menu [role="menuitemradio"]')];
   assert.equal(locked.length, 3);
-  assert.ok(locked.every(b => b.disabled && !b.querySelector('small') && b.getAttribute('aria-description') === '정해진 때에 하는 일이 생기면 업무 강도를 고르실 수 있습니다.'));
+  assert.ok(locked.every(b => b.disabled && !b.querySelector('small') && b.getAttribute('aria-description') === '정해진 때에 알아서 일합니다. 업무 강도는 아직 고르실 수 없습니다.'));
   const notes = [...m.host.querySelectorAll('.of-menu .of-mn')];
-  assert.deepEqual(notes.map(n => [n.textContent, n.getAttribute('aria-hidden')]), [['정해진 때에 하는 일이 생기면 업무 강도를 고르실 수 있습니다.', 'true']]);
+  assert.deepEqual(notes.map(n => [n.textContent, n.getAttribute('aria-hidden')]), [['정해진 때에 알아서 일합니다. 업무 강도는 아직 고르실 수 없습니다.', 'true']]);
   // 잠긴 봇의 강도 칸도 칸마다 까닭을 되풀이하지 않고, 까닭은 칸 아래 한 줄로만 말한다
   assert.deepEqual([...m.host.querySelectorAll('.lv [role="radio"] small')].map(s => s.textContent), ['', '', '']);
-  assert.equal(m.host.querySelector('.lv-lock')?.textContent, '정해진 때에 하는 일이 생기면 업무 강도를 고르실 수 있습니다.');
+  assert.equal(m.host.querySelector('.lv-lock')?.textContent, '정해진 때에 알아서 일합니다. 업무 강도는 아직 고르실 수 없습니다.');
   m.view.render(scene({ sel: 'guard', menu: 'grant' }));
   assert.equal(m.host.querySelectorAll('.of-menu .of-mn').length, 0, '고를 수 있는 봇의 메뉴에는 아래 안내가 없다');
   m.view.render(scene({ sel: 'guard', toast: { text: '업무 강도를 하에서 중으로 올렸습니다.', undo: true } }));
