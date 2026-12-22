@@ -828,13 +828,24 @@ export async function bookFacebook(page, job, opts = {}) {
     return (body.includes('100%') || body.includes('이미지 업로드')) && !/업로드 중|Uploading/i.test(body);
   }), 'Facebook 영상 업로드', 120000);
   await page.waitForTimeout(3000);
-  const firstPos = await click(page, leaves, '이미지 업로드', {
+  // 「이미지 업로드」 탭은 브라우저가 영상에서 추천 썸네일을 다 뽑은 뒤에야 생긴다. 100% 뒤 17초 영상은 64~130초, 바쁜 PC에서 45초 영상은 302초 걸렸다.
+  const coverTab = await waitFor(page, () => page.evaluate(() => document.body.innerText.includes('이미지 업로드')),
+    'Facebook 썸네일 칸', 600000, { optional: true });
+  const firstPos = coverTab && await click(page, leaves, '이미지 업로드', {
     leafOnly: true, allowDomClick: true, optional: true, timeout: 10000, afterClick: 1500,
   });
-  const coverUploaded = firstPos && await chooseFile(page, ['이미지 업로드', '사진 업로드'], job.cover, leaves, {
+  const blobs = () => page.evaluate(() => [...document.querySelectorAll('img')]
+    .filter(el => el.getClientRects().length && el.src.startsWith('blob:') && el.naturalWidth > 0).map(el => el.src));
+  const oldBlobs = firstPos && await blobs();
+  // 탭을 누르면 같은 글이 왼쪽 제목과 오른쪽 링크로 함께 나온다. 파일 창은 링크만 열므로 누를 수 있는 요소에서만 고른다.
+  const coverChosen = firstPos && await chooseFile(page, ['이미지 업로드', '사진 업로드'], job.cover, controls, {
     leafOnly: true, distinctFromPrevious: true, excludePoint: firstPos, optional: true, timeout: 12000,
   });
-  if (!coverUploaded) console.warn('Facebook 표지 2단계 업로드 미응답(버튼 미출현 또는 파일 선택 창 시간 초과) — 기본 첫 프레임으로 계속 진행');
+  // 그림이 들어가면 그 링크가 「이미지 변경」으로 바뀌고 올린 그림이 새로 뜬다.
+  const coverUploaded = coverChosen && await waitFor(page, async () => (await blobs()).some(src => !oldBlobs.includes(src)) &&
+    page.evaluate(selector => [...document.querySelectorAll(selector)].some(el =>
+      el.getClientRects().length && /^(이미지|사진) 변경$/.test(el.innerText.trim())), controls), 'Facebook 올린 표지', 60000, { optional: true });
+  if (!coverUploaded) console.warn('Facebook 표지를 넣지 못함(썸네일 칸 미출현, 파일 선택 창 시간 초과 또는 올린 그림 미확인). 영상 첫 화면이 표지가 됩니다.');
   await safePaste(page, '[contenteditable=true][role=textbox]', job.caption);
   await click(page, controls, '다음');
   await click(page, controls, '다음');
@@ -1085,6 +1096,74 @@ export async function submitTikTok(page, job, progress) {
   return validateVerification('tiktok', await scanTikTok(page, job));
 }
 
+// 표지 창과 바깥 표지 칸을 읽는다. 올린 파일을 파일 칸이 바뀌는 순간에 받아 기준으로 두고, 가운데 3:4를 12×16칸 평균색으로 줄여 견준다.
+// 2026-12-22에 우리 표지 26장으로 재니 같은 그림은 크기와 압축이 달라도 차이가 1.5 이하였고, 영상 첫 장면은 가장 닮은 편이 7.2였다.
+function tikTokCoverDom({ action, selector }) {
+  const visible = el => el.getClientRects().length;
+  const dialogs = [...document.querySelectorAll('[role=dialog],.TUXModal')].filter(visible);
+  const pictures = tags => dialogs.flatMap(d => [...d.querySelectorAll(tags)].filter(visible));
+  const outer = document.querySelector('[data-e2e="cover_container"] img');
+  const colors = image => {
+    const [w, h] = image.tagName === 'IMG' ? [image.naturalWidth, image.naturalHeight] : [image.width, image.height];
+    if (!w || h < 200) return null; // 꾸미기 본보기, 장면 띠, 프로필 사진 같은 작은 그림
+    const cw = Math.min(w, h * 3 / 4), ch = Math.min(h, w * 4 / 3);
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 128;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingQuality = 'high';
+    let data;
+    try {
+      context.drawImage(image, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 96, 128);
+      ({ data } = context.getImageData(0, 0, 96, 128));
+    } catch { return null; } // 다른 서버에서 온 그림은 화소를 읽을 수 없다.
+    const cells = Array(12 * 16 * 3).fill(0);
+    for (let i = 0; i < data.length; i += 4) {
+      const cell = (Math.floor(i / 4 / 96) >> 3) * 12 + (i / 4 % 96 >> 3);
+      for (let k = 0; k < 3; k++) cells[cell * 3 + k] += data[i + k] / 64;
+    }
+    return cells;
+  };
+  if (action === 'ready') {
+    if (dialogs.some(d => d.querySelector('input[type=file]'))) return 'file';
+    return dialogs.some(d => /^\s*Upload cover\s*$/m.test(d.innerText)) && 'tab';
+  }
+  if (action === 'closed') return !dialogs.length;
+  if (action === 'watch') {
+    const input = document.querySelector(selector);
+    const cover = window.synkCover = { src: outer?.src, before: new Map(pictures('img,canvas').map(el => [el, colors(el)])) };
+    input.addEventListener('change', async () => { cover.file = colors(await createImageBitmap(input.files[0])); }, { once: true });
+    return true;
+  }
+  const { file, before, src } = window.synkCover;
+  if (!file) return false;
+  const gap = cells => cells ? cells.reduce((sum, v, i) => sum + Math.abs(v - file[i]), 0) / cells.length : Infinity;
+  if (action === 'saved') return !!outer && outer.src !== src && gap(colors(outer)) < 5;
+  // 영상 첫 장면이 표지와 닮은 편도 있어, 표지를 넣은 뒤 새로 생겼거나 올린 그림에 더 가까워진 그림만 센다.
+  const turned = el => gap(colors(el)) < Math.min(5, gap(before.get(el)));
+  if (action === 'shown') return pictures('img,canvas').some(turned);
+  return pictures('canvas').filter(colors).every(turned); // preview
+}
+
+export async function setTikTokCover(page, file) {
+  const read = (action, selector) => page.evaluate(tikTokCoverDom, { action, selector });
+  await click(page, leaves, 'Edit cover');
+  // 표지 창은 영상 장면이 준비될 때까지 비어 있다. PC가 바쁘면 30초를 넘긴다.
+  const ready = await waitFor(page, () => read('ready'), 'TikTok 표지 창', 120000);
+  // 파일 칸이 이미 있으면 「Upload cover」를 누르지 않는다. 그 글은 영상 장면 띠까지 감싸고 있어 다른 장면이 골라진다.
+  if (ready === 'tab') await click(page, leaves, 'Upload cover');
+  const input = await markTarget(page, '[role=dialog] input[type=file],.TUXModal input[type=file]', 'cover', { attached: true });
+  await read('watch', input);
+  await page.setInputFiles(input, [file]);
+  await waitFor(page, () => read('shown'), 'TikTok 표지 그림', 60000);
+  // 미리보기 캔버스까지 바뀌기 전에 저장하면 저장이 수십 초로 늘어난다. 캔버스가 없으면 기다리지 않고, 끝내 안 바뀌면 저장한 뒤 바깥 표지로 가린다.
+  await waitFor(page, () => read('preview'), 'TikTok 표지 미리보기', 60000, { optional: true });
+  await click(page, '[role=dialog] button,[role=dialog] [role=button],.TUXModal button,.TUXModal [role=button]', 'Save', { allowOffscreenModalDomClick: true });
+  await waitFor(page, () => read('closed'), '표지 창 닫힘', 120000);
+  await waitFor(page, () => read('saved'), 'TikTok 표지 저장', 30000);
+  await page.waitForTimeout(500);
+}
+
 export async function bookTikTok(page, job, findForm) {
   const before = await scanTikTok(page, job);
   if (before.hasPost) return { ...validateVerification('tiktok', before), existing: true };
@@ -1093,18 +1172,10 @@ export async function bookTikTok(page, job, findForm) {
   await page.goto(ttRoot + 'upload?from=webapp&lang=en', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('input[type=file]', { state: 'attached', timeout: 40000 });
   await page.setInputFiles('input[type=file]', [job.video]);
-  await waitFor(page, () => page.evaluate(() => /Uploaded/i.test(document.body.innerText)), 'TikTok 영상 업로드', 120000);
+  // 올리는 중에도 검사 칸에 「Checks can only start after the file is uploaded.」가 보인다. 대문자로 시작하는 완료 표시 「Uploaded（24.79MB）」만 본다.
+  await waitFor(page, () => page.evaluate(() => /Uploaded/.test(document.body.innerText)), 'TikTok 영상 업로드', 300000);
   await safePaste(page, 'div.public-DraftEditor-content', job.caption);
-  await click(page, leaves, 'Edit cover');
-  await click(page, leaves, 'Upload cover');
-  const cover = await markTarget(page, '[role=dialog] input[type=file],.TUXModal input[type=file]', 'cover', { attached: true });
-  await page.setInputFiles(cover, [job.cover]);
-  await click(page, '[role=dialog] button,[role=dialog] [role=button],.TUXModal button,.TUXModal [role=button]', 'Save', { allowOffscreenModalDomClick: true });
-  await waitFor(page, () => page.evaluate(() => {
-    const dialogs = document.querySelectorAll('[role=dialog],.TUXModal');
-    return ![...dialogs].some(el => el.getClientRects().length);
-  }), '표지 창 닫힘', 15000);
-  await page.waitForTimeout(500);
+  await setTikTokCover(page, job.cover);
   await setTikTokSlot(page, job.slot);
   await click(page, leaves, 'Show more', { allowDomClick: true });
   if (job.ai) await enableAi(page);
@@ -1455,7 +1526,7 @@ function jobScript(platform, space, staged, progress) {
     waitFor, markTarget, point, click, safePaste, rowMatcher, validateVerification,
     ...(facebook
       ? [chooseFile, searchFacebook, facebookOnly, assertFacebookRows, facebookDateGuard, facebookSlotDom, validateFacebookSlot, setFacebookSlot]
-      : [scanTikTok, tikTokPre, setTikTokSlot, enableAi, dialogAction, classifyTikTokModal,
+      : [scanTikTok, tikTokCoverDom, setTikTokCover, tikTokPre, setTikTokSlot, enableAi, dialogAction, classifyTikTokModal,
         handleTikTokModal, classifyTikTokChecks, waitForChecks, tikTokForm, checkTikTokForm, findTikTokForm, submitTikTok, validateTikTokSlot]),
     fn,
   ];

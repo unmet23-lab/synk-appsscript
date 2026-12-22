@@ -378,6 +378,63 @@ function listing(texts, { empty = 'No results', spinners = [] } = {}) {
   };
 }
 
+// 선택자를 실제로 가려 읽는 작은 DOM. 태그와 역할이 다르면 잡히지 않아서, 눌러도 소용없는 글을 고르면 시험이 깨진다.
+function fakeDom() {
+  const nodes = [];
+  const one = (node, selector) => {
+    const [, tag, rest] = selector.match(/^([a-z]*)(.*)$/i);
+    if (tag && node.tagName !== tag.toUpperCase()) return false;
+    return [...rest.matchAll(/\[([\w-]+)(?:="?([^"\]]*)"?)?\]|\.([\w-]+)/g)].every(([, name, value, className]) =>
+      className ? node.className.split(' ').includes(className) : name in node.attrs && (value === undefined || node.attrs[name] === value));
+  };
+  const matches = (node, selector) => selector.split(',').some(part => {
+    const steps = part.trim().split(/\s+/);
+    if (!one(node, steps.pop())) return false;
+    for (let up = node.parent; steps.length && up; up = up.parent) if (one(up, steps.at(-1))) steps.pop();
+    return !steps.length;
+  });
+  const add = ({ tag = 'div', role, text = '', at = [0, 0, 100, 20], parent = null, className = '', attrs = {}, hidden = false, shown = () => true, ...own }) => {
+    const node = {
+      tagName: tag.toUpperCase(), parent, className, hidden, at, attrs: { ...(role && { role }), ...attrs },
+      present: () => shown() && (!parent || parent.present()),
+      get innerText() { return typeof text === 'function' ? text() : text; },
+      get children() { return nodes.filter(n => n.parent === node && n.present()); },
+      getAttribute: name => node.attrs[name] ?? null,
+      setAttribute(name, value) { node.attrs[name] = value; },
+      removeAttribute(name) { delete node.attrs[name]; },
+      getClientRects: () => node.present() && !hidden ? [{}] : [],
+      getBoundingClientRect: () => ({ x: at[0], y: at[1], width: at[2], height: at[3] }),
+      matches: selector => matches(node, selector),
+      closest(selector) { for (let up = node; up; up = up.parent) if (matches(up, selector)) return up; return null; },
+      contains(other) { for (let up = other; up; up = up.parent) if (up === node) return true; return false; },
+      querySelectorAll: selector => nodes.filter(n => n !== node && n.present() && node.contains(n) && matches(n, selector)),
+      querySelector: selector => node.querySelectorAll(selector)[0] ?? null,
+      scrollIntoView() {},
+    };
+    nodes.push(Object.assign(node, own));
+    return node;
+  };
+  const document = {
+    querySelectorAll: selector => nodes.filter(n => n.present() && matches(n, selector)),
+    querySelector: selector => document.querySelectorAll(selector)[0] ?? null,
+    elementFromPoint: (x, y) => nodes.findLast(({ at, hidden, present }) => present() && !hidden &&
+      x >= at[0] && x <= at[0] + at[2] && y >= at[1] && y <= at[1] + at[3]) ?? null,
+    get body() { return { innerText: nodes.filter(n => n.present() && !n.hidden && !n.parent).map(n => n.innerText).join('\n') }; },
+    // 그림은 회색 한 값으로 나타낸다. 값이 없는 그림은 다른 서버에서 와서 화소를 읽을 수 없는 그림이다.
+    createElement() {
+      let color;
+      return { getContext: () => ({
+        drawImage(image) { color = typeof image.color === 'function' ? image.color() : image.color; },
+        getImageData(x, y, width, height) {
+          if (color === undefined) throw new Error('SecurityError');
+          return { data: new Uint8ClampedArray(width * height * 4).fill(color) };
+        },
+      }) };
+    },
+  };
+  return { add, document };
+}
+
 test('Facebook과 TikTok의 목록 및 업로드 페이지는 DOMContentLoaded까지 최대 60초 기다린다', async () => {
   const job = { keyword: first, caption: first, slot: book.parseSlot(iso) };
   for (const [run, paths] of [
@@ -464,6 +521,7 @@ test('Facebook은 표지 탭을 누르고 1.5초 뒤부터 별도 업로드 버�
     ['100%', '이미지 업로드', false, 'radio'], ['100%', '사진 업로드', false, 'label'],
     ['100%', '이미지 업로드', '가려진 단추 이미지 업로드'],
     ['100%', '이미지 업로드', '파일 선택 시간 초과'], ['100%', '이미지 업로드', '표지 파일 설정 실패'], [null],
+    ['100%', '이미지 업로드', '올린 그림 미확인'],
     ['100%', '이미지 업로드', '영상 선택 시간 초과'],
   ]);
 });
@@ -474,19 +532,107 @@ for (const layout of ['중첩', '리렌더']) {
   });
 }
 
+// 2026-12-22에 본 Business Suite 썸네일 칸. 추천 썸네일을 다 뽑은 뒤에야 탭이 생기고,
+// 탭을 누르면 같은 글이 왼쪽 제목과 오른쪽 링크로 함께 나오며, 파일 창은 링크만 연다.
+async function runFacebookThumbnail(t, { tabAfter = 80000, imageAfter = 200, kind = { tag: 'a', role: 'link' } } = {}) {
+  const f = fixture(t), actions = [], warnings = [];
+  let waited;
+  const report = await book.runCli(f.args('facebook', f.dir), { runner: async ({ script, stage }) => {
+    if (!stage) return '';
+    const page = listing([]), evaluate = page.evaluate, { add, document } = fakeDom();
+    let composer = false, now = 0, uploadedAt = Infinity, tabAt = Infinity, coverAt = Infinity, chooser, output;
+    const word = '이미지 업로드';
+    add({ text: () => now < uploadedAt ? '93%' : '100% 저작권이 있는 콘텐츠 확인 중 • 선택 사항' });
+    add({ text: '썸네일' });
+    const video = add({ role: 'button', text: '동영상 추가', at: [134, 419, 125, 36] });
+    const tab = add({ role: 'button', text: word, at: [374, 444, 119, 36], shown: () => now >= uploadedAt + tabAfter });
+    add({ tag: 'span', text: word, at: [390, 452, 87, 20], parent: tab });
+    const title = add({ text: word, at: [150, 504, 117, 20], shown: () => now >= tabAt });
+    add({ role: 'presentation', at: [150, 504, 16, 16], parent: title });
+    add({ role: 'heading', text: word, at: [174, 504, 93, 20], parent: title });
+    const link = add({ ...kind, text: () => now < coverAt ? word : '이미지 변경', at: [743, 504, 87, 20], shown: () => now >= tabAt });
+    add({ tag: 'img', src: 'blob:cover', naturalWidth: 1080, at: [152, 530, 84, 150], shown: () => now >= coverAt + imageAfter });
+    add({ tag: 'img', src: 'blob:other', naturalWidth: 400, at: [900, 700, 40, 40] }); // 전부터 있던 다른 그림
+    page.goto = url => { composer = url.includes('reels_composer'); };
+    page.waitForTimeout = ms => { now += ms; };
+    page.waitForFileChooser = ({ timeout }) => new Promise((resolve, reject) => { chooser = { resolve, reject, timeout }; });
+    page.mouse.click = (x, y) => {
+      if (x === 1 || (x === 280 && y === 120)) return; // 게시 위치와 바깥 여백
+      const hit = document.elementFromPoint(x, y);
+      const target = [video, tab, link].find(node => node.contains(hit));
+      actions.push(target === video ? '동영상 추가' : target === tab ? '탭' : target === link ? '링크' : '눌리지 않는 글');
+      if (target === tab) tabAt = now;
+      if (!chooser) return;
+      if (target === video || target === link) chooser.resolve({ setFiles(file) {
+        actions.push(path.basename(file));
+        if (target === video) uploadedAt = now + 16000;
+        else coverAt = now;
+      } });
+      else {
+        now += chooser.timeout;
+        chooser.reject(Object.assign(new Error('waiting for file chooser timeout'), { name: 'TimeoutError' }));
+      }
+      chooser = null;
+    };
+    page.evaluate = (fn, arg) => {
+      if (!composer) return evaluate(fn, arg);
+      if (uploadedAt < Infinity || arg?.label === '동영상 추가') return runInNewContext('(' + fn + ')(arg)', { document, arg });
+      if (arg === 'ig' || arg === 'fb') return { skip: true };
+      if (arg?.selector) return { x: 1, y: 1 };
+      return arg ? true : '[data-synk-placement]';
+    };
+    page.waitForSelector = selector => {
+      waited = now - uploadedAt;
+      mockFacebookSubmission(page, stage, actions, selector);
+    };
+    await runInNewContext('(async () => {\n' + script + '\n})()', {
+      Date: { now: () => now }, taskSpace: () => ({ page: () => page }),
+      console: { warn: message => warnings.push(message), log: message => { output = message; } },
+    });
+    return output;
+  } });
+  return { report, actions, warnings, waited, row: report.ok && json(receipt(f.dir)).판[0] };
+}
+
+test('Facebook 썸네일 칸이 80초 뒤에 생겨도 제목이 아닌 링크로 표지를 넣고 coverSkipped를 남기지 않는다', async t => {
+  const submitted = ['캡션', '다음', '다음', '예약', '예약'];
+  const placed = ['동영상 추가', 'video.mp4', '탭', '링크', 'cover.png', ...submitted];
+  // 둘째 단추가 링크가 아니라 label이나 단추로 바뀌어도 같은 범위에서 고르고 확인한다.
+  for (const [tabAfter, kind] of [[0], [80000], [590000], [0, { tag: 'label' }], [0, { role: 'button' }]]) {
+    const { report, actions, warnings, waited, row } = await runFacebookThumbnail(t, { tabAfter, kind });
+    assert.equal(report.ok, true, report.error);
+    assert.deepEqual(actions, placed);
+    assert.deepEqual(warnings, []);
+    assert.ok(waited < tabAfter + 20000, '썸네일 칸이 뜨면 바로 넘어간다 ' + waited);
+    assert.equal('coverSkipped' in row, false);
+  }
+  // 파일을 골랐어도 올린 그림이 끝내 뜨지 않으면 표지가 들어갔다고 적지 않는다.
+  const unseen = await runFacebookThumbnail(t, { imageAfter: Infinity });
+  assert.equal(unseen.report.ok, true, unseen.report.error);
+  assert.deepEqual(unseen.actions, placed);
+  assert.equal(unseen.warnings.length, 1);
+  assert.equal(unseen.row.coverSkipped, true);
+  const missing = await runFacebookThumbnail(t, { tabAfter: Infinity });
+  assert.equal(missing.report.ok, true, missing.report.error);
+  assert.deepEqual(missing.actions, ['동영상 추가', 'video.mp4', ...submitted]);
+  assert.ok(missing.waited >= 600000 && missing.waited < 610000, '10분만 기다린다 ' + missing.waited);
+  assert.equal(missing.row.coverSkipped, true);
+});
+
 test('Facebook 표지 탭이나 별도 업로드 버튼이 없으면 첫 프레임으로 캡션 입력부터 예약 확인까지 마친다', async t => {
   await checkFacebookCover(t, [['100%', null]]);
   await checkFacebookCover(t, [['100%', null]], '탭 없음');
 });
 
 async function checkFacebookCover(t, cases, layout, verify) {
-  const tabDelay = 8000, buttonDelay = 10000;
+  const tabDelay = 80000, buttonDelay = 10000;
+  const skipped = 'Facebook 표지를 넣지 못함(썸네일 칸 미출현, 파일 선택 창 시간 초과 또는 올린 그림 미확인). 영상 첫 화면이 표지가 됩니다.';
   const results = [];
   for (const [ready, label, failure, radio] of cases) {
     const blocked = failure === '가려진 단추 이미지 업로드';
     const f = fixture(t);
     const actions = [], warnings = [];
-    let now = 0, started, tabAt, waiting = false;
+    let now = 0, started, tabAt, coverAt, waiting = false;
     const report = await book.runCli(f.args('facebook', f.dir), { runner: async ({ script, stage }) => {
       if (!stage) return '';
       const page = listing([]);
@@ -509,6 +655,7 @@ async function checkFacebookCover(t, cases, layout, verify) {
           if (file === stage.cover && failure === '표지 파일 설정 실패') throw new Error(failure);
           actions.push(path.basename(file));
           if (file === stage.video) started = now;
+          else coverAt = now;
         } };
       };
       page.mouse.click = (x, y) => {
@@ -563,20 +710,25 @@ async function checkFacebookCover(t, cases, layout, verify) {
       }
       const replacement = upload(23);
       replacement.closest = selector => selector.includes('[role=button]') ? replacement : null;
+      const tabShown = () => layout !== '탭 없음' && (ready === '이미지 업로드' || now - started >= 122600 + tabDelay);
       const document = {
         body: { get innerText() {
           const elapsed = now - started;
           if (elapsed < 400) return '50%';
           if (elapsed < 800) return '100% 업로드 중';
           if (!ready || elapsed < 119600) return '이미지 업로드 UPLOADING';
-          return ready;
+          return ready + (tabShown() ? ' 이미지 업로드' : '');
         } },
         querySelectorAll(selector) {
-          assert.deepEqual(selector.split(/,\s*/).sort(), ['div', 'span', 'label', '[role=radio]', 'button', '[role=button]'].sort());
+          if (selector === 'img') return coverAt == null ? [] : [{ src: 'blob:cover', naturalWidth: 1080, getClientRects: () => [{}] }];
+          // 둘째 단추와 바뀐 글은 같은 글의 제목을 집지 않도록 누를 수 있는 요소에서만 찾는다.
+          assert.deepEqual(selector.split(/,\s*/).sort(), (tabAt == null ? ['div', 'span', 'label', '[role=radio]', 'button', '[role=button]']
+            : ['a', 'label', '[role=radio]', '[role=tab]', '[role=option]', 'button', '[role=button]']).sort());
+          if (coverAt != null) return [{ innerText: failure === '올린 그림 미확인' ? label : '이미지 변경', getClientRects: () => [{}] }];
           if (started == null) return [video, ...decoys('동영상 추가')];
           if (tabAt == null) {
             assert.ok(now - started >= 122600, '완료 표시와 3초 대기를 모두 확인해야 한다');
-            if (layout === '탭 없음' || now - started < 122600 + tabDelay) return [];
+            if (!tabShown()) return [];
             if (layout) return nested;
             return radio ? [hidden, tab, span] : [...decoys(), tab];
           }
@@ -617,9 +769,11 @@ async function checkFacebookCover(t, cases, layout, verify) {
         return arg ? true : '[data-synk-placement]';
       };
       page.waitForSelector = selector => {
+        if (failure === '올린 그림 미확인') assert.equal(now - coverAt, 60000);
+        else if (coverAt != null) assert.equal(now, coverAt, '올린 그림이 뜨면 더 기다리지 않는다');
         if (label) throw new Error('본문 입력 진입');
         assert.equal(selector, '[contenteditable=true][role=textbox]');
-        if (tabAt == null) assert.equal(now - started - 122600, 10000);
+        if (tabAt == null) assert.equal(now - started - 122600, 600000);
         else assert.equal(now - tabAt - 1500, 12000);
         mockFacebookSubmission(page, stage, actions, selector, verify);
       };
@@ -646,11 +800,11 @@ async function checkFacebookCover(t, cases, layout, verify) {
       assert.deepEqual(actions, []);
       assert.deepEqual(warnings, []);
       assert.equal(waiting, false);
-    } else if (failure === '파일 선택 시간 초과') {
-      // 표지 버튼을 눌러도 선택 창이 끝내 열리지 않으면 예약을 멈추지 않고 첫 프레임으로 본문 입력까지 간다.
+    } else if (failure === '파일 선택 시간 초과' || failure === '올린 그림 미확인') {
+      // 표지 버튼을 눌러도 선택 창이 열리지 않거나 올린 그림이 뜨지 않으면 예약을 멈추지 않고 첫 프레임으로 본문 입력까지 간다.
       assert.equal(report.error, '본문 입력 진입');
-      assert.deepEqual(actions, ['video.mp4', '탭', '버튼']);
-      assert.deepEqual(warnings, ['Facebook 표지 2단계 업로드 미응답(버튼 미출현 또는 파일 선택 창 시간 초과) — 기본 첫 프레임으로 계속 진행']);
+      assert.deepEqual(actions, ['video.mp4', '탭', '버튼', ...(coverAt == null ? [] : ['cover.png'])]);
+      assert.deepEqual(warnings, [skipped]);
       assert.equal(waiting, false);
     } else if (failure) {
       assert.ok(report.error?.startsWith(failure), report.error);
@@ -660,7 +814,7 @@ async function checkFacebookCover(t, cases, layout, verify) {
     } else if (ready) {
       assert.equal(report.ok, true, report.error);
       assert.deepEqual(actions, ['video.mp4', ...(layout === '탭 없음' ? [] : ['탭']), '캡션', '다음', '다음', '예약', '예약']);
-      assert.deepEqual(warnings, ['Facebook 표지 2단계 업로드 미응답(버튼 미출현 또는 파일 선택 창 시간 초과) — 기본 첫 프레임으로 계속 진행']);
+      assert.deepEqual(warnings, [skipped]);
       assert.equal(json(receipt(f.dir)).판[0].coverSkipped, true);
       assert.equal(waiting, false);
     } else {
@@ -844,6 +998,8 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
   const actions = [];
   const coverEvents = [];
   let saving = false, now = 0;
+  // 영상은 넣고 22초 뒤에 다 올라간다. 앞 실행이 남긴 쪽에는 이미 올라가 있다.
+  let uploadedAt = scene.leftover ? 0 : Infinity;
   let active = false, scrolls = 0;
   // 작업 공간의 쪽에 남는 값은 호출이 나뉘어도 이어진다.
   const dataset = scene.dataset ?? {};
@@ -919,16 +1075,13 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
       setAttribute(name, id) { this.selector = '[' + name + '="' + id + '"]'; },
     };
     const document = {
-      body: { get innerText() { return this.done ?? 'Uploaded. ' + (scene.checks?.(now, clicks) ?? 'No issues found. No issues found.'); } },
+      body: { get innerText() {
+        if (now < uploadedAt) return '5.57MB/24.79MB\n10 seconds left\n22.48%\nChecks can only start after the file is uploaded.';
+        return this.done ?? 'Uploaded（24.79MB）\n' + (scene.checks?.(now, clicks) ?? 'No issues found. No issues found.');
+      } },
       documentElement: { dataset },
       querySelector: () => null,
-      querySelectorAll(s) {
-        if (s !== '[role=dialog],.TUXModal') return [cover];
-        assert.ok(saving);
-        const count = Math.min(2, Math.max(0, coverPolls--));
-        coverEvents.push(count);
-        return Array(count).fill({ getClientRects: () => [{}] });
-      },
+      querySelectorAll: () => [cover],
     };
     // 목록부터 보지 않는 스크립트는 이미 채워 둔 올리기 쪽에서 잇는다.
     let current = /await bookTikTok\(task/.test(script) ? before : null, currentLabel, confirmedAt;
@@ -972,11 +1125,19 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
         if (file === stage.cover) {
           assert.equal(s, '[data-synk-target="cover"]');
           assert.equal(s, cover.selector);
-        }
+        } else uploadedAt = now + 22000;
         files.push(path.basename(file));
       },
       evaluate(fn, arg) {
         if (fn.name === 'tikTokForm') return runInNewContext('(' + fn + ')(arg)', { document, arg });
+        // 표지 창 읽기 자체는 아래 실제 화면 구조 시험이 본다. 여기서는 순서만 본다.
+        if (fn.name === 'tikTokCoverDom') {
+          assert.equal(saving, ['closed', 'saved'].includes(arg.action));
+          if (arg.action !== 'closed') return arg.action === 'ready' ? scene.coverReady ?? 'file' : true;
+          const count = Math.min(2, Math.max(0, coverPolls--));
+          coverEvents.push(count);
+          return !count;
+        }
         // 새 예약은 마지막 스크롤 이후에만 목록에 나타난다.
         if (current) return (wheels === 16 ? current : before).evaluate(fn, arg);
         if (arg?.id === 'cover') return runInNewContext('(' + fn + ')(arg)', { document, arg });
@@ -1018,8 +1179,111 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
     });
     return log.join('\n');
   } });
-  return { f, files, report, actions, coverEvents, clicks, calls, posts: clicks.filter(c => c[1]), dataset };
+  return { f, files, report, actions, coverEvents, clicks, calls, posts: clicks.filter(c => c[1]), dataset, uploadedAt };
 }
+
+test('TikTok은 검사 칸 안내의 uploaded가 아니라 완료 표시를 보고 표지 창을 열며, 파일 칸이 없을 때만 Upload cover를 누른다', async t => {
+  for (const [coverReady, steps] of [['file', ['Edit cover', 'Save']], ['tab', ['Edit cover', 'Upload cover', 'Save']]]) {
+    const { report, clicks, uploadedAt } = await runTikTok(t, 'post', ['child'], 0, false, { coverReady });
+    assert.equal(report.ok, true, report.error);
+    assert.ok(clicks[0][2] >= uploadedAt, '영상이 다 올라간 뒤에 표지 창을 연다');
+    assert.deepEqual(clicks.slice(0, steps.length).map(([label]) => label), steps);
+  }
+});
+
+// 2026-12-22에 본 TikTok Studio 표지 창. 준비될 때까지 비어 있고, 「Upload cover」 글은 영상 장면 띠까지 감싼 아래 줄의 글이며,
+// 표지를 넣으면 작은 그림이 먼저 뜨고 큰 미리보기는 늦게 바뀐다. 큰 미리보기가 바뀌기 전에 저장하면 닫히는 데 오래 걸린다.
+// frame은 영상에서 저절로 뽑힌 장면의 밝기다. 표지(40)와의 차이는 실측한 편이 32, 표지와 가장 닮은 편이 7이었다.
+function tikTokCoverScene(t, { readyAfter = 45000, thumbAfter = 700, previewAfter = 8500, frame = 72, canvas = true, tabbed = false, saved = {} } = {}) {
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['Date'] });
+  const { add, document } = fakeDom(), window = {}, events = [];
+  const cover = 40;
+  let openAt = Infinity, fileAt = Infinity, closeAt = Infinity, tabOpen = !tabbed, changed, waited;
+  const after = (at, ms = 0) => Date.now() >= at + ms;
+  const ready = () => after(openAt, readyAfter);
+  const box = add({ attrs: { 'data-e2e': 'cover_container' }, text: 'Cover\nEdit cover', at: [300, 400, 140, 190] });
+  add({ tag: 'img', src: 'blob:auto', naturalWidth: 729, naturalHeight: 972, color: frame, parent: box, shown: () => !after(closeAt) });
+  add({ tag: 'img', src: saved.src ?? 'blob:saved', naturalWidth: 486, naturalHeight: 648, color: saved.color ?? cover, parent: box, shown: () => after(closeAt) });
+  const edit = add({ tag: 'span', text: 'Edit cover', at: [307, 555, 120, 20], parent: box });
+  const dialog = add({ role: 'dialog', at: [32, 32, 1410, 860], shown: () => after(openAt) && !after(closeAt),
+    text: () => ['Edit cover', 'Cancel', 'Save', ...(ready() ? ['Upload cover', 'JPG, JPEG or PNG'] : [])].join('\n') });
+  const save = add({ tag: 'button', text: 'Save', at: [1341, 44, 88, 32], parent: dialog });
+  const inside = (options, shown = () => true) => add({ parent: dialog, ...options, shown: () => ready() && shown() });
+  const drawn = () => !canvas || after(fileAt, previewAfter);
+  inside({ tag: 'canvas', width: 1152, height: 648, color: () => drawn() ? cover : frame, at: [440, 200, 589, 331] }, () => canvas);
+  inside({ tag: 'canvas', width: 486, height: 648, color: () => after(fileAt, thumbAfter) ? cover : frame, at: [1260, 300, 76, 101] }, () => canvas);
+  inside({ tag: 'img', naturalWidth: 460, naturalHeight: 400, at: [100, 300, 230, 60] }); // 화소를 읽을 수 없는 다른 서버 그림
+  const tab = inside({ role: 'tab', text: 'Upload cover', at: [600, 740, 120, 30] }, () => tabbed);
+  const bottom = inside({ text: () => tabbed ? '' : 'Upload cover', at: [430, 780, 630, 60] });
+  const strip = inside({ tag: 'canvas', width: 643, height: 78, color: cover, at: [530, 784, 429, 52], parent: bottom });
+  const input = inside({ tag: 'input', attrs: { type: 'file' }, hidden: true, parent: bottom,
+    addEventListener(name, run) { assert.equal(name, 'change'); changed = run; } }, () => tabOpen && !after(fileAt));
+  inside({ tag: 'img', naturalWidth: 1080, naturalHeight: 1920, color: cover, at: [990, 784, 39, 52], parent: bottom }, () => after(fileAt, thumbAfter));
+  const page = {
+    evaluate: (fn, arg) => runInNewContext('(' + fn + ')(arg)', { document, window, arg,
+      createImageBitmap: async file => ({ width: 1080, height: 1920, color: file.color }) }),
+    waitForTimeout: ms => t.mock.timers.tick(ms),
+    async setInputFiles(selector, [file]) {
+      assert.equal(document.querySelector(selector), input);
+      events.push(file);
+      input.files = [{ color: cover }];
+      await changed();
+      fileAt = Date.now();
+    },
+    mouse: { click(x, y) {
+      const hit = document.elementFromPoint(x, y);
+      const target = [edit, save, tab, strip, bottom].find(node => node.contains(hit));
+      events.push(target === strip ? '장면 띠' : target.innerText);
+      if (target === edit) openAt = Date.now();
+      if (target === tab) tabOpen = true;
+      if (target === save) {
+        events.push(drawn() ? '미리보기 뒤 저장' : '미리보기 전 저장');
+        waited = Date.now() - fileAt;
+        closeAt = Date.now() + (drawn() ? 400 : 30000);
+      }
+    } },
+  };
+  return { page, events, waited: () => waited };
+}
+
+test('TikTok 표지는 바쁜 PC에서도 창이 준비되기를 기다려 장면 띠를 누르지 않고, 큰 미리보기가 바뀐 뒤 저장한다', async t => {
+  for (const scene of [{}, { readyAfter: 0, thumbAfter: 0, previewAfter: 0 }, { readyAfter: 110000, previewAfter: 55000 },
+    { frame: 47 }, { frame: 43 }, { frame: 40 }]) { // 영상 첫 장면이 표지와 닮았거나 똑같은 편
+    const { page, events } = tikTokCoverScene(t, scene);
+    await book.setTikTokCover(page, 'cover.png');
+    assert.deepEqual(events, ['Edit cover', 'cover.png', 'Save', '미리보기 뒤 저장'], JSON.stringify(scene));
+  }
+  // 미리보기 캔버스가 없는 화면이면 작은 그림만 보고 바로 저장한다.
+  const plain = tikTokCoverScene(t, { canvas: false });
+  await book.setTikTokCover(plain.page, 'cover.png');
+  assert.deepEqual(plain.events, ['Edit cover', 'cover.png', 'Save', '미리보기 뒤 저장']);
+  assert.ok(plain.waited() < 3000, '없는 캔버스를 기다리지 않는다 ' + plain.waited());
+  // 캔버스가 있는데 끝내 안 바뀌면 1분 뒤 저장하고, 늦게 닫혀도 바깥 표지까지 본다.
+  const stuck = tikTokCoverScene(t, { previewAfter: Infinity });
+  await book.setTikTokCover(stuck.page, 'cover.png');
+  assert.deepEqual(stuck.events, ['Edit cover', 'cover.png', 'Save', '미리보기 전 저장']);
+  assert.ok(stuck.waited() >= 60000, '바뀌기를 1분은 기다린다 ' + stuck.waited());
+  // 파일 칸이 탭 뒤에 숨은 화면에서는 그 탭부터 누른다.
+  const tabbed = tikTokCoverScene(t, { tabbed: true });
+  await book.setTikTokCover(tabbed.page, 'cover.png');
+  assert.deepEqual(tabbed.events, ['Edit cover', 'Upload cover', 'cover.png', 'Save', '미리보기 뒤 저장']);
+});
+
+test('TikTok 표지 창이 준비되지 않거나 그림이 뜨지 않거나 다른 그림이 저장되면 예약 전에 멈춘다', async t => {
+  for (const [scene, error, expected] of [
+    [{ readyAfter: Infinity }, /대기 시간 초과 TikTok 표지 창/, ['Edit cover']],
+    [{ thumbAfter: Infinity, previewAfter: Infinity }, /대기 시간 초과 TikTok 표지 그림/, ['Edit cover', 'cover.png']],
+    [{ thumbAfter: Infinity, previewAfter: Infinity, frame: 43 }, /대기 시간 초과 TikTok 표지 그림/, ['Edit cover', 'cover.png']],
+    [{ saved: { color: 72 } }, /대기 시간 초과 TikTok 표지 저장/, ['Edit cover', 'cover.png', 'Save', '미리보기 뒤 저장']],
+    [{ saved: { color: 47 }, frame: 47 }, /대기 시간 초과 TikTok 표지 저장/, ['Edit cover', 'cover.png', 'Save', '미리보기 뒤 저장']],
+    [{ saved: { src: 'blob:auto' } }, /대기 시간 초과 TikTok 표지 저장/, ['Edit cover', 'cover.png', 'Save', '미리보기 뒤 저장']],
+  ]) {
+    const { page, events } = tikTokCoverScene(t, scene);
+    await assert.rejects(book.setTikTokCover(page, 'cover.png'), error);
+    assert.deepEqual(events, expected);
+  }
+});
 
 test('TikTok 표지 Save 뒤 모든 창이 닫히고 500ms가 지나야 Schedule을 선택한다', async t => {
   const { report, coverEvents } = await runTikTok(t, 'Schedule', ['child'], 2);
@@ -1027,7 +1291,7 @@ test('TikTok 표지 Save 뒤 모든 창이 닫히고 500ms가 지나야 Schedule
   assert.deepEqual(coverEvents, [500, 2, 400, 1, 400, 0, 500]);
   const stuck = await runTikTok(t, 'Schedule', ['child'], Infinity);
   assert.match(stuck.report.error, /대기 시간 초과 표지 창 닫힘/);
-  assert.equal(stuck.coverEvents.filter(ms => ms === 400).length, Math.ceil(15000 / 400));
+  assert.equal(stuck.coverEvents.filter(ms => ms === 400).length, 120000 / 400);
   assert.deepEqual(stuck.actions, []);
 });
 
