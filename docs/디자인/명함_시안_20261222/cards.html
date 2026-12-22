@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>양유호 명함 시안 세 가지 (2026-12-22)</title>
+<!--
+  재단 90×50mm에 사방 2mm 도련을 더한 94×54mm로 짓는다. 글은 재단선에서 5mm 안쪽(작업 좌표 7mm)에만 둔다.
+  render.cjs가 연락처를 [data-k]에 넣고, 면과 층을 골라 굽는다.
+  ?face=A-front&layer=proof   proof 눈으로 보는 판, ink 잉크만, press 눌러 찍는 자리, gloss 유광 자리, foil 은박 자리
+-->
+<style>
+@font-face { font-family: 'SUIT'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Inter Tight'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/InterTight.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+:root { --ink: #0a0a0a; --paper: #fff; --yellow: #fed027; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter Tight', 'SUIT', sans-serif; color: var(--ink); background: #bbb; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; font-synthesis: none; }
+body:not(.one) { display: grid; grid-template-columns: repeat(2, 94mm); gap: 8mm; padding: 8mm; }
+.face { position: relative; width: 94mm; height: 54mm; overflow: hidden; background: var(--paper); }
+body.one .face { display: none; } body.one .face.on { display: block; }
+
+/* A 한 문장: 잉크로 찍는 말과 눌러 찍는 말이 같은 줄에서 이어진다 */
+.say { position: absolute; left: 7mm; top: 0; height: 54mm; display: flex; flex-direction: column; justify-content: center; font-size: 5.75mm; line-height: 1.36; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
+.say b { font-weight: 800; } .say u { text-decoration: none; font-weight: 900; }
+.say.en { font-size: 5.6mm; letter-spacing: -.03em; }
+.say i { font-style: normal; font-weight: 600; color: #f3f3f3; text-shadow: -.05mm -.05mm .04mm #9a9a9a, .05mm .06mm .05mm #fff; }
+.mark { position: absolute; right: 7mm; top: 8.5mm; width: 8.4mm; height: 8.4mm; }
+.mark img { position: absolute; width: calc(100% * 240 / 176); left: calc(-100% * 32 / 176); top: calc(-100% * 37 / 176); }
+
+/* B 자음과 모음: 검정은 앞면, 노랑은 뒷면. 두 면이 겹쳐야 이름이 된다 */
+.B { background: #eceeee; }
+.B svg.name { position: absolute; inset: 0; width: 94mm; height: 54mm; }
+.B .con { fill: var(--ink); } .B .vow { fill: var(--yellow); }
+.low { position: absolute; left: 7mm; right: 7mm; bottom: 7mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 2.55mm; line-height: 1.42; letter-spacing: -.01em; font-weight: 500; }
+.low b { font-weight: 800; }
+
+/* C 영화 한 편: 앞면은 자막, 뒷면은 엔딩 크레딧 */
+.C { background: #0b0b0b; color: #fff; }
+.screen { position: absolute; left: 0; right: 0; top: 8.2mm; bottom: 8.2mm; background: linear-gradient(112deg, #0b0b0b 0 30%, #191919 44%, #0d0d0d 45%, #0b0b0b); }
+.sub { position: absolute; left: 0; right: 0; bottom: 11.6mm; text-align: center; font-size: 3.7mm; line-height: 1.42; font-weight: 600; letter-spacing: -.025em; }
+.roll { position: absolute; left: 0; right: 0; top: 9.6mm; display: grid; grid-template-columns: 45.4mm auto; column-gap: 3.2mm; font-size: 2.75mm; line-height: 1.62; letter-spacing: -.005em; }
+.roll span { text-align: right; font-weight: 400; } .roll b { font-weight: 700; }
+.roll .gap { grid-column: 1 / 3; height: 2.2mm; }
+.end { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8.4mm; width: 17mm; }
+
+/* 층 나누기 */
+body[data-layer=ink] .face { background: #fff; } body[data-layer=ink] .say i { color: transparent; text-shadow: none; }
+body[data-layer=press] .face { background: #000; } body[data-layer=press] .say { color: transparent; } body[data-layer=press] .say i { color: #fff; text-shadow: none; } body[data-layer=press] .mark { display: none; }
+body[data-layer=con] .face { background: #fff; } body[data-layer=con] .vow { display: none; }
+body[data-layer=vow] .face { background: #fff; } body[data-layer=vow] .con, body[data-layer=vow] .low { display: none; } body[data-layer=vow] .vow { fill: #000; }
+body[data-layer=foil] .C { background: #000; } body[data-layer=foil] .screen { display: none; }
+body[data-layer=gloss] .C { background: #000; } body[data-layer=gloss] .screen { background: #fff; } body[data-layer=gloss] .sub { display: none; }
+</style>
+</head>
+<body>
+<section class="face A" data-face="A-front">
+  <div class="mark"><img src="../브랜드로고_정본_20261209/svg/synk-symbol-dark.svg" alt=""></div>
+  <div class="say">
+    <p><i>안녕하세요,</i></p>
+    <p><b>SYNK <u>대표 양유호</u></b><i>입니다.</i></p>
+    <p><i>전화는 </i><b data-k="phone">010 0000 0000</b><i>,</i></p>
+    <p><i>메일은 </i><b data-k="email">founder@synk.im</b><i>이고</i></p>
+    <p><i>하는 일은 </i><b>synk.im</b><i>에 있습니다.</i></p>
+  </div>
+</section>
+<section class="face A" data-face="A-back">
+  <div class="say en">
+    <p><i>Hello, I’m </i><b>Yuho Yang</b><i>,</i></p>
+    <p><b>Founder &amp; CEO of SYNK</b><i>.</i></p>
+    <p><i>Call me on </i><b data-k="phone82">+82 10 0000 0000</b><i>,</i></p>
+    <p><i>write to </i><b data-k="email">founder@synk.im</b></p>
+    <p><i>or see our work at </i><b>synk.im</b><i>.</i></p>
+  </div>
+</section>
+
+<section class="face B" data-face="B-front">
+  <svg class="name" viewBox="0 0 94 54">
+    <g transform="translate(7 7)">
+      <g class="vow">
+        <path d="M15.6 0h4v2.7h5.6v3.6h-5.6v3.5h5.6v3.6h-5.6v3.2h-4z"/>
+        <path d="M27.4 15.3h25.2v4h-6.1v10.7h-4v-10.7h-5v10.7h-4v-10.7h-6.1z"/>
+        <path d="M65.4 21.6h4v4.4h10.6v4h-25.2v-4h10.6z"/>
+      </g>
+      <g class="con">
+        <circle cx="6.3" cy="6.3" r="6.3"/><circle cx="12.6" cy="23.7" r="6.3"/>
+        <circle cx="40" cy="6.3" r="6.3"/>
+        <path d="M63.4 0h8v3.2h-8zM57.4 4.7h20v3.6h-20z"/><circle cx="67.4" cy="15" r="5.4"/>
+      </g>
+    </g>
+  </svg>
+  <div class="low">
+    <p><b>양유호</b> SYNK 대표<br>Yuho Yang, Founder &amp; CEO</p>
+    <p><span data-k="phone">010 0000 0000</span><br><span data-k="email">founder@synk.im</span></p>
+    <p><br>synk.im</p>
+  </div>
+</section>
+<section class="face B" data-face="B-back" style="transform:scaleX(-1)"></section>
+
+<section class="face C" data-face="C-front">
+  <div class="screen"></div>
+  <p class="sub">(명함을 건네며)<br>반갑습니다. 양유호입니다.</p>
+</section>
+<section class="face C" data-face="C-back">
+  <div class="roll">
+    <span>대표</span><b>양유호</b>
+    <span>Founder &amp; CEO</span><b>Yuho Yang</b>
+    <div class="gap"></div>
+    <span>전화</span><b data-k="phone">010 0000 0000</b>
+    <span>메일</span><b data-k="email">founder@synk.im</b>
+    <span>홈페이지</span><b>synk.im</b>
+  </div>
+  <img class="end" src="../브랜드로고_정본_20261209/svg/synk-master-white.svg" alt="">
+</section>
+<script>
+const q = new URLSearchParams(location.search), layer = q.get('layer') || 'proof';
+document.body.dataset.layer = layer;
+// B 뒷면은 앞면 그림을 거울로 뒤집은 것이다. 모음이 앞으로 오고 자음이 비쳐 보인다.
+const bf = document.querySelector('[data-face=B-front] svg.name').cloneNode(true), bb = document.querySelector('[data-face=B-back]');
+bf.querySelector('.con').style.opacity = .55; bf.insertBefore(bf.querySelector('g'), null); bb.append(bf);
+const g = bf.querySelector('g'); g.append(g.querySelector('.vow'));
+if (q.get('face')) { document.body.classList.add('one'); document.querySelector(`[data-face="${q.get('face')}"]`).classList.add('on'); }
+</script>
+</body>
+</html>
