@@ -193,13 +193,15 @@
     },
     {
       "계정": "pulse-tiktok",
-      "상태": "막힘",
-      "시각": "2026-12-19T11:00:00+09:00",
-      "방법": "ego-browser · Profile 7 TikTok Studio",
-      "확인": "Profile 7 틱톡 로그인이 계속 풀려 있음(passport username 없음). 저장된 아이디·비밀번호 자동 채움 없음. 지시대로 「Google로 계속 진행」을 Profile 7 기본 구글 계정으로 1회만 시도했으나 Google 창이 「문제가 발생했습니다」로 끝남. 이 계정은 휴대폰 앱에서 개인 메일로 이메일 가입한 계정이라 Google 연결로는 붙지 않을 가능성이 크고, 휴대폰 코드 로그인은 SMS 인증이라 시도하지 않음. 유호님이 Profile 7에 @synkpulse로 다시 로그인하신 뒤 tiktok.캡션 원문 · AI 생성 콘텐츠 켬 · 모두 공개로 올린다(RIVET EP.02 틱톡도 함께)",
-      "AI라벨": null,
+      "상태": "게시됨",
+      "시각": "2026-12-22T11:23:05+09:00",
+      "주소": "https://www.tiktok.com/@synkpulse/video/7721948213623655687",
+      "게시물ID": "7721948213623655687",
+      "방법": "ego-browser · Profile 25(TikTok synkpulse 전용 프로필 · @synkpulse) · noctin_ep02_after_hours.mp4(30.0s, 1080x1920) · 커스텀 커버(noctin_ep02_after_hours_cover.png) · 12-ep02-after-hours-master/공식게시_문구표.json 원문(tiktok.캡션) · AI-generated content 켬 · Everyone 전체 공개",
+      "확인": "게시 직전 스크린샷 AI-generated content 켬·원문 캡션 확인, 비로그인 SSR HTML statusCode=0·privateItem=false·secret=false·aigcLabelType=1·author=synkpulse·desc 원문 일치 및 oEmbed HTTP 200 검증 완료",
+      "AI라벨": true,
       "판본": "EP.02 AFTER HOURS",
-      "승인": "유호님 2026-12-19 「오케이 전부 이어서 해」",
+      "승인": "유호님 2026-12-22 「웅 전부 이어서 진행해」 · 「완료했어」",
       "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     },
     {
@@ -351,13 +353,15 @@
     },
     {
       "계정": "pulse-tiktok",
-      "상태": "막힘",
-      "시각": "2026-12-21T10:28:00+09:00",
-      "방법": "ego-browser · Profile 7 TikTok Studio",
-      "확인": "Profile 7 틱톡 로그인 만료 상태 유지(EP.02와 동일 사유). 유호님 재로그인 후 EP.02·EP.03 일괄 게시",
-      "AI라벨": null,
+      "상태": "게시됨",
+      "시각": "2026-12-22T11:24:59+09:00",
+      "주소": "https://www.tiktok.com/@synkpulse/video/7721948684128275719",
+      "게시물ID": "7721948684128275719",
+      "방법": "ego-browser · Profile 25(TikTok synkpulse 전용 프로필 · @synkpulse) · noctin_ep03_zero_hour.mp4(27.5s, 1080x1920) · 커스텀 커버(noctin_ep03_zero_hour_cover.png) · 13-ep03-zero-hour-master/공식게시_문구표.json 원문(tiktok.캡션) · AI-generated content 켬 · Everyone 전체 공개",
+      "확인": "게시 직전 스크린샷 AI-generated content 켬·원문 캡션 확인, 초기 자동 검토 해소 뒤 비로그인 SSR HTML statusCode=0·privateItem=false·secret=false·aigcLabelType=1·author=synkpulse·desc 원문 일치 및 oEmbed HTTP 200 검증 완료",
+      "AI라벨": true,
       "판본": "EP.03 ZERO HOUR",
-      "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
+      "승인": "유호님 2026-12-22 「웅 전부 이어서 진행해」 · 「완료했어」",
       "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     },
     {
