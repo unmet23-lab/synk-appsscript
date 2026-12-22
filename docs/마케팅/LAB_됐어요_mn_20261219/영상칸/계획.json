@@ -39,8 +39,9 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s2v2",
-    "key": "walks away with calm cat steps on ALL FOUR paws"
+    "start": "s2bv2",
+    "end": "s2ev2",
+    "key": "calm unhurried cat steps"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -57,8 +58,9 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s4v2",
-    "key": "pushes the folded white bag all the way down into the wire rack"
+    "start": "s4bv2",
+    "end": "s4ev2",
+    "key": "carries the folded white bag straight down"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -87,7 +89,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s8v2",
-    "key": "lowers the receipt straight down on his own side of the counter"
+    "key": "lowers the receipt straight down behind his own side of the counter"
   },
   "s9": {
     "model": "Omni 1.2 Flash",

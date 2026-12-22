@@ -43,6 +43,17 @@ const CutLayer: React.FC<{ c: Cut; pk?: LocPack; dir: string }> = ({ c, pk, dir 
     <Freeze frame={Math.max(0, fr(c.from ?? 0) - Math.round((Math.min(frame, n - 1) / Math.max(1, n - 1)) * FPS))}>
       <OffthreadVideo src={src} muted style={꼴} />
     </Freeze>
+  ) : c.토막 ? (
+    <>
+      {c.토막.map((p, i, 다) => {
+        const a = 다.slice(0, i).reduce((합, q) => 합 + q.len, 0);
+        return (
+          <Sequence key={i} from={fr(a)} durationInFrames={fr(a + p.len) - fr(a)} layout="none">
+            <OffthreadVideo src={src} muted startFrom={fr(p.from)} playbackRate={p.rate} style={꼴} />
+          </Sequence>
+        );
+      })}
+    </>
   ) : (
     <OffthreadVideo src={src} muted startFrom={fr(c.from ?? 0)} playbackRate={c.rate ?? 1} style={꼴} />
   );
