@@ -359,6 +359,32 @@
       "판본": "EP.03 ZERO HOUR",
       "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
       "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-22T10:33:00+09:00",
+      "주소": "https://www.youtube.com/shorts/IPtqpbu5ItM",
+      "게시물ID": "IPtqpbu5ItM",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk) · NOCTIN_EP03_SHORT_01_HELIPAD_DROP.mp4(10.0s) · 13-ep03-zero-hour-master/공식게시_문구표_숏폼.json items[0] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @noctin_synk), Data API public·원문 일치, Studio 수정 화면 AI 사용 예·공개 재확인, 공개 시청 화면 AI 라벨 감지",
+      "AI라벨": true,
+      "판본": "EP.03 멤버 숏폼 01 00:00 MIDNIGHT HELIPAD DROP",
+      "승인": "유호님 2026-12-22 「오케이. 전부 이어서 해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-22T10:35:00+09:00",
+      "주소": "https://www.youtube.com/shorts/x5O3KGIPXD4",
+      "게시물ID": "x5O3KGIPXD4",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk) · NOCTIN_EP03_SHORT_02_SKYLINE_DUO.mp4(10.0s) · 13-ep03-zero-hour-master/공식게시_문구표_숏폼.json items[1] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @noctin_synk), Data API public·원문 일치, Studio 수정 화면 AI 사용 예·공개 재확인, 공개 시청 화면 AI 라벨 감지",
+      "AI라벨": true,
+      "판본": "EP.03 멤버 숏폼 02 JAYDEN & TAEHYUK MIDNIGHT DUO",
+      "승인": "유호님 2026-12-22 「오케이. 전부 이어서 해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     }
   ]
 }

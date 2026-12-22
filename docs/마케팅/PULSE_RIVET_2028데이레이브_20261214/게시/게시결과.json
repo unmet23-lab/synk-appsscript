@@ -357,6 +357,32 @@
       "판본": "EP.03 SOLAR DRIFT",
       "승인": "유호님 2026-12-21 「오케이 전부 이어서 햐」",
       "편ID": "PULSE_RIVET_2028데이레이브_20261214"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-22T10:37:00+09:00",
+      "주소": "https://www.youtube.com/shorts/StPOOd8UWrE",
+      "게시물ID": "StPOOd8UWrE",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk) · RIVET_EP03_SHORT_01_FERRY_VISOR.mp4(10.0s) · 13-ep03-solar-drift-master/공식게시_문구표_숏폼.json items[0] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Data API public·원문 일치, Studio 수정 화면 AI 사용 예·공개 재확인, 공개 시청 화면 AI 라벨 감지",
+      "AI라벨": true,
+      "판본": "EP.03 멤버 숏폼 01 HAN RIVER SOLAR VISOR CHORUS",
+      "승인": "유호님 2026-12-22 「오케이. 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214"
+    },
+    {
+      "계정": "lab-au-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-22T10:39:00+09:00",
+      "주소": "https://www.youtube.com/shorts/sDLgU0xtctw",
+      "게시물ID": "sDLgU0xtctw",
+      "방법": "ego-browser · Profile 7(RIVET Official @rivet_synk) · RIVET_EP03_SHORT_02_SKYWALK_WALK.mp4(10.0s) · 13-ep03-solar-drift-master/공식게시_문구표_숏폼.json items[1] 원문 · 아동용 아님 · AI 사용 예 · 전체 공개",
+      "확인": "비로그인 oEmbed HTTP 200(author_url @rivet_synk), Data API public·원문 일치, Studio 수정 화면 AI 사용 예·공개 재확인, 공개 시청 화면 AI 라벨 감지",
+      "AI라벨": true,
+      "판본": "EP.03 멤버 숏폼 02 GLASS SKYWALK QUARTET WALK",
+      "승인": "유호님 2026-12-22 「오케이. 전부 이어서 해」",
+      "편ID": "PULSE_RIVET_2028데이레이브_20261214"
     }
   ]
 }
