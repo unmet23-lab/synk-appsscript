@@ -47,6 +47,21 @@ class TicketTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             adapter["dispatch_snapshot"](queue, ["a","x"])
 
+    def test_snapshot_projects_one_free_choice_per_earlier_request(self):
+        keys = list("adegh")
+        orders = [list("ag"), list("dh"), ["e"]]
+        lanes = [SimpleNamespace(key=k, ego=False, held=lambda: False) for k in keys]
+        res = SimpleNamespace(lanes=lanes, free_lane=lambda ln: True, lane_off=lambda ln: False,
+                              waiting=lambda: [(0,i,"") for i in range(len(orders))],
+                              order=lambda i: orders[i], spec=lambda i: ("multi", set(orders[i])))
+        snapshot = lambda: adapter["dispatch_snapshot"](dict(Res=lambda _: res, MULTI="multi"), keys)
+        self.assertEqual(snapshot(), dict(order=list("ghade"), free=2, waiting=3))
+        orders.append(["g"])
+        self.assertEqual(snapshot()["order"][0], "h")
+        orders[1].reverse()
+        self.assertEqual(snapshot()["order"][0], "d")
+        self.assertEqual(orders[0], ["a", "g"])
+
     def test_preparation_never_borrows_a_held_or_requested_lane(self):
         keys = list("adegh")
         now = [0]
@@ -204,7 +219,41 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(run(), ("timeout", 180))
         rows.clear()
         res.free_lane = lambda ln: ln.key == "a"
+        lanes[0].held = lambda: False
+        self.assertEqual(run(), ("handover", 180))
+        rows.append(("multi", {"d"}))
+        self.assertEqual(run(), ("handover", 180))
+        rows.append(("plain", {"b"}))
         self.assertEqual(run(), ("timeout", 180))
+        rows.clear()
+        lanes[1].holder = lambda: "another-worker"
+        self.assertEqual(run(), ("timeout", 180))
+
+    def test_same_five_after_cap_follow_last_release_or_yield_to_a_live_competitor(self):
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        rows = peers.copy()
+        release = dict(a=218.7, d=234.5, e=195.5, g=122.6, h=146.9)
+        now = [180]
+        lanes = [SimpleNamespace(key=k, released=k, ego=False, holder=lambda: None,
+                                 held=lambda k=k: now[0] < release[k], holder_kind=lambda: "multi")
+                 for k in keys]
+        res = SimpleNamespace(cfg=dict(clear="ego", cool=60), lanes=lanes,
+                              free_lane=lambda ln: now[0] >= release[ln.key]+60,
+                              lane_off=lambda ln: False, spec=lambda owner: ("multi", {"a", "e"}),
+                              waiting=lambda: [(0, x, "") for x in rows])
+        def pending(t):
+            now[0] = t
+            return adapter["align_pending"](res, set(peers), keys, "multi", t-180, lambda k: t-release[k])
+        self.assertTrue(pending(208))
+        self.assertTrue(pending(276))
+        self.assertFalse(pending(277))
+        rows.append("other")
+        self.assertTrue(pending(208))
+        self.assertFalse(pending(256))
+        rows.pop()
+        lanes[1].holder_kind = lambda: "plain"
+        self.assertFalse(pending(208))
 
     def test_busy_handover_releases_for_competition_and_limits_skew(self):
         keys = list("adegh")

@@ -370,14 +370,26 @@ test('모든 계정이 사용 또는 교대 중이면 다섯 표의 사전 확�
   assert.deepEqual(r.출발, { 이유: '교대 중 사전 확인', 대기ms: 159000 });
 });
 
-test('교대 대기 상한과 계정 휴식 때는 일반 배정으로 돌아가 두 번 기다리지 않는다', async t => {
+test('180초에 일부 계정만 비면 한 번에 등록하고 다섯 번호표를 보존한다', async t => {
+  const { 설정, 호출, 목록 } = 다섯설정(t);
+  let 횟수 = 0;
+  설정.출발확인 = async () => { 횟수++; return { 상태: 'handover', 대기ms: 180000 }; };
+  const r = await 동시분배(목록, 설정);
+  assert.equal(횟수, 1);
+  assert.equal(호출.length, 5);
+  assert.equal(new Set(호출.map(x => x.동시표)).size, 1);
+  assert.equal(new Set(호출[0].동시표.split(',')).size, 5);
+  assert.deepEqual(r.출발, { 이유: '대기 상한 후 교대 확인', 대기ms: 180000 });
+});
+
+test('단독 작업과 계정 휴식 때는 일반 배정으로 돌아가 두 번 기다리지 않는다', async t => {
   for (const 상태 of ['timeout', 'unavailable']) {
     const { 설정, 호출, 목록 } = 다섯설정(t);
-    설정.출발확인 = async () => ({ 상태, 대기ms: 240000 });
+    설정.출발확인 = async () => ({ 상태, 대기ms: 180000 });
     const r = await 동시분배(목록, 설정);
     assert.equal(호출.length, 5);
     assert.ok(호출.every(x => x.태스크병렬 && !x.동시표));
-    assert.equal(r.출발.대기ms, 240000);
+    assert.equal(r.출발.대기ms, 180000);
   }
 });
 

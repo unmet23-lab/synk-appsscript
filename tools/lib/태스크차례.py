@@ -90,17 +90,22 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
         pipeline = not free and all(
             in_handover(res, ln, queue["MULTI"], 0) for ln in lanes)
         remaining = ADMISSION_LIMIT - (clock() - start)
-        if (ready or pipeline) and not any(
+        # 상한에서 일부만 비어도 다섯 표의 관계를 유지한다. 앞선 작업과
+        # 교대 외의 잠금이 있으면 일반 배정으로 돌린다. 등록을 늦추지는 않는다.
+        partial = remaining <= 0 and 0 < len(free) < len(keys) and all(
+            ln.key in free or in_handover(res, ln, queue["MULTI"], 0) for ln in lanes)
+        if (ready or pipeline or partial) and not any(
                 not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
                 for ln in res.lanes):
             for _, owner, _ in res.waiting():
                 kind, wanted = res.spec(owner)
-                # 상한에서 빈자리가 전혀 없으면 일반 등록과 똑같이 앞 표 뒤에
-                # 선다. 단독 요청이 있으면 묶음 대기 없이 일반 배정만 한다.
+                # 상한에서는 앞 표 뒤에 선다. 단독 요청이 있으면 맞추지 않는다.
                 if kind != queue["MULTI"] or (wanted.intersection(keys)
-                                               and not (pipeline and remaining <= 0)):
+                                               and not (partial or (pipeline and remaining <= 0))):
                     break
             else:
+                if partial:
+                    return "handover"
                 return "ready" if ready else "precheck"
         if remaining <= 0:
             return "timeout"
@@ -115,28 +120,38 @@ def dispatch_snapshot(queue, keys):
         raise ValueError("등록 계정 확인 필요")
     paused = resting(queue.get("HERE"), keys)
     claimed = set()
+    # 한 표가 후보를 여럿 적어도 실제 배정은 한 자리뿐이다. 앞 표의 첫
+    # 빈자리를 남기고 차선 후보를 추천하되 실제 순번과 후보는 바꾸지 않는다.
+    open_keys = {k for k in keys if k not in paused and res.free_lane(lanes[k])}
+    reserved = set()
     depth = 0
     for _, owner, _ in res.waiting():
         kind, wanted = res.spec(owner)
         if kind != queue["MULTI"]:
             claimed.update(keys)
+            reserved.update(open_keys)
         elif not wanted.intersection(keys):
             continue
         else:
             claimed.update(wanted)
+            available = (open_keys & wanted) - reserved
+            if available:
+                order = res.order(owner) if hasattr(res, "order") else None
+                reserved.add(next(k for k in list(order or []) + list(keys) if k in available))
         depth += 1
     if any(not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
            for ln in res.lanes):
         claimed.update(keys)
+        reserved.update(open_keys)
 
     def rank(key):
         lane = lanes[key]
         if key in paused or res.lane_off(lane):
             return (4, 0)
+        if key in open_keys and key not in reserved:
+            return (0, int(key in claimed))
         if key in claimed:
             return (3, 0)
-        if res.free_lane(lane):
-            return (0, 0)
         if not lane.held():
             elapsed = queue["age"](lane.released)
             if elapsed is not None and elapsed >= 0:
@@ -178,6 +193,9 @@ def align_pending(res, peers, keys, multi, elapsed, age=None):
         return False
     lanes = [ln for ln in res.lanes if ln.key in keys]
     if len(lanes) != 5 or any(res.lane_off(ln) or ln.holder() in peers for ln in lanes):
+        return False
+    if any(not ln.ego and ln.held() and ln.holder_kind() != multi
+           for ln in res.lanes if hasattr(ln, "ego")):
         return False
     free = {ln.key for ln in lanes if res.free_lane(ln)}
     here = set()
