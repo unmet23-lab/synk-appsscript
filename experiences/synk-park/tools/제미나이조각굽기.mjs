@@ -46,15 +46,15 @@ const 알림막기 = async (p) => {
 
 const sorry확인 = async (p) => { const u = await p.url().catch(() => ""); if (/google\.com\/sorry/.test(u)) fail("sorry", "google.com/sorry 화면 — 모든 줄을 끄고 유호님께 넘긴다"); };
 
-const 표시 = (p, re, tag, sel = "gem-menu-item, [role=menuitem], [role=menuitemradio], [role=option], input-companion-item, button") => p.evaluate(({ re, tag, sel }) => {
+const 표시 = (p, re, tag, sel = "gem-menu-item, [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=option], input-companion-item, button") => p.evaluate(({ re, tag, sel }) => {
   document.querySelectorAll(`[data-synk="${tag}"]`).forEach((e) => e.removeAttribute("data-synk"));
   const r = new RegExp(re);
-  const el = [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 0 && [e.getAttribute("aria-label") || "", e.innerText || ""].some((t) => r.test(t.trim().replace(/\s+/g, " "))));
+  const el = [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 0 && [e.getAttribute("aria-label") || "", e.innerText || "", ...[...e.querySelectorAll("*")].filter((x) => !x.childElementCount).map((x) => x.innerText || "")].some((t) => r.test(t.trim().replace(/\s+/g, " ")))); // 새 화면은 아이콘 이름(image_create)이 글 앞에 붙어 있어 안쪽 글 조각마다도 본다. 숨은 항목은 innerText가 비어 걸리지 않는다
   if (el) el.setAttribute("data-synk", tag);
   return !!el;
 }, { re, tag, sel });
 
-const 모드글 = () => page.evaluate(() => [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "").find((t) => t.startsWith("모드 선택 도구 열기")) || "");
+const 모드글 = () => page.evaluate(() => [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "").find((t) => t.startsWith("모드 선택 도구 열기") || t.startsWith("선택한 모델")) || ""); // 뒤의 것은 새 화면(12-16부터 e 줄)의 이름이다. 아르곤웹.mjs와 같은 판단
 const 위치창닫기 = async () => {
   const 있음 = await page.evaluate(() => {
     for (const d of document.querySelectorAll('[role=dialog], [role=alertdialog], mat-dialog-container, .cdk-overlay-pane')) {
@@ -70,7 +70,7 @@ const 위치창닫기 = async () => {
 const 도구판열기 = async () => {
   await page.keyboard.press("Escape").catch(() => {});
   await 쉬기(500);
-  await page.click('loc=css:button[aria-label="업로드 및 도구"]', { timeout: 15000, label: "open upload and tools" }).catch(() => {});
+  await page.click('loc=css:button[aria-label="업로드 및 도구"], button[aria-label^="입력 메뉴를 열고"]', { timeout: 15000, label: "open upload and tools" }).catch(() => {});
   await 쉬기(1200);
 };
 
@@ -81,12 +81,12 @@ const 카본고르기 = async () => {
   for (let i = 0; i < 3; i++) {
     if (await 카본맞나()) return;
     if (!(await 모드글())) { await 도구판열기(); await page.keyboard.press("Escape").catch(() => {}); await 쉬기(500); }
-    try { await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"]', { timeout: 15000, label: "open mode menu" }); } catch (e) { await 위치창닫기(); continue; }
+    try { await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"], button[aria-label^="선택한 모델"]', { timeout: 15000, label: "open mode menu" }); } catch (e) { await 위치창닫기(); continue; }
     await 쉬기(1300);
     if (!카본인가(await 모드글()) && (await 표시(page, "(?:^|\\s)(?:\\d+(?:\\.\\d+)?\\s*)?(?:Carbon|카본)(?:\\s|$)", "carbon"))) {
       await page.click('loc=css:[data-synk="carbon"]', { timeout: 15000, label: "choose Carbon" });
       await 쉬기(1300);
-      await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"]', { timeout: 15000, label: "open mode menu" }).catch(() => {});
+      await page.click('loc=css:button[aria-label^="모드 선택 도구 열기"], button[aria-label^="선택한 모델"]', { timeout: 15000, label: "open mode menu" }).catch(() => {});
       await 쉬기(1300);
     }
     if (await 표시(page, "^사고 수준", "think")) {
@@ -118,11 +118,13 @@ const 비율글 = () => page.evaluate(() => {
   b.setAttribute("data-synk", "ar");
   return ((b.getAttribute("aria-label") || "") + " " + (b.innerText || "")).trim().replace(/\s+/g, " ");
 });
+// 새 화면은 주소가 그대로이고 비율 단추도 입력 칸을 눌러야 나온다. 켜졌다는 표시는 「이미지 만들기 선택 해제」 단추뿐이고, 한 번 더 고르면 꺼진다
+const 그림켜짐 = () => page.evaluate(() => [...document.querySelectorAll('button[aria-label^="이미지 만들기 선택 해제"]')].some((e) => e.getBoundingClientRect().width > 0));
 const 비율맞나 = (글) => new RegExp(`(?:^|[\\s,])${J.비율.replace(":", "\\:")}(?:\\s|$)`).test(글);
 
 const 칩 = () => page.evaluate(() => {
-  const 칩들 = [...document.querySelectorAll("uploader-file-preview")];
-  const 그림 = 칩들.filter((c) => c.querySelector('gem-media-attachment, img[src^="blob:"], img[src^="data:"], img[src^="https:"]')).length;
+  const 칩들 = [...document.querySelectorAll('uploader-file-preview, ul[aria-label="첨부된 파일"] > *')];
+  const 그림 = 칩들.filter((c) => c.querySelector('gem-media-attachment, img[src^="blob:"], img[src^="data:"], img[src^="https:"]') || [...c.querySelectorAll("button")].some((b) => /\.(?:jpe?g|png|webp)/i.test(b.getAttribute("aria-label") || ""))).length;
   const 도는중 = 칩들.some((c) => c.querySelector('mat-progress-spinner, mat-spinner, [role=progressbar], .loading, [class*="spinner"]'));
   const 화면 = document.body.innerText;
   return { 그림, 도는중, 동의: /필요한 권리가 있는지 확인|권리가 있는지 확인/.test(화면), 실패: /업로드에 실패|실패한 파일/.test(화면) };
@@ -142,7 +144,7 @@ try {
   for (let i = 0; i < 20; i++) {
     await 쉬기(1500);
     await sorry확인(page);
-    if (await page.evaluate(() => !!document.querySelector('[aria-label="Gemini 프롬프트 입력"]')).catch(() => false)) break;
+    if (await page.evaluate(() => !!document.querySelector('[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]')).catch(() => false)) break;
   }
   await 위치창닫기();
   // 차례가 준 계정과 화면의 계정 표시가 같은지(메일은 기록에 남기지 않는다)
@@ -156,13 +158,17 @@ try {
   let 이미지화면 = false;
   for (let i = 0; i < 3 && !이미지화면; i++) {
     await 도구판열기();
-    if (await 표시(page, "^이미지 만들기$", "mkimg")) {
+    if (await 표시(page, "^이미지 (?:만들기|생성하기)$", "mkimg")) { // 뒤의 것은 새 화면 이름
       await page.click('loc=css:[data-synk="mkimg"]', { timeout: 15000, label: "choose create image" }).catch(() => {});
-      for (let k = 0; k < 10; k++) { await 쉬기(1000); if (/\/image(?:s)?(?:\/|$|\?)/.test(await page.url()) || (await 비율글())) { 이미지화면 = true; break; } }
+      for (let k = 0; k < 10; k++) { await 쉬기(1000); if (/\/image(?:s)?(?:\/|$|\?)/.test(await page.url()) || (await 비율글()) || (await 그림켜짐())) { 이미지화면 = true; break; } }
     }
   }
-  if (!이미지화면) fail("모드", "「이미지 만들기」로 넘어가지 못함");
-  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {});
+  if (!이미지화면) {
+    await 도구판열기();
+    const 보이는것 = await page.evaluate(() => [...new Set([...document.querySelectorAll('[role=menu] *, gem-menu-item, [role=menuitem], [role=menuitemradio], .cdk-overlay-pane button')].filter((e) => e.getBoundingClientRect().width > 0 && !e.closest("nav, bard-sidenav, side-navigation-v2, mat-sidenav")).map((e) => (e.getAttribute("aria-label") || (e.childElementCount === 0 ? e.innerText : "") || "").trim().replace(/\s+/g, " ").slice(0, 40)).filter(Boolean))].slice(0, 40)).catch(() => []);
+    fail("모드", `「이미지 만들기」로 넘어가지 못함. 보이는 것: ${보이는것.join(" | ")}`);
+  }
+  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {});
   await 쉬기(1200);
   if (!(await 카본맞나())) { await 카본고르기(); }
   if (!(await 카본맞나())) fail("모드", `이미지 화면에서 모드가 카본 · 가장 높은 사고 수준이 아님: ${await 모드글()}`);
@@ -170,7 +176,7 @@ try {
   // ── 비율 ──
   // 12-13 r6: 이미지 화면이 늦게 그려지면 비율 단추가 몇 초 늦게 뜬다(입력 칸과 카본 높음은 보이는데 비율 단추만 없음) — 더 기다린다
   for (let i = 0; i < 8 && !비율맞나(await 비율글()); i++) {
-    if (!(await 비율글())) { await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {}); await 쉬기(i < 3 ? 1000 : 2500); continue; }
+    if (!(await 비율글())) { await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]', { timeout: 15000, label: "focus prompt box" }).catch(() => {}); await 쉬기(i < 3 ? 1000 : 2500); continue; }
     await page.click('loc=css:[data-synk="ar"]', { timeout: 15000, label: "open aspect ratio menu" }).catch(() => {});
     await 쉬기(1000);
     if (await 표시(page, `^(?:.*\\s)?${J.비율.replace(":", "\\:")}$`, "arv", "gem-menu-item, [role=menuitem], [role=menuitemradio], [role=option]")) {
@@ -183,16 +189,18 @@ try {
   log({ step: "ratio", 비율 });
 
   // ── 입력 칸 비우기 → 그림 올리기 ──
-  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" });
+  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]', { timeout: 15000, label: "focus prompt box" });
   await page.keyboard.press("ControlOrMeta+a").catch(() => {});
   await page.keyboard.press("Backspace").catch(() => {});
   let 메뉴 = false;
   for (let i = 0; i < 3 && !메뉴; i++) {
     await 도구판열기();
-    메뉴 = await 표시(page, "^(?:파일|파일 업로드)$", "upl", "[role=menu] [role=menuitem], [role=menu] gem-menu-item, gem-menu-item, [role=menuitem], [role=menu] button");
+    메뉴 = await 표시(page, "^(?:파일|파일 업로드)$", "upl", "[role=menu] [role=menuitem], [role=menu] gem-menu-item, gem-menu-item, [role=menuitem], [role=menu] button")
+      || await 표시(page, "^파일 업로드\\.", "upl", "[role=menu] [role=menuitem], [role=menu] gem-menu-item, gem-menu-item, [role=menuitem], [role=menu] button"); // 뒤의 것은 새 화면. 이름 뒤에 설명이 붙는다
   }
   if (!메뉴) fail("올리기", "「파일」 · 「파일 업로드」 메뉴 항목을 못 찾음");
   const 고르개P = page.waitForFileChooser({ timeout: 15000 });
+  고르개P.catch(() => {}); // 누르기가 먼저 실패해도 까닭을 적고 끝나게 한다. 받는 곳은 아래 await 하나다
   await page.click('loc=css:[data-synk="upl"]', { timeout: 15000, label: "choose file upload" });
   const 고르개 = await 고르개P;
   await 고르개.setFiles([J.파일]);
@@ -211,11 +219,11 @@ try {
   log({ step: "uploaded", 칩: c.그림 });
 
   // ── 지시문 → 보내기 ──
-  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"]', { timeout: 15000, label: "focus prompt box" });
+  await page.click('loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]', { timeout: 15000, label: "focus prompt box" });
   await 쉬기(400);
   await page.keyboard.insertText(J.지시문);
   await 쉬기(2800);
-  const 길이 = await page.evaluate(() => (document.querySelector('[aria-label="Gemini 프롬프트 입력"]')?.innerText || "").replace(/\s+/g, "").length);
+  const 길이 = await page.evaluate(() => (document.querySelector('[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]')?.innerText || "").replace(/\s+/g, "").length);
   const 바람 = J.지시문.replace(/\s+/g, "").length;
   if (Math.abs(길이 - 바람) > 5) fail("올리기", `지시문 길이가 다름 ${길이}/${바람}`);
   if (!(await 카본맞나())) fail("모드", `보내기 직전 모드가 바뀜: ${await 모드글()}`);
@@ -237,7 +245,7 @@ try {
     if (/\/(?:app|image|images)\/[0-9a-f]{8,}/.test(u)) { 대화 = u; break; }
   }
   if (!대화) {
-    const 질문 = await page.evaluate(() => document.querySelectorAll("user-query").length).catch(() => 0);
+    const 질문 = await page.evaluate(() => document.querySelectorAll('user-query, [data-test-id="user-query"]').length).catch(() => 0);
     if (!질문) fail("안보내짐", `대화 주소와 보낸 글이 안 생김: ${await page.url()}`);
     대화 = await page.url();
   }
@@ -248,7 +256,7 @@ try {
     await 쉬기(3000);
     if (i % 10 === 0) { await 알림막기(page); await sorry확인(page); }
     답 = await page.evaluate(() => {
-      const r = [...document.querySelectorAll("model-response")].pop();
+      const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop();
       const 중지 = [...document.querySelectorAll("button")].some((b) => /대답 생성 중지|생성 중지/.test(b.getAttribute("aria-label") || "") && !/옵션 더보기$/.test(b.getAttribute("aria-label") || ""));
       if (!r) return { 중지 };
       const img = [...r.querySelectorAll("img")].find((im) => im.naturalWidth >= 500);
@@ -274,7 +282,7 @@ try {
       await dl.goto(대화, { timeout: 45000 }).catch(() => {});
       await 쉬기(5000);
       await sorry확인(dl);
-      if (await dl.evaluate(() => [...document.querySelectorAll("model-response img")].filter((im) => im.naturalWidth > 300).length).catch(() => 0)) break;
+      if (await dl.evaluate(() => [...document.querySelectorAll('model-response img, [data-test-id="model-response"] img')].filter((im) => im.naturalWidth > 300).length).catch(() => 0)) break;
     }
   }
   const 임시 = `${J.출력}.받는중`;
@@ -291,7 +299,7 @@ try {
   let 받음 = null;
   for (let 번 = 0; 번 < 4 && !받음; 번++) {
     const 자리 = await dl.evaluate(() => {
-      const r = [...document.querySelectorAll("model-response")].pop();
+      const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop();
       const img = r && [...r.querySelectorAll("img")].filter((im) => im.naturalWidth > 300).pop();
       if (!img) return null;
       img.scrollIntoView({ block: "center" });
@@ -307,7 +315,7 @@ try {
     // ① 마지막 답 안에 이름이 「다운로드」인 단추가 있으면 그것 ② 없으면 그림 위(그림 영역 안)의 「옵션 더보기」 → 메뉴의 「다운로드」
     const 바로 = await dl.evaluate(() => {
       document.querySelectorAll('[data-synk="dl"]').forEach((e) => e.removeAttribute("data-synk"));
-      const r = [...document.querySelectorAll("model-response")].pop();
+      const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop();
       const b = r && [...r.querySelectorAll("button")].find((x) => x.getBoundingClientRect().width > 0 && /다운로드|download/i.test(x.getAttribute("aria-label") || ""));
       if (b) b.setAttribute("data-synk", "dl");
       return b ? b.getAttribute("aria-label") : "";
@@ -317,7 +325,7 @@ try {
     else {
       const 옵션 = await dl.evaluate(() => {
         document.querySelectorAll('[data-synk="imgmore"]').forEach((e) => e.removeAttribute("data-synk"));
-        const r = [...document.querySelectorAll("model-response")].pop();
+        const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop();
         const img = r && [...r.querySelectorAll("img")].filter((im) => im.naturalWidth > 300).pop();
         if (!img) return false;
         const ib = img.getBoundingClientRect();
@@ -365,7 +373,7 @@ try {
       // 그림은 원본 크기(2720x1530) blob으로 화면에 떠 있었다. 그 그림을 그 자리에서 읽는다(blob 그대로, 안 되면 캔버스에 그려 PNG로).
       // 1500px보다 작은 미리보기는 받지 않는다
       const 통 = await dl.evaluate(async () => {
-        const r = [...document.querySelectorAll("model-response")].pop();
+        const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop();
         const im = r && [...r.querySelectorAll("img")].filter((i) => i.naturalWidth > 300).pop();
         if (!im || im.naturalWidth < 1500) return { why: `그림이 작다 ${im ? im.naturalWidth : 0}` };
         let 길 = "blob", b = null;
@@ -391,9 +399,9 @@ try {
       if (!받음) log({ step: "dl-screen", why: String((통 && 통.why) || "").slice(0, 120) });
     }
     if (!받음) {
-      const 그림주소 = await dl.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); const im = r && [...r.querySelectorAll("img")].filter((i) => i.naturalWidth > 300).pop(); return im ? `${im.src.slice(0, 60)} ${im.naturalWidth}x${im.naturalHeight}` : ""; }).catch(() => "");
+      const 그림주소 = await dl.evaluate(() => { const r = [...document.querySelectorAll('model-response, [data-test-id="model-response"]')].pop(); const im = r && [...r.querySelectorAll("img")].filter((i) => i.naturalWidth > 300).pop(); return im ? `${im.src.slice(0, 60)} ${im.naturalWidth}x${im.naturalHeight}` : ""; }).catch(() => "");
       log({ step: "dl-img", 그림주소 });
-      const 단추들 = await dl.evaluate(() => [...document.querySelectorAll("model-response button")].filter((b) => b.getBoundingClientRect().width > 0)
+      const 단추들 = await dl.evaluate(() => [...document.querySelectorAll('model-response button, [data-test-id="model-response"] button')].filter((b) => b.getBoundingClientRect().width > 0)
         .map((b) => `${b.getAttribute("aria-label") || ""}|${(b.innerText || "").trim().slice(0, 20)}`).slice(0, 14)).catch(() => []);
       log({ step: "dl-retry", 번, 바로, 메뉴글, 단추들 });
       await dl.keyboard.press("Escape").catch(() => {});
