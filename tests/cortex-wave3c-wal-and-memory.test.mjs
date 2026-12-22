@@ -101,34 +101,47 @@ test('large ASAR and ZIP containers have the same entry budget inside a folder',
 // On a busy PC one of them can run out (12-19 and 12-20: icacls at 30 s four times, the compile at 180 s once). The commit then
 // fails closed. That is late, not wrong, but only in the words a limit leaves and only once that much time has passed:
 // the same words sooner, or any other reason, still fail.
-const COMMIT_RETRY_LIMITS = [
+const BRIDGE_LIMITS = [
   [/^error:Win32 브리지 캐시 폴더 DACL 실패: \{"status":"icacls_failed","error":"spawnSync .*icacls\.exe ETIMEDOUT"\}$/, 30_000],
   [/^error:Win32 브리지 컴파일 실패\(null\): $/, 180_000],
-];
-const BRIDGE_LIMITS = [
-  ...COMMIT_RETRY_LIMITS,
   [/^error:Win32 브리지의 PowerShell 7 탐지가 끝나지 않았다\(ETIMEDOUT\)/, 20_000],
   [/^error:Win32 브리지 실패\(null\): $/, 120_000],
 ];
-const bridgeLate = (result, ms, limits = BRIDGE_LIMITS) => win && result.code === 5
-  && limits.some(([words, limit]) => ms >= limit && words.test(result.reason));
+const bridgeLate = (result, ms) => win && result.code === 5
+  && BRIDGE_LIMITS.some(([words, limit]) => ms >= limit && words.test(result.reason));
 
-// Only repeat the final JS commit, never the simulated crash or recovery.
-function commitWithBridgeRetry(t, f, engine) {
-  if (!win || engine !== 'off') return wal.commitWithWal(f);
+// Commits whose verdict must not depend on how fast the JS engine's bridge gets ready. Only the commit repeats, never a simulated
+// crash or a recovery. commit() returns null when the bridge stayed late: up to three late tries or two minutes per test, each
+// checked to have left the target and the source as they were. judge() goes last, because a failure after t.skip is hidden.
+function bridgeCommits(t, usesJs) {
+  const watch = win && usesJs ? loadWatch() : null;
+  const late = [];
+  const began = performance.now();
   const snapshot = file => ({ id: id(file), bytes: fs.readFileSync(file) });
-  const target = snapshot(f.target);
-  const source = snapshot(f.sourcePath);
-  const start = performance.now();
-  const result = wal.commitWithWal(f);
-  const elapsed = performance.now() - start;
-  if (!bridgeLate(result, elapsed, COMMIT_RETRY_LIMITS)) return result;
-  assert.equal(result.recovery?.code, 0, JSON.stringify(result));
-  assert.equal(fs.existsSync(f.walDir), false);
-  assert.deepEqual(snapshot(f.target), target);
-  assert.deepEqual(snapshot(f.sourcePath), source);
-  t.diagnostic('Retrying once after ' + Math.round(elapsed) + ' ms: ' + result.reason);
-  return wal.commitWithWal(f);
+  return {
+    commit(f, engine) {
+      if (!watch || engine !== 'off') return wal.commitWithWal(f);
+      const before = [f.target, f.sourcePath].map(snapshot);
+      do {
+        const start = performance.now();
+        const result = wal.commitWithWal(f);
+        const ms = performance.now() - start;
+        if (!bridgeLate(result, ms)) return result;
+        late.push(Math.round(ms) + ' ms ' + result.reason);
+        watch.missed();
+        assert.equal(result.recovery?.code, 0, JSON.stringify(result));
+        assert.equal(fs.existsSync(f.walDir), false);
+        assert.deepEqual([f.target, f.sourcePath].map(snapshot), before);
+      } while (late.length < 3 && performance.now() - began < 120_000);
+      return null;
+    },
+    judge() {
+      t.diagnostic('late: ' + late.join(', '));
+      if (!watch.skipIfLoaded(t, 'JS engine PowerShell bridge within its limits')) {
+        assert.fail('JS engine PowerShell bridge ran out of time in a quiet run: ' + late.join(', '));
+      }
+    },
+  };
 }
 
 test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs', native, t => {
@@ -199,6 +212,8 @@ test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs'
 });
 
 test('Both engines reject changed bytes, replaced identities, links and frozen-source changes', native, t => {
+  const bridged = bridgeCommits(t, true);
+  let gaveUp = false;
   for (const engine of ['off', 'require']) {
     mode(engine);
     for (const replace of [false, true]) {
@@ -208,7 +223,8 @@ test('Both engines reject changed bytes, replaced identities, links and frozen-s
         fs.writeFileSync(f.target, 'before');
       } else fs.writeFileSync(f.target, 'external');
       const changed = id(f.target);
-      const result = commitWithBridgeRetry(t, f, engine);
+      const result = bridged.commit(f, engine);
+      if (!result) { gaveUp = true; continue; }
       assert.equal(result.code, 5);
       assert.equal(result.reason, replace ? 'isolate_file_id_mismatch' : 'isolate_hash_mismatch');
       assert.equal(id(f.target), changed);
@@ -231,6 +247,7 @@ test('Both engines reject changed bytes, replaced identities, links and frozen-s
     assert.equal(fs.readFileSync(external, 'utf8'), 'before');
     assert.ok(fs.lstatSync(path.join(f.repoRoot, 'leaf')).isSymbolicLink());
   }
+  if (gaveUp) bridged.judge();
 });
 
 for (const [writer, reader] of [['require', 'off'], ['off', 'require']]) {
@@ -260,7 +277,9 @@ for (const [writer, reader] of [['require', 'off'], ['off', 'require']]) {
       assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
       assert.equal(wal.recoverOrRollbackWal(f).note, 'no_wal');
       if (step !== 'STEP1_ISOLATING') assert.notEqual(id(path.join(result.archiveDir, 'old-0')), original);
-      const retry = commitWithBridgeRetry(t, f, reader);
+      const bridged = bridgeCommits(t, reader === 'off');
+      const retry = bridged.commit(f, reader);
+      if (!retry) return bridged.judge();
       assert.equal(retry.code, 0, JSON.stringify(retry));
       assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
     });
