@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>synk.im 홈 시안 셋</title>
+<link rel="icon" href="img/synk-master-dark.svg">
+<link rel="stylesheet" href="base.css">
+<style>
+body{font-family:var(--kr);letter-spacing:-.02em;--pad:clamp(20px,3.4vw,48px)}
+header{display:flex;justify-content:space-between;align-items:center;padding:28px var(--pad)}
+header img{width:97px;height:24px}
+header nav{display:flex;gap:28px;font-size:17px;font-weight:600}
+section{border-top:1px solid #0a0a0a;padding:26px var(--pad) 84px}
+.head{display:flex;align-items:end;justify-content:space-between;gap:40px;margin-bottom:26px}
+.head h2{font-size:clamp(44px,6.4vw,92px);font-weight:700;letter-spacing:-.06em;line-height:1.04;white-space:nowrap}
+.head h2 b{font-family:'Inter Tight',var(--kr);font-weight:300;margin-right:.28em}
+.head p{max-width:25em;font-size:18px;line-height:1.6}
+.look{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;--h:calc((100vw - var(--pad)*2 - 20px)/(1.6 + .4621));--h:min(calc((100vw - var(--pad)*2 - 20px)/2.0621),860px);justify-content:start}
+.view{position:relative;display:block;overflow:hidden;background:#0a0a0a;height:var(--h)}
+.pc{width:calc(var(--h)*1.6)}
+.mo{width:calc(var(--h)*.4621)}
+.view iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none}
+.pc iframe{width:1440px;height:900px;transform:scale(calc(tan(atan2(var(--h),900px))))}
+.mo iframe{width:390px;height:844px;transform:scale(calc(tan(atan2(var(--h),844px))))}
+.view::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px rgba(10,10,10,.14)}
+.open{display:inline-block;margin-top:18px;font-size:19px;font-weight:700}
+.ref{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:44px}
+.ref img{width:100%;height:auto}
+.ref figcaption{margin-top:12px;font-size:16px;line-height:1.6}
+.ref b{display:block;font-size:18px}
+.ref a{font-weight:600;text-decoration:none}
+.ref a::after{content:' ↗'}
+table{border-collapse:collapse;font-size:18px;width:100%;max-width:860px}
+th,td{text-align:left;padding:14px 0;border-bottom:1px solid #0a0a0a;font-weight:400}
+thead th,tbody th{font-weight:700}
+td{font-family:'Inter Tight',var(--kr);font-variant-numeric:tabular-nums}
+.note{margin-top:22px;max-width:40em;font-size:16px;line-height:1.65}
+@media (max-width:760px){
+  .head{display:block}.head p{margin-top:12px;font-size:17px}
+  .look{--h:calc((100vw - 40px)/1.6);grid-template-columns:1fr}
+  .mo{--h:calc((100vw - 40px)*1.3);margin-top:0}
+  .ref{grid-template-columns:1fr}
+  header nav{gap:18px;font-size:16px}
+}
+</style>
+</head>
+<body>
+<header><img src="img/synk-master-dark.svg" alt="SYNK" width="97" height="24"><nav><a href="#a">A 밤과 낮</a><a href="#b">B 눈높이</a><a href="#c">C 무대</a></nav></header>
+
+<section id="a">
+  <div class="head"><h2><b>A</b>밤과 낮</h2><p>첫 화면을 둘로 나눠 NOCTIN의 밤과 RIVET의 낮을 함께 틉니다. 아래로는 작품 하나가 한 화면씩 섭니다.</p></div>
+  <div class="look"><a class="view pc" href="a.html" target="_blank" aria-label="시안 A를 PC 크기로 열기"><iframe src="a.html" title="시안 A PC" loading="lazy" scrolling="no" tabindex="-1"></iframe></a><a class="view mo" href="a.html" target="_blank" aria-label="시안 A의 휴대폰 화면"><iframe src="a.html" title="시안 A 휴대폰" loading="lazy" scrolling="no" tabindex="-1"></iframe></a></div>
+  <a class="open" href="a.html" target="_blank">A 크게 보기</a>
+  <div class="ref">
+    <figure><img src="/ref/a24.jpg" alt="A24 홈페이지" loading="lazy"><figcaption><b>A24</b>작품 하나가 한 화면, 이름이 화면 폭을 채운다.<br><a href="https://www.awwwards.com/sites/a24" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.10.26</a></figcaption></figure>
+    <figure><img src="/ref/division.jpg" alt="Division 홈페이지" loading="lazy"><figcaption><b>Division</b>화면을 둘로 갈라 다른 두 세계를 붙인다.<br><a href="https://campaignbrief.com/?p=288846" target="_blank" rel="noopener">D&amp;AD 올해의 제작사 2025, 5년 연속</a> 홈페이지 상은 찾지 못했다.</figcaption></figure>
+    <figure><img src="/ref/preymaker.jpg" alt="Preymaker 홈페이지" loading="lazy"><figcaption><b>Preymaker</b>설명 없이 작품과 작품이 여백 없이 맞닿는다.<br><a href="https://www.awwwards.com/sites/preymaker" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.11.14, 7.26점</a></figcaption></figure>
+  </div>
+</section>
+
+<section id="b">
+  <div class="head"><h2><b>B</b>눈높이</h2><p>아이돌 여덟과 캐릭터 여섯의 눈높이를 똑같이 맞춰 한 줄로 세웠습니다. 얼굴을 가리키면 그 칸이 넓어지고, 작품 목록은 가리킨 줄만 열립니다.</p></div>
+  <div class="look"><a class="view pc" href="b.html" target="_blank" aria-label="시안 B를 PC 크기로 열기"><iframe src="b.html" title="시안 B PC" loading="lazy" scrolling="no" tabindex="-1"></iframe></a><a class="view mo" href="b.html" target="_blank" aria-label="시안 B의 휴대폰 화면"><iframe src="b.html" title="시안 B 휴대폰" loading="lazy" scrolling="no" tabindex="-1"></iframe></a></div>
+  <a class="open" href="b.html" target="_blank">B 크게 보기</a>
+  <div class="ref">
+    <figure><img src="/ref/fellowship.jpg" alt="Fellowship 홈페이지" loading="lazy"><figcaption><b>Fellowship</b>흰 바탕에 작품만 색을 낸다.<br><a href="https://www.siteinspire.com/website/13691-fellowship" target="_blank" rel="noopener">siteinspire 선정 2026.12.09</a></figcaption></figure>
+    <figure><img src="/ref/t11-band.jpg" alt="T11 홈페이지" loading="lazy"><figcaption><b>T11</b>흰 화면을 가로지르는 인물 띠.<br><a href="https://www.cssdesignawards.com/sites/t11/49112" target="_blank" rel="noopener">CSS Design Awards 오늘의 사이트 2026.04.10, 8.41점</a></figcaption></figure>
+    <figure><img src="/ref/fineacts.jpg" alt="Fine Acts 홈페이지" loading="lazy"><figcaption><b>Fine Acts</b>칸마다 큰 낱말 하나로 끝낸다.<br><a href="https://www.awwwards.com/sites/fine-acts" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.12.13, 7.33점</a></figcaption></figure>
+  </div>
+</section>
+
+<section id="c">
+  <div class="head"><h2><b>C</b>무대</h2><p>검은 무대 하나에 작품이 차례로 섭니다. 이름은 늘 주인공 뒤에 서고, 영상이 끝나면 다음 작품으로 넘어갑니다.</p></div>
+  <div class="look"><a class="view pc" href="c.html" target="_blank" aria-label="시안 C를 PC 크기로 열기"><iframe src="c.html" title="시안 C PC" loading="lazy" scrolling="no" tabindex="-1"></iframe></a><a class="view mo" href="c.html" target="_blank" aria-label="시안 C의 휴대폰 화면"><iframe src="c.html" title="시안 C 휴대폰" loading="lazy" scrolling="no" tabindex="-1"></iframe></a></div>
+  <a class="open" href="c.html" target="_blank">C 크게 보기</a>
+  <div class="ref">
+    <figure><img src="/ref/daddyyankee.jpg" alt="Daddy Yankee 홈페이지" loading="lazy"><figcaption><b>Daddy Yankee</b>거대한 글자가 인물 뒤에 선다.<br><a href="https://www.awwwards.com/sites/daddy-yankee" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.12.01</a></figcaption></figure>
+    <figure><img src="/ref/pantheon.jpg" alt="Pantheon Media Group 홈페이지" loading="lazy"><figcaption><b>Pantheon Media Group</b>한 화면에서 작품만 차례로 바뀐다. 쪽 전체가 99자다.<br><a href="https://www.awwwards.com/sites/pantheon-media-group" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2025.09.22, 7.46점</a></figcaption></figure>
+    <figure><img src="/ref/t11-list.jpg" alt="T11 홈페이지의 이름 목록" loading="lazy"><figcaption><b>T11</b>이름 목록에서 지금 것 하나만 진하다.<br><a href="https://www.cssdesignawards.com/sites/t11/49112" target="_blank" rel="noopener">CSS Design Awards 오늘의 사이트 2026.04.10, 8.41점</a></figcaption></figure>
+  </div>
+</section>
+
+<section id="num">
+  <table>
+    <thead><tr><th scope="col">PC 화면</th><th scope="col">지금 홈</th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">글자 수</th><td>704</td><td>381</td><td>407</td><td>323</td></tr>
+      <tr><th scope="row">세로 길이(px)</th><td>5,241</td><td>5,085</td><td>3,570</td><td>1,800</td></tr>
+      <tr><th scope="row">글자 크기 종류</th><td>20</td><td>9</td><td>7</td><td>9</td></tr>
+    </tbody>
+  </table>
+  <p class="note">문장은 모두 synk.im에 이미 공개된 문구에서 골랐고 새로 지은 문장은 없습니다. 영상은 NOCTIN과 RIVET의 EP.03, 수상작 두 편, 새 정본 여섯 친구로 바꿨습니다.</p>
+</section>
+</body>
+</html>

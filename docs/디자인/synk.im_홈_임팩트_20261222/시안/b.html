@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>SYNK 홈 시안 B, 눈높이</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 원칙: 흰 종이 위에 한 줄. 사람과 캐릭터의 눈이 모두 같은 높이에 있고, 고른 것만 열린다 */
+.top{position:relative}
+.fact{font-family:var(--kr);font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.5}
+
+/* 1. 문장과 눈높이 한 줄 */
+.first{display:flex;flex-direction:column;min-height:100svh;overflow:hidden}
+.say{font-family:var(--kr);font-size:min(10.72vw,19.4svh);line-height:1.02;letter-spacing:-.055em;padding:0 var(--pad);margin:auto 0;white-space:nowrap}
+.say>*{display:block;margin-left:-.045em}
+.say i{font-style:normal;font-weight:300}
+.say b{font-weight:700}
+.line{position:relative;--H:min(25.8vw,42svh);--L:52px;height:calc(var(--H) + var(--L));flex:none}
+.line video{position:absolute;inset:0;width:100%;height:var(--H);opacity:0;pointer-events:none}
+.line canvas{position:absolute;inset:0;width:100%;height:100%}
+.line ul{position:absolute;inset:0;list-style:none}
+.line li{position:absolute;top:0;height:100%;width:7.1428%}
+.line a{display:flex;align-items:flex-end;justify-content:center;height:100%;font-family:var(--kr);font-size:15px;font-weight:400;letter-spacing:-.02em;line-height:var(--L);outline-offset:-3px}
+.line li.on a{font-weight:700}
+
+/* 2. 고르면 열리는 목록 */
+.rows{--n:5;--open:5.2;--h:calc(var(--box)/(var(--n) - 1 + var(--open)));--box:max(100svh,660px);height:var(--box);display:flex;flex-direction:column;border-bottom:1px solid #0a0a0a}
+.row{position:relative;display:block;flex:1 1 0;min-height:0;overflow:hidden;border-top:1px solid #0a0a0a;color:#0a0a0a;transition:flex-grow .6s var(--ease)}
+.row h2,.flat h2{font-family:var(--kr);font-size:min(5.5vw,8.6svh);font-weight:700;letter-spacing:-.055em;line-height:1;white-space:nowrap;margin-left:-.04em}
+.row .t{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;height:var(--h);padding:0 var(--pad)}
+.row .m{position:absolute;left:0;right:0;top:50%;height:calc(var(--h)*var(--open));transform:translateY(-50%);visibility:hidden;overflow:hidden}
+.row .m video{width:100%;height:100%;object-fit:cover}
+.row .m::after{content:'';position:absolute;inset:0 0 auto;height:calc(var(--h)*1.35);background:var(--veil,none)}
+.row.on{flex-grow:var(--open)}
+.row.on .m{visibility:visible}
+.row.on.w{color:#fff}
+.row .scene{position:absolute;left:-9.5vw;right:-1.5vw;top:-9.4vw}
+.row .scene img,.row .scene video{width:100%;height:auto}
+.row .scene video{margin-top:-1px}
+.flat{display:flex;align-items:center;justify-content:space-between;height:calc(max(100svh,660px)/9.2);padding:0 var(--pad);border-bottom:1px solid #0a0a0a;transition:background .2s,color .2s}
+.flat:hover,.flat:focus-visible{background:#0a0a0a;color:#fff}
+
+/* 3. 여섯 친구가 가로줄 위를 걷는다 */
+.walk{position:relative;display:block;color:#0a0a0a;overflow:hidden}
+.walk img{display:block;width:100%;height:auto;max-height:100svh;object-fit:cover;object-position:50% 70%}
+.walk .fact{position:absolute;right:var(--pad);top:34px}
+
+/* 4. 끝 */
+.end{padding:min(11vw,18svh) var(--pad) 34px;font-family:var(--kr);overflow:hidden}
+.mail{display:block;font-family:'Inter Tight',var(--kr);font-weight:300;font-size:17.4vw;letter-spacing:-.07em;line-height:1;margin-left:-.055em;white-space:nowrap}
+.end .cols{display:grid;grid-template-columns:4fr 8fr;gap:40px;margin-top:min(8vw,13svh)}
+.end nav{display:grid;justify-items:start;align-content:start}
+.end nav a{padding:5px 0;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.won{list-style:none;font-size:17px;letter-spacing:-.02em}
+.won li{display:grid;grid-template-columns:5.2em 10em 1fr;gap:16px;padding:5px 0;line-height:1.5}
+.won b{font-weight:600}
+.wonh{font-size:17px;font-weight:700;letter-spacing:-.02em;padding:5px 0}
+.legal{margin-top:56px;font-size:14px;line-height:1.7;letter-spacing:-.015em}
+.legal a{display:inline-block;margin-right:18px;font-weight:600}
+/* 멈춤 단추는 멈출 띠 위에 둔다. 첫 칸은 늘 어두운 옷이라 흰 표시가 읽힌다 */
+.line .pause{position:absolute;z-index:2;left:calc(var(--pad) - 15px);top:calc(var(--H) - 52px);color:#fff}
+
+@media (max-width:760px),(max-width:1100px) and (orientation:portrait){
+  .fact{font-size:15px}
+  .first{min-height:min(100svh,860px)}
+  .say{font-size:min(20.4vw,12svh);line-height:1.03}
+  .say .cut{display:block}
+  .line{--H:min(50.6vw,25svh);--L:26px;height:calc((var(--H) + var(--L))*2);margin-bottom:10px}
+  .line li{width:14.2857%;height:50%}
+  .line li:nth-child(n+8){top:50%}
+  .line a{font-size:13px}
+  .rows{height:auto;display:block;--h:68px}
+  .row{height:calc(75vw + 46px)}
+  .row h2,.flat h2{font-size:42px}
+  .row .m{visibility:visible;top:0;height:75vw;transform:none}
+  .row .t{display:block;height:100%;padding:16px var(--pad)}
+  .row .fact{position:absolute;left:var(--pad);bottom:0;line-height:46px;color:#0a0a0a}
+  .row.wm{color:#fff}
+  .row .scene{left:-106%;right:-8%;top:-15vw}
+  .flat{display:block;height:auto;padding:20px var(--pad) 18px}
+  .flat .fact{margin-top:6px}
+  .walk .fact{position:static;padding:0 var(--pad);line-height:46px}
+  .end{padding:72px var(--pad) 26px}
+  .mail{font-size:16.3vw}
+  .end .cols{grid-template-columns:1fr;gap:44px;margin-top:56px}
+  .won li{grid-template-columns:4.6em 1fr;gap:2px 12px;font-size:15px;padding:8px 0}
+  .won li span{grid-column:2}
+  .wonh{font-size:15px}
+  .line .pause{left:0;top:calc(var(--H) - 44px)}
+  .legal{margin-top:44px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#works">본문 바로가기</a>
+
+<main>
+<section class="first">
+  <header class="top">
+    <a class="logo" href="https://synk.im/" aria-label="SYNK 홈"><img src="img/synk-master-dark.svg" alt=""></a>
+    <p class="what">콘텐츠와 업무용 AI 도구, 실무 교육</p>
+    <nav aria-label="주요 메뉴"><a href="https://synk.im/entertainment/">엔터테인먼트</a><a href="https://synk.im/shift/">SHIFT</a><a href="https://synk.im/founder/">회사 소개</a><span class="lang"><a href="https://synk.im/" aria-current="true">한글</a><a href="https://synk.im/en/" lang="en">ENG</a><a href="https://synk.im/reserve/?lang=mn&from=synk-nav" lang="mn">MN</a></span></nav>
+  </header>
+  <h1 class="say"><i>즐거울 때,</i> <b>가장 빠르게 <span class="cut">흡수됩니다.</span></b></h1>
+  <div class="line" id="line">
+    <video data-loop muted loop playsinline preload="auto" aria-hidden="true"></video>
+    <canvas aria-hidden="true"></canvas>
+    <ul></ul>
+    <button class="pause" type="button" aria-label="화면 속 영상 멈춤"><svg class="s" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+  </div>
+</section>
+
+<section class="rows" id="works" aria-label="작품과 제품">
+  <a class="row w wm on" href="https://www.youtube.com/shorts/NCYQDsb9SLs" data-film="media/film-noctin.mp4" data-name="NOCTIN  ZERO HOUR">
+    <div class="m"><video data-loop muted loop playsinline preload="metadata" poster="media/row-noctin.jpg" src="media/row-noctin.mp4"></video></div>
+    <div class="t"><h2>NOCTIN</h2><p class="fact">4인조 버추얼 그룹</p></div></a>
+  <a class="row w wm" style="--veil:linear-gradient(rgba(14,34,66,.62),rgba(14,34,66,0))" href="https://www.youtube.com/shorts/Iv__1s4PZ-s" data-film="media/film-rivet.mp4" data-name="RIVET  SOLAR DRIFT">
+    <div class="m"><video data-loop muted loop playsinline preload="metadata" poster="media/row-rivet.jpg" src="media/row-rivet.mp4"></video></div>
+    <div class="t"><h2>RIVET</h2><p class="fact">4인조 버추얼 걸그룹</p></div></a>
+  <a class="row film" href="https://synk.im/studio/" data-film="https://cdn.synk.im/site/v1/studio/27ff84b8bcf5025e/pulse-film-seoullo-169-ko-20261215.mp4" data-name="다리가 기억하는 것" data-cues='[[0,""],[3.292,"w wm"],[6.833,"w wm"],[10.292,""],[13.833,"w wm"]]'>
+    <div class="m"><video data-loop muted loop playsinline preload="metadata" poster="media/bridge.jpg" src="media/bridge.mp4"></video></div>
+    <div class="t"><h2>다리가 기억하는 것</h2><p class="fact">2026 서울로미디어캔버스 단편 애니메이션 공모 당선</p></div></a>
+  <a class="row" style="--veil:linear-gradient(rgba(255,255,255,.86) 35%,rgba(255,255,255,0))" href="https://synk.im/studio/" data-film="https://cdn.synk.im/site/v1/studio/84d9fe2f9fffb32c/works-jamkkan-20261215.mp4" data-name="잠깐">
+    <div class="m"><video data-loop muted loop playsinline preload="metadata" poster="media/row-jamkkan.jpg" src="media/row-jamkkan.mp4"></video></div>
+    <div class="t"><h2>잠깐</h2><p class="fact">유스업 SDGs 공모전 숏츠 부문 대상</p></div></a>
+  <a class="row" href="https://synk.im/shift/solio/">
+    <div class="m"><div class="scene"><img src="img/wall.webp" alt="" width="2560" height="360"><video data-loop muted loop playsinline preload="metadata" poster="media/office.jpg" src="media/office.mp4" width="2560" height="1600"></video></div></div>
+    <div class="t"><h2>솔리오</h2><p class="fact">업무용 AI PC 앱</p></div></a>
+</section>
+<a class="flat" href="https://synk.im/studio/"><h2>광고 제작</h2><p class="fact">브랜드 영상과 AI 모델 광고</p></a>
+<a class="flat" href="https://synk.im/ai/"><h2>AI 활용 강의</h2><p class="fact">1기 모집 중, 무료 실습과 출강</p></a>
+<a class="walk" href="https://synk.im/entertainment/artist/#characters"><picture><source media="(max-width:760px)" srcset="img/originals-selfie-20261219.webp" width="1600" height="900"><img src="img/originals-walk-20261219.webp" alt="함께 모인 SYNK 오리지널 캐릭터들" width="2000" height="1126" loading="lazy" decoding="async"></picture><h2 class="fact">오리지널 캐릭터</h2></a>
+</main>
+
+<footer class="end">
+  <a class="mail" href="mailto:hello@synk.im">hello@synk.im</a>
+  <div class="cols">
+    <nav aria-label="문의와 안내"><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform">웹 문의 양식</a><a href="https://synk.im/diagnosis/">60초 맞춤 진단</a><a href="https://synk.im/reserve/">앱 사전예약</a></nav>
+    <div>
+      <h2 class="wonh">수상과 제작지원 선정</h2>
+      <ul class="won">
+        <li><b>우수상</b><b>첫 100일 동행</b><span>서울시 용산국제업무지구 AI 스마트도시 아이디어 공모</span></li>
+        <li><b>최종 선정</b><b>문 밖에 서서</b><span>2026 CTS 국제 AI 단편영화 제작지원사업</span></li>
+      </ul>
+      <p class="legal"><a href="https://synk.im/privacy/">개인정보처리방침</a><a href="https://synk.im/terms/">이용약관</a><a href="https://synk.im/data-deletion/">데이터 삭제</a><a href="https://synk.im/shift/solio/#synk-id">SYNK ID와 Gmail 연결 안내</a><br>SYNK ID로 통합 로그인하면 솔리오를 비롯한 SYNK 서비스를 이어서 이용할 수 있습니다. © 2026 SYNK</p>
+    </div>
+  </div>
+</footer>
+
+<dialog class="player" aria-label="영상 전체 보기"><video playsinline></video><p class="name"></p><button class="close" type="button">닫기</button><div class="bar" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></dialog>
+
+<script>
+// 눈높이 한 줄: 영상 한 편(7x2 칸)을 열네 띠로 나눠 그린다. 어느 띠가 넓어져도 눈은 같은 높이에 남는다
+(() => {
+  const A = 'https://synk.im/entertainment/artist/', N = 14, CW = 420, CH = 810, D = 150, EY = 350;
+  const who = [['태혁', 'noctin'], ['솔리오', 'characters'], ['제이든', 'noctin'], ['노야', 'characters'], ['도하', 'noctin'], ['카일', 'noctin'], ['루이', 'rivet'], ['몽글', 'characters'], ['레아', 'rivet'], ['유주', 'characters'], ['윤슬', 'rivet'], ['비토', 'characters'], ['카린', 'rivet'], ['모루', 'characters']];
+  const box = document.getElementById('line'), v = box.querySelector('video'), cv = box.querySelector('canvas'), cx = cv.getContext('2d', { alpha: false }), ul = box.querySelector('ul');
+  const small = matchMedia('(max-width:760px),(max-width:1100px) and (orientation:portrait)');
+  ul.innerHTML = who.map(([n, g]) => `<li><a href="${A}#${g}" aria-label="${n}${g === 'characters' ? ', 오리지널 캐릭터' : ', ' + g.toUpperCase()}">${n}</a></li>`).join('');
+  const li = [...ul.children], now = new Float32Array(N), to = new Float32Array(N);
+  const file = small.matches ? 'media/eyes-m' : 'media/eyes';
+  v.poster = file + '.jpg'; v.src = file + '.mp4';
+  const still = new Image(); still.onload = () => { dirty = true; }; still.src = v.poster;
+  let W = 0, H = 0, L = 0, cols = 14, k = 1, dirty = true, live = false;
+  const size = () => {
+    const r = box.getBoundingClientRect(), s = getComputedStyle(box); k = Math.min(2, devicePixelRatio || 1);
+    cols = small.matches ? 7 : 14; L = parseFloat(getComputedStyle(li[0].firstChild).lineHeight); W = r.width; H = r.height / (N / cols) - L;
+    cv.width = Math.round(W * k); cv.height = Math.round(r.height * k); dirty = true;
+  };
+  const draw = () => {
+    const src = v.readyState > 1 ? v : still.complete && still.naturalWidth ? still : null; if (!src) return;
+    const f = (src.videoWidth || src.naturalWidth) / (CW * 7), e0 = .66 * W / cols, y0 = H * EY / CH;
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.imageSmoothingQuality = 'high';
+    for (let r = 0; r < N / cols; r++) {
+      let sum = 0, at = 0; for (let c = 0; c < cols; c++) sum += 1 + 1.25 * now[r * cols + c];
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c, w = W * (1 + 1.25 * now[i]) / sum, x0 = Math.round(at * k), x1 = Math.round((at + w) * k), z = Math.max(H / CH, e0 * (1 + .34 * now[i]) / D, w / (CW - 2));
+        const sw = (x1 - x0) / k / z, sh = H / z;
+        cx.drawImage(src, ((i % 7) * CW + CW / 2 - sw / 2) * f, ((i / 7 | 0) * CH + Math.max(0, EY - y0 / z)) * f, sw * f, Math.min(sh, CH) * f, x0, Math.round(r * (H + L) * k), x1 - x0, Math.round(H * k));
+        li[i].style.left = at + 'px'; li[i].style.width = w + 'px'; at += w;
+      }
+    }
+  };
+  let last = 0;
+  const tick = t => {
+    if (!live) return; const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; let moving = false;
+    for (let i = 0; i < N; i++) { const d = to[i] - now[i]; if (Math.abs(d) > .002) { now[i] += d * (1 - Math.exp(-dt * 9)); moving = true; } else now[i] = to[i]; }
+    if (dirty || moving) { dirty = false; draw(); }
+    requestAnimationFrame(tick);
+  };
+  if (v.requestVideoFrameCallback) { const g = () => { dirty = true; v.requestVideoFrameCallback(g); }; v.requestVideoFrameCallback(g); } else v.addEventListener('timeupdate', () => dirty = true);
+  v.addEventListener('loadeddata', () => dirty = true);
+  const pick = i => { to.fill(0); li.forEach((x, n) => x.classList.toggle('on', n === i)); if (i >= 0) to[i] = 1; dirty = true; };
+  li.forEach((x, i) => { x.addEventListener('pointerenter', e => e.pointerType === 'mouse' && pick(i)); x.addEventListener('focusin', () => x.firstChild.matches(':focus-visible') && pick(i)); });
+  ul.addEventListener('pointerleave', () => pick(-1)); ul.addEventListener('focusout', e => ul.contains(e.relatedTarget) || pick(-1));
+  new ResizeObserver(size).observe(box); size();
+  new IntersectionObserver(es => { const on = es[0].isIntersecting; if (on && !live) { live = true; requestAnimationFrame(tick); } else if (!on) live = false; }).observe(box);
+  window.__line = { pick };
+})();
+
+// 고르면 열리는 목록: 가리키거나 누르면 그 줄만 열린다
+(() => {
+  const rows = [...document.querySelectorAll('.row')], small = matchMedia('(max-width:760px),(max-width:1100px) and (orientation:portrait)');
+  const open = r => rows.forEach(x => x.classList.toggle('on', x === r));
+  rows.forEach(r => {
+    r.addEventListener('pointerenter', e => e.pointerType === 'mouse' && open(r));
+    r.addEventListener('focus', () => r.matches(':focus-visible') && open(r));
+    r.addEventListener('click', e => { if (!small.matches && !r.classList.contains('on')) { e.preventDefault(); e.stopPropagation(); open(r); } }, true);
+  });
+})();
+</script>
+<script src="base.js" type="module"></script>
+</body>
+</html>

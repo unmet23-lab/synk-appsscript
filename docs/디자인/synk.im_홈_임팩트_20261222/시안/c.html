@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>SYNK 홈 시안 C, 무대</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="base.css">
+<style>
+/* 원칙: 한 화면이 전부다. 이름은 무대 폭만 하고, 주인공은 언제나 이름 앞에 선다 */
+body{background:#0a0a0a;color:#fff}
+.stage{position:relative;height:100svh;min-height:600px;--foot:150px;--sh:calc(max(100svh,600px) - var(--foot));container-type:inline-size;overflow:hidden}
+.stage .top nav,.stage .top .what{color:#fff}
+.stage.nk .top nav,.stage.nk .top .what{color:#0a0a0a}
+.stage .top .logo .k{opacity:0}
+.stage.nk .top .logo .k{opacity:1}
+.stage.nk .top .logo .w{opacity:0}
+.slide{position:absolute;inset:0 0 auto;height:var(--sh);opacity:0;visibility:hidden;transition:opacity .45s linear,visibility 0s .45s;display:block;--fw:min(calc((var(--sh) - 88px)*.75),46cqw);--fh:calc(var(--fw)/.75);--ft:calc(var(--sh) - var(--fh));--fl:calc(50cqw - var(--fw)/2);--in:#fff}
+.slide.on{opacity:1;visibility:visible;transition:opacity .45s linear}
+.slide video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.frame{position:absolute;left:var(--fl);top:var(--ft);width:var(--fw);height:var(--fh);overflow:hidden;background:#0a0a0a}
+.frame canvas{position:absolute;inset:0;width:100%;height:100%}
+.word{position:absolute;left:0;top:var(--wy);width:100cqw;padding:0 var(--pad);display:block;text-align:center;font-family:var(--kr);font-weight:700;letter-spacing:-.06em;line-height:1;white-space:nowrap;font-size:var(--ws);color:#fff}
+.word img{width:100%;height:auto}
+.frame .word{left:calc(var(--fl)*-1);top:calc(var(--wy) - var(--ft));color:var(--in)}
+.wide{--fw:100cqw;--fh:var(--sh);--ft:0px;--fl:0px}
+.wide>.word{display:none}
+
+.s-noctin{--wy:calc(var(--ft) + var(--fh)*.045)}
+.s-rivet{--wy:calc(var(--ft) + var(--fh)*.09)}
+.s-bridge{--ws:min(13.15cqw,calc(var(--sh)*.3));--wy:calc(var(--sh)*.115)}
+.s-bridge.k{--in:#0a0a0a}
+.s-jam{--ws:min(40cqw,calc(var(--sh)*.72));--wy:calc(var(--ft) + var(--fh)*.02);--in:#0a0a0a;background:#fff}
+.s-jam .word{color:#0a0a0a}
+.s-solio{--ws:min(35cqw,calc(var(--sh)*.6));--wy:calc(var(--sh)*.085);--in:#fff}
+
+.foot{position:absolute;left:0;right:0;bottom:0;height:var(--foot);padding:24px var(--pad) 0;font-family:var(--kr)}
+.foot .a{display:flex;align-items:center;justify-content:space-between;gap:32px}
+.say{font-size:min(3.05cqw,46px);line-height:1.15;letter-spacing:-.05em;white-space:nowrap}
+.say i{font-style:normal;font-weight:300}
+.say b{font-weight:700}
+.fact{display:flex;align-items:center;gap:10px;min-height:44px;font-size:17px;font-weight:600;letter-spacing:-.02em;text-align:right;white-space:nowrap}
+.fact svg{width:13px;height:13px;fill:currentColor;display:none}
+.fact.film svg{display:block}
+.fact:hover{font-weight:800}
+.idx{display:flex;align-items:center;gap:clamp(18px,2.2cqw,34px);margin-top:14px;font-size:17px;letter-spacing:-.02em;list-style:none}
+.idx button,.idx a{position:relative;display:block;padding:10px 0;font-weight:400;white-space:nowrap}
+/* 고른 이름은 굵어지기만 한다. 굵을 때의 폭을 미리 잡아 줄이 밀리지 않는다 */
+.idx [data-t]::after{content:attr(data-t);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:800}
+.idx .on,.idx a:hover,.idx button:hover{font-weight:800}
+.idx .gap{flex:1}
+.idx .pause{width:24px;height:44px;padding:0;margin-right:-6px}
+
+/* 아래로 내리면 나오는 짧은 끝 */
+.end{overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:48px;min-height:100svh;padding:min(5vw,9svh) var(--pad) 30px;font-family:var(--kr);border-top:1px solid rgba(255,255,255,.22)}
+.do{display:grid;grid-template-columns:1fr 1fr;gap:var(--pad)}
+.do h2{font-size:min(6.2vw,96px);font-weight:700;letter-spacing:-.06em;line-height:1.05;margin-left:-.045em;white-space:nowrap}
+.do p{font-size:17px;font-weight:600;letter-spacing:-.02em;margin-top:14px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:var(--pad);font-size:17px;letter-spacing:-.02em}
+.cols nav{display:grid;justify-items:start;align-content:start}
+.cols nav a{padding:5px 0;font-weight:600}
+.won{list-style:none}
+.won li{display:grid;grid-template-columns:5.2em 1fr;gap:16px;padding:5px 0;line-height:1.5}
+.won b{font-weight:600}
+.wonh{font-weight:700;padding:5px 0}
+.legal{margin-top:40px;font-size:14px;line-height:1.7;letter-spacing:-.015em}
+.legal a{display:inline-block;margin-right:18px;font-weight:600}
+/* 무대의 마지막 이름은 회사다. 앞의 작품 이름들과 같은 폭으로 선다 */
+.end .sign{display:block;width:106.33%;max-width:none;height:auto;margin-left:-3.16%}
+
+@media (max-width:760px),(max-width:1100px) and (orientation:portrait){
+  .stage{min-height:560px;--foot:236px;--sh:calc(max(100svh,560px) - var(--foot))}
+  .slide{--fw:100cqw;--fh:var(--sh);--ft:0px;--fl:0px}
+  .slide>.word{display:none}
+  .s-noctin{--wy:calc(var(--sh)*.185)}
+  .s-rivet{--wy:calc(var(--sh)*.245)}
+  .s-bridge{--ws:12.7cqw;--wy:calc(var(--sh)*.165)}
+  .s-jam{--ws:50cqw;--wy:calc(var(--sh)*.142)}
+  .s-jam .frame::after{content:'';position:absolute;inset:0 0 auto;height:104px;background:linear-gradient(rgba(255,250,240,.72) 30%,rgba(255,250,240,0))}
+  .s-solio{--ws:35cqw;--wy:calc(var(--sh)*.235)}
+  /* 얼굴이 메뉴 뒤까지 올라오는 두 그룹은 위쪽을 살짝 눌러 흰 글자를 지킨다 */
+  .s-noctin .frame::after,.s-rivet .frame::after{content:'';position:absolute;inset:0 0 auto;height:112px;background:linear-gradient(rgba(10,10,10,.56) 45%,rgba(10,10,10,0))}
+  .foot{padding-top:16px}
+  .foot .a{display:block}
+  .say{font-size:min(9.6cqw,40px);line-height:1.12;white-space:normal}
+  .say i,.say b{display:block}
+  .fact{font-size:15px;margin-top:4px;min-height:36px}
+  .idx{flex-wrap:wrap;gap:0 16px;margin-top:6px;font-size:15px}
+  .idx button,.idx a{padding:8px 0}
+  .idx .gap{display:none}
+  .idx li:last-child{margin-left:auto}
+  .idx .pause{height:36px}
+  .end{display:block;min-height:0;padding:56px var(--pad) 26px}
+  .do,.cols{grid-template-columns:1fr;gap:40px}
+  .do h2{font-size:17vw}
+  .do p{margin-top:8px;font-size:15px}
+  .cols{margin-top:56px;font-size:15px}
+  .cols nav a{font-size:17px}
+  .legal{margin-top:40px}
+  .end .sign{margin-top:52px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#more">본문 바로가기</a>
+
+<main>
+<section class="stage" id="stage" aria-label="작품과 제품">
+  <a class="slide s-noctin on" data-nav="w" href="https://www.youtube.com/shorts/NCYQDsb9SLs" data-film="media/film-noctin.mp4" data-name="NOCTIN  ZERO HOUR" data-fact="4인조 버추얼 그룹" aria-label="NOCTIN ZERO HOUR 소리와 함께 보기">
+    <span class="word"><img src="img/word-noctin.svg" alt="" width="378" height="100"></span>
+    <span class="frame"><canvas class="bg"></canvas><span class="word"><img src="img/word-noctin.svg" alt="" width="378" height="100"></span><canvas class="fg"></canvas></span>
+    <video muted playsinline preload="auto"><source media="(max-width:760px),(max-width:1100px) and (orientation:portrait)" src="media/stage-noctin-m.mp4" type="video/mp4"><source src="media/stage-noctin.mp4" type="video/mp4"></video></a>
+  <a class="slide s-rivet" data-nav="w" href="https://www.youtube.com/shorts/Iv__1s4PZ-s" data-film="media/film-rivet.mp4" data-name="RIVET  SOLAR DRIFT" data-fact="4인조 버추얼 걸그룹" aria-label="RIVET SOLAR DRIFT 소리와 함께 보기" tabindex="-1">
+    <span class="word"><img src="img/word-rivet.svg" alt="" width="1929" height="369"></span>
+    <span class="frame"><canvas class="bg"></canvas><span class="word"><img src="img/word-rivet.svg" alt="" width="1929" height="369"></span><canvas class="fg"></canvas></span>
+    <video muted playsinline preload="metadata"><source media="(max-width:760px),(max-width:1100px) and (orientation:portrait)" src="media/stage-rivet-m.mp4" type="video/mp4"><source src="media/stage-rivet.mp4" type="video/mp4"></video></a>
+  <a class="slide wide s-bridge" data-split="y" data-cut="[[0,1],[1.667,0],[3.333,0],[5,1],[6.667,0]]" data-pos=".4" href="https://synk.im/studio/" data-film="https://cdn.synk.im/site/v1/studio/27ff84b8bcf5025e/pulse-film-seoullo-169-ko-20261215.mp4" data-name="다리가 기억하는 것" data-fact="2026 서울로미디어캔버스 단편 애니메이션 공모 당선" aria-label="다리가 기억하는 것 전체 보기" tabindex="-1">
+    <span class="frame"><canvas class="bg"></canvas><span class="word">다리가 기억하는 것</span><canvas class="fg"></canvas></span>
+    <video muted playsinline preload="metadata" src="media/stage-bridge.mp4"></video></a>
+  <a class="slide s-jam" data-nav="k" data-pos=".42" href="https://synk.im/studio/" data-film="https://cdn.synk.im/site/v1/studio/84d9fe2f9fffb32c/works-jamkkan-20261215.mp4" data-name="잠깐" data-fact="유스업 SDGs 공모전 숏츠 부문 대상" aria-label="잠깐 전체 보기" tabindex="-1">
+    <span class="word">잠깐</span>
+    <span class="frame"><canvas class="bg"></canvas><span class="word">잠깐</span><canvas class="fg"></canvas></span>
+    <video muted playsinline preload="metadata" src="media/stage-jam.mp4"></video></a>
+  <a class="slide wide s-solio" data-nav="w" data-split="y" data-pos=".584" href="https://synk.im/shift/solio/" data-fact="업무용 AI PC 앱" aria-label="솔리오, 업무용 AI PC 앱" tabindex="-1">
+    <span class="frame"><canvas class="bg"></canvas><span class="word">솔리오</span><canvas class="fg"></canvas></span>
+    <video muted playsinline preload="metadata" src="media/stage-solio.mp4"></video></a>
+
+  <header class="top">
+    <a class="logo" href="https://synk.im/" aria-label="SYNK 홈"><img class="w" src="img/synk-master-white.svg" alt=""><img class="k" src="img/synk-master-dark.svg" alt=""></a>
+    <p class="what">콘텐츠와 업무용 AI 도구, 실무 교육</p>
+    <nav aria-label="주요 메뉴"><a href="https://synk.im/entertainment/">엔터테인먼트</a><a href="https://synk.im/shift/">SHIFT</a><a href="https://synk.im/founder/">회사 소개</a><span class="lang"><a href="https://synk.im/" aria-current="true">한글</a><a href="https://synk.im/en/" lang="en">ENG</a><a href="https://synk.im/reserve/?lang=mn&from=synk-nav" lang="mn">MN</a></span></nav>
+  </header>
+
+  <div class="foot">
+    <div class="a"><h1 class="say"><i>즐거울 때,</i> <b>가장 빠르게 흡수됩니다.</b></h1><button class="fact film" type="button"><span>4인조 버추얼 그룹</span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 1 13 7 2.5 13z"/></svg></button></div>
+    <ul class="idx">
+      <li><button type="button" class="on" data-t="NOCTIN">NOCTIN</button></li>
+      <li><button type="button" data-t="RIVET">RIVET</button></li>
+      <li><button type="button" data-t="다리가 기억하는 것">다리가 기억하는 것</button></li>
+      <li><button type="button" data-t="잠깐">잠깐</button></li>
+      <li><button type="button" data-t="솔리오">솔리오</button></li>
+      <li class="gap" aria-hidden="true"></li>
+      <li><a href="https://synk.im/studio/" data-t="광고 제작">광고 제작</a></li>
+      <li><a href="https://synk.im/ai/" data-t="AI 활용 강의">AI 활용 강의</a></li>
+      <li><button class="pause" type="button" aria-label="화면 속 영상 멈춤"><svg class="s" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 1 13 7 2.5 13z"/></svg></button></li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer class="end" id="more">
+  <div class="do">
+    <a href="https://synk.im/studio/"><h2>광고 제작</h2><p>브랜드 영상과 AI 모델 광고</p></a>
+    <a href="https://synk.im/ai/"><h2>AI 활용 강의</h2><p>1기 모집 중, 무료 실습과 출강</p></a>
+  </div>
+  <div class="cols">
+    <nav aria-label="문의와 안내"><a href="mailto:hello@synk.im">hello@synk.im</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform">웹 문의 양식</a><a href="https://synk.im/diagnosis/">60초 맞춤 진단</a><a href="https://synk.im/reserve/">앱 사전예약</a></nav>
+    <div>
+      <h2 class="wonh">수상과 제작지원 선정</h2>
+      <ul class="won">
+        <li><b>우수상</b><span><b>첫 100일 동행</b> 서울시 용산국제업무지구 AI 스마트도시 아이디어 공모</span></li>
+        <li><b>최종 선정</b><span><b>문 밖에 서서</b> 2026 CTS 국제 AI 단편영화 제작지원사업</span></li>
+      </ul>
+      <p class="legal"><a href="https://synk.im/privacy/">개인정보처리방침</a><a href="https://synk.im/terms/">이용약관</a><a href="https://synk.im/data-deletion/">데이터 삭제</a><a href="https://synk.im/shift/solio/#synk-id">SYNK ID와 Gmail 연결 안내</a><br>SYNK ID로 통합 로그인하면 솔리오를 비롯한 SYNK 서비스를 이어서 이용할 수 있습니다. © 2026 SYNK</p>
+    </div>
+  </div>
+  <img class="sign" src="img/synk-master-white.svg" alt="SYNK" width="539" height="134">
+</footer>
+
+<dialog class="player" aria-label="영상 전체 보기"><video playsinline></video><p class="name"></p><button class="close" type="button">닫기</button><div class="bar" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></dialog>
+
+<script>
+// 무대: 영상 한 편에 그림과 가림막이 함께 들어 있다. 그림은 이름 뒤에, 가림막으로 떼어 낸 주인공은 이름 앞에 그린다
+(() => {
+  const stage = document.getElementById('stage'), slides = [...stage.querySelectorAll('.slide')], tabs = [...stage.querySelectorAll('.idx button[data-t]')], fact = stage.querySelector('.fact'), root = document.documentElement;
+  const small = matchMedia('(max-width:760px),(max-width:1100px) and (orientation:portrait)'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let at = 0, seen = true, away = false;
+
+  const VS = 'attribute vec2 p;varying vec2 t;void main(){t=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}';
+  const FS = 'precision mediump float;varying vec2 t;uniform sampler2D s;uniform vec4 c;uniform vec2 d;uniform vec2 e;void main(){vec2 q=c.xy+t*c.zw;vec2 a=clamp(q,e,1.-e);vec3 g=texture2D(s,a*(1.-d*.5)).rgb;float m=texture2D(s,a*(1.-d*.5)+d*.5).g;m=smoothstep(.06,.94,m);gl_FragColor=vec4(g*m,m);}';
+  const make = el => {
+    const v = el.querySelector('video'), bg = el.querySelector('.bg'), fg = el.querySelector('.fg'), b = bg.getContext('2d', { alpha: false }), g = fg.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }), split = el.dataset.split === 'y' ? [0, 1] : [1, 0], pos = Number(el.dataset.pos || .5), cut = el.dataset.cut ? JSON.parse(el.dataset.cut) : null;
+    let u = null;
+    if (g) {
+      const sh = (t, s) => { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); return o; }, pr = g.createProgram();
+      g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr); g.useProgram(pr);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+      const p = g.getAttribLocation(pr, 'p'); g.enableVertexAttribArray(p); g.vertexAttribPointer(p, 2, g.FLOAT, false, 0, 0);
+      g.bindTexture(g.TEXTURE_2D, g.createTexture()); for (const [k, x] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, x);
+      u = { c: g.getUniformLocation(pr, 'c'), d: g.getUniformLocation(pr, 'd'), e: g.getUniformLocation(pr, 'e') };
+    }
+    const draw = () => {
+      if (v.readyState < 2) return;
+      const vw = v.videoWidth / (1 + split[0]), vh = v.videoHeight / (1 + split[1]), k = Math.min(2, devicePixelRatio || 1), w = Math.round(bg.clientWidth * k), h = Math.round(bg.clientHeight * k); if (!w || !h) return;
+      if (bg.width !== w || bg.height !== h) { bg.width = fg.width = w; bg.height = fg.height = h; }
+      const r = Math.max(w / vw, h / vh), cw = w / r / vw, ch = h / r / vh, cx = (1 - cw) * pos, cy = (1 - ch) * (el.classList.contains('wide') ? .5 : .1);
+      b.drawImage(v, cx * vw, cy * vh, cw * vw, ch * vh, 0, 0, w, h);
+      if (u) { g.viewport(0, 0, w, h); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, v); g.uniform4f(u.c, cx, cy, cw, ch); g.uniform2f(u.d, split[0], split[1]); g.uniform2f(u.e, 1 / vw, 1 / vh); g.drawArrays(g.TRIANGLES, 0, 3); }
+      el.dataset.ready = '1';
+    };
+    const tone = t => { let dark = (small.matches && el.dataset.navm || el.dataset.nav) === 'k'; if (cut) { let i = cut.length - 1; while (i > 0 && cut[i][0] > t + .012) i--; dark = !!cut[i][1]; el.classList.toggle('k', dark); } if (slides[at] === el) stage.classList.toggle('nk', dark); };
+    const step = (_, m) => { tone(m ? m.mediaTime : v.currentTime); draw(); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(step) : 0; };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(step); else v.addEventListener('timeupdate', () => step());
+    v.addEventListener('loadeddata', () => { tone(v.currentTime); draw(); }); v.addEventListener('seeked', () => { tone(v.currentTime); draw(); });
+    v.addEventListener('ended', () => { if (slides[at] === el) go((at + 1) % slides.length); });
+    return { el, v, draw, tone };
+  };
+  const set = slides.map(make);
+  const playing = () => seen && !away && !root.classList.contains('stopped') && !document.querySelector('.player[open]');
+  const run = () => set.forEach((s, i) => { if (i === at && playing()) s.v.play().catch(() => {}); else s.v.pause(); });
+  function go(i, hold) {
+    if (i === at && !hold) { set[i].v.currentTime = 0; run(); return; }
+    at = i; const s = set[i]; if (s.v.readyState > 0) s.v.currentTime = 0;
+    slides.forEach((x, n) => { x.classList.toggle('on', n === i); x.tabIndex = n === i ? 0 : -1; }); tabs.forEach((x, n) => { x.classList.toggle('on', n === i); x.setAttribute('aria-pressed', n === i); });
+    fact.firstElementChild.textContent = s.el.dataset.fact; fact.classList.toggle('film', !!s.el.dataset.film); s.tone(0); s.draw(); run();
+    const nx = set[(i + 1) % set.length].v; if (nx.preload !== 'auto') nx.preload = 'auto';
+  }
+  tabs.forEach((t, i) => {
+    let w = 0; t.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') w = setTimeout(() => i !== at && go(i), 70); }); t.addEventListener('pointerleave', () => clearTimeout(w));
+    t.addEventListener('focus', () => t.matches(':focus-visible') && i !== at && go(i));
+    t.addEventListener('click', () => i === at ? slides[i].click() : go(i));
+  });
+  fact.addEventListener('click', () => slides[at].click());
+  new ResizeObserver(() => { set.forEach(s => s.draw()); set[at].tone(set[at].v.currentTime); }).observe(stage);
+  new IntersectionObserver(es => { seen = es[0].isIntersecting; run(); }, { threshold: .2 }).observe(stage);
+  document.addEventListener('visibilitychange', () => { away = document.hidden; run(); });
+  new MutationObserver(run).observe(root, { attributes: true, attributeFilter: ['class'] });
+  const pl = document.querySelector('.player'); new MutationObserver(run).observe(pl, { attributes: true, attributeFilter: ['open'] });
+  if (!calm) run();
+  window.__stage = { go, set, at: () => at };
+})();
+</script>
+<script src="base.js" type="module"></script>
+</body>
+</html>
