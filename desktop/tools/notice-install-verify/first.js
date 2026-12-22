@@ -1,4 +1,10 @@
 const beganAt = Date.now();
+// Elapsed time to observed state, including IPC and polling. Keep screenshots,
+// scripted pauses and time typing outside the individual action intervals.
+const actions = {};
+let actionStart;
+const begin = () => { actionStart = performance.now(); };
+const observed = key => { actions[key] = Math.round(performance.now() - actionStart); };
 w.setBackgroundThrottling(false);
 const until=async(expr,n=200)=>{for(let i=0;i<n;i++){if(await run(expr))return;await wait(130)}throw Error('Timeout '+expr)};
 const clickText=async t=>{const find="Array.from(document.querySelectorAll('button')).find(b=>b.getClientRects().length&&b.innerText.trim().startsWith("+JSON.stringify(t)+")&&!b.disabled)";await until('!!'+find);await run(find+'.click()')};
@@ -7,39 +13,49 @@ if(step==='1'){
  await until("!!"+button);
  await wait(2600);
  await shot('login');
+  begin();
  await run(button+'.click()');
 }
 await until("document.querySelector('#portal-entry')?.dataset.portalState==='entered'");
+if(step==='1') observed('signInToHomeMs');
 await wait(850);
 const ready = async (selector) => {
   const node = 'document.querySelector(' + JSON.stringify(selector) + ')';
   await until(node + '?.getClientRects().length && !' + node + '.disabled && !' + node + '.closest("[inert]")');
   await run(node + ".scrollIntoView({block:'center'}); " + node + '.click()');
 };
-const times = { homeMs: Date.now() - beganAt };
+const times = { homeMs: Date.now() - beganAt, actions };
+begin();
 await ready('[data-places-nav] [data-orb-act="place"][data-orb-arg="setup"]');
 await ready('[data-room="solio-shop"] [data-sec="work"] button[data-sh^="field:"]');
 await until("document.querySelector('[data-room=solio-design] [data-act=canon-save]')?.getClientRects().length");
+observed("openFieldsMs");
 times.fieldsMs = Date.now() - beganAt;
 await shot('shop-info');
 await wait(850);
 const snap=()=>run("synkDesktop.solioCanon.snapshot().then(r=>[r.ok,r.canon?.version,r.canon?.identity.industry,r.canon?.essence.products])");
 const input=async(sel,value)=>run("(()=>{const e=document.querySelector("+JSON.stringify(sel)+"); e.scrollIntoView({block:'center'}); e.focus();e.value="+JSON.stringify(value)+"; e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+begin();
 const initial=await snap();
+observed("readCanonMs");
 if(step==='1'){
   check('빈 정본에서 시작',initial[0]&&initial[1]===0);
   const field=label=>run("Array.from(document.querySelectorAll('label[for]')).find(l=>l.innerText.trim()==="+JSON.stringify(label)+")?.htmlFor");
   await input('#'+await field('업종'),'교육 창업 제조 수출');await wait(300);
   await input('#'+await field('상품과 서비스'),'수업 자료');await wait(500);
+  begin();
   await ready('[data-room=solio-design] [data-act=canon-save]');
   await until('synkDesktop.solioCanon.snapshot().then(x=>x.canon?.version===1)');
+  observed("saveCanonMs");
   await wait(400);
 } else check('다른 프로세스에 같은 정본이 남음',initial[1]===1&&initial[2]==='교육 창업 제조 수출'&&initial[3]==='수업 자료');
 const after=await snap();
 times.canonMs=Date.now()-beganAt;
 check('두 칸 저장과 다시 읽기',after[1]===1&&after[2]==='교육 창업 제조 수출'&&after[3]==='수업 자료');
 const text=step==='1'?'○ 업종: 교육 창업 제조 수출\n□ 제품: 동화책\n\n- 제출서류: 사업자등록증\n소재지: 공고 원문 확인':'① 상품: 수업 자료\n1. 구비서류: 신청서\n마감일은 첨부 참고';
+begin();
 const verify=await run('synkDesktop.solioCanon.snapshot().then(({sessionStamp,expectedVersion})=>synkDesktop.solioCanon.compareNotice({sessionStamp,expectedVersion,text:'+JSON.stringify(text)+'})).then(({ok,code,comparisons,preparation})=>({ok,code,comparisons,preparation}))');
+observed('compareNoticeMs');
 check('본체의 창 통신',verify.ok&&verify.comparisons[0].status==='sameText'&&verify.preparation.some(x=>x.kind==='documents'));
 
 const localRead=()=>run("document.querySelector('[data-room=solio-design]').innerText");
@@ -58,6 +74,7 @@ const hit=async(k)=>{
  await until(ref+"?.getClientRects().length&&!"+ref+".disabled");
  await run(ref+".scrollIntoView({block:'center'})");
  await wait(300);
+ if(k==="save-item") begin();
  await run(ref+".click()");
 };
 const board=()=>run("synkDesktop.solioCanon.snapshot().then(({sessionStamp,expectedVersion})=>synkDesktop.solioCanon.noticeBoard({sessionStamp,expectedVersion,op:'list'}))");
@@ -96,9 +113,12 @@ if(step==='1'){
  await capture('save-item','settings');
  await hit('save-item');
  await within('save',async()=>(await board()).items?.length===1);
+ observed('saveBoardMs');
  await wait(450);
+ begin();
  await run(ck+'.click()');
  await within('check',async()=>(await board()).items[0]?.checked?.length===1);
+ observed("saveProgressMs");
  times.firstWorkMs=Date.now()-beganAt;
  check('automatic progress save',true);
 }else{
@@ -108,8 +128,10 @@ if(step==='1'){
  const entry="Array.from(document.querySelectorAll('[data-board-action=open-item]')).find(el=>el.dataset.itemId==="+JSON.stringify(item.id)+")";
  await until(entry+'?.getClientRects().length&&!'+entry+'.disabled');
  await run(entry+".scrollIntoView({block:'center'})");
+ begin();
  await run(entry+".click()");
  await until(ck+'?.checked');
+ observed('restoreItemMs');
  check('reopened text',await view("h.querySelector('.sdz-notice-textarea').value==="+JSON.stringify(notice)));
  check('recompared saved plan',(await localRead()).includes('글자 일치'));
  check('checkbox restored',await run(ck+'.checked'));

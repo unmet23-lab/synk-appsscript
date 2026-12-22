@@ -95,7 +95,8 @@ function observe(config) {
         const run=expr=>w.executeJavaScript(expr,true);
         const shot=async name=>{await wait(320);w.invalidate();await wait(150);fs.writeFileSync(path.join(config.out,name+'.png'),(await w.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());screenshots.push(name)};
         const check=(name,ok)=>{checks.push({name,ok:!!ok});if(!ok)throw Error(name)};
-        const elapsed=Date.now()-began;
+        const loadedAt=Date.now(), elapsed=loadedAt-began;
+        const launchToLoadMs=loadedAt-config.launchAt;
         let update;for(let i=0;i<175;i++){update=await run('synkDesktop.updateStatus()');if(update.state==='current'||update.state==='error')break;await wait(80)}
         check('current signed feed without interaction',update.ok&&update.state==='current'&&update.currentVersion===app.getVersion()&&update.latestVersion===app.getVersion()&&update.currentBuildId===update.latestBuildId);
         check('startup did not require a button',startup.every(s=>!s.text&&!s.prompt&&s.state!=='error'));
@@ -104,13 +105,15 @@ function observe(config) {
         if(config.step!=='0')check('native login and restore',checks.some(x=>x.name===(config.step==='1'?'authorization_code':'refresh_token')));
         if(config.step==='1')check('one deadline notice sent to simulated notification service',notifications.length===1);
         if(config.step==='2')check('no duplicate notification after restart',notifications.length===0);
-        end(true,{...res,startup,urls,elapsed,update,notifications});
+        end(true,{...res,startup,urls,elapsed,launchToLoadMs,update,notifications});
       }catch(e){errors.push(String(e.stack).slice(0,1300));let text='';try{text=await w.executeJavaScript('document.body.innerText.slice(0,900)')}catch{}end(false,{text,urls});}
     });
   });
 }
 const tool=fs.readFileSync(path.join(root,'desktop/tools/verify-windows-startup-native.cjs'),'utf8');
 if(!process.env.GITHUB_ACTIONS||!process.env.RUNNER_TEMP)throw Error('Run in a disposable hosted runner only');
+// Host clock just before the isolated launcher prepares its environment and spawns Electron.
+input.launchAt=Date.now();
 eval(tool.slice(tool.indexOf('const env={...process.env,APPDATA:')).replace("LOCALAPPDATA:path.join(out,'profile/Local')","LOCALAPPDATA:process.platform==='win32'?process.env.LOCALAPPDATA:path.join(out,'profile/Local')"));
 
 
