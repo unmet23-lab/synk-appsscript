@@ -238,7 +238,7 @@ def evaluate(item, receipt, now, lib, task=None, installed_at=None, repair=None,
         elif not start or awake(start, now, spans) > dt.timedelta(hours=item.get('maxRunHours', 6)):
             state = 'interrupted'; codes.append('RUN_OVERRUN')
     if state in ('healthy', 'pending'):
-        # The age of the last success and the 6 hours after the 05:30 run count the time the PC was awake. Asleep it
+        # The age of the last success and the 6 hours after the 04:20 run count the time the PC was awake. Asleep it
         # runs no backup, and on waking every task runs again: the 10-20 12:30 media run started 5.6 minutes after the
         # 12:47 wake, the 30-minute OneDrive run at its next half hour. A schedule that does not run while the PC is
         # awake is reported at the same moment as before, since that time has no sleep to leave out.
@@ -566,7 +566,7 @@ def gather(root, lib, config, tasks, now, sleep_record=lambda: None):
                     again = lib.derive_status(moved, {}, now, alive=lib.process_alive)
                     if again['status'] == 'running': derived = again
                 elif derived['status'] == 'missed' and lib.instant(derived.get('nextExpectedAt')) and sleep_record():
-                    # It also counts the 6 hours after the 05:30 run on the wall clock. Ask it again at the moment as many
+                    # It also counts the 6 hours after the 04:20 run on the wall clock. Ask it again at the moment as many
                     # awake hours after that run as have passed; only a state the wall clock had turned into 'missed'
                     # (success, or a first run still to come) replaces the first answer.
                     due = lib.instant(derived['nextExpectedAt'])
