@@ -361,7 +361,7 @@ PATH 앱 준비 탭을 「고른 과정의 수속 한 장」으로 다시 짓기
 
 | 곳 | 증명 | 첫 화면 글자 / 쪽 전체 글자 / 크기 종류 |
 |---|---|---|
-| [A24](https://www.awwwards.com/sites/a24) | Awwwards 오늘의 사이트 2026-10-26 | 18 / 2,115 / 14 |
+| [A24](https://a24films.com/) | 홈페이지 상은 찾지 못함 | 18 / 2,115 / 14 |
 | Division | [D&AD 올해의 제작사 2025](https://campaignbrief.com/?p=288846)(회사 상이고 홈페이지 상은 찾지 못함) | 49 / 55 / 2 |
 | [Pantheon Media Group](https://www.awwwards.com/sites/pantheon-media-group) | 오늘의 사이트 2025-09-22, 7.46 | 86 / 99 / 3 |
 | [Preymaker](https://www.awwwards.com/sites/preymaker) | 오늘의 사이트 2026-11-14, 7.26 | 101 / 1,870 / 7 |
@@ -372,7 +372,7 @@ PATH 앱 준비 탭을 「고른 과정의 수속 한 장」으로 다시 짓기
 
 - **가져온 것:** ① 첫 화면은 작품이나 인물로 끝까지 채우고 글은 100자 안팎이다. ② 작품에는 이름 하나와 사실 한 줄만 붙인다. ③ 화면을 둘로 갈라 다른 두 세계를 붙이거나(Division), 이름을 인물 뒤에 세운다(Daddy Yankee, Pantheon). ④ 끝도 큰 낱말로 닫는다(Fine Acts).
 - **가져오지 않은 것:** 스크롤 붙잡기, 가로 흐름, 마우스를 따라다니는 사진.
-- **한계:** 상과 점수는 2026-12-22에 각 상 쪽에서 읽은 값이다. Daddy Yankee([오늘의 사이트 2026-12-01](https://www.awwwards.com/sites/daddy-yankee))는 점수를 찾지 못했다.
+- **한계:** 상과 점수는 2026-12-22에 각 상 쪽에서 읽은 값이다. Daddy Yankee([오늘의 사이트 2026-12-01](https://www.awwwards.com/sites/daddy-yankee))는 점수를 찾지 못했다. 처음에는 A24 공식 홈에 Awwwards 오늘의 사이트(2026-10-26)를 적었으나, 그 상은 디자이너 Ravi Klaassens의 비상업 실험작(a24.raviklaassens.com, CSS Design Awards 2026-10-02 8.51)이 받은 것이라 같은 날 바로잡았다. 이름이 같은 수상작은 상 쪽의 제작자와 주소까지 본다.
 - 캡처와 실측: 보관함 `조사/디자인참고_20261106/홈임팩트_20261222/`. 시안: [synk.im 홈 다시 짓기 README](../synk.im_홈_임팩트_20261222/README.md).
 
 ## 6. 다시 재는 법

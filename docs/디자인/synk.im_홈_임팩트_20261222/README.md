@@ -2,7 +2,7 @@
 
 유호님 말씀: 「지금 버전 홈페이지는 전체적으로 임펙트가 부족해서그런지 아니면 너무 조잡해서그런지 뭔가 방문자 입장에서 확 와닿는게 약간 부족해. … 한마디로 너무 설명투가 많아. … 그 툭 보여주는것들도 최신화안되어있는게 많거든」
 
-제미나이가 고친 최종본(`experiences/synk-home-v2/public/`)을 이어받아 새로 지은 시안이다. 공개 쪽은 아직 바꾸지 않았다. 유호님이 고르시면 그 판을 공개 정본으로 옮긴다.
+제미나이가 고친 최종본(`experiences/synk-home-v2/public/`)을 이어받아 새로 지은 시안이다. 유호님이 「A 밤과 낮」을 고르셔서 12월 22일 한국어와 영어 홈을 이 판으로 바꿨다. 공개본에서 시안과 달라진 것은 아래 「공개본」에 있다.
 
 ## 여는 법
 
@@ -14,9 +14,19 @@
 
 | 시안 | 첫눈에 보이는 것 | 가져온 곳과 증명 |
 |---|---|---|
-| A 밤과 낮 | 화면을 둘로 나눠 NOCTIN의 비 오는 밤과 RIVET의 한낮을 함께 튼다. 선언문이 두 화면의 이음매를 건넌다. 아래는 작품 하나가 한 화면씩 선다 | [A24](https://www.awwwards.com/sites/a24)(Awwwards 오늘의 사이트 2026-10-26), [Preymaker](https://www.awwwards.com/sites/preymaker)(2026-11-14, 7.26), Division([D&AD 올해의 제작사 2025](https://campaignbrief.com/?p=288846), 홈페이지 상은 찾지 못함) |
+| A 밤과 낮 | 화면을 둘로 나눠 NOCTIN의 비 오는 밤과 RIVET의 한낮을 함께 튼다. 선언문이 두 화면의 이음매를 건넌다. 아래는 작품 하나가 한 화면씩 선다 | [A24](https://a24films.com/)(홈페이지 상은 찾지 못함), [Preymaker](https://www.awwwards.com/sites/preymaker)(2026-11-14, 7.26), Division([D&AD 올해의 제작사 2025](https://campaignbrief.com/?p=288846), 홈페이지 상은 찾지 못함) |
 | B 눈높이 | 흰 바탕. 아이돌 여덟과 캐릭터 여섯의 눈높이를 똑같이 맞춰 화면 끝에서 끝까지 세웠다. 작품 목록은 가리킨 줄만 열린다 | [Fellowship](https://www.siteinspire.com/website/13691-fellowship)(siteinspire 2026-12-09), [T11](https://www.cssdesignawards.com/sites/t11/49112)(CSS Design Awards 2026-04-10, 8.41), [Fine Acts](https://www.awwwards.com/sites/fine-acts)(2026-12-13, 7.33), [Partizan](https://www.awwwards.com/sites/partizan)(2026-07-26, 7.18) |
 | C 무대 | 검은 무대 하나에 작품 다섯이 차례로 선다. 이름이 주인공 뒤로 지나간다. 영상이 끝나면 다음 작품으로 넘어가고, 목록을 가리키면 바로 바뀐다 | [Daddy Yankee](https://www.awwwards.com/sites/daddy-yankee)(2026-12-01), [Pantheon Media Group](https://www.awwwards.com/sites/pantheon-media-group)(2025-09-22, 7.46), T11, 만족하신 `ent.html`의 검은 무대 |
+
+## 공개본
+
+- 공개 커밋은 synk-policy `f329101`이다. 원고는 `experiences/synk-home-v2/public/`의 `index.html`과 `en/index.html`, 겉과 움직임은 `assets/v13/home-daynight.css`와 `home-daynight.js`다.
+- 솔리오 칸은 PC 앱 0.6.19와 같은 창가 햇살의 방으로 다시 구웠다. 벽 글자는 한국어 「솔리오」, 영어 「SOLIO」다.
+- 휴대폰에서는 이름표와 회사 한 줄을 사진 아래 흰 띠로 내렸다. 얼굴 위에 작은 글이 얹히지 않는다.
+- 창이 낮거나 세로로 길어도 얼굴이 메뉴와 문장 사이에 오도록 컷마다 사진 자리를 따로 잡았다.
+- 소리와 함께 보는 창은 2.6초 손을 떼면 이름과 단추가 물러난다.
+- 영상은 `cdn.synk.im`에 있고 장부는 `docs/_ops/cdn-media-manifest.json`의 `home-daynight` 묶음이다. 영상 원본과 굽는 스크립트는 보관함의 `홈영상/`과 `굽기/홈반영/`에 있다.
+- 그룹의 새 에피소드로 바꿀 때는 `duo-home.py`로 두 그룹의 컷을 같은 박자로 다시 굽고, 컷 시각이 바뀌면 HTML의 `data-cues`도 함께 고친다. 고친 뒤 `node experiences/synk-home-v2/qa.mjs --only=/,/en/`으로 두 홈만 빨리 본다.
 
 ## 줄인 것
 

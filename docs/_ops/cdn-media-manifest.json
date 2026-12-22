@@ -529,6 +529,105 @@
       "bytes": 10022319,
       "sha256": "655faec3b33b825fbd2f5336ef09a371156c1f1a3e1b47546814ad1a55fcce09",
       "note": "RIVET EP.02 SUNLIGHT SIGNAL 30초 720p 웹 정본(2026-12-21)"
+    },
+    "assets/v13/video/home-bridge-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/526b0c8d01e3d065/home-bridge-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/526b0c8d01e3d065/home-bridge-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/526b0c8d01e3d065/home-bridge-20261222.mp4",
+      "bytes": 6006247,
+      "sha256": "526b0c8d01e3d065859e75428cd09c28f3964ea5396982a0ec7de343320f087c",
+      "note": "홈 다리가 기억하는 것 무음 순환(PC)(2026-12-22)"
+    },
+    "assets/v13/video/home-bridge-m-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/d3b19f6ff96bb92f/home-bridge-m-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/d3b19f6ff96bb92f/home-bridge-m-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/d3b19f6ff96bb92f/home-bridge-m-20261222.mp4",
+      "bytes": 2860533,
+      "sha256": "d3b19f6ff96bb92fd1e5856f5f7e34dc913e46a5c36cc4a2538893bb88e9619e",
+      "note": "홈 다리가 기억하는 것 무음 순환(휴대폰)(2026-12-22)"
+    },
+    "assets/v13/video/home-day-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/e51c2d573764ae4e/home-day-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/e51c2d573764ae4e/home-day-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/e51c2d573764ae4e/home-day-20261222.mp4",
+      "bytes": 3284769,
+      "sha256": "e51c2d573764ae4e2086f1f0ee45dc53feb20de737950e656aa466f7e005c4d9",
+      "note": "홈 첫 화면 오른쪽(RIVET EP.03 무음 순환, PC)(2026-12-22)"
+    },
+    "assets/v13/video/home-day-m-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/2bd669265e1a8cf4/home-day-m-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/2bd669265e1a8cf4/home-day-m-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/2bd669265e1a8cf4/home-day-m-20261222.mp4",
+      "bytes": 1940862,
+      "sha256": "2bd669265e1a8cf43a1b1aacf3f6d11aafd46015c866951d5557b4175713d454",
+      "note": "홈 첫 화면 아래쪽(RIVET EP.03 무음 순환, 휴대폰)(2026-12-22)"
+    },
+    "assets/v13/video/home-jamkkan-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/75eb118691a54973/home-jamkkan-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/75eb118691a54973/home-jamkkan-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/75eb118691a54973/home-jamkkan-20261222.mp4",
+      "bytes": 1478570,
+      "sha256": "75eb118691a54973fb56e93e253040f39b3ce201b9612b0d249244d36c88abe2",
+      "note": "홈 잠깐 무음 순환(2026-12-22)"
+    },
+    "assets/v13/video/home-night-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/684df6738db3635d/home-night-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/684df6738db3635d/home-night-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/684df6738db3635d/home-night-20261222.mp4",
+      "bytes": 3924937,
+      "sha256": "684df6738db3635d52f6b22b7f1ca5aebd27e5c0a4ffd5f275b64d3011e4244b",
+      "note": "홈 첫 화면 왼쪽(NOCTIN EP.03 무음 순환, PC)(2026-12-22)"
+    },
+    "assets/v13/video/home-night-m-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/01440a7815045909/home-night-m-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/01440a7815045909/home-night-m-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/01440a7815045909/home-night-m-20261222.mp4",
+      "bytes": 1868664,
+      "sha256": "01440a7815045909c75a9cb5be579144b28e28704507c1db3d116d4b8c0212d9",
+      "note": "홈 첫 화면 위쪽(NOCTIN EP.03 무음 순환, 휴대폰)(2026-12-22)"
+    },
+    "assets/v13/video/home-office-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/e487be394bf6aff1/home-office-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/e487be394bf6aff1/home-office-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/e487be394bf6aff1/home-office-20261222.mp4",
+      "bytes": 1845330,
+      "sha256": "e487be394bf6aff1b90073d110b5cb0e60266f55b00bc4071f57c68015ec2cb0",
+      "note": "홈 SOLIO 사무실 무음 순환(한국어, PC)(2026-12-22)"
+    },
+    "assets/v13/video/home-office-en-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/c9f84d31ad237320/home-office-en-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/c9f84d31ad237320/home-office-en-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/c9f84d31ad237320/home-office-en-20261222.mp4",
+      "bytes": 1840123,
+      "sha256": "c9f84d31ad2373205fe225ed56564ec8401f66f88143aad830cd08dd9b7e40bd",
+      "note": "홈 SOLIO 사무실 무음 순환(영어, PC)(2026-12-22)"
+    },
+    "assets/v13/video/home-office-en-m-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/bcc13660bffb8213/home-office-en-m-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/bcc13660bffb8213/home-office-en-m-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/bcc13660bffb8213/home-office-en-m-20261222.mp4",
+      "bytes": 682604,
+      "sha256": "bcc13660bffb821310aa126412874dc67a03d193a021152626aa258cc02c6046",
+      "note": "홈 SOLIO 사무실 무음 순환(영어, 휴대폰)(2026-12-22)"
+    },
+    "assets/v13/video/home-office-m-20261222.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/38641d324c6f01e9/home-office-m-20261222.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/38641d324c6f01e9/home-office-m-20261222.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/38641d324c6f01e9/home-office-m-20261222.mp4",
+      "bytes": 676485,
+      "sha256": "38641d324c6f01e90b9ffea71e0a772f2f3d5eec6d7fbca320c48b088c69a984",
+      "note": "홈 SOLIO 사무실 무음 순환(한국어, 휴대폰)(2026-12-22)"
     }
   },
   "archivedOrphans": [

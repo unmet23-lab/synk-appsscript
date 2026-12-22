@@ -3,9 +3,9 @@
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568에서
-//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 첫 화면의 회사 철학과 두 서비스, 두 사업부의 여섯 경로, 작품 네 편과 수상 넷, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
-// 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만)
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568, 844×390, 667×375, 1024×768에서
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 큰 글자와 칸마다 이어지는 링크, 멈춤 단추와 전체 보기 창, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+// 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만), --only=/,/en/(2단계에서 이 쪽들만 열어 봄. 올리기 전에는 빼고 돌린다)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +18,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
 const require = createRequire(import.meta.url);
 const ARGS = new Set(process.argv.slice(2));
+const ONLY = [...ARGS].filter((a) => a.startsWith('--only=')).flatMap((a) => a.slice(7).split(','));
+const pick = (r, list) => (!ONLY.length || ONLY.includes(r) ? list : []);
 const SHOT_DIR = path.join(REPO, '.tmp/v2-qa-shots');
 
 // /classroom/, /en/classroom/은 2026-12-12 몽골 오프라인 학원 미노출로 /korean/, /en/korean/ 넘김 쪽이 되어 뺐다.
@@ -121,11 +123,11 @@ for (const f of textFiles) {
   const s = fs.readFileSync(f, 'utf8');
   if (/fonts\.googleapis|fonts\.gstatic|use\.typekit|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|fonts\.cdnfonts|@import\s/i.test(s)) { cdn++; fail(`${path.relative(PUBLIC, f)}: 외부 글꼴 또는 CDN 호출`); }
 }
-const css = fs.readFileSync(path.join(PUBLIC, 'assets/v13/lando.css'), 'utf8');
-for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
+const SHEETS = ['lando.css', 'home-daynight.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
+for (const [name, css] of SHEETS) for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   const p = u.replace(/['"]/g, '');
-  if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`lando.css: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
-  else if (!fs.existsSync(path.join(PUBLIC, p))) { cdn++; fail(`lando.css: 글꼴 파일 없음 ${p}`); }
+  if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`${name}: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
+  else if (!fs.existsSync(path.join(PUBLIC, p))) { cdn++; fail(`${name}: 글꼴 파일 없음 ${p}`); }
 }
 if (!cdn) ok('외부 글꼴과 CDN 호출 0건, 글꼴 5종 /assets/v13/fonts/ 절대 경로');
 // 굵기 범위(예: 100 900)로 선언한 글꼴은 가변 축(fvar)이 든 파일이어야 한다. 한 굵기 파일이면 브라우저가 범위 안의 모든 굵기에
@@ -145,11 +147,11 @@ function woff2Tables(buf) { // 압축을 풀지 않고 WOFF2 표 목록만 읽�
   return tags;
 }
 let staticRange = 0;
-for (const [face] of css.matchAll(/@font-face\s*\{[^}]*\}/g)) {
+for (const [name, css] of SHEETS) for (const [face] of css.matchAll(/@font-face\s*\{[^}]*\}/g)) {
   const range = face.match(/font-weight:\s*(\d+)\s+(\d+)/), src = face.match(/url\(['"]?([^'")]+)/);
   if (!range || !src || range[1] === range[2] || !fs.existsSync(path.join(PUBLIC, src[1]))) continue;
   const tags = woff2Tables(fs.readFileSync(path.join(PUBLIC, src[1])));
-  if (!tags?.includes('fvar')) { staticRange++; fail(`lando.css: ${src[1]}을 굵기 ${range[1]}~${range[2]}로 선언했는데 가변 축(fvar)이 없는 파일이다, 모든 굵기가 한 굵기로 나온다`); }
+  if (!tags?.includes('fvar')) { staticRange++; fail(`${name}: ${src[1]}을 굵기 ${range[1]}~${range[2]}로 선언했는데 가변 축(fvar)이 없는 파일이다, 모든 굵기가 한 굵기로 나온다`); }
 }
 if (!staticRange) ok('굵기 범위로 선언한 글꼴은 모두 가변 축(fvar)이 든 파일');
 for (const gone of ['shift-office.webp', 'mkt-omitok.webp']) if (fs.existsSync(path.join(PUBLIC, 'assets/v13/img', gone))) fail(`쓰지 않기로 한 그림이 남음 ${gone}`);
@@ -180,14 +182,14 @@ for (const [r, s] of Object.entries(html)) {
   if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
   // 쪽을 고친 날로 바뀌므로 날짜를 못 박지 않고, 속성과 보이는 글이 같은지와 2026-12-09 이후인지만 본다(12-15 아티스트 쪽)
   const footDate = s.match(/<footer class="foot(?: foot--home)?">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="(\d{4}-\d{2}-\d{2})">(\d{4}\.\d{2}\.\d{2})<\/time><\/span>/);
-  need(r, footDate && footDate[1].replace(/-/g, '.') === footDate[2] && footDate[1] >= '2026-12-09', '바닥 foot-bottom 기준일');
+  const isHome = r === '/' || r === '/en/';      // 2026-12-22 홈은 만든 것만 크게 보여 주고, 기준일 줄과 접는 메뉴 단추를 두지 않는다
+  need(r, isHome ? !s.includes('class="foot-bottom"') : footDate && footDate[1].replace(/-/g, '.') === footDate[2] && footDate[1] >= '2026-12-09', '바닥 foot-bottom 기준일');
   const logo = /^\/shift\/motif\/$/.test(r) ? 'dark' : 'white';
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-(white|dark)\.svg" alt="SYNK"/.exec(s)?.[2] === logo, '상단 로고');
-  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추와 MN');
+  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) !== isHome && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추(홈은 메뉴를 펼쳐 둔다)와 MN');
   const gnb = (s.match(/<nav id="gnb"[^>]*>[\s\S]*?<\/nav>/) || [''])[0];
   need(r, gnb && !/href="\/(?:en\/)?diagnosis\/"/.test(gnb), '상단 메뉴(gnb)에는 60초 진단 링크가 없어야 함');
   if (r === '/korean/' || r === '/en/korean/') need(r, s.includes(`src="/assets/v11/d/senior-taeo.webp?v=${taeoHash}"`), `권태오 사진 캐시 버전 ?v=${taeoHash}`);
-  const isHome = r === '/' || r === '/en/';
   if (isHome) {
     need(r, s.includes("'#atlas':a+'/founder/#atlas'") && s.includes("'#drama':a+'/korean/'") && s.includes("'#founder':a+'/founder/'"), '해시 넘김 스크립트');
     need(r, s.includes("'#platform':a?'/en/shift/#platform':'/shift/solio/#platform'") && s.includes("'#platform-get':a?'/en/shift/#platform':'/shift/solio/#platform'"), "해시 넘김 '#platform', '#platform-get'");
@@ -200,45 +202,36 @@ for (const [r, s] of Object.entries(html)) {
 }
 if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, 내려받기 쪽 client.js`);
 
-// 1-4. 홈 둘의 작품과 수상, 내려받기 쪽(/shift/solio/, /en/shift/) 계약
-// 2026-12-19에 홈의 앱 소개서(#apps), 새 소식(#news), SYNK ID(#synk-id) 칸을 걷고 작품(#works)과 수상(#awards)을 놓았다(유호님 「반영해 줘」).
-// 같은 날 수상 다음에 캐릭터 단체 사진(#originals)을 놓았다(유호님 「1,2,3 사진 다 너무 마음에 드네. 이거 홈페이지에도 반영해주면 좋겠네」).
+// 1-4. 홈 둘의 구역, 내려받기 쪽(/shift/solio/, /en/shift/) 계약
+// 2026-12-22에 홈을 한 화면에 하나씩 크게 보이는 짜임으로 바꿨다: 첫 화면(NOCTIN과 RIVET), 다리가 기억하는 것, 솔리오, 잠깐, 캐릭터, 끝 네 칸(광고 제작, AI 활용 강의, 문의, 수상).
+// 2026-12-19에 걷은 앱 소개서(#apps), 새 소식(#news), SYNK ID(#synk-id) 칸은 되살리지 않는다
 // 판 번호는 배포 도구(publish-platform-release.cjs)가 판을 낼 때마다 라이브에서 바꾸므로 고정하지 않고 /en/shift/의 data-platform-version을 기준으로 삼는다
 const PV = ((html['/en/shift/'] || '').match(/id="platform" data-platform-version="(\d+\.\d+\.\d+)"/) || [, '?'])[1];
 const REL = `https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-${PV}/SYNK-Platform-Preview-${PV}-Signal-`;
-const FILMS = ['bridge', 'rivet', 'jamkkan', 'noctin'];
-for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
+for (const [r, pre] of [['/', ''], ['/en/', '/en']]) {
   const s = html[r] || '';
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
-  for (const gone of ['platform', 'apps', 'news', 'now', 'synk-id']) chk(!new RegExp(`id="${gone}"`).test(s), `홈에서 걷은 #${gone}이 남음`);
-  const order = [...s.matchAll(/<section class="[^"]*"(?: id="([^"]+)")?/g)].map((m) => m[1] || 'say');
-  chk(order.join() === 'say,gate,works,awards,originals', `구역 차례 ${order.join()}`);
-  const works = (s.match(/<section class="wk" id="works"[\s\S]*?<\/section>/) || [''])[0];
-  const films = [...works.matchAll(/<a class="wkf(?: wkf--wide)?" href="([^"]+)"[^>]*><img src="([^"]+)" alt="" width="\d+" height="\d+" loading="lazy" decoding="async"><video data-src="([^"]+)" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"><\/video>/g)];
-  chk(films.length === FILMS.length, `작품 ${films.length}편(넷이어야 함)`);
-  chk(count(works, /<i class="wkf-arr" aria-hidden="true">→<\/i>/g) === FILMS.length && !works.includes('wkf-play'), '작품 제목 화살표');
-  films.forEach(([, href, img, video], i) => {
-    const id = FILMS[i];
-    chk(href === `${studio}#work-${id}` && (html[studio] || '').includes(`id="work-${id}"`), `${i + 1}번째 작품 링크 ${href}`);
-    chk(img === `/assets/v13/img/home-works-${id}.webp` && fs.existsSync(path.join(PUBLIC, img)), `${id} 대표 장면 ${img}`);
-    chk(new RegExp(`^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-works-${id}-\\d{8}\\.mp4$`).test(video), `${id} 반복 영상 주소 ${video}`);
-  });
-  const awards = (s.match(/<section class="band wh aw" id="awards"[\s\S]*?<\/section>/) || [''])[0];
-  const rows = [...awards.matchAll(/<li><strong>[^<]+<\/strong><div><b>[^<]+<\/b><p>[^<]+<\/p><\/div><time datetime="(\d{4})-(\d{2})">\1\.\2<\/time><\/li>/g)];
-  chk(rows.length === 4, `수상과 선정 ${rows.length}줄(넷이어야 함)`);
-  chk(/<script defer src="\/assets\/v13\/home-works\.js\?v=[0-9a-f]{12}"><\/script>/.test(s), '작품 재생 코드 home-works.js');
-  const pals = (s.match(/<section class="pals" id="originals"[\s\S]*?<\/section>/) || [''])[0];
-  chk(pals.includes(`href="${r === '/' ? '' : '/en'}/entertainment/artist/#characters"`), '캐릭터 사진의 링크');
-  chk(pals.includes('<div class="pals-bar"><div class="pals-bar-in"><h2 class="pals-name" id="pals-t">') &&
-    pals.includes('<div class="pals-frame">') && !pals.includes('loading="lazy"'), '캐릭터 제목과 사진 즉시 로드');
-  const picture = (pals.match(/<div class="pals-frame">\s*<picture class="pals-pic">([\s\S]*?)<\/picture>/) || [])[1] || '';
-  const selfie = '/assets/v13/img/originals-selfie-20261219.webp';
-  const walk = '/assets/v13/img/originals-walk-20261219.webp';
-  chk(picture && count(pals, /<img\b/g) === 1, '캐릭터 사진 picture와 단일 img');
-  chk(picture.includes(`<source media="(max-width: 760px)" srcset="${selfie}"`) && fs.existsSync(path.join(PUBLIC, selfie)), '캐릭터 단체 사진 selfie');
-  chk(picture.includes(`<img class="pals-walk" src="${walk}"`) && fs.existsSync(path.join(PUBLIC, walk)), '캐릭터 단체 사진 walk');
-  if (!bad) ok(`${r}: 첫 화면, 관문, 작품 4편, 수상 4줄, 캐릭터 사진 차례와 작품마다 대표 장면, 반복 영상, 작품 쪽 링크`);
+  for (const gone of ['platform', 'apps', 'news', 'now', 'synk-id', 'gate']) chk(!new RegExp(`id="${gone}"`).test(s), `홈에서 걷은 #${gone}이 남음`);
+  const order = [...s.matchAll(/<(?:section|a|footer)\b[^>]*?\sclass="(duo|film|office|stop|pals|end)\b[^>]*>/g)];
+  chk(order.map((m) => m[1]).join() === 'duo,film,office,stop,pals,end', `구역 차례 ${order.map((m) => m[1]).join()}`);
+  const open = Object.fromEntries(order.map((m) => [m[1], m[0]]));
+  const href = (t) => (t || '').match(/href="([^"]+)"/)?.[1];
+  chk(href(open.film) === `${pre}/studio/#work-bridge` && href(open.stop) === `${pre}/studio/#work-jamkkan`, '수상작 두 칸의 링크');
+  chk(href(open.office) === (pre ? '/en/shift/#platform' : '/shift/solio/'), '솔리오 칸의 링크');
+  chk(href(open.pals) === `${pre}/entertainment/artist/#characters`, '캐릭터 칸의 링크');
+  const halves = [...s.matchAll(/<a class="half (night|day)"[^>]*>/g)];
+  chk(halves.map((m) => m[1] + href(m[0])).join() === `night${pre}/studio/#work-noctin,day${pre}/studio/#work-rivet`, '첫 화면 두 그룹의 링크');
+  chk(count(s, /<h1\b/g) === 1 && /<h1 class="say">/.test(s), '첫 화면 철학 문구 h1');
+  const loops = [...s.matchAll(/<video data-src="([^"]+)"(?: data-src-m="([^"]+)")?/g)].flatMap((m) => m.slice(1).filter(Boolean));
+  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
+  // 글자 색이 바뀌는 때는 0초에서 시작해 차례대로 놓인다
+  for (const [, raw] of s.matchAll(/data-cues='([^']+)'/g)) { const at = JSON.parse(raw).map((c) => c[0]); chk(at[0] === 0 && at.every((t, i) => !i || t > at[i - 1]), `글자 색 바뀌는 때 ${raw}`); }
+  const end = (s.match(/<footer class="end">[\s\S]*?<\/footer>/) || [''])[0];
+  chk([...end.matchAll(/<a class="[kw] service" href="([^"]+)"/g)].map((m) => m[1]).join() === `${pre}/studio/,${pre}/ai/`, '끝 칸의 광고 제작과 AI 활용 강의 링크');
+  chk(count(end, /<li><b>[^<]+<\/b><span><b>[^<]+<\/b> [^<]+<\/span><\/li>/g) === 2, '작품 칸이 없는 수상과 선정 두 줄');
+  chk(count(s, /<dialog class="player"/g) === 1 && /<button class="pause" type="button" hidden /.test(s), '전체 보기 창과 멈춤 단추');
+  if (!bad) ok(`${r}: 여섯 구역 차례와 링크, 되풀이 영상 ${loops.length}개, 글자 색 차례, 끝 네 칸`);
 }
 for (const r of ['/shift/solio/', '/en/shift/']) {
   const s = html[r] || '';
@@ -276,12 +269,11 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
     if (!w) continue;
     const before = fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
     chk(!w.value.includes('0.5.47') && !w.value.includes('0.5.44'), `${rel}: 구판 번호가 남음`);
-    chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-22">2026\.12\.22<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-22로 바뀌지 않음`);
+    if (!homes.includes(rel)) chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-22">2026\.12\.22<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-22로 바뀌지 않음`);
     chk(counterInstallation(w.value) === 'installed', `${rel}: 치환 뒤 방문 측정 태그 ${counterInstallation(w.value)}`);
     if (homes.includes(rel)) {
-      // 홈에는 판 번호 줄이 없으므로 바닥 기준일 말고는 한 글자도 바뀌지 않는다
-      const rest = (t) => t.replace(/\r\n/g, '\n').replace(/(<div class="foot-bottom"><span>[^<]*<time class="mono" datetime=")[^<]*(<\/time>)/, '$1$2');
-      chk(rest(w.value) === rest(before), `${rel}: 바닥 기준일 말고도 바뀜`);
+      // 홈에는 판 번호 줄도 기준일 줄도 없으므로 한 글자도 바뀌지 않는다
+      chk(w.value === before.replace(/\r\n/g, '\n'), `${rel}: 판을 낼 때 홈이 바뀜`);
     } else if (downloads.includes(rel)) {
       for (const a of manifest.artifacts) chk(w.value.includes(a.url), `${rel}: 새 ${a.platform}-${a.arch} 주소 없음`);
       chk(w.value.includes('releases/tag/' + id), `${rel}: 새 tag 주소 없음`);
@@ -304,7 +296,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
     }
   }
   fs.rmSync(clientDir, { recursive: true, force: true });
-  if (!bad && writes.length) ok(`planSite 실증: 7쪽(index, en/index, shift, en/shift, shift/solio, founder, en/founder) 0.5.47 → 0.5.99 치환 오류 0건, 홈은 바닥 기준일만 바뀜, 기준일, 내려받기 쪽 client.js 다시 붙음, llms.txt 판 번호와 세 내려받기 주소 교체`);
+  if (!bad && writes.length) ok(`planSite 실증: 7쪽(index, en/index, shift, en/shift, shift/solio, founder, en/founder) 0.5.47 → 0.5.99 치환 오류 0건, 홈은 그대로, 나머지 쪽의 기준일, 내려받기 쪽 client.js 다시 붙음, llms.txt 판 번호와 세 내려받기 주소 교체`);
 }
 
 // 1-6. 내부 링크와 앵커
@@ -386,6 +378,8 @@ const EN_ROUTES = ROUTES.filter((r) => r.startsWith('/en/'));
 // 확정문구표와 일부러 다르게 둔 곳(까닭을 남긴다)
 const DEVIATE = new Map([
   ['/shift/:Claude, GPT, Gemini', '공개.js AI 이름 검사 치환표(0절)'],
+  // 홈은 공통 바닥 대신 끝 네 칸을 쓴다(2026-12-22)
+  ...['/:무엇이든 물어보세요', '/:문의할 때의 개인정보 처리', '/en/:Ask us anything', '/en/:Privacy when you contact us'].map((k) => [k, '홈에는 공통 바닥이 없음']),
 ]);
 {
   const ko = fs.readFileSync(path.join(HERE, '확정문구표_공개정본.md'), 'utf8');
@@ -610,7 +604,7 @@ try {
     const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const b = el.getBoundingClientRect();
-      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.end .mark,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
     }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
       const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');
@@ -642,15 +636,15 @@ try {
     });
     return { sw: de.scrollWidth, cw: de.clientWidth, bsw: document.body.scrollWidth, broken, wide: [...wide, ...overlap],
       h1: lines(h1), h1fs: h1 && getComputedStyle(h1).fontSize, motto: h1?.innerText.replace(/\s/g, ''),
-      services: links('.say a.service'), ways: links('nav.ways a'),
+      services: links('.end a.service'),
       titleTop: h1?.getBoundingClientRect().top, menuEnd: document.querySelector('.top')?.getBoundingClientRect().bottom,
       titleEnd: h1?.getBoundingClientRect().bottom, viewHeight: innerHeight };
   });
 
   const runs = [];
   for (const r of ROUTES) for (const [w, h] of [[1440, 900], [390, 844]]) runs.push([r, w, h]);
-  for (const r of ['/', '/en/']) runs.push([r, 320, 568], [r, 1366, 657]);
-  for (const [r, w, h] of runs) {
+  for (const r of ['/', '/en/']) runs.push([r, 320, 568], [r, 390, 664], [r, 1366, 657], [r, 844, 390], [r, 667, 375], [r, 1024, 768], [r, 820, 1180]);
+  for (const [r, w, h] of runs.filter(([r]) => pick(r, [r]).length)) {
     const tag = `${r} ${w}×${h}`;
     const { ctx, page, errs } = await open(r, w, h);
     const m = await measure(page);
@@ -660,54 +654,41 @@ try {
     if (m.wide.length) bad.push('화면 밖으로 나간 요소 ' + m.wide.join(', '));
     const home = r === '/' || r === '/en/';
     if (home) {
-      // 첫 화면에서 두 서비스를 고른 뒤 각 서비스로 바로 이동할 수 있어야 한다.
-      const stage = await page.evaluate(async () => {
-        const workshop = document.querySelector('.service--ai img.service-img');
-        const film = document.querySelector('.service--studio video');
-        const still = new Image();
-        if (!film?.poster) return { film: false };
-        still.src = film.poster;
-        return {
-          film: film.muted && film.loop && film.playsInline && film.src.includes('/site/v1/home/') && film.src.endsWith('/noctin-loop-20261217.mp4') &&
-            film.poster.includes('/img/home-noctin.webp') && await still.decode().then(() => true, () => false),
-          workshop: workshop?.getAttribute('src') === '/assets/v13/img/home-ai-workshop-20261221.webp' &&
-            workshop.complete && workshop.naturalWidth > 0 && workshop.clientWidth > 0 && workshop.clientHeight > 0,
-        };
-      });
-      if (!stage.film) bad.push('NOCTIN 영상 또는 정지 이미지 오류');
-      if (!stage.workshop) bad.push('AI 활용 강의 실습 사진 표시 오류');
-      const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
-      if (!targets(m.services, [r + 'ai/', r + 'studio/'])) bad.push('AI 활용 강의, 광고 제작 링크 오류');
       const ko = r === '/';
-      const expected = [r + 'entertainment/contents/#shelf', r + 'entertainment/marketing/', r + 'entertainment/life/',
-        ko ? '/shift/solio/' : '/en/shift/#platform', '/shift/motif/', r + 'ai/'];
-      if (!targets(m.ways, expected)) bad.push('사업별 여섯 링크 ' + m.ways.map(l => l.href).join(', '));
-      const names = ko ? [/AI/i, /광고/] : [/AI/i, /ad|film|commercial|brand|campaign/i];
-      m.services.forEach((service, i) => {
-        if (!service.photos.length || !names[i]?.test(service.text)) bad.push('서비스 표지 그림 또는 이름 누락 ' + service.href);
-        if (service.textEnd > m.viewHeight + 1 || service.textTop < m.titleEnd - 1 ||
-            service.textEnd > service.bottom + 1 || service.textTop < service.top - 1) bad.push('첫 화면에서 서비스 내용이 잘림 ' + service.href);
-        for (const prev of m.services.slice(0, i)) {
-          if (Math.min(prev.right, service.right) > Math.max(prev.left, service.left) + 1 &&
-              Math.min(prev.bottom, service.bottom) > Math.max(prev.top, service.top) + 1) bad.push('서비스 링크 겹침 ' + service.href);
-        }
-      });
-      const slogan = ko ? '즐거울때,가장빠르게흡수됩니다.' : "Whenit'sfun,itsinksinfastest.";
-      if (m.motto !== slogan || m.h1 < 1 || m.h1 > 2 || parseFloat(m.h1fs) < Math.min(w * 0.063, 40)) bad.push('첫 화면 철학 문구와 크기 ' + [m.motto, m.h1, m.h1fs].join('/'));
-      if (!(m.titleTop >= m.menuEnd - 1 && m.titleEnd < m.viewHeight)) bad.push('첫 화면 철학이 상단 메뉴에 가리거나 화면을 벗어남');
-      // 작품 이름과 상 이름이 칸 안에 다 보이고, 움직임 줄이기를 켠 손님에게는 영상을 받지 않은 채 대표 장면만 보인다
+      const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
+      if (!targets(m.services, [r + 'studio/', r + 'ai/'])) bad.push('끝 칸의 광고 제작, AI 활용 강의 링크 오류');
+      const slogan = ko ? '즐거울때,가장빠르게흡수됩니다.' : "Whenit’sfun,itsinksinfastest.";
+      if (m.motto !== slogan || parseFloat(m.h1fs) < Math.min(w * 0.063, 40)) bad.push('첫 화면 철학 문구와 크기 ' + [m.motto, m.h1fs].join('/'));
+      // 큰 글자가 제 칸과 화면 안에 다 보이고, 첫 화면의 글과 단추가 서로 겹치지 않는다. 움직임 줄이기를 켠 손님은 영상을 받지 않고 그림만 본다
       const show = await page.evaluate(() => {
-        const inside = (el, box) => { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.width > 0 && a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
-        const films = [...document.querySelectorAll('#works .wkf')], rows = [...document.querySelectorAll('#awards li')], t = document.querySelector('#works .wk-toggle');
-        return { films: films.length === 4 && films.every((f) => inside(f.querySelector('.wkf-name'), f) && !f.querySelector('video').src),
-          rows: rows.length === 4 && rows.every((li) => [...li.children].every((c) => inside(c, li))),
-          toggle: !!t && !t.hidden && t.dataset.playing === 'false' && t.getAttribute('aria-label') === t.dataset.play };
+        const box = (el) => { const g = document.createRange(); g.selectNodeContents(el); const b = g.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width }; };
+        const seen = (el) => !!el && el.getClientRects().length > 0;
+        const out = [], q = (sel) => [...document.querySelectorAll(sel)].filter(seen);
+        for (const el of q('.say b, .say i, .film h2, .stop h2, .pals h2, .end .big, .end .mail, .fact, .wonh, .won li, .legal, .top a, .top .what')) {
+          const b = box(el), p = el.closest('.half,.film,.office,.stop .t,.pals,.end > *,.duo').getBoundingClientRect();
+          // 큰 제목은 글꼴 상자가 줄보다 커서 아래로 재면 멀쩡한 글도 걸린다. 큰 제목은 가로만, 나머지는 아래도 잰다
+          const big = el.matches('.say b,.say i,h2:not(.fact):not(.wonh),.mail');
+          if (b.w && (b.l < -1 || b.r > innerWidth + 1 || b.r > p.right + 1 || (!big && b.b > p.bottom + 1))) out.push(`${(el.className || el.tagName)} 「${el.textContent.trim().slice(0, 16)}」 ${Math.round(b.l)}~${Math.round(b.r)}`);
+        }
+        // 큰 문장은 글꼴 상자가 잉크보다 크므로 위아래를 잉크 높이로 줄여 견준다
+        const ink = (el) => { const b = box(el), f = parseFloat(getComputedStyle(el).fontSize); return el.closest('.say') ? { ...b, t: b.t + f * 0.14, b: b.b - f * 0.16 } : b; };
+        const first = q('.top .logo img, .top .what, .top nav > a, .top .lang a, .say b, .say i, .tags .fact, .duo .pause').map((el) => ({ el, b: el.matches('img,.pause') ? (({ left: l, right: r, top: t, bottom: b }) => ({ l, r, t, b }))(el.getBoundingClientRect()) : ink(el) }));
+        const hit = [];
+        first.forEach((x, i) => first.slice(i + 1).forEach((y) => {
+          if (x.el.closest('.say') && y.el.closest('.say')) return;
+          if (Math.min(x.b.r, y.b.r) - Math.max(x.b.l, y.b.l) > 1 && Math.min(x.b.b, y.b.b) - Math.max(x.b.t, y.b.t) > 1) hit.push(`${x.el.textContent.trim().slice(0, 10) || x.el.className}/${y.el.textContent.trim().slice(0, 10) || y.el.className}`);
+        }));
+        const fold = first.filter((x) => x.b.b > innerHeight + 1 && document.querySelector('.duo').getBoundingClientRect().height <= innerHeight + 1).map((x) => x.el.textContent.trim().slice(0, 12));
+        const pause = document.querySelector('.duo .pause');
+        return { out, hit, fold, idle: [...document.querySelectorAll('video[data-src]')].every((v) => !v.src), toggle: !!pause && !pause.hidden && pause.getAttribute('aria-label') === pause.dataset.play };
       });
-      if (!show.films) bad.push('작품 네 편의 이름이 잘리거나 움직임 줄이기에서 영상을 받음');
-      if (!show.rows) bad.push('수상 줄이 칸을 벗어남');
-      if (!show.toggle) bad.push('작품 영상 단추가 멈춤 상태로 시작하지 않음');
+      if (show.out.length) bad.push('제 칸을 벗어난 글 ' + show.out.slice(0, 5).join(', '));
+      if (show.hit.length) bad.push('첫 화면에서 겹친 글 ' + show.hit.slice(0, 5).join(', '));
+      if (show.fold.length) bad.push('첫 화면 아래로 밀린 글 ' + show.fold.join(', '));
+      if (!show.idle) bad.push('움직임 줄이기에서 영상을 받음');
+      if (!show.toggle) bad.push('멈춤 단추가 재생으로 시작하지 않음(움직임 줄이기)');
     }
-    if (w <= 860) {
+    if (w <= 860 && !home) {
       const menu = await page.evaluate(async () => {
         const b = document.querySelector('.top .menu'), nav = document.querySelector('#gnb');
         if (!b || !nav) return 'no-button';
@@ -731,9 +712,9 @@ try {
       }
     }
     if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
-    else ok(`${tag}${home ? ` (서비스 2개와 상세 링크 6개, 작품 4편, 수상 4줄, 철학 ${m.h1}줄 ${m.h1fs})` : ` (h1 ${m.h1}줄)`}${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`);
+    else ok(`${tag}${home ? ` (큰 글자와 첫 화면 글 자리, 끝 칸 링크, 철학 ${m.h1fs})` : ` (h1 ${m.h1}줄)${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`}`);
     const name = `${slug(r)}-${w}`;
-    if (h === 568) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
+    if (h < 600) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
     else {
       await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
       await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true });
@@ -741,8 +722,49 @@ try {
     await ctx.close();
   }
 
+  // 홈: 보일 때만 도는 영상, 멈춤 단추, 컷에 맞춘 글자 색, 전체 보기 창. H.264를 못 트는 브라우저에서는 건너뛴다
+  for (const [r, w, h] of [['/', 1440, 900], ['/en/', 390, 844]].filter(([r]) => pick(r, [r]).length)) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage(), bad = [];
+    page.on('pageerror', (e) => bad.push('페이지 ' + e.message.slice(0, 200)));
+    await page.goto(base + r, { waitUntil: 'load' });
+    if (offline || !(await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')))) { warn(`${r} ${w}: 영상 재생 점검 건너뜀(${offline ? '--offline' : 'H.264 없음'})`); await ctx.close(); continue; }
+    const playing = () => page.evaluate(() => [...document.querySelectorAll('video[data-src]')].filter((v) => !v.paused && v.classList.contains('on')).map((v) => v.currentSrc.match(/home-([a-z-]+)-\d/)?.[1]));
+    const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => false);
+    const m = w < 761 ? '-m' : '';
+    if (!(await until(() => [...document.querySelectorAll('.duo video')].every((v) => v.classList.contains('on') && !v.paused)))) bad.push('첫 화면 두 영상이 돌지 않음');
+    if ((await playing()).join() !== `night${m},day${m}`) bad.push('첫 화면에서 도는 영상 ' + (await playing()).join());
+    // 내려가기 전에는 다음 칸의 영상을 받지 않고, 내려가기 시작하면 받는다
+    const got = () => page.evaluate(() => [...document.querySelectorAll('video[data-src]')].filter((v) => v.src).length);
+    if ((await got()) !== 2) bad.push('첫 화면에서 받은 영상 ' + (await got()) + '개');
+    await page.click('.duo .pause');
+    if ((await playing()).length) bad.push('멈춤 단추를 눌러도 영상이 돎');
+    if (!(await page.evaluate(() => { const b = document.querySelector('.duo .pause'); return b.getAttribute('aria-label') === b.dataset.play; }))) bad.push('멈춘 뒤 단추 이름이 재생이 아님');
+    await page.click('.duo .pause');
+    if (!(await until(() => [...document.querySelectorAll('.duo video')].every((v) => !v.paused)))) bad.push('다시 누르면 돌아야 함');
+    // 컷이 바뀌면 글자 색도 바뀐다
+    const tone = await page.evaluate(async () => { const v = document.querySelector('.duo .day video'), d = document.querySelector('.duo'); const at = async (t) => { v.currentTime = t; await new Promise((ok) => v.addEventListener('seeked', ok, { once: true })); return d.className; }; return [await at(1), await at(7)]; });
+    if (!/\bmk\b/.test(tone[0]) || !/\bmw\b/.test(tone[1])) bad.push('컷에 맞춘 글자 색 ' + tone.join(' / '));
+    // 누르면 소리와 함께 전체가 열리고, 닫으면 있던 자리로 돌아온다
+    await page.click('.half.day', { position: { x: 60, y: 200 } });
+    if (!(await until(() => { const p = document.querySelector('.player'); return p.open && p.querySelector('video').currentTime > 0.2; }))) bad.push('RIVET 전체 영상이 열려 재생되지 않음');
+    const shown = await page.evaluate(() => { const p = document.querySelector('.player'), v = p.querySelector('video'); return { name: p.querySelector('.name').textContent, src: v.src === document.querySelector('.half.day').dataset.film, muted: v.muted }; });
+    if (shown.name !== 'RIVET SOLAR DRIFT' || !shown.src || shown.muted) bad.push('전체 보기 창 ' + JSON.stringify(shown));
+    // 재생 단추는 누를 때마다 이름이 바뀌고, 보는 동안 물러난 단추는 눌리지 않는다
+    const hold = () => page.evaluate(() => { const p = document.querySelector('.player'), b = p.querySelector('.hold'); return [p.querySelector('video').paused, b.getAttribute('aria-label') === (p.querySelector('video').paused ? b.dataset.play : b.dataset.stop)].join(); });
+    await page.click('.player .hold'); const held = await hold(); await page.click('.player .hold'); const went = await hold();
+    if (held !== 'true,true' || went !== 'false,true') bad.push('전체 보기의 재생 단추 ' + held + ' / ' + went);
+    const rest = await page.evaluate(() => { const p = document.querySelector('.player'); p.classList.add('rest'); const r = ['.close', '.hold', '.bar'].filter((q) => getComputedStyle(p.querySelector(q)).pointerEvents !== 'none'); p.classList.remove('rest'); return r; });
+    if (rest.length) bad.push('물러난 단추가 눌림 ' + rest.join());
+    await page.keyboard.press('Escape');
+    if (!(await until(() => !document.querySelector('.player').open && document.activeElement === document.querySelector('.half.day')))) bad.push('닫은 뒤 초점이 제자리로 오지 않음');
+    if (page.url() !== base + r) bad.push('전체 보기가 쪽을 옮김 ' + page.url());
+    if (bad.length) bad.forEach((b) => fail(`${r} 영상 ${w}: ${b}`)); else ok(`${r} ${w}: 보이는 영상만 돎, 멈춤과 재생, 컷에 맞춘 글자 색, 전체 보기 열고 닫기`);
+    await ctx.close();
+  }
+
   // /ai/ 커리큘럼 필터와 상세, #ask 문의 연동
-  for (const [w, h] of [[1440, 900], [390, 844]]) {
+  for (const [w, h] of pick('/ai/', [[1440, 900], [390, 844]])) {
     const { ctx, page, errs } = await open('/ai/', w, h);
     const bad = [];
     const visible = () => page.$$eval('.cur-row', (rs) => rs.filter((r) => !r.parentNode.hidden).map((r) => r.dataset.id));
@@ -789,7 +811,7 @@ try {
   }
 
   // /en/ai/ 영문 커리큘럼 필터와 상세, #ask 문의 연동
-  for (const [w, h] of [[1440, 900], [390, 844]]) {
+  for (const [w, h] of pick('/en/ai/', [[1440, 900], [390, 844]])) {
     const { ctx, page, errs } = await open('/en/ai/', w, h);
     const bad = [];
     const visible = () => page.$$eval('.cur-row', (rs) => rs.filter((r) => !r.parentNode.hidden).map((r) => r.dataset.id));
@@ -813,7 +835,7 @@ try {
 
   // /studio/, /en/studio/, /shift/solio/ 6단계 투어
   for (const [r, prefix] of [['/studio/', 'pt'], ['/en/studio/', 'pt'], ['/shift/solio/', 'st']]) {
-    for (const [w, h] of [[1440, 900], [390, 844]]) {
+    for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
       const { ctx, page, errs } = await open(r, w, h);
       const bad = [];
       const state = () => page.evaluate((p) => [...document.querySelectorAll(`[id^="${p}-panel-"]`)].map((x) => (x.hidden ? 0 : 1)).join('') + '|' + [...document.querySelectorAll(`[id^="${p}-tab-"]`)].map((t) => (t.getAttribute('aria-selected') === 'true' ? 1 : 0)).join(''), prefix);
@@ -839,7 +861,7 @@ try {
     }
   }
   // /en/studio/fit/ 영문 광고 견적 진단: 정적 <h1>(스크립트 없이), 고르기 첫 화면
-  for (const [w, h] of [[1440, 900], [390, 844]]) {
+  for (const [w, h] of pick(FIT_EN, [[1440, 900], [390, 844]])) {
     const bad = [];
     const plain = await browser.newContext({ viewport: { width: w, height: h }, javaScriptEnabled: false });
     const raw = await plain.newPage();
@@ -868,7 +890,7 @@ try {
     await ctx.close();
   }
   // 관용구 말 쪽 다섯과 목록 쪽: 넘침, 오류, 390 첫 화면에 표제, 로마자, 뜻, 글자 그대로
-  for (const r of IDIOM.shots) for (const [w, h] of [[1440, 900], [390, 844]]) {
+  for (const r of IDIOM.shots) for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
     const { ctx, page, errs } = await open(r, w, h);
     const bad = [];
     const m = await measure(page);

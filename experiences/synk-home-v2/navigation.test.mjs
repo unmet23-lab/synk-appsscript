@@ -71,7 +71,8 @@ test('홈페이지 이동 준비', async t => {
       for (const url of urls) {
         if (url === origin + start + 'shift/') continue;
         const css = url.slice(origin.length);
-        assert.match(css, /^\/(?:assets\/v13\/(?:apps|divisions|first)|shift\/solio\/consult)\.css(?:\?v=[\w-]+)?$/);
+        // 홈은 전용 스타일만 쓰므로, 다음 쪽이 쓰는 공통 스타일(lando.css)도 이때 함께 받아 둔다
+        assert.match(css, /^\/(?:assets\/v13\/(?:lando|apps|divisions|first)|shift\/solio\/consult)\.css(?:\?v=[\w-]+)?$/);
         assert.ok(html.includes('href="' + css + '"'));
       }
       assert.equal(page.url(), origin + start);

@@ -567,25 +567,28 @@ test('Wave 4B lando.css 해시: 스타일을 쓰는 모든 쪽에서 같은 ?v=�
   const mn = ['', 'this-week', 'jbnu-lang', 'jbnu-ug', 'jj-ug', 'wku-lang', 'wku-ug'];
   const dir = path.join(PUBLIC, 'study-abroad', 'mn');
   for (const slug of mn) assert.ok(linked.includes(path.join(dir, slug, 'index.html')), '유학 안내 스타일 누락: ' + (slug || '목록'));
-  assert.equal(linked.length, 137 + mn.length);
+  // 2026-12-22 홈 둘(/, /en/)은 전용 스타일(home-daynight.css)만 써서 137쪽에서 두 쪽이 빠진다
+  assert.equal(linked.length, 135 + mn.length);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });
 
-test('첫 화면에서 AI 강의와 광고 제작으로 바로 이동하고 메뉴에서 두 사업부와 회사를 찾는다', () => {
+test('홈 끝에서 광고 제작과 AI 강의로 이동하고 메뉴에서 두 사업부와 회사를 찾는다', () => {
   for (const base of ['/', '/en/']) {
     const home = page(base);
-    const cover = home.split('id="gate"')[0];
     const links = (html) => [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((m) => m[1]);
-    const menu = cover.match(/<nav id="gnb"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+    const menu = home.match(/<nav id="gnb"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
     assert.deepEqual(links(menu).slice(0, 3), ['entertainment/', 'shift/', 'founder/'].map((r) => base + r));
-    const services = [...cover.matchAll(/<a class="service [^"]+"[\s\S]*?<\/a>/g)].map((m) => m[0]);
-    assert.deepEqual(services.flatMap(links), ['ai/', 'studio/'].map((r) => base + r));
-    const names = base === '/' ? [/AI 활용/, /광고/] : [/AI/, /Ad Production/];
+    const end = home.match(/<footer class="end">[\s\S]*?<\/footer>/)?.[0] || '';
+    const services = [...end.matchAll(/<a class="[kw] service"[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    assert.deepEqual(services.flatMap(links), ['studio/', 'ai/'].map((r) => base + r));
+    const names = base === '/' ? [/^광고 제작$/, /^AI 활용 강의$/] : [/^Ad Production$/, /^AI Training$/];
     services.forEach((a, i) => {
-      assert.match(a, /class="service-media" aria-hidden="true"/, '장면 설명이 서비스 이름보다 먼저 읽히지 않아야 한다');
-      assert.match(a.match(/class="service-title">([^<]+)/)?.[1] || '', names[i]);
-      assert.match(a, /class="service-desc">\s*[^<\s]/);
+      assert.match(a.match(/<h2 class="big">([^<]+)/)?.[1] || '', names[i]);
+      assert.match(a, /<p class="fact">\s*[^<\s]/);
     });
+    // 문의는 메일 주소와 양식으로 바로 이어진다
+    assert.ok(links(end).includes('mailto:hello@synk.im'));
+    assert.ok(links(end).some((href) => href.startsWith('https://docs.google.com/forms/')));
     const about = page(base + 'founder/');
     const teams = [...about.matchAll(/<a href="([^"]+)"[^>]*>\s*<span class="pf-team">([^<]+)<\/span>/g)].map((m) => [m[2], m[1]]);
     assert.deepEqual(teams, [
@@ -621,20 +624,44 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
   }
 });
 
-test('한영 홈에서 AI 실습 사진을 불러오고 광고 영상은 NOCTIN 데뷔 필름을 소리 없이 보여 준다', () => {
+test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜디오에 걸린 그 작품의 전체 영상이 열린다', async () => {
+  const { createHash } = await import('node:crypto');
+  const file = (src) => path.join(PUBLIC, src.replace(/\?.*$/, ''));
+  const VIDEO = (name) => new RegExp('^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-' + name + '-\\d{8}\\.mp4$');
+  const attr = (tag, name) => tag.match(new RegExp('\\s' + name + '="([^"]*)"'))?.[1];
   for (const base of ['/', '/en/']) {
-    const cover = page(base).split('id="gate"')[0];
-    const media = (key) => cover.match(new RegExp('<a class="service service--' + key + '"[\\s\\S]*?</a>'))?.[0] || '';
-    assert.match(media('ai'), /<img class="service-img" src="\/assets\/v13\/img\/home-ai-workshop-20261221\.webp"[^>]*>/);
-    assert.doesNotMatch(cover, /hall-logo|hall-agenda|hall-stage/);
-    assert.match(cover, /<script\b[^>]+src="\/assets\/v13\/hall-live\.js\?/);
-    const film = media('studio').match(/<video\b[^>]*>/)?.[0] || '';
-    assert.match(film, /src="https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/noctin-loop-20261217\.mp4"/);
-    // 표지는 같은 반복 영상의 첫 장면이다(12-15, 대표 영상 자리를 현역 아이돌의 최근 영상으로 바꿈)
-    assert.match(film, /poster="\/assets\/v13\/img\/home-noctin\.webp\?/);
-    for (const attr of ['muted', 'loop', 'playsinline']) assert.match(film, new RegExp('\\s' + attr + '(?:\\s|=|>)'));
-    assert.doesNotMatch(film, /\s(?:controls|autoplay)\b/);
-    assert.doesNotMatch(media('studio'), /<button\b|himkkeot/i);
+    const home = page(base), studio = page(base + 'studio/'), office = base === '/' ? 'office' : 'office-en';
+    // 첫 화면의 두 그룹은 큰 칸과 이름표가 같은 작품을 가리킨다
+    for (const [cls, id, loop] of [['half night', 'noctin', 'night'], ['half day', 'rivet', 'day'], ['film k', 'bridge', 'bridge'], ['stop', 'jamkkan', 'jamkkan']]) {
+      const card = home.match(new RegExp('<a\\b[^>]*class="' + cls + '"[\\s\\S]*?</a>'))?.[0] || '';
+      const open = card.match(/^<a\b[^>]*>/)?.[0] || '';
+      assert.equal(attr(open, 'href'), base + 'studio/#work-' + id);
+      // 보는 창에 뜨는 전체 영상은 스튜디오 쪽에서 재생하는 바로 그 파일이다. 한쪽만 새 판으로 바뀌면 여기서 걸린다
+      assert.ok(attr(open, 'data-film') && studio.includes('src="' + attr(open, 'data-film') + '"'), base + id + ' 전체 영상');
+      assert.ok(attr(open, 'data-title'), base + id);
+      assert.ok(fs.existsSync(file(attr(open, 'data-still'))), attr(open, 'data-still'));
+      assert.match(attr(card.match(/<video\b[^>]*>/)?.[0] || '', 'data-src') || '', VIDEO(loop));
+      if (cls.startsWith('half')) {
+        const tag = home.match(new RegExp('<a class="[nd] fact play"[^>]*href="[^"]*#work-' + id + '"[^>]*>'))?.[0] || '';
+        for (const key of ['data-film', 'data-title', 'data-still']) assert.equal(attr(tag, key), attr(open, key), base + id + ' ' + key);
+      }
+    }
+    const videos = [...home.matchAll(/<video\b[^>]*data-src=[^>]*>/g)].map((m) => m[0]);
+    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}\.mp4$/)?.[1]), ['night', 'day', 'bridge', office, 'jamkkan']);
+    for (const v of videos) {
+      for (const key of ['muted', 'loop', 'playsinline']) assert.match(v, new RegExp('\\s' + key + '(?:\\s|>)'), v);
+      assert.match(v, /\spreload="none"/);
+      assert.doesNotMatch(v, /\s(?:controls|autoplay|src|poster)[=\s>]/, '보이기 전에는 받지 않는다');
+      if (attr(v, 'data-src-m')) assert.match(attr(v, 'data-src-m'), VIDEO(attr(v, 'data-src').match(/home-(.+)-\d{8}/)[1] + '-m'));
+    }
+    // 영상 밑에 깔린 첫 장 그림이 모두 있다
+    for (const m of home.matchAll(/(?:src|srcset)="(\/assets\/v13\/img\/[^"]+)"/g)) assert.ok(fs.existsSync(file(m[1])), m[1]);
+    // 홈 전용 스타일과 동작 파일은 내용이 바뀌면 주소도 바뀐다
+    for (const name of ['home-daynight.css', 'home-daynight.js']) {
+      const text = fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8').replace(/\r\n/g, '\n');
+      assert.ok(home.includes('/assets/v13/' + name + '?v=' + createHash('sha256').update(text).digest('hex').slice(0, 12) + '"'), base + name + ' ?v=');
+    }
+    assert.doesNotMatch(home, /lando\.css|home\.css|hall-live\.js|home-works\.js/);
   }
 });
 
@@ -717,11 +744,10 @@ test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 
     const ent = body(base + 'entertainment/');
     const shift = body(base + 'shift/');
     const about = body(base + 'founder/');
-    const home = sectionOf(page(base), 'gate');
     for (const [division, names] of [[ent, ['STUDIOS', 'PULSE', 'LIFE']], [shift, ['PRODUCTS', 'LABS', 'ACADEMY']]]) {
       assert.equal((division.match(/<h1\b/g) || []).length, 1);
       for (const team of names) {
-        for (const area of [division, home, about]) {
+        for (const area of [division, about]) {
           assert.match(text(area), new RegExp('\\b' + team + '\\b', 'i'), base + team);
         }
       }
