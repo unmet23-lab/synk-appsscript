@@ -211,3 +211,65 @@ test('the stage paints a background colour only when asked: setBg hands it to th
   assert.match(src, /col = uBg;/, 'far from the orb the shader paints the background');
   assert.ok(src.includes('c.fillStyle = bgCss(); c.fillRect(0, 0, W, H);'), 'the 2D fallback fills the same colour');
 });
+
+test('reduced motion opens the app even when the next animation frame takes a second', async () => {
+  const { canvas, frames } = fakeCanvas();
+  const win = canvas.ownerDocument.defaultView;
+  const timers = new Map();
+  let next = 0;
+  win.setTimeout = (fn, ms) => { const id = ++next; timers.set(id, { fn: () => { timers.delete(id); fn(); }, ms }); return id; };
+  win.clearTimeout = id => timers.delete(id);
+  const stage = createOrbStage(canvas, { getReducedMotion: () => true });
+  try {
+    const intro = stage.tween('rest', 1150, undefined, null, { elapsed: 120 });
+    const first = timers.get(next);
+    assert.equal(first?.ms, 132);
+    first.fn();
+    await intro;
+    assert.equal(stage.moving, false);
+    const dive = stage.tween('inside', 1050);
+    const current = timers.get(next);
+    assert.equal(current.ms, 252);
+    first.fn();
+    assert.equal(stage.moving, true, 'a late callback cannot finish the next movement');
+    current.fn();
+    await dive;
+    assert.equal(stage.state().open, 1);
+    assert.equal(stage.moving, false);
+    assert.equal(timers.size, 0);
+    assert.equal(frames.length, 1, 'no second frame loop');
+  } finally { stage.dispose(); }
+});
+
+test('entry timer follows the active movement and never changes regular animation', async () => {
+  const { canvas, frames } = fakeCanvas();
+  const win = canvas.ownerDocument.defaultView;
+  const timers = new Map();
+  let next = 0, reduced = false;
+  win.setTimeout = fn => { timers.set(++next, fn); return next; };
+  win.clearTimeout = id => timers.delete(id);
+  const stage = createOrbStage(canvas, { getReducedMotion: () => reduced });
+  try {
+    const normal = stage.tween('rest', 1150);
+    assert.equal(timers.size, 0);
+    reduced = true;
+    const short = stage.tween('rest', 1150);
+    await normal;
+    assert.equal(timers.size, 1);
+    frames.shift()(1221);
+    await short;
+    assert.equal(timers.size, 0);
+    for (const end of [() => stage.snap('rest'), () => stage.finish(), () => stage.pause()]) {
+      const pending = stage.tween('inside', 1050);
+      assert.equal(timers.size, 1);
+      end();
+      await pending;
+      assert.equal(timers.size, 0);
+    }
+    stage.resume();
+    const pending = stage.tween('inside', 1050);
+    stage.dispose();
+    await pending;
+    assert.equal(timers.size, 0);
+  } finally { stage.dispose(); }
+});
