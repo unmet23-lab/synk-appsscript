@@ -8,6 +8,7 @@ import grok from '../lib/그록호출.js';
 import {partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
 import {backfill} from './과거발주.mjs';
 import {buyerStats} from './발주처이력.mjs';
+import {postSite} from './공개외주글.mjs';
 import {safety} from './역할.mjs';
 
 const naver='https://ads.naver.com/sub/partner';
@@ -64,7 +65,6 @@ export async function directory(read,day,errors){
 
 const readJSON=f=>fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null;
 const signals=['편집 재외주','신규 광고주','물량 증가','제작사 교체','반복 공고','파트너 모집','운영 인력 모집'];
-const social=/^https:\/\/(?:x\.com\/i\/status\/\d+|(?:www\.)?threads\.(?:net|com)\/t\/[\w-]+)\/?$/;
 const portal=/^https:\/\/(?:www\.filmmakers\.co\.kr\/(?:crewRecruitingPro|productionrequest)\/\d+|creativebox\.kr\/recruit\/\d+|project\.wishket\.com\/project\/\d+\/)$/;
 export function shortlist(companies,history){
   const priority=r=>Number(history.some(p=>p.buyer&&p.buyer===r.buyer&&p.agency&&!['제외','협업 후보'].includes(p.status)))*10+
@@ -86,6 +86,7 @@ export async function probe(day,group,priority=[],round=0,focus='편당 단가�
     '아이보스 대행의뢰 위시켓 프로젝트 X Threads 월 고정 화이트라벨 소재 변형'][round%4];
   const msg=[safety,day+' 한국 기준 공개 검색. 1차로 '+channel+' 중 광고대행사의 장기 외주를 찾아라. 상시 모집과 최근 30일 공고만. 정규채용, 판매, 마감 제외.',
     '광고대행사가 발주하는 편집 재외주를 먼저 찾는다. '+focus+' 우선. 편당 30만원 이상 또는 월 2편 이상 고정, 유료 테스트, 원본 제공, 소재 변형과 화이트라벨 납품을 우대한다. 단순 인재풀은 별도 파트너 모집으로 분류하고 발주로 세지 마라.',
+    '별도 협력업체 등록처, 편집 물량 초과나 납품 지연에 따른 교체와 유료 파일럿 모집, 광고주 신규 수주 직후 제작사 모집을 구분하라. 아이보스 대행의뢰 원글, X의 i/status 주소와 Threads의 /t/ 공개 주소만 사용하고 계정명은 생략하라.',
     '2차로 이전 발주처 '+JSON.stringify(priority)+'와 다음 회사의 공개 공지 중 신규 광고 수주, 소재 증편, 외주 업체 교체를 찾아라. 회사 자체 공고나 위 플랫폼의 정확한 상세 주소만. 검색은 두 차례 이내.',
     JSON.stringify(group.map(({name,host})=>[name,host])),
     'URL과 분류 외 연락처, 원문, 계정명, 설명 금지. 분류는 '+signals.join(', ')+' 중 하나. 최대 6건. 없으면 빈 배열. JSON {"items":[{"url":"https://...","signal":"파트너 모집"}]}'].join('\n');
@@ -102,7 +103,7 @@ export function cleanHints(items,group){
     const url=publicUrl(raw);
     if(!url||!signals.includes(x.signal)||found.has(url))continue;
     const host=cleanHost(url),org=group.find(c=>c.host===host);
-    if(!org&&!partnerSite(url)&&!portal.test(url)&&!social.test(url)&&!/^https:\/\/www\.i-boss\.co\.kr\/ab-1958-\d+$/.test(url))continue;
+    if(!org&&!partnerSite(url)&&!portal.test(url)&&!postSite(url))continue;
     if(org&&new URL(url).pathname==='/'&&!new URL(url).search)continue;
     found.set(url,{url,signal:x.signal,board:portal.test(url),...(org?{alias:org.alias}:{})});
   }
@@ -127,7 +128,7 @@ export function watchText(data,history){
   md.push('','## 그록의 검색 단서. 원문과 대조하기 전의 분류입니다','');
   const unique=new Map(work.flatMap(g=>g.found).map(x=>[x.url,x]));
   if(!unique.size)md.push('공개 상세 주소를 확인한 단서가 없습니다.');
-  for(const r of unique.values())md.push('- ['+r.signal+'](<'+r.url+'>)  '+(r.board?'게시판 목록에서 마감, 채용과 낮은 단가를 먼저 제외하고 상세 확인':'원문 수동 확인 전 제안 보류'));
+  for(const r of unique.values())md.push('- ['+r.signal+'](<'+r.url+'>)  '+(r.board?'게시판 목록에서 마감, 채용과 낮은 단가를 먼저 제외하고 상세 확인':'발주경로에서 원문 검증 결과 확인'));
   md.push('','## 공식 대행사','');
   for(const c of data.companies)md.push('- '+c.name+'  '+c.host+'  '+c.sources.map((url,i)=>'[명부 '+(i+1)+']('+url+')').join('  ')+
     (work.some(g=>g.aliases.includes(c.alias))?'  검색 대상에 포함':'  검색 대기')+

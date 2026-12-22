@@ -9,7 +9,7 @@ const next={
   '문의발송':'편집 지원 가능 여부와 회신 확인. 중복 문의 금지','정기계약':'월 물량과 단가, 납품과 정산 일정 인계',
   '문의승인':'승인 범위와 실제 발송 여부 확인', '견적요청':'요청한 납품 범위와 견적 회신 여부 확인',
   '유료테스트':'유료 테스트 범위와 납품 및 정산일 확인','입금':'신규 영업 중단. 정산 기록과 납품 상태 대조',
-  '제출':'48시간 동안 회신 기록 확인', '무응답 확인':'접수 여부와 원문부터 확인하고 후속 질문 하나를 검토',
+  '제출':'48시간 동안 회신 기록 확인', '무응답 확인':'받은 답장과 접수 상태 확인. 중복 연락 금지',
   '문의':'받은 조건을 정리하고 빠진 납품 조건 하나만 확인', '회신':'회신의 관심 여부와 요청 사항을 분류',
   '관심':'공개 가능한 사례 한 편과 납품 일정 확인', '견적':'견적 이후의 응답과 유효 기간 확인',
   '가격부담':'일괄 할인 대신 납품 편수와 수정 범위를 줄인 대안 검토',
@@ -20,8 +20,15 @@ const next={
 const terminal=['정기계약','입금','계약','거절','보류','제외'];
 const lanes=['국내수주','국내제휴','해외영상'];
 const dateOK=s=>typeof s==='string'&&/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+// 확인은 실제 발송 시각부터 계산한다. 알림이나 조회 실패로 확인 완료를 만들지 않는다.
+export function checks(sent,checked,now){
+  const first=sent+2*DAY,week=sent+7*DAY;
+  if(checked>=week)return {};
+  if(checked>=first||now>=week)return {week};
+  return {until:first,week};
+}
 export function followSales(flow,events,day,now=Date.now()){
-  const records=new Map(),groups=new Map(),valid=[];
+  const records=new Map(),groups=new Map(),valid=[],checked=new Map();
   function canonical(id){
     const seen=new Set();
     while(flow.references?.has(id)&&!seen.has(id)){seen.add(id);id=flow.references.get(id);}
@@ -34,9 +41,13 @@ export function followSales(flow,events,day,now=Date.now()){
   }
   for(const e of events){
     const id=canonical(e.id),s=groups.get(id);
-    if(!s||!Object.hasOwn(next,e.stage)||!dateOK(e.at)||e.at<s.date||e.at>day)continue;
+    if(!s||(!Object.hasOwn(next,e.stage)&&e.stage!=='회신점검')||!dateOK(e.at)||e.at<s.date||e.at>day)continue;
     const time=e.time===undefined?Date.parse(e.at+'T23:59:59+09:00'):Date.parse(e.time);
     if(!Number.isFinite(time)||e.time!==undefined&&(time>now||new Date(time).toISOString()!==e.time||seoul(time)!==e.at))continue;
+    if(e.stage==='회신점검'){
+      if(e.time&&e.receipt)checked.set(id,Math.max(checked.get(id)||0,time));
+      continue;
+    }
     valid.push({...e,id});
     const prev=records.get(id);
     // 문의 승인은 실제 발송이나 그 이후 단계를 되돌리지 않는다. 입력 순서와 무관하게 적용한다.
@@ -62,8 +73,9 @@ export function followSales(flow,events,day,now=Date.now()){
     const won=quoted.filter(([id])=>valid.some(c=>c.id===id&&c.stage==='계약'&&valid.some(q=>q.id===id&&q.stage==='견적'&&q.at<=c.at&&(!q.time||!c.time||q.time<=c.time)))).length;
     v.견적후계약률=quoted.length?Math.round(won*100/quoted.length):null;
   }
-  for(const r of records.values()){
-    const due=r.stage==='문의발송'?now-r.time>=DAY:['제출','견적'].includes(r.stage)&&now-r.time>=2*DAY;
+  for(const [id,r] of records){
+    const pending=['제출','견적','협업지원'].includes(r.stage)?checks(r.time,checked.get(id),now):{};
+    const due=r.stage==='문의발송'?now-r.time>=DAY&&!(checked.get(id)>=r.time):now>=(pending.until??pending.week);
     const label=r.stage==='문의발송'?r.stage:due?'무응답 확인':r.stage;
     counts[label]=(counts[label]||0)+1;
     rows.push({...r,due,action:next[label]});

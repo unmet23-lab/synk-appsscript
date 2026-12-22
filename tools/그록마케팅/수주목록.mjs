@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import {combine,loadBook,liveFile} from './속보장부.mjs';
 import {salesRank,monthlyNote} from './월간손익.mjs';
 import {buyerReport} from './발주처이력.mjs';
+import {checks} from './영업후속.mjs';
 import {partners,plan,realized,balanceOf} from './대행사거래.mjs';
 import {opportunity} from './맞춤준비.mjs';
 import path from 'node:path';
@@ -129,7 +130,8 @@ function collect({repo,root,dir},day,events,newId){
 const end=['거절','제외','계약','정기계약','입금'];
 const evidenceStages=['협업지원','회신점검','모집종료','인재풀접수','추가발주','문의발송','견적요청','유료테스트','정기계약','입금'];
 const advice={
-  견적요청:'원본 분량과 납기, 수정 한도, 추가 비용을 확인하고 견적 준비',
+  견적요청:'우선 대응. 원본 분량, 초안 희망일과 수정 횟수 확인 후 유료 한 편과 월 최소 물량을 나누어 견적 준비',
+  회신:'담당자의 단가와 일정 문의부터 확인. 유료 첫 편의 범위와 납기 검토',
   유료테스트:'한 편의 유료 범위와 정산일을 확인하고 납품 후 월 물량 협의',
   계약:'납품 일정과 정산 조건 인계. 입금 별도 확인',
   정기계약:'매월 최소 편수와 단가, 갱신일 인계. 입금 별도 확인',
@@ -163,12 +165,20 @@ function status(item,events,state,proof,day,now,dir){
   if(closed)return done(closed.stage,advice[closed.stage]||'연락 종료',10);
   if(history.some(e=>e.stage==='보류'))return done('보류','사유 해소 전 연락 중지',7);
   const resume=reply&&state?.resume===reply.ms&&state?.day===day;
-  if(reply&&!resume)return done(reply.stage,advice[reply.stage]||'회신 내용과 지원 가능 여부 확인',1);
+  if(reply&&!resume)return done(reply.stage,advice[reply.stage]||'회신 내용과 지원 가능 여부 확인',['견적요청','회신'].includes(reply.stage)?0:1);
   const application=history.findLast(e=>e.stage==='협업지원');
-  const update=history.findLast(e=>e.stage==='회신점검'&&send&&e.ms>=send.ms);
+  const update=history.findLast(e=>e.stage==='회신점검'&&e.ms>=(send||application)?.ms);
+  const schedule=(when,partner)=>{
+    Object.assign(out,checks(when,update?.ms,now));
+    const label=partner?'협업지원':'반응 대기',block=' 회신과 접수 상태만 확인. 중복 연락 금지';
+    if(!out.week)return done('점검 완료','7일 이후 회신 없음. 거절로 집계하지 않고 새 답변을 기다립니다.',8);
+    if(now>=out.week)return done('7일 경과','지원 후 7일.'+block,0);
+    if(now>=out.until)return done('48시간 경과','지원 후 48시간.'+block+' 다음 점검 '+stamp(out.week),0);
+    return done(label,(out.until?'48시간 '+stamp(out.until)+', ':'')+'7일 '+stamp(out.week)+'.'+block,partner?6:4);
+  };
   if(!reply&&(receipt||application)&&history.some(e=>e.stage==='모집종료'&&e.ms>=(send||application).ms))
     return done('모집종료','채택 여부 미확인. 새 회신이 오면 검토',8);
-  if(application&&!send&&!reply)return done('협업지원','협업 후보로 발송. 실제 의뢰와 유료 작업 조건 확인. 중복 지원 금지',6);
+  if(application&&!send&&!reply)return schedule(application.ms,true);
   if(send&&!resume){
     if(send.stage==='문의발송'){
       if(!receipt)return done('후속 증빙 확인','발송 증빙 재확인. 중복 문의 금지',1);
@@ -181,9 +191,7 @@ function status(item,events,state,proof,day,now,dir){
       return done('문의발송',(now>=out.checkAt?'지금':stamp(out.checkAt))+' 회신과 접수 상태 확인. 자동 재발송 없음',now>=out.checkAt?0:4);
     }
     if(!receipt)return done('증빙 확인','기존 제출 시각과 접수증 대조. 중복 제출 금지',1);
-    out.until=send.ms+2*DAY;
-    return now>=out.until?done('48시간 경과','접수 상태와 회신 확인. 자동 재연락 없음',0):
-      done('반응 대기',stamp(out.until)+'까지 회신 확인',4);
+    return schedule(send.ms,false);
   }
   if(deadline&&deadline<day&&!(kind==='partner'&&history.some(e=>e.stage==='인재풀접수'&&e.at<=deadline)))return done('마감','기한 경과',10);
   if(kind==='partner'){
@@ -283,12 +291,13 @@ function publish(dir,items,day,now,events){
   const active=items.filter(x=>x.n<8);
   const summary={day,open:active.length,rolling:active.filter(x=>x.step==='수시 모집 확인').length,
     submit:active.filter(x=>x.step==='제출 대기').length,proof:active.filter(x=>x.step.endsWith('증빙 확인')).length,
+    week:active.filter(x=>x.week).map(x=>x.week),
     follow:active.filter(x=>x.until).map(x=>x.until),response:active.filter(x=>answered.includes(x.step)).length,
     funnel,inquiries:active.filter(x=>x.checkAt).map(x=>x.checkAt),
     urgent:active.filter(x=>x.deadline&&x.deadline>=day&&x.deadline<=seoul(now+DAY)&&(x.notes||x.checkAt||answered.includes(x.step))).length};
   summary.strategy=research(items,events,dir,day,now);
   const md=['# 수주 진행 목록','',stamp(now)+' 한국 시각 기준. 알림을 확인해도 이 목록에는 남습니다.',
-    '','오늘과 내일 마감 '+summary.urgent+'건, 수시 모집 확인 '+summary.rolling+'건, 승인 후 제출 대기 '+summary.submit+'건, 48시간 경과 '+summary.follow.filter(t=>t<=now).length+'건.',
+    '','오늘과 내일 마감 '+summary.urgent+'건, 수시 모집 확인 '+summary.rolling+'건, 승인 후 제출 대기 '+summary.submit+'건, 48시간 경과 '+summary.follow.filter(t=>t<=now).length+'건, 7일 경과 '+summary.week.filter(t=>t<=now).length+'건.',
     '','내부 초안과 접수증은 구분합니다. 제출 대기 건은 해당 원문에서 직접 접수합니다.',''];
   md.push('## 수주 전환','',Object.entries(funnel).map(([k,v])=>k+' '+v+'건').join(', ')+'.',
     '현재 목록의 공고별로 기록된 단계만 셉니다. 문의는 지원과 구분하며 한 공고가 여러 단계에 포함될 수 있습니다.','');
@@ -303,7 +312,8 @@ function publish(dir,items,day,now,events){
     md.push('## '+heading+' '+rows.length+'건','');
     for(const x of rows){
       if(x.notes)prepare(x,dir,day);
-      if(x.kind==='partner'){
+      const hasPlan=x.kind==='partner'||['회신','견적요청','유료테스트'].includes(x.step)&&['편집 협업','영상의뢰'].includes(x.type);
+      if(hasPlan){
         const target=box(dir,x.id);
         fs.mkdirSync(target,{recursive:true});
         write(join(target,'파트너.md'),['# 대행사 외주 검토','','[모집 원문](<'+x.url+'>)',x.action,x.scope||'',...plan(x)].join('\n'));
@@ -311,7 +321,7 @@ function publish(dir,items,day,now,events){
       if(x.notes&&x.estimate?.monthly)md.push(monthlyNote(x.estimate));
       md.push('- **'+x.step+'**  '+(x.deadline?'마감 '+x.deadline+'  ':'')+x.type+'  ['+x.id+'](<'+x.url+'>)  '+clean(x.action),
         '  '+[x.notes?'[제안 준비 자료](./수주자료/'+x.id+'/준비.md)':'',x.draft?'[조사 초안]('+link(x.draft)+')':'',
-          x.kind==='partner'?'[협업 조건과 내부 계산](./수주자료/'+x.id+'/파트너.md)':'',
+          hasPlan?'[협업 조건과 내부 계산](./수주자료/'+x.id+'/파트너.md)':'',
           x.notes?'[작성안](./수주자료/'+x.id+'/'+x.f.stamp+'-작성안.md)':'',
           x.approved?'[제출용 승인본]('+link(x.approved)+')':x.document?'[등록한 제안서]('+link(x.document)+')':''].filter(Boolean).join('  '));
       let actual;
@@ -363,7 +373,9 @@ export function board(paths,args=[],now=Date.now()){
       }else if(action==='후속'&&evidenceStages.includes(arg)&&args.length===5){
         const ms=eventTime(extra,now),at=seoul(ms);
         const past=events.filter(e=>e.id===id);
-        if(arg==='협업지원'&&(x.type!=='편집 협업'||past.length||x.deadline&&at>x.deadline))throw Error('협업 지원 원문과 기한 확인');
+        const project=x.kind==='partner'&&x.first<=at&&at<=day&&
+          (x.project&&x.date===at||Array.isArray(x.projectDays)&&x.projectDays.includes(at));
+        if(arg==='협업지원'&&((x.type!=='편집 협업'&&!project)||past.length||x.deadline&&at>x.deadline))throw Error('협업 지원 원문과 기한 확인');
         if(['회신점검','모집종료'].includes(arg)&&!past.some(e=>['문의발송','협업지원',...sent].includes(e.stage)&&verifiedReceipt(dir,e)))throw Error('지원 또는 문의 증빙 확인');
         if(arg==='인재풀접수'&&(x.step!=='인재풀 검토'||!x.open||at!==day))throw Error('인재풀 원문 확인');
         if(arg==='추가발주'&&!past.some(e=>e.at>=x.first&&e.at<=at&&['유료테스트','입금','정기계약'].includes(e.stage)&&verifiedReceipt(dir,e)))throw Error('첫 거래 증빙 확인');

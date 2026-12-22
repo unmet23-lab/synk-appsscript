@@ -272,7 +272,7 @@ export async function companyContext(day,dir=companyDir,remaining=null,repair=fa
   if(!repair){
     try{
       const {summary:s}=board({repo,dir,root},[],now);
-      desk.queue='진행 중 '+s.open+'건, 수시 접수 확인 '+s.rolling+'건, 제출 대기 '+s.submit+'건, 48시간 경과 '+s.follow.filter(t=>t<=now).length+'건';
+      desk.queue='진행 중 '+s.open+'건, 수시 접수 확인 '+s.rolling+'건, 제출 대기 '+s.submit+'건, 48시간 경과 '+s.follow.filter(t=>t<=now).length+'건, 7일 경과 '+s.week.filter(t=>t<=now).length+'건';
     }catch{desk.errors.push('이전 수주 목록 갱신 실패. 마지막 저장본의 기준 시각 확인');}
   }
   if(!repair&&Object.keys(joint.form).length)save(path.join(dir,day+'.검토양식.json'),JSON.stringify(joint.form,null,2)+'\n');
@@ -344,7 +344,7 @@ export async function main(args){
   if(args[0]==='수주목록'){
     const {summary,rows}=board({repo,dir:companyDir,root},args.slice(1));
     return {결과:'갱신',진행:summary.open,수시:summary.rolling,제출대기:summary.submit,
-      후속:summary.follow.filter(t=>t<=Date.now()).length,문의확인:summary.inquiries.filter(t=>t<=Date.now()).length,단계:rows.find(x=>x.id===args[2])?.step};
+      후속:summary.follow.filter(t=>t<=Date.now()).length,주간확인:summary.week.filter(t=>t<=Date.now()).length,문의확인:summary.inquiries.filter(t=>t<=Date.now()).length,단계:rows.find(x=>x.id===args[2])?.step};
   }
   const privateDir=path.join(vault,'개인비서','뮤즈');
   if(args.length===1&&args[0]==='--저녁확인')return eveningCheck(privateDir,day);

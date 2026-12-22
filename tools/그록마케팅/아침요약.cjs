@@ -50,6 +50,7 @@ function morning(day, dir=path.join(os.homedir(),'Documents','SYNK-보관함','�
         add(q.response,'의뢰 회신 후속');
         add((q.inquiries||[]).filter(t=>t<=Date.now()).length,'문의 발송 후 회신 확인');
         add(q.follow.filter(t=>t<=Date.now()).length,'접수증 확인 후 48시간 경과');
+        add((q.week||[]).filter(t=>t<=Date.now()).length,'지원 후 7일 회신 점검');
       }catch{notes.push('수주 목록 갱신 확인');}
     }
     if(v.brand==='수정'||v.brand==='보류')notes.push('홍보안 '+v.brand);
