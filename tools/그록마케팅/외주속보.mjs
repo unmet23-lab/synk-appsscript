@@ -15,6 +15,7 @@ import {plain,boardLinks} from './영상게시판.mjs';
 import {specialist,hints,stable} from './전문게시판.mjs';
 import {recent} from './반복발주.mjs';
 import {scout} from './발주탐색.mjs';
+import {collectDirect} from './직접광고주.mjs';
 import {board} from './수주목록.mjs';
 import {budget,loadBook,hourOf,focused,focusCount} from './속보장부.mjs';
 import {workLink} from './맞춤준비.mjs';
@@ -278,4 +279,13 @@ if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.m
   const base=path.join(os.homedir(),'Documents','SYNK-보관함','홍보마케팅');
   try{console.log(JSON.stringify(await scan({repo,root:path.join(base,'웹봇'),dir:path.join(base,'뮤즈'),scheduled:process.argv[2]==='--독립예약'?'독립':'공용'})));}
   catch(e){console.error('외주 조사 실패',e.code||e.message);process.exitCode=1;}
+  // 기존 속보를 마친 후에만 별도 집계한다. 공용 수집과 중복 호출하지 않는다.
+  if(process.argv[2]==='--독립예약'){
+    const dir=path.join(base,'뮤즈');
+    try{
+      const direct=await collectDirect({dir,save});
+      if(direct.at)board({repo,dir,root:path.join(base,'웹봇')});
+      console.log(JSON.stringify({직접광고주:direct}));
+    }catch(e){console.error('직접 광고주 재확인',e.code||e.message);process.exitCode=1;}
+  }
 }
