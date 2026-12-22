@@ -232,7 +232,12 @@ for (const [r, studio] of [['/', '/studio/'], ['/en/', '/en/studio/']]) {
   chk(pals.includes(`href="${r === '/' ? '' : '/en'}/entertainment/artist/#characters"`), '캐릭터 사진의 링크');
   chk(pals.includes('<div class="pals-bar"><div class="pals-bar-in"><h2 class="pals-name" id="pals-t">') &&
     pals.includes('<div class="pals-frame">') && !pals.includes('loading="lazy"'), '캐릭터 제목과 사진 즉시 로드');
-  for (const f of ['walk', 'selfie']) chk(pals.includes(`src="/assets/v13/img/originals-${f}-20261219.webp"`) && fs.existsSync(path.join(PUBLIC, `assets/v13/img/originals-${f}-20261219.webp`)), `캐릭터 단체 사진 ${f}`);
+  const picture = (pals.match(/<div class="pals-frame">\s*<picture class="pals-pic">([\s\S]*?)<\/picture>/) || [])[1] || '';
+  const selfie = '/assets/v13/img/originals-selfie-20261219.webp';
+  const walk = '/assets/v13/img/originals-walk-20261219.webp';
+  chk(picture && count(pals, /<img\b/g) === 1, '캐릭터 사진 picture와 단일 img');
+  chk(picture.includes(`<source media="(max-width: 760px)" srcset="${selfie}"`) && fs.existsSync(path.join(PUBLIC, selfie)), '캐릭터 단체 사진 selfie');
+  chk(picture.includes(`<img class="pals-walk" src="${walk}"`) && fs.existsSync(path.join(PUBLIC, walk)), '캐릭터 단체 사진 walk');
   if (!bad) ok(`${r}: 첫 화면, 관문, 작품 4편, 수상 4줄, 캐릭터 사진 차례와 작품마다 대표 장면, 반복 영상, 작품 쪽 링크`);
 }
 for (const r of ['/shift/solio/', '/en/shift/']) {

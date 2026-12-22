@@ -16,7 +16,7 @@
 <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="color-scheme" content="only light">
 <link rel="stylesheet" href="/assets/v13/lando.css?v=a495bbdff76d">
-<link rel="stylesheet" href="/assets/v13/home.css?v=1aae5c0c0071">
+<link rel="stylesheet" href="/assets/v13/home.css?v=66a3a5a872c0">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script>(()=>{const a=document.documentElement.lang==='en'?'/en':'',m={'#atlas':a+'/founder/#atlas','#principles':a+'/founder/#principle','#philosophy':a+'/founder/#principle','#drama':a+'/korean/','#founder':a+'/founder/','#founder-quote':a+'/founder/','#platform':a?'/en/shift/#platform':'/shift/solio/#platform','#platform-get':a?'/en/shift/#platform':'/shift/solio/#platform'},go=()=>{const t=m[location.hash];if(t)location.replace(t)};go();addEventListener('hashchange',go);let moved=0;for(const e of ['wheel','touchstart','keydown','pointerdown'])addEventListener(e,()=>{moved=1},{passive:true,once:true});const settle=()=>{if(moved||!location.hash)return;let id;try{id=decodeURIComponent(location.hash.slice(1))}catch(e){return}const el=document.getElementById(id);if(el&&!el.closest('dialog'))el.scrollIntoView({block:'start',behavior:'instant'})};addEventListener('load',()=>{for(const ms of [0,400,1000,1800,2800])setTimeout(settle,ms)})})()</script>
@@ -113,8 +113,10 @@
   <a href="/en/entertainment/artist/#characters">
     <div class="pals-bar"><div class="pals-bar-in"><h2 class="pals-name" id="pals-t">Original Characters</h2><i class="pals-go" aria-hidden="true">→</i></div></div>
     <div class="pals-frame">
-      <img class="pals-walk" src="/assets/v13/img/originals-walk-20261219.webp" alt="SYNK original characters walking in a line" width="2000" height="1126" decoding="async">
-      <img class="pals-selfie" src="/assets/v13/img/originals-selfie-20261219.webp" alt="SYNK original characters taking a selfie together" width="1600" height="900" decoding="async">
+      <picture class="pals-pic">
+        <source media="(max-width: 760px)" srcset="/assets/v13/img/originals-selfie-20261219.webp" width="1600" height="900">
+        <img class="pals-walk" src="/assets/v13/img/originals-walk-20261219.webp" alt="SYNK original characters together" width="2000" height="1126" decoding="async">
+      </picture>
     </div>
   </a>
 </section>
@@ -122,7 +124,7 @@
 <footer class="foot foot--home">
   <div class="ask"><strong>Ask us anything <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="/en/diagnosis/">60s Diagnosis</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">Contact Form</a><a href="/reserve/">App Pre-order</a></div></div>
   <div class="small"><a href="/en/entertainment/">Entertainment</a><a href="/en/shift/">SHIFT</a><a href="/en/founder/">About</a><a href="/en/guides/">Guides</a><a href="/account/platform.html#home">SYNK ID My Home (KR)</a><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms</a><a href="/data-deletion/">Data Deletion</a><span>© 2026 SYNK</span></div>
-  <div class="foot-bottom"><span>Company information as of <time class="mono" datetime="2026-12-21">2026.12.21</time></span><a href="/privacy/#website-questions">Privacy when you contact us</a></div>
+  <div class="foot-bottom"><span>Company information as of <time class="mono" datetime="2026-12-22">2026.12.22</time></span><a href="/privacy/#website-questions">Privacy when you contact us</a></div>
   <div class="word" aria-hidden="true">synk</div>
 </footer>
 <script type="module" src="/assets/v12/concierge-widget.js?v=20261208-solio"></script>

@@ -57,9 +57,10 @@
 .doors .side.l img{object-position:59.5% 50%}
 .doors .side.r{background:#e8e6e2}
 .doors .side.r img{inset:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:63% 50%;transform:none}
-.doors .mid{display:grid;grid-template-columns:repeat(2,minmax(0,380px));justify-content:center;align-content:center;align-items:start;column-gap:clamp(32px,4vw,64px);padding:48px clamp(24px,2.8vw,48px)}
+.doors .mid{display:grid;grid-template-columns:repeat(2,minmax(0,420px));justify-content:center;align-content:center;align-items:start;column-gap:0;padding:48px clamp(24px,2.8vw,48px)}
 .doors .stack{min-width:0;align-items:flex-start;text-align:left;justify-items:start}
-.doors .stack.shift{border-left:1px solid var(--hl-l);padding-left:clamp(28px,3.2vw,52px)}
+.doors .stack.ent{padding-right:clamp(24px,2.8vw,48px)}
+.doors .stack.shift{border-left:1px solid var(--hl-l);padding-left:clamp(24px,2.8vw,48px)}
 .doors .stack .big{font-size:clamp(40px,3.7vw,64px)}
 :lang(en) .doors .stack .big{font-size:clamp(30px,3.2vw,52px)}
 .doors .ways{display:flex;flex-direction:column;width:100%;margin-top:clamp(24px,2.6vw,36px);border-top:1px solid var(--hl-l)}
@@ -181,7 +182,7 @@
   .doors .side.r{order:4}
   .doors .mid{display:contents}
   .doors .stack{max-width:none;padding:36px var(--pad) 48px}
-  .doors .stack.ent{order:2}
+  .doors .stack.ent{order:2;padding-right:var(--pad)}
   .doors .stack.shift{order:5;border-left:0;padding-left:var(--pad)}
   .doors .stack .big{font-size:min(12vw,56px)}
   .team-role{font-size:17px}
@@ -236,10 +237,9 @@
 .pals-go{font-style:normal;font-size:clamp(22px,2.2vw,34px);font-weight:300;line-height:1;transition:transform .25s var(--ease)}
 .pals a:hover .pals-go{transform:translateX(8px)}
 .pals-frame{background:#d3c5b6;overflow:hidden}
+.pals-pic{display:block}
 .pals-walk{display:block;width:100%;height:clamp(360px,44vw,640px);object-fit:cover;object-position:50% 72%}
-.pals .pals-selfie{display:none}
 @media (max-width:760px){
-  .pals-walk{display:none}
-  .pals .pals-selfie{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:cover}
+  .pals-walk{aspect-ratio:16/9;height:auto;object-position:50% 50%}
 }
 @media (prefers-reduced-motion:reduce){.pals-go{transition:none}.pals a:hover .pals-go{transform:none}}
