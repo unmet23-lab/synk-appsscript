@@ -1,6 +1,6 @@
 {
   "schema": "synk-go-hub/v1",
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-22",
   "baseUrl": "https://synk.im",
   "ogImage": "https://synk.im/assets/v13/og/home-ko.jpg?v=e573e141e3",
   "clarityId": "z67ez8kfp3",
@@ -134,14 +134,32 @@
       },
       "links": [
         {
+          "title": "Watch NOCTIN EP.03: ZERO HOUR",
+          "desc": "Midnight rain above Seoul at 135 BPM. Four-member virtual boy group NOCTIN's third official film.",
+          "url": "https://www.youtube.com/shorts/NCYQDsb9SLs",
+          "external": true
+        },
+        {
+          "title": "Watch RIVET EP.03: SOLAR DRIFT",
+          "desc": "Midday sunlight across the Han River at 132 BPM. Four-member virtual girl group RIVET's third official film.",
+          "url": "https://www.youtube.com/shorts/Iv__1s4PZ-s",
+          "external": true
+        },
+        {
+          "title": "Official Artist Archive (NOCTIN & RIVET)",
+          "desc": "Full member lineups, EP.01 to EP.03 official films, and official group channels in one place.",
+          "url": "https://synk.im/en/entertainment/artist/?from=go-pulse",
+          "external": false
+        },
+        {
           "title": "AI Video Ads & Commercial Inquiries",
           "desc": "See how we approve every shot as a still image before motion begins, and request a film.",
           "url": "https://synk.im/en/studio/?from=go-pulse",
           "external": false
         },
         {
-          "title": "수상작과 연출 필름",
-          "desc": "「잠깐」, 「다리가 기억하는 것」, NOCTIN 데뷔 필름, RIVET 데뷔 필름",
+          "title": "수상작과 최신 연출 필름 (한국어)",
+          "desc": "「잠깐」, 「다리가 기억하는 것」, NOCTIN EP.03 ZERO HOUR, RIVET EP.03 SOLAR DRIFT",
           "url": "https://synk.im/studio/?from=go-pulse#works",
           "external": false,
           "lang": "ko"

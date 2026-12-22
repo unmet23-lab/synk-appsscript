@@ -668,7 +668,7 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
       const video = works.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?(<video\\b[^>]*>)'))?.[1] || '';
       assert.match(video, /\scontrols playsinline preload="none"\s/, pre + id);
       // 아이돌 둘은 정식 공개한 EP.01(30초)로 바꿨고, 수상작은 그대로 둔다
-      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep02-20261221';
+      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep03-20261222';
       assert.match(video, new RegExp('src="https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/' + file + '\\.mp4"'), pre + id);
       const poster = video.match(/poster="([^"]+)"/)?.[1];
       assert.equal(poster, '/assets/v13/img/works/works-' + id + '-poster.webp');
