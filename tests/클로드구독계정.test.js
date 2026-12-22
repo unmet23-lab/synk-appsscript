@@ -165,11 +165,11 @@ test('무료 API 검수: 카드가 붙은 한도키는 절대 쓰지 않고 무�
   const 쓴이름 = 받은키[1] === k.키.무료1 ? '무료1' : '무료2';
   assert.equal(r.text, '{"findings":[]}');
   assert.equal(r.키이름, 쓴이름);
-  assert.equal(r.selectedModel, `claude-opus-5-5 (무료 API 크레딧 · ${쓴이름})`);
+  assert.equal(r.selectedModel, `claude-opus-5-6 (무료 API 크레딧 · ${쓴이름})`);
   assert.equal(r.invocationStarted, true);
   assert.ok(Math.abs(r.추정USD - (1000 * 4 + 200 * 20) / 1e6) < 1e-12);
   const 보낸 = 서버.받은[1].body;
-  assert.equal(보낸.model, 'claude-opus-5-5');
+  assert.equal(보낸.model, 'claude-opus-5-6');
   assert.equal(보낸.messages[0].content[0].type, 'image');
   assert.equal(보낸.messages[0].content[0].source.media_type, 'image/png');
   assert.equal(보낸.messages[0].content.at(-1).text, '검수해 줘');
@@ -188,6 +188,22 @@ test('무료 API 검수: Fable 모델은 API 크레딧으로 열리지 않아 �
   const 서버 = 가짜서버(() => [200, {}]);
   for (const model of ['claude-fable-5-1', 'claude-fable-5-2']) {
     await assert.rejects(() => 구독.클로드무료API검수({ prompt: 'x', model, ...k.경로, fetchImpl: 서버.fetchImpl }), /API 크레딧으로 열리지 않는다/);
+  }
+  assert.equal(서버.받은.length, 0);
+});
+test('GA1 무료 API 검수: 구형 claude-opus-5-5를 명시하면 claude-opus-5-6으로 승격해 보낸다', async t => {
+  const k = 키방(t);
+  const 서버 = 가짜서버((키, body) => [200, { model: body.model, content: [{ type: 'text', text: '{}' }], usage: { input_tokens: 1, output_tokens: 1 } }]);
+  const r = await 구독.클로드무료API검수({ prompt: 'x', model: 'claude-opus-5-5', ...k.경로, fetchImpl: 서버.fetchImpl });
+  assert.equal(서버.받은[0].body.model, 'claude-opus-5-6');
+  assert.match(r.selectedModel, /^claude-opus-5-6 \(무료 API 크레딧/);
+});
+
+test('GA2 무료 API 검수: 문자열이 아니거나 빈 모델은 보내기 전에 거절한다', async t => {
+  const k = 키방(t);
+  const 서버 = 가짜서버(() => [200, {}]);
+  for (const model of [['claude-opus-5-6'], '', '   ', { id: 'claude-opus-5-6' }, null]) {
+    await assert.rejects(() => 구독.클로드무료API검수({ prompt: 'x', model, ...k.경로, fetchImpl: 서버.fetchImpl }), /model이 비었거나 문자열이 아니다/);
   }
   assert.equal(서버.받은.length, 0);
 });
@@ -224,7 +240,7 @@ test('CA4 무료 API 검수: 추론을 요청에 싣지 않으므로 수준은 A
   assert.equal(r.수준, 'API 기본');
   assert.equal(r.추론미지정, true);
   assert.equal(r.요청추론, 'high');
-  assert.match(r.selectedModel, /^claude-opus-5-5 \(무료 API 크레딧 · 무료[12]\)$/);
+  assert.match(r.selectedModel, /^claude-opus-5-6 \(무료 API 크레딧 · 무료[12]\)$/);
   const 보낸 = 서버.받은[0].body;
   assert.equal(보낸.thinking, undefined); assert.equal(보낸.output_config, undefined, '실제로 보내지 않은 추론을 요청에 싣지 않는다');
 });

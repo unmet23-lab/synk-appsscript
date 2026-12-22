@@ -2501,18 +2501,18 @@ process.stdin.on('end', () => {
   process.env.ANTHROPIC_BASE_URL = 'https://evil.example.invalid';
   process.env.ANTHROPIC_PROFILE = 'paid-work-profile';
 
-  // Fable 한도(envelope.errors + stderr 경고) → Opus 5.5 자동 대체 + UTF-8 청크 분할 + 격리 플래그(--setting-sources '')/환경 제거 + CLAUDE_BIN에서도 관리 정책 검사 강제 검증
+  // Fable 한도(envelope.errors + stderr 경고) → Opus 5.6 자동 대체 + UTF-8 청크 분할 + 격리 플래그(--setting-sources '')/환경 제거 + CLAUDE_BIN에서도 관리 정책 검사 강제 검증
   let policyChecks = 0;
   const noopPolicy = () => { policyChecks++; };
   const subRes = await api.CLAUDE부르기({ prompt: 'MODE:QUOTA_ERRORS', schema: api.답꼴, 관리정책검사: noopPolicy });
   assert.equal(policyChecks, 2, 'CLAUDE_BIN 지정 호출에서도 매 단건 호출 전 관리 정책 검사가 실행된다(GA1/GA4/GA5)');
   assert.equal(JSON.parse(subRes.text).note, '한글검수완료', 'UTF-8 청크 경계에서도 한글이 깨지지 않는다');
-  assert.match(subRes.selectedModel, /claude-opus-5-5-high \(Opus 5\.5 대체 검수/);
+  assert.match(subRes.selectedModel, /claude-opus-5-6-high \(Opus 5\.6 대체 검수/);
   const runs = fs.readFileSync(cliLog, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   const authRuns = runs.filter(r => r.cmd === 'auth-status');
   assert.ok(authRuns.length >= 2 && authRuns.every(r => r.hasSafeMode && r.settingSourcesEmpty && !r.hasProfile && !r.hasAuthToken), 'auth status도 --safe-mode · --setting-sources "" · 정화 환경으로 실행(GA1)');
   const printRuns = runs.filter(r => r.cmd === 'print');
-  assert.deepEqual(printRuns.map(r => r.reqModel), ['claude-fable-5-2', 'claude-opus-5-5']);
+  assert.deepEqual(printRuns.map(r => r.reqModel), ['claude-fable-5-2', 'claude-opus-5-6']);
   for (const run of printRuns) {
     const ssIdx = run.args.indexOf('--setting-sources');
     assert.ok(run.args.includes('--safe-mode') && run.args.includes('--strict-mcp-config'), 'MCP·훅·사용자 설정 격리 플래그 필수');
@@ -2953,7 +2953,7 @@ function API가짜(결과 = 'ok') {
     부름.push(a);
     if (결과 === '소진') throw Object.assign(new Error('쓸 수 있는 키가 없다 — 무료1:크레딧소진, 무료2:크레딧소진'), { code: '클로드키_모두소진', 모두소진: true });
     if (결과 === '실패') throw Object.assign(new Error('무료1: HTTP 529 overloaded'), { code: '클로드키_요청실패' });
-    return { ...(await 답하기()(a)), selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', usage: null, invocationStarted: true, API크레딧: { 조직: '무료1', 어림USD: 0.12, 정산: true } };
+    return { ...(await 답하기()(a)), selectedModel: 'claude-opus-5-6 (무료 API 크레딧 · 무료1)', usage: null, invocationStarted: true, API크레딧: { 조직: '무료1', 어림USD: 0.12, 정산: true } };
   };
   return { API부르기, 부름 };
 }
@@ -2973,10 +2973,10 @@ test('Claude 검수 순환: 다른 구독 계정의 Fable → 계정마다 Opus 
   assert.equal(r.selectedModel, 'claude-fable-5-2-high · acc2');
 
   // 2) 두 계정 모두 Fable 한도 → acc1 Opus 한도 → acc2 Opus 성공
-  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '한도' });
+  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-6': '한도' });
   r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 });
-  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc1:claude-opus-5-5', 'acc2:claude-opus-5-5']);
-  assert.match(r.selectedModel, /^claude-opus-5-5-high \(Opus 5\.5 대체 검수 · 한도 근거: .*\) · acc2$/);
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc1:claude-opus-5-6', 'acc2:claude-opus-5-6']);
+  assert.match(r.selectedModel, /^claude-opus-5-6-high \(Opus 5\.6 대체 검수 · 한도 근거: .*\) · acc2$/);
 
   // 3) 모두 Fable · Opus 한도 → 무료 API 크레딧 성공
   const 다한도 = { acc1: '한도', acc2: '한도' };
@@ -3012,20 +3012,20 @@ test('Claude 검수 순환: 다른 구독 계정의 Fable → 계정마다 Opus 
   // 7) acc1 로그인 · acc2 Fable 한도 → Opus는 한도였던 acc2에서만
   c = 가짜Claude({ acc1: '로그인', 'acc2:claude-fable-5-2': '한도' });
   r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 });
-  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc2:claude-opus-5-5']);
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc2:claude-opus-5-6']);
 
   // 8) 그 밖의 오류는 다음 계정으로 넘기지 않고 곧바로 던진다
   c = 가짜Claude({ acc1: '깨짐' });
   await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정 }), /boom/);
   assert.deepEqual(c.부름, ['acc1:claude-fable-5-2']);
 
-  // 9) --모델 claude-fable-5-2로 Fable만 강제하면 Opus · API로 넘기지 않고, --모델 claude-opus-5-5는 API로 넘긴다
+  // 9) --모델 claude-fable-5-2로 Fable만 강제하면 Opus · API로 넘기지 않고, --모델 claude-opus-5-6는 API로 넘긴다
   c = 가짜Claude(다한도); A = API가짜();
   await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-fable-5-2'), 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 }), /hit your usage limit/);
   assert.equal(c.부름.length, 2); assert.equal(A.부름.length, 0);
   c = 가짜Claude(다한도);
-  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-opus-5-5'), 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 });
-  assert.deepEqual(c.부름, ['acc1:claude-opus-5-5', 'acc2:claude-opus-5-5']); assert.equal(A.부름.length, 1); assert.ok(r.API크레딧);
+  r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-opus-5-6'), 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 });
+  assert.deepEqual(c.부름, ['acc1:claude-opus-5-6', 'acc2:claude-opus-5-6']); assert.equal(A.부름.length, 1); assert.ok(r.API크레딧);
 
   // 10) 계정이 하나(기본)뿐이면 selectedModel 꼴은 예전 그대로
   c = 가짜Claude({});
@@ -3033,7 +3033,7 @@ test('Claude 검수 순환: 다른 구독 계정의 Fable → 계정마다 Opus 
   assert.equal(r.selectedModel, 'claude-fable-5-2-high');
 
   // 11) CLAUDE_API부르기: 무료 API 답을 JSON으로 확인해 API크레딧을 붙인다 · JSON이 아니면 실패
-  const 무료 = async a => ({ text: '```json\n{"findings":[]}\n```', selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료2)', usage: { input_tokens: 1, output_tokens: 1 }, 키이름: '무료2', 추정USD: 0.5, 받은: a });
+  const 무료 = async a => ({ text: '```json\n{"findings":[]}\n```', selectedModel: 'claude-opus-5-6 (무료 API 크레딧 · 무료2)', usage: { input_tokens: 1, output_tokens: 1 }, 키이름: '무료2', 추정USD: 0.5, 받은: a });
   const ar = await api.CLAUDE_API부르기({ prompt: 'x', schema: 꼴, 부르기: 무료 });
   assert.deepEqual(JSON.parse(ar.text), { findings: [] });
   assert.deepEqual(ar.API크레딧, { 조직: '무료2', 어림USD: 0.5, 정산: true, 추론미지정: true });
@@ -3153,19 +3153,19 @@ test('GA1 · GA3 · GB2 · GA4 · CA4 CLAUDE부르기: 생략 문장은 모두�
   await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: 가짜Claude({ acc1: '한도' }).실행, 계정들: [두계정[0]], API길: null }), e => !생략인가(e));
 
   // GA3: Fable 한도 두 계정 → Opus에서 acc1 로그인 · acc2 한도 → 무료 API로 넘기지 않고 로그인 오류를 그대로
-  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '로그인', 'acc2:claude-opus-5-5': '한도' });
+  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-6': '로그인', 'acc2:claude-opus-5-6': '한도' });
   let B = API가짜();
   await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }),
     e => /Claude login 필요/.test(e.message) && !생략인가(e));
-  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc1:claude-opus-5-5', 'acc2:claude-opus-5-5']);
+  assert.deepEqual(c.부름, ['acc1:claude-fable-5-2', 'acc2:claude-fable-5-2', 'acc1:claude-opus-5-6', 'acc2:claude-opus-5-6']);
   assert.equal(B.부름.length, 0);
   // Opus 단계 모두 로그인(Opus 한도 확인 0개)도 넘기지 않는다
-  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '로그인', 'acc2:claude-opus-5-5': '로그인' }); B = API가짜();
+  c = 가짜Claude({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-6': '로그인', 'acc2:claude-opus-5-6': '로그인' }); B = API가짜();
   await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }), /Claude login 필요/);
   assert.equal(B.부름.length, 0);
-  // 처음부터 Opus(--모델 claude-opus-5-5)에서 로그인이 섞여도 넘기지 않는다
+  // 처음부터 Opus(--모델 claude-opus-5-6)에서 로그인이 섞여도 넘기지 않는다
   c = 가짜Claude({ acc1: '로그인', acc2: '한도' }); B = API가짜();
-  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-opus-5-5'), 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }), /Claude login 필요/);
+  await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정: api.CLAUDE검수설정('high', 'claude-opus-5-6'), 실행: c.실행, 계정들: 두계정, API길: 새길(), API부르기: B.API부르기 }), /Claude login 필요/);
   assert.equal(B.부름.length, 0);
 
   // GB2: 계정 목록을 다 확인하지 못했으면(전체확인됨: false) 한 계정이 한도여도 무료 API · 생략으로 넘기지 않는다
@@ -3189,7 +3189,7 @@ test('GA1 · GA3 · GB2 · GA4 · CA4 CLAUDE부르기: 생략 문장은 모두�
   // CA4: 무료 API에 바란 추론을 넘기되, 결과의 수준은 실제 적용값 API 기본
   c = 가짜Claude(다한도); const 받은 = [];
   const r = await api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: 새길(),
-    API부르기: a => { 받은.push(a); return api.CLAUDE_API부르기({ ...a, 부르기: async b => ({ text: '{"findings":[]}', selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', usage: null, 키이름: '무료1', 추정USD: 0.1, 받은추론: b.추론 }) }); } });
+    API부르기: a => { 받은.push(a); return api.CLAUDE_API부르기({ ...a, 부르기: async b => ({ text: '{"findings":[]}', selectedModel: 'claude-opus-5-6 (무료 API 크레딧 · 무료1)', usage: null, 키이름: '무료1', 추정USD: 0.1, 받은추론: b.추론 }) }); } });
   assert.equal(받은[0].추론, 설정.추론);
   assert.equal(r.수준, 'API 기본');
   assert.deepEqual(r.API크레딧, { 조직: '무료1', 어림USD: 0.1, 정산: true, 추론미지정: true, 요청추론: 설정.추론 });
@@ -3199,10 +3199,10 @@ test('CA4 무료 API로 받은 Claude 묶음은 결과 수준 칸에 실제 적�
   const api = await tool();
   const r = 임시저장소(t, { 'a.js': 'a=1\n' }); r.쓰기('a.js', 'a=2\n');
   const x = await api.준비하기({ 이름: 'claude-api-level', 폴더: path.join(r.뿌리, 'claude-api-level'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'Gemini', 바탕: r.바탕, 정책판: 9 });
-  await api.Claude보내기(x.폴더, x.목록, { call: async a => ({ ...(await 답하기()(a)), selectedModel: 'claude-opus-5-5 (무료 API 크레딧 · 무료1)', invocationStarted: true, 수준: 'API 기본',
+  await api.Claude보내기(x.폴더, x.목록, { call: async a => ({ ...(await 답하기()(a)), selectedModel: 'claude-opus-5-6 (무료 API 크레딧 · 무료1)', invocationStarted: true, 수준: 'API 기본',
     API크레딧: { 조직: '무료1', 어림USD: 0.1, 정산: true, 추론미지정: true, 요청추론: 'high' } }) });
   const rs = api.결과들읽기(x.폴더, x.목록, 'Claude');
-  assert.ok(rs.length > 0 && rs.every(y => y.상태 === '읽음' && y.수준 === 'API 기본' && y.API크레딧.추론미지정 === true && y.모델 === 'claude-opus-5-5 (무료 API 크레딧 · 무료1)'), JSON.stringify(rs.map(y => [y.수준, y.모델])));
+  assert.ok(rs.length > 0 && rs.every(y => y.상태 === '읽음' && y.수준 === 'API 기본' && y.API크레딧.추론미지정 === true && y.모델 === 'claude-opus-5-6 (무료 API 크레딧 · 무료1)'), JSON.stringify(rs.map(y => [y.수준, y.모델])));
   // CA4(r2): 무료 API로 받은 Claude 자리도 필수 Claude로 차서 검수확인 · 집계를 통과한다
   await api.GPT보내기(x.폴더, x.목록, { call: 답하기(), 몫: 몫충분 });
   assert.deepEqual(api.검수확인(x.폴더).사유, []);
@@ -3422,7 +3422,7 @@ process.stdin.on('end', () => process.stdout.write(JSON.stringify({ is_error: fa
     return dir;
   };
   const 락비었나 = async dir => { const l = await acquireAuthLock(dir, { purpose: 'probe', waitForSessions: false, timeoutMs: 200 }); if (l.ok) await l.release(); return l.ok; };
-  const 부르기 = (configDir, timeoutMs, 인증옵션 = null) => api.CLAUDE단건부르기({ 모델: 'claude-opus-5-5', 추론: 'high', prompt: '자료', schema: api.답꼴, timeoutMs, configDir, 관리정책검사: () => {}, 인증옵션 });
+  const 부르기 = (configDir, timeoutMs, 인증옵션 = null) => api.CLAUDE단건부르기({ 모델: 'claude-opus-5-6', 추론: 'high', prompt: '자료', schema: api.답꼴, timeoutMs, configDir, 관리정책검사: () => {}, 인증옵션 });
 
   // 1) 수명 2시간 · 검수 1분 → 격리 폴더(refreshToken 빈 값)로만 돌고 원본은 그대로다.
   const 넉넉 = 계정폴더('넉넉', 2 * 3600e3);
@@ -3483,7 +3483,7 @@ test('Claude 검수 순환: 계정점유는 한도 생략도 무료 API 전환�
     e => e.계정점유 === true && !e.message.includes(api.CLAUDE한도생략문장));
   assert.equal(A.부름.length, 0);
   // Opus 대체 단계에서 점유된 계정도 몫을 모르는 계정으로 두어 무료 API로 넘기지 않는다.
-  c = 표({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-5': '한도', 'acc2:claude-opus-5-5': '점유' }); A = API가짜();
+  c = 표({ 'acc1:claude-fable-5-2': '한도', 'acc2:claude-fable-5-2': '한도', 'acc1:claude-opus-5-6': '한도', 'acc2:claude-opus-5-6': '점유' }); A = API가짜();
   await assert.rejects(() => api.CLAUDE부르기({ prompt: 글, schema: 꼴, 설정, 실행: c.실행, 계정들: 두계정, API길: { 실패: false, 까닭: null }, API부르기: A.API부르기 }),
     e => e.계정점유 === true);
   assert.equal(A.부름.length, 0);
@@ -3523,7 +3523,7 @@ process.stdin.on('end', () => process.stdout.write(JSON.stringify({ is_error: fa
   const dir = path.join(임시, '계정');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'AT', refreshToken: 'RT-원본', expiresAt: Date.now() + 2 * 3600e3 } }));
-  const 부르기 = (인증옵션 = null) => api.CLAUDE단건부르기({ 모델: 'claude-opus-5-5', 추론: 'high', prompt: '자료', schema: api.답꼴, timeoutMs: 60_000, configDir: dir, 관리정책검사: () => {}, 인증옵션 });
+  const 부르기 = (인증옵션 = null) => api.CLAUDE단건부르기({ 모델: 'claude-opus-5-6', 추론: 'high', prompt: '자료', schema: api.답꼴, timeoutMs: 60_000, configDir: dir, 관리정책검사: () => {}, 인증옵션 });
   const 기록읽기 = () => { const 줄 = fs.existsSync(기록) ? fs.readFileSync(기록, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; fs.rmSync(기록, { force: true }); return 줄; };
 
   const r = await 부르기();

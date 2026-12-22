@@ -25,7 +25,7 @@
  *
  * 사용:
  *   const 클로드 = require('./tools/lib/클로드키.js');
- *   const { 응답, 키이름 } = await 클로드.보내기({ model: 'claude-opus-5-5', max_tokens: 1024,
+ *   const { 응답, 키이름 } = await 클로드.보내기({ model: 'claude-opus-5-6', max_tokens: 1024,
  *     messages: [{ role: 'user', content: '…' }] }, { 용도: 'learning-blind' });
  *   const { 배치id, 키이름 } = await 클로드.배치보내기([{ custom_id, params }], { 용도 });   반값 일괄(Message Batches)
  *   await 클로드.배치보기(배치id, 키이름) · await 클로드.배치결과(배치id, 키이름)  — 결과는 만든 키의 조직에서만 받는다
@@ -48,8 +48,10 @@ const 모름재시도 = 하루;
 const 단가 = Object.freeze({
   'claude-fable-5-2': [8, 40],
   'claude-fable-5-1': [10, 50], // 지난 기록의 어림에만 쓴다 — 새 요청은 아래 막은모델이 거절한다
-  'claude-opus-5-5': [4, 20],
-  'claude-sonnet-5-5': [2, 10],
+  'claude-opus-5-6': [4, 20],
+  'claude-opus-5-5': [4, 20], // 지난 사용 기록의 정산에 쓴다
+  'claude-sonnet-5-6': [2, 10],
+  'claude-sonnet-5-5': [2, 10], // 지난 사용 기록의 정산에 쓴다
   'claude-haiku-5-5': [0.1, 0.5],
 });
 
@@ -441,9 +443,9 @@ function 크레딧부족(http, body) {
   return http >= 400 && http < 500 && /credit balance is too low/i.test(String(body?.error?.message ?? ''));
 }
 
-// 캐시 읽기 단가는 입력 단가의 배수다(공식 가격, 10-20 · 11-13 claude-api 참고: Opus 5.5 $0.20/MTok = 0.05배, Fable 5.2 $0.20 · 5.1 $0.25 = 0.025배, 그 밖 0.1배).
+// 캐시 읽기 단가는 입력 단가의 배수다(공식 가격, 10-20 · 11-13 claude-api 참고: Opus 5.6 · 5.5 $0.20/MTok = 0.05배, Fable 5.2 $0.20 · 5.1 $0.25 = 0.025배, 그 밖 0.1배).
 // 캐시 쓰기는 5분 1.25배·1시간 2배, 배치(Message Batches)는 모든 토큰이 반값이다.
-const 캐시읽기배수 = Object.freeze({ 'claude-opus-5-5': 0.05, 'claude-fable-5-2': 0.025, 'claude-fable-5-1': 0.025 });
+const 캐시읽기배수 = Object.freeze({ 'claude-opus-5-6': 0.05, 'claude-opus-5-5': 0.05, 'claude-fable-5-2': 0.025, 'claude-fable-5-1': 0.025 });
 // Fable은 5.2로만 보낸다(유호님 11-11 「앞으로 필요한 모든 페이블 검수는 5.1에서 5.2로」 · 11-13 「5.1이 아닌 5.2가 쓰여야」).
 const 막은모델 = Object.freeze({ 'claude-fable-5-1': 'Fable은 5.2(claude-fable-5-2)로만 보낸다 — claude-fable-5-1 요청은 거절한다' });
 function 추정USD(model, usage, { 배치 = false } = {}) {

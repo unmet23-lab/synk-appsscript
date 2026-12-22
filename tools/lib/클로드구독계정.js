@@ -247,15 +247,17 @@ function 무료키모두바닥(e) {
 
 /** 구독이 모두 한도일 때 결제 수단 없는 무료 키(「키」 배열)만으로 같은 검수를 보낸다.
  *  추론(thinking · effort)은 요청 본문에 싣지 않는다 — 그래서 돌려주는 수준은 'API 기본'이고 요청추론은 부른 쪽이 바란 값을 그대로 남긴다. */
-async function 클로드무료API검수({ prompt, schema = null, images = [], model = 'claude-opus-5-5', maxTokens = 16384, timeoutMs = 600000, 추론 = null,
+async function 클로드무료API검수({ prompt, schema = null, images = [], model = 'claude-opus-5-6', maxTokens = 16384, timeoutMs = 600000, 추론 = null,
   용도 = 'claude-review-fallback', 알림 = () => {}, 목록경로, 상태경로, 기록경로, fetchImpl } = {}) {
   if (typeof prompt !== 'string' || !prompt) throw new Error('prompt가 비었다');
-  if (막은API모델.includes(model)) throw new Error(`${model}은 API 크레딧으로 열리지 않는다 — claude-opus-5-5를 쓴다`);
+  if (typeof model !== 'string' || !model.trim()) throw new Error('model이 비었거나 문자열이 아니다');
+  const 정규모델 = model.trim() === 'claude-opus-5-5' ? 'claude-opus-5-6' : model.trim();
+  if (막은API모델.includes(정규모델)) throw new Error(`${정규모델}은 API 크레딧으로 열리지 않는다 — claude-opus-5-6를 쓴다`);
   const 클로드 = require('./클로드키.js');
   const 기본 = 검수기본경로();
   const content = [...그림블록들(images), { type: 'text', text: prompt }];
   const 본문 = {
-    model, max_tokens: maxTokens, messages: [{ role: 'user', content }],
+    model: 정규모델, max_tokens: maxTokens, messages: [{ role: 'user', content }],
     ...(schema ? { system: `답은 아래 JSON 스키마를 지키는 JSON 객체 하나만 출력한다. 코드 울타리 · 설명 · 앞뒤 글을 붙이지 않는다.\n${JSON.stringify(schema)}` } : {}),
   };
   let r;
@@ -272,9 +274,9 @@ async function 클로드무료API검수({ prompt, schema = null, images = [], mo
   const 응답 = r.응답 || {};
   const text = (Array.isArray(응답.content) ? 응답.content : []).filter(b => b?.type === 'text').map(b => b.text).join('');
   const usage = 응답.usage ?? null;
-  const 추정USD = 클로드.추정USD(model, usage);
+  const 추정USD = 클로드.추정USD(정규모델, usage);
   if (r.건너뛴키?.length) 알림(`무료 API 키 건너뜀: ${r.건너뛴키.map(k => `${k.이름}:${k.이유}`).join(', ')}`);
-  return { text, selectedModel: `${model} (무료 API 크레딧 · ${r.키이름})`, usage, 키이름: r.키이름, 추정USD, 건너뛴키: r.건너뛴키 || [], invocationStarted: true,
+  return { text, selectedModel: `${정규모델} (무료 API 크레딧 · ${r.키이름})`, usage, 키이름: r.키이름, 추정USD, 건너뛴키: r.건너뛴키 || [], invocationStarted: true,
     수준: 'API 기본', 추론미지정: true, 요청추론: 추론 ?? null };
 }
 

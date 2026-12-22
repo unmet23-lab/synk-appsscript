@@ -40,7 +40,7 @@ function 가짜서버(규칙) {
 
 const 성공 = (model) => [200, { model, type: 'message', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1000, output_tokens: 100 } }];
 const 소진 = [400, { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.' } }];
-const 본문 = { model: 'claude-opus-5-5', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] };
+const 본문 = { model: 'claude-opus-5-6', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] };
 const 지금 = new Date(2026, 9, 17, 12, 0, 0); // 10월 17일 정오(이 PC 시간대)
 
 test('다음 갱신일은 기준 뒤의 첫 결제일이고 짧은 달은 말일로 당긴다', () => {
@@ -54,7 +54,7 @@ test('다음 갱신일은 기준 뒤의 첫 결제일이고 짧은 달은 말일
 test('곧 사라질 크레딧(가까운 갱신일) 키부터 쓰고, 갱신일 모르는 키는 뒤로 간다', async () => {
   const t = 방만들기([['늦음', 5, 'sk-ant-test-late'], ['모름', null, 'sk-ant-test-null'], ['가까움', 20, 'sk-ant-test-soon']]);
   try {
-    const 서버 = 가짜서버(() => 성공('claude-opus-5-5'));
+    const 서버 = 가짜서버(() => 성공('claude-opus-5-6'));
     const r = await 클로드.보내기(본문, { ...t.옵션, fetch: 서버.fetch, 지금, 용도: '시험' });
     assert.equal(r.키이름, '가까움');
     assert.deepEqual(서버.받은키, ['sk-ant-test-soon']);
@@ -65,7 +65,7 @@ test('곧 사라질 크레딧(가까운 갱신일) 키부터 쓰고, 갱신일 �
 test('크레딧이 바닥난 키는 다음 갱신일까지 표시하고 같은 요청을 다음 키로 보낸다', async () => {
   const t = 방만들기([['A', 20, 'sk-ant-test-aaaa'], ['B', 25, 'sk-ant-test-bbbb']]);
   try {
-    const 서버 = 가짜서버((키) => (키.endsWith('aaaa') ? 소진 : 성공('claude-opus-5-5')));
+    const 서버 = 가짜서버((키) => (키.endsWith('aaaa') ? 소진 : 성공('claude-opus-5-6')));
     const r = await 클로드.보내기(본문, { ...t.옵션, fetch: 서버.fetch, 지금 });
     assert.equal(r.키이름, 'B');
     assert.deepEqual(r.건너뛴키, [{ 이름: 'A', 이유: '크레딧소진' }]);
@@ -129,7 +129,7 @@ test('응답을 못 받으면 청구됐을 수 있어 다른 키로 넘기지 �
 test('401 키는 키오류로 표시해 다시 쓰지 않고, 키파일이 없으면 건너뛴다', async () => {
   const t = 방만들기([['폐기됨', 18, 'sk-ant-test-dead'], ['파일없음', 19, null], ['정상', 25, 'sk-ant-test-good']]);
   try {
-    const 서버 = 가짜서버((키) => (키.endsWith('dead') ? [401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }] : 성공('claude-opus-5-5')));
+    const 서버 = 가짜서버((키) => (키.endsWith('dead') ? [401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }] : 성공('claude-opus-5-6')));
     const r = await 클로드.보내기(본문, { ...t.옵션, fetch: 서버.fetch, 지금 });
     assert.equal(r.키이름, '정상');
     assert.deepEqual(r.건너뛴키.map((k) => k.이유), ['키오류', '키파일없음']);
@@ -145,7 +145,7 @@ test('401 키는 키오류로 표시해 다시 쓰지 않고, 키파일이 없�
 test('사용 기록에는 키 이름·토큰·추정 비용만 남고 키 값은 어디에도 쓰지 않는다', async () => {
   const t = 방만들기([['A', 20, 'sk-ant-test-aaaa'], ['B', 25, 'sk-ant-test-bbbb']]);
   try {
-    const 서버 = 가짜서버((키) => (키.endsWith('aaaa') ? 소진 : 성공('claude-opus-5-5')));
+    const 서버 = 가짜서버((키) => (키.endsWith('aaaa') ? 소진 : 성공('claude-opus-5-6')));
     await 클로드.보내기(본문, { ...t.옵션, fetch: 서버.fetch, 지금, 용도: '시험' });
     const 기록 = fs.readFileSync(t.옵션.기록경로, 'utf8').trim().split('\n').map((줄) => JSON.parse(줄));
     assert.equal(기록.length, 1);
@@ -217,7 +217,7 @@ test('소진표시·기록남기기: 다른 프로그램이 쓴 키를 표시하
     assert.equal(클로드.소진표시('없는키', { ...t.옵션, 지금 }), false);
     const 상태 = JSON.parse(fs.readFileSync(t.옵션.상태경로, 'utf8'));
     assert.equal(+new Date(상태.A.풀림), +new Date(2026, 9, 20));
-    클로드.기록남기기({ 키이름: 'A', 용도: '팁적용안', 경로: '크레딧', model: 'claude-opus-5-5', 추정USD: 1.25 }, { ...t.옵션, 지금 });
+    클로드.기록남기기({ 키이름: 'A', 용도: '팁적용안', 경로: '크레딧', model: 'claude-opus-5-6', 추정USD: 1.25 }, { ...t.옵션, 지금 });
     const 표 = 클로드.상태보기({ ...t.옵션, 지금 });
     assert.equal(표[0].이번주기호출, 1);
     assert.equal(표[0].이번주기추정USD, 1.25);
@@ -227,18 +227,19 @@ test('소진표시·기록남기기: 다른 프로그램이 쓴 키를 표시하
   } finally { t.지우기(); }
 });
 
-test('추정 비용은 캐시 쓰기(5분 1.25배·1시간 2배)·읽기(Opus 5.5 0.05배)와 일괄 반값을 셈한다', () => {
+test('추정 비용은 캐시 쓰기(5분 1.25배·1시간 2배)·읽기(Opus 5.6 0.05배)와 일괄 반값을 셈한다', () => {
   const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 2000, cache_read_input_tokens: 10000,
     cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 2000 } };
   const 보통 = ((1000 + 2000 * 2 + 10000 * 0.05) * 4 + 100 * 20) / 1e6;
-  assert.ok(Math.abs(클로드.추정USD('claude-opus-5-5', usage) - 보통) < 1e-12);
-  assert.ok(Math.abs(클로드.추정USD('claude-opus-5-5', usage, { 배치: true }) - 보통 / 2) < 1e-12);
+  assert.ok(Math.abs(클로드.추정USD('claude-opus-5-6', usage) - 보통) < 1e-12);
+  assert.ok(Math.abs(클로드.추정USD('claude-opus-5-5', usage) - 보통) < 1e-12); // 지난 5.5 사용 기록의 정산 호환
+  assert.ok(Math.abs(클로드.추정USD('claude-opus-5-6', usage, { 배치: true }) - 보통 / 2) < 1e-12);
   // 쓰기 내역이 없으면 5분 쓰기로 본다, 다른 모델의 읽기는 0.1배.
   const 간단 = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 400, cache_read_input_tokens: 1000 };
-  assert.ok(Math.abs(클로드.추정USD('claude-sonnet-5-5', 간단) - ((400 * 1.25 + 1000 * 0.1) * 2) / 1e6) < 1e-12);
+  assert.ok(Math.abs(클로드.추정USD('claude-sonnet-5-6', 간단) - ((400 * 1.25 + 1000 * 0.1) * 2) / 1e6) < 1e-12);
 });
 
-function 일괄서버({ 끝남 = true, 모델 = 'claude-opus-5-5' } = {}) {
+function 일괄서버({ 끝남 = true, 모델 = 'claude-opus-5-6' } = {}) {
   const 요청 = [];
   const fetch = async (url, init) => {
     요청.push({ url, method: init.method, 키: init.headers['x-api-key'], body: init.body ? JSON.parse(init.body) : null });
@@ -267,8 +268,8 @@ test('일괄: 크레딧 남은 키를 1토큰으로 고른 뒤 만들고, 결과
   const t = 방만들기([['A', 20, 'sk-ant-test-aaaa']]);
   try {
     const 서버 = 일괄서버();
-    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } },
-      { custom_id: 'b', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'y' }] } }];
+    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } },
+      { custom_id: 'b', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'y' }] } }];
     await assert.rejects(클로드.배치보내기([{ custom_id: 'a', params: 요청들[0].params }, { custom_id: 'a', params: 요청들[1].params }], { ...t.옵션, fetch: 서버.fetch, 지금 }), /중복/);
     const 만듦 = await 클로드.배치보내기(요청들, { ...t.옵션, fetch: 서버.fetch, 지금, 용도: 'topik-review:시험' });
     assert.deepEqual([만듦.배치id, 만듦.키이름], ['msgbatch_test1', 'A']);
@@ -297,7 +298,7 @@ test('일괄: 끝나지 않은 일괄의 결과는 받지 않고, 목록에 없�
 test('만료일이 있는 키는 그날까지 먼저 쓰고(곧 끝나는 크레딧부터), 다음 날 0시부터 뺀다', async () => {
   const t = 방만들기([['예비', null, 'sk-ant-test-yyyy'], ['프로모', null, 'sk-ant-test-pppp', { 만료일: '2026-10-17' }]]);
   try {
-    const 서버 = 가짜서버(() => 성공('claude-opus-5-5'));
+    const 서버 = 가짜서버(() => 성공('claude-opus-5-6'));
     assert.equal((await 클로드.보내기(본문, { ...t.옵션, fetch: 서버.fetch, 지금 })).키이름, '프로모');
     const 다음날 = new Date(2026, 9, 18, 0, 0, 0);
     assert.equal((await 클로드.보내기(본문, { ...t.옵션, fetch: 서버.fetch, 지금: 다음날 })).키이름, '예비');
@@ -319,7 +320,7 @@ test('한도 키는 위 어림이 남은 몫에 들어갈 때만 쓴다 — 응�
   const t = 방만들기([['예비', null, 'sk-ant-test-yyyy'], ['프로모', null, 'sk-ant-test-pppp', { 만료일: '2026-11-21', 한도USD: 한도, 한도시작: 시작 }]]);
   try {
     // 한도시작 앞의 쓰임은 세지 않는다.
-    클로드.기록남기기({ 키이름: '프로모', model: 'claude-opus-5-5', 추정USD: 5 }, { ...t.옵션, 지금: new Date(2026, 9, 16, 12) });
+    클로드.기록남기기({ 키이름: '프로모', model: 'claude-opus-5-6', 추정USD: 5 }, { ...t.옵션, 지금: new Date(2026, 9, 16, 12) });
     const 서버 = 정직한서버();
     const 어림 = 클로드.요청어림USD(본문);
     let 프로모 = 0;
@@ -346,8 +347,8 @@ test('한도를 건 키는 키 값을 다른 프로그램에 넘기는 키고르
     const 바깥 = await 클로드.키고르기({ ...t.옵션, fetch: 안됨, 지금 });
     assert.deepEqual([바깥.이름, 바깥.값, 바깥.건너뛴키, 바깥.뺀키.map((k) => k.이름)], [null, null, [], ['프로모']]);
     const 서버 = 일괄서버();
-    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } },
-      { custom_id: 'b', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'y' }] } }];
+    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } },
+      { custom_id: 'b', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'y' }] } }];
     const 만듦 = await 클로드.배치보내기(요청들, { ...t.옵션, fetch: 서버.fetch, 지금, 용도: '시험' });
     assert.equal(만듦.키이름, '프로모');
     // 한도 키에는 확인 요청을 보내지 않는다. 결과를 받기 전에는 만들 때 적은 반값 위 어림을 센다.
@@ -390,7 +391,7 @@ test('한도 키의 누적: 크레딧 부족 거절은 예약을 취소하고, �
     await 클로드.보내기(본문, { ...t.옵션, fetch: 가짜서버(() => [200, { type: 'message', content: [] }]).fetch, 지금 });
     assert.ok(Math.abs(누적(t, '프로모') - 어림) < 1e-9);
     const 서버 = 일괄서버();
-    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
+    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
     const 만듦 = await 클로드.배치보내기(요청들, { ...t.옵션, fetch: 서버.fetch, 지금 });
     const 한번 = (await 클로드.배치결과(만듦.배치id, 만듦.키이름, { ...t.옵션, fetch: 서버.fetch, 지금 })).합계.추정USD;
     await 클로드.배치결과(만듦.배치id, 만듦.키이름, { ...t.옵션, fetch: 서버.fetch, 지금 });
@@ -400,7 +401,7 @@ test('한도 키의 누적: 크레딧 부족 거절은 예약을 취소하고, �
   const 모름 = 방만들기([['프로모', null, 'sk-ant-test-pppp', { 한도USD: 1 }]]);
   try {
     const 서버 = 일괄서버({ 모델: 'claude-새모델' });
-    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
+    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
     const 만듦 = await 클로드.배치보내기(요청들, { ...모름.옵션, fetch: 서버.fetch, 지금 });
     await 클로드.배치결과(만듦.배치id, 만듦.키이름, { ...모름.옵션, fetch: 서버.fetch, 지금 });
     assert.ok(Math.abs(누적(모름, '프로모') - 클로드.요청어림USD(요청들[0].params) / 2) < 1e-9);
@@ -408,7 +409,7 @@ test('한도 키의 누적: 크레딧 부족 거절은 예약을 취소하고, �
 });
 
 test('일괄: 같은 한도 키로 둘이 함께 만들면 둘째는 첫째의 예약을 보고 다음 키로 가고, 크레딧 부족 거절도 다음 키로 간다', async () => {
-  const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
+  const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
   const 어림 = 클로드.요청어림USD(요청들[0].params) / 2;
   const t = 방만들기([['예비', null, 'sk-ant-test-yyyy'], ['프로모', null, 'sk-ant-test-pppp', { 만료일: '2026-11-21', 한도USD: 어림 * 1.5 }]]);
   try {
@@ -430,7 +431,7 @@ test('일괄: 같은 한도 키로 둘이 함께 만들면 둘째는 첫째의 �
 });
 
 test('일괄 만들기가 5xx·잘린 본문이면 만들어졌을 수 있어 예약을 남기고, 처리 전에 거절된 4xx면 예약을 푼다', async () => {
-  const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
+  const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
   const 어림 = 클로드.요청어림USD(요청들[0].params) / 2;
   for (const [status, 남음] of [[502, true], [200, true], [400, false]]) {
     const t = 방만들기([['프로모', null, 'sk-ant-test-pppp', { 한도USD: 1 }]]);
@@ -450,14 +451,14 @@ test('일괄 결과에 usage 없는 성공이 섞이면 만든 때의 어림보�
   try {
     const 바탕 = 일괄서버();
     const fetch = async (url, init) => (url.endsWith('/msgbatch_test1/results')
-      ? { status: 200, ok: true, text: async () => JSON.stringify({ custom_id: 'a', result: { type: 'succeeded', message: { model: 'claude-opus-5-5', content: [] } } }) + '\n' }
+      ? { status: 200, ok: true, text: async () => JSON.stringify({ custom_id: 'a', result: { type: 'succeeded', message: { model: 'claude-opus-5-6', content: [] } } }) + '\n' }
       : 바탕.fetch(url, init));
-    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
+    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } }];
     const 만듦 = await 클로드.배치보내기(요청들, { ...t.옵션, fetch, 지금 });
     await 클로드.배치결과(만듦.배치id, 만듦.키이름, { ...t.옵션, fetch, 지금 });
     assert.ok(Math.abs(누적(t, '프로모') - 클로드.요청어림USD(요청들[0].params) / 2) < 1e-9);
   } finally { t.지우기(); }
-  const 기본 = { model: 'claude-opus-5-5', max_tokens: 10 };
+  const 기본 = { model: 'claude-opus-5-6', max_tokens: 10 };
   for (const 요청 of [
     { ...기본, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }] }] },
     { ...기본, messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } }] }] },
@@ -480,13 +481,13 @@ test('한도에 딱 닿은 키는 상태 표에서도 「한도도달」이고, 
 });
 
 test('위 어림: 한국어도 바이트로 넉넉히 세고, 캐시 쓰기 할증을 붙이며, 가늠할 수 없는 요청은 무한이다', () => {
-  const 한국어 = { model: 'claude-opus-5-5', max_tokens: 0, messages: [{ role: 'user', content: '가'.repeat(1000) }] };
+  const 한국어 = { model: 'claude-opus-5-6', max_tokens: 0, messages: [{ role: 'user', content: '가'.repeat(1000) }] };
   // 한글 1,000자 = 3,000바이트 → 입력 토큰 위 한계는 3,000 이상(글자 수보다 크다).
   assert.ok(클로드.요청어림USD(한국어) >= (3000 * 4) / 1e6);
   const 캐시 = { ...한국어, system: [{ type: 'text', text: '규칙', cache_control: { type: 'ephemeral', ttl: '1h' } }] };
   assert.ok(클로드.요청어림USD(캐시) >= 2 * (3000 * 4) / 1e6);
-  for (const 이상 of [{ ...한국어, max_tokens: -1 }, { ...한국어, max_tokens: NaN }, { model: 'claude-opus-5-5', messages: [] },
-    { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } }] }] }]) {
+  for (const 이상 of [{ ...한국어, max_tokens: -1 }, { ...한국어, max_tokens: NaN }, { model: 'claude-opus-5-6', messages: [] },
+    { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } }] }] }]) {
     assert.equal(클로드.요청어림USD(이상), Infinity);
   }
 });
@@ -560,7 +561,7 @@ test('PNG의 깨진 base64·BOM·서명·CRC·청크·IHDR·크기·APNG·초과
 
 test('그림은 exact Fable 모델과 직접 user PNG 외 URL·file·PDF·도구·추가 비용 옵션을 계속 거절한다', () => {
   const 바꾸기 = [
-    q => { q.model = 'claude-opus-5-5'; }, q => { q.model = 'claude-fable-5-2-latest'; }, q => { q.model = 'claude-fable-5-1'; },
+    q => { q.model = 'claude-opus-5-6'; }, q => { q.model = 'claude-fable-5-2-latest'; }, q => { q.model = 'claude-fable-5-1'; },
     q => { q.model = 'unknown'; }, q => { q.max_tokens = 128001; }, q => { q.max_tokens = 1.5; },
     q => { q.messages[0].role = 'assistant'; }, q => { q.messages[0].content[0].source.type = 'url'; },
     q => { q.messages[0].content[0].source = { type: 'file', file_id: 'file_test' }; },
@@ -608,8 +609,8 @@ test('한도 키의 누적: 같은 일괄을 다시 받을 때 빈 결과·일�
     const 바탕 = 일괄서버();
     let 빈결과 = false;
     const fetch = async (url, init) => (빈결과 && url.endsWith('/msgbatch_test1/results') ? { status: 200, ok: true, text: async () => '' } : 바탕.fetch(url, init));
-    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } },
-      { custom_id: 'b', params: { model: 'claude-opus-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'y' }] } }];
+    const 요청들 = [{ custom_id: 'a', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] } },
+      { custom_id: 'b', params: { model: 'claude-opus-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'y' }] } }];
     const 만듦 = await 클로드.배치보내기(요청들, { ...t.옵션, fetch, 지금 });
     const 한번 = (await 클로드.배치결과(만듦.배치id, 만듦.키이름, { ...t.옵션, fetch, 지금 })).합계.추정USD;
     빈결과 = true;
@@ -623,7 +624,7 @@ test('한도 키의 누적: 같은 일괄을 다시 받을 때 빈 결과·일�
     const fetch = async (url, init) => (url.endsWith('/msgbatch_test1/results')
       ? { status: 200, ok: true, text: async () => JSON.stringify({ custom_id: 'a', result: { type: 'succeeded', message: { model: 'claude-haiku-5-5', content: [], usage: { input_tokens: 1, output_tokens: 1 } } } }) + '\n' }
       : 바탕.fetch(url, init));
-    const 요청들 = ['a', 'b', 'c'].map((id) => ({ custom_id: id, params: { model: 'claude-opus-5-5', max_tokens: 1000, messages: [{ role: 'user', content: id }] } }));
+    const 요청들 = ['a', 'b', 'c'].map((id) => ({ custom_id: id, params: { model: 'claude-opus-5-6', max_tokens: 1000, messages: [{ role: 'user', content: id }] } }));
     const 만듦 = await 클로드.배치보내기(요청들, { ...일부.옵션, fetch, 지금 });
     await 클로드.배치결과(만듦.배치id, 만듦.키이름, { ...일부.옵션, fetch, 지금 });
     const 만든어림 = 요청들.reduce((합, r) => 합 + 클로드.요청어림USD(r.params), 0) / 2;

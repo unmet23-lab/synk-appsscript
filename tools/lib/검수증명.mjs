@@ -187,11 +187,11 @@ export function 후보앞판읽기(folder) {
 //    --아스트라(정책.아스트라: true): 큰 설계·핵심 아키텍처·결제/보안(T2) 묶음의 GPT 검수를 gpt-6.3-astra(Pro 구독 전용, 무료 API 폴백·한도 생략 금지, 재검수 승계)로 봉인한다.
 //    주의: 코드 검수에서 --작성자 Gemini는 Antigravity 네온 메인을 뜻해 카본 검수를 허용하지만, 영상 관문(미학관문.js)의 모델 미상 'gemini'는 보수적으로 카본 간주(차단)한다.
 // 11: 2026-12-09 개편 — 백엔드 검수를 일상(--등급 일상, 기본)과 핵심(--등급 핵심 또는 --아스트라)으로 이원화하고 무검수 통과를 전면 차단한다.
-//    일상 백엔드: Fable 5.2 미사용(Claude 검수 기본 claude-opus-5-5), 같은 회사 1차 중복 생략.
+//    일상 백엔드: Fable 5.2 미사용(Claude 검수 기본 claude-opus-5-6), 같은 회사 1차 중복 생략.
 //      · Claude(Opus) 작성: GPT(Sol max) 1차 → 한도·로그인 막힘 시 카본(아르곤) 대체(무검수 생략 불가).
-//      · GPT(Sol) 작성: Claude(Opus 5.5) 1차 단발 → 한도·로그인 막힘 시 카본 대체(GPT 1차 중복·끝판정책 없음, 무검수 불가).
-//      · 네온/Gemini 작성: GPT(Sol) + 카본 2자(GPT 막힘 시 같은 회사 카본 단독 통과 차단 → 타사 Claude Opus 5.5 필수).
-//      · 카본 작성: GPT(Sol) + Claude(Opus 5.5) 2자(카본 자기 검수 금지, 무검수 차단).
+//      · GPT(Sol) 작성: Claude(Opus 5.6) 1차 단발 → 한도·로그인 막힘 시 카본 대체(GPT 1차 중복·끝판정책 없음, 무검수 불가).
+//      · 네온/Gemini 작성: GPT(Sol) + 카본 2자(GPT 막힘 시 같은 회사 카본 단독 통과 차단 → 타사 Claude Opus 5.6 필수).
+//      · 카본 작성: GPT(Sol) + Claude(Opus 5.6) 2자(카본 자기 검수 금지, 무검수 차단).
 //    핵심 백엔드(--등급 핵심 또는 --아스트라): 영향 기준 승격. 한도 생략 전면 금지(전원 실제 완료, 단 카본 지적 재검수만 타사 대리 허용).
 //      · Claude 작성: GPT 아스트라(Pro 전용) + 카본.
 //      · GPT 작성: Claude(Fable 5.2) + 카본(같은 회사 GPT 중복 없음).
@@ -340,7 +340,7 @@ export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } 
 export const 일상백엔드정책 = 정책 => Boolean(정책 && 정책.판 >= 11 && 정책.종류 === '백엔드' && 정책.등급 === '일상');
 /** 판 11 이상 핵심 백엔드 정책인지(영향 기준 승격 · 아스트라/Fable/카본 정면 교차 · 한도 생략 불가). */
 export const 핵심백엔드정책 = 정책 => Boolean(정책 && 정책.판 >= 11 && 정책.종류 === '백엔드' && 정책.등급 === '핵심');
-/** 판 11 이상 네온/Gemini 작성 일상 백엔드인지(GPT+카본 2자, GPT 막힘 시 타사 Claude Opus 5.5 필수). */
+/** 판 11 이상 네온/Gemini 작성 일상 백엔드인지(GPT+카본 2자, GPT 막힘 시 타사 Claude Opus 5.6 필수). */
 export const 네온일상백엔드정책 = 정책 => Boolean(일상백엔드정책(정책) && (정책.작성자 === '네온' || 정책.작성자 === 'Gemini'));
 /** 판 10 이상에서 네온(Gemini) 작성자인지. */
 export const 네온작성정책 = 정책 => Boolean(정책 && 정책.판 >= 10 && (정책.작성자 === '네온' || 정책.작성자 === 'Gemini'));
@@ -352,7 +352,7 @@ export const 카본검수금지인가 = 정책 => Boolean(정책 && (
   || (정책.작성자 === '카본' && !(정책.종류 === '화면' && Number.isInteger(정책.판) && 정책.판 >= 6 && 정책.판 <= 9))
 ));
 /** 백엔드의 단발 대체 순서 — 앞 검수자가 한도·로그인으로 막혔을 때만 다음으로 넘어간다.
- *  판 11 일상 백엔드: Claude 작성은 GPT → 아르곤(구독 종료면 아르곤), GPT 작성은 Claude(Opus 5.5) → 아르곤. 무검수 차단.
+ *  판 11 일상 백엔드: Claude 작성은 GPT → 아르곤(구독 종료면 아르곤), GPT 작성은 Claude(Opus 5.6) → 아르곤. 무검수 차단.
  *  판 10 이하 Claude 백엔드: GPT → 아르곤 → Fable(구독 종료면 아르곤 → Fable).
  *  화면, 핵심 백엔드, 네온/Gemini/카본 작성, 아스트라 필수 묶음은 null. */
 export function 대체순서(정책) {
@@ -406,9 +406,9 @@ export const 필수글 = 정책 => {
   const 순서 = 대체순서(정책);
   const 아스트라꼬리 = 정책.아스트라 ? ' · GPT 아스트라 필수(gpt-6.3-astra xhigh, Pro 구독 전용 · 대체/예외/한도 생략 불가)' : '';
   if (일상백엔드정책(정책)) {
-    if (네온작성정책(정책)) return '일상 백엔드: GPT(Sol max) · 카본(Fable 미사용 · GPT 막힘 시 같은 회사 카본 단독 통과 차단 → 타사 Claude Opus 5.5 필수 · 무검수 차단)';
-    if (카본작성금지정책(정책)) return '일상 백엔드: GPT(Sol max) · Claude(Opus 5.5 · Fable 미사용 · 카본 자기 검수 금지 · 무검수 차단)';
-    if (정책.작성자 === 'GPT') return '일상 백엔드: Claude(Opus 5.5 · Fable 미사용 · GPT 1차 중복 생략 · 한도·로그인 막힘 시 카본 대체 · 무검수 차단)';
+    if (네온작성정책(정책)) return '일상 백엔드: GPT(Sol max) · 카본(Fable 미사용 · GPT 막힘 시 같은 회사 카본 단독 통과 차단 → 타사 Claude Opus 5.6 필수 · 무검수 차단)';
+    if (카본작성금지정책(정책)) return '일상 백엔드: GPT(Sol max) · Claude(Opus 5.6 · Fable 미사용 · 카본 자기 검수 금지 · 무검수 차단)';
+    if (정책.작성자 === 'GPT') return '일상 백엔드: Claude(Opus 5.6 · Fable 미사용 · GPT 1차 중복 생략 · 한도·로그인 막힘 시 카본 대체 · 무검수 차단)';
     return 순서?.[0] === 'GPT'
       ? '일상 백엔드: GPT(Sol max · 한도·로그인 막힘 시 카본 대체 · 무검수 차단)'
       : '일상 백엔드: 카본(GPT 구독 종료 · 무검수 차단)';
@@ -442,7 +442,7 @@ export const 필수글 = 정책 => {
         ? `Claude(Fable 생략 — ${정책.페이블생략} · Claude가 한도·로그인으로 막히거나 Claude P0·P1을 고치면 Fable · 카본 불가)`
         : 'GPT · Fable(GPT가 한도로 막히면 GPT 몫은 생략 · 로그인으로 막히면 Fable · 카본 불가)';
     }
-    return 'GPT · Claude(GPT가 한도로 막히면 GPT 몫은 생략 · Claude 자리는 Fable 5.2 → 한도 시 Opus 5.5 자동 대체 · 카본 불가)';
+    return 'GPT · Claude(GPT가 한도로 막히면 GPT 몫은 생략 · Claude 자리는 Fable 5.2 → 한도 시 Opus 5.6 자동 대체 · 카본 불가)';
   }
   if (정책.페이블생략) return `카본(Fable 생략 — ${정책.페이블생략} · 카본이 한도·로그인으로 막히거나 카본 P0·P1을 고치면 Fable)${아스트라꼬리}`;
   if (GPT자리대체정책(정책)) return `GPT · Claude(GPT가 한도로 막히면 GPT 몫은 생략 · 로그인으로 막힌 증거가 있을 때만 카본(아르곤)이 GPT 자리를 대신 · Claude 자리는 대신 없음)${아스트라꼬리}`;

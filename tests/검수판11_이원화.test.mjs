@@ -1,4 +1,4 @@
-// 정책 판 11(2026-12-09 개편: 일상/핵심 백엔드 이원화 · 일상 Opus 5.5 단발 교차 · 핵심 아스트라/Fable/카본 정면 교차 · 무검수 전면 차단 · 3줄 한계 잣대 · r2 누락/골대이동 방지) 종합 시험.
+// 정책 판 11(2026-12-09 개편: 일상/핵심 백엔드 이원화 · 일상 Opus 5.6 단발 교차 · 핵심 아스트라/Fable/카본 정면 교차 · 무검수 전면 차단 · 3줄 한계 잣대 · r2 누락/골대이동 방지) 종합 시험.
 // 실제 모델 CLI · 네트워크 · 실계정 폴더를 부르지 않고 가짜 호출기 · 임시 git 저장소로만 끝까지 검증한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -157,7 +157,7 @@ test('1) 정책 판 11 계약: 일상/핵심 백엔드 4작성자 표 · --등�
   assert.deepEqual(cbC.필수, ['GPT', 'Claude']);
 });
 
-test('2) 일상 백엔드 GPT 작성: Claude(Opus 5.5) 단발 · Fable 미호출 · 한도 시 카본 대체 · 둘 다 막히면 무검수 차단', async t => {
+test('2) 일상 백엔드 GPT 작성: Claude(Opus 5.6) 단발 · Fable 미호출 · 한도 시 카본 대체 · 둘 다 막히면 무검수 차단', async t => {
   const api = await tool(), 증명 = await proofMod();
   const saved = process.env.SYNK_CLAUDE_REVIEW_MODEL;
   delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
@@ -166,12 +166,12 @@ test('2) 일상 백엔드 GPT 작성: Claude(Opus 5.5) 단발 · Fable 미호출
   const r = 임시저장소(t, { 'a.js': 'export const a = 1;\n' });
   r.쓰기('a.js', 'export const a = 2;\n');
 
-  // 2a) GPT 작성 일상 백엔드 → Claude보내기가 Fable 5.2가 아니라 claude-opus-5-5를 기본 호출
+  // 2a) GPT 작성 일상 백엔드 → Claude보내기가 Fable 5.2가 아니라 claude-opus-5-6를 기본 호출
   const gp = await api.준비하기({ 이름: 'v11-gpt-routine', 폴더: path.join(r.뿌리, 'v11-gpt-routine'), 저장소: r.저장소, 종류: '백엔드', 작성자: 'GPT', 바탕: r.바탕 });
   let 부른모델 = null;
   await api.Claude보내기(gp.폴더, gp.목록, { call: async a => { 부른모델 = a.model; return 답하기()(a); } });
-  assert.equal(부른모델, 'claude-opus-5-5', '일상 백엔드는 Fable 5.2 대신 Opus 5.5를 기본 호출');
-  assert.deepEqual(api.검수확인(gp.폴더).사유, [], 'GPT 1차 중복 없이 Claude Opus 5.5 단발 통과');
+  assert.equal(부른모델, 'claude-opus-5-6', '일상 백엔드는 Fable 5.2 대신 Opus 5.6을 기본 호출');
+  assert.deepEqual(api.검수확인(gp.폴더).사유, [], 'GPT 1차 중복 없이 Claude Opus 5.6 단발 통과');
   const 집계1 = api.집계하기(gp.목록, [], api.지적표읽기(gp.폴더), [], api.결과들읽기(gp.폴더, gp.목록, 'Claude'), []);
   assert.equal(집계1.배포조건충족, true);
 
@@ -228,7 +228,7 @@ test('3) 일상 백엔드 Claude 작성: GPT 한도 시 무검수 차단 → 카
   assert.deepEqual(api.검수확인(clR2.폴더).사유, []);
 });
 
-test('4) 일상 백엔드 네온 작성: GPT+카본 2자(Fable 미사용) · GPT 막힘 시 같은 회사 카본 단독 차단 → 타사 Opus 5.5 필수', async t => {
+test('4) 일상 백엔드 네온 작성: GPT+카본 2자(Fable 미사용) · GPT 막힘 시 같은 회사 카본 단독 차단 → 타사 Opus 5.6 필수', async t => {
   const api = await tool(), 증명 = await proofMod();
   const saved = process.env.SYNK_CLAUDE_REVIEW_MODEL;
   delete process.env.SYNK_CLAUDE_REVIEW_MODEL;
@@ -249,10 +249,10 @@ test('4) 일상 백엔드 네온 작성: GPT+카본 2자(Fable 미사용) · GPT
   const 집계같은회사 = api.집계하기(ne.목록, api.결과들읽기(ne.폴더, ne.목록, '아르곤'), api.지적표읽기(ne.폴더), api.결과들읽기(ne.폴더, ne.목록, 'GPT'), [], []);
   assert.equal(집계같은회사.배포조건충족, false);
 
-  // 타사 Claude(Opus 5.5)가 읽으면 통과
+  // 타사 Claude(Opus 5.6)가 읽으면 통과
   let 부른모델 = null;
   await api.Claude보내기(ne.폴더, ne.목록, { call: async a => { 부른모델 = a.model; return 답하기()(a); } });
-  assert.equal(부른모델, 'claude-opus-5-5');
+  assert.equal(부른모델, 'claude-opus-5-6');
   assert.deepEqual(api.검수확인(ne.폴더).사유, []);
   const 집계통과 = api.집계하기(ne.목록, api.결과들읽기(ne.폴더, ne.목록, '아르곤'), api.지적표읽기(ne.폴더), api.결과들읽기(ne.폴더, ne.목록, 'GPT'), api.결과들읽기(ne.폴더, ne.목록, 'Claude'), []);
   assert.equal(집계통과.배포조건충족, true);
@@ -413,7 +413,7 @@ test('8) 핵심 경로 자동 승격 · 내부도구/아주작은수정/r2 침�
 
     // 8b) 일상 Fable 금지 · 핵심 Opus 직접 지정 금지(환경변수 포함)
     assert.throws(() => api.CLAUDE검수설정('high', 'claude-fable-5-2', { 일상백엔드: true }), /일상 백엔드 검수는 Fable 5\.2를 쓰지 않고/);
-    assert.throws(() => api.CLAUDE검수설정('high', 'claude-opus-5-5', { 핵심백엔드: true }), /Opus 5\.5 직접 지정은 허용하지 않는다/);
+    assert.throws(() => api.CLAUDE검수설정('high', 'claude-opus-5-6', { 핵심백엔드: true }), /Opus 5\.6 직접 지정은 허용하지 않는다/);
     process.env.SYNK_CLAUDE_REVIEW_MODEL = 'claude-fable-5-2';
     assert.throws(() => api.CLAUDE검수설정('high', null, { 일상백엔드: true }), /Fable 5\.2를 쓰지 않고/);
     delete process.env.SYNK_CLAUDE_REVIEW_MODEL;

@@ -210,17 +210,28 @@ test('Fable 5.2가 아닌 답이 섞이면 모델 확인이 거짓이고 알린�
   assert.equal(바름.반환.모델확인.대체, '');
 });
 
-test('Fable 한도 대체(11-14): 한도 근거를 준 판만 Opus 5.5 답을 받고, 실제로 Opus가 답했을 때만 「대체 검수」로 남긴다', async () => {
+test('Fable 한도 대체(11-14): 한도 근거를 준 판만 Opus 5.6 답을 받고, 실제로 Opus가 답했을 때만 「대체 검수」로 남긴다', async () => {
   // 근거 없이 Opus가 답하면 지금처럼 쓰지 않는다
-  const 근거없음 = await 돌리기({ 모델: 'claude-opus-5-5' });
+  const 근거없음 = await 돌리기({ 모델: 'claude-opus-5-6' });
   assert.equal(근거없음.반환.모델확인.맞음, false);
   assert.equal(근거없음.반환.모델확인.대체, '');
-  // 근거 + Opus 5.5 → 받고, 결과 · 로그에 대체 검수와 근거가 남는다
-  const 대체 = await 돌리기({ 모델: 'claude-opus-5-5', 덧: { 한도대체: 'get_usage 주간 Fable 96% · 11-14 05:10' } });
+  // 근거 + Opus 5.6 → 받고, 결과 · 로그에 대체 검수와 근거가 남는다
+  const 대체 = await 돌리기({ 모델: 'claude-opus-5-6', 덧: { 한도대체: 'get_usage 주간 Fable 96% · 11-14 05:10' } });
   assert.equal(대체.반환.모델확인.맞음, true);
-  assert.match(대체.반환.모델확인.대체, /^Opus 5\.5 대체 검수 — 한도 근거: get_usage 주간 Fable 96%/);
+  assert.match(대체.반환.모델확인.대체, /^Opus 5\.6 대체 검수 — 한도 근거: get_usage 주간 Fable 96%/);
   assert.equal(대체.결과.모델확인.대체, 대체.반환.모델확인.대체, '기록에 넘긴 결과에도 같은 글이 있어야 보고.md에 적힌다');
-  assert.ok(대체.로그.some(l => /Opus 5\.5 대체 검수\(Fable 한도\)/.test(l)));
+  assert.ok(대체.로그.some(l => /Opus 5\.6 대체 검수\(Fable 한도\)/.test(l)));
+  // 신규 실행은 공식 ID만 받는다 — 옛 Opus 5.5와 부분 문자열 오탐 모델은 근거가 있어도 거절한다(아스트라 GA1 · GA2)
+  // Claude 5.x는 날짜 스냅샷 접미사가 없으므로 -YYYYMMDD가 붙은 ID도 거절한다(아스트라 GA1)
+  for (const 모델 of ['claude-opus-5-5', 'claude-opus-5-60', 'claude-opus-5-6-20261332', 'claude-opus-5-6-20261222', 'claude-fable-5-20']) {
+    const 거절 = await 돌리기({ 모델, 덧: { 한도대체: '근거' } });
+    assert.equal(거절.반환.모델확인.맞음, false, 모델);
+    assert.equal(거절.반환.모델확인.대체, '', 모델);
+  }
+  // Claude Code 1M 창 표기([1m])는 받는다
+  const 일엠 = await 돌리기({ 모델: 'claude-opus-5-6[1m]', 덧: { 한도대체: '근거' } });
+  assert.equal(일엠.반환.모델확인.맞음, true);
+  assert.match(일엠.반환.모델확인.대체, /^Opus 5\.6 대체 검수 — 한도 근거: 근거/);
   // 근거를 줬어도 Fable이 다 답했으면 대체 검수가 아니다
   const 페이블 = await 돌리기({ 덧: { 한도대체: '옛 근거' } });
   assert.equal(페이블.반환.모델확인.맞음, true);
@@ -675,9 +686,9 @@ test('스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gi
   for (const [이름, 관문] of [['굽기전검수', '굽기전'], ['마감작업', '마감']]) {
     const 글 = 읽기(`.claude/skills/${이름}/SKILL.md`);
     assert.match(글.split('---')[1] || '', new RegExp(`name: ${이름}`));
-    // 11-14: Fable 한도면 「초기화해 주세요」를 여쭙지 않고 Opus 5.5로 같은 관문을 돈다(운영 원칙 「한도」) — 옛 문구가 되살아나면 막는다
+    // 11-14: Fable 한도면 「초기화해 주세요」를 여쭙지 않고 Opus 5.6으로 같은 관문을 돈다(운영 원칙 「한도」) — 옛 문구가 되살아나면 막는다
     assert.ok(!글.includes('Fable 몫 초기화해 주세요'), `${이름} 스킬에 옛 「Fable 몫 초기화해 주세요」가 남았다`);
-    for (const 낱말 of ['claude-fable-5-2', '.claude/workflows/video-gate.js', 'tools/영상관문판.py', `관문: '${관문}'`, 'claude-opus-5-5', '한도대체', '보고.md']) {
+    for (const 낱말 of ['claude-fable-5-2', '.claude/workflows/video-gate.js', 'tools/영상관문판.py', `관문: '${관문}'`, 'claude-opus-5-6', '한도대체', '보고.md']) {
       assert.ok(글.includes(낱말), `${이름} 스킬에 「${낱말}」이 없다`);
     }
     // 12-07 공통 규칙 정리로 「10% 아래」가 「10% 미만」(울트라관문 공통규칙 단일 정본)으로 바뀌었다 — 둘 중 하나는 있어야 한다
@@ -972,7 +983,8 @@ const 견줌갈래 = () => [
   ['굽기 전 첫 회차(끝 그림)', { 판: 끝그림판(6), 덧: { 관문: '굽기전' } }],
   ['마감 다시', { 판: 가짜판(4), 덧: { 다시: true, 컷: ['C2', 'C3'], 앞결과: 'C:/편/검수/마감_0/결과.json' } }],
   ['굽기 전 다시', { 판: 끝그림판(4), 덧: { 관문: '굽기전', 다시: true, 컷: ['C2'], 앞결과: 'C:/편/검수/굽기전_0/결과.json' } }],
-  ['Fable 한도 대체', { 모델: 'claude-opus-5-5', 덧: { 한도대체: 'get_usage 주간 Fable 97%' } }],
+  // 고치기 전 워크플로는 Opus 5.5만, 지금 워크플로는 Opus 5.6만 대체로 받는다(아스트라 GA1 · GA2) — 옛 판에는 옛모델을 넣고 모델 이름만 맞춰 견준다
+  ['Fable 한도 대체', { 모델: 'claude-opus-5-6', 옛모델: 'claude-opus-5-5', 덧: { 한도대체: 'get_usage 주간 Fable 97%' } }],
   ['모델 어긋남', { 모델: 'claude-fable-5-1' }],
   ['결과 없는 관점 · 판 도구가 못 만든 것', { 판: { ...가짜판(8), 못함: ['C3: 시작 그림 없음'] }, 빈: '얼굴' }],
   ['빠진 것 찾기가 더 찾음', { 비평답: () => [지적('C5', 'P1', '확인', '새로 찾음')] }],
@@ -1013,8 +1025,12 @@ test('견줌 — 견줌이 없는 옛 판목록으로 지은 모든 검수자 �
   const 옛원천 = 깃블롭(견줌전워크플로);
   if (!옛원천) { t.diagnostic(`고치기 전 워크플로(blob ${견줌전워크플로.slice(0, 10)})를 git에서 못 읽어 견주지 못했다 — 얕은 사본`); return; }
   for (const [이름, 갈래] of 견줌갈래()) {
-    const 옛것 = await 견줌모의({ 원천: 옛원천, 훑기답: 견줌훑기답, 반박답: 견줌반박답, ...갈래 });
-    const 새것 = await 견줌모의({ 훑기답: 견줌훑기답, 반박답: 견줌반박답, ...갈래 });
+    const 옛것 = await 견줌모의({ 원천: 옛원천, 훑기답: 견줌훑기답, 반박답: 견줌반박답, ...갈래, ...(갈래.옛모델 ? { 모델: 갈래.옛모델 } : {}) });
+    const 새원본 = await 견줌모의({ 훑기답: 견줌훑기답, 반박답: 견줌반박답, ...갈래 });
+    // 옛모델 갈래는 새 판의 대체 모델 이름(Opus 5.6)만 옛 이름(Opus 5.5)으로 바꿔 나머지가 글자까지 같은지 본다
+    const 새것 = !갈래.옛모델 ? 새원본 : JSON.parse(JSON.stringify(새원본)
+      .split('claude-opus-5-6').join(갈래.옛모델)
+      .split('Opus 5.6 대체 검수').join('Opus 5.5 대체 검수'));
     assert.equal(새것.부름.length, 옛것.부름.length, `${이름}: 부른 수`);
     새것.부름.forEach((b, i) => {
       const 옛 = 옛것.부름[i];
@@ -1131,10 +1147,10 @@ test('견줌 — 견줌만은 편 · 컷표 · 컷 없이 견줌 검수자만 �
   assert.equal(r.반환.결과파일, `${출력}/결과.json`);
   assert.equal(r.반환.결과, undefined);
   // 한도 대체도 같은 길이다
-  const 대체 = await 견줌모의({ 판, 인자: { 견줌만: true, 출력, 판폴더: `${출력}/판`, 한도대체: '근거' }, 모델: 'claude-opus-5-5' });
+  const 대체 = await 견줌모의({ 판, 인자: { 견줌만: true, 출력, 판폴더: `${출력}/판`, 한도대체: '근거' }, 모델: 'claude-opus-5-6' });
   assert.equal(대체.반환.모델확인.맞음, true);
-  assert.match(대체.반환.모델확인.대체, /^Opus 5\.5 대체 검수/);
-  const 근거없음 = await 견줌모의({ 판, 인자: { 견줌만: true, 출력, 판폴더: `${출력}/판` }, 모델: 'claude-opus-5-5' });
+  assert.match(대체.반환.모델확인.대체, /^Opus 5\.6 대체 검수/);
+  const 근거없음 = await 견줌모의({ 판, 인자: { 견줌만: true, 출력, 판폴더: `${출력}/판` }, 모델: 'claude-opus-5-6' });
   assert.equal(근거없음.반환.모델확인.맞음, false);
   // 거절 — 검수자를 띄우지 않는다
   for (const [인자, 글] of [
@@ -1177,10 +1193,10 @@ test('견줌 — 견줌 검수자도 같은 모델 확인 · 한도 대체를 �
   const 어긋남 = await 견줌모의({ 판: 견줌실은판(), 견줌모델: 'claude-fable-5-1' });
   assert.equal(어긋남.반환.모델확인.맞음, false);
   assert.ok(어긋남.반환.모델확인.본것.includes('claude-fable-5-1'));
-  const 대체 = await 견줌모의({ 판: 견줌실은판(), 견줌모델: 'claude-opus-5-5', 덧: { 한도대체: '근거' } });
+  const 대체 = await 견줌모의({ 판: 견줌실은판(), 견줌모델: 'claude-opus-5-6', 덧: { 한도대체: '근거' } });
   assert.equal(대체.반환.모델확인.맞음, true);
-  assert.match(대체.반환.모델확인.대체, /^Opus 5\.5 대체 검수/);
-  const 근거없음 = await 견줌모의({ 판: 견줌실은판(), 견줌모델: 'claude-opus-5-5' });
+  assert.match(대체.반환.모델확인.대체, /^Opus 5\.6 대체 검수/);
+  const 근거없음 = await 견줌모의({ 판: 견줌실은판(), 견줌모델: 'claude-opus-5-6' });
   assert.equal(근거없음.반환.모델확인.맞음, false);
   const 훑기답 = l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '확인', '가')] : []);
   const 없음 = await 견줌모의({ 판: 가짜판(8), 훑기답, 반박답: () => ({ 답: '맞음' }) });
@@ -2145,7 +2161,7 @@ test('GA2(d) — 기본 관점이 판의 컷을 다 보지 않았거나(C1 · C2
   const 글만 = await 견줌모의({ 판, 덧, 본컷답: () => ['확인 못 함', 'C 둘'] });
   assert.equal(글만.결과.모델확인.맞음, false);
   // 받지 않는 모델이 본 컷은 덮은 것으로 치지 않는다 — 대체 근거 없이 Opus가 C2를 봤다고 해도 C2는 못 본 컷이다
-  const 다른모델 = await 견줌모의({ 판, 덧, 모델: 'claude-opus-5-5' });
+  const 다른모델 = await 견줌모의({ 판, 덧, 모델: 'claude-opus-5-6' });
   assert.equal(다른모델.결과.모델확인.맞음, false);
   // 한 칸에 「C1,C2」로 적거나 관점마다 나눠 봐도 다 덮으면 맞음이다
   const 붙임 = await 견줌모의({ 판, 덧, 본컷답: () => ['C1,C2'] });
