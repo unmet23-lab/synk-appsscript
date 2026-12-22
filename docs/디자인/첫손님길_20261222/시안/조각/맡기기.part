@@ -1,0 +1,33 @@
+<section class="care" id="solio-consult" aria-labelledby="h-care"><span class="q-anchor" id="solio-inquiry"></span>
+  <div class="q-what">
+    <div class="q-hd"><h2 id="h-care">유료 맞춤 설정</h2><p>담당자와 Windows PC 1대에서 주문 업무 하나를 맞춥니다.</p><span>1회 비용입니다.</span></div>
+    <p class="q-sum">49만 원</p>
+    <ol class="q-steps">
+      <li>가격표, 재료와 원가, 가게 기준 함께 입력</li>
+      <li>첫 연습 주문으로 답장 초안과 견적, 일정 확인</li>
+      <li><span>둘째 연습 주문으로 <b>사장님이 직접 실행</b></span></li>
+      <li>Windows PC 1대 설정과 한 장 안내 제공</li>
+    </ol>
+    <p class="q-terms">세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정합니다.</p>
+    <a class="q-foot q-pc" href="/ai/book/">직접 배우는 책 보기</a>
+  </div>
+  <form class="q-ask-in" novalidate>
+    <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p>적은 내용은 신청할 때만 보냅니다.</p><a href="/privacy/#website-questions">문의 개인정보 안내</a></div>
+    <div class="q-rows">
+      <label class="q-v"><input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="답변 받을 이메일" spellcheck="false" aria-describedby="care-err"><span class="q-fact">답변 받을 이메일</span><i class="q-hint" aria-hidden="true"></i></label>
+      <label class="q-v"><input name="memo" type="text" maxlength="200" placeholder="맡길 주문 업무 (선택)"><span class="q-fact">맡길 주문 업무</span></label>
+      <button class="q-v q-with" type="button" role="checkbox" aria-checked="true" hidden><i class="q-tick" aria-hidden="true"></i><b>방금 만든 견적 포함</b><span class="q-fact"><span data-with-what>딸기 케이크 1호 1개</span><span data-with-won>토퍼 포함 43,000원</span></span></button>
+    </div>
+    <p class="q-after">지금은 결제 없이 상담만 받습니다.</p>
+    <p class="q-vh" id="care-err" role="alert"></p>
+    <input type="hidden" name="from" value="solio">
+    <button class="q-fire" type="submit">상담 신청하기</button>
+  </form>
+  <div class="q-got" tabindex="-1" hidden>
+    <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p></p><button class="q-again" type="button">다시 적기</button></div>
+    <p class="q-big2"><span>상담을 접수했습니다.</span> <b>이메일로 안내합니다.</b></p>
+    <p class="q-then">담당자가 신청 내용을 확인한 뒤 작업 범위, 세금, 총액, 지원 기간을 알려 드립니다.</p>
+    <dl class="q-slip"><div><dt>이메일</dt><dd data-g="email"></dd></div><div><dt>맡길 업무</dt><dd data-g="memo"></dd></div><div><dt>함께 보낸 견적</dt><dd data-g="quote"></dd></div></dl>
+  </div>
+  <a class="q-foot q-ph" href="/ai/book/">직접 배우는 책 보기</a>
+</section>

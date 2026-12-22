@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔리오 앱 첫날 | 시안</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/shift/solio/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/shift/solio/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="앱.css">
+</head>
+<body>
+<header class="bar">
+  <span class="orb" aria-hidden="true"><svg viewBox="0 0 28 28" width="28" height="28"><defs><linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9d9d9"/><stop offset="1" stop-color="#5a5a5a"/></linearGradient></defs><circle cx="14" cy="14" r="13.2" fill="#0d0e10" stroke="url(#r)" stroke-width="1.1"/><ellipse cx="16.4" cy="17.4" rx="1.15" ry="1.5" fill="#fff"/><ellipse cx="22" cy="17.2" rx="1.05" ry="1.45" fill="#fff"/></svg></span>
+  <span class="nm">SOLIO<svg class="ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></span>
+  <nav aria-label="자리"><b aria-current="page">오늘</b><span>사무실</span><span>내 가게</span></nav>
+  <span class="win" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg><svg viewBox="0 0 12 12"><path d="m1.5 1.5 9 9M10.5 1.5l-9 9"/></svg></span>
+</header>
+
+<main class="tl">
+  <section class="tl-list" aria-label="오늘 할 일">
+    <p class="t-date" data-date>12월 22일 화요일</p>
+    <h1 class="t-say"><span>반갑습니다.</span><span class="l2" data-left>세 가지만 해 두세요.</span></h1>
+    <p class="t-bh" data-band>처음 할 일 3</p>
+    <ol class="t-list">
+      <li class="t-item sel" data-i="0"><button class="t-row" type="button"><span class="t-n">01</span><span class="t-x"><span class="t-t">내 가게 정보 채우기</span><span class="t-d" data-first>네 칸만 적으면 됩니다.</span></span><svg class="ic chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg></button></li>
+      <li class="t-item" data-i="1"><button class="t-row" type="button"><span class="t-n">02</span><span class="t-x"><span class="t-t">업무 폴더 고르기</span><span class="t-d">문의와 견적, 정산이 있는 폴더입니다.</span></span><svg class="ic chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg></button></li>
+      <li class="t-item" data-i="2"><button class="t-row" type="button"><span class="t-n">03</span><span class="t-x"><span class="t-t">처음 안내 시작하기</span><span class="t-d">AI 팀과 일하는 순서를 맞춥니다.</span></span><svg class="ic chev" viewBox="0 0 12 12" aria-hidden="true"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg></button></li>
+    </ol>
+    <p class="t-ok"><svg class="ic" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 6.4 2.7 2.7L10 3.6"/></svg>괜찮은 것 3가지, 점검 전 4가지</p>
+  </section>
+
+  <section class="tl-detail" aria-live="polite">
+    <div class="d-wrap" data-d="0">
+      <p class="d-k">처음 할 일 <span data-k>1 / 3</span></p>
+      <h2 class="d-h">내 가게 정보 채우기</h2>
+      <p class="d-lead" data-lead>이 네 칸으로 솔리오가 답장 초안을 쓰고 맞는 자료를 모읍니다.</p>
+      <form class="d-form" autocomplete="off">
+        <label class="d-f"><span>하는 일</span><input name="oneLiner" placeholder="예: 망원동 1인 사진관" maxlength="120" spellcheck="false"></label>
+        <label class="d-f"><span>손님</span><input name="targetCustomers" placeholder="예: 돌잔치 앞둔 부모" maxlength="200" spellcheck="false"></label>
+        <label class="d-f"><span>상품</span><input name="products" placeholder="예: 가족사진, 웨딩 스냅" maxlength="300" spellcheck="false"></label>
+        <label class="d-f"><span>가격</span><input name="pricing" placeholder="예: 가족사진 25만 원" maxlength="300" spellcheck="false"></label>
+      </form>
+      <div class="d-pre"><span class="lb">문의가 오면 답장 초안을 이렇게 씁니다. 흐린 글은 적으신 말로 바뀝니다.</span><p class="bub in">안녕하세요, 어떤 상품이 있고 가격은 얼마인가요?</p><p class="bub out">안녕하세요, <i data-s="oneLiner"></i>입니다. 지금 <i data-s="products"></i> 문의를 받고 있고, 가격은 <i data-s="pricing"></i>입니다. 편하신 시간을 알려 주세요.</p></div>
+      <div class="d-btns"><button class="btn go" type="button" data-save>저장하기</button><button class="btn" type="button" data-later>나중에 하기</button></div>
+    </div>
+    <div class="d-wrap" data-d="1" hidden>
+      <p class="d-k">처음 할 일 <span data-k>2 / 3</span></p>
+      <h2 class="d-h">업무 폴더 고르기</h2>
+      <p class="d-lead">문의, 견적, 정산 자료가 있는 폴더를 고르면 솔리오가 매일 맞춰 봅니다.</p>
+      <div class="d-btns"><button class="btn go" type="button">폴더 고르기</button><button class="btn" type="button">새 폴더 만들기</button><button class="btn" type="button">나중에 하기</button></div>
+    </div>
+    <div class="d-wrap" data-d="2" hidden>
+      <p class="d-k">처음 할 일 <span data-k>3 / 3</span></p>
+      <h2 class="d-h">처음 안내 시작하기</h2>
+      <p class="d-lead">AI 팀과 일하는 순서를 한 번 맞춰 두면 매일 점검이 그대로 돕니다.</p>
+      <div class="d-btns"><button class="btn go" type="button">처음 안내 시작하기</button><button class="btn" type="button">나중에 하기</button></div>
+    </div>
+  </section>
+</main>
+
+<footer class="tl-foot"><span class="f-l"><span data-foot>처음 안내를 마치면 매일 새벽 12시에 저절로 점검합니다.</span><span class="f-b">시각 바꾸기</span></span><span class="f-b line">지금 점검하기</span></footer>
+<p class="toast" role="status" data-toast hidden></p>
+<script type="module" src="앱.mjs"></script>
+</body>
+</html>
