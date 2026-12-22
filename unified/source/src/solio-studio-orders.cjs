@@ -7,7 +7,7 @@ const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
 const fail=message=>{throw Error(message);};
 const clock=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 const number=(n,max,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
-const contact=s=>/@|(?:\d[\s_().+\-]*){9}|[\p{Cc}\p{Cf}]/u.test(s.normalize('NFKC')
+const contact=s=>/@|(?:\d[\s\p{P}\p{S}]*){9}|[\p{Cc}\p{Cf}]/u.test(s.normalize('NFKC')
   .replace(/(?<!\d)20\d\d[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])\s+(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)/g,'날짜'));
 const clean=(s,max)=>typeof s==='string'&&s.length<=max&&!contact(s)&&!/[<>]|https?:/i.test(s);
 const same=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
@@ -50,7 +50,7 @@ function parse(ctx,raw){
     time:clock(info?.time)?info.time:time}};
 }
 function settings(ctx){
-  const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim());
+  const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim().replace(/\s+:/,':'));
   function read(name,regex){
     const set=new Set(rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
     if(ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
@@ -121,7 +121,7 @@ function preview(ctx,store,v){
   if(check.leadMinutes!=null)order.leadMinutes=Math.max(order.leadMinutes||0,check.leadMinutes);
   const options=check.options, original=catalog(ctx).find(p=>same(p.item)===same(order.item));
   if(original)order.item=original.item;
-  const others=catalog(ctx).filter(p=>p.item!==order.item).slice(0,3);
+  const others=options.length?catalog(ctx).filter(p=>p.item!==order.item).slice(0,3):[];
   return {order,reason:check.reason,options,others,previous,
     priceWarning:original&&price!==original.price?'등록 단가 '+won(original.price)+'와 다릅니다.':'',
     draft:check.reason?options.length?'요청하신 시간은 어렵습니다. '+options.map(o=>o.date+' '+o.time).join(' 또는 ')+' 중 편한 시간이 있으실까요?':'다른 수령 시간을 알려 주시면 확인해 드리겠습니다.':
@@ -130,7 +130,7 @@ function preview(ctx,store,v){
 function proposals(store){
   const items=new Set(store.orders.filter(o=>o.rush).map(o=>o.item)),list=[];
   for(const item of items){
-    const rows=store.orders.filter(o=>o.item===item&&o.rush).slice(-30);
+    const rows=store.orders.filter(o=>o.item===item&&o.rush&&!o.learned).slice(-30);
     const counts=new Map();
     for(const row of rows)if(row.rate&&!row.learned)counts.set(row.rate,(counts.get(row.rate)||0)+1);
     const [rate,n]=[...counts].sort((a,b)=>b[1]-a[1])[0]||[];
@@ -176,11 +176,12 @@ function modify(ctx,store,action,v,now){
     if(reply.status==='confirmed'){
       if(/예약금|선금|계약금|선입금|입금|선결제/.test(old.terms)&&v.paymentChecked!==true)
         fail('입금 조건을 원래 거래 내역에서 먼저 확인하세요.');
-      const {reason}=availability(ctx,store.orders,old);
+      const {reason,leadMinutes}=availability(ctx,store.orders,old);
       if(reason)fail(reason);
+      if(leadMinutes!=null)old.leadMinutes=Math.max(old.leadMinutes||0,leadMinutes);
       old.confirmed=true;
     }else old.change=true;
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog};
+module.exports={parse,preview,modify,proposals,catalog,availability};

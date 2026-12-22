@@ -14,7 +14,8 @@ function state(doc){
     throw error('BROKEN','주문 자료를 확인해 주세요.');
   const shop=source.shops[scope(doc)]??{orders:[],rules:[]};
   const data={version:source.version,lessons:source.lessons,folder:source.folder,orders:shop.orders,rules:shop.rules};
-  if(data.version!==1||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])))
+  if(data.version!==1||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
+    data[k].every(v=>v&&typeof v==='object'&&!Array.isArray(v))))
     throw error('BROKEN','주문 도우미 자료를 확인해 주세요.');
   return data;
 }

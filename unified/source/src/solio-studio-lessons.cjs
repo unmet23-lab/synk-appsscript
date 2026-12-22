@@ -10,7 +10,7 @@ const sources={
 };
 function check(ok,msg='업무에 필요한 표와 조건을 확인하세요.'){if(!ok)throw Error(msg);}
 function normalize(v){
-  const shape=Object.hasOwn(sources,v.sheet)&&sources[v.sheet];
+  const shape=typeof v.sheet==='string'&&Object.hasOwn(sources,v.sheet)&&sources[v.sheet];
   check(shape&&shape.groups.includes(v.group)&&['건수',...shape.values].includes(v.value)&&
     (v.filter===''||shape.allowed?.includes(v.filter))&&['높은 순','낮은 순'].includes(v.sort)&&
     Number.isInteger(v.day)&&v.day>=0&&v.day<=6&&['전체',...(shape.date?['지난 7일']:[])].includes(v.period));
