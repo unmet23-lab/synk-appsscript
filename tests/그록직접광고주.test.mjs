@@ -62,6 +62,44 @@ test('응답 오류를 완료로 세지 않고 재시도하며 외부 번호는 
  assert.equal((await collectDirect({...a,pick:async()=>[{no:'1234599',title}]})).verified,0);
  assert.equal(readDirect(a.dir).rows.length,0);
 });
+test('그록 재시도도 시간 초과면 PC가 같은 원문을 대조하고 출처를 나눈다',async t=>{
+ const a=data(t),timeout=async()=>{throw Object.assign(Error('timeout'),{code:'TIMEOUT'});};
+ const p={...a,pick:timeout};
+ await assert.rejects(collectDirect(p),{code:'TIMEOUT'});
+ const rec=await collectDirect(p);
+ assert.equal(rec.source,'PC');
+ assert.equal(rec.verified,1);
+ assert.equal(rec.done,true);
+ assert.match(directMemo(readDirect(a.dir).rows,day),/PC 선별/);
+ assert.equal((await collectDirect(p)).status,'회차 마침');
+});
+test('두 차례 시간 초과가 기록된 기존 회차는 한 번만 복구하고 유효하지 않은 본문은 제외한다',async t=>{
+ const a=data(t);
+ fs.writeFileSync(path.join(a.dir,'직접광고주.json'),JSON.stringify({rows:[],slots:{[day+'PM']:{tries:2,at:now,timeout:true,done:false}}}));
+ const p={...a,pick:async()=>assert.fail(),read:async u=>page(u,u===url?'오류':html)};
+ assert.equal((await collectDirect(p)).verified,0);
+ assert.equal(readDirect(a.dir).rows.length,0);
+ assert.equal((await collectDirect(p)).status,'회차 마침');
+});
+test('첫 시간 초과 뒤 목록 429는 그록 두 번째 선별 기회를 쓰지 않는다',async t=>{
+ const a=data(t);
+ await assert.rejects(collectDirect({...a,pick:async()=>{throw Object.assign(Error(),{code:'TIMEOUT'});}}));
+ await assert.rejects(collectDirect({...a,read:async()=>({됨:false,상태:429})}));
+ const r=await collectDirect(a);
+ assert.deepEqual([r.tries,r.runs,r.verified,r.source],[2,3,1,'그록']);
+});
+test('기존 회차의 목록 장애는 PC 선별 전에 멈춘다. 원문 503은 한 번만 더 시도한다',async t=>{
+ for(const fail of ['목록','원문']){
+  const a=data(t);
+  fs.writeFileSync(path.join(a.dir,'직접광고주.json'),JSON.stringify({rows:[],slots:{[day+'PM']:{tries:2,at:now,timeout:true,done:false}}}));
+  const p={...a,pick:async()=>assert.fail(),read:async u=>(fail==='원문')===(u===url)?{됨:false,상태:503}:a.read(u)};
+  if(fail==='목록')await assert.rejects(collectDirect(p));
+  else assert.equal((await collectDirect(p)).done,false);
+  const r=await collectDirect(a);
+  assert.deepEqual([r.source,r.verified,r.pcTries],['PC',1,fail==='목록'?1:2]);
+  assert.equal((await collectDirect(p)).status,'회차 마침');
+ }
+});
 test('실제 수주 장부 격리 시험. 승인과 발송은 별도이며 증빙이 사라진 결제는 빼고 재확인',async t=>{
  const a=data(t);await collectDirect(a);
  const first=board(a,[],now);
