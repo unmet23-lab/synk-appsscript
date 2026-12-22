@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { atomic, check, cli, InputError, json, local, options, privatePath, readJson } from './주간업데이트초안.mjs';
 
 const defaultName = 'SYNK 도서 웹북 도구 변경점 주간 감시';
+const defaultFallbackName = 'SYNK 주간 대표 최종 브리핑';
 const defaultOutput = path.join(local, 'book-tool-watch', 'latest.md');
 const filesUrl = 'https://www.googleapis.com/drive/v3/files';
 const googleDoc = 'application/vnd.google-apps.document';
@@ -63,7 +64,16 @@ function validDocument(file) {
       (!file.mimeType?.startsWith('application/vnd.google-apps.') && /\.(md|txt)$/i.test(file.name)));
 }
 
-export async function findWatchDocument({ accessToken, documentId, documentName = defaultName, fetchImpl = fetch }) {
+function driveNameClause(name) {
+  const tokens = [...new Set(name.trim().split(/\s+/))];
+  const conditions = tokens.map(token => {
+    const escaped = token.replaceAll('\\', '\\\\').replaceAll("'", "\\'");
+    return `name contains '${escaped}'`;
+  });
+  return `(${conditions.join(' and ')})`;
+}
+
+export async function findWatchDocument({ accessToken, documentId, documentName = defaultName, fallbackName, fetchImpl = fetch }) {
   const init = { headers: { Authorization: 'Bearer ' + accessToken } };
   const get = (suffix, params) => requestJson(fetchImpl, filesUrl + suffix + '?' + new URLSearchParams(params),
     init, 'drive_lookup_failed');
@@ -74,19 +84,29 @@ export async function findWatchDocument({ accessToken, documentId, documentName 
     return file;
   }
   check(nonempty(documentName), 'invalid_document_name');
-  // Drive의 name contains는 접두어만 찾는다. 날짜가 앞에 붙은 이름도 찾도록
-  // 최신순으로 메타데이터만 읽고, 처음 일치한 페이지에서 멈춘다.
+  // 날짜가 앞에 붙은 Google Docs도 찾도록 이름 조건은 텍스트 파일에만 적용한다.
+  const names = fallbackName ? [documentName, fallbackName] : [documentName];
+  const clauses = names.map(driveNameClause);
+  const nameFilter = clauses.length === 1 ? clauses[0] : `(${clauses.join(' or ')})`;
   const params = {
-    q: "trashed = false and mimeType != 'application/vnd.google-apps.folder'",
+    q: `trashed = false and (mimeType = '${googleDoc}' or ((mimeType = 'text/markdown' or mimeType = 'text/plain' ` +
+      `or name contains '.md' or name contains '.txt') and ${nameFilter}))`,
     fields: 'nextPageToken,incompleteSearch,files(' + fields + ')', orderBy: 'modifiedTime desc', pageSize: '1000',
   };
+  // 앞 페이지의 브리핑보다 뒤 페이지의 기본 문서가 우선이다.
+  let fallback;
   do {
     const page = await get('', params);
     check(!page?.incompleteSearch && Array.isArray(page?.files), 'drive_lookup_failed');
-    const matches = page.files.filter(file => validDocument(file) && file.name.includes(documentName));
-    if (matches.length) return matches.sort((a, b) => Date.parse(b.modifiedTime) - Date.parse(a.modifiedTime))[0];
+    const documents = page.files.filter(validDocument);
+    const newest = name => documents.filter(file => file.name.includes(name))
+      .sort((a, b) => Date.parse(b.modifiedTime) - Date.parse(a.modifiedTime))[0];
+    const match = newest(documentName);
+    if (match) return match;
+    if (fallbackName) fallback ??= newest(fallbackName);
     params.pageToken = page.nextPageToken;
   } while (params.pageToken);
+  if (fallback) return fallback;
   throw new InputError('document_not_found');
 }
 
@@ -169,7 +189,9 @@ export async function syncToolWatch({
   const metaFile = checkOutput(output, credentialsFile);
   const credentials = readCredentials(credentialsFile);
   const accessToken = await refreshAccessToken({ credentials, fetchImpl });
-  const file = await findWatchDocument({ accessToken, documentName, documentId, fetchImpl });
+  const fallbackName = !documentId && documentName === defaultName ? defaultFallbackName : undefined;
+  const file = await findWatchDocument({ accessToken, documentName, documentId, fallbackName, fetchImpl });
+  const fallbackUsed = !!fallbackName && !file.name.includes(documentName);
   const raw = await exportDocumentText({ accessToken, file, fetchImpl });
   const clean = value => {
     for (const secret of [accessToken, credentials.refresh_token, credentials.client_secret]) {
@@ -178,7 +200,8 @@ export async function syncToolWatch({
     return maskSensitive(value);
   };
   const text = clean(raw);
-  const info = { fileId: file.id, name: clean(file.name), modifiedTime: file.modifiedTime };
+  const info = { fileId: file.id, name: clean(file.name), modifiedTime: file.modifiedTime, fallbackUsed };
+  if (fallbackUsed) info.matchedName = defaultFallbackName;
   if (!execute) {
     const chars = Array.from(text);
     return { ...info, chars: chars.length, preview: chars.slice(0, 200).join('') };

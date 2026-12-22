@@ -9,7 +9,15 @@ import { findWatchDocument, main, maskSensitive, syncToolWatch } from '../tools/
 
 const tool = path.resolve(import.meta.dirname, '../tools/책자동화/도구감시동기화.mjs');
 const name = 'SYNK 도서 웹북 도구 변경점 주간 감시';
+const fallbackName = 'SYNK 주간 대표 최종 브리핑';
+const queryPrefix = "trashed = false and (mimeType = 'application/vnd.google-apps.document' or " +
+  "((mimeType = 'text/markdown' or mimeType = 'text/plain' or name contains '.md' or name contains '.txt') and ";
+const documentFilter = "(name contains 'SYNK' and name contains '도서' and name contains '웹북' and name contains '도구' " +
+  "and name contains '변경점' and name contains '주간' and name contains '감시')";
+const fallbackFilter = "(name contains 'SYNK' and name contains '주간' and name contains '대표' " +
+  "and name contains '최종' and name contains '브리핑')";
 const doc = { id: 'watch_1', name, mimeType: 'application/vnd.google-apps.document', modifiedTime: '2026-12-21T03:00:00Z' };
+const briefing = { ...doc, id: 'briefing_1', name: fallbackName, modifiedTime: '2026-12-22T00:00:00Z' };
 const client = { client_id: 'fake-client', client_secret: 'fake-secret' };
 const credentials = { ...client, refresh_token: 'fake-refresh' };
 const access = 'fake-access';
@@ -29,7 +37,7 @@ function setup(t) {
     const { hostname, pathname, searchParams } = new URL(url);
     calls.push({ hostname, pathname, searchParams, init });
     if (hostname === 'oauth2.googleapis.com') return Response.json({ access_token: access });
-    if (pathname === '/drive/v3/files') return Response.json({ files: [source.file] });
+    if (pathname === '/drive/v3/files') return Response.json(source.pages?.shift() ?? { files: [source.file] });
     if (pathname.endsWith('/export') || searchParams.has('alt')) {
       return source.text instanceof Response ? source.text : new Response(source.text);
     }
@@ -44,7 +52,8 @@ test('기본 미리보기는 OAuth 갱신 후 Google Docs를 내보내고 가린
   const { source, calls, opts, output } = setup(t);
   source.text = '\uFEFF파일 검색 변경\r\nme@example.org fake-access fake-refresh fake-secret\r\n' + '가'.repeat(201);
   const result = await syncToolWatch(opts);
-  assert.deepEqual(Object.keys(result).sort(), ['chars', 'fileId', 'modifiedTime', 'name', 'preview']);
+  assert.deepEqual(Object.keys(result).sort(), ['chars', 'fallbackUsed', 'fileId', 'modifiedTime', 'name', 'preview']);
+  assert.equal(result.fallbackUsed, false);
   assert.equal(result.fileId, doc.id);
   assert.equal(result.name, name);
   assert.equal(result.modifiedTime, doc.modifiedTime);
@@ -59,6 +68,8 @@ test('기본 미리보기는 OAuth 갱신 후 Google Docs를 내보내고 가린
   assert.equal(token.init.method, 'POST');
   assert.deepEqual(Object.fromEntries(token.init.body), { ...credentials, grant_type: 'refresh_token' });
   assert.equal(list.searchParams.get('orderBy'), 'modifiedTime desc');
+  assert.equal(list.searchParams.get('pageSize'), '1000');
+  assert.equal(list.searchParams.get('q'), queryPrefix + '(' + documentFilter + ' or ' + fallbackFilter + ')))');
   assert.equal(body.pathname, '/drive/v3/files/watch_1/export');
   assert.equal(body.searchParams.get('mimeType'), 'text/plain');
   for (const req of [list, body]) {
@@ -68,17 +79,97 @@ test('기본 미리보기는 OAuth 갱신 후 Google Docs를 내보내고 가린
   }
 });
 
+test('더 최신인 브리핑이 앞에 있어도 기본 문서를 찾으면 추가 조회 없이 그 문서만 내보낸다', async t => {
+  const { source, calls, run, meta } = setup(t);
+  source.pages = [
+    { files: [briefing], nextPageToken: 'next' },
+    { files: [doc], nextPageToken: 'unused' },
+  ];
+  const result = await run();
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(JSON.parse(read(meta)).fallbackUsed, false);
+  assert.deepEqual(calls.slice(1).map(c => c.pathname), [
+    '/drive/v3/files', '/drive/v3/files', '/drive/v3/files/watch_1/export',
+  ]);
+});
+
+test('기본 문서가 없으면 미리보기와 실행에서 브리핑을 사용하고 메타에 기록한다', async t => {
+  const { source, credentialsFile, output, meta, fetchImpl, run, calls } = setup(t);
+  source.file = { ...briefing, name: '12월 ' + fallbackName + ' private@example.org' };
+  source.text = '주간 도구 소식\nfake-secret';
+  const preview = await main(['--문서이름', name, '--자격파일', credentialsFile, '--출력', output, '--미리보기'], { fetchImpl });
+  assert.equal(fs.existsSync(path.dirname(output)), false);
+  const first = await run();
+  assert.equal(first.unchanged, false);
+  assert.equal(read(output), preview.preview);
+  const again = await run();
+  assert.equal(again.unchanged, true);
+  for (const result of [preview, first, JSON.parse(read(meta)), again]) {
+    assert.equal(result.fileId, briefing.id);
+    assert.equal(result.fallbackUsed, true);
+    assert.equal(result.matchedName, fallbackName);
+    assert.doesNotMatch(JSON.stringify(result), /private@|fake-/);
+  }
+  assert.ok(calls.some(c => c.pathname === '/drive/v3/files/briefing_1/export'));
+});
+
+test('별도로 지정한 문서가 없으면 브리핑이 있어도 폴백하지 않는다', async t => {
+  const { source, calls, credentialsFile, output, fetchImpl } = setup(t);
+  source.file = briefing;
+  await assert.rejects(main(['--문서이름', '별도 문서', '--자격파일', credentialsFile, '--출력', output, '--실행'],
+    { fetchImpl }), { message: 'document_not_found' });
+  assert.deepEqual(calls.slice(1).map(c => c.pathname), ['/drive/v3/files']);
+  assert.equal(fs.existsSync(path.dirname(output)), false);
+});
+
+test('별도 문서 이름은 중복 단어를 빼고 작은따옴표와 역슬래시를 이스케이프해 단독 조회한다', async t => {
+  const { source, calls, credentialsFile, output, fetchImpl } = setup(t);
+  const customName = "O'Brien  주간\t도구\\기록 주간";
+  source.file = { ...doc, name: customName };
+  const result = await main(['--문서이름', customName, '--자격파일', credentialsFile, '--출력', output, '--미리보기'],
+    { fetchImpl });
+  assert.equal(result.fallbackUsed, false);
+  assert.equal(calls[1].searchParams.get('q'), queryPrefix +
+    "(name contains 'O\\'Brien' and name contains '주간' and name contains '도구\\\\기록')))");
+});
+
+test('기본 문서와 브리핑이 모두 없으면 동기화하지 않는다', async t => {
+  const { source, run, output } = setup(t);
+  source.file = { ...doc, name: '다른 문서' };
+  await assert.rejects(run(), { message: 'document_not_found' });
+  assert.equal(fs.existsSync(path.dirname(output)), false);
+});
+
+test('브리핑을 찾은 뒤 검색이 불완전하면 기존 본문과 메타를 유지한다', async t => {
+  const { source, run, output, meta } = setup(t);
+  await run();
+  const before = [read(output), read(meta)];
+  source.pages = [
+    { files: [briefing], nextPageToken: 'next' },
+    { files: [], incompleteSearch: true },
+  ];
+  source.text = '새 브리핑';
+  await assert.rejects(run(), { message: 'drive_lookup_failed' });
+  assert.deepEqual([read(output), read(meta)], before);
+});
+
 test('이름이 포함된 최신 지원 문서를 찾고 빈 페이지와 휴지통, 다른 형식은 건너뛴다', async () => {
   const pages = [
     { files: [{ ...doc, trashed: true }, { ...doc, name: '다른 문서' }, { ...doc, mimeType: 'application/pdf' }], nextPageToken: 'next' },
     { files: [doc, { ...doc, id: 'newest', name: '12월 ' + name + '.md', mimeType: 'text/markdown', modifiedTime: '2026-12-22T00:00:00Z' }] },
   ];
   const tokens = [];
+  const queries = [];
   const chosen = await findWatchDocument({ accessToken: access, fetchImpl(url) {
-    tokens.push(new URL(url).searchParams.get('pageToken'));
+    const { searchParams } = new URL(url);
+    tokens.push(searchParams.get('pageToken'));
+    queries.push(searchParams.get('q'));
     return Response.json(pages.shift());
   } });
   assert.deepEqual(tokens, [null, 'next']);
+  for (const query of queries) {
+    assert.equal(query, queryPrefix + documentFilter + '))');
+  }
   assert.equal(chosen.id, 'newest');
   await assert.rejects(findWatchDocument({ accessToken: access, fetchImpl: () => Response.json({ files: [] }) }), /document_not_found/);
 });
@@ -96,6 +187,7 @@ test('문서 ID가 우선이며 md와 txt를 직접 내려받고 installed와 �
     const result = await main(['--문서이름', '다른 제목', '--문서id', doc.id, '--자격파일', credentialsFile,
       '--출력', output, '--미리보기', '--json'], { fetchImpl });
     assert.equal(result.name, source.file.name);
+    assert.equal(result.fallbackUsed, false);
     assert.equal(calls[0].init.body.get('client_secret'), client.client_secret);
     assert.deepEqual(calls.slice(1).map(c => c.pathname), ['/drive/v3/files/watch_1', '/drive/v3/files/watch_1']);
     assert.equal(calls[2].searchParams.get('alt'), 'media');
@@ -110,7 +202,7 @@ test('가린 본문과 메타를 원자 저장하며 동일 문서 재실행은 
   const first = await run();
   assert.equal(first.unchanged, false);
   const data = JSON.parse(read(meta));
-  assert.deepEqual(data, { fileId: doc.id, name: first.name, modifiedTime: doc.modifiedTime, syncedAt: first.syncedAt,
+  assert.deepEqual(data, { fileId: doc.id, name: first.name, modifiedTime: doc.modifiedTime, fallbackUsed: false, syncedAt: first.syncedAt,
     sha256: createHash('sha256').update(read(output)).digest('hex'), bytes: Buffer.byteLength(read(output)) });
   assert.ok(Number.isFinite(Date.parse(data.syncedAt)));
   assert.match(read(output), /^한글 검색 개선\n/);
