@@ -11,7 +11,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { renderPage, saleRoute } from './src/ko/page.mjs';
+import { renderPage, saleRoute, yearName } from './src/ko/page.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
@@ -52,7 +52,7 @@ export function jsonLd({ UI, SALE, PLANS, kind, channels, description }) {
   const offers = PLANS.map((p) => {
     const direct = route.first === 'direct' && p.productId;
     if (!p.price || (!direct && !route.kmong)) return null;
-    return { '@type': 'Offer', ...(p.sku ? { sku: p.sku } : {}), name: kind !== 'year' ? `${p.weeks}주` : p.help ? UI.yearPlanHelp.replace('{회}', p.help) : UI.yearPlan, price: String(p.price), priceCurrency: 'KRW', url: direct ? 'https://synk.im/ai/book/' : route.kmong, availability: `https://schema.org/${SALE.release === 'now' ? 'InStock' : 'PreOrder'}` };
+    return { '@type': 'Offer', ...(p.sku ? { sku: p.sku } : {}), name: kind !== 'year' ? `${p.weeks}주` : yearName(UI, p), price: String(p.price), priceCurrency: 'KRW', url: direct ? 'https://synk.im/ai/book/' : route.kmong, availability: `https://schema.org/${SALE.release === 'now' ? 'InStock' : 'PreOrder'}` };
   }).filter(Boolean);
   const data = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'Organization', ...org, name: 'SYNK', url: 'https://synk.im/', logo: 'https://synk.im/assets/v13/img/synk-master-dark.svg' },

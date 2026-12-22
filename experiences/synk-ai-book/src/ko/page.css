@@ -260,7 +260,16 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 .duo .for{margin-top:22px;max-width:27em;font-size:18px}
 .duo .btn{margin-top:30px;width:auto;min-width:min(100%,300px);padding:0 26px}
 .duo .plan:not(.big) .btn{margin-top:auto}
-.duo .how{margin-top:12px;max-width:27em;margin-bottom:30px;font-size:17px;line-height:1.65;text-wrap:pretty}
+.trio{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.trio .big{grid-column:1/-1;display:grid;gap:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;padding:36px 0 34px}
+.trio .big>:not(.for,.btn){grid-column:1/-1}
+.trio .lines{height:28px}
+.trio .big .btn{justify-self:start;margin:26px 0 0 clamp(28px,3.4vw,48px);min-width:300px}
+.trio .plan:not(.big){padding:30px clamp(28px,3.4vw,48px) 30px 0;border-top:1px solid var(--line)}
+.trio .plan:nth-child(3){padding:30px 0 30px clamp(28px,3.4vw,48px)}
+.trio .plan:nth-child(2){border-left:0}
+.trio .plan:not(.big) .for{margin:16px 0 0}
+.trio .how{margin:8px 0 26px;max-width:none;font-size:15px;line-height:1.6;text-wrap:pretty}
 .terms{display:flex;flex-wrap:wrap;gap:18px clamp(24px,3.4vw,48px);font-size:16px;line-height:1.65}
 .terms>div{flex:1 1 260px}
 .terms dt{font-weight:800}
@@ -360,7 +369,14 @@ html[data-sheet="1"]{overflow:hidden}
   .duo .big .price b{font-size:clamp(72px,22.6vw,120px)}
   .duo .for{font-size:17px}
   .duo .plan .btn,.duo .plan:not(.big) .btn{width:100%;margin-top:26px}
-  .duo .how{margin-bottom:0}
+  .trio{grid-template-columns:minmax(0,1fr)}
+  .trio .big{display:flex;padding:28px 0 20px}
+  .trio .lines{height:16px}
+  .trio .lines i{width:1px}
+  .trio .big .btn{margin:26px 0 0;min-width:0}
+  .trio .plan:not(.big),.trio .plan:nth-child(3){padding:28px 0 20px;border-left:0}
+  .trio .plan:not(.big) .for{margin:22px 0 0}
+  .trio .how{margin-bottom:0}
   .duo .big .price{font-size:26px}
   .terms>div:first-child{gap:12px;font-size:16px}
 

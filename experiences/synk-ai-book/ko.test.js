@@ -41,12 +41,13 @@ const plans = (html) => [...html.matchAll(/<article class="plan(?: big)?">[\s\S]
 const publicPage = (html) => html.replace(/<div class="sheet-scrim"[\s\S]*<\/aside>/, '');
 const normalized = (s) => s.replace(/\s+/g, ' ');
 
-test('기본 판은 52주 두 구성 모두 크몽에서 판매 중이며 질문 3회 추가 금액을 표시한다', async () => {
+test('기본 판은 52주 세 구성 모두 크몽에서 판매 중이며 더하는 도움을 구성마다 밝힌다', async () => {
   const { SALE, PLANS } = await text_mjs();
   assert.equal(SALE.release, 'now');
   assert.deepEqual(PLANS, [
     { kmong: 'STANDARD', productId: null, weeks: 52, price: 59000, help: 0 },
-    { kmong: 'PREMIUM', productId: null, weeks: 52, price: 99000, help: 3, addon: true },
+    { kmong: 'DELUXE', productId: null, weeks: 52, price: 99000, help: 3 },
+    { kmong: 'PREMIUM', productId: null, weeks: 52, price: 199000, help: 3, share: 1 },
   ]);
   const { code, html, log } = build('kmong');
   assert.equal(code, 0, log);
@@ -57,10 +58,14 @@ test('기본 판은 52주 두 구성 모두 크몽에서 판매 중이며 질문
   assert.match(html, /class="top-buy" href="#buy">가격과 구매</);
   assert.strictEqual((html.match(/\bid="cmp-h"/g) ?? []).length, 1);
   assert.match(html, /<section class="buy dark" id="buy" aria-labelledby="buy-h">\s*<div id="cmp-h" class="wrap">\s*<div class="head"><h2 id="buy-h">/);
-  assert.deepEqual([...html.matchAll(/<p class="price"><b>([\d,]+)<\/b>원/g)].map((m) => m[1]), ['59,000', '99,000']);
+  assert.deepEqual([...html.matchAll(/<p class="price"><b>([\d,]+)<\/b>원/g)].map((m) => m[1]), ['59,000', '99,000', '199,000']);
   const text = textOf(publicPage(html));
   assert.doesNotMatch(text, /사전예약 중|2027년 2월|값은 정하는 중|39,000원|12주|24주/);
-  assert.ok(text.includes('크몽 결제 화면 추가 옵션에서 1:1 질문 3회(40,000원)를 더하면 모두 99,000원입니다.'));
+  assert.doesNotMatch(text, /추가 옵션|40,000원|두 구성|자동으로 올라/);
+  const w = words_year();
+  for (const s of [w.buy_lead_three, w.plan2_for, w.plan3_for, w.plan3_note]) assert.ok(text.includes(normalized(s)), s);
+  // 크몽에 적은 사실과 같다: 화면 공유 1시간, 질문 3회 포함, 한 달 다섯 분
+  assert.match(w.plan3_for + w.plan3_note, /1시간[\s\S]*3회[\s\S]*한 달에 다섯\s분/);
   assert.match(html, /<\/article>\s*<\/div>\s*<dl class="terms"><div><dt>수수료<\/dt><dd>[^<]*4\.5%/);
 });
 
@@ -104,7 +109,7 @@ test('출시 값 하나로 안내, 받는 법의 답, 검색 자료가 함께 �
   const feb = Object.values(words.feb);
   const now = [words.hero_note, words.faq[4].s];
   const year = (await text_mjs()).wordsFor('now');
-  const both = [year.spec[0][1], year.weekly_lead, ...year.faq.map((x) => x.a), year.faq_update.a, year.buy_lead, year.buy_period];
+  const both = [year.spec[0][1], year.weekly_lead, ...year.faq.map((x) => x.a), year.faq_update.a, year.buy_lead_three, year.buy_period];
   assert.deepEqual(Object.keys(words.feb).sort(), ['buy_note', 'faq_receive_s', 'hero_note']);
   for (const [release, yes, no, stock] of [['2027-02', feb, now, 'PreOrder'], ['now', now, feb, 'InStock']]) {
     const { code, html, log } = build(release, { release });
@@ -148,13 +153,14 @@ test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 
   const { PLANS } = await text_mjs();
   const term = [{ kmong: 'A', weeks: 12, price: 41000, help: 0 }, { kmong: 'B', weeks: 24, price: 66000, help: 0 }, { kmong: 'C', weeks: 52, price: 88000, help: 3 }];
   const one = [{ weeks: 52, price: 62400, help: 0, sku: 'sku-a' }];
-  const two = [...one, { weeks: 52, price: 97400, help: 3, addon: true, sku: 'sku-b' }];
+  const two = [...one, { weeks: 52, price: 97400, help: 3, sku: 'sku-b' }];
+  const three = [...two, { weeks: 52, price: 187400, help: 3, share: 1, sku: 'sku-c' }];
   const old = PLANS.map((p) => p.price);
   for (const [name, table, pack, yes, no] of [
     ['셋', term, null, ['크몽에서 41,000원부터 구매', '12주 구성에 25,000원만 더해', '크몽에서 C 고르기'], []],
     ['하나', one, null, ['크몽에서 62,400원에 구매', '1년 62,400원', '한 주 약 1,200원', words_year().buy_lead_one], ['질문 3회', '두 구성', '세 구성', '12주', '24주']],
-    ['둘', two, null, ['크몽에서 62,400원에 구매', '1:1 질문 3회(35,000원)를 더하면 모두 97,400원입니다.', words_year().buy_lead], ['세 구성', '셋 다', '12주', '24주']],
-    ['따로파는둘', two.map(({ addon, ...p }) => p), null, ['97,400'], ['결제 화면 추가 옵션']],
+    ['둘', two, null, ['크몽에서 62,400원에 구매', words_year().buy_lead], ['세 구성', '화면 공유', '12주', '24주', '추가 옵션']],
+    ['1년셋', three, null, ['크몽에서 62,400원에 구매', '187,400', words_year().buy_lead_three, words_year().plan3_for], ['두 구성', '12주', '24주', '추가 옵션']],
     ['시안둘', two, 'year', ['크몽에서 62,400원에 구매', '97,400'], ['세 구성', '12주', '24주', '값은 정하는 중']],
   ]) {
     const { code, html, log } = build(`구성-${name}`, { table, pack });
@@ -163,7 +169,7 @@ test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 
     const page = publicPage(html), text = textOf(page);
     assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
     assert.deepEqual([...page.matchAll(/<p class="price"><b>([\d,]+)<\/b>/g)].map((m) => m[1]), table.map((p) => won(p.price)), name);
-    for (const s of yes) assert.ok(text.includes(s), `${name}에 없음: ${s}`);
+    for (const s of yes) assert.ok(text.includes(normalized(s)), `${name}에 없음: ${s}`);
     for (const s of no) assert.ok(!text.includes(s), `${name}에 남음: ${s}`);
     const book = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'].find((x) => x['@type'] === 'Book');
     assert.deepEqual(book.offers.map((o) => [o.price, o.sku]), table.map((p) => [String(p.price), p.sku]), name);
@@ -172,6 +178,7 @@ test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 
   }
   // 맞는 글이 없는 꼴과 값이 빈 구성은 짓지 않는다
   assert.match(build('구성-모르는꼴', { table: [{ weeks: 26, price: 49000, help: 0 }] }).log, /맞는 글이 없습니다/);
+  assert.match(build('구성-질문없는공유', { table: [...one, { weeks: 52, price: 187400, help: 0, share: 1 }] }).log, /맞는 글이 없습니다/);
   assert.match(build('구성-빈값', { table: [{ weeks: 52, price: null, help: 0 }] }).log, /값이 비어 있는 구성/);
   assert.match(build('구성-불일치', { pack: 'year', table: term }).log, /1년 구성표가 필요/);
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--구성표', path.join(TMP, '구성-하나-구성.json')], { encoding: 'utf8' });

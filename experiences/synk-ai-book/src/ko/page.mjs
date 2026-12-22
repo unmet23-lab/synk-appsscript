@@ -252,16 +252,20 @@ function buy(T, UI, route, plans) {
 </section>`;
 }
 
-/** 1년 구성 하나를 크게, 질문이 붙은 구성을 곁에 둔다. 둘 다 한 번만 결제한다. */
+/** 1년 구성의 이름. 값 칸과 검색 자료가 같은 이름을 쓴다. */
+export const yearName = (UI, p) => (p.share ? UI.yearPlanShare : p.help ? UI.yearPlanHelp.replace('{회}', p.help) : UI.yearPlan);
+
+/** 1년 구성 하나를 크게, 도움이 붙은 구성을 곁에 쌓는다. 모두 한 번만 결제한다. */
 function buyYear(T, UI, route, plans) {
   const a = `href="${esc(route.kmong)}" target="_blank" rel="noopener noreferrer" data-store="kmong"`;
-  const [main, more] = plans;
+  const [main, ...more] = plans;
+  const lead = [T.buy_lead_one, T.buy_lead, T.buy_lead_three][more.length];
   const price = (p) => `<p class="price">${p.price ? `<b>${won(p.price)}</b>${esc(UI.won)}` : esc(UI.priceOpen)}</p>`;
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
   <div id="cmp-h" class="wrap">
-    <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(more ? T.buy_lead : T.buy_lead_one)}</p></div>
-    <div class="duo">
+    <div class="head"><h2 id="buy-h">${esc(T.buy_title)}</h2><p class="lead">${esc(lead)}</p></div>
+    <div class="duo${more.length > 1 ? ' trio' : ''}">
       <article class="plan big">
         <h3>${esc(UI.yearPlan)}</h3>
         ${price(main)}${T.plan1_week ? `
@@ -269,14 +273,14 @@ function buyYear(T, UI, route, plans) {
         <div class="lines" aria-hidden="true">${'<i></i>'.repeat(main.weeks)}</div>
         <p class="for">${esc(T.plan1_for)}</p>
         <a class="btn" ${a}>${esc(T.plan1_btn)}</a>
-      </article>${more ? `
+      </article>${more.map((p, i) => `
       <article class="plan">
-        <h3>${esc(UI.yearPlanHelp.replace('{회}', more.help))}</h3>
-        ${price(more)}
-        <p class="for">${esc(T.plan2_for)}</p>${more.addon && T.plan2_how ? `
-        <p class="how">${esc(T.plan2_how)}</p>` : ''}
-        <a class="btn line" ${a}>${esc(T.plan2_btn)}</a>
-      </article>` : ''}
+        <h3>${esc(yearName(UI, p))}</h3>
+        ${price(p)}
+        <p class="for">${esc(T[`plan${i + 2}_for`])}</p>${T[`plan${i + 2}_note`] ? `
+        <p class="how">${esc(T[`plan${i + 2}_note`])}</p>` : ''}
+        <a class="btn line" ${a}>${esc(T[`plan${i + 2}_btn`])}</a>
+      </article>`).join('')}
     </div>
     <dl class="terms">${[T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : '')).join('')}</dl>
   </div>

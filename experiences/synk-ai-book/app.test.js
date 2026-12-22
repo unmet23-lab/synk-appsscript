@@ -101,7 +101,7 @@ const NEON = {
 const FORBIDDEN = ['체험', '데모', 'DEMO', '시안', '원클릭', '웹북 코드', '입장 코드', '스타터 킷', '미리보기', '예시입니다', '가격은 예시', '비교 허브', '✓', '✔'];
 
 /* =================== 빌드 =================== */
-test('한국어 공개 판의 두 52주 상품은 크몽 판매 중이며 홈페이지 결제 시트로 연결되지 않는다', (t) => {
+test('한국어 공개 판의 세 52주 상품은 크몽 판매 중이며 홈페이지 결제 시트로 연결되지 않는다', (t) => {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'book-store-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--나갈곳', dir], { encoding: 'utf8' });
@@ -111,9 +111,9 @@ test('한국어 공개 판의 두 52주 상품은 크몽 판매 중이며 홈페
   assert.doesNotMatch(html, /noindex|PreOrder|data-open-checkout/);
   const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
   const { offers } = graph.find((x) => x['@type'] === 'Book');
-  assert.deepEqual(offers.map((o) => [o.name, o.price]), [['1년, 매주 새 글', '59000'], ['질문 3회를 더한 1년', '99000']]);
+  assert.deepEqual(offers.map((o) => [o.name, o.price]), [['1년, 매주 새 글', '59000'], ['질문 3회를 더한 1년', '99000'], ['1시간 화면 공유를 더한 1년', '199000']]);
   const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*data-store="kmong"/g)];
-  assert.equal(links.length, 4);
+  assert.equal(links.length, 5);
   for (const o of offers) {
     assert.equal(o.priceCurrency, 'KRW');
     assert.equal(o.availability, 'https://schema.org/InStock');

@@ -19,17 +19,18 @@ export const FAQ_DIRECT = Object.freeze({
 
 /** 구성과 값은 여기 한 곳만 고친다. 첫 단추, 아래 띠, 값 칸, 검색 자료의 숫자와 값 칸의 짜임이 모두 이 표를 따라간다.
  *  kmong은 크몽 구성 이름, productId는 홈페이지 결제 상품(52주는 홈페이지 상품이 없어 늘 크몽으로 간다), sku는 검색 자료에 적을 상품 번호(없어도 된다).
- *  기간이 다른 세 구성은 --구성표로 비교할 때만 쓴다. */
+ *  help는 크몽 메시지 질문 횟수, share는 화면을 함께 보는 시간이다. 기간이 다른 세 구성은 --구성표로 비교할 때만 쓴다. */
 export const PLANS = Object.freeze([
   { kmong: 'STANDARD', productId: null, weeks: 52, price: 59000, help: 0 },
-  { kmong: 'PREMIUM', productId: null, weeks: 52, price: 99000, help: 3, addon: true },
+  { kmong: 'DELUXE', productId: null, weeks: 52, price: 99000, help: 3 },
+  { kmong: 'PREMIUM', productId: null, weeks: 52, price: 199000, help: 3, share: 1 },
 ]);
 
-/** 구성의 꼴. term은 기간이 다른 셋, year는 1년 하나(그리고 질문 3회를 더한 1년). addon은 크몽 결제 화면에서 질문을 더하는 구성이다. */
+/** 구성의 꼴. term은 기간이 다른 셋, year는 1년 하나, 질문 3회를 더한 1년, 화면 공유 1시간까지 더한 1년이다. */
 export function planKind(plans) {
-  const shape = plans.map((p) => `${p.weeks}/${p.help}`).join(' ');
+  const shape = plans.map((p) => `${p.weeks}/${p.help}${p.share ? `/${p.share}` : ''}`).join(' ');
   if (shape === '12/0 24/0 52/3') return 'term';
-  if (shape === '52/0' || shape === '52/0 52/3') return 'year';
+  if (shape === '52/0' || shape === '52/0 52/3' || shape === '52/0 52/3 52/3/1') return 'year';
   throw new Error(`이 구성(${shape || '없음'})에 맞는 글이 없습니다. book-ko-words.json이나 book-ko-words-year.json에 값 칸의 글을 먼저 받아 주세요`);
 }
 
@@ -40,12 +41,12 @@ export function plansFor(pack, plans = PLANS) {
   return plans;
 }
 
-/** 글 속의 값 자리를 채운다. 두 번째 구성이 없으면 차액과 합계가 들어가는 줄을 뺀다. */
+/** 글 속의 값 자리를 채운다. 두 번째 구성이 없으면 차액이 들어가는 줄을 뺀다. */
 function priced(words, plans) {
   const won = (n) => n.toLocaleString('ko-KR');
   const all = plans.every((p) => p.price > 0), [a, b] = plans;
-  const v = all ? { 최저: won(Math.min(...plans.map((p) => p.price))), 차액: b && won(b.price - a.price), 합계: b && won(b.price), 주값: won(Math.floor(a.price / a.weeks / 10) * 10) } : {};
-  const slot = /\{(최저|차액|합계|주값)\}/g;
+  const v = all ? { 최저: won(Math.min(...plans.map((p) => p.price))), 차액: b && won(b.price - a.price), 주값: won(Math.floor(a.price / a.weeks / 10) * 10) } : {};
+  const slot = /\{(최저|차액|주값)\}/g;
   const walk = (x) => {
     if (typeof x === 'string') return [...x.matchAll(slot)].some((m) => !v[m[1]]) ? '' : x.replace(slot, (_, k) => v[k]);
     if (Array.isArray(x)) return x.map(walk);
@@ -89,7 +90,7 @@ export const UI = Object.freeze({
   week: '{년}년 {월}월 {일}일', copied: '복사했습니다', copyFail: '글을 길게 눌러 복사해 주세요',
   see: '이 장 미리보기', tocRest: '앞뒤 글과 부록',
   kitCut: '여기까지가 앞부분입니다. 전체 파일은 구매하면 받는 폴더에 들어 있습니다.',
-  yearPlan: '1년, 매주 새 글', yearPlanHelp: '질문 {회}회를 더한 1년', yearTerms: ['수수료', '이용 기간', '결제', '지금 사면'], priceOpen: '값은 정하는 중',
+  yearPlan: '1년, 매주 새 글', yearPlanHelp: '질문 {회}회를 더한 1년', yearPlanShare: '1시간 화면 공유를 더한 1년', yearTerms: ['수수료', '이용 기간', '결제', '지금 사면'], priceOpen: '값은 정하는 중',
   won: '원', planWeeks: '{주}주', planWhat: '업데이트', planWhatHelp: '업데이트와 질문 {회}회',
   buyKmong: '크몽에서 {구성} 고르기', buyDirect: '이 구성으로 구매하기',
   barBuy: { kmong: '크몽에서 구매', direct: '구매하기' },

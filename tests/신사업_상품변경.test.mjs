@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { publicCatalog } from '../docs/마케팅/온라인마케팅지도/engagement/company/book-store.mjs';
 import { PLANS, UI } from '../experiences/synk-ai-book/src/ko/text.mjs';
+import { yearName } from '../experiences/synk-ai-book/src/ko/page.mjs';
 import { readPage, readMarket, build, route, observe, liveURL, audit, feedURL } from '../tools/신사업/판매연결.mjs';
 import { orders, readDemand, summarize } from '../tools/신사업/구매문의.mjs';
 
@@ -12,7 +13,8 @@ const ko52={lang:'ko',weeks:52,currency:'KRW'};
 const vendor = id => ledger.channels.find(c=>c.id===id).url;
 const buyButton = '<a data-store="kmong" href="'+vendor('kmong')+'">크몽에서 1년 구성 구매</a>';
 const compare = '<div id="cmp-h"><article><h3>1년, 매주 새 글</h3><p class="price"><b>59,000</b>원</p>'+buyButton+
-  '</article><article><h3>질문 3회를 더한 1년</h3><p class="price"><b>99,000</b>원</p>'+buyButton.replace('1년 구성','질문 포함')+'</article></div>';
+  '</article><article><h3>질문 3회를 더한 1년</h3><p class="price"><b>99,000</b>원</p>'+buyButton.replace('1년 구성','질문 포함')+
+  '</article><article><h3>1시간 화면 공유를 더한 1년</h3><p class="price"><b>199,000</b>원</p>'+buyButton.replace('1년 구성','화면 공유 포함')+'</article></div>';
 function data() {
   const store={version:1,mode:'preorder_ready',books:publicCatalog()};
   const pages={};
@@ -21,7 +23,7 @@ function data() {
     const offers=b.lang==='ko'
       ? PLANS.map(p=>({
           '@type':'Offer',
-          name:p.help?UI.yearPlanHelp.replace('{회}',String(p.help)):UI.yearPlan,
+          name:yearName(UI,p),
           price:String(p.price),
           priceCurrency:'KRW',
           url:vendor('kmong'),
@@ -35,7 +37,7 @@ function data() {
   return {store,pages,sellers:{gumroad:true,whop:true}};
 }
 
-test('세 언어 여섯 옵션과 실제 주문 경계를 구분한다',()=>{
+test('세 언어 일곱 옵션과 실제 주문 경계를 구분한다',()=>{
   const input=data(),snapshot=structuredClone(input), result=build(input);
   assert.equal(result['@graph'].length,3);
   for(const b of input.store.books)for(const p of b.plans){
@@ -54,9 +56,10 @@ test('세 언어 여섯 옵션과 실제 주문 경계를 구분한다',()=>{
   const koBook=result['@graph'].find(x=>x.inLanguage==='ko');
   assert.deepEqual(koBook.offers,[
     {'@type':'Offer',name:'1년, 매주 새 글',url:vendor('direct-ko')+'#cmp-h'},
-    {'@type':'Offer',name:'질문 3회를 더한 1년',url:vendor('direct-ko')+'#cmp-h'}
+    {'@type':'Offer',name:'질문 3회를 더한 1년',url:vendor('direct-ko')+'#cmp-h'},
+    {'@type':'Offer',name:'1시간 화면 공유를 더한 1년',url:vendor('direct-ko')+'#cmp-h'}
   ]);
-  assert.deepEqual(koBook.offers.map(o=>Object.keys(o).sort()),[['@type','name','url'],['@type','name','url']]);
+  assert.deepEqual(koBook.offers.map(o=>Object.keys(o).sort()),Array(3).fill(['@type','name','url']));
   assert.equal(koBook.sameAs,undefined);
   assert.ok(!JSON.stringify(koBook).includes('kmong.com'));
   assert.ok(!JSON.stringify(koBook).includes('PreOrder'));
@@ -167,14 +170,17 @@ test('비교하는 입력과 발행본의 내용이 다르거나 상점이 없�
   assert.throws(()=>readPage('<h2 id="cmp-h"></h2><template>'+koLd+'</template>'),/도서 식별/);
   assert.deepEqual(readPage('<html><head>'+koLd+'</head><body><!-- <h2 id="cmp-h"></h2> --><template><div id="cmp-h"></div></template><noscript><div id="cmp-h"></div></noscript><script>const s=`<h2 id="cmp-h"></h2>`;</script><div id="CMP-H"></div>'+compare+'</body></html>'),d.pages.ko);
   for (const bad of [
-    [{...PLANS[0], addon:true},PLANS[1]],
-    [PLANS[0],{...PLANS[1],addon:false}],
-    [PLANS[1], PLANS[0]],
-    [PLANS[0], PLANS[0]],
-    [{...PLANS[0], help:1}, PLANS[1]],
-    [PLANS[0], {...PLANS[1], price:99000.5}],
-    [{...PLANS[0], price:0}, PLANS[1]],
-    [{...PLANS[0], price:Number.MAX_SAFE_INTEGER+1}, PLANS[1]],
+    [{...PLANS[0], addon:true},PLANS[1],PLANS[2]],
+    [PLANS[0],{...PLANS[1],addon:true},PLANS[2]],
+    [PLANS[1], PLANS[0], PLANS[2]],
+    [PLANS[0], PLANS[2], PLANS[1]],
+    [PLANS[0], PLANS[0], PLANS[2]],
+    [{...PLANS[0], help:1}, PLANS[1], PLANS[2]],
+    [PLANS[0], PLANS[1], {...PLANS[2], share:undefined}],
+    [PLANS[0], {...PLANS[1], price:99000.5}, PLANS[2]],
+    [{...PLANS[0], price:0}, PLANS[1], PLANS[2]],
+    [{...PLANS[0], price:Number.MAX_SAFE_INTEGER+1}, PLANS[1], PLANS[2]],
+    [PLANS[0], PLANS[1]],
     [PLANS[0]]
   ]) {
     assert.throws(()=>build(d,{plans:bad}),/한국어 판매 구성/);

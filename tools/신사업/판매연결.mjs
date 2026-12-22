@@ -5,6 +5,7 @@ import { parse } from 'parse5';
 import { markets } from './첫시험.mjs';
 import { publicCatalog } from '../../docs/마케팅/온라인마케팅지도/engagement/company/book-store.mjs';
 import { PLANS, UI, wordsFor, SALE, planKind } from '../../experiences/synk-ai-book/src/ko/text.mjs';
+import { yearName } from '../../experiences/synk-ai-book/src/ko/page.mjs';
 import { COPY as en } from '../../experiences/synk-ai-book/src/copy_en.mjs';
 import { COPY as mn } from '../../experiences/synk-ai-book/src/copy_mn.mjs';
 
@@ -94,10 +95,10 @@ export function readPage(html) {
   }).filter(g => g?.['@type'] === 'Book');
   check(books.length === 1, '상점의 도서 식별 실패');
   if (books[0].inLanguage === 'ko') {
-    const names = [UI.yearPlan, UI.yearPlanHelp.replace('{회}', String(PLANS[1]?.help))];
+    const names = PLANS.map(p => yearName(UI, p));
     const displayed = wordsFor(SALE.release);
-    const labels = [displayed.plan1_btn, displayed.plan2_btn];
-    check(cards.length === 2 && cards.every(({titles,prices,buttons},i) =>
+    const labels = PLANS.map((_, i) => displayed[`plan${i + 1}_btn`]);
+    check(cards.length === PLANS.length && cards.every(({titles,prices,buttons},i) =>
       titles.length === 1 && titles[0] === names[i] && titles[0] === books[0].offers?.[i]?.name &&
       prices.length === 1 && prices[0] === Number(books[0].offers[i].price).toLocaleString('ko-KR') + '원' &&
       buttons.length === 1 && buttons[0].vendor === 'kmong' && buttons[0].href === kmongURL &&
@@ -145,11 +146,11 @@ export function build({store, pages, sellers}, {books=publicCatalog(), ledger=so
   check(kmongs.length===1, '크몽 판매처 확인 필요');
   const kmong = kmongs[0];
   check(kmong.externalMarket===true && kmong.status==='approved' && kmong.lang==='ko' && kmong.url===kmongURL, '크몽 판매처 조건 불일치');
-  const koSpecs = [{kmong:'STANDARD', help:0}, {kmong:'PREMIUM', help:3}];
+  const koSpecs = [{kmong:'STANDARD', help:0}, {kmong:'DELUXE', help:3}, {kmong:'PREMIUM', help:3, share:1}];
   check(SALE.release==='now' && Array.isArray(plans) && plans.length===koSpecs.length &&
     plans.every((p,i)=>p && typeof p==='object' && p.weeks===52 && p.productId===null &&
       Number.isSafeInteger(p.price) && p.price>0 && p.kmong===koSpecs[i].kmong && p.help===koSpecs[i].help &&
-      (i===1 ? p.addon===true : p.addon===undefined || p.addon===false)) &&
+      p.share===koSpecs[i].share && p.addon===undefined) &&
     planKind(plans)==='year', '한국어 판매 구성 확인 필요');
   const observed = markets(store.books,ledger);
   const graph = expected.variants.map(v => {
@@ -157,7 +158,7 @@ export function build({store, pages, sellers}, {books=publicCatalog(), ledger=so
     const current = observed.variants.find(b=>b.lang===lang);
     const page = pages[lang]?.book;
     check(current?.edition===edition && current.title===title && page?.url===url && page.inLanguage===lang &&
-      page.name===title && Array.isArray(page.offers) && page.offers.length===2 && (v.pages || v.withheld?.measured) &&
+      page.name===title && Array.isArray(page.offers) && page.offers.length===(lang==='ko' ? plans.length : 2) && (v.pages || v.withheld?.measured) &&
       store.books.find(b=>b.lang===lang).kitCount===11, '판본 또는 표시 확인 필요 ' + lang);
     let offers;
     if (lang==='ko') {
@@ -167,7 +168,7 @@ export function build({store, pages, sellers}, {books=publicCatalog(), ledger=so
       }), '원장 옵션 불일치 ' + lang);
       const used = new Set();
       offers = plans.map(p => {
-        const name = p.help ? UI.yearPlanHelp.replace('{회}', String(p.help)) : UI.yearPlan;
+        const name = yearName(UI, p);
         check(typeof name==='string' && name.length>0 && !name.includes('{회}'), '한국어 구성 이름 확인 필요');
         const matches = page.offers.filter(shown =>
           shown?.['@type']==='Offer' && shown.name===name && shown.price===String(p.price) &&
