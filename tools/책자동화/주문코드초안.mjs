@@ -55,6 +55,33 @@ const orderLabel = /(?:주문\s*(?:번\s*호|ID|#)|\b(?:order|sale|purchase)\s*(
 const orderValue = value => value.replace(/[.*`]+$/, '');
 const hash = value => createHash('sha256').update(value).digest('hex');
 
+// 크몽 세 구성(2026-12-22). 메일 요약은 말을 바꿔 쓰므로 확실한 표시(제목 전체, 영문 대문자 이름)가 한 구성만 가리키고
+// 그 구성과 어긋나는 말이 하나도 없을 때만 구성을 정한다. 어긋나면 셋을 모두 돌려주어 사람이 구매 내역을 확인하게 한다.
+const PLANS = ['STANDARD', 'DELUXE', 'PREMIUM'];
+// 디럭스 제목에는 「스탠다드」가, 프리미엄 제목에는 「디럭스」가 들어 있어 제목은 먼저 떼어 낸다.
+const planTitles = [
+  ['STANDARD', /(?:스탠다드\s*)?웹북\s*1년\s*\+\s*매뉴얼\s*\+\s*작업\s*폴더/g],
+  ['DELUXE', /스탠다드\s*\+\s*1:1\s*질문\s*3회/g],
+  ['PREMIUM', /디럭스\s*\+\s*1시간\s*화면\s*공유/g],
+];
+// 이 말이 있으면 살 수 있었던 구성. 값은 할인이나 추가 선택으로 겹칠 수 있어 혼자서는 구성을 정하지 못한다.
+const planHints = [
+  [/standard|스탠다드/i, ['STANDARD']], [/deluxe|디럭스/i, ['DELUXE']], [/premium|프리미엄/i, ['PREMIUM']],
+  [/(?<![\d,])59,?000\s*(?:원|KRW\b)/, ['STANDARD']], [/(?<![\d,])99,?000\s*(?:원|KRW\b)/, ['DELUXE']], [/(?<![\d,])199,?000\s*(?:원|KRW\b)/, ['PREMIUM']],
+  [/질문|질의|Q\s*(?:&|n)?\s*A|3회|세\s*번/i, ['DELUXE', 'PREMIUM']], [/화면|화상|원격|코칭|상담|미팅|줌|1시간|한\s*시간|60분/, ['PREMIUM']],
+  [/추가|옵션\s*변경|구성\s*변경|업그레이드|상위|할인|쿠폰|캐시/, []],
+];
+export function plansIn(text) {
+  const sure = new Set();
+  for (const [plan, title] of planTitles) text = text.replace(title, () => { sure.add(plan); return ' '; });
+  for (const plan of PLANS) if (new RegExp(`\\b${plan}\\b`).test(text)) sure.add(plan);
+  if (/\+/.test(text) && !sure.has('PREMIUM')) return [...PLANS];
+  const hints = planHints.filter(([word]) => word.test(text)).map(([, plans]) => plans);
+  if (!sure.size && !hints.length) return [];
+  const [plan] = sure;
+  return sure.size === 1 && hints.every(plans => plans.includes(plan)) ? [plan] : [...PLANS];
+}
+
 function matchesBook({ productId = '', productName = '' }) {
   if (Number.isSafeInteger(productId)) productId = String(productId);
   if (productId != null && typeof productId !== 'string') return false;
@@ -84,7 +111,10 @@ export function normalizeOrder(row) {
   if (row.status !== undefined && !/^(?:paid|completed|confirmed|new|구매완료|결제완료|주문완료)$/i.test(row.status)) return;
   if ((row.paid !== undefined && row.paid !== true) || row.refunded || row.cancelled || row.canceled || row.needsManualReview) return;
   if (!matchesBook(row)) return;
-  return { ...id, lang, weeks: Number(weeks) };
+  // 표시가 없거나 둘 이상이면 구성을 정하지 않고 사람이 구매 내역에서 확인하게 둔다.
+  const tiered = channel === 'kmong' && lang === 'ko' && Number(weeks) === 52;
+  const plans = tiered ? plansIn([row.plan].flat().filter(x => typeof x === 'string').join(' ').toUpperCase()) : null;
+  return { ...id, lang, weeks: Number(weeks), plans };
 }
 
 // 한 알림의 판매처, 상품, 주문번호를 다른 메일에서 가져와 조합하지 않는다.
@@ -153,7 +183,7 @@ export function mailOrders(markdown, date) {
       rows.push({ [mailLocation]: location, [blockedKeys]: blocked });
       continue;
     }
-    rows.push({ channel, productId, productName, orderId: numbers[0], weeks: durations[0]?.[1], [mailLocation]: location });
+    rows.push({ channel, productId, productName, orderId: numbers[0], weeks: durations[0]?.[1], plan: plansIn(text), [mailLocation]: location });
   }
   return rows;
 }
@@ -216,6 +246,40 @@ export function parseIssued(output, { weeks, lang }) {
   return lines.join('\n') + '\n';
 }
 
+// 구매 직후 크몽 메시지. 글은 판매 글과 함께 준비한 원문이고 구성에 따라 뒤의 두 문단만 달라진다.
+const kmongText = {
+  intro: code => `안녕하세요. 『실전 AI & 바이브 코딩 매뉴얼』을 구매해 주셔서 고맙습니다.
+
+84쪽 매뉴얼 PDF는 크몽에서 바로 내려받으실 수 있습니다. 이 메시지와 함께 보내 드린 작업 폴더 11종도 사용하시는 컴퓨터에 받아 압축을 풀어 두세요.
+
+주간 업데이트 웹북은 아래 링크를 누르면 바로 열립니다.
+https://synk.im/ai/manual/#k=${code}
+링크가 열리지 않으면 https://synk.im/ai/manual/ 에 들어가 개인 코드 ${code} 를 입력해 주세요. 처음 연 날부터 1년(52주) 동안 매주 새 글을 받아 보실 수 있습니다. 링크와 코드는 구매하신 분 전용이니 다른 분께 전달하지 말아 주세요.`,
+  question: '함께 고르신 1:1 질문 3회는 이 크몽 메시지로 이용하실 수 있습니다. 따라 하다 막힌 곳을 세 번까지 물어보실 수 있습니다.',
+  share: '1시간 1:1 화면 공유 일정을 맞추기 위해 가능하신 날짜와 시간 두세 개를 메시지로 보내 주시면 확인 후 안내해 드립니다. 당일에는 윈도우 10, 11이나 맥 컴퓨터, 인터넷, 깃허브 무료 계정을 미리 준비해 주셔야 합니다. 화면을 함께 보는 동안 비밀번호는 직접 입력하시므로 따로 알려 주실 필요가 없습니다.',
+  start: `처음에는 아래 순서대로 해 보세요.
+1. 백업용 깃허브 무료 계정을 만들고, 책 26쪽을 따라 바탕화면 폴더에서 터미널을 엽니다.
+2. 작업 폴더에서 시작 요청문을 붙여 넣어 AI가 먼저 묻는 내 사업 질문 세 가지에 답합니다.
+3. 답을 마친 뒤 책에 실린 한국어 요청문으로 첫 문서나 웹페이지 초안을 만들어 봅니다.
+
+파일이 열리지 않거나 웹북에 들어갈 수 없으면 이 메시지로 알려 주세요.`,
+};
+export const cutLine = '==== 여기부터는 보내지 않습니다 ====';
+const planOf = ({ plans }) => plans.length === 1 ? plans[0] : null;
+
+// 발급한 코드가 든 공식 안내문을 받아 판매처와 구성에 맞는 초안으로 바꾼다. 크몽 한국어 1년 구성만 바뀐다.
+export function draftFor(message, order) {
+  if (!order.plans) return message;
+  const code = message.match(/#k=(SYNK-[A-Z0-9]{4}-[A-Z0-9]{4})\n/)[1];
+  const plan = planOf(order), { intro, question, share, start } = kmongText;
+  const body = [intro(code), ...(plan === 'DELUXE' || plan === 'PREMIUM' ? [question] : []), ...(plan === 'PREMIUM' ? [share] : []), start];
+  const note = [cutLine, '함께 붙일 파일: 작업 폴더 11종 압축 파일'];
+  if (plan) note.push('산 구성: ' + plan + ' (보내기 전에 크몽 구매 내역의 구성과 맞는지 확인해 주세요)');
+  else note.push('산 구성을 알 수 없습니다. 크몽 구매 내역에서 확인하고, 「처음에는 아래 순서대로」 앞에 해당하는 문단을 넣어 주세요.',
+    '[DELUXE와 PREMIUM]\n' + question, '[PREMIUM]\n' + share);
+  return [...body, ...note].join('\n\n') + '\n';
+}
+
 async function processOrders(rows, ledgerFile, archive, today, execute, runner, repo) {
   const ledger = loadLedger(ledgerFile);
   const report = { execute, newOrders: [], duplicateSkipped: 0, needsManualReview: [], issued: 0, errors: [] };
@@ -238,7 +302,10 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
       if (previous.lang !== lang || previous.weeks !== weeks) {
         unique.set(key, null);
         report.needsManualReview.push({ index: index + 1, reason: '같은 주문의 언어 또는 이용 기간이 다름' });
-      } else report.duplicateSkipped++;
+      } else {
+        if (order.plans) previous.plans = [...new Set([...previous.plans, ...order.plans])];
+        report.duplicateSkipped++;
+      }
     } else unique.set(key, order);
   }
   for (const order of unique.values()) {
@@ -246,7 +313,7 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
     const { channel, lang, weeks, key } = order;
     const ref = channel + '-' + key.split(':')[1].slice(0, 8);
     const command = ['node', ...argsFor({ ...order, orderId: '[가림]' })].join(' ');
-    report.newOrders.push({ ref, channel, lang, weeks, command });
+    report.newOrders.push({ ref, channel, lang, weeks, ...(order.plans ? { plan: planOf(order) ?? '확인 필요' } : {}), command });
     if (!execute) continue;
     const dest = privatePath(path.join(archive, today, ref + '.md'), repo);
     let reason = '안내문 보관 경로를 확인하세요.';
@@ -257,7 +324,7 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
         continue;
       }
       reason = '발급 또는 결과 확인 실패';
-      const message = parseIssued(await runner(argsFor(order), repo), order);
+      const message = draftFor(parseIssued(await runner(argsFor(order), repo), order), order);
       reason = '발급 후 안내문 보관 실패';
       atomic(dest, message, { exclusive: true });
       reason = '안내문 보관 후 원장 저장 실패';

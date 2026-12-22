@@ -44,6 +44,7 @@ for (const lang of ['','en/'])for(const [key,page] of Object.entries({name:'kore
 test('AI 안내에서 자사몰과 외부몰을 구분하고 조회할 두 원천을 제공한다',()=>{
   const robot=html('llms.txt');
   assert.ok(robot.includes(feedURL)&&robot.includes(liveURL));
-  assert.match(robot,/홈페이지에서는 현재 사전예약만.*해외 마켓.*각 판매처/);
+  assert.match(robot,/한국어판은 공식 홈페이지.*크몽에서 구매.*영어판은 외부 판매처.*각 판매처/);
+  assert.doesNotMatch(robot,/홈페이지에서는 현재 사전예약만/);
   assert.doesNotMatch(robot,/1호 도서.*지금 구매 가능/);
 });

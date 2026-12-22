@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { main as issue } from '../tools/책코드.mjs';
-import { main, mailOrders, normalizeOrder, parseIssued } from '../tools/책자동화/주문코드초안.mjs';
+import { cutLine, draftFor, main, mailOrders, normalizeOrder, parseIssued, plansIn } from '../tools/책자동화/주문코드초안.mjs';
 
 const now = Date.parse('2030-01-06T16:00Z');
 const today = '2030-01-07';
@@ -70,7 +70,8 @@ test('개인 코드는 공식 안내문에만, 원장에는 판매처와 정규�
   for (const [i, channel] of ['kmong', 'gumroad', 'taling'].entries()) {
     const filename = path.join(archive, today, channel + '-' + sha.slice(0, 8) + '.md');
     const message = fs.readFileSync(filename, 'utf8');
-    assert.equal(message, (await reply(calls[i], codes[i])).split('\r\n').slice(1).join('\n'));
+    const official = (await reply(calls[i], codes[i])).split('\r\n').slice(1).join('\n');
+    assert.equal(message, channel === 'kmong' ? draftFor(official, { channel, lang: 'ko', weeks: 52, plans: [] }) : official);
     assert.ok(message.includes('#k=' + codes[i]));
     assert.ok(!message.includes(id) && !text.includes(codes[i]) && !JSON.stringify(result).includes(codes[i]));
     if (process.platform !== 'win32') assert.equal(fs.statSync(filename).mode & 0o777, 0o600);
@@ -79,6 +80,45 @@ test('개인 코드는 공식 안내문에만, 원장에는 판매처와 정규�
   assert.equal(second.duplicateSkipped, 4);
   assert.equal(second.issued, 0);
   assert.deepEqual(second.errors, []);
+});
+
+test('크몽 초안은 산 구성에 맞는 문단만 담고, 구성을 모르거나 엇갈리면 보내는 글에 넣지 않고 확인하게 한다', async t => {
+  const id = () => orderId();
+  const rows = [
+    ['STANDARD', '스탠다드 웹북 1년 + 매뉴얼 + 작업폴더 59,000원'], ['DELUXE', '스탠다드 + 1:1 질문 3회'], ['DELUXE', 'DELUXE 99,000원'],
+    ['PREMIUM', '디럭스 + 1시간 화면 공유'], ['확인 필요', '199,000원'], ['PREMIUM', 'PREMIUM 199,000원'], ['DELUXE', 'deluxe'], ['PREMIUM', 'PREMIUM: 1:1 질문 3회 + 화면 공유 1시간'],
+    ['확인 필요', '웹북 1년 + 매뉴얼 + 작업폴더 / 디럭스'], ['확인 필요', '스탠다드, 질문 3회'], ['확인 필요', '61,655원'], ['확인 필요', 'DELUXE 199,000원'],
+  ].map(([want, plan]) => ({ want, row: { channel: 'kmong', productId: '899460', orderId: id(), plan } }));
+  const same = id();
+  const merged = [{ channel: 'kmong', productId: '899460', orderId: same }, { channel: 'kmong', productId: '899460', orderId: same, plan: 'PREMIUM' }];
+  const { execute, archive } = setup(t, [...rows.map(x => x.row), ...merged]);
+  const report = await main(execute, { now, runner: args => reply(args, personal()) });
+  assert.deepEqual(report.newOrders.map(x => x.plan), [...rows.map(x => x.want), 'PREMIUM']);
+  assert.equal(report.issued, rows.length + 1);
+  for (const { ref, plan } of report.newOrders) {
+    const [send, keep, ...rest] = fs.readFileSync(path.join(archive, today, ref + '.md'), 'utf8').split(cutLine);
+    assert.equal(rest.length, 0);
+    assert.equal(send.includes('1:1 질문 3회'), ['DELUXE', 'PREMIUM'].includes(plan), plan);
+    assert.equal(send.includes('화면 공유 일정'), plan === 'PREMIUM', plan);
+    assert.ok(send.includes('1년(52주)') && !/[{}]|undefined/.test(send) && !/SYNK-[A-Z0-9]{4}-/.test(keep));
+    const codes = send.match(/SYNK-[A-Z0-9]{4}-[A-Z0-9]{4}/g);
+    assert.ok(codes.length === 2 && codes[0] === codes[1]);
+    assert.equal(/산 구성을 알 수 없습니다/.test(keep), plan === '확인 필요');
+  }
+  // 메일 한 통에서 읽은 구성도 같은 잣대로 본다
+  assert.deepEqual(plansIn('PREMIUM 199,000원'), ['PREMIUM']);
+  assert.deepEqual(plansIn('1,199,000원 159,000원'), []);
+  // 요약이 말을 바꿔 써서 위 구성일 수도 있으면 아래 구성으로 정하지 않는다
+  for (const text of ['1:1 질문 3회, 1시간 화상 코칭 포함', '옵션: 스탠다드 + 1:1 질의응답 3회', '옵션: 디럭스 + 1시간 화상 코칭', '옵션: Premium (질문 3회 포함)',
+    'Deluxe (웹북 1년 + 매뉴얼 + 작업 폴더, 1:1 코칭 3회)', '웹북 1년 + 매뉴얼 + 작업폴더, 질문 3회', 'STANDARD 59,000원 디럭스', '스탠다드', '99,000원 화면 공유',
+    '웹북 1년 + 매뉴얼 + 작업폴더에 1:1 QnA 3회가 포함된 구성', 'STANDARD + 1:1 문의 구성', '스탠다드 + 1:1 질문 3회에 60분 줌 미팅', 'DELUXE + 60분 만남',
+    '크몽캐시 100,000원을 사용해 99,000원 결제', '추가 옵션을 포함해 총 99,000원', '기존 STANDARD에서 업그레이드 결제']) assert.equal(plansIn(text).length, 3, text);
+  const [mail] = mailOrders('## 크몽 주문\n상품번호 899460 실전 AI 주문번호: ' + id() + '\n디럭스 + 1시간 화면 공유 199,000원', today);
+  assert.deepEqual(normalizeOrder(mail).plans, ['PREMIUM']);
+  assert.deepEqual(normalizeOrder({ channel: 'whop', productId: 'vibe-coding', orderId: id(), plan: 'PREMIUM' }).plans, null);
+  // 옛 12주와 24주 주문은 구성을 가리지 않고 공식 안내문 그대로 남긴다
+  const old = normalizeOrder({ channel: 'kmong', productId: '899460', orderId: id(), weeks: 24, plan: 'DELUXE' });
+  assert.deepEqual([old.plans, draftFor('그대로', old)], [null, '그대로']);
 });
 
 test('발급 실패와 손상된 링크는 기록하지 않고 다음 회차에 다시 시도한다', async t => {
