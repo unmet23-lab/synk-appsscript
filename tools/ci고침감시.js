@@ -1,0 +1,435 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * GitHub 시험이 두 번 이어 같은 자리에서 깨지면 AI 회차를 불러 고치게 한다(2026-12-22 유호님 「웅」).
+ *
+ * 왜: 12-19부터 올리기 전에는 직접 이어진 시험만 돌고 나머지는 올린 뒤 GitHub가 확인한다(tools/lib/올리기전좁히기.cjs). 그런데 빨개지면
+ *   알려 주던 10분 예약(tools/ci빨간불.js --알림)은 12-02에 꺼져 있었다. 12-22 새벽 04:44부터 시험 하나가 깨진 채 여섯 시간 넘게 남았다.
+ *
+ * 쓰기(Windows 예약 「SYNK 클로드예약 synk-ci-repair」가 세 시간마다 부른다):
+ *   node tools/ci고침감시.js [--json]                 지금 판정만 보인다(상태를 쓰지 않는다).
+ *   node tools/ci고침감시.js --작업 <id> --저장소 <폴더> --json
+ *                                                     L0 판정. 맡길 것이 없으면 끝 코드 0(l0_completed), 있으면 4(escalate → AI 회차).
+ *   node tools/ci고침감시.js --볼것 [--시작]          맡은 시험과 오류 글을 JSON으로 낸다. --시작은 이 회차가 맡았다고 적는다.
+ *   node tools/ci고침감시.js --고쳐도되나 [--저장소 <폴더>]   지금 선 작업본의 변경을 사람 없이 올려도 되는지. 되면 끝 코드 0, 막히면 3과 까닭.
+ *   node tools/ci고침감시.js --기록 <결과.json>       { "사건": [{ "id", "결과": "고침"|"이미 풀림"|"못 고침"|"맡은 곳 있음", "커밋"?, "글" }] }
+ *
+ * 맡기는 조건: 워크플로마다 취소 · 건너뜀을 뺀 끝난 실행의 최신 둘(만든 때 차례)이 모두 빨강이고, 그 둘에서 같은 시험(파일과 이름)이 깨졌다.
+ *   시험 이름이 없는 실패는 깨진 단계 이름으로 견준다. 한 번만 깨진 시험은 그새 고쳐졌거나 우연일 수 있어 다음 실행을 기다린다.
+ * 되풀이를 막는 규칙:
+ *   - 「고침」 · 「이미 풀림」 · 「맡은 곳 있음」 뒤에는 그 기록보다 나중에 만들어진 실행 둘이 또 깨져야 다시 맡긴다(고치기 전 판의 결과로 다시 부르지 않게).
+ *   - 맡은 회차가 결과를 적지 못하면 네 시간 뒤 다시 맡긴다. 한 사건에 세 번까지만 맡기고 그다음은 「못 고침」이다.
+ *   - 회차를 불렀는데 시작조차 못 한 것도 여덟 번이면 「못 고침」이다(슬롯이나 구독 한도).
+ *   - 실행이 시작도 못 한 것(미기동 — 결제나 사용 한도)은 코드로 못 고쳐 바로 「못 고침」이다.
+ *   - 사건은 워크플로마다 따로 센다(같은 시험이 두 워크플로에서 깨지면 둘이고, 한 회차가 함께 맡는다).
+ *   - 사건은 그 워크플로가 초록이거나 지난번에 본 뒤 초록이 한 번 있었거나, 시험 이름이 읽힌 최신 빨강 둘에 그 시험이 없을 때 닫는다. 앞 단계에서 멈춰 시험이 안 돈 실행으로는 닫지 않는다.
+ * 사람 없이 올리지 않는 변경(--고쳐도되나): 결제 · 로그인 · 보안 · 개인정보 · 백업 코드(검수증명.mjs 핵심승격경로인가), 배포 · 검수 · 올리기 관문과
+ *   워크플로와 알려진 실패 목록(올리기전좁히기.cjs 관문인가), 시험 약화(시험약화점검.js), 파일 여섯 개나 400줄을 넘는 것. 원인만 찾아 「못 고침」에 적는다.
+ * 알림: 스스로 보내지 않는다. 아침 9시 점검(tools/아침점검.js)이 점검()을 불러 「못 고침」인데 지금도 깨진 것과, 열두 시간 넘게 GitHub를 못 읽은 것만 싣는다.
+ * 못 읽으면 AI를 부르지 않고 상태의 못읽음만 센다. 워크플로 하나의 목록이나 로그만 못 읽었으면 못읽음을 세고 그 워크플로만 건너뛰며, 읽은 워크플로는 그대로 판정한다. 실행 하나의 로그는 한 번만 받고 깨진 시험을 상태에 남긴다(로그 한 벌이 10MB쯤 된다).
+ * 안 보는 것: conditional-qa-local(쌓인 옛 커밋을 이 PC에서 돌리는 판이라 같은 실패가 커밋마다 되풀이된다)과 PC 판 빌드, 백업 점검.
+ * 상태: %LOCALAPPDATA%\synk\ci-repair\상태.json(SYNK_CI고침_상태로 바꾼다). 저장소에는 아무것도 쓰지 않는다.
+ * 시험: node --test tests/ci고침감시.test.js
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const 빨간불 = require('./ci빨간불.js');
+
+const 작업이름 = 'synk-ci-repair';
+const 흐름파일들 = Object.freeze(['syntax-check.yml', 'wide-tests.yml', 'conditional-qa.yml', 'records-check.yml', 'windows-stage.yml']);
+const 시간 = 3600e3;
+const 맡음한도 = 3;
+const 부름한도 = 8;
+const 회차한도ms = 4 * 시간;      // 예약 한도 150분 + 실행기 여유 60분보다 길게
+const 못읽음알림ms = 12 * 시간;
+const 닫은것보관ms = 14 * 24 * 시간;
+const 한회차사건 = 12;
+const 고침한도 = Object.freeze({ 파일: 6, 줄: 400, 바이트: 200e3 });
+const 발췌줄 = 30;
+const 발췌글자 = 2500;
+// L0는 실행기가 120초에 끊고, 끊기면 AI 회차를 부른다(tools/클로드예약/실행.js runL0Gate). 바쁜 PC에서도 그 안에 스스로 끝내고 못 읽었다고 적는다
+const 읽기한도ms = 100e3;
+const 목록한도ms = 40e3;
+const 결과들 = new Set(['고침', '이미 풀림', '못 고침', '맡은 곳 있음']);
+const 다시볼결과 = new Set(['고침', '이미 풀림', '맡은 곳 있음']);
+
+const 상태경로 = (환경 = process.env) => 환경.SYNK_CI고침_상태
+  || path.join(환경.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'ci-repair', '상태.json');
+
+/** 상태 파일 — 없으면 빈 상태, 깨졌으면 던진다(깨진 파일을 빈 것으로 읽으면 맡긴 횟수를 잊고 같은 일을 끝없이 다시 맡긴다). */
+function 상태읽기(파일) {
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { 판: 1, 사건: {}, 실행: {} }; throw e; }
+  const s = JSON.parse(글.replace(/^\uFEFF/, ''));
+  const 묶음 = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+  if (!묶음(s) || !묶음(s.사건) || (s.실행 !== undefined && !묶음(s.실행)) || (s.맡길 !== undefined && !Array.isArray(s.맡길))
+    || Object.values(s.사건).some((e) => !묶음(e) || !Array.isArray(e.맡음))) throw new Error(`상태 파일 꼴이 다르다: ${파일}`);
+  return { ...s, 실행: s.실행 || {} };
+}
+function 상태쓰기(파일, 값) {
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 임시 = `${파일}.${process.pid}.tmp`;
+  fs.writeFileSync(임시, JSON.stringify(값, null, 1));
+  fs.renameSync(임시, 파일);
+}
+
+// ── GitHub 읽기 ────────────────────────────────────────────────────────────────
+
+/** 로그에서 시험이 깨진 자리의 앞 몇 줄을 뽑는 함수를 낸다. 회차가 GitHub에 다시 묻지 않고 원인을 짚게 한다. 로그는 한 번만 훑는다(한 벌이 10MB쯤이다). */
+function 발췌기(로그) {
+  const 줄들 = String(로그 || '').replace(/\r/g, '').split('\n').map((l) => {
+    const 칸 = l.split('\t');
+    return (칸.length >= 3 ? 칸.slice(2).join('\t') : l).replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '');
+  });
+  const 머리들 = [];
+  줄들.forEach((l, i) => {
+    // 이름을 자르는 자리는 줄 꼴마다 다르다 — 실패읽기가 읽은 이름과 글자 그대로 같아야 찾는다
+    const m = /^\s*not ok \d+ - (.+?)\s*(?:# (?:TODO|SKIP)\b.*)?$/i.exec(l) || /^\s*✖ (.+?)\s*(?:\([\d.]+ms\))?\s*$/.exec(l) || /^\s*✗ 새 실패: .+? — (.+?)\s*$/.exec(l);
+    if (m) 머리들.push({ i, 이름: m[1].replace(/\\+/g, '/') });
+  });
+  return (이름, 위치 = null) => {
+    const 길 = String(이름).replace(/\\+/g, '/'), 잎 = 길.split(' › ').pop(), 잘림 = String(이름).length >= 200; // 실패읽기가 이름을 200자에서 자른다
+    const 같은 = 머리들.filter((h) => h.이름 === 잎 || h.이름 === 길 || h.이름.endsWith(`/${길}`) || 잘림 && h.이름.startsWith(잎));
+    if (!같은.length) return '';
+    const 파일 = 위치 ? 빨간불.줄번호빼기(위치) : null;
+    const 조각들 = 같은.map(({ i }) => {
+      const 조각 = [줄들[i]];
+      for (let k = i + 1; k < 줄들.length && 조각.length < 발췌줄; k++) {
+        if (/^\s*(?:not ok \d+ - |ok \d+ - |✖ |✔ |✗ 새 실패: |# Subtest: )/.test(줄들[k])) break;
+        조각.push(줄들[k]);
+      }
+      const 글 = 조각.join('\n').trim();
+      return { 글, 맞음: 파일 && 글.replace(/\\+/g, '/').includes(파일) ? 1 : 0 };
+    });
+    // 이름이 같은 시험이 여럿이면 그 파일의 것을, 같은 시험이 요약에 한 번 더 찍혔으면 오류 글이 긴 것을 고른다
+    return 조각들.sort((a, b) => b.맞음 - a.맞음 || b.글.length - a.글.length)[0].글.slice(0, 발췌글자);
+  };
+}
+
+/** 빨강 실행 하나에서 깨진 것들 — { 실패: [{ id, 이름, 위치, 발췌 }], 시험수, 미기동 } 또는 { 못읽음 }. */
+function 실행실패(로그결과, 단계읽기) {
+  if (!로그결과 || !로그결과.ok) return { 못읽음: (로그결과 && 로그결과.사유) || '로그를 못 받았다' };
+  const 읽음 = 빨간불.실패읽기(로그결과.out, { 상한: Infinity });
+  if (읽음.시험.length) {
+    const 발췌 = 발췌기(로그결과.out);
+    return { 시험수: 읽음.시험.length,
+      실패: 읽음.시험.map((t) => ({ id: 빨간불.시험식별자(t), 이름: t.이름, 위치: t.위치 || null, 발췌: 발췌(t.이름, t.위치) })) };
+  }
+  const 단계 = 단계읽기();
+  if (단계.못읽음) return 단계;
+  if (단계.미기동) return { 시험수: 0, 미기동: true, 실패: [{ id: 빨간불.미기동식별자, 이름: 'GitHub 실행이 시작하지 못함', 위치: null, 발췌: '' }] };
+  if (!단계.단계.length) return { 못읽음: '깨진 시험도 단계도 보이지 않는다' };
+  const 꼬리 = String(로그결과.out || '').replace(/\r/g, '').split('\n').slice(-발췌줄).join('\n').slice(-발췌글자);
+  return { 시험수: 0, 실패: 단계.단계.map((이름) => ({ id: 빨간불.단계식별자(이름), 이름: `단계 「${이름}」`, 위치: null, 발췌: 꼬리 })) };
+}
+
+/**
+ * GitHub를 읽어 워크플로마다 { 워크플로, 색, 실행들: [{ run, sha, 시각, url, 제목, 읽음 }] }를 낸다(빨강이면 최신 빨강 둘까지).
+ * 이미 읽은 실행(앞실행)은 로그를 다시 받지 않는다. 목록을 하나도 못 읽으면 { 못읽음 }.
+ */
+function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 파일들 = 흐름파일들, 시계 = Date.now }) {
+  const 끝낼때 = 시계() + 읽기한도ms;
+  const 줄인 = (ms) => Math.max(1000, Math.min(ms, 끝낼때 - 시계()));
+  const sh = (cmd, args, 옵션 = {}) => (시계() >= 끝낼때 ? { ok: false, 사유: '시간 한도' } : 원래sh(cmd, args, { ...옵션, timeout: 줄인(옵션.timeout || 30e3) }));
+  if (원래sh.여럿) {
+    sh.여럿 = (명령들, 옵션 = {}) => (시계() >= 끝낼때 ? 명령들.map(() => ({ ok: false, 사유: '시간 한도' }))
+      : 원래sh.여럿(명령들, { ...옵션, timeout: 줄인(옵션.timeout || 30e3), 전체ms: 줄인(옵션.전체ms || 읽기한도ms) }));
+  }
+  const repo = 빨간불.저장소이름(sh);
+  if (!repo) return { 못읽음: 'origin이 GitHub 저장소가 아니다' };
+  const gh = 빨간불.gh실행(sh);
+  const 여럿 = (목록, 옵션) => (gh.여럿 ? gh.여럿(목록, 옵션) : 목록.map((a) => gh(a, 옵션)));
+  const 목록들 = 여럿(파일들.map((f) => ['run', 'list', '--repo', repo, '--branch', 'master', '--limit', '100', '--workflow', f,
+    '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,headSha,displayTitle,event,url']), { timeout: 30e3, 전체ms: 목록한도ms });
+  const 못본 = [], 흐름들 = [], 재시도 = new Map(); // 같은 실행을 다시 돌리면 번호는 그대로이고 로그만 바뀐다
+  목록들.forEach((r, i) => {
+    let runs = null;
+    try { runs = r.ok ? JSON.parse(r.out) : null; } catch { runs = null; }
+    if (!Array.isArray(runs)) { 못본.push(`${파일들[i]}: ${r.사유 || '출력이 JSON이 아니다'}`); return; }
+    for (const r of runs) if (r.attempt > 1) 재시도.set(r.databaseId, r.attempt);
+    for (const w of 빨간불.판정하기(runs)) {
+      if (w.상태 === '빨강') 흐름들.push({ 워크플로: w.워크플로, 색: '빨강', 첫빨강: w.첫빨강, 첫빨강확실: w.첫빨강확실, 실행들: w.빨강들.slice(0, 2) });
+      else if (w.상태 === '초록') 흐름들.push({ 워크플로: w.워크플로, 색: '초록', 실행들: [w.최신] });
+    }
+  });
+  if (못본.length === 파일들.length) return { 못읽음: 못본[0] };
+  for (const w of 흐름들) for (const r of w.실행들) r.열쇠 = 재시도.has(r.run) ? `${r.run}.${재시도.get(r.run)}` : String(r.run);
+  const 받을 = 흐름들.filter((w) => w.색 === '빨강').flatMap((w) => w.실행들).filter((r) => !앞실행[r.열쇠]);
+  const 로그들 = 여럿(받을.map((r) => ['run', 'view', String(r.run), '--repo', repo, '--log-failed']), { timeout: 읽기한도ms, 전체ms: 읽기한도ms });
+  const 새실행 = {};
+  받을.forEach(({ run: id, 열쇠 }, i) => {
+    const 읽음 = 실행실패(로그들[i], () => {
+      const j = gh(['run', 'view', String(id), '--repo', repo, '--json', 'jobs'], { timeout: 10e3 });
+      if (!j.ok) return { 못읽음: j.사유 };
+      try {
+        const jobs = JSON.parse(j.out).jobs || [];
+        return { 미기동: 빨간불.미기동인가(jobs), 단계: 빨간불.깨진단계들(jobs) };
+      } catch { return { 못읽음: '작업 목록이 JSON이 아니다' }; }
+    });
+    if (읽음.못읽음) 못본.push(`run ${id}: ${읽음.못읽음}`);
+    else 새실행[열쇠] = 읽음;
+  });
+  for (const w of 흐름들) for (const r of w.실행들) r.읽음 = w.색 === '빨강' ? 앞실행[r.열쇠] || 새실행[r.열쇠] || null : null;
+  return { 흐름들, 못본 };
+}
+
+// ── 판정(순수) ─────────────────────────────────────────────────────────────────
+
+const 마지막 = (사건) => 사건.맡음[사건.맡음.length - 1] || null;
+
+/** 이 사건을 지금 맡길 수 있나 → null(맡긴다) 또는 기다리는 까닭. 둘째 = 두 빨강 실행 가운데 먼저 만들어진 것의 시각. */
+function 기다릴까닭(사건, 둘째시각, 지금ms) {
+  const m = 마지막(사건);
+  if (사건.못고침) return '못 고침으로 남겼다';
+  if (!m) return null;
+  if (m.결과 === null) return 지금ms - Date.parse(m.시작) < 회차한도ms ? '맡은 회차가 도는 중이다' : null;
+  if (다시볼결과.has(m.결과)) return Date.parse(둘째시각) > Date.parse(m.끝) ? null : `「${m.결과}」 뒤에 만들어진 실행 둘을 기다린다`;
+  return null;
+}
+
+/**
+ * 앞 상태와 읽은 것으로 새 상태와 맡길 사건을 정한다. 아무것도 쓰지 않는다.
+ * @returns {{ 새상태, 맡길: string[], 기다림: { id, 까닭 }[], 첫깨짐: string[] }}
+ */
+function 판정({ 앞, 읽음, 지금 = new Date() }) {
+  const 지금ms = 지금.getTime(), 때 = 지금.toISOString();
+  const 새 = JSON.parse(JSON.stringify(앞));
+  새.판 = 1;
+  새.본때 = 때;
+  if (읽음.못읽음) {
+    새.못읽음 = { 처음: (앞.못읽음 && 앞.못읽음.처음) || 때, 회수: ((앞.못읽음 && 앞.못읽음.회수) || 0) + 1, 까닭: String(읽음.못읽음).slice(0, 200) };
+    새.맡길 = []; // 지난번에 맡긴 목록을 이번 것으로 다시 보이지 않게
+    return { 새상태: 새, 맡길: [], 기다림: [], 첫깨짐: [] };
+  }
+  if (읽음.못본 && 읽음.못본.length) {
+    새.못읽음 = { 처음: (앞.못읽음 && 앞.못읽음.처음) || 때, 회수: ((앞.못읽음 && 앞.못읽음.회수) || 0) + 1, 까닭: String(읽음.못본[0]).slice(0, 200) };
+  } else delete 새.못읽음;
+  const 맡길 = [], 기다림 = [], 첫깨짐 = [], 남길실행 = {};
+  for (const w of 읽음.흐름들) {
+    const 내사건 = Object.entries(새.사건).filter(([, e]) => e.워크플로 === w.워크플로 && !e.닫힘);
+    if (w.색 === '초록') {
+      for (const [, e] of 내사건) { e.닫힘 = 때; e.지금깨짐 = false; }
+      continue;
+    }
+    for (const r of w.실행들) if (r.읽음) 남길실행[r.열쇠] = r.읽음;
+    const [새것, 앞것] = w.실행들;
+    if (!새것 || !새것.읽음) continue; // 최신 빨강을 못 읽었으면 이 워크플로는 이번에 판정하지 않는다
+    const 사건id = (x) => `${w.워크플로}:${x.id}`;
+    const 새실패 = new Map(새것.읽음.실패.map((x) => [사건id(x), x]));
+    const 앞실패 = new Set(앞것 && 앞것.읽음 ? 앞것.읽음.실패.map(사건id) : []);
+    for (const [id, e] of 내사건) {
+      // 지난번에 본 실행과 지금 빨간 줄 사이에 초록이 있었으면 그때 풀린 것이다. 다시 깨졌으면 아래에서 새 사건으로 연다
+      const 본것 = e.실행 && e.실행[0];
+      if (w.첫빨강확실 && w.첫빨강 && 본것 && Date.parse(w.첫빨강.시각) > Date.parse(본것.시각)) { e.닫힘 = 때; e.지금깨짐 = false; continue; }
+      // 시험이 하나도 안 돈 실행에서는 그 시험이 어떤지 모른다 — 앞서 본 대로 둔다(못 고친 것이 아침 알림에서 빠지지 않게)
+      if (새실패.has(id)) e.지금깨짐 = true; else if (새것.읽음.시험수 > 0) e.지금깨짐 = false;
+      if (e.미기동 && !새것.읽음.미기동) { e.닫힘 = 때; e.지금깨짐 = false; continue; } // 다음 실행이 시작했으면 미기동은 끝났다
+      // 시험이 실제로 돈 빨강 둘에 모두 없어야 닫는다 — 앞 단계에서 멈춘 실행에는 그 시험이 안 보일 뿐이다
+      if (!새실패.has(id) && 새것.읽음.시험수 > 0 && 앞것 && 앞것.읽음 && 앞것.읽음.시험수 > 0 && !앞실패.has(id)) e.닫힘 = 때;
+    }
+    for (const [id, x] of 새실패) {
+      if (!앞실패.has(id)) { if (!새.사건[id] || 새.사건[id].닫힘) 첫깨짐.push(x.이름); continue; }
+      let e = 새.사건[id];
+      if (!e || e.닫힘) {
+        // 닫혔다가 다시 깨진 시험은 앞 회차들의 결과를 이어 보인다 — 흔들리는 시험이 「이미 풀림」만 되풀이하지 않게
+        const 지난 = e ? [...(e.지난 || []), ...e.맡음.filter((m) => m.결과)].slice(-5) : [];
+        e = 새.사건[id] = { 워크플로: w.워크플로, 이름: x.이름, 위치: x.위치, 처음: 때, 부름: 0, 맡음: [], 지난, 못고침: null, 닫힘: null };
+      }
+      Object.assign(e, { 이름: x.이름, 위치: x.위치, 발췌: x.발췌, 지금깨짐: true, 미기동: Boolean(새것.읽음.미기동),
+        실행: [새것, 앞것].map((r) => ({ run: r.run, sha: r.sha, 시각: r.시각, url: r.url, 제목: r.제목 })),
+        첫빨강: w.첫빨강 ? { sha: w.첫빨강.sha, 시각: w.첫빨강.시각, 제목: w.첫빨강.제목 } : null });
+      if (새것.읽음.미기동 && !e.못고침) e.못고침 = { 때, 글: 'GitHub 실행이 시작하지 못했습니다. 코드가 아니라 결제나 사용 한도 쪽입니다' };
+      const 까닭 = 기다릴까닭(e, 앞것.시각, 지금ms);
+      if (까닭) { 기다림.push({ id, 까닭 }); continue; }
+      if (e.맡음.length >= 맡음한도) e.못고침 = { 때, 글: `${맡음한도}번 맡겼지만 다시 깨집니다` };
+      else if (e.부름 >= 부름한도) e.못고침 = { 때, 글: `${부름한도}번 불렀지만 고칠 회차가 시작하지 못했습니다` };
+      if (e.못고침) { 기다림.push({ id, 까닭: '못 고침으로 남겼다' }); continue; }
+      맡길.push(id);
+    }
+  }
+  const 이번 = 맡길.slice(0, 한회차사건); // 넘친 것은 세지 않고 두어 다음 회차가 맡는다
+  for (const id of 이번) 새.사건[id].부름 += 1;
+  새.맡길 = 이번;
+  새.실행 = 남길실행; // 지금 보는 실행의 것만 남긴다
+  for (const [id, e] of Object.entries(새.사건)) if (e.닫힘 && 지금ms - Date.parse(e.닫힘) > 닫은것보관ms) delete 새.사건[id];
+  return { 새상태: 새, 맡길: 이번, 기다림, 첫깨짐 };
+}
+
+// ── 회차가 쓰는 명령 ───────────────────────────────────────────────────────────
+
+/** 맡은 사건을 보이고, 시작이면 이 회차가 맡았다고 적는다(파일에 쓰는 것은 부르는 쪽). */
+function 볼것(상태, { 시작 = false, 지금 = new Date() } = {}) {
+  const ids = (상태.맡길 || []).filter((id) => 상태.사건[id] && !상태.사건[id].닫힘 && !상태.사건[id].못고침);
+  if (시작) {
+    for (const id of ids) {
+      const e = 상태.사건[id], m = 마지막(e);
+      if (m && m.결과 === null && 지금.getTime() - Date.parse(m.시작) < 회차한도ms) continue; // 같은 회차가 두 번 부른 것
+      e.맡음.push({ 시작: 지금.toISOString(), 끝: null, 결과: null });
+    }
+  }
+  return ids.map((id) => {
+    const e = 상태.사건[id];
+    return { id, 워크플로: e.워크플로, 시험: e.이름, 위치: e.위치, 맡은횟수: e.맡음.length, 앞결과: [...(e.지난 || []), ...e.맡음.filter((m) => m.결과)].map((m) => ({ 때: m.끝, 결과: m.결과, 커밋: m.커밋 || null, 글: m.글 })),
+      실행: e.실행, 첫빨강: e.첫빨강, 오류: e.발췌 };
+  });
+}
+
+/** 회차가 낸 결과를 상태에 적는다. 하나라도 틀리면 아무것도 적지 않고 던진다. 원격에있나(커밋) = 그 커밋이 origin/master에 있나. */
+function 기록하기(상태, 입력, { 지금 = new Date(), 원격에있나 }) {
+  if (!입력 || !Array.isArray(입력.사건) || !입력.사건.length) throw new Error('「사건」 배열이 비었다');
+  const 새 = JSON.parse(JSON.stringify(상태));
+  const 본 = new Set();
+  for (const x of 입력.사건) {
+    const e = x && 새.사건[x.id];
+    if (!e) throw new Error(`모르는 사건 id: ${x && x.id}`);
+    if (본.has(x.id)) throw new Error(`같은 id를 두 번 적었다: ${x.id}`);
+    본.add(x.id);
+    if (!결과들.has(x.결과)) throw new Error(`결과는 ${[...결과들].join(' · ')} 가운데 하나다: ${x.결과}`);
+    if (typeof x.글 !== 'string' || !x.글.trim()) throw new Error(`${x.id}: 글이 비었다`);
+    if (x.결과 === '고침') {
+      if (!/^[0-9a-f]{7,40}$/.test(String(x.커밋 || ''))) throw new Error(`${x.id}: 고침에는 커밋이 있어야 한다`);
+      if (!원격에있나(x.커밋)) throw new Error(`${x.id}: 커밋 ${x.커밋}이 origin/master에 없다 — 올라간 것을 확인한 뒤 적는다`);
+    }
+    const 끝 = 지금.toISOString(), 글 = x.글.trim().slice(0, 300);
+    let m = 마지막(e);
+    const 도는중 = Boolean(m) && m.결과 === null;
+    if (!도는중 && !(새.맡길 || []).includes(x.id)) throw new Error(`${x.id}: 지금 맡은 사건이 아니다(이미 적었거나 닫혔다)`);
+    if (!도는중) { m = { 시작: 끝, 끝: null, 결과: null }; e.맡음.push(m); }
+    Object.assign(m, { 끝, 결과: x.결과, 글, ...(x.커밋 ? { 커밋: String(x.커밋) } : {}) });
+    e.부름 = 0;
+    if (x.결과 === '못 고침') e.못고침 = { 때: 끝, 글 };
+    새.맡길 = (새.맡길 || []).filter((id) => id !== x.id); // 적은 것은 다음 --볼것에 다시 나오지 않는다
+  }
+  return 새;
+}
+
+function 글인가(속) {
+  try { new TextDecoder('utf-8', { fatal: true }).decode(속); return true; } catch { return false; }
+}
+
+/** 작업본의 변경(커밋하지 않은 것과 origin/master에 없는 커밋)을 사람 없이 올려도 되나 → { 되나, 막힘: [까닭], 파일들, 줄 }. 못 읽으면 막는다. */
+async function 고쳐도되나({ 뿌리, sh, 약화점검 = require('./lib/시험약화점검.js').inspectTestWeakening }) {
+  const 막힘 = [];
+  const git = (...args) => { const r = sh('git', ['-c', 'core.quotepath=off', ...args], { timeout: 60e3 }); if (!r.ok) throw new Error(`git ${args[0]}: ${r.사유}`); return r.out; };
+  const 이름들 = (...args) => git('diff', '--name-only', '--no-renames', '-z', ...args).split('\0').filter(Boolean);
+  const 바탕 = git('merge-base', 'HEAD', 'origin/master').trim();
+  // 아래 판정은 작업본을 본다. 이미 커밋했거나 스테이징한 내용이 작업본과 다르면 본 것과 다른 것이 올라가므로 막는다
+  const 커밋뒤 = new Set(이름들('HEAD')), 스테이징뒤 = new Set(이름들());
+  const 어긋남 = [...이름들(바탕, 'HEAD').filter((f) => 커밋뒤.has(f)), ...이름들('--cached', 'HEAD').filter((f) => 스테이징뒤.has(f))];
+  if (어긋남.length) 막힘.push(`커밋하거나 스테이징한 내용이 작업본과 다르다: ${[...new Set(어긋남)].slice(0, 3).join(', ')}`);
+  let 줄 = 0;
+  const 파일들 = [];
+  for (const 칸 of git('diff', '--numstat', '--no-renames', '-z', 바탕).split('\0').filter(Boolean)) {
+    const [더함, 뺌, ...이름] = 칸.split('\t');
+    파일들.push(이름.join('\t'));
+    if (더함 === '-') 막힘.push(`글이 아닌 파일을 바꿨다: ${이름.join('\t')}`);
+    else 줄 += Number(더함) + Number(뺌);
+  }
+  const 새것들 = git('ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean);
+  // .gitattributes가 글이 아니라고 한 파일(binary, -diff)은 git numstat가 「-」로 세는 것과 같게 막는다. 출력은 경로, diff, 값이 되풀이된다
+  const 속성 = 새것들.length && 새것들.length <= 고침한도.파일 ? git('check-attr', '-z', 'diff', '--', ...새것들).split('\0') : [];
+  const 글아님 = new Set(속성.filter((_, i) => i % 3 === 0 && 속성[i + 2] === 'unset'));
+  for (const 이름 of 새것들) {
+    파일들.push(이름);
+    const 자리 = path.join(뿌리, 이름), 정보 = fs.lstatSync(자리);
+    const 속 = 정보.isFile() && 정보.size <= 고침한도.바이트 ? fs.readFileSync(자리) : null;
+    if (!속 || 글아님.has(이름) || 속.includes(0) || !글인가(속)) { 막힘.push(`글이 아니거나 너무 큰 새 파일이다: ${이름}`); continue; }
+    줄 += 속.filter((b) => b === 10).length + (속.length && 속[속.length - 1] !== 10 ? 1 : 0); // git numstat와 같은 셈
+  }
+  if (!파일들.length) 막힘.push('바꾼 파일이 없다');
+  if (파일들.length > 고침한도.파일) 막힘.push(`파일 ${파일들.length}개를 바꿨다(한도 ${고침한도.파일})`);
+  if (줄 > 고침한도.줄) 막힘.push(`${줄}줄을 바꿨다(한도 ${고침한도.줄})`);
+  const { 핵심승격경로인가 } = await import('./lib/검수증명.mjs');
+  const { 관문인가 } = require('./lib/올리기전좁히기.cjs');
+  for (const f of 파일들) if (핵심승격경로인가(f) || 관문인가(f)) 막힘.push(`사람 없이 고치지 않는 파일이다: ${f}`);
+  const 약화 = 약화점검({ workDir: 뿌리, baseRef: 바탕, timeoutMs: 60_000 });
+  if (약화.ran !== true || 약화.weakened !== false || 약화.truncated) { // 이 점검은 못 돌면 ran: false로 통과시킨다 — 여기서는 막는다
+    막힘.push(`시험을 약하게 바꿨거나 다 못 봤다: ${(약화.findings || []).slice(0, 3).map((x) => `${x.file} ${x.kind}`).join(', ') || (약화.ran ? '일부만 봤다' : '점검이 돌지 못했다')}`);
+  }
+  return { 되나: 막힘.length === 0, 막힘, 파일들, 줄 };
+}
+
+/** 아침 점검이 부른다 — 알릴 것이 없으면 빈 배열. 상태 파일이 없으면(예약 전) 조용하다. */
+function 점검({ 상태파일 = 상태경로(), 지금 = new Date() } = {}) {
+  let s;
+  try { if (!fs.existsSync(상태파일)) return []; s = 상태읽기(상태파일); } catch { return ['GitHub 시험 고침 감시의 상태 파일을 읽지 못했습니다']; }
+  const 문제 = [], 지금ms = new Date(지금).getTime();
+  const 남은 = Object.values(s.사건).filter((e) => e.못고침 && !e.닫힘 && e.지금깨짐);
+  for (const e of 남은.slice(0, 3)) 문제.push(`GitHub에서 깨지는 시험을 AI가 고치지 못했습니다: ${String(e.이름).slice(0, 80)} (${String(e.못고침.글).slice(0, 120)})`);
+  if (남은.length > 3) 문제.push(`AI가 고치지 못한 GitHub 시험이 그 밖에 ${남은.length - 3}개 더 있습니다`);
+  if (s.못읽음 && 지금ms - Date.parse(s.못읽음.처음) > 못읽음알림ms) {
+    문제.push(`GitHub 시험 결과를 ${Math.floor((지금ms - Date.parse(s.못읽음.처음)) / 시간)}시간째 읽지 못했습니다(${s.못읽음.까닭})`);
+  }
+  return 문제;
+}
+
+// ── 명령 ───────────────────────────────────────────────────────────────────────
+
+function 원격확인(sh) {
+  let 받음 = false;
+  return (커밋) => {
+    if (!받음) {
+      const r = sh('git', ['fetch', '-q', 'origin', 'master'], { timeout: 60e3 });
+      if (!r.ok) throw new Error(`origin을 받지 못해 커밋이 올라갔는지 확인하지 못했다: ${r.사유}`);
+      받음 = true;
+    }
+    return sh('git', ['merge-base', '--is-ancestor', 커밋, 'origin/master'], { timeout: 30e3 }).ok;
+  };
+}
+
+function 실행(argv, { 환경 = process.env, 지금 = new Date(), sh: 준sh = null, 읽기 = 깃허브읽기 } = {}) {
+  const 값 = (이름) => { const i = argv.indexOf(이름); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : null; };
+  const 파일 = 상태경로(환경);
+  const 저장소 = 값('--저장소');
+  const sh = 준sh || 빨간불.실행기(저장소 ? path.resolve(저장소) : undefined);
+  if (argv.includes('--볼것')) {
+    const s = 상태읽기(파일), 시작 = argv.includes('--시작');
+    const 목록 = 볼것(s, { 시작, 지금 });
+    if (시작 && 목록.length) 상태쓰기(파일, s);
+    return { code: 0, out: { 볼: 목록 } };
+  }
+  if (argv.includes('--기록')) {
+    const 입력파일 = 값('--기록');
+    if (!입력파일) throw new Error('--기록 뒤에 결과 파일을 준다');
+    const 새 = 기록하기(상태읽기(파일), JSON.parse(fs.readFileSync(입력파일, 'utf8').replace(/^\uFEFF/, '')), { 지금, 원격에있나: 원격확인(sh) });
+    상태쓰기(파일, 새);
+    return { code: 0, out: { 기록: '적었다', 상태파일: 파일 } };
+  }
+  const 앞 = 상태읽기(파일);
+  const 읽음 = 읽기({ sh, 앞실행: 앞.실행 });
+  const r = 판정({ 앞, 읽음, 지금 });
+  const 작업 = 값('--작업');
+  if (작업) 상태쓰기(파일, r.새상태);
+  const 까닭 = 읽음.못읽음 ? `GitHub를 못 읽었다: ${읽음.못읽음}`
+    : r.맡길.length ? `두 번 이어 깨진 시험 ${r.맡길.length}개`
+      : `맡길 것 없음(한 번 깨짐 ${r.첫깨짐.length} · 기다림 ${r.기다림.length})`;
+  const 공통 = { 작업: 작업 || 작업이름, 까닭, 맡길: r.맡길.map((id) => r.새상태.사건[id].이름), 기다림: r.기다림.map((x) => ({ 시험: r.새상태.사건[x.id].이름, 까닭: x.까닭 })),
+    첫깨짐: r.첫깨짐, 못본: 읽음.못본 || [] };
+  return r.맡길.length ? { code: 4, out: { 판정: 'escalate', 완결: false, ...공통 } } : { code: 0, out: { 판정: 'l0_completed', 완결: true, ...공통 } };
+}
+
+async function main(argv) {
+  if (argv.includes('--고쳐도되나')) {
+    // 스크립트가 있는 곳이 아니라 지금 선 작업본을 본다 — 공용 작업본의 스크립트를 회차 사본에서 불러도 사본의 변경을 본다
+    const i = argv.indexOf('--저장소'), 선곳 = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : process.cwd();
+    const 위 = 빨간불.실행기(선곳)('git', ['rev-parse', '--show-toplevel'], { timeout: 30e3 });
+    if (!위.ok) throw new Error(`git 작업본이 아니다: ${선곳}`);
+    const 뿌리 = path.resolve(위.out.trim());
+    const r = await 고쳐도되나({ 뿌리, sh: 빨간불.실행기(뿌리) });
+    return { code: r.되나 ? 0 : 3, out: { 작업본: 뿌리, ...r } };
+  }
+  return 실행(argv);
+}
+
+if (require.main === module) {
+  main(process.argv.slice(2)).then(({ code, out }) => {
+    console.log(JSON.stringify(out, null, process.argv.includes('--작업') ? 0 : 2));
+    process.exitCode = code;
+  }, (e) => {
+    console.error(`[ci고침감시] ${e.message}`);
+    process.exitCode = 2;
+  });
+}
+
+module.exports = { 판정, 볼것, 기록하기, 고쳐도되나, 점검, 실행, 깃허브읽기, 실행실패, 발췌기, 상태읽기, 상태경로, 작업이름, 흐름파일들, 맡음한도, 부름한도, 회차한도ms, 한회차사건 };

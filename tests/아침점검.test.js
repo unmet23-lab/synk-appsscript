@@ -1780,6 +1780,25 @@ test('AI 인용 측정(12-16): 받아 온 요약에 막힌 서비스가 있으�
   }
 });
 
+test('GitHub 시험 고침(12-22): AI가 못 고친 시험만 본문에 한 줄을 싣고, 상태 파일이 없으면 조용하다', async () => {
+  const t = 임시장환경();
+  const 부르기 = (ciRepairStateFile) => 아침점검.실행({
+    dryRun: true, now: t.now, 점검방: t.점검방, backupHealthFile: t.backupFile, opsStatusFile: t.opsFile, gitLockLogFile: t.gitLockFile,
+    readSnsRemote: t.healthySns, uptimeSeconds: 7200, skipFieldNoteArchive: true, staleWorktreesCheck: () => [],
+    fieldCardsCheck: () => ({ 오류: [], 스택충돌: [], 만료: [] }), docHealthCheck: () => [], ciRepairStateFile,
+    실행: () => ({ code: 0, stdout: '[]', stderr: '' }), sender: async () => ({ ok: true, message_id: '9' }),
+  });
+  const 파일 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ci고침-아침-')), '상태.json');
+  try {
+    assert.ok(!(await 부르기(파일)).attentionIds?.includes('ci-repair'));
+    fs.writeFileSync(파일, JSON.stringify({ 사건: { a: { 워크플로: 'syntax-check', 이름: '가 시험', 맡음: [], 못고침: { 때: t.now, 글: '외부 서비스가 막혔다' }, 닫힘: null, 지금깨짐: true } } }));
+    const r = await 부르기(파일);
+    assert.ok(r.attentionIds.includes('ci-repair'), r.attentionIds.join(','));
+    assert.match(r.text, /GitHub 시험에 손볼 곳이 있습니다/);
+    assert.match(r.text, /가 시험/);
+  } finally { fs.rmSync(path.dirname(파일), { recursive: true, force: true }); t.지우기(); }
+});
+
 test('남은 일 날짜 알림: 여덟 자리를 쓰지 않고 맨 끝 칸에 상한까지 싣고, 묵은 줄 수만 있는 날은 보내지 않는다(12-19)', async () => {
   const 날짜줄 = (n) => ({ id: `track-due-${String(n).padStart(10, '0')}`, kind: 'track_due', needs_attention: true, notify: true,
     title: `오늘 12-2${n % 10} · 날짜 줄 ${n}`, detail: `남은 일: ${n}번 회차 결과를 본다.` });

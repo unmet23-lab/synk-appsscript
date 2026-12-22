@@ -43,6 +43,7 @@ const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
 const { AI측정점검 } = require('./lib/AI측정점검.js');
+const { 점검: CI고침점검 } = require('./ci고침감시.js');
 const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태저장, 요약활성Taste예측 } = require('./lib/고유엔진점검.js');
 const 레이더후속 = require('./레이더후속처리.js');
 
@@ -1148,6 +1149,9 @@ async function 실행(옵션 = {}) {
     // 12-16 — 서버 주간 AI 인용 측정(site-visits-ai)은 한쪽 서비스만 막혀도 성공으로 끝나 12-14 Claude 키 소진을 아무도 몰랐다. 받아 온 방문 요약의 AI 칸을 본다.
     { 끔: 옵션.skipAiMeasureCheck, 함수: 옵션.aiMeasureCheck, 파일: 옵션.aiMeasureFile, 기본: ({ 상태파일, 지금 }) => AI측정점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'ai-search-measure', kind: 'ai_search_measure', 이름: 'AI 인용 측정',
       제목: (문제) => `AI 인용 측정 손볼 곳 ${문제.length}건` },
+    // 12-22 — 올린 뒤 GitHub가 도는 시험이 두 번 이어 깨지면 AI가 고친다(tools/ci고침감시.js). 못 고친 것과 오래 못 읽은 것만 싣는다.
+    { 끔: 옵션.skipCiRepairCheck, 함수: 옵션.ciRepairCheck, 파일: 옵션.ciRepairStateFile, 기본: ({ 상태파일, 지금 }) => CI고침점검({ ...(상태파일 ? { 상태파일 } : {}), 지금 }), id: 'ci-repair', kind: 'ci_repair', 이름: 'GitHub 시험',
+      제목: () => 'GitHub 시험에 손볼 곳이 있습니다' },
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
     // 12-12 — 회차마다 실패하는 Windows 예약(작업 스케줄러는 마지막 결과만 남긴다). 「SYNK 예약 결과 기록」이 30분마다 남긴 이력에 지금 결과를 더해 연속 실패만 본다(tools/예약결과.js).
     { 끔: 옵션.skipSchedTaskCheck, 함수: 옵션.schedTaskCheck, 파일: 옵션.schedTaskHistoryFile, 기본: ({ 상태파일, 지금 }) => require('./예약결과.js').점검({ 상태파일, 지금 }).map(s => s

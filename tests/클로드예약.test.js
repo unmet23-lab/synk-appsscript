@@ -130,7 +130,7 @@ function fixture({ withGit = false } = {}) {
 
 // ───────────────────────── 목록 ─────────────────────────
 
-test('목록: 스키마 · 23종(18 + 1 + 4) · 중복 없음 · 시각 형식', () => {
+test('목록: 스키마 · 24종(19 + 1 + 4) · 중복 없음 · 시각 형식', () => {
   const cat = C.loadCatalog();
   assert.equal(cat.schema, 'synk-claude-sched/v1');
   assert.deepEqual(cat.concurrencyGroups, { 'video-heavy': 3, 'browser-publish': 1, general: 2, 'final-check': 1, 'origin-build': 2 });
@@ -141,15 +141,15 @@ test('목록: 스키마 · 23종(18 + 1 + 4) · 중복 없음 · 시각 형식',
   // 07:00 LAB · 07:05 synkbrief · 07:10 yuhobuilds 세 편이 함께 시작할 수 있다
   const morning = cat.tasks.filter((t) => t.mode === 'local-rotate' && t.concurrencyGroup === 'video-heavy' && t.schedule.times.some((x) => /^07:/.test(x)));
   assert.ok(morning.length <= cat.concurrencyGroups['video-heavy']);
-  assert.equal(cat.tasks.length, 23);
+  assert.equal(cat.tasks.length, 24);
   const by = (m) => cat.tasks.filter((t) => t.mode === m).map((t) => t.id);
-  assert.equal(by('local-rotate').length, 18);
+  assert.equal(by('local-rotate').length, 19);
   assert.deepEqual(by('server-stopped'), ['synk-daily-mail-sweep']);
   assert.deepEqual(by('app-keep'), ['origin-plan', 'origin-chief', 'synk-contest-stall-watch', 'synk-card-apply']);
-  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 23);
+  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 24);
   for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
     assert.equal(t.taskName, `SYNK 클로드예약 ${t.id}`);
-    assert.equal(t.model, ['synk-friday-judgment','synk-sns-final-check'].includes(t.id) ? 'claude-opus-5-6' : 'gemini-4-neon-high');
+    assert.equal(t.model, ['synk-friday-judgment','synk-sns-final-check','synk-ci-repair'].includes(t.id) ? 'claude-opus-5-6' : 'gemini-4-neon-high');
     for (const tm of t.schedule.times) assert.match(tm, C.TIME_RE);
   }
   // origin-build는 전용 그룹(origin-build:2)의 두 줄기로 나뉜다(Wave 2C) — 예전 단일 id는 남지 않는다.
@@ -168,6 +168,12 @@ test('목록: 스키마 · 23종(18 + 1 + 4) · 중복 없음 · 시각 형식',
   assert.deepEqual(rw.schedule, { type: 'daily', times: ['10:10'] });
   assert.equal(rw.concurrencyGroup, 'general');
   assert.equal(rw.l0Runner, 'tools/공모발표확인.js');
+  // 12-22 GitHub 시험 고침: 두 번 이어 깨진 시험이 없으면 L0(tools/ci고침감시.js)가 0토큰으로 끝낸다. 회차가 다음 회차와 겹치지 않게 세 시간 간격이다
+  const 고침 = cat.tasks.find((t) => t.id === 'synk-ci-repair');
+  assert.deepEqual(고침.schedule, { type: 'daily', times: ['01:50', '04:50', '07:50', '10:50', '13:50', '16:50', '19:50', '22:50'] });
+  assert.ok(고침.timeoutMin < 180);
+  assert.equal(고침.concurrencyGroup, 'general');
+  assert.equal(고침.l0Runner, 'tools/ci고침감시.js');
   assert.deepEqual(cat.tasks.find((t) => t.id === 'synk-friday-judgment').schedule, { type: 'weekly', days: ['Tuesday', 'Friday'], times: ['10:00'] });
   assert.equal(cat.tasks.find((t) => t.id === 'synk-sns-final-check').schedule.times.length, 8);
   // 12-16 네이버 질문형 글 주간 회차: 같은 browser-publish 그룹의 월요일 작업과 시간이 겹치지 않는다
@@ -369,7 +375,7 @@ test('이관: --끄기 · --켜기는 정지 파일을 만들고 지운다(없�
     assert.throws(() => 이관.run(['--끄기', '../x'], o), /INVALID_ID/);
     assert.throws(() => 이관.run(['--끄기', 'origin-plan'], o), /UNKNOWN_ID/);
     const st = 이관.run(['--상태'], o);
-    assert.equal(st.tasks.length, 23);
+    assert.equal(st.tasks.length, 24);
   } finally { f.cleanup(); }
 });
 
@@ -1252,7 +1258,7 @@ test('공통: BOM(\\uFEFF)이 붙은 목록.json · SKILL.md · state.json도 �
     assert.ok(!src.startsWith('\uFEFF'));
     const bomCat = path.join(f.dir, 'bom-목록.json');
     fs.writeFileSync(bomCat, `\uFEFF${src}`);
-    assert.equal(C.loadCatalog(bomCat).tasks.length, 23);
+    assert.equal(C.loadCatalog(bomCat).tasks.length, 24);
     const bomSkill = `\uFEFF${SKILL('session-retro')}`;
     const sp = C.splitFrontmatter(bomSkill);
     assert.match(sp.frontmatter, /^---\nname: session-retro/);
