@@ -204,7 +204,7 @@ test('TT_PRE는 예약 선택과 날짜, 시간, 시간대를 검증한다', () 
   const slot = book.parseSlot(iso);
   const pre = { date: slot.dateLabel, time: '14:00', schedule: true, zone: 'GMT+9' };
   book.validateTikTokSlot(slot, pre);
-  for (const patch of [{ date: 'Dec 12, 2026' }, { time: '02:00' }, { schedule: false }, { zone: 'GMT+8' }])
+  for (const patch of [{ date: 'Dec 12, 2026' }, { time: '02:00' }, { schedule: false }, { zone: 'GMT+8' }, { zone: undefined }])
     assert.throws(() => book.validateTikTokSlot(slot, { ...pre, ...patch }), /TT_PRE/);
 });
 
@@ -845,6 +845,9 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
   const coverEvents = [];
   let saving = false, now = 0;
   let active = false, scrolls = 0;
+  // 작업 공간의 쪽에 남는 값은 호출이 나뉘어도 이어진다.
+  const dataset = scene.dataset ?? {};
+  const clicks = [], calls = [];
   const wrapper = {};
   const label = target === 'post' ? 'Schedule' : target;
   const el = {
@@ -904,7 +907,11 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
       };
     },
   };
-  const report = await book.runCli(f.args('tiktok', f.dir), { runner: async ({ script, stage }) => {
+  const report = await book.runCli(f.args('tiktok', f.dir), { runner: async ({ script, stage, space }) => {
+    calls.push({ script, stage, space });
+    if (!stage) return '';
+    if (scene.leftover) dataset.synkForm = scene.leftover === 'same' ? stage.form : scene.leftover;
+    if (scene.submitted) dataset.synkSubmitted = '1';
     const old = first + ' Dec 12, 14:00';
     const before = listing([old]), after = listing([old, first + ' Dec 13, 14:00']);
     const cover = {
@@ -912,7 +919,8 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
       setAttribute(name, id) { this.selector = '[' + name + '="' + id + '"]'; },
     };
     const document = {
-      body: { innerText: 'Uploaded. No issues found. No issues found.' },
+      body: { get innerText() { return this.done ?? 'Uploaded. ' + (scene.checks?.(now, clicks) ?? 'No issues found. No issues found.'); } },
+      documentElement: { dataset },
       querySelector: () => null,
       querySelectorAll(s) {
         if (s !== '[role=dialog],.TUXModal') return [cover];
@@ -922,8 +930,9 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
         return Array(count).fill({ getClientRects: () => [{}] });
       },
     };
-    let current = before, currentLabel, confirmedAt;
-    let wheels = 0;
+    // 목록부터 보지 않는 스크립트는 이미 채워 둔 올리기 쪽에서 잇는다.
+    let current = /await bookTikTok\(task/.test(script) ? before : null, currentLabel, confirmedAt;
+    let wheels = 0, currentPost = false;
     const location = {
       get pathname() {
         confirmedAt = now;
@@ -954,6 +963,7 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
         },
         click(x, y) {
           if (currentLabel === 'Save') saving = true;
+          clicks.push([currentLabel, currentPost, now]);
           if (active) actions.push([x, y]);
         },
       },
@@ -966,13 +976,15 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
         files.push(path.basename(file));
       },
       evaluate(fn, arg) {
+        if (fn.name === 'tikTokForm') return runInNewContext('(' + fn + ')(arg)', { document, arg });
         // 새 예약은 마지막 스크롤 이후에만 목록에 나타난다.
         if (current) return (wheels === 16 ? current : before).evaluate(fn, arg);
         if (arg?.id === 'cover') return runInNewContext('(' + fn + ')(arg)', { document, arg });
         if (arg?.caption) return;
-        if (arg === 'div.public-DraftEditor-content') return stage.caption;
+        if (arg === 'div.public-DraftEditor-content') return (dataset.synkForm && scene.caption) || stage.caption;
         if (arg?.selector) {
           currentLabel = arg.label;
+          currentPost = arg.selector.includes('post_video_button');
           if (arg.label === 'Schedule') saving = false;
           active = arg.label === label && (target === 'post') === arg.selector.includes('post_video_button');
           if (active && 'retry' in arg) {
@@ -990,22 +1002,23 @@ async function runTikTok(t, target, hits, coverPolls = 0, confirmByMessage = fal
           if (!confirmByMessage) return null;
           if (!arg) return { text: 'Ready?', buttons: ['Schedule'] };
           assert.equal(arg.button, 'Schedule');
-          document.body.innerText = 'Your video has been scheduled';
+          document.body.done = 'Your video has been scheduled';
           return true;
         }
-        if (String(fn).includes('const radio')) return { date: stage.slot.dateLabel, time: '14:00', schedule: true };
+        if (String(fn).includes('const radio')) return { date: stage.slot.dateLabel, time: '14:00', zone: 'GMT+9', schedule: true, ...scene.pre };
         if (String(fn).includes('AI-generated content')) return true;
-        return runInNewContext('(' + fn + ')()', { document, location });
+        return runInNewContext('(' + fn + ')(arg)', { document, location, arg });
       },
     };
     const log = [];
     await runInNewContext('(async () => {\n' + script + '\n})()', {
       Date: class extends Date { static now() { return now; } },
-      taskSpace: () => ({ page: () => page }), console: { log: line => log.push(line) },
+      listTaskSpaces: () => scene.spaces ?? [],
+      taskSpace: id => ({ page: () => page, spaceId: typeof id === 'number' ? id : 81 }), console: { log: line => log.push(line) },
     });
     return log.join('\n');
   } });
-  return { f, files, report, actions, coverEvents };
+  return { f, files, report, actions, coverEvents, clicks, calls, posts: clicks.filter(c => c[1]), dataset };
 }
 
 test('TikTok 표지 Save 뒤 모든 창이 닫히고 500ms가 지나야 Schedule을 선택한다', async t => {
@@ -2080,4 +2093,111 @@ test('Facebook 주입 스크립트는 독립 컨텍스트에서 문법 오류 �
   for (const name of names) assert.equal(typeof api[name], 'function', name);
   await checkMetaSlot(api.setFacebookSlot, fbNewSlot(book));
   await checkChooser(api.chooseFile);
+});
+
+const music = 'Checks Music copyright check No issues found. Content check lite ';
+const checking = music + 'Checking in progress. This will take about 10 minutes. Longer videos may take more time.';
+const passed = music + 'No issues found. However, your video could still be removed later if it violates our Community Guidelines.';
+const failed = music + 'Something went wrong. Try again later. Retry';
+const leftoverSpace = { id: 7, name: 'synk-book-tiktok-1797751343706', ownership: 'agent', profileId: 'Profile 8' };
+
+test('TikTok 검사 글은 이상 없음 둘일 때만 통과로 읽는다', () => {
+  for (const [text, state] of [[passed, 'pass'], [checking, 'checking'], [failed, 'retry'], [music, 'unknown'], ['', 'unknown'],
+    ['Checking in progress. No issues found. No issues found.', 'checking'],
+    [music + "We'll check your content for For You Feed eligibility.", 'unknown'],
+    [music + 'Potential issues found. View details', 'unknown']])
+    assert.equal(book.classifyTikTokChecks(text), state, text);
+});
+
+test('TikTok 10분 검사는 같은 공간을 다시 열어 기다렸다가 영상을 한 번만 올리고 한 번만 예약한다', async t => {
+  let started;
+  const { report, files, posts, calls, f } = await runTikTok(t, 'none', [], 0, false, {
+    checks: now => now - (started ??= now) < 600000 ? checking : passed });
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(files, ['video.mp4', 'cover.png']);
+  assert.equal(posts.length, 1);
+  assert.ok(posts[0][2] - started >= 600000);
+  assert.deepEqual(calls.map(c => c.space), [null, 81, 81, 81], '이어 기다리기 두 번과 마무리');
+  assert.match(calls[1].script, /taskSpace\(81\)[\s\S]*await submitTikTok\(task/);
+  assert.equal(json(receipt(f.dir)).판[0].게시물ID, postId);
+});
+
+test('TikTok 검사가 15분을 넘기면 예약을 누르지 않고 멈춘다', async t => {
+  const { report, posts, calls } = await runTikTok(t, 'none', [], 0, false, { checks: () => checking });
+  assert.match(report.error, /대기 시간 초과 TikTok 콘텐츠 검사/);
+  assert.equal(posts.length, 0);
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every(c => c.stage), '작업 공간을 닫지 않고 남긴다');
+});
+
+test('TikTok 검사 오류는 Retry를 누르고 다시 10분을 기다린 뒤 예약하고, 세 번 뒤에도 남으면 멈춘다', async t => {
+  const retriesOf = clicks => clicks.filter(c => c[0] === 'Retry');
+  const recovered = await runTikTok(t, 'none', [], 0, false, { checks(now, clicks) {
+    const retry = retriesOf(clicks)[0];
+    return !retry ? failed : now - retry[2] < 600000 ? checking : passed;
+  } });
+  assert.equal(recovered.report.ok, true, recovered.report.error);
+  assert.equal(retriesOf(recovered.clicks).length, 1);
+  assert.equal(recovered.posts.length, 1);
+  // Retry 횟수는 호출이 나뉘어도 이어서 센다.
+  const stuck = await runTikTok(t, 'none', [], 0, false, { checks(now, clicks) {
+    const last = retriesOf(clicks).at(-1);
+    return !last || now - last[2] >= 300000 ? failed : checking;
+  } });
+  assert.match(stuck.report.error, /Retry 세 번 뒤에도/);
+  assert.equal(retriesOf(stuck.clicks).length, 3);
+  assert.equal(stuck.posts.length, 0);
+  assert.ok(stuck.calls.length > 1);
+});
+
+test('TikTok 검사에서 문제가 나오거나 진행 글만 사라지면 예약을 누르지 않고 멈춘다', async t => {
+  for (const ending of ['Potential issues found. View details', '']) {
+    let started;
+    const { report, posts, clicks } = await runTikTok(t, 'none', [], 0, false, {
+      checks: now => now - (started ??= now) < 30000 ? checking : music + ending });
+    assert.match(report.error, /이상 없음 둘로 끝나지 않았습니다/);
+    assert.ok(report.error.includes(ending));
+    assert.equal(posts.length, 0);
+    assert.ok(!clicks.some(c => c[0] === 'Retry'));
+  }
+});
+
+test('TikTok 검사를 통과해도 날짜, 시각, 시간대, 글 첫머리가 다르면 예약을 누르지 않는다', async t => {
+  for (const scene of [{ pre: { date: 'Dec 12, 2026' } }, { pre: { time: '15:00' } }, { pre: { zone: 'GMT+8' } },
+    { pre: { zone: undefined } }, { pre: { schedule: false } }, { caption: '다른 편의 글' }]) {
+    const { report, posts, dataset } = await runTikTok(t, 'none', [], 0, false, scene);
+    assert.match(report.error, /TT_PRE/);
+    assert.equal(posts.length, 0);
+    assert.equal(dataset.synkSubmitted, undefined);
+  }
+});
+
+test('TikTok 재실행은 남은 같은 편의 공간에서 이어 예약하고 영상을 다시 올리지 않는다', async t => {
+  const { report, files, posts, calls } = await runTikTok(t, 'none', [], 0, false, { leftover: 'same', spaces: [leftoverSpace] });
+  assert.equal(report.ok, true, report.error);
+  assert.deepEqual(files, []);
+  assert.equal(posts.length, 1);
+  // 목록을 본 새 공간(81)을 닫고 7번에서 이은 뒤 7번도 닫는다.
+  const finished = calls.filter(c => !c.stage).map(c => c.script.match(/taskSpace\((\d+)\)/)[1]);
+  assert.deepEqual(finished, ['81', '7']);
+});
+
+test('TikTok 남은 공간에서 이미 예약을 눌렀거나 같은 편의 공간이 여럿이면 새로 올리지도 누르지도 않는다', async t => {
+  for (const [scene, error] of [[{ submitted: true, spaces: [leftoverSpace] }, /이미 눌렀습니다/],
+    [{ spaces: [leftoverSpace, { ...leftoverSpace, id: 8 }] }, /여럿입니다/]]) {
+    const { report, files, posts } = await runTikTok(t, 'none', [], 0, false, { leftover: 'same', ...scene });
+    assert.match(report.error, error);
+    assert.deepEqual(files, []);
+    assert.equal(posts.length, 0);
+  }
+});
+
+test('TikTok 남은 공간이 다른 편이거나 도구의 것이 아니면 새로 올린다', async t => {
+  for (const scene of [{ leftover: '다른 지문', spaces: [leftoverSpace] },
+    { spaces: [{ ...leftoverSpace, ownership: 'user' }, { ...leftoverSpace, name: 'synk-tiktok-reply' }, { ...leftoverSpace, profileId: 'Profile 7' }] }]) {
+    const { report, files, posts } = await runTikTok(t, 'none', [], 0, false, scene);
+    assert.equal(report.ok, true, report.error);
+    assert.deepEqual(files, ['video.mp4', 'cover.png']);
+    assert.equal(posts.length, 1);
+  }
 });

@@ -91,6 +91,14 @@ export function classifyTikTokModal(dlgText, buttons) {
   return { action: 'abort', reason: '예약 확인 창을 판별할 수 없습니다. ' + text };
 }
 
+// 콘텐츠 검사 둘(음악, 내용)이 모두 「No issues found」일 때만 pass다. 글이 사라진 것이나 하나만 끝난 것은 통과가 아니다.
+export function classifyTikTokChecks(text) {
+  if (/Checking in progress/i.test(text)) return 'checking';
+  if (/Something went wrong/i.test(text)) return 'retry';
+  if ((text.match(/No issues found/gi) || []).length >= 2) return 'pass';
+  return 'unknown';
+}
+
 export function assertFacebookRows(count) {
   if (count !== 1) throw new Error('DATE_ROWS_COUNT=' + count + ' Facebook 단독 예약을 중단합니다.');
 }
@@ -130,7 +138,7 @@ export function validateYouTubeSlot(slot, snap) {
 
 export function validateTikTokSlot(slot, pre) {
   if (pre.date !== slot.dateLabel || pre.time !== slot.hour24 + ':' + slot.minute || !pre.schedule ||
-      (pre.zone && !/^(?:GMT|UTC)\+0?9(?::00)?$/i.test(pre.zone)))
+      !/^(?:GMT|UTC)\+0?9(?::00)?$/i.test(pre.zone || ''))
     throw new Error('TT_PRE 예약 일시 불일치 ' + JSON.stringify(pre));
 }
 
@@ -360,7 +368,11 @@ export function stageEpisode(job, root, tag) {
   const cover = slash(path.join(dir, 'cover.png')), cap = slash(path.join(dir, 'cap.txt'));
   fs.copyFileSync(job.files.cover, cover);
   fs.writeFileSync(cap, job.caption, 'utf8');
-  return { video, cover, cap, caption: job.caption, keyword: job.keyword, slot: job.slot, ai: job.ai };
+  const staged = { video, cover, cap, caption: job.caption, keyword: job.keyword, slot: job.slot, ai: job.ai };
+  // 남은 올리기 쪽이 같은 영상, 표지, 글, 시각, AI 표시로 채운 것인지 가리는 지문이다.
+  if (job.platform === 'tiktok') staged.form = sha256(JSON.stringify([
+    sha256(fs.readFileSync(video)), sha256(fs.readFileSync(cover)), job.caption, job.time, job.ai]));
+  return staged;
 }
 
 // 모든 브라우저 조작은 ego-browser의 p1에서 한다. 실패한 조작은 자동 재시도하지 않는다.
@@ -899,10 +911,13 @@ async function tikTokPre(page) {
       e.parentElement?.innerText.trim() === 'Schedule');
     const schedule = radio ? (radio.checked ?? radio.getAttribute('aria-checked') === 'true')
       : document.querySelector('[data-e2e="post_video_button"]')?.innerText.trim() === 'Schedule';
+    // 시간대는 「(GMT+9) Local Time」처럼 입력 칸 값으로만 보일 때가 있다.
+    const zone = /(?:GMT|UTC)[+-]\d{1,2}(?::\d\d)?/i;
+    const zoned = [...document.querySelectorAll('input')].map(e => e.value || '').find(v => zone.test(v)) || body;
     return {
       date: field(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/, 'date'),
       time: field(/^\d\d:\d\d$/, 'time'),
-      zone: body.match(/(?:GMT|UTC)[+-]\d{1,2}(?::\d\d)?/i)?.[0], schedule,
+      zone: zoned.match(zone)?.[0], schedule,
     };
   });
 }
@@ -974,19 +989,107 @@ export async function handleTikTokModal(page, dialog) {
   }
 }
 
-async function waitForChecks(page) {
-  let checking = false;
-  await waitFor(page, async () => {
-    const text = await page.evaluate(() => document.body.innerText);
-    if (/Checking in progress/i.test(text)) checking = true;
-    else if (checking || (text.match(/No issues found/gi) || []).length >= 2) return true;
-    return false;
-  }, 'TikTok 콘텐츠 검사', 65000);
+// ego는 도중에 연결이 끊길 수 있어 한 호출에서는 4분까지만 기다리고, 덜 끝났으면 진행 상황을 돌려준다.
+// 검사 한 번에 15분, Retry는 세 번까지다. 넘으면 예약을 누르지 않고 멈춘다.
+export async function waitForChecks(page, { waited = 0, retries = 0 } = {}) {
+  const started = Date.now();
+  let last = started, unknownSince = null;
+  for (;;) {
+    const text = await page.evaluate(() => {
+      const editor = document.querySelector('div.public-DraftEditor-content')?.innerText;
+      const body = document.body.innerText;
+      return editor ? body.replace(editor, '') : body;
+    });
+    const state = classifyTikTokChecks(text);
+    if (state === 'pass') return { pending: false };
+    const at = text.search(/Music copyright check|Content check lite/i);
+    const seen = ' ' + text.slice(Math.max(0, at)).replace(/\s+/g, ' ').trim().slice(0, 300);
+    const now = Date.now();
+    waited += now - last;
+    last = now;
+    if (state === 'retry') {
+      if (retries >= 3) throw new Error('TikTok 콘텐츠 검사 오류가 Retry 세 번 뒤에도 남았습니다.' + seen);
+      retries++;
+      waited = 0;
+      unknownSince = null;
+      await click(page, leaves + ',a', 'Retry', { leafOnly: true });
+      await page.waitForTimeout(15000);
+      last = Date.now();
+    } else {
+      // 검사 시작 전과 결과로 바뀌는 사이에는 글이 잠깐 비므로 1분은 더 본다.
+      unknownSince = state === 'unknown' ? unknownSince ?? now : null;
+      if (unknownSince !== null && now - unknownSince >= 60000)
+        throw new Error('TikTok 콘텐츠 검사가 이상 없음 둘로 끝나지 않았습니다.' + seen);
+      if (waited >= 900000) throw new Error('대기 시간 초과 TikTok 콘텐츠 검사.' + seen);
+      if (now - started >= 240000 && unknownSince === null) return { pending: true, waited, retries };
+      await page.waitForTimeout(5000);
+    }
+  }
 }
 
-export async function bookTikTok(page, job) {
+function tikTokForm(change) {
+  const data = document.documentElement.dataset;
+  const before = { form: data.synkForm, submitted: data.synkSubmitted };
+  if (change?.form) data.synkForm = change.form;
+  if (change?.submitted) data.synkSubmitted = '1';
+  return before;
+}
+
+function checkTikTokForm(mark, form) {
+  if (mark.form !== form) throw new Error('TikTok 올리기 쪽이 이 편의 것이 아닙니다.');
+  if (mark.submitted) throw new Error('이 올리기 쪽에서 예약을 이미 눌렀습니다. TikTok Studio 목록과 남은 작업 공간을 직접 확인하세요.');
+}
+
+// 앞 실행이 다 채워 두고 멈춘 같은 편의 작업 공간을 찾는다. 번호는 ego가 다시 켜지면 바뀌므로 쪽에 남긴 지문으로 가린다.
+export async function findTikTokForm(form, currentSpace) {
+  const found = [];
+  for (const entry of await listTaskSpaces()) {
+    if (entry.id === currentSpace || entry.ownership !== 'agent' || entry.profileId !== 'Profile 8' ||
+        !entry.name?.startsWith('synk-book-tiktok-')) continue;
+    try {
+      const page = (await taskSpace(entry.id)).page('p1');
+      const mark = await page.evaluate(tikTokForm);
+      if (mark.form === form) found.push({ id: entry.id, mark });
+    } catch (err) { console.log('남은 작업 공간을 읽지 못함 ' + entry.name + ' ' + err.message); }
+  }
+  if (found.length > 1) throw new Error('같은 편을 채운 TikTok 작업 공간이 여럿입니다.');
+  if (found.length) checkTikTokForm(found[0].mark, form);
+  return found[0]?.id;
+}
+
+export async function submitTikTok(page, job, progress) {
+  checkTikTokForm(await page.evaluate(tikTokForm), job.form);
+  const checks = await waitForChecks(page, progress);
+  if (checks.pending) return checks;
+  const pos = await point(page, '[data-e2e="post_video_button"]', 'Schedule', { delay: 500 });
+  const pre = await tikTokPre(page);
+  console.log('TT_PRE:' + JSON.stringify(pre));
+  validateTikTokSlot(job.slot, pre);
+  const head = s => [...normalize(s || '').replace(/[\u200b\uFEFF]/g, '').replace(/\s+/g, ' ').trim()].slice(0, 40).join('');
+  const written = await page.evaluate(s => document.querySelector(s)?.innerText, 'div.public-DraftEditor-content');
+  if (head(written) !== head(job.caption)) throw new Error('TT_PRE 글 첫머리 불일치 ' + head(written));
+  // 누르기 바로 앞에서 표시를 남겨, 다시 돌리거나 겹쳐 돌려도 같은 쪽에서 두 번 누르지 않는다.
+  checkTikTokForm(await page.evaluate(tikTokForm, { submitted: true }), job.form);
+  await page.mouse.click(pos.x, pos.y);
+  const outcome = await waitFor(page, async () => {
+    const dialog = await page.evaluate(dialogAction);
+    return dialog || await page.evaluate(() => /\/tiktokstudio\/content/.test(location.pathname) ||
+      /scheduled successfully|video has been scheduled/i.test(document.body.innerText));
+  }, 'TikTok 예약 응답');
+  if (outcome !== true) {
+    await handleTikTokModal(page, outcome);
+    await waitFor(page, () => page.evaluate(() => /\/tiktokstudio\/content/.test(location.pathname) ||
+      /scheduled successfully|video has been scheduled/i.test(document.body.innerText)), 'TikTok 예약 확인');
+  }
+  await page.waitForTimeout(3000);
+  return validateVerification('tiktok', await scanTikTok(page, job));
+}
+
+export async function bookTikTok(page, job, findForm) {
   const before = await scanTikTok(page, job);
   if (before.hasPost) return { ...validateVerification('tiktok', before), existing: true };
+  const leftover = await findForm?.(job.form);
+  if (leftover != null) return { pending: true, resumeSpace: leftover };
   await page.goto(ttRoot + 'upload?from=webapp&lang=en', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForSelector('input[type=file]', { state: 'attached', timeout: 40000 });
   await page.setInputFiles('input[type=file]', [job.video]);
@@ -1005,24 +1108,8 @@ export async function bookTikTok(page, job) {
   await setTikTokSlot(page, job.slot);
   await click(page, leaves, 'Show more', { allowDomClick: true });
   if (job.ai) await enableAi(page);
-  await waitForChecks(page);
-  const pos = await point(page, '[data-e2e="post_video_button"]', 'Schedule', { delay: 500 });
-  const pre = await tikTokPre(page);
-  console.log('TT_PRE:' + JSON.stringify(pre));
-  validateTikTokSlot(job.slot, pre);
-  await page.mouse.click(pos.x, pos.y);
-  const outcome = await waitFor(page, async () => {
-    const dialog = await page.evaluate(dialogAction);
-    return dialog || await page.evaluate(() => /\/tiktokstudio\/content/.test(location.pathname) ||
-      /scheduled successfully|video has been scheduled/i.test(document.body.innerText));
-  }, 'TikTok 예약 응답');
-  if (outcome !== true) {
-    await handleTikTokModal(page, outcome);
-    await waitFor(page, () => page.evaluate(() => /\/tiktokstudio\/content/.test(location.pathname) ||
-      /scheduled successfully|video has been scheduled/i.test(document.body.innerText)), 'TikTok 예약 확인');
-  }
-  await page.waitForTimeout(3000);
-  return validateVerification('tiktok', await scanTikTok(page, job));
+  await page.evaluate(tikTokForm, { form: job.form });
+  return submitTikTok(page, job);
 }
 
 // evaluate가 독립 실행되므로 열린 shadow root도 이 함수 안에서 찾는다.
@@ -1348,7 +1435,7 @@ export function egoRunner({ root, script }) {
   return output;
 }
 
-function jobScript(platform, space, staged) {
+function jobScript(platform, space, staged, progress) {
   const open = space === null
     ? 'taskSpace(' + JSON.stringify('synk-book-' + platform + '-' + Date.now()) + ', { profileId: ' + JSON.stringify(profiles[platform]) + ' })'
     : 'taskSpace(' + space + ')';
@@ -1369,7 +1456,7 @@ function jobScript(platform, space, staged) {
     ...(facebook
       ? [chooseFile, searchFacebook, facebookOnly, assertFacebookRows, facebookDateGuard, facebookSlotDom, validateFacebookSlot, setFacebookSlot]
       : [scanTikTok, tikTokPre, setTikTokSlot, enableAi, dialogAction, classifyTikTokModal,
-        handleTikTokModal, waitForChecks, validateTikTokSlot]),
+        handleTikTokModal, classifyTikTokChecks, waitForChecks, tikTokForm, checkTikTokForm, findTikTokForm, submitTikTok, validateTikTokSlot]),
     fn,
   ];
   return [
@@ -1378,7 +1465,8 @@ function jobScript(platform, space, staged) {
     ...(facebook ? ['const metaUrl = ' + metaUrl.toString() + ';'] : []),
     ...helpers.map(helper => helper.toString()),
     'const task = await ' + open + ';',
-    'const verified = await ' + fn.name + '(task.page("p1"), ' + JSON.stringify(staged) + ');',
+    'const verified = await ' + (progress ? 'submitTikTok' : fn.name) + '(task.page("p1"), ' + JSON.stringify(staged) +
+      (facebook ? '' : ', ' + (progress ? JSON.stringify(progress) : 'form => findTikTokForm(form, task.spaceId)')) + ');',
     'console.log("' + markers[platform] + '" + JSON.stringify({ ...verified, spaceId: task.spaceId }));',
   ].join('\n');
 }
@@ -1405,6 +1493,8 @@ export function buildReceipt(job, staged, verified) {
   return row;
 }
 
+const finishScript = space => 'const task = await taskSpace(' + space + ');\nawait task.finish({ keep: [] });';
+
 async function executeJobs(jobs, opts, runner) {
   const root = path.join(os.tmpdir(), 'synk-browser-book-' + randomUUID());
   fs.mkdirSync(root);
@@ -1419,8 +1509,20 @@ async function executeJobs(jobs, opts, runner) {
       for (const [index, job] of jobs.entries()) {
         if (job.platform !== platform || job.skip) continue;
         const staged = stageEpisode(job, root, platform + '-' + index);
-        const output = await run(jobScript(platform, space, staged), staged);
-        const result = validateVerification(platform, parseTagJson(output, markers[platform], { strict: true }));
+        const read = async progress => parseTagJson(
+          await run(jobScript(platform, space, staged, progress), staged), markers[platform], { strict: true });
+        let answer = await read();
+        // 검사가 덜 끝났으면 같은 작업 공간을 다시 열어 이어 기다린다. 영상은 다시 올리지 않는다.
+        for (let round = 0; platform === 'tiktok' && answer?.pending === true; round++) {
+          const next = answer.resumeSpace ?? answer.spaceId;
+          if (!Number.isSafeInteger(next) || next < 1 || (round && next !== space)) throw new Error('ego 작업 공간 번호 불일치');
+          if (round >= 30) throw new Error('대기 시간 초과 TikTok 콘텐츠 검사');
+          // 앞 실행이 남긴 공간으로 옮길 때는 이번에 목록을 보려고 연 공간을 닫는다.
+          if (answer.resumeSpace != null && Number.isSafeInteger(answer.spaceId) && answer.spaceId !== next) await run(finishScript(answer.spaceId));
+          space = next;
+          answer = await read({ waited: answer.waited ?? 0, retries: answer.retries ?? 0 });
+        }
+        const result = validateVerification(platform, answer);
         if (result.spaceId != null) {
           if (!Number.isSafeInteger(result.spaceId) || result.spaceId < 1 || (space !== null && result.spaceId !== space))
             throw new Error('ego 작업 공간 번호 불일치');
@@ -1431,7 +1533,7 @@ async function executeJobs(jobs, opts, runner) {
           throw new Error('YouTube 예약 확인 후 채널 원복 실패 ' + job.channel.restoreHandle);
       }
       // 중단, 검증 실패, 장부 쓰기 실패 때는 절대 여기까지 오지 않는다.
-      if (space !== null) await run('const task = await taskSpace(' + space + ');\nawait task.finish({ keep: [] });');
+      if (space !== null) await run(finishScript(space));
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 });
