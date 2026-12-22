@@ -1486,3 +1486,20 @@ test('12-09 교차 검수 GA4 — 14시 실사 칸의 레거시 오팔린실사 
   assert.equal(realRows[0].format, 'PULSE실사');
   assert.deepEqual(realRows[0].v24.sort((a, b) => a - b), [100, 300]);
 });
+
+test('미등록 경고는 같은 편과 계정에서 같은 게시물의 뒤이은 삭제만 반영한다', () => {
+  const now = Date.now(), at = new Date(now - 3600000).toISOString();
+  const post = { 상태: '게시됨', 시각: at, 계정: 'lab-youtube', 주소: 'https://www.youtube.com/shorts/abcdefghijk' };
+  const gone = { ...post, 상태: '지움', 주소: 'https://www.youtube.com/watch?v=abcdefghijk' };
+  const count = (...판) => 도구.unregisteredOf({
+    folders: new Map([['test', { folder: 'test', result: { 판 } }]]),
+  }, new Set(), now).length;
+  assert.equal(count(post, gone), 0);
+  assert.equal(count(post, { ...gone, 상태: '삭제됨' }), 0);
+  assert.equal(count(post, gone, post), 1);
+  assert.equal(count(post, { ...gone, 계정: 'pulse-youtube' }), 1);
+  assert.equal(count(post, { ...gone, 주소: 'https://www.youtube.com/shorts/1234567890x' }), 1);
+  assert.equal(count(post, { ...gone, 주소: null }), 1);
+  assert.equal(count({ ...post, 주소: null }, gone), 1);
+  assert.equal(count({ ...post, 주소: 'https://www.instagram.com/reel/abcdefghijk/' }, gone), 1);
+});

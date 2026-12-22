@@ -821,7 +821,15 @@ function unregisteredOf(index, registeredKeys, now, connections = new Map()) {
     covered.set(`${l.folder}|${l.account}`, (covered.get(`${l.folder}|${l.account}`) || 0) + 1);
   }
   for (const info of index.folders.values()) {
-    for (const p of 연결.resultRows(info.result)) {
+    // 삭제 행은 원래 게시 시각을 그대로 쓸 수 있어 이력 순서와 같은 계정의 게시물 번호로 판별한다.
+    const history = 연결.resultRows(info.result);
+    const removed = new Map();
+    for (const [i, row] of history.entries()) {
+      if (!row?.계정 || !['지움', '삭제됨'].includes(row.상태)) continue;
+      const key = 판정.postIdOf(row.주소)?.key;
+      if (key) removed.set(row.계정 + '|' + key, i);
+    }
+    for (const [i, p] of history.entries()) {
       if (!p || p.상태 !== '게시됨') continue;
       const at = Date.parse(p.시각);
       if (!Number.isFinite(at) || at < now - RECENT_DAYS * 86_400_000 || at > now) continue;
@@ -833,6 +841,7 @@ function unregisteredOf(index, registeredKeys, now, connections = new Map()) {
         continue;
       }
       // 텔레그램 · 샤오훙수 · 스레드 · RUTUBE는 「게시 주소로 추가」로 등록하는 플랫폼이 아니다 — 서버 하루 숫자가 들어오면 판정한다(11-19)
+      if (removed.get(p.계정 + '|' + id.key) > i) continue;
       if (registeredKeys.has(id.key) || !판정.API_PLATFORMS.has(id.platform)) continue;
       out.push({ folder: info.folder, account: p.계정 || null, url: p.주소, at });
     }
