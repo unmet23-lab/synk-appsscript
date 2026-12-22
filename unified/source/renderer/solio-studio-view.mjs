@@ -104,6 +104,9 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
 .studio .st-order .st-amount{font-size:30px}
 .studio .st-order section{padding:0}
 .studio .st-order button:not(.primary){background:transparent;border:0;padding-left:0;color:#ccc;text-decoration:underline;text-underline-offset:4px}
+.studio .st-order button.st-cancel{color:#ffb6aa;text-decoration:none;font-size:13px}
+.studio .st-order .studio-row details{border:0;margin:0;color:#aaa;padding:0;font-size:13px}
+.studio .st-master>p{font-size:13px;margin-top:14px}
 .studio .st-flowplot::after{content:'0원';position:absolute;right:0;bottom:50%;font:11px/1.6 SUIT,sans-serif;color:#bbb}
 .studio .st-flowplot,.studio .st-ticks{padding-right:24px}
 .studio .st-ticks small{white-space:pre-line}

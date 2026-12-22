@@ -14,7 +14,8 @@ export function mount(ui){
     return money(known.reduce((n,r)=>n+r[key],0))+(known.length<list.length?' 외 금액 미확인 '+(list.length-known.length)+'건':'');
   }
   const head=el('h2','주문 관리');
-  const [query,search]=field('고객 코드, 품목 또는 건번호 검색','search');
+  const [query,search]=field('주문 검색','search');
+  search.placeholder='고객 코드, 품목, 번호';
   const filters=el('select');filters.setAttribute('aria-label','주문 상태');
   const filterSet={'모든 주문':()=>true,'답이 없는 견적':r=>r.pending,'받을 잔금':r=>r.balance>0,
     '입금 확인 필요':r=>r.confirmed&&r.balance===null,'오늘 전달':r=>r.date===today&&r.confirmed&&!r.delivered,
@@ -50,18 +51,20 @@ export function mount(ui){
     select(...chosen);
   }
   function show(r){
-    detail.replaceChildren(el('h3',r.item||'품목 확인 필요'),p([r.source,r.id].join('  ')),
+    detail.replaceChildren(el('h3',r.item||'품목 확인 필요'),p(r.source),
       pre([r.state,r.date,r.time,r.amount==null?'금액 확인 필요':money(r.amount)].filter(Boolean).join('   ')));
+    const identity=el('details');identity.append(el('summary','주문 번호 확인'),pre(r.id));
     if(r.balance!=null)detail.append(el('div',(r.balance<0?'초과 입금 ':'잔금 ')+money(Math.abs(r.balance)),'st-amount'));
     if(r.due)detail.append(p(r.due+' 수금 예정'));
     if(!r.version){
+      detail.append(identity);
       detail.append(p(r.blocked?'원래 자료와 예약을 다시 대조하세요.':r.action?'견적 비서에서 원문과 입금을 대조한 뒤 처리하세요.':'가져온 예약은 첫 설정에서 관리합니다.'));
       if(r.action)detail.append(button('원래 업무 열기',()=>goMail(r.action),true));
       return;
     }
     const update=async(op,extra={})=>{await save({op,id:r.id,version:r.version,...extra});refresh();};
     if(nextByState[r.state])detail.append(p(nextByState[r.state]));
-    detail.append(button('견적과 고객 회신 열기',()=>goOrder(r.id)));
+    detail.append(row(button('견적과 고객 회신 열기',()=>goOrder(r.id)),identity));
     if(r.refunded!=null)detail.append(p('받은 금액 '+money(r.paid)+' / 실제 환불 '+money(r.refunded)));
     if(r.state==='취소'){detail.append(p('이 주문은 취소되었습니다. 이전 회신은 사용할 수 없습니다.'));return;}
     if(r.state==='회신 대기'){
@@ -106,7 +109,7 @@ export function mount(ui){
       for(const prior of rows.filter(t=>t.code===c.code&&t.id!==r.id))history.append(p(prior.date+'  '+prior.item+'  '+prior.state));
     }
     renderHistory();choice.onchange=renderHistory;
-    detail.append(choice,history,button('고객 연결 저장',()=>update('link',{code:choice.value})));
+    detail.append(choice,history,button('고객 연결 저장',()=>update('link',{code:choice.value}),true));
     if(!r.delivered){
       const stop=group('');
       detail.append(el('section'),button('주문 취소 검토',()=>{
@@ -120,6 +123,7 @@ export function mount(ui){
           await update('cancel',{approved:true,refundChecked:true,refund:refund.valueAsNumber});
         }));
       }),stop);
+      stop.previousElementSibling.classList.add('st-cancel');
     }
   }
   const shortcut=(label,name,total)=>{
@@ -149,7 +153,7 @@ export function mount(ui){
   people.append(p('고객에게 공개되지 않습니다. 같은 이름이어도 다른 코드를 사용하세요.'),group('st-grid',nameBox,memoBox),editing,
     row(...customers.map(c=>button(c.code,()=>{edit(c);memo.focus();}))));
   people.classList.add('st-customers');
-  master.append(head,intro,group('st-grid',query,filters),list,people,el('section'),
+  master.append(head,intro,group('st-grid',query,filters),list,people,
     p('견적 전달 이틀 뒤부터 회신을 확인합니다. 입금 미확인 건은 잔금 합계에서 제외합니다.'));
   main.append(layout);
   search.oninput=filters.onchange=draw;draw();

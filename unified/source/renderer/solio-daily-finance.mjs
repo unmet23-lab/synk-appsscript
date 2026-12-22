@@ -61,7 +61,7 @@ export function mount({model,el,row,group,p,pre,title,button,field,main,money,sa
         const show=values.length<=3&&values.every(v=>Math.abs(v.balance)<1000000);
         chart.append(bar);ticks.append(el('small',(i?x.date.slice(5).replace('-','/'): '시작')+(show?'\n'+money(x.balance):'')));
       });
-      right.append(el('h3','잔액 변동일'),chart,ticks);
+      right.append(el('h3','시작 잔고와 날짜별 마감 잔액'),chart,ticks);
     }
     for(const x of f.flow){
       const day=group('st-cash',group('',el('span',x.date),el('strong','잔액 '+money(x.balance))));
