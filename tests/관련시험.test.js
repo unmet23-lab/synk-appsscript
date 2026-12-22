@@ -292,6 +292,38 @@ test('고르기 — 기록 전용 경로는 글로 고르지 않는다: 트랙 �
     'paths-ignore 목록을 못 읽으면 기록 경로를 가르지 못하니 예전처럼 넓게 고른다');
 });
 
+test('고르기 — 문서는 읽기 지도가 아는 시험이면 읽은 기록으로만 고르고, 지도 뒤에 바뀐 시험과 코드 경로는 예전대로 글로 고른다(12-22)', (t) => {
+  const root = 저장소(t, {
+    'tests/적기만.test.js': "const 가짜 = 'docs/안내문.md'; const 겉 = '화면꾸밈.css'; require('../tools/가나다라.js');\n",
+    'tests/정말읽기.test.js': "fs.readFileSync('docs/안내문.md', 'utf8');\n",
+    'tools/가나다라.js': '', 'docs/안내문.md': '', 'docs/화면꾸밈.css': '',
+  });
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', ...a], { cwd: root, stdio: 'pipe', encoding: 'utf8' }).trim();
+  const 지도 = { run: 7, sha: g('rev-parse', 'HEAD'), 시험: {
+    'tests/적기만.test.js': { 읽음: ['tools/가나다라.js'], 폴더: [], 무늬: [] },
+    'tests/정말읽기.test.js': { 읽음: ['docs/안내문.md'], 폴더: [], 무늬: [] },
+  } };
+  const 고름 = (바뀐, 쓸 = 지도) => 관련.고르기({ root, 바뀐, 지도: 쓸 }).시험;
+  assert.deepEqual(고름(['docs/안내문.md']), ['tests/정말읽기.test.js'], '경로를 적기만 한 시험은 뺀다');
+  assert.deepEqual(고름(['docs/화면꾸밈.css']), [], '화면 파일은 이름만 같은 시험을 뺀다');
+  assert.deepEqual(고름(['docs/안내문.md', 'tools/가나다라.js']), ['tests/적기만.test.js', 'tests/정말읽기.test.js'], '코드 경로가 같이 바뀌면 그 까닭으로 고른다');
+  assert.deepEqual(고름(['docs/안내문.md'], null), ['tests/적기만.test.js', 'tests/정말읽기.test.js'], '지도가 없으면 글로 고른다');
+  assert.deepEqual(고름(['docs/안내문.md'], { ...지도, sha: '0'.repeat(40) }), ['tests/적기만.test.js', 'tests/정말읽기.test.js'], '지도의 판을 모르면 글로 고른다');
+  fs.appendFileSync(path.join(root, 'tests/적기만.test.js'), '// 고침\n');
+  assert.deepEqual(고름(['docs/안내문.md']), ['tests/적기만.test.js', 'tests/정말읽기.test.js'], '지도 뒤에 바뀐 시험은 글로도 고른다');
+});
+
+test('고르기 — 화면 파일은 확장자를 뺀 이름만으로 고르지 않는다: 주소 /profile을 적은 시험은 profile.css에 안 붙고 profile.js에는 붙는다(12-22)', (t) => {
+  const root = 저장소(t, {
+    'tests/주소.test.mjs': "await fetch(주소 + '/profile');\n",
+    'tests/화면.test.mjs': "read(path.join(앱, 'profile.css'));\n",
+    'experiences/a/profile.css': '', 'experiences/a/profile.js': '',
+  });
+  const 고름 = (바뀐) => 관련.고르기({ root, 바뀐, 지도: null }).시험;
+  assert.deepEqual(고름(['experiences/a/profile.css']), ['tests/화면.test.mjs']);
+  assert.deepEqual(고름(['experiences/a/profile.js']), ['tests/주소.test.mjs']);
+});
+
 test('고르기 — 지도가 모르는 시험(지도를 못 받음·지도 뒤에 생김)은 기록 경로가 섞이면 records-check.yml 목록으로 고른다(10-22)', (t) => {
   const root = 저장소(t, {
     '.github/workflows/records-check.yml': 기록흐름,

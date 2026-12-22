@@ -16,6 +16,7 @@
  *   ② 지도: 그 시험(과 그 시험이 띄운 자식)이 바꾼 파일을 읽거나 쟀거나, 그 파일이 든 폴더를 나열했거나, `git ls-files`의 무늬에 걸리면.
  *   ③ 시험에 적힌 경로와 파일 이름을 대조한다. 다른 이름의 일부와 흔한 이름 단독 표기는 제외한다.
  *      시험에서 시작하는 상대 모듈 참조도 따라가므로 도우미를 거치는 시험은 읽기 지도가 없어도 고른다.
+ *      읽기 지도가 아는 시험은 문서(.md)를 지도의 「읽음」으로만 고른다(12-22, 고르기의 적기만함).
  *      기록 전용 경로(트랙·결정·현장노트 …)는 글로 고르지 않는다(10-22). 내커밋·바로올리기·짝검사 시험은 트랙 경로를 가짜 저장소의
  *      파일 이름으로만 적는데도 트랙을 같이 올리는 push마다 이 규칙에 붙었고, PC가 바쁠 때 내커밋·바로올리기는 각 11분 남짓 걸렸다
  *      (현장노트 시험_화면확인).
@@ -60,6 +61,7 @@ const 지도파일이름 = 'test-read-map.json';
 const 받기간격ms = 6 * 3600e3;
 const 받기쉼ms = 30 * 60e3; // 받기에 실패하면(아직 artifact가 없거나 gh가 안 되면) 이만큼은 다시 묻지 않는다
 const 받기전체ms = 120e3; // 실행 목록을 받은 뒤 지도 내려받기 전체에 쓰는 시간 상한
+const 문서끝 = /\.(?:md|css|html|txt)$/i;
 const 흔한이름 = new Set(['index.html', 'index.js', 'index.mjs', 'index.cjs', 'README.md', 'package.json', 'package-lock.json', 'main.js', 'app.js', 'app.mjs',
   'core.mjs', 'SKILL.md', 'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore',
   'paused.json', '목록.json', '상태.json', '결과.json', '기록.jsonl', '설계.md', 'settings.json', 'docs.json', 'policy.json', 'cases.json',
@@ -372,7 +374,8 @@ function 글판정(p) {
   const 줄기 = path.posix.parse(이름).name;
   // ESM(.mjs)은 확장자 없는 import가 불가하므로 3~4자 한글 일반어('보내기' 등)는 경로 구분자(/) 또는 '+ .mjs' 문자열 조합일 때만 잡고, 영문 6자 이상과 5자 이상 한글은 기존대로 유지한다.
   const 짧은한글mjs = 확장자 === '.mjs' && /[가-힣]/.test(줄기) && 줄기.length >= 3 && 줄기.length < 5;
-  const 줄기식 = 이름식 && (짧은한글mjs
+  // 문서와 화면 파일은 확장자를 빼고 부르지 않는다. profile.css를 고치면 주소 '/profile'을 적은 서버 시험이 붙었다(12-22).
+  const 줄기식 = 이름식 && !문서끝.test(이름) && (짧은한글mjs
     ? new RegExp(`(?:\\/${식문자(줄기)}(?=['"\`/]|\\.[${"'\"`"}])|['"\`/]${식문자(줄기)}['"\`]\\s*\\+\\s*['"\`]\\.mjs['"\`])`, 'u')
     : (줄기.length >= (/[가-힣]/.test(줄기) ? 3 : 6)
       && new RegExp("['\"`/]" + 식문자(줄기) + "(?=['\"`/]|\\.[${'\"`])")));
@@ -484,6 +487,11 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
   }
   const 원천 = 경로들.filter((p) => !기록인가(p));
   const 판정들 = 원천.map(글판정);
+  // 문서는 읽기 기록이 있는 시험이면 그 기록만 믿는다(12-22). 가짜 저장소의 파일 이름으로 문서 경로를 적었을 뿐인 시험이 문서를 고칠 때마다 붙었다.
+  // 지도 뒤에 바뀐 시험은 예전처럼 글로도 고른다. .md는 경로와 이름 모두, 화면 파일은 이름만 같을 때 뺀다.
+  const 지도뒤바뀜 = 쓸지도?.sha && 원천.some((p) => 문서끝.test(p)) ? git(root, ['-c', 'core.quotepath=false', 'diff', '--name-only', '-z', 쓸지도.sha, '--', ...new Set([...시험들].map((t) => t.split('/')[0]))]) : null;
+  const 바뀐시험 = 지도뒤바뀜 === null ? null : new Set(지도뒤바뀜.split('\0'));
+  const 적기만함 = (t, p, 왜) => Boolean(바뀐시험 && 쓸지도.시험[t] && !바뀐시험.has(t) && 문서끝.test(p) && (/\.md$/i.test(p) || 왜.startsWith('글에 이름')));
   const 모듈 = 원천.filter((p) => 모듈끝.test(p));
   const 파일들 = new Set([...추적, ...경로들]);
   const graphFiles = 모듈.length ? [...파일들].filter(p => 모듈끝.test(p)) : [];
@@ -553,9 +561,9 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
       const 경로글 = 글.replace(/\\+/g, '/');
       let 나머지;
       const 모듈밖 = () => 나머지 ??= (확정경로.length ? 참조밖(글, 확정경로).replace(/\\+/g, '/') : 경로글);
-      for (const 판정 of row ? row.hits.map(i => 판정들[i]) : 판정들) {
-        const 왜 = 판정(경로글, 모듈밖, 의존);
-        if (왜) { 고름(rel, 왜); break; }
+      for (const i of row ? row.hits : 판정들.keys()) {
+        const 왜 = 판정들[i](경로글, 모듈밖, 의존);
+        if (왜 && !적기만함(rel, 원천[i], 왜)) { 고름(rel, 왜); break; }
       }
     }
     if (!의존) continue;
