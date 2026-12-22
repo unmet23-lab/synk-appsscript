@@ -274,14 +274,14 @@ for (const 이름 of ['크레딧', '드리미나', '해피완']) 시험(`내기 
   await o.직원({ action: 'payment_confirm' }, '대표'); fs.rmSync(path.join(편, '받음해피완'), { recursive: true }); const 좋음 = await 모두(() => {}); for (const [이름, r] of Object.entries(좋음)) assert.deepEqual([r.코드, r.냄], [0, 2], `${이름}: ${r.글.slice(-1500)}`);
   // 캔버스는 주인 하나의 것이다 — 첫 첨부를 올리기 직전에 주인을 적고, 다른 주문 · 기본 캔버스 · 우리 편과 섞이면 아무것도 올리지 않는다
   const 주인들 = path.join(캔버스집, '캔버스주인'), 주인 = (id) => { try { return fs.readFileSync(path.join(주인들, `${id}.txt`), 'utf8'); } catch { return null; } }; assert.equal(주인('order-1'), o.번호); assert.deepEqual(좋음.드리미나.올림, ['order-1', 'order-1']);
-  쓰기(path.join(주인들, 'order-2.txt'), 'P-1111-AAAA'); 쓰기(path.join(캔버스집, '캔버스_ultra.txt'), 'base-1\n'); 쓰기(path.join(캔버스집, '캔버스_founder.txt'), 'order-1\n'); const 우리 = path.join(보관, '..', `우리-${path.basename(보관)}`);
+  쓰기(path.join(주인들, 'order-2.txt'), 'P-1111-AAAA'); 쓰기(path.join(캔버스집, '캔버스_ultra.txt'), 'base-1\n'); 쓰기(path.join(캔버스집, '캔버스_founder.txt'), 'order-1\n'); const 우리집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-pulse-own-')), 우리 = path.join(우리집, '꾸러미'); // 받을 곳이 꾸러미 옆 받음/이라, 임시 폴더 바로 아래에 두면 같은 때 도는 시험끼리 한 잠금을 다툰다
   쓰기(path.join(우리, '_순서.json'), [{ 순서: 1, id: '우리1', 폴더: '001', 파일: [], '빠진 파일': [], '판 수': 1, 길이: 5, 비율: '16:9', 소리: '끔' }]); 쓰기(path.join(우리, '001', '지시문.txt'), 지시문.C4.replace('@이미지 1 is the exact first frame of this video.\n', ''));
   try {
     // 우리 편이 먼저 쓴 전용 캔버스와 기본 캔버스도 주인이 남아, 손님 편이 나중에 들어오지 못한다
     for (const [id, ...인자] of [['own-1', '--캔버스', 'own-1'], ['base-1', '--계정', 'ultra']]) { const r = await 띄움('드리미나', 우리, ...인자).끝(); assert.equal(r.냄, 1, r.글.slice(-1500)); assert.equal(주인(id), '자사'); }
     for (const [까닭, ...인자] of [[/다른 손님 주문\(P-1111-AAAA\)/, 폴더, '--캔버스', 'order-2'], [/기본 캔버스에 올리지 않는다/, 폴더, '--캔버스', 'base-1'], [/우리 편이 쓰던 것/, 폴더, '--캔버스', 'own-1'], [/ID의 꼴이 아니다/, 폴더, '--캔버스', '../order-1'], [/우리 편의 캔버스 ID/, 우리, '--캔버스', 'order-1'], [/우리 편의 캔버스 ID/, 우리, '--계정', 'founder'], [/한 번에 한 주문의 꾸러미만/, 폴더, 우리, '--캔버스', 'order-1'], [/꾸러미에 없는 판/, 폴더, '없는판', '--캔버스', 'new-1'], [/상한/, 폴더, '--캔버스', 'new-1', '--상한', '1']]) { const r = await 띄움('드리미나', ...인자).끝(); assert.deepEqual([r.코드, r.냄, r.올림], [1, 0, []], r.글.slice(-1500)); assert.match(r.글, 까닭); }
     assert.deepEqual([주인('new-1'), 주인('new-2')], [null, null], '한 번도 올리지 않은 캔버스를 차지했다');
-  } finally { fs.rmSync(우리, { recursive: true, force: true }); }
+  } finally { fs.rmSync(우리집, { recursive: true, force: true }); }
   // 편 폴더를 그대로 꾸러미로 써도 받을 곳은 편 폴더의 받음/이고, 크레딧내기도 받을 곳을 따로 받는다
   for (const x of fs.readdirSync(폴더)) fs.renameSync(path.join(폴더, x), path.join(편, x)); fs.rmSync(path.join(편, '받음'), { recursive: true }); const 받은것 = (자리) => { try { return fs.readdirSync(path.join(편, 자리)).filter((x) => x.endsWith('.mp4')); } catch { return []; } };
   for (const [이름, 자리, ...더] of [['크레딧', '받음'], ['크레딧', '딴받음', '--받을곳', path.join(편, '딴받음')], ['드리미나', '받음', '--캔버스', 'solo-1'], ['해피완', '받음']]) { const 앞 = 받은것(자리).length, r = await 띄움(이름, 편, 'C1', ...더).끝(); assert.deepEqual([r.코드, r.냄], [0, 1], `${이름}: ${r.글.slice(-1500)}`); if (이름 !== '드리미나') assert.equal(받은것(자리).length, 앞 + 1, `${이름}: ${자리}`); }
