@@ -230,6 +230,7 @@ function 원격모드판정(옵션, env = process.env) {
   const 값 = String(env.SYNK_OPUS_REMOTE || '').trim().toLowerCase();
   if (['0', 'false', 'off'].includes(값)) return 'local';
   if (['1', 'true', 'on'].includes(값)) return 'remote';
+  if (require('./lib/일꾼PC우선.cjs').PC우선(env)) return 'local';
   return 'auto';
 }
 

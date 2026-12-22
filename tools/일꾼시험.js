@@ -188,6 +188,7 @@ function 판마다꾸러미({ 작업, 올리기, 돌기 }) {
  *  늘못씀: 이 PC에서는 다시 해도 일꾼을 못 쓴다(꺼 둠 · 열쇠 없음 · 다른 저장소 · 너무 큰 꾸러미) — 관련 시험은 그때 이 PC에서 다 돈다.
  *  그 밖의 못씀(서버를 못 켬 · 멎음 · 올리기 실패)은 git-publish-core가 관련시험.js에 일꾼못씀으로 넘겨, 이 PC가 한도 안에 다 돌 수 없는 판이면 시작하지 않고 멈춘다(12-18). */
 async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림초 = 150 }) {
+  if (require('./lib/일꾼PC우선.cjs').PC우선()) return { 못씀: '이 PC에서 우선 실행하도록 설정됨', 늘못씀: true };
   const 까닭 = 못쓰는까닭(root, 원격);
   if (까닭) return { 못씀: 까닭, 늘못씀: true };
   const 서버 = require('./일꾼서버.js');
@@ -1144,6 +1145,7 @@ function 개발자동시험(root, 시험, { env = process.env, platform = proces
   환경찾기 = require('./관련시험.js').환경시험, 수집 = 작업본패치수집, 저장소, 공개만 = false } = {}) {
   if (platform !== 'win32' || env.NODE_TEST_CONTEXT || env.SYNK_일꾼 === '끔' ||
     require('./lib/ego차례.js').가드꺼짐(env) || 시험.length < 8 || path.resolve(root) !== path.resolve(__dirname, '..')) return null;
+  if (require('./lib/일꾼PC우선.cjs').PC우선(env)) return null;
   const 기존 = p => /^tests\/[^:*?"<>|\\]+\.test\.[cm]?js$/.test(p);
   const 기존가능 = !공개만 && 시험.every(기존);
   // 별도 실행기나 수집기를 받은 호출에서 직접 SSH를 열어 그 계약을 우회하지 않는다.

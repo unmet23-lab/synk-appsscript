@@ -14,7 +14,8 @@ const 오류 = detail => Object.assign(new Error(detail), { detail });
 const 점검명령 = 서버.GPT점검명령;
 
 function 원격대상(옵션, env, 시험 = false) {
-  return !(옵션.로컬 || 시험 || env.CODEX_BIN || env.NODE_TEST_CONTEXT || 장부.가드꺼짐(env));
+  return !(옵션.로컬 || 시험 || env.CODEX_BIN || env.NODE_TEST_CONTEXT || 장부.가드꺼짐(env)
+    || (!옵션.원격 && require('./lib/일꾼PC우선.cjs').PC우선(env)));
 }
 
 async function 점검() {
