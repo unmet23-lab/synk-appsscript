@@ -113,7 +113,7 @@
       "currentUse": "pulse-tiktok",
       "assignment": "로그인 경로 확인",
       "security": "이번 점검 범위 밖",
-      "nextAction": "Ego Profile 7에 로그인. 틱톡 웹은 계정 전환이 없어 다른 틱톡을 같은 프로필에 넣으면 이 계정이 풀린다"
+      "nextAction": "2026-12-22 전용 프로필 Ego Profile 25(TikTok synkpulse)로 분리해 로그인 유지 확보(공용 Profile 7 세션 충돌 제거). 틱톡 웹은 계정 전환이 없어 이 프로필에는 @synkpulse만 둔다"
     },
     {
       "id": "instagram-vn-email",
@@ -1067,16 +1067,16 @@
       "loginIdentityRef": "tiktok-pulse-email",
       "loginAlias": "TikTok PULSE 이메일",
       "loginMethod": "이메일 가입·로그인",
-      "loginBrowser": "Ego · Profile 7",
+      "loginBrowser": "Ego · Profile 25 (TikTok synkpulse)",
       "loginMappingStatus": "confirmed",
-      "loginStatusLabel": "로그인 경로 확인",
-      "loginEvidenceAt": "2026-11-12",
+      "loginStatusLabel": "전용 프로필 로그인 확인",
+      "loginEvidenceAt": "2026-12-22",
       "loginCaveat": "유호님이 휴대폰에서 가입(자동 아이디 synk.lama) → 노트북 Ego에 로그인 → @synkpulse로 바꿈. 구글로 계속하기는 쓰지 않음",
       "loginSourcePaths": [
         "docs/마케팅/계정_가입현황.md",
         "docs/마케팅/sns-계정.json"
       ],
-      "loginSessionStatus": "11-12 프로필 편집 · 설정 화면 확인"
+      "loginSessionStatus": "2026-12-22 전용 프로필 Profile 25(TikTok synkpulse) QR 로그인 및 /passport/web/account/info/ username=synkpulse 확인"
     },
     "yuhokorean-facebook": {
       "loginIdentityRef": "meta-yuhokorean",

@@ -21,7 +21,7 @@ const 채널표 = {
   'yt-kr': { 계정: 'lab-nz-youtube', 이름: '유튜브', 프로필: 'Profile 7', 핸들: '@synkoriginals', 채널ID: 'UCN0hYfLSOCuaIc_f0QW2Iww' },
   ig: { 계정: 'pulse-instagram', 이름: '인스타그램', 프로필: 'Profile 21', 핸들: '@synkpulse' },
   x: { 계정: 'pulse-x', 이름: 'X', 프로필: 'Profile 7', 핸들: '@synk_pulse' },
-  tt: { 계정: 'pulse-tiktok', 이름: '틱톡', 프로필: 'Profile 7', 핸들: '@synkpulse' },
+  tt: { 계정: 'pulse-tiktok', 이름: '틱톡', 프로필: 'Profile 25', 핸들: '@synkpulse' },
 };
 const 채널키들 = Object.keys(채널표);
 const 유튜브키 = { en: 'yt-en', kr: 'yt-kr' };
