@@ -929,6 +929,14 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 
 ## 이력 훑기
 
+<a id="lazy-fetch-size-1222"></a>
+### 내용을 나중에 받는 사본(`blob:none`)에서 `git ls-tree -l`로 크기를 물으면 없는 파일을 하나씩 내려받는다 (2026-12-22 Claude)
+
+- 증상: 구글 서버의 공용 사본(`/opt/synk-worker/claude-repo.git`)에서 큰 파일을 찾으려고 `git ls-tree -r -l`을 돌렸더니 87초가 지나도 끝나지 않고, 작은 묶음 파일이 183개(7.4MB) 새로 생겼다.
+- 원인: `-l`은 파일마다 크기를 묻는다. 이 사본은 아직 받지 않은 파일을 물을 때마다 GitHub에서 따로 받아 오므로, 없는 파일 수만큼 접속과 묶음이 생긴다. 파일 여섯 개짜리 저장소로 재현했고, 한 줄마다 묶음이 하나씩 늘었다.
+- 고침: `GIT_NO_LAZY_FETCH=1 git ls-tree -r -l <커밋>`으로 묻는다. 없는 파일은 크기 자리에 `BAD`로 나오고 아무것도 받지 않는다. 이때도 끝 코드는 0이라 `BAD` 줄을 따로 센다. 이미 생긴 조각은 그 시각에 생긴 것만 골라 `git pack-objects`로 하나로 합치고, `git verify-pack`과 개수 대조가 맞은 뒤에만 지웠다(묶음 531개가 349개로).
+- 다시 확인: 앞뒤로 `ls objects/pack/*.pack | wc -l`이 같은지 본다.
+
 <a id="git-date-hangul-1220"></a>
 ### `git log --date=format:`에 한글을 넣으면 git이 1초에 몇 GB씩 잡다가 「Out of memory, realloc failed」로 죽는다 (2026-12-20 Claude)
 

@@ -954,6 +954,18 @@
 
 ## Claude 앱 세션
 
+<a id="claude-app-on-worker-1222"></a>
+### Claude 앱 세션을 구글 서버에서 연다: SSH 별칭과 연결 항목 하나면 되고 앱을 다시 켜지 않아도 잡힌다 (2026-12-22 Claude)
+
+- 왜: 여러 세션이 이 PC에서 git과 node를 쉬지 않고 띄워 낮에는 CPU가 거의 늘 차 있다. 같은 git 명령 한 번이 이 PC에서는 0.28초, 서버에서는 0.002초 걸렸다.
+- 쓰는 법: 앱에서 새 세션을 열 때 자리를 「SYNK 구글 서버」로, 폴더를 `~/SYNK-appsscript`로 고른다. 세션이 띄울 때는 `start_session`에 `target: "ssh"`, `host: "SYNK 구글 서버"`, `cwd: "~/SYNK-appsscript"`를 준다. 파일을 고치는 세션은 서버에서 `git worktree add -b <가지> ~/wt/<이름> origin/master`로 자기 사본을 뜬다. 사본 하나에 7.5초와 1.4GB, 그 안의 `npm ci`에 1초가 들었다.
+- 받아 오기: 서버에는 GitHub에 올리는 열쇠가 없어 커밋까지만 한다. 이 PC의 워크트리에서 `git fetch synk-worker:SYNK-appsscript <가지>`로 받아(2.9초) 바로올리기로 올린다.
+- 서버에 맡기지 않는 일: ego 브라우저, 블렌더 창과 어도비, Windows 앱, `.env.local`이나 열쇠가 드는 일. 그림, 소리, 영상, 글꼴, PDF 31,094개는 꺼내지 않은 사본이라 그런 파일을 보는 일도 이 PC에서 한다.
+- 알아 둘 것: 공식 안내에는 앱에서 연 세션의 Claude 로그인이 서버에도 최대 30일 저장될 수 있다고 나온다. 12-22에 연 세션에서는 서버의 `~/.claude/`에도, 세션이 받은 환경 변수의 이름에도 로그인 열쇠로 보이는 것이 없었다(값은 읽지 않았다). 그래도 서버의 `runner` 계정은 우리만 쓴다. 이 PC의 개인 지침, 스킬, 훅은 서버로 따라가지 않는다. 그래서 서버의 `~/.claude/CLAUDE.md`에 그 자리의 규칙을, `~/.claude/공통작업선호.md`에 공통 기준을 넣어 두었다(생년월일 줄은 뺐다). 이 PC의 공통 기준을 고치면 서버 것도 고친다.
+- 세운 것: 이 PC의 `~/.ssh/config` 끝에 있는 `synk-worker` 두 묶음, `~/.ssh/synk-worker-address.cjs`, `~/.claude/settings.json`의 `sshConfigs` 한 칸, 서버의 `~/SYNK-appsscript`와 `~/.claude/`. 스팟 서버는 다시 켜질 때마다 주소가 바뀌므로 별칭에 주소를 적지 않고, 붙을 때마다 그 스크립트가 지금 주소를 받아 온다. 그만 쓸 때는 이것들을 지우면 처음으로 돌아간다.
+- 시작 기준값: 12-15~21의 낮 12~18시 표본 63개에서 CPU 평균 80%, 90%를 넘은 표본 65%, 메모리 평균 41.1GB, Claude가 쓴 메모리 평균 8.6GB였다. 하루 전체 251개는 71%, 47%, 38.7GB, 8.2GB다. `%LOCALAPPDATA%\synk\pc-state\<날짜>.tsv`에서 시각이 12~17시인 줄의 셋째 칸(CPU)과 넷째 칸(메모리)을 셈한 것이고, 이 기록은 14일이 지나면 지워지므로 뒤에 견줄 때는 이 줄의 값을 쓴다.
+- 다시 확인: PowerShell에서 `ssh synk-worker uptime`이 답하고, 앱의 새 세션 자리에 「SYNK 구글 서버」가 보인다. 이 별칭은 꺼진 서버를 켜지 않으니, 답이 없으면 `node tools/일꾼서버.js`로 상태를 보고 `--켜기`를 돌린다.
+
 ### 다른 세션이 보낸 글을 최상위·권한 우회 모드 세션이 받지 않을 때가 있다 — 「20초 안에 시작 신호 없음」 (2026-10-20 Claude)
 - 증상: /이어서 첫 실행에서 6개 가운데 2개(「ㅇㅇㅇㅇㅇㅇㅇㅇㅇ」, 예약 실행 「세션 공유 편 24시간 숫자 읽기」)가 `send_message` 결과 undelivered 「that session gave no sign of starting on it within 20s …」였다. 다시 보내도, `SendMessage`로 보내도 같았다. 앱 로그는 「peer input … drew no acknowledgement from the CLI in 45000ms — settled as undelivered」였고, 대화 원문에는 그 글이 없으며 세션 기록 `peerInbound`에 `written: true`로 남았다.
 - 원인: Claude Code 2.1.299의 수신 설정 `crossSessionInbound` 기본값 「모드 맞춤」 때문이다(CLI 코드에서 찾음, 10-20 밤). 다른 세션 글은 보낸 세션과 받는 세션의 권한 모드 갈래(우회·묻기)가 같을 때만 바로 들어간다. 받는 세션이 우회 모드면 앱이 보낸 세션의 갈래를 붙이고(app.asar `getDeclaredSenderClass`), 갈래가 다르면 CLI가 승인 대기로 묶는다. 아무도 승인하지 않으면 45초 뒤 「CLI undelivered input」, 몇 분 뒤 「CLI refused input … without running it」으로 버린다. 10-20 20:43 실행(보낸 쪽 자동 모드)에서 최상위·우회 모드 0f0c83c2·8357b95f·1e917b21·bd242992는 거절했고, 우회 모드 곁 세션 b55cefdf·c2aadca2·d6ccc1ec는 받았다. 곁 세션이 받은 까닭은 코드에서 찾지 못했다.
