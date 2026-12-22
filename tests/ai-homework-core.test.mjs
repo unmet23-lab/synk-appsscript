@@ -58,24 +58,51 @@ test('끝난 과정은 7일째 다음 날부터 over, cal=1은 시작일을 지�
 });
 
 test('줄어든 시간: 고치고 확인한 시간까지 빼고, 경계는 0, 29, 30분', () => {
-  assert.equal(C.weeklySaved({ before: 30, run: 2, fix: 5, perWeek: 3 }), 69);
-  assert.equal(C.bandOf(C.weeklySaved({ before: 10, run: 5, fix: 5, perWeek: 4 })), 'none', '0분');
-  assert.equal(C.bandOf(C.weeklySaved({ before: 10, run: 5, fix: 8, perWeek: 2 })), 'none', '음수');
+  const one = (run, fix) => [{ run, fix }];
+  assert.equal(C.weeklySaved({ before: 30, runs: one(2, 5), perWeek: 3 }), 69);
+  assert.equal(C.bandOf(C.weeklySaved({ before: 10, runs: one(5, 5), perWeek: 4 })), 'none', '0분');
+  assert.equal(C.bandOf(C.weeklySaved({ before: 10, runs: one(5, 8), perWeek: 2 })), 'none', '음수');
   assert.equal(C.bandOf(29), 'under30');
   assert.equal(C.bandOf(1), 'under30');
   assert.equal(C.bandOf(30), '30plus');
   assert.equal(C.bandOf(null), null);
-  assert.equal(C.weeklySaved({ before: 30, run: 2, perWeek: 3 }), null, '빈 칸');
-  assert.equal(C.summary({ before: 30, run: 2, perWeek: 3 }), null);
+  assert.equal(C.weeklySaved({ before: 30, runs: [], perWeek: 3 }), null, '써 본 기록이 없음');
+  assert.equal(C.weeklySaved({ runs: one(2, 5), perWeek: 3 }), null, '전에 걸리던 시간이 없음');
+  assert.equal(C.summary({ before: 30, runs: [], perWeek: 3 }), null);
 });
 
-test('한 달은 52주를 12달로 나눠 치고, 돈은 한 시간의 값을 적었을 때만 100원 단위로', () => {
-  assert.equal(C.monthlyMinutes(69), 299);
+test('써 본 기록이 여럿이면 평균으로 셈하고, 반올림은 마지막에 한 번만 한다', () => {
+  const runs = [{ run: 2, fix: 5 }, { run: 3, fix: 4.5 }, { run: 2.5, fix: 4 }];
+  assert.deepEqual(C.averageRuns(runs), { n: 3, run: 2.5, fix: 4.5 });
+  assert.equal(C.weeklySaved({ before: 30, runs, perWeek: 3 }), 69);
+  // 한 번 줄어든 시간의 평균은 3.333…분. 먼저 3으로 자르면 일곱 번에 21분이 된다
+  assert.equal(C.weeklySaved({ before: 10, runs: [{ run: 1, fix: 5 }, { run: 1, fix: 6 }, { run: 1, fix: 6 }], perWeek: 7 }), 23);
+  assert.ok(Object.is(C.weeklySaved({ before: 6, runs: [{ run: 1, fix: 5 }], perWeek: 3 }), 0), '0은 -0이 아니다');
+  assert.equal(C.averageRuns([]), null);
+  assert.equal(C.formatShort(2.5), '2.5분');
+  assert.equal(C.formatShort(10 / 3), '3.3분');
+  assert.equal(C.formatShort(90), '1시간 30분');
+  assert.equal(C.formatShort(60.5), '1시간 0.5분');
+  assert.equal(C.formatShort(59.96), '1시간');
+  assert.equal(C.formatShort(0), '0분');
+});
+
+test('써 본 기록은 일곱 칸까지 쌓이고, 보태거나 지우면 골라 둔 구간을 다시 고르게 비운다', () => {
+  let s = { ...C.fresh(), band: '30plus' };
+  for (let i = 0; i < 9; i++) s = C.addRun(s, { run: i, fix: 1 });
+  assert.equal(s.runs.length, 7);
+  assert.equal(s.band, null);
+  s = C.dropRun({ ...s, band: 'none' }, 0);
+  assert.deepEqual([s.runs.length, s.runs[0].run, s.band], [6, 1, null]);
+});
+
+test('한 달은 네 주로 치고, 돈은 한 시간의 값을 적었을 때만 100원 단위로', () => {
+  assert.equal(C.monthlyMinutes(69), 276);
   assert.equal(C.monthlyMinutes(-6), 0);
-  assert.equal(C.monthlyWon(69, 20000), 99700);
+  assert.equal(C.monthlyWon(69, 20000), 92000);
   assert.equal(C.monthlyWon(69, null), null);
   assert.equal(C.monthlyWon(0, 20000), null);
-  assert.deepEqual(C.summary({ before: 30, run: 2, fix: 5, perWeek: 3, hourly: 20000 }), { weekly: 69, band: '30plus', monthly: 299, won: 99700 });
+  assert.deepEqual(C.summary({ before: 30, runs: [{ run: 2, fix: 5 }], perWeek: 3, hourly: 20000 }), { weekly: 69, band: '30plus', monthly: 276, won: 92000, average: { n: 1, run: 2, fix: 5 } });
   assert.equal(C.formatMinutes(69), '1시간 9분');
   assert.equal(C.formatMinutes(120), '2시간');
   assert.equal(C.formatMinutes(0), '0분');
@@ -86,7 +113,9 @@ test('숫자 칸은 쉼표, 띄어쓰기, 전각 숫자를 받고 범위 밖과 
   assert.equal(C.parseNumber('20,000', C.LIMITS.hourly), 20000);
   assert.equal(C.parseNumber(' ３０ ', C.LIMITS.minutes), 30);
   assert.equal(C.parseNumber('0', C.LIMITS.fix), 0);
-  for (const [v, lim] of [['0', C.LIMITS.minutes], ['601', C.LIMITS.minutes], ['71', C.LIMITS.perWeek], ['-3', C.LIMITS.run], ['1.5', C.LIMITS.run], ['30분', C.LIMITS.minutes], ['', C.LIMITS.run], ['999', C.LIMITS.hourly]]) {
+  assert.equal(C.parseNumber('1.5', C.LIMITS.run), 1.5, '분은 0.5 단위까지');
+  assert.equal(C.parseNumber('０．５', C.LIMITS.minutes), 0.5);
+  for (const [v, lim] of [['0', C.LIMITS.minutes], ['601', C.LIMITS.minutes], ['71', C.LIMITS.perWeek], ['-3', C.LIMITS.run], ['1.3', C.LIMITS.run], ['600.5', C.LIMITS.run], ['1.5', C.LIMITS.perWeek], ['.5', C.LIMITS.run], ['30분', C.LIMITS.minutes], ['', C.LIMITS.run], ['999', C.LIMITS.hourly]]) {
     assert.equal(C.parseNumber(v, lim), null, v);
   }
 });
@@ -142,11 +171,19 @@ test('앱 안 브라우저는 이름 문자열로만 가린다', () => {
 });
 
 test('기기 저장: 틀린 칸은 버리고, 저장이 막혀도 던지지 않는다', () => {
-  const n = C.normalize({ s: '2026-12-17', time: '25:00', task: 'x'.repeat(200), done: [3, 1, 1, 9, 'a'], d1: { minutes: 30, perWeek: 999, hourly: 20000 }, d4: { run: -1, fix: 5 }, path: 'boat', answer: 'applied', band: '30plus' });
+  const n = C.normalize({ s: '2026-12-17', time: '25:00', task: 'x'.repeat(200), done: [3, 1, 1, 9, 'a'], d1: { minutes: 30, perWeek: 999, hourly: 20000 }, runs: [{ run: 2, fix: 5 }, { run: -1, fix: 5 }, { run: 2.3, fix: 5 }, { run: '2', fix: 5 }, null, { run: 1.5, fix: 0 }], path: 'boat', answer: 'applied', band: '30plus' });
   assert.equal(n.s, '2026-12-17'); assert.equal(n.time, null); assert.equal(n.task.length, 80);
-  assert.deepEqual(n.done, [1, 3]); assert.deepEqual(n.d1, { minutes: 30, hourly: 20000 }); assert.deepEqual(n.d4, { fix: 5 });
+  assert.deepEqual(n.done, [1, 3]); assert.deepEqual(n.d1, { minutes: 30, hourly: 20000 }); assert.deepEqual(n.runs, [{ run: 2, fix: 5 }, { run: 1.5, fix: 0 }]);
   assert.equal(n.path, null); assert.equal(n.answer, 'applied'); assert.equal(n.band, '30plus');
   assert.deepEqual(C.normalize('junk'), C.fresh());
+  // 앞 판에서 4일에 한 번 잰 값(d4)은 첫 칸으로 옮기고, 한쪽만 적은 것은 빈 칸을 채울 값(half)으로 들고 있는다
+  assert.deepEqual(C.normalize({ d4: { run: 2, fix: 5 } }).runs, [{ run: 2, fix: 5 }]);
+  assert.deepEqual(C.normalize({ d4: { fix: 5 } }).runs, []);
+  assert.deepEqual(C.normalize({ d4: { fix: 5 } }).half, { fix: 5 });
+  assert.deepEqual(C.normalize(C.normalize({ d4: { fix: 5 } })).half, { fix: 5 }, '다시 저장하고 열어도 남는다');
+  assert.deepEqual(C.normalize({ d4: { run: 2, fix: 5 } }).half, {});
+  assert.deepEqual(C.addRun(C.normalize({ d4: { fix: 5 } }), { run: 2, fix: 5 }).half, {});
+  assert.equal(C.normalize({ runs: Array.from({ length: 9 }, () => ({ run: 1, fix: 1 })) }).runs.length, 7);
 
   const shut = C.makeStore(() => { throw new DOMException('no', 'SecurityError'); });
   assert.equal(shut.ok, false);
@@ -178,7 +215,8 @@ test('7일째 묻는 차례: 길, 시간, 썼는지, 아직이에요, 구간, �
   assert.equal(C.day7Step(s), 'path');
   const p = { ...s, path: 'calendar' };
   assert.equal(C.day7Step(p), 'times');
-  const t = { ...p, d1: { minutes: 30, perWeek: 3 }, d4: { run: 2, fix: 0 } };
+  assert.equal(C.day7Step({ ...p, d1: { minutes: 30, perWeek: 3 } }), 'times', '써 본 기록이 없으면 시간을 묻는다');
+  const t = { ...p, d1: { minutes: 30, perWeek: 3 }, runs: [{ run: 2, fix: 0 }] };
   assert.equal(C.day7Step(t), 'ask');
   assert.equal(C.day7Step({ ...t, answer: 'not_yet' }), 'not_yet');
   assert.equal(C.day7Step({ ...t, answer: 'applied' }), 'band');

@@ -106,6 +106,89 @@ async function gotoDay(page, date, search = '?s=2026-12-17') {
   await page.locator('h1').waitFor();
 }
 
+// 써 본 기록에 쌓인 줄
+const row = (n, run, fix) => COPY.runs.row.replace('{n}', n).replace('{run}', run).replace('{fix}', fix);
+const runRows = (page) => page.locator('.runs li span').allInnerTexts();
+
+// 지금 초점이 있는 자리(없으면 body)
+const focusAt = (page) => page.evaluate(() => { const e = document.activeElement; return e.closest('.runs') ? 'runs' : (e.id || e.tagName.toLowerCase()); });
+
+// 일곱 칸이 다 찬 기기: 적는 칸을 닫고 지우면 다시 연다. 카드가 나온 뒤 지우면 구간을 다시 고른다. 모두 지우면 시간을 다시 묻는다
+async function fullRuns(browser) {
+  const seed = { v: 1, s: '2026-12-11', time: '21:00', task: '가게 홍보 글', done: [1, 2, 3, 4, 5, 6], d1: { minutes: 30, perWeek: 3 }, runs: Array.from({ length: 6 }, () => ({ run: 2, fix: 5 })), path: 'calendar', answer: 'applied', band: '30plus' };
+  const { context, page, log } = await open(browser, 'full-390', { width: 390, height: 844, seed });
+  try {
+    // 4일에 일곱째 칸을 적으면 단추가 사라지니 초점이 제목으로 간다. 그 칸을 지우고 7일로 간다
+    await gotoDay(page, '2026-12-14T21:05:00', '?s=2026-12-11');
+    await page.locator('#f-run').fill('2');
+    await page.locator('#f-fix').fill('5');
+    await page.getByRole('button', { name: COPY.runs.add }).click();
+    assert.equal(await focusAt(page), 'q-runs');
+    await page.locator('.runs button').nth(6).click();
+    assert.equal(await focusAt(page), 'runs');
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('synk-ai-homework-v1')); localStorage.setItem('synk-ai-homework-v1', JSON.stringify({ ...s, answer: 'applied', band: '30plus' })); });
+
+    await gotoDay(page, '2026-12-17T21:05:00', '?s=2026-12-11');
+    await page.locator('.card').waitFor();
+    await page.locator('#f-run').fill('2');
+    await page.locator('#f-fix').fill('5');
+    await page.getByRole('button', { name: COPY.runs.add }).click();
+    await page.locator('.runs li').nth(6).waitFor();
+    assert.equal(await page.locator('.runs-entry').isVisible(), false);
+    // 화면을 다시 그려도 알림과 초점이 이어진다
+    assert.equal(await page.locator('.runs-block > .status').innerText(), COPY.runs.full);
+    assert.equal(await focusAt(page), 'q-runs');
+    assert.equal(await page.locator('.card').count(), 0, '평균이 바뀌면 구간을 다시 고른 뒤 카드를 낸다');
+    await shot(page, log, '7-full');
+    for (let i = 7; i > 1; i--) {
+      await page.locator('.runs button').first().click();
+      assert.equal(await focusAt(page), 'runs', `${i}칸에서 하나 지운 뒤`);
+    }
+    assert.equal(await page.locator('.runs-entry').isVisible(), true);
+    assert.equal((await runRows(page)).length, 1);
+    // 「한 칸 적기」를 누르지 않고 아래 단추를 눌러도 적어 둔 시간이 남는다. 한쪽만 적었으면 그 칸에서 멈춘다
+    await page.locator('#f-run').fill('3');
+    await page.getByRole('button', { name: COPY.day7.applied }).click();
+    assert.equal(await page.locator('.runs-block > .status').innerText(), COPY.runs.both);
+    assert.equal(await focusAt(page), 'f-fix');
+    assert.equal(await page.locator('#f-run').inputValue(), '3');
+    await page.locator('#f-fix').fill('4');
+    await page.getByRole('button', { name: COPY.day7.applied }).click();
+    assert.deepEqual(await runRows(page), [row(1, '2분', '5분'), row(2, '3분', '4분')]);
+    assert.equal(await focusAt(page), 'q-band');
+    await page.locator('#f-run').fill('1');
+    await page.locator('#f-fix').fill('1');
+    // 구간을 고르며 한 칸이 늘면 앞 평균으로 고른 구간은 받지 않고 새 표시를 보여 준다
+    await page.locator('.bands .calc').click();
+    assert.equal((await runRows(page)).length, 3);
+    assert.equal(await focusAt(page), 'q-band');
+    assert.equal(await page.locator('.runs-block .status').innerText(), COPY.runs.saved.replace('{n}', 3));
+    assert.equal(await page.locator('.card').count(), 0);
+    await page.locator('.bands .calc').click();
+    await page.locator('.card').waitFor();
+    for (let i = 3; i > 1; i--) await page.locator('.runs button').first().click();
+    await page.locator('.runs button').first().click();
+    await page.locator('#q-times').waitFor();
+    assert.equal(await focusAt(page), 'q-times');
+    // 1일을 비우고 기록만 있으면, 몇 칸 적혀 있는지 말하고 1일 값만 묻는다
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('synk-ai-homework-v1')); localStorage.setItem('synk-ai-homework-v1', JSON.stringify({ ...s, d1: {}, runs: [{ run: 60.5, fix: 5 }] })); });
+    await gotoDay(page, '2026-12-17T21:05:00', '?s=2026-12-11');
+    assert.equal(await page.locator('#q-times').innerText(), COPY.day7.ask_times_runs.replace('{n}', 1));
+    assert.equal(await page.locator('#t-run').count(), 0);
+    await shot(page, log, '7-times-runs');
+    // 앞 판에서 한쪽만 적은 4일 값은 4일과 7일의 빈 칸에 미리 채워져 있다
+    await page.evaluate(() => { const { runs, half, ...s } = JSON.parse(localStorage.getItem('synk-ai-homework-v1')); localStorage.setItem('synk-ai-homework-v1', JSON.stringify({ ...s, d1: { minutes: 30, perWeek: 3 }, d4: { fix: 5 } })); });
+    await gotoDay(page, '2026-12-17T21:05:00', '?s=2026-12-11');
+    assert.equal(await page.locator('#t-fix').inputValue(), '5');
+    assert.equal(await page.locator('#t-run').inputValue(), '');
+    await gotoDay(page, '2026-12-14T21:05:00', '?s=2026-12-11');
+    assert.equal(await page.locator('#f-fix').inputValue(), '5');
+    await gotoDay(page, '2026-12-17T21:05:00', '?s=2026-12-11');
+    assert.equal(await page.locator('#t-before').inputValue(), '30');
+    assert.equal(await page.locator('#t-run').isVisible(), true);
+  } finally { await 닫기(context); }
+}
+
 // 한 사람이 1일부터 7일까지 걷는다
 async function walk(browser, name, width, height) {
   const { context, page, log } = await open(browser, name, { width, height });
@@ -180,17 +263,36 @@ async function walk(browser, name, width, height) {
         assert.equal(await h1(page), COPY.days[2].title);
       }
       if (n === 4) {
+        assert.equal(await page.locator('.runs').isVisible(), false, '적기 전에는 빈 줄을 띄우지 않는다');
         await page.locator('#f-run').fill('2');
+        await page.getByRole('button', { name: COPY.runs.add }).click();
+        assert.equal(await page.locator('.runs-block > .status').innerText(), COPY.runs.both);
         await page.locator('#f-fix').fill('700');
         await page.getByRole('button', { name: COPY.common.done }).click();
-        assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.minutes_error);
+        assert.equal(await page.locator('.done-row .status').innerText(), COPY.runs.minutes_error);
+        // 「한 칸 적기」를 누르지 않고 「다 했어요」만 눌러도 칸에 적어 둔 것이 한 줄로 남는다
         await page.locator('#f-fix').fill('5');
+      }
+      if (n === 5) {
+        assert.deepEqual(await runRows(page), [row(1, '2분', '5분')], '4일에 적은 줄이 이어진다');
+        await page.locator('#f-run').fill('3');
+        await page.locator('#f-fix').fill('4.5');
+        await page.getByRole('button', { name: COPY.runs.add }).click();
+        assert.equal(await page.locator('.runs-block > .status').innerText(), COPY.runs.saved.replace('{n}', '2'));
+        assert.deepEqual(await runRows(page), [row(1, '2분', '5분'), row(2, '3분', '4.5분')]);
+        assert.equal(await page.locator('#f-run').inputValue(), '');
       }
       if (n === 6) {
         await page.getByRole('button', { name: COPY.days[5].choose_scheduled }).click();
         await page.getByText(COPY.days[5].chosen).waitFor();
+        await page.locator('#f-run').fill('2.5');
+        await page.locator('#f-fix').fill('4');
       }
       await page.getByRole('button', { name: COPY.common.done }).click();
+      if (n >= 4) {
+        assert.equal((await runRows(page)).length, n - 3, `${n}일까지 쌓인 줄`);
+        assert.equal(await page.locator('.runs-block > .status.warn').count(), 0, '적고 나면 앞선 경고가 남지 않는다');
+      }
       await shot(page, log, String(n));
     }
 
@@ -202,6 +304,14 @@ async function walk(browser, name, width, height) {
     assert.equal(tops.length, 7);
     assert.equal(new Set(tops).size, 1, `${name} 지난 숙제 일곱 날 ${JSON.stringify(tops)}`);
     assert.equal(await page.locator('#q-ask').innerText(), COPY.day7.q_scheduled);
+    // 7일에도 한 칸 더 적고, 잘못 적은 줄은 지운다
+    await page.locator('#f-run').fill('60');
+    await page.locator('#f-fix').fill('60');
+    await page.getByRole('button', { name: COPY.runs.add }).click();
+    assert.equal((await runRows(page)).length, 4);
+    await page.locator('.runs button').nth(3).click();
+    assert.deepEqual(await runRows(page), [row(1, '2분', '5분'), row(2, '3분', '4.5분'), row(3, '2.5분', '4분')]);
+    await shot(page, log, '7-runs');
     await page.getByRole('button', { name: COPY.day7.applied }).click();
     const calc = page.locator('.bands .calc');
     assert.match(await calc.innerText(), new RegExp(COPY.day7.band_30plus));
@@ -209,9 +319,10 @@ async function walk(browser, name, width, height) {
     const card = page.locator('.card');
     await card.waitFor();
     const text = flat(await card.innerText());
-    for (const part of ['가게 홍보 글', '1시간 9분', '4시간 59분', '99,700원', '전 30분에서 돌린 2분, 고치고 확인한 5분']) assert.ok(text.includes(part), `카드에 ${part}: ${text}`);
+    for (const part of ['가게 홍보 글', '1시간 9분', '4시간 36분', '92,000원', '3번 써 본 평균', '전 30분에서 돌린 2.5분, 고치고 확인한 4.5분', COPY.day7.card_month_note]) assert.ok(text.includes(part), `카드에 ${part}: ${text}`);
     assert.equal(await page.getByRole('link', { name: COPY.day7.next_solio_button }).getAttribute('href'), '/shift/solio/');
     assert.equal(await page.getByRole('link', { name: COPY.day7.next_lecture_button }).count(), 0);
+    assert.equal(await page.locator('.card .few').count(), 0, '세 칸이 차면 적다는 말을 붙이지 않는다');
     await shot(page, log, '7-card');
 
     // 다시 열어도, 8일째에 열어도 7일 쪽이고 행동은 다시 나가지 않는다
@@ -258,6 +369,7 @@ async function blockedStorage(browser) {
     await page.locator('.bands .calc').click();
     await page.locator('.card .zero').waitFor();
     assert.equal(await page.locator('.card .zero').innerText(), COPY.day7.card_zero);
+    assert.equal(await page.locator('.card .few').innerText(), COPY.day7.few.replace('{n}', '1'));
     assert.equal(await page.getByRole('link', { name: COPY.day7.card_zero_link }).getAttribute('href'), '/shift/ai-homework/?s=2026-12-11&d=5');
     assert.equal(await page.getByRole('link', { name: COPY.day7.next_lecture_button }).getAttribute('href'), '/ai/#ask');
     await shot(page, log, '7-zero');
@@ -293,6 +405,7 @@ async function inApp(browser) {
   const second = await open(browser, 'not-yet-1440', { width: 1440, height: 900, seed });
   try {
     await gotoDay(second.page, '2026-12-17T21:05:00', '?s=2026-12-11');
+    assert.deepEqual(await runRows(second.page), [row(1, '2분', '5분')], '앞 판에서 4일에 잰 값이 첫 줄로 옮겨진다');
     await second.page.getByRole('button', { name: COPY.day7.not_yet }).click();
     await second.page.getByText(COPY.day7.not_yet_line).waitFor();
     assert.equal(await second.page.getByRole('link', { name: COPY.day7.not_yet_link }).getAttribute('href'), '/shift/ai-homework/?s=2026-12-11&d=4');
@@ -461,6 +574,7 @@ async function inApp(browser) {
     await walk(browser, 'walk-320', 320, 640);
     await blockedStorage(browser);
     await inApp(browser);
+    await fullRuns(browser);
   } finally {
     fs.writeFileSync(path.join(run, 'result.json'), JSON.stringify(results, null, 2));
     await 닫기(browser);

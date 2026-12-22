@@ -92,27 +92,39 @@ export function pageFor(search, stored, today) {
 
 /* ── 숫자 받기와 줄어든 시간 ──────────────────────────────── */
 export const LIMITS = Object.freeze({
-  minutes: { min: 1, max: 600 },
+  minutes: { min: 0.5, max: 600, half: true },
   perWeek: { min: 1, max: 70 },
-  run: { min: 0, max: 600 },
-  fix: { min: 0, max: 600 },
+  run: { min: 0, max: 600, half: true },
+  fix: { min: 0, max: 600, half: true },
   hourly: { min: 1000, max: 1000000 },
 });
 
-/** 손님이 친 숫자를 정수로. 쉼표, 띄어쓰기, 전각 숫자를 받아 준다. 범위 밖이나 숫자가 아니면 null */
-export function parseNumber(v, { min = 0, max = 600 } = {}) {
+/** 실제로 써 본 기록은 일곱 칸까지. 세 칸부터 평균을 믿어 볼 만하다(책 『내 가게에 맞춘 무료 AI』 10장과 같은 셈) */
+export const RUNS = Object.freeze({ max: 7, enough: 3 });
+
+/** 손님이 친 숫자를 수로. 쉼표, 띄어쓰기, 전각 숫자를 받아 준다. half면 0.5분 단위까지. 범위 밖이나 숫자가 아니면 null */
+export function parseNumber(v, { min = 0, max = 600, half = false } = {}) {
   if (v === null || v === undefined) return null;
-  const s = String(v).replace(/[\s,]/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-  if (!/^\d+$/.test(s)) return null;
+  const s = String(v).replace(/[\s,]/g, '').replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  if (!(half ? /^\d+(\.[05])?$/ : /^\d+$/).test(s)) return null;
   const n = Number(s);
-  if (!Number.isSafeInteger(n) || n < min || n > max) return null;
+  if (!Number.isSafeInteger(n * 2) || n < min || n > max) return null;
   return n;
 }
 
-/** 일주일에 줄어든 분 = (전에 걸리던 시간 − (돌린 시간 + 고치고 확인한 시간)) × 일주일 횟수. 하나라도 비면 null */
-export function weeklySaved({ before, run, fix, perWeek } = {}) {
-  if (![before, run, fix, perWeek].every(Number.isInteger)) return null;
-  return (before - (run + fix)) * perWeek;
+/** 써 본 기록의 평균. 한 칸도 없으면 null */
+export function averageRuns(runs) {
+  if (!Array.isArray(runs) || !runs.length) return null;
+  const sum = (k) => runs.reduce((a, r) => a + r[k], 0);
+  return { n: runs.length, run: sum('run') / runs.length, fix: sum('fix') / runs.length };
+}
+
+/** 일주일에 줄어든 분 = (전에 걸리던 시간 − (돌린 시간 + 고치고 확인한 시간)의 평균) × 일주일 횟수, 분 단위로 반올림. 하나라도 비면 null */
+export function weeklySaved({ before, runs, perWeek } = {}) {
+  if (!Number.isFinite(before) || !Number.isInteger(perWeek) || !Array.isArray(runs) || !runs.length) return null;
+  // 0.5분 단위라 합까지는 정확하다. 마지막에 한 번만 나눈다
+  const saved = runs.reduce((a, r) => a + before - r.run - r.fix, 0);
+  return Math.round((saved * perWeek) / runs.length) + 0; // -0은 0으로
 }
 
 /** 절감 구간: 0 이하는 줄지 않음, 30분 미만, 30분 이상 */
@@ -122,15 +134,15 @@ export function bandOf(weekly) {
   return weekly < 30 ? 'under30' : '30plus';
 }
 
-/** 한 달(52주 ÷ 12달)로 친 분. 줄지 않았으면 0 */
+/** 한 달을 네 주로 친 분(책 10장과 같은 셈). 줄지 않았으면 0 */
 export function monthlyMinutes(weekly) {
-  return Number.isInteger(weekly) && weekly > 0 ? Math.round((weekly * 52) / 12) : 0;
+  return Number.isInteger(weekly) && weekly > 0 ? weekly * 4 : 0;
 }
 
 /** 한 시간의 값을 적었을 때 한 달에 아낀 돈(100원 단위). 적지 않았거나 줄지 않았으면 null */
 export function monthlyWon(weekly, hourly) {
   if (!(Number.isInteger(weekly) && weekly > 0) || !(Number.isInteger(hourly) && hourly > 0)) return null;
-  return Math.round(((weekly * 52) / 12 / 60) * hourly / 100) * 100;
+  return Math.round(((weekly * 4) / 60) * hourly / 100) * 100;
 }
 
 /** 7일 기록 카드에 들어갈 값 한 벌 */
@@ -142,7 +154,17 @@ export function summary(t) {
     band: bandOf(weekly),
     monthly: monthlyMinutes(weekly),
     won: monthlyWon(weekly, t.hourly ?? null),
+    average: averageRuns(t.runs),
   };
+}
+
+/** 한 번 걸린 시간처럼 손님이 0.5분까지 적는 값: 소수 한 자리까지 「1.5분」, 한 시간부터는 「1시간 0.5분」 */
+export function formatShort(m) {
+  const n = Math.round(m * 10);
+  const h = Math.floor(n / 600);
+  const r = (n % 600) / 10;
+  if (!h) return `${r}분`;
+  return r ? `${h}시간 ${r}분` : `${h}시간`;
 }
 
 export function formatMinutes(m) {
@@ -282,15 +304,28 @@ export const ANSWERS = Object.freeze(['applied', 'not_yet']);
 export const BANDS = Object.freeze(['none', 'under30', '30plus']);
 
 export function fresh() {
-  return { v: 1, s: null, time: null, task: '', done: [], d1: {}, d4: {}, path: null, answer: null, band: null };
+  return { v: 1, s: null, time: null, task: '', done: [], d1: {}, runs: [], half: {}, path: null, answer: null, band: null };
 }
 
-const num = (v, lim) => (Number.isInteger(v) && v >= lim.min && v <= lim.max ? v : undefined);
+const num = (v, lim) => (Number.isInteger(lim.half ? v * 2 : v) && typeof v === 'number' && v >= lim.min && v <= lim.max ? v : undefined);
 const pick = (o, fields) => {
   const out = {};
   for (const [k, lim] of fields) { const v = num(o?.[k], lim); if (v !== undefined) out[k] = v; }
   return out;
 };
+
+// 써 본 기록 한 칸은 돌린 시간과 고친 시간이 다 있어야 한다. 12-22 앞 판은 4일에 한 번 잰 값(d4)만 두었으니 첫 칸으로 옮긴다
+function runsOf(raw) {
+  const list = Array.isArray(raw.runs) ? raw.runs : [raw.d4];
+  return list.map((r) => pick(r, [['run', LIMITS.run], ['fix', LIMITS.fix]])).filter((r) => 'run' in r && 'fix' in r).slice(0, RUNS.max);
+}
+
+// 앞 판은 4일에 한쪽만 적어도 받았다. 한 칸이 되지 못한 그 값은 4일과 7일의 빈 칸에 미리 채워 준다
+function halfOf(raw, runs) {
+  if (runs.length) return {};
+  const half = pick(raw.half ?? raw.d4, [['run', LIMITS.run], ['fix', LIMITS.fix]]);
+  return Object.keys(half).length === 1 ? half : {};
+}
 
 /** 저장된 값을 꼴대로 거른다. 틀린 칸은 버린다 */
 export function normalize(raw) {
@@ -301,7 +336,8 @@ export function normalize(raw) {
   s.task = typeof raw.task === 'string' ? raw.task.slice(0, 80) : '';
   s.done = Array.isArray(raw.done) ? [...new Set(raw.done.filter((n) => Number.isInteger(n) && n >= 1 && n <= DAYS))].sort((a, b) => a - b) : [];
   s.d1 = pick(raw.d1, [['perWeek', LIMITS.perWeek], ['minutes', LIMITS.minutes], ['hourly', LIMITS.hourly]]);
-  s.d4 = pick(raw.d4, [['run', LIMITS.run], ['fix', LIMITS.fix]]);
+  s.runs = runsOf(raw);
+  s.half = halfOf(raw, s.runs);
   s.path = PATHS.includes(raw.path) ? raw.path : null;
   s.answer = ANSWERS.includes(raw.answer) ? raw.answer : null;
   s.band = BANDS.includes(raw.band) ? raw.band : null;
@@ -333,10 +369,14 @@ export function makeStore(getStorage, key = STORE_KEY) {
   };
 }
 
-/** 시간 넷과 한 시간의 값. 1일과 4일에 적은 것 */
+/** 1일에 적은 것과 4일부터 써 본 기록 */
 export function timesOf(state) {
-  return { before: state.d1.minutes, perWeek: state.d1.perWeek, run: state.d4.run, fix: state.d4.fix, hourly: state.d1.hourly ?? null };
+  return { before: state.d1.minutes, perWeek: state.d1.perWeek, runs: state.runs, hourly: state.d1.hourly ?? null };
 }
+
+/** 써 본 기록 한 칸을 보태거나(add) 지운다(drop). 평균이 바뀌니 골라 둔 절감 구간은 다시 고르게 비운다 */
+export const addRun = (state, { run, fix }) => (state.runs.length >= RUNS.max ? state : { ...state, runs: [...state.runs, { run, fix }], half: {}, band: null });
+export const dropRun = (state, i) => ({ ...state, runs: state.runs.filter((_, k) => k !== i), band: null });
 
 export const timesComplete = (state) => weeklySaved(timesOf(state)) !== null;
 
@@ -344,7 +384,7 @@ export const markDone = (state, n) => ({ ...state, done: [...new Set([...state.d
 
 /**
  * 7일째 쪽에서 지금 물을 것.
- * path: 6일의 길이 없음 → times: 시간 넷이 없음 → ask: 썼는지 → not_yet: 아직이에요 → band: 구간 확인 → card.
+ * path: 6일의 길이 없음 → times: 1일의 시간과 횟수나 써 본 기록이 없음 → ask: 썼는지 → not_yet: 아직이에요 → band: 구간 확인 → card.
  */
 export function day7Step(state) {
   if (!state.path) return 'path';

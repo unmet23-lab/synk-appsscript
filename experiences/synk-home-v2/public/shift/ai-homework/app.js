@@ -143,15 +143,15 @@ function paperBlock(text) {
   const isLab = (l) => /^\[[^\]]+\]$/.test(l || '');
   lines.forEach((line, i) => {
     if (line === '' && isLab(lines[i + 1])) return;
-    if (isLab(line)) out.append(h('span', { class: 'lab' }, line.slice(1, -1)));
+    if (isLab(line)) out.append(h('span', { class: i ? 'lab' : 'lab first' }, line.slice(1, -1)));
     else out.append(line + (i < lines.length - 1 ? '\n' : ''));
   });
   return out;
 }
 
-// 숫자 칸 하나
+// 숫자 칸 하나. 분은 0.5 단위까지 받으니 소수점이 있는 자판을 띄운다
 function numField(id, label, unit, value, hint) {
-  const input = h('input', { id, type: 'text', inputmode: 'numeric', autocomplete: 'off', enterkeyhint: 'done',
+  const input = h('input', { id, type: 'text', inputmode: unit === COPY.common.minutes_unit ? 'decimal' : 'numeric', autocomplete: 'off', enterkeyhint: 'done',
     value: value ?? '', 'aria-describedby': hint ? `${id}-hint` : null });
   const el = h('div', { class: 'field' },
     h('label', { for: id }, label),
@@ -362,25 +362,71 @@ function day1Body() {
   ];
 }
 
-function day4Body() {
-  const d = COPY.days[3];
-  const run = numField('f-run', d.fields.run, COPY.common.minutes_unit, state.d4.run);
-  const fix = numField('f-fix', d.fields.fix, COPY.common.minutes_unit, state.d4.fix);
-  const check = (status) => {
+// 「써 본 기록」: 4일부터 실제로 쓴 횟수만큼 한 칸씩 쌓는다. commit은 칸에 적어 둔 것을 한 칸으로 넣는다(빈 칸이면 'empty').
+// onChange(알림, 초점)는 칸이 늘거나 줄 때 부른다. 화면을 다시 그리는 쪽이 say와 초점으로 알림과 자리를 이어 간다
+function runsBlock({ onChange = () => {}, half = {} } = {}) {
+  const c = COPY.runs;
+  const f = COPY.days[3].fields;
+  const status = h('p', { class: 'status', role: 'status' });
+  const head = h('h3', { id: 'q-runs', tabindex: '-1' }, c.head);
+  const list = h('ol', { class: 'runs', 'aria-label': c.head });
+  const run = numField('f-run', f.run, COPY.common.minutes_unit, half.run);
+  const fix = numField('f-fix', f.fix, COPY.common.minutes_unit, half.fix);
+  const savedNote = () => fill(state.runs.length >= C.RUNS.max ? c.full : c.saved, { n: state.runs.length });
+  const commit = (say = status) => {
+    if (state.runs.length >= C.RUNS.max || (!run.input.value.trim() && !fix.input.value.trim())) return 'empty';
     const { out, bad } = readFields([
-      { key: 'run', input: run.input, lim: C.LIMITS.run },
-      { key: 'fix', input: fix.input, lim: C.LIMITS.fix },
+      { key: 'run', input: run.input, lim: C.LIMITS.run, required: true },
+      { key: 'fix', input: fix.input, lim: C.LIMITS.fix, required: true },
     ]);
-    if (bad) { setStatus(status, COPY.common.minutes_error, 'warn'); bad.focus(); return false; }
-    state = { ...state, d4: out };
-    return Object.keys(out).length ? true : 'empty';
+    if (bad) { setStatus(say, bad.value.trim() ? c.minutes_error : c.both, 'warn'); bad.focus(); return false; }
+    state = C.addRun(state, out);
+    save();
+    run.input.value = '';
+    fix.input.value = '';
+    setStatus(status, ''); // 앞서 띄운 「두 칸을 모두 적어 주세요」가 남지 않게
+    draw();
+    return true;
   };
-  return [
-    frameBlock(d.template),
-    h('div', { class: 'fields', style: 'margin-top:30px' }, run.el, fix.el),
-    h('p', { class: 'hint' }, d.fields.help),
-    doneRow(4, check),
-  ];
+  const add = h('button', { type: 'button', class: 'btn ghost', id: 'run-add', onclick: () => {
+    const wrote = commit();
+    if (wrote === 'empty') { setStatus(status, c.both, 'warn'); run.input.focus(); return; }
+    if (!wrote) return;
+    const full = state.runs.length >= C.RUNS.max;
+    const note = savedNote();
+    setStatus(status, note, 'ok');
+    if (full) head.focus(); // 일곱 칸이 차면 이 단추가 사라진다
+    onChange(note, full ? '#q-runs' : '#run-add');
+  } }, c.add);
+  const entry = h('div', { class: 'runs-entry' }, h('div', { class: 'fields' }, run.el, fix.el), h('p', { class: 'hint' }, f.help), h('div', { class: 'btns' }, add));
+  function draw() {
+    list.hidden = !state.runs.length;
+    list.replaceChildren(...state.runs.map((r, i) => h('li', {},
+      h('span', {}, fill(c.row, { n: i + 1, run: C.formatShort(r.run), fix: C.formatShort(r.fix) })),
+      h('button', { type: 'button', class: 'text-btn', 'aria-label': `${fill(c.row, { n: i + 1, run: C.formatShort(r.run), fix: C.formatShort(r.fix) })} ${c.remove}`, onclick: () => {
+        state = C.dropRun(state, i);
+        save();
+        setStatus(status, '');
+        draw();
+        const next = Math.min(i, state.runs.length - 1);
+        (list.querySelectorAll('button')[next] || run.input).focus();
+        onChange('', next < 0 ? '#f-run' : `.runs li:nth-child(${next + 1}) button`);
+      } }, c.remove))));
+    entry.hidden = state.runs.length >= C.RUNS.max;
+  }
+  draw();
+  const el = h('div', { class: 'runs-block' }, head, h('p', { class: 'q-sub' }, c.help), list, entry, status);
+  return { el, commit, savedNote, say: (text) => setStatus(status, text, 'ok') };
+}
+
+function day4Body() {
+  const runs = runsBlock({ half: state.half });
+  return [frameBlock(COPY.days[3].template), runs.el, doneRow(4, (status) => runs.commit(status))];
+}
+
+function day5Body() {
+  const runs = runsBlock();
+  return [runs.el, doneRow(5, (status) => runs.commit(status))];
 }
 
 function pathButtons(labels, onPick) {
@@ -404,7 +450,13 @@ function day6Body() {
     }),
     status);
   draw();
-  return [frameBlock(d.template), h('p', { style: 'margin-top:22px' }, d.free_path), wrap, doneRow(6)];
+  const runs = runsBlock();
+  return [
+    h('dl', { class: 'paths' },
+      h('dt', {}, d.choose_scheduled_head), h('dd', {}, d.scheduled_path, frameBlock(d.template)),
+      h('dt', {}, d.choose_calendar_head), h('dd', {}, d.free_path)),
+    wrap, runs.el, doneRow(6, (st) => runs.commit(st)),
+  ];
 }
 
 function dayBody(n) {
@@ -421,6 +473,7 @@ function dayBody(n) {
     ];
   }
   if (n === 4) return day4Body();
+  if (n === 5) return day5Body();
   if (n === 6) return day6Body();
   return [doneRow(n)];
 }
@@ -441,45 +494,63 @@ function renderDay(page, focus) {
 }
 
 /* ── 7일째 ─────────────────────────────────────────── */
-function renderDay7(page, focus, focusSel) {
+function renderDay7(page, focus, focusSel, runsNote) {
   const d = COPY.day7;
   if (page.current === 7) once('ai_homework_day7');
-  const again = (sel) => { renderDay7(page, false, sel); };
+  const again = (sel, note) => { renderDay7(page, false, sel, note); };
+  let runs = null;
+  // 써 본 기록 칸에 적어 두고 「한 칸 적기」를 누르지 않았어도 다른 단추를 누를 때 함께 넣는다.
+  // false면 잘못 적은 칸에서 멈춘 것이고, true면 한 칸이 늘어 평균이 바뀐 것이다
+  const keepRun = () => (runs ? runs.commit() : 'empty');
   const step = C.day7Step(state);
   const body = [];
 
   // 6일에 고른 길(바꿀 수 있다)
   body.push(h('div', { class: 'block' },
     h('p', { class: 'q', id: 'q-path', tabindex: '-1' }, d.ask_path),
-    pathButtons([d.path_scheduled, d.path_calendar], (p) => { state = { ...state, path: p }; save(); again(C.timesComplete(state) ? '#q-ask' : '#q-times'); })));
+    pathButtons([d.path_scheduled, d.path_calendar], (p) => { if (keepRun() === false) return; state = { ...state, path: p }; save(); again(C.timesComplete(state) ? '#q-ask' : '#q-times'); })));
 
-  // 시간 넷이 이 기기에 없으면 다시 묻는다
+  // 1일의 시간과 횟수, 써 본 기록이 이 기기에 없으면 다시 묻는다
   if (state.path && step === 'times') {
     const l = d.times_labels;
     const t = C.timesOf(state);
     const fBefore = numField('t-before', l.before, COPY.common.minutes_unit, t.before);
     const fPer = numField('t-per', l.per_week, COPY.common.times_unit, t.perWeek);
-    const fRun = numField('t-run', l.run, COPY.common.minutes_unit, t.run);
-    const fFix = numField('t-fix', l.fix, COPY.common.minutes_unit, t.fix);
+    // 써 본 기록이 있으면 1일 값만 묻는다. 기록은 아래 「써 본 기록」에서 보태고 지운다
+    const need = !state.runs.length;
+    const fRun = numField('t-run', l.run, COPY.common.minutes_unit, state.half.run);
+    const fFix = numField('t-fix', l.fix, COPY.common.minutes_unit, state.half.fix);
     const fWon = numField('t-won', l.hourly, COPY.common.won_unit, t.hourly?.toLocaleString('ko-KR'));
     const status = h('p', { class: 'status', role: 'status' });
     body.push(h('div', { class: 'choice' },
-      h('p', { class: 'q-sub', id: 'q-times', tabindex: '-1' }, d.ask_times),
-      h('div', { class: 'fields', style: 'margin-top:18px' }, fBefore.el, fPer.el, fRun.el, fFix.el, h('div', { class: 'full' }, fWon.el)),
+      h('p', { class: 'q-sub', id: 'q-times', tabindex: '-1' }, need ? d.ask_times : fill(d.ask_times_runs, { n: state.runs.length })),
+      h('div', { class: 'fields', style: 'margin-top:18px' }, fBefore.el, fPer.el, need ? [fRun.el, fFix.el] : null, h('div', { class: 'full' }, fWon.el)),
       h('div', { class: 'done-row' }, h('button', { type: 'button', class: 'btn', onclick: () => {
         const { out, bad } = readFields([
           { key: 'minutes', input: fBefore.input, lim: C.LIMITS.minutes, required: true },
           { key: 'perWeek', input: fPer.input, lim: C.LIMITS.perWeek, required: true },
-          { key: 'run', input: fRun.input, lim: C.LIMITS.run, required: true },
-          { key: 'fix', input: fFix.input, lim: C.LIMITS.fix, required: true },
+          ...(need ? [
+            { key: 'run', input: fRun.input, lim: C.LIMITS.run, required: true },
+            { key: 'fix', input: fFix.input, lim: C.LIMITS.fix, required: true },
+          ] : []),
           { key: 'hourly', input: fWon.input, lim: C.LIMITS.hourly },
         ]);
         if (bad) { setStatus(status, bad === fWon.input ? COPY.common.won_error : COPY.common.number_error, 'warn'); bad.focus(); return; }
         const { minutes, perWeek, hourly, run, fix } = out;
-        state = { ...state, d1: { minutes, perWeek, ...(hourly ? { hourly } : {}) }, d4: { run, fix } };
+        state = { ...state, d1: { minutes, perWeek, ...(hourly ? { hourly } : {}) } };
+        if (need) state = C.addRun(state, { run, fix });
         save();
         again('#q-ask');
       } }, d.times_save), status)));
+  }
+
+  // 써 본 기록: 이번 주에 쓴 횟수만큼 더 적거나 지우고 나서 계산한다. 한 칸도 남지 않으면 시간을 다시 묻는 자리로 간다
+  if (!['path', 'times'].includes(step)) {
+    runs = runsBlock({ onChange: (note, sel) => {
+      if (!state.runs.length) again('#q-times');
+      else if (state.answer) again(sel, note);
+    } });
+    body.push(h('div', { class: 'choice' }, runs.el));
   }
 
   // 이번 주에 썼는지
@@ -490,6 +561,7 @@ function renderDay7(page, focus, focusSel) {
       h('p', { class: 'q-sub' }, sched ? d.q_scheduled_sub : d.q_calendar_sub),
       h('div', { class: 'btns' }, C.ANSWERS.map((a) => h('button', {
         type: 'button', class: 'btn ghost', 'aria-pressed': state.answer === a ? 'true' : 'false', onclick: () => {
+          if (keepRun() === false) return;
           state = { ...state, answer: a };
           save();
           once(`ai_homework_${a}`);
@@ -512,6 +584,10 @@ function renderDay7(page, focus, focusSel) {
       h('div', { class: 'bands' }, C.BANDS.map((b) => h('button', {
         type: 'button', class: `btn ghost${b === sum.band ? ' calc' : ''}`, 'aria-pressed': state.band === b ? 'true' : 'false',
         onclick: () => {
+          const kept = keepRun();
+          if (kept === false) return;
+          // 방금 한 칸이 늘었으면 앞 평균을 보고 고른 구간이다. 새 표시를 보여 주고 다시 고르게 한다
+          if (kept === true) { again('#q-band', runs.savedNote()); return; }
           state = { ...state, band: b };
           save();
           once(`ai_homework_saved_${b}`);
@@ -524,7 +600,7 @@ function renderDay7(page, focus, focusSel) {
   if (state.answer === 'applied' && state.band && sum) {
     const t = C.timesOf(state);
     const formula = fill(d.card_formula, {
-      before: C.formatMinutes(t.before), run: C.formatMinutes(t.run), fix: C.formatMinutes(t.fix), per_week: `${t.perWeek}${COPY.common.times_unit}`,
+      n: sum.average.n, before: C.formatShort(t.before), run: C.formatShort(sum.average.run), fix: C.formatShort(sum.average.fix), per_week: `${t.perWeek}${COPY.common.times_unit}`,
     });
     const rows = [];
     if (state.task) rows.push(h('div', { class: 'task' }, h('dt', {}, d.card_task), h('dd', {}, state.task)));
@@ -540,7 +616,8 @@ function renderDay7(page, focus, focusSel) {
         h('p', { class: 'zero' }, d.card_zero),
         h('p', { class: 'formula' }, d.card_zero_line),
         navLink({ class: 'text-btn', href: urlFor(page.start, 5) }, d.card_zero_link, arrow())),
-      h('p', { class: 'formula' }, formula)));
+      h('p', { class: 'formula' }, formula, sum.weekly > 0 ? ` ${d.card_month_note}` : null),
+      sum.average.n < C.RUNS.enough ? h('p', { class: 'formula few' }, fill(d.few, { n: sum.average.n })) : null));
   }
 
   const showNext = state.answer === 'applied' && state.band && sum;
@@ -556,6 +633,7 @@ function renderDay7(page, focus, focusSel) {
     footer(page),
   ].filter(Boolean), { focus, title: `${d.title} | ${COPY.meta.title}` });
   if (focusSel) main.querySelector(focusSel)?.focus();
+  if (runsNote) runs?.say(runsNote);
 }
 
 /* ── 시작 ─────────────────────────────────────────── */
