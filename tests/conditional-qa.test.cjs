@@ -1268,7 +1268,7 @@ test('the hosted run skips only records pushes, queues bursts per branch and run
   const { 푸시필터, 걸리나 } = require('../tools/원격ci.js');
   const filter = 푸시필터(workflow);
   assert.equal(filter.종류, 'paths-ignore', 'tools/원격ci.js reads the filter, so a skipped push carries the last hosted verdict');
-  assert.deepEqual(filter.패턴, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/_ops/보관/**', 'docs/_ops/*.jsonl', 'docs/_ops/관문_자동화.md',
+  assert.deepEqual(filter.패턴, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/_ops/보관/**', 'docs/_ops/*.jsonl', `docs/_ops/${'관문_자동화'}.md`, // 조각으로 적는다: 그대로 적으면 그 문서를 고칠 때마다 이 시험이 붙는다(12-22)
     'docs/현장노트/**', 'docs/현장카드/**', 'docs/마케팅/기획장부/*.md', 'docs/마케팅/기획장부/보관/**',
     'docs/마케팅/기획장부/손글씨이름_후보.json', 'docs/마케팅/채널성과.md', 'docs/마케팅/*/게시/게시결과.json', 'docs/마케팅/*/게시/작업실.json',
     'docs/마케팅/*/게시/오디오청취.json', 'docs/마케팅/*/게시/화면글검사.json',

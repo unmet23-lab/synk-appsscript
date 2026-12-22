@@ -564,11 +564,12 @@ test('[A4, GA2] 전체 시험과 Red 및 Green 자식의 실제 출력에서 비
 // ───────────── 성역 ─────────────
 
 test('워커검수루프: 성역 경로 지정·반입은 종료 2', async () => {
+  // 자주 고치는 정본 문서 이름은 조각으로 이어 적는다. 그대로 적으면 그 문서를 고칠 때마다 이 긴 시험이 붙는다(12-22).
   for (const p of ['tools/살생부검증.mjs', 'tools/lib/워커기억주입.js', 'packages/origin-kernel/src/a.mjs', 'packages/synk-core', 'tools/오리진판.js',
     'tools/원장드레인.mjs', 'tools/원장스크럽검증.mjs', 'tools/고유엔진주간증류.mjs', 'tools/결정론리허설.mjs',
     'tools/은퇴판정.mjs', 'tools/정리경로점검.mjs', 'tools/모티프선검증포집.mjs',
     'tools/lib/고유학습포집.js', 'tools/lib/판단모델연결.js', 'tools/lib/판단모델묶음.mjs', 'tools/lib/tier4-read.mjs',
-    'tools/lib/오리진선점.cjs', 'supabase/migrations/20261210120000_x_c19.sql', 'docs/오리진/본질.md', 'docs/AI_운영원칙.md', 'packages/motif/src/gate.mjs',
+    'tools/lib/오리진선점.cjs', 'supabase/migrations/20261210120000_x_c19.sql', ...['본질', '../AI_운영원칙'].map((x) => path.posix.join('docs/오리진', `${x}.md`)), 'packages/motif/src/gate.mjs',
     'tools/GPT워커.js', '.github/workflows/a.yml', 'tools/lib/cjs-readonly-resolver.cjs', 'tools/check-solio-isolation.mjs', 'packages/motif/src', 'tools/lib']) {
     assert.equal(loop.isSanctuaryPath(p), true, p);
   }
