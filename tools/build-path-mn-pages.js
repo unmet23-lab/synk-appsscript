@@ -44,6 +44,8 @@ const CHECK_URL = '/study-abroad/check/#mn';
 const SITE = 'https://synk.im';
 const ACTION_JS = 'check-action.js';
 const FONT = 'inter-tight-mn.woff2';
+/** 일곱 쪽이 함께 쓰는 공유 그림. tools/path자료/몽골어쪽_공유그림.mjs가 굽는다(12-22, 그 전에는 영어 홈 그림이 떴다) */
+const SHARE_IMAGE = 'share-mn.jpg';
 
 /** i18n.mjs에 없는 고정 글. ko는 검문의 한국어 원문이고 쪽에는 mn만 싣는다 */
 const TEXT = Object.freeze({
@@ -219,6 +221,7 @@ function loadShell(file = SHELL) {
   const pick = (re, name) => { const m = g.match(re); if (!m) fail(`영어 유학 홈에서 ${name}을(를) 찾지 못했습니다.`); return m[0]; };
   const headCommon = pick(/<meta property="og:image" [\s\S]*?"clarity","script","z67ez8kfp3"\);<\/script>/, 'head 공용 태그');
   if (!headCommon.includes('/assets/v10/visit-count.js')) fail('영어 유학 홈의 head에 방문 셈 태그가 없습니다.');
+  if ((headCommon.match(/<meta property="og:image" content="[^"]*">/g) || []).length !== 1) fail('영어 유학 홈의 head에서 공유 그림 태그 하나를 찾지 못했습니다.');
   const header = pick(/<header class="top">[\s\S]*?<\/header>/, '머리')
     .replace(/<span class="lang">[\s\S]*?<\/span>(?=<\/nav>)/, '<span class="lang"><a href="/study-abroad/" hreflang="ko" lang="ko">한글</a><a href="/en/study-abroad/" hreflang="en" lang="en">ENG</a><b aria-current="true">MN</b></span>');
   if (!header.includes('<b aria-current="true">MN</b>')) fail('머리의 언어 고르기를 바꾸지 못했습니다.');
@@ -417,7 +420,7 @@ function head({ title, description, route, shell, assets, graph, ogType, built, 
 <link rel="canonical" href="${url}">
 <link rel="alternate" hreflang="mn" href="${url}">
 <meta property="og:type" content="${ogType}"><meta property="og:url" content="${url}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:locale" content="mn_MN">
-${shell.headCommon}
+${shell.headCommon.replace(/<meta property="og:image" content="[^"]*">/, () => `<meta property="og:image" content="${SITE}${assets.share}">`)}
 <link rel="preload" href="${assets.font}" as="font" type="font/woff2" crossorigin>
 <script type="module" src="${assets.action}"></script>
 <script type="application/ld+json">${ldJson({ '@context': 'https://schema.org', '@graph': graph })}</script>
@@ -713,7 +716,7 @@ async function render(opts = {}) {
   const rateRaw = data.MNT_RATE;
   const rate = data.mntRateAt(rateRaw, new Date(`${built}T03:00:00Z`));
   const shell = loadShell(opts.shellFile);
-  const assets = { font: asset(FONT, assetDir), action: asset(ACTION_JS, assetDir) };
+  const assets = { font: asset(FONT, assetDir), action: asset(ACTION_JS, assetDir), share: asset(SHARE_IMAGE, assetDir) };
   const fmt = makeFmt({ core, i18n, rate });
   const ctx = { fmt, rate, rateRaw, shell, assets, built, mntDays: data.MNT_STALE_DAYS };
   const week = await weekChanges({ root, dataRel, buildDate: built, now: data, base: opts.base || null, head: opts.head || 'HEAD' });
@@ -840,7 +843,7 @@ async function main(argv) {
   console.log(`몽골어 유학 쪽 ${r.files.size}개를 ${path.relative(ROOT, OUT_DIR)}에 지었습니다(지은 날 ${r.built}, 7일 전 기준 ${r.week.base.slice(0, 10)} ${r.week.baseDate}).`);
 }
 
-module.exports = { TEXT, LIST_ROUTE, WEEK_ROUTE, OUT_DIR, ASSET_DIR, CHECK_FILE, NAMES, CHECK_URL, routeOf, render, recorded, existingPages, liveState, fetchLive, checkLive, checkFileText, pairNames, loadShell, fieldText, FIELDS };
+module.exports = { TEXT, LIST_ROUTE, WEEK_ROUTE, OUT_DIR, ASSET_DIR, SHARE_IMAGE, CHECK_FILE, NAMES, CHECK_URL, routeOf, render, recorded, existingPages, liveState, fetchLive, checkLive, checkFileText, pairNames, loadShell, fieldText, FIELDS };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exit(1); });

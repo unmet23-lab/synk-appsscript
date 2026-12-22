@@ -160,6 +160,19 @@ const datedText = (key, date) => `${mn.TEXT[key].mn.split('{date}')[0]}<span cla
 /** 쪽 본문의 바깥 원문 링크(새 탭) 주소들 */
 const sourceLinks = (body) => [...body.matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"[^>]*target="_blank" rel="noopener"/g)].map((m) => m[1]);
 
+test('쪽마다 공유 그림은 몽골어 그림 하나이고, 꼬리표가 그 그림의 지문이며, 크기는 1200x630이다', () => {
+  const file = path.join(mn.ASSET_DIR, mn.SHARE_IMAGE);
+  const bytes = fs.readFileSync(file);
+  const v = require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+  for (const f of mn.existingPages()) {
+    const og = [...fs.readFileSync(f, 'utf8').matchAll(/<meta property="og:image" content="([^"]*)">/g)].map((m) => m[1]);
+    assert.deepEqual(og, [`https://synk.im/study-abroad/mn/assets/${mn.SHARE_IMAGE}?v=${v}`], path.relative(ROOT, f));
+  }
+  let at = 2;
+  while (![0xc0, 0xc1, 0xc2].includes(bytes[at + 1])) at += 2 + bytes.readUInt16BE(at + 2);
+  assert.deepEqual([bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)], [1200, 630]);
+});
+
 test('쪽마다 원문 링크, 확인일, 환율 날짜가 있고 몽골은행 링크는 목록 쪽과 이번 주 쪽의 환율 줄에 붙는다', async (t) => {
   const data = await loadFile(DATA);
   const rateUrl = data.MNT_RATE.source.url;
