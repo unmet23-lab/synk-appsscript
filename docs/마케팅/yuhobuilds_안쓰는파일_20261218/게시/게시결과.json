@@ -4,7 +4,7 @@
       "계정": "yuhobuilds-youtube",
       "상태": "게시됨",
       "승인": "자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)",
-      "시각": "2026-12-21T21:00+09:00",
+      "시각": "2026-12-21T12:00:00.000Z",
       "방법": "작업실",
       "작업": "3bd3d3d1b463318069402c4e58579c0a4393316da2ed0f6072870ec05582f6e1",
       "지문": "786e99681960c2d6f6d2255955f8bf508bc086fb9ba80891dea36adb2fe5bc00",
@@ -15,7 +15,8 @@
       "주소": "https://www.youtube.com/watch?v=5CEhXYiKyIQ",
       "게시관측시각": "2026-12-21T12:00:51.000Z",
       "플랫폼": "youtube",
-      "게시물ID": "5CEhXYiKyIQ"
+      "게시물ID": "5CEhXYiKyIQ",
+      "원고ID": "29ebf7e0-f48a-4b61-a0a0-79fb3e1b91f5"
     },
     {
       "계정": "yuhobuilds-threads",
