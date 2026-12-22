@@ -1,3 +1,10 @@
-Quando o nome termina sem consoante final em coreano, como 티아고, usamos 예요 em 티아고예요, mas quando termina com consoante final, como 라파엘 e 몽글, usamos 이에요 em 라파엘이에요 e 몽글이에요.
+Olhe a última sílaba escrita em hangul.
+
+Sem batchim (consoante final)
+티아고 → 티아고예요
+
+Com batchim
+라파엘 → 라파엘이에요
+몽글 → 몽글이에요
 
 https://synk.im/lab/?from=lab-br-youtube
