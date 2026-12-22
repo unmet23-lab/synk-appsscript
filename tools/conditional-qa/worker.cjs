@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
-const { readManifest, coverage, sha256 } = require('./contract.cjs');
+const { isDeepStrictEqual } = require('node:util');
+const { readManifest, coverage, sha256, eventPath, key } = require('./contract.cjs');
 const { read, write, git, loadConfig, realFolder, clone, prepare, postcheck, withLocalTemp, slotConfigs, CHECKOUT_MS } = require('./inputs.cjs');
 const github = require('./github.cjs');
 const { childRun } = require('./run.cjs');
@@ -80,6 +81,33 @@ function browserProfileDiskFull(receipt, output) {
     });
   });
 }
+// Historical receipts keep skip reasons only in the profile's event log.
+function loadUnjudged(receipt, output, root = path.resolve(__dirname, '../..')) {
+  try {
+    const { rows, phases, touchedOutside } = receipt;
+    if (receipt.candidate || receipt.inputsUnchanged !== true || receipt.sourceUnchanged !== true ||
+        !Array.isArray(touchedOutside) || touchedOutside.length) return false;
+    if (!Array.isArray(rows) || rows.length !== receipt.expected || new Set(rows.map(key)).size !== rows.length ||
+        !rows.every(row => ['pass', 'skipped'].includes(row.status)) || !rows.some(row => row.status === 'skipped')) return false;
+    if (!Array.isArray(phases) || !isDeepStrictEqual(phases.flatMap(phase => phase.rows), rows)) return false;
+    for (const phase of phases) {
+      if (phase.exitCode !== 0 || phase.timedOut !== false || !Array.isArray(phase.unexpectedFailures) ||
+          phase.unexpectedFailures.length || !Array.isArray(phase.rows)) return false;
+      const skipped = phase.rows.filter(row => row.status === 'skipped');
+      if (!skipped.length) continue;
+      if (!['default', 'homework', 'client'].includes(phase.profile)) return false;
+      const log = fs.readFileSync(path.join(output, phase.profile, 'events.jsonl'), 'utf8');
+      const events = log.split(/\r?\n/).filter(Boolean).map(JSON.parse);
+      if (events.some(e => e.event === 'test:fail')) return false;
+      for (const row of skipped) {
+        const seen = events.filter(e => e.event === 'test:pass' && e.name === row.name && eventPath(e.file, root) === row.file);
+        if (typeof row.name !== 'string' || !row.name || !row.file || seen.length !== 1 || seen[0].todo || typeof seen[0].skip !== 'string' ||
+            !seen[0].skip.includes(' not judged in a loaded run: loaded, before cpu ')) return false;
+      }
+    }
+    return true;
+  } catch { return false; }
+}
 const due = (row, now = Date.now()) => ['queued', 'running', 'publish-pending'].includes(row.status) || (row.status === 'retry' && now >= row.retryAt);
 // Publish an already verified receipt first. Alternate current/recent work with
 // the oldest ready entry, so a stream of new pushes cannot starve the backlog.
@@ -112,6 +140,8 @@ function sleptDuring(from, to, { platform = process.platform, run = cp.execFileS
 function failureDisposition(error, startedAt, { slept = sleptDuring, now = new Date() } = {}) {
   if (error.code === 'ENOSPC') return { interrupted: false, status: 'retry', publicationState: 'pending',
     description: 'Local storage is full; awaiting a fresh complete verification' };
+  if (error.code === 'LOAD_UNJUDGED') return { interrupted: false, status: 'retry', publicationState: 'pending',
+    description: 'PC load left timing targets unjudged; awaiting a fresh complete run' };
   const interrupted = error.code === 'TEST_FAILURE' && slept(startedAt, now);
   return { interrupted, status: error.code === 'TEST_FAILURE' && !interrupted ? 'failed' : 'retry',
     publicationState: interrupted ? 'pending' : 'failure',
@@ -205,7 +235,8 @@ async function verifyInFolder(config, commit, output, serialRetry, temp) {
   if (!coverage(receipt, expected)) {
     const error = Error(receipt.touchedOutside.length ? `Tests touched docs left out of the checkout: ${receipt.touchedOutside.slice(0, 5).join(', ')}` : `Local tests incomplete: ${receipt.passed}/${cases.length}`);
     const ownInput = receipt.commit === commit && receipt.manifestDigest === manifest.digest && receipt.inputDigest === context.inputDigest;
-    error.code = ownInput && browserProfileDiskFull(receipt, output) ? 'ENOSPC' : 'TEST_FAILURE';
+    error.code = ownInput && browserProfileDiskFull(receipt, output) ? 'ENOSPC' :
+      ownInput && loadUnjudged(receipt, output, config.root) ? 'LOAD_UNJUDGED' : 'TEST_FAILURE';
     if (completeBeforeTrace && receipt.touchedOutside.length) {
       try {
         if (s122TraceOnly({ ...receipt, ok: true }, expected, trace)) {
@@ -515,7 +546,7 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
             description = failureText(item.output, item);
           }
           // Not a test result: this checkout or the network is the suspect, so it stops for this tick instead of failing every commit it is handed.
-          retireSlot = !['TEST_FAILURE', 'ENOSPC'].includes(error.code);
+          retireSlot = !['TEST_FAILURE', 'ENOSPC', 'LOAD_UNJUDGED'].includes(error.code);
         }
         try {
           hub.publish(item.commit, publicationState, description);
@@ -602,4 +633,4 @@ if (require.main === module) {
     if (requestedCommit !== null && summary.requested.status !== 'passed') process.exitCode = summary.requested.status === 'failed' ? 1 : 2;
   }).catch(error => { console.error(error.message); process.exitCode = requestedCommits === null ? 1 : 3; });
 }
-module.exports = { idleRoom, scheduledWindow, batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };
+module.exports = { idleRoom, scheduledWindow, batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, loadUnjudged, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };

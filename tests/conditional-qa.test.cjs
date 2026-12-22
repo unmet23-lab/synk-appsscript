@@ -7,7 +7,7 @@ const { check } = require('../tools/conditional-qa/guard.cjs');
 const { childRun, temporaryEnvironment, profileEnvironment, profileBudget, fileConcurrency, failureLines,
   SOLO_LOCAL_FILES, planProfileBatches, runProfileBatches } = require('../tools/conditional-qa/run.cjs');
 const { materialize, write, release, prepare, slotConfigs, slotState, repairCheckout, loadConfig, git: runGit } = require('../tools/conditional-qa/inputs.cjs');
-const { extendQueue, nextItem, advanceTurn, acquire, sleptDuring, failureDisposition, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, tick } = require('../tools/conditional-qa/worker.cjs');
+const { extendQueue, nextItem, advanceTurn, acquire, sleptDuring, failureDisposition, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, loadUnjudged, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, tick } = require('../tools/conditional-qa/worker.cjs');
 const { plan } = require('../tools/conditional-qa/install.cjs');
 const github = require('../tools/conditional-qa/github.cjs');
 const { wait } = require('../tools/conditional-qa/wait-local.cjs');
@@ -809,6 +809,7 @@ test('observed sleep or OS disk exhaustion is pending; a test failure remains re
   const from = '2026-11-02T13:01:39.573Z', now = new Date('2026-11-02T13:13:35.839Z');
   for (const [code, loggedSleep, expectedStatus, expectedPublication] of [
     ['TEST_FAILURE', true, 'retry', 'pending'], ['TEST_FAILURE', false, 'failed', 'failure'],
+    ['LOAD_UNJUDGED', true, 'retry', 'pending'],
     ['EIO', true, 'retry', 'failure'], ['ENOSPC', false, 'retry', 'pending'], [undefined, false, 'retry', 'failure'],
   ]) {
     let asked = 0;
@@ -817,6 +818,7 @@ test('observed sleep or OS disk exhaustion is pending; a test failure remains re
       asked++; assert.equal(start, from); assert.equal(end, now); return loggedSleep;
     } });
     assert.equal(asked, code === 'TEST_FAILURE' ? 1 : 0);
+    assert.equal(result.interrupted, code === 'TEST_FAILURE' && loggedSleep);
     assert.equal(result.status, expectedStatus); assert.equal(result.publicationState, expectedPublication);
     assert.notEqual(result.status, 'passed'); assert.notEqual(result.publicationState, 'success');
     assert.equal(error.message, 'original failure');
@@ -898,6 +900,50 @@ test('only the current Edge profile exhausting storage can interrupt an otherwis
   assert.equal(browserProfileDiskFull({ ...receipt, phases: [{ ...phase, rows: [row, { ...row, name: 'other' }], unexpectedFailures: [failure, { ...failure, name: 'other', error: { message: 'assertion failed' } }] }] }, output), false);
   assert.equal(browserProfileDiskFull({ ...receipt, inputsUnchanged: false }, output), false);
   assert.equal(browserProfileDiskFull({ ...receipt, phases: [] }, output), false);
+});
+
+test('only timing targets left unjudged under load can account for every skipped row', t => {
+  const output = scratch(t), file = 'tests/timing.test.mjs';
+  const log = path.join(output, 'default/events.jsonl');
+  fs.mkdirSync(path.dirname(log));
+  const skip = 'startup not judged in a loaded run: loaded, before cpu 12%, fsync 1.0 ms, during cpu 100%, after cpu 9%';
+  const first = { event: 'test:pass', file: pathToFileURL(path.join(root, file)).href, name: 'startup', skip };
+  const second = { ...first, name: 'shutdown', file };
+  const record = (...events) => fs.writeFileSync(log, events.map(e => JSON.stringify(e)).join('\n') + '\n');
+  const timings = { profile: 'default', ...c.judge([
+    { id: 'S390', file, name: first.name }, { id: 'S391', file, name: second.name },
+  ], [first, second], { root, exitCode: 0 }) };
+  const other = { profile: 'client', exitCode: 0, timedOut: false, unexpectedFailures: [],
+    rows: [{ id: 'S072', file: 'tests/client.test.cjs', name: 'client', status: 'pass' }] };
+  const receipt = { candidate: false, inputsUnchanged: true, sourceUnchanged: true, touchedOutside: [],
+    expected: 3, rows: [...timings.rows, ...other.rows], phases: [timings, other] };
+  assert.equal(loadUnjudged(receipt, output), false, 'missing event log');
+  record(first, second);
+  assert.equal(loadUnjudged(receipt, output), true);
+  assert.equal(loadUnjudged(receipt, output, output), false, 'file URL belongs to another checkout');
+  for (const change of [{ candidate: true }, { inputsUnchanged: false }, { sourceUnchanged: false },
+    { touchedOutside: ['docs/other.md'] }, { touchedOutside: undefined }, { expected: 4 },
+    { phases: [timings] }, { phases: [timings, { ...other, rows: [{ ...other.rows[0], name: 'different' }] }] },
+    { expected: 1, rows: other.rows, phases: [other] }]) {
+    assert.equal(loadUnjudged({ ...receipt, ...change }, output), false);
+  }
+  for (const status of ['fail', 'missing', 'duplicate']) {
+    const rows = [{ ...other.rows[0], status }];
+    assert.equal(loadUnjudged({ ...receipt, rows: [...timings.rows, ...rows], phases: [timings, { ...other, rows }] }, output), false, status);
+  }
+  for (const change of [{ timedOut: true }, { exitCode: 1 }, { unexpectedFailures: [{}] }, { unexpectedFailures: undefined }]) {
+    assert.equal(loadUnjudged({ ...receipt, phases: [timings, { ...other, ...change }] }, output), false);
+  }
+  for (const change of [{ skip: 'tool unavailable' }, { skip: true }, { skip: false, todo: true }, { todo: true },
+    { skip: skip.replace('loaded, before', 'standalone, before') }, { event: 'test:fail' }, { file: 'tests/other.test.mjs' }, { name: 'other' }]) {
+    record(first, { ...second, ...change });
+    assert.equal(loadUnjudged(receipt, output), false, JSON.stringify(change));
+  }
+  record(first, second, { ...first, file });
+  assert.equal(loadUnjudged(receipt, output), false, 'duplicate with a relative path');
+  record(first, second);
+  fs.appendFileSync(log, '{"event":');
+  assert.equal(loadUnjudged(receipt, output), false, 'truncated event log');
 });
 
 test('the newest commit runs before the backlog; historical entries and failed proof are preserved', () => {
@@ -1595,6 +1641,22 @@ test('a queue that cannot be saved never turns a passing commit into a failure',
     assert.deepEqual(f.published.map(row => row[1]), ['pending', 'success'], `save ${held}: the pass stays a pass`);
     assert.equal(f.queue()[0].status, 'passed', `save ${held}: a later save catches up`);
     assert.match(summary.queueNotSaved, /EIO/, `save ${held}: the summary says why`);
+  }
+});
+test('unjudged timing targets stay pending and the same checkout takes the next commit', async t => {
+  const commits = tickCommits(2), f = tickFixture(t, commits, { slot: false }), seen = [], before = Date.now();
+  await tick(f.state, { ...f.deps, verifyCommit: async (config, commit) => {
+    seen.push([commit, config.root]);
+    throw Object.assign(Error('Local tests incomplete'), { code: 'LOAD_UNJUDGED' });
+  } });
+  assert.deepEqual(seen.map(row => row[0]), [commits[1], commits[0]]);
+  assert.equal(seen[0][1], seen[1][1]);
+  for (const item of f.queue()) {
+    assert.equal(item.status, 'retry');
+    assert.ok(item.retryAt >= before + 15 * 60_000 && item.retryAt <= Date.now() + 15 * 60_000);
+    const posts = f.published.filter(row => row[0] === item.commit);
+    assert.deepEqual(posts.map(row => row[1]), ['pending', 'pending']);
+    assert.equal(posts[1][2], 'PC load left timing targets unjudged; awaiting a fresh complete run');
   }
 });
 test('a checkout that breaks outside the tests hands back its commit for a retry and leaves the rest to the other', async t => {
