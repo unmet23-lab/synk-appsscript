@@ -28,6 +28,43 @@ function capacity(booked,key,{date,time,count,limit,dayLimit}){
   }
   return '';
 }
+// Enrich an existing hold only. Never change the offer, expose an action or
+// treat a suggested pickup as a reservation. Reuse the shop's exact checks.
+function alternatives(ctx,booked,key,t,proof,note){
+  if(!note?.amount||note.review||!note.fields.lettering||!note.date||!note.time||
+    !proof?.exact||proof.blocked||!t.reading?.complete)return '';
+  if(note.limit&&note.count>note.limit||note.dayLimit&&
+     booked.reduce((n,[k,v])=>n+(k!==key&&v.date===note.date?v.count:0),note.count)>note.dayLimit)return '';
+  const settings=[ctx.canon.products,ctx.canon.oneLiner,ctx.canon.pricing].join(';').normalize('NFKC').split(/[;\n]/);
+  const known=name=>ctx.facts?.get(name)?.value?.trim()||settings.some(row=>row.trim().startsWith(name+':')&&row.trim().length>name.length+1);
+  if(!known('영업시간')&&!ctx.tables.예약가능?.some(r=>r.날짜===note.date)||
+     !known('최소 준비시간')&&(t.orderRules??ctx.canon.orderRules)?.leadHours==null)return '';
+  const windows=ctx.tables.예약가능||[],held=ctx.tables.취소자리||[];
+  const validClock=value=>/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value);
+  const bad=row=>!validClock(row.시작)||!validClock(row.종료)||row.시작.padStart(5,'0')>=row.종료.padStart(5,'0');
+  if([...windows,...held].some(row=>row.날짜===note.date&&bad(row)))return '';
+  const candidates=[];
+  const target=minute(note.date,note.time);
+  const now=minute(ctx.today,ctx.nowHHmm);
+  // Prefer the nearest half-hour offsets within six hours on the same day.
+  for(let i=1;i<=12&&candidates.length<3;i++){
+    for(const delta of [i,-i]){
+      const at=target+delta*30;
+      if(at<=now||candidates.length===3)continue;
+      const time=new Date(at*60000).toISOString();
+      const day=time.slice(0,10),clock=time.slice(11,16);
+      if(day!==note.date)continue;
+      if(held.some(row=>row.날짜===day&&row.시작.padStart(5,'0')<=clock&&clock<row.종료.padStart(5,'0')))continue;
+      const fields={...note.fields,time:time.slice(11,13)+'시 '+time.slice(14,16)+'분'};
+      const other=shopNote({fields,hints:proof.hints},t.evidence||t.request||'',{...ctx,orderRules:t.orderRules});
+      if(other.amount!==note.amount||other.date!==day||other.time!==clock||other.deadline<=now||
+         capacity(booked,key,other))continue;
+      candidates.push(clock);
+    }
+  }
+  return candidates.length?'\n같은 상품과 가격으로 검토할 수 있는 '+note.date+' 픽업 시각은 '+candidates.join(', ')+
+    '입니다. 다른 예약과 작업 일정을 대조한 뒤 고객에게 제안하세요.':'';
+}
 function history(ctx,item,booked){
   if(!item.proof?.exact||!item.proof.party)return '';
   const earlier=booked.map(([,v])=>v).filter(v=>v.stage==='picked'&&v.done<=ctx.today&&v.ref!==item.ref&&
@@ -69,7 +106,7 @@ function take(ctx,item,booked){
     card.blocked=true;
   }
   if(ctx.clashes.has(ref)||['견적','추가요청','후속'].some(k=>same(ctx.tables[k],ref).length))return hold('같은 건번호의 거래 자료와 원문을 대조해 주세요.');
-  if(conflict){card.capacityConflict=true;return hold(conflict);}
+  if(conflict){card.capacityConflict=true;return hold(conflict+alternatives(ctx,booked,key,t,proof,note));}
   if(note.review)return hold(note.warnings.join(' '));
   const {summary,missing,draft}=describe(note);
   card.needsDetails=missing.length>0;
@@ -160,7 +197,13 @@ function progress(ctx,cards,key,saved,booked){
   const choice=(id,text,extra={})=>({id,label:text,key,value:{...saved,...extra,stage:id}});
   if(saved.stage==='quoted'){
     const conflict=capacity(booked,key,saved);
-    if(conflict){card.capacityConflict=true;return hold(conflict);}
+    if(conflict){
+      card.capacityConflict=true;
+      const note=sameMail&&t.orderFields&&shopNote({fields:t.orderFields,hints:source.proof?.hints},
+        t.evidence||t.request||'',{...ctx,orderRules:t.orderRules});
+      return hold(conflict+(note?.amount===amount&&note.date===date&&note.time===time?
+        alternatives(ctx,booked,key,t,source.proof,note):''));
+    }
     if(deadline<=minute(ctx.today,ctx.nowHHmm))return hold('최소 준비시간 또는 시간당 제작 한도를 확인하세요.');
     card.validUntil=new Date(deadline*60000).toISOString().slice(0,16).replace('T',' ');
     info.push('견적 전달 후 회신 대기 중입니다. 제작 일정과 고객의 동의를 확인하면 예약으로 표시하세요.');
@@ -215,6 +258,7 @@ function progress(ctx,cards,key,saved,booked){
 function desk(ctx,cards,notices){
   const tracked=Object.entries(ctx.state).filter(([k,v])=>k.startsWith('order_')&&label[v?.stage]);
   const booked=tracked.filter(([,v])=>active(v));
+  for(const o of ctx.studioBooked||[])booked.push(['studio_'+o.id,o]);
   const owners=new Map();ctx.clashes=new Set();
   for(const [key,{ref}] of [...tracked,...ctx.liveOrders.map(item=>[keyOf(item.t),item])]){
     if(owners.has(ref)&&owners.get(ref)!==key)ctx.clashes.add(ref);
@@ -249,4 +293,4 @@ function desk(ctx,cards,notices){
   if(cakeShop(ctx.canon))cards.unshift({id:'order-day',kind:'work',title:'오늘 먼저 확인할 주문과 연락',detail:detail.join('\n'),blocked:true});
   else notices.unshift(detail.slice(3).join(' / '));
 }
-module.exports={desk};
+module.exports={desk,capacity};

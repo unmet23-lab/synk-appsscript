@@ -204,4 +204,4 @@ function build(ctx){
   cards.push(...content(ctx,{address,clean,selected:morning.weekly.slots[0]?.item}));
   return cards;
 }
-module.exports={build,schemas,guide,sources,regulars,results};
+module.exports={build,schemas,guide,sources,regulars,results,clean,address};

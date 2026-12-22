@@ -1500,6 +1500,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     run:input=>{
       if(!solioPlain(input)||typeof input.revision!=='string'||!/^[0-9a-f]{24}$/.test(input.revision))return solioInvalid();
       const {action,revision,id,choice,month,kinds,name}=input;
+      if(action==='studio'){
+        const payload=input.payload;
+        if(typeof payload!=='string'||payload.length>8*1024*1024+128)return solioInvalid();
+        return ipcRenderer.invoke('synk:solio-ops-run',{action,revision,payload});
+      }
       if(!['setup','connect','open','disconnect','month','export','choose','saveRecipe','runRecipe','removeRecipe'].includes(action))return solioInvalid();
       const value={action,revision};
       if(['choose','export','runRecipe','removeRecipe'].includes(action)){

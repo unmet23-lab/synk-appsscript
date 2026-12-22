@@ -207,6 +207,30 @@ test('부분 입금, 완납, 환불 및 중복 금액을 같은 건에서 대조
   rows.push(['T3','입금',20000]);write(rows);
   d=await f.read();assert.match(find(d).detail,/중복 거래/);
 });
+test('제작 한도 안내는 영업시간 안에서 60분 경계를 지키는 같은 가격의 후보만 보여 준다',async t=>{
+  const f=app(t,[order,order]);
+  f.input.plan.canon.essence.pricing+=';영업시간: 14:30~16:30';
+  let d=await f.read();
+  const id=find(d).id;
+  d=await f.read(await f.read(d,id,'quoted'),id,'reserved');
+  const next=()=>d.cards.find(c=>c.id.startsWith('inbox-')&&c.id!==id);
+  assert.match(next().detail,/픽업 시각은 16:00입니다/);
+  assert.ok(!next().draft&&!next().choices.length);
+  f.input.plan.canon.essence.pricing+=';하루 제작 한도: 1개';
+  d=await f.read();
+  assert.doesNotMatch(next().detail,/픽업 시각은/);
+});
+test('한 자리 시각이 든 예약표는 제안한 시각으로 다시 주문해도 같은 금액을 확인한다',async t=>{
+  const text=order.replace('오후 3시','오전 10시 30분');
+  const f=app(t,[text,text,order.replace('오후 3시','오전 9시')]);
+  f.input.plan.canon.essence.pricing+=';영업시간: 09:00~11:00';
+  put(f.home,'예약가능.csv','날짜,시작,종료,예약창\n2026-12-23,9:00,10:00,공개\n2026-12-23,10:30,11:00,공개\n');
+  let d=await f.read(await f.read(),'connect');
+  const id=d.cards.find(c=>c.title.includes('10:30')&&c.choices.some(k=>k.id==='quoted')).id;
+  d=await f.read(await f.read(d,id,'quoted'),id,'reserved');
+  assert.ok(d.cards.some(c=>c.detail.includes('픽업 시각은 09:30, 09:00입니다')));
+  assert.ok(d.cards.some(c=>c.title.includes('09:00')&&c.title.includes('42,000원')&&c.choices.some(k=>k.id==='quoted')));
+});
 test('같은 사람의 다른 주문은 보존하고 한도, 가격 변경과 고객 원문 변경 시 다시 확인',async t=>{
   const f=app(t,[order,order]);let d=await f.read();const id=find(d).id;
   assert.equal(d.cards.filter(c=>c.id.startsWith('inbox-')).length,2);
@@ -262,6 +286,8 @@ function series(rows,client='test@example.org'){
 }
 test('실제 주문 링크의 메뉴와 보완 회신은 같은 검토본으로 연결하고 재발송 방지는 보존한다',async t=>{
   const f=app(t);
+  // series의 메일 판독도 사업 점검과 같은 시각에서 준비시간을 계산한다.
+  t.mock.timers.enable({apis:['Date'],now:f.cfg.now()});
   const first='피스타치오 케이크 한 개, 2026년 12월 23일에 레터링 없이 주문 가능할까요?';
   const ask='>픽업 시각과 크기를 알려 주세요.';
   const last='오후 세 시, 1호요.';
@@ -307,12 +333,13 @@ test('같은 메일 주소의 이전 픽업만 내부에서 보이고 고객 초
   rows.push(thread(next,2));d=await f.read();
   const current=d=>d.cards.find(c=>c.choices.some(k=>k.id==='quoted'));
   assert.match(current(d).detail,/이전 픽업 1건/);assert.doesNotMatch(current(d).draft,/이전 픽업|12-23/);
+  t.mock.timers.enable({apis:['Date'],now:f.cfg.now()});
   rows[1]=series([next],'other@example.org');
   d=await f.read();assert.doesNotMatch(current(d).detail,/이전 픽업/);
 });
 test('시각 경계를 넘는 60분과 하루 한도를 각각 예약 시점에 다시 계산한다',async t=>{
   const f=app(t,[order.replace('3시','3시 50분'),order.replace('3시','4시 10분'),order.replace('3시','6시')]);
-  f.input.plan.canon.essence.pricing+=';하루 제작 한도: 2개';
+  f.input.plan.canon.essence.pricing+=';하루 제작 한도: 2개;영업시간: 14:00~19:00';
   let d=await f.read();
   const ids=d.cards.filter(c=>c.choices.some(k=>k.id==='quoted')).sort((a,b)=>a.title.localeCompare(b.title)).map(c=>c.id);
   assert.equal(ids.length,3);
@@ -320,7 +347,9 @@ test('시각 경계를 넘는 60분과 하루 한도를 각각 예약 시점에 
   d=await f.read(d,ids[0],'reserved');
   const second=()=>d.cards.find(c=>c.id===ids[1]);
   assert.match(second().detail,/시간당/);assert.ok(!second().choices.some(c=>c.id==='reserved'));
+  assert.match(second().detail,/픽업 시각은 17:10, 17:40, 14:40입니다/);
   d=await f.read(d,ids[2],'reserved');assert.match(second().detail,/하루/);
+  assert.doesNotMatch(second().detail,/픽업 시각은/);
 });
 test('정산 CSV에서 같은 주문번호의 입금과 환불을 대조하고 다른 주문, 중복과 훼손은 보류한다',async t=>{
   const f=app(t);put(f.home,'입금.csv','거래번호,건번호,날짜,구분,금액,통화,원거래번호\n');
@@ -467,4 +496,34 @@ test('대화 디렉터리가 바깥 폴더로 연결되어 있으면 읽지 않�
   fs.symlinkSync(outside,path.join(f.home,'솔리오주문','카카오톡'),process.platform==='win32'?'junction':'dir');
   const d=await f.read(await f.read(),'connect');
   assert.ok(!find(d,'order-chat-'));assert.match(d.notices.join(' '),/카카오톡/);
+});
+test('알려진 제작 시간 없이는 후보 보류',async t=>{
+ const f=app(t,[order,order]);
+ f.input.plan.canon.essence.pricing=f.input.plan.canon.essence.pricing.replace('최소 준비시간: 24시간','영업시간: 09:00~18:00');
+ let d=await f.read();const id=find(d).id;
+ d=await f.read(await f.read(d,id,'quoted'),id,'reserved');
+ assert.doesNotMatch(d.cards.find(c=>c.id.startsWith('inbox-')&&c.id!==id).detail,/픽업 시각은/);
+});
+test('공개 시각과 취소 대기자, 메일 동기화',async t=>{
+ const f=app(t,[order,order]);
+ put(f.home,'예약가능.csv','날짜,시작,종료,예약창\n2026-12-23,14:30,16:30,공개\n2026-12-23,16:30,17:00,마감\n');
+ let d=await f.read(await f.read(),'connect');const id=find(d).id;
+ d=await f.read(await f.read(d,id,'quoted'),id,'reserved');
+ const peek=()=>d.cards.find(c=>c.id.startsWith('inbox-')&&c.id!==id)?.detail||'';
+ assert.match(peek(),/픽업 시각은 16:00입니다/);
+ put(f.home,'취소자리.csv','자리번호,날짜,시작,종료,상태\nQ21,2026-12-23,16:00,16:30,입금대기\n');
+ d=await f.read();
+ assert.doesNotMatch(peek(),/픽업 시각은/);
+ put(f.home,'취소자리.csv','자리번호,날짜,시작,종료,상태\n');
+ d=await f.read();assert.match(peek(),/픽업 시각은 16:00입니다/);
+ f.input.estimate.data.boxes=[{...box,phase:'partial'}];
+ d=await f.read();assert.ok(peek());assert.doesNotMatch(peek(),/픽업 시각은/);
+});
+test('견적 후 겹쳤을 때',async t=>{
+ const f=app(t,[order,order]);
+ f.input.plan.canon.essence.pricing+=';영업시간: 13:00~17:30';
+ let d=await f.read();const ids=d.cards.filter(c=>c.choices.some(k=>k.id==='quoted')).map(c=>c.id);
+ for(const id of ids)d=await f.read(d,id,'quoted');
+ d=await f.read(d,ids[0],'reserved');
+ assert.match(d.cards.find(c=>c.id===ids[1]).detail,/픽업 시각은 16:00, 14:00, 16:30입니다/);
 });

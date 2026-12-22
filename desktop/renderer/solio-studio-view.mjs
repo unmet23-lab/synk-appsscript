@@ -1,0 +1,278 @@
+import {mountTraining} from './solio-studio-lessons.mjs';
+
+const css = `
+dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;color:var(--ink);background:#101010;
+ border:1px solid var(--line);padding:0;width:min(1120px,96vw);max-width:100vw;height:min(830px,94dvh);max-height:100dvh;
+ font:14px/1.62 SUIT,"Malgun Gothic",sans-serif;letter-spacing:-.025em;overflow:hidden}
+.studio::backdrop{background:#000b}
+.studio[open]{display:grid;grid-template-rows:auto auto 1fr auto}
+.studio *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.studio header,.studio-row,.studio nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.studio header{padding:15px 24px;justify-content:space-between;border-bottom:1px solid var(--line)}
+.studio header strong{font-size:19px;font-weight:750}
+.studio nav{gap:20px;padding:0 24px;overflow:auto;flex-wrap:nowrap;border-bottom:1px solid var(--line)}
+.studio button,.studio input,.studio select,.studio textarea{font:inherit;letter-spacing:inherit;border-radius:4px;color:inherit;background:#151515;border:1px solid #494949;padding:8px 12px;max-width:100%}
+.studio button{cursor:pointer;font-weight:650;background:#222;min-height:37px}
+.studio button:hover{background:#383838}
+.studio button.primary{color:#080808;background:#fff;border-color:white}
+.studio button:disabled{opacity:.5;cursor:wait}
+.studio nav button{flex:none;padding:13px 0;border:0;border-bottom:2px solid transparent;background:transparent;color:#aaa;border-radius:0}
+.studio nav [aria-current=true]{color:white;border-color:white}
+.studio main{padding:18px 24px;overflow:auto;overscroll-behavior:contain}
+.studio .st-grid label{margin-bottom:8px}
+.studio select{margin-bottom:8px}
+.studio .st-grid input{padding:6px 10px}
+.studio input[type=file]::file-selector-button{border:0;background:#eee;color:#111;font:inherit;padding:4px 10px;margin-right:10px;border-radius:2px;cursor:pointer}
+.studio .st-columns{display:grid;grid-template-columns:1fr 1.16fr;gap:28px}
+.studio .st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.studio h2,.studio h3,.studio p{margin:0 0 12px}
+.studio h2{font-size:21px;letter-spacing:-.04em}
+.studio h3{font-size:16px}
+.studio label{display:block;color:#ccc;margin:0 0 12px}
+.studio input:not([type=checkbox]),.studio select,.studio textarea{width:100%;display:block;margin-top:4px;color:white}
+.studio textarea{resize:vertical;min-height:72px}
+.studio input[type=checkbox]{accent-color:white}
+.studio pre{white-space:pre-wrap;font:inherit;color:var(--ink);margin:10px 0 15px}
+.studio p,.studio footer{color:var(--muted)}
+.studio section{border-top:1px solid var(--line);padding:17px 0;margin-top:16px}
+.studio .st-columns>div:first-child{border-right:1px solid var(--line);padding-right:24px}
+.studio img{width:100%;max-height:260px;object-fit:contain;margin:8px 0}
+.studio footer{border-top:1px solid var(--line);padding:10px 24px;background:#161616;max-height:18vh;overflow:auto}
+.studio footer[data-error=true]{color:#ffb7a0}
+.studio .studio-row{margin-bottom:10px}
+.studio table{display:block;overflow:auto}
+@media(max-width:740px){dialog.studio{width:100vw;height:100dvh;border:0}.studio main,.studio header,.studio footer{padding:14px 16px}.studio nav{padding:0 16px}.studio .st-columns{display:block}.studio .st-columns>div:first-child{border:0;padding:0;margin-bottom:18px}.studio h2{font-size:19px}}
+`;
+
+const money=n=>Number(n).toLocaleString('ko-KR')+'원';
+export function openStudio(doc,api,initialRevision,onClose){
+  const el=(tag,text='',cls='')=>{
+    const e=doc.createElement(tag);
+    if(text)e.textContent=text;
+    if(cls)e.className=cls;
+    return e;
+  };
+  const group=(cls,...children)=>{const e=el('div','',cls);e.append(...children);return e;};
+  const row=(...parts)=>group('studio-row',...parts);
+  const p=t=>el('p',t),pre=t=>el('pre',t),title=t=>el('h2',t);
+  const dialog=el('dialog','','studio'),main=el('main'),foot=el('footer'),nav=el('nav');
+  let model,revision=initialRevision,active=0,busy=false,generation=0,disposed=false,url='',selected='',fileTarget=null;
+  const notice=(msg='',error=false)=>{foot.textContent=msg;foot.dataset.error=String(error);};
+  const handle=e=>{if(!disposed)notice(e.message||'내용을 다시 확인하세요.',true);};
+  function button(label,run,primary=false){
+    const b=el('button',label,primary?'primary':'');
+    b.type='button';
+    b.onclick=async()=>{try{await run();}catch(e){handle(e);}};
+    return b;
+  }
+  function release(){if(url)URL.revokeObjectURL(url);url='';fileTarget=null;generation++;}
+  function close(silent=false){
+    if(disposed)return;
+    disposed=true;release();model=null;dialog.close();dialog.remove();
+    if(!silent)onClose();
+  }
+  const header=el('header');
+  header.append(el('strong','주문과 업무'),button('닫기',()=>close()));
+  foot.setAttribute('role','status');dialog.setAttribute('aria-label','주문과 업무');
+  dialog.append(el('style',css),header,nav,main,foot);
+  doc.body.append(dialog);dialog.showModal();
+  dialog.oncancel=e=>{e.preventDefault();close();};
+  dialog.onpaste=e=>{
+    const image=[...(e.clipboardData?.files||[])].find(v=>v.type.startsWith('image/'));
+    if(image&&fileTarget){e.preventDefault();fileTarget(image).catch(handle);}
+  };
+  async function call(cmd,value={}){
+    if(busy||disposed)throw Error('앞선 작업이 끝난 뒤 다시 시도하세요.');
+    const ticket=generation;
+    busy=true;main.inert=nav.inert=true;notice('자료를 확인하고 있습니다.');
+    try{
+      const res=await api.run({revision,action:'studio',payload:JSON.stringify({cmd,value})});
+      if(disposed||ticket!==generation)throw Error('창이 바뀌었습니다.');
+      if(!res?.ok){
+        if(['AUTH_CHANGED','SIGN_IN_REQUIRED'].includes(res?.code))close();
+        throw Error(res?.code==='STALE'?'자료가 바뀌었습니다. 창을 닫고 오늘 점검을 다시 실행하세요.':res?.message||'요청을 처리하지 못했습니다.');
+      }
+      revision=res.revision;
+      if(res.model)model=res.model;
+      notice(res.response?.message||'이 기기의 자료입니다. 고객에게 자동으로 보내지 않습니다.');
+      return res.response;
+    }finally{busy=false;main.inert=nav.inert=false;}
+  }
+  const copy=(text,label='복사')=>button(label,async()=>{
+    try{await navigator.clipboard.writeText(text);notice('복사했습니다. 전달 전 내용을 확인하세요.');}
+    catch{const t=el('textarea');t.value=text;t.readOnly=true;main.append(t);t.focus();t.select();notice('선택된 내용을 직접 복사하세요.');}
+  });
+  function field(label,type='text',value=''){
+    const box=el('label',label),control=el(type==='textarea'?'textarea':'input');
+    if(type!=='textarea')control.type=type;
+    if(type==='checkbox'){control.checked=!!value;box.prepend(control);}else{control.value=value??'';box.append(control);}
+    return [box,control];
+  }
+  const summary=o=>[o.item+' × '+o.count,money(o.amount),o.date+' '+o.time,o.terms,o.image].filter(Boolean).join('\n');
+  function inquiry(){
+    const old=model.orders.find(o=>o.id===selected);
+    const left=group(''),right=group(''),columns=group('st-columns',left,right);
+    const pick=el('input');pick.type='file';pick.accept='image/png,image/jpeg';pick.setAttribute('aria-label','캡처 선택');
+    const img=el('img');img.hidden=true;img.alt='선택한 대화 캡처';
+    const [label,source]=field('고객이 보낸 부분만 남기세요','textarea');
+    source.rows=5;source.maxLength=12000;source.placeholder='여기에 사진이나 문의를 붙여 넣으세요.';
+    const readout=el('div'),result=el('div'),fields={};
+    const [changed,agreeChange]=field('기존 확정을 풀고 새 회신을 받겠습니다.','checkbox');
+    const invalidate=()=>result.replaceChildren();
+    let locked=false,parsed=false;
+    source.oninput=()=>{parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
+    async function interpret(){
+      const note=await call('parse',{text:source.value});
+      invalidate();parsed=true;locked=note.stop||note.change&&!old;
+      readout.replaceChildren(pre(note.warning+(note.counts.length>1?'\n수량 후보  '+note.counts.join(', '):'')));
+      if(note.stop)return;
+      for(const key of ['item','price','date','time','count']){
+        const value=note.fields[key];
+        fields[key].value=value??'';
+      }
+      applyRule();
+    }
+    fileTarget=async f=>{
+      if(busy)return;
+      if(!['image/png','image/jpeg'].includes(f.type)||f.size>6*1024*1024)throw Error('6MB 이하 PNG 또는 JPG 한 장을 선택하세요.');
+      if(url)URL.revokeObjectURL(url);
+      img.src=url=URL.createObjectURL(f);img.hidden=false;source.value='';source.oninput();
+      const id=url;
+      const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('사진을 읽지 못했습니다.'));r.readAsDataURL(f);});
+      if(disposed||url!==id)return;
+      const {text}=await call('capture',{image:data.split(',')[1]});
+      source.value=text;await interpret();
+    };
+    pick.onchange=()=>{const f=pick.files[0];pick.value='';if(f)fileTarget(f).catch(handle);};
+    left.append(title('문의 읽기'),p('카톡 캡처를 붙여 넣거나 선택하세요. 사진과 대화 원문은 저장하지 않습니다.'),pick,img,label,button('문의 내용 읽기',interpret),readout);
+    if(old)left.append(el('section'),el('h3','기존 조건  '+old.id+' / '+old.version+'판'),pre(summary(old)),button('새 주문으로 시작',()=>{selected='';show(0);}));
+    const make=(key,name,type='text',defaultValue='')=>{
+      const [box,input]=field(name,type,old?.[key]??defaultValue);
+      fields[key]=input;input.oninput=invalidate;
+      return box;
+    };
+    const rateInfo=p('');
+    function applyRule(){
+      invalidate();
+      const rule=model.rules.find(r=>r.item===fields.item.value.trim());
+      if(old){rateInfo.textContent='변경 견적은 기존 급행료를 확인하고 직접 조정하세요.';return;}
+      fields.rate.value=fields.rush.checked?(rule?.rate??0):0;
+      rateInfo.textContent=rule&&fields.rush.checked?'승인한 급행료 '+rule.rate+'%를 적용했습니다.':'';
+    }
+    const menu=el('select');menu.setAttribute('aria-label','단가표에서 선택');
+    menu.append(el('option','단가표에서 선택하거나 직접 입력'));
+    for(const entry of model.catalog)menu.append(el('option',entry.item+'  '+money(entry.price)));
+    menu.onchange=()=>{const r=model.catalog[menu.selectedIndex-1];if(r){fields.item.value=r.item;fields.price.value=r.price;applyRule();}};
+    const grid=(...nodes)=>group('st-grid',...nodes);
+    right.append(title(old?'변경 견적':'견적 준비'),menu,make('item','품목'),
+      grid(make('price','단가 (원)','number'),make('count','수량','number'),make('date','수령일','date'),make('time','수령 시각','time'),
+        make('leadMinutes','최소 준비시간 (분)','number'),make('rate','급행료 (%)','number',0)),
+      make('rush','급행 주문','checkbox',false),rateInfo,
+      make('terms','고객에게 공개할 조건 (선택)','textarea'),make('image','공개 시안 주소 (선택)','url'));
+    fields.item.oninput=applyRule;fields.rush.onchange=()=>{if(!fields.rush.checked)fields.rate.value=0;applyRule();};
+    fields.leadMinutes.placeholder='가게 기준 사용';
+    fields.terms.maxLength=180;fields.item.maxLength=48;fields.image.maxLength=240;
+    const get=()=>({id:old?.id,version:old?.version,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
+      f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?null:Number(f.value)):f.value]))});
+    async function preview(){
+      if(locked||source.value&&!parsed)throw Error('원문을 다시 확인하세요. 변경은 주문 목록에서 해당 건을 열고 진행하세요.');
+      invalidate();
+      const v=get(),o=await call('preview',v);
+      result.append(el('section'),el('h3','검토할 조건'),pre(summary(o.order)),pre([o.priceWarning,o.reason].filter(Boolean).join('\n')),pre(o.draft),copy(o.draft,'답장 복사'));
+      if(o.reason){
+        for(const item of o.options)result.append(button(item.date+' '+item.time,()=>{fields.date.value=item.date;fields.time.value=item.time;return preview();}));
+        const slot=o.options[0];
+        if(slot&&o.others.length){
+          result.append(p(slot.date+' '+slot.time+'에 다른 상품으로 바꿔 볼 수 있습니다. 선택하면 금액을 다시 계산합니다. 상품별 준비시간과 재고를 확인하세요.'));
+          for(const entry of o.others)result.append(button(entry.item+' '+money(entry.price),()=>{
+            fields.item.value=entry.item;fields.price.value=entry.price;fields.date.value=slot.date;fields.time.value=slot.time;
+            fields.image.value='';fields.terms.value='';applyRule();return preview();
+          }));
+        }
+      }else{
+        const [box,confirm]=field('원문, 금액, 실제 작업 일정과 공개 범위를 확인했습니다.','checkbox');
+        result.append(p('링크를 가진 누구나 조건과 시안을 볼 수 있습니다. 개인정보는 빼세요. 이전 링크에 보낸 회신은 접수되지 않습니다.'),box);
+        if(old?.confirmed){agreeChange.checked=false;result.append(changed);}
+        result.append(button('견적 저장하고 확인 링크 만들기',async()=>{
+          if(!confirm.checked||old?.confirmed&&!agreeChange.checked)throw Error('위 조건을 확인하고 체크하세요.');
+          const {link}=await call('issue',{...v,approved:true,replace:agreeChange.checked,checkedDifference:o.priceWarning});
+          selected='';show(1);main.prepend(row(copy(link,'새 확인 링크 복사'),p('준비 시작 시각 또는 발급 후 7일 중 이른 때까지 회신할 수 있습니다.')));
+        },true));
+      }
+      result.scrollIntoView({block:'nearest'});
+    }
+    right.append(button('일정과 견적 확인',preview,true),result);main.append(columns);
+  }
+  function ledger(){
+    main.append(title('견적과 고객 회신'),p('주문과 급행료는 업무 폴더별로 구분합니다. 폴더 없이 만든 주문은 연결을 해제하면 다시 보입니다. 회신 코드는 고객의 신원을 증명하지 않습니다.'));
+    if(!model.orders.length)main.append(p('저장된 견적이 없습니다.'),button('첫 견적 준비',()=>show(0)));
+    for(const o of [...model.orders].reverse()){
+      const part=el('section'),status=o.confirmed?'예약 확정':o.change?'수정 요청':o.expires<=Date.now()?'기한 종료':'회신 대기';
+      const tools=row(),out=el('div');
+      part.append(el('h3',status+'   '+o.id+' / '+o.version+'판'),pre(summary(o)),tools,out);
+      const id={id:o.id,version:o.version};
+      if(!o.confirmed&&!o.change&&o.expires>Date.now()){
+        tools.append(button('링크 보기',async()=>{const {link}=await call('link',id);out.replaceChildren(pre(link),copy(link,'링크 복사'));}),
+          button('회신 확인',()=>{
+            const [box,input]=field('회신 전체','textarea');input.maxLength=6000;
+            const check=el('div');input.oninput=()=>check.replaceChildren();
+            out.replaceChildren(box,button('주문 대조',async()=>{
+              const data={...id,reply:input.value};const {reply}=await call('check',data);
+              const [label,tick]=field('원래 대화 상대와 최종 조건을 대조했습니다.','checkbox');
+              const [payment,paid]=field('입금이 필요한 조건인지 확인하고 필요한 입금을 거래 내역과 대조했습니다.','checkbox');
+              const needsPayment=reply.status==='confirmed'&&/예약금|선금|계약금|선입금|입금|선결제/.test(o.terms);
+              check.replaceChildren(pre(reply.status==='change'?'수정 요청\n'+reply.message:'조건 확인\n'+summary(o)),label,
+                ...(needsPayment?[payment]:[]),
+                button(reply.status==='change'?'수정 요청으로 표시':'예약 확정',async()=>{
+                  if(!tick.checked)throw Error('대화 상대와 조건을 확인해 주세요.');
+                  await call('accept',{...data,approved:true,paymentChecked:needsPayment&&paid.checked});show(1);
+                },true));
+            }),check);
+          },true));
+      }
+      tools.append(button('조건 변경',()=>{selected=o.id;show(0);}),button('기록 지우기',()=>{
+        out.replaceChildren(p('예약과 회신, 학습 표본도 목록에서 빠집니다. 이 작업은 되돌릴 수 없습니다.'),
+          button('이 주문 삭제',async()=>{await call('remove',{...id,approved:true,confirmed:!!o.confirmed,change:!!o.change});show(1);}),
+          button('취소',()=>out.replaceChildren()));
+      }));
+      main.append(part);
+    }
+  }
+  function rules(){
+    main.append(title('반복해서 적용한 급행료'),p('같은 품목의 최근 급행 견적 30건 중 직접 적용한 비율이 과반이고 3건 이상이면 추천합니다. 승인 뒤 새로 선택한 급행 주문부터 적용합니다.'));
+    for(const r of model.rules)main.append(row(pre(r.item+'  급행료 '+r.rate+'%'),button('적용 해제',async()=>{await call('rule',{...r,enable:false});show(2);})));
+    for(const r of model.proposals.filter(p=>!model.rules.some(a=>a.item===p.item&&a.rate===p.rate)))
+      main.append(row(pre(r.item+'  '+r.total+'건 중 '+r.n+'건에 '+r.rate+'% 적용'),button('이 품목에 적용',async()=>{await call('rule',{...r,enable:true});show(2);},true)));
+    if(!model.rules.length&&!model.proposals.length)main.append(p('아직 추천할 만큼 반복된 조건이 없습니다.'));
+  }
+  function reports(){
+    main.append(title('내일 준비할 일'),pre(model.tomorrow),copy(model.tomorrow,'준비표 복사'),el('section'),title('주문별 예상 손익'),pre(model.profit),copy(model.profit,'손익 내역 복사'));
+  }
+  function business(){
+    main.append(title('매출 변화와 확인할 일'),pre(model.report),copy(model.report,'분석 복사'),el('section'),title('사업계획서 변경 제안'),
+      p('실적을 반영할 항목을 선택하세요. 홍보 초안은 사업 점검의 업종별 업무에서 검토할 수 있습니다.'));
+    for(const o of model.options){
+      const part=el('section');
+      part.append(el('h3',o.key==='channels'?'홍보 채널':'사업 목표와 실적'),p(o.reason),
+        pre('기존   '+(o.before||'미입력')+'\n변경   '+o.after),button('이 항목만 저장',async()=>{await call('plan',{...o,approved:true});show(4);}));
+      main.append(part);
+    }
+    if(!model.options.length)main.append(p('지금은 변경할 항목이 없습니다.'));
+  }
+  function teach(){
+    if(!model.training){main.append(title('업무 가르치기'),p(model.notice));return;}
+    mountTraining(main,model.training,async value=>{
+      const res=await call('train',value);
+      return model.training=res.training;
+    });
+  }
+  const panels=[inquiry,ledger,rules,reports,business,teach];
+  function show(index){
+    release();active=index;main.replaceChildren();main.scrollTop=0;
+    [...nav.children].forEach((b,i)=>b.setAttribute('aria-current',String(i===index)));
+    panels[index]();nav.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  ['문의와 견적','주문 목록','급행료 학습','준비와 손익','매출과 계획','업무 가르치기'].forEach((name,i)=>nav.append(button(name,()=>{if(active!==i){selected='';show(i);}})));
+  call('open').then(()=>show(0)).catch(handle);
+  return ()=>close(true);
+}

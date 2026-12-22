@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="synk-visit-scope" content="excluded">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<title>주문 조건 확인 | Solio</title><link rel="stylesheet" href="./confirm.css">
+<script src="./confirm.js" defer></script></head>
+<body><main>
+<header>Solio <span>주문 확인</span></header>
+<p id="status" role="status">주문 조건을 확인하고 있습니다.</p>
+<article hidden>
+<h1 id="item"></h1><p id="identity"></p>
+<dl></dl>
+<p id="terms"></p><a id="image" rel="noreferrer noopener" target="_blank" hidden></a>
+<h2>이대로 진행할까요?</h2>
+<p>견적을 보낸 가게와 조건을 대조하세요. 여기서 선택해도 예약이나 결제가 확정되지 않습니다.</p>
+<div><button id="ok">조건 확인</button><button id="edit">수정 요청</button></div>
+<section hidden>
+<label hidden>수정할 내용<input maxlength="400" placeholder="연락처나 개인정보는 빼 주세요."></label>
+<p>아래 내용을 복사해 견적을 받은 대화에 보내 주세요.</p>
+<textarea rows="5" readonly aria-label="회신 내용"></textarea>
+<button id="copy">회신 복사</button><p role="status" id="copied"></p>
+</section></article>
+</main></body></html>
