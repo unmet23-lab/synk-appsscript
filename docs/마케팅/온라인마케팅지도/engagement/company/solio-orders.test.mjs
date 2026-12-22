@@ -195,32 +195,41 @@ test('새 의뢰와 문제 신고마다 대표에게만 커밋 뒤 1회 알림�
     assert.equal(item.ownerId, 'boss');
     assert.equal(item.actorId, null);
     assert.equal(item.href, undefined);
+    assert.equal(item.orderId, r1.id);
+    assert.equal(s.orders.admin({ op: 'get', notice: item.id }, 'boss').row.id, r1.id);
+    assert.equal(s.orders.admin({ op: 'get', notice: item.id }, 'other-admin').code, 'NOT_FOUND');
     assert.ok(item.text.includes('솔리오') && item.text.includes('맡기기') && item.text.includes('관리자'));
     for (const secret of [A, BY, brief.name, brief.line, reqAsk.rid, reqTrouble.rid, r1.id, made.link, '1000']) {
       assert.ok(!item.text.includes(secret), secret);
     }
   }
-  assert.equal(s.pushed.length, 0);
+  assert.deepEqual(s.pushed, s.notified);
   assert.deepEqual(list.map(item => item.title).sort(), ['솔리오 맡기기 문제 신고', '솔리오 맡기기 문제 신고', '솔리오 맡기기 새 의뢰']);
   for (const item of list) {
-    assert.equal(item.href, '/?tab=admin');
-    assert.equal(item.pushEligible, false);
+    assert.equal(item.href, '/?tab=admin#solioNotice=' + item.id.slice('owner-alert:'.length));
+    assert.ok(!item.href.includes(r1.id));
+    assert.notEqual(item.pushEligible, false);
     assert.ok(item.title === '솔리오 맡기기 새 의뢰' || item.title === '솔리오 맡기기 문제 신고');
   }
-  assert.deepEqual(list.map(row => ({ ...row })).filter(row => row.pushEligible !== false), []);
+  assert.equal(list.filter(row => row.pushEligible !== false).length, 3);
 
-  // 다른 유형 알림은 기존 payload와 외부 푸시(onChange) 규약을 유지하고, 사내 전용 알림만 푸시 대상에서 빠진다.
+  // 다른 유형 알림은 기존 전송 방식을 유지한다.
   const other = s.ownerAlerts.record({ actorId: 'boss', action: 'cs-urgent', text: '긴급 문의 확인' });
   assert.ok(other);
   assert.equal(s.notified.length, 4);
   assert.deepEqual(s.notified[3], { ids: ['boss'], tx: false });
-  assert.deepEqual(s.pushed, [{ ids: ['boss'], tx: false }]);
+  assert.deepEqual(s.pushed, s.notified);
   const afterList = s.ownerAlerts.list({ id: 'boss' }).notifications;
   const pushable = afterList.map(row => ({ ...row })).filter(row => row.pushEligible !== false);
-  assert.equal(pushable.length, 1);
-  assert.equal(pushable[0].id, `owner-alert:${other.id}`);
-  assert.equal(pushable[0].title, '긴급 고객 문의');
-  assert.ok(!('pushEligible' in pushable[0]));
+  assert.equal(pushable.length, 4);
+  assert.equal(pushable.find(row => row.id === 'owner-alert:' + other.id).title, '긴급 고객 문의');
+  assert.equal(s.orders.admin({ op: 'get', notice: other.id }, 'boss').code, 'NOT_FOUND');
+  s.store.put('settings', 'workspaceOwner', { userId: 'other-admin' });
+  assert.equal(s.ownerAlerts.list({ id: 'boss' }).notifications.filter(n => n.href.includes('solioNotice')).length, 0);
+  assert.throws(() => s.ownerAlerts.read({ id: 'boss' }, list[0].id), { status: 404 });
+  assert.equal(s.ownerAlerts.readAll({ id: 'boss' }).count, 1);
+  assert.ok(rawAlerts.every(row => !s.store.get('ownerAlerts', row.id).readAt));
+  for (const by of ['boss', 'other-admin']) assert.equal(s.orders.admin({ op: 'get', notice: rawAlerts[0].id }, by).code, 'NOT_FOUND');
 });
 
 test('같은 시각에 사내 알림 200개가 있어도 방금 등록한 의뢰 알림을 남긴다', async t => {
@@ -338,7 +347,7 @@ test('알림 저장 뒤 주문 내부표시 제거 실패 시 알림을 롤백�
   assert.equal(s.store.all('ownerAlerts').length, 1);
   assert.equal(s.store.all('ownerAlerts')[0].action, 'solio-ask');
   assert.deepEqual(s.notified, [{ ids: ['boss'], tx: false }]);
-  assert.equal(s.pushed.length, 0);
+  assert.deepEqual(s.pushed, s.notified);
   assert.equal(s.raw(order).alert, undefined);
   assert.equal(s.raw(order).rev, 1);
   assert.deepEqual(s.orders.sweep(), { done: 0, failed: 0 });
@@ -1786,13 +1795,17 @@ test('회사 서버는 손님 인증과 관리자 세션을 검사하고 시험 
     assert.ok(!item.text.includes(brief.name) && !item.text.includes(a2.id) && !item.text.includes(pending.id) && !item.text.includes(made.link));
   }
   await Promise.resolve();
-  assert.equal(ticks.mock.callCount(), 0);
+  assert.equal(ticks.mock.callCount(), solioAlerts.length);
   const inbox = await request('/messenger/api/notifications?limit=50');
   assert.equal(inbox.http, 200);
   for (const item of solioAlerts) {
     const shown = inbox.data.items.filter(row => row.id === 'owner-alert:' + item.id);
     assert.equal(shown.length, 1);
     assert.equal(shown[0].text, item.text);
+    assert.equal(shown[0].href, '/?tab=admin#solioNotice=' + item.id);
+    const detail = await staff({ op: 'get', notice: item.id });
+    assert.equal(detail.http, 200);
+    assert.equal(detail.data.row.id, item === pendingAlerts[0] ? pending.id : a2.id);
   }
   at += 14 * day;
   const before = seen;
@@ -1817,7 +1830,7 @@ test('회사 서버는 손님 인증과 관리자 세션을 검사하고 시험 
   assert.ok(Array.isArray(pushList));
   const pushIds = new Set(pushList.map(item => item.id));
   for (const item of solioAlerts) {
-    assert.ok(!pushIds.has(`owner-alert:${item.id}`));
+    assert.ok(pushIds.has(`owner-alert:${item.id}`));
   }
   assert.ok(pushIds.has(`owner-alert:${syntheticAlert.id}`));
 });
@@ -2008,4 +2021,58 @@ test('맡긴 적이 있는지는 끝난 일이 목록에서 사라지고 계정 
   assert.deepEqual([ever(A), ever(D)], [true, false], '계정 표시를 가린 뒤');
   s.boot('LIVE');
   assert.equal(ever(A), false, '시험 판매의 일은 실제 판매에서 맡긴 적으로 세지 않는다');
+});
+
+test('이전 시험 알림에는 푸시를 다시 보내지 않고 연결이 모호하면 상세를 열지 않는다', async t => {
+  const s = setup(t, { alerts: true });
+  registerBoss(s.store);
+  const order = await s.ask();
+  const [old] = s.store.all('ownerAlerts');
+  delete old.orderId;
+  s.store.put('ownerAlerts', old.id, old);
+  const find = () => s.orders.admin({ op: 'get', notice: old.id }, 'boss');
+  assert.equal(find().row.id, order.id);
+  assert.equal(s.ownerAlerts.list({ id: 'boss' }).notifications[0].pushEligible, false);
+  assert.equal(s.orders.admin({ op: 'get', id: order.id, notice: old.id }, 'boss').code, 'INVALID_INPUT');
+  assert.equal(s.orders.admin({ op: 'get', notice: '../' }, 'boss').code, 'INVALID_INPUT');
+  const original = s.raw(order);
+  s.store.put('solioOrders', order.id, { ...original, mode: 'LIVE' });
+  assert.equal(find().code, 'NOT_FOUND');
+  s.store.put('solioOrders', order.id, { ...original, asked: { at: original.asked.at - 1000 } });
+  assert.equal(find().code, 'NOT_FOUND');
+  s.store.put('solioOrders', order.id, { ...original, asked: { at: original.asked.at - 999 } });
+  assert.equal(find().row.id, order.id);
+  const other = randomUUID();
+  s.store.put('ownerAlerts', other, { ...old, id: other });
+  assert.equal(find().code, 'NOT_FOUND');
+  s.store.remove('ownerAlerts', other);
+  s.store.put('solioOrders', 'b'.repeat(32), { ...s.raw(order), id: 'b'.repeat(32) });
+  assert.equal(find().code, 'NOT_FOUND');
+});
+
+test('새 의뢰는 알림을 켠 대표 기기에 한 번만 보내고 다른 관리자와 새로 등록한 기기에는 소급하지 않는다', async t => {
+  const { createWebPushService, generateVapidKeys } = await import('../../../../../tools/company-messenger/web-push-service.mjs');
+  const s = setup(t, { alerts: true }), sent = [];
+  registerBoss(s.store);
+  s.store.put('users', 'peer', { id: 'peer', role: 'admin', active: true });
+  const push = createWebPushService({ db: s.store.db, enabled: true, ...generateVapidKeys(), subject: 'https://workspace.example.test',
+    now: () => new Date(s.at).toISOString(), currentSession: async () => true,
+    notificationsForUser: id => s.ownerAlerts.list({ id }).notifications.filter(row => row.pushEligible !== false),
+    send: async input => {
+      assert.equal(await input.authorize(), true);
+      assert.equal(input.kind, undefined);
+      sent.push(input.endpoint);
+      return { statusCode: 201 };
+    } });
+  const endpoint = device => 'https://fcm.googleapis.com/fcm/send/offline-test-' + device;
+  const attach = (id, device) => push.register(id, 'session-' + device, { subscription: { endpoint: endpoint(device) } });
+  await attach('boss', 'mobile');
+  await attach('peer', 'other');
+  s.at += 1000;
+  await s.ask();
+  await push.tick();
+  await attach('boss', 'later');
+  await push.tick();
+  assert.deepEqual(sent, [endpoint('mobile')]);
+  await push.stop();
 });

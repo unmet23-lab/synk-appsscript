@@ -1138,7 +1138,13 @@ window.addEventListener('message',event=>{
   // 메신저 작성칸에서 누른 Ctrl \ 는 메신저가 workspace:key로 넘긴다(같은 출처의 메신저 틀에서 온 것만 위에서 걸렀다).
   if(type==='workspace:key'){if(event.data.key==='side'){if(wsClient.overlay)wsSideOverlay(false);else if(!wsLayerOpen())wsSideToggle();}return;}
   if(type==='messenger:device-notifications'){if(state.user)void window.SynkDeviceNotifications?.open();return;}
-  if(type==='messenger:admin-open'){if(state.user&&isAdmin()){selectWorkspaceView('admin');render();workspaceScrollTop();}return;}
+  if(type==='messenger:admin-open'){
+    if(state.user&&isAdmin()){
+      selectWorkspaceView('admin');render();workspaceScrollTop();
+      if(event.data.solioNotice&&typeof adminSolioOpenNotice==='function')adminSolioOpenNotice(event.data.solioNotice);
+    }
+    return;
+  }
   if(type==='messenger:social-open'){if(state.user&&state.tab==='messenger'&&typeof openSocialWorkspace==='function')openSocialWorkspace('queue');return;}
   if(type==='messenger:clip-to-crm'){
     if(state.user&&typeof waViewAllowed==='function'&&!waViewAllowed('crm')){notify('고객 관리 권한이 있는 계정에서 이용할 수 있어요.');return;}

@@ -92,7 +92,7 @@ const sent = (s, op) => s.calls.filter(call => call.body.op === op).at(-1);
 const keys = body => Object.keys(body || {}).sort();
 
 test('screen: the list keeps open work in front with counts, and the tab counts only the work that waits on SYNK', async () => {
-  const rows = ['asked', 'quoted', 'held', 'made', 'trouble', 'check', 'done', 'stopped'].map(state => order(state));
+  const rows = ['asked', 'quoted', 'held', 'made', 'trouble', 'check', 'done', 'stopped'].map(state => order(state, { mode: 'LIVE' }));
   const s = await loadScreen({ rows, issues: [issue('UNKNOWN')] });
   await s.context.adminSolioLoad();
   assert.equal(s.solio.orders.data.ids.length, 8);
@@ -1173,4 +1173,84 @@ test('final review: the menu key does not stack the browser menu on ours', async
   s.solio.menu = { hidden: false, contains: node => node === inside };
   assert.equal(fire(inside), true);
   assert.equal(fire({ closest: () => null }), false);
+});
+
+test('시험 의뢰는 상태별 목록과 검색에 남고 처리할 업무와 열린 일 합계에서는 빠진다', async () => {
+  const rows = [order('asked', { mode: 'TEST' }), order('trouble', { mode: 'TEST' }), order('asked', { mode: 'LIVE' })];
+  const s = await loadScreen({ rows, issues: [issue('UNKNOWN')] });
+  await s.context.adminSolioLoad();
+  assert.equal(s.context.solioTodoCount(), 2);
+  assert.equal(s.context.solioVisibleRows().length, 3);
+  assert.match(s.context.solioViewsMarkup(), /맡기기<span class="solio-count">1</);
+  assert.match(s.context.solioFiltersMarkup(), /새 의뢰<span class="solio-count">1<.span>\s*\(시험 1\)/);
+  assert.match(s.context.solioRowMarkup(rows[0], true), /시험 의뢰/);
+  await s.context.solioRunFind(rows[0].id);
+  assert.equal(s.solio.sel, rows[0].id);
+});
+
+test('대표 알림에서 찾은 주문만 열고 늦게 온 답과 잘못된 번호를 버린다', async () => {
+  const a = order('asked'), b = order('trouble');
+  const first = 'abcde000-0000-4000-8000-000000000001', second = first.slice(0, -1) + '2';
+  let release;
+  const s = await loadScreen({ hub: { section: 'overview' }, reply: async (path, body) => {
+    if (body.notice === first) await new Promise(resolve => { release = resolve; });
+    if (body.notice) return { ok: true, row: body.notice === first ? a : b };
+  } });
+  assert.equal(s.context.adminSolioOpenNotice(first + '&next=x'), false);
+  assert.equal(s.context.adminSolioOpenNotice(first), true);
+  assert.equal(s.context.adminSolioOpenNotice(second), true);
+  await tick();
+  release();
+  await tick();
+  assert.equal(s.solio.sel, b.id);
+  assert.equal(s.context.adminHub.section, 'solio');
+  assert.deepEqual(s.calls.map(c => c.body), [{ op: 'get', notice: first }, { op: 'get', notice: second }]);
+  s.solio.pending = { op: 'note' };
+  assert.equal(s.context.adminSolioOpenNotice(first), false);
+  assert.match(s.notes.at(-1), /진행 중인 작업/);
+  s.solio.pending = null;
+  s.context.state.synkUserId = '';
+  assert.equal(s.context.adminSolioOpenNotice(first), false);
+  assert.match(s.notes.at(-1), /SYNK ID/);
+});
+
+test('메신저 안팎에서 대표 알림을 열고 연결할 수 없는 이전 알림은 목록으로 돌아간다', async () => {
+  const notice = 'abcde000-0000-4000-8000-000000000001';
+  const href = '/?tab=admin#solioNotice=' + notice;
+  const item = { kind: 'admin_grant', id: 'owner-alert:' + notice, href, readAt: NOW };
+  const source = await readFile(new URL('../../../../../tools/company-messenger/public/app.js', here), 'utf8');
+  const calls = [], window = {};
+  const frame = vm.createContext({ window, moduleBase: '/messenger', moduleVisible: true,
+    state: { user: { id: 'owner' }, drawer: 'personal', personalTab: 'notifications' },
+    location: { assign: url => calls.push(url) }, parentMessage: (type, data) => calls.push([type, data?.solioNotice]) });
+  vm.runInContext(source.slice(source.indexOf('function solioNoticeId('), source.indexOf('function showDeadlineDigest(')), frame);
+  await frame.openPersonalNotification(item);
+  assert.deepEqual(calls.pop(), ['messenger:admin-open', notice]);
+  window.parent = window;
+  await frame.openPersonalNotification(item);
+  assert.equal(calls.pop(), href);
+  for (const wrong of ['https://example.test/' + href, href + '&extra', href.slice(0, -1) + '2']) {
+    assert.equal(frame.solioNoticeId({ ...item, href: wrong }), '');
+  }
+  const row = order('asked'), other = order('asked');
+  const s = await loadScreen({ rows: [other, row], hub: { section: 'overview' }, reply: (path, body) => {
+    if (body.notice === notice) return { ok: true, row };
+  } });
+  s.context.location = { hash: '#solioNotice=' + notice, pathname: '/', search: '?tab=admin' };
+  s.context.history = { replaceState: (_, title, url) => calls.push(url) };
+  assert.equal(s.context.adminSolioEnter(), true);
+  await tick();
+  assert.equal(s.solio.sel, row.id);
+  assert.equal(calls.pop(), '/?tab=admin');
+  const workspace = await readFile(new URL('public/workspace.js', here), 'utf8');
+  const begin = workspace.indexOf("if(type==='messenger:admin-open')");
+  const end = workspace.indexOf("if(type==='messenger:social-open')", begin);
+  Object.assign(s.context, { render() {}, isAdmin: () => true, selectWorkspaceView: tab => calls.push(tab), workspaceScrollTop() {} });
+  vm.runInContext("(function(type,event){" + workspace.slice(begin, end) + "})", s.context)('messenger:admin-open', { data: { solioNotice: notice.slice(0, -1) + '2' } });
+  await tick();
+  assert.equal(calls.pop(), 'admin');
+  assert.equal(s.solio.sel, null);
+  assert.equal(s.solio.found, null);
+  assert.equal(s.context.solioVisibleRows().length, 2);
+  assert.match(s.notes.at(-1), /맡기기 목록/);
 });

@@ -41,7 +41,8 @@ function valid(input, staff) {
   const op = input?.op;
   if (typeof op !== 'string') return false;
   if (staff && op === 'list') return exact(input, ['op']) || (exact(input, ['op', 'user']) && matches(input.user, UUID));
-  if (staff && op === 'get') return exact(input, ['op', 'id']) && matches(input.id, ID);
+  if (staff && op === 'get') return (exact(input, ['op', 'id']) && matches(input.id, ID))
+    || (exact(input, ['op', 'notice']) && matches(input.notice, UUID));
   if (!staff && op === 'status') return exact(input, ['op']);
   if (!matches(input.rid, RID)) return false;
   if (!staff && op === 'ask') {
@@ -408,7 +409,8 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
         const at = now();
         if (input.op === 'list') return list(input.user?.toLowerCase(), at);
         if (input.op === 'get') {
-          const row = store.get(KIND, input.id);
+          const id = input.notice ? ownerAlerts?.orderForNotice(by, input.notice) : input.id;
+          const row = id && store.get(KIND, id);
           return row ? { ok: true, row: adminView(row, at) } : bad('NOT_FOUND');
         }
         const result = change(input, 'staff', by, at);
@@ -512,6 +514,7 @@ export function createSolioOrders({ store, credits, billing, identity, body, sen
       const saved = ownerAlerts.record({
         actorId: null,
         action: meta.action,
+        orderId: id,
         text: meta.text,
         afterWrite: () => {
           const live = store.get(KIND, id);

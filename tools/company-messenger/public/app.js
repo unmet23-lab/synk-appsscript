@@ -1335,9 +1335,14 @@ function taskSelectionHtml(){
   const scope=state.taskScope==='mine'?'내가 맡은 일만 보여요.':state.taskScope==='channel'&&selectedConversation()?'이 대화방의 할 일을 보여요.':'내가 있는 모든 대화방의 할 일을 보여요.';
   return `<details class="task-selection"><summary>어떤 일이 보이나요?</summary><p>대화에서 누군가 ‘할 일로 만들기’를 누르고 담당과 기한을 정한 일이에요.</p><p>${scope} ‘모든 상태’를 고르면 끝난 일도 보여요.</p><p>기한이 가까운 일부터 보여요. 기한이 같으면 최근에 만든 일이 먼저이고, 기한 없는 일은 맨 뒤에 있어요.</p></details>`;
 }
+function solioNoticeId(item){
+  if(item?.kind!=='admin_grant'||typeof item.id!=='string')return '';
+  const notice=/^owner-alert:([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.exec(item.id)?.[1];
+  return notice&&item.href==='/?tab=admin#solioNotice='+notice?notice:'';
+}
 function workflowNotificationHtml(item,index){
   if(item.kind==='social_publishing')return `<article class="personal-item workflow-notification${!item.readAt?' is-unread':''}"><button type="button" class="personal-item-main" data-personal-index="${index}" data-personal-action="open"><span class="personal-item-meta">SNS 게시<time>${esc(shortDate(item.createdAt))}</time></span><strong>${esc(item.title||'SNS 게시 확인')}</strong><p>${esc(item.text||'게시가 잘 됐는지 봐 주세요.')}</p><span class="notification-open-label">SNS 게시 열기 ${icon('arrow')}</span></button></article>`;
-  if(item.kind==='admin_grant')return `<article class="personal-item workflow-notification${!item.readAt?' is-unread':''}"><button type="button" class="personal-item-main" data-personal-index="${index}" data-personal-action="open"><span class="personal-item-meta">관리자 화면 기록<time>${esc(shortDate(item.createdAt))}</time></span><strong>${esc(item.title||'관리자 화면 기록')}</strong><p>${esc(item.text||'관리자 화면에서 한 일을 확인해 주세요.')}</p><small>회사 주인에게만 보여요.</small><span class="notification-open-label">관리자 화면 열기 ${icon('arrow')}</span></button></article>`;
+  if(item.kind==='admin_grant')return `<article class="personal-item workflow-notification${!item.readAt?' is-unread':''}"><button type="button" class="personal-item-main" data-personal-index="${index}" data-personal-action="open"><span class="personal-item-meta">관리자 화면 기록<time>${esc(shortDate(item.createdAt))}</time></span><strong>${esc(item.title||'관리자 화면 기록')}</strong><p>${esc(item.text||'관리자 화면에서 한 일을 확인해 주세요.')}</p><small>회사 주인에게만 보여요.</small><span class="notification-open-label">${solioNoticeId(item)?(item.pushEligible===false?'맡기기 열기':'의뢰 상세 열기'):'관리자 화면 열기'} ${icon('arrow')}</span></button></article>`;
   if(item.kind==='automation_health')return `<article class="personal-item workflow-notification${!item.readAt?' is-unread':''}"><button type="button" class="personal-item-main" data-personal-index="${index}" data-personal-action="open"><span class="personal-item-meta">자동화 상태<time>${esc(shortDate(item.createdAt))}</time></span><strong>${esc(item.title||'자동화 확인')}</strong><p>${esc(item.text||'자동화 상태를 봐 주세요.')}</p><small>읽음으로 바꿔도 문제는 그대로 남아요.</small><span class="notification-open-label">자동화 상태 열기 ${icon('arrow')}</span></button></article>`;
   const due=item.kind==='due_digest',digest=item.digest||{},tasks=digest.tasks||[],title=due?`${digest.date?workdayDateLabel(digest.date,{weekday:false}):'오늘'} 마감할 일 ${Number(digest.taskCount??tasks.length)}개`:item.title||'고객 업무가 바뀌었어요';
   const text=due?`${Number(digest.overdueCount)||0}개 기한 지남`:item.text||item.body||'',detail=due?'오늘까지인 일과 기한이 지난 일':`${item.projectTitle||'고객 프로젝트'}${Number.isFinite(item.seconds)?' · '+Math.floor(item.seconds/60)+':'+String(Math.floor(item.seconds%60)).padStart(2,'0')+' 장면':''}`;
@@ -1357,7 +1362,13 @@ async function openPersonalNotification(item){
     if(!item.readAt){await api(`/api/notifications/${id(item.id)}/read`,{method:'POST',body:{}});item.readAt=new Date().toISOString();refreshNotificationCount();}
     if(!current())return;
     if(social){if(moduleVisible)parentMessage('messenger:social-open');return;}
-    if(adminGrant){if(moduleVisible)parentMessage('messenger:admin-open');return;}
+    if(adminGrant){
+      if(!moduleVisible)return;
+      const solioNotice=solioNoticeId(item);
+      if(solioNotice&&window.parent===window)location.assign('/?tab=admin#solioNotice='+solioNotice);
+      else parentMessage('messenger:admin-open',solioNotice?{solioNotice}:{});
+      return;
+    }
     if(automation){if(moduleVisible)parentMessage('messenger:automation-open');return;}
     if(customer){if(moduleBase)parentMessage('messenger:client-open',{url:href});else location.assign(href);return;}
     if(due){showDeadlineDigest(item);return;}

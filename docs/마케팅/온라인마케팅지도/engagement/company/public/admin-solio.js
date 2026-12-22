@@ -181,6 +181,8 @@ function solioPut(row) {
 function solioRow(id) { return id ? adminSolio.cache.get(id) || null : null; }
 function solioListRows() { return (adminSolio.orders.data?.ids || []).map(solioRow).filter(Boolean); }
 function solioFoundRows() { return (adminSolio.found?.ids || []).map(solioRow).filter(Boolean); }
+function solioTestOrder(row) { return String(row.mode).toUpperCase() === 'TEST'; }
+function solioWorkRows() { return solioListRows().filter(row => !solioTestOrder(row)); }
 function solioRowOpen(row) { return SOLIO_OPEN.includes(row?.state); }
 function solioMatches(row, filter) {
   if (filter === 'open') return solioRowOpen(row);
@@ -214,7 +216,7 @@ function solioVisibleRows() {
 }
 // 관리자가 손대야 하는 일: 견적을 기다리는 의뢰, 만드는 중, 문제, 결제 확인, 어긋남. 확인을 기다리는 줄과 견적을 보낸 줄은 사장님 차례라 세지 않는다.
 function solioTodoCount() {
-  const orders = solioListRows().filter(row => ['asked', 'held', 'trouble', 'check'].includes(row.state) || (row.flags || []).includes('broken')).length;
+  const orders = solioWorkRows().filter(row => ['asked', 'held', 'trouble', 'check'].includes(row.state) || (row.flags || []).includes('broken')).length;
   return orders + (Array.isArray(adminSolio.money.data) ? adminSolio.money.data.length : 0);
 }
 function solioIssue(id) { return (adminSolio.money.data || []).find(row => row.id === id) || null; }
@@ -280,7 +282,7 @@ function solioModeText() {
   return `판매 설정 ${escape(solioModeName(data.mode))}`;
 }
 function solioViewsMarkup() {
-  const open = solioListRows().filter(solioRowOpen).length;
+  const open = solioWorkRows().filter(solioRowOpen).length;
   const issues = Array.isArray(adminSolio.money.data) ? adminSolio.money.data.length : 0;
   return [['orders', '맡기기', open], ['money', '결제 확인', issues]].map(([key, label, n]) => {
     const on = adminSolio.view === key;
@@ -323,8 +325,10 @@ function solioFiltersMarkup() {
   }
   const rows = solioListRows();
   return `<div class="solio-filter-row" role="group" aria-label="상태로 거르기">${SOLIO_FILTERS.map(([key, label]) => {
-    const n = rows.filter(row => solioMatches(row, key)).length, on = adminSolio.filter === key;
-    return `<button type="button" class="solio-filter ${on ? 'is-active' : ''}" data-solio-filter="${key}" aria-pressed="${on}">${label}<span class="solio-count">${solioInt(n)}</span></button>`;
+    const matches = rows.filter(row => solioMatches(row, key)), on = adminSolio.filter === key;
+    const tests = matches.filter(solioTestOrder).length, n = matches.length - tests;
+    const extra = tests ? ' (시험 ' + solioInt(tests) + ')' : '';
+    return `<button type="button" class="solio-filter ${on ? 'is-active' : ''}" data-solio-filter="${key}" aria-pressed="${on}">${label}<span class="solio-count">${solioInt(n)}</span>${extra}</button>`;
   }).join('')}</div>`;
 }
 function solioOrdersSplitMarkup() {
@@ -353,7 +357,8 @@ function solioDueText(row) {
 }
 // 결제 확인 표시는 늘 「결제 확인 필요」 상태와 함께 오니 상태 이름만 보인다
 function solioFlagsMarkup(row) {
-  return (row.flags || []).filter(flag => SOLIO_FLAGS[flag] && !(flag === 'check' && row.state === 'check')).map(flag => `<span class="solio-flag is-${flag}">${SOLIO_FLAGS[flag]}</span>`).join('');
+  const test = solioTestOrder(row) ? '<span class="solio-flag is-mode">시험 의뢰</span>' : '';
+  return test + (row.flags || []).filter(flag => SOLIO_FLAGS[flag] && !(flag === 'check' && row.state === 'check')).map(flag => `<span class="solio-flag is-${flag}">${SOLIO_FLAGS[flag]}</span>`).join('');
 }
 function solioRowMarkup(row, tabbable) {
   const on = adminSolio.sel === row.id;
@@ -753,11 +758,63 @@ async function solioRunFind(text, { again = false } = {}) {
 }
 
 /* 들어오기 */
+// 알림 번호만 전달한다. 주문은 로그인한 대표의 관리자 API가 다시 확인한다.
+const SOLIO_NOTICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function adminSolioOpenNotice(notice) {
+  if (typeof notice !== 'string' || !SOLIO_NOTICE_ID.test(notice) ||
+      state.tab !== 'admin' || typeof adminHub === 'undefined') return false;
+  if (!adminSolioVisible() || adminSolio.pending || adminSolio.restore) {
+    notify(!adminSolioVisible() ? SOLIO_LOGIN_TEXT : '진행 중인 작업을 마친 뒤 메신저에서 의뢰 알림을 다시 열어 주세요.');
+    return false;
+  }
+  adminHub.section = 'solio';
+  adminSolio.view = 'orders';
+  adminSolio.sel = adminSolio.found = null;
+  adminSolio.q = '';
+  if (typeof hubPaint === 'function') hubPaint();
+  const stamp = solioStamp(), screen = adminSolio;
+  const finding = screen.found = { q: '', kind: 'id', body: null, ids: [], busy: true, error: '', seq: ++solioFindClock };
+  const current = () => screen === adminSolio && screen.found === finding && solioCurrent(stamp);
+  solioPaint();
+  void (async () => {
+    try {
+      const result = await solioOrdersCall({ op: 'get', notice });
+      if (!current()) return;
+      const row = result?.ok && solioPut(result.row);
+      if (!row) throw new Error('의뢰를 찾을 수 없어요.');
+      screen.found = null;
+      if (solioShowing() && screen.view === 'orders' && !screen.sel) solioGoOrder(row.id);
+    } catch (err) {
+      if (!current()) return;
+      if (err?.code === 'NOT_FOUND') {
+        // 연결할 수 없는 예전 알림은 다른 의뢰를 임의로 고르지 않고 목록을 보여 준다.
+        screen.found = null;
+        screen.filter = 'open';
+        if (solioShowing() && screen.view === 'orders') notify('연결된 의뢰가 없어 맡기기 목록을 열었어요.');
+      } else {
+        finding.busy = false;
+        finding.error = solioErrorText(err, 'orders', '의뢰를 불러오지 못했어요.');
+      }
+    } finally {
+      if (current() && !solioShowing()) screen.found = null;
+      if (screen === adminSolio && solioCurrent(stamp)) solioPaint();
+    }
+  })();
+  return true;
+}
 function adminSolioEnter() {
-  if (!adminSolioVisible()) return false;
+  const hash = typeof location === 'undefined' ? '' : location.hash || '';
+  const notice = hash.startsWith('#solioNotice=') ? hash.slice('#solioNotice='.length) : '';
+  if (notice && typeof history !== 'undefined') history.replaceState(history.state, '', location.pathname + location.search);
+  if (!adminSolioVisible()) {
+    if (SOLIO_NOTICE_ID.test(notice)) notify(SOLIO_LOGIN_TEXT);
+    return false;
+  }
   const restoring = adminSolioRestore();
+  if (restoring && SOLIO_NOTICE_ID.test(notice)) notify('진행 중인 작업을 마친 뒤 메신저에서 의뢰 알림을 다시 열어 주세요.');
+  const opened = !restoring && adminSolioOpenNotice(notice);
   void adminSolioLoad();
-  return restoring;
+  return restoring || opened;
 }
 // 칸을 열 때: 읽은 지 1분이 지났거나 아직 읽지 않았으면 다시 읽는다.
 function adminSolioShow() {
