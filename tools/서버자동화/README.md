@@ -37,7 +37,7 @@ PC가 켜져 있어야만 돌던 운영 자동화를 자동화 노드 `synk-auto
 | synk-ops-analytics | 매 3시간 :15 | 00,03,…,21:15 | synk-ops | clarity · google-site-visits | SYNK 반응 리포트 랜딩 받기 |
 | synk-ops-post-perf | 매 3시간 :34 | 00,03,…,21:34 | synk-ops | — | SYNK 게시 성과 판정(서버는 올리지 않음 — 아래 「PC 예약 끄기 전 확인」) |
 | synk-ops-channel-followers | 10:34 | 01:34 | synk-ops | workspace.json · lab-youtube.json | SYNK 게시 성과 판정 `--팔로워`(서버는 올리지 않음 — 아래 「PC 예약 끄기 전 확인」) |
-| synk-ops-media-gc | 11:20 | 02:20 | synk-ops | gcs-media-gc.json(필수 · 없으면 단위가 시작하지 않는다) | SYNK 작업실 영상 정리(미리 보기만) |
+| synk-ops-media-gc | 멈춤(12-22, 목록.json의 paused) | 없음 | synk-ops | gcs-media-gc.json(필수 · 없으면 단위가 시작하지 않는다) | SYNK 작업실 영상 정리(미리 보기만) |
 | synk-ops-path-diff | 03:20 · 15:20 | 18:20 · 06:20 | synk-ops | telegram.env | SYNK PATH 원문 대조 |
 | synk-ops-path-expiry | 10:40 | 01:40 | synk-ops | telegram.env | SYNK PATH 유학 자료 확인 |
 | synk-ops-contest-alert | 매시 :05 · :35 | 매시 :05 · :35 | synk-ops | telegram.env | SYNK 공모 알림 회차 |

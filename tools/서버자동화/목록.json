@@ -1,6 +1,6 @@
 {
   "schema": "synk-ops-units/v1",
-  "about": "자동화 노드(synk-auto-1, yuhobuilds 프로젝트, UTC 시간대)의 24시간 운영 자동화. 유닛마다 한 줄. calendarUtc는 systemd OnCalendar(UTC), kst는 사람이 읽는 한국 시각이다. maxAgeHours는 health가 마지막 성공 뒤 이만큼 지나면 알리는 기한이다.",
+  "about": "자동화 노드(synk-auto-1, yuhobuilds 프로젝트, UTC 시간대)의 24시간 운영 자동화. 유닛마다 한 줄. calendarUtc는 systemd OnCalendar(UTC), kst는 사람이 읽는 한국 시각이다. maxAgeHours는 health가 마지막 성공 뒤 이만큼 지나면 알리는 기한이다. paused: true인 유닛은 타이머를 만들지 않고 health가 보지 않는다(다시 켜기: paused 두 칸을 지우고 단위만들기.mjs를 돌려 올린 뒤 설치.mjs --실행).",
   "jobs": {
     "account-metrics": { "title": "SNS 공개 성과 수집(텔레그램 · RUTUBE → 워크스페이스)", "tool": "tools/계정통계루틴.cjs --실행" },
     "analytics": { "title": "Clarity 랜딩 받기 · synk.im 방문자 분석", "tool": "tools/반응리포트/리포트.js 랜딩받기 --전부 · tools/사이트방문/모으기.js 돌리기 --건너뛰기 AI" },
@@ -44,7 +44,7 @@
       "exports": ["channel-followers/delta.jsonl", "channel-followers/delta-NNN.jsonl", "channel-followers/채널성과.md", "sns-health/summary.json"], "replaces": ["SYNK 게시 성과 판정"]
     },
     {
-      "id": "media-gc", "unit": "synk-ops-media-gc", "job": "media-gc", "mode": null,
+      "id": "media-gc", "paused": true, "pauseReason": "2026-12-22 예약 정리: 날마다 미리 보기만 하고 지우지 않으며 결과를 읽는 곳이 없다", "unit": "synk-ops-media-gc", "job": "media-gc", "mode": null,
       "user": "synk-ops", "kst": "11:20", "calendarUtc": ["*-*-* 02:20:00"],
       "credentials": ["gcs-media-gc.json"], "timeoutMin": 20, "maxAgeHours": 36,
       "exports": ["media-gc/latest.json"], "replaces": ["SYNK 작업실 영상 정리"]

@@ -251,11 +251,13 @@ test('실행 health: 잇단 실패 2회 · 기한 초과 · 한 번도 안 돔(�
     analytics: { lastSuccessAt: iso(now - 2 * H), consecutiveFailures: 2, lastCode: 'EXIT_1', lastError: 'boom' },
     'opensource-collect': { lastSuccessAt: iso(now - 90 * H), consecutiveFailures: 0 },
   };
-  delete 나쁨['media-gc'];
+  delete 나쁨['path-expiry'];
   const r1 = 건강판정(units, 나쁨, {}, now);
   assert.deepEqual(r1.걸림.map((x) => x.id).sort(), ['analytics', 'contest-alert']);
   const r2 = 건강판정(units, 나쁨, r1.firstSeen, now + 37 * H);
-  assert.ok(r2.걸림.some((x) => x.id === 'media-gc' && /한 번도 돌지 않았/.test(x.까닭)), '처음 본 뒤 유예가 지나면 알린다');
+  assert.ok(r2.걸림.some((x) => x.id === 'path-expiry' && /한 번도 돌지 않았/.test(x.까닭)), '처음 본 뒤 유예가 지나면 알린다');
+  const 멈춤 = [{ id: '가', maxAgeHours: 1, paused: true }, { id: '나', maxAgeHours: 1 }];
+  assert.deepEqual(건강판정(멈춤, {}, { 가: iso(now - 99 * H), 나: iso(now - 99 * H) }, now).걸림.map((x) => x.id), ['나'], '일시정지한 단위는 알리지 않는다');
   // 실제 실행: 상태 파일을 읽어 문제 있을 때만 한 통
   const { p, deps, sent } = await 환경(t, 'health');
   for (const u of units.filter((x) => x.id !== 'health')) 상태기록(p, u.id, { status: 'ok', startedAt: iso(now - 60_000), endedAt: iso(now - 30_000) });
@@ -494,7 +496,10 @@ test('실행 media-gc: 설정을 만들거나 "지우기": false로 고정하고
   assert.deepEqual(미디어설정맞추기(cfg), { projectNumber: '123456789', tokenCommand: ['a', 'b'], 지우기: false });
   fs.rmSync(cfg);
   const run = async (cmd, args) => { assert.ok(!args.includes('--실행'), '지우기 실행은 붙이지 않는다'); return { code: 0, out: JSON.stringify({ status: 'preview', eligible: 0 }), err: '' }; };
-  const r = await 실행('media-gc', {}, { ...deps, run, now: () => Date.now() });
+  // 12-22부터 일시정지라 그냥 부르면 돌지도 적지도 않고 끝 코드 3이다. --강제로는 돈다.
+  const 쉼 = await 실행('media-gc', {}, { ...deps, run: async () => assert.fail('일시정지한 작업을 돌렸다'), now: () => Date.now() });
+  assert.deepEqual([쉼.끝코드, 쉼.결과.code, fs.existsSync(cfg)], [3, 'PAUSED', false]);
+  const r = await 실행('media-gc', { force: true }, { ...deps, run, now: () => Date.now() });
   assert.equal(r.결과.status, 'ok');
   assert.deepEqual(JSON.parse(fs.readFileSync(cfg, 'utf8')), { ...미디어설정기본, tokenCommand: [...미디어설정기본.tokenCommand] });
   // 토큰 명령은 서버 자동화의 Node로 돈다(수집 서버 /opt/synk-collect와 무관, GA11)
@@ -694,7 +699,8 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
   assert.match(slice, /^MemoryHigh=2G$/m);
   assert.match(slice, /^MemoryMax=3G$/m);
   assert.equal(목록.units.length, 17);
-  assert.equal(Object.keys(files).length, 35);
+  assert.equal(Object.keys(files).length, 34);
+  assert.deepEqual(목록.units.filter((u) => u.paused).map((u) => u.id), ['media-gc']);
   const 기대 = {
     'account-metrics': ['00:20', '12:20'], analytics: ['00,03,06,09,12,15,18,21:15'], 'post-perf': ['00,03,06,09,12,15,18,21:34'], 'media-gc': ['02:20'],
     'path-diff': ['18:20', '06:20'], 'path-expiry': ['01:40'], 'contest-alert': ['*:05', '*:35'], 'contest-elig': ['21:15', '03:10', '08:10', '13:10'],
@@ -704,7 +710,8 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
   };
   for (const u of 목록.units) {
     const svc = fs.readFileSync(path.join(dir, `${u.unit}.service`), 'utf8');
-    const tim = fs.readFileSync(path.join(dir, `${u.unit}.timer`), 'utf8');
+    if (u.paused) assert.ok(!fs.existsSync(path.join(dir, `${u.unit}.timer`)), `${u.id} 일시정지에는 타이머가 없다`);
+    const tim = u.paused ? 만들기.타이머글(u, 목록.jobs[u.job].title) : fs.readFileSync(path.join(dir, `${u.unit}.timer`), 'utf8');
     assert.deepEqual(u.calendarUtc.map((c) => c.replace(/^\*-\*-\* /, '').replace(/:00$/, '')), 기대[u.id], u.id);
     assert.deepEqual([...tim.matchAll(/^OnCalendar=(.+)$/gm)].map((m) => m[1]), u.calendarUtc.map((c) => `${c} UTC`), u.id);
     // KST 주석의 시각은 UTC + 9시간이다(고정 시각인 단위)
@@ -3116,10 +3123,10 @@ test('auto1 media-gc: LoadCredential로 받은 gcs-media-gc.json이 있으면 SY
   const { p, deps } = await 환경(t, 'gc-sa');
   const envs = [];
   const run = async (cmd, args, opts) => { envs.push(opts.env); return { code: 0, out: JSON.stringify({ status: 'preview' }), err: '' }; };
-  await 실행('media-gc', {}, { ...deps, run });
+  await 실행('media-gc', { force: true }, { ...deps, run });
   assert.equal(envs[0].SYNK_GCS_CREDENTIAL_FILE, undefined, '자격이 없으면 경로를 넘기지 않는다(gcs토큰.mjs가 SA_FILE_MISSING으로 멈춘다)');
   write(path.join(p.cred, 'gcs-media-gc.json'), '{}');
-  await 실행('media-gc', {}, { ...deps, run });
+  await 실행('media-gc', { force: true }, { ...deps, run });
   assert.equal(envs[1].SYNK_GCS_CREDENTIAL_FILE, path.join(p.cred, 'gcs-media-gc.json'));
   const 목록 = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8'));
   assert.deepEqual(목록.units.filter((u) => u.credentials.includes('gcs-media-gc.json')).map((u) => u.id), ['media-gc']);

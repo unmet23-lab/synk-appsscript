@@ -812,7 +812,7 @@ export function 건강판정(units, runs, firstSeen = {}, now = Date.now()) {
   const 걸림 = [];
   const seen = { ...firstSeen };
   for (const u of units) {
-    if (u.id === 'health' || !u.maxAgeHours) continue;
+    if (u.id === 'health' || !u.maxAgeHours || u.paused === true) continue;
     if (!seen[u.id]) seen[u.id] = new Date(now).toISOString();
     const r = runs[u.id] || null;
     if (r && r.consecutiveFailures >= 2) {
@@ -1031,6 +1031,11 @@ export function 유닛찾기(units, job, mode = null) {
 export async function 실행(job, { mode = null, force = false } = {}, deps = {}) {
   const c = 맥락({ ...deps, force });
   const u = 유닛찾기(목록읽기().units, job, mode);
+  if (u.paused === true && !force) {
+    // 자동화서버와 같은 뜻: 누른 일시정지 작업을 성공으로 오인하지 않게 상태를 적지 않고 끝 코드 3으로 끝낸다.
+    c.log(`${u.id}: 일시정지(${u.pauseReason || '까닭 없음'}). 다시 켜려면 목록.json의 paused를 지우고 설치.mjs --실행으로 반영한다`);
+    return { 끝코드: 3, 결과: { status: 'paused', code: 'PAUSED' } };
+  }
   const off = 꺼짐(c.p);
   if (off === 'etc-unreadable') {
     // /etc/synk-ops를 읽지 못하면 끔 · 설치 중인지 알 수 없다 — 돌지 않고 실패로 끝낸다(GPT GA2, fail-closed).

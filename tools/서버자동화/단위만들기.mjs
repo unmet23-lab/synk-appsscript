@@ -146,7 +146,7 @@ export function 단위들() {
   for (const u of 목록.units) {
     const title = 목록.jobs[u.job].title;
     files[`${u.unit}.service`] = 서비스글(u, title);
-    files[`${u.unit}.timer`] = 타이머글(u, title);
+    if (u.paused !== true) files[`${u.unit}.timer`] = 타이머글(u, title); // 일시정지는 .service만 남긴다(설치가 옛 타이머를 끄고 지운다)
   }
   return files;
 }
