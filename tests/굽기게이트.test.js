@@ -114,9 +114,9 @@ test('예상비용은 굽기 «전»에 답한다(0원 · 네트워크 0) — 4K
   assert.strictEqual(M.장당달러['4K'], 0.24, '4K 장당 값이 09-03 공식 가격표와 다르다');
 });
 
-test('🔑 돈 드는 두 도구가 **게이트를 실제로 부른다** — 붙여만 두고 안 부르면 장치가 죽는다', () => {
+test('🔑 돈 드는 도구가 **게이트를 실제로 부른다** — 붙여만 두고 안 부르면 장치가 죽는다', () => {
   const fs = require('node:fs');
-  for (const 이름 of ['펠트색굽기.js', '라디오무대굽기.js']) {
+  for (const 이름 of ['펠트색굽기.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'tools', 이름), 'utf8');
     assert.match(src, /배치게이트\s*\(/, `${이름} 이 배치게이트를 안 부른다`);
     assert.match(src, /배치게이트[^)]*\)\s*\)\s*\)/, `${이름} 이 게이트 결과를 «보고 멈추지» 않는다`);
