@@ -526,8 +526,8 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
 test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 주소는 새 창과 noopener, 다크 칸 대비 규칙', () => {
   const want = {
     '/entertainment/artist/': [
-      ['/pulse/casting/#g-RIVET', 'https://www.youtube.com/shorts/3JVbj0AX_0M', 'https://www.youtube.com/shorts/kITN5g1bSzE', 'https://www.youtube.com/shorts/TkDD40_K2MM', 'https://www.youtube.com/@rivet_synk', 'https://www.instagram.com/synkpulse/', 'https://x.com/synk_pulse'],
-      ['/pulse/casting/#g-NOCTIN', 'https://www.youtube.com/shorts/fDB0m2jKcf0', 'https://www.youtube.com/shorts/FFbko86dlc4', 'https://www.youtube.com/shorts/MRGULAwHVDQ', 'https://www.youtube.com/@noctin_synk', 'https://www.instagram.com/synkpulse/', 'https://www.facebook.com/synkpulse'],
+      ['/pulse/casting/#g-RIVET', 'https://www.youtube.com/shorts/3JVbj0AX_0M', 'https://www.youtube.com/shorts/kITN5g1bSzE', 'https://www.youtube.com/shorts/TkDD40_K2MM', 'https://www.youtube.com/shorts/5jrws4hPc8I', 'https://www.youtube.com/@rivet_synk', 'https://www.instagram.com/synkpulse/', 'https://x.com/synk_pulse'],
+      ['/pulse/casting/#g-NOCTIN', 'https://www.youtube.com/shorts/fDB0m2jKcf0', 'https://www.youtube.com/shorts/FFbko86dlc4', 'https://www.youtube.com/shorts/MRGULAwHVDQ', 'https://www.youtube.com/shorts/MlTE8_gVjm0', 'https://www.youtube.com/@noctin_synk', 'https://www.instagram.com/synkpulse/', 'https://www.facebook.com/synkpulse'],
       ['/pulse/casting/#solo', '/pulse/casting/#character', 'https://www.youtube.com/@synkoriginals', 'https://www.youtube.com/shorts/YiGj2c9YRok', 'https://www.instagram.com/synk.mn/', '/world/'],
     ],
     '/entertainment/contents/': [
@@ -695,7 +695,7 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
       const video = works.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?(<video\\b[^>]*>)'))?.[1] || '';
       assert.match(video, /\scontrols playsinline preload="none"\s/, pre + id);
       // 아이돌 둘은 정식 공개한 EP.01(30초)로 바꿨고, 수상작은 그대로 둔다
-      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep03-20261222';
+      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep04-20261222';
       assert.match(video, new RegExp('src="https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/' + file + '\\.mp4"'), pre + id);
       const poster = video.match(/poster="([^"]+)"/)?.[1];
       assert.equal(poster, '/assets/v13/img/works/works-' + id + '-poster.webp');
