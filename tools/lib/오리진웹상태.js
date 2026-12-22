@@ -15,7 +15,7 @@ function 상태(인자, api = 웹) {
     if (api.구독끝난줄(l)) return { 키: k, 상태: '구독 종료' };
     if (l.꺼짐 || api.꺼진줄(l.줄))
       return { 키: k, 상태: /로봇 확인|sorry/i.test(l.꺼진까닭 || '') ? '사람 확인' : '중지' };
-    const 쉼 = api.줄쉼(l.줄);
+    const 쉼 = api.태스크쉼 ? api.태스크쉼(l.줄) : api.줄쉼(l.줄);
     if (쉼) return { 키: k, 상태: Object.hasOwn(웹.쉼분, 쉼.꼴) ? 쉼.꼴 : '휴식', 까지: Number(쉼.까지) };
     return { 키: k, 상태: '가능', 사용중: !!l.쥔이 };
   });
@@ -26,7 +26,8 @@ function 상태(인자, api = 웹) {
 
 // 평소에는 공용 차례를 추가로 호출하지 않는다. 대기 중이거나 단지 자리가 찬 경우도 웹 차례에 맡긴다.
 function 전부막힘(인자, api = 웹) {
-  if (!인자[1].split(',').every(k => api.꺼진줄('gemini-' + k) || api.줄쉼('gemini-' + k))) return false;
+  if (!인자[1].split(',').every(k => api.꺼진줄('gemini-' + k) ||
+      (api.태스크쉼 ? api.태스크쉼('gemini-' + k) : api.줄쉼('gemini-' + k)))) return false;
   return 상태(인자, api).대체가능;
 }
 

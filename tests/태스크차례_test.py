@@ -12,6 +12,17 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
+    def test_ignore_only_exact_upload_menu_failure_for_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            reason = "누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함"
+            for k, kind, why in [("a","화면다름",reason), ("d","권한창",reason),
+                                 ("e","화면다름","입력창을 못 찾음"),
+                                 ("g","서버오류",""), ("h","화면다름",reason+" 추가")]:
+                Path(d, "gemini-"+k+".쉼").write_text(json.dumps({
+                    "꼴":kind, "까닭":why, "까지":time.time()*1000+60000}),encoding="utf8")
+            self.assertEqual(adapter["resting"](d, list("adegh")), set("degh"))
+            self.assertTrue(Path(d,"gemini-a.쉼").exists())
+
     def test_snapshot_free_then_cooling_with_no_claims_or_mutation(self):
         keys = list("adegh")
         ages, claims = {"d": 10, "e": 43}, [("multi", {"a"})]

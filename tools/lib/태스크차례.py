@@ -34,6 +34,9 @@ def resting(directory, keys):
                 continue
             with open(path, encoding="utf8") as handle:
                 data = json.loads(handle.read(16385))
+            if (isinstance(data, dict) and data.get("꼴") == "화면다름"
+                    and data.get("까닭") == "누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함"):
+                continue  # 이 어댑터는 첨부가 없는 글 태스크만 사용한다.
             if isinstance(data, dict) and float(data.get("까지", 0)) > now:
                 result.add(key)
         except (OSError, ValueError, TypeError, OverflowError, RecursionError):

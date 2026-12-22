@@ -3521,6 +3521,34 @@ test('오리진 병렬 업무는 쉬는 줄을 제외한 등록 순으로 빈 �
   }, { 환경: { FAKE_LANE: 'e' } });
 });
 
+test('업로드 메뉴 오류는 글 태스크에서만 제외하고 짧은 공통 쉼도 보존한다', async () => {
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const 이유 = '누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함', t = Date.now();
+    const 첨부 = k => 웹.줄쉬게(k, '화면다름', 이유, '시험', t);
+    첨부('gemini-a');
+    assert.equal(웹.태스크쉼('gemini-a', t), null);
+    const 계정 = 웹.줄들읽기().filter(l => ['a','d'].includes(l.키));
+    const 옵션 = { 줄: 'a,d', 태스크대조: 계정.map(l => 웹.태스크계정값(l.계정)).join(',') };
+    const 작업 = 웹.작업만들기({ 태스크:true, files:[], prompt:'검산', out:'sample.md' }, dir, '검산');
+    assert.equal(await 웹.돌리기([작업], 옵션, '보내기'), 0, 찍힘.join('\n'));
+    assert.equal(본.쓰임()[0].줄, 'gemini-a');
+    assert.equal(웹.줄쉼('gemini-a').까닭, 이유);
+    웹.줄쉬게('gemini-a', '서버오류', '오류', '', t+1000);
+    웹.줄쉬게('gemini-d', '권한창', '권한', '', t);
+    첨부('gemini-d');
+    for (const [k, why] of [['gemini-a','서버오류'],['gemini-d','권한창']]) {
+      assert.equal(웹.태스크쉼(k,t+2000).꼴, why);
+      assert.equal(웹.태스크쉼(k,t+3600000), null);
+      assert.equal(웹.줄쉼(k,t+3600000).까닭, 이유);
+      assert.equal(웹.줄쉼(k,t+7200001), null);
+    }
+    웹.줄쉬게('gemini-e','화면다름','입력창을 못 찾음');
+    assert.equal(웹.태스크쉼('gemini-e').꼴,'화면다름');
+    웹.줄쉬게('gemini-a','한도','한도');
+    assert.equal(웹.태스크쉼('gemini-a').꼴,'한도');
+  });
+});
+
 test('오리진 다섯 건은 일시 오류 계정을 복귀 후보에만 두고 한도 계정은 제외한다', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const 줄 = ['a', 'd', 'e'].map(k => 웹.줄들읽기().find(l => l.키 === k));
