@@ -1,6 +1,6 @@
 # SYNK 1호 도서 상점 (`synk.im/ai/book/`)
 
-『실전 AI & 바이브 코딩 매뉴얼』 개정 1.3판의 한국어 판매 페이지는 크몽 구매로 연결됩니다. 52주 동안 매주 새 글을 받는 기본 구성은 59,000원이며 질문 3회를 추가하면 99,000원입니다. 영어와 몽골어 쪽, 결제 시트의 디자인은 자체결제 시안 B 옵시디언 스튜디오(`docs/디자인/자체결제_시안_20261207/b.html`) 확정본을 따릅니다.
+『실전 AI & 바이브 코딩 매뉴얼』 개정 1.3판의 한국어 판매 페이지는 크몽 구매로 연결됩니다. 52주 동안 매주 새 글을 받는 기본 구성은 59,000원, 크몽 메시지 질문 3회를 더한 구성은 99,000원, 질문 3회와 1시간 1:1 화면 공유를 더한 구성은 199,000원입니다. 한국어 쪽에는 홈페이지 주문서가 없고, 이미 주문한 분의 영수증 주소만 열립니다. 공개할 후보는 `공개후보.mjs`로 만듭니다(라이브의 SNS 유입 측정을 옮겨 싣습니다). 영어와 몽골어 쪽, 결제 시트의 디자인은 자체결제 시안 B 옵시디언 스튜디오(`docs/디자인/자체결제_시안_20261207/b.html`) 확정본을 따릅니다.
 
 한국어 쪽은 2026-12-20부터 사는 사람이 확인하는 순서로 다시 지은 판입니다. 영어와 몽골어 쪽은 아직 예전 짜임입니다. 참고한 판매 쪽과 출시 시기, 첫 단추를 바꾸는 자리는 [다시 지은 기록](../../docs/디자인/AI책_판매쪽_다시짓기_20261219/README.md)에 있습니다.
 
@@ -41,7 +41,7 @@ node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa
   - `pg_live` + `portone-v2` → 포트원 SDK(`cdn.portone.io/v2/browser-sdk.js`)를 그때 불러 `PortOne.requestPayment`(금액 · 결제 번호는 서버 응답 값) → `POST /api/store/orders/{id}/confirm { receiptToken, paymentId }` → 영수증 · 내려받기 · 전용 웹북 비밀번호. 모바일 리다이렉트 복귀(`?paymentId=…`)도 받습니다.
   - `pg_live` + `toss` → 토스페이먼츠 v2 SDK 결제창(리다이렉트). 돌아오면(`?orderId&paymentKey&amount`) `sessionStorage`에 남긴 영수증 열쇠로 자동 `confirm { receiptToken, paymentKey, amount }`.
   - 네트워크 오류 → 「결제 서버에 연결하지 못했습니다…」 + 다시 시도. 결제 완료를 지어내지 않습니다. 확인 단계에서 끊기면 주문번호와 「다시 확인」을 보입니다.
-- `?open=checkout` → 시트가 바로 열림. `?orderId=…&token=…` → `GET /api/store/orders/{id}?token=`으로 영수증을 다시 그림(예약 · 결제 완료 뒤 주소가 이 꼴로 바뀌어 새로 고쳐도 남습니다).
+- `?open=checkout` → 영어와 몽골어 쪽에서 시트가 바로 열림(한국어 1년 구성 쪽은 열지 않습니다). `?orderId=…&token=…` → `GET /api/store/orders/{id}?token=`으로 영수증을 다시 그림(예약 · 결제 완료 뒤 주소가 이 꼴로 바뀌어 새로 고쳐도 남습니다).
 - 독자 웹북(`https://synk.im/ai/manual/`) 링크는 결제 완료 영수증과 하단 안내 한 줄에만 있습니다. `experiences/synk-ai-manual/`은 건드리지 않습니다.
 
 ### 서버와 맞춰야 할 것 (2026-12-07 기준)
