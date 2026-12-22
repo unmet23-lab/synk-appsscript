@@ -45,24 +45,26 @@ function publish(commit, state, text, api = request, proof = commit) {
   return api(`repos/${REPO}/statuses/${commit}`, { state, context: CONTEXT, description: text,
     target_url: `https://github.com/${REPO}/commit/${proof}/checks` });
 }
-function cancelRun(runId, api = request) { return api(`repos/${REPO}/actions/runs/${runId}/cancel`, {}); }
 const listRuns = commit => JSON.parse(cp.execFileSync('gh', ['run', 'list', '--repo', REPO, '--workflow', 'conditional-qa.yml', '--commit', validCommit(commit), '--limit', '10', '--json', 'databaseId,status,conclusion,attempt,createdAt'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }));
 // A commit normally takes two attempts: the one that waited and the one after its local result. This stops a re-run that keeps ending the same way.
 const MAX_ATTEMPTS = 6;
 // GitHub refuses to re-run a run more than a month after it started, and that refusal never clears.
 const RERUN_WINDOW_MS = 30 * 24 * 60 * 60_000;
-// local-coverage cancels its own run while the PC verifies, so a waiting run ends as cancelled; an old run that timed out ends as failure.
+// Older revisions used local-coverage to cancel their own run while waiting.
 // A run cancelled by hand can also hold hosted jobs that never ran. This commit's receipt needs them, so they run again with it.
 // A job that really failed stays red, and a failed local result only has to wake a run that is still waiting.
 // A commit without a run has nothing to wake: a push of several commits runs only the last, and a run created later reads the published result itself.
-function resumeWaitingWorkflow(commit, { localPassed = true, api = request, list = listRuns, now = Date.now() } = {}) {
+function resumeWaitingWorkflow(commit, { localPassed = true, registrationOnly = false, api = request, list = listRuns, now = Date.now() } = {}) {
   const runs = list(commit);
   let settled = runs.every(row => row.status === 'completed');
-  const wake = runs.filter(row => row.status === 'completed' && !(row.attempt >= MAX_ATTEMPTS) && !(now - Date.parse(row.createdAt) > RERUN_WINDOW_MS) && (row.conclusion === 'cancelled' || (localPassed && row.conclusion === 'failure')));
+  const wake = runs.filter(row => row.status === 'completed' && !(row.attempt >= MAX_ATTEMPTS) && !(now - Date.parse(row.createdAt) > RERUN_WINDOW_MS) && ((!registrationOnly && row.conclusion === 'cancelled') || ((registrationOnly || localPassed) && row.conclusion === 'failure')));
   for (const run of wake) {
     const jobs = api(`repos/${REPO}/actions/runs/${run.databaseId}/jobs?per_page=100`).jobs;
     const failed = jobs.filter(row => row.conclusion === 'failure' || row.conclusion === 'timed_out');
-    if (failed.some(row => row.name !== 'local-coverage') || !(failed.length || jobs.some(row => row.conclusion === 'cancelled'))) continue;
+    // A late registration can repair only its own failed job, never a legacy cancellation or a hosted failure.
+    if (registrationOnly && (!failed.some(row => row.name === 'local-registration') ||
+        jobs.some(row => row.name !== 'local-registration' && row.conclusion !== 'success'))) continue;
+    if (failed.some(row => !['local-coverage', 'local-registration'].includes(row.name)) || !(failed.length || jobs.some(row => row.conclusion === 'cancelled'))) continue;
     api(`repos/${REPO}/actions/runs/${run.databaseId}/rerun-failed-jobs`, {}); settled = false;
   }
   return settled;
@@ -77,4 +79,4 @@ function cancelledRuns(api = request, pages = 3) {
   }
   return found;
 }
-module.exports = { REPO, validCommit, request, graphql, status, description, accepted, traceDescription, failureDescription, failedCases, publish, cancelRun, resumeWaitingWorkflow, cancelledRuns };
+module.exports = { REPO, validCommit, request, graphql, status, description, accepted, traceDescription, failureDescription, failedCases, publish, resumeWaitingWorkflow, cancelledRuns };

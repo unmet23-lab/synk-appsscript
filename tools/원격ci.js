@@ -327,6 +327,26 @@ function 한줄(w, x) {
   return `${w.파일}: ${r.상태} — ${runDesc(r.run)}`;
 }
 
+// 호스트가 확인한 커밋의 등록표로 PC 결과를 대조한다. 작업 중인 사본의 표나
+// 다른 커밋의 통과를 빌려 쓰지 않는다. 기록 전용 push도 이어받은 run과 짝지어 본다.
+function 조건부결과(r, read = require('./conditional-qa/github.cjs').status, git = sh) {
+  if (r.상태 !== '초록') return r;
+  const { validCommit } = require('./conditional-qa/github.cjs');
+  const { manifestSummary } = require('./conditional-qa/local-status.cjs');
+  const { localVerdict } = require('./conditional-qa/wait-local.cjs');
+  try {
+    const sha = validCommit(r.run.headSha);
+    const file = git('git', ['show', sha + ':tools/conditional-qa/cases.json']);
+    if (!file.ok) throw Error('등록표 읽기 실패');
+    const pc = localVerdict(read(sha), manifestSummary(file.out));
+    if (pc === 'passed') return r;
+    if (pc === 'not-run') return { ...r, 상태: '미검증', pc };
+    return { ...r, 상태: ['pending', 'missing'].includes(pc) ? '대기' : '적색', pc };
+  } catch {
+    return { ...r, 상태: '미검증', pc: 'unavailable' };
+  }
+}
+
 function main() {
   const 인자 = process.argv[2] || 'HEAD';
   /* 🔴 `--verify --end-of-options` 는 장식이 아니다 — 없으면 인자가 **git 의 옵션으로 먹힌다**.
@@ -369,11 +389,16 @@ function main() {
   const { 담는가, 조상인가 } = 관계만들기(대상, 워크플로.flatMap((w) => w.runs.map((r) => r.headSha)));
   const 바뀐파일 = 바뀐파일만들기(대상);
   const 결과들 = 워크플로.map((w) => ({ w, 결과: 워크플로판정({ push됨, runs: w.runs, 담는가, 조상인가, 필터: w.필터, 바뀐파일 }) }));
+  const 조건부 = 결과들.find(x => x.w.파일 === 'conditional-qa.yml');
+  if (조건부) 조건부.결과 = 조건부결과(조건부.결과);
   const 전체 = 종합(결과들);
   const 대표 = 전체.대표;
   const 요약 = 결과들.map((x) => `${x.w.파일.replace(/\.ya?ml$/, '')} ${x.결과.이어받음 ? '이어받은 ' : ''}${x.결과.상태}`).join(' · ');
 
-  if (전체.상태 === '초록') {
+  if (대표?.결과.pc) {
+    const { run, pc } = 대표.결과;
+    console.log(`[원격ci] ${전체.상태} — ${짧게}의 PC 검사 conditional-qa/local (${run.headSha}, ${pc}). ${요약}`);
+  } else if (전체.상태 === '초록') {
     const 앞 = 결과들.find((x) => x.w.파일 === CI_워크플로) || 결과들[0];
     console.log(`[원격ci] ✅ 초록 — ${짧게}: ${요약} (${CI_워크플로} ${runDesc(앞.결과.run)})`);
   } else if (전체.상태 === '적색') {
@@ -414,4 +439,4 @@ function main() {
 if (require.main === module) main();
 
 module.exports = { 판정, 상태결정, 브랜치정하기, 담는가만들기, 조상인가만들기, 관계만들기, 미기동인가, 푸시필터, 경로패턴, 걸리나, 이어받기,
-  워크플로판정, 종합, CI_워크플로 };
+  워크플로판정, 조건부결과, 종합, CI_워크플로 };

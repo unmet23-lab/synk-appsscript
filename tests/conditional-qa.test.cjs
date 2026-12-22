@@ -1013,37 +1013,48 @@ test('remote local-status evidence is exact and malformed requests never reach t
   assert.throws(() => github.status('master', () => assert.fail('no network request allowed')), /SHA/);
   assert.throws(() => github.status(commit, () => ({ sha: 'b'.repeat(40), statuses: [] })), /bound/);
 });
-test('offline local verification releases its runner and never manufactures a green status', async () => {
-  const writes = [];
-  // Pending never passes and never holds the runner: the job cancels its own run once and gives up if that does not take effect.
-  const cancels = [];
-  await assert.rejects(wait({ root, commit, runId: '123', cancelGraceMs: 1, read: () => null, write: (...args) => writes.push(args), cancel: id => cancels.push(id) }), /did not take effect/);
-  assert.equal(writes.length, 1); assert.equal(writes[0][1], 'pending');
-  assert.deepEqual(cancels, ['123']);
-  const pendingWrites = [];
-  await assert.rejects(wait({ root, commit, runId: '124', cancelGraceMs: 1, read: () => ({ state: 'pending', description: 'Running' }), write: (...args) => pendingWrites.push(args), cancel: () => {} }), /did not take effect/);
-  assert.equal(pendingWrites.length, 0, 'the worker already owns the pending status');
-  await assert.rejects(wait({ root, commit, read: () => ({ state: 'pending' }), cancel: () => assert.fail('no run id, no cancel') }), /without a run id/);
-  await assert.rejects(wait({ root, commit, runId: '125', retryPauseMs: 1, read: () => ({ state: 'pending' }), cancel: () => { throw Error('403'); } }), /403/);
-  // One transient GitHub error does not turn a waiting run red; a lasting one fails the job, and that is still no pass.
-  let reads = 0; const flaky = [];
-  await assert.rejects(wait({ root, commit, runId: '127', retryPauseMs: 1, cancelGraceMs: 1, read: () => { if (++reads === 1) throw Error('HTTP 500'); return { state: 'pending' }; }, cancel: id => flaky.push(id) }), /did not take effect/);
-  assert.equal(reads, 2); assert.deepEqual(flaky, ['127']);
-  let tries = 0;
-  await assert.rejects(wait({ root, commit, runId: '128', retryPauseMs: 1, read: () => { tries++; throw Error('HTTP 500'); }, cancel: () => assert.fail('no status, no cancel') }), /HTTP 500/);
-  assert.equal(tries, 3);
-  await assert.rejects(wait({ root, commit, read: () => ({ state: 'failure', description: 'incomplete' }) }), /not passed/);
-  await assert.rejects(wait({ root, commit, runId: '126', read: () => ({ state: 'success', description: 'PASS 1/1 manifest=another' }), cancel: () => assert.fail('a success for another manifest is not pending') }), /does not match/);
+test('the registration job is read-only and leaves waiting PC results pending', async () => {
+  const base = { root, commit, retryPauseMs: 1, write: () => assert.fail('no writes'), cancel: () => assert.fail('no cancellation') };
+  const manifest = c.readManifest(root), count = manifest.cases.filter(r => r.route === 'local').length;
+  const pass = { state: 'success', description: github.description(count, manifest.digest) };
+  assert.equal(await wait({ ...base, read: () => pass }), 'passed');
+  assert.equal(await wait({ ...base, read: () => ({ state: 'pending', description: 'NOT RUN: not a pass' }) }), 'not-run');
+  for (const description of ['WAIT', 'Running']) {
+    assert.equal(await wait({ ...base, read: () => ({ state: 'pending', description }) }), 'pending');
+  }
+  let reads = 0;
+  assert.equal(await wait({ ...base, read: () => { if (++reads === 1) throw Error('500'); return pass; } }), 'passed');
+  assert.equal(reads, 2);
+  await assert.rejects(wait({ ...base, read: () => null }), /No conditional-qa/);
+  await assert.rejects(wait({ ...base, read: () => { throw Error('HTTP 500'); } }), /HTTP 500/);
+  await assert.rejects(wait({ ...base, read: () => ({ state: 'failure' }) }), /not passed/);
+  await assert.rejects(wait({ ...base, read: () => ({ state: 'success', description: 'PASS 1/1 manifest=another' }) }), /does not match/);
 });
 
-// A waiting run ends as cancelled since local-coverage releases its runner (2026-11-04).
+test('a delayed queue notice never overwrites a result and can recover from a failed post', () => {
+  const { registerPending } = require('../tools/conditional-qa/worker.cjs');
+  const rows = ['passed', 'failed', 'running', 'retry', 'not-run', 'queued', 'queued']
+    .map((status, i) => ({ commit: String(i), status, registrationPending: true }));
+  const posts = [];
+  assert.equal(registerPending(rows, () => { throw Error('HTTP 503'); }), 0);
+  assert.equal(registerPending(rows, (...args) => posts.push(args), 1), 1);
+  rows[6].status = 'passed';
+  assert.equal(registerPending(rows, (...args) => posts.push(args)), 0);
+  assert.deepEqual(posts, [['5', 'pending', 'WAIT local verification queued on the PC']]);
+  assert.equal(rows[5].resumePending, true);
+  const fresh = ['a', 'b', 'c'].map(commit => ({ commit, status: 'queued', registrationPending: true }));
+  assert.equal(registerPending(fresh, id => { if (id === 'a') throw Error('503'); }, 2), 1);
+  assert.deepEqual(fresh.map(row => !!row.registrationPending), [true, false, true]);
+});
+
+// Older workflow revisions used local-coverage and explicit cancellation.
 test('resumeWaitingWorkflow wakes a waiting or cancelled run and leaves a real failure red', () => {
-  const { resumeWaitingWorkflow, cancelRun } = require('../tools/conditional-qa/github.cjs');
+  const { resumeWaitingWorkflow } = require('../tools/conditional-qa/github.cjs');
   const commit = 'a'.repeat(40), hosted = conclusion => ({ name: 'hosted (ubuntu-24.04, linux)', conclusion }), local = conclusion => ({ name: 'local-coverage', conclusion });
   const rerun = ['repos/unmet23-lab/synk-appsscript/actions/runs/7/rerun-failed-jobs'];
-  const resume = (conclusion, jobs, { status = 'completed', localPassed, attempt, createdAt, now } = {}) => {
+  const resume = (conclusion, jobs, { status = 'completed', localPassed, registrationOnly, attempt, createdAt, now } = {}) => {
     const posts = [];
-    const settled = resumeWaitingWorkflow(commit, { localPassed, now, api: (endpoint, body) => { if (body) { posts.push(endpoint); return null; } return { jobs }; }, list: () => [{ databaseId: 7, status, conclusion, attempt, createdAt }] });
+    const settled = resumeWaitingWorkflow(commit, { localPassed, registrationOnly, now, api: (endpoint, body) => { if (body) { posts.push(endpoint); return null; } return { jobs }; }, list: () => [{ databaseId: 7, status, conclusion, attempt, createdAt }] });
     return { settled, posts };
   };
   for (const conclusion of ['cancelled', 'failure', 'timed_out']) {
@@ -1051,6 +1062,13 @@ test('resumeWaitingWorkflow wakes a waiting or cancelled run and leaves a real f
     assert.deepEqual(posts, rerun, conclusion);
     assert.equal(settled, false, conclusion);
   }
+  assert.deepEqual(resume('failure', [hosted('success'), { name: 'local-registration', conclusion: 'failure' }]).posts, rerun);
+  const queued = { localPassed: false, registrationOnly: true };
+  const registration = { name: 'local-registration', conclusion: 'failure' };
+  assert.deepEqual(resume('failure', [hosted('success'), registration], queued).posts, rerun);
+  assert.deepEqual(resume('failure', [hosted('failure'), registration], queued).posts, []);
+  assert.deepEqual(resume('failure', [hosted('success'), local('failure')], queued).posts, []);
+  assert.deepEqual(resume('cancelled', [hosted('cancelled')], queued).posts, []);
   // Hosted jobs cancelled by hand never verified this commit, so they run again with it.
   assert.deepEqual(resume('cancelled', [hosted('cancelled'), local('cancelled')]).posts, rerun);
   assert.deepEqual(resume('failure', [hosted('cancelled'), local('failure')]).posts, rerun);
@@ -1075,9 +1093,7 @@ test('resumeWaitingWorkflow wakes a waiting or cancelled run and leaves a real f
   assert.equal(resume('success', [hosted('success'), local('success')]).settled, true);
   assert.equal(resume(null, [hosted('success'), local(null)], { status: 'in_progress' }).settled, false);
   assert.equal(resumeWaitingWorkflow(commit, { list: () => [], api: () => assert.fail('no runs, no request') }), true, 'a commit without a run has nothing to wake');
-  const cancelled = [];
-  cancelRun('99', (endpoint, body) => { cancelled.push([endpoint, body]); return null; });
-  assert.deepEqual(cancelled, [['repos/unmet23-lab/synk-appsscript/actions/runs/99/cancel', {}]]);
+  assert.equal(require('../tools/conditional-qa/github.cjs').cancelRun, undefined);
 });
 const localStatus = require('../tools/conditional-qa/local-status.cjs');
 const statusRow = (id, state, description, createdAt = '2026-11-04T00:00:00Z', committedAt = '2026-11-03T23:00:00Z') => ({ commit: id.repeat(40), committedAt, manifest: { count: 79, digest: manifest.digest }, status: state ? { state, description, createdAt } : null });
@@ -1235,7 +1251,9 @@ test('a failed full page retries its cursor in smaller pages and a lasting error
 test('no conditional job polls the PC; the status check is read-only', () => {
   const yml = name => fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8').replace(/\r\n/g, '\n');
   const push = yml('conditional-qa.yml'), status = yml('conditional-qa-local.yml');
-  assert.match(push, /local-coverage:\n\s+needs: hosted/); assert.doesNotMatch(push, /timeout-minutes: 160/);
+  assert.match(push, /local-registration:\n\s+needs: hosted/); assert.doesNotMatch(push, /timeout-minutes: 160/);
+  assert.doesNotMatch(push, /(?:actions|statuses): write/);
+  assert.match(status, /group: conditional-local-status\n  queue: max/);
   assert.doesNotMatch(push, /cancel-in-progress: true/, 'a running hosted verification is never cut off');
   assert.match(status,/workflow_run:\n\s+workflows: \[conditional-qa\]\n\s+types: \[completed\]\n\s+branches: \[master\]/, 'a delayed schedule cannot be the only trigger');
   assert.match(status, /schedule:\n\s+- cron: '23 1,13 \* \* \*'/, '12-01 워크플로우 다이어트: 30분 cron을 하루 2회(12시간) 뒷받침으로 축소'); assert.doesNotMatch(status, /\*\/30/, '30분 cron은 두지 않는다'); assert.doesNotMatch(status, /^on:\n\s+push:/m, 'a push trigger would make 원격ci wait on it'); assert.match(status, /timeout-minutes: 10/); assert.doesNotMatch(status, /: write/);
@@ -1244,8 +1262,8 @@ test('no conditional job polls the PC; the status check is read-only', () => {
   assert.equal(seen[0].상태, '빨강', 'the alert reads this trigger');
 });
 // 12-03 GitHub diet: a records-only push no longer starts Windows + Linux runners, one daily run backs the filter up,
-// and a burst of pushes queues only its newest commit behind the running one.
-test('the hosted run skips only records pushes, queues one commit per branch and runs daily', () => {
+// and bursts queue behind the running commit.
+test('the hosted run skips only records pushes, queues bursts per branch and runs daily', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/conditional-qa.yml'), 'utf8').replace(/\r\n/g, '\n');
   const { 푸시필터, 걸리나 } = require('../tools/원격ci.js');
   const filter = 푸시필터(workflow);
@@ -1268,13 +1286,13 @@ test('the hosted run skips only records pushes, queues one commit per branch and
   assert.equal(걸리나(filter, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/현장노트/git_줄끝_잠금.md', 'docs/_ops/보관/트랙_2026-11.md', 'docs/마케팅/기획장부/제작절차.md', 'AGENTS.md']), false, 'a records-only push skips it');
   assert.equal(걸리나(filter, ['docs/_ops/트랙.md', hosted[0]]), true, 'a records push that also touches a registered test runs it');
   assert.match(workflow, /\n  schedule:\n    - cron: '45 18 \* \* \*'/, 'the daily 03:45 KST run checks the newest master after filtered or replaced pushes');
-  assert.match(workflow, /\nconcurrency:\n  group: conditional-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false\n/, 'one run at a time and one waiting run per branch, as syntax-check.yml and wide-tests.yml');
+  assert.match(workflow, /\nconcurrency:\n  group: conditional-fifo-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false\n  queue: max\n/, 'queue bursts in a group separate from old reruns');
   assert.doesNotMatch(workflow, /github\.sha \}\}\n  cancel-in-progress/, 'a group per commit let every push start its own runners');
-  // Every trigger reaches local-coverage, and wait-local has to trust each one, or that run turns red without reading the PC.
+  // Every trigger reaches local-registration, and wait-local has to trust each one, or that run turns red without reading the PC.
   const events = [...workflow.split('\non:\n')[1].split(/\n(?=\S)/)[0].matchAll(/^  ([a-z_]+):/gm)].map(match => match[1]);
   assert.deepEqual(events, ['push', 'schedule', 'workflow_dispatch']);
-  const coverage = workflow.split('\n  local-coverage:\n')[1];
-  assert.doesNotMatch(coverage.split('\n    runs-on:')[0], /event_name/, 'the daily run reads the local result too, so its green is a local pass');
+  const coverage = workflow.split('\n  local-registration:\n')[1];
+  assert.doesNotMatch(coverage.split('\n    runs-on:')[0], /event_name/, 'the daily run also reads the separate PC status');
   const { TRUSTED_EVENTS } = require('../tools/conditional-qa/wait-local.cjs');
   for (const event of events) assert.ok(TRUSTED_EVENTS.includes(event), event);
 });
@@ -1289,6 +1307,21 @@ test('wait-local trusts only master runs of this repository started by a push, b
   const child = require('node:child_process').spawnSync(process.execPath, [path.join(root, 'tools/conditional-qa/wait-local.cjs')],
     { encoding: 'utf8', env: { ...process.env, ...env('pull_request'), GITHUB_SHA: commit, GITHUB_RUN_ID: '1' } });
   assert.notEqual(child.status, 0); assert.match(child.stderr, /restricted to the trusted master branch/);
+});
+
+test('a failed NOT RUN publication keeps the pending registration repair until it is posted', () => {
+  const { publishNotRun } = require('../tools/conditional-qa/worker.cjs');
+  const item = { commit, status: 'not-run-pending', notRun: { reason: 'untouched' }, resumePending: true };
+  const queue = { items: [item] };
+  assert.equal(publishNotRun(queue, () => { throw Error('offline'); }), 0);
+  let wakes = 0;
+  resumeFinished(queue, () => { wakes++; return true; });
+  assert.equal(wakes, 0);
+  assert.equal(item.resumePending, true);
+  assert.equal(publishNotRun(queue, () => {}), 1);
+  resumeFinished(queue, (sha, options) => { if (sha === commit && options.registrationOnly) wakes++; return true; });
+  assert.equal(wakes, 1);
+  assert.equal(item.resumePending, false);
 });
 
 test('a finished commit stays flagged until its runs settle, and one cancelled after that is found again', () => {
@@ -1973,7 +2006,9 @@ test('manual resumption keeps the lock rule, retries interrupted work after rele
     return { count: selected.length, digest: manifest.digest };
   } });
   assert.deepEqual(result.batch, [{ commit: interrupted, attempted: true, status: 'passed' }]);
-  assert.deepEqual(f.queue().slice(1), [other, arrival].map(commit => ({ commit, status: 'queued' })));
+  assert.deepEqual(f.queue().slice(1), [{ commit: other, status: 'queued' },
+    { commit: arrival, status: 'queued', registrationPending: true }]);
+  assert.ok(f.published.every(([commit]) => commit === interrupted), 'only a scheduled tick may register other arrivals');
 });
 test('the manual CLI reads the list before touching state and refuses mixed modes', t => {
   const dir = scratch(t), list = path.join(dir, 'batch.txt');

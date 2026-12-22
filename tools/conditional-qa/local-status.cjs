@@ -2,14 +2,14 @@
 const fs = require('node:fs'), path = require('node:path');
 const { CONTEXT, sha256, readManifest } = require('./contract.cjs');
 const { REPO, request, accepted, failedCases, failureDescription, traceDescription, graphql } = require('./github.cjs');
-// local-coverage cancels its own run while the PC verifies, and a cancelled run is never counted as red. So a stopped PC or
-// a failure on an older commit would make no signal at all. This reads every queued commit's status; it never runs a test or writes a pass.
+// Hosted registration may finish before the PC verdict. Read every queued
+// commit's status to catch late failures. Never run a test or write a pass.
 const FIRST_COMMIT = 'df9ec0dff34be52fc0fabff03381a0a2e59e639f'; // The worker's activation point; older commits were never queued.
 const MAX_COMMITS = 3000, PAGE = 100, READ_ATTEMPTS = 3;
 const STALL_MS = 14 * 3600_000; // 6-hour scheduler interval (12-01 workflow diet): 2 intervals + 2-hour verification turn margin so a single sleep/queued turn does not false-alert.
 const OVERDUE_MS = 72 * 3600_000; // The backlog may not outlast this: half the worker's turns go to the oldest commit.
 const FAILURE_RED_MS = 24 * 3600_000; // A failure stays listed until retried; red only while new, so a later failure is not buried.
-const WAITING_PREFIX = 'WAIT '; // Written by local-coverage, not by the worker.
+const WAITING_PREFIX = 'WAIT '; // A queue notice alone does not prove that verification is running.
 // Written by the worker for a commit it does not measure (README #run-criterion). Pending, so it never passes; settled, so it never waits.
 const NOT_RUN_PREFIX = 'NOT RUN:';
 const notRunStatus = value => value?.state === 'pending' && value.description.startsWith(NOT_RUN_PREFIX);
@@ -86,10 +86,13 @@ function fetchHistory({ query = graphql, first = FIRST_COMMIT, limit = MAX_COMMI
   }
   return { line, reachedFirst, complete: reachedFirst || pastHorizon };
 }
+function manifestSummary(bytes) {
+  const manifest = JSON.parse(bytes);
+  return { count: manifest.cases.filter(row => row.route === 'local').length, digest: sha256(JSON.stringify(manifest)) };
+}
 function manifestAt(oid, { api = request, cache = new Map() } = {}) {
   if (!cache.has(oid)) {
-    const manifest = JSON.parse(Buffer.from(api(`repos/${REPO}/git/blobs/${oid}`).content, 'base64'));
-    cache.set(oid, { count: manifest.cases.filter(row => row.route === 'local').length, digest: sha256(JSON.stringify(manifest)) });
+    cache.set(oid, manifestSummary(Buffer.from(api(`repos/${REPO}/git/blobs/${oid}`).content, 'base64')));
   }
   return cache.get(oid);
 }
@@ -225,4 +228,4 @@ if (require.main === module) {
     if (!result.ok) process.exitCode = 1;
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { fetchHistory, manifestAt, toRow, judge, report, check, readDiagnosed, readPaused, PAUSED_COMMITS, FIRST_COMMIT, STALL_MS, OVERDUE_MS, FAILURE_RED_MS, VERDICT_MS, NOT_RUN_PREFIX };
+module.exports = { fetchHistory, manifestSummary, manifestAt, toRow, judge, report, check, readDiagnosed, readPaused, PAUSED_COMMITS, FIRST_COMMIT, STALL_MS, OVERDUE_MS, FAILURE_RED_MS, VERDICT_MS, NOT_RUN_PREFIX };

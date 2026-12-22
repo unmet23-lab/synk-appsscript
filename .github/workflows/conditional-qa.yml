@@ -1,4 +1,5 @@
 name: conditional-qa
+run-name: Hosted tests and PC registration for ${{ github.sha }}
 
 # Pushes on the operating branch get an exact-commit receipt. No fork/PR code is sent to the PC.
 # A push that only changes records and operating notes does not start the hosted run (2026-12-03 GitHub diet). No registered
@@ -46,11 +47,12 @@ on:
 permissions:
   contents: read
 
-# A running run is never cut off. A newer push takes the single waiting place, so a burst of pushes queues only its newest
-# commit (as syntax-check.yml and wide-tests.yml). A replaced run never started, and a commit without a run has nothing to wake.
+# One hosted matrix at a time. Keep up to 100 waiting runs instead of replacing
+# the previous push. Old revisions still use conditional-<ref> on rerun.
 concurrency:
-  group: conditional-${{ github.ref }}
+  group: conditional-fifo-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   hosted:
@@ -242,16 +244,16 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  local-coverage:
+  local-registration:
     needs: hosted
     if: ${{ github.repository == 'unmet23-lab/synk-appsscript' && github.ref == 'refs/heads/master' && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on') }}
     runs-on: ${{ (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') && 'ubuntu-24.04' || fromJSON('["self-hosted","linux"]') }}
-    # Reads the local result once. While it is pending the job cancels its own run instead of holding a runner.
+    # This checks registration. The independent conditional-qa/local status
+    # stays pending until the PC verifies this exact commit.
     timeout-minutes: 10
     permissions:
-      actions: write
       contents: read
-      statuses: write
+      statuses: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -260,7 +262,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: check the exact commit's complete local result
+      - name: check the PC registration and report the separate local verdict
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/conditional-qa/wait-local.cjs

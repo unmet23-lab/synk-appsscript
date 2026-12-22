@@ -111,3 +111,28 @@ test('저장소의 push 워크플로는 모두 필터를 읽을 수 있다 — �
   }
   assert.ok(결과.some(([f]) => f === 'syntax-check.yml'));
 });
+
+test('조건부 검사는 호스트와 같은 커밋의 PC 결과가 모두 일치해야 초록이다', () => {
+  const { 조건부결과 } = require('../tools/원격ci.js');
+  const { readManifest } = require('../tools/conditional-qa/contract.cjs');
+  const { description } = require('../tools/conditional-qa/github.cjs');
+  const sha = 'a'.repeat(40);
+  const r = { 상태: '초록', run: run(sha), 이어받음: true };
+  const root = path.resolve(__dirname, '..');
+  const m = readManifest(root);
+  const git = (cmd, args) => {
+    assert.equal(cmd, 'git');
+    assert.deepEqual(args, ['show', sha + ':tools/conditional-qa/cases.json']);
+    return { ok: true, out: fs.readFileSync(path.join(root, 'tools/conditional-qa/cases.json'), 'utf8') };
+  };
+  const pass = { state: 'success', description: description(m.cases.filter(c => c.route === 'local').length, m.digest) };
+  for (const [value, expected] of [[pass,'초록'], [null,'대기'], [{ state:'pending' },'대기'],
+    [{ state:'pending', description:'NOT RUN: tested paths unchanged; not a pass' },'미검증'],
+    [{ state:'failure' },'적색'], [{ state:'error' },'적색'], [{ ...pass, description:'PASS 1/1 manifest=old' },'적색']]) {
+    const 결과 = 조건부결과(r, id => { assert.equal(id, sha); return value; }, git);
+    assert.equal(종합([{ 결과 }]).상태, expected);
+  }
+  assert.equal(조건부결과(r, () => pass, () => ({ok:false})).상태, '미검증');
+  assert.equal(조건부결과(r, () => { throw Error('API offline'); }, git).상태, '미검증');
+  assert.equal(조건부결과({...r,상태:'적색'}, () => pass, git).상태, '적색');
+});

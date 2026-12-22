@@ -168,6 +168,27 @@ function extendQueue(state, head, commits) {
   }
   state.seen = head; return state;
 }
+
+// Only the lock holder writes conditional-qa/local. Do not re-register the
+// historical backlog or overwrite a result when recovering a saved queue.
+function registerPending(items, publish, limit = 20) {
+  let sent = 0, attempts = 0;
+  for (const item of items) {
+    if (!item.registrationPending) continue;
+    if (item.status === 'not-run-pending') continue;
+    if (item.status !== 'queued') { delete item.registrationPending; continue; }
+    if (attempts++ >= limit) break;
+    try {
+      publish(item.commit, 'pending', 'WAIT local verification queued on the PC');
+      delete item.registrationPending;
+      item.resumePending = true;
+      sent++;
+    } catch (error) {
+      console.error('PC registration deferred:', error.message);
+    }
+  }
+  return sent;
+}
 function acquire(state, { reclaimDead = true, deferIfBusy = false } = {}) {
   const file = path.join(state, 'worker.lock');
   if (fs.existsSync(file)) {
@@ -252,10 +273,10 @@ async function verifyInFolder(config, commit, output, serialRetry, temp) {
 // The flag stays until the commit's runs have settled, so a failed call or a run still in progress is looked at again.
 // Least recently tried first: a commit that cannot settle yet never keeps the others from being looked at.
 function resumeFinished(queue, resume = github.resumeWaitingWorkflow, now = Date.now()) {
-  const flagged = queue.items.filter(row => row.resumePending).sort((a, b) => (a.resumeTriedAt || 0) - (b.resumeTriedAt || 0));
+  const flagged = queue.items.filter(row => row.resumePending && row.status !== 'not-run-pending').sort((a, b) => (a.resumeTriedAt || 0) - (b.resumeTriedAt || 0));
   for (const item of flagged.slice(0, 10)) {
     item.resumeTriedAt = now;
-    try { item.resumePending = !resume(item.commit, { localPassed: item.status === 'passed' }); delete item.resumeError; }
+    try { item.resumePending = !resume(item.commit, { localPassed: item.status === 'passed', registrationOnly: ['queued', 'not-run'].includes(item.status) }); delete item.resumeError; }
     catch (error) { item.resumeError = error.message.slice(0, 500); }
   }
 }
@@ -340,7 +361,10 @@ function publishNotRun(queue, publish = github.publish, limit = NOT_RUN_PER_ROUN
   for (const row of queue.items) {
     if (row.status !== 'not-run-pending') continue;
     if (published >= limit) break;
-    try { publish(row.commit, 'pending', notRunText(row.notRun), undefined, row.notRun.by || row.commit); row.status = 'not-run'; delete row.notRunError; published++; }
+    try { publish(row.commit, 'pending', notRunText(row.notRun), undefined, row.notRun.by || row.commit); row.status = 'not-run'; delete row.notRunError;
+      if (row.registrationPending) { delete row.registrationPending; row.resumePending = true; }
+      published++;
+    }
     catch (error) { row.notRunError = error.message.slice(0, 300); break; }
   }
   return published;
@@ -453,7 +477,9 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
       runGit(root, ['fetch', 'origin', 'master']); head = runGit(root, ['rev-parse', 'origin/master']);
       github.validCommit(queue.seen); runGit(root, ['merge-base', '--is-ancestor', queue.seen, head]);
       const commits = runGit(root, ['rev-list', '--reverse', '--first-parent', `${queue.seen}..${head}`]).split(/\r?\n/).filter(Boolean);
+      const offset = queue.items.length;
       extendQueue(queue, head, commits);
+      for (const item of queue.items.slice(offset)) item.registrationPending = true;
       if (scheduled) {
         ({ active, future } = scheduledWindow(queue, interval));
         if (future.items.length) markUntouched(future, root, head, { runGit });
@@ -464,6 +490,10 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
         }
       }
       save();
+      // A manual request must never publish on behalf of unrelated arrivals.
+      const registrations = scheduled ? queue.items : queue.items.filter(item =>
+        requestedCommits ? requestedCommits.includes(item.commit) : item.commit === requestedCommit);
+      if (registerPending(registrations, hub.publish)) save();
     };
     // Between verifications too: one tick can last two hours while a finished commit's run stays unresolved.
     refresh();
@@ -551,7 +581,7 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
         try {
           hub.publish(item.commit, publicationState, description);
           delete item.publicationError;
-          // local-coverage has released its runner, so a published failure has to wake it to turn the run red.
+          // Wake legacy cancelled runs after publishing a failure. New runs show it on the PC status.
           if (publicationState === 'failure') item.resumePending = true;
         } catch { item.publicationError = true; }
         save();
@@ -633,4 +663,4 @@ if (require.main === module) {
     if (requestedCommit !== null && summary.requested.status !== 'passed') process.exitCode = summary.requested.status === 'failed' ? 1 : 2;
   }).catch(error => { console.error(error.message); process.exitCode = requestedCommits === null ? 1 : 3; });
 }
-module.exports = { idleRoom, scheduledWindow, batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, loadUnjudged, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };
+module.exports = { registerPending, idleRoom, scheduledWindow, batchExit, extendQueue, nextItem, advanceTurn, acquire, initialize, verify, tick, defaultState, sleptDuring, failureDisposition, failureText, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, loadUnjudged, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, markUntouched, supersede, scheduleFullRun, publishNotRun, notRunText, NOT_RUN, FULL_RUN_EVERY_MS };
