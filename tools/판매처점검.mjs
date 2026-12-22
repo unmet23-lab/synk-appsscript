@@ -89,10 +89,12 @@ function 상품판정(z, html, 옛말, 알림, 줄들, 끝) {
   else {
     const o = 상품.offers || {};
     const 싼 = Number(o.lowPrice ?? o.price), 비싼 = Number(o.highPrice ?? o.price);
-    if (Number.isFinite(기대.가장싼값) && Number.isFinite(기대.가장비싼값)) {
+    // 구성을 바꾼 뒤에도 이 자료의 값은 늦게 따라온다. 그동안은 가장비싼값을 [옛 값, 새 값]으로 적고, 손님이 보는 새 값은 「있어야」로 확인한다.
+    const 비싼기대 = [기대.가장비싼값].flat();
+    if (Number.isFinite(기대.가장싼값) && 비싼기대.length && 비싼기대.every(Number.isFinite)) {
       if (!Number.isFinite(싼) || !Number.isFinite(비싼)) 문제.push('값을 못 읽음');
-      else if (싼 !== 기대.가장싼값 || 비싼 !== 기대.가장비싼값) {
-        문제.push(`값 ${만원(싼)}부터 ${만원(비싼)}(기대 ${만원(기대.가장싼값)}부터 ${만원(기대.가장비싼값)})`);
+      else if (싼 !== 기대.가장싼값 || !비싼기대.includes(비싼)) {
+        문제.push(`값 ${만원(싼)}부터 ${만원(비싼)}(기대 ${만원(기대.가장싼값)}부터 ${비싼기대.map(만원).join(' 또는 ')})`);
       }
     }
     // 그림을 바꾼 뒤 크몽 검색용 자료는 며칠 늦게 따라온다. 그동안은 옛 그림과 새 그림을 배열로 함께 적는다.
