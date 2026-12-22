@@ -16,7 +16,7 @@ const won=n=>n.toLocaleString('ko-KR')+'원';
 const ceil=(n,d)=>(n+d-1n)/d;
 const valid=s=>typeof s==='string'&&!!s.trim()&&s.length<100&&!/[\r\n]/.test(s);
 const scheduled=o=>validDay(o.date)&&typeof o.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(o.time)&&Number.isFinite(minute(o.date,o.time));
-function production(ctx,confirmed){
+function production(ctx,confirmed,estimates){
   const day=new Date(Date.parse(ctx.today)+86400000).toISOString().slice(0,10);
   const items=confirmed.concat(Object.entries(ctx.state).filter(([key,v])=>key.startsWith('order_')&&
     ['reserved','paid','picked'].includes(v?.stage)).map(([,v])=>({...v,id:v.ref,leadMinutes:scheduled(v)&&Number.isSafeInteger(v.deadline)?minute(v.date,v.time)-v.deadline:null})));
@@ -58,6 +58,9 @@ function production(ctx,confirmed){
     const [minutes,revision,hour,extra]=schemas.작업비.slice(1).map(k=>integer(work[0]?.[k]));
     const ready=work.length===1&&[minutes,revision,hour,extra].every(v=>v!==null);
     const pay=ready?ceil((minutes+revision)*hour,60n):null;
+    if(estimates&&ok&&ready&&total+pay+extra<=BigInt(Number.MAX_SAFE_INTEGER)){
+      estimates.set(o.id,{cost:Number(total+pay+extra),materials:Number(total),labor:Number(pay),extra:Number(extra)});
+    }
     rows.push(name+'\n견적 '+won(o.amount)+(ok?' / 재료 '+won(total):' / 원가표 확인 필요')+
       (ready?' / 작업 '+minutes+'분, 수정 '+revision+'분 '+won(pay)+' / 기타 '+won(extra):' / 작업비 확인 필요')+
       (ok&&ready?'\n예상 손익 '+won(BigInt(o.amount)-total-pay-extra):'\n손익 계산 보류'));

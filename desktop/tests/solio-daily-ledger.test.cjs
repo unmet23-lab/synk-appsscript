@@ -1,0 +1,98 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const ledger=require('../src/solio-daily-ledger.cjs');
+const {makeLink}=require('../src/solio-studio-confirm.cjs');
+const {availability}=require('../src/solio-studio-orders.cjs');
+const day=86400000,now=Date.UTC(2026,11,22);
+const id='a1234567890abcde',version=1;
+const sample=()=>({daily:{},orders:[{id,version,item:'머그컵',count:2,date:'2026-12-24',time:'14:00',terms:'',
+  image:'',price:15000,amount:30000,rate:0,expires:now+6*day}]});
+function fixture(){
+  const ctx={today:'2026-12-22',nowHHmm:'09:00',state:{},tables:{},canon:{}},data=sample();
+  const edit=(op,values={},at=now)=>ledger.modify(ctx,data,{id,version,op,...values},at);
+  const read=(at=now)=>ledger.view(ctx,data,at);
+  return {data,ctx,edit,read,o:data.orders[0]};
+}
+test('발송 전과 48시간 미만, 동의 확인 후 연락 완료, 재발급, 회신 기한을 구분한다',()=>{
+  const {data,edit,read,o}=fixture();
+  assert.equal(read(now+day*2).rows[0].pending,false);
+  edit('sent',{approved:true});
+  assert.equal(read(now+day*2-1).rows[0].pending,false);
+  assert.ok(read(now+day*2).rows[0].pending);
+  assert.equal(read(now+day*6).rows[0].pending,false);
+  assert.throws(()=>edit('follow',{result:'done'},now+day*2));
+  edit('follow',{result:'done',approved:true},now+day*2);
+  assert.equal(read(now+day*2).rows[0].pending,false);
+  assert.throws(()=>edit('follow',{result:'done',approved:true},now+day*2));
+  o.version=2;ledger.after(data,'issue',{source:'메일'},now+day*2);
+  assert.equal(read().rows[0].sentAt,undefined);
+  assert.throws(()=>edit('sent',{approved:true}));
+});
+test('고객 연결, 수정, 삭제가 고객용 링크와 후속 연락 문구를 바꾸지 않는다',()=>{
+  const {read,edit,o}=fixture(),link=makeLink(o);
+  const c={code:'단골 1',memo:'초콜릿 제외',edit:false};
+  edit('customer',c);
+  assert.throws(()=>edit('customer',c));
+  assert.throws(()=>edit('customer',{...c,edit:true,memo:'010-1234-5678'}));
+  edit('customer',{...c,edit:true,memo:'2026-12-24 15:00 픽업 선호'});
+  assert.equal(read().customers[0].memo,'2026-12-24 15:00 픽업 선호');
+  assert.throws(()=>edit('customer',{...c,edit:true,memo:'2026-12-24 15:00 010.1234.5678'}));
+  edit('link',{code:c.code});
+  edit('sent',{approved:true});
+  assert.equal(read().customers[0].count,1);
+  assert.equal(makeLink(o),link);
+  assert.doesNotMatch(read(now+day*2).rows[0].draft,/초콜릿|단골/);
+  edit('customer',{...c,edit:true,memo:'포장 없음'});
+  assert.equal(read().customers[0].memo,'포장 없음');
+  edit('forget',{code:c.code,approved:true});
+  assert.equal(read().customers.length,0);assert.equal(read().rows[0].code,'');
+});
+test('입금 미확인, 명시적 0원, 잔금, 전액 입금, 직접 전달을 분리한다',()=>{
+  const {data,edit,read,o}=fixture();o.confirmed=true;
+  const payment=paid=>edit('payment',{paid,due:'2026-12-23',approved:true});
+  assert.equal(read().rows[0].balance,null);
+  for(const v of [null,'',-1,30001,0.5])assert.throws(()=>payment(v));
+  payment(0);assert.equal(read().rows[0].balance,30000);
+  payment(5000);assert.equal(read().rows[0].balance,25000);
+  assert.throws(()=>ledger.before(data,'issue',{id}));
+  assert.throws(()=>ledger.before(data,'remove',{id}));
+  assert.throws(()=>edit('deliver',{approved:true}));
+  payment(30000);
+  assert.equal(read().rows[0].due,'');
+  edit('deliver',{approved:true});
+  assert.throws(()=>payment(0));
+  assert.throws(()=>edit('cancel',{approved:true,refundChecked:true}));
+  assert.ok(read().rows[0].delivered);
+});
+test('취소는 정산 확인 후 미수금과 예약에서 제외하고 이전 회신과 수정도 막는다',()=>{
+  const {data,edit,read,o}=fixture();o.confirmed=true;
+  edit('payment',{paid:1,due:'',approved:true});
+  assert.throws(()=>edit('cancel',{approved:true}));
+  assert.throws(()=>edit('cancel',{approved:true,refundChecked:true}));
+  assert.throws(()=>edit('cancel',{approved:true,refundChecked:true,refund:2}));
+  edit('cancel',{approved:true,refundChecked:true,refund:0});
+  assert.equal(read().rows[0].refunded,0);
+  assert.equal(data.daily.receipts[0].delta,1);
+  assert.equal(read().rows[0].balance,null);
+  assert.equal(o.confirmed,false);
+  for(const cmd of ['accept','issue','check'])assert.throws(()=>ledger.before(data,cmd,{id}));
+  assert.throws(()=>edit('deliver',{approved:true}));
+});
+test('메일 원본과 예약표를 함께 보되 중복 입금 조작을 만들지 않고 한도를 잠근다',()=>{
+  const {ctx,read,o}=fixture();
+  ctx.canon.pricing='시간당 제작 한도: 2개';
+  ctx.state.order_1={...o,ref:'M1',stage:'quoted'};
+  ctx.dailyMail=[{id:'inbox-1',ref:'M1',followDue:true}];
+  ctx.dailyBookings=[{...o,id:'R1'}];
+  assert.match(availability(ctx,[],o).reason,/한도/);
+  const list=read();
+  assert.equal(list.external.length,2);
+  assert.equal(list.external[0].action,'inbox-1');
+  assert.equal(list.external[0].version,undefined);
+  const messages=ledger.briefing({ledger:list,finance:{alerts:['자금 부족']},routine:{alerts:['촬영']}});
+  assert.ok(messages.some(x=>x.text.includes('30,000원')));
+  assert.equal(messages.at(-1).text,'촬영');
+  ctx.today='2026-12-25';
+  assert.ok(!ledger.briefing({ledger:read(),finance:{},routine:{}}).some(x=>x.id==='R1'));
+});

@@ -1,0 +1,21 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const routine=require('../src/solio-daily-routine.cjs');
+test('업종별 표와 반복 일감, 부분 완료, 중지, 지연 후 첫 회차와 중복 처리',()=>{
+  const ctx={today:'2026-12-07',tables:{수업:[{일자:'2026-12-07'}]}},data={daily:{},orders:[]};
+  const edit=v=>routine.modify(ctx,data,v),read=()=>routine.view(ctx,data);
+  const [title,...steps]=read().templates.교육;
+  edit({op:'add',industry:'교육',date:ctx.today,every:7,title,steps});
+  const job=read().jobs[0],v={id:job.id,next:job.next};
+  assert.match(job.signal,/1건/);
+  assert.throws(()=>edit({...v,op:'complete'}));
+  edit({...v,op:'pause'});assert.equal(read().alerts.length,0);
+  edit({...v,op:'pause'});
+  for(const index of steps.keys())edit({...v,op:'check',index,checked:true});
+  ctx.today='2026-12-24';edit({...v,op:'complete'});
+  assert.equal(read().jobs[0].next,'2026-12-28');
+  assert.throws(()=>edit({...v,op:'complete'}));
+  assert.throws(()=>edit({...v,op:'remove',approved:true}));
+  edit({...v,next:'2026-12-28',op:'remove',approved:true});
+  assert.equal(read().jobs.length,0);
+});
