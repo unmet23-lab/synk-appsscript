@@ -1,13 +1,15 @@
-﻿# 현재 사용자의 운영 사본에서 두 초안만 준비한다. -DryRun은 설치와 제거 모두 변경 없이 표시한다.
+﻿# 운영 사본에서 도구 감시 문서를 동기화하고 두 초안을 준비한다.
 [CmdletBinding()]
 param([switch]$DryRun, [switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $tasks = @(
+    @{ Name = 'SYNK 책 도구감시 동기화'; File = '도구감시동기화.mjs'; Args = '--실행 --json'; When = '매주 일요일 21:30'; Weekly = $true; Watch = $true },
     @{ Name = 'SYNK 책 주간업데이트 초안'; File = '주간업데이트초안.mjs'; Args = '초안 --실행'; When = '매주 일요일 22:00'; Weekly = $true },
     @{ Name = 'SYNK 책 주문코드 초안'; File = '주문코드초안.mjs'; Args = '--실행'; When = '매시간'; Weekly = $false }
 )
 $marker = '[synk-managed: book-drafts v1]'
 if ($DryRun) {
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8
     $verb = if ($Remove) { '제거' } else { '설치' }
     foreach ($item in $tasks) {
         Write-Output ("{0} {1} ({2}) node tools/책자동화/{3} {4}" -f $verb,$item.Name,$item.When,$item.File,$item.Args)
@@ -38,7 +40,9 @@ foreach ($item in $tasks) {
         if (-not $file -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { throw '숨김 실행기를 확인하세요.' }
     }
     $action = New-ScheduledTaskAction -Execute $hidden.Execute -Argument $hidden.Arguments -WorkingDirectory $ops
-    if ($item.Weekly) {
+    if ($item.Watch) {
+        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '21:30'
+    } elseif ($item.Weekly) {
         $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '22:00'
     } else {
         $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Hours 1)

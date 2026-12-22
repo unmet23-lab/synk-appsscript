@@ -36,7 +36,8 @@ test('실제 업종과 잘못 분류된 전자책을 구분하고 화면 합성 
 
 test('저장소 내부는 목록과 받기 전에 종료 코드 2로 막는다', async t => {
   const 도구 = path.resolve(import.meta.dirname, '../tools/PULSE1차안자동화.mjs');
-  for (const args of [['준비', 번호, '--보관폴더', '없음', '--실행'], ['대기', '--보관폴더', '.'], ['조립', '.']]) {
+  for (const args of [['준비', 번호, '--보관폴더', '없음', '--실행'], ['대기', '--보관폴더', '.'], ['조립', '.'],
+    ['자동준비', '--보관폴더', '없음', '--실행']]) {
     const r = spawnSync(process.execPath, [도구, ...args, '--json'], { ...실행옵션, cwd: import.meta.dirname });
     assert.equal(r.status, 2);
     assert.match(JSON.parse(r.stdout).오류, /Git/);
@@ -63,6 +64,100 @@ test('대기는 보관, 삭제, 이미 편이 있는 의뢰를 제외하고 확�
   const r = await main(['대기', '--보관폴더', 집], { 목록: () => rows });
   assert.deepEqual(r.대기.map(x => x.번호), [5, 2, 1].map(i => rows[i].번호));
   assert.ok(!JSON.stringify(r).includes('비공개'));
+});
+
+test('자동준비 미리보기는 기존 초안과 편을 빼고 최대 건수만 고르며 쓰지 않는다', async t => {
+  const 집 = 임시집(t);
+  const rows = Array.from({ length: 14 }, (_, i) => ({ 번호: 'P-2026-' + String(i).padStart(4, '0'), 고객: '비공개' }));
+  rows[0].단계 = 'archived';
+  rows[13].상태 = 'confirmed';
+  const 폴더 = path.join(집, rows[1].번호, '1차안_준비');
+  fs.mkdirSync(폴더, { recursive: true });
+  fs.writeFileSync(path.join(폴더, '방향2안.json'), '보존');
+  fs.mkdirSync(path.join(집, rows[2].번호, '편_20261220'), { recursive: true });
+  const 이전 = fs.readdirSync(집, { recursive: true });
+  const args = ['자동준비', '--보관폴더', 집, '--json'];
+  const deps = { 목록: () => rows, ws: { get: 실패 }, 컷표명령: 실패 };
+  const r = await main(args, deps);
+  assert.deepEqual(r.targets, [rows[13].번호, rows[3].번호]);
+  assert.equal(r.alreadyPreparedSkipped, 2);
+  assert.ok(!JSON.stringify(r).includes('비공개'));
+  for (const n of [1, 10]) assert.equal((await main([...args, '--미리보기', '--최대', String(n)], deps)).targets.length, n);
+  for (const n of ['0', '11', '1.5', 'NaN']) await assert.rejects(main([...args, '--최대', n], deps), /최대/);
+  await assert.rejects(main([...args, '--미리보기', '--실행'], deps), /옵션/);
+  assert.deepEqual(fs.readdirSync(집, { recursive: true }), 이전);
+  assert.equal(fs.readFileSync(path.join(폴더, '방향2안.json'), 'utf8'), '보존');
+});
+
+test('자동준비는 실패도 한 건으로 세고 다음 의뢰를 준비하며 재실행 때 기존 방향을 보존한다', async t => {
+  const 집 = 임시집(t), 호출 = [];
+  const projects = ['A001', 'A002', 'A003'].map(id => ({ id, studio: {
+    request: { number: 'P-2026-' + id, status: 'received', answers: { name: '제품' } },
+  } }));
+  const ws = { fetch: 실패, post: 실패, get(url) {
+    if (url === '/api/client-projects') return { projects };
+    호출.push(url);
+    if (url.endsWith('A001/studio')) throw Error('비공개 응답');
+    return { project: projects.find(p => url.endsWith(p.id + '/studio')) };
+  } };
+  const run = () => main(['자동준비', '--보관폴더', 집, '--실행'], { ws, 컷표명령: 실패 });
+  const first = await run();
+  assert.equal(first.ok, false);
+  assert.deepEqual(first.errors.map(x => x.번호), ['P-2026-A001']);
+  assert.ok(!JSON.stringify(first).includes('비공개'));
+  assert.deepEqual(first.prepared, [{ 번호: 'P-2026-A002', status: 'waiting_direction_choice' }]);
+  assert.deepEqual(호출, ['/api/client-projects/A001/studio', '/api/client-projects/A002/studio']);
+  const 방향 = path.join(집, 'P-2026-A002/1차안_준비/방향2안.json');
+  assert.ok(읽기(방향).A안);
+  fs.writeFileSync(방향, '사람이 고친 방향');
+  projects.shift();
+  const second = await run();
+  assert.equal(second.ok, true);
+  assert.equal(second.alreadyPreparedSkipped, 1);
+  assert.deepEqual(second.targets, ['P-2026-A003']);
+  assert.equal(fs.readFileSync(방향, 'utf8'), '사람이 고친 방향');
+  assert.deepEqual((await run()).targets, []);
+});
+
+test('자동준비 CLI는 일부 의뢰만 실패해도 종료 코드 1과 실패 번호를 돌려준다', t => {
+  const 집 = 임시집(t);
+  const 도구 = path.resolve(import.meta.dirname, '../tools/PULSE1차안자동화.mjs');
+  const mock = `
+    const projects = ['A001', 'A002'].map(id => ({
+      id, studio: { request: { number: 'P-2026-' + id, status: 'received', answers: {} } },
+    }));
+    globalThis.fetch = async (url, init) => {
+      if (init.method && init.method !== 'GET') throw Error('unexpected write');
+      const route = new URL(url).pathname;
+      if (route === '/api/me') return Response.json({ csrfToken: 'test' });
+      if (route === '/api/client-projects') return Response.json({ projects });
+      if (route.endsWith('A002/studio')) return Response.json({ project: projects[1] });
+      return Response.json({ error: 'private' }, { status: 403 });
+    };`;
+  const r = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(mock),
+    도구, '자동준비', '--실행', '--최대', '2', '--보관폴더', 집, '--json'], { ...실행옵션,
+    env: { ...process.env, SYNK_PULSE_COMPANY_ORIGIN: 'http://127.0.0.1:1', SYNK_WORKSPACE_SESSION: 'test' } });
+  assert.equal(r.status, 1, r.stderr);
+  const result = JSON.parse(r.stdout);
+  assert.deepEqual(result.errors.map(x => x.번호), ['P-2026-A001']);
+  assert.deepEqual(result.prepared.map(x => x.번호), ['P-2026-A002']);
+  assert.doesNotMatch(r.stdout + r.stderr, /private/);
+});
+
+test('PULSE 예약은 매시간 두 건만 자동준비하며 운영 사본 없이 설치와 제거를 미리 본다', () => {
+  const file = path.resolve(import.meta.dirname, '../tools/PULSE1차안_예약설치.ps1');
+  const source = fs.readFileSync(file, 'utf8');
+  assert.match(source, /\[synk-managed: pulse-first-draft v1\]/);
+  assert.match(source, /-Once -At \(Get-Date\).AddMinutes\(2\) -RepetitionInterval \(New-TimeSpan -Hours 1\)/);
+  assert.match(source, /Resolve-SynkHiddenRunAction -RepoRoot \$ops .* -LimitSeconds 1200/);
+  if (process.platform !== 'win32') return;
+  for (const remove of [false, true]) {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file,
+      ...(remove ? ['-Remove'] : []), '-DryRun'], { ...실행옵션, windowsHide: true, env: { ...process.env, LOCALAPPDATA: '' } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.startsWith(remove ? '제거 ' : '설치 '));
+    assert.match(r.stdout, /SYNK PULSE 1차안 자동준비 .*매시간.*PULSE1차안자동화\.mjs 자동준비 --실행 --최대 2 --json/);
+  }
 });
 
 test('실제 받기 export로 자료를 받고 방향을 고른 뒤에만 편을 만든다', async t => {

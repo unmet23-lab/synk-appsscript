@@ -11,6 +11,27 @@ import 동기 from '../tools/lib/워크스페이스승인동기.js';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 const 묶음 = 'weekly-radar-20261221';
 const token = '123abc456d';
+
+test('레이더 예약은 운영 사본으로만 실행하고 설치와 제거를 미리 볼 수 있다', () => {
+  const file = path.resolve(import.meta.dirname, '../tools/주간AI레이더승인_예약설치.ps1');
+  const source = fs.readFileSync(file, 'utf8');
+  assert.match(source, /\[synk-managed: weekly-radar-approval v1\]/);
+  assert.match(source, /-Weekly -DaysOfWeek Sunday -At '23:20'/);
+  assert.match(source, /-Weekly -DaysOfWeek Monday -At '07:30'/);
+  assert.match(source, /Resolve-SynkHiddenRunAction -RepoRoot \$ops .* -LimitSeconds 600/);
+  if (process.platform !== 'win32') return;
+  for (const remove of [false, true]) {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file,
+      ...(remove ? ['-Remove'] : []), '-DryRun'], { encoding: 'utf8', windowsHide: true, env: { ...process.env, LOCALAPPDATA: '' } });
+    assert.equal(r.status, 0, r.stderr);
+    const lines = r.stdout.trim().split(/\r?\n/);
+    assert.equal(lines.length, 2);
+    assert.ok(lines.every(line => line.startsWith(remove ? '제거 ' : '설치 ')));
+    assert.match(lines[0], /SYNK 주간AI레이더 승인올리기 .*일요일 23:20.*주간AI레이더승인\.mjs 올리기 --실행 --json/);
+    assert.match(lines[1], /SYNK 주간AI레이더 승인반영 .*월요일 07:30.*주간AI레이더승인\.mjs 반영 --실행 --json/);
+  }
+});
+
 function 편만들기(t) {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'weekly-radar-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));

@@ -1420,12 +1420,14 @@ async function 실행(옵션 = {}) {
   }
 
   // 지난주 길별 성적표는 한국 시각 월요일에만 싣는다. 시험에서는 주입한 점검만 실행한다.
-  if (옵션.skipScoreboardCheck !== true && (옵션.scoreboardCheck || !process.env.NODE_TEST_CONTEXT)
+  if (옵션.skipScoreboardCheck !== true && (옵션.scoreboardCheck || 옵션.문의동기화함수 || !process.env.NODE_TEST_CONTEXT)
       && new Date(kst날짜(now)).getUTCDay() === 1) {
     try {
       const 점검 = 옵션.scoreboardCheck
         || (await import(require('node:url').pathToFileURL(path.join(__dirname, '마케팅성적표', '성적표.mjs')).href)).아침점검용;
-      const 결과 = await 점검({ 지금: now.getTime(), 쓰기: !dryRun });
+      const 인자 = { 지금: now.getTime(), 쓰기: !dryRun };
+      if (옵션.문의동기화함수) 인자.문의동기화함수 = 옵션.문의동기화함수;
+      const 결과 = await 점검(인자);
       for (const e of Array.isArray(결과) ? 결과 : 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
     } catch (e) {
       const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);

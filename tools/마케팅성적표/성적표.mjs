@@ -1,14 +1,18 @@
-// 원장.json은 영업 보관함의 entries 또는 날짜별 수치 배열을 받는다.
-// 문의.json은 CRM 내보내기 배열이나 { inquiries: [...] }. 본문은 출처 줄만 읽는다.
+// 원장.json의 발송 단계에 첫연락.json에서만 확인되는 발송을 더한다.
+// 문의는 지정 파일, 보관함 문의.json, 비식별 CRM 요약 순으로 읽는다.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { 기본보관폴더 } from '../영업자동화/lib/원장.mjs';
+import { 기본보관폴더, 단계들 } from '../영업자동화/lib/원장.mjs';
+import { 권리행인가 } from '../문의답장/핵심.mjs';
+import { websiteInquiryRegistration } from '../../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-registration.mjs';
 
 export const 길들 = Object.freeze(['out-shift', 'out-list', 'dm-ig', 'dm-mn', 'bid', 'geo-kr', 'geo-en', 'sns-bio', 'radar']);
 const 하루 = 86400000;
 const 기본폴더 = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'marketing-scoreboard');
+const 문의요약경로 = () => path.join(기본폴더(), '문의요약.json');
 const 날짜이동 = (날, 일) => new Date(Date.parse(날) + 일 * 하루).toISOString().slice(0, 10);
 function 날짜(값) {
   if (typeof 값 === 'string' && /^\d{4}-\d\d-\d\d$/.test(값)) {
@@ -42,12 +46,18 @@ export function makePlayLink(baseUrl, { play, card, followup } = {}) {
   return url.href;
 }
 
+function 본문출처(본문) {
+  const 줄 = 본문.split(/\r?\n/).filter(s => s.startsWith('들어온 곳:'));
+  if (줄.length > 1) return null;
+  return 줄[0]?.replace(/^들어온 곳:\s*/, '').replace(/ · 화면 언어 (한국어|몽골어|영어)$/, '');
+}
+
 export function parsePlaySource(rawSourceOrMessage) {
   if (typeof rawSourceOrMessage !== 'string') return null;
   let raw = rawSourceOrMessage.trim();
-  const 줄 = raw.split(/\r?\n/).filter(s => s.startsWith('들어온 곳:'));
-  if (줄.length > 1) return null;
-  if (줄.length) raw = 줄[0].replace(/^들어온 곳:\s*/, '').replace(/ · 화면 언어 (한국어|몽골어|영어)$/, '');
+  const 출처 = 본문출처(raw);
+  if (출처 === null) return null;
+  if (출처 !== undefined) raw = 출처;
   if (raw.includes('?') || raw.startsWith('from=')) {
     const query = raw.split('#')[0].replace(/^[^?]*\?/, '');
     const 값들 = new URLSearchParams(query).getAll('from');
@@ -62,12 +72,20 @@ export function parsePlaySource(rawSourceOrMessage) {
 }
 
 function 문의길(행) {
-  for (const 값 of [행.registration?.source, 행.source, 행.from, 행.message, 행.url]) {
+  // 비식별 요약에는 등록 원문이 없으므로 동기화 때 판별한 길을 유지한다.
+  if (행.idHash && 길들.includes(행.play)) return 행.play;
+  for (const 값 of [행.registrationSource, 행.registration?.source, 행.source, 행.from, 행.message, 행.url]) {
     const 길 = parsePlaySource(값)?.play;
     if (길) return 길;
   }
-  return null;
+  return 길들.includes(행.play) ? 행.play : null;
 }
+const 시험문의 = 행 => 행.isTest === true || 행.classification?.isTest === true || 행.classification?.category === 'test'
+  || /\[SYNK 기능 점검\s*[·-]\s*실제 문의 아님\]/.test(행.message);
+const 권리문의 = 행 => 행.status === 'privacy' || 행.salesPurpose?.decision === 'privacy'
+  || 행.type === '개인정보 권리 요청' || 권리행인가(행);
+const 집계대상 = 행 => 행.status !== 'closed' && !시험문의(행) && !권리문의(행);
+const 영업길 = id => parsePlaySource('out-' + String(id).toLowerCase())?.play;
 const 유효시각 = (...값들) => 값들.find(값 => 날짜(값));
 const 기록일 = 행 => 유효시각(행.날짜, 행.date, 행.createdAt, 행.created_at, 행.receivedAt, 행.at);
 function 최신시각(값들) {
@@ -94,6 +112,26 @@ function* 원장행(입력) {
   else throw new Error('원장 형식을 확인하세요.');
 }
 
+function 발송합치기(원장, 첫연락) {
+  const 원장들 = 원장 === undefined ? [] : [...원장행(원장)];
+  const 보낸단계 = new Set();
+  for (const 행 of 원장들) {
+    for (const 단계 of 단계들) {
+      if (행.sentStages?.[단계]) 보낸단계.add(행.id + ':' + 단계);
+    }
+  }
+  for (const 카드 of Object.values(첫연락?.cards ?? {})) {
+    if (!카드?.sentAt && 카드?.state !== 'sent') continue;
+    const { id, stage, link, sentAt, closedAt } = 카드;
+    const play = parsePlaySource(link)?.play ?? 영업길(id);
+    const 키 = id + ':' + stage;
+    if (!play || (id && stage && 보낸단계.has(키))) continue;
+    보낸단계.add(키);
+    원장들.push({ play, sent: 1, sentAt: 유효시각(sentAt, closedAt) });
+  }
+  return 원장들;
+}
+
 const 유효단계 = new Set(['미팅', '만남', '견적 요청', '견적요청', '강사 등록 진행', '강사등록진행', '유효의뢰', '계약', 'qualified', 'won']);
 export function 집계({ 원장들 = [], 문의들, 기간일수 = 7, 기준일 = Date.now() } = {}) {
   if (![7, 14].includes(기간일수)) throw new Error('일수는 7 또는 14입니다.');
@@ -106,7 +144,7 @@ export function 집계({ 원장들 = [], 문의들, 기간일수 = 7, 기준일 
   let 날짜미상 = 0;
   function 세기(행, 문의) {
     const 표시 = 행.play ?? 행.길;
-    const 길 = 문의길(행) ?? (문의 ? null : 표시 ?? parsePlaySource('out-' + String(행.id).toLowerCase())?.play);
+    const 길 = 문의길(행) ?? (문의 ? null : 표시 ?? 영업길(행.id));
     if (!길들.includes(길)) return;
     const 줄 = 길별[길];
     const 상태 = 행.status ?? 행.상태;
@@ -119,7 +157,7 @@ export function 집계({ 원장들 = [], 문의들, 기간일수 = 7, 기준일 
       if (!날) { 날짜누락 = true; return; }
       if (날 >= 시작일 && 날 <= 기준일) 줄[칸] = (줄[칸] ?? 0) + 수;
     }
-    const 발송들 = ['initial', 'followup1', 'followup2'].map(단계 => 행.sentStages?.[단계]?.at).filter(at => at != null);
+    const 발송들 = 단계들.map(단계 => 행.sentStages?.[단계]?.at).filter(at => at != null);
     const 회신들 = (행.replyLog ?? []).map(r => 유효시각(r?.date, r?.at, r?.repliedAt, r));
     const 발송기록 = 최신시각([행.lastSentAt, ...발송들]);
     const 보낸때 = 유효시각(행.sentAt, 행.firstSentAt, 행.보낸날, 발송기록, 때);
@@ -154,7 +192,7 @@ export function 집계({ 원장들 = [], 문의들, 기간일수 = 7, 기준일 
     if (날짜누락) 날짜미상++;
   }
   for (const 행 of 원장행(원장들)) 세기(행, false);
-  for (const 행 of 문의들 ?? []) 세기(행, true);
+  for (const 행 of 문의들 ?? []) if (집계대상(행)) 세기(행, true);
   for (const 줄 of Object.values(길별)) {
     if (줄.보냄 > 0 && 줄.답장 === 0 && 줄.유효의뢰 === null) 줄.유효의뢰 = 0;
     if (줄.보냄 > 0 && 줄.유효의뢰 !== null) 줄.보낸10건당유효의뢰 = Number((10 * 줄.유효의뢰 / 줄.보냄).toFixed(2));
@@ -168,10 +206,11 @@ export function 기준선(문의들, 기준전 = '2026-12-14') {
   const 출처별 = {};
   let 문의수 = 0, 날짜누락 = false;
   for (const 행 of 문의들) {
+    if (!집계대상(행)) continue;
     const 날 = 날짜(기록일(행));
     if (!날) { 날짜누락 = true; continue; }
     if (날 >= 기준전) continue;
-    const 출처 = 행.registration?.source ?? 행.source;
+    const 출처 = 행.registrationSource ?? 행.registration?.source ?? 행.source;
     const 길 = 문의길(행) ?? (['direct', 'friend'].includes(출처) ? 출처 : '기타');
     출처별[길] = (출처별[길] ?? 0) + 1;
     문의수++;
@@ -218,15 +257,23 @@ function 읽기(파일, 선택 = false, 기본입력 = false) {
 }
 function 자료({ 보관폴더, 문의파일 = process.env.SYNK_MARKETING_INQUIRIES, 원장포함 = true }) {
   const 폴더 = 보관폴더 ?? 기본보관폴더();
-  const 원장들 = 원장포함 ? 읽기(path.join(폴더, '원장.json'), true, !보관폴더) : undefined;
-  let 입력;
-  try { 입력 = 읽기(문의파일 || path.join(폴더, '문의.json'), !문의파일, !보관폴더 && !문의파일); }
-  catch (e) {
+  const 원장들 = 원장포함 ? 발송합치기(
+    읽기(path.join(폴더, '원장.json'), true, !보관폴더),
+    읽기(path.join(폴더, '첫연락.json'), true, !보관폴더),
+  ) : undefined;
+  let 문의들;
+  try {
+    let 입력 = 읽기(문의파일 || path.join(폴더, '문의.json'), !문의파일, !보관폴더 && !문의파일);
+    if (!문의파일 && 입력 === undefined) 입력 = 읽기(문의요약경로(), true, true);
+    문의들 = Array.isArray(입력) ? 입력 : 입력?.inquiries ?? 입력?.items ?? 입력?.문의들;
+    if (입력 !== undefined && (!Array.isArray(문의들) || 문의들.some(행 => !행 || typeof 행 !== 'object'))) {
+      throw new Error('문의 목록 형식을 확인하세요.');
+    }
+  } catch (e) {
     if (!원장포함) throw e;
+    문의들 = undefined;
     console.error('문의 파일을 읽지 못해 문의 수는 안 잼으로 둡니다.');
   }
-  const 문의들 = Array.isArray(입력) ? 입력 : 입력?.inquiries ?? 입력?.items ?? 입력?.문의들;
-  if (입력 !== undefined && !Array.isArray(문의들)) throw new Error('문의 목록 형식을 확인하세요.');
   return { 원장들, 문의들 };
 }
 function 쓰기파일(파일, 글) {
@@ -237,9 +284,107 @@ function 쓰기파일(파일, 글) {
 }
 const 메모경로 = (폴더, 날) => path.join(폴더, '배분메모-' + 날 + '.md');
 
-export function 아침점검용({ 지금 = Date.now(), 보관폴더, 문의파일, 상태파일 = path.join(기본폴더(), '상태.json'), 쓰기 = false } = {}) {
+// URL과 자유 입력은 보관하지 않는다. 길 표시는 검증한 구성 요소로만 다시 만든다.
+function 안전출처(값) {
+  if (['direct', 'friend', 'website', 'google', 'instagram', 'facebook', 'youtube', 'tiktok'].includes(값)) return 값;
+  const 길 = parsePlaySource(값);
+  return 길 ? [길.play, 길.card, 길.followup].filter(Boolean).join('-') : null;
+}
+const 문의상태 = new Set(['new', 'open', 'reviewing', 'replied', 'closed', ...유효단계]);
+function 접수시각(행) {
+  for (const 값 of [행.createdAt, 행.submittedAt, 행.importedAt]) {
+    if (!날짜(값)) continue;
+    if (typeof 값 === 'number') return new Date(값).toISOString();
+    // Date.parse가 받아들이는 괄호 속 자유 입력 등은 저장하지 않는다.
+    if (/^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d{1,6})?)?(?:Z|[+-]\d\d:?\d\d)?)?$/.test(값)) return 값;
+  }
+  return null;
+}
+function 비식별문의(행) {
+  if (!['string', 'number'].includes(typeof 행?.id) || 행.id === '') throw new Error('문의 번호가 없습니다.');
+  const 출처 = typeof 행.message === 'string' ? 본문출처(행.message.trim()) : undefined;
+  const 등록 = 행.registration ?? websiteInquiryRegistration(행);
+  const registrationSource = 안전출처(출처) ?? 안전출처(등록?.source) ?? 안전출처(행.source);
+  const source = 안전출처(행.source) ?? 안전출처(행.from) ?? 안전출처(행.url);
+  return {
+    idHash: createHash('sha256').update(String(행.id)).digest('hex').slice(0, 16),
+    createdAt: 접수시각(행), source, registrationSource,
+    play: 문의길({ registrationSource: 출처, registration: 등록, source: 행.source,
+      from: 행.from, message: 행.message, url: 행.url }),
+    status: 권리문의(행) ? 'privacy' : 문의상태.has(행.status) ? 행.status : null,
+    isTest: 시험문의(행),
+  };
+}
+
+// 경로 자체와 링크를 푼 경로를 모두 확인한다. 아직 만들지 않은 폴더는 가장 가까운 부모부터 본다.
+function 요약파일확인(출력) {
+  const 파일 = path.resolve(출력);
+  const 저장소 = path.resolve(import.meta.dirname, '../..');
+  function 확인(대상) {
+    for (let p = 대상; ; p = path.dirname(p)) {
+      const git = path.join(p, '.git');
+      if (path.relative(저장소, p) === '' || fs.existsSync(path.join(git, 'HEAD')) || (fs.existsSync(git) && fs.statSync(git).isFile())) {
+        throw Object.assign(new Error('문의 요약은 저장소 밖에만 저장할 수 있습니다.'), { code: 'SCOREBOARD_IN_REPO' });
+      }
+      if (path.dirname(p) === p) break;
+    }
+  }
+  let 부모 = path.dirname(파일);
+  확인(부모);
+  while (!fs.existsSync(부모) && path.dirname(부모) !== 부모) 부모 = path.dirname(부모);
+  확인(fs.realpathSync.native(부모));
+  if (fs.existsSync(파일)) 확인(fs.realpathSync.native(파일));
+  return 파일;
+}
+
+export async function 문의동기화({ ws, 출력 = 문의요약경로(), 실행 = false, signal } = {}) {
+  const 파일 = 요약파일확인(출력);
+  if (!ws) {
+    const { default: 작업실 } = await import('../작업실예약.js');
+    // 로그인과 세션 확인도 아침 점검의 같은 제한 시간을 쓴다.
+    ws = await 작업실.connect(signal ? {
+      retryDelays: [],
+      fetchImpl: (url, options) => {
+        const signals = [signal, options?.signal].filter(Boolean);
+        return fetch(url, { ...options, signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0] });
+      },
+    } : {});
+  }
+  const 응답 = await ws.get('/api/website-inquiries', { signal });
+  if (!Array.isArray(응답?.items)) throw new Error('문의 목록 형식을 확인하세요.');
+  const items = 응답.items.map(비식별문의);
+  const 길별 = Object.fromEntries(길들.map(길 => [길, 0]));
+  let 집계수 = 0;
+  for (const 행 of items) {
+    if (!집계대상(행)) continue;
+    집계수++;
+    if (행.play) 길별[행.play]++;
+  }
+  signal?.throwIfAborted();
+  if (실행) 쓰기파일(요약파일확인(파일), JSON.stringify({ items }) + '\n');
+  return { 전체: items.length, 집계수, 길별 };
+}
+
+async function 아침문의갱신(동기화) {
+  const 제어 = new AbortController();
+  let 타이머;
+  try {
+    await Promise.race([
+      new Promise(resolve => { 타이머 = setTimeout(() => { 제어.abort(); resolve(); }, 15000); }),
+      동기화({ 출력: 문의요약경로(), 실행: true, signal: 제어.signal }),
+    ]);
+  } catch {
+    // 작업실 오류에는 문의 원문이 섞일 수 있다. 기존 요약을 유지한다.
+  } finally { clearTimeout(타이머); }
+}
+
+export async function 아침점검용({ 지금 = Date.now(), 보관폴더, 문의파일 = process.env.SYNK_MARKETING_INQUIRIES,
+  상태파일 = path.join(기본폴더(), '상태.json'), 쓰기 = false, 문의동기화함수 } = {}) {
   const 오늘 = 기준날(지금);
   if (new Date(오늘).getUTCDay() !== 1) return [];
+  if (쓰기 && !문의파일 && (!process.env.NODE_TEST_CONTEXT || 문의동기화함수)) {
+    await 아침문의갱신(문의동기화함수 ?? 문의동기화);
+  }
   const 입력 = 자료({ 보관폴더, 문의파일 });
   const 기준일 = 날짜이동(오늘, -1); // 오늘 진행 중인 수치는 빼고 지난 월~일만 보고한다.
   const 주간 = 집계({ ...입력, 기준일 });
@@ -256,7 +401,7 @@ export function 아침점검용({ 지금 = Date.now(), 보관폴더, 문의파�
     detail: 머리 + '\n' + 성적줄(주간) }];
 }
 
-function main(args) {
+async function main(args) {
   const 문자 = { type: 'string' }, 깃발 = { type: 'boolean' };
   const { positionals: [명령, 주소, ...남음], values: o } = parseArgs({ args, allowPositionals: true, options: {
     길: 문자, 카드: 문자, 팔로업: 문자, 보관폴더: 문자, 문의파일: 문자, 일수: 문자, 기준일: 문자, 기준전: 문자,
@@ -267,7 +412,12 @@ function main(args) {
     const 링크 = makePlayLink(주소, { play: o.길, card: o.카드, followup: o.팔로업 });
     return o.json ? JSON.stringify({ 링크 }) : 링크;
   }
-  if (!['요약', '기준선', '배분메모'].includes(명령)) throw new Error('요약, 링크, 기준선, 배분메모 중 하나를 선택하세요.');
+  if (명령 === '동기화') {
+    const 결과 = await 문의동기화({ 출력: o.출력, 실행: o.실행 });
+    return o.json ? JSON.stringify(결과, null, 2) :
+      '전체 ' + 결과.전체 + '건, 집계 대상 ' + 결과.집계수 + '건\n' + 길들.map(길 => 길 + ' ' + 결과.길별[길] + '건').join('\n');
+  }
+  if (!['요약', '기준선', '배분메모'].includes(명령)) throw new Error('요약, 링크, 기준선, 배분메모, 동기화 중 하나를 선택하세요.');
   const 입력 = 자료({ ...o, 원장포함: 명령 !== '기준선' });
   if (명령 === '기준선') {
     const 결과 = 기준선(입력.문의들, o.기준전);
@@ -282,6 +432,14 @@ function main(args) {
   return o.json ? JSON.stringify({ ...요약, 메모, 저장: !!o.실행 }, null, 2) : 메모;
 }
 if (import.meta.main) {
-  try { console.log(main(process.argv.slice(2))); }
-  catch { console.error('성적표 입력을 확인하세요. 길, 카드, 날짜 또는 자료 형식이 맞지 않습니다.'); process.exitCode = 1; }
+  try { console.log(await main(process.argv.slice(2))); }
+  catch (e) {
+    if (e.code === 'SCOREBOARD_IN_REPO') {
+      console.error(e.message);
+      process.exitCode = 2;
+    } else {
+      console.error('성적표 입력과 자료 형식, 동기화할 작업실 연결을 확인하세요.');
+      process.exitCode = 1;
+    }
+  }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 대기 | 준비 P-YYYY-XXXX [--보관폴더 경로] | 조립 편_YYYYMMDD [--가편집건너뜀]
+// 대기 | 자동준비 [--최대 2] | 준비 P-YYYY-XXXX [--보관폴더 경로] | 조립 편_YYYYMMDD [--가편집건너뜀]
 // 준비와 조립은 --실행을 붙일 때만 저장한다. 앱 쓰기는 컷표 도구의 장면 동기화만 쓴다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,17 +118,46 @@ function 컷표명령(args, 폴더) {
 function 진행중(row) {
   return row.단계 !== 'archived' && !['archived', 'retired'].includes(row.상태);
 }
-async function 대기(집, deps) {
+async function 대기목록(deps) {
   const 목록 = deps.목록 ? await deps.목록() : await 작업실(deps, 의뢰.목록);
-  const 대상 = 목록.filter(row => {
-    if (!진행중(row) || !의뢰.번호꼴.test(row.번호)) return false;
-    const 방 = 독립폴더(path.join(집, row.번호));
-    return !상태(방) || !fs.readdirSync(방, { withFileTypes: true }).some(x => x.isDirectory() && x.name.startsWith('편_'));
-  });
+  const 대상 = 목록.filter(row => 진행중(row) && typeof row.번호 === 'string' && 의뢰.번호꼴.test(row.번호));
   // 확인이 끝난 건부터, 같은 단계에서는 오래 기다린 순서로 본다.
-  대상.sort((a, b) => Number(b.상태 === 'confirmed') - Number(a.상태 === 'confirmed')
+  return 대상.sort((a, b) => Number(b.상태 === 'confirmed') - Number(a.상태 === 'confirmed')
     || String(a.받은때).localeCompare(String(b.받은때)) || a.번호.localeCompare(b.번호));
+}
+function 편있음(방) {
+  return 상태(방) && fs.readdirSync(방, { withFileTypes: true }).some(x => x.isDirectory() && x.name.startsWith('편_'));
+}
+async function 대기(집, deps) {
+  const 대상 = (await 대기목록(deps)).filter(row => !편있음(독립폴더(path.join(집, row.번호))));
   return { 대기: 대상.map(({ 번호, 상태, 받은때 }) => ({ 번호, 상태, 받은때 })) };
+}
+
+async function 자동준비(집, { 최대 = '2', 실행 = false }, deps) {
+  if (!/^(?:[1-9]|10)$/.test(최대)) throw Error('--최대는 1부터 10까지의 정수로 지정하세요.');
+  const targets = [], prepared = [], errors = [];
+  let alreadyPreparedSkipped = 0;
+  const 번호들 = new Set((await 대기목록(deps)).map(row => row.번호));
+  for (const 번호 of 번호들) {
+    try {
+      const 방 = 독립폴더(path.join(집, 번호));
+      const 폴더 = 독립폴더(path.join(방, '1차안_준비'));
+      if (편있음(방) || 상태(path.join(폴더, '방향2안.json'))) {
+        alreadyPreparedSkipped++;
+        continue;
+      }
+      if (targets.length >= Number(최대)) continue;
+      targets.push(번호);
+      if (실행) {
+        const { status } = await 준비(번호, 집, true, deps);
+        prepared.push({ 번호, status });
+      }
+    } catch (e) {
+      // 작업실 응답이나 로컬 경로가 예약 로그에 남지 않게 한다.
+      errors.push({ 번호, error: e.exitCode === 2 ? 'unsafe_path' : 'prepare_failed' });
+    }
+  }
+  return { ok: !errors.length, 실행, targets, alreadyPreparedSkipped, ...(실행 && { prepared }), errors };
 }
 
 async function 준비(번호, 집, 실행, deps) {
@@ -321,15 +350,17 @@ async function 조립(경로, 옵션, deps) {
 
 export async function main(argv, deps = {}) {
   const [명령, ...args] = argv;
-  if (!['대기', '준비', '조립'].includes(명령)) throw Error('대기, 준비 <번호>, 조립 <편폴더> 중 하나를 지정해 주세요.');
+  if (!['대기', '자동준비', '준비', '조립'].includes(명령)) throw Error('대기, 자동준비, 준비 <번호>, 조립 <편폴더> 중 하나를 지정해 주세요.');
   const 표시 = { type: 'boolean' };
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     json: 표시, ...(명령 === '대기' ? {} : { 미리보기: 표시, 실행: 표시 }),
+    ...(명령 === '자동준비' ? { 최대: { type: 'string' } } : {}),
     ...(명령 === '조립' ? { 가편집건너뜀: 표시 } : { 보관폴더: { type: 'string' } }),
   } });
-  if (values.실행 && values.미리보기 || positionals.length !== Number(명령 !== '대기')) throw Error('대상과 미리보기 또는 실행 옵션을 확인하세요.');
+  if (values.실행 && values.미리보기 || positionals.length !== Number(명령 === '준비' || 명령 === '조립')) throw Error('대상과 미리보기 또는 실행 옵션을 확인하세요.');
   if (명령 === '조립') return 조립(positionals[0], values, deps);
   const 집 = 독립폴더(values.보관폴더 ?? process.env.SYNK_PULSE_ORDERS ?? 의뢰.보관);
+  if (명령 === '자동준비') return 자동준비(집, values, deps);
   return 명령 === '대기' ? 대기(집, deps) : 준비(positionals[0], 집, !!values.실행, deps);
 }
 if (import.meta.main) {

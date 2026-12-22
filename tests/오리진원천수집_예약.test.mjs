@@ -6,9 +6,9 @@ import status from '../tools/수집/상태.js';
 
 const list = runner.목록읽기();
 const weekly = [
-  ['ACADEMY', '월', '01:00'], ['SHIFT', ['화', '금'], '01:00'],
-  ['MARKETING', ['수', '토'], '01:00'], ['LIFE', '목', '01:00'],
-  ['ARTIST', '일', '01:00'], ['CONTENTS', '일', '02:30'],
+  ['ACADEMY', '월', '00:50'], ['SHIFT', ['화', '금'], '01:00'],
+  ['MARKETING', ['수', '토'], '01:00'], ['LIFE', '목', '00:50'],
+  ['ARTIST', '일', '00:50'], ['CONTENTS', '일', '02:30'],
 ];
 
 test('수동 수집과 EXPERIENCE의 기존 진입점 및 주기를 유지한다', () => {
@@ -30,9 +30,12 @@ for (const [dept, days, time] of weekly) {
     const [task] = matches;
     assert.deepEqual(task.돌리는곳, { 종류: '수집 예약' });
     assert.deepEqual(task.주기, { 매주: days, 시각: time });
-    assert.deepEqual(task.명령, ['tools/수집/오리진원천수집.js', dept]);
-    assert.equal(source.인자(task.명령.slice(1)).부서, dept);
-    assert.equal(task.시간분, 55);
+    assert.deepEqual(task.명령, ['tools/수집/오리진원천수집.js', dept, '--시간분', '85']);
+    const options = source.인자(task.명령.slice(1));
+    assert.equal(options.부서, dept);
+    assert.equal(options.시간분, 85);
+    assert.equal(task.시간분, 90);
+    assert.ok(task.시간분 >= options.시간분 + 5);
     assert.equal(task.결과, list.find(x => x.id === '오리진원천-EXPERIENCE').결과.replace('EXPERIENCE', dept));
     assert.ok(task.읽는곳.includes('origin-plan(04:20)') && task.읽는곳.includes(`docs/오리진/수집함/${dept}.jsonl`));
     assert.deepEqual(task.마지막, { 수집기록: id });
@@ -57,7 +60,8 @@ test('일주일 동안 새 여섯 부서는 실행 여유 5분을 포함해 서�
     const ms = Date.parse(`2026-12-${date}T04:20:00+09:00`);
     const today = tasks.filter(x => runner.때인가(x, [], ms).돌림)
       .sort((a, b) => a.주기.시각.localeCompare(b.주기.시각));
-    assert.equal(today[0].주기.시각, '01:00');
+    const day = runner.요일(`2026-12-${date}`);
+    assert.equal(today[0].주기.시각, '일월목'.includes(day) ? '00:50' : '01:00');
     for (const [i, task] of today.entries()) {
       if (task.id === '오리진원천-EXPERIENCE') continue;
       const end = runner.오늘회차(task, ms).때ms + (task.시간분 + 5) * 60000;
