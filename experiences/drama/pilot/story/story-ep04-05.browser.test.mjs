@@ -158,7 +158,7 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
   test('5화의 문 넷은 막히면 그 자리에 멈추고, 다시 저장해야 다음으로 간다(건너뛰지 않는다)', opt, async () => {
     const answers = { pass: ['저장못함', 'ok'], roomInvite: ['저장충돌', 'ok'], roomDone: ['저장못함', 'ok'], memberColor: ['저장못함', 'ok'] };
     const stage = await (await stageFor('s1e05', { lang: 'mn', host: { scene: 5, answers } })).enter();
-    const stops = [], told = () => stage.frame.evaluate(() => ['#panel .lead', '#panel .fine', '[data-go="save-again"]'].map((q) => document.querySelector(q)?.textContent));
+    const stops = [], roads = [], told = () => stage.frame.evaluate(() => ['#panel .lead', '#panel .fine', '[data-go="save-again"]'].map((q) => document.querySelector(q)?.textContent));
     let words = null;
     await go(stage, { picks: ['color-coral'], until: (now) => now.tag === 'EP.05 Scene 8', each: async (now) => {
       if (!now.gos.includes('save-again')) return undefined;
@@ -167,6 +167,7 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
       const { calls } = await stage.fake();
       const lead = await stage.frame.locator('#panel .lead').innerText();
       stops.push([lead, names(calls).at(-1), now.gos.join(',')]);
+      roads.push(await stage.frame.locator('[data-go="road"]').innerText());
       await stage.look_();
       await stage.click('save-again');
       return undefined;
@@ -175,6 +176,7 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
     assert.deepEqual(stops.map(([lead]) => lead), [ko.doorFail.pass, ko.doorFail.room, ko.doorFail.roomDone, ko.doorFail.color]);
     assert.deepEqual(stops.map(([, last]) => last), ['pass', 'roomInvite', 'roomDone', 'memberColor'], '막힌 뒤에는 다른 저장을 부르지 않는다');
     assert.ok(stops.every(([, , gos]) => gos === 'save-again,road'), '다시 저장하기와 내 길로만 있다');
+    assert.deepEqual(roads, ['내 길로', '그룹 활동 일정으로', '그룹 활동 일정으로', '그룹 활동 일정으로'], '합격이 적히기 전에는 내 길, 적힌 뒤에는 문의 일정으로 돌아간다');
     const { calls, state } = await stage.fake();
     assert.deepEqual(names(calls).filter((x) => x !== 'open'), ['pass', 'pass', 'sceneEnd', 'sceneEnd', 'roomInvite', 'roomInvite', 'roomDone', 'roomDone', 'memberColor', 'memberColor', 'sceneEnd']);
     assert.deepEqual([state.door, state.roomInvite, !!state.roomDone, state.memberColor], ['idol', true, true, 'coral']);
@@ -218,7 +220,7 @@ describe('4화와 5화 재생기', { concurrency: 3 }, () => {
     const room = await (await stageFor('s1e05', { host: { scene: 8, door: 'idol' } })).enter();
     let lead = null;
     await go(room, { limit: 150000, picks: ['scene-back', 'color-lime'], until: (now) => now.gos.includes('road'), each: async (now) => { if (now.gos.includes('scene-back')) lead ??= await room.frame.locator('.save-row .lead').innerText(); } });
-    assert.equal(await room.frame.locator('[data-go="road"]').innerText(), '내 길로', '5화까지의 끝 단추는 합격한 뒤에도 그대로다');
+    assert.equal(await room.frame.locator('[data-go="road"]').innerText(), '그룹 활동 일정으로', '합격한 뒤 5화의 끝 단추는 돌아갈 화면의 이름을 부른다');
     const after = await room.fake();
     assert.equal(lead, ko.joinWhy.초대없음);
     assert.deepEqual(names(after.calls).filter((x) => x !== 'sceneEnd'), ['open', 'finish', 'roomInvite', 'roomDone', 'memberColor', 'finish']);

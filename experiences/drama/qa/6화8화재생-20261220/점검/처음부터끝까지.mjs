@@ -156,7 +156,7 @@ const secrets = /사라|SARA|rivet|noctin|누나|언니|선배|coral|lemon|lime/
 
 // 재생기 끝 단추는 돌아간 화면의 이름을 부른다(12-22 유호님 「여기서 맞춰 줘」)
 const roadLabel = async (stage) => { const el = stage.frame.locator('[data-go="road"]').first(); const wide = await el.evaluate((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= innerWidth); check('끝 단추의 글이 잘리지 않는다', wide); return (await el.innerText()).trim(); };
-const sameRoad = async (ep, label, road) => ep < 6 ? check(`${ep}화 끝 단추는 예전 그대로 「내 길로」다`, ['내 길로', 'To my road', 'Зам руугаа'].includes(label), label) : same(`${ep}화 끝 단추가 돌아간 화면의 이름과 같다`, label, (await road.locator('#backPath').textContent()).trim());
+const sameRoad = async (ep, label, road) => ep < 5 ? check(`${ep}화 끝 단추는 예전 그대로 「내 길로」다`, ['내 길로', 'To my road', 'Зам руугаа'].includes(label), label) : same(`${ep}화 끝 단추가 돌아간 화면의 이름과 같다`, label, (await road.locator('#backPath').textContent()).trim());
 /** 한 화를 열어 끝까지 하고, 오늘 기록과 객석을 지나 내 길로 돌아온다. */
 async function episode(page, road, account, device, ep, name, { lang = 'ko', picks = picksOf() } = {}) {
   const id = `s1e0${ep}`, lesson = LESSONS[ep], found = new Set(), stage = await play(page, road, ep);

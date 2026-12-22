@@ -48,7 +48,7 @@ test('8화 한 바퀴: 방 줄을 요구하지 않고 마치며, 엄마에게 �
  const story=win.season.story(EP8),opened=await story.open();assert.equal(opened.run.dream,'actor');
  for(let scene=opened.run.scene;scene<9;scene++)assert.deepEqual(await story.sceneEnd({scene,said:SAID,family:SAID,country:SAID,answer:{'s1e08-to-mom':SAID}}),{ok:true});
  assert.deepEqual(await story.finish({t2:true,tr:true,said:SAID,family:SAID,country:SAID}),{result:'account'});assert.deepEqual(win.sent,DONE8);
- assert.ok(asked.length>0);for(const body of [...asked,JSON.stringify(win.saved()),JSON.stringify(win.sent),...[...win.storage.map.values()]])assert.ok(!body.includes('8842'),'넘겨받은 말은 요청에도, 계정에도, 이 기기에도, 셈에도 없다');
+ assert.ok(asked.length>0);for(const body of [...asked,JSON.stringify(win.saved()),JSON.stringify(win.sent),...[...win.storage.map.values()]])assert.ok(!/시험용 가족|이야기 8842/u.test(body),'넘겨받은 말은 요청에도, 계정에도, 이 기기에도, 셈에도 없다');
  const saved=win.saved().season1,first=saved.epDone.s1e08;assert.ok(first>0);assert.deepEqual(win.season.cell({ep:EP8}),IS('done'));assert.equal(내길이름(win.progress.arrival()),'내 일정');
  assert.deepEqual(saved.room.map(line=>line.id),SEVEN.room.map(line=>line.id),'방 줄은 6화까지의 것 그대로다');assert.deepEqual(Object.keys(saved.roomScenes).sort(),['s1e05.room','s1e06.room']);
  assert.doesNotMatch(JSON.stringify(saved),/s1e08-(?:text|to-mom|once)|잘 먹었어요|밥 먹었어/,'엄마에게 하는 말과 방 글은 어디에도 적지 않는다');

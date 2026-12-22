@@ -273,7 +273,7 @@ test('1회용 체험의 부모 통로는 두 틀이 부르는 것을 모두 갖�
   const block = play.slice(play.indexOf('window.SYNKSeoulHost = Object.freeze({'), play.indexOf('const waiting'));
   const has = (text, name) => new RegExp(`(^|[\\s,{])${name}\\s*(\\(|:|,)`, 'm').test(text);
   // 계정 기능: 내 사진, 그리고 내 길의 「내 4급」 줄(학교를 여는 앱 전용 길 — 체험에는 학교가 없어 줄이 숨는다),
-  // 내 길의 2화부터 5화 칸(로그인한 계정이나 로그인 안내가 있는 앱 전용 길이라 1화뿐인 체험에는 없다). roadName은 6화나 7화를 하고 돌아온 뒤에만 읽는 지금 길 이름이다
+  // 내 길의 2화부터 5화 칸(로그인한 계정이나 로그인 안내가 있는 앱 전용 길이라 1화뿐인 체험에는 없다). roadName은 5화부터 7화를 하고 돌아온 뒤에만 읽는 지금 길 이름이다
   const account = ['photo', 'openPhoto', 'keep4', 'ep2', 'ep3', 'ep4', 'ep5', 'roadName'];
   // 이야기 틀이 부르는 통로 칸
   const asked = [...new Set([...read('seoul-arrival/app.mjs').matchAll(/HOST\??\.([A-Za-z][A-Za-z0-9]*)/g)].map(m => m[1]))];

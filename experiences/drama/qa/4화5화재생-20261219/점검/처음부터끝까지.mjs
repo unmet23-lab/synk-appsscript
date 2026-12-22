@@ -130,6 +130,8 @@ const noFlaw = (name, found) => same(`${name}: 화면의 흠이 없다`, [...fou
 const visits = (device, ep) => device.visits.filter((x) => new RegExp(`world_ep${ep}_done`, 'u').test(String(x)));
 const secrets = /사라|SARA|rivet|noctin|누나|언니|선배|coral|lemon|lime/u;
 
+// 5화의 끝 단추는 돌아간 화면의 이름을 부른다(12-22). 4화까지는 늘 「내 길로」다.
+const roadLabel = async (stage) => { const el = stage.frame.locator('[data-go="road"]').first(); check('끝 단추의 글이 잘리지 않는다', await el.evaluate((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= innerWidth)); return (await el.innerText()).trim(); };
 /** 한 화를 열어 끝까지 하고, 오늘 기록과 객석을 지나 내 길로 돌아온다. */
 async function episode(page, road, account, device, ep, name, { lang = 'ko', shoot = true } = {}) {
   const id = `s1e0${ep}`, lesson = LESSONS[ep], found = new Set(), stage = await play(page, road, ep);
@@ -146,8 +148,12 @@ async function episode(page, road, account, device, ep, name, { lang = 'ko', sho
   same(`${ep}화 뒤 이어 하기 자리는 비었다`, kept?.run ?? null, null);
   check(`${ep}화를 처음 마친 수를 한 번만 보냈고 이름, 팀, 색이 없다`, visits(device, ep).length === 1 && !secrets.test(visits(device, ep)[0]), JSON.stringify(device.visits));
   check(`${ep}화 끝에 다음 화 예고가 보인다`, wrap.includes(lesson.next.title[lang]) && wrap.includes(lesson.next.line[lang]), wrap.slice(-260));
+  const label = await roadLabel(stage);
   await stage.click('road');
-  return throughCrowd(page, `${name}-${ep}화뒤`);
+  const back = await throughCrowd(page, `${name}-${ep}화뒤`);
+  if (ep === 4) check('4화 끝 단추는 「내 길로」다', ['내 길로', 'To my road', 'Зам руугаа'].includes(label), label);
+  else { const now = (await back.road.locator('#backPath').textContent()).trim(); check('5화 끝 단추가 돌아간 화면의 이름과 같고, 합격했으니 「내 길로」가 아니다', label === now && !['내 길로', 'To my road', 'Зам руугаа'].includes(label), `${label} / ${now} / ${await back.road.locator('#s-path').getAttribute('aria-label')}`); }
+  return back;
 }
 const watchers = new Map();
 function watcherOf(page, stage, name, found) { if (!watchers.has(name)) watchers.set(name, watcher(page, stage, name, found)); return watchers.get(name); }
@@ -176,8 +182,8 @@ const runs = {
 
     const five = await episode(page, four.road, account, device, 5, name, { lang }), done = await steps(five.road);
     check('객석의 팬이 4화 뒤보다 늘었다', five.fans > four.fans, `${four.fans} → ${five.fans}`);
-    check('5화 칸은 끝났다고 말하고 다시 할 수 있으며, 큰 단추는 학교다', done.five?.done && done.five.go && !done.start5 && !done.start4 && done.home, JSON.stringify(done));
-    check('6화 칸이 「곧 열려요」다', done.six?.note.length === 1 && !done.six.go && (lang !== 'ko' || done.six.note[0] === '곧 열려요'), JSON.stringify(done.six));
+    check('5화 칸은 끝났다고 말하고 다시 할 수 있으며, 큰 단추는 5화가 아니다', done.five?.done && done.five.go && !done.start5 && !done.start4, JSON.stringify(done));
+    check('6화 칸이 잠기지 않았다', done.six && !done.six.locked && !done.six.note.length, JSON.stringify(done.six));
     same('합격, 방 초대, 방 첫 대화, 멤버 색이 계정에 남았다', facts(account), { first: dream, door: dream, invited: true, room: true, color: dream === 'idol' ? 'coral' : null });
     await five.road.locator('#goHome').click();
     const school = await schoolAt(page).catch((error) => { console.log(`     ${error.message.slice(0, 200)}`); return null; });
