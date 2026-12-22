@@ -12,12 +12,13 @@ const 웹 = require('./아르곤웹.js');
 const { 아르곤웹돌리기 } = require('./lib/카본웹부르기.js');
 const { 웹먼저인가 } = require('./lib/카본웹먼저.js');
 const { 전부막힘 } = require('./lib/오리진웹상태.js');
+const { 후보조회, 배정순번 } = require('./lib/오리진배정.js');
 const { 구독대체 } = require('./lib/오리진구독대체.js');
 
 const 샌드박스 = path.join(os.homedir(), 'workspace', 'mcp-sandbox');
 const 기본폴더 = path.join(샌드박스, 'origin-tasks');
 const 번호꼴 = /^[a-f0-9]{24}$/;
-const 안내 = 'UTF-8 표준 입력으로 한 건은 --공개업무 또는 --미리보기, 독립적인 글 2~5개의 JSON 배열은 --병렬업무, 다섯 건을 함께 시작하려면 --동시출발, 기존 요청은 --회수 <번호>를 쓴다.';
+const 안내 = 'UTF-8 표준 입력으로 한 건은 --공개업무 또는 --미리보기, 독립적인 글 2~5개의 JSON 배열은 --병렬업무, 업무와 예상초를 담은 객체는 --자동배정, 다섯 건을 함께 시작하려면 --동시출발, 기존 요청은 --회수 <번호>를 쓴다.';
 
 function 공개문안(글) {
   const 본문 = String(글 || '').replace(/\r\n?/g, '\n').trim();
@@ -90,6 +91,7 @@ function 차례대로(실행) {
 async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   폴더 = 기본폴더, 실행 = 아르곤웹돌리기, 사용 = 웹먼저인가, 알림 = () => {}, 출발전,
   막힘 = 폴더 === 기본폴더 ? 전부막힘 : () => false, 대체 = 구독대체,
+  접수 = { 시각: Date.now() }, 조회 = 폴더 === 기본폴더 ? 후보조회 : null,
 } = {}) {
   if (회수 !== undefined && !번호꼴.test(회수)) throw Error('회수 번호를 확인해 주세요.');
   const 번호 = 회수 || randomBytes(12).toString('hex');
@@ -113,6 +115,8 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
     return { 상태: 회수 ? '확인필요' : '로컬', ...(회수 ? { 번호 } : {}), 사유: '등록된 가족 계정 설정이 없습니다.' };
   }
   const 계정인자 = 태스크인자(폴더, 회수 ? 웹.표시읽기(out) : null);
+  // 묶음 안에서는 한 번만 읽는다. 접수 후 바뀐 명단이나 휴식은 실행기가 다시 확인한다.
+  if (!회수 && 조회 && !Object.hasOwn(접수, '후보')) 접수.후보 = 조회(웹.차례경로(), 계정인자[1]);
   if (!회수) {
     fs.mkdirSync(폴더, { recursive: true });
     fs.mkdirSync(dir);
@@ -146,6 +150,11 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
     if (대체결과) return 대체결과;
   }
   const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', ...계정인자];
+  if (!회수 && 조회) {
+    인자.push('--태스크접수', String(접수.시각), '--태스크부하', 접수.후보?.부하 || '미상');
+    if (!출발전 && 접수.후보?.우선) 인자.push('--태스크우선', 접수.후보.우선);
+    if (출발전) 인자.push('--태스크묶음', '동시');
+  }
   if (동료) 인자.push('--동시표', 동료);
   if (병렬 && !회수) 인자.push('--태스크병렬', 병렬);
   const { 꼬리 } = await 실행({ 작업파일, 인자, 표시파일: 표시, 보낸뒤ms: 25 * 60000 });
@@ -176,6 +185,8 @@ async function 동시분배(글들, 설정 = {}) {
   const 목록 = 글들.map(공개문안);
   if (new Set(목록.map(x => x.normalize('NFKC').replace(/\s+/g, ' '))).size !== 목록.length) throw Error('같은 업무가 두 번 들어 있습니다.');
   let 출발;
+  const 순번 = 설정.동시출발 ? 목록.map((_, i) => i+1) : 배정순번(목록, 설정.예상초);
+  설정 = { ...설정, 접수: { 시각: Date.now() } };
   if (설정.동시출발) {
     if (목록.length !== 5) throw Error('동시출발은 독립적인 업무 다섯 건에만 쓸 수 있습니다.');
     const { 폴더 = 기본폴더, 출발확인 = 폴더 === 기본폴더 ? 다섯자리 : null } = 설정;
@@ -209,7 +220,7 @@ async function 동시분배(글들, 설정 = {}) {
   const 결과 = await Promise.all(목록.map(async (글, i) => {
     let 번호;
     try {
-      return await 분배({ 글, 병렬: `${i + 1}/${목록.length}` }, { ...설정, 알림: (말, id) => {
+      return await 분배({ 글, 병렬: `${순번[i]}/${목록.length}` }, { ...설정, 알림: (말, id) => {
         번호 = id;
         설정.알림?.(`[${i + 1}/${목록.length}] ${말}`, id);
       } });
@@ -222,21 +233,27 @@ async function 동시분배(글들, 설정 = {}) {
   return { 상태, 결과, ...(출발 ? { 출발 } : {}) };
 }
 
+function 자동배정(입력, 설정 = {}) {
+  if (!Array.isArray(입력?.업무) || Object.keys(입력).some(k => !['업무','동시출발','예상초'].includes(k)) ||
+      ![undefined,true,false].includes(입력.동시출발) || (입력.동시출발 && 입력.예상초 !== undefined)) throw Error(안내);
+  return 동시분배(입력.업무, { ...설정, 동시출발: 입력.동시출발 === true, 예상초: 입력.예상초 });
+}
+
 async function main(args) {
   const [명령, 번호] = args;
   const 회수 = 명령 === '--회수';
-  if (회수 ? args.length !== 2 : (args.length !== 1 || !['--공개업무', '--병렬업무', '--동시출발', '--미리보기'].includes(명령) || process.stdin.isTTY)) throw Error(안내);
+  if (회수 ? args.length !== 2 : (args.length !== 1 || !['--공개업무', '--병렬업무', '--동시출발', '--자동배정', '--미리보기'].includes(명령) || process.stdin.isTTY)) throw Error(안내);
   const 글 = 회수 ? undefined : fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '');
   const 설정 = { 알림: s => console.error(s) };
   let r;
-  if (명령 === '--병렬업무' || 명령 === '--동시출발') {
+  if (명령 === '--병렬업무' || 명령 === '--동시출발' || 명령 === '--자동배정') {
     let 목록;
     try { 목록 = JSON.parse(글); } catch { throw Error(안내); }
-    r = await 동시분배(목록, { ...설정, 동시출발: 명령 === '--동시출발' });
+    r = 명령 === '--자동배정' ? await 자동배정(목록, 설정) : await 동시분배(목록, { ...설정, 동시출발: 명령 === '--동시출발' });
   } else r = await 분배({ 글, 회수: 번호, 미리보기: 명령 === '--미리보기' }, 설정);
   console.log(JSON.stringify(r));
   if (!['완료', '미리보기'].includes(r.상태)) process.exitCode = r.상태 === '대기' ? 3 : 2;
 }
 
 if (require.main === module) main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 2; });
-module.exports = { 분배, 동시분배, 공개문안, 작업내용, 결과읽기, 태스크인자 };
+module.exports = { 분배, 동시분배, 자동배정, 공개문안, 작업내용, 결과읽기, 태스크인자 };

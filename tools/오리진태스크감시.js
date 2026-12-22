@@ -7,6 +7,7 @@ const { spawnSync } = require('node:child_process');
 const 웹 = require('./아르곤웹.js');
 const { 태스크인자 } = require('./오리진업무.js');
 const { 상태 } = require('./lib/오리진웹상태.js');
+const { 성능집계 } = require('./lib/오리진성능.js');
 
 const 뿌리 = path.join(os.homedir(), 'workspace', 'mcp-sandbox', 'origin-tasks');
 function 안전(파일, 폴더 = false) {
@@ -18,7 +19,9 @@ function 안전(파일, 폴더 = false) {
 
 function 통계(로그, 등록, 지금) {
   const 집계 = Object.fromEntries(등록.map(x => [x.key, { 완료: 0, 중지: 0, 한도: 0, 배정: 0, 대기합: 0 }]));
-  if (!안전(로그)) return { 집계, 일부: true };
+  const 기록 = [];
+  const 성능 = () => 성능집계(기록, Object.keys(집계), 지금);
+  if (!안전(로그)) return { 집계, 일부: true, 성능24시간: 성능() };
   const fd = fs.openSync(로그, 'r');
   try {
     const 크기 = fs.fstatSync(fd).size;
@@ -37,6 +40,7 @@ function 통계(로그, 등록, 지금) {
       const r = 등록.find(y => x.줄 === 'gemini-' + y.key && y.id === 웹.태스크계정값(x.계정));
       if (!r) continue;
       const a = 집계[r.key];
+      기록.push({ x, k: r.key, 시각 });
       if (x.결과 === '받음') a.완료++;
       if (x.결과 === '멈춤') a.중지++;
       if (x.꼴 === '한도') a.한도++;
@@ -45,7 +49,7 @@ function 통계(로그, 등록, 지금) {
         a.배정++;
       }
     }
-    return { 집계, 일부: 크기 > buf.length && !이전 };
+    return { 집계, 일부: 크기 > buf.length && !이전, 성능24시간: 성능() };
   } finally { fs.closeSync(fd); }
 }
 
@@ -56,9 +60,9 @@ function 관측(폴더 = 뿌리, 지금 = Date.now()) {
   const q = 웹.차례(['보기']);
   if (q.code !== 0 || !q.out.includes('[gemini-')) throw Error('공용 차례 확인 필요');
   const 대기 = q.out.split(/\r?\n/).filter(x => /^\s*\d+\. \d+_/.test(x)).length;
-  const { 집계, 일부 } = 통계(path.join(path.dirname(웹.쉼파일('gemini-a')), 'gemini.아르곤웹.jsonl'), 등록, 지금);
+  const { 집계, 일부, 성능24시간 } = 통계(path.join(path.dirname(웹.쉼파일('gemini-a')), 'gemini.아르곤웹.jsonl'), 등록, 지금);
   if (JSON.stringify(인자) !== JSON.stringify(태스크인자(폴더, null))) throw Error('관측 중 등록 변경');
-  return { 시각: 지금, ...s, 대기, 일부, 계정: s.계정.map(x => {
+  return { 시각: 지금, ...s, 대기, 일부, 성능24시간, 계정: s.계정.map(x => {
     const { 대기합, 배정, ...건수 } = 집계[x.키];
     return { ...x, 최근24시간: { ...건수, 배정, 평균대기초: 배정 ? Math.round(대기합 / 배정 / 1000) : null } };
   }) };

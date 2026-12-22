@@ -104,6 +104,47 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
         sleep(min(1.0, remaining))
 
 
+def dispatch_snapshot(queue, keys):
+    """후보 순서만 추천한다. 먼저 선 표가 원하는 자리와 단독 요청은 건드리지 않는다."""
+    res = queue["Res"]("gemini")
+    lanes = {ln.key: ln for ln in res.lanes}
+    if not keys or len(set(keys)) != len(keys) or not set(keys) <= lanes.keys():
+        raise ValueError("등록 계정 확인 필요")
+    paused = resting(queue.get("HERE"), keys)
+    claimed = set()
+    depth = 0
+    for _, owner, _ in res.waiting():
+        kind, wanted = res.spec(owner)
+        if kind != queue["MULTI"]:
+            claimed.update(keys)
+        elif not wanted.intersection(keys):
+            continue
+        else:
+            claimed.update(wanted)
+        depth += 1
+    if any(not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
+           for ln in res.lanes):
+        claimed.update(keys)
+
+    def rank(key):
+        lane = lanes[key]
+        if key in paused or res.lane_off(lane):
+            return (4, 0)
+        if key in claimed:
+            return (3, 0)
+        if res.free_lane(lane):
+            return (0, 0)
+        if not lane.held():
+            elapsed = queue["age"](lane.released)
+            if elapsed is not None and elapsed >= 0:
+                return (1, -elapsed)
+        return (2, 0)
+
+    scores = {k: rank(k) for k in keys}
+    return dict(order=sorted(keys, key=scores.get), waiting=depth,
+                free=sum(v[0] == 0 for v in scores.values()))
+
+
 def initial(keys, batch):
     if not batch:
         return {keys[0]}
@@ -310,6 +351,9 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[2] == "--snapshot":
+        print(json.dumps(dispatch_snapshot(runpy.run_path(sys.argv[1]), sys.argv[3].split(","))))
+        sys.exit(0)
     if len(sys.argv) == 4 and sys.argv[2] == "--group-ready":
         print(wait_for_group(runpy.run_path(sys.argv[1]), sys.argv[3].split(",")))
         sys.exit(0)

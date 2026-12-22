@@ -12,6 +12,30 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
+    def test_snapshot_free_then_cooling_with_no_claims_or_mutation(self):
+        keys = list("adegh")
+        ages, claims = {"d": 10, "e": 43}, [("multi", {"a"})]
+        lanes = [SimpleNamespace(key=k, released=k, held=lambda k=k: k == "g",
+                                 ego=False, holder_kind=lambda: "multi") for k in keys]
+        res = SimpleNamespace(lanes=lanes, waiting=lambda: [(0,i,"") for i in range(len(claims))],
+                              spec=lambda i: claims[i], lane_off=lambda l: False,
+                              free_lane=lambda l: l.key in "ah")
+        queue = dict(Res=lambda _: res, MULTI="multi", age=ages.get)
+        snapshot = lambda: adapter["dispatch_snapshot"](queue, keys)
+        self.assertEqual(snapshot(), dict(order=list("hedga"), free=1, waiting=1))
+        self.assertEqual(keys, list("adegh"))
+        claims.append(("plain", {"z"}))
+        self.assertEqual(snapshot(), dict(order=keys, free=0, waiting=2))
+        claims.clear()
+        res.lane_off = lambda l: l.key == "h"
+        self.assertEqual(snapshot(), dict(order=list("aedgh"), free=1, waiting=0))
+        with tempfile.TemporaryDirectory() as d:
+            queue["HERE"] = d
+            Path(d,"gemini-a.쉼").write_text(json.dumps({"까지": time.time()*1000+60000}),encoding="utf8")
+            self.assertEqual(snapshot(), dict(order=list("edgah"), free=0, waiting=0))
+        with self.assertRaises(ValueError):
+            adapter["dispatch_snapshot"](queue, ["a","x"])
+
     def test_preparation_never_borrows_a_held_or_requested_lane(self):
         keys = list("adegh")
         now = [0]
