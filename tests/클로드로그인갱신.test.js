@@ -11,7 +11,7 @@ const { PassThrough } = require('node:stream');
 const { acquireActiveSession, acquireAuthLock } = require('../desktop/src/claude-auth-lock.cjs');
 const { OS잠금 } = require('../tools/lib/OS잠금.js');
 const { 갱신대상선별, 보드줄갱신, 매직링크검증, 이메일별칭, 상태갱신계산, 인자파싱, 실행,
-  OAuth주소검증, CLI환경, ego원고, ego스크립트, 화면, 메일시각 } = require('../tools/클로드로그인갱신.js');
+  OAuth주소검증, CLI환경, ego원고, ego스크립트, 화면, 메일시각, 구독쉬나 } = require('../tools/클로드로그인갱신.js');
 
 const tool = path.resolve(__dirname, '../tools/클로드로그인갱신.js');
 const now = Date.parse('2026-12-12T00:00:00Z');
@@ -453,6 +453,50 @@ test('대상이 없으면 ego 없이 성공 시각을 기록한다', async t => 
   assert.equal(read(state).schema, 'synk-claude-login-renew/v1');
 });
 
+test('구독이 끝난 계정은 상태도 묻지 않고 건너뛰어 수동 확인으로 알리지 않고, 이름을 대면 시도한다', async t => {
+  const { root, state, calls, deps, run } = fixture(t);
+  const dir = path.join(root, 'accounts', alice.folder);
+  fs.mkdirSync(dir, { recursive: true });
+  write(path.join(dir, '.claude.json'), { oauthAccount: { billingType: 'none', profileFetchedAt: now - 3600_000 } });
+  deps.renewImpl = async ({ row }) => {
+    calls.renew.push(row.folder);
+    return row.email === alice.email ? { status: 'needs_manual', reason: 'approval_unavailable' } : { status: 'ok' };
+  };
+  const dry = await run(['--드라이런']);
+  assert.equal(dry.targets, 1);
+  assert.deepEqual(dry.accounts.alice, { folder: alice.folder, status: 'skipped', reason: 'subscription_ended', daysLeftBefore: null,
+    daysLeftAfter: null, loginExpiresAt: null, loggedIn: null, daysLeft: null, target: false });
+  const result = await run(['--강제']);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.skipped, 1);
+  assert.deepEqual(calls.renew, [bob.folder]);
+  assert.deepEqual(read(state).needsManualAliases, []);
+  assert.equal(calls.alerts.length, 0);
+  assert.deepEqual((await run(['--계정', 'alice'])).needsManualAliases, ['alice']);
+  assert.deepEqual(calls.renew, [bob.folder, alice.folder]);
+  // 앞서 남은 수동 확인은 다음 정기 회차에서 지워지고, 연속 실패로도 세지 않는다
+  assert.deepEqual(read(state).needsManualAliases, ['alice']);
+  assert.equal((await run()).status, 'ok');
+  assert.deepEqual(read(state).needsManualAliases, []);
+  assert.equal(read(state).accounts.alice.reason, 'subscription_ended');
+  assert.equal(read(state).consecutiveFailures, 0);
+});
+
+test('살아 있는 계정이 쓰이는 중이라 양보해도 끝난 계정의 옛 수동 확인은 지우고 나머지 이력은 둔다', () => {
+  const previous = { status: 'partial', consecutiveFailures: 1, lastRunAt: date(-1), lastSuccessAt: date(-2), firstSeenAt: date(-9),
+    needsManualAliases: ['alice', 'bob'], accounts: { alice: { status: 'needs_manual' }, bob: { status: 'needs_manual', reason: 'mail_timeout' } } };
+  const ended = { status: 'skipped', reason: 'subscription_ended' };
+  const next = 상태갱신계산(previous, { status: 'busy', accounts: { alice: ended, bob: { status: 'skipped', reason: 'account_busy' } } }, now);
+  assert.deepEqual(next, { ...previous, status: 'needs_manual', needsManualAliases: ['bob'], accounts: { alice: ended, bob: previous.accounts.bob },
+    lastSkippedAt: date(0), lastSkipReason: 'busy' });
+  assert.deepEqual(상태갱신계산(previous, { status: 'busy' }, now), { ...previous, lastSkippedAt: date(0), lastSkipReason: 'busy' });
+  // 끝난 계정 하나만 남아 있었으면 회차 상태도 「직접 확인」에서 벗어난다. 오류로 끝난 상태는 양보가 덮지 않는다.
+  const only = { ...previous, status: 'needs_manual', needsManualAliases: ['alice'], accounts: { alice: { status: 'needs_manual' } } };
+  const cleared = 상태갱신계산(only, { status: 'busy', accounts: { alice: ended } }, now);
+  assert.deepEqual([cleared.status, cleared.needsManualAliases], ['ok', []]);
+  assert.equal(상태갱신계산({ ...only, status: 'error' }, { status: 'busy', accounts: { alice: ended } }, now).status, 'error');
+});
+
 test('첫 계정 수동 확인 후 두 번째만 갱신하며 도중에 바뀐 보드와 개인정보를 보호한다', async t => {
   const { board, state, calls, deps, run } = fixture(t);
   deps.renewImpl = async ({ row }) => {
@@ -831,6 +875,8 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
   let attempts = 0;
   let polls = 0;
   let index = 0;
+  const mailViews = [];
+  let view = '';
   const page = label => ({
     label,
     async goto(url, options) {
@@ -841,6 +887,8 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
       if (label === 'p4') {
         index = Number(url.match(/\/u\/(\d+)/)[1]);
         visits.push(index);
+        mailViews.push(url);
+        view = url;
       }
       if (label === 'p4' && ['gmailTimeout', 'legacyGoto'].includes(branch)) {
         throw new Error('PageNavigationTimeoutError: page.goto timed out after 15000ms waiting for load; ' +
@@ -853,11 +901,12 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
       if (branch === 'gmailTimeout') throw new Error('unsupported');
       index = Number(params.url.match(/\/u\/(\d+)/)[1]);
       visits.push(index);
+      view = params.url;
     },
     async close() { events.push([label, 'close']); },
     async click(selector) {
       events.push([label, selector]);
-      phase = branch === 'repeat' || (['after', 'consumed'].includes(branch) && !attempts) ? 'reauth' : 'success';
+      phase = branch === 'repeat' || (['after', 'consumed', 'consumedTabbed'].includes(branch) && !attempts) ? 'reauth' : 'success';
     },
     async evaluate(fn, args) {
       const { action } = args;
@@ -906,6 +955,11 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
       if (action === 'inbox') {
         inboxSince.push(args.since);
         if (retry && ++polls <= 3) return { opened: false };
+        const searches = mailViews.filter(url => url.includes('#search/')).length;
+        const onSearch = view.includes('#search/');
+        if (branch === 'noMail' || (branch === 'tabbed' && !onSearch) ||
+            (branch === 'lateTabbed' && !(onSearch && searches === 2)) ||
+            (['noticeFirst', 'spoofedSearch'].includes(branch) && !searches)) return { opened: false };
         return 모의받은편지함(fn, args, branch !== 'consumed' || inboxSince.length !== 2, subjectSelector);
       }
       if (action === 'message') {
@@ -913,13 +967,20 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
         if (branch === 'messageRetry' && inboxSince.length === 1) return {};
         if (branch === 'badLink') return { sender: 'login@anthropic.com', links: ['https://example.org/magic-link'] };
       }
+      if (action === 'message' && view.includes('#search/') && ['noticeFirst', 'spoofedSearch'].includes(branch)) {
+        return { sender: branch === 'noticeFirst' ? 'no-reply@mail.anthropic.com' : bob.email, links: ['https://support.claude.com/articles/1'] };
+      }
+      if (branch === 'consumedTabbed' && action === 'message') {
+        // 첫 메일은 받은편지함에 읽은 채 남고, 재로그인 뒤 둘째 메일은 업데이트 탭으로 가서 검색에만 보인다.
+        return { sender: 'login@anthropic.com', links: ['https://claude.ai/magic-link?' + (view.includes('#search/') ? 'second' : 'first')] };
+      }
       if (branch === 'consumed' && action === 'message') {
         const id = inboxSince.length <= 2 ? 'first' : 'second';
         return { sender: 'login@anthropic.com', links: ['https://claude.ai/magic-link?' + id] };
       }
       if (action === 'message') return { sender: branch === 'untrusted' ? bob.email : 'login@anthropic.com',
         links: ['https://claude.ai/magic-link?old', 'https://claude.com/magic-link?new'] };
-      if (action === 'magic') return ['code', 'consumed'].includes(branch) ? { code: '123456' } : { authorize: true };
+      if (action === 'magic') return ['code', 'consumed', 'consumedTabbed'].includes(branch) ? { code: '123456' } : { authorize: true };
       if (action === 'verify') phase = 'verified';
       return { done: true };
     },
@@ -954,8 +1015,10 @@ async function 모의갱신(branch, session = { emails: [alice.email, bob.email]
   assert.deepEqual(calls, branch === 'reuse' ? [[2]] :
     branch === 'replace' ? [[2], ['finish', { keep: [] }], create] : [create]);
   assert.doesNotMatch(output, /@|123456|magic-link/);
-  return { ...JSON.parse(output.slice(6)), events, pages, attempts, polls, retry, visits, submissions, inboxSince, messageTimes, checks, clock };
+  return { ...JSON.parse(output.slice(6)), events, pages, attempts, polls, retry, visits, submissions, inboxSince, messageTimes, mailViews, checks, clock };
 }
+
+const 최근발신자검색 = 'https://mail.google.com/mail/u/1/#search/from%3Aanthropic.com+newer_than%3A1d';
 
 test('Gmail 받은편지함에 제목 셀이 있으면 행 대신 제목 셀만 클릭한다', async () => {
   for (const selector of ['.bog', '.y6', 'td.a4W']) {
@@ -1019,7 +1082,8 @@ for (const branch of ['code', 'redirect', 'captcha', 'gmail', 'untrusted', 'init
       assert.equal(attempts, 1);
       assert.equal(polls, 4);
       assert.equal(events.filter(([l, a, url]) => l === 'p4' && ['goto', 'Page.navigate'].includes(a) &&
-        url === 'https://mail.google.com/mail/u/1/#inbox').length, 2);
+        url === 'https://mail.google.com/mail/u/1/#inbox').length, 1);
+      assert.equal(events.filter(([l, a, url]) => l === 'p4' && a === 'goto' && url === 최근발신자검색).length, 1);
       assert.deepEqual(events.filter(([, a]) => ['reauth', 'email', 'continue'].includes(a)).map(e => e[1]),
         ['reauth', 'email', 'continue']);
       assert.equal(clicks.length, branch === 'initial' ? 1 : 2);
@@ -1040,6 +1104,49 @@ for (const branch of ['code', 'redirect', 'captcha', 'gmail', 'untrusted', 'init
       ['logout', 'other', 'email', 'continue', ...(branch === 'code' ? ['enter', 'code', 'verify'] : [])]);
   });
 }
+
+test('보안 메일이 업데이트 탭으로 나뉘어 받은편지함에 없으면 같은 메일함의 최근 하루 발신자 검색에서 찾는다', async () => {
+  const { result, mailViews, inboxSince, submissions } = await 모의갱신('tabbed');
+  assert.deepEqual(result, { status: 'ok' });
+  assert.deepEqual(mailViews, [최근발신자검색]);
+  assert.equal(inboxSince.length, 4);
+  assert.ok(inboxSince.every(since => since === submissions[0]));
+});
+
+test('메일이 늦게 오면 받은편지함과 검색을 번갈아 다시 열어 새 결과를 본다', async () => {
+  const { result, mailViews } = await 모의갱신('lateTabbed');
+  assert.deepEqual(result, { status: 'ok' });
+  assert.deepEqual(mailViews, [최근발신자검색, 'https://mail.google.com/mail/u/1/#inbox', 최근발신자검색]);
+});
+
+test('이미 쓴 메일이 받은편지함에 남아 있어도 검색으로 넘어가 두 번째 링크를 찾는다', async () => {
+  const { result, mailViews, events } = await 모의갱신('consumedTabbed');
+  assert.deepEqual(result, { status: 'ok' });
+  assert.deepEqual(mailViews, [최근발신자검색]);
+  assert.deepEqual(events.filter(([, a, url]) => a === 'goto' && /magic-link/.test(url)).map(e => e[2]),
+    ['https://claude.ai/magic-link?first', 'https://claude.ai/magic-link?second']);
+});
+
+test('검색에서 Anthropic 안내 메일이 먼저 열려도 지나가고, 뒤에 온 로그인 메일로 갱신한다', async () => {
+  const { result, mailViews } = await 모의갱신('noticeFirst');
+  assert.deepEqual(result, { status: 'ok' });
+  assert.deepEqual(mailViews, [최근발신자검색, 'https://mail.google.com/mail/u/1/#inbox']);
+});
+
+test('검색 결과라도 발신자가 Anthropic이 아니면 바로 막는다', async () => {
+  const { result, pages } = await 모의갱신('spoofedSearch');
+  assert.deepEqual(result, { status: 'needs_manual', reason: 'untrusted_link' });
+  assert.ok(!pages.p5);
+});
+
+test('메일이 끝내 오지 않으면 45초 안팎에서 메일 대기로 끝내고 다른 탭을 열지 않는다', async () => {
+  const { result, mailViews, clock, submissions, pages } = await 모의갱신('noMail');
+  assert.deepEqual(result, { status: 'needs_manual', reason: 'mail_timeout' });
+  assert.ok(clock - submissions[0] < 60_000);
+  assert.ok(mailViews.length >= 4);
+  assert.ok(mailViews.every((url, i) => url === (i % 2 ? 'https://mail.google.com/mail/u/1/#inbox' : 최근발신자검색)));
+  assert.ok(!pages.p5);
+});
 
 test('Gmail 1번의 본인인증 화면을 건너뛰어 2번에서 갱신한다', async () => {
   const { result, visits, events, cache } = await 모의갱신('expired');
@@ -1337,4 +1444,34 @@ test('계정 밖의 시스템 오류는 실패로 세며 부분 재시도에 남
   const failed = 상태갱신계산(merged, { ...result, status: 'partial', reason: 'cleanup_failed' }, now);
   assert.equal(failed.consecutiveFailures, 2);
   assert.equal(failed.lastSuccessAt, date(-2));
+});
+
+test('끊은 계정은 결제 정보가 낡았어도 쉬고, 끊은 날 뒤에 새로 적힌 구독 정보가 있으면 돌아온다', t => {
+  const 자리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-claude-rest-'));
+  t.after(() => fs.rmSync(자리, { recursive: true, force: true }));
+  const 때 = 글 => Date.parse(글 + '+09:00');
+  const 적기 = (종류, 적힌때) => fs.writeFileSync(path.join(자리, '.claude.json'), JSON.stringify({ oauthAccount: { billingType: 종류, profileFetchedAt: 적힌때 } }));
+  const 쉬나 = (이름, now) => 구독쉬나(자리, `${이름}@example.com`, { now, 표: { gone: '2026-12-22' } });
+  const 뒤 = 때('2027-01-10T04:20:00');
+  assert.equal(쉬나('gone', 뒤), true, '정보가 없으면 표를 따른다');
+  적기('stripe_subscription', 때('2026-12-19T09:00:00'));
+  assert.equal(쉬나('GONE', 뒤), true, '끊기 전에 적힌 구독 중은 믿지 않는다');
+  적기('stripe_subscription', 때('2026-12-22T23:59:00'));
+  assert.equal(쉬나('gone', 뒤), true, '끊은 날에 적힌 것도 믿지 않는다');
+  적기('stripe_subscription', 때('2027-02-01T00:00:00'));
+  assert.equal(쉬나('gone', 뒤), true, '앞날로 적힌 것은 믿지 않는다');
+  적기('stripe_subscription', 때('2027-01-09T00:00:00'));
+  assert.equal(쉬나('gone', 뒤), false, '다시 구독하면 돌아온다');
+  assert.equal(쉬나('other', 뒤), false);
+  assert.equal(쉬나('toString', 뒤), false);
+  적기('none', 뒤 - 3600e3);
+  assert.equal(쉬나('other', 뒤), true, '표에 없어도 구독이 끝났으면 쉰다');
+  // 폴더에 다른 계정의 정보가 남아 있으면 끝났다고도, 돌아왔다고도 보지 않는다
+  const 남의것 = (종류, 적힌때) => fs.writeFileSync(path.join(자리, '.claude.json'),
+    JSON.stringify({ oauthAccount: { emailAddress: 'old@example.com', billingType: 종류, profileFetchedAt: 적힌때 } }));
+  남의것('none', 뒤 - 3600e3);
+  assert.equal(쉬나('other', 뒤), false);
+  남의것('stripe_subscription', 뒤 - 3600e3);
+  assert.equal(쉬나('gone', 뒤), true);
+  assert.equal(구독쉬나(null, 'gone@example.com', { now: 뒤, 표: { gone: '2026-12-22' } }), false);
 });

@@ -8,7 +8,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { acquireAuthLock } = require('../desktop/src/claude-auth-lock.cjs');
-const { 기본구독폴더 } = require('./lib/클로드구독계정.js');
+const { 기본구독폴더, 구독정보, 끝난정보인가 } = require('./lib/클로드구독계정.js');
 const { OS잠금 } = require('./lib/OS잠금.js');
 const { ego실행감싸기 } = require('./lib/ego차례.js');
 
@@ -202,7 +202,16 @@ function 상태갱신계산(previous, result, now = Date.now(), partial = false)
   const state = { schema: SCHEMA, lastRunAt: null, lastSuccessAt: null, status: 'busy', consecutiveFailures: 0,
     needsManualAliases: [], accounts: {}, lastAlertAt: null, lastSkippedAt: null, lastSkipReason: null,
     firstSeenAt: at, ...previous };
-  if (result.status === 'busy') return { ...(previous || state), lastSkippedAt: at, lastSkipReason: 'busy' };
+  if (result.status === 'busy') {
+    const kept = { ...(previous || state), lastSkippedAt: at, lastSkipReason: 'busy' };
+    // 양보한 회차라도 끝난 계정의 옛 「직접 확인」은 지운다. 살아 있는 계정의 앞 결과는 그대로 둔다.
+    const ended = Object.entries(result.accounts ?? {}).filter(([, a]) => a.reason === 'subscription_ended');
+    if (!ended.length) return kept;
+    const accounts = { ...kept.accounts, ...Object.fromEntries(ended) };
+    const merged = 계정집계(accounts);
+    return { ...kept, accounts, needsManualAliases: merged.needsManualAliases,
+      status: ['partial', 'needs_manual'].includes(kept.status) ? merged.status : kept.status };
+  }
   const accounts = partial ? { ...state.accounts, ...result.accounts } : result.accounts ?? state.accounts;
   const run = 계정집계(result.accounts ?? {}, result.reason);
   const merged = partial ? 계정집계(accounts, result.reason) : run;
@@ -510,14 +519,16 @@ async function 브라우저갱신(task, job) {
   const usedLinks = new Set();
   async function 보안링크(since) {
     const { p4, inboxIdx } = await 받은편지함();
-    const inbox = 'https://mail.google.com/mail/u/' + inboxIdx + '/#inbox';
-    let misses = 0;
+    const mailbox = 'https://mail.google.com/mail/u/' + inboxIdx + '/';
+    const inbox = mailbox + '#inbox';
+    // Gmail이 보안 메일을 업데이트 탭으로 나누면 받은편지함 첫 화면에 없다(12-20 실측). 최근 하루 발신자 검색과 번갈아 본다.
+    const search = mailbox + '#search/from%3Aanthropic.com+newer_than%3A1d';
+    let misses = 0, onSearch = false;
+    const switchView = () => safeGoto(p4, (onSearch = !onSearch) ? search : inbox);
     return poll(45000, async () => {
       await check(page);
       const { opened } = await check(p4, 'inbox', { since });
-      if (opened === false && ++misses % 3 === 0) {
-        await safeGoto(p4, inbox);
-      }
+      if (opened === false && ++misses % 3 === 0) await switchView();
       if (!opened) return null;
       const msg = await poll(8000, async () => {
         const message = await check(p4, 'message');
@@ -525,10 +536,13 @@ async function 브라우저갱신(task, job) {
       });
       if (!msg) return null;
       const trusted = msg.links.filter(link => 매직링크검증(msg.sender, link));
-      if (!trusted.length) manual('untrusted_link');
+      // 검색에는 Anthropic의 일반 안내 메일도 나온다. 보낸 곳이 맞고 링크만 없으면 지나가고, 다른 발신자는 그대로 막는다.
+      const notice = onSearch && /^[^\s@]+@(?:mail\.)?anthropic\.com$/i.test(msg.sender);
+      if (!trusted.length && !notice) manual('untrusted_link');
       const href = trusted.findLast(link => !usedLinks.has(link));
       if (href) return href;
-      await safeGoto(p4, inbox);
+      // 이미 쓴 메일이나 안내 메일이 이 화면에 있으면 새 메일은 다른 화면에만 있을 수 있다.
+      await switchView();
       return null;
     }, 'mail_timeout', 1650);
   }
@@ -816,6 +830,24 @@ function 계정목록(env, opts) {
   return { subs, file, rows: selected };
 }
 
+/**
+ * 유호님이 그만 쓰기로 한 Claude 계정 — 별칭(@ 앞) → 끊은 날(서울). 로그아웃된 계정은 결제 정보가 새로 적히지 않아 구독끝났나로 알 수 없어 표로 둔다.
+ * 다시 쓰려면 `node tools/클로드로그인갱신.js --계정 <별칭>`으로 한 번 로그인한다. 그때 새로 적힌 구독 정보가 끊은 날보다 뒤면 표보다 앞선다(같은 날이면 표에서 뺀다).
+ */
+const 끊은계정 = { hoyoointernational: '2026-12-22' };
+
+/** 로그인을 이어 둘 까닭이 없는 계정인가 — 구독이 끝났거나(이틀 안 정보) 끊은계정 표에 있다. 다른 계정이 적힌 정보는 보지 않는다. */
+function 구독쉬나(configDir, email, { now = Date.now(), 표 = 끊은계정 } = {}) {
+  const 주소 = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!configDir || !주소) return false;
+  const 정보 = 구독정보([path.join(configDir, '.claude.json')], { email: 주소 });
+  if (끝난정보인가(정보, now)) return true;
+  const 이름 = 주소.split('@')[0];
+  if (!Object.hasOwn(표, 이름)) return false;
+  const 다음날 = Date.parse(`${표[이름]}T00:00:00+09:00`) + 24 * 3600e3;
+  return !(정보?.종류 === 'stripe_subscription' && 정보.때 >= 다음날 && 정보.때 <= now + 60e3);
+}
+
 async function 계정처리(opts, deps, env, stateDir, now, deadline) {
   const { subs, file, rows } = 계정목록(env, opts);
   const accounts = Object.create(null);
@@ -824,6 +856,13 @@ async function 계정처리(opts, deps, env, stateDir, now, deadline) {
   let skipped = 0;
   for (const { row, alias, folder, valid } of rows) {
     let auth, context;
+    // 구독이 끝났거나 유호님이 끊은 계정은 승인이 되지 않아 매주 「직접 확인」만 울린다. 이름을 대고 부르면(--계정) 그대로 시도한다.
+    if (valid && !opts.accounts.length && 구독쉬나(path.join(subs, 'accounts', folder), row.email, { now: now() })) {
+      accounts[alias] = { folder, status: 'skipped', reason: 'subscription_ended', daysLeftBefore: null, daysLeftAfter: null,
+        loginExpiresAt: null, ...(opts.dryRun ? { loggedIn: null, daysLeft: null, target: false } : {}) };
+      skipped++;
+      continue;
+    }
     try {
       if (!valid) fail('invalid_account');
       context = { row, env, stateDir, folderPath: path.join(subs, 'accounts', folder), spawnSyncImpl: deps.spawnSyncImpl };
@@ -989,7 +1028,7 @@ function 보드오류(e) {
 }
 
 module.exports = { 갱신대상선별, 보드줄갱신, 매직링크검증, 이메일별칭, 상태유효검사, 상태갱신계산, 인자파싱, 실행,
-  OAuth주소검증, CLI환경, ego원고, ego스크립트, 화면, 메일시각 };
+  OAuth주소검증, CLI환경, ego원고, ego스크립트, 화면, 메일시각, 구독쉬나 };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

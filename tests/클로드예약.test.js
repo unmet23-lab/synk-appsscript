@@ -1438,8 +1438,14 @@ test('공통: validateWinAclResult — 본인 SID의 비상속 Allow FullControl
 
 test('공통: ensurePrivateDir(Windows mock) — 내장 PowerShell 한 번 · 경로는 SYNK_ACL_PATH · 임시 파일 없음 · 캐시와 force', () => {
   const f = fixture();
-  const tmpBefore = new Set(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('synk-acl-')));
+  // PC가 함께 쓰는 임시 폴더를 보면 같은 때 도는 다른 워커(tools/worker-loop/win32-acl.cjs)의 synk-acl- 폴더에 걸린다. 이 시험만의 임시 폴더를 준다.
+  const tmp = path.join(f.dir, 'tmp');
+  const tmpKeys = ['TEMP', 'TMP', 'TMPDIR'];
+  const tmpEnv = tmpKeys.map((k) => [k, process.env[k]]);
   try {
+    fs.mkdirSync(tmp);
+    for (const k of tmpKeys) process.env[k] = tmp;
+    assert.equal(path.resolve(os.tmpdir()), path.resolve(tmp));
     C.clearProtectedDirCache();
     const env = { SystemRoot: 'C:\\Windows', KEEP_ME: '1', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', psmodulepath: 'D:\\ps7' };
     assert.match(f.dir, /클로드예약/, 'fixture는 한글 폴더를 쓴다');
@@ -1499,9 +1505,11 @@ test('공통: ensurePrivateDir(Windows mock) — 내장 PowerShell 한 번 · �
       assert.equal(w.calls[0].dir, path.resolve(d), safeName);
       assert.ok(!w.calls[0].args.some((a) => a.includes(safeName)), `${safeName}: 인자에 경로가 없다`);
     }
-    const tmpAfter = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('synk-acl-') && !tmpBefore.has(n));
-    assert.deepEqual(tmpAfter, [], '조회 임시 폴더를 만들지 않는다');
-  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+    assert.deepEqual(fs.readdirSync(tmp), [], '조회 임시 폴더를 만들지 않는다');
+  } finally {
+    for (const [k, v] of tmpEnv) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    C.clearProtectedDirCache(); f.cleanup();
+  }
 });
 
 test('공통: ensurePrivateDir(Windows mock) — 종료 실패 · 예외 · 상속 · 숨은 ACE · 다른 SID · 거부 · 깨진 JSON은 모두 ACL_PROTECT_FAILED이고 캐시하지 않는다', () => {
