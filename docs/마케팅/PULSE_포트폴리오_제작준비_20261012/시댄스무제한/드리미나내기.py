@@ -1,4 +1,4 @@
-# 드리미나 시댄스 2.5 — 꾸러미 판을 공식 CLI(dreamina-canvas)로 내고 받는다(2026-11-04, 유호님 「필요하면 cli 설치하고 진행해도돼」).
+# 드리미나 시댄스와 HappyWan — 꾸러미 판을 공식 CLI(dreamina-canvas)로 내고 받는다(2026-11-04, 유호님 「필요하면 cli 설치하고 진행해도돼」).
 #   python -X utf8 드리미나내기.py <꾸러미 폴더> [<판 id>…] [--받을곳 <폴더>] [--상한 크레딧] [--동시 3] [--계정 ultra] [--해상도 720p] [--모델 seedance_2.5_flash] [--컷표 <컷순서.json>] [--걸림무시 "<판 id>,…: <까닭>"] [--실행]
 #   내기 전에 낼 판의 지시문을 스스로 검사한다(11-10, 크레딧내기.py의 굽기전) — 사람을 굳히는 낱말 · 손 없이 움직이는 물건 · 실내의 눈이 걸리면 --실행이어도 내지 않는다.
 #   컷표(--컷표, 안 주면 꾸러미 폴더나 그 한 층 위의 컷표.json)가 있으면 표 검사 · 빛 문장 대조도 돈다. 그래도 내야 하면 --걸림무시 "<판 id>,<판 id>: <까닭>"(그 판만) · "모두: <까닭>"
@@ -12,15 +12,16 @@
 # 받은 파일: 계정 설정 「AI 워터마크 삭제」가 꺼져 있으면 왼쪽 위에 「AI」 표시가 박힌다 — 11-04 켰고, 이미 구운 판도 같은 resourceId로 다시 받으면 표시 없는 파일이 온다(크레딧 0, README 「드리미나 비교(11-04)」). 첫 프레임 판은 크기가 시작 그림 비율을 따른다(2752x1536 → 1284x716).
 #   이 설정은 계정마다 따로다 — 11-05 울트라 계정에서도 켰다(그 전에 받은 첫 판은 표시가 있어 같은 resourceId로 다시 받았다).
 #   파일 머리의 프레임률이 60으로 적혀 재기.py 등이 장을 겹쳐 읽는다 — 실제 97장 · 24fps라 잴 때는 fps=24로 옮겨 잰다.
-# 값: 720p 초당 37크레딧(11-04 기본 요금제 화면 · 실제 차감), 울트라 칸은 초당 18(11-05 실측 — 5초 90 · 13초 234). 견적 · 상한은 칸마다 PER_SEC_OF(울트라는 요금표 값 19로 조금 넉넉히).
+# 값: 모델과 해상도별 단가를 우선하고, 실측이 없는 조합은 기존 계정별 단가를 쓴다. m2v는 15%를 더 잡고 판에 적힌 상한이 있으면 그대로 쓴다.
 #   받은 뒤 잔액으로 다시 잰다. 영상 받은 것은 받을곳/<판>.mp4(둘째부터 __2), 기록은 받을곳/_드리미나.json.
 #   받은 판은 받을곳/_받음.json(받기.py와 같은 꼴)에도 적는다(11-05) — 견본떼기.py · 웹꾸러미.py의 끝 프레임(rs-C53b · hg-F6) · 재기.py가 그 장부로 판을 찾는다.
 # 받은 파일마다 왼쪽 위 「AI」 표시를 잰다(11-05, 유호님 「표시 지우긱는 꼭 지워줘」) — 장 평균 높은 결을 표시 견본과 견줌, 표시 있음 0.86~1.00 · 없음 0.09~0.22로
 #   갈려 0.5 넘으면 같은 resourceId로 두 번까지 다시 받고, 그래도 있으면 알린다. 견본은 받음/_드리미나비교/hs-S07-B_dr.mp4(표시 있는 판)에서 한 번 떠 둔다.
 # 끊기면 다시 내지 않는다 — 기록에 submitId가 있으니 그 id로 `dreamina-canvas operation wait <submitId> --project-id <캔버스>`를 본다.
-import json, os, re, subprocess, sys, threading, time
+import json, math, os, re, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from 크레딧내기 import boards, PIC, 굽기전, 받은뒤, 인자값, 무시쓰는법, 첫판계획, 첫판잠금, 첫판확인, 굳힌사본, 기본받을곳, 손님자리, 손님확인, 멈춤끝, 잰판들
@@ -35,13 +36,87 @@ PROFILE = None   # CLI 로그인 칸 — main()의 --계정이 정한다
 PROJECT = None   # --캔버스 또는 계정별 기존 캔버스로 실행할 때 정한다.
 PER_SEC_OF = {None: 37, "ultra": 19, "unmet23": 37}   # unmet23 = Advanced 분기(11-17 CLI 720p 초당 22 → 11-26 01:40 `node quote` 4초 148 · 5초 185로 초당 37)
 PER_SEC_RES = {("unmet23", "480p"): 17}   # 11-18 CLI 상한 1로 물은 최소 상한: 480p 6초 102 · 7초 119
-PER_SEC_MODEL = {("ultra", "480p", "seedance_2.5_flash"): 8, ("unmet23", "480p", "seedance_2.5_flash"): 8}   # --모델 seedance_2.5_flash(빠른 판) — 480p 초당 8(울트라 S54 실측 · unmet23 11-19 상한 1로 물은 최소 상한 5초 40 · 6초 48). 없는 칸은 표준 값으로 넉넉히 잡는다
-MODEL = "seedance_2.5"   # --모델(11-19 꿈 무대 촬영 시험판 · 빠른 판 480p) — seedance_2.5 · seedance_2.5_flash
-RES = "720p"   # --해상도(11-17 PULSE 영어 둘째 편 480p 시험) — 시댄스 2.5는 480p · 720p · 1080p · 4k
-PER_SEC = 37   # main()이 칸에 맞춰 PER_SEC_OF에서 고른다
+# 2026-12-22 unmet23 node quote, t2v 5초 minimumCreditCeiling 기준 초당 단가. 2.5의 480p는 기존 실측.
+PER_SEC_MODEL_DEFAULT = {
+    ("720p", "seedance_2.6_flash"): 10, ("1080p", "seedance_2.6_flash"): 25,
+    ("720p", "seedance_2.6"): 37, ("1080p", "seedance_2.6"): 91, ("4k", "seedance_2.6"): 145,
+    ("480p", "seedance_2.5"): 17, ("720p", "seedance_2.5"): 29,
+    ("1080p", "seedance_2.5"): 53, ("4k", "seedance_2.5"): 145,
+    ("480p", "seedance_2.5_flash"): 8, ("720p", "seedance_2.5_flash"): 24,
+    ("480p", "seedance_2.5_draft"): 13,
+    ("480P", "dreamina_happywan"): 7, ("720P", "dreamina_happywan"): 15, ("1080P", "dreamina_happywan"): 29,
+    ("480P", "dreamina_happywan_prime"): 9, ("720P", "dreamina_happywan_prime"): 20, ("1080P", "dreamina_happywan_prime"): 40,
+}
+PER_SEC_MODEL = {("unmet23", res, model): rate for (res, model), rate in PER_SEC_MODEL_DEFAULT.items()}
+PER_SEC_MODEL.update({
+    ("ultra", "720p", "seedance_2.5"): 19,  # 11-05 울트라 실측 초당 18, 요금표 상한 19
+    (None, "720p", "seedance_2.5"): 37,     # 11-04 기본 칸 실제 차감
+    ("ultra", "480p", "seedance_2.5_flash"): 8,
+})
+MODEL = "seedance_2.5"
+RES = "720p"
 lock = threading.Lock()
 우리편 = "자사"   # 캔버스 주인 기록에서 손님 주문이 아닌 편
 TAKEN = []   # 이번 실행에서 받으려고 잡아 둔 파일 이름
+
+
+MODEL_ALIASES = {
+    "seedance2.6": "seedance_2.6",
+    "seedance2.6_flash": "seedance_2.6_flash", "seedance2.6flash": "seedance_2.6_flash",
+    "seedance2.5": "seedance_2.5",
+    "seedance2.5_flash": "seedance_2.5_flash", "seedance2.5flash": "seedance_2.5_flash",
+    "seedance2.5_draft": "seedance_2.5_draft", "seedance2.5draft": "seedance_2.5_draft",
+    "happywan": "dreamina_happywan",
+    "happywan_prime": "dreamina_happywan_prime", "happywanprime": "dreamina_happywan_prime",
+}
+
+
+class ModelSpec(NamedTuple):
+    resolutions: tuple
+    min_sec: int
+    max_sec: int
+    max_refs: int
+
+
+MODEL_SPECS = {
+    "seedance_2.6": ModelSpec(("720p", "1080p", "4k"), 4, 30, 50),
+    "seedance_2.6_flash": ModelSpec(("720p", "1080p"), 4, 30, 20),
+    "seedance_2.5": ModelSpec(("480p", "720p", "1080p", "4k"), 4, 30, 50),
+    "seedance_2.5_flash": ModelSpec(("480p", "720p"), 4, 30, 50),
+    "seedance_2.5_draft": ModelSpec(("480p",), 4, 30, 50),
+    "dreamina_happywan": ModelSpec(("480P", "720P", "1080P"), 4, 45, 70),
+    "dreamina_happywan_prime": ModelSpec(("480P", "720P", "1080P"), 4, 45, 70),
+}
+
+
+def normalize_model(model):
+    s = model.strip()
+    key = s.lower()
+    return key if key in MODEL_SPECS else MODEL_ALIASES.get(key, s)
+
+
+def normalize_resolution(model, res):
+    s = res.strip()
+    spec = MODEL_SPECS.get(model)
+    if not spec:
+        return s
+    key = s.lower()
+    for allowed in spec.resolutions:
+        if allowed.lower() == key:
+            return allowed
+    if model in ("seedance_2.6", "seedance_2.6_flash") and key == "480p":
+        raise SystemExit("시댄스 2.6은 480p를 지원하지 않는다 — 초안 시험은 `--모델 seedance_2.6_flash --해상도 720p`(초당 10크레딧)를 쓴다")
+    raise SystemExit(f"{model}에서 해상도 {s}를 쓸 수 없다. 지원 해상도: {', '.join(spec.resolutions)}")
+
+
+def credit_rate(profile, res, model):
+    return (PER_SEC_MODEL.get((profile, res, model))
+            or PER_SEC_MODEL_DEFAULT.get((res, model))
+            or PER_SEC_RES.get((profile, res))
+            or PER_SEC_OF.get(profile, PER_SEC_OF[None]))
+
+
+PER_SEC = credit_rate(PROFILE, RES, MODEL)
 
 
 def cli(*args, check=True, timeout=3000):
@@ -100,12 +175,31 @@ def split_media(pack, b):   # 크레딧내기와 같은 차례 — 시작 · 끝
     return start, end, refs, audio, video
 
 
-def 판상한(b):   # 동작 참고 영상이 든 판은 서버 견적이 초당 값보다 크다(11-23 480p 5초 + 5초 mp4 = 140) — _순서.json 판의 "상한"이 있으면 그 값
-    return int(b.get("상한") or PER_SEC * b["길이"])
+def 판상한(b, mode=None):
+    # 동작 참고 영상이 든 판은 서버 견적이 초당 값보다 크다(11-23 480p 5초 + 5초 mp4 = 140) — _순서.json 판의 "상한"이 있으면 그 값
+    if b.get("상한") is not None:
+        return int(b["상한"])
+    base = PER_SEC * b["길이"]
+    if mode == "m2v" or b.get("video") or any(f.lower().endswith(".mp4") for f in b.get("파일", ())):
+        return math.ceil(base * 1.15)
+    return int(base)
 
 
 def mode_of(start, end, refs, audio, video=()):
     return "m2v" if (audio or refs or video or not start) else "first_last_frame"
+
+
+def validate_board_for_model(model, b, start, end, refs, audio, video):
+    spec = MODEL_SPECS.get(model)
+    if not spec:
+        return
+    pid, duration = b.get("id", "판"), b.get("길이")
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not spec.min_sec <= duration <= spec.max_sec:
+        raise SystemExit(f"{pid} 길이 {duration}초는 {model}의 허용 범위({spec.min_sec}~{spec.max_sec}초)를 벗어난다.")
+    if mode_of(start, end, refs, audio, video) == "m2v":
+        count = sum(map(len, (start, end, refs, audio, video)))
+        if count > spec.max_refs:
+            raise SystemExit(f"{pid}의 m2v 레퍼런스 합계 {count}개가 {model}의 상한 {spec.max_refs}개를 넘는다.")
 
 
 def upload(pack, b, name):
@@ -227,7 +321,7 @@ def run_one(pack, out, b):
 def 낸다(pack, out, b, 사본, 소스, t0):
     start, end, refs, audio, video = split_media(pack, b)
     mode = mode_of(start, end, refs, audio, video)
-    ceiling = 판상한(b)
+    ceiling = 판상한(b, mode)
     with lock:
         print(f"냄 {b['id']:<14} {mode} {b['길이']}초 상한 {ceiling}", flush=True)
     for k_try in range(3):   # 올린 그림의 크기를 서버가 아직 못 읽으면 견적 단계에서 끝난다(11-05 p7-1-32-새로 VIDEO_FIRST_FRAME_UNAVAILABLE, 12-06 PATH 면접관 E는 끝 그림의 VIDEO_LAST_FRAME_UNAVAILABLE, 차감 없음) — 잠시 뒤 다시 올려 다시 낸다
@@ -250,6 +344,7 @@ def 낸다(pack, out, b, 사본, 소스, t0):
             break
         time.sleep(60)
     row = {"판": b["id"], "길": "드리미나 CLI", "모드": mode, "길이": b["길이"], "비율": b["비율"], "nodeId": node, "submitId": submit, "resourceId": rid,
+           "모델": MODEL, "해상도": RES,
            "상태": state, "상한": ceiling, "걸린초": round(time.time() - t0), "지시문": prompt, "오류": made.get("error"), "답": raw if not rid else None}
     if b["id"] in IGNORED:   # 지시문 걸림을 --걸림무시로 넘겨 낸 판 — 까닭을 그 판 줄에 남긴다(11-10)
         row["걸림무시"] = IGNORED[b["id"]]
@@ -324,9 +419,14 @@ def 실행(정리):
         PROJECT = PROJECT.strip()
         if not PROJECT:
             raise SystemExit("--캔버스에는 편 전용 캔버스 ID가 필요합니다.")
-    RES = opt("--해상도", "720p")
-    MODEL = opt("--모델", "seedance_2.5")
-    PER_SEC = PER_SEC_MODEL.get((PROFILE, RES, MODEL)) or PER_SEC_RES.get((PROFILE, RES)) or PER_SEC_OF.get(PROFILE, PER_SEC_OF[None])
+    model, res = 인자값(a, "--모델"), 인자값(a, "--해상도")
+    if model is not None and not model.strip():
+        raise SystemExit("--모델 뒤에 모델 이름을 적는다.")
+    if res is not None and not res.strip():
+        raise SystemExit("--해상도 뒤에 해상도를 적는다.")
+    MODEL = normalize_model(model or "seedance_2.5")
+    RES = normalize_resolution(MODEL, res or "720p")
+    PER_SEC = credit_rate(PROFILE, RES, MODEL)
     ignore, table = 인자값(a, "--걸림무시"), 인자값(a, "--컷표")
     if ignore is not None and not ignore.strip():
         raise SystemExit(f"--걸림무시에는 까닭을 적는다: {무시쓰는법}")
@@ -378,7 +478,10 @@ def 실행(정리):
         if lost:
             held.append(f"{b['id']}(빠짐 {', '.join(sorted(set(lost)))})")
             continue
-        todo += [(p, b)] if want else [(p, b)] * max(0, b["판 수"] - have(out, b["id"]))
+        count = 1 if want else max(0, b["판 수"] - have(out, b["id"]))
+        if count:
+            validate_board_for_model(MODEL, b, *split_media(p, b))
+            todo.extend([(p, b)] * count)
     첫시험 = []
     if go and SKIP_FIRST:   # 첫 컷 판정을 건너뛴다 — 장부 판 줄마다 까닭이 남는다. 지시문 검사는 그대로 돈다
         print(f"첫 컷 판정 건너뜀 · 까닭: {SKIP_FIRST}", flush=True)
@@ -390,12 +493,17 @@ def 실행(정리):
             if 첫판:
                 첫시험.append(첫판)
         todo = 낼판
-    total = sum(판상한(b) for _, b in todo)
     bal = balance()
-    print(f"잔액 {bal} · 칸 {PROFILE or '기본'} · {RES} · 받을곳 {out}")
+    print(f"잔액 {bal} · 칸 {PROFILE or '기본'} · 모델 {MODEL} · {RES} · 받을곳 {out}")
+    total = 0
     for p, b in todo:
         s, e, r, au, vd = split_media(p, b)
-        print(f"  {b['id']:<18} {b['길이']}초 {b['비율']} · {판상한(b)}크레딧 · {mode_of(s, e, r, au, vd)} · 시작 {len(s)} 끝 {len(e)} 참고 {len(r)} 영상 {len(vd)} 소리 {len(au)} · {os.path.basename(p)}")
+        mode = mode_of(s, e, r, au, vd)
+        ceiling = 판상한(b, mode)
+        total += ceiling
+        print(f"  {b['id']:<18} {b['길이']}초 {b['비율']} · {ceiling}크레딧 · {mode} · 시작 {len(s)} 끝 {len(e)} 참고 {len(r)} 영상 {len(vd)} 소리 {len(au)} · {os.path.basename(p)}")
+        if (vd or b.get("video")) and b.get("상한") is None:
+            print(f'  ! {b["id"]}: 동작 참고 영상이 들어 있어 15% 여유만으로 서버 견적에 모자랄 수 있다 — _순서.json에 "상한"을 명시한다')
     print(f"낼 것 {len(todo)}판 · {sum(b['길이'] for _, b in todo)}초 · {total}크레딧" + (f" · 건너뜀 {len(held)}: {' · '.join(held)}" if held else ""))
     if todo:   # 지시문 검사 — 미리 보기에서도 찍고, 걸림이면 --실행이어도 여기서 멈춘다(--걸림무시 "<판 id>,…: <까닭>"이면 그 판만 지나가고 장부에 남는다)
         IGNORED.update(굽기전(todo, ignore, table))
