@@ -256,6 +256,31 @@ button, select {
   line-height: 1.45;
   color: var(--muted);
 }
+.book-link {
+  display: block;
+  margin-top: 24px;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.book-link strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.book-link strong::after {
+  content: " →";
+  font-weight: 400;
+}
+.book-link span {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.6;
+}
 .notice-bar[hidden] {
   display: none;
 }
@@ -2060,6 +2085,7 @@ main *,
         <strong class="notice-key" id="ui-key">안내</strong>
         <span id="doc-notice"></span>
       </div>
+      <a class="book-link" href="./book/"><strong>내 가게에 맞춘 무료 AI 자료실</strong><span>책에 실린 요청문 복사부터 무료 AI 가입, 한 장 저장, 휴대폰 설정 순서까지 한곳에서 볼 수 있습니다.</span></a>
     </div>
   </section>
 

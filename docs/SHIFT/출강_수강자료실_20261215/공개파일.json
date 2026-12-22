@@ -1,7 +1,43 @@
 {
   "entry": "https://synk.im/ai/r/d0279a3339a348/",
   "short": "https://synk.im/tea5286",
+  "book": "https://synk.im/tea5286/book/",
   "files": [
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/hero-m.webp",
+      "bytes": 53688,
+      "sha256": "ea58a39d24402311703d69c760db0fe6bd71bb9d7840f6e183529b74f85dfca4"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/hero.webp",
+      "bytes": 40436,
+      "sha256": "25ed717ce239b842d81ba342fbb34bb9a0ef8083980d134fb56f72fde29b288d"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-a1.webp",
+      "bytes": 12682,
+      "sha256": "5e8687ef24c9664d5d3f73295be26935b06d41c2247a2afa79aa79f8769e7dc6"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-a2.webp",
+      "bytes": 19772,
+      "sha256": "28114772b4c3786977a34ea7ce57dc357ae5ca696545dc49698159ccbd12075f"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-b1.webp",
+      "bytes": 9296,
+      "sha256": "05985851dbf0a0e895179123d84fbca7c752f09502d6350813836c80249b1290"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-c1.webp",
+      "bytes": 13060,
+      "sha256": "e76c6cf52a01f76d71813de53843a6f64e32f6cacf2e952bf7b9ac8c16f7dae1"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/book/index.html",
+      "bytes": 51686,
+      "sha256": "1f53db06ea9ce946fa86ab0b5dfa60aa138cce85bb4cf8b44b823b819c430033"
+    },
     {
       "url": "https://synk.im/ai/r/d0279a3339a348/calendar.csv",
       "bytes": 3996,
@@ -9,8 +45,8 @@
     },
     {
       "url": "https://synk.im/ai/r/d0279a3339a348/index.html",
-      "bytes": 78738,
-      "sha256": "b4d41563a02f2ab722f87daf1e99b1a53250d144566c0b8381a0fc248a7a37c3"
+      "bytes": 79439,
+      "sha256": "4efec8adf79ccce3c8eccc941083bdbbc8023ca0eed3ee2348d60d329c62582f"
     },
     {
       "url": "https://synk.im/ai/r/d0279a3339a348/library.json",
@@ -41,6 +77,11 @@
       "url": "https://synk.im/ai/r/d0279a3339a348/workbook.pdf",
       "bytes": 4480337,
       "sha256": "b905e7065f145acbf85ea563ec7ebb446bbca241b6b4442e6401dc9567a038a6"
+    },
+    {
+      "url": "https://synk.im/tea5286/book/index.html",
+      "bytes": 1097,
+      "sha256": "fcb29d31d72b5cd1eab8a75e388f994be51ae29e58e1366e6df20e4c0371a424"
     },
     {
       "url": "https://synk.im/tea5286/index.html",
