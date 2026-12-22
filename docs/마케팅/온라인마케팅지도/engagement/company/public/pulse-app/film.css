@@ -1695,28 +1695,60 @@ html.sx .sx-room-tail .sx-offer p{max-width:none;margin:4px 0 10px;font-size:13p
 .sx-dp-hall{position:absolute;inset:0}
 .sx-dp-hero{display:none}
 .sx-dp-opt img{cursor:zoom-in}
-.sx-room[data-dp] .sx-dp-zoom{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in;color:#fff}
+/* 방향 그림의 틀(12-22): 무대와 휴대폰의 첫 그림, 「흐름 자세히 보기」의 카드가 모두 그림의 비율을 그대로 따른다. 받기 전에는 올릴 곳의 비율(data-ratio)로 자리를 잡아 두고,
+   받으면 실제 비율(--dp-r)과 가로 그림인지(data-dp-wide), 흐려지지 않는 가장 큰 폭(--dp-max)으로 맞춘다(film-views.mjs fitShot). 누르는 자리와 표시, 이름 줄, 견본 단추가 같은 폭(--dp-w)을 써서 늘 그림 위에 선다. */
+.sx-room[data-dp]{--dp-r:.5625}
+.sx-room[data-dp][data-ratio="16:9"]{--dp-r:1.7778}
+.sx-room[data-dp][data-ratio="1:1"]{--dp-r:1}
+.sx-room[data-dp] .sx-dp-zoom{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;border-radius:inherit;background:transparent;cursor:zoom-in;color:#fff}
 .sx-room[data-dp] .sx-dp-zoom:focus-visible{outline:2px solid #fff;outline-offset:-3px}
-.sx-dp-zoom span{position:absolute;right:8px;top:8px;padding:4px;border:1px solid rgba(255,255,255,.5);background:#0a0a0a;font-size:20px;line-height:1}
-.sx-room[data-dp] .sx-dp-still .sx-dp-zoom{height:calc(100% - var(--cap))}
+.sx-dp-zoom span{position:absolute;right:12px;top:12px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:rgba(8,30,62,.66);box-shadow:inset 0 0 0 1px var(--sky-line);transition:background .15s}
+.sx-dp-zoom svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sx-dp-card-pic .sx-dp-zoom span{right:8px;top:8px;width:32px;height:32px}
+@media (hover:hover){.sx-dp-zoom:hover span{background:rgba(8,30,62,.9)}}
+.sx-room[data-dp] .sx-dp-still .sx-dp-zoom{height:calc(100% - var(--cap));border-radius:24px}
+@media (min-width:821px) and (min-aspect-ratio:10001/10000){
+  @supports (width:1cqh){
+    .sx-room[data-dp] [data-stage="still"]>.sx-room-stage{--dp-w:min(100cqw,calc((100cqh - var(--cap))*var(--dp-r)),var(--dp-max,9999px));container-type:size}
+    .sx-room[data-dp] .sx-dp-still>:is(.sx-q-fill,.sx-dp-zoom,.sx-dp-film){width:var(--dp-w);height:auto;max-width:none;max-height:none;aspect-ratio:var(--dp-r)}
+    .sx-room[data-dp] .sx-dp-still>:is(.sx-room-cap,.sx-dp-film-cap){top:calc(var(--dp-w)/var(--dp-r) + 10px);bottom:auto}
+    .sx-room[data-dp] .sx-dp-stage-acts{bottom:calc(100% - var(--dp-w)/var(--dp-r) + 14px);max-width:calc(var(--dp-w) - 28px)}
+    /* 가로 그림은 낮아서 단추를 쌓으면 가운데를 덮는다(작은 창에서는 크게 보기가 눌리지 않았다) — 아래 끝에 나란히, 작은 그림에서는 이름만 */
+    .sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts{flex-flow:row wrap}
+    @container dp-acts (max-width:387.98px){
+      .sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts .sx-dp-taste{gap:8px;padding:0 12px 0 6px}
+      .sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts .sx-small{display:none}
+      .sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts .sx-dp-work{padding:0 14px}
+      .sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts :is(.sx-dp-taste b,.sx-dp-work){font-size:13px;white-space:nowrap}
+    }
+  }
+}
 .sx-dp-still:has(.sx-dp-film) .sx-dp-zoom,.sx-dp-card-pic:has(.sx-dp-film) .sx-dp-zoom{display:none}
-dialog.sx-dp-lightbox[open]{position:fixed;inset:0;display:grid;place-items:center;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0a0a0a;overflow:hidden}
+dialog.sx-dp-lightbox[open]{position:fixed;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:64px 84px;border:0;background:#0a0a0a;overflow:hidden}
 .sx-dp-lightbox::backdrop{background:#0a0a0a}
-.sx-dp-lightbox img{display:block;width:auto;height:auto;max-width:100vw;max-height:100vh;max-height:100dvh;object-fit:contain}
-.sx-dp-lightbox button{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;z-index:1;min-height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.5);background:#0a0a0a;color:#fff;font:inherit;cursor:pointer}
+.sx-dp-lightbox img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
+.sx-dp-lightbox button{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:16px;z-index:1;min-height:44px;padding:0 12px;border:0;background:none;color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+@media (hover:hover){.sx-dp-lightbox button:hover{background:rgba(255,255,255,.1)}}
 html:has(.sx-dp-lightbox[open]){overflow:hidden}
 .sx-dp-still{position:absolute;inset:0}
 .sx-dp-still>img[hidden]{display:none}
 .sx-dp-still>.sx-dp-film{inset:0 auto auto 0;width:auto;height:auto;max-width:100%;max-height:calc(100% - var(--cap));border-radius:24px;object-fit:cover}
 .sx-dp-still:has(.sx-dp-film)>:is(img,.sx-room-cap){visibility:hidden}
 .sx-dp-still>.sx-dp-film-cap{left:0;right:0;bottom:0;line-height:20px;text-shadow:0 1px 10px rgba(3,21,46,.5)}
-.sx-dp-stage-acts{position:absolute;z-index:3;left:14px;right:14px;bottom:calc(var(--cap) + 14px);display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.sx-dp-stage-acts{position:absolute;z-index:3;left:14px;right:14px;bottom:calc(var(--cap) + 14px);display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none;container:dp-acts/inline-size}
 .sx-dp-stage-acts>*{pointer-events:auto}
 .sx-room[data-room-a] :is(.sx-dp-taste,.sx-dp-work){display:inline-flex;align-items:center;gap:10px;width:auto;min-height:44px;margin:0;padding:0 18px 0 8px;border:0;border-radius:999px;background:rgba(8,30,62,.66);box-shadow:inset 0 0 0 1px var(--sky-line);font-size:15px;font-weight:800;color:#fff;text-align:left}
 .sx-room[data-room-a] .sx-dp-work{padding:0 18px}
 .sx-room[data-room-a] .sx-dp-taste b{font-size:15px;font-weight:800;color:#fff}
 .sx-room[data-room-a] .sx-dp-taste .sx-small{font-size:13px;line-height:1.3;color:var(--sx-dim)}
 .sx-room[data-room-a] .sx-dp-taste-mark{width:30px;height:30px;border:0;border-radius:50%;background:#fff;color:var(--sky-navy)}
+/* 좁은 세로 그림 위에서 단추 글이 두세 줄로 접히던 것 — 이름만 남긴다(소리 안내는 틀면 아래 이름 줄에 나온다) */
+@container dp-acts (max-width:206.98px){
+  .sx-room[data-room-a] .sx-dp-taste{gap:8px;padding:0 12px 0 6px}
+  .sx-room[data-room-a] .sx-dp-taste .sx-small{display:none}
+  .sx-room[data-room-a] :is(.sx-dp-taste b,.sx-dp-work){font-size:13px;white-space:nowrap}
+}
+@container dp-acts (max-width:347.98px){.sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts .sx-small{display:none}}
 /* 판 다섯: 넓은 화면은 유리 판을 그대로 덮고(모달 아님), 휴대폰은 아래에서 올라온다 */
 .sx-dp-panel{position:absolute;z-index:6;inset:0;display:flex;flex-direction:column;border-radius:28px;overflow:hidden;background:var(--sky-solid);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 .sx-dp-panel[hidden]{display:none}
@@ -1729,8 +1761,14 @@ html:has(.sx-dp-lightbox[open]){overflow:hidden}
 html.has-dp-sheet{overflow:hidden}
 .sx-dp-cards{display:grid;gap:28px}
 .sx-dp-card{display:grid;grid-template-columns:132px minmax(0,1fr);gap:20px}
-.sx-dp-card-pic{position:relative;align-self:start;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:var(--sky-fill)}
+.sx-dp-card-pic{position:relative;align-self:start;aspect-ratio:var(--dp-r);border-radius:16px;overflow:hidden;background:var(--sky-fill)}
 .sx-dp-card-pic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
+/* 가로 그림은 좁은 칸에서 알아볼 수 없게 작아지거나 잘린다 — 위에 폭을 채워 크게 두고 글을 그 아래에 */
+.sx-room[data-dp] .sx-dp-card:has(>[data-dp-wide]){grid-template-columns:minmax(0,1fr);gap:16px}
+.sx-room[data-dp] .sx-dp-card-pic[data-dp-wide]{width:min(100%,calc(57vh*var(--dp-r)),var(--dp-max,9999px))}
+/* 그림이 없는 안의 카드는 빈 칸을 두지 않는다 — 견본을 틀면 그때 영상이 자리를 잡는다 */
+.sx-dp-card:not(:has(>.sx-dp-card-pic>:is(img,.sx-dp-film))){grid-template-columns:minmax(0,1fr)}
+.sx-dp-card-pic:not(:has(>:is(img,.sx-dp-film))){display:none}
 .sx-dp-card-body{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
 .sx-dp-card-tag{font-weight:800}
 .sx-room[data-dp] .sx-dp-card h3{font-size:22px;line-height:1.3}
@@ -2200,15 +2238,30 @@ html.has-brief-open{overflow:hidden}
   .sx-dp-panel-head{padding:26px 20px 10px}
   .sx-dp-panel-body{padding:4px 20px calc(env(safe-area-inset-bottom) + 24px)}
   .sx-dp-card{grid-template-columns:minmax(0,1fr);gap:16px}
-  .sx-dp-card-pic{width:min(100%,32vh);justify-self:center;border-radius:0}
-  .sx-dp-card-pic>img{object-fit:contain}
-  .sx-dp-hero:not([hidden]){display:block;position:relative;flex:none;margin:18px 8px 0;height:clamp(300px,50vh,480px)}
-  .sx-dp-hero img{display:block;width:100%;height:100%;object-fit:contain}
-  .sx-room[data-dp] .sx-dp-hero:not([hidden])+.sx-room-stage{height:164px;--stage-h:164px}
+  /* 방향 그림: 세로는 화면의 절반 남짓까지 크게, 가로는 폭을 채우고 그 높이만큼만 자리를 쓴다 */
+  .sx-dp-card-pic{width:min(100%,calc(57vh*var(--dp-r)),var(--dp-max,9999px));justify-self:center}
+  .sx-dp-hero:not([hidden]){display:block;position:relative;flex:none;width:min(100% - 16px,calc(clamp(300px,50vh,480px)*var(--dp-r)),var(--dp-max,9999px));aspect-ratio:var(--dp-r);margin:18px auto 0;border-radius:20px;overflow:hidden}
+  .sx-dp-hero img{display:block;width:100%;height:100%;object-fit:cover}
+  /* 첫 그림 아래의 모델 띠는 낮게, 맞춤 인물은 얼굴이 보일 만큼. 「내 차례」 방의 높이 규칙보다 세야 그림이 아래 판을 덮지 않는다 */
+  .sx-room[data-room-a][data-dp] .sx-dp-hero:not([hidden])+.sx-room-stage{height:164px;--stage-h:164px}
+  .sx-room[data-room-a][data-dp] [data-stage="persona"]>.sx-dp-hero:not([hidden])+.sx-room-stage{height:auto;--stage-h:230px}
   .sx-room[data-dp] .sx-dp-hall .sx-hall-name{font-size:16px}
-  .sx-room[data-dp] .sx-dp-hall .sx-hall-tag{padding:24px 6px 8px}
-  .sx-room[data-dp] .sx-room-stage:has(.sx-dp-still){height:clamp(330px,54vh,510px)}
-  .sx-room[data-dp] .sx-dp-still>img{object-fit:contain}
+  /* 띠가 낮아(164px) 소개 글과 알림이 얼굴을 덮는다 — 이름만 남기고, 알림은 띠 아래 끝의 가는 줄로 */
+  .sx-room[data-dp] .sx-dp-hall .sx-hall-tag{padding:24px 8px 32px}
+  .sx-room[data-dp] .sx-dp-hall .sx-hall-tag .sx-small{display:none}
+  .sx-room[data-dp] .sx-dp-hall .sx-hall-note{top:auto;left:0;right:0;bottom:0;padding:3px 12px;border-radius:0;text-align:center;line-height:20px}
+  .sx-room[data-dp] [data-stage="still"]>.sx-room-stage{--dp-w:min(100%,calc((clamp(330px,54vh,510px) - var(--cap))*var(--dp-r)),var(--dp-max,9999px));height:auto}
+  .sx-room[data-dp] .sx-dp-still{position:relative;inset:auto;padding-bottom:var(--cap)}
+  .sx-room[data-dp] .sx-dp-still>:is(.sx-q-fill,.sx-dp-zoom,.sx-dp-film){right:0;width:var(--dp-w);height:auto;max-width:none;max-height:none;margin-inline:auto;aspect-ratio:var(--dp-r);border-radius:20px}
+  .sx-room[data-dp] .sx-dp-still>.sx-q-fill:not([hidden]){position:relative;display:block}
+  .sx-dp-still>.sx-dp-film-cap{text-align:center}
+  .sx-room[data-dp] .sx-dp-stage-acts{left:calc((100% - var(--dp-w))/2 + 12px);right:calc((100% - var(--dp-w))/2 + 12px)}
+  /* 가로 그림은 낮아서 단추 둘이 그림을 절반쯤 가린다 — 이름 줄 아래에 나란히 둔다 */
+  .sx-room[data-dp] [data-dp-wide]>.sx-dp-stage-acts:not(:empty){position:static;flex-flow:row wrap;justify-content:center;margin-top:12px}
+  /* 그림이 없는 안은 빈 자리를 두지 않는다 — 견본을 틀면 그때 영상이 자리를 잡는다 */
+  .sx-dp-still:has(>.sx-q-fill[hidden])+.sx-dp-stage-acts:not(:empty){position:static;align-items:center;margin-top:12px}
+  .sx-room[data-dp] .sx-dp-still>.sx-q-fill[hidden]~.sx-dp-film{position:relative;display:block}
+  dialog.sx-dp-lightbox[open]{padding:calc(env(safe-area-inset-top) + 60px) 0}
   /* 장면 이미지: 첫 장면을 크게 보이고, 작은 그림을 누르면 화면 가득 */
   .sx-room.sx-draft[data-room-a]:has(.sx-cut-view) .sx-room-stage.sx-cut-stage{height:min(46vh,400px)}
   .sx-room.sx-draft[data-room-a][data-ratio="16:9"]:has(.sx-cut-view) .sx-room-stage.sx-cut-stage{height:min(46vh,calc((100vw - 40px)*.5625 + var(--cap)))}

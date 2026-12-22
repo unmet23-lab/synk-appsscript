@@ -368,7 +368,7 @@ export function directionModel(p){
   const selection=p?.studio?.strategy?.data?.castingSelection;
   const look=looks&&modelLooks(startModel)?lookOf(startModel,selection?.modelId===startModel?selection:a.models?.[0]===startModel?a:{}):lookOf('');
   const picked=d.modelId&&d.look&&modelLooks(d.modelId)?lookOf(d.modelId,d.look):null;
-  /* 받으실 날이 정해진 크몽 선결제(GB6): 방향 카드도 결제 때 정한 날을 보인다(요약과 같은 날). */ const fixedDue=kmongPaid(r)&&r.payment.dueDate?r.payment.dueDate:''; return {round:d.round,status:d.status,lead:d.lead||'',options,chosen,note:d.answer||'',model:d.modelId?modelCard(d.modelId):null,noModel:!d.modelId,kind:a.kind||'',
+  /* 받으실 날이 정해진 크몽 선결제(GB6): 방향 카드도 결제 때 정한 날을 보인다(요약과 같은 날). */ const fixedDue=kmongPaid(r)&&r.payment.dueDate?r.payment.dueDate:''; return {round:d.round,status:d.status,lead:d.lead||'',options,chosen,note:d.answer||'',model:d.modelId?modelCard(d.modelId):null,noModel:!d.modelId,kind:a.kind||'',ratio:ratioOf(a),
     // 자리가 모자란 때 보낸 제안(seat 'queue', 운영 조각 6-B)은 날짜 없이 「결제한 날부터 N일」 — 보내는 순간의 상태로 굳힌 값만 읽는다.
     price:won(d.price),/* GC2(v4): 선결제 받으실 날은 결제 때 정한 날 하나뿐이다(roomBrief · pulse-room-facts와 같은 순서). */ due:fixedDue?longDay(fixedDue):d.dueDate?longDay(d.dueDate):d.seat==='queue'&&pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):longDay(d.dueDate),dueDate:fixedDue||d.dueDate||'',queued:!fixedDue&&!d.dueDate&&d.seat==='queue',seatNote:!fixedDue&&!d.dueDate&&d.seat==='queue'&&p?.seat?.state==='queue',revisions:d.revisions,title:p?.title||'',line:[pkg?t(pkg.label):'',channelText({channels:a.channels||[]})].filter(Boolean).join(' · '),gets:pkg?.gets||'',photo:!!pkg?.photo,
     canPick,last:d.round>=2,looks,look:{outfit:look.outfit,hair:look.hair},picked,startModel,kmong:kmongPaid(r),

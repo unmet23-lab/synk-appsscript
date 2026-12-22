@@ -39,7 +39,7 @@ test('the direction model carries the real price, the one agreed day and the pic
 });
 test('2판 ②: the direction screen is the room — the turn line, 「leave it to our pick」 as the one button, the icons, the terms, the stage strip of four, and the sheets',()=>{
   const p=roomModel(project({direction:open()})),html=directionView(p);
-  assert.match(html,/^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp data-sheet="">|^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp>/);
+  assert.match(html,/^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp data-ratio="[\d:]+" data-sheet="">|^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp data-ratio="[\d:]+">/);
   assert.match(html,/<p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"><\/i>내 차례<span>방향과 모델 확인 <b class="sx-no">1\/3<\/b><\/span><\/p>/);
   assert.match(html,/<h1 class="sx-display" data-room-title data-dp-title>추천대로 맡기시겠어요\?<\/h1>/);
   assert.match(html,/data-dp-lede>노아가 나오는 「아니, 잠깐」으로 추천드려요\. 바꾸고 싶은 것만 눌러 고르세요\.<\/p>/,'the model and the direction are named, with the right particles');
@@ -63,7 +63,7 @@ test('2판 ②: the direction screen is the room — the turn line, 「leave it 
   assert.deepEqual([...html.matchAll(/data-dp-sheet="(\w+)" aria-labelledby="dp-sheet-\w+-title"( hidden)?>/g)].map(m=>[m[1],!!m[2]]),[['dir',true],['note',true],['more',true]]);
   const dir=html.slice(html.indexOf('data-dp-sheet="dir"'),html.indexOf('</section>',html.indexOf('data-dp-sheet="dir"')));
   assert.match(dir,/<h2 class="sx-serif" id="dp-sheet-dir-title" tabindex="-1">방향 두 안<\/h2>/);
-  assert.match(dir,/<article class="sx-dp-card is-on" data-dp-card="a"><div class="sx-dp-card-pic" data-dp-frame="a"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true">＋<\/span><\/button><\/div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">01<\/span> 추천<\/p><h3 class="sx-serif">아니, 잠깐<\/h3>/);
+  assert.match(dir,/<article class="sx-dp-card is-on" data-dp-card="a"><div class="sx-dp-card-pic" data-dp-frame="a"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true"><svg viewBox="0 0 20 20"[^>]*><path [^>]*\/><\/svg><\/span><\/button><\/div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">01<\/span> 추천<\/p><h3 class="sx-serif">아니, 잠깐<\/h3>/);
   assert.match(dir,/data-dp-card="b"[\s\S]*<span class="sx-no">02<\/span> 다른 안<\/p>/);
   assert.match(dir,/data-dp-film="taste" data-dp-for="a"/);assert.match(dir,/data-dp-film="work" data-dp-for="a"/);
   assert.match(dir,/<button type="button" class="sx-go is-solid sx-dp-card-go" data-dp-pick="a" aria-pressed="true"><span>이 안을 보고 있어요<\/span><\/button>/);
@@ -162,7 +162,7 @@ test('a product-only proposal shows the direction picture on the stage with its 
   const p=roomModel(project({direction:open({modelId:undefined}),answers:{modelChoice:'none'}})),html=directionView(p);
   assert.equal(p.direction.noModel,true);
   assert.match(html,/<section class="sx-room-a" data-stage="still">/);
-  assert.match(html,/<div class="sx-dp-still" data-dp-frame="a" data-dp-stage-frame><img class="sx-q-fill" src="\/pulse\/api\/studio\/media\/img-a" data-cap alt="" decoding="async" data-dp-still><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true">＋<\/span><\/button><p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">01<\/span> 아니, 잠깐<\/p><\/div><div class="sx-dp-stage-acts" data-dp-stage-acts><button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="a"/);
+  assert.match(html,/<div class="sx-dp-still" data-dp-frame="a" data-dp-stage-frame><img class="sx-q-fill" src="\/pulse\/api\/studio\/media\/img-a" data-cap alt="" decoding="async" data-dp-still><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true"><svg viewBox="0 0 20 20"[^>]*><path [^>]*\/><\/svg><\/span><\/button><p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">01<\/span> 아니, 잠깐<\/p><\/div><div class="sx-dp-stage-acts" data-dp-stage-acts><button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="a"/);
   assert.match(html,/data-dp-film="work" data-dp-for="a"/,'no model, and the similar-work button stays');
   assert.doesNotMatch(html,/data-dp-fold="model"|data-hall/);assert.match(html,/data-dp-lede>「아니, 잠깐」으로 추천드려요\./);
   // 전용 인물로 가는 의뢰(판 3): 무대와 아이콘 줄에 그 인물의 기준 얼굴, 옷 · 머리 칩은 없다.
@@ -237,4 +237,16 @@ test('방향 값: 확인한 결제 금액만 먼저 채우고, 자동 채우기�
   const draft=payment=>autoDraftDirection({studio:{request:{answers:{package:'s15',name:'합성'},payment}}});
   assert.equal(draft().price,'');assert.equal(draft().priceBlank,true);assert.equal(draft(paid).price,150000);assert.equal(draft(paid).priceBlank,false);
   assert.match(dialogContent('desk-direction',{models:[],price:275500}).match(/<input[^>]*name="price"[^>]*>/)[0],/value="275500".*min="10000" max="100000000" step="1"/);
+});
+
+test('방향 그림의 자리: 그림을 받기 전에는 의뢰의 올릴 곳 비율로 자리를 잡아 두어, 그림이 늦게 와도 아래가 밀리지 않는다',()=>{
+  const at=answers=>{const p=roomModel(project({direction:open({modelId:undefined}),answers:{modelChoice:'none',...answers}}));return [p.direction.ratio,directionView(p).match(/data-dp data-ratio="([^"]+)"/)?.[1]];};
+  assert.deepEqual(at({channels:['shorts']}),['9:16','9:16']);
+  assert.deepEqual(at({channels:['youtube']}),['16:9','16:9']);
+  assert.deepEqual(at({channels:['store']}),['1:1','1:1']);
+  assert.deepEqual(at({channels:[]}),['9:16','9:16'],'올릴 곳을 아직 안 고른 의뢰');
+  assert.match(directionView({...roomModel(project({direction:open()})),direction:{...directionModel(project({direction:open()})),ratio:undefined}}),/data-dp data-ratio="9:16"/,'비율이 없는 옛 자료');
+  const wide=channels=>(directionView(roomModel(project({direction:open({modelId:undefined}),answers:{modelChoice:'none',channels}}))).match(/ data-dp-(?:stage|frame="[^"]*") data-dp-wide>/g)||[]).length;
+  assert.deepEqual([wide(['shorts']),wide(['store'])],[0,0]);
+  assert.equal(wide(['youtube']),1+open().options.length,'가로 의뢰는 무대와 카드가 처음부터 가로 그림의 짜임으로 선다');
 });

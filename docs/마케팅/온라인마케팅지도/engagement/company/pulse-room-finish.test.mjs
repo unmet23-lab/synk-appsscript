@@ -227,3 +227,93 @@ test('새 의뢰서의 낮은 창: 노트북에서는 일곱 칸이 한눈에 �
   assert.match(flat,/\.pq\.B \.rail \.rows\{flex:none;overflow:visible\}/);
   assert.match(flat,/\.pq\.B \.rail-b\{position:sticky;bottom:0;/,'값과 보내기는 늘 보인다');
 });
+
+// 방향 고르기의 그림 틀(12-22): 세로 그림 하나에 맞춘 고정 높이 탓에, 휴대폰의 가로 그림은 빈 틀 가운데 떠 있고 「크게 보기」 표시는 그림 밖에 서 있었다.
+test('방향 그림의 틀: 받은 그림의 실제 비율과 흐려지지 않는 가장 큰 폭을 적고, 한 번 잰 그림은 기억한다',async()=>{
+  const {fitShot}=await import('./public/pulse-app/film-views.mjs');
+  const frame=()=>{const at={},box={at,wide:null,toggleAttribute(k,on){assert.equal(k,'data-dp-wide');box.wide=on;},style:{setProperty(k,v){at[k]=v;},removeProperty(k){delete at[k];}}};return box;};
+  const img=(src,w,h,complete=true)=>({getAttribute:key=>key==='src'?src:null,complete,naturalWidth:w,naturalHeight:h});
+  const before=globalThis.devicePixelRatio;
+  try{
+    globalThis.devicePixelRatio=3;
+    let box=frame();fitShot(box,img('/wide.webp',1600,900));assert.deepEqual(box.at,{'--dp-r':'1.7778','--dp-max':'784px'},'화소비 3: 1600×1.47÷3');assert.equal(box.wide,true);
+    globalThis.devicePixelRatio=1;
+    box=frame();fitShot(box,img('/tall.webp',1080,1920));assert.deepEqual(box.at,{'--dp-r':'0.5625','--dp-max':'1588px'});assert.equal(box.wide,false);
+    box=frame();fitShot(box,img('/late.webp',0,0,false));assert.deepEqual(box.at,{},'아직 못 받은 그림은 올릴 곳의 비율로 잡아 둔 자리 그대로');assert.equal(box.wide,null);
+    const again=()=>{const at=frame();fitShot(at,img('/wide.webp',0,0,false));return at;},wide={'--dp-r':'1.7778','--dp-max':'2352px'};
+    box=again();assert.deepEqual(box.at,wide,'다시 그려 새로 받는 동안에도 틀이 흔들리지 않고, 가장 큰 폭은 지금 화면의 화소비로 다시 잰다');assert.equal(box.wide,true);
+    // 같은 틀에서 다른 안으로 바꾼다. 받는 동안은 앞 그림이 그대로 보이니 그 틀에 두고, 그림이 없거나 깨졌으면 의뢰의 비율로 돌아간다.
+    fitShot(box,img('/late.webp',0,0,false));assert.deepEqual(box.at,wide,'받는 중');assert.equal(box.wide,true);
+    for(const [why,src] of [['깨진 그림','/broken.webp'],['그림이 없는 안',null]])for(const own of [false,true]){box=again();fitShot(box,img(src,0,0),own);assert.deepEqual(box.at,{},why);assert.equal(box.wide,own,why+': 의뢰의 모양');}
+    fitShot(null,img('/wide.webp',1600,900));box=again();fitShot(box,null);assert.deepEqual(box.at,wide);
+  }finally{if(before===undefined)delete globalThis.devicePixelRatio;else globalThis.devicePixelRatio=before;}
+});
+
+test('방향 그림의 틀: 무대, 휴대폰의 첫 그림, 카드가 모두 그림의 비율을 따르고 누르는 자리와 이름 줄, 견본 영상이 같은 폭을 쓴다',()=>{
+  const wide=media(WIDE),phone=media(PHONE);
+  for(const [ratio,value] of [['16:9','1.7778'],['1:1','1']])assert.ok(css.includes(`\n.sx-room[data-dp][data-ratio="${ratio}"]{--dp-r:${value}}`),ratio);
+  assert.ok(css.includes('\n.sx-room[data-dp]{--dp-r:.5625}'));
+  const together='.sx-room[data-dp] .sx-dp-still>:is(.sx-q-fill,.sx-dp-zoom,.sx-dp-film){';
+  for(const [name,text] of [['넓은 화면',wide],['휴대폰',phone]]){
+    const rule=text.slice(text.indexOf(together),text.indexOf('}',text.indexOf(together)));
+    assert.ok(rule.includes('width:var(--dp-w)')&&rule.includes('aspect-ratio:var(--dp-r)')&&rule.includes('height:auto'),name);
+    assert.match(text,/\[data-stage="still"\]>\.sx-room-stage\{--dp-w:min\([^}]*var\(--dp-max,9999px\)\)/,name+': 실제 화소보다 흐려지게 늘이지 않는다');
+  }
+  assert.match(wide,/@supports \(width:1cqh\)\{/,'칸 단위를 모르는 브라우저는 앞의 모양 그대로');
+  assert.match(phone,/\n  \.sx-dp-hero:not\(\[hidden\]\)\{[^}]*aspect-ratio:var\(--dp-r\);[^}]*border-radius:20px;overflow:hidden\}/);
+  assert.doesNotMatch(phone,/\.sx-dp-(?:hero img|card-pic>img|still>img)\{[^}]*object-fit:contain/,'틀이 그림에 맞으니 빈 띠를 두지 않는다');
+  assert.match(css,/\n\.sx-dp-card-pic\{[^}]*aspect-ratio:var\(--dp-r\);/);
+  assert.ok(css.includes('\n.sx-dp-card-pic:not(:has(>:is(img,.sx-dp-film))){display:none}')&&css.includes('\n.sx-dp-card:not(:has(>.sx-dp-card-pic>:is(img,.sx-dp-film))){grid-template-columns:minmax(0,1fr)}'),'그림이 없는 안의 카드에 빈 칸을 남기지 않는다');
+  // 폭을 100%로 잰 값은 위아래 자리에 쓰지 않는다(위아래의 %는 높이가 기준이라 어긋난다).
+  const phoneShot=phone.slice(phone.indexOf('[data-stage="still"]>.sx-room-stage{'));
+  assert.doesNotMatch(phoneShot,/[;{](?:top|bottom|height|padding-top|padding-bottom):[^;}]*--dp-w/);
+});
+
+test('방향 그림의 틀: 그림을 바꾸거나 늦게 받아도 다시 맞추고, 무대에서 트는 영상은 제 비율로 보인다',()=>{
+  const views=read('film-views.mjs');
+  assert.ok(views.includes("for(const [,img] of shots)for(const when of ['load','error'])img.addEventListener(when,refit);refit();"));
+  assert.ok(views.includes("if(!(playing&&box.contains(playing.video)))fitShot(box,img,d.ratio==='16:9');"),'영상을 트는 동안 늦게 온 그림이 영상의 틀을 바꾸지 않는다');
+  const focus=views.slice(views.indexOf('  function setFocus(id){'),views.indexOf('  function setModel(id){'));
+  assert.match(focus,/img\.removeAttribute\('src'\);[\s\S]*\n    refit\(\);sync\(\);\n/,'그림이 없는 안은 받을 것이 없으니 바꾸는 자리에서 바로 맞춘다');
+  assert.match(views,/function stopFilm\(\)\{[^\n]*playing=null;refit\(\);syncFilmButtons\(\);\}/,'멈추면 그림의 틀로 돌아온다');
+  assert.match(views,/if\(frame\.matches\('\[data-dp-stage-frame\]'\)\)video\.addEventListener\('loadedmetadata',/);
+  assert.ok(views.includes('const onResize=()=>{modal();refit();};'),'다른 화소비의 화면으로 옮긴 창');
+});
+
+test('방향 그림의 단추: 좁은 그림 위에서는 이름만 한 줄로, 가로 그림에서는 나란히, 휴대폰의 가로 그림에서는 이름 줄 아래에 선다',()=>{
+  const phone=media(PHONE),wide=media(WIDE);
+  assert.match(css,/\n\.sx-dp-stage-acts\{[^}]*container:dp-acts\/inline-size\}/);
+  assert.match(css,/@container dp-acts \(max-width:206\.98px\)\{[\s\S]{0,260}\.sx-dp-taste \.sx-small\{display:none\}/);
+  assert.match(phone,/\[data-dp-wide\]>\.sx-dp-stage-acts:not\(:empty\)\{position:static;/);
+  assert.match(wide,/\[data-dp-wide\]>\.sx-dp-stage-acts\{flex-flow:row wrap\}/,'쌓인 단추가 낮은 그림의 가운데를 덮으면 크게 보기가 눌리지 않는다');
+  assert.match(wide,/@container dp-acts \(max-width:387\.98px\)\{[\s\S]{0,260}\[data-dp-wide\]>\.sx-dp-stage-acts \.sx-small\{display:none\}/,'영어 이름도 작은 창에서 한 줄에 든다');
+  assert.doesNotMatch(css,/\[data-ratio="16:9"\] \.sx-dp-(?:stage-acts|taste|work|card)/,'세로 의뢰에 올린 가로 그림도 있으니 의뢰의 비율이 아니라 보이는 그림의 모양으로 가른다');
+  assert.match(phone,/\.sx-dp-still:has\(>\.sx-q-fill\[hidden\]\)\+\.sx-dp-stage-acts:not\(:empty\)\{position:static;/,'그림이 없는 안의 단추가 제목 위로 올라가지 않는다');
+  assert.match(read('film-views.mjs'),/cap\.textContent=taste\?t\('미리 움직여 본 첫 판 · \{note\} · 소리 있음'/,'작은 글을 뺀 자리의 소리 안내는 튼 뒤 이름 줄에 남는다');
+});
+
+test('방향 그림 크게 보기: 닫기가 그림을 덮지 않게 둘레를 비우고, 휴대폰에서는 옆을 가득 쓴다',()=>{
+  const box=css.match(/\ndialog\.sx-dp-lightbox\[open\]\{([^}]*)\}/)[1],close=css.match(/\n\.sx-dp-lightbox button\{([^}]*)\}/)[1];
+  const top=Number(box.match(/padding:(\d+)px/)[1]),need=Number(close.match(/\+ (\d+)px\)/)[1])+Number(close.match(/min-height:(\d+)px/)[1]);
+  assert.ok(top>=need,`위 여백 ${top}px가 닫기 단추의 아래 끝 ${need}px보다 좁다`);
+  assert.match(media(PHONE),/dialog\.sx-dp-lightbox\[open\]\{padding:calc\(env\(safe-area-inset-top\) \+ 60px\) 0\}/);
+  assert.match(css,/\n\.sx-dp-lightbox img\{[^}]*max-width:100%;max-height:100%;/);
+});
+
+test('휴대폰의 낮은 모델 띠: 소개 글과 알림이 얼굴을 덮지 않는다',()=>{
+  const phone=media(PHONE);
+  assert.match(phone,/\.sx-room\[data-dp\] \.sx-dp-hall \.sx-hall-tag \.sx-small\{display:none\}/);
+  assert.match(phone,/\.sx-room\[data-dp\] \.sx-dp-hall \.sx-hall-note\{top:auto;left:0;right:0;bottom:0;/);
+  assert.match(read('hall.mjs'),/aria-label="\$\{esc\(label\(item\)\)\}"/,'빠진 소개 글은 띠의 이름에 남는다');
+});
+
+test('휴대폰의 첫 그림 아래 칸: 모델 띠는 낮게, 맞춤 인물은 얼굴이 보일 만큼 두고 그림이 아래 판을 덮지 않는다',()=>{
+  // 높이 값(--stage-h)이 「내 차례」 방의 규칙에 지면 칸만 낮아지고 그림은 그대로여서 넘친다. 그 규칙보다 선택자가 세야 한다.
+  const phone=media(PHONE),turn='.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{',mine='.sx-room[data-room-a][data-dp] .sx-dp-hero:not([hidden])+.sx-room-stage{height:164px;--stage-h:164px}';
+  assert.ok(phone.includes(turn)&&phone.includes(mine));
+  const persona=phone.match(/\n *([^\n{}]*\[data-stage="persona"\]>\.sx-dp-hero:not\(\[hidden\]\)\+\.sx-room-stage\{height:auto;--stage-h:\d+px\})/)?.[1];assert.ok(persona);
+  // 선택자의 세기: [클래스와 속성, 태그]. :has() · :not()은 안에 든 것만 센다.
+  const weigh=rule=>{const bare=rule.split('{')[0].replace(/"[^"]*"/g,'').replace(/:(?:has|not)\(|\)/g,' ');assert.doesNotMatch(bare,/[:#,]/);return [bare.match(/[.\[]/g).length,(bare.match(/(?:^|[ >+~])[a-z]/g)||[]).length];};
+  const beats=(a,b)=>{const [x,y]=[weigh(a),weigh(b)];return x[0]>y[0]||x[0]===y[0]&&x[1]>y[1];};
+  assert.deepEqual(weigh(turn),[5,1]);assert.ok(beats(mine,turn),'모델 띠가 내 차례 규칙을 이긴다');assert.ok(beats(persona,turn)&&beats(persona,mine),'맞춤 인물은 둘 다 이긴다');
+});
