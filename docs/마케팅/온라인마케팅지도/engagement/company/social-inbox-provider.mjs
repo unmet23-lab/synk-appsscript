@@ -273,7 +273,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       for(const p of store.all('posts'))if(p.channelId===channel.id&&p.source==='api:youtube'&&!collectors.has(p.externalId))collectors.set(p.externalId,p);
       for(const j of store.all('socialPublishJobs'))if(j.channelId===channel.id&&j.status==='published'){const video=youtubeVideoFromUrl(j.publicationUrl);if(video){if(!published.has(video))published.set(video,[]);published.get(video).push(j);}}
       const addChild=row=>{let keys=childIndex.get(row.parentExternalId);if(!keys)childIndex.set(row.parentExternalId,keys=new Set());keys.add(row.id);};
-      for(const row of store.all(ROWS))if(row.parentExternalId&&row.channelId===channel.id&&row.source==='api:youtube')addChild(row);
+      for(const row of store.view(ROWS))if(row.parentExternalId&&row.channelId===channel.id&&row.source==='api:youtube')addChild(row);
       // firstSyncRevision: the progress revision when the row was first saved (never changed later; rows saved before it
       // existed read as 0). A gap in the newest pages closes only on a comment first saved before the gap opened.
       function save(raw,at,proof=null){
@@ -801,7 +801,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         // The own reply rows saved under a comment that now has no replies are no longer confirmed. GA3 / GA7 (R4): a reply
         // still in this account's replies index is hidden (not deleted); one missing from it keeps its deleted flag, since
         // has_replies false only says this account sees no reply. Newer evidence saved during this read is kept.
-        if(hasReplies===false&&!newer&&!item.parentExternalId&&!item.isOwnComment)for(const child of store.all(ROWS)){
+        if(hasReplies===false&&!newer&&!item.parentExternalId&&!item.isOwnComment)for(const child of store.view(ROWS)){
           if(child.channelId!==channel.id||child.parentExternalId!==item.externalId||!child.metaAccountReply)continue;
           const next=allOwnReplyIds.has(child.externalId)?{...child.metaAccountReply,confirmed:false,hidden:true,deleted:false}:{...child.metaAccountReply,confirmed:false,deleted:child.metaAccountReply.deleted===true};
           if(JSON.stringify(next)!==JSON.stringify(child.metaAccountReply))store.put(ROWS,child.id,{...child,metaAccountReply:next,revision:(child.revision||0)+1,updatedAt:at});
@@ -839,7 +839,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
           if(requests>=effectiveRequestLimit){limited(budgetCapped?'budget-headroom':'recent-request-limit');return false;}
           // R5: evidence snapshots of this post's stored comments right before the list request (a comment not stored yet
           // has the empty snapshot).
-          const listSnapshots=new Map();for(const row of store.all(ROWS))if(row.channelId===channel.id&&row.nativePostId===post.id&&!row.parentExternalId)listSnapshots.set(row.externalId,snapshotOf(row));
+          const listSnapshots=new Map();for(const row of store.view(ROWS))if(row.channelId===channel.id&&row.nativePostId===post.id&&!row.parentExternalId)listSnapshots.set(row.externalId,snapshotOf(row));
           let result;
           try{result=await api(post.id+'/replies',{fields:'id,text,username,timestamp,permalink,is_reply,is_reply_owned_by_me,hide_status,replied_to,root_post,has_replies',limit:Math.min(50,maxComments-comments),after});}
           catch(error){
@@ -980,7 +980,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       // grows as rows are saved; posts and published jobs are indexed once per checkpoint transaction.
       const repliedParents=new Set(),childIndex=new Map();let lookups=null;
       function addChild(row){let keys=childIndex.get(row.parentExternalId);if(!keys)childIndex.set(row.parentExternalId,keys=new Set());keys.add(row.id);}
-      for(const row of store.all(ROWS))if(row.parentExternalId){addChild(row);if(row.channelId===channel.id&&row.sourceAccountId===accountId)repliedParents.add(row.parentExternalId);}
+      for(const row of store.view(ROWS))if(row.parentExternalId){addChild(row);if(row.channelId===channel.id&&row.sourceAccountId===accountId)repliedParents.add(row.parentExternalId);}
       function sweep(){const collectors=new Map(),published=new Map();
         for(const p of store.all('posts'))if(p.channelId===channel.id&&p.source==='api:'+channel.platform&&!collectors.has(p.externalId))collectors.set(p.externalId,p);
         for(const j of store.all('socialPublishJobs'))if(j.channelId===channel.id&&j.status==='published'){const key=comparableUrl(j.publicationUrl);if(!published.has(key))published.set(key,[]);published.get(key).push(j);}

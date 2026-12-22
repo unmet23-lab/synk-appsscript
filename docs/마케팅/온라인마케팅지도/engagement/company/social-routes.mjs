@@ -1,5 +1,7 @@
 import {receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia} from './studio-media.mjs';
 import {socialOnboarding} from './social-onboarding.mjs';
+import {finishInSlices,jsonSteps} from './response-slices.mjs';
+import {canReadChannel,canWriteChannel} from './organization.mjs';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const parameter=value=>{try{return value===undefined?undefined:decodeURIComponent(value);}catch{throw fail('SNS 항목 주소를 확인해 주세요.');}};
 
@@ -7,7 +9,12 @@ const parameter=value=>{try{return value===undefined?undefined:decodeURIComponen
 // 편 요약(30분마다 자동화 계정이 보냄)은 화면이 스스로 다시 읽으므로 모두에게 알리지 않는다.
 const QUIET_PATHS=new Set(['/api/social/ai/quote','/api/social/insights/variants','/api/social/repo-digest']);
 export function socialChangeNotifies(path){return !path.startsWith('/api/social/recovery/')&&!/[/-]preview$/.test(path)&&!QUIET_PATHS.has(path);}
-export function createSocialRoutes({store,dmRegistration,publishing,marketing,provider,distribution,inboxProvider,inboxRecovery,replies,capacity,copyInsights,followups,ai,recovery,tracking,inquiries,workflows,review,publicationLinks,simple,simpleSources=()=>({}),signal,session,origin,body,send,isStopped=()=>false,onChange=()=>{},runtime=()=>({})}){
+export function createSocialRoutes({store,dmRegistration,publishing,marketing,provider,distribution,inboxProvider,inboxRecovery,replies,capacity,copyInsights,followups,ai,recovery,tracking,inquiries,workflows,review,publicationLinks,simple,simpleSources=()=>({}),signal,session,origin,body,send,sendJson,isStopped=()=>false,onChange=()=>{},runtime=()=>({})}){
+  // 답글함이 든 응답은 수십 MB라 짧게 끊어 만들고, 한꺼번에 여러 벌을 짓지 않게 하나씩 차례로 만든다.
+  let building=Promise.resolve();
+  const inTurn=build=>{const turn=building.then(build);building=turn.then(()=>{},()=>{});return turn;};
+  // 응답에 담기는 줄을 가르는 권한. 조각을 만들기 전마다, 그리고 보내기 직전에 처음과 견줘 한 번이라도 달라졌으면 버리고 지금 권한으로 다시 만든다.
+  const accessOf=id=>{const live=store.get('users',id);return JSON.stringify([live,store.all('channels').map(c=>[c.id,c.active!==false,c.hidden===true,canReadChannel(live,c),canWriteChannel(live,c)])]);};
   return async function handle(req,res,{url,demoRequest=false}){
     const path=url.pathname;if(!path.startsWith('/api/social/'))return false;
     const auth=session(req);if(!auth)throw fail('먼저 로그인해 주세요.',401);
@@ -23,13 +30,25 @@ export function createSocialRoutes({store,dmRegistration,publishing,marketing,pr
       res.writeHead(200,{'Content-Type':file.mimeType,'Content-Length':file.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.fileName||'sns-media')});res.end(req.method==='HEAD'?undefined:file.bytes);return true;
     }
     if(req.method==='GET'){
-      if(path==='/api/social/workspace'){send(res,200,store.readScope(()=>{
-        const filters=Object.fromEntries(url.searchParams),social=publishing.workspace(user,filters),paged=!!social.pagination,complete=paged?publishing.summary(user,filters):social,extra=marketing.workspace(user,complete,paged?{includeInsights:filters.section==='results',includeNotifications:false}:{});
+      if(path==='/api/social/workspace'){
+        const steps=function*(user){
+        const filters=Object.fromEntries(url.searchParams),social=publishing.workspace(user,filters),paged=!!social.pagination,complete=paged?publishing.summary(user,filters):social,extra=yield* marketing.workspaceSteps(user,complete,paged?{includeInsights:filters.section==='results',includeNotifications:false}:{});yield;
         const jobs=social.jobs.map(job=>{let linkCheck=null;if(job.performanceEntryId&&publicationLinks)try{linkCheck=publicationLinks.get(user,{kind:'post',id:job.performanceEntryId}).check;}catch(error){if(![403,404,409].includes(error.status))throw error;}return {...job,linkCheck};});
-        const result={...social,...extra,jobs,dmRegistration:dmRegistration?.status(user),...distribution?.workspace(user),provider:provider.settings(user),connectionHealth:provider.health?.(user),inboxProvider:inboxProvider?.settings(user),inboxHealth:replies?.health(user),replies:replies?.workspace(user),...(!paged||filters.section==='queue'?{capacity:capacity?.workspace(user,paged?{pageSize:50}:{})}:{}),followups:followups?.list(user),ai:ai?.state(user),recovery:recovery?.summary?recovery.summary(user):recovery?.list(user),tracking:tracking?.workspace(user),inquiries:inquiries?.settings(user),workflows:workflows?.workspace(user),runtime:runtime()};
+        const result={...social,...extra,jobs,dmRegistration:dmRegistration?.status(user),...distribution?.workspace(user),provider:provider.settings(user),connectionHealth:provider.health?.(user),inboxProvider:inboxProvider?.settings(user),inboxHealth:replies?.health(user),replies:replies?yield* replies.workspaceSteps(user):undefined,...(!paged||filters.section==='queue'?{capacity:capacity?.workspace(user,paged?{pageSize:50}:{})}:{}),followups:followups?yield* followups.listSteps(user):undefined,ai:ai?.state(user),recovery:recovery?.summary?recovery.summary(user):recovery?.list(user),tracking:tracking?.workspace(user),inquiries:inquiries?.settings(user),workflows:workflows?.workspace(user),runtime:runtime()};
         if(result.inboxProvider&&inboxRecovery){const recoveryByChannel=new Map(inboxRecovery.workspace(user).channels.map(row=>[row.channelId,row.recovery]));result.inboxProvider={...result.inboxProvider,channels:result.inboxProvider.channels.map(row=>({...row,recovery:recoveryByChannel.get(row.channelId)||null}))};}
-        result.onboarding=socialOnboarding(paged?{...result,...publishing.summary(user)}:result,{origin});return result;
-      }));return true;}
+        yield;result.onboarding=socialOnboarding(paged?{...result,...publishing.summary(user)}:result,{origin});yield;return yield* jsonSteps(result);
+        };
+        const enter=run=>store.readScope(run);
+        for(let tries=0;tries<3;tries++){
+          let access,written;const writes=()=>store.generation('users')+'/'+store.generation('channels');
+          // 사람이나 계정 기록이 새로 적힌 때만 권한을 다시 읽는다.
+          const moved=()=>{const latest=writes();if(latest===written)return false;written=latest;return accessOf(user.id)!==access;};
+          const json=await inTurn(()=>{const live=authorize();written=writes();access=accessOf(live.id);return finishInSlices(steps(live),{enter,abandoned:()=>res.destroyed||moved()});});
+          if(res.destroyed)return true;
+          if(json&&await sendJson(res,200,json,()=>accessOf(authorize().id)===access))return true;
+        }
+        throw fail('계정 권한이 방금 바뀌었어요. 잠시 후 새로고침해 주세요.',409);
+      }
       // 간편판 세 장(오늘·성과·계정) — 서버 사실과 저장소 편 요약을 합친 한 벌(social-simple.mjs)
       if(path==='/api/social/simple'&&simple){send(res,200,store.readScope(()=>simple.workspace(user,simpleSources(user))));return true;}
       if(path==='/api/social/capacity'){send(res,200,store.readScope(()=>capacity.workspace(user,{pageSize:50,...Object.fromEntries(url.searchParams)})));return true;}

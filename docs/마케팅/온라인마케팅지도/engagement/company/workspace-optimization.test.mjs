@@ -1473,8 +1473,10 @@ test('messenger HTTP bootstrap, notifications, and read-all run inside company r
 
   // Unscoped direct messenger.summary vs readScope-backed HTTP bootstrap & notifications
   docReads = 0; weeklySqlReads = 0;
+  const unscoped = t.mock.method(app.store, 'readScope', read => read()); // 견줄 기준: 읽기를 다시 쓰지 않을 때의 횟수
   const directSummary = app.messenger.summary({ headers: { cookie: f.adminCookie } });
   const unscopedReads = docReads;
+  unscoped.mock.restore();
   assert.equal(weeklySqlReads, 0, 'CA1: performance+links scoped projection must never query weeklyWorkSummaries');
 
   docReads = 0;

@@ -55,7 +55,8 @@ test('messenger summary reuses SQL reads within one request without changing cou
  const template=app.postPerformance.register(user,{channelId:'synthetic-channel',url:'https://www.facebook.com/reel/123456789012345/',publishedAt:'2026-10-30T00:00:00.000Z'}).entry;
  app.store.transaction(()=>{for(let n=0;n<100;n++){const id=createHash('sha256').update('synthetic-'+n).digest('hex');app.store.put('postPerformanceEntries',id,{...template,id});}});
  app.store.put('automationNotificationStates','synthetic-trigger',{id:'synthetic-trigger',ownerId:user.id,state:'active',issueId:'synthetic-issue',automationId:'performance'});
- reads=0;const expected=app.messenger.summary({headers:{cookie:f.cookie}}),before=reads;
+ const unscoped=t.mock.method(app.store,'readScope',read=>read());// 견줄 기준: 읽기를 다시 쓰지 않을 때의 횟수
+ reads=0;const expected=app.messenger.summary({headers:{cookie:f.cookie}}),before=reads;unscoped.mock.restore();
  reads=0;const response=await fetch(f.base+'/api/workspace-summary',{headers:{Cookie:f.cookie}}),actual=await response.json(),after=reads;
  assert.equal(response.status,200);assert.deepEqual(actual.messenger,expected);assert.ok(before>300,'Fixture must exercise repeated health source reads');assert.ok(after<before/2,`SQL reads ${before} -> ${after}`);t.diagnostic(JSON.stringify({before,after}));
 });

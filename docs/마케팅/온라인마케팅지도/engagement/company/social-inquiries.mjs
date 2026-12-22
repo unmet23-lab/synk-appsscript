@@ -163,6 +163,6 @@ export function createSocialInquiries({store,tracking,clock=()=>new Date().toISO
   }
   function removeByStaff(user,id){user=current(user);const row=store.get('socialInbox',id),channel=store.get('channels',row?.channelId);if(row?.source!==SOURCE||!channel||channel.active===false||channel.hidden||!canReadChannel(user,channel)||!canWriteChannel(user,channel))throw fail('문의 삭제 권한을 확인해 주세요.',403);store.transaction(()=>erase(id));return {ok:true,deleted:true};}
   function status(origin){originAllowed(origin);return {enabled:!!destination(),retentionDays:DAYS};}
-  function maintain(){prune();for(const row of store.all('socialInbox'))if(row.source===SOURCE&&row.inquiryTracking==='pending')confirm(row.id);}
+  function maintain(){prune();for(const row of store.view('socialInbox'))if(row.source===SOURCE&&row.inquiryTracking==='pending')confirm(row.id);}
   return {settings,configure,submit,lookup,remove,removeByStaff,status,maintain};
 }

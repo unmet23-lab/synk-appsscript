@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
-import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
+import {createJsonCompressor,acceptsGzip,compressJsonBody} from './json-compression.mjs';
 import { createClientAddress, createAttemptLimiter, reserveAttempts, createConcurrencyGuard, publicRequestError } from './request-security.mjs';
 import { normalizeChannelUrl, collectChannel, createYoutubeOwnerCache, PLATFORM_CAPABILITIES } from './collectors.mjs';
 // GA5: compare channel addresses after the same normalization (threads.net ↔ threads.com).
@@ -792,7 +792,7 @@ export function createCompanyApp(options={}) {
     currentRun:channelId=>store.latestIn('runs','channelId',[channelId],'startedAt',5).find(r=>['queued','running'].includes(r.status)),
     record:externalObservations.record});
   const socialSimpleSources=user=>{const channels=visibleChannels(user).map(c=>safeChannel(c,user)),schedule=store.get('settings','company');return {channels,collection:collectionHealth(channels,{at:clock(),hourKst:schedule.hourKst,hoursKst:schedule.hoursKst,enabled:schedule.enabled}),performance:postPerformance.observations(user).entries};};
-  const socialRoutes=createSocialRoutes({store,dmRegistration,publishing:socialPublishing,marketing:socialMarketing,provider:socialProvider,distribution:socialDistribution,inboxProvider:socialInboxProvider,inboxRecovery:socialInboxRecovery,replies:socialReplies,capacity:socialCapacity,copyInsights:socialCopyInsights,followups:socialFollowups,ai:socialAi,recovery:socialRecovery,tracking:socialTracking,inquiries:socialInquiries,workflows:socialWorkflows,review:socialReview,publicationLinks,simple:socialSimple,simpleSources:socialSimpleSources,signal:socialAbort.signal,session,origin,body,send,isStopped:()=>stopRequested,runtime:()=>({...socialRuntime,sources:{...socialSourceRuntime},inbox:{...socialInboxRuntime},health:{...socialHealthRuntime}}),onChange:notifySocialChanges});
+  const socialRoutes=createSocialRoutes({store,dmRegistration,publishing:socialPublishing,marketing:socialMarketing,provider:socialProvider,distribution:socialDistribution,inboxProvider:socialInboxProvider,inboxRecovery:socialInboxRecovery,replies:socialReplies,capacity:socialCapacity,copyInsights:socialCopyInsights,followups:socialFollowups,ai:socialAi,recovery:socialRecovery,tracking:socialTracking,inquiries:socialInquiries,workflows:socialWorkflows,review:socialReview,publicationLinks,simple:socialSimple,simpleSources:socialSimpleSources,signal:socialAbort.signal,session,origin,body,send,sendJson,isStopped:()=>stopRequested,runtime:()=>({...socialRuntime,sources:{...socialSourceRuntime},inbox:{...socialInboxRuntime},health:{...socialHealthRuntime}}),onChange:notifySocialChanges});
   const socialPublicRoutes=createSocialPublicRoutes({review:socialReview,tracking:socialTracking,inquiries:socialInquiries,body,send,origin,signal:socialAbort.signal,clientAddress,isStopped:()=>stopRequested,onReviewChange:notifySocialChanges});
   const trialFeedbackRoutes=createTrialFeedbackRoutes({service:trialFeedback,body,send,session,clientAddress,isStopped:()=>stopRequested});
   const staffStories=staffStoryModules?createStaffStories({store,origin,clock,pages:!!staffStoryScreens}):null;
@@ -899,7 +899,7 @@ export function createCompanyApp(options={}) {
   const automationHealthSchedule=options.automationHealthSchedule??(workroomScheduleEnabled&&options.schedule!==false);
   if(typeof automationHealthSchedule!=='boolean')throw httpError('자동화 상태 확인 설정을 확인해 주세요.');
   const automationHealthSource=createAutomationHealthService({store,studio,publicationPackages,publicationInbox,postPerformance,publicationLinks,publicationWorkflow,publicationLearning,clientProjects,clientWorkflow,clientDelivery,clientRights,weeklySummary,clock,runtime:()=>Object.fromEntries(Object.entries(automationRuntime).map(([id,row])=>[id,{...row,...(row.projects?{projects:Object.fromEntries(Object.entries(row.projects).map(([projectId,project])=>[projectId,{...project}]))}:{})}]))});
-  const automationHealth={get:user=>automationReadScope.run(()=>automationHealthSource.get(user)),getForNotifications:(user,ids)=>automationReadScope.run(()=>automationHealthSource.getForNotifications(user,ids))};
+  const automationRead=read=>automationReadScope.run(()=>store.readScope(read)),automationHealth={get:user=>automationRead(()=>automationHealthSource.get(user)),getForNotifications:(user,ids)=>automationRead(()=>automationHealthSource.getForNotifications(user,ids))};
   automationNotifications=createAutomationNotificationsService({store,automationHealth,clock,onChange:ids=>messenger.notifyCompanyUsers(ids)});
   ownerAlerts=createOwnerAlertsService({store,clock,onChange:ids=>{messenger.notifyCompanyUsers(ids);notifyPulseDevices();},onInternalChange:ids=>messenger.notifyCompanyUsers(ids)});
   // 3단 고객응대관 · 동의 핸드오프(Wave 3C). 긴급 경보 글에는 접수 번호 · 분류 · 시각 · 링크만 있다.
@@ -1709,6 +1709,14 @@ export function createCompanyApp(options={}) {
     res.end(res.req?.method==='HEAD'?undefined:raw);
   }
   function send(res,status,body,type='application/json; charset=utf-8'){messenger.disconnectRevoked();writeResponse(res,status,body,type);}
+  // 이미 글자로 만든 큰 JSON을 보낸다. 압축은 따로 도는 줄(zlib 스레드)에 맡겨 다른 요청이 기다리지 않는다.
+  // 압축을 기다리는 사이 로그아웃하거나 권한이 바뀔 수 있어, 보내기 직전에 still()로 다시 본다. 거짓이면 보내지 않고 false를 준다.
+  async function sendJson(res,status,raw,still=()=>true){
+    if(!still())return false;raw=Buffer.isBuffer(raw)?raw:Buffer.from(raw);const zipped=raw.length>=1024&&acceptsGzip(res.req?.headers?.['accept-encoding'])?await compressJsonBody(raw):null;
+    if(res.destroyed||res.headersSent)return true;if(!still())return false;messenger.disconnectRevoked();
+    const headers=raw.length>=1024?withVaryAcceptEncoding(responseHeaders('application/json; charset=utf-8'),res):responseHeaders('application/json; charset=utf-8'),out=zipped||raw;
+    res.writeHead(status,{...headers,...(zipped?{'Content-Encoding':'gzip'}:{}),'Content-Length':String(out.length)});res.end(res.req?.method==='HEAD'?undefined:out);return true;
+  }
   const encodeResearchJson=createJsonCompressor();
   async function body(req,{maxBytes=768000,maxChars=256000}={}){
     if(String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()!=='application/json')throw httpError('JSON 입력이 필요합니다.');
@@ -4016,6 +4024,8 @@ export function createCompanyApp(options={}) {
         // 판 4 삭제 이어 하기(설계 5-6): 도중에 멈춘 인물 삭제(deleting + pendingUnlink)를 파일 지우기부터 묘비까지 끝낸다(멱등).
         await pulseWorkspaces.resumeDeletions();
         if(mediaCloud&&options.schedule!==false&&!stopRequested)mediaCloud.start();
+        // 답글함을 메모리에 처음 올리는 1~2초를 손님을 받기 전에 치른다.
+        store.view('socialInbox');store.view('socialReplyAttempts');
         await listen(server,port,host);
         if(redirectServer)await listen(redirectServer,legacyPort,'127.0.0.1');
         if(channelCollectionEnabled&&options.schedule!==false&&!stopRequested){timer=setInterval(()=>scheduledTick().catch(()=>{}),60000);timer.unref();await scheduledTick();}

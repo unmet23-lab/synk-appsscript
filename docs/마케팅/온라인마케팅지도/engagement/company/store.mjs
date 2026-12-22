@@ -48,6 +48,10 @@ const FILTERABLE={
   pathCases:['synkUserId'],
   pathCaseIntake:['synkUserId'],
 };
+// 답글함(1만 5천 줄)과 답장 시도는 여러 작업이 15초마다 통째로 훑는다. 부를 때마다 SQLite가 모두 읽어 정렬하고 다시 푸는 동안
+// 앱이 1초 가까이 멈춰 모든 화면이 기다렸다(2026-12-22). 이 두 종류만 얼린 줄을 메모리에 한 벌 들고 있는다.
+const VIEWED=new Set(['socialInbox','socialReplyAttempts']);
+const freeze=value=>{if(value&&typeof value==='object'){for(const key in value)freeze(value[key]);Object.freeze(value);}return value;};
 export class Store {
   #statements=new Map();
   #statement(sql){let prepared=this.#statements.get(sql);if(!prepared){prepared=this.db.prepare(sql);this.#statements.set(sql,prepared);}return prepared;}
@@ -82,7 +86,25 @@ export class Store {
   #forget(){if(this.#scope){this.#scope.get.clear();this.#scope.all.clear();this.#scope.where.clear();}}
   get(kind,id) { if(id==null)return null;const scope=this.#scope,key=scope&&kind+'\u0000'+id;if(scope?.get.has(key)){const body=scope.get.get(key);return body==null?null:JSON.parse(body);}const row=this.#statement('SELECT body FROM documents WHERE kind=? AND id=?').get(kind,id);if(scope)scope.get.set(key,row?row.body:null);return row?JSON.parse(row.body):null; }
   all(kind) { const scope=this.#scope;if(scope?.all.has(kind))return scope.all.get(kind).map(body=>JSON.parse(body));const rows=this.#statement('SELECT body FROM documents WHERE kind=? ORDER BY rowid').all(kind);if(scope)scope.all.set(kind,rows.map(x=>x.body));return rows.map(x=>JSON.parse(x.body)); }
-  put(kind,id,body) { this.#forget();this.#bump(kind);this.#statement('INSERT INTO documents(kind,id,body) VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body').run(kind,id,JSON.stringify(body));return body; }
+  put(kind,id,body) { this.#forget();this.#bump(kind);const text=JSON.stringify(body);this.#statement('INSERT INTO documents(kind,id,body) VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body').run(kind,id,text);this.#see(kind,id,text);return body; }
+  // view(kind): all(kind)와 같은 줄을 같은 차례로 주지만 SQLite를 다시 읽지 않는다. 받은 줄은 모두가 함께 쓰는 얼린 객체라 고칠 수 없다.
+  // 고쳐서 저장할 줄은 get으로 새로 읽거나 {...row}로 옮겨 쓴다. put과 remove가 그 줄만 바꾸고, 되돌린 거래가 손댄 종류와
+  // 다른 연결이 DB를 바꾼 때(data_version)는 버리고 다음에 새로 읽는다. db로 documents를 직접 고치는 코드는 이 두 종류를 건드리지 않는다.
+  #views=new Map();
+  #viewVersion=null;
+  #touched=null;
+  #see(kind,id,text){const rows=this.#views.get(kind);if(!rows)return;this.#touched?.add(kind);if(text===undefined)rows.delete(String(id));else rows.set(String(id),freeze(JSON.parse(text)));}
+  view(kind){
+    if(!VIEWED.has(kind))throw new Error('메모리에 들고 있는 종류가 아니에요: '+kind);
+    const version=this.#statement('PRAGMA data_version').get().data_version;
+    if(version!==this.#viewVersion){this.#views.clear();this.#viewVersion=version;}
+    let rows=this.#views.get(kind);
+    if(!rows){
+      rows=new Map(this.#statement('SELECT id,body FROM documents WHERE kind=? ORDER BY rowid').all(kind).map(row=>[row.id,freeze(JSON.parse(row.body))]));
+      this.#views.set(kind,rows);this.#touched?.add(kind);
+    }
+    return [...rows.values()];
+  }
   // Filter in SQLite and keep insertion order. Only the matched document bodies are parsed here.
   allWhere(kind,field,values,{present}={}) {if(!FILTERABLE[kind]?.includes(field))throw new Error('색인 또는 필터 조회에 등록되지 않은 항목이에요: '+kind+'.'+field);if(present!==undefined&&!/^[A-Za-z][A-Za-z0-9]*$/.test(present))throw new Error('조회 항목 이름을 확인해 주세요.');
     const list=[...new Set((Array.isArray(values)?values:[values]).filter(v=>v!=null).map(String))];if(!list.length)return [];
@@ -106,15 +128,20 @@ export class Store {
   dataVersion(){return `${this.bootId}:${this.#writeSeq}`;}
   count(kind) { return this.#statement('SELECT COUNT(*) AS count FROM documents WHERE kind=?').get(kind).count; }
   createdBefore(kind,iso) { return this.#statement("SELECT id, json_extract(body,'$.createdAt') AS createdAt FROM documents WHERE kind=? AND json_extract(body,'$.createdAt')<?").all(kind,iso); }
-  remove(kind,id) {if(id==null)return;this.#forget();this.#bump(kind);this.#statement('DELETE FROM documents WHERE kind=? AND id=?').run(kind,id);}
+  remove(kind,id) {if(id==null)return;this.#forget();this.#bump(kind);this.#statement('DELETE FROM documents WHERE kind=? AND id=?').run(kind,id);this.#see(kind,id);}
   // 보관 기한 정리처럼 많은 행을 지울 때 전부 읽지 않고 SQLite가 고른다. condition은 코드에 적은 고정 SQL만 받는다(사용자 입력 금지).
-  removeWhere(kind,condition,...params) {this.#forget();this.#bump(kind);return Number(this.#statement(`DELETE FROM documents WHERE kind=? AND (${condition})`).run(kind,...params).changes);}
+  removeWhere(kind,condition,...params) {this.#forget();this.#bump(kind);const removed=Number(this.#statement(`DELETE FROM documents WHERE kind=? AND (${condition})`).run(kind,...params).changes);if(removed)this.#views.delete(kind);return removed;}
   // field 값이 values 중 하나인 행을 orderField 내림차순으로 limit개만 읽는다(전체를 읽어 정렬하지 않음).
   latestIn(kind,field,values,orderField,limit) {
     for(const name of [field,orderField])if(!/^[A-Za-z][A-Za-z0-9]*$/.test(name))throw new Error('조회 항목 이름을 확인해 주세요.');
     return this.#statement(`SELECT body FROM documents WHERE kind=? AND json_extract(body,'$.${field}') IN (SELECT value FROM json_each(?)) ORDER BY json_extract(body,'$.${orderField}') DESC LIMIT ?`).all(kind,JSON.stringify([...values].map(String)),limit).map(row=>JSON.parse(row.body));
   }
-  transaction(fn) {this.db.exec('BEGIN IMMEDIATE');try{const result=fn();this.db.exec('COMMIT');return result;}catch(e){this.#forget();this.db.exec('ROLLBACK');throw e;}}
+  transaction(fn) {
+    this.db.exec('BEGIN IMMEDIATE');const touched=this.#touched=new Set();
+    try{const result=fn();this.db.exec('COMMIT');return result;}
+    catch(e){this.#forget();for(const kind of touched)this.#views.delete(kind);this.db.exec('ROLLBACK');throw e;}
+    finally{this.#touched=null;}
+  }
   encrypt(value) {const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',this.key,iv);const data=Buffer.concat([cipher.update(JSON.stringify(value)),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),data]).toString('base64');}
   decrypt(value) {const data=Buffer.from(value,'base64'),cipher=createDecipheriv('aes-256-gcm',this.key,data.subarray(0,12));cipher.setAuthTag(data.subarray(12,28));return JSON.parse(Buffer.concat([cipher.update(data.subarray(28)),cipher.final()]).toString());}
   setSecret(id,value) {this.#statement('INSERT INTO credentials VALUES (?,?) ON CONFLICT(id) DO UPDATE SET ciphertext=excluded.ciphertext').run(id,this.encrypt(value));}
@@ -134,5 +161,5 @@ export class Store {
     const id=randomUUID();
     return this.put('users',id,{id,email,name,role,teamId,active:true,passwordHash:password?passwordHash(password):null,createdAt:now()});
   }
-  close(){this.#statements.clear();this.db.close();}
+  close(){this.#views.clear();this.#statements.clear();this.db.close();}
 }

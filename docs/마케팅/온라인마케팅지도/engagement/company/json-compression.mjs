@@ -15,6 +15,11 @@ export function acceptsGzip(header){
   return (qualities.get('gzip')??qualities.get('*')??0)>0;
 }
 
+// 이미 만든 JSON 글자를 요청 줄 밖(zlib 스레드)에서 줄인다. 줄지 않거나 실패하면 null이고, 부른 쪽이 원래 글자를 보낸다.
+export async function compressJsonBody(body,{compress=gzipAsync}={}){
+  try{const zipped=await compress(body,{level:1});return zipped.length<body.length?zipped:null;}catch{return null;}
+}
+
 // A bounded worker-pool operation, with no cross-request data cache. Small
 // replies and a busy/failed compressor retain the existing identity encoding.
 export function createJsonCompressor({compress=gzipAsync,maxConcurrent=2}={}){

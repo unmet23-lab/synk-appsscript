@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {canReadChannel,canWriteChannel} from './organization.mjs';
+import {finishSteps,YIELD_ROWS} from './response-slices.mjs';
 
 const KIND='socialFollowups';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -64,9 +65,11 @@ export function createSocialFollowups({store,tasks,origin='',clock=()=>new Date(
     const followup=record?taskView(user,record):null;
     return {inboxId:row.id,channelId:channel.id,sourceHref:sourceHref(row.id),canCreate:(!record||followup.state==='deleted')&&canWriteChannel(user,channel),followup};
   }
-  function list(user){
-    user=current(user);const items=[],records=new Map(store.all(KIND).map(record=>[record.inboxId,record]));
-    for(const row of store.all('socialInbox')){
+  function list(user){return finishSteps(listSteps(user));}
+  function* listSteps(user){
+    user=current(user);let seen=0;const items=[],records=new Map(store.all(KIND).map(record=>[record.inboxId,record]));
+    for(const row of store.view('socialInbox')){
+      if(++seen%YIELD_ROWS===0)yield;
       const channel=store.get('channels',row.channelId);
       if(channel&&channel.active!==false&&!channel.hidden&&canReadChannel(user,channel))items.push(item(user,row,channel,records));
     }
@@ -129,5 +132,5 @@ export function createSocialFollowups({store,tasks,origin='',clock=()=>new Date(
     const result=sync(tasks.create(live.user,{requestId:record.requestId,channelId:record.roomId,title:'SNS 문의 후속 업무',body,assigneeId:record.taskUserId,reviewerId:null,dueDate:record.dueDate}));
     return linkResult(user,record,result,context);
   }
-  return {workspace,list,create};
+  return {workspace,list,listSteps,create};
 }

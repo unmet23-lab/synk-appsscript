@@ -535,7 +535,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
       if(!createdAt)continue;
       items.push({id:row.id,source:meta?.source||row.source||'website-form',meta,createdAt,dept:inferDepartment({category:row.classification?.category,source:row.source})});
     }
-    for(const row of store.all('socialInbox')){
+    for(const row of store.view('socialInbox')){
       if(row.source!=='website-inquiry'||!['open','assigned'].includes(row.status))continue;
       const meta=metaFor(row.id);if(meta?.tier==='ignored')continue;
       if(!meta&&socialTest(row))continue;

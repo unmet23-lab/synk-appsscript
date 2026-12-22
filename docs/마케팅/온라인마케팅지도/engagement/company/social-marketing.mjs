@@ -10,6 +10,7 @@ import {validMediaSignature,STUDIO_MEDIA_LIMIT} from './studio-media.mjs';
 import {ensureLocalMedia,mediaPresent} from './studio-media-cloud.mjs';
 import {lstatSync} from 'node:fs';
 import {inboxReplyState} from './social-reply-observations.mjs';
+import {finishSteps,YIELD_ROWS} from './response-slices.mjs';
 import {normalizePerformancePostUrl} from './post-performance.mjs';
 // A post address in one canonical form (reel and /p/, youtu.be and watch, query strings) so a published job meets its record.
 const publicationKey=value=>{try{return normalizePerformancePostUrl(value).identity||value;}catch{return value;}};
@@ -85,9 +86,11 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     if(!directView)throw fail('문의 기록을 찾을 수 없어요.',404);
     return directView(store,row,clock);
   }
-  function inbox(user){
-    user=current(user);const channels=new Map(),items=[];
-    for(const row of store.all('socialInbox')){
+  function inbox(user){return finishSteps(inboxSteps(user));}
+  function* inboxSteps(user){
+    user=current(user);const channels=new Map(),items=[];let seen=0;
+    for(const row of store.view('socialInbox')){
+      if(++seen%YIELD_ROWS===0)yield;
       if(row.source==='website-inquiry'&&!directView)continue;
       if(!channels.has(row.channelId))channels.set(row.channelId,store.get('channels',row.channelId));const c=channels.get(row.channelId);
       if(!c||c.active===false||c.hidden===true||!canReadChannel(user,c))continue;
@@ -322,7 +325,8 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     return events.map(event=>{const id='social:'+event.key+':'+digest(event.version+'|'+event.state).slice(0,12),receipt=store.get('socialNotificationReads',user.id+':'+id);return {id,kind:'social_publishing',title:event.title,text:event.text,body:event.text,createdAt:event.version,readAt:receipt?.at||null,unread:!receipt,href:event.href,message:null};});
   }
   function readNotifications(user,social,id){user=current(user);const rows=notifications(user,social),selected=id?rows.filter(x=>x.id===id):rows;if(id&&!selected.length)throw fail('알림을 찾을 수 없어요.',404);for(const r of selected)store.put('socialNotificationReads',user.id+':'+r.id,{at:clock()});return {ok:true};}
-  function workspace(user,social,{includeInsights=true,includeNotifications=true}={}){return {clientSources:clientSources(user),accounts:accounts(user),campaigns:campaigns(user),inbox:inbox(user),assets:assets(user),...(includeInsights?{insights:insights(user,social)}:{}),members:visibleMembers(store,current(user)).map(({id,name,role})=>({id,name,role})),...(includeNotifications?{notifications:notifications(user,social)}:{})};}
+  function workspace(user,social,options){return finishSteps(workspaceSteps(user,social,options));}
+  function* workspaceSteps(user,social,{includeInsights=true,includeNotifications=true}={}){return {clientSources:clientSources(user),accounts:accounts(user),campaigns:campaigns(user),inbox:yield* inboxSteps(user),assets:assets(user),...(includeInsights?{insights:insights(user,social)}:{}),members:visibleMembers(store,current(user)).map(({id,name,role})=>({id,name,role})),...(includeNotifications?{notifications:notifications(user,social)}:{})};}
   function workday(user,social){user=current(user);if(user.role==='viewer')return [];const items=[];for(const post of reviewPosts(user,social))items.push({id:'social:review:'+post.id,kind:'publication_social',group:'reply',title:post.title,text:'채널별 문구와 미디어를 검토한 뒤 승인해 주세요.',status:'review',statusLabel:'SNS 승인 대기',actionLabel:'SNS 오늘 열기',href:'/?tab=social&section=today',createdAt:post.createdAt,updatedAt:post.updatedAt});for(const job of visibleJobs(user,social)){if(!attention.has(job.status))continue;const c=store.get('channels',job.channelId);if(job.publisherId!==user.id&&!c?.ownerIds?.includes(user.id))continue;const post=(social.posts||[]).find(p=>p.id===job.postId);items.push({id:'social:job:'+job.id,kind:'publication_social',group:'next',title:post?.title||'SNS 게시',text:job.message||'발행 상태와 다음 조치를 확인해 주세요.',status:job.status,statusLabel:'SNS 발행 확인',actionLabel:'손이 필요한 예약 열기',href:'/?tab=social&section=fix',createdAt:job.createdAt,updatedAt:job.updatedAt});}return items;}
-  return {workspace,inbox,clientSources,validateSource,accounts,saveAccount,saveCampaign,readCampaign,saveInbox,addMedia,prepareMedia,ownMedia,assets,resolveMedia,downloadHandoff,validatePostInput,variants,insights,notifications,readNotifications,workday};
+  return {workspace,workspaceSteps,inbox,clientSources,validateSource,accounts,saveAccount,saveCampaign,readCampaign,saveInbox,addMedia,prepareMedia,ownMedia,assets,resolveMedia,downloadHandoff,validatePostInput,variants,insights,notifications,readNotifications,workday};
 }
