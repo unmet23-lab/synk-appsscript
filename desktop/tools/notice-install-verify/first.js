@@ -19,12 +19,17 @@ if(step==='1'){
 await until("document.querySelector('#portal-entry')?.dataset.portalState==='entered'");
 if(step==='1') observed('signInToHomeMs');
 await wait(850);
+const navigation = [];
 const ready = async (selector) => {
+  const start = performance.now();
   const node = 'document.querySelector(' + JSON.stringify(selector) + ')';
   await until(node + '?.getClientRects().length && !' + node + '.disabled && !' + node + '.closest("[inert]")');
+  const readyAt = performance.now();
   await run(node + ".scrollIntoView({block:'center'}); " + node + '.click()');
+  navigation.push({ waitMs: Math.round(readyAt - start), clickMs: Math.round(performance.now() - readyAt) });
 };
-const times = { homeMs: Date.now() - beganAt, actions };
+// In order: shop, field, then save for a new account. No user input is collected.
+const times = { homeMs: Date.now() - beganAt, actions, navigation };
 begin();
 await ready('[data-places-nav] [data-orb-act="place"][data-orb-arg="setup"]');
 await ready('[data-room="solio-shop"] [data-sec="work"] button[data-sh^="field:"]');
