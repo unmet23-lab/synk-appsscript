@@ -27,6 +27,8 @@
 
 ## 맡은 작업에 맞는 입구
 
+- Codex 프로젝트 예약에서만 적용한다. 시작할 때 지시문에 `disabled-<id>.flag`가 있으면 공용 작업본의 PowerShell에서 `./tools/클로드예약/회차조회.ps1 <id>`로 그 예약의 정지 표시, Windows 실행 상태와 Codex 이력을 한 번에 읽는다. 조회는 실행 허가가 아니다. [결과 해석과 재확인](docs/_ops/관문_자동화.md#codex-run-status)에 따라 중복 여부와 실제 결과를 확인한다.
+- Codex 예약은 한 회차 안에서 메모리를 많이 쓰는 작업을 하나씩 처리한다. 지정된 병렬 실행과 마감은 지킨다. 긴 명령은 새 셸을 반복해서 열기보다 기존 실행의 완료를 기다리고, 중간 점검은 바뀐 로그만 읽는다. 브라우저는 필요할 때 열고 회차가 만든 임시 탭만 사용 후 닫는다. 필수 검수와 증빙은 유지한다.
 - Windows에서 개발 중 Node 시험을 여러 파일로 직접 실행할 때는 `node tools/일꾼시험.js --자동 <시험 파일 목록>`을 쓴다. 공개된 입력으로 재현 가능한 계산은 구글 서버가 맡고 나머지는 PC에서 실행한다. 지정된 시험 명령과 옵션, 최종 검수와 배포 절차는 그대로 지킨다.
 - Apps Script의 배포 파일은 `Code.js`와 `엔진_synkbrief.js`다. 두 파일의 전역 이름 충돌을 확인한다. 익명 웹앱의 `doGet`은 HtmlService를 반환하지 않는다. `node --test tests/<파일>`로 시험하고 [deploy 스킬](.claude/skills/deploy/SKILL.md)에 따라 `deploy-security-check.js --push --검수없이 "<까닭>"`(보안·배포 관문 생략 기간)로 라이브까지 반영한다. `clasp pull`로 작업본을 덮지 않는다.
 - Atlas는 [8개 담당 엔진](docs/엔진8종_상향설계_v3.md#engine-owner-sources)과 [Atlas 설계](docs/아틀라스_설계.md#atlas-engine-ownership)를 따른다. 별도 LLM 하네스나 선택기를 만들지 않는다.
