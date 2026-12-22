@@ -6,6 +6,8 @@ import {buyerId} from './반복발주.mjs';
 import {key,DAY,publicUrl} from './선별.mjs';
 import grok from '../lib/그록호출.js';
 import {partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
+import {backfill} from './과거발주.mjs';
+import {buyerStats} from './발주처이력.mjs';
 import {safety} from './역할.mjs';
 
 const naver='https://ads.naver.com/sub/partner';
@@ -69,12 +71,21 @@ export function shortlist(companies,history){
     Number(r.sources.length>1)*2+Number(/애드|마케팅|미디어|커뮤니케이션|퍼포먼스/.test(r.name));
   return [...companies].sort((a,b)=>priority(b)-priority(a)||a.alias.localeCompare(b.alias)).slice(0,100);
 }
-export async function probe(day,group,priority=[],round=0){
+export function focusFor(dir,day){
+  try{
+    const v=readJSON(path.join(dir,'수주요약.json'));
+    if(v&&v.day<=day&&Date.parse(day)-Date.parse(v.day)<=DAY&&
+      ['수정 상한과 편당 예산 명시','원본 제공과 납기 여유','국내 법인 외주 허용','월 최소 편수와 정산일 명시','유료 첫 편 후 정기 전환'].includes(v.strategy?.focus))return v.strategy.focus;
+  }catch{}
+  return '편당 단가와 반복 물량 명시';
+}
+export async function probe(day,group,priority=[],round=0,focus='편당 단가와 반복 물량 명시'){
   const channel=['site:ninehire.site/job_posting OR site:zighang.com/recruitment 외주 파트너 인재풀 숏폼',
     'site:wanted.co.kr/wd OR site:saramin.co.kr 영상 편집 프리랜서 광고 외주 협력',
     '필름메이커스 crewRecruitingPro productionrequest 또는 크리에이티브박스 recruit 광고주 원본 편집 재외주',
     '아이보스 대행의뢰 위시켓 프로젝트 X Threads 월 고정 화이트라벨 소재 변형'][round%4];
   const msg=[safety,day+' 한국 기준 공개 검색. 1차로 '+channel+' 중 광고대행사의 장기 외주를 찾아라. 상시 모집과 최근 30일 공고만. 정규채용, 판매, 마감 제외.',
+    '광고대행사가 발주하는 편집 재외주를 먼저 찾는다. '+focus+' 우선. 편당 30만원 이상 또는 월 2편 이상 고정, 유료 테스트, 원본 제공, 소재 변형과 화이트라벨 납품을 우대한다. 단순 인재풀은 별도 파트너 모집으로 분류하고 발주로 세지 마라.',
     '2차로 이전 발주처 '+JSON.stringify(priority)+'와 다음 회사의 공개 공지 중 신규 광고 수주, 소재 증편, 외주 업체 교체를 찾아라. 회사 자체 공고나 위 플랫폼의 정확한 상세 주소만. 검색은 두 차례 이내.',
     JSON.stringify(group.map(({name,host})=>[name,host])),
     'URL과 분류 외 연락처, 원문, 계정명, 설명 금지. 분류는 '+signals.join(', ')+' 중 하나. 최대 6건. 없으면 빈 배열. JSON {"items":[{"url":"https://...","signal":"파트너 모집"}]}'].join('\n');
@@ -142,7 +153,12 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
   // 이전 20곳 단위의 완료 기록도 회사별로 읽는다. 실패한 묶음은 10곳으로 다시 나눈다.
   const completed=new Set(data.groups.filter(g=>g.ok).flatMap(g=>g.aliases));
   const attempted=c=>data.groups.filter(g=>g.aliases.length<=10&&g.aliases.includes(c.alias)).length;
-  const names=[...new Set(seeds.map(s=>s.name))];
+  const stats=buyerStats(history,day);
+  const rank=s=>{
+    const x=stats.find(r=>r.buyer===buyerId(s.name,true));
+    return (x?.score||0)+(x?.watch&&Math.abs(Date.parse(x.watch)-Date.parse(day))<=2*DAY?10:0);
+  };
+  const names=[...new Set([...seeds].sort((a,b)=>rank(b)-rank(a)).map(s=>s.name))];
   const beforeSignals=new Set((prior?.groups||[]).flatMap(g=>g.visits||[]).filter(v=>v.added?.length).map(v=>v.alias));
   const retry=data.groups.some(g=>!g.ok&&g.aliases.length<=10&&g.aliases.some(a=>!completed.has(a)&&data.groups.filter(r=>r.aliases.length<=10&&r.aliases.includes(a)).length===1));
   const group=data.companies.filter(c=>!completed.has(c.alias)&&attempted(c)<2)
@@ -155,7 +171,7 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     const visited=new Set(data.groups.flatMap(g=>g.visits||[]).map(v=>v.alias));
     const pending=checkHomes(group.filter(c=>!visited.has(c.alias)),read,day);
     try{
-      item.found=cleanHints(await find(day,group,priority,index),data.companies);
+      item.found=cleanHints(await find(day,group,priority,index,focusFor(dir,day)),data.companies);
       item.priorityCount=priority.length;
       item.ok=true;
     }catch(e){
@@ -170,6 +186,7 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     }
     save(file,JSON.stringify(data));
   }
+  try{if(seeds.length)await backfill(dir,day,seeds,read,save);}catch{errors.push('과거 발주 원문 대조 확인');}
   try{
     data.routes=await inspectRoutes({dir,day,hour,data,read,save,history,seeds});
     save(file,JSON.stringify(data));

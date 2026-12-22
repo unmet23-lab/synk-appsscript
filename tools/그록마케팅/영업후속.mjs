@@ -5,6 +5,7 @@ import {DAY,seoul} from './선별.mjs';
 import {reasons} from './성과.mjs';
 
 const next={
+  '모집종료':'모집 종료. 채택 여부 미확인. 새 답변이 올 때만 검토','협업지원':'협업 제안 발송. 실제 의뢰가 올 때까지 중복 지원 금지',
   '문의발송':'편집 지원 가능 여부와 회신 확인. 중복 문의 금지','정기계약':'월 물량과 단가, 납품과 정산 일정 인계',
   '문의승인':'승인 범위와 실제 발송 여부 확인', '견적요청':'요청한 납품 범위와 견적 회신 여부 확인',
   '유료테스트':'유료 테스트 범위와 납품 및 정산일 확인','입금':'신규 영업 중단. 정산 기록과 납품 상태 대조',
@@ -40,6 +41,7 @@ export function followSales(flow,events,day,now=Date.now()){
     const prev=records.get(id);
     // 문의 승인은 실제 발송이나 그 이후 단계를 되돌리지 않는다. 입력 순서와 무관하게 적용한다.
     if(prev){
+      if(e.stage==='모집종료'&&!['제출','견적','문의발송','협업지원'].includes(prev.stage))continue;
       if(prev.stage==='입금'||e.stage==='문의승인')continue;
       if(e.stage!=='입금'&&(prev.stage==='정기계약'||prev.stage==='계약'&&e.stage!=='정기계약'))continue;
       if(!['입금','계약','정기계약'].includes(e.stage)&&prev.stage!=='문의승인'&&

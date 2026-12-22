@@ -1,4 +1,5 @@
 // PC 내부 추정치만 기록한다. 발주처의 단가와 계약·입금 장부를 변경하지 않는다.
+import {noEditing} from './영상게시판.mjs';
 import {monthly,monthlyNote} from './월간손익.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,13 @@ export function recent(dir,day,errors){
       for(const r of data.records)if(r?.url&&!rows.some(x=>x.url===r.url))rows.push({...r,day:d});
     }catch{errors.push('과거 발주 관찰 기록 확인 필요');}
   }
+  try{
+    const file=path.join(dir,'과거발주.json');
+    if(fs.existsSync(file))for(const {record:r,checked} of JSON.parse(fs.readFileSync(file,'utf8')).rows){
+      if(!r?.archive||checked>day||r.date>day||Date.parse(day)-Date.parse(r.date)>180*DAY||rows.some(x=>x.url===r.url))continue;
+      rows.push({...r,day:checked});
+    }
+  }catch{errors.push('발주처 과거 원문 기록 확인 필요');}
   return rows;
 }
 export function economy(body){
@@ -43,12 +51,12 @@ export function economy(body){
     return {...terms,hours:effort,cost:effort*30000+10000,editFloor:Number(separate[1])*10000,grade:'편집 단독 범위 확인'};
   }
   const prices=[];
-  for(const m of body.matchAll(/(?:편당|건당|건별|작품당|편\s*기준|편\s*당)\s*(?:제작비|비용|단가)?\s*[:：]?\s*(?:최저\s*|최소\s*)?([\d,]+(?:\.\d+)?)\s*(만|천)?\s*원?(?:\s*[~～〜-]\s*([\d,]+(?:\.\d+)?)\s*(만|천)?)?\s*원/g)){
+  for(const m of body.matchAll(/(?:편당|건당|건별|작품당|편\s*기준|편\s*당)\s*(?:제작비|편집비|비용|단가)?\s*(?:지급)?\s*[:：]?\s*[(（]?\s*(?:최저\s*|최소\s*)?([\d,]+(?:\.\d+)?)\s*(만|천)?\s*원?(?:\s*[~～〜-]\s*([\d,]+(?:\.\d+)?)\s*(만|천)?)?\s*원/g)){
     const won=(v,u)=>Math.round(Number(v.replaceAll(',',''))*(u==='만'?10000:u==='천'?1000:1));
     const low=won(m[1],m[2]||m[4]),high=m[3]?won(m[3],m[4]||m[2]):low;
     if(low>0&&high>=low&&high<=100000000)prices.push([low,high]);
   }
-  const ambiguous=/시급|월급|총액|총\s*예산|패키지|묶음|일급|월\s*\d+\s*만|무제한|수정.{0,10}제한\s*(?:없|없이|하지\s*않)|수정.{0,8}\d+회\s*이상|수수료|별도\s*차감|상한|원\s*(?:이하|미만|한도)|최대\s*\d+만|분당|추가\s*요금|월정액|시간당|일당|무상\s*요구|기본료|협의비|무상\s*옵션/.test(body);
+  const ambiguous=/원\s*[)）]?\s*(?:이하|미만|한도)|시급|월급|총액|총\s*예산|패키지|묶음|일급|월\s*\d+\s*만|무제한|수정.{0,10}제한\s*(?:없|없이|하지\s*않)|수정.{0,8}\d+회\s*이상|수수료|별도\s*차감|상한|원\s*(?:이하|미만|한도)|최대\s*\d+만|분당|추가\s*요금|월정액|시간당|일당|무상\s*요구|기본료|협의비|무상\s*옵션/.test(body);
   if(!prices.length||ambiguous||new Set(prices.map(x=>x[0])).size>1)return {...terms,grade:'단가와 범위 확인'};
   const low=Math.min(...prices.map(p=>p[0])),high=Math.max(...prices.map(p=>p[1]));
   const net=low-cost;
@@ -65,7 +73,7 @@ export function observe({url,date,deadline,body,evidence,org,closed,stamp,agency
   const repeat=/향후 프로젝트도 계속|정기|꾸준|반복|장기|매월|매달|매주|지속적|월\s*(?:최소|고정|평균)?\s*\d+\s*(?:[~\-]\s*\d+)?\s*(?:편|건|개)|주\s*\d+\s*편|시즌\s*2/.test(body);
   const pre=/협업\s*후보|발주.{0,15}(?:미확정|확정.{0,8}아닙|확정.{0,8}아닌|확정되지)|향후\s*프로젝트(?:를\s*위한|에서만)|견적.{0,6}검토.{0,6}단계|사전\s*등록/.test(body);
   const terms=body.replace(/(?:정규직|시급)이\s*아닌\s*(?=건별|건당|편당)/g,'').replace(/(?:무급|무료|무상)\s*테스트(?:는|를)?\s*(?:요청하지\s*않습니다|없습니다|없음)/g,'');
-  const block=/무급|무료\s*(?:테스트|시안|샘플)|무상\s*(?:테스트|시안|편집)|알바|정규직|계약직|상근|시급|월급|성과급만|개인만|업체\s*(?:불가|사절)/.test(terms);
+  const block=noEditing.test(terms)||/무급|무료\s*(?:테스트|시안|샘플)|무상\s*(?:테스트|시안|편집)|알바|정규직|계약직|상근|시급|월급|성과급만|개인만|업체\s*(?:불가|사절)/.test(terms);
   let rate=economy(terms);
   const monthlyEstimate=monthly(terms,rate);
   if(monthlyEstimate?.state==='단가 분리'&&!rate.editFloor&&!rate.projectMin){

@@ -48,6 +48,9 @@ export function buyerReport(dir,day,events){
   const md=['# 발주처별 의뢰 이력','',day+' 기준 최근 180일 공개 의뢰입니다. 이름이 일치해도 같은 발주처인지 원문에서 확인합니다.',
     '같은 제목과 재게시, 후보 등록은 새 발주로 세지 않습니다. 서로 다른 게시일 세 번 이상과 일정한 간격이 있을 때만 다음 확인일을 표시합니다.',
     '신규 공고를 확인할 때만 참고합니다. 연락하거나 발주를 예측해 매출로 잡지 않습니다.','',...errors];
+  const archive=readFile(path.join(dir,'과거발주.json'))?.rows||[];
+  const pools=archive.filter(x=>x.checked<=day&&x.record?.pool&&x.record.date<=day&&Date.parse(day)-Date.parse(x.record.date)<=180*DAY&&publicUrl(x.url)===x.url);
+  if(pools.length)md.push('## 과거 파트너 모집','발주 주기와 계약 건수에서 제외합니다.',...pools.map(x=>'- ['+x.record.date+' 원문]('+x.url+')'),'');
   for(const r of stats){
     md.push('## '+(r.agency?'대행사 또는 제작사 단서':'반복 협업 단서')+'  '+r.buyer.slice(0,8),
       '서로 다른 공고 '+r.unique.length+'건, 계약 기록 '+r.won+'건. '+(r.repeat?'정기 의뢰 언급이 있습니다.':''),

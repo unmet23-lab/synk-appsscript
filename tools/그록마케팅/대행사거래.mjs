@@ -33,7 +33,7 @@ export function plan(x){
     '두 번째 의뢰를 받으면 추가 발주 증빙을 따로 기록합니다. 정기계약에는 월 최소 편수, 이월 여부, 초과 단가, 피드백 기한과 정산일을 명시합니다.',
     '','포트폴리오는 두 자체 제작물의 실제 담당 범위를 명시합니다.','[잠깐](https://synk.im/studio/#work-jamkkan)  [NOCTIN 데뷔 필름](https://synk.im/studio/#work-noctin)',''];
 }
-export function realized(x,events,verified,actual){
+export function balanceOf(x,events,verified,actual){
   if(!actual?.receipt||!Array.isArray(events)||!Number.isSafeInteger(actual.units))return '';
   const payment=events.find(e=>e.id===x.id&&e.stage==='입금'&&e.at>=x.first&&e.receipt===actual.receipt&&verified(e));
   if(!payment||payment.amount!=null&&payment.amount!==actual.paid||payment.currency&&payment.currency!=='KRW')return '';
@@ -41,5 +41,11 @@ export function realized(x,events,verified,actual){
   if(!Number.isSafeInteger(paid)||paid<=0)return '';
   let q;try{q=quote(hours,expenses,units);}catch{return '';}
   const balance=paid-q.cost;
+  return {balance,q,paid,units,hours};
+}
+export function realized(x,events,verified,actual){
+  const result=balanceOf(x,events,verified,actual);
+  if(!result)return '';
+  const {balance,q,paid,units,hours}=result;
   return '입금 증빙에 연결해 기록한 금액 '+paid.toLocaleString('ko-KR')+'원, '+units+'편의 실제 투입 '+hours+'시간, 시간당 3만 원을 가정한 세전 잔액 '+balance.toLocaleString('ko-KR')+'원. 다음 편은 '+q.unit.toLocaleString('ko-KR')+'원 이상으로 검토합니다.';
 }

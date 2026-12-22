@@ -77,7 +77,9 @@ export function article(html,url){
   }
   return plain(main.replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi,' '));
 }
+export const noEditing=/(?:영상\s*)?편집\s*(?:업무|작업)?\s*(?:제외|미포함)/;
 export function screen(body){
+  if(noEditing.test(body))return {error:'편집 제외'};
   const flags=[];
   if(!video.test(body)||!request.test(body))return {error:'영상 제작 요청 미확인'};
   if(invalid.test(body))return {error:'접수 제한과 채용'};

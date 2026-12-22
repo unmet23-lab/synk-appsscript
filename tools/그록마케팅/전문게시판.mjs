@@ -78,7 +78,7 @@ export async function specialist(read,day,history,errors,full=false){
   return all.flat().sort((a,b)=>b.score-a.score||(b.date||'').localeCompare(a.date||''));
 }
 
-export function crewPost(url,doc,day){
+export function crewPost(url,doc,day,{archive=false}={}){
   if(!url.startsWith(crew+'/')||!/^\d+$/.test(url.slice(crew.length+1))||!doc?.됨||
     !doc.형식?.includes('html')||publicUrl(doc.끝주소)!==url)return null;
   const id=url.split('/').pop(),html=doc.글;
@@ -87,7 +87,7 @@ export function crewPost(url,doc,day){
   if(!title||start<0||end<=start)return null;
   const header=plain(html.slice(title.index+title[0].length,start));
   const date=header.match(/(\d{4}\.\d\d\.\d\d)\s+\d\d:\d\d/)?.[1]?.replaceAll('.','-');
-  if(!validDate(date)||date>day||Date.parse(day)-Date.parse(date)>30*DAY)return null;
+  if(!validDate(date)||date>day||Date.parse(day)-Date.parse(date)>(archive?180:30)*DAY)return null;
   const due=header.match(/모집 마감일\s*~?\s*(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일(?:\s*\(.\))?(?:\s*D-(\d+))?/);
   let deadline='';
   if(due){
