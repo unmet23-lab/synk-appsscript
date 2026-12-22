@@ -1,6 +1,6 @@
 'use strict';
 // 명함 시안 원고(cards.html)를 면과 층별로 600dpi PNG로 굽고, 가장 작은 글, 안전선 밖 글, 글 겹침을 잰다.
-//   node render.cjs [--자리표시] [--out <폴더>]
+//   node render.cjs [--자리표시] [--만 HIJKL] [--out <폴더>]
 // 진짜 번호는 보관함의 연락처.json에서 읽는다. 번호가 든 그림은 공개 저장소에 두지 않으므로 기본 출력도 보관함이다.
 const path = require('node:path'), fs = require('node:fs'), os = require('node:os'), http = require('node:http');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -9,8 +9,13 @@ const SERVE = path.resolve(__dirname, '..'), PAGE = path.basename(__dirname) + '
 const BOX = path.join(os.homedir(), 'Documents', 'SYNK-보관함');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = path.resolve(arg('--out', path.join(BOX, '명함_시안_20261222', 'out')));
-const LAYERS = { 'A-front': ['proof', 'ink', 'press'], 'A-back': ['proof', 'ink', 'press'], 'B-front': ['proof', 'con', 'vow'], 'B-back': ['proof'], 'C-front': ['proof', 'foil', 'gloss'], 'C-back': ['proof', 'foil'] };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const LAYERS = { 'A-front': ['proof', 'ink', 'press'], 'A-back': ['proof', 'ink', 'press'], 'B-front': ['proof', 'con', 'vow'], 'B-back': ['proof'], 'C-front': ['proof', 'foil', 'gloss'], 'C-back': ['proof', 'foil'],
+  'D-front': ['proof', 'ink', 'press'], 'D-back': ['proof', 'ink', 'press'], 'E-1': ['proof'], 'E-2': ['proof'], 'E-3': ['proof'], 'E-4': ['proof'], 'E-back': ['proof'],
+  'F-front': ['proof', 'foil', 'gloss'], 'F-back': ['proof', 'foil', 'gloss'], 'G-front': ['proof', 'ink'], 'G-back': ['proof', 'ink'],
+  'H-out': ['proof', 'foil'], 'H-in': ['proof', 'foil'], 'I-front': ['proof', 'ink'], 'I-back': ['proof', 'ink'], 'J-back': ['proof', 'ink'], ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => ['J-' + String(i + 1).padStart(2, '0'), ['proof']])),
+  'K-front': ['proof', 'ink', 'torn'], 'K-back': ['proof', 'ink'], 'L-front': ['proof', 'foil'], 'L-back': ['proof'] };
+const ONLY = arg('--만', '');   // 예: --만 HIJKL
+const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 
 function measure() {
   const MM = 96 / 25.4, face = document.querySelector('.face.on'), fr = face.getBoundingClientRect(), issues = [], t = [];
@@ -21,7 +26,9 @@ function measure() {
     const pt = +(parseFloat(getComputedStyle(el).fontSize) * 0.75).toFixed(2);
     t.push({ s: el.textContent.trim().slice(0, 30), pt, b });
     if (pt < 6.5) issues.push(['6.5pt 미만', t.at(-1)]);
-    if (b[0] < 6.95 || b[2] > 87.05 || b[1] < 6.2 || b[3] > 47.8) issues.push(['안전선 밖', t.at(-1)]);
+    const [w, h] = [fr.width / MM, fr.height / MM], no = (face.dataset.no || '').split(',').map(Number);
+    if (b[0] < 6.95 || b[2] > w - 6.95 || b[1] < 6.2 || b[3] > h - 6.2) issues.push(['안전선 밖', t.at(-1)]);
+    if (no[1] && b[0] < no[1] && b[2] > no[0]) issues.push(['접는 선이나 떼는 선에 걸림', t.at(-1)]);
   });
   for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) {
     const A = t[i].b, B = t[j].b;
@@ -43,8 +50,8 @@ function measure() {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const b = await chromium.launch({ channel: 'chrome' });
   try {
-    await Promise.all(Object.entries(LAYERS).map(async ([face, layers]) => {
-      const p = await b.newPage({ viewport: { width: 420, height: 260 }, deviceScaleFactor: 600 / 96 });
+    await Promise.all(Object.entries(LAYERS).filter(([f]) => !ONLY || ONLY.includes(f[0])).map(async ([face, layers]) => {
+      const p = await b.newPage({ viewport: { width: 420, height: 380 }, deviceScaleFactor: 600 / 96 });
       for (const layer of layers) {
         await p.goto(`http://127.0.0.1:${srv.address().port}/${encodeURI(PAGE)}?face=${face}&layer=${layer}`);
         await p.evaluate(async (d) => { document.querySelectorAll('[data-k]').forEach((e) => { if (d[e.dataset.k]) e.textContent = d[e.dataset.k]; }); await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); }, c);
