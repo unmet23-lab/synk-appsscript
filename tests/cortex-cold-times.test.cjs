@@ -107,6 +107,7 @@ test('단발 진단은 새 검사 한 건의 시간만 추가하고 기본 응�
   const basic = check(input, {});
   const traced = check(input, { SYNK_SOLIO_COLD_TIMES: '1' });
   assert.equal(spawned, 2);
+  assert.ok(BigInt(traced.meta.timing.spawnAtNs) <= BigInt(traced.meta.timing.returnAtNs));
   assert.ok(!basic.meta.timing);
   for (const key of ['readyMs', 'setupMs', 'childMs']) {
     assert.ok(Number.isFinite(traced.meta.timing[key]) && traced.meta.timing[key] >= 0);
@@ -125,4 +126,32 @@ test('새 원장 프로세스는 실제 한 건의 전체 시간 안에서만 �
   assert.ok(Object.values(timing).every(x => Number.isFinite(x) && x >= 0));
   assert.ok(timing.childMs > 0 && timing.engineMs >= 0 && timing.nodeCpuMs >= 0);
   assert.ok(Math.abs(ms - (timing.setupMs + timing.childMs + timing.completionMs)) < 0.001);
+});
+
+test('새 프로세스 측정은 부모 안의 구간만 사용하고 잘못된 시각과 원시 시각을 버린다', () => {
+  const { scanIntervals } = require('../tools/cortex-cold-times.cjs');
+  const local = { childMs: 80, readyMs: 8, setupMs: 2 };
+  const timing = { ...local, spawnAtNs: '21000000', returnAtNs: '101000000' };
+  const get = changes => scanIntervals({ ...timing, ...changes }, 1000000n, 111000000n, 110);
+  assert.deepEqual(get({}), { ...local, beforeNativeMs: 20, afterNativeMs: 10 });
+  for (const bad of [{ spawnAtNs: '999999' }, { returnAtNs: '111000001' },
+    { spawnAtNs: 'x' }, { spawnAtNs: undefined }, { returnAtNs: '20000000' },
+    { returnAtNs: '31000000' }]) assert.deepEqual(get(bad), local);
+  assert.deepEqual(scanIntervals(local, 0n, 110000000n, 110), local);
+});
+
+test('검사 도중 또는 회차 사이 우선순위가 바뀌면 해당 기록을 보존하고 다음 쓰기를 시작하지 않는다', () => {
+  for (const changed of [{ priorityAtStart: 10 }, { priorityAfterScan: 10 },
+    { priorityAtStart: 10, priorityAfterScan: 10, priority: 10 }]) {
+    const saved = [];
+    const result = collect(4, ({ attempt }) => ({
+      scanMs: 200, singleMs: 2, priorityAtStart: 0, priorityAfterScan: 0, priority: 0,
+      ...(attempt === 2 ? changed : {})
+    }), () => assert.fail('no aggregate'), {}, row => saved.push(row));
+    assert.equal(result.failed.step, 'priority');
+    assert.equal(result.completed, 2);
+    assert.equal(result.notStarted, 2);
+    assert.deepEqual(result.rows, saved);
+    assert.equal(result.ok, false);
+  }
 });

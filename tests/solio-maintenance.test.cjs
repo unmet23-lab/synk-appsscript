@@ -1061,3 +1061,35 @@ test('운영 파일만 교체됐거나 커밋 뒤 파일이 달라지면 적용�
   fs.appendFileSync(path.join(d, seal), 'changed');
   assert.throws(() => confirmApplied(d, after), { code: 'ERR_ASSERTION' });
 });
+
+test('300ms 이상인 각 실행에서 먼저 한도를 넘긴 구간을 센다. 고부하 표본 부족과 판정은 유지한다', () => {
+  const data = samples(7);
+  function set(i, beforeNativeMs, scanEngineMs, extra, afterNativeMs) {
+    const childMs = scanEngineMs + extra;
+    Object.assign(data.rows[i], { scanMs: beforeNativeMs + childMs + afterNativeMs,
+      scanTiming: { beforeNativeMs, afterNativeMs, childMs }, scanEngineMs });
+  }
+  set(0, 300, 305, 0, 0);
+  set(1, 0, 300, 0, 0);
+  set(2, 2, 10, 300, 5);
+  set(3, 10, 1, 0, 300);
+  set(4, 90, 120, 60, 30);
+  set(5, 10, 301, -1, 0);
+  data.rows[6].scanMs = 303;
+  set(7, 0, 299, 0, 0);
+  const result = assess(data, {});
+  assert.equal(result.groups.busy.state, 'insufficient');
+  assert.equal(result.state, 'miss');
+  assert.deepEqual(result.scanMiss.busy, { samples: 7, misses: 7, beforeNative: 1,
+    engine: 1, childOther: 1, afterNative: 1, combined: 1, unknown: 2 });
+  assert.deepEqual(result.scanMiss.all, { ...result.scanMiss.busy, samples: 30 });
+  assert.equal(result.totals.scan.under, 23);
+});
+
+test('저장된 표본의 검사 전후 우선순위가 다르면 재집계도 거부한다', () => {
+  for (const key of ['priorityAtStart', 'priorityAfterScan']) {
+    const data = samples();
+    data.rows[0][key] = 10;
+    assert.throws(() => assess(data, {}), /changed conditions/);
+  }
+});

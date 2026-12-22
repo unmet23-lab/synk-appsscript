@@ -15,10 +15,14 @@ function check(payload, env, jsFallback) {
   if (trace) {
     const { spawnSync } = require('node:child_process');
     options.spawnImpl = (...args) => {
+      // Use the host's monotonic clock to locate the native interval inside
+      // the parent's wall time. Never compare process-relative time origins.
+      timing.spawnAtNs = process.hrtime.bigint().toString();
       const start = performance.now();
       timing.setupMs = start - timing.readyMs;
       const child = spawnSync(...args);
       timing.childMs = performance.now() - start;
+      timing.returnAtNs = process.hrtime.bigint().toString();
       return child;
     };
   }

@@ -21,6 +21,8 @@ function head() {
 function phases(rows) {
   const series = {
     scanOuterMs: r => r.scanMs - r.scanTiming?.readyMs - r.scanTiming?.setupMs - r.scanTiming?.childMs,
+    scanBeforeNativeMs: r => r.scanTiming?.beforeNativeMs,
+    scanAfterNativeMs: r => r.scanTiming?.afterNativeMs,
     scanReadyMs: r => r.scanTiming?.readyMs,
     scanSetupMs: r => r.scanTiming?.setupMs,
     scanChildExtraMs: r => r.scanTiming?.childMs - r.scanEngineMs,
@@ -97,10 +99,32 @@ function pressure(rows, before, after) {
     diskMeanAtLeast20ms: disks.length ? disks.some(d => d.meanMs >= 20) : null, disks };
 }
 
+// Count each miss once, even when the high-load group is too small to
+// compare against its baseline. Do not infer wait time from median differences.
+function scanMisses(rows, limit) {
+  const result = { samples: rows.length, misses: 0, beforeNative: 0,
+    engine: 0, childOther: 0, afterNative: 0, combined: 0, unknown: 0 };
+  for (const row of rows) {
+    if (row.scanMs < limit) continue;
+    result.misses++;
+    const { beforeNativeMs, afterNativeMs, childMs } = row.scanTiming || {};
+    const parts = [beforeNativeMs, row.scanEngineMs, childMs - row.scanEngineMs, afterNativeMs];
+    if (!Number.isFinite(childMs) || !parts.every(v => Number.isFinite(v) && v >= 0) ||
+        beforeNativeMs + childMs + afterNativeMs > row.scanMs + 0.01) result.unknown++;
+    else if (beforeNativeMs >= limit) result.beforeNative++;
+    else if (row.scanEngineMs >= limit) result.engine++;
+    else if (childMs - row.scanEngineMs >= limit) result.childOther++;
+    else if (afterNativeMs >= limit) result.afterNative++;
+    else result.combined++;
+  }
+  return result;
+}
+
 function assess(data, baseline) {
   const rows = data.rows;
   if (data.failed || rows.length !== (data.supplement ? count + minimum : count) || rows.some(r => !(r.files > 0) ||
-      r.files !== rows[0].files || !r.scanPid || !r.writePid || r.priority !== rows[0].priority)) {
+      r.files !== rows[0].files || !r.scanPid || !r.writePid || r.priority !== rows[0].priority ||
+      ['priorityAtStart', 'priorityAfterScan'].some(k => k in r && r[k] !== r.priority))) {
     throw Error('incomplete measurement or changed conditions');
   }
   const totals = summarize(rows);
@@ -134,7 +158,9 @@ function assess(data, baseline) {
   const state = regressions.some(r => !r.inputsChanged) ? 'regression' :
     regressions.length ? 'changed-inputs' : !totals.ok ? 'miss' :
     groups.busy.state === 'insufficient' ? 'insufficient' : 'pass';
-  return { state, groups, regressions, totals };
+  const busy = rows.filter(r => Number.isFinite(r.cpuPercent) && r.cpuPercent >= 90 && r.cpuPercent <= 100);
+  const scanMiss = { all: scanMisses(rows, totals.scan.limit), busy: scanMisses(busy, totals.scan.limit) };
+  return { state, groups, regressions, totals, scanMiss };
 }
 
 function storage(dir) {

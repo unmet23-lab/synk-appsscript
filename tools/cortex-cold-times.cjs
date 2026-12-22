@@ -68,7 +68,23 @@ function cpu() {
   return { idle, total };
 }
 
+// Discard invalid cross-process bounds rather than changing the measured total.
+function scanIntervals(timing, startNs, endNs, elapsed) {
+  if (!timing) return timing;
+  const { spawnAtNs, returnAtNs, ...local } = timing;
+  const valid = s => typeof s === 'string' && /^\d{1,20}$/.test(s);
+  if (!valid(spawnAtNs) || !valid(returnAtNs)) return local;
+  const spawn = BigInt(spawnAtNs), done = BigInt(returnAtNs);
+  if (!(startNs <= spawn && spawn <= done && done <= endNs)) return local;
+  const beforeNativeMs = Number(spawn - startNs) / 1e6;
+  const afterNativeMs = Number(endNs - done) / 1e6;
+  if (!(Number.isFinite(local.childMs) && local.childMs >= 0 &&
+      beforeNativeMs + local.childMs + afterNativeMs <= elapsed + 0.01)) return local;
+  return { ...local, beforeNativeMs, afterNativeMs };
+}
+
 function sample(progress) {
+  const priorityAtStart = os.getPriority();
   const before = cpu();
   function call(args) {
     const step = args[0] === scanPath ? 'solio-isolation' : 'wal-commit';
@@ -76,8 +92,10 @@ function sample(progress) {
     const env = { ...process.env, SYNK_CORTEX_NATIVE: 'require' };
     if (step === 'solio-isolation') env.SYNK_SOLIO_COLD_TIMES = '1';
     const start = clock();
+    const startNs = step === 'solio-isolation' ? process.hrtime.bigint() : null;
     const r = spawnSync(process.execPath, args, { cwd: root, env, windowsHide: true,
       timeout: 90_000, encoding: 'utf8' });
+    const endNs = startNs === null ? null : process.hrtime.bigint();
     const elapsed = clock() - start;
     progress[step] = { elapsed, pid: r.pid, status: r.status, signal: r.signal };
     if (r.error) throw r.error;
@@ -98,18 +116,23 @@ function sample(progress) {
       const details = reason ? ' ' + String(reason).slice(0, 800) : '';
       throw Error(step + ' failed (' + (r.signal || r.status) + ')' + details);
     }
-    return { elapsed, pid: r.pid, value: JSON.parse(r.stdout) };
+    const value = JSON.parse(r.stdout);
+    if (startNs !== null && value.meta?.timing) {
+      value.meta.timing = scanIntervals(value.meta.timing, startNs, endNs, elapsed);
+    }
+    return { elapsed, pid: r.pid, value };
   }
   const scan = call([scanPath, '--저장소', root, '--json']);
   assert.ok(scan.value.ok && scan.value.meta.engine === 'rust' && scan.value.scannedSourceFiles > 0);
   progress.scanMs = scan.elapsed;
   progress.files = scan.value.scannedSourceFiles;
+  const priorityAfterScan = os.getPriority();
   const one = call([__filename, '--one']);
   assert.equal(one.pid, one.value.pid);
   const end = cpu();
   const delta = end.total - before.total;
   return {
-    priority: os.getPriority(),
+    priorityAtStart, priorityAfterScan, priority: os.getPriority(),
     cpuPercent: delta > 0 ? 100 * (1 - (end.idle - before.idle) / delta) : null,
     files: scan.value.scannedSourceFiles, scanPid: scan.pid, writePid: one.pid,
     scanMs: scan.elapsed, scanEngineMs: scan.value.meta.elapsedMs,
@@ -143,6 +166,14 @@ function collect(n, take, verify, meta, checkpoint) {
       if (checkpoint) {
         progress.step = 'checkpoint';
         checkpoint(rows.at(-1));
+      }
+      // Record the completed transaction once, then stop a mixed-priority run.
+      // A priority change is neither a failed write nor a reason to replay it.
+      const row = rows.at(-1);
+      if (row.priority !== rows[0].priority ||
+          ['priorityAtStart', 'priorityAfterScan'].some(k => k in row && row[k] !== row.priority)) {
+        progress.step = 'priority';
+        throw Error('process priority changed during measurement');
       }
     }
     progress = { step: 'verify' };
@@ -193,4 +224,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { summarize, collect, measure };
+module.exports = { summarize, collect, measure, scanIntervals };
