@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261222.4",
-  "version": "0.6.19",
-  "releaseId": "platform-preview-0.6.19",
+  "buildId": "20261222.5",
+  "version": "0.6.20",
+  "releaseId": "platform-preview-0.6.20",
   "electronVersion": "44.10.0",
-  "sourceHash": "ecc559b6a445ba9e9020613f641dabb758c1b51b09000d7b532027ad6f3bf9b8",
+  "sourceHash": "96050f47e730b853a81cd7d52ade2b7078f3453a31d8ffb13eef3cf0aa5aea79",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -1907,8 +1907,8 @@
     },
     {
       "path": "renderer/orb-stage.mjs",
-      "bytes": 57015,
-      "sha256": "1519351114c00f9cc27efa923a04a642245e50b46a3aef5b87bf0b60599d37fa"
+      "bytes": 57801,
+      "sha256": "706d72ed5c578b4f0f45021013035782e2e3f049ad82dc5935c5c1cd41d09a01"
     },
     {
       "path": "renderer/pc-audit-model.mjs",

@@ -392,9 +392,30 @@ export function createOrbStage(canvas, options = {}) {
     readHome();
     const from = { ...S, ax: [...S.ax] }, to = poses()[name];
     if (to.spin !== undefined) from.spin = to.spin + Math.atan2(Math.sin(S.spin - to.spin), Math.cos(S.spin - to.spin));
-    const length = reduced() ? Math.min(ms, 220) : ms;
+    const calm = reduced();
+    const length = calm ? Math.min(ms, 220) : ms;
+    const passed = clamp(elapsed, 0, length);
     wake();
-    return new Promise(res => { tw = { from, p0: placeXY(S, dive), name, t0: now() - clamp(elapsed, 0, length), ms: length, ease, litCurve, res }; if (paused || doc?.hidden) finishTween(); });
+    return new Promise(resolve => {
+      let timer = null, settled = false;
+      /* 모든 종료 경로가 res를 부르므로 타이머 해제도 여기서 한다 */
+      const res = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) { win.clearTimeout?.(timer); timer = null; }
+        resolve();
+      };
+      const own = { from, p0: placeXY(S, dive), name, t0: now() - passed, ms: length, ease, litCurve, res };
+      tw = own;
+      if (paused || disposed || doc?.hidden) { finishTween(); return; }
+      /* 움직임 줄이기에서 RAF가 1초 단위로 느려져도 제때 끝낸다 */
+      if (calm && (name === 'rest' || name === 'inside') && hasTimer()) {
+        timer = win.setTimeout(() => {
+          timer = null;
+          if (tw === own && !disposed) finishTween();
+        }, Math.ceil(length - passed) + 32);
+      }
+    });
   }
   function finishTween() { if (!tw) return; mixPose(S, tw.from, poses()[tw.name], 1, { ...tw, W, H, dive }); const r = tw.res; tw = null; r(); }
   function stepTween(t) {
