@@ -102,38 +102,54 @@ test('large ASAR and ZIP containers have the same entry budget inside a folder',
 // fails closed. That is late, not wrong, but only in the words a limit leaves and only once that much time has passed:
 // the same words sooner, or any other reason, still fail.
 const BRIDGE_LIMITS = [
-  [/^error:Win32 브리지 캐시 폴더 DACL 실패: \{"status":"icacls_failed","error":"spawnSync .*icacls\.exe ETIMEDOUT"\}$/, 30_000],
+  [/^(?:error:Win32 브리지 캐시 폴더 DACL 실패:|wal_dir_dacl_failed) \{"status":"icacls_failed","error":"spawnSync .*icacls\.exe ETIMEDOUT"\}$/, 30_000],
+  // icacls /save ran out, so there was no ACL to read (12-22). A folder with someone else's ACE names it in sddl.
+  [/^(?:error:Win32 브리지 캐시 폴더 DACL 실패:|wal_dir_dacl_failed) \{"status":"foreign_ace","sid":"S-1-[0-9-]+","sddl":""\}$/, 30_000],
   [/^error:Win32 브리지 컴파일 실패\(null\): $/, 180_000],
   [/^error:Win32 브리지의 PowerShell 7 탐지가 끝나지 않았다\(ETIMEDOUT\)/, 20_000],
   [/^error:Win32 브리지 실패\(null\): $/, 120_000],
 ];
+// The WAL folder is locked by the same icacls before anything is staged. That refusal removes the folder and has nothing to recover.
+const unlocked = result => result.reason === 'wal_dir_dacl_failed';
+const commitReason = result => unlocked(result) ? result.reason + ' ' + JSON.stringify(result.detail) : result.reason;
+const commitRecovery = result => unlocked(result) ? 0 : result.recovery?.code;
 const bridgeLate = (result, ms) => win && result.code === 5
   && BRIDGE_LIMITS.some(([words, limit]) => ms >= limit && words.test(result.reason));
 
-// Commits whose verdict must not depend on how fast the JS engine's bridge gets ready. Only the commit repeats, never a simulated
-// crash or a recovery. commit() returns null when the bridge stayed late: up to three late tries or two minutes per test, each
-// checked to have left the target and the source as they were. judge() goes last, because a failure after t.skip is hidden.
-function bridgeCommits(t, usesJs) {
-  const watch = win && usesJs ? loadWatch() : null;
+// WAL calls whose verdict must not depend on how fast the JS engine's bridge gets ready. commit() and recover() return null when
+// the bridge stayed late: up to three late tries or two minutes per test. After a late commit (a simulated crash it never reached
+// included) the target and the source are as they were. After a late recovery the WAL folder still holds the original, the import
+// and its log, so the same recovery may run again. judge() goes last, because a failure after t.skip is hidden.
+function bridgeCommits(t) {
+  const watch = win ? loadWatch() : null;
   const late = [];
   const began = performance.now();
-  const snapshot = file => ({ id: id(file), bytes: fs.readFileSync(file) });
+  const snapshot = file => fs.existsSync(file) && { id: id(file), bytes: fs.readFileSync(file) };
+  function untilReady(engine, run, reasonOf, kept) {
+    if (!watch || engine !== 'off') return run();
+    const before = kept();
+    do {
+      const start = performance.now();
+      const result = run();
+      const ms = performance.now() - start;
+      const reason = reasonOf(result);
+      if (!bridgeLate({ code: result.code, reason }, ms)) return result;
+      late.push(Math.round(ms) + ' ms ' + reason);
+      watch.missed();
+      assert.deepEqual(kept(result), before, JSON.stringify(result));
+    } while (late.length < 3 && performance.now() - began < 120_000);
+    return null;
+  }
   return {
-    commit(f, engine) {
-      if (!watch || engine !== 'off') return wal.commitWithWal(f);
-      const before = [f.target, f.sourcePath].map(snapshot);
-      do {
-        const start = performance.now();
-        const result = wal.commitWithWal(f);
-        const ms = performance.now() - start;
-        if (!bridgeLate(result, ms)) return result;
-        late.push(Math.round(ms) + ' ms ' + result.reason);
-        watch.missed();
-        assert.equal(result.recovery?.code, 0, JSON.stringify(result));
-        assert.equal(fs.existsSync(f.walDir), false);
-        assert.deepEqual([f.target, f.sourcePath].map(snapshot), before);
-      } while (late.length < 3 && performance.now() - began < 120_000);
-      return null;
+    commit: (f, engine) => untilReady(engine, () => wal.commitWithWal(f), commitReason,
+      result => [result ? commitRecovery(result) : 0, fs.existsSync(f.walDir), snapshot(f.target), snapshot(f.sourcePath)]),
+    recover(f, engine) {
+      const inWal = name => path.join(f.walDir, name);
+      // A bridge stopped at its limit may already have moved the import to rb-0, where the next recovery looks for it.
+      const imported = () => snapshot(f.target) || snapshot(inWal('rb-0'));
+      return untilReady(engine, () => wal.recoverOrRollbackWal(f),
+        result => result.items?.length === 1 && result.items[0].action === 'error' ? 'error:' + result.items[0].error : '',
+        () => [fs.existsSync(inWal('manifest.json')), snapshot(inWal('old-0')), imported(), snapshot(f.sourcePath)]);
     },
     judge() {
       t.diagnostic('late: ' + late.join(', '));
@@ -174,10 +190,11 @@ test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs'
     const start = performance.now();
     const result = wal.commitWithWal(f);
     const ms = performance.now() - start;
-    if (engine === 'off' && bridgeLate(result, ms)) {
-      late.push(Math.round(ms) + ' ms ' + result.reason);
+    const reason = commitReason(result);
+    if (engine === 'off' && bridgeLate({ code: result.code, reason }, ms)) {
+      late.push(Math.round(ms) + ' ms ' + reason);
       watch.missed();
-      assert.equal(result.recovery.code, 0, JSON.stringify(result));
+      assert.equal(commitRecovery(result), 0, JSON.stringify(result));
       assert.deepEqual([f.target, protectedTarget, deleted].map(p => fs.readFileSync(p, 'utf8')), ['before', 'before', 'old']);
       assert.equal(fs.existsSync(created), false);
       assert.deepEqual([f.target, protectedTarget].map(p => rights(f.repoRoot, p)), before.slice(0, 2));
@@ -212,7 +229,7 @@ test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs'
 });
 
 test('Both engines reject changed bytes, replaced identities, links and frozen-source changes', native, t => {
-  const bridged = bridgeCommits(t, true);
+  const bridged = bridgeCommits(t);
   let gaveUp = false;
   for (const engine of ['off', 'require']) {
     mode(engine);
@@ -255,9 +272,17 @@ for (const [writer, reader] of [['require', 'off'], ['off', 'require']]) {
     test('WAL v1 ' + writer + ' to ' + reader + ' after ' + step + ' restores and retries', native, t => {
       const f = fixture(t);
       const original = id(f.target);
+      const bridged = bridgeCommits(t);
+      let crashed = true;
       mode(writer);
-      assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: step + ':0' }),
-        { code: writer === 'require' ? crashCode : 'SIMULATED_CRASH' });
+      try {
+        const early = bridged.commit({ ...f, __testCrashAfter: step + ':0' }, writer);
+        assert.equal(early, null, 'the simulated crash never came: ' + JSON.stringify(early));
+        crashed = false;
+      } catch (error) {
+        if (error.code !== (writer === 'require' ? crashCode : 'SIMULATED_CRASH')) throw error;
+      }
+      if (!crashed) return bridged.judge();
       const rows = fs.readFileSync(path.join(f.walDir, 'wal.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
       assert.equal(rows.at(-1).state, step);
       for (const [i, row] of rows.entries()) {
@@ -270,14 +295,14 @@ for (const [writer, reader] of [['require', 'off'], ['off', 'require']]) {
       if (writer === 'require') assert.ok(fs.existsSync(path.join(f.walDir, 'wal.lock')));
       if (step === 'STEP2_ISOLATED') assert.equal(fs.existsSync(f.target), false);
       mode(reader);
-      const result = wal.recoverOrRollbackWal(f);
+      const result = bridged.recover(f, reader);
+      if (!result) return bridged.judge();
       assert.equal(result.code, 0, JSON.stringify(result));
       assert.equal(fs.existsSync(f.walDir), false);
       assert.equal(id(f.target), original);
       assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
       assert.equal(wal.recoverOrRollbackWal(f).note, 'no_wal');
       if (step !== 'STEP1_ISOLATING') assert.notEqual(id(path.join(result.archiveDir, 'old-0')), original);
-      const bridged = bridgeCommits(t, reader === 'off');
       const retry = bridged.commit(f, reader);
       if (!retry) return bridged.judge();
       assert.equal(retry.code, 0, JSON.stringify(retry));
