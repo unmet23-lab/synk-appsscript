@@ -104,9 +104,10 @@ function preview(ctx,store,v){
   const {id,item,count,price,date,time,terms,image,rush,rate,leadMinutes}=v;
   const previous=store.orders.find(o=>o.id===id);
   if(id&&(!previous||previous.version!==v.version))fail('주문이 바뀌었습니다. 다시 열어 주세요.');
-  if(!clean(item,48)||!item.trim()||!clean(terms,180)||typeof image!=='string'||image.length>240||
+  if(!clean(item,48)||!item.trim()||typeof terms!=='string'||!clean(terms.replace(/[\r\n\t]/g,' '),180)||typeof image!=='string'||image.length>240||
     !number(count,999,1)||!number(price,1e9,1)||!validDay(date)||!clock(time)||typeof rush!=='boolean'||
     !number(rate,100)||!rush&&rate!==0||leadMinutes!=null&&!number(leadMinutes,60000))fail('품목과 수량, 단가, 일정, 추가 요금과 공개 조건을 확인하세요. 연락처는 넣지 마세요.');
+  if(rush&&rate===0)fail('급행료를 1~100%로 입력하거나 급행 주문 선택을 해제하세요.');
   if(image){
     let url;
     try{url=new URL(image);}catch{}

@@ -78,7 +78,7 @@ function insights(ctx){
     const target=targets.length===1?targets[0][1]:null;
     const sample='[솔리오 실적] '+tag+' '+metric+' '+b[metric]+(metric==='매출'?'원':'건');
     const after=[goal,sample].filter(Boolean).join('\n');
-    if(!goal.split('\n').includes(sample)&&after.length<=300&&options.length<5)
+    if(!goal.split(/\r?\n/).includes(sample)&&after.length<=300&&options.length<5)
       options.push({id:hash(after),before:goal,after,key:'conversionGoal',reason:'같은 기간의 이전 '+metric+' '+a[metric]+
         (target?' / 기존 목표의 수치 '+target+'와 기간, 단위를 비교하세요.':' / 실적을 목표 아래에 기록합니다.')});
     if(+b.구매>=5&&+b.매출>+a.매출&&!channels.split(/[,，\n]/).map(s=>s.trim()).includes(b.채널)&&options.length<5){

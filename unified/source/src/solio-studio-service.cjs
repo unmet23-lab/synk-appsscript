@@ -69,6 +69,9 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan}){
     }else if(cmd==='link'){
       const order=data.orders.find(o=>o.id===value.id&&o.version===value.version);
       ensure(order&&!order.confirmed&&!order.change&&order.expires>now,'최신 조건으로 링크를 다시 발급하세요.');
+      const check=orders.availability(ctx,data.orders,order);
+      ensure(!check.reason,check.reason);
+      ensure((check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
       return {link:makeLink(order)};
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
       Object.assign(result,orders.modify(ctx,data,cmd,value,now));

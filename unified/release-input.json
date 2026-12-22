@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261222.2",
+  "buildId": "20261222.3",
   "version": "0.6.18",
   "releaseId": "platform-preview-0.6.18",
   "electronVersion": "44.10.0",
-  "sourceHash": "6dcec61c6893ef2b503d5a0cc7cf19e0147b9956b61fc8ef1d912d8de8303bd6",
+  "sourceHash": "b576e84d50993b6fd9b32cc6d98718a3a99d9cda9e5aed2219f1afc26bbeed96",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -4627,8 +4627,8 @@
     },
     {
       "path": "src/solio-studio-insights.cjs",
-      "bytes": 9037,
-      "sha256": "d5b6e1d5efb00ebe41a0619fcb9a2b26d79b84b921b797bce33fa7fb75fd86aa"
+      "bytes": 9040,
+      "sha256": "040728dc3318f71234979f3b86ee84b0dae1a68ce58fc188d51ff22b4e3053db"
     },
     {
       "path": "src/solio-studio-lessons.cjs",
@@ -4637,8 +4637,8 @@
     },
     {
       "path": "src/solio-studio-orders.cjs",
-      "bytes": 12613,
-      "sha256": "d4f030f5f64e9a0c248140bffa538c303c74f3ff6735692af56df39f8a5df028"
+      "bytes": 12772,
+      "sha256": "e3b86d2d698e65fb03af0b73613cff1e59202c9c2f6ded72ba93ba76d7130c1d"
     },
     {
       "path": "src/solio-studio-production.cjs",
@@ -4647,8 +4647,8 @@
     },
     {
       "path": "src/solio-studio-service.cjs",
-      "bytes": 5825,
-      "sha256": "265ec458a689a3843161b3d15a89b32089cab806b873908930f0a2ff89098f43"
+      "bytes": 6057,
+      "sha256": "1e17e6e014477e1c65f1f6c4259c96591dda0a9dab5e38f78bd5afaea32d1f99"
     },
     {
       "path": "src/solio-trade-order.cjs",
