@@ -390,6 +390,15 @@ def _stop_stack(c):
     require(not failure,'UNIT_STOP_FAILED')
     return {'stopped':True,'containerStopConfirmed':True,'unitsStopConfirmed':True}
 
+# Right after boot a healthy stack can miss one bounded probe: the app answers
+# after its 5 s limit, a command runs over, or a business DB is locked for 2 s.
+# Only those are measured again. A changed image, guard, mount or restart policy
+# and a spent or cancelled operation budget stay final on the first refusal.
+NOT_ANSWERING_YET=('CONTAINER_NOT_READY','CONTAINER_MISSING','APPLICATION_NOT_READY','HOST_COMMAND_FAILED')
+def not_answering_yet(e):
+    if isinstance(e,Rejected):return str(e) in NOT_ANSWERING_YET
+    return isinstance(e,subprocess.TimeoutExpired) or isinstance(e,sqlite3.OperationalError) and str(e)=='database is locked'
+
 def start_stack(c,config_path):
     try:
         with operation_budget(START_BUDGET_SECONDS):
@@ -411,13 +420,16 @@ def start_stack(c,config_path):
                     if not all(healthy(name) for name in names):run(['systemctl','stop',unit],100)
                 run(['systemctl','start',unit],180)
             # company-stack uses compose up --detach; systemd success does not
-            # mean Docker's initial health check has completed yet.
+            # mean Docker's initial health check has completed yet, and one late
+            # answer must not undo a stack that is up (2026-12-17, 2026-12-22).
+            # No measure begins after 60 s; one already begun may still pass.
             health_deadline=time.monotonic()+60
             while True:
                 try:result=durable_health(c);break
-                except Rejected as e:
-                    if str(e) not in ('CONTAINER_NOT_READY','CONTAINER_MISSING','APPLICATION_NOT_READY') or time.monotonic()>=health_deadline:raise
-                    time.sleep(min(2,max(.001,health_deadline-time.monotonic())))
+                except Exception as e:
+                    if not not_answering_yet(e):raise
+                    time.sleep(2)
+                    if time.monotonic()>=health_deadline:raise
             # stop_stack disables the active timers while fencing. Their enabled
             # boot setting alone does not resume backups after same-boot recovery.
             run(['systemctl','start',*TIMERS],30)

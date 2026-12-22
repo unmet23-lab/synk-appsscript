@@ -1,5 +1,5 @@
 """Local synthetic data tests. No cloud calls, Docker mutation or real unit start."""
-import importlib.util,json,pathlib,sqlite3,tempfile,unittest,shutil,subprocess,os,hashlib,signal,sys
+import contextlib,importlib.util,json,pathlib,sqlite3,tempfile,unittest,shutil,subprocess,os,hashlib,signal,sys
 from unittest.mock import patch
 
 HERE=pathlib.Path(__file__).resolve().parent
@@ -280,6 +280,61 @@ class HostContractTests(unittest.TestCase):
         with patch.object(host,'check_data'),patch.object(host,'run',return_value='inactive'),patch.object(host,'durable_health',side_effect=[host.Rejected('CONTAINER_NOT_READY'),{'durableHealthOk':True}]) as health,patch.object(host.time,'sleep') as sleep,patch.object(host,'stop_stack') as stop:
             self.assertTrue(host.start_stack(config(),host.CONFIG)['startCompleted'])
         self.assertEqual(health.call_count,2);sleep.assert_called_once();stop.assert_not_called()
+
+    def start_with_health(self,results,clock=None):
+        slept=[];ticks=iter(clock) if clock else None
+        with patch.object(host,'check_data'),patch.object(host,'run',return_value='inactive'),patch.object(host,'durable_health',side_effect=results) as health,patch.object(host.time,'sleep',side_effect=slept.append),patch.object(host,'stop_stack') as stop:
+            try:
+                if ticks is None:out=host.start_stack(config(),host.CONFIG)
+                else:
+                    with patch.object(host.time,'monotonic',side_effect=lambda:next(ticks)),patch.object(host,'operation_budget',return_value=contextlib.nullcontext()):out=host.start_stack(config(),host.CONFIG)
+            except Exception as e:out=e
+        return out,health.call_count,len(slept),stop.call_count
+
+    def test_one_late_answer_after_boot_is_measured_again(self):
+        # The refusals the real probes raise when the app, a command or a DB is late.
+        late=[host.Rejected('HOST_COMMAND_FAILED'),host.Rejected('APPLICATION_NOT_READY'),subprocess.TimeoutExpired(['docker','exec'],10),sqlite3.OperationalError('database is locked')]
+        for e in late:
+            with self.subTest(e=repr(e)):
+                out,measured,slept,stopped=self.start_with_health([e,{'durableHealthOk':True}])
+                self.assertEqual((out['startCompleted'],measured,slept,stopped),(True,2,1,0))
+
+    def test_final_refusals_are_not_measured_again(self):
+        final=[host.Rejected(x) for x in ('CONTAINER_IMAGE_CHANGED','DOCKER_RESTART_BYPASS','COMPANY_HEALTHCHECK_REQUIRED','HOST_OPERATION_TIMEOUT','HOST_OPERATION_CANCELLED')]+[sqlite3.OperationalError('disk I/O error'),sqlite3.OperationalError('no such column: locked'),sqlite3.DatabaseError('file is not a database')]
+        for e in final:
+            with self.subTest(e=repr(e)):self.assertEqual(self.start_with_health([e,{'durableHealthOk':True}]),(e,1,0,1))
+
+    def test_answer_still_missing_after_a_minute_stops_the_stack(self):
+        late=[host.Rejected('HOST_COMMAND_FAILED') for _ in range(9)]
+        # The clock is read once before the first measure and once after each wait.
+        self.assertEqual(self.start_with_health(late,clock=[0,8,59.9,60]),(late[2],3,3,1))
+        # A wait that wakes just past the minute must not begin another measure.
+        self.assertEqual(self.start_with_health(late,clock=[0,60.001]),(late[0],1,1,1))
+
+    def test_healthy_answer_that_began_within_the_minute_is_kept(self):
+        # Undoing a stack that has just proved healthy is the very fault being fixed.
+        out,measured,slept,stopped=self.start_with_health([host.Rejected('HOST_COMMAND_FAILED'),{'durableHealthOk':True}],clock=[0,59.9])
+        self.assertEqual((out['startCompleted'],measured,slept,stopped),(True,2,1,0))
+
+    def test_late_command_before_the_final_health_still_stops_at_once(self):
+        def run(args,*a,**kw):
+            if args[:2]==['systemctl','start']:raise host.Rejected('HOST_COMMAND_FAILED')
+            return 'inactive'
+        with patch.object(host,'check_data'),patch.object(host,'run',run),patch.object(host,'durable_health') as health,patch.object(host,'stop_stack') as stop,self.assertRaisesRegex(host.Rejected,'HOST_COMMAND_FAILED'):host.start_stack(config(),host.CONFIG)
+        health.assert_not_called();stop.assert_called_once()
+
+    def test_real_late_probe_and_locked_db_are_recognised(self):
+        # Real subprocess and SQLite refusals, so the messages matched above cannot drift.
+        for args,limit in ((['-c','raise SystemExit(1)'],30),(['-c','import time;time.sleep(5)'],.2)):
+            with self.subTest(args=args),self.assertRaises(Exception) as got:host.run([sys.executable,*args],limit)
+            self.assertTrue(host.not_answering_yet(got.exception))
+        with tempfile.TemporaryDirectory() as folder:
+            path=pathlib.Path(folder)/'busy.sqlite';a=sqlite3.connect(path,isolation_level=None);b=sqlite3.connect(path,timeout=0,isolation_level=None)
+            try:
+                a.execute('BEGIN IMMEDIATE')
+                with self.assertRaises(sqlite3.OperationalError) as got:b.execute('BEGIN IMMEDIATE')
+                self.assertTrue(host.not_answering_yet(got.exception))
+            finally:a.close();b.close()
 
     def test_systemctl_timeout_stops_pending_start_job(self):
         def run(args,*a,**kw):
