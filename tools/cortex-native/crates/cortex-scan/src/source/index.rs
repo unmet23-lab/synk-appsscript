@@ -5,6 +5,9 @@ use super::*;
 use cortex_core::sha256_reader;
 use std::collections::BTreeMap;
 
+#[cfg(windows)]
+pub(super) type Index = HashMap<String, Arc<Doc>>;
+#[cfg(not(windows))]
 pub(super) type Index = BTreeMap<String, Arc<Doc>>;
 
 #[cfg(any(not(windows), test))]
@@ -85,15 +88,21 @@ fn decode(bytes: &[u8]) -> Option<Index> {
         return Some(Index::new());
     }
     let blocks: Vec<_> = body.split(",\n").collect();
-    let groups: Vec<Index> = blocks
+    let groups: Vec<BTreeMap<String, Arc<Doc>>> = blocks
         .into_par_iter()
         .map(|s| serde_json::from_str(&format!("{{{s}}}")).ok())
         .collect::<Option<_>>()?;
-    let mut result = Index::new();
+    // Group boundaries must stay in canonical order before switching to a
+    // lookup table. The sealed representation and export order are unchanged.
+    if groups.iter().any(BTreeMap::is_empty)
+        || groups.windows(2).any(|pair| {
+            pair[0].keys().next_back() >= pair[1].keys().next()
+        })
+    {
+        return None;
+    }
+    let mut result = Index::with_capacity(groups.iter().map(BTreeMap::len).sum());
     for group in groups {
-        if group.is_empty() || result.keys().next_back() >= group.keys().next() {
-            return None;
-        }
         result.extend(group);
     }
     Some(result)
@@ -203,4 +212,27 @@ fn local_installations_do_not_change_the_sealed_index() {
         docs.insert(name.to_owned(), Arc::new(Doc::default()));
     }
     assert_eq!(export(&docs).unwrap(), clean);
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn sealed_windows_index_rejects_unsorted_duplicate_and_empty_groups() {
+    let mut docs = HashMap::new();
+    for i in 0..49 {
+        docs.insert(format!("file{i:02}.js"), Arc::new(Doc::default()));
+    }
+    let rows = export(&docs).unwrap();
+    let header = prefix();
+    let (first, last) = rows
+        .strip_prefix(&header)
+        .unwrap()
+        .strip_suffix("\n}}")
+        .unwrap()
+        .split_once(",\n")
+        .unwrap();
+    assert_eq!(decode(rows.as_bytes()).unwrap().len(), docs.len());
+    for (left, right) in [(last, first), (first, first), (last, last), ("", last), (first, "")] {
+        let malformed = [header.as_str(), left, ",\n", right, "\n}}"].concat();
+        assert!(decode(malformed.as_bytes()).is_none());
+    }
 }
