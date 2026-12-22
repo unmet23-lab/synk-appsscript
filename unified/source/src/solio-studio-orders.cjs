@@ -1,0 +1,186 @@
+'use strict';
+
+const {randomBytes}=require('node:crypto');
+const {validDay,minute,shopNote}=require('./solio-order-shop.cjs');
+const {capacity}=require('./solio-order-desk.cjs');
+const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
+const fail=message=>{throw Error(message);};
+const clock=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
+const number=(n,max,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+const contact=s=>/@|(?:\d[\s_().+\-]*){9}|[\p{Cc}\p{Cf}]/u.test(s.normalize('NFKC')
+  .replace(/(?<!\d)20\d\d[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])\s+(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)/g,'날짜'));
+const clean=(s,max)=>typeof s==='string'&&s.length<=max&&!contact(s)&&!/[<>]|https?:/i.test(s);
+const same=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+const won=n=>n.toLocaleString('ko-KR')+'원';
+const dateAt=ms=>new Date(ms).toISOString();
+function catalog(ctx){
+  const prices=new Map();
+  for(const line of (ctx.canon.pricing||'').normalize('NFKC').split(/[;\n]/)){
+    const m=/^(.{1,48}?)(?:\s*:\s*|\s+)(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})\s*원$/.exec(line.trim());
+    if(!m||!clean(m[1],48)||/추가금|할인|예약금|수수료|한도/.test(m[1]))continue;
+    const item=m[1].trim(),key=same(item),price=Number(m[2].replaceAll(',',''));
+    if(key&&price)prices.set(key,prices.has(key)?null:{item,price});
+  }
+  return [...prices.values()].filter(Boolean).slice(0,80);
+}
+function parse(ctx,raw){
+  if(typeof raw!=='string'||!raw.trim()||raw.length>12000)fail('고객이 요청한 부분을 12,000자 안에서 선택하세요.');
+  const text=raw.normalize('NFKC'),note=cakeNote(text);
+  const info=note&&shopNote(note,text,ctx);
+  let rest=same(text);
+  const items=[];
+  for(const row of catalog(ctx).sort((a,b)=>same(b.item).length-same(a.item).length)){
+    const key=same(row.item);
+    if(rest.includes(key)){items.push(row);rest=rest.replaceAll(key,' ');}
+  }
+  const counts=[...new Set([...stripUnitQuestions(text).matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(?:개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)].map(m=>+m[1]))];
+  const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
+  const stop=/취\s*소|쥐\s*소|환불|철회|하지\s*마|거절|안\s*할|(?<![가-힣])그만/.test(text);
+  const warning=stop?'취소나 거절 가능성이 있습니다. 새 견적을 만들지 말고 고객과 확인하세요.':
+    change?'변경 요청입니다. 기존 주문을 골라 변경 전후를 대조하세요.':
+    note?.review||items.length>1||counts.length>1?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
+  const [match,y,m,d]=text.match(/\b(20\d\d)[./-](\d\d?)[./-](\d\d?)(?!\d)/)||[];
+  const iso=match?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'';
+  const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)];
+  const time=times.length===1&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
+  return {warning,stop,change,counts,fields:stop?{}:{
+    item:!change&&items.length===1?items[0].item:'',price:!change&&items.length===1?items[0].price:null,
+    count:counts.length>1?null:info?.count||counts[0]||null,
+    date:validDay(info?.date)?info.date:validDay(iso)?iso:'',
+    time:clock(info?.time)?info.time:time}};
+}
+function settings(ctx){
+  const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim());
+  function read(name,regex){
+    const set=new Set(rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
+    if(ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
+    if(!set.size)return null;
+    const value=[...set][0],m=regex.exec(value);
+    if(set.size>1||!m)fail(name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
+    return m;
+  }
+  const hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
+  if(hours&&(!clock(hours[1])||!clock(hours[2])||hours[1]>=hours[2]))fail('영업시간을 확인하세요.');
+  const days=read('휴무일',/^(.+)$/)?.[1].split(/[,/\s]+/).filter(Boolean)||[];
+  if(days.some(s=>!validDay(s)&&!/^([일월화수목금토]요일|없음|연중무휴)$/.test(s)))fail('휴무일을 확인하세요.');
+  const prep=read('최소 준비시간',/^(\d{1,3})\s*시간$/);
+  const rule=ctx.canon.orderRules;
+  if(rule?.unavailable||rule?.planUnavailable||rule?.leadHours!=null&&
+    (!number(rule.leadHours,999)||prep&&+prep[1]!==rule.leadHours))fail('공방의 준비시간과 사업계획서를 확인하세요.');
+  const hoursNeeded=rule?.leadHours??(prep?+prep[1]:null);
+  return {hours,days,leadMinutes:hoursNeeded==null?null:hoursNeeded*60,limit:+(read('시간당 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0),
+    dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0)};
+}
+function availability(ctx,orders,order){
+  const rules=settings(ctx), now=minute(ctx.today,ctx.nowHHmm);
+  const booked=Object.entries(ctx.state).filter(([k,o])=>k.startsWith('order_')&&['reserved','paid','picked'].includes(o?.stage));
+  for(const o of orders)if(o.id!==order.id&&o.confirmed)booked.push([o.id,o]);
+  const windows=ctx.tables.예약가능||[],held=ctx.tables.취소자리||[];
+  function unavailable(date,time){
+    if(minute(date,time)<=now+Math.max(rules.leadMinutes||0,order.leadMinutes||0))return '준비시간이 부족하거나 이미 지난 시각입니다.';
+    if(rules.days.includes(date)||rules.days.includes('일월화수목금토'[new Date(date).getUTCDay()]+'요일'))return '휴무일입니다.';
+    if(rules.hours&&(time<rules.hours[1]||time>=rules.hours[2]))return '영업시간을 벗어납니다.';
+    const hits=rows=>{
+      const day=rows.filter(r=>r.날짜===date).map(r=>[String(r.시작).padStart(5,'0'),String(r.종료).padStart(5,'0'),r.예약창]);
+      if(day.some(([a,b])=>!clock(a)||!clock(b)||a>=b))fail('예약표의 시각을 확인하세요.');
+      return day.filter(([a,b])=>a<=time&&time<b);
+    };
+    const slots=hits(windows);
+    if(windows.length&&(slots.length!==1||slots[0][2]!=='공개')||hits(held).length)return '예약표에서 받을 수 있는 시각을 확인하세요.';
+    return capacity(booked,'',{...rules,date,time,count:order.count});
+  }
+  const reason=unavailable(order.date,order.time),options=[];
+  if(reason&&(rules.hours||windows.length)&&(order.leadMinutes!=null||rules.leadMinutes!=null)){
+    const start=minute(order.date,order.time);
+    for(let i=1;i<=48&&options.length<3;i++)for(const delta of [i,-i]){
+      const stamp=dateAt((start+delta*30)*60000),date=stamp.slice(0,10),time=stamp.slice(11,16);
+      if(date<order.date||options.length>=3||unavailable(date,time))continue;
+      options.push({date,time});
+    }
+  }
+  return {reason,options,leadMinutes:rules.leadMinutes};
+}
+function preview(ctx,store,v){
+  const {id,item,count,price,date,time,terms,image,rush,rate,leadMinutes}=v;
+  const previous=store.orders.find(o=>o.id===id);
+  if(id&&(!previous||previous.version!==v.version))fail('주문이 바뀌었습니다. 다시 열어 주세요.');
+  if(!clean(item,48)||!item.trim()||!clean(terms,180)||typeof image!=='string'||image.length>240||
+    !number(count,999,1)||!number(price,1e9,1)||!validDay(date)||!clock(time)||typeof rush!=='boolean'||
+    !number(rate,100)||!rush&&rate!==0||leadMinutes!=null&&!number(leadMinutes,60000))fail('품목과 수량, 단가, 일정, 추가 요금과 공개 조건을 확인하세요. 연락처는 넣지 마세요.');
+  if(image){
+    let url;
+    try{url=new URL(image);}catch{}
+    let unsafe=true;
+    try{const decoded=decodeURIComponent(image);unsafe=contact(decoded)||/%[0-9a-f]{2}/i.test(decoded);}catch{}
+    if(unsafe||url?.protocol!=='https:'||url.username||url.password||url.search||url.hash)fail('공개 시안은 연락처, 인증 정보와 쿼리가 없는 https 주소만 쓰세요.');
+  }
+  const amount=Math.round(price*count*(100+rate)/100);
+  if(!number(amount,1e12,1))fail('전체 금액을 확인하세요.');
+  const order={id,version:(previous?.version||0)+1,item:item.trim(),count,date,time,terms:terms.trim(),image,price,amount,rush,rate,leadMinutes:leadMinutes??null};
+  const check=availability(ctx,store.orders,order);
+  if(check.leadMinutes!=null)order.leadMinutes=Math.max(order.leadMinutes||0,check.leadMinutes);
+  const options=check.options, original=catalog(ctx).find(p=>same(p.item)===same(order.item));
+  if(original)order.item=original.item;
+  const others=catalog(ctx).filter(p=>p.item!==order.item).slice(0,3);
+  return {order,reason:check.reason,options,others,previous,
+    priceWarning:original&&price!==original.price?'등록 단가 '+won(original.price)+'와 다릅니다.':'',
+    draft:check.reason?options.length?'요청하신 시간은 어렵습니다. '+options.map(o=>o.date+' '+o.time).join(' 또는 ')+' 중 편한 시간이 있으실까요?':'다른 수령 시간을 알려 주시면 확인해 드리겠습니다.':
+      order.item+' '+count+'개를 '+date+' '+time+'에 준비하는 조건으로 '+won(amount)+'입니다.'+(rush?' 급행료 '+rate+'%를 포함했습니다.':'')+(terms?'\n'+terms:'')};
+}
+function proposals(store){
+  const items=new Set(store.orders.filter(o=>o.rush).map(o=>o.item)),list=[];
+  for(const item of items){
+    const rows=store.orders.filter(o=>o.item===item&&o.rush).slice(-30);
+    const counts=new Map();
+    for(const row of rows)if(row.rate&&!row.learned)counts.set(row.rate,(counts.get(row.rate)||0)+1);
+    const [rate,n]=[...counts].sort((a,b)=>b[1]-a[1])[0]||[];
+    if(n>=3&&n>rows.length/2)list.push({item,rate,n,total:rows.length});
+  }
+  return list;
+}
+function modify(ctx,store,action,v,now){
+  const old=store.orders.find(o=>o.id===v.id);
+  if(action==='rule'){
+    const candidate=proposals(store).find(r=>r.item===v.item&&r.rate===v.rate);
+    if(typeof v.enable!=='boolean')fail('급행료 설정을 확인하세요.');
+    const existing=store.rules.some(r=>r.item===v.item&&r.rate===v.rate);
+    if(v.enable&&existing)return {};
+    if(v.enable?!candidate:!existing)fail('현재 추천을 다시 확인하세요.');
+    store.rules=store.rules.filter(r=>r.item!==v.item);
+    if(v.enable===true&&candidate)store.rules.push({item:v.item,rate:v.rate});
+    return {};
+  }
+  if(action==='issue'){
+    if(v.approved!==true||!old&&store.orders.length>=120)fail('조건을 확인하고 저장 한도를 확인하세요. 최대 120건입니다.');
+    const {order,reason,priceWarning}=preview(ctx,store,v);
+    if(priceWarning&&v.checkedDifference!==priceWarning)fail('단가표와 다른 가격을 다시 확인하세요.');
+    if(reason)fail(reason);
+    if(old?.confirmed&&v.replace!==true)fail('확정된 예약을 다시 여는 데 동의해 주세요.');
+    order.id=old?.id||randomBytes(8).toString('hex');
+    order.expires=Math.min(now+7*86400000,new Date(order.date+'T'+order.time+':00').getTime()-(order.leadMinutes||0)*60000);
+    if(order.expires<=now)fail('이미 준비가 시작되어야 하는 주문입니다.');
+    order.learned=order.rush&&store.rules.some(r=>r.item===order.item&&r.rate===order.rate);
+    const link=require('./solio-studio-confirm.cjs').makeLink(order);
+    store.orders=store.orders.filter(o=>o!==old).concat(order);
+    return {link};
+  }
+  if(!old||old.version!==v.version)fail('주문을 다시 확인하세요.');
+  if(action==='remove'){
+    if(v.approved!==true||v.confirmed!==!!old.confirmed||v.change!==!!old.change)fail('최신 상태에서 삭제를 다시 확인하세요.');
+    store.orders=store.orders.filter(o=>o!==old);return {};
+  }
+  if(old.confirmed||old.change)fail('이미 처리한 회신입니다.');
+  const reply=require('./solio-studio-confirm.cjs').readReply(old,v.reply,now);
+  if(action==='accept'){
+    if(v.approved!==true)fail('고객과 회신 내용을 대조하세요.');
+    if(reply.status==='confirmed'){
+      if(/예약금|선금|계약금|선입금|입금|선결제/.test(old.terms)&&v.paymentChecked!==true)
+        fail('입금 조건을 원래 거래 내역에서 먼저 확인하세요.');
+      const {reason}=availability(ctx,store.orders,old);
+      if(reason)fail(reason);
+      old.confirmed=true;
+    }else old.change=true;
+  }
+  return {reply};
+}
+module.exports={parse,preview,modify,proposals,catalog};

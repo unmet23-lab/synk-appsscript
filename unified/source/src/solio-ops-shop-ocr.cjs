@@ -32,6 +32,10 @@ while ($null -ne ($line = [Console]::ReadLine())) {
     if ($decoder.PixelWidth -gt 4096 -or $decoder.PixelHeight -gt 4096 -or $decoder.PixelWidth * $decoder.PixelHeight -gt 10000000) { throw 'size' }
     $bitmap = Wait-Operation ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
     $result = Wait-Operation ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+    if ($captureOnly) {
+      foreach ($row in $result.Lines) { [Console]::WriteLine($row.Text) }
+      break
+    }
     $prices = foreach ($row in $result.Lines) {
       if ($row.Text -match '[\uC6D0\u20A9]') { $row.Text -replace '\s+','' }
     }
@@ -45,11 +49,11 @@ while ($null -ne ($line = [Console]::ReadLine())) {
 }
 `;
 
-async function windowsOcr(batch, signal) {
+async function windowsOcr(batch, signal, captureOnly=false) {
   if (process.platform !== 'win32') return '';
   const exe = win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   return new Promise(resolve => {
-    const child = execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', script],
+    const child = execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', (captureOnly?'$captureOnly=$true;':'')+script],
       { windowsHide: true, timeout: 9000, maxBuffer: 256 * 1024, signal },
       (error, output) => resolve(error ? '' : output));
     child.stdin.on('error', () => {}); // 언어팩이 없거나 취소되면 파이프가 먼저 닫힌다.
@@ -78,4 +82,13 @@ async function imagePrices(files, signal, recognize = windowsOcr) {
   return prices;
 }
 
-module.exports = { imagePrices };
+async function readCapture(encoded,signal){
+  if(signal?.aborted||typeof encoded!=='string'||encoded.length>8*1024*1024||
+    !/^[a-zA-Z0-9+/]+={0,2}$/.test(encoded))return '';
+  const bytes=Buffer.from(encoded,'base64');
+  if(!bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))&&
+     !bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex')))return '';
+  const text=(await windowsOcr([{bytes}],signal,true)).trim();
+  return !signal?.aborted&&text.length<=12000?text:'';
+}
+module.exports = { imagePrices,readCapture };

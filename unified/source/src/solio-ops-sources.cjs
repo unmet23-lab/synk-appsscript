@@ -43,8 +43,9 @@ function callRows(calls){
   }
   return rows;
 }
-function fromApp({plan,sites,estimate,calls},notices){
+function fromApp({plan,sites,estimate,calls,orderRules},notices){
   const canon={};
+  if(orderRules)canon.orderRules=orderRules;
   if(plan?.ok){
     for(const section of ['identity','essence','audience','taste'])
       for(const [key,value] of Object.entries(plan.canon?.[section]||{}))

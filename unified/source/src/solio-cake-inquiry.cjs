@@ -13,6 +13,9 @@ function currentText(raw){
   return String(raw||'').normalize('NFKC').replace(/\r/g,'')
     .split(/^\s*(?:>|--\s*$|(?:On .+ wrote|From|보낸\s*사람|발신자)\s*:|[-_]{2,}\s*(?:Original Message|Forwarded message|원본 메시지)|.+님이 작성)/im)[0].trim();
 }
+function stripUnitQuestions(text,review=()=>{}){
+  return text.replace(/(?<![\d가-힣])(?<!\d[.,])(?:한|1)[ \t]*(?:개|판)[ \t]*(?:에|당)[ \t]*(?=얼마|₩\s*\d|\d[\d,.]*[ \t]*(?:만|천|백|원|[~～-]\s*\d))/g,()=>{review();return ' ';});
+}
 function extract(raw,subject=''){
   let text=currentText(raw);
   if(!text||text.length>=16000)return null;
@@ -59,6 +62,9 @@ function extract(raw,subject=''){
   text=text.replace(/(오전|오후|저녁|아침|낮)\s*(열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시(?!간)/g,
     (_,period,n)=>period+' '+hours.indexOf(n)+'시');
   // Exclude ancillary items and prices before matching numeric dates and quantities.
+  // "2개, 한 개에 42,000원 맞죠?" has one ordered quantity. Keep
+  // the price question for owner review even when the menu is unambiguous.
+  text=stripUnitQuestions(text,()=>{review=true;});
   text=text.replace(/(?:초|토퍼|봉투|포크|포장지|상자|박스)(?:도|는|를)?\s*(?:\d+|한|두|세|네|다섯)\s*개/g,' ')
     .replace(/(?:예산|가격|금액|비용|단가)\s*[:은는]?\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s*(?:만\s*원?|천\s*원|원|%|kg|cm|그램)/gi,' ')
     .replace(/(?<![\d-])\d{1,2}\s*[-~～/]\s*\d{1,2}\s*(?:사이즈|크기|호|개|판|시|인분|kg)/gi,()=>{review=true;return ' ';});
@@ -189,4 +195,4 @@ function projectOrder(thread,enabled,canon){
   const {summary,draft}=describe(info);
   return {...plain,reason:summary,replyDraft:draft,status:draft?'reply':'review'};
 }
-module.exports={cakeShop,cakeNote,fromMessage,caseNote,describe,projectOrder};
+module.exports={cakeShop,cakeNote,fromMessage,caseNote,describe,projectOrder,stripUnitQuestions};

@@ -1128,6 +1128,7 @@ function phoneCalls(){
 }
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
+    savePlan:value=>handWiredCall('synk:solio-canon-act',['save',value],()=>solioCanon().save(value)),
     cakeInbox:require('./solio-cake-inbox.cjs').cakeClient({getAccessToken:()=>auth.getAccessToken()}),
     setWatch:(enable,key,keep)=>handWiredCall('synk:open-estimate',[],()=>estimateWindow?.setWatch(enable,key,keep)),
     setupMail:install=>handWiredCall('synk:open-estimate',[],()=>install?estimateWindow?.install():estimateWindow?.available()),
@@ -1139,7 +1140,13 @@ function solioOps(){
         handWiredCall('synk:open-estimate',[],()=>estimateWindow?.opsSnapshot()),
         Promise.resolve().then(()=>phoneCalls().snapshot()),
       ]);
-      return {plan:plan.value,sites:sites.value,estimate:estimate.value,calls:calls.value};
+      let orderRules;
+      try{
+        const {ruleStore,limits}=require('./estimate-chat-rules.cjs');
+        const owner=estimateBinding()?.owner;
+        if(owner)orderRules=limits(ruleStore(path.join(app.getPath('userData'),'Estimate'),owner).snapshot());
+      }catch{orderRules={unavailable:true};}
+      return {plan:plan.value,sites:sites.value,estimate:estimate.value,calls:calls.value,orderRules};
     },
     marketingVideo:()=>require('./solio-shortform-render.cjs').createFfmpeg(solioShortformFfmpeg()),
     open:dir=>shell.openPath(dir),

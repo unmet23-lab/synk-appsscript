@@ -127,8 +127,13 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
       const [a,b,...rest]=hours.split(/\s*[~-]\s*/);
       if(hours&&(!validTime(a)||!validTime(b)||rest.length||a>time||b<=time))warnings.push('영업시간을 확인해 주세요.');
       if(tables.예약가능?.length){
-        const hit=tables.예약가능.filter(r=>r.날짜===date&&r.시작<=time&&time<r.종료);
-        if(hit.length!==1||hit[0].예약창!=='공개'||!validTime(hit[0].시작)||!validTime(hit[0].종료))
+        // Spreadsheet clocks may use H:MM. Apply the same rule to both actual and proposed orders.
+        const clock=value=>/^\d:\d\d$/.test(value)?'0'+value:value;
+        const windows=tables.예약가능.filter(r=>r.날짜===date).map(r=>({
+          start:clock(r.시작),end:clock(r.종료),open:r.예약창==='공개'
+        }));
+        const hit=windows.filter(r=>r.start<=time&&time<r.end);
+        if(hit.length!==1||!hit[0].open||windows.some(r=>!validTime(r.start)||!validTime(r.end)||r.start>=r.end))
           warnings.push('공개된 예약 시간을 확인할 수 없습니다.');
       }
     }

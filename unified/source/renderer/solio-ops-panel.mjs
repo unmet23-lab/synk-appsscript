@@ -1,3 +1,4 @@
+import {openStudio} from './solio-studio-view.mjs';
 export const KIND_LABELS = Object.freeze({
   lead: '놓친 매출',
   balance: '변경 견적과 잔금',
@@ -1090,7 +1091,9 @@ function createPanelCore(options = {}, mountTarget = null) {
     return true;
   });
 
+  let dismissStudio=null;
   function clearSensitiveState() {
+    dismissStudio?.();dismissStudio=null;
     state.data = null;
     state.loading = false;
     state.pendingLabel = '';
@@ -1267,6 +1270,7 @@ function createPanelCore(options = {}, mountTarget = null) {
   }
 
   function cleanup() {
+    dismissStudio?.();dismissStudio=null;
     if (state.disposed) return;
     state.disposed = true;
     state.accountEpoch += 1;
@@ -1298,6 +1302,7 @@ function createPanelCore(options = {}, mountTarget = null) {
   }
 
   function handleKeyDown(e) {
+    if(dismissStudio)return;
     if (!state.disposed && e.repeat && e.key === 'Enter') {
       e.preventDefault?.();
       e.stopPropagation?.();
@@ -2044,7 +2049,7 @@ function createPanelCore(options = {}, mountTarget = null) {
 
     syncWindowBarOffset(doc);
     if (typeof queueMicrotask === 'function') queueMicrotask(() => syncWindowBarOffset(doc));
-    const subbarNode = data && (isConnected || Array.isArray(data.cards) && data.cards.length > 0)
+    const subbarNode = data
       ? makeEl(doc, 'div', { className: 'sops-subbar' }, [
           makeEl(doc, 'span', {
             text: isConnected
@@ -2052,6 +2057,14 @@ function createPanelCore(options = {}, mountTarget = null) {
               : '정산과 월 보고서만 선택한 달 기준입니다. 폴더가 연결되지 않아 저장할 때 위치를 묻습니다.',
           }),
           makeEl(doc, 'div', { className: 'sops-subbar-actions' }, [
+            makeEl(doc, 'button', {
+              type:'button',className:'sops-btn',text:'주문과 업무',disabled:state.loading,
+              dataset:{opsAction:'studio'},
+              onClick:()=>{if(!dismissStudio)dismissStudio=openStudio(doc,api,state.data.revision,()=>{
+                dismissStudio=null;
+                if(!state.disposed)void requestSnapshot();
+              });},
+            }),
             makeEl(doc, 'button', {
               type: 'button',
               className: 'sops-btn sops-btn-ghost',
