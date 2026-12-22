@@ -174,6 +174,28 @@ test('실패 갈래: 기록의 글 대신 정해진 말만 고른다 — 메일 
   assert.equal(예약.예약큐까닭('=== 편 요약 보내기 시작 ===\n정상 끝\n'), '', '[실행 오류]가 없으면 붙이지 않는다');
 });
 
+test('창이 뜨는 예약: 콘솔 프로그램을 바로 건 켜진 예약만 고르고(12-22), 창 없는 실행기 · pythonw · wscript와 꺼 둔 예약은 두고, 아침 점검 줄에 이름을 적는다', (t) => {
+  const 꼴 = (name, action, state = 'Ready') => ({ name, path: `\\${name}`, state, lastRun: '', lastResult: 0, action });
+  const 뜸 = [
+    꼴('가', 'C:\\Program Files\\nodejs\\node.exe "C:\\ops\\tools\\academy-cohort\\daily.cjs"'),
+    꼴('나', 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -WindowStyle Hidden -Command "& node.exe x"'),
+    꼴('다', 'cmd.exe /c chcp 65001 >nul & "C:\\Program Files\\nodejs\\node.exe" "tools\\x.js"'),
+    꼴('라', '"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -File x.ps1'),
+    꼴('마', 'node tools/x.js'),
+  ];
+  const 안뜸 = [
+    꼴('바', 받기동작), 꼴('사', 갱신동작), 꼴('아', 큐동작), 꼴('자', 클로드('회차')),
+    꼴('차', 'C:\\Windows\\System32\\wscript.exe "C:\\ops\\run.vbs"'), 꼴('카', 'C:\\Windows\\System32\\conhost.exe --headless node.exe x.js'),
+    꼴('타', 뜸[0].action, 'Disabled'), 꼴('파', ''),
+  ];
+  assert.deepEqual(예약.창뜨는예약([...뜸, ...안뜸]).map((x) => x.name), ['가', '나', '다', '라', '마']);
+  const 파일 = path.join(tmp(t), '이력.json');
+  const 기록예약 = 꼴(예약.기록예약이름, 받기동작);
+  const 보기 = (작업들) => 예약.점검({ 지금: new Date('2026-12-22T00:00:00.000Z'), 상태파일: 파일, 기록폴더: null, 가동초: 600, 조회: () => [기록예약, ...작업들] });
+  assert.deepEqual(보기(안뜸), []);
+  assert.deepEqual(보기(뜸.slice(0, 2)), ['돌 때마다 검은 창이 뜨는 예약 2개: 가, 나 — tools/lib/숨김실행찾기.ps1로 창 없이 다시 건다']);
+});
+
 test('점검은 이력을 쓰지 않고 지금 결과를 더해 보기만 한다(GPT GA6) · 기록이 잠금 안에서 읽고 쓴다(GA2 · GA3) · 이력을 못 읽거나 깨졌을 때(GPT GA7 · GA8) · 기록 예약이 없거나 꺼졌거나 멈췄을 때(GPT GA17 · 카본 A2)', (t) => {
   const d = tmp(t);
   const 파일 = path.join(d, '예약결과', '이력.json');

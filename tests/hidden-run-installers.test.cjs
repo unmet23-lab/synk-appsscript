@@ -36,6 +36,9 @@ const PS1_FILES = [
   'tools/판본뜻복구설치.ps1',
   'tools/돈장부예약/install-task.ps1',
   'tools/운영사본/예약옮기기.ps1',
+  'tools/academy-cohort/daily-schedule.ps1',
+  'tools/academy-cohort/notice-schedule.ps1',
+  'tools/솔리오마케팅/매일등록.ps1',
 ];
 
 const CARD_FILES = [

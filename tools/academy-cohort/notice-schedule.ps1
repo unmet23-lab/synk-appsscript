@@ -10,9 +10,12 @@ $start = (Get-Date).AddMinutes(2)
 if ($start -ge $end) { throw '1기 운영 기간이 지났습니다.' }
 $name = 'SYNK SHIFT 1기 신청 대조'
 if(Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue){ throw '같은 이름의 예약이 있습니다. 기존 예약을 확인하세요.' }
-$node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+$ops = Join-Path $env:LOCALAPPDATA 'synk/ops/SYNK-appsscript'
+. (Join-Path $ops 'tools/lib/숨김실행찾기.ps1')
+# node를 바로 등록하면 돌 때마다 검은 창이 맨 앞에 뜬다(12-22). 창 없는 실행기로 등록한다.
+$hidden = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $run -LimitSeconds 280
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action = New-ScheduledTaskAction -Execute $node -Argument ('"'+$run+'"') -WorkingDirectory (Split-Path -Parent $run)
+$action = New-ScheduledTaskAction -Execute $hidden.Execute -Argument $hidden.Arguments -WorkingDirectory $ops
 $trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration ($end-$start)
 $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden

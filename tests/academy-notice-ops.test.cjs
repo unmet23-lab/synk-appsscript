@@ -19,7 +19,10 @@ test('1기 대조 예약은 운영 사본의 실행기만 호출하고 승인 �
  }
  assert.doesNotMatch(script,/experiences[\\/]academy-cohort/);
  const action=script.split(/\r?\n/).filter(l=>l.includes('New-ScheduledTaskAction'));
- assert.deepEqual(action,[`$action = New-ScheduledTaskAction -Execute $node -Argument ('"'+$run+'"') -WorkingDirectory (Split-Path -Parent $run)`]);
+ assert.deepEqual(action,['$action = New-ScheduledTaskAction -Execute $hidden.Execute -Argument $hidden.Arguments -WorkingDirectory $ops']);
+ assert.deepEqual(script.split(/\r?\n/).filter(l=>l.includes('Resolve-SynkHiddenRunAction')),
+   ['$hidden = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $run -LimitSeconds 280'],'창 없는 실행기에 승인 인수를 넘기지 않는다');
+ assert.ok(runner.includes("process.stdout.isTTY?text:text.split('\\n\\n',2).join('\\n')"),'예약 기록에는 안내 본문과 승인 번호가 남지 않는다');
  const imports=[...runner.matchAll(/(?:import|require)\s*\(\s*['"]([.][^'"]+)['"]\s*\)/g)].map(m=>m[1]);
  assert.deepEqual(imports.sort(),['../../experiences/academy-cohort/core.js','../../experiences/academy-cohort/notices.cjs',
    '../문의답장/실행.mjs','../작업실예약.js'].sort());

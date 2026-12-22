@@ -514,6 +514,29 @@ test('자동 감시가 전체 중지와 복구를 한 번씩 알리고 실패한
   가능 = 1;
   실행();
   실행();
-  assert.equal(시도, 3);
+  assert.equal(시도, 2, '복구는 기록만 남기고 화면에 띄우지 않는다');
   assert.equal(fs.readFileSync(path.join(폴더, '자동감시', '변화.jsonl'), 'utf8').trim().split('\n').length, 4);
+});
+
+test('자동 감시는 저절로 풀리는 오류와 복구를 기록만 하고, 사람이 할 일이 새로 생긴 계정만 화면에 알린다(12-22)', t => {
+  const { 점검 } = require('../tools/오리진태스크감시.js');
+  const 폴더 = 임시(t);
+  const 알린것 = [];
+  const 보기 = (...상태들) => {
+    const 계정 = 상태들.map((상태, i) => ({ 키: 'ab'[i], 상태 }));
+    return 점검({ 폴더, 읽기: () => ({ 가능: 계정.filter(x => x.상태 === '가능').length, 계정, 대체가능: true }), 알리기: 문장 => { 알린것.push(문장); return true; } });
+  };
+  보기('가능', '가능');
+  for (const 상태 of ['서버오류', '화면다름', '권한창', '빈답', '한도']) { 보기('가능', 상태); 보기(상태, 상태); 보기('가능', '가능'); }
+  assert.deepEqual(알린것, []);
+  const 줄들 = fs.readFileSync(path.join(폴더, '자동감시', '변화.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x));
+  assert.ok(줄들.filter(x => x.문장).length >= 15, '조용한 변화도 문장과 함께 기록에는 남는다');
+  보기('가능', '사람 확인');
+  assert.equal(알린것.length, 1);
+  assert.match(알린것[0], /사람 확인 감지/);
+  보기('서버오류', '사람 확인');
+  보기('가능', '사람 확인');
+  assert.equal(알린것.length, 1, '이미 알린 계정은 다른 계정이 오갈 때 다시 알리지 않는다');
+  보기('구독 종료', '사람 확인');
+  assert.equal(알린것.length, 2);
 });

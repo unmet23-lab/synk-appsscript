@@ -42,7 +42,8 @@ async function run() {
     '승인 대기 '+cards.length+'건, 확인 필요 '+pending.length+'건. 자동 발송은 하지 않습니다.',
     ...pending,...cards.map(c=>[c.id+' 문의 '+c.inquiry,c.subject,c.body,'한 건 승인 번호 '+c.token].join('\n'))].join('\n\n');
   fs.writeFileSync(path.join(dir,'현재 안내.txt'),text,{mode:0o600});
-  console.log(text);
+  // 예약에서는 이 출력이 기록 파일로 남는다. 안내 본문과 승인 번호는 위 비공개 파일에만 두고 건수만 찍는다.
+  console.log(process.stdout.isTTY?text:text.split('\n\n',2).join('\n'));
 }
 run().catch(()=>{
   if(process.argv.length===2)fs.writeFileSync(path.join(dir,'현재 안내.txt'),phase+' 확인 필요. 이전 알림은 승인하지 마세요.');
