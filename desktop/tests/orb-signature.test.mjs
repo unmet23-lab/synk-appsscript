@@ -171,3 +171,42 @@ test('without a canvas nothing throws and play still resolves', async () => {
   sig.stop();
   assert.equal(sig.show(10), 1);
 });
+
+// When animation frames stall, reduced motion still observes the specified
+// hold and fade durations. A replaced transition cannot finish its successor.
+test('reduced shutter finishes within one extra frame even without animation frames', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { canvas, log } = fakeCanvas({ withRaf: true });
+  canvas.ownerDocument.defaultView.requestAnimationFrame = () => 1;
+  const sig = createOrbSignature(canvas, { getReducedMotion: () => true });
+  let ticks = 0, ends = 0;
+  const opts = { onTick: () => ticks++ };
+  const first = sig.play('quick', opts);
+  t.mock.timers.tick(100);
+  const second = sig.play('full', opts);
+  await first;
+  t.mock.timers.tick(259);
+  assert.equal(sig.phase, 'in');
+  t.mock.timers.tick(17);
+  assert.equal(sig.phase, 'hold');
+  await second;
+  assert.equal(ticks, 0);
+  const fade = () => sig.fade({ onDone: () => ends++ });
+  assert.equal(fade(), true);
+  t.mock.timers.tick(139);
+  assert.equal(sig.phase, 'out');
+  sig.stop();
+  const third = sig.play('quick', opts);
+  t.mock.timers.tick(276);
+  assert.equal(sig.phase, 'hold');
+  await third;
+  assert.equal(ends, 0);
+  assert.equal(fade(), true);
+  t.mock.timers.tick(139);
+  assert.equal(sig.phase, 'out');
+  t.mock.timers.tick(17);
+  assert.equal(sig.phase, 'off');
+  assert.equal(log.dirty, false);
+  t.mock.timers.tick(1000);
+  assert.equal(ends, 1);
+});
