@@ -1,0 +1,1728 @@
+[
+ {
+  "id": "u14-w01-1",
+  "item": "w01",
+  "step": 1,
+  "kind": "mean",
+  "ko": "노트북을 사기 전에 세 가게의 값을 [[비교]]했어요.",
+  "options": {
+   "ko": [
+    "모두 더하는 것",
+    "종이에 적어 두는 것",
+    "무엇이 같고 다른지 살펴보는 것",
+    "깎아 달라고 하는 것"
+   ],
+   "en": [
+    "adding them up",
+    "writing them down",
+    "looking at how they are alike or different",
+    "asking for a discount"
+   ],
+   "mn": [
+    "бүгдийг нь нэмэх",
+    "цаасан дээр бичиж авах",
+    "юу нь ижил, юу нь өөр болохыг үзэх",
+    "хямдруулахыг хүсэх"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「비교」는 둘 이상을 놓고 무엇이 같고 다른지 살펴보는 거예요. 값을 종이에 적기만 하는 것은 비교가 아니에요.",
+   "en": "「비교」 means looking at two or more things to see how they are alike or different. Just writing the prices down is not 「비교」.",
+   "mn": "「비교」 нь хоёр ба түүнээс олон зүйлийн юу нь ижил, юу нь өөр болохыг үзэхийг хэлдэг. Үнийг нь зүгээр бичиж авах нь 「비교」 биш."
+  }
+ },
+ {
+  "id": "u14-w01-2",
+  "item": "w01",
+  "step": 2,
+  "kind": "pick",
+  "ko": "두 영화의 길이를 [[ ]]해 보니 뒤에 본 영화가 30분 더 길었어요.",
+  "options": [
+   "차이",
+   "비교",
+   "증가",
+   "결정"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "두 영화를 놓고 어느 쪽이 더 긴지 살펴보았으니까 「비교」예요. 「차이」는 「차이가 나다」처럼 쓰고 「차이해 보다」라고는 하지 않아요.",
+   "en": "The speaker looked at two movies to see which was longer, so it is 「비교」 (compare). 「차이」 (difference) is used as in 「차이가 나다」, and you can't say 「차이해 보다」.",
+   "mn": "Хоёр киноны аль нь урт болохыг үзсэн тул 「비교」 (харьцуулах) зөв. 「차이」 (ялгаа) нь 「차이가 나다」 гэж хэрэглэгддэг, 「차이해 보다」 гэж хэлдэггүй."
+  },
+  "no": [
+   "why",
+   null,
+   {
+    "ko": "「증가」는 수나 양이 많아지는 것이에요. 두 영화의 길이는 변하지 않았어요.",
+    "en": "「증가」 is a number or amount going up. The two movies' lengths didn't change.",
+    "mn": "「증가」 нь тоо, хэмжээ нэмэгдэхийг хэлнэ. Хоёр киноны урт өөрчлөгдөөгүй."
+   },
+   {
+    "ko": "「결정」은 무엇을 하기로 정하는 것이에요. 영화의 길이는 우리가 정하는 것이 아니에요.",
+    "en": "「결정」 is making a decision. A movie's length isn't something we decide.",
+    "mn": "「결정」 нь шийдвэр гаргах гэсэн үг. Киноны уртыг бид шийддэггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w01-3",
+  "item": "w01",
+  "step": 3,
+  "kind": "type",
+  "ko": "작년 사진과 [[ ]]해 보니까 동생이 많이 컸어요.",
+  "hint": {
+   "ko": "둘을 놓고 무엇이 같고 다른지 본다는 뜻의 두 글자 말",
+   "en": "To look at two things and see how they are alike or different (two syllables)",
+   "mn": "Хоёр зүйлийн юу нь ижил, юу нь өөр болохыг үзэх гэсэн утгатай хоёр үетэй үг"
+  },
+  "accept": [
+   "비교",
+   "대조"
+  ],
+  "why": {
+   "ko": "작년 사진과 지금 모습을 함께 놓고 본 거라서 「비교」예요. 무엇과 비교하는지는 「-과」나 「-와」를 붙여서 말해요.",
+   "en": "The speaker is looking at last year's photo next to how the sibling looks now, so it is 「비교」 (compare). Add 「-과」 or 「-와」 to what you are comparing something with.",
+   "mn": "Өнгөрсөн жилийн зургийг одоогийн төрхтэй нь зэрэгцүүлж үзсэн тул 「비교」 (харьцуулах) болно. Юутай харьцуулж байгаагаа 「-과」 юм уу 「-와」 залгаж хэлдэг."
+  }
+ },
+ {
+  "id": "u14-w02-1",
+  "item": "w02",
+  "step": 1,
+  "kind": "mean",
+  "ko": "두 식당은 맛은 비슷한데 값은 [[차이]]가 커요.",
+  "options": {
+   "ko": [
+    "서로 다른 정도",
+    "서로 같은 점",
+    "깎아 주는 돈",
+    "전보다 오른 정도"
+   ],
+   "en": [
+    "difference",
+    "similarity",
+    "discount",
+    "rise"
+   ],
+   "mn": [
+    "ялгаа",
+    "ижил тал",
+    "хөнгөлөлт",
+    "өсөлт"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「차이」는 둘이 서로 다른 정도예요. 값이 전보다 올랐다는 말이 아니라 한 식당이 다른 식당보다 훨씬 비싸다는 말이에요.",
+   "en": "「차이」 is how much two things differ. The sentence doesn't say that prices went up; it says one restaurant is much more expensive than the other.",
+   "mn": "「차이」 нь хоёр зүйл хоорондоо хэр өөр болохыг хэлдэг. Үнэ нь өссөн гэсэн үг биш, нэг хоолны газар нь нөгөөгөөсөө хамаагүй үнэтэй гэсэн утгатай."
+  }
+ },
+ {
+  "id": "u14-w02-2",
+  "item": "w02",
+  "step": 2,
+  "kind": "pick",
+  "ko": "하린 선배와 저는 두 살 [[ ]]가 나요.",
+  "options": [
+   "비교",
+   "감소",
+   "증가",
+   "차이"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "두 사람의 나이가 두 살 다르니까 「차이가 나다」라고 해요. 「비교」는 둘을 놓고 살펴보는 일이라 「비교가 나다」라고 하지 않아요.",
+   "en": "Their ages are two years apart, so you say 「차이가 나다」 (to differ). 「비교」 is the act of comparing, and nobody says 「비교가 나다」.",
+   "mn": "Хоёр хүн хоёр насны зөрүүтэй тул 「차이가 나다」 (зөрүүтэй байх) гэж хэлнэ. 「비교」 нь харьцуулах үйлдэл тул 「비교가 나다」 гэж хэлдэггүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「감소」는 수가 적어지는 것이에요. 나이가 다르다는 뜻이 아니에요.",
+    "en": "「감소」 is a number going down. It doesn't mean that two ages are different.",
+    "mn": "「감소」 нь тоо багасахыг хэлнэ. Нас өөр гэсэн утгагүй."
+   },
+   {
+    "ko": "「증가」는 수가 많아지는 것이에요. 두 사람의 나이가 얼마나 다른지 말할 때는 쓰지 않아요.",
+    "en": "「증가」 is a number going up. You don't use it for how far apart two people's ages are.",
+    "mn": "「증가」 нь тоо нэмэгдэхийг хэлнэ. Хоёр хүний насны зөрүүг хэлэхэд хэрэглэдэггүй."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u14-w02-3",
+  "item": "w02",
+  "step": 3,
+  "kind": "type",
+  "ko": "두 문제집은 표지만 다르고 내용은 [[ ]]가 없어요.",
+  "hint": {
+   "ko": "둘이 서로 다른 정도를 뜻하는 두 글자 말",
+   "en": "How much two things differ from each other (two syllables)",
+   "mn": "Хоёр зүйл хоорондоо хэр өөр болохыг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "차이"
+  ],
+  "why": {
+   "ko": "표지만 다르고 안은 같으니까 내용은 「차이가 없다」고 해요. 다른 정도가 크면 「차이가 크다」, 작으면 「차이가 작다」고 해요.",
+   "en": "Only the covers are different and the inside is the same, so you say 「차이가 없다」 (there is no difference). A big difference is 「차이가 크다」 and a small one is 「차이가 작다」.",
+   "mn": "Зөвхөн хавтас нь өөр, доторх нь адилхан тул 「차이가 없다」 (ялгаа байхгүй) гэнэ. Ялгаа нь их бол 「차이가 크다」, бага бол 「차이가 작다」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w03-1",
+  "item": "w03",
+  "step": 1,
+  "kind": "mean",
+  "ko": "주말에 캠핑을 가는 가족이 [[증가]]하고 있습니다.",
+  "options": {
+   "ko": [
+    "수가 적어지는 것",
+    "수가 그대로인 것",
+    "돈을 많이 쓰는 것",
+    "수가 많아지는 것"
+   ],
+   "en": [
+    "going down in number",
+    "staying the same",
+    "spending a lot of money",
+    "going up in number"
+   ],
+   "mn": [
+    "тоо нь багасах",
+    "тоо нь хэвээр байх",
+    "их мөнгө зарцуулах",
+    "тоо нь нэмэгдэх"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「증가」는 수나 양이 전보다 많아지는 거라서, 캠핑을 가는 가족이 늘고 있다는 뜻이에요. 반대로 적어지는 것은 「감소」예요.",
+   "en": "「증가」 means a number or an amount goes up, so more and more families are going camping. The opposite, going down, is 「감소」.",
+   "mn": "「증가」 нь тоо, хэмжээ өмнөхөөсөө нэмэгдэхийг хэлдэг тул майхантай аялалд явдаг гэр бүл олширч байна гэсэн утгатай. Эсрэгээр нь багасахыг 「감소」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w03-2",
+  "item": "w03",
+  "step": 2,
+  "kind": "pick",
+  "ko": "며칠 동안 비가 많이 와서 강물의 양이 두 배로 [[ ]]했습니다.",
+  "options": [
+   "증가",
+   "감소",
+   "비교",
+   "차이"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "「두 배」는 전보다 많아졌다는 말이니까 「증가」예요. 「감소」는 양이 적어질 때 쓰는 말이라 「두 배로 감소하다」라고 하지 않아요.",
+   "en": "「두 배」 (twice as much) tells you there is more than before, so it is 「증가」 (increase). 「감소」 is for when an amount gets smaller, so 「두 배로 감소하다」 makes no sense.",
+   "mn": "「두 배」 (хоёр дахин их) гэдэг нь өмнөхөөсөө ихэссэнийг илтгэх тул 「증가」 (нэмэгдэх) зөв. 「감소」-г хэмжээ багасахад хэрэглэдэг тул 「두 배로 감소하다」 гэж хэлдэггүй."
+  },
+  "no": [
+   null,
+   "why",
+   {
+    "ko": "「비교」는 사람이 둘을 놓고 살펴보는 일이에요. 「강물의 양이 비교했습니다」라고 하지 않아요.",
+    "en": "「비교」 is a person looking at two things side by side. You don't say 「강물의 양이 비교했습니다」.",
+    "mn": "「비교」 нь хүн хоёр зүйлийг харьцуулж үзэх үйлдэл. 「강물의 양이 비교했습니다」 гэж хэлдэггүй."
+   },
+   {
+    "ko": "「차이」는 둘이 서로 다른 것이에요. 「차이하다」라는 말은 없어요.",
+    "en": "「차이」 is how two things differ. There is no verb 「차이하다」.",
+    "mn": "「차이」 нь хоёр зүйлийн ялгаа. 「차이하다」 гэдэг үг байхгүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w03-3",
+  "item": "w03",
+  "step": 3,
+  "kind": "type",
+  "ko": "날이 더워지면서 에어컨을 사는 사람이 조금씩 [[ ]]하고 있습니다.",
+  "hint": {
+   "ko": "수가 전보다 많아진다는 뜻의 두 글자 말",
+   "en": "To go up in number (two syllables)",
+   "mn": "Тоо нь өмнөхөөсөө нэмэгдэх гэсэн утгатай хоёр үетэй үг"
+  },
+  "accept": [
+   "증가"
+  ],
+  "why": {
+   "ko": "더워지면 에어컨을 사는 사람이 많아지니까 「증가」예요. 뉴스나 글에서는 「늘어나다」 대신 「증가하다」를 자주 써요.",
+   "en": "As it gets hotter, more people buy air conditioners, so it is 「증가」 (increase). News and formal writing often use 「증가하다」 instead of 「늘어나다」.",
+   "mn": "Халуун болохоор агаар сэрүүцүүлэгч авах хүн олширдог тул 「증가」 (нэмэгдэх) болно. Мэдээ, бичгийн хэлэнд 「늘어나다」 гэхийн оронд 「증가하다」 гэж их бичдэг."
+  }
+ },
+ {
+  "id": "u14-w04-1",
+  "item": "w04",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이 섬은 사는 사람이 해마다 [[감소]]해서 학교도 문을 닫았어요.",
+  "options": {
+   "ko": [
+    "수가 많아지는 것",
+    "수가 적어지는 것",
+    "나이가 많아지는 것",
+    "돈을 더 많이 버는 것"
+   ],
+   "en": [
+    "going up in number",
+    "going down in number",
+    "getting older",
+    "earning more money"
+   ],
+   "mn": [
+    "тоо нь нэмэгдэх",
+    "тоо нь багасах",
+    "нас нь ахих",
+    "илүү их мөнгө олох"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「감소」는 수나 양이 전보다 적어지는 거라서, 섬에 사는 사람이 줄고 있다는 뜻이에요. 많아지는 것은 「증가」예요.",
+   "en": "「감소」 means a number or an amount goes down, so fewer and fewer people live on this island. Going up is 「증가」.",
+   "mn": "「감소」 нь тоо, хэмжээ өмнөхөөсөө багасахыг хэлдэг тул энэ арал дээр амьдардаг хүн цөөрч байна гэсэн утгатай. Олшрохыг 「증가」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w04-2",
+  "item": "w04",
+  "step": 2,
+  "kind": "pick",
+  "ko": "겨울이 되면서 하루에 팔리는 아이스크림이 100개에서 20개로 [[ ]]했습니다.",
+  "options": [
+   "차이",
+   "증가",
+   "감소",
+   "비교"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "100개에서 20개로 적어졌으니까 「감소」예요. 「차이」는 두 수가 서로 다르다는 말이고 「차이하다」라는 말은 없어요.",
+   "en": "Sales fell from 100 to 20, so it is 「감소」 (decrease). 「차이」 (difference) only says that two numbers are not the same, and there is no verb 「차이하다」.",
+   "mn": "100-гаас 20 болж цөөрсөн тул 「감소」 (буурах) зөв. 「차이」 (зөрүү) нь хоёр тоо өөр гэдгийг л хэлдэг бөгөөд 「차이하다」 гэдэг үг байхгүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「증가」는 수가 많아질 때 써요. 여기서는 100개가 20개로 적어졌어요.",
+    "en": "「증가」 is for a number going up. Here 100 went down to 20.",
+    "mn": "「증가」-г тоо нэмэгдэхэд хэрэглэдэг. Энд 100 байснаа 20 болж цөөрсөн."
+   },
+   null,
+   {
+    "ko": "「비교」는 사람이 둘을 놓고 살펴보는 일이에요. 「아이스크림이 비교했습니다」라고 하지 않아요.",
+    "en": "「비교」 is a person looking at two things side by side. You don't say 「아이스크림이 비교했습니다」.",
+    "mn": "「비교」 нь хүн хоёр зүйлийг харьцуулж үзэх үйлдэл. 「아이스크림이 비교했습니다」 гэж хэлдэггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w04-3",
+  "item": "w04",
+  "step": 3,
+  "kind": "type",
+  "ko": "이메일이 생기고 나서 편지를 쓰는 사람은 크게 [[ ]]했습니다.",
+  "hint": {
+   "ko": "수가 전보다 적어진다는 뜻의 두 글자 말",
+   "en": "To go down in number (two syllables)",
+   "mn": "Тоо нь өмнөхөөсөө багасах гэсэн утгатай хоёр үетэй үг"
+  },
+  "accept": [
+   "감소"
+  ],
+  "why": {
+   "ko": "편지 대신 이메일을 쓰니까 편지를 쓰는 사람은 적어졌어요. 그래서 「감소」예요.",
+   "en": "People write emails instead of letters, so fewer of them write letters now. That is why it is 「감소」 (decrease).",
+   "mn": "Захидлын оронд имэйл бичих болсон тул захидал бичдэг хүн цөөрсөн. Тиймээс 「감소」 (буурах) болно."
+  }
+ },
+ {
+  "id": "u14-w05-1",
+  "item": "w05",
+  "step": 1,
+  "kind": "mean",
+  "ko": "지하철역 앞에서 [[설문]]에 답하고 음료수를 받았어요.",
+  "options": {
+   "ko": [
+    "맞히면 상을 주는 문제",
+    "여러 사람의 생각을 알아보는 질문",
+    "길을 찾는 사람이 묻는 말",
+    "친구가 보낸 문자"
+   ],
+   "en": [
+    "a quiz with prizes for right answers",
+    "questions to find out what many people think",
+    "a question from someone looking for directions",
+    "a text message from a friend"
+   ],
+   "mn": [
+    "зөв хариулбал шагнал өгдөг асуулт",
+    "олон хүний санал бодлыг мэдэх асуулт",
+    "зам асуусан хүний үг",
+    "найзын илгээсэн мессеж"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「설문」은 여러 사람에게 같은 질문을 해서 생각을 알아보는 거예요. 상을 주는 문제와 달리 맞고 틀린 답이 없어요.",
+   "en": "「설문」 asks many people the same questions to find out what they think. Unlike a quiz, it has no right or wrong answers.",
+   "mn": "「설문」 нь олон хүнээс ижил асуулт асууж санал бодлыг нь мэдэхийг хэлдэг. Шагналтай асуултаас ялгаатай нь зөв, буруу хариулт гэж байдаггүй."
+  }
+ },
+ {
+  "id": "u14-w05-2",
+  "item": "w05",
+  "step": 2,
+  "kind": "pick",
+  "ko": "어떤 음악을 좋아하는지 묻는 [[ ]]에 학생 100명이 답했습니다.",
+  "options": [
+   "응답",
+   "결과",
+   "설문",
+   "결정"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "학생들에게 질문을 해서 생각을 알아본 것이니까 「설문」이에요. 「응답」은 질문을 받고 하는 답이라서 「묻는 응답」이라고 할 수 없어요.",
+   "en": "Students were asked questions about what they like, so it is 「설문」 (survey). 「응답」 is the answer people give, so 「묻는 응답」 (an answer that asks) makes no sense.",
+   "mn": "Оюутнуудаас асуулт асууж бодлыг нь мэдсэн тул 「설문」 (санал асуулга) зөв. 「응답」 нь асуултад өгсөн хариулт тул 「묻는 응답」 (асуудаг хариулт) гэж хэлэх боломжгүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「결과」는 조사가 끝난 뒤에 나오는 것이에요. 학생들은 결과가 아니라 질문에 답해요.",
+    "en": "「결과」 comes out after a survey is over. Students answer the questions, not the results.",
+    "mn": "「결과」 нь санал асуулга дууссаны дараа гардаг. Оюутнууд үр дүнд биш, асуултад хариулна."
+   },
+   null,
+   {
+    "ko": "「결정」은 무엇을 하기로 정하는 것이에요. 좋아하는 음악을 묻는 일이 아니에요.",
+    "en": "「결정」 is making a decision. It isn't asking people what music they like.",
+    "mn": "「결정」 нь шийдвэр гаргах гэсэн үг. Ямар хөгжимд дуртайг асуух гэсэн утгагүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w05-3",
+  "item": "w05",
+  "step": 3,
+  "kind": "type",
+  "ko": "기숙사 문 닫는 시간을 바꾸려고 학생 200명에게 [[ ]]을 돌렸어요.",
+  "hint": {
+   "ko": "여러 사람에게 같은 질문을 해서 생각을 알아보는 것을 뜻하는 두 글자 말",
+   "en": "Asking many people the same questions to find out what they think (two syllables)",
+   "mn": "Олон хүнээс ижил асуулт асууж санал бодлыг нь мэдэхийг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "설문"
+  ],
+  "why": {
+   "ko": "학생들의 생각을 알아보려고 같은 질문을 나누어 준 것이니까 「설문」이에요. 질문을 적은 종이는 「설문지」라고 해요.",
+   "en": "The same questions were handed out to find out what students think, so it is 「설문」 (survey). The sheet with the questions on it is called 「설문지」.",
+   "mn": "Оюутнуудын бодлыг мэдэх гэж ижил асуулт тараасан тул 「설문」 (санал асуулга) болно. Асуултуудыг бичсэн цаасыг 「설문지」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w06-1",
+  "item": "w06",
+  "step": 1,
+  "kind": "mean",
+  "ko": "우리 조는 한국의 전통 음식을 [[조사]]했어요.",
+  "options": {
+   "ko": [
+    "직접 만들어 보는 것",
+    "사진으로 찍는 것",
+    "친구들에게 소개하는 것",
+    "자세히 알아보는 것"
+   ],
+   "en": [
+    "making it yourself",
+    "taking photos of it",
+    "introducing it to friends",
+    "finding out about it in detail"
+   ],
+   "mn": [
+    "өөрсдөө хийж үзэх",
+    "зургийг нь авах",
+    "найзууддаа танилцуулах",
+    "нарийвчлан судлах"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「조사」는 어떤 것을 알려고 찾아보거나 물어보는 거예요. 조사한 것을 다른 사람에게 알려 주는 일은 「소개」나 「발표」예요.",
+   "en": "「조사」 means finding out about something by looking it up or asking. Telling other people what you found is 「소개」 or 「발표」.",
+   "mn": "「조사」 нь ямар нэг зүйлийг мэдэхийн тулд хайж үзэх, асуухыг хэлдэг. Мэдсэн зүйлээ бусдад хэлж өгөхийг 「소개」 юм уу 「발표」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w06-2",
+  "item": "w06",
+  "step": 2,
+  "kind": "pick",
+  "ko": "경찰이 불이 난 이유를 [[ ]]하고 있어요.",
+  "options": [
+   "조사",
+   "설문",
+   "응답",
+   "결과"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "왜 불이 났는지 자세히 알아보는 일이니까 「조사」예요. 「설문」은 여러 사람에게 생각을 묻는 거라서 불이 난 이유를 찾을 때는 쓰지 않아요.",
+   "en": "The police are trying to find out why the fire started, so it is 「조사」 (investigate). 「설문」 asks many people what they think, so it isn't used for finding the cause of a fire.",
+   "mn": "Гал яагаад гарсныг нарийвчлан тогтоож байгаа тул 「조사」 (шалгах, судлах) зөв. 「설문」 нь олон хүний санал бодлыг асуухыг хэлдэг тул галын шалтгааныг олоход хэрэглэдэггүй."
+  },
+  "no": [
+   null,
+   "why",
+   {
+    "ko": "「응답」은 질문을 받고 답하는 것이에요. 경찰은 답하는 쪽이 아니라 이유를 찾는 쪽이에요.",
+    "en": "「응답」 is answering a question. The police aren't answering. They are looking for the cause.",
+    "mn": "「응답」 нь асуултад хариулах гэсэн үг. Цагдаа хариулж байгаа юм биш, шалтгааныг нь хайж байна."
+   },
+   {
+    "ko": "「결과」는 알아본 뒤에 나온 것이에요. 「결과하다」라는 말은 쓰지 않아요.",
+    "en": "「결과」 is what comes out after you look into something. You don't say 「결과하다」.",
+    "mn": "「결과」 нь шалгасны дараа гарсан дүн. 「결과하다」 гэж хэлдэггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w06-3",
+  "item": "w06",
+  "step": 3,
+  "kind": "type",
+  "ko": "방학 숙제로 우리 동네 시장의 물건값을 [[ ]]했어요.",
+  "hint": {
+   "ko": "찾아다니거나 물어서 자세히 알아본다는 뜻의 두 글자 말",
+   "en": "To find out about something in detail by looking around or asking (two syllables)",
+   "mn": "Хайж, асууж нарийвчлан мэдэх гэсэн утгатай хоёр үетэй үг"
+  },
+  "accept": [
+   "조사"
+  ],
+  "why": {
+   "ko": "시장에 가서 물건값을 하나하나 알아본 거라서 「조사」예요. 알아보려고 하는 것에 「-을」이나 「-를」을 붙이고 「조사하다」를 써요.",
+   "en": "The student went to the market and found out what things cost, so it is 「조사」 (research). Add 「-을」 or 「-를」 to what you want to find out about, then use 「조사하다」.",
+   "mn": "Зах дээр очиж барааны үнийг нэг бүрчлэн мэдсэн тул 「조사」 (судлах) болно. Мэдэхийг хүссэн зүйлдээ 「-을」 юм уу 「-를」 залгаад 「조사하다」 гэж хэлдэг."
+  }
+ },
+ {
+  "id": "u14-w07-1",
+  "item": "w07",
+  "step": 1,
+  "kind": "mean",
+  "ko": "세 번이나 전화했는데 [[응답]]이 없어요.",
+  "options": {
+   "ko": [
+    "묻거나 부를 때 하는 답",
+    "남겨 둔 말",
+    "전화가 걸리는 소리",
+    "전화를 건 기록"
+   ],
+   "en": [
+    "an answer",
+    "a message left behind",
+    "a ringing tone",
+    "a record of the calls"
+   ],
+   "mn": [
+    "хариу",
+    "үлдээсэн үг",
+    "утас дуудах дуу",
+    "залгасан бүртгэл"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「응답」은 질문이나 전화, 부르는 말에 답하는 거예요. 전화가 걸리지 않은 것이 아니라 아무도 받지 않았다는 뜻이에요.",
+   "en": "「응답」 is an answer to a question, a phone call or someone calling out to you. The calls went through, but nobody picked up.",
+   "mn": "「응답」 нь асуулт, утасны дуудлага, дуудсан үгэнд өгөх хариуг хэлдэг. Утас нь дуудаагүй гэсэн үг биш, хэн ч аваагүй гэсэн утга."
+  }
+ },
+ {
+  "id": "u14-w07-2",
+  "item": "w07",
+  "step": 2,
+  "kind": "pick",
+  "ko": "‘운동할 시간이 없다’고 [[ ]]한 학생이 120명이었습니다.",
+  "options": [
+   "조사",
+   "응답",
+   "설문",
+   "결과"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "학생들이 질문을 받고 답한 것이니까 「응답」이에요. 「조사」와 「설문」은 질문하는 쪽이 하는 일이에요.",
+   "en": "The students were asked a question and answered it, so it is 「응답」 (respond). 「조사」 and 「설문」 are what the people asking the questions do.",
+   "mn": "Оюутнууд асуултад хариулсан тул 「응답」 (хариулах) зөв. 「조사」, 「설문」 нь асуулт асууж байгаа талын хийдэг ажил."
+  },
+  "no": [
+   "why",
+   null,
+   "why",
+   {
+    "ko": "「결과」는 답을 모두 모은 뒤에 나오는 것이에요. 학생 한 사람이 하는 일이 아니에요.",
+    "en": "「결과」 comes out once all the answers are in. It isn't something a student does.",
+    "mn": "「결과」 нь бүх хариултыг цуглуулсны дараа гардаг. Нэг оюутны хийдэг зүйл биш."
+   }
+  ]
+ },
+ {
+  "id": "u14-w07-3",
+  "item": "w07",
+  "step": 3,
+  "kind": "type",
+  "ko": "‘새 드라마 제목은 무엇이 좋을까요?’라는 질문에 시청자 2천 명이 [[ ]]했습니다.",
+  "hint": {
+   "ko": "질문에 답한다는 뜻의 두 글자 말이에요. 「대답」과 비슷하지만 설문이나 뉴스에서 더 자주 써요.",
+   "en": "To answer a question (two syllables). It is close to 「대답」 but more common in surveys and the news.",
+   "mn": "Асуултад хариулах гэсэн утгатай хоёр үетэй үг. 「대답」-тай ойролцоо боловч санал асуулга, мэдээнд илүү их хэрэглэгддэг."
+  },
+  "accept": [
+   "응답",
+   "답변"
+  ],
+  "why": {
+   "ko": "많은 사람이 같은 질문을 받고 답한 거라서 「응답」이에요. 얼굴을 보며 말로 답할 때는 「대답」을 더 많이 써요.",
+   "en": "Many people were given the same question and answered it, so it is 「응답」 (respond). When you answer someone face to face, 「대답」 is more common.",
+   "mn": "Олон хүн ижил асуултад хариулсан тул 「응답」 (хариулах) болно. Нүүр тулан ярьж байхдаа хариулахыг ихэвчлэн 「대답」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w08-1",
+  "item": "w08",
+  "step": 1,
+  "kind": "mean",
+  "ko": "오늘 축구 경기 [[결과]]를 보고 모두 놀랐어요.",
+  "options": {
+   "ko": [
+    "경기를 하는 곳",
+    "경기에 나온 사람들",
+    "경기가 어떻게 끝났는지",
+    "경기가 언제 시작하는지"
+   ],
+   "en": [
+    "where the game is played",
+    "who played in the game",
+    "how the game ended",
+    "when the game starts"
+   ],
+   "mn": [
+    "тоглолт болох газар",
+    "тоглолтод орсон хүмүүс",
+    "тоглолт яаж дууссан нь",
+    "тоглолт хэзээ эхлэх нь"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「결과」는 어떤 일이 끝난 뒤에 나온 것이에요. 경기 결과는 누가 이겼는지, 몇 대 몇으로 끝났는지를 말해요.",
+   "en": "「결과」 is what comes out after something is over. For a game, it means who won and what the final score was.",
+   "mn": "「결과」 нь ямар нэг зүйл дууссаны дараа гарсан дүнг хэлдэг. Тоглолтын хувьд хэн хожсон, ямар оноогоор дууссаныг хэлнэ."
+  }
+ },
+ {
+  "id": "u14-w08-2",
+  "item": "w08",
+  "step": 2,
+  "kind": "pick",
+  "ko": "시험은 어제 끝났으니까 이제 [[ ]]만 기다리면 돼요.",
+  "options": [
+   "설문",
+   "응답",
+   "조사",
+   "결과"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "시험이 끝난 뒤에 나오는 점수를 기다리는 거라서 「결과」예요. 「응답」은 누가 묻거나 부를 때 하는 답이에요.",
+   "en": "After a test, what you wait for is your score, so it is 「결과」 (result). 「응답」 is an answer to someone who asks or calls.",
+   "mn": "Шалгалтын дараа гарах оноог хүлээж байгаа тул 「결과」 (дүн) зөв. 「응답」 нь хэн нэгэн асуух, дуудахад өгөх хариуг хэлдэг."
+  },
+  "no": [
+   {
+    "ko": "「설문」은 여러 사람에게 생각을 묻는 것이에요. 시험이 끝난 뒤에 기다리는 것은 점수예요.",
+    "en": "「설문」 is a survey of what people think. After a test, you wait for your score.",
+    "mn": "「설문」 нь олон хүнээс санал асуух гэсэн үг. Шалгалтын дараа хүлээдэг зүйл бол оноо."
+   },
+   "why",
+   {
+    "ko": "「조사」는 무엇을 자세히 알아보는 일이에요. 시험을 본 사람이 기다리는 것이 아니에요.",
+    "en": "「조사」 is looking into something closely. It isn't what you wait for after taking a test.",
+    "mn": "「조사」 нь юмыг нарийвчлан судлах гэсэн үг. Шалгалт өгсөн хүний хүлээдэг зүйл биш."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u14-w08-3",
+  "item": "w08",
+  "step": 3,
+  "kind": "type",
+  "ko": "의사 선생님이 검사 [[ ]]를 보면서 천천히 설명해 주셨어요.",
+  "hint": {
+   "ko": "어떤 일이 끝난 뒤에 나온 것을 뜻하는 두 글자 말",
+   "en": "What comes out after something is done (two syllables)",
+   "mn": "Ямар нэг зүйл дууссаны дараа гарсан дүнг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "결과"
+  ],
+  "why": {
+   "ko": "검사를 한 뒤에 나온 것을 보면서 설명하셨으니까 「결과」예요. 「검사 결과」, 「시험 결과」처럼 무엇의 결과인지 앞에 적어요.",
+   "en": "The doctor was looking at what came out of the medical test, so it is 「결과」 (result). Put what it is the result of in front, as in 「검사 결과」 (medical test results) or 「시험 결과」 (exam results).",
+   "mn": "Шинжилгээний дараа гарсан зүйлийг харж тайлбарласан тул 「결과」 (хариу, дүн) болно. 「검사 결과」 (шинжилгээний хариу), 「시험 결과」 (шалгалтын дүн) гэх мэтээр юуны дүн болохыг өмнө нь хэлдэг."
+  }
+ },
+ {
+  "id": "u14-w09-1",
+  "item": "w09",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이번 할인 행사는 대학생을 [[대상]]으로 합니다.",
+  "options": {
+   "ko": [
+    "할인을 정한 사람",
+    "할인을 알리는 사람",
+    "할인을 못 받는 사람",
+    "할인을 받을 사람"
+   ],
+   "en": [
+    "the people who set the discount",
+    "the people who advertise the discount",
+    "the people who can't get the discount",
+    "the people who will get the discount"
+   ],
+   "mn": [
+    "хөнгөлөлтийг тогтоосон хүмүүс",
+    "хөнгөлөлтийг зарладаг хүмүүс",
+    "хөнгөлөлт эдэлж чадахгүй хүмүүс",
+    "хөнгөлөлт эдлэх хүмүүс"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「대상」은 어떤 일의 상대가 되는 사람이에요. 대학생이 할인을 정한 것이 아니라 대학생이면 할인을 받을 수 있다는 말이에요.",
+   "en": "「대상」 means the people something is aimed at. University students didn't set the discount; they are the ones who can get it.",
+   "mn": "「대상」 нь тухайн зүйл хэнд зориулагдсаныг хэлдэг. Хөнгөлөлтийг оюутнууд тогтоосон биш, оюутан бол хөнгөлөлт эдэлж болно гэсэн утга."
+  }
+ },
+ {
+  "id": "u14-w09-2",
+  "item": "w09",
+  "step": 2,
+  "kind": "pick",
+  "ko": "초등학생을 [[ ]]으로 하는 수영 수업이 새로 생겼어요.",
+  "options": [
+   "대상",
+   "목적",
+   "응답",
+   "의견"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "이 수업을 듣는 사람이 초등학생이니까 「대상」이에요. 「목적」은 「건강을 목적으로」처럼 이루고 싶은 일을 말할 때 써요.",
+   "en": "Elementary school children are the ones taking the class, so it is 「대상」 (who it is for). 「목적」 is a goal you want to reach, as in 「건강을 목적으로」 (for the purpose of staying healthy).",
+   "mn": "Энэ хичээлд бага ангийн сурагчид суралцах тул 「대상」 (хамрагдах хүмүүс) зөв. 「목적」 нь 「건강을 목적으로」 (эрүүл мэндийн зорилгоор) гэх мэтээр хүрэхийг хүссэн зорилгыг хэлдэг."
+  },
+  "no": [
+   null,
+   "why",
+   {
+    "ko": "「응답」은 질문을 받고 하는 답이에요. 누가 수업을 듣는지 말하는 것이 아니에요.",
+    "en": "「응답」 is an answer to a question. It doesn't say who the class is for.",
+    "mn": "「응답」 нь асуултад өгсөн хариулт. Хичээлд хэн суухыг илэрхийлдэггүй."
+   },
+   {
+    "ko": "「의견」은 사람의 생각이에요. 수업을 듣는 사람을 말할 때는 쓰지 않아요.",
+    "en": "「의견」 is what someone thinks. You don't use it for the people a class is for.",
+    "mn": "「의견」 нь хүний санал бодол. Хичээлд суух хүмүүсийг хэлэхэд хэрэглэдэггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w09-3",
+  "item": "w09",
+  "step": 3,
+  "kind": "type",
+  "ko": "이 병원은 65세가 넘은 사람을 [[ ]]으로 무료 건강 검사를 해 줍니다.",
+  "hint": {
+   "ko": "그 일이 누구를 위한 것인지 말할 때 쓰는 두 글자 말",
+   "en": "The people something is meant for (two syllables)",
+   "mn": "Тухайн зүйл хэнд зориулагдсаныг хэлэхэд хэрэглэдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "대상"
+  ],
+  "why": {
+   "ko": "검사를 받는 사람이 65세가 넘은 분들이니까 「대상」이에요. 「-을 대상으로」는 안내문과 설문에 자주 나와요.",
+   "en": "The people who get the checkup are those over 65, so it is 「대상」 (who it is for). You will often see 「-을 대상으로」 in notices and surveys.",
+   "mn": "Үзлэгт 65-аас дээш настай хүмүүс хамрагдах тул 「대상」 (хамрагдах хүмүүс) болно. 「-을 대상으로」 гэдэг нь зарлал, санал асуулгад их гардаг."
+  }
+ },
+ {
+  "id": "u14-w10-1",
+  "item": "w10",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이 회사는 여자 직원의 [[비율]]이 높아요.",
+  "options": {
+   "ko": [
+    "회사에서 받는 돈",
+    "전체에서 얼마나 되는지",
+    "학교에서 공부한 정도",
+    "나이의 평균"
+   ],
+   "en": [
+    "how much they are paid",
+    "how large a part of the whole they are",
+    "level of education",
+    "average age"
+   ],
+   "mn": [
+    "авдаг цалин",
+    "нийтэд эзлэх хувь",
+    "боловсролын түвшин",
+    "дундаж нас"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「비율」은 전체에서 어떤 것이 얼마나 되는지를 말해요. 여자 직원이 많다는 뜻이고, 월급을 많이 받는다는 뜻은 아니에요.",
+   "en": "「비율」 is how large a part of the whole something is. The sentence means many of the employees are women, not that they are highly paid.",
+   "mn": "「비율」 нь нийт дүнгийн хэдэн хувийг эзэлж байгааг хэлдэг. Ажилчдын олонх нь эмэгтэй гэсэн утга болохоос цалин нь өндөр гэсэн үг биш."
+  }
+ },
+ {
+  "id": "u14-w10-2",
+  "item": "w10",
+  "step": 2,
+  "kind": "pick",
+  "ko": "자전거로 학교에 오는 학생의 [[ ]]이 12%에서 20%로 높아졌습니다.",
+  "options": [
+   "절반",
+   "대상",
+   "비율",
+   "의견"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "전체 학생 가운데 얼마나 되는지를 %로 말하니까 「비율」이에요. 「절반」은 언제나 50%라서 12%나 20%가 될 수 없어요.",
+   "en": "The percentage tells how large a part of all students they are, so it is 「비율」 (proportion). 「절반」 (half) is always 50%, so it can't be 12% or 20%.",
+   "mn": "Нийт оюутны хэдэн хувь болохыг хэлж байгаа тул 「비율」 (эзлэх хувь) зөв. 「절반」 (тал) нь үргэлж 50% тул 12% юм уу 20% байх боломжгүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「대상」은 조사를 받거나 수업을 듣는 사람이에요. 몇 %로 높아지는 것이 아니에요.",
+    "en": "「대상」 is the people a survey or class is for. It isn't something that goes up to a certain percentage.",
+    "mn": "「대상」 нь судалгаа, хичээлд хамрагдах хүмүүс. Хувиар өсдөг зүйл биш."
+   },
+   null,
+   {
+    "ko": "「의견」은 사람의 생각이에요. 12%나 20%처럼 수로 나타내지 않아요.",
+    "en": "「의견」 is what someone thinks. It isn't shown as a number like 12% or 20%.",
+    "mn": "「의견」 нь хүний санал бодол. 12%, 20% гэх мэт тоогоор илэрхийлдэггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w10-3",
+  "item": "w10",
+  "step": 3,
+  "kind": "type",
+  "ko": "학생회장 선거에서 투표한 학생의 [[ ]]이 절반을 넘었습니다.",
+  "hint": {
+   "ko": "전체에서 얼마나 되는지를 뜻하는 두 글자 말",
+   "en": "How large a part of the whole something is (two syllables)",
+   "mn": "Нийт дүнгийн хэдэн хувь болохыг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "비율",
+   "비중"
+  ],
+  "why": {
+   "ko": "전체 학생 가운데 얼마나 투표했는지를 말하니까 「비율」이에요. 비율은 「많다」, 「적다」라고 하지 않고 「높다」, 「낮다」라고 해요.",
+   "en": "The sentence talks about how large a part of all the students voted, so it is 「비율」 (proportion). A 「비율」 is described as 「높다」 (high) or 「낮다」 (low), not as 「많다」 (many) or 「적다」 (few).",
+   "mn": "Нийт оюутны хэдэн хувь нь санал өгснийг хэлж байгаа тул 「비율」 (эзлэх хувь) болно. 「비율」-ийг 「많다」 (олон), 「적다」 (цөөн) гэхгүй, 「높다」 (өндөр), 「낮다」 (доогуур) гэж хэлдэг."
+  }
+ },
+ {
+  "id": "u14-w11-1",
+  "item": "w11",
+  "step": 1,
+  "kind": "mean",
+  "ko": "밥이 많아서 [[절반]]만 먹었어요.",
+  "options": {
+   "ko": [
+    "한 숟가락",
+    "거의 모두",
+    "똑같이 둘로 나눈 것 가운데 하나",
+    "똑같이 셋으로 나눈 것 가운데 하나"
+   ],
+   "en": [
+    "one spoonful",
+    "almost all of it",
+    "half",
+    "a third"
+   ],
+   "mn": [
+    "нэг халбага",
+    "бараг бүгд",
+    "тал",
+    "гуравны нэг"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「절반」은 전체를 똑같이 둘로 나눈 것 가운데 하나라서, 밥을 반 남겼다는 말이에요. 셋으로 나눈 것 가운데 하나는 「삼분의 일」이에요.",
+   "en": "「절반」 is one of two equal parts, so half of the rice was left. One of three equal parts is 「삼분의 일」 (a third).",
+   "mn": "「절반」 нь бүхлийг тэнцүү хоёр хуваасны нэгийг хэлдэг тул будааныхаа талыг үлдээсэн гэсэн утгатай. Тэнцүү гурав хуваасны нэгийг 「삼분의 일」 гэдэг."
+  }
+ },
+ {
+  "id": "u14-w11-2",
+  "item": "w11",
+  "step": 2,
+  "kind": "pick",
+  "ko": "200쪽짜리 책을 100쪽까지 읽었으니까 이제 [[ ]]이 남았어요.",
+  "options": [
+   "비율",
+   "대상",
+   "응답",
+   "절반"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "200쪽을 똑같이 둘로 나누면 100쪽이니까 「절반」이에요. 「비율」은 전체에서 얼마나 되는지를 말하는 것이라 「비율이 남다」라고 하지 않아요.",
+   "en": "100 pages is one of two equal parts of 200, so it is 「절반」 (half). 「비율」 is a proportion, and nobody says 「비율이 남다」 (a proportion is left).",
+   "mn": "200 хуудсыг тэнцүү хоёр хуваавал 100 хуудас тул 「절반」 (тал) зөв. 「비율」 нь нийт дүнд эзлэх хувийг хэлдэг тул 「비율이 남다」 гэж хэлдэггүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「대상」은 조사를 받거나 수업을 듣는 사람이에요. 책이 얼마나 남았는지 말하지 못해요.",
+    "en": "「대상」 is the people a survey or class is for. It doesn't say how much of a book is left.",
+    "mn": "「대상」 нь судалгаа, хичээлд хамрагдах хүмүүс. Энэ үгээр ном хэр их үлдсэнийг илэрхийлж чадахгүй."
+   },
+   {
+    "ko": "「응답」은 질문을 받고 하는 답이에요. 읽을 책과 이어지지 않아요.",
+    "en": "「응답」 is an answer to a question. It has nothing to do with the pages left to read.",
+    "mn": "「응답」 нь асуултад өгсөн хариулт. Унших номтой холбогдохгүй."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u14-w11-3",
+  "item": "w11",
+  "step": 3,
+  "kind": "type",
+  "ko": "호수까지 4km인데 2km를 걸었으니까 [[ ]]은 온 거예요.",
+  "hint": {
+   "ko": "똑같이 둘로 나눈 것 가운데 하나를 뜻하는 두 글자 말",
+   "en": "One of two equal parts (two syllables)",
+   "mn": "Тэнцүү хоёр хуваасны нэгийг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "절반",
+   "반절"
+  ],
+  "why": {
+   "ko": "4km를 똑같이 둘로 나누면 2km니까 「절반」이에요. 「반」과 뜻이 같고, 발표나 글에서는 「절반」을 자주 써요.",
+   "en": "2 km is one of two equal parts of 4 km, so it is 「절반」 (half). It means the same as 「반」, and 「절반」 is common in presentations and writing.",
+   "mn": "4 км-ийг тэнцүү хоёр хуваавал 2 км тул 「절반」 (тал) болно. 「반」-тай ижил утгатай бөгөөд илтгэл, бичгийн хэлэнд 「절반」 гэж их хэрэглэдэг."
+  }
+ },
+ {
+  "id": "u14-w12-1",
+  "item": "w12",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이 지역 사람들은 매운 음식을 [[선호]]합니다.",
+  "options": {
+   "ko": [
+    "다른 것보다 더 좋아하는 것",
+    "매워서 못 먹는 것",
+    "집에서 직접 만드는 것",
+    "많이 만들어서 파는 것"
+   ],
+   "en": [
+    "liking it more than other things",
+    "finding it too spicy to eat",
+    "making it at home",
+    "making a lot of it to sell"
+   ],
+   "mn": [
+    "бусад зүйлээс илүү дуртай байх",
+    "хэт халуун ногоотой тул идэж чадахгүй байх",
+    "гэртээ өөрсдөө хийх",
+    "олноор хийж зарах"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「선호」는 여럿 가운데 어떤 것을 더 좋아하는 거예요. 매운 음식을 많이 판다는 말이 아니라 다른 음식보다 더 좋아한다는 말이에요.",
+   "en": "「선호」 means liking one thing more than the others. The sentence says people here like spicy food better than other food, not that they sell a lot of it.",
+   "mn": "「선호」 нь олон зүйлээс нэгийг нь илүүд үзэхийг хэлдэг. Халуун ногоотой хоол их зардаг гэсэн үг биш, бусад хоолноос илүү дуртай гэсэн утга."
+  }
+ },
+ {
+  "id": "u14-w12-2",
+  "item": "w12",
+  "step": 2,
+  "kind": "pick",
+  "ko": "고속버스에서는 뒤쪽보다 앞쪽 자리를 [[ ]]하는 손님이 많습니다.",
+  "options": [
+   "비교",
+   "선호",
+   "참석",
+   "증가"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "뒤쪽보다 앞쪽 자리를 더 좋아한다는 말이니까 「선호」예요. 「비교」는 「뒤쪽과 앞쪽을 비교하다」처럼 둘을 함께 살펴볼 때 써요.",
+   "en": "They like the front seats more than the back ones, so it is 「선호」 (prefer). 「비교」 is for looking at both, as in 「뒤쪽과 앞쪽을 비교하다」 (to compare the back and the front).",
+   "mn": "Ард талын суудлаас урд талынхад илүү дуртай гэсэн утгатай тул 「선호」 (илүүд үзэх) зөв. 「비교」-г 「뒤쪽과 앞쪽을 비교하다」 (ар, урд талыг харьцуулах) гэх мэтээр хоёуланг нь зэрэг үзэхэд хэрэглэдэг."
+  },
+  "no": [
+   "why",
+   null,
+   {
+    "ko": "「참석」은 회의나 모임에 가는 것이에요. 「자리를 참석하다」라고 하지 않아요.",
+    "en": "「참석」 is going to a meeting or gathering. You don't say 「자리를 참석하다」.",
+    "mn": "「참석」 нь хурал, уулзалтад очих гэсэн үг. 「자리를 참석하다」 гэж хэлдэггүй."
+   },
+   {
+    "ko": "「증가」는 수나 양이 많아지는 것이에요. 어느 자리를 더 좋아한다는 뜻이 없어요.",
+    "en": "「증가」 is a number or amount going up. It doesn't mean liking one seat more.",
+    "mn": "「증가」 нь тоо, хэмжээ нэмэгдэхийг хэлнэ. Аль нэг суудалд илүү дуртай гэсэн утгагүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w12-3",
+  "item": "w12",
+  "step": 3,
+  "kind": "type",
+  "ko": "여름휴가 장소로 산보다 바다를 [[ ]]한다고 답한 사람이 더 많았습니다.",
+  "hint": {
+   "ko": "여럿 가운데 하나를 더 좋아한다는 뜻의 두 글자 말이에요. 「좋아하다」보다 글이나 발표에서 자주 써요.",
+   "en": "To like one thing more than the others (two syllables). It is more common in writing and presentations than 「좋아하다」.",
+   "mn": "Олон зүйлээс нэгийг нь илүүд үзэх гэсэн утгатай хоёр үетэй үг. 「좋아하다」 гэхээс илүү бичгийн хэл, илтгэлд их хэрэглэгддэг."
+  },
+  "accept": [
+   "선호"
+  ],
+  "why": {
+   "ko": "산과 바다 가운데 바다를 더 좋아한다는 말이라서 「선호」예요. 설문이나 발표에서는 「더 좋아하다」를 「선호하다」라고 자주 써요.",
+   "en": "Between the mountains and the sea, they like the sea more, so it is 「선호」 (prefer). In surveys and presentations, people often use 「선호하다」 instead of 「더 좋아하다」.",
+   "mn": "Уул, далай хоёроос далайд илүү дуртай гэсэн утгатай тул 「선호」 (илүүд үзэх) болно. Санал асуулга, илтгэлд 「더 좋아하다」 гэхийн оронд 「선호하다」 гэж их хэлдэг."
+  }
+ },
+ {
+  "id": "u14-w13-1",
+  "item": "w13",
+  "step": 1,
+  "kind": "mean",
+  "ko": "선생님이 칠판에 [[그래프]]를 그리셨어요.",
+  "options": {
+   "ko": [
+    "수를 선이나 막대로 나타낸 그림",
+    "가는 길을 나타낸 그림",
+    "사람의 얼굴을 그린 그림",
+    "이야기가 있는 짧은 만화"
+   ],
+   "en": [
+    "a picture that shows numbers with lines or bars",
+    "a drawing that shows the way",
+    "a drawing of someone's face",
+    "a short comic that tells a story"
+   ],
+   "mn": [
+    "тоог шугам, баганаар харуулсан зураг",
+    "явах замыг харуулсан зураг",
+    "хүний царайг зурсан зураг",
+    "үйл явдалтай богино комикс"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「그래프」는 수나 양이 얼마나 되는지 한눈에 보이게 선이나 막대로 그린 그림이에요. 가는 길을 나타낸 그림은 「지도」예요.",
+   "en": "A 「그래프」 uses lines or bars so that you can see numbers or amounts at a glance. A drawing that shows the way is a 「지도」 (map).",
+   "mn": "「그래프」 нь тоо, хэмжээг нэг харцаар ойлгогдохоор шугам, баганаар зурсан зураг юм. Явах замыг харуулсан зургийг 「지도」 (газрын зураг) гэдэг."
+  }
+ },
+ {
+  "id": "u14-w13-2",
+  "item": "w13",
+  "step": 2,
+  "kind": "pick",
+  "ko": "하루 걸음 수를 선으로 그린 [[ ]]를 보면 주말에 많이 걸은 것을 바로 알 수 있어요.",
+  "options": [
+   "순위",
+   "비교",
+   "차이",
+   "그래프"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "걸음 수를 선으로 그려서 보여 주는 것이니까 「그래프」예요. 「순위」는 1위, 2위처럼 나타낸 차례라서 그림을 부르는 말이 아니에요.",
+   "en": "It shows the number of steps drawn as a line, so it is 「그래프」 (graph). 「순위」 is an order such as first and second place, so it isn't a word for a picture.",
+   "mn": "Алхмын тоог шугамаар зурж харуулсан тул 「그래프」 (график) зөв. 「순위」 нь 1-р байр, 2-р байр гэх мэт дарааллыг хэлдэг тул зургийг ингэж нэрлэдэггүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「비교」는 둘을 놓고 살펴보는 일이에요. 선으로 그린 그림의 이름이 아니에요.",
+    "en": "「비교」 is looking at two things side by side. It isn't the name of a picture drawn with a line.",
+    "mn": "「비교」 нь хоёр зүйлийг харьцуулж үзэх үйлдэл. Шугамаар зурсан зургийн нэр биш."
+   },
+   {
+    "ko": "「차이」는 둘이 서로 다른 것이에요. 걸음 수를 그린 그림을 부르는 말이 아니에요.",
+    "en": "「차이」 is how two things differ. It isn't what you call a picture showing the number of steps.",
+    "mn": "「차이」 нь хоёр зүйлийн ялгаа. Алхмын тоог зурсан зургийг ингэж нэрлэдэггүй."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u14-w13-3",
+  "item": "w13",
+  "step": 3,
+  "kind": "type",
+  "ko": "달마다 비가 온 양을 [[ ]]로 그리면 어느 달에 많이 왔는지 한눈에 보여요.",
+  "hint": {
+   "ko": "수나 양을 선이나 막대로 나타낸 그림을 뜻하는 세 글자 말",
+   "en": "A picture that shows numbers or amounts with lines or bars (three syllables)",
+   "mn": "Тоо, хэмжээг шугам, баганаар харуулсан зургийг хэлдэг гурван үетэй үг"
+  },
+  "accept": [
+   "그래프"
+  ],
+  "why": {
+   "ko": "비가 온 양을 선이나 막대로 그려서 보여 주니까 「그래프」예요. 수를 칸에 적어서 보여 주는 것은 「표」예요.",
+   "en": "Drawing the amount of rain with lines or bars gives you a 「그래프」 (graph). When the numbers are written in boxes, it is a 「표」 (table).",
+   "mn": "Орсон борооны хэмжээг шугам, баганаар зурж харуулах тул 「그래프」 (график) болно. Тоог нүдэнд бичиж харуулсныг 「표」 (хүснэгт) гэдэг."
+  }
+ },
+ {
+  "id": "u14-w14-1",
+  "item": "w14",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이번 주 영화 [[순위]]가 나왔어요.",
+  "options": {
+   "ko": [
+    "새로 나올 영화의 이름",
+    "영화가 시작하는 시간",
+    "1위, 2위처럼 나타낸 차례",
+    "영화를 본 사람들의 말"
+   ],
+   "en": [
+    "titles of upcoming movies",
+    "showtimes",
+    "the order, as in first place, second place",
+    "what people said about the movies"
+   ],
+   "mn": [
+    "шинээр гарах киноны нэрс",
+    "кино эхлэх цаг",
+    "1-р байр, 2-р байр гэсэн дараалал",
+    "кино үзсэн хүмүүсийн сэтгэгдэл"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「순위」는 사람들이 많이 본 영화부터 1위, 2위로 나타낸 차례예요. 영화가 시작하는 시간을 적은 것은 「시간표」예요.",
+   "en": "「순위」 puts the movies in first place, second place and so on, starting with the one most people watched. A list of starting times is a 「시간표」 (timetable).",
+   "mn": "「순위」 нь хамгийн олон хүн үзсэн киноноос эхлэн 1-р байр, 2-р байр гэж эрэмбэлснийг хэлдэг. Кино эхлэх цагийг бичсэнийг 「시간표」 (цагийн хуваарь) гэдэг."
+  }
+ },
+ {
+  "id": "u14-w14-2",
+  "item": "w14",
+  "step": 2,
+  "kind": "pick",
+  "ko": "마지막 경기에서 이겨서 우리 팀의 [[ ]]도 5위에서 3위로 올라갔어요.",
+  "options": [
+   "비율",
+   "순위",
+   "대상",
+   "응답"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "5위, 3위처럼 차례를 말하니까 「순위」예요. 「비율」은 전체에서 얼마나 되는지를 말할 때 쓰고, 「위」가 아니라 %로 나타내요.",
+   "en": "Fifth place and third place are positions in an order, so it is 「순위」 (ranking). 「비율」 is how large a part of the whole something is, and it is given in %, not in 「위」 (place).",
+   "mn": "5-р байр, 3-р байр гэж дарааллыг хэлж байгаа тул 「순위」 (байр) зөв. 「비율」 нь нийт дүнд эзлэх хувийг хэлдэг тул 「위」 (байр)-аар биш, %-иар илэрхийлдэг."
+  },
+  "no": [
+   "why",
+   null,
+   {
+    "ko": "「대상」은 조사를 받거나 수업을 듣는 사람이에요. 5위에서 3위로 올라가는 것이 아니에요.",
+    "en": "「대상」 is the people a survey or class is for. It can't go from 5th to 3rd.",
+    "mn": "「대상」 нь судалгаа, хичээлд хамрагдах хүмүүс. 5-р байраас 3-р байр луу ахидаг зүйл биш."
+   },
+   {
+    "ko": "「응답」은 질문을 받고 하는 답이에요. 경기에서 이겨서 올라가는 것이 아니에요.",
+    "en": "「응답」 is an answer to a question. Winning a game doesn't move it up.",
+    "mn": "「응답」 нь асуултад өгсөн хариулт. Тэмцээнд хожоод ахидаг зүйл биш."
+   }
+  ]
+ },
+ {
+  "id": "u14-w14-3",
+  "item": "w14",
+  "step": 3,
+  "kind": "type",
+  "ko": "노래를 들은 사람의 수로 [[ ]]를 매기면 이 곡이 1위예요.",
+  "hint": {
+   "ko": "1위, 2위, 3위를 모두 부르는 말이에요. 두 글자이고 「위」로 끝나요.",
+   "en": "The word for first, second and third place taken together. It has two syllables and ends in 「위」.",
+   "mn": "1-р, 2-р, 3-р байрыг нийтэд нь хэлдэг үг. Хоёр үетэй, 「위」-гээр төгсдөг."
+  },
+  "accept": [
+   "순위"
+  ],
+  "why": {
+   "ko": "들은 사람이 많은 노래부터 1위, 2위를 정하는 거라서 「순위」예요. 차례를 정하는 것을 「순위를 매기다」라고 해요.",
+   "en": "Songs are put in first place, second place and so on by how many people listened, so it is 「순위」 (ranking). Deciding the order is called 「순위를 매기다」 (to rank).",
+   "mn": "Олон хүн сонссон дуунаас эхлэн 1-р байр, 2-р байр гэж тогтоох тул 「순위」 (байр, эрэмбэ) болно. Дараалал тогтоохыг 「순위를 매기다」 (эрэмбэлэх) гэдэг."
+  }
+ },
+ {
+  "id": "u14-w15-1",
+  "item": "w15",
+  "step": 1,
+  "kind": "mean",
+  "ko": "발표 [[자료]]를 아직 다 못 모았어요.",
+  "options": {
+   "ko": [
+    "발표를 들을 사람들",
+    "발표를 도와줄 친구들",
+    "발표에 필요한 돈",
+    "발표에 쓸 글과 사진"
+   ],
+   "en": [
+    "people to listen to it",
+    "friends to help with it",
+    "money needed for it",
+    "texts and photos to use in it"
+   ],
+   "mn": [
+    "илтгэл сонсох хүмүүс",
+    "илтгэлд туслах найзууд",
+    "илтгэлд хэрэгтэй мөнгө",
+    "илтгэлд ашиглах бичвэр, зураг"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「자료」는 조사하거나 발표할 때 쓰는 글, 표, 사진 같은 것이에요. 사람이나 돈은 모으는 것이어도 「자료」라고 하지 않아요.",
+   "en": "「자료」 means texts, tables, photos and so on that you use for research or a presentation. People and money can be gathered too, but they are not called 「자료」.",
+   "mn": "「자료」 нь судалгаа, илтгэлд ашигладаг бичвэр, хүснэгт, зураг зэргийг хэлдэг. Хүн, мөнгийг ч бас цуглуулдаг боловч 「자료」 гэж хэлдэггүй."
+  }
+ },
+ {
+  "id": "u14-w15-2",
+  "item": "w15",
+  "step": 2,
+  "kind": "pick",
+  "ko": "도서관 3층에서는 옛날 신문과 사진 같은 [[ ]]를 볼 수 있어요.",
+  "options": [
+   "결과",
+   "변화",
+   "자료",
+   "순위"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "신문과 사진처럼 무엇을 알아볼 때 쓰는 것을 「자료」라고 해요. 「결과」는 조사나 시험이 끝난 뒤에 나온 것이라 신문과 사진을 부르는 말이 아니에요.",
+   "en": "Newspapers, photos and other things you use to find something out are 「자료」 (materials). 「결과」 is what comes out after a survey or a test, so it is not a word for newspapers and photos.",
+   "mn": "Ямар нэг зүйлийг судлахад ашигладаг сонин, зураг мэт зүйлсийг 「자료」 (материал) гэдэг. 「결과」 нь судалгаа, шалгалтын дараа гарсан дүн тул сонин, зургийг ингэж нэрлэдэггүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「변화」는 전과 달라지는 것이에요. 신문이나 사진 같은 물건을 부르는 말이 아니에요.",
+    "en": "「변화」 is change. You don't use it for things like newspapers and photos.",
+    "mn": "「변화」 нь өмнөхөөсөө өөр болохыг хэлнэ. Сонин, зураг мэт зүйлийг ингэж нэрлэдэггүй."
+   },
+   null,
+   {
+    "ko": "「순위」는 1위, 2위처럼 나타낸 차례예요. 도서관에서 보는 신문과 사진이 아니에요.",
+    "en": "「순위」 is a ranking, such as 1st or 2nd. It isn't a word for newspapers and photos in a library.",
+    "mn": "「순위」 нь 1-р байр, 2-р байр гэх мэт дараалал. Номын санд үздэг сонин, зураг биш."
+   }
+  ]
+ },
+ {
+  "id": "u14-w15-3",
+  "item": "w15",
+  "step": 3,
+  "kind": "type",
+  "ko": "인터넷에서 찾은 [[ ]]는 누가 쓴 글인지 꼭 확인하세요.",
+  "hint": {
+   "ko": "조사하거나 발표할 때 쓰는 글, 표, 사진 같은 것을 뜻하는 두 글자 말",
+   "en": "Texts, tables, photos and so on that you use for research or a presentation (two syllables)",
+   "mn": "Судалгаа, илтгэлд ашигладаг бичвэр, хүснэгт, зураг зэргийг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "자료",
+   "정보"
+  ],
+  "why": {
+   "ko": "조사하거나 발표할 때 쓰려고 찾은 글이니까 「자료」예요. 글자가 비슷한 「재료」는 음식이나 물건을 만들 때 쓰는 것이에요.",
+   "en": "It is something you found to use for research or a presentation, so it is 「자료」 (material). 「재료」 looks similar, but it means what you use to cook food or make things.",
+   "mn": "Судалгаа, илтгэлдээ ашиглах гэж олсон бичвэр тул 「자료」 (материал) болно. Үсэг нь төстэй 「재료」 нь хоол хийх, юм урлахад ордог зүйлийг хэлдэг."
+  }
+ },
+ {
+  "id": "u14-w16-1",
+  "item": "w16",
+  "step": 1,
+  "kind": "mean",
+  "ko": "5년 만에 고향에 갔는데 큰 [[변화]]는 없었어요.",
+  "options": {
+   "ko": [
+    "갑자기 난 사고",
+    "전과 달라진 것",
+    "여러 사람이 모인 행사",
+    "서로 다툰 일"
+   ],
+   "en": [
+    "an accident",
+    "a change",
+    "an event",
+    "an argument"
+   ],
+   "mn": [
+    "осол",
+    "өөрчлөлт",
+    "арга хэмжээ",
+    "маргаан"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「변화」는 모양이나 상태가 전과 달라지는 거예요. 고향이 5년 전과 거의 같았다는 말이고, 사고가 없었다는 말은 아니에요.",
+   "en": "「변화」 means that the look or state of something becomes different from before. The hometown was almost the same as five years ago; the sentence isn't saying that there were no accidents.",
+   "mn": "「변화」 нь юмны төрх, байдал өмнөхөөсөө өөр болохыг хэлдэг. Төрсөн нутаг нь таван жилийн өмнөхтэйгөө бараг адилхан байсан гэсэн үг болохоос осол гараагүй гэсэн үг биш."
+  }
+ },
+ {
+  "id": "u14-w16-2",
+  "item": "w16",
+  "step": 2,
+  "kind": "pick",
+  "ko": "산에서는 날씨의 [[ ]]가 심하니까 겉옷을 꼭 가져가세요.",
+  "options": [
+   "변화",
+   "증가",
+   "비교",
+   "자료"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "맑다가 갑자기 비가 오는 것처럼 날씨가 자주 달라진다는 말이라 「변화」예요. 「증가」는 수나 양이 많아질 때 쓰는 말이라 날씨에는 쓰지 않아요.",
+   "en": "The weather keeps changing, for example from sunny to rainy, so it is 「변화」 (change). 「증가」 is for numbers or amounts that go up, so it isn't used for the weather.",
+   "mn": "Нартай байснаа гэнэт бороо орох мэтээр цаг агаар байнга өөр болдог гэсэн утгатай тул 「변화」 (өөрчлөлт) зөв. 「증가」-г тоо, хэмжээ нэмэгдэхэд хэрэглэдэг тул цаг агаарт хэрэглэхгүй."
+  },
+  "no": [
+   null,
+   "why",
+   {
+    "ko": "「비교」는 사람이 둘을 놓고 살펴보는 일이에요. 「날씨의 비교가 심하다」라고 하지 않아요.",
+    "en": "「비교」 is a person looking at two things side by side. You don't say 「날씨의 비교가 심하다」.",
+    "mn": "「비교」 нь хүн хоёр зүйлийг харьцуулж үзэх үйлдэл. 「날씨의 비교가 심하다」 гэж хэлдэггүй."
+   },
+   {
+    "ko": "「자료」는 무엇을 알아볼 때 쓰는 글이나 사진이에요. 「심하다」와 함께 쓰지 않아요.",
+    "en": "「자료」 is material like texts or photos you use to find something out. It doesn't go with 「심하다」.",
+    "mn": "「자료」 нь юмыг судлахад ашигладаг материал. 「심하다」-тай хамт хэрэглэдэггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-w16-3",
+  "item": "w16",
+  "step": 3,
+  "kind": "type",
+  "ko": "늘 검은 옷만 입어서 이번에는 색깔에 [[ ]]를 줘 봤어요.",
+  "hint": {
+   "ko": "전과 달라지는 것을 뜻하는 두 글자 말",
+   "en": "Becoming different from before (two syllables)",
+   "mn": "Өмнөхөөсөө өөр болохыг хэлдэг хоёр үетэй үг"
+  },
+  "accept": [
+   "변화"
+  ],
+  "why": {
+   "ko": "늘 입던 색과 다른 색을 골랐으니까 「변화를 주다」라고 해요. 「차이」는 둘이 서로 다른 정도이고, 「변화」는 하나가 전과 달라지는 거예요.",
+   "en": "The speaker chose a different color from the usual one, so it is 「변화를 주다」 (to make a change). 「차이」 is how much two things differ; 「변화」 is one thing becoming different from before.",
+   "mn": "Үргэлж өмсдөгөөсөө өөр өнгө сонгосон тул 「변화를 주다」 (өөрчлөлт оруулах) гэнэ. 「차이」 нь хоёр зүйлийн хоорондын ялгаа, 「변화」 нь нэг зүйл өмнөхөөсөө өөр болохыг хэлдэг."
+  }
+ },
+ {
+  "id": "u14-g01-1",
+  "item": "g01",
+  "step": 1,
+  "kind": "mean",
+  "ko": "지하철에 비해 버스는 자주 오지 않아요.",
+  "options": {
+   "ko": [
+    "버스가 지하철보다 덜 자주 온다.",
+    "지하철이 버스보다 덜 자주 온다.",
+    "버스와 지하철이 똑같이 자주 온다.",
+    "버스도 지하철도 자주 오지 않는다."
+   ],
+   "en": [
+    "Buses come less often than the subway.",
+    "The subway comes less often than buses.",
+    "Buses and the subway come equally often.",
+    "Neither buses nor the subway comes often."
+   ],
+   "mn": [
+    "Автобус метроноос ховор ирдэг.",
+    "Метро автобуснаас ховор ирдэг.",
+    "Автобус, метро хоёр адилхан ойр ойрхон ирдэг.",
+    "Автобус ч, метро ч ойр ойрхон ирдэггүй."
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「에 비해」 앞에 있는 지하철과 비교해서 버스를 말하는 문장이에요. 지하철은 버스보다 자주 오니까 둘 다 자주 오지 않는다는 뜻은 아니에요.",
+   "en": "The sentence is about buses, and it compares them with the subway, the word before 「에 비해」. The subway comes more often than buses, so it does not mean that both are infrequent.",
+   "mn": "Энэ өгүүлбэр 「에 비해」 гэдгийн өмнө байгаа метротой харьцуулж автобусны тухай хэлж байна. Метро автобуснаас ойр ойрхон ирдэг тул хоёулаа ховор ирдэг гэсэн утга биш."
+  }
+ },
+ {
+  "id": "u14-g01-2",
+  "item": "g01",
+  "step": 2,
+  "kind": "pick",
+  "ko": "우리 할머니는 연세[[ ]] 아주 건강하세요.",
+  "options": [
+   "에 대해",
+   "를 위해",
+   "처럼",
+   "에 비해"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "같은 나이의 다른 분들과 비교하면 아주 건강하시다는 말이라 「에 비해」예요. 「에 대해」는 「연세에 대해 묻다」처럼 무엇에 관한 것인지 말할 때 써요.",
+   "en": "She is very healthy compared with other people her age, so it is 「에 비해」 (for, compared with). 「에 대해」 means \"about,\" as in 「연세에 대해 묻다」 (to ask about someone's age).",
+   "mn": "Үе тэнгийнхэнтэйгээ харьцуулахад их эрүүл гэсэн утгатай тул 「에 비해」 (-тай харьцуулахад) зөв. 「에 대해」-г 「연세에 대해 묻다」 (насных нь тухай асуух) гэх мэтээр юуны тухай болохыг хэлэхэд хэрэглэдэг."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「를 위해」는 그것에 도움이 되려고 한다는 뜻이에요. 나이를 도우려고 건강하신 것은 아니에요.",
+    "en": "「를 위해」 means 'for the sake of'. The grandmother isn't healthy for the sake of her age.",
+    "mn": "「를 위해」 нь түүний төлөө гэсэн утгатай. Эмээ насныхаа төлөө эрүүл байгаа юм биш."
+   },
+   {
+    "ko": "「처럼」은 둘이 비슷할 때 써요. 「연세처럼」이라고 하면 나이와 비슷하다는 이상한 말이 돼요.",
+    "en": "「처럼」 says two things are alike. 「연세처럼」 would oddly mean 'like her age'.",
+    "mn": "「처럼」-ийг хоёр зүйл төстэй үед хэрэглэдэг. 「연세처럼」 гэвэл нас шигээ гэсэн хачин утга гарна."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u14-g01-3",
+  "item": "g01",
+  "step": 3,
+  "kind": "type",
+  "ko": "이 신발은 값[[ ]] 아주 튼튼해요.",
+  "hint": {
+   "ko": "값을 생각하면 튼튼하다는 뜻이에요. 「에」로 시작하는 문형을 쓰세요.",
+   "en": "The shoes are very sturdy for the price. Write the pattern that starts with 「에」.",
+   "mn": "Үнийг нь бодоход их бат бөх гэсэн утга. 「에」-гээр эхэлдэг дүрмийг бичээрэй."
+  },
+  "accept": [
+   "에 비해",
+   "에 비하여",
+   "에 비해서",
+   "에 비하면"
+  ],
+  "why": {
+   "ko": "값이 비슷한 다른 신발과 비교하면 튼튼하다는 말이라 「에 비해」예요. 글이나 발표에서는 「에 비하여」라고도 써요.",
+   "en": "The shoes are sturdy compared with others at a similar price, so it is 「에 비해」. In writing and presentations you can also use 「에 비하여」.",
+   "mn": "Ижил үнэтэй бусад гуталтай харьцуулахад бат бөх гэсэн утгатай тул 「에 비해」 болно. Бичгийн хэл, илтгэлд 「에 비하여」 гэж ч хэрэглэдэг."
+  }
+ },
+ {
+  "id": "u14-g02-1",
+  "item": "g02",
+  "step": 1,
+  "kind": "mean",
+  "ko": "태오 선배 말에 따르면 그 영화는 끝이 아주 슬프다고 해요.",
+  "options": {
+   "ko": [
+    "태오 선배는 그 영화를 보고 울었다.",
+    "태오 선배와 함께 슬픈 영화를 보았다.",
+    "태오 선배에게 영화의 끝을 말해 주었다.",
+    "영화의 끝이 슬프다고 태오 선배가 말했다."
+   ],
+   "en": [
+    "Taeo cried at the movie.",
+    "I watched a sad movie with Taeo.",
+    "I told Taeo how the movie ends.",
+    "Taeo said the movie has a sad ending."
+   ],
+   "mn": [
+    "Тэо тэр киног үзээд уйлсан.",
+    "Би Тэотой хамт гунигтай кино үзсэн.",
+    "Би Тэод киноны төгсгөлийг ярьж өгсөн.",
+    "Киноны төгсгөл гунигтай гэж Тэо хэлсэн."
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「에 따르면」 앞에는 누구의 말인지, 어디에서 알게 되었는지가 와요. 태오 선배가 한 말을 전하는 문장이고, 선배가 울었는지는 알 수 없어요.",
+   "en": "What comes before 「에 따르면」 tells you who said it or where the information came from. The speaker is passing on what Taeo said, and we don't know whether he cried.",
+   "mn": "「에 따르면」 гэдгийн өмнө хэний хэлсэн үг болох, эсвэл хаанаас мэдсэн нь ордог. Энэ нь Тэогийн хэлснийг дамжуулж буй өгүүлбэр бөгөөд түүнийг уйлсан эсэхийг мэдэх боломжгүй."
+  }
+ },
+ {
+  "id": "u14-g02-2",
+  "item": "g02",
+  "step": 2,
+  "kind": "pick",
+  "ko": "안내 방송[[ ]] 다음 기차는 3번 승강장에서 출발한다고 합니다.",
+  "options": [
+   "에 비해",
+   "에 대해",
+   "에 따르면",
+   "을 위해"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "안내 방송에서 들은 내용을 전하는 문장이라 「에 따르면」이에요. 「에 비해」는 둘을 비교할 때 쓰는데, 여기에는 방송과 비교하는 것이 없어요.",
+   "en": "The sentence passes on what the announcement said, so it is 「에 따르면」 (according to). 「에 비해」 is for comparing two things, and nothing here is compared with the announcement.",
+   "mn": "Чанга яригчаар зарласныг дамжуулж байгаа тул 「에 따르면」 (зарласнаар бол) зөв. 「에 비해」-г хоёр зүйлийг харьцуулахад хэрэглэдэг бөгөөд энд зарлалтай харьцуулж буй зүйл алга."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「에 대해」는 「방송에 대해 이야기하다」처럼 무엇에 관한 것인지 말할 때 써요. 어디에서 들었는지는 말하지 못해요.",
+    "en": "「에 대해」 is for what something is about, as in 「방송에 대해 이야기하다」. It doesn't say where you heard it.",
+    "mn": "「에 대해」-г 「방송에 대해 이야기하다」 гэх мэтээр юуны тухай болохыг хэлэхэд хэрэглэдэг. Үүгээр хаанаас сонссоноо хэлж чадахгүй."
+   },
+   null,
+   {
+    "ko": "「을 위해」는 그것에 도움이 되려고 한다는 뜻이에요. 기차가 방송을 도우려고 출발하지는 않아요.",
+    "en": "「을 위해」 means 'for the sake of'. The train doesn't leave for the sake of the announcement.",
+    "mn": "「을 위해」 нь түүний төлөө гэсэн утгатай. Галт тэрэг зарлалын төлөө хөдөлдөггүй."
+   }
+  ]
+ },
+ {
+  "id": "u14-g02-3",
+  "item": "g02",
+  "step": 3,
+  "kind": "type",
+  "ko": "신문 기사에 [[ ]] 지난주에 이 산에서 곰을 본 사람이 있다고 합니다.",
+  "hint": {
+   "ko": "어디에서 알게 된 소식인지 밝히는 문형이에요. 「에」 뒤에 올 세 글자를 쓰세요.",
+   "en": "This pattern tells you where the news comes from. Write the three syllables that follow 「에」.",
+   "mn": "Мэдээг хаанаас авснаа хэлдэг дүрэм. 「에」 гэдгийн ард орох гурван үеийг бичээрэй."
+  },
+  "accept": [
+   "따르면",
+   "의하면"
+  ],
+  "why": {
+   "ko": "신문 기사에서 알게 된 소식을 전하니까 「에 따르면」이에요. 「에 의하면」도 뜻이 같고, 둘 다 문장 끝의 「-다고 합니다」와 함께 자주 써요.",
+   "en": "The news comes from a newspaper article, so it is 「에 따르면」 (according to). 「에 의하면」 means the same, and both often go with 「-다고 합니다」 at the end of the sentence.",
+   "mn": "Сонины мэдээнээс мэдсэнээ дамжуулж байгаа тул 「에 따르면」 болно. 「에 의하면」 ч ижил утгатай бөгөөд хоёулаа өгүүлбэрийн төгсгөлийн 「-다고 합니다」-тай хамт их хэрэглэгддэг."
+  }
+ },
+ {
+  "id": "u14-g03-1",
+  "item": "g03",
+  "step": 1,
+  "kind": "mean",
+  "ko": "형은 말이 많은 반면 동생은 아주 조용해요.",
+  "options": {
+   "ko": [
+    "형이 말이 많아서 동생이 조용해졌다.",
+    "형은 말이 많지만 동생은 말이 적다.",
+    "형이 말할 때 동생은 조용히 듣는다.",
+    "형도 동생도 말을 많이 하지 않는다."
+   ],
+   "en": [
+    "The younger one became quiet because the older one talks so much.",
+    "The older one talks a lot, but the younger one is quiet.",
+    "The younger one listens quietly while the older one is talking.",
+    "Neither of them talks much."
+   ],
+   "mn": [
+    "Ах нь их ярьдаг болохоор дүү нь дуугүй болсон.",
+    "Ах нь их яриатай ч дүү нь дуугүй.",
+    "Ах нь ярихад дүү нь чимээгүй сонсдог.",
+    "Ах, дүү хоёр хоёулаа цөөн үгтэй."
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「-은 반면」은 앞과 뒤가 서로 반대라는 것을 보여 줘요. 형 때문에 동생이 조용해졌다는 이유는 이 문장에 없어요.",
+   "en": "「-은 반면」 shows that the two parts are opposites. The sentence doesn't say that the older one is the reason the younger one is quiet.",
+   "mn": "「-은 반면」 нь өмнөх, хойдох хэсэг хоорондоо эсрэг болохыг харуулдаг. Ахаасаа болж дүү нь дуугүй болсон гэсэн шалтгаан энэ өгүүлбэрт байхгүй."
+  }
+ },
+ {
+  "id": "u14-g03-2",
+  "item": "g03",
+  "step": 2,
+  "kind": "pick",
+  "ko": "이 바닷가는 여름에는 사람이 많이 오[[ ]] 겨울에는 아주 조용합니다.",
+  "options": [
+   "는 반면",
+   "는 대로",
+   "고자",
+   "기 때문에"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "여름에는 사람이 많고 겨울에는 조용해서 서로 반대니까 「-는 반면」이에요. 여름에 사람이 많은 것은 겨울에 조용한 이유가 아니라서 「-기 때문에」는 맞지 않아요.",
+   "en": "Summer is crowded and winter is quiet, which are opposites, so it is 「-는 반면」 (whereas). Crowds in summer are not the reason winter is quiet, so 「-기 때문에」 (because) doesn't fit.",
+   "mn": "Зун хүн ихтэй, өвөл нам гүм байдаг нь хоорондоо эсрэг тул 「-는 반면」 (харин) зөв. Зун хүн их ирдэг нь өвөл нам гүм байх шалтгаан биш тул 「-기 때문에」 (учраас) таарахгүй."
+  },
+  "no": [
+   null,
+   {
+    "ko": "「-는 대로」는 그 일이 끝나면 바로, 또는 그 모양 그대로라는 뜻이에요. 여기서는 여름과 겨울의 다른 모습을 말해요.",
+    "en": "「-는 대로」 means as soon as something is done, or exactly the way it is done. This sentence is about how summer and winter differ.",
+    "mn": "「-는 대로」 нь тэр зүйл дуусмагц, эсвэл яг тэр ёсоор гэсэн утгатай. Энд зун, өвлийн ялгаатай байдлыг хэлж байна."
+   },
+   {
+    "ko": "「-고자」는 어떤 일을 하려는 뜻이에요. 겨울을 조용하게 하려고 여름에 사람이 오지는 않아요.",
+    "en": "「-고자」 is about what someone intends to do. People don't come in summer to make winter quiet.",
+    "mn": "「-고자」 нь юм хийх гэсэн зорилгыг хэлнэ. Өвлийг нам гүм болгох гэж хүмүүс зун ирдэггүй."
+   },
+   "why"
+  ]
+ },
+ {
+  "id": "u14-g03-3",
+  "item": "g03",
+  "step": 3,
+  "kind": "type",
+  "ko": "남쪽은 벌써 꽃이 핀 [[ ]] 북쪽은 아직 춥습니다.",
+  "hint": {
+   "ko": "앞과 뒤가 서로 반대일 때 둘을 이어 주는 두 글자 말",
+   "en": "Joins two parts that are opposites (two syllables)",
+   "mn": "Хоорондоо эсрэг хоёр хэсгийг холбодог хоёр үетэй үг"
+  },
+  "accept": [
+   "반면",
+   "반면에"
+  ],
+  "why": {
+   "ko": "남쪽은 따뜻하고 북쪽은 추워서 서로 반대니까 「반면」이에요. 꽃은 이미 피었으니까 「피는 반면」이 아니라 「핀 반면」이라고 써요.",
+   "en": "The south is warm and the north is still cold, which are opposites, so it is 「반면」 (whereas). The flowers have already bloomed, so it is 「핀 반면」, not 「피는 반면」.",
+   "mn": "Өмнөд хэсэг дулаан, хойд хэсэг хүйтэн буюу хоорондоо эсрэг тул 「반면」 (харин) болно. Цэцэг нэгэнт дэлгэрсэн тул 「피는 반면」 биш, 「핀 반면」 гэж бичдэг."
+  }
+ },
+ {
+  "id": "u14-g04-1",
+  "item": "g04",
+  "step": 1,
+  "kind": "mean",
+  "ko": "석 달 동안 매일 달린 결과 대회에서 1등을 했어요.",
+  "options": {
+   "ko": [
+    "1등을 하고 나서 석 달 동안 매일 달렸다.",
+    "석 달 동안 매일 달렸지만 1등을 못 했다.",
+    "석 달 동안 매일 달려서 1등을 할 수 있었다.",
+    "1등을 하려고 앞으로 매일 달릴 것이다."
+   ],
+   "en": [
+    "After winning the race, I ran every day for three months.",
+    "I ran every day for three months but didn't win.",
+    "I ran every day for three months, and so I won.",
+    "I'm going to run every day so that I can win."
+   ],
+   "mn": [
+    "Түрүүлснийхээ дараа гурван сарын турш өдөр бүр гүйсэн.",
+    "Гурван сарын турш өдөр бүр гүйсэн ч түрүүлж чадаагүй.",
+    "Гурван сарын турш өдөр бүр гүйсэн учраас түрүүлж чадсан.",
+    "Түрүүлэхийн тулд цаашид өдөр бүр гүйнэ."
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「-은 결과」 앞에는 먼저 한 일이, 뒤에는 그래서 생긴 일이 와요. 매일 달린 것이 먼저이고 1등을 한 것이 나중이에요.",
+   "en": "What was done first goes before 「-은 결과」, and what happened as a result goes after. The running came first and the win came later.",
+   "mn": "「-은 결과」 гэдгийн өмнө эхэлж хийсэн үйл, ард нь түүнээс гарсан үр дүн ордог. Эхлээд өдөр бүр гүйж, дараа нь түрүүлсэн."
+  }
+ },
+ {
+  "id": "u14-g04-2",
+  "item": "g04",
+  "step": 2,
+  "kind": "pick",
+  "ko": "집 안을 다 찾아[[ ]] 열쇠는 소파 밑에 있었어요.",
+  "options": [
+   "보고자",
+   "본 결과",
+   "보는 반면",
+   "보거나"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "집 안을 찾아보고 나서 열쇠가 있는 곳을 알게 되었으니까 「본 결과」예요. 「보고자」는 앞으로 하려는 일을 말해서 이미 알게 된 일과 이어지지 않아요.",
+   "en": "The speaker searched the house and then found out where the key was, so it is 「본 결과」 (after searching). 「보고자」 states what someone intends to do, so it doesn't go with something you already found out.",
+   "mn": "Гэр дотроо хайсны дараа түлхүүр хаана байгааг мэдсэн тул 「본 결과」 (хайж үзэхэд) зөв. 「보고자」 нь хийх гэж байгаа зорилгыг хэлдэг тул нэгэнт мэдсэн зүйлтэй холбогдохгүй."
+  },
+  "no": [
+   "why",
+   null,
+   {
+    "ko": "「반면」은 서로 반대되는 두 가지를 이을 때 써요. 집 안을 찾아본 일과 열쇠가 있는 곳을 알게 된 일은 반대가 아니에요.",
+    "en": "「반면」 links two opposites. Searching the house and finding out where the key was aren't opposites.",
+    "mn": "「반면」-ийг эсрэг хоёр зүйлийг холбоход хэрэглэдэг. Гэр дотроо хайх, түлхүүр хаана байгааг мэдэх хоёр эсрэг зүйл биш."
+   },
+   {
+    "ko": "「-거나」는 둘 가운데 하나를 말해요. 여기서는 찾아본 뒤에 열쇠가 있는 곳을 알게 되었어요.",
+    "en": "「-거나」 means one or the other. Here the speaker searched and then found out where the key was.",
+    "mn": "「-거나」 нь хоёрын аль нэгийг хэлнэ. Энд хайсны дараа түлхүүр хаана байгааг мэдсэн."
+   }
+  ]
+ },
+ {
+  "id": "u14-g04-3",
+  "item": "g04",
+  "step": 3,
+  "kind": "type",
+  "ko": "친구 열 명에게 물어[[ ]] 여덟 명이 아침을 안 먹는다고 했어요.",
+  "hint": {
+   "ko": "물어보고 나서 무엇을 알게 되었는지 말하는 문형이에요. 「보다」와 「결과」를 이어 쓰세요.",
+   "en": "This pattern says what you found out after asking. Join 「보다」 and 「결과」.",
+   "mn": "Асууж үзээд юу мэдсэнээ хэлдэг дүрэм. 「보다」, 「결과」 хоёрыг холбож бичээрэй."
+  },
+  "accept": [
+   "본 결과"
+  ],
+  "why": {
+   "ko": "먼저 물어보고 그다음에 알게 된 일이니까 「본 결과」예요. 「보다」는 받침이 없어서 「-ㄴ 결과」를 붙여 「본 결과」가 되고, 「보는 결과」라고는 쓰지 않아요.",
+   "en": "Asking came first and finding out came later, so it is 「본 결과」. The stem of 「보다」 has no final consonant, so it takes 「-ㄴ 결과」 and becomes 「본 결과」; 「보는 결과」 is not used.",
+   "mn": "Эхлээд асууж, дараа нь мэдсэн тул 「본 결과」 болно. 「보다」 нь дэвсгэр үсэггүй тул 「-ㄴ 결과」 залгаж 「본 결과」 болдог бөгөөд 「보는 결과」 гэж бичдэггүй."
+  }
+ }
+]

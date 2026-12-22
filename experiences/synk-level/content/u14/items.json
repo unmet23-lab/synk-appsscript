@@ -1,0 +1,351 @@
+[
+ {
+  "id": "w01",
+  "kind": "word",
+  "day": 1,
+  "ko": "비교",
+  "mean": {
+   "ko": "둘 이상을 놓고 무엇이 같고 다른지 살펴봄",
+   "en": "comparison, comparing",
+   "mn": "харьцуулалт, харьцуулах"
+  },
+  "line": {
+   "ko": "방을 구할 때는 여러 집을 [[비교]]해 보는 것이 좋아요.",
+   "en": "When you're looking for a room, it's a good idea to compare several places.",
+   "mn": "Байр хайхдаа хэд хэдэн газрыг харьцуулж үзсэн нь дээр."
+  },
+  "review": true
+ },
+ {
+  "id": "w02",
+  "kind": "word",
+  "day": 1,
+  "ko": "차이",
+  "mean": {
+   "ko": "둘이 서로 같지 않은 점, 또는 서로 다른 정도",
+   "en": "difference, gap",
+   "mn": "ялгаа, зөрүү"
+  },
+  "line": {
+   "ko": "한국과 몽골은 시간 [[차이]]가 한 시간밖에 안 나요.",
+   "en": "There's only a one-hour time difference between Korea and Mongolia.",
+   "mn": "Солонгос, Монгол хоёрын цагийн зөрүү ердөө нэг цаг."
+  }
+ },
+ {
+  "id": "w03",
+  "kind": "word",
+  "day": 1,
+  "ko": "증가",
+  "mean": {
+   "ko": "수나 양이 전보다 많아짐",
+   "en": "increase, rise",
+   "mn": "өсөлт, нэмэгдэх"
+  },
+  "line": {
+   "ko": "올해 우리 학교의 유학생이 작년보다 20% [[증가]]했습니다.",
+   "en": "The number of international students at our school is up 20% from last year.",
+   "mn": "Энэ жил манай сургуулийн гадаад оюутны тоо өнгөрсөн жилийнхээс 20 хувиар нэмэгдсэн."
+  }
+ },
+ {
+  "id": "w04",
+  "kind": "word",
+  "day": 1,
+  "ko": "감소",
+  "mean": {
+   "ko": "수나 양이 전보다 적어짐",
+   "en": "decrease, drop",
+   "mn": "бууралт, багасах"
+  },
+  "line": {
+   "ko": "비가 자주 와서 공원을 찾는 사람이 크게 [[감소]]했습니다.",
+   "en": "It has rained so often that far fewer people are coming to the park.",
+   "mn": "Бороо байнга орсноос болж цэцэрлэгт хүрээлэнд ирэх хүн эрс цөөрсөн."
+  }
+ },
+ {
+  "id": "w05",
+  "kind": "word",
+  "day": 2,
+  "ko": "설문",
+  "mean": {
+   "ko": "여러 사람에게 같은 질문을 해서 생각을 알아보는 일",
+   "en": "survey, questionnaire",
+   "mn": "санал асуулга"
+  },
+  "line": {
+   "ko": "이름은 쓰지 않는 [[설문]]이니까 편하게 답해 주세요.",
+   "en": "This survey is anonymous, so please feel free to answer honestly.",
+   "mn": "Нэр бичихгүй санал асуулга учраас чөлөөтэй хариулаарай."
+  }
+ },
+ {
+  "id": "w06",
+  "kind": "word",
+  "day": 2,
+  "ko": "조사",
+  "mean": {
+   "ko": "어떤 것을 알려고 자세히 찾아보거나 물어봄",
+   "en": "research, investigation, survey",
+   "mn": "судалгаа, судлах"
+  },
+  "line": {
+   "ko": "학생들이 하루에 휴대폰을 몇 시간 쓰는지 [[조사]]했습니다.",
+   "en": "We looked into how many hours a day students spend on their phones.",
+   "mn": "Оюутнууд өдөрт хэдэн цаг гар утсаа ашигладгийг судалсан."
+  }
+ },
+ {
+  "id": "w07",
+  "kind": "word",
+  "day": 2,
+  "ko": "응답",
+  "mean": {
+   "ko": "질문이나 부르는 말에 답함, 또는 그 답",
+   "en": "response, answer",
+   "mn": "хариулт, хариу"
+  },
+  "line": {
+   "ko": "‘잠이 부족하다’는 [[응답]]이 가장 많았습니다.",
+   "en": "The most common response was \"I don't get enough sleep.\"",
+   "mn": "«Нойр дутдаг» гэсэн хариулт хамгийн олон байсан."
+  }
+ },
+ {
+  "id": "w08",
+  "kind": "word",
+  "day": 2,
+  "ko": "결과",
+  "mean": {
+   "ko": "어떤 일이 끝난 뒤에 나온 것",
+   "en": "result, outcome",
+   "mn": "үр дүн, дүн"
+  },
+  "line": {
+   "ko": "면접 [[결과]]는 다음 주 금요일에 문자로 알려 드리겠습니다.",
+   "en": "We will text you the interview results next Friday.",
+   "mn": "Ярилцлагын дүнг ирэх долоо хоногийн баасан гарагт мессежээр мэдэгдэнэ."
+  },
+  "review": true
+ },
+ {
+  "id": "w09",
+  "kind": "word",
+  "day": 3,
+  "ko": "대상",
+  "mean": {
+   "ko": "어떤 일의 상대가 되는 사람이나 물건",
+   "en": "the people or things something is aimed at, target",
+   "mn": "хамрагдах хүн эсвэл зүйл, хамрах хүрээ"
+  },
+  "line": {
+   "ko": "유학생을 [[대상]]으로 무료 한국어 수업을 엽니다.",
+   "en": "We are offering free Korean classes for international students.",
+   "mn": "Гадаад оюутнуудад зориулж солонгос хэлний үнэгүй хичээл явуулна."
+  }
+ },
+ {
+  "id": "w10",
+  "kind": "word",
+  "day": 3,
+  "ko": "비율",
+  "mean": {
+   "ko": "전체에서 어떤 것이 얼마나 되는지 나타낸 정도",
+   "en": "proportion, percentage",
+   "mn": "эзлэх хувь, харьцаа"
+  },
+  "line": {
+   "ko": "우리 반은 안경을 쓴 학생의 [[비율]]이 60%입니다.",
+   "en": "60% of the students in our class wear glasses.",
+   "mn": "Манай ангийн оюутнуудын 60 хувь нь нүдний шил зүүдэг."
+  }
+ },
+ {
+  "id": "w11",
+  "kind": "word",
+  "day": 3,
+  "ko": "절반",
+  "mean": {
+   "ko": "전체를 똑같이 둘로 나눈 것 가운데 하나",
+   "en": "half",
+   "mn": "тал, хагас"
+  },
+  "line": {
+   "ko": "아르바이트로 번 돈의 [[절반]]을 저금했어요.",
+   "en": "I saved half of the money I earned from my part-time job.",
+   "mn": "Цагийн ажлаас олсон мөнгөнийхөө талыг хадгаламжид хийсэн."
+  }
+ },
+ {
+  "id": "w12",
+  "kind": "word",
+  "day": 3,
+  "ko": "선호",
+  "mean": {
+   "ko": "여럿 가운데 어떤 것을 더 좋아함",
+   "en": "preference, liking one thing more than others",
+   "mn": "илүүд үзэх, илүү дуртай байх"
+  },
+  "line": {
+   "ko": "저는 혼자 하는 여행을 [[선호]]하는 편이에요.",
+   "en": "I tend to prefer traveling alone.",
+   "mn": "Би ганцаараа аялахыг илүүд үздэг."
+  }
+ },
+ {
+  "id": "w13",
+  "kind": "word",
+  "day": 4,
+  "ko": "그래프",
+  "mean": {
+   "ko": "수나 양을 선이나 막대로 나타낸 그림",
+   "en": "graph, chart",
+   "mn": "график, диаграмм"
+  },
+  "line": {
+   "ko": "이 [[그래프]]를 보면 8월에 전기를 가장 많이 쓴 것을 알 수 있습니다.",
+   "en": "This graph shows that we used the most electricity in August.",
+   "mn": "Энэ графикаас харахад 8-р сард цахилгаан хамгийн их хэрэглэсэн байна."
+  }
+ },
+ {
+  "id": "w14",
+  "kind": "word",
+  "day": 4,
+  "ko": "순위",
+  "mean": {
+   "ko": "1위, 2위, 3위처럼 나타낸 차례",
+   "en": "ranking, rank",
+   "mn": "байр, эрэмбэ"
+  },
+  "line": {
+   "ko": "많이 빌린 책의 [[순위]]가 도서관 입구에 붙어 있어요.",
+   "en": "A ranking of the most borrowed books is posted at the library entrance.",
+   "mn": "Хамгийн их авч уншсан номын эрэмбийг номын сангийн үүдэнд наасан байгаа."
+  }
+ },
+ {
+  "id": "w15",
+  "kind": "word",
+  "day": 4,
+  "ko": "자료",
+  "mean": {
+   "ko": "조사하거나 발표할 때 쓰는 글, 표, 사진 같은 것",
+   "en": "material, data",
+   "mn": "материал, мэдээлэл"
+  },
+  "line": {
+   "ko": "문지영 교수님이 수업 [[자료]]를 학교 홈페이지에 올려 주셨어요.",
+   "en": "Professor Moon posted the class materials on the school website.",
+   "mn": "Профессор Мун хичээлийн материалыг сургуулийн вэб хуудсанд тавьж өгсөн."
+  }
+ },
+ {
+  "id": "w16",
+  "kind": "word",
+  "day": 4,
+  "ko": "변화",
+  "mean": {
+   "ko": "모양이나 상태가 전과 달라짐",
+   "en": "change",
+   "mn": "өөрчлөлт"
+  },
+  "line": {
+   "ko": "한국에 온 뒤로 제 생활에 많은 [[변화]]가 있었어요.",
+   "en": "My life has changed a lot since I came to Korea.",
+   "mn": "Солонгост ирснээс хойш миний амьдралд олон өөрчлөлт гарсан."
+  }
+ },
+ {
+  "id": "g01",
+  "kind": "form",
+  "day": 1,
+  "ko": "에 비하여",
+  "mean": {
+   "ko": "앞의 것과 비교해서 말할 때 쓰는 말",
+   "en": "compared with, compared to",
+   "mn": "-тай (-тэй, -той) харьцуулахад"
+  },
+  "how": {
+   "ko": "명사 뒤에 붙여요. 말할 때는 「에 비해」나 「에 비해서」를 많이 쓰고, 「에 비하여」는 글이나 발표에서 써요.",
+   "en": "Attach it to a noun. In conversation people mostly say 「에 비해」 or 「에 비해서」, while 「에 비하여」 is used in writing and presentations.",
+   "mn": "Нэр үгийн ард залгана. Ярианд ихэвчлэн 「에 비해」, 「에 비해서」 гэдэг бөгөөд 「에 비하여」-г бичгийн хэл, илтгэлд хэрэглэдэг."
+  },
+  "line": {
+   "ko": "작년[[에 비하여]] 올해는 눈이 많이 왔습니다.",
+   "en": "Compared with last year, we've had a lot of snow this year.",
+   "mn": "Өнгөрсөн жилтэй харьцуулахад энэ жил цас их орсон."
+  },
+  "mark": "에 비(하|해)"
+ },
+ {
+  "id": "g02",
+  "kind": "form",
+  "day": 2,
+  "ko": "에 따라",
+  "show": "에 따르면",
+  "mean": {
+   "ko": "어디에서 알게 된 내용인지 밝힐 때 쓰는 말",
+   "en": "according to",
+   "mn": "-ийн хэлснээр, -ийн мэдээлснээр"
+  },
+  "how": {
+   "ko": "뉴스, 책, 조사 결과 같은 명사 뒤에 붙여요. 사람이 한 말이면 「친구 말에 따르면」처럼 써요. 문장 끝에는 「-다고 해요」나 「-다고 합니다」를 자주 써요.",
+   "en": "Attach it to nouns such as news, books or survey results. For something a person said, use a form like 「친구 말에 따르면」. The sentence often ends in 「-다고 해요」 or 「-다고 합니다」.",
+   "mn": "Мэдээ, ном, судалгааны дүн зэрэг нэр үгийн ард залгана. Хүний хэлсэн зүйл бол 「친구 말에 따르면」 гэх мэтээр хэрэглэнэ. Өгүүлбэр нь ихэвчлэн 「-다고 해요」 эсвэл 「-다고 합니다」 гэж төгсдөг."
+  },
+  "line": {
+   "ko": "이 책[[에 따르면]] 하루에 30분만 걸어도 건강에 좋다고 해요.",
+   "en": "According to this book, walking just 30 minutes a day is good for your health.",
+   "mn": "Энэ номд бичсэнээр өдөрт ердөө 30 минут алхахад л эрүүл мэндэд тустай гэнэ."
+  },
+  "mark": "에 따르면"
+ },
+ {
+  "id": "g03",
+  "kind": "form",
+  "day": 3,
+  "ko": "-는 반면",
+  "mean": {
+   "ko": "앞과 뒤가 서로 반대라는 것을 보여 주는 말",
+   "en": "while, whereas",
+   "mn": "харин, нөгөө талаар"
+  },
+  "how": {
+   "ko": "동사에는 「-는 반면」을 붙여요. 형용사나 이미 끝난 일에는 「싼 반면」, 「많은 반면」, 「늘어난 반면」처럼 「-ㄴ/은 반면」을 써요. 「있다」, 「없다」, 「맛있다」는 「-는 반면」, 명사는 「1위인 반면」이에요. 「반면에」라고 해도 뜻이 같아요.",
+   "en": "Use 「-는 반면」 with verbs. With adjectives, or when the action is already finished, use 「-ㄴ/은 반면」, as in 「싼 반면」, 「많은 반면」 and 「늘어난 반면」. 「있다」, 「없다」 and 「맛있다」 take 「-는 반면」, and with nouns, use a form like 「1위인 반면」. You can also say 「반면에」 with the same meaning.",
+   "mn": "Үйл үгэнд 「-는 반면」 залгана. Тэмдэг нэр, эсвэл нэгэнт дууссан үйл бол 「싼 반면」, 「많은 반면」, 「늘어난 반면」 гэх мэтээр 「-ㄴ/은 반면」 болно. 「있다」, 「없다」, 「맛있다」 нь 「-는 반면」 авдаг, нэр үг бол 「1위인 반면」 гэнэ. 「반면에」 гэсэн ч утга нь адил."
+  },
+  "line": {
+   "ko": "언니는 운동을 좋아하[[는 반면]] 저는 집에 있는 것을 좋아해요.",
+   "en": "My older sister loves to exercise, while I like staying at home.",
+   "mn": "Эгч маань спортоор хичээллэх дуртай, харин би гэртээ байх дуртай."
+  },
+  "mark": "[가-힣] 반면",
+  "review": true
+ },
+ {
+  "id": "g04",
+  "kind": "form",
+  "day": 4,
+  "ko": "-은 결과",
+  "mean": {
+   "ko": "어떤 일을 하고 나서 무엇을 알게 되었는지, 어떻게 되었는지 말할 때 쓰는 말",
+   "en": "as a result of, after (used to say what you found out or what happened)",
+   "mn": "-сны үр дүнд, -ж үзэхэд"
+  },
+  "how": {
+   "ko": "동사 뒤에 붙여서 「조사하다」는 「조사한 결과」, 「찾다」는 「찾은 결과」가 돼요. 그래서 알게 된 것이나 생긴 일을 뒤에 적어요.",
+   "en": "Attach it to a verb: 「조사하다」 becomes 「조사한 결과」 and 「찾다」 becomes 「찾은 결과」. After it, say what you found out or what happened.",
+   "mn": "Үйл үгийн ард залгана: 「조사하다」 нь 「조사한 결과」, 「찾다」 нь 「찾은 결과」 болно. Ард нь тухайн үйлийн үр дүнд юу мэдсэн, юу болсныг бичнэ."
+  },
+  "line": {
+   "ko": "두 길을 모두 걸어 [[본 결과]] 왼쪽 길이 5분 더 빨랐습니다.",
+   "en": "After walking both routes, I found that the one on the left was five minutes faster.",
+   "mn": "Хоёр замын аль алинаар нь алхаж үзэхэд зүүн талынх нь 5 минутаар хурдан байсан."
+  },
+  "mark": "((?<!좋)은|[한본인간온친된눈운린진든신른킨난낸춘찬준쓴건연긴핀뗀편힌]) 결과(?=[\\s,])",
+  "review": true
+ }
+]

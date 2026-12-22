@@ -1,0 +1,51 @@
+{
+ "schema": "synk-level-unit-1",
+ "unit": "u13",
+ "title": {
+  "ko": "운영진 첫 회의",
+  "en": "The first staff meeting",
+  "mn": "Удирдлагын багийн анхны хурал"
+ },
+ "cast": {
+  "taeo": {
+   "name": {
+    "ko": "권태오",
+    "en": "Taeo",
+    "mn": "Тэо"
+   },
+   "voice": "남"
+  },
+  "harin": {
+   "name": {
+    "ko": "하린",
+    "en": "Harin",
+    "mn": "Харин"
+   },
+   "voice": "여"
+  },
+  "subin": {
+   "name": {
+    "ko": "수빈",
+    "en": "Subin",
+    "mn": "Субин"
+   },
+   "voice": "여"
+  },
+  "prof": {
+   "name": {
+    "ko": "문지영 교수",
+    "en": "Professor Moon",
+    "mn": "Профессор Мун"
+   },
+   "voice": "여"
+  },
+  "minjae": {
+   "name": {
+    "ko": "민재",
+    "en": "Minjae",
+    "mn": "Минжэ"
+   },
+   "voice": "남"
+  }
+ }
+}

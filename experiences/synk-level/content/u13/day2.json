@@ -1,0 +1,798 @@
+{
+ "day": 2,
+ "scenes": [
+  {
+   "id": "u13-s21",
+   "place": "club",
+   "where": {
+    "ko": "동아리방, 회의를 시작하기 바로 전",
+    "en": "The club room, just before the meeting starts",
+    "mn": "Дугуйлангийн өрөө, хурал эхлэхийн яг өмнө"
+   },
+   "lines": [
+    {
+     "who": "taeo",
+     "ko": "네 시가 됐는데 민재 씨가 아직 안 왔네요. 민재 씨가 오는 대로 시작하겠습니다.",
+     "en": "It's four o'clock, but Minjae isn't here yet. We'll start as soon as he gets here.",
+     "mn": "Дөрвөн цаг болчихлоо, гэтэл Минжэ хараахан ирээгүй байна. Түүнийг ирмэгц эхэлье."
+    },
+    {
+     "who": "subin",
+     "ko": "방금 전화했는데 버스에서 내렸다고 했어요. 곧 올 거예요.",
+     "en": "I just called him, and he said he'd gotten off the bus. He'll be here soon.",
+     "mn": "Сая залгахад автобуснаас буусан гэсэн. Удахгүй ирнэ."
+    },
+    {
+     "who": "me",
+     "ko": "그럼 그동안 제가 봄 학기 회의록을 나눠 드릴게요.",
+     "en": "Then I'll hand out the spring minutes in the meantime.",
+     "mn": "Тэгвэл энэ хооронд би хаврын улирлын хурлын тэмдэглэлийг тарааж өгье."
+    },
+    {
+     "who": "taeo",
+     "ko": "고마워요. 제가 다섯 시에 다른 일정이 있어서 오늘은 짧게 진행할게요.",
+     "en": "Thanks. I have something else on my schedule at five, so I'll keep the meeting short today.",
+     "mn": "Баярлалаа. Би таван цагт өөр ажилтай тул өнөөдөр хурлаа богинохон явуулъя."
+    },
+    {
+     "who": "minjae",
+     "ko": "늦어서 죄송합니다. 버스를 잘못 탔어요.",
+     "en": "Sorry I'm late. I got on the wrong bus.",
+     "mn": "Хоцорсонд уучлаарай. Автобусаа андуурч суучихлаа."
+    },
+    {
+     "who": "taeo",
+     "ko": "괜찮아요. 제안할 것이 있으면 언제든지 편하게 말해 주세요.",
+     "en": "That's all right. If you have anything to suggest, feel free to speak up at any time.",
+     "mn": "Зүгээр ээ. Санал болгох зүйл байвал хэзээ ч хамаагүй чөлөөтэй хэлээрэй."
+    }
+   ]
+  },
+  {
+   "id": "u13-s22",
+   "place": "counter",
+   "where": {
+    "ko": "카페 냉장고 앞, 금요일 아침",
+    "en": "By the cafe fridge, Friday morning",
+    "mn": "Кафены хөргөгчийн дэргэд, баасан гарагийн өглөө"
+   },
+   "lines": [
+    {
+     "who": "me",
+     "ko": "수빈 씨, 월요일 아침에 쓸 빵은 언제 와요?",
+     "en": "Subin, when is the bread for Monday morning coming?",
+     "mn": "Субин, даваа гарагийн өглөө хэрэглэх талх хэзээ ирэх вэ?"
+    },
+    {
+     "who": "subin",
+     "ko": "그날 아침 일곱 시에 와요. 도착하는 대로 만들기 시작하면 돼요.",
+     "en": "At seven that morning. We can start making the sandwiches as soon as it arrives.",
+     "mn": "Тэр өдрийн өглөө долоон цагт ирнэ. Ирмэгц нь хийж эхлэхэд болно."
+    },
+    {
+     "who": "me",
+     "ko": "샌드위치는 달걀로 결정했어요? 안내문에 이름을 써야 해서요.",
+     "en": "Have you decided on egg for the sandwiches? I need to put the name on the notice.",
+     "mn": "Өндөгтэй сэндвич хийхээр шийдсэн үү? Зарлал дээрээ нэрийг нь бичих хэрэгтэй байна."
+    },
+    {
+     "who": "subin",
+     "ko": "아직이요. 가게에서 달걀값을 알려 주는 대로 결정하려고 해요.",
+     "en": "Not yet. I'm going to decide as soon as the store tells me the price of eggs.",
+     "mn": "Арай үгүй. Дэлгүүрээс өндөгний үнийг хэлмэгц шийдэх гэж байгаа."
+    },
+    {
+     "who": "me",
+     "ko": "그럼 제가 이따가 다시 물어볼까요?",
+     "en": "Then should I ask you again later?",
+     "mn": "Тэгвэл би дараа дахиад асуух уу?"
+    },
+    {
+     "who": "subin",
+     "ko": "아니에요. 점심때까지는 결정될 거예요. 바로 문자 보낼게요.",
+     "en": "No need. It should be decided by lunchtime. I'll text you right away.",
+     "mn": "Хэрэггүй ээ. Үдийн цаг гэхэд шийдчихнэ. Тэр даруй мессеж бичье."
+    }
+   ]
+  },
+  {
+   "id": "u13-s23",
+   "place": "call",
+   "where": {
+    "ko": "문지영 교수와 하는 전화",
+    "en": "On the phone with Professor Moon",
+    "mn": "Профессор Мунтай утсаар ярьж байна"
+   },
+   "lines": [
+    {
+     "who": "me",
+     "ko": "교수님, 안녕하세요. 어제 회의 결과를 말씀드리려고 전화드렸습니다.",
+     "en": "Hello, Professor. I'm calling to tell you how yesterday's meeting went.",
+     "mn": "Багш аа, сайн байна уу? Өчигдрийн хурлын үр дүнг хэлэх гэж залгалаа."
+    },
+    {
+     "who": "prof",
+     "ko": "고마워요. 그런데 지금 수업에 들어가야 해요. 수업이 끝나는 대로 내가 전화할게요.",
+     "en": "Thank you. But I have to go into class now. I'll call you as soon as it's over.",
+     "mn": "Баярлалаа. Гэхдээ би одоо хичээлдээ орох хэрэгтэй байна. Хичээл дуусмагц залгая."
+    },
+    {
+     "who": "me",
+     "ko": "네, 기다리겠습니다. 회의 내용은 먼저 메일로 보내 드릴까요?",
+     "en": "Yes, I'll wait for your call. Shall I email you what we discussed in the meantime?",
+     "mn": "За, хүлээж байя. Хурлаар ярьсан зүйлээ эхлээд и-мэйлээр явуулах уу?"
+    },
+    {
+     "who": "prof",
+     "ko": "그러면 더 좋지요. 메일을 받는 대로 읽어 볼게요.",
+     "en": "That would be even better. I'll read it as soon as I get it.",
+     "mn": "Тэгвэл бүр сайн. И-мэйлийг чинь авмагцаа уншъя."
+    },
+    {
+     "who": "me",
+     "ko": "네, 어제 결정한 일정도 같이 보내 드리겠습니다.",
+     "en": "Great. I'll include the schedule we decided on yesterday too.",
+     "mn": "За, өчигдөр тогтсон хуваарийг бас хамт явуулна."
+    },
+    {
+     "who": "prof",
+     "ko": "그래요. 그럼 이따가 통화해요.",
+     "en": "All right. Talk to you later, then.",
+     "mn": "Тэгье. За, дараа яръя."
+    }
+   ]
+  }
+ ],
+ "drill": [
+  {
+   "id": "u13-d201",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "아르바이트가 [[ ]] 갈게요. 먼저 식당에 들어가 있어요.",
+   "options": [
+    "끝나는 동안",
+    "끝나느라고",
+    "끝나는 대신에",
+    "끝나는 대로"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "「-는 대로」는 앞의 일이 끝나면 곧바로 뒤의 일을 한다는 뜻이에요. 「끝나다」는 한순간에 일어나는 일이라서 「끝나는 동안」이라고 할 수 없어요.",
+    "en": "「-는 대로」 means doing the next thing as soon as the first is finished. 「끝나다」 (to end) happens at a single moment, so you can't say 「끝나는 동안」.",
+    "mn": "「-는 대로」 нь өмнөх ажил дуусмагц дараагийнхыг шууд хийнэ гэсэн утгатай. 「끝나다」 (дуусах) нь нэг агшинд болдог үйл тул 「끝나는 동안」 гэж хэлдэггүй."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「-느라고」는 못 한 일이나 나쁜 결과의 까닭을 말해요. 「갈게요」처럼 하겠다는 말은 뒤에 오지 않아요.",
+     "en": "「-느라고」 explains why something went wrong or didn't get done. A promise like 「갈게요」 can't follow it.",
+     "mn": "「-느라고」 нь амжуулаагүй зүйл, муу үр дүнгийн шалтгааныг хэлнэ. Ард нь 「갈게요」 гэх мэт амлалт орохгүй."
+    },
+    {
+     "ko": "「-는 대신에」는 하나를 하지 않고 다른 것을 한다는 뜻이에요. 여기서는 일이 끝난 다음에 가요.",
+     "en": "「-는 대신에」 means not doing one thing and doing something else instead. Here the speaker will go after work ends.",
+     "mn": "「-는 대신에」 нь нэгийг нь хийлгүй оронд нь өөрийг хийх гэсэн утгатай. Энд ажил тарсны дараа очно."
+    },
+    null
+   ]
+  },
+  {
+   "id": "u13-d202",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "숙소에 [[ ]] 단체방에 글을 남겨 주세요.",
+   "options": [
+    "도착하는 대로",
+    "도착한 대로",
+    "도착할 대로",
+    "도착하기 대로"
+   ],
+   "answer": 0,
+   "why": {
+    "ko": "도착한 다음에 글을 쓰지만 이 문형은 언제나 「-는 대로」로 써요. 「도착한 대로」나 「도착할 대로」에는 바로 한다는 뜻이 없어요.",
+    "en": "You write the message after you arrive, but this pattern always takes the form 「-는 대로」. 「도착한 대로」 and 「도착할 대로」 don't carry the meaning of doing something right away.",
+    "mn": "Хүрсний дараа бичих боловч энэ дүрмийг үргэлж 「-는 대로」 хэлбэрээр хэрэглэдэг. 「도착한 대로」, 「도착할 대로」-д шууд хийнэ гэсэн утга байхгүй."
+   },
+   "no": [
+    null,
+    {
+     "ko": "「-은 대로」는 「들은 대로 썼어요」처럼 그 모양 그대로라는 뜻이에요. 바로 한다는 뜻이 없어요.",
+     "en": "「-은 대로」 means 'just as', as in 「들은 대로 썼어요」. It doesn't mean right away.",
+     "mn": "「-은 대로」 нь 「들은 대로 썼어요」 гэх мэтээр яг тэр ёсоор нь гэсэн утгатай. Тэр даруй гэсэн утгагүй."
+    },
+    {
+     "ko": "앞으로 할 일을 말해도 이 문형은 「-을 대로」가 아니라 언제나 「-는 대로」예요.",
+     "en": "Even for something in the future, this pattern is always 「-는 대로」, never 「-을 대로」.",
+     "mn": "Цаашид хийх зүйл байсан ч энэ дүрэм 「-을 대로」 биш, үргэлж 「-는 대로」 байна."
+    },
+    {
+     "ko": "「대로」 앞에는 「-기」가 오지 않아요. 이 문형에서는 동사에 언제나 「-는」을 붙여요.",
+     "en": "「-기」 can't come before 「대로」. In this pattern a verb always takes 「-는」.",
+     "mn": "「대로」-гийн өмнө 「-기」 орохгүй. Энэ дүрэмд үйл үгэнд үргэлж 「-는」 залгана."
+    }
+   ]
+  },
+  {
+   "id": "u13-d203",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "어제 역에 [[ ]] 비가 쏟아지기 시작했어요.",
+   "options": [
+    "도착하는 대로",
+    "도착하자마자",
+    "도착하려면",
+    "도착하느라고"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "비가 온 것은 내가 하려고 한 일이 아니라 우연히 생긴 지난 일이라서 「-자마자」를 써요. 「-는 대로」 뒤에는 보통 앞으로 할 일이나 부탁이 오고, 우연히 생긴 일은 오지 않아요.",
+    "en": "The rain wasn't planned; it just happened, and it's already in the past, so 「-자마자」 is right. 「-는 대로」 is usually followed by something you're going to do or a request, not by something that just happens.",
+    "mn": "Бороо орсон нь миний хийх гэсэн зүйл биш, санамсаргүй болоод өнгөрсөн явдал тул 「-자마자」-г хэрэглэнэ. 「-는 대로」-гийн ард ихэвчлэн цаашид хийх ажил эсвэл хүсэлт ордог, санамсаргүй болсон явдал ордоггүй."
+   },
+   "no": [
+    "why",
+    null,
+    {
+     "ko": "「-으려면」 뒤에는 그러기 위해 해야 할 일이 와요. 비가 온 것은 해야 할 일이 아니에요.",
+     "en": "「-으려면」 is followed by what you have to do to reach a goal. Rain falling is not something you have to do.",
+     "mn": "「-으려면」-ийн ард тэгэхийн тулд хийх ёстой зүйл орно. Бороо орох нь хийх ёстой зүйл биш."
+    },
+    {
+     "ko": "「-느라고」는 앞뒤의 일을 같은 사람이 할 때 써요. 비는 내가 오게 한 것이 아니에요.",
+     "en": "「-느라고」 needs the same person in both parts. The speaker didn't make it rain.",
+     "mn": "「-느라고」-г хоёр үйлийг нэг хүн хийхэд хэрэглэдэг. Бороог би оруулаагүй."
+    }
+   ]
+  },
+  {
+   "id": "u13-d204",
+   "item": "g02",
+   "kind": "type",
+   "ko": "카페가 문을 [[ ]] 가서 창가 자리를 맡아 놓을게요.",
+   "hint": {
+    "ko": "문이 열리면 바로 간다는 뜻이에요. 「열다」를 오늘 배운 문형으로 쓰세요.",
+    "en": "You'll go right when the cafe opens. Write 「열다」 in today's pattern.",
+    "mn": "Кафе онгоймогц очно гэсэн утгатай. 「열다」-г өнөөдөр сурсан дүрмээр бичээрэй."
+   },
+   "accept": [
+    "여는 대로"
+   ],
+   "why": {
+    "ko": "「열다」처럼 받침이 「ㄹ」인 말은 「-는」 앞에서 「ㄹ」이 없어져요. 그래서 「열는 대로」가 아니라 「여는 대로」예요.",
+    "en": "Verbs ending in 「ㄹ」, like 「열다」 (to open), lose the 「ㄹ」 before 「-는」. So it's 「여는 대로」, not 「열는 대로」.",
+    "mn": "「열다」 (нээх) шиг 「ㄹ」 дэвсгэр үсэгтэй үйл үг 「-는」-ийн өмнө 「ㄹ」-ээ гээдэг. Тиймээс 「열는 대로」 биш, 「여는 대로」 болно."
+   }
+  },
+  {
+   "id": "u13-d205",
+   "item": "g02",
+   "kind": "type",
+   "ko": "시험 결과가 [[ ]] 부모님께 전화하려고 해요.",
+   "hint": {
+    "ko": "결과를 알게 되면 바로 전화하겠다는 뜻이에요. 「나오다」를 오늘 배운 문형으로 쓰세요.",
+    "en": "You'll call right after you learn the result. Write 「나오다」 in today's pattern.",
+    "mn": "Хариугаа мэдмэгц утасдана гэсэн утгатай. 「나오다」-г өнөөдөр сурсан дүрмээр бичээрэй."
+   },
+   "accept": [
+    "나오는 대로"
+   ],
+   "why": {
+    "ko": "결과가 나온 다음에 곧바로 전화하겠다는 계획이니까 「-는 대로」가 맞아요. 결과, 소식, 답장처럼 기다리는 것이 있을 때 자주 써요.",
+    "en": "The plan is to call right after the result comes out, so 「-는 대로」 is correct. It's common when you're waiting for something, such as a result, news, or a reply.",
+    "mn": "Хариу гармагц утасдана гэсэн төлөвлөгөө тул 「-는 대로」 зөв. Шалгалтын дүн, мэдээ, хариу захидал зэрэг хүлээж байгаа зүйлийн тухай ярихад байнга хэрэглэдэг."
+   }
+  },
+  {
+   "id": "u13-d206",
+   "item": "g02",
+   "kind": "type",
+   "ko": "빌린 책은 다 [[ ]] 돌려드릴게요.",
+   "hint": {
+    "ko": "책을 끝까지 다 보면 바로 돌려주겠다는 뜻이에요. 「읽다」를 오늘 배운 문형으로 쓰세요.",
+    "en": "You'll return the book right after you finish it. Write 「읽다」 in today's pattern.",
+    "mn": "Номоо дуусгамагцаа буцааж өгнө гэсэн утгатай. 「읽다」-г өнөөдөр сурсан дүрмээр бичээрэй."
+   },
+   "accept": [
+    "읽는 대로"
+   ],
+   "why": {
+    "ko": "책을 끝까지 읽으면 곧바로 돌려준다는 약속이에요. 빌린 물건을 언제 돌려줄지 말할 때 「다 쓰는 대로」, 「다 보는 대로」처럼도 써요.",
+    "en": "It's a promise to give the book back right after finishing it. For other things you've borrowed, you can say 「다 쓰는 대로」 (as soon as I'm done using it) or 「다 보는 대로」 (as soon as I've finished watching it).",
+    "mn": "Номоо уншиж дуусмагцаа буцааж өгнө гэсэн амлалт. Зээлсэн зүйлээ хэзээ өгөхөө хэлэхдээ 「다 쓰는 대로」 (хэрэглэж дуусмагц), 「다 보는 대로」 (үзэж дуусмагц) гэж бас хэлдэг."
+   }
+  },
+  {
+   "id": "u13-d207",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "주문하신 음식은 [[ ]] 자리로 가져다드리겠습니다.",
+   "options": [
+    "준비되는 대로",
+    "준비되기 전에",
+    "준비되느라고",
+    "준비되도록"
+   ],
+   "answer": 0,
+   "why": {
+    "ko": "음식이 다 되면 곧바로 가져다주겠다는 말이에요. 「준비되기 전에」는 아직 다 되지 않은 음식을 가져온다는 뜻이 되어서 맞지 않아요.",
+    "en": "The server will bring the food as soon as it's ready. 「준비되기 전에」 (before it's ready) would mean bringing food that isn't done yet, so it doesn't fit.",
+    "mn": "Хоол бэлэн болмогц ширээнд авчирч өгнө гэсэн үг. 「준비되기 전에」 (бэлэн болохоос өмнө) гэвэл болоогүй хоол авчирна гэсэн утгатай болох тул таарахгүй."
+   },
+   "no": [
+    null,
+    "why",
+    {
+     "ko": "「-느라고」는 못 한 일이나 나쁜 결과의 까닭을 말해요. 「가져다드리겠습니다」처럼 하겠다는 말은 오지 않아요.",
+     "en": "「-느라고」 explains why something went wrong or didn't get done. A promise like 「가져다드리겠습니다」 can't follow it.",
+     "mn": "「-느라고」 нь амжуулаагүй зүйл, муу үр дүнгийн шалтгааныг хэлнэ. Ард нь 「가져다드리겠습니다」 гэх мэт амлалт орохгүй."
+    },
+    {
+     "ko": "「-도록」은 그렇게 되게 한다는 뜻이에요. 자리로 가져다준다고 음식이 준비되는 것은 아니에요.",
+     "en": "「-도록」 means 'so that'. Bringing the food to the table doesn't get it ready.",
+     "mn": "「-도록」 нь тийм болгохын тулд гэсэн утгатай. Ширээнд авчирснаар хоол бэлэн болохгүй."
+    }
+   ]
+  },
+  {
+   "id": "u13-d208",
+   "item": "w05",
+   "kind": "pick",
+   "ko": "민재 씨가 커피값을 조금 내리면 어떻겠냐고 [[ ]]했어요.",
+   "options": [
+    "거절",
+    "참석",
+    "진행",
+    "제안"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "「내리면 어떻겠냐고」처럼 이렇게 해 보자고 생각을 내놓는 것이 「제안하다」예요. 「거절하다」는 다른 사람의 제안을 받아들이지 않는다는 뜻이라서 반대가 돼요.",
+    "en": "「제안하다」 means to put forward an idea, as in 「내리면 어떻겠냐고」 (how about lowering it). 「거절하다」 means to turn down someone else's suggestion, so it's the opposite.",
+    "mn": "「내리면 어떻겠냐고」 (буулгавал ямар вэ гэж) шиг ингэе гэсэн санаа дэвшүүлэхийг 「제안하다」 гэнэ. 「거절하다」 нь бусдын саналаас татгалзах гэсэн утгатай тул эсрэгээрээ болно."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「참석하다」는 회의나 모임에 간다는 뜻이에요. 「어떻겠냐고」처럼 생각을 내놓는 말이 아니에요.",
+     "en": "「참석하다」 means to attend a meeting or gathering. It doesn't put an idea forward the way 「어떻겠냐고」 does.",
+     "mn": "「참석하다」 нь хурал, уулзалтад очих гэсэн утгатай. 「어떻겠냐고」 гэх мэт санаагаа хэлэх үг биш."
+    },
+    {
+     "ko": "「진행하다」는 일을 차례로 해 나가는 것이에요. 여기서는 아직 생각만 말했어요.",
+     "en": "「진행하다」 is carrying something out step by step. Here Minjae has only put forward an idea.",
+     "mn": "「진행하다」 нь ажлыг дэс дараагаар нь явуулах гэсэн үг. Энд Минжэ зөвхөн санаагаа хэлсэн."
+    },
+    null
+   ]
+  },
+  {
+   "id": "u13-d209",
+   "item": "w07",
+   "kind": "pick",
+   "ko": "이번 달 [[ ]]을 보니까 셋째 주에 쉬는 날이 이틀 있어요.",
+   "options": [
+    "의견",
+    "일정",
+    "진행",
+    "참석"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "「일정」은 언제 무엇을 할지 정해 놓은 것이라서 쉬는 날이 언제인지도 볼 수 있어요. 「진행」은 일을 차례로 해 나가는 것이라서 「이번 달 진행을 보다」라고 하지 않아요.",
+    "en": "「일정」 is a schedule that shows what happens when, so you can also see the days off on it. 「진행」 means carrying something out step by step, so you don't say 「이번 달 진행을 보다」 (look at this month's progress).",
+    "mn": "「일정」 нь хэзээ юу хийхийг тогтоосон хуваарь тул амралтын өдрийг ч эндээс харж болно. 「진행」 нь ажлыг дарааллаар нь явуулах гэсэн утгатай тул 「이번 달 진행을 보다」 гэж хэлдэггүй."
+   },
+   "no": [
+    {
+     "ko": "「의견」은 사람의 생각이에요. 쉬는 날이 언제인지는 생각이 아니라 정해진 것이에요.",
+     "en": "「의견」 is what someone thinks. Days off are fixed, not an opinion.",
+     "mn": "「의견」 нь хүний санал бодол. Амрах өдөр бол санал биш, тогтсон зүйл."
+    },
+    null,
+    "why",
+    {
+     "ko": "「참석」은 회의나 모임에 가는 것이에요. 그것을 보고 쉬는 날을 알 수는 없어요.",
+     "en": "「참석」 is going to a meeting. You can't find your days off by looking at it.",
+     "mn": "「참석」 нь хурал, уулзалтад очих гэсэн үг. Түүнийг хараад амрах өдрөө мэдэх боломжгүй."
+    }
+   ]
+  },
+  {
+   "id": "u13-d210",
+   "item": "w08",
+   "kind": "type",
+   "ko": "행사가 [[ ]]되는 동안에는 휴대폰을 꺼 주세요.",
+   "hint": {
+    "ko": "일이 차례로 이루어지고 있는 것이에요. 오늘 배운 낱말로 쓰세요.",
+    "en": "It's when something is under way, step by step. Use a word you learned today.",
+    "mn": "Ямар нэг ажил дарааллаараа явагдаж байгааг хэлнэ. Өнөөдөр сурсан үгээр бичээрэй."
+   },
+   "accept": [
+    "진행"
+   ],
+   "why": {
+    "ko": "「진행되다」는 일이나 행사가 이어져 나간다는 뜻이에요. 사람이 맡아서 이끌 때는 「회의를 진행하다」처럼 「진행하다」를 써요.",
+    "en": "「진행되다」 means that an event or a task is under way. When a person leads it, you use 「진행하다」, as in 「회의를 진행하다」 (to run a meeting).",
+    "mn": "「진행되다」 нь ажил, арга хэмжээ үргэлжлэн явагдах гэсэн утгатай. Хүн удирдан явуулах үед 「회의를 진행하다」 (хурал удирдах) гэдэг шиг 「진행하다」-г хэрэглэдэг."
+   }
+  }
+ ],
+ "take": {
+  "kind": "listen",
+  "place": "club",
+  "title": "가을 학기 첫 회의",
+  "lines": [
+   {
+    "who": "taeo",
+    "ko": "하린 씨는 수업 때문에 오늘 못 왔습니다. 그럼 가을 학기 첫 회의를 시작하겠습니다. 오늘은 아침 샌드위치를 몇 개 만들지 논의하고자 합니다. 수빈 씨부터 말해 주세요."
+   },
+   {
+    "who": "subin",
+    "ko": "네. 지난 학기에는 월요일도 금요일도 첫 수업 전에 다 팔렸어요. 사지 못하고 돌아간 손님도 많았고요. 이번에는 두 날 모두 서른 개씩 만들면 좋겠어요."
+   },
+   {
+    "who": "taeo",
+    "ko": "민재 씨 의견은 어때요?"
+   },
+   {
+    "who": "minjae",
+    "ko": "월요일은 저도 좋아요. 그런데 금요일에는 아침 수업을 듣는 학생이 훨씬 적어요. 서른 개를 만들면 남을 것 같아요."
+   },
+   {
+    "who": "subin",
+    "ko": "그럼 금요일에는 스무 개만 만들까요?"
+   },
+   {
+    "who": "minjae",
+    "ko": "네, 그게 좋겠어요."
+   },
+   {
+    "who": "taeo",
+    "ko": "좋습니다. 그런데 처음부터 길게 정하지 말고, 두 주만 먼저 팔아 봅시다. 계속할지는 그때 판매 기록을 보고 결정하겠습니다."
+   },
+   {
+    "who": "subin",
+    "ko": "값은 지난 학기처럼 삼천 원으로 할까요?"
+   },
+   {
+    "who": "taeo",
+    "ko": "네, 값은 그대로 두겠습니다. 바쁜 학생들이 아침에 먹는 거니까요."
+   },
+   {
+    "who": "subin",
+    "ko": "그럼 저는 회의가 끝나는 대로 재료를 주문할게요."
+   },
+   {
+    "who": "minjae",
+    "ko": "주문은 카운터에서 받고, 샌드위치는 창가에서 드리면 어때요? 줄이 섞이지 않을 거예요. 창가는 제가 맡을게요."
+   },
+   {
+    "who": "taeo",
+    "ko": "좋은 제안이에요. 카운터는 하린 씨에게 부탁하겠습니다. 안내문은 홍보를 맡은 분이 재료 주문이 끝나는 대로 게시판에 붙여 주세요."
+   },
+   {
+    "who": "subin",
+    "ko": "안내문에 받는 곳도 꼭 써 주세요. 처음 오는 손님은 어디에서 받는지 모를 거예요."
+   },
+   {
+    "who": "taeo",
+    "ko": "네, 그렇게 합시다. 자세한 일정은 제가 오늘 저녁에 단체방에 올리겠습니다. 그럼 다음 주 월요일부터 시작합시다."
+   }
+  ],
+  "words": [
+   {
+    "ko": "판매 기록",
+    "mean": {
+     "ko": "언제 몇 개를 팔았는지 적은 것",
+     "en": "a sales record, a note of how many were sold and when",
+     "mn": "борлуулалтын бүртгэл"
+    }
+   },
+   {
+    "ko": "재료",
+    "mean": {
+     "ko": "무엇을 만들 때 쓰는 것",
+     "en": "ingredients",
+     "mn": "хоолны орц"
+    }
+   },
+   {
+    "ko": "창가",
+    "mean": {
+     "ko": "창문 옆자리",
+     "en": "the spot by the window",
+     "mn": "цонхны дэргэд"
+    }
+   },
+   {
+    "ko": "안내문",
+    "mean": {
+     "ko": "여러 사람에게 알릴 내용을 적은 글",
+     "en": "a written notice with information",
+     "mn": "мэдээлэл бүхий зарлал"
+    }
+   }
+  ],
+  "questions": [
+   {
+    "id": "u13-q21",
+    "ask": "금요일에 샌드위치를 더 적게 만드는 까닭은 무엇입니까?",
+    "options": [
+     "금요일에는 아침에 일할 부원이 모자라서",
+     "지난 학기 금요일에는 샌드위치가 남아서",
+     "금요일에는 아침에 오는 학생이 더 적어서",
+     "금요일에는 재료를 새로 주문할 수 없어서"
+    ],
+    "answer": 2,
+    "proof": [
+     3
+    ],
+    "why": {
+     "ko": "민재가 금요일에는 아침 수업을 듣는 학생이 훨씬 적어서 남을 것 같다고 했어요.",
+     "en": "Minjae said far fewer students have morning classes on Fridays, so some sandwiches would probably be left over.",
+     "mn": "Баасан гарагт өглөөний хичээлтэй оюутан хамаагүй цөөн тул үлдэх байх гэж Минжэ хэлсэн."
+    },
+    "no": [
+     {
+      "ko": "이 회의에서 아침에 일할 사람이 모자란다고 말한 사람은 없어요.",
+      "en": "No one at this meeting says they are short of people to work in the morning.",
+      "mn": "Өглөө ажиллах хүн дутагдаж байна гэж энэ хурал дээр хэн ч хэлээгүй."
+     },
+     {
+      "ko": "지난 학기에는 금요일에도 첫 수업 전에 다 팔렸어요.",
+      "en": "Last semester they sold out before the first class on Fridays too.",
+      "mn": "Өнгөрсөн улиралд баасан гарагт ч эхний хичээлээс өмнө бүгд зарагдсан."
+     },
+     null,
+     {
+      "ko": "재료는 수빈이 회의가 끝나는 대로 주문해요. 금요일에 주문할 수 없다는 말은 없어요.",
+      "en": "Subin will order the ingredients as soon as the meeting is over. No one says they can't be ordered on Fridays.",
+      "mn": "Субин хурал дуусмагц орцоо захиална. Баасан гарагт захиалж болохгүй гэж хэлээгүй."
+     }
+    ]
+   },
+   {
+    "id": "u13-q22",
+    "ask": "손님은 샌드위치를 어떻게 사면 됩니까?",
+    "options": [
+     "카운터에서 주문하고 창가로 가서 받는다.",
+     "창가에서 주문하고 카운터로 가서 받는다.",
+     "단체방에 이름을 쓰고 창가로 가서 받는다.",
+     "게시판에 이름을 쓰고 카운터로 가서 받는다."
+    ],
+    "answer": 0,
+    "proof": [
+     10
+    ],
+    "why": {
+     "ko": "민재가 주문은 카운터에서 받고 샌드위치는 창가에서 드리자고 했고, 태오가 좋다고 했어요.",
+     "en": "Minjae suggested taking orders at the counter and handing out the sandwiches by the window, and Taeo agreed.",
+     "mn": "Захиалгыг касс дээр аваад, сэндвичийг цонхны дэргэд өгье гэж Минжэ санал болгоход Тэо зөвшөөрсөн."
+    },
+    "no": [
+     null,
+     {
+      "ko": "두 곳이 바뀌었어요. 주문은 카운터에서 하고 샌드위치는 창가에서 받아요.",
+      "en": "The two places are switched. You order at the counter and pick up by the window.",
+      "mn": "Хоёр газар нь солигдсон байна. Касс дээр захиалаад сэндвичээ цонхны дэргэдээс авна."
+     },
+     {
+      "ko": "단체방은 태오가 부원들에게 일정을 알리는 곳이에요.",
+      "en": "The group chat is where Taeo tells the members the schedule.",
+      "mn": "Бүлгийн чат бол Тэо гишүүдэд хуваарь мэдэгдэх газар."
+     },
+     {
+      "ko": "게시판에는 안내문을 붙여요. 이름을 쓰는 곳이 아니에요.",
+      "en": "The board is where the notice goes up. It isn't a place to write your name.",
+      "mn": "Самбарт зарлал наана. Нэрээ бичих газар биш."
+     }
+    ]
+   },
+   {
+    "id": "u13-q23",
+    "ask": "수빈이 회의를 마치고 바로 할 일은 무엇입니까?",
+    "options": [
+     "단체방에 자세한 일정을 올린다.",
+     "샌드위치에 쓸 재료를 시킨다.",
+     "하린에게 카운터 일을 부탁한다.",
+     "게시판에 안내문을 써서 붙인다."
+    ],
+    "answer": 1,
+    "proof": [
+     9
+    ],
+    "why": {
+     "ko": "수빈은 「회의가 끝나는 대로 재료를 주문할게요」라고 했어요.",
+     "en": "Subin said 「회의가 끝나는 대로 재료를 주문할게요」 (I'll order the ingredients as soon as the meeting is over).",
+     "mn": "Субин 「회의가 끝나는 대로 재료를 주문할게요」 (хурал дуусмагц орцоо захиалъя) гэж хэлсэн."
+    },
+    "no": [
+     {
+      "ko": "자세한 일정은 태오가 오늘 저녁에 올려요.",
+      "en": "Taeo will post the detailed schedule this evening.",
+      "mn": "Дэлгэрэнгүй хуваарийг Тэо өнөө орой тавина."
+     },
+     null,
+     {
+      "ko": "하린에게 부탁하는 사람은 태오예요.",
+      "en": "Taeo is the one who will ask Harin.",
+      "mn": "Харинаас гуйх хүн бол Тэо."
+     },
+     {
+      "ko": "안내문은 재료 주문이 끝난 다음에 홍보를 맡은 사람이 붙여요.",
+      "en": "The notice goes up after the ingredients are ordered, and the person in charge of publicity will do it.",
+      "mn": "Зарлалыг орцын захиалга дууссаны дараа сурталчилгаа хариуцсан хүн наана."
+     }
+    ]
+   },
+   {
+    "id": "u13-q24",
+    "ask": "안내문은 언제 게시판에 붙입니까?",
+    "options": [
+     "회의가 끝나면 바로",
+     "첫날 판매가 끝나면 바로",
+     "재료를 다 시키면 바로",
+     "빵과 달걀이 도착하면 바로"
+    ],
+    "answer": 2,
+    "proof": [
+     11
+    ],
+    "why": {
+     "ko": "태오가 「재료 주문이 끝나는 대로」 붙여 달라고 했어요.",
+     "en": "Taeo asked for the notice to go up 「재료 주문이 끝나는 대로」 (as soon as the ingredients have been ordered).",
+     "mn": "Тэо 「재료 주문이 끝나는 대로」 (орцын захиалга дуусмагц) наагаарай гэсэн."
+    },
+    "no": [
+     {
+      "ko": "회의가 끝나고 바로 하는 일은 수빈의 재료 주문이에요.",
+      "en": "What happens right after the meeting is Subin's order.",
+      "mn": "Хурал дуусмагц Субин орцоо захиална."
+     },
+     {
+      "ko": "판매는 다음 주 월요일에 시작해요. 재료 주문은 그보다 먼저 끝나니까 첫날까지 기다리지 않아요.",
+      "en": "Sales start next Monday. The ordering is done before that, so the notice doesn't wait for the first day.",
+      "mn": "Ирэх долоо хоногийн даваа гарагаас зарж эхэлнэ. Орцын захиалга түүнээс өмнө дуусах тул эхний өдрийг хүлээхгүй."
+     },
+     null,
+     {
+      "ko": "「주문이 끝나는 대로」는 주문을 마치면 바로라는 뜻이에요. 재료가 도착하는 때가 아니에요.",
+      "en": "「주문이 끝나는 대로」 means as soon as the order has been placed, not when the ingredients arrive.",
+      "mn": "「주문이 끝나는 대로」 гэдэг нь захиалж дуусмагц гэсэн утгатай. Орц ирэх үеийг хэлээгүй."
+     }
+    ]
+   },
+   {
+    "id": "u13-q25",
+    "ask": "태오의 생각과 같은 것을 고르십시오.",
+    "options": [
+     "처음부터 많이 만들어서 손님을 모아야 한다.",
+     "월요일과 금요일에 같은 수를 만들어야 한다.",
+     "판매 기록보다 부원들의 생각이 더 중요하다.",
+     "짧게 해 본 뒤에 계속할지 정하는 것이 좋다."
+    ],
+    "answer": 3,
+    "proof": [
+     6
+    ],
+    "why": {
+     "ko": "태오는 처음부터 길게 정하지 말고 두 주만 팔아 본 다음, 그때 판매 기록을 보고 결정하자고 했어요.",
+     "en": "Taeo didn't want to set a long-term plan from the start. He suggested trying just two weeks of sales first, then looking at the sales record to decide.",
+     "mn": "Тэо эхнээсээ удаан хугацаагаар тогтоохгүй, хоёр долоо хоног зарж үзээд, дараа нь борлуулалтын бүртгэлээ хараад шийдье гэсэн."
+    },
+    "no": [
+     {
+      "ko": "손님을 모으려고 많이 만들자고 한 사람은 없어요.",
+      "en": "No one suggested making a lot in order to draw customers.",
+      "mn": "Үйлчлүүлэгч татахын тулд олныг хийе гэж хэн ч хэлээгүй."
+     },
+     {
+      "ko": "두 날 모두 서른 개씩 만들자고 한 사람은 수빈이에요.",
+      "en": "Subin is the one who suggested making thirty on both days.",
+      "mn": "Хоёр өдөр хоёуланд нь гучин ширхгийг хийе гэсэн хүн бол Субин."
+     },
+     {
+      "ko": "태오는 판매 기록을 보고 결정하겠다고 했어요.",
+      "en": "Taeo said he would decide after looking at the sales record.",
+      "mn": "Тэо борлуулалтын бүртгэлийг хараад шийднэ гэсэн."
+     },
+     null
+    ]
+   }
+  ],
+  "echo": [
+   4,
+   8,
+   9,
+   12
+  ]
+ },
+ "make": {
+  "kind": "speak",
+  "place": "call",
+  "ask": {
+   "ko": "수업 때문에 회의에 못 온 하린 선배가 전화로 물어봐요. 오늘 들은 회의 내용을 떠올려서 대답하세요.",
+   "en": "Harin missed the meeting because of a class, and she's calling to ask about it. Answer from what you heard in today's meeting.",
+   "mn": "Хичээлтэй байснаас хуралд ирж чадаагүй Харин эгч утсаар асууж байна. Өнөөдөр сонссон хурлын агуулгаа санаж хариулаарай."
+  },
+  "turns": [
+   {
+    "who": "harin",
+    "ko": "회의는 잘 끝났어요? 샌드위치는 몇 개씩 만들기로 했어요?",
+    "en": "Did the meeting go well? How many sandwiches did you decide to make?",
+    "mn": "Хурал сайн болсон уу? Хэдэн сэндвич хийхээр болсон бэ?",
+    "models": [
+     "월요일에는 서른 개, 금요일에는 스무 개를 만들기로 했어요.",
+     "월요일에는 서른 개를 만들고, 아침 수업을 듣는 학생이 적은 금요일에는 스무 개만 만들기로 결정했어요."
+    ]
+   },
+   {
+    "who": "harin",
+    "ko": "그럼 이번 학기 내내 그렇게 팔아요?",
+    "en": "So will you be selling that many all semester?",
+    "mn": "Тэгвэл энэ улирлын турш тэгж зарах уу?",
+    "models": [
+     "아니요, 먼저 두 주 동안만 팔아 보기로 했어요.",
+     "아니요, 우선 두 주 동안 팔아 보고, 판매 기록이 나오는 대로 계속할지 결정하기로 했어요."
+    ]
+   },
+   {
+    "who": "harin",
+    "ko": "혹시 제가 맡을 일도 있어요?",
+    "en": "Is there anything you'd like me to take on?",
+    "mn": "Миний хариуцах ажил бас бий юу?",
+    "models": [
+     "네, 선배가 카운터에서 주문을 받아 주시면 좋겠어요.",
+     "네, 태오 선배가 카운터를 부탁하고 싶다고 했어요. 회의록을 다 쓰는 대로 제가 보내 드릴게요."
+    ]
+   },
+   {
+    "who": "harin",
+    "ko": "손님들은 샌드위치를 어디에서 받아요?",
+    "en": "Where will customers pick up their sandwiches?",
+    "mn": "Үйлчлүүлэгчид сэндвичээ хаанаас авах вэ?",
+    "models": [
+     "창가에서 받아요. 창가는 민재 씨가 맡았어요.",
+     "주문하는 줄과 섞이지 않게 창가에서 드리기로 했어요. 민재 씨가 그 일을 맡겠다고 했어요."
+    ]
+   },
+   {
+    "who": "harin",
+    "ko": "알겠어요. 자세한 일정은 언제 알 수 있어요?",
+    "en": "Got it. When can I see the detailed schedule?",
+    "mn": "Ойлголоо. Дэлгэрэнгүй хуваарийг хэзээ мэдэж болох вэ?",
+    "models": [
+     "태오 선배가 정리하는 대로 단체방에 올릴 거예요. 오늘 저녁이면 보실 수 있어요.",
+     "태오 선배가 일정을 다 쓰는 대로 단체방에 올린다고 했어요. 아마 오늘 저녁에는 보실 수 있을 거예요."
+    ]
+   }
+  ],
+  "check": [
+   {
+    "ko": "월요일과 금요일에 만드는 수를 바르게 말했나요?",
+    "en": "Did you give the right numbers for Monday and Friday?",
+    "mn": "Даваа, баасан гарагт хийх тоог зөв хэлсэн үү?"
+   },
+   {
+    "ko": "「끝나는 대로」, 「나오는 대로」처럼 「-는 대로」를 한 번이라도 썼나요?",
+    "en": "Did you use 「-는 대로」 at least once, as in 「끝나는 대로」 or 「나오는 대로」?",
+    "mn": "「끝나는 대로」, 「나오는 대로」 шиг 「-는 대로」-г ядаж нэг удаа хэрэглэсэн үү?"
+   },
+   {
+    "ko": "선배에게 하는 말이니까 문장을 「-요」로 끝냈나요?",
+    "en": "You're talking to an older member, so did you end your sentences with 「-요」?",
+    "mn": "Дээд курсийн оюутантай ярьж байгаа тул өгүүлбэрээ 「-요」-гоор төгсгөсөн үү?"
+   },
+   {
+    "ko": "묻는 말에 먼저 대답하고, 까닭이나 자세한 내용을 덧붙였나요?",
+    "en": "Did you answer the question first and then add a reason or a detail?",
+    "mn": "Асуултад эхлээд хариулаад, дараа нь шалтгаан эсвэл дэлгэрэнгүй мэдээллийг нэмж хэлсэн үү?"
+   }
+  ],
+  "scene": {
+   "ko": "회의에 못 온 {who} 선배의 전화",
+   "en": "A call from {who}, who missed the meeting",
+   "mn": "Хуралд ирж чадаагүй дээд ангийн {who} залгаж байна"
+  }
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "schema": "synk-level-unit-1",
+ "unit": "u14",
+ "title": {
+  "ko": "설문 결과 브리핑",
+  "en": "Presenting the survey results",
+  "mn": "Санал асуулгын дүнг танилцуулах нь"
+ },
+ "cast": {
+  "harin": {
+   "name": {
+    "ko": "하린",
+    "en": "Harin",
+    "mn": "Харин"
+   },
+   "voice": "여"
+  },
+  "assist": {
+   "name": {
+    "ko": "박 조교",
+    "en": "Mr. Park, the office assistant",
+    "mn": "Туслах Пак"
+   },
+   "voice": "남"
+  },
+  "taeo": {
+   "name": {
+    "ko": "권태오",
+    "en": "Taeo",
+    "mn": "Тэо"
+   },
+   "voice": "남"
+  },
+  "subin": {
+   "name": {
+    "ko": "수빈",
+    "en": "Subin",
+    "mn": "Субин"
+   },
+   "voice": "여"
+  },
+  "prof": {
+   "name": {
+    "ko": "문지영 교수",
+    "en": "Professor Moon",
+    "mn": "Профессор Мун"
+   },
+   "voice": "여"
+  }
+ }
+}

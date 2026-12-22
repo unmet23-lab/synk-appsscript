@@ -1,0 +1,828 @@
+{
+ "day": 4,
+ "scenes": [
+  {
+   "id": "u14-s41",
+   "place": "office",
+   "where": {
+    "ko": "카페 사무실, 발표 전날",
+    "en": "The cafe office, the day before the presentation",
+    "mn": "Кафены ажлын өрөө, илтгэлийн өмнөх өдөр"
+   },
+   "lines": [
+    {
+     "who": "taeo",
+     "ko": "발표 자료는 다 됐어요?",
+     "en": "Is the presentation ready?",
+     "mn": "Илтгэлийн материал бэлэн болсон уу?"
+    },
+    {
+     "who": "me",
+     "ko": "거의 다 됐어요. 그런데 표만 네 장이라서 좀 지루해 보여요.",
+     "en": "Almost. But it's four pages of nothing but tables, so it looks a bit dull.",
+     "mn": "Бараг бэлэн. Гэхдээ дөрвөн хуудас дан хүснэгт болохоор жаахан уйтгартай харагдаж байна."
+    },
+    {
+     "who": "taeo",
+     "ko": "표를 그래프로 바꾸면 순위가 한눈에 보일 거예요.",
+     "en": "Turn the tables into graphs and the ranking will be clear at a glance.",
+     "mn": "Хүснэгтээ график болгочихвол эрэмбэ нь нэг дор харагдана."
+    },
+    {
+     "who": "me",
+     "ko": "좋네요. 그럼 그래프 위에는 뭐라고 쓸까요?",
+     "en": "Good idea. What should I write above the graph?",
+     "mn": "Сайхан санаа байна. Тэгвэл графикийн дээр юу гэж бичих вэ?"
+    },
+    {
+     "who": "taeo",
+     "ko": "‘학생 삼백 명에게 물어본 결과 아침에는 샌드위치가 일 위였다.’ 이렇게 한 줄이면 돼요.",
+     "en": "One line is enough: “We asked 300 students, and sandwiches came first in the morning.”",
+     "mn": "“300 оюутнаас асуухад өглөө сэндвич 1-р байранд орсон” гэсэн нэг мөр л хангалттай."
+    },
+    {
+     "who": "me",
+     "ko": "네, 나머지 숫자는 말로 설명할게요.",
+     "en": "OK. I'll explain the other numbers as I talk.",
+     "mn": "За, бусад тоог нь ярьж тайлбарлая."
+    }
+   ]
+  },
+  {
+   "id": "u14-s42",
+   "place": "hallway",
+   "where": {
+    "ko": "수업이 끝난 뒤, 강의실 앞 복도",
+    "en": "The hallway outside the classroom, after class",
+    "mn": "Хичээл дууссаны дараа, танхимын өмнөх коридор"
+   },
+   "lines": [
+    {
+     "who": "prof",
+     "ko": "샐러드를 반으로 줄였다고 들었어요. 손님이 줄지는 않았어요?",
+     "en": "I heard you're making half as many salads. Did you lose any customers?",
+     "mn": "Салатаа хоёр дахин багасгасан гэж сонслоо. Үйлчлүүлэгч цөөрөөгүй юү?"
+    },
+    {
+     "who": "me",
+     "ko": "사흘 동안 지켜본 결과 손님 수에는 변화가 없었습니다. 남는 샐러드만 없어졌습니다.",
+     "en": "We watched for three days, and the number of customers didn't change. The only thing that disappeared was the leftover salad.",
+     "mn": "Гурван өдөр ажиглаж үзэхэд үйлчлүүлэгчийн тоонд өөрчлөлт гараагүй. Зөвхөн илүүддэг байсан салат л байхгүй болсон."
+    },
+    {
+     "who": "prof",
+     "ko": "샐러드를 사러 왔다가 그냥 간 사람은요?",
+     "en": "What about people who came for a salad and left without one?",
+     "mn": "Салат авах гэж ирээд хоосон буцсан хүн байв уу?"
+    },
+    {
+     "who": "me",
+     "ko": "두 명 있었습니다.",
+     "en": "There were two.",
+     "mn": "Хоёр хүн байсан."
+    },
+    {
+     "who": "prof",
+     "ko": "그것도 발표에 넣으세요. 좋은 이야기만 하면 듣는 사람이 결과를 안 믿어요.",
+     "en": "Put that in the presentation too. If you share only the good parts, people won't trust your results.",
+     "mn": "Түүнийгээ ч илтгэлдээ оруулаарай. Сайн талыг нь л яривал сонсож байгаа хүн дүнд чинь итгэхгүй."
+    },
+    {
+     "who": "me",
+     "ko": "네, 마지막 장에 그대로 적겠습니다.",
+     "en": "I will. I'll write it on the last page exactly as it happened.",
+     "mn": "За, сүүлийн хуудсанд яг байгаагаар нь бичье."
+    }
+   ]
+  },
+  {
+   "id": "u14-s43",
+   "place": "chat",
+   "where": {
+    "ko": "단체방, 금요일 저녁",
+    "en": "The group chat, Friday evening",
+    "mn": "Бүлгийн чат, баасан гарагийн орой"
+   },
+   "lines": [
+    {
+     "who": "subin",
+     "ko": "재료를 확인한 결과 참치가 다섯 캔밖에 안 남았어요.",
+     "en": "I checked our supplies, and there are only five cans of tuna left.",
+     "mn": "Орцоо шалгаж үзэхэд туна ердөө таван лааз үлдсэн байна."
+    },
+    {
+     "who": "me",
+     "ko": "월요일 아침에는 몇 캔이 필요해요?",
+     "en": "How many do we need for Monday morning?",
+     "mn": "Даваа гарагийн өглөө хэдэн лааз хэрэгтэй вэ?"
+    },
+    {
+     "who": "subin",
+     "ko": "지난주 판매 자료를 보면 여덟 캔은 있어야 해요.",
+     "en": "Going by last week's sales, we need at least eight.",
+     "mn": "Өнгөрсөн долоо хоногийн борлуулалтаас харахад наад зах нь найман лааз байх хэрэгтэй."
+    },
+    {
+     "who": "me",
+     "ko": "지금 주문하면 월요일 전에 와요?",
+     "en": "If we order now, will they come before Monday?",
+     "mn": "Одоо захиалбал даваа гарагаас өмнө ирэх үү?"
+    },
+    {
+     "who": "subin",
+     "ko": "주말에는 배달을 안 해요. 시장에서 사 와야 할 것 같아요.",
+     "en": "They don't deliver on weekends. I think someone has to go to the market.",
+     "mn": "Амралтын өдрүүдэд хүргэлт хийдэггүй. Захаас авч ирэх хэрэгтэй болох нь."
+    },
+    {
+     "who": "me",
+     "ko": "내일 시장 앞을 지나가니까 제가 세 캔 사 올게요.",
+     "en": "I'm passing the market tomorrow, so I'll pick up three cans.",
+     "mn": "Би маргааш захын хажуугаар өнгөрөх болохоор гурван лааз аваад ирье."
+    }
+   ]
+  }
+ ],
+ "drill": [
+  {
+   "id": "u14-d401",
+   "item": "g04",
+   "kind": "pick",
+   "ko": "한 달 동안 매일 30분씩 걸은 [[ ]] 계단을 올라가도 숨이 차지 않게 되었다.",
+   "options": [
+    "반면",
+    "결과",
+    "대로",
+    "채로"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "앞의 일을 해서 뒤의 일이 생겼으니 「걸은 결과」예요. 「반면」은 서로 반대되는 두 가지를 이을 때 써요.",
+    "en": "Walking every day led to what follows, so it is 「걸은 결과」. 「반면」 links two things that are opposite.",
+    "mn": "Өмнөх зүйлийг хийснээр дараагийнх нь бий болсон тул 「걸은 결과」 тохирно. 「반면」-ийг эсрэг хоёр зүйлийг холбоход хэрэглэдэг."
+   },
+   "no": [
+    "why",
+    null,
+    {
+     "ko": "「걸은 대로」는 걸은 모양 그대로라는 뜻이에요. 걸어서 몸이 좋아졌다는 뜻이 없어요.",
+     "en": "「걸은 대로」 means 'just the way you walked'. It doesn't say that walking made you fitter.",
+     "mn": "「걸은 대로」 гэвэл яг алхсан ёсоороо гэсэн үг. Алхсаны ачаар бие сайжирсан гэсэн утгагүй."
+    },
+    {
+     "ko": "「-은 채로」는 「옷을 입은 채로 잤다」처럼 그 모습 그대로 다른 일을 할 때 써요. 여기서는 걸어서 몸이 좋아졌다는 말이에요.",
+     "en": "「-은 채로」 is for doing something while staying in a certain state, as in 「옷을 입은 채로 잤다」 (slept with clothes on). This sentence says that walking made you fitter.",
+     "mn": "「-은 채로」-г 「옷을 입은 채로 잤다」 (хувцастайгаа унтсан) гэх мэтээр тэр чигээрээ өөр юм хийхэд хэрэглэдэг. Энд алхсаны ачаар бие сайжирсан гэж байна."
+    }
+   ]
+  },
+  {
+   "id": "u14-d402",
+   "item": "g04",
+   "kind": "pick",
+   "ko": "학생 500명에게 [[ ]] 결과 버스로 학교에 오는 학생이 가장 많았다.",
+   "options": [
+    "물어보는",
+    "물어볼",
+    "물어보고",
+    "물어본"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "묻는 일이 먼저 끝나야 결과가 나오니 지난 일을 나타내는 「-은」이나 「-ㄴ」을 붙여 「물어본 결과」라고 해요. 「물어보는 결과」라고 하면 아직 묻고 있다는 말이 되어 맞지 않아요.",
+    "en": "The asking has to be over before there is a result, so add 「-은」 or 「-ㄴ」 for the past: 「물어본 결과」. 「물어보는 결과」 would mean you are still asking, so it does not fit.",
+    "mn": "Асууж дууссаны дараа дүн гардаг тул өнгөрсөн цагийн 「-은」 юм уу 「-ㄴ」 залгаж 「물어본 결과」 гэдэг. 「물어보는 결과」 гэвэл одоо ч асууж байгаа гэсэн үг болох тул таарахгүй."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「물어볼」은 아직 묻지 않았다는 말이에요. 묻기 전에는 결과를 알 수 없어요.",
+     "en": "「물어볼」 means you haven't asked yet. You can't know the result before you ask.",
+     "mn": "「물어볼」 гэвэл хараахан асуугаагүй гэсэн үг. Асуухаас өмнө үр дүнг мэдэх боломжгүй."
+    },
+    {
+     "ko": "「결과」는 명사라서 앞에 「-고」가 올 수 없어요. 「물어본」처럼 꾸미는 말이 와요.",
+     "en": "「결과」 is a noun, so 「-고」 can't come before it. It needs a describing form such as 「물어본」.",
+     "mn": "「결과」 бол нэр үг тул өмнө нь 「-고」 орж болохгүй. 「물어본」 гэх мэт тодотгох хэлбэр орно."
+    },
+    null
+   ]
+  },
+  {
+   "id": "u14-d403",
+   "item": "g04",
+   "kind": "pick",
+   "ko": "병원 세 군데에서 검사를 받은 결과 [[ ]].",
+   "options": [
+    "내일 다시 받아 봅시다",
+    "병원에 같이 가 주세요",
+    "모두 수술은 필요 없다고 했다",
+    "어느 병원으로 갈지 정하자"
+   ],
+   "answer": 2,
+   "why": {
+    "ko": "「-은 결과」 뒤에는 그 일로 알게 된 것이나 생긴 일이 와요. 부탁하는 말이나 같이 하자는 말은 알게 된 내용이 아니라서 올 수 없어요.",
+    "en": "After 「-은 결과」 comes what you found out or what happened. A request or a suggestion is not a finding, so it cannot follow.",
+    "mn": "「-은 결과」-гийн ард тухайн үйлийн дүнд мэдсэн юм уу болсон зүйл ордог. Гуйлт, хамт хийе гэсэн санал нь мэдсэн зүйл биш тул орж болохгүй."
+   },
+   "no": [
+    "why",
+    "why",
+    null,
+    "why"
+   ]
+  },
+  {
+   "id": "u14-d404",
+   "item": "g04",
+   "kind": "pick",
+   "ko": "세 가게의 우유 가격을 [[ ]] 시장 옆 가게가 가장 쌌다.",
+   "options": [
+    "비교한 결과",
+    "비교하기 위해",
+    "비교한 반면",
+    "비교하는 대로"
+   ],
+   "answer": 0,
+   "why": {
+    "ko": "비교하고 나서 알게 된 것을 말하니 「비교한 결과」가 맞아요. 「비교하기 위해」 뒤에는 「가게에 갔다」처럼 그 일을 하려고 한 행동이 와요.",
+    "en": "The sentence says what was learned by comparing, so 「비교한 결과」 is right. 「비교하기 위해」 would be followed by something done for that purpose, such as 「가게에 갔다」.",
+    "mn": "Харьцуулж үзээд мэдсэн зүйлээ хэлж байгаа тул 「비교한 결과」 зөв. 「비교하기 위해」-гийн ард 「가게에 갔다」 гэх мэт тэр зорилгоор хийсэн үйлдэл ордог."
+   },
+   "no": [
+    null,
+    "why",
+    {
+     "ko": "「반면」은 서로 반대되는 두 가지를 이을 때 써요. 가격을 비교한 일과 어느 가게가 싼지는 반대가 아니에요.",
+     "en": "「반면」 links two opposites. Comparing prices and finding the cheapest shop aren't opposites.",
+     "mn": "「반면」-ийг эсрэг хоёр зүйлийг холбоход хэрэглэдэг. Үнэ харьцуулах, хамгийн хямд дэлгүүрийг мэдэх хоёр эсрэг зүйл биш."
+    },
+    {
+     "ko": "「-는 대로」 뒤에는 그 일이 끝나면 바로, 또는 그 모양 그대로 할 일이 와요. 가게가 싸다는 것은 할 일이 아니에요.",
+     "en": "「-는 대로」 is followed by something you do right after, or in exactly the same way. A shop being cheap isn't something you do.",
+     "mn": "「-는 대로」-гийн ард тэр нь дуусмагц шууд, эсвэл яг тэр ёсоор хийх зүйл орно. Дэлгүүр хямд байх нь хийх зүйл биш."
+    }
+   ]
+  },
+  {
+   "id": "u14-d405",
+   "item": "g04",
+   "kind": "type",
+   "ko": "가방 속 물건의 무게를 하나씩 재어 본 [[ ]] 가장 무거운 것은 물병이었다.",
+   "hint": {
+    "ko": "어떤 일을 하고 나서 알게 된 것을 이어 주는 말, 두 글자",
+    "en": "The two-syllable word that links an action to what it showed",
+    "mn": "Хийсэн зүйл, түүнээс мэдсэн зүйл хоёрыг холбодог хоёр үет үг"
+   },
+   "accept": [
+    "결과"
+   ],
+   "why": {
+    "ko": "무게를 재고 나서 알게 된 것을 이어 말하니 「재어 본 결과」예요. 조사하거나 시험해 본 내용을 쓸 때 첫 문장에서 많이 써요.",
+    "en": "The sentence links weighing each thing to what that showed, so it is 「재어 본 결과」. This pattern is common in the first sentence when you write about a survey or a test.",
+    "mn": "Жинлэж үзээд мэдсэн зүйлээ холбож хэлж байгаа тул 「재어 본 결과」. Судалгаа, туршилтын тухай бичихэд эхний өгүүлбэрт их ордог."
+   }
+  },
+  {
+   "id": "u14-d406",
+   "item": "g04",
+   "kind": "type",
+   "ko": "학교가 첫 버스 시간을 10분 [[ ]] 결과 수업에 늦는 학생이 절반으로 줄었다.",
+   "hint": {
+    "ko": "「앞당기다」를 「결과」 앞에 맞게 고쳐 쓰세요",
+    "en": "Change 「앞당기다」 to the form that goes before 「결과」",
+    "mn": "「앞당기다」-г 「결과」-гийн өмнө тохирох хэлбэрт оруулаарай"
+   },
+   "accept": [
+    "앞당긴"
+   ],
+   "why": {
+    "ko": "버스 시간을 바꾼 일이 먼저 끝났으니 「앞당긴 결과」라고 써요. 「앞당기다」처럼 받침이 없는 말에는 「-ㄴ」이 붙어요.",
+    "en": "The change to the bus time was finished first, so write 「앞당긴 결과」. A stem with no final consonant, like the one in 「앞당기다」, takes 「-ㄴ」.",
+    "mn": "Автобусны цагийг өөрчилсөн нь түрүүлж дууссан үйлдэл тул 「앞당긴 결과」 гэж бичнэ. 「앞당기다」 шиг дэвсгэр үсэггүй язгуурт 「-ㄴ」 залгана."
+   }
+  },
+  {
+   "id": "u14-d407",
+   "item": "w13",
+   "kind": "pick",
+   "ko": "일주일 동안의 기온을 숫자로만 적으니 알아보기 힘들어서 막대가 일곱 개 있는 [[ ]]를 그렸다.",
+   "options": [
+    "순위",
+    "그래프",
+    "회의",
+    "변화"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "막대나 선으로 크기를 보여 주는 그림이 「그래프」예요. 「순위」는 1위, 2위처럼 매긴 차례라서 그리는 것이 아니에요.",
+    "en": "A picture that shows amounts with bars or lines is a 「그래프」. 「순위」 is an order such as first and second, not something you draw.",
+    "mn": "Хэмжээг багана юм уу шугамаар харуулсан зургийг 「그래프」 гэдэг. 「순위」 нь 1, 2-р байр гэх мэт эрэмбэ тул зурдаг зүйл биш."
+   },
+   "no": [
+    "why",
+    null,
+    {
+     "ko": "「회의」는 여럿이 모여 이야기하는 것이에요. 막대로 그릴 수 있는 것이 아니에요.",
+     "en": "「회의」 is a meeting. You can't draw it with bars.",
+     "mn": "「회의」 нь олуулаа цуглаж ярилцах хурал. Баганаар зурж болох зүйл биш."
+    },
+    {
+     "ko": "「변화」는 전과 달라지는 것이에요. 그 변화를 보여 주는 그림을 「그래프」라고 해요.",
+     "en": "「변화」 is change. The picture that shows the change is a 「그래프」.",
+     "mn": "「변화」 нь өөрчлөлт гэсэн үг. Тэр өөрчлөлтийг харуулсан зургийг 「그래프」 гэдэг."
+    }
+   ]
+  },
+  {
+   "id": "u14-d408",
+   "item": "w14",
+   "kind": "pick",
+   "ko": "학생들이 좋아하는 과일의 [[ ]]를 매겼는데 딸기가 1위, 귤이 2위였다.",
+   "options": [
+    "자료",
+    "변화",
+    "그래프",
+    "순위"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "1위, 2위처럼 차례를 정하는 일은 「순위를 매기다」라고 해요. 「자료」는 모으고 「그래프」는 그리는 것이라서 「매기다」와 함께 쓰지 않아요.",
+    "en": "Putting things in order, such as first and second, is 「순위를 매기다」. You collect 「자료」 and draw a 「그래프」, so neither goes with 「매기다」.",
+    "mn": "1, 2-р байр гэж дараалал тогтоохыг 「순위를 매기다」 гэдэг. 「자료」-г цуглуулдаг, 「그래프」-г зурдаг тул 「매기다」-тай хамт ордоггүй."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「변화」는 전과 달라지는 것이에요. 「변화를 매기다」라고 하지 않아요.",
+     "en": "「변화」 is change. You don't say 「변화를 매기다」.",
+     "mn": "「변화」 нь өөрчлөлт гэсэн үг. 「변화를 매기다」 гэж хэлдэггүй."
+    },
+    "why",
+    null
+   ]
+  },
+  {
+   "id": "u14-d409",
+   "item": "w15",
+   "kind": "type",
+   "ko": "발표를 준비하려고 도서관에서 신문 기사와 옛날 사진 같은 [[ ]]를 모았다.",
+   "hint": {
+    "ko": "조사하거나 글을 쓸 때 보는 글, 표, 사진 같은 것, 두 글자",
+    "en": "Articles, tables, photos and so on that you use for research or writing, two syllables",
+    "mn": "Судлах, бичихдээ ашигладаг нийтлэл, хүснэгт, зураг зэрэг, хоёр үе"
+   },
+   "accept": [
+    "자료"
+   ],
+   "why": {
+    "ko": "발표나 글에 쓰려고 모으는 기사와 사진, 표를 「자료」라고 해요. 음식이나 물건을 만들 때 쓰는 「재료」와 헷갈리기 쉬우니 첫 글자를 잘 보세요.",
+    "en": "Articles, photos and tables gathered for a talk or a paper are called 「자료」. It is easy to confuse with 「재료」, what you use to cook or make things, so watch the first syllable.",
+    "mn": "Илтгэл, бичвэртээ ашиглах гэж цуглуулсан нийтлэл, зураг, хүснэгтийг 「자료」 гэдэг. Хоол, эд зүйл хийхэд хэрэглэдэг 「재료」-той амархан андуурдаг тул эхний үеийг нь сайн хараарай."
+   }
+  },
+  {
+   "id": "u14-d410",
+   "item": "w16",
+   "kind": "type",
+   "ko": "10년 사이에 이 동네에는 큰 [[ ]]가 있었다. 논이 있던 자리에 지하철역이 생겼다.",
+   "hint": {
+    "ko": "모양이나 수가 전과 달라지는 것, 두 글자",
+    "en": "Becoming different from before in shape or number, two syllables",
+    "mn": "Хэлбэр юм уу тоо нь өмнөхөөсөө өөр болох, хоёр үе"
+   },
+   "accept": [
+    "변화"
+   ],
+   "why": {
+    "ko": "논이 지하철역으로 바뀌었으니 전과 달라졌다는 뜻의 「변화」예요. 「차이」는 두 가지를 비교할 때, 「변화」는 한 가지가 시간이 지나 달라졌을 때 써요.",
+    "en": "A rice field became a subway station, so it is 「변화」, becoming different from before. Use 「차이」 when you set two things side by side and 「변화」 when one thing changes over time.",
+    "mn": "Будааны талбай метроны буудал болсон тул өмнөхөөсөө өөр болсон гэсэн утгатай 「변화」. 「차이」-г хоёр зүйлийг харьцуулахад, 「변화」-г нэг зүйл цаг хугацааны явцад өөр болсон үед хэрэглэнэ."
+   }
+  }
+ ],
+ "take": {
+  "kind": "listen",
+  "place": "library",
+  "title": "시험 기간의 도서관",
+  "lines": [
+   {
+    "who": "subin",
+    "ko": "교내 방송 수빈입니다. 시험 기간만 되면 도서관에 앉을 자리가 없다고들 합니다. 정말 자리가 모자란 걸까요?"
+   },
+   {
+    "who": "taeo",
+    "ko": "아침 일곱 시에 가도 빈자리가 없었어요. 그런데 잘 보면 가방만 있고 사람은 없는 자리가 많았어요."
+   },
+   {
+    "who": "subin",
+    "ko": "도서관이 지난달에 자리를 조사한 결과, 열 자리 가운데 세 자리에는 가방이나 책만 놓여 있었습니다."
+   },
+   {
+    "who": "subin",
+    "ko": "그래서 도서관은 이번 달부터 규칙을 바꿨습니다. 한 시간 넘게 비운 자리에는 다른 학생이 앉을 수 있습니다. 두고 간 가방은 도서관 직원이 맡아 둡니다."
+   },
+   {
+    "who": "subin",
+    "ko": "첫 주에는 가방을 찾으러 온 학생이 하루에 서른 명이 넘었습니다. 지금은 두세 명뿐입니다."
+   },
+   {
+    "who": "subin",
+    "ko": "규칙이 바뀌고 나서 큰 변화가 생겼습니다. 하루에 도서관을 이용하는 학생이 육백 명에서 칠백오십 명으로 늘었습니다. 자리는 하나도 늘리지 않았습니다."
+   },
+   {
+    "who": "taeo",
+    "ko": "저는 요즘 점심을 빨리 먹어요. 한 시간 안에 돌아와야 하니까 좀 바빠요. 그래도 앉을 자리가 있어서 이 규칙이 마음에 들어요."
+   },
+   {
+    "who": "subin",
+    "ko": "학생들에게 불편한 점을 다시 물어본 결과, 순위도 달라져 있었습니다."
+   },
+   {
+    "who": "subin",
+    "ko": "지난달에는 자리가 없다는 의견이 일 위였는데 이번 달에는 사 위로 내려갔습니다."
+   },
+   {
+    "who": "subin",
+    "ko": "지금은 콘센트가 모자란다는 의견이 일 위입니다. 그래서 도서관은 다음 달에 콘센트가 있는 책상을 더 놓기로 했습니다."
+   },
+   {
+    "who": "subin",
+    "ko": "자세한 조사 자료와 그래프는 도서관 홈페이지에서 볼 수 있습니다. 교내 방송 수빈이었습니다."
+   }
+  ],
+  "words": [
+   {
+    "ko": "교내 방송",
+    "mean": {
+     "ko": "학교 안에서 들을 수 있는 방송",
+     "en": "campus broadcast",
+     "mn": "сургуулийн дотоод нэвтрүүлэг"
+    }
+   },
+   {
+    "ko": "규칙",
+    "mean": {
+     "ko": "함께 지키기로 정한 일",
+     "en": "rule",
+     "mn": "дүрэм"
+    }
+   },
+   {
+    "ko": "맡아 두다",
+    "mean": {
+     "ko": "다른 사람의 물건을 가지고 있어 주다",
+     "en": "to keep something for someone",
+     "mn": "хадгалж байх"
+    }
+   },
+   {
+    "ko": "콘센트",
+    "mean": {
+     "ko": "전기를 쓰려고 꽂는 곳",
+     "en": "electrical outlet",
+     "mn": "залгуур"
+    }
+   }
+  ],
+  "questions": [
+   {
+    "id": "u14-q41",
+    "ask": "도서관이 조사한 결과, 사람은 없고 물건만 놓인 자리는 어느 정도였습니까?",
+    "options": [
+     "거의 없었다.",
+     "열 자리에 한 자리쯤이었다.",
+     "세 자리에 한 자리쯤이었다.",
+     "절반이 넘었다."
+    ],
+    "answer": 2,
+    "proof": [
+     2
+    ],
+    "why": {
+     "ko": "열 자리 가운데 세 자리에 가방이나 책만 놓여 있었다고 했으니 세 자리에 한 자리쯤이에요.",
+     "en": "Three seats out of ten had only a bag or books on them, so that is about one in three.",
+     "mn": "Арван суудлын гуравт нь зөвхөн цүнх юм уу ном тавиастай байсан гэсэн тул гурван суудлын нэг орчим."
+    },
+    "no": [
+     {
+      "ko": "열 자리 가운데 세 자리니까 거의 없었다고 할 수 없어요.",
+      "en": "Three out of ten is far from almost none.",
+      "mn": "Арван суудлын гурав нь байсан тул бараг байгаагүй гэж хэлж болохгүй."
+     },
+     {
+      "ko": "열 자리 가운데 한 자리가 아니라 세 자리였어요.",
+      "en": "It was three seats out of ten, not one.",
+      "mn": "Арван суудлын нэг нь биш, гурав нь байсан."
+     },
+     null,
+     {
+      "ko": "절반이 넘으려면 열 자리 가운데 여섯 자리는 되어야 해요.",
+      "en": "More than half would mean at least six seats out of ten.",
+      "mn": "Талаас илүү гэхийн тулд арван суудлын дор хаяж зургаа нь байх ёстой."
+     }
+    ]
+   },
+   {
+    "id": "u14-q42",
+    "ask": "바뀐 규칙에 대한 내용으로 맞는 것은 무엇입니까?",
+    "options": [
+     "비운 자리에 남은 가방은 입구 앞에 내놓는다.",
+     "비운 자리에 남은 가방은 직원이 맡아 둔다.",
+     "삼십 분 넘게 비운 자리에는 다른 학생이 앉는다.",
+     "자리를 비울 때는 직원에게 말하고 나가야 한다."
+    ],
+    "answer": 1,
+    "proof": [
+     3
+    ],
+    "why": {
+     "ko": "두고 간 가방은 도서관 직원이 맡아 둔다고 했어요.",
+     "en": "The library staff keep any bag that is left behind.",
+     "mn": "Орхисон цүнхийг номын сангийн ажилтан хадгална гэсэн."
+    },
+    "no": [
+     {
+      "ko": "가방을 입구 앞에 내놓는다는 말은 없어요.",
+      "en": "Nothing is said about putting bags out by the entrance.",
+      "mn": "Цүнхийг үүдний өмнө гаргаж тавина гэж хэлээгүй."
+     },
+     null,
+     {
+      "ko": "삼십 분이 아니라 한 시간 넘게 비운 자리에 앉을 수 있어요.",
+      "en": "A seat has to be empty for more than an hour, not 30 minutes.",
+      "mn": "30 минут биш, нэг цагаас илүү хоосон орхисон суудалд сууж болно."
+     },
+     {
+      "ko": "직원에게 말하고 나가야 한다는 규칙은 없어요.",
+      "en": "There's no rule about telling the staff before you leave.",
+      "mn": "Гарахдаа ажилтанд хэлэх ёстой гэсэн дүрэм байхгүй."
+     }
+    ]
+   },
+   {
+    "id": "u14-q43",
+    "ask": "규칙이 바뀐 뒤의 모습으로 맞는 것은 무엇입니까?",
+    "options": [
+     "도서관에 오는 학생이 조금 줄었다.",
+     "앉을 자리를 백오십 개 더 놓았다.",
+     "자리가 없다는 의견이 지금도 가장 많다.",
+     "가방을 찾으러 오는 학생이 줄었다."
+    ],
+    "answer": 3,
+    "proof": [
+     4
+    ],
+    "why": {
+     "ko": "첫 주에는 가방을 찾으러 온 학생이 하루에 서른 명이 넘었는데 지금은 두세 명뿐이라고 했어요.",
+     "en": "In the first week more than 30 students a day came to pick up their bags, and now it is only two or three.",
+     "mn": "Эхний долоо хоногт өдөрт 30 гаруй оюутан цүнхээ авахаар ирдэг байсан бол одоо ердөө хоёр гуравхан гэсэн."
+    },
+    "no": [
+     {
+      "ko": "하루에 이용하는 학생은 육백 명에서 칠백오십 명으로 늘었어요.",
+      "en": "The number of students using it went up from 600 to 750 a day.",
+      "mn": "Өдөрт үйлчлүүлдэг оюутны тоо 600-гаас 750 болж нэмэгдсэн."
+     },
+     {
+      "ko": "백오십은 늘어난 학생의 수이고, 자리는 하나도 늘리지 않았어요.",
+      "en": "The 150 is how many more students use the library each day. Not one seat was added.",
+      "mn": "150 бол нэмэгдсэн оюутны тоо бөгөөд нэг ч суудал нэмээгүй."
+     },
+     {
+      "ko": "그 의견은 지난달에 1위였고, 이번 달에는 4위로 내려갔어요.",
+      "en": "That complaint was number one last month and dropped to fourth this month.",
+      "mn": "Тэр санал өнгөрсөн сард 1-р байранд байсан бол энэ сард 4-р байр луу буусан."
+     },
+     null
+    ]
+   },
+   {
+    "id": "u14-q44",
+    "ask": "남자가 요즘 달라졌다고 말한 것은 무엇입니까?",
+    "options": [
+     "점심을 전보다 빨리 먹는다.",
+     "점심을 도서관 안에서 먹는다.",
+     "전보다 늦은 시간에 도서관에 간다.",
+     "자리를 비울 때 가방을 들고 나간다."
+    ],
+    "answer": 0,
+    "proof": [
+     6
+    ],
+    "why": {
+     "ko": "한 시간 안에 돌아와야 해서 요즘은 점심을 빨리 먹는다고 했어요.",
+     "en": "He says he eats lunch quickly these days because he has to be back within an hour.",
+     "mn": "Нэг цагийн дотор буцаж ирэх ёстой болохоор сүүлийн үед өдрийн хоолоо хурдан иддэг гэж хэлсэн."
+    },
+    "no": [
+     null,
+     {
+      "ko": "도서관 안에서 먹는다는 말은 없어요. 한 시간 안에 돌아와야 한다고 했으니까 밖에 나갔다 오는 거예요.",
+      "en": "He doesn't say he eats in the library. He says he has to be back within an hour, so he goes out to eat.",
+      "mn": "Номын сан дотор иддэг гэж хэлээгүй. Нэг цагийн дотор буцаж ирэх ёстой гэсэн болохоор гадагшаа гараад ирдэг юм."
+     },
+     {
+      "ko": "도서관에 가는 시간이 바뀌었다는 말은 없어요.",
+      "en": "He doesn't say he goes at a different time.",
+      "mn": "Номын санд очих цаг нь өөрчлөгдсөн гэж хэлээгүй."
+     },
+     {
+      "ko": "가방을 들고 나간다는 말은 하지 않았어요.",
+      "en": "He doesn't say he takes his bag with him.",
+      "mn": "Цүнхээ авч гардаг гэж хэлээгүй."
+     }
+    ]
+   },
+   {
+    "id": "u14-q45",
+    "ask": "도서관이 다음 달에 할 일은 무엇입니까?",
+    "options": [
+     "밤에 문을 닫는 시간을 늦춘다.",
+     "불편한 점을 묻는 조사를 한다.",
+     "전기를 쓸 수 있는 책상을 더 놓는다.",
+     "이야기할 수 있는 방을 만든다."
+    ],
+    "answer": 2,
+    "proof": [
+     9
+    ],
+    "why": {
+     "ko": "지금은 콘센트가 모자란다는 의견이 1위라서 콘센트가 있는 책상을 더 놓기로 했어요.",
+     "en": "Having too few outlets is now the number one complaint, so the library will add desks that have them.",
+     "mn": "Одоо залгуур хүрэлцэхгүй байна гэсэн санал 1-р байранд орсон тул залгууртай ширээ нэмж тавихаар болсон."
+    },
+    "no": [
+     {
+      "ko": "문을 닫는 시간 이야기는 나오지 않아요.",
+      "en": "Closing time doesn't come up.",
+      "mn": "Хаах цагийн тухай яриагүй."
+     },
+     {
+      "ko": "불편한 점은 이번 달에 벌써 물어보았어요.",
+      "en": "Students were already asked about complaints this month.",
+      "mn": "Хүндрэлтэй зүйлсийн тухай энэ сард аль хэдийн асуусан."
+     },
+     null,
+     {
+      "ko": "이야기할 수 있는 방을 만든다는 말은 없어요.",
+      "en": "Nothing is said about making a room for talking.",
+      "mn": "Ярилцах өрөө гаргана гэж хэлээгүй."
+     }
+    ]
+   }
+  ],
+  "echo": [
+   1,
+   2,
+   7,
+   8
+  ]
+ },
+ "make": {
+  "kind": "chart",
+  "place": "classroom",
+  "ask": {
+   "ko": "표를 보고 세 문장으로 쓰세요. 몇 명에게 물었는지, 아침과 저녁의 1위가 무엇이고 몇 퍼센트인지 꼭 쓰세요.",
+   "en": "Write three sentences about the table. Be sure to say how many people were asked, and what came first in the morning and in the evening, with the percentages.",
+   "mn": "Хүснэгтийг хараад гурван өгүүлбэр бичээрэй. Хэдэн хүнээс асуусан, өглөө ба орой юу хэдэн хувиар 1-р байранд орсныг заавал бичээрэй."
+  },
+  "table": {
+   "title": "동아리 카페에서 가장 먹고 싶은 것, 학생 300명",
+   "columns": [
+    "순위",
+    "아침(8~10시)",
+    "저녁(5~7시)"
+   ],
+   "rows": [
+    [
+     "1위",
+     "샌드위치 50",
+     "커피나 음료 54"
+    ],
+    [
+     "2위",
+     "커피나 음료 28",
+     "디저트 25"
+    ],
+    [
+     "3위",
+     "샐러드 14",
+     "샌드위치 15"
+    ],
+    [
+     "기타",
+     "8",
+     "6"
+    ]
+   ],
+   "unit": "%"
+  },
+  "ending": "da",
+  "least": 80,
+  "most": 230,
+  "must": [
+   {
+    "say": {
+     "ko": "물어본 사람의 수",
+     "en": "the number of people asked",
+     "mn": "асуусан хүний тоо"
+    },
+    "any": [
+     "300명",
+     "삼백 명"
+    ]
+   },
+   {
+    "say": {
+     "ko": "아침 1위",
+     "en": "the top morning choice",
+     "mn": "өглөөний 1-р байр"
+    },
+    "any": [
+     "샌드위치"
+    ]
+   },
+   {
+    "say": {
+     "ko": "아침 1위의 비율",
+     "en": "the percentage for the top morning choice",
+     "mn": "өглөөний 1-р байрын хувь"
+    },
+    "any": [
+     "50%",
+     "50퍼센트",
+     "오십 퍼센트",
+     "절반",
+     "반이",
+     "반을",
+     "50프로",
+     "오십 프로",
+     "반은",
+     "반이나",
+     "150명",
+     "백오십 명"
+    ]
+   },
+   {
+    "say": {
+     "ko": "저녁 1위",
+     "en": "the top evening choice",
+     "mn": "оройн 1-р байр"
+    },
+    "any": [
+     "커피",
+     "음료"
+    ]
+   },
+   {
+    "say": {
+     "ko": "저녁 1위의 비율",
+     "en": "the percentage for the top evening choice",
+     "mn": "оройн 1-р байрын хувь"
+    },
+    "any": [
+     "54%",
+     "54퍼센트",
+     "오십사 퍼센트",
+     "54프로",
+     "오십사 프로",
+     "162명",
+     "백육십이 명"
+    ]
+   }
+  ],
+  "models": [
+   "학생 300명에게 카페에서 가장 먹고 싶은 것을 물었다. 아침에는 샌드위치가 50%로 1위였다. 저녁에는 커피나 음료가 54%로 1위였고, 샌드위치는 15%밖에 되지 않았다.",
+   "학생 300명을 대상으로 동아리 카페에서 가장 먹고 싶은 것을 조사한 결과, 아침에는 샌드위치가 50%로 가장 많았고 커피나 음료가 28%로 그다음이었다. 반면에 저녁에는 커피나 음료가 54%로 1위였고 디저트가 25%로 뒤를 이었다. 이 자료를 보면 학생들이 아침에는 먹을 것을 선호하는 반면 저녁에는 마실 것을 선호한다는 것을 알 수 있다."
+  ],
+  "check": [
+   {
+    "ko": "첫 문장에 누구에게 무엇을 물었는지 썼나요?",
+    "en": "Does your first sentence say who was asked and what they were asked?",
+    "mn": "Эхний өгүүлбэрт хэнээс, юуг асууснаа бичсэн үү?"
+   },
+   {
+    "ko": "순위를 말할 때 비율도 함께 썼나요?",
+    "en": "Did you give the percentage together with each ranking?",
+    "mn": "Байрыг нь хэлэхдээ хувийг нь хамт бичсэн үү?"
+   },
+   {
+    "ko": "아침과 저녁의 다른 점을 「반면」이나 「반면에」로 이어 보았나요?",
+    "en": "Did you try linking morning and evening with 「반면」 or 「반면에」 to show the difference?",
+    "mn": "Өглөө, оройн ялгааг 「반면」 юм уу 「반면에」-гээр холбож үзсэн үү?"
+   }
+  ],
+  "see": [
+   "first",
+   [
+    "위",
+    "%",
+    "퍼센트"
+   ],
+   [
+    "반면"
+   ]
+  ]
+ }
+}

@@ -1,0 +1,1218 @@
+[
+ {
+  "id": "u13-f01",
+  "item": "-느라고",
+  "step": 1,
+  "kind": "mean",
+  "ko": "어제 [[이사하느라고]] 전화를 못 받았어요.",
+  "options": {
+   "ko": [
+    "이사하기가 싫어서",
+    "이사하는 일로 바빠서",
+    "이사할 집을 찾으려고",
+    "이사를 다 끝낸 뒤에야"
+   ],
+   "en": [
+    "because I didn't want to move",
+    "because I was busy moving",
+    "in order to find a new home",
+    "only after I had moved"
+   ],
+   "mn": [
+    "нүүхийг хүсээгүй болохоор",
+    "нүүх ажилтай завгүй байсан болохоор",
+    "нүүх байр хайхын тулд",
+    "нүүж дууссаны дараа л"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「-느라고」는 앞의 일을 하다가 뒤의 일을 못 했을 때 그 까닭을 말해요. 이사하는 동안 바빠서 전화를 못 받은 것이에요.",
+   "en": "「-느라고」 gives the reason you couldn't do something: you were doing something else. The speaker was busy moving and missed the call.",
+   "mn": "「-느라고」 нь нэг зүйл хийж байснаас болж өөр зүйлийг хийж чадаагүй шалтгааныг хэлдэг. Нүүж байсан болохоор утсаа авч чадаагүй гэсэн үг."
+  }
+ },
+ {
+  "id": "u13-f02",
+  "item": "-는 바람에",
+  "step": 2,
+  "kind": "pick",
+  "ko": "버스가 갑자기 [[ ]] 커피를 쏟았어요.",
+  "options": [
+   "서느라고",
+   "서려고",
+   "서는 대신에",
+   "서는 바람에"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "생각하지 못한 일 때문에 나쁜 결과가 생겼으니까 「-는 바람에」예요. 「-느라고」는 앞뒤의 일을 같은 사람이 할 때 쓰는데, 여기서는 버스가 서고 내가 커피를 쏟았어요.",
+   "en": "Something unexpected led to a bad result, so it is 「-는 바람에」. 「-느라고」 needs the same person doing both things, but here the bus stopped and the speaker spilled the coffee.",
+   "mn": "Санаандгүй зүйлээс болж муу үр дүн гарсан тул 「-는 바람에」 болно. 「-느라고」-г хоёр үйлийг нэг хүн хийхэд хэрэглэдэг, харин энд автобус зогсож, би кофегоо асгасан."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「-으려고」는 목적을 말해요. 커피를 쏟은 것은 버스를 세우려고 한 일이 아니에요.",
+    "en": "「-으려고」 gives a purpose. Nobody spilled the coffee in order to stop the bus.",
+    "mn": "「-으려고」 нь зорилгыг хэлнэ. Автобусыг зогсоох гэж кофе асгаагүй."
+   },
+   {
+    "ko": "「-는 대신에」는 하나를 하지 않고 다른 것을 할 때 써요. 여기서는 버스가 정말 섰어요.",
+    "en": "「-는 대신에」 means not doing one thing and doing something else instead. Here the bus really did stop.",
+    "mn": "「-는 대신에」-г нэгийг нь хийлгүй оронд нь өөрийг хийхэд хэрэглэнэ. Энд автобус үнэхээр зогссон."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u13-f03",
+  "item": "입히다",
+  "step": 3,
+  "kind": "type",
+  "ko": "할머니가 세 살 손자에게 새 한복을 [[ ]] 주셨어요.",
+  "hint": {
+   "ko": "「입다」를 남의 몸에 옷을 걸쳐 준다는 뜻으로 바꿔 두 글자로 쓰세요.",
+   "en": "Change 「입다」 so that it means putting clothes on someone else. Two syllables.",
+   "mn": "「입다」-г өөр хүнд хувцас өмсгөх гэсэн утгатай болгож, хоёр үетэй хэлбэрээр бичээрэй."
+  },
+  "accept": [
+   "입혀"
+  ],
+  "why": {
+   "ko": "남에게 옷을 입게 해 주는 것은 「입히다」라서 「입혀 주셨어요」가 돼요. 「입어 주셨어요」라고 하면 할머니가 한복을 입으신 것이 돼요.",
+   "en": "Putting clothes on someone else is 「입히다」, so it becomes 「입혀 주셨어요」. 「입어 주셨어요」 would mean that the grandmother wore the hanbok herself.",
+   "mn": "Өөр хүнд хувцас өмсгөхийг 「입히다」 гэдэг тул 「입혀 주셨어요」 болно. 「입어 주셨어요」 гэвэл эмээ өөрөө ханбок өмссөн гэсэн утгатай болно."
+  }
+ },
+ {
+  "id": "u13-f04",
+  "item": "-던",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이 자전거는 형이 고등학교 때 [[타던]] 거예요.",
+  "options": {
+   "ko": [
+    "전에 자주 타고 다닌",
+    "앞으로 타고 다닐",
+    "이번에 새로 산",
+    "한 번도 타 본 적이 없는"
+   ],
+   "en": [
+    "used to ride",
+    "is going to ride",
+    "has just bought",
+    "has never ridden"
+   ],
+   "mn": [
+    "урьд нь унадаг байсан",
+    "цаашид унах",
+    "саяхан авсан",
+    "нэг ч удаа унаагүй"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「-던」은 전에 여러 번 하던 일을 떠올릴 때 써요. 「고등학교 때」가 지난 일이라는 것을 알려 줘요.",
+   "en": "「-던」 looks back on something done again and again in the past. 「고등학교 때」 (in high school) tells you this happened in the past.",
+   "mn": "「-던」-ыг урьд нь олон удаа хийдэг байсан зүйлээ эргэн дурсахад хэрэглэдэг. 「고등학교 때」 (ахлах сургуульд байхад) гэдгээс өнгөрсөн үеийн тухай болох нь мэдэгдэнэ."
+  }
+ },
+ {
+  "id": "u13-f05",
+  "item": "잃어버리다",
+  "step": 2,
+  "kind": "pick",
+  "ko": "지난주에 휴대폰을 [[ ]] 새로 샀어요. 아무리 찾아도 없었어요.",
+  "options": [
+   "잊어버려서",
+   "빌려줘서",
+   "잃어버려서",
+   "돌려줘서"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "물건이 없어져서 찾지 못하는 것은 「잃어버리다」예요. 「잊어버리다」는 생각이 나지 않는다는 뜻이라서 「약속을 잊어버렸다」처럼 써요.",
+   "en": "When a thing is gone and you can't find it, the word is 「잃어버리다」 (to lose). 「잊어버리다」 means to forget, as in 「약속을 잊어버렸다」.",
+   "mn": "Юм алга болж олдохгүй бол 「잃어버리다」 (гээх) гэнэ. 「잊어버리다」 нь мартах гэсэн утгатай бөгөөд 「약속을 잊어버렸다」 гэж хэрэглэдэг."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "빌려준 휴대폰은 다시 받을 수 있어요. 여기서는 아무리 찾아도 없었어요.",
+    "en": "If you lend a phone, you get it back. Here the speaker looked everywhere and couldn't find it.",
+    "mn": "Хүнд түр өгсөн утсаа буцааж авч болно. Энд хэчнээн хайгаад ч олоогүй."
+   },
+   null,
+   {
+    "ko": "「돌려주다」는 빌린 것을 주인에게 다시 주는 것이에요. 돌려준 물건은 찾을 까닭이 없어요.",
+    "en": "「돌려주다」 is giving a borrowed thing back to its owner. You wouldn't look for something you returned.",
+    "mn": "「돌려주다」 нь зээлсэн зүйлээ эзэнд нь буцааж өгөх гэсэн үг. Буцааж өгсөн зүйлээ хайх шаардлагагүй."
+   }
+  ]
+ },
+ {
+  "id": "u13-f06",
+  "item": "결석",
+  "step": 3,
+  "kind": "type",
+  "ko": "감기가 심해서 이틀 동안 학교에 [[ ]]했어요.",
+  "hint": {
+   "ko": "학교나 수업에 나오지 않고 빠짐",
+   "en": "not coming to school or class",
+   "mn": "хичээлдээ ирэхгүй таслах"
+  },
+  "accept": [
+   "결석"
+  ],
+  "why": {
+   "ko": "학교에 가야 하는 날에 가지 않은 것은 「결석」이에요. 늦게 간 것은 「지각」, 일찍 나온 것은 「조퇴」라고 해요.",
+   "en": "Not going to school on a school day is 「결석」. Arriving late is 「지각」, and leaving early is 「조퇴」.",
+   "mn": "Хичээлтэй өдөр сургуульдаа яваагүйг 「결석」 гэнэ. Хоцорч ирэхийг 「지각」, эрт гарахыг 「조퇴」 гэдэг."
+  }
+ },
+ {
+  "id": "u13-f07",
+  "item": "-을 만하다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "시장 안에 있는 국숫집은 한번 [[가 볼 만해요]].",
+  "options": {
+   "ko": [
+    "전에 가 본 적이 있어요",
+    "찾아가기가 쉽지 않아요",
+    "가 보면 좋을 거예요",
+    "가 보지 않아도 돼요"
+   ],
+   "en": [
+    "I've been there before",
+    "it isn't easy to get to",
+    "it's worth a visit",
+    "you don't need to go"
+   ],
+   "mn": [
+    "би урьд нь очиж үзсэн",
+    "олж очиход амаргүй",
+    "очиж үзүүштэй",
+    "очих шаардлагагүй"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「-을 만하다」는 그렇게 할 가치가 있다는 뜻이라서 한번 가 보라고 권하는 말이에요. 전에 가 봤다고 할 때는 「가 본 적이 있어요」라고 해요.",
+   "en": "「-을 만하다」 means something is worth doing, so the speaker is recommending a visit. To say you have been there, use 「가 본 적이 있어요」.",
+   "mn": "「-을 만하다」 нь тэгж үзэх нь зүйтэй гэсэн утгатай тул нэг очоод үзээрэй гэж санал болгож байна. Урьд нь очиж үзсэн гэвэл 「가 본 적이 있어요」 гэнэ."
+  }
+ },
+ {
+  "id": "u13-f08",
+  "item": "-자마자",
+  "step": 2,
+  "kind": "pick",
+  "ko": "어젯밤에는 너무 피곤해서 침대에 [[ ]] 잠이 들었어요.",
+  "options": [
+   "눕자마자",
+   "누우려고",
+   "눕느라고",
+   "눕거나"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "눕고 나서 바로 잠이 들었으니까 「-자마자」예요. 「-느라고」는 앞의 일 때문에 뒤의 일을 못 했을 때 쓰는데, 여기서는 잠이 잘 들었어요.",
+   "en": "The speaker fell asleep right after lying down, so it is 「-자마자」. 「-느라고」 is for when the first action keeps you from doing the second, but here the speaker had no trouble falling asleep.",
+   "mn": "Хэвтээд шууд унтсан тул 「-자마자」 болно. 「-느라고」-г эхний үйлээс болж дараагийнхыг хийж чадаагүй үед хэрэглэдэг, харин энд амархан унтчихсан."
+  },
+  "no": [
+   null,
+   {
+    "ko": "「-으려고」는 목적을 말해요. 눕기 위해서 잠이 드는 사람은 없어요.",
+    "en": "「-으려고」 gives a purpose. Nobody falls asleep in order to lie down.",
+    "mn": "「-으려고」 нь зорилгыг хэлнэ. Хэвтэхийн тулд унтдаг хүн байхгүй."
+   },
+   "why",
+   {
+    "ko": "「-거나」는 둘 가운데 하나를 말해요. 여기서는 눕는 일과 잠드는 일이 차례로 다 있었어요.",
+    "en": "「-거나」 means one or the other. Here both happened, one after the other.",
+    "mn": "「-거나」 нь хоёрын аль нэгийг хэлнэ. Энд хэвтэх, унтах хоёул дарааллаараа болсон."
+   }
+  ]
+ },
+ {
+  "id": "u13-f09",
+  "item": "-자고 하다",
+  "step": 3,
+  "kind": "type",
+  "ko": "친구가 저한테 주말에 같이 영화를 [[ ]] 했어요.",
+  "hint": {
+   "ko": "친구의 말은 「같이 영화를 보자.」예요. 이 말을 다른 사람에게 전할 때처럼 쓰세요.",
+   "en": "Your friend said 「같이 영화를 보자.」 Write it in the form that reports these words.",
+   "mn": "Найз чинь 「같이 영화를 보자.」 гэж хэлсэн. Энэ үгийг өөр хүнд дамжуулж хэлэх хэлбэрээр бичээрэй."
+  },
+  "accept": [
+   "보자고"
+  ],
+  "why": {
+   "ko": "같이 하자는 말을 전할 때는 「-자고 하다」를 써요. 「보라고 했어요」는 시키는 말을 전하는 것이라서 「같이」와 어울리지 않아요.",
+   "en": "To pass on a suggestion to do something together, use 「-자고 하다」. 「보라고 했어요」 passes on an order, so it does not go with 「같이」 (together).",
+   "mn": "Хамт хийе гэсэн үгийг дамжуулахдаа 「-자고 하다」-г хэрэглэнэ. 「보라고 했어요」 нь шаардсан үгийг дамжуулдаг тул 「같이」 (хамт) гэдэгтэй тохирохгүй."
+  }
+ },
+ {
+  "id": "u13-f10",
+  "item": "미루다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "숙제를 자꾸 [[미루면]] 나중에 더 힘들어요.",
+  "options": {
+   "ko": [
+    "빨리 끝내면",
+    "친구와 나눠서 하면",
+    "여러 번 다시 고쳐 쓰면",
+    "내일 하려고 남겨 두면"
+   ],
+   "en": [
+    "if you finish it quickly",
+    "if you split it with a friend",
+    "if you rewrite it several times",
+    "if you put it off"
+   ],
+   "mn": [
+    "хурдан дуусгавал",
+    "найзтайгаа хувааж хийвэл",
+    "олон удаа засаж бичвэл",
+    "маргааш болгож хойшлуулбал"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「미루다」는 지금 할 일을 나중으로 넘기는 것이에요. 「나중에 더 힘들어요」가 안 한 일이 쌓인다는 것을 알려 줘요.",
+   "en": "「미루다」 means leaving something for later instead of doing it now. 「나중에 더 힘들어요」 (it gets harder later) tells you the undone work piles up.",
+   "mn": "「미루다」 гэдэг нь одоо хийх зүйлийг дараа болгож хойшлуулахыг хэлнэ. 「나중에 더 힘들어요」 (сүүлд нь улам хэцүү болно) гэдгээс хийгээгүй ажил хуримтлагддаг нь мэдэгдэнэ."
+  }
+ },
+ {
+  "id": "u13-f11",
+  "item": "-도록",
+  "step": 2,
+  "kind": "pick",
+  "ko": "아기가 깨지 [[ ]] 조용히 걸어 주세요.",
+  "options": [
+   "않아서",
+   "않도록",
+   "않거나",
+   "않으려고"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "「-도록」은 그렇게 되게 한다는 뜻이에요. 「-으려고」는 앞뒤의 일을 같은 사람이 할 때 쓰고, 「-아 주세요」와 함께 쓰지 않아요.",
+   "en": "「-도록」 means 'so that'. 「-으려고」 needs the same person in both parts and is not used with a request such as 「-아 주세요」.",
+   "mn": "「-도록」 нь тийм болгохын тулд гэсэн утгатай. 「-으려고」-г хоёр үйлийг нэг хүн хийхэд хэрэглэдэг бөгөөд 「-아 주세요」 мэт хүсэлттэй хамт хэрэглэдэггүй."
+  },
+  "no": [
+   {
+    "ko": "까닭을 말하는 「-아서」 뒤에는 「-아 주세요」 같은 부탁이 올 수 없어요.",
+    "en": "When 「-아서」 gives a reason, a request such as 「-아 주세요」 can't follow it.",
+    "mn": "Шалтгаан илэрхийлдэг 「-아서」-гийн ард 「-아 주세요」 гэх мэт хүсэлт орж болохгүй."
+   },
+   null,
+   {
+    "ko": "「-거나」는 둘 가운데 하나를 고르는 말이에요. 아기가 깨지 않는 것은 조용히 걷는 목적이에요.",
+    "en": "「-거나」 chooses one of two things. Not waking the baby is the purpose of walking quietly.",
+    "mn": "「-거나」 нь хоёрын нэгийг сонгох үг. Харин хүүхдийг сэрээхгүй байх нь чимээгүй алхах зорилго юм."
+   },
+   "why"
+  ]
+ },
+ {
+  "id": "u13-f12",
+  "item": "-아/어지다",
+  "step": 3,
+  "kind": "type",
+  "ko": "봄이 되니까 날씨가 점점 [[ ]] 있어요.",
+  "hint": {
+   "ko": "「따뜻하다」를 조금씩 달라진다는 뜻이 되게 쓰세요.",
+   "en": "Use 「따뜻하다」 in the form that shows something is changing little by little.",
+   "mn": "「따뜻하다」-г бага багаар өөрчлөгдөж байгааг илэрхийлсэн хэлбэрээр бичээрэй."
+  },
+  "accept": [
+   "따뜻해지고",
+   "따듯해지고"
+  ],
+  "why": {
+   "ko": "형용사에 「-아/어지다」를 붙이면 조금씩 그렇게 된다는 뜻이에요. 형용사에는 「-고 있다」를 바로 붙일 수 없어서 「따뜻하고 있어요」는 틀려요.",
+   "en": "Adding 「-아/어지다」 to an adjective means something gradually becomes that way. 「-고 있다」 cannot go directly on an adjective, so 「따뜻하고 있어요」 is wrong.",
+   "mn": "Тэмдэг нэр дээр 「-아/어지다」 залгавал аажмаар тийм болж байна гэсэн утгатай болно. Тэмдэг нэрд 「-고 있다」-г шууд залгаж болохгүй тул 「따뜻하고 있어요」 гэвэл буруу."
+  }
+ },
+ {
+  "id": "u13-f13",
+  "item": "-나 보다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "불이 꺼진 걸 보니까 동생이 벌써 [[자나 봐요]].",
+  "options": {
+   "ko": [
+    "일찍 자고 싶어 해요",
+    "지금 자면 안 돼요",
+    "자고 있는 것 같아요",
+    "잠이 안 와서 힘들어해요"
+   ],
+   "en": [
+    "wants to go to bed early",
+    "must not sleep now",
+    "seems to be asleep",
+    "can't fall asleep"
+   ],
+   "mn": [
+    "эрт унтмаар байгаа",
+    "одоо унтаж болохгүй",
+    "унтаж байгаа бололтой",
+    "нойр нь хүрэхгүй хэцүү байгаа"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「-나 보다」는 눈으로 본 것을 가지고 짐작할 때 써요. 불이 꺼진 것을 보고 동생이 잔다고 짐작한 말이에요.",
+   "en": "「-나 보다」 is used to guess from something you have noticed. The light is off, so the speaker guesses that the younger brother or sister is asleep.",
+   "mn": "「-나 보다」-г харсан зүйлдээ тулгуурлан таамаглахад хэрэглэдэг. Гэрэл унтарсныг хараад дүүгээ унтаж байгаа байх гэж таамагласан үг."
+  }
+ },
+ {
+  "id": "u13-f14",
+  "item": "-은 적이 있다",
+  "step": 2,
+  "kind": "pick",
+  "ko": "저는 초등학교 때 연극에서 나무 역할을 [[ ]] 있어요.",
+  "options": [
+   "할 적이",
+   "한 지가",
+   "한 적이",
+   "하는 중이"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "전에 해 본 일은 「-은 적이 있다」로 말해요. 「-은 지」는 「한 지 3년이 됐어요」처럼 그때부터 지난 시간을 말할 때 써요.",
+   "en": "For something you have done before, say 「-은 적이 있다」. 「-은 지」 counts the time since then, as in 「한 지 3년이 됐어요」.",
+   "mn": "Урьд нь хийж үзсэн зүйлээ 「-은 적이 있다」 гэж хэлнэ. 「-은 지」-г 「한 지 3년이 됐어요」 гэх мэтээр түүнээс хойш өнгөрсөн хугацааг хэлэхэд хэрэглэдэг."
+  },
+  "no": [
+   {
+    "ko": "벌써 해 본 일이라서 「-을」이 아니라 「-은」을 써서 「한 적이」라고 해요.",
+    "en": "It has already happened, so you use 「-은」, not 「-을」: 「한 적이」.",
+    "mn": "Урьд нь хийж үзсэн зүйл тул 「-을」 биш 「-은」 хэрэглэж 「한 적이」 гэнэ."
+   },
+   "why",
+   null,
+   {
+    "ko": "「-는 중이다」는 지금 하고 있는 일을 말해요. 이 연극은 초등학교 때 한 일이에요.",
+    "en": "「-는 중이다」 is for something happening now. This play was back in elementary school.",
+    "mn": "「-는 중이다」 нь яг одоо хийж байгаа зүйлийг хэлнэ. Энэ жүжигт бага сургуульд байхдаа тоглосон."
+   }
+  ]
+ },
+ {
+  "id": "u13-f15",
+  "item": "취소",
+  "step": 3,
+  "kind": "type",
+  "ko": "콘서트가 갑자기 [[ ]]돼서 표를 산 사람들이 돈을 돌려받았어요.",
+  "hint": {
+   "ko": "하기로 한 일을 아예 하지 않기로 함",
+   "en": "deciding not to do something that was planned",
+   "mn": "хийхээр тогтсон зүйлийг огт хийхгүй болгох"
+  },
+  "accept": [
+   "취소"
+  ],
+  "why": {
+   "ko": "콘서트를 아예 하지 않게 되어서 돈을 돌려준 것이니까 「취소」예요. 「연기」는 날을 뒤로 미루는 것이라서 콘서트는 나중에 해요.",
+   "en": "The concert will not be held at all, so the money was given back: 「취소」. 「연기」 means moving it to a later date, so the concert would still take place.",
+   "mn": "Концерт огт болохоо байж, тасалбарын мөнгийг буцааж өгсөн тул 「취소」 болно. 「연기」 бол өдрийг нь хойшлуулах гэсэн үг бөгөөд концерт дараа нь болно."
+  }
+ },
+ {
+  "id": "u13-f16",
+  "item": "챙기다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "비가 올 것 같으니까 우산을 꼭 [[챙기세요]].",
+  "options": {
+   "ko": [
+    "잊지 말고 가져가세요",
+    "친구에게 빌려주세요",
+    "물이 없게 잘 말리세요",
+    "새것으로 바꾸세요"
+   ],
+   "en": [
+    "take it with you",
+    "lend it to a friend",
+    "dry it well",
+    "replace it with a new one"
+   ],
+   "mn": [
+    "мартахгүй аваад яваарай",
+    "найздаа зээлүүлээрэй",
+    "усгүй болтол нь сайн хатаагаарай",
+    "шинээр солиорой"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「챙기다」는 필요한 것을 빠뜨리지 않고 가지는 것이에요. 비가 올 것 같으니까 우산을 가지고 나가라는 말이에요.",
+   "en": "「챙기다」 means making sure you have what you need. It looks like rain, so you are told to take an umbrella with you.",
+   "mn": "「챙기다」 гэдэг нь хэрэгтэй зүйлээ орхигдуулахгүй авахыг хэлнэ. Бороо орох янзтай тул шүхрээ аваад гараарай гэсэн үг."
+  }
+ },
+ {
+  "id": "u13-f17",
+  "item": "들리다",
+  "step": 2,
+  "kind": "pick",
+  "ko": "밖이 시끄러워서 선생님 목소리가 잘 안 [[ ]].",
+  "options": [
+   "들어요",
+   "들으세요",
+   "들려줘요",
+   "들려요"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "「목소리가」 뒤에는 소리가 귀에 들어온다는 뜻의 「들리다」를 써요. 「듣다」는 사람이 하는 일이라서 「목소리를 들어요」라고 해요.",
+   "en": "After 「목소리가」, use 「들리다」, which means a sound reaches your ears. 「듣다」 is something a person does, so you say 「목소리를 들어요」.",
+   "mn": "「목소리가」-гийн ард дуу чимээ чихэнд хүрнэ гэсэн утгатай 「들리다」 (сонсогдох) орно. 「듣다」 (сонсох) бол хүний хийдэг үйл тул 「목소리를 들어요」 гэж хэлдэг."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「들으세요」는 듣는 사람을 높이거나 들으라고 권하는 말이에요. 목소리는 듣는 사람이 아니에요.",
+    "en": "「들으세요」 tells someone to listen, or speaks politely about the person who is listening. A voice doesn't do the listening.",
+    "mn": "「들으세요」 нь сонсоорой гэх, эсвэл сонсож байгаа хүнийг хүндэтгэх үг. Дуу хоолой өөрөө сонсдоггүй."
+   },
+   {
+    "ko": "「들려주다」는 다른 사람이 듣게 해 준다는 뜻이에요. 「이야기를 들려줘요」처럼 써요.",
+    "en": "「들려주다」 means letting someone hear something, as in 「이야기를 들려줘요」.",
+    "mn": "「들려주다」 нь бусдад сонсгох гэсэн утгатай. 「이야기를 들려줘요」 гэж хэрэглэдэг."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u13-f18",
+  "item": "-는 편이다",
+  "step": 3,
+  "kind": "type",
+  "ko": "저는 쉬는 날에도 일찍 [[ ]] 편이에요.",
+  "hint": {
+   "ko": "「일어나다」를 「편이에요」 앞에 오는 모양으로 쓰세요. 늘 그렇다는 말이에요.",
+   "en": "Put 「일어나다」 into the form that goes before 「편이에요」. It is about a habit.",
+   "mn": "「일어나다」-г 「편이에요」-гийн өмнө ордог хэлбэрээр бичээрэй. Байнгын зуршлын тухай юм."
+  },
+  "accept": [
+   "일어나는"
+  ],
+  "why": {
+   "ko": "대체로 그렇다고 말할 때 동사에는 「-는 편이다」를 붙여요. 「일어난 편이에요」는 오늘 아침처럼 이미 지난 한 번의 일을 말할 때 써요.",
+   "en": "To say you generally do something, attach 「-는 편이다」 to the verb. 「일어난 편이에요」 talks about a single time in the past, such as this morning.",
+   "mn": "Ерөнхийдөө тийм гэж хэлэхдээ үйл үгэнд 「-는 편이다」 залгана. 「일어난 편이에요」-г өнөө өглөө мэт нэгэнт өнгөрсөн нэг удаагийн явдлын тухай хэлэхэд хэрэглэдэг."
+  }
+ },
+ {
+  "id": "u13-f19",
+  "item": "-는 척하다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "누나가 불렀지만 저는 [[못 들은 척했어요]].",
+  "options": {
+   "ko": [
+    "시끄러워서 정말로 듣지 못했어요",
+    "들었지만 안 들은 것처럼 했어요",
+    "들으려고 노력했어요",
+    "들은 것을 다른 사람에게 말했어요"
+   ],
+   "en": [
+    "really couldn't hear because of the noise",
+    "acted as if I hadn't heard",
+    "tried to hear",
+    "told someone what I heard"
+   ],
+   "mn": [
+    "чимээ ихтэй байсан болохоор үнэхээр сонсоогүй",
+    "сонссон ч сонсоогүй юм шиг аашилсан",
+    "сонсох гэж хичээсэн",
+    "сонссон зүйлээ өөр хүнд хэлсэн"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「-는 척하다」는 사실과 다르게 보이려고 꾸미는 것이에요. 누나의 말을 듣고도 못 들은 것처럼 행동했다는 뜻이에요.",
+   "en": "「-는 척하다」 means pretending something is true when it isn't. The speaker heard his older sister but acted as if he hadn't.",
+   "mn": "「-는 척하다」 нь үнэн биш зүйлийг үнэн юм шиг харагдуулахыг хэлнэ. Эгчийнхээ дуудсаныг сонссон атлаа сонсоогүй юм шиг аашилсан гэсэн утгатай."
+  }
+ },
+ {
+  "id": "u13-f20",
+  "item": "겨우",
+  "step": 2,
+  "kind": "pick",
+  "ko": "늦게 일어났지만 열심히 뛰어서 기차를 [[ ]] 탔어요. 일 분만 늦었으면 놓쳤을 거예요.",
+  "options": [
+   "일부러",
+   "겨우",
+   "저절로",
+   "함부로"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "「겨우」는 아주 힘들게 해냈다는 뜻이에요. 일 분만 늦었어도 못 탔을 테니까 잘 맞고, 「일부러」는 그러려고 마음먹고 했다는 뜻이라서 달라요.",
+   "en": "「겨우」 means barely managing to do something. It fits here because one minute later the train would have been gone. 「일부러」 is different because it means on purpose.",
+   "mn": "「겨우」 нь арай гэж амжуулсан гэсэн утгатай. Нэг минут хоцорсон бол сууж чадахгүй байсан тул яг тохирно, харин 「일부러」 нь санаатайгаар гэсэн үг."
+  },
+  "no": [
+   {
+    "ko": "「일부러」는 그러려고 마음먹고 했다는 뜻이에요. 놓칠 뻔한 기차를 힘들게 탄 일과 맞지 않아요.",
+    "en": "「일부러」 means on purpose. It doesn't fit barely catching a train you almost missed.",
+    "mn": "「일부러」 нь зориуд гэсэн утгатай. Хоцрох шахаад галт тэргэнд арай ядан амжиж суусан гэдэгтэй тохирохгүй."
+   },
+   null,
+   {
+    "ko": "「저절로」는 아무것도 하지 않아도 그렇게 된다는 뜻이에요. 여기서는 열심히 뛰었어요.",
+    "en": "「저절로」 means by itself, with no effort. Here the speaker ran hard.",
+    "mn": "「저절로」 нь юу ч хийхгүй байхад өөрөө болох гэсэн утгатай. Энд бүх хүчээрээ гүйсэн."
+   },
+   {
+    "ko": "「함부로」는 조심하지 않고 마음대로 한다는 뜻이에요. 「함부로 만지지 마세요」처럼 써요.",
+    "en": "「함부로」 means carelessly or without permission, as in 「함부로 만지지 마세요」.",
+    "mn": "「함부로」 нь болгоомжгүй, дураараа гэсэн утгатай. 「함부로 만지지 마세요」 гэж хэрэглэдэг."
+   }
+  ]
+ },
+ {
+  "id": "u13-f21",
+  "item": "-아/어 놓다",
+  "step": 3,
+  "kind": "type",
+  "ko": "손님이 오기 전에 창문을 미리 [[ ]] 놓았어요. 지금 방 공기가 시원해요.",
+  "hint": {
+   "ko": "「열다」를 「놓았어요」 앞에 오는 모양으로 쓰세요.",
+   "en": "Put 「열다」 into the form that goes before 「놓았어요」.",
+   "mn": "「열다」-г 「놓았어요」-гийн өмнө ордог хэлбэрээр бичээрэй."
+  },
+  "accept": [
+   "열어"
+  ],
+  "why": {
+   "ko": "어떤 일을 하고 그대로 둘 때 「-아/어 놓다」를 써요. 창문이 지금도 열려 있어서 방 공기가 시원한 것이에요.",
+   "en": "Use 「-아/어 놓다」 when you do something and leave it that way. The window is still open, which is why the air in the room is cool.",
+   "mn": "Ямар нэг зүйлийг хийгээд тэр чигээр нь үлдээхэд 「-아/어 놓다」-г хэрэглэнэ. Цонх одоо ч онгорхой байгаа учраас өрөөний агаар сэрүүхэн байна."
+  }
+ },
+ {
+  "id": "u13-f22",
+  "item": "-아/어 버리다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "냉장고에 있던 제 케이크를 동생이 [[먹어 버렸어요]].",
+  "options": {
+   "ko": [
+    "조금 먹다가 남겼어요",
+    "저하고 나눠 먹으려고 사 왔어요",
+    "먹기 싫다고 했어요",
+    "먹어서 남은 것이 없어요"
+   ],
+   "en": [
+    "ate a little and left the rest",
+    "bought it to share with me",
+    "said they didn't want it",
+    "ate it, and now it is gone"
+   ],
+   "mn": [
+    "бага зэрэг идээд үлдээсэн",
+    "надтай хувааж идэх гэж авчирсан",
+    "идмээргүй байна гэсэн",
+    "идчихсэн, үлдсэн юм алга"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「-아/어 버리다」는 일이 다 끝나서 되돌릴 수 없다는 느낌을 더해요. 내가 먹으려던 케이크가 없어져서 아쉬운 마음이 들어 있어요.",
+   "en": "「-아/어 버리다」 adds the feeling that something is done and cannot be undone. The speaker was going to eat the cake and is upset that it is gone.",
+   "mn": "「-아/어 버리다」 нь тухайн үйл бүрэн болоод өнгөрсөн, буцаах аргагүй гэсэн өнгө аяс нэмдэг. Миний идэх гэж байсан бялуу алга болсонд харамссан сэтгэл илэрч байна."
+  }
+ },
+ {
+  "id": "u13-f23",
+  "item": "-다가",
+  "step": 2,
+  "kind": "pick",
+  "ko": "방 청소를 [[ ]] 침대 밑에서 옛날 사진을 찾았어요.",
+  "options": [
+   "하다가",
+   "하려고",
+   "하거나",
+   "하도록"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "청소를 하는 중에 다른 일이 생겼으니까 「-다가」예요. 「-려고」는 목적을 말하니까, 청소하기 위해서 사진을 찾았다는 이상한 말이 돼요.",
+   "en": "Something else happened in the middle of cleaning, so it is 「-다가」. 「-려고」 gives a purpose, which would oddly mean finding the photo in order to clean.",
+   "mn": "Цэвэрлэж байх явцад өөр зүйл болсон тул 「-다가」 болно. 「-려고」 нь зорилго хэлдэг болохоор цэвэрлэхийн тулд зураг олсон гэсэн хачин утгатай болчихно."
+  },
+  "no": [
+   null,
+   "why",
+   {
+    "ko": "「-거나」는 둘 가운데 하나를 말해요. 여기서는 청소도 했고 사진도 찾았어요.",
+    "en": "「-거나」 means one or the other. Here the speaker did both: cleaned and found a photo.",
+    "mn": "「-거나」 нь хоёрын аль нэгийг хэлнэ. Энд өрөөгөө ч цэвэрлэсэн, зураг ч олсон."
+   },
+   {
+    "ko": "「-도록」은 그렇게 되게 한다는 뜻이에요. 청소가 되게 하려고 사진을 찾은 것은 아니에요.",
+    "en": "「-도록」 means 'so that'. The speaker didn't find the photo so that the cleaning would get done.",
+    "mn": "「-도록」 нь тийм болгохын тулд гэсэн утгатай. Цэвэрлэгээ хийхийн тулд зураг олсон юм биш."
+   }
+  ]
+ },
+ {
+  "id": "u13-f24",
+  "item": "들르다",
+  "step": 3,
+  "kind": "type",
+  "ko": "집에 가는 길에 편의점에 [[ ]] 우유를 샀어요.",
+  "hint": {
+   "ko": "「들르다」를 써서 「잠깐 들어가서」라는 뜻으로 쓰세요.",
+   "en": "Use 「들르다」 to say 'dropped in and'.",
+   "mn": "「들르다」-г ашиглан «түр ороод» гэсэн утгатай болгож бичээрэй."
+  },
+  "accept": [
+   "들러서",
+   "들러",
+   "들렀다가"
+  ],
+  "why": {
+   "ko": "지나는 길에 잠깐 들어가는 것은 「들르다」이고 「들러서」로 써요. 「들려서」는 소리가 들린다는 「들리다」에서 온 말이라서 여기에는 틀려요.",
+   "en": "Dropping in somewhere on your way is 「들르다」, which becomes 「들러서」. 「들려서」 comes from 「들리다」 (to be heard), so it is wrong here.",
+   "mn": "Замаараа түр орохыг 「들르다」 гэдэг бөгөөд 「들러서」 гэж бичнэ. 「들려서」 нь сонсогдох гэсэн утгатай 「들리다」-гаас гарсан тул энд буруу."
+  }
+ },
+ {
+  "id": "u13-f25",
+  "item": "-기는 하지만",
+  "step": 1,
+  "kind": "mean",
+  "ko": "이 구두는 [[예쁘기는 하지만]] 오래 걸으면 발이 아파요.",
+  "options": {
+   "ko": [
+    "예쁜 것은 맞지만",
+    "별로 예쁘지도 않고",
+    "아주 예쁘기 때문에",
+    "더 예뻐지면"
+   ],
+   "en": [
+    "they are pretty, but",
+    "they aren't pretty, and",
+    "because they are pretty",
+    "if they get prettier"
+   ],
+   "mn": [
+    "хөөрхөн нь үнэн ч",
+    "хөөрхөн ч биш, бас",
+    "хөөрхөн учраас",
+    "илүү хөөрхөн болбол"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「-기는 하지만」은 앞의 말이 맞다고 하면서 다른 점을 덧붙일 때 써요. 예쁜 것은 맞는데 발이 아프다는 나쁜 점이 있다는 말이에요.",
+   "en": "「-기는 하지만」 admits the first point and then adds a different one. The shoes are pretty, true, but they have a downside: they hurt your feet.",
+   "mn": "「-기는 하지만」-ыг өмнөх зүйлийг зөв гэж хүлээн зөвшөөрөөд өөр талыг нь нэмж хэлэхэд хэрэглэдэг. Гутал хөөрхөн нь үнэн ч хөл өвтгөдөг муу талтай гэсэн үг."
+  }
+ },
+ {
+  "id": "u13-f26",
+  "item": "-았/었더니",
+  "step": 2,
+  "kind": "pick",
+  "ko": "오랜만에 축구를 [[ ]] 온몸이 아파요.",
+  "options": [
+   "하려고",
+   "하거나",
+   "했더니",
+   "하는 대신에"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "내가 한 일 때문에 어떤 결과가 생겼을 때 「-았/었더니」를 써요. 「-려고」는 앞으로 할 일을 말하니까, 벌써 몸이 아픈 결과와 이어지지 않아요.",
+   "en": "Use 「-았/었더니」 when something you did led to a result. 「-려고」 is about something you are going to do, so it does not connect to the pain you already feel.",
+   "mn": "Өөрийн хийсэн зүйлээс болж ямар нэг үр дүн гарахад 「-았/었더니」-г хэрэглэнэ. 「-려고」 нь хийх гэж байгаа зүйлийг хэлдэг тул аль хэдийн бие өвдсөн үр дүнтэй холбогдохгүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「-거나」는 둘 가운데 하나를 말해요. 몸이 아픈 것은 축구를 해서 생긴 결과예요.",
+    "en": "「-거나」 means one or the other. Being sore is a result of playing soccer.",
+    "mn": "「-거나」 нь хоёрын аль нэгийг хэлнэ. Бие өвдсөн нь хөл бөмбөг тоглосны үр дүн."
+   },
+   null,
+   {
+    "ko": "「-는 대신에」를 쓰면 축구를 하지 않았다는 뜻이 돼요. 그러면 온몸이 아픈 까닭이 없어져요.",
+    "en": "With 「-는 대신에」, the speaker didn't play soccer at all, so there is no reason to be sore.",
+    "mn": "「-는 대신에」 гэвэл хөл бөмбөг тоглоогүй гэсэн утгатай болж, бие өвдөх шалтгаангүй болно."
+   }
+  ]
+ },
+ {
+  "id": "u13-f27",
+  "item": "-은 지",
+  "step": 3,
+  "kind": "type",
+  "ko": "한국에 [[ ]] 벌써 3년이 됐어요.",
+  "hint": {
+   "ko": "「오다」와 「지」를 써서 그때부터 지난 시간을 말하세요.",
+   "en": "Use 「오다」 and 「지」 to say how long it has been since then.",
+   "mn": "「오다」, 「지」 хоёрыг ашиглан тэр үеэс хойш өнгөрсөн хугацааг хэлээрэй."
+  },
+  "accept": [
+   "온 지",
+   "온 지가",
+   "온 지도",
+   "온 지는"
+  ],
+  "why": {
+   "ko": "어떤 일이 있고 나서 지난 시간은 「-은 지」로 말해요. 이때의 「지」는 앞말과 띄어서 「온 지」라고 적어요.",
+   "en": "Time that has passed since something happened is expressed with 「-은 지」. This 「지」 is written with a space before it: 「온 지」.",
+   "mn": "Ямар нэг зүйл болсноос хойш өнгөрсөн хугацааг 「-은 지」 гэж илэрхийлнэ. Энэ 「지」-г өмнөх үгнээс нь зайтай, 「온 지」 гэж бичдэг."
+  }
+ },
+ {
+  "id": "u13-f28",
+  "item": "일부러",
+  "step": 1,
+  "kind": "mean",
+  "ko": "친구를 놀라게 하려고 [[일부러]] 문 뒤에 숨었어요.",
+  "options": {
+   "ko": [
+    "저도 모르는 사이에",
+    "그러려고 마음먹고",
+    "다른 방법이 없어서",
+    "아주 잠깐만"
+   ],
+   "en": [
+    "without realizing it",
+    "on purpose",
+    "because I had no choice",
+    "just for a moment"
+   ],
+   "mn": [
+    "өөрөө ч мэдэлгүй",
+    "санаатайгаар",
+    "аргагүйн эрхэнд",
+    "ердөө түр зуур"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「일부러」는 까닭이 있어서 마음먹고 한다는 말이에요. 「놀라게 하려고」가 왜 숨었는지 알려 줘요.",
+   "en": "「일부러」 means doing something for a reason and with intent. 「놀라게 하려고」 (to surprise my friend) tells you why the speaker hid.",
+   "mn": "「일부러」 гэдэг нь ямар нэг шалтгаантайгаар, санаатай хийхийг хэлнэ. 「놀라게 하려고」 (цочоох гэж) нь яагаад нуугдсаныг хэлж байна."
+  }
+ },
+ {
+  "id": "u13-f29",
+  "item": "-는 대신에",
+  "step": 2,
+  "kind": "pick",
+  "ko": "오늘은 날씨가 좋아서 버스를 [[ ]] 자전거를 타고 학교에 갔어요.",
+  "options": [
+   "타느라고",
+   "타기 위해서",
+   "타는 바람에",
+   "타는 대신에"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "버스를 타지 않고 자전거를 골랐으니까 「-는 대신에」예요. 「-기 위해서」는 목적을 말하는데, 버스를 타려고 자전거로 학교에 가지는 않아요.",
+   "en": "The speaker chose a bike over the bus, so it is 「-는 대신에」 (instead of). 「-기 위해서」 gives a purpose, and nobody rides a bike to school in order to take the bus.",
+   "mn": "Автобусанд суухын оронд дугуй сонгосон тул 「-는 대신에」 болно. 「-기 위해서」 нь зорилго хэлдэг, гэтэл автобусанд суухын тулд сургууль руугаа дугуйгаар явдаггүй."
+  },
+  "no": [
+   {
+    "ko": "「-느라고」는 그 일을 하다가 다른 일을 못 했을 때 써요. 여기서는 버스를 타지 않았어요.",
+    "en": "「-느라고」 is for when doing one thing kept you from another. Here the speaker didn't take the bus.",
+    "mn": "「-느라고」-г нэг юм хийж байгаад өөр юм амжуулаагүй үед хэрэглэдэг. Энд автобусанд суугаагүй."
+   },
+   "why",
+   {
+    "ko": "「-는 바람에」는 뜻밖의 일 때문에 나쁜 결과가 생겼을 때 써요. 여기서는 날씨가 좋아서 스스로 골랐어요.",
+    "en": "「-는 바람에」 is for a bad result of something unexpected. Here the speaker chose the bike because the weather was nice.",
+    "mn": "「-는 바람에」-г санаандгүй зүйлээс болж муу үр дүн гарахад хэрэглэдэг. Энд цаг агаар сайхан болохоор өөрөө сонгосон."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u13-f30",
+  "item": "회비",
+  "step": 3,
+  "kind": "type",
+  "ko": "저희 등산 동아리는 회원들이 한 달에 만 원씩 내는 [[ ]]로 간식을 사요.",
+  "hint": {
+   "ko": "모임에 든 사람들이 정해 놓고 내는 돈",
+   "en": "money that the members of a group pay regularly",
+   "mn": "бүлгийн гишүүдийн тогтмол төлдөг мөнгө"
+  },
+  "accept": [
+   "회비"
+  ],
+  "why": {
+   "ko": "동아리 같은 모임에서 회원들이 내는 돈은 「회비」예요. 「비」는 드는 돈이라는 뜻이라서 「교통비」와 「생활비」에도 들어 있어요.",
+   "en": "Money that members pay to a club or group is 「회비」 (dues). 「비」 means cost, and you also see it in 「교통비」 (transportation costs) and 「생활비」 (living costs).",
+   "mn": "Дугуйлан мэт бүлгийн гишүүдийн төлдөг мөнгийг 「회비」 (гишүүний хураамж) гэнэ. 「비」 нь зардал гэсэн утгатай бөгөөд 「교통비」 (унааны зардал), 「생활비」 (амьжиргааны зардал) гэдэг үгэнд ч байдаг."
+  }
+ },
+ {
+  "id": "u13-f31",
+  "item": "-을까 봐",
+  "step": 1,
+  "kind": "mean",
+  "ko": "면접에 [[늦을까 봐]] 택시를 탔어요.",
+  "options": {
+   "ko": [
+    "늦게 시작한다는 말을 듣고",
+    "늦어도 괜찮아서",
+    "늦을 것이 걱정돼서",
+    "이미 늦은 뒤에야"
+   ],
+   "en": [
+    "after hearing it would start late",
+    "because being late was fine",
+    "because I was afraid of being late",
+    "only after I was already late"
+   ],
+   "mn": [
+    "оройтож эхэлнэ гэж сонсоод",
+    "хоцорсон ч зүгээр болохоор",
+    "хоцрох вий гэж санаа зовоод",
+    "аль хэдийн хоцорсныхоо дараа л"
+   ]
+  },
+  "answer": 2,
+  "why": {
+   "ko": "「-을까 봐」는 안 좋은 일이 생길 것을 걱정해서 무엇을 했다는 뜻이에요. 아직 늦지 않았지만 늦을 것이 걱정돼서 택시를 탄 것이에요.",
+   "en": "「-을까 봐」 means doing something because you worry that something bad may happen. The speaker was not late yet but took a taxi out of worry.",
+   "mn": "「-을까 봐」 нь муу зүйл болох вий гэж санаа зовсондоо ямар нэг зүйл хийсэн гэсэн утгатай. Хараахан хоцроогүй байсан ч хоцрох вий гээд таксинд суусан."
+  }
+ },
+ {
+  "id": "u13-f32",
+  "item": "빌려주다",
+  "step": 2,
+  "kind": "pick",
+  "ko": "우산이 없으면 제 것을 [[ ]]. 저는 하나 더 있어요.",
+  "options": [
+   "빌려줄게요",
+   "빌릴게요",
+   "돌려받을게요",
+   "부탁할게요"
+  ],
+  "answer": 0,
+  "why": {
+   "ko": "내 것을 남이 쓰게 해 주는 것은 「빌려주다」예요. 「빌리다」는 남의 것을 내가 쓰는 것이라서 「제 것을」과 맞지 않아요.",
+   "en": "Letting someone use what is yours is 「빌려주다」 (to lend). 「빌리다」 (to borrow) is using someone else's things, so it doesn't go with 「제 것을」 (mine).",
+   "mn": "Өөрийнхөө юмыг бусдад хэрэглүүлэхийг 「빌려주다」 (зээлүүлэх) гэнэ. 「빌리다」 (зээлж авах) бол бусдын юмыг өөрөө хэрэглэх гэсэн үг тул 「제 것을」 (минийхийг) гэдэгтэй тохирохгүй."
+  },
+  "no": [
+   null,
+   "why",
+   {
+    "ko": "「돌려받다」는 빌려준 것을 다시 받는 것이에요. 여기서는 이제 빌려주려고 해요.",
+    "en": "「돌려받다」 is getting back what you lent. Here the speaker is about to lend an umbrella.",
+    "mn": "「돌려받다」 нь түр өгсөн зүйлээ буцааж авах гэсэн үг. Энд харин одоо өгөх гэж байна."
+   },
+   {
+    "ko": "「부탁하다」는 무엇을 해 달라고 말하는 것이에요. 우산이 없는 사람을 도와주는 말이 아니에요.",
+    "en": "「부탁하다」 is asking someone to do something. It isn't an offer to help a person with no umbrella.",
+    "mn": "「부탁하다」 нь хүнээс юм гуйх гэсэн үг. Шүхэргүй хүнд туслах санал болохгүй."
+   }
+  ]
+ },
+ {
+  "id": "u13-f33",
+  "item": "-을 수밖에 없다",
+  "step": 3,
+  "kind": "type",
+  "ko": "마지막 버스를 놓쳐서 집까지 걸어갈 [[ ]] 없었어요.",
+  "hint": {
+   "ko": "다른 방법이 없어서 걸어갔다는 뜻이에요.",
+   "en": "It means the speaker walked because there was no other way.",
+   "mn": "Өөр арга байхгүй тул алхсан гэсэн утгатай."
+  },
+  "accept": [
+   "수밖에"
+  ],
+  "why": {
+   "ko": "「-을 수밖에 없다」는 그것 말고는 방법이 없다는 뜻이에요. 「걸어갈 수 없었어요」라고 하면 걸어가지 못했다는 반대의 뜻이 돼요.",
+   "en": "「-을 수밖에 없다」 means there is no other choice. 「걸어갈 수 없었어요」 would mean the opposite, that the speaker could not walk home.",
+   "mn": "「-을 수밖에 없다」 нь үүнээс өөр арга байхгүй гэсэн утгатай. 「걸어갈 수 없었어요」 гэвэл алхаж чадаагүй гэсэн эсрэг утгатай болно."
+  }
+ },
+ {
+  "id": "u13-f34",
+  "item": "함부로",
+  "step": 1,
+  "kind": "mean",
+  "ko": "박물관에서는 물건을 [[함부로]] 만지면 안 돼요.",
+  "options": {
+   "ko": [
+    "두 손으로 조심해서",
+    "아주 오랫동안",
+    "다른 사람과 함께",
+    "생각 없이 마음대로"
+   ],
+   "en": [
+    "carefully with both hands",
+    "for a very long time",
+    "together with others",
+    "carelessly, just as you like"
+   ],
+   "mn": [
+    "хоёр гараараа болгоомжтой",
+    "маш удаан",
+    "бусадтай хамт",
+    "болгоомжгүй, дураараа"
+   ]
+  },
+  "answer": 3,
+  "why": {
+   "ko": "「함부로」는 조심하지 않고 마음대로 한다는 뜻이에요. 그래서 「함부로 만지지 마세요」처럼 하지 말라는 말과 자주 써요.",
+   "en": "「함부로」 means doing something just as you like, without care. That is why it often appears in warnings such as 「함부로 만지지 마세요」.",
+   "mn": "「함부로」 нь болгоомжлохгүй, дураараа гэсэн утгатай. Тиймээс 「함부로 만지지 마세요」 гэх мэт хориглосон үгтэй хамт их хэрэглэгддэг."
+  }
+ },
+ {
+  "id": "u13-f35",
+  "item": "-을 뿐만 아니라",
+  "step": 2,
+  "kind": "pick",
+  "ko": "그 식당은 음식이 [[ ]] 값도 싸요.",
+  "options": [
+   "맛있는 대신에",
+   "맛있을 뿐만 아니라",
+   "맛있을까 봐",
+   "맛있는 바람에"
+  ],
+  "answer": 1,
+  "why": {
+   "ko": "「값도」의 「도」가 좋은 점을 하나 더 보태니까 「-을 뿐만 아니라」가 맞아요. 「-는 대신에」는 좋은 점과 나쁜 점을 함께 말할 때 「맛있는 대신에 비싸요」처럼 써요.",
+   "en": "The 「도」 in 「값도」 adds one more good point, so 「-을 뿐만 아니라」 (not only that, but also) is right. 「-는 대신에」 sets a good point against a bad one, as in 「맛있는 대신에 비싸요」.",
+   "mn": "「값도」-гийн 「도」 нь дахиад нэг давуу тал нэмж байгаа тул 「-을 뿐만 아니라」 зөв. 「-는 대신에」-г давуу, сул талыг хамт хэлэхэд 「맛있는 대신에 비싸요」 гэж хэрэглэдэг."
+  },
+  "no": [
+   "why",
+   null,
+   {
+    "ko": "「-을까 봐」는 그렇게 될까 걱정된다는 뜻이에요. 음식이 맛있는 것은 걱정할 일이 아니에요.",
+    "en": "「-을까 봐」 means you worry that something may happen. Good food is nothing to worry about.",
+    "mn": "「-을까 봐」 нь тийм болчих вий гэж санаа зовох гэсэн утгатай. Хоол амттай байх нь санаа зовох зүйл биш."
+   },
+   {
+    "ko": "「-는 바람에」는 뜻밖의 일 때문에 나쁜 결과가 생겼을 때 써요. 값이 싼 것은 좋은 점이에요.",
+    "en": "「-는 바람에」 is for a bad result of something unexpected. A low price is a good thing.",
+    "mn": "「-는 바람에」-г санаандгүй зүйлээс болж муу үр дүн гарахад хэрэглэдэг. Хямд байх нь сайн тал."
+   }
+  ]
+ },
+ {
+  "id": "u13-f36",
+  "item": "-기 위해서",
+  "step": 3,
+  "kind": "type",
+  "ko": "장학금을 [[ ]] 위해서 매일 도서관에 가요.",
+  "hint": {
+   "ko": "「받다」를 「위해서」 앞에 오는 모양으로 쓰세요.",
+   "en": "Put 「받다」 into the form that goes before 「위해서」.",
+   "mn": "「받다」-г 「위해서」-гийн өмнө ордог хэлбэрээр бичээрэй."
+  },
+  "accept": [
+   "받기"
+  ],
+  "why": {
+   "ko": "동사로 목적을 말할 때는 「-기 위해서」를 써요. 명사 뒤에는 「가족을 위해서」처럼 「을/를 위해서」가 와요.",
+   "en": "To state a purpose with a verb, use 「-기 위해서」. After a noun, use 「을/를 위해서」, as in 「가족을 위해서」.",
+   "mn": "Үйл үгээр зорилгоо хэлэхдээ 「-기 위해서」-г хэрэглэнэ. Нэр үгийн ард 「가족을 위해서」 гэх мэтээр 「을/를 위해서」 ордог."
+  }
+ },
+ {
+  "id": "u13-f37",
+  "item": "-을 텐데",
+  "step": 1,
+  "kind": "mean",
+  "ko": "지금은 길이 [[막힐 텐데]] 지하철을 타세요.",
+  "options": {
+   "ko": [
+    "막힐 것 같으니까",
+    "어제도 막혔지만",
+    "별로 막히지 않으면",
+    "막히는 동안에"
+   ],
+   "en": [
+    "the traffic will probably be bad, so",
+    "the traffic was bad yesterday too, but",
+    "if the traffic isn't bad",
+    "while the traffic is bad"
+   ],
+   "mn": [
+    "түгжрэлтэй байх, тийм болохоор",
+    "өчигдөр бас түгжрэлтэй байсан ч",
+    "нэг их түгжрээгүй бол",
+    "түгжрэлтэй байх хооронд"
+   ]
+  },
+  "answer": 0,
+  "why": {
+   "ko": "「-을 텐데」는 그럴 것이라고 짐작한 것을 먼저 말하고, 뒤에 권하거나 걱정하는 말을 이을 때 써요. 길이 막힐 것 같아서 지하철을 권하고 있어요.",
+   "en": "「-을 텐데」 states what you expect and leads into advice or worry. The speaker expects heavy traffic, so they recommend the subway.",
+   "mn": "「-을 텐데」-г таамаглаж байгаа зүйлээ эхэлж хэлээд, араас нь зөвлөгөө эсвэл санаа зовнилоо хэлэхэд хэрэглэдэг. Зам түгжрэлтэй байх гэж бодоод метро санал болгож байна."
+  }
+ },
+ {
+  "id": "u13-f38",
+  "item": "-으려다가",
+  "step": 2,
+  "kind": "pick",
+  "ko": "택시를 [[ ]] 길이 막혀서 그냥 지하철을 탔어요.",
+  "options": [
+   "타느라고",
+   "타도록",
+   "타려다가",
+   "타거나"
+  ],
+  "answer": 2,
+  "why": {
+   "ko": "하려고 했지만 마음을 바꾼 일은 「-으려다가」로 말해요. 「-느라고」는 그 일을 정말로 했을 때 쓰는데, 여기서는 택시를 타지 않았어요.",
+   "en": "When you were going to do something but changed your mind, use 「-으려다가」. 「-느라고」 is for something you really did, but here the speaker never took the taxi.",
+   "mn": "Хийх гэж байгаад бодлоо өөрчилсөн зүйлээ 「-으려다가」 гэж хэлнэ. 「-느라고」-г тэр зүйлийг үнэхээр хийсэн үед хэрэглэдэг, харин энд таксинд суугаагүй."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「-도록」은 그렇게 되게 한다는 뜻이에요. 지하철을 탄다고 택시를 타게 되는 것은 아니에요.",
+    "en": "「-도록」 means 'so that'. Taking the subway was not a way to get a taxi.",
+    "mn": "「-도록」 нь тийм болгохын тулд гэсэн утгатай. Таксинд суухын тулд метрогоор яваагүй."
+   },
+   null,
+   {
+    "ko": "「-거나」는 둘 가운데 하나를 말해요. 택시를 타려던 마음이 바뀌었다는 뜻이 없어요.",
+    "en": "「-거나」 means one or the other. It doesn't say the speaker changed their mind about the taxi.",
+    "mn": "「-거나」 нь хоёрын аль нэгийг хэлнэ. Таксинд суух санаагаа өөрчилсөн гэсэн утга байхгүй."
+   }
+  ]
+ },
+ {
+  "id": "u13-f39",
+  "item": "-아/어도",
+  "step": 3,
+  "kind": "type",
+  "ko": "문을 아무리 세게 [[ ]] 열리지 않아요.",
+  "hint": {
+   "ko": "「밀다」를 「아무리」와 어울리게 세 글자로 바꿔 쓰세요.",
+   "en": "Change 「밀다」 into a three-syllable form that goes with 「아무리」.",
+   "mn": "「밀다」-г 「아무리」-тай тохирох гурван үетэй хэлбэр болгож бичээрэй."
+  },
+  "accept": [
+   "밀어도",
+   "밀어 봐도"
+  ],
+  "why": {
+   "ko": "「아무리」 뒤에는 「-아/어도」가 와서 많이 해도 소용이 없다는 뜻이 돼요. 「밀어서」나 「밀면」은 「아무리」와 함께 쓰지 않아요.",
+   "en": "「아무리」 goes with 「-아/어도」 to mean 'no matter how much'. 「밀어서」 and 「밀면」 are not used with 「아무리」.",
+   "mn": "「아무리」-гийн ард 「-아/어도」 орж, хэчнээн их хийсэн ч нэмэргүй гэсэн утгатай болдог. 「밀어서」, 「밀면」 гэдгийг 「아무리」-тай хамт хэрэглэдэггүй."
+  }
+ },
+ {
+  "id": "u13-f40",
+  "item": "아끼다",
+  "step": 1,
+  "kind": "mean",
+  "ko": "용돈을 [[아껴서]] 카메라를 샀어요.",
+  "options": {
+   "ko": [
+    "친구에게 빌려서",
+    "조금씩만 쓰고 모아서",
+    "하루에 다 써 버려서",
+    "부모님께 더 달라고 부탁해서"
+   ],
+   "en": [
+    "by borrowing it from a friend",
+    "by spending little and saving up",
+    "by spending it all in one day",
+    "by asking my parents for more"
+   ],
+   "mn": [
+    "найзаасаа зээлээд",
+    "бага багаар зарцуулж цуглуулаад",
+    "нэг өдөрт бүгдийг нь зарцуулаад",
+    "аав ээжээсээ нэмж өгөөч гэж гуйгаад"
+   ]
+  },
+  "answer": 1,
+  "why": {
+   "ko": "「아끼다」는 함부로 쓰지 않는 것이에요. 용돈을 조금만 쓰고 남겨 두어서 카메라를 살 돈이 생긴 것이에요.",
+   "en": "「아끼다」 means using something carefully without wasting it. The speaker spent only a little of their allowance, so there was enough left for a camera.",
+   "mn": "「아끼다」 гэдэг нь юмыг гамтай хэрэглэхийг хэлнэ. Халаасны мөнгөө бага багаар хэрэглэж үлдээсэн болохоор камер авах мөнгөтэй болсон."
+  }
+ },
+ {
+  "id": "u13-f41",
+  "item": "늘다",
+  "step": 2,
+  "kind": "pick",
+  "ko": "한국 친구를 사귄 뒤로 말하기 실력이 많이 [[ ]].",
+  "options": [
+   "늘렸어요",
+   "줄였어요",
+   "키웠어요",
+   "늘었어요"
+  ],
+  "answer": 3,
+  "why": {
+   "ko": "「실력이」 뒤에는 전보다 좋아진다는 뜻의 「늘다」가 와요. 「늘리다」는 사람이 무엇을 더 많게 하는 것이라서 「실력을 늘렸어요」처럼 써요.",
+   "en": "After 「실력이」 comes 「늘다」, meaning a skill gets better. 「늘리다」 is when a person increases something, so you say 「실력을 늘렸어요」.",
+   "mn": "「실력이」-гийн ард чадвар урьдынхаас сайжирна гэсэн утгатай 「늘다」 ордог. 「늘리다」 нь хүн ямар нэг зүйлийг нэмэгдүүлэх гэсэн үг тул 「실력을 늘렸어요」 гэж хэрэглэнэ."
+  },
+  "no": [
+   "why",
+   {
+    "ko": "「줄이다」는 사람이 무엇을 더 적게 하는 것이에요. 실력이 좋아졌다는 말과 반대예요.",
+    "en": "「줄이다」 is making something less. That is the opposite of getting better.",
+    "mn": "「줄이다」 нь юмыг багасгах гэсэн үг. Сайжирсан гэдгийн эсрэг утгатай."
+   },
+   {
+    "ko": "「키우다」는 사람이 무엇을 크게 하는 것이라서 「실력을 키웠어요」처럼 써요.",
+    "en": "「키우다」 is when a person makes something grow, so you say 「실력을 키웠어요」.",
+    "mn": "「키우다」 нь хүн ямар нэг зүйлийг томруулах, өсгөх гэсэн үг тул 「실력을 키웠어요」 гэж хэрэглэдэг."
+   },
+   null
+  ]
+ },
+ {
+  "id": "u13-f42",
+  "item": "마감",
+  "step": 3,
+  "kind": "type",
+  "ko": "사진 대회 신청은 이번 주 금요일이 [[ ]]이에요. 그 뒤에는 신청서를 받지 않아요.",
+  "hint": {
+   "ko": "받기로 정해 둔 기간이 끝나는 때 (첫 자음 「ㅁㄱ」)",
+   "en": "the time when applications close (initial consonants 「ㅁㄱ」)",
+   "mn": "хүлээж авах хугацаа дуусах үе (эхний гийгүүлэгч 「ㅁㄱ」)"
+  },
+  "accept": [
+   "마감",
+   "마감일"
+  ],
+  "why": {
+   "ko": "신청을 더 받지 않는 때는 「마감」이에요. 「마지막」은 차례나 시간의 맨 끝을 두루 말하고, 「마감」은 신청이나 원고처럼 받는 기간이 끝날 때 써요.",
+   "en": "The point after which no more applications are taken is 「마감」 (deadline). 「마지막」 is the last of anything, while 「마감」 is used when the period for handing something in ends.",
+   "mn": "Өргөдлийг цаашид хүлээж авахгүй болох хугацааг 「마감」 гэнэ. 「마지막」 нь аливаа зүйлийн хамгийн сүүлчийнх гэсэн үг, харин 「마감」-ыг өргөдөл мэт зүйлийг хүлээж авах хугацаа дуусахад хэрэглэдэг."
+  }
+ }
+]

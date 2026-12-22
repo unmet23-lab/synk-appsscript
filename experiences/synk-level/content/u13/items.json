@@ -1,0 +1,335 @@
+[
+ {
+  "id": "w01",
+  "kind": "word",
+  "day": 1,
+  "ko": "회의",
+  "review": true,
+  "mean": {
+   "ko": "여러 사람이 모여서 일을 이야기하고 정하는 자리",
+   "en": "meeting",
+   "mn": "хурал"
+  },
+  "line": {
+   "ko": "수업이 끝나면 바로 동아리 [[회의]]에 가야 해요.",
+   "en": "I have to go straight to a club meeting after class.",
+   "mn": "Хичээл тармагц шууд дугуйлангийн хуралд очих ёстой."
+  }
+ },
+ {
+  "id": "w02",
+  "kind": "word",
+  "day": 1,
+  "ko": "참석",
+  "mean": {
+   "ko": "회의나 결혼식 같은 자리에 가서 함께함",
+   "en": "attending; being present at a meeting or an event",
+   "mn": "хурал, арга хэмжээнд очиж оролцох"
+  },
+  "line": {
+   "ko": "첫 회의에는 부원들이 거의 다 [[참석]]했어요.",
+   "en": "Almost all the club members attended the first meeting.",
+   "mn": "Анхны хуралд дугуйлангийн гишүүд бараг бүгд оролцсон."
+  }
+ },
+ {
+  "id": "w03",
+  "kind": "word",
+  "day": 1,
+  "ko": "의견",
+  "mean": {
+   "ko": "어떤 일에 대해 자기가 가지고 있는 생각",
+   "en": "opinion",
+   "mn": "санал бодол"
+  },
+  "line": {
+   "ko": "샌드위치 종류는 손님들의 [[의견]]을 듣고 정해요.",
+   "en": "We decide which sandwiches to sell after hearing our customers' opinions.",
+   "mn": "Сэндвичийн төрлийг үйлчлүүлэгчдийн саналыг сонсоод сонгодог."
+  }
+ },
+ {
+  "id": "w04",
+  "kind": "word",
+  "day": 1,
+  "ko": "논의",
+  "mean": {
+   "ko": "어떤 문제를 두고 여럿이 의견을 주고받음",
+   "en": "discussion",
+   "mn": "хэлэлцэх; хэлэлцүүлэг"
+  },
+  "line": {
+   "ko": "오늘은 아침에 샌드위치를 몇 개 준비할지 [[논의]]하겠습니다.",
+   "en": "Today we will discuss how many sandwiches to make for the morning.",
+   "mn": "Өнөөдөр бид өглөө хэдэн сэндвич бэлтгэхээ хэлэлцэнэ."
+  }
+ },
+ {
+  "id": "w05",
+  "kind": "word",
+  "day": 2,
+  "ko": "제안",
+  "mean": {
+   "ko": "어떻게 하자고 생각이나 방법을 내놓음",
+   "en": "suggestion, proposal",
+   "mn": "санал болгох; санал"
+  },
+  "line": {
+   "ko": "부원 한 명이 주문표를 새로 만들자고 [[제안]]했어요.",
+   "en": "One of the members suggested making a new order form.",
+   "mn": "Нэг гишүүн захиалгын хуудсыг шинээр хийе гэж санал болгосон."
+  }
+ },
+ {
+  "id": "w06",
+  "kind": "word",
+  "day": 2,
+  "ko": "결정",
+  "review": true,
+  "mean": {
+   "ko": "어떻게 할지 분명하게 정함",
+   "en": "decision",
+   "mn": "шийдвэр; шийдэх"
+  },
+  "line": {
+   "ko": "우리는 두 주 동안 먼저 팔아 보기로 [[결정]]했어요.",
+   "en": "We decided to try selling them for two weeks first.",
+   "mn": "Бид эхлээд хоёр долоо хоног зарж үзэхээр шийдсэн."
+  }
+ },
+ {
+  "id": "w07",
+  "kind": "word",
+  "day": 2,
+  "ko": "일정",
+  "mark": "(?<![가-힣])일정(?!하|한|량)",
+  "mean": {
+   "ko": "언제 무엇을 할지 정해 놓은 것",
+   "en": "schedule",
+   "mn": "хуваарь"
+  },
+  "line": {
+   "ko": "시험 기간에는 동아리 [[일정]]이 조금 바뀌어요.",
+   "en": "The club's schedule changes a little during exams.",
+   "mn": "Шалгалтын үеэр дугуйлангийн хуваарь бага зэрэг өөрчлөгддөг."
+  }
+ },
+ {
+  "id": "w08",
+  "kind": "word",
+  "day": 2,
+  "ko": "진행",
+  "mean": {
+   "ko": "일을 차례대로 해 나감",
+   "en": "carrying something out; progress",
+   "mn": "явуулах, явагдах; явц"
+  },
+  "line": {
+   "ko": "축제 준비는 잘 [[진행]]되고 있습니다.",
+   "en": "Preparations for the festival are going well.",
+   "mn": "Фестивалийн бэлтгэл сайн явагдаж байна."
+  }
+ },
+ {
+  "id": "w09",
+  "kind": "word",
+  "day": 3,
+  "ko": "공지",
+  "mean": {
+   "ko": "여러 사람이 알아야 할 일을 글이나 말로 알림",
+   "en": "notice, announcement",
+   "mn": "зар, мэдэгдэл"
+  },
+  "line": {
+   "ko": "바뀐 영업시간은 단체방에 [[공지]]할게요.",
+   "en": "I'll post the new business hours in the group chat.",
+   "mn": "Өөрчлөгдсөн ажиллах цагийг бүлгийн чатад мэдэгдье."
+  }
+ },
+ {
+  "id": "w10",
+  "kind": "word",
+  "day": 3,
+  "ko": "담당",
+  "mean": {
+   "ko": "어떤 일을 맡아서 함. 또는 맡은 사람",
+   "en": "being in charge; the person in charge",
+   "mn": "хариуцах; хариуцсан хүн"
+  },
+  "line": {
+   "ko": "저는 이번 학기에 홍보를 [[담당]]하고 있어요.",
+   "en": "I'm in charge of publicity this semester.",
+   "mn": "Би энэ улиралд сурталчилгааг хариуцаж байгаа."
+  }
+ },
+ {
+  "id": "w11",
+  "kind": "word",
+  "day": 3,
+  "ko": "확인",
+  "mean": {
+   "ko": "맞는지 틀리는지 다시 살펴봄",
+   "en": "checking, confirming",
+   "mn": "шалгах, нягтлах"
+  },
+  "line": {
+   "ko": "주문하신 샌드위치가 맞는지 [[확인]]해 주세요.",
+   "en": "Please check that this is the sandwich you ordered.",
+   "mn": "Таны захиалсан сэндвич мөн эсэхийг шалгана уу."
+  }
+ },
+ {
+  "id": "w12",
+  "kind": "word",
+  "day": 3,
+  "ko": "운영",
+  "mean": {
+   "ko": "가게나 모임을 맡아서 해 나감",
+   "en": "running, operating (a shop or a group)",
+   "mn": "(дэлгүүр, бүлэг) ажиллуулах, удирдан явуулах"
+  },
+  "line": {
+   "ko": "방학에는 카페를 오후에만 [[운영]]해요.",
+   "en": "During the break we run the cafe only in the afternoon.",
+   "mn": "Амралтаар кафег зөвхөн үдээс хойш ажиллуулдаг."
+  }
+ },
+ {
+  "id": "w13",
+  "kind": "word",
+  "day": 4,
+  "ko": "회의실",
+  "mean": {
+   "ko": "회의를 하는 방",
+   "en": "meeting room",
+   "mn": "хурлын өрөө"
+  },
+  "line": {
+   "ko": "학생회관 [[회의실]]은 미리 예약해야 해요.",
+   "en": "You have to book the meeting room in the student center in advance.",
+   "mn": "Оюутны төвийн хурлын өрөөг урьдчилж захиалах ёстой."
+  }
+ },
+ {
+  "id": "w14",
+  "kind": "word",
+  "day": 4,
+  "ko": "보고",
+  "mark": "(?<![가-힣])보고(서|드|하|합|했|할|해|를 |가 |는 )",
+  "mean": {
+   "ko": "일이 어떻게 되었는지 윗사람이나 함께 일하는 사람에게 알림",
+   "en": "report",
+   "mn": "тайлагнах; тайлан"
+  },
+  "line": {
+   "ko": "다음으로 제가 지난주 판매 결과를 [[보고]]하겠습니다.",
+   "en": "Next, I will report on last week's sales.",
+   "mn": "Дараа нь би өнгөрсөн долоо хоногийн борлуулалтын дүнг тайлагнана."
+  }
+ },
+ {
+  "id": "w15",
+  "kind": "word",
+  "day": 4,
+  "ko": "업무",
+  "mean": {
+   "ko": "직장이나 모임에서 맡아서 하는 일",
+   "en": "work, duties",
+   "mn": "ажил үүрэг"
+  },
+  "line": {
+   "ko": "새 부원에게 카운터 [[업무]]를 가르쳐 주었어요.",
+   "en": "I showed the new member how to work the counter.",
+   "mn": "Шинэ гишүүнд кассын ажлыг зааж өгсөн."
+  }
+ },
+ {
+  "id": "g01",
+  "kind": "form",
+  "day": 1,
+  "ko": "-고자",
+  "mark": "고자(?![가-힣])",
+  "mean": {
+   "ko": "어떤 일을 하려는 뜻이나 목적을 격식 있게 나타냄",
+   "en": "in order to; intend to (formal)",
+   "mn": "-хын тулд, -хаар (албан ёсны хэлбэр)"
+  },
+  "how": {
+   "ko": "동사에 「-고자」를 붙여요. 회의나 안내문처럼 격식 있는 자리에서 하려는 일을 「-고자 합니다」로 말해요. 앞뒤의 일을 하는 사람이 같아야 하고, 뒤에 「-세요」처럼 시키는 말은 쓰지 않아요.",
+   "en": "Attach 「-고자」 to a verb. In formal contexts such as meetings and notices, use 「-고자 합니다」 to say what you intend to do. The same person must do the actions before and after 「-고자」, and what follows cannot be a request or command such as 「-세요」.",
+   "mn": "Үйл үгэнд 「-고자」 залгана. Хурал, зарлал зэрэг албан ёсны орчинд хийх гэж байгаа зүйлээ 「-고자 합니다」 гэж хэлнэ. Өмнөх, хойдох үйлийг нэг хүн хийх ёстой бөгөөд ард нь 「-세요」 мэт хүсэх, тушаах үг орохгүй."
+  },
+  "line": {
+   "ko": "오늘은 새 메뉴의 가격을 정하[[고자]] 합니다.",
+   "en": "Today we would like to set the price of the new menu item.",
+   "mn": "Өнөөдөр бид шинэ хоолны үнийг тогтоох гэж байна."
+  }
+ },
+ {
+  "id": "g02",
+  "kind": "form",
+  "day": 2,
+  "ko": "-는 대로",
+  "mark": "는 대로(?![가-힣])",
+  "mean": {
+   "ko": "어떤 일이 끝나거나 일어나면 바로",
+   "en": "as soon as",
+   "mn": "-магц, -нгуут"
+  },
+  "how": {
+   "ko": "동사에 「-는 대로」를 붙이고, 「열다」처럼 「ㄹ」 받침이면 「여는 대로」가 돼요. 앞의 일이 되면 바로 할 일이나 부탁을 말할 때 써요. 벌써 끝난 일에는 「-자마자」를 써요.",
+   "en": "Attach 「-는 대로」 to a verb. Verbs ending in 「ㄹ」 drop it, so 「열다」 becomes 「여는 대로」. Use it for what you will do, or ask someone to do, right after another thing happens. For something already finished, use 「-자마자」.",
+   "mn": "Үйл үгэнд 「-는 대로」 залгана. 「열다」 мэт 「ㄹ」 дэвсгэртэй бол 「여는 대로」 болно. Өмнөх зүйл болмогц шууд хийх зүйл эсвэл хүсэлтээ хэлэхэд хэрэглэнэ. Аль хэдийн болоод өнгөрсөн зүйлд 「-자마자」-г хэрэглэнэ."
+  },
+  "line": {
+   "ko": "빵이 도착하[[는 대로]] 알려 드릴게요.",
+   "en": "I'll let you know as soon as the bread arrives.",
+   "mn": "Талх ирмэгц танд мэдэгдье."
+  }
+ },
+ {
+  "id": "g03",
+  "kind": "form",
+  "day": 3,
+  "ko": "-으며",
+  "mark": "[가-힣]며(?=[\\s,])",
+  "mean": {
+   "ko": "두 가지 일이나 사실을 나란히 이음",
+   "en": "and (joining facts, mostly in writing)",
+   "mn": "бөгөөд, ба (голдуу бичгийн хэлэнд)"
+  },
+  "how": {
+   "ko": "받침이 있으면 「-으며」, 받침이 없거나 「ㄹ」 받침이면 「-며」, 명사 뒤에는 「이며」를 붙여요. 안내문이나 회의록 같은 글에서 사실을 나란히 적을 때 「-고」 대신 써요. 「먹고 나갔다」처럼 차례로 한 일에는 쓰지 않아요.",
+   "en": "Use 「-으며」 after a final consonant, 「-며」 after a vowel or 「ㄹ」, and 「이며」 after a noun. In written texts such as notices and minutes, this pattern takes the place of 「-고」 when you list facts side by side. It does not work for actions done one after another, as in 「먹고 나갔다」.",
+   "mn": "Дэвсгэр үсэгтэй бол 「-으며」, дэвсгэр үсэггүй эсвэл дэвсгэр үсэг нь 「ㄹ」 бол 「-며」, нэр үгийн ард 「이며」 залгана. Зарлал, хурлын тэмдэглэл мэт бичвэрт баримтуудыг зэрэгцүүлэн бичихдээ 「-고」-гийн оронд хэрэглэнэ. 「먹고 나갔다」 мэт дараалан хийсэн үйлд хэрэглэхгүй."
+  },
+  "line": {
+   "ko": "이 카페는 학생들이 운영하[[며]] 누구나 이용할 수 있습니다.",
+   "en": "This cafe is run by students, and anyone can use it.",
+   "mn": "Энэ кафег оюутнууд ажиллуулдаг бөгөөд хэн ч үйлчлүүлж болно."
+  }
+ },
+ {
+  "id": "g04",
+  "kind": "form",
+  "day": 4,
+  "ko": "-는다",
+  "mark": "(?<!니)다(?=[.」]|$)",
+  "review": true,
+  "mean": {
+   "ko": "읽는 사람을 높이지 않는 글에서 문장을 끝내는 말",
+   "en": "plain sentence ending used in writing",
+   "mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр"
+  },
+  "how": {
+   "ko": "지금의 일을 적는 동사는 받침이 있으면 「-는다」, 없으면 「-ㄴ다」로 끝나고, 「만들다」는 「만든다」가 돼요. 형용사와 「있다」, 「없다」는 그대로 「-다」로, 「팔았다」처럼 지난 일도 「-다」로, 명사는 「이다」로 끝내요. 회의록, 기사, 53번 글처럼 읽는 사람을 높이지 않는 글에 써요.",
+   "en": "For verbs in the present, use 「-는다」 after a final consonant and 「-ㄴ다」 after a vowel; 「만들다」 becomes 「만든다」. Adjectives, 「있다」, 「없다」, and past forms such as 「팔았다」 end in 「-다」, and nouns take 「이다」. Use these endings in writing that does not address the reader politely, such as minutes, articles, and TOPIK writing question 53.",
+   "mn": "Одоо цагийн үйл үг дэвсгэр үсэгтэй бол 「-는다」, дэвсгэр үсэггүй бол 「-ㄴ다」 гэж төгсөх ба 「만들다」 нь 「만든다」 болно. Тэмдэг нэр, 「있다」, 「없다」, мөн 「팔았다」 мэт өнгөрсөн цаг 「-다」 гэж, нэр үг 「이다」 гэж төгсөнө. Хурлын тэмдэглэл, мэдээ, TOPIK-ийн 53-р даалгавар мэт хүндэтгэлийн төгсгөл хэрэглэдэггүй бичвэрт хэрэглэнэ."
+  },
+  "line": {
+   "ko": "홍보 담당은 금요일까지 안내문을 [[붙인다]].",
+   "en": "The publicity lead will put up the notice by Friday.",
+   "mn": "Сурталчилгаа хариуцсан хүн баасан гараг гэхэд зарлалыг наана."
+  }
+ }
+]

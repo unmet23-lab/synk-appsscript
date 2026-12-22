@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "4급 과정 열두 주의 상태. open 열림, dated 여는 날이 정해짐, building 짓는 중, undecided 아직 정하지 않음. 정말로 연 주만 open으로 바꾼다.",
+  "weeks": [
+    { "week": 1, "unit": "u13", "state": "dated", "opens": "2027-01-18" },
+    { "week": 2, "unit": "u14", "state": "dated", "opens": "2027-01-18" },
+    { "week": 3, "state": "undecided" },
+    { "week": 4, "state": "undecided" },
+    { "week": 5, "state": "undecided" },
+    { "week": 6, "state": "undecided" },
+    { "week": 7, "state": "undecided" },
+    { "week": 8, "state": "undecided" },
+    { "week": 9, "state": "undecided" },
+    { "week": 10, "state": "undecided" },
+    { "week": 11, "state": "undecided" },
+    { "week": 12, "state": "undecided" }
+  ]
+}

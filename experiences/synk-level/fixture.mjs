@@ -1,0 +1,62 @@
+// 시험과 화면 점검에 쓰는 가짜 단원. 꼴은 content/단원_작성기준.md 그대로이고 글은 짧게 지어냈다. 공개 묶음에는 들어가지 않는다.
+const three = (ko, en, mn) => ({ ko, en, mn });
+const FORMS = {
+  u13: [['-고자', '어떤 일을 하려는 뜻을 나타내는 말', 'in order to', 'хийхийн тулд', '이번 회의에서는 판매 방법을 [[정하고자]] 합니다.'], ['에 따르면', '들은 곳이나 근거를 밝히는 말', 'according to', 'мэдээнээс үзвэл', '조사 결과[[에 따르면]] 손님의 절반이 학생입니다.'],
+    ['-는 대로', '어떤 일이 끝나면 바로', 'as soon as', 'даруй', '회의가 [[끝나는 대로]] 단체방에 알리겠습니다.'], ['-는 한편', '한 가지 일을 하면서 다른 일도 함', 'while also', 'нөгөөтэйгүүр', '재료를 [[사는 한편]] 자리도 꾸몄습니다.']],
+  u14: [['-다시피', '듣는 사람도 아는 것처럼', 'as you know', 'мэдэж байгаачлан', '모두 [[아시다시피]] 시간이 많지 않습니다.'], ['-을수록', '정도가 더해지면 다른 것도 더해짐', 'the more', 'тусам', '사람이 [[많을수록]] 준비가 빨라집니다.'],
+    ['-는 반면에', '앞의 말과 뒤의 말이 반대임', 'whereas', 'харин', '평일은 [[조용한 반면에]] 주말은 붐빕니다.'], ['-을 뿐만 아니라', '앞의 것에 더해 다른 것까지', 'not only but also', 'төдийгүй', '값이 [[쌀 뿐만 아니라]] 맛도 좋습니다.']],
+};
+const WORDS = {
+  u13: '참석 의견 논의 보고 결과 조사 비율 절반 재료 준비 순서 공지 판매 역할 담당', u14: '의논 결정 예산 비용 수입 지출 남다 모자라다 홍보 안내 방문 이용 만족 개선 평가 자료',
+};
+const choices = (right, at, others) => { const out = others.slice(0, 3); out.splice(at, 0, right); return out; };
+
+export function fakeUnit(unit = 'u13') {
+  const words = WORDS[unit].split(' '), days = [[], [], [], []];
+  words.forEach((w, i) => days[i % 4].push(w));
+  const items = [];
+  FORMS[unit].forEach(([ko, k, en, mn, line], i) => items.push({ id: `g0${i + 1}`, kind: 'form', day: i + 1, ko, mean: three(k, en, mn), how: three('동사 줄기 뒤에 붙여요. 회의와 보고서에서 많이 써요.', 'Attach it to a verb stem. It is common in meetings and reports.', 'Үйл үгийн язгуурт залгана. Хурал, тайланд их хэрэглэдэг.'), line: three(line, 'This is a sample sentence for the pattern.', 'Энэ бол загвар өгүүлбэр юм.'), mark: ko.replace('-', '') }));
+  words.forEach((ko, i) => items.push({ id: `w${String(i + 1).padStart(2, '0')}`, kind: 'word', day: (i % 4) + 1, ko, mean: three(`${ko}의 뜻풀이`, `meaning of word ${i + 1}`, `${i + 1}-р үгийн утга`), line: three(`오늘은 [[${ko}]] 이야기를 먼저 하겠습니다.`, 'Today I will talk about this first.', 'Өнөөдөр эхлээд энэ тухай ярина.') }));
+  const why = three('앞뒤 말을 보면 이 말만 자연스러워요. 다른 보기는 뜻이 달라요.', 'Only this word fits the sentence. The other choices mean something else.', 'Энэ өгүүлбэрт зөвхөн энэ үг тохирно. Бусад сонголт өөр утгатай.');
+  const no = three('이 자리에 넣으면 뜻이 이어지지 않아요.', 'It does not make sense in this place.', 'Энд оруулбал утга нь холбогдохгүй.');
+  const others = (item) => items.filter((x) => x.kind === item.kind && x.id !== item.id).map((x) => x.ko);
+  const pick = (id, item, n) => ({ id, item: item.id, kind: 'pick', ko: `${n}번 조는 이번 주까지 [[ ]] 내용을 적어 주세요.`, options: choices(item.ko, n % 4, others(item)), answer: n % 4, why, no: [0, 1, 2, 3].map((i) => (i === n % 4 ? null : i === (n + 1) % 4 ? 'why' : no)) });
+  const type = (id, item, n) => ({ id, item: item.id, kind: 'type', ko: `우리 조는 ${n}일에 [[ ]] 일을 맡았어요.`, hint: item.mean, accept: [item.ko.replace('-', '')], why });
+  const mean = (id, item, n) => ({ id, item: item.id, kind: 'mean', ko: `이 [[${item.ko}]] 자료를 ${n}층에 두었어요.`, options: Object.fromEntries(['ko', 'en', 'mn'].map((l) => [l, choices(item.mean[l], n % 4, items.filter((x) => x.id !== item.id).map((x) => x.mean[l]))])), answer: n % 4, why });
+  let n = 0;
+  const recall = items.flatMap((item) => [mean, pick, type].map((make, i) => ({ ...make(`${unit}-${item.id}-${i + 1}`, item, (n += 1)), step: i + 1 })));
+  const fill = unit === 'u13' ? Array.from({ length: 42 }, (_, i) => ({ ...[mean, pick, type][i % 3](`${unit}-f${String(i + 1).padStart(2, '0')}`, items[i % items.length], i + 1), item: undefined, step: (i % 3) + 1 })) : undefined;
+  const of = (d) => items.filter((x) => x.day === d);
+  const drill = (d, from, count) => Array.from({ length: count }, (_, i) => { const item = from[i % from.length]; return (i % 5 < 3 ? pick : type)(`${unit}-d${d}${String(i + 1).padStart(2, '0')}`, item, d * 10 + i); });
+  const said = (who, i) => ({ who, ...three(['오늘은 판매 방법부터 정하고자 합니다. 의견이 있으면 말해 주세요.', '저는 두 팀으로 나누는 게 좋다고 생각해요.', '좋아요. 그럼 재료는 누가 맡을까요?', '제가 맡을게요. 끝나는 대로 단체방에 올리겠습니다.', '고마워요. 다른 의견은 없어요?'][i % 5], ['Today we would like to decide how to sell. Please share your ideas.', 'I think we should split into two teams.', 'Good. Then who will handle the ingredients?', 'I will. I will post in the group chat as soon as I finish.', 'Thank you. Any other ideas?'][i % 5], ['Өнөөдөр борлуулах аргаа тогтоох гэж байна. Саналаа хэлээрэй.', 'Хоёр баг болж хуваагдвал дээр гэж бодож байна.', 'За. Тэгвэл материалыг хэн хариуцах вэ?', 'Би хариуцъя. Дуусмагц группт бичнэ.', 'Баярлалаа. Өөр санал байна уу?'][i % 5]) });
+  const cast = ['taeo', 'harin', 'subin', 'prof', 'minjae'];
+  const scenes = (d) => [1, 2, 3].map((k) => ({ id: `${unit}-s${d}${k}`, place: ['club', 'counter', 'hallway'][k - 1], where: three(['동아리방, 저녁 회의', '학교 앞 카페, 다음 날', '학생회관 복도'][k - 1], ['Club room, evening meeting', 'Cafe near campus, the next day', 'Hallway of the student center'][k - 1], ['Дугуйлангийн өрөө, оройн хурал', 'Сургуулийн ойролцоох кафе, маргааш нь', 'Оюутны төвийн хонгил'][k - 1]), lines: [0, 1, 2, 3, 4].slice(0, 3 + k % 3).map((i) => said([cast[(k + i) % 3], 'me'][i % 2], i + k)) }));
+  const asks = (d) => [1, 2, 3, 4, 5].map((i) => ({ id: `${unit}-q${d}${i}`, proof: d % 2 ? [['먼저 지난주 판매 결과를 보고했고,'], ['손님이 가장 많은 시간은 오후 세 시였고 학생이 절반을 넘었다.']][i % 2] : [[1], [3, 5]][i % 2], ask: ['이 글을 쓴 까닭을 고르세요.', '글의 내용과 같은 것을 고르세요.', '빈칸에 들어갈 말을 고르세요.', '태오가 다음에 할 일을 고르세요.', '글쓴이의 생각을 고르세요.'][i - 1], options: ['회의에서 정한 일을 알리려고', '새 회원을 모으려고', '지난주 판매 결과를 물으려고', '가게를 옮긴 까닭을 말하려고'], answer: (d + i) % 4, why, no: [0, 1, 2, 3].map((n) => (n === (d + i) % 4 ? null : three('회의에서 그런 말은 나오지 않았어요.', 'No one at the meeting said that.', 'Хурал дээр хэн ч тэгж хэлээгүй.'))) }));
+  const para = '이번 회의에는 운영진 일곱 명이 참석했다. 먼저 지난주 판매 결과를 보고했고, 이어서 다음 행사에서 맡을 일을 나누었다. [[안건]]은 모두 세 가지였다. 손님이 가장 많은 시간은 오후 세 시였고 학생이 절반을 넘었다. 그래서 재료를 더 사는 한편 자리도 늘리기로 했다.';
+  const glossary = [{ ko: '안건', mean: { ko: '회의에서 이야기할 문제', en: 'agenda item', mn: 'хэлэлцэх асуудал' } }, { ko: '운영진', mean: { ko: '모임을 맡아서 이끄는 사람들', en: 'organizers', mn: 'удирдлагын баг' } }];
+  const takes = [
+    { kind: 'read', place: 'meeting', shape: '회의록', title: '10월 첫 회의 기록', paras: [para, para, para], words: glossary, questions: asks(1) },
+    { kind: 'listen', place: 'call', title: '재료를 어디에서 살까', lines: Array.from({ length: 12 }, (_, i) => ({ who: cast[i % 2], ko: said('x', i).ko })), words: glossary, questions: asks(2), echo: [1, 3, 5, 8] },
+    { kind: 'read', place: 'board', shape: '게시물', title: '토요일에 함께할 사람을 찾습니다', paras: [para, para], words: glossary, questions: asks(3) },
+    { kind: 'listen', place: 'professor', title: '교수님께 드리는 보고', lines: Array.from({ length: 10 }, (_, i) => ({ who: ['prof', 'taeo'][i % 2], ko: said('x', i + 2).ko })), words: glossary, questions: asks(4), echo: [0, 2, 4, 6] },
+    { kind: 'read', place: 'hallway', shape: '안내문', title: '행사 자리와 시간 안내', paras: [para, para, para], words: glossary, questions: asks(5) },
+  ];
+  const check = [three('문장 끝이 모두 같은 말투인지 보세요.', 'Check that every sentence ends in the same style.', 'Өгүүлбэр бүр ижил хэв маягаар төгссөн эсэхийг шалгаарай.'), three('숫자와 단위를 빠뜨리지 않았는지 보세요.', 'Check that you kept the numbers and units.', 'Тоо, хэмжих нэгж орхигдсон эсэхийг шалгаарай.'), three('한 문장에 한 가지 말만 했는지 보세요.', 'Check that each sentence says one thing.', 'Нэг өгүүлбэрт нэг л санаа байгаа эсэхийг шалгаарай.')];
+  const see = ['ends', [0], 'first'];
+  const table = { title: '시간대별 손님 수', columns: ['시간', '평일', '주말'], rows: [['오전', 40, 65], ['오후', 120, 180], ['저녁', 90, 210]], unit: '명' };
+  const makes = [
+    { kind: 'gap', place: 'counter', ask: three('공지의 빈칸 두 곳을 채우세요.', 'Fill in the two blanks in the notice.', 'Мэдэгдлийн хоёр хоосон зайг бөглөөрэй.'), text: '안녕하세요, 여러분. 이번 주 토요일에 모임이 있습니다. 준비할 것이 많으니 [[1]].\n오지 못하는 분은 금요일까지 [[2]]. 감사합니다.', gaps: [1, 2].map((i) => ({ hint: three(['30분 일찍 오라고 하세요.', '저에게 알려 달라고 하세요.'][i - 1], ['Ask them to come 30 minutes early.', 'Ask them to let you know.'][i - 1], ['30 минут эрт ирэхийг хүсээрэй.', 'Танд мэдэгдэхийг хүсээрэй.'][i - 1]), must: [{ say: three(['30분', '알려'][i - 1], ['30 minutes', 'let me know'][i - 1], ['30 минут', 'мэдэгдэх'][i - 1]), any: [['30분', '삼십 분'], ['알려', '연락', '말씀']][i - 1] }], models: [['30분 일찍 와 주시기 바랍니다', '30분 먼저 와 주세요'], ['저에게 알려 주시기 바랍니다', '저에게 연락해 주세요']][i - 1] })), check },
+    { kind: 'note', place: 'office', ask: three('회의에서 정한 것을 단체방에 세 문장으로 알리세요.', 'Tell the group chat what was decided, in three sentences.', 'Хурлаар тогтсон зүйлийг группт гурван өгүүлбэрээр мэдэгдээрэй.'), facts: ['토요일 오전 열 시에 모인다.', '컵은 30개를 산다.', '못 오는 사람은 금요일까지 말한다.'], ending: 'yo', least: 60, most: 160, must: [{ say: three('30개', '30 cups', '30 ширхэг'), any: ['30개', '서른 개'] }, { say: three('모이는 시간', 'the meeting time', 'цугларах цаг'), any: ['열 시', '10시'] }], models: ['토요일 오전 열 시에 모여요. 컵은 30개를 사기로 했어요. 못 오는 분은 금요일까지 말해 주세요.', '토요일 오전 10시까지 와 주시면 좋겠어요. 컵은 모두 30개를 사기로 했으니 따로 가져오지 않아도 돼요. 오지 못하는 분은 금요일까지 꼭 알려 주세요.'], check, see },
+    { kind: 'chart', place: 'classroom', ask: three('표를 보고 세 문장으로 쓰세요.', 'Write three sentences about the table.', 'Хүснэгтийг хараад гурван өгүүлбэр бичээрэй.'), table, ending: 'da', least: 80, most: 200, must: [{ say: three('210명', '210 people', '210 хүн'), any: ['210명', '210'] }], models: ['평일에는 오후 손님이 가장 많다. 주말에는 저녁 손님이 210명으로 가장 많다. 오전에는 손님이 적다.', '시간대별 손님 수를 조사한 결과 평일에는 오후가 120명으로 가장 많았다. 반면에 주말에는 저녁 손님이 210명으로 오후보다 많았다. 오전은 평일과 주말 모두 손님이 가장 적었다.'], check, see },
+    { kind: 'speak', place: 'counter', scene: three('재료를 살 사람을 찾는 {who}', '{who} needs someone to buy ingredients', '{who} орц худалдаж авах хүн хайж байна'), ask: three('동아리 선배의 물음에 답하세요.', 'Answer the senior member.', 'Дугуйлангийн ахын асуултад хариулаарай.'), turns: Array.from({ length: 5 }, (_, i) => ({ ...said('harin', i), who: 'harin', models: ['네, 제가 재료를 사 오겠습니다.', '네, 회의가 끝나는 대로 제가 재료를 사 와서 정리해 두겠습니다.'] })), check },
+    { kind: 'note', place: 'department', ask: three('바뀐 시간을 단체방에 알리세요.', 'Tell the group chat about the new time.', 'Өөрчлөгдсөн цагийг группт мэдэгдээрэй.'), facts: ['모임이 일요일로 바뀌었다.', '시간은 오후 두 시다.', '장소는 그대로다.'], ending: 'yo', least: 60, most: 160, must: [{ say: three('일요일', 'Sunday', 'ням гараг'), any: ['일요일'] }], models: ['모임이 일요일로 바뀌었어요. 시간은 오후 두 시예요. 장소는 그대로니까 거기로 오세요.', '모임이 일요일 오후 두 시로 바뀌었어요. 장소는 그대로이니 지난번에 모인 곳으로 와 주세요. 시간이 안 되는 분은 저에게 말해 주세요.'], check, see },
+    { kind: 'essay', place: 'library', ask: three('조사 결과를 200자에서 300자로 쓰세요.', 'Write about the survey in 200 to 300 characters.', 'Судалгааны дүнг 200-300 тэмдэгтэд багтаан бичээрэй.'), table, facts: ['조사한 때는 9월이고 학생 200명에게 물었다.', '손님이 늘어난 까닭은 자리를 늘렸기 때문이다.'], minutes: 12, ending: 'da', least: 200, most: 300, must: [{ say: three('200명', '200 students', '200 оюутан'), any: ['200명'] }], models: ['9월에 학생 200명에게 물었다. 평일에는 오후 손님이 가장 많았다. 주말에는 저녁 손님이 가장 많았다. 오전에는 손님이 적었다. 손님이 늘어난 까닭은 자리를 늘렸기 때문이다. 앞으로 저녁 자리를 더 늘리면 손님이 더 늘어날 것이다. 그래서 주말 저녁에는 일하는 사람도 더 필요하다. 평일 오전에는 값을 조금 낮추는 방법도 있다.', '9월에 학생 200명을 대상으로 시간대별 손님 수를 조사했다. 조사 결과 평일에는 오후 손님이 120명으로 가장 많은 반면에 주말에는 저녁 손님이 210명으로 가장 많았다. 오전은 평일과 주말 모두 손님이 가장 적었다. 이처럼 손님이 늘어난 까닭은 자리를 늘렸기 때문이다. 따라서 앞으로는 주말 저녁에 자리를 더 늘리는 한편 평일 오전에 올 손님을 모을 방법도 찾아야 한다.'], check, see },
+  ];
+  const bank = (kind) => Array.from({ length: 10 }, (_, i) => ({ id: `${kind}-${i + 1}`, ask: '다음을 읽고 알맞은 것을 고르십시오.', options: ['회의에 참석한 사람', '행사를 준비한 까닭', '손님이 늘어난 때', '재료를 사는 방법'], answer: i % 4, why, ...(kind === 'read' ? { passage: para.replace(/\[\[|\]\]/g, '') } : { script: [{ who: '남자', ko: '이번 행사는 언제 열어요?' }, { who: '여자', ko: '다음 주 토요일에 열기로 했어요.' }] }) }));
+  return {
+    schema: 'synk-level-unit-1', unit, title: three(unit === 'u13' ? '운영진 첫 회의' : '행사 준비와 돈 이야기', 'Sample unit', 'Загвар бүлэг'),
+    cast: Object.fromEntries([['taeo', '권태오', 'Taeo', 'Тэо', '남'], ['harin', '하린', 'Harin', 'Харин', '여'], ['subin', '수빈', 'Subin', 'Субин', '여'], ['prof', '문지영 교수', 'Professor Moon', 'Профессор Мун', '여'], ['minjae', '민재', 'Minjae', 'Минжэ', '남']].map(([id, ko, en, mn, voice]) => [id, { name: three(ko, en, mn), voice }])),
+    items, recall, ...(fill ? { fill } : {}),
+    days: [...[1, 2, 3, 4].map((d) => ({ day: d, scenes: scenes(d), drill: drill(d, [of(d)[0], ...of(d)], 10), take: takes[d - 1], make: makes[d - 1] })), { day: 5, drill: drill(5, items.filter((x) => x.kind === 'form'), 20), take: takes[4], make: makes[4] }, { day: 6, listen: bank('listen'), read: bank('read'), make: makes[5] }],
+  };
+}

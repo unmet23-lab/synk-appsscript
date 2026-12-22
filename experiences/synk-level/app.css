@@ -1,0 +1,587 @@
+/* SYNK LEVEL 문. 짜임은 유호님이 고르신 PATH 내 길 C판(창을 채운 사진, 떠 있는 흰 판 하나, 큰 숫자 하나)에서 나온다.
+   글은 언제나 사진 속 하늘에 선다. 지붕선 위로 --rise(숫자)나 --over(물음)만큼 띄운다.
+   글자와 색의 역할은 docs/한국어앱_재설계_20261222.md 「글자와 색의 역할」 하나다. 노랑은 「지금 여기」에만 쓴다. */
+@font-face{font-family:'Level Inter';src:url(./fonts/InterTight-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Level SUIT';src:url(/assets/v13/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+1100-11FF,U+2460-2473,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
+@font-face{font-family:'Level Mark';src:url(/assets/v13/fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700;font-display:swap}
+
+:root{
+  --ink:#0a0a0a;--paper:#fff;--soft:#5c5c5c;--groove:#f2f2f2;--now:#fed027;--line:rgba(10,10,10,.12);
+  --font:'Level Inter','Level SUIT','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);--quick:140ms;--move:320ms;
+  --top:52px;--pad:20px;--gap:0px;--pane:100%;
+  --big:88px;--q:34px;--line-q:27px;--word:84px;--sky-w:calc(100vw - 2*var(--pad));--unit:20px;--title:20px;--text:17px;--label:13px;
+  --hz:200px;--rise:14px;--over:22px;--low:204px;--still:.7;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:#e8eef6}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{font:400 var(--text)/1.5 var(--font);color:var(--ink);letter-spacing:-.015em;word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{background:none;border:0;cursor:pointer;text-align:left;touch-action:manipulation}
+button:disabled{cursor:default}
+h1,h2{font-weight:800}
+small{font-size:inherit}
+svg{display:block}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ── 틀: 휴대폰은 위에 사진, 아래에 흰 판. 큰 화면은 사진이 창을 채우고 판이 떠 있다 ── */
+.app{position:fixed;left:0;right:0;top:var(--vt,0px);height:var(--vh,100dvh);overflow:hidden;background:#fff}
+.stage{position:absolute;inset:0;overflow:hidden}
+.back,.sky{position:absolute;inset:0;transform-origin:0 0}
+.shot{position:absolute;inset:0;background-size:var(--fit,cover);background-position:var(--at,30% 0);background-repeat:no-repeat}
+.shot.winter{background-image:url(./img/winter-1200.webp)}
+.shot.april{background-image:url(./img/april-1200.webp)}
+.shot.may{background-image:url(./img/may-1200.webp)}
+.shot.july{background-image:url(./img/july-1200.webp)}
+.shot.october{background-image:url(./img/october-1200.webp)}
+
+/* 사진 속 길의 깃발 둘. 노랑은 지금의 나, 흰 깃발은 친구들이 기다리는 4급이다. 가까운 것이 크고 먼 것이 작아 길의 깊이를 따른다. 끝은 로고의 날처럼 비스듬하다 */
+.marks.off{visibility:hidden}
+.flag{--cut:8px;position:absolute;left:0;top:0;display:grid;justify-items:start;white-space:nowrap;pointer-events:none}
+.flag b{padding:4px 15px 5px 8px;background:#fff;font-size:13px;font-weight:800;letter-spacing:-.02em;line-height:1.1;clip-path:polygon(0 0,100% 0,calc(100% - var(--cut)) 100%,0 100%)}
+.flag::after{content:'';width:1.5px;height:12px;background:#fff}
+.flag.two b{width:min-content;white-space:normal}
+.flag.me{--cut:12px}
+.flag.me b{padding:6px 21px 8px 11px;background:var(--now);font-size:18px}
+.flag.me::after{width:2px;height:20px;background:var(--now)}
+
+/* ── 위 띠 ── */
+.top{position:absolute;left:0;right:0;top:0;height:var(--top);z-index:4;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 var(--pad)}
+.brand{display:flex;align-items:center;gap:10px;height:100%}
+.brand img{height:16px;width:auto}
+.brand b{font:700 13px/16px 'Level Mark','Level Inter',sans-serif;letter-spacing:.08em;padding-left:10px;border-left:1px solid rgba(10,10,10,.3)}
+.tools{display:flex;align-items:center;height:100%}
+.lang{display:grid;place-items:center;align-content:center;min-width:36px;height:44px;padding:0 7px;font-size:var(--label);font-weight:400}
+.lang::after{content:attr(data-name);height:0;overflow:hidden;visibility:hidden;font-weight:800}
+.lang[aria-pressed=true]{font-weight:800}
+.icon{display:grid;place-items:center;width:44px;height:44px}
+.icon svg{width:20px;height:20px}
+
+/* ── 하늘에 놓는 글 ── */
+.q{position:absolute;left:var(--pad);right:var(--pad);bottom:calc(100% - var(--hz) + var(--over))}
+.q h1{font-size:var(--q);line-height:1.18;letter-spacing:var(--tight,-.045em);text-wrap:balance;outline:0}
+.q p{margin-top:10px;max-width:22em;font-weight:500;text-wrap:balance}
+.q .lab{margin:0 0 10px;max-width:none;font-size:var(--label);font-weight:600}
+:lang(ko) .q .part{display:inline-block}
+.n{position:absolute;left:var(--pad);right:var(--pad);bottom:calc(100% - var(--hz) + var(--rise))}
+.n .lab{font-size:var(--label);font-weight:600;margin-bottom:12px;text-wrap:balance}
+.n .big{display:flex;align-items:flex-end;gap:8px;outline:0;font-weight:inherit}
+.n .big strong{font-size:var(--big);font-weight:300;line-height:.76;letter-spacing:-.05em;margin-left:-.04em}
+.n .big span{font-size:var(--unit);font-weight:700;letter-spacing:-.03em;line-height:1.15;margin-bottom:-3px;text-wrap:balance}
+.n .big span.pre{order:-1}
+.n .big span.tied{margin-left:-6px;max-width:none}
+.n .big.word strong{font-size:calc(var(--q) * 1.35);font-weight:800;letter-spacing:-.05em;line-height:1.02;margin-left:0}
+
+/* ── 판 ── */
+.pane{position:absolute;left:0;right:0;bottom:0;z-index:3;display:grid;grid-template-rows:minmax(0,1fr) auto;max-height:calc(100% - max(var(--low),var(--need,0px) + 24px));background:var(--paper);overflow:hidden;box-shadow:0 60vh 0 0 var(--paper)}
+.body{overflow:auto;overscroll-behavior:contain;padding:18px var(--pad) 22px;scroll-padding-bottom:22px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.dock{position:relative;display:flex;flex-direction:column;gap:8px;padding:0 var(--pad) calc(14px + env(safe-area-inset-bottom,0px))}
+.dock:empty{display:none}
+.dock :focus-visible{z-index:1;position:relative} /* 초점 테두리가 위쪽의 흐린 띠에 가리지 않게 */
+.dock::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:20px;background:linear-gradient(rgba(255,255,255,0),#fff);pointer-events:none}
+.head{display:flex;align-items:center;gap:4px;margin:0 0 14px -12px}
+.head .icon{width:40px;height:40px;flex:none}
+.head h2{font-size:var(--title);line-height:1.25;letter-spacing:-.03em;text-wrap:balance}
+.head .say{font-size:var(--label);font-weight:600;height:40px;padding:0 10px 0 0}
+.lead{text-wrap:balance}
+.fine{font-size:var(--label);line-height:1.5;color:var(--soft);text-wrap:balance}
+.fine+.fine{margin-top:4px}
+.lead+.fine{margin-top:8px}
+.head+.fine{margin-top:-6px}
+.link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:var(--label);font-weight:600}
+.link svg{width:14px;height:14px;transition:transform var(--quick)}
+.link[aria-expanded=true] svg{transform:rotate(90deg)}
+
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:8px 18px;background:var(--ink);color:#fff;font-size:16px;font-weight:700;line-height:1.25;text-align:center;text-wrap:balance;transition:background var(--quick),opacity var(--quick)}
+.btn:active{background:#000}
+.btn:disabled{opacity:.28;background:var(--ink)}
+.btn.quiet{min-height:48px;background:none;color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
+.app:not([data-view=study]) .btn:not(.quiet)+.quiet,dialog .btn:not(.quiet)+.quiet{box-shadow:none} /* 검은 단추 아래의 둘째 길은 글과 화살표만 둔다. 상자 둘을 쌓지 않는다 */
+.btn.quiet svg{width:16px;height:16px;margin-left:5px;flex:none}
+
+/* 첫 물음의 세 답: 왼쪽에 지금의 나, 오른쪽에 걸리는 시간 */
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;column-gap:12px;width:100%;min-height:78px;padding:12px 0;border-top:1px solid var(--line)}
+.pick:first-child{border-top:0;padding-top:4px}
+.pick b{display:block;font-size:20px;font-weight:800;letter-spacing:-.035em;line-height:1.3;text-wrap:balance}
+.pick span{display:block;font-size:15px;color:var(--soft);line-height:1.4;margin-top:3px;text-wrap:balance}
+.pick strong{display:flex;align-items:baseline;justify-content:flex-end;gap:2px;min-width:60px;font-size:37px;font-weight:300;letter-spacing:-.05em;line-height:1}
+.pick small{font-size:15px;font-weight:600;letter-spacing:-.02em}
+.pick svg{grid-column:3;width:14px;height:14px;transition:transform var(--move) var(--ease)}
+.pick:active svg{transform:translateX(4px)}
+
+/* 젤리 알약: 회색 홈 하나에 고른 칸만 흰 알약. 옮겨 가는 움직임은 app.mjs의 slide */
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--groove);border-radius:999px;padding:4px}
+.seg i{position:absolute;top:4px;bottom:4px;left:calc(4px + (100% - 8px)*var(--at,0)/var(--of,2));right:calc(4px + (100% - 8px)*(var(--of,2) - 1 - var(--at,0))/var(--of,2));border-radius:999px;background:#fff;box-shadow:0 1px 2px rgba(10,10,10,.1),0 3px 10px rgba(10,10,10,.08)}
+.seg button{position:relative;z-index:1;height:40px;border-radius:999px;text-align:center;font-size:15px;font-weight:500;color:var(--soft)}
+.seg button[aria-checked=true]{color:var(--ink);font-weight:800}
+
+/* 점수 칸: 이름, 0부터 100까지의 줄과 50점 눈금, 숫자 */
+.ways{display:flex;flex-wrap:wrap;column-gap:22px}
+.field{display:grid;grid-template-columns:76px minmax(0,1fr) 84px;column-gap:14px;align-items:center;min-height:64px;cursor:text}
+.field .name{font-size:var(--text);font-weight:600;letter-spacing:-.02em}
+.field .bar{position:relative;height:6px;background:rgba(10,10,10,.1)}
+.field .bar i{position:absolute;top:0;bottom:0;left:0;width:100%;transform-origin:0 50%;transform:scaleX(var(--v,0));background:var(--ink);transition:transform var(--move) var(--ease)}
+.field .bar i.gap{left:calc(var(--v,0)*100%);width:calc(var(--l,0)*100%);transform:scaleX(0);background:var(--now)}
+.field.weak .bar i.gap{transform:scaleX(1)}
+.field .note{position:absolute;left:0;top:14px;font-size:var(--label);font-weight:700;white-space:nowrap}
+.field input{width:84px;height:52px;border:1px solid rgba(10,10,10,.46);border-radius:0;background:#fff;text-align:center;font-size:30px;font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:none}
+.field input::placeholder{color:rgba(10,10,10,.22)}
+.field input:focus{outline:2px solid var(--ink);outline-offset:-1px}
+.field input[aria-invalid=true]{outline:2px solid var(--ink);outline-offset:-1px;font-weight:700}
+.told{min-height:40px;margin-top:6px}
+
+/* 시험 셋: 한 줄에 나란히. 칸마다 날짜와 하루 분량 */
+.exams,.exams i{border-radius:20px}
+.exams i{border-radius:16px}
+.exams .exam{display:grid;align-content:center;justify-items:center;gap:3px;height:80px;padding:0 4px;border-radius:16px}
+.exam b{font-size:15px;font-weight:inherit;letter-spacing:-.03em;line-height:1.3}
+.exam strong{display:flex;align-items:baseline;gap:2px;font-size:33px;font-weight:300;letter-spacing:-.05em;line-height:1.05}
+.exam small{font-size:14px;font-weight:600;letter-spacing:-.02em}
+.exam span{font-size:14px;line-height:1.3}
+.exam:disabled{opacity:.62}
+
+/* 열두 주가 언제 열리는지. 열린(먼저 열릴) 주만 검고 나머지는 물러선다 */
+.course{margin-top:10px;padding-top:18px;border-top:1px solid var(--line)}
+.exams+.link{margin-top:6px}
+.course h3{font-size:16px;font-weight:700;letter-spacing:-.02em;line-height:1.35;margin-bottom:8px;text-wrap:balance}
+.when{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:14px;font-size:15px;line-height:1.7;color:var(--soft)}
+.when b{font-weight:500}
+.when.on{color:var(--ink)}
+.when.on b{font-weight:700}
+.more{display:grid;grid-template-columns:minmax(0,1fr) 16px;align-items:center;column-gap:12px;width:100%;min-height:48px;margin-top:14px;border-top:1px solid var(--line);font-size:14px;font-weight:600;line-height:1.4;text-wrap:balance}
+.more svg{width:16px;height:16px}
+.more:active{font-weight:800}
+.basis{display:grid;gap:6px;margin-top:16px;font-size:15px;line-height:1.55;color:var(--soft)}
+.basis h3{font-size:16px;font-weight:700;letter-spacing:-.02em;line-height:1.4;color:var(--ink)}
+
+/* 급 계단: 지나온 급은 검정, 시작할 자리는 노랑 */
+.stairs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:end;margin-top:20px}
+.stairs button{display:grid;grid-template:auto auto/minmax(0,1fr);gap:8px;align-items:end;text-align:center;font-size:14px;font-weight:500;color:var(--soft);min-height:104px;align-content:end}
+.stairs span{justify-self:center;white-space:pre-line;line-height:1.25}
+:lang(en) .stairs span,:lang(mn) .stairs span{min-height:2.5em} /* 이름이 한 줄이든 두 줄이든 막대의 바닥은 같다 */
+.stairs i{display:block;height:calc(14px + 13px*var(--k));background:rgba(10,10,10,.1);transition:background var(--move)}
+.stairs button[aria-checked=true]{color:var(--ink);font-weight:800}
+.stairs button[aria-checked=true] i{background:var(--now)}
+.stairs+.fine{margin-top:12px}
+
+/* 소리 줄: 누르면 나고, 어디까지 났는지 아래 선으로 찬다 */
+.play{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;column-gap:14px;width:100%;min-height:64px;padding:0 20px;background:var(--groove);font-weight:700;overflow:hidden}
+.play svg{width:24px;height:24px}
+.play::after{content:'';position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--ink);transform:scaleX(var(--t,0));transform-origin:0 50%}
+
+/* ── 문항과 공부: 사진을 물리고 흰 바탕에 글만 둔다 ── */
+.app[data-read] .pane{position:absolute;inset:var(--top) 0 0;max-height:none}
+.app[data-read] .top{background:#fff}
+.app[data-read] .body{padding-top:0}
+.quiz{max-width:720px;margin:0 auto}
+.steps{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;column-gap:10px;height:56px;margin-left:-12px;background:#fff}
+.steps .run{height:3px;background:rgba(10,10,10,.1)}
+.steps .run i{display:block;height:100%;background:var(--ink);transform:scaleX(var(--t,0));transform-origin:0 50%;transition:transform var(--move) var(--ease)}
+.steps .of{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.quiz .play{margin-top:12px}
+.paper{margin-top:12px;padding:17px 18px 18px;border:1px solid var(--ink);line-height:1.7}
+.paper .name{font-weight:700;text-align:center;margin-bottom:4px}
+.paper .item{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.4em}
+.ask{margin-top:20px;font-weight:700;line-height:1.5;outline:0}
+.swap{margin-top:14px;font-size:var(--label);font-weight:600}
+.choices{margin-top:10px}
+.choice{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;column-gap:12px;width:100%;min-height:56px;padding:9px 0;border-top:1px solid var(--line);line-height:1.45}
+.choice:first-child{border-top:0}
+/* 고른 답은 시험장의 답안지처럼 번호가 까맣게 찬다 */
+.choice i{display:grid;place-items:center;width:30px;height:30px;border-radius:15px;font:500 16px/1 var(--font);transition:background var(--quick),color var(--quick)}
+.choice[aria-checked=true] i{background:var(--ink);color:#fff;font-weight:700}
+.choice[aria-checked=true] span{font-weight:700}
+.app[data-read] .dock{width:100%;max-width:calc(720px + 2*var(--pad));margin:0 auto;flex-direction:row;gap:10px;border-top:0}
+.app[data-read] .dock .quiet{flex:0 0 auto;width:auto;min-height:52px;padding:8px 14px}
+
+/* ── 오늘: 하늘에는 남은 시간, 판에는 오늘의 칸과 다음에 할 것 하나 ── */
+.cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.cells i{display:grid;place-items:center;height:26px;background:rgba(10,10,10,.09);font-size:13px;font-style:normal;font-weight:800;line-height:1;letter-spacing:-.02em;transition:background var(--move)}
+.cells i.done{background:var(--ink);color:#fff}
+.cells i.now{background:var(--now)}
+.cells svg{width:16px;height:16px}
+.cells+.fine{margin-top:9px}
+/* 방금 끝낸 공부의 결과 */
+.just{margin-bottom:16px;font-size:16px;line-height:1.45;text-wrap:balance}
+.label{font-size:var(--label);font-weight:600;color:var(--soft)}
+.label span{font-weight:700;color:var(--ink);margin-left:6px}
+.next{margin-top:18px;padding-top:17px;border-top:1px solid var(--line)}
+.next h2{margin-top:6px;font-size:34px;line-height:1.18;letter-spacing:-.045em;text-wrap:balance}
+.next h2+p{margin-top:8px;line-height:1.5;text-wrap:balance}
+
+/* ── 15분 공부: 배울 말과 물음은 하늘에, 고를 답과 풀이는 판에. 긴 글만 흰 바탕에 둔다 ── */
+.top .steps{position:static;width:calc(100% + var(--pad) - 8px);height:100%;margin-left:calc(8px - var(--pad));background:none}
+.top .run{background:rgba(10,10,10,.18)}
+.steps .extra{min-width:52px;padding-right:12px;text-align:right}
+.steps .extra .link{min-height:44px;font-size:14px}
+.app[data-view=study]:not([data-read]) .pane{min-height:calc(100% - var(--still)*100%)}
+.app[data-view=study] .dock{flex-direction:row;gap:10px}
+.app[data-view=study] .dock>.btn:not(.quiet),.pair>.btn:not(.quiet){flex:1}
+.app[data-view=study] .dock .quiet{flex:0 0 auto;width:auto;min-height:52px;padding:8px 14px}
+.app[data-view=study] .dock .quiet:only-child{flex:1}
+.pair{display:flex;gap:10px;width:100%}
+.q.s .lab{max-width:none;margin:0 0 8px;font-size:var(--label);font-weight:700}
+.q .lab[data-off]{visibility:hidden}
+.q.line h1{font-size:calc(var(--line-q)*var(--z,1));font-weight:400;line-height:1.38;letter-spacing:-.04em;text-wrap:pretty}
+.q.line b{font-weight:800}
+.q.said h1{font-weight:700}
+.q.title h1{font-size:calc(var(--line-q)*var(--z,1));line-height:1.26}
+.q.word h1{font-size:min(var(--word),calc(var(--sky-w)/var(--n,2)*1.14));line-height:1.1;letter-spacing:-.055em;margin-left:-.03em}
+.q .in,.q .one{display:inline-block}
+.gap{white-space:nowrap}
+.gap>span{display:inline-block;width:2.6em}
+.fill{width:calc(var(--n)*1em + 1em);max-width:62vw;height:1.3em;margin:0 .08em;padding:0;border:0;border-bottom:2px solid var(--ink);border-radius:0;background:none;text-align:center;font-weight:800;letter-spacing:-.03em}
+.fill:focus-visible{outline:0}
+.people{display:flex;flex-wrap:wrap;gap:2px 14px}
+.people b{font-weight:400}
+.people b[data-now]{font-weight:800}
+
+.study .mean{font-size:19px;font-weight:600;line-height:1.45;letter-spacing:-.02em;text-wrap:balance}
+.todo{font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.04em;outline:0;text-wrap:balance}
+.todo+*{margin-top:16px}
+/* 글을 고칠 때 스스로 확인할 물음 하나 */
+.probe{margin-bottom:20px}
+/* 물음 위의 줄: 이름표와 과제 다시 보기 */
+.over{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.over .link{margin:-12px 0;font-size:14px}
+.probe .todo{margin-top:5px;font-size:27px;line-height:1.28;letter-spacing:-.045em}
+.probe .todo[data-long]{font-size:23px}
+.probe .todo+p{margin-top:8px;line-height:1.5;text-wrap:pretty}
+.study .how{margin-top:6px;font-size:15px;line-height:1.55;color:var(--soft);text-wrap:pretty}
+.study .how:first-child{margin-top:0}
+.study .how p+p{margin-top:5px}
+.study .use{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.study .use p:first-child{color:var(--ink)}
+.study .hint{font-size:18px;font-weight:600;line-height:1.45;text-wrap:balance}
+.study .line{margin-top:10px}
+.study .line p:first-child{font-size:19px;line-height:1.5;letter-spacing:-.025em;text-wrap:pretty}
+.study .line b,.para b{font-weight:800}
+/* 답한 뒤의 글: 근거가 된 문장만 검정으로 남는다 */
+.para[data-lit],.sheet[data-lit],.script[data-lit] .say:not([data-proof]){color:#757575}
+:is(.para,.sheet) [data-proof]{font-weight:800;color:var(--ink)}
+.script[data-lit] .say[data-proof] .ko{font-weight:800}
+.study .line .mean{margin-top:4px;font-size:15px;font-weight:400;color:var(--soft)}
+/* 장면: 지금 말하는 줄만 또렷하고 나머지는 흐리다 */
+.say{display:block;width:100%;padding:7px 0;transition:opacity var(--move)}
+.say:first-child{padding-top:0}
+.say .who{display:block;font-size:var(--label);font-weight:600;color:var(--soft)}
+.say .ko{display:block;font-size:19px;font-weight:600;line-height:1.45;letter-spacing:-.03em;text-wrap:pretty}
+.say .mean{display:none;margin-top:2px;font-size:15px;font-weight:400;line-height:1.45;color:var(--soft)}
+.say[data-mean] .mean{display:block}
+.script[data-on] .say:not([data-now]){opacity:.26}
+dialog .say .ko{font-size:17px;font-weight:500}
+.study[data-kind=hear] .fine,.study[data-kind=echo] .fine{margin-top:12px}
+.words{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:15px;line-height:1.45}
+.words dt{font-weight:700}
+.words dd{color:var(--soft)}
+/* 답 */
+.study .choices{margin-top:0}
+.study .play+.choices,.study div+.choices{margin-top:8px}
+.study .choice:first-child{padding-top:0;min-height:48px}
+.choice.right i{background:var(--ink);color:#fff}
+.choice.right span{font-weight:800}
+.choice.miss i{background:none;color:var(--ink)}
+.choice.miss span{color:var(--soft);font-weight:400}
+.choice.rest>*{opacity:.42}
+.choice.miss{grid-template-columns:32px minmax(0,1fr) 18px}
+.choice>svg{width:18px;height:18px}
+.why{padding-top:14px;border-top:1px solid var(--ink);line-height:1.55}
+.choices+.after .why{margin-top:6px}
+.hint+.after .why{margin-top:14px}
+.why p{text-wrap:balance}
+.why .link{vertical-align:top}
+.why .link+.link{margin-left:22px}
+.why .then{margin-top:5px;font-size:15px;line-height:1.5;color:var(--soft);text-wrap:pretty}
+.why b,.how b{font-weight:700;color:var(--ink)}
+.verdict{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.verdict svg{width:18px;height:18px;flex:none}
+.verdict b{font-weight:800}
+/* 읽기와 듣기의 풀이: 답은 제 까닭과, 내가 고른 것은 제 까닭과 한 덩이 */
+.why.pairs{margin-top:0;padding-top:0;border-top:0}
+.pairs .verdict{font-size:14px;margin-bottom:2px}
+.pairs .verdict svg{width:15px;height:15px}
+.given{font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.04em;text-wrap:pretty}
+.given+p{margin-top:7px}
+.pairs .then{font-size:inherit;color:inherit}
+.point+.point{margin-top:15px;padding-top:14px;border-top:1px solid var(--line)}
+.mine :is(.verdict,.given){color:var(--soft)}
+.mine .verdict b{font-weight:500}
+.mine .given{font-size:17px;font-weight:400;letter-spacing:-.025em}
+.mine .given+p{margin-top:5px}
+.ask[data-done]{font-weight:500;color:var(--soft)}
+/* 소리 단추: 어디까지 났는지 아래 선으로 찬다 */
+.btn.hear{position:relative;gap:8px;overflow:hidden}
+.btn.hear svg{width:18px;height:18px;flex:none}
+.btn.hear::after{content:'';position:absolute;left:0;bottom:0;width:100%;height:3px;background:currentColor;transform:scaleX(var(--t,0));transform-origin:0 50%}
+
+/* 흰 바탕: 읽기와 쓰기 */
+.flat{max-width:720px;margin:0 auto;padding:10px 0 24px}
+.flat .title{margin-top:4px;font-size:27px;line-height:1.25;letter-spacing:-.045em;outline:0;text-wrap:balance}
+.para.brief+.para.brief{margin-top:0}
+.para{margin-top:14px;font-size:18px;line-height:1.78;letter-spacing:-.02em;text-wrap:pretty}
+.flat .paper:first-child{margin-top:0}
+.flat .ask+.choices{margin-top:10px}
+.flat .choice:first-child{min-height:56px;padding-top:9px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;line-height:1.35}
+caption{padding-bottom:10px;text-align:left;font-weight:700}
+caption span{font-weight:400;color:var(--soft)}
+th,td{padding:10px 0;border-top:1px solid var(--line);text-align:right;font-weight:400}
+thead th{border-top:1px solid var(--ink);font-size:var(--label);font-weight:600;color:var(--soft)}
+tbody tr:last-child>*{border-bottom:1px solid var(--ink)}
+th:first-child{text-align:left}
+tbody th{font-weight:600}
+table+.fine{margin-top:8px}
+.facts{list-style:none}
+.facts li{padding:10px 0;border-top:1px solid var(--line);line-height:1.5}
+.facts li:first-child{padding-top:0;border-top:0}
+table~.facts{margin-top:14px}
+.facts+.fine,.paper+.fine{margin-top:10px}
+.facts+.how,.fine+.how{margin-top:18px}
+.writer{margin-top:12px}
+.writer:first-child{margin-top:0}
+textarea{display:block;width:100%;padding:13px 15px;border:1px solid var(--ink);border-radius:0;background:#fff;color:inherit;font:400 18px/1.7 var(--font);letter-spacing:-.02em;resize:none;overflow:hidden}
+textarea::placeholder{color:rgba(10,10,10,.45)}
+textarea:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
+.count{margin-top:8px;text-align:right;font-size:var(--label);color:var(--soft);font-variant-numeric:tabular-nums}
+.count[data-ok]{font-weight:700;color:var(--ink)}
+/* 고칠 때의 글: 읽는 글로 서 있다가 누르면 같은 자리에서 고친다 */
+.sheet,.draft textarea{padding:3px 0 15px;border:solid transparent;border-width:1px 0;font-size:18px;line-height:1.75;letter-spacing:-.02em}
+.sheet{white-space:pre-wrap;overflow-wrap:break-word}
+.sheet .near{color:var(--ink)}
+.draft .sheet{cursor:text}
+.draft textarea,.draft textarea:focus-visible{border-bottom-color:var(--ink);outline:0}
+.under{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.edit{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px 0 13px;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
+.edit svg{width:15px;height:15px;flex:none}
+.under .count,.draft .count{margin-top:0;font-weight:400;color:var(--soft)}
+.draft .writer{margin-top:0}
+.draft .writer .count{display:flex;align-items:center;justify-content:flex-end;min-height:46px}
+.gaps{line-height:1.8}
+.slot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;margin:8px 0}
+.slot>b{padding:8px 10px 0 0}
+.slot>span{align-self:end;padding:0 0 6px 4px}
+.slot textarea{padding:9px 12px;font-size:17px;line-height:1.5}
+.slot .fine{grid-column:2/-1;margin-top:4px}
+.seen{margin-top:14px}
+.seen p:not(.label){display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:10px;padding:5px 0;font-size:15px;line-height:1.45}
+.seen span{text-wrap:balance}
+.seen svg{width:16px;height:16px;margin-top:.18em}
+.seen .no{font-weight:700}
+.draft+.seen{margin-top:12px}
+.seen+.help,.paper+.help{margin-top:8px}
+.task>*+*{margin-top:14px}
+.task>.fine{margin-top:8px}
+/* 말하기에서 내가 적은 답 */
+.own p:not(.label){margin-top:3px;font-size:18px;font-weight:700;line-height:1.5;letter-spacing:-.02em}
+.models{margin-top:16px}
+.pages{margin-bottom:16px}
+.label+.draft{margin-top:8px}
+.model{line-height:1.65}
+.models .model{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:18px;align-items:start;margin-top:10px;padding-top:12px;border-top:1px solid var(--line);font-size:17px}
+.app[data-view=study] .models .btn{width:auto;min-height:44px;margin:-8px 0 -8px -4px;padding:0;justify-self:start;justify-content:flex-start;gap:7px;font-size:15px;font-weight:700;box-shadow:none}
+.models .btn.quiet svg{margin-left:0}
+.models .btn span{min-width:2em;text-align:left}
+.fixed .one+.one{margin-top:20px;padding-top:16px;border-top:1px solid var(--ink)}
+.fixed .slot{margin-top:0}
+.fixed .seen{margin:4px 0 8px}
+.fixed .model{margin-top:4px}
+
+/* ── 창: 메뉴, 묻기, 옮기기 ── */
+dialog{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:86dvh;margin:0;padding:24px var(--pad) calc(18px + env(safe-area-inset-bottom,0px));border:0;background:#fff;color:var(--ink);overflow:auto}
+dialog::backdrop{background:rgba(10,10,10,.42)}
+dialog h2{font-size:var(--title);line-height:1.3;letter-spacing:-.03em;margin-bottom:8px}
+dialog h2:focus-visible{outline:0}
+dialog .row{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:54px;border-top:1px solid var(--line);font-weight:600}
+dialog .row:first-child{border-top:0}
+dialog .row svg{width:18px;height:18px;flex:none}
+dialog .fine{margin-top:12px}
+dialog.mid{padding-bottom:0}
+/* 글이 길어 창 안에서 밀릴 때도 단추는 늘 보인다 */
+dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;padding:10px 0 calc(18px + env(safe-area-inset-bottom,0px));background:#fff}
+.url{display:block;width:100%;margin-top:14px;padding:14px 16px;border:0;background:var(--groove);font-size:14px;letter-spacing:0;text-overflow:ellipsis}
+.toast{position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:6;transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);padding:12px 18px;background:var(--ink);color:#fff;font-size:14px;font-weight:600;line-height:1.45;text-align:center;text-wrap:balance}
+
+@media (hover:hover){
+  .lang:hover{font-weight:800}
+  .link:hover{font-weight:800}
+  .edit:hover{background:rgba(10,10,10,.05)}
+  .btn:hover{background:#2a2a2a}
+  .btn.quiet:hover{background:rgba(10,10,10,.05)}
+  .pick:hover{border-color:var(--ink)}
+  .pick:hover svg{transform:translateX(5px)}
+  .seg button:hover:not(:disabled){color:var(--ink)}
+  .more:hover{font-weight:800}
+  .stairs button:hover{color:var(--ink)}
+  .play:hover{background:#ebebeb}
+  .choice:hover:not([aria-checked=true],[aria-disabled]) i{background:var(--groove)}
+  .script:not([data-on]) .say:hover .ko{font-weight:800}
+  dialog .row:hover{font-weight:800}
+}
+
+/* 다른 말은 낱말이 길다 */
+:lang(en){--q:31px;--tight:-.03em;letter-spacing:-.01em}
+:lang(mn){--q:27px;--tight:-.03em;letter-spacing:-.01em}
+:lang(en) .field,:lang(mn) .field{grid-template-columns:82px minmax(0,1fr) 84px}
+:lang(mn){--unit:18px}
+:lang(mn) .exam b{font-size:14px}
+:lang(mn) .exam :is(span,small),:lang(en) .exam :is(span,small){font-size:13px}
+
+/* 자판이 올라온 동안: 숫자만 작게 남기고 넣는 칸에 자리를 준다 */
+.app.typing{--big:56px;--low:118px}
+.app.typing .lab{display:none}
+/* 낮은 폰: 물음 아래 글을 접고 숫자를 줄인다 */
+@media (max-width:899px) and (max-height:700px){:root{--still:.62;--line-q:23px;--word:66px;--big:72px;--low:172px}.n .lab{margin-bottom:9px}}
+@media (max-width:899px) and (max-height:600px){.q p:not(.lab){display:none}.q .lab{margin-bottom:6px}}
+@media (max-width:899px){.n .big span{max-width:5.5em}:lang(en) .n .big span{max-width:7.8em}:lang(mn) .n .big span{max-width:6.7em}.n .big.word span{max-width:none}}
+:lang(mn) .next h2:not([lang=ko]),:lang(en) .next h2:not([lang=ko]){font-size:27px}
+@media (max-width:359px){:root{--big:76px;--q:29px;--pad:16px}.field{grid-template-columns:64px minmax(0,1fr) 76px}.field input{width:76px}:lang(en) .field,:lang(mn) .field{grid-template-columns:74px minmax(0,1fr) 76px}.pick b{font-size:19px}}
+
+/* ── 큰 화면 ── */
+@media (min-width:900px){
+  :root{--top:60px;--pad:36px;--gap:28px;--pane:500px;--big:200px;--q:72px;--line-q:48px;--word:190px;--sky-w:min(720px,calc(100vw - var(--pane) - var(--gap) - 96px));--leaf:min(58%,calc(100% - var(--pane) - var(--gap) - 56px));--unit:28px;--title:22px;--text:18px;--label:14px;--rise:26px;--over:38px}
+  :lang(en){--q:62px}
+  :lang(mn){--q:54px;--unit:25px}
+  .shot.winter{background-image:url(./img/winter-2048.webp)}
+  .shot.april{background-image:url(./img/april-2048.webp)}
+  .shot.may{background-image:url(./img/may-2048.webp)}
+  .shot.july{background-image:url(./img/july-2048.webp)}
+  .shot.october{background-image:url(./img/october-2048.webp)}
+  .top{padding:0 20px 0 28px}
+  .brand{gap:12px}
+  .brand img{height:17px}
+  .brand b{font-size:14px;line-height:17px;padding-left:12px}
+  .lang{padding:0 11px;font-size:14px}
+  .q{left:48px;right:auto;width:min(720px,calc(100% - var(--pane) - var(--gap) - 96px))}
+  .q h1{line-height:1.14}
+  .q p{margin-top:18px;font-size:20px;line-height:1.5}
+  .q .lab{margin:0 0 20px;font-size:18px}
+  .flag{--cut:10px}
+  .flag b{padding:5px 19px 6px 10px;font-size:16px}
+  .flag::after{height:18px}
+  .flag.me{--cut:17px}
+  .flag.me b{padding:9px 30px 11px 15px;font-size:25px}
+  .flag.me::after{width:2.5px;height:28px}
+  .n{left:48px;right:auto;width:calc(100% - var(--pane) - var(--gap) - 96px)}
+  .n .lab{font-size:18px;margin-bottom:24px}
+  .n .big{gap:16px}
+  .pane{left:auto;right:var(--gap);bottom:var(--gap);width:var(--pane);max-height:calc(100% - var(--top) - var(--gap) - 24px);box-shadow:0 0 0 1px rgba(10,10,10,.06),0 24px 60px rgba(10,10,10,.2)}
+  .body{padding:28px var(--pad) 24px}
+  .dock{padding:4px var(--pad) 32px;gap:10px}
+  .head{margin-bottom:18px}
+  .btn{min-height:56px;font-size:17px}
+  .pick{min-height:100px}
+  .pick:first-child{padding-top:8px}
+  .pick{grid-template-columns:minmax(0,1fr) auto 18px;column-gap:16px}
+  .pick strong{font-size:50px;min-width:88px;gap:4px}
+  .pick svg{width:18px;height:18px}
+  .pick small{font-size:17px}
+  .app[data-view=ask] .body{display:grid} /* 판이 높아지면 세 답이 고르게 나눠 가진다 */
+  .pick b{font-size:24px}
+  .pick span{font-size:17px}
+  .field{grid-template-columns:86px minmax(0,1fr) 96px;column-gap:20px;min-height:76px}
+  :lang(en) .field,:lang(mn) .field{grid-template-columns:92px minmax(0,1fr) 96px}
+  .field input{width:96px;height:60px;font-size:32px}
+  .exams .exam{gap:4px;height:100px}
+  .exam b{font-size:17px}
+  .exam strong{font-size:42px}
+  .exam :is(span,small){font-size:15px}
+  :lang(mn) .exam b{font-size:15px}
+  .course{margin-top:14px;padding-top:24px}
+  .course h3{font-size:17px}
+  .when{font-size:16px}
+  .more{min-height:56px;margin-top:20px;font-size:15px}
+  .app[data-read] .pane{left:0;right:0;bottom:0;width:100%;box-shadow:none}
+  .app[data-read] .body{padding-top:12px}
+  .app[data-read] .dock{padding-bottom:36px}
+  .next{margin-top:24px;padding-top:24px}
+  .next h2{font-size:44px}
+  .cells i{height:32px;font-size:15px}
+  .q.s .lab{font-size:18px;margin-bottom:16px}
+  .q.s p:not(.lab){font-size:19px}
+  .app[data-view=study] .dock .quiet{min-height:56px;padding:8px 20px}
+  .steps .extra{min-width:72px;padding-right:8px}
+  .top .steps{grid-template-columns:40px auto minmax(0,1fr)} /* 셈은 언제나 비어 있는 왼쪽 벽 위에 선다. 오른쪽 끝은 창밖의 나뭇잎이라 작은 글이 묻힌다 */
+  .top .steps .extra{order:1;min-width:52px;padding-right:0;text-align:left}
+  .top .steps .run{order:2}
+  .top .steps{width:100%;margin-left:-16px}
+  .study .mean{font-size:22px}
+  .study .how{font-size:16px}
+  .study .hint{font-size:20px}
+  .study .line p:first-child{font-size:21px}
+  .study .line .mean{font-size:16px}
+  .say{padding:9px 0}
+  .say .ko{font-size:21px}
+  .say .mean{font-size:16px}
+  .app[data-view=study]:not([data-read]) .pane{min-height:0}
+  .todo{font-size:25px}
+  .given{font-size:27px;line-height:1.3}
+  .given+p{margin-top:10px}
+  .mine .given{font-size:19px}
+  .sheet,.draft textarea{padding:3px 0 18px;font-size:19px}
+  .pairs .verdict{font-size:15px}
+  .point+.point{margin-top:24px;padding-top:22px}
+  .paper,.writer textarea{padding:24px 26px 25px}
+  /* 지면: 읽고 쓰는 글은 왼쪽의 흰 종이 한 장에 서고, 오른쪽에는 그 장소의 사진과 판이 남는다. 글이 길면 종이 안에서 밀린다 */
+  .leaf{position:absolute;inset:0 auto 0 0;width:var(--leaf);background:#fff;box-shadow:0 0 64px rgba(10,10,10,.3)}
+  .leaf::before,.leaf::after{content:'';position:absolute;left:0;right:0;z-index:1;pointer-events:none}
+  .leaf::before{top:var(--top);height:20px;background:linear-gradient(#fff,rgba(255,255,255,0))}
+  .leaf::after{bottom:0;height:64px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+  .page{position:absolute;inset:var(--top) 0 0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .page:focus-visible{outline:0}
+  .page .text{width:min(100%,720px);margin:0 auto;padding:52px 40px 84px}
+  .page .title{margin-top:6px;font-size:36px;line-height:1.22;letter-spacing:-.05em;outline:0;text-wrap:balance}
+  .page .para{margin-top:16px;font-size:19px;line-height:1.8}
+  .page .title+.para{margin-top:26px}
+  .page .para.brief+.para.brief{margin-top:0}
+  .page .words{margin-top:28px;padding-top:22px;font-size:16px}
+  /* 답한 뒤: 근거가 된 문장이 크게 서고, 그 앞뒤 한 문장은 작게 곁에 남는다 */
+  .cite{margin-top:40px}
+  .cite+.cite{padding-top:32px;margin-top:32px;border-top:1px solid var(--line)}
+  .cite .on{font-size:30px;line-height:1.5;letter-spacing:-.04em;text-wrap:pretty}
+  .cite[data-long] .on{font-size:25px;line-height:1.56}
+  .cite .by{font-size:18px;line-height:1.7;color:var(--soft);text-wrap:pretty}
+  .cite .on+.by{margin-top:14px}
+  .cite .by+.on{margin-top:10px}
+  .cite+.link{margin-top:26px}
+  /* 지면에 쓰는 글 */
+  .page .writer{display:grid;row-gap:14px}
+  .page .writer .count{order:-1;margin:0;text-align:left;font-size:16px}
+  .page>.text>.writer textarea{min-height:calc(100dvh - var(--top) - 240px);padding:0;border:0;font-size:22px;line-height:1.85}
+  .page>.text>.writer textarea:focus-visible{outline:0}
+  .page>.text>.paper{margin:0;padding:0;border:0;font-size:20px;line-height:1.85}
+  .page .slot textarea{font-size:20px}
+  .page .slot .fine{font-size:15px}
+  .page .paper+.fixed{margin-top:32px;padding-top:28px;border-top:1px solid var(--ink)}
+  .page .fixed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px}
+  .page .fixed .one+.one{margin:0;padding:0;border:0}
+  .both{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px}
+  .both>div:first-child>.label{display:flex;align-items:center;min-height:48px;margin-bottom:16px;font-size:16px;font-weight:700;color:var(--ink)}
+  .both .draft{margin-top:0}
+  /* 지면 곁의 판: 물음이 판의 제목이 된다 */
+  .app[data-leaf] .ask{margin:0 0 6px;font-size:23px;font-weight:800;line-height:1.38;letter-spacing:-.04em;text-wrap:balance}
+  .app[data-leaf] .ask[data-done]{margin-bottom:18px;font-size:16px;font-weight:500;letter-spacing:-.02em}
+  .app[data-leaf] .play{margin-bottom:22px}
+  .app[data-leaf] .pane .words{margin:0;padding:0;border:0;gap:11px 22px;font-size:17px}
+  .app[data-leaf] .pane .todo+*{margin-top:22px}
+  .app[data-leaf] .probe{margin-bottom:0}
+  .app[data-leaf] .probe .todo{font-size:27px}
+  .app[data-leaf] .probe .todo[data-long]{font-size:24px}
+  .choice{min-height:60px}
+  dialog{inset:calc(var(--top) + 8px) 20px auto auto;width:380px;padding:26px 28px 24px;box-shadow:0 0 0 1px rgba(10,10,10,.06),0 24px 60px rgba(10,10,10,.24)}
+  dialog::backdrop{background:rgba(10,10,10,.18)}
+  dialog.mid{inset:auto var(--gap) var(--gap) auto;width:var(--pane);padding:28px var(--pad) 0}
+  dialog .acts{padding-bottom:32px} /* 판 자리에 겹쳐 연다. 사진과 큰 숫자는 그대로 보인다 */
+  .toast{bottom:40px;left:48px;transform:none}
+}
+/* 큰 모니터: 사진이 커지는 만큼 글도 키운다 */
+@media (min-width:1800px) and (min-height:940px){:root{--pane:560px;--pad:42px;--big:260px;--q:92px;--line-q:60px;--word:240px;--sky-w:920px;--unit:35px;--title:25px;--text:19px;--label:15px;--rise:34px;--over:50px}:lang(en){--q:80px}:lang(mn){--q:70px;--unit:31px}.q,.n{left:64px}.q{width:min(920px,calc(100% - var(--pane) - var(--gap) - 128px))}.q p{font-size:24px}.n .lab{font-size:22px;margin-bottom:30px}.pick{min-height:104px}.pick b{font-size:27px}.pick span{font-size:18px}.btn{min-height:62px;font-size:18px}.field{min-height:86px}.page .text{width:min(100%,820px);padding-top:64px}.page .title{font-size:44px}.page .para{font-size:21px}.page .words{font-size:18px}.cite .on{font-size:36px}.cite[data-long] .on{font-size:29px}.cite .by{font-size:20px}.page>.text>.writer textarea{font-size:25px}.page>.text>.paper,.page .slot textarea{font-size:22px}.app[data-leaf] .ask{font-size:26px}.app[data-leaf] .pane .words{font-size:18px}}
+/* 넓고 낮은 창: 하늘이 낮으니 숫자를 줄인다 */
+@media (min-width:900px) and (max-height:760px){:root{--big:150px;--q:56px;--line-q:38px;--word:140px;--rise:18px;--over:26px}:lang(en){--q:50px}:lang(mn){--q:44px}.pick{min-height:80px}.field{min-height:68px}}
+/* 좁은 노트북 창: 판과 글이 하늘을 나눠 쓰니 둘 다 줄인다 */
+@media (min-width:900px) and (max-width:1199px){:root{--pane:440px;--pad:30px;--big:150px;--q:52px;--line-q:36px;--word:132px;--sky-w:calc(100vw - var(--pane) - var(--gap) - 68px);--rise:18px;--over:26px}:lang(en){--q:44px}:lang(mn){--q:38px}.q,.n{left:36px;width:calc(100% - var(--pane) - var(--gap) - 68px)}.q p{font-size:18px}.app[data-leaf]{--pane:380px;--pad:26px;--leaf:calc(100% - 380px - var(--gap) - 36px)}.page .text{padding:40px 30px 80px}.page .title{font-size:30px}.page .para{font-size:18px}.cite{margin-top:30px}.cite .on{font-size:25px}.cite[data-long] .on{font-size:22px}.both,.page .fixed{grid-template-columns:minmax(0,1fr);row-gap:28px}.page .fixed .one+.one{padding-top:20px;border-top:1px solid var(--ink)}.app[data-leaf] .ask{font-size:21px}.app[data-leaf] .given{font-size:23px}.app[data-leaf] .probe .todo{font-size:24px}.app[data-leaf] .probe .todo[data-long]{font-size:21px}}
+/* 짧은 전환을 거는 대신 아예 끈다. 짧게라도 걸면 자리를 재는 순간에 옛 크기가 나온다 */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

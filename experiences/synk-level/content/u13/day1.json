@@ -1,0 +1,787 @@
+{
+ "day": 1,
+ "scenes": [
+  {
+   "id": "u13-s11",
+   "place": "chat",
+   "where": {
+    "ko": "동아리 카페 단체방, 월요일 저녁",
+    "en": "The club cafe's group chat, Monday evening",
+    "mn": "Дугуйлангийн кафены бүлгийн чат, даваа гарагийн орой"
+   },
+   "lines": [
+    {
+     "who": "taeo",
+     "ko": "안녕하세요. 이번 주 목요일 네 시에 가을 학기 첫 회의를 열고자 합니다. 참석할 수 있는지 알려 주세요.",
+     "en": "Hello, everyone. We plan to hold the first meeting of the fall semester this Thursday at four. Please let me know if you can come.",
+     "mn": "Сайн байцгаана уу? Энэ долоо хоногийн пүрэв гарагийн дөрвөн цагт намрын улирлын анхны хурлаа хийх гэж байна. Оролцож чадах эсэхээ мэдэгдээрэй."
+    },
+    {
+     "who": "subin",
+     "ko": "저는 세 시에 수업이 끝나요. 참석할게요.",
+     "en": "My class ends at three, so I'll be there.",
+     "mn": "Миний хичээл гурван цагт дуусна. Би оролцоно."
+    },
+    {
+     "who": "minjae",
+     "ko": "저도 갈게요. 그런데 이번에는 뭘 논의해요?",
+     "en": "I'll come too. What are we going to discuss this time?",
+     "mn": "Би ч бас очно. Энэ удаа юу хэлэлцэх вэ?"
+    },
+    {
+     "who": "taeo",
+     "ko": "지난 학기에 못 정한 아침 샌드위치 문제부터 이야기하려고 해요. 봄 학기 회의록을 한번 읽고 와 주세요.",
+     "en": "I'd like to start with the morning sandwiches, since we couldn't settle that last semester. Please read over the spring minutes before you come.",
+     "mn": "Өнгөрсөн улиралд шийдэж амжаагүй өглөөний сэндвичийн асуудлаас эхэлнэ. Ирэхээсээ өмнө хаврын улирлын хурлын тэмдэглэлийг нэг уншаарай."
+    },
+    {
+     "who": "harin",
+     "ko": "저는 그 시간에 전공 수업이 있어서 못 가요. 결과는 나중에 알려 주세요.",
+     "en": "I have a class in my major at that time, so I can't make it. Please tell me later how it went.",
+     "mn": "Би тэр цагт мэргэжлийн хичээлтэй болохоор очиж чадахгүй нь. Үр дүнг нь дараа хэлж өгөөрэй."
+    },
+    {
+     "who": "me",
+     "ko": "네, 선배. 회의가 끝나면 제가 연락드릴게요.",
+     "en": "Sure, Harin. I'll get in touch with you after the meeting.",
+     "mn": "За, эгч ээ. Хурал дуусахаар би холбогдоно."
+    }
+   ]
+  },
+  {
+   "id": "u13-s12",
+   "place": "professor",
+   "where": {
+    "ko": "문지영 교수 연구실, 화요일 오후",
+    "en": "Professor Moon's office, Tuesday afternoon",
+    "mn": "Профессор Муны өрөө, мягмар гарагийн үдээс хойш"
+   },
+   "lines": [
+    {
+     "who": "me",
+     "ko": "교수님, 안녕하세요. 저는 이번 학기부터 동아리 카페 홍보를 맡은 학생입니다. 목요일 회의 전에 교수님 의견을 듣고자 찾아왔습니다.",
+     "en": "Hello, Professor. I'm the student who took over publicity for the club cafe this semester. I've come because I'd like to hear your opinion before Thursday's meeting.",
+     "mn": "Багш аа, сайн байна уу? Би энэ улирлаас дугуйлангийн кафены сурталчилгааг хариуцаж байгаа оюутан. Пүрэв гарагийн хурлын өмнө таны санал бодлыг сонсохоор ирлээ."
+    },
+    {
+     "who": "prof",
+     "ko": "어서 와요. 회의에서 무엇을 논의할 거예요?",
+     "en": "Come on in. What are you going to discuss at the meeting?",
+     "mn": "Орж ирээрэй. Хурал дээр юу хэлэлцэх гэж байна?"
+    },
+    {
+     "who": "me",
+     "ko": "아침 샌드위치를 더 만드는 문제입니다. 지난 학기에는 월요일과 금요일 모두 첫 수업 전에 다 팔렸습니다.",
+     "en": "Whether to make more morning sandwiches. Last semester they sold out before the first class on both Mondays and Fridays.",
+     "mn": "Өглөөний сэндвичээ илүү олноор хийх эсэх асуудал. Өнгөрсөн улиралд даваа, баасан гарагт хоёуланд нь эхний хичээлээс өмнө бүгд зарагдчихдаг байсан."
+    },
+    {
+     "who": "prof",
+     "ko": "처음부터 많이 만들면 남을 수도 있어요. 두 주 정도 팔아 보고 정하는 게 어때요?",
+     "en": "If you make a lot from the start, some may go unsold. Why not try selling them for about two weeks and then decide?",
+     "mn": "Эхнээсээ олныг хийвэл үлдэж ч магадгүй. Хоёр долоо хоног орчим зарж үзээд шийдвэл ямар вэ?"
+    },
+    {
+     "who": "me",
+     "ko": "네, 회의에서 교수님 의견을 꼭 전하겠습니다. 혹시 그날 참석하실 수 있으세요?",
+     "en": "I'll be sure to share your opinion at the meeting. Would you be able to attend that day?",
+     "mn": "За, таны саналыг хурал дээр заавал дамжуулна. Та тэр өдөр оролцож чадах болов уу?"
+    },
+    {
+     "who": "prof",
+     "ko": "목요일 오후에는 수업이 있어서 어렵겠네요. 끝나고 결과를 알려 줘요.",
+     "en": "I teach on Thursday afternoons, so I'm afraid I can't. Let me know the result afterward.",
+     "mn": "Пүрэв гарагийн үдээс хойш хичээлтэй болохоор амжихгүй нь ээ. Дууссаных нь дараа үр дүнг нь хэлээрэй."
+    }
+   ]
+  },
+  {
+   "id": "u13-s13",
+   "place": "counter",
+   "where": {
+    "ko": "동아리 카페 카운터 앞, 수요일 점심",
+    "en": "At the cafe counter, Wednesday lunchtime",
+    "mn": "Кафены кассын дэргэд, лхагва гарагийн үдийн цаг"
+   },
+   "lines": [
+    {
+     "who": "me",
+     "ko": "선배, 새 부원을 모집하는 글을 써 봤어요. ‘같이 일할 사람을 찾으려고 해요.’ 이렇게 시작하면 어때요?",
+     "en": "Harin, I wrote a draft of the post to recruit new members. What if it starts with 「같이 일할 사람을 찾으려고 해요.」 (We're looking for people to work with us)?",
+     "mn": "Эгч ээ, шинэ гишүүн элсүүлэх зараа бичиж үзлээ. 「같이 일할 사람을 찾으려고 해요.」 (Хамт ажиллах хүн хайж байна) гэж эхэлбэл ямар вэ?"
+    },
+    {
+     "who": "harin",
+     "ko": "친구에게 하는 말이면 괜찮아요. 그런데 카페 앞에 붙일 글이니까 ‘찾고자 합니다’가 더 어울려요.",
+     "en": "That's fine for talking to friends. But this will go up in front of the cafe, so 「찾고자 합니다」 suits it better.",
+     "mn": "Найзуудтайгаа ярихад бол болно. Гэхдээ кафены үүдэнд наах зар болохоор 「찾고자 합니다」 гэвэл илүү зохино."
+    },
+    {
+     "who": "me",
+     "ko": "아, 그럼 이렇게 고칠게요. ‘아침에 함께 일할 새 부원을 찾고자 합니다.’",
+     "en": "Oh, then I'll change it to 「아침에 함께 일할 새 부원을 찾고자 합니다.」 (We are seeking new members to work with us in the mornings).",
+     "mn": "Аа, тэгвэл ингэж засъя. 「아침에 함께 일할 새 부원을 찾고자 합니다.」 (Өглөө хамт ажиллах шинэ гишүүн элсүүлэх гэж байна)"
+    },
+    {
+     "who": "harin",
+     "ko": "훨씬 좋네요. 커피를 만들어 본 적이 없어도 된다고 꼭 써 주세요.",
+     "en": "Much better. Be sure to say that it's fine if they've never made coffee before.",
+     "mn": "Хамаагүй дээр боллоо. Кофе хийж үзээгүй байсан ч болно гэдгийг заавал бичээрэй."
+    },
+    {
+     "who": "me",
+     "ko": "네, 그걸 묻는 친구들이 많았어요.",
+     "en": "Right, a lot of friends have asked me about that.",
+     "mn": "Тийм ээ, надаас тэрийг асуусан найзууд олон байсан."
+    },
+    {
+     "who": "harin",
+     "ko": "다 쓰면 단체방에도 올려 주세요. 다른 부원들 의견도 들어 봐요.",
+     "en": "When you're done, post it in the group chat too. Let's hear what the other members think.",
+     "mn": "Бичиж дуусаад бүлгийн чатад бас тавиарай. Бусад гишүүдийн саналыг ч сонсъё."
+    }
+   ]
+  }
+ ],
+ "drill": [
+  {
+   "id": "u13-d101",
+   "item": "g01",
+   "kind": "pick",
+   "ko": "이번 학기에는 더 많은 학생에게 우리 카페를 [[ ]] 합니다.",
+   "options": [
+    "알리느라고",
+    "알리고자",
+    "알리자마자",
+    "알리려면"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "회의나 안내문처럼 격식 있는 자리에서 앞으로 하려는 일을 말할 때 「-고자 합니다」를 써요. 「알리려면」은 「알리고 싶으면」이라는 조건이라서 뒤에 무엇을 해야 하는지가 와야 해요.",
+    "en": "In formal settings such as meetings and notices, 「-고자 합니다」 says what you intend to do. 「알리려면」 sets a condition, 'if you want to let people know', so it has to be followed by what needs to be done.",
+    "mn": "Хурал, зарлал мэт албан ёсны үед цаашид хийх гэж буй зүйлээ хэлэхдээ 「-고자 합니다」-г хэрэглэдэг. 「알리려면」 нь «таниулахыг хүсвэл» гэсэн нөхцөл тул ард нь юу хийх ёстой нь орох хэрэгтэй."
+   },
+   "no": [
+    {
+     "ko": "「-느라고」는 어떤 일을 하다가 다른 일을 못 했을 때 써요. 여기서는 앞으로 할 일을 말해요.",
+     "en": "「-느라고」 is for when doing one thing kept you from another. Here the speaker is saying what they plan to do.",
+     "mn": "「-느라고」-г нэг юм хийж байгаад өөр юм амжуулаагүй үед хэрэглэдэг. Энд цаашид хийх зүйлээ хэлж байна."
+    },
+    null,
+    {
+     "ko": "「-자마자」 뒤에는 바로 이어지는 다른 일이 와야 해요. 「합니다」만으로는 문장이 되지 않아요.",
+     "en": "「-자마자」 needs another action that follows right away. 「합니다」 alone isn't enough.",
+     "mn": "「-자마자」-гийн ард шууд дараагаар нь болох өөр үйл орох ёстой. Ганц 「합니다」 хангалтгүй."
+    },
+    "why"
+   ]
+  },
+  {
+   "id": "u13-d102",
+   "item": "g01",
+   "kind": "pick",
+   "ko": "졸업한 선배들의 이야기를 [[ ]] 이 자리를 마련했습니다.",
+   "options": [
+    "듣고자",
+    "들고자",
+    "들으고자",
+    "들었고자"
+   ],
+   "answer": 0,
+   "why": {
+    "ko": "「듣다」는 「-고자」 앞에서 받침이 바뀌지 않아서 「듣고자」예요. 「들으려고」처럼 「으」가 붙는 문형과 달라요. 「들고자」는 손에 든다는 뜻의 「들다」에서 온 말이에요.",
+    "en": "「듣다」 (to listen) doesn't change before 「-고자」, so it becomes 「듣고자」. This is different from patterns that add 「으」, such as 「들으려고」. 「들고자」 comes from 「들다」 (to hold or lift).",
+    "mn": "「듣다」 (сонсох) гэсэн үг 「-고자」-гийн өмнө хувирдаггүй тул 「듣고자」 болно. 「들으려고」 шиг 「으」 ордог дүрмээс ялгаатай. 「들고자」 нь гартаа барих гэсэн утгатай 「들다」-гаас гарсан хэлбэр."
+   },
+   "no": [
+    null,
+    {
+     "ko": "「들고자」는 손에 든다는 뜻의 「들다」에서 온 말이에요. 이야기는 「듣다」예요.",
+     "en": "「들고자」 comes from 「들다」 (to hold in your hand). For a story you need 「듣다」.",
+     "mn": "「들고자」 нь гартаа барих гэсэн утгатай 「들다」-гаас гарсан. Харин яриа сонсоход 「듣다」-г хэрэглэнэ."
+    },
+    {
+     "ko": "「-고자」 앞에는 「으」가 붙지 않아요. 「으」는 「들으려고」처럼 「-으려고」와 쓸 때 붙어요.",
+     "en": "「-고자」 never takes 「으」. You see 「으」 with 「-으려고」, as in 「들으려고」.",
+     "mn": "「-고자」-гийн өмнө 「으」 орохгүй. 「으」 нь 「들으려고」 гэх мэтээр 「-으려고」-той хамт ордог."
+    },
+    {
+     "ko": "「-고자」는 앞으로 하려는 일을 말해서 지난 일을 나타내는 「-었-」과 함께 쓰지 않아요.",
+     "en": "「-고자」 is about what you intend to do, so it doesn't go with 「-었-」, which is for the past.",
+     "mn": "「-고자」 нь цаашид хийх гэж байгаа зүйлийг хэлдэг тул өнгөрсөн цагийн 「-었-」-тэй хамт хэрэглэдэггүй."
+    }
+   ]
+  },
+  {
+   "id": "u13-d103",
+   "item": "g01",
+   "kind": "pick",
+   "ko": "손님이 편하게 [[ ]] 우리가 창가에 의자를 더 놓았습니다.",
+   "options": [
+    "앉고자",
+    "앉느라고",
+    "앉으려면",
+    "앉도록"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "앉는 사람은 손님이고 의자를 놓은 사람은 우리라서 「앉도록」이 맞아요. 「-고자」는 앞뒤의 일을 같은 사람이 할 때만 써요.",
+    "en": "The customers sit, but we are the ones who put out the chairs, so 「앉도록」 (so that they can sit) is correct. 「-고자」 works only when the same person does both actions.",
+    "mn": "Суух хүн нь үйлчлүүлэгч, сандал тавьсан хүн нь бид учраас 「앉도록」 (суулгахын тулд) зөв. 「-고자」-г өмнөх, дараах үйлийг нэг хүн хийх үед л хэрэглэдэг."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「-느라고」도 앞뒤의 일을 같은 사람이 할 때 써요. 여기서는 앉는 사람과 의자를 놓은 사람이 달라요.",
+     "en": "「-느라고」 also needs the same person in both parts. Here, the people who sit and the people who put out the chairs are different.",
+     "mn": "「-느라고」-г ч бас хоёр үйлийг нэг хүн хийхэд хэрэглэдэг. Энд харин суух хүн, сандал тавьсан хүн хоёр өөр."
+    },
+    {
+     "ko": "「-으려면」 뒤에는 「의자가 더 있어야 해요」처럼 꼭 필요한 일이 와요. 벌써 한 일은 오지 않아요.",
+     "en": "「-으려면」 is followed by what is needed, as in 「의자가 더 있어야 해요」, not by something already done.",
+     "mn": "「-으려면」-ийн ард 「의자가 더 있어야 해요」 гэх мэт заавал хэрэгтэй зүйл орно. Аль хэдийн хийсэн зүйл орохгүй."
+    },
+    null
+   ]
+  },
+  {
+   "id": "u13-d104",
+   "item": "g01",
+   "kind": "pick",
+   "ko": "회의에 늦지 [[ ]] 지금 출발하세요.",
+   "options": [
+    "않고자",
+    "않아서",
+    "않으려면",
+    "않느라고"
+   ],
+   "answer": 2,
+   "why": {
+    "ko": "「출발하세요」처럼 시키거나 권하는 말 앞에는 「-고자」를 쓰지 않아요. 늦고 싶지 않으면 지금 나가야 한다는 뜻이니까 「않으려면」이 맞아요.",
+    "en": "「-고자」 isn't used before a command or suggestion such as 「출발하세요」 (please leave). The point is that you have to leave now if you don't want to be late, so 「않으려면」 is correct.",
+    "mn": "「출발하세요」 (хөдлөөрэй) шиг тушаах, зөвлөх үгийн өмнө 「-고자」-г хэрэглэдэггүй. Хоцрохгүй гэвэл одоо гарах хэрэгтэй гэсэн утгатай тул 「않으려면」 зөв."
+   },
+   "no": [
+    {
+     "ko": "「-고자」 뒤에는 「출발하세요」처럼 시키거나 권하는 말이 오지 않아요.",
+     "en": "「-고자」 can't be followed by a command or suggestion such as 「출발하세요」.",
+     "mn": "「-고자」-гийн ард 「출발하세요」 гэх мэт тушаах, зөвлөх үг орохгүй."
+    },
+    {
+     "ko": "까닭을 말하는 「-아서」 뒤에는 「출발하세요」처럼 시키는 말이 올 수 없어요.",
+     "en": "When 「-아서」 gives a reason, a command such as 「출발하세요」 can't follow it.",
+     "mn": "Шалтгаан заах 「-아서」-гийн ард 「출발하세요」 гэх мэт тушаах үг орж болохгүй."
+    },
+    null,
+    {
+     "ko": "「-느라고」는 어떤 일을 하다가 다른 일을 못 했을 때 써요. 앞으로 할 일을 권할 때는 쓰지 않아요.",
+     "en": "「-느라고」 is for when doing one thing kept you from another, not for advice about what to do next.",
+     "mn": "「-느라고」-г нэг юм хийж байгаад өөр юм амжуулаагүй үед хэрэглэдэг. Цаашид хийх зүйлийг зөвлөхөд хэрэглэдэггүй."
+    }
+   ]
+  },
+  {
+   "id": "u13-d105",
+   "item": "g01",
+   "kind": "type",
+   "ko": "친구에게는 “자리를 늘리려고 해요.”라고 말해도, 안내문에는 ‘자리를 [[ ]] 합니다.’라고 쓰는 것이 어울려요.",
+   "hint": {
+    "ko": "앞에 나온 말을 오늘 배운 문형으로 바꾸세요. 뜻은 비슷하지만 더 격식 있는 말이에요.",
+    "en": "Change the earlier phrase into today's pattern. The meaning is similar, but it's more formal.",
+    "mn": "Өмнө гарсан хэллэгийг өнөөдөр сурсан дүрмээр сольж бичээрэй. Утга нь ойролцоо ч илүү албан ёсны хэллэг юм."
+   },
+   "accept": [
+    "늘리고자"
+   ],
+   "why": {
+    "ko": "「-고자」는 「-으려고」와 뜻이 비슷하지만 더 격식 있는 말이에요. 안내문, 신청서, 회의에서 쓰고 친구와 이야기할 때는 거의 쓰지 않아요.",
+    "en": "「-고자」 means much the same as 「-으려고」 but is more formal. It belongs in notices, application forms, and meetings, and is rarely used when chatting with friends.",
+    "mn": "「-고자」 нь 「-으려고」-той утга ойролцоо ч илүү албан ёсны хэллэг юм. Зарлал, өргөдөл, хуралд хэрэглэх ба найзуудтайгаа ярихад бараг хэрэглэдэггүй."
+   }
+  },
+  {
+   "id": "u13-d106",
+   "item": "g01",
+   "kind": "type",
+   "ko": "바쁜 학생들의 아침 식사를 [[ ]] 샌드위치를 준비했습니다.",
+   "hint": {
+    "ko": "샌드위치를 준비한 목적이에요. 「돕다」를 오늘 배운 문형으로 쓰세요.",
+    "en": "This is the purpose of preparing the sandwiches. Write 「돕다」 in today's pattern.",
+    "mn": "Энэ бол сэндвич бэлдсэн зорилго. 「돕다」-г өнөөдөр сурсан дүрмээр бичээрэй."
+   },
+   "accept": [
+    "돕고자"
+   ],
+   "why": {
+    "ko": "「돕다」는 「도와요」, 「도우려고」에서는 모양이 바뀌지만 「-고자」 앞에서는 그대로 「돕고자」예요. 여기서는 무엇을 위해 준비했는지를 격식 있게 말해요.",
+    "en": "「돕다」 (to help) changes in 「도와요」 and 「도우려고」, but it stays as it is before 「-고자」, giving 「돕고자」. Here it says formally what the sandwiches were prepared for.",
+    "mn": "「돕다」 (туслах) нь 「도와요」, 「도우려고」 гэхэд хувирдаг ч 「-고자」-гийн өмнө хэвээрээ 「돕고자」 болно. Энд юуны төлөө бэлдсэнээ албан ёсны өнгөөр хэлж байна."
+   }
+  },
+  {
+   "id": "u13-d107",
+   "item": "g01",
+   "kind": "type",
+   "ko": "교수님께 과제에 대해 [[ ]] 메일을 드립니다.",
+   "hint": {
+    "ko": "메일을 쓰는 목적이에요. 「여쭤보다」를 오늘 배운 문형으로 쓰세요.",
+    "en": "This is why you're writing the email. Write 「여쭤보다」 in today's pattern.",
+    "mn": "Энэ бол захидал бичиж буй зорилго. 「여쭤보다」-г өнөөдөр сурсан дүрмээр бичээрэй."
+   },
+   "accept": [
+    "여쭤보고자",
+    "여쭈어보고자",
+    "여쭙고자",
+    "여쭈고자"
+   ],
+   "why": {
+    "ko": "메일이나 편지의 첫머리에 왜 쓰는지 밝힐 때 「-고자」가 잘 어울려요. 「여쭤보다」는 윗사람에게 묻는다는 뜻이라 교수님께 쓰는 메일에 맞아요.",
+    "en": "「-고자」 fits well at the start of an email or letter, where you say why you're writing. 「여쭤보다」 is the respectful word for asking someone senior to you, so it suits an email to a professor.",
+    "mn": "Захидлын эхэнд яагаад бичиж байгаагаа хэлэхэд 「-고자」 сайн тохирдог. 「여쭤보다」 нь өөрөөсөө ахмад хүнээс асуух гэсэн хүндэтгэлийн үг тул багшид бичих захидалд зохимжтой."
+   }
+  },
+  {
+   "id": "u13-d108",
+   "item": "w02",
+   "kind": "pick",
+   "ko": "지난번 회의에는 부원이 모두 [[ ]]해서 의자가 모자랐어요.",
+   "options": [
+    "참석",
+    "논의",
+    "출발",
+    "부탁"
+   ],
+   "answer": 0,
+   "why": {
+    "ko": "회의나 모임에 가서 함께하는 것을 「참석하다」라고 해요. 「논의하다」는 모인 사람들이 어떤 문제를 이야기한다는 뜻이라 의자가 모자란 까닭이 되지 않아요.",
+    "en": "「참석하다」 means to attend a meeting or gathering. 「논의하다」 means that people talk over an issue, so it doesn't explain why there weren't enough chairs.",
+    "mn": "Хурал, цуглаанд очиж оролцохыг 「참석하다」 гэдэг. 「논의하다」 нь цугласан хүмүүс ямар нэг асуудлыг хэлэлцэх гэсэн утгатай тул сандал хүрэлцээгүй шалтгаан болохгүй."
+   },
+   "no": [
+    null,
+    "why",
+    {
+     "ko": "「출발하다」는 그곳을 떠난다는 뜻이에요. 모두 떠났으면 의자가 모자라지 않아요.",
+     "en": "「출발하다」 means to leave. If everyone had left, there would have been enough chairs.",
+     "mn": "「출발하다」 нь тэндээс хөдлөх гэсэн утгатай. Бүгд явсан бол сандал дутахгүй."
+    },
+    {
+     "ko": "「부탁하다」는 무엇을 해 달라고 말하는 것이에요. 의자가 모자란 까닭이 되지 않아요.",
+     "en": "「부탁하다」 is asking someone to do something. It doesn't explain why there weren't enough chairs.",
+     "mn": "「부탁하다」 нь хүнээс юм гуйх гэсэн үг. Сандал дутсаны шалтгаан болохгүй."
+    }
+   ]
+  },
+  {
+   "id": "u13-d109",
+   "item": "w03",
+   "kind": "type",
+   "ko": "새 메뉴의 가격에 대해 다른 [[ ]]이 있으면 지금 말해 주세요.",
+   "hint": {
+    "ko": "어떤 일에 대해 사람마다 가지는 생각이에요. 오늘 배운 낱말로 쓰세요.",
+    "en": "It's what each person thinks about something. Use a word you learned today.",
+    "mn": "Аливаа зүйлийн талаарх хүн бүрийн бодол. Өнөөдөр сурсан үгээр бичээрэй."
+   },
+   "accept": [
+    "의견"
+   ],
+   "why": {
+    "ko": "「의견」은 어떤 일에 대한 자기 생각이에요. 회의에서는 「의견이 있다」, 「의견을 말하다」, 「의견을 듣다」처럼 써요.",
+    "en": "「의견」 is a person's opinion about something. In meetings it appears in phrases like 「의견이 있다」 (to have an opinion), 「의견을 말하다」 (to give an opinion), and 「의견을 듣다」 (to hear an opinion).",
+    "mn": "「의견」 гэдэг нь аливаа зүйлийн талаарх өөрийн санал бодол. Хурал дээр 「의견이 있다」 (саналтай байх), 「의견을 말하다」 (саналаа хэлэх), 「의견을 듣다」 (санал сонсох) гэж хэрэглэдэг."
+   }
+  },
+  {
+   "id": "u13-d110",
+   "item": "w04",
+   "kind": "pick",
+   "ko": "가격을 올릴지는 다음 주 회의에서 다시 [[ ]]하기로 했습니다.",
+   "options": [
+    "참석",
+    "도착",
+    "초대",
+    "논의"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "가격을 올릴지 말지를 여럿이 이야기해서 답을 찾는 일이니까 「논의하다」가 맞아요. 「참석하다」는 회의에 간다는 뜻이라 「가격을 올릴지」와 이어지지 않아요.",
+    "en": "The group will talk over whether to raise the price, so 「논의하다」 (to discuss) is correct. 「참석하다」 means to attend, so it doesn't connect with 「가격을 올릴지」 (whether to raise the price).",
+    "mn": "Үнээ нэмэх эсэхээ олуулаа ярилцаж шийдэх гэж байгаа тул 「논의하다」 (хэлэлцэх) зөв. 「참석하다」 нь хуралд оролцох гэсэн утгатай тул 「가격을 올릴지」 (үнээ нэмэх эсэх)-тэй холбогдохгүй."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「도착하다」는 어떤 곳에 닿는다는 뜻이에요. 가격을 올릴지 정하는 일과 이어지지 않아요.",
+     "en": "「도착하다」 means to arrive somewhere. It doesn't go with deciding whether to raise the price.",
+     "mn": "「도착하다」 нь очих газартаа хүрэх гэсэн утгатай. Үнэ нэмэх эсэхийг шийдэхтэй холбогдохгүй."
+    },
+    {
+     "ko": "「초대하다」는 사람에게 와 달라고 하는 것이에요. 가격을 올릴지는 초대할 수 없어요.",
+     "en": "「초대하다」 is asking a person to come. You can't invite a question about prices.",
+     "mn": "「초대하다」 нь хүнийг урих гэсэн үг. Үнэ нэмэх эсэхийг урих боломжгүй."
+    },
+    null
+   ]
+  }
+ ],
+ "take": {
+  "kind": "read",
+  "place": "meeting",
+  "shape": "회의록",
+  "title": "봄 학기 마지막 회의록",
+  "paras": [
+   "때: 6월 둘째 주 목요일 오후 5시",
+   "곳: 학생회관 2층 동아리방",
+   "참석: 부원 열두 명 가운데 아홉 명",
+   "봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자 마지막 회의를 열었다. 태오가 안건 세 가지를 소개한 뒤에 부원들이 돌아가면서 의견을 말했다.",
+   "첫째 안건은 아침 샌드위치였다. 4월부터 월요일과 금요일 아침에 열 개씩 팔았는데, 두 요일 모두 아홉 시 첫 수업이 시작되기 전에 다 팔렸다. 조금 늦게 온 손님은 사지 못하고 그냥 돌아갔다. 수빈은 찾는 사람이 많으니까 재료를 더 주문하자고 했다. 그러나 민재는 아침에 일할 수 있는 부원이 두 명뿐이라서 지금은 더 만들기가 어렵다고 했다. 부원들은 우선 방학 동안 아침에 일할 사람을 찾아보기로 했다. 몇 개를 만들지는 정하지 못해서 가을 학기 첫 회의에서 다시 논의하기로 했다. 값을 올리자는 의견은 없었다.",
+   "둘째 안건은 점심시간의 줄이었다. 계산하려는 손님과 음료를 기다리는 손님이 한 줄에 섞여서 카운터 앞이 늘 복잡했다. 기다리다가 수업에 늦었다는 손님도 있었다. 하린은 음료를 받는 곳을 창가에 따로 만들자고 했다. 모두 좋은 생각이라고 해서 다음 날부터 해 보기로 했다.",
+   "셋째 안건은 새 부원이었다. 4학년 세 명이 졸업을 준비하려고 이번 학기까지만 일한다. 그 자리를 채우고자 9월에 새 부원을 모집하기로 했다. 커피를 만들어 본 적이 없는 사람도 지원할 수 있다. 처음 두 주 동안은 선배가 옆에서 함께 일하면서 가르쳐 주기로 했다. 모집하는 글은 가을 학기에 홍보를 맡는 사람이 쓴다.",
+   "끝으로 저마다 할 일을 나누었다. 수빈은 방학 동안 재료 가게 세 곳의 값을 알아본다. 태오는 개강하면 첫 회의 날을 정해서 단체방에 알린다. 첫 회의에는 모두 이 회의록을 다시 읽고 참석하기로 했다."
+  ],
+  "words": [
+   {
+    "ko": "회의록",
+    "mean": {
+     "ko": "회의에서 나온 말과 정한 일을 적은 글",
+     "en": "minutes, the written record of a meeting",
+     "mn": "хурлын тэмдэглэл"
+    }
+   },
+   {
+    "ko": "안건",
+    "mean": {
+     "ko": "회의에서 이야기할 문제",
+     "en": "an agenda item, a matter to discuss",
+     "mn": "хэлэлцэх асуудал"
+    }
+   },
+   {
+    "ko": "돌아보다",
+    "mean": {
+     "ko": "지난 일을 다시 생각해 보다",
+     "en": "to look back on",
+     "mn": "эргэн харах"
+    }
+   },
+   {
+    "ko": "재료",
+    "mean": {
+     "ko": "무엇을 만들 때 쓰는 것",
+     "en": "ingredients",
+     "mn": "хоолны орц"
+    }
+   },
+   {
+    "ko": "섞이다",
+    "mean": {
+     "ko": "서로 다른 것이 한데 모이다",
+     "en": "to get mixed together",
+     "mn": "холилдох"
+    }
+   },
+   {
+    "ko": "모집하다",
+    "mean": {
+     "ko": "함께할 사람을 찾아서 모으다",
+     "en": "to recruit",
+     "mn": "элсүүлэх"
+    }
+   },
+   {
+    "ko": "개강하다",
+    "mean": {
+     "ko": "대학교에서 새 학기 수업을 시작하다",
+     "en": "(of college classes) to begin for a new semester",
+     "mn": "улирлын хичээл эхлэх"
+    }
+   }
+  ],
+  "questions": [
+   {
+    "id": "u13-q11",
+    "ask": "이 회의를 연 목적은 무엇입니까?",
+    "options": [
+     "이번에 졸업하는 부원들에게 인사를 하려고",
+     "지난 일을 살피고 다음 학기를 준비하려고",
+     "방학 동안 카페 문을 열지 함께 정하려고",
+     "다음 학기에 카페를 맡을 사람을 뽑으려고"
+    ],
+    "answer": 1,
+    "proof": [
+     "봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자 마지막 회의를 열었다."
+    ],
+    "why": {
+     "ko": "「봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자」 회의를 열었다고 했어요. 「-고자」 앞에 회의를 연 목적이 있어요.",
+     "en": "The minutes say the meeting was held 「봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자」 (to look back on the spring semester at the cafe and get ready for fall). The purpose comes right before 「-고자」.",
+     "mn": "Хурлыг 「봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자」 (хаврын улиралд кафед болсон зүйлийг эргэн харж, намрын улиралд бэлдэхээр) хийсэн гэжээ. Хурлын зорилго 「-고자」-гийн өмнө байна."
+    },
+    "no": [
+     {
+      "ko": "졸업하는 부원 이야기는 새 부원을 모집하는 까닭으로만 나와요.",
+      "en": "Members who are graduating come up only as the reason for recruiting new ones.",
+      "mn": "Төгсөж буй гишүүдийн тухай зөвхөн шинэ гишүүн элсүүлэх шалтгаан болгож дурдсан."
+     },
+     null,
+     {
+      "ko": "방학에는 아침에 일할 사람과 재료 값을 알아보기로 했어요. 카페 문을 여는 이야기는 없어요.",
+      "en": "During the break they'll look for morning workers and check ingredient prices. Nothing is said about opening the cafe.",
+      "mn": "Амралтаар бол өглөө ажиллах хүн хайж, орцын үнэ судлахаар болсон. Кафегаа нээх тухай юу ч бичээгүй."
+     },
+     {
+      "ko": "9월에 모집하는 것은 함께 일할 새 부원이에요. 카페를 맡을 사람을 뽑는다는 말은 없어요.",
+      "en": "The people they'll recruit in September are new members to work with them. Nothing is said about choosing someone to run the cafe.",
+      "mn": "Есдүгээр сард элсүүлэх хүмүүс бол хамт ажиллах шинэ гишүүд. Кафег хариуцах хүн сонгоно гэж бичээгүй."
+     }
+    ]
+   },
+   {
+    "id": "u13-q12",
+    "ask": "아침 샌드위치에 대한 내용과 같은 것을 고르십시오.",
+    "options": [
+     "금요일 아침에는 샌드위치가 남는 날이 많았다.",
+     "가을 학기부터 하루에 스무 개를 만들기로 했다.",
+     "아침에는 샌드위치를 만들 부원이 둘밖에 없었다.",
+     "값이 비싸다는 말이 많아서 값을 내리기로 했다."
+    ],
+    "answer": 2,
+    "proof": [
+     "그러나 민재는 아침에 일할 수 있는 부원이 두 명뿐이라서 지금은 더 만들기가 어렵다고 했다."
+    ],
+    "why": {
+     "ko": "민재가 아침에 일할 수 있는 부원이 두 명뿐이라서 더 만들기가 어렵다고 했어요.",
+     "en": "Minjae said it was hard to make more because only two members could work in the mornings.",
+     "mn": "Минжэ өглөө ажиллаж чадах гишүүн хоёрхон учраас илүү олныг хийхэд хэцүү гэж хэлсэн."
+    },
+    "no": [
+     {
+      "ko": "월요일에도 금요일에도 아홉 시 첫 수업 전에 다 팔렸어요.",
+      "en": "On both Mondays and Fridays they sold out before the first class at nine.",
+      "mn": "Даваа, баасан гарагийн аль алинд нь есөн цагийн эхний хичээлээс өмнө бүгд зарагдсан."
+     },
+     {
+      "ko": "몇 개를 만들지는 정하지 못해서 가을 학기 첫 회의에서 다시 이야기해요.",
+      "en": "They couldn't decide how many to make, so they'll discuss it again at the first meeting in the fall.",
+      "mn": "Хэдийг хийхээ шийдэж чадаагүй тул намрын улирлын анхны хурлаар дахин ярилцана."
+     },
+     null,
+     {
+      "ko": "값에 대해서는 올리자는 의견이 없었다는 말만 나와요.",
+      "en": "All it says about the price is that no one suggested raising it.",
+      "mn": "Үнийн тухайд нэмье гэсэн санал гараагүй гэдгийг л бичсэн."
+     }
+    ]
+   },
+   {
+    "id": "u13-q13",
+    "ask": "하린이 창가에 음료 받는 곳을 만들자고 한 까닭은 무엇입니까?",
+    "options": [
+     "음료를 기다리는 손님이 따로 설 수 있게 하려고",
+     "창가에 앉은 손님에게 음료를 직접 가져다주려고",
+     "점심시간에 오는 손님에게도 샌드위치를 팔려고",
+     "카운터에서 일하는 부원을 한 명으로 줄이려고"
+    ],
+    "answer": 0,
+    "proof": [
+     "계산하려는 손님과 음료를 기다리는 손님이 한 줄에 섞여서 카운터 앞이 늘 복잡했다.",
+     "하린은 음료를 받는 곳을 창가에 따로 만들자고 했다."
+    ],
+    "why": {
+     "ko": "계산하려는 손님과 음료를 기다리는 손님이 한 줄에 섞여서 카운터 앞이 복잡했어요. 받는 곳을 따로 만들면 두 줄로 나뉘어요.",
+     "en": "Customers paying and customers waiting for drinks were mixed in one line, which crowded the counter. With a separate pickup spot, they split into two lines.",
+     "mn": "Тооцоо хийх хүн, ундаагаа хүлээж буй хүн нэг дараалалд холилдоод кассын өмнө үргэлж шахцалдаан болдог байжээ. Авах газрыг тусад нь гаргавал хоёр дараалал болж салах юм."
+    },
+    "no": [
+     null,
+     {
+      "ko": "창가는 손님이 와서 음료를 받아 가는 곳이에요. 가져다준다는 말은 없어요.",
+      "en": "The window is where customers come to pick up their drinks. Nothing is said about bringing drinks to them.",
+      "mn": "Цонхны дэргэд хүмүүс өөрсдөө ирж ундаагаа авна. Зөөж өгнө гэж бичээгүй."
+     },
+     {
+      "ko": "샌드위치는 아침에 파는 것이고, 점심시간 이야기는 줄에 대한 것뿐이에요.",
+      "en": "The sandwiches are sold in the morning. The part about lunchtime is only about the line.",
+      "mn": "Сэндвичийг өглөө зардаг. Үдийн цагийн тухайд зөвхөн үйлчлүүлэгчдийн дарааллын талаар л ярьсан."
+     },
+     {
+      "ko": "카운터에서 일하는 사람의 수를 바꾼다는 말은 없어요.",
+      "en": "Nothing is said about changing how many people work at the counter.",
+      "mn": "Касс дээр ажиллах хүний тоог өөрчилнө гэж бичээгүй."
+     }
+    ]
+   },
+   {
+    "id": "u13-q14",
+    "ask": "새 부원에 대한 내용으로 맞는 것을 고르십시오.",
+    "options": [
+     "봄 학기가 끝나기 전에 모집한다.",
+     "커피를 만들어 본 사람을 먼저 뽑는다.",
+     "졸업하는 선배가 두 주 동안 일을 가르친다.",
+     "그만두는 부원이 있어서 새로 모집한다."
+    ],
+    "answer": 3,
+    "proof": [
+     "4학년 세 명이 졸업을 준비하려고 이번 학기까지만 일한다. 그 자리를 채우고자 9월에 새 부원을 모집하기로 했다."
+    ],
+    "why": {
+     "ko": "4학년 세 명이 이번 학기까지만 일해서 그 자리를 채우려고 모집해요.",
+     "en": "Three fourth-year students are working only through this semester, so the club is recruiting to fill their places.",
+     "mn": "Дөрөвдүгээр курсийн гурван гишүүн энэ улирлыг дуустал л ажиллах тул тэдний оронд шинэ хүн авна."
+    },
+    "no": [
+     {
+      "ko": "모집은 봄 학기가 끝난 뒤 9월에 해요.",
+      "en": "They'll recruit in September, after the spring semester is over.",
+      "mn": "Хаврын улирал дууссаны дараа, есдүгээр сард элсүүлнэ."
+     },
+     {
+      "ko": "커피를 만들어 본 적이 없는 사람도 지원할 수 있어요.",
+      "en": "People who have never made coffee can apply too.",
+      "mn": "Кофе хийж үзээгүй хүн ч өргөдлөө өгч болно."
+     },
+     {
+      "ko": "가르치는 일은 9월에 새 부원이 들어온 뒤에 해요. 그래서 졸업하는 선배가 아니라 남아 있는 선배가 맡아요.",
+      "en": "The training starts after new members join in September, so it's done by older members who are still there, not the ones graduating.",
+      "mn": "Зааж сургах ажил есдүгээр сард шинэ гишүүд орсны дараа эхэлнэ. Тиймээс төгсөж буй хүмүүс биш, үлдсэн туршлагатай гишүүд хариуцна."
+     },
+     null
+    ]
+   },
+   {
+    "id": "u13-q15",
+    "ask": "가을 학기가 시작되면 태오는 무엇을 합니까?",
+    "options": [
+     "재료 가게 세 곳에 값을 물어본다.",
+     "부원들에게 첫 회의가 언제인지 알린다.",
+     "샌드위치를 몇 개 만들지 혼자 정한다.",
+     "새 부원을 모집하는 글을 써서 붙인다."
+    ],
+    "answer": 1,
+    "proof": [
+     "태오는 개강하면 첫 회의 날을 정해서 단체방에 알린다."
+    ],
+    "why": {
+     "ko": "태오는 개강하면 회의 날을 정해서 단체방에 알리기로 했어요.",
+     "en": "Taeo agreed to set the meeting date and announce it in the group chat once classes start.",
+     "mn": "Хичээл эхлэхээр Тэо хурлын өдрийг тогтоогоод бүлгийн чатад мэдэгдэхээр болсон."
+    },
+    "no": [
+     {
+      "ko": "재료 값은 수빈이 방학 동안 알아봐요.",
+      "en": "Subin is the one who will check ingredient prices, during the break.",
+      "mn": "Орцын үнийг Субин амралтаараа судална."
+     },
+     null,
+     {
+      "ko": "몇 개를 만들지는 첫 회의에서 다 같이 논의해요.",
+      "en": "How many to make will be discussed by everyone at the first meeting.",
+      "mn": "Хэдийг хийхээ анхны хурлаар бүгдээрээ хэлэлцэнэ."
+     },
+     {
+      "ko": "모집하는 글은 가을 학기에 홍보를 맡는 사람이 써요.",
+      "en": "The recruiting post will be written by whoever handles publicity in the fall.",
+      "mn": "Гишүүн элсүүлэх зарыг намрын улиралд сурталчилгаа хариуцах хүн бичнэ."
+     }
+    ]
+   }
+  ]
+ },
+ "make": {
+  "kind": "gap",
+  "place": "counter",
+  "ask": {
+   "ko": "카페 입구에 붙일 모집 글이에요. 빈칸 둘에 알맞은 말을 한 구절씩 쓰세요.",
+   "en": "This is a recruiting notice to put up at the cafe entrance. For each of the two blanks, write a phrase that fits.",
+   "mn": "Энэ бол кафены үүдэнд наах гишүүн элсүүлэх зар. Хоосон зай тус бүрд тохирох хэллэгийг бичээрэй."
+  },
+  "text": "동아리 카페에서 함께 일할 새 부원을 모집합니다. 지난 학기에는 아침 샌드위치가 모자라서 그냥 돌아가는 손님이 많았습니다. 그래서 이번 학기에는 샌드위치를 [[1]]. 이 일을 함께해 주실 분을 기다립니다.\n커피를 만들어 본 적이 없어도 괜찮습니다. 처음 두 주 동안 선배가 옆에서 가르쳐 드립니다. 관심이 있는 분은 카페 입구에 있는 신청서를 써서 이번 주 금요일까지 카운터에 [[2]].",
+  "gaps": [
+   {
+    "hint": {
+     "ko": "앞 문장에 까닭이 있어요. 샌드위치를 어떻게 하려고 하는지 오늘 배운 문형으로 쓰세요.",
+     "en": "The previous sentence gives the reason. Use today's pattern to say what you intend to do about the sandwiches.",
+     "mn": "Шалтгаан нь өмнөх өгүүлбэрт бий. Сэндвичээ яах гэж байгаагаа өнөөдөр сурсан дүрмээр бичээрэй."
+    },
+    "must": [
+     {
+      "say": {
+       "ko": "「-고자 합니다」",
+       "en": "「-고자 합니다」",
+       "mn": "「-고자 합니다」"
+      },
+      "any": [
+       "고자 합니다"
+      ]
+     }
+    ],
+    "models": [
+     "더 만들고자 합니다",
+     "지난 학기보다 넉넉하게 준비하고자 합니다"
+    ]
+   },
+   {
+    "hint": {
+     "ko": "신청서를 다 쓴 사람에게 부탁하는 말이에요. 글 전체의 말투에 맞게 문장을 끝내세요.",
+     "en": "This is a request to people who have filled in the form. End the sentence in the same style as the rest of the notice.",
+     "mn": "Маягтаа бөглөсөн хүнээс гуйж буй үг. Зарын бусад хэсгийн өнгөтэй нийцүүлж өгүүлбэрээ төгсгөөрэй."
+    },
+    "must": [
+     {
+      "say": {
+       "ko": "신청서를 내 달라는 말",
+       "en": "the request to hand in the form",
+       "mn": "маягтаа өгөхийг хүссэн үг"
+      },
+      "any": [
+       "내 주",
+       "내시",
+       "내십시오",
+       "내세요",
+       "내기 바랍",
+       "내면",
+       "제출",
+       "접수",
+       "맡겨",
+       "맡기",
+       "전달",
+       "가져다",
+       "갖다",
+       "가져오",
+       "가져와",
+       "보내",
+       "두고",
+       "놓아",
+       "놓고"
+      ]
+     }
+    ],
+    "models": [
+     "내 주십시오",
+     "제출해 주시기 바랍니다"
+    ]
+   }
+  ],
+  "check": [
+   {
+    "ko": "첫째 빈칸에 하려는 일을 「-고자 합니다」로 썼나요?",
+    "en": "Did you use 「-고자 합니다」 in the first blank to say what you intend to do?",
+    "mn": "Эхний хоосон зайд хийх гэж буй зүйлээ 「-고자 합니다」-гаар бичсэн үү?"
+   },
+   {
+    "ko": "둘째 빈칸에 신청서를 카운터에 내 달라는 말이 있나요?",
+    "en": "Does the second blank ask people to hand in the form at the counter?",
+    "mn": "Хоёр дахь хоосон зайд маягтаа кассад өгөхийг хүссэн үг байна уу?"
+   },
+   {
+    "ko": "두 빈칸의 말투가 「모집합니다」, 「기다립니다」와 같나요?",
+    "en": "Are both blanks in the same style as 「모집합니다」 and 「기다립니다」?",
+    "mn": "Хоёр хоосон зайн өнгө аяс 「모집합니다」, 「기다립니다」-тай ижил байна уу?"
+   },
+   {
+    "ko": "쓴 말이 바로 앞의 「샌드위치를」, 「카운터에」와 자연스럽게 이어지나요?",
+    "en": "Do your phrases follow naturally from 「샌드위치를」 and 「카운터에」 just before the blanks?",
+    "mn": "Бичсэн үг тань яг өмнөх 「샌드위치를」, 「카운터에」-тэй зөв холбогдож байна уу?"
+   }
+  ]
+ }
+}

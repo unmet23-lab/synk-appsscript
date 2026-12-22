@@ -1,0 +1,772 @@
+{
+ "day": 2,
+ "scenes": [
+  {
+   "id": "u14-s21",
+   "place": "counter",
+   "where": {
+    "ko": "카페 카운터, 첫 수업 전",
+    "en": "The cafe counter, before first class",
+    "mn": "Кафены касс, эхний хичээлийн өмнө"
+   },
+   "lines": [
+    {
+     "who": "harin",
+     "ko": "오늘은 샌드위치를 왜 이렇게 많이 만들었어요?",
+     "en": "Why did you make so many sandwiches today?",
+     "mn": "Өнөөдөр яагаад ийм олон сэндвич хийсэн юм бэ?"
+    },
+    {
+     "who": "me",
+     "ko": "설문 결과에 따르면 아침에 샌드위치를 먹고 싶은 학생이 제일 많아요.",
+     "en": "According to the survey, more students want a sandwich in the morning than anything else.",
+     "mn": "Санал асуулгын дүнгээс харахад өглөө сэндвич идэх хүсэлтэй оюутан хамгийн олон байна."
+    },
+    {
+     "who": "harin",
+     "ko": "몇 명한테 물어봤는데요?",
+     "en": "How many people did you ask?",
+     "mn": "Хэдэн хүнээс асуусан юм бэ?"
+    },
+    {
+     "who": "me",
+     "ko": "삼백 명이 응답했어요. 그중에 백오십 명이 샌드위치를 골랐어요.",
+     "en": "Three hundred responded, and 150 of them chose a sandwich.",
+     "mn": "300 хүн хариулсан. Тэдний 150 нь сэндвич сонгосон."
+    },
+    {
+     "who": "harin",
+     "ko": "반이나 되네요. 샐러드는요?",
+     "en": "That's half! What about salad?",
+     "mn": "Тал нь байна шүү дээ. Салат яасан бэ?"
+    },
+    {
+     "who": "me",
+     "ko": "샐러드는 십사 퍼센트밖에 안 돼서 조금만 준비했어요.",
+     "en": "Only 14 percent picked salad, so we made just a little.",
+     "mn": "Салат ердөө 14 хувь байсан болохоор цөөхнийг л бэлдсэн."
+    }
+   ]
+  },
+  {
+   "id": "u14-s22",
+   "place": "professor",
+   "where": {
+    "ko": "문 교수 연구실, 오후",
+    "en": "Professor Moon's office, afternoon",
+    "mn": "Профессор Муны өрөө, үдээс хойш"
+   },
+   "lines": [
+    {
+     "who": "prof",
+     "ko": "설문 조사는 잘 끝났어요?",
+     "en": "Did the survey go well?",
+     "mn": "Санал асуулга амжилттай дууссан уу?"
+    },
+    {
+     "who": "me",
+     "ko": "네, 교수님. 설문 결과에 따르면 저녁에는 커피나 음료를 찾는 학생이 제일 많습니다.",
+     "en": "Yes, Professor. According to the results, more students want coffee or another drink in the evening than anything else.",
+     "mn": "Тийм ээ, багш аа. Дүнгээс нь харахад орой кофе юм уу ундаа авах хүсэлтэй оюутан хамгийн олон байна."
+    },
+    {
+     "who": "prof",
+     "ko": "얼마나 많아요? 숫자로 말해 주면 좋겠어요.",
+     "en": "How many? I'd like to hear a number.",
+     "mn": "Хэр олон бэ? Тоогоор хэлж өгвөл сайн байна."
+    },
+    {
+     "who": "me",
+     "ko": "응답한 학생의 오십사 퍼센트입니다. 그다음이 디저트로 이십오 퍼센트입니다.",
+     "en": "Fifty-four percent of those who responded. Dessert comes next at 25 percent.",
+     "mn": "Хариулсан оюутнуудын 54 хувь нь. Дараа нь амттан 25 хувьтай орсон."
+    },
+    {
+     "who": "prof",
+     "ko": "좋아요. 발표할 때도 어디에서 나온 숫자인지 먼저 말하세요. 그래야 듣는 사람이 믿어요.",
+     "en": "Good. When you present, start by saying where the numbers come from. That's what makes people trust them.",
+     "mn": "Сайн байна. Илтгэл тавихдаа ч тэр тоо хаанаас гарсныг эхлээд хэлээрэй. Тэгж байж сонсож байгаа хүн итгэнэ."
+    },
+    {
+     "who": "me",
+     "ko": "네, 조사한 방법부터 말씀드리겠습니다.",
+     "en": "I will. I'll begin with how we did the survey.",
+     "mn": "За, судалгааг яаж хийснээсээ эхэлж ярья."
+    }
+   ]
+  },
+  {
+   "id": "u14-s23",
+   "place": "chat",
+   "where": {
+    "ko": "단체방, 밤 아홉 시",
+    "en": "The group chat, 9 p.m.",
+    "mn": "Бүлгийн чат, оройн 9 цаг"
+   },
+   "lines": [
+    {
+     "who": "subin",
+     "ko": "내일 아침에 빵이 좀 늦게 올 것 같아요.",
+     "en": "The bread may be a little late tomorrow morning.",
+     "mn": "Маргааш өглөө талх жаахан оройтож ирэх байх."
+    },
+    {
+     "who": "me",
+     "ko": "왜요? 무슨 일 있어요?",
+     "en": "Why? Did something happen?",
+     "mn": "Яагаад? Юу болсон юм бэ?"
+    },
+    {
+     "who": "subin",
+     "ko": "일기 예보에 따르면 새벽부터 눈이 많이 온다고 해요. 빵 가게에서도 삼십 분쯤 늦는다고 문자가 왔어요.",
+     "en": "According to the forecast, it will snow heavily starting early in the morning. The bakery texted too. They'll be about 30 minutes late.",
+     "mn": "Цаг агаарын мэдээгээр үүрээс эхлэн их цас орно гэсэн. Талхны дэлгүүрээс ч 30 минут орчим хоцорно гэж мессеж ирсэн."
+    },
+    {
+     "who": "me",
+     "ko": "그럼 샌드위치를 만들 시간이 모자라겠네요.",
+     "en": "Then we won't have enough time to make the sandwiches.",
+     "mn": "Тэгвэл сэндвич хийх цаг хүрэлцэхгүй нь дээ."
+    },
+    {
+     "who": "subin",
+     "ko": "네, 아침에 한 사람만 더 오면 될 것 같아요.",
+     "en": "Right. One more person in the morning should be enough.",
+     "mn": "Тийм ээ. Өглөө нэг хүн нэмж ирчихвэл болох байх."
+    },
+    {
+     "who": "me",
+     "ko": "제가 일곱 시까지 갈게요. 길이 미끄러울 테니까 조심해서 오세요.",
+     "en": "I'll be there by seven. The roads will be icy, so be careful on your way.",
+     "mn": "Би 7 цаг гэхэд очъё. Зам гулгаатай байх болохоор болгоомжтой ирээрэй."
+    }
+   ]
+  }
+ ],
+ "drill": [
+  {
+   "id": "u14-d201",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "[[ ]]에 따르면 이번 방학에는 도서관이 저녁 6시에 문을 닫는다고 해요.",
+   "options": [
+    "문 닫는 시간",
+    "학교 홈페이지",
+    "이번 방학",
+    "도서관 자리"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "「에 따르면」 앞에는 그 이야기가 나온 곳을 써요. 「이번 방학」이나 「문 닫는 시간」은 알려 준 곳이 아니라 알게 된 내용이에요.",
+    "en": "Before 「에 따르면」 comes the source of the information. 「이번 방학」 and 「문 닫는 시간」 are part of what you learned, not where you learned it.",
+    "mn": "「에 따르면」-ийн өмнө тухайн мэдээлэл гарсан эх сурвалжийг бичдэг. 「이번 방학」, 「문 닫는 시간」 нь мэдээлэл өгсөн газар биш, харин олж мэдсэн зүйл юм."
+   },
+   "no": [
+    "why",
+    null,
+    "why",
+    {
+     "ko": "도서관 자리는 소식을 알려 주는 것이 아니에요. 「에 따르면」 앞에는 뉴스나 안내문처럼 알려 준 곳이 와요.",
+     "en": "A library seat doesn't give out news. 「에 따르면」 follows a source, such as the news or a notice.",
+     "mn": "Номын сангийн суудал мэдээлэл өгдөггүй. 「에 따르면」-ийн өмнө мэдээ, зарлал гэх мэт эх сурвалж орно."
+    }
+   ]
+  },
+  {
+   "id": "u14-d202",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "오늘 아침 뉴스에 따르면 다음 달부터 지하철 요금이 100원 [[ ]].",
+   "options": [
+    "오르면 좋겠어요",
+    "올려 주세요",
+    "오른다고 해요",
+    "올리려고 해요"
+   ],
+   "answer": 2,
+   "why": {
+    "ko": "「에 따르면」은 보거나 들은 내용을 전할 때 쓰니까 뒤에 「-는다고 해요」 같은 말이 자주 와요. 「오르면 좋겠어요」는 내가 바라는 것이고 「올려 주세요」는 부탁이라서 뉴스가 알려 준 내용이 될 수 없어요.",
+    "en": "「에 따르면」 passes on what you read or heard, so it often goes with endings like 「-는다고 해요」. 「오르면 좋겠어요」 is your own wish and 「올려 주세요」 is a request, so neither can be what the news reported.",
+    "mn": "「에 따르면」-ийг уншсан юм уу сонссон зүйлээ дамжуулахад хэрэглэдэг тул ард нь 「-는다고 해요」 мэтийн төгсгөл их ордог. 「오르면 좋겠어요」 нь өөрийн хүсэл, 「올려 주세요」 нь гуйлт тул мэдээгээр гарсан зүйл болж чадахгүй."
+   },
+   "no": [
+    "why",
+    "why",
+    null,
+    {
+     "ko": "「올리다」는 「요금을 올리다」처럼 「을」이나 「를」과 함께 써요. 이 문장에는 「요금이」라고 되어 있으니까 「오르다」를 써야 해요.",
+     "en": "「올리다」 takes 「을」 or 「를」, as in 「요금을 올리다」 (to raise the fare). This sentence has 「요금이」, so it needs 「오르다」 (to go up).",
+     "mn": "「올리다」-г 「요금을 올리다」 (үнэ нэмэх) гэх мэтээр 「을」, 「를」-тэй хамт хэрэглэдэг. Энд 「요금이」 байгаа тул 「오르다」 (нэмэгдэх) орох ёстой."
+    }
+   ]
+  },
+  {
+   "id": "u14-d203",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "가: 우리 동네 버스 번호가 정말 바뀌어요? 나: 네, [[ ]] 다음 달 1일부터 바뀐다고 해요.",
+   "options": [
+    "시청 안내문에 따르면",
+    "버스 번호에 따르면",
+    "시청 안내문에 비해",
+    "지난달 번호에 비해"
+   ],
+   "answer": 0,
+   "why": {
+    "ko": "바뀐다는 소식이 어디에서 나왔는지 말하는 자리라 「시청 안내문에 따르면」이 맞아요. 「에 비해」는 둘을 비교할 때 쓰는데 여기에는 비교하는 것이 없어요.",
+    "en": "The speaker is saying where the news came from, so 「시청 안내문에 따르면」 fits. 「에 비해」 compares two things, and nothing is being compared here.",
+    "mn": "Энэ мэдээ хаанаас гарсныг хэлж байгаа тул 「시청 안내문에 따르면」 тохирно. 「에 비해」-г хоёр зүйлийг харьцуулахад хэрэглэдэг, харин энд харьцуулж байгаа юм алга."
+   },
+   "no": [
+    null,
+    {
+     "ko": "버스 번호는 바뀌는 것이지 소식을 알려 준 곳이 아니에요. 「에 따르면」 앞에는 안내문이나 뉴스처럼 알려 준 곳이 와요.",
+     "en": "The bus number is what's changing, not where the news came from. 「에 따르면」 follows a source, such as a notice or the news.",
+     "mn": "Автобусны дугаар бол өөрчлөгдөж буй зүйл, мэдээлэл өгсөн эх сурвалж биш. 「에 따르면」-ийн өмнө зарлал, мэдээ гэх мэт эх сурвалж орно."
+    },
+    "why",
+    "why"
+   ]
+  },
+  {
+   "id": "u14-d204",
+   "item": "g02",
+   "kind": "pick",
+   "ko": "설문 결과[[ ]] 따르면 학생들은 오전 수업보다 오후 수업을 더 좋아한다.",
+   "options": [
+    "를",
+    "와",
+    "로",
+    "에"
+   ],
+   "answer": 3,
+   "why": {
+    "ko": "이야기가 나온 곳에는 「에」를 붙여 「에 따르면」이라고 해요. 「선생님을 따라 읽으세요」처럼 「을」이나 「를」을 쓰면 그 사람이 하는 것을 그대로 한다는 다른 뜻이 돼요.",
+    "en": "Attach 「에」 to the source: 「에 따르면」. With 「을」 or 「를」, as in 「선생님을 따라 읽으세요」, the verb has a different meaning: to follow someone and do the same.",
+    "mn": "Мэдээлэл гарсан эх сурвалжид 「에」 залгаж 「에 따르면」 гэдэг. 「선생님을 따라 읽으세요」 гэх мэтээр 「을」, 「를」-тэй орвол хэн нэгнийг дагаж адилхан хийх гэсэн өөр утгатай болно."
+   },
+   "no": [
+    "why",
+    {
+     "ko": "「와」는 「친구와 같이」처럼 함께하는 사람이나 물건에 붙여요. 「따르면」 앞에는 오지 않아요.",
+     "en": "「와」 means 'with', as in 「친구와 같이」. It doesn't come before 「따르면」.",
+     "mn": "「와」-г 「친구와 같이」 гэх мэтээр хамт байгаа хүн, зүйлд залгадаг. 「따르면」-ийн өмнө ордоггүй."
+    },
+    {
+     "ko": "「로」는 「버스로 가요」처럼 방법이나 가는 쪽을 말해요. 「따르면」 앞에는 오지 않아요.",
+     "en": "「로」 is for a means or a direction, as in 「버스로 가요」. It doesn't come before 「따르면」.",
+     "mn": "「로」 нь 「버스로 가요」 гэх мэтээр арга зам, чиглэлийг хэлнэ. 「따르면」-ийн өмнө ордоггүй."
+    },
+    null
+   ]
+  },
+  {
+   "id": "u14-d205",
+   "item": "g02",
+   "kind": "type",
+   "ko": "선생님이 보내 주신 문자에 [[ ]] 내일 수업은 10시에 시작한다고 해요.",
+   "hint": {
+    "ko": "소식이 나온 곳을 밝힐 때 「에」 다음에 쓰는 말, 세 글자",
+    "en": "The three syllables that follow 「에」 when you name the source of the news",
+    "mn": "Мэдээ хаанаас гарсныг хэлэхэд 「에」-гийн ард бичдэг гурван үе"
+   },
+   "accept": [
+    "따르면",
+    "의하면"
+   ],
+   "why": {
+    "ko": "문자에서 알게 된 내용을 전하니까 「문자에 따르면」이에요. 뒤는 「시작한다고 해요」처럼 전하는 말로 끝나요.",
+    "en": "You are passing on what the text message said, so it is 「문자에 따르면」. The sentence then ends by reporting it: 「시작한다고 해요」.",
+    "mn": "Мессежээс мэдсэн зүйлээ дамжуулж байгаа тул 「문자에 따르면」. Өгүүлбэр нь 「시작한다고 해요」 гэж дамжуулсан хэлбэрээр төгсөнө."
+   }
+  },
+  {
+   "id": "u14-d206",
+   "item": "g02",
+   "kind": "type",
+   "ko": "신문 기사에 따르면 혼자 사는 사람이 해마다 늘고 있[[ ]] 합니다.",
+   "hint": {
+    "ko": "읽거나 들은 내용을 전할 때 「합니다」 앞에 붙이는 말, 두 글자",
+    "en": "The two syllables added before 「합니다」 when you pass on what you read or heard",
+    "mn": "Уншсан, сонссон зүйлээ дамжуулахдаа 「합니다」-гийн өмнө залгадаг хоёр үе"
+   },
+   "accept": [
+    "다고"
+   ],
+   "why": {
+    "ko": "기사에서 읽은 내용을 전하는 말이라 「늘고 있다고 합니다」로 써요. 「에 따르면」은 이렇게 「-다고 하다」와 짝이 되는 일이 많아요.",
+    "en": "This passes on what the article said, so write 「늘고 있다고 합니다」. 「에 따르면」 is often paired with 「-다고 하다」 like this.",
+    "mn": "Нийтлэлээс уншсан зүйлээ дамжуулж байгаа тул 「늘고 있다고 합니다」 гэж бичнэ. 「에 따르면」 нь ийнхүү 「-다고 하다」-тай хамт их ордог."
+   }
+  },
+  {
+   "id": "u14-d207",
+   "item": "w05",
+   "kind": "pick",
+   "ko": "이 [[ ]]에 답해 주신 분께는 커피를 반값에 드립니다.",
+   "options": [
+    "응답",
+    "결과",
+    "설문",
+    "주문"
+   ],
+   "answer": 2,
+   "why": {
+    "ko": "「답하다」의 앞에는 묻는 것이 와야 하니 「설문」이 맞아요. 「응답」은 설문에 답하는 일이고, 「결과」는 답을 다 모은 뒤에 나오는 것이에요.",
+    "en": "What you answer is a set of questions, so 「설문」 fits. 「응답」 is the act of answering a survey, and 「결과」 is what comes out once all the answers are in.",
+    "mn": "「답하다」-гийн өмнө асууж буй зүйл орох ёстой тул 「설문」 тохирно. 「응답」 нь санал асуулгад хариулж буй үйлдэл, 「결과」 нь бүх хариултыг цуглуулсны дараа гардаг зүйл."
+   },
+   "no": [
+    "why",
+    "why",
+    null,
+    {
+     "ko": "「주문」은 음식이나 물건을 달라고 하는 것이에요. 손님이 답할 질문이 아니에요.",
+     "en": "「주문」 is ordering food or goods. It isn't a set of questions to answer.",
+     "mn": "「주문」 нь хоол, бараа захиалах гэсэн үг. Үйлчлүүлэгчийн хариулах асуулт биш."
+    }
+   ]
+  },
+  {
+   "id": "u14-d208",
+   "item": "w07",
+   "kind": "pick",
+   "ko": "설문을 300명에게 보냈는데 아직 60명이 [[ ]]하지 않았다.",
+   "options": [
+    "조사",
+    "응답",
+    "비교",
+    "감소"
+   ],
+   "answer": 1,
+   "why": {
+    "ko": "설문을 받은 사람이 하는 일은 답하는 것이니 「응답하다」예요. 「조사하다」는 설문을 보낸 쪽이 하는 일이에요.",
+    "en": "People who receive a survey answer it, so 「응답하다」 is right. 「조사하다」 is what the people who send out the survey do.",
+    "mn": "Санал асуулга хүлээж авсан хүн түүнд хариулдаг тул 「응답하다」 тохирно. 「조사하다」 нь санал асуулга илгээсэн талын хийдэг үйлдэл."
+   },
+   "no": [
+    "why",
+    null,
+    {
+     "ko": "「비교」는 둘을 놓고 살펴보는 일이에요. 설문을 받은 사람이 할 일은 답하는 것이에요.",
+     "en": "「비교」 is looking at two things side by side. What you do with a survey you receive is answer it.",
+     "mn": "「비교」 нь хоёр зүйлийг харьцуулж үзэх үйлдэл. Санал асуулга хүлээж авсан хүний хийх зүйл бол хариулах."
+    },
+    {
+     "ko": "「감소」는 수가 적어지는 것이에요. 60명이 적어졌다는 말이 아니라 아직 답하지 않았다는 말이에요.",
+     "en": "「감소」 is a number going down. The sentence says that 60 people haven't answered yet.",
+     "mn": "「감소」 нь тоо багасахыг хэлнэ. Энд 60 хүн хараахан хариулаагүй гэж байна."
+    }
+   ]
+  },
+  {
+   "id": "u14-d209",
+   "item": "w06",
+   "kind": "type",
+   "ko": "학생들이 아침에 무엇을 먹는지 알고 싶어서 설문 [[ ]]를 했다.",
+   "hint": {
+    "ko": "무엇이 어떤지 알아내려고 묻거나 살펴보는 일, 두 글자",
+    "en": "Asking or looking into something to find out how it is, two syllables",
+    "mn": "Ямар байгааг нь мэдэх гэж асуух юм уу судлах ажил, хоёр үе"
+   },
+   "accept": [
+    "조사"
+   ],
+   "why": {
+    "ko": "여러 사람에게 같은 것을 물어 알아보는 일을 「설문 조사」라고 해요. 「설문 조사를 하다」를 한 덩이로 외워 두면 53번 첫 문장에 바로 쓸 수 있어요.",
+    "en": "Asking many people the same questions is called 「설문 조사」. Learn 「설문 조사를 하다」 as one phrase and you can use it right away in the first sentence of writing question 53.",
+    "mn": "Олон хүнээс ижил зүйл асууж мэдэхийг 「설문 조사」 гэдэг. 「설문 조사를 하다」-г бүхэлд нь цээжилчихвэл TOPIK-ийн 53-р даалгаврын эхний өгүүлбэрт шууд хэрэглэж болно."
+   }
+  },
+  {
+   "id": "u14-d210",
+   "item": "w08",
+   "kind": "type",
+   "ko": "건강 검진은 한 시간이면 끝나고 [[ ]]는 일주일 뒤에 문자로 알려 드려요.",
+   "hint": {
+    "ko": "어떤 일이 끝난 뒤에 나온 것, 두 글자",
+    "en": "What comes out after something is done, two syllables",
+    "mn": "Ямар нэг ажил дууссаны дараа гарсан зүйл, хоёр үе"
+   },
+   "accept": [
+    "결과"
+   ],
+   "why": {
+    "ko": "검진이 끝난 뒤에 알게 되는 내용이라 「결과」예요. 「검사 결과」, 「조사 결과」, 「시험 결과」처럼 앞말과 함께 자주 써요.",
+    "en": "It is what you learn after the checkup is over, so it is 「결과」. It often follows another noun: 「검사 결과」, 「조사 결과」, 「시험 결과」.",
+    "mn": "Үзлэг дууссаны дараа мэддэг зүйл тул 「결과」. 「검사 결과」, 「조사 결과」, 「시험 결과」 гэх мэтээр өмнөө нэр үгтэй их ордог."
+   }
+  }
+ ],
+ "take": {
+  "kind": "listen",
+  "place": "meeting",
+  "title": "시험 첫날 아침 간식",
+  "lines": [
+   {
+    "who": "harin",
+    "ko": "학생회 하린입니다. 회의를 시작하겠습니다. 오늘은 시험 첫날 아침에 나누어 줄 간식을 정하려고 합니다."
+   },
+   {
+    "who": "harin",
+    "ko": "지난 학기에는 김밥을 이백 개 준비했는데 여든 개나 남았습니다."
+   },
+   {
+    "who": "taeo",
+    "ko": "동아리 카페의 권태오입니다. 저희가 지난주에 학생 삼백 명에게 설문 조사를 했습니다."
+   },
+   {
+    "who": "taeo",
+    "ko": "설문 결과에 따르면 아침에 가장 먹고 싶은 것은 샌드위치였습니다. 응답한 학생의 오십 퍼센트가 골랐습니다."
+   },
+   {
+    "who": "harin",
+    "ko": "그럼 김밥만 샌드위치로 바꾸면 될까요?"
+   },
+   {
+    "who": "taeo",
+    "ko": "시간도 바꿔야 할 것 같습니다. 지난 학기 기록에 따르면 간식을 여덟 시 반부터 나누어 주었습니다."
+   },
+   {
+    "who": "taeo",
+    "ko": "그런데 시험은 아홉 시에 시작했습니다. 먹을 시간이 없어서 그냥 지나간 학생이 많았다고 합니다."
+   },
+   {
+    "who": "subin",
+    "ko": "재료 주문을 맡은 수빈입니다. 샌드위치를 하루에 이백 개나 만들기는 어렵습니다. 빵 가게에 물어보니 빵은 하루에 백 개까지만 보낼 수 있다고 합니다."
+   },
+   {
+    "who": "harin",
+    "ko": "그럼 첫날과 둘째 날에 백 개씩 나누어 주면 어떨까요?"
+   },
+   {
+    "who": "subin",
+    "ko": "네, 그러면 준비할 수 있습니다. 음료는 몇 잔 필요하세요?"
+   },
+   {
+    "who": "harin",
+    "ko": "음료는 괜찮습니다. 따뜻한 차는 학생회에서 준비하겠습니다. 시작하는 시간은 한 시간 앞당겨서 일곱 시 반으로 하겠습니다."
+   },
+   {
+    "who": "taeo",
+    "ko": "좋습니다. 그럼 저희는 일곱 시까지 샌드위치를 학생회관 앞으로 가져가겠습니다."
+   },
+   {
+    "who": "harin",
+    "ko": "고맙습니다. 바뀐 시간은 제가 오늘 저녁에 학교 홈페이지에 올리겠습니다. 간식을 나누어 줄 사람은 다음 회의에서 정하겠습니다."
+   }
+  ],
+  "words": [
+   {
+    "ko": "학생회",
+    "mean": {
+     "ko": "학생들을 대신해서 학교 일을 의논하는 모임",
+     "en": "student council",
+     "mn": "оюутны зөвлөл"
+    }
+   },
+   {
+    "ko": "간식",
+    "mean": {
+     "ko": "밥을 먹는 때가 아닐 때 먹는 음식",
+     "en": "snack",
+     "mn": "зууш"
+    }
+   },
+   {
+    "ko": "나누어 주다",
+    "mean": {
+     "ko": "여러 사람에게 하나씩 주다",
+     "en": "to hand out",
+     "mn": "тарааж өгөх"
+    }
+   },
+   {
+    "ko": "앞당기다",
+    "mean": {
+     "ko": "정한 때를 앞으로 옮기다",
+     "en": "to move to an earlier time",
+     "mn": "цагийг нь наашлуулах"
+    }
+   }
+  ],
+  "questions": [
+   {
+    "id": "u14-q21",
+    "ask": "지난 학기에 간식이 많이 남은 까닭은 무엇입니까?",
+    "options": [
+     "김밥을 먹고 싶어 하는 학생이 적어서",
+     "시험을 보는 학생 수보다 많이 준비해서",
+     "나누어 주는 곳을 모르는 학생이 많아서",
+     "나누어 주기 시작한 시간이 너무 늦어서"
+    ],
+    "answer": 3,
+    "proof": [
+     5,
+     6
+    ],
+    "why": {
+     "ko": "시험은 아홉 시인데 간식은 여덟 시 반부터 나누어 주어서 먹을 시간이 없었다고 했어요.",
+     "en": "The exam was at nine, but the snacks were handed out starting at 8:30, so students had no time to eat.",
+     "mn": "Шалгалт 9 цагт эхэлдэг атал зуушийг 8 цаг хагасаас тараасан тул идэх зав гараагүй гэж хэлсэн."
+    },
+    "no": [
+     {
+      "ko": "김밥을 샌드위치로 바꾸자는 말은 나왔지만, 김밥이 싫어서 남았다고 한 사람은 없어요.",
+      "en": "They do talk about switching from gimbap to sandwiches, but no one says the gimbap was left over because students disliked it.",
+      "mn": "Кимбапыг сэндвичээр солих тухай ярьсан ч кимбапт дургүйгээс болж үлдсэн гэж хэлсэн хүн байхгүй."
+     },
+     {
+      "ko": "시험을 보는 학생이 몇 명인지는 말하지 않았어요.",
+      "en": "No one says how many students were taking the exam.",
+      "mn": "Шалгалт өгдөг оюутны тоог хэлээгүй."
+     },
+     {
+      "ko": "나누어 주는 곳을 몰랐다는 말은 없어요. 먹을 시간이 없어서 그냥 지나갔다고 했어요.",
+      "en": "No one says students didn't know where to go. They walked past because they had no time to eat.",
+      "mn": "Тараах газрыг нь мэдээгүй гэж хэлээгүй. Идэх зав байхгүй болохоор шууд өнгөрөөд явсан гэсэн."
+     },
+     null
+    ]
+   },
+   {
+    "id": "u14-q22",
+    "ask": "태오가 바꾸자고 한 것은 무엇입니까?",
+    "options": [
+     "간식의 종류와 나누어 주는 시간",
+     "간식의 종류와 나누어 주는 곳",
+     "간식의 개수와 나누어 주는 시간",
+     "간식의 개수와 나누어 주는 곳"
+    ],
+    "answer": 0,
+    "proof": [
+     3,
+     5
+    ],
+    "why": {
+     "ko": "태오는 설문에서 1위였던 샌드위치를 이야기하고 시간도 바꿔야 한다고 했어요.",
+     "en": "Taeo says sandwiches came first in the survey and that the time has to change too.",
+     "mn": "Тэо санал асуулгад 1-р байранд орсон сэндвичийн тухай ярьж, цагийг нь ч өөрчлөх хэрэгтэй гэсэн."
+    },
+    "no": [
+     null,
+     {
+      "ko": "태오는 나누어 주는 곳을 바꾸자고 하지 않았어요.",
+      "en": "Taeo didn't suggest changing where the snacks are handed out.",
+      "mn": "Тэо тараах газрыг өөрчилье гэж хэлээгүй."
+     },
+     {
+      "ko": "태오는 개수를 바꾸자고 하지 않았어요. 빵이 하루에 백 개까지만 온다고 한 사람은 수빈이에요.",
+      "en": "Taeo didn't suggest changing the number. It was Subin who said the bakery can send enough for only 100 a day.",
+      "mn": "Тэо тоог өөрчилье гэж хэлээгүй. Талх өдөрт дээд тал нь 100 ширхэг л ирнэ гэж Субин хэлсэн."
+     },
+     {
+      "ko": "태오는 개수를 바꾸자고 하지 않았고, 나누어 주는 곳을 바꾸자고 한 사람은 없어요.",
+      "en": "Taeo didn't suggest changing the number, and no one suggested changing the place.",
+      "mn": "Тэо тоог өөрчилье гэж хэлээгүй, тараах газрыг өөрчилье гэсэн хүн ч байхгүй."
+     }
+    ]
+   },
+   {
+    "id": "u14-q23",
+    "ask": "빵 가게에 대한 내용으로 맞는 것은 무엇입니까?",
+    "options": [
+     "하루에 빵을 이백 개까지 보낼 수 있다.",
+     "하루에 빵을 백 개까지 보낼 수 있다.",
+     "아침 일곱 시가 지나야 빵을 보낼 수 있다.",
+     "이틀 전에 주문해야 빵을 보낼 수 있다."
+    ],
+    "answer": 1,
+    "proof": [
+     7
+    ],
+    "why": {
+     "ko": "빵 가게가 하루에 백 개까지만 보낼 수 있다고 해서 샌드위치를 이틀로 나누었어요.",
+     "en": "The bakery can send enough for only 100 a day, so the sandwiches were split over two days.",
+     "mn": "Талхны дэлгүүр өдөрт дээд тал нь 100 ширхгийг л явуулж чадна гэсэн тул сэндвичийг хоёр өдөрт хуваасан."
+    },
+    "no": [
+     {
+      "ko": "이백 개는 이틀 동안 나누어 줄 샌드위치를 모두 더한 수예요.",
+      "en": "The 200 is the total number of sandwiches for both days.",
+      "mn": "200 бол хоёр өдөрт тараах сэндвичийн нийт тоо."
+     },
+     null,
+     {
+      "ko": "일곱 시는 카페에서 샌드위치를 가져가는 시간이에요. 빵이 오는 시간은 말하지 않았어요.",
+      "en": "Seven is when the cafe brings the sandwiches. No one says what time the bread comes.",
+      "mn": "7 цаг бол кафегаас сэндвичээ авч явах цаг. Талх хэдэн цагт ирэхийг хэлээгүй."
+     },
+     {
+      "ko": "언제까지 주문해야 하는지는 말하지 않았어요.",
+      "en": "No one says how far ahead the bread has to be ordered.",
+      "mn": "Хэзээ гэхэд захиалах ёстойг хэлээгүй."
+     }
+    ]
+   },
+   {
+    "id": "u14-q24",
+    "ask": "시험 첫날 아침에 동아리 카페가 할 일은 무엇입니까?",
+    "options": [
+     "학생회관에서 따뜻한 차를 만든다.",
+     "카페 문을 다른 날보다 일찍 연다.",
+     "샌드위치를 학생회관 앞으로 가져간다.",
+     "시험을 보는 학생들에게 간식을 나누어 준다."
+    ],
+    "answer": 2,
+    "proof": [
+     11
+    ],
+    "why": {
+     "ko": "태오가 일곱 시까지 샌드위치를 학생회관 앞으로 가져가겠다고 했어요.",
+     "en": "Taeo says the cafe will bring the sandwiches to the student center by seven.",
+     "mn": "Тэо 7 цаг гэхэд сэндвичээ оюутны төвийн үүдэнд авчирна гэж хэлсэн."
+    },
+    "no": [
+     {
+      "ko": "따뜻한 차는 학생회에서 준비해요.",
+      "en": "The student council will prepare the hot tea.",
+      "mn": "Халуун цайг оюутны зөвлөл бэлдэнэ."
+     },
+     {
+      "ko": "카페 문을 여는 시간은 말하지 않았어요. 일곱 시는 샌드위치를 가져가는 시간이에요.",
+      "en": "No one mentions the cafe's opening time. Seven is when they bring the sandwiches.",
+      "mn": "Кафегаа нээх цагийг хэлээгүй. 7 цаг бол сэндвичээ авч явах цаг."
+     },
+     null,
+     {
+      "ko": "간식을 나누어 줄 사람은 다음 회의에서 정해요.",
+      "en": "Who hands out the snacks will be decided at the next meeting.",
+      "mn": "Зууш тараах хүмүүсийг дараагийн хурлаар шийднэ."
+     }
+    ]
+   },
+   {
+    "id": "u14-q25",
+    "ask": "하린이 회의가 끝나고 할 일은 무엇입니까?",
+    "options": [
+     "간식을 나누어 줄 사람을 찾는다.",
+     "빵 가게에 전화해서 빵을 주문한다.",
+     "차를 준비할 학생을 정한다.",
+     "학교 홈페이지에 알리는 글을 올린다."
+    ],
+    "answer": 3,
+    "proof": [
+     12
+    ],
+    "why": {
+     "ko": "하린은 바뀐 시간을 오늘 저녁에 학교 홈페이지에 올리겠다고 했어요.",
+     "en": "Harin says she will post the new time on the school website this evening.",
+     "mn": "Өөрчлөгдсөн цагийг өнөө орой сургуулийн вэб сайтад тавина гэж Харин хэлсэн."
+    },
+    "no": [
+     {
+      "ko": "나누어 줄 사람은 다음 회의에서 정하니까 바로 할 일이 아니에요.",
+      "en": "That will be decided at the next meeting, so it isn't what she does next.",
+      "mn": "Зууш тараах хүмүүсийг дараагийн хурлаар шийдэх тул хурлын дараа шууд хийх ажил биш."
+     },
+     {
+      "ko": "재료 주문은 수빈이 맡았어요.",
+      "en": "Subin is in charge of ordering the ingredients.",
+      "mn": "Орц захиалах ажлыг Субин хариуцсан."
+     },
+     {
+      "ko": "차는 학생회에서 준비한다고만 했어요. 준비할 사람을 정한다는 말은 없어요.",
+      "en": "She only says the student council will prepare the tea. Nothing is said about choosing who does it.",
+      "mn": "Цайг оюутны зөвлөл бэлдэнэ гэж л хэлсэн. Бэлдэх хүнийг шийднэ гэж хэлээгүй."
+     },
+     null
+    ]
+   }
+  ],
+  "echo": [
+   1,
+   3,
+   8,
+   11
+  ]
+ },
+ "make": {
+  "kind": "speak",
+  "place": "department",
+  "ask": {
+   "ko": "박 조교가 묻는 설문 결과에 답하세요. 학생 300명이 응답했고, 1위는 아침에 샌드위치(50%), 저녁에 커피나 음료(54%)예요.",
+   "en": "Answer Mr. Park's questions about the survey. 300 students responded. The top choices were sandwiches in the morning (50%) and coffee or other drinks in the evening (54%).",
+   "mn": "Санал асуулгын дүнгийн талаарх туслах Пакийн асуултад хариулаарай. 300 оюутан хариулсан бөгөөд өглөө сэндвич (50%), орой кофе юм уу ундаа (54%) 1-р байранд орсон."
+  },
+  "turns": [
+   {
+    "who": "assist",
+    "ko": "카페에서 설문 조사를 했다고 들었어요. 몇 명이 응답했어요?",
+    "en": "I heard the cafe did a survey. How many people responded?",
+    "mn": "Кафе санал асуулга авсан гэж сонслоо. Хэдэн хүн хариулсан бэ?",
+    "models": [
+     "네, 학생 삼백 명이 응답했어요.",
+     "네, 지난주에 닷새 동안 조사했는데 학생 삼백 명이 응답해 주었어요."
+    ]
+   },
+   {
+    "who": "assist",
+    "ko": "많이 모았네요. 아침에는 학생들이 뭘 제일 먹고 싶어 해요?",
+    "en": "That's a lot. What do students want most in the morning?",
+    "mn": "Олон хүн оролцжээ. Оюутнууд өглөө юу идэхийг хамгийн их хүсдэг юм бэ?",
+    "models": [
+     "설문 결과에 따르면 샌드위치가 일 위예요.",
+     "설문 결과에 따르면 응답한 학생의 오십 퍼센트가 아침에 샌드위치를 먹고 싶어 해요."
+    ]
+   },
+   {
+    "who": "assist",
+    "ko": "저희 졸업생 모임은 저녁 여섯 시에 시작해요. 그때도 샌드위치를 많이 준비할까요?",
+    "en": "Our alumni gathering starts at six in the evening. Should we have lots of sandwiches then too?",
+    "mn": "Манай төгсөгчдийн уулзалт оройн 6 цагт эхэлнэ. Тэр үед ч бас сэндвич их бэлдэх үү?",
+    "models": [
+     "저녁에는 음료가 더 좋아요. 설문 결과에 따르면 저녁에는 커피나 음료가 일 위예요.",
+     "설문 결과에 따르면 저녁에는 커피나 음료를 찾는 학생이 오십사 퍼센트나 돼요. 샌드위치는 조금만 하고 음료를 넉넉히 준비하시면 좋겠어요."
+    ]
+   },
+   {
+    "who": "assist",
+    "ko": "종이를 보니까 디저트 옆에 이십오 퍼센트라고 쓰여 있네요. 이건 무슨 뜻이에요?",
+    "en": "This sheet says 25 percent next to dessert. What does that mean?",
+    "mn": "Энэ цаасан дээр амттаны хажууд 25 хувь гэж бичсэн байна. Энэ юу гэсэн үг вэ?",
+    "models": [
+     "저녁에 디저트를 고른 학생이 이십오 퍼센트라는 뜻이에요.",
+     "저녁에 가장 먹고 싶은 것으로 디저트를 고른 학생이 이십오 퍼센트라는 뜻이에요. 커피나 음료 다음으로 많아요."
+    ]
+   },
+   {
+    "who": "assist",
+    "ko": "이 결과를 저희 학부 게시판에도 붙이고 싶어요. 꼭 써야 하는 말이 있을까요?",
+    "en": "I'd like to put these results up on our department board too. Is there anything I must include?",
+    "mn": "Энэ дүнг манай тэнхимийн самбарт ч бас наамаар байна. Заавал бичих ёстой зүйл бий юу?",
+    "models": [
+     "학생 삼백 명이 응답했다고 꼭 써 주세요.",
+     "동아리 카페에서 한 조사라는 말과 응답한 사람의 수를 함께 써 주세요. 그러면 어디에서 나온 숫자인지 알 수 있어요."
+    ]
+   }
+  ],
+  "check": [
+   {
+    "ko": "숫자를 말할 때 「설문 결과에 따르면」으로 시작했나요?",
+    "en": "Did you start with 「설문 결과에 따르면」 when you gave a number?",
+    "mn": "Тоо хэлэхдээ 「설문 결과에 따르면」 гэж эхэлсэн үү?"
+   },
+   {
+    "ko": "아침 결과와 저녁 결과를 바꾸어 말하지 않았나요?",
+    "en": "Did you keep the morning and evening results straight?",
+    "mn": "Өглөөний болон оройн дүнг сольж хэлээгүй биз?"
+   },
+   {
+    "ko": "「삼백 명」, 「오십 퍼센트」처럼 숫자를 소리 내어 읽었나요?",
+    "en": "Did you say the numbers aloud, like 「삼백 명」 and 「오십 퍼센트」?",
+    "mn": "「삼백 명」, 「오십 퍼센트」 гэх мэтээр тоог чанга дуудаж хэлсэн үү?"
+   }
+  ],
+  "scene": {
+   "ko": "설문 결과를 묻는 {who}",
+   "en": "{who} asks about the survey",
+   "mn": "{who} санал асуулгын үр дүнгийн талаар асууж байна"
+  }
+ }
+}
