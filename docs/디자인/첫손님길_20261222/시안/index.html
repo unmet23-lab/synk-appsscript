@@ -16,6 +16,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
 .stage{position:relative;overflow:hidden}
 .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
 .phone .stage iframe{inset:auto;left:50%;top:50%;width:390px;height:844px;transform:translate(-50%,-50%) scale(var(--k,1))}
+.desk .stage iframe{inset:0 auto auto 0;width:calc(100%/var(--d));height:calc(100%/var(--d));transform:scale(var(--d));transform-origin:0 0}
 .strip{display:flex;align-items:center;gap:0 30px;min-height:56px;padding:0 24px;background:#3a3a3a}
 .strip button{display:grid;min-height:44px;align-content:center;white-space:nowrap}
 .strip button::after{content:attr(data-w);height:0;overflow:hidden;visibility:hidden;font-weight:800}
@@ -54,10 +55,14 @@ let at = 0, ver = 'new', size = 'pc', code = FIRST, jump = null;
 
 const inner = () => { try { return view.contentDocument?.body ? view.contentWindow : null; } catch { return null; } };
 const keep = () => { const a = inner()?.document.querySelector('[data-app]'); if (a) code = new URL(a.href).searchParams.get('q') || code; };
+// 솔리오 앱 창은 960×680보다 작아지지 않는다. 자리가 그보다 좁으면 앱을 그 크기로 두고 통째로 줄여 보인다
 const fit = () => {
-  const phone = size === 'phone' && at !== 3;
+  const phone = size === 'phone' && at !== 3, { clientWidth: w, clientHeight: h } = $('.stage');
+  const desk = at === 3 && w >= 600 ? Math.min(1, w / 960, h / 680) : 1;
   document.body.classList.toggle('phone', phone);
-  document.body.style.setProperty('--k', Math.min(1, ($('.stage').clientHeight - 32) / 844).toFixed(4));
+  document.body.classList.toggle('desk', desk < 1);
+  document.body.style.setProperty('--k', Math.min(1, (h - 32) / 844).toFixed(4));
+  document.body.style.setProperty('--d', desk.toFixed(4));
 };
 const paint = () => {
   document.querySelectorAll('.steps button').forEach((b, i) => b.setAttribute('aria-current', String(i === at)));

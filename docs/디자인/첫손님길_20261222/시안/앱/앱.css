@@ -53,7 +53,7 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 @keyframes in{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
 .d-k{font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--dim)}
 .d-h{margin-top:10px;font-size:34px;font-weight:800;line-height:1.16;letter-spacing:-.045em}
-.d-lead{margin-top:12px;max-width:40em;font-size:16px;line-height:1.65;color:var(--mute)}
+.d-lead{margin-top:12px;max-width:40em;text-wrap:balance;font-size:16px;line-height:1.65;color:var(--mute)}
 .d-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px;margin-top:24px}
 .d-f{display:grid;gap:7px}
 .d-f>span{font-size:14px;font-weight:600;color:var(--soft)}
@@ -82,9 +82,9 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);padding:12px 18px;border-radius:8px;background:#fff;color:#0b0b0b;font-size:15px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;animation:in2 .22s}
 @keyframes in2{from{opacity:0;transform:translate(-50%,6px)}}
 
-/* 낮은 창에서도 저장 단추가 바로 보이게 사이만 줄인다 */
-@media (min-width:861px) and (max-height:780px){
-  .tl-detail{padding-top:20px}
+/* 낮은 창에서도 저장 단추가 스크롤 없이 보이게 사이만 줄인다. 앱의 가장 작은 창은 960×680이다 */
+@media (min-width:861px) and (max-height:800px),(min-width:861px) and (max-width:1180px) and (max-height:880px){
+  .tl-detail{padding-block:20px}
   .d-h{margin-top:6px;font-size:30px}
   .d-lead{margin-top:8px;line-height:1.5}
   .d-form{margin-top:16px;gap:10px 14px}
@@ -93,9 +93,22 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
   .bub{padding:8px 12px;line-height:1.55}
   .d-btns{margin-top:12px}
 }
+@media (min-width:861px) and (max-height:720px){
+  .tl-detail{padding-block:16px}
+  .d-h{margin-top:4px;font-size:28px}
+  .d-lead{margin-top:6px;font-size:15px;line-height:1.45}
+  .d-form{margin-top:12px;gap:8px 14px}
+  .d-f{gap:5px}
+  .d-f input{height:42px}
+  .d-pre{margin-top:12px;padding:10px 14px}
+  .d-pre .lb{margin-bottom:6px}
+  .bub{padding:7px 12px}
+  .bub.out{margin-top:6px}
+  .d-btns{margin-top:10px}
+}
 
 /* 좁은 창에서는 앱처럼 할 일 자세히가 창을 덮는다 */
-@media (min-width:861px) and (max-width:1180px) and (max-height:780px){.bub{max-width:100%;font-size:14px}}
+@media (min-width:861px) and (max-width:1180px) and (max-height:880px){.bub{max-width:100%;font-size:14px}}
 @media (max-width:860px){
   body{grid-template-rows:auto minmax(0,1fr) auto}
   .bar{margin-top:6px;padding:0 20px}
