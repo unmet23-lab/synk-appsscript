@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a29d02-e562-7f61-9e89-277b8f9c2eee"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one panel, matching the store and characters while showing Noya leaving and Mongle looking down at the snacks.\n","phase":"commentary"}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a29d02-e562-7f61-9e89-277b8f9c2eee","receiver_thread_ids":["01a29d09-def7-7461-905b-70e29a42faef"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"01a29d02-e562-7f61-9e89-277b8f9c2eee","receiver_thread_ids":["01a29d09-def7-7461-905b-70e29a42faef"],"prompt":null,"agents_states":{},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Noya carries the milk toward the door while Mongle peers down at the snack basket.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":186686,"cached_input_tokens":163778,"cache_write_input_tokens":0,"output_tokens":3111,"reasoning_output_tokens":356}}

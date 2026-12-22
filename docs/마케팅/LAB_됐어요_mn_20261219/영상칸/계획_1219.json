@@ -1,0 +1,117 @@
+{
+  "_예산": 300,
+  "_배우는말": [
+    {
+      "말": "됐어요",
+      "한글": "됐어요!",
+      "읽기": "дуэссоё",
+      "뜻": "Хэрэггүй ээ!",
+      "초": 2.0,
+      "칸": [
+        "s10"
+      ],
+      "음성": [
+        "s10"
+      ]
+    }
+  ],
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "scoots left toward the glass door by sliding along the shiny tiles like a felt slipper on ice"
+  },
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "planted flat on the floor with completely smooth armless coral sides"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "smoothly gliding on all four paws left toward the glass door"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "glued to the floor in EVERY frame and never lifts off the tiles"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "THE CLERK's hand slides the folded plastic bag back"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "The tall snack tower on MONGLE leans dangerously and"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "THE CLERK holds a big plastic bag wide open,"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "MONGLE puffs up proudly, stretching its dome tall and"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "THE CLERK smiles warmly and holds out one small"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "MONGLE slowly melts down flat into a wide coral"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "THE CLERK hands the yellow banana-milk bottle to NOYA,"
+  }
+}

@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a29d01-3a7f-74a3-944c-1856d2153441"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one image, keeping the snowy storefront composition and the exact ten-item snack tower.\n","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"NOYA steadies MONGLE’s leaning snack tower outside the snowy felt convenience store.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":129691,"cached_input_tokens":101878,"cache_write_input_tokens":0,"output_tokens":2813,"reasoning_output_tokens":190}}

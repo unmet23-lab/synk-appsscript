@@ -1,0 +1,49 @@
+{
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature diorama look of the start frame in every frame: fine wool felt fibres, visible craft textures, matte felt surfaces. MONGLE is the coral wool-felt dome with ONLY two glossy black bead eyes: NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever; it moves only by tilting, squashing, stretching and hopping its whole dome body. NOYA is the slim seated midnight-indigo velvet cat spirit with half-closed amber glass eyes and a cream tail tip; it has no mouth. THE CLERK keeps the exact felted doll face, black short bob hair, white T-shirt and green vest from the start frame. No text, no letters, no numbers, no logos, no smoke, no cartoon speed lines. No sound.",
+  "클립": [
+    {
+      "id": "s5",
+      "prompt": "Physical comedy, already moving in the very first frame: MONGLE is a legless felt dome whose scalloped cream hem stays pressed flat on the floor in EVERY frame — the dome never lifts off the floor, never hops, and nothing (no feet, no stubs, no bumps) ever appears under the hem. With the tall teetering snack tower on its head, MONGLE scoots left toward the glass door by sliding along the shiny tiles like a felt slipper on ice, body wobbling like jelly. The tower sways left and right like a pendulum, wider and wider, and the red cup noodle on the very top tips over further each time, about to fall. MONGLE leans its dome sideways to catch each sway, bead eyes wide. Behind the counter THE CLERK reacts continuously the whole time: he flaps both hands, leans left and right following the tower's sway, and covers his mouth with one hand, never holding still. The tower never falls completely."
+    },
+    {
+      "id": "s1",
+      "prompt": "THE CLERK scans one item with a quick tilt and lifts the folded white plastic bag politely toward NOYA with a warm questioning smile; seated NOYA calmly flicks its cream tail tip once; behind the red basket, MONGLE stays planted flat on the floor with completely smooth armless coral sides, gently squashing and stretching its dome body in place without touching the basket; NO arms, NO legs, NO limbs ever appear on MONGLE."
+    },
+    {
+      "id": "s2",
+      "prompt": "NOYA stays on all four paws like a real cat, smoothly gliding on all four paws left toward the glass door with its tail gently curved holding the milk carton; NOYA NEVER stands upright on two hind legs. MONGLE in the foreground keeps its scalloped cream hem pressed flat on the floor with perfectly smooth armless sides, gently tilting its whole dome slightly forward to gaze at the snacks without touching the basket; NO arms, NO legs, NO feet ever appear."
+    },
+    {
+      "id": "s3",
+      "prompt": "THE CLERK holds up the folded white bag with a gentle questioning tilt of his head; MONGLE's scalloped cream hem stays pressed flat and glued to the floor in EVERY frame and never lifts off the tiles, while its upper coral dome puffs slightly taller and gives one confident forward nod in place; NO feet, NO legs, NO stubs ever appear under MONGLE's hem. Outside the glass door NOYA sits calmly."
+    },
+    {
+      "id": "s4",
+      "prompt": "THE CLERK's hand slides the folded plastic bag back into the wire rack; MONGLE's bead eyes widen and its whole dome stiffens and shrinks a little in a frozen shock, then trembles."
+    },
+    {
+      "id": "s6",
+      "prompt": "The tall snack tower on MONGLE leans dangerously and NOYA catches it with its long tail just in time, steadying it with a small wobble; NOYA looks at MONGLE with half-closed amber eyes and flicks the cream tail tip twice toward the bag rack inside. Snow falls gently. MONGLE has no legs and its hem stays on the ground."
+    },
+    {
+      "id": "s7",
+      "prompt": "THE CLERK holds a big plastic bag wide open, and MONGLE tilts its dome so the snack tower tumbles item by item neatly down into the open bag; MONGLE springs back up lighter and happy. MONGLE's hem stays on the counter top, no legs."
+    },
+    {
+      "id": "s8",
+      "prompt": "MONGLE puffs up proudly, stretching its dome tall and bouncing once in place, felt sparkles twinkling around it; THE CLERK gives a thumbs up with one hand and then his other hand reaches toward the yellow-starburst banana-milk box."
+    },
+    {
+      "id": "s9",
+      "prompt": "THE CLERK smiles warmly and holds out one small yellow banana-milk bottle toward the camera, giving it a little friendly shake as an offer; his face stays calm and smooth, only a gentle smile."
+    },
+    {
+      "id": "s10",
+      "prompt": "MONGLE slowly melts down flat into a wide coral felt cushion on the counter top while the clerk's hand pulls the banana-milk bottle away out of frame; MONGLE's bead eyes droop sadly. Far behind through the glass door, a small NOYA outside perks up its ears and turns its head."
+    },
+    {
+      "id": "s11",
+      "prompt": "THE CLERK hands the yellow banana-milk bottle to NOYA, whose tail curls around it; NOYA sips through the straw with satisfied half-closed eyes and turns to leave; flat melted MONGLE on the counter slowly lifts its eyes toward NOYA and quivers."
+    }
+  ]
+}

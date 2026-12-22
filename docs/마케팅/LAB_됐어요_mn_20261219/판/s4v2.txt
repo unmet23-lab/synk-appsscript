@@ -1,0 +1,15 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF: one panel of a vertical comedy short, a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, bright clean white fluorescent light of a small felt Korean neighborhood convenience store on a snowy winter night.
+
+CHARACTERS (keep identical to the references):
+MONGLE = one smooth coral wool-felt bell-shaped dome with a scalloped hem and a cream running stitch, two small glossy black felt bead eyes. NO nose, NO mouth, NO eyebrows, NO arms, NO hands, NO legs, NO feet. Its sides are smooth and round. Its whole hem lies completely flat on the surface it stands on, all the way round, with a soft contact shadow; nothing sticks out from under the hem.
+NOYA = slim midnight-indigo velvet cat spirit, half-closed amber glass eyes, long tail with a cream tip, NO mouth.
+THE CLERK = a Korean man in his twenties as a felted doll: neat short black hair with a soft fringe, small round black eyes, rosy cheeks, gentle closed smile, white T-shirt under a GREEN store vest with one small blank white name tag.
+
+STORE (the same in every panel): glass automatic door on the LEFT; the beige counter across the middle; a wire rack holding folded plain white plastic bags hangs on the counter's front-left corner; a small black barcode scanner stands on the counter's left end; an open brown cardboard box of small yellow banana-milk bottles with green caps and ONE plain blank yellow starburst sticker stands on the counter's right end; shelves of cup noodles, snack bags and bottles behind THE CLERK; grey floor tiles.
+
+Attached images in order: (1) MONGLE reference. (2) the store counter with the wire rack at its front-left corner: use only its counter panel, rack and bags.
+SCENE (EXTREME CLOSE-UP at floor level in front of the counter): the plain beige counter front fills the ENTIRE background from edge to edge; no shelves, no door, no window, no store interior, no person's face, head, body or vest is visible anywhere. LEFT THIRD: the wire rack with folded plain white plastic bags; ONE felted hand and a short piece of forearm come straight down from the top edge of the frame and push one folded white bag back down into the rack. RIGHT TWO THIRDS: MONGLE's dome, very large, its two bead eyes turned toward the bag, its hem just visible at the bottom on the grey tiles. MONGLE does not touch the rack or the hand.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered (plain wall). Keep faces away from the bottom 15%. Only the characters named in the scene appear, each exactly once. Absolutely NO text, letters, numbers, brand logos, writing on products or signs, speech bubbles, emoji, sparkles or watermarks anywhere.

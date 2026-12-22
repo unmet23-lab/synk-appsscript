@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a29d02-4c21-7ba3-a475-50bdad6996a2"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one wide shot with the same store layout, Noya entering on all fours, and Mongle flattened beside the snack bag.","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Noya approaches the clerk’s banana milk while flattened Mongle rests beside the snack bag in the snowy-night felt store.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":49355,"cached_input_tokens":33396,"cache_write_input_tokens":0,"output_tokens":1217,"reasoning_output_tokens":0}}
