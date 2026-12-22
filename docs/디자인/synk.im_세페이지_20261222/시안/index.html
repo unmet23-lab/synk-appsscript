@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>synk.im 세 쪽 새 시안</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:'SUIT';src:url(fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box;margin:0}
+body{font-family:'SUIT',sans-serif;letter-spacing:-.02em;color:#0a0a0a;background:#fff;word-break:keep-all;--pad:clamp(20px,3.4vw,48px)}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+header{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:88px;padding:0 var(--pad)}
+header nav{display:flex;gap:30px;font-size:17px;font-weight:600}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.four a{position:relative;display:block}
+.four img{width:100%;height:auto}
+.four span{display:block;padding:14px 0 0 var(--pad);font-size:17px;font-weight:600}
+.four a+a span{padding-left:16px}
+section{padding:96px 0 0}
+.head{display:flex;align-items:end;justify-content:space-between;gap:48px;padding:0 var(--pad) 30px}
+.head h2{font-size:clamp(48px,8.1vw,124px);font-weight:800;letter-spacing:-.06em;line-height:1;margin-left:-.04em;white-space:nowrap}
+.head p{max-width:27em;font-size:18px;line-height:1.6}
+.look{display:flex;gap:4px;background:#0a0a0a}
+.view{position:relative;display:block;overflow:hidden;background:#0a0a0a;--h:calc((100vw - 4px)/2.0621);height:var(--h)}
+.pc{width:calc(var(--h)*1.6)}
+.mo{width:calc(var(--h)*.4621)}
+.view iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none}
+.pc iframe{width:1440px;height:900px;transform:scale(calc(tan(atan2(var(--h),900px))))}
+.mo iframe{width:390px;height:844px;transform:scale(calc(tan(atan2(var(--h),844px))))}
+.open{display:flex;align-items:center;gap:12px;padding:0 var(--pad);min-height:88px;font-size:34px;font-weight:300;letter-spacing:-.05em}
+.open:hover,.open:focus-visible{font-weight:800}
+.open::after{content:'';width:12px;height:12px;border:solid;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.ref{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:8px var(--pad) 0}
+.ref img{width:100%;height:auto}
+.ref figcaption{margin-top:14px;font-size:16px;line-height:1.6}
+.ref b{display:block;font-size:18px}
+.ref a{font-weight:700}
+.note{max-width:46em;padding:26px var(--pad) 0;font-size:17px;line-height:1.65}
+table{border-collapse:collapse;font-size:18px;width:100%;font-variant-numeric:tabular-nums}
+#num{padding:110px var(--pad) 90px}
+th,td{text-align:left;padding:15px 0;border-bottom:1px solid #0a0a0a;font-weight:400}
+thead th,tbody th{font-weight:800}
+#num .note{padding-left:0}
+@media (max-width:760px){
+  header nav{gap:16px;font-size:15px}
+  .four{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .four span,.four a+a span{padding:10px 0 18px 14px;font-size:15px}
+  section{padding-top:56px}
+  .head{display:block}.head p{margin-top:16px;font-size:17px}
+  .look{flex-wrap:wrap}
+  .pc{--h:calc(100vw/1.6)}
+  .mo{--h:calc(100vw*1.3);margin:0 auto}
+  .open{font-size:27px}
+  .ref{grid-template-columns:1fr}
+  table{font-size:15px}
+}
+</style>
+</head>
+<body>
+<header><img src="img/synk-master-dark.svg" alt="SYNK" width="97" height="24"><nav><a href="#ent">엔터테인먼트</a><a href="#shift">SHIFT</a><a href="#solio">솔리오</a></nav></header>
+
+<div class="four">
+  <a href="https://synk.im/" target="_blank" rel="noopener"><img src="img/top-home.webp" alt="새로 바꾼 synk.im 홈의 첫 화면" width="1440" height="900"><span>새로 바꾼 홈</span></a>
+  <a href="ent.html" target="_blank"><img src="img/top-ent.webp" alt="엔터테인먼트 시안의 첫 화면" width="1440" height="900"><span>엔터테인먼트</span></a>
+  <a href="shift.html" target="_blank"><img src="img/top-shift.webp" alt="SHIFT 시안의 첫 화면" width="1440" height="900"><span>SHIFT</span></a>
+  <a href="solio.html" target="_blank"><img src="img/top-solio.webp" alt="솔리오 시안의 첫 화면" width="1440" height="900"><span>솔리오</span></a>
+</div>
+
+<section id="ent">
+  <div class="head"><h2>엔터테인먼트</h2><p>NOCTIN과 RIVET 여덟 명, 캐릭터 여섯이 한 무대에 다 섭니다. 사람이나 그룹 이름을 가리키면 그 이름이 화면을 채웁니다. 작품 줄은 가리킨 줄만 영상이 열립니다.</p></div>
+  <div class="look"><a class="view pc" href="ent.html" target="_blank" aria-label="엔터테인먼트 시안을 PC 크기로 열기"><iframe src="ent.html" title="엔터테인먼트 PC" loading="lazy" scrolling="no" tabindex="-1"></iframe></a><a class="view mo" href="ent.html" target="_blank" aria-label="엔터테인먼트 시안의 휴대폰 화면"><iframe src="ent.html" title="엔터테인먼트 휴대폰" loading="lazy" scrolling="no" tabindex="-1"></iframe></a></div>
+  <a class="open" href="ent.html" target="_blank">엔터테인먼트 크게 보기</a>
+  <div class="ref">
+    <figure><img src="/ref/huxley-cast.jpg" alt="Huxley Saga의 인물 화면" loading="lazy"><figcaption><b>Huxley Saga</b>인물을 큰 무대에 세우고 아래 작은 줄에서 고른다.<br><a href="https://www.awwwards.com/sites/huxley-saga" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.11.26</a></figcaption></figure>
+    <figure><img src="/ref/dulcedo.jpg" alt="Dulcedo의 낱말 줄" loading="lazy"><figcaption><b>Dulcedo</b>큰 낱말 줄에서 지금 것만 검은 띠가 되고 사진이 나온다.<br><a href="https://www.awwwards.com/sites/dulcedo" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.02.24</a></figcaption></figure>
+    <figure><img src="/ref/ent-20261208.jpg" alt="12월에 만든 엔터 시안" loading="lazy"><figcaption><b>12월 16일에 「너무 훌륭하다」고 하신 시안</b>순흑 무대와 가리킨 줄만 검게 바뀌는 큰 낱말 줄을 이어 썼다.</figcaption></figure>
+  </div>
+</section>
+
+<section id="shift">
+  <div class="head"><h2>SHIFT</h2><p>Shift 키를 누르면 화면의 검정과 하양이 뒤집히고 문장이 바뀝니다. 실제 키보드와 화면 속 키가 모두 됩니다. Shift를 누른 채 S, M, A를 누르면 솔리오, 모티프, 아카데미로 갑니다.</p></div>
+  <div class="look"><a class="view pc" href="shift.html" target="_blank" aria-label="SHIFT 시안을 PC 크기로 열기"><iframe src="shift.html" title="SHIFT PC" loading="lazy" scrolling="no" tabindex="-1"></iframe></a><a class="view mo" href="shift.html" target="_blank" aria-label="SHIFT 시안의 휴대폰 화면"><iframe src="shift.html" title="SHIFT 휴대폰" loading="lazy" scrolling="no" tabindex="-1"></iframe></a></div>
+  <a class="open" href="shift.html" target="_blank">SHIFT 크게 보기</a>
+  <div class="ref">
+    <figure><img src="/ref/oryzo-stage.jpg" alt="Oryzo AI의 어두운 무대" loading="lazy"><figcaption><b>Oryzo AI</b>어두운 무대에 물건 하나만 세우고 글은 짧은 한 문장이다.<br><a href="https://www.awwwards.com/sites/oryzo-ai" target="_blank" rel="noopener">Awwwards 이달의 사이트 2026.04</a></figcaption></figure>
+    <figure><img src="/ref/fourmula.jpg" alt="Fourmula AI의 낱말 줄" loading="lazy"><figcaption><b>Fourmula AI</b>큰 낱말이 줄로 서고 지금 것만 진하다.<br><a href="https://www.awwwards.com/sites/fourmula-ai" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2026.05.02, 7.27점</a></figcaption></figure>
+  </div>
+  <p class="note">키보드로 여는 첫 화면은 수상작에서 찾지 못했습니다. 이름이 곧 키라는 데서 새로 지은 부분이라, 이 자리는 증명된 본보기 없이 보여 드립니다.</p>
+</section>
+
+<section id="solio">
+  <div class="head"><h2>솔리오</h2><p>불 꺼진 사무실에서 솔리오가 먼저 깨고 아침이 옵니다. 그 아래 앱 화면은 PC와 휴대폰 모두에서 진짜 앱처럼 눌리고, 케이크 수를 바꾸면 견적이 바로 따라 바뀝니다.</p></div>
+  <div class="look"><a class="view pc" href="solio.html" target="_blank" aria-label="솔리오 시안을 PC 크기로 열기"><iframe src="solio.html" title="솔리오 PC" loading="lazy" scrolling="no" tabindex="-1"></iframe></a><a class="view mo" href="solio.html" target="_blank" aria-label="솔리오 시안의 휴대폰 화면"><iframe src="solio.html" title="솔리오 휴대폰" loading="lazy" scrolling="no" tabindex="-1"></iframe></a></div>
+  <a class="open" href="solio.html" target="_blank">솔리오 크게 보기</a>
+  <div class="ref">
+    <figure><img src="/ref/oryzo.jpg" alt="Oryzo AI의 첫 화면" loading="lazy"><figcaption><b>Oryzo AI</b>제품 이름과 장면 하나로 첫 화면을 끝낸다. 검은 무대의 케이크도 여기서 왔다.<br><a href="https://www.awwwards.com/sites/oryzo-ai" target="_blank" rel="noopener">Awwwards 이달의 사이트 2026.04</a></figcaption></figure>
+    <figure><img src="/ref/affinity.jpg" alt="Affinity의 앱 화면" loading="lazy"><figcaption><b>Affinity</b>앱을 크게 펼치고 바로 아래 낱말로 화면을 바꾼다.<br><a href="https://winners.webbyawards.com/winners/websites-and-mobile-sites/features-design/best-visual-design-function?years=0" target="_blank" rel="noopener">웨비 어워드 2026 시각 디자인 이용자상</a></figcaption></figure>
+    <figure><img src="/ref/morenutrition.jpg" alt="More Nutrition의 첫 화면" loading="lazy"><figcaption><b>More Nutrition</b>큰 이름, 실물 하나, 굵은 숫자만으로 상품을 보인다.<br><a href="https://www.awwwards.com/sites/more-nutrition" target="_blank" rel="noopener">Awwwards 오늘의 사이트 2025.11.03</a></figcaption></figure>
+  </div>
+</section>
+
+<section id="num">
+  <table>
+    <thead><tr><th scope="col">PC 화면</th><th scope="col">지금 글자 수</th><th scope="col">새 시안</th><th scope="col">지금 길이</th><th scope="col">새 시안</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">엔터테인먼트</th><td>744</td><td>470</td><td>4,605px</td><td>4,500px</td></tr>
+      <tr><th scope="row">SHIFT</th><td>1,284</td><td>464</td><td>6,162px</td><td>4,613px</td></tr>
+      <tr><th scope="row">솔리오</th><td>7,898</td><td>800</td><td>16,073px</td><td>6,061px</td></tr>
+    </tbody>
+  </table>
+  <p class="note">문장은 synk.im과 솔리오 앱에 이미 있는 글에서 골랐고, 새로 쓴 문장은 SHIFT 첫 화면의 「Shift 키를 눌러 보세요.」 하나입니다. 작품, 강의, 가격 옆의 짧은 설명은 이미 정해진 사실을 줄여 적었습니다. 앱 화면은 지금 판에서 새로 찍었고, 자판과 케이크, 밤에서 아침이 되는 사무실은 블렌더로 새로 구웠습니다.</p>
+</section>
+</body>
+</html>

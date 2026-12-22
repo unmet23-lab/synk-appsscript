@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>솔리오 | 새 시안</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="base.css">
+<style>
+.go{display:inline-flex;align-items:center;min-height:44px;gap:10px;white-space:nowrap}
+.go::after{content:'';flex:none;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:3px}
+.go.down::after{transform:rotate(135deg);margin-top:-5px}
+.hd{display:flex;align-items:center;gap:30px;min-height:88px;padding:0 var(--pad)}
+.hd h2{font-size:17px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.hd p{font-size:17px;letter-spacing:-.02em;margin-right:auto;text-wrap:balance}
+.hd a{font-size:17px;font-weight:600;letter-spacing:-.02em}
+.anchor{position:relative;display:block;height:0;overflow:hidden}
+/* 고른 것은 같은 색에서 굵기로만 알린다. 굵은 폭을 미리 잡아 옆의 글이 밀리지 않는다 */
+.w8{display:grid;letter-spacing:-.05em;font-weight:300;line-height:1.2;padding:8px 0;white-space:nowrap}
+.w8::after{content:attr(data-w);height:0;overflow:hidden;visibility:hidden;font-weight:800}
+.w8[aria-pressed=true]{font-weight:800}
+
+/* 1. 불 꺼진 사무실에서 아침으로. 창에서 먼 글일수록 빛이 늦게 닿아 늦게 검어진다 */
+.dawn{position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden;background:#a4978a;color:#0a0a0a}
+.dawn picture,.dawn video{position:absolute;inset:0;width:100%;height:100%}
+.dawn picture img,.dawn video{width:100%;height:100%;object-fit:cover;object-position:35% 50%}
+.dawn .pm0{opacity:0}
+.dawn.pm{background:#0b0d12}
+.dawn.pm .pm0{opacity:1}
+.dawn video{opacity:0}
+.dawn video.on{opacity:1}
+.top,.top nav{color:inherit}
+.top nav [aria-current]{font-weight:800}
+.top .logo{position:relative}
+.top .logo img,.top nav,.dawn .foot{transition:opacity .4s,color .4s,background-color .4s}
+.top .logo .l{position:absolute;left:0;top:10px;opacity:0}
+.n1 .top .logo .l{opacity:1}
+.n1 .top .logo .d{opacity:0}
+.n2 .top nav{color:#fff}
+.dawn .foot{position:absolute;z-index:3;left:0;right:0;bottom:0;height:76px;display:flex;align-items:center;gap:30px;padding:0 var(--pad)}
+.n3.dawn .foot{color:#fff}
+/* 아침 바닥에 드리운 그림자 위에서도 글이 읽히게 아주 옅은 빛을 얹는다 */
+.dawn::after{content:'';position:absolute;z-index:2;inset:auto 0 0;height:170px;background:linear-gradient(to top,rgba(255,255,255,.26) 76px,transparent);pointer-events:none;transition:opacity .4s}
+.n3.dawn::after{opacity:0}
+.dawn .foot h1{margin-right:auto}
+.dawn .foot .go{font-size:28px;font-weight:700;letter-spacing:-.05em}
+.dawn .foot .go::after{width:11px;height:11px;border-width:2.5px 2.5px 0 0;margin-top:-7px}
+.dawn .pause{margin-right:-15px}
+.dawn.held .pause .p{display:block}
+.dawn.held .pause .s{display:none}
+
+/* 2. 앱을 틀 없이 실제 크기로 펼친다. 앱 안의 탭과 줄을 누르면 앱처럼 바뀐다 */
+.app{background:#fff}
+.scr{position:relative;aspect-ratio:1440/812;overflow:hidden;background:#f4f5f7;--ry:17.87vw;--b:1.74vw}
+.scr[data-v=today]{--b:0vw}
+@media (min-aspect-ratio:17/10){.scr{aspect-ratio:2;--ry:17.65vw}}
+.scr picture{position:absolute;inset:0 0 auto;opacity:0;visibility:hidden}
+.scr picture.was{opacity:1;visibility:visible}
+.scr picture.on{opacity:1;visibility:visible;z-index:1}
+.scr img{width:100%;height:auto}
+.scr button{position:absolute;z-index:2;border-radius:8px}
+.scr .t{top:0;height:5.07vw}
+.scr .t[data-go=today]{left:19.2vw;width:calc(3.8vw + var(--b))}
+.scr .t[data-go=office]{left:calc(23vw + var(--b));width:4.6vw}
+.scr .t[data-go=shop]{left:calc(27.6vw + var(--b));width:5vw}
+.scr .r{left:8.52vw;top:var(--ry);width:34.1vw;height:6.02vw;transition:background-color .2s}
+.scr .r[data-go=today-2]{top:calc(var(--ry) + 6.087vw)}
+.scr .r[data-go=today-3]{top:calc(var(--ry) + 12.174vw)}
+.scr .r[hidden],.scr .b{display:none}
+@media (hover:hover){.scr .r:hover{background:rgba(10,10,10,.045)}}
+.pick{display:flex;align-items:center;gap:34px;min-height:88px;padding:0 var(--pad)}
+.app .pick{position:sticky;bottom:0;z-index:3;background:#fff}
+.pick .fact{margin-right:auto;font-weight:500;text-wrap:balance}
+.pick .w8{font-size:34px}
+.pick .topper{font-weight:600}
+.pick .unit{margin:0 0 0 auto}
+@media (hover:hover){.pick .topper:hover{font-weight:800}}
+
+/* 3. 견적: 수량과 토퍼를 바꾸면 케이크와 금액이 함께 바뀐다 */
+.order{--W:min(36vw,58vh);--W:min(36vw,58svh);--k:1;position:relative;height:100vh;height:100svh;min-height:620px;background:#0a0a0a;color:#fff;overflow:hidden}
+.order[data-n="2"]{--k:.76}
+.order[data-n="3"]{--k:.67}
+.order[data-n="4"]{--k:.6}
+.order[data-n="5"]{--k:.516}
+.ask{padding:0 var(--pad);margin:.1em 0 0 -.03em;font-size:min(3.2vw,5.6vh);font-size:min(3.2vw,5.6svh);font-weight:300;letter-spacing:-.05em;line-height:1.36}
+.ask span{display:block}
+.ask b{font-weight:800}
+.sum{position:relative;z-index:1;padding:0 var(--pad);margin-left:-.05em;font-size:min(14.2vw,23vh);font-size:min(14.2vw,23svh);font-weight:800;letter-spacing:-.06em;line-height:1.12;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cakes{position:absolute;z-index:2;isolation:isolate;right:calc(var(--pad) - .6vw);bottom:88px;width:var(--W);aspect-ratio:1040/1037;pointer-events:none}
+.cakes i{--x:calc(var(--i)*var(--k)*-100%);--y:0%;position:absolute;inset:0;transform-origin:100% 100%;transform:translate(var(--x),var(--y)) scale(var(--k));transition:transform .5s cubic-bezier(.3,0,.1,1),opacity .3s}
+.cakes i.no{opacity:0;transform:translate(var(--x),calc(var(--y) + 5%)) scale(calc(var(--k)*.86))}
+.cakes img{position:absolute;inset:0;width:100%;height:100%;transition:opacity .25s}
+.order:not(.top1) .cakes .tp,.order.top1 .cakes .no-tp{opacity:0}
+.order .pick{position:absolute;left:0;right:0;bottom:0;height:88px}
+.qty{display:flex;align-items:center;gap:6px;font-size:34px;letter-spacing:-.05em}
+.qty output{min-width:2.05em;text-align:center;font-weight:800}
+.qty button{width:44px;height:44px;position:relative}
+.qty button::before,.qty button[data-d="1"]::after{content:'';position:absolute;left:12px;right:12px;top:21px;height:2px;background:currentColor}
+.qty button[data-d="1"]::after{transform:rotate(90deg)}
+.qty button:disabled{opacity:.3;cursor:default}
+
+/* 4. 도구: 한 줄에 하나, 올린 줄만 검게 */
+.tools{background:#fff;padding:22px 0}
+.line{display:grid;grid-template-columns:50vw 1fr auto;align-items:center;padding:0 var(--pad);height:min(8.4vw,15.2vh);height:min(8.4vw,15.2svh);min-height:64px;color:#0a0a0a}
+.line b{font-weight:300;font-size:min(6.6vw,12vh);font-size:min(6.6vw,12svh);letter-spacing:-.06em;line-height:1.1;margin-left:-.045em;white-space:nowrap}
+.line .fact{font-weight:500}
+.tools .line .fact{font-size:max(20px,1.55vw);letter-spacing:-.03em}
+.line::after{content:'';grid-column:3;width:13px;height:13px;border:solid currentColor;border-width:2.5px 2.5px 0 0;transform:rotate(45deg);margin-right:4px}
+.line:focus-visible{outline:0;background:#0a0a0a;color:#fff}
+.line:focus-visible b{font-weight:800}
+@media (hover:hover){.line:hover{background:#0a0a0a;color:#fff}.line:hover b{font-weight:800}}
+
+/* 5. 내려받기: 두 칸이 흑백으로 맞붙는다 */
+.get{display:grid;grid-template-columns:1fr 1fr}
+.get>*{display:flex;flex-direction:column;justify-content:space-between;gap:min(8vw,15vh);gap:min(8vw,15svh);padding:30px var(--pad) 24px;min-width:0;position:relative}
+.get .k{background:#0a0a0a;color:#fff}
+.get .w{background:#fff;color:#0a0a0a;border-top:1px solid #0a0a0a}
+.get .os{font-family:var(--latin);font-weight:700;font-size:min(9.6vw,20vh);font-size:min(9.6vw,20svh);letter-spacing:-.06em;line-height:1.05;margin-left:-.045em}
+.get .f{display:flex;align-items:center;flex-wrap:wrap;gap:4px 34px}
+.get .f .fact{margin-right:auto;font-weight:500}
+.get .f a{font-size:34px;font-weight:600;letter-spacing:-.05em}
+.get .f .go::after{width:13px;height:13px;border-width:2.5px 2.5px 0 0;margin-top:-9px}
+.get .w .f a::before{content:'';position:absolute;inset:0}
+@media (hover:hover){.get .f a:hover{font-weight:800}}
+.more{display:flex;align-items:center;flex-wrap:wrap;gap:0 30px;min-height:88px;padding:0 var(--pad);font-size:17px;letter-spacing:-.02em;font-weight:600;border-top:1px solid #0a0a0a}
+.more p{margin-right:auto;font-weight:400;text-wrap:balance}
+.more a{padding:10px 0}
+
+/* 끝 칸: 검은 칸은 굵게, 흰 칸은 가늘게 */
+.end .k .big{font-weight:800}
+.end .w .big{font-weight:300}
+
+/* 6. 상담 */
+.help{background:#0a0a0a;color:#fff;padding-bottom:22px}
+.help .line{color:#fff;height:min(6.3vw,12vh);height:min(6.3vw,12svh)}
+.help .line b{font-size:min(4.6vw,8.6vh);font-size:min(4.6vw,8.6svh)}
+.help .line:focus-visible{background:#fff;color:#0a0a0a}
+@media (hover:hover){.help .line:hover{background:#fff;color:#0a0a0a}}
+
+/* 7. 자주 묻는 질문 */
+.qa{background:#fff;padding-bottom:30px}
+.qa details{padding:0 var(--pad)}
+.qa summary{display:flex;align-items:center;gap:24px;min-height:76px;cursor:pointer;list-style:none;font-size:34px;letter-spacing:-.05em;line-height:1.25;font-weight:300}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary::after{content:'';flex:none;width:12px;height:12px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-6px 4px 0 auto}
+.qa [open] summary{font-weight:800}
+.qa [open] summary::after{transform:rotate(-135deg);margin-top:6px}
+@media (hover:hover){.qa summary:hover{font-weight:800}}
+.qa .a{max-width:46em;padding:2px 0 30px;font-size:17px;letter-spacing:-.015em;line-height:1.75}
+.qa .a p+p,.qa .a ol+p,.qa .a p+ol{margin-top:14px}
+.qa .a strong{font-weight:700}
+.qa .a a{font-weight:700}
+.qa .a ol{list-style:none}
+.qa .a li{display:grid;grid-template-columns:2em 1fr;margin-top:8px}
+
+.m-only{display:none}
+@media (max-width:1180px) and (orientation:landscape){.hd,.pick,.more{font-size:15px}.hd h2,.hd p,.hd a{font-size:15px}}
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  .m-only{display:inline}
+  .top .lang{display:none}
+  .hd{flex-wrap:wrap;gap:0 22px;min-height:0;padding:18px var(--pad) 8px}
+  .hd h2{margin-right:auto}
+  .hd p{flex:1 0 100%;order:3;line-height:1.5;padding:2px 0 8px;margin:0}
+  .hd h2,.hd p,.hd a,.more{font-size:15px}
+  .dawn picture,.dawn video{height:calc(100% - 132px)}
+  /* 벽 글자의 가운데가 늘 화면 가운데에 온다. 아주 긴 휴대폰은 따로 잡은 그림을 위에 맞춘다 */
+  .dawn{--s:max(100vh - 132px,468px);--s:max(100svh - 132px,468px)}
+  .dawn picture img,.dawn video{object-position:clamp(min(0px,100vw - var(--s)*1.0753),50vw - var(--s)*.495,0px) 50%}
+  .dawn .foot{height:132px;flex-wrap:wrap;align-content:center;gap:0 22px;background:#fff;font-size:15px}
+  .n3.dawn .foot{background:#0a0a0a}
+  .dawn::after{content:none}
+  .dawn .foot h1{flex:1 0 100%}
+  .dawn .foot .go{font-size:21px}
+  .dawn .foot .go::after{width:9px;height:9px;border-width:2px 2px 0 0;margin-top:-5px}
+  .dawn .pause{margin-left:auto}
+  /* 앱의 좁은 창 그대로다. 줄을 누르면 그 일이 열리고 「목록」, 위아래 화살표, 위의 세 탭도 앱처럼 눌린다 */
+  .scr{width:100%;aspect-ratio:460/640;max-height:calc(100vh - 142px);max-height:calc(100svh - 142px);--u:calc(100vw/460)}
+  .scr button{border-radius:0;-webkit-tap-highlight-color:transparent}
+  .scr button:active{background:rgba(10,10,10,.05)}
+  .scr .t{top:calc(56*var(--u));height:calc(52*var(--u))}
+  .scr .t[data-go=today]{left:0;width:calc(54*var(--u))}
+  .scr .t[data-go=office]{left:calc(54*var(--u));width:calc(62*var(--u))}
+  .scr .t[data-go=shop]{left:calc(116*var(--u));width:calc(70*var(--u))}
+  .scr:not([data-v=today]) .t[data-go=today]{width:calc(77*var(--u))}
+  .scr:not([data-v=today]) .t[data-go=office]{left:calc(77*var(--u))}
+  .scr:not([data-v=today]) .t[data-go=shop]{left:calc(139*var(--u))}
+  .scr .r{left:0;width:100%;top:calc(263*var(--u));height:calc(87.5*var(--u))}
+  .scr .r[data-go=today-2]{top:calc(350.5*var(--u))}
+  .scr .r[data-go=today-3]{top:calc(438*var(--u))}
+  .scr:not([data-p=today]) .r{display:none}
+  .scr[data-p|=today]:not([data-p=today]) .b{display:block;top:calc(109*var(--u));height:calc(51*var(--u));width:calc(48*var(--u))}
+  .scr .b[data-step="-1"]{left:calc(357*var(--u))}
+  .scr .b[data-step="1"]{left:calc(405*var(--u))}
+  .scr[data-p|=today]:not([data-p=today]) .b.back{left:0;width:calc(92*var(--u))}
+  .app .pick{position:static}
+  .pick{flex-wrap:wrap;gap:0 24px;padding:12px var(--pad) 16px;min-height:0}
+  .pick .fact{flex:1 0 100%;min-height:4.5em}
+  .pick .w8{font-size:27px}
+  .order{--W:80vw;height:auto;min-height:0;padding-bottom:calc(80vw + 112px)}
+  .order[data-n="2"]{--k:.66}
+  .order[data-n="3"]{--k:.57}
+  .order[data-n="4"]{--k:.53}
+  .order[data-n="5"]{--k:.44}
+  [data-n="2"] i:nth-child(n+2){--x:-34%;--y:-33%;z-index:-1}
+  [data-n="3"] i:nth-child(n+2){--x:-43%}
+  [data-n="3"] i:nth-child(n+3){--x:-21.5%;--y:-41%;z-index:-1}
+  [data-n="4"] i:nth-child(n+2){--x:-47%}
+  [data-n="4"] i:nth-child(n+3){--x:0%;--y:-43%;z-index:-1}
+  [data-n="4"] i:nth-child(n+4){--x:-47%}
+  [data-n="5"] i:nth-child(2){--x:-28%}
+  [data-n="5"] i:nth-child(3){--x:-56%}
+  [data-n="5"] i:nth-child(n+4){--x:-14%;--y:-32%;z-index:-1}
+  [data-n="5"] i:nth-child(5){--x:-42%}
+  .ask{font-size:min(6.5vw,46px);margin-top:.3em}
+  .ask span{display:inline}
+  .sum{font-size:min(20.4vw,170px);line-height:1.3}
+  .cakes{right:4vw;bottom:100px}
+  .order .pick{height:100px;flex-wrap:wrap;align-content:center;gap:0;padding:0 var(--pad)}
+  .pick .unit{order:-1;flex:1 0 100%;margin:0;min-height:0}
+  .qty{font-size:27px;margin-left:-12px;margin-right:auto}
+  .line,.help .line{grid-template-columns:1fr auto;height:auto;padding:11px var(--pad) 13px;min-height:0}
+  .line::after{grid-area:1/2;width:11px;height:11px}
+  .line b{font-size:min(12.6vw,96px)}
+  .help .line b{font-size:min(7.4vw,62px);line-height:1.25}
+  .line .fact,.tools .line .fact{grid-column:1/-1;padding-top:2px;font-size:15px;letter-spacing:-.02em;text-wrap:balance}
+  .get{grid-template-columns:1fr;min-height:0}
+  .get>*{gap:58px;padding:22px var(--pad) 16px}
+  .get .os{font-size:19vw}
+  .get .f .fact{flex:1 0 100%}
+  .get .f a{font-size:27px}
+  .more{padding:16px var(--pad)}
+  .more p{flex:1 0 100%;padding-bottom:6px}
+  .qa summary{font-size:22px;min-height:64px;letter-spacing:-.04em}
+  .qa .a{font-size:16px}
+}
+@media (max-width:1100px) and (max-aspect-ratio:1/2){.dawn picture img,.dawn video{object-position:clamp(min(0px,100vw - var(--s)*.578),20px - var(--s)*.0347,0px) 0}}
+</style>
+</head>
+<body>
+<main id="main">
+<section class="dawn" id="top" aria-label="솔리오">
+  <picture><source media="(max-width:1100px) and (max-aspect-ratio:1/2)" srcset="img/dawn-day-m.webp" width="1000" height="1730"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/dawn-day-s.webp" width="1400" height="1302"><img src="img/dawn-day.webp" alt="벽에 솔리오라고 적힌 아침 사무실에서 여섯 친구가 각자의 책상에 앉아 있습니다" width="2560" height="1302" fetchpriority="high" decoding="async"></picture>
+  <picture class="pm0" aria-hidden="true"><source media="(max-width:1100px) and (max-aspect-ratio:1/2)" srcset="img/dawn-night-m.webp" width="1000" height="1730"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/dawn-night-s.webp" width="1400" height="1302"><img src="img/dawn-night.webp" alt="" width="2560" height="1302" decoding="async"></picture>
+  <video class="in" muted playsinline preload="none" data-s="media/dawn.mp4" data-p="media/dawn-s.mp4" data-m="media/dawn-m.mp4" aria-hidden="true" tabindex="-1"></video>
+  <video class="lp" muted playsinline loop preload="none" data-s="media/morning.mp4" data-p="media/morning-s.mp4" data-m="media/morning-m.mp4" aria-hidden="true" tabindex="-1"></video>
+  <header class="top">
+    <a class="logo" href="https://synk.im/" aria-label="SYNK"><img class="d" width="97" height="24" src="img/synk-master-dark.svg" alt="" decoding="async"><img class="l" width="97" height="24" src="img/synk-master-white.svg" alt="" decoding="async"></a>
+    <nav id="gnb" aria-label="주 메뉴"><a href="ent.html">엔터테인먼트</a><a href="shift.html" aria-current="true">SHIFT</a><a href="https://synk.im/founder/">회사 소개</a><span class="lang"><b aria-current="true">한글</b><a href="https://synk.im/en/shift/" hreflang="en" lang="en">ENG</a><a href="https://synk.im/reserve/?lang=mn&amp;from=synk-nav" hreflang="mn" lang="mn">MN</a></span></nav>
+  </header>
+  <div class="foot">
+    <h1 class="fact">1인 사업자를 위한 AI 업무용 PC 앱, 솔리오</h1>
+    <a class="fact go down" href="#solio-trial">무료 웹 체험</a><a class="fact go down" href="#platform">PC 앱 내려받기</a>
+    <button class="pause" type="button" hidden aria-label="첫 화면 영상 멈춤" data-stop="첫 화면 영상 멈춤" data-play="첫 화면 영상 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+  </div>
+</section>
+<script>
+/* 스크립트가 있으면 밤에서 시작한다. 없거나 움직임을 줄이면 아침 장면이 그대로 보인다 */
+(() => { const q = new URLSearchParams(location.search); if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connection && navigator.connection.saveData) && !q.has('day')) document.getElementById('top').classList.add('pm', 'n1', 'n2', 'n3'); })();
+</script>
+
+<section class="app" id="features" aria-labelledby="h-app"><span class="anchor" id="tour"></span>
+  <h2 id="h-app" class="vh">솔리오 화면 미리보기</h2>
+  <div class="scr" data-v="today" data-p="today">
+    <picture class="on" data-p="today"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/app-list-m.webp" width="1150" height="1600"><source media="(min-aspect-ratio:17/10)" srcset="img/app-today-w.webp" width="2560" height="1280"><img src="img/app-today.webp" alt="솔리오의 오늘 화면. 오늘 직접 하실 일 세 가지가 급한 순서로 놓여 있고, 하나를 고르면 답장 초안과 확인할 내용이 열립니다" width="2560" height="1444" loading="lazy" decoding="async"></picture>
+    <picture data-p="today-1"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/app-today-1-m.webp" width="1150" height="1600"><source media="(min-aspect-ratio:17/10)" srcset="img/app-today-w.webp" width="2560" height="1280"><img src="img/app-today.webp" alt="견적 문의에 보낼 답장 초안을 연 화면" width="2560" height="1444" loading="lazy" decoding="async"></picture>
+    <picture data-p="today-2"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/app-today-2-m.webp" width="1150" height="1600"><source media="(min-aspect-ratio:17/10)" srcset="img/app-today-2-w.webp" width="2560" height="1280"><img src="img/app-today-2.webp" alt="잔금 안내를 열어 확정한 견적과 받은 돈을 맞춰 본 화면" width="2560" height="1444" loading="lazy" decoding="async"></picture>
+    <picture data-p="today-3"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/app-today-3-m.webp" width="1150" height="1600"><source media="(min-aspect-ratio:17/10)" srcset="img/app-today-3-w.webp" width="2560" height="1280"><img src="img/app-today-3.webp" alt="납품 파일 세 개와 보낼 문안을 확인하는 화면" width="2560" height="1444" loading="lazy" decoding="async"></picture>
+    <picture data-p="office"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/app-office-m.webp" width="1150" height="1600"><source media="(min-aspect-ratio:17/10)" srcset="img/app-office-w.webp" width="2560" height="1280"><img src="img/app-office.webp" alt="솔리오의 사무실 화면. 여섯 친구가 맡은 자리에서 확인할 것을 알려 줍니다" width="2560" height="1444" loading="lazy" decoding="async"></picture>
+    <picture data-p="shop"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/app-shop-m.webp" width="1150" height="1600"><source media="(min-aspect-ratio:17/10)" srcset="img/app-shop-w.webp" width="2560" height="1280"><img src="img/app-shop.webp" alt="솔리오의 내 가게 화면. 브랜드 이름과 업종, 손님, 상품과 가격이 정리되어 있습니다" width="2560" height="1444" loading="lazy" decoding="async"></picture>
+    <button class="t" type="button" data-go="today" aria-hidden="true" tabindex="-1"></button>
+    <button class="t" type="button" data-go="office" aria-hidden="true" tabindex="-1"></button>
+    <button class="t" type="button" data-go="shop" aria-hidden="true" tabindex="-1"></button>
+    <button class="r" type="button" aria-pressed="true" data-go="today" data-m="today-1" aria-label="문의 2건에 답하기"></button>
+    <button class="r" type="button" aria-pressed="false" data-go="today-2" aria-label="박지훈님께 잔금 안내하기"></button>
+    <button class="r" type="button" aria-pressed="false" data-go="today-3" aria-label="이도윤님 납품 파일 3개 확인하기"></button>
+    <button class="b back" type="button" data-go="today" aria-label="목록으로 돌아가기"></button>
+    <button class="b" type="button" data-step="-1" data-go="today-1" aria-label="앞 일"></button>
+    <button class="b" type="button" data-step="1" data-go="today-2" aria-label="다음 일"></button>
+  </div>
+  <div class="pick" role="group" aria-label="솔리오의 세 자리">
+    <p class="fact"><span aria-live="polite">오늘 해야 할 일을 급한 순서로 추려 두고, 놓치는 업무 없이 하나씩 마칩니다.</span> 화면 속 이름과 수치는 예시입니다.</p>
+    <button class="w8" type="button" aria-pressed="true" data-go="today" data-w="오늘" data-f="오늘 해야 할 일을 급한 순서로 추려 두고, 놓치는 업무 없이 하나씩 마칩니다.">오늘</button><button class="w8" type="button" aria-pressed="false" data-go="office" data-w="사무실" data-f="역할별 AI 직원이 맡은 업무와 진행 상태를 한 화면에서 살핍니다.">사무실</button><button class="w8" type="button" aria-pressed="false" data-go="shop" data-w="내 가게" data-f="내 가게 업종과 상품을 넣어 두면 기업마당의 최근 소상공인 지원사업 공고에서 관련 목록을 추려 보여 줍니다.">내 가게</button>
+  </div>
+</section>
+
+<section class="order top1" id="solio-trial" data-n="1" aria-labelledby="h-trial">
+  <div class="hd"><h2 id="h-trial">무료 웹 체험</h2><p>실제 주문이나 결제는 없으며 입력한 숫자는 저장하거나 전송하지 않고 익명 활동 건수만 집계합니다.</p><a class="go" id="solio-quote" href="https://synk.im/shift/solio/#solio-quote">내 상품 견적 체험하기</a></div>
+  <p class="ask"><span>딸기 케이크 <b data-qty>1개</b> 주문하고 싶은데</span> <span>문구는 생일 축하해로 부탁드려요.</span></p>
+  <p class="sum" aria-hidden="true">43,000원</p>
+  <p class="vh" role="status" data-say>견적 43,000원</p>
+  <div class="cakes" aria-hidden="true"><i style="--i:0"><img class="no-tp" src="img/cake-a.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"><img class="tp" src="img/cake-a-top.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"></i><i style="--i:1" class=no><img class="no-tp" src="img/cake-b.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"><img class="tp" src="img/cake-b-top.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"></i><i style="--i:2" class=no><img class="no-tp" src="img/cake-c.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"><img class="tp" src="img/cake-c-top.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"></i><i style="--i:3" class=no><img class="no-tp" src="img/cake-a.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"><img class="tp" src="img/cake-a-top.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"></i><i style="--i:4" class=no><img class="no-tp" src="img/cake-b.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"><img class="tp" src="img/cake-b-top.webp" alt="" width="1040" height="1037" loading="lazy" decoding="async"></i></div>
+  <div class="pick">
+    <div class="qty" role="group" aria-label="주문 수량"><button type="button" data-d="-1" aria-label="케이크 하나 빼기" disabled></button><output data-qty>1개</output><button type="button" data-d="1" aria-label="케이크 하나 더하기"></button></div>
+    <button class="w8 topper" type="button" data-w="토퍼 빼기">토퍼 빼기</button>
+    <p class="fact unit">케이크 42,000원, 토퍼 1,000원</p>
+  </div>
+</section>
+
+<section class="tools" aria-labelledby="h-tools"><span class="anchor" id="solio-cake"></span>
+  <h2 id="h-tools" class="vh">솔리오 PC 앱에서 쓰는 기능과 무료 웹 체험</h2>
+  <a class="line" id="solio-ledger" href="https://synk.im/shift/solio/quotes/"><b>견적 관리</b><span class="fact">문의 메일 정리부터 단가 계산까지</span></a>
+  <a class="line" href="https://synk.im/shift/solio/business-plan/"><b>사업계획서 검토</b><span class="fact">제출 전 일곱 항목 연습 심사</span></a>
+  <a class="line" href="https://synk.im/shift/solio/grants/"><b>지원사업 공고</b><span class="fact">내 업종 맞춤 추천과 마감 관리</span></a>
+  <a class="line" id="solio-practice" href="https://synk.im/shift/solio/#solio-practice"><b>손익계산</b><span class="fact">업종별 무료 웹 체험</span></a>
+  <a class="line" id="sf-solio" href="https://synk.im/shift/solio/#sf-solio"><b>주문 응대 체험</b><span class="fact">케이크 주문 문의 대응 연습</span></a>
+  <a class="line" href="https://synk.im/shift/ai-one-task/"><b>AI 요청문 연습</b><span class="fact">로그인 없이 3분 체험</span></a>
+  <a class="line" id="shortform" href="https://synk.im/shift/shortform/"><b>홍보 영상 기획</b><span class="fact">개발 중인 솔리오 기능, 15초 가게 홍보 영상 구성과 자막 정리</span></a>
+</section>
+
+<section id="platform" aria-labelledby="h-get"><span class="anchor" id="platform-get"></span>
+  <h2 id="h-get" class="vh">회원 무료 미리보기판 내려받기</h2>
+  <div class="get">
+    <div class="w"><p class="os">Windows</p><div class="f"><p class="fact">Windows 64비트</p><a class="go down" href="https://synk.im/shift/solio/#platform" aria-label="Windows 내려받기">내려받기</a></div></div>
+    <div class="k"><p class="os">Mac</p><div class="f"><p class="fact">macOS 13 이상</p><a class="go down" href="https://synk.im/shift/solio/#platform" aria-label="Mac Apple Silicon 내려받기">Apple Silicon</a><a class="go down" href="https://synk.im/shift/solio/#platform" aria-label="Mac Intel 내려받기">Intel</a></div></div>
+  </div>
+  <div class="more"><p>미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다.</p><a href="https://synk.im/account/platform.html#home">웹에서 열기</a><a href="#install">설치 안내</a><a href="https://synk.im/shift/solio/#platform">파일 확인값(SHA-256)</a></div>
+</section>
+
+<section class="help" id="solio-consult" aria-labelledby="h-help"><span class="anchor" id="solio-inquiry"></span>
+  <div class="hd"><h2 id="h-help">업무 상담</h2><p>업무를 누르면 제목이 채워진 메일 창이 열립니다.</p><a class="go" href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a></div>
+  <a class="line" id="solio-workshop" href="mailto:hello@synk.im?subject=%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%20%EC%A3%BC%EB%AC%B8%20%EC%84%A4%EC%A0%95%20%EC%83%81%EB%8B%B4%20%EB%AC%B8%EC%9D%98"><b>케이크 공방 주문 정리 설정</b><span class="fact">Windows PC 1대 기준 1회 제안가 49만 원, 세금과 추가 비용 제외</span></a>
+  <a class="line" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EB%AC%B8%EC%9D%98"><b>업무용 AI 환경 초기 설정</b></a>
+  <a class="line" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%ED%99%8D%EB%B3%B4%20%EA%B8%80%EA%B3%BC%20%EA%B3%A0%EA%B0%9D%20%EB%8B%B5%EC%9E%A5%20%EC%B4%88%EC%95%88%20%EB%AC%B8%EC%9D%98"><b>홍보 글과 고객 답장 초안 준비</b></a>
+  <a class="line" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EA%B8%B0%EC%97%85%20%EC%97%85%EB%AC%B4%20%EC%9E%90%EB%8F%99%ED%99%94%20%EB%AC%B8%EC%9D%98"><b>기업 업무 자동화</b></a>
+</section>
+
+<section class="qa" id="faq" aria-labelledby="h-qa">
+  <div class="hd"><h2 id="h-qa">자주 묻는 질문</h2><p></p><a class="go" href="https://synk.im/guides/solo-ai-automation/">1인 사장님 AI 업무 자동화 가이드</a></div>
+  <details><summary>솔리오는 어떤 앱입니까?</summary><div class="a"><p>흩어진 할 일을 급한 순서로 줄 세우고, 부서마다 AI 직원이 무엇을 하고 있는지 한 화면에 모아 보는 1인 사장님 AI 사무실 PC 앱입니다.</p></div></details>
+  <details><summary>어떤 컴퓨터에서 쓸 수 있습니까?</summary><div class="a"><p>Windows 64비트와 macOS 13 이상에서 쓰는 미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다.</p></div></details>
+  <details><summary>설치 전에 미리 체험해 볼 수 있습니까?</summary><div class="a"><p>로그인 없이 실제 업무 1건을 AI로 줄여 보는 <a href="https://synk.im/shift/ai-one-task/">내 업무 3분 웹 체험</a>을 먼저 해 보실 수 있습니다.</p></div></details>
+  <details id="install"><summary>설치 안내</summary><div class="a"><p><strong>Windows</strong><br>받은 SYNK-Platform-Preview 파일을 엽니다. 「Windows의 PC 보호」가 나오면 「추가 정보」를 누르고 「실행」을 누릅니다. 미리보기판이라 아직 정식 코드 서명 전이어서 나오는 화면입니다.</p><p><strong>Mac</strong><br>왼쪽 위 Apple 메뉴에서 이 Mac에 관하여를 열어 칩을 확인합니다. 받은 DMG를 열고 SYNKPlatformPreview를 Applications 폴더로 끌어 놓은 뒤 응용 프로그램에서 엽니다. 처음 열 때 확인 창이 나오면 시스템 설정의 개인정보 보호 및 보안에서 「그래도 열기」를 누릅니다. 아직 Apple 공증 전이어서 나오는 화면입니다.</p></div></details>
+  <details id="gmail-setup"><summary>견적 비서 Gmail 첫 연결 준비와 읽는 범위</summary><div class="a"><p><strong>새 PC 연결 준비 순서</strong></p><ol><li><strong>01</strong><span>솔리오 데스크톱 앱에서 견적 비서 창을 닫고 <strong>‘오늘’</strong> 화면의 <strong>‘사업 점검’</strong>을 누릅니다.</span></li><li><strong>02</strong><span><strong>‘새 PC에서 Gmail 연결 준비’</strong>에서 <strong>‘설정 파일 선택’</strong>을 눌러 PC 소유자가 Google에서 직접 발급받은 데스크톱 앱용 설정 파일이나 기존 솔리오 메일 설정 파일 중 하나를 고릅니다.</span></li><li><strong>03</strong><span>설정 파일을 저장해도 메일은 열리지 않습니다. 다시 견적 비서에서 <strong>‘메일 연결’</strong>을 눌러 Gmail을 고르고 별도로 동의합니다.</span></li></ol><p>파일이 없으면 설정 담당자에게 도움을 요청하세요. 비밀번호와 설정 파일은 보내지 마세요.</p><p><strong>‘운영부 Google 앱으로 Gmail 연결’</strong> 버튼이 보일 때만 설정 파일 대신 이 PC의 기존 앱 설정을 쓰며, Gmail 연결 동의는 별도로 진행합니다.</p><p><strong>읽는 메일함과 확인 범위</strong></p><p><strong>동의 직후</strong><br>자동 확인이 꺼져도 선택한 계정에서 보관한 메일과 스팸함, 휴지통을 포함해 기존 대화 본문까지 읽기 시작합니다.</p><p><strong>5분마다 확인은 선택</strong><br>지원 업종(케이크 공방, 꽃집, 사진관, 주문제작)일 때 자동 확인을 따로 켜면 솔리오 앱이 실행되는 동안 연결된 메일함 전체를 확인합니다.</p><p><strong>읽기 전용</strong><br>견적 비서는 메일을 보내거나 수정하거나 삭제하지 않습니다.</p><p><strong>연결을 멈춰야 할 때</strong><br>Google 심사 미제출 상태라 미인증 앱 안내나 조직 차단이 뜨면 연결을 멈춰 주세요. 계정 환경에 따라 연결되지 않을 수 있습니다. 비밀번호, 설정 파일, 고객 정보는 공유하지 마세요. <a href="https://synk.im/privacy/#solio-gmail">Gmail 개인정보 처리 안내 보기</a></p></div></details>
+  <details id="synk-id"><summary>SYNK ID와 Gmail 연결은 어떻게 다릅니까?</summary><div class="a"><p>SYNK ID로 통합 로그인하면 솔리오를 비롯한 SYNK 서비스를 이어서 이용할 수 있습니다. 계정 로그인과 Gmail 연결은 별개이며, 솔리오 PC 앱에서 이 기능을 쓰려면 Google 데스크톱 앱 연결 설정 파일이 따로 필요합니다. 견적 비서는 이미 받은 내용을 다시 묻지 않도록 주문 조건을 정리하고 빠진 항목만 묻는 답장 초안을 준비하며, 사용자가 직접 검토하고 발송합니다. <a href="https://synk.im/id/">SYNK ID 계정</a></p></div></details>
+  <details><summary>방문과 클릭은 어떻게 집계합니까?</summary><div class="a"><p>식별 번호 없이 기기에 마지막 집계일만 저장해 방문과 클릭을 항목별 하루 한 번 익명 집계합니다. 브라우저에 날짜 표시가 계속 남지만 경로, 행동 종류, 버전만 전송하며 날짜는 보내지 않습니다. 이 페이지의 별도 일별 집계는 한국 날짜 기준이며 기존 방문 통계는 다음 안내에서 확인할 수 있습니다. <a href="https://synk.im/privacy/#site-visits">사이트 방문 통계 안내</a></p></div></details>
+</section>
+</main>
+
+<footer class="end">
+  <a class="k service" href="https://synk.im/reserve/solio/?lang=ko&amp;from=solio"><h2 class="big">사전예약</h2><p class="fact">2027년 2월 정식 출시</p></a>
+  <a class="w service" href="shift.html"><h2 class="big">SHIFT</h2><p class="fact">업무용 AI 도구와 실무 교육</p></a>
+  <div class="w"><a class="mail" href="mailto:hello@synk.im">hello@synk.im</a><nav aria-label="문의와 안내"><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a><a href="https://synk.im/privacy/#website-questions">문의 개인정보 안내</a><a href="https://synk.im/guides/">실무 가이드</a><a href="https://synk.im/founder/">회사 소개</a><a href="https://synk.im/account/platform.html#home">SYNK ID 내 홈</a><a class="m-only" href="https://synk.im/en/shift/" hreflang="en" lang="en">ENG</a><a class="m-only" href="https://synk.im/reserve/?lang=mn&amp;from=synk-nav" hreflang="mn" lang="mn">MN</a></nav></div>
+  <div class="k"><img class="mark" src="img/synk-master-white.svg" alt="" width="539" height="134" loading="lazy" decoding="async"><p class="legal"><a href="https://synk.im/privacy/">개인정보처리방침</a> <a href="https://synk.im/terms/">이용약관</a> <a href="https://synk.im/data-deletion/">데이터 삭제</a><br>©&nbsp;2026&nbsp;SYNK</p></div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)'), tall = matchMedia('(max-width:1100px) and (max-aspect-ratio:1/2)');
+  const q = new URLSearchParams(location.search);
+
+  /* 첫 화면: 밤에서 아침까지 한 번 흐르고, 아침 장면이 이어서 되풀이된다 */
+  const dawn = $('.dawn'), night = $('.in', dawn), day = $('.lp', dawn), hold = $('.pause', dawn);
+  let held = !dawn.classList.contains('pm'), seen = true, up = held;
+  const cues = [[3.95, 'n1'], [4.6, 'n2'], [4.8, 'n3']];      // 빛이 닿는 차례: 로고, 메뉴, 바닥 줄. 휴대폰은 한꺼번에 닿는다
+  const load = (v) => { const u = tall.matches ? v.dataset.m : phone.matches ? v.dataset.p : v.dataset.s; if (v.dataset.now !== u) { v.dataset.now = u; v.preload = 'auto'; v.src = u; } };
+  const light = (t) => cues.forEach(([at, c]) => dawn.classList.toggle(c, t < (phone.matches ? 5.25 : at)));
+  const morning = () => { up = true; light(99); dawn.classList.remove('pm'); };
+  const run = () => {
+    const v = up ? day : night;
+    (up ? night : day).pause();
+    if (held || !seen || document.hidden) { v.pause(); return; }
+    load(v);
+    v.play().catch((e) => { if (e.name === 'NotAllowedError') { morning(); held = true; mark(); } });
+  };
+  const mark = () => { dawn.classList.toggle('held', held); hold.setAttribute('aria-label', held ? hold.dataset.play : hold.dataset.stop); };
+  for (const v of [night, day]) v.addEventListener('playing', () => v.classList.add('on'));
+  night.addEventListener('timeupdate', () => { light(night.currentTime); if (night.currentTime > 3) load(day); });
+  night.addEventListener('ended', () => { up = true; light(99); run(); });
+  night.addEventListener('error', () => { if (night.src) { morning(); run(); } });
+  hold.hidden = false;
+  hold.addEventListener('click', () => { held = !held; mark(); run(); });
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; run(); }, { threshold: 0.15 }).observe(dawn);
+  document.addEventListener('visibilitychange', run);
+  mark(); run();
+
+  /* 앱: 앱 안의 탭과 줄, 아래의 세 낱말이 같은 화면을 연다 */
+  const scr = $('.scr'), pics = $$('picture', scr), tabs = $$('.app .pick .w8'), line = $('.app .pick .fact span'), rows = $$('.r', scr), steps = $$('[data-step]', scr), back = $('.back', scr);
+  let now = 'today', auto = [], used = false;
+  const open = (p) => {
+    if (p === now) return;
+    const a = pics.find((x) => x.dataset.p === now), b = pics.find((x) => x.dataset.p === p);
+    $('img', b).loading = 'eager';
+    pics.forEach((x) => x.classList.remove('was'));
+    a.classList.add('was'); a.classList.remove('on');
+    b.classList.add('on');
+    // 앱처럼 바로 바뀐다. 앞 화면은 새 그림이 다 풀릴 때까지만 밑에 깔아 둔다
+    $('img', b).decode().catch(() => {}).then(() => a.classList.remove('was'));
+    now = p;
+    const [t, i = 0] = p.split('-');
+    scr.dataset.v = t; scr.dataset.p = p;
+    tabs.forEach((x) => { const on = x.dataset.go === t; x.setAttribute('aria-pressed', on); if (on) line.textContent = x.dataset.f; });
+    rows.forEach((x) => { x.hidden = t !== 'today'; x.setAttribute('aria-pressed', x.dataset.go === p || x.dataset.m === p); });
+    steps.forEach((x) => { const n = +i + +x.dataset.step; x.disabled = n < 1 || n > 3; if (!x.disabled) x.dataset.go = 'today-' + n; });
+  };
+  $$('.app [data-go]').forEach((x) => x.addEventListener('click', () => {
+    const was = now;
+    used = true; auto.forEach(clearTimeout);
+    open(phone.matches && x.dataset.m || x.dataset.go);
+    // 휴대폰에서는 누른 단추가 사라지므로, 초점을 이어질 자리로 옮긴다
+    if (!phone.matches || !scr.contains(x) || x.classList.contains('t')) return;
+    if (x === back) rows[was.split('-')[1] - 1].focus({ preventScroll: true });
+    else if (x.classList.contains('r') || x.disabled) back.focus({ preventScroll: true });
+  }));
+  // 처음 보일 때 한 번, 목록의 줄을 차례로 열어 눌러 볼 수 있는 화면임을 보인다
+  new IntersectionObserver(([e], io) => {
+    if (!e.isIntersecting) return;
+    io.disconnect();
+    $$('img', scr).forEach((i) => { i.loading = 'eager'; });
+    if (still.matches || phone.matches || used) return;
+    [['today-2', 1500], ['today-3', 3000], ['today', 4500]].forEach(([p, t]) => auto.push(setTimeout(() => { if (!used) open(p); }, t)));
+  }, { threshold: 0.6 }).observe(scr);
+
+  /* 견적: 케이크 42,000원, 토퍼 1,000원 */
+  const order = $('.order'), sum = $('.sum', order), say = $('[data-say]', order), cakes = $$('.cakes i', order), [less, more] = $$('.qty button', order), top = $('.topper', order);
+  let n = 1, tp = true, shown = 43000, tick = 0;
+  const won = (v) => v.toLocaleString('ko-KR') + '원';
+  const put = () => {
+    const to = n * (42000 + (tp ? 1000 : 0)), from = shown, t0 = performance.now();
+    order.dataset.n = n;
+    order.classList.toggle('top1', tp);
+    top.textContent = top.dataset.w = tp ? '토퍼 빼기' : '토퍼 추가';
+    cakes.forEach((c, i) => c.classList.toggle('no', i >= n));
+    $$('[data-qty]', order).forEach((x) => { x.textContent = n + '개'; });
+    less.disabled = n < 2; more.disabled = n > 4;
+    say.textContent = '견적 ' + won(to);
+    cancelAnimationFrame(tick);
+    if (still.matches) { shown = to; sum.textContent = won(to); return; }
+    const step = (t) => { const k = Math.min(1, (t - t0) / 420), e = 1 - (1 - k) ** 3; shown = k < 1 ? Math.round((from + (to - from) * e) / 100) * 100 : to; sum.textContent = won(shown); if (k < 1) tick = requestAnimationFrame(step); };
+    tick = requestAnimationFrame(step);
+  };
+  less.addEventListener('click', () => { if (n > 1) { n--; put(); } });
+  more.addEventListener('click', () => { if (n < 5) { n++; put(); } });
+  top.addEventListener('click', () => { tp = !tp; put(); });
+
+  /* 질문 자리로 바로 들어오면 그 답을 펼친다 */
+  const hash = () => { const d = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (d && d.tagName === 'DETAILS') d.open = true; };
+  addEventListener('hashchange', hash); hash();
+
+  // 시안 확인용: ?day 는 아침 장면, ?tab=office 는 그 자리, ?n=3&topper=0 은 그 주문
+  if (q.has('tab')) { used = true; open(q.get('tab')); }
+  if (q.has('n') || q.has('topper')) { n = Math.min(5, Math.max(1, +q.get('n') || 1)); tp = q.get('topper') !== '0'; put(); }
+})();
+</script>
+</body>
+</html>

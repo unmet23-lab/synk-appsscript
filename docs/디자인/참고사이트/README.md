@@ -375,6 +375,26 @@ PATH 앱 준비 탭을 「고른 과정의 수속 한 장」으로 다시 짓기
 - **한계:** 상과 점수는 2026-12-22에 각 상 쪽에서 읽은 값이다. Daddy Yankee([오늘의 사이트 2026-12-01](https://www.awwwards.com/sites/daddy-yankee))는 점수를 찾지 못했다. 처음에는 A24 공식 홈에 Awwwards 오늘의 사이트(2026-10-26)를 적었으나, 그 상은 디자이너 Ravi Klaassens의 비상업 실험작(a24.raviklaassens.com, CSS Design Awards 2026-10-02 8.51)이 받은 것이라 같은 날 바로잡았다. 이름이 같은 수상작은 상 쪽의 제작자와 주소까지 본다.
 - 캡처와 실측: 보관함 `조사/디자인참고_20261106/홈임팩트_20261222/`. 시안: [synk.im 홈 다시 짓기 README](../synk.im_홈_임팩트_20261222/README.md).
 
+## 5-27. 사업부와 제품 쪽 견줌(2026-12-22, synk.im 엔터테인먼트 · SHIFT · 솔리오 시안)
+
+홈을 바꾼 뒤 아래 세 쪽을 같은 결로 올리려고, 사람을 많이 세우는 곳과 제품 하나로 첫 화면을 끝내는 곳을 상으로 증명된 곳에서 찾았다. 1440×900과 390×844로 찍고 눈으로 본 것만 적었다.
+
+| 곳 | 증명 | 첫 화면 글자 / 쪽 전체 글자 / 크기 종류 |
+|---|---|---|
+| [Oryzo AI](https://www.awwwards.com/sites/oryzo-ai) | 이달의 사이트 2026-04(오늘의 사이트 04-13), [CSS Design Awards](https://www.cssdesignawards.com/sites/oryzo-ai/49111) 2026-04-09 9.22 | 302 / 838 / 9 |
+| [Huxley Saga](https://www.awwwards.com/sites/huxley-saga) | 오늘의 사이트 2026-11-26 | 236 / 5,082 / 7 |
+| [Dulcedo](https://www.awwwards.com/sites/dulcedo) | 오늘의 사이트 2026-02-24, 7.39 | 104 / 3,186 / 10 |
+| [Fourmula AI](https://www.awwwards.com/sites/fourmula-ai) | 오늘의 사이트 2026-05-02 7.27, [CSS Design Awards](https://www.cssdesignawards.com/sites/fourmula-ai/48880/) 2026-02-23 8.05 | 176 / 2,162 / 14 |
+| [Affinity](https://winners.webbyawards.com/winners/websites-and-mobile-sites/features-design/best-visual-design-function?years=0) | 웨비 2026 이용자상(Best Visual Design - Function) | 447 / 4,007 / 12 |
+| [More Nutrition](https://www.awwwards.com/sites/more-nutrition) | 오늘의 사이트 2025-11-03 | 재지 않음 |
+| 그때의 synk.im 엔터 / SHIFT / 솔리오 | | 전체 744 / 1,284 / 7,898, 크기 18 / 17 / 30 |
+
+- **가져온 것:** ① 사람이 많을수록 바탕을 비우고 이름은 가리킬 때만 크게 부른다(Huxley, Dulcedo). ② 물건 하나와 한 문장으로 첫 화면을 끝낸다(Oryzo). ③ 앱은 틀 없이 크게 펼치고 바로 아래 낱말로 화면을 바꾼다(Affinity). ④ 값은 실물 옆에 굵은 숫자로 둔다(More Nutrition).
+- **가져오지 않은 것:** 스크롤 붙잡기, 첫 화면 앞의 불러오기 화면, 마우스를 따라다니는 물건.
+- **찾지 못한 것:** 키보드로 여는 첫 화면은 수상작에서 찾지 못했다. SHIFT 시안의 그 부분은 새로 지은 것이다.
+- **보지 못한 것:** Santioni Spirits(나이 확인 창)와 Heron AI(사람 확인 창)는 창 앞에서 멈췄다.
+- 캡처와 실측: 보관함 `조사/디자인참고_20261106/세페이지_20261222/`. 시안: [세 쪽 새 시안 README](../synk.im_세페이지_20261222/README.md).
+
 ## 6. 다시 재는 법
 
 보관함 폴더의 스크립트를 그 폴더에서 돌린다(Playwright는 저장소 `node_modules`, 브라우저는 설치된 크롬).
