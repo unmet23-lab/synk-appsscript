@@ -3050,9 +3050,11 @@ export default {
   "추적 링크를 무료로 세팅해 한 달 뒤 판매 숫자를 함께 봐요. 반응 좋은 영상의 앞 3초 변형이나 상세페이지 보강, 채널 확산도 내 광고 방에서 상의해 이어 가요.":"We set up free tracking links and review sales with you a month later. Use your ad room for new 3s hooks on top ads, page updates, and wider reach.",
   "제1회 유스업 SDGs 공모전 숏츠 부문 대상작 「잠깐」의 한 장면이에요.":"A still from \"Just a Moment,\" Shorts Grand Prize winner at the 1st Youth UP! SDGs Contest.",
   "맡길 수 있는 일":"Services",
-  "RIVET EP.02":"RIVET EP.02",
-  "NOCTIN EP.02":"NOCTIN EP.02",
+  "RIVET EP.03":"RIVET EP.03",
+  "NOCTIN EP.03":"NOCTIN EP.03",
   "숏폼 · 30초":"Short-form · 30 sec",
+  "숏폼 · 28초":"Short-form · 28 sec",
+  "28초":"28 sec",
   // 12-18 제작 세부 단계 띠 · 칸마다 자료 · 크게 보기
   "제작 단계":"Production steps",
   "{date}에 마쳤어요":"Done on {date}",

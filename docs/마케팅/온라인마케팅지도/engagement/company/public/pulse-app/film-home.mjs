@@ -95,12 +95,12 @@ const demoOn=()=>locale()==='ko';
 const DEMO_LABEL={top:'예시 프로젝트',after:'예시 프로젝트 체험하기 →'}; // i18n-skip
 
 const filmOf=id=>FINISHED_FILMS.find(film=>film.id===id);
-// 「완성 작품」은 「잠깐」, RIVET과 NOCTIN의 두 번째 공식 필름, 「시스루」와 「다리가 기억하는 것」까지 다섯 편이다.
+// 「완성 작품」은 「잠깐」, RIVET과 NOCTIN의 세 번째 공식 필름, 「시스루」와 「다리가 기억하는 것」까지 다섯 편이다.
 // 저마다 [작품, 그림, 폭, 높이, 소리 없이 도는 장면]이고 누르면 본편이 소리와 함께 열린다. 그림이 비면 작품 포스터를 쓴다. 도는 장면은 굽기.cjs app이 최종본에서 굽는다(10초, 무음).
 // 「시스루」는 새 뮤직비디오가 나올 때까지 네 번째 세로 칸에 선다.
 // 가로 뮤직비디오라 컷마다 인물 자리를 다시 잡은 세로 장면(film-opalin-seethrough-v, 진열/굽기.cjs clipTall)을 돌리고, 누르면 본편(16:9)이 열린다.
 // 여섯째 값은 휴대폰이 받는 작은 장면이다.
-export const WORKS=[['jamkkan','',720,1280,`${A}film-jamkkan.mp4`],['rivet-ep02',`${A}film-rivet-ep02.webp`,720,1280,`${A}film-rivet-ep02.mp4`],['noctin-ep02',`${A}film-noctin-ep02.webp`,720,1280,`${A}film-noctin-ep02.mp4`],['opalin-seethrough',`${A}film-opalin-seethrough-v.webp`,540,960,`${A}film-opalin-seethrough-v.mp4`,`${A}film-opalin-seethrough-v-s.mp4`],['seoullo-bridge','',1280,352,`${A}film-seoullo.mp4`]];
+export const WORKS=[['jamkkan','',720,1280,`${A}film-jamkkan.mp4`],['rivet-ep03',`${A}film-rivet-ep03.webp`,720,1280,`${A}film-rivet-ep03.mp4`],['noctin-ep03',`${A}film-noctin-ep03.webp`,720,1280,`${A}film-noctin-ep03.mp4`],['opalin-seethrough',`${A}film-opalin-seethrough-v.webp`,540,960,`${A}film-opalin-seethrough-v.mp4`,`${A}film-opalin-seethrough-v-s.mp4`],['seoullo-bridge','',1280,352,`${A}film-seoullo.mp4`]];
 // 첫 방문 무게(11-11): 문서가 다 불러졌는지(그 전에 받으면 화면 모듈 · 글꼴과 대역을 나눈다), 데이터를 아껴야 하는 연결인지.
 // navigator.connection이 없는 브라우저(사파리 · 파이어폭스)는 아끼지 않는 쪽 — 저절로 받는 것은 load 뒤라 첫 그리기와 겹치지 않는다.
 export const pageLoaded=()=>typeof document!=='object'||document.readyState==='complete';
