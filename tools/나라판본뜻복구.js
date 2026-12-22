@@ -16,7 +16,7 @@ const { 지금읽기 } = require('./예약멈춤.js');
 
 const repo = path.resolve(__dirname, '..');
 const task = 'synk-daily-lab-versions';
-const models = { sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', opus: 'claude-opus-5-6', fable: 'claude-fable-5-2' };
+const models = { sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5', opus: 'claude-opus-5-6', fable: 'claude-fable-5-2' };
 const configFile = path.join(os.homedir(), '.config', 'synk', 'lab-meaning-review.json');
 const safeName = text => typeof text === 'string' && /^[가-힣A-Za-z0-9_-]+$/.test(text);
 function inside(parent, file) {

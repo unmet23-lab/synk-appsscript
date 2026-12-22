@@ -189,9 +189,9 @@ const DESIGN_MAX_SCHEMA_BYTES = 64 * 1024;
 const IMAGE_SIZES = new Set(['1024x1024', '1536x1024', '1024x1536']);
 const UNBILLED_CLAUDE_REFUSAL_CATEGORIES = new Set([undefined, null, 'cyber', 'general_harms']);
 const designText = {
-  // https://platform.claude.com/docs/en/about-claude/pricing (Sonnet 5.5 standard $2 / $10 per MTok).
+  // https://platform.claude.com/docs/en/about-claude/pricing (Sonnet 5.6 standard $2 / $10 per MTok).
   // claude-sonnet-4-5-20250929는 2026-11-30에 종료됐다(GA1)
-  claude: {...models.claude, id: 'claude-sonnet-5-5', prices: rates(2000000, 10000000),
+  claude: {...models.claude, id: 'claude-sonnet-5-6', prices: rates(2000000, 10000000),
     body: (model, text, out) => ({model, max_tokens: out, service_tier: 'standard_only', messages: [{role: 'user', content: text}]}),
     unpack(data) {
       const base = models.claude.unpack(data);

@@ -17,16 +17,16 @@ const 클로드=require('./클로드키.js');
 // 10-21 측정: 문제를 함께 준 Flash 듣기는 4초 잡음에도 그럴듯한 대답을 지어냈다(c10) — blind 경로가 그 자리를 막는다.
 export const ROUTES=Object.freeze({
  listen:Object.freeze({hear:{model:'gemini-3.8-flash',thinking:'low'}}),
- split:Object.freeze({hear:{model:'gemini-3.8-flash',thinking:'low'},write:{provider:'anthropic',model:'claude-sonnet-5-5',effort:'low'}}),
+ split:Object.freeze({hear:{model:'gemini-3.8-flash',thinking:'low'},write:{provider:'anthropic',model:'claude-sonnet-5-6',effort:'low'}}),
  'listen-lite':Object.freeze({hear:{model:'gemini-3.5-flash-lite'}}),
- 'blind-claude':Object.freeze({hear:{model:'gemini-3.5-flash-lite',blind:true},write:{provider:'anthropic',model:'claude-sonnet-5-5',effort:'low'}}),
+ 'blind-claude':Object.freeze({hear:{model:'gemini-3.5-flash-lite',blind:true},write:{provider:'anthropic',model:'claude-sonnet-5-6',effort:'low'}}),
  'blind-flash':Object.freeze({hear:{model:'gemini-3.5-flash-lite',blind:true},write:{provider:'vertex',model:'gemini-3.6-flash',thinking:'low'}}),
  turn:Object.freeze({hear:{model:'gemini-3.5-flash-lite'}}),
  'turn-blind':Object.freeze({hear:{model:'gemini-3.5-flash-lite',blind:true}}),
  'turn-flash':Object.freeze({hear:{model:'gemini-3.8-flash',thinking:'low'}}),
  // OpenAI 받아 적기(2026-10-30): Google Cloud 약관 §20(d)(18세 미만이 쓸 만한 서비스에서 생성형 AI 금지) 때문에 학생 소리를 Google에 보내지 않는 길.
  // 받아 적기 모델은 문제를 받지 않는다(blind와 같은 뜻). 소리 상태·전달 관찰은 주지 않는다 — heardFromTranscription.
- 'transcribe-claude':Object.freeze({hear:{provider:'openai',model:'gpt-transcribe'},write:{provider:'anthropic',model:'claude-sonnet-5-5',effort:'low'}}),
+ 'transcribe-claude':Object.freeze({hear:{provider:'openai',model:'gpt-transcribe'},write:{provider:'anthropic',model:'claude-sonnet-5-6',effort:'low'}}),
  'turn-transcribe':Object.freeze({hear:{provider:'openai',model:'gpt-transcribe'}})
 });
 const THINKING=new Set(['gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash']);

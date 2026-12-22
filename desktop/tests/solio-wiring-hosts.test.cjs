@@ -1258,12 +1258,12 @@ test('BYOK design adapters: active models, standard prices and request bodies (G
   const d = createSolioByokDesignProviders({fetch});
   // GA1: Sonnet 5.5, $2 / $10 per MTok
   const claude = d.claude.text.prepare({prompt: '빵집 랜딩'});
-  assert.equal(claude.model, 'claude-sonnet-5-5');
+  assert.equal(claude.model, 'claude-sonnet-5-6');
   assert.deepEqual(claude.rates, {inputMicrosPerMillion: 2000000, outputMicrosPerMillion: 10000000});
   assert.equal(claude.maxTokens.outputTokens, DESIGN_OUTPUT);
   const said = await d.claude.text.execute({key: DESIGN_KEYS.claude, ...claude});
   assert.deepEqual(said, {value: '{"ok":true}', usage: {inputTokens: 12, outputTokens: 7}});
-  assert.deepEqual(sent[0].body, {model: 'claude-sonnet-5-5', max_tokens: DESIGN_OUTPUT, service_tier: 'standard_only', messages: [{role: 'user', content: '빵집 랜딩'}]});
+  assert.deepEqual(sent[0].body, {model: 'claude-sonnet-5-6', max_tokens: DESIGN_OUTPUT, service_tier: 'standard_only', messages: [{role: 'user', content: '빵집 랜딩'}]});
   // GA2: gpt-image-2.6-flare, JPEG
   const img = d.openai.image.prepare({prompt: '새벽 빵집', size: '1536x1024'});
   assert.equal(img.model, 'gpt-image-2.6-flare');
@@ -1900,7 +1900,7 @@ test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/met
     designProviders: {
       claude: {
         text: {
-          prepare: ({prompt}) => ({model: 'claude-sonnet-5-5', request: {prompt}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
+          prepare: ({prompt}) => ({model: 'claude-sonnet-5-6', request: {prompt}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
           execute: async () => { designHits++; return {value: 'ok', usage: {inputTokens: 10, outputTokens: 10}}; },
         },
       },
@@ -1956,7 +1956,7 @@ test('r2 Wave 1 regressions (GA1~GA10, GB1~GB4, GC10, GG14): account_changed/met
     designProviders: {
       claude: {
         text: {
-          prepare: ({prompt}) => ({model: 'claude-sonnet-5-5', request: {prompt}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
+          prepare: ({prompt}) => ({model: 'claude-sonnet-5-6', request: {prompt}, rates: {inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000}, maxTokens: {inputTokens: 100, outputTokens: 100}}),
           execute: async () => {
             if (design402) { blockRevWrite = true; throw Object.assign(new Error('pay'), {status: 402}); }
             return {value: 'ok', usage: {inputTokens: 10, outputTokens: 10}};

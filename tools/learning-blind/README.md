@@ -15,7 +15,7 @@
 | 제공자 | 고정 모델 | 요청 설정 |
 | --- | --- | --- |
 | OpenAI | `gpt-6.1-sol` | Responses JSON schema, 추론 `low`, 출력 한도 3,000토큰 |
-| Anthropic | `claude-sonnet-5-5` | Messages JSON schema, `between_tools`·`low`, 출력 한도 3,000토큰, 도구 없음 |
+| Anthropic | `claude-sonnet-5-6` | Messages JSON schema, `between_tools`·`low`, 출력 한도 3,000토큰, 도구 없음 |
 | TypeSafe | `jev-1.16.0` | 후보·관측 ID를 보기로 둔 Choice 질문 2개 |
 
 모델·API 계약의 공식 출처는 `providers.mjs`의 주석에 있다. 자유 설명문을 채점하거나 모델 이름을 동적으로 고르는 비교는 포함하지 않는다.

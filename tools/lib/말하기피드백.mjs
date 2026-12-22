@@ -20,6 +20,7 @@ export const PRICES=Object.freeze({
  'gemini-3.5-transcribe':Object.freeze({input:2,output:12}),
  // OpenAI 파일 받아 적기는 소리 길이(분)로 매긴다(가격 페이지 2026-10-30).
  'gpt-transcribe':Object.freeze({perMinute:.0045}),
+ 'claude-sonnet-5-6':Object.freeze({input:2,output:10,cacheRead:.2,cacheWrite5m:2.5}),
  'claude-sonnet-5-5':Object.freeze({input:2,output:10,cacheRead:.2,cacheWrite5m:2.5}),
  'claude-haiku-5-5':Object.freeze({input:.1,output:.5,cacheRead:.01,cacheWrite5m:.125}),
  'claude-opus-5-6':Object.freeze({input:4,output:20,cacheRead:.2,cacheWrite5m:5}),

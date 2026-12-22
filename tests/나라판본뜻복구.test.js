@@ -66,13 +66,13 @@ test('등록한 검수 크레딧만 쓰고 거절된 계정 다음의 허용된 
   const expire = {...opts, 상태경로:path.join(dir,'expired-state.json'),기록경로:path.join(dir,'expired-usage.jsonl'),
     보내기전:()=>{ if (++before === 2) throw Error('예약 시간 종료'); },
     fetch:async()=>{ sent++; return new Response(JSON.stringify({error:{message:'credit balance is too low'}}),{status:400}); }};
-  await assert.rejects(보내기({model:'claude-sonnet-5-5',max_tokens:100,messages:[]},expire),/예약 시간 종료/);
+  await assert.rejects(보내기({model:'claude-sonnet-5-6',max_tokens:100,messages:[]},expire),/예약 시간 종료/);
   assert.equal(sent,1);
-  const seen=[];opts.fetch=async (_url,req)=>{const k=req.headers['x-api-key'].split('-').pop();seen.push(k);return new Response(JSON.stringify(k==='empty'?{error:{message:'credit balance is too low'}}:{model:'claude-sonnet-5-5',content:[],usage:{input_tokens:5,output_tokens:1}}),{status:k==='empty'?400:200})};
-  const res=await 보내기({model:'claude-sonnet-5-5',max_tokens:100,messages:[{role:'user',content:'test'}]},opts);
+  const seen=[];opts.fetch=async (_url,req)=>{const k=req.headers['x-api-key'].split('-').pop();seen.push(k);return new Response(JSON.stringify(k==='empty'?{error:{message:'credit balance is too low'}}:{model:'claude-sonnet-5-6',content:[],usage:{input_tokens:5,output_tokens:1}}),{status:k==='empty'?400:200})};
+  const res=await 보내기({model:'claude-sonnet-5-6',max_tokens:100,messages:[{role:'user',content:'test'}]},opts);
   assert.equal(res.키이름,'allowed');assert.deepEqual(seen,['empty','allowed']);
   seen.length=0;opts.fetch=async(_url,req)=>{seen.push(req.headers['x-api-key'].split('-').pop());return new Response('{"error":{"type":"rate_limit_error"}}',{status:429})};
-  await assert.rejects(보내기({model:'claude-sonnet-5-5',max_tokens:100,messages:[]},opts),/429/);assert.deepEqual(seen,['allowed']);
+  await assert.rejects(보내기({model:'claude-sonnet-5-6',max_tokens:100,messages:[]},opts),/429/);assert.deepEqual(seen,['allowed']);
 });
 
 

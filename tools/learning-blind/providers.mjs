@@ -12,7 +12,7 @@ export const PROVIDERS = Object.freeze({
   openai: Object.freeze({ model: 'gpt-6.1-sol', endpoint: 'https://api.openai.com/v1/responses',
     keyEnv: 'OPENAI_API_KEY', inputPerMillion: 2, outputPerMillion: 10, maxOutputTokens: 3000,
     headers: Object.freeze({ 'Content-Type': 'application/json' }) }),
-  anthropic: Object.freeze({ model: 'claude-sonnet-5-5', endpoint: 'https://api.anthropic.com/v1/messages',
+  anthropic: Object.freeze({ model: 'claude-sonnet-5-6', endpoint: 'https://api.anthropic.com/v1/messages',
     keyEnv: 'ANTHROPIC_API_KEY', inputPerMillion: 2, outputPerMillion: 10, maxOutputTokens: 3000,
     headers: Object.freeze({ 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01' }) }),
   typesafe: Object.freeze({ model: 'jev-1.16.0', endpoint: 'https://api.typesafe.ai/v1/systemone',
