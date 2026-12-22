@@ -48,7 +48,12 @@ export function mount({model,main,el,p,pre,title,button,field,save,refresh,notic
         photo.onerror=()=>{loaded=false;notice('사진을 읽지 못했습니다. 휴대폰에서 다시 촬영하세요.',true);};
         const read=pre('');
         out.append(photo,button('영수증 글자 읽기',async()=>{
-          const r=await call('capture',{image:image.split(',')[1]});read.textContent=r.text;
+          try{
+            const r=await call('capture',{image:image.split(',')[1]});read.textContent=r.text;
+          }catch(e){
+            if(!e.stale&&e.message.includes('문의를 직접'))throw Error('영수증을 읽지 못했습니다. 사진을 확인하고 금액을 직접 적어 주세요.');
+            throw e;
+          }
         }),read);
       }
       out.append(box,label,button('사장님 검토 반영',async()=>{

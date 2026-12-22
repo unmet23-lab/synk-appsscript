@@ -20,7 +20,7 @@ export function mount(ui){
     '입금 확인 필요':r=>r.confirmed&&r.balance===null,'오늘 전달':r=>r.date===today&&r.confirmed&&!r.delivered,
     '수정 요청':r=>r.state==='수정 요청','취소':r=>r.state==='취소'};
   for(const name of Object.keys(filterSet))filters.append(el('option',name));
-  const list=group(''),detail=group(''),layout=group('st-columns',list,detail);
+  const list=group(''),master=group('st-master'),detail=group('st-order'),layout=group('st-columns st-register',master,detail);
   const state=ui.ledgerState;
   search.value=state.query||'';
   if(state.filter&&Object.hasOwn(filterSet,state.filter))filters.value=state.filter;
@@ -52,7 +52,8 @@ export function mount(ui){
   function show(r){
     detail.replaceChildren(el('h3',r.item||'품목 확인 필요'),p([r.source,r.id].join('  ')),
       pre([r.state,r.date,r.time,r.amount==null?'금액 확인 필요':money(r.amount)].filter(Boolean).join('   ')));
-    if(r.balance!=null)detail.append(p((r.balance<0?'초과 입금 ':'잔금 ')+money(Math.abs(r.balance))+(r.due?' / '+r.due+' 예정':'')));
+    if(r.balance!=null)detail.append(el('div',(r.balance<0?'초과 입금 ':'잔금 ')+money(Math.abs(r.balance)),'st-amount'));
+    if(r.due)detail.append(p(r.due+' 수금 예정'));
     if(!r.version){
       detail.append(p(r.blocked?'원래 자료와 예약을 다시 대조하세요.':r.action?'견적 비서에서 원문과 입금을 대조한 뒤 처리하세요.':'가져온 예약은 첫 설정에서 관리합니다.'));
       if(r.action)detail.append(button('원래 업무 열기',()=>goMail(r.action),true));
@@ -78,11 +79,19 @@ export function mount(ui){
       const [proof,checked]=field('입금 내역과 총액을 대조했습니다.','checkbox');
       const [receivedBox,received]=field('입금 또는 정정일','date',today);
       for(const control of [paid,received,due])control.oninput=()=>{checked.checked=false;};
-      detail.append(el('section'),el('h3','입금과 전달'),group('st-grid',paidBox,receivedBox,dateBox),proof,button('입금 기록 저장',async()=>{
+      const reports=el('details');
+      reports.append(el('summary','입금 기록 입력 또는 정정'),group('st-grid',paidBox,receivedBox,dateBox),proof,button('입금 기록 저장',async()=>{
         if(!checked.checked||!paid.value)throw Error('입금 내역을 확인하고 누적 금액을 입력하세요. 미입금은 0원입니다.');
         await update('payment',{paid:Number(paid.value),received:received.value,due:due.value,approved:true});
       },true));
-      if(r.balance===0)detail.append(button('실제 전달 완료',()=>update('deliver',{approved:true})));
+      detail.append(reports);
+      if(r.balance===0){
+        const done=group('');
+        done.append(button('실제 전달 완료',()=>done.replaceChildren(
+          p('전달을 완료하면 입금 기록과 주문을 변경할 수 없습니다.'),
+          button('전달 완료 확정',()=>update('deliver',{approved:true}),true),button('유지',refresh))));
+        detail.append(done);
+      }
     }
     detail.append(el('section'),el('h3','고객 기억'));
     const choice=el('select');choice.setAttribute('aria-label','연결할 고객 코드');
@@ -113,9 +122,12 @@ export function mount(ui){
       }),stop);
     }
   }
-  const shortcut=(label,name)=>button(label,()=>{search.value='';filters.value=name;draw();});
-  const intro=group('st-grid',shortcut('답이 없는 견적 '+pending.length+'건 / '+sum(pending,'amount'),'답이 없는 견적'),
-    shortcut('받을 잔금 '+unpaid.length+'건 / '+sum(unpaid,'balance'),'받을 잔금'));
+  const shortcut=(label,name,total)=>{
+    const b=button(label+' ↗',()=>{search.value='';filters.value=name;draw();});
+    b.append(el('b',total));return b;
+  };
+  const intro=group('st-metrics',shortcut('답이 없는 견적 '+pending.length+'건','답이 없는 견적',sum(pending,'amount')),
+    shortcut('받을 잔금 '+unpaid.length+'건','받을 잔금',sum(unpaid,'balance')));
   const people=el('details');people.append(el('summary','고객 코드와 메모 관리 ('+customers.length+'명)'));
   const [nameBox,name]=field('고객 코드 (예: 단골 01)'),[memoBox,memo]=field('내부 메모 (연락처 제외)');
   const editing=group('');name.maxLength=28;memo.maxLength=300;
@@ -136,7 +148,9 @@ export function mount(ui){
   edit();
   people.append(p('고객에게 공개되지 않습니다. 같은 이름이어도 다른 코드를 사용하세요.'),group('st-grid',nameBox,memoBox),editing,
     row(...customers.map(c=>button(c.code,()=>{edit(c);memo.focus();}))));
-  main.append(head,intro,p('답이 없는 견적은 전달을 기록한 뒤 이틀이 지난 건입니다. 입금 미확인 건은 잔금 합계에서 제외합니다.'),
-    people,group('st-grid',query,filters),layout);
+  people.classList.add('st-customers');
+  master.append(head,intro,group('st-grid',query,filters),list,people,el('section'),
+    p('견적 전달 이틀 뒤부터 회신을 확인합니다. 입금 미확인 건은 잔금 합계에서 제외합니다.'));
+  main.append(layout);
   search.oninput=filters.onchange=draw;draw();
 }

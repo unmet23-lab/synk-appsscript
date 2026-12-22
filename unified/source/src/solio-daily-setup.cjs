@@ -34,6 +34,28 @@ const read={
   }
 };
 const identity=(k,r)=>key(k==='bookings'?r.id:k==='stock'?r.재료:r.item);
+// 구분자를 먼저 고정한다. 금액 일부를 품목으로 옮겨 해석하지 않는다.
+function priceColumns(line){
+  const s=line.trim();
+  if(s.includes(':')){
+    const cells=s.split(':').map(t=>t.trim());
+    check(cells.length===2&&!cells[0].includes(','));
+    return cells;
+  }
+  const choices=[];
+  const consider=(item,value)=>{
+    let amount;
+    try{amount=price(value);}catch{return;}
+    choices.push([item.trim(),String(amount)]);
+  };
+  const comma=s.indexOf(',');
+  if(comma>=0)consider(s.slice(0,comma),s.slice(comma+1).trim().replace(/^"([^"]+)"$/,'$1'));
+  const plain=s.replace(/\s*원$/,'');
+  const gap=plain.lastIndexOf(' ');
+  if(gap>0&&!plain.slice(0,gap).includes(','))consider(plain.slice(0,gap),plain.slice(gap+1));
+  check(choices.length===1);
+  return choices[0];
+}
 function parse(kind,raw){
   check(Object.hasOwn(read,kind)&&typeof raw==='string'&&raw.length<=16000,'표를 16,000자 이내로 붙여 넣으세요.');
   const lines=raw.normalize('NFKC').split(/\r?\n/).map((line,i)=>({line,number:i+1})).filter(v=>v.line.trim());
@@ -47,19 +69,7 @@ function parse(kind,raw){
   for(const [i,{line,number}] of lines.entries()){
     if(i===0&&named)continue;
     try{
-      let parts=split(line);
-      if(!named&&kind==='prices'&&!line.includes('\t')){
-        const m=/^(.+?)(\s*[:,]\s*|\s+)([1-9]\d{0,2}(?:,\d{3}){1,2}|[1-9]\d{0,8})\s*원?$/.exec(line.trim());
-        if(m){
-          // 머리글 없이 숫자로 끝나는 품목과 천 단위 구분을 둘 다 읽을 수 있으면 추측하지 않는다.
-          if(m[3].includes(',')&&!m[2].includes(':')){
-            let csvPrice;
-            try{csvPrice=price(parts.slice(1).join(','));}catch{}
-            check(!csvPrice||m[1]===parts[0]);
-          }
-          parts=[m[1],m[3]];
-        }
-      }
+      let parts=!named&&kind==='prices'&&!line.includes('\t')?priceColumns(line):split(line);
       if(kind!=='stock'&&!line.includes('\t')){
         const pos=named?header.indexOf(keys.at(-1)):keys.length-1;
         const count=named?header.length:keys.length;

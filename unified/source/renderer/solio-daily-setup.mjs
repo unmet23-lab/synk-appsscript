@@ -59,7 +59,7 @@ export function mount({main,model,el,row,group,p,pre,title,button,field,money,no
       const kind=select.value,res=await save({op:'preview',kind,text:input.value});
       add(kind,res.rows);draw();
       status.textContent='읽은 행 '+res.rows.length+'개'+(res.errors.length?' / 다시 확인할 행 '+res.errors.join(', ')+
-        (select.value==='prices'?' / 품목과 단가를 탭으로 구분하거나 첫 줄에 품목,단가를 넣으세요.':''):'');
+        (select.value==='prices'?' / 아메리카노: 4,500원처럼 품목 뒤에 콜론을 넣어 주세요.':''):'');
       if(!res.errors.length)input.value='';
     }),status);
   const right=group('',title('가게에 적용할 항목'),p('체크한 항목만 이 기기에 저장됩니다. 원본이 바뀌면 다시 선택하세요.'),

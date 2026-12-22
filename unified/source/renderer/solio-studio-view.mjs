@@ -12,6 +12,8 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
 .studio::backdrop{background:#000b}
 .studio[open]{display:grid;grid-template-rows:auto auto 1fr auto}
 .studio *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.studio [hidden]{display:none!important}
+.studio .st-columns>div[inert]{opacity:.45}
 .studio header,.studio-row,.studio nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .studio header{padding:15px 24px;justify-content:space-between;border-bottom:1px solid var(--line)}
 .studio header strong{font-size:19px;font-weight:750}
@@ -62,6 +64,78 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
 .studio nav{scrollbar-width:thin}
 .studio .st-brief{display:flex;gap:16px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:14px 0}
 .studio .st-brief button{flex-shrink:0}
+.studio .st-brief span{white-space:pre-line;line-height:1.65}
+.studio .st-urgent{padding:22px 0 26px;border-top:2px solid white}
+.studio .st-urgent small{font-size:14px;color:#ddd}
+.studio .st-urgent b{display:block;font-size:clamp(32px,4vw,48px);line-height:1.3;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+.studio .st-urgent .studio-row{margin:14px 0 0}
+.studio .st-urgent span{flex:1;color:var(--muted)}
+.studio .st-cash{font-variant-numeric:tabular-nums;padding:16px 0;border-top:1px solid var(--line)}
+.studio .st-cash>div{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.studio .st-cash strong{font-size:19px;text-align:right;letter-spacing:-.04em}
+.studio .st-cash small{font-size:13px;color:var(--muted)}
+.studio .st-cash p{margin:3px 0 0;font-size:13px}
+.studio [data-low=true] strong{color:#ffb6aa}
+.studio .st-cash summary{padding:7px 0 0;color:#bbb;font-size:13px}
+.studio .st-cash details{border:0;margin:0}
+.studio .st-funds{scroll-margin-top:18px}
+.studio .st-flowplot{display:flex;position:relative;height:100px;justify-content:space-around;align-items:center;margin:6px 0 0;gap:6px}
+.studio .st-flowplot::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #777}
+.studio .st-flowplot i{display:block;position:relative;width:100%;max-width:55px;background:#eee}
+.studio .st-flowplot i[data-low=true]{background:#ffb6aa}
+.studio .st-ticks{display:flex;justify-content:space-around;gap:6px;margin:4px 0 16px}
+.studio .st-ticks small{width:100%;text-align:center;font-size:12px;color:#bbb}
+.studio .st-metrics{display:flex;gap:32px;margin-bottom:18px}
+.studio .st-metrics button{padding:4px 0 9px;background:none;border:0;text-align:left;font-weight:400;color:#c6c6c6}
+.studio .st-metrics button:hover,.studio .st-brief button:hover,.studio .st-links button:hover{text-decoration:underline}
+.studio .st-metrics b{display:block;color:white;font-weight:750;font-size:23px;line-height:1.3;letter-spacing:-.05em}
+.studio .st-amount{font-size:25px;letter-spacing:-.045em;font-weight:750;line-height:1.4;margin-bottom:8px}
+.studio .st-brief button,.studio .st-links button{border:0;background:none;color:#eee;padding:8px 0}
+.studio .st-brief button::after{content:' →'}
+.studio .st-links{justify-content:space-between}
+.studio .st-urgent{background:#f8f8f8;color:#0a0a0a;padding:20px 22px;margin:14px 0 22px}
+.studio .st-urgent small,.studio .st-urgent span{color:#444}
+.studio .st-urgent button.primary{background:#0a0a0a;color:#fff}
+.studio .st-links button:first-child{font-weight:800;font-size:16px}
+.studio .st-links button:last-child{color:#aaa;font-weight:400}
+.studio .st-order h3:first-child{font-size:23px;letter-spacing:-.05em}
+.studio .st-order p{margin:6px 0}
+.studio .st-order pre{font-size:16px}
+.studio .st-order .st-amount{font-size:30px}
+.studio .st-order section{padding:0}
+.studio .st-order button:not(.primary){background:transparent;border:0;padding-left:0;color:#ccc;text-decoration:underline;text-underline-offset:4px}
+.studio .st-flowplot::after{content:'0원';position:absolute;right:0;bottom:50%;font:11px/1.6 SUIT,sans-serif;color:#bbb}
+.studio .st-flowplot,.studio .st-ticks{padding-right:24px}
+.studio .st-ticks small{white-space:pre-line}
+.studio .st-master .st-grid{grid-template-columns:1.2fr 1fr;align-items:end}
+.studio .st-master .st-grid label{font-size:13px;padding:0}
+.studio .st-master .st-grid input,.studio .st-master .st-grid select{font-size:14px;padding:8px}
+.studio .st-master details{margin-top:18px}
+.studio .st-brief span::first-line{font-size:17px;font-weight:670;letter-spacing:-.035em}
+.studio .st-funds>p:first-of-type{margin-bottom:0}
+.studio .st-funds>details summary{font-size:13px;color:#ccc}
+.studio .st-ticks small{color:#eee;font-size:13px}
+@media(max-width:740px){
+ .studio header strong{display:none}
+ .studio header select{border:0;padding-left:0;font-size:17px;font-weight:700;background:transparent;max-width:66vw}
+ .studio header select option{background:#101010}
+ .studio header button{background:none;border:0;color:#ccc}
+ .studio .st-master>section{display:none}
+}
+@media(min-width:741px){
+ .studio[open]{grid-template-columns:138px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+ .studio header,.studio footer{grid-column:1/-1}
+ .studio header select:not(:focus){position:absolute;width:1px!important;height:1px;clip-path:inset(50%);padding:0}
+ .studio nav{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:12px 0;border:0;border-right:1px solid var(--line)}
+ .studio nav button{padding:10px 18px;border:0;text-align:left}
+ .studio nav button[aria-current=true]{box-shadow:inset 2px 0 white;background:#222}
+ .studio main:has(.st-register){padding:0;overflow:hidden}
+ .studio .st-register{height:100%;gap:0;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+ .studio .st-register>div{overflow:auto;scrollbar-width:thin;padding:24px}
+ .studio .st-register>div:first-child{background:#171717}
+ .studio .st-register .st-entry[aria-pressed=true]{color:white;background:#292929;box-shadow:inset 3px 0 white}
+ .studio nav .st-more{border-top:1px solid var(--line);color:#ccc;margin-top:12px}
+}
 @media(max-width:740px){dialog.studio{width:100vw;height:100dvh;border:0}.studio[open]{grid-template-rows:auto 1fr auto}.studio main,.studio header,.studio footer{padding:14px 16px}.studio nav{display:none}.studio .st-columns{display:block}.studio .st-columns>div:first-child{border:0;padding:0;margin-bottom:18px}.studio h2{font-size:19px}}
 `;
 
@@ -156,6 +230,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       invalidate();parsed=true;locked=note.stop||note.change&&!old;
       readout.replaceChildren(pre(note.warning+(note.counts.length>1?'\n수량 후보  '+note.counts.join(', '):'')));
       if(note.stop)return;
+      right.inert=false;
       for(const key of ['item','price','date','time','count']){
         const value=note.fields[key];
         fields[key].value=value??'';
@@ -175,7 +250,11 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
         const {text}=await call('capture',{image:data.split(',')[1]});
         source.value=text;await interpret();
       }catch(e){
-        if(!disposed&&id===url)readout.replaceChildren(p(old?'문의 내용을 붙여 넣거나 기존 조건으로 돌아가세요.':'문의 내용을 붙여 넣거나 아래에서 빈 견적으로 시작을 누르세요.'));
+        if(!disposed&&id===url){
+          right.inert=true;
+          readout.replaceChildren(p(old?'문의 내용을 붙여 넣거나 기존 조건으로 돌아가세요.':'문의 내용을 붙여 넣거나 빈 견적으로 시작을 눌러 새로 작성하세요.'));
+          reset.classList.add('primary');reset.focus();
+        }
         throw e;
       }
     };
@@ -183,9 +262,10 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     origin.onchange=invalidate;
     left.append(title('문의 읽기'),origin,p('카톡 캡처를 붙여 넣거나 선택하세요. 사진과 대화 원문은 저장하지 않습니다.'),pick,img,label,button('문의 내용 읽기',interpret),readout);
     if(!model.catalog.length)left.append(button('첫 설정에서 단가표 등록',()=>show(6)));
-    left.append(button(old?'기존 조건으로 돌아가기':'빈 견적으로 시작',()=>{
+    const reset=button(old?'기존 조건으로 돌아가기':'빈 견적으로 시작',()=>{
       show(0);notice(old?'기존 조건을 불러왔습니다.':'사진과 입력을 비웠습니다. 견적을 직접 작성하세요.');
-    }));
+    });
+    left.append(reset);
     if(old)left.append(el('section'),el('h3','기존 조건  '+old.id+' / '+old.version+'판'),pre(summary(old)),button('새 주문으로 시작',()=>{selected='';show(0);}));
     const make=(key,name,type='text',defaultValue='')=>{
       const [box,input]=field(name,type,old?.[key]??defaultValue);
@@ -193,6 +273,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       return box;
     };
     const rateInfo=p('');
+    let manualRate=false;
     function applyRule(){
       invalidate();
       const key=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
@@ -200,6 +281,11 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       const official=model.catalog.find(r=>key(r.item)===key(item))?.item||item;
       const rule=model.rules.find(r=>r.item===official);
       if(old){rateInfo.textContent='변경 견적은 기존 급행료를 확인하고 직접 조정하세요.';return;}
+      if(manualRate&&fields.rush.checked){
+        rateInfo.textContent='직접 입력한 급행료를 유지했습니다. 새 품목에 적용할 비율을 확인하세요.';
+        return;
+      }
+      manualRate=false;
       fields.rate.value=fields.rush.checked?(rule?.rate??0):0;
       rateInfo.textContent=!fields.rush.checked?'':rule?official+'에 승인한 급행료 '+rule.rate+'%를 적용했습니다.':
         '이 품목에 승인된 급행료가 없습니다. 단가표에서 고르거나 1~100%를 직접 입력하세요.';
@@ -214,7 +300,10 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
         make('leadMinutes','최소 준비시간 (분)','number'),make('rate','급행료 (%)','number',0)),
       make('rush','급행 주문','checkbox',false),rateInfo,
       make('terms','고객에게 공개할 조건 (선택)','textarea'),make('image','공개 시안 주소 (선택)','url'));
-    fields.rate.oninput=()=>{invalidate();rateInfo.textContent=fields.rush.checked?'직접 입력한 급행료를 확인하세요.':'';};
+    fields.rate.oninput=()=>{
+      invalidate();manualRate=fields.rate.value!=='';
+      rateInfo.textContent=fields.rush.checked?'직접 입력한 급행료를 확인하세요.':'급행 주문을 선택해야 적용됩니다.';
+    };
     fields.item.oninput=()=>{menu.selectedIndex=0;applyRule();};fields.rush.onchange=()=>{if(!fields.rush.checked)fields.rate.value=0;applyRule();};
     if(old)applyRule();
     fields.leadMinutes.placeholder='가게 기준 사용';
@@ -323,27 +412,40 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       mount({doc,main,el,group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
         call:(cmd,value)=>{live();return call(cmd,value);},
         save:input=>{live();return call('daily',{section,input});},
-        refresh:()=>{
+        refresh:(target='')=>{
           live();
           const top=main.scrollTop;
+          const listTop=main.querySelector('.st-master')?.scrollTop;
           show(active);
-          main.scrollTop=top;
+          if(active===8&&target==='funds')main.querySelector('.st-funds')?.scrollIntoView({block:'start'});
+          else if(active===7&&doc.defaultView.innerWidth>740){
+            const pane=main.querySelector('.st-master');
+            if(pane)pane.scrollTop=listTop||0;
+            pane?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+          }
+          else main.scrollTop=top;
         },
         goOrder:id=>{selected=id;show(1);},goMail:id=>close(false,id)});
     };
   }
   function morning(){
     const {ledger,brief}=model.daily;
-    main.append(title(ledger.today+'  아침 브리핑'),p('오늘 처리할 일부터 확인하세요. 실제 발송과 입금은 직접 확인해 주세요.'));
+    const date=new Date(ledger.today+'T12:00:00');
+    main.append(title(date.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'})));
+    const shortage=brief.find(x=>x.tab===8&&/ 예상 잔액 -/.test(x.text));
+    const amount=shortage?.text.match(/^([\d-]+) 예상 잔액 (-[\d,]+원)/);
+    if(amount)main.append(group('st-urgent',el('small',(amount[1]===ledger.today?'오늘':amount[1])+' 예상 잔액'),el('b',amount[2]),
+      row(el('span','지급 일정을 확인하세요.'),button('가격과 자금',()=>show(8),true))));
     for(const item of brief){
-      main.append(group('st-brief',el('span',item.text),button(item.label,()=>{
+      if(amount&&item===shortage)continue;
+      main.append(group('st-brief',el('span',item.text.replace(ledger.today+' ','오늘 ').replace(/\s+\/\s+/g,'\n')),button(item.label,()=>{
         if(item.tab===7)Object.assign(ledgerState,{query:item.id||'',filter:item.filter||'모든 주문'});
         if(item.tab===1)selected=item.id||'';
         show(item.tab);
       })));
     }
     if(!brief.length)main.append(p('지금 확인할 일이 없습니다. 등록한 주문과 연결된 자료를 기준으로 표시합니다.'));
-    main.append(el('section'),row(button('첫 설정',()=>show(6)),button('새 견적 작성',()=>show(0),true),button('내일 준비',()=>show(3))));
+    main.append(el('section'),group('studio-row st-links',button('새 견적 작성',()=>show(0)),button('내일 준비',()=>show(3)),button('첫 설정',()=>show(6))));
   }
   const panels=[inquiry,ledger,rules,reports,business,teach,panel('setup',setup),panel('ledger',manage),
     panel('finance',finance),panel('routine',routine),panel('mobile',mobile),morning];
@@ -351,7 +453,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     if(!model||disposed||busy)return;
     if(active!==index)notice('이 기기에 저장된 자료입니다. 고객에게 자동으로 보내지 않습니다.');
     release();active=index;jump.selectedIndex=index;main.replaceChildren();main.scrollTop=0;
-    [...nav.children].forEach((b,i)=>b.setAttribute('aria-current',String(i===index)));
+    redrawNav();
     panels[index]();nav.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
   }
   const labels=['문의와 견적','주문 목록','급행료 학습','준비와 손익','매출과 계획','업무 가르치기','첫 설정','주문 관리','가격과 자금','업종별 할 일','휴대폰','아침 브리핑'];
@@ -365,6 +467,20 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     }
   });
   labels.forEach((name,i)=>{nav.append(button(name,()=>move(i)));jump.append(el('option',name));});
+  let allMenus=false;
+  const mainMenus=[11,0,1,7,8,9,10];
+  const more=button('모든 업무 ＋',()=>{allMenus=!allMenus;redrawNav();});
+  more.classList.add('st-more');more.style.order='20';nav.append(more);
+  function redrawNav(){
+    labels.forEach((name,i)=>{
+      const b=nav.children[i],at=mainMenus.indexOf(i);
+      b.setAttribute('aria-current',String(i===active));
+      b.hidden=!allMenus&&at<0&&active!==i;
+      b.style.order=String(at<0?7+i:at);
+    });
+    more.textContent=allMenus?'메뉴 접기 −':'모든 업무 ＋';
+    more.setAttribute('aria-expanded',String(allMenus));
+  }
   jump.onchange=()=>move(jump.selectedIndex);
   async function open(){
     try{
