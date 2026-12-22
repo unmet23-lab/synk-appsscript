@@ -6,7 +6,7 @@ import path from 'node:path';
 import runner from '../tools/수집/돌리기.js';
 import {key} from '../tools/그록마케팅/선별.mjs';
 import {crew,hints,stable,specialist} from '../tools/그록마케팅/전문게시판.mjs';
-import {scan,save,select,closing} from '../tools/그록마케팅/외주속보.mjs';
+import {scan,save,select,closing,scheduleState} from '../tools/그록마케팅/외주속보.mjs';
 import {budget,loadBook,combine} from '../tools/그록마케팅/속보장부.mjs';
 import {opportunity} from '../tools/그록마케팅/맞춤준비.mjs';
 import {recent,economy,buyerId} from '../tools/그록마케팅/반복발주.mjs';
@@ -17,6 +17,22 @@ const item={url,score:10,stamp:'A',...hints('광고 대행사 장기 편집','�
 const post='<h1>광고 숏폼 영상 편집자 외주 모집</h1> 2026.12.03 10:12 제작 예시스튜디오 담당자 가명 페이 건당 35만원 계약서 작성 모집 마감일 ~1월 2일 (토) D-13 '+
   '<!--BeforeDocument(1567,123)-->저희는 광고 대행사입니다. 매월 숏폼 편집자 모집. 원본 제공. 지원 방법은 포트폴리오 제출. <!--AfterDocument(1567,123)-->';
 const doc=글=>({됨:true,형식:'text/html',끝주소:url,글});
+test('독립 예약이 공용 수집의 빈 시간을 드러내고 중복 조사와 과거 시각 소급을 막는다',async t=>{
+  const args=setup(t);let calls=0;
+  const run=(h,via)=>scan({...args,scheduled:via,now:at(h),listing:async()=>{calls++;return []}});
+  await run(8,'공용');
+  assert.equal((await run(8,'독립')).결과,'같은 시각 조사 완료');
+  await run(10,'독립');
+  assert.deepEqual((await run(10,'공용')).누락시간,[9]);
+  assert.deepEqual(loadBook(args.dir,day).scans.map(x=>x.via),['공용','독립']);
+  assert.equal(calls,2);
+  const book={day,scans:[{at:at(10),complete:false}]};
+  assert.equal(scheduleState(book,at(10)+1000).run,false);
+  assert.equal(scheduleState(book,at(10)+900000).run,true);
+  assert.equal(scheduleState(book,at(23)).run,false);
+  assert.deepEqual(scheduleState({...book,scans:[{at:at(8),found:0,errors:['접근 제한']},...book.scans]},at(11)).missed,[8,9,10]);
+  assert.equal(scheduleState({day,scans:[{at:at(10),found:0,errors:[]}]},at(10)).run,false);
+});
 test('프로젝트 예산을 편당 단가로 보지 않고 작업 시간 상한만 계산한다',()=>{
   const estimate=economy('예산 200만~300만원 · 금액 조정 가능 희망 납품일 협의');
   assert.equal(estimate.low,undefined);

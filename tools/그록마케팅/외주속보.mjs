@@ -166,13 +166,34 @@ export function summaryText(book){
   if(!values.length)out.push('이번에 추가로 대조한 상세 공고가 없습니다.');
   return out.join('\n')+'\n';
 }
-export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose,listing=discover,index,events,refresh=true,monitor=listing===discover&&read===page.읽기}){
+// 두 예약이 쓰는 같은 실측 장부만 기준으로 삼는다. 누락 당시 게시 상태를 만들어 내지 않는다.
+export function scheduleState(book,now){
+  const day=seoul(now),hour=hourOf(now);
+  if(hour<8||hour>22)return {day,hour,run:false,reason:'운영 시간 밖',missed:[]};
+  const valid=(book?.day===day?book.scans:[])||[];
+  const scans=valid.filter(x=>Number.isSafeInteger(x?.at)&&x.at<=now&&seoul(x.at)===day);
+  const complete=x=>x.complete!==false&&(!x.errors?.length||x.found>0);
+  const seen=new Set(scans.filter(complete).map(x=>hourOf(x.at)));
+  const missed=[];
+  for(let h=8;h<hour;h++)if(!seen.has(h))missed.push(h);
+  const current=scans.filter(x=>hourOf(x.at)===hour);
+  const done=current.some(complete);
+  const retry=current.length<2&&current.every(x=>now-x.at>=10*60000);
+  return {day,hour,missed,run:!done&&retry,reason:done?'같은 시각 조사 완료':retry?'현재 목록 대조':'재시도 대기',last:scans.at(-1)?.at||null};
+}
+export async function scan({dir,root,repo,scheduled=false,now=Date.now(),read=page.읽기,choose,listing=discover,index,events,refresh=true,monitor=listing===discover&&read===page.읽기}){
   const day=seoul(now),errors=[];
   if(hourOf(now)<8||hourOf(now)>22)return {결과:'운영 시간 밖'};
   fs.mkdirSync(dir,{recursive:true});
   const unlock=locks.acquireLock(path.join(dir,'.brief.lock'));
   if(!unlock)throw Error('회사 조사 진행 중');
   try{
+    if(scheduled){
+      const state=scheduleState(loadBook(dir,day),now);
+      const status=path.join(dir,'외주예약상태.json');
+      save(status,JSON.stringify({...state,at:now,via:scheduled}));
+      if(!state.run)return {결과:state.reason,누락시간:state.missed};
+    }
     index??=plans(repo);
     if(!index||index.missing?.length)throw Error('기획 장부 누락');
     const account=budget(dir,day,save),{book,flush,spent}=account;
@@ -233,7 +254,7 @@ export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose
         book.changes[item.id]={url:item.url,at:now,row,record,reason:record?'선정 보류':'원문 확인 실패'};
       }
     }
-    const scan={at:now,found:items.length,fresh,changed,checked:picked.length,waiting,queue,spent:spent(),errors};
+    const scan={at:now,...(scheduled?{via:scheduled,complete:false}:{}),found:items.length,fresh,changed,checked:picked.length,waiting,queue,spent:spent(),errors};
     book.scans.push(scan);
     flush();
     const metrics=week(dir,now,events);
@@ -241,15 +262,20 @@ export async function scan({dir,root,repo,now=Date.now(),read=page.읽기,choose
     flush();
     save(path.join(dir,'외주속보.md'),summaryText(book)+'\n'+metrics.lines.join('\n'));
     if(refresh)board({repo,dir,root},[],now);
+    if(scheduled){
+      scan.complete=true;
+      flush();
+      save(path.join(dir,'외주예약상태.json'),JSON.stringify({...scheduleState(book,now),at:now,via:scheduled}));
+    }
     const rows=Object.values(book.changes).filter(x=>x.row);
     return {결과:errors.length?'일부 확인 필요':'받음',목록후보:items.length,처음발견:fresh,조건변경:changed,상세:scan.checked,
       오늘누적:scan.spent,대기:waiting,선별:rows.length,우선:rows.filter(x=>x.row.estimate?.grade==='우선 검토').length,경고:errors};
   }finally{unlock();}
 }
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
-  if(process.argv.slice(2).join(' ')!=='--실행')throw Error('외주속보.mjs --실행');
+  if(process.argv.length!==3||!['--실행','--독립예약'].includes(process.argv[2]))throw Error('외주속보.mjs --실행 또는 --독립예약');
   const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
   const base=path.join(os.homedir(),'Documents','SYNK-보관함','홍보마케팅');
-  try{console.log(JSON.stringify(await scan({repo,root:path.join(base,'웹봇'),dir:path.join(base,'뮤즈')})));}
+  try{console.log(JSON.stringify(await scan({repo,root:path.join(base,'웹봇'),dir:path.join(base,'뮤즈'),scheduled:process.argv[2]==='--독립예약'?'독립':'공용'})));}
   catch(e){console.error('외주 조사 실패',e.code||e.message);process.exitCode=1;}
 }
