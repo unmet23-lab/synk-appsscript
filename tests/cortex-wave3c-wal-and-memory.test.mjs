@@ -12,6 +12,7 @@ import memory from '../tools/lib/워커기억주입.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { pin, native } from './_cortex-native.cjs';
 import { loadText, loadWatch } from './_부하판정.cjs';
+import { measureBatches } from './_wal-batches.cjs';
 import { CORPORATE_INTERNAL_MODULES, isHardForbiddenPath, checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import { asar, zip } from './fixtures/cortex-archives.mjs';
 import cargo from '../tools/lib/cargo-artifact.cjs';
@@ -399,14 +400,11 @@ test('Native WAL with PowerShell unavailable measures real single-file and batch
   };
   measure(96);
   const single = median(Array.from({ length: 5 }, () => measure(1)));
-  // Keep three full batches in the average after trimming both extremes.
-  // Verify all five batches and report each one, including outliers.
-  const batches = Array.from({ length: 5 }, () => measure(96));
-  const middle = [...batches].sort((a, b) => a - b).slice(1, -1);
-  const avg = middle.reduce((sum, x) => sum + x, 0) / middle.length;
+  const { batches, first, avg } = measureBatches(measure);
   const met = single < 100 && avg < 5;
-  t.diagnostic('single ' + single.toFixed(2) + ' ms median, 5 x 96 MODIFY ms/file ['
-    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2) + '; before ' + loadText(watch.before));
+  t.diagnostic('single ' + single.toFixed(2) + ' ms median, ' + batches.length + ' x 96 MODIFY ms/file ['
+    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2)
+    + (batches.length > 5 ? ' (first five ' + first.toFixed(2) + ')' : '') + '; before ' + loadText(watch.before));
   // Every commit above was still checked byte for byte, so only the targets are left to judge.
   if (!met && watch.skipIfLoaded(t, 'standalone targets (single < 100 ms, batch < 5 ms/file)')) return;
   assert.ok(single < 100, single + ' ms in a quiet run');

@@ -1,4 +1,4 @@
-// Compare two CLI revisions in fresh directories. Only process startup,
+// Compare two CLI revisions in fresh or pre-populated directories. Only process startup,
 // synthesis, WAV writes and CLI shutdown are timed. File checks follow each run.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,10 +8,10 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-const [before, runs = '32', guide = '몽글'] = process.argv.slice(2);
+const [before, runs = '32', guide = '몽글', mode = 'fresh'] = process.argv.slice(2);
 const count = Number(runs);
-if (!before || !Number.isInteger(count) || count < 2 || count > 500 || count % 2)
-  throw Error('node tools/bench-wav-save.mjs <previous script> [even runs: 2..500] [guide]');
+if (!before || !Number.isInteger(count) || count < 2 || count > 500 || count % 2 || !['fresh','repeat'].includes(mode))
+  throw Error('node tools/bench-wav-save.mjs <previous script> [even runs: 2..500] [guide] [fresh|repeat]');
 const scripts = [path.resolve(before), fileURLToPath(new URL('./감각층소리합성.js', import.meta.url))];
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wav-bench-'));
 const samples = [[], []];
@@ -37,13 +37,15 @@ function summary(values) {
   return {median:(sorted[count/2-1]+sorted[count/2])/2, p95:sorted[Math.ceil(count*0.95)-1]};
 }
 try {
+  const reused = scripts.map((_,j) => path.join(root, 'existing-'+j));
+  if (mode === 'repeat') for (const dir of reused) measure(scripts[0], dir);
   for (let i = -2; i < count; i++) {
     for (const j of i % 2 ? [1,0] : [0,1]) {
-      const elapsed = measure(scripts[j], path.join(root, i+'-'+j));
+      const elapsed = measure(scripts[j], mode === 'repeat' ? reused[j] : path.join(root, i+'-'+j));
       if (i >= 0) samples[j].push(elapsed);
     }
   }
-  console.log(JSON.stringify({guide, count, sha256:reference.sha256, beforeMs:summary(samples[0]),
+  console.log(JSON.stringify({guide, mode, count, sha256:reference.sha256, beforeMs:summary(samples[0]),
     afterMs:summary(samples[1]), faster:samples[1].filter((v,i)=>v<samples[0][i]).length, samples}));
 } finally {
   fs.rmSync(root, {recursive:true, force:true});

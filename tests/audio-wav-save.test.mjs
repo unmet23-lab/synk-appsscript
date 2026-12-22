@@ -55,10 +55,26 @@ test('effect CLI completes all 39 WAVs in report order and reports a failed file
     assert.equal(wav.toString('ascii',36,40),'data');
     assert.equal(wav.readUInt32LE(40),wav.length-44);
   }
+  const old = new Date('2001-01-01T00:00:00Z');
+  const stamp = () => names.forEach(name => fs.utimesSync(path.join(root,name), old, old));
+  const untouched = () => names.forEach(name =>
+    assert.equal(fs.statSync(path.join(root,name)).mtimeMs, old.getTime(), name));
+  stamp();
   const again = run();
   assert.equal(again.status,0,again.stderr);
   assert.equal(again.stdout,first.stdout);
+  untouched();
   names.forEach((name,i) => assert.deepEqual(fs.readFileSync(path.join(root,name)),saved[i]));
+  const changed = path.join(root,names.at(-1));
+  const bad = Buffer.from(saved.at(-1));
+  bad[44] ^= 1;
+  fs.writeFileSync(changed, bad);
+  stamp();
+  assert.equal(run().status,0);
+  assert.deepEqual(fs.readFileSync(changed),saved.at(-1));
+  fs.unlinkSync(changed);
+  assert.equal(run().status,0);
+  assert.deepEqual(fs.readFileSync(changed),saved.at(-1));
   const conflict = path.join(root,names.at(-1));
   fs.unlinkSync(conflict);
   fs.mkdirSync(conflict);
@@ -76,4 +92,27 @@ test('effect CLI completes all 39 WAVs in report order and reports a failed file
   assert.match(stopped.stderr,/tap_1\.wav/);
   assert.equal(stopped.stdout,'');
   assert.equal(fs.readFileSync(later,'utf8'),'unchanged');
+});
+
+test('switching guides replaces existing recordings and verifies the second guide on repeat', t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wav-guide-'));
+  t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
+  const root = path.join(parent, 'effects');
+  const run = guide => {
+    const r = spawnSync(process.execPath, [script, '--out', root, '--가이드', guide], {
+      windowsHide:true, encoding:'utf8', env:{...process.env, SYNK_CORTEX_NATIVE:'auto'}
+    });
+    assert.equal(r.status,0,r.stderr);
+    return r.stdout;
+  };
+  const file = path.join(root, 'M', 'murmur_1.wav');
+  const first = run('몽글');
+  const original = fs.readFileSync(file);
+  const other = run('까몽');
+  assert.notDeepEqual(fs.readFileSync(file), original);
+  fs.utimesSync(file, 1000000000, 1000000000);
+  assert.equal(run('까몽'),other);
+  assert.equal(fs.statSync(file).mtimeMs,1000000000000);
+  assert.equal(run('몽글'),first);
+  assert.deepEqual(fs.readFileSync(file),original);
 });

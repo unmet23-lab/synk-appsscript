@@ -5,6 +5,26 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const { machineLoad, cpuWindow, loaded, loadText, loadWatch } = require('./_부하판정.cjs');
+const { measureBatches } = require('./_wal-batches.cjs');
+
+test('S390 keeps both rounds on either side of the target and never retries a broken commit', () => {
+  for (const ms of [4.49, 5.51]) assert.equal(measureBatches(() => ms).batches.length, 5);
+  for (const ms of [4.5, 5, 5.5]) {
+    const result = measureBatches(n => { assert.equal(n, 96); return ms; });
+    assert.equal(result.batches.length, 10);
+    assert.equal(result.avg, ms);
+  }
+  const from = (...values) => measureBatches(() => values.shift());
+  assert.equal(from(4, 4, 5, 5, 30, 5, 5, 6, 6, 80).avg, 32 / 6);
+  const spike = from(3.65, 4.37, 5.26, 5.64, 22.61, 4, 4, 4, 4, 4);
+  assert.ok(spike.first > 5 && spike.avg < 5);
+  let calls = 0;
+  assert.throws(() => measureBatches(() => {
+    if (++calls === 7) throw Error('byte mismatch');
+    return 5;
+  }), /byte mismatch/);
+  assert.equal(calls, 7);
+});
 
 const 한가 = { cpu: 12, fsync: 1.5 };
 const CPU바쁨 = { cpu: 50, fsync: 1.5 };

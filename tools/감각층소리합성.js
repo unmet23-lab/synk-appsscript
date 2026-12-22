@@ -329,7 +329,9 @@ async function main() {
   let rows;
   // POSIX rename may replace an empty destination directory created by
   // another writer. Keep its original ordered mkdir/write behaviour.
-  if (process.platform !== 'win32' || fs.existsSync(destination)) {
+  if (fs.existsSync(destination)) {
+    rows = verifiedSet(destination, 가이드) ?? render(destination, 결, null);
+  } else if (process.platform !== 'win32') {
     rows = render(destination, 결, null);
   } else {
     // Publish a new set only once all 39 writes have closed successfully.
@@ -351,56 +353,91 @@ async function main() {
   report(rows);
 }
 
+// Fixed v5 seed. Pin the complete outputs, including names and lengths.
+// A fresh synthesis for each guide is checked against these pins in audio-wav-save.
+const V5 = {
+  몽글: '5377dac294250415242a9cb1a54c5a998f14cb14e953525c78015c38b0f6a751',
+  까몽: 'fe75c21d8b53fade9db00f5a6e14e127a78607f6c2fc7563608b05849821b63d',
+};
+
+function verifiedSet(root, guide) {
+  if (process.env.SYNK_CORTEX_NATIVE === 'require' || !Object.hasOwn(V5, guide)) return;
+  const hash = require('node:crypto').createHash('sha256');
+  const buffer = Buffer.allocUnsafe(65536);
+  const rows = [];
+  try {
+    for (const {name, label} of effects()) {
+      const file = path.join(root, name);
+      const stat = fs.lstatSync(file);
+      if (!stat.isFile() || stat.size < 44 || stat.size >= buffer.length) return;
+      // Check write access too, without truncating. Bound reads even if the
+      // path changes after lstat. A short read falls back to normal rendering.
+      const fd = fs.openSync(file, 'r+');
+      try {
+        if (fs.readSync(fd, buffer, 0, stat.size + 1, 0) !== stat.size) return;
+      } finally { fs.closeSync(fd); }
+      hash.update(name + ':' + stat.size + ':').update(buffer.subarray(0, stat.size));
+      rows.push({ 파일: label, ms: Math.round((stat.size - 44) / 2 / SR * 1000), bytes: stat.size });
+    }
+  } catch {
+    // The original ordered writer handles missing files and reports its first error.
+    return;
+  }
+  if (hash.digest('hex') === V5[guide]) return rows;
+}
+
 function render(outRoot, 결, pending) {
   const rows = [];
+  let previousDir;
+  for (const {name, label, make} of effects(결)) {
+    const file = path.join(outRoot, name);
+    const dir = path.dirname(file);
+    if (dir !== previousDir) fs.mkdirSync(dir, { recursive: true });
+    previousDir = dir;
+    const info = writeWav(file, make(), pending);
+    rows.push({ 파일: label, ms: info.ms, bytes: info.bytes });
+  }
+  return rows;
+}
+
+function* effects(결) {
   for (const [prof, p] of Object.entries(PROFILES)) {
-    const dir = path.join(outRoot, prof);
-    fs.mkdirSync(dir, { recursive: true });
     for (const [kind, count] of Object.entries(COUNTS)) {
       for (let i = 0; i < count; i++) {
         const seed = SEED_BASE + prof.charCodeAt(0) * 1000 + kind.length * 100 + i;
-        const rnd = mulberry32(seed);
-        const x = MAKERS[kind](rnd, p);
-        const file = path.join(dir, `${kind}_${i + 1}.wav`);
-        const info = writeWav(file, x, pending);
-        rows.push({ 파일: `${prof}/${kind}_${i + 1}.wav`, ms: info.ms, bytes: info.bytes });
+        const name = `${prof}/${kind}_${i + 1}.wav`;
+        yield {name, label: name, make: () => MAKERS[kind](mulberry32(seed), p)};
       }
     }
   }
-  const mDir = path.join(outRoot, 'M');
-  fs.mkdirSync(mDir, { recursive: true });
-  MURMURS.forEach((m, i) => {
-    const rnd = mulberry32(SEED_BASE + 77000 + i);
-    const syl = 결.피치 === 1 && 결.길이 === 1
-      ? m.syl
-      : m.syl.map((y) => ({ ...y, ms: Math.round(y.ms * 결.길이), f0: y.f0 * 결.피치, f1: y.f1 * 결.피치 }));
-    const 기본결 = 결.lp === 1 && 결.peak === 1 && !결.간격 && !결.치켜 && !결.굴림 && !결.악기;
-    const opt = 기본결
-      ? m.opt
-      : {
-          ...(m.opt || {}),
-          lp: Math.round((m.opt?.lp || 3400) * 결.lp),
-          peak: (m.opt?.peak || 0.6) * 결.peak,
-          간격: 결.간격,
-          치켜: 결.치켜,
-          굴림: 결.굴림,
-          악기: 결.악기,
-        };
-    const x = makeMurmur(rnd, syl, opt);
-    const file = path.join(mDir, `murmur_${i + 1}.wav`);
-    const info = writeWav(file, x, pending);
-    rows.push({ 파일: `M/murmur_${i + 1}.wav (${m.이름})`, ms: info.ms, bytes: info.bytes });
-  });
-  const bDir = path.join(outRoot, 'body');
-  fs.mkdirSync(bDir, { recursive: true });
-  for (let i = 0; i < 2; i++) {
-    const rnd = mulberry32(SEED_BASE + 88000 + i);
-    const x = makeBoing(rnd);
-    const file = path.join(bDir, `boing_${i + 1}.wav`);
-    const info = writeWav(file, x, pending);
-    rows.push({ 파일: `body/boing_${i + 1}.wav`, ms: info.ms, bytes: info.bytes });
+  for (const [i, m] of MURMURS.entries()) {
+    const name = `M/murmur_${i + 1}.wav`;
+    yield {name, label: `${name} (${m.이름})`, make: () => guideMurmur(m, i, 결)};
   }
-  return rows;
+  for (let i = 0; i < 2; i++) {
+    const name = `body/boing_${i + 1}.wav`;
+    yield {name, label: name, make: () => makeBoing(mulberry32(SEED_BASE + 88000 + i))};
+  }
+}
+
+function guideMurmur(m, i, 결) {
+  const rnd = mulberry32(SEED_BASE + 77000 + i);
+  const syl = 결.피치 === 1 && 결.길이 === 1
+    ? m.syl
+    : m.syl.map((y) => ({ ...y, ms: Math.round(y.ms * 결.길이), f0: y.f0 * 결.피치, f1: y.f1 * 결.피치 }));
+  const 기본결 = 결.lp === 1 && 결.peak === 1 && !결.간격 && !결.치켜 && !결.굴림 && !결.악기;
+  const opt = 기본결
+    ? m.opt
+    : {
+        ...(m.opt || {}),
+        lp: Math.round((m.opt?.lp || 3400) * 결.lp),
+        peak: (m.opt?.peak || 0.6) * 결.peak,
+        간격: 결.간격,
+        치켜: 결.치켜,
+        굴림: 결.굴림,
+        악기: 결.악기,
+      };
+  return makeMurmur(rnd, syl, opt);
 }
 
 function report(rows) {
