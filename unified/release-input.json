@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261222.10",
-  "version": "0.6.25",
-  "releaseId": "platform-preview-0.6.25",
+  "buildId": "20261222.11",
+  "version": "0.6.26",
+  "releaseId": "platform-preview-0.6.26",
   "electronVersion": "44.10.0",
-  "sourceHash": "d2f38ac91cf951e35828e3c7a4c5e5958d71525b877e57216627aed1a53e9672",
+  "sourceHash": "d98bc4675b0f28455137a826342ac5380c8d085e8781fe1edf13a1644c5251fd",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -1897,8 +1897,8 @@
     },
     {
       "path": "renderer/orb-signature.mjs",
-      "bytes": 54007,
-      "sha256": "55e9091cf3c008cb0b92ac5bf27707b6c8b64f8bb8ab28c897680e99ea51e7e1"
+      "bytes": 54063,
+      "sha256": "32f381a43b78494464492785766ea5b956062dd4355f20f54bd31bfd78ec5357"
     },
     {
       "path": "renderer/orb-sound.mjs",

@@ -192,7 +192,7 @@ export function createOrbSignature(canvas, { getReducedMotion = () => false, get
       label = spaceLabel || 'SOLIO'; onTick = mode === 'reduced' ? null : tick; ticked = mode === 'reduced';
       t0 = now(); phase = 'in';
       paintIn(0); loop();
-      return new Promise(res => { done = res; timer = setTimeout(toHold, T.tune + T.hold + 120); });
+      return new Promise(res => { done = res; timer = setTimeout(toHold, T.tune + T.hold + (mode === 'reduced' ? 16 : 120)); });
     },
     /* 셔터를 연다. light는 참거짓이나 함수(여는 순간에 읽는다). onOpen은 셔터가 갈라지기 시작할 때, onDone은 다 열려 캔버스를 비운 뒤에 한 번 부른다 */
     fade({ light = false, onOpen = null, onDone = null } = {}) {
@@ -200,7 +200,7 @@ export function createOrbSignature(canvas, { getReducedMotion = () => false, get
       finish(); halt();
       out = { light, onOpen, onDone, opened: false, lit: false };
       phase = 'out'; t0 = now(); loop();
-      clearTimeout(outTimer); outTimer = setTimeout(endOut, outEnd() + 120);
+      clearTimeout(outTimer); outTimer = setTimeout(endOut, outEnd() + (mode === 'reduced' ? 16 : 120));
       return true;
     },
     /* 모든 타이머 · 그리기를 멈추고 캔버스를 비운다. 기다리던 play는 끝난다. 열리던 셔터의 onDone은 부르지 않는다(부른 쪽이 스스로 거둔다) */
