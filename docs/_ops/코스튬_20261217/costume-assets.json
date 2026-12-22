@@ -165,19 +165,19 @@
    "characterName": "유주",
    "name": "기본 유주",
    "itemNames": [],
-   "prompt": "tools/world-mascot-photos/prompts/p_wd_yuzu_basic.txt",
+   "prompt": "tools/world-mascot-photos/prompts/p_sc_yuzu_1222.txt",
    "imageRelativePath": "assets/yuzu-basic.webp",
    "imageSize": [
     768,
     768
    ],
-   "imageBytes": 85026,
-   "imageSha256": "aedbad782a8a9444507ba534db8b73496dcee7136e80bf6e21a43d49efcab9a9",
+   "imageBytes": 76420,
+   "imageSha256": "e53e3116b293e060f1df78ec0060d01a315f19883cbab0d515f66fec93658f20",
    "alphaBoundingBox": [
-    175,
-    56,
-    599,
-    714
+    185,
+    54,
+    577,
+    715
    ],
    "reviewedExpressions": [
     "기본"
