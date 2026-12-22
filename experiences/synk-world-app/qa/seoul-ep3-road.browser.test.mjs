@@ -17,8 +17,8 @@ const ROWS=[
  ['고를것있음',{cell:WAIT('고를것있음'),cell3:WAIT('고를것있음')},['이어 갈 기록을 골라 주세요'],PLAIN,0,false,[]],
  ['읽지못함',{cell:WAIT('읽지못함'),cell3:WAIT('읽지못함')},['내 진도를 불러오지 못했어요','다시 불러오기'],PLAIN,0,false,[]],
 ].map(([name,how,...rest])=>[name,{arrival:ARRIVAL,...how},...rest]);
-/** 3화 칸을 화면 가운데로 옮겨 찍는다(길은 맨 아래에서 열려서 3화 칸은 위에 있다) */
-const shootThree=async(f,name)=>{if(!shots)return;await f.frame.evaluate(()=>{const steps=document.querySelector('#road .steps').children;steps[steps.length-4].scrollIntoView({block:'center',behavior:'instant'});});await f.shoot(name);};
+/** 3화 칸을 화면 가운데로 옮겨 찍는다 */
+const shootThree=async(f,name)=>{if(!shots)return;await f.frame.evaluate(()=>{const steps=document.querySelector('#road .steps').children;steps[3].scrollIntoView({block:'center',behavior:'instant'});});await f.shoot(name);};
 
 for(const width of [390,1440])test(`열림 표 여섯 줄이 ${width} 너비에서 표대로 보인다: 글, 잠김, 지금 여기, 맨 아래 묶음, 4화 칸. 넘치거나 잘리거나 가려진 것이 없다`,async t=>{
  if(none)return t.skip(none);
@@ -51,18 +51,18 @@ test('3화 칸이 높아져도 멈춘 길의 위 끝에 글 줄이 반쯤 걸리
   const f=await road(t,{...how,lang});
   for(const [width,height] of [[360,640],[360,780],[375,667],[390,664],[390,844],[393,852],[412,915],[430,932],[1280,720],[1440,900],[1920,969]]){await f.page.setViewportSize({width,height});await still(f);assert.deepEqual(await faded(f.frame),[],`${lang} ${name} ${width}x${height}`);}
  }
- const whole=f=>f.frame.evaluate(()=>{const road=document.querySelector('#road').getBoundingClientRect(),cell=document.querySelector('#road .ep3 .txt').getBoundingClientRect(),foot=document.querySelector('#road .start').lastElementChild.getBoundingClientRect();return cell.top-road.top>=15&&cell.bottom<=road.bottom&&road.bottom-foot.bottom>=11;});
+ const whole=f=>f.frame.evaluate(()=>{const road=document.querySelector('#road').getBoundingClientRect(),cell=document.querySelector('#road .ep3 .txt').getBoundingClientRect(),foot=document.querySelector('#road .start').getBoundingClientRect();return cell.top-road.top>=15&&cell.bottom<=foot.top+1&&foot.bottom<=road.bottom+1;});
  for(const [row,width] of [[2,1440],[3,1440],[4,1440],[4,390]]){const f=await road(t,{...ROWS[row][1],width});assert.equal(await whole(f),true,`${ROWS[row][0]} ${width}`);}
  // 로그인, 고르기, 다시 불러오기는 그 칸의 단추로만 한다(맨 아래 묶음에 없다). 칸을 숨겨 자리를 만들지 않는다
- const own=f=>f.frame.evaluate(()=>{const road=document.querySelector('#road').getBoundingClientRect(),go=document.querySelector('#ep2Go').getBoundingClientRect();return Math.min(go.bottom,road.bottom)-Math.max(go.top,road.top+16)>=go.height/2;});
+ const own=f=>f.frame.evaluate(()=>{const road=document.querySelector('#road').getBoundingClientRect(),go=document.querySelector('#ep2Go').getBoundingClientRect(),foot=document.querySelector('#road .start').getBoundingClientRect();return Math.min(go.bottom,foot.top)-Math.max(go.top,road.top+16)>=go.height/2;});
  for(const lang of ['ko','en','mn'])for(const row of [0,5,6]){const f=await road(t,{...ROWS[row][1],lang});for(const [width,height] of [[360,740],[390,664],[390,844]]){await f.page.setViewportSize({width,height});await still(f);assert.equal(await own(f),true,`${lang} ${ROWS[row][0]} ${width}x${height}`);}}
 });
 test('자판만으로 3화를 연다: 처음 닿는 큰 단추가 「3화 시작」이고 초점이 보이며, Enter로 장면 카드와 3화가 열린다. 닫으면 그 장면의 「이어 하기」로 돌아온다',async t=>{
  if(none)return t.skip(none);
  for(const width of [390,1440]){
   const f=await road(t,{...ROWS[2][1],width});let seen=[];
-  for(let i=0;i<40;i++){await f.page.keyboard.press('Tab');const id=await f.frame.evaluate(()=>document.activeElement?.id??'');seen.push(id);if(id==='startEp3')break;}
-  assert.equal(seen.at(-1),'startEp3',seen.join(' '));assert.ok(seen.indexOf('ep3Go')>=0&&seen.indexOf('ep3Go')<seen.indexOf('ep2Go')&&!seen.includes('goHome')&&!seen.includes('startEp'),'길의 차례대로 3화 칸, 2화 칸, 큰 단추이고, 작은 단추는 그 뒤다');
+  for(let i=0;i<40;i++){await f.page.keyboard.press('Tab');const id=await f.frame.evaluate(()=>document.activeElement?.id??'');seen.push(id);if(/^ep\dGo$/.test(id))assert.ok(await f.frame.evaluate(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=document.querySelector('#road').getBoundingClientRect().top+15&&r.bottom<=document.querySelector('#road .start').getBoundingClientRect().top+1;}),`${id} 초점이 떠 있는 단추 묶음에 가리지 않는다`);if(id==='startEp3')break;}
+  assert.equal(seen.at(-1),'startEp3',seen.join(' '));assert.ok(seen.indexOf('ep2Go')>=0&&seen.indexOf('ep2Go')<seen.indexOf('ep3Go')&&!seen.includes('goHome')&&!seen.includes('startEp'),'길의 차례대로 2화 칸, 3화 칸, 큰 단추이고, 작은 단추는 그 뒤다');
   const ring=await f.frame.evaluate(()=>{const el=document.activeElement,style=getComputedStyle(el),r=el.getBoundingClientRect();return {shown:(style.outlineStyle!=='none'&&parseFloat(style.outlineWidth)>0)||style.boxShadow!=='none',inside:r.top>=0&&r.bottom<=innerHeight};});assert.deepEqual(ring,{shown:true,inside:true});
   await f.page.keyboard.press('Enter');await f.frame.waitForSelector('#s-scene.on');
   assert.deepEqual(await f.frame.evaluate(()=>['.ep','.lab','b'].map(q=>document.querySelector('#s-scene '+q).textContent).concat(document.querySelector('#sceneWhat').textContent)),['03','3화','첫 당번','동아리 카페에서 주문 받기']);await f.shoot(`3화-장면카드-${width}`);

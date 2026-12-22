@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {L,TEXT_TABLES} from '../../seoul-arrival/strings.mjs';
-import {BOOTH,WRAP,IS,WAIT,ONE,TWO,EXAM,THREE,NOW,road} from './seoul-road-fixture.mjs';
+import {BOOTH,WRAP,IS,WAIT,ONE,TWO,EXAM,THREE,FIVE,NOW,road} from './seoul-road-fixture.mjs';
 
 const read=name=>fs.readFileSync(new URL(name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 
@@ -67,10 +67,11 @@ test('3화 칸은 2화를 열었을 때만 「곧 열려요」이고 싱크타�
 
 /* ── 기록이 바뀌었다는 알림 ── */
 test('부모 창이 알리면 값이 달라졌을 때만 다시 그리고, 자판 초점과 보던 자리를 지킨다',()=>{
- const f=road({cell:IS('start')});f.$('#startEp2').focus();f.box.scrollTop=700;const before=f.spots.map(spot=>spot.outerHTML);
- f.ep2Refresh();assert.deepEqual(f.spots.map(spot=>spot.outerHTML),before);assert.equal(f.box.scrollTop,700);
- f.cell=IS('continue',2);let rest=f.box.scrollHeight-f.box.scrollTop;f.ep2Refresh();assert.equal(f.focused,f.$('#startEp2'));assert.equal(f.box.scrollHeight-f.box.scrollTop,rest,'2화 칸 아래를 보고 있으면 바닥에서 잰 자리다');
- f.ep2Top=900;f.box.scrollTop=40;f.cell=IS('done');f.ep2Refresh();assert.equal(f.box.scrollTop,40,'그보다 위를 보고 있으면 위에서 잰 자리다');assert.equal(f.focused,f.$('#ep2Go'),'큰 2화 단추가 없어졌으면 2화 칸의 단추로 넘긴다');
+ const f=road({cell:IS('start')});f.$('#startEp2').focus();f.box.scrollTop=420;const before=f.spots.map(spot=>spot.outerHTML);
+ f.ep2Refresh();assert.deepEqual(f.spots.map(spot=>spot.outerHTML),before);assert.equal(f.box.scrollTop,420);
+ const topOf=i=>f.box.querySelectorAll()[i].getBoundingClientRect().top;f.box.scrollTop+=topOf(FIVE)-30;assert.equal(topOf(FIVE),30);
+ f.cell=IS('continue',2);f.ep2Refresh();assert.equal(f.focused,f.$('#startEp2'));assert.equal(topOf(FIVE),30,'위 칸의 글이 길어져도 보던 칸은 그 자리다');
+ f.box.scrollTop=40;f.cell=IS('done');f.ep2Refresh();assert.equal(f.box.scrollTop,40,'맨 위 칸을 보고 있으면 움직이지 않는다');assert.equal(f.focused,f.$('#ep2Go'),'큰 2화 단추가 없어졌으면 2화 칸의 단추로 넘긴다');
 });
 test('누르는 사이 기록이 달라졌으면 움직이지 않고 지금 답을 보인다. 여는 값끼리는 그대로 연다',()=>{
  const f=road({cell:IS('start')});f.cell=WAIT('고를것있음');f.$('#startEp2').click();assert.deepEqual(f.log,[]);assert.ok(f.spot(TWO).text.endsWith('이어 갈 기록을 골라 주세요'));

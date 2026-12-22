@@ -26,7 +26,7 @@ for(const width of [390,1440])test(`열림 표가 ${width} 너비에서 표대�
   assert.deepEqual(seen.bad,[],name);
   assert.deepEqual(seen.two.slice(-two.length),two,name);assert.deepEqual(seen.foot,foot,name);assert.equal(seen.now,now,name);assert.equal(seen.lock[1],lock,name);
   assert.ok(seen.first>=16&&seen.gap>=11&&seen.gap<=seen.padding+1,name+' 아래 묶음이 흐림 밖이고 바닥에 12px 이상 남는다(반올림 1px 허용): '+seen.gap);
-  assert.ok(Math.abs(seen.bottom)<=1||seen.atBottomClipped,name+' 위쪽에 걸리는 칸이 없으면 맨 아래에서 열린다: '+seen.bottom);
+  assert.deepEqual([seen.shown,seen.order],[true,true],name+' 1화가 맨 위인 길에서 지금 칸이 다 보인다');if(name!=='2화끝')assert.equal(seen.keep,0,name+' 지금 칸이 1화나 2화면 맨 위에서 열린다');
   assert.deepEqual(seen.three.slice(-three.length),three,name);assert.doesNotMatch(seen.three.join(' '),/싱크타운|걸으며/,name);assert.equal(seen.exam.at(-1),['이어하기','2화끝'].includes(name)?L('자기소개 하기'):'2화에서 만나요',name);
  }
 });
@@ -71,7 +71,7 @@ test('멈춘 길의 위 끝에 글 줄이 반쯤 걸리지 않는다. 꿈 바꾸
   const f=await road(t,{...how,width}),tag=`${name} ${width}`,at=await top(f);assert.deepEqual(await faded(f.frame),[],tag);
   await dream(f);assert.equal(await top(f),at,`${tag} 꿈 바꾸기를 닫은 뒤`);assert.deepEqual(await faded(f.frame),[],`${tag} 꿈 바꾸기를 닫은 뒤`);
   await f.page.setViewportSize({width:width-30,height:(width<1000?844:900)-48});await top(f);assert.deepEqual(await faded(f.frame),[],`${tag} 창 크기가 바뀐 뒤`);
-  // 학생이 길을 거슬러 올라간 뒤에는 꿈 바꾸기를 닫아도, 창 크기가 바뀌어도 보던 자리다(줄 높이가 달라지면 브라우저가 보던 글을 따라 조금 옮긴다)
+  // 학생이 길을 내려간 뒤에는 꿈 바꾸기를 닫아도, 창 크기가 바뀌어도 보던 자리다(줄 높이가 달라지면 브라우저가 보던 글을 따라 조금 옮긴다)
   await f.frame.evaluate(()=>{document.querySelector('#road').scrollTop=600;});assert.equal(await top(f),600);await dream(f);assert.equal(await top(f),600,`${tag} 움직인 뒤 꿈 바꾸기`);
   await f.page.setViewportSize({width,height:width<1000?844:900});const now=await top(f);assert.ok(Math.abs(now-600)<=40,`${tag} 움직인 뒤 창 크기: 600에서 ${now}`);
   // 움직인 채로 길 크기가 달라지면 옛 멈출 자리 곁을 지나가도 멈춘 것이 되지 않는다. 그 뒤에 꿈 바꾸기를 닫아도 보던 자리다

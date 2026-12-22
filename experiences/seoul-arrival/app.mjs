@@ -1311,8 +1311,7 @@ function flyToSlit(from,yIn){
   const end=()=>fly.remove();anim.finished.then(end,end);
 }
 
-let rolling=false;
-$('#toPath').onclick=()=>{if(rolling)return;const viewing=$('#s-card').classList.contains('view');CardFX.stop();if(state.replayOf){const a=state.replayOf;state.replayOf=null;loadState(a);}SND.sfx('pix_whoosh_short',.5);buildRoad();show('s-path');if(viewing){$('#s-card').classList.remove('view');const r=$('#road');r.scrollTop=roadRest(r);momMaybe();return;}rolling=true;setTimeout(()=>{rolling=false;},2700);rollRoad();};
+$('#toPath').onclick=()=>{const viewing=$('#s-card').classList.contains('view');CardFX.stop();if(state.replayOf){const a=state.replayOf;state.replayOf=null;loadState(a);}SND.sfx('pix_whoosh_short',.5);buildRoad();show('s-path');const r=$('#road');r.scrollTop=roadRest(r);if(viewing){$('#s-card').classList.remove('view');momMaybe();}};
 // 5화 최종 심사에 붙은 뒤(door)에는 꿈 바꾸기가 닫힌다. 누르면 고르는 화면 대신 「시즌 2에서 다시 고를 수 있어요」를 보인다(그룹 합류 설계 3-8).
 function dreamLocked(){const n=$('#dreamLock');if(!n)return;n.textContent=L(꿈잠김글);n.hidden=false;requestAnimationFrame(()=>n.classList.add('on'));}
 $('#changeDream').onclick=()=>{if(꿈바꾸기닫힘(held())){dreamLocked();return;}fillLazy('data-dream-src');unpick();$('#s-dream').classList.add('change');show('s-dream');};
@@ -1417,8 +1416,8 @@ function buildRoad(){
     const soon=r.t&&r.t.startsWith('2화');
     rows.push(roadNode(r,D,{now,lock},side++,`${soon?townLine('곧 열려요'):''}${r.town?townOpen():''}${now&&episodeDone()?doneTag('1화 끝'):''}`));
   });
-  $('#road').innerHTML=`<div class="goal"><img src="${IMG[state.dream+'Goal']}" alt=""><div class="goal-copy"><i>${L(D.goalEn)}</i><b>${L(D.goal)}</b><span>${L(D.goalSub)}</span><span class="lock">${LOCK_SVG}${L('8화를 마치면 열려요')}</span>${keep4Line()}</div></div>`
-    +`<div class="steps">${rows.reverse().join('')}</div>`
+  // 1화가 맨 위이고 데뷔 무대가 길 끝이다(유호님 12-22 「위에서 아래로」). 단추 묶음은 바닥에 떠 있다(style.css .start)
+  $('#road').innerHTML=`<div class="steps">${rows.join('')}</div><div class="goal"><img src="${IMG[state.dream+'Goal']}" alt=""><div class="goal-copy"><i>${L(D.goalEn)}</i><b>${L(D.goal)}</b><span>${L(D.goalSub)}</span><span class="lock">${LOCK_SVG}${L('8화를 마치면 열려요')}</span>${keep4Line()}</div></div>`
     +`<div class="start">${startShown=roadStart()}</div>`;
   const k4=$('#keep4Line');if(k4)k4.onclick=openKeep4;
   $('#startEp').onclick=playScene;const goHome=$('#goHome');if(goHome)goHome.onclick=leave;else clubCall({lang:LANG,felt:k=>SND.felt(k),calm:()=>reduce,leave});   // 동아리장 알림(club-call.mjs, 11-24)
@@ -1509,12 +1508,12 @@ function paintEp2(){
   const later=laterShown=LATER.map(laterNow),says=LATER.map((e,k)=>later[k]&&laterWords(e,later[k],later[k-1])),spotOf=n=>ROAD.findIndex(r=>r.t?.startsWith(`${n}화 `));
   const top=later.reduce((last,c,k)=>ep2Opens(c)?k:last,-1),exam2=ROAD.findIndex(r=>r.exam===2),final=ROAD.findIndex(r=>r.dream===2),shoot=ROAD.findIndex(r=>r.shoot),dinner=ROAD.findIndex(r=>r.dream===3),moved=ROAD.findIndex(r=>r.dream===4),interview=ROAD.findIndex(r=>r.dream===5),greeting=ROAD.findIndex(r=>r.dream===6);   // top: 열린 가장 뒤의 화(표의 자리, 없으면 -1)
   const openFrom=n=>LATER.some((e,k)=>e.n>=n&&ep2Opens(later[k])),been=(n,scene)=>{const k=LATER.findIndex(e=>e.n===n),c=later[k];return !!state.best[LATER[k].ep]||c?.state==='done'||c?.again===true||(c?.state==='continue'&&c.scene>scene);};
-  const D=DREAM[state.dream],open=ep2Opens(cell),open3=ep2Opens(cell3),marks=roadMarks(ROAD),say=ep2Words(cell),say3=cell3&&ep3Words(cell3),spots=[...steps.children].reverse();
+  const D=DREAM[state.dream],open=ep2Opens(cell),open3=ep2Opens(cell3),marks=roadMarks(ROAD),say=ep2Words(cell),say3=cell3&&ep3Words(cell3),spots=[...steps.children];
   const first=ROAD.findIndex(r=>r.t?.startsWith('1화 ')),two=ROAD.findIndex(r=>r.t?.startsWith('2화 ')),three=ROAD.findIndex(r=>r.t?.startsWith('3화 ')),exam=ROAD.findIndex(r=>r.exam===1);
   if(open){marks[first]={now:false,lock:false};marks[two]={now:true,lock:false};}else if(say.go)marks[two]={now:false,lock:false};
   // 3화를 시작하거나 이어 하거나 마쳤으면 지금 칸은 3화다. 2화 칸은 「2화 끝」과 「다시 하기」를 그대로 둔다
   if(open3){marks[first]={now:false,lock:false};marks[two]={now:false,lock:false};marks[three]={now:true,lock:false};}else if(say3?.go)marks[three]={now:false,lock:false};
-  // 4화부터도 같다. 지금 칸은 시작하거나 이어 하거나 마친 가장 뒤의 화 하나이고, 그 아래 칸은 잠기지 않는다
+  // 4화부터도 같다. 지금 칸은 시작하거나 이어 하거나 마친 가장 뒤의 화 하나이고, 그 앞 칸은 잠기지 않는다
   if(top>=0)for(const i of [first,two,three])marks[i]={now:false,lock:false};
   LATER.forEach((e,k)=>{if(k<=top)marks[spotOf(e.n)]={now:k===top,lock:false};else if(says[k]?.go)marks[spotOf(e.n)]={now:false,lock:false};});
   const side=i=>ROAD.slice(0,i).filter(r=>!r.exam).length,put=(i,html)=>{spots[i].outerHTML=html;};
@@ -1529,7 +1528,7 @@ function paintEp2(){
   // 그 화의 다리가 있으면 그 칸은 화의 상태를 보인다. 앞 화를 마쳤는데 그 화의 다리가 없으면 「곧 열려요」다(표의 다음 화 칸도 같다)
   LATER.forEach((e,k)=>{const i=spotOf(e.n),before=k?later[k-1]:cell3;put(i,roadNode(ROAD[i],D,marks[i],side(i),says[k]?stepTail(says[k],`ep${e.n}Go`):before?.state==='done'?townLine('곧 열려요'):'',says[k]?`ep${e.n}`:''));});
   {const i=spotOf(LATER.at(-1).n+1);if(i>=0)put(i,roadNode(ROAD[i],D,marks[i],side(i),later.at(-1)?.state==='done'?townLine('곧 열려요'):''));}
-  // 2차 오디션은 4화의 셋째 장면이다. 이번 판에서 거기를 지났거나 5화가 열렸으면 그 칸도 잠기지 않는다. 최종 심사 칸은 5화가 열리면 지금 칸 아래라 잠기지 않는다
+  // 2차 오디션은 4화의 셋째 장면이다. 이번 판에서 거기를 지났거나 5화가 열렸으면 그 칸도 잠기지 않는다. 최종 심사 칸은 5화가 열리면 지금 칸 앞이라 잠기지 않는다
   // 촬영하는 날은 6화의 뒤 부분(다섯째 장면부터)이다. 거기에 들어섰거나 7화가 열렸으면 잠기지 않는다
   put(exam2,examCard(ROAD[exam2],D,!(been(4,3)||openFrom(5))));
   put(final,roadNode(ROAD[final],D,{now:false,lock:!openFrom(5)},side(final)));
@@ -1552,11 +1551,10 @@ function paintEp2(){
 // 부모 창이 「기록의 상태가 바뀌었다」고 알렸다(__seoulFrame.refresh): 값이 달라졌을 때만 2화 칸을 다시 그리고, 보던 자리와 자판 초점은 그대로 둔다.
 function ep2Refresh(){
   const road=$('#road');if(!road.querySelector('.steps')||ep2Same(ep2Shown,ep2Now())&&ep2Same(ep3Shown,ep3Now())&&LATER.every((e,k)=>ep2Same(laterShown[k],laterNow(e))))return;
-  const held=road.contains(document.activeElement)?document.activeElement.id:'',top=road.scrollTop,rest=road.scrollHeight-top,still=!roadLeft;
-  // 굴러 내려가는 중이면 멈출 자리만 새 칸 높이로 다시 고른다(굴림이 그 자리로 간다). 멈춘 자리 그대로면 다시 고른 자리로 옮기고,
-  // 움직였으면 2화 칸이 보이거나 그 아래를 볼 때는 바닥에서, 그보다 위를 볼 때는 위에서 잰 자리를 지킨다
-  const low=(road.querySelector('.ep2')?.getBoundingClientRect().top??0)<road.getBoundingClientRect().bottom;
-  paintEp2();if(roadRolling)roadRest(road);else road.scrollTop=still?roadRest(road):low?road.scrollHeight-rest:top;
+  const held=road.contains(document.activeElement)?document.activeElement.id:'',still=!roadLeft;
+  // 멈춘 자리 그대로면 다시 고른 자리로 옮기고, 움직였으면 맨 위에 보이던 칸이 그 자리에 남게 한다(위 칸의 높이가 달라져도)
+  const parts=()=>[...road.querySelectorAll('.steps>*,.goal')],edge=road.getBoundingClientRect().top+16,seen=parts().findIndex(e=>e.getBoundingClientRect().bottom>edge),was=parts()[seen]?.getBoundingClientRect().top;
+  paintEp2();if(still)road.scrollTop=roadRest(road);else if(seen>=0)road.scrollTop+=parts()[seen].getBoundingClientRect().top-was;
   // 사라진 단추의 초점은 같은 화의 남은 단추로 먼저 넘긴다
   const n=(/^(?:ep|startEp)(\d)/.exec(held)||[])[1]||'2',near=[`#ep${n}Go`,`#startEp${n}`,...[2,3,...LATER.map(e=>e.n)].flatMap(k=>[`#ep${k}Go`,`#startEp${k}`])];
   if(held&&!road.contains(document.activeElement))['#'+held,...near,'#goHome','#startEp'].map(id=>$(id)).find(Boolean)?.focus({preventScroll:true});
@@ -1584,58 +1582,33 @@ function leave(){if(leaving2)return;leaving2=true;SND.stopAll(.5);save({stage:'l
 function keep4Line(){return typeof HOST?.keep4==='function'?`<button class="keep4-line" id="keep4Line" type="button"><span>${L('내 4급')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:'';}
 function openKeep4(){if(leaving2)return;const open=HOST?.keep4;if(typeof open!=='function')return;leaving2=true;let ok=false;try{ok=open()!==false;}catch{}if(ok)SND.stopAll(.5);else leaving2=false;}
 let leaving2=false;
-// 길이 멈출 자리. 맨 아래가 기본이고, 위 가장자리 흐림(style.css .road의 16px)에 글 줄이나 칸이 걸려 반쯤 보이면
-// 조금 올리거나(맨 아래 글이 바닥에서 12px 안쪽에 남는 만큼까지), 길과 시작 칸 사이를 96px까지 벌려 길만 조금 올려서
-// (시작 단추는 바닥 자리에 그대로 둔다) 아무것도 걸리지 않는 가장 가까운 자리에 둔다. 3화가 열려 칸이 높아지면 그런 자리가 없는 화면이 있다.
-// 그때는 아래 네 칸의 사이(26px)를 22px, 18px로 좁혀 맨 위 칸이 다 보이는지 보고, 그래도 없으면 맨 위 칸이 통째로 숨도록 180px까지 벌린다. 끝내 없으면 첫 셈에서 걸린 몫이 가장 적은 자리다.
+// 길이 멈출 자리. 1화가 맨 위이고, 지금 할 화의 칸이 떠 있는 단추 묶음(.start) 위로 다 보이는 자리다.
+// 맨 위에서 보이면 맨 위, 아니면 바로 앞 칸을 위에 두고, 그래도 다 보이지 않으면 그 칸을 위에 둔다.
+// 늘 칸의 머리에 맞춰 서서 위 가장자리 흐림(style.css .road의 16px)에 글 줄이 반쯤 걸리지 않는다(칸 사이는 26px).
 let restAt=NaN,restSize='',roadLeft=true;   // 멈출 자리, 그 자리를 고른 때의 길 크기, 학생이 그 자리를 떠났나(아직 멈춘 적이 없을 때도 떠난 것으로 본다)
 const roadSize=r=>`${r.scrollHeight}/${r.clientHeight}`;
 function roadRest(r){restAt=restSpot(r);restSize=roadSize(r);roadLeft=false;return restAt;}
-const REST=[['',96],['22px',96],['18px',96],['',180]];   // [아래 네 칸의 사이(비우면 26px 그대로), 시작 칸을 벌릴 한도]
+// 떠 있는 단추 묶음이 길 바닥을 가리는 높이. 가로로 돌린 폰에서는 큰 단추만 떠 있다(style.css .start)
+function roadFloat(r){const box=r.querySelector('.start');if(!box||box.offsetHeight)return box?.offsetHeight??0;const go=box.querySelector('.go-btn');return go?go.offsetHeight+16:0;}
 function restSpot(r){
-  // 로그인, 기록 고르기, 다시 불러오기, 저장된 내 길은 그 칸의 단추로만 할 수 있다(맨 아래 묶음에 없다). 그때는 칸을 숨기는 마지막 셈을 하지 않는다
-  const own=[ep2Shown,ep3Shown,...laterShown].some(c=>['login','saved','wait'].includes(c?.state));
-  let spot;for(const how of own?REST.slice(0,-1):REST){spot=restTry(r,...how);if(!spot[1])return spot[0];}
-  return restTry(r,...REST[0])[0];
+  const spots=[...r.querySelectorAll('.steps>*')],max=Math.max(0,r.scrollHeight-r.clientHeight);if(!spots.length||!max)return 0;
+  // 로그인, 기록 고르기, 다시 불러오기, 저장된 내 길은 그 칸의 단추로만 할 수 있다(단추 묶음에 없다). 그때는 그 칸이 보일 칸이다
+  const own=[ep2Shown,ep3Shown,...laterShown].findIndex(c=>['login','saved','wait'].includes(c?.state)),has=name=>spots.findIndex(e=>e.classList.contains(name));
+  const goal=Math.max(0,own>=0?has(`ep${own+2}`):has('now')),o=r.getBoundingClientRect().top-r.scrollTop;
+  const at=i=>i?Math.floor(spots[i].getBoundingClientRect().top-o-20):0,room=r.clientHeight-roadFloat(r),end=spots[goal].getBoundingClientRect().bottom-o;
+  let i=[0,goal-1].find(k=>k>=0&&end<=at(k)+room)??goal;
+  while(i>0&&at(i)>max)i--;   // 길 끝에 닿아 더 내려갈 수 없으면 그 위에서 칸의 머리에 맞는 자리다
+  return at(i);
 }
-function restTry(r,gap,room){
-  const foot=r.querySelector('.start');if(foot)foot.style.paddingTop='';   // 바깥 여백은 위 칸의 여백과 겹쳐 사라지니 안쪽 여백으로 벌린다
-  r.style.setProperty('--snug',gap);   // 비우면 지워진다(style.css의 26px)
-  const max=Math.max(0,r.scrollHeight-r.clientHeight);if(!max)return [0,0];
-  const FADE=16,o=r.getBoundingClientRect().top-r.scrollTop;
-  // [위, 아래, 시작 칸 안인가]. 시작 칸을 벌리면(at>max) 그 안의 단추도 벌린 만큼 함께 내려간다
-  const box=[...r.querySelectorAll('.goal,.txt>:not(.tags),.tags>*,.dot,.ex-card,.start>*')].map(e=>{const b=e.getBoundingClientRect();return b.height?[b.top-o,b.bottom-o,e.parentElement===foot]:null;}).filter(Boolean);
-  if(!box.length)return [max,0];
-  const least=Math.max(0,Math.max(...box.map(b=>b[1]))+12-r.clientHeight);
-  // 걸린 몫: 칸마다 숨기려면 내려야 할 만큼과 다 보이려면 올려야 할 만큼 가운데 작은 쪽. 맨 위 4px에 남은 글자 밑동도 점선처럼 비치니 끝까지 숨은 것만 숨은 것으로 본다
-  const cut=at=>{const c=box.reduce((s,[a0,b0,inFoot])=>{const d=inFoot?Math.max(0,at-max):0,a=a0+d,b=b0+d;return s+(a<at+FADE&&b>at?Math.min(b-at,at+FADE-a):0);},0);return c<=2?0:c;};
-  // 후보는 칸마다 숨는 자리와 다 보이는 자리, 그리고 움직일 수 있는 범위의 두 끝이다(칸의 자리가 범위 밖이면 끝이 가장 덜 걸린다)
-  const hi=foot?max+room:max;   // 첫 한도 96px: 3화 칸의 싱크타운 풀이 줄만큼 더 벌려야 360x796에서 걸리지 않는 자리가 나온다(12-17)
-  const [at,left]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b)])].filter(t=>t>=least&&t<=hi)
-    .map(t=>[t,cut(t)]).sort((x,y)=>x[1]-y[1]||Math.abs(x[0]-max)-Math.abs(y[0]-max))[0]||[max,0];
-  if(at>max)foot.style.paddingTop=`${at-max}px`;
-  return [at,left];
-}
-// 꿈 바꾸기에서 돌아오면 길을 새로 그린다. 벌려 둔 시작 칸도 새로 그려져 길이 짧아지니 멈출 자리는 늘 다시 고르고,
+// 꿈 바꾸기에서 돌아오면 길을 새로 그린다. 멈출 자리는 늘 다시 고르고,
 // 멈춘 자리에 있었으면 그 자리로, 움직였으면 보던 자리로 돌아간다.
 function roadBack(){const r=$('#road'),top=r.scrollTop,left=roadLeft;buildRoad();show('s-path');roadRest(r);r.scrollTop=left?top:restAt;roadLeft=left;}
 // 멈춘 뒤에 창 크기나 방향이 바뀌거나 글꼴이 늦게 들어와 줄 높이가 달라지면 멈출 자리를 다시 고른다. 학생이 움직인 뒤에는 그대로 둔다.
 // 길 크기가 멈출 자리를 고른 때와 다르면 판정하지 않는다. 길이 짧아지면 자리가 저절로 당겨지고, 길어진 뒤에는 옛 자리 곁을 지나는 것만으로 멈춘 것이 되기 때문이다.
-function roadAgain(){const r=$('#road');if(roadRolling)roadRest(r);else if(!roadLeft)r.scrollTop=roadRest(r);}
+function roadAgain(){const r=$('#road');if(!roadLeft)r.scrollTop=roadRest(r);}
 $('#road').addEventListener('scroll',()=>{const r=$('#road');if(roadSize(r)===restSize)roadLeft=Math.abs(r.scrollTop-restAt)>=2;},{passive:true});
 if(typeof ResizeObserver==='function')new ResizeObserver(roadAgain).observe($('#road'));
 document.fonts?.addEventListener?.('loadingdone',roadAgain);
-// 굴러 내려가는 중에 2화 칸이 다시 그려지면(ep2Refresh) 멈출 자리(restAt)가 바뀌니, 굴림은 장마다 그때의 멈출 자리로 간다.
-// 굴림을 다시 시작하면 앞 굴림은 그 자리에서 멈춘다.
-let roadRoll=0,roadRolling=false;
-function rollRoad(){
-  const r=$('#road'),run=++roadRoll;r.scrollTop=0;if(reduce){roadRolling=false;r.scrollTop=roadRest(r);return;}
-  roadRolling=true;
-  setTimeout(()=>{if(run!==roadRoll)return;roadRest(r);const t0=performance.now(),dur=2100;
-    (function f(t){if(run!==roadRoll)return;const k=Math.min(1,(t-t0)/dur),e=k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;r.scrollTop=restAt*e;
-      if(k<1)requestAnimationFrame(f);else{roadRolling=false;SND.felt('select');}})(t0);},400);
-}
-
 /* ══ 장면 → 객석 ══
  * 실제 1화는 시범판 틀 하나(식당 장면 → 테이크 2 → 새 상황 → 오늘 기록)다. 시범판을 끊을 수 없으니 카드 → 틀 → 회 끝 객석 한 번으로 잇고,
  * 객석은 세 박자로 켠다(장면에서 말한 줄 · 테이크 2 · 새 상황). 불빛은 실제로 말한 줄만 센다. 설계 6절. */
