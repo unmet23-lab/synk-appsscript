@@ -317,6 +317,35 @@ test('수명주기: 틀을 올리고, 다리를 주소보다 먼저 두고, 내�
   assert.deepEqual(w.api.calls, [], '언어 듣기도 뗐다');
 });
 
+test('학교 파일 하나를 놓치면 틀을 한 번만 다시 받고, 또 놓치면 기다리지 않고 물러난다', async () => {
+  const w = world();
+  const miss = async frame => { frame.contentWindow = {location: {href: 'https://synk.im/world/school/'}}; frame.dispatch('load'); await wait(560); };
+  const p = w.entry.enter(), frame = topLayer[0].children[0];
+  frame.contentWindow = {location: {href: 'about:blank'}};frame.dispatch('load');await wait(560);
+  assert.equal(frame.srcLog.length, 1, '빈 틀의 load는 놓친 것이 아니다');
+  await miss(frame);
+  assert.equal(frame.srcLog.length, 2);
+  assert.equal(w.entry.active(), true, '다시 받는 동안 학교 자리를 지킨다');
+  await window.SYNKSchoolHost.state();
+  window.SYNKSchoolHost.ready(w.api);
+  assert.equal(await p, true, '두 번째에 받으면 학교가 열린다');
+  w.entry.drop();
+  const p2 = w.entry.enter(), frame2 = topLayer[0].children[0];
+  await miss(frame2);await miss(frame2);
+  assert.equal(await p2, false);
+  assert.equal(frame2.srcLog.length, 2);
+  assert.equal(w.entry.active(), false);
+});
+
+test('학교가 이미 기록을 읽기 시작했으면 늦게 서도 틀을 다시 받지 않는다', async () => {
+  const w = world(), p = w.entry.enter(), frame = topLayer[0].children[0];
+  await window.SYNKSchoolHost.state();
+  frame.contentWindow = {location: {href: 'https://synk.im/world/school/'}};frame.dispatch('load');await wait(560);
+  assert.equal(frame.srcLog.length, 1);
+  window.SYNKSchoolHost.ready(w.api);
+  assert.equal(await p, true);
+});
+
 test('틀이 15초 안에 서지 않으면 물러나고, 남의 다리는 지우지 않는다', async () => {
   mock.timers.enable({apis: ['setTimeout']});
   try {

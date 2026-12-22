@@ -23,7 +23,7 @@ export const SCHOOL_PREFS_KEY='synk.world.school.prefs.v1:';
 export const SCHOOL_TOPIK4_KEY='synk.world.school.topik4.v1:';
 // 학교 사람의 말한 기록(school-people-lines.mjs SAID_PREFIX와 같은 열쇠). 내 기록 지우기 · 손님 사본 지우기에 넣는다(HOST.md 5절).
 export const SCHOOL_SAID_KEY='synk.world.said.v1:';
-const FRAME_WAIT_MS=15000,REFRESH_MS=120;
+const FRAME_WAIT_MS=15000,FRAME_ASK_MS=500,REFRESH_MS=120;
 const PHOTO_FRESH_MS=240000,PHOTO_RETRY_MS=60000,PHOTO_WAIT_MS=2500;
 const DAY=86400000;
 const LANGS=['ko','en','mn'],LEVELS=['word','easy','normal'],DREAMS=['idol','actor'],CALLS=['누나','언니','선배'];
@@ -425,6 +425,15 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   s.ready=new Promise(res=>{s.markReady=res;});
   // 틀이 처음 읽을 때 다리가 있어야 한다 — 주소를 넣기 전에 둔다.
   window.SYNKSchoolHost=host;
+  // 틀을 다 받았는데 학교가 state를 한 번도 읽지 않았으면 파일 하나를 놓친 것이다 — 한 번만 다시 받고, 또 그러면 기다리지 않고 물러난다.
+  // load는 받을 것이 끝난 뒤에 오므로 느린 연결은 여기 걸리지 않는다(그때는 지금처럼 기다림 한도가 정한다).
+  s.arm=()=>{clearTimeout(s.late);s.late=setTimeout(()=>s.markReady(null),FRAME_WAIT_MS);};
+  frame.addEventListener('load',()=>setTimeout(()=>{
+   if(session!==s||s.asked||s.api)return;
+   try{if(frame.contentWindow.location.href==='about:blank')return;}catch{/* 못 받은 틀은 브라우저 오류 쪽이라 주소를 읽지 못한다 */}
+   if(s.again){s.markReady(null);return;}
+   s.again=true;s.arm();frame.src=worldUrl('school/');
+  },FRAME_ASK_MS));
   frame.src=worldUrl('school/');
   dialog.addEventListener('cancel',event=>event.preventDefault());
   dialog.addEventListener('close',()=>{if(!s.closing&&dialog.isConnected)try{dialog.showModal();}catch{}});
@@ -439,7 +448,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   return s;
  }
  function drop(){
-  const s=session;if(!s)return;session=null;s.closing=true;clearTimeout(s.timer);
+  const s=session;if(!s)return;session=null;s.closing=true;clearTimeout(s.timer);clearTimeout(s.late);s.markReady(null);
   s.panel?.removeEventListener('close',s.onPanelClose);
   for(const off of s.offs.splice(0))try{off?.();}catch{}
   try{s.dialog.close();}catch{}s.dialog.remove();
@@ -449,8 +458,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
  async function enter(){
   onIdentity();
   if(!free())return false;
-  const who=owner(),had=!!session?.dialog,s=mount();
-  const api=await Promise.race([s.ready,new Promise(res=>setTimeout(()=>res(null),FRAME_WAIT_MS))]);
+  const who=owner(),had=!!session?.dialog,s=mount();if(!s.api)s.arm();
+  const api=await s.ready;
   if(!api||session!==s||owner()!==who){if(session===s)drop();return false;}
   // 학교가 이미 열려 있던 채로 내 길의 「내 4급」 줄을 눌렀다 — 틀은 부팅 때만 표시를 읽으므로 여기서 연다.
   // 쓴 표시는 지운다(손님은 이 쪽에서 쓴 것으로만 적는다). 그래야 닫은 자세히가 다음 enter()에서 다시 열리지 않는다.
@@ -650,8 +659,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   kind:'school',
   get audioBase(){return worldUrl('topik-items/audio/');},
   get storage(){return storage||null;},
-  ready(api){const s=session;if(!s)return;s.api=api;s.markReady(api);},
-  state:()=>stateOf(),
+  ready(api){const s=session;if(!s)return;s.api=api;clearTimeout(s.late);s.markReady(api);},
+  state:()=>{if(session)session.asked=true;return stateOf();},
   open,
   setLang(lang){
    if(!same()||!LANGS.includes(lang))return {error:true};

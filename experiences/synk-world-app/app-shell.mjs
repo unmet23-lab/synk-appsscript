@@ -35,6 +35,8 @@ const $=s=>document.querySelector(s);
 // pagehide closes this capability object; a restored document must reverify it.
 // 첫 await보다 먼저 듣는다: 입장(세션 복원·학습 준비·오프닝)이 끝나기 전에 떠났다가 돌아온 문서도 다시 불러야 한다(10-19).
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+// world-bootstrap.js 하나를 놓친 판: 설정은 문서 안에 있으므로 여기서 읽어 그대로 잇는다.
+if(!window.__SYNK_WORLD_CONFIG__){const node=document.getElementById('synk-world-config');if(node){window.__SYNK_WORLD_CONNECTED__=true;window.__SYNK_WORLD_CONFIG__=JSON.parse(node.textContent);}}
 const connection=await loadWorldConfig();
 const operating=connection.mode==='account';
 // 학습자 응답(WORLD 학습자 응답 설계 §6): 설정값 worldFeedback이 켜졌을 때만 연습 끝 화면의 「이번 연습 어땠어요?」와 「내 계정」의 응답 목록이 있다(기본 꺼짐).
@@ -141,7 +143,9 @@ followAppLang({onLang});
 // 결과·오류를 그 자리에서 받아 둔다(미처리 거절 없음). 판단은 시도한 인증 경계로 한다(restoreCurrent).
 const initialRestore=attemptRestore();
 initialRestore.then(()=>warmAtlas());
-const home=window.__synkHome||(await import(worldUrl('brand-opening/home.mjs'))).home;
+// 첫 화면 모듈이나 그 아래 파일을 놓치면 <script>의 error가 오지 않으므로 직접 알린다(world-bootstrap.js가 한 번 다시 열거나 단추를 보인다).
+const home=window.__synkHome||(await import(worldUrl('brand-opening/home.mjs')).catch(error=>{window.__synkWorldOpen?.miss();throw error;})).home;
+window.__synkWorldOpen?.done();
 // 계정 기록이 서기 전에 고른 화면 언어 — 고른 때의 주인과 함께 두고, 그 주인의 계정 복원이 한 번만 존중하고 비운다
 // (손님 때 고른 것은 처음 서는 계정 기록이 쓴다, display-language-sync.mjs restoreDisplayLanguage choice).
 const languageChoice={language:null,owner:null};

@@ -27,7 +27,7 @@ for(const basePath of ['/','/world/','/preview/world/'])test(`Connected Maru mou
 
 test('External bootstrap sets connected config before the shell and removes a stuck cover',()=>{
  let removed=false,callback;
- const context={window:{},document:{getElementById:id=>id==='synk-world-config'?{textContent:'{"basePath":"/world/","mode":"account"}'}:{remove(){removed=true;}}},setTimeout(fn,delay){assert.equal(delay,5000);callback=fn;return 7;}};
+ const context={window:{addEventListener(){}},document:{addEventListener(){},getElementById:id=>id==='synk-world-config'?{textContent:'{"basePath":"/world/","mode":"account"}'}:{remove(){removed=true;}}},setTimeout(fn,delay){assert.equal(delay,5000);callback=fn;return 7;}};
  vm.runInNewContext(fs.readFileSync(new URL('../world-bootstrap.js',import.meta.url),'utf8'),context);
  assert.equal(context.window.__SYNK_WORLD_CONNECTED__,true);
  assert.equal(context.window.__SYNK_WORLD_CONFIG__.basePath,'/world/');
