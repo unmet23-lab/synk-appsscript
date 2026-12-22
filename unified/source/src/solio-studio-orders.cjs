@@ -75,6 +75,7 @@ function availability(ctx,orders,order){
   const rules=settings(ctx), now=minute(ctx.today,ctx.nowHHmm);
   const booked=Object.entries(ctx.state).filter(([k,o])=>k.startsWith('order_')&&['reserved','paid','picked'].includes(o?.stage));
   for(const o of orders)if(o.id!==order.id&&o.confirmed)booked.push([o.id,o]);
+  for(const o of ctx.dailyBookings||[])booked.push(['import_'+o.id,o]);
   const windows=ctx.tables.예약가능||[],held=ctx.tables.취소자리||[];
   function unavailable(date,time){
     if(minute(date,time)<=now+Math.max(rules.leadMinutes||0,order.leadMinutes||0))return '준비시간이 부족하거나 이미 지난 시각입니다.';
@@ -103,7 +104,7 @@ function availability(ctx,orders,order){
 function preview(ctx,store,v){
   const {id,item,count,price,date,time,terms,image,rush,rate,leadMinutes}=v;
   const previous=store.orders.find(o=>o.id===id);
-  if(id&&(!previous||previous.version!==v.version))fail('주문이 바뀌었습니다. 다시 열어 주세요.');
+  if(id&&(!previous||previous.cancelled||previous.version!==v.version))fail('주문이 바뀌었습니다. 다시 열어 주세요.');
   if(!clean(item,48)||!item.trim()||typeof terms!=='string'||!clean(terms.replace(/[\r\n\t]/g,' '),180)||typeof image!=='string'||image.length>240||
     !number(count,999,1)||!number(price,1e9,1)||!validDay(date)||!clock(time)||typeof rush!=='boolean'||
     !number(rate,100)||!rush&&rate!==0||leadMinutes!=null&&!number(leadMinutes,60000))fail('품목과 수량, 단가, 일정, 추가 요금과 공개 조건을 확인하세요. 연락처는 넣지 마세요.');
@@ -185,4 +186,4 @@ function modify(ctx,store,action,v,now){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,availability};
+module.exports={parse,preview,modify,proposals,catalog,availability,contact};

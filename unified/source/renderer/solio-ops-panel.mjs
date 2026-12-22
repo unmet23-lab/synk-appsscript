@@ -1092,6 +1092,19 @@ function createPanelCore(options = {}, mountTarget = null) {
   });
 
   let dismissStudio=null;
+  function launchStudio(start='') {
+    if(dismissStudio||!state.data||state.loading)return;
+    dismissStudio=openStudio(doc,api,state.data.revision,cardId=>{
+      dismissStudio=null;
+      if(state.disposed)return;
+      if(cardId){
+        state.filterKind='all';
+        state.selectedCardId=cardId;
+        state.detailOpen=true;
+      }
+      void requestSnapshot();
+    },start);
+  }
   function clearSensitiveState() {
     dismissStudio?.();dismissStudio=null;
     state.data = null;
@@ -2060,10 +2073,11 @@ function createPanelCore(options = {}, mountTarget = null) {
             makeEl(doc, 'button', {
               type:'button',className:'sops-btn',text:'주문과 업무',disabled:state.loading,
               dataset:{opsAction:'studio'},
-              onClick:()=>{if(!dismissStudio)dismissStudio=openStudio(doc,api,state.data.revision,()=>{
-                dismissStudio=null;
-                if(!state.disposed)void requestSnapshot();
-              });},
+              onClick:()=>launchStudio(),
+            }),
+            makeEl(doc, 'button', {
+              type:'button',className:'sops-btn sops-btn-ghost',text:'아침 브리핑',disabled:state.loading,
+              dataset:{opsAction:'brief'},onClick:()=>launchStudio('brief'),
             }),
             makeEl(doc, 'button', {
               type: 'button',

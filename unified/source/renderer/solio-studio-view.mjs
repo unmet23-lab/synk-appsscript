@@ -1,4 +1,9 @@
 import {mountTraining} from './solio-studio-lessons.mjs';
+import {mount as setup} from './solio-daily-setup.mjs';
+import {mount as manage} from './solio-daily-ledger.mjs';
+import {mount as finance} from './solio-daily-finance.mjs';
+import {mount as routine} from './solio-daily-routine.mjs';
+import {mount as mobile} from './solio-daily-mobile.mjs';
 
 const css = `
 dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;color:var(--ink);background:#101010;
@@ -24,7 +29,13 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
 .studio .st-grid input{padding:6px 10px}
 .studio input[type=file]::file-selector-button{border:0;background:#eee;color:#111;font:inherit;padding:4px 10px;margin-right:10px;border-radius:2px;cursor:pointer}
 .studio .st-columns{display:grid;grid-template-columns:1fr 1.16fr;gap:28px}
-.studio .st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.studio .st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:end}
+.studio main{word-break:keep-all}
+.studio .st-columns>div+div{min-width:0}
+.studio details[open]{padding-bottom:12px}
+.studio section>label{line-height:1.7}
+.studio button:focus-visible,.studio input:focus-visible,.studio select:focus-visible{outline:2px solid #fed027;outline-offset:2px}
+.studio .st-entry[aria-pressed=false]:hover{background:#1d1d1d}
 .studio h2,.studio h3,.studio p{margin:0 0 12px}
 .studio h2{font-size:21px;letter-spacing:-.04em}
 .studio h3{font-size:16px}
@@ -41,11 +52,21 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
 .studio footer[data-error=true]{color:#ffb7a0}
 .studio .studio-row{margin-bottom:10px}
 .studio table{display:block;overflow:auto}
-@media(max-width:740px){dialog.studio{width:100vw;height:100dvh;border:0}.studio main,.studio header,.studio footer{padding:14px 16px}.studio nav{padding:0 16px}.studio .st-columns{display:block}.studio .st-columns>div:first-child{border:0;padding:0;margin-bottom:18px}.studio h2{font-size:19px}}
+.studio button.st-entry{width:100%;text-align:left;padding:13px 12px;border:0;border-bottom:1px solid var(--line);background:transparent}
+.studio button.st-entry[aria-pressed=true]{background:#272727;box-shadow:inset 3px 0 #fff}
+.studio .st-entry small{display:block;font-size:13px;color:#bbb;font-weight:400}
+.studio summary{cursor:pointer;font-weight:650;padding:12px 0}
+.studio details{margin-bottom:16px;border-block:1px solid var(--line)}
+.studio header select{display:inline-block!important;width:auto!important;margin:0;max-width:44vw}
+.studio header strong{flex:1}
+.studio nav{scrollbar-width:thin}
+.studio .st-brief{display:flex;gap:16px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:14px 0}
+.studio .st-brief button{flex-shrink:0}
+@media(max-width:740px){dialog.studio{width:100vw;height:100dvh;border:0}.studio[open]{grid-template-rows:auto 1fr auto}.studio main,.studio header,.studio footer{padding:14px 16px}.studio nav{display:none}.studio .st-columns{display:block}.studio .st-columns>div:first-child{border:0;padding:0;margin-bottom:18px}.studio h2{font-size:19px}}
 `;
 
 const money=n=>Number(n).toLocaleString('ko-KR')+'원';
-export function openStudio(doc,api,initialRevision,onClose){
+export function openStudio(doc,api,initialRevision,onClose,start=''){
   const el=(tag,text='',cls='')=>{
     const e=doc.createElement(tag);
     if(text)e.textContent=text;
@@ -58,7 +79,11 @@ export function openStudio(doc,api,initialRevision,onClose){
   const dialog=el('dialog','','studio'),main=el('main'),foot=el('footer'),nav=el('nav');
   let model,revision=initialRevision,active=0,busy=false,generation=0,disposed=false,url='',selected='',fileTarget=null;
   const notice=(msg='',error=false)=>{foot.textContent=msg;foot.dataset.error=String(error);};
-  const handle=e=>{if(!disposed)notice(e.message||'내용을 다시 확인하세요.',true);};
+  const handle=e=>{
+    if(disposed)return;
+    notice(e.message||'내용을 다시 확인하세요.',true);
+    if(e.stale&&model)foot.append(button('닫고 사업 점검 다시 읽기',()=>close()));
+  };
   function button(label,run,primary=false){
     const b=el('button',label,primary?'primary':'');
     b.type='button';
@@ -66,13 +91,14 @@ export function openStudio(doc,api,initialRevision,onClose){
     return b;
   }
   function release(){if(url)URL.revokeObjectURL(url);url='';fileTarget=null;generation++;}
-  function close(silent=false){
+  function close(silent=false,cardId=''){
     if(disposed)return;
     disposed=true;release();model=null;dialog.close();dialog.remove();
-    if(!silent)onClose();
+    if(!silent)onClose(cardId);
   }
   const header=el('header');
-  header.append(el('strong','주문과 업무'),button('닫기',()=>close()));
+  const jump=el('select');jump.setAttribute('aria-label','업무 바로가기');jump.disabled=true;
+  header.append(el('strong','주문과 업무'),jump,button('닫기',()=>close()));
   foot.setAttribute('role','status');dialog.setAttribute('aria-label','주문과 업무');
   dialog.append(el('style',css),header,nav,main,foot);
   doc.body.append(dialog);dialog.showModal();
@@ -84,19 +110,20 @@ export function openStudio(doc,api,initialRevision,onClose){
   async function call(cmd,value={}){
     if(busy||disposed)throw Error('앞선 작업이 끝난 뒤 다시 시도하세요.');
     const ticket=generation;
-    busy=true;main.inert=nav.inert=true;notice('자료를 확인하고 있습니다.');
+    busy=true;jump.disabled=main.inert=nav.inert=true;notice('자료를 확인하고 있습니다.');
     try{
       const res=await api.run({revision,action:'studio',payload:JSON.stringify({cmd,value})});
       if(disposed||ticket!==generation)throw Error('창이 바뀌었습니다.');
       if(!res?.ok){
         if(['AUTH_CHANGED','SIGN_IN_REQUIRED'].includes(res?.code))close();
-        throw Error(res?.code==='STALE'?'자료가 바뀌었습니다. 창을 닫고 오늘 점검을 다시 실행하세요.':res?.message||'요청을 처리하지 못했습니다.');
+        if(res?.code==='STALE')throw Object.assign(Error('자료가 바뀌었습니다. 사업 점검을 새로 읽어 주세요.'),{stale:true});
+        throw Error(res?.message||'요청을 처리하지 못했습니다.');
       }
       revision=res.revision;
       if(res.model)model=res.model;
       notice(res.response?.message||'이 기기의 자료입니다. 고객에게 자동으로 보내지 않습니다.');
       return res.response;
-    }finally{busy=false;main.inert=nav.inert=false;}
+    }finally{busy=false;main.inert=false;jump.disabled=nav.inert=!model;}
   }
   const copy=(text,label='복사')=>button(label,async()=>{
     try{await navigator.clipboard.writeText(text);notice('복사했습니다. 전달 전 내용을 확인하세요.');}
@@ -115,12 +142,15 @@ export function openStudio(doc,api,initialRevision,onClose){
     const pick=el('input');pick.type='file';pick.accept='image/png,image/jpeg';pick.setAttribute('aria-label','캡처 선택');
     const img=el('img');img.hidden=true;img.alt='선택한 대화 캡처';
     const [label,source]=field('고객이 보낸 부분만 남기세요','textarea');
+    const origin=el('select');origin.setAttribute('aria-label','접수 경로');
+    for(const s of ['직접 접수','카톡 캡처','대화 입력','메일'])origin.append(el('option',s));
+    origin.value=old?.source||'직접 접수';
     source.rows=5;source.maxLength=12000;source.placeholder='여기에 사진이나 문의를 붙여 넣으세요.';
     const readout=el('div'),result=el('div'),fields={};
     const [changed,agreeChange]=field('기존 확정을 풀고 새 회신을 받겠습니다.','checkbox');
     const invalidate=()=>result.replaceChildren();
     let locked=false,parsed=false;
-    source.oninput=()=>{parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
+    source.oninput=()=>{if(origin.value==='직접 접수')origin.value='대화 입력';parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
     async function interpret(){
       const note=await call('parse',{text:source.value});
       invalidate();parsed=true;locked=note.stop||note.change&&!old;
@@ -137,14 +167,25 @@ export function openStudio(doc,api,initialRevision,onClose){
       if(!['image/png','image/jpeg'].includes(f.type)||f.size>6*1024*1024)throw Error('6MB 이하 PNG 또는 JPG 한 장을 선택하세요.');
       if(url)URL.revokeObjectURL(url);
       img.src=url=URL.createObjectURL(f);img.hidden=false;source.value='';source.oninput();
+      origin.value='카톡 캡처';
       const id=url;
       const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('사진을 읽지 못했습니다.'));r.readAsDataURL(f);});
       if(disposed||url!==id)return;
-      const {text}=await call('capture',{image:data.split(',')[1]});
-      source.value=text;await interpret();
+      try{
+        const {text}=await call('capture',{image:data.split(',')[1]});
+        source.value=text;await interpret();
+      }catch(e){
+        if(!disposed&&id===url)readout.replaceChildren(p(old?'문의 내용을 붙여 넣거나 기존 조건으로 돌아가세요.':'문의 내용을 붙여 넣거나 아래에서 빈 견적으로 시작을 누르세요.'));
+        throw e;
+      }
     };
     pick.onchange=()=>{const f=pick.files[0];pick.value='';if(f)fileTarget(f).catch(handle);};
-    left.append(title('문의 읽기'),p('카톡 캡처를 붙여 넣거나 선택하세요. 사진과 대화 원문은 저장하지 않습니다.'),pick,img,label,button('문의 내용 읽기',interpret),readout);
+    origin.onchange=invalidate;
+    left.append(title('문의 읽기'),origin,p('카톡 캡처를 붙여 넣거나 선택하세요. 사진과 대화 원문은 저장하지 않습니다.'),pick,img,label,button('문의 내용 읽기',interpret),readout);
+    if(!model.catalog.length)left.append(button('첫 설정에서 단가표 등록',()=>show(6)));
+    left.append(button(old?'기존 조건으로 돌아가기':'빈 견적으로 시작',()=>{
+      show(0);notice(old?'기존 조건을 불러왔습니다.':'사진과 입력을 비웠습니다. 견적을 직접 작성하세요.');
+    }));
     if(old)left.append(el('section'),el('h3','기존 조건  '+old.id+' / '+old.version+'판'),pre(summary(old)),button('새 주문으로 시작',()=>{selected='';show(0);}));
     const make=(key,name,type='text',defaultValue='')=>{
       const [box,input]=field(name,type,old?.[key]??defaultValue);
@@ -154,10 +195,14 @@ export function openStudio(doc,api,initialRevision,onClose){
     const rateInfo=p('');
     function applyRule(){
       invalidate();
-      const rule=model.rules.find(r=>r.item===fields.item.value.trim());
+      const key=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+      const item=fields.item.value.trim();
+      const official=model.catalog.find(r=>key(r.item)===key(item))?.item||item;
+      const rule=model.rules.find(r=>r.item===official);
       if(old){rateInfo.textContent='변경 견적은 기존 급행료를 확인하고 직접 조정하세요.';return;}
       fields.rate.value=fields.rush.checked?(rule?.rate??0):0;
-      rateInfo.textContent=rule&&fields.rush.checked?'승인한 급행료 '+rule.rate+'%를 적용했습니다.':'';
+      rateInfo.textContent=!fields.rush.checked?'':rule?official+'에 승인한 급행료 '+rule.rate+'%를 적용했습니다.':
+        '이 품목에 승인된 급행료가 없습니다. 단가표에서 고르거나 1~100%를 직접 입력하세요.';
     }
     const menu=el('select');menu.setAttribute('aria-label','단가표에서 선택');
     menu.append(el('option','단가표에서 선택하거나 직접 입력'));
@@ -169,13 +214,15 @@ export function openStudio(doc,api,initialRevision,onClose){
         make('leadMinutes','최소 준비시간 (분)','number'),make('rate','급행료 (%)','number',0)),
       make('rush','급행 주문','checkbox',false),rateInfo,
       make('terms','고객에게 공개할 조건 (선택)','textarea'),make('image','공개 시안 주소 (선택)','url'));
-    fields.item.oninput=applyRule;fields.rush.onchange=()=>{if(!fields.rush.checked)fields.rate.value=0;applyRule();};
+    fields.rate.oninput=()=>{invalidate();rateInfo.textContent=fields.rush.checked?'직접 입력한 급행료를 확인하세요.':'';};
+    fields.item.oninput=()=>{menu.selectedIndex=0;applyRule();};fields.rush.onchange=()=>{if(!fields.rush.checked)fields.rate.value=0;applyRule();};
+    if(old)applyRule();
     fields.leadMinutes.placeholder='가게 기준 사용';
     fields.terms.maxLength=180;fields.item.maxLength=48;fields.image.maxLength=240;
-    const get=()=>({id:old?.id,version:old?.version,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
+    const get=()=>({id:old?.id,version:old?.version,source:origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
       f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?null:Number(f.value)):f.value]))});
     async function preview(){
-      if(locked||source.value&&!parsed)throw Error('원문을 다시 확인하세요. 변경은 주문 목록에서 해당 건을 열고 진행하세요.');
+      if(locked||source.value&&!parsed)throw Error(old?'원문을 다시 확인하거나 기존 조건으로 돌아가세요.':'문의 내용을 읽거나 빈 견적으로 시작을 누르세요.');
       invalidate();
       const v=get(),o=await call('preview',v);
       result.append(el('section'),el('h3','검토할 조건'),pre(summary(o.order)),pre([o.priceWarning,o.reason].filter(Boolean).join('\n')),pre(o.draft),copy(o.draft,'답장 복사'));
@@ -206,12 +253,13 @@ export function openStudio(doc,api,initialRevision,onClose){
   function ledger(){
     main.append(title('견적과 고객 회신'),p('주문과 급행료는 업무 폴더별로 구분합니다. 폴더 없이 만든 주문은 연결을 해제하면 다시 보입니다. 회신 코드는 고객의 신원을 증명하지 않습니다.'));
     if(!model.orders.length)main.append(p('저장된 견적이 없습니다.'),button('첫 견적 준비',()=>show(0)));
-    for(const o of [...model.orders].reverse()){
-      const part=el('section'),status=o.confirmed?'예약 확정':o.change?'수정 요청':o.expires<=Date.now()?'기한 종료':'회신 대기';
+    const sorted=[...model.orders].reverse().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
+    for(const o of sorted){
+      const part=el('section'),status=model.daily?.ledger.rows.find(r=>r.id===o.id)?.state||'회신 대기';
       const tools=row(),out=el('div');
       part.append(el('h3',status+'   '+o.id+' / '+o.version+'판'),pre(summary(o)),tools,out);
       const id={id:o.id,version:o.version};
-      if(!o.confirmed&&!o.change&&o.expires>Date.now()){
+      if(status==='회신 대기'){
         tools.append(button('링크 보기',async()=>{const {link}=await call('link',id);out.replaceChildren(pre(link),copy(link,'링크 복사'));}),
           button('회신 확인',()=>{
             const [box,input]=field('회신 전체','textarea');input.maxLength=6000;
@@ -230,7 +278,8 @@ export function openStudio(doc,api,initialRevision,onClose){
             }),check);
           },true));
       }
-      tools.append(button('조건 변경',()=>{selected=o.id;show(0);}),button('기록 지우기',()=>{
+      if(!o.cancelled&&status!=='전달 완료')tools.append(button('조건 변경',()=>{selected=o.id;show(0);}));
+      tools.append(button('입금과 고객 기록',()=>{Object.assign(ledgerState,{query:o.id,filter:'모든 주문'});show(7);}),button('기록 지우기',()=>{
         out.replaceChildren(p('예약과 회신, 학습 표본도 목록에서 빠집니다. 이 작업은 되돌릴 수 없습니다.'),
           button('이 주문 삭제',async()=>{await call('remove',{...id,approved:true,confirmed:!!o.confirmed,change:!!o.change});show(1);}),
           button('취소',()=>out.replaceChildren()));
@@ -266,13 +315,70 @@ export function openStudio(doc,api,initialRevision,onClose){
       return model.training=res.training;
     });
   }
-  const panels=[inquiry,ledger,rules,reports,business,teach];
+  const ledgerState={};
+  function panel(section,mount){
+    return ()=>{
+      const ticket=generation;
+      const live=()=>{if(disposed||ticket!==generation)throw Error('업무 화면을 다시 열어 주세요.');};
+      mount({doc,main,el,group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
+        call:(cmd,value)=>{live();return call(cmd,value);},
+        save:input=>{live();return call('daily',{section,input});},
+        refresh:()=>{
+          live();
+          const top=main.scrollTop;
+          show(active);
+          main.scrollTop=top;
+        },
+        goOrder:id=>{selected=id;show(1);},goMail:id=>close(false,id)});
+    };
+  }
+  function morning(){
+    const {ledger,brief}=model.daily;
+    main.append(title(ledger.today+'  아침 브리핑'),p('오늘 처리할 일부터 확인하세요. 실제 발송과 입금은 직접 확인해 주세요.'));
+    for(const item of brief){
+      main.append(group('st-brief',el('span',item.text),button(item.label,()=>{
+        if(item.tab===7)Object.assign(ledgerState,{query:item.id||'',filter:item.filter||'모든 주문'});
+        if(item.tab===1)selected=item.id||'';
+        show(item.tab);
+      })));
+    }
+    if(!brief.length)main.append(p('지금 확인할 일이 없습니다. 등록한 주문과 연결된 자료를 기준으로 표시합니다.'));
+    main.append(el('section'),row(button('첫 설정',()=>show(6)),button('새 견적 작성',()=>show(0),true),button('내일 준비',()=>show(3))));
+  }
+  const panels=[inquiry,ledger,rules,reports,business,teach,panel('setup',setup),panel('ledger',manage),
+    panel('finance',finance),panel('routine',routine),panel('mobile',mobile),morning];
   function show(index){
-    release();active=index;main.replaceChildren();main.scrollTop=0;
+    if(!model||disposed||busy)return;
+    if(active!==index)notice('이 기기에 저장된 자료입니다. 고객에게 자동으로 보내지 않습니다.');
+    release();active=index;jump.selectedIndex=index;main.replaceChildren();main.scrollTop=0;
     [...nav.children].forEach((b,i)=>b.setAttribute('aria-current',String(i===index)));
     panels[index]();nav.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
   }
-  ['문의와 견적','주문 목록','급행료 학습','준비와 손익','매출과 계획','업무 가르치기'].forEach((name,i)=>nav.append(button(name,()=>{if(active!==i){selected='';show(i);}})));
-  call('open').then(()=>show(0)).catch(handle);
+  const labels=['문의와 견적','주문 목록','급행료 학습','준비와 손익','매출과 계획','업무 가르치기','첫 설정','주문 관리','가격과 자금','업종별 할 일','휴대폰','아침 브리핑'];
+  const move=i=>{if(active!==i){selected='';show(i);}};
+  jump.setAttribute('aria-keyshortcuts','Control+k Meta+k');
+  jump.title='업무 바로가기 (Ctrl 또는 ⌘ + K)';
+  dialog.addEventListener('keydown',e=>{
+    if(e.isComposing||!model||disposed||busy||jump.disabled||e.altKey||e.shiftKey)return;
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+      e.preventDefault();e.stopPropagation();jump.focus();
+    }
+  });
+  labels.forEach((name,i)=>{nav.append(button(name,()=>move(i)));jump.append(el('option',name));});
+  jump.onchange=()=>move(jump.selectedIndex);
+  async function open(){
+    try{
+      await call('open');
+      if(!model)throw Error('주문 자료를 불러오지 못했습니다.');
+      show(start==='brief'?11:0);
+    }catch(e){
+      if(disposed)return;
+      nav.inert=true;
+      main.replaceChildren(title('주문을 불러오지 못했습니다'),
+        e.stale?button('사업 점검 다시 읽기',()=>close(),true):button('다시 시도',open,true));
+      handle(e);
+    }
+  }
+  open();
   return ()=>close(true);
 }

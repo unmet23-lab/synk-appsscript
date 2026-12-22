@@ -172,6 +172,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
             for(let i=cards.length-1;i>=0;i--){
               if(excluded.has(cards[i].kind)||excluded.has(cards[i].id))cards.splice(i,1);
             }
+            ctx.dailyMail=cards.filter(c=>c.ref&&c.stage);
           }
           const isCake=require('./solio-cake-inquiry.cjs').cakeShop(app.canon);
           const device=setupMail&&!domains?await Promise.resolve().then(()=>setupMail(false)).catch(()=>({error:true})):null;
@@ -273,10 +274,16 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           try{payload=JSON.parse(input.payload);}catch{throw invalid();}
           if(!payload||typeof payload.cmd!=='string'||(payload.cmd!=='capture'&&input.payload.length>64000))throw invalid();
           const response=await studio.handle({current,doc,payload,now:now().getTime(),guard,save,savePlan,
+            exportMobile:async html=>{
+              const parent=(await pick('export'))?.path;
+              guard();if(!parent)throw cancel();
+              await verifySource([{id:'order-studio'}]);
+              return publish(parent,'솔리오 휴대폰 검토',[{name:'solio.html',bytes:html}],guard);
+            },
             verify:()=>verifySource([{id:'order-studio'}])});
           guard();
-          const fresh=['issue','accept','rule','remove','train','plan'].includes(payload.cmd)?await inspect():current;
-          const model=['open','issue','accept','rule','remove','plan'].includes(payload.cmd)?studio.view(fresh.ctx,doc):undefined;
+          const fresh=['issue','accept','rule','remove','train','plan','daily'].includes(payload.cmd)?await inspect():current;
+          const model=['open','issue','accept','rule','remove','plan','daily'].includes(payload.cmd)?studio.view(fresh.ctx,doc,now().getTime()):undefined;
           guard();
           return {ok:true,revision:fresh.data.revision,model,response};
         }

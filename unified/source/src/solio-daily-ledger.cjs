@@ -1,0 +1,153 @@
+'use strict';
+const {validDay}=require('./solio-order-shop.cjs');
+const {contact}=require('./solio-studio-orders.cjs');
+const won=n=>n.toLocaleString('ko-KR')+'원';
+const check=(ok,msg='최신 주문과 처리 상태를 다시 확인하세요.')=>{if(!ok)throw Error(msg);};
+const safe=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\p{Cc}\p{Cf}<>]/u.test(v);
+const day=86400000;
+const stages={quoted:'견적 전달',reserved:'예약 확인',paid:'전액 입금 확인',picked:'픽업 완료'};
+function status(o,r,now){
+  if(o.cancelled)return '취소';
+  if(r.delivered)return '전달 완료';
+  if(o.confirmed)return '예약 확정';
+  if(o.change)return '수정 요청';
+  if(o.expires<=now)return '기한 종료';
+  return '회신 대기';
+}
+function follow(o,r,now){
+  return status(o,r,now)==='회신 대기'&&r.sentAt>0&&now-r.sentAt>=2*day&&!r.follow;
+}
+const record=(data,o)=>{
+  const r=data.daily.records?.[o.id];
+  return r?.version===o.version?r:{version:o.version};
+};
+function cash(d,id,date,delta){
+  if(!delta)return;
+  const entries=d.receipts??=[];
+  const prior=entries.find(e=>e.id===id&&e.date===date);
+  if(prior)prior.delta+=delta;
+  else{
+    check(entries.length<500,'입금 기록이 많습니다. 최근 기준일로 잔고를 갱신하고 지난 내역을 정리하세요.');
+    entries.push({id,date,delta});
+  }
+}
+function view(ctx,data,now){
+  const rows=data.orders.map(o=>{
+    const r=record(data,o),code=r.code||'',pending=follow(o,r,now);
+    const due=o.confirmed&&Number.isSafeInteger(r.paid)?o.amount-r.paid:null;
+    return {id:o.id,version:o.version,item:o.item,date:o.date,time:o.time,amount:o.amount,source:o.source||'직접 접수',
+      state:status(o,r,now),sentAt:r.sentAt,follow:r.follow,pending,code,
+      due:r.due||'',paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,
+      draft:pending?'안녕하세요. 보내드린 '+o.item+' 견적을 확인하셨을까요? '+o.date+' '+o.time+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':''};
+  });
+  const external=[];
+  for(const [key,o] of Object.entries(ctx.state)){
+    if(!key.startsWith('order_')||!Object.hasOwn(stages,o?.stage))continue;
+    const matches=ctx.dailyMail?.filter(c=>c.ref===o.ref);
+    const card=matches?.length===1&&!ctx.clashes?.has(o.ref)?matches[0]:null;
+    external.push({id:o.ref,source:o.channel||'견적 비서',state:stages[o.stage],item:o.item,date:o.date,time:o.time,
+      amount:o.amount,balance:!card||card.blocked?null:card.settlement?.known?card.settlement.diff:
+        (o.manualPaid&&['picked','paid'].includes(o.stage)&&!card.settlement?0:null),
+      pending:!!card?.followDue&&!card.blocked,blocked:!card||!!card.blocked,action:card?.id});
+  }
+  for(const b of ctx.dailyBookings||[])external.push({id:b.id,item:b.item,amount:b.amount,
+    date:b.date,time:b.time,state:'등록 예약',source:'가져온 예약',balance:null});
+  const customers=(data.daily.customers||[]).map(c=>({...c,count:rows.filter(r=>r.code===c.code).length}));
+  return {rows,external,customers,today:ctx.today};
+}
+function modify(ctx,data,v,now){
+  const d=data.daily,people=d.customers||=[];
+  if(v.op==='customer'||v.op==='forget'){
+    check(safe(v.code,28)&&/^[\p{L}\d][\p{L}\d _-]*$/u.test(v.code)&&v.code===v.code.trim()&&!/(?:\d[\s-]*){9}/.test(v.code),'연락처를 제외한 28자 이내의 고객 코드를 적어 주세요.');
+    const existing=people.find(c=>c.code===v.code);
+    if(v.op==='forget'){
+      check(existing&&v.approved===true);
+      d.customers=people.filter(c=>c!==existing);
+      for(const r of Object.values(d.records||{}))if(r.code===v.code)delete r.code;
+      return {message:'메모와 고객 연결을 지웠습니다. 주문은 그대로입니다.'};
+    }
+    check(v.edit===!!existing,'이미 쓰는 코드인지 확인하세요. 고객마다 다른 코드가 필요합니다.');
+    check(safe(v.memo,300)&&!contact(v.memo),'연락처를 제외하고 한 줄로 300자 안에 적어 주세요.');
+    check(existing||people.length<250,'고객은 250명까지 등록할 수 있습니다.');
+    d.customers=[...people.filter(c=>c!==existing),{code:v.code,memo:v.memo.trim()}];
+    return {message:'내부 고객 메모를 저장했습니다.'};
+  }
+  const o=data.orders.find(t=>t.id===v.id&&t.version===v.version);
+  check(o&&!o.cancelled);
+  const r={...record(data,o)};
+  if(v.op==='link'){
+    check(v.code===''||people.some(c=>c.code===v.code));
+    r.code=v.code;
+  }else if(v.op==='sent'){
+    check(!r.sentAt&&status(o,r,now)==='회신 대기'&&v.approved===true);
+    r.sentAt=now;
+  }else if(v.op==='follow'){
+    check(follow(o,r,now)&&['skip','done'].includes(v.result)&&v.approved===true);
+    r.follow=v.result;
+  }else if(v.op==='cancel'){
+    check(!r.delivered&&v.approved===true);
+    check(!r.paid||v.refundChecked===true,'받은 금액의 반환과 정산을 먼저 확인하세요.');
+    if(r.paid){
+      check(Number.isSafeInteger(v.refund)&&v.refund>=0&&v.refund<=r.paid,'실제 환불액은 0원부터 받은 금액 사이로 입력하세요.');
+      cash(d,o.id,ctx.today,-v.refund);
+    }
+    o.cancelled=true;o.confirmed=false;o.cancelledAt=now;
+    r.refunded=r.paid?v.refund:r.paid??null;r.due='';
+  }else if(v.op==='payment'){
+    check(o.confirmed&&!r.delivered&&v.approved===true);
+    check(Number.isSafeInteger(v.paid)&&v.paid>=0&&v.paid<=o.amount,'받은 금액 합계는 0원부터 견적 금액 사이로 적어 주세요.');
+    check(v.due===''||typeof v.due==='string'&&validDay(v.due),'잔금 예정일을 확인하세요.');
+    const date=v.received??ctx.today;
+    check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&(!r.received||date>=r.received),'입금일은 직전 기록일과 오늘 사이여야 합니다.');
+    const delta=v.paid-(r.paid??0);
+    cash(d,o.id,date,delta);
+    if(delta)r.received=date;
+    r.paid=v.paid;r.due=v.paid===o.amount?'':v.due;
+  }else if(v.op==='deliver'){
+    check(o.confirmed&&!r.delivered&&v.approved===true&&r.paid===o.amount,'전액 입금을 확인하고 실제 전달한 주문만 완료하세요.');
+    r.delivered=true;r.done=ctx.today;
+  }else check(false);
+  (d.records??={})[o.id]=r;
+  return {message:'주문에 반영했습니다. 발송이나 결제는 진행하지 않았습니다.'};
+}
+function before(data,cmd,v){
+  const o=data.orders.find(t=>t.id===v.id);
+  if(!o)return;
+  const r=record(data,o);
+  if(cmd!=='remove')check(!o.cancelled,'취소된 주문입니다.');
+  if(cmd==='issue')check(!r.delivered&&!r.paid,'입금이나 전달을 기록한 주문입니다. 정산과 새 견적을 분리하세요.');
+  if(cmd==='remove')check(!r.paid||r.delivered||o.cancelled,'입금이 있는 주문입니다. 먼저 전달 또는 취소와 정산을 확인하세요.');
+}
+function after(data,cmd,v,now){
+  const d=data.daily;
+  if(cmd==='remove'){if(d.records)delete d.records[v.id];return;}
+  if(cmd!=='issue')return;
+  const o=v.id?data.orders.find(x=>x.id===v.id):data.orders.at(-1);
+  const prev=d.records?.[o.id];
+  o.source=['카톡 캡처','대화 입력','직접 접수','메일'].includes(v.source)?v.source:'직접 접수';
+  o.issuedAt=now;
+  if(prev)d.records[o.id]={version:o.version,code:prev.code||''};
+}
+function briefing({ledger,finance,routine}){
+  const items=[],{rows,external,today}=ledger;
+  const add=(text,label,tab,id='',filter='')=>items.push({text,label,tab,id,filter});
+  const orders=rows.concat(external);
+  const booked=orders.filter(r=>!r.delivered&&(r.confirmed||
+    ['등록 예약','예약 확인','전액 입금 확인'].includes(r.state))&&r.date<=today&&
+    (r.state!=='등록 예약'||r.date===today))
+    .sort((a,b)=>Number(b.date===today)-Number(a.date===today)||(a.date+a.time).localeCompare(b.date+b.time));
+  for(const r of booked.slice(0,8))add((r.date===today?'오늘':r.date)+' '+r.time+'   '+r.item+'  /  '+r.state,'주문 확인',7,r.id);
+  if(booked.length>8)add('확인할 예약 '+(booked.length-8)+'건이 더 있습니다.','주문 관리',7);
+  for(const r of rows.filter(r=>r.state==='수정 요청').slice(0,5))add(r.item+' 수정 요청을 확인하세요.','조건 확인',1,r.id);
+  const leads=orders.filter(r=>r.pending);
+  if(leads.length)add('답이 없는 견적 '+leads.length+'건  /  '+(leads.every(r=>Number.isSafeInteger(r.amount))?
+    '견적 합계 '+won(leads.reduce((n,r)=>n+r.amount,0)):'일부 금액 확인 필요'),'연락 검토',7,'','답이 없는 견적');
+  const unpaid=orders.filter(r=>r.balance>0);
+  if(unpaid.length)add('미수금 '+won(unpaid.reduce((n,r)=>n+r.balance,0))+'  /  오늘까지 받을 예정 '+unpaid.filter(r=>r.due&&r.due<=today).length+'건','잔금 확인',7,'','받을 잔금');
+  const unknown=rows.filter(r=>r.confirmed&&r.balance===null);
+  if(unknown.length)add('입금 확인이 필요한 주문 '+unknown.length+'건','입금 확인',7,'','입금 확인 필요');
+  for(const text of (finance.alerts||[]).slice(0,5))add(text,'가격과 자금',8);
+  for(const text of (routine.alerts||[]).slice(0,8))add(text,'할 일 확인',9);
+  return items;
+}
+module.exports={view,modify,before,after,record,briefing};

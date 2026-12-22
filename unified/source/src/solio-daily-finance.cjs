@@ -1,0 +1,101 @@
+'use strict';
+const {randomUUID}=require('node:crypto');
+const {validDay}=require('./solio-order-shop.cjs');
+const {production}=require('./solio-studio-production.cjs');
+const {record}=require('./solio-daily-ledger.cjs');
+const money=n=>n.toLocaleString('ko-KR')+'원';
+const check=(ok,msg='날짜와 금액을 다시 확인하세요.')=>{if(!ok)throw Error(msg);};
+const day=s=>typeof s==='string'&&validDay(s)&&s>='2000-01-01';
+const amount=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e12;
+const name=s=>typeof s==='string'&&!!s.trim()&&s.length<=60&&!/[<>\p{Cc}]/u.test(s);
+function scenario({price,count,cost,margin}){
+  check(amount(price)&&price>0&&Number.isInteger(count)&&count>=1&&count<=999&&amount(cost)&&
+    Number.isInteger(margin)&&margin>=0&&margin<=95,'수량과 금액, 목표 이익률 0~95%를 확인하세요.');
+  const recommended=Math.ceil(cost*100/((100-margin)*count));
+  return {profit:price*count-cost,recommended};
+}
+function snapshot(ctx,data){
+  const estimates=new Map(),orders=data.orders.filter(o=>o.confirmed);
+  production(ctx,orders,estimates);
+  return orders.map(o=>{
+    const r=record(data,o),e=estimates.get(o.id);
+    const cost=e?.cost;
+    return {id:o.id,version:o.version,item:o.item,amount:o.amount,count:o.count,done:r.done||'',date:o.date,
+      cost:amount(cost)?cost:null,breakdown:e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
+      paid:r.paid??null,due:r.due||''};
+  });
+}
+function experiment(rows,v,today){
+  const {item,title,a,b,c,d}=v;
+  check(name(title)&&name(item)&&[a,b,c,d].every(day)&&a<=b&&b<c&&c<=d&&d<today&&
+    Date.parse(b)-Date.parse(a)===Date.parse(d)-Date.parse(c),'같은 길이의 지난 두 기간을 겹치지 않게 지정하세요.');
+  function totals(start,end){
+    const selected=rows.filter(o=>o.item===item&&o.done>=start&&o.done<=end);
+    check(selected.length,'두 기간에 모두 전달 완료한 해당 품목의 주문이 있어야 합니다.');
+    const sales=selected.reduce((n,o)=>n+o.amount,0),count=selected.reduce((n,o)=>n+o.count,0);
+    return {sales,count,profit:selected.every(o=>o.cost!==null)?sales-selected.reduce((n,o)=>n+o.cost,0):null};
+  }
+  return {item,title,a,b,c,d,first:totals(a,b),second:totals(c,d),asOf:today};
+}
+function modify(ctx,data,v){
+  const f=data.daily.finance??={events:[],tests:[]};
+  if(v.op==='balance'){
+    check(Number.isSafeInteger(v.balance)&&Math.abs(v.balance)<=1e12&&day(v.date)&&v.date<=ctx.today);
+    check(!f.lockedFrom||v.date>=f.lockedFrom,'지난 입금 기록을 정리한 기준일 이후를 선택하세요.');
+    f.base={date:v.date,balance:v.balance};
+  }else if(v.op==='clearOld'){
+    check(v.approved===true&&f.base&&v.date===f.base.date);
+    data.daily.receipts=(data.daily.receipts||[]).filter(e=>e.date>=v.date);
+    f.lockedFrom=v.date;
+  }else if(v.op==='event'){
+    check(f.base&&day(v.date)&&v.date>=f.base.date&&amount(v.amount)&&v.amount>0&&
+      name(v.title)&&['수입','지출'].includes(v.kind)&&f.events.length<120,'기준일 이후의 일정과 양수 금액을 입력하세요. 최대 120개입니다.');
+    check(!f.events.some(x=>x.date===v.date&&x.title===v.title&&x.kind===v.kind&&x.amount===v.amount),'같은 내역이 있습니다.');
+    f.events.push({id:randomUUID(),date:v.date,kind:v.kind,title:v.title,amount:v.amount});
+  }else if(v.op==='settle'){
+    const entry=f.events.find(x=>x.id===v.id);
+    check(entry&&entry.date<=ctx.today&&entry.date>=f.base.date&&!entry.actual&&v.approved===true,'처리 내역과 날짜를 확인하세요.');
+    entry.actual=true;
+  }else if(v.op==='trial'){
+    check(f.tests.length<30,'실험은 30개까지 보관할 수 있습니다.');
+    f.tests.push({...experiment(snapshot(ctx,data),v,ctx.today),id:randomUUID()});
+  }else if(v.op==='remove'){
+    check(['events','tests'].includes(v.list)&&f[v.list].some(x=>x.id===v.id)&&v.approved===true,'지울 기록을 확인하세요.');
+    f[v.list]=f[v.list].filter(x=>x.id!==v.id);
+  }else check(false);
+  return {message:'가격이나 원본 장부를 변경하지 않고 저장했습니다.'};
+}
+function view(ctx,data){
+  const f=data.daily.finance||{events:[],tests:[]},rows=snapshot(ctx,data),alerts=[],flow=[],omitted=[];
+  for(const o of rows){
+    if(!o.done&&o.cost!==null&&o.amount<o.cost)alerts.push(o.item+'  '+o.id+' / 예상 손실 '+money(o.cost-o.amount));
+  }
+  if(f.base){
+    const events=[];
+    for(const e of f.events){
+      if(e.date<f.base.date)continue;
+      if(!e.actual&&e.date<ctx.today&&e.kind==='수입')continue;
+      events.push({...e,delta:e.kind==='수입'?e.amount:-e.amount});
+    }
+    const overdue=f.events.filter(e=>!e.actual&&e.date>=f.base.date&&e.date<ctx.today);
+    if(overdue.length)alerts.unshift('처리 여부를 확인할 지난 수입과 지출 '+overdue.length+'건');
+    for(const e of data.daily.receipts||[])if(e.date>=f.base.date&&e.delta)
+      events.push({...e,title:(e.delta>0?'입금 확인 ':'환불 또는 정정 ')+e.id,actual:true});
+    for(const o of rows){
+      if(o.paid===o.amount)continue;
+      if(o.paid==null||!o.due||o.due<ctx.today){omitted.push(o.id);continue;}
+      events.push({title:o.item+' 잔금 '+o.id,date:o.due,delta:o.amount-o.paid});
+    }
+    let balance=f.base.balance;
+    for(const [date,items] of Map.groupBy(events.sort((a,b)=>a.date.localeCompare(b.date)),e=>e.date)){
+      const delta=items.reduce((a,b)=>a+b.delta,0);
+      balance+=delta;
+      flow.push({date,delta,balance,items:items.map(v=>(v.actual?'확인  ':'예정  ')+v.title+' '+money(v.delta))});
+    }
+    const prior=flow.filter(x=>x.date<ctx.today).at(-1)?.balance??f.base.balance;
+    const shortage=[...(flow.some(x=>x.date===ctx.today)?[]:[{date:ctx.today,balance:prior}]),...flow.filter(x=>x.date>=ctx.today)].find(x=>x.balance<0);
+    if(shortage)alerts.unshift(shortage.date+' 예상 잔액 '+money(shortage.balance)+' / 지급 일정 확인');
+  }
+  return {...f,rows,alerts,flow,omitted,oldCount:f.base?(data.daily.receipts||[]).filter(x=>x.date<f.base.date).length:0,today:ctx.today};
+}
+module.exports={view,modify,experiment,scenario};
