@@ -286,6 +286,15 @@ try {
     }
   }
   const 임시 = `${J.출력}.받는중`;
+  // 빈 벽이 넓은 그림은 원본 webp도 100KB가 안 된다. 크기 대신 파일이 끝까지 왔는지를 본다
+  // (12-22 책상 사진: 95,952바이트가 온전한 1152x864 원본인데 같은 파일을 5분 동안 되받다 실패로 적었다)
+  const 온전함 = async (p) => {
+    const b = await fs.readFile(p).catch(() => null);
+    if (!b || b.length < 20000) return false;
+    if (b.toString("latin1", 0, 4) === "RIFF") return b.length >= b.readUInt32LE(4) + 8;
+    if (b[0] === 0xff && b[1] === 0xd8) return b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
+    return b[0] === 0x89 && b[1] === 0x50 && b.toString("latin1", b.length - 8, b.length - 4) === "IEND";
+  };
   const 내려받기폴더 = `${os.homedir().replace(/\\/g, "/")}/Downloads`;
   const 받기전목록 = new Set(await fs.readdir(내려받기폴더).catch(() => []));
   const 새내려받기 = async () => {
@@ -364,7 +373,7 @@ try {
       if (주소들.length && (주소들[0].sz > 100000 || k >= 3)) {
         const r = await dl.fetch(주소들[0].n, { credentials: "include", saveAs: 임시 }).catch((e) => ({ ok: false, e: String(e) }));
         const st = r && r.ok ? await fs.stat(임시).catch(() => null) : null;
-        if (st && st.size > 100000) { 받음 = `rd-gg-dl ${st.size}`; break; }
+        if (st && (st.size > 100000 || await 온전함(임시))) { 받음 = `rd-gg-dl ${st.size}`; break; }
         log({ step: "dl-fetch", ok: !!(r && r.ok), sz: 주소들[0].sz, 파일: st ? st.size : 0, why: String((r && (r.e || r.status)) || "").slice(0, 120) });
       }
     }
