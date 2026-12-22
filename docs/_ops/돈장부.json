@@ -29,7 +29,7 @@
   "예비노드_통합정지_20261205": {
    "확인때": "2026-12-07T02:48:51+09:00",
    "대상": "synk-company-2 (asia-northeast3-b · synk-bake-unmet27 · 8318146427425792493)",
-   "이관처": "synk-auto-1 (asia-northeast3-a · project-8e081299-8708-4cc1-9aa · e2-standard-4 4코어 16GB · 80GB · 고정 IP 34.47.95.47 · yuhobuilds 환영+월 $100 크레딧)",
+   "이관처": "synk-auto-1 (asia-northeast3-a · project-8e081299-8708-4cc1-9aa · e2-highmem-2 2코어 16GB · 80GB · 고정 IP 34.47.95.47 · yuhobuilds 잔여 크레딧)",
    "상태": "DELETED(12-05 6개 스택·38타이머+2경로 synk-auto-1 실가동 검증 후 정지 → 12-06 매일 백업 전환 완료 → 12-07 02:48 삭제 보호 해제 후 VM synk-company-2 및 200GB pd-standard 부트 디스크 synk-company-2-boot 완전 삭제 완료)",
    "월예상_USD": "77yuhbs 프로젝트 약 $182/월 → 12-05 정지 약 $100.4/월 → 12-07 VM·200GB 디스크 완전 삭제 후 약 $92.4/월(월 $100 무료 크레딧 안 현금 ₩0)",
    "근거": "유호님 12-04 「웅 전부 진행해,」 · 12-05 「웅 전부 꼼꼼히 해」 · 12-07 「예비서버는 지금 없애자.」. 삭제 후 synk-company-1 /api/health 200 무중단 · 보존 스냅샷 2건(synk-company-boot-balanced-20261127 · synk-company-data-original-20261128) 온전 유지 검증 완료"
@@ -290,14 +290,14 @@
      "id": "project-8e081299-8708-4cc1-9aa",
      "이름": "My First Project",
      "결제": "활성(유료 계정, 12-16 무료 체험판에서 전환, 010D9D-044499-AC5283 연결)",
-     "쓰임": "yuhobuilds 전용 24시간 자동화 서버 synk-auto-1(e2-standard-4 4코어 16GB · 80GB)"
+     "쓰임": "yuhobuilds 전용 24시간 자동화 서버 synk-auto-1(e2-highmem-2 2코어 16GB · 80GB)"
     }
    ],
    "쥔 것": [
     "Google Flow 25,050 크레딧(매월 4일 06:15 KST 초기화, tools/플로우영상.js 3계정 연동, ego Profile 7 로그인 확인)",
     "agy 파일 로그인 폴더 gemini-f9aedei0(tools/lib/agy계정.js·솔리오 3계정 완전 격리, 77yuhbs gemini-77yuhbs0 포함)",
     "Gemini 웹 공용 줄 f(synk-vendor/_공용차례/차례.py, /u/1 카본 높음 통과)",
-    "24시간 전용 자동화 서버 synk-auto-1(e2-standard-4 4코어 16GB · 80GB, IP 34.47.95.47, ID 2686786313402650558)"
+    "24시간 전용 자동화 서버 synk-auto-1(e2-highmem-2 2코어 16GB · 80GB, IP 34.47.95.47, ID 2686786313402650558)"
    ],
    "경보": "SYNK 무료 한도 경보 (1만원) 설정 완료(10%/50%/100% 실제 지출, 무료 체험판 자동 청구 불가)",
    "메모": "2026-12-04 유호님 3번째 Google AI Ultra 20x 가입. Flow·agy·Gemini 웹 f줄·Cloud 결제 010D9D-044499-AC5283(환영 ₩403,070 + 개발자 월 $100 ₩134,357 = ₩537,427, 항상 적용 + ₩10,000 초과 경보) 활성·synk-auto-1 4코어 16GB 이관 완료."
@@ -539,7 +539,7 @@
   {
    "무엇": "글로벌 Cloud CDN · HTTPS 부하분산기 (`cdn.synk.im`) · 격리 스테이징 서버 (`synk-staging-1`) · 2차 암호 백업 버킷 (`synk-vault-backup-unmet25`)",
    "어디": "구글 클라우드 · unmet25 결제(01EEE4-09F127-F69636 · 31일 환영 ₩403,070 ~2027-01-07 + 월 $100 크레딧) · 프로젝트 `project-ca6bc991-c9d4-42ba-8b2` · 서울(asia-northeast3)",
-   "값": "① Cloud CDN + HTTPS LB(`8.233.44.157`, `synk-cdn-media-unmet25`): 월 약 $20~25(전달규칙 ~$18 + 캐시/송신). ② 스테이징 VM `synk-staging-1`(e2-standard-2 · 2코어 8GB · 50GB): 2027-01-06까지 상시(약 $75), 이후 2시간 유휴 자동 종료(월 약 $10~15). ③ 2차 비공개 암호 백업 버킷 `synk-vault-backup-unmet25`: 월 약 $1~3. 합계 12월 환영 크레딧 소진 구간 ₩0, 2027-01-07 이후 월 $100 크레딧 안 ₩0(12-16 유료 계정 전환 완료).",
+   "값": "① Cloud CDN + HTTPS LB(`8.233.44.157`, `synk-cdn-media-unmet25`): 월 약 $20~25(전달규칙 ~$18 + 캐시/송신). ② 스테이징 VM `synk-staging-1`(e2-standard-2 · 2코어 8GB · 50GB): 12월 22일 상시 가동을 해제하고 정지했다. 다시 켜면 2시간 유휴 후 종료하며 정지 중에도 디스크 비용은 든다. ③ 2차 비공개 암호 백업 버킷 `synk-vault-backup-unmet25`: 월 약 $1~3. CDN과 보조 백업은 유지한다. 1월 5일 이후 월 지급분을 가정하지 않고 기존 크레딧 소진 전에 결제처를 옮긴다.",
    "상태": "✅ 12-07 구축·실검증 완료 — ① Cloud CDN 10종 리소스(`8.233.44.157` · PULSE 16편+`health/ping.json` 동기화 · Managed SSL `cdn.synk.im` PROVISIONING · Cloudflare DNS A 레코드 등록 대기), ② `synk-staging-1`(`34.64.176.79` · `serviceAccounts: []` 운영 완전 격리 · Node 24 · Docker · `/api/health` 200 OK · SSH 지문 고정 완료), ③ `synk-vault-backup-unmet25`(공개 차단 enforced · 균일 접근 · 버전관리 · 30일/5세대 수명주기 · `SYNK-ENC-1` 3중 fail-closed · 열쇠 51건 50.3MB 실업로드 및 0.68초 멱등 재실행 검증).",
    "지금 나가는 돈": 0,
    "근거": "유호님 12-07 「1~4 전부 진행하자.」. 도구: `tools/클라우드CDN세우기.mjs`, `tools/미디어CDN올리기.mjs`, `tools/스테이징서버.js`, `tools/복원/GCS백업.mjs`, `tools/복원/GCS백업예약설치.ps1`, `tools/lib/GCS백업점검.js`.",
@@ -555,9 +555,9 @@
   },
   {
    "무엇": "전용 24시간 자동화 서버 (`synk-auto-1`, Claude 헤드리스 · Playwright 캡처 · 메일 훑기)",
-   "어디": "구글 클라우드 · yuhobuilds 결제(010D9D-044499-AC5283 · 12-16 유료 계정 전환 · 환영 ₩403,070 + 월 $100 크레딧) · 프로젝트 `project-8e081299-8708-4cc1-9aa` · 서버 `synk-auto-1`(IP `34.47.95.47`, ID `2686786313402650558`) · 서울 `asia-northeast3-a` · 표준 비선점형 `e2-standard-4`(4 vCPU · 16GB RAM + 4GB `/swapfile`) · 디스크 `pd-balanced` 80GB",
-   "값": "월 약 $125(VM·80GB 디스크·외부 IP 합산). 90일간 yuhobuilds 환영 크레딧 ₩403,070 + 월 $100로 전액 무료(₩0), 2027-03-05 전 e2-standard-2(월 약 $75)로 낮춰 월 $100 안 영구 ₩0 유지.",
-   "상태": "✅ 12-04 yuhobuilds 4코어 16GB 무중단 증설 이관 완료(기존 synk-id-unmet23 e2-medium 삭제, unmet23 월 $39 절감) — 4개 UID 격리 · `bwrap` 커널 샌드박스 · Playwright 1440px · 12개 단위(`nightly-qa` 매일 03:30 KST 공개 화면·헬스 야간 QA 12-07 추가) + `tip-judge.path` 활성. 기본 `default-allow-ssh` 재사용.",
+   "어디": "구글 클라우드 · yuhobuilds 결제(010D9D-044499-AC5283 · 12-16 유료 계정 전환 · 환영 ₩403,070 + 월 $100 크레딧) · 프로젝트 `project-8e081299-8708-4cc1-9aa` · 서버 `synk-auto-1`(IP `34.47.95.47`, ID `2686786313402650558`) · 서울 `asia-northeast3-a` · 표준 비선점형 `e2-highmem-2`(2 vCPU · 16GB RAM + 4GB `/swapfile`) · 디스크 `pd-balanced` 80GB",
+   "값": "2026년 12월 22일 4코어에서 2코어로 변경하고 메모리 16GB를 유지했다. 30일간 약 12만 9천원으로 예상한다. 1월 4일 이후 월 지급분은 계산에서 빼고 남은 크레딧 소진 전에 결제처를 옮긴다.",
+   "상태": "✅ 12-04 yuhobuilds 4코어 16GB 무중단 증설 이관 완료(기존 synk-id-unmet23 e2-medium 삭제, unmet23 월 $39 절감) — 4개 UID 격리 · `bwrap` 커널 샌드박스 · Playwright 1440px · 12개 단위(`nightly-qa` 매일 03:30 KST 공개 화면·헬스 야간 QA 12-07 추가) + `tip-judge.path` 활성. 기본 `default-allow-ssh` 재사용. 12월 22일 사양 변경 후 고정 IP와 디스크는 동일하며 예약 46개와 파일 감시 2개가 그대로 작동한다.",
    "지금 나가는 돈": 0,
    "근거": "유호님 12-04 「3번은 기존재로 유지하고 나머지 (1,2) 전부 진행해 /goal」. 도구: `tools/자동화서버/`, 설계: `docs/자동화서버_24시간_설계.md`.",
    "끄는 법": "`node tools/자동화서버/설치.mjs --끄기`(일시 정지) 또는 `node tools/자동화서버/노드.mjs --끄기`(VM 중지)."
