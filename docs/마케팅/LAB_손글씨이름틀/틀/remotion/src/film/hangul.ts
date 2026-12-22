@@ -203,12 +203,12 @@ const CLUSTER: Record<string, [string, string]> = {
   ㅄ: ['ㅂ', 'ㅅ'],
 };
 
-// ㅇ: 위에서 시작해 시계 반대 방향으로 한 바퀴(끝이 시작을 살짝 넘는다)
-function circle(cx = 0.5, cy = 0.5, r = 0.42): Pt[] {
+// ㅇ: 위에서 시작해 시계 반대 방향으로 한 바퀴(끝이 시작을 살짝 넘는다). ry를 주면 납작한 칸에서도 둥글게 그린다
+function circle(cx = 0.5, cy = 0.5, r = 0.42, ry = r): Pt[] {
   const pts: Pt[] = [];
   for (let i = 0; i <= 14; i += 1) {
     const a = -Math.PI / 2 - (i / 13) * Math.PI * 2;
-    pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    pts.push([cx + r * Math.cos(a), cy + ry * Math.sin(a)]);
   }
   return pts;
 }
@@ -240,6 +240,17 @@ const finalBoxes = (f: string, b: Box): [string, Box][] => {
   return [[pair[0], { x: b.x, y: b.y, w: half, h: b.h }], [pair[1], { x: b.x + b.w - half, y: b.y, w: half, h: b.h }]];
 };
 
+// 키 큰 칸에 쓰는 ㅎ — 꼭지, 가로획, 둥근 ㅇ이 서로 떨어진다
+const TALL_H = 'ㅎ+';
+JAMO[TALL_H] = [
+  { pts: [[0.43, 0.0], [0.57, 0.07]], sharp: true },
+  { pts: [[0.12, 0.267], [0.88, 0.267]], sharp: true },
+  { pts: circle(0.5, 0.716, 0.2, 0.24) },
+];
+
+/** 펜 굵기(칸 한 변의 몫) — 아래 모음에 받침까지 있는 글자가 하나라도 있으면 가늘게 잡는다. 한 이름은 한 굵기로 쓴다 */
+export const inkRatio = (name: string) => ([...name].some((ch) => { const { v, f } = split(ch); return Boolean(f) && (BELOW.includes(v) || MIXED.includes(v)); }) ? 0.086 : 0.115);
+
 // 음절 칸(0~1) 안에서 자모 자리 — 옆 모음 · 아래 모음 · 섞인 모음 각각 받침 있고 없고 모두
 const layout = (l: string, v: string, f: string): [string, Box][] => {
   if (MIXED.includes(v)) {
@@ -253,6 +264,15 @@ const layout = (l: string, v: string, f: string): [string, Box][] => {
     return [[l, { x: 0.06, y: 0.04, w: 0.5, h: 0.42 }], [v, { x: 0.02, y: 0.02, w: 0.96, h: 0.96 }]];
   }
   if (BELOW.includes(v)) {
+    if (f && l === 'ㅎ') {
+      // 꼭지 · 가로획 · ㅇ · 모음 · 받침이 한 칸에 쌓이는 「훌 · 홍 · 흥」 — 첫소리를 키우고 모음과 받침 사이를 고르게 나눈다(2026-12-22 검수: 뭉쳐 보임)
+      const vb = v === 'ㅜ' || v === 'ㅠ' ? { y: 0.52, h: 0.13 } : v === 'ㅡ' ? { y: 0.5, h: 0.15 } : { y: 0.48, h: 0.2 };
+      return [
+        [TALL_H, { x: 0.2, y: 0.03, w: 0.6, h: 0.45 }],
+        [v, { x: 0.04, w: 0.92, ...vb }],
+        ...finalBoxes(f, { x: 0.18, y: 0.7025, w: 0.64, h: 0.275 }),
+      ];
+    }
     if (f) {
       return [
         [l, { x: 0.2, y: 0.02, w: 0.6, h: 0.32 }],
@@ -274,11 +294,12 @@ const layout = (l: string, v: string, f: string): [string, Box][] => {
   return [[l, { x: 0.04, y: 0.2, w: 0.52, h: 0.6 }], [v, { x: 0.6, y: 0.04, w: 0.32, h: 0.92 }]];
 };
 
-/** 이름 하나를 가운데 (cx, cy)에 한 변 s인 음절 칸으로 늘어놓은 획 경로들(쓰는 순서). syl = 그 획이 몇째 음절인지. */
-export const nameStrokes = (name: string, cx: number, cy: number, s: number, gap: number, seed: string) => {
+/** 이름 하나를 가운데 (cx, cy)에 한 변 s인 음절 칸으로 늘어놓은 획 경로들(쓰는 순서). syl = 그 획이 몇째 음절인지.
+ * wobble: 떨림 크기(칸 한 변의 몫) — 화면 가득 크게 쓸 때는 작게 준다(같은 몫이면 선이 구불거려 보인다). */
+export const nameStrokes = (name: string, cx: number, cy: number, s: number, gap: number, seed: string, wobble = 0.012) => {
   const chars = [...name];
   const total = chars.length * s + (chars.length - 1) * gap;
-  const out: { d: string; syl: number }[] = [];
+  const out: { d: string; syl: number; j: string }[] = [];
   chars.forEach((ch, i) => {
     const { l, v, f } = split(ch);
     const sx = cx - total / 2 + i * (s + gap);
@@ -288,7 +309,7 @@ export const nameStrokes = (name: string, cx: number, cy: number, s: number, gap
       if (!strokes) throw new Error(`획을 적지 않은 자모: ${j}`);
       strokes.forEach((st, n) => {
         const pts: Pt[] = st.pts.map(([u, w]) => [sx + (b.x + u * b.w) * s, sy + (b.y + w * b.h) * s]);
-        out.push({ d: handPath(pts, { sharp: st.sharp, seed: `${seed}-${i}-${k}-${n}`, jitter: s * 0.012 }), syl: i });
+        out.push({ d: handPath(pts, { sharp: st.sharp, seed: `${seed}-${i}-${k}-${n}`, jitter: s * wobble }), syl: i, j: j === TALL_H ? 'ㅎ' : j });
       });
     });
   });

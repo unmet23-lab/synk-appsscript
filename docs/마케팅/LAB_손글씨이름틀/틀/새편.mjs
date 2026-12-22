@@ -1,9 +1,14 @@
 #!/usr/bin/env node
-// LAB 손글씨이름 한 편 세우기(2026-12-07) — 09:00 몽골 칸 「몽골 이름 → 한글 손글씨」 전용 편틀.
+// LAB 손글씨이름 한 편 세우기(2026-12-07) — 몽골 칸 「몽골 이름 → 한글 손글씨」 전용 편틀. 칸 시각은 sns-계정.json이 정한다(2026-12-25부터 수 · 일 한국 13:00).
 //
 //   node docs/마케팅/LAB_손글씨이름틀/틀/새편.mjs <편 폴더> --이름 <몽골이름> [--한글 <한글>] [--슬롯 YYYY-MM-DD]
 //        [--다음이름] [--후보파일 <경로>] [--마케팅폴더 <경로>] [--기준건너뜀] [--덮어쓰기 | --보충] [--실행] [--json]
-//        [--언어 mn|vi|ja|uz|pt-BR|en] [--변주 단독|TOP3|뜻풀이] [--이름들 a,b,c] [--뜻 <현지어 뜻>]
+//        [--언어 mn|vi|ja|uz|pt-BR|en] [--변주 단독|TOP3|뜻풀이] [--이름들 a,b,c] [--뜻 <현지어 뜻>] [--여는장면 쓰기먼저|완성먼저|조립|없음] [--두번소리]
+//
+// 2026-12-22 여는 장면(첫 2초): 이름표가 멈춘 채 시작하는 같은 첫 화면을 되풀이하자 인스타 3초 유지가 55%에서 23%까지 떨어졌다.
+//   쓰기먼저(펜이 0초부터 첫 글자를 화면 가득 쓴다) · 완성먼저(마지막 획을 마무리한 종이가 쓸려 나가고 빈 이름표에 처음부터 쓴다) · 조립(원래 말 조각이 한글로 뒤집힌다).
+//   몽골 단독 · 뜻풀이 새 편은 주지 않아도 같은 언어의 앞뒤 편과 겹치지 않게 고른다. 다른 언어는 줄 때만 넣고, TOP3에는 넣지 않는다. 「없음」이면 예전 화면 그대로다.
+// 2026-12-22 --두번소리: 모음 사이 л을 한글에서 ㄹ 두 번으로 적는 이름(Хулан → 훌란)에 「한 번만 적으면 р로 읽힌다」 비교 장면을 넣는다(config.ts double). 규칙 목소리도 그 문장으로 받는다.
 //
 // 2026-12-09 다국어 · 3변주(하위 호환 — --언어 · --변주를 주지 않으면 예전 mn 단독 그대로):
 //   --언어: 후보 장부(손글씨이름_후보_<언어>.json) · 대상 계정 · 현지 칸 시각(docs/마케팅/sns-계정.json 그날 「손글씨이름」 칸) · 화면 문구(remotion/src/name/locale.ts LOCALE_UI) ·
@@ -19,7 +24,7 @@
 //                      src/name/config.ts(이번 편 { mongolian, hangul, syllables, slotDate }), .gitignore(node_modules · out),
 //                      public/fonts(docs/브랜드_폰트에서 — 틀에는 글꼴을 두지 않는다), node_modules(tools/새편.js 부품 자리가 깔려 있으면 junction)
 //   기획.md          — 18~20초 기획표 초안
-//   게시/준비.json   — LAB · 손글씨이름 · 09:00(KST) 4계정 판 + lab-telegram 빠진판 · 「손글씨이름」 칸(이름 · 한글 · 음절)
+//   게시/준비.json   — LAB · 손글씨이름 · 원장 칸 시각(+09:00) 4계정 판 + lab-telegram 빠진판 · 「손글씨이름」 칸(이름 · 한글 · 음절) · 「여는장면」
 //   검문/대본_mn.txt — 몽골어 해설 초안(원어민 검문 전)
 // 이미 있는 게시/준비.json은 --덮어쓰기 없이 덮지 않는다(미리 보기도 멈춘다 — fail-closed).
 // 그 밖에 이미 있는 파일(remotion/* · config.ts · .gitignore · 기획.md · 대본 등)도 --덮어쓰기 없이는 덮지 않는다 —
@@ -50,13 +55,12 @@ const 편틀개인정보 = require(path.join(뿌리, 'tools', 'lib', '편틀개�
 const { OS잠금 } = require(path.join(뿌리, 'tools', 'lib', 'OS잠금.js'));
 
 export const 계정들 = Object.freeze(['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']);
-export const 칸시각 = '09:00:00+09:00';
 // 틀 원천에서 그대로 찍는 파일(.gitignore · 글꼴 · config.ts는 여기서 따로 만든다)
 export const 틀파일들 = Object.freeze([
   'package.json', 'remotion.config.ts', 'tsconfig.json',
   'src/index.ts', 'src/Root.tsx', 'src/lib/fonts.ts',
   'src/film/geo.ts', 'src/film/hangul.ts', 'src/film/timeline.ts',
-  'src/name/Film.tsx', 'src/name/timeline.ts', 'src/name/locale.ts', 'src/name/Top3Film.tsx', 'src/name/top3.ts',
+  'src/name/Film.tsx', 'src/name/Opening.tsx', 'src/name/timeline.ts', 'src/name/locale.ts', 'src/name/Top3Film.tsx', 'src/name/top3.ts',
 ]);
 export const 기트무시 = 'node_modules\nout/\n';
 /** 변주(TOP3 · 다국어) 전용 틀 파일 — 옛 몽골 편 보충에서는 채우지 않는다(GA2).
@@ -67,6 +71,12 @@ export function 옛필름인가(파일) {
   let 글;
   try { 글 = fs.readFileSync(파일, 'utf8'); } catch { return false; }
   return !/export const VARIANT\b/.test(글) || !/export const LANG\b/.test(글);
+}
+/** 여는 장면(Opening.tsx)을 부르지 않는 앞선 판 Film.tsx인가(없는 파일은 거짓) — 이런 편을 --보충할 때 Opening.tsx만 넣으면 timeline.ts와 어긋나 타입 검사가 깨진다 */
+export function 여는장면없는필름인가(파일) {
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch { return false; }
+  return !/from '\.\/Opening'/.test(글);
 }
 // 첫 편(이 틀 엔진의 원본)의 public/ — Film.tsx가 읽는 정적 자산을 여기서 복사한다(없으면 남은일에 빠진 목록)
 export const 자산원천기본 = path.join(뿌리, 'docs', '마케팅', 'LAB_몽골이름한글2_mn_20261207', 'remotion', 'public');
@@ -93,6 +103,21 @@ export function 뜻개인정보꼴(글) {
 // ── 다국어 · 변주(2026-12-09) ──
 export const 지원언어 = Object.freeze(['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']);
 export const 변주들 = Object.freeze(['단독', 'TOP3', '뜻풀이']);
+/** 여는 장면(첫 2초) 셋 — remotion/src/name/Opening.tsx가 그린다. 차례는 아직 아무 편도 쓰지 않았을 때 고르는 차례다 */
+export const 여는장면들 = Object.freeze(['쓰기먼저', '완성먼저', '조립']);
+/** --여는장면 값 → 여는 장면 이름 · 「없음」(예전 화면) · null(주지 않음). 모르는 값은 멈춘다 */
+export function 여는장면확인(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return null;
+  const s = String(v).trim().normalize('NFC');
+  if (s === '없음' || 여는장면들.includes(s)) return s;
+  throw new 편틀오류(`모르는 여는 장면: ${String(v).slice(0, 20)} — ${여는장면들.join(' · ')} · 없음`);
+}
+/** 앞뒤 편과 겹치지 않는 여는 장면 — 슬롯에서 가장 가까운 같은 장면까지의 날수가 가장 먼 것(아직 안 쓴 것이 먼저) */
+export function 여는장면고르기(쓴편들, 슬롯) {
+  const 날 = (d) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+  const 멀기 = (k) => Math.min(Infinity, ...쓴편들.filter((x) => x.여는장면 === k).map((x) => Math.abs(날(x.슬롯) - 날(슬롯))));
+  return 여는장면들.map((k, i) => ({ k, i, 거리: 멀기(k) })).sort((a, b) => (a.거리 === b.거리 ? a.i - b.i : b.거리 - a.거리))[0].k;
+}
 /** 언어마다 손글씨이름 칸을 가진 계정(docs/마케팅/sns-계정.json dailyWeekdayFormats 「손글씨이름」 · 「참여그래픽」) */
 export const 언어계정 = Object.freeze({
   mn: 계정들,
@@ -407,7 +432,26 @@ export function 키릴조각(이름, 음절들) {
     결과.push(글조각);
   }
   if (p < 조각.length && 결과.length) 결과[결과.length - 1] += 조각.slice(p).map((x) => x.글).join('');
+  // 모음 사이 л은 한글에서 ㄹ을 두 번 적는다(Хулан → 훌 · 란) — 「훌」 위에 「ху」만 두면 글자와 소리 조각이 어긋나 보인다(2026-12-22)
+  for (let k = 0; k + 1 < 결과.length; k += 1) {
+    if (자모나누기(음절들[k])?.종성 === 'ㄹ' && 자모나누기(음절들[k + 1])?.초성 === 'ㄹ' && !결과[k].endsWith('л') && 결과[k + 1].startsWith('л')) 결과[k] += 'л';
+  }
   return 결과;
+}
+
+/**
+ * 두 번 적는 소리 — 모음 사이 л 하나를 한글은 ㄹ 받침과 첫소리로 두 번 적고, 한 번만 적으면 р로 읽힌다(Хулан → 훌란 · 한 번이면 후란 → Хуран).
+ * 그런 자리가 딱 하나일 때만 { mark, jamo, right, wrong, at }를 준다(config.ts double). at은 규칙 목소리에서 둘째 문장이 시작하는 때(초) 초안이다.
+ */
+export function 두번소리찾기(이름, 음절들) {
+  const 글 = [...String(이름)];
+  const 낮 = 글.map((c) => c.toLowerCase());
+  const л자리 = 낮.flatMap((c, i) => (c === 'л' && /[аэиоуөүеёюяы]/.test(낮[i - 1] || '') && /[аэиоуөүеёюяы]/.test(낮[i + 1] || '') ? [i] : []));
+  const 짝 = 음절들.flatMap((x, k) => (자모나누기(x)?.종성 === 'ㄹ' && 자모나누기(음절들[k + 1] || '')?.초성 === 'ㄹ' ? [k] : []));
+  if (л자리.length !== 1 || 짝.length !== 1) return null;
+  const 코드 = 음절들[짝[0]].charCodeAt(0);
+  const 한번 = 음절들.map((x, k) => (k === 짝[0] ? String.fromCharCode(코드 - ((코드 - 0xAC00) % 28)) : x)).join('');
+  return { mark: 'л', jamo: 'ㄹ', right: [음절들.join(''), 글.join('')], wrong: [한번, 글.map((c, i) => (i === л자리[0] ? 'р' : c)).join('')], at: 2.78 };
 }
 
 /** 몽골어에 없던 음절 — 받침 없이 ㅡ가 붙어 새로 생긴 음절(Батбаяр → 바「트」바야「르」) */
@@ -550,17 +594,18 @@ export function 음절강조({ 음절, 원래음절 = [], 조각 = [] }, 언어 
   return 후보.map((h, k) => h && !조각에모음(조각[k]));
 }
 
-export function 설정글({ mongolian, hangul, syllables, slotDate, lang = 'mn', variant = '단독', display = null, meaning = null, items = null, mnSyllables = null, pieces = null, rule = null, hot: hot입력 = null }) {
+export function 설정글({ mongolian, hangul, syllables, slotDate, lang = 'mn', variant = '단독', display = null, meaning = null, items = null, mnSyllables = null, pieces = null, rule = null, hot: hot입력 = null, opening = null, double = null }) {
   const hot = Array.isArray(hot입력) ? hot입력.map(Boolean) : syllables.map(새음절인가);
   const q = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n')}'`;
   const 줄 = (a) => `[${a.map(q).join(', ')}]`;
-  const 규칙 = rule || (hot.some(Boolean) ? ['Зарим гийгүүлэгч', 'тусдаа нэг үе болно!'] : ['Үе бүр', 'нэг нүдэнд бичигдэнэ!']);
+  const 규칙 = rule || (double ? [`Энэ нэрийн «${double.mark.toUpperCase()}» үсгийг`, 'хоёр удаа бичнэ!'] : hot.some(Boolean) ? ['Зарим гийгүүлэгч', 'тусдаа нэг үе болно!'] : ['Үе бүр', 'нэг нүдэнд бичигдэнэ!']);
   const 항목글 = Array.isArray(items) && items.length
     ? `  items: [\n${items.map((x) => `    { name: ${q(x.name)}, ${x.display ? `display: ${q(x.display)}, ` : ''}hangul: ${q(x.hangul)}, syllables: ${줄(x.syllables)}, origSyllables: ${줄(x.origSyllables)}, pieces: ${줄(x.pieces)}, hot: [${(Array.isArray(x.hot) ? x.hot.map(Boolean) : x.syllables.map(새음절인가)).join(', ')}], vo: { syl: [${x.syllables.map(() => '0.48').join(', ')}], full: 1.4 } },`).join('\n')}\n  ],\n`
     : '';
   return `// 이 편의 이름 — docs/마케팅/LAB_손글씨이름틀/틀/새편.mjs가 찍었다(틀 원천: docs/마케팅/LAB_손글씨이름틀/틀/remotion/src/name/config.ts).
 // mnSyllables · pieces · rule · vo는 초안이다 — 원어민 검문과 TTS 실측 뒤 고친다.
 // lang: 화면 언어(mn 밖은 locale.ts LOCALE_UI) · variant: 단독 · TOP3 · 뜻풀이 · mnSyllables: 원래 말의 음절(mn 밖 언어도 같은 칸) · items: TOP3 세 이름(쓰는 순서)
+// opening: 여는 장면 쓰기먼저 · 완성먼저 · 조립(Opening.tsx) — 없으면 이름표가 그대로 서 있는 예전 화면
 export type NameItem = {
   name: string;
   display?: string;
@@ -571,6 +616,10 @@ export type NameItem = {
   hot: boolean[];
   vo?: { syl: number[]; full: number };
 };
+
+// 두 번 적는 소리(새편.mjs --두번소리) — л이 모음 사이에 있으면 한글은 ㄹ을 받침과 첫소리로 두 번 적는다(한 번이면 р로 읽힌다).
+// mark: 원래 말 글자 · jamo: 한글 자모 · right · wrong: [한글, 읽히는 소리] · at: 규칙 목소리에서 둘째 문장이 시작하는 때(초, 실측으로 고친다)
+export type DoubleSound = { mark: string; jamo: string; right: [string, string]; wrong: [string, string]; at: number };
 
 export type NameConfig = {
   mongolian: string;
@@ -588,6 +637,8 @@ export type NameConfig = {
   variant?: string;
   display?: string;
   meaning?: string | null;
+  opening?: string;
+  double?: DoubleSound;
   items?: NameItem[];
 };
 
@@ -604,17 +655,17 @@ export const CONFIG: NameConfig = {
   vo: { hook: 2.8, syl: [${syllables.map(() => '0.48').join(', ')}], full: 1.4, rule: 4.6, cta: 4.0 },
   lang: ${q(lang)},
   variant: ${q(variant)},
-${display ? `  display: ${q(display)},\n` : ''}${meaning ? `  meaning: ${q(meaning)},\n` : ''}${항목글}};
+${opening ? `  opening: ${q(opening)},\n` : ''}${double ? `  double: { mark: ${q(double.mark)}, jamo: ${q(double.jamo)}, right: ${줄(double.right)}, wrong: ${줄(double.wrong)}, at: ${double.at} },\n` : ''}${display ? `  display: ${q(display)},\n` : ''}${meaning ? `  meaning: ${q(meaning)},\n` : ''}${항목글}};
 `;
 }
 
-function 기획글({ 편이름, 이름, 한글, 음절, 슬롯, 출처, 획, 편폴더 }) {
+function 기획글({ 편이름, 이름, 한글, 음절, 슬롯, 출처, 획, 편폴더, 칸글, 여는줄 = null, 두번 = null }) {
   const n = 음절.length;
   const 편길 = 적을경로(편폴더, '').replace(/\/$/, '');
   const 원천길 = posix(path.relative(뿌리, 자산원천기본));
-  return `# ${편이름} — 손글씨이름(몽골 09:00 칸)
+  return `# ${편이름} — 손글씨이름(몽골 ${칸글} 칸)
 
-- 형식: 손글씨이름 · 칸: ${슬롯} 09:00(KST) · 목표 길이 18~20초
+- 형식: 손글씨이름 · 칸: ${슬롯} ${칸글}(KST) · 목표 길이 18~20초
 - 이름: ${이름} → ${한글} (${n}음절: ${음절.join(' · ')}) · 한글 표기 출처: ${출처}
 - 틀: docs/마케팅/LAB_손글씨이름틀/틀/새편.mjs (엔진: 첫 편 LAB_몽골이름한글2_mn_20261207)
 - 개인정보: 댓글 이름은 이름 한 어절만 쓴다 — 작성자 · 핸들 · 프로필은 적지 않는다(LAB.md 43줄)
@@ -623,10 +674,10 @@ function 기획글({ 편이름, 이름, 한글, 음절, 슬롯, 출처, 획, 편
 
 | 칸 | 초 | 길이 | 크기 | 구도 | 새로 일어나는 일 | 말(몽골어) | 글 |
 |---|---|---|---|---|---|---|---|
-| 1 | 0.0 | 2.8 | 가까이 | 이름표 정면 | 이름표 「САЙН УУ / миний нэр ${이름}」가 붙는다 | 훅 — 이 이름을 한글로 쓰면? | Монгол нэрээ солонгос үсгээр бичвэл? |
+| 1 | 0.0 | 2.8 | ${여는줄 ? 여는줄.join(' | ') : `가까이 | 이름표 정면 | 이름표 「САЙН УУ / миний нэр ${이름}」가 붙는다`} | 훅 — 이 이름을 한글로 쓰면? | Монгол нэрээ солонгос үсгээр бичвэл? |
 | 2 | 2.4 | ${(n * 0.55 + 1).toFixed(1)} | 아주 가까이 | 펜 끝 | 마커가 ${음절.join(' · ')}를 한 음절씩 쓴다 · 음절마다 한국어 소리 | (한국어 음절 소리) | 번호 1~${n} |
 | 3 | ${(3 + n * 0.55).toFixed(1)} | 1.5 | 가까이 | 이름표 전체 | ${한글} 전체를 한 번에 읽는다 · 「→ ${n} үе!」 알약 | (한국어 이름 전체) | → Солонгос үсгээр ${n} үе! |
-| 4 | ${(4.7 + n * 0.55).toFixed(1)} | 4.6 | 가까이 | 이름표 + 강조 음절 | 몽골어에 없던 음절이 붉게 뛴다 | 규칙 한 줄 | 규칙 두 줄 |
+| 4 | ${(4.7 + n * 0.55).toFixed(1)} | ${두번 ? `5.2 | 가까이에서 넓게 | 이름표에서 위아래 큰 카드 두 장으로 | ㄹ 두 자리가 차례로 물들고, 위 카드에는 「${두번.right[0]}」이 옮겨 가고 아래 카드에는 「${두번.wrong[0]}」을 펜이 써서 견준다 | 두 번 적는다, 한 번이면 ${두번.wrong[1]}이 된다 | ${두번.mark.toUpperCase()} × 2 ${두번.right.join(' → ')} ✓ / ${두번.mark.toUpperCase()} × 1 ${두번.wrong.join(' → ')} ✗` : '4.6 | 가까이 | 이름표 + 강조 음절 | 몽골어에 없던 음절이 붉게 뛴다 | 규칙 한 줄 | 규칙 두 줄'} |
 | 5 | ${(9.5 + n * 0.55).toFixed(1)} | 4.0 | 넓게 | 빈 이름표 + 물음표 | 빈 이름표에 물음표를 쓴다 · 댓글 안내 | 당신 이름은 몇 음절? 댓글에 | Нэрээ сэтгэгдэлд бичээрэй ↓ |
 
 ## 체크리스트
@@ -641,16 +692,18 @@ function 기획글({ 편이름, 이름, 한글, 음절, 슬롯, 출처, 획, 편
 ${획.모르는자모.length || 획.없는꼴.length ? `\n## 엔진 확장 필요\n\n- src/film/hangul.ts JAMO에 획이 없는 자모: ${획.모르는자모.join(' · ') || '없음'}\n- 아래 모음 + 받침 꼴(엔진에 자리 없음): ${획.없는꼴.join(' · ') || '없음'}\n` : ''}`;
 }
 
-function 대본글({ 이름, 한글, 음절 }) {
+function 대본글({ 이름, 한글, 음절, 슬롯, 두번 = null }) {
   const n = 음절.length;
+  // 끝 문장은 그날 끝 화면 문구를 그대로 읽는다 — 눈과 귀에 다른 물음이 들어오지 않게(2026-12-22 검수)
+  const 끝 = 끝문구표[테마번호(슬롯)];
   return `# 손글씨이름 대본 초안(몽골어) — 원어민 검문 전
 # 이름: ${이름} → ${한글} (${n} үе)
 
 [훅] ${이름} гэдэг нэрийг солонгос үсгээр бичвэл ямар болох вэ?
 [음절] ${음절.join(' / ')}
 [전체] ${한글}
-[규칙] Монгол хэлээр ${몽골음절(이름).length} үе, солонгос үсгээр ${n} үе болж байна.
-[끝] Таны нэр хэдэн үе болох бол? Нэрээ сэтгэгдэлд бичээрэй!
+[규칙] ${두번 ? `Энэ нэрийн эл үсгийг хоёр удаа бичнэ! Ганц бичвэл ${두번.wrong[1]} болчихно.` : `Монгол хэлээр ${몽골음절(이름).length} үе, солонгос үсгээр ${n} үе болж байна.`}
+[끝] ${끝.ask.join(' ')} ${끝.comment.replace(/\s*↓$/, '')}!
 `;
 }
 
@@ -666,8 +719,16 @@ export function 편문구({ 언어 = 'mn', 변주 = '단독', 슬롯 = null, hot
   return { 머리, 제목: [...L.title], 규칙: [...(hot ? L.ruleHot : L.rulePlain)], 원래줄: L.origSyl(원래수), 한글줄: L.koSyl(한글수), 물음: [...L.ask], 댓글: L.comment, 인사: L.hello, 내이름: L.myName, 고리: L.link };
 }
 
+/** 여는 장면 칸표 한 줄(크기 · 구도 · 새로 일어나는 일) */
+export function 여는장면줄(여는장면, { 한글, 음절, 조각 }) {
+  if (여는장면 === '쓰기먼저') return ['아주 가까이', '화면 가득 당긴 이름표', `펜이 0초부터 첫 글자 「${음절[0]}」를 크게 쓰고 이름표로 물러난다`];
+  if (여는장면 === '완성먼저') return ['아주 가까이', '화면 가득 당긴 이름표', `펜이 「${한글}」의 마지막 획을 마무리하고, 다 쓴 종이가 쓸려 나가며 밑에서 빈 이름표가 나타난다`];
+  if (여는장면 === '조립') return ['아주 가까이', '화면 가득 당긴 이름표', `원래 말 조각 ${조각.join(' · ')}이 하나씩 뒤집혀 ${음절.join(' · ')}이 된다`];
+  return null;
+}
+
 /** mn 밖 언어 · 변주 편 기획표 — 「이름 → 한글」 줄은 tools/손글씨이름수집.js가 제작된 이름으로 다시 읽는다(TOP3 세 이름 모두) */
-function 기획글다국어({ 편이름, 언어, 변주, 항목들, 슬롯, 칸, 획, 편폴더, 뜻, 문구 }) {
+function 기획글다국어({ 편이름, 언어, 변주, 항목들, 슬롯, 칸, 획, 편폴더, 뜻, 문구, 여는줄 = null }) {
   const 편길 = 적을경로(편폴더, '').replace(/\/$/, '');
   const 원천길 = posix(path.relative(뿌리, 자산원천기본));
   const 이름줄 = 항목들.map((x, i) => `- 이름${항목들.length > 1 ? ` ${i + 1}(화면 숫자 ${항목들.length - i})` : ''}: ${x.이름}${x.표시 && x.표시 !== x.이름 ? `(${x.표시})` : ''} → ${x.한글} (${x.음절.length}음절: ${x.음절.join(' · ')} · 원래 ${x.원래음절.length}음절: ${x.원래음절.join(' · ')}) · 한글 표기 출처: ${x.출처}`).join('\n');
@@ -679,7 +740,7 @@ function 기획글다국어({ 편이름, 언어, 변주, 항목들, 슬롯, 칸,
       `| ${항목들.length + 2} | 끝 | 4.0 | 넓게 | 빈 이름표 + 물음표 | 댓글 안내 · 링크 | 끝 안내 | ${문구.물음.join(' / ')} · ${문구.댓글} |`,
     ]
     : [
-      `| 1 | 0.0 | 2.8 | 가까이 | 이름표 정면 | 이름표 「${문구.인사} / ${문구.내이름} ${첫.표시 || 첫.이름}」${문구.머리 ? ` · 머리표 「${문구.머리}」` : ''} | 훅 | ${문구.제목.join(' / ')} |`,
+      `| 1 | 0.0 | 2.8 | ${여는줄 ? 여는줄.join(' | ') : `가까이 | 이름표 정면 | 이름표 「${문구.인사} / ${문구.내이름} ${첫.표시 || 첫.이름}」`}${문구.머리 ? ` · 머리표 「${문구.머리}」` : ''} | 훅 | ${문구.제목.join(' / ')} |`,
       `| 2 | 2.4 | ${(첫.음절.length * 0.55 + 1).toFixed(1)} | 아주 가까이 | 펜 끝 | 마커가 ${첫.음절.join(' · ')}를 한 음절씩 쓴다 · 음절마다 한국어 소리 | (한국어 음절 소리) | 번호 1~${첫.음절.length} |`,
       `| 3 | ${(3 + 첫.음절.length * 0.55).toFixed(1)} | 1.5 | 가까이 | 이름표 전체 | 이름 전체를 한 번에 읽는다 | (한국어 이름 전체) | ${문구.원래줄} · ${문구.한글줄} |`,
       변주 === '뜻풀이'
@@ -736,7 +797,7 @@ export const 끝문구표 = Object.freeze([
   { ask: ['Таны нэр', 'хэдэн үе болох бол?'], comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓' },
   { ask: ['Энэ удаад хэний нэрийг', 'бичүүлэх вэ?'], comment: 'Доор бичээд үлдээгээрэй ↓' },
   { ask: ['Таны нэр солонгосоор', 'яаж бичигдэх бол?'], comment: 'Нэрээ доор үлдээгээрэй ↓' },
-  { ask: ['Дараагийн дугаарт', 'хэний нэр гарах бол?'], comment: 'Сэтгэгдэлд нэрээ бичээрэй ↓' },
+  { ask: ['Дараагийн дугаарт', 'таны нэр орох уу?'], comment: 'Сэтгэгдэлд нэрээ бичээрэй ↓' },
   { ask: ['Солонгос үсгээр нэрээ', 'харж үзмээр байна уу?'], comment: 'Доор нэрээ бичээрэй ↓' },
   { ask: ['Таны нэр хэдэн', 'үсгээр бичигдэх вэ?'], comment: 'Нэрээ коммент дээр бичээрэй ↓' },
 ].map((r) => Object.freeze({ ask: Object.freeze([...r.ask]), comment: r.comment })));
@@ -752,12 +813,12 @@ export const 끝줄고르기 = (슬롯, theme) => {
   return `${ask.join(' ')} / ${comment.replace(/\s*↓$/, '')}`;
 };
 
-function 준비글({ 편폴더, 이름, 한글, 음절, 날짜, 슬롯 }) {
+function 준비글({ 편폴더, 이름, 한글, 음절, 날짜, 슬롯, 칸 }) {
   const 경로 = (안) => 적을경로(편폴더, 안);
   const 영상 = 경로('게시/01-ig-fb-mn/video.mp4');
   const 표지 = 경로('게시/01-ig-fb-mn/cover.png');
-  const 시각 = `${슬롯}T${칸시각}`;
   const 판 = 계정들.map((계정) => {
+    const 시각 = 칸.판시각[계정];
     const 플 = 계정.replace(/^lab-/, '');
     if (계정 === 'lab-youtube') return { 계정, 파일: 영상, 시각, 게시글: 경로('게시/02-youtube-mn/게시문안.txt'), 표지, AI표시: false, 원고: 경로('게시/02-youtube-mn/원고.json') };
     return { 계정, 파일: 영상, 시각, 게시글: 경로(`게시/01-ig-fb-mn/캡션_mn_${플}.txt`), 첫댓글: 경로('게시/01-ig-fb-mn/첫댓글_mn.txt'), 표지, AI표시: false };
@@ -772,7 +833,7 @@ function 준비글({ 편폴더, 이름, 한글, 음절, 날짜, 슬롯 }) {
     포맷: '손글씨이름',
     시한: null,
     상태: '제작 중',
-    제목: `몽골 이름 한글 손글씨 — ${이름}(${몽골음절(이름).length}음절) → ${한글}(${음절.length}음절) · 댓글 참여형(${슬롯} 09:00 칸)`,
+    제목: `몽골 이름 한글 손글씨 — ${이름}(${몽골음절(이름).length}음절) → ${한글}(${음절.length}음절) · 댓글 참여형(${슬롯} ${칸.한국} 칸)`,
     기획: 경로('기획.md'),
     손글씨이름: { 이름, 한글, 음절 },
     최종본: [영상],
@@ -784,11 +845,11 @@ function 준비글({ 편폴더, 이름, 한글, 음절, 날짜, 슬롯 }) {
 }
 
 /** 언어 · 변주 편 준비.json — mn 단독은 준비글 그대로에 「언어」 · 「손글씨변주」 · 「nameRequestPost」만 더한다 */
-function 준비글다국어({ 편폴더, 언어, 변주, 항목들, 날짜, 슬롯, 칸, 뜻, 문구 }) {
+function 준비글다국어({ 편폴더, 언어, 변주, 항목들, 날짜, 슬롯, 칸, 뜻, 문구, 여는장면 = null }) {
   const 첫 = 항목들[0];
   let 준비;
   if (언어 === 'mn') {
-    준비 = 준비글({ 편폴더, 이름: 첫.이름, 한글: 첫.한글, 음절: 첫.음절, 날짜, 슬롯 });
+    준비 = 준비글({ 편폴더, 이름: 첫.이름, 한글: 첫.한글, 음절: 첫.음절, 날짜, 슬롯, 칸 });
   } else {
     const 경로 = (안) => 적을경로(편폴더, 안);
     const 영상 = 경로(`게시/01-${언어}/video.mp4`);
@@ -804,7 +865,7 @@ function 준비글다국어({ 편폴더, 언어, 변주, 항목들, 날짜, 슬�
       손글씨이름: { 이름: 첫.이름, 한글: 첫.한글, 음절: 첫.음절 }, 최종본: [영상], 판, 미룰편: [], 끝줄: `${문구.물음.join(' ')} / ${문구.댓글.replace(/\s*↓$/, '')}`,
     };
   }
-  const 칸글 = 언어 === 'mn' ? `${슬롯} 09:00 칸` : `${슬롯} 현지 ${칸.현지} 칸`;
+  const 칸글 = 언어 === 'mn' ? `${슬롯} ${칸.한국} 칸` : `${슬롯} 현지 ${칸.현지} 칸`;
   const 나라 = `${나라이름[언어]} 이름 한글 손글씨`;
   if (변주 === 'TOP3') {
     준비.제목 = `${나라} TOP3 — ${항목들.map((x) => `${x.이름} → ${x.한글}`).join(' · ')} · 댓글 참여형(${칸글})`;
@@ -818,6 +879,7 @@ function 준비글다국어({ 편폴더, 언어, 변주, 항목들, 날짜, 슬�
   if (언어 === 'mn' && 변주 !== '단독') 준비.끝줄 = 끝줄고르기(슬롯);
   준비.언어 = 언어;
   준비.손글씨변주 = 변주;
+  if (여는장면) 준비.여는장면 = 여는장면;
   준비.nameRequestPost = true;
   if (작업실등록끔.includes(언어)) 준비.작업실등록 = false;
   return 준비;
@@ -1011,7 +1073,7 @@ export function 설정읽기(글) {
     const 원래이름 = 설정값(블, 'display');
     return { 이름: 설정값(블, 'name'), 한글, 음절: 설정줄(블, 'syllables') || (한글 ? [...한글] : []), ...(원래이름 ? { 원래이름 } : {}) };
   }).filter((x) => x.이름) : null;
-  return { 이름, 한글: 설정값(위글, 'hangul'), 슬롯: 설정값(위글, 'slotDate'), 언어: 설정값(위글, 'lang'), 변주: 설정값(위글, 'variant'), 뜻: 설정값(위글, 'meaning'),
+  return { 이름, 한글: 설정값(위글, 'hangul'), 슬롯: 설정값(위글, 'slotDate'), 언어: 설정값(위글, 'lang'), 변주: 설정값(위글, 'variant'), 뜻: 설정값(위글, 'meaning'), 여는장면: 설정값(위글, 'opening'), 두번소리: /^\s*double:\s*\{/m.test(위글),
     원래이름: 설정값(위글, 'display'), 항목들: 항목들 && 항목들.length ? 항목들 : null };
 }
 
@@ -1049,12 +1111,12 @@ export function 자기이름읽기(편폴더) {
       return { 출처: '준비', 이름: String(j.손글씨이름.이름), 원래이름: 원래이름 || null, 한글: typeof j.손글씨이름.한글 === 'string' ? j.손글씨이름.한글 : null,
         이름들: 항목들 ? 항목들.map((x) => x.이름) : null, 항목들,
         언어: typeof j.언어 === 'string' ? j.언어 : null, 변주: typeof j.손글씨변주 === 'string' ? j.손글씨변주 : null, 뜻: typeof j.손글씨이름.뜻 === 'string' ? j.손글씨이름.뜻 : null,
-        슬롯: 날짜만(j.슬롯) || 날짜만(설정?.슬롯) };
+        여는장면: typeof j.여는장면 === 'string' ? j.여는장면 : 설정?.여는장면 || null, 두번소리: Boolean(설정?.두번소리), 슬롯: 날짜만(j.슬롯) || 날짜만(설정?.슬롯) };
     }
   }
   if (설정) {
     return { 출처: '설정', 이름: 설정.이름, 원래이름: 설정.원래이름 || null, 한글: 설정.한글, 이름들: 설정.항목들 ? 설정.항목들.map((x) => x.이름) : null, 항목들: 설정.항목들,
-      언어: 설정.언어, 변주: 설정.변주, 뜻: 설정.뜻, 슬롯: 날짜만(설정.슬롯) };
+      언어: 설정.언어, 변주: 설정.변주, 뜻: 설정.뜻, 여는장면: 설정.여는장면 || null, 두번소리: Boolean(설정.두번소리), 슬롯: 날짜만(설정.슬롯) };
   }
   return { 이름: null, 한글: null };
 }
@@ -1134,9 +1196,10 @@ export function 슬롯폴더들(편폴더, 마케팅폴더 = null) {
 }
 /**
  * 이미 다른 손글씨이름 편(LAB_손글씨이름_* · LAB_몽골이름*)이 쥔 (언어, 슬롯) — Map(`언어|YYYY-MM-DD` → [편 이름]).
+ * 여는들 배열을 주면 같은 자리에서 읽은 여는 장면({ 편, 언어, 슬롯, 여는장면 })을 담아 준다(여는장면고르기).
  * 자기 편 폴더(실경로)는 뺀다. 버린 편(상태 「버림」)은 칸을 쥐지 않는다. 깨진 준비.json · 슬롯 · 언어는 가릴 수 없으니 멈춘다(2026-12-09 GB3).
  */
-export function 손글씨점유(폴더들, { 제외 = null } = {}) {
+export function 손글씨점유(폴더들, { 제외 = null, 여는들 = null } = {}) {
   const 제외열쇠 = 제외 ? 경로열쇠(실경로(제외)) : null;
   const 점유 = new Map();
   for (const 폴더 of 폴더들) {
@@ -1165,6 +1228,7 @@ export function 손글씨점유(폴더들, { 제외 = null } = {}) {
       if (원) { try { 언어 = 언어확인(원); } catch { throw new 편틀오류(`깨진 준비.json 언어(${String(원).slice(0, 20)}) — 슬롯 충돌을 가릴 수 없어 멈춘다: ${이름}/게시/준비.json`); } }
       const 열쇠 = `${언어}|${j.슬롯}`;
       점유.set(열쇠, [...(점유.get(열쇠) || []), 이름]);
+      if (여는들 && 여는장면들.includes(j.여는장면)) 여는들.push({ 편: 이름, 언어, 슬롯: j.슬롯, 여는장면: j.여는장면 });
     }
   }
   return 점유;
@@ -1221,6 +1285,8 @@ function 편세우기안(opts) {
   if (변주 === 'TOP3' && opts.한글) throw new 편틀오류('--한글은 --변주 TOP3에 쓰지 않는다(세 이름은 각자 변환한다)');
   if (변주 !== 'TOP3' && 이름들입력 !== null && 이름들입력 !== undefined) throw new 편틀오류('--이름들은 --변주 TOP3에서만 쓴다');
   if (변주 !== '뜻풀이' && 뜻입력 !== null && 뜻입력 !== undefined) throw new 편틀오류('--뜻은 --변주 뜻풀이에서만 쓴다');
+  const 여는입력 = 여는장면확인(opts.여는장면);
+  if (변주 === 'TOP3' && 여는입력 && 여는입력 !== '없음') throw new 편틀오류('--여는장면은 단독 · 뜻풀이에서만 쓴다(TOP3는 세 이름을 차례로 쓰는 화면이라 따로 연다)');
   let 뜻 = 뜻입력 === null || 뜻입력 === undefined ? null : String(뜻입력).trim();
   if (뜻 !== null && (!뜻 || [...뜻].length > 80 || /[\r\n]/.test(뜻))) throw new 편틀오류('--뜻은 한 줄 1~80자');
   if (뜻 !== null && 뜻개인정보꼴(뜻)) throw new 편틀오류('--뜻에 이메일 · 링크 · @핸들 · 전화번호 같은 개인정보를 넣지 않는다');
@@ -1241,6 +1307,7 @@ function 편세우기안(opts) {
     if (opts.한글 && String(opts.한글).trim() !== (읽은.한글 ?? null)) 다름.push(`--한글 ${String(opts.한글).trim()}(이 편 ${읽은.한글 ?? '없음'})`);
     if (opts.언어 !== null && opts.언어 !== undefined && opts.언어 !== '' && 언어 !== (읽은.언어 || 'mn')) 다름.push(`--언어 ${언어}(이 편 ${읽은.언어 || 'mn'})`);
     if (opts.변주 !== null && opts.변주 !== undefined && opts.변주 !== '' && 변주 !== (읽은.변주 || '단독')) 다름.push(`--변주 ${변주}(이 편 ${읽은.변주 || '단독'})`);
+    if (여는입력 && 여는입력 !== (읽은.여는장면 || '없음')) 다름.push(`--여는장면 ${여는입력}(이 편 ${읽은.여는장면 || '없음'})`);
     if (다름.length) throw new 편틀오류(`--보충은 이 편 준비.json 그대로 빠진 파일만 채운다 — 준비.json과 다른 옵션을 주지 않는다(바꾸려면 --덮어쓰기): ${다름.join(' · ')}`);
   }
   // 옛 준비.json(언어 · 변주 칸 없음)은 mn · 단독 편이다
@@ -1295,23 +1362,38 @@ function 편세우기안(opts) {
   }
   const 날짜 = 폴더날 || 오늘KST();
   // 같은 폴더(마케팅 폴더 · 편 부모)의 다른 손글씨이름 편이 쥔 (언어, 슬롯)은 건너뛰고, 명시 --슬롯이 쥐인 날이면 --덮어쓰기여도 멈춘다(2026-12-09 GB3)
-  const 점유 = 손글씨점유(슬롯폴더들(편폴더, opts.마케팅폴더), { 제외: 편폴더 });
+  const 여는들 = [];
+  const 점유 = 손글씨점유(슬롯폴더들(편폴더, opts.마케팅폴더), { 제외: 편폴더, 여는들 });
   const 쥔날 = new Set([...점유.keys()].filter((k) => k.startsWith(`${언어}|`)).map((k) => k.slice(언어.length + 1)));
   if (슬롯쓸것 && 쥔날.has(슬롯쓸것)) throw new 편틀오류(`같은 슬롯(${언어} ${슬롯쓸것})에 이미 손글씨이름 편이 있다 — 한 칸에 두 편을 세우지 않는다(--덮어쓰기는 이 편 폴더만 다시 세운다, 다른 날을 --슬롯으로 준다): ${점유.get(`${언어}|${슬롯쓸것}`).join(', ')}`);
-  // 칸: mn은 예전 그대로 09:00(KST · 몽골 08:00 손글씨이름 칸)으로 적되, 원장(sns-계정.json)의 몽골 4계정에 그날 「손글씨이름」 칸이 열려 있는지 본다(2026-12-09 GB10).
-  // 그 밖은 sns-계정.json 그날 「손글씨이름」 칸(현지 시각 · 시간대 오프셋)
+  // 칸: 원장(sns-계정.json)에서 그날 「손글씨이름」 칸이 열려 있는지 보고 그 시각을 그대로 적는다(2026-12-09 GB10 · 2026-12-22 — 몽골 편도 09:00을 박지 않는다).
+  // 몽골 편은 한국 시각(+09:00)으로, 그 밖은 현지 시각 · 시간대 오프셋으로 적는다
   let 슬롯, 칸;
   if (언어 === 'mn') {
-    슬롯 = 슬롯칸고르기(계정들, '손글씨이름', { 슬롯: 슬롯쓸것, 시작: 날짜더하기(날짜, 1), 계정표, 표기시간대: 'Asia/Seoul', 건너뛸: 쥔날 }).슬롯;
-    칸 = { 현지: '08:00', 시간대: 'Asia/Ulaanbaatar', 판시각: {} };
+    칸 = 슬롯칸고르기(계정들, '손글씨이름', { 슬롯: 슬롯쓸것, 시작: 날짜더하기(날짜, 1), 계정표, 표기시간대: 'Asia/Seoul', 건너뛸: 쥔날 });
+    칸.한국 = 칸.판시각[계정들[0]].slice(11, 16);
+    슬롯 = 칸.슬롯;
   } else {
     칸 = 슬롯칸고르기(언어계정[언어], '손글씨이름', { 슬롯: 슬롯쓸것, 시작: 날짜더하기(날짜, 1), 계정표, 건너뛸: 쥔날 });
     슬롯 = 칸.슬롯;
   }
   const 획 = 획점검(항목들.flatMap((x) => x.음절));
   const 기본편 = 언어 === 'mn' && 변주 === '단독';
+  // 여는 장면 — 준 값 → 이 편에 적힌 값 → (몽골 단독 · 뜻풀이 새 편) 앞뒤 편과 겹치지 않는 것. --보충은 적힌 것이 없으면 넣지 않는다(이미 있는 config.ts를 지킨다)
+  const 읽은여는 = 여는장면들.includes(읽은.여는장면) ? 읽은.여는장면 : null;
+  const 고른여는 = 변주 === 'TOP3' ? null
+    : 여는입력 ? (여는입력 === '없음' ? null : 여는입력)
+      : 읽은여는 || (언어 === 'mn' && !보충 ? 여는장면고르기(여는들.filter((x) => x.언어 === 언어), 슬롯) : null);
+  const 여는줄 = 고른여는 ? 여는장면줄(고른여는, 정함) : null;
+  // 두 번 적는 소리 이야기 — 준 때나 이 편에 이미 적힌 때만. 이름이 맞지 않으면 멈춘다
+  let 두번 = null;
+  if (opts.두번소리 || (읽은.두번소리 && 기본편)) {
+    if (!기본편) throw new 편틀오류('--두번소리는 몽골 단독 편에서만 쓴다');
+    두번 = 두번소리찾기(정함.이름, 정함.음절);
+    if (!두번) throw new 편틀오류(`--두번소리를 쓸 수 없는 이름이다 — 모음 사이 л 하나를 한글에서 ㄹ 받침과 첫소리로 두 번 적는 이름만 된다(Хулан → 훌란): ${정함.이름} → ${정함.한글}`);
+  }
   const 문구 = 기본편 ? null : 편문구({ 언어, 변주, 슬롯, hot: 정함.강조.some(Boolean), 원래수: 정함.원래음절.length, 한글수: 정함.음절.length });
-  const 준비 = 준비글다국어({ 편폴더, 언어, 변주, 항목들, 날짜, 슬롯, 칸, 뜻, 문구 });
+  const 준비 = 준비글다국어({ 편폴더, 언어, 변주, 항목들, 날짜, 슬롯, 칸, 뜻, 문구, 여는장면: 고른여는 });
 
   // 쓸 계획을 먼저 모두 모은다(실행 전 덮어쓸 자리를 한 번에 본다)
   const 계획 = [];
@@ -1322,7 +1404,7 @@ function 편세우기안(opts) {
   넣기('remotion/src/name/config.ts', 설정글({ mongolian: 정함.이름, hangul: 정함.한글, syllables: 정함.음절, slotDate: 슬롯, lang: 언어, variant: 변주, display: 정함.표시,
     meaning: 변주 === '뜻풀이' ? 뜻 : null,
     items: 변주 === 'TOP3' ? 항목들.map((x) => ({ name: x.이름, display: x.표시, hangul: x.한글, syllables: x.음절, origSyllables: x.원래음절, pieces: x.조각, hot: x.강조 })) : null,
-    hot: 정함.강조,
+    hot: 정함.강조, opening: 고른여는, double: 두번,
     mnSyllables: 언어 === 'mn' ? null : 정함.원래음절, pieces: 언어 === 'mn' ? null : 정함.조각, rule: 언어 === 'mn' ? null : 문구.규칙 }));
   넣기('remotion/.gitignore', 기트무시);
   // 글꼴 — tools/편틀/틀.json 「글꼴」 표 그대로(docs/브랜드_폰트 원천)
@@ -1340,10 +1422,10 @@ function 편세우기안(opts) {
     else if (!fs.existsSync(path.join(사본, 'public', ...안.split('/')))) 빠진자산.push(안);
   }
   if (기본편) {
-    넣기('기획.md', 기획글({ 편이름, ...정함, 슬롯, 획, 편폴더 }));
-    넣기('검문/대본_mn.txt', 대본글(정함));
+    넣기('기획.md', 기획글({ 편이름, ...정함, 슬롯, 획, 편폴더, 칸글: 칸.한국, 여는줄, 두번 }));
+    넣기('검문/대본_mn.txt', 대본글({ ...정함, 슬롯, 두번 }));
   } else {
-    넣기('기획.md', 기획글다국어({ 편이름, 언어, 변주, 항목들, 슬롯, 칸, 획, 편폴더, 뜻, 문구 }));
+    넣기('기획.md', 기획글다국어({ 편이름, 언어, 변주, 항목들, 슬롯, 칸, 획, 편폴더, 뜻, 문구, 여는줄 }));
     넣기(`검문/대본_${언어}.txt`, 대본글다국어({ 언어, 변주, 항목들, 뜻, 문구 }));
   }
   넣기('게시/준비.json', JSON.stringify(준비, null, 2) + '\n');
@@ -1352,6 +1434,9 @@ function 편세우기안(opts) {
   // 옛 Film.tsx · config.ts와 섞여 타입 검사가 깨지고, 새 Root.tsx는 옛 Film.tsx만으로 name-mn을 그린다(2026-12-09 GPT r1 GA2)
   const 옛필름 = 보충 && 옛필름인가(path.join(사본, 'src', 'name', 'Film.tsx'));
   if (옛필름) for (let i = 계획.length - 1; i >= 0; i--) if (변주전용파일.includes(계획[i][0]) && !fs.existsSync(path.join(편폴더, ...계획[i][0].split('/')))) 계획.splice(i, 1);
+  // 여는 장면을 모르는 앞선 판 Film.tsx 편을 --보충하면 Opening.tsx도 채우지 않는다(timeline.ts에 OPENING · T.open이 없다)
+  const 여는파일 = 'remotion/src/name/Opening.tsx';
+  if (보충 && 여는장면없는필름인가(path.join(사본, 'src', 'name', 'Film.tsx')) && !fs.existsSync(path.join(편폴더, ...여는파일.split('/')))) for (let i = 계획.length - 1; i >= 0; i--) if (계획[i][0] === 여는파일) 계획.splice(i, 1);
   const 있는것 = 계획.map(([안]) => 안).filter((안) => fs.existsSync(path.join(편폴더, ...안.split('/'))));
   // --보충: 이미 있는 파일은 계획에서 빼고 빠진 것만 쓴다(GA1 · CA2)
   const 남긴것 = 보충 ? 있는것 : [];
@@ -1371,6 +1456,8 @@ function 편세우기안(opts) {
   if (남긴것.length) 남은일.push(`보충 — 이미 있는 파일 ${남긴것.length}개는 그대로 둔다(설정 · 기획 · 대본 · 준비.json 포함)`);
   if (덮어쓸것.length && !덮어쓰기) 남은일.push(`이미 있는 파일 ${덮어쓸것.length}개 — --실행은 --덮어쓰기 없이 멈춘다: ${덮어쓸것.join(', ')}`);
   for (const 줄 of 경고) 남은일.push(`경고: ${줄}`);
+  if (고른여는) 남은일.push(`여는 장면 「${고른여는}」 — ${여는입력 ? '정해 준 대로' : 읽은여는 ? '이 편에 적힌 대로' : '같은 언어의 앞뒤 편과 겹치지 않게 골랐다'}(바꾸려면 --여는장면 ${여는장면들.join(' | ')} | 없음)`);
+  if (두번) 남은일.push(`두 번 적는 소리 — 규칙 목소리를 받은 뒤 config.ts double.at을 둘째 문장이 시작하는 때(초)로 고친다. 앞 손글씨 두 편이 같은 이야기면 쓰지 않는다`);
   남은일.push(`node_modules: ${노드모듈잇기(사본, { 부품자리, 실행 })}`);
   if (빠진자산.length) 남은일.push(`정적 자산이 없다 — ${posix(path.relative(뿌리, 자산원천))}/ 또는 이 편 remotion/public/에 놓는다: ${빠진자산.join(' · ')}`);
   남은일.push(`이 편 소리를 remotion/public/에 놓는다: ${편소리(정함.음절.length, 언어, { 변주, 음절수들: 항목들.map((x) => x.음절.length) }).join(' · ')}`);
@@ -1384,11 +1471,11 @@ function 편세우기안(opts) {
     if (기준(편폴더) !== 0) 남은일.push('영상 기준 읽기가 실패했다 — node tools/영상기준.js <편 폴더> 로 다시 읽는다');
   }
   return { 편폴더, 편이름, 이름: 정함.이름, 한글: 정함.한글, 음절: 정함.음절, 출처: 정함.출처, 슬롯, 날짜, 실행, 보충, 쓸것, 덮어쓸것, 남긴것, 빠진자산, 경고, 남은일, 획, 준비,
-    언어, 변주, 칸시각: 언어 === 'mn' ? '09:00(KST)' : `${칸.현지}(${칸.시간대})`, 항목들: 항목들.map((x) => ({ 이름: x.이름, 표시: x.표시, 한글: x.한글, 음절: x.음절, 원래음절: x.원래음절, 조각: x.조각, 출처: x.출처 })) };
+    언어, 변주, 여는장면: 고른여는, 칸시각: 언어 === 'mn' ? `${칸.한국}(KST)` : `${칸.현지}(${칸.시간대})`, 항목들: 항목들.map((x) => ({ 이름: x.이름, 표시: x.표시, 한글: x.한글, 음절: x.음절, 원래음절: x.원래음절, 조각: x.조각, 출처: x.출처 })) };
 }
 
-const 값옵션 = new Set(['--이름', '--한글', '--슬롯', '--후보파일', '--마케팅폴더', '--언어', '--변주', '--이름들', '--뜻']);
-const 깃발 = new Set(['--다음이름', '--기준건너뜀', '--덮어쓰기', '--보충', '--실행', '--json', '--도움말', '-h']);
+const 값옵션 = new Set(['--이름', '--한글', '--슬롯', '--후보파일', '--마케팅폴더', '--언어', '--변주', '--이름들', '--뜻', '--여는장면']);
+const 깃발 = new Set(['--다음이름', '--두번소리', '--기준건너뜀', '--덮어쓰기', '--보충', '--실행', '--json', '--도움말', '-h']);
 export function 인자읽기(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -1401,7 +1488,7 @@ export function 인자읽기(argv) {
 }
 
 const 도움말 = 'node docs/마케팅/LAB_손글씨이름틀/틀/새편.mjs <편 폴더> --이름 <이름> [--한글 <한글>] [--슬롯 YYYY-MM-DD] [--다음이름] [--후보파일 <경로>] [--마케팅폴더 <경로>] [--기준건너뜀] [--덮어쓰기 | --보충] [--실행] [--json]\n'
-  + '  [--언어 mn|vi|ja|uz|pt-BR|en(기본 mn)] [--변주 단독|TOP3|뜻풀이(기본 단독)] [--이름들 a,b,c(TOP3)] [--뜻 <현지어 뜻>(뜻풀이)]';
+  + '  [--언어 mn|vi|ja|uz|pt-BR|en(기본 mn)] [--변주 단독|TOP3|뜻풀이(기본 단독)] [--이름들 a,b,c(TOP3)] [--뜻 <현지어 뜻>(뜻풀이)] [--여는장면 쓰기먼저|완성먼저|조립|없음(몽골 새 편은 주지 않으면 앞뒤 편과 다르게 고른다)] [--두번소리(л을 ㄹ 두 번으로 적는 이름의 비교 장면, 몽골 단독)]';
 
 export function main(argv = process.argv.slice(2)) {
   let o;
@@ -1411,7 +1498,7 @@ export function main(argv = process.argv.slice(2)) {
     if (o._.length !== 1) throw new 편틀오류('<편 폴더> 하나가 필요하다');
     const r = 편세우기({ 편폴더: o._[0], 이름: o['--이름'] || null, 한글: o['--한글'] || null, 슬롯: o['--슬롯'] || null, 다음이름: !!o['--다음이름'],
       후보파일: o['--후보파일'] || undefined, 마케팅폴더: o['--마케팅폴더'] || undefined, 기준건너뜀: !!o['--기준건너뜀'], 덮어쓰기: !!o['--덮어쓰기'], 보충: !!o['--보충'], 실행: !!o['--실행'],
-      언어: o['--언어'] ?? null, 변주: o['--변주'] ?? null, 이름들: o['--이름들'] ?? null, 뜻: o['--뜻'] ?? null });
+      언어: o['--언어'] ?? null, 변주: o['--변주'] ?? null, 이름들: o['--이름들'] ?? null, 뜻: o['--뜻'] ?? null, 여는장면: o['--여는장면'] ?? null, 두번소리: !!o['--두번소리'] });
     if (o['--json']) { const { 편폴더, ...나머지 } = r; console.log(JSON.stringify({ ok: true, ...나머지 }, null, 1)); return 0; }
     const 이름줄 = r.항목들.map((x) => `${x.이름} → ${x.한글} (${x.음절.join(' · ')})`).join(' / ');
     console.log(`${r.실행 ? '세움' : '미리 보기(--실행이면 쓴다)'}: ${r.편이름} · ${r.언어} · ${r.변주} · ${이름줄} · 칸 ${r.슬롯} ${r.칸시각} · 출처 ${r.출처}`);

@@ -5,6 +5,7 @@
 // vo: 소리 길이(초) — TTS를 받은 뒤 실측값으로 고친다 · sylIds: public/vo/pick/<id>.wav 이름
 // lang: 화면 언어(mn · vi · ja · uz · pt-BR · en — mn 밖은 locale.ts LOCALE_UI) · variant: 단독 · TOP3 · 뜻풀이(2026-12-09)
 // display: 화면에 보이는 원래 이름(일본어 가나 등 — 없으면 mongolian 칸) · meaning: 뜻풀이 카드의 현지어 뜻(없으면 이름 → 한글만)
+// opening: 여는 장면 쓰기먼저 · 완성먼저 · 조립(Opening.tsx) — 없으면 이름표가 그대로 서 있는 예전 화면
 // items: TOP3 세 이름(쓰는 순서 — 카운트다운 3 · 2 · 1) · mongolian 칸은 mn 밖 언어에서도 원래 이름(라틴 표기) 자리다
 export type NameItem = {
   name: string;
@@ -16,6 +17,10 @@ export type NameItem = {
   hot: boolean[];
   vo?: { syl: number[]; full: number };
 };
+
+// 두 번 적는 소리 — л이 모음 사이에 있으면 한글은 ㄹ을 받침과 첫소리로 두 번 적는다(한 번이면 р로 읽힌다).
+// mark: 원래 말 글자 · jamo: 한글 자모 · right · wrong: [한글, 읽히는 소리] · at: 규칙 목소리에서 둘째 문장이 시작하는 때(초)
+export type DoubleSound = { mark: string; jamo: string; right: [string, string]; wrong: [string, string]; at: number };
 
 export type NameConfig = {
   mongolian: string;
@@ -33,6 +38,8 @@ export type NameConfig = {
   variant?: string;
   display?: string;
   meaning?: string | null;
+  opening?: string;
+  double?: DoubleSound;
   items?: NameItem[];
 };
 

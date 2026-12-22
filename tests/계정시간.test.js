@@ -262,7 +262,7 @@ test('요일별 칸 형식 — 원장 꼴 검사(요일 열쇠 · 칸 수 · 형
   assert.match(걸림({ dailyFormatsFrom: { 퀴즈: '2026-12-15' } }).join('\n'), /dailyFormatsFrom 열쇠 「퀴즈」/);
 });
 
-test('실제 원장에 오류가 없고 12-16부터 몽골은 주 14칸, 해외 5개국은 주 7칸이다', () => {
+test('실제 원장에 오류가 없고 12-16부터 몽골은 주 14칸(12-25부터 이름과 생일 편 주 3칸), 해외 5개국은 주 7칸이다', () => {
   const 원장 = require('../docs/마케팅/sns-계정.json');
   assert.deepEqual(T.checkLedger(원장.accounts), [], 'GC7: 원장 전체가 아니라 계정들(accounts)을 본다');
   // GC7: 실제 원장 계정에 오타 · 빈 배열을 넣으면 정말 잡힌다
@@ -280,8 +280,8 @@ test('실제 원장에 오류가 없고 12-16부터 몽골은 주 14칸, 해외 
       assert.deepEqual(칸(k, d), ['08:00 참여그래픽', '13:00 참여그래픽', '20:00 이야기'], `${k} ${d}`);
       assert.deepEqual(열림(k, d), ['08:00', '13:00', '20:00']);
     }
-    const 이력 = 계정(k).dailyHistory.at(-1);
-    assert.equal(이력.before, '2026-12-16');
+    const 이력 = 계정(k).dailyHistory.find((h) => h.before === '2026-12-16');
+    assert.ok(이력, k);
     for (const wd of T.WEEKDAYS) {
       assert.deepEqual(이력.dailyWeekdayFormats[wd], [
         wd === 'wed' ? '손글씨이름' : '참여그래픽', '참여그래픽', ['thu', 'sat'].includes(wd) ? '댓글참여' : '이야기',
@@ -292,6 +292,16 @@ test('실제 원장에 오류가 없고 12-16부터 몽골은 주 14칸, 해외 
       assert.deepEqual(열림(k, d), ['12:00', '20:00']);
     }
     assert.equal(주.flatMap((d) => 열림(k, d)).length, 14);
+    // 12-24까지는 수요일 한 칸, 12-25부터 수와 일은 손글씨이름, 금은 생일과 이름 소재의 참여그래픽(유호님 12-22 「주 3편으로」)
+    assert.deepEqual(칸(k, '2026-12-23'), ['12:00 손글씨이름', '20:00 이야기'], k + ' 12-23');
+    assert.deepEqual(칸(k, '2026-12-24'), ['12:00 이야기', '20:00 이야기'], k + ' 12-24');
+    const 새주 = ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+    const 낮 = { '2026-12-25': '참여그래픽', '2026-12-27': '손글씨이름', '2026-12-30': '손글씨이름' };
+    for (const d of 새주) {
+      assert.deepEqual(칸(k, d), ['12:00 ' + (낮[d] || '이야기'), '20:00 이야기'], k + ' ' + d);
+      assert.deepEqual(열림(k, d), ['12:00', '20:00']);
+    }
+    assert.deepEqual(계정(k).dailyFormatKinds, { 참여그래픽: ['생일한국이름'] }, k + ' 금요일 칸에 세울 포맷');
     assert.deepEqual(T.everySlots(계정(k)).map((s) => s.time), ['08:00', '12:00', '13:00', '20:00']);
   }
   for (const k of ['lab-vn-youtube', 'lab-vn-instagram', 'lab-jp-youtube', 'lab-jp-instagram', 'lab-uz-youtube', 'lab-uz-instagram', 'lab-br-youtube', 'lab-us-youtube']) {
@@ -307,6 +317,15 @@ test('실제 원장에 오류가 없고 12-16부터 몽골은 주 14칸, 해외 
       assert.deepEqual(열림(k, d), [미국 ? '21:00' : '13:00'], k + ' ' + d);
     }
   }
+});
+
+test('dailyFormatKinds는 이 계정 칸에 나오는 형식과 비지 않은 포맷 목록만 받는다', () => {
+  const 걸림 = (kinds) => T.checkAccount('k', { ...몽골꼴, dailyFormatKinds: kinds }).join('\n');
+  const 쓰는형식 = 몽골꼴.dailyFormats[0];
+  assert.equal(걸림({ [쓰는형식]: ['생일한국이름'] }), '');
+  assert.match(걸림({ [쓰는형식 + ' ']: ['생일한국이름'] }), /dailyFormatKinds 열쇠 .*칸에 나오는 형식이 아니다/);
+  for (const 틀림 of [[], ['생일한국이름 '], '생일한국이름', [1]]) assert.match(걸림({ [쓰는형식]: 틀림 }), /포맷 이름을 하나 이상/, JSON.stringify(틀림));
+  for (const 틀림 of [null, [], '생일']) assert.match(걸림(틀림), /dailyFormatKinds .*꼴이어야 한다/, JSON.stringify(틀림));
 });
 
 test('GC3 — dailyWeekdayFormats 형식 이름은 아는 칸 형식 또는 그 계정 dailyFormats여야 한다(오타 「댓글참여편」 차단)', () => {

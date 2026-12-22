@@ -9,6 +9,7 @@
  *   dailyTimesFrom 그날(현지 날짜)부터 앞 칸들이 열린다(그 앞은 맨 끝 칸 하나만)
  *   dailyFrom     그날(현지 날짜)부터 그 계정 줄이 열린다 — 앞 날은 모든 칸이 「시작 전」이라 비축 · 빈 칸 · 알림에 안 든다
  *   dailyFormatsFrom 형식마다 여는 날({"노래": "미정"}) — 열쇠는 그 계정 dailyFormats의 형식 글자 그대로
+ *   dailyFormatKinds 그 형식 칸에 전용 편틀이 세울 수 있는 포맷({"참여그래픽": ["생일한국이름"]}). 없으면 틀의 모든 포맷을 돌려 쓴다(2026-12-22)
  * 날짜는 모두 그 계정의 현지 날짜다(나라 · 언어 · 계정은 서로 다른 단위 — 설계 1). 여는 날은 「YYYY-MM-DD」 또는 「미정」이다 —
  * 꼴이 틀리면(「2026-11-3」 · 열쇠 「노래 」) 글자 비교라 조용히 칸이 닫히거나 열리므로 checkLedger로 원장을 먼저 본다(11-11 Fable 5.2 P2-13).
  */
@@ -266,6 +267,7 @@ function checkAccount(key, account) {
   };
   if (시간표칸) checkSchedule(account, bad, fromFields);
   else fromFields();
+  checkKinds(account, bad);
   const history = account.dailyHistory;
   if (history !== undefined) {
     if (!Array.isArray(history)) bad(`dailyHistory ${shown(history)} — [{ before, dailyTimes, dailyFormats, … }] 목록이어야 한다`);
@@ -328,6 +330,18 @@ function checkSchedule(account, bad, between = () => {}) {
         if (!isFrom(from)) bad(`dailyFormatsFrom.${f} ${shown(from)} — 「YYYY-MM-DD」(있는 날짜) 또는 「${PENDING}」이어야 한다`);
       }
     }
+  }
+}
+
+// 형식마다 세울 수 있는 포맷 — 열쇠는 이 계정 칸에 나오는 형식, 값은 비지 않은 포맷 이름 목록(틀린 열쇠면 막아 둔 포맷이 조용히 열린다)
+function checkKinds(account, bad) {
+  const kinds = account.dailyFormatKinds;
+  if (kinds === undefined) return;
+  if (!kinds || typeof kinds !== 'object' || Array.isArray(kinds)) { bad(`dailyFormatKinds ${shown(kinds)} — {"<형식>": ["<포맷>", …]} 꼴이어야 한다`); return; }
+  const used = new Set([account.dailyFormats, ...Object.values(account.dailyWeekdayFormats || {})].filter(Array.isArray).flat());
+  for (const [format, list] of Object.entries(kinds)) {
+    if (!used.has(format)) bad(`dailyFormatKinds 열쇠 ${shown(format)} — 이 계정 칸에 나오는 형식이 아니다`);
+    if (!Array.isArray(list) || !list.length || list.some((v) => typeof v !== 'string' || !v || v.trim() !== v)) bad(`dailyFormatKinds.${format} ${shown(list)} — 앞뒤 빈칸 없는 포맷 이름을 하나 이상 적은 목록이어야 한다`);
   }
 }
 

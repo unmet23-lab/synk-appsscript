@@ -8,10 +8,12 @@ import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { EN } from '../lib/fonts';
 import type { Pt } from '../film/geo';
+import { inkRatio } from '../film/hangul';
 import { CONFIG } from './config';
 import { LOCALE_UI, VARIANT_BADGE } from './locale';
 import type { Lang, Variant } from './locale';
-import { at, fr, NAME, QMARK, STICKER, SYL_ID, T, Timed, VO, W, WRITE } from './timeline';
+import { Opening, OpeningSound } from './Opening';
+import { at, CARD, BIG_PAIR, DOUBLE, fr, NAME, OPENING, PAIR, PAIR_CARD, PAIR_SYL, QMARK, STICKER, SYL_ID, T, Timed, VO, W, WRITE } from './timeline';
 
 // 연일 같은 화면으로 걸리지 않게 6종 테마를 돌린다 — 짝수는 밝음 · 책상 정방향, 홀수는 어두움 · 책상 좌우반전.
 // 엔드카드 몽골어 문구(yourName · ask · comment)는 확정 문구표다. 새편.mjs의 끝줄 문구표와 같이 고친다.
@@ -34,7 +36,7 @@ export const THEMES: Theme[] = [
   { bg: '#D9BE95', deskFilter: 'none', deskFlip: false, red: '#C82921', coral: '#F96859', brown: '#2B1A14', cream: '#FFF8EC', rom: '#7A6458', yourName: 'Таны нэр', ask: ['Таны нэр', 'хэдэн үе болох бол?'], comment: 'Нэрээ сэтгэгдэлд бичээрэй ↓', endTop: 'САЙН УУ', endSub: 'миний нэр' },
   { bg: '#1E293B', deskFilter: 'brightness(0.32) saturate(0.25) contrast(1.15)', deskFlip: true, red: '#C2410C', coral: '#B45309', brown: '#431407', cream: '#FFF8EC', rom: '#7A6458', yourName: 'Өөрийн нэр?', ask: ['Энэ удаад хэний нэрийг', 'бичүүлэх вэ?'], comment: 'Доор бичээд үлдээгээрэй ↓', endTop: 'ДАРААГИЙНХ', endSub: 'таны нэр' },
   { bg: '#EDE9FE', deskFilter: 'brightness(1.12) saturate(0.45) hue-rotate(220deg)', deskFlip: false, red: '#7C3AED', coral: '#9333EA', brown: '#2E1065', cream: '#F5F3FF', rom: '#6D28D9', yourName: 'Дараагийн нэр?', ask: ['Таны нэр солонгосоор', 'яаж бичигдэх бол?'], comment: 'Нэрээ доор үлдээгээрэй ↓', endTop: 'ТАНЫ ЭЭЛЖ', endSub: 'солонгосоор' },
-  { bg: '#1C1917', deskFilter: 'brightness(0.38) saturate(0.55) hue-rotate(-15deg) contrast(1.18)', deskFlip: true, red: '#1D4ED8', coral: '#2563EB', brown: '#172554', cream: '#EFF6FF', rom: '#3B82F6', yourName: 'Хэний нэр?', ask: ['Дараагийн дугаарт', 'хэний нэр гарах бол?'], comment: 'Сэтгэгдэлд нэрээ бичээрэй ↓', endTop: 'ХЭНИЙ НЭР?', endSub: 'бичүүлэх үү' },
+  { bg: '#1C1917', deskFilter: 'brightness(0.38) saturate(0.55) hue-rotate(-15deg) contrast(1.18)', deskFlip: true, red: '#1D4ED8', coral: '#2563EB', brown: '#172554', cream: '#EFF6FF', rom: '#3B82F6', yourName: 'Хэний нэр?', ask: ['Дараагийн дугаарт', 'таны нэр орох уу?'], comment: 'Сэтгэгдэлд нэрээ бичээрэй ↓', endTop: 'ХЭНИЙ НЭР?', endSub: 'бичүүлэх үү?' },
   { bg: '#DCFCE7', deskFilter: 'brightness(1.08) saturate(0.55) hue-rotate(95deg)', deskFlip: false, red: '#0F766E', coral: '#0D9488', brown: '#134E4A', cream: '#F0FDFA', rom: '#0F766E', yourName: 'Шинэ нэр?', ask: ['Солонгос үсгээр нэрээ', 'харж үзмээр байна уу?'], comment: 'Доор нэрээ бичээрэй ↓', endTop: 'ШИНЭ НЭР', endSub: 'захиалах' },
   { bg: '#18181B', deskFilter: 'brightness(0.30) saturate(0.40) hue-rotate(280deg) contrast(1.2)', deskFlip: true, red: '#BE123C', coral: '#E11D48', brown: '#4C0519', cream: '#FFF1F2', rom: '#9F1239', yourName: 'Миний нэр?', ask: ['Таны нэр хэдэн', 'үсгээр бичигдэх вэ?'], comment: 'Нэрээ коммент дээр бичээрэй ↓', endTop: 'СЭТГЭГДЭЛ', endSub: 'нэрээ үлдээ' },
 ];
@@ -106,7 +108,7 @@ export const C = {
 export const MASTER = 0.85;
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 export const EASE_IO = Easing.bezier(0.65, 0, 0.35, 1);
-const INK_W = WRITE.s * 0.115;
+const INK_W = WRITE.s * inkRatio(CONFIG.hangul);
 
 export const sec = (f: number) => f / 30;
 export const prog = (t: number, [a, b]: readonly [number, number]) => interpolate(t, [a, b], [0, 1], { ...clamp, easing: Easing.bezier(0.35, 0.05, 0.4, 1) });
@@ -121,10 +123,10 @@ export const InkDefs: React.FC = () => (
   </defs>
 );
 
-export const Ink: React.FC<{ d: string; p: number; w?: number }> = ({ d, p, w = INK_W }) => {
+export const Ink: React.FC<{ d: string; p: number; w?: number; color?: string }> = ({ d, p, w = INK_W, color = C.ink }) => {
   if (p <= 0) return null;
   const ev = evolvePath(p, d);
-  return <path d={d} fill="none" stroke={C.ink} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={ev.strokeDasharray} strokeDashoffset={ev.strokeDashoffset} opacity={0.95} filter="url(#ink)" />;
+  return <path d={d} fill="none" stroke={color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={ev.strokeDasharray} strokeDashoffset={ev.strokeDashoffset} opacity={0.95} filter="url(#ink)" />;
 };
 
 export const Sticker: React.FC<{ top?: string; sub?: string }> = ({ top = TXT.hello, sub = TXT.myName }) => (
@@ -173,21 +175,39 @@ const slap = (t: number, tin: number) => {
   return { o: interpolate(p, [0, 0.35], [0, 1], clamp), s: 1.09 - 0.09 * p };
 };
 
+// 두 번 적는 소리(DOUBLE)를 짚는 색 — 테마 색은 초록 · 빨강 계열이 섞여 있어 맞음 · 틀림 색과 헷갈리지 않는 파랑 하나로 둔다
+export const HI = '#2563EB';
+/** 원래 말 조각에서 두 번 적는 글자만 네모 바탕으로 도드라지게 한다(DOUBLE이 없으면 글 그대로) */
+export const Piece: React.FC<{ k: number }> = ({ k }) => {
+  const text = NAME.src[k];
+  const mark = DOUBLE && PAIR_SYL && PAIR_SYL.includes(k) ? DOUBLE.mark : null;
+  if (!mark) return <>{text}</>;
+  return <>{[...text].map((ch, i) => (ch === mark ? <span key={i} style={{ background: HI, color: '#FFFFFF', borderRadius: '0.2em', padding: '0 0.14em 0.04em', margin: '0 0.03em' }}>{ch}</span> : ch))}</>;
+};
+
 const NameLayer: React.FC = () => {
   const f = useCurrentFrame();
   const t = sec(f);
-  if (t > T.end + T.slap + 0.05) return null;
+  if (t > (PAIR_CARD ? T.right + 0.1 : T.end + T.slap + 0.05)) return null;
   const covered = t >= T.end;
+  const gone = PAIR_CARD ? interpolate(t, [T.right, T.right + 0.1], [1, 0], clamp) : 1; // 견주는 카드가 놓이면 이름판을 치운다
   const N = W.sylX.length;
   // 발음 칩은 이름표 띠 아래 10px, 번호 동그라미는 칸 아래 12px — 한글 획과 21px 넘게 띄우고 5~6음절도 가로가 겹치지 않게 줄인다
-  const chip = N >= 5 ? { half: 54, fontSize: 28, padding: '4px 10px 5px' } : { half: 70, fontSize: 34, padding: '5px 16px 6px' };
+  const chip = BIG_PAIR ? { half: 105, fontSize: 56, padding: '5px 20px 9px', top: 10 } : N >= 5 ? { half: 54, fontSize: 28, padding: '4px 10px 5px', top: 10 } : N <= 3 ? { half: 95, fontSize: 40, padding: '4px 18px 6px', top: 6 } : { half: 70, fontSize: 34, padding: '5px 16px 6px', top: 10 };
   const dot = N >= 6 ? 44 : 54;
   const scale = (k: number) => {
     const rulePulse = NAME.hot[k] && t >= T.rule && t < T.end ? 1 + 0.08 * Math.sin((t - T.rule) * 7.0) : 1;
-    return hop(t, T.syl[k] - 0.02, 0.17) * hop(t, T.full + 0.05 + k * 0.17) * rulePulse;
+    const side = PAIR_SYL ? PAIR_SYL.indexOf(k) : -1;
+    const paintPulse = side >= 0 ? hop(t, T.paint[side] + 0.06, 0.09) : 1;
+    return hop(t, T.syl[k] - 0.02, N <= 3 ? 0.13 : 0.17) * hop(t, T.full + 0.05 + k * 0.17) * rulePulse * paintPulse;
+  };
+  // 두 번 적는 소리 — 다 쓴 글자 위에 그 자모의 획만 색으로 한 번 더 긋는다
+  const repaint = (i: number, k: number) => {
+    const o = PAIR.get(`${i}-${k}`);
+    return o ? prog(t, [T.paint[o.side] + o.q * 0.1, T.paint[o.side] + o.q * 0.1 + 0.16]) : 0;
   };
   return (
-    <AbsoluteFill>
+    <AbsoluteFill style={gone === 1 ? undefined : { opacity: gone }}>
       <AbsoluteFill style={{ transformOrigin: `${WRITE.cx}px ${STICKER.y + STICKER.h / 2}px` }}>
         <Sticker />
         <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
@@ -197,20 +217,78 @@ const NameLayer: React.FC = () => {
             return (
               <g key={i} transform={b === 1 ? undefined : `translate(${x} ${WRITE.cy}) scale(${b}) translate(${-x} ${-WRITE.cy})`}>
                 {W.strokes.filter((s) => s.syl === i).map((s, k) => <Ink key={k} d={s.d} p={prog(t, s.t)} />)}
+                {PAIR_SYL && t >= T.paint[0] ? W.strokes.filter((s) => s.syl === i).map((s, k) => <Ink key={`c${k}`} d={s.d} p={repaint(i, k)} color={HI} />) : null}
               </g>
             );
           })}
         </svg>
         {W.sylX.map((sx, k) => (
-          <PopIn key={`s${k}`} at={Math.max(0.2, T.sylStart[k] - 0.2)} style={{ position: 'absolute', left: sx - chip.half, width: chip.half * 2, top: STICKER.y + STICKER.band + 10, textAlign: 'center' }}>
-            <span style={{ display: 'inline-block', background: NAME.hot[k] ? C.red : C.cream, color: NAME.hot[k] ? '#FFFFFF' : C.brown, fontFamily: EN, fontWeight: 900, fontSize: chip.fontSize, lineHeight: 1, padding: chip.padding, borderRadius: 999, border: NAME.hot[k] ? 'none' : `2px solid ${C.rom}`, transform: `scale(${scale(k)})` }}>{NAME.src[k]}</span>
+          <PopIn key={`s${k}`} at={Math.max(0.2, T.sylStart[k] - 0.2)} style={{ position: 'absolute', left: sx - chip.half, width: chip.half * 2, top: STICKER.y + STICKER.band + chip.top, textAlign: 'center' }}>
+            <span style={{ display: 'inline-block', background: NAME.hot[k] ? C.red : C.cream, color: NAME.hot[k] ? '#FFFFFF' : C.brown, fontFamily: EN, fontWeight: 900, fontSize: chip.fontSize, lineHeight: 1, padding: chip.padding, borderRadius: 999, border: NAME.hot[k] ? 'none' : `2px solid ${C.rom}`, transform: `scale(${scale(k)})` }}><Piece k={k} /></span>
           </PopIn>
         ))}
-        {W.sylX.map((sx, k) => (
+        {BIG_PAIR ? null : W.sylX.map((sx, k) => (
           <PopIn key={`n${k}`} at={T.syl[k]} style={{ position: 'absolute', left: sx - dot / 2, top: WRITE.cy + WRITE.s / 2 + 12, width: dot, height: dot, borderRadius: dot / 2, background: NAME.hot[k] ? C.red : C.coral, color: '#FFFFFF', fontFamily: EN, fontWeight: 900, fontSize: N >= 6 ? 30 : 36, lineHeight: `${dot}px`, textAlign: 'center' }}>{k + 1}</PopIn>
         ))}
       </AbsoluteFill>
-      {covered ? null : <Bubble at={0}>{NAME.mn}</Bubble>}
+      {covered || t < T.open ? null : <Bubble at={0}>{NAME.mn}</Bubble>}
+    </AbsoluteFill>
+  );
+};
+
+// 두 번 적는 소리 — 큰 카드 두 장으로 견준다. 맞는 짝은 초록과 ✓, 틀린 짝은 빨강과 ✗에 취소선(제작 절차 「맞는 말 · 틀린 말」). 읽히는 소리는 갈리는 글자 하나만 같은 색으로 짚는다.
+// 위 카드에는 이름판의 글자가 그대로 옮겨 오고, 아래 카드에는 한 번만 적은 글자를 펜이 새로 쓴다(2026-12-22 검사: 작은 줄 두 개가 이름판 밑에 5초 동안 한 구성으로 서 있었다)
+const OK = '#0A9A66';
+const NG = '#D92D20';
+const Badge: React.FC<{ ok: boolean }> = ({ ok }) => (
+  <div style={{ width: 84, height: 84, borderRadius: 42, background: ok ? OK : NG, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <svg width={52} height={52} viewBox="0 0 24 24">
+      <path d={ok ? 'M4 12.8 L9.6 18.4 L20 6.4' : 'M5.5 5.5 L18.5 18.5 M18.5 5.5 L5.5 18.5'} fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  </div>
+);
+const CompareCards: React.FC = () => {
+  const t = sec(useCurrentFrame());
+  const D = DOUBLE;
+  if (!D || !PAIR_CARD || t < T.right || t >= T.end + 0.12) return null;
+  const { o, s } = slap(t, T.right);
+  const land = interpolate(t, [T.right, T.right + 0.26], [0, 1], { ...clamp, easing: EASE_IO });
+  const pen = inkRatio(CONFIG.hangul);
+  const { right: up, wrong: low } = PAIR_CARD;
+  const card = (ok: boolean) => {
+    const k = ok ? 0 : 1;
+    const word = ok ? up : low;
+    const read = (ok ? D.right : D.wrong)[1];
+    const other = [...(ok ? D.wrong : D.right)[1]];
+    const tone = ok ? OK : NG;
+    const shown = ok ? T.right + 0.14 : T.misread;
+    return (
+      <div style={{ position: 'absolute', left: CARD.x, top: CARD.top[k], width: CARD.w, height: CARD.h, boxSizing: 'border-box', borderRadius: 34, background: C.paper, border: `8px solid ${t >= shown ? tone : '#D8D3CA'}`, boxShadow: '0 18px 30px rgba(40,25,10,0.28), 0 3px 6px rgba(40,25,10,0.22)' }}>
+        <PopIn at={T.right + 0.14} style={{ position: 'absolute', left: 22, top: 20 }}>
+          <span style={{ display: 'inline-block', background: HI, color: '#FFFFFF', fontFamily: EN, fontWeight: 900, fontSize: 52, lineHeight: 1, padding: '12px 28px 15px', borderRadius: 999, whiteSpace: 'nowrap' }}>{`${D.mark.toUpperCase()} × ${ok ? 2 : 1}`}</span>
+        </PopIn>
+        <PopIn at={shown} style={{ position: 'absolute', right: 22, top: 18 }}><Badge ok={ok} /></PopIn>
+        <PopIn at={shown} style={{ position: 'absolute', left: 30 + 352 + 12, right: 18, top: word.cy - CARD.top[k] - 8 - 60, height: 120, display: 'flex', alignItems: 'center', gap: 14 }}>
+          <svg width={46} height={40} viewBox="0 0 46 40" style={{ flexShrink: 0 }}><path d="M4 20 H40 M27 7 L41 20 L27 33" fill="none" stroke={C.brown} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <span style={{ fontFamily: EN, fontWeight: 900, fontSize: Math.min(96, Math.floor(310 / ([...read].length * 0.64))), lineHeight: 1, letterSpacing: -1, color: C.brown, whiteSpace: 'nowrap' }}>{[...read].map((ch, i) => (ch !== other[i] ? <span key={i} style={{ color: tone }}>{ch}</span> : ch))}</span>
+        </PopIn>
+      </div>
+    );
+  };
+  const strike = `M ${low.cx - 162} ${low.cy + 30} L ${low.cx + 158} ${low.cy - 26}`;
+  const cut = evolvePath(prog(t, [T.misread + 0.12, T.misread + 0.34]), strike);
+  return (
+    <AbsoluteFill style={{ opacity: o * interpolate(t, [T.end, T.end + 0.12], [1, 0], clamp), transform: `scale(${s})`, transformOrigin: `${WRITE.cx}px 896px` }}>
+      {card(true)}
+      {card(false)}
+      <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
+        <InkDefs />
+        <g transform={land >= 1 ? undefined : `translate(${up.cx + (WRITE.cx - up.cx) * (1 - land)} ${up.cy + (WRITE.cy - up.cy) * (1 - land)}) scale(${1 + (WRITE.s / up.s - 1) * (1 - land)}) translate(${-up.cx} ${-up.cy})`}>
+          {up.strokes.map((x, i) => <Ink key={i} d={x.d} p={1} w={up.s * pen} color={x.hi ? HI : C.ink} />)}
+        </g>
+        {low.strokes.map((x, i) => <Ink key={`w${i}`} d={x.d} p={prog(t, x.t)} w={low.s * pen} />)}
+        {t >= T.misread + 0.12 ? <path d={strike} fill="none" stroke={NG} strokeWidth={12} strokeLinecap="round" opacity={0.85} strokeDasharray={cut.strokeDasharray} strokeDashoffset={cut.strokeDashoffset} /> : null}
+      </svg>
     </AbsoluteFill>
   );
 };
@@ -218,7 +296,17 @@ const NameLayer: React.FC = () => {
 const Pills: React.FC = () => {
   const t = sec(useCurrentFrame());
   if (t >= T.end) return null;
+  if (PAIR_CARD && t >= T.right) return null; // 견주는 카드(CompareCards)가 이 자리까지 쓴다
   if (VARIANT === '뜻풀이' && t >= T.rule) return null; // 뜻풀이는 규칙 구간에 이름 뜻 카드가 이 자리를 쓴다
+  if (DOUBLE) {
+    // 원래 말 음절(Ху · лан)은 발음 칩(хул · лан)과 다르게 쪼개져 헷갈린다 — 그 자리에 여는 장면의 물음을 답이 나올 때까지 둔다(2026-12-22 검수)
+    const solved = t >= T.paint[1] + 0.2;
+    return (
+      <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 18, display: 'flex', justifyContent: 'center' }}>
+        <PopIn at={0}><span style={{ display: 'inline-block', transform: `scale(${hop(t, T.paint[0] + 0.06, 0.08) * hop(t, T.paint[1] + 0.06, 0.12)})` }}><Pill bg={HI} color="#FFFFFF" size={60} weight={900}>{`${DOUBLE.mark.toUpperCase()} × 2${solved ? '!' : '?'}`}</Pill></span></PopIn>
+      </div>
+    );
+  }
   const sylLine = `${TXT.three}: ${NAME.mnSyl.join(' · ')}`;
   return (
     <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
@@ -228,12 +316,25 @@ const Pills: React.FC = () => {
   );
 };
 
+// 끝 화면이 커서만 깜박이며 멈춰 있지 않게 — 「Хэний нэр?」(누구 이름?)를 지우고 「Миний нэр!」(내 이름!)로 답을 쳐 넣는다(mn · 2026-12-22 검수: 끝이 멈춰 보임)
+const YOURS = LANG === 'mn' && TXT.yourName !== 'Таны нэр' ? [...'Миний нэр!'] : null;
+const TYPE_AT = T.link + 0.6;
+const TYPE_ON = TYPE_AT + [...TXT.yourName].length * 0.03 + 0.1;
+const typedName = (t: number) => {
+  if (!YOURS || t < TYPE_AT) return TXT.yourName;
+  const ask = [...TXT.yourName];
+  const left = ask.length - Math.floor((t - TYPE_AT) / 0.03);
+  if (left > 0) return ask.slice(0, left).join('');
+  return YOURS.slice(0, Math.max(0, Math.floor((t - TYPE_ON) / 0.075) + 1)).join('');
+};
+
 const EndCard: React.FC = () => {
   const f = useCurrentFrame();
   const t = sec(f);
   if (t < T.end - 0.01) return null;
   const { o, s } = slap(t, T.end);
-  const caret = Math.floor((t - T.end) * 2.2) % 2 === 0;
+  const typing = YOURS !== null && t >= TYPE_AT && t < TYPE_ON + YOURS.length * 0.075;
+  const caret = typing || Math.floor((t - T.end) * 2.2) % 2 === 0;
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{ opacity: o, transform: `scale(${s})`, transformOrigin: `${WRITE.cx}px ${STICKER.y + STICKER.h / 2}px` }}>
@@ -244,7 +345,7 @@ const EndCard: React.FC = () => {
         </svg>
       </AbsoluteFill>
       <Bubble at={T.end + 0.1}>
-        <span>{TXT.yourName}<span style={{ opacity: caret ? 1 : 0, color: C.coral }}>|</span></span>
+        <span>{typedName(t)}<span style={{ opacity: caret ? 1 : 0, color: C.coral }}>|</span></span>
       </Bubble>
       <div style={{ position: 'absolute', left: STICKER.x, width: STICKER.w, top: STICKER.y + STICKER.h + 14, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
         <PopIn at={T.comment}><Pill bg={C.coral} color="#FFFFFF" size={fitSize(TXT.comment, 44)} weight={900}>{TXT.comment}</Pill></PopIn>
@@ -305,11 +406,18 @@ export const along = (t: number, strokes: readonly Timed[], tin: number, tout: n
   return { tip: move(t, rest, OFF, [tout - 0.3, tout]), down: 0 };
 };
 
+const REST: Pt = [Math.min(W.sylX[W.sylX.length - 1] + WRITE.s / 2 + 40, 930), WRITE.cy + 150];
+// 견주는 카드 — 이름판 옆에 쉬던 펜이 아래 카드로 옮겨 가 한 번만 적은 글자를 쓰고, 글을 가리지 않게 카드 밑으로 물러난다
+const pairPen = (t: number, strokes: readonly Timed[]): { tip: Pt; down: number } =>
+  t < strokes[0].t[0]
+    ? { tip: move(t, REST, at(strokes[0].d, 0), [T.right + 0.05, strokes[0].t[0]]), down: 0 }
+    : along(t, strokes, 0, T.end, [CARD.x + 560, CARD.top[1] + CARD.h + 34]);
+
 const Marker: React.FC = () => {
   const f = useCurrentFrame();
   const t = sec(f);
   const pos = t < T.end
-    ? along(t, W.strokes, 1.3, T.end, [Math.min(W.sylX[W.sylX.length - 1] + WRITE.s / 2 + 40, 930), WRITE.cy + 150])
+    ? PAIR_CARD && t >= T.right ? pairPen(t, PAIR_CARD.wrong.strokes) : along(t, W.strokes, OPENING ? T.open - 0.6 : 1.3, PAIR_CARD ? 999 : T.end, REST)
     : along(t, QMARK, T.end, 999, [WRITE.cx + 300, WRITE.cy + 50]);
   const lift = 1 - pos.down;
   return (
@@ -405,19 +513,30 @@ const Sound: React.FC = () => {
           </React.Fragment>
         );
       })}
+      <OpeningSound />
       <VoKo id="full" at={T.full} />
       <Sfx src="sfx_cc0/sparkle.wav" at={T.five} vol={0.24} />
+      {DOUBLE ? (
+        <>
+          {T.paint.map((p, k) => <Sfx key={k} src="sfx_cc0/pop.wav" at={p + 0.06} vol={0.2} />)}
+          <Sfx src="sfx_cc0/whoosh.wav" at={T.right - 0.05} vol={0.2} />
+          <Sfx src="sfx_cc0/chime.wav" at={T.right + 0.14} vol={0.12} />
+          {PAIR_CARD ? <Sfx src="sfx/pencil_a.wav" at={PAIR_CARD.wrong.strokes[0].t[0]} from={1.1} dur={0.7} vol={0.22} /> : null}
+          <Sfx src="sfx_cc0/pop.wav" at={T.misread} vol={0.22} />
+        </>
+      ) : null}
       <Sfx src="sfx_cc0/whoosh.wav" at={T.end - 0.05} vol={0.28} />
       <Sfx src="sfx/pencil_b.wav" at={QMARK[0].t[0]} from={2.0} dur={QMARK[1].t[1] - QMARK[0].t[0]} vol={0.22} />
       <Sfx src="sfx_cc0/pop.wav" at={T.comment} vol={0.2} />
       <Sfx src="sfx_cc0/chime.wav" at={T.link} vol={0.2} />
+      {YOURS ? <Sfx src="sfx_cc0/pop.wav" at={TYPE_ON + YOURS.length * 0.075} vol={0.16} /> : null}
     </>
   );
 };
 
-const SEGS = [0, T.end, T.total];
+const SEGS = PAIR_CARD ? [0, T.right, T.end, T.total] : [0, T.end, T.total];
 export const camera = (t: number) => {
-  const k = t >= SEGS[1] ? 1 : 0;
+  const k = SEGS.slice(1, -1).filter((s) => t >= s).length;
   // 필기 구간(T.syl[0]..T.full)에서 위로 살짝 당겨 펜 끝에 시선을 모으고, 규칙 구간(T.rule..T.end)에서 다시 당겨 한 구성 7초 초과를 방지(우측 920px 안전선 준수)
   const wStart = T.syl[0];
   const wEnd = T.full;
@@ -425,28 +544,36 @@ export const camera = (t: number) => {
     ? interpolate(t, [wStart, wStart + 0.3, wEnd - 0.2, wEnd], [0, 1, 1, 0], clamp)
     : 0;
   const zStart = T.rule;
-  const zMid = Math.min(zStart + 0.35, T.end - 0.05);
-  const ruleZoom = t >= zStart && t < T.end && zMid > zStart && T.end > zMid
-    ? interpolate(t, [zStart, zMid, T.end], [0, 0.04, 0.05], clamp)
+  const zEnd = PAIR_CARD ? T.right : T.end; // 견주는 카드는 아래 안전선까지 자리를 다 써서 당기지 않는다
+  const zMid = Math.min(zStart + 0.35, zEnd - 0.05);
+  const ruleZoom = t >= zStart && t < zEnd && zMid > zStart && zEnd > zMid
+    ? interpolate(t, [zStart, zMid, zEnd], [0, 0.04, 0.05], clamp)
     : 0;
-  const push = 1 + 0.004 * (t - SEGS[k]) + 0.045 * writeBeat + ruleZoom;
+  // 여는 장면에서 이름표로 넘어온 자리는 가까이 들어왔다가 물러난다
+  const cutIn = OPENING && t < T.reveal + 0.45 ? 0.14 * (1 - interpolate(t, [T.reveal, T.reveal + 0.45], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) })) : 0;
+  const push = 1 + 0.004 * (t - SEGS[k]) + 0.045 * writeBeat + ruleZoom + cutIn;
   const x = 5 * Math.sin(t * 1.1) + 2 * Math.sin(t * 2.3 + 0.7);
-  const y = 6 * Math.sin(t * 0.8 + 1.3) + 3 * Math.sin(t * 1.9) - 52 * writeBeat;
+  // 위로 18px까지만 — 더 올리면 카메라 밖에 서 있는 제목 상자에 이름 말풍선이 붙는다
+  const y = 6 * Math.sin(t * 0.8 + 1.3) + 3 * Math.sin(t * 1.9) - 18 * writeBeat;
   return `translate(${x}px, ${y}px) scale(${push})`;
 };
 
 export const Film: React.FC = () => {
   const f = useCurrentFrame();
+  const opening = OPENING !== null && f < fr(T.open);
+  const stage = !opening || f >= fr(T.reveal); // 완성먼저는 종이가 쓸려 나가는 동안 밑에 이름표 장면이 함께 보인다
   return (
     <AbsoluteFill style={{ backgroundColor: THEME.bg }}>
-      <AbsoluteFill style={{ transform: camera(sec(f)), transformOrigin: `${WRITE.cx}px ${STICKER.y + STICKER.h / 2}px` }}>
+      {stage ? <AbsoluteFill style={{ transform: camera(sec(f)), transformOrigin: `${WRITE.cx}px ${STICKER.y + STICKER.h / 2}px` }}>
         <Img src={staticFile('img/desk.jpg')} style={{ position: 'absolute', left: -60, top: -110, width: 1200, height: 2133, transform: THEME.deskFlip ? 'scaleX(-1)' : undefined, filter: THEME.deskFilter !== 'none' ? THEME.deskFilter : undefined }} />
         <NameLayer />
+        <CompareCards />
         <EndCard />
         <Marker />
         <Pills />
         <MeaningCard />
-      </AbsoluteFill>
+      </AbsoluteFill> : null}
+      {opening ? <Opening /> : null}
       <VariantBadge />
       <Title />
       <Sound />

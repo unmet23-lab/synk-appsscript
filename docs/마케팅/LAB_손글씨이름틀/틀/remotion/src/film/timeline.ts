@@ -22,4 +22,5 @@ export const at = (d: string, p: number): Pt => {
   return q ? [q.x, q.y] : [0, 0];
 };
 
-export type Timed = { d: string; syl: number; t: readonly [number, number] };
+// j: 그 획이 속한 한글 자모(두 번 적는 소리를 물들일 때 쓴다)
+export type Timed = { d: string; syl: number; t: readonly [number, number]; j?: string };

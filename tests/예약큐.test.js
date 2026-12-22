@@ -638,14 +638,17 @@ test('실제 sns-계정.json — LAB 40곳(11-19 캄보디아 틱톡, 12-03 네�
     else if (몽골) {
       assert.deepEqual(a.dailyTimes, ['12:00', '20:00']);
       assert.deepEqual(a.dailyFormats, ['이야기', '이야기']);
-      assert.deepEqual(a.dailyWeekdayFormats, { wed: ['손글씨이름', '이야기'] });
-      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08' });
+      // 12-22 유호님 「주 3편으로」: 12-25부터 수 · 일 낮은 손글씨이름, 금 낮은 생일한국이름 참여그래픽
+      assert.deepEqual(a.dailyWeekdayFormats, { wed: ['손글씨이름', '이야기'], fri: ['참여그래픽', '이야기'], sun: ['손글씨이름', '이야기'] });
+      assert.deepEqual(a.dailyFormatsFrom, { 손글씨이름: '2026-12-08', 참여그래픽: '2026-12-25' });
+      assert.deepEqual(a.dailyFormatKinds, { 참여그래픽: ['생일한국이름'] });
       // 12-07까지는 옛 시간표(dailyHistory — 울란바토르 12:00 이야기 · 20:00 노래)라 그날의 두 칸이 그대로 열린다(12-07 GA1 · GB1)
-      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']], ['2026-12-11', ['08:00', '13:00', '20:00'], ['손글씨이름', 'PULSE실사', '이야기']], ['2026-12-13', ['08:00', '13:00', '20:00'], ['참여그래픽', 'PULSE실사', '이야기']], ['2026-12-16', ['08:00', '13:00', '20:00'], ['참여그래픽', '참여그래픽', '이야기']]], `${key}: 옛 시간표 이력`);
+      assert.deepEqual(a.dailyHistory.map((h) => [h.before, h.dailyTimes, h.dailyFormats]), [['2026-12-08', ['12:00', '20:00'], ['이야기', '노래']], ['2026-12-11', ['08:00', '13:00', '20:00'], ['손글씨이름', 'PULSE실사', '이야기']], ['2026-12-13', ['08:00', '13:00', '20:00'], ['참여그래픽', 'PULSE실사', '이야기']], ['2026-12-16', ['08:00', '13:00', '20:00'], ['참여그래픽', '참여그래픽', '이야기']], ['2026-12-25', ['12:00', '20:00'], ['이야기', '이야기']]], `${key}: 옛 시간표 이력`);
       assert.deepEqual(T.slotsOn(a, '2026-12-11').map((s) => s.format), ['참여그래픽', 'PULSE실사', '이야기'], `${key}: 12-11(금) 08:00 참여그래픽 전환`);
       assert.deepEqual(T.slotsOn(a, '2026-12-15').map((s) => s.format), ['참여그래픽', '참여그래픽', '이야기'], `${key}: 12-15(화) 요일별 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-16').map((s) => s.format), ['손글씨이름', '이야기'], `${key}: 12-16(수) 손글씨이름 주 1회`);
       assert.deepEqual(T.slotsOn(a, '2026-12-17').map((s) => s.format), ['이야기', '이야기'], key);
+      assert.deepEqual(['2026-12-18', '2026-12-20', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-30'].map((d) => T.slotsOn(a, d)[0].format), ['이야기', '이야기', '손글씨이름', '이야기', '참여그래픽', '이야기', '손글씨이름', '손글씨이름'], `${key}: 12-25부터 이름과 생일 편 주 3편, 그 전은 옛 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-07').map((s) => `${s.time} ${s.format}`), ['12:00 이야기', '20:00 노래'], `${key}: 12-07은 옛 두 칸`);
       assert.equal(T.slotFor('2026-12-07T13:00:00+09:00', a).time, '12:00', `${key}: 12-07 한국 13시 판은 12:00 칸`);
       assert.deepEqual(T.slotsOn(a, '2026-12-08').map((s) => s.format), ['손글씨이름', 'PULSE실사', '이야기'], `${key}: 12-08부터 세 칸`);
