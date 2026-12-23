@@ -17,7 +17,10 @@ export const hashOf = (unit) => sha(canonical(unit)).slice(0, 16);
 /** 이 지문의 내용을 서로 다른 둘 이상이 통과시켰는지. 줄: { by, of: 지문, pass, at, note } */
 export function judge(hash, rows) {
   const now = new Map();
-  for (const r of rows) if (r.of === hash) now.set(r.by, r.pass === true); // 같은 사람은 마지막 말을 본다
+  for (const r of rows) if (r.of === hash) {
+    const by = typeof r.by === 'string' ? r.by.trim() : '';
+    now.set(by, by !== '' && r.pass === true); // 같은 사람은 마지막 말을 본다. 누가 봤는지 적지 않은 줄은 통과가 아니다
+  }
   return { hash, pass: [...now.values()].filter(Boolean).length >= 2 && [...now.values()].every(Boolean), by: [...now.keys()] };
 }
 export const reviewOf = (name) => judge(hashOf(loadUnit(name)), json(path.join(CONTENT, name, 'review.json'))?.rows ?? []);

@@ -76,7 +76,7 @@
   },
   "line": {
    "ko": "부원 한 명이 주문표를 새로 만들자고 [[제안]]했어요.",
-   "en": "One of the members suggested making a new order form.",
+   "en": "One of the members suggested making a new order sheet.",
    "mn": "Нэг гишүүн захиалгын хуудсыг шинээр хийе гэж санал болгосон."
   }
  },
@@ -293,6 +293,9 @@
   "day": 3,
   "ko": "-으며",
   "mark": "[가-힣]며(?=[\\s,])",
+  "core": [
+   "며"
+  ],
   "mean": {
    "ko": "두 가지 일이나 사실을 나란히 이음",
    "en": "and (joining facts, mostly in writing)",
@@ -315,6 +318,14 @@
   "day": 4,
   "ko": "-는다",
   "mark": "(?<!니)다(?=[.」]|$)",
+  "core": [
+   "는다",
+   "ㄴ다",
+   "든다",
+   "-다",
+   "팔았다",
+   "이다"
+  ],
   "review": true,
   "mean": {
    "ko": "읽는 사람을 높이지 않는 글에서 문장을 끝내는 말",
@@ -322,9 +333,9 @@
    "mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр"
   },
   "how": {
-   "ko": "지금의 일을 적는 동사는 받침이 있으면 「-는다」, 없으면 「-ㄴ다」로 끝나고, 「만들다」는 「만든다」가 돼요. 형용사와 「있다」, 「없다」는 그대로 「-다」로, 「팔았다」처럼 지난 일도 「-다」로, 명사는 「이다」로 끝내요. 회의록, 기사, 53번 글처럼 읽는 사람을 높이지 않는 글에 써요.",
-   "en": "For verbs in the present, use 「-는다」 after a final consonant and 「-ㄴ다」 after a vowel; 「만들다」 becomes 「만든다」. Adjectives, 「있다」, 「없다」, and past forms such as 「팔았다」 end in 「-다」, and nouns take 「이다」. Use these endings in writing that does not address the reader politely, such as minutes, articles, and TOPIK writing question 53.",
-   "mn": "Одоо цагийн үйл үг дэвсгэр үсэгтэй бол 「-는다」, дэвсгэр үсэггүй бол 「-ㄴ다」 гэж төгсөх ба 「만들다」 нь 「만든다」 болно. Тэмдэг нэр, 「있다」, 「없다」, мөн 「팔았다」 мэт өнгөрсөн цаг 「-다」 гэж, нэр үг 「이다」 гэж төгсөнө. Хурлын тэмдэглэл, мэдээ, TOPIK-ийн 53-р даалгавар мэт хүндэтгэлийн төгсгөл хэрэглэдэггүй бичвэрт хэрэглэнэ."
+   "ko": "지금의 일을 적는 동사는 받침이 있으면 「먹는다」처럼 「-는다」로, 없으면 「-ㄴ다」로 끝나고, 「만들다」는 「만든다」가 돼요. 형용사와 「있다」, 「없다」는 그대로 「-다」로, 「팔았다」처럼 지난 일도 「-다」로, 명사는 「이다」로 끝내요. 회의록, 기사, 토픽 53번 글처럼 읽는 사람을 높이지 않는 글에 써요.",
+   "en": "For verbs in the present, use 「-는다」 after a final consonant, as in 「먹는다」, and 「-ㄴ다」 after a vowel; 「만들다」 becomes 「만든다」. Adjectives, 「있다」, 「없다」, and past forms such as 「팔았다」 end in 「-다」, and nouns take 「이다」. Use these endings in writing that does not address the reader politely, such as minutes, articles, and TOPIK writing question 53.",
+   "mn": "Одоо цагийн үйл үг дэвсгэр үсэгтэй бол 「먹는다」 шиг 「-는다」 гэж, дэвсгэр үсэггүй бол 「-ㄴ다」 гэж төгсөх ба 「만들다」 нь 「만든다」 болно. Тэмдэг нэр, 「있다」, 「없다」, мөн 「팔았다」 мэт өнгөрсөн цаг 「-다」 гэж, нэр үг 「이다」 гэж төгсөнө. Хурлын тэмдэглэл, мэдээ, TOPIK-ийн 53-р даалгавар мэт хүндэтгэлийн төгсгөл хэрэглэдэггүй бичвэрт хэрэглэнэ."
   },
   "line": {
    "ko": "홍보 담당은 금요일까지 안내문을 [[붙인다]].",

@@ -31,7 +31,7 @@ function questionText({ q }) {
   if (q.ask) return `[${q.id}] ${q.ask}\n${four(q.options)}`;
   return `[${q.id}] ${ASK[q.kind]}: ${seen(q.ko)}\n${q.kind === 'type' ? `힌트: ${q.hint.ko}` : four(optionsOf(q))}`;
 }
-const answerText = ({ q }) => `답: ${q.kind === 'type' ? q.accept.join(' / ') : `${q.answer + 1}) ${optionsOf(q)[q.answer]}`}\n풀이: ${q.why.ko}${(q.no ?? []).map((x, i) => (x ? `\n${i + 1})이 아닌 까닭: ${x === 'why' ? '풀이의 둘째 문장' : x.ko}` : '')).join('')}`;
+const answerText = ({ q }) => `답: ${q.kind === 'type' ? q.accept.join(' / ') : `${q.answer + 1}) ${optionsOf(q)[q.answer]}`}\n풀이: ${q.why.ko}${q.same ? ' (큰 화면의 한국어에서는 첫 문장을 뺀다. 왼쪽에 근거 문장이 크게 서 있다)' : ''}${(q.no ?? []).map((x, i) => (x ? `\n${i + 1})이 아닌 까닭: ${x === 'why' ? '풀이의 둘째 문장' : x.ko}` : '')).join('')}`;
 
 function paper(unit, { full = false } = {}) {
   const out = [];
@@ -49,7 +49,7 @@ function makeText(t) {
   if (t.table) out.push(`${t.table.title}${t.table.unit ? ` (${t.table.unit})` : ''}`, [t.table.columns, ...t.table.rows].map((r) => r.join(' | ')).join('\n'));
   if (t.facts) out.push(t.facts.map((f) => `- ${f}`).join('\n'));
   (t.gaps ?? []).forEach((g, i) => out.push(`(${i + 1}) 힌트: ${g.hint.ko} / 꼭 볼 말: ${g.must.map((m) => m.any.join(' 또는 ')).join(', ')} / 모범: ${g.models.join(' | ')}`));
-  (t.turns ?? []).forEach((x) => out.push(`${x.who}: ${x.ko}\n  모범: ${x.models.join(' | ')}`));
+  (t.turns ?? []).forEach((x) => out.push(`${x.who}: ${x.ko}\n  모범: ${x.models.map((m, i) => m.replace(x.keep[i], (k) => `【${k}】`)).join(' | ')}`));
   if (t.must) out.push(`꼭 볼 말: ${t.must.map((m) => `${m.say.ko}(${m.any.join(' 또는 ')})`).join(', ')}`);
   if (t.least) out.push(`글자 수 ${t.least}~${t.most}`);
   (t.models ?? []).forEach((m, i) => out.push(`모범 답 ${i + 1}: ${m}`));

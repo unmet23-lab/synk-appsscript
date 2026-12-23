@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'parse5';
-import { answer, calendarDays, calendarFor, hasMongolia, inAppWindow, levelUrl, pickLang } from './core.mjs';
+import { answer, calendarDays, calendarFor, hasMongolia, inAppWindow, pickLang } from './core.mjs';
 import { computeKeepLevel4, keep4Plan, keepDate, kstToday, readTopikCalendar } from './engine.mjs';
 import { COPY, LANGS, dayLabel, dateParts, roundName, t } from './i18n.mjs';
 import { fold, icsFile } from './ics.mjs';
@@ -145,8 +145,8 @@ test('오늘은 한국 날짜다: 한국 0시 앞뒤와 한 시간 늦은 몽골
 });
 
 test('날짜는 주소와 요청 어디에도 실리지 않는다', () => {
-  for (const lang of LANGS) assert.equal(levelUrl(lang), `/level/?lang=${lang}`);
   const app = file('app.mjs');
+  assert.ok(app.includes('const levelUrl = lang => `/level/?lang=${lang}`;'));
   assert.deepEqual(app.match(/fetch\([^)]*\)/g), ["fetch('./topik-calendar.json', { cache: 'no-cache', signal: stop.signal })"]);
   assert.deepEqual(app.match(/levelUrl\([^)]*\)/g), ['levelUrl(lang)']);
   for (const name of ['app.mjs', 'core.mjs', 'ics.mjs', 'i18n.mjs']) {

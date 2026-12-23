@@ -1400,7 +1400,10 @@ function resultView() {
           h('button', { type: 'button', class: 'plain', 'data-key': 'again', onclick: () => askRestart('real', () => { ui.pick.scope = s.scope; begin({ mode: 'real' }); }, { here: true, result: true }) }, T('result.again')),
           h('button', { type: 'button', class: 'plain', 'data-key': 'home', onclick: goHome }, T('result.home'))),
         // 「TOPIK 성적이 끝나는 날」 쪽은 웹 시험장에서만 잇는다. 앱 안 모드는 틀 밖으로 나가지 않고, 「내 4급」이 같은 날을 보인다.
-        EMBED ? null : h('div', { class: 'row-do' }, h('a', { class: 'plain', href: `/study-abroad/topik-expiry/#${ui.lang}` }, T('result.expiry'))),
+        // 4급 공부의 문(experiences/synk-level)은 토픽 II만 하루 분량을 내므로 토픽 II 결과에서만 잇는다. 점수는 넘기지 않는다.
+        EMBED ? null : h('div', { class: 'row-do' },
+          s.exam === 'topik-ii' ? h('a', { class: 'plain', href: `/level/?lang=${ui.lang}` }, T('result.level')) : null,
+          h('a', { class: 'plain', href: `/study-abroad/topik-expiry/#${ui.lang}` }, T('result.expiry'))),
         EMBED ? null : h('div', { class: 'row-do' }, langSwitch()))));
 }
 

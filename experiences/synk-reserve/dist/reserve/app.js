@@ -134,22 +134,28 @@
     return String(t[key] || '').replace('{email}', () => e);
   }
 
-  /** 솔리오 추천: TOPIK 4급 이상이면 SYNK WORLD, 아니면 몽글 앱(결정 12-07: WORLD는 회화와 재미로 4급 실력을 지키는 앱, 몽글 앱은 한글 첫 글자부터 4급까지 한 길). */
-  function guidePick(level) { return level === 't4' ? 'world' : 'mongle'; }
-  /** 추천 까닭 글(copy.js GUIDE.<언어>.why)의 열쇠. WORLD는 지내는 곳(한국 · 곧 한국 · 한국 밖), 몽글 앱은 수준(3급쯤이면 「다음은 SYNK WORLD」).
+  /** 이미 앱을 고르고 온 사람의 앱(?app=world|mongle, synk.im/level/의 「열리면 메일 받기」). 모르는 값은 버린다. */
+  function wantedApp(search) {
+    const v = new URLSearchParams(search || '').get('app');
+    return C.APPS.some(a => a.id === v) ? v : '';
+  }
+
+  /** 솔리오 추천: TOPIK 3급부터는 SYNK LEVEL(4급 따기), 그 아래는 SYNK HANGUL 365(한글 첫 글자부터 2급까지) — 결정 12-22. */
+  function guidePick(level) { return level === 't3' || level === 't4' ? 'world' : 'mongle'; }
+  /** 추천 까닭 글(copy.js GUIDE.<언어>.why)의 열쇠. SYNK LEVEL은 3급이면 다음 급, 4급 이상이면 지내는 곳(한국 · 곧 한국 · 한국 밖), SYNK HANGUL 365는 수준.
    *  까닭 글은 앱 칸의 설명을 되풀이하지 않고 대답한 사람의 처지에 맞춘 한마디다(12-07 맹검: 솔리오 칸과 앱 칸이 같은 소개를 두 번 했다). */
   function guideWhyKey(pick, level, place) {
-    if (pick === 'world') return place === 'soon' ? 'world-soon' : place === 'out' ? 'world-out' : 'world-kr';
-    return `mongle-${level === 't1' || level === 't3' ? level : 't0'}`;
+    if (pick === 'world') return level === 't3' ? 'world-t3' : place === 'soon' ? 'world-soon' : place === 'out' ? 'world-out' : 'world-kr';
+    return `mongle-${level === 't1' ? 't1' : 't0'}`;
   }
-  /** 솔리오 안내를 켤지: 사전예약 첫 쪽에서만. 주소의 ?guide=0이면 끄고 ?guide=1이면 켠다(두 판을 견줄 때). 그 밖에는 copy.js GUIDE.on. */
+  /** 솔리오 안내를 켤지: 사전예약 첫 쪽에서만. 앱을 고르고 온 사람에게는 다시 묻지 않는다. 주소의 ?guide=0이면 끄고 ?guide=1이면 켠다(두 판을 견줄 때). 그 밖에는 copy.js GUIDE.on. */
   function guideOn(search, page) {
-    if (page !== 'main') return false;
+    if (page !== 'main' || wantedApp(search)) return false;
     const q = new URLSearchParams(search || '').get('guide');
     return q === '0' ? false : q === '1' ? true : Boolean(C.GUIDE && C.GUIDE.on);
   }
 
-  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, guidePick, guideWhyKey, guideOn };
+  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, wantedApp, guidePick, guideWhyKey, guideOn };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
@@ -196,7 +202,7 @@
           nameCard = document.createElement('a');
           nameCard.id = 'rs-name-card';
           nameCard.setAttribute('href', 'https://synk.im/korean/name/');
-          nameCard.textContent = 'Хангыль нэрийн карт — нэрээ хангыль үсгээр өөрөө бичиж үзээрэй';
+          nameCard.textContent = 'Нэрээ хангыль үсгээр бичиж үзээрэй'; // 휴대폰에서 한 줄이어야 첫 화면이 밀리지 않는다
         }
         const refNode = document.querySelector('.rs-head .rs-nav') || tri;
         if (refNode && refNode.parentNode && nameCard.nextElementSibling !== refNode) {
@@ -521,8 +527,12 @@
     // 솔리오의 「이 앱 소식 받기」는 추천을 받아들인 것이라 사람이 고른 것으로 치지 않는다. 「다시 물어보기」로 다른 앱을 추천받으면 폼도 따라간다
     // (12-07 화면 검수 카본 B1: 위에는 새 추천 표가 붙었는데 폼에는 첫 추천이 남아 다른 앱으로 등록될 뻔했다).
     state.userPicked = !byGuide;
+    go(formFocus(keyboard));
+  }
+  /** 폼에 닿은 사람의 초점: 마우스나 자판을 쓰면 이메일 칸, 손으로 누르면 제목(자판이 저절로 올라와 폼을 가리지 않게) */
+  function formFocus(keyboard) {
     const fine = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
-    go(keyboard || fine ? $('#f-email') : $('#sign-t'));
+    return keyboard || fine ? $('#f-email') : $('#sign-t');
   }
 
   /** 폼의 앱 고르기를 사람이 직접 눌렀을 때(누르기 · 화살표 · 스페이스). 사람이 고른 것으로 치고(솔리오 추천이 바꾸지 못하게, 검수 GB2),
@@ -1265,6 +1275,8 @@
     tourWorld();
     walkMongle();
     guideStart();
+    const want = PAGE === 'main' && wantedApp(location.search);
+    if (want) { state.userPicked = true; enter('form', want); $('#signup').scrollIntoView({ block: 'start' }); formFocus(false).focus({ preventScroll: true }); }
     // 발의 큰 synk는 홈 v12처럼 칸이 20% 넘게 보일 때 아래에서 올라온다(그 전에는 숨겨, 폼 아래로 「k」 기둥만 검은 네모로 걸려 보이지 않게 — 12-07 맹검).
     const mark = $('.rs-mark');
     if (mark && !reduceMotion && 'IntersectionObserver' in window) { mark.classList.add('io'); new IntersectionObserver((es, o) => { if (es.some(x => x.isIntersecting)) { mark.classList.add('on'); o.disconnect(); } }, { threshold: 0.2 }).observe(mark); }

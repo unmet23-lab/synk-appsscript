@@ -459,6 +459,7 @@ details[open] summary::before { content: "− "; }
 .note-figs figcaption { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--k2); }
 .missed { margin-top: 18px; }
 .result .row-do { margin-top: 48px; }
+.result a.plain { height: auto; min-height: 44px; line-height: 1.35; text-align: center; white-space: normal; }
 .result .row-do + .row-do { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 /* ── 앱 안 모드(?embed=level): 부모 시트의 머리줄이 이름을 보이므로 결과 머리판에 로고 줄이 없다. 가장 약한 영역으로 잇는 다음 단추는 머리판 안에 둔다. ── */
 .embed .result-head { padding-top: 48px; }

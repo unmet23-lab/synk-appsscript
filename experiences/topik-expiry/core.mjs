@@ -3,8 +3,8 @@
 import { keepInput, keep4Plan, addDays } from './engine.mjs';
 
 export const SITES = Object.freeze(['kr', 'mn']);
-/** 다음 시험까지 하루 몇 분 공부할지 보는 쪽(experiences/synk-level) */
-export const levelUrl = lang => `/level/?lang=${lang}`;
+/** 12월 24일 전의 화면이 부르던 이름. 새 판을 올린 뒤 10분쯤 브라우저에 남은 옛 화면이 깨지지 않게 두고, 다음에 고칠 때 지운다. */
+export const reserveUrl = lang => `/reserve/?from=topik-expiry&lang=${lang}`;
 
 /** 몽골 시험장 날짜가 확인된 회차가 하나라도 있는가. */
 export const hasMongolia = calendar => Boolean(calendar?.pbt?.some(row => row.abroadMN));

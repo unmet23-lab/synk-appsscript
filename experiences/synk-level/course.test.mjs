@@ -6,15 +6,16 @@ import { fakeUnit } from './fixture.mjs';
 import { createPlayer } from './lib/player.mjs';
 import { learnedOn, mark, missOf, stepsOf } from './lib/steps.mjs';
 import { clean } from './lib/store.mjs';
-import { citesOf, cut, lit, quoted, reasonsOf, sentencesIn } from './lib/text.mjs';
+import { bundled, citesOf, cut, knotsIn, nearOf, quoted, reasonsOf, sentencesIn } from './lib/text.mjs';
 import { accepts, blockId, BLOCKS, leftOf, placeOf, RECALL, recallOf, todayOf } from './lib/unit.mjs';
-import { endingOf, lengthOf, linesOf, look, sentencesOf, spotsOf } from './lib/write.mjs';
+import { endingOf, lengthOf, linesOf, look, passageOf, sentencesOf, spotsOf } from './lib/write.mjs';
 import { loadAll } from './tools/check-unit.mjs';
 import { hashOf, judge, notReady, scriptOf, soundsOf } from './tools/pack-units.mjs';
 
 const UNITS = [fakeUnit('u13'), fakeUnit('u14')], NAMES = ['u13', 'u14'];
 const ALL = NAMES.flatMap((u) => Array.from({ length: BLOCKS }, (_, i) => blockId(u, i + 1)));
-const day = (n) => new Date(Date.UTC(2027, 0, 18 + n)).toISOString().slice(0, 10);
+/** n번째 공부하는 날. 1월 18일은 월요일이고, 일요일은 쉬니 건너뛴다 */
+const day = (n) => new Date(Date.UTC(2027, 0, 18 + n + Math.floor(n / 6))).toISOString().slice(0, 10);
 
 test('하루에 몇 개를 고르든 마흔여덟 공부가 한 번씩, 차례대로 나온다', () => {
   for (const blocks of [2, 3, 4, 5, 6]) {
@@ -43,28 +44,56 @@ test('더 한 공부는 다음 날의 몫을 줄이지 않고, 다른 기기에�
   assert.deepEqual([again.day.left, again.filled], [48, 0]);
   assert.deepEqual(leftOf(NAMES, ['u14-02', 'u13-01']).length, 46);
 });
+test('일요일은 쉬는 날이라 칸이 없고, 처음 온 날이 일요일이면 보통 날과 같다', () => {
+  const sunday = '2027-01-24', at = (n, kept) => todayOf({ units: NAMES, done: ALL.slice(0, n), blocks: 4, day: kept, now: sunday });
+  const rest = at(20, { on: '2027-01-23', left: 32 });
+  assert.deepEqual([rest.rest, rest.cells, rest.filled, rest.did, rest.over, rest.next], [true, 0, 0, 0, true, 'u13-21']);
+  const more = at(21, rest.day);
+  assert.deepEqual([more.rest, more.cells, more.did, more.over], [true, 0, 1, true], '쉬는 날에도 하고 싶으면 한다');
+  assert.deepEqual([at(0, null).rest, at(0, null).cells], [false, 4]);
+  assert.deepEqual([at(1, at(0, null).day).rest, at(1, at(0, null).day).filled], [false, 1], '하나를 끝냈다고 쉬는 날로 바뀌지 않는다');
+  const monday = todayOf({ units: NAMES, done: ALL.slice(0, 21), blocks: 4, day: more.day, now: '2027-01-25' });
+  assert.deepEqual([monday.rest, monday.cells, monday.filled], [false, 4, 0], '일요일에 더 해도 월요일의 몫은 그대로다');
+});
+test('끝냈다고 적기 바로 전에 그날의 칸을 셈하면, 켜 둔 채 날이 바뀌어도 방금 한 공부가 오늘 칸에 든다', () => {
+  const kept = { on: day(0), left: 48 }, at = (n, was) => todayOf({ units: NAMES, done: ALL.slice(0, n), blocks: 4, day: was, now: day(1) });
+  assert.equal(at(5, kept).filled, 0, '끝낸 뒤에 셈하면 그 하나가 빠진다');
+  assert.equal(at(5, at(4, kept).day).filled, 1);
+});
 test('공부 이름이 날과 갈래를 말한다', () => {
   assert.deepEqual(['u13-01', 'u13-04', 'u13-05', 'u14-24'].map((id) => { const p = placeOf(id); return [p.unit, p.day, p.part]; }), [['u13', 1, 'recall'], ['u13', 1, 'make'], ['u13', 2, 'recall'], ['u14', 6, 'make']]);
 });
 
+const wordOf = (q) => q.item ?? q.id;
 test('되살리기는 언제나 서로 다른 스물네 물음이고, 기기가 달라도 같은 물음이다', () => {
   for (const unit of UNITS) for (let d = 1; d <= 6; d += 1) {
     const id = blockId(unit.unit, (d - 1) * 4 + 1), units = unit.unit === 'u13' ? UNITS.slice(0, 1) : UNITS, list = recallOf(units, id);
     assert.equal(list.length, RECALL, id);
     assert.equal(new Set(list.map((q) => q.id)).size, RECALL, `${id} 물음이 겹친다`);
-    assert.deepEqual(list.map((q) => q.step), list.map((q) => q.step).sort(), `${id} 쉬운 물음이 먼저`);
+    // 쉬운 물음이 먼저다. 뒤로 밀린 것은 바로 앞에 같은 낱말이 서 있던 것뿐이다
+    list.forEach((q) => { const at = list.findIndex((p) => p.step > q.step); if (at >= 0 && at < list.indexOf(q)) assert.ok(list.slice(Math.max(0, at - 2), at).some((p) => wordOf(p) === wordOf(q)), `${id} 까닭 없이 밀림 ${q.id}`); });
+    list.forEach((q, i) => assert.ok(!list.slice(Math.max(0, i - 2), i).some((p) => wordOf(p) === wordOf(q)), `${id} 같은 낱말이 가까이 섬 ${q.id}`));
     assert.deepEqual(recallOf(units, id).map((q) => q.id), list.map((q) => q.id));
     if (d === 6) assert.ok(list.every((q) => q.id.startsWith(`${unit.unit}-`)), '여섯째 날은 이 단원의 물음만');
     if (d > 1) for (const x of unit.items.filter((y) => y.day === d - 1)) assert.ok(d > 5 || list.some((q) => q.item === x.id), `${id} 어제 배운 ${x.ko}`);
   }
   assert.deepEqual(recallOf(UNITS, 'u13-02'), [], '되살리기가 아닌 공부');
 });
-test('틀린 물음은 다음 되살리기에 꼭 나오고, 여섯째 날에는 이 단원에서 틀린 것만 앞선다', () => {
-  const plain = recallOf(UNITS, 'u14-05').map((q) => q.id), out = UNITS[0].recall.map((q) => q.id).filter((id) => !plain.includes(id)).slice(0, 3);
-  const list = recallOf(UNITS, 'u14-05', out).map((q) => q.id);
-  for (const id of out) assert.ok(list.includes(id), id);
-  assert.equal(list.length, RECALL);
+test('틀린 물음은 다음 되살리기의 맨 앞에 서고, 여섯째 날에는 이 단원에서 틀린 것만 앞선다', () => {
+  const plain = recallOf(UNITS, 'u14-05').map((q) => q.id), unseen = UNITS[0].recall.filter((q) => !plain.includes(q.id)), words = [...new Set(unseen.map(wordOf))];
+  const out = words.slice(0, 3).map((w) => unseen.find((q) => wordOf(q) === w).id), list = recallOf(UNITS, 'u14-05', out);
+  assert.deepEqual(list.slice(0, 3).map((q) => q.id).sort(), [...out].sort(), '틀린 셋이 앞의 셋이다');
+  assert.equal(new Set(list.map((q) => q.id)).size, RECALL);
   assert.ok(!recallOf(UNITS, 'u14-21', out).some((q) => out.includes(q.id)));
+  // 써 넣는 물음처럼 어려운 꼴에서 틀려도 뜻을 고르는 물음보다 앞선다. 틀린 것끼리는 쉬운 꼴이 먼저다
+  for (const [unit, id] of [[UNITS[0], 'u13-21'], [UNITS[1], 'u14-21']]) {
+    const last = Math.max(...unit.recall.map((q) => q.step)), two = unit.recall.filter((q) => q.step === last).slice(0, 2), hard = two.map((q) => q.id), easy = unit.recall.find((q) => q.step === 1 && !two.some((x) => wordOf(x) === wordOf(q))).id;
+    const first = recallOf(unit === UNITS[0] ? UNITS.slice(0, 1) : UNITS, id, [...hard, easy]).slice(0, 3).map((q) => q.id);
+    assert.deepEqual([first[0], first.slice(1).sort()], [easy, [...hard].sort()], id);
+  }
+  // 한 낱말의 세 꼴을 다 틀렸으면 사이에 다른 물음을 둘씩 끼운다. 나란히 서면 앞의 풀이가 뒤의 답을 알려 준다
+  const one = UNITS[0].recall.filter((q) => wordOf(q) === wordOf(UNITS[0].recall[0])).map((q) => q.id), spread = recallOf(UNITS, 'u14-05', one).map((q) => q.id);
+  assert.deepEqual([one.length, one.map((id) => spread.indexOf(id))], [3, [0, 3, 6]]);
   assert.equal(recallOf(UNITS, 'u14-05', ['u99-w01-1', '없는것']).length, RECALL, '모르는 물음은 지나친다');
 });
 
@@ -111,6 +140,7 @@ test('써 넣은 답은 띄어쓰기와 문장 부호를 보지 않는다', () =
 test('풀이를 문장으로 나눌 때 「」와 괄호와 따옴표 안은 건드리지 않는다', () => {
   assert.deepEqual(sentencesIn('동사 뒤에 붙여요. 「가요. 와요.」처럼 써요. 비율은 4.5%예요'), ['동사 뒤에 붙여요.', '「가요. 와요.」처럼 써요.', '비율은 4.5%예요']);
   assert.deepEqual(sentencesIn('It’s right (see 1. and 2.). Don’t stop. “Yes. No.” is fine.'), ['It’s right (see 1. and 2.).', 'Don’t stop.', '“Yes. No.” is fine.']);
+  assert.deepEqual(sentencesIn('1위는 ‘늦어서’로 36%였다. 2위는 ‘더 자서’였다. 끝이다.'), ['1위는 ‘늦어서’로 36%였다.', '2위는 ‘더 자서’였다.', '끝이다.'], '닫는 작은따옴표 뒤에 조사가 붙어도 문장이 나뉜다');
   assert.deepEqual([sentencesIn(''), sentencesIn('하나')], [[], ['하나']]);
 });
 test('원고의 「」는 화면에서 따옴표가 된다. 짧은 말은 홑따옴표, 통째로 옮긴 문장은 겹따옴표', () => {
@@ -120,15 +150,17 @@ test('원고의 「」는 화면에서 따옴표가 된다. 짧은 말은 홑따
 });
 test('답의 근거가 된 토막만 짚고, 나머지 글은 한 글자도 바뀌지 않는다', () => {
   const text = '먼저 왔다. 그다음에 갔다. 끝으로 쉬었다.';
-  assert.deepEqual(lit(text, ['끝으로 쉬었다.', '그다음에 갔다.']), [['먼저 왔다. ', false], ['그다음에 갔다.', true], [' ', false], ['끝으로 쉬었다.', true]]);
-  assert.deepEqual(lit(text, ['다른 마디의 말']), [[text, false]]);
-  // 큰 화면에서 답한 뒤: 근거가 든 문장과 그 앞뒤 한 문장만 남는다
+  assert.deepEqual(nearOf(text, ['쉬었다', '그다음에 갔다.']), ['먼저 왔다. ', [['그다음에 갔다.', true]], ' ', [['끝으로 ', false], ['쉬었다', true], ['.', false]]]);
+  assert.deepEqual(nearOf(text, ['다른 마디의 말']), [text]);
+  // 큰 화면에서 답한 뒤: 근거가 든 문장만 크게 선다
   const long = '하나를 봤다. 둘을 봤다. 셋을 보고 넷을 봤다. 다섯을 봤다. 여섯을 봤다. 일곱을 봤다.';
-  assert.deepEqual(citesOf(long, ['셋을 보고']), [{ on: false, parts: [['둘을 봤다.', false]] }, { on: true, parts: [['셋을 보고', true], [' 넷을 봤다.', false]] }, { on: false, parts: [['다섯을 봤다.', false]] }]);
-  assert.deepEqual(citesOf(long, ['하나를 봤다. 둘을 봤다.']), [{ on: true, parts: [['하나를 봤다. 둘을 봤다.', true]] }, { on: false, parts: [['셋을 보고 넷을 봤다.', false]] }], '이어진 근거 문장은 한 덩이다');
-  assert.deepEqual(citesOf(long, ['하나를', '여섯을']).map((x) => x.on), [true, false, false, true, false], '멀리 떨어진 두 곳은 저마다 앞뒤를 데리고 선다');
-  assert.equal(citesOf(long, ['다른 문단의 말']), null);
-  assert.equal(lit(text, ['먼저 왔다. 그다음', '그다음에 갔다.']).map(([part]) => part).join(''), text, '겹쳐도 글이 두 번 나오지 않는다');
+  assert.deepEqual(citesOf(long, ['셋을 보고']), [[['셋을 보고', true], [' 넷을 봤다.', false]]]);
+  assert.deepEqual(citesOf(long, ['하나를 봤다. 둘을 봤다.']), [[['하나를 봤다.', true]], [['둘을 봤다.', true]]], '두 문장에 걸친 근거는 문장마다 선다');
+  assert.deepEqual(citesOf(long, ['여섯을', '하나를']).map((x) => x.map(([part]) => part).join('')), ['하나를 봤다.', '여섯을 봤다.'], '글에 나온 차례로 선다');
+  assert.deepEqual(citesOf(long, ['다른 문단의 말']), []);
+  assert.deepEqual(bundled([['1위는 ‘', false], ['습관이 되어서', true], ['’로 36%였고, ', false], ['2위는', true], [' 다르다.', false]]), ['1위는 ', ['‘', '습관이 되어서', '’로'], ' 36%였고, ', ['', '2위는', ''], ' 다르다.'], '짚은 말에 붙은 따옴표와 조사는 함께 선다');
+  assert.deepEqual(bundled([['하나', true], [',', false], ['둘', true], ['.', false]]), [['', '하나', ','], ['', '둘', '.']]);
+  assert.equal(nearOf(text, ['먼저 왔다. 그다음', '그다음에 갔다.']).flat().map((x) => (Array.isArray(x) ? x[0] : x)).join(''), text, '겹쳐도 글이 두 번 나오지 않는다');
 });
 
 test('쓴 글에서는 글자 수, 꼭 들어갈 말, 말투만 본다', () => {
@@ -148,9 +180,24 @@ test('스스로 확인할 물음이 보라는 곳을 글에서 짚는다', () =>
   assert.deepEqual([at('first'), at('last')], [['첫째 주에는 8 건이 빠졌다.'], ['그래서 두 건으로 줄고 늘었다!']]);
   assert.deepEqual(at([1, 0], { must: [{ any: ['2건', '두 건'] }, { any: ['8건'] }] }), ['8 건', '두 건'], '띄어쓰기가 달라도 찾고 그 말만 짚는다');
   assert.deepEqual([at(['주문표', '~고']), at(['없는 말'])], [['주문표를', '줄고'], []]);
+  const rank = '아침에는 샌드위치가 50%로 1위였고 오늘은 더 늘었다. 두 사람이 셌다.';
+  assert.deepEqual(spotsOf(rank, ['위', '늘', '%']).map(([a, b]) => rank.slice(a, b)), ['1위였고', '늘었다', '50%로'], '한 글자 말은 다른 낱말의 속에서 찾지 않는다');
+  assert.deepEqual(knotsIn(rank).map(([a, b]) => rank.slice(a, b)), ['50%로', '두 사람이'], '수와 단위는 줄 끝에서 갈라지지 않는다');
+  const why = (said) => { const t = `이름을 쓰는 ${said} 빠뜨리지 않았다. 둘이 확인했다.`; return spotsOf(t, ['칸이 있', '확인']).map(([a, b]) => t.slice(a, b)); };
+  assert.deepEqual([why('칸이 있는 종이라서'), why('칸이 있어서,'), why('칸이있어서')], [['칸이 있는', '확인했다'], ['칸이 있어서', '확인했다'], ['칸이있어서', '확인했다']], '빈칸이 든 말은 그 말로 시작해 낱말이 끝나는 데까지 짚는다');
   assert.deepEqual([spotsOf('', 'first'), spotsOf('글', null)], [[], []]);
   assert.deepEqual(linesOf(text).map(([a, b]) => text.slice(a, b)), ['첫째 주에는 8 건이 빠졌다.', '새 주문표를 썼다.', '그래서 두 건으로 줄고 늘었다!'], '짚은 말이 든 문장을 살리려고 문장의 자리도 안다');
   assert.equal(cut(text, spotsOf(text, 'ends')).map(([part]) => part).join(''), text, '짚어도 글은 한 글자도 바뀌지 않는다');
+});
+
+test('물음이 보라는 대목은 끊기지 않고, 앞을 이어받는 문장은 앞 문장과 함께 보인다', () => {
+  const text = '두 주를 세어 보았다. 첫째 주에는 8건이었다. 칸이 없었기 때문이다. 새 주문표를 썼다. 그래서 2건으로 줄었다. 이름은 다 있었다.';
+  const at = (...see) => { const p = passageOf(text, spotsOf(text, see)); return p && [text.slice(p.from, p.to), p.near.map(([a, b]) => text.slice(a, b))]; };
+  assert.deepEqual(at('8건', '2건'), ['첫째 주에는 8건이었다. 칸이 없었기 때문이다. 새 주문표를 썼다. 그래서 2건으로 줄었다.', ['첫째 주에는 8건이었다.', '그래서 2건으로 줄었다.']], '사이의 문장도 이어서 나온다');
+  assert.deepEqual(at('그래서'), ['새 주문표를 썼다. 그래서 2건으로 줄었다.', ['그래서 2건으로 줄었다.']], '이어받는 말 앞의 문장');
+  assert.deepEqual(at('이름'), ['이름은 다 있었다.', ['이름은 다 있었다.']], '「이름」은 이어받는 말이 아니다');
+  assert.deepEqual([at('없는 말'), at('었다', '때문')], [null, null], '볼 곳이 없거나 절반이 넘으면 글을 다 보인다');
+  assert.equal(passageOf('그래서 갔다. 왔다.', spotsOf('그래서 갔다. 왔다.', 'first')).from, 0);
 });
 
 test('하던 공부와 오늘의 칸은 꼴이 맞을 때만 남는다', () => {
@@ -204,12 +251,16 @@ test('작성 기준의 검사가 어긋난 원고를 놓치지 않는다', async
     '몽골어가 아니다: agenda': (u) => { const q = u.recall.find((x) => x.kind === 'mean'); q.options.mn[(q.answer + 1) % 4] = 'agenda'; },
     '근거가 하나에서 셋이 아니다': (u) => { delete u.days[0].take.questions[0].proof; },
     '글에 꼭 한 번 나오는 토막이나 있는 줄의 번호가 아니다': (u) => { u.days[1].take.questions[0].proof = [99]; },
+    '(16자까지)': (u) => { const t = u.days[0].take; t.questions[0].proof = [t.paras[0].replace(/\[\[|\]\]/g, '').slice(0, 24)]; },
+    '어절 가운데서 끊긴다': (u) => { const t = u.days[0].take; t.questions[0].proof = [t.paras[0].replace(/\[\[|\]\]/g, '').slice(1, 12)]; },
+    '풀이의 첫 문장이 근거 문장과 다른 말인데': (u) => { u.days[0].take.questions[0].why.ko = '다른 이야기예요. 둘째 문장이에요.'; },
     '틀린 보기마다의 까닭이 없거나': (u) => { const q = u.days[0].take.questions[0]; q.no[q.answer] = q.why; },
     '둘째 문장이 없다': (u) => { u.recall.find((q) => q.no?.includes('why')).why.en = 'One line.'; },
     '.no: 틀린 보기마다의 까닭이 없거나': (u) => { delete u.recall.find((q) => q.kind === 'pick').no; },
     '한국어가 「」 없이 섞였다': (u) => { const q = u.days[1].take.questions[1]; q.no[(q.answer + 1) % 4].en = 'It says 회의.'; },
     '누가 묻는지({who})가 없다': (u) => { u.days[1].make.scene.mn = 'Харин'; },
     '쓰지 않는 부호': (u) => { u.days[0].scenes[0].lines[0].ko += ' … 네.'; },
+    '꼭 들어갈 말이 없는 빈칸이다': (u) => { delete u.days[0].make.gaps[1].must; },
   };
   for (const [what, spoil] of Object.entries(breaks)) {
     const u = structuredClone(unit);
@@ -224,6 +275,8 @@ test('검수는 그때 본 내용에 묶이고, 서로 다른 둘이 통과시�
   const row = (by, pass = true, of = hash) => ({ by, pass, of });
   assert.equal(judge(hash, [row('카본'), row('페이블')]).pass, true);
   assert.equal(judge(hash, [row('카본'), row('카본')]).pass, false, '같은 사람이 두 번');
+  assert.equal(judge(hash, [row('카본'), row(' 카본 ')]).pass, false, '빈칸만 다른 이름도 같은 사람이다');
+  for (const nobody of [undefined, '', '  ']) assert.equal(judge(hash, [row('카본'), row('페이블'), row(nobody)]).pass, false, '누가 봤는지 없는 줄이 있다');
   assert.equal(judge(hash, [row('카본'), row('페이블', false)]).pass, false);
   assert.equal(judge(hash, [row('카본', false), row('카본'), row('페이블')]).pass, true, '고친 뒤의 마지막 말을 본다');
   unit.items[0].mean.mn += ' ';

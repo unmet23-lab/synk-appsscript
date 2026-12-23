@@ -211,6 +211,7 @@ export const COPY = Object.freeze({
   'result.spent': { ko: '쓴 시간', en: 'Time used', mn: 'Зарцуулсан хугацаа' },
   'result.home': { ko: '처음으로', en: 'Back to start', mn: 'Эхлэл рүү' },
   'result.expiry': { ko: '내 TOPIK 성적이 끝나는 날 확인하기', en: 'Check when your TOPIK score expires', mn: 'TOPIK-ийн дүнгийн хугацаа хэзээ дуусахыг шалгах' },
+  'result.level': { ko: '진짜 시험까지 하루 공부 시간 보러 가기', en: 'See your daily study time leading up to test day', mn: 'Жинхэнэ шалгалт хүртэл өдөрт хэдэн минут хичээллэхээ харах' },
   'result.again': { ko: '다시 풀기', en: 'Take it again', mn: 'Шалгалтаа дахин өгөх' },
   'result.question': { ko: '{n}번', en: 'Q{n}', mn: '{n}-р асуулт' },
 

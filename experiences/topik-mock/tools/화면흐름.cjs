@@ -294,7 +294,7 @@ async function flow(context, origin, { width, lang, outDir, report }) {
   await click('[data-key="dlg-close"]');
 
   // 6. 연습: 듣기 · 쓰기
-  await page.locator('.result .row-do .plain').last().click();
+  await click('.result [data-key="home"]'); // 단추 줄 아래에 다른 쪽으로 가는 글도 있어 차례로 고르지 않는다
   await page.waitForSelector('.entry');
   await click('[data-key="start"]');
   await page.waitForSelector('[data-key="dlg-resume"]');
@@ -303,7 +303,7 @@ async function flow(context, origin, { width, lang, outDir, report }) {
   await click('[data-key="dlg-resume"]');
   await page.waitForSelector('.result');
   await coreSeen('지난 결과를 다시 연 뒤');
-  await page.locator('.result .row-do .plain').last().click();
+  await click('.result [data-key="home"]'); // 단추 줄 아래에 다른 쪽으로 가는 글도 있어 차례로 고르지 않는다
   await page.waitForSelector('.entry');
   await page.reload({ waitUntil: 'networkidle' });
   await coreSeen('첫 화면을 새로 연 뒤');

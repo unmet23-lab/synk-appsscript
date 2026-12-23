@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SRC, OUT = os.path.join(HERE, 'photo'), sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'img')
 SIZE = (2048, 1536)
 LIFT = {'winter': 0.0, 'april': 0.0, 'may': 0.0, 'july': 0.0, 'october': 0.0}
-CROP = {'room-classroom': (.02, .08, .92), 'room-department': (.0, .075, .925), 'room-hallway': (.03, .075, .925)}   # 천장 선이 위 띠와 엇갈려 보이는 방은 그 아래에서 자른다(왼쪽, 위, 남길 만큼)
+CROP = {'room-department': (.0, .075, .925), 'room-hallway': (.03, .075, .925)}   # 천장 선이 위 띠와 엇갈려 보이는 방은 그 아래에서 자른다(왼쪽, 위, 남길 만큼)
 BRIGHT = {'room-professor': .90, 'room-library': .94, 'room-hallway': .97}   # 벽 구석이 어두운 방은 사진 전체를 이만큼 밝힌다(1보다 작을수록 밝다)
 INK = 0.003                                   # #0a0a0a의 밝기
 

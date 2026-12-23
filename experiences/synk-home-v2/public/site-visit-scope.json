@@ -162,7 +162,8 @@
     "/go/pulse/",
     "/reserve/",
     "/en/pulse/casting/",
-    "/nombre/"
+    "/nombre/",
+    "/level/"
   ],
   "excluded": [
     "/ub/",

@@ -51,7 +51,7 @@ test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으�
   assert.deepEqual(picks, ['world', 'mongle', 'both']);
   assert.deepEqual(Object.keys(C.PICKS).sort(), [...picks].sort());
   // 아직 사실이 아닌 약속은 적지 않는다: 몽글 앱에 「1년이면 4급」 같은 기간 약속은 없다(12-07 결정). 출시 시기는 칸의 한 줄에만 적는다:
-  // 몽글은 2027년 2월 출시(12-07 유호님 「27년 2월」, 앱 전략 세션이 결정에 적음), WORLD는 2027년 2월 정식 출시(결정 11-21 · 12-04).
+  // 몽글은 2027년 2월 출시(12-07 유호님 「27년 2월」, 앱 전략 세션이 결정에 적음), SYNK LEVEL은 2027년 2월 정식 출시(결정 11-21 · 12-04)이고 4급 과정의 첫 두 주는 synk.im/level/에서 먼저 열었다(12-22 재설계).
   // 앱 이름 「SYNK HANGUL 365」의 365는 약속이 아니라 이름이라 빼고 본다(12-17).
   for (const l of C.LANGS) {
     for (const k of ['mongleSay', 'doneMongle', 'doneBoth', 'signLead']) assert.ok(!/20\d\d|365|1년|one year|a year|нэг жил/i.test(withoutNames(C[l][k])), `${l}.${k}: ${C[l][k]}`);
@@ -98,13 +98,19 @@ test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으�
   for (const gone of ['rs-me', 'rs-phones', 'rs-stage', 'rs-cue', 'town-road', 'data-dream']) assert.ok(!html.includes(gone), gone);
 });
 
-test('솔리오 안내(12-07): 4급 이상이면 SYNK WORLD, 아니면 몽글 앱을 추천하고, 세 언어에 묻고 답하는 글이 다 있다', () => {
-  for (const [lv, pick] of [['t0', 'mongle'], ['t1', 'mongle'], ['t3', 'mongle'], ['t4', 'world'], ['', 'mongle']]) assert.equal(A.guidePick(lv), pick, lv);
+test('솔리오 안내(12-07, 갈래는 12-22): 3급부터는 SYNK LEVEL, 그 아래는 SYNK HANGUL 365를 추천하고, 세 언어에 묻고 답하는 글이 다 있다', () => {
+  for (const [lv, pick] of [['t0', 'mongle'], ['t1', 'mongle'], ['t3', 'world'], ['t4', 'world'], ['', 'mongle']]) assert.equal(A.guidePick(lv), pick, lv);
+  assert.equal(A.guideWhyKey('world', 't3', 'out'), 'world-t3');
   // 켜기: 첫 쪽에서만, ?guide=0이면 두 칸 판, ?guide=1이면 켬. 솔리오 쪽(/reserve/solio/)에는 없다.
   assert.equal(A.guideOn('?guide=0', 'main'), false);
   assert.equal(A.guideOn('?guide=1', 'main'), true);
   assert.equal(A.guideOn('', 'main'), Boolean(C.GUIDE.on));
   assert.equal(A.guideOn('?guide=1', 'solio'), false);
+  // 앱을 고르고 온 사람(synk.im/level/)에게는 묻지 않고, 그 앱을 고른 채 폼부터 보인다. 모르는 값은 버린다.
+  for (const [q, app] of [['?app=world', 'world'], ['?from=level-hangul&app=mongle&lang=mn', 'mongle'], ['?app=solio', ''], ['?app=both', ''], ['?app=', ''], ['', '']]) {
+    assert.equal(A.wantedApp(q), app, q);
+    assert.equal(A.guideOn(q, 'main'), app ? false : Boolean(C.GUIDE.on), q);
+  }
   const whyKeys = new Set();
   for (const lv of ['t0', 't1', 't3', 't4']) for (const pl of ['kr', 'soon', 'out']) whyKeys.add(A.guideWhyKey(A.guidePick(lv), lv, pl));
   for (const l of C.LANGS) {
@@ -161,6 +167,7 @@ test('앱 이름은 copy.js NAMES 한 곳에서 바뀌고(12-07 「synk world �
     for (const name of new Set(['SYNK WORLD', '몽글 앱', '나의 서울 드라마', '미리 서울', C.NAMES.world.ko, C.NAMES.world.en, C.NAMES.mongle.ko, C.NAMES.mongle.en])) assert.ok(!body.includes(name), `${file}에 이름 글자 「${name}」`);
   }
   assert.match(og, /<b>\{world\}<\/b>[\s\S]*<b>\{mongle\}<\/b>/);
+  assert.deepEqual([...og.matchAll(/<div class="when">([^<]*)<\/div>/g)].map(m => m[1]), [C.ko.worldWhen, C.ko.mongleWhen], '링크 미리보기의 여는 때가 쪽의 글과 같다');
   // 빌드가 채운 정적 글은 스크립트가 쓰는 한국어 글과 같다(스크립트 없는 화면 · 링크 미리보기 · 검색 결과).
   const filled = C.nameIn(html, 'ko');
   assert.equal(filled.match(/<title>([^<]*)<\/title>/)[1], C.ko.title);

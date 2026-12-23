@@ -48,7 +48,7 @@ export function walker(units) {
   /** 공부 하나를 끝까지. each는 화면마다, 답하거나 쓴 뒤에 한 번 더 부른다 */
   async function through(page, id, { wrong = () => false, each = async () => {}, missed = [] } = {}) {
     const steps = stepsOf(units, id, { missed });
-    await btn(page).click(); await page.waitForSelector('.study');
+    await page.locator('.dock .btn').last().click(); await page.waitForSelector('.study'); // 다 한 날과 일요일에는 흰 단추다
     for (const [i, step] of steps.entries()) {
       assert.equal(await kind(page), step.kind, `${id} ${i + 1}째`);
       await each(step, i, '앞');
@@ -59,11 +59,14 @@ export function walker(units) {
         else await page.fill('.writer textarea', step.task.models[0]);
         await each(step, i, '뒤');
       }
-      if (step.kind === 'talk') { await page.fill('.writer textarea', SAID[id]?.[step.n] ?? '네, 제가 사 올게요.'); await btn(page).click(); await page.waitForSelector('.models'); await each(step, i, '뒤'); }
-      if (step.kind === 'fix') { for (let c = 1; c < step.task.check.length; c += 1) await btn(page).click(); await each(step, i, '뒤'); } // 스스로 확인할 물음을 끝까지 넘긴다
+      if (step.kind === 'talk') { await page.fill('.writer textarea', SAID[id]?.[step.n] ?? '네, 제가 사 올게요.'); for (const when of ['뒤', '둘째']) { await btn(page).click(); await page.waitForSelector('.study .turns'); await each(step, i, when); } } // 모범 답 둘이 하나씩 선다
+      if (step.kind === 'fix') { // 스스로 확인할 물음을 끝까지 넘긴다. 그다음에 모범 답과 견주는 걸음이 하나 더 있다
+        const turns = step.task.check.length + 1;
+        for (let c = 2; c <= turns; c += 1) { await btn(page).click(); await each(step, i, c < turns ? `${c}째` : '뒤'); }
+      }
       await btn(page).click();
     }
-    await page.waitForSelector('.cells, .lead');
+    await at(page, 'today');
   }
   return { doneTo, start, answer, through };
 }

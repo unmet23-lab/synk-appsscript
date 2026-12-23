@@ -303,7 +303,7 @@
    "id": "u13-d106",
    "item": "g01",
    "kind": "type",
-   "ko": "바쁜 학생들의 아침 식사를 [[ ]] 샌드위치를 준비했습니다.",
+   "ko": "아침을 못 먹고 오는 학생들을 [[ ]] 샌드위치를 준비했습니다.",
    "hint": {
     "ko": "샌드위치를 준비한 목적이에요. 「돕다」를 오늘 배운 문형으로 쓰세요.",
     "en": "This is the purpose of preparing the sandwiches. Write 「돕다」 in today's pattern.",
@@ -509,8 +509,10 @@
     ],
     "answer": 1,
     "proof": [
-     "봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자 마지막 회의를 열었다."
+     "돌아보고",
+     "준비하고자"
     ],
+    "same": true,
     "why": {
      "ko": "「봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자」 회의를 열었다고 했어요. 「-고자」 앞에 회의를 연 목적이 있어요.",
      "en": "The minutes say the meeting was held 「봄 학기에 카페에서 있었던 일을 돌아보고 가을 학기를 준비하고자」 (to look back on the spring semester at the cafe and get ready for fall). The purpose comes right before 「-고자」.",
@@ -524,7 +526,7 @@
      },
      null,
      {
-      "ko": "방학에는 아침에 일할 사람과 재료 값을 알아보기로 했어요. 카페 문을 여는 이야기는 없어요.",
+      "ko": "방학에는 아침에 일할 사람을 찾아보고, 재료 가게 세 곳의 값을 알아보기로 했어요. 카페 문을 여는 이야기는 없어요.",
       "en": "During the break they'll look for morning workers and check ingredient prices. Nothing is said about opening the cafe.",
       "mn": "Амралтаар бол өглөө ажиллах хүн хайж, орцын үнэ судлахаар болсон. Кафегаа нээх тухай юу ч бичээгүй."
      },
@@ -546,8 +548,9 @@
     ],
     "answer": 2,
     "proof": [
-     "그러나 민재는 아침에 일할 수 있는 부원이 두 명뿐이라서 지금은 더 만들기가 어렵다고 했다."
+     "부원이 두 명뿐이라서"
     ],
+    "same": true,
     "why": {
      "ko": "민재가 아침에 일할 수 있는 부원이 두 명뿐이라서 더 만들기가 어렵다고 했어요.",
      "en": "Minjae said it was hard to make more because only two members could work in the mornings.",
@@ -583,9 +586,10 @@
     ],
     "answer": 0,
     "proof": [
-     "계산하려는 손님과 음료를 기다리는 손님이 한 줄에 섞여서 카운터 앞이 늘 복잡했다.",
-     "하린은 음료를 받는 곳을 창가에 따로 만들자고 했다."
+     "한 줄에 섞여서",
+     "창가에 따로"
     ],
+    "same": true,
     "why": {
      "ko": "계산하려는 손님과 음료를 기다리는 손님이 한 줄에 섞여서 카운터 앞이 복잡했어요. 받는 곳을 따로 만들면 두 줄로 나뉘어요.",
      "en": "Customers paying and customers waiting for drinks were mixed in one line, which crowded the counter. With a separate pickup spot, they split into two lines.",
@@ -621,8 +625,10 @@
     ],
     "answer": 3,
     "proof": [
-     "4학년 세 명이 졸업을 준비하려고 이번 학기까지만 일한다. 그 자리를 채우고자 9월에 새 부원을 모집하기로 했다."
+     "이번 학기까지만 일한다",
+     "그 자리를 채우고자"
     ],
+    "same": true,
     "why": {
      "ko": "4학년 세 명이 이번 학기까지만 일해서 그 자리를 채우려고 모집해요.",
      "en": "Three fourth-year students are working only through this semester, so the club is recruiting to fill their places.",
@@ -658,8 +664,10 @@
     ],
     "answer": 1,
     "proof": [
-     "태오는 개강하면 첫 회의 날을 정해서 단체방에 알린다."
+     "첫 회의 날을",
+     "단체방에 알린다"
     ],
+    "same": true,
     "why": {
      "ko": "태오는 개강하면 회의 날을 정해서 단체방에 알리기로 했어요.",
      "en": "Taeo agreed to set the meeting date and announce it in the group chat once classes start.",
@@ -667,7 +675,7 @@
     },
     "no": [
      {
-      "ko": "재료 값은 수빈이 방학 동안 알아봐요.",
+      "ko": "재료 가게 세 곳의 값은 수빈이 방학 동안 알아봐요.",
       "en": "Subin is the one who will check ingredient prices, during the break.",
       "mn": "Орцын үнийг Субин амралтаараа судална."
      },
@@ -751,7 +759,18 @@
        "보내",
        "두고",
        "놓아",
-       "놓고"
+       "놓고",
+       "내어",
+       "내러",
+       "두시",
+       "두십",
+       "두어",
+       "둬",
+       "두면",
+       "놓으",
+       "가지고 오",
+       "가지고 와",
+       "두세"
       ]
      }
     ],

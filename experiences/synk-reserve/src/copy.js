@@ -132,7 +132,7 @@
   // 솔리오 안내(12-07 유호님 「솔리오 마스코트가 처음에 애니메이션 모션그래픽형식으로 나와서 안녕! 반가워 니 한국어 레벨은 머야?」 ·
   // 「솔리오가 몽글앱을 추천할지 synkworld를 추천해주면서 너에겐 이게 맞아」 · 「남은 앱은 옆에 보여주면서 어떤 앱인지 짤막하게 설명」).
   // 같은 날 「니가 만들어준 방식도 너무 마음에 들어」라서 두 칸 판을 버리지 않고 왼쪽에 솔리오 칸을 더한다. on이 false이거나 주소에 ?guide=0이면 두 칸 판 그대로다.
-  // 추천: TOPIK 4급 이상이면 SYNK WORLD(4급 실력을 회화와 재미로 지킨다), 아니면 몽글 앱(한글 첫 글자부터 4급까지 한 길) — 결정 12-07 두 행.
+  // 추천: TOPIK 3급부터는 SYNK LEVEL(3급이면 4급을 따고, 4급이면 실력을 지킨다), 그 아래는 HANGUL 365(한글 첫 글자부터 2급까지) — 12-22 재설계(docs/한국어앱_재설계_20261222.md).
   // 대답은 추천을 고르는 데만 쓰고 폼에도 이 기기에도 남기지 않는다(개인정보 안내가 그대로인 까닭). why의 열쇠는 app.js guideWhyKey가 고른다.
   const GUIDE = {
     on: true,
@@ -156,7 +156,7 @@
       why: {
         'mongle-t0': '처음이면 글자부터 차근차근 가는 게 제일 빨라.',
         'mongle-t1': '인사를 할 수 있으면 첫걸음은 이미 뗀 거야. 다음 걸음은 몽글이랑 가자.',
-        'mongle-t3': '4급까지 얼마 안 남았어. 4급이 되면 그다음은 {world:이야/야}.',
+        'world-t3': '3급 다음은 4급이야. {world:이/가} 시험 날까지 하루 분량을 정해 줘.',
         'world-kr': 'TOPIK 4급 실력이면 이제 자주 써야 유지돼. 한국 일상이 가장 좋은 연습이야.',
         'world-soon': '곧 한국에서 지낼 거지? 가서 바로 쓸 생활 회화를 놀듯이 미리 익혀 두자.',
         'world-out': '멀리 있어도 매일 조금씩 쓰면 4급 실력을 지킬 수 있어.',
@@ -182,7 +182,7 @@
       why: {
         'mongle-t0': 'When you’re new, going letter by letter is the fastest way.',
         'mongle-t1': 'If you can say hello, you’ve already taken the first step. Take the next one with Mongle.',
-        'mongle-t3': 'You’re not far from Level 4. Once you’re there, {world} comes next.',
+        'world-t3': 'After Level 3 comes Level 4. {world} works out how much to study each day until your test.',
         'world-kr': 'At TOPIK Level 4, using it often is what keeps it. Life in Korea is your practice ground.',
         'world-soon': 'Moving to Korea soon? Get a head start on the everyday Korean you’ll use there, the fun way.',
         'world-out': 'Even far away, a little Korean every day keeps your Level 4.',
@@ -208,7 +208,7 @@
       why: {
         'mongle-t0': 'Шинээр эхэлж байгаа бол үсэг үсгээр нь алхам алхмаар явах нь хамгийн хурдан.',
         'mongle-t1': 'Мэндэлж чаддаг бол эхний алхмаа аль хэдийн хийжээ. Дараагийн алхмаа Монгльтой хамт хийе.',
-        'mongle-t3': '4-р түвшинд хүрэхэд тун бага зай үлдлээ. Дараагийн шатанд чамайг {world.q} хүлээж байх болно.',
+        'world-t3': '3-р түвшний дараагийн шат бол 4-р түвшин. {world.q} нь шалгалтын өдөр хүртэл өдөрт хэдэн минут хичээллэхийг чинь тооцож өгнө.',
         'world-kr': 'TOPIK 4-р түвшинтэй бол хэлээ байнга хэрэглэж байж түвшнээ хадгална. Солонгос дахь өдөр тутмын амьдрал чинь хамгийн сайн дадлага болно.',
         'world-soon': 'Удахгүй Солонгост очиж амьдрах гэж байгаа биз дээ? Тэнд очоод шууд хэрэглэх өдөр тутмын харилцан яриаг тоглонгоо урьдчилан сураарай.',
         'world-out': 'Хол байсан ч өдөр бүр бага багаар хэрэглэвэл 4-р түвшнээ хадгалж чадна.',
@@ -218,22 +218,22 @@
 
   // 바탕 글: 두 칸 첫 화면(SYNK WORLD · 몽글 앱), 앱 고르기 폼, 완료 판, 발. 솔리오 쪽도 폼 · 오류 · 발 글을 여기서 빌려 쓴다.
   // 문구 원칙: 읽는 사람이 얻는 것을 평범한 말로 쓰고, 아직 사실이 아닌 약속(「1년이면 4급」, 몽글 앱 출시 날짜)은 적지 않는다.
-  // SYNK WORLD의 2027년 2월 정식 출시는 결정 11-21 · 12-04(「준비 중 유지(2027년 2월)」) 그대로다.
+  // SYNK LEVEL의 2027년 2월 정식 출시는 결정 11-21 · 12-04 그대로다. 4급 과정의 첫 두 주는 synk.im/level/에서 먼저 열었다(12-22 재설계).
   const ko = {
     htmlLang: 'ko',
     record: '한국어',
     title: '한국어 학습 앱 {mongle:과/와} {world} 사전예약',
-    description: '한글을 처음 배우는 사람을 위한 {mongle:과/와} 한국에 사는 유학생을 위한 드라마 회화 앱 {world}. 이메일을 남기시면 출시 소식을 가장 먼저 알려 드립니다.',
+    description: '한글 첫 글자부터 토픽 2급까지 배우는 {mongle:과/와} 토픽 4급을 따려는 사람을 위한 {world}. 이메일을 남기면 출시 소식을 알려 드립니다.',
     langLabel: '화면 언어',
     logoLabel: 'SYNK 홈',
     pageLabel: '사전예약',
     h1: '한국어 학습 앱 {mongle:과/와} {world} 사전예약',
-    worldKicker: '한국에 사는 유학생을 위한',
-    worldSay: 'K드라마 주인공이 되어 한국 생활 회화를 즐기며 TOPIK 4급 실력을 지켜요.',
+    worldKicker: '토픽 4급을 따려는 사람을 위한',
+    worldSay: '날마다 듣기, 읽기, 쓰기를 공부하고 K드라마 주인공이 되어 말하기도 연습해요.',
     worldWhen: '2027년 2월 정식 출시',
     worldAlt: '비에 젖은 저녁 서울 골목에서 드라마를 찍는 두 배우가 투명 우산을 함께 쓰고 웃는다. 곁에는 카메라와 붐 마이크, 슬레이트가 있다.',
     mongleKicker: '한글을 처음 배우는 사람을 위한',
-    mongleSay: '한글 첫 글자부터 TOPIK 4급까지, 몽글과 매일 한 걸음씩 가요.',
+    mongleSay: '한글 첫 글자부터 TOPIK 2급까지, 몽글과 매일 한 걸음씩 가요.',
     mongleWhen: '2027년 2월 출시',
     mongleAlt: '분홍빛 새벽 서울 골목에 여행 가방을 든 몽글이 막 도착했고, 옆 가게의 「가방」 간판 글자가 한 자씩 노랗게 켜진다. 펠트로 만든 장면이다.',
     notice: 'TOPIK 4급 온라인 반은 열지 않기로 했습니다. 관심을 보내 주셔서 감사합니다. 대신 준비 중인 두 앱의 출시 소식을 받아 보세요.',
@@ -305,17 +305,17 @@
     htmlLang: 'en',
     record: '영어',
     title: 'Pre-register for Korean learning apps {mongle} and {world}',
-    description: '{mongle}, for people learning Hangul from scratch, and {world}, a Korean drama speaking app for international students living in Korea. Leave your email and we’ll tell you first when they launch.',
+    description: '{mongle} takes you from your first Hangul letter to TOPIK Level 2, and {world} is for people working toward TOPIK Level 4. Leave your email and we’ll let you know when they launch.',
     langLabel: 'Language',
     logoLabel: 'SYNK home',
     pageLabel: 'Pre-register',
     h1: 'Pre-register for Korean learning apps {mongle} and {world}',
-    worldKicker: 'For international students living in Korea',
-    worldSay: 'Star in your own K-drama, enjoy everyday Korean conversation and keep your TOPIK Level 4 skills.',
+    worldKicker: 'For people working toward TOPIK Level 4',
+    worldSay: 'Study listening, reading, and writing every day, and practice speaking as the star of a K-drama.',
     worldWhen: 'Officially opens February 2027',
     worldAlt: 'Two actors laugh under a shared clear umbrella while filming a drama on a rain-soaked evening street in Seoul, with a camera, a boom mic and a clapperboard beside them.',
     mongleKicker: 'For people learning Hangul from scratch',
-    mongleSay: 'From your first Hangul letter to TOPIK Level 4, one step a day with Mongle.',
+    mongleSay: 'From your first Hangul letter to TOPIK Level 2, one step a day with Mongle.',
     mongleWhen: 'Opens February 2027',
     mongleAlt: 'A pink dawn in a Seoul side street. Mongle has just arrived with a suitcase, and the letters on the 가방 (bag) shop sign next door light up one by one. A scene made of felt.',
     notice: 'We’ve decided not to open the TOPIK Level 4 online class. Thank you for your interest. Instead, get launch news for the two apps we’re building.',
@@ -386,17 +386,17 @@
     htmlLang: 'mn',
     record: '몽골어',
     title: 'Солонгос хэл сурах {mongle.q} болон {world.qgen} урьдчилсан бүртгэл',
-    description: '{mongle.q} бол солонгос үсгийг анхнаас нь сурч буй хүмүүст зориулсан апп, харин {world.q} бол Солонгост амьдардаг гадаад оюутнуудад олон ангит киноны хэсгүүдээр солонгос хэлний ярианы дадлага хийх боломж олгодог апп юм. Имэйлээ үлдээвэл нээгдэх үед хамгийн түрүүнд мэдэгдэнэ.',
+    description: '{mongle.q} бол солонгос үсгийг анхнаас нь эхлээд TOPIK-ийн 2-р түвшин хүртэл сурах апп, харин {world.q} бол TOPIK-ийн 4-р түвшинд тэнцэхийг зорьж буй хүмүүст зориулсан апп юм. Имэйлээ үлдээвэл нээгдэх үед нь мэдэгдэнэ.',
     langLabel: 'Хэл',
     logoLabel: 'SYNK нүүр хуудас',
     pageLabel: 'Урьдчилсан бүртгэл',
     h1: 'Солонгос хэл сурах {mongle.q} болон {world.qgen} урьдчилсан бүртгэл',
-    worldKicker: 'Солонгост амьдарч буй гадаад оюутнуудад зориулсан',
-    worldSay: 'Солонгос олон ангит киноны гол дүр болж, солонгос хэлний өдөр тутмын харилцан яриаг хөгжилтэй аргаар сурангаа TOPIK-ийн 4-р түвшнээ хадгална.',
+    worldKicker: 'TOPIK-ийн 4-р түвшинд тэнцэхийг зорьж буй хүмүүст зориулсан',
+    worldSay: 'Сонсох, унших, бичих хэсэгт өдөр бүр бэлдэж, солонгос олон ангит киноны гол дүр болж ярианы дасгал хийнэ.',
     worldWhen: '2027 оны 2-р сард албан ёсоор нээгдэнэ',
     worldAlt: 'Бороонд норсон оройн Сөүлийн гудамжинд драмын зураг авалтын үеэр хоёр жүжигчин нэг тунгалаг шүхрийн дор инээлдэж байна. Хажууд нь камер, урт иштэй микрофон, зураг авалтын самбар бий.',
     mongleKicker: 'Солонгос үсгийг анх удаа сурч буй хүмүүст зориулсан',
-    mongleSay: 'Солонгос цагаан толгойн эхний үсгээс TOPIK 4-р түвшин хүртэл Монгльтой хамт өдөр бүр нэг алхам ахина.',
+    mongleSay: 'Солонгос цагаан толгойн эхний үсгээс TOPIK 2-р түвшин хүртэл Монгльтой хамт өдөр бүр нэг алхам ахина.',
     mongleWhen: '2027 оны 2-р сард нээгдэнэ',
     mongleAlt: 'Үүрийн ягаан гэгээтэй Сөүлийн гудамжинд аяллын цүнхээ барьсан Монгль дөнгөж ирлээ. Хажуугийн дэлгүүрийн 가방 (цүнх) гэсэн хаягийн үсгүүд нэг нэгээрээ асна. Бүгдийг нь эсгийгээр хийсэн.',
     notice: 'TOPIK 4-р түвшний онлайн ангийг нээхгүй байхаар шийдлээ. Сонирхсонд баярлалаа. Оронд нь бидний бэлтгэж буй хоёр аппын нээлтийн мэдээг аваарай.',

@@ -26,11 +26,11 @@
  ],
  "make": {
   "kind": "essay",
-  "place": "library",
+  "place": "writing",
   "ask": {
-   "ko": "표와 아래 사실을 보고, 주문표를 바꾼 뒤에 예약 주문이 어떻게 달라졌는지 200자에서 300자로 쓰세요. TOPIK 53번처럼 문장은 「-다」로 끝내요.",
-   "en": "Use the table and the facts below to describe how the advance orders changed after the order sheet was replaced, in 200 to 300 characters. End your sentences in 「-다」, as in question 53 of TOPIK.",
-   "mn": "Хүснэгт болон доорх баримтыг ашиглан захиалгын хуудсыг сольсны дараа урьдчилсан захиалга хэрхэн өөрчлөгдсөнийг 200-300 тэмдэгтэд багтааж бичээрэй. TOPIK-ийн 53-р асуултын адил өгүүлбэрээ 「-다」-гаар төгсгөнө."
+   "ko": "표와 메모를 보고, 주문표를 바꾼 뒤에 예약 주문이 어떻게 달라졌는지 200자에서 300자로 쓰세요. 토픽 53번처럼 문장은 「-다」로 끝내요.",
+   "en": "Use the table and the notes to describe how the advance orders changed after the order sheet was replaced, in 200 to 300 characters. End your sentences in 「-다」, as in question 53 of TOPIK.",
+   "mn": "Хүснэгт, тэмдэглэлийг ашиглан, захиалгын хуудсыг сольсны дараа урьдчилсан захиалга хэрхэн өөрчлөгдсөнийг 200-300 тэмдэгтэд багтааж бичээрэй. TOPIK-ийн 53-р даалгаврын адил өгүүлбэрээ 「-다」-гаар төгсгөөрэй."
   },
   "table": {
    "title": "예약 주문에서 빠진 내용",
@@ -124,14 +124,14 @@
   ],
   "check": [
    {
-    "ko": "표에 있는 수 네 개를 모두 맞게 썼나요? 이름이 빠진 주문은 8건에서 2건으로, 개수가 빠진 주문은 6건에서 1건으로 줄었어요.",
-    "en": "Did you get all four numbers right? Missing names went from 8 to 2, and missing quantities from 6 to 1.",
-    "mn": "Хүснэгтийн дөрвөн тоог бүгдийг нь зөв бичсэн үү? Нэр дутуу нь 8-аас 2, тоо ширхэг дутуу нь 6-гаас 1 болсон."
+    "ko": "표에 있는 수 네 개를 모두 맞게 썼나요?",
+    "en": "Did you get all four numbers in the table right?",
+    "mn": "Хүснэгтийн дөрвөн тоог бүгдийг нь зөв бичсэн үү?"
    },
    {
-    "ko": "왜 줄었는지 두 가지 까닭을 썼나요? 새 주문표와 두 사람의 확인이에요.",
-    "en": "Did you give both reasons for the drop: the new order sheet and having two people check?",
-    "mn": "Яагаад цөөрсөн хоёр шалтгааныг бичсэн үү? Шинэ захиалгын хуудас болон хоёр хүн шалгадаг болсон явдал юм."
+    "ko": "왜 줄었는지 두 가지 까닭을 썼나요?",
+    "en": "Did you give both reasons for the drop?",
+    "mn": "Яагаад цөөрсөн хоёр шалтгааныг бичсэн үү?"
    },
    {
     "ko": "앞으로 어떻게 하기로 했는지 쓰고 글을 끝맺었나요?",
@@ -152,7 +152,7 @@
     3
    ],
    [
-    "주문표",
+    "칸이 있",
     "확인"
    ],
    "last",

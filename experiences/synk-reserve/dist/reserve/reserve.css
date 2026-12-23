@@ -2,7 +2,7 @@
  * 원본: SYNK-appsscript/experiences/synk-reserve/src/reserve.css
  * 글꼴: 한글 · 라틴은 SUIT를 이 쪽 글자만 줄인 판. 몽골어 화면은 키릴 · 라틴 · 숫자를 모두 Inter Tight로 쓴다 —
  *   SUIT에는 키릴이 없고, 「SYNK-д」처럼 라틴과 키릴이 붙는 자리에서 두 글꼴의 굵기가 달라 보이지 않게(11-23 미리 보기). build.mjs가 굽는다. */
-@font-face{font-family:'Reserve Sans';src:url(assets/reserve-sans.woff2?v=561a9f7bf9f7) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Reserve Sans';src:url(assets/reserve-sans.woff2?v=efbe480e6797) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Reserve Inter';src:url(assets/reserve-inter-500.woff2?v=f336f52afb3d) format('woff2');font-weight:400 500;font-display:swap}
 @font-face{font-family:'Reserve Inter';src:url(assets/reserve-inter-700.woff2?v=27e0264fe7d1) format('woff2');font-weight:600 900;font-display:swap}
 
@@ -615,7 +615,7 @@ html:not(.js) .rs-app:has(input:checked){background:#fff}
      솔리오 자리(크기 컨테이너)는 격자 줄로 높이를 받는다. 세로 flex로 늘이면 칸 높이가 정해지지 않은 채라 cqh가 0이 되어 구가 사라졌다(12-07 qa25). */
   .tri.g:not([data-pick]) .pn-s{display:grid;grid-template:minmax(170px,1fr) auto auto / minmax(0,1fr);min-height:calc(100svh - 20px)}
   .rs-head:has(.rs-notice:not([hidden])) + main .tri.g:not([data-pick]) .pn-s{min-height:calc(100svh - 140px)}
-  .tri.g:not([data-pick]) .s-stage{height:auto;min-height:170px;--os:min(64cqw,72cqh,380px)}
+  .tri.g:not([data-pick]) .s-stage{height:auto;min-height:170px;--os:max(122px,min(64cqw,72cqh,380px))} /* 글이 긴 몽골어 360 폭에서 cqh가 0이 되어도 구는 남는다 */
   .tri.g:not([data-pick]) .s-acts{padding-top:14px}
 }
 
@@ -722,6 +722,38 @@ html[data-page="solio"] .rs-tag{color:var(--ink)}
 
 #rs-name-card[hidden] {
   display: none;
+}
+
+/* 띠가 있는 동안은 첫 칸을 그 높이(44px과 위 틈 12px)만큼 낮춘다. 그래야 대답 줄과 「질문 없이 볼게」가 첫 화면에 다 든다 */
+.rs-head:has(#rs-name-card:not([hidden])) + main .tri.g:not([data-pick]) {
+  min-height: 544px;
+  height: calc(100svh - 112px);
+}
+
+/* 낮은 노트북 창(1366x657, 1280x600)에서는 띠만큼 줄어든 칸에 대답 넷이 다 들지 않아 「질문 없이 볼게」가 넷째 줄 위에 얹혔다. 대답 줄을 조금 낮춘다 */
+@media (min-width: 900.02px) and (max-height: 760px) {
+  .rs-head:has(#rs-name-card:not([hidden])) + main .tri.g:not([data-pick]) .s-opts {
+    margin-top: 18px;
+  }
+
+  .rs-head:has(#rs-name-card:not([hidden])) + main .tri.g:not([data-pick]) .s-opt {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 900px) {
+  .rs-head:has(#rs-name-card:not([hidden])) + main .tri.g:not([data-pick]) {
+    min-height: 0;
+    height: auto;
+  }
+
+  .rs-head:has(#rs-name-card:not([hidden])) + main .tri.g:not([data-pick]) .pn-s {
+    min-height: calc(100svh - 76px);
+  }
+
+  .rs-head:has(#rs-name-card:not([hidden])):has(.rs-notice:not([hidden])) + main .tri.g:not([data-pick]) .pn-s {
+    min-height: calc(100svh - 196px);
+  }
 }
 
 #rs-name-card:hover {

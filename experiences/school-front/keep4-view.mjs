@@ -8,6 +8,8 @@ import {failed} from './school-flow.mjs';
 
 const t=(ko,en,mn)=>Object.freeze({ko,en,mn});
 export const MOCK_URL='https://synk.im/korean/topik-mock/';
+// 4급 따기의 문(experiences/synk-level): 볼 시험까지 하루 몇 분인지 세고 첫 두 주를 한다
+export const LEVEL_URL='https://synk.im/level/';
 export const K4=Object.freeze({
  title:t('내 4급','My level 4','Миний 4-р түвшин'),
  loading:t('계정 기록을 불러오는 중이에요.','Loading your account record.','Бүртгэлийн мэдээллийг ачаалж байна.'),
@@ -75,7 +77,8 @@ export const K4=Object.freeze({
  fmWaiting:t('계정 저장을 기다리고 있어요. 이 기기에는 저장했어요.','Waiting to save to your account. It is saved on this device.','Бүртгэлд хадгалахыг хүлээж байна. Энэ төхөөрөмжид хадгалсан.'),
  fmUnreadable:t('계정의 실전 모의 기록을 읽지 못했어요. 앱을 새로 열어 주세요.','We could not read the test record in your account. Please reopen the app.','Бүртгэл дэх сорилын бүртгэлийг уншиж чадсангүй. Аппаа дахин нээнэ үү.'),
  area:Object.freeze({listening:t('듣기','Listening','Сонсох'),reading:t('읽기','Reading','Унших'),writing:t('쓰기','Writing','Бичих')}),
- soon:t('4급 과정은 준비 중이에요. 그동안 아래 연습으로 4급 문제에 익숙해질 수 있어요.','The level 4 course is being prepared. Meanwhile these let you get used to level 4 questions.','4-р түвшний хөтөлбөрийг бэлтгэж байна. Энэ хооронд доорх дасгалуудыг хийж, 4-р түвшний асуултад дасаарай.'),
+ levelNow:t('4급 과정 첫 두 주를 무료로 공부할 수 있어요. 볼 시험을 고르면 하루에 몇 분 공부할지 나와요. 아래 연습도 할 수 있어요.','You can study the first two weeks of the Level 4 course for free. Choose your test to see how many minutes to study each day. You can also do the practice exercises below.','4-р түвшний эхний хоёр долоо хоногийн хичээлийг үнэгүй үзэж болно. Өгөх шалгалтаа сонговол өдөрт хэдэн минут хичээллэх нь харагдана. Доорх дасгалуудыг ч мөн хийж болно.'),
+ levelDoor:t('4급 과정 시작하기','Start the Level 4 course','4-р түвшний хичээлээ эхлүүлэх'),
  resultDate:t('성적 발표일','Result date','Дүн гарсан өдөр'),
  resultHelp:t('성적표에 적힌 발표일만 적어요. 점수나 수험번호는 받지 않아요.','Only the result date on your score report. We don’t ask for scores or test numbers.','Зөвхөн дүнгийн хуудсан дээрх өдрийг бичнэ. Оноо, шалгуулагчийн дугаар авахгүй.'),
  save:t('저장','Save','Хадгалах'),clear:t('발표일 지우기','Clear the result date','Дүн гарсан өдрийг арилгах'),
@@ -317,7 +320,7 @@ export function mountKeep4(box,ctx){
    ${typo?`<div class="k4-ask" role="group" aria-label="${esc(L(K4.typoQ))}"><p>${esc(L(K4.typoQ))}</p><div class="k4-acts"><button type="button" class="line-btn" data-act="typo" data-v="fix">${esc(L(K4.typoFix))}</button><button type="button" class="line-btn" data-act="typo" data-v="new">${esc(L(K4.typoNew))}</button></div></div>`:''}
    <div class="k4-acts"><button type="button" class="ink" data-act="save"><b>${esc(L(K4.save))}</b></button>${announced?`<button type="button" class="link" data-act="clear">${esc(L(K4.clear))}</button>`:''}</div>`;
   const needForm=p?`<fieldset class="k4-need"><legend${asking?' class="sr"':''}>${esc(L(K4.need))}</legend><p>${esc(L(K4.needHelp))}</p><div class="k4-days">${needs.map((d,i)=>`<input type="date" data-need="${i}" aria-label="${esc(L(K4.need))} ${i+1}" min="${esc(m.today)}" value="${esc(d)}">`).join('')}</div><p class="k-err" id="kerrn" role="alert"></p><button type="button" class="line-btn" data-act="needs">${esc(L(K4.needSave))}</button></fieldset>`:'';
-  const get4=`<section class="k4-get4" id="k4get4"><p class="k4-h">${esc(L(p?K4.get4:K4.notYet))}</p>${p?'':`<h2>${esc(L(K4.get4))}</h2>`}<p class="k4-sub">${esc(L(K4.soon))}</p><div class="k4-list"><button type="button" data-act="forms">${esc(L(K4.forms))}${ARROW}</button><button type="button" data-act="mock">${esc(L(K4.shortMock))}${ARROW}</button><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(L(K4.freeMock))}${ARROW}</a></div></section>`;
+  const get4=`<section class="k4-get4" id="k4get4"><p class="k4-h">${esc(L(p?K4.get4:K4.notYet))}</p>${p?'':`<h2>${esc(L(K4.get4))}</h2>`}<p class="k4-sub">${esc(L(K4.levelNow))}</p><div class="k4-list"><a href="${LEVEL_URL}?lang=${lang}" target="_blank" rel="noopener">${esc(L(K4.levelDoor))}${ARROW}</a><button type="button" data-act="forms">${esc(L(K4.forms))}${ARROW}</button><button type="button" data-act="mock">${esc(L(K4.shortMock))}${ARROW}</button><a href="${MOCK_URL}" target="_blank" rel="noopener">${esc(L(K4.freeMock))}${ARROW}</a></div></section>`;
   const resume=fullMockResumeHtml(fm,lang);
   box.innerHTML=`<div class="k4">
    ${p?`<section class="k4-top k4-stage"><div class="k4-say">${c.date?`<p class="k4-lb">${esc(L(K4.myScore))}</p><p class="k4-date" tabindex="-1" data-focus><b>${esc(c.date)}</b>${lang==='ko'?'':' '}<small>${esc(c.dateNote)}</small></p>`:''}${c.sub?`<p class="k4-sub"${c.date?'':' tabindex="-1" data-focus'}>${c.date?esc(c.sub):sentences(c.sub)}</p>`:''}${p.enough?`<p class="k4-sub">${esc(L(K4.enoughNote))}</p>`:''}${c.note?`<p class="k4-sub">${esc(c.note)}</p>`:''}${p.targetFrom==='need'?`<p class="k4-sub">${esc(L(K4.target(D3(p.target))))}</p>`:''}</div>${resume||!asking?`<div class="k4-do">${resume}${asking?'':`<button type="button" class="ink" data-act="todo"><b>${esc(c.todo)}</b>${ARROW}</button>`}</div>`:''}</section>`

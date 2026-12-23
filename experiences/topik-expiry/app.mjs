@@ -1,10 +1,12 @@
 // TOPIK 성적 만료일 확인 화면. 글은 모두 textContent로 넣는다.
 // 적은 날짜는 이 파일 밖(주소 · 저장소 · 요청)으로 내보내지 않는다.
-import { answer, hasMongolia, inAppWindow, levelUrl, pickLang } from './core.mjs';
+import { answer, hasMongolia, inAppWindow, pickLang } from './core.mjs';
 import { kstToday, readTopikCalendar, TOPIK_HOME } from './engine.mjs';
 import { LANGS, COPY, t, roundName, dayLabel, dateText, dateParts, checkedText } from './i18n.mjs';
 import { icsFile } from './ics.mjs';
 
+/** 다음 시험까지 하루 몇 분 공부할지 보는 쪽(experiences/synk-level) */
+const levelUrl = lang => `/level/?lang=${lang}`;
 const $ = id => document.getElementById(id);
 const input = $('date');
 const inApp = inAppWindow(navigator.userAgent);

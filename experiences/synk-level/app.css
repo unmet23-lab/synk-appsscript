@@ -11,7 +11,7 @@
   --ease:cubic-bezier(.22,1,.36,1);--quick:140ms;--move:320ms;
   --top:52px;--pad:20px;--gap:0px;--pane:100%;
   --big:88px;--q:34px;--line-q:27px;--word:84px;--sky-w:calc(100vw - 2*var(--pad));--unit:20px;--title:20px;--text:17px;--label:13px;
-  --hz:200px;--rise:14px;--over:22px;--low:204px;--still:.7;
+  --hz:200px;--rise:14px;--over:22px;--low:204px;--still:.66;--rest:.42;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
@@ -78,7 +78,7 @@ svg{display:block}
 
 /* ── 판 ── */
 .pane{position:absolute;left:0;right:0;bottom:0;z-index:3;display:grid;grid-template-rows:minmax(0,1fr) auto;max-height:calc(100% - max(var(--low),var(--need,0px) + 24px));background:var(--paper);overflow:hidden;box-shadow:0 60vh 0 0 var(--paper)}
-.body{overflow:auto;overscroll-behavior:contain;padding:18px var(--pad) 22px;scroll-padding-bottom:22px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.body{overflow:auto;overscroll-behavior:contain;padding:18px var(--pad) 22px;scroll-padding:24px 0 22px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .dock{position:relative;display:flex;flex-direction:column;gap:8px;padding:0 var(--pad) calc(14px + env(safe-area-inset-bottom,0px))}
 .dock:empty{display:none}
 .dock :focus-visible{z-index:1;position:relative} /* 초점 테두리가 위쪽의 흐린 띠에 가리지 않게 */
@@ -92,6 +92,7 @@ svg{display:block}
 .fine+.fine{margin-top:4px}
 .lead+.fine{margin-top:8px}
 .head+.fine{margin-top:-6px}
+.tight{margin-bottom:16px;color:var(--ink)} /* 고른 시험이 너무 가까워졌다는 말. 아래 시험 단추와 떨어져 선다 */
 .link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:var(--label);font-weight:600}
 .link svg{width:14px;height:14px;transition:transform var(--quick)}
 .link[aria-expanded=true] svg{transform:rotate(90deg)}
@@ -146,10 +147,10 @@ svg{display:block}
 
 /* 열두 주가 언제 열리는지. 열린(먼저 열릴) 주만 검고 나머지는 물러선다 */
 .course{margin-top:10px;padding-top:18px;border-top:1px solid var(--line)}
-.exams+.link{margin-top:6px}
+.exams+.link{margin-top:6px;text-wrap:balance}
 .course h3{font-size:16px;font-weight:700;letter-spacing:-.02em;line-height:1.35;margin-bottom:8px;text-wrap:balance}
 .when{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:14px;font-size:15px;line-height:1.7;color:var(--soft)}
-.when b{font-weight:500}
+.when b{margin-left:auto;font-weight:500}
 .when.on{color:var(--ink)}
 .when.on b{font-weight:700}
 .more{display:grid;grid-template-columns:minmax(0,1fr) 16px;align-items:center;column-gap:12px;width:100%;min-height:48px;margin-top:14px;border-top:1px solid var(--line);font-size:14px;font-weight:600;line-height:1.4;text-wrap:balance}
@@ -184,6 +185,7 @@ svg{display:block}
 .steps .of{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .quiz .play{margin-top:12px}
 .paper{margin-top:12px;padding:17px 18px 18px;border:1px solid var(--ink);line-height:1.7}
+.parted p+p{margin-top:.55em}
 .paper .name{font-weight:700;text-align:center;margin-bottom:4px}
 .paper .item{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.4em}
 .ask{margin-top:20px;font-weight:700;line-height:1.5;outline:0}
@@ -209,15 +211,18 @@ svg{display:block}
 .just{margin-bottom:16px;font-size:16px;line-height:1.45;text-wrap:balance}
 .label{font-size:var(--label);font-weight:600;color:var(--soft)}
 .label span{font-weight:700;color:var(--ink);margin-left:6px}
-.next{margin-top:18px;padding-top:17px;border-top:1px solid var(--line)}
-.next h2{margin-top:6px;font-size:34px;line-height:1.18;letter-spacing:-.045em;text-wrap:balance}
+.next{margin-top:26px}
+.next:first-child{margin-top:0} /* 쉬는 날에는 위에 칸이 없다 */
+.next h2{margin-top:5px;font-size:calc(34px*var(--z,1));line-height:1.18;letter-spacing:-.045em;text-wrap:balance} /* 오늘 배울 말이 짧으면 판의 주인공으로 크게 선다 */
 .next h2+p{margin-top:8px;line-height:1.5;text-wrap:balance}
 
 /* ── 15분 공부: 배울 말과 물음은 하늘에, 고를 답과 풀이는 판에. 긴 글만 흰 바탕에 둔다 ── */
 .top .steps{position:static;width:calc(100% + var(--pad) - 8px);height:100%;margin-left:calc(8px - var(--pad));background:none}
 .top .run{background:rgba(10,10,10,.18)}
 .steps .extra{min-width:52px;padding-right:12px;text-align:right}
-.steps .extra .link{min-height:44px;font-size:14px}
+/* 자료를 다시 여는 단추: 보이는 상자는 띠에 맞게 낮고, 누르는 자리는 44px이다 */
+.steps .extra .link{position:relative;isolation:isolate;min-height:44px;padding:0 10px;font-size:14px}
+.steps .extra .link::before{content:'';position:absolute;inset:6px 0;z-index:-1;border:1px solid var(--ink);background:#fff}
 .app[data-view=study]:not([data-read]) .pane{min-height:calc(100% - var(--still)*100%)}
 .app[data-view=study] .dock{flex-direction:row;gap:10px}
 .app[data-view=study] .dock>.btn:not(.quiet),.pair>.btn:not(.quiet){flex:1}
@@ -228,13 +233,17 @@ svg{display:block}
 .q .lab[data-off]{visibility:hidden}
 .q.line h1{font-size:calc(var(--line-q)*var(--z,1));font-weight:400;line-height:1.38;letter-spacing:-.04em;text-wrap:pretty}
 .q.line b{font-weight:800}
-.q.said h1{font-weight:700}
+.q.said h1{font-weight:700;text-wrap:balance}
 .q.title h1{font-size:calc(var(--line-q)*var(--z,1));line-height:1.26}
+.tie{font-style:normal;font-weight:300}
 .q.word h1{font-size:min(var(--word),calc(var(--sky-w)/var(--n,2)*1.14));line-height:1.1;letter-spacing:-.055em;margin-left:-.03em}
-.q .in,.q .one{display:inline-block}
-.gap{white-space:nowrap}
+.q .in,:is(.q,.todo,.title,.next,dialog h2,dialog .lead) .one{display:inline-block}
+.q .bit{display:block;text-wrap:balance}
+.q .held{display:inline-block;max-width:100%} /* 짚은 말과 거기 붙은 글자는 줄 끝에서 갈라지지 않는다 */
+.q .bit+.bit{margin-top:.4em}
+.gap,.tied{white-space:nowrap}
 .gap>span{display:inline-block;width:2.6em}
-.fill{width:calc(var(--n)*1em + 1em);max-width:62vw;height:1.3em;margin:0 .08em;padding:0;border:0;border-bottom:2px solid var(--ink);border-radius:0;background:none;text-align:center;font-weight:800;letter-spacing:-.03em}
+.fill{width:calc(var(--n)*1em + 1em);max-width:62vw;height:1.3em;margin:0 4px;padding:0;border:0;border-bottom:2px solid var(--ink);border-radius:0;background:#fff;text-align:center;font-weight:800;letter-spacing:-.03em}
 .fill:focus-visible{outline:0}
 .people{display:flex;flex-wrap:wrap;gap:2px 14px}
 .people b{font-weight:400}
@@ -243,14 +252,14 @@ svg{display:block}
 .study .mean{font-size:19px;font-weight:600;line-height:1.45;letter-spacing:-.02em;text-wrap:balance}
 .todo{font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.04em;outline:0;text-wrap:balance}
 .todo+*{margin-top:16px}
-/* 글을 고칠 때 스스로 확인할 물음 하나 */
-.probe{margin-bottom:20px}
-/* 물음 위의 줄: 이름표와 과제 다시 보기 */
-.over{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.over .link{margin:-12px 0;font-size:14px}
-.probe .todo{margin-top:5px;font-size:27px;line-height:1.28;letter-spacing:-.045em}
-.probe .todo[data-long]{font-size:23px}
-.probe .todo+p{margin-top:8px;line-height:1.5;text-wrap:pretty}
+.label+.todo{margin-top:5px}
+/* 글을 고칠 때 물음 곁에 서는 것. 표의 수를 보라는 물음에는 표가 선다. 내 글에서 굵게 짚은 수와 짝지어 보게 수를 같은 굵기로 쓴다 */
+.aid{margin-bottom:20px}
+.aid:empty{display:none}
+.aid caption{padding-bottom:2px;font-size:15px}
+.aid :is(th,td),.aid tbody tr:last-child>*{padding:4px 0;border:0}
+.aid td{font-size:23px;font-weight:800;line-height:1.3;letter-spacing:-.03em}
+.aid td[data-yet]{font-weight:300;color:#757575}
 .study .how{margin-top:6px;font-size:15px;line-height:1.55;color:var(--soft);text-wrap:pretty}
 .study .how:first-child{margin-top:0}
 .study .how p+p{margin-top:5px}
@@ -275,6 +284,7 @@ svg{display:block}
 .script[data-on] .say:not([data-now]){opacity:.26}
 dialog .say .ko{font-size:17px;font-weight:500}
 .study[data-kind=hear] .fine,.study[data-kind=echo] .fine{margin-top:12px}
+.writer+.fine{margin-top:8px}
 .words{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:15px;line-height:1.45}
 .words dt{font-weight:700}
 .words dd{color:var(--soft)}
@@ -282,6 +292,7 @@ dialog .say .ko{font-size:17px;font-weight:500}
 .study .choices{margin-top:0}
 .study .play+.choices,.study div+.choices{margin-top:8px}
 .study .choice:first-child{padding-top:0;min-height:48px}
+.choice{scroll-margin-top:10px}
 .choice.right i{background:var(--ink);color:#fff}
 .choice.right span{font-weight:800}
 .choice.miss i{background:none;color:var(--ink)}
@@ -291,37 +302,59 @@ dialog .say .ko{font-size:17px;font-weight:500}
 .choice>svg{width:18px;height:18px}
 .why{padding-top:14px;border-top:1px solid var(--ink);line-height:1.55}
 .choices+.after .why{margin-top:6px}
-.hint+.after .why{margin-top:14px}
+.why.alone{padding-top:0;border-top:0}
 .why p{text-wrap:balance}
-.why .link{vertical-align:top}
-.why .link+.link{margin-left:22px}
-.why .then{margin-top:5px;font-size:15px;line-height:1.5;color:var(--soft);text-wrap:pretty}
+.why .then{margin-top:5px;text-wrap:pretty}
 .why b,.how b{font-weight:700;color:var(--ink)}
 .verdict{display:flex;align-items:center;gap:8px;margin-bottom:3px}
-.verdict svg{width:18px;height:18px;flex:none}
+.verdict>svg{width:18px;height:18px;flex:none}
 .verdict b{font-weight:800}
 /* 읽기와 듣기의 풀이: 답은 제 까닭과, 내가 고른 것은 제 까닭과 한 덩이 */
 .why.pairs{margin-top:0;padding-top:0;border-top:0}
-.pairs .verdict{font-size:14px;margin-bottom:2px}
-.pairs .verdict svg{width:15px;height:15px}
-.given{font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.04em;text-wrap:pretty}
+.pairs .verdict,.verdict.tiny{font-size:14px;margin-bottom:4px}
+.pairs .verdict>svg,.verdict.tiny>svg{width:15px;height:15px}
+.given{font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.04em;text-wrap:balance}
 .given+p{margin-top:7px}
-.pairs .then{font-size:inherit;color:inherit}
-.point+.point{margin-top:15px;padding-top:14px;border-top:1px solid var(--line)}
-.mine :is(.verdict,.given){color:var(--soft)}
-.mine .verdict b{font-weight:500}
-.mine .given{font-size:17px;font-weight:400;letter-spacing:-.025em}
-.mine .given+p{margin-top:5px}
+.point+.point{margin-top:20px}
+/* 다른 것을 골랐으면 맞는 답은 체크와 굵은 검정, 내가 고른 것은 가위표와 가는 글씨로 짝지어 선다 */
+.mark{position:relative;padding-left:27px}
+.mark .given svg{position:absolute;left:-1px;margin-top:.24em;width:17px;height:17px;color:var(--ink)}
+.mine .given{font-size:18px;font-weight:300;color:var(--soft)}
+.mine .given+p{margin-top:6px}
 .ask[data-done]{font-weight:500;color:var(--soft)}
 /* 소리 단추: 어디까지 났는지 아래 선으로 찬다 */
-.btn.hear{position:relative;gap:8px;overflow:hidden}
-.btn.hear svg{width:18px;height:18px;flex:none}
+.btn.hear{position:relative;overflow:hidden}
+.btn:is(.hear,.tool){gap:8px}
+.btn:is(.hear,.tool) svg{width:18px;height:18px;margin:0}
+.faces{display:grid;justify-items:center}
+.faces>span{grid-area:1/1;display:flex;align-items:center;gap:8px;visibility:hidden}
+.faces>[data-on]{visibility:visible}
 .btn.hear::after{content:'';position:absolute;left:0;bottom:0;width:100%;height:3px;background:currentColor;transform:scaleX(var(--t,0));transform-origin:0 50%}
 
 /* 흰 바탕: 읽기와 쓰기 */
 .flat{max-width:720px;margin:0 auto;padding:10px 0 24px}
 .flat .title{margin-top:4px;font-size:27px;line-height:1.25;letter-spacing:-.045em;outline:0;text-wrap:balance}
 .para.brief+.para.brief{margin-top:0}
+/* 글 속의 제목 줄. 근거를 짚어 보일 때는 답을 정하는 말만 굵으니 물러난다 */
+.para.brief:not(.entry,[data-lit]){font-weight:700}
+/* 서류의 머리: 이름은 옅게, 값은 진하게 두 줄로 맞춰 서고 본문과는 선으로 갈린다 */
+.para.entry{display:grid;grid-template-columns:3.1em minmax(0,1fr);line-height:1.62}
+.para.entry>span{color:var(--soft)}
+.para.entry>b{font-weight:600}
+.para.entry+.para:not(.entry){margin-top:17px;padding-top:16px;border-top:1px solid var(--line)}
+/* 글 둘을 가르는 「가. 나.」의 이름표와 글쓴이 이름은 글의 제목보다 물러선다 */
+.para.part{font-size:15px;font-weight:600;line-height:1.5;color:var(--soft)}
+.para+.para.part{margin-top:34px;padding-top:18px;border-top:1px solid var(--line)}
+.para.part+.para{margin-top:6px}
+.sign{display:block;margin-top:.4em;text-align:right}
+/* 휴대폰에서 읽는 글: 흰 종이가 사진 위의 제목 아래에서 시작한다. 밀면 사진을 덮고 올라와 화면이 모두 읽는 자리가 된다 */
+.app[data-rise] :is(.pane,.top){background:none}
+.app[data-rise] .top{transition:background var(--quick)}
+.app[data-rise][data-up] .top{background:#fff}
+.app[data-rise] .body{padding:0}
+.app[data-rise] .flat{min-height:calc(100% - var(--open,0px) + var(--top));margin-top:calc(var(--open,0px) - var(--top));padding:20px var(--pad) 34px;background:#fff}
+.app[data-rise] .flat>:first-child{margin-top:0}
+.app[data-rise] .dock{max-width:none;padding-top:0;background:#fff}
 .para{margin-top:14px;font-size:18px;line-height:1.78;letter-spacing:-.02em;text-wrap:pretty}
 .flat .paper:first-child{margin-top:0}
 .flat .ask+.choices{margin-top:10px}
@@ -338,7 +371,8 @@ table+.fine{margin-top:8px}
 .facts{list-style:none}
 .facts li{padding:10px 0;border-top:1px solid var(--line);line-height:1.5}
 .facts li:first-child{padding-top:0;border-top:0}
-table~.facts{margin-top:14px}
+.label+.facts{margin-top:8px}
+.fine+.label{margin-top:20px}
 .facts+.fine,.paper+.fine{margin-top:10px}
 .facts+.how,.fine+.how{margin-top:18px}
 .writer{margin-top:12px}
@@ -346,23 +380,28 @@ table~.facts{margin-top:14px}
 textarea{display:block;width:100%;padding:13px 15px;border:1px solid var(--ink);border-radius:0;background:#fff;color:inherit;font:400 18px/1.7 var(--font);letter-spacing:-.02em;resize:none;overflow:hidden}
 textarea::placeholder{color:rgba(10,10,10,.45)}
 textarea:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
+/* 휴대폰에서 쓰는 글: 판이 곧 종이라 테두리를 두지 않는다. 고칠 때와 같은 크기로 쓴다 */
+.study[data-kind=write]>.writer textarea{padding:0 0 4px;border:0;line-height:1.75}
+.study[data-kind=write]>.writer textarea:focus-visible{outline:0}
+.study[data-kind=write][data-long]>.writer textarea{font-size:16.5px;line-height:1.66}
+.study[data-kind=write]>.paper{padding:0;border:0}
 .count{margin-top:8px;text-align:right;font-size:var(--label);color:var(--soft);font-variant-numeric:tabular-nums}
 .count[data-ok]{font-weight:700;color:var(--ink)}
 /* 고칠 때의 글: 읽는 글로 서 있다가 누르면 같은 자리에서 고친다 */
 .sheet,.draft textarea{padding:3px 0 15px;border:solid transparent;border-width:1px 0;font-size:18px;line-height:1.75;letter-spacing:-.02em}
-.sheet{white-space:pre-wrap;overflow-wrap:break-word}
-.sheet .near{color:var(--ink)}
+/* 200자가 넘는 글은 한눈에 들어오게 조금 작게 쓴다 */
+.study[data-long] :is(.sheet,.draft textarea){font-size:16.5px;line-height:1.66}
+.sheet{white-space:pre-wrap;overflow-wrap:break-word;text-wrap:pretty}
+:is(.sheet,.para) .near{color:var(--ink)}
+/* 한두 문장만 남으면 크게 선다 */
+.study .sheet[data-cut]{font-size:19px;line-height:1.62}
 .draft .sheet{cursor:text}
 .draft textarea,.draft textarea:focus-visible{border-bottom-color:var(--ink);outline:0}
-.under{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.edit{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px 0 13px;font-size:14px;font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
-.edit svg{width:15px;height:15px;flex:none}
-.under .count,.draft .count{margin-top:0;font-weight:400;color:var(--soft)}
 .draft .writer{margin-top:0}
-.draft .writer .count{display:flex;align-items:center;justify-content:flex-end;min-height:46px}
+.draft .writer .count{margin-top:12px;font-weight:400;color:var(--soft)}
 .gaps{line-height:1.8}
 .slot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;margin:8px 0}
-.slot>b{padding:8px 10px 0 0}
+.slot>b{padding:8px 10px 0 0;font-variant-numeric:tabular-nums}
 .slot>span{align-self:end;padding:0 0 6px 4px}
 .slot textarea{padding:9px 12px;font-size:17px;line-height:1.5}
 .slot .fine{grid-column:2/-1;margin-top:4px}
@@ -372,28 +411,29 @@ textarea:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
 .seen svg{width:16px;height:16px;margin-top:.18em}
 .seen .no{font-weight:700}
 .draft+.seen{margin-top:12px}
-.seen+.help,.paper+.help{margin-top:8px}
+/* 모범 답을 보는 동안 그 아래에 서는, 내 글에서 찾은 것 */
+.mine-found{margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.mine-found .seen{margin-top:2px}
+.help{margin-top:8px}
 .task>*+*{margin-top:14px}
 .task>.fine{margin-top:8px}
 /* 말하기에서 내가 적은 답 */
-.own p:not(.label){margin-top:3px;font-size:18px;font-weight:700;line-height:1.5;letter-spacing:-.02em}
-.models{margin-top:16px}
+.turns dt{font-size:var(--label);font-weight:600;color:var(--soft)}
+.turns dd{margin-top:2px;font-size:17px;line-height:1.5;letter-spacing:-.02em;text-wrap:pretty}
+.turns dd+dt{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .pages{margin-bottom:16px}
-.label+.draft{margin-top:8px}
+:lang(mn) .pages .seg button{font-size:14px;line-height:1.15;letter-spacing:-.03em}
 .model{line-height:1.65}
-.models .model{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:18px;align-items:start;margin-top:10px;padding-top:12px;border-top:1px solid var(--line);font-size:17px}
-.app[data-view=study] .models .btn{width:auto;min-height:44px;margin:-8px 0 -8px -4px;padding:0;justify-self:start;justify-content:flex-start;gap:7px;font-size:15px;font-weight:700;box-shadow:none}
-.models .btn.quiet svg{margin-left:0}
-.models .btn span{min-width:2em;text-align:left}
 .fixed .one+.one{margin-top:20px;padding-top:16px;border-top:1px solid var(--ink)}
 .fixed .slot{margin-top:0}
 .fixed .seen{margin:4px 0 8px}
+.fixed .seen:empty{margin:0}
 .fixed .model{margin-top:4px}
 
 /* ── 창: 메뉴, 묻기, 옮기기 ── */
 dialog{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:86dvh;margin:0;padding:24px var(--pad) calc(18px + env(safe-area-inset-bottom,0px));border:0;background:#fff;color:var(--ink);overflow:auto}
 dialog::backdrop{background:rgba(10,10,10,.42)}
-dialog h2{font-size:var(--title);line-height:1.3;letter-spacing:-.03em;margin-bottom:8px}
+dialog h2{font-size:var(--title);line-height:1.3;letter-spacing:-.03em;margin-bottom:8px;text-wrap:balance}
 dialog h2:focus-visible{outline:0}
 dialog .row{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:54px;border-top:1px solid var(--line);font-weight:600}
 dialog .row:first-child{border-top:0}
@@ -403,12 +443,15 @@ dialog.mid{padding-bottom:0}
 /* 글이 길어 창 안에서 밀릴 때도 단추는 늘 보인다 */
 dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;padding:10px 0 calc(18px + env(safe-area-inset-bottom,0px));background:#fff}
 .url{display:block;width:100%;margin-top:14px;padding:14px 16px;border:0;background:var(--groove);font-size:14px;letter-spacing:0;text-overflow:ellipsis}
-.toast{position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:6;transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);padding:12px 18px;background:var(--ink);color:#fff;font-size:14px;font-weight:600;line-height:1.45;text-align:center;text-wrap:balance}
+/* 알림은 휴대폰에서 위 띠 자리에 선다. 아래에 세우면 단추나 읽던 글을 가린다. 떠 있는 동안에도 밑의 단추는 눌린다 */
+.toast{position:absolute;inset:0 0 auto;z-index:6;display:grid;place-items:center;min-height:var(--top);padding:5px var(--pad);background:var(--ink);color:#fff;font-size:14px;font-weight:600;line-height:1.45;text-align:center;text-wrap:balance;pointer-events:none;animation:tell var(--move) var(--ease)}
+@keyframes tell{from{opacity:0;transform:translateY(-10px)}}
 
 @media (hover:hover){
   .lang:hover{font-weight:800}
   .link:hover{font-weight:800}
-  .edit:hover{background:rgba(10,10,10,.05)}
+  .steps .extra .link:hover{font-weight:600}
+  .steps .extra .link:hover::before{background:#f2f2f2}
   .btn:hover{background:#2a2a2a}
   .btn.quiet:hover{background:rgba(10,10,10,.05)}
   .pick:hover{border-color:var(--ink)}
@@ -433,12 +476,18 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
 /* 자판이 올라온 동안: 숫자만 작게 남기고 넣는 칸에 자리를 준다 */
 .app.typing{--big:56px;--low:118px}
 .app.typing .lab{display:none}
+/* 판에 글을 쓰는 동안: 물음은 사진 위에 작게 남고 나머지는 모두 쓰는 자리가 된다 */
+.app.writing[data-view=study]{--still:0;--over:12px}
+.app.writing[data-view=study] .q h1{font-size:17px;line-height:1.4}
+.app.writing[data-view=study] .n{display:flex;align-items:flex-end;gap:12px}
+.app.writing[data-view=study] .n .lab{display:block;order:1;margin:0 0 -2px}
+.app.writing[data-view=study]:not([data-read]) .pane{min-height:calc(100% - max(var(--low),var(--need,0px) + 24px))}
 /* 낮은 폰: 물음 아래 글을 접고 숫자를 줄인다 */
-@media (max-width:899px) and (max-height:700px){:root{--still:.62;--line-q:23px;--word:66px;--big:72px;--low:172px}.n .lab{margin-bottom:9px}}
+@media (max-width:899px) and (max-height:700px){:root{--still:.62;--rest:.48;--line-q:23px;--word:66px;--big:72px;--low:172px}.n .lab{margin-bottom:9px}}
 @media (max-width:899px) and (max-height:600px){.q p:not(.lab){display:none}.q .lab{margin-bottom:6px}}
 @media (max-width:899px){.n .big span{max-width:5.5em}:lang(en) .n .big span{max-width:7.8em}:lang(mn) .n .big span{max-width:6.7em}.n .big.word span{max-width:none}}
 :lang(mn) .next h2:not([lang=ko]),:lang(en) .next h2:not([lang=ko]){font-size:27px}
-@media (max-width:359px){:root{--big:76px;--q:29px;--pad:16px}.field{grid-template-columns:64px minmax(0,1fr) 76px}.field input{width:76px}:lang(en) .field,:lang(mn) .field{grid-template-columns:74px minmax(0,1fr) 76px}.pick b{font-size:19px}}
+@media (max-width:359px){:root{--big:76px;--q:29px;--pad:16px}.field{grid-template-columns:64px minmax(0,1fr) 76px}.field input{width:76px}.field .note{letter-spacing:-.03em}:lang(en) .field,:lang(mn) .field{grid-template-columns:74px minmax(0,1fr) 76px}.pick b{font-size:19px}:lang(mn) .pages .seg button{font-size:13px;letter-spacing:-.05em}}
 
 /* ── 큰 화면 ── */
 @media (min-width:900px){
@@ -469,7 +518,7 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
   .n .lab{font-size:18px;margin-bottom:24px}
   .n .big{gap:16px}
   .pane{left:auto;right:var(--gap);bottom:var(--gap);width:var(--pane);max-height:calc(100% - var(--top) - var(--gap) - 24px);box-shadow:0 0 0 1px rgba(10,10,10,.06),0 24px 60px rgba(10,10,10,.2)}
-  .body{padding:28px var(--pad) 24px}
+  .body{padding:28px var(--pad) 24px;scroll-padding-top:34px}
   .dock{padding:4px var(--pad) 32px;gap:10px}
   .head{margin-bottom:18px}
   .btn{min-height:56px;font-size:17px}
@@ -497,8 +546,8 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
   .app[data-read] .pane{left:0;right:0;bottom:0;width:100%;box-shadow:none}
   .app[data-read] .body{padding-top:12px}
   .app[data-read] .dock{padding-bottom:36px}
-  .next{margin-top:24px;padding-top:24px}
-  .next h2{font-size:44px}
+  .next{margin-top:36px}
+  .next h2{font-size:calc(44px*var(--z,1))}
   .cells i{height:32px;font-size:15px}
   .q.s .lab{font-size:18px;margin-bottom:16px}
   .q.s p:not(.lab){font-size:19px}
@@ -509,7 +558,7 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
   .top .steps .run{order:2}
   .top .steps{width:100%;margin-left:-16px}
   .study .mean{font-size:22px}
-  .study .how{font-size:16px}
+  .study .how{font-size:16px;text-wrap:balance}
   .study .hint{font-size:20px}
   .study .line p:first-child{font-size:21px}
   .study .line .mean{font-size:16px}
@@ -518,12 +567,18 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
   .say .mean{font-size:16px}
   .app[data-view=study]:not([data-read]) .pane{min-height:0}
   .todo{font-size:25px}
-  .given{font-size:27px;line-height:1.3}
-  .given+p{margin-top:10px}
-  .mine .given{font-size:19px}
+  .given{font-size:29px;line-height:1.28}
+  .given+p{margin-top:11px}
+  .mark{padding-left:36px}
+  .mark .given svg{left:0;margin-top:.22em;width:21px;height:21px}
+  .mine .given{font-size:23px}
+  .mine .given+p{margin-top:9px}
+  .pairs .point>p:not(.given){font-size:18px;line-height:1.6}
+  .turns dd{font-size:20px}
+  .turns dd+dt{margin-top:20px;padding-top:20px}
   .sheet,.draft textarea{padding:3px 0 18px;font-size:19px}
-  .pairs .verdict{font-size:15px}
-  .point+.point{margin-top:24px;padding-top:22px}
+  .pairs .verdict,.verdict.tiny{font-size:15px}
+  .point+.point{margin-top:30px}
   .paper,.writer textarea{padding:24px 26px 25px}
   /* 지면: 읽고 쓰는 글은 왼쪽의 흰 종이 한 장에 서고, 오른쪽에는 그 장소의 사진과 판이 남는다. 글이 길면 종이 안에서 밀린다 */
   .leaf{position:absolute;inset:0 auto 0 0;width:var(--leaf);background:#fff;box-shadow:0 0 64px rgba(10,10,10,.3)}
@@ -536,52 +591,43 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
   .page .title{margin-top:6px;font-size:36px;line-height:1.22;letter-spacing:-.05em;outline:0;text-wrap:balance}
   .page .para{margin-top:16px;font-size:19px;line-height:1.8}
   .page .title+.para{margin-top:26px}
+  .page .para.part{font-size:16px;line-height:1.5}
+  .page .para+.para.part{margin-top:42px;padding-top:22px}
+  .page .para.part+.para{margin-top:8px}
   .page .para.brief+.para.brief{margin-top:0}
   .page .words{margin-top:28px;padding-top:22px;font-size:16px}
-  /* 답한 뒤: 근거가 된 문장이 크게 서고, 그 앞뒤 한 문장은 작게 곁에 남는다 */
-  .cite{margin-top:40px}
-  .cite+.cite{padding-top:32px;margin-top:32px;border-top:1px solid var(--line)}
-  .cite .on{font-size:30px;line-height:1.5;letter-spacing:-.04em;text-wrap:pretty}
-  .cite[data-long] .on{font-size:25px;line-height:1.56}
-  .cite .by{font-size:18px;line-height:1.7;color:var(--soft);text-wrap:pretty}
-  .cite .on+.by{margin-top:14px}
-  .cite .by+.on{margin-top:10px}
-  .cite+.link{margin-top:26px}
   /* 지면에 쓰는 글 */
   .page .writer{display:grid;row-gap:14px}
   .page .writer .count{order:-1;margin:0;text-align:left;font-size:16px}
   .page>.text>.writer textarea{min-height:calc(100dvh - var(--top) - 240px);padding:0;border:0;font-size:22px;line-height:1.85}
   .page>.text>.writer textarea:focus-visible{outline:0}
-  .page>.text>.paper{margin:0;padding:0;border:0;font-size:20px;line-height:1.85}
+  .page>.text>.paper{margin:0;padding:0;border:0;font-size:22px;line-height:1.85}
+  .page>.text>.gaps{font-size:21px}
   .page .slot textarea{font-size:20px}
   .page .slot .fine{font-size:15px}
-  .page .paper+.fixed{margin-top:32px;padding-top:28px;border-top:1px solid var(--ink)}
-  .page .fixed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px}
-  .page .fixed .one+.one{margin:0;padding:0;border:0}
   .both{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px}
   .both>div:first-child>.label{display:flex;align-items:center;min-height:48px;margin-bottom:16px;font-size:16px;font-weight:700;color:var(--ink)}
-  .both .draft{margin-top:0}
   /* 지면 곁의 판: 물음이 판의 제목이 된다 */
   .app[data-leaf] .ask{margin:0 0 6px;font-size:23px;font-weight:800;line-height:1.38;letter-spacing:-.04em;text-wrap:balance}
-  .app[data-leaf] .ask[data-done]{margin-bottom:18px;font-size:16px;font-weight:500;letter-spacing:-.02em}
+  .app .ask[data-done]{margin:0 0 18px;font-size:16px;font-weight:500;line-height:1.38;letter-spacing:-.02em;text-wrap:balance}
   .app[data-leaf] .play{margin-bottom:22px}
   .app[data-leaf] .pane .words{margin:0;padding:0;border:0;gap:11px 22px;font-size:17px}
   .app[data-leaf] .pane .todo+*{margin-top:22px}
-  .app[data-leaf] .probe{margin-bottom:0}
-  .app[data-leaf] .probe .todo{font-size:27px}
-  .app[data-leaf] .probe .todo[data-long]{font-size:24px}
+  .app[data-leaf] .label+.todo{font-size:27px}
   .choice{min-height:60px}
   dialog{inset:calc(var(--top) + 8px) 20px auto auto;width:380px;padding:26px 28px 24px;box-shadow:0 0 0 1px rgba(10,10,10,.06),0 24px 60px rgba(10,10,10,.24)}
   dialog::backdrop{background:rgba(10,10,10,.18)}
   dialog.mid{inset:auto var(--gap) var(--gap) auto;width:var(--pane);padding:28px var(--pad) 0}
   dialog .acts{padding-bottom:32px} /* 판 자리에 겹쳐 연다. 사진과 큰 숫자는 그대로 보인다 */
-  .toast{bottom:40px;left:48px;transform:none}
+  .app:not([data-read]):has(~ dialog.mid[open]) .pane{opacity:0} /* 창이 판보다 낮으면 판의 윗부분이 창 위에 띠처럼 남는다 */
+  .toast{inset:auto auto 40px 48px;max-width:460px;min-height:0;padding:12px 18px}
+  .app[data-leaf] .toast{inset:calc(var(--top) + 24px) auto auto calc(var(--leaf) + 24px)} /* 지면에 글이 서 있을 때는 오른쪽 사진 위에 선다 */
 }
 /* 큰 모니터: 사진이 커지는 만큼 글도 키운다 */
-@media (min-width:1800px) and (min-height:940px){:root{--pane:560px;--pad:42px;--big:260px;--q:92px;--line-q:60px;--word:240px;--sky-w:920px;--unit:35px;--title:25px;--text:19px;--label:15px;--rise:34px;--over:50px}:lang(en){--q:80px}:lang(mn){--q:70px;--unit:31px}.q,.n{left:64px}.q{width:min(920px,calc(100% - var(--pane) - var(--gap) - 128px))}.q p{font-size:24px}.n .lab{font-size:22px;margin-bottom:30px}.pick{min-height:104px}.pick b{font-size:27px}.pick span{font-size:18px}.btn{min-height:62px;font-size:18px}.field{min-height:86px}.page .text{width:min(100%,820px);padding-top:64px}.page .title{font-size:44px}.page .para{font-size:21px}.page .words{font-size:18px}.cite .on{font-size:36px}.cite[data-long] .on{font-size:29px}.cite .by{font-size:20px}.page>.text>.writer textarea{font-size:25px}.page>.text>.paper,.page .slot textarea{font-size:22px}.app[data-leaf] .ask{font-size:26px}.app[data-leaf] .pane .words{font-size:18px}}
+@media (min-width:1800px) and (min-height:940px){:root{--pane:560px;--pad:42px;--big:260px;--q:92px;--line-q:60px;--word:240px;--sky-w:920px;--unit:35px;--title:25px;--text:19px;--label:15px;--rise:34px;--over:50px}:lang(en){--q:80px}:lang(mn){--q:70px;--unit:31px}.q,.n{left:64px}.q{width:min(920px,calc(100% - var(--pane) - var(--gap) - 128px))}.q p{font-size:24px}.n .lab{font-size:22px;margin-bottom:30px}.pick{min-height:104px}.pick b{font-size:27px}.pick span{font-size:18px}.btn{min-height:62px;font-size:18px}.field{min-height:86px}.page .text{width:min(100%,820px);padding-top:64px}.page .title{font-size:44px}.page .para{font-size:21px}.page .words{font-size:18px}.page>.text>.writer textarea{font-size:25px}.page>.text>.paper{font-size:26px}.page .slot textarea,.page .sheet,.page .draft textarea{font-size:22px}.both>div:first-child>.label,.page .seen p:not(.label){font-size:18px}.page .count{font-size:16px}.sheet,.draft textarea{font-size:21px}.app[data-leaf] .ask{font-size:26px}.app[data-leaf] .pane .words{font-size:18px}}
 /* 넓고 낮은 창: 하늘이 낮으니 숫자를 줄인다 */
 @media (min-width:900px) and (max-height:760px){:root{--big:150px;--q:56px;--line-q:38px;--word:140px;--rise:18px;--over:26px}:lang(en){--q:50px}:lang(mn){--q:44px}.pick{min-height:80px}.field{min-height:68px}}
 /* 좁은 노트북 창: 판과 글이 하늘을 나눠 쓰니 둘 다 줄인다 */
-@media (min-width:900px) and (max-width:1199px){:root{--pane:440px;--pad:30px;--big:150px;--q:52px;--line-q:36px;--word:132px;--sky-w:calc(100vw - var(--pane) - var(--gap) - 68px);--rise:18px;--over:26px}:lang(en){--q:44px}:lang(mn){--q:38px}.q,.n{left:36px;width:calc(100% - var(--pane) - var(--gap) - 68px)}.q p{font-size:18px}.app[data-leaf]{--pane:380px;--pad:26px;--leaf:calc(100% - 380px - var(--gap) - 36px)}.page .text{padding:40px 30px 80px}.page .title{font-size:30px}.page .para{font-size:18px}.cite{margin-top:30px}.cite .on{font-size:25px}.cite[data-long] .on{font-size:22px}.both,.page .fixed{grid-template-columns:minmax(0,1fr);row-gap:28px}.page .fixed .one+.one{padding-top:20px;border-top:1px solid var(--ink)}.app[data-leaf] .ask{font-size:21px}.app[data-leaf] .given{font-size:23px}.app[data-leaf] .probe .todo{font-size:24px}.app[data-leaf] .probe .todo[data-long]{font-size:21px}}
+@media (min-width:900px) and (max-width:1199px){:root{--pane:440px;--pad:30px;--big:150px;--q:52px;--line-q:36px;--word:132px;--sky-w:calc(100vw - var(--pane) - var(--gap) - 68px);--rise:18px;--over:26px}:lang(en){--q:44px}:lang(mn){--q:38px}.q,.n{left:36px;width:calc(100% - var(--pane) - var(--gap) - 68px)}.q p{font-size:18px}.app[data-leaf]{--pane:380px;--pad:26px;--leaf:calc(100% - 380px - var(--gap) - 36px)}.page .text{padding:40px 30px 80px}.page>.text>.paper{font-size:20px}.page .title{font-size:30px}.page .para{font-size:18px}.both{grid-template-columns:minmax(0,1fr);row-gap:28px}.app[data-leaf] .ask{font-size:21px}.app[data-leaf] .given{font-size:23px}.app[data-leaf] .label+.todo{font-size:24px}}
 /* 짧은 전환을 거는 대신 아예 끈다. 짧게라도 걸면 자리를 재는 순간에 옛 크기가 나온다 */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

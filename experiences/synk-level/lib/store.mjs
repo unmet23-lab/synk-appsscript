@@ -8,6 +8,7 @@
 //   day    오늘의 칸을 세는 날과 그날 처음 연 때 남아 있던 공부의 수(lib/unit.mjs의 todayOf)
 //   now    하던 15분 공부 하나: 어디까지 했는지, 맞힌 수, 쓰던 글. 끝내면 비운다. 이어 하기 주소에 싣지 않는다
 //   moved  다른 기기에서 옮겨 온 단원. 틀린 기록은 따라오지 않으니 그 단원의 6일을 시작하기 전에 알린다. 이어 하기 주소에 싣지 않는다
+//   going  열린 단원을 다 끝내고 「계속하고 싶어요」를 눌렀는지. 연결이 없어 못 보냈으면 다음에 열 때 보낸다(lib/level-action.mjs의 dueOf)
 //   sent   이미 보낸 익명 행동 이름
 export const KEY = 'synk.level.v1';
 export const BLOCK = /^u\d{2}-(0[1-9]|1\d|2[0-4])$/;
@@ -57,9 +58,18 @@ export function clean(raw) {
   const r = obj(raw) ?? {};
   const missed = {};
   for (const [unit, ids] of Object.entries(obj(r.missed) ?? {})) if (/^u\d{2}$/.test(unit)) missed[unit] = list(ids, text);
-  return { v: 1, done: list(r.done, (x) => typeof x === 'string' && BLOCK.test(x)), plan: cleanPlan(r.plan), seat: cleanSeat(r.seat), scores: cleanScores(r.scores), check: cleanCheck(r.check), missed, day: cleanDay(r.day), now: cleanNow(r.now), moved: /^u\d{2}$/.test(r.moved) ? r.moved : null, sent: list(r.sent, text) };
+  return { v: 1, done: list(r.done, (x) => typeof x === 'string' && BLOCK.test(x)), plan: cleanPlan(r.plan), seat: cleanSeat(r.seat), scores: cleanScores(r.scores), check: cleanCheck(r.check), missed, day: cleanDay(r.day), now: cleanNow(r.now), moved: /^u\d{2}$/.test(r.moved) ? r.moved : null, going: r.going === true, sent: list(r.sent, text) };
 }
 export const union = (a, b) => [...new Set([...a, ...b])];
+
+/** 다시 왔을 때 설 화면. opened는 열린 단원이 있는지. 공부를 시작한 사람은 언제나 오늘부터 서고, 그다음은 하다 만 10분 확인, 4급이 아닌 자리, 고른 시험 차례다 */
+export function homeOf({ plan, seat, check, done, now }, opened) {
+  if (opened && (done.length || now)) return 'today';
+  if (check) return 'check';
+  if (seat && seat.at !== 4) return 'seat';
+  if (plan) return 'plan';
+  return seat ? 'seat' : 'ask';
+}
 
 const safeStorage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 
@@ -73,14 +83,22 @@ export function openStore(storage = safeStorage()) {
   return {
     get: () => data,
     get kept() { return kept; },
+    /** 다른 창에서 바뀐 기록을 다시 읽는다. 바뀌었으면 참 */
+    refresh() {
+      if (!kept) return false;
+      const last = read(), same = JSON.stringify(last) === JSON.stringify(data);
+      if (!same) data = last;
+      return !same;
+    },
     set(patch) {
-      const last = kept ? read() : data; // 다른 창이 그 사이 끝낸 공부를 지우지 않는다
-      data = clean({ ...data, ...patch });
+      const last = kept ? read() : data; // 다른 창이 그 사이 적은 것(쓰던 글, 틀린 기록, 바꾼 시험) 위에 이번에 바뀐 칸만 얹는다
+      data = clean({ ...last, ...patch });
       data.done = union(last.done, data.done);
       data.sent = union(last.sent, data.sent);
       write();
       return data;
     },
-    clear() { data = clean(null); try { storage?.removeItem(KEY); } catch { kept = false; } return data; },
+    /** 기록을 지운다. 이미 보낸 익명 행동의 이름만 남긴다. 다시 시작해도 한 브라우저에서 두 번 세지 않는다 */
+    clear() { data = clean({ sent: data.sent }); write(); return data; },
   };
 }

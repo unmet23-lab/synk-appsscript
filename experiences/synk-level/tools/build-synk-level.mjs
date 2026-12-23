@@ -77,8 +77,10 @@ export function build(out = DIST, { draft = false, fake = null } = {}) {
     const css = stamp(fs.readFileSync(path.join(HERE, 'app.css'), 'utf8')).replace('InterTight-Variable.woff2', `InterTight-Variable.woff2?v=${FONT.sha.slice(0, 12)}`);
     put('app.css', css);
     const shots = Object.fromEntries(images.filter((name) => name.endsWith('.webp')).map((name) => [name, marks.get(name)]));
-    const bundle = buildSync({ entryPoints: [path.join(HERE, 'app.mjs')], outdir: path.join(HERE, 'js'), absWorkingDir: HERE, bundle: true, write: false, splitting: true, metafile: true, format: 'esm', target: 'es2022', charset: 'utf8', legalComments: 'none', minify: true, logLevel: 'warning', chunkNames: '[name]-[hash]',
+    const bundle = buildSync({ entryPoints: [path.join(HERE, 'app.mjs')], outdir: path.join(HERE, 'js'), absWorkingDir: HERE, bundle: true, write: false, splitting: true, metafile: true, format: 'esm', target: ['es2022', 'safari15'], charset: 'utf8', legalComments: 'none', minify: true, logLevel: 'warning', chunkNames: '[name]-[hash]',
       define: { __SHOTS__: JSON.stringify(shots), __CHECK__: JSON.stringify(`./check.json?v=${made.rev}`), __HELLO__: JSON.stringify(`./audio/hello.mp3?v=${mark(hello)}`), __WEEKS__: JSON.stringify(weeks), __UNITS__: JSON.stringify(units), __OPEN__: String(packs.length > 0) } });
+    // 몽골에는 iOS 15에서 멈춘 아이폰이 남아 있다. 뒤돌아보는 정규식 하나면 그 사파리에서는 앱이 통째로 서지 않는다
+    for (const file of bundle.outputFiles) if (/\(\?<[=!]/.test(file.text)) throw new Error(`옛 사파리가 읽지 못하는 정규식이 있다: ${path.basename(file.path)}. lib/text.mjs의 splitAfter처럼 나눈다`);
     for (const file of bundle.outputFiles) put(path.basename(file.path), file.contents); // 조각의 이름에는 내용 지문이 들어 있어 ?v=가 필요 없다
     const js = bundle.outputFiles.find((file) => path.basename(file.path) === 'app.js').contents;
     const early = bundle.metafile.outputs['js/app.js'].imports.filter((x) => x.kind === 'import-statement').map((x) => `<link rel="modulepreload" href="./${path.basename(x.path)}">\n`).join('');

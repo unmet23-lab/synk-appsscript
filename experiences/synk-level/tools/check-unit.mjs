@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOMS } from '../lib/stage.mjs';
-import { sentencesIn } from '../lib/text.mjs';
+import { citesOf, sentencesIn } from '../lib/text.mjs';
 import { plain } from '../lib/unit.mjs';
 import { look, spotsOf } from '../lib/write.mjs';
 
@@ -132,8 +132,23 @@ export function checkUnit(u, { bone, later = [], bank = null, used = [], first =
     const whole = (t.paras ?? []).join('\n').replace(/\[\[|\]\]/g, '');
     (t.questions ?? []).forEach((q) => {
       const at = `${where}.${q.id}.proof`, real = (p) => (t.kind === 'read' ? isText(p) && whole.split(p).length === 2 : Boolean(t.lines?.[p]));
+      // 답한 뒤 큰 화면에서는 근거가 든 문장만 사진 위에 크게 선다. 너무 길면 크게 설 수 없다
+      const cited = t.kind === 'read' ? t.paras.flatMap((p) => citesOf(p.replace(/\[\[|\]\]/g, ''), q.proof ?? [])).flat() : [], long = cited.reduce((n, [part]) => n + [...part].length, 0);
+      if (long > 140) say(at, `근거가 든 문장이 ${long}자다(140자까지)`);
+      // 답을 정하는 말만 짚는다. 문장을 통째로 짚으면 사진 위의 글이 모두 굵어져 어디를 볼지 알 수 없다
+      const held = cited.filter(([, on]) => on).reduce((n, [part]) => n + [...part].length, 0);
+      if (long && held > long * 0.7) say(at, `근거가 든 문장 ${long}자 가운데 ${held}자를 짚었다. 답을 정하는 말만 짚는다`);
+      // same은 풀이의 첫 문장이 근거가 든 문장과 같은 말이라는 뜻이다. 다른 말이 섞였으면 달지 않는다
+      if (q.same) { const heads = (t2) => (String(t2).match(/[가-힣0-9]+/g) ?? []).filter((w) => w.length > 1).map((w) => w.slice(0, 2)), known = new Set(heads(cited.map(([part]) => part).join(''))), said = heads(sentencesIn(q.why?.ko ?? '')[0]); if (t.kind !== 'read' || said.filter((w) => known.has(w)).length < said.length / 2) say(at, '풀이의 첫 문장이 근거 문장과 다른 말인데 same이 달려 있다'); }
       if (!(q.proof?.length >= 1 && q.proof.length <= 3)) say(at, '근거가 하나에서 셋이 아니다');
-      else for (const p of q.proof) if (!real(p)) say(at, `글에 꼭 한 번 나오는 토막이나 있는 줄의 번호가 아니다: ${String(p).slice(0, 40)}`);
+      else for (const p of q.proof) {
+        if (!real(p)) { say(at, `글에 꼭 한 번 나오는 토막이나 있는 줄의 번호가 아니다: ${String(p).slice(0, 40)}`); continue; }
+        if (t.kind !== 'read') continue;
+        // 짚은 말은 사진 위에서 굵게 서고 줄 끝에서 갈라지지 않는다. 그래서 짧아야 하고, 어절째 짚어야 한다
+        const i = whole.indexOf(p), n = [...p].length;
+        if (n > 16) say(at, `짚은 말이 ${n}자다(16자까지): ${p}`);
+        if (!/[\s“‘(]/.test(whole[i - 1] ?? ' ') || !/[\s.,?!’”)]/.test(whole[i + p.length] ?? ' ')) say(at, `짚은 말이 어절 가운데서 끊긴다: ${p}`);
+      }
     });
     return null;
   };
@@ -141,17 +156,25 @@ export function checkUnit(u, { bone, later = [], bank = null, used = [], first =
     clean(m, where); fresh(m, day, where);
     const r = look(m, task);
     if (!r.length.ok) say(where, `모범 답이 ${r.length.n}자다(${task.least}~${task.most})`);
-    r.must.forEach((ok, i) => { if (!ok) say(where, `모범 답에 꼭 들어갈 말이 없다: ${task.must[i].any[0]}`); });
+    r.must.forEach((ok, i) => { if (!ok) say(where, `모범 답에 꼭 들어갈 말이 없다: ${task.must[i].any?.[0]}`); });
     if (!r.ending.ok) say(where, `모범 답의 말투가 다르다: ${r.ending.odd[0].slice(-24)}`);
   };
   const pair = (list, where) => { if (list?.length !== 2 || plain(list[0]) === plain(list[1])) say(where, '모범 답이 서로 다른 둘이 아니다'); return list ?? []; };
+  /** 모범 답에서 굵게 설 말 하나. 줄 끝에서 갈라지지 않으니 짧고, 어절째 짚는다 */
+  const held = (m, k, where) => {
+    if (!isText(k) || m.split(k).length !== 2) return say(where, `모범 답에 꼭 한 번 나오는 말이 아니다: ${k}`);
+    const i = m.indexOf(k), n = [...k].length;
+    if (n > 16 || n > [...m].length * 0.6) say(where, `굵게 설 말이 ${n}자다(16자까지, 답의 열에 여섯까지): ${k}`);
+    if (!/\s/.test(m[i - 1] ?? ' ') || !/[\s.,?!]/.test(m[i + k.length] ?? ' ')) say(where, `굵게 설 말이 어절 가운데서 끊긴다: ${k}`);
+    return null;
+  };
   const make = (t, where, day) => {
     if (!t) return say(where, '과제가 없다');
     three(t.ask, `${where}.ask`);
     room(t, where);
     if (!(t.check?.length >= 3 && t.check.length <= 4)) say(where, '스스로 볼 점이 셋이나 넷이 아니다');
     (t.check ?? []).forEach((c, i) => three(c, `${where}.check.${i}`));
-    // 물음마다 글에서 볼 곳(lib/write.mjs의 spotsOf). 모범 답 가운데 하나에서라도 찾아져야 한다
+    // 물음마다 글에서 볼 곳(lib/write.mjs의 spotsOf). 모범 답 가운데 하나에서라도 찾아져야 한다. 한 물음의 말 가운데는 「%」와 「퍼센트」처럼 서로 바꿔 쓰는 것도 있어 하나씩 따지지는 않는다
     if (['note', 'chart', 'essay'].includes(t.kind)) {
       if (t.see?.length !== t.check?.length) say(where, '물음마다 볼 곳(see)이 있어야 한다');
       (t.see ?? []).forEach((x, i) => { if (!t.models?.some((m) => spotsOf(m, x, t).length)) say(`${where}.see.${i}`, '모범 답에서 볼 곳을 찾지 못한다'); });
@@ -161,19 +184,19 @@ export function checkUnit(u, { bone, later = [], bank = null, used = [], first =
     if (t.kind === 'gap') {
       clean(t.text, `${where}.text`); fresh(t.text, day, `${where}.text`);
       if ((t.text?.match(/\[\[\d\]\]/g) ?? []).join() !== '[[1]],[[2]]' || t.gaps?.length !== 2) say(where, '빈칸이 둘이 아니다');
-      (t.gaps ?? []).forEach((g, i) => { three(g.hint, `${where}.gaps.${i}.hint`); (g.must ?? []).forEach((m, k) => three(m.say, `${where}.gaps.${i}.must.${k}`)); pair(g.models, `${where}.gaps.${i}`).forEach((m, k) => model(m, { must: g.must ?? [] }, `${where}.gaps.${i}.${k}`, day)); });
+      (t.gaps ?? []).forEach((g, i) => { three(g.hint, `${where}.gaps.${i}.hint`); if (!g.must?.length || !g.must.every((m) => m.any?.length && m.any.every(isText))) say(`${where}.gaps.${i}`, '꼭 들어갈 말이 없는 빈칸이다'); (g.must ?? []).forEach((m, k) => three(m.say, `${where}.gaps.${i}.must.${k}`)); pair(g.models, `${where}.gaps.${i}`).forEach((m, k) => model(m, { must: g.must ?? [] }, `${where}.gaps.${i}.${k}`, day)); });
     } else if (t.kind === 'speak') {
       three(t.scene, `${where}.scene`);
       for (const l of LANGS) if (!t.scene?.[l]?.includes('{who}')) say(`${where}.scene.${l}`, '누가 묻는지({who})가 없다');
       if (t.turns?.length !== 5) say(where, `물음이 ${t.turns?.length ?? 0}개다(다섯)`);
-      (t.turns ?? []).forEach((x, i) => { who(x.who, `${where}.${i}`); three(x, `${where}.${i}`); fresh(x.ko, day, `${where}.${i}`); pair(x.models, `${where}.${i}`).forEach((m, k) => model(m, {}, `${where}.${i}.${k}`, day)); });
+      (t.turns ?? []).forEach((x, i) => { who(x.who, `${where}.${i}`); three(x, `${where}.${i}`); fresh(x.ko, day, `${where}.${i}`); pair(x.models, `${where}.${i}`).forEach((m, k) => { model(m, {}, `${where}.${i}.${k}`, day); held(m, x.keep?.[k], `${where}.${i}.keep.${k}`); }); });
     } else if (['note', 'chart', 'essay'].includes(t.kind)) {
       if (t.ending !== (t.kind === 'note' ? 'yo' : 'da')) say(where, 'ending이 다르다');
       if (!(t.least > 0 && t.most > t.least)) say(where, '글자 수의 범위가 없다');
       if (t.kind === 'essay' && (t.least !== 200 || t.most !== 300)) say(where, '53번은 200~300자다');
       if (t.kind !== 'note' && !t.table) say(where, '표가 없다');
       if (!(t.must?.length >= 2)) say(where, 'must가 둘보다 적다');
-      (t.must ?? []).forEach((m, i) => { three(m.say, `${where}.must.${i}`); if (!m.any?.every(isText)) say(`${where}.must.${i}`, 'any가 없다'); });
+      (t.must ?? []).forEach((m, i) => { three(m.say, `${where}.must.${i}`); if (!m.any?.length || !m.any.every(isText)) say(`${where}.must.${i}`, 'any가 없다'); });
       pair(t.models, where).forEach((m, k) => model(m, t, `${where}.models.${k}`, day));
     } else say(where, 'kind가 다르다');
     return null;

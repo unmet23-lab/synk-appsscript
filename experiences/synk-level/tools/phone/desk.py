@@ -1,12 +1,14 @@
-# 통화 중인 휴대폰과 단체방이 켜진 휴대폰이 놓인 책상을 위에서 찍는다. 공부 화면의 room-call, room-chat 원본이다.
-#   node experiences/synk-level/tools/phone/screen.mjs <작업 폴더>            휴대폰 화면 두 장(글자 없음)
-#   blender -b --factory-startup -P experiences/synk-level/tools/phone/desk.py -- <작업 폴더> <결과 폴더> 2048 224 [call,chat]
-# 결과(desk-call.png, desk-chat.png)를 tools/photo/room-call.webp, room-chat.webp로 바꿔 넣고 photo.py를 돌린다. 작업 폴더와 결과 폴더는 절대 경로다.
+# 단체방이 켜진 휴대폰이 놓인 책상을 위에서 찍는다. 공부 화면의 room-chat 원본이다.
+#   node experiences/synk-level/tools/phone/screen.mjs <작업 폴더>            휴대폰 화면 한 장(글자 없음)
+#   blender -b --factory-startup -P experiences/synk-level/tools/phone/desk.py -- <작업 폴더> <결과 폴더> 2048 256 [화면 밝기,창빛 밝기]
+# 결과(desk-chat.png)를 tools/photo/room-chat.webp로 바꿔 넣고 photo.py를 돌린다. 작업 폴더와 결과 폴더는 절대 경로다.
+# 창빛(SHEEN)이 1.6이면 유리로 안 보이고, 4를 넘으면 화면의 그림이 묻힌다.
 # 글이 서는 위 절반에는 물건을 두지 않는다. 물건의 자리를 옮기면 lib/stage.mjs의 LOOK과 TIP도 고친다.
 import bpy, math, sys, random, glob, os
 from mathutils import Vector
 a = sys.argv[sys.argv.index('--') + 1:]
-UI, OUT, W, SPP = a[0], a[1], int(a[2]), int(a[3]); NAMES = a[4].split(',') if len(a) > 4 else ['call', 'chat']
+UI, OUT, W, SPP = a[0], a[1], int(a[2]), int(a[3])
+GLOW, SHEEN = (float(v) for v in a[4].split(',')) if len(a) > 4 else (.8, 2.9)   # 화면의 밝기, 유리에 비치는 창의 밝기
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; C = .01                                  # 1cm
 def at(px, py): return ((px - 1024) / 52, -(py - 768) / 52)      # 2048x1536 사진의 자리 → 책상 위의 cm
@@ -93,7 +95,7 @@ wob = node(milk, 'ShaderNodeMath', operation='MULTIPLY_ADD'); L.new(noise(milk, 
 foam = ramp(milk, [(.17, (.72, .575, .42)), (.36, (.52, .345, .20)), (.78, (.40, .24, .125)), (1.0, (.22, .108, .048))]); L.new(wob.outputs[0], foam.inputs[0]); L.new(foam.outputs[0], b.inputs['Base Color'])
 tint, _, _ = mat('pencil', (.055, .16, .125), .3, Coat_Weight=.4); bare, _, _ = mat('bare', (.72, .52, .33), .6); lead, _, _ = mat('lead', (.04, .04, .045), .35)
 body, _, _ = mat('body', (.045, .047, .052), .3, Metallic=.9); glass, _, _ = mat('glass', (.004, .004, .005), .06)
-screen, b, L = mat('screen', (0, 0, 0), .07, Specular_IOR_Level=.22); shot = node(screen, 'ShaderNodeTexImage'); L.new(shot.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1.15
+screen, b, L = mat('screen', (0, 0, 0), .095); shot = node(screen, 'ShaderNodeTexImage'); L.new(mix(screen, 1.0, shot.outputs[0], (.93, .975, 1), 'MULTIPLY'), b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = GLOW   # 해가 드는 책상 위의 화면은 방보다 어둡고 조금 차갑다
 
 # ---------- 물건
 def put(name, verts, faces, m, uv=None, smooth=False):
@@ -179,6 +181,13 @@ for stem in ((2330, -60, 1690, 330), (2300, 240, 1800, 540), (2080, -90, 1580, 6
             for k in range(20):
                 u = 6.283 * k / 20; lx = big * (1 + math.cos(u)); ly = big * .42 * math.sin(u) * (1 - .32 * math.cos(u)); pts.append((lx * math.cos(t_) - ly * math.sin(t_), lx * math.sin(t_) + ly * math.cos(t_)))
             shade(px, py, high, pts)
+pane, b, L = mat('pane', (0, 0, 0), 1, Specular_IOR_Level=0); b.inputs['Emission Color'].default_value = (1, .97, .92, 1); b.inputs['Emission Strength'].default_value = SHEEN
+def mirrored(pts, high=150):                                      # 책상의 pts(cm)에 비쳐 보이는 자리: 머리 위의 창 한 칸. 유리와 컵에만 비치고 그림자는 만들지 않는다
+    k = 1 + high / (2048 / 52 * 62 / 36); ob = put('pane', [(x * k, y * k, high) for x, y in pts], [(0, 1, 2, 3)], pane)
+    ob.visible_camera = ob.visible_diffuse = ob.visible_shadow = ob.visible_transmission = False
+slant, side_way = Vector((3.1, -10)), Vector((.955, .296))
+for a0, a1 in ((0, 1.5), (1.95, 6.5)):                            # 휴대폰 오른쪽 위를 비스듬히 가로지르는 창 두 칸
+    mirrored([tuple(Vector((.7, 0)) + slant * t + side_way * s) for t, s in ((-.5, a0), (1.5, a0), (1.5, a1), (-.5, a1))])
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; N = w.node_tree; sky = N.nodes['Background']; sky.inputs[0].default_value = (1, .955, .90, 1); sky.inputs[1].default_value = .44
 room = N.nodes.new('ShaderNodeBackground'); room.inputs[1].default_value = .55; env = N.nodes.new('ShaderNodeTexEnvironment')   # 유리와 컵에 비치는 방. 그림자는 해 하나만 만든다
 env.image = bpy.data.images.load(glob.glob(os.path.join(bpy.utils.resource_path('LOCAL'), 'datafiles', 'studiolights', 'world', 'interior.exr'))[0]); N.links.new(env.outputs[0], room.inputs[0])
@@ -192,5 +201,4 @@ for d in pr.devices: d.use = d.type == 'OPTIX'
 sc.cycles.device = 'GPU'; sc.cycles.samples = SPP; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 8
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .46
 sc.render.resolution_x, sc.render.resolution_y = W, W * 3 // 4; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGB'
-for name in NAMES:
-    shot.image = bpy.data.images.load(f'{UI}/ui-{name}.png'); sc.render.filepath = f'{OUT}/desk-{name}.png'; bpy.ops.render.render(write_still=True)
+shot.image = bpy.data.images.load(f'{UI}/ui-chat.png'); sc.render.filepath = f'{OUT}/desk-chat.png'; bpy.ops.render.render(write_still=True)

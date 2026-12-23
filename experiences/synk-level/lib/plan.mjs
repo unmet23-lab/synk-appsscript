@@ -7,6 +7,8 @@ export const addDays = (ymd, n) => new Date(ms(ymd) + n * DAY).toISOString().sli
 export const weekday = (ymd) => new Date(ms(ymd)).getUTCDay();
 /** 한국 날짜로 오늘 */
 export const today = (now = Date.now()) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+/** 기기의 날짜로 오늘. 하루의 칸과 쉬는 날은 사는 곳의 날짜로 센다. 한국 날짜로 세면 몽골에서는 밤 11시에 칸이 비워진다 */
+export const localDay = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 /** 과정이 열리기 전에 정한 계획은 여는 날부터 센다 */
 export const startDay = (now, opens) => (now < opens ? opens : now);
 

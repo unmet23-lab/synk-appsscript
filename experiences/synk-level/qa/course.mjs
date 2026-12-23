@@ -6,7 +6,7 @@ import { look, run, shot } from './kit.mjs';
 import { giveSound, walker } from './walk.mjs';
 
 const NAMES = ['u13', 'u14'], units = giveSound(NAMES.map((name) => packUnit(name).data)), { start, through } = walker(units);
-const SIZES = { ko: [[320, 568], [390, 844], [1440, 900]], en: [[390, 844], [1440, 900]], mn: [[320, 568], [390, 844], [1440, 900]] };
+const SIZES = { ko: [[320, 568], [390, 844], [1440, 900]], en: [[360, 740], [390, 844], [1440, 900]], mn: [[320, 568], [390, 844], [1440, 900]] };
 const ALL = process.argv.includes('--그림');
 const raw = (page) => page.evaluate(() => /\[\[|\]\]|undefined|NaN|\bnull\b|\[object|\{[a-z_]+\}/.exec(document.getElementById('app').innerText)?.[0] ?? null);
 
@@ -29,4 +29,4 @@ for (const [lang, sizes] of Object.entries(SIZES)) for (const size of sizes) for
   return { s, bad, 화면수: steps };
 };
 
-await run(scenes, { out: process.argv.find((x) => x.startsWith('--폴더='))?.slice(5) ?? '.tmp/synk-level-course-qa', make: { fake: units }, minutes: ALL ? 60 : 30, only: process.argv.slice(2).find((x) => !x.startsWith('--'))?.split(',') ?? null });
+await run(scenes, { out: process.argv.find((x) => x.startsWith('--폴더='))?.slice(5) ?? '.tmp/synk-level-course-qa', make: { fake: units }, minutes: ALL ? 60 : 30 });

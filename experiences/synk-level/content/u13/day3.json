@@ -501,8 +501,10 @@
     ],
     "answer": 1,
     "proof": [
-     "꼭 사고 싶은 분은 카운터에 있는 주문표에 이름과 개수를 미리 써 주십시오. 예약하신 샌드위치는 아침 8시 50분까지 보관하며,"
+     "이름과 개수를 미리 써",
+     "8시 50분까지 보관하며"
     ],
+    "same": true,
     "why": {
      "ko": "주문표에 이름과 개수를 미리 쓰면 아침 8시 50분까지 보관한다고 했어요.",
      "en": "If you write your name and the quantity on the order sheet in advance, they keep your sandwich until 8:50 in the morning.",
@@ -529,7 +531,7 @@
    },
    {
     "id": "u13-q32",
-    "ask": "예약하지 않은 손님이 월요일에 살 수 있는 샌드위치는 몇 개입니까?",
+    "ask": "메일을 보낼 때 아직 예약되지 않은 월요일 샌드위치는 몇 개입니까?",
     "options": [
      "12개",
      "18개",
@@ -539,8 +541,9 @@
     "answer": 1,
     "proof": [
      "월요일에는 30개",
-     "월요일 것은 벌써 열두 개가 예약되었습니다."
+     "벌써 열두 개가"
     ],
+    "same": true,
     "why": {
      "ko": "안내문에는 월요일에 30개를 만든다고 했고, 메일에는 벌써 열두 개가 예약되었다고 했어요. 30개에서 12개를 빼면 18개가 남아요.",
      "en": "The notice says 30 will be made on Monday, and the email says twelve are already reserved. Taking 12 from 30 leaves 18.",
@@ -576,7 +579,7 @@
     ],
     "answer": 2,
     "proof": [
-     "그 시간이 지나면 기다리는 다른 분께 드립니다."
+     "기다리는 다른 분께 드립니다"
     ],
     "why": {
      "ko": "안내문에 그 시간이 지나면 기다리는 다른 분께 드린다고 했어요. 메일에서 8시 50분에 찾아가지 않은 것이 있는지 확인하라고 한 것도 이 때문이에요.",
@@ -613,7 +616,8 @@
     ],
     "answer": 3,
     "proof": [
-     "안내문만 읽은 손님은 서른 개를 모두 살 수 있다고 생각할 수 있습니다. 그래서 바로 살 수 있는 개수를 종이에 크게 써서 카운터 앞에 붙이려고 합니다."
+     "모두 살 수 있다고",
+     "바로 살 수 있는 개수를"
     ],
     "why": {
      "ko": "안내문만 읽은 손님은 벌써 열두 개가 예약된 것을 모르고 서른 개를 다 살 수 있다고 생각할 수 있어요. 그래서 예약한 것을 뺀 개수를 써 붙이려고 해요.",
@@ -650,8 +654,9 @@
     ],
     "answer": 0,
     "proof": [
-     "하린 씨는 문을 열기 전에 주문표를 보고 예약한 샌드위치를 따로 빼 놓아 주세요."
+     "따로 빼 놓아 주세요"
     ],
+    "same": true,
     "why": {
      "ko": "태오는 하린에게 주문표를 보고 예약한 샌드위치를 따로 빼 놓아 달라고 했어요.",
      "en": "Taeo asked Harin to look at the order sheet and set the reserved sandwiches aside.",
@@ -682,9 +687,9 @@
   "kind": "note",
   "place": "office",
   "ask": {
-   "ko": "회의에 못 온 부원이 단체방에서 무엇을 정했는지 물었어요. 아래 세 가지를 세 문장으로 알려 주세요.",
-   "en": "A member who missed the meeting is asking in the group chat what was decided. Tell them the three points below in three sentences.",
-   "mn": "Хуралд ирж чадаагүй гишүүн юу тогтсоныг бүлгийн чатад асуужээ. Доорх гурван зүйлийг гурван өгүүлбэрээр мэдэгдээрэй."
+   "ko": "못 온 부원이 단체방에서 회의 내용을 물었어요. 정한 것 세 가지를 세 문장으로 알려 주세요.",
+   "en": "A member who missed the meeting asked about it in the group chat. Tell them the three things that were decided, in three sentences.",
+   "mn": "Хуралд ирж чадаагүй гишүүн хурлын талаар бүлгийн чатад асуужээ. Шийдсэн гурван зүйлийг гурван өгүүлбэрээр мэдэгдээрэй."
   },
   "facts": [
    "다음 주 월요일부터 두 주 동안 아침 샌드위치를 더 많이 판다.",
@@ -706,7 +711,8 @@
      "2주",
      "이 주 동안",
      "이 주일",
-     "2주일"
+     "2주일",
+     "이 주간"
     ]
    },
    {

@@ -4,10 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readPoint, scoreOf } from './lib/score.mjs';
-import { addDays, choicesOf, planOf, startDay, studyDays, today, weekday } from './lib/plan.mjs';
+import { addDays, choicesOf, localDay, planOf, startDay, studyDays, today, weekday } from './lib/plan.mjs';
 import { answer, begin, canResume, lineup, loseSound, readSet, where } from './lib/check.mjs';
-import { clean, KEY, openStore } from './lib/store.mjs';
-import { ACTIONS, linkOf, merge, open, pack, readHash } from './lib/carry.mjs';
+import { clean, homeOf, KEY, openStore } from './lib/store.mjs';
+import { splitAfter } from './lib/text.mjs';
+import { ACTIONS, atCheck, linkOf, merge, open, pack, readHash } from './lib/carry.mjs';
 import { createReporter, dueOf, PAGE, send, VISIT_ASSET } from './lib/level-action.mjs';
 import visit from '../../tools/사이트방문/방문셈.js';
 import actions from '../../tools/사이트방문/핵심행동목록.json' with { type: 'json' };
@@ -152,7 +153,7 @@ const T = Date.UTC(2026, 11, 22);
 
 test('이 기기의 기록은 어긋난 칸만 비우고 끝낸 공부는 줄지 않는다', () => {
   const c = clean({ done: ['u13-01', 'u13-25', 'x', 'u13-01', 3], plan: { round: 111, start: '2027-01-18', blocks: 9, at: T }, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: 101, reading: 52 }, missed: { u13: ['a', 'a'], bad: ['b'] }, sent: ['level_seat'] });
-  assert.deepEqual(c, { v: 1, done: ['u13-01'], plan: null, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: null, reading: 52 }, check: null, missed: { u13: ['a'] }, day: null, now: null, moved: null, sent: ['level_seat'] });
+  assert.deepEqual(c, { v: 1, done: ['u13-01'], plan: null, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: null, reading: 52 }, check: null, missed: { u13: ['a'] }, day: null, now: null, moved: null, going: false, sent: ['level_seat'] });
   for (const junk of [null, 3, 'x', [], undefined]) assert.equal(clean(junk).done.length, 0);
   const b = box();
   const a1 = openStore(b), a2 = openStore(b);
@@ -160,8 +161,37 @@ test('이 기기의 기록은 어긋난 칸만 비우고 끝낸 공부는 줄지
   a2.set({ done: ['u13-02'] });
   assert.deepEqual([...openStore(b).get().done].sort(), ['u13-01', 'u13-02'], '다른 창이 끝낸 공부를 지우지 않는다');
   assert.equal(openStore(box({ [KEY]: '{깨짐' })).get().done.length, 0);
+  a1.set({ sent: ['level_first_block'] });
   a1.clear();
-  assert.equal(b.m.size, 0);
+  assert.deepEqual(openStore(b).get(), clean({ sent: ['level_first_block'] }), '지워도 이미 보낸 익명 행동의 이름은 남아 다시 세지 않는다');
+});
+test('창이 둘이어도 나중에 적은 창이 다른 창의 쓰던 글, 틀린 기록, 고른 시험을 옛 값으로 덮지 않는다', () => {
+  const b = box(), a1 = openStore(b), a2 = openStore(b), plan = { round: 112, start: '2027-01-18', blocks: 3, at: T };
+  a2.set({ plan, missed: { u13: ['u13-w01-1'] }, now: { id: 'u13-04', at: 1, asked: 0, right: 0, words: { w: '쓰던 글' } } });
+  a1.set({ seat: { at: 4, from: 'score', when: T } });
+  const kept = openStore(b).get();
+  assert.deepEqual([kept.plan, kept.missed, kept.now.words.w, kept.seat.at], [plan, { u13: ['u13-w01-1'] }, '쓰던 글', 4]);
+  assert.equal(a2.refresh(), true, '다시 읽으면 바뀐 것을 안다');
+  assert.equal(a2.get().seat.at, 4);
+  assert.equal(a2.refresh(), false);
+  const shut = openStore(box({}, true)); shut.set({ done: ['u13-01'] });
+  assert.deepEqual([shut.refresh(), shut.get().done], [false, ['u13-01']], '저장이 막혔으면 이 창의 것을 그대로 쓴다');
+});
+test('다시 왔을 때 공부를 시작한 사람은 하다 만 10분 확인이 있어도 오늘부터 선다', () => {
+  const check = { rev: 'r1', sound: true, lost: [], answers: [] }, plan = { round: 111, start: '2027-01-18', blocks: 4, at: T }, seat = (at) => ({ at, from: 'score', when: T }), now = { id: 'u13-01', at: 3, asked: 3, right: 2 };
+  const at = (record, opened = true) => homeOf(clean(record), opened);
+  assert.deepEqual([at({}), at({ check }), at({ seat: seat(3) }), at({ seat: seat(4) }), at({ seat: seat(4), plan })], ['ask', 'check', 'seat', 'seat', 'plan']);
+  for (const record of [{ done: ['u13-01'] }, { now }, { done: ['u13-01'], check, plan, seat: seat(4) }, { now, check }]) assert.equal(at(record), 'today', JSON.stringify(record));
+  assert.equal(at({ done: ['u13-01'], plan }, false), 'plan', '열린 단원이 없으면 오늘 화면도 없다');
+});
+test('하루는 기기의 날짜로 센다', () => {
+  assert.deepEqual([localDay(new Date(2026, 11, 24, 0, 0)), localDay(new Date(2026, 11, 24, 23, 59)), localDay(new Date(2027, 0, 3, 12))], ['2026-12-24', '2026-12-24', '2027-01-03']);
+});
+test('iOS 15의 사파리가 읽지 못하는 뒤돌아보는 정규식을 화면 코드에 쓰지 않는다', () => {
+  const at = (rel) => new URL(rel, import.meta.url), files = ['app.mjs', 'study.mjs', 'copy.mjs', 'dom.mjs', ...fs.readdirSync(at('./lib/')).map((name) => `lib/${name}`)];
+  for (const name of files) assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(at(`./${name}`), 'utf8')), name);
+  assert.deepEqual(splitAfter('하나. 둘? 셋', /([.?!])\s+/g), ['하나.', '둘?', '셋']);
+  assert.deepEqual(splitAfter('비율은 4.5%다', /([.?!])\s+/g), ['비율은 4.5%다']);
 });
 test('저장이 막힌 브라우저에서도 화면은 돈다', () => {
   for (const s of [box({}, true), null]) {
@@ -186,6 +216,10 @@ test('이어 하기 주소는 넣은 그대로 돌아오고 점수와 답은 싣
   assert.deepEqual(readHash(new URL(link).hash), back);
   assert.equal(readHash(''), undefined);
   assert.equal(readHash('#map'), undefined);
+  // 10분 확인에 서서 옮기면 그 표가 붙는다. 표는 기록에 섞이지 않고, 잘려도 기록은 읽힌다
+  const there = new URL(linkOf('https://synk.im/level/?lang=mn', data, true)).hash;
+  assert.deepEqual([there.endsWith('&check'), readHash(there), atCheck(there)], [true, back, true]);
+  assert.deepEqual([readHash(there.slice(0, -2)), atCheck(there.slice(0, -2)), atCheck(new URL(link).hash), atCheck('#x&check'), atCheck('')], [back, false, false, false, false]);
   const all = Array.from({ length: 24 }, (_, i) => `u13-${String(i + 1).padStart(2, '0')}`);
   assert.deepEqual(open(pack({ done: all })).done, all);
   assert.deepEqual(open(pack({})), { done: [], plan: null, seat: null, sent: [] });
@@ -238,7 +272,8 @@ test('행동마다 한 브라우저에서 한 번만 보낸다', async () => {
   st.set({ done: ['u13-01'] });
   await report(); await report();
   st.set({ done: ['u13-01', 'u14-01'] });
-  await report(['level_keep_going']); await report(['level_keep_going']);
+  st.set({ going: true });
+  await report(); await report();
   assert.deepEqual(w.sentTo.map((x) => JSON.parse(x.body).행동), ['level_seat', 'level_first_block', 'level_second_unit', 'level_keep_going']);
   assert.deepEqual(st.get().sent, [...ACTIONS]);
   assert.equal(clean({ moved: 'u13' }).moved, 'u13'); assert.equal(clean({ moved: true }).moved, null);
@@ -251,6 +286,7 @@ test('행동마다 한 브라우저에서 한 번만 보낸다', async () => {
   assert.deepEqual(dueOf(clean({ done: ['u14-01'] })), ['level_first_block', 'level_second_unit']);
 });
 test('끊겨서 못 보낸 행동은 다음에 열 때 보낸다', async () => {
+  assert.deepEqual(dueOf(clean({ going: true })), ['level_keep_going'], '「계속하고 싶어요」를 누른 것도 기록에 남아 다음에 간다');
   const st = openStore(box());
   st.set({ seat: { at: 2, from: 'check', when: T } });
   await createReporter(st, wire({ fetch: async () => { throw new Error('끊김'); } }).opts)();

@@ -2,7 +2,7 @@
 //   - 쪽, 행동 이름, 판 이름만 나간다. 이름, 점수, 답, 이어 하기 글자열은 싣지 않는다.
 //   - 받는 곳, 세는 조건, 쪽 이름은 공개 방문 셈 자산이 정한다. 허락하지 않은 브라우저와 synk.im 밖에서는 보내지 않는다.
 //   - 행동마다 한 브라우저에서 한 번만 보낸다. 보낸 이름은 기기 기록의 sent에 남고 이어 하기 주소로 함께 간다.
-//   - 연결이 없어 못 보낸 것은 따로 적지 않는다. 다음에 쪽을 열 때 기록에서 보낼 것을 다시 셈한다(dueOf).
+//   - 연결이 없어 못 보낸 것은 다음에 쪽을 열 때 기록에서 다시 셈해 보낸다(dueOf).
 // 쪽과 이름은 tools/사이트방문/의 핵심행동목록.json, 행동송신.mjs와 같아야 한다(시험이 대조한다).
 export { ACTIONS } from './carry.mjs';
 import { ACTIONS } from './carry.mjs';
@@ -15,6 +15,7 @@ export function dueOf(data) {
   if (data.seat || data.plan) due.push('level_seat');
   if (data.done.length) due.push('level_first_block');
   if (data.done.some((id) => id.startsWith('u14-'))) due.push('level_second_unit');
+  if (data.going) due.push('level_keep_going');
   return due.filter((name) => !data.sent.includes(name));
 }
 
@@ -38,8 +39,8 @@ export async function send(name, { load = () => import(VISIT_ASSET), fetch: post
 /** 기록이 바뀔 때마다 부른다. 같은 이름을 겹쳐 보내지 않게 보내는 동안 막아 둔다 */
 export function createReporter(store, opts) {
   const going = new Set();
-  return async function report(extra = []) {
-    for (const name of new Set([...dueOf(store.get()), ...extra])) {
+  return async function report() {
+    for (const name of dueOf(store.get())) {
       if (going.has(name) || store.get().sent.includes(name)) continue;
       going.add(name);
       try { if (await send(name, opts) === 'sent') store.set({ sent: [...store.get().sent, name] }); } finally { going.delete(name); }

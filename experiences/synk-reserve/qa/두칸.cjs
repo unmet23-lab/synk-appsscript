@@ -11,6 +11,7 @@
  *   흐름(한국어 1440 · 390): 칸을 누르면 그 앱이 골라지며 폼으로 가는지, 빈 폼 오류, 보내기(구글 폼 주소는 가로채 실제로 보내지 않는다)
  *   뒤 완료 글과 보낸 네 줄, 완료 뒤 1화 링크가 하나만 보이는지.
  *   움직임 줄이기면 간판이 켜진 채인지, ?notice=topik4 안내 띠가 보이는지.
+ *   앱을 고르고 온 사람(?app=world|mongle, synk.im/level/의 메일 단추): 묻지 않고 그 앱이 골라진 폼부터 서는지, 이메일 칸이 첫 화면 안에 있는지, 초점이 폼에 있는지.
  * 솔리오 안내(12-07, 기본으로 켜짐 — 두 칸 판은 ?guide=0으로 따로 잰다)
  *   첫 화면(묻는 동안은 솔리오 칸 하나, 12-07 유호님 「아예 마스코트만 꽉 채워서」): 앱 칸 둘이 숨었는지, 솔리오 칸이 넓은 화면은 폭을,
  *   휴대폰 · 태블릿 세로는 첫 화면 높이를 채우는지, 솔리오가 충분히 큰지(넓은 화면 220px · 휴대폰 120px 넘게), 대답 줄과 「질문 없이 볼게」가
@@ -155,24 +156,28 @@ const measure = () => {
     langColor: getComputedStyle(document.querySelector('.rs-langs button')).color };
   out.vh = innerHeight;
   out.notice = !document.querySelector('#notice').hidden;
+  // 몽골어 화면 맨 위의 이름 카드 띠(44px과 위 틈 12px). 솔리오 칸은 그만큼 낮게 첫 화면을 채운다
+  const card = document.querySelector('#rs-name-card');
+  out.card = card && !card.hidden ? Math.round(card.getBoundingClientRect().bottom + scrollY) : 0;
   return out;
 };
 
 async function run(browser, lang, [w, h], opts = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: opts.reduce ? 'reduce' : 'no-preference', locale: 'ko-KR' });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: opts.reduce ? 'reduce' : 'no-preference', locale: 'ko-KR', ...(opts.app && w < 900 ? { isMobile: true, hasTouch: true } : {}) });
   const page = await ctx.newPage();
   page.setDefaultTimeout(90000); // 다른 일로 CPU가 바쁠 때 캡처가 30초를 넘겨 멈추지 않게(12-07 qa11 · qa12)
   const errors = [], posts = [], missing = [];
   page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('콘솔 ' + m.text().slice(0, 200)); });
   await serve(page, posts, missing);
-  const q = new URLSearchParams({ lang, ...(opts.notice ? { notice: 'topik4' } : {}), ...(opts.guide === false ? { guide: '0' } : {}), from: 'qa-two' });
+  const q = new URLSearchParams({ lang, ...(opts.notice ? { notice: 'topik4' } : {}), ...(opts.guide === false ? { guide: '0' } : {}), ...(opts.app ? { app: opts.app } : {}), from: opts.app ? 'level-plan' : 'qa-two' });
   await page.goto(`http://reserve.test/reserve/?${q}`, { waitUntil: 'load' });
   await page.waitForTimeout(opts.wait ?? (opts.guide === false ? 2600 : 4000));
-  const tag = `${lang}-${w}x${h}${opts.guide === false ? '-두칸' : ''}${opts.reduce ? '-still' : ''}${opts.notice ? '-notice' : ''}`;
+  const tag = `${lang}-${w}x${h}${opts.guide === false ? '-두칸' : ''}${opts.reduce ? '-still' : ''}${opts.notice ? '-notice' : ''}${opts.app ? `-고르고옴-${opts.app}` : ''}`;
   await page.screenshot({ path: path.join(OUT, `${tag}-첫화면.png`) });
   const m = await page.evaluate(measure);
   const state = await page.evaluate(() => ({ gaOpacity: getComputedStyle(document.querySelector('.mg-ga')).opacity, notice: !document.querySelector('#notice').hidden }));
+  const direct = opts.app ? await page.evaluate(() => { const r = document.querySelector('#f-email').getBoundingClientRect(); return { radio: document.querySelector('input[name="app"]:checked')?.value || '', top: Math.round(r.top), bottom: Math.round(r.bottom), focus: document.activeElement?.id || document.activeElement?.tagName || '', fine: matchMedia('(hover: hover) and (pointer: fine)').matches }; }) : null;
   let guide = null;
   if (opts.answers) {
     // 솔리오에게 두 번 대답하고 추천 판을 잰다
@@ -182,7 +187,7 @@ async function run(browser, lang, [w, h], opts = {}) {
     await page.click(`.s-opt[data-v="${pl}"]`);
     await page.waitForTimeout(opts.reduce ? 900 : 5200);
     await page.screenshot({ path: path.join(OUT, `${tag}-추천.png`) });
-    guide = { want: lv === 't4' ? 'world' : 'mongle', m: await page.evaluate(measure) };
+    guide = { want: lv === 't3' || lv === 't4' ? 'world' : 'mongle', m: await page.evaluate(measure) };
   }
   let again = null;
   if (opts.again) {
@@ -257,7 +262,7 @@ async function run(browser, lang, [w, h], opts = {}) {
   }
   if (opts.full) await page.screenshot({ path: path.join(OUT, `${tag}-전체.png`), fullPage: true });
   await ctx.close();
-  return { tag, errors, missing: [...new Set(missing)], m, state, flow, guide, again };
+  return { tag, errors, missing: [...new Set(missing)], m, state, flow, guide, again, direct: direct && { ...direct, app: opts.app } };
 }
 
 화면시험({ 분: 30 }, async () => {
@@ -274,6 +279,7 @@ async function run(browser, lang, [w, h], opts = {}) {
       rows.push(await run(browser, 'ko', [1440, 900], { guide: false, reduce: true, wait: 800 }));
       rows.push(await run(browser, 'ko', [1440, 900], { guide: false, notice: true, wait: 800 }));
       rows.push(await run(browser, 'mn', [390, 844], { guide: false, notice: true, wait: 800 }));
+      for (const [lang, size, app] of [['mn', [390, 844], 'world'], ['ko', [390, 844], 'mongle'], ['en', [360, 740], 'world'], ['mn', [1440, 900], 'world']]) rows.push(await run(browser, lang, size, { app, wait: 1800 }));
     }
     if (ONLY !== 'two') {
       for (const lang of LANGS) for (const [i, size] of SIZES.entries()) {
@@ -314,7 +320,14 @@ async function run(browser, lang, [w, h], opts = {}) {
     const no = [];
     if (r.errors.length) no.push('오류 ' + r.errors.join(' | '));
     if (r.missing.length) no.push('없는 파일 ' + r.missing.join(', '));
-    screenNo(r.m, '', no);
+    if (r.direct) {
+      const d = r.direct;
+      if (r.m.sw > r.m.vw + 1) no.push(`가로 넘침 ${r.m.sw}>${r.m.vw}`);
+      if (r.m.guide.on || r.m.solio) no.push('앱을 고르고 왔는데 솔리오가 다시 물음');
+      if (d.radio !== d.app) no.push(`골라진 앱 ${d.radio || '없음'} (바란 것 ${d.app})`);
+      if (d.top < 0 || d.bottom > r.m.vh) no.push(`이메일 칸이 첫 화면 밖(${d.top}~${d.bottom}/${r.m.vh}px)`);
+      if (d.focus !== (d.fine ? 'f-email' : 'sign-t')) no.push(`초점 ${d.focus}`);
+    } else screenNo(r.m, '', no);
     // 앱 이름이 길어져(12-07 「나의 서울 드라마」 · 몽골어) 폰(430px 이하)에서는 고르기 칸 이름이 두 줄로 꺾여도 된다. 넘침은 위의 가로 넘침이 잡는다.
     if (r.m.appWrap.length && r.m.vw > 430) no.push(`고르기 칸 글이 꺾임(${r.m.appWrap})`);
     if (r.flow) {
@@ -342,7 +355,7 @@ async function run(browser, lang, [w, h], opts = {}) {
       if (m.vw > 900 || !gm.on || gm.tops['pn-w'] !== gm.tops['pn-m']) return;
       if (Math.abs(gm.heights['pn-w'] - gm.heights['pn-m']) > 2) no.push(`${at}나란한 두 앱 칸 높이가 다름(${JSON.stringify(gm.heights)})`);
     };
-    if (!r.tag.includes('-두칸')) {
+    if (!r.direct && !r.tag.includes('-두칸')) {
       if (!r.m.guide.on || !r.m.solio) no.push('솔리오 안내가 안 켜짐');
       solioNo(r.m.solio, '첫 화면:');
       pairNo(r.m, '첫 화면: ');
@@ -353,12 +366,12 @@ async function run(browser, lang, [w, h], opts = {}) {
       if (!fg.ask) no.push('첫 화면 g-ask 표시 없음');
       if (fs0) {
         if (r.m.vw > 900 && fs0.p.w < r.m.vw - 40) no.push(`첫 화면: 솔리오 칸이 폭을 다 쓰지 않음(${Math.round(fs0.p.w)}px)`);
-        if (r.m.vw <= 900 && !r.m.notice && fs0.p.h < r.m.vh - 40) no.push(`첫 화면: 솔리오 칸이 높이를 채우지 않음(${Math.round(fs0.p.h)}/${r.m.vh}px)`);
+        if (r.m.vw <= 900 && !r.m.notice && fs0.p.h < r.m.vh - r.m.card - 40) no.push(`첫 화면: 솔리오 칸이 높이를 채우지 않음(${Math.round(fs0.p.h)}/${r.m.vh}px)`);
         if (fs0.orb < (r.m.vw > 900 ? 220 : 120)) no.push(`첫 화면: 솔리오가 작음(${fs0.orb}px)`);
         if (fs0.reach > r.m.vh) no.push(`첫 화면: 대답 줄이나 「질문 없이 볼게」가 화면 밖(${fs0.reach}/${r.m.vh}px)`);
       }
       if (r.m.vw > 900 && fg.langColor !== 'rgb(255, 255, 255)') no.push(`첫 화면: 언어 단추 색 ${fg.langColor}`);
-    } else if (r.m.guide.on || r.m.solio) no.push('?guide=0인데 솔리오 칸이 보임');
+    } else if (!r.direct && (r.m.guide.on || r.m.solio)) no.push('?guide=0인데 솔리오 칸이 보임');
     const g = r.guide;
     if (g && g.want) {
       const gm = g.m.guide, other = g.want === 'world' ? 'pn-m' : 'pn-w', mine = g.want === 'world' ? 'pn-w' : 'pn-m';
