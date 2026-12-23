@@ -130,8 +130,33 @@ export function mount(ui){
           panel.append(group('st-grid',a,b),button('수정 기준 저장',()=>store({free:free.valueAsNumber,price:price.valueAsNumber})));
         }
         if(w){
-          panel.append(p('무료 '+w.free+'회  /  초과 회당 '+money(w.price)+'  /  견적 반영 '+r.billed+'회'),
-            button('수정 요청 1회 기록',()=>store({add:true,used:w.used})));
+          const review=group('');
+          const add=button('수정 요청 1회 기록',()=>{
+            review.replaceChildren(p('누적 '+w.used+'회 → '+(w.used+1)+'회  /  이번 추가 비용 '+money(w.used>=w.free?w.price:0)),
+              button('수정 횟수 확인',()=>store({add:true,used:w.used}),true),button('기록 안 함',()=>review.replaceChildren()));
+          });
+          panel.append(p('무료 '+w.free+'회  /  초과 회당 '+money(w.price)+'  /  견적 반영 '+r.billed+'회'),add,review);
+          const minimum=r.billed?w.free+r.billed:0;
+          if(w.used>minimum){
+            const correction=el('details'),[a,n]=field('바로잡을 누적 횟수','number',w.used-1);
+            n.min=minimum;n.max=w.used-1;
+            const [b,why]=field('수정 횟수 정정 사유');
+            const [proof,tick]=field('승인 전 횟수와 추가 비용을 확인했습니다.','checkbox');
+            const diff=p('');
+            const show=()=>{
+              tick.checked=false;
+              diff.textContent=n.valueAsNumber>=minimum&&n.valueAsNumber<w.used&&Number.isInteger(n.valueAsNumber)?
+                '정정 후 추가 견적 '+money(Math.max(0,n.valueAsNumber-w.free-r.billed)*w.price):'정정할 수 있는 범위는 '+minimum+'~'+(w.used-1)+'회입니다.';
+            };
+            show();n.oninput=why.oninput=show;
+            correction.append(el('summary','수정 횟수 정정'),a,b,diff,proof,button('횟수 정정 저장',()=>{
+              if(!tick.checked)throw Error('횟수와 금액을 확인하세요.');
+              return store({correct:true,used:w.used,count:n.valueAsNumber,reason:why.value,approved:true});
+            }));
+            panel.append(correction);
+          }
+          if(r.billed)panel.append(p('고객이 승인한 추가 비용은 그대로 유지합니다.'));
+          for(const c of w.corrections||[])panel.append(p(c.date+'  '+c.before+'회 → '+c.after+'회  '+c.reason));
           const count=w.used-w.free-r.billed;
           if(count>0)panel.append(button(money(count*w.price)+' 추가 견적 준비',()=>ui.amend(r.id),true));
         }

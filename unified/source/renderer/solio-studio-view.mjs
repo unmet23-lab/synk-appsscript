@@ -328,14 +328,14 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     let locked=false,parsed=false;
     source.oninput=()=>{if(!old&&origin.value==='직접 접수')origin.value='대화 입력';parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
     async function interpret(){
-      const note=await call('parse',{text:source.value,id:old?.id,version:old?.version});
-      invalidate();parsed=true;locked=note.stop||note.change&&!old;
+      const note=await call('parse',{text:source.value,id:original?.id,version:original?.version});
+      invalidate();parsed=true;locked=note.stop||note.change&&!original;
       readout.replaceChildren(pre(note.warning+(note.counts.length>1?'\n수량 후보  '+note.counts.join(', '):'')));
       if(note.stop)return;
       right.inert=false;
       for(const key of ['item','price','date','time','count']){
         const value=note.fields[key];
-        fields[key].value=value??seed?.[key]??'';
+        fields[key].value=(value===''?null:value)??seed?.[key]??'';
       }
       applyRule();
     }
@@ -438,7 +438,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       if(old){
         const diff=o.order.amount-old.amount;
         result.prepend(pre('기존 '+money(old.amount)+'  →  변경 '+money(o.order.amount)+'  ('+(diff>0?'+':'')+money(diff)+')\n'+
-          (record.paid==null?'수금액 미확인':'받은 돈 '+money(record.paid)+'  /  '+(record.paid>o.order.amount?'수금액과 환불 확인 필요':'남은 금액 '+money(o.order.amount-record.paid)))));
+          (!old.confirmed?'':record.paid==null?'수금액 미확인':'받은 금액 '+money(record.paid)+'  /  '+(record.paid>o.order.amount?'수금액과 환불 확인 필요':'잔금 '+money(o.order.amount-record.paid)))));
       }
       if(o.reason){
         for(const item of o.options)result.append(button(item.date+' '+item.time,()=>{fields.date.value=item.date;fields.time.value=item.time;return preview();}));
@@ -471,11 +471,11 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     if(selected)archive=!!records.get(selected)?.archived;
     const sorted=model.orders.filter(o=>!!records.get(o.id)?.archived===archive).reverse().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
     main.append(row(el('h3',(archive?'보관함':'진행 중')+' '+sorted.length+'건'),button(archive?'진행 중 보기':'보관함 열기',()=>{archive=!archive;selected='';show(1);})));
-    if(archive)main.append(p('취소했거나 납품과 수금이 끝난 주문입니다. 주문과 업무 저장 한도는 220KB, 압축을 푼 가게 자료는 3MB입니다.'));
+    if(archive)main.append(p('취소했거나 납품과 수금이 끝난 주문입니다. 진행 중 120건에 포함되지 않습니다. 전체 저장 공간은 220KB이며 한 가게의 기록은 압축 전 3MB까지 보관합니다.'));
     for(const base of sorted){
       const o=base.pending||base,record=records.get(o.id);
       const part=el('section'),status=base.pending?(o.change?'수정 요청':o.expires<=Date.now()?'기한 종료':'회신 대기'):record.state;
-      if(base.pending)part.append(el('h3','기존 예약 유지'),pre(summary(base)),p('변경안  '+(record.paid==null?'입금 확인 필요':o.amount<record.paid?'받은 금액이 변경안보다 큽니다. 환불 여부와 장부를 먼저 확인하세요.':'승인 후 미수액 '+money(o.amount-record.paid))));
+      if(base.pending)part.append(el('h3','기존 예약 유지'),pre(summary(base)),p('변경안  '+(record.paid==null?'입금 확인 필요':o.amount<record.paid?'받은 금액이 변경안보다 큽니다. 환불 여부와 장부를 먼저 확인하세요.':'승인 후 잔금 '+money(o.amount-record.paid))));
       const tools=row(),out=el('div');
       part.append(el('h3',status+'   '+o.id+' / '+o.version+'판'),pre(summary(o)),tools,out);
       const id={id:o.id,version:o.version};

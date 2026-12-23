@@ -180,12 +180,22 @@ function modify(ctx,data,v){
     }else if(v.op==='revision'){
       check(o.confirmed&&!r.delivered&&!o.pending,'납품 전 변경안이 없는 주문에서 기록하세요.');
       const current=r.rework;
-      if(v.add===true){
+      if(v.correct===true){
+        const reason=typeof v.reason==='string'?v.reason.trim():'';
+        check(current&&v.approved===true&&v.used===current.used&&Number.isInteger(v.count)&&v.count>=0&&v.count<current.used,
+          '현재 횟수보다 작은 정수로 입력하고 내용을 확인하세요.');
+        check(!o.billed||v.count>=current.free+o.billed,'고객이 승인한 추가 비용은 횟수 정정으로 취소할 수 없습니다.');
+        check(reason&&reason.length<=80&&!orders.contact(reason)&&!/[<>]/.test(reason),'개인정보 없이 정정 사유를 80자까지 적어 주세요.');
+        const log=current.corrections??=[];
+        check(log.length<80,'정정 기록이 80건입니다. 기존 이력을 먼저 확인하세요.');
+        log.push({date:ctx.today,before:current.used,after:v.count,reason});
+        current.used=v.count;
+      }else if(v.add===true){
         check(current&&current.used<999&&v.used===current.used,'현재 수정 횟수를 확인하세요.');
         current.used++;
       }else{
         check(!o.billed&&Number.isInteger(v.free)&&v.free>=0&&v.free<=999&&valid(v.price)&&v.price>0&&v.price<=1e9,'무료 횟수와 초과 단가를 확인하세요.');
-        r.rework={free:v.free,price:v.price,used:current?.used||0};
+        r.rework={...current,free:v.free,price:v.price,used:current?.used||0};
       }
     }else if(v.op==='cost'){
       check(o.confirmed);
