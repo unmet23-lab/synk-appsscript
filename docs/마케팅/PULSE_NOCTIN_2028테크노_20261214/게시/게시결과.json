@@ -495,6 +495,86 @@
       "판본": "EP.04 멤버 숏폼 02 JAYDEN & TAEHYUK GLASS GALLERY DUO",
       "승인": "유호님 2026-12-23 「고생했어 전부 이어서 해」",
       "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-23T16:29:10+09:00",
+      "주소": "https://www.youtube.com/shorts/QU87uNftasY",
+      "게시물ID": "QU87uNftasY",
+      "방법": "ego-browser · Profile 7(@synkpulse · UCvCOJtdC-JgotRgAsbdNFBg) · 15-ep05-chrome-eclipse-master/video.mp4(30.0s, Seedance 2.6 Flagship) · 공식게시_문구표.json 원문(youtube_pulse) · 아동용 아님 · AI 사용 예 · 전체 공개 · 채널 비구독자 트레일러 지정 · @KenzieDotson2003 EP.04(CXxRmkHk1n0)·EP.03(NCYQDsb9SLs) 하트 및 답글 완료",
+      "확인": "비로그인 oEmbed HTTP 200(SYNK PULSE), Studio 수정 화면 재열기 제목·설명 원문 일치·AI 사용 예·아동용 아님·공개·미게시 초안 0건 및 홈 트레일러 저장 확인",
+      "AI라벨": true,
+      "판본": "EP.05 CHROME ECLIPSE",
+      "승인": "유호님 2026-12-23 「오커에. 전부 진행해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "lab-ca-youtube",
+      "상태": "게시됨",
+      "시각": "2026-12-23T16:43:45+09:00",
+      "주소": "https://www.youtube.com/shorts/1oS3Ci_kfgE",
+      "게시물ID": "1oS3Ci_kfgE",
+      "방법": "ego-browser · Profile 7(NOCTIN @noctin_synk · UCtw3xrupij61YVBR_IgBVUQ) · 15-ep05-chrome-eclipse-master/video.mp4(30.0s) · 공식게시_문구표.json 원문(youtube_artist) · 아동용 아님 · AI 사용 예 · 전체 공개 · 재생목록 NOCTIN Official Films(PLcRU6gGWoIRQ) 5번 추가 및 홈 트레일러·추천 지정",
+      "확인": "비로그인 oEmbed HTTP 200(NOCTIN), Studio 수정 화면 재열기 제목·설명 원문 일치·AI 사용 예·아동용 아님·공개·초안 0건 및 재생목록 EP.01→EP.05 순서 확인",
+      "AI라벨": true,
+      "판본": "EP.05 CHROME ECLIPSE",
+      "승인": "유호님 2026-12-23 「오커에. 전부 진행해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-x",
+      "실계정": "yuhobuilds-x",
+      "상태": "게시됨",
+      "시각": "2026-12-23T16:53:40+09:00",
+      "주소": "https://x.com/synk_pulse/status/2135644934468460804",
+      "게시물ID": "2135644934468460804",
+      "답글주소": "https://x.com/synk_pulse/status/2135645071643156849",
+      "방법": "ego-browser · Profile 7(@synk_pulse) · 15-ep05-chrome-eclipse-master/video.mp4 · 공식게시_문구표.json 원문(x.글[0]) · Made with AI 켬 · 프로필 상단 고정 · 답글 2135645071643156849(x.글[1] + cover.png, Made with AI 켬)",
+      "확인": "본글·답글 모두 비로그인 Twitter oEmbed HTTP 200, Made with AI 배지 및 프로필 상단 고정 확인",
+      "AI라벨": true,
+      "판본": "EP.05 CHROME ECLIPSE",
+      "승인": "유호님 2026-12-23 「오커에. 전부 진행해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-instagram",
+      "상태": "게시됨",
+      "시각": "2026-12-23T17:19:15+09:00",
+      "주소": "https://www.instagram.com/synkpulse/reel/DhSLnuEh0Wk/",
+      "게시물ID": "DhSLnuEh0Wk",
+      "방법": "ego-browser · Profile 21(@synkpulse) · 15-ep05-chrome-eclipse-master/video.mp4 · 공식게시_문구표.json 원문(instagram) · 9:16 Original · 커스텀 커버 · Add AI label 켬 · Facebook 교차 공유 끔",
+      "확인": "비로그인 HTTP 200, 새로고침 뒤 공개 릴스 화면 AI content 배지 및 캡션 원문(299자) 일치 확인",
+      "AI라벨": true,
+      "판본": "EP.05 CHROME ECLIPSE",
+      "승인": "유호님 2026-12-23 「오커에. 전부 진행해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-facebook",
+      "상태": "게시됨",
+      "시각": "2026-12-23T17:40:45+09:00",
+      "주소": "https://www.facebook.com/reel/29592887630362644/",
+      "게시물ID": "29592887630362644",
+      "방법": "ego-browser · Profile 5(SYNK PULSE · asset_id=1376159468922910) · 15-ep05-chrome-eclipse-master/video.mp4 · 공식게시_문구표.json 원문(facebook) · 커스텀 커버 · Facebook 단독 릴스 · 릴스 수정에서 AI 레이블 켬 저장(완료 후 개인 프로필 양유호 복귀)",
+      "확인": "비로그인 HTTP 200, 새로고침 뒤 릴스 수정 재열기에서 AI 레이블 aria-checked=true 및 AI 콘텐츠 배지 확인",
+      "AI라벨": true,
+      "판본": "EP.05 CHROME ECLIPSE",
+      "승인": "유호님 2026-12-23 「오커에. 전부 진행해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
+    },
+    {
+      "계정": "pulse-tiktok",
+      "상태": "게시됨",
+      "시각": "2026-12-23T18:00:15+09:00",
+      "주소": "https://www.tiktok.com/@synkpulse/video/7722421667334556936",
+      "게시물ID": "7722421667334556936",
+      "방법": "ego-browser · Profile 25(TikTok synkpulse 전용 프로필 · @synkpulse) · 15-ep05-chrome-eclipse-master/video.mp4(30.0s, 1080x1920) · 커스텀 커버(cover.png) · 공식게시_문구표.json 원문(tiktok.캡션) · AI-generated content 켬 · Everyone 전체 공개 · 상단 1번 고정(EP.04 고정 해제)",
+      "확인": "비로그인 SSR statusCode=0·privateItem=false·aigcLabelType=1·oEmbed HTTP 200 및 프로필 상단 1번 고정·초안 0건 확인",
+      "AI라벨": true,
+      "판본": "EP.05 CHROME ECLIPSE",
+      "승인": "유호님 2026-12-23 「오커에. 전부 진행해」",
+      "편ID": "PULSE_NOCTIN_2028테크노_20261214"
     }
   ]
 }
