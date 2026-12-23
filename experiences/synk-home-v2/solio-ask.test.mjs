@@ -1,12 +1,11 @@
 // node --test experiences/synk-home-v2/solio-ask.test.mjs
-// 솔리오 맞춤 설정 상담(public/shift/solio/ask.mjs)이 보내는 글과, 그 글을 받는 쪽(문의 접수, 문의 답장)이 같은 말을 쓰는지 본다. 실제 접수함에는 보내지 않는다.
+// 솔리오 맞춤 설정 상담(public/shift/solio/ask.mjs)이 무엇을 언제 보내는지 본다. 실제 접수함에는 보내지 않는다.
+// 받는 쪽(문의 접수, 문의 답장)과 같은 말을 쓰는지는 tests/솔리오상담접수.test.mjs가 본다. 회사 내부 도구를 부르는 시험은 손님 화면 폴더에 두지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FORM, MIN_FILL_MS, ask, bodyOf, check, fromKey, payloadOf, validEmail } from './public/shift/solio/ask.mjs';
+import { FORM, MIN_FILL_MS, ask, bodyOf, check, fromKey, validEmail } from './public/shift/solio/ask.mjs';
 import { FORM as RESERVE } from '../path-reserve/copy.mjs';
 import { validEmail as reserveEmail } from '../path-reserve/app.mjs';
-import { classifyWebsiteInquiry } from '../../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-service.mjs';
-import { 묶기, 맥락만들기, 맞은화면들 } from '../../tools/문의답장/핵심.mjs';
 
 const EMAIL = 'nobody@mock.demo';
 
@@ -42,18 +41,4 @@ test('동의한 신청만 한 번 보내고, 끊기거나 오래 걸리면 보�
   assert.equal(await ask({ email: EMAIL, agree: true }, { send: async () => { throw new TypeError('끊김'); } }), false);
   const slow = (url, o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason)));
   assert.equal(await ask({ email: EMAIL, agree: true }, { send: slow, wait: 5 }), false);
-});
-
-test('받는 쪽은 AI 업무 자동화 문의로 담고, 답장 초안에는 이 화면이 적은 사실만 준다', () => {
-  const sent = Object.fromEntries(payloadOf({ email: EMAIL, memo: '카톡으로 오는 주문 정리', agree: true }));
-  const input = { type: sent[FORM.type], message: sent[FORM.body], email: EMAIL };
-  const classification = classifyWebsiteInquiry(input);
-  assert.deepEqual([classification.category, !!classification.reviewNeeded], ['shift-automation', false]);
-  const row = { ...input, id: 'a', revision: 1, status: 'new', consent: true, createdAt: '2026-12-23T03:00:00.000Z', classification };
-  const groups = 묶기([row]);
-  assert.equal(groups.length, 1);
-  assert.deepEqual(맞은화면들(groups[0]), ['솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)']);
-  const said = JSON.stringify(맥락만들기(groups[0], { now: Date.parse('2026-12-23T04:00:00Z') }));
-  for (const fact of ['49만 원', 'Windows PC 1대', '결제 없이 상담만']) assert.ok(said.includes(fact), fact);
-  assert.ok(!said.includes(EMAIL), '맥락에 이메일을 싣지 않는다');
 });
