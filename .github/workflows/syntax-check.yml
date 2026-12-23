@@ -28,12 +28,18 @@ on:
 permissions:
   contents: read
 
+# Keep waiting pushes. A public ref shares five bounded queues across reruns.
+# Private and self-hosted routes keep a single queue per ref.
 concurrency:
-  group: syntax-${{ github.ref }}
-  # 도는 run은 끝까지 둔다. 새 push는 기다리는 한 자리에 서고, 더 새 push가 오면 그 자리만 새 판으로 바뀐다
-  # (기다리던 run은 시작 전에 취소돼 러너 시간을 안 쓴다). 10-20까지 true였을 때는 push 간격(중앙값 2.3분)이
-  # run 한 번(약 3분)보다 짧아 24시간 194회 중 107회가 도중에 끊겼고, 끊긴 run 시간(204분)이 성공 run(172분)보다 컸다.
+  group: >-
+    syntax-batch-${{ github.ref }}-${{
+      github.event.repository.private != false && 'private' ||
+      (endsWith(github.run_number, '0') || endsWith(github.run_number, '5')) && 'a' ||
+      (endsWith(github.run_number, '1') || endsWith(github.run_number, '6')) && 'b' ||
+      (endsWith(github.run_number, '2') || endsWith(github.run_number, '7')) && 'c' ||
+      (endsWith(github.run_number, '3') || endsWith(github.run_number, '8')) && 'd' || 'e' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   check:

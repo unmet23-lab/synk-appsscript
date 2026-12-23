@@ -47,10 +47,13 @@ on:
 permissions:
   contents: read
 
-# One hosted matrix at a time. Keep up to 100 waiting runs instead of replacing
-# the previous push. Old revisions still use conditional-<ref> on rerun.
+# Keep waiting pushes. A public ref shares two bounded queues across reruns.
+# Private and self-hosted routes keep a single queue per ref.
 concurrency:
-  group: conditional-fifo-${{ github.ref }}
+  group: >-
+    conditional-batch-${{ github.ref }}-${{
+      github.event.repository.private != false && 'private' ||
+      (endsWith(github.run_number, '0') || endsWith(github.run_number, '2') || endsWith(github.run_number, '4') || endsWith(github.run_number, '6') || endsWith(github.run_number, '8')) && 'a' || 'b' }}
   cancel-in-progress: false
   queue: max
 

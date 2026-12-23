@@ -1044,7 +1044,10 @@ test('a delayed queue notice never overwrites a result and can recover from a fa
   assert.equal(rows[5].resumePending, true);
   const fresh = ['a', 'b', 'c'].map(commit => ({ commit, status: 'queued', registrationPending: true }));
   assert.equal(registerPending(fresh, id => { if (id === 'a') throw Error('503'); }, 2), 1);
-  assert.deepEqual(fresh.map(row => !!row.registrationPending), [true, false, true]);
+  assert.deepEqual(fresh.map(row => !!row.registrationPending), [true, true, false]);
+  const seen = [];
+  assert.equal(registerPending(fresh, id => seen.push(id), 4), 2);
+  assert.deepEqual(seen, ['b', 'a']);
 });
 
 // Older workflow revisions used local-coverage and explicit cancellation.
@@ -1286,7 +1289,7 @@ test('the hosted run skips only records pushes, queues bursts per branch and run
   assert.equal(걸리나(filter, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/현장노트/git_줄끝_잠금.md', 'docs/_ops/보관/트랙_2026-11.md', 'docs/마케팅/기획장부/제작절차.md', 'AGENTS.md']), false, 'a records-only push skips it');
   assert.equal(걸리나(filter, ['docs/_ops/트랙.md', hosted[0]]), true, 'a records push that also touches a registered test runs it');
   assert.match(workflow, /\n  schedule:\n    - cron: '45 18 \* \* \*'/, 'the daily 03:45 KST run checks the newest master after filtered or replaced pushes');
-  assert.match(workflow, /\nconcurrency:\n  group: conditional-fifo-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false\n  queue: max\n/, 'queue bursts in a group separate from old reruns');
+  assert.match(workflow, /\nconcurrency:\n  group: >-\n    conditional-batch-/);
   assert.doesNotMatch(workflow, /github\.sha \}\}\n  cancel-in-progress/, 'a group per commit let every push start its own runners');
   // Every trigger reaches local-registration, and wait-local has to trust each one, or that run turns red without reading the PC.
   const events = [...workflow.split('\non:\n')[1].split(/\n(?=\S)/)[0].matchAll(/^  ([a-z_]+):/gm)].map(match => match[1]);
@@ -1516,12 +1519,28 @@ test('a worker state moved behind a junction hands on its real folder, and anoth
 
 // The whole tick on two checkouts, with git, GitHub and the test run replaced and the receipts, queue file and lock real.
 // A tick's disk room is injected: GitHub runners sit near the 15 GiB limit, so reading the real disk failed nine tests whenever one dipped below it (2026-11-05).
+test('evenly distributed public workflow queues per ref preserve pending pushes and keep retries in their lane', () => {
+  for (const [name, key] of [['conditional-qa','conditional'], ['syntax-check','syntax'], ['wide-tests','wide']]) {
+    const text = fs.readFileSync(path.join(root, '.github/workflows', name + '.yml'), 'utf8').replace(/\r/g, '');
+    const policy = text.split('\nconcurrency:\n')[1].split('\njobs:')[0].trim().replace(/\s+/g, ' ');
+    const ends = digits => '(' + [...digits].map(n => "endsWith(github.run_number, '" + n + "')").join(' || ') + ')';
+    assert.equal(policy, 'group: >- ' + key + '-batch-${{ github.ref }}-${{ ' +
+      "github.event.repository.private != false && 'private' || " +
+      (key === 'conditional' ? ends('02468') + " && 'a' || 'b'" :
+        ends('05') + " && 'a' || " + ends('16') + " && 'b' || " +
+        ends('27') + " && 'c' || " + ends('38') + " && 'd' || 'e'") +
+      " }} cancel-in-progress: false queue: max", name);
+  }
+});
+
 const roomyDisk = () => ({ bsize: 4096n, bavail: 1n << 30n });
 function tickFixture(t, commits, { slot = true } = {}) {
   const dir = scratch(t), state = path.join(dir, 'state'), repo = github.REPO, head = commits.at(-1);
   const owned = at => { write(path.join(at, 'owner.json'), { version: 1, purpose: 'synk-conditional-qa', state: at }); write(path.join(at, 'config.json'), { version: 1, repo, state: at, root: path.join(at, 'workspace/SYNK-appsscript') }); };
   owned(state); write(path.join(state, 'inputs.json'), { version: 1, files: [] });
-  if (slot) { const two = slotState(state, 2); owned(two); write(path.join(two, 'slot.json'), { version: 1, number: 2 }); }
+  for (let number = 2; number <= (slot === true ? 2 : Number(slot)); number++) {
+    const dir = slotState(state, number); owned(dir); write(path.join(dir, 'slot.json'), { version: 1, number });
+  }
   write(path.join(state, 'queue.json'), { version: 1, seen: head, nextTurn: 'recent', items: commits.map(commit => ({ commit, status: 'queued' })) });
   const published = [], bytes = fs.readFileSync(path.join(root, 'tools/conditional-qa/cases.json'), 'utf8');
   const hub = { ...github, publish: (commit, stateName, text) => { published.push([commit, stateName, text]); }, resumeWaitingWorkflow: () => true, cancelledRuns: () => new Map() };
@@ -1566,9 +1585,43 @@ test('idle schedule requires sustained spare CPU and memory and refuses incomple
   clock += 120000; guard.observe(10); assert.equal(guard.calm(), true);
 });
 
+test('idle catch-up opens at most one wave on distinct checkouts under sustained spare capacity', async t => {
+  let memory = 0;
+  t.mock.method(os, 'freemem', () => memory * 1024 ** 3);
+  for (const [cpu, ram, disk, expected, warmUpMs = 0] of [
+    [10, 16, 25, 3], [25, 16, 25, 2], [35, 16, 25, 1], [10, 15, 25, 2],
+    [10, 11, 25, 1], [10, 16, 24, 2], [10, 16, 19, 1], [10, 16, 25, 1, 60000],
+  ]) {
+    memory = ram;
+    const commits = tickCommits(6), f = tickFixture(t, commits, { slot: 3 });
+    const running = new Set(), seen = [];
+    let peak = 0, samples = 0;
+    const { promise, resolve } = Promise.withResolvers();
+    // Let each checkout see fresh samples before the first one can finish, even on a slow host.
+    const meter = () => { if (++samples === 5) resolve(); return cpu; };
+    const stats = await tick(f.state, { ...f.deps, meter, warmUpMs,
+      statfs: () => ({ bsize: 1n << 30n, bavail: BigInt(disk) }),
+      idleOnly: true, interval: [commits[0], commits[5]],
+      verifyCommit: async (config, commit, output) => {
+        seen.push(commit); running.add(config.root); peak = Math.max(peak, running.size);
+        await promise;
+        assert.ok(fs.existsSync(path.join(f.state, 'worker.lock')));
+        running.delete(config.root);
+        write(path.join(output, 'result.json'), f.receiptFor(commit));
+        return { count: selected.length, digest: manifest.digest };
+      } });
+    assert.equal(stats.slots, 3);
+    assert.equal(peak, expected, [cpu, ram, disk, warmUpMs].join('/'));
+    assert.deepEqual(seen, [commits[5], commits[1], commits[4]].slice(0, expected));
+    assert.equal(f.queue().filter(row => row.status === 'passed').length, expected);
+    assert.equal(f.queue().filter(row => row.status === 'queued').length, commits.length - expected);
+    assert.equal(fs.existsSync(path.join(f.state, 'worker.lock')), false);
+  }
+});
+
 test('idle schedule protects every catch-up commit from a newer full pass and leaves earlier records alone', async t => {
   t.mock.method(os, 'freemem', () => 12 * 1024 ** 3);
-  const commits = tickCommits(6), f = tickFixture(t, commits), seen = [];
+  const commits = tickCommits(6), f = tickFixture(t, commits, { slot: false }), seen = [];
   const before = f.queue().slice(0, 2);
   const options = { ...f.deps, idleOnly: true, interval: [commits[1], commits[3]], fullRunEveryMs: 6 * 3600000,
     verifyCommit: async (config, commit, output) => {

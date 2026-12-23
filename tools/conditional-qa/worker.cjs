@@ -20,8 +20,11 @@ const MIN_VERIFICATION_FREE_BYTES = 15 * 1024 ** 3;
 const roomFor = ({ cpu, memory }) => (busy, freeMemory = os.freemem()) => busy !== null && busy < cpu && freeMemory >= memory;
 const roomForFirst = roomFor({ cpu: 85, memory: 3 * 1024 ** 3 }), roomForAnother = roomFor({ cpu: 70, memory: 6 * 1024 ** 3 });
 // Only the scheduled entry opts into this stricter policy. Never turn missing samples into idle time.
-const idleRoom = (busy, memory = os.freemem()) =>
-  Number.isFinite(busy) && busy >= 0 && busy < 45 && memory >= 8 * 1024 ** 3;
+// Recheck after each start. Reserve another 4 GiB of memory and ten CPU points per extra checkout.
+const idleThreshold = index => (busy, memory = os.freemem()) =>
+  Number.isFinite(busy) && busy >= 0 && busy < 45 - index * 10 &&
+  Number.isFinite(memory) && memory >= (8 + index * 4) * 1024 ** 3;
+const idleRoom = idleThreshold(0);
 
 // Keep the requested interval out of both not-run paths. Slices share the queue's
 // own rows. Discovery appends only, so we refresh both views after every fetch.
@@ -59,11 +62,12 @@ function calmGate(hasRoom, { calmMs = CALM_MS, now = Date.now } = {}) {
 }
 const INCOMPLETE = 'Local verification incomplete; inspect the private worker receipt';
 // Browser profiles, databases and test output all live on the registered state volume.
-function diskWaitFor(item, stateDir, statfs = fs.statfsSync) {
+function diskWaitFor(item, stateDir, statfs = fs.statfsSync, extra = 0) {
   if (item.status === 'publish-pending') return null;
   const { bavail, bsize } = statfs(stateDir, { bigint: true });
   const availableBytes = Number(bavail * bsize);
-  return availableBytes < MIN_VERIFICATION_FREE_BYTES ? { availableBytes, requiredBytes: MIN_VERIFICATION_FREE_BYTES } : null;
+  const requiredBytes = MIN_VERIFICATION_FREE_BYTES + extra * 5 * 1024 ** 3;
+  return availableBytes < requiredBytes ? { availableBytes, requiredBytes } : null;
 }
 function browserProfileDiskFull(receipt, output) {
   if (receipt.platform !== 'win32' || receipt.candidate || !receipt.inputsUnchanged || !receipt.sourceUnchanged) return false;
@@ -172,12 +176,17 @@ function extendQueue(state, head, commits) {
 // Only the lock holder writes conditional-qa/local. Do not re-register the
 // historical backlog or overwrite a result when recovering a saved queue.
 function registerPending(items, publish, limit = 20) {
-  let sent = 0, attempts = 0;
+  const waiting = [];
   for (const item of items) {
-    if (!item.registrationPending) continue;
-    if (item.status === 'not-run-pending') continue;
-    if (item.status !== 'queued') { delete item.registrationPending; continue; }
-    if (attempts++ >= limit) break;
+    if (!item.registrationPending || item.status === 'not-run-pending') continue;
+    if (item.status === 'queued') waiting.push(item);
+    else delete item.registrationPending;
+  }
+  // A long outage must not make the newest pushes wait behind the entire backlog.
+  // Reserve every second attempt for an old entry, even if the API is failing.
+  let sent = 0, left = 0, right = waiting.length - 1;
+  for (let i = 0; i < limit && left <= right; i++) {
+    const item = i % 2 === 0 && limit > 1 ? waiting[right--] : waiting[left++];
     try {
       publish(item.commit, 'pending', 'WAIT local verification queued on the PC');
       delete item.registrationPending;
@@ -512,11 +521,16 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
     settle();
     // An interrupted process or network publication is resumed; a failed test stays explicitly failed.
     // Each commit is attempted once per tick, so an unavailable API cannot spin on the same publication.
-    const attempted = new Set(), calmFirst = calmGate(first, { calmMs }), calmAnother = calmGate(room, { calmMs });
+    const attempted = new Set(), calmFirst = calmGate(first, { calmMs });
+    const extras = (idleOnly ? [idleThreshold(1), idleThreshold(2)] : [room]).map(test => calmGate(test, { calmMs }));
+    // Only an explicit catch-up schedule can borrow installed, validated checkouts.
+    const catchUp = idleOnly && interval && active.items.filter(item => due(item, Date.now())).length > 1;
+    const checkouts = requestedCommit !== null || (idleOnly && !catchUp) ? [config] :
+      [config, ...slotConfigs(stateDir).slice(0, idleOnly ? 2 : undefined)];
     let diskWait = null, busy = null, held = 0, holdingSince = null;
-    // Hand the lock back to manual requests after one actual verification.
-    let startedVerification = false;
-    const spent = () => (idleOnly && startedVerification) || Date.now() - started >= budgetMs || (holdingSince !== null && Date.now() - holdingSince >= holdTickMs);
+    // One wave per scheduled tick. Finish in-flight tests, then hand the lock back to manual requests.
+    let opened = 0, waveClosed = false;
+    const spent = () => (idleOnly && (waveClosed || opened >= checkouts.length)) || Date.now() - started >= budgetMs || (holdingSince !== null && Date.now() - holdingSince >= holdTickMs);
     const next = () => {
       const now = Date.now();
       if (requestedCommits === null) return nextItem({ items: active.items, nextTurn: queue.nextTurn }, head, attempted, now, requestedCommit);
@@ -531,10 +545,10 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
       if (spent()) return undefined;
       const item = next();
       if (!item) return undefined;
-      diskWait = diskWaitFor(item, stateDir, statfs);
+      diskWait = diskWaitFor(item, stateDir, statfs, idleOnly ? opened : 0);
       if (diskWait) return undefined;
       attempted.add(item.commit);
-      if (item.status !== 'publish-pending') startedVerification = true;
+      if (item.status !== 'publish-pending') opened++;
       return item;
     };
     const run = async (item, checkout) => {
@@ -542,7 +556,7 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
       try {
         if (item.status !== 'publish-pending') {
           if (scheduled) advanceTurn(queue);
-          calmFirst.reset(); calmAnother.reset();
+          calmFirst.reset(); extras.forEach(gate => gate.reset());
           item.status = 'running'; item.startedAt = new Date().toISOString(); item.slot = checkout === config ? 1 : Number(path.basename(checkout.state)); item.cpuAtStart = busy;
           delete item.resumePending; delete item.traceReceiptSha256; save();
           hub.publish(item.commit, 'pending', 'Running the registered local conditional tests');
@@ -590,7 +604,6 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
       // Outside the result's try: a file left locked or a missing folder never turns a published pass into anything else.
       try { trimPassedRun(item.output); } catch (error) { console.error(`Passed run was not trimmed: ${error.message}`); }
     };
-    const checkouts = requestedCommit === null && !idleOnly ? [config, ...slotConfigs(stateDir)] : [config];
     // An unattended request waits only for its own verification. Publishing a saved receipt needs no spare checkout.
     const nothingToHold = () => {
       if (spent() || (requestedCommit !== null && !waitForRoom)) return true;
@@ -603,10 +616,15 @@ async function tick(stateDir, { idleOnly = false, interval = null, budgetMs = BU
       if (!allowed) held++;
       return allowed;
     };
-    const watch = () => { busy = meter(); calmFirst.observe(busy); calmAnother.observe(busy); };
+    const watch = () => { busy = meter(); calmFirst.observe(busy); extras.forEach(gate => gate.observe(busy)); };
     const mayOpenFirst = gated(() => { const calm = calmFirst.calm(); holdingSince = calm ? null : holdingSince ?? Date.now(); return calm; });
-    const mayOpenAnother = gated(sinceOpened => sinceOpened >= warmUpMs && calmAnother.calm());
-    await runPool({ slots: checkouts, pick, run, recheckMs, watch, finished: () => { refresh(); settle(); }, mayOpenFirst, mayOpenAnother });
+    const mayOpenAnother = gated(sinceOpened => sinceOpened >= warmUpMs &&
+      (idleOnly && opened === 0 ? calmFirst : extras[idleOnly ? opened - 1 : 0]).calm());
+    const finished = () => {
+      if (idleOnly && opened) waveClosed = true;
+      refresh(); settle();
+    };
+    await runPool({ slots: checkouts, pick, run, recheckMs, watch, finished, mayOpenFirst, mayOpenAnother });
     if (scheduled && holdingSince !== null && Date.now() - (queue.heldNoticeAt || 0) >= HOLD_NOTICE_MS) {
       // On a commit nothing has verified yet, so it replaces no result. Pending is never a pass.
       const newest = active.items.findLast(row => row.status === 'queued');

@@ -236,7 +236,7 @@ test('wide preparation retains deterministic installs, minimal checkout credenti
   assert.match(setup, /cache: npm/);
   for (const input of ['SYNK-appsscript/package-lock.json', 'desktop/package-lock.json', 'experiences/synk-account/package-lock.json', 'experiences/solo-backup/package-lock.json', '영상/package-lock.json', 'SYNK-talk/package-lock.json', '.github/workflows/wide-tests.yml']) assert.ok(setup.includes(input), input);
   assert.doesNotMatch(setup, /cache-dependency-path:.*node_modules/);
-  assert.match(workflow, /bundle: \[루트, 회사, desktop, experiences, tools\]/);
+  assert.match(workflow, /max-parallel: 2\s+matrix:\s+bundle: \[experiences, 루트, desktop, 회사, tools\]/);
   assert.match(workflow, /cancel-in-progress: false/);
   assert.match(workflow, /fail-fast: false/);
   assert.match(workflow, /NODE_OPTIONS: --require .*\/tools\/ci읽기기록\.cjs/);

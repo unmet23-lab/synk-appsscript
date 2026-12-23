@@ -33,9 +33,18 @@ on:
 permissions:
   contents: read
 
+# Keep waiting pushes. A public ref shares five bounded queues across reruns.
+# Private and self-hosted routes keep a single queue per ref.
 concurrency:
-  group: wide-${{ github.ref }}
+  group: >-
+    wide-batch-${{ github.ref }}-${{
+      github.event.repository.private != false && 'private' ||
+      (endsWith(github.run_number, '0') || endsWith(github.run_number, '5')) && 'a' ||
+      (endsWith(github.run_number, '1') || endsWith(github.run_number, '6')) && 'b' ||
+      (endsWith(github.run_number, '2') || endsWith(github.run_number, '7')) && 'c' ||
+      (endsWith(github.run_number, '3') || endsWith(github.run_number, '8')) && 'd' || 'e' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   wide:
@@ -44,8 +53,10 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # Start the longest bundles first. Five runs use at most ten runners.
+      max-parallel: 2
       matrix:
-        bundle: [루트, 회사, desktop, experiences, tools]
+        bundle: [experiences, 루트, desktop, 회사, tools]
     defaults:
       run:
         working-directory: SYNK-appsscript
