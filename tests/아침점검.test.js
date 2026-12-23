@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const 아침점검 = require('../tools/아침점검.js');
+const { 게시표지점검 } = require('../tools/lib/게시표지점검.js');
 
 function 임시장환경(nowIso = '2026-12-01T00:00:00.000Z') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-morning-'));
@@ -1201,6 +1202,49 @@ test('책 주간 업데이트: 빠진 날에만 싣고, 마른 실행은 기록�
     assert.ok(깨짐.attentionIds.includes('book-update-check-failed'), 깨짐.attentionIds.join());
     assert.doesNotMatch(깨짐.text, /someone/);
     assert.equal(sent.length, 0);
+  } finally { 환경.지우기(); }
+});
+
+test('페이스북 표지: 실어 보낸 편은 다음 날 조용하고 그 뒤에 빠진 편만 싣으며, 점검이 깨져도 끝까지 간다(12-22)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 공용 = path.join(환경.dir, 'repo');
+    const 걸림 = (편, 때) => {
+      const 방 = path.join(공용, 'docs', '마케팅', 편, '게시');
+      fs.mkdirSync(방, { recursive: true });
+      fs.writeFileSync(path.join(방, '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-facebook', 상태: '예약됨',
+        시각: '2026-12-20T21:00:00+09:00', 기록시각: 때, coverSkipped: true, 표지빠짐: { 때, 까닭: '표지 파일 창을 열지 못함' } }] }));
+    };
+    const 돌리기 = (날, 옵션) => 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, mainRepoRoot: 공용,
+      now: new Date(`2026-12-${날}T00:00:00.000Z`), ...옵션 });
+    const 표지 = (ids) => ids.filter((id) => id.startsWith('post-cover-'));
+    // 넘겨받은 공용 작업본만 읽는다. 이 사본의 진짜 게시 기록은 시험에서 열지 않는다.
+    const postCoverCheck = (o) => { 받은.push(o); return 게시표지점검({ ...o, 뿌리들: o.뿌리들.slice(0, 1) }); };
+    걸림('LAB_첫편_mn_20261207', '2026-12-07T05:10:00.000Z');
+    const 첫날 = await 돌리기('08', { postCoverCheck });
+    assert.equal(첫날.status, 'sent');
+    assert.deepEqual(표지(첫날.shownIds), ['post-cover-skipped:LAB_첫편_mn_20261207@2026-12-07T05:10:00.000Z']);
+    assert.match(sent[0].text, /페이스북 표지가 빠진 편 1개: 첫편\(12월 20일 21시\)\n {2}표지 파일 창을 열지 못함\. 공개 전인 편은/);
+    // 공용 작업본과 이 사본을 함께 보고, 보낸 영수증이 남는 자리를 넘긴다.
+    assert.deepEqual(받은[0].뿌리들, [공용, path.join(__dirname, '..')]);
+    assert.equal(받은[0].보낸폴더, path.join(환경.점검방, 'outbox'));
+    assert.deepEqual(표지((await 돌리기('09', { postCoverCheck })).attentionIds), []);
+    걸림('LAB_둘째편_mn_20261209', '2026-12-09T05:10:00.000Z');
+    assert.deepEqual(표지((await 돌리기('10', { postCoverCheck })).shownIds), ['post-cover-skipped:LAB_둘째편_mn_20261209@2026-12-09T05:10:00.000Z']);
+
+    let 불림 = 0;
+    const 늘알림 = () => { 불림 += 1; return { id: 'post-cover-skipped:늘', kind: 'post_cover', needs_attention: true, notify: true, title: '늘 있는 알림' }; };
+    const 마른 = async (옵션) => 표지((await 돌리기('11', { dryRun: true, ...옵션 })).attentionIds);
+    assert.deepEqual(await 마른({ postCoverCheck: 늘알림 }), ['post-cover-skipped:늘']);
+    assert.deepEqual(await 마른({ postCoverCheck: 늘알림, skipPostCoverCheck: true }), []);
+    assert.equal(불림, 1, '건너뛰면 부르지도 않는다');
+    assert.deepEqual(await 마른({}), []);
+    const 깨짐 = await 돌리기('11', { dryRun: true, postCoverCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\깨짐'), { code: 'NO_POST_RECORDS' }); } });
+    assert.deepEqual(표지(깨짐.attentionIds), ['post-cover-check-failed']);
+    assert.match(깨짐.text, /표지가 빠진 편이 있는지 알 수 없어요\(NO_POST_RECORDS\)/);
+    assert.doesNotMatch(깨짐.text, /someone/);
   } finally { 환경.지우기(); }
 });
 

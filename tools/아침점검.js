@@ -19,6 +19,7 @@
  *   있을 때만 한 줄씩 싣는다(0건이면 싣지 않는다). 마른실행이면 초안 · 큐 · 상태를 쓰지 않는다.
  * - 12-09: 같은 처리에서 나온 SHIFT 해외 B2B 리드(링크 없는 영문 콜드메일 초안, 발송 전)가 있으면 한 줄(shift-b2b-lead-radar)을 더 싣는다.
  * - 12-12: Claude CLI /usage 파서 카나리(tools/lib/CLI파서카나리.js)가 형식 변경을 보거나 연속 2일 건너뛰면 맨 앞에 한 줄 싣는다.
+ * - 12-22: 페이스북 예약이 표지를 못 넣고 첫 장면으로 걸린 편을 빠질 때마다 한 번 싣는다(tools/lib/게시표지점검.js).
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -42,6 +43,7 @@ const cli파서카나리 = require('./lib/CLI파서카나리.js');
 const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클로드로그인갱신.js');
 const { 야간QA점검 } = require('./lib/야간QA점검.js');
 const { GCS백업점검 } = require('./lib/GCS백업점검.js');
+const { 게시표지점검 } = require('./lib/게시표지점검.js');
 const { AI측정점검 } = require('./lib/AI측정점검.js');
 const { 점검: CI고침점검 } = require('./ci고침감시.js');
 const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태저장, 요약활성Taste예측 } = require('./lib/고유엔진점검.js');
@@ -1459,6 +1461,22 @@ async function 실행(옵션 = {}) {
       최우선이벤트.push({ id: 'app-intro-check-failed', kind: 'app_intro', needs_attention: true, notify: true,
         title: '앱 소개서 점검 확인 못 함',
         detail: `앱 소개서 자동 점검이 멈췄어요(${까닭}). node tools/앱소개서점검.mjs로 지금 상태를 볼 수 있어요.` });
+    }
+  }
+  // 12-22 페이스북 표지(tools/lib/게시표지점검.js, 유호님 「아침 점검에 넣기」): 예약 도구가 표지를 못 넣어 첫 장면으로 건 편을 싣는다.
+  //   빠질 때마다 한 번만, 여러 편이면 한 줄로 묶어 싣고 못 보냈거나 여덟 줄 밖으로 잘린 편은 다음 날 다시 싣는다. 묻히지 않게
+  //   최우선이벤트에 싣는다(드물게만 생긴다). 기록은 예약을 건 사본과 운영 사본에 남으므로 두 곳을 본다. 시험에서는 함수를 넘겼을 때만 본다.
+  if (옵션.skipPostCoverCheck !== true && (옵션.postCoverCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 뿌리 = path.join(__dirname, '..');
+      const 이벤트 = await (옵션.postCoverCheck || 게시표지점검)({
+        뿌리들: [공용작업본(옵션.mainRepoRoot || 뿌리), 뿌리], 보낸폴더: path.join(점검방, 'outbox'), 지금: now.getTime() });
+      if (이벤트) 최우선이벤트.push(이벤트);
+    } catch (e) {
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'post-cover-check-failed', kind: 'post_cover', needs_attention: true, notify: true,
+        title: '페이스북 표지 점검 확인 못 함',
+        detail: `게시 기록을 읽지 못해 표지가 빠진 편이 있는지 알 수 없어요(${까닭}).` });
     }
   }
   // 12-19 남은 일 날짜 알림(tools/남은일날짜.js): 트랙의 열린 「남은 일」 칸에 적힌 날이 됐거나 지난 줄을 맨 끝 「날이 된 남은 일」 칸에
