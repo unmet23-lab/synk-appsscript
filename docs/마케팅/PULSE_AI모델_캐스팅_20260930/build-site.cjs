@@ -61,12 +61,12 @@ const EN_NAME = {
 };
 const CLEAN_GROUPS = {
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
-    teaserUrl: 'https://www.youtube.com/shorts/Slki-jECk4I',
+    teaserUrl: 'https://www.youtube.com/shorts/1rNS1YeGMmg',
     line: '한낮 서울의 크롬과 코발트 빛으로 달리는 130 BPM 데이 레이브 4인조',
     why: '아이스 백금발 냉미녀 리더 카린, 칠흑 생머리 캣아이 센터 레아, 칠흑 숏 울프컷 아키텍처 래퍼 루이, 칠흑 칼단발과 초크 화이트 테일러링의 비주얼 윤슬로 완성한 걸그룹입니다. 절제된 런웨이 실루엣과 크롬 실버, 코발트 블루, 선명한 서울 한낮 햇살 아래 네 멤버의 개성을 또렷하게 대비시킵니다.',
     look: '리퀴드 실버 새틴 블루종, 딥 코발트 실크 포플린, 본디드 화이트 개버딘, 초크 화이트 울실크 테일러링' },
   NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
-    teaserUrl: 'https://www.youtube.com/shorts/PoSKroHaNH0',
+    teaserUrl: 'https://www.youtube.com/shorts/QU87uNftasY',
     line: '새벽 빗속 모노리스와 134 BPM 테크노를 입은 4인조 하이패션 보이그룹',
     why: '칠흑 장발과 이중 캐시미어 롱코트의 리더 태혁, 아이스 플래티넘 숏 크롭과 초크 아이보리 카프스킨 블루종의 센터 카일, 칠흑 텍스처 컷과 슬레이트 스톰케이프 블레이저의 퍼포머 제이든, 림리스 티타늄 안경과 비대칭 드레이프 캐시미어 니트의 프로듀서 도하까지 절제된 하이엔드 테일러링으로 네 멤버의 인상을 선명하게 완성했습니다.',
     look: '옵시디언 이중 캐시미어 롱코트, 초크 아이보리 카프스킨 블루종, 슬레이트 스톰케이프 블레이저, 비대칭 캐시미어 니트' },

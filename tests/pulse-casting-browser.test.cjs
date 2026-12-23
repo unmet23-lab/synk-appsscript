@@ -85,6 +85,20 @@ const sharedHash = '#p-F08.1.0~F12.0.2';
 const reshared = '#p-F08.1.0~F12.0.0';
 const sharedInq = reshared + '-inq';
 const TEAMS = ['RIVET', 'NOCTIN'];
+const TEAM_TEASERS = {
+  RIVET: 'https://www.youtube.com/shorts/1rNS1YeGMmg',
+  NOCTIN: 'https://www.youtube.com/shorts/QU87uNftasY',
+};
+async function checkTeamTeaser(page, id, lang) {
+  const link = page.locator('#stage-cap a.cap-teaser');
+  const group = catalog.groups.find(g => g.id === id);
+  const label = lang === 'en' ? 'Watch latest film (EP.05)' : '최신 필름 보기 (EP.05)';
+  const aria = lang === 'en' ? `${label}: ${group.name} (opens in a new tab)` : `${label}: ${group.nameKo} (새 탭)`;
+  await link.waitFor({ state: 'visible' });
+  assert.equal(await link.getAttribute('href'), TEAM_TEASERS[id], `${lang} #g-${id}`);
+  assert.equal((await link.innerText()).replace(/↗$/, '').trim(), label, `${lang} #g-${id}`);
+  assert.equal(await link.getAttribute('aria-label'), aria, `${lang} #g-${id}`);
+}
 const SOLOS = (catalog.solos || []).map(s => s.code);
 const RETIRED = ['F09', 'F10', 'F11', 'F15', 'M09', 'M10'];
 const membersOf = id => catalog.groups.find(g => g.id === id).members.map(x => x.code);
@@ -115,7 +129,7 @@ function fixture() {
     const c = CLEAN_GROUPS[g.id];
     const members = g.members.map(({ code, position, color, hex }) => { memberOf[code] = { group: g.id, position, memberColor: { label: color, hex } }; return { code, position, color, hex, positionClean: noDot(position) }; });
     return { id: g.id, name: g.name, nameKo: g.nameKo || '', hanja: g.hanja || '', kind: c.kind, kindEn: c.kindEn, stagePos: c.stagePos, line: c.line, why: c.why, look: c.look,
-      logo: g.id === 'RIVET' ? '' : logo, members, cuts: (g.cuts || []).map((x, i) => ({ s: wide, l: wide, place: x.place || '', label: x.label || `${i + 1}` })) };
+      teaserUrl: c.teaserUrl || '', logo: g.id === 'RIVET' ? '' : logo, members, cuts: (g.cuts || []).map((x, i) => ({ s: wide, l: wide, place: x.place || '', label: x.label || `${i + 1}` })) };
   });
   const solos = (catalog.solos || []).map(s => {
     const c = CLEAN_SOLOS[s.code];
@@ -401,6 +415,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.locator(`#teams .team[data-team="${id}"][aria-pressed="true"]`).waitFor();
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'roster', hash);
       assert.deepEqual(await page.locator('#team-grid .pf').evaluateAll(els => els.map(el => el.dataset.code)), membersOf(id), hash);
+      await checkTeamTeaser(page, id, 'ko');
     });
     // 해체된 팀(#g-OPALIN · #g-SWELL)은 솔로 구역(#solo)으로 안내 토스트와 함께 열고, 퇴역 코드(#m-F09 · #m-F10)는 로스터로 안전 폴백
     for (const hash of ['#g-OPALIN', '#g-SWELL', '#g-O' + 'FALIN', '#g-O' + 'PALINE']) await withPage([], async page => {
@@ -837,6 +852,16 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
       assert.ok(mediaHits.length > 0 && mediaHits.every(p => p.startsWith('/pulse/casting/')), '미디어는 한국어판 폴더에서 받는다');
       assert.doesNotMatch(await visibleText(page), HANGUL, '영문 첫 화면에 한글이 보이지 않는다');
       await page.screenshot({ path: path.join(run.out, 'en-roster-desktop.png') });
+    });
+  });
+
+  await check('영문판에서 그룹별 주소를 열면 EP.05 링크가 보인다', async () => {
+    await withPage(async page => {
+      for (const id of TEAMS) {
+        await page.goto(enUrl + '#g-' + id);
+        await page.locator(`#teams .team[data-team="${id}"][aria-pressed="true"]`).waitFor();
+        await checkTeamTeaser(page, id, 'en');
+      }
     });
   });
 
