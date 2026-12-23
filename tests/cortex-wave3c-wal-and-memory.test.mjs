@@ -11,7 +11,7 @@ import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
 import memory from '../tools/lib/워커기억주입.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { pin, native } from './_cortex-native.cjs';
-import { loadText, loadWatch } from './_부하판정.cjs';
+import { machineLoad, loadText, loadWatch } from './_부하판정.cjs';
 import { measureBatches } from './_wal-batches.cjs';
 import { CORPORATE_INTERNAL_MODULES, isHardForbiddenPath, checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import { asar, zip } from './fixtures/cortex-archives.mjs';
@@ -486,7 +486,7 @@ function ledger(t) {
 // when the machine is busy for a moment; every late try stays a miss. Misses are judged last, like the WAL targets
 // above: skipped when the machine was busy before, during or after, failed when it was quiet throughout.
 const budgetWatch = what => {
-  const watch = loadWatch();
+  const watch = loadWatch({ sample: () => machineLoad({ spawn: true }) });
   const misses = [];
   const miss = label => { misses.push(label); watch.missed(); };
   /** engine: the SYNK_CORTEX_NATIVE mode to call injectWorkerMemory(options) in. */

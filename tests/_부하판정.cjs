@@ -8,6 +8,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 /** 모든 코어가 지금까지 쓴 CPU 시간(ms)의 합 → { idle, all } */
 function cpuTimes() {
@@ -15,16 +16,19 @@ function cpuTimes() {
     ({ idle: sum.idle + x.idle, all: sum.all + x.user + x.nice + x.sys + x.idle + x.irq }), { idle: 0, all: 0 });
 }
 
-/** 부하를 한 번 잰다(1초) → { cpu, fsync }. 시험 안에서 부르므로 던지지 않는다.
+/** 부하를 한 번 잰다. 시험 안에서 부르므로 던지지 않는다.
  *  cpu: 이 프로세스가 1초 쉬는 동안의 전체 CPU 사용률(%)이라 다른 프로세스의 몫이다.
  *  fsync: 임시 볼륨에 쓴 작은 파일 다섯의 fsync 중앙값(ms)이라 디스크가 밀리는지 보여 준다.
+ *  spawn: 요청한 때만 Windows에서 where.exe를 다섯 번 띄운 시간의 중앙값(ms)을 더한다.
  *  못 잰 값은 null이고 바쁘다고 치지 않는다. 그래서 그 판에서 못 채운 목표는 건너뛰지 않고 실패로 남는다. */
-function machineLoad() {
+function machineLoad({ spawn = false } = {}) {
   const a = cpuTimes();
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
   const b = cpuTimes();
   const cpu = b.all > a.all ? Math.round(100 * (1 - (b.idle - a.idle) / (b.all - a.all))) : null;
-  return { cpu, fsync: fsyncMedian() };
+  const load = { cpu, fsync: fsyncMedian() };
+  if (spawn) load.spawn = spawnMedian();
+  return load;
 }
 
 /** 측정하는 동안 다른 프로세스가 쓴 CPU 몫을 재기 시작한다. 돌려준 함수를 부르면 그때까지의 { cpu, fsync: null }을 준다.
@@ -68,8 +72,30 @@ function fsyncMedian() {
   }
 }
 
-const loaded = (load) => load.cpu >= 50 || load.fsync >= 20;
-const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsync?.toFixed(1) ?? '?') + ' ms';
+// 우리 바이너리나 Node만 느려진 판은 실패로 남겨야 해서 Windows에 딸린 where.exe로 잰다.
+function spawnMedian() {
+  const root = process.env.SystemRoot;
+  if (process.platform !== 'win32' || !root || !/^[a-z]:[\\/]/i.test(root)) return null;
+  try {
+    const exe = path.join(root, 'System32', 'where.exe');
+    const times = [];
+    for (let i = 0; i < 5; i++) {
+      const start = performance.now();
+      const result = spawnSync(exe, ['/?'], { windowsHide: true, stdio: 'ignore', timeout: 10000 });
+      if (result.error || result.status === null) return null;
+      times.push(performance.now() - start);
+    }
+    return times.sort((x, y) => x - y)[2];
+  } catch {
+    return null;
+  }
+}
+
+// 이 PC에서 두 시간 동안 CPU가 95% 이상일 때는 178번 중 166번이 50ms 이상이었다.
+// CPU가 80% 미만일 때는 10번 중 한 번뿐이었고 나머지는 24~40ms였다.
+const loaded = (load) => load.cpu >= 50 || load.fsync >= 20 || load.spawn >= 50;
+const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsync?.toFixed(1) ?? '?') + ' ms'
+  + ('spawn' in load ? ', spawn ' + (load.spawn?.toFixed(1) ?? '?') + ' ms' : '');
 
 /** 시간을 재기 직전에 부른다. 측정 앞의 부하를 재고(1초), 측정하는 동안 다른 프로세스가 쓰는 CPU 몫을 재기 시작한다.
  *  missed(): 목표를 못 채운 그 자리에서 부른다. 측정하는 동안의 CPU 몫을 거기서 끊고 측정 뒤의 부하를 잰다(1초). 두 번째부터는 하는 일이 없다.
@@ -77,7 +103,7 @@ const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsyn
  *  진단 줄에 앞, 동안, 뒤의 값을 남긴다. 어느 때든 바빴으면 t.skip을 부르고 true를 돌려준다. 부른 쪽은 판정 없이 끝낸다.
  *  셋 다 한가했으면 false이고, 부른 쪽이 그 목표를 그대로 확인해 실패로 판정한다. t.skip 뒤에 깨진 확인은 TAP에 건너뜀으로 찍혀
  *  실패가 가려지므로, 못 채운 자리 뒤에도 확인이 남았으면 그 자리에서 missed()를 먼저 부르고 판정은 끝에서 한다.
- *  sample · meter: 부하를 재는 함수(기본 machineLoad · cpuWindow) — 이 도우미의 시험이 한가함과 바쁨을 고정할 때만 바꾼다. */
+ *  sample은 앞뒤의 부하를 재고(기본 machineLoad), meter는 측정하는 동안의 CPU 몫을 잰다(기본 cpuWindow). */
 function loadWatch({ sample = machineLoad, meter = cpuWindow } = {}) {
   const before = sample();
   const stop = meter();

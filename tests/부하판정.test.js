@@ -64,6 +64,16 @@ test('CPU 50% 이상이나 fsync 20ms 이상이면 바쁘다고 보고, 못 잰 
   assert.equal(loadText({ cpu: 12, fsync: null }), 'cpu 12%, fsync ? ms');
 });
 
+test('프로세스를 띄우는 데 50ms 이상 걸리면 바쁘고, 재지 않은 값은 표시하지 않는다', () => {
+  assert.equal(loaded({ ...한가, spawn: 49.9 }), false);
+  assert.equal(loaded({ ...한가, spawn: 50 }), true);
+  assert.equal(loaded({ ...한가, spawn: null }), false);
+  assert.equal(loaded(한가), false);
+  assert.equal(loadText({ ...한가, spawn: 24.12 }), 'cpu 12%, fsync 1.5 ms, spawn 24.1 ms');
+  assert.equal(loadText({ ...한가, spawn: null }), 'cpu 12%, fsync 1.5 ms, spawn ? ms');
+  assert.equal(loadText(한가), 'cpu 12%, fsync 1.5 ms');
+});
+
 test('임시 폴더를 못 쓰면 fsync를 null로 두고 던지지 않는다', () => {
   const 옛 = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP };
   const 없는곳 = path.join(os.tmpdir(), 'synk-load-missing-' + process.pid, 'inner');
@@ -93,6 +103,16 @@ test('앞, 동안, 뒤 가운데 한때만 바빠도 건너뛰고 true를 돌려
     assert.equal(loadWatch({ sample: 차례로(앞, 뒤), meter: 동안(사이) }).skipIfLoaded(t, '목표'), true);
     assert.equal(t.건너뜀.length, 1);
     assert.match(t.건너뜀[0], /^목표 not judged in a loaded run: loaded, before .+, during cpu \d+%, after /);
+  }
+});
+
+test('앞이나 뒤에 프로세스 띄우기만 느려도 건너뛰고, 셋 다 한가하면 그대로 판정한다', () => {
+  const 빠름 = { ...한가, spawn: 24.1 }, 느림 = { ...한가, spawn: 50 };
+  for (const [앞, 뒤, 바쁨] of [[느림, 빠름, true], [빠름, 느림, true], [빠름, 빠름, false]]) {
+    const t = 가짜t();
+    const 부하 = loadWatch({ sample: 차례로(앞, 뒤), meter: 동안(동안한가) });
+    assert.equal(부하.skipIfLoaded(t, '목표'), 바쁨);
+    assert.equal(t.건너뜀.length, 바쁨 ? 1 : 0);
   }
 });
 
@@ -131,6 +151,7 @@ test('측정하는 동안의 몫은 모든 코어의 바쁜 시간에서 이 프
 
 test('실제 부하 재기는 0~100의 CPU와 0 이상의 fsync를 돌려준다', () => {
   const 값 = machineLoad();
+  assert.equal('spawn' in 값, false);
   assert.ok(값.cpu === null || (Number.isInteger(값.cpu) && 값.cpu >= 0 && 값.cpu <= 100), JSON.stringify(값));
   assert.ok(Number.isFinite(값.fsync) && 값.fsync >= 0, JSON.stringify(값));
   const 끊기 = cpuWindow();
@@ -138,4 +159,21 @@ test('실제 부하 재기는 0~100의 CPU와 0 이상의 fsync를 돌려준다'
   const 사이 = 끊기();
   assert.ok(사이.cpu === null || (Number.isInteger(사이.cpu) && 사이.cpu >= 0 && 사이.cpu <= 100), JSON.stringify(사이));
   assert.equal(사이.fsync, null);
+});
+
+test('프로세스 띄우기를 요청하면 Windows에서만 걸린 시간을 돌려준다', () => {
+  const { spawn } = machineLoad({ spawn: true });
+  if (process.platform === 'win32') assert.ok(Number.isFinite(spawn) && spawn > 0);
+  else assert.equal(spawn, null);
+});
+
+test('SystemRoot가 없는 폴더를 가리키면 spawn을 null로 두고 던지지 않는다', () => {
+  const 옛 = process.env.SystemRoot;
+  try {
+    process.env.SystemRoot = path.join(os.tmpdir(), 'synk-load-missing-' + process.pid, 'inner');
+    assert.equal(machineLoad({ spawn: true }).spawn, null);
+  } finally {
+    if (옛 === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = 옛;
+  }
 });

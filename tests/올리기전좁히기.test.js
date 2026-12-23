@@ -313,6 +313,7 @@ test('시험목록글 — 실제 워크플로의 어느 줄이 바뀌어도, 시
 
 test('관문인가 — 올리기와 시험 도구를 불러들일 때 함께 실리는 저장소 모듈은 모두 관문이거나 핵심 경로다', () => {
   // 깨지면 관문 도구가 새 모듈을 부르기 시작한 것이다 — tools/lib/올리기전좁히기.cjs 관문경로들에 그 이름을 더한다
+  // .git 안의 것은 저장소 모듈이 아니다. tools/일꾼시험.js가 격리 사본에 먼저 불러오는 .git/worker-pc-modules.cjs가 여기 든다
   const 뿌리폴더 = path.resolve(__dirname, '..');
   const 글 = `const path = require('node:path');
     for (const p of ['tools/바로올리기.js', 'tools/lib/git-publish-core.cjs', 'tools/관련시험.js', 'tools/일꾼시험.js', 'tools/lib/올리기전좁히기.cjs']) require(path.resolve(p));
@@ -321,7 +322,7 @@ test('관문인가 — 올리기와 시험 도구를 불러들일 때 함께 실
       // ESM은 require.cache에 없다 — 검수증명.mjs부터 정적 import를 따라간다
       const esm = new Set([path.resolve('tools/lib/검수증명.mjs')]);
       for (const f of esm) for (const m of require('node:fs').readFileSync(f, 'utf8').matchAll(/^(?:import|export)\\b(?:[^;'"]*\\bfrom)?\\s*['"](\\.[^'"]+)['"]/gm)) esm.add(path.resolve(path.dirname(f), m[1]));
-      const 모듈 = [...new Set([...Object.keys(require.cache), ...esm])].map((p) => path.relative(process.cwd(), p).replace(/\\\\/g, '/')).filter((p) => !p.startsWith('..') && !p.includes('node_modules/'));
+      const 모듈 = [...new Set([...Object.keys(require.cache), ...esm])].map((p) => path.relative(process.cwd(), p).replace(/\\\\/g, '/')).filter((p) => !p.startsWith('..') && !p.startsWith('.git/') && !p.includes('node_modules/'));
       console.log(JSON.stringify({ 수: 모듈.length, esm: esm.size, 빠짐: 모듈.filter((p) => !관문인가(p) && !핵심승격경로인가(p)) }));
     });`;
   const r = JSON.parse(execFileSync(process.execPath, ['-e', 글], { cwd: 뿌리폴더, encoding: 'utf8', windowsHide: true }).trim().split('\n').at(-1));
