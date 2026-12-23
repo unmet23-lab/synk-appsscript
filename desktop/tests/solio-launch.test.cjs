@@ -1,5 +1,5 @@
 'use strict';
-// PC 앱이 켜질 때의 synk-solio: 주소와 원격 디버깅 거절(src/solio-launch.cjs), main.cjs · package.cjs의 연결(SOLIO_ONE_CLIENT.md 2.3 · 2.5).
+// PC 앱이 켜질 때의 synk-solio: 주소(백업 방 낱말, 웹에서 넣은 견적)와 원격 디버깅 거절(src/solio-launch.cjs), main.cjs · package.cjs의 연결(SOLIO_ONE_CLIENT.md 2.3 · 2.5).
 // 레지스트리의 실제 synk-solio 키는 건드리지 않는다. 등록은 포장된 판의 main.cjs만 하고, 여기서는 글자로만 본다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,6 +21,34 @@ test('synk-solio: only the last argument, only backup?topic=<one of the nine wor
   assert.equal(L.solioTopic([EXE, 'synk-solio:backup?topic=restore', '--other']), null, 'not the last argument');
   assert.equal(L.solioTopic([]), null);
   assert.equal(L.solioTopic(null), null);
+});
+
+const QUOTE = { industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 2, option: '토퍼', extra: 1000 };
+const quoteUrl = (q, head = 'SOLIO-QUOTE-1 ') => 'synk-solio:quote?q=' + encodeURIComponent(head + (typeof q === 'string' ? q : JSON.stringify(q)));
+test('synk-solio: 웹에서 넣은 견적은 견적 코드의 칸, 차례, 범위가 모두 맞을 때만 받는다', () => {
+  assert.deepEqual(L.solioQuote([EXE, '--', quoteUrl(QUOTE)]), QUOTE);
+  const jobOnly = { industry: 'flower', product: '', price: 0, quantity: 1, option: '', extra: 0 };
+  assert.deepEqual(L.solioQuote([EXE, '--', quoteUrl(jobOnly)]), jobOnly, '업종만 고른 손님');
+  assert.deepEqual(L.solioQuote([EXE, quoteUrl({ ...QUOTE, option: '', extra: 0 })]).option, '');
+  // 가장 긴 견적도 주소 한도 안에 들어온다
+  const longest = quoteUrl({ industry: 'flower', product: '가'.repeat(60), price: 9999999, quantity: 999, option: '나'.repeat(60), extra: 9999999 });
+  assert.ok(longest.length <= 2048, String(longest.length));
+  assert.ok(L.solioQuote([EXE, longest]));
+  for (const [bad, why] of [
+    [{ ...QUOTE, industry: 'bakery' }, '모르는 업종'], [{ ...QUOTE, price: -1 }, '음수 값'], [{ ...QUOTE, price: 1.5 }, '소수'], [{ ...QUOTE, price: 10000000 }, '너무 큰 값'], [{ ...QUOTE, price: '42000' }, '글자로 온 값'],
+    [{ ...QUOTE, quantity: 0 }, '수량 0'], [{ ...QUOTE, quantity: 1000 }, '수량 초과'], [{ ...QUOTE, product: ' 딸기' }, '앞 빈칸'], [{ ...QUOTE, product: '가'.repeat(61) }, '긴 이름'], [{ ...QUOTE, product: 7 }, '이름이 숫자'],
+    [{ ...QUOTE, product: '딸기\u202e케이크' }, '방향 바꿈 문자'], [{ ...QUOTE, product: '딸기\n케이크' }, '줄바꿈'], [{ ...QUOTE, product: '\ud800' }, '반쪽 글자'],
+    [{ ...QUOTE, option: '' }, '이름 없는 추가금'], [{ ...QUOTE, product: '' }, '상품 없이 값'], [{ ...QUOTE, more: 1 }, '모르는 칸'],
+    [{ product: '딸기', industry: 'cake', price: 1, quantity: 1, option: '', extra: 0 }, '칸 차례'], ['{"industry": "cake"}', '모양이 다른 글'], ['null', 'null'], ['[]', '목록'], ['', '빈 글'],
+  ]) assert.equal(L.solioQuote([EXE, quoteUrl(bad)]), null, why);
+  assert.equal(L.solioQuote([EXE, quoteUrl(QUOTE, 'SOLIO-QUOTE-2 ')]), null, '다른 판');
+  assert.equal(L.solioQuote([EXE, quoteUrl(QUOTE), '--other']), null, '마지막 인자가 아니다');
+  assert.equal(L.solioQuote([EXE, quoteUrl(QUOTE) + '&x=1']), null);
+  assert.equal(L.solioQuote([EXE, 'synk-solio:quote?q=%']), null, '풀리지 않는 주소');
+  assert.equal(L.solioQuote([EXE, 'synk-solio:quote?q=' + 'a'.repeat(2100)]), null, '너무 긴 주소');
+  assert.equal(L.solioQuote([EXE, 'synk-solio:open']), null, '앱만 여는 주소');
+  assert.equal(L.solioQuote(null), null);
+  assert.equal(L.solioTopic([EXE, '--', quoteUrl(QUOTE)]), null, '백업 방 낱말로 읽히지 않는다');
 });
 
 test('debug switches: remote debugging, with -- · - · / heads, before the -- separator; the Node inspector stays for the package QA tools', () => {
@@ -47,7 +75,11 @@ test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, th
   // second-instance: --office-unhook은 그대로 먼저, 그다음 platform은 synk-solio 인자를 읽는다
   const second = MAIN.match(/app\.on\('second-instance',\(_event,argv\)=>\{([^\n]*)\}\);/)?.[1] || '';
   assert.ok(second.indexOf("argv.includes('--office-unhook'))return;") >= 0 && second.indexOf("argv.includes('--office-unhook'))return;") < second.indexOf('receiveSolioTopic(argv)'), second);
-  assert.match(second, /if\(runtime\.clientId==='platform'\)\{if\(!receiveSolioTopic\(argv\)\)requestPlatformWindow\(\);return;\}/);
+  assert.match(second, /if\(runtime\.clientId==='platform'\)\{if\(!receiveSolioTopic\(argv\)&&!receiveSolioQuote\(argv\)\)requestPlatformWindow\(\);return;\}/);
+  // 웹에서 넣은 견적은 창을 열고 화면에 넘기기만 한다. 앱을 처음 켤 때도 같은 행동이고, 백업 방 낱말을 읽기 전에 둔다
+  assert.match(MAIN, /function receiveSolioQuote\(argv\)\{\s*const quote=runtime\.clientId==='platform'&&!smoke\?solioQuote\(argv\):null;\s*if\(quote\)requestPlatformWindow\(\{type:'fill-store',quote\}\);\s*return Boolean\(quote\);\s*\}/);
+  const first = MAIN.indexOf("if(firstQuote){pendingDesktopAction={type:'fill-store',quote:firstQuote};autostartHidden=false;}");
+  assert.ok(first > 0 && first < MAIN.indexOf('const firstScreen=smoke?'), '첫 실행');
   // 로그인 없이 비상 창을 여는 길은 낱말을 받은 뒤 30분뿐이다
   assert.match(MAIN, /const SOLIO_ASK_FOR=30\*60000;/);
   assert.match(MAIN, /return asked\?solioBackup\(\)\.openWindow\(null,\{anyone:true\}\):\{ok:false,code:'SIGN_IN_REQUIRED'\};/);

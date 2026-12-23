@@ -107,6 +107,9 @@ test('공백과 결합 이모지, 무료 글자 수의 경계와 기존 레터�
     }
   }
   assert.equal(organize(complete,{pricing:'레터링 추가금: 3,000원'},{...rule,freeLetters:0},now).review,false);
+  // 콜론 없이 적은 추가금은 레터링이 있는 주문에서만 무료 기준과 대조한다
+  const plain=order=>organize(order,{pricing:'레터링 추가금 3,000원'},{...rule,freeLetters:5},now).review;
+  assert.deepEqual([plain(complete),plain(text)],[false,true]);
 });
 test('이번 주문에 적용한 기준은 다른 주문과 재시작에 남지 않는다',async t=>{
   const {root,call}=create(t);

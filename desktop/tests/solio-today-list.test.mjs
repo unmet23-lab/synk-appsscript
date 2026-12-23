@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  TODAY_SOURCES, LIST_BANDS, ITEM_ID, TITLE_MAX, ACTS_MAX, LEDGER_DAYS, LEDGER_MAX, COPY_GUARD_MS, CANON_FIELDS,
+  TODAY_SOURCES, LIST_BANDS, ITEM_ID, TITLE_MAX, ACTS_MAX, LEDGER_DAYS, LEDGER_MAX, COPY_GUARD_MS, CANON_FIELDS, canonFillOf,
   placeWords, hashText, safeKey, cutTitle, dayWords, validateItem, degradeItem, rememberCheck, keptVerdicts, KEPT_ROWS, UNSET_WORDS, fromCheck, CHECK_SAY, queueFp, fromQueue, doneForQueue,
   opsFp, fromOps, fromCollect, fromSetup, ledgerOf, ledgerPrune, ledgerMark, ledgerDrop, listHead, busyKey, buildTodayModel, buildTodayList, nextAfter,
 } from '../renderer/solio-today-list.mjs';
@@ -501,6 +501,33 @@ test('처음 할 일: 줄에는 짧은 글이 서고, 사업계획서 심사는 
   assert.deepEqual(ids(fromSetup({ setups: plan, firstrunDue: true })), ['setup:firstrun'], '처음 안내가 곧 묻는다');
   // 목록의 좁은 칸에 들어가는 길이다
   for (const i of fromSetup({ canon: { ok: true, canon: {} }, setups: [SETUPS[0]], opsNoFolder: true, firstrunDue: true })) assert.ok(i.line.length <= 24, i.line);
+});
+
+/* 웹에서 넣은 견적 한 건(synk.im 솔리오 쪽의 「PC 앱에서 이어 쓰기」, 2026-12-23) */
+const WEB_QUOTE = (over = {}) => ({ industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 2, option: '레터링', extra: 3000, ...over });
+test('웹에서 넣은 견적은 가게 정보 세 칸의 글이 된다. 손님 칸은 비워 두고, 케이크는 크기를 뺀 이름이 상품이다', () => {
+  assert.deepEqual(canonFillOf(WEB_QUOTE()), { oneLiner: '케이크 공방', products: '딸기 케이크, 레터링', pricing: '딸기 케이크 1호 42,000원, 레터링 추가금 3,000원' });
+  assert.deepEqual(canonFillOf(WEB_QUOTE({ industry: 'flower', product: '장미 다발 1호', price: 35000, option: '', extra: 0 })),
+    { oneLiner: '꽃집', products: '장미 다발 1호', pricing: '장미 다발 1호 35,000원' }, '크기를 떼는 것은 케이크뿐이다');
+  assert.deepEqual(canonFillOf(WEB_QUOTE({ product: '', price: 0, option: '', extra: 0 })), { oneLiner: '케이크 공방', products: '', pricing: '' }, '업종만 골랐다');
+  assert.equal(canonFillOf(WEB_QUOTE({ option: '레터링 추가금' })).pricing, '딸기 케이크 1호 42,000원, 레터링 추가금 3,000원', '추가금을 두 번 적지 않는다');
+  assert.equal(canonFillOf(WEB_QUOTE({ price: 0, extra: 0 })).pricing, '', '값이 없는 상품에 0원을 적지 않는다');
+  assert.deepEqual(['cake', 'flower', 'nail', 'photo', 'cup'].map(industry => canonFillOf(WEB_QUOTE({ industry })).oneLiner), ['케이크 공방', '꽃집', '네일샵', '사진관', '주문 제작 공방']);
+  for (const bad of [null, [], {}, WEB_QUOTE({ industry: 'toString' })]) assert.equal(canonFillOf(bad), null);
+  for (const f of CANON_FIELDS) assert.ok(String(canonFillOf(WEB_QUOTE({ product: '가'.repeat(60), option: '나'.repeat(60), price: 9999999, extra: 9999999 }))[f.key] || '').length <= f.max, f.key);
+});
+
+test('처음 할 일: 웹에서 넣은 값이 적힌 폼은 글만 다른 같은 줄이고, 손님 칸이 적혀 있으면 비었다고 말하지 않는다', () => {
+  const values = canonFillOf(WEB_QUOTE()), of = (form, canon = {}) => fromSetup({ setups: [], canon: { ok: true, canon }, form: { typing: true, values, ...form } })[0];
+  const web = of({ web: true }), typed = of({});
+  assert.deepEqual(validateItem(web), []);
+  assert.deepEqual([web.id, web.title, web.fp], [typed.id, typed.title, typed.fp]);
+  assert.deepEqual([web.line, typed.line], ['웹에서 적은 내용을 확인합니다.', '네 칸만 적으면 됩니다.']);
+  // 가장 작은 창(960)에서는 친구 이름 뒤로 열일곱 자까지 보인다
+  assert.ok(web.line.length <= 17, web.line);
+  assert.equal(web.detail.lead, '웹에서 적은 내용이 채워져 있습니다. 비어 있는 손님 칸을 채우고 바꿀 곳을 고친 뒤 저장하면 됩니다.');
+  assert.equal(of({ web: true }, { audience: { targetCustomers: '돌잔치 앞둔 부모' } }).detail.lead, '웹에서 적은 내용이 채워져 있습니다. 바꿀 곳을 고친 뒤 저장하면 됩니다.');
+  assert.deepEqual([web.detail.acts[0].disabled, web.detail.fields.map(f => f.value)], [false, ['케이크 공방', '', values.products, values.pricing]]);
 });
 
 test('처음 할 일: 적기 시작한 폼은 서는 조건이 풀려도 남고, 적은 값과 다른 곳의 글을 보인다', () => {

@@ -4,7 +4,7 @@
 // 1440×940과 960×680(창의 가장 작은 크기), 오늘 자리가 좁은 390×844에서 다크(기본)와 라이트를 찍는다.
 // 누름은 모두 사람처럼 한다: 손 밑에 있는지 본 뒤 초점을 두고 Enter, J와 K, Ctrl Enter, 오른쪽 클릭, Esc.
 // 캡처마다 capture가 가로 넘침과 창 밖 글을 재고, 흐름이 끝나면 이 흐름의 콘솔 오류와 바깥 요청이 0인지 본다.
-// ORB_QA_TODAY_PART=usual,full,done,first,places,rooms,collect,auto,fail,restart 처럼 주면 그 흐름만 돈다.
+// ORB_QA_TODAY_PART=usual,full,done,first,web,places,rooms,collect,auto,fail,restart 처럼 주면 그 흐름만 돈다.
 
 // 오늘과 자리 셋을 읽는 도우미. 일감, 처음 안내, 알림 흐름(solio-todo, solio-firstrun, solio-inbox의 browser-qa)도 이것으로 읽는다
 const ROOT = '#portal-entry [data-room=solio-oneclick] [data-tl]';
@@ -436,6 +436,51 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     await key(w, 'Escape'); await wait(400);
     const t7 = await poll(() => look(w), x => x.today, { timeout: 4000 });
     check('today 처음 안내 opens over 오늘 with its own back button and Esc returns to 오늘', !!gRow && gp && t6.subnav?.back === '오늘' && t6.subnav?.here === '처음 안내' && t7.today, { t6: t6.subnav, places: t6.places, focus: t7.focus });
+    w.win.destroy();
+  }
+
+  /* ── 4-1. 웹에서 넣은 견적(2026-12-23): 본체가 넘긴 값이 첫 할 일의 빈 칸에 적혀 서고, 저장은 사람이 누른다 ── */
+  if (part('web')) {
+    const { w, ok } = await day('first', { sched: 'fresh', firstrun: true });
+    const send = over => w.js('window.__orbFixture.desktopAction(' + JSON.stringify({ type: 'fill-store', quote: { industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 1, option: '레터링', extra: 3000, ...over } }) + ')');
+    const four = () => w.js(`[...document.querySelectorAll(${JSON.stringify(ROOT + ' [data-field]')})].map(i=>i.value)`);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const PRICE = '딸기 케이크 1호 42,000원, 레터링 추가금 3,000원';
+    // 빈 가격 칸에 커서만 두고 있어도 웹에서 온 값이 그 칸에 바로 보인다
+    await press(w, C('row:setup:canon'));
+    const held = await w.js(`(()=>{const i=document.querySelector(${JSON.stringify(ROOT + ' [data-field="pricing"]')});i?.focus();return !!i&&document.activeElement===i;})()`);
+    await send({ product: '치즈 케이크 1호', price: 39000, option: '', extra: 0 });
+    const f0 = await poll(four, x => !!x[2], { timeout: 4000 });
+    check('today a quote also shows in the empty field that holds the cursor', held && f0[3] === '치즈 케이크 1호 39,000원', { held, f0 });
+    // 다른 자리를 보고 있어도 오늘로 옮겨 적는다
+    const away = await press(w, PLACE('setup'));
+    await poll(() => look(w), v => !v.today && !!v.shop, { timeout: 4000 });
+    await send();
+    const v1 = await poll(() => look(w), x => x.today && !!x.detail?.pre.includes('케이크 공방'), { timeout: 5000 }), f1 = await four();
+    check('today a quote typed on the web opens 오늘 with the empty store fields filled, and nothing is saved yet', ok && away && v1.sel === 'setup:canon' && v1.rows[0]?.line === '웹에서 적은 내용을 확인합니다.'
+      && same(f1, ['케이크 공방', '', '딸기 케이크, 레터링', PRICE]) && !(await callsOf(w, /^canon-save$/)).length, { row: v1.rows[0], sel: v1.sel, lead: v1.detail?.lead, f1 });
+    await shots(w, 'web');
+    // 창의 가장 작은 크기에서도 「저장하기」는 밀지 않고 보인다
+    await resize(w, 960, 680); await settle(w);
+    const go = await w.js(`(()=>{const p=document.querySelector(${JSON.stringify(ROOT + ' .tl-detail')}),b=p?.querySelector('.d-btns .go'),f=document.querySelector(${JSON.stringify(ROOT + ' .tl-foot')});if(!b)return null;
+      p.scrollTop=0;const r=b.getBoundingClientRect(),q=p.getBoundingClientRect();return {text:b.textContent,top:Math.round(r.top),bottom:Math.round(r.bottom),pane:Math.round(q.bottom),foot:f&&f.getClientRects().length?Math.round(f.getBoundingClientRect().top):innerHeight};})()`);
+    check('today 저장하기 of the filled form is on the first view of the smallest window', !!go && go.bottom <= Math.min(go.pane, go.foot), go);
+    await resize(w, 1440, 940); await settle(w);
+    // 사람이 고친 칸은 웹에서 다시 넘어와도 그대로이고, 저장은 Ctrl Enter를 눌러야 간다
+    await w.js(`(()=>{const i=document.querySelector(${JSON.stringify(ROOT + ' [data-field="targetCustomers"]')});i.focus();return document.activeElement===i;})()`);
+    w.win.webContents.insertText('돌잔치 앞둔 부모'); await wait(220);
+    await send({ product: '치즈 케이크 2호', price: 52000, option: '', extra: 0 });
+    const f2 = await poll(four, x => /치즈/.test(x[2] || ''), { timeout: 4000 });
+    check('today a second quote replaces only what came from the web and keeps what the person typed', same(f2, ['케이크 공방', '돌잔치 앞둔 부모', '치즈 케이크', '치즈 케이크 2호 52,000원']), f2);
+    await w.js(`(()=>{document.querySelector(${JSON.stringify(ROOT + ' [data-field="targetCustomers"]')}).focus();return true;})()`);
+    await combo(w, 'Return', ['control']);
+    const v3 = await poll(() => look(w), x => x.today && !x.rows.some(r => r.id === 'setup:canon'), { timeout: 5000 });
+    check('today the person saves the filled form once and the row leaves', !v3.rows.some(r => r.id === 'setup:canon') && (await callsOf(w, /^canon-save$/)).length === 1, { rows: v3.rows.map(r => r.id), toast: v3.toast });
+    // 이미 적힌 가게 정보는 바꾸지 않고 한 줄로 알린다
+    await send();
+    const v4 = await poll(() => look(w), x => /그대로 두었습니다/.test(x.toast), { timeout: 4000 });
+    check('today a quote for a store that is already written changes nothing and says so', /^가게 정보가 이미 채워져 있어 바꾸지 않고 그대로 두었습니다\.$/.test(v4.toast) && !v4.rows.some(r => r.id === 'setup:canon'), { toast: v4.toast, rows: v4.rows.map(r => r.id) });
+    await shots(w, 'web-kept', { light: false, sizes: [[1440, 940]] });
     w.win.destroy();
   }
 

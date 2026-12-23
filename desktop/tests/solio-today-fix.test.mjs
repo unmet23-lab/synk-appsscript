@@ -157,14 +157,16 @@ async function enter(t, box) {
       pcProfile: { snapshot: async () => ({ ok: true, profile: null }), again: async () => ({ ok: true, profile: null }), seen: async () => ({ ok: true }), openStorage: async () => ({ ok: true }) },
     },
     office,
+    ...(box.desktop ? { onDesktopAction: cb => { box.desktop = cb; return () => {}; } } : {}),
     ...(box.canon !== undefined ? { solioCanon: { snapshot: async () => structuredClone(box.canon), save: async p => { (box.saved ||= []).push(structuredClone(p)); return box.save ? box.save(p) : { ok: true }; }, onChanged: () => () => {} } } : {}),
   };
   const storage = memoryStorage();
   if (box.greeted) storage.setItem('synk.solio.firstrun.' + ACCOUNT, JSON.stringify({ v: 1, at: T0 - 10 * D, plan: 'skip', team: null, backup: null }));
-  const env = { storage, setTimeout: (fn, ms) => { const id = setTimeout(fn, ms > 5000 ? 60000 : 0); ids.push(id); return id; }, clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
+  const env = { storage, now: () => Date.now() + (box.late || 0), setTimeout: (fn, ms) => { const id = setTimeout(fn, ms > 5000 ? 60000 : 0); ids.push(id); return id; }, clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
   const face = createOrbFaceController({ view, options: opts, env });
   t.after(() => face.dispose());
   await settle();
+  box.before?.();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
   return { face, view, calls, box, room: () => view.last().room };
@@ -273,6 +275,36 @@ test('컨트롤러: 내 가게 정보가 비어 있으면 네 칸을 그 자리�
   const filled = await enter(t, { collect: collectSnap({ on: false }), canon: { ...empty, canon: { version: 2, identity: { oneLiner: '도자기 구독' } }, readiness: { percent: 20 } } });
   await until(() => rowIn(filled, 'setup:collect'), '자료 모으기 줄이 서지 않았습니다');
   assert.equal(rowIn(filled, 'setup:canon'), null);
+});
+
+test('컨트롤러: 웹에서 넣은 견적은 로그인 전에 와도 들어온 뒤 첫 할 일에 적히고, 다른 방이나 다른 공간에 있으면 오늘로 옮긴다', async t => {
+  const quote = { industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 1, option: '', extra: 0 };
+  const empty = { ok: true, canon: { version: 2 }, expectedVersion: 2, sessionStamp: 's1', readiness: { percent: 0 }, bizplanAvailable: false };
+  const values = h => list(h).detail.fields.map(f => f.value);
+  const box = { collect: collectSnap({ on: false }), canon: empty, greeted: true, desktop: true };
+  box.before = () => box.desktop({ type: 'fill-store', quote });
+  const h = await enter(t, box);
+  await until(() => list(h)?.detail?.fields?.[0].value, '로그인 전에 온 값이 적히지 않았습니다');
+  assert.deepEqual([h.room().prog, list(h).sel, values(h)], ['oneclick', 'setup:canon', ['케이크 공방', '', '딸기 케이크', '딸기 케이크 1호 42,000원']]);
+  assert.equal(box.saved, undefined, '저장은 사람이 누른다');
+  // 설정 방에 있으면 오늘로 옮겨 새 값을 적는다
+  assert.equal(h.face.handle('prog', 'subs'), true);
+  await settle();
+  assert.equal(h.room().prog, 'subs');
+  box.desktop({ type: 'fill-store', quote: { ...quote, product: '치즈 케이크 2호', price: 52000 } });
+  await until(() => h.room()?.prog === 'oneclick' && values(h)[2] === '치즈 케이크', '오늘로 옮겨 적지 않았습니다');
+  assert.equal(values(h)[3], '치즈 케이크 2호 52,000원');
+  // 모양이 다른 행동은 받지 않는다
+  box.desktop({ type: 'fill-store', quote: { industry: 'x' } });
+  await settle();
+  assert.equal(values(h)[2], '치즈 케이크');
+});
+
+test('컨트롤러: 웹에서 넣은 견적은 30분이 지나면 나중에 들어온 계정에 적지 않는다', async t => {
+  const box = { collect: collectSnap({ on: false }), canon: { ok: true, canon: { version: 2 }, expectedVersion: 2, sessionStamp: 's1', readiness: { percent: 0 }, bizplanAvailable: false }, greeted: true, desktop: true };
+  box.before = () => { box.desktop({ type: 'fill-store', quote: { industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 1, option: '', extra: 0 } }); box.late = 31 * 60e3; };
+  const h = await enter(t, box);
+  assert.deepEqual((await choose(h, 'setup:canon')).fields.map(f => f.value), ['', '', '', '']);
 });
 
 test('컨트롤러: 보낼 답장 초안은 문의 줄에서 복사하고 결과 한 줄이 남으며, 보냈어요로 끝내고 되돌릴 수 있다', async t => {

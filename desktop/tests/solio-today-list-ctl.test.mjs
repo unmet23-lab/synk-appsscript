@@ -273,6 +273,80 @@ test('정본 폼: 적기 시작한 줄은 조건이 풀려도 남고, 칸을 모
   assert.equal(h.type('nope', 'x'), false);
 });
 
+/* 웹에서 넣은 값(prefill, 2026-12-23). 실제 정본의 자리로 시험한다 */
+const WEB = { oneLiner: '케이크 공방', products: '딸기 케이크, 레터링', pricing: '딸기 케이크 1호 42,000원, 레터링 추가금 3,000원' };
+const webCanon = (v = {}, version = 3) => ({ ok: true, expectedVersion: version, sessionStamp: 's1',
+  canon: { version, identity: { oneLiner: v.oneLiner || '' }, audience: { targetCustomers: v.targetCustomers || '' }, essence: { products: v.products || '', pricing: v.pricing || '' } } });
+const fourOf = h => ['oneLiner', 'targetCustomers', 'products', 'pricing'].map(h.value);
+const fill = (h, values = WEB) => { const ok = h.ctl.prefill(values); h.draw(); return ok; };
+test('웹에서 넣은 값: 빈 칸에만 미리 적고, 사람이 저장을 누른 때에만 한 번 보낸다', async () => {
+  const sent = [];
+  const h = formRig({ canonSave: input => { sent.push(input); h.canon = webCanon({ ...WEB, oneLiner: '망원동 케이크 공방', targetCustomers: '돌잔치 앞둔 부모' }, 4); h.filled = true; return { ok: true, canon: h.canon.canon }; } });
+  h.canon = webCanon({ targetCustomers: '돌잔치 앞둔 부모' });
+  assert.equal(fill(h), true);
+  assert.deepEqual(fourOf(h), ['케이크 공방', '돌잔치 앞둔 부모', WEB.products, WEB.pricing]);
+  assert.deepEqual([h.scene.sel, h.scene.detail.acts[0].off, sent.length, h.scene.toast], ['setup:canon', false, 0, null]);
+  h.type('oneLiner', '망원동 케이크 공방');
+  h.c('act:setup:canon:save'); await tick();
+  assert.deepEqual(sent, [{ canon: { identity: { oneLiner: '망원동 케이크 공방' }, essence: { products: WEB.products, pricing: WEB.pricing } }, expectedVersion: 3, sessionStamp: 's1' }]);
+  assert.deepEqual([h.rows(), h.scene.toast.text], [[], LIST_TEXT.saved]);
+});
+
+test('웹에서 넣은 값: 저장된 글과 적던 글은 그대로 두고, 다시 넘기면 손대지 않은 칸만 새 값이 되며, 바꿀 칸이 없으면 알림으로 말한다', () => {
+  const h = formRig({});
+  h.canon = webCanon({ oneLiner: '망원동 사진관' }); h.draw();
+  h.type('products', '가족사진');
+  fill(h);
+  assert.deepEqual(fourOf(h), ['망원동 사진관', '', '가족사진', WEB.pricing]);
+  fill(h, { ...WEB, pricing: '치즈 케이크 1호 39,000원' });
+  assert.deepEqual([fourOf(h), h.scene.toast], [['망원동 사진관', '', '가족사진', '치즈 케이크 1호 39,000원'], null]);
+  h.type('pricing', '치즈 케이크 1호 40,000원');
+  fill(h);
+  assert.deepEqual([h.value('pricing'), h.scene.toast], ['치즈 케이크 1호 40,000원', { text: LIST_TEXT.webKept, undo: false }]);
+});
+
+test('웹에서 넣은 값: 정본을 읽은 뒤에 적고, 나중으로 넘긴 줄도 다시 서며, 좁은 창에서는 그 줄을 연다', () => {
+  const h = formRig({});
+  h.canon = webCanon(); h.draw();
+  h.c('act:setup:canon:later');
+  assert.equal(h.rows().includes('setup:canon'), false);
+  h.ctl.handle({ act: 'size', narrow: true });
+  h.canon = { ok: false, code: 'NETWORK' };
+  fill(h);
+  assert.equal(h.rows().includes('setup:canon'), false, '읽지 못한 동안에는 세우지 않는다');
+  h.canon = webCanon(); h.draw();
+  assert.deepEqual([h.rows()[0], h.scene.sel, h.scene.open, h.value('oneLiner')], ['setup:canon', 'setup:canon', true, '케이크 공방']);
+  // 다음에 그릴 때 다시 적지 않는다. 지운 칸은 지운 채로 있다
+  h.type('oneLiner', ''); h.draw();
+  assert.equal(h.value('oneLiner'), '');
+});
+
+test('웹에서 넣은 값: 저장이 겹치면 다른 곳에서 그 사이 적은 글을 살리고, 사람이 고친 칸은 전처럼 지킨다', async () => {
+  const sent = [];
+  const h = formRig({ canonSave: input => { sent.push(input); return sent.length === 1 ? { ok: false, code: 'VERSION_CONFLICT', canon: webCanon({ oneLiner: '다른 PC의 하는 일', pricing: '다른 PC의 가격' }, 9).canon } : { ok: false, code: 'NETWORK' }; } });
+  h.canon = webCanon(); fill(h);
+  h.type('oneLiner', '망원동 케이크 공방');
+  h.c('act:setup:canon:save'); await tick();
+  const other = k => h.scene.detail.fields.find(x => x.key === k).other;
+  assert.deepEqual([h.value('pricing'), other('pricing')], ['다른 PC의 가격', ''], '웹에서 와서 손대지 않은 칸');
+  assert.deepEqual([h.value('oneLiner'), other('oneLiner'), h.value('products')], ['망원동 케이크 공방', '다른 곳에서 적은 글: 다른 PC의 하는 일', WEB.products]);
+  h.c('act:setup:canon:save'); await tick();
+  assert.deepEqual([sent[1].expectedVersion, sent[1].canon.essence], [9, { products: WEB.products, pricing: '다른 PC의 가격' }]);
+  // 살린 글은 웹에서 다시 넘겨 와도 그대로다
+  fill(h, { ...WEB, pricing: '치즈 케이크 1호 39,000원' });
+  assert.equal(h.value('pricing'), '다른 PC의 가격');
+});
+
+test('웹에서 넣은 값: 계정이 바뀌면 남지 않고, 계정이 없으면 받지 않는다', () => {
+  const h = formRig({});
+  h.canon = { ok: false }; fill(h);
+  h.account = 'b2'; h.canon = webCanon(); h.draw();
+  assert.deepEqual(fourOf(h), ['', '', '', '']);
+  assert.equal(h.ctl.prefill(null), false);
+  h.account = null;
+  assert.equal(h.ctl.prefill(WEB), false);
+});
+
 /* ── 고르기와 키 ── */
 test('위아래 키는 보이는 차례를 옮기고 끝에서 멈추며, Ctrl Enter는 노란 단추를 누른다', async () => {
   const h = rig({ cards: [work('task:t1:failed', '첫 일'), work('task:t2:failed', '둘째 일')], opsCards: [{ id: 't1', kind: 'tax', title: '부가세', detail: '영수증', choices: [{ id: 'ready', label: '준비했어요' }] }], run: { queue: () => ({ ok: true, note: '다시 시작했습니다.' }) } });

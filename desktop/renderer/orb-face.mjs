@@ -21,6 +21,7 @@ import { TODAY_CHECKUP_STEPS, TODAY_GROUPS, TODAY_ROW_NAME, todayOfficeSteps, op
 import { TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAutoRun, noteAutoStart, noteRunDone, justSaid, scheduleLine, clockWords, saveSettings, answerAsk, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf, scheduleLevel, saveLevel, extraDue, noteExtraDone, guardNextAt, guardSlotNextAt, EXTRA_TIMING } from './solio-today-schedule.mjs';
 import { safeKey, doneForQueue, joinStates } from './solio-today-list.mjs';
 import { createTodayListCtl } from './solio-today-list-ctl.mjs';
+import { canonFillOf } from './solio-today-list.mjs';
 import { createPlanCtl } from './solio-plan-ctl.mjs';
 import { createHandCtl } from './solio-hand-ctl.mjs';
 import { officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, VIEW_KEY, viewOf, SAY_MS, BOT_ORDER, isBot, checkBot, collectBot, inboxBot, fullName, lvChangeText, levelOf } from './solio-office-model.mjs';
@@ -699,12 +700,14 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const embedOff = [];
   // 본체의 단축 동작. 지금은 트레이 줄이 보내는 {type:'open-space', space:'workspace'} 하나만 받는다(4단계 구현 설계 3.5)
   if (typeof options.onDesktopAction === 'function') {
-    try { const off = options.onDesktopAction(action => { if (action && typeof action === 'object' && action.type === 'open-space' && slotOf(action.space)) openFromMain(action.space); else if (action && typeof action === 'object' && action.type === 'open-backup') openBackupFromMain(action.topic); else if (action && typeof action === 'object' && action.type === 'command-menu') openPaletteFromMain(); }); if (typeof off === 'function') embedOff.push(off); } catch { /* 본체 알림 없이도 연다 */ }
+    try { const off = options.onDesktopAction(action => { if (action && typeof action === 'object' && action.type === 'open-space' && slotOf(action.space)) openFromMain(action.space); else if (action && typeof action === 'object' && action.type === 'open-backup') openBackupFromMain(action.topic); else if (action && typeof action === 'object' && action.type === 'fill-store') fillStoreFromMain(action.quote); else if (action && typeof action === 'object' && action.type === 'command-menu') openPaletteFromMain(); }); if (typeof off === 'function') embedOff.push(off); } catch { /* 본체 알림 없이도 연다 */ }
   }
   /* 한 몸(11-26, SOLIO_ONE_CLIENT.md 2.2 · 2.5): 백업 방 안의 엔진 화면 자리. 본체가 호스트 · 화면이 바뀌었다고 알리면 다시 읽는다.
    * pendingBackupTopic은 synk-solio 낱말로 연 방의 낱말이다(들어온 뒤, 방을 볼 계정인지 읽힌 뒤에 연다).
    * 그 방을 열 수 없을 때의 「백업 창 따로 열기」 한 줄은 둘이다. aloneAskAt은 로그아웃 화면 위의 줄을 세운 때이고, aloneApp은 방이 없는 계정의 줄이다({ at, account }).
    * 둘을 따로 두어 앞 로그아웃의 줄이 들어온 계정에, 앞 계정의 줄이 다른 계정에 번지지 않게 한다(카본 workbackup-solio-one-ui-20261127 A2). doorSent는 마지막으로 보낸 자리다 */
+  // pendingFill은 웹에서 넣은 견적 한 건으로 첫 할 일에 미리 적을 값이다(2026-12-23). 들어와 솔리오에 서면 오늘을 열고 넘긴다. 백업 낱말처럼 30분만 든다
+  let pendingFill = null, fillDrain = null;
   let pendingBackupTopic = null, aloneAskAt = 0, aloneApp = null, doorSent = '', backupDrain = null, drainReadAt = -Infinity;
   /* 「한 번에 처리」 카드에서 「보호 시작」 · 「이 PC로 옮겨 오기」를 누른 표시 { account, at }. 본체가 방 안 첫 시작 화면을 연 뒤 그 방으로 데려가고 지운다(Fable -r2 FA1 · FA3) */
   let backupStartAsk = null;
@@ -4288,6 +4291,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     syncBackupDoor(scene);
     syncWorkflowBoardDoor(scene);
     // synk-solio 낱말로 연 방은 그리기가 끝난 뒤에 잇는다(그리기 안에서 다시 그리지 않게)
+    if (pendingFill && !fillDrain) fillDrain = setTimer(() => { fillDrain = null; if (drainStoreFill()) render(); }, 0);
     if (pendingBackupTopic && !backupDrain) backupDrain = setTimer(() => { backupDrain = null; if (drainBackupTopic()) render(); }, 0);
     syncClock(scene);
     syncSchedule();
@@ -4482,6 +4486,26 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     aloneAskAt = 0;
     drainBackupTopic();
     render();
+  }
+  /* 본체가 웹에서 넣은 견적 한 건을 넘겼다. 들어오기 전이면 들어온 뒤에 오늘을 열고 첫 할 일의 빈 칸에 미리 적는다. 저장은 사람이 누른다 */
+  function fillStoreFromMain(quote) {
+    const values = disposed ? null : canonFillOf(quote);
+    if (!values) return;
+    pendingFill = { values, at: now() };
+    if (legacyKind && clientMode() === 'legacy') closeLegacy({ silent: true });
+    drainStoreFill();
+    render();
+  }
+  /* 넘겼거나 솔리오로 돌아오기 시작했으면 true. 기다리는 동안에는 다음 그리기가 다시 부른다 */
+  function drainStoreFill() {
+    const state = machine.read();
+    if (pendingFill && now() - pendingFill.at >= BACKUP_ALONE_FOR) pendingFill = null;
+    if (!pendingFill || disposed || clientMode() !== 'app' || orbTarget === 'inside' || !state.accountKey || !memberShown(state) || busyAction !== null) return false;
+    if (space !== 'solio') { enterSpace('solio', { fromSwitch: true }); return true; }
+    if (!roomGo('oneclick')) return false;
+    listCtl.prefill(pendingFill.values);
+    pendingFill = null;
+    return true;
   }
   /* 방이 없는 계정의 줄: 그 줄을 세운 계정이 지금 들어와 있고, 그 계정의 지금 답도 방이 없다고 할 때만(30분) */
   function aloneAppShown(state) {

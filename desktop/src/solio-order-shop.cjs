@@ -4,7 +4,25 @@
 // amount, an approximate price or an unrecognised calendar never opens a slot.
 const pad=n=>String(n).padStart(2,'0');
 const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).filter(Boolean);
+// 첫 할 일의 가격 칸은 한 줄이라 쉼표로 이어 적는다. 조각마다 「가게 상품(크기) 값」이나 「… 추가금 값」으로 온전하고 상품으로 시작할 때만 나눈다.
+// 조건(주말, 10개 이상, 부가세 별도)이나 상품 칸에 없는 이름이 하나라도 끼면 그 줄은 통째로 둔다. 조건을 떼고 값만 읽지 않는다
+const PRICED=/^(.{1,48}?)(?:\s*:\s*|\s+)(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})\s*원$/;
+const SIZE=/^(?:\d{1,3}(?:호|인|인분|장|구|cm|ml|g|kg)|[특대중소]형?|미니|도시락)?$/i;
+const TERM=/요일|주말|평일|휴일|당일|급행|이상|이하|초과|미만|[자인개장]당/;
+function priceLines(canon){
+  const goods=lines(canon.products).flatMap(v=>[...v.split(/[,、]/),...v.split(/[,、/]/)]).map(flat).filter(Boolean);
+  // 추가금은 레터링이거나 상품 칸에도 적힌 것(토퍼)만 안다. 토요일이나 크리스마스 추가금은 모르는 조건이다
+  const whole=(name,first)=>name.endsWith('추가금')?!first&&!TERM.test(name)&&['레터링',...goods].some(g=>name===g||name===g+'추가금'):
+    goods.some(g=>name.startsWith(g)&&SIZE.test(name.slice(g.length)));
+  return lines(canon.pricing).flatMap(line=>{
+    const parts=line.split(/(?<!\d),|,(?!\d{3}(?!\d))/).map(v=>v.trim()),names=parts.map(v=>flat(PRICED.exec(v)?.[1]||''));
+    // 한 이름이 다른 이름을 품으면(가족사진, 가족사진 주말) 어느 값인지 갈리므로 나누지 않는다
+    return parts.length>1&&names.every((name,i)=>name&&whole(name,!i)&&!names.some((other,j)=>j!==i&&name.includes(other)))?parts:[line];
+  });
+}
 const flat=s=>s.replace(/\s+/g,'');
+// 값이 적힌 추가금의 이름(레터링, 토퍼). 주문 글이 그것을 부탁하면 기본값만으로 금액을 셈하지 않는다
+const feeNames=canon=>priceLines(canon).map(v=>/^(.{1,48}?)\s*추가금[\s:]+(?!0\s*원|없음|무료)\S/.exec(v)?.[1]).filter(Boolean).map(flat);
 const key=s=>require('node:crypto').createHash('sha256').update(flat(s)).digest('hex').slice(0,32);
 const extras=/할인|쿠폰|추가|옵션|토퍼|배달|별도|두\s*종류|각각|씩|여러|다른|빼고|제외/;
 // Preserve only bounded menu lookup keys from unquoted, non-lettering text.
@@ -75,14 +93,18 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   if(f.time&&!validTime(time))warnings.push('오전과 오후를 확인해 주세요.');
   if(f.date&&(!validDay(date)||date<today||date===today&&time&&time<=nowHHmm))
     warnings.push('수령일이나 시각이 지났거나 불분명합니다. 연도와 시간을 다시 확인해 주세요.');
-  const rules=[...lines(canon.products),...lines(canon.oneLiner),...lines(canon.pricing)];
-  function rule(name){
-    const choices=rules.filter(v=>v.startsWith(name+':')).map(v=>v.slice(name.length+1).trim());
+  const rules=[...lines(canon.products),...lines(canon.oneLiner),...priceLines(canon)];
+  // plain: 콜론 없이 「레터링 추가금 3,000원」으로 적은 값도 읽는다
+  function rule(name,plain=false){
+    const choices=rules.filter(v=>v.startsWith(name+':')||plain&&v.startsWith(name+' ')&&!/^[\s:]*(?:0\s*원|없음|무료)$/.test(v.slice(name.length)))
+      .map(v=>v.slice(name.length+1).trim()).map(v=>plain?v.replace(/^:\s*/,''):v);
     const value=facts?.get(name)?.value;
     if(value)choices.push(value);
     if(new Set(choices).size>1||choices.includes(''))warnings.push(name+' 기준을 확인해 주세요.');
     return choices[0]||'';
   }
+  // 콜론 없는 꼴은 레터링이 있는 주문에서만 읽는다. 레터링이 없는 주문의 값과 안내는 전과 같다
+  const lettered=!!f.lettering&&f.lettering!=='없음',letteringFee=()=>rule('레터링 추가금',lettered);
   const off=rule('휴무일'),hours=rule('영업시간'),prep=rule('최소 준비시간'),capacity=rule('시간당 제작 한도');
   const daily=rule('하루 제작 한도');
   const dayLimit=Number(/^([1-9]\d{0,2})\s*개$/.exec(daily)?.[1]||0);
@@ -104,12 +126,12 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   }
   if(!orderRules?.planUnavailable&&orderRules?.freeLetters!=null){
     const free=orderRules.freeLetters;
-    const extra=rule('레터링 추가금');
+    const extra=letteringFee();
     // A fixed zero price and a finite free allowance disagree, as do
     // a fixed positive charge and a positive free allowance.
     if(extra&&(free>0||!/^(?:[1-9]\d{0,7}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.test(extra))){
       warnings.push('사업계획서의 레터링 추가금과 무료 기준을 먼저 대조해 주세요.');
-    }else if(f.lettering&&f.lettering!=='없음'){
+    }else if(lettered){
       const n=[...new Intl.Segmenter('ko',{granularity:'grapheme'}).segment(f.lettering)].length;
       if(n>free)warnings.push('레터링이 '+n+'자로 무료 기준 '+free+'자를 넘습니다. 추가 비용을 확인해 주세요.');
       else applied.push('레터링 '+n+'자 (무료 '+free+'자까지)');
@@ -146,18 +168,18 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   let amount=0;
   if(f.flavor&&f.size&&count&&menus.includes(f.flavor)){
     const item=flat(f.flavor+f.size);
-    const rows=lines(canon.pricing).filter(v=>flat(v).includes(item));
+    const rows=priceLines(canon).filter(v=>flat(v).includes(item));
     const price=rows.length===1&&/^(.+?)\s*:?\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.exec(rows[0]);
     if(price&&flat(price[1])===item)amount=Number(price[2].replace(/,/g,''))*count;
-    const extra=rule('레터링 추가금');
-    if(amount&&extra&&f.lettering&&f.lettering!=='없음'){
+    const extra=letteringFee();
+    if(amount&&extra&&lettered){
       if(/^(?:0|[1-9]\d{0,7}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.test(extra))
         amount+=parseInt(extra.replace(/,/g,''),10)*count;
       else amount=0;
     }
-    if(hints?.extra||extras.test(unquoted))amount=0;
+    if(hints?.extra||extras.test(unquoted)||feeNames(canon).some(name=>name!=='레터링'&&flat(query).includes(name)))amount=0;
   }
   const review=!!(note.review||warnings.length);
   return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};
 }
-module.exports={shopNote,menu,validDay,minute,oddQuantity,menuHints};
+module.exports={shopNote,menu,PRICED,priceLines,feeNames,validDay,minute,oddQuantity,menuHints};

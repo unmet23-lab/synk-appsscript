@@ -115,6 +115,28 @@ test('가격표 별칭과 추가금, 준비시간, 휴무와 미완료 스캔을
   f.input.estimate.data.boxes=[{...box,phase:'partial'}];
   assert.equal(find(await f.read()).canExport,false);
 });
+test('쉼표로 이어 적은 가격과 추가금도 한 상품의 값과 추가금으로 셈하고, 조건이 붙은 줄은 셈하지 않는다',async t=>{
+  const f=app(t,[order.replace('레터링 없이','레터링 “축하해”')]);
+  const shop=f.input.plan.canon.essence,end=';최소 준비시간: 24시간';
+  shop.products+=';딸기 케이크';
+  const title=async pricing=>{shop.pricing=pricing+end;return find(await f.read()).title;};
+  for(const fee of ['레터링 추가금 3,000원','레터링 추가금: 3,000원','레터링 추가금 : 3,000원'])
+    assert.match(await title('피스타치오 케이크 1호 42,000원, 딸기 케이크 1호 39,000원, '+fee),/45,000원/,fee);
+  for(const none of ['없음','무료','0원'])assert.match(await title('피스타치오 케이크 1호 42,000원;레터링 추가금 '+none),/42,000원/,none);
+  // 값이 아닌 추가금과 조건이 붙은 추가금은 금액을 셈하지 않는다
+  for(const rest of [';레터링 추가금 상담',';레터링 추가금: 3,000원, 5자 초과 시 5,000원',';레터링 추가금 3,000원, 5자 초과 시 5,000원',';레터링 추가금: 0원, 영문 2,000원',
+    ', 주말 45,000원',', 당일 주문 50,000원',', 예약금 10,000원',', 딸기 케이크 1호 39,000원, 부가세 별도',', 딸기 케이크 1호 39,000원, 주말은 5,000원 추가',', 크리스마스 추가금 5,000원',', 토요일 추가금 5,000원'])
+    assert.doesNotMatch(await title('피스타치오 케이크 1호 42,000원'+rest),/\d,000원/,rest);
+});
+test('추가금이 적힌 것을 부탁한 주문은 기본값만으로 금액을 셈하지 않는다',async t=>{
+  const title=async text=>{
+    const f=app(t,[text]),shop=f.input.plan.canon.essence;
+    shop.products+=', 생화 장식';shop.pricing='피스타치오 케이크 1호 42,000원, 생화 장식 추가금 5,000원;최소 준비시간: 24시간';
+    return find(await f.read()).title;
+  };
+  assert.match(await title(order),/42,000원/);
+  assert.doesNotMatch(await title(order.replace('레터링 없이','생화 장식 올리고 레터링 없이')),/\d,000원/);
+});
 test('메일함 동기화 시간만 바뀐 경우는 허용하고 내용이나 상태가 바뀌면 저장을 막는다',async t=>{
   const f=app(t);const d=await f.read();const id=find(d).id;
   f.input.estimate.data.boxes=[{...box,checked:1}];

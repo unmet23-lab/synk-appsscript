@@ -8,7 +8,7 @@ const {readReply,makeLink}=require('../src/solio-studio-confirm.cjs');
 const {production}=require('../src/solio-studio-production.cjs');
 const {training}=require('../src/solio-studio-lessons.cjs');
 const {insights,campaigns}=require('../src/solio-studio-insights.cjs');
-const {parse,preview,modify,proposals}=require('../src/solio-studio-orders.cjs');
+const {parse,preview,modify,proposals,catalog}=require('../src/solio-studio-orders.cjs');
 const now=new Date(2026,11,22,9);
 const canon={products:'딸기 케이크, 치즈 케이크',industry:'케이크 공방',pricing:'딸기 케이크 1호 42,000원;치즈 케이크 1호 39,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간;시간당 제작 한도: 2개;휴무일: 월요일'};
 function ctx(){return {today:'2026-12-22',nowHHmm:'09:00',canon,tables:{},state:{},files:[]};}
@@ -104,6 +104,39 @@ test('단가 질문은 개수에서 빼고 기본 상품과 세부 상품이 겹
     assert.equal(r.stop,false);assert.equal(r.fields.count,null);assert.equal(r.fields.price,42000);
   }
   assert.equal(parse(c,'딸기 케이크 1호 2개와 딸기 케이크 1개').fields.item,'');
+});
+test('한 줄에 쉼표로 이어 적은 가격은 모두 가게 상품과 추가금일 때만 나누고, 조건이나 모르는 이름이 끼면 값을 읽지 않는다',async()=>{
+  const read=(pricing,products='가족사진, 웨딩 스냅, 컵, 접시, 그릇, 딸기 케이크, 치즈 케이크, 토퍼')=>catalog({canon:{pricing,products}});
+  assert.deepEqual(read('가족사진 250,000원, 웨딩 스냅 400,000원'),[{item:'가족사진',price:250000},{item:'웨딩 스냅',price:400000}]);
+  assert.deepEqual(read('컵 12,000원 , 접시:9,000원,그릇 8000원').map(v=>v.price),[12000,9000,8000]);
+  assert.deepEqual(read('딸기 케이크 1호 42,000원, 딸기 케이크 2호 52,000원, 토퍼 추가금 3,000원').map(v=>v.price),[42000,52000]);
+  for(const line of ['가족사진 250,000원, 4인 기준','가족사진 250,000원, 4인 기준, 웨딩 스냅 400,000원','가족사진 250,000원, 가족사진 주말 300,000원','가족사진 250,000원, 가족사진 6인 300,000원',
+    '컵 12,000원, 접시 9,000원, 부가세 별도','컵 12,000원, 주말 15,000원','컵 12,000원, 10개 이상 10,000원','컵 12,000원, 현금가 11,000원','컵 12,000원, 주말 추가금 3,000원','컵 12,000원, 1인당 추가금 500원','컵 12,000원, 크리스마스 추가금 5,000원','토퍼 추가금 3,000원, 컵 12,000원',
+    '딸기 케이크 1호 42,000원, 2호 52,000원','딸기 케이크 1호 약 42,000원, 치즈 케이크 1호 39,000원'])assert.deepEqual(read(line),[],line);
+  // 떨어져 나온 조건이 상품이 되어 다른 상품에 값을 붙이지 않는다
+  assert.deepEqual(read('딸기 케이크 1호 42,000원, 2호 52,000원;치즈 케이크 1호 39,000원'),[{item:'치즈 케이크 1호',price:39000}]);
+  assert.deepEqual(read('10000원권 상품권 10,000원;5,000원 쿠폰 세트 4,500원').map(v=>v.price),[10000,4500],'이름에 든 값은 그대로 이름이다');
+  assert.deepEqual(read(canon.pricing),[{item:'딸기 케이크 1호',price:42000},{item:'치즈 케이크 1호',price:39000}]);
+  // 웹에서 넣은 견적이 첫 할 일을 거쳐 저장된 글도 그대로 읽는다
+  const {canonFillOf}=await import('../renderer/solio-today-list.mjs');
+  for(const [industry,product,price,option] of [['cake','딸기 케이크 1호',42000,'토퍼'],['flower','장미 다발 중형',35000,'포장'],['nail','단색 젤',45000,'아트'],['photo','증명사진 4장',60000,'추가 인화 1장'],['cup','각인 컵',12000,'선물 포장']]){
+    const web=canonFillOf({industry,product,price,quantity:1,option,extra:3000});
+    assert.deepEqual(read(web.pricing,web.products),[{item:product,price}],industry);
+  }
+});
+test('추가금이 적힌 것을 부탁한 주문에는 기본값을 단가로 넣지 않는다',()=>{
+  const price=(text,pricing='딸기 케이크 1호 42,000원, 토퍼 추가금 1,000원, 레터링 추가금 3,000원')=>parse({...ctx(),canon:{products:'딸기 케이크, 토퍼',industry:'케이크 공방',pricing}},text).fields.price;
+  const say=(more)=>'2026년 12월 28일 오후 3시 픽업, 딸기 케이크 1호 한 개, '+more+' 주문 가능할까요?';
+  assert.deepEqual([price(say('레터링 없이')),price(say('레터링 없이 토퍼 올려서')),price(say('레터링 “축하해”'))],[42000,null,null]);
+  assert.equal(price(say('레터링 “축하해”'),'딸기 케이크 1호 42,000원;레터링 추가금: 0원'),42000,'덧붙일 값이 없으면 기본값이다');
+});
+test('상품 이름에 든 숫자는 수량으로 세지 않는다',()=>{
+  const c={...ctx(),canon:{products:'증명사진 4장, 가족사진',industry:'사진관',pricing:'증명사진 4장 60,000원;가족사진 250,000원'}};
+  const count=text=>parse(c,text).fields.count;
+  assert.deepEqual([count('증명사진 4장 찍고 싶어요'),count('증명사진4장 2세트 부탁드려요'),count('가족사진 2건이요')],[null,2,2]);
+  assert.equal(parse(c,'증명사진 4장 2세트 부탁드려요').fields.price,60000);
+  const of=(name,text)=>{const f=parse({...ctx(),canon:{products:name,industry:'가게',pricing:name+' 12,000원'}},text).fields;return [f.item,f.count];};
+  assert.deepEqual([of('세트','세트 3세트 주세요'),of('장','포스터 장 5장 주세요'),of('장미 다발','12/27 장미 다발 부탁드려요'),of('장미 다발','12/27 장미 다발 2개요')],[['세트',3],['장',5],['장미 다발',null],['장미 다발',2]]);
 });
 test('공방 준비시간에 회신을 마감하고 기존 확정과 단가 차이는 별도 확인한다',()=>{
   const c=ctx(),s=fresh();

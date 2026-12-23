@@ -593,12 +593,14 @@ test('an --office-unhook run ends at once with 0: no lock, no update hand-off, n
 });
 test('the running app opens no window for an --office-unhook second instance and shows it for a normal one', () => {
   const app = new EventEmitter();
-  const ctx = { app, runtime: { clientId: 'platform' }, appLocationReady: true, windows: 0, requestPlatformWindow: () => { ctx.windows += 1; }, receiveSolioTopic: () => false, window: null, pendingTeachingView: false, sendTeachingView() {}, connectionRecovery: null };
+  const ctx = { app, runtime: { clientId: 'platform' }, appLocationReady: true, windows: 0, requestPlatformWindow: () => { ctx.windows += 1; }, receiveSolioTopic: () => false, receiveSolioQuote: argv => argv.at(-1).startsWith('synk-solio:quote'), window: null, pendingTeachingView: false, sendTeachingView() {}, connectionRecovery: null };
   vm.runInNewContext(source("  app.on('second-instance',"), ctx);
   app.emit('second-instance', {}, ['C:\\Program Files\\SYNK Platform\\SYNK Platform.exe', '--office-unhook'], 'C:\\', { officeUnhook: '0'.repeat(32) });
   assert.equal(ctx.windows, 0);
   app.emit('second-instance', {}, ['SYNK Platform.exe'], 'C:\\', {});
   assert.equal(ctx.windows, 1);
+  app.emit('second-instance', {}, ['SYNK Platform.exe', '--', 'synk-solio:quote?q=x'], 'C:\\', {});
+  assert.equal(ctx.windows, 1, 'a quote from the web opens the window itself');
 });
 
 /* ── 사무실을 켜는 자리(officeShipped). 0.5.2는 꺼 둔 채 냈고(11-20), 11-21에 켠다 ── */

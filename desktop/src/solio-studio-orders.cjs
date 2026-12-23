@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomBytes}=require('node:crypto');
-const {validDay,minute,shopNote}=require('./solio-order-shop.cjs');
+const {validDay,minute,shopNote,PRICED,priceLines,feeNames}=require('./solio-order-shop.cjs');
 const {capacity}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
 const fail=message=>{throw Error(message);};
@@ -15,9 +15,10 @@ const won=n=>n.toLocaleString('ko-KR')+'원';
 const dateAt=ms=>new Date(ms).toISOString();
 function catalog(ctx){
   const prices=new Map();
-  for(const line of (ctx.canon.pricing||'').normalize('NFKC').split(/[;\n]/)){
-    const m=/^(.{1,48}?)(?:\s*:\s*|\s+)(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})\s*원$/.exec(line.trim());
-    if(!m||!clean(m[1],48)||/추가금|할인|예약금|수수료|한도/.test(m[1]))continue;
+  for(const line of priceLines(ctx.canon)){
+    const m=PRICED.exec(line);
+    // 「가족사진 250,000원, 4인 기준, 웨딩」처럼 이름 안에 값이 또 이어지면 여러 상품이 뭉친 줄이다. 추정하지 않는다
+    if(!m||!clean(m[1],48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(m[1]))continue;
     const item=m[1].trim(),key=same(item),price=Number(m[2].replaceAll(',',''));
     if(key&&price)prices.set(key,prices.has(key)?null:{item,price});
   }
@@ -33,18 +34,22 @@ function parse(ctx,raw){
     const key=same(row.item);
     if(rest.includes(key)){items.push(row);rest=rest.replaceAll(key,' ');}
   }
-  const counts=[...new Set([...stripUnitQuestions(text).matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(?:개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)].map(m=>+m[1]))];
+  // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 뺀 글에서 센다. 이름이 단위 낱말 하나(세트)면 뺄 것이 없다
+  const asked=items.filter(row=>!/^(?:개|건|판|세트|장|명)$/.test(same(row.item))).reduce((t,row)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),' '),stripUnitQuestions(text));
+  const counts=[...new Set([...asked.matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(?:개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)].map(m=>+m[1]))];
+  // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
+  const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
   const stop=/취\s*소|쥐\s*소|환불|철회|하지\s*마|거절|안\s*할|(?<![가-힣])그만/.test(text);
   const warning=stop?'취소나 거절 가능성이 있습니다. 새 견적을 만들지 말고 고객과 확인하세요.':
     change?'변경 요청입니다. 기존 주문을 골라 변경 전후를 대조하세요.':
-    note?.review||items.length>1||counts.length>1?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
+    note?.review||items.length>1||counts.length>1||plus?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
   const [match,y,m,d]=text.match(/\b(20\d\d)[./-](\d\d?)[./-](\d\d?)(?!\d)/)||[];
   const iso=match?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'';
   const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)];
   const time=times.length===1&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
   return {warning,stop,change,counts,fields:stop?{}:{
-    item:!change&&items.length===1?items[0].item:'',price:!change&&items.length===1?items[0].price:null,
+    item:!change&&items.length===1?items[0].item:'',price:!change&&!plus&&items.length===1?items[0].price:null,
     count:counts.length>1?null:info?.count||counts[0]||null,
     date:validDay(info?.date)?info.date:validDay(iso)?iso:'',
     time:clock(info?.time)?info.time:time}};
