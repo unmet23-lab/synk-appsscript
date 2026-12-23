@@ -122,3 +122,13 @@ test('입금액은 확인한 증빙과 실작업 기록이 같은 경우에만 �
   assert.equal(realized(x,e,()=>true,{...a,receipt:'z'}),'');
   assert.match(realized(x,e,()=>true,a),/100,000원.*230,000원/);
 });
+
+test('공식 별도 도메인은 원문 대조 후 수주 목록에서도 등록처로 한 번 살아남는다',async()=>{
+  const {partners}=await import('../tools/그록마케팅/대행사거래.mjs');
+  const {key}=await import('../tools/그록마케팅/선별.mjs');
+  const url='https://recruit.mobidays.com/freelancer';
+  const rows=[url,url+'-x',url.replace('recruit','other')].map(u=>({url:u,id:key(u),host:'mobidays.com',first:day,day,state:'인재풀',channel:'공식 사이트'}));
+  const found=partners({rows},day);
+  assert.deepEqual(found.map(x=>x.url),[url]);assert.equal(found[0].open,true);
+  assert.equal(!!found[0].project,false);
+});

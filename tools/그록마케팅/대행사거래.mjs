@@ -1,10 +1,10 @@
 // 프로젝트 제안과 인재풀 접수는 같은 주소를 쓰더라도 별도 단계다. 실제 입금은 입금 증빙을 확인한 뒤에만 다룬다.
 import {key,publicUrl} from './선별.mjs';
 import {postSite} from './공개외주글.mjs';
-import {partnerSite} from './발주경로.mjs';
+import {officialPage,partnerSite} from './발주경로.mjs';
 export function partners(data,day){
   return (data?.rows||[]).filter(x=>x?.url&&publicUrl(x.url)===x.url&&
-    (partnerSite(x.url)||postSite(x.url)&&x.channel===postSite(x.url)||x.channel==='공식 사이트'&&x.host===new URL(x.url).hostname.replace(/^www\./,''))&&x.id===key(x.url)&&x.first<=day&&x.day<=day&&
+    (partnerSite(x.url)||postSite(x.url)&&x.channel===postSite(x.url)||x.channel==='공식 사이트'&&(x.host===new URL(x.url).hostname.replace(/^www\./,'')||officialPage(x.url,x)))&&x.id===key(x.url)&&x.first<=day&&x.day<=day&&
     (x.state==='인재풀'||x.state==='대행사 조건 확인'||x.wasLead)).map(x=>{
     const pool=x.state==='인재풀',open=x.day===day&&(pool||x.state==='대행사 조건 확인')&&(!x.deadline||x.deadline>=day);
     return {id:x.id,url:x.url,date:x.day,first:x.first,deadline:x.deadline||'',type:'외주 파트너',kind:'partner',
