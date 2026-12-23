@@ -27,6 +27,7 @@
 - 소리와 함께 보는 창은 2.6초 손을 떼면 이름과 단추가 물러난다.
 - 영상은 `cdn.synk.im`에 있고 장부는 `docs/_ops/cdn-media-manifest.json`의 `home-daynight` 묶음이다. 영상 원본과 굽는 스크립트는 보관함의 `홈영상/`과 `굽기/홈반영/`에 있다.
 - 그룹의 새 에피소드로 바꿀 때는 `duo-home.py`로 두 그룹의 컷을 같은 박자로 다시 굽고, 컷 시각이 바뀌면 HTML의 `data-cues`도 함께 고친다. 고친 뒤 `node experiences/synk-home-v2/qa.mjs --only=/,/en/`으로 두 홈만 빨리 본다.
+- 다음에 홈을 고칠 때 함께 정리할 것(12-24에 적음): AI 상담 단추는 화면에서 감추기만 해서 `concierge-widget.js`를 아직 받는다. 이 줄을 `qa.mjs`의 같은 규칙과 함께 걷는다. 어느 쪽도 부르지 않는 `assets/v13/home-works.js`와 `home.css`를 지운다. 바닥에 세 쪽처럼 「문의 개인정보 안내」 링크를 넣는다.
 
 ## 줄인 것
 
