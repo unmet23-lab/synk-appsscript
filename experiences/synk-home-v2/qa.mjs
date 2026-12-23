@@ -408,8 +408,10 @@ const DEVIATE = new Map([
       const title = decode((html[r].match(/<title>([\s\S]*?)<\/title>/) || [, ''])[1]);
       const desc = decode((html[r].match(/<meta name="description" content="([^"]*)">/) || [, ''])[1]);
       // data-f는 줄을 고르면 그 아래에 나타나는 한마디다(SHIFT의 첫 화면과 교육 칸)
-      const alts = [...html[r].matchAll(/\s(?:alt|aria-label|data-f)="([^"]*)"/g)].map((m) => decode(m[1]));
-      const all = [a, b, title, desc, ...alts].join('\n');
+      const alts = [...html[r].matchAll(/\s(?:alt|aria-label|data-f|placeholder)="([^"]*)"/g)].map((m) => decode(m[1]));
+      // 누르거나 적은 뒤에 나타나는 글은 그 쪽 폴더의 스크립트에 있다(솔리오의 업종 예시와 상담 칸의 안내)
+      const own = r.length > 4 ? [...html[r].matchAll(/<script\b[^>]*\ssrc="(\/[^"?]+\.mjs)/g)].filter((m) => m[1].startsWith(r)).map((m) => fs.readFileSync(path.join(PUBLIC, m[1]), 'utf8')) : [];
+      const all = [a, b, title, desc, ...alts, ...own].join('\n');
       for (const t of set) {
         total++;
         if (all.includes(t)) continue;
@@ -834,15 +836,21 @@ try {
       same(await text('#trial-quote'), '86,000원', '펼친 계산의 견적');
       await page.click('#trial-finish');
       same(await page.locator('#trial-complete').isVisible(), true, '마감한 뒤의 안내');
+      // 고른 업무만 상담 칸에 적힌다. 체험에 넣은 금액은 따라가지 않는다
+      await page.selectOption('#trial-topic', 'askB');
       await page.click('#trial-use');
-      same(await page.locator('#ws-draft').isVisible(), true, '상담 초안');
-      // 옛 자리표 #solio-quote를 물려받은 링크가 접힌 견적 칸을 연다
-      same(await page.locator('#own-quote').isVisible(), false, '누르기 전 견적 칸');
-      await page.click('#solio-quote');
-      same(await page.locator('#own-quote').isVisible(), true, '누른 뒤 견적 칸');
+      same(await page.inputValue('#ask-memo'), '견적 계산과 수금 확인', '상담 칸에 적힌 업무');
+      // 내 상품으로 바꿔 보기: 앞 칸의 수량이 이어지고, 업종과 값을 고치면 금액이 바뀐다. 제 값을 넣은 손님에게만 견적을 함께 보낼지 묻는다
+      same(await text('#my-shop .q-sum'), '86,000원', '이어진 케이크 두 개');
+      await page.click('#my-shop [data-kind="nail"]');
+      same(await text('#my-shop .q-sum'), '51,000원', '네일샵 예시 값');
+      same(await page.locator('.q-with').isVisible(), false, '예시 값일 때 견적을 함께 보내는 줄');
+      await page.fill('#my-shop [name="price"]', '50000');
+      same(await text('#my-shop .q-sum'), '56,000원', '가격을 고친 금액');
+      same(await page.locator('.q-with').isVisible(), true, '값을 고친 뒤 견적을 함께 보내는 줄');
     }
     bad.push(...errs);
-    if (bad.length) bad.forEach((b) => fail(`${r} 동작 ${w}: ${b}`)); else ok(`${r} ${w}: ${r.endsWith('/entertainment/') ? '이름 부르기, 작품 창 넷 여닫기' : r.endsWith('/shift/') ? 'Shift로 흑백, 글자 자판, 두 문장, 교육 칸' : '앱 화면 셋, 주문 체험과 상담 초안, 견적 칸'}`);
+    if (bad.length) bad.forEach((b) => fail(`${r} 동작 ${w}: ${b}`)); else ok(`${r} ${w}: ${r.endsWith('/entertainment/') ? '이름 부르기, 작품 창 넷 여닫기' : r.endsWith('/shift/') ? 'Shift로 흑백, 글자 자판, 두 문장, 교육 칸' : '앱 화면 셋, 주문 체험, 상담 칸으로 넘긴 업무, 내 상품으로 바꾼 금액'}`);
     await ctx.close();
   }
   // 손가락으로 누른 점에 그려진 사람이 불리고, 빈 자리를 누르면 모두 다시 선다(겹쳐 선 사진에서 네모 칸끼리 가리면 엉뚱한 사람이 불린다)
@@ -946,9 +954,11 @@ try {
         for (let n = to.parentElement; n; n = n.parentElement) if (n.tagName === 'DETAILS' && !n.open && !to.matches('summary')) return '접혀 있음';
         const b = to.getBoundingClientRect();
         return to.hidden ? '숨어 있음' : b.top < -2 || b.top > innerHeight * 0.6 ? `자리 ${Math.round(b.top)}` : '';
-      }, id);
+      }, id.startsWith('quote-') ? 'my-shop' : id); // 옛 견적 계산기의 업종 주소는 새 구역이 그 업종을 골라 놓으며 받는다
       let why = await seen();
       for (let i = 0; why && i < 12; i++) { await page.waitForTimeout(250); why = await seen(); }
+      const kind = id.startsWith('quote-') && id.slice(6);
+      if (kind && !why && !(await page.$(`#my-shop [data-kind="${kind}"][aria-pressed="true"]`))) why = '업종이 골라지지 않음';
       if (why) bad.push(`#${id} ${why}`);
     }
     if (bad.length) bad.forEach((b) => fail(`${r} 자리표 ${w}: ${b}`)); else ok(`${r} ${w}: 자리표 ${list.length}곳이 펼쳐진 채 보임`);

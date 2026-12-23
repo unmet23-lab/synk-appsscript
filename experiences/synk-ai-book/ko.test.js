@@ -266,14 +266,12 @@ test('값을 다 본 뒤 맨 끝에서 솔리오 웹 체험으로 이어지고, 
   assert.match(last, /<div class="try-k">/);
   assert.match(last, /<a class="try-go"[^>]* tabindex="-1" aria-hidden="true"><\/a>/);
   // 단추는 내 상품과 단가를 넣는 구역에 닿고, 답장의 금액은 그 구역이 처음 여는 케이크 1개와 토퍼의 값이다
-  const trial = fs.readFileSync(path.join(HERE, '../synk-home-v2/public/shift/solio/own-quote.mjs'), 'utf8');
-  const [, item, price, extra] = trial.match(/"id": "cake"[^}]*?"item": "([^"]+)"[^}]*?"price": (\d+)[^}]*?"extra": (\d+)/);
+  const trial = fs.readFileSync(path.join(HERE, '../synk-home-v2/public/shift/solio/my-shop.mjs'), 'utf8');
+  const [, item, price, extra] = trial.match(/cake: \{ product: '([^']+)', price: (\d+), quantity: 1, [^}]*?extra: (\d+)/);
   assert.match(last, new RegExp(`<b>${item} 1개</b>`));
   assert.match(last, new RegExp(`<b class="try-won">${(Number(price) + Number(extra)).toLocaleString('ko-KR')}원</b>`));
-  // 링크가 쓰는 자리표 solio-quote는 그 구역을 여는 링크가 물려받고, 자리표로 들어온 손님에게는 구역이 스스로 펼쳐진다
+  // 링크가 쓰는 자리표 solio-quote는 그 구역의 맨 앞에 있어, 책에서 온 손님이 값을 고치는 자리에 바로 선다
   const solio = fs.readFileSync(path.join(HERE, '../synk-home-v2/public/shift/solio/index.html'), 'utf8');
-  assert.match(solio, /<a class="go" id="solio-quote" href="#own-quote"/);
-  assert.match(solio, /<section id="own-quote"/);
-  assert.match(trial, /location\.hash === '#solio-quote'/);
+  assert.match(solio, /<section class="mine" id="my-shop"[^>]*>(?:<span class="q-anchor" id="[\w-]+"><\/span>)*<span class="q-anchor" id="solio-quote"><\/span>/);
   for (const lang of ['en', 'mn']) assert.doesNotMatch(fs.readFileSync(path.join(dir, lang, 'index.html'), 'utf8'), /shift\/solio/);
 });
