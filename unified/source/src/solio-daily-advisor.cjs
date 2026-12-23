@@ -66,7 +66,14 @@ function delay(ctx,data,v){
   }
   const options=[];
   if((rules.hours||ctx.tables.예약가능?.length)&&(o.leadMinutes??rules.leadMinutes)!=null){
-    for(let stamp=end;stamp<=end+3*1440&&options.length<3;stamp+=30){
+    const candidates=new Set([end]);
+    for(let t=Math.ceil(end/30)*30;t<=end+3*1440;t+=30)candidates.add(t);
+    for(const window of ctx.tables.예약가능||[]){
+      const t=minute(window.날짜,String(window.시작).padStart(5,'0'));
+      if(t>=end&&t<=end+3*1440)candidates.add(t);
+    }
+    for(const stamp of [...candidates].sort((a,b)=>a-b)){
+      if(options.length===3)break;
       const [date,time]=at(stamp).split(' ');
       if(!availability(ctx,list,{...o,date,time},false).reason&&!others.some(t=>{
         const due=minute(t.date,t.time);
@@ -88,7 +95,7 @@ function statement(data,v){
   for(const {o,r} of rows){
     sales+=BigInt(o.amount);
     if(r.paid==null)known=false;else paid+=BigInt(r.paid);
-    const detail=(o.lines||[o]).map(l=>l.item+' × '+l.count+' ('+won(l.price)+')').join(', ');
+    const detail=(o.lines||[o]).map(l=>l.item+' × '+l.count+(Number.isSafeInteger(l.price)?' ('+won(l.price)+')':'')).join(', ');
     lines.push(r.done+'  '+detail+(o.rate?'  상품 급행료 '+o.rate+'%':'')+'  합계 '+won(o.amount)+'  수금 '+(r.paid==null?'미확인':won(r.paid)));
   }
   lines.push('총 '+rows.length+'건  '+won(sales)+(known?'  수금 '+won(paid)+'  미수 '+won(sales-paid):'  수금 합계 확인 필요'));
@@ -102,7 +109,7 @@ function hourly(amount,e){
 function pricing(ctx,data){
   const start=new Date(Date.parse(ctx.today)-89*86400000).toISOString().slice(0,10);
   const within=d=>d>=start&&d<=ctx.today;
-  const groups=Map.groupBy(data.orders.filter(o=>!o.lines&&!o.rush),o=>o.item);
+  const groups=Map.groupBy(data.orders.filter(o=>!o.lines&&!o.rush&&!o.rate),o=>o.item);
   const lines=[];
   for(const entry of catalog(ctx)){
     const list=groups.get(entry.item)||[];

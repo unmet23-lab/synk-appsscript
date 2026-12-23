@@ -74,7 +74,7 @@ export function mount(ui){
     if(nextByState[r.state])detail.append(p(nextByState[r.state]));
     detail.append(row(button('견적과 고객 회신 열기',()=>goOrder(r.id)),identity));
     for(const entry of [...(r.changes||[])].reverse()){
-      const describe=o=>o.version+'판  '+o.item+' 외 총 '+o.count+'개  '+money(o.amount)+'  '+o.date+' '+o.time;
+      const describe=o=>o.version+'판  '+(o.lines||[o]).map(l=>l.item+' × '+l.count).join(', ')+'  '+money(o.amount)+'  '+o.date+' '+o.time;
       detail.append(pre(new Date(entry.at).toLocaleDateString('ko-KR')+' 변경\n'+describe(entry.before)+'\n→ '+describe(entry.after)));
     }
     if(r.refunded!=null)detail.append(p('받은 금액 '+money(r.paid)+' / 실제 환불 '+money(r.refunded)));
@@ -114,7 +114,7 @@ export function mount(ui){
       detail.append(slip);
     }
     if(r.confirmed&&!r.delivered){
-      if(r.amending)detail.append(p('변경안 검토 중입니다. 납품하거나 취소하려면 먼저 회신 화면에서 변경안을 처리하세요.'));
+      if(r.amending)detail.append(p('수정 요청을 기록하거나 납품 또는 취소하려면 먼저 ‘견적과 고객 회신 열기’에서 변경안을 처리하세요.'));
       else{
         const w=r.rework;
         const panel=el('details');
@@ -171,7 +171,7 @@ export function mount(ui){
         if(r.payments?.length){pair[0].hidden=true;pair[1].value='';}
         return pair;
       };
-      if(!r.delivered){
+      if(!r.delivered&&!r.amending){
         const [date,day]=field('실제 납품일','date',today);
         day.max=today;
         const done=group('');
@@ -258,7 +258,7 @@ export function mount(ui){
     }
     renderHistory();choice.onchange=renderHistory;
     detail.append(choice,history,button('고객 연결 저장',()=>update('link',{code:choice.value}),true));
-    if(!r.delivered){
+    if(!r.delivered&&!r.amending){
       const stop=group('');
       detail.append(el('section'),button('주문 취소 검토',()=>{
         const [label,tick]=field('고객과 취소에 합의하고 입금과 환불을 대조했습니다.','checkbox');

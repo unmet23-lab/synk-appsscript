@@ -190,7 +190,7 @@ function modify(ctx,data,v){
     }else if(v.op==='cost'){
       check(o.confirmed);
       if(v.clear===true)delete r.expense;
-      else r.expense={total:costOf(v),...(v.consult===undefined&&v.travel===undefined?{}:{consult:v.consult,travel:v.travel}),material:v.material,minutes:v.minutes,revision:v.revision,hour:v.hour,extra:v.extra};
+      else r.expense={total:costOf(v),...(v.consult===undefined&&v.travel===undefined?{}:{consult:v.consult??0,travel:v.travel??0}),material:v.material,minutes:v.minutes,revision:v.revision,hour:v.hour,extra:v.extra};
     }else if(v.op==='step'){
       check(o.confirmed&&!r.delivered&&['준비물','제작'].includes(v.step)&&typeof v.checked==='boolean');
       const keys=new Set(r.steps||[]);

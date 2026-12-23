@@ -326,7 +326,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     const [changed,agreeChange]=field('새 조건을 확정하기 전까지 기존 예약과 받은 금액을 유지합니다.','checkbox');
     const invalidate=()=>result.replaceChildren();
     let locked=false,parsed=false;
-    source.oninput=()=>{if(origin.value==='직접 접수')origin.value='대화 입력';parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
+    source.oninput=()=>{if(!old&&origin.value==='직접 접수')origin.value='대화 입력';parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
     async function interpret(){
       const note=await call('parse',{text:source.value,id:old?.id,version:old?.version});
       invalidate();parsed=true;locked=note.stop||note.change&&!old;
@@ -344,7 +344,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       if(!['image/png','image/jpeg'].includes(f.type)||f.size>6*1024*1024)throw Error('6MB 이하 PNG 또는 JPG 한 장을 선택하세요.');
       if(url)URL.revokeObjectURL(url);
       img.src=url=URL.createObjectURL(f);img.hidden=false;source.value='';source.oninput();
-      origin.value='카톡 캡처';
+      if(!old)origin.value='카톡 캡처';
       const id=url;
       const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('사진을 읽지 못했습니다.'));r.readAsDataURL(f);});
       if(disposed||url!==id)return;
@@ -428,7 +428,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     if(old)applyRule();
     fields.leadMinutes.placeholder='가게 기준 사용';
     fields.terms.maxLength=180;fields.item.maxLength=48;fields.image.maxLength=240;
-    const get=()=>({extras:lines.map(read=>read()),repeat:repeat?{id:repeat.id,version:repeat.version}:null,id:old?.id,version:old?.version,source:origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
+    const get=()=>({extras:lines.map(read=>read()),repeat:repeat?{id:repeat.id,version:repeat.version}:null,id:old?.id,version:old?.version,source:old?.source??origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
       f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?null:Number(f.value)):f.value]))});
     async function preview(){
       if(locked||source.value&&!parsed)throw Error(old?'원문을 다시 확인하거나 기존 조건으로 돌아가세요.':'문의 내용을 읽거나 빈 견적으로 시작을 누르세요.');
@@ -475,7 +475,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     for(const base of sorted){
       const o=base.pending||base,record=records.get(o.id);
       const part=el('section'),status=base.pending?(o.change?'수정 요청':o.expires<=Date.now()?'기한 종료':'회신 대기'):record.state;
-      if(base.pending)part.append(el('h3','기존 예약 유지'),pre(summary(base)),p('변경안  '+(record.paid==null?'입금 확인 필요':'승인 후 미수액 '+money(o.amount-record.paid))));
+      if(base.pending)part.append(el('h3','기존 예약 유지'),pre(summary(base)),p('변경안  '+(record.paid==null?'입금 확인 필요':o.amount<record.paid?'받은 금액이 변경안보다 큽니다. 환불 여부와 장부를 먼저 확인하세요.':'승인 후 미수액 '+money(o.amount-record.paid))));
       const tools=row(),out=el('div');
       part.append(el('h3',status+'   '+o.id+' / '+o.version+'판'),pre(summary(o)),tools,out);
       const id={id:o.id,version:o.version};
