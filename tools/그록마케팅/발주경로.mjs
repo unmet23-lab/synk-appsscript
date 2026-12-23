@@ -9,6 +9,24 @@ const lookup=f=>fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8').replace(/^
 export const partnerSite=u=>typeof u==='string'&&(
   /^https:\/\/(?:[a-z0-9-]+\.career\.greetinghr\.com\/(?:ko|en)\/o\/\d+|[a-z0-9-]+\.ninehire\.site\/job_posting\/[a-zA-Z0-9_-]{3,80}|zighang\.com\/recruitment\/[a-f0-9-]{36}|(?:www\.|recruit\.)?wanted\.co\.kr\/wd\/\d+)\/?$/.test(u)||
   /^https:\/\/(?:www\.saramin\.co\.kr\/zf_user\/jobs\/view|m\.saramin\.co\.kr\/job-search\/view)\?rec_idx=\d+$/.test(u));
+// 명부와 별도로 확인한 상시 등록처만 연결한다. 임의의 하위 도메인을 회사로 간주하지 않는다.
+export const registrations=[
+  {host:'mobidays.com',name:'모비데이즈',url:'https://recruit.mobidays.com/freelancer'},
+  {host:'mmjgroup.kr',name:'엠엠제이그룹',url:'https://mmjgroup.kr/partner/'}
+];
+function registrationFor(url){
+  const u=new URL(url);
+  return registrations.find(r=>{
+    const target=new URL(r.url);
+    return u.protocol==='https:'&&u.hostname.replace(/^www\./,'')===target.hostname&&
+      u.pathname.replace(/\/+$/,'')===target.pathname.replace(/\/+$/,'');
+  });
+}
+export function officialPage(url,company){
+  if(!company?.host||!officialLink(url))return false;
+  return new URL(url).hostname.replace(/^www\./,'')===company.host||
+    registrations.some(r=>r.host===company.host&&r.url===url);
+}
 const archive=u=>/^https:\/\/(?:www\.filmmakers\.co\.kr\/(?:crewRecruitingPro|productionrequest)\/\d+|creativebox\.kr\/recruit\/\d+)$/.test(u);
 const nameOK=n=>typeof n==='string'&&/^[가-힣a-zA-Z0-9 .㈜()&-]{2,50}$/.test(n)&&!/\d{6}/.test(n);
 const cleanName=s=>s.normalize('NFKC').replace(/주식회사|\(주\)|[\s._-]/g,'').toLowerCase();
@@ -55,7 +73,7 @@ export function closingDate(body){
 }
 // 회사 목록과 프로젝트 상세를 구별한다. 회사 소개나 다른 글의 지원 버튼을 합쳐서 발주로 만들지 않는다.
 export function classifyRoute(url,body,company,day){
-  const p=prospect(body),official=!!company?.host&&!postSite(url)&&!partnerSite(url)&&new URL(url).hostname.replace(/^www\./,'')===company.host;
+  const p=prospect(body),official=!!company?.host&&!postSite(url)&&!partnerSite(url)&&officialPage(url,company);
   const row={...p,channel:postSite(url)||(partnerSite(url)?'채용 포털':official?'공식 사이트':'공개 게시글')};
   if(!partnerSite(url)){
     const ad=/광고\s*대행사|마케팅\s*대행사|디지털\s*대행사|광고\s*회사|마케팅\s*에이전시/;
@@ -76,6 +94,22 @@ export function classifyRoute(url,body,company,day){
         row.state=buyer?'대행사 조건 확인':'발주 주체 확인';
       }
     }
+  }
+  // 모음 페이지의 다른 직종, 하단 공고를 편집 발주로 오인하지 않는다.
+  const registration=registrationFor(url);
+  if(registration){
+    const video=/영상\s*(?:디자이너|제작|파트너)/.test(body)&&/숏폼|영상\s*편집|광고\s*영상/.test(body);
+    const intake=/지원하기|신청하기|지원서|지원\s*방법|필수\s*제출/.test(body)&&/프리랜서|파트너\s*등록/.test(body);
+    const conditions=prospect(body.replace(/근무시간,\s*처우 등은 협의 예정/g,''));
+    row.state=['마감','제한 확인'].includes(conditions.state)?conditions.state:
+      official&&video&&intake&&!/외주\s*받습니다|제작해\s*드립니다/.test(body)?'인재풀':'원문 보류';
+    const end=closingDate(body);
+    if(end&&end<day)row.state='마감';
+    else if(end===null&&row.state==='인재풀')row.state='원문 보류';
+    if(end)row.deadline=end;
+    row.agency=false;
+    row.repeat=false;
+    return row;
   }
   const deadline=closingDate(body);
   if(deadline&&row.state!=='회사 소식'){
@@ -98,7 +132,7 @@ export function sourceLinks(html,home,company,detail=false){
     const url=publicUrl(u.href);
     if(!url||url===home||!/^https:\/\//.test(url))continue;
     if(partnerSite(url)){links.set(url,Number(direct)+1);continue;}
-    if(u.hostname.replace(/^www\./,'')!==company.host||!officialLink(url))continue;
+    if(!officialPage(url,company))continue;
     if(direct||/(?:partner|career|recruit|news|notice|jobs)/i.test(u.pathname))links.set(url,direct?3:0);
   }
   return [...links].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([url])=>url);
@@ -127,12 +161,16 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
   const todo=new Map();
   function add(url,org){
     if(!url||publicUrl(url)!==url||todo.has(url))return;
-    const host=new URL(url).hostname.replace(/^www\./,'');
-    if(!partnerSite(url)&&!postSite(url)&&!(org?.host===host&&officialLink(url)&&data.companies.some(x=>x.host===host)))return;
+    if(!partnerSite(url)&&!postSite(url)&&!(officialPage(url,org)&&(data.companies.some(x=>x.host===org.host)||registrations.some(x=>x.host===org.host&&x.url===url))))return;
     todo.set(url,org);
   }
+  const additions=lookup(path.join(dir,'공개공고보강.json'))||[];
+  for(const site of registrations){
+    const org=data.companies.find(c=>c.host===site.host);
+    if(org||additions.includes(site.url))add(site.url,org||site);
+  }
   for(const s of seeds)if(partnerSite(s.url))add(s.url,s);
-  for(const u of lookup(path.join(dir,'공개공고보강.json'))||[])if(partnerSite(u))add(u);
+  for(const u of additions)if(partnerSite(u))add(u);
   for(const g of [...data.groups].reverse())for(const h of g.found||[])if(postSite(h.url))add(h.url);
   for(const r of rows.values())if(r.host&&r.channel==='공식 사이트'&&r.day===day){
     const company=data.companies.find(x=>x.host===r.host);
@@ -142,7 +180,7 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
     for(const h of g.found||[])add(h.url,data.companies.find(c=>c.alias===h.alias));
     for(const v of g.visits||[])for(const u of v.links||[])add(u,data.companies.find(c=>c.alias===v.alias));
   }
-  for(const r of rows.values())if(r.state!=='마감')add(r.url,data.companies.find(c=>c.host===new URL(r.url).hostname.replace(/^www\./,'')));
+  for(const r of rows.values())if(r.state!=='마감')add(r.url,data.companies.find(c=>officialPage(r.url,c)));
   const pending=[...todo].filter(([u])=>{
     const r=rows.get(u);
     return r?.day!==day||r.state==='미확인'&&(r.tries||1)<2&&hour>r.hour;

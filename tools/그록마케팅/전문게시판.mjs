@@ -22,9 +22,13 @@ export function hints(title,card,day,due){
   const employment=/시급|월급|알바|정규직/.test(words.replace(/(?:정규직|시급)이\s*아닌/g,''));
   const mixed=/분당|[0-9]개\s*분야|본편.{0,30}(?:숏폼|쇼츠)|(?:숏폼|쇼츠).{0,30}본편/.test(words)||(words.match(/(?:건당|건별|편당|작품당|회차당)\s*(?:최저\s*)?\d/g)||[]).length>1;
   const repeatCut=/(?:월|매달)\s*(?:고정|최소|평균)?\s*\d+\s*(?:편|건|개)|정기|장기/.test(words)&&/템플릿|리사이[즈징]|단순 변형|훅 변형/.test(words);
-  const low=employment||value>0&&value<130000&&!mixed&&!repeatCut;
+  // 건당 유료 시험과 월 고정 전환은 두 계약일 수 있다. 본문에서 확정 물량과 원가를 다시 확인한다.
+  const trial=/유(?:료|상)\s*(?:테스트|시범|파일럿)|건당\s*테스트/.test(words)&&
+    /월\s*(?:고정|계약|최소|\d+\s*편)|정기\s*(?:계약|발주)/.test(words)&&
+    (!value||value>=100000)&&!/무급|(?:무상|무료)\s*(?:테스트|시범|편집|파일럿)/.test(words);
+  const low=employment||value>0&&value<130000&&!mixed&&!repeatCut&&!trial;
   const fast=urgency(day,due);
-  const recurring=repeatCut||/정기|매월|매주|장기|지속|월\s*\d+편|반복|꾸준/.test(words);
+  const recurring=trial||repeatCut||/정기|매월|매주|장기|지속|월\s*\d+편|반복|꾸준/.test(words);
   const agency=/광고\s*대행|에이전시|프로덕션|후반작업|외주 업체|광고주|커머스 광고/.test(words);
   return {high,low,mixed,fast,recurring,agency,due:due||'',bonus:low?-25:(high?10:0)+fast*(high?14:4)+3*Number(agency)+2*Number(recurring)};
 }

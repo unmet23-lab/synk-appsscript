@@ -86,6 +86,20 @@ function 오픈소스보충(일, 날짜, 보관함) {
   } catch { return 일; }
 }
 
+// 늦게 부팅된 날에는 영상 속보와 당일 웹봇 근거를 먼저 읽고 회사 보고를 만든다.
+// 긴 조사 도중 정오가 지나도 다음 전체 회차까지 기다리지 않는다.
+const 당일홍보 = ['그록외주속보','그록보고서검증','홍보후속','홍보후속복구'];
+function 홍보우선(목록, 대기, 기록, 지금, 시작한일) {
+  const 앞 = [];
+  for (const id of 당일홍보) {
+    const 일 = 목록.find(v => v.id === id);
+    if (!일 || 시작한일.has(id)) continue;
+    const 판정 = 때인가(일, 기록, 지금);
+    if (판정.돌림) 앞.push({ 일, 판정 });
+  }
+  return [...앞, ...대기.filter(x => !당일홍보.includes(x.일.id))];
+}
+
 /** 지금 돌릴까 → { 돌림: bool, 까닭 } */
 function 때인가(일, 기록, 지금) {
   if (일.돌리는곳?.종류 !== '수집 예약') return { 돌림: false, 까닭: '수집 예약이 아님' };
@@ -170,16 +184,23 @@ async function main(argv) {
   fs.mkdirSync(폴더, { recursive: true });
   const 목록 = 목록읽기();
   const 기록 = 기록읽기(폴더);
-  const 할일 = 하나
+  let 할일 = 하나
     ? 목록.filter((x) => x.id === 하나).map((일) => ({ 일, 판정: { 돌림: true, 까닭: '손으로', 회차: { 열쇠: `손 ${서울(지금).slice(0, 16).replace('T', ' ')}` } } }))
     : 목록.map((일) => ({ 일, 판정: 때인가(일, 기록, 지금) })).filter((x) => x.판정.돌림);
+  if (!하나) 할일 = 홍보우선(목록, 할일, 기록, 지금, new Set());
   if (하나 && !할일.length) { console.error(`목록에 없는 id: ${하나}`); return 2; }
   if (!할일.length) { console.log('돌릴 일 없음'); return 0; }
   if (마른) { for (const x of 할일) console.log(`돌릴 일: ${x.일.id} — ${x.판정.까닭}`); return 0; }
   const 풀기 = 잠그기(폴더);
   if (!풀기) { console.log('다른 돌리기가 도는 중 — 이번은 넘긴다'); return 0; }
   try {
-    for (const { 일, 판정 } of 할일) {
+    const 시작한일 = new Set();
+    let 대기 = 할일;
+    while (true) {
+      if (!하나) 대기 = 홍보우선(목록, 대기, 기록, 값('--지금') ? 지금 : Date.now(), 시작한일);
+      if (!대기.length) break;
+      const { 일, 판정 } = 대기.shift();
+      시작한일.add(일.id);
       if (!Array.isArray(일.명령) || !일.명령.length) { console.log(`${일.id}: 명령 없음`); continue; }
       const 시작 = new Date().toISOString();
       console.log(`${일.id}: 시작 — ${판정.까닭}`);
@@ -205,4 +226,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 2; });
 }
 
-module.exports = { 오픈소스보충, 목록읽기, 기록읽기, 오늘회차, 때인가, 알릴까, 알림문, 서울시각, 요일, 요일표 };
+module.exports = { 홍보우선, 오픈소스보충, 목록읽기, 기록읽기, 오늘회차, 때인가, 알릴까, 알림문, 서울시각, 요일, 요일표 };

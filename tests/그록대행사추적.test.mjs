@@ -133,3 +133,47 @@ test('단순 재시작은 차감하지 않고 원문 확인에 실패한 공고�
   a.debit(item.url,'대행사');
   assert.equal(pick(6).length,0);
 });
+
+test('검색 시간 초과는 같은 시간에 절반씩 한 번만 재조회하고 원응답 수와 제외 사유를 남긴다',async t=>{
+  const dir=setup(t),errors=[],calls=[];
+  const companies=Array.from({length:10},(_,n)=>({alias:'c'+n,host:'agency'+n+'.com',name:'광고'+n,sources:[],home:'https://agency'+n+'.com/'}));
+  save(path.join(dir,day+'.대행사추적.json'),JSON.stringify({day,sourceDay:day,companies,groups:[]}));
+  const find=async(d,orgs,p,index,focus,rescue)=>{
+    calls.push(orgs.length);
+    if(!rescue)throw Object.assign(Error(),{code:'TIMEOUT'});
+    return [{url:crew+'/1234',signal:'반복 공고'},{url:crew+'/1234',signal:'반복 공고'},{url:'https://unverified.org/a',signal:'반복 공고'}];
+  };
+  const opts={dir,day,hour:14,history:[],errors,find,save,read:async url=>html(url,'회사 소개 '.repeat(40))};
+  await watch(opts);
+  const d=await watch(opts);
+  assert.deepEqual(calls,[10,5,5]);
+  assert.equal(d.groups[0].failure,'시간 초과');
+  assert.equal(new Set(d.groups.filter(g=>g.ok).flatMap(g=>g.aliases)).size,10);
+  assert.equal(d.groups[1].received,3);
+  assert.deepEqual(d.groups[1].rejected,{'중복':1,'출처 확인 필요':1});
+  assert.equal(d.groups[1].found.length,1);
+});
+test('확인한 외부 채용 주소만 같은 회사로 연결하고 상시 모집을 유료 발주로 세지 않는다',async()=>{
+  const {sourceLinks,classifyRoute}=await import('../tools/그록마케팅/발주경로.mjs');
+  const c={host:'mobidays.com',alias:'m'},url='https://recruit.mobidays.com/freelancer';
+  const pool='프리랜서 상시 모집 영상디자이너 광고 영상 제작 숏폼 편집 지원하기 근무시간, 처우 등은 협의 예정';
+  assert.equal(classifyRoute(url,pool,c,day).state,'인재풀');
+  for(const x of [' 무급',' 정규직',' [모집마감]'])assert.notEqual(classifyRoute(url,pool+x,c,day).state,'인재풀');
+  const urls=[url,url+'-x',url.replace('mobidays.com','mobidays.com.example.org'),url.replace('recruit','unknown')];
+  assert.deepEqual(cleanHints(urls.map(url=>({url,signal:'파트너 모집'})),[c]).map(x=>x.url),[url]);
+  assert.deepEqual(sourceLinks(urls.map(u=>'<a href="'+u+'">영상 외주</a>').join(''),'https://mobidays.com/',c),[url]);
+  assert.equal(hints('숏폼 유료 테스트 후 월 고정','건당 10만원',day).low,false);
+  const mmj='https://www.mmjgroup.kr/partner';
+  assert.equal(classifyRoute(mmj,pool,{host:'mmjgroup.kr'},day).state,'인재풀');
+  assert.equal(classifyRoute(mmj,pool+' 접수 기간 2026-12-01 ~ 2026-12-15',{host:'mmjgroup.kr'},day).state,'마감');
+  assert.equal(hints('유료 테스트 후 월 고정','건당 1만원',day).low,true);
+  assert.equal(hints('유료 테스트 후 월 고정 무료 폰트','건당 10만원',day).low,false);
+  for(const x of ['시급','무급'])assert.equal(hints(x+' 유료 테스트 후 월 고정','건당 10만원',day).low,true);
+});
+test('늦은 부팅에서 웹봇, 회사 보고, 복구 순서를 지키고 앞선 조사가 길어진 경우에도 한 번만 넣는다',async()=>{
+  const {홍보우선,목록읽기}=await import('../tools/수집/돌리기.js').then(m=>m.default);
+  const jobs=목록읽기(),at=Date.parse(day+'T15:00:00+09:00'),wait=[{일:{id:'다른조사'}}];
+  const order=(when,done)=>홍보우선(jobs,wait,[],when,new Set(done)).map(x=>x.일.id);
+  assert.deepEqual(order(at,[]),['그록외주속보','그록보고서검증','홍보후속','홍보후속복구','다른조사']);
+  assert.deepEqual(order(at-2*3600000,['그록외주속보','그록보고서검증']),['홍보후속','다른조사']);
+});
