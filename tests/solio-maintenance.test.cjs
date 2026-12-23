@@ -1093,3 +1093,67 @@ test('저장된 표본의 검사 전후 우선순위가 다르면 재집계도 �
     assert.throws(() => assess(data, {}), /changed conditions/);
   }
 });
+test('only a fully settled, timeout-only initial comparison can restart serially', async t => {
+  const { initialScans, pairResults } = require('../tools/lib/solio-index-refresh.cjs');
+  const { retryDelays } = require('../tools/solio-maintenance.cjs');
+  const good = { status: 'fulfilled', value: 'pass' };
+  const timeout = { status: 'rejected', reason: new Error('CORTEX_NATIVE_TIMEOUT') };
+  const violation = { status: 'rejected', reason: new Error('unsafe') };
+  const verify = () => {};
+  assert.deepEqual(pairResults([good, good], verify), ['pass', 'pass']);
+  for (const results of [[timeout, violation], [violation, timeout]]) {
+    assert.throws(() => pairResults(results, verify), /unsafe/);
+  }
+  assert.throws(() => pairResults([timeout, good], () => { throw Error('changed pin'); }), /changed pin/);
+  for (const results of [[timeout, good], [good, timeout], [timeout, timeout]]) {
+    assert.throws(() => pairResults(results, verify), { code: 'SOLIO_COMPARE_NATIVE_TIMEOUT' });
+  }
+  const initial = { id: 'pair', job: 'refresh', state: 'error', step: 'compare', parallel: true,
+    revision: 'rev', previous: 'pin' };
+  const clean = { status: 75, stdout: '', stderr: 'SOLIO_COMPARE_NATIVE_TIMEOUT\r\n', signal: null };
+  function run(diff) {
+    const record = { ...initial };
+    const failure = Object.assign(Error('child failed'), clean, diff);
+    assert.throws(() => initialScans('source', 'ops', {}, null, record, assert.fail,
+      () => { throw failure; }), e => e === failure);
+    return record;
+  }
+  for (const diff of [{ status: 1 }, { signal: 'SIGTERM' }, { code: 'ETIMEDOUT' },
+    { stdout: 'partial' }, { stderr: 'CORTEX_NATIVE_TIMEOUT' }, { stderr: clean.stderr + 'more' }]) {
+    assert.deepEqual(retryDelays(run(diff)), []);
+  }
+  const record = run({});
+  assert.deepEqual(retryDelays(record), [1]);
+  for (const diff of [{ step: 'publish' }, { job: 'watch' }, { retryOf: 'first' },
+    { recoveryError: 'restore' }, { parallel: false }, { previous: '' }, { revision: '' }]) {
+    assert.deepEqual(retryDelays({ ...record, ...diff }), []);
+  }
+  const result = await replay(t, record);
+  assert.deepEqual(result.runs, ['first', 'pair']);
+  assert.deepEqual(result.waits, [1]);
+  const calls = [];
+  assert.deepEqual(initialScans('source', 'ops', {}, null, { parallel: false },
+    root => { calls.push(root); return root; }, assert.fail), ['source', 'ops']);
+  assert.deepEqual(calls, ['source', 'ops']);
+});
+
+
+test('a stored timeout forces serial scans on retry even when both revisions match', t => {
+  const mod = require('../tools/lib/solio-index-refresh.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-serial-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const io = storage(dir);
+  const calls = [];
+  t.mock.method(mod, 'refresh', (root, record) => {
+    record.parallel = mod.parallelComparison(record, 'same', () => 'same');
+    mod.initialScans(root, 'ops', {}, null, record, one => calls.push(one), () => calls.push('parallel'));
+    return { state: 'current' };
+  });
+  io.save('timeout', { compareTimeout: true });
+  io.save('publish', { queueTimeout: true });
+  for (const prior of ['timeout', 'publish', undefined]) {
+    assert.equal(run('refresh', 'source', dir, null, 0, prior), 0);
+  }
+  assert.deepEqual(calls, ['source', 'ops', 'parallel', 'parallel']);
+  assert.equal(mod.parallelComparison({}, 'other', () => 'same'), false);
+});

@@ -159,6 +159,35 @@ function stagedEnv(env, platform, cpus) {
   return child;
 }
 
+// A timeout can mask a real failure in the other checkout. Only report
+// a retryable pair once both pipes closed, both pins still match and the
+// other check either succeeded or timed out as well.
+const pairTimeout = 'SOLIO_COMPARE_NATIVE_TIMEOUT';
+function pairResults(results, verify) {
+  const errors = results.filter(r => r.status === 'rejected').map(r => r.reason);
+  for (const error of errors) {
+    if (error?.constructor !== Error || error.message !== 'CORTEX_NATIVE_TIMEOUT') throw error;
+  }
+  verify();
+  if (errors.length) throw Object.assign(new Error(pairTimeout), { code: pairTimeout });
+  return results.map(result => result.value);
+}
+
+function parallelComparison(record, base, readHead = () => git(ops, 'rev-parse', 'HEAD')) {
+  return !record.serialRetry && readHead() === base;
+}
+
+function initialScans(root, operating, old, node, record, scanOne = scan, compare = compareScans) {
+  if (!record.parallel) return [scanOne(root), scanOne(operating)];
+  try {
+    return compare(root, operating, old, node);
+  } catch (error) {
+    if (error.status === 75 && error.signal === null && error.code == null &&
+        error.stdout === '' && error.stderr?.trim() === pairTimeout) record.compareTimeout = true;
+    throw error;
+  }
+}
+
 async function stagedChecks(other, expected, digest) {
   const { runNativeCommand } = require('./cortex-native-bridge.cjs');
   const { checkedReport } = require('./solio-check.cjs');
@@ -199,9 +228,7 @@ async function stagedChecks(other, expected, digest) {
       }, 5000);
     })]);
   } finally { clearTimeout(timer); }
-  for (const result of results) if (result.status === 'rejected') throw result.reason;
-  verify();
-  return results.map(result => result.value);
+  return pairResults(results, verify);
 }
 
 if (require.main === module) {
@@ -212,7 +239,7 @@ if (require.main === module) {
     process.stdout.write(JSON.stringify(reports));
   }).catch(error => {
     console.error(error.message);
-    process.exitCode = 1;
+    process.exitCode = error.code === pairTimeout ? 75 : 1;
   });
 }
 
@@ -432,9 +459,8 @@ function refresh(workspace, record, save, pending = []) {
   step('compare');
   assertNoSymlinkChain(root, path.join(root, 'experiences/study-cost-check/generated'));
   node(['experiences/study-cost-check/sync-data.mjs']);
-  const parallel = git(ops, 'rev-parse', 'HEAD') === base;
-  record.parallel = parallel;
-  const [report, operatingReport] = parallel ? compareScans(root, ops, old, node) : [scan(root), scan(ops)];
+  record.parallel = parallelComparison(record, base);
+  const [report, operatingReport] = initialScans(root, ops, old, node, record);
   step('preflight');
   const rows = exportRows(root, old.bin);
   record.fingerprint = verifyInputs(root, old, rows);
@@ -524,4 +550,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };

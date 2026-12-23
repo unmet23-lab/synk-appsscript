@@ -266,7 +266,10 @@ function run(job, workspace, dir, lockError, waitedMs, retryOf, completed, pendi
   try {
     if (lockError) { record.step = 'lock'; throw lockError; }
     if (job === 'watch') runWatch(record, save, io);
-    else Object.assign(record, require('./lib/solio-index-refresh.cjs').refresh(workspace, record, save, pending));
+    else {
+      if (retryOf && io.read(retryOf)?.compareTimeout === true) record.serialRetry = true;
+      Object.assign(record, require('./lib/solio-index-refresh.cjs').refresh(workspace, record, save, pending));
+    }
   } catch (error) {
     record.state = 'error';
     record.error = error.message.slice(-3000);
@@ -308,6 +311,9 @@ const minute = 60_000;
 // finally block restored its two owned outputs. Never replay a WAL command.
 function retryDelays(record) {
   if (record?.state !== 'error' || record.retryOf || record.recoveryError) return [];
+  // Only the initial, read-only pair has this marker. Never replay a timed-out publish.
+  if (record.job === 'refresh' && record.step === 'compare' && record.parallel === true &&
+      record.compareTimeout === true && record.revision && record.previous) return [1];
   if (record.job === 'refresh' && record.step === 'publish' && record.queueTimeout === true) return [5];
   // A timed-out PC shard gets a single fresh run after its changes were restored.
   if (record.job === 'refresh' && record.step === 'publish' && record.incompletePC?.length) return [1];
