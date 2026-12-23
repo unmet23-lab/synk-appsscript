@@ -11,16 +11,17 @@
     <p class="q-terms">세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정합니다.</p>
     <a class="q-foot q-pc" href="/ai/book/">직접 배우는 책 보기</a>
   </div>
-  <form class="q-ask-in" novalidate>
-    <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p>적은 내용은 신청할 때만 보냅니다.</p><a href="/privacy/#website-questions">문의 개인정보 안내</a></div>
+  <form class="q-ask-in" action="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse" method="post" accept-charset="UTF-8" novalidate>
+    <input type="hidden" name="entry.1425474537" value="SHIFT · AI 업무 자동화">
+    <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p>적은 내용은 신청할 때만 보냅니다.</p></div>
     <div class="q-rows">
-      <label class="q-v"><input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="답변 받을 이메일" spellcheck="false" aria-describedby="care-err"><span class="q-fact">답변 받을 이메일</span><i class="q-hint" aria-hidden="true"></i></label>
-      <label class="q-v"><input name="memo" type="text" maxlength="200" placeholder="맡길 주문 업무 (선택)"><span class="q-fact">맡길 주문 업무</span></label>
+      <label class="q-v"><input id="ask-email" name="emailAddress" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="답변 받을 이메일" spellcheck="false" aria-describedby="care-err"><span class="q-fact">답변 받을 이메일</span><i class="q-hint" aria-hidden="true"></i></label>
+      <label class="q-v"><input id="ask-memo" name="entry.1372278933" type="text" maxlength="200" placeholder="맡길 주문 업무 (선택)"><span class="q-fact">맡길 주문 업무</span></label>
       <button class="q-v q-with" type="button" role="checkbox" aria-checked="true" hidden><i class="q-tick" aria-hidden="true"></i><b>방금 만든 견적 포함</b><span class="q-fact"><span data-with-what>딸기 케이크 1호 1개</span><span data-with-won>토퍼 포함 43,000원</span></span></button>
     </div>
-    <p class="q-after">지금은 결제 없이 상담만 받습니다.</p>
+    <div class="q-yes"><label><input id="ask-agree" name="entry.1000387687" type="checkbox" value="위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다." autocomplete="off" aria-describedby="care-err"><i class="q-tick" aria-hidden="true"></i><span>문의 답변을 위한 개인정보 수집과 이용에 동의합니다.</span></label><a href="/privacy/#website-contact">문의 개인정보 안내</a></div>
+    <p class="q-after" data-after>지금은 결제 없이 상담만 받습니다.</p>
     <p class="q-vh" id="care-err" role="alert"></p>
-    <input type="hidden" name="from" value="solio">
     <button class="q-fire" type="submit">상담 신청하기</button>
   </form>
   <div class="q-got" tabindex="-1" hidden>

@@ -10,7 +10,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../../..');
 const MADE = path.join(HERE, '..', '_지음');
 const NEW = path.join(MADE, '새');
-const BOOK = path.join(MADE, '책/ai/book');
 const SITE = path.join(REPO, 'experiences/synk-home-v2/public');
 const SUB = path.join(MADE, '바탕'); // 지을 때 떠 둔 세 페이지 시안
 const PORT = Number(process.env.PORT || 5481);
@@ -24,17 +23,15 @@ const inside = (text) => text
 
 /** 주소 하나가 어느 폴더의 어느 파일인지. [바탕 폴더, 그 안의 자리] */
 function where(p, frame) {
-  if (p.startsWith('/now/')) { const q = p.slice(4); return q.startsWith('/ai/book/') ? [BOOK, q.slice(9)] : [SITE, q]; }
-  if (p === '/' || p === '/index.html') return frame ? [NEW, 'index.html'] : [HERE, 'index.html'];
-  if (p === '/home/') return [NEW, 'index.html'];
+  if (p.startsWith('/now/')) { const q = p.slice(4); return [SITE, q]; }
+  if (p === '/' || p === '/index.html') return frame ? [SITE, 'index.html'] : [HERE, 'index.html'];
+  if (p === '/home/') return [SITE, 'index.html'];
   if (p.startsWith('/_/')) return [path.join(HERE, '겉'), p.slice(3)];
   if (p.startsWith('/app/')) return [path.join(HERE, '앱'), p.slice(5)];
-  if (p === '/ai/book/') return [NEW, 'ai/book/index.html'];
-  if (p.startsWith('/ai/book/')) return [BOOK, p.slice(9)];
   if (p === '/shift/solio/') return [NEW, 'shift/solio/index.html'];
   if (p === '/shift/') return [SUB, 'shift.html'];
   if (p === '/entertainment/') return [SUB, 'ent.html'];
-  const own = /^\/(?:shift\/solio|shift|entertainment)\/((?:img|fonts|media)\/.+|base\.(?:css|js))$/.exec(p);
+  const own = /^\/(?:shift\/solio|shift|entertainment)\/(.+\.(?!html$)\w+)$/.exec(p); // 바탕 시안에 새 파일이 생겨도 그대로 찾는다
   if (own && fs.existsSync(path.join(SUB, own[1]))) return [SUB, own[1]];
   return [SITE, p];
 }

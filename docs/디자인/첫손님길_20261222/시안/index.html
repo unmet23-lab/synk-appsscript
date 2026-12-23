@@ -41,24 +41,23 @@ button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:
   <button class="next" type="button"><span></span></button>
 </div>
 <script type="module">
-// 다섯 자리를 이어 보는 껍데기. 안쪽은 실제 화면이라 그 안에서 눌러도 여기 표시가 따라온다
+// 세 자리를 이어 보는 껍데기. 안쪽은 실제 화면이라 그 안에서 눌러도 여기 표시가 따라온다. 홈과 책은 2026-12-23에 공개해 여기서 뺐다
 const STEPS = [
-  { name: '홈', url: '/home/', at: '.end', was: '/now/', wasAt: '.end', now: '끝 칸에 책으로 가는 줄이 생깁니다.', old: '홈에 책으로 가는 길이 없습니다.' },
-  { name: '책', url: '/ai/book/', at: '#try-solio', was: '/now/ai/book/', wasAt: '#buy', now: '값을 본 뒤 솔리오를 바로 써 볼 수 있습니다.', old: '책을 본 손님이 솔리오로 갈 길이 없습니다.' },
   { name: '솔리오', url: '/shift/solio/', at: '#my-shop', was: '/now/shift/solio/', wasAt: '#solio-quote', now: '내 가게 값을 고치면 답장과 금액이 바로 바뀝니다.', old: '칸을 다 적은 뒤 나온 코드를 앱에 옮겨 붙여야 합니다.' },
   { name: '앱 첫날', url: '/app/', was: '/app/?now', now: '웹에서 넣은 값이 세 칸에 채워져 있습니다.', old: '네 칸을 처음부터 적어야 합니다.' },
   { name: '맡기기', url: '/shift/solio/', at: '#solio-consult', was: '/now/shift/solio/', wasAt: '#solio-inquiry', now: '받는 것과 값을 보고 그 자리에서 신청합니다. 시안이라 실제로 보내지는 않습니다.', old: '메일 앱을 열거나 초안을 복사해 구글 설문에 붙여 넣어야 합니다.' },
 ];
 const FIRST = 'SOLIO-QUOTE-1 {"industry":"cake","product":"딸기 케이크 1호","price":42000,"quantity":1,"option":"토퍼","extra":1000}';
 const $ = (s) => document.querySelector(s), view = $('iframe'), line = $('.what'), next = $('.next');
+const APP = STEPS.findIndex((s) => s.url === '/app/'), ASK = STEPS.length - 1;
 let at = 0, ver = 'new', size = 'pc', code = FIRST, jump = null;
 
 const inner = () => { try { return view.contentDocument?.body ? view.contentWindow : null; } catch { return null; } };
 const keep = () => { const a = inner()?.document.querySelector('[data-app]'); if (a) code = new URL(a.href).searchParams.get('q') || code; };
 // 솔리오 앱 창은 960×680보다 작아지지 않는다. 자리가 그보다 좁으면 앱을 그 크기로 두고 통째로 줄여 보인다
 const fit = () => {
-  const phone = size === 'phone' && at !== 3, { clientWidth: w, clientHeight: h } = $('.stage');
-  const desk = at === 3 && w >= 600 ? Math.min(1, w / 960, h / 680) : 1;
+  const phone = size === 'phone' && at !== APP, { clientWidth: w, clientHeight: h } = $('.stage');
+  const desk = at === APP && w >= 600 ? Math.min(1, w / 960, h / 680) : 1;
   document.body.classList.toggle('phone', phone);
   document.body.classList.toggle('desk', desk < 1);
   document.body.style.setProperty('--k', Math.min(1, (h - 32) / 844).toFixed(4));
@@ -69,7 +68,7 @@ const paint = () => {
   document.querySelectorAll('[data-ver]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ver === ver)));
   document.querySelectorAll('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.size === size)));
   const s = STEPS[at];
-  line.textContent = s ? `${ver === 'new' ? s.now : s.old}${at === 3 && size === 'phone' ? ' 앱은 PC에서 씁니다.' : ''}` : '이 쪽은 이번에 바꾸지 않습니다.';
+  line.textContent = s ? `${ver === 'new' ? s.now : s.old}${at === APP && size === 'phone' ? ' 앱은 PC에서 씁니다.' : ''}` : '이 쪽은 이번에 바꾸지 않습니다.';
   next.firstElementChild.textContent = at < STEPS.length - 1 ? `다음, ${STEPS[at + 1].name}` : '처음부터';
   fit();
 };
@@ -93,21 +92,21 @@ const go = (i, v = ver) => {
   at = i; ver = v;
   const s = STEPS[at], fresh = ver === 'new';
   let url = fresh ? s.url : s.was;
-  if (fresh && at === 3) url += `?q=${encodeURIComponent(code)}`;
+  if (fresh && at === APP) url += `?q=${encodeURIComponent(code)}`;
   const target = new URL(url, location.href), w = inner();
   jump = fresh ? s.at : s.wasAt;
   history.replaceState(null, '', `#${at + 1}`);
   paint();
   if (w && w.location.pathname === target.pathname && w.location.search === target.search) { move(jump); jump = null; return; }
-  if (fresh && at === 4) target.hash = `q=${encodeURIComponent(code)}`;
+  if (fresh && at === ASK) target.hash = `q=${encodeURIComponent(code)}`;
   view.contentWindow.location.href = target.href;
 };
 // 안에서 링크를 눌러 옮겨 가면 자리 이름도 따라간다
 const follow = () => {
   const w = inner(); if (!w) return;
   const p = w.location.pathname, v = p.startsWith('/now/') || w.location.search === '?now' ? 'now' : 'new', q = p.replace(/^\/now\//, '/');
-  let i = { '/home/': 0, '/': 0, '/ai/book/': 1, '/shift/solio/': 2, '/app/': 3 }[q] ?? -1;
-  if (i === 2) { const c = w.document.querySelector(v === 'new' ? '#solio-consult' : '#solio-inquiry'); if (c) { const r = c.getBoundingClientRect(); if (r.top < w.innerHeight * 0.5) i = 4; } }
+  let i = { '/shift/solio/': 0, '/app/': APP }[q] ?? -1;
+  if (i === 0) { const c = w.document.querySelector(v === 'new' ? '#solio-consult' : '#solio-inquiry'); if (c) { const r = c.getBoundingClientRect(); if (r.top < w.innerHeight * 0.5) i = ASK; } }
   if (i !== at || v !== ver) { at = i; ver = v; paint(); }
 };
 view.addEventListener('load', () => {
@@ -122,8 +121,8 @@ document.querySelectorAll('[data-ver]').forEach((b) => b.addEventListener('click
 document.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('click', () => { size = b.dataset.size; paint(); if (at >= 0) move(ver === 'new' ? STEPS[at].at : STEPS[at].wasAt); }));
 next.addEventListener('click', () => go(at < STEPS.length - 1 ? at + 1 : 0, 'new'));
 addEventListener('resize', fit);
-addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') next.click(); if (e.key === 'ArrowLeft' && at > 0) go(at - 1); if (/^[1-5]$/.test(e.key)) go(Number(e.key) - 1); });
-go(Math.min(5, Math.max(1, Number(location.hash.slice(1)) || 1)) - 1);
+addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') next.click(); if (e.key === 'ArrowLeft' && at > 0) go(at - 1); if (/^[1-3]$/.test(e.key)) go(Number(e.key) - 1); });
+go(Math.min(STEPS.length, Math.max(1, Number(location.hash.slice(1)) || 1)) - 1);
 </script>
 </body>
 </html>

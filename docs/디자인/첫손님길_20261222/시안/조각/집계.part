@@ -1,0 +1,6 @@
+  // 맞춤 설정 상담이 화면에서 바로 접수되면(my-shop.mjs) 문의 양식과 상담으로 센다
+  document.addEventListener('solio:asked', () => {
+    if (currentPage() !== CAKE_PAGE) return;
+    markViewNow(CAKE_PAGE);
+    for (const name of ['solio_form', 'solio_contact']) send(CAKE_PAGE, name);
+  }, { passive: true });

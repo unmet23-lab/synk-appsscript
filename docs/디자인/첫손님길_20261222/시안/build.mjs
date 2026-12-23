@@ -1,18 +1,16 @@
-// 첫 손님 길 시안 짓기: node build.mjs [--책그대로]
-//   홈, 책, 솔리오의 원본은 읽기만 한다. 정한 자리만 갈아 끼워 ../_지음/새/에 쓴다. 원본이 바뀌면 다시 돌린다.
-//   원본에서 찾는 표식이 꼭 한 번 나오지 않으면 짓지 않고 멈춘다. 다른 세션이 짜임을 바꾼 것을 모르고 지나치지 않게 한다.
+// 첫 손님 길의 솔리오 두 구역 넣기: node build.mjs [<바탕 html> <나갈 html>]
+//   바탕 쪽은 읽기만 한다. 정한 자리만 갈아 끼운다. 인자가 없으면 세 페이지 시안의 솔리오에 넣어 ../_지음/새/에 쓰고, 두 인자를 주면 그 쪽에 넣는다(실제 쪽으로 옮길 때).
+//   바탕에서 찾는 표식이 꼭 한 번 나오지 않으면 짓지 않고 멈춘다. 다른 세션이 짜임을 바꾼 것을 모르고 지나치지 않게 한다.
+//   홈과 책은 2026-12-23에 실제 화면으로 옮겨 여기서 짓지 않는다. 두 구역의 모양과 동작도 실제 파일(experiences/synk-home-v2/public/shift/solio/my-shop.*, ask.mjs) 한 벌이다.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../../..');
 const MADE = path.join(HERE, '..', '_지음');
-const SITE = path.join(REPO, 'experiences/synk-home-v2/public');
 const SUB = path.join(REPO, 'docs/디자인/synk.im_세페이지_20261222/시안');
 const SOLIO = path.join(MADE, '바탕');
-const BOOK = path.join(MADE, '책/ai/book');
 
 const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
 const part = (name) => read(path.join(HERE, '조각', name)).trim();
@@ -26,31 +24,22 @@ export const inside = (text) => text
   .replace(/href="solio\.html/g, 'href="/shift/solio/').replace(/href="shift\.html/g, 'href="/shift/').replace(/href="ent\.html/g, 'href="/entertainment/')
   .replace(/href="https:\/\/synk\.im\//g, 'href="/');
 
-/* 책: 공개된 판과 같은 원고로 제 폴더에 짓고, 끝에 한 구역과 값 구역에 한 줄을 더한다 */
-if (!process.argv.includes('--책그대로') || !fs.existsSync(path.join(BOOK, 'index.html'))) {
-  const r = spawnSync(process.execPath, [path.join(REPO, 'experiences/synk-ai-book/build.mjs'), '--나갈곳', path.join(MADE, '책')], { cwd: REPO, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`책 쪽을 짓지 못했습니다.\n${r.stderr || r.stdout}`);
+/** 솔리오 쪽 html에 두 구역을 넣는다. 책 끝의 단추가 /shift/solio/?from=book#solio-quote로 들어오므로 그 자리는 첫 구역에 바로 닿는다 */
+export function put(html, { css = '/shift/solio/my-shop.css?v=1', js = '/shift/solio/my-shop.mjs?v=1' } = {}) {
+  let s = swap(html, '</head>', `<link rel="stylesheet" href="${css}">\n</head>`, '솔리오');
+  s = swapTo(s, '<a class="go" id="solio-quote"', '</a>', '<a class="go down" href="#my-shop">내 상품 견적 체험하기</a>', '솔리오');
+  s = before(s, '<section class="tools"', part('내가게값.part'), '솔리오');
+  s = swapTo(s, '<section class="help" id="solio-consult"', '</section>', part('맡기기.part'), '솔리오');
+  return swap(s, '</body>', `<script type="module" src="${js}"></script>\n</body>`, '솔리오');
 }
-let book = read(path.join(BOOK, 'index.html'));
-book = swap(book, '</head>', '<link rel="stylesheet" href="/_/책.css">\n</head>', '책');
-book = before(book, '</main>', part('책_끝.part'), '책');
-book = swap(book, '작업 폴더\u00a011종은 모두 포함되며', '작업 폴더\u00a011종, 솔리오\u00a030일은 모두 포함되며', '책');
-book = before(book, '<div><dt>이용 기간</dt>', part('책_30일.part'), '책');
-save('ai/book/index.html', book);
 
-/* 솔리오: 세페이지 시안을 바탕으로 두고 견적 다음 칸과 맡기는 칸만 바꾼다.
-   그 시안은 다른 세션이 계속 고치므로 지은 때의 판을 떠 두고, 서버도 떠 둔 판을 연다 */
-fs.cpSync(SUB, SOLIO, { recursive: true });
-let solio = inside(read(path.join(SOLIO, 'solio.html')));
-solio = swap(solio, '</head>', '<link rel="stylesheet" href="/_/솔리오.css">\n</head>', '솔리오');
-solio = swap(solio, '<a class="go" id="solio-quote" href="/shift/solio/#solio-quote">내 상품 견적 체험하기</a>', '<a class="go down" id="solio-quote" href="#my-shop">내 상품 견적 체험하기</a>', '솔리오');
-solio = before(solio, '<section class="tools"', part('내가게값.part'), '솔리오');
-solio = swapTo(solio, '<section class="help" id="solio-consult"', '</section>', part('맡기기.part'), '솔리오');
-solio = swap(solio, '</body>', '<script type="module" src="/_/솔리오.mjs"></script>\n</body>', '솔리오');
-save('shift/solio/index.html', solio);
-
-/* 홈: 강의 칸 아래에 책 한 줄 */
-let home = read(path.join(SITE, 'index.html'));
-home = swap(home, '</head>', '<link rel="stylesheet" href="/_/홈.css">\n</head>', '홈');
-home = swapTo(home, '<a class="w service" href="/ai/">', '</a>', part('홈_강의와책.part'), '홈');
-save('index.html', home);
+const [from, to] = process.argv.slice(2);
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (from && to) { fs.writeFileSync(to, put(read(from))); console.log(`지음: ${to}`); }
+  else {
+    // 세 페이지 시안은 다른 세션이 계속 고치므로 지은 때의 판을 떠 두고, 서버도 떠 둔 판을 연다. 시안에서는 접수를 보내지 않고 보낸 것처럼 답한다
+    fs.cpSync(SUB, SOLIO, { recursive: true });
+    const dry = "<script>{const go=window.fetch;window.fetch=(u,o)=>String(u).startsWith('https://docs.google.com/')?new Promise((r)=>setTimeout(r,700)):go(u,o)}</script>\n";
+    save('shift/solio/index.html', swap(put(inside(read(path.join(SOLIO, 'solio.html')))), '<script type="module" src="/shift/solio/my-shop.mjs', `${dry}<script type="module" src="/shift/solio/my-shop.mjs`, '솔리오'));
+  }
+}

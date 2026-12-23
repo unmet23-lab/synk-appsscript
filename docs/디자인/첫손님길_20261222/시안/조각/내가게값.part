@@ -1,5 +1,5 @@
-<section class="mine" id="my-shop" aria-labelledby="h-mine">
-  <form class="q-vals" autocomplete="off" novalidate>
+<section class="mine" id="my-shop" aria-labelledby="h-mine"><span class="q-anchor" id="solio-quote"></span>
+  <form class="q-vals" method="dialog" autocomplete="off" novalidate>
     <div class="q-hd"><h2 id="h-mine">내 상품으로 바꿔 보기</h2><p><span>업종과 값을 고치면 답장과 금액이 바로 바뀝니다.</span> <span>넣은 값은 저장되지 않습니다.</span></p></div>
     <div class="q-kinds" role="group" aria-label="업종">
       <button class="q-w8" type="button" aria-pressed="true" data-kind="cake" data-w="케이크 공방">케이크 공방</button><button class="q-w8" type="button" aria-pressed="false" data-kind="flower" data-w="꽃집">꽃집</button><button class="q-w8" type="button" aria-pressed="false" data-kind="nail" data-w="네일샵">네일샵</button><button class="q-w8" type="button" aria-pressed="false" data-kind="photo" data-w="사진관">사진관</button><button class="q-w8" type="button" aria-pressed="false" data-kind="cup" data-w="주문 제작">주문 제작</button><span class="q-fact" aria-hidden="true">업종</span>
@@ -21,10 +21,11 @@
     </div>
     <p class="q-vh" role="status" data-say></p>
     <div class="q-next">
-      <p class="q-fact q-pc">앱이 없으면 <a href="#platform">먼저 받은 뒤</a> <span>다시 누르면 됩니다.</span></p>
-      <p class="q-fact q-ph" data-sent role="status">PC로 주소를 보내면 지금 넣은 값으로 이어 쓸 수 있습니다.</p>
+      <p class="q-fact q-app">앱이 없으면 <a href="#platform">먼저 받은 뒤</a> <span>다시 누르면 됩니다.</span></p>
+      <p class="q-fact q-send" data-sent role="status">PC로 주소를 보내면 지금 넣은 값으로 이어 쓸 수 있습니다.</p>
+      <input class="q-url q-send" data-url type="text" readonly hidden aria-label="PC로 보낼 주소">
     </div>
-    <div class="q-acts"><button class="q-act q-copy" type="button">답장 복사</button><a class="q-act q-main q-pc" data-app href="/app/">PC 앱에서 이어 쓰기</a><button class="q-act q-main q-ph" type="button" data-send>PC로 보낼 주소 복사</button></div>
+    <div class="q-acts"><button class="q-act q-copy" type="button">답장 복사</button><a class="q-act q-main q-app" data-app href="synk-solio:open">PC 앱에서 이어 쓰기</a><button class="q-act q-main q-send" type="button" data-send>PC로 보낼 주소 복사</button></div>
     <a class="q-go q-down q-ph q-more" href="#solio-consult">유료 맞춤 설정 상담</a>
   </div>
 </section>
