@@ -136,6 +136,9 @@ $$('[data-copy]').forEach((b) => {
   });
 });
 
+/* ---------- 때가 지나면 걷는 안내 ---------- */
+$$('[data-until]').forEach((el) => { if (Date.now() >= Date.parse(el.dataset.until)) el.remove(); });
+
 /* ---------- 작업 폴더 ---------- */
 const files = $$('[data-kit] .kf>button');
 const panel = (b) => $(`#${b.getAttribute('aria-controls')}`);

@@ -141,9 +141,10 @@ test('매주 새 글 1년은 기본 공개 판이고 --구성 year와 같은 결
   assert.ok(!fs.existsSync(path.join(dir, 'hero-wide.webp')));
   assert.ok(html.includes(year.meta_desc));
   const { wordsFor } = await text_mjs();
-  // 요일은 약속하지 않고, 책이 매주 바뀐다거나 값을 깎아 준다고 읽히는 말이 없다
+  // 새 글이 오는 요일은 약속하지 않고, 책이 매주 바뀐다거나 값을 깎아 준다고 읽히는 말이 없다. 질문에 답하기 시작하는 날(buy_start)의 요일만 적는다
   const said = [];
-  (function walk(v) { if (typeof v === 'string') { if (text.includes(v)) said.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); })(wordsFor('now'));
+  const { buy_start, ...rest } = wordsFor('now');
+  (function walk(v) { if (typeof v === 'string') { if (text.includes(v)) said.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); })(rest);
   assert.ok(said.length > 50, String(said.length));
   for (const s of said) assert.doesNotMatch(s, /월요일|12주|24주|할인|정가|원래 (?:값|가격)|한정|책이 매주|매주 바뀌는 책/, s);
   assert.match(build('wrong-pack', { pack: 'other' }).log, /모르는 구성/);
@@ -158,16 +159,18 @@ test('구성과 값은 표 하나만 바꾸면 첫 단추, 아래 띠, 값 칸, 
   const old = PLANS.map((p) => p.price);
   for (const [name, table, pack, yes, no] of [
     ['셋', term, null, ['크몽에서 41,000원부터 구매', '12주 구성에 25,000원만 더해', '크몽에서 C 고르기'], []],
-    ['하나', one, null, ['크몽에서 62,400원에 구매', '1년 62,400원', '한 주 약 1,200원', words_year().buy_lead_one], ['질문 3회', '두 구성', '세 구성', '12주', '24주']],
-    ['둘', two, null, ['크몽에서 62,400원에 구매', words_year().buy_lead], ['세 구성', '화면 공유', '12주', '24주', '추가 옵션']],
-    ['1년셋', three, null, ['크몽에서 62,400원에 구매', '187,400', words_year().buy_lead_three, words_year().plan3_for], ['두 구성', '12주', '24주', '추가 옵션']],
+    // 질문과 화면 공유가 함께 든 구성표에서만 언제부터 도와드리는지 적는다
+    ['하나', one, null, ['크몽에서 62,400원에 구매', '1년 62,400원', '한 주 약 1,200원', words_year().buy_lead_one], ['질문 3회', '두 구성', '세 구성', '12주', '24주', words_year().buy_start]],
+    ['둘', two, null, ['크몽에서 62,400원에 구매', words_year().buy_lead], ['세 구성', '화면 공유', '12주', '24주', '추가 옵션', words_year().buy_start]],
+    ['1년셋', three, null, ['크몽에서 62,400원에 구매', '187,400', words_year().buy_lead_three, words_year().plan3_for, words_year().buy_start], ['두 구성', '12주', '24주', '추가 옵션']],
     ['시안둘', two, 'year', ['크몽에서 62,400원에 구매', '97,400'], ['세 구성', '12주', '24주', '값은 정하는 중']],
   ]) {
     const { code, html, log } = build(`구성-${name}`, { table, pack });
     assert.equal(code, 0, log);
     // 결제 시트는 홈페이지 결제가 열리기 전이라 닫힌 채 실려 있다. 보이는 쪽만 본다
     const page = publicPage(html), text = textOf(page);
-    assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
+    assert.match(html, /<meta name="synk-visit-scope" content="excluded">\s*<meta name="robots" content="noindex,nofollow">/);
+    assert.ok(!html.includes('visit-count'), `${name}: 후보 판은 방문을 세지 않는다`);
     assert.deepEqual([...page.matchAll(/<p class="price"><b>([\d,]+)<\/b>/g)].map((m) => m[1]), table.map((p) => won(p.price)), name);
     for (const s of yes) assert.ok(text.includes(normalized(s)), `${name}에 없음: ${s}`);
     for (const s of no) assert.ok(!text.includes(s), `${name}에 남음: ${s}`);
@@ -201,7 +204,39 @@ test('미리보기는 고른 열 쪽뿐이고 독자 부록은 글로도 그림�
   assert.deepEqual(fs.readdirSync(path.join(dir, 'pages')).sort(), fs.readdirSync(path.join(KO, 'pages')).sort());
   for (const f of fs.readdirSync(path.join(dir, 'pages'))) assert.ok(pages.includes(Number(f.match(/\d+/)[0])), f);
   assert.ok(!fs.readdirSync(dir, { recursive: true }).some((f) => /\.(pdf|zip)$/i.test(f)));
-  assert.match(html, /<meta name="synk-visit-scope" content="excluded">/);
+});
+
+test('공개하는 한국어 판은 방문을 한 번 세고, 영어와 몽골어 쪽은 세지 않으며 공개 목록도 같다', () => {
+  const { dir, html } = build('visits');
+  const head = html.slice(0, html.indexOf('</head>'));
+  assert.equal(html.split('visit-count').length, 2, '방문 태그는 하나');
+  assert.ok(head.includes('<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>'), '표준 방문 태그(type과 src 말고 다른 속성 없이)');
+  assert.doesNotMatch(html, /synk-visit-scope/);
+  const scope = json(path.join(HERE, '../synk-home-v2/public/site-visit-scope.json'));
+  assert.ok(scope.measured.includes('/ai/book/') && !scope.excluded.includes('/ai/book/'));
+  for (const lang of ['en', 'mn']) {
+    const other = fs.readFileSync(path.join(dir, lang, 'index.html'), 'utf8');
+    assert.ok(other.includes('<meta name="synk-visit-scope" content="excluded">') && !other.includes('visit-count'), lang);
+    assert.ok(scope.excluded.includes(`/ai/book/${lang}/`), lang);
+  }
+});
+
+test('질문에 답하기 시작하는 날은 구매 칸에 한 번만 적고 그날 0시(한국)부터 저절로 걷힌다', async () => {
+  const { SALE } = await text_mjs();
+  const { html, dir } = build('answers');
+  const until = Date.parse(SALE.answersFrom);
+  const day = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'full' }).format(until);
+  assert.ok(words_year().buy_start.includes(`${day}부터`), `글의 날짜와 걷는 날이 다르다: ${day}`);
+  assert.equal(new Date(until + 9 * 36e5).toISOString().slice(11), '00:00:00.000Z');
+  assert.equal(textOf(html).split(words_year().buy_start).length, 2);
+  // 수수료 바로 다음, 곧 구매 단추에서 가까운 자리다
+  assert.match(html, new RegExp(`<dl class="terms"><div><dt>수수료</dt><dd>[^<]*</dd></div><div data-until="${SALE.answersFrom.replace('+', '\\+')}"><dt>${words_year().buy_start_name}</dt>`));
+  // 화면이 실제로 돌리는 그 줄을 시계만 바꿔 돌려 본다
+  const line = fs.readFileSync(path.join(dir, 'book-ko.mjs'), 'utf8').match(/^.*\[data-until\].*$/m)[0];
+  const kept = (now) => { let on = true; new Function('$$', 'Date', line)(() => [{ dataset: { until: SALE.answersFrom }, remove() { on = false; } }], { now: () => now, parse: Date.parse }); return on; };
+  assert.deepEqual([until - 1, until, until + 864e5].map(kept), [true, false, false]);
+  // 2027년 2월 출시 전 판은 같은 자리에 다른 안내가 있어 겹쳐 적지 않는다
+  assert.ok(!build('answers-feb', { release: '2027-02' }).html.includes('data-until'));
 });
 
 test('주간 글이 다섯 편이면 최근 네 편을 날짜순으로 표시하고 마지막 글을 연다', async () => {

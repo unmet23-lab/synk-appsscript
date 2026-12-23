@@ -56,7 +56,7 @@ const 쪽이름표 = Object.freeze({
   '/mn/': '몽골어 홈',
   '/korean/': '한국어', '/classroom/': '교실', '/study-abroad/': '유학', '/job/': '취업',
   '/community/': '모임', '/ai/': 'AI 강의', '/studio/': '광고',
-  '/ai/manual/': 'AI 매뉴얼',
+  '/ai/manual/': 'AI 매뉴얼', '/ai/book/': 'AI 책 판매',
   '/entertainment/': 'SYNK 엔터테인먼트', '/entertainment/artist/': '엔터 아티스트', '/entertainment/contents/': '엔터 콘텐츠',
   '/entertainment/academy/': '엔터 아카데미', '/entertainment/life/': '엔터 라이프', '/entertainment/marketing/': '엔터 마케팅',
   '/shift/solio/': '솔리오', '/shift/shortform/': '숏폼 자동 제작', '/shift/motif/': 'SYNK 모티프',

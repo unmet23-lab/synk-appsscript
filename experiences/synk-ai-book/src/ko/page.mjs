@@ -209,8 +209,8 @@ function md(text) {
 const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h6.2l2 2.2H21v10.8H3z"/></svg>';
 
 /* ---------- 맞는지와 질문 ---------- */
-/** 금액과 기간은 줄 끝에서 갈라지지 않게 붙여 둔다 */
-const keep = (s) => esc(s).replace(/(월|약|책) (?=\d)/g, '$1\u00a0').replace(/(\d만) (?=원)/g, '$1\u00a0');
+/** 금액과 날짜, 기간은 줄 끝에서 갈라지지 않게 붙여 둔다 */
+const keep = (s) => esc(s).replace(/(년|월|약|책) (?=\d)/g, '$1\u00a0').replace(/(\d만) (?=원)/g, '$1\u00a0');
 /** 책도 매주 바뀌는지 묻는 줄은 업데이트 글 질문 바로 다음에 둔다 */
 const withMore = (T, list) => (T.faq_update ? [...list.slice(0, 4), T.faq_update, ...list.slice(4)] : list);
 const fit = (T, over) => `
@@ -256,11 +256,14 @@ function buy(T, UI, route, plans) {
 export const yearName = (UI, p) => (p.share ? UI.yearPlanShare : p.help ? UI.yearPlanHelp.replace('{회}', p.help) : UI.yearPlan);
 
 /** 1년 구성 하나를 크게, 도움이 붙은 구성을 곁에 쌓는다. 모두 한 번만 결제한다. */
-function buyYear(T, UI, route, plans) {
+function buyYear(T, UI, route, plans, answersFrom) {
   const a = `href="${esc(route.kmong)}" target="_blank" rel="noopener noreferrer" data-store="kmong"`;
   const [main, ...more] = plans;
   const lead = [T.buy_lead_one, T.buy_lead, T.buy_lead_three][more.length];
   const price = (p) => `<p class="price">${p.price ? `<b>${won(p.price)}</b>${esc(UI.won)}` : esc(UI.priceOpen)}</p>`;
+  const terms = [T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : ''));
+  // 질문과 화면 공유까지 파는 동안에는 언제부터 도와드리는지 단추에서 가까운 수수료 바로 다음에 적는다. 그때가 지나면 book-ko.mjs가 이 칸을 걷는다
+  if (answersFrom && !T.buy_note && plans.some((p) => p.share)) terms.splice(1, 0, `<div data-until="${esc(answersFrom)}"><dt>${esc(T.buy_start_name)}</dt><dd>${keep(T.buy_start)}</dd></div>`);
   return `
 <section class="buy dark" id="buy" aria-labelledby="buy-h">
   <div id="cmp-h" class="wrap">
@@ -282,7 +285,7 @@ function buyYear(T, UI, route, plans) {
         <a class="btn line" ${a}>${esc(T[`plan${i + 2}_btn`])}</a>
       </article>`).join('')}
     </div>
-    <dl class="terms">${[T.buy_fee, T.buy_period, T.buy_once, T.buy_note].map((s, i) => (s ? `<div><dt>${esc(UI.yearTerms[i])}</dt><dd>${esc(s)}</dd></div>` : '')).join('')}</dl>
+    <dl class="terms">${terms.join('')}</dl>
   </div>
 </section>`;
 }
@@ -308,6 +311,8 @@ function trySolio(T, asset) {
 }
 
 /* ---------- 한 쪽 전체 ---------- */
+/** 사이트 공용 방문 기록. 공개하는 판에만 싣고 고르기 전의 후보 판은 세지 않는다. 태그의 꼴은 tools/공개.js가 검사하니 속성을 더하지 않는다. */
+const VISIT = '<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>';
 export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null, preview = false }) {
   const route = saleRoute(channels);
   const cta = (route.first === 'direct' ? T.cta_direct : T.cta_kmong) || UI.barBuy[route.first];
@@ -326,7 +331,7 @@ export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, toc
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#d9d8d5">
 <meta name="referrer" content="no-referrer">
-<meta name="synk-visit-scope" content="excluded">${preview ? '\n<meta name="robots" content="noindex,nofollow">' : ''}
+${preview ? '<meta name="synk-visit-scope" content="excluded">\n<meta name="robots" content="noindex,nofollow">' : VISIT}
 <link rel="canonical" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="ko" href="https://synk.im/ai/book/">
 <link rel="alternate" hreflang="en" href="https://synk.im/ai/book/en/">
@@ -377,7 +382,7 @@ ${kit(T, UI, kitFiles)}
   </div>
 </section>
 ${fit(T, route.first === 'direct' ? FAQ_DIRECT : {})}
-${kind === 'year' ? buyYear(T, UI, route, PLANS) : buy(T, UI, route, PLANS)}
+${kind === 'year' ? buyYear(T, UI, route, PLANS, SALE.answersFrom) : buy(T, UI, route, PLANS)}
 ${trySolio(T, asset)}
 </main>
 

@@ -10,7 +10,7 @@ const args = process.argv.slice(2);
 const URL0 = args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8931/ai/book/';
 const ROUTE = args.includes('--길') ? args[args.indexOf('--길') + 1] : 'kmong';
 const RELEASE = args.includes('--출시') ? args[args.indexOf('--출시') + 1] : 'now';
-const { wordsFor, PLANS, planKind, UI } = await import('../src/ko/text.mjs');
+const { wordsFor, PLANS, SALE, planKind, UI } = await import('../src/ko/text.mjs');
 const preview = args.includes('--구성표');
 const plans = preview ? JSON.parse(fs.readFileSync(args[args.indexOf('--구성표') + 1], 'utf8')) : PLANS;
 const YEAR = planKind(plans) === 'year';
@@ -31,6 +31,9 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
   const p = await c.newPage();
   const err = [];
   const catalogs = [];
+  let visits = 0;
+  // 방문 기록 파일은 사이트 공용이라 이 빌드에 없다. 부르는지만 세고, 시험이 실제 방문을 보내지 않게 빈 모듈로 대신 준다
+  await p.route(/\/assets\/v10\/visit-count\.js(\?|$)/, (r) => { visits++; return r.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: '' }); });
   p.on('request', (r) => { if (new URL(r.url()).pathname === '/api/store/books') catalogs.push(r.url()); });
   p.on('console', (m) => m.type() === 'error' && err.push(m.text()));
   p.on('pageerror', (e) => err.push(String(e)));
@@ -55,6 +58,7 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
   await wide('처음');
   ok(w, '구성에 맞는 화면', (await p.locator('body').getAttribute('data-pack') === 'year') === YEAR);
   ok(w, '구성표 후보만 검색 제외', await p.locator('meta[name="robots"][content*="noindex"]').count() === Number(preview));
+  ok(w, '방문 기록은 공개하는 판에서만 한 번', visits === Number(!preview), String(visits));
   ok(w, '가격과 구매', await p.locator('.top-buy[href="#buy"]').textContent() === '가격과 구매');
   if (YEAR) ok(w, '태블릿 사진', await p.locator('.hero-bg').evaluate((im, file) => im.currentSrc.includes(file) && im.naturalWidth > 0, narrow ? 'hero-year-tall.webp' : 'hero-year-wide.webp'));
 
@@ -191,6 +195,15 @@ await Promise.all([[1440, 900], [1024, 768], [390, 844], [360, 740]].map(async (
   if (narrow) {
     const bar = async (s) => { await p.evaluate((q) => { q ? document.querySelector(q).scrollIntoView({ behavior: 'instant' }) : scrollTo(0, 0); dispatchEvent(new Event('scroll')); }, s); await p.waitForTimeout(80); return p.locator('[data-bar]').isVisible(); };
     ok(w, '아래 띠', !(await bar(null)) && await bar('#weekly') && !(await bar('#buy')));
+  }
+  // 질문에 답하기 시작하는 때까지만 보이는 안내: 그 1분 앞에는 있고, 그때부터는 걷힌다. 앞뒤 모두 칸이 넘치지 않는다
+  const starts = YEAR && RELEASE === 'now' && plans.some((x) => x.share);
+  for (const [ms, n] of [[-60000, Number(starts)], [0, 0]]) {
+    await p.clock.setFixedTime(Date.parse(SALE.answersFrom) + ms);
+    await p.reload({ waitUntil: 'load' });
+    const line = p.locator('.terms [data-until]');
+    ok(w, `답변 시작 안내(${ms ? '앞' : '뒤'})`, await line.count() === n && (!n || await line.isVisible()));
+    await wide(`답변 시작 ${ms ? '앞' : '뒤'}`);
   }
   ok(w, '콘솔 오류 없음', !err.length, err.slice(0, 3).join(' | '));
   await c.close();

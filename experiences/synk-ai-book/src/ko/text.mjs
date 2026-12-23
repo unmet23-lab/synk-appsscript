@@ -4,7 +4,8 @@
 import fs from 'node:fs';
 import { COPY } from '../copy.mjs';
 
-export const SALE = Object.freeze({ release: 'now' });
+//   answersFrom은 질문에 답하고 화면 공유 날짜를 잡기 시작하는 때다. 그 전에 온 손님에게만 book-ko-words-year.json의 buy_start 한 줄이 보이고, 그때가 지나면 화면에서 저절로 걷힌다. 두 날짜는 함께 고친다.
+export const SALE = Object.freeze({ release: 'now', answersFrom: '2027-01-04T00:00:00+09:00' });
 
 /** 판매 문구. 카본이 쓴 글이다(book-ko-words.json). 사실이 바뀌면 그 파일을 고친다. */
 export const T = JSON.parse(fs.readFileSync(new URL('./book-ko-words.json', import.meta.url), 'utf8'));

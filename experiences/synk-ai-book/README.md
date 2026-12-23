@@ -4,6 +4,8 @@
 
 한국어 쪽은 2026-12-20부터 사는 사람이 확인하는 순서로 다시 지은 판입니다. 영어와 몽골어 쪽은 아직 예전 짜임입니다. 참고한 판매 쪽과 출시 시기, 첫 단추를 바꾸는 자리는 [다시 지은 기록](../../docs/디자인/AI책_판매쪽_다시짓기_20261219/README.md)에 있습니다.
 
+한국어 쪽은 2026-12-24부터 synk.im의 익명 방문 기록을 셉니다. 광고 주소에 붙인 `?from=ig-ad-book-reels` 같은 꼬리표로 소재마다 들어온 수와 크몽 단추를 누른 수를 봅니다. 크몽 단추를 누른 것은 방문 기록에 「다른 바깥 링크」라는 이름으로 남습니다. 영어와 몽골어 쪽, `--구성표`로 지은 후보는 세지 않습니다. 세는 쪽을 바꿀 때는 `page.mjs`의 `VISIT`와 `experiences/synk-home-v2/public/site-visit-scope.json`을 함께 고칩니다.
+
 ## 짓기 · 시험
 
 ```sh
@@ -25,7 +27,7 @@ node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`)과 구성과 값(`PLANS`, 여기 한 곳만 고치면 쪽 전체의 값이 바뀝니다), `page.mjs`는 짜임, `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
+| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`), 질문에 답하기 시작하는 때(`SALE.answersFrom`, 구매 칸의 안내가 그때 저절로 사라집니다)와 구성과 값(`PLANS`, 여기 한 곳만 고치면 쪽 전체의 값이 바뀝니다), `page.mjs`는 짜임, `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
 | `src/index.html` | 바탕과 영어, 몽골어 쪽의 틀. 글자는 `{{COPY.…}}` · `{{UI.…}}` 자리만 두고 빌드가 문구 파일로 채웁니다. |
 | `src/copy.mjs` · `copy_en.mjs` · `copy_mn.mjs` | `COPY` = 네온 확정 문구표 그대로(한 글자도 바꾸지 않음, `app.test.js`가 문구표와 1:1로 견줌). `UI` = 문구표에 없는 보조 문구(오류 안내, 단추 이름, 차례, 책 정보). |
 | `src/book.mjs` | 결제 논리. 위쪽은 DOM 없는 순수 함수(시험이 node에서 바로 부름), 맨 아래 `boot()`만 브라우저에서 돕니다. 세 언어가 같이 씁니다. |
