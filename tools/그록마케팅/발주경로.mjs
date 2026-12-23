@@ -10,6 +10,7 @@ export const partnerSite=u=>typeof u==='string'&&(
   /^https:\/\/(?:[a-z0-9-]+\.career\.greetinghr\.com\/(?:ko|en)\/o\/\d+|[a-z0-9-]+\.ninehire\.site\/job_posting\/[a-zA-Z0-9_-]{3,80}|zighang\.com\/recruitment\/[a-f0-9-]{36}|(?:www\.|recruit\.)?wanted\.co\.kr\/wd\/\d+)\/?$/.test(u)||
   /^https:\/\/(?:www\.saramin\.co\.kr\/zf_user\/jobs\/view|m\.saramin\.co\.kr\/job-search\/view)\?rec_idx=\d+$/.test(u));
 // 명부와 별도로 확인한 상시 등록처만 연결한다. 임의의 하위 도메인을 회사로 간주하지 않는다.
+export const publishers=[{name:'하이브랩',host:'hivelab.co.kr',alias:key('하이브랩'),url:'https://www.hivelab.co.kr/ko/news'}];
 export const registrations=[
   {host:'mobidays.com',name:'모비데이즈',url:'https://recruit.mobidays.com/freelancer'},
   {host:'mmjgroup.kr',name:'엠엠제이그룹',url:'https://mmjgroup.kr/partner/'}
@@ -172,10 +173,11 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
     if(normal!==u&&!rows.has(normal)&&!legacy.has(normal))legacy.set(normal,u);
   }
   const todo=new Map();
+  const companies=[...data.companies,...publishers];
   function add(url,org){
     url=recruitmentUrl(url);
     if(!url||publicUrl(url)!==url||todo.has(url))return;
-    if(!partnerSite(url)&&!postSite(url)&&!(officialPage(url,org)&&(data.companies.some(x=>x.host===org.host)||registrations.some(x=>x.host===org.host&&x.url===url))))return;
+    if(!partnerSite(url)&&!postSite(url)&&!(officialPage(url,org)&&(companies.some(x=>x.host===org.host)||registrations.some(x=>x.host===org.host&&x.url===url))))return;
     todo.set(legacy.get(url)||url,org);
   }
   const additions=lookup(path.join(dir,'공개공고보강.json'))||[];
@@ -191,10 +193,10 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
     if(company)for(const u of r.links||[])add(u,company);
   }
   for(const g of [...data.groups].reverse()){
-    for(const h of g.found||[])add(h.url,data.companies.find(c=>c.alias===h.alias));
+    for(const h of g.found||[])add(h.url,companies.find(c=>c.alias===h.alias));
     for(const v of g.visits||[])for(const u of v.links||[])add(u,data.companies.find(c=>c.alias===v.alias));
   }
-  for(const r of rows.values())if(r.state!=='마감')add(r.url,data.companies.find(c=>officialPage(r.url,c)));
+  for(const r of rows.values())if(r.state!=='마감')add(r.url,companies.find(c=>officialPage(r.url,c)));
   const pending=[...todo].filter(([u])=>{
     const r=rows.get(u);
     return r?.day!==day||r.state==='미확인'&&(r.tries||1)<2&&hour>r.hour;

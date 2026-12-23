@@ -5,7 +5,8 @@ import {plain} from './영상게시판.mjs';
 import {buyerId} from './반복발주.mjs';
 import {key,DAY,publicUrl} from './선별.mjs';
 import grok from '../lib/그록호출.js';
-import {recruitmentUrl,officialPage,partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
+import {scanNews,followLead,newsText} from './제작수요.mjs';
+import {publishers,recruitmentUrl,officialPage,partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
 import {backfill} from './과거발주.mjs';
 import {pipelineBuyers,rotateTargets,buyerMemo} from './재발주준비.mjs';
 import {buyerStats} from './발주처이력.mjs';
@@ -85,7 +86,7 @@ export function firstSearchSite(round,rescue){
   const index=rescue?round:Math.floor(round/4);
   return index%2?'site:creativebox.kr/recruit':'site:filmmakers.co.kr/crewRecruitingPro';
 }
-export async function probe(day,group,priority=[],round=0,focus='편당 단가와 반복 물량 명시',rescue=false){
+export async function probe(day,group,priority=[],round=0,focus='편당 단가와 반복 물량 명시',rescue=false,lead){
   const channel=['site:ninehire.site/job_posting OR site:zighang.com/recruitment 외주 파트너 인재풀 숏폼',
     'site:wanted.co.kr/wd OR site:saramin.co.kr 영상 편집 프리랜서 광고 외주 협력',
     '필름메이커스 crewRecruitingPro productionrequest 또는 크리에이티브박스 recruit 광고주 원본 편집 재외주',
@@ -93,7 +94,9 @@ export async function probe(day,group,priority=[],round=0,focus='편당 단가�
   const format='URL과 분류만 최대 6건. 연락처, 원문, 계정명 금지. 분류는 '+signals.join(', ')+' 중 하나. 없으면 빈 배열. JSON {"items":[{"url":"https://...","signal":"반복 공고"}]}';
   const intentOnly=rescue||round%4===2;
   const firstSite=firstSearchSite(round,rescue);
-  const msg=intentOnly?[safety,day+' 한국. 웹 검색 딱 1회. '+firstSite+' 광고 편집 외주 장기 유료 모집. 지난 30일 중 마감 전 상세 링크 3개 이내.',
+  const msg=lead?[safety,day+' 한국. 한 번만 검색한다. '+lead.name+' 영상 편집 외주 협력사 모집 광고 소재 파트너.',
+    '공식 발표일 '+lead.posted+' '+lead.signal+' 이후 별도로 공개한 영상 편집 위탁, 추가 제작사 모집, 유료 테스트의 상세 주소만. 수주 기사, 수상, 채용, 상시 풀, 판매 글은 제외한다.',
+    '공식 도메인 '+lead.host+' 또는 필름메이커스, 크리에이티브박스의 원문을 우선한다. 추가 검색 없이 실제 결과만 보고 반환한다.',format].join('\n'):intentOnly?[safety,day+' 한국. 웹 검색 딱 1회. '+firstSite+' 광고 편집 외주 장기 유료 모집. 지난 30일 중 마감 전 상세 링크 3개 이내.',
     '대행사 반복 발주 우선. 상근, 판매, 마감 제외. '+focus+'. 상세 페이지를 열지 말고 실제 검색 결과만 보고 곧바로 JSON으로 반환한다.',
     '결과가 여럿이면 다음 회사를 우선한다. 별도 검색 금지. '+JSON.stringify([...priority,...group.map(c=>c.name)]),format.replace('6건','3건')].join('\n'):[safety,day+' 한국 기준 공개 검색. 1차로 '+channel+' 중 광고대행사의 장기 외주를 찾아라. 상시 모집과 최근 30일 공고만. 정규채용, 판매, 마감 제외.',
     '광고대행사가 발주하는 편집 재외주를 먼저 찾는다. '+focus+' 우선. 편당 30만원 이상 또는 월 2편 이상 고정, 유료 테스트, 원본 제공, 소재 변형과 화이트라벨 납품을 우대한다. 단순 인재풀은 별도 파트너 모집으로 분류하고 발주로 세지 마라.',
@@ -102,7 +105,7 @@ export async function probe(day,group,priority=[],round=0,focus='편당 단가�
     '2차로 이전 발주처 '+JSON.stringify(priority)+'와 다음 회사의 공개 공지 중 신규 광고 수주, 소재 증편, 외주 업체 교체를 찾아라. 회사 자체 공고나 위 플랫폼의 정확한 상세 주소만. 검색은 두 차례 이내.',
     JSON.stringify(group.map(({name,host})=>[name,host])),
     format].join('\n');
-  const r=await grok.부르기({프롬프트:msg,웹:true,턴:intentOnly?4:9,노력:'low',시간초:rescue?85:80});
+  const r=await grok.부르기({프롬프트:msg,웹:true,턴:intentOnly||lead?4:9,노력:'low',시간초:rescue?85:80});
   const items=(r.구조답??grok.마지막JSON(r.글))?.items;
   if(!Array.isArray(items))throw Error('공개 조사 응답 확인');
   return items.slice(0,6);
@@ -135,6 +138,7 @@ export function watchText(data,history){
     ...(measured.length?['집계 가능한 검색 '+measured.length+'회에서 주소 '+measured.reduce((n,g)=>n+g.received,0)+'건 수신, 출처 검사 후 '+measured.reduce((n,g)=>n+g.found.length,0)+'건. '+Object.entries(rejects).map(([k,v])=>k+' '+v+'건').join(', ')]:[]),
     '명부 기준일 '+data.sourceDay+'. 첫 화면 '+visits.size+'곳 대조 시도, 본문 확인 '+read.length+'곳. 확인하지 못한 곳은 수요가 없는 것으로 세지 않습니다.',
     ...(data.routes?['[실제 발주 이력과 파트너 모집](./발주경로.md)  과거 공고 '+data.routes.history+'건, 오늘 원문 대조한 협업 후보 '+data.routes.leads+'건. 등록과 계약은 따로 셉니다.']:[]),
+    ...newsText(data.news,data.groups),
     '첫 화면의 수주나 광고주 언급에는 과거 실적도 포함됩니다. 게시일과 외주 모집 여부를 따로 확인합니다.',
     '','## 첫 화면에 나온 문구. 게시일과 현재 모집 여부 미확인','',
     ...read.filter(v=>v.signals.length).sort((a,b)=>(b.added?.length||0)-(a.added?.length||0)).map(v=>{
@@ -188,33 +192,46 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     buyers=pipelineBuyers(day,seeds,proofs,Array.isArray(choices)?choices:[]);
     save(path.join(dir,'재발주준비.md'),buyerMemo(buyers,day));
   }catch{errors.push('발주 이력과 제안 조건 재확인');}
+  const sources=[...data.companies,...publishers];
+  try{
+    const extra=readJSON(path.join(dir,'공개공고보강.json'))||[];
+    const rows=(readJSON(path.join(dir,'발주경로.json'))?.rows||[]).filter(r=>r.day<=day&&Date.parse(day)-Date.parse(r.day)<=7*DAY);
+    for(const p of publishers)if(extra.includes(p.url))rows.unshift({host:p.host,url:p.url,channel:'공식 사이트',state:'회사 소식'});
+    data.news=await scanNews({day,hour,companies:sources,rows,previous:data.news,read});
+    data.news.recent=Object.fromEntries(Object.entries(prior?.news?.recent||{}).filter(([,d])=>d<day&&Date.parse(day)-Date.parse(d)<7*DAY));
+    for(const g of prior?.groups||[])if(g.ok&&g.article)data.news.recent[g.article]=prior.day;
+    save(file,JSON.stringify(data));
+  }catch{errors.push('공식 제작 수요 확인 필요');}
   const beforeSignals=new Set((prior?.groups||[]).flatMap(g=>g.visits||[]).filter(v=>v.added?.length).map(v=>v.alias));
   const retry=data.groups.some(g=>!g.ok&&g.aliases.length<=10&&g.aliases.some(a=>!completed.has(a)&&data.groups.filter(r=>r.aliases.length<=10&&r.aliases.includes(a)).length===1));
   const group=data.companies.filter(c=>!completed.has(c.alias)&&attempted(c)<2)
     .sort((a,b)=>(retry?-1:1)*(attempted(a)-attempted(b))||Number(beforeSignals.has(b.alias))-Number(beforeSignals.has(a.alias))).slice(0,retry?5:10);
   const index=data.groups.length;
-  if((group.length||!data.companies.length&&names.length&&index<2)&&!data.groups.some(g=>g.hour===hour)){
-    const priority=rotateTargets(names,buyers,index);
-    const item={hour,index,aliases:group.map(c=>c.alias),ok:false,found:[]};
+  const lead=followLead(data.news,data.groups,sources);
+  if((lead||group.length||!data.companies.length&&names.length&&index<2)&&!data.groups.some(g=>g.hour===hour)){
+    const regular=data.groups.filter(g=>!g.follow).length;
+    const priority=rotateTargets(names,buyers,regular);
+    const item={hour,index,aliases:lead?[]:group.map(c=>c.alias),ok:false,found:[],...(lead?{follow:key(lead.host),article:key(lead.url)}:{})};
     data.groups.push(item);save(file,JSON.stringify(data));
     const visited=new Set(data.groups.flatMap(g=>g.visits||[]).map(v=>v.alias));
     const pending=checkHomes(group.filter(c=>!visited.has(c.alias)),read,day);
     async function search(row,batch,rescue){
       try{
-        row.intentOnly=rescue||row.index%4===2;
-        const hits=await find(day,batch,priority,row.index,focusFor(dir,day),rescue);
+        const round=row.index-(index-regular);
+        row.intentOnly=!row.follow&&(rescue||round%4===2);
+        const hits=await find(day,row.follow?[]:batch,row.follow?[]:priority,round,focusFor(dir,day),rescue,row.follow?lead:undefined);
         row.received=hits.length;
         row.rejected={};
-        row.found=cleanHints(hits,data.companies,row.rejected);
-        row.priorityCount=priority.length;
-        row.returning=buyers.filter(b=>priority.includes(b.name)).map(b=>b.buyer);
+        row.found=cleanHints(hits,sources,row.rejected).filter(x=>!row.follow||x.url!==lead.url);
+        row.priorityCount=row.follow?0:priority.length;
+        row.returning=row.follow?[]:buyers.filter(b=>priority.includes(b.name)).map(b=>b.buyer);
         row.ok=true;
       }catch(e){
         row.failure=/TIMEOUT|초 안에|시간 초과/i.test(String(e?.code)+' '+e?.message)?'시간 초과':'검색 응답 미확인';
       }
     }
     await search(item,group,retry);
-    if(!retry&&item.failure==='시간 초과'&&group.length>1){
+    if(!item.follow&&!retry&&item.failure==='시간 초과'&&group.length>1){
       save(file,JSON.stringify(data));
       const mid=Math.ceil(group.length/2);
       for(const batch of [group.slice(0,mid),group.slice(mid)]){

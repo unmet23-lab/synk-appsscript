@@ -204,3 +204,46 @@ test('기존 모집처의 원래 수주 장부 키를 보존하고 공식 주소
   assert.equal(rows.length,1);
   assert.deepEqual([rows[0].id,rows[0].first,rows[0].state],[old.id,old.first,'인재풀']);
 });
+
+test('목록에서 공식 상세 한 건만 열고 날짜와 제작 범위를 확인한다',async()=>{
+  const {brief,scanNews,newsLinks,followLead,newsText}=await import('../tools/그록마케팅/제작수요.mjs');
+  const c={name:'예시',host:'sample.co.kr'},url='https://sample.co.kr/news',article=url+'/detail/7';
+  const link='<a href="/news/detail/7">연간 광고대행사 선정</a>';
+  const list=link+link+link.replace('/news','https://sample.co.kr.evil.net/news')+link.replace('/news','/apply');
+  const text='<strong class="tit">예시 광고대행사 선정</strong><em class="date">2026.11.13</em>광고대행사로 선정되었다. 촬영과 영상 소재 제작 및 연간 캠페인을 운영한다.';
+  assert.deepEqual(newsLinks(list,url,c),[article]);
+  assert.equal(brief(text,article,c,day).recurring,true);
+  assert.equal(brief(text.replace('예시 광고대행사','네이버 공식 광고대행사'),article,c,day),undefined);
+  assert.equal(brief(text.replace('예시 광고대행사','올해의 광고대행사'),article,c,day),undefined);
+  for(const bad of [text.replace('11.13','12.31'),text.replace('11.13','11.31'),text.replace('11.13','09.13'),text.replace('연간','단발'),text.replace('영상','인쇄'),text+' 재외주 불가',text.replace('class="date"','class="footer"'),text.replace('광고대행사 선정','수상 광고대행사 선정')])assert.equal(brief(bad,article,c,day),undefined);
+  const calls=[],args={day,hour:9,companies:[c],rows:[{...c,url,state:'회사 소식',channel:'공식 사이트'}],read:async u=>{calls.push(u);return {됨:true,형식:'text/html',끝주소:u,글:u===url?list:text}}};
+  const state=await scanNews(args);
+  const next=await scanNews({...args,hour:10,previous:state});
+  assert.deepEqual(calls,[url,article]);
+  assert.equal(next.leads.length,1);
+  assert.equal(followLead(next,[],[c]).url,article);
+  assert.equal(followLead(next,[{ok:true,follow:(await import('../tools/그록마케팅/선별.mjs')).key(c.host)}],[c]),undefined);
+  assert.match(newsText(state,[]).join(' '),/금액은 아직 확인되지/);
+  const bad=await scanNews({...args,read:async u=>({됨:true,형식:'text/html',끝주소:u===url?u:'https://other.kr/',글:u===url?list:text})});
+  assert.equal(bad.leads.length,0);assert.equal(bad.sources[0].failed,1);
+});
+test('검증한 발표를 한 번만 그록에 넘기고 발표 자체와 일반 검색 실적을 분리한다',async t=>{
+  const {publishers}=await import('../tools/그록마케팅/발주경로.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agency-news-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const save=(file,s)=>fs.writeFileSync(file,s),c={name:'예시',host:'example.kr',home:'https://example.kr/',alias:'a',sources:[]};
+  save(path.join(dir,day+'.대행사추적.json'),JSON.stringify({day,sourceDay:day,companies:[c],groups:[]}));
+  const url=publishers[0].url;
+  save(path.join(dir,'공개공고보강.json'),JSON.stringify([url]));
+  const calls=[];
+  const args={dir,day,hour:10,history:[],save,errors:[],find:async(d,b,q,i,f,r,lead)=>{calls.push([b.length,lead?.signal]);return lead?[{url:lead.url,signal:'신규 광고주'}]:[]},
+    read:async u=>({됨:true,형식:'text/html',끝주소:u,글:u===url?'<a href="'+url+'/detail/10">영상 제작사 교체</a>':'<h1>영상 제작사 교체</h1><time>2026.12.20</time>영상 제작사 교체 공지'})};
+  const one=await watch(args);
+  await watch(args);await watch({...args,hour:11});
+  assert.deepEqual(calls,[[0,'제작사 교체'],[1,undefined]]);
+  const tomorrow=await watch({...args,day:'2026-12-22'});
+  assert.equal(tomorrow.groups[0].follow,undefined);
+  assert.equal(tomorrow.news.leads.length,1);
+  assert.deepEqual(one.groups[0].found,[]);assert.deepEqual(one.groups[0].aliases,[]);
+  assert.equal(one.routes.leads,0);assert.equal(one.news.leads.length,1);
+});
