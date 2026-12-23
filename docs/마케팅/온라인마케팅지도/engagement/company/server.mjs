@@ -1878,7 +1878,7 @@ export function createCompanyApp(options={}) {
     const sharedMediaScoped=path.match(/^\/pulse\/api\/shared\/media\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/i);
     if(sharedMediaScoped){
       if(!['GET','HEAD'].includes(method))throw httpError('고객 요청을 찾을 수 없습니다.',405);
-      if(url.search)throw httpError('주소를 확인해 주세요.');
+      if(url.search&&url.search!=='?download=1')throw httpError('주소를 확인해 주세요.');
       const expectedProjectId=sharedMediaScoped[1];
       const versionId=sharedMediaScoped[2];
       const rawCookie=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_share=([A-Za-z0-9_%-]+)/)?.[1]||'';
@@ -1886,7 +1886,7 @@ export function createCompanyApp(options={}) {
       const release=pulseShareAttempts.reserve(clientAddress(req));
       const doc=pulseShare.mediaDoc(shareToken,versionId,expectedProjectId);
       release();
-      return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,versionId,expectedProjectId));
+      return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,versionId,expectedProjectId),{download:url.search==='?download=1'});
     }
     if(path.startsWith('/pulse/api/')){
       const deviceToken=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_device=([A-Za-z0-9_-]+)/)?.[1];
@@ -2105,10 +2105,11 @@ export function createCompanyApp(options={}) {
       if(['GET','HEAD'].includes(method)&&peopleMedia){if(url.search)throw httpError('주소를 확인해 주세요.');return await serveStudioMedia(req,res,store.directory,pulsePeople.customerMedia(customerToken,peopleMedia[1]),()=>pulsePeople.customerMedia(customerToken,peopleMedia[1]));}
       const personaMedia=path.match(/^\/pulse\/api\/persona\/media\/([a-f0-9-]{36})$/);
       if(['GET','HEAD'].includes(method)&&personaMedia)return await serveStudioMedia(req,res,store.directory,pulsePersonas.customerMedia(customerToken,personaMedia[1]),()=>pulsePersonas.customerMedia(customerToken,personaMedia[1]));
-      const studioMedia=path.match(/^\/pulse\/api\/studio\/media\/([a-f0-9-]{36})$/);
-      if(['GET','HEAD'].includes(method)&&studioMedia)return await serveStudioMedia(req,res,store.directory,pulseStudio.customerMedia(customerToken,studioMedia[1]),()=>pulseStudio.customerMedia(customerToken,studioMedia[1]));
+      // 앱 안 브라우저의 「파일 받기」는 ?download=1을 붙여 온다(12-23, api.mjs saveUrl): 같은 파일을 손님에게 보이는 이름의 첨부로 내린다. 화면에 띄우는 주소는 그대로다.
+      const asFile={download:url.searchParams.get('download')==='1'},studioMedia=path.match(/^\/pulse\/api\/studio\/media\/([a-f0-9-]{36})$/);
+      if(['GET','HEAD'].includes(method)&&studioMedia)return await serveStudioMedia(req,res,store.directory,pulseStudio.customerMedia(customerToken,studioMedia[1]),()=>pulseStudio.customerMedia(customerToken,studioMedia[1]),asFile);
       const media=path.match(/^\/pulse\/api\/media\/([a-f0-9-]{36})$/);
-      if(['GET','HEAD'].includes(method)&&media)return await serveDeliveryMedia(req,res,store.directory,clientProjects.customerMedia(customerToken,media[1]),()=>clientProjects.customerMedia(customerToken,media[1]));
+      if(['GET','HEAD'].includes(method)&&media)return await serveDeliveryMedia(req,res,store.directory,clientProjects.customerMedia(customerToken,media[1]),()=>clientProjects.customerMedia(customerToken,media[1]),asFile);
       throw httpError('고객 요청을 찾을 수 없습니다.',404);
     }
     const demoRequest=path==='/api/demo'||path.startsWith('/api/demo/')||req.headers['x-synk-demo']==='1'||url.searchParams.get('demo')==='1';
@@ -3838,7 +3839,7 @@ export function createCompanyApp(options={}) {
     files['/entry/']=['public/entry/index.html','text/html; charset=utf-8'];
     files['/entry/entry.mjs']=['public/entry/entry.mjs','text/javascript; charset=utf-8'];
     files['/entry/entry.css']=['public/entry/entry.css','text/css; charset=utf-8'];
-    for(const file of ['production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','app.mjs','views.mjs','casting-view.mjs','casting-catalog.mjs','films-view.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','push-sw.js','sw.js','motion.mjs','request-data.mjs','request-flow.mjs','request-backend.mjs','request-draft.mjs','film-views.mjs','film-home.mjs','hall.mjs','film-review.mjs','room-view.mjs','marketing-view.mjs','people-view.mjs','people-roster-view.mjs','desk-view.mjs','results-board-view.mjs','demo-film.mjs','i18n.mjs','i18n/en.mjs','staff-helpers.mjs','staff-crm-view.mjs','entry-code.mjs','bonus-plan.mjs','staff-admin-view.mjs','share-view.mjs','casting-choice.mjs','locale-menu.mjs','ledger-view.mjs','persona-view.mjs','my-models.mjs','brand-desk-view.mjs','boot-locale.js'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/javascript; charset=utf-8'];
+    for(const file of ['production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','app.mjs','views.mjs','casting-view.mjs','casting-catalog.mjs','films-view.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','push-sw.js','sw.js','motion.mjs','request-data.mjs','request-flow.mjs','request-backend.mjs','request-draft.mjs','film-views.mjs','film-home.mjs','hall.mjs','film-review.mjs','room-view.mjs','marketing-view.mjs','people-view.mjs','people-roster-view.mjs','desk-view.mjs','results-board-view.mjs','demo-film.mjs','i18n.mjs','i18n/en.mjs','staff-helpers.mjs','staff-crm-view.mjs','entry-code.mjs','bonus-plan.mjs','staff-admin-view.mjs','photo-ready.mjs','share-view.mjs','casting-choice.mjs','locale-menu.mjs','ledger-view.mjs','persona-view.mjs','my-models.mjs','brand-desk-view.mjs','boot-locale.js'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/javascript; charset=utf-8'];
     if(!pulseMarketing)delete files['/pulse-app/marketing-view.mjs'];
     // 의뢰 흐름(2026-11-04) 스타일 · 그림. 영상 둘은 mp4라 git 밖 — 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
     for(const file of ['slate.css','slate-screens.css','slate-legacy.css','film.css','film-legacy.css','staff.css'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/css; charset=utf-8'];
@@ -3894,6 +3895,8 @@ export function createCompanyApp(options={}) {
     // 같은 날 「시스루」는 1쪽에서 3쪽 작품 칸으로 옮겼다(새 뮤직비디오가 나올 때까지 그 칸을 지킨다).
     for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','jamkkan','rivet-ep01','noctin-ep01','rivet-ep02','noctin-ep02','rivet-ep03','noctin-ep03','rivet-ep04','noctin-ep04','rivet-ep05','noctin-ep05'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
     files['/pulse-app/manifest.webmanifest']=['public/pulse-app/manifest.webmanifest','application/manifest+json; charset=utf-8'];
+    // 링크를 보낼 때 메신저에 뜨는 카드 그림(12-23, index.html og:image). 그림을 바꾸면 파일 이름의 날짜도 바꾼다 — 메신저가 옛 그림을 기억한다.
+    files['/pulse-app/assets/og/pulse-draft-20261223.jpg']=['public/pulse-app/assets/og/pulse-draft-20261223.jpg','image/jpeg'];
     for(const file of ['scrapbook.css','brand-pulse.webp','thread-pulse.webp','SUIT.woff2','InterTight.woff2','SYNKLatin-Regular.woff2','SYNKLatin-SemiBold.woff2','SYNKLatin-Bold.woff2','DMMono.ttf','studio-camera.webp','sticker-check.webp'])files['/pulse-app/assets/'+file]=['public/pulse-app/assets/'+file,file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.woff2')?'font/woff2':file.endsWith('.ttf')?'font/ttf':'image/webp'];
     for(const file of ['hero-camera','stage-strategy','stage-direction','stage-concepts','stage-storyboard','stage-review','stage-history'])files['/pulse-app/assets/stage/'+file+'.webp']=['public/pulse-app/assets/stage/'+file+'.webp','image/webp'];
     for(const file of ['icon-192.png','icon-512.png','synk.svg'])files['/pulse-app/icons/'+file]=['public/pulse-app/icons/'+file,file.endsWith('.svg')?'image/svg+xml':'image/png'];

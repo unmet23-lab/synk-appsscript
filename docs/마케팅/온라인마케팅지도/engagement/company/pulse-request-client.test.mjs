@@ -459,6 +459,27 @@ test('얼굴을 눌러 열면 새 의뢰서가 그 모델로 시작하고, 읽�
   });
 });
 
+// 12-23 이 기기가 못 여는 사진(HEIC)과 로고 원본(SVG): 잘 받아 두고도 화면에 아무 말이 없어, 손님은 올라가지 않은 줄 알고 다시 올리거나 떠났다.
+test('화면에 띄울 수 없는 사진과 로고는 파일 이름과 받았다는 말로 보이고, 제품 칸에서 뺄 수 있다',async()=>{
+  await withDraft(async mount=>{
+    const filled=slots=>({...emptyAnswers(),name:'온도 향수 50ml',kind:'beauty',models:['F12'],oneThing:'가까이 올수록 따뜻한 향',scene:'gallery',music:'warm',package:'s15',slots});
+    const heic={id:'h1',fileName:'IMG_<1>.HEIC',mimeType:'image/heic',preview:''},svg={id:'l1',fileName:'logo.svg',mimeType:'image/svg+xml',preview:''},note='<small>잘 받았습니다. 화면에만 안 보일 뿐 제작에 그대로 씁니다.</small>';
+    const one=mount(filled({front:{files:[heic]},logo:{files:[svg]}}),{step:'draft',pageRead:{...READ}}),page=one.view.innerHTML;
+    assert.ok(page.includes(`<li><b>사진</b><span><span class="pfs"><span class="pf"><span class="pf-n">IMG_&lt;1&gt;.HEIC</span></span>${note}</span></span></li>`),'읽어 온 것 아래 사진 줄');
+    assert.ok(page.includes(`<li><b>로고</b><span><span class="pfs"><span class="pf"><span class="pf-n">logo.svg</span></span>${note}</span></span></li>`));assert.match(page,/사진과 로고는 광고에 그대로 쓰고/);
+    one.press('open',{open:'product'});const panel=one.view.innerHTML;
+    assert.match(panel,/<div class="ch-empty"><span class="pfs">/);assert.doesNotMatch(panel,/읽어 온 사진이 없습니다/);
+    assert.match(panel,/<button type="button" data-rm="h1" aria-label="IMG_&lt;1&gt;\.HEIC 빼기">빼기<\/button>/);assert.match(panel,/data-rm="l1" aria-label="logo\.svg 빼기"/);assert.match(panel,/로고 바꾸기/);
+    // 띄울 수 있는 사진만 있으면 예전 그대로다. 이름 줄도 설명도 서지 않는다.
+    const seen=mount(filled({front:{files:[{id:'p1',fileName:'cream.jpg',mimeType:'image/jpeg',preview:'/pulse/api/request/media/p1'}]}}),{step:'draft',pageRead:{...READ}});
+    seen.press('open',{open:'product'});assert.doesNotMatch(seen.view.innerHTML,/class="pfs"/);assert.match(seen.view.innerHTML,/<img class="ch-big" src="\/pulse\/api\/request\/media\/p1"/);
+  });
+  // 사진이 셋보다 적으면 넓은 화면에서도 적어 주신 글이 남은 폭을 다 쓴다. 사진 없이 시작한 초안의 글이 176px 칸에 눌리고 파일 이름이 잘렸다.
+  const css=await readFile(new URL('./public/pulse-app/request-draft.css',import.meta.url),'utf8');
+  assert.match(css,/@media \(min-width:1360px\)\{\s*\.pq\.B \.shots:not\(:has\(>img\)\)\{grid-template-columns:max-content minmax\(0,1fr\);gap:24px\}\s*\.pq\.B \.shots:has\(>img:only-of-type\)\{[^}]+\}\s*\.pq\.B \.shots:has\(>img:nth-of-type\(2\):last-of-type\)\{[^}]+\}\s*\}/);
+  assert.match(css,/\.pq\.B \.shots>\.up\{justify-self:start\}/,'올리기 단추는 칸 폭으로 늘어나지 않는다');
+});
+
 test('칸을 열면 앞 칸에서 뜬 「바꿨습니다」 알림이 걷혀, 새로 연 칸의 후보를 덮지 않는다',async()=>{
   await withDraft(async mount=>{
     const answers={...emptyAnswers(),name:'온도 향수 50ml',kind:'beauty',models:['F12'],oneThing:'가까이 올수록 따뜻한 향',scene:'gallery',music:'warm',package:'s15'};

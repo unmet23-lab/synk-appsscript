@@ -59,6 +59,13 @@ export function safeUrl(value,{media=false}={}){
   if(typeof value!=='string'||!value||/[\u0000-\u0020]/.test(value))return '';
   try{const url=new URL(value,location.origin);if(url.username||url.password)return '';if(url.origin===location.origin&&['http:','https:'].includes(url.protocol))return url.href;if(!media&&url.protocol==='https:')return url.href;if(media&&url.protocol==='https:'&&MEDIA_CDN_PREFIXES.some(prefix=>url.href.startsWith(prefix)))return url.href;return '';}catch{return '';}
 }
+// 「파일 받기」 링크의 주소(12-23). 카카오톡 같은 앱 안 브라우저(embedded)는 링크의 download 표시를 따르지 않아, 받는 대신 그 자리에서 재생된다.
+// 그 안에서만 이 서비스가 내는 파일에 ?download=1을 붙여 서버가 손님에게 보이는 이름의 첨부로 내리게 한다(server.mjs · studio-media.mjs).
+// 다른 브라우저는 download 표시로 잘 받으니 주소를 바꾸지 않는다. 이미 나간 PC 앱은 물음 꼬리가 붙은 파일 주소를 내려받지 않는다(desktop/src/pulse-app.cjs pulseAppDownloadLimits).
+export function saveUrl(href,embedded=false){
+  if(!href||!embedded)return href||'';
+  try{const url=new URL(href,location.origin);return url.origin===location.origin&&url.pathname.startsWith('/pulse/api/')&&!url.search&&!url.hash?url.href+'?download=1':href;}catch{return href;}
+}
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {formatInviteCode} from './entry-code.mjs';
 export const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -70,6 +77,9 @@ export const day=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||
 // 어림 날짜(운영 조각 6-B 「○일쯤」): 요일 없이 달 · 날만 — 「11월 20일」 · 영어 「Nov 20」. 해가 다르면 해를 붙인다. 읽을 수 없는 날은 빈 글자.
 export const aboutDay=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));if(!m)return '';const date=new Date(+m[1],+m[2]-1,+m[3]);if(date.getMonth()!==+m[2]-1)return '';const other=date.getFullYear()!==new Date().getFullYear();if(locale()!=='ko')return new Intl.DateTimeFormat(intlLocale(locale()),{...(other?{year:'numeric'}:{}),month:'short',day:'numeric'}).format(date);return (other?date.getFullYear()+'년 ':'')+(date.getMonth()+1)+'월 '+date.getDate()+'일';}; // i18n-skip
 export const keepDots=html=>String(html).replace(/([^\s<>]+·[^\s<>]+)/g,'<span class="nw">$1</span>');
+// 손님이 읽는 문장(12-23): 낫표가 든 낱말은 한 덩어리로 둔다. 사파리 엔진은 여는 「를 줄 끝에 홀로 남기고, 다른 브라우저도 닫는 」 뒤의 조사만 다음 줄로 넘긴다.
+// 화면에 놓는 글에만 쓴다(속성 값에는 esc). 14자가 넘는 낱말은 좁은 화면을 넘을 수 있어 그대로 둔다.
+export const prose=value=>esc(value).replace(/\S*[「」『』]\S*/g,word=>word.length>14?word:`<span class="sx-nw">${word}</span>`);
 export const clock=value=>{const time=Math.max(0,Number(value)||0);return Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0');};
 // 그림을 실제 화소의 1.5배 넘게 늘리지 않는다(11-13): data-cap을 단 그림은 받은 파일(currentSrc)의 실제 화소를 --cap-w · --cap-h로 적고,
 // film.css가 칸을 「실제 화소 × 화소비 띠의 몫」 안으로 줄여 가운데 둔다(넘칠 때만 — 둘레는 그 칸의 어두운 바탕).

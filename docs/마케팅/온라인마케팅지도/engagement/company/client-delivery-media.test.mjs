@@ -24,7 +24,10 @@ test('subtitle body format must agree with the file extension and resulting MIME
 test('BOM, CRLF and split UTF-8 chunks preserve the original subtitle bytes',async t=>{
   const directory=await fixture(t),bytes=Buffer.concat([Buffer.from([239,187,191]),Buffer.from(srt.toString().replace(/\n/g,'\r\n'))]),chunks=Array.from(bytes,byte=>Buffer.from([byte]));const upload=await receiveDeliveryMedia(request(bytes,{},chunks),directory);
   assert.equal(upload.metadata.byteSize,bytes.length);assert.deepEqual(await readFile(upload.temporary),bytes);await commitDeliveryMedia(upload,directory);assert.deepEqual(await readFile(join(directory,'studio-media',upload.metadata.diskName)),bytes);
-  const res=response();await serveDeliveryMedia({method:'GET',headers:{}},res,directory,upload.metadata);assert.equal(res.status,200);assert.deepEqual(res.bytes,bytes);assert.equal(res.headers['Content-Type'],'application/x-subrip; charset=utf-8');assert.match(res.headers['Content-Disposition'],/^attachment;/);
+  const res=response();await serveDeliveryMedia({method:'GET',headers:{}},res,directory,upload.metadata);assert.equal(res.status,200);assert.deepEqual(res.bytes,bytes);assert.equal(res.headers['Content-Type'],'application/x-subrip; charset=utf-8');
+  // 자막도 영상, 그림과 같은 이름 규칙이다: 짧은 이름은 파일마다 다르고, 깨진 글자가 섞여도 내려간다.
+  assert.equal(res.headers['Content-Disposition'],`attachment; filename="synk-pulse-${upload.metadata.id.replace(/-/g,'').slice(0,8)}.srt"; filename*=UTF-8''${encodeURIComponent('최종 자막.srt')}`);
+  const odd=response();await serveDeliveryMedia({method:'GET',headers:{}},odd,directory,{...upload.metadata,fileName:'자막\uD800.srt'});assert.equal(odd.status,200);assert.ok(odd.headers['Content-Disposition'].endsWith(`UTF-8''${encodeURIComponent('자막.srt')}`));
 });
 
 test('streamed subtitle limit is enforced even with an absent or false small content length',async t=>{

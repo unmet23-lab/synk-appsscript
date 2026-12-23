@@ -47,7 +47,7 @@ async function fixture(t){
     const step=async(to,from,expected=200)=>{await refresh();return act({action:'make_step',step:to,from,since:row.studio.request.make?.at||''},expected);};
     return {id,get row(){return row;},refresh,act,patch,room,customerCall,upload,asset,step,
       make:()=>row.studio.request.make,progress:()=>row.studio.request.progress,
-      media:assetId=>call('/pulse/api/studio/media/'+assetId),live:async()=>(await call('/pulse/api/live')).data};
+      media:(assetId,query='')=>call('/pulse/api/studio/media/'+assetId+query),live:async()=>(await call('/pulse/api/live')).data};
   }
   return {app,call,staff,order,advance:ms=>{offset+=ms;},freeze:value=>{frozen=value;}};
 }
@@ -273,6 +273,10 @@ test('작업 소식 클립 · WebM도 같은 길, 손님은 소식 자료를 참
   assert.equal(shown?.fileName,'progress.webm');assert.equal(shown?.mimeType,'video/webm');
   const opened=await o.media(film);assert.equal(opened.status,200);
   assert.equal(opened.headers.get('content-disposition'),'inline','미디어 응답 머리에 원래 파일 이름이 없다');
+  // 앱 안 브라우저의 「파일 받기」(?download=1, 12-23)는 첨부로 내려오고, 거기에도 손님에게 보이는 이름만 실린다.
+  const saved1=await o.media(film,'?download=1');assert.equal(saved1.status,200);
+  assert.equal(saved1.headers.get('content-disposition'),`attachment; filename="synk-pulse-${film.replace(/-/g,'').slice(0,8)}.webm"; filename*=UTF-8''progress.webm`);
+  for(const query of ['?download=0','?v=1'])assert.equal((await o.media(film,query)).headers.get('content-disposition'),'inline',query);
   // 손님이 소식 클립을 참고자료로 저장하려 하면 막는다(구현 검수 B2 · B3).
   const staffRef=await o.act({action:'save_reference',label:'직원 참고',preference:'neutral',assetId:film},409);assert.match(staffRef.data.error,/소식 전용 파일은 참고자료로/);
   const saved=await o.customerCall({action:'save_reference',label:'참고',preference:'neutral',assetId:film});

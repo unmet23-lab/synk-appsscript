@@ -42,7 +42,7 @@ test('2판 ②: the direction screen is the room — the turn line, 「leave it 
   assert.match(html,/^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp data-ratio="[\d:]+" data-sheet="">|^<div class="sx-room is-direction" data-state="direction" data-room-a data-dp data-ratio="[\d:]+">/);
   assert.match(html,/<p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"><\/i>내 차례<span>방향과 모델 확인 <b class="sx-no">1\/3<\/b><\/span><\/p>/);
   assert.match(html,/<h1 class="sx-display" data-room-title data-dp-title>추천대로 맡기시겠어요\?<\/h1>/);
-  assert.match(html,/data-dp-lede>노아가 나오는 「아니, 잠깐」으로 추천드려요\. 바꾸고 싶은 것만 눌러 고르세요\.<\/p>/,'the model and the direction are named, with the right particles');
+  assert.match(html,/data-dp-lede>노아가 나오는 <span class="sx-nw">「아니,<\/span> <span class="sx-nw">잠깐」으로<\/span> 추천드려요\. 바꾸고 싶은 것만 눌러 고르세요\.<\/p>/,'the model and the direction are named, with the right particles');
   assert.match(html,/<button type="button" class="sx-dp-opt is-on" aria-pressed="true" data-dp-pick="a"><img src="\/pulse\/api\/studio\/media\/img-a" alt="" decoding="async"><span class="sx-dp-opt-t"><b>아니, 잠깐<\/b><em>추천<\/em><span>아니, 잠깐 한 문장<\/span><\/span><\/button>/,'a customer who leaves it to us still reads what the direction is — each direction is a card with its line');
   assert.match(html,/<figure class="sx-room-say" data-room-in><blockquote class="sx-body">두 방향으로 나눴어요\.<\/blockquote><figcaption class="sx-small"><b>김하늘<\/b><\/figcaption><span class="sx-who" aria-hidden="true">김<\/span><\/figure>/,'the manager line sits on the pale card');
   // 방향은 카드 줄이고 「흐름 자세히 보기」가 방향 판을 연다. 아이콘 줄은 모델 · 옷 · 머리 · 한마디(옷 · 머리는 그 줄을 그리는 의뢰만 — 이 의뢰는 옷 · 머리 표식이 없다).
@@ -76,7 +76,7 @@ test('the four main-button cases, what the customer sees is what is sent, and wh
   // ① 처음 고름 · 추천 있음 · 바꾼 것 없음: 「추천대로 맡기기」(위 시험). ② 한 칸이라도 바꿈: 「이대로 정하기」 + 방향 이름, 제목도 바뀐다.
   const changed=directionView(p,{ui:{focus:'b'}});
   assert.match(changed,/data-dp-title>고르신 대로 정할까요\?<\/h1>/);assert.match(changed,/<span data-dp-go>이대로 정하기<\/span><span class="sx-dp-go-name" data-dp-go-name>「톡」<\/span>/);
-  assert.match(changed,/data-dp-lede>노아가 나오는 「톡」으로 정해요\. 다른 것도 눌러서 바꿀 수 있어요\.<\/p>/);
+  assert.match(changed,/data-dp-lede>노아가 나오는 <span class="sx-nw">「톡」으로<\/span> 정해요\. 다른 것도 눌러서 바꿀 수 있어요\.<\/p>/);
   assert.match(changed,/<button type="button" class="sx-dp-opt is-on" aria-pressed="true" data-dp-pick="b">/,'the changed direction is the pressed card');
   assert.match(directionView(p,{ui:{modelId:'F13'}}),/class="sx-fold is-set" data-dp-fold="model"/,'a changed chip lights its border');
   for(const ui of [{modelId:'F13'},{note:'쌉쌀은 빼 주세요'}])assert.match(directionView(p,{ui}),/<span data-dp-go>이대로 정하기<\/span>/,JSON.stringify(ui));
@@ -164,7 +164,7 @@ test('a product-only proposal shows the direction picture on the stage with its 
   assert.match(html,/<section class="sx-room-a" data-stage="still">/);
   assert.match(html,/<div class="sx-dp-still" data-dp-frame="a" data-dp-stage-frame><img class="sx-q-fill" src="\/pulse\/api\/studio\/media\/img-a" data-cap alt="" decoding="async" data-dp-still><button [^>]*data-dp-zoom="a"[^>]*><span aria-hidden="true"><svg viewBox="0 0 20 20"[^>]*><path [^>]*\/><\/svg><\/span><\/button><p class="sx-small sx-room-cap" data-dp-still-name><span class="sx-no">01<\/span> 아니, 잠깐<\/p><\/div><div class="sx-dp-stage-acts" data-dp-stage-acts><button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="a"/);
   assert.match(html,/data-dp-film="work" data-dp-for="a"/,'no model, and the similar-work button stays');
-  assert.doesNotMatch(html,/data-dp-fold="model"|data-hall/);assert.match(html,/data-dp-lede>「아니, 잠깐」으로 추천드려요\./);
+  assert.doesNotMatch(html,/data-dp-fold="model"|data-hall/);assert.match(html,/data-dp-lede><span class="sx-nw">「아니,<\/span> <span class="sx-nw">잠깐」으로<\/span> 추천드려요\./);
   // 전용 인물로 가는 의뢰(판 3): 무대와 아이콘 줄에 그 인물의 기준 얼굴, 옷 · 머리 칩은 없다.
   const ids={personaId:'11111111-1111-4111-8111-111111111111',revisionId:'22222222-2222-4222-8222-222222222222'},withPersona=project({direction:open({modelId:undefined})});
   withPersona.studio.strategy.data={castingSelection:{personaRef:ids}};withPersona.persona={id:ids.personaId,name:'맞춤 인물 미나',revision:{id:ids.revisionId,reference:{assets:[{url:'/pulse/api/persona/face.jpg',mimeType:'image/jpeg'}]}}};

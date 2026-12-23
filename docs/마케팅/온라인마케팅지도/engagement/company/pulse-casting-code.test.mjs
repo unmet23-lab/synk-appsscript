@@ -187,7 +187,7 @@ test('the client room wires the box: save fills the casting form, submits it, an
   assert.doesNotMatch(app,/voice-play|\.voice-play|'play','pause','ended'/,'the voice sample buttons and their audio listener are gone');
   assert.match(castingView({modelId:'F12'}),/data-choices-model="F12"/);assert.match(castingView({}),/data-choices-model=""/);
   assert.doesNotMatch(view.split('\n').filter(line=>!line.trim().startsWith('//')).join('\n'),/\(\?<[!=]/,'no regex lookbehind: Safari before 16.4 would fail to load the whole client room');
-  assert.match(readFileSync(new URL('sw.js',appDir),'utf8'),/const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';/);
+  assert.match(readFileSync(new URL('sw.js',appDir),'utf8'),/const CACHE = 'synk-pulse-shell-v110-photo-ready-20261223';/);
 });
 
 async function fixture(t){

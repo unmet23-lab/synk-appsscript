@@ -68,7 +68,7 @@ export function freshTranslation(map,key,source,locale){
   return entry&&entry.targetLocale===locale&&entry.status==='reviewed'&&entry.sourceHash===sourceHash(source)&&has(entry.text)?entry.text:null;
 }
 // 손님이 받는 파일 이름 「작품_판.확장자」(손님 화면 views.mjs downloadName과 같은 규칙, 영어 방은 번역한 이름).
-// 영상과 그림은 서버가 이름을 싣지 않아 화면의 이름이 쓰인다(studio-media.mjs). 자막은 첨부로 내려가 서버 이름이 화면보다 앞서므로 여기서 같은 이름을 짓는다. 직원이 붙인 원래 파일 이름은 내리지 않는다.
+// 「파일 받기」로 온 요청은 첨부로 내려가 서버 이름이 화면보다 앞서므로 여기서 같은 이름을 짓는다(자막은 늘, 영상과 그림은 앱 안 브라우저가 붙이는 ?download=1일 때, studio-media.mjs). 직원이 붙인 원래 파일 이름은 내리지 않는다.
 export function customerFileName(row,version,locale=DEFAULT_LOCALE){
   const pick=(key,value)=>locale===DEFAULT_LOCALE?value:freshTranslation(row?.studio?.translations,key,value,locale)??value;
   const title=pick('project:title',row?.title)||'PULSE',label=pick(`version:${version?.id}:label`,version?.label)||'파일';

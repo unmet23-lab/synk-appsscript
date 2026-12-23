@@ -1,4 +1,4 @@
-import {esc,safeUrl,stamp,day} from './api.mjs';
+import {esc,safeUrl,saveUrl,stamp,day} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {arrow} from './film-home.mjs';
 
@@ -23,7 +23,7 @@ function shareDownloadName(v,title,label){
   const base=`${(title||'SYNK-PULSE').replace(/[\\/:*?"<>|]/g,'_')}_${label.replace(/[\\/:*?"<>|]/g,'_')}`;
   return ext?`${base}.${ext}`:base;
 }
-function mediaCard(v,title){
+function mediaCard(v,title,embedded){
   const url=safeUrl(v?.mediaUrl,{media:true});
   const extUrl=!url?safeUrl(v?.externalUrl||''):'';
   const mime=String(v?.mimeType||'');
@@ -37,7 +37,7 @@ function mediaCard(v,title){
     ?`<div class="sx-share-player is-image"><img src="${esc(url)}" alt="${esc(label)}" decoding="async"></div>`
     :'';
   const action=url
-    ?`<a class="sx-go is-solid" href="${esc(url)}" download="${esc(fileName)}"><span>${esc(t('파일 받기',null,'download'))}</span>${arrow}</a>`
+    ?`<a class="sx-go is-solid" href="${esc(saveUrl(url,embedded))}" download="${esc(fileName)}"><span>${esc(t('파일 받기',null,'download'))}</span>${arrow}</a>`
     :extUrl
     ?`<a class="sx-go is-solid" href="${esc(extUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(t('최종 파일 열기 ↗'))}</span></a>`
     :'';
@@ -95,6 +95,8 @@ export function shareView(state={}){
   const pkgText=(isEn&&p.packageLabelEn)||p.packageLabel||'';
   const versions=Array.isArray(p.finals)&&p.finals.length?p.finals:p.latestPreview?[p.latestPreview]:[];
   const stageText=STAGE_LABEL[p.stage]?t(STAGE_LABEL[p.stage]):'';
+  // 앱 안 브라우저에서 파일이 안 받아질 때의 다른 길(12-23) — 납품 칸(views.mjs archiveLine)과 같은 문장이고, 받을 파일이 있을 때만 둔다.
+  const elsewhere=state.embedded===true&&versions.some(v=>safeUrl(v?.mediaUrl,{media:true}))?`<p class="sx-small" data-get-all-note>${esc(t('앱 안에서 파일을 받기 어려울 때는 받으신 링크를 Safari나 Chrome, 컴퓨터에서 열어 주세요.'))}</p>`:'';
   const meta=[pkgText,stageText,p.ownerName?t('담당 {name}',{name:p.ownerName}):''].filter(Boolean).join(' · ');
   return `<div class="sx-room sx-share" data-state="share">
     <div class="sx-share-page">
@@ -105,7 +107,7 @@ export function shareView(state={}){
         <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 의뢰하신 분의 전용 초대 링크에서 진행해 주세요.'))}</p>
       </header>
       <section class="sx-share-sec" aria-label="${esc(t('공유된 파일'))}">
-        ${versions.length?`<div class="sx-share-media-list">${versions.map(v=>mediaCard(v,titleText)).join('')}</div>`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
+        ${versions.length?`<div class="sx-share-media-list">${versions.map(v=>mediaCard(v,titleText,state.embedded===true)).join('')}</div>${elsewhere}`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
       </section>
       ${salesBlock(p.sales)}
       ${memoBlock(p.memo)}

@@ -14,6 +14,8 @@ const {roomView}=await import('./public/pulse-app/film-views.mjs');
 const {deskView}=await import('./public/pulse-app/desk-view.mjs');
 const {bonusTodo}=await import('./pulse-bonus.mjs');
 const {clientDeliveryIdentity}=await import('./client-closeout.mjs');
+const {saveUrl}=await import('./public/pulse-app/api.mjs');
+const {shareView}=await import('./public/pulse-app/share-view.mjs');
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 
 const at='2026-12-18T03:00:00.000Z';
@@ -95,6 +97,30 @@ test('손님 납품 칸: 전체 받기 줄 — 프로젝트 보기에 요약이 
   assert.doesNotMatch(linkHtml,/data-get-all/,'링크만 준 납품');
 });
 
+// 12-23 카카오톡 같은 앱 안 브라우저: 링크의 download 표시를 따르지 않아 파일을 받는 대신 그 자리에서 재생했다. 받기 주소에만 첨부 표시를 붙이고, 되지 않는 묶음 단추 자리에는 되는 길을 말한다.
+test('앱 안 브라우저: 받기 링크에만 첨부 표시를 붙이고 묶음 단추 자리에 되는 길을 말한다 — 다른 브라우저와 PC 앱의 주소는 그대로다',()=>{
+  const p=project(),inApp={embedded:true},links=html=>[...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*\sdownload="/g)].map(hit=>hit[1]);
+  const html=gets(projectView(state(shown(p),inApp))),plain=gets(projectView(state(shown(p))));
+  assert.equal(links(html).length,5,'본편 하나, 짧은 판 하나, 썸네일 셋');for(const href of links(html))assert.match(href,/^http:\/\/localhost\/pulse\/api\/(?:studio\/)?media\/[\w-]+\?download=1$/);
+  assert.deepEqual(links(plain),links(html).map(href=>href.replace('?download=1','')),'이미 나간 PC 앱은 물음 꼬리가 붙은 파일 주소를 내려받지 않는다');
+  for(const [,src] of html.matchAll(/<(?:img|video)[^>]*\ssrc="([^"]+)"/g))assert.doesNotMatch(src,/download=1/,'화면에 띄우는 주소는 그대로');
+  assert.doesNotMatch(html,/data-room-do="delivery-archive"/);assert.match(html,/<p class="sx-small sx-get-all-note" data-get-all-note>[^<]*ZIP[^<]*받으신 링크를 Safari나 Chrome, 컴퓨터에서 열어[^<]*<\/p>/);assert.doesNotMatch(plain,/data-get-all-note/);
+  // 받을 파일이 하나뿐이거나 묶음 요약이 없으면 묶음 이야기는 빼고, 파일이 안 받아질 때의 다른 길만 말한다(앱마다 실제 휴대폰으로 확인하지 못했다, 최종 검수). 받을 파일이 없는 링크 납품과 다른 브라우저에는 없다.
+  const hint='앱 안에서 파일을 받기 어려울 때는 받으신 링크를 Safari나 Chrome, 컴퓨터에서 열어 주세요.',note=page=>page.match(/data-get-all-note>([^<]*)</)?.[1];
+  for(const sum of [view({bonus:false,counts:{files:1,finals:1}}),view({fingerprint:'xyz'}),null]){const one=gets(projectView(state(shown(p,sum),inApp)));assert.equal(note(one),hint);assert.doesNotMatch(one,/ZIP|data-room-do="delivery-archive"/);assert.equal(note(gets(projectView(state(shown(p,sum))))),undefined);}
+  assert.equal(note(gets(projectView(state(shown(p,{many:true}),inApp)))),`파일이 많아 하나씩 받아 주세요. ${hint}`);
+  const {media:_file,...linkFinal}=video('f1','15초 최종본','final',{approvedPreviewId:'v1',url:'https://example.test/final'});assert.equal(note(gets(projectView(state(shown(project({finals:[linkFinal]})),inApp)))),undefined);
+  // 의뢰서 없이 연 옛 프로젝트의 시안 받기와 최종 파일, 공유 화면도 같은 규칙이다.
+  const old=project({bonus:null});old.requestFlow=false;delete old.studio.request;const review={...old,stage:'review',closeout:null,versions:[video('v1','1차 시안')]};
+  assert.match(projectView(state(old,inApp)),/media\/f1\?download=1" download="/);assert.match(projectView(state(old)),/media\/f1" download="/);
+  assert.match(projectView(state(review,{tab:'review',...inApp})),/media\/v1\?download=1" download="/);assert.match(projectView(state(review,{tab:'review'})),/media\/v1" download="/);
+  const shared=extra=>shareView({status:'ready',data:{project:{title:'오미톡',finals:[{id:'f1',label:'본편',mediaUrl:'/pulse/api/shared/media/p1/f1',mimeType:'video/mp4',fileName:'오미톡_본편.mp4'}]}},...extra});
+  assert.match(shared(inApp),/shared\/media\/p1\/f1\?download=1" download="/);assert.match(shared(inApp),/<video[^>]*src="[^"]*\/f1"/);assert.match(shared({}),/shared\/media\/p1\/f1" download="/);
+  assert.equal(note(shared(inApp)),hint,'공유 화면에도 다른 길을 말한다');assert.equal(note(shared({})),undefined);assert.equal(note(shareView({status:'ready',data:{project:{title:'오미톡',finals:[{id:'f1',label:'본편',externalUrl:'https://example.test/final'}]}},...inApp})),undefined,'링크만 있는 공유');
+  // 이 서비스가 내는 파일이 아닌 주소(예시의 정적 파일, 공개 미디어)는 건드리지 않는다.
+  for(const href of ['','http://localhost/pulse-app/assets/a.mp4','https://cdn.synk.im/a.mp4','http://localhost/pulse/api/media/f1?v=2'])assert.equal(saveUrl(href,true),href);
+});
+
 // 12-19 리허설: 꾸러미를 올려도 방 첫 화면에 한 글자도 없어 손님이 납품 화면을 끝까지 내려야 알았다.
 test('방 첫 화면: 올라온 꾸러미가 있으면 실제로 든 것만 한 줄로 알리고, 초안 · 거둔 꾸러미는 알리지 않는다',()=>{
   const room=(p,options={})=>roomView(roomModel(p),{bar:false,...options}),card=html=>html.match(/<section class="sx-bonus-card"[\s\S]*?<\/section>/)?.[0]||'',inside=html=>card(html).match(/<p class="sx-small">([^<]*)<\/p>/)?.[1];
@@ -170,7 +196,7 @@ test('담당자 할 일 「보너스 꾸러미 채우기」: 꾸러미가 있는
 
 test('셸 · 파일 목록: 꾸러미 칸 표가 손님 앱 셸과 정적 허용 목록에 있고, 화면은 그 표를 함께 쓴다',()=>{
   const sw=read('./public/pulse-app/sw.js');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';/);assert.match(sw,/FILES\.push\(BASE\+'bonus-plan\.mjs'\);/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v110-photo-ready-20261223';/);assert.match(sw,/FILES\.push\(BASE\+'bonus-plan\.mjs'\);/);
   assert.match(read('./server.mjs'),/'entry-code\.mjs','bonus-plan\.mjs','staff-admin-view\.mjs'/);
   assert.match(read('./public/pulse-app/views.mjs'),/import \{BONUS_PRACTICE_URL\} from '\.\/bonus-plan\.mjs';/);
   const app=read('./public/pulse-app/app.mjs');

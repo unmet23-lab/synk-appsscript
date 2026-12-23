@@ -1,4 +1,4 @@
-import {esc,safeUrl,stamp} from './api.mjs';
+import {esc,prose,safeUrl,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {rosterWith,modelLooks,outfitChoices,isOriginalCharacter} from './casting-catalog.mjs';
 import {MODEL_PICKS,sceneSet,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME} from './request-data.mjs';
@@ -530,7 +530,7 @@ export function directionView(p,{top='',ui={},journal='',bar=false}={}){
         ${top}
         <p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"></i>${esc(t('내 차례'))}<span>${esc(t('방향과 모델 확인'))} <b class="sx-no">1/3</b></span>${d.round>1?`<span>${esc(t('다시 보내 드린 안'))}</span>`:''}</p>
         <h1 class="sx-display" data-room-title data-dp-title>${esc(c.title)}</h1>
-        <p class="sx-body sx-room-lead" data-room-in data-dp-lede>${esc(c.lede)}</p>
+        <p class="sx-body sx-room-lead" data-room-in data-dp-lede>${prose(c.lede)}</p>
       </div>
       ${stage!=='still'?`<div class="sx-dp-hero" data-dp-hero${o.src?'':' hidden'}><img${o.src?` src="${esc(o.src)}"`:''} alt="" decoding="async">${zoomButton(o)}</div>`:''}
       <div class="sx-room-stage" data-room-stage data-dp-stage${d.ratio==='16:9'?' data-dp-wide':''}>${dpStage(d,ui,ids)}</div>
@@ -593,7 +593,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
   for(const [,img] of shots)for(const when of ['load','error'])img.addEventListener(when,refit);refit();
   function sync(){
     const c=dpCopy(d,ui),o=focusOf(d,ui);
-    $('[data-dp-title]').textContent=c.title;$('[data-dp-lede]').textContent=c.lede;
+    $('[data-dp-title]').textContent=c.title;$('[data-dp-lede]').innerHTML=prose(c.lede);
     host.querySelectorAll('[data-dp-opts] [data-dp-pick]').forEach(button=>{const on=button.dataset.dpPick===o.id;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
     $('[data-dp-go]').textContent=c.go;const goName=$('[data-dp-go-name]');goName.textContent=c.goName;goName.hidden=!c.goName;
     const form=$('[data-form="direction-pick"]');form.elements.optionId.value=o.id;form.elements.modelId.value=ui.modelId||'';
@@ -845,7 +845,7 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
         ${top}
         <p class="sx-kicker sx-turn"><i class="${copy.turn==='you'?'is-you':copy.turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(copy.turn==='you'?t('내 차례'):copy.turn==='done'?t('마쳤어요'):t('저희 차례'))}${confirm?`<span>${esc(t('영상 전 확인'))} <b class="sx-no">${confirm}</b></span>`:''}${main&&pc.confirm?`<span>${esc(t('맞춤 인물 확인'))} <b class="sx-no">${pc.confirm}</b></span>`:''}</p>
         <h1 class="sx-display" data-room-title>${esc(t(copy.title))}</h1>
-        <p class="sx-body sx-room-lead" data-room-in>${esc(copy.text)}</p>
+        <p class="sx-body sx-room-lead" data-room-in>${prose(copy.text)}</p>
         ${p.make?makeBand(p,makeItems(p)):''}${p.pastPreview&&!main?`<button type="button" class="sx-quiet sx-room-past" data-room-go="review">${esc(t('받은 시안 보기'))}${arrow}</button>`:''}
       </div>
       ${taskFirst?'':stageBox}
@@ -956,12 +956,12 @@ function payCard(p){
     ${open?`<div class="sx-pay-guide-wrap"><div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${esc(pay.guide)}</p></div><button type="button" class="sx-quiet sx-pay-copy" data-room-do="copy-guide" data-guide="${esc(pay.guide)}">${esc(t('계좌 안내 복사'))}</button></div>`:''}
     ${pay.seat&&pay.status!=='requested'&&pay.status!=='confirmed'?`<p class="sx-small sx-pay-seat" data-seat>${esc(pay.seat.noticeDay?t('지금은 제작 자리가 차 있어요. 결제 안내는 {date}쯤 드려요.',{date:pay.seat.noticeDay}):t('지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.'))}</p>`:''}
     <ol class="sx-pay-steps sx-body">
-      <li class="${requested?'is-done':''}"><span>${esc(step1)}</span></li>
+      <li class="${requested?'is-done':''}"><span>${prose(step1)}</span></li>
       <li><span>${esc(t('안내대로 결제하실 때 접수 번호를 함께 적어 주세요'))}</span>${pay.number?` <b class="sx-no">${esc(pay.number)}</b> <button type="button" class="sx-quiet" data-room-do="copy-number" data-number="${esc(pay.number)}">${esc(t('번호 복사'))}</button>`:''}</li>
       <li><span>${esc(p.photo?t('결제하시면 확인한 뒤 나머지 장을 만들어요'):t('결제하시면 확인한 뒤 장면 이미지를 만들기 시작해요'))}</span></li>
     </ol>
     ${legacy?`<div class="sx-pay-act"><button type="button" class="sx-go is-solid" data-room-do="journal"><span>${esc(t('나눈 말에서 보기'))}</span>${arrow}</button></div>`:''}
-    <details class="sx-pay-more"><summary class="sx-small sx-link">${esc(t('결제 · 취소 · 증빙'))}</summary><dl class="sx-small"><div><dt>${esc(t('결제'))}</dt><dd>${esc(legacy?(p.photo?t('첫 장을 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요. 첫 장까지는 값을 받지 않아요.'):t('글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.')):p.photo?t('첫 장을 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요. 첫 장까지는 값을 받지 않아요.'):t('글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.'))}</dd></div><div><dt>${esc(t('취소 · 환불'))}</dt><dd>${esc(p.photo?t('첫 장까지는 값을 받지 않아 그만두셔도 비용이 없어요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드려요. 첫 장을 승인해 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 패키지 수정 횟수 안에서 고쳐 드리고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.'):t('글 콘티까지는 값을 받지 않아 그만두셔도 비용이 없어요. 결제하신 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드려요. 장면 이미지를 확정해 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 패키지 수정 횟수 안에서 고쳐 드리고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.'))}</dd></div><div><dt>${esc(t('증빙'))}</dt><dd>${esc(t('결제 증빙이 필요하시면 결제하시기 전에 「나눈 말」로 알려 주세요. 받으실 수 있는 증빙을 안내해 드려요.'))}</dd></div></dl></details>
+    <details class="sx-pay-more"><summary class="sx-small sx-link">${esc(t('결제 · 취소 · 증빙'))}</summary><dl class="sx-small"><div><dt>${esc(t('결제'))}</dt><dd>${prose(legacy?(p.photo?t('첫 장을 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요. 첫 장까지는 값을 받지 않아요.'):t('글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.')):p.photo?t('첫 장을 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요. 첫 장까지는 값을 받지 않아요.'):t('글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.'))}</dd></div><div><dt>${esc(t('취소 · 환불'))}</dt><dd>${esc(p.photo?t('첫 장까지는 값을 받지 않아 그만두셔도 비용이 없어요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드려요. 첫 장을 승인해 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 패키지 수정 횟수 안에서 고쳐 드리고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.'):t('글 콘티까지는 값을 받지 않아 그만두셔도 비용이 없어요. 결제하신 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드려요. 장면 이미지를 확정해 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 패키지 수정 횟수 안에서 고쳐 드리고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.'))}</dd></div><div><dt>${esc(t('증빙'))}</dt><dd>${prose(t('결제 증빙이 필요하시면 결제하시기 전에 「나눈 말」로 알려 주세요. 받으실 수 있는 증빙을 안내해 드려요.'))}</dd></div></dl></details>
   </section>`;
 }
 // 끝맺음(판 4 B4): 수령 확인 뒤. 받은 파일 확인 · 같은 모델로 다음 편, 받은 파일을 따로 두라는 말(마감해도 방은 닫히지 않으니 「방이 닫혀요」라고 하지 않는다, P2-4)(12-03 크몽 구매확정 · 후기 줄을 뺐다).
@@ -993,7 +993,7 @@ function doneCard(p){
   const kmong=!!p?.kmong,photo=!!p?.photo;
   const lead=kmong?`<p class="sx-body sx-done-kmong" data-done-kmong>${esc(t('크몽에서 작업물 확인 후 구매확정을 눌러 주세요. 사용해 보신 솔직한 후기는 다음 개선에 큰 도움이 돼요.'))}</p>`:'';
   const guide=photo?'':doneGuide(p);
-  const next=photo?'':`<p class="sx-small sx-done-reorder" data-done-reorder>${esc(kmong?t('다음 편은 크몽에서 안전결제로 다시 주문해 주시면 같은 자료로 바로 시작해요.'):t('다음 편이 필요하시면 아래 「다음 편 묻기」로 담당자에게 알려 주세요.'))}</p>`;
+  const next=photo?'':`<p class="sx-small sx-done-reorder" data-done-reorder>${prose(kmong?t('다음 편은 크몽에서 안전결제로 다시 주문해 주시면 같은 자료로 바로 시작해요.'):t('다음 편이 필요하시면 아래 「다음 편 묻기」로 담당자에게 알려 주세요.'))}</p>`;
   // 작품 소개 공개 동의(12-07): 수령 확인과 따로 고른다. 고르지 않았으면 두 단추, 골랐으면 지금 고름과 바꾸기.
   const portfolio=p?.portfolio===null||p?.portfolio===undefined?'':p.portfolio?`<p class="sx-small sx-done-portfolio" data-done-portfolio>${esc(p.portfolio==='allow'?t('작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요'):t('작품 소개: 소개하지 않을게요'))} <button type="button" class="sx-link" data-action="portfolio-consent" data-value="${p.portfolio==='allow'?'decline':'allow'}">${esc(p.portfolio==='allow'?t('소개하지 말아 주세요'):t('공개하신 뒤에 소개해도 좋아요'))}</button></p>`:`<div class="sx-done-portfolio" data-done-portfolio><p class="sx-small">${esc(t('완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요? (선택)'))}</p><p class="sx-done-next"><button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="allow">${esc(t('공개하신 뒤에 소개해도 좋아요'))}</button> <button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="decline">${esc(t('소개하지 말아 주세요'))}</button></p></div>`;
   // 꾸러미가 선 방(12-18)은 납품 칸의 꾸러미에 같은 실습 줄이 있어 여기서는 그리지 않는다(같은 링크가 두 번 서지 않게).
@@ -1355,7 +1355,7 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
         ${top}
         <p class="sx-kicker sx-turn"><i class="${turn==='you'?'is-you':turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(turn==='you'?t('내 차례'):turn==='done'?t('마쳤어요'):t('저희 차례'))}<span>${esc(label)}${step?` <b class="sx-no">${step}</b>`:''}</span></p>
         <div class="sx-draft-head"><p class="sx-small sx-draft-label">${esc(t('광고가 남길 한 문장'))}</p><h1 class="sx-display sx-draft-line" data-room-title data-draft-title>${esc(d.oneLine)}</h1></div>
-        <p class="sx-body sx-room-lead" data-room-in data-draft-lede>${esc(lede)}</p>
+        <p class="sx-body sx-room-lead" data-room-in data-draft-lede>${prose(lede)}</p>
       </div>
       <div class="sx-room-stage${script?'':' sx-cut-stage'}" data-room-stage>${draftStage(d,room,{script,photo})}</div>
       <div class="sx-room-side">

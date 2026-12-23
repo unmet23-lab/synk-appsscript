@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-rivet-ep01','film-noctin-ep01','film-rivet-ep02','film-noctin-ep02'","'jamkkan','rivet-ep01','noctin-ep01','rivet-ep02','noctin-ep02','rivet-ep03','noctin-ep03','rivet-ep04','noctin-ep04','rivet-ep05','noctin-ep05'","'film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','film-noctin-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05','cast-ip06','film-rivet-ep02','film-noctin-ep02','film-rivet-ep03','film-noctin-ep03','film-rivet-ep04','film-noctin-ep04','film-rivet-ep05','film-noctin-ep05'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin','film-rivet-ep03','film-noctin-ep03','film-rivet-ep04','film-noctin-ep04','film-rivet-ep05','film-noctin-ep05'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v110-photo-ready-20261223';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -343,12 +343,13 @@ test('on narrow screens the ratio label sits inside the frame, and the end page 
   assert.match(css,/  \.sx-end\{flex:1;padding:0 8px\}\s*\.sx-end-act\{margin-top:auto\}/,'on a phone the button stands at the bottom, over the grass');
 });
 // 11-10 제목(synk.im과 같은 세 줄) · 이력 소개 줄: 휴대폰 세로에서 둘 다 두면 글 묶음이 옛 판보다 61px 올라와 쇼릴 세로 컷(오미톡)의 턱에 닿았다(390×844 실측).
-test('the first page has one h1 and the end page keeps the approved three lines, short enough for the narrowest phone',()=>{
+test('the first page has one h1 and the end page closes with the same two-line shape, short enough for the narrowest phone',()=>{
   const html=entryView({}),css=read('film.css');
-  // 2026-12-04 하늘 한 벌: 1쪽 제목은 하늘 입구의 한 줄(문서의 h1 하나), 승인 원고의 세 줄 제목은 끝 쪽에 그대로다.
+  // 2026-12-04 하늘 한 벌: 1쪽 제목은 하늘 입구의 한 줄(문서의 h1 하나)이다. 끝 쪽 제목은 12-23부터 1쪽과 같은 두 줄이고 경력을 말하지 않는다(경력은 「만드는 사람」 쪽).
   // 12-15 흰 룩북: 앞 줄은 가늘게, 뒤 줄은 굵게 서도록 두 조각으로 둔다. 12-16 제목은 주소 한 줄로 15초 초안을 받는다는 말이다(하늘 겉은 예전 제목).
   assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>상세페이지 주소만 넣으면</span> <b>15초 광고 초안이 나와요</b></h1>']);
-  assert.match(html,/<div class="sx-end"><p class="sx-display">(<span class="sx-ln"><span>[^<]+<\/span><\/span>){3}<\/p>/,'the approved three-line title stays on the end page');
+  assert.match(html,/<div class="sx-end"><p class="sx-display"><span class="sx-ln"><span>우리 상품은 어떻게 나올지<\/span><\/span><span class="sx-ln"><span>초안부터 먼저 살펴보세요<\/span><\/span><\/p>/,'the end page title says what the client gets');
+  assert.doesNotMatch(css,/\.sx-end \.sx-ln:(?:nth|last)-child/,'앞 줄은 가늘게, 뒤 줄은 굵게: 두 언어가 같은 규칙 하나를 쓴다');
   // 폭 320 화면의 글 자리는 280px이다. 제목 첫 줄은 36px에서 288px이었으니 32px이면 들어간다(Fable 11-10 P2).
   assert.match(css,/  \.sx-home \.sx-display\{font-size:32px;line-height:1\.22\}/);assert.match(css,/  \.sx-door-title\{font-size:32px;line-height:1\.22\}/);
 });

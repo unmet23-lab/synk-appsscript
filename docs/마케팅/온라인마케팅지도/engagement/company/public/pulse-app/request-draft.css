@@ -250,6 +250,13 @@
 .pq.B .readout{display:grid;grid-template-columns:200px 1fr;gap:24px;padding:36px 0 64px}
 .pq.B .shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 1.2fr;gap:16px;align-items:start}
 .pq.B .shots>img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#eee}
+.pq.B .shots>.up{justify-self:start}
+/* 사진이 셋보다 적으면 남은 폭을 적어 주신 글이 쓴다(12-23). 사진 없이 시작하거나 한두 장만 올린 초안에서 글이 좁은 칸에 눌려 꺾이고 오른쪽 절반이 비었다. 1360px 아래는 글이 이미 사진 아래 한 줄을 다 쓴다. */
+@media (min-width:1360px){
+  .pq.B .shots:not(:has(>img)){grid-template-columns:max-content minmax(0,1fr);gap:24px}
+  .pq.B .shots:has(>img:only-of-type){grid-template-columns:minmax(0,1fr) minmax(0,3.2fr)}
+  .pq.B .shots:has(>img:nth-of-type(2):last-of-type){grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,2.2fr)}
+}
 .pq.B .shots .spec{list-style:none;border-top:1px solid var(--line)}
 .pq.B .shots .spec li{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.5}
 .pq.B .shots .spec b{font-size:12px;font-weight:500;color:var(--soft)}
@@ -528,6 +535,13 @@
 .pq.B .nm-ph{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:22px}
 .pq.B .nm-ph img{width:42px;height:56px;object-fit:cover;background:#eee}
 .pq.B .nm-ph small{font-size:12.5px;color:var(--soft)}
+/* 이 화면에 띄울 수 없는 파일(12-23): 그림 자리 대신 파일 이름 한 줄, 뺄 수 있는 칸에서는 빼기, 아래에 설명 한 줄. */
+.pq .pfs{display:grid;gap:6px;min-width:0;max-width:340px;text-align:left}
+.pq .pf{display:flex;align-items:baseline;gap:12px;min-width:0}
+.pq .pf-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:600;color:var(--ink)}
+.pq .pf button{flex:none;font-size:11.5px;font-weight:600;color:var(--soft)}
+.pq .pf button:hover{color:var(--ink)}
+.pq .pfs small{font-size:12.5px;line-height:1.5;color:var(--soft)}
 
 /* 01 제품 칸: 읽어 온 것을 그 자리에서 고친다(이름, 종류, 특징 넷, 사진, 로고, 주소). */
 .pq .pe li{align-items:center}
