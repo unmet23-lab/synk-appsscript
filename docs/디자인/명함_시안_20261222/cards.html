@@ -101,6 +101,21 @@ body.one .face { display: none; } body.one .face.on { display: block; }
 .L { width: 54mm; height: 94mm; background: #0b0b0b; color: #fff; text-align: center; } .L .mir { position: absolute; left: 0; right: 0; top: 0; height: 66mm; background: linear-gradient(155deg, #f3f5f6, #b9bfc4 45%, #eef0f1 70%, #a9b0b6); }
 .L p { position: absolute; left: 0; right: 0; } .L .r { font-size: 2.6mm; line-height: 1.3; font-weight: 500; } .L .w { word-spacing: .05em; font-size: 5.2mm; line-height: 1.2; font-weight: 800; letter-spacing: -.04em; } .L .c { font-size: 2.55mm; line-height: 1.6; font-weight: 500; }
 
+/* M 자막: 투명한 판에 자막만 찍는다. 들어서 대는 곳이 화면이 된다. 흰 글자에 검은 외곽선이라 바탕을 가리지 않는다 */
+.M { background: url('../PATH_클라이언트_20261214/그림/내길/campus.webp') 30% 62% / 118mm auto; color: #fff; } .M p { position: absolute; white-space: nowrap; -webkit-text-stroke: .16mm #0b0b0b; paint-order: stroke fill; stroke-linejoin: round; }
+.M .cap { left: 0; right: 0; text-align: center; bottom: 10.9mm; font-size: 5mm; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; word-spacing: .04em; -webkit-text-stroke-width: .2mm; } .M .cap.en { bottom: 6.9mm; font-size: 2.75mm; font-weight: 450; letter-spacing: .005em; -webkit-text-stroke-width: .16mm; }
+.M .cr { -webkit-text-stroke-width: .26mm; top: 6.6mm; font-size: 2.45mm; line-height: 1.5; font-weight: 550; letter-spacing: .005em; } .M b { font-weight: 750; }
+
+/* N 오린 이름: 이름의 바깥선을 3.3mm 넓혀 그대로 오린다. 연락처는 눌러 낸 글자의 가로획 안에 놓는다 */
+.N { background: #fff; color: #fff; } .N svg { position: absolute; inset: 0; width: 94mm; height: 54mm; } .N .shape { fill: #2747d8; stroke: #2747d8; stroke-width: 217; stroke-linejoin: round; } .N .deb { fill: #13269a; }
+.N p { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 2.55mm; line-height: 1; font-weight: 700; letter-spacing: 0; }
+
+/* O 만난 날: 날짜를 만날 때마다 도장으로 찍는다 */
+.O { background: #f4bfca; color: #17100f; } .O p { position: absolute; white-space: nowrap; } .O .sm { font-size: 2.75mm; line-height: 1.45; font-weight: 500; letter-spacing: -.01em; } .O b { font-weight: 800; }
+.O .d { left: 47mm; top: 24.6mm; font-size: 27mm; line-height: .74; font-weight: 800; letter-spacing: -.045em; color: #d9281c; font-variant-numeric: tabular-nums; }
+.O .day { left: 7mm; top: 5.2mm; font-size: 18.6mm; line-height: .98; font-weight: 800; letter-spacing: -.04em; color: #d9281c; }
+
+.O s { position: absolute; top: 0; bottom: 0; width: .5mm; margin-left: -.25mm; background: #2a1310; }
 /* 층 나누기 */
 body[data-layer=ink] .face { background: #fff; } body[data-layer=ink] .say i { color: transparent; text-shadow: none; }
 body[data-layer=press] .face { background: #000; } body[data-layer=press] .say { color: transparent; } body[data-layer=press] .say i { color: #fff; text-shadow: none; } body[data-layer=press] .mark { display: none; }
@@ -112,6 +127,10 @@ body[data-layer=ink] .pane, body[data-layer=ink] .G { background: #fff; box-shad
 body[data-layer=foil] .F { background: #000; } body[data-layer=foil] .huge { display: none; }
 body[data-layer=gloss] .F { background: #000; } body[data-layer=gloss] .F .at { display: none; } body[data-layer=gloss] .huge { color: #fff; }
 body[data-layer=foil] .H, body[data-layer=foil] .H .room { background: #000; } body[data-layer=foil] .H p, body[data-layer=foil] .L p { display: none; } body[data-layer=foil] .L { background: #000; } body[data-layer=foil] .mir { background: #fff; } body[data-layer=foil] .H .lever { color: #fff; }
+body[data-layer=mask] .face, body[data-layer=white] .face, body[data-layer=cut] .N, body[data-layer=press] .N, body[data-layer=ink] .N, body[data-layer=stamp] .O, body[data-layer=ink] .O { background: #000; color: #fff; }
+body[data-layer=mask] .M p { -webkit-text-stroke-color: #fff; } body[data-layer=white] .M p { -webkit-text-stroke-color: #000; }
+body[data-layer=cut] .N .shape { fill: #fff; stroke: #fff; } body[data-layer=cut] .N .deb, body[data-layer=cut] .N p, body[data-layer=press] .N p, body[data-layer=press] .N .shape, body[data-layer=ink] .N svg { display: none; } body[data-layer=press] .N .deb { fill: #fff; }
+body[data-layer=ink] .O s { background: #fff; } body[data-layer=stamp] .O s, body[data-layer=stamp] .O p:not(.d), body[data-layer=ink] .O .d { display: none; } body[data-layer=stamp] .O .d { color: #fff; }
 body[data-layer=torn] .perf { display: none; } body[data-layer=ink] .I, body[data-layer=ink] .J, body[data-layer=ink] .K { background: #fff; color: #000; } body[data-layer=ink] .ms > div { outline: 0; } body[data-layer=ink] .ms s + s { box-shadow: none; } body[data-layer=ink] .imp { visibility: hidden; }
 </style>
 </head>
@@ -269,6 +288,30 @@ body[data-layer=torn] .perf { display: none; } body[data-layer=ink] .I, body[dat
 <section class="face L" data-face="L-front"><div class="mir"></div><p class="r" style="top:73.6mm">주연</p><p class="w" style="top:77.6mm">지금 보고 계신 분</p></section>
 <section class="face L" data-face="L-back"><p class="r" style="top:36mm">연출</p><p class="w" style="top:40mm; font-size:6.6mm">양유호</p><p class="r" style="top:49.6mm">Directed by Yuho Yang</p>
   <p class="c" style="bottom:7mm">SYNK 대표, Founder &amp; CEO<br><span data-k="phone">010 0000 0000</span><br><span data-k="email">founder@synk.im</span></p></section>
+
+<section class="face M" data-face="M-front">
+  <p class="cr" style="left:7mm"><b>양유호</b> &nbsp;SYNK 대표</p>
+  <p class="cr" style="right:7mm; text-align:right"><span data-k="phone">010 0000 0000</span> &nbsp; <span data-k="email">founder@synk.im</span></p>
+  <p class="cap">이 장면, 영화로 찍을까요?</p><p class="cap en">Shall we film this?</p>
+</section>
+
+<section class="face N" data-face="N-front">
+  <svg viewBox="0 0 94 54"><g transform="translate(6.6 38) scale(.0304 -.0304)" data-name></g></svg>
+  <p style="left:74.07mm; top:18.1mm">SYNK 대표</p><p style="left:46.99mm; top:30.2mm" data-k="email">founder@synk.im</p><p style="left:74.07mm; top:36.3mm" data-k="phone">010 0000 0000</p>
+</section>
+<section class="face N" data-face="N-back">
+  <svg viewBox="0 0 94 54"><g transform="translate(87.4 38) scale(-.0304 -.0304)" data-name="shape"></g></svg>
+  <p style="left:47.4mm; top:27.2mm; font-size:14mm; line-height:.86; font-weight:800; letter-spacing:-.05em; text-align:left">Yuho Yang<span style="display:block; margin-top:.5mm; padding-left:.7mm; font-size:2.9mm; line-height:1.2; font-weight:600; letter-spacing:0">Founder &amp; CEO, SYNK</span></p>
+</section>
+
+<section class="face O" data-face="O-1"><p class="d" style="transform:translate(-50%,-50%) translate(-.2mm,.5mm) rotate(-4.2deg)">12.23</p></section>
+<section class="face O" data-face="O-2"><p class="d" style="transform:translate(-50%,-50%) translate(.6mm,-.2mm) rotate(2.4deg)">01.08</p></section>
+<section class="face O" data-face="O-3"><p class="d" style="transform:translate(-50%,-50%) translate(-.4mm,.4mm) rotate(-1.2deg)">03.30</p></section>
+<section class="face O" data-face="O-plate"><p class="d" style="transform:translate(-50%,-50%)">12.23</p><s style="left:27.13mm"></s><s style="left:43.86mm"></s><s style="left:50.12mm"></s><s style="left:66.85mm"></s></section>
+<section class="face O" data-face="O-back">
+  <p class="day">The day<br>we met</p>
+  <p class="sm" style="left:7mm; bottom:6.4mm"><b>Yuho Yang</b> &nbsp;Founder &amp; CEO, SYNK</p><p class="sm" style="right:7mm; bottom:6.4mm">synk.im</p>
+</section>
 <script>
 // J: 「호」의 ㅎ 윗부분(꼭지와 챙)만 떼어 스물네 장에 걸쳐 들었다 놓는다. SUIT 900 윤곽 그대로다.
 const YANG = 'M855 721V595H699V721ZM855 521V394H699V521ZM531 548Q531 485 497.5 433.5Q464 382 406.5 353Q349 324 278 324Q207 324 149.5 353Q92 382 59 433.5Q26 485 26 548Q26 612 59 663Q92 714 149.5 743Q207 772 278 772Q349 772 406.5 743Q464 714 497.5 663Q531 612 531 548ZM178 548Q178 518 191 497Q204 476 226.5 465.5Q249 455 278 455Q307 455 329.5 465.5Q352 476 365 497Q378 518 378 548Q378 578 365 599.5Q352 621 329.5 631.5Q307 642 278 642Q249 642 226.5 631Q204 620 191 599Q178 578 178 548ZM747 819V293H590V819ZM758 93Q758 36 720 -6Q682 -48 611.5 -70Q541 -92 446 -92Q351 -92 280.5 -70Q210 -48 171.5 -6Q133 36 133 93Q133 150 171.5 192Q210 234 280.5 256.5Q351 279 446 279Q541 279 611.5 256.5Q682 234 720 192Q758 150 758 93ZM289 93Q289 71 306 56.5Q323 42 357.5 35.5Q392 29 446 29Q500 29 534.5 35.5Q569 42 586 56.5Q603 71 603 93Q603 116 586 130Q569 144 534.5 150Q500 156 446 156Q392 156 357.5 150Q323 144 306 130Q289 116 289 93Z';
@@ -277,6 +320,10 @@ const HO = 'M849 119V-6H26V119ZM514 226V69H357V226ZM748 387.5Q748 303 664 255Q58
 const HAT = ['M514 814V641H357V814Z', 'M814 718V595H58V718Z'].map((d) => `<path d="${d}"/>`).join('');
 const ease = (v) => v * v * (3 - 2 * v), lift = (n) => n < 3 ? 0 : n < 10 ? ease((n - 2) / 8) : n < 16 ? 1 : n < 23 ? ease((23 - n) / 8) : 0;
 const ho = (k) => `<path d="${HO}"/><g transform="translate(${70 * k} ${215 * k}) rotate(${-17 * k} 436 656)">${HAT}</g>`;
+// N: 이름 세 자의 윤곽. 바깥선은 굵은 테두리로 넓혀 오리는 선을 만든다
+document.querySelectorAll('[data-name]').forEach((g) => { const w = (c) => `<g class="${c}"><path d="${YANG}"/><path d="${YU}" transform="translate(891)"/><g transform="translate(1782)">${ho(0)}</g></g>`; g.innerHTML = w('shape') + '<path class="shape" d="M250 520h56v56h-56zM1231-90h190v284h-190zM1690-6h90v526h-90z"/>' + (g.dataset.name ? '' : w('deb')); });
+// O: 날짜만 다르고 나머지는 같다
+document.querySelectorAll('[data-face^="O-"]:not([data-face=O-back]):not([data-face=O-plate])').forEach((e) => e.insertAdjacentHTML('beforeend', '<p class="sm" style="left:7mm; top:6.6mm; font-size:3.1mm"><b>오늘부터 아는 사이</b></p><p class="sm" style="left:7mm; bottom:6.6mm"><b>양유호</b><br>SYNK 대표</p><p class="sm" style="right:7mm; bottom:6.6mm; text-align:right"><span data-k="phone">010 0000 0000</span><br><span data-k="email">founder@synk.im</span></p>'));
 for (let n = 1; n <= 24; n++) {
   const e = document.createElement('section'); e.className = 'face J'; e.dataset.face = 'J-' + String(n).padStart(2, '0');
   e.innerHTML = `<p class="fr">${n}/24</p><svg class="nm" viewBox="0 0 94 54"><g transform="translate(6.3 44) scale(.0304 -.0304)"><path d="${YANG}"/><path d="${YU}" transform="translate(891)"/><g transform="translate(1782)">${ho(lift(n))}</g></g></svg>`;

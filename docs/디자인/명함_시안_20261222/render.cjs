@@ -13,9 +13,10 @@ const LAYERS = { 'A-front': ['proof', 'ink', 'press'], 'A-back': ['proof', 'ink'
   'D-front': ['proof', 'ink', 'press'], 'D-back': ['proof', 'ink', 'press'], 'E-1': ['proof'], 'E-2': ['proof'], 'E-3': ['proof'], 'E-4': ['proof'], 'E-back': ['proof'],
   'F-front': ['proof', 'foil', 'gloss'], 'F-back': ['proof', 'foil', 'gloss'], 'G-front': ['proof', 'ink'], 'G-back': ['proof', 'ink'],
   'H-out': ['proof', 'foil'], 'H-in': ['proof', 'foil'], 'I-front': ['proof', 'ink'], 'I-back': ['proof', 'ink'], 'J-back': ['proof', 'ink'], ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => ['J-' + String(i + 1).padStart(2, '0'), ['proof']])),
-  'K-front': ['proof', 'ink', 'torn'], 'K-back': ['proof', 'ink'], 'L-front': ['proof', 'foil'], 'L-back': ['proof'] };
+  'K-front': ['proof', 'ink', 'torn'], 'K-back': ['proof', 'ink'], 'L-front': ['proof', 'foil'], 'L-back': ['proof'],
+  'M-front': ['proof', 'mask', 'white'], 'N-front': ['proof', 'cut', 'press', 'ink'], 'N-back': ['proof', 'cut', 'ink'], 'O-1': ['proof', 'stamp', 'ink'], 'O-2': ['proof', 'stamp', 'ink'], 'O-3': ['proof', 'stamp', 'ink'], 'O-plate': ['proof', 'stamp', 'ink'], 'O-back': ['proof'] };
 const ONLY = arg('--만', '');   // 예: --만 HIJKL
-const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
 function measure() {
   const MM = 96 / 25.4, face = document.querySelector('.face.on'), fr = face.getBoundingClientRect(), issues = [], t = [];
@@ -23,6 +24,7 @@ function measure() {
     if (!el.textContent.trim()) return;
     const rg = document.createRange(); rg.selectNodeContents(el);
     const r = rg.getBoundingClientRect(), b = [r.left - fr.left, r.top - fr.top, r.right - fr.left, r.bottom - fr.top].map((v) => +(v / MM).toFixed(2));
+    if (el.matches('.d, .day')) { const e = (b[3] - b[1] - (el.matches('.d') ? 1 : 2) * .76 * parseFloat(getComputedStyle(el).fontSize) / MM) / 2; if (el.matches('.d')) { b[1] += e; b[3] -= e; } else b[1] += .24 * parseFloat(getComputedStyle(el).fontSize) / MM; }   // 큰 숫자는 줄 상자가 아니라 글자 키로 잰다
     const pt = +(parseFloat(getComputedStyle(el).fontSize) * 0.75).toFixed(2);
     t.push({ s: el.textContent.trim().slice(0, 30), pt, b });
     if (pt < 6.5) issues.push(['6.5pt 미만', t.at(-1)]);

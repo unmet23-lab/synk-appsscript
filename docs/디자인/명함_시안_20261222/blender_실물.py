@@ -1,5 +1,5 @@
 # 명함 시안의 실물 사진. render.cjs가 구운 층(잉크, 누름, 유광)을 실제 크기 판에 입혀 찍는다.
-#   blender -b --factory-startup -P blender_실물.py -- <면 그림 폴더> <나갈 폴더> <A~L 중 하나> [미리보기=0]
+#   blender -b --factory-startup -P blender_실물.py -- <면 그림 폴더> <나갈 폴더> <A~L, N, O 중 하나> [미리보기=0]
 # A의 누름은 범프가 아니라 0.08mm 격자를 실제로 0.12mm 내려 만든다. 벽에 진짜 그늘이 진다.
 # B는 0.45mm 반투명 판의 윗면에 자음 잉크, 밑면에 모음 잉크를 따로 붙인다. 겹침과 번짐은 빛이 판을 지나며 생긴다.
 import bpy, sys, os, math
@@ -183,6 +183,47 @@ def door(x, y, turn, open_):
         o.location = (x, y, 0); o.rotation_euler = (0, 0, math.radians(turn + a))
 
 
+def cutout(name, face, m, t, height=None, step=.00008):
+    """face-cut 그림의 흰 자리만 남긴 판. 가장자리 점을 윤곽선 위로 옮겨 매끈하게 오린다."""
+    a = blur(pix(face + '-cut'), 4); h, w = a.shape; gy, gx = np.gradient(a); px = .094 / w
+    x, y = np.arange(-.047, .047, step), np.arange(-.027, .027, step); X, Y = np.meshgrid(x, y)
+    def at(g, X, Y): return g[np.clip(((Y + .027) / px).astype(int), 0, h - 1), np.clip(((X + .047) / px).astype(int), 0, w - 1)]
+    inn = at(a, X, Y) > .5; f = inn[:-1, :-1] & inn[:-1, 1:] & inn[1:, 1:] & inn[1:, :-1]
+    n = X.shape[1]; i = np.arange(X.size).reshape(X.shape); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1)[f]
+    e = np.concatenate([q[:, [k, (k + 1) % 4]] for k in range(4)]); key = e[:, 0].astype(np.int64) * X.size + e[:, 1]; rev = e[:, 1].astype(np.int64) * X.size + e[:, 0]
+    rim = e[~np.isin(key, rev)]; vs = np.unique(rim); P = np.stack([X.ravel(), Y.ravel()], -1).astype(np.float64)
+    for _ in range(12):   # 가장자리 점을 밝기 0.5 선으로 끌어온다
+        d, u, v = (at(g, P[vs, 0], P[vs, 1]) for g in (a, gx, gy)); s = np.clip((.5 - d) / np.maximum(u * u + v * v, 1e-6), -3, 3) * .6; P[vs, 0] += s * u * px; P[vs, 1] += s * v * px
+    nb = {}
+    for p0, p1 in rim: nb.setdefault(p0, []).append(p1); nb.setdefault(p1, []).append(p0)
+    ix = np.array([nb[k][:2] for k in vs])
+    for _ in range(6): P[vs] = .5 * P[vs] + .25 * (P[ix[:, 0]] + P[ix[:, 1]])
+    Z = np.zeros(len(P)) if height is None else -height[np.clip(((P[:, 1] + .027) / px).astype(int), 0, h - 1), np.clip(((P[:, 0] + .047) / px).astype(int), 0, w - 1)]
+    V = np.c_[P, Z]; N = len(V); top = V[rim.ravel()].copy(); top[:, 2] = 0; bot = top.copy(); bot[:, 2] = -t
+    ids = {k: j for j, k in enumerate(vs)}; r0 = np.array([ids[k] for k in rim[:, 0]]); r1 = np.array([ids[k] for k in rim[:, 1]])
+    T0, T1 = np.c_[P[vs], np.zeros(len(vs))], np.c_[P[vs], np.full(len(vs), -t)]; V = np.r_[V, T0, T1]; k = len(vs)
+    wall = np.stack([N + r1, N + r0, N + k + r0, N + k + r1], -1); F = np.r_[q, wall]
+    return mesh(name, V, F, np.stack([(V[:, 0] + .047) / .094, (V[:, 1] + .027) / .054], -1), np.ones(len(F), bool), m)
+
+
+def inked(name, paper_, layers, rough=.88, spec=.2, g=((260, .16, .00012), (900, .34, .00006), (2600, .30, .00004)), press=(1, .8)):
+    """종이 색 위에 (층 그림, 잉크 색, 얼룩 0~1)을 차례로 얹는다"""
+    m, nt, b = mat(name, paper_, rough, Specular_IOR_Level=spec); last = None
+    for look, color, mottle in layers:
+        t = img(m, look, True); f = t.outputs['Color']
+        if mottle:   # 고무 도장은 덜 묻은 자리가 있다
+            co = nt.nodes.new('ShaderNodeTexCoord'); ns = nt.nodes.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value = 330; ns.inputs['Detail'].default_value = 9; ns.inputs['Roughness'].default_value = .78
+            rp = nt.nodes.new('ShaderNodeMapRange'); rp.inputs[1].default_value, rp.inputs[2].default_value, rp.inputs[3].default_value, rp.inputs[4].default_value = .33, .47, 1 - mottle, 1
+            mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; nt.links.new(co.outputs['Object'], ns.inputs['Vector']); nt.links.new(ns.outputs['Fac'], rp.inputs[0]); nt.links.new(rp.outputs[0], mu.inputs[0]); nt.links.new(f, mu.inputs[1]); f = mu.outputs[0]
+            sp, sl, m2 = nt.nodes.new('ShaderNodeSeparateXYZ'), nt.nodes.new('ShaderNodeMapRange'), nt.nodes.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'; sl.inputs[1].default_value, sl.inputs[2].default_value, sl.inputs[3].default_value, sl.inputs[4].default_value = -.012, .012, *press
+            nt.links.new(co.outputs['Object'], sp.inputs[0]); nt.links.new(sp.outputs['Y'], sl.inputs[0]); nt.links.new(sl.outputs[0], m2.inputs[0]); nt.links.new(f, m2.inputs[1]); f = m2.outputs[0]
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs[6].default_value = lin(paper_); mx.inputs[7].default_value = lin(color); nt.links.new(f, mx.inputs[0])
+        if last: nt.links.new(last, mx.inputs[6])
+        last = mx.outputs[2]
+    if last: nt.links.new(last, b.inputs['Base Color'])
+    grain(nt, b, g); return m
+
+
 def place(o, x, y, z, rz, rx=0): o.location = (x, y, z); o.rotation_euler = (math.radians(rx), 0, math.radians(rz))
 
 
@@ -321,8 +362,30 @@ elif SHOT == 'L':   # 거울 종이를 탁자에 세운다. 앞에 앉은 사람
     o.visible_camera = o.visible_diffuse = o.visible_shadow = False
     sun(-50, 56, 2.8, 4); sky(.42); camera((.0, .004, .040), .48, 25, 0, 85, f=30, focus=(0, .02, .05)); S.camera.data.shift_y = .06
 
+elif SHOT == 'N':   # 이름 모양으로 오린 두꺼운 파란 종이. 한 벌 쌓은 것과 앞뒤 한 장씩
+    T = .0011; floor('#dcdbd7', .92, ((14, .12, .004), (420, .30, .0004), (2600, .25, .0001)))
+    BLUE, G = '#2746d2', ((420, .55, .00025), (1300, .55, .00012), (3200, .4, .00005)); fm = inked('nf', BLUE, (('N-front-press', '#12258f', 0), ('N-front-ink', '#ffffff', 0)), .97, .08, G); bm, sm = inked('nb', BLUE, (('N-back-ink', '#ffffff', 0),), .97, .08, G), inked('ns', BLUE, (), .97, .08, G)
+    top = cutout('nfront', 'N-front', fm, T, blur(pix('N-front-press'), 3) * .00042); body = cutout('nbody', 'N-front', sm, T); back = cutout('nback', 'N-back', bm, T)
+    def put(o, x, y, z, rz): place(o, x, y, z, rz); return o
+    def copy(o): c = o.copy(); C.objects.link(c); return c
+    for i in range(17): put(copy(body), -.004 + .00016 * math.sin(i * 2.3), .034 + .00016 * math.cos(i * 3.1), (T + .00004) * (i + 1), 14 + .16 * math.sin(i * 1.7))
+    put(copy(top), -.004, .034, (T + .00004) * 18, 14); put(back, .046, -.031, T, -9); body.hide_render = True; put(top, -.046, -.036, T, 9)
+    sun(150, 33, 3.5, 1.4); sky(.40); camera((0, -.002, .006), .50, 50, 0, 90, f=22, focus=(0, 0, .012))
+elif SHOT == 'O':   # 날짜마다 다른 앞면과 뒷면, 날짜를 찍는 고무 도장
+    T = .0007; floor('#c9c6bf', .92, ((14, .12, .004), (420, .30, .0004), (2600, .25, .0001)))
+    PINK, RED = '#f2b9c5', '#d3261b'
+    def dated(f, press): return paper(f, inked(f, PINK, ((f + '-stamp', RED, .45), (f + '-ink', '#17100f', 0)), press=press), T)
+    place(dated('O-1', (1, .84)), -.034, .034, T * 2, 6); place(dated('O-2', (.8, 1)), .060, .038, T, 6); place(paper('O-back', flat('O-back', .88, .2)[0], T), -.030, -.030, T, 6)
+    # 숫자를 한 칸씩 갈아 끼우는 고무 도장. 글자가 거꾸로 솟아 있고 붉은 잉크가 묻어 있다
+    rm = inked('rubber', '#8c4a42', (('O-plate-stamp', '#b3221a', .35), ('O-plate-ink', '#1c0c0a', 0)), .85, .12, ((420, .35, .0001), (1800, .35, .00005)))
+    o = paper('rubber', rm, .002, blur(pix('O-plate-ink'), 2) * .0012 - blur(pix('O-plate-stamp'), 3) * .0018, part=(-.043, .043)); o.scale = (-1, .62, 1); place(o, .068, -.030, .0145, 12)
+    wm, wn, wb = mat('block', '#c79a68', .62); co, mp, nz, rp = (wn.nodes.new('ShaderNode' + k) for k in ('TexCoord', 'Mapping', 'TexNoise', 'ValToRGB')); mp.inputs['Scale'].default_value = (2.2, 26, 26); nz.inputs['Scale'].default_value = 2.2; nz.inputs['Detail'].default_value = 8
+    rp.color_ramp.elements[0].position, rp.color_ramp.elements[1].position = .3, .72; rp.color_ramp.elements[0].color, rp.color_ramp.elements[1].color = lin('#a87a4b'), lin('#d9b384'); wn.links.new(co.outputs['Object'], mp.inputs[0]); wn.links.new(mp.outputs[0], nz.inputs['Vector']); wn.links.new(nz.outputs['Fac'], rp.inputs[0]); wn.links.new(rp.outputs[0], wb.inputs['Base Color'])
+    bpy.ops.mesh.primitive_cube_add(size=1); d = bpy.context.active_object; d.scale = (.090, .035, .0125); place(d, .068, -.030, .00625, 12); v = d.modifiers.new('b', 'BEVEL'); v.width = .0012; v.segments = 4; d.data.materials.append(wm)
+    sun(146, 34, 3.4, 1.0); sky(.38); camera((.014, -.001, 0), .57, 66, 0, focus=(0, 0, 0))
+
 r = S.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = 2400, 1800; r.resolution_percentage = 45 if PREVIEW else 100
-S.view_settings.view_transform = 'Standard'; S.view_settings.exposure = {'A': .1, 'B': .15, 'C': .5, 'D': .05, 'E': .25, 'F': .5, 'G': -.05, 'H': .05, 'I': .12, 'J': .02, 'K': 0, 'L': .1}[SHOT]
+S.view_settings.view_transform = 'Standard'; S.view_settings.exposure = {'A': .1, 'B': .15, 'C': .5, 'D': .05, 'E': .25, 'F': .5, 'G': -.05, 'H': .05, 'I': .12, 'J': .02, 'K': 0, 'L': .1, 'N': 0, 'O': 0}[SHOT]
 c = S.cycles; c.samples = 64 if PREVIEW else 256; c.use_denoising = True; c.max_bounces = 12; c.transparent_max_bounces = 16
 p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.refresh_devices()
 for d in p.devices: d.use = d.type == 'OPTIX'
