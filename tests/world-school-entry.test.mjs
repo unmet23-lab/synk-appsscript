@@ -346,12 +346,77 @@ test('학교가 이미 기록을 읽기 시작했으면 늦게 서도 틀을 다
   assert.equal(await p, true);
 });
 
-test('틀이 15초 안에 서지 않으면 물러나고, 남의 다리는 지우지 않는다', async () => {
+const schoolLoad = frame => { frame.contentWindow = {location: {href: 'https://synk.im/world/school/'}}; frame.dispatch('load'); };
+test('다 받았는데 15초 안에 서지 않으면 물러난다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), frame = topLayer[0].children[0];
+    void window.SYNKSchoolHost.state();
+    schoolLoad(frame);
+    mock.timers.tick(14999);await flush();
+    assert.equal(w.entry.active(), true);
+    mock.timers.tick(1);
+    assert.equal(await p, false);
+    assert.equal(frame.srcLog.length, 1);
+  } finally { mock.timers.reset(); }
+});
+
+test('15초 직전에 다 받았으면 학교가 설 10초를 준다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), frame = topLayer[0].children[0];
+    void window.SYNKSchoolHost.state();
+    mock.timers.tick(14900);schoolLoad(frame);
+    mock.timers.tick(9999);await flush();
+    assert.equal(w.entry.active(), true);
+    mock.timers.tick(1);
+    assert.equal(await p, false);
+  } finally { mock.timers.reset(); }
+});
+
+test('느려서 아직 받는 중이면 더 기다리고, 늦게 다 받아도 학교가 열린다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), frame = topLayer[0].children[0];
+    mock.timers.tick(20000);
+    void w.entry.enter();
+    mock.timers.tick(15000);
+    void window.SYNKSchoolHost.state();
+    schoolLoad(frame);
+    mock.timers.tick(9000);await flush();
+    assert.equal(w.entry.active(), true);
+    window.SYNKSchoolHost.ready(w.api);
+    assert.equal(await p, true);
+    assert.equal(frame.srcLog.length, 1);
+    mock.timers.tick(60000);await flush();
+    assert.equal(w.entry.active(), true, '열린 뒤에는 한도가 닫지 않는다');
+  } finally { mock.timers.reset(); }
+});
+
+test('늦게 다 받거나 다시 받거나 다시 불러도 모두 합쳐 45초를 넘기지 않는다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), frame = topLayer[0].children[0];
+    mock.timers.tick(40000);
+    schoolLoad(frame);mock.timers.tick(500);
+    assert.equal(frame.srcLog.length, 2);
+    void window.SYNKSchoolHost.state();
+    void w.entry.enter();
+    mock.timers.tick(3500);schoolLoad(frame);
+    mock.timers.tick(999);await flush();
+    assert.equal(w.entry.active(), true);
+    mock.timers.tick(1);
+    assert.equal(await p, false);
+  } finally { mock.timers.reset(); }
+});
+
+test('계속 받는 중이어도 45초면 물러나고, 남의 다리는 지우지 않는다', async () => {
   mock.timers.enable({apis: ['setTimeout']});
   try {
     const w = world(), p = w.entry.enter();
-    await flush(1);
-    mock.timers.tick(15000);
+    mock.timers.tick(15000);mock.timers.tick(29999);await flush();
+    assert.equal(w.entry.active(), true);
+    mock.timers.tick(1);
     assert.equal(await p, false);
     assert.equal(w.entry.active(), false);
     const other = {kind: 'other'};window.SYNKSchoolHost = other;

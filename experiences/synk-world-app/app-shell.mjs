@@ -1614,7 +1614,7 @@ entryGate=createWorldEntryGate({
   if(entryDestinationHandled)return;entryDestinationHandled=true;
   queueMicrotask(()=>{
    if(entryGate.state().phase!=='ready'||identity.owner!==(client.snapshot?.accountId||'guest')||identity.generation!==client.generation)return;
-   // 앞면 학생은 앞면이 홈이다(바로가기 주소는 frontMode가 걸러 지금 길로 간다). 틀을 못 올리면(15초 · 주인 바뀜) 지금 길 그대로.
+   // 앞면 학생은 앞면이 홈이다(바로가기 주소는 frontMode가 걸러 지금 길로 간다). 틀을 못 올리면(기다림 한도 · 주인 바뀜) 지금 길 그대로.
    const same=()=>entryGate.state().phase==='ready'&&identity.owner===(client.snapshot?.accountId||'guest')&&identity.generation===client.generation;
    // 학교가 올라온 뒤에도 기다리던 알림 자리(복습 · 계획 · 시험 점검)를 연다 — 그 시트는 학교 틀 위에 뜬다.
    if(school?.free()&&!dramaInvite.language){void school.enter().then(()=>{if(same())openReminderLink();},()=>{if(same())openReminderLink();});return;}

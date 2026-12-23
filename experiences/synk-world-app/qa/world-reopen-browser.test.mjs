@@ -36,6 +36,7 @@ const CASES=[
  {name:'학교 모듈',hit:/\/school\/school-app\.mjs$/,loads:1,asked:2},
  {name:'학교가 부르는 모듈',hit:/\/school\/keep4-view\.mjs$/,loads:1,asked:2},
  {name:'학교 쪽',hit:/\/world\/school\/$/,loads:1,asked:2},
+ {name:'15초 넘게 느린 학교 모듈',hit:/\/school\/school-app\.mjs$/,slow:20000,loads:1,asked:1},
  {name:'느린 껍데기',hit:SHELL,slow:9000,loads:1,asked:1},
  {name:'계속 놓침 한국어',hit:SHELL,always:true,lang:'ko',loads:2},
  {name:'계속 놓침 영어 컴퓨터',hit:SHELL,always:true,lang:'en',loads:2,width:1440},

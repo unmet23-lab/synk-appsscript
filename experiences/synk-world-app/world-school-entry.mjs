@@ -23,7 +23,7 @@ export const SCHOOL_PREFS_KEY='synk.world.school.prefs.v1:';
 export const SCHOOL_TOPIK4_KEY='synk.world.school.topik4.v1:';
 // 학교 사람의 말한 기록(school-people-lines.mjs SAID_PREFIX와 같은 열쇠). 내 기록 지우기 · 손님 사본 지우기에 넣는다(HOST.md 5절).
 export const SCHOOL_SAID_KEY='synk.world.said.v1:';
-const FRAME_WAIT_MS=15000,FRAME_ASK_MS=500,REFRESH_MS=120;
+const FRAME_WAIT_MS=15000,FRAME_SLOW_MS=45000,FRAME_STAND_MS=10000,FRAME_ASK_MS=500,REFRESH_MS=120;
 const PHOTO_FRESH_MS=240000,PHOTO_RETRY_MS=60000,PHOTO_WAIT_MS=2500;
 const DAY=86400000;
 const LANGS=['ko','en','mn'],LEVELS=['word','easy','normal'],DREAMS=['idol','actor'],CALLS=['누나','언니','선배'];
@@ -426,14 +426,21 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   // 틀이 처음 읽을 때 다리가 있어야 한다 — 주소를 넣기 전에 둔다.
   window.SYNKSchoolHost=host;
   // 틀을 다 받았는데 학교가 state를 한 번도 읽지 않았으면 파일 하나를 놓친 것이다 — 한 번만 다시 받고, 또 그러면 기다리지 않고 물러난다.
-  // load는 받을 것이 끝난 뒤에 오므로 느린 연결은 여기 걸리지 않는다(그때는 지금처럼 기다림 한도가 정한다).
-  s.arm=()=>{clearTimeout(s.late);s.late=setTimeout(()=>s.markReady(null),FRAME_WAIT_MS);};
-  frame.addEventListener('load',()=>setTimeout(()=>{
-   if(session!==s||s.asked||s.api)return;
+  // load는 받을 것이 끝난 뒤에 오므로 느린 연결은 여기 걸리지 않는다(그때는 아래 기다림 한도가 정한다).
+  // 15초까지는 늘 기다린다. 그 뒤에는 아직 받는 중이거나 다 받은 지 10초가 안 됐을 때만 더 기다린다. 다시 받는 시간까지 모두 합쳐 45초를 넘기지 않는다.
+  const giveUp=()=>s.markReady(null);
+  s.wait=()=>{s.late=setTimeout(()=>{s.past=true;if(s.loaded&&!s.standing)giveUp();},FRAME_WAIT_MS);s.cap=setTimeout(giveUp,FRAME_SLOW_MS);};
+  s.calm=()=>{for(const timer of [s.late,s.cap,s.stand])clearTimeout(timer);};
+  frame.addEventListener('load',()=>{
    try{if(frame.contentWindow.location.href==='about:blank')return;}catch{/* 못 받은 틀은 브라우저 오류 쪽이라 주소를 읽지 못한다 */}
-   if(s.again){s.markReady(null);return;}
-   s.again=true;s.arm();frame.src=worldUrl('school/');
-  },FRAME_ASK_MS));
+   if(session!==s||s.api)return;
+   s.loaded=s.standing=true;clearTimeout(s.stand);s.stand=setTimeout(()=>{s.standing=false;if(s.past)giveUp();},FRAME_STAND_MS);
+   setTimeout(()=>{
+    if(session!==s||s.asked||s.api)return;
+    if(s.again){giveUp();return;}
+    s.again=true;s.loaded=false;clearTimeout(s.stand);frame.src=worldUrl('school/');
+   },FRAME_ASK_MS);
+  });
   frame.src=worldUrl('school/');
   dialog.addEventListener('cancel',event=>event.preventDefault());
   dialog.addEventListener('close',()=>{if(!s.closing&&dialog.isConnected)try{dialog.showModal();}catch{}});
@@ -448,17 +455,17 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   return s;
  }
  function drop(){
-  const s=session;if(!s)return;session=null;s.closing=true;clearTimeout(s.timer);clearTimeout(s.late);s.markReady(null);
+  const s=session;if(!s)return;session=null;s.closing=true;clearTimeout(s.timer);s.calm();s.markReady(null);
   s.panel?.removeEventListener('close',s.onPanelClose);
   for(const off of s.offs.splice(0))try{off?.();}catch{}
   try{s.dialog.close();}catch{}s.dialog.remove();
   if(window.SYNKSchoolHost===host)delete window.SYNKSchoolHost;
  }
- // 관문을 지난 뒤(onEnter) 부른다. 학교 학생이면 틀을 올리고 참을 돌려준다. 15초 안에 틀이 서지 않거나 주인이 바뀌면 물러난다.
+ // 관문을 지난 뒤(onEnter) 부른다. 학교 학생이면 틀을 올리고 참을 돌려준다. 틀이 기다림 한도(15초, 받는 중이면 길어도 45초) 안에 서지 않거나 주인이 바뀌면 물러난다.
  async function enter(){
   onIdentity();
   if(!free())return false;
-  const who=owner(),had=!!session?.dialog,s=mount();if(!s.api)s.arm();
+  const who=owner(),had=!!session?.dialog,s=mount();if(!s.api&&!s.late)s.wait();
   const api=await s.ready;
   if(!api||session!==s||owner()!==who){if(session===s)drop();return false;}
   // 학교가 이미 열려 있던 채로 내 길의 「내 4급」 줄을 눌렀다 — 틀은 부팅 때만 표시를 읽으므로 여기서 연다.
@@ -659,7 +666,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   kind:'school',
   get audioBase(){return worldUrl('topik-items/audio/');},
   get storage(){return storage||null;},
-  ready(api){const s=session;if(!s)return;s.api=api;clearTimeout(s.late);s.markReady(api);},
+  ready(api){const s=session;if(!s)return;s.api=api;s.calm();s.markReady(api);},
   state:()=>{if(session)session.asked=true;return stateOf();},
   open,
   setLang(lang){
