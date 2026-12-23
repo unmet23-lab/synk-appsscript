@@ -18,6 +18,7 @@
 | 단원의 내용 | `content/u13/`, `content/u14/`. 쓰는 법은 `content/단원_작성기준.md`. 한 글자만 바뀌어도 검수를 다시 받아야 공개 묶음에 실린다 |
 | 단원 검수 | `tools/sheet.mjs`가 검수자에게 줄 문제지와 원고를 뽑고 답을 채점한다. 부탁글은 `content/검수/`의 세 장(풀기, 내용, 말)이고, 서로 다른 두 검수의 통과를 `content/<단원>/review.json`에 적는다 |
 | 단원의 소리 | `node experiences/synk-level/tools/bake-unit.mjs u13`이 새로 만들 줄을 알려 주고, `--굽기`를 붙이면 만든다. 대본이 바뀐 것만 다시 만든다 |
+| AI 선생님이 고를 물음 | `content/teacher/asks.json`. 장면마다 열 개, 잊은 말마다 두 쌍이고 두 검수를 마쳤다. 아직 화면에서 쓰지 않는다. 고친 뒤에는 `node experiences/synk-level/tools/check-asks.mjs`로 보고 두 검수를 다시 받는다 |
 | 열린 주와 여는 날 | `content/weeks.json`. 정말로 연 주만 `open`으로 바꾼다. 여는 날이 지났는데 열지 못했으면 화면은 날짜를 말하지 않는다 |
 | 시험 날짜 | `../play-common/topik-calendar.json`. 다른 화면들과 함께 쓴다. 바뀌면 다시 짓고 다시 공개해야 화면에 나온다 |
 | 10분 문제 | `tools/make-check.mjs`의 고른 목록을 바꾸고 돌린다. `content/check.json`을 손으로 고치지 않는다 |

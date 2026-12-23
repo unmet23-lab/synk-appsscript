@@ -9,6 +9,7 @@ import { clean } from './lib/store.mjs';
 import { bundled, citesOf, cut, knotsIn, nearOf, quoted, reasonsOf, sentencesIn } from './lib/text.mjs';
 import { accepts, blockId, BLOCKS, leftOf, placeOf, RECALL, recallOf, todayOf } from './lib/unit.mjs';
 import { endingOf, lengthOf, linesOf, look, passageOf, sentencesOf, spotsOf } from './lib/write.mjs';
+import { checkFiles } from './tools/check-asks.mjs';
 import { loadAll } from './tools/check-unit.mjs';
 import { hashOf, judge, notReady, scriptOf, soundsOf } from './tools/pack-units.mjs';
 
@@ -16,6 +17,8 @@ const UNITS = [fakeUnit('u13'), fakeUnit('u14')], NAMES = ['u13', 'u14'];
 const ALL = NAMES.flatMap((u) => Array.from({ length: BLOCKS }, (_, i) => blockId(u, i + 1)));
 /** n번째 공부하는 날. 1월 18일은 월요일이고, 일요일은 쉬니 건너뛴다 */
 const day = (n) => new Date(Date.UTC(2027, 0, 18 + n + Math.floor(n / 6))).toISOString().slice(0, 10);
+
+test('AI 선생님이 고를 물음은 길이, 부호, 짝, 배운 말, 모범 답의 검사를 통과한다', () => assert.deepEqual(checkFiles(), []));
 
 test('하루에 몇 개를 고르든 마흔여덟 공부가 한 번씩, 차례대로 나온다', () => {
   for (const blocks of [2, 3, 4, 5, 6]) {
