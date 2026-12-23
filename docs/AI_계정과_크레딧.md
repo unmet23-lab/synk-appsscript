@@ -24,7 +24,7 @@
 | 힉스필드 | MCP `balance` — 어느 계정인지도 함께 나온다 |
 | 드리미나 | 드리미나 CLI `auth account --profile unmet23`(주 계정, Advanced)을 Git Bash로 읽는다. `availableCredits`가 지금 잔액이다. PowerShell로 읽으면 로그인이 풀린 것처럼 나온다. 12-22 실측 unmet23은 17,857(이 중 16,895는 2027-01-16 만료, 962는 2027-02-20 만료) |
 | Flow 크레딧(다섯 계정) | `node tools/플로우영상.js 계정` — 실행기가 마지막으로 읽은 값과 경고, 다시 차는 때다(다섯 계정 연동 완료: 77yuhbs · unmet23 · yuhobuilds · unmet25 · 77unmet). 지금 값은 ego에서 그 계정 Flow 오른쪽 위 계정 창을 연다(`flow.google.com/u/<번호>`, 번호는 계정 표시로 확인) |
-| Google Cloud 크레딧 | ego에서 결제 콘솔 「크레딧」(77yuhbs `013A36-17619E-CE0D07`, unmet23 `0161FA-7C996C-F1B948`, yuhobuilds `010D9D-044499-AC5283`, unmet25 `01EEE4-09F127-F69636` 12-07 선불 ₩40,000 입금 활성 · ₩537,427). Gemini API 쪽은 AI Studio 결제 화면 |
+| Google Cloud 크레딧 | ego에서 결제 콘솔 「크레딧」(77yuhbs `013A36-XXXXXX-XXXXXX`, unmet23 `0161FA-XXXXXX-XXXXXX`, yuhobuilds `010D9D-XXXXXX-XXXXXX`, unmet25 `01EEE4-XXXXXX-XXXXXX` 12-07 선불 ₩40,000 입금 활성 · ₩537,427). Gemini API 쪽은 AI Studio 결제 화면 |
 | 허깅페이스 ZeroGPU | `python -X utf8 tools/허깅페이스.py 한도` |
 | 그록 · 일레븐랩스 | 읽는 명령이 없어 웹 화면을 본다 |
 
