@@ -12,7 +12,7 @@ async function fixture(t,background='1'){
   const directory=await mkdtemp(join(tmpdir(),'synk-run-retention-'));
   let at='2026-11-16T00:00:00.000Z';
   const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,schedule:false,clock:()=>at,
-    synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null,aiMarketEnabled:false});
+    synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
   t.after(async()=>{
     await app.stop();
     for(let i=0;i<keys.length;i++)if(previous[i]===undefined)delete process.env[keys[i]];else process.env[keys[i]]=previous[i];

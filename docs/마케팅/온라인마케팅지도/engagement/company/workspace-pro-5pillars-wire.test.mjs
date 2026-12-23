@@ -130,7 +130,7 @@ test('GA1 · GA3 실제 회사 서버 HTTP: 결재판 수집 자료 카드는 ex
     const password='synthetic-5pillars-wire-password';
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
       const users={robot:app.store.createUser({name:'Synthetic automation',email:'wire-robot@example.test',role:'admin',password}),
         boss:app.store.createUser({name:'Synthetic boss',email:'wire-boss@example.test',role:'admin',password})};
       const address=await app.start(),base='http://127.0.0.1:'+address.port,origin=app.origin;
@@ -235,7 +235,7 @@ test('GA2 실제 회사 서버 HTTP: 상위 25% 후보가 캐시된 뒤 채널�
     };
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,
+      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,
         synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null,collector:deny,contentFetch:deny,postPerformanceFetch});
       const address=await app.start(),base=`http://127.0.0.1:${address.port}`;
       const boss=app.store.createUser({name:'Synthetic boss',email:'wire-hits-boss@example.test',role:'admin'});
@@ -528,7 +528,7 @@ test('r2 GA1 실제 회사 서버 HTTP: 후속 3편을 승인한 뒤 PC가 받�
     };
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,
+      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,
         synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null,collector:deny,contentFetch:deny,postPerformanceFetch});
       const address=await app.start(),base=`http://127.0.0.1:${address.port}`;
       const boss=app.store.createUser({name:'Synthetic boss',email:'wire-r2-boss@example.test',role:'admin'});

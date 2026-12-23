@@ -43,22 +43,23 @@ function fixture(t,options={}){
   return {get identity(){return identity;},get store(){return store;},directory,calls,jar,request,apply,begin,complete,token,advance:ms=>stamp+=ms,setStatus:value=>centralStatus=value,setActive:value=>active=value,setAccount:value=>accountId=value,setClaims:value=>claimOverrides=value,setSessions:value=>currentSessions=value,async restart(overrides={}){await stop();start(overrides);},async login(){return complete(begin());}};
 }
 
-test('market return destination is bound to a verified OAuth flow; arbitrary destinations are rejected',async t=>{
+test('PULSE return destination is bound to a verified OAuth flow; arbitrary destinations are rejected',async t=>{
   const f=fixture(t);
   assert.throws(()=>f.begin({returnTo:'https://attacker.example/'}),error=>error.status===400);
   assert.throws(()=>f.begin({returnTo:'//attacker.example/'}),error=>error.status===400);
-  const result=await f.complete(f.begin({returnTo:'/ai-market/'}));
-  assert.equal(result.result.returnTo,'/ai-market/');
+  assert.throws(()=>f.begin({returnTo:'/unknown/'}),error=>error.status===400&&error.code==='CUSTOMER_RETURN_PATH');
+  const result=await f.complete(f.begin({returnTo:'/pulse-app/'}));
+  assert.equal(result.result.returnTo,'/pulse-app/');
   assert.equal((await f.identity.authenticate(f.request())).user.synkUserId,id);
 });
 
-test('verified market flow failure returns safely; expired signup can start a new flow',async t=>{
-  const f=fixture(t),begun=f.begin({returnTo:'/ai-market/'});
+test('verified Motif flow failure returns safely; expired signup can start a new flow',async t=>{
+  const f=fixture(t),begun=f.begin({returnTo:'/motif/'});
   const denied=new URL(config.redirectUri);denied.search=new URLSearchParams({state:begun.url.searchParams.get('state'),error:'access_denied'});
-  await assert.rejects(f.identity.callback(f.request(),responseSink(),denied),error=>error.status===403&&error.returnTo==='/ai-market/');
-  const expired=f.begin({returnTo:'/ai-market/'});f.advance(5*60_000+1);
+  await assert.rejects(f.identity.callback(f.request(),responseSink(),denied),error=>error.status===403&&error.returnTo==='/motif/');
+  const expired=f.begin({returnTo:'/motif/'});f.advance(5*60_000+1);
   await assert.rejects(f.complete(expired),error=>error.status===403&&error.returnTo===undefined);
-  assert.equal((await f.complete(f.begin({returnTo:'/ai-market/'}))).result.returnTo,'/ai-market/');
+  assert.equal((await f.complete(f.begin({returnTo:'/motif/'}))).result.returnTo,'/motif/');
 });
 
 test('customer configuration is independent and fails closed for incomplete or employee settings',t=>{

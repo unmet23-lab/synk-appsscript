@@ -662,7 +662,7 @@ test('server.mjs 전체 스택: 큐레이션 · 선조회 · 판 올리기 · �
   };
   const catalogEnv={};
   const app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,host:'127.0.0.1',origin,allowTestHost:true,platformUrl:origin+'/platform/',schedule:false,
-    workNotificationsEnabled:false,deviceNotificationsEnabled:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:config,synkCustomerIdentityFetch:identityFetch,synkEntryIdentityFetch:identityFetch,
+    workNotificationsEnabled:false,deviceNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:config,synkCustomerIdentityFetch:identityFetch,synkEntryIdentityFetch:identityFetch,
     teachingConfig:null,messengerIdentityLinks:[],messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})},solioCatalogEnv:catalogEnv,solioCatalogAccess:async account=>account===ALICE});
   t.after(async()=>{await app.stop();assert.ok(basename(directory).startsWith('synk-design-tpl-http-'));await rm(directory,{recursive:true,force:true});});
   const password='synthetic-design-template-password',user=app.store.createUser({name:'Synthetic operator',email:'design@example.test',role:'admin',password});

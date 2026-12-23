@@ -62,7 +62,7 @@ test('required screen assets are checked without executing them on the server',a
   assert.equal(typeof loaded[0].createService,'function');assert.equal(loaded[2],null);
 });
 
-test('the actual server works with all optional groups absent and rejects enabling an absent AI market',{timeout:65000},async()=>{
+test('the actual server works with all optional groups absent',{timeout:65000},async()=>{
   const run=async function(){
     const {mock}=await import('node:test'),{default:assert}=await import('node:assert/strict');
     const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
@@ -76,8 +76,7 @@ test('the actual server works with all optional groups absent and rejects enabli
       synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null};
     let app;
     try{
-      assert.throws(()=>createCompanyApp({...options,aiMarketEnabled:true}),/AI 마켓 기능 파일이 설치되지 않았습니다/);
-      app=createCompanyApp({...options,aiMarketEnabled:false});
+      app=createCompanyApp(options);
       assert.equal(app.socialInquiries,null);
       const password='synthetic-optional-group-password',user=app.store.createUser({name:'Synthetic operator',email:'absent@example.test',role:'admin',password});
       await app.start();const base='http://127.0.0.1:'+port;
@@ -87,7 +86,7 @@ test('the actual server works with all optional groups absent and rejects enabli
         const r=await fetch(base+path,{method,headers:{Origin:base,Cookie:cookie,'content-type':'application/json','x-csrf-token':details.csrfToken},...(body?{body:JSON.stringify(body)}:{})});
         await r.arrayBuffer();return r.status;
       };
-      for(const path of ['/tip-shares.js','/tip-shares.css','/collected.js','/collected.css','/workflow-board.js','/workflow-board.css','/rsi-health.js','/rsi-health.css','/pulse-app/marketing-view.mjs','/ai-market/','/social-inquiry/status'])assert.equal(await request(path),404,path);
+      for(const path of ['/tip-shares.js','/tip-shares.css','/collected.js','/collected.css','/workflow-board.js','/workflow-board.css','/rsi-health.js','/rsi-health.css','/pulse-app/marketing-view.mjs','/social-inquiry/status'])assert.equal(await request(path),404,path);
       assert.equal(await request('/api/tip-shares'),404);
       assert.equal(await request('/api/collected'),404);
       assert.equal(await request('/api/workflow-board'),404);

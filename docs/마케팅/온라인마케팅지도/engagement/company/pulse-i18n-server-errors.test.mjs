@@ -4,7 +4,7 @@
 // ③ 서버가 붙이는 SYNK_PULSE_ code마다 화면 고정 문장과 그 영어가 있어야 한다. 런타임 패턴 매칭은 없다.
 //
 // 무엇을 세는가 — 아래 MODULES 한 줄이 모듈 하나:
-//  scope: 손님 길 함수 이름(그 안의 모든 자리 — 안쪽 화살표 함수까지). '*'는 모듈 전체. blocks: 조건 글에 그 글자가 든 if 블록(server.mjs의 /pulse/api 길).
+//  scope: 손님 길 함수 이름(그 안의 모든 자리 — 안쪽 화살표 함수까지). '*'는 모듈 전체. blocks: 조건 글에 그 글자가 든 if 블록(server-public-routes.mjs의 /pulse/api 길).
 //  오류 자리: fail · httpError(첫 인자) · new Error, sites로 모듈마다 인자 자리를 바꾼다(web-push-service의 fail(status,message) · check). messageArgs: 문장을 인자로 받는 도우미의 그 인자.
 //  codeHelpers: 칸 이름을 끼워 문장을 만드는 도우미(client-projects clean) — 손님 길에서 부르는 자리마다 고정 code를 넘겨야 한다.
 // 빼는 것:
@@ -26,7 +26,8 @@ import en from './public/pulse-app/i18n/en.mjs';
 const {parse}=createRequire(import.meta.url)('acorn');
 
 const MODULES=[
-  {file:'server.mjs',scope:['body'],blocks:["'/pulse/api/"]},
+  {file:'server-runtime.mjs',scope:['body']},
+  {file:'server-public-routes.mjs',scope:[],blocks:["'/pulse/api/"]},
   {file:'pulse-requests.mjs',
     scope:['busy','text','link','one','many','markets','normalizeRequestAnswers','requestFileKind','inDraft','inMedia','count','assertDisk','draftOf','start','read','save','receive','removeFile','newNumber','submit','receiveProjectFile','receiveMessagePhoto','assertCasting','applyRequestAction','personaRequestOf','personaFileKind','receivePersonaFile'],
     actions:{customer:['request_save','request_submit','request_answer','answer_model','answer_direction','submit_draft_review','approve_draft'],staff:['request_audit','request_note','request_ask','request_confirm','propose_model','send_draft','draft_submit','draft_release','draft_return','propose_direction','request_contact','settle_direction','payment_request','payment_confirm','payment_cancel','due_change','progress_save','progress_post','progress_withdraw','make_step']},

@@ -2162,6 +2162,42 @@ test('GA8 저장 훅: I1 테스트 분류 + 새 미연결 I2(email:A) 대기 중
   await ga8Expect(ctx, '저장 훅');
 });
 
+test('B1 저장 훅: 프로젝트 이메일 변경 직전에 복귀한 휴면 문의의 메모와 태그를 이전 이메일 고객에 병합한다', async t => {
+  const f = await fixture(t);
+  const { store, crmHub } = f.app;
+  const email = 'before@b1-hook.example.test';
+  const inquiry = r3Inquiry(store, 'b1-hook-inquiry', email, f.nowIso());
+  const key = 'inquiry:' + inquiry.id;
+  store.put('websiteInquiries', inquiry.id, inquiry);
+  crmHub.syncAllEntities();
+  const dormantId = linkOwnerOf(f, key);
+  assert.match(dormantId, CRM_ID);
+  const saved = await f.req(`/api/crm/customers/${enc(dormantId)}/notes`, {
+    user: 'admin', body: { text: '휴면 문의 메모', tags: ['복귀태그'] },
+  });
+  assert.equal(saved.status, 201);
+  store.put('websiteInquiries', inquiry.id, { ...inquiry, classification: { ...inquiry.classification, isTest: true } });
+  crmHub.syncAllEntities();
+  assert.equal(store.get('crmEntityLinks', key)?.dormant, true);
+
+  const project = newProject(f, { title: 'B1 저장 훅', contact: email });
+  const currentId = f.projectCustomerId(project.id);
+  assert.match(currentId, CRM_ID);
+  assert.notEqual(currentId, dormantId);
+  // 문의를 복귀시킨 뒤 전체 동기화 없이 프로젝트 저장 훅만 실행한다.
+  store.put('websiteInquiries', inquiry.id, inquiry);
+  setContact(f, project.id, 'after@b1-hook.example.test');
+
+  assert.equal(activeLinkOf(store, key)?.customerId, currentId);
+  assert.equal(store.get('crmIdentityIndex', customerKeyFor({ email }))?.customerId, currentId);
+  assert.notEqual(f.projectCustomerId(project.id), currentId);
+  assert.equal(store.get('crmCustomerProfiles', dormantId)?.mergedInto, currentId);
+  const profile = store.get('crmCustomerProfiles', currentId);
+  assert.ok(profile.notes.some(note => note.text === '휴면 문의 메모'));
+  assert.ok(profile.tags.includes('복귀태그'));
+  assert.equal(crmHub.syncAllEntities(), 0);
+});
+
 // A3/A5/GA10 공통 준비: 무이메일 P0 + email:A 문의 I1이 브랜드 킷 고객 U1에 묶인 뒤 I1이 테스트로 분류된다
 async function a3Setup(t, tag) {
   const f = await fixture(t);

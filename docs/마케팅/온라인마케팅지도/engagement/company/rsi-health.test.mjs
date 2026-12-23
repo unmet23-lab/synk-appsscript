@@ -507,7 +507,7 @@ test('the real company server: a person reads, issues the upload token and decid
     await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
       const password='synthetic-rsi-health-password';
       const user=app.store.createUser({name:'Synthetic operator',email:'rsi@example.test',role:'admin',password});
       const other=app.store.createUser({name:'Synthetic second',email:'rsi-second@example.test',role:'admin',password});

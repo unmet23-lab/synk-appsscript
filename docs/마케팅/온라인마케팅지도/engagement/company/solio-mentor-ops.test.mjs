@@ -392,11 +392,12 @@ test('멘토 화면 파일: 다운로드 단추 없음, 고르기 막음 · 복�
     // 블록 주석은 줄 머리에서 시작하는 것만 걷는다(문자열 속 '*/*' 같은 글자를 주석으로 잘못 보지 않게)
     const stripComments = src => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, '').split(/\r?\n/).filter(l => !/^\s*\/\//.test(l)).join('\n');
     const routing = /path\.startsWith\('\/api\/admin\/solio-mentor\/'\)\|\|path\.startsWith\('\/api\/mentor-portal\/'\)\)&&await solioMentorOps\(req,res,url\)/;
-    const server = stripComments(readFileSync(join(HERE, 'server.mjs'), 'utf8'));
+    const server = stripComments(readFileSync(join(HERE, 'server-public-routes.mjs'), 'utf8'));
+    const services = stripComments(readFileSync(join(HERE, 'server-services.mjs'), 'utf8'));
     assert.match(server, routing);
     assert.match(server, /path==='\/mentor-review'\|\|path==='\/mentor-review\.js'\|\|path==='\/mentor-review\.css'/);
-    assert.match(server, /const solioMentorOps=createSolioMentorOps\(/);
-    assert.match(server, /import \{ createSolioMentorOps, createMentorGateway \} from '\.\/solio-mentor-ops\.mjs';/);
+    assert.match(services, /const solioMentorOps=createSolioMentorOps\(/);
+    assert.match(services, /import \{ createSolioMentorOps, createMentorGateway \} from '\.\/solio-mentor-ops\.mjs';/);
     // 주석 걷기가 실제로 주석 속 길을 지우는지 증명
     assert.doesNotMatch(stripComments("  // if((path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return;"), routing);
     assert.doesNotMatch(stripComments("/* if((path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return; */"), routing);

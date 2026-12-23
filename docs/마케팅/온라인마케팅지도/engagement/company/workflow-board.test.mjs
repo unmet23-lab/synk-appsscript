@@ -383,7 +383,7 @@ test('the real company server serves the board API and screen files to an admin 
           attempts++;
           const port=pick.shift()??await freePort(),root=join(directory,`attempt-${attempts}`);
           await mkdir(root,{recursive:true});messengerDataDir=join(root,'messenger');
-          const candidate=createCompanyApp({dataDir:root,messengerDataDir,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+          const candidate=createCompanyApp({dataDir:root,messengerDataDir,port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
           admin=candidate.store.createUser({name:'Synthetic operator',email:'board-admin@example.test',role:'admin',password});
           member=candidate.store.createUser({name:'Synthetic member',email:'board-member@example.test',role:'member',password});
           try{await candidate.start();app=candidate;base='http://127.0.0.1:'+port;break;}
@@ -977,7 +977,8 @@ test('the app shell, page and server wire the board as an admin view with its ow
   assert.match(access,/view==='collected'\|\|view==='workflow-board'\)return isAdmin\(\)&&!/);
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8');
   assert.match(server,/loadOptionalFeature\('workflowBoardModules',\[\{file:'\.\/workflow-board\.mjs'[^\n]*'\.\/public\/workflow-board\.js',kind:'asset'\},\{file:'\.\/public\/workflow-board\.css',kind:'asset'\}\]\)/);
-  assert.match(server,/if\(workflowBoardRoutes&&\(path==='\/api\/workflow-board'\|\|path\.startsWith\('\/api\/workflow-board\/'\)\)&&await workflowBoardRoutes\(req,res,\{url,demoRequest\}\)\)return;/);
+  const routes=readFileSync(new URL('./server-workspace-routes.mjs',import.meta.url),'utf8');
+  assert.match(routes,/if\(workflowBoardRoutes&&\(path==='\/api\/workflow-board'\|\|path\.startsWith\('\/api\/workflow-board\/'\)\)&&await workflowBoardRoutes\(req,res,\{url,demoRequest\}\)\)return;/);
 });
 
 test('r1 GA1·GA4·GA5: Cookie masking respects line breaks and quoted values, and duplicate detection ignores key order',(t)=>{

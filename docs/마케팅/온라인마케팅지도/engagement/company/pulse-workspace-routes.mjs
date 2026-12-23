@@ -1,7 +1,7 @@
 import { createClientAddress } from './request-security.mjs';
 
 // PULSE 「내 모델」 회원 경로(2026-11-10 판 4, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/판4_설계_20261110.md 4-2 · 5판 D1 · D2).
-// 고객 SYNK ID 세션(쿠키 Path=/api/customer)으로만 열리고 직원 권한 · 초대 세션을 만들지 않는다. AI 마켓 경로와 같은 꼴이다:
+// 고객 SYNK ID 세션(쿠키 Path=/api/customer)으로만 열리고 직원 권한 · 초대 세션을 만들지 않는다.
 // 같은 출처 → 중앙 계정 확인 → CSRF → 몸통 → 다시 중앙 확인 → CSRF → 동기 트랜잭션(pulse-workspaces.mjs).
 // 스위치 myModels가 꺼져 있으면 이 앞부분의 모든 주소가 404다(로그인 시작 포함). 주소 뒤 질의(?…)는 받지 않는다.
 const PREFIX = '/api/customer/pulse';
@@ -78,7 +78,7 @@ export function createPulseMemberRoutes({ identity, workspaces, origin, send, bo
       if (!Object.hasOwn(POSTS, path)) throw failure(404, 'NOT_FOUND', '요청한 주소를 찾을 수 없어요.');
       if (method !== 'POST') throw failure(405, 'METHOD_NOT_ALLOWED', '요청 방법을 확인해 주세요.');
       const { auth, input } = await mutate(req);
-      // 비동기 경계 뒤 마지막 확인은 동기 저장소 접근 바로 앞에서(AI 마켓과 같다).
+      // 비동기 경계 뒤 마지막 확인은 동기 저장소 접근 바로 앞에서 한다.
       requireCurrent(auth); identity.requireCsrf(req, auth);
       return respond(200, workspaces[POSTS[path]](auth.user, input));
     } catch (error) {

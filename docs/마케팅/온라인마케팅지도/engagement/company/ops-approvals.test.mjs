@@ -511,7 +511,7 @@ test('the real company server serves the approvals API and screen files over HTT
       for(let attempt=1;;attempt++){
         const port=await freePort(),root=join(directory,`attempt-${attempt}`);
         await mkdir(root,{recursive:true});
-        const candidate=createCompanyApp({dataDir:root,messengerDataDir:join(root,'messenger'),port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+        const candidate=createCompanyApp({dataDir:root,messengerDataDir:join(root,'messenger'),port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
         admin=candidate.store.createUser({name:'Synthetic operator',email:'ops-admin@example.test',role:'admin',password});
         member=candidate.store.createUser({name:'Synthetic member',email:'ops-member@example.test',role:'member',password});
         try{await candidate.start();app=candidate;base='http://127.0.0.1:'+port;break;}

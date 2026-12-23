@@ -403,7 +403,8 @@ test('유료 생성 · 학습을 부르는 연결이 없다: 인물 모듈은 �
   const imports=[...source.matchAll(/^import\s.+?from\s+'([^']+)';/gm)].map(match=>match[1]).sort();
   assert.deepEqual(imports,['./public/pulse-app/casting-choice.mjs','./public/pulse-app/i18n.mjs','./pulse-translations.mjs','node:crypto']);
   assert.doesNotMatch(source,/\bfetch\s*\(|child_process|spawn\(|exec\(|https?:\/\/|import\(/);
-  const server=await readFile(new URL('./server.mjs',import.meta.url),'utf8');
+  const sources=['server-public-routes.mjs','server-account-writes.mjs','server-reads.mjs'];
+  const server=(await Promise.all(sources.map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join('\n');
   const lines=server.split('\n').filter(line=>/pulsePersonas\./.test(line));
   assert.ok(lines.length>=8);
   for(const line of lines)assert.doesNotMatch(line,/fetch|Higgsfield|gpu|train|generate/i,'인물 경로에 생성 · 학습 호출이 없다');

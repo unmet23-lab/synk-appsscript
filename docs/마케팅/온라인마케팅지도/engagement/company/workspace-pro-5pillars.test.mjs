@@ -138,7 +138,7 @@ test('기능 1 · 4 · 2 실제 회사 서버 HTTP: 시안 PNG · MP4 올리기�
       for(let attempt=1;;attempt++){
         const port=await freePort();root=join(directory,`attempt-${attempt}`);
         await mkdir(root,{recursive:true});
-        const candidate=createCompanyApp({dataDir:root,messengerDataDir:join(root,'messenger'),port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+        const candidate=createCompanyApp({dataDir:root,messengerDataDir:join(root,'messenger'),port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
         users={robot:candidate.store.createUser({name:'Synthetic automation',email:'p5-robot@example.test',role:'admin',password}),
           boss:candidate.store.createUser({name:'Synthetic boss',email:'p5-boss@example.test',role:'admin',password}),
           member:candidate.store.createUser({name:'Synthetic member',email:'p5-member@example.test',role:'member',password})};
@@ -617,7 +617,7 @@ test('기능 3 · 5 실제 회사 서버 HTTP: 오리진 현황판과 조종석�
       for(let attempt=1;;attempt++){
         const port=await freePort(),root=join(directory,`attempt-${attempt}`);
         await mkdir(root,{recursive:true});
-        const candidate=createCompanyApp({dataDir:root,messengerDataDir:join(root,'messenger'),port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+        const candidate=createCompanyApp({dataDir:root,messengerDataDir:join(root,'messenger'),port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
         users={admin:candidate.store.createUser({name:'Synthetic admin',email:'p5o-admin@example.test',role:'admin',password}),
           member:candidate.store.createUser({name:'Synthetic member',email:'p5o-member@example.test',role:'member',password})};
         try{await candidate.start();app=candidate;base='http://127.0.0.1:'+port;break;}
@@ -1286,7 +1286,7 @@ test('GB5 실제 회사 서버 HTTP: 실제 게시 성과와 링크를 넣으면
     };
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,
+      app=createCompanyApp({dataDir:directory,messengerDataDir:join(directory,'messenger'),port:0,allowTestHost:true,schedule:false,webPushEnabled:false,
         synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null,collector:deny,contentFetch:deny,postPerformanceFetch});
       const address=await app.start(),base=`http://127.0.0.1:${address.port}`;
       const boss=app.store.createUser({name:'Synthetic boss',email:'p5h-boss@example.test',role:'admin'});

@@ -214,7 +214,8 @@ test('앱 잇기: 머리 「결과」 → 받은편지함(늦게 불러오는 �
   assert.match(app,/const ticket=b\.ticket=\(b\.ticket\|\|0\)\+1,fresh=\(\)=>s\.board===b&&b\.ticket===ticket;/);
   assert.match(app,/field\.setAttribute\('aria-invalid','true'\);else field\.removeAttribute\('aria-invalid'\);/);
   assert.match(server,/'desk-view\.mjs','results-board-view\.mjs','demo-film\.mjs'/);
-  assert.match(server,/path==='\/api\/pulse\/results'\|\|path\.startsWith\('\/api\/client-projects\/'\)/);
+  const routes=readFileSync(new URL('./server-workspace-routes.mjs',import.meta.url),'utf8');
+  assert.match(routes,/path==='\/api\/pulse\/results'\|\|path\.startsWith\('\/api\/client-projects\/'\)/);
   assert.equal(sw.includes('results-board-view'),false,'손님 오프라인 목록에 넣지 않는다');
   // 젤리 알약: 달 다섯 칸 · 거르기 두 칸이 같은 홈 규칙을 쓴다. 공용 모서리 0 규칙을 이 판만 되살린다.
   for(const i of [1,2,3,4])assert.ok(css.includes(`html.is-staff .rb-jelly[data-i="${i}"] .rb-pill{transform:translateX(${i*100}%)}`),i);

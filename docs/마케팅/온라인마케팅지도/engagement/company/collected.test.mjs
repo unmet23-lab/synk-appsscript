@@ -827,7 +827,7 @@ test('the real company server serves the collected API to an admin login with it
     await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
       const password='synthetic-collected-password',user=app.store.createUser({name:'Synthetic operator',email:'collected@example.test',role:'admin',password});
       await app.start();const base='http://127.0.0.1:'+port;
       const login=async()=>{const r=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'content-type':'application/json'},body:JSON.stringify({email:user.email,password})});
@@ -878,7 +878,7 @@ test('the real company server serves the collected API to an admin login with it
     await new Promise(done=>probe2.listen(0,'127.0.0.1',done));const port2=probe2.address().port;await new Promise(done=>probe2.close(done));
     let prod;
     try{
-      prod=createCompanyApp({dataDir:other,port:port2,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      prod=createCompanyApp({dataDir:other,port:port2,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
       await prod.start();
       assert.equal((await fetch('http://127.0.0.1:'+port2+'/api/collected/status',{method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(40),'content-type':'application/json'},body:'{}'})).status,404);
       console.log('production markers verified');
@@ -898,7 +898,7 @@ test('the real company server serves the collected API to an admin login with it
       let live;
       try{
         const store=new Store(files);store.directory='/data';
-        live=createCompanyApp({store,messengerDataDir:join(files,'messenger'),demoDataDir:join(files,'demo'),mediaCloud:false,port:port3,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+        live=createCompanyApp({store,messengerDataDir:join(files,'messenger'),demoDataDir:join(files,'demo'),mediaCloud:false,port:port3,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
         await live.start();const base3='http://127.0.0.1:'+port3,wrong={Authorization:'Bearer '+'x'.repeat(40)};
         assert.equal((await fetch(base3+'/api/collected/status',{method:'POST',headers:{...wrong,'content-type':'application/json'},body:'{}'})).status,401,'status with the shipped hash');
         assert.equal((await fetch(base3+'/api/collected/contest/decisions',{headers:wrong})).status,401,'decisions with the shipped hash');
@@ -943,7 +943,7 @@ test('the real company server reads the token file from its data folder, takes b
     await new Promise(done=>probe.listen(0,'127.0.0.1',done));const port=probe.address().port;await new Promise(done=>probe.close(done));
     let app;
     try{
-      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+      app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
       const password='synthetic-collected-password',user=app.store.createUser({name:'Synthetic operator',email:'collected@example.test',role:'admin',password});
       await app.start();const base='http://127.0.0.1:'+port;
       const bearer=token=>({Authorization:'Bearer '+token,'content-type':'application/json'});

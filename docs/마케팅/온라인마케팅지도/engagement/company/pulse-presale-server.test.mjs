@@ -687,7 +687,11 @@ test('운영 조각 6-C 알림 명단: 메일이 켜진 full에만 notify · 같
   // 메일 일정이 켜진 서버(운영)는 5분마다 한 바퀴 돌고, 멈출 때 타이머를 끈다(시험 서버는 일정을 끄고 tick을 바로 부른다).
   const serverSource=await readFile(new URL('./server.mjs',import.meta.url),'utf8');
   assert.ok(serverSource.includes('pulseWaitlistTimer=setInterval(()=>{void pulseWaitlist.tick().catch(()=>{});},5*60000);pulseWaitlistTimer.unref();'),'5분 타이머');
-  assert.equal(serverSource.split('clearInterval(pulseWaitlistTimer)').length-1,2,'멈춤 두 길 모두 타이머를 끈다');
+  assert.match(serverSource,/function cancelScheduledWork\(\) \{[^}]*clearInterval\(pulseWaitlistTimer\)/);
+  for(const name of ['shutdown','stop']){
+    const body=serverSource.split('function '+name+'(){')[1].split('\n  }')[0];
+    assert.ok(body.includes('cancelScheduledWork();'),name+'에서 대기 명단 타이머를 끈다');
+  }
 });
 
 // 운영 조각 8-A(설계 S4 「운영판」): 장부 길 — 권한별 응답 · 달 고르기 · CSV, 옛 화면(금액 없이)과 새 화면(금액 · 받은 곳 · 실수령)의 결제 확인, 일정 파생.
