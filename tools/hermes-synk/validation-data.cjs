@@ -6,6 +6,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const Module=require('node:module');
 const {fileURLToPath}=require('node:url');
+const {공용작업본}=require('../lib/공용작업본.js');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 // Git autocrlf may change only newline bytes between the frozen source and the
 // candidate. Preserve every other byte; this is deliberately not JSON equality.
@@ -32,9 +33,11 @@ function dependency(name,request,checkPath){
   }
   fail(name==='typescript'?'TYPESCRIPT_RUNTIME_UNAVAILABLE':'JSON_SCHEMA_RUNTIME_UNAVAILABLE');
 }
-function sourceMapRuntime(){
-  for(const base of [path.resolve(__dirname,'../../node_modules'),path.join(process.env.USERPROFILE||'','\.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules')]){
-    try{return require(path.join(base,'source-map'));}catch{}
+// 뿌리 잠금 파일이 묶은 source-map 0.6.1만 쓴다(영상/node_modules의 것은 0.8이라 부르는 법이 다르다). npm ci를 하지 않은 새 사본에서는
+// 공용 작업본에 깔린 같은 꾸러미를 본다. 전에 예비로 보던 Codex 실행기 폴더는 비어 있었다(12-23).
+function sourceMapRuntime(repo=path.resolve(__dirname,'../..')){
+  for(const root of [repo,공용작업본(repo)]){
+    try{return require(path.join(root,'node_modules/source-map'));}catch{}
   }
   fail('TYPESCRIPT_SOURCEMAP_RUNTIME_UNAVAILABLE');
 }
@@ -323,4 +326,4 @@ async function validateData(ctx){
   return {checks,validatedPaths:[...new Set(validatedPaths)]};
 }
 installConsumptionProbe();
-module.exports={validateData,changedPointers,installConsumptionProbe};
+module.exports={validateData,changedPointers,installConsumptionProbe,sourceMapRuntime};

@@ -200,7 +200,7 @@ test('상태읽기 — github.com에 물은 Actions 켜짐 · 공개 여부 · �
     덮.상태읽기({ root: 폴더, 실행, 지금: 1000 + (200 + i) * 60e3 });
     assert.ok(fs.existsSync(둔곳), `${i}번 앞의 성공 답을 두었다`);
     답 = 틀린;
-    const r = 덮.상태읽기({ root: 폴더, 실행, 지금: 1000 + (200 + i) * 60e3 + 1, 새로: true });
+    const r = 덮.상태읽기({ root: 폴더, 실행, 지금: 1000 + (200 + i) * 60e3 + 1, 새로: true, 쉬기: () => {} });
     assert.match(r.못씀 || '', /못 물었다/, `${i}번`);
     assert.equal(fs.existsSync(둔곳), false, `${i}번 실패한 뒤에도 둔 답이 남았다`);
   }
@@ -208,6 +208,46 @@ test('상태읽기 — github.com에 물은 Actions 켜짐 · 공개 여부 · �
   부름 = [];
   덮.상태읽기({ root: 폴더, 실행, 지금: 1000 + 300 * 60e3 });
   assert.equal(gh들().length, 3, '지운 뒤에는 다시 묻는다');
+});
+
+test('상태읽기 — push 바로 앞에서는 GitHub가 잠깐 막히면 쉬었다 다시 묻고, 다시 물어도 같은 까닭이면 곧바로 멈춘다(12-23)', (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-윈도우CI-다시-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  // 공개 여부를 묻는 물음만 까닭들을 차례로 내며 지고, 다 쓰면 답한다
+  const 묻기 = (까닭들, 새로 = true) => {
+    const 쉰 = [];
+    let 물음 = 0;
+    const 실행 = (명령, 인자) => {
+      if (명령 === 'git') return { ok: true, out: `${폴더}\n` };
+      if (인자[3].endsWith('/permissions')) return { ok: true, out: 'true\n' };
+      if (인자[3].includes('/workflows')) return { ok: true, out: '.github/workflows/windows-stage.yml\tactive\n' };
+      const 까닭 = 까닭들[물음++];
+      return 까닭 ? { ok: false, 사유: 까닭 } : { ok: true, out: 'false\n' };
+    };
+    const r = 덮.상태읽기({ root: 폴더, 실행, 새로, 쉬기: (ms) => 쉰.push(ms) });
+    return { 쉰, 물음, 못씀: r.못씀 || null, 공개: r.비공개 === false };
+  };
+  // 시험을 고를 때는 못 물어도 이 PC가 그 시험을 돌 뿐이라 기다리지 않는다
+  const 고를때 = 묻기(['gh: HTTP 503'], false);
+  assert.deepEqual([고를때.쉰, 고를때.물음], [[], 1]);
+  assert.match(고를때.못씀, /공개 여부를 못 물었다\(gh: HTTP 503\)/);
+  // 12-23 00:17에 겪은 503과 gh가 내는 다른 통신 실패
+  for (const 까닭 of ['gh: HTTP 503', 'gh: Service Unavailable (HTTP 503)', 'gh: Bad Gateway (HTTP 502)', 'gh 실행 불가(ETIMEDOUT)', 'error connecting to api.github.com',
+    'Get "https://api.github.com/repos/unmet23-lab/synk-appsscript": net/http: TLS handshake timeout']) {
+    assert.deepEqual(묻기([까닭]), { 쉰: [5000], 물음: 2, 못씀: null, 공개: true }, 까닭);
+  }
+  assert.deepEqual(묻기(['gh: HTTP 503', 'gh: HTTP 502', 'gh: HTTP 503']), { 쉰: [5000, 15000, 30000], 물음: 4, 못씀: null, 공개: true });
+  // 다시 물어도 같은 까닭
+  for (const 까닭 of ['gh: Bad credentials (HTTP 401)', 'gh: API rate limit exceeded for user ID 5031. (HTTP 403)', 'gh: Not Found (HTTP 404)', 'gh 실행 불가(ENOENT)', 'gh 종료 1']) {
+    const r = 묻기([까닭]);
+    assert.deepEqual([r.쉰, r.물음], [[], 1], 까닭);
+    assert.ok(r.못씀.includes(`(${까닭})`), r.못씀);
+  }
+  // 잠깐이 아니면 3분 안에 그만두고, 몇 번 물었는지 남긴다
+  const 오래 = 묻기(Array(20).fill('gh: HTTP 503'));
+  assert.equal(오래.물음, 6);
+  assert.ok(오래.쉰.reduce((a, b) => a + b, 0) <= 180e3, 오래.쉰.join(' '));
+  assert.match(오래.못씀, /공개 여부를 못 물었다\(gh: HTTP 503 · 6번 물었다\)/);
 });
 
 test('덮음계산 — 바탕과 올릴 커밋의 두 점 비교 · 그 사이 모든 커밋 글 · push 주소 · GitHub Actions 안인지로 가른다(12-17 검수)', (t) => {

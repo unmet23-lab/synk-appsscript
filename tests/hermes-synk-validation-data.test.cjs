@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const {validateData}=require('../tools/hermes-synk/validation-data.cjs');
+const {validateData,sourceMapRuntime}=require('../tools/hermes-synk/validation-data.cjs');
 const helpers=require('../tools/hermes-synk/validation.cjs');
 const {공용작업본}=require('../tools/lib/공용작업본.js');
 // 운영에서 헤르메스는 작업 기록의 repo_root로 공용 작업본(plugin REPO_ROOT)을 넘기고, 도구는 그곳의 영상/node_modules에서
@@ -182,4 +182,14 @@ test('TSX type dependencies and JSX runtime are actual copies without any link c
     const stage=fs.readdirSync(f.evidence).find(name=>name.startsWith('typescript-'));
     for(const tree of ['source','emitted'])assert.equal(fs.lstatSync(path.join(f.evidence,stage,tree,'node_modules/react')).isSymbolicLink(),false);
   }finally{fs.symlinkSync=original;}
+});
+// npm ci를 하지 않은 새 사본에서도 TypeScript 검사가 돌아야 한다. 12-22에 이 꾸러미 하나가 없어 올리기가 시험을 42분 돌고 나서야 멈췄다.
+test('source-map comes from this checkout, then the shared checkout, and stays closed without either',t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'synk-sourcemap-'));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const main=path.join(base,'main'),copy=path.join(base,'copy'),gitdir=path.join(main,'.git','worktrees','copy');
+  fs.mkdirSync(gitdir,{recursive:true});fs.mkdirSync(copy);fs.writeFileSync(path.join(gitdir,'commondir'),'../..\n');fs.writeFileSync(path.join(copy,'.git'),'gitdir: '+gitdir+'\n');
+  const install=(root,from)=>{const dir=path.join(root,'node_modules/source-map');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'index.js'),'module.exports='+JSON.stringify({from})+';');};
+  assert.throws(()=>sourceMapRuntime(copy),{code:'TYPESCRIPT_SOURCEMAP_RUNTIME_UNAVAILABLE'});
+  install(main,'shared');assert.equal(sourceMapRuntime(copy).from,'shared');
+  install(copy,'own');assert.equal(sourceMapRuntime(copy).from,'own');
 });

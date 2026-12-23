@@ -17,7 +17,7 @@
  *   워크플로 paths도 바뀌니 지문 고침은 어차피 함께다(12-17 설계 검토). 실행 도구가 불러 쓰는 tools/lib/tap실패.js는 실패 이름만 뽑고 통과
  *   판정과 종료 코드를 바꾸지 못해 묶지 않는다(던지면 도구가 실패로 끝난다 — tests/윈도우무대시험.test.js가 지킨다). 재료는 올릴 커밋에서 읽는다.
  * 저장소 상태(Actions 켜짐 · 공개 여부 · 워크플로 켜짐)는 gh로 github.com에 물어 공용 git 폴더에 한 시간 둔다(시험을 고를 때). 묻다 실패하면
- *   둔 것을 지우고 빼지도 않는다.
+ *   둔 것을 지우고 빼지도 않는다. push 직전에는 GitHub가 잠깐 막힌 것이면(5xx · 연결 실패 · 시간 초과) 3분까지 쉬었다 다시 묻는다(12-23).
  * push 직전 확인(덮음확인): 시험을 고른 뒤에도 push가 거절돼 새 바탕에 다시 쌓거나, 커밋 글이 바뀌거나, 워크플로가 꺼질 수 있다.
  *   git-publish-core는 push 바로 앞에서 실제로 올릴 커밋과 바탕으로 덮음을 다시 센다(저장소 상태는 두지 않고 새로 묻는다). 이 PC가 뺀 파일
  *   가운데 하나라도 덮이지 않거나, 받은 그대로의 뺀 기록이 집합의 꼴이 아니면(배열 아닌 목록, 0 이상 정수 아닌 수, 글 아닌 칸, 같은 경로 둘,
@@ -32,6 +32,11 @@ const { spawnSync } = require('node:child_process');
 const 저장소이름 = 'unmet23-lab/synk-appsscript';
 const 비교한도 = 300;
 const 상태수명ms = 60 * 60e3;
+// push 직전에 물음 하나가 지면 방금 통과한 시험을 모두 버린다(12-23 00:17, HTTP 503 한 번에 34분). GitHub가 잠깐 막힌 꼴만 이만큼 쉬었다 다시
+// 묻는다. 로그인 · 권한 · 요청 한도 · 없는 주소는 다시 물어도 같아 곧바로 멈춘다.
+const 다시물을쉼들 = Object.freeze([5e3, 15e3, 30e3, 60e3, 60e3]);
+const 잠깐막힘 = /\bHTTP 5\d\d\b|실행 불가\(ETIMEDOUT\)|^error connecting to |^Get "https:/;
+const 잠깐쉬기 = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 // GitHub가 push 워크플로를 건너뛰는 글(커밋 글의 [skip ci] 다섯 꼴과 skip-checks 꼬리말)
 const 건너뛰기글 = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true\s*$/im;
 const 흐름파일 = '.github/workflows/windows-stage.yml';
@@ -71,8 +76,9 @@ function 틀어긋남({ 흐름글, 도구글, 목록글 }, t = 틀) {
 
 /** 저장소 상태(gh, github.com) → { 켜짐, 비공개, 변수, 흐름: { 파일: 상태 } } 또는 { 못씀 }. 공용 git 폴더에 한 시간 둔다.
  *  켜짐: 저장소의 GitHub Actions가 켜져 있나. 변수: 비공개일 때 SYNK_HOSTED_CI 값(앞뒤 빈칸까지 그대로 — 워크플로의 비교가 빈칸을 남긴다).
- *  새로: 둔 것을 읽지 않고 묻는다(push 직전 확인). 묻다 실패하면 둔 것도 지운다 — 다음 push가 옛 답으로 시험을 빼지 않게. */
-function 상태읽기({ root, 실행 = 기본실행, 지금 = Date.now(), 수명ms = 상태수명ms, 저장소 = 저장소이름, 새로 = false } = {}) {
+ *  새로: 둔 것을 읽지 않고 묻는다(push 직전 확인). 묻다 실패하면 둔 것도 지운다 — 다음 push가 옛 답으로 시험을 빼지 않게.
+ *  새로 물을 때만 잠깐 막힌 물음을 다시 묻는다. 시험을 고를 때는 못 물어도 이 PC가 그 시험을 돌 뿐이라 기다리지 않는다. */
+function 상태읽기({ root, 실행 = 기본실행, 지금 = Date.now(), 수명ms = 상태수명ms, 저장소 = 저장소이름, 새로 = false, 쉬기 = 잠깐쉬기 } = {}) {
   let 파일 = null;
   const 공용 = 실행('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, timeout: 15000 });
   if (공용.ok && 공용.out.trim()) 파일 = path.join(공용.out.trim(), 'synk-윈도우CI', '저장소상태.json');
@@ -88,7 +94,17 @@ function 상태읽기({ root, 실행 = 기본실행, 지금 = Date.now(), 수명
     return { 못씀: 까닭 };
   };
   // GH_HOST 같은 환경이 다른 호스트를 가리켜도 github.com에 묻는다 — push 주소를 github.com으로만 받기 때문이다
-  const gh = (끝, jq) => 실행('gh', ['api', '--hostname', 'github.com', 끝, '--jq', jq], { cwd: root });
+  const gh = (끝, jq) => {
+    const 묻기 = () => 실행('gh', ['api', '--hostname', 'github.com', 끝, '--jq', jq], { cwd: root });
+    let r = 묻기(), 번 = 1;
+    for (const ms of 새로 ? 다시물을쉼들 : []) {
+      if (r.ok || !잠깐막힘.test(r.사유)) break;
+      쉬기(ms);
+      r = 묻기();
+      번++;
+    }
+    return r.ok || 번 === 1 ? r : { ...r, 사유: `${r.사유} · ${번}번 물었다` };
+  };
   const 켜짐글 = gh(`repos/${저장소}/actions/permissions`, '.enabled');
   const 켜짐 = 켜짐글.ok ? 켜짐글.out.trim() : '';
   if (켜짐 !== 'true' && 켜짐 !== 'false') return 실패(`gh로 저장소의 GitHub Actions 켜짐을 못 물었다(${켜짐글.ok ? `답 ${켜짐.slice(0, 40)}` : 켜짐글.사유})`);
