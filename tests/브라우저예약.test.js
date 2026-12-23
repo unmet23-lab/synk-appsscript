@@ -604,7 +604,7 @@ test('Facebook 썸네일 칸이 80초 뒤에 생겨도 제목이 아닌 링크�
     assert.deepEqual(actions, placed);
     assert.deepEqual(warnings, []);
     assert.ok(waited < tabAfter + 20000, '썸네일 칸이 뜨면 바로 넘어간다 ' + waited);
-    assert.equal('coverSkipped' in row, false);
+    assert.equal('coverSkipped' in row || '표지빠짐' in row, false);
   }
   // 파일을 골랐어도 올린 그림이 끝내 뜨지 않으면 표지가 들어갔다고 적지 않는다.
   const unseen = await runFacebookThumbnail(t, { imageAfter: Infinity });
@@ -612,11 +612,13 @@ test('Facebook 썸네일 칸이 80초 뒤에 생겨도 제목이 아닌 링크�
   assert.deepEqual(unseen.actions, placed);
   assert.equal(unseen.warnings.length, 1);
   assert.equal(unseen.row.coverSkipped, true);
+  assert.deepEqual(unseen.row.표지빠짐, { 때: unseen.row.기록시각, 까닭: '올린 표지가 화면에 뜨지 않음' });
   const missing = await runFacebookThumbnail(t, { tabAfter: Infinity });
   assert.equal(missing.report.ok, true, missing.report.error);
   assert.deepEqual(missing.actions, ['동영상 추가', 'video.mp4', ...submitted]);
   assert.ok(missing.waited >= 600000 && missing.waited < 610000, '10분만 기다린다 ' + missing.waited);
   assert.equal(missing.row.coverSkipped, true);
+  assert.equal(missing.row.표지빠짐.까닭, '썸네일 칸이 10분 안에 나오지 않음');
 });
 
 test('Facebook 표지 탭이나 별도 업로드 버튼이 없으면 첫 프레임으로 캡션 입력부터 예약 확인까지 마친다', async t => {
@@ -626,7 +628,7 @@ test('Facebook 표지 탭이나 별도 업로드 버튼이 없으면 첫 프레�
 
 async function checkFacebookCover(t, cases, layout, verify) {
   const tabDelay = 80000, buttonDelay = 10000;
-  const skipped = 'Facebook 표지를 넣지 못함(썸네일 칸 미출현, 파일 선택 창 시간 초과 또는 올린 그림 미확인). 영상 첫 화면이 표지가 됩니다.';
+  const skipped = why => 'Facebook 표지를 넣지 못함(' + why + '). 영상 첫 화면이 표지가 됩니다.';
   const results = [];
   for (const [ready, label, failure, radio] of cases) {
     const blocked = failure === '가려진 단추 이미지 업로드';
@@ -804,7 +806,7 @@ async function checkFacebookCover(t, cases, layout, verify) {
       // 표지 버튼을 눌러도 선택 창이 열리지 않거나 올린 그림이 뜨지 않으면 예약을 멈추지 않고 첫 프레임으로 본문 입력까지 간다.
       assert.equal(report.error, '본문 입력 진입');
       assert.deepEqual(actions, ['video.mp4', '탭', '버튼', ...(coverAt == null ? [] : ['cover.png'])]);
-      assert.deepEqual(warnings, [skipped]);
+      assert.deepEqual(warnings, [skipped(coverAt == null ? '표지 파일 창을 열지 못함' : '올린 표지가 화면에 뜨지 않음')]);
       assert.equal(waiting, false);
     } else if (failure) {
       assert.ok(report.error?.startsWith(failure), report.error);
@@ -814,8 +816,10 @@ async function checkFacebookCover(t, cases, layout, verify) {
     } else if (ready) {
       assert.equal(report.ok, true, report.error);
       assert.deepEqual(actions, ['video.mp4', ...(layout === '탭 없음' ? [] : ['탭']), '캡션', '다음', '다음', '예약', '예약']);
-      assert.deepEqual(warnings, [skipped]);
-      assert.equal(json(receipt(f.dir)).판[0].coverSkipped, true);
+      const why = layout === '탭 없음' ? '썸네일 칸이 10분 안에 나오지 않음' : '표지 파일 창을 열지 못함';
+      assert.deepEqual(warnings, [skipped(why)]);
+      const row = json(receipt(f.dir)).판[0];
+      assert.deepEqual([row.coverSkipped, row.표지빠짐], [true, { 때: row.기록시각, 까닭: why }]);
       assert.equal(waiting, false);
     } else {
       assert.match(report.error, /대기 시간 초과 Facebook 영상 업로드/);

@@ -845,7 +845,9 @@ export async function bookFacebook(page, job, opts = {}) {
   const coverUploaded = coverChosen && await waitFor(page, async () => (await blobs()).some(src => !oldBlobs.includes(src)) &&
     page.evaluate(selector => [...document.querySelectorAll(selector)].some(el =>
       el.getClientRects().length && /^(이미지|사진) 변경$/.test(el.innerText.trim())), controls), 'Facebook 올린 표지', 60000, { optional: true });
-  if (!coverUploaded) console.warn('Facebook 표지를 넣지 못함(썸네일 칸 미출현, 파일 선택 창 시간 초과 또는 올린 그림 미확인). 영상 첫 화면이 표지가 됩니다.');
+  const coverWhy = coverUploaded ? '' : !coverTab ? '썸네일 칸이 10분 안에 나오지 않음' : !firstPos ? '썸네일 칸을 누르지 못함'
+    : !coverChosen ? '표지 파일 창을 열지 못함' : '올린 표지가 화면에 뜨지 않음';
+  if (coverWhy) console.warn('Facebook 표지를 넣지 못함(' + coverWhy + '). 영상 첫 화면이 표지가 됩니다.');
   await safePaste(page, '[contenteditable=true][role=textbox]', job.caption);
   await click(page, controls, '다음');
   await click(page, controls, '다음');
@@ -861,7 +863,7 @@ export async function bookFacebook(page, job, opts = {}) {
     found = await searchFacebook(page, job);
   }
   const verified = validateVerification('facebook', found);
-  return coverUploaded ? verified : { ...verified, coverSkipped: true };
+  return coverWhy ? { ...verified, coverSkipped: true, coverWhy } : verified;
 }
 
 const ttRoot = 'https://www.tiktok.com/tiktokstudio/';
@@ -1550,7 +1552,14 @@ export function buildReceipt(job, staged, verified) {
     방법: 'ego', 기록시각: new Date().toISOString(),
     확인: (verified.existing ? '기존 항목 확인 ' : '예약 후 확인 ') + job.platform + ' 「' + job.keyword + '」',
   };
-  if (job.platform === 'facebook' && verified.coverSkipped === true) row.coverSkipped = true;
+  // 취소하고 다시 건 편은 같은 줄을 이어 쓰므로, 적을 때마다 두 칸을 이번 결과로 채우거나 지운다(걸려 있다고 적힌 편은 skip이라 여기 오지 않는다).
+  // 이미 걸려 있던 예약은 표지를 볼 수 없어 coverSkipped 없이 까닭만 남긴다. 예약을 누른 뒤 목록 확인에서 멈춰 다시 돌리면 이렇게 된다.
+  // 표지빠짐.때는 아침 점검(tools/lib/게시표지점검.js)이 읽는다. 기록시각은 공개를 확인하는 회차가 새로 적어 쓸 수 없다.
+  if (job.platform === 'facebook') {
+    const why = verified.existing ? '이미 걸려 있던 예약이라 표지를 확인하지 못함' : verified.coverWhy;
+    row.coverSkipped = verified.coverSkipped === true || undefined;
+    row.표지빠짐 = why ? { 때: row.기록시각, 까닭: why } : undefined;
+  }
   if (job.platform === 'youtube') {
     row.게시물ID = verified.videoId;
     row.주소 = 'https://youtube.com/shorts/' + verified.videoId;
