@@ -24,6 +24,9 @@
  *   3. 치우기 — 지우기 직전에 커밋 · 미커밋 파일 · 무시 파일이 그대로인지 다시 보고, 안의 연결(junction · symlink)만 끊은 뒤
  *      `git worktree remove`로 지운다(--force는 챙긴 미커밋 변경이 있을 때만). 가지는 그 커밋이 origin/master에 그대로 들어 있을 때만 지운다.
  *   추적 파일은 원격에, 무시 결과물과 미커밋 변경은 공용 작업본이나 정리 대기에 남으므로 이 도구로 영구히 잃는 것은 없다.
+ *   4. 마저 치우기(12-23 유호님 「고쳐 줘」) — 지우다 끊기면(붐비는 PC에서 git 한도 15분을 넘김 · PC가 꺼짐) git이 .git부터 지운 탓에 사본으로
+ *      보이지 않아 말없이 남았다. 그래서 다 챙기고 다시 확인한 뒤 · 지우기 직전에 표시(장부 옆 지우는중/<사본 이름>.json)를 남기고, 다음 점검이 그 표시가
+ *      있는 반쪽 폴더만 맨 먼저 마저 지운다. 표시 뒤에 새로 쓰인 파일이 있거나 가지 · 커밋이 표시와 다르면 남기고, 표시가 없는 반쪽은 지우지 않고 보고만 한다.
  *
  *   node tools/클로드예약/보존사본정리.js            미리 보기(고르고 대조만 한다 — 아무것도 바꾸지 않는다)
  *   node tools/클로드예약/보존사본정리.js --실행     챙기고 치운다
@@ -107,23 +110,28 @@ function 해시(파일) {
   return h.digest('hex');
 }
 
-/** 폴더 안 파일 크기 합(연결은 따라가지 않는다)과 연결 목록. */
-function 걷기(뿌리) {
-  let 바이트 = 0;
-  const 연결 = [];
+/** 폴더 안 파일 크기 합(연결은 따라가지 않는다)과 연결 목록. 기준ms를 주면 그 뒤에 생기거나 고쳐진 파일 · 연결도 모은다. 못읽음은 읽지 못한 자리 수. */
+function 걷기(뿌리, 기준ms = Infinity) {
+  let 바이트 = 0, 못읽음 = 0;
+  const 연결 = [], 새것 = [];
   const stack = [뿌리];
   while (stack.length) {
     const d = stack.pop();
     let 항목;
-    try { 항목 = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
+    try { 항목 = fs.readdirSync(d, { withFileTypes: true }); } catch { 못읽음 += 1; continue; }
     for (const e of 항목) {
       const p = path.join(d, e.name);
-      if (e.isSymbolicLink()) { 연결.push(p); continue; }
-      if (e.isDirectory()) { stack.push(p); continue; }
-      try { 바이트 += fs.lstatSync(p).size; } catch { /* 사라짐 */ }
+      const 연결임 = e.isSymbolicLink();
+      if (연결임) 연결.push(p);
+      else if (e.isDirectory()) { stack.push(p); continue; }
+      try {
+        const st = fs.lstatSync(p);
+        if (!연결임) 바이트 += st.size;
+        if (st.mtimeMs > 기준ms || st.birthtimeMs > 기준ms) 새것.push(p);
+      } catch (x) { if (x.code !== 'ENOENT') 못읽음 += 1; }
     }
   }
-  return { 바이트, 연결 };
+  return { 바이트, 연결, 새것, 못읽음 };
 }
 
 /**
@@ -211,6 +219,7 @@ function 미커밋챙기기(사본, 미커밋, 대기폴더, run) {
   const 상태 = run('git', ['-c', 'core.quotepath=false', '-C', 사본, 'status', '--short', '--untracked-files=all', '--no-renames'], 300_000);
   if (상태.status !== 0) throw new Error('git status를 읽지 못했다');
   fs.writeFileSync(path.join(대기폴더, '미커밋상태.txt'), 상태.stdout);
+  for (const f of ['미커밋.patch', '미커밋상태.txt']) 디스크로(path.join(대기폴더, f));
 }
 
 /** 공용 작업본에 같은 경로 · 크기 · SHA-256으로 있는 것과 없는 것으로 나눈다. */
@@ -232,6 +241,11 @@ function 날이름(ms) {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** 전원이 꺼져도 남게 디스크까지 내려보낸다. 읽기 전용이라 열지 못하는 파일은 지나친다(내용 대조는 따로 한다). */
+function 디스크로(파일) {
+  try { const fd = fs.openSync(파일, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } } catch { /* 위 */ }
+}
+
 /** 챙길 파일을 정리 대기로 복사하고 크기 · SHA-256을 다시 대조한다. 하나라도 어긋나면 던진다. */
 function 챙기기(사본, 챙길, 대기폴더) {
   for (const { rel, 크기 } of 챙길) {
@@ -240,6 +254,7 @@ function 챙기기(사본, 챙길, 대기폴더) {
     fs.mkdirSync(path.dirname(갈), { recursive: true });
     fs.copyFileSync(원, 갈);
     if (fs.statSync(갈).size !== 크기 || 해시(갈) !== 해시(원)) throw new Error(`챙긴 파일이 원본과 다르다: ${rel}`);
+    디스크로(갈);
   }
 }
 
@@ -252,6 +267,102 @@ function 연결끊기(연결들) {
     try { fs.unlinkSync(p); } catch { fs.rmdirSync(p); }
     if (있었음 && !fs.existsSync(대상)) throw new Error(`연결을 끊다가 원본이 사라졌다: ${대상}`);
   }
+}
+
+const 있나 = (p) => { try { fs.lstatSync(p); return true; } catch (e) { return e.code !== 'ENOENT'; } };
+
+/** 가지는 그 커밋이 origin/master에 그대로 들어 있을 때만, 가리키는 커밋이 그대로일 때 지운다. */
+function 가지치우기(메인, run, 가지, head) {
+  const 앞섬 = run('git', ['-C', 메인, 'rev-list', '--count', `origin/master..${head}`], 30_000);
+  if (앞섬.status !== 0 || 앞섬.stdout.trim() !== '0') return false;
+  return run('git', ['-C', 메인, 'update-ref', '-d', `refs/heads/${가지}`, head], 30_000).status === 0;
+}
+
+const 표시자리 = (메인) => path.join(메인, 'output', '크레딧작업', '보존사본정리', '지우는중');
+const 표시파일 = (메인, 이름) => path.join(표시자리(메인), `${이름}.json`);
+
+/** 지우기 직전 표시 — 이 사본은 다 챙기고(챙긴 것은 디스크까지 내려감) 다시 확인했다는 뜻이다. 쓰지 못하면 던진다(그러면 지우지 않는다). */
+function 표시쓰기(메인, 이름, 값) {
+  const 파일 = 표시파일(메인, 이름), 임시 = `${파일}.${process.pid}.tmp`;
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  // 때는 파일 시각과 견주므로 주입한 시계가 아니라 이 PC의 시계로 적는다.
+  fs.writeFileSync(임시, JSON.stringify({ 사본: 이름, ...값, 때: Date.now() }) + '\n');
+  디스크로(임시);
+  fs.renameSync(임시, 파일);
+}
+const 표시지우기 = (메인, 이름) => fs.rmSync(표시파일(메인, 이름), { force: true });
+
+/** 이름 → 표시. 읽지 못하거나 꼴이 다르면 null(그 사본은 지우지 않고 보고만 한다). */
+function 표시읽기(메인) {
+  const 답 = new Map();
+  let 파일들 = [];
+  try { 파일들 = fs.readdirSync(표시자리(메인)); } catch { /* 없음 */ }
+  for (const f of 파일들) {
+    const 이름 = f.endsWith('.json') ? f.slice(0, -5) : '';
+    if (!보존이름.test(이름)) continue;
+    let v = null;
+    try { v = JSON.parse(fs.readFileSync(표시파일(메인, 이름), 'utf8')); } catch { /* 깨짐 */ }
+    const 됨 = v && v.사본 === 이름 && /^wsched\/[a-z0-9-]+$/.test(v.가지) && /^[a-f0-9]{40,64}$/.test(v.head)
+      && Number.isFinite(v.때) && v.때 <= Date.now() + 5000;
+    답.set(이름, 됨 ? v : null);
+  }
+  return 답;
+}
+
+/** 지우다 끊긴 사본 — 보존 자리에 .git 없이 남은 폴더와, 표시만 남은 것(폴더나 git 장부를 다 못 치움). .git이 있으면 보통 사본으로 다룬다. */
+function 끊긴사본들(보존뿌리, 표시들) {
+  let 폴더들 = [];
+  try { 폴더들 = fs.readdirSync(보존뿌리).filter((n) => 보존이름.test(n)); } catch { /* 없음 */ }
+  return [...new Set([...폴더들, ...표시들.keys()])].filter((n) => !있나(path.join(보존뿌리, n, '.git')))
+    .map((이름) => ({ 이름, dir: path.join(보존뿌리, 이름), 표시: 표시들.get(이름) || null }));
+}
+
+/**
+ * 끊긴 사본 하나를 마저 치운다. 답은 { 남김: 까닭, 오류? } · { 줄 }(치움 · 미리 보기) · {}(이미 다 치워져 표시만 거둠).
+ * 표시는 앞선 회차가 결과물 · 미커밋 변경을 챙기고 다시 확인한 뒤에만 쓰므로, 표시와 어긋나는 것이 하나라도 있으면 남긴다.
+ */
+function 마저치우기({ 이름, dir, 표시 }, { 메인, 보존뿌리, run, 실행 }) {
+  const 폴더 = 있나(dir);
+  if (!표시) {
+    if (폴더) return { 남김: '지우다 끊긴 사본인데 챙겼다는 표시가 없음 — 손으로 확인한다' };
+    if (실행) 표시지우기(메인, 이름);  // 깨진 표시만 남고 폴더는 없다
+    return {};
+  }
+  const 목록 = run('git', ['-C', 메인, 'worktree', 'list', '--porcelain', '-z'], 60_000);
+  if (목록.status !== 0) return { 남김: '끊긴 사본의 git 장부를 읽지 못함' };
+  const 장부 = resume.parseWorktreeList(목록.stdout).find((w) => path.basename(w.path || '') === 이름);
+  if (장부) {
+    // 누가 다른 자리로 옮겨 되살렸거나 잠가 둔 사본이면 손대지 않는다.
+    let 제자리 = dir;
+    try { 제자리 = path.join(fs.realpathSync.native(보존뿌리), 이름); } catch { /* 보존 자리가 없음 */ }
+    if (![dir, 제자리].some((p) => path.resolve(p).toLowerCase() === path.resolve(장부.path).toLowerCase())) return { 남김: '끊긴 사본이 git 장부에는 다른 자리로 적혀 있음' };
+    if (장부.locked) return { 남김: '끊긴 사본이 git에서 잠겨 있음' };
+    if (장부.branch !== `refs/heads/${표시.가지}` || 장부.head !== 표시.head) return { 남김: '끊긴 사본의 가지나 커밋이 표시와 다름' };
+  }
+  let 잰것 = { 바이트: 0, 연결: [] };
+  if (폴더) {
+    if (!resume.preservedPathOk({ pool: 'preserved', preservedRoot: 보존뿌리, dir })) return { 남김: '끊긴 사본의 자리가 보존 자리가 아님' };
+    잰것 = 걷기(dir, 표시.때);
+    if (잰것.못읽음) return { 남김: `끊긴 사본에서 읽지 못한 자리 ${잰것.못읽음}곳` };
+    if (잰것.새것.length) return { 남김: `지우다 끊긴 뒤에 새로 쓰인 파일 ${잰것.새것.length}개 — 손으로 확인한다` };
+  }
+  const 줄 = { 사본: 이름, 예약: 표시.예약, 가지: 표시.가지, GB: 기가(잰것.바이트), 결과물: 0, 같음: 0, 챙김: 0, 챙김MB: 0, 마저: true,
+    ...(표시.챙긴곳 ? { 챙긴곳: 표시.챙긴곳 } : {}) };
+  const 남은것 = 폴더 || Boolean(장부);
+  if (!실행) return 남은것 ? { 줄: { ...줄, 미리보기: true } } : {};
+  try {
+    연결끊기(잰것.연결);
+    if (폴더) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  } catch (e) { return { 남김: '끊긴 사본을 마저 지우지 못함 — 다음 점검이 다시 한다', 오류: e.message }; }
+  if (있나(dir)) return { 남김: '끊긴 사본을 마저 지우지 못함 — 다음 점검이 다시 한다' };
+  if (장부) {
+    // git worktree prune은 다른 세션의 사본까지 뺄 수 있어 이 사본 하나만 뺀다.
+    const rm = run('git', ['-C', 메인, 'worktree', 'remove', '--force', 장부.path], 120_000);
+    if (rm.status !== 0) return { 남김: '폴더는 지웠으나 git 장부에서 빼지 못함 — 다음 점검이 다시 한다', 오류: rm.stderr.trim().slice(0, 300) };
+  }
+  줄.가지지움 = 가지치우기(메인, run, 표시.가지, 표시.head);
+  표시지우기(메인, 이름);
+  return 남은것 ? { 줄 } : {};
 }
 
 // 이어올리기 inspect는 git 한 번에 15초를 준다. C:가 붐빌 때(12-18 저녁 디스크 쉬는 틈 0%) 12GB 사본의 git status가 그보다 오래 걸려
@@ -272,27 +383,41 @@ function 정리(옵션 = {}, 주입 = {}) {
   const 제한ms = (옵션.제한분 ?? 25) * 60_000;
   const 답 = { 실행: Boolean(옵션.실행), 저장소: 메인, 대기: 대기뿌리, 시간, 미커밋시간, 치움: [], 남김: [], 풀림GB: 0 };
   const 남김 = (사본, 까닭, 덧 = {}) => 답.남김.push({ 사본: path.basename(사본), 까닭, ...덧 });
+  const 늦음 = () => now() - 시작 > 제한ms;
 
-  const poolDir = path.join(메인, '.tmp', '오리진', '_warm_pool');
+  const poolDir = path.join(메인, '.tmp', '오리진', '_warm_pool'), 보존뿌리 = `${poolDir}-preserved`;
   const 찾음 = resume.poolCopies({ mainRepo: 메인, poolDir, run });
   if (!찾음.ok) return { ...답, 멈춤: 'git worktree list를 읽지 못했다' };
   const 보존들 = 찾음.found.filter((x) => x.pool === 'preserved');
-  if (!보존들.length) return 답;
+  const 끊긴것 = 끊긴사본들(보존뿌리, 표시읽기(메인));
+  if (!보존들.length && !끊긴것.length) return 답;
   const 읽기 = 주입.명령줄들 || 기본명령줄들;
   const 명령줄 = 읽기();
   if (명령줄 === null) return { ...답, 멈춤: '실행 중인 프로세스 목록을 읽지 못했다' };
   const 도구 = resume.resumeTools({ mainRepo: 메인, run: 느긋하게(run), now });
   const 예약상태 = 예약상태읽기(옵션.상태 || 예약공통.defaultStateDir());
   const 성공시각 = (id) => Date.parse(예약상태?.tasks?.[id]?.lastSuccessAt);
+  const 쓰는중 = (줄, dir) => 줄.includes(path.resolve(dir).toLowerCase().replace(/\\+/g, '/')) || 줄.includes(path.basename(dir).toLowerCase());
+
+  for (const x of 끊긴것) {
+    if (늦음()) { 남김(x.dir, '시간 제한 — 다음 회차로 넘김'); continue; }
+    if (쓰는중(명령줄, x.dir)) { 남김(x.dir, '실행 중인 명령줄에 보임'); continue; }
+    const r = 마저치우기(x, { 메인, 보존뿌리, run, 실행: Boolean(옵션.실행) });
+    if (r.남김) 남김(x.dir, r.남김, r.오류 ? { 오류: r.오류 } : {});
+    else if (r.줄) {
+      답.치움.push(r.줄);
+      if (옵션.실행) 답.풀림GB = +(답.풀림GB + r.줄.GB).toFixed(2);
+    }
+  }
 
   for (const wt of 보존들) {
     const 이름 = path.basename(wt.dir);
-    if (now() - 시작 > 제한ms) { 남김(wt.dir, '시간 제한 — 다음 회차로 넘김'); continue; }
+    if (늦음()) { 남김(wt.dir, '시간 제한 — 다음 회차로 넘김'); continue; }
     const m = 보존이름.exec(이름);
     if (!m || !resume.preservedPathOk(wt)) { 남김(wt.dir, '보존 자리 이름이 아님'); continue; }
     const 나이 = now() - Number(m[1]);
     if (!(나이 >= 시간 * 3600_000)) { 남김(wt.dir, `보존한 지 ${시간}시간 안 됨`); continue; }
-    const 사용중 = 줄 => 줄.includes(path.resolve(wt.dir).toLowerCase().replace(/\\+/g, '/')) || 줄.includes(이름.toLowerCase());
+    const 사용중 = 줄 => 쓰는중(줄, wt.dir);
     if (사용중(명령줄)) {
       남김(wt.dir, '실행 중인 명령줄에 보임'); continue;
     }
@@ -345,14 +470,19 @@ function 정리(옵션 = {}, 주입 = {}) {
       남김(wt.dir, '지우기 직전 재확인에서 바뀐 것을 찾음'); continue;
     }
     try { 연결끊기(잰것.연결); } catch (e) { 남김(wt.dir, '안의 연결을 끊지 못함', { 오류: e.message }); continue; }
+    // 여기서부터 끊기면 다음 점검이 이 표시를 보고 마저 치운다. 표시를 못 쓰면 지우지 않는다.
+    try { 표시쓰기(메인, 이름, { 예약: wt.id, 가지: wt.branch, head: 앞.head, 챙긴곳: 줄.챙긴곳 }); }
+    catch (e) { 남김(wt.dir, '지우는 중 표시를 쓰지 못함', { 오류: e.message }); continue; }
     // 미커밋 변경은 방금 챙기고 다시 대조했다 — 그때만 --force(없으면 git이 수정 파일 때문에 거절한다).
     const rm = run('git', ['-C', 메인, 'worktree', 'remove', ...(미커밋 ? ['--force'] : []), wt.dir], 900_000);
-    if (rm.status !== 0) { 남김(wt.dir, 'git worktree remove가 거절함', { 오류: rm.stderr.trim().slice(0, 300) }); continue; }
-    const 앞섬 = run('git', ['-C', 메인, 'rev-list', '--count', `origin/master..${앞.head}`], 30_000);
-    if (앞섬.status === 0 && 앞섬.stdout.trim() === '0') {
-      const del = run('git', ['-C', 메인, 'update-ref', '-d', `refs/heads/${wt.branch}`, 앞.head], 30_000);
-      줄.가지지움 = del.status === 0;
-    } else 줄.가지지움 = false;
+    if (rm.status !== 0) {
+      const 오류 = (rm.stderr.trim() || rm.error?.message || '').slice(0, 300);
+      if (있나(path.join(wt.dir, '.git'))) { 표시지우기(메인, 이름); 남김(wt.dir, 'git worktree remove가 거절함', { 오류 }); }
+      else 남김(wt.dir, '지우다 끊김 — 다음 점검이 남은 것을 마저 치운다', { 오류 });
+      continue;
+    }
+    줄.가지지움 = 가지치우기(메인, run, wt.branch, 앞.head);
+    표시지우기(메인, 이름);
     답.치움.push(줄);
     답.풀림GB = +(답.풀림GB + 줄.GB).toFixed(2);
   }
@@ -374,6 +504,10 @@ function 글로(답) {
   const 머리 = 답.실행 ? '치운 보존 사본' : '[미리 보기] 치울 수 있는 보존 사본';
   줄.push(`${머리} ${답.치움.length}개 · ${답.실행 ? 답.풀림GB : +답.치움.reduce((a, x) => a + x.GB, 0).toFixed(2)}GB`);
   for (const x of 답.치움) {
+    if (x.마저) {
+      줄.push(`  - ${x.예약} · ${x.GB}GB · 지난번에 지우다 끊긴 것을 마저 치움${x.챙긴곳 ? `(그때 챙긴 것은 ${x.챙긴곳})` : ''}`);
+      continue;
+    }
     줄.push(`  - ${x.예약} · ${x.GB}GB · 결과물 ${x.결과물}개 가운데 공용 작업본과 같음 ${x.같음} · 정리 대기로 챙김 ${x.챙김}개(${x.챙김MB}MB)`
       + (x.미커밋 ? ` · 미커밋 파일 ${x.미커밋}개 챙김(${x.미커밋까닭})` : '') + (x.챙긴곳 ? ` → ${x.챙긴곳}` : ''));
   }
@@ -402,6 +536,6 @@ function 실행(argv, 주입 = {}) {
   return 답.멈춤 ? 1 : 0;
 }
 
-module.exports = { 정리, 실행, 인자읽기, 무시결과물, 미커밋목록, 미커밋판정, 미커밋챙기기, 대조, 걷기, 챙기기, 연결끊기, 같은목록, 글로, 쓰는법, 버려도되는폴더 };
+module.exports = { 정리, 실행, 인자읽기, 무시결과물, 미커밋목록, 미커밋판정, 미커밋챙기기, 대조, 걷기, 챙기기, 연결끊기, 같은목록, 표시파일, 글로, 쓰는법, 버려도되는폴더 };
 
 if (require.main === module) process.exitCode = 실행(process.argv.slice(2));

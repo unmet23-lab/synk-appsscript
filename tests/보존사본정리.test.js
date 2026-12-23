@@ -305,6 +305,136 @@ test('대여 사본은 느린 git도 두 번 확인해 재사용하고, 늦은 �
   assert.equal(late.checks.recheckMarketingSame, false);
 });
 
+// ── 지우다 끊긴 사본(12-23) ──
+const 진짜돌리기 = (cmd, args, timeout) => {
+  const r = require('node:child_process').spawnSync(cmd, args, { timeout, encoding: 'utf8', windowsHide: true });
+  return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || ''), error: r.error };
+};
+/** git worktree remove만 한도를 넘겨 끊긴 것처럼 만든다 — git처럼 .git과 앞쪽 파일부터 지우다 멈춘다. */
+const 끊는돌리기 = (지울것 = ['.git', '.gitignore']) => (cmd, args, timeout) => {
+  if (!(args.includes('worktree') && args.includes('remove'))) return 진짜돌리기(cmd, args, timeout);
+  for (const f of 지울것) fs.rmSync(path.join(args.at(-1), f), { force: true });
+  return { status: null, stdout: '', stderr: '', error: new Error('spawnSync git ETIMEDOUT') };
+};
+/** 미커밋 변경과 결과물이 있는 사본을 챙긴 뒤 지우다 끊긴 상태로 만든다. */
+function 끊긴사본(f, id = 'cut') {
+  const c = f.copy(id, NOW - 80 * HOUR);
+  fs.writeFileSync(path.join(c.wt, 'a.txt'), 'edited\n');
+  결과물(c.wt, 'out/only.mp4', 'only here');
+  오래(c.wt, NOW - 79 * HOUR, 'a.txt');
+  const 답 = f.정리({ 실행: true }, { run: 끊는돌리기() });
+  assert.equal(답.치움.length, 0, JSON.stringify(답));
+  const 이름 = path.basename(c.wt);
+  const 줄 = 답.남김.find((x) => x.사본 === 이름);
+  assert.match(줄.까닭, /지우다 끊김 — 다음 점검이/);
+  assert.match(줄.오류, /ETIMEDOUT/);
+  assert.ok(fs.existsSync(path.join(c.wt, 'a.txt')) && !fs.existsSync(path.join(c.wt, '.git')), '반쪽이 남았다');
+  assert.ok(fs.existsSync(P.표시파일(f.main, 이름)), '표시가 남았다');
+  return { ...c, 이름, 챙긴곳: JSON.parse(fs.readFileSync(P.표시파일(f.main, 이름), 'utf8')).챙긴곳 };
+}
+const 목록에 = (f, 이름) => f.m('worktree', 'list', '--porcelain').includes(이름);
+
+test('지우다 끊긴 사본은 다음 점검이 남은 파일 · git 장부 · 가지까지 마저 치우고 남의 끊긴 사본은 건드리지 않는다', (t) => {
+  const f = fixture(t);
+  const 남 = f.copy('other', NOW - 1 * HOUR);
+  fs.rmSync(path.join(남.wt, '.git'));                         // 표시 없이 .git만 사라진 남의 사본
+  const c = 끊긴사본(f);
+
+  const 미리 = f.정리();
+  assert.deepEqual(미리.치움.map((x) => [x.사본, x.마저, x.미리보기]), [[c.이름, true, true]], JSON.stringify(미리));
+  assert.ok(fs.existsSync(path.join(c.wt, 'a.txt')) && fs.existsSync(P.표시파일(f.main, c.이름)), '미리 보기는 아무것도 바꾸지 않는다');
+
+  const 답 = f.정리({ 실행: true });
+  assert.deepEqual(답.치움.map((x) => [x.사본, x.마저, x.예약, x.가지지움, x.챙긴곳]), [[c.이름, true, 'cut', true, c.챙긴곳]], JSON.stringify(답));
+  assert.ok(!fs.existsSync(c.wt));
+  assert.ok(!목록에(f, c.이름), 'git 장부에서도 빠진다');
+  assert.equal(f.m('branch', '--list', c.branch), '');
+  assert.ok(!fs.existsSync(P.표시파일(f.main, c.이름)), '표시도 거둔다');
+  assert.equal(fs.readFileSync(path.join(c.챙긴곳, '미커밋', 'a.txt'), 'utf8'), 'edited\n');
+  assert.equal(fs.readFileSync(path.join(c.챙긴곳, 'out', 'only.mp4'), 'utf8'), 'only here');
+  assert.match(P.글로(답), /지우다 끊긴 것을 마저 치움/);
+  // 표시가 없는 반쪽은 지우지 않고 보고한다
+  assert.deepEqual(답.남김.map((x) => x.사본), [path.basename(남.wt)]);
+  assert.match(답.남김[0].까닭, /표시가 없음/);
+  assert.ok(fs.existsSync(path.join(남.wt, 'a.txt')) && 목록에(f, path.basename(남.wt)));
+  assert.deepEqual(f.정리({ 실행: true }).치움, []);
+});
+
+test('끊긴 사본이라도 새로 쓰인 파일 · 다른 커밋 · 쓰는 중 · 깨진 표시면 지우지 않는다', (t) => {
+  const f = fixture(t);
+  const c = 끊긴사본(f);
+  const 남았다 = (까닭, 주입) => {
+    const 답 = f.정리({ 실행: true }, 주입);
+    assert.equal(답.치움.length, 0, JSON.stringify(답));
+    assert.match(답.남김[0].까닭, 까닭);
+    assert.ok(fs.existsSync(path.join(c.wt, 'a.txt')) && 목록에(f, c.이름));
+  };
+  남았다(/명령줄/, { 명령줄들: () => `git worktree remove --force ${c.wt.toLowerCase().replace(/\\/g, '/')}` });
+
+  const 새 = path.join(c.wt, 'late.txt');
+  fs.writeFileSync(새, 'late\n');
+  fs.utimesSync(새, 1, 1);                                     // 수정 시각이 옛날이어도 만든 시각으로 알아본다
+  남았다(/새로 쓰인 파일 1개/);
+  fs.rmSync(새);
+  fs.symlinkSync(path.join(f.main, 'node_modules'), 새, 'junction');
+  남았다(/새로 쓰인 파일 1개/);
+  fs.unlinkSync(새);
+
+  f.m('worktree', 'lock', c.wt);
+  남았다(/잠겨 있음/);
+  f.m('worktree', 'unlock', c.wt);
+
+  const 표시 = P.표시파일(f.main, c.이름), 원래 = fs.readFileSync(표시, 'utf8');
+  fs.writeFileSync(표시, JSON.stringify({ ...JSON.parse(원래), head: 'a'.repeat(40) }));
+  남았다(/가지나 커밋이 표시와 다름/);
+  fs.writeFileSync(표시, '{');
+  남았다(/표시가 없음/);
+
+  fs.writeFileSync(표시, 원래);
+  assert.equal(f.정리({ 실행: true }).치움.length, 1, '제 표시로 돌아오면 치운다');
+  assert.ok(fs.existsSync(path.join(f.main, 'node_modules', 'pkg', 'index.js')));
+});
+
+test('폴더만 사라지고 git 장부와 표시가 남은 자리도 거두고, 남의 장부는 그대로 둔다', (t) => {
+  const f = fixture(t);
+  const 남 = f.copy('other', NOW - 1 * HOUR);
+  fs.rmSync(남.wt, { recursive: true, force: true });
+  const c = 끊긴사본(f);
+  fs.rmSync(c.wt, { recursive: true, force: true });
+  const 답 = f.정리({ 실행: true });
+  assert.deepEqual(답.치움.map((x) => x.사본), [c.이름], JSON.stringify(답));
+  assert.ok(!목록에(f, c.이름));
+  assert.ok(목록에(f, path.basename(남.wt)), 'prune처럼 남의 것까지 빼지 않는다');
+});
+
+test('끊긴 사본을 누가 다른 자리에 되살려 놓았으면 표시가 남아 있어도 그 사본을 지우지 않는다', (t) => {
+  const f = fixture(t);
+  const c = 끊긴사본(f);
+  fs.rmSync(c.wt, { recursive: true, force: true });
+  f.m('worktree', 'remove', '--force', c.wt);  // .git이 없으면 폴더가 사라진 뒤에만 git이 받는다
+  const 되살림 = path.join(path.dirname(f.main), '되살림', c.이름);
+  f.m('worktree', 'add', 되살림, c.branch);
+  const 답 = f.정리({ 실행: true });
+  assert.equal(답.치움.length, 0, JSON.stringify(답));
+  assert.match(답.남김[0].까닭, /다른 자리/);
+  assert.ok(fs.existsSync(path.join(되살림, '.git')) && 목록에(f, c.이름));
+});
+
+test('git이 손대기 전에 거절하면 표시를 거두고, 표시를 쓰지 못하면 지우기를 시작하지 않는다', (t) => {
+  const f = fixture(t);
+  const c = f.copy('refused', NOW - 7 * HOUR);
+  let 답 = f.정리({ 실행: true }, { run: 끊는돌리기([]) });
+  assert.match(답.남김[0].까닭, /거절함/);
+  assert.ok(!fs.existsSync(P.표시파일(f.main, path.basename(c.wt))));
+
+  fs.rmSync(path.join(f.main, 'output'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(f.main, 'output'), '폴더 자리를 막은 파일');
+  답 = f.정리({ 실행: true });
+  assert.equal(답.치움.length, 0, JSON.stringify(답));
+  assert.match(답.남김[0].까닭, /표시를 쓰지 못함/);
+  assert.ok(fs.existsSync(path.join(c.wt, '.git')));
+});
+
 test('인자 · 쓰는 법', () => {
   assert.deepEqual(P.인자읽기(['--실행', '--시간', '12', '--json']).시간, 12);
   assert.equal(P.인자읽기(['--상태', 'x']).상태, path.resolve('x'));
