@@ -8,25 +8,23 @@ const article=/^https:\/\/throneandliberty\.tistory\.com\/([1-9]\d{0,11})$/;
 function step(ids){
   if(!ids.length||ids.length>8||ids.some(x=>typeof x!=='string'||!/^[1-9]\d{0,11}$/.test(x)))throw Error('게시물 번호');
   return '{\nconst ids='+JSON.stringify(ids)+';\n'+String.raw`
-const host='throneandliberty.tistory.com';
-const output=[];
-for(const id of ids){
-  const expected='https://'+host+'/manage/statistics/entry/'+id;
-  const p=await openTab(expected);
-  try{
-    await sleep(2300);
-    if(p.url()!==expected){console.log('SOLIO_STOP');break;}
-    const count=await p.evaluate(id=>{
-      if(!document.title.includes('솔리오')||!document.querySelector('a[href="https://throneandliberty.tistory.com/'+id+'"],a[href="/'+id+'"]'))return null;
-      const lines=document.body.innerText.split('\n').map(x=>x.trim());
-      const i=lines.indexOf('누적 조회수');
-      if(i<0||!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(lines[i+1]))return null;
-      return Number(lines[i+1].replaceAll(',',''));
-    },id);
-    if(Number.isSafeInteger(count))output.push([id,count]);
-  }finally{await closeTab(p).catch(()=>{});}
-}
-console.log('SOLIO_VIEWS '+JSON.stringify(output));
+const expected='https://throneandliberty.tistory.com/manage/statistics/entry/'+ids[0];
+const p=await openTab(expected);
+try{
+  // 통계 화면이 「누적 조회수」를 그릴 때 부르는 자료를 같은 탭에서 글마다 받는다.
+  const output=await p.evaluate(async({ids,expected})=>{
+    if(location.href!==expected)return null;
+    const rows=await Promise.all(ids.map(async id=>{
+      try{
+        const res=await fetch('/manage/v2/statistics/entry/base?metric=pv&entryId='+id,{signal:AbortSignal.timeout(20000)});
+        const {data}=await res.json();
+        return data.permalink.endsWith('/'+id)&&Number.isSafeInteger(data.count)?[id,data.count]:null;
+      }catch{return null;}
+    }));
+    return rows.filter(Boolean);
+  },{ids,expected});
+  console.log(output?'SOLIO_VIEWS '+JSON.stringify(output):'SOLIO_STOP');
+}finally{await closeTab(p).catch(()=>{});}
 }`;
 }
 function parse(raw,ids){
@@ -55,7 +53,6 @@ async function readViews(records){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'solio-stats-'));
   const env={...process.env};delete env.ACCT;
   const child=spawn(process.execPath,[helper,root],{windowsHide:true,stdio:'ignore',env});
-  const stopAt=Date.now()+300000;
   let ended=false;
   child.on('error',()=>{ended=true;});child.on('exit',()=>{ended=true;});
   const until=async file=>{
@@ -67,18 +64,18 @@ async function readViews(records){
   };
   try{
     await until(path.join(root,'mcpd.ready'));
-    // 붐비는 PC에서는 탭 하나를 여는 데 40초까지 걸린다. Aside는 한 번에 보낸 단계를 120초에 끊고 값은 단계 끝에서
-    // 한 번만 찍으므로, 여러 글을 함께 보내면 먼저 읽은 값까지 버려진다. 글마다 따로 보내고 로그인 화면이면 멈춘다.
+    // 붐비는 PC에서는 탭 하나를 여는 데만 90초까지 걸리고 Aside는 한 단계를 120초에 끊는다. 그래서 탭을 하나만 열고,
+    // 못 읽은 글이 있으면 한 번 더 연다. 로그인 화면으로 넘어가면 다시 열지 않는다.
     const counts=new Map();
-    for(const id of ids){
-      if(Date.now()>stopAt)break;
-      const file=path.join(root,'inbox','views-'+id+'.js');
-      fs.writeFileSync(file+'.tmp',step([id]),{flag:'wx'});
+    for(let n=1;n<=2&&counts.size<ids.length;n++){
+      const left=ids.filter(id=>!counts.has(id));
+      const file=path.join(root,'inbox','views-'+n+'.js');
+      fs.writeFileSync(file+'.tmp',step(left),{flag:'wx'});
       fs.renameSync(file+'.tmp',file);
-      const report=path.join(root,'outbox','views-'+id+'.txt');
+      const report=path.join(root,'outbox','views-'+n+'.txt');
       try{await until(report);}catch{break;}
       const raw=fs.readFileSync(report,'utf8');
-      for(const [key,count] of parse(raw,[id]))counts.set(key,count);
+      for(const [id,count] of parse(raw,left))counts.set(id,count);
       if(/^SOLIO_STOP$/m.test(raw))break;
     }
     return rows.filter(x=>counts.has(article.exec(x.url)[1])).map(x=>({url:x.url,views:counts.get(article.exec(x.url)[1])}));

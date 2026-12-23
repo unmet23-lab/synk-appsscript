@@ -66,23 +66,46 @@ test('owner statistics keep zero distinct from missing, no external host or arbi
   assert.doesNotMatch(step(['28']),/\.click\(|\.fill\(/);
   assert.deepEqual([...parse('SOLIO_VIEWS [["28",0]]',['28','27'])],[['28',0]]);
 });
-test('read each article separately, keep the counts already read when one page is too slow',async t=>{
+test('one statistics tab reads every cumulative count, and a login page reads nothing',async t=>{
+  const {step}=require('../tools/솔리오마케팅/조회수.cjs');
+  const base='https://throneandliberty.tistory.com/',old=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=old;delete globalThis.location;});
+  // 27은 다른 글의 자료, 26은 값이 빈 자료, 25는 받지 못한 글이다. 하나도 0으로 적지 않는다.
+  const data={28:{permalink:base+'28',count:0},27:{permalink:base+'99',count:5},26:{permalink:base+'26',count:null},24:{permalink:base+'24',count:1204}};
+  const asked=[],opened=[],closed=[],lines=[];
+  globalThis.fetch=async route=>{
+    const id=new URL(route,base).searchParams.get('entryId');asked.push(id);
+    if(!data[id])throw Error('offline');
+    return {json:async()=>({data:data[id]})};
+  };
+  const run=new (async()=>{}).constructor('openTab','closeTab','console',step(['28','27','26','25','24']));
+  const go=()=>run(async url=>{opened.push(url);return {evaluate:(read,arg)=>read(arg)};},async page=>{closed.push(page);},{log:line=>lines.push(line)});
+  globalThis.location={href:base+'manage/statistics/entry/28'};
+  await go();
+  assert.deepEqual(lines,['SOLIO_VIEWS [["28",0],["24",1204]]']);
+  assert.deepEqual(opened,[base+'manage/statistics/entry/28']);
+  globalThis.location={href:'https://accounts.kakao.com/login'};
+  await go();
+  assert.equal(lines[1],'SOLIO_STOP');
+  assert.equal(asked.length,5);
+  assert.equal(closed.length,2);
+});
+test('a busy PC gets one more try for the missing articles only, a login page gets none',async t=>{
   const home=temp(t),dir=path.join(home,'aside','tistory-twoblogs-20261119');
   fs.mkdirSync(dir,{recursive:true});
-  // 여러 글을 한 번에 받으면 시간에 끊기는 가짜 도구. 42는 끝내 안 열리고 40은 로그인 화면으로 넘어간다.
+  // 정해 둔 답을 차례로 돌려주는 가짜 도구. 받은 글 번호를 opened.txt에 적는다.
   fs.writeFileSync(path.join(dir,'mcpd.cjs'),`
     const fs=require('node:fs'),path=require('node:path');
-    const at=name=>path.join(process.argv[2],name);
+    const at=name=>path.join(process.argv[2],name),beside=name=>path.join(__dirname,name);
+    const plan=JSON.parse(fs.readFileSync(beside('plan.json'),'utf8'));
     fs.mkdirSync(at('inbox'));fs.mkdirSync(at('outbox'));fs.writeFileSync(at('mcpd.ready'),'');
     setInterval(()=>{
       if(fs.existsSync(at('inbox/quit')))process.exit(0);
       for(const f of fs.readdirSync(at('inbox')).filter(f=>f.endsWith('.js'))){
         const ids=JSON.parse(fs.readFileSync(at('inbox/'+f),'utf8').match(/const ids=(.*);/)[1]);
         fs.unlinkSync(at('inbox/'+f));
-        fs.appendFileSync(path.join(__dirname,'opened.txt'),ids.join('+')+' ');
-        const text=ids.length>1||ids[0]==='42'?'Error: Timed out after 120000ms':
-          ids[0]==='40'?'SOLIO_STOP\\nSOLIO_VIEWS []':'SOLIO_VIEWS '+JSON.stringify([[ids[0],+ids[0]]]);
-        fs.writeFileSync(at('outbox/tmp'),text);
+        fs.appendFileSync(beside('opened.txt'),ids.join('+')+' ');
+        fs.writeFileSync(at('outbox/tmp'),plan.shift());
         fs.renameSync(at('outbox/tmp'),at('outbox/'+f.replace('.js','.txt')));
       }
     },20);`);
@@ -91,9 +114,18 @@ test('read each article separately, keep the counts already read when one page i
   process.env.HOME=process.env.USERPROFILE=home;
   const {readViews}=require('../tools/솔리오마케팅/조회수.cjs');
   const page=n=>'https://throneandliberty.tistory.com/'+n;
-  const posts=[39,40,41,42,43].map(n=>({url:page(n),date:'2026-12-'+(n-20)}));
-  assert.deepEqual(await readViews(posts),[43,41].map(n=>({url:page(n),views:n})));
-  assert.equal(fs.readFileSync(path.join(dir,'opened.txt'),'utf8'),'43 42 41 40 ');
+  const posts=[41,42].map(n=>({url:page(n),date:'2026-12-'+(n-20)}));
+  for(const [plan,views,opened] of [
+    [['Error: Timed out after 120000ms','SOLIO_VIEWS [["42",7],["41",0]]'],[[42,7],[41,0]],'42+41 42+41 '],
+    [['SOLIO_VIEWS [["42",7]]','SOLIO_VIEWS []'],[[42,7]],'42+41 41 '],
+    [['SOLIO_VIEWS [["42",7],["41",0]]'],[[42,7],[41,0]],'42+41 '],
+    [['SOLIO_STOP'],[],'42+41 '],
+  ]){
+    fs.writeFileSync(path.join(dir,'plan.json'),JSON.stringify(plan));
+    fs.writeFileSync(path.join(dir,'opened.txt'),'');
+    assert.deepEqual(await readViews(posts),views.map(([n,count])=>({url:page(n),views:count})).sort((a,b)=>b.url.localeCompare(a.url)));
+    assert.equal(fs.readFileSync(path.join(dir,'opened.txt'),'utf8'),opened);
+  }
 });
 test('no views changes the next title, never infer a visit or a lead',()=>{
   const {calendar}=require('../tools/솔리오마케팅/편성.cjs');
