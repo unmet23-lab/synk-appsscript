@@ -454,7 +454,7 @@ export function createCompanyApp(options={}) {
     lifecycle.shutdownTask=(async()=>{
       customerHandoff?.stop();
       await Promise.all([
-        planPending, services.scenePending, starterPending, dmRegistration.close(), websiteInquiries.close(),
+        channels.slicesIdle, planPending, services.scenePending, starterPending, dmRegistration.close(), websiteInquiries.close(),
         services.websiteInquiryTick, services.pathCaseTick, pathCases.stop(), pulseAutoReply.stop(), pulseMail.stop(),
         pulseMailOpen.stop(), pulseWaitlist.stop(), socialPublishMedia.stop(), socialPublishing.stop?.(), socialReplies.stop(),
         socialProvider.stopHealth?.(), socialReview.stop(), socialAi.stop(), socialInboxRecovery.stop(),
@@ -570,7 +570,7 @@ export function createCompanyApp(options={}) {
     waitForIdle: async () => {
       await services.socialTick;
       await Promise.all([
-        planPending, services.scenePending, starterPending, services.websiteInquiryTick, services.pathCaseTick,
+        channels.slicesIdle, planPending, services.scenePending, starterPending, services.websiteInquiryTick, services.pathCaseTick,
         services.socialExtras, socialPublishMedia.waitForIdle(), socialPublishing.waitForIdle(), socialReplies.waitForIdle(),
         socialProvider.waitForHealthIdle?.(), socialReview.waitForIdle(), socialDistribution.waitForIdle(),
         socialAi.waitForIdle(), socialInboxProvider.waitForIdle(), channels.queue, services.deliveryCheckTick,

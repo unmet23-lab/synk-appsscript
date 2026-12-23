@@ -61,7 +61,8 @@ for(const route of ['/api/analytics','/api/day','/api/export.csv'])test(`${route
   f.app.store.transaction(()=>{for(let n=0;n<2000;n++){const id='p'+n;f.put('posts',id,{channelId:'own',publishedDate:date,publishedAt:at});f.put('snapshots',id,{postId:id,date,checkedAt:at,views:1});f.put('channelSnapshots',id,{channelId:'own',date,checkedAt:at,followers:1});f.put('hypeObservations',id,{postId:id,channelId:'own',checkedAt:at});}});
   f.reset();const start=performance.now(),result=await f.get(route,'member'),elapsedMs=performance.now()-start;
   t.diagnostic(JSON.stringify({route,posts:2000,...f.metrics,elapsedMs:Number(elapsedMs.toFixed(2))}));assert.equal(result.status,200);
-  assert.deepEqual(f.metrics.byKind,{posts:1,snapshots:1,channelSnapshots:1});assert.equal(f.metrics.parsedRows,6000);assert.equal(f.metrics.transactions,0);
+  // 하루 숫자와 계정 숫자는 메모리에 들고 있는 줄에서 고르므로 DB는 글만 한 번 읽는다.
+  assert.deepEqual(f.metrics.byKind,{posts:1});assert.equal(f.metrics.parsedRows,2000);assert.equal(f.metrics.transactions,0);
 });
 test('existing scheduled cleanup retains the same expiry boundary, eight-day hype retention and orphan removal',async t=>{
   const f=await fixture(t);seed(f);const now=Date.parse(f.at()),future=new Date(now+1).toISOString();
@@ -101,8 +102,8 @@ test('one member report parses only the readable channel inventory and its retai
   f.app.store.get('snapshots','probe-snapshot');
   f.app.store.get('channelSnapshots','probe-channel');
   assert.equal(decoded,3,'the probe observes the real deserializer for all three collections');
-  assert.deepEqual(f.metrics.byKind,{posts:1,snapshots:1,channelSnapshots:1});
-  assert.equal(f.metrics.parsedRows,6,'two own posts, two rows for the live own post, two own channel snapshots');
+  assert.deepEqual(f.metrics.byKind,{posts:1},'daily numbers come from the rows kept in memory, not from another store query');
+  assert.equal(f.metrics.parsedRows,2,'two own posts');
 });
 
 test('unavailable inventory rows stay stored but are excluded from analytics, day and CSV aggregates',async t=>{

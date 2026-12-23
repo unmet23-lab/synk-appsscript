@@ -203,7 +203,7 @@ test('analytics keeps separately recorded same-period exports and screens, keeps
   }
   assert.equal(external.omittedOlder,1);
   assert.equal(rows.some(row=>row.metrics.views===120),false,'a newer null of the same definition keeps the older 120 from coming back');
-  const stored=f.app.store.all(EXTERNAL_OBSERVATION_KIND),again=list=>createExternalObservations({store:{all:kind=>kind===EXTERNAL_OBSERVATION_KIND?list:[]}}).forAnalytics([f.app.store.get('channels',fb)],{start,end:yesterday}).channels[0].observations;
+  const stored=f.app.store.all(EXTERNAL_OBSERVATION_KIND),again=list=>createExternalObservations({store:{view:kind=>kind===EXTERNAL_OBSERVATION_KIND?list:[]}}).forAnalytics([f.app.store.get('channels',fb)],{start,end:yesterday}).channels[0].observations;
   assert.deepEqual(again([...stored].reverse()),rows,'the order the store returns rows in does not change the result');
   const numbered=again(stored.map(row=>row.id===recorded.newerNullViews?{...row,metrics:{views:150,shares:3}}:row)),valuesOf=name=>numbered.find(row=>row.id===recorded[name]).metrics;
   assert.deepEqual([valuesOf('olderCountedViews'),valuesOf('newerNullViews')],[{likes:7},{views:150,shares:3}],'a newer number replaces the older one too, while the older row stays for its own field');
@@ -247,7 +247,7 @@ test('analytics keeps every daily and period row of every account up to the boun
   const served=await f.request('admin',`/api/analytics?start=${start}&end=${yesterday}`);
   assert.equal(served.status,200,JSON.stringify(served.body).slice(0,300));
   assert.deepEqual([count(served.body.externalObservations),served.body.externalObservations.truncated],[accounts.length*perAccount,false],'the 90-day analytics response carries every row');
-  const cap=EXTERNAL_LIMITS.analyticsMax,legit=f.app.store.all(EXTERNAL_OBSERVATION_KIND),memory=rows=>({all:kind=>kind===EXTERNAL_OBSERVATION_KIND?rows:[]});
+  const cap=EXTERNAL_LIMITS.analyticsMax,legit=f.app.store.all(EXTERNAL_OBSERVATION_KIND),memory=rows=>({view:kind=>kind===EXTERNAL_OBSERVATION_KIND?rows:[]});
   const analyze=rows=>createExternalObservations({store:memory(rows)}).forAnalytics([...new Set(rows.map(row=>row.channelId))].map(id=>({id,platform:'synthetic',displayName:id})),{start,end:yesterday});
   const clones=Array.from({length:Math.ceil(cap/legit.length)},(_,copy)=>legit.map(row=>({...row,id:`${row.id}~${copy}`,channelId:`${row.channelId}~${copy}`}))).flat().slice(0,cap);
   const atCap=analyze(clones);

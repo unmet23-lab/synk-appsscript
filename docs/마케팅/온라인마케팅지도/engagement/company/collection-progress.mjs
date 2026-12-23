@@ -213,7 +213,7 @@ export function createCollectionProgress({ store, clock, connected, enqueue, cur
     }
     // 공식 파일은 다시 내려받아도 바이트가 같을 수 있다. 첫 관측 시각을 보존하고 같은 자료인지 기존 기록기가 다시 검증한다.
     let original;
-    if (e.sourceType==='official-export') original=store.all(EXTERNAL_OBSERVATION_KIND)
+    if (e.sourceType==='official-export') original=store.view(EXTERNAL_OBSERVATION_KIND)
       .find(o=>o.channelId===c.id && o.evidenceSha256===e.evidenceSha256 && o.sourceType==='official-export');
     const result=record(user,c,original ? {...e,observedAt:original.observedAt} : e);
     const sources={...row.sources},otherSources={...row.otherSources};

@@ -1,4 +1,4 @@
-import {dateRange, shiftDate, METRICS} from '../analytics.mjs';
+import {dateRange, finish, shiftDate, METRICS} from '../analytics.mjs';
 import {hasWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwnerId} from './workspace-owner.mjs';
 
@@ -11,7 +11,9 @@ export function createAdminWorkspace({store,clock=()=>new Date().toISOString(),r
   const projectAssignments=store.db.prepare(`SELECT json_extract(body,'$.ownerId') AS ownerId,
     json_extract(body,'$.reviewerId') AS reviewerId, json_extract(body,'$.teamId') AS teamId,
     json_extract(body,'$.stage') AS stage FROM documents WHERE kind='clientProjects'`);
-  return function readAdminWorkspace(actor,query=new URLSearchParams()){
+  // report는 결과나, 결과를 조금씩 짓는 generator를 준다. steps는 그 사이마다 yield해 서버가 다른 요청에 차례를 줄 수 있게 한다.
+  const readAdminWorkspace=(actor,query)=>finish(steps(actor,query));readAdminWorkspace.steps=steps;return readAdminWorkspace;
+  function* steps(actor,query=new URLSearchParams()){
     const live=actor?.id&&store.get('users',actor.id);
     if(!live?.active||live.role!=='admin')throw fail('관리자만 직원 현황을 확인할 수 있어요.',403);
     if([...query.keys()].some(key=>!['start','end'].includes(key))||['start','end'].some(key=>query.getAll(key).length>1))throw fail('조회할 시작일과 종료일만 선택해 주세요.');
@@ -22,8 +24,7 @@ export function createAdminWorkspace({store,clock=()=>new Date().toISOString(),r
     dateRange(start,end);
     if(end>today)throw fail('오늘 뒤 날짜는 볼 수 없어요.');
 
-    const result=report(live,new URLSearchParams({start,end}));
-    const metricsById=new Map(result.memberGroups.map(row=>[row.id,row]));
+    // 직원, 채널, 업무와 성과의 바탕 자료를 같은 순간에 읽고 셈만 나눠 한다.
     const people=membersFor(live),users=new Map(store.all('users').map(row=>[row.id,row]));
     const channels=channelsFor(live),companyWork=store.all('companyWork'),projects=projectAssignments.all();
     // 관리자 올리기는 SYNK ID가 이어진 계정만, 회사 주인은 내리지 못한다(관리자 직접부여 설계 4절). 화면이 단추를 고를 때 쓴다.
@@ -34,6 +35,9 @@ export function createAdminWorkspace({store,clock=()=>new Date().toISOString(),r
       const before=accepted.get(row.userId);
       if(!before||String(row.acceptedAt||'')>String(before.acceptedAt||''))accepted.set(row.userId,row);
     }
+    const invitations=workspaceProfiles.list(live);
+    const made=report(live,new URLSearchParams({start,end})),result=typeof made?.next==='function'?yield* made:made;
+    const metricsById=new Map(result.memberGroups.map(row=>[row.id,row]));
 
     const members=people.map(member=>{
       const invitation=accepted.get(member.id),group=metricsById.get(member.id);
@@ -81,7 +85,7 @@ export function createAdminWorkspace({store,clock=()=>new Date().toISOString(),r
         work
       };
     });
-    return {asOf,start,end,members,invitations:workspaceProfiles.list(live),invitationHistoryLimit:100,
+    return {asOf,start,end,members,invitations,invitationHistoryLimit:100,
       definitions:{
         members:result.definitions.members,memberGroupsBasis:result.memberGroupsBasis,
         currentChannels:'채널 목록은 현재 담당과 인계 대기를 구분해 보여 줍니다.',

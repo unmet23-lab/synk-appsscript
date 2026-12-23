@@ -146,7 +146,7 @@ export function createCompanyServices(runtime, channels, features) {
     currentPushSession, writeResponse, send, sendJson, body,
   } = runtime;
   const {
-    visibleChannels, providerConfig, hasConnection, safeChannel, assistantPerformance, report,
+    visibleChannels, providerConfig, hasConnection, safeChannel, assistantPerformance, memberReportSteps,
     collectionCredentialsFor, credentialsFor,
   } = channels;
   const {
@@ -594,7 +594,7 @@ export function createCompanyServices(runtime, channels, features) {
     pathCaseTick=Promise.resolve().then(()=>{pathCases.maintain();return pathCases.liveness();}).catch(()=>{}).finally(()=>{pathCaseTick=null;});
     return pathCaseTick;
   }
-  const readAdminWorkspace=createAdminWorkspace({store,clock,report,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),workspaceProfiles});
+  const readAdminWorkspace=createAdminWorkspace({store,clock,report:memberReportSteps,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),workspaceProfiles});
   const readWorkspaceDirectory=createWorkspaceDirectory(store);
   const crewProfiles=createCrewProfileService({store,clock});
   const crmHub=createCrmHubService({store,clientProjects,websiteInquiries,pathCases,companyWork,pulseMail,pulseMarketing,postPerformance,clock,audit});
@@ -720,7 +720,8 @@ export function createCompanyServices(runtime, channels, features) {
   store.transaction(()=>{for(const c of store.all('channels'))seedOwnership(store,c,migrationAt);});
   // 회사 주인 문서(관리자 직접부여 설계 4절): 비어 있고 활성 관리자가 정확히 한 명이면 부팅 때 한 번 적는다. 여럿이면 적지 않고 관리자 올리기는 닫힌다.
   ensureWorkspaceOwnerAtBoot(store,{clock});
-  for(const run of store.all('runs').filter(x=>['queued','running'].includes(x.status)))store.put('runs',run.id,{...run,status:'interrupted',finishedAt:now(),message:'서버가 다시 켜져 수집이 멈췄어요. 자동으로 다시 시도해요.'});
+  const unfinished=run=>['queued','running'].includes(run?.status);
+  for(const id of store.viewKeys('runs',unfinished)){const run=store.get('runs',id);if(unfinished(run))store.put('runs',id,{...run,status:'interrupted',finishedAt:now(),message:'서버가 다시 켜져 수집이 멈췄어요. 자동으로 다시 시도해요.'});}
   for(const channel of store.all('channels').filter(x=>x.status==='collecting'))store.put('channels',channel.id,{...channel,...planFailure({code:'COLLECTION_INTERRUPTED',retryable:true},channel,clock()),status:'error',lastError:'서버가 다시 켜져 수집이 멈췄어요. 자동으로 다시 시도해요.'});
   for(const channel of store.all('channels').filter(x=>x.recentStatus==='collecting'))store.put('channels',channel.id,{...channel,...recentFields(planFailure({code:'COLLECTION_INTERRUPTED',retryable:true},recentPolicyChannel(channel),clock())),recentStatus:'error',recentLastError:'최근 게시물 수집이 멈춰서 다시 시도해요.'});
   const quoteResponse=createQuoteResponseRoutes({origin,store,websiteInquiries,clock,body,clientAddress});

@@ -89,7 +89,8 @@ function evidenceHash(manifest,relative){
 function memoryStore(channel){
   const kinds=new Map([['channels',new Map([[channel.id,channel]])]]);
   const bag=kind=>{if(!kinds.has(kind))kinds.set(kind,new Map());return kinds.get(kind);};
-  return {get:(kind,id)=>bag(kind).get(id)??null,put:(kind,id,value)=>{bag(kind).set(id,value);},all:kind=>[...bag(kind).values()],transaction:fn=>fn()};
+  const rows=kind=>[...bag(kind).values()]; // 회사 서버의 저장소는 자주 읽는 줄을 view로 준다. 미리 보기에서는 all과 같은 줄이다.
+  return {get:(kind,id)=>bag(kind).get(id)??null,put:(kind,id,value)=>{bag(kind).set(id,value);},all:rows,view:rows,transaction:fn=>fn()};
 }
 async function checkBatch(batch,index,manifest,now){
   const row={index:index+1,accountId:plain(batch)&&typeof batch.accountId==='string'?batch.accountId:null,evidenceSha256:null,observedAt:null,rows:0,status:'ready',code:null};

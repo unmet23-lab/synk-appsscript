@@ -98,7 +98,7 @@ test('team overview respects current role, member visibility and active team lim
   assert.deepEqual((await get()).data.teams.map(team=>team.id),['alpha','empty']);
 });
 
-test('team overview reads each record collection once and filters retention without changing stored data',async t=>{
+test('team overview reads daily numbers from memory and filters retention without changing stored data',async t=>{
   const {get,store,channel,end,baseline}=await fixture(t);
   channel('archived','alpha',['manager'],[4,5,8],[1,2,3],{active:false});
   store.setSecret('channel:archived',{apiKey:'fixture-only-archived'});
@@ -115,7 +115,7 @@ test('team overview reads each record collection once and filters retention with
   const changes=()=>store.db.prepare('SELECT total_changes() AS count').get().count;
   const before=changes(),result=await get();assert.equal(result.status,200);assert.equal(changes(),before);
   assert.equal(result.data.teams.length,43);
-  for(const kind of ['posts','snapshots','channelSnapshots'])assert.equal(reads.get(kind),1,kind);
+  for(const [kind,times] of [['posts',1],['snapshots',0],['channelSnapshots',0]])assert.equal(reads.get(kind)||0,times,kind);
   const alpha=result.data.teams.find(team=>team.id==='alpha');
   assert.equal(alpha.channelCount,5);assert.equal(alpha.connectedCount,1);assert.equal(alpha.postCount,4);
   assert.equal(alpha.metrics.views.latest,158);assert.equal(alpha.metrics.views.stale,1);

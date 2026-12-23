@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { today, hash } from './store.mjs';
 import { normalizeChannelUrl } from './collectors.mjs';
-import { analyze, companyOverview, analyticsCsv, shiftDate, dateRange, METRICS, metricPoint, compareMetric, metricIndex } from '../analytics.mjs';
+import { analyzeSteps, companyOverviewSteps, analyticsCsvSteps, finish, shiftDate, dateRange, METRICS, metricPoint, compareMetric, metricIndex } from '../analytics.mjs';
 import { providers, refreshCredentials } from './oauth.mjs';
 import { canReadChannel,canWriteChannel,canManageOwners,visibleMembers,seedOwnership,recordOwnershipChange,ownerAt } from './organization.mjs';
 import {
@@ -12,11 +14,12 @@ import {
 import { accountCatalog, classifiedChannel } from './account-catalog.mjs';
 import {createExternalObservations,externalCollectionSummary} from './external-observations.mjs';
 import {createCollectionProgress,measuredApiMetrics} from './collection-progress.mjs';
-import { recordsForOwner } from './ownership-report.mjs';
+import { recordsForOwnerSteps } from './ownership-report.mjs';
+import { finishInSlices, jsonSteps } from './response-slices.mjs';
 import { buildHypeFeed } from './hype.mjs';
 import { createDailyTrendsService } from './daily-trends-service.mjs';
-import { buildGrowthSummary } from './growth-summary.mjs';
-import { buildGrowthHistory } from './growth-history.mjs';
+import { buildGrowthSummary, buildGrowthSummarySteps } from './growth-summary.mjs';
+import { buildGrowthHistorySteps } from './growth-history.mjs';
 import { buildContentLeaders } from './content-leaders.mjs';
 import { ownerFirstAdmin } from './workspace-owner.mjs';
 import { hasWorkspaceFeature } from './workspace-access.mjs';
@@ -48,7 +51,7 @@ export { canonicalOf, catalogAccountIds, COLLECTION_RESET, recentFields };
 export function createChannelServices(runtime) {
   const {
     options, lifecycle, legacyMapPath, legacyRecordsPath, backgroundJobsEnabled,
-    channelCollectionEnabled, origin, store, collector, clock, admin, audit, teamFor,
+    channelCollectionEnabled, origin, store, collector, clock, admin, audit, teamFor, session, send, sendJson,
   } = runtime;
 
   const dailyTrends=createDailyTrendsService({store,clock,collector:options.dailyTrendsCollector,fetchImpl:options.dailyTrendsFetch});
@@ -108,15 +111,40 @@ export function createChannelServices(runtime) {
   // 이 모양이 아닌 시작 시각은 오래돼도 남긴다. 밀리초가 없는 값, 시간대가 붙은 값, T 대신 띄어쓰기를 쓴 값, 소문자 z로 끝나는 값, 숫자, 빈 값, 없는 값이 여기에 든다.
   const RUN_RETENTION_MS=14*86400000;let lastMaintenanceAt=0;
   function maintainCollectionRecords(at=clock()){const time=Date.parse(at);if(!Number.isFinite(time)||time-lastMaintenanceAt<3600000)return;purgeExpired(at);store.removeWhere('runs',"json_extract(body,'$.status') IN ('success','partial','error','cancelled','interrupted') AND strftime('%Y-%m-%dT%H:%M:%fZ',julianday(json_extract(body,'$.startedAt')))=json_extract(body,'$.startedAt') AND julianday(json_extract(body,'$.startedAt'))<julianday(?)",new Date(time-RUN_RETENTION_MS).toISOString());lastMaintenanceAt=time;}
-  function purgeExpired(at=clock()){const cutoff=new Date(Date.parse(at)-HYPE_RETENTION_MS).toISOString();store.transaction(()=>{for(const kind of ['snapshots','channelSnapshots','posts','hypeObservations'])store.removeWhere(kind,"json_extract(body,'$.expiresAt') IS NOT NULL AND julianday(json_extract(body,'$.expiresAt'))<=julianday(?)",at);store.removeWhere('hypeObservations',"julianday(json_extract(body,'$.checkedAt')) IS NULL OR julianday(json_extract(body,'$.checkedAt'))<=julianday(?)",cutoff);store.removeWhere('hypeObservations',"IFNULL(json_extract(body,'$.postId'),'') NOT IN (SELECT id FROM documents WHERE kind='posts')");});}
+  const EXPIRED="json_extract(body,'$.expiresAt') IS NOT NULL AND julianday(json_extract(body,'$.expiresAt'))<=julianday(?)";
+  const STALE_HYPE="julianday(json_extract(body,'$.checkedAt')) IS NULL OR julianday(json_extract(body,'$.checkedAt'))<=julianday(?)";
+  const ORPHAN_HYPE="IFNULL(json_extract(body,'$.postId'),'') NOT IN (SELECT id FROM documents WHERE kind='posts')";
+  const hypeCutoff=at=>new Date(Date.parse(at)-HYPE_RETENTION_MS).toISOString();
+  function purgeExpired(at=clock()){const cutoff=hypeCutoff(at);store.transaction(()=>{for(const kind of ['snapshots','channelSnapshots','posts','hypeObservations'])store.removeWhere(kind,EXPIRED,at);store.removeWhere('hypeObservations',STALE_HYPE,cutoff);store.removeWhere('hypeObservations',ORPHAN_HYPE);});}
+  // 배경 정리가 꺼진 서버에서는 화제 화면을 연 때가 만료된 기록을 지우는 유일한 자리다. 예전에는 응답 앞에서 한 번에 지워서, 오래 아무도 열지 않아
+  // 25만 줄이 쌓인 뒤 여는 사람과 그 순간의 모든 고객이 함께 기다려야 했다(2026-12-23). 읽는 쪽은 만료된 줄을 스스로 거르므로 응답 뒤에 조금씩 지운다.
+  // 규칙은 purgeExpired와 같다. 날마다의 숫자와 글은 YouTube 보관 연장과 엇갈려 일부만 남지 않게 한 거래로 지운다(기한이 지난 줄은 메모리에서 먼저 고른다).
+  // 줄이 많은 화제 관측만 한 번에 200줄씩 훑고, 쓴 시간의 네 배를 쉬어 다른 요청이 먼저 지나가게 한다. 큰 응답과 같은 줄에 서서, 짓고 있는 응답이 끝난 뒤에 지우고 요청이 이어져도 밀리지 않는다. 한 시간에 한 번만 시작한다.
+  const SWEEP_ROWS=200,SWEEP_PAUSE_MS=options.expirySweepPauseMs??40;let expirySweep=null,lastSweepAt=-Infinity;
+  function sweepExpired(at=clock()){
+    const time=Date.parse(at);if(expirySweep||lifecycle.stopRequested||!Number.isFinite(time)||time-lastSweepAt<3600000)return;
+    lastSweepAt=time;
+    const inTurn=async(ms,work)=>{await sleep(ms);return takeTurn(()=>lifecycle.stopRequested?null:work());};
+    expirySweep=(async()=>{
+      const late=row=>row.expiresAt!=null&&!(Date.parse(row.expiresAt)>time);
+      const daily=()=>store.transaction(()=>{for(const kind of ['snapshots','channelSnapshots'])store.removeViewed(kind,late,EXPIRED,at);store.removeWhere('posts',EXPIRED,at);return true;});
+      if(!await inTurn(SWEEP_PAUSE_MS,daily))return;
+      for(let after='',spent=0;after!==null;){
+        const step=await inTurn(Math.max(SWEEP_PAUSE_MS,spent*4),()=>{const started=performance.now(),swept=store.sweepWhere('hypeObservations',after,SWEEP_ROWS,`(${EXPIRED}) OR (${STALE_HYPE}) OR (${ORPHAN_HYPE})`,at,hypeCutoff(at));spent=performance.now()-started;return swept;});
+        if(!step)return;after=step.after;
+      }
+    })().catch(()=>{lastSweepAt=-Infinity;console.error('SYNK_COMPANY_EXPIRY_SWEEP_FAILED');}).finally(()=>{expirySweep=null;});
+  }
+  // 메모리에 들고 있는 얼린 줄에서 고른다. 받은 줄은 고치지 않고 {...row}로 옮겨 쓴다.
+  const rowsIn=(kind,field,values)=>{const wanted=new Set(values);return store.view(kind).filter(row=>wanted.has(row[field]));};
   // Reads enforce retention immediately; scheduledTick owns physical expiry cleanup.
   function records(channels){
     const at=Date.parse(clock()),retained=row=>!(row.expiresAt&&Date.parse(row.expiresAt)<=at);
     const channelIds=channels.map(channel=>channel.id);
     const posts=store.allWhere('posts','channelId',channelIds).filter(post=>!post.unavailableAt&&retained(post));
     return {version:1,posts,
-      snapshots:store.allWhere('snapshots','postId',posts.map(post=>post.id)).filter(retained),
-      channelSnapshots:store.allWhere('channelSnapshots','channelId',channelIds).filter(retained)};
+      snapshots:rowsIn('snapshots','postId',posts.map(post=>post.id)).filter(retained),
+      channelSnapshots:rowsIn('channelSnapshots','channelId',channelIds).filter(retained)};
   }
   function selectRecords(source,channels){const ids=new Set(channels.map(c=>c.id)),posts=source.posts.filter(p=>ids.has(p.channelId)),postIds=new Set(posts.map(p=>p.id));return{version:source.version,posts,snapshots:source.snapshots.filter(s=>postIds.has(s.postId)),channelSnapshots:source.channelSnapshots.filter(s=>ids.has(s.channelId))};}
   function assistantPerformance(user,{scope,asOf}){
@@ -139,8 +167,8 @@ export function createChannelServices(runtime) {
     const posts=store.all('posts').filter(post=>channelTeams.has(post.channelId)&&!post.unavailableAt&&post.publishedDate<=end&&retained(post));
     const postIds=new Set(posts.map(post=>post.id));
     for(const post of posts)groups.get(channelTeams.get(post.channelId)).posts.push(post);
-    const postIndex=metricIndex(store.all('snapshots').filter(row=>postIds.has(row.postId)&&retained(row)),'postId');
-    const accountIndex=metricIndex(store.all('channelSnapshots').filter(row=>channelTeams.has(row.channelId)&&retained(row)),'channelId');
+    const postIndex=metricIndex(rowsIn('snapshots','postId',postIds).filter(retained),'postId');
+    const accountIndex=metricIndex(rowsIn('channelSnapshots','channelId',channelTeams.keys()).filter(retained),'channelId');
     const dayBase=shiftDate(end,-1),periodBase=shiftDate(start,-1);
     return {start,end,teams:[...groups.values()].map(group=>{
       const metrics=Object.fromEntries(METRICS.map(({key})=>{
@@ -152,33 +180,59 @@ export function createChannelServices(runtime) {
         postCount:group.posts.length,newPosts:group.posts.filter(post=>post.publishedDate>=start).length,metrics};
     })};
   }
-  function reportSource(user,query,end,{overview=false}={}){
+  // 성과 셈에 쓸 자료를 한 번에 읽는다. 담당자로 거르는 셈은 읽지 않고 이 자료만 쓰므로 ownerSourceSteps가 나눠 한다.
+  function reportInputs(user,query,{overview=false}={}){
     const all=scopedChannels(user,query).map(c=>classifiedChannel(c));const ownerId=['admin','manager'].includes(user.role)?query.get('ownerId'):null;
     const candidates=all.filter(c=>(!query.get('platform')||c.platform===query.get('platform'))&&(!query.get('channel')||c.id===query.get('channel'))&&(!query.get('business')||c.business===query.get('business'))&&(!query.get('country')||c.country===query.get('country')));
     // The overview and selected report share one read and one expiry cutoff.
     const events=store.all('ownershipEvents'),overviewData=overview?records(all):null,raw=overviewData?selectRecords(overviewData,candidates):records(candidates);
-    const selected=ownerId?recordsForOwner(raw,candidates,events,ownerId,end):{records:raw,channels:candidates};
-    const channels=selected.channels;
+    return {all,candidates,ownerId,events,raw,overviewData};
+  }
+  function* ownerSourceSteps({candidates,ownerId,events,raw},end){
+    const {records:data,channels}=ownerId?yield* recordsForOwnerSteps(raw,candidates,events,ownerId,end):{records:raw,channels:candidates};
     const catalog={channels:channels.map(c=>({...c,ready:true,brand:c.displayName,handle:c.handle||'',publicUrl:c.canonicalUrl}))};
-    return {all,candidates,ownerId,events,channels,catalog,data:selected.records,overviewData};
+    return {events,catalog,data};
   }
-  function contentLeaders(user,query){
+  const reportSource=(user,query,end)=>finish(ownerSourceSteps(reportInputs(user,query),end));
+  function* contentLeaderSteps(user,query){
     const date=query.get('date')||query.get('end')||today();dateRange(date,date);if(date>today())throw httpError('오늘 뒤 날짜는 볼 수 없어요.');
-    const {data,catalog,events}=reportSource(user,query,date);
-    return buildContentLeaders(data,catalog,{date,metric:query.get('metric')||'views',mode:query.get('mode')||'change',users:visibleMembers(store,user),ownershipEvents:events});
+    const inputs=reportInputs(user,query),users=visibleMembers(store,user);yield;
+    const {data,catalog,events}=yield* ownerSourceSteps(inputs,date);yield;
+    return buildContentLeaders(data,catalog,{date,metric:query.get('metric')||'views',mode:query.get('mode')||'change',users,ownershipEvents:events});
   }
-  function report(user,query,day=false){
+  // 크루마다 관측 당시 담당했던 기록만 모아 센다. 관리 화면은 이 셈만 쓴다.
+  const MEMBER_BASIS='수집할 때의 담당자로 셌어요. 예전 담당자를 알 수 없는 기록과 담당자가 바뀐 날을 건너는 증감은 크루별 증가량에서 뺐어요. 여럿이 맡은 채널은 사람마다 겹쳐 셀 수 있어요.';
+  const REPORT_DEFINITIONS={basis:'수집 시점의 누적값 차이',missing:'—는 미확인 또는 제공되지 않는 지표입니다.',history:'등록 전 날짜별 실적은 누적값으로 복원하지 않습니다.',members:'관측 당시 담당자에 귀속하며 공동 담당은 크루별 합계에 중복될 수 있습니다. 회사 합계는 채널을 한 번만 셉니다.'};
+  function* memberGroupSteps(members,{data,catalog,events},{start,end}){
+    const groups=[];
+    for(const u of members){
+      yield;const mine=yield* recordsForOwnerSteps(data,catalog.channels,events,u.id,end),item=yield* analyzeSteps(mine.records,{channels:mine.channels},{start,end},{summaryOnly:true});
+      groups.push({id:u.id,name:u.name,active:u.active,teamId:u.teamId,channelCount:mine.channels.length,metrics:item.metrics});
+    }
+    return groups;
+  }
+  function reportPeriod(query,day=false){
     const end=query.get('date')||query.get('end')||today();const start=day?end:query.get('start')||shiftDate(end,-29);
-    dateRange(start,end);if(end>today())throw httpError('오늘 뒤 날짜는 볼 수 없어요.');
-    const {all,candidates,ownerId,events,catalog,data,overviewData}=reportSource(user,query,end,{overview:true}),result=analyze(data,catalog,{start,end,business:query.get('business')||'',country:query.get('country')||''});
+    dateRange(start,end);if(end>today())throw httpError('오늘 뒤 날짜는 볼 수 없어요.');return {start,end};
+  }
+  function* memberReportSteps(user,query){
+    const period=reportPeriod(query),source=reportSource(user,query,period.end);
+    return {memberGroups:yield* memberGroupSteps(visibleMembers(store,user),source,period),memberGroupsBasis:MEMBER_BASIS,definitions:REPORT_DEFINITIONS};
+  }
+  // 읽기는 처음에 한 번에 하고, 셈은 조금씩 나눠 한다. 성과 화면을 여는 동안 다른 직원과 고객의 요청이 사이사이 지나간다(2026-12-23).
+  function* reportSteps(user,query,day=false){
+    const {start,end}=reportPeriod(query,day);
+    const inputs=reportInputs(user,query,{overview:true}),{all,candidates,ownerId,overviewData}=inputs,members=visibleMembers(store,user);
+    const observedSteps=externalObservations.forAnalyticsSteps(ownerId?candidates.filter(c=>(c.ownerIds||[]).includes(ownerId)):candidates,{start,end});yield;
+    const {events,catalog,data}=yield* ownerSourceSteps(inputs,end);
+    const result=yield* analyzeSteps(data,catalog,{start,end,business:query.get('business')||'',country:query.get('country')||''});
     result.unassignedChannelCount=all.filter(c=>c.business==='UNASSIGNED'&&(!query.get('platform')||c.platform===query.get('platform'))&&(!query.get('channel')||c.id===query.get('channel'))).length;
-    if(query.get('growth')==='1')result.growth=buildGrowthSummary(data,catalog,{asOf:end});
-    if(query.get('history')==='1')result.history=buildGrowthHistory(data,catalog,{asOf:end,selectionStart:query.get('historyStart')||undefined,selectionEnd:query.get('historyEnd')||undefined});
-    const groups=result.groups('channel');
-    const users=visibleMembers(store,user);
-    const memberGroups=users.map(u=>{const mine=recordsForOwner(data,catalog.channels,events,u.id,end);const item=analyze(mine.records,{channels:mine.channels},{start,end},{summaryOnly:true});return {id:u.id,name:u.name,active:u.active,teamId:u.teamId,channelCount:mine.channels.length,metrics:item.metrics};});
+    if(query.get('growth')==='1')result.growth=yield* buildGrowthSummarySteps(data,catalog,{asOf:end});
+    if(query.get('history')==='1')result.history=yield* buildGrowthHistorySteps(data,catalog,{asOf:end,selectionStart:query.get('historyStart')||undefined,selectionEnd:query.get('historyEnd')||undefined});
+    const groups=yield* result.groupSteps('channel'),memberGroups=yield* memberGroupSteps(members,{data,catalog,events},{start,end});
     const overviewCatalog={channels:all.map(c=>({...c,ready:true,brand:c.displayName,publicUrl:c.canonicalUrl}))};
-    return {...result,groups,memberGroups,externalObservations:externalObservations.forAnalytics(ownerId?candidates.filter(c=>(c.ownerIds||[]).includes(ownerId)):candidates,{start,end}),memberGroupsBasis:'수집할 때의 담당자로 셌어요. 예전 담당자를 알 수 없는 기록과 담당자가 바뀐 날을 건너는 증감은 크루별 증가량에서 뺐어요. 여럿이 맡은 채널은 사람마다 겹쳐 셀 수 있어요.',overview:companyOverview(overviewData,overviewCatalog,end),_csv:()=>analyticsCsv(result),scope:{...result.scope,ownerId:ownerId||'',teamId:scopeTeamId(user,query)||'',scope:query.get('scope')||'all'},definitions:{basis:'수집 시점의 누적값 차이',missing:'—는 미확인 또는 제공되지 않는 지표입니다.',history:'등록 전 날짜별 실적은 누적값으로 복원하지 않습니다.',members:'관측 당시 담당자에 귀속하며 공동 담당은 크루별 합계에 중복될 수 있습니다. 회사 합계는 채널을 한 번만 셉니다.'}};
+    const observed=yield* observedSteps,overview=yield* companyOverviewSteps(overviewData,overviewCatalog,end);
+    return {...result,groups,memberGroups,externalObservations:observed,memberGroupsBasis:MEMBER_BASIS,overview,_csvSteps:()=>analyticsCsvSteps(result),scope:{...result.scope,ownerId:ownerId||'',teamId:scopeTeamId(user,query)||'',scope:query.get('scope')||'all'},definitions:REPORT_DEFINITIONS};
   }
   function saveCollection(channel,result,runId,withinTransaction=false,mode='full'){
     const live=store.get('channels',channel.id);
@@ -249,8 +303,8 @@ export function createChannelServices(runtime) {
         renewedPosts.add(id);
       }
       // 소유자 확인 YouTube의 보관 기한 연장. 게시물마다 snapshots 전체를 읽던 것을 한 번 읽기로 바꿨다(10-20: 3만 행·60편에서 9초 멈춤).
-      if(mode==='full'&&channel.platform==='youtube'&&result.coverage?.ownerAuthorized){for(const old of store.all('snapshots'))if(renewedPosts.has(old.postId)&&old.source==='api:youtube')store.put('snapshots',old.id,{...old,expiresAt});}
-      if(mode==='full'&&channel.platform==='youtube'&&result.coverage?.ownerAuthorized)for(const old of store.all('channelSnapshots').filter(s=>s.channelId===channel.id&&s.source==='api:youtube'))store.put('channelSnapshots',old.id,{...old,expiresAt});
+      if(mode==='full'&&channel.platform==='youtube'&&result.coverage?.ownerAuthorized){for(const old of store.view('snapshots'))if(renewedPosts.has(old.postId)&&old.source==='api:youtube')store.put('snapshots',old.id,{...old,expiresAt});}
+      if(mode==='full'&&channel.platform==='youtube'&&result.coverage?.ownerAuthorized)for(const old of store.view('channelSnapshots').filter(s=>s.channelId===channel.id&&s.source==='api:youtube'))store.put('channelSnapshots',old.id,{...old,expiresAt});
       if(mode==='full'&&result.coverage?.inventoryComplete===true){const seen=new Set(result.posts.map(p=>`${channel.id}:${p.externalId}`));for(const old of store.all('posts'))if(old.channelId===channel.id&&old.source?.startsWith('api:')&&!seen.has(old.id)&&!old.unavailableAt)store.put('posts',old.id,{...old,unavailableAt:stamp});}
       const run=store.get('runs',runId);store.put('runs',runId,{...run,status:complete?'success':'partial',finishedAt:stamp,message:result.warnings?.join(' · ')||`콘텐츠 ${result.posts.length}개를 확인했어요`,postCount:result.posts.length,coverage:result.coverage,measuredMetrics:measuredApiMetrics(result)});
     };
@@ -355,11 +409,22 @@ export function createChannelServices(runtime) {
       }catch{}
     }
   }
-  function hypeFeed(user,query){
-    const at=clock();purgeExpired(at);
-    const channels=scopedChannels(user,query).filter(c=>c.active!==false),ids=new Set(channels.map(c=>c.id));
-    const posts=store.all('posts').filter(p=>ids.has(p.channelId)&&!p.unavailableAt),postIds=new Set(posts.map(p=>p.id));
-    const observations=store.all('hypeObservations').filter(o=>ids.has(o.channelId)&&postIds.has(o.postId));
+  function* hypeFeedSteps(user,query){
+    const version=()=>[store.outsideVersion(),...['channels','posts','hypeObservations'].map(kind=>store.generation(kind))].join('/');
+    // 화제는 최근 7일에 올린 글의 관측만 본다(buildHypeFeed). 그 글들의 관측만 글마다 골라 읽고 사이사이 다른 요청에 차례를 준다. 예전에는 31만 줄을 모두 읽었다.
+    // 읽는 사이 채널, 글, 관측이 바뀌었으면(연결을 끊으면 그 채널의 관측을 한꺼번에 지운다) 기준 시각부터 다시 잡아 처음부터 읽는다. 세 번째에는 쉬지 않고 한 거래 안에서 읽는다.
+    const readSteps=function*(){
+      const at=clock(),time=Date.parse(at),channels=scopedChannels(user,query).filter(c=>c.active!==false),observations=[],ids=new Set(channels.map(c=>c.id));
+      const posts=store.all('posts').filter(p=>ids.has(p.channelId)&&!p.unavailableAt&&!(p.expiresAt&&Date.parse(p.expiresAt)<=time));
+      for(const post of posts){
+        const published=Date.parse(post.publishedAt);if(!(published<=time&&published>=time-HYPE_RECENT_MS))continue;
+        for(const row of store.under('hypeObservations',post.id))if(row.postId===post.id&&ids.has(row.channelId))observations.push(row);
+        yield;
+      }
+      return {at,channels,posts,observations};
+    };
+    let read;for(let tries=0;tries<2&&!read;tries++){const before=version(),made=yield* readSteps();if(version()===before)read=made;}
+    const {at,channels,posts,observations}=read||store.transaction(()=>finish(readSteps()));
     const settings=store.get('settings','company'),safe=channels.map(c=>({...c,connected:hasConnection(c)}));
     const connected=safe.filter(c=>c.connected),busy=connected.filter(c=>inflight.has(c.id));
     const backoffs=connected.flatMap(c=>{const failure=c.recentFailureKind?recentPolicyChannel(c):c;return failure.failureKind?[{channelId:c.id,kind:failure.failureKind,code:failure.failureCode||null,nextRetryAt:failure.nextRetryAt||null,requiresReconnect:failure.requiresReconnect===true}]:[];});
@@ -480,12 +545,31 @@ export function createChannelServices(runtime) {
       audit(user,'import-legacy',`${added.length} channels`);return {added:added.length,skipped};});
   }
 
+  // 성과와 화제처럼 셈이 많은 응답은 짧게 끊어 만들며 사이사이 다른 요청에 차례를 준다. 한꺼번에 여러 벌을 짓지 않게 하나씩 차례로 만든다.
+  // 만드는 사이 로그아웃하거나 볼 수 있는 채널이 바뀌었으면 보내지 않고, 지금 권한으로 다시 만든다(social-routes의 답글함 응답과 같은 약속).
+  let reportTurn=Promise.resolve();
+  const takeTurn=work=>{const turn=reportTurn.then(work);reportTurn=turn.then(()=>{},()=>{});return turn;};
+  const reportAccess=id=>{const live=store.get('users',id);return JSON.stringify([live,live?visibleChannels(live).map(c=>[c.id,canReadChannel(live,c)]):[]]);};
+  async function sendInSlices(req,res,auth,stepsFor,type='application/json; charset=utf-8'){
+    const json=type.startsWith('application/json');
+    const authorize=()=>{if(lifecycle.stopRequested)throw httpError('서버가 종료 중입니다.',503);const latest=session(req);if(!latest||latest.hash!==auth.hash||latest.user.id!==auth.user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);return latest.user;};
+    for(let tries=0;tries<3;tries++){
+      let access;
+      const build=()=>{if(res.destroyed)return null;const live=authorize();access=reportAccess(live.id);return finishInSlices(function*(){const made=yield* stepsFor(live);return json?yield* jsonSteps(made):made;}(),{abandoned:()=>res.destroyed||lifecycle.stopRequested});};
+      const made=await takeTurn(build),still=()=>reportAccess(authorize().id)===access;
+      if(res.destroyed)return;
+      if(json?await sendJson(res,200,made,still):still()){if(!json)send(res,200,made,type);return;}
+    }
+    throw httpError('계정 권한이 방금 바뀌었어요. 잠시 후 새로고침해 주세요.',409);
+  }
+
   return {
     dailyTrends, externalObservations, collectionProgress, pending, visibleChannels, channelFor,
     connection, providerConfig, hasConnection, disconnectChannel, namedUsers, safeChannel,
     scopedChannels, completeHandoff, changeOwners, providerStates, records, assistantPerformance,
-    teamOverview, contentLeaders, report, saveCollection, collectionCredentialsFor, credentialsFor,
-    enqueueCollection, scheduledTick, hypeFeed, legacyRowIdForChannel, importLegacy,
+    teamOverview, contentLeaderSteps, report:(user,query,day)=>finish(reportSteps(user,query,day)), reportSteps, memberReportSteps, saveCollection, collectionCredentialsFor, credentialsFor,
+    enqueueCollection, scheduledTick, hypeFeedSteps, sweepExpired, sendInSlices, legacyRowIdForChannel, importLegacy,
     get queue() { return queue; },
+    get slicesIdle() { return Promise.all([expirySweep,reportTurn]); },
   };
 }

@@ -33,7 +33,7 @@ export function createReads(runtime, channels, services, serveStatic) {
   const {
     dailyTrends, externalObservations, collectionProgress, pending, visibleChannels, channelFor,
     connection, providerConfig, namedUsers, safeChannel, scopedChannels, completeHandoff,
-    providerStates, records, teamOverview, contentLeaders, report, saveCollection, hypeFeed,
+    providerStates, records, teamOverview, contentLeaderSteps, reportSteps, saveCollection, hypeFeedSteps, sweepExpired, sendInSlices,
   } = channels;
   const {
     content, creativeResearchEvents, researchEventAuth, creativeResearch, creativeResearchSync,
@@ -172,7 +172,7 @@ export function createReads(runtime, channels, services, serveStatic) {
     if(method==='GET'&&path.startsWith('/api/')){if(!user)throw httpError('먼저 로그인해 주세요.',401);
       if(path==='/api/admin-workspace'){
         if(demoRequest)throw httpError('관리자 화면은 실제 작업실에서 확인해 주세요.',403);
-        return send(res,200,readAdminWorkspace(user,url.searchParams));
+        return await sendInSlices(req,res,auth,live=>readAdminWorkspace.steps(live,url.searchParams));
       }
       if(path==='/api/admin/overview'){
         if(demoRequest||url.search)throw httpError('관리자 계기판은 실제 작업실에서 확인해 주세요.',403);
@@ -391,7 +391,7 @@ export function createReads(runtime, channels, services, serveStatic) {
       if(path==='/api/research-production'){if(demoRequest||url.search)throw httpError('실제 작업실에서 제작할 양식을 확인해 주세요.');return send(res,200,researchProduction.workspace(user));}
       const studioDetail=path.match(/^\/api\/studio-productions\/([^/]+)$/);
       if(studioDetail)return send(res,200,studio.production(user,studioDetail[1]));
-      if(path==='/api/hype')return send(res,200,hypeFeed(user,url.searchParams));
+      if(path==='/api/hype'){await sendInSlices(req,res,auth,live=>hypeFeedSteps(live,url.searchParams));sweepExpired();return;}
       if(path==='/api/content-workspace')return send(res,200,content.workspace(user));
       const contentShareTargets=path.match(/^\/api\/content-drafts\/([^/]+)\/share-targets$/);
       if(contentShareTargets){
@@ -429,9 +429,9 @@ export function createReads(runtime, channels, services, serveStatic) {
       }
       const historyRoute=path.match(/^\/api\/channels\/([^/]+)\/history$/);
       if(historyRoute){const c=channelFor(user,historyRoute[1]),events=store.all('ownershipEvents').filter(e=>e.channelId===c.id).sort((a,b)=>a.effectiveAt.localeCompare(b.effectiveAt)||(a.sequence||0)-(b.sequence||0)).map(e=>({...e,beforeOwners:namedUsers(e.beforeOwnerIds),afterOwners:namedUsers(e.afterOwnerIds),actor:e.actorId?namedUsers([e.actorId])[0]:null}));return send(res,200,{events,handoffs:store.all('handoffs').filter(h=>h.channelId===c.id).map(h=>({...h,fromOwners:namedUsers(h.fromOwnerIds),toOwners:namedUsers(h.toOwnerIds)})),baselineAt:events.find(e=>e.baseline)?.effectiveAt||null});}
-      if(path==='/api/day'&&url.searchParams.get('leaders')==='1')return send(res,200,contentLeaders(user,url.searchParams));
-      if(path==='/api/analytics'||path==='/api/day')return send(res,200,report(user,url.searchParams,path==='/api/day'));
-      if(path==='/api/export.csv'){res.setHeader('Content-Disposition','attachment; filename="synk-company-growth.csv"');return send(res,200,report(user,url.searchParams)._csv(),'text/csv; charset=utf-8');}
+      if(path==='/api/day'&&url.searchParams.get('leaders')==='1')return await sendInSlices(req,res,auth,live=>contentLeaderSteps(live,url.searchParams));
+      if(path==='/api/analytics'||path==='/api/day')return await sendInSlices(req,res,auth,live=>reportSteps(live,url.searchParams,path==='/api/day'));
+      if(path==='/api/export.csv'){res.setHeader('Content-Disposition','attachment; filename="synk-company-growth.csv"');return await sendInSlices(req,res,auth,function*(live){const made=yield* reportSteps(live,url.searchParams);return yield* made._csvSteps();},'text/csv; charset=utf-8');}
       throw httpError('요청을 찾을 수 없습니다.',404);
     }
     return serveStatic(req, res, { url, path, method });
