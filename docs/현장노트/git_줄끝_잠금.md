@@ -1063,3 +1063,11 @@ ode_modules`)에만 있어서 `esbuild`를 못 찾는다. 바쁜 PC에서는 관
 - 원인: 봉인은 바이트 SHA-256인데, 기록을 쓴 회차 사본은 전역 `core.autocrlf=true`라 CRLF, 운영 사본은 저장소 설정 false라 LF다. `tr -d '\r'` 대조로 내용은 같았다.
 - 고침: `tools/lib/최종확인.js` 자산상태가 글 자산(자료 · 게시글)은 줄끝을 CRLF/LF로 바꾼 판의 크기 · 해시도 견준다(7347f59cb, 시험 `tests/최종확인대기.test.js` 「줄끝만 다르면」). 영상 · 표지는 그대로 바이트로 본다.
 - 다시 확인: 운영 사본에서 `node tools/최종확인.js <편>`이 「등록 가능」이고 작업실 등록이 된다(12-09 두 편 네 판 등록).
+
+<a id="preserved-copy-half-removed-1223"></a>
+
+### 붐비는 PC에서 보존 사본 지우기가 15분에 끊기면 반쪽 폴더가 남고, 정리 도구가 그 뒤로 계속 남긴다 (2026-12-23 Claude)
+- 증상: `tools/클로드예약/보존사본정리.js --실행`이 12GB 사본에서 「git worktree remove가 거절함」으로 끝난다. 폴더에는 `.git` 없이 파일 29,388개(3.63GB)가 남고 `git worktree list --porcelain`에는 `prunable gitdir file points to non-existent location`이 붙는다.
+- 원인: 오류 글이 비어 있고 도구가 이 명령에 준 한도가 15분이라, 거절이 아니라 시간 초과로 끊긴 것으로 본다(당시 CPU 100%). git은 `.git`을 먼저 지우므로 다음 점검의 `inspect`가 바깥 공용 작업본의 가지를 읽어 「git 상태를 확인하지 못함」으로 남긴다. 이 부분은 코드로 읽은 것이고 다음 점검에서 겪은 것은 아니다.
+- 고침: 이 사본만 손으로 마저 지웠다. `D:\SYNK_정리대기\<날짜>_예약보존결과물\<사본>`의 `미커밋상태.txt` 줄마다 챙긴 파일이 있는지 보고, 폴더 안에 연결(junction, symlink)이 없는 것을 확인한 뒤 폴더를 지우고 `git worktree remove --force <자리>`로 장부에서 그 하나만 뺐다. `git worktree prune`은 다른 세션의 사본까지 뺄 수 있어 쓰지 않는다. 도구는 아직 그대로다.
+- 다시 확인: `git worktree list --porcelain`에 `_warm_pool-preserved`가 없고 그 폴더가 비어 있다.
