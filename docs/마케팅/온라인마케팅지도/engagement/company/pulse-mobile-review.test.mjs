@@ -1,7 +1,9 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {projectView,mediaView} from './public/pulse-app/views.mjs';
 import {customerClientCloseout} from './client-closeout.mjs';
+import {stampMoment} from './public/pulse-app/film-review.mjs';
 
 const originalLocation=globalThis.location;
 before(()=>{globalThis.location={origin:'https://pulse.example.test'};});
@@ -162,4 +164,69 @@ test('strategy reconfirmation and kickoff readiness retain priority after previe
   strategy.confirmation={strategyRevision:3,current:true};
   s.project.kickoff={enabled:true,status:'waiting'};
   assert.match(nextBanner(s),/제작 전에 준비할 자료가 있어요/);
+});
+
+// 의견 칸을 누르면 그 순간의 시간을 넣는다. 의견 초안(app.mjs)과 체험의 의견 칸(film-review.mjs)이 stampMoment 하나를 쓴다.
+function noteBox({itemId='',type='hidden',value='',text=''}={}){
+  const seconds={type,value,sent:0,dispatchEvent(event){assert.equal(event.type,'input');this.sent++;}};
+  return {seconds,value:text,form:{dataset:{itemId},elements:{seconds}}};
+}
+const film=(currentTime,readyState=4)=>({currentTime,readyState,paused:false,pause(){this.paused=true;}});
+
+test('a note on the very first frame keeps 0:00; only a film that has not loaded leaves the time open',()=>{
+  const first=noteBox(),start=film(0);assert.equal(stampMoment(first,start),true);assert.equal(first.seconds.value,'0');assert.equal(first.seconds.sent,1);assert.equal(start.paused,true);
+  const later=noteBox();stampMoment(later,film(7.26));assert.equal(later.seconds.value,'7.3');
+  const unloaded=noteBox();assert.equal(stampMoment(unloaded,film(0,0)),false);assert.equal(unloaded.seconds.value,'');
+  const photo=noteBox();assert.equal(stampMoment(photo,null),false);assert.equal(photo.seconds.value,'','a photo has no moment');
+});
+
+test('coming back to an empty box takes the moment on screen now; a written note and a chosen time stay put',()=>{
+  const video=film(0),box=noteBox();stampMoment(box,video);assert.equal(box.seconds.value,'0');
+  video.currentTime=8;stampMoment(box,video);assert.equal(box.seconds.value,'8','눌렀다가 쓰지 않고 더 본 뒤 다시 누르면 지금 장면이다');
+  box.value='자막이 늦어요';video.currentTime=12;stampMoment(box,video);assert.equal(box.seconds.value,'8','쓰던 의견의 시간은 바꾸지 않는다');
+  const typed=noteBox({type:'number',value:'5'});stampMoment(typed,film(9));assert.equal(typed.seconds.value,'5','직접 적은 시간은 그대로다');
+});
+
+test('a note on the whole film stays on the whole film when it is edited or written before the film loads',()=>{
+  for(const at of [0,8])for(const text of ['전체적으로 밝게 해 주세요','']){
+    const whole=noteBox({itemId:'n1',text}),playing=film(at);assert.equal(stampMoment(whole,playing),false);
+    assert.equal(whole.seconds.value,'');assert.equal(whole.seconds.sent,0);assert.equal(playing.paused,false);
+  }
+  const saved=noteBox({itemId:'n1',value:'3',text:'자막'});stampMoment(saved,film(8));assert.equal(saved.seconds.value,'3');
+  const early=noteBox({text:'먼저 쓴 글'});stampMoment(early,film(8));assert.equal(early.seconds.value,'','영상을 읽기 전에 쓴 글은 「전체」로 남는다');
+});
+
+test('the draft box and the demo box both stamp through the one rule',()=>{
+  const app=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8').split(/\r?\n/).filter(line=>line.startsWith("document.addEventListener('focusin',")&&line.includes('data-form="round-draft"'));
+  assert.equal(app.length,1);
+  const seen=[],video=film(3),area={matches:selector=>selector==='form[data-form="round-draft"] textarea[name="text"]'};let focus=null;
+  new Function('document','stampMoment',app[0])({addEventListener:(type,run)=>{assert.equal(type,'focusin');focus=run;},querySelector:selector=>selector==='#review-video'?video:null},(...args)=>seen.push(args));
+  focus({target:area});focus({target:{matches:()=>false}});assert.deepEqual(seen,[[area,video]]);
+  const review=readFileSync(new URL('./public/pulse-app/film-review.mjs',import.meta.url),'utf8');
+  assert.match(review,/host\.addEventListener\('focusin',event=>\{\s*if\(event\.target\?\.matches\?\.\('form\[data-form="feedback"\] textarea\[name="text"\]'\)\)stampMoment\(event\.target,video\);\s*\},\{signal\}\);/);
+});
+
+test('남긴 의견은 저장 뒤 칸에 되살아나지 않는다: 다시 그리며 나온 change는 받지 않고, 새로 친 글은 지킨다',async()=>{
+  const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm');
+  const src=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
+  const drafts=new Map(),form={dataset:{form:'round-draft',itemId:''},elements:[],closest:()=>null},scope={querySelectorAll:()=>[form]};
+  const ctx={drafts,draftKey:()=>'round',addProductionDraftReset:()=>{},s:{mode:'customer'}};
+  runInNewContext(src.slice(src.indexOf('function remember(event)'),src.indexOf('function clearDraft('))+src.match(/function clearDraft[^\n]+/)[0],ctx);
+  const field=(name,type)=>({name,type,value:'',closest:q=>q==='form[data-form]'?form:null});
+  const text=field('text','textarea'),rest=[['kind','select-one','must'],['day','date','2027-01-04'],['seconds','number','8'],['choice','radio','a']].map(([name,type,value])=>({node:field(name,type),value}));form.elements=[text,...rest.map(row=>row.node)];
+  const say=(type,target,value)=>{if(value!==undefined)target.value=value;ctx.remember({type,target});};
+  // 남기는 사이 칸에서 초점이 빠져도(change) 같은 글이면 초안 번호가 오르지 않아, 저장 뒤 그대로 비워진다
+  say('input',text,'자막을 키워 주세요');const sent=drafts.get('round').revision;
+  say('change',text);assert.equal(drafts.get('round').revision,sent);
+  ctx.clearDraft('round',sent);assert.equal(drafts.size,0);
+  // 비운 뒤 다시 그리며 나온 change는 버리고, 새 칸은 빈 채로 남는다
+  say('change',text);assert.equal(drafts.size,0);
+  text.value='';ctx.restore(scope);assert.equal(text.value,'');
+  // 남기는 사이 이어서 친 글은 새 초안이라 비우지 않는다
+  say('input',text,'하나');const first=drafts.get('round').revision;say('input',text,'하나 더');ctx.clearDraft('round',first);
+  assert.equal(drafts.get('round').values.text,'하나 더');
+  // 고르는 칸, 날짜, 숫자, 파일과 체크는 지금처럼 change만으로도 기억한다
+  for(const {node,value} of rest){drafts.clear();say('change',node,value);assert.equal(drafts.get('round').values[node.name],value,node.type);}
+  const file={...field('files','file'),files:[{name:'a.jpg'}]};form.elements=[file];drafts.clear();ctx.remember({type:'change',target:file});assert.equal(drafts.get('round').values.files[0].name,'a.jpg');
+  const tick={...field('ok','checkbox'),value:'yes',checked:true};form.elements=[tick];drafts.clear();ctx.remember({type:'change',target:tick});assert.equal(drafts.get('round').values.ok[0],'yes');
 });

@@ -63,7 +63,9 @@ const EN=Object.freeze({
   '접수':'Received','협의':'In discussion','제작':'In production','고객 확인':'Your review','납품':'Delivered','보관':'Archived',
   // 기본 다음 할 일(client-projects.mjs가 저장하는 문장 — 손님 보기에서만 옮긴다)
   '승인 감사해요. 이제 최종본과 사용 안내를 준비할게요.':'Thanks for approving. We’re now preparing the final film and usage notes.',
+  // 앞 줄은 12-24 전에 저장된 프로젝트의 말이다. 저장된 글로 찾으므로 둘 다 둔다.
   '최종본과 사용 안내를 보내 드렸어요. 궁금한 점은 후속 문의에 남겨 주세요.':'We’ve sent the final film and usage notes. Send any questions as a follow-up message.',
+  '최종본과 사용 안내를 보내 드렸어요. 궁금한 점은 「담당자에게 묻기」에 남겨 주세요.':'We’ve sent the final film and usage notes. Use “Ask your producer” for any questions.',
   '새 시안을 보시고 의견이나 승인을 남겨 주세요.':'Take a look at the new preview and leave notes or approve it.',
   '접수 내용을 보고 일정과 범위를 고객과 정해요.':'We’ll review your request and agree on timing and scope with you.',
   // 담당자 이름(영문 표시 이름이 없을 때)

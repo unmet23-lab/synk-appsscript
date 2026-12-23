@@ -222,7 +222,8 @@ const pausedKey=paused=>!paused?'':paused.state==='full'?JSON.stringify(['full',
 // data-key: 처음부터 쉬는 채로 그려진 화면이 그 상태에서 시작하게(mountEntry) 그린 안내의 열쇠를 적어 둔다. tabindex: 단추가 사라질 때 초점을 받을 자리.
 const pausedSlot=(paused,works=false,door=false)=>`<div class="sx-paused" data-paused${works?' data-paused-works':''}${door?' data-paused-door':''} data-in tabindex="-1" data-key="${esc(pausedKey(paused))}"${paused?'':' hidden'}>${paused?pausedInner(paused,works,door):''}</div>`;
 // 화면 읽기에 한 번 알릴 말(머리 한 줄 + 다시 여는 날). 눈에 보이는 안내 칸 둘이 아니라 늘 있는 칸 하나(data-paused-say)가 읽는다.
-const pausedSay=paused=>`${pausedHead(paused)}. ${pausedWhen(paused)}`;
+// 이미 방이 있는 손님은 첫 화면을 보지 못해, 새 의뢰를 눌렀을 때의 알림(app.mjs openBackend)도 이 말을 쓴다.
+export const pausedSay=paused=>`${pausedHead(paused)}. ${pausedWhen(paused)}`;
 // 접수 상태를 이미 그려진 첫 화면에 옮긴다 — mountEntry의 update가 부른다(앱은 첫 화면을 그린 뒤에 접수 상태를 읽는다). state는 {resume,paused,key}이고
 // 같은 안내는 다시 그리지 않는다(읽던 자리 · 초점을 지킨다). 쓰던 의뢰서가 있으면 쉬는 중이어도 단추(이어 쓰기)를 둔다.
 // 단추와 안내는 같은 차례로 짝을 이룬다(1쪽 · 끝 쪽). 사라지는 쪽에 초점이 있었으면 그 자리에 새로 선 쪽으로 옮긴다(초점이 문서 처음으로 떨어지지 않게).

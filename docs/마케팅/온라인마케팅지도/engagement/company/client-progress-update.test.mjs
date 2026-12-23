@@ -123,6 +123,14 @@ test('delivery and receipt completion binds the latest approved preview and enti
   f.update(row=>row.versions.push(preview({label:'새 미승인 시안'})));assert.doesNotMatch(section(f.view(),'completed'),/시안 고객 승인 완료|최종 파일 등록 완료|고객이 받았다고 했나 완료/);assert.doesNotMatch(section(f.view(),'customer'),/파일과 안내 확인했어요/);
 });
 
+test('once the receipt is in, the stored delivery line is not repeated as a next step, in the old wording or the new',async t=>{
+  for(const nextStep of ['최종본과 사용 안내를 보내 드렸어요. 궁금한 점은 「담당자에게 묻기」에 남겨 주세요.','최종본과 사용 안내를 보내 드렸어요. 궁금한 점은 후속 문의에 남겨 주세요.']){
+    const f=await fixture(t),approved=preview({approvedAt:at}),final={id:randomUUID(),kind:'final',label:'현재 최종 영상',approvedPreviewId:approved.id,url:'https://example.test/final',guide:'공개 안내',createdAt:at};
+    const row=f.update(row=>{row.stage='delivered';row.versions=[approved,final];row.nextStep=nextStep;});assert.match(section(f.view(),'schedule'),/프로젝트에 기록된 다음 단계/);
+    row.deliveryReceipts=[{id:randomUUID(),deliveryKey:clientDeliveryIdentity(row).deliveryKey,actor:'customer',confirmedAt:later}];f.store.put('clientProjects',row.id,row);assert.doesNotMatch(section(f.view(),'schedule'),/프로젝트에 기록된 다음 단계/);
+  }
+});
+
 test('staff receipt metadata, internal closure and manual delivered stage cannot manufacture customer completion',async t=>{
   const f=await fixture(t),approved=preview({approvedAt:at});let row=f.update(row=>{row.stage='delivered';row.versions=[approved,{id:randomUUID(),kind:'final',approvedPreviewId:approved.id,label:'공개 최종본',createdAt:at}];row.closureHistory=[{note:'PRIVATE-CLOSURE'}];});
   row.deliveryReceipts=[{deliveryKey:clientDeliveryIdentity(row).deliveryKey,actor:'staff',confirmedAt:at}];f.store.put('clientProjects',row.id,row);assert.doesNotMatch(section(f.view(),'completed'),/고객이 받았다고 했나 완료|마감 완료/);

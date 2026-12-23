@@ -69,7 +69,7 @@ test('의뢰서 첫 질문의 한 줄: 찬 종류 · 결제 안내 무렵(모르
   assert.ok(flow.includes("if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',"),'열어 처음 서는 질문에만, 안내 글 아래');
   assert.ok(flow.includes("(ctx.seat?`<p class=\"sx-small sx-q-seat\">${esc(seatText(ctx.seat))}</p>`:'')")&&flow.includes("seat:s.id==='review'?backend.seat:null"),'확인 화면은 날짜 바로 아래에 한 번');
   assert.ok(app.includes("backend.seat=intake?.state==='queue'||intake?.state==='full'?{kinds:intake.kinds,noticeDate:intake.noticeDate}:null;"));
-  assert.match(app,/if\(intake\?\.state==='full'&&!backend\.hasDraft\)\{if\(backend\.features\)await applyLocale\(backend\.features\);s\.intake=intake;s\.requestResume=false;.*?throw new PulseError\(t\('지금은 예약이 찼어요\. 자리가 나면 이 화면에서 다시 받아요\.'\),409,'SYNK_PULSE_INTAKE_FULL'\);\}/);
+  assert.match(app,/if\(intake\?\.state==='full'&&!backend\.hasDraft\)\{if\(backend\.features\)await applyLocale\(backend\.features\);s\.intake=intake;s\.requestResume=false;.*?throw new PulseError\(pausedSay\(intake\),409,'SYNK_PULSE_INTAKE_FULL'\);\}/);
   // 공개 응답 읽기: 찬 종류는 video · photo만, 날짜는 YYYY-MM-DD만(다른 값은 빈 글자).
   assert.ok(app.includes("if(result?.state==='queue'||result?.state==='full')return {state:result.state,kinds:(Array.isArray(result.kinds)?result.kinds:[]).filter(kind=>kind==='video'||kind==='photo'),noticeDate:typeof result.noticeDate==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(result.noticeDate)?result.noticeDate:'',...(result.state==='full'&&result.notify===true?{notify:true}:{})};"));
   assert.match(read('film.css'),/\.sx-q-seat\{/);

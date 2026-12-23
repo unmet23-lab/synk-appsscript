@@ -360,3 +360,10 @@ test('꾸러미 업로드 다시 쓰기: 같은 File · 30분 안에서만 앞�
   assert.ok(sent.every(options=>options.purpose==='bonus'));
 });
 
+test('공유 화면은 여러 파일이 함께 쓰는 안내를 위에 한 번만 올리고, 다른 안내와 파일 하나의 안내는 그 파일에 둔다',()=>{
+  const file=(id,guide)=>({id,label:'파일 '+id,mediaUrl:'/pulse/api/shared/media/p1/'+id,mimeType:'video/mp4',fileName:id+'.mp4',guide});
+  const shared=finals=>shareView({status:'ready',data:{project:{title:'합성 결과물',finals}}}),count=(html,word)=>html.split(word).length-1;
+  const same=shared([file('f1','함께 쓰는 안내'),file('f2','함께 쓰는 안내')]);assert.equal(count(same,'함께 쓰는 안내'),1);assert.ok(same.indexOf('sx-share-guide')<same.indexOf('파일 f1'),'안내가 파일보다 먼저 온다');
+  const mixed=shared([file('f1','함께 쓰는 안내'),file('f2','함께 쓰는 안내'),file('f3','자막만의 안내')]);assert.equal(count(mixed,'함께 쓰는 안내'),1);assert.equal(count(mixed,'자막만의 안내'),1);assert.equal(count(mixed,'<article class="sx-share-media">'),3);
+  const one=shared([file('f1','파일 하나의 안내')]);assert.equal(count(one,'파일 하나의 안내'),1);assert.ok(!one.includes('sx-share-guide'));
+});

@@ -38,7 +38,8 @@ test('서버 손님 문구: 한국어는 그대로, 영어는 사전에 빠짐�
   assert.equal(photoTexts.length,4);for(const text of photoTexts)assert.ok(Object.hasOwn(EN,text),'사진 본문 영어: '+text);
   // 죽은 키 0: 서버 사전의 한국어 문장은 서버 코드 어딘가에 따옴표 문자열로 있다.
   // pulse-requests.mjs: 결제 안내 머리 줄 · 거둠 안내(12-03 서버 검수 GA1 · GA2)는 동작이 「나눈 말」에 남기는 손님 글이다.
-  const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs','pulse-requests.mjs','pulse-auto-reply.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');
+  // client-progress-update.mjs: 12-24 전에 저장된 납품 다음 단계 글. 이미 저장된 프로젝트가 그 글을 쓰므로 사전에도 남아 있어야 한다.
+  const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs','pulse-requests.mjs','pulse-auto-reply.mjs','client-progress-update.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');
   // pulse-locale.mjs가 스스로 쓰는 키(담당자 · 다른 직원 표시 이름)는 사전 파일 밖에 따옴표로 없다.
   const SELF=['PULSE 담당자','PULSE 팀'],dead=Object.keys(EN).filter(key=>!SELF.includes(key)&&!sources.includes(`'${key}'`));
   assert.deepEqual(dead,[],'서버 코드에 없는 서버 사전 키');

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
-const {entryView,applyEntryIntake}=await import('./public/pulse-app/film-home.mjs');
+const {entryView,applyEntryIntake,pausedSay}=await import('./public/pulse-app/film-home.mjs');
 const {picker,header,welcome}=await import('./public/pulse-app/views.mjs');
 const {setLocale}=await import('./public/pulse-app/i18n.mjs');
 const {publicBackend,resumableDraft}=await import('./public/pulse-app/request-backend.mjs');
@@ -156,7 +156,7 @@ test('앱: 접수 상태는 공개 주소에서 읽고, 쉬는 중에 쓰던 초
   assert.match(app,/\(\)=>\{if\(intakeRead===read\)intakeRead=null;return null;\}/,'못 읽으면 열린 것으로 두고 다음에 다시 읽는다 — 막는 것은 서버다');
   assert.match(app,/function openPublicRequest\(settings\)\{return openFlow\(\(\)=>openBackend\(settings\),/);
   assert.match(app,/readIntake\(\{fresh:true\}\)/,'의뢰서를 열 때는 새로 묻는다(오래 열어 둔 화면)');
-  assert.match(app,/if\(intake\?\.state==='paused'&&!backend\.hasDraft\)\{.*?throw new PulseError\(t\('지금은 잠시 접수를 쉬어요\. 다시 열리면 이 화면에서 바로 시작하실 수 있어요\.'\),409,'SYNK_PULSE_INTAKE_PAUSED'\);\}/);
+  assert.match(app,/if\(intake\?\.state==='paused'&&!backend\.hasDraft\)\{.*?throw new PulseError\(pausedSay\(intake\),409,'SYNK_PULSE_INTAKE_PAUSED'\);\}/,'방이 있는 손님은 첫 화면의 안내를 보지 못해 알림에 다시 여는 날까지 담는다');
   assert.match(backend,/hasDraft:!!draft&&\(draft\.status!=='draft'\|\|resumableDraft\(draft\)\),/);
   // 바로 의뢰 주소(?start=request&lang=en)는 화면 언어가 정해지기 전에 여기까지 온다 — 알림도 그 응답의 허락 언어로 말한다.
   assert.match(app,/if\(intake\?\.state==='paused'&&!backend\.hasDraft\)\{if\(backend\.features\)await applyLocale\(backend\.features\);/);
@@ -255,4 +255,13 @@ test('직원: 스위치 상태는 화면으로 돌아올 때 · 새로 불러올
   assert.doesNotMatch(narrowStaff,/\.staff-intake\{[^}]*display:none/);
   assert.ok(app.includes('if(canApplyRemote()){s.staffIntake=intake;render({remote:true});}else staffIntakeAt=0;'),'직원 화면도 그릴 수 있을 때만 바꾼다');
   assert.doesNotMatch(css,/\.intake-chip\{display:none\}/);
+});
+
+test('방이 있는 손님에게 뜨는 알림: 다시 여는 날이 있으면 날짜를, 없으면 기다리는 곳을 말한다(한국어 · 영어)',async t=>{
+  t.after(()=>setLocale('ko'));
+  const dated={...PAUSED,until:'2031-01-06'};
+  assert.equal(pausedSay(dated),'지금은 잠시 접수를 쉬어요. 2031년 1월 6일 (월)부터 다시 받아요.');
+  assert.equal(pausedSay(PAUSED),'지금은 잠시 접수를 쉬어요. 다시 열리면 이 화면에서 바로 시작하실 수 있어요.');
+  await setLocale('en');
+  assert.match(pausedSay(dated),/^We’ve paused new briefs for now\. We’ll be taking new briefs again starting .*2031.*\.$/);
 });

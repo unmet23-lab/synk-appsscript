@@ -68,13 +68,16 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
     let writable=false;try{clientProjects.project(user,projectId,true);writable=true;}catch(error){if(![403,409].includes(error.status))throw error;}
     return {user,row,preview,approved,draft,status,canEdit:writable&&status==='preparing',delivered};
   }
+  // 직원이 고치지 않으면 이 글이 그대로 손님 방에 보인다. 손님에게 하는 말로 쓴다. 공유 화면과 메신저에도 나가는 글이라 손님 방에만 있는 단추 이름은 부르지 않는다.
   function generatedGuide(row,approved,draft){
     if(!approved)return '';
-    const items=activeItems(draft),purposes=draft.requirements.filter(requirement=>items.some(item=>item.requirementId===requirement.id)).map(requirement=>`${requirement.label}: ${items.filter(item=>item.requirementId===requirement.id).length}개`).join('\n');
-    return `고객이 승인한 시안: ${approved.label}\n\n${purposes?`전달 파일과 용도\n${purposes}\n\n`:''}전달 파일을 내려받아 내용과 재생 상태를 확인해 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`;
+    const items=activeItems(draft),purposes=draft.requirements.filter(requirement=>items.some(item=>item.requirementId===requirement.id)).map(requirement=>`${requirement.label} ${items.filter(item=>item.requirementId===requirement.id).length}개`).join('\n');
+    return `승인해 주신 「${approved.label}」의 완성본이에요.\n\n${purposes?`받으실 파일\n${purposes}\n\n`:''}파일을 받아 잘 열리는지 확인해 주세요. 궁금한 점은 담당자에게 물어봐 주세요.`;
   }
+  // 이미 보낸 납품은 손님이 받은 글을 그대로 보여 준다. 새로 지으면 기본 글을 고친 뒤 직원 기록과 손님 방의 글이 달라진다.
+  const sentGuide=(row,delivered)=>[...new Set(row.versions.filter(version=>delivered.includes(version.id)&&version.guide).map(version=>version.guide))].join('\n\n');
   function inspect(state){
-    const {row,approved,draft,status,canEdit,delivered}=state,items=activeItems(draft),guide=draft.guideEdited?draft.guide:generatedGuide(row,approved,draft);
+    const {row,approved,draft,status,canEdit,delivered}=state,items=activeItems(draft),guide=sentGuide(row,delivered)||(draft.guideEdited?draft.guide:generatedGuide(row,approved,draft));
     const inspection=approved?store.get(CHECK_KIND,key(row.id,approved.id)):null,deliveryCheck=buildDeliveryCheck(row,draft,{inspection,now:clock(),canInspect:canEdit&&!!fileInspector});
     if(status==='delivered'&&deliveryCheck.status!=='existing_delivery')deliveryCheck.inspectReason='고객에게 보인 납품 기록이에요. 새로 불러오면 파일 상태를 다시 봐요.';
     const checks=[{id:'approval',label:'최신 시안 고객 승인',status:approved?'ready':'missing',text:approved?'고객이 최신 시안을 승인했어요.':'고객이 최신 시안을 아직 승인하지 않았어요.'},

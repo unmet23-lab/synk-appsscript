@@ -42,6 +42,15 @@ export function holdPoster(video,{signal,at=POSTER_AT}={}){
   return {moveTo(seconds){if(!video.dataset.holding)return;letGo(video);video.currentTime=seconds;},release(){letGo(video);}};
 }
 
+// 새 의견 칸을 누르면 영상을 멈추고 지금 장면의 시간을 넣는다(Frame.io 방식). 의견 초안(app.mjs)과 체험의 의견 칸이 함께 쓴다.
+// 첫 장면(0:00)도 한 순간이다. 영상을 아직 읽지 못했으면(readyState 0) 비워 두고, 그 의견은 「전체」가 된다.
+// 칸이 비어 있을 때만 넣는다. 눌렀다가 쓰지 않고 더 본 뒤 다시 누르면 지금 장면이 되고, 쓰던 글과 고치는 의견(「전체」 의견도), 손으로 적은 시간은 그대로다.
+export function stampMoment(area,video){
+  const form=area?.form,field=form?.elements?.seconds;
+  if(!field||form.dataset?.itemId||area.value.trim()||(field.type!=='hidden'&&field.value!=='')||!(video?.readyState>=1))return false;
+  video.pause();field.value=String(Math.round(video.currentTime*10)/10);field.dispatchEvent(new Event('input',{bubbles:true}));return true;
+}
+
 // ── 프레임 띠 ──
 // 실제 프로젝트에는 초별 그림이 없다. 넓은 화면에서만 숨은 영상을 차례로 찾아가 캔버스에 그린다. 판마다 한 번만 하고 메모리에 둔다.
 // 못 그리면 조용히 선 하나로 남는다. 받는 양 때문에 휴대폰과 데이터 절약 모드에서는 하지 않는다.
@@ -258,9 +267,7 @@ export function mountReview(root,{previous=null,onError}={}){
   host.addEventListener('focusin',event=>{if(event.target.matches?.('textarea,input')&&!event.target.closest?.(room?'[data-journal],.sx-round-sheet':'[data-journal]')){if(room&&video?.dataset.holding)video.dataset.again=String(video.currentTime);poster?.release();paintTime();}},{signal});
   // 의견을 쓰기 시작하면 그 자리에서 멈춘다(체험의 의견 칸도 같다. 초안은 app.mjs가 시간을 넣는다).
   host.addEventListener('focusin',event=>{
-    const area=event.target;if(!video||!area?.matches?.('form[data-form="feedback"] textarea[name="text"]'))return;
-    const field=area.form?.elements?.seconds;if(!field||field.type!=='hidden'||field.value!==''||!(video.currentTime>0))return;
-    video.pause();field.value=String(Math.round(video.currentTime*10)/10);field.dispatchEvent(new Event('input',{bubbles:true}));
+    if(event.target?.matches?.('form[data-form="feedback"] textarea[name="text"]'))stampMoment(event.target,video);
   },{signal});
   host.addEventListener('input',event=>{if(event.target.matches?.('textarea[data-grow]')){event.target.style.height='auto';event.target.style.height=`${event.target.scrollHeight+2}px`;}},{signal});
   // 보내기 창 닫기

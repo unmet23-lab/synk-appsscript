@@ -42,6 +42,22 @@ test('preparing approved media and guidance remains internal until an explicit p
   assert.doesNotMatch(JSON.stringify(view),/PRIVATE_|diskName|PUBLIC_SUMMARY|PUBLIC_TERMS/);
 });
 
+test('the default usage note speaks to the customer, one line per kind of file, and reads right wherever it is shown',async t=>{
+  const f=await fixture(t),project=f.approved({label:'15초 광고 시안 2'});f.ready(project);let view=f.upload(project,'subtitle',metadata('text/vtt'),'자막');view=f.act(project,'update_item',{itemId:view.items[1].id,confirmed:true});
+  const label=id=>view.requirements.find(item=>item.id===id).label;
+  assert.equal(view.guide,`승인해 주신 「15초 광고 시안 2」의 완성본이에요.\n\n받으실 파일\n${label('video')} 1개\n${label('subtitle')} 1개\n\n파일을 받아 잘 열리는지 확인해 주세요. 궁금한 점은 담당자에게 물어봐 주세요.`);
+  f.act(project,'publish',{confirmed:true});const seen=f.clientProjects.read(project.session.session).project,finals=seen.versions.filter(version=>version.kind==='final');
+  assert.equal(finals.length,2);assert.ok(finals.every(version=>version.guide===view.guide),'손님이 받는 글이 이 글 그대로다');
+  assert.equal(seen.nextStep,'최종본과 사용 안내를 보내 드렸어요. 궁금한 점은 「담당자에게 묻기」에 남겨 주세요.');
+  assert.doesNotMatch(view.guide+seen.nextStep,/후속 문의|고객이|전달 파일/,'직원이 쓰는 말이 손님 화면에 나오지 않는다');
+});
+
+test('after delivery the staff record shows the note the customer received, even when the default wording changes later',async t=>{
+  const f=await fixture(t),project=f.approved();f.ready(project);f.act(project,'publish',{confirmed:true});
+  const row=f.store.get('clientProjects',project.id),old='고객이 승인한 시안: 예전 글';f.store.put('clientProjects',project.id,{...row,versions:row.versions.map(version=>version.kind==='final'?{...version,guide:old}:version)});
+  const view=f.service.get(project.user,project.id);assert.equal(view.status,'delivered');assert.equal(view.guide,old);assert.ok(view.transferText.endsWith(old));
+});
+
 test('publish atomically registers all selected files with the same exact approval and rejects repeat delivery',async t=>{
   const f=await fixture(t),project=f.approved();f.ready(project);let view=f.upload(project,'subtitle',metadata('application/x-subrip'),'한국어 자막');view=f.act(project,'update_item',{itemId:view.items[1].id,confirmed:true});const revision=view.projectRevision,approvedId=view.approvedPreview.id;
   view=f.act(project,'publish',{confirmed:true});assert.equal(view.status,'delivered');assert.equal(view.canEdit,false);assert.equal(view.canPublish,false);assert.equal(view.projectRevision,revision+1,'파일이 여럿이어도 공개는 프로젝트를 한 번에 쓴다');assert.equal(view.deliveredVersionIds.length,2);

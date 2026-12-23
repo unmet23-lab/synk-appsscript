@@ -16,8 +16,8 @@ import {photoReady} from './photo-ready.mjs';
 import {mountRequestFlow} from './request-flow.mjs';
 import {mountEntry,mountRoom,mountDraft,mountDirection,JOURNAL_SHOWN,JOURNAL_SHEET,journalOverlay,journalSetOpen,journalFocus,sayPhotoChips,keepWhole,briefSetOpen,briefFocus,bindLightbox,syncLightbox} from './film-views.mjs';
 import {sweepHalls} from './hall.mjs';
-import {mountFilmList,leanData} from './film-home.mjs';
-import {mountReview,mountFinal,markGot} from './film-review.mjs';
+import {mountFilmList,leanData,pausedSay} from './film-home.mjs';
+import {mountReview,mountFinal,markGot,stampMoment} from './film-review.mjs';
 import {draftModel,deskModel,roomState,roomStage,directionModel,mainFinal,usesRoom,roomTab,roomRoute,journalModel,journalShownIds,journalSeenUpTo,marketingHeads,peopleRequests,openRequest,makeStepsOf} from './room-view.mjs';
 import {PACKAGES,MODEL_LINES,parseFitPrefill,paidPriceOf} from './request-data.mjs';
 import {MODEL_OPTIONAL_CHOICES,personaRefOf,castingOf} from './casting-choice.mjs';
@@ -133,7 +133,9 @@ const production=productionUI({s,mutate,studioAction,notice,remember,request,opt
 // 알림 글은 부르는 자리에서 번역해 넘긴다. 옛 체험(?demo=gift · coffee)은 한국어로만 돌아 그 바꿈 글은 번역하지 않는다.
 function notice(message){if(demo&&/의견을 보냈|고객에게|시안을 승인했/.test(message))message='체험 기록에 남겼어요.';const box=document.querySelector('#notice');box.textContent=message;box.hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>box.hidden=true,6500);} // i18n-skip
 function hideNotice(){const box=document.querySelector('#notice');if(box)box.hidden=true;clearTimeout(noticeTimer);}
-function remember(event){const field=event.target,form=field.closest?.('form[data-form]');if(!form||!field.name||['invite','login','waitlist'].includes(form.dataset.form))return;const key=draftKey(form),entry=drafts.get(key)||{values:{},revision:0};if(form.dataset.form==='feedback'&&!entry.versionId){entry.versionId=s.versionId||latestPreview()?.id||'';if(entry.versionId)s.versionId=entry.versionId;if(form.elements.action)entry.values.action=form.elements.action.value;}entry.values[rememberKey(field)]=field.type==='file'?Array.from(field.files||[]):field.type==='checkbox'?Array.from(form.elements).filter(el=>rememberKey(el)===rememberKey(field)&&el.checked).map(el=>el.value):field.value;if(form.dataset.form==='deliverables'){entry.deliverableRows=snapshotDeliverableRows(form);entry.values.deliverableRevision??=form.elements.deliverableRevision.value;}if(/^(round-|preview-)/.test(form.dataset.form))entry.boundData??={...form.dataset};entry.revision++;drafts.set(key,entry);if(form.dataset.form==='feedback'&&s.mode!=='staff'){const submit=form.querySelector('button[type=submit]');if(submit&&!busy)submit.disabled=!!(entry.versionId&&entry.versionId!==latestPreview()?.id&&entry.values.action!=='support');}}
+// 글 칸의 change는 늘 input 뒤에 온다. 저장해 비운 뒤 화면을 다시 그리면 초점이 남아 있던 칸(아이폰은 단추를 눌러도 초점이 칸에 남는다)이 사라지며 change를 내므로,
+// 새로 친 것이 없는 change는 초안으로 받지 않는다(2026-12-24, 남긴 의견이 칸에 그대로 남던 일). 날짜, 숫자, 고르는 칸, 파일은 change만으로도 기억한다.
+function remember(event){const field=event.target,form=field.closest?.('form[data-form]');if(!form||!field.name||['invite','login','waitlist'].includes(form.dataset.form))return;const key=draftKey(form),entry=drafts.get(key)||{values:{},revision:0};if(event.type==='change'&&/^(textarea|text|search|email|tel|url)$/.test(field.type)&&[undefined,field.value].includes(entry.values[rememberKey(field)]))return;if(form.dataset.form==='feedback'&&!entry.versionId){entry.versionId=s.versionId||latestPreview()?.id||'';if(entry.versionId)s.versionId=entry.versionId;if(form.elements.action)entry.values.action=form.elements.action.value;}entry.values[rememberKey(field)]=field.type==='file'?Array.from(field.files||[]):field.type==='checkbox'?Array.from(form.elements).filter(el=>rememberKey(el)===rememberKey(field)&&el.checked).map(el=>el.value):field.value;if(form.dataset.form==='deliverables'){entry.deliverableRows=snapshotDeliverableRows(form);entry.values.deliverableRevision??=form.elements.deliverableRevision.value;}if(/^(round-|preview-)/.test(form.dataset.form))entry.boundData??={...form.dataset};entry.revision++;drafts.set(key,entry);if(form.dataset.form==='feedback'&&s.mode!=='staff'){const submit=form.querySelector('button[type=submit]');if(submit&&!busy)submit.disabled=!!(entry.versionId&&entry.versionId!==latestPreview()?.id&&entry.values.action!=='support');}}
 function restore(scope=document){for(const form of scope.querySelectorAll('form[data-form]')){const entry=drafts.get(draftKey(form));if(!entry)continue;if(entry.boundData){Object.assign(form.dataset,entry.boundData);addProductionDraftReset(form);}if(form.dataset.form==='deliverables'&&entry.deliverableRows){restoreDeliverableRows(form,entry.deliverableRows);addProductionDraftReset(form);}for(const [name,value] of Object.entries(entry.values)){const fields=Array.from(form.elements).filter(el=>rememberKey(el)===name);for(const field of fields){if(field.type==='file'){try{const transfer=new DataTransfer();for(const file of value)transfer.items.add(file);field.files=transfer.files;}catch{}}else if(field.type==='checkbox')field.checked=Array.isArray(value)&&value.includes(field.value);else if(field.type==='radio')field.checked=field.value===value;else field.value=value;const details=field.closest('details');if(details)details.open=true;}}const details=form.closest('details');if(details)details.open=true;}}
 function rememberKey(field){
   const row=field.closest?.('[data-remember-key]')?.dataset?.rememberKey;
@@ -632,12 +634,13 @@ function localizeEntryError(){
   s.entryError={title:t(source.title),text:t(source.text),source,locale:locale()};
 }
 // 접수를 쉬는 동안(운영 조각 3): 쓰던 초안이 없으면 의뢰서를 열지 않고 첫 화면의 안내로 보낸다(바로 의뢰 주소 ?start=request · 오래 열어 둔 화면). 쓰던 초안은 그대로 연다.
+// 방이 있는 손님은 첫 화면의 안내를 보지 못하므로, 알림에도 다시 여는 날을 함께 말한다(pausedSay).
 async function openBackend(settings){
   const prefill=settings?.fitPrefill??initialFitPrefill;
   const [backend,intake]=await Promise.all([publicBackend({...settings,...(prefill?{fitPrefill:prefill}:{})}),readIntake({fresh:true})]);
-  if(intake?.state==='paused'&&!backend.hasDraft){if(backend.features)await applyLocale(backend.features);s.intake=intake;s.requestResume=false;if(!s.project&&canApplyRemote())render();throw new PulseError(t('지금은 잠시 접수를 쉬어요. 다시 열리면 이 화면에서 바로 시작하실 수 있어요.'),409,'SYNK_PULSE_INTAKE_PAUSED');}
+  if(intake?.state==='paused'&&!backend.hasDraft){if(backend.features)await applyLocale(backend.features);s.intake=intake;s.requestResume=false;if(!s.project&&canApplyRemote())render();throw new PulseError(pausedSay(intake),409,'SYNK_PULSE_INTAKE_PAUSED');}
   // 운영 조각 6-B: 대기까지 찼으면 쉬는 동안과 같이 첫 화면의 안내로 보낸다(쓰던 초안은 그대로 연다 — 서버도 보내기는 받는다).
-  if(intake?.state==='full'&&!backend.hasDraft){if(backend.features)await applyLocale(backend.features);s.intake=intake;s.requestResume=false;if(!s.project&&canApplyRemote())render();throw new PulseError(t('지금은 예약이 찼어요. 자리가 나면 이 화면에서 다시 받아요.'),409,'SYNK_PULSE_INTAKE_FULL');}
+  if(intake?.state==='full'&&!backend.hasDraft){if(backend.features)await applyLocale(backend.features);s.intake=intake;s.requestResume=false;if(!s.project&&canApplyRemote())render();throw new PulseError(pausedSay(intake),409,'SYNK_PULSE_INTAKE_FULL');}
   if(intake&&intakeKey(intake)!==intakeKey(s.intake))s.intake=intake;
   // 제작 자리가 찬 동안(queue · 쓰던 초안을 여는 full)은 의뢰서 첫 질문에 한 줄을 세운다(request-flow.mjs seatText).
   backend.seat=intake?.state==='queue'||intake?.state==='full'?{kinds:intake.kinds,noticeDate:intake.noticeDate}:null;
@@ -1629,8 +1632,8 @@ function placeTimeline(){const video=main.querySelector('#review-video'),track=m
 // 이전 시안과 비교: 두 영상을 함께 재생·멈춤·이동한다(소리는 왼쪽 영상만).
 const compareWiring=new WeakMap();
 function wireCompare(){const videos=Array.from(main.querySelectorAll('.compare-grid video'));if(videos.length!==2)return;const [a,b]=videos;if(compareWiring.get(a)?.partner===b)return;for(const node of [a,b])compareWiring.get(node)?.controller.abort();const controller=new AbortController();compareWiring.set(a,{partner:b,controller});compareWiring.set(b,{partner:a,controller});b.muted=true;let lock=false;const follow=(source,target)=>{for(const type of ['play','pause','seeked'])source.addEventListener(type,()=>{if(lock)return;lock=true;try{if(type==='play'){if(Math.abs(target.currentTime-source.currentTime)>0.2)target.currentTime=source.currentTime;target.play().catch(()=>{});}else if(type==='pause')target.pause();else if(Math.abs(target.currentTime-source.currentTime)>0.2)target.currentTime=source.currentTime;}finally{setTimeout(()=>{lock=false;},0);}},{signal:controller.signal});};follow(a,b);follow(b,a);}
-// 의견 초안을 쓰기 시작하면 보던 장면에서 멈추고 그 시간을 넣는다(Frame.io 방식). 이미 적힌 시간은 건드리지 않는다.
-document.addEventListener('focusin',event=>{const area=event.target;if(!area?.matches?.('form[data-form="round-draft"] textarea[name="text"]'))return;const field=area.form?.elements?.seconds,video=document.querySelector('#review-video');if(!field||!video||field.value!==''||!(video.currentTime>0))return;video.pause();field.value=String(Math.round(video.currentTime*10)/10);field.dispatchEvent(new Event('input',{bubbles:true}));},true);
+// 의견 초안을 쓰기 시작하면 보던 장면에서 멈추고 그 시간을 넣는다. 규칙은 film-review.mjs의 stampMoment 한 곳에 있다.
+document.addEventListener('focusin',event=>{if(event.target?.matches?.('form[data-form="round-draft"] textarea[name="text"]'))stampMoment(event.target,document.querySelector('#review-video'));},true);
 // 장면·콘셉트·참고 그림과 현황판의 지금 할 일 그림·시안은 자르지 않고 다 보인다(11-02) — 세로면 칸에 .is-portrait를 단다.
 // 실시간 갱신은 옛 영상 노드를 새로 그린 칸에 다시 끼우므로, 잴 때마다 지금 칸을 찾고 이미 단 노드도 다시 잰다.
 const FIT_BOXES='.scene-image,.concept-image,.reference-media,.focus-media',measuring=new WeakSet();

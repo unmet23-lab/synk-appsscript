@@ -1,6 +1,7 @@
 import {esc,safeUrl,saveUrl,stamp,day} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {arrow} from './film-home.mjs';
+import {guideParts} from './views.mjs';
 
 // 팀원 · 대표님용 읽기 전용 공유 화면(2026-12-07): #share=<token>.
 // 최종 영상(없으면 최신 시안)과 공개된 판매 성과 · 이번 달 한 장만 보여 준다.
@@ -23,13 +24,16 @@ function shareDownloadName(v,title,label){
   const base=`${(title||'SYNK-PULSE').replace(/[\\/:*?"<>|]/g,'_')}_${label.replace(/[\\/:*?"<>|]/g,'_')}`;
   return ext?`${base}.${ext}`:base;
 }
-function mediaCard(v,title,embedded){
+const guideOf=v=>(locale()==='en'&&v?.guideEn)||v?.guide||'';
+// 여러 파일이 같은 안내를 쓰면 손님 방처럼 위에 한 번만 올린다(guideParts). 파일이 하나면 그 파일 옆에 둔다.
+const mediaLists=(versions,title,embedded)=>guideParts(versions.map(v=>({...v,guide:guideOf(v)}))).map(({guide,files})=>{const shared=files.length>1?guide:'';return `${shared?`<p class="sx-small sx-share-guide">${esc(shared)}</p>`:''}<div class="sx-share-media-list">${files.map(v=>mediaCard(v,title,embedded,shared)).join('')}</div>`;}).join('');
+function mediaCard(v,title,embedded,shared=''){
   const url=safeUrl(v?.mediaUrl,{media:true});
   const extUrl=!url?safeUrl(v?.externalUrl||''):'';
   const mime=String(v?.mimeType||'');
   const isEn=locale()==='en';
   const label=(isEn&&v?.labelEn)||v?.label||t('전달 파일');
-  const guide=(isEn&&v?.guideEn)||v?.guide||'';
+  const own=guideOf(v),guide=own===shared?'':own;
   const fileName=shareDownloadName(v,title,label);
   const player=!url?'':mime.startsWith('video/')
     ?`<div class="sx-share-player"><video controls playsinline preload="metadata" src="${esc(url)}" aria-label="${esc(label)}"></video></div>`
@@ -107,7 +111,7 @@ export function shareView(state={}){
         <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 의뢰하신 분의 전용 초대 링크에서 진행해 주세요.'))}</p>
       </header>
       <section class="sx-share-sec" aria-label="${esc(t('공유된 파일'))}">
-        ${versions.length?`<div class="sx-share-media-list">${versions.map(v=>mediaCard(v,titleText,state.embedded===true)).join('')}</div>${elsewhere}`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
+        ${versions.length?`${mediaLists(versions,titleText,state.embedded===true)}${elsewhere}`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
       </section>
       ${salesBlock(p.sales)}
       ${memoBlock(p.memo)}
