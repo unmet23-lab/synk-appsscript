@@ -161,3 +161,40 @@ test('관련 시험: 이번 push로 처음 들어가는 파일을 SYNK_새파일
   assert.equal(r.관련시험.결과.실패[0].이름, '지면은 모두 «가»를 담는다');
   assert.equal(곳.원격머리(), 전);
 });
+
+test('제작 절차 길이: 공용 작업본에서 조각만 올리는 사이 남의 글과 합쳐 2,500자를 넘으면, 디스크와 내 조각이 한도 안이어도 올릴 커밋의 글과 한도로 재서 막는다', { timeout: 600_000 }, async (t) => {
+  const { 새판 } = require('./lib/바로올리기판.js');
+  const { 조각만들기 } = require('../tools/lib/git-commit-core.cjs');
+  const LAB = 'docs/마케팅/기획장부/절차_LAB.md', 코어 = 'docs/마케팅/기획장부/절차_공통코어.md', 한도 = 'tools/lib/제작절차길이.json';
+  const 세문단 = (앞, 가운데, 뒤) => `${'앞'.repeat(앞)}\n\n${'중'.repeat(가운데)}\n\n${'뒤'.repeat(뒤)}\n`; // 줄바꿈 다섯 자가 더 있다
+  const 바탕 = 세문단(995, 700, 700); // 2,400자
+  const 판 = 새판(t, { 파일: { [한도]: '{"장마다":2500,"정본비율":0.2}\n', 'docs/마케팅/기획장부/제작절차.md': '정'.repeat(30000), [코어]: '짧다\n', [LAB]: 바탕 } });
+
+  // 다른 세션이 같은 문서의 끝 문단을 줄이고 한도도 늘려 보는 중이라 디스크는 2,080자에 한도 9,000자다. 내 첫 문단만 올리면 2,480자라 첫 판은 지나간다
+  판.공용.쓰기(LAB, 세문단(1075, 700, 300));
+  판.공용.쓰기(한도, '{"장마다":9000,"정본비율":0.9}\n');
+  const 날글 = (s) => Buffer.from(s, 'utf8').toString('latin1'); // 조각 번호는 바이트 그대로의 글로 매긴다
+  const 첫문단 = 조각만들기(날글(바탕), 날글(판.공용.읽기(LAB))).묶음[0].id;
+  // push 직전에 남이 끝 문단을 늘려(2,480자) 먼저 올린다. 거절돼 다시 쌓은 판은 2,560자다
+  let 남 = null, 거절전 = 0;
+  const r = await 도구.올리기({ 저장소: 판.공용.폴더, 조각: [[LAB, String(첫문단)]], 메시지: '첫 문단', 실행: true,
+    시험고리: { push직전: () => { 거절전++; 남 ??= 판.남push({ [LAB]: 세문단(995, 700, 780) }, '남의 문단'); } } });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /짝 파일이 원천과 어긋난다\(절차_LAB\.md 길이\) — 아무것도 올리지 않았다/);
+  assert.ok(올리기글(r).includes('절차_LAB.md 2,560자 > 2,500자'), 올리기글(r));
+  assert.equal(거절전, 1, '한도 안인 첫 판은 push까지 갔다');
+  assert.equal(판.원격머리(), 남, '남의 커밋 위에 넘친 판을 올리지 않았다');
+});
+
+test('올릴 커밋의 글 읽기: 일반 파일만 글로 읽는다 — 링크 · 폴더 · 없는 경로는 null이고 다른 경로의 글이 밀리지 않는다', { timeout: 60_000 }, (t) => {
+  const { 올릴판읽기 } = require('../tools/lib/git-publish-core.cjs');
+  const { git도구 } = require('../tools/lib/git-commit-core.cjs');
+  const 곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-올릴판-'));
+  t.after(() => fs.rmSync(곳, { recursive: true, force: true, maxRetries: 5 }));
+  const git = git도구(곳), 담기 = (모드, p, 글) => `M ${모드} inline ${p}\ndata ${Buffer.byteLength(글)}\n${글}\n`;
+  git(['init', '-q', '--bare']);
+  git(['fast-import', '--quiet'], { input: 'commit refs/heads/master\ncommitter 시험 <test@example.invalid> 0 +0000\ndata 0\n'
+    + 담기('100644', '장/본문.md', '가나다\n') + 담기('120000', '장/링크.md', '본문.md') + 담기('100755', '장/끝.md', '라') });
+  const 읽기 = 올릴판읽기(git, 'refs/heads/master', ['장/링크.md', '장/없음.md', '장', '장/본문.md', '장/끝.md']);
+  assert.deepEqual(['장/링크.md', '장/없음.md', '장', '장/본문.md', '장/끝.md'].map(읽기), [null, null, null, '가나다\n', '라']);
+});

@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const 슬롭색인 = require('../tools/슬롭색인짓기.js');
 const 영상기준 = require('../tools/영상기준.js');
+const { 절차길이줄들 } = require('../tools/짝검사.js');
 const { 기준읽기, 기준글, 단계자료, 단계정규화, 단계목록 } = 영상기준;
 
 const 뿌리 = path.join(__dirname, '..');
@@ -854,17 +855,8 @@ const 슬림읽기 = (이름) => fs.readFileSync(path.join(기획장부, 이름)
 const 머리말앵커 = (글) => 글.trim().toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '').replace(/\s/g, '-');
 
 test('슬림 절차 — 네 장이 모두 있고 장마다 2,500자 이하, 공통 코어 + 브랜드 한 장이 제작절차.md의 20% 이하', () => {
-  const 정본 = [...fs.readFileSync(path.join(기획장부, '제작절차.md'), 'utf8')].length;
-  const 길이 = {};
-  for (const 이름 of 슬림절차) {
-    assert.ok(fs.existsSync(path.join(기획장부, 이름)), `${이름} 없음`);
-    길이[이름] = [...슬림읽기(이름)].length;
-    assert.ok(길이[이름] <= 2500, `${이름} ${길이[이름]}자 > 2,500자`);
-  }
-  for (const 브랜드 of 슬림절차.slice(1)) {
-    const 합 = 길이['절차_공통코어.md'] + 길이[브랜드];
-    assert.ok(합 <= 정본 * 0.2, `공통코어 + ${브랜드} ${합}자 > 제작절차.md ${정본}자의 20%`);
-  }
+  // 재는 줄은 tools/짝검사.js, 한도는 tools/lib/제작절차길이.json 한 곳이다. 올리기 전 짝 검사도 같은 줄로 막는다(12-22). 없는 장은 던진다.
+  assert.deepEqual(절차길이줄들().map((줄) => 줄.함수(뿌리).글).filter(Boolean), []);
 });
 
 // GB5(12-08 GPT 6.2 교차 검수) — 펜스드 코드 블록(``` · ~~~) 안의 「# …」 줄은 머리말이 아니다 — 앵커를 모으기 전에 뺀다
