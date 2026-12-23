@@ -67,7 +67,8 @@ const CutLayer: React.FC<{ c: Cut; pk?: LocPack; dir: string }> = ({ c, pk, dir 
     );
   }
   const z0 = c.zoom ?? 1;
-  const z = interpolate(t, [0, c.len], [z0, c.to ?? z0 * 1.05], { ...clamp, easing: Easing.inOut(Easing.quad) });
+  const 길 = c.배율 ?? [[0, z0], [c.len, c.to ?? z0 * 1.05]];
+  const z = interpolate(t, 길.map((k) => k[0]), 길.map((k) => k[1]), { ...clamp, easing: Easing.inOut(Easing.quad) });
   return (
     <AbsoluteFill style={{ transform: `scale(${z})`, transformOrigin: `${c.ox ?? 50}% ${c.oy ?? 50}%` }}>
       {video}
@@ -151,7 +152,7 @@ const Answer: React.FC<{ pk: LocPack }> = ({ pk }) => {
         <div style={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', color: INK, lineHeight: 1.1 }}>
           <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 앞 }}>{HEAD.ko}</span>
           {답 ? (
-            <span style={{ fontFamily: pk.font, fontWeight: 800, fontSize: 크, marginLeft: 20, color: OK, transform: `scale(${1.25 - 0.25 * q})`, transformOrigin: '0% 50%', display: 'inline-block' }}>{pk.answer}</span>
+            <span style={{ fontFamily: pk.font, fontWeight: 800, fontSize: 크, marginLeft: 20, color: OK, transform: `scale(${0.84 + 0.16 * q})`, transformOrigin: '0% 50%', display: 'inline-block' }}>{pk.answer}</span>
           ) : (
             <span style={{ position: 'relative', fontFamily: pk.font, fontWeight: 800, fontSize: pk.headSize, marginLeft: 20, display: 'inline-block' }}>
               {pk.head}
