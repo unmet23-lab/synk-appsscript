@@ -1,7 +1,7 @@
 name: Solio public installer
 on:
   push:
-    branches: [codex/solio-notice-install-1215]
+    branches: [codex/solio-load-arm-1223]
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, macos-15-intel]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 13
     defaults:
