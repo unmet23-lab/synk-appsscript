@@ -805,9 +805,11 @@ test('end to end: the company proxy drives a stateful community-moderate v3 back
         session_created_at timestamptz not null default clock_timestamp(), claimed_at timestamptz not null default clock_timestamp());`);
     const author=await live.member({name:'작성자'}),reporters=[await live.member({name:'신고1'}),await live.member({name:'신고2'}),await live.member({name:'신고3'})];
     const write=async(m,name,body)=>{const r=await m.call(name,body);assert.equal(r.status,200,name+' '+JSON.stringify(r));return r;};
-    const makePost=async title=>{const r=await write(author,'community-post',{board:'cases',title,body:title+' 본문 '+crypto.randomUUID()});await live.age('post',r.id,'2 minutes');return r.id;};
+    // 글에 섞는 표식에는 숫자를 넣지 않는다. 무작위 번호에 숫자가 열 개쯤 이어지면 서버가 전화번호로 보고 가려서, 원문과 견주는 줄이 어쩌다 깨졌다.
+    const mark=()=>crypto.randomUUID().replace(/\d/g,digit=>'ghijklmnop'[digit]);
+    const makePost=async title=>{const r=await write(author,'community-post',{board:'cases',title,body:title+' 본문 '+mark()});await live.age('post',r.id,'2 minutes');return r.id;};
     const blindedPost=await makePost('신고가 쌓일 글'),keptPost=await makePost('댓글이 달릴 글'),deletedPost=await makePost('지워질 글');
-    const commentBody='개인정보가 섞인 댓글 '+crypto.randomUUID();
+    const commentBody='개인정보가 섞인 댓글 '+mark();
     const comment=(await write(author,'community-comment',{postId:keptPost,body:commentBody})).id;
     for(const [i,reason]of ['spam','abuse','copyright'].entries())await write(reporters[i],'community-report',{targetType:'post',targetId:blindedPost,reason});
     await write(reporters[0],'community-report',{targetType:'comment',targetId:comment,reason:'pii'});
@@ -884,7 +886,7 @@ test('end to end: the company proxy drives a stateful community-moderate v3 back
     assert.equal((await live.db.query("select count(*)::int n from engine.community_audit where action='takedown' and target=$1",['comment:'+comment])).rows[0].n,1,'the canonical audit keeps one takedown');
     // 그사이 고친 글은 화면이 본 판(expectedEditedAt)과 달라 파기하지 않는다.
     const editedPost=await makePost('고쳐질 글');
-    const edited=await write(author,'community-edit-post',{postId:editedPost,title:'고친 제목',body:'고친 본문 '+crypto.randomUUID()});
+    const edited=await write(author,'community-edit-post',{postId:editedPost,title:'고친 제목',body:'고친 본문 '+mark()});
     const stale=await c.request(route,{body:{op:'takedown_pii',targetType:'post',targetId:editedPost,reason:'secret',expectedEditedAt:null,confirm:true,acknowledgeIrreversible:true}});
     assert.equal(stale.status,409);assert.equal(stale.data.code,'STATE_CHANGED');assert.match(stale.data.error,/새로 불러온/);
     assert.notEqual((await state('posts',editedPost)).body,null);
@@ -920,7 +922,7 @@ test('end to end: the company proxy drives a stateful community-moderate v3 back
     // 보이는 글에 들어온 허위 신고(기타 사유)는 「신고 기각 (공개 유지)」(dismiss_reports)로 닫고 72시간 넘은 수에서 뺀다. 글은 그대로 보인다(GA8).
     // 앞의 작성자는 7일 쓰기 정지 중이라 다른 회원이 쓴다.
     const writer=await live.member({name:'다른 작성자'});
-    const falselyReported=(await write(writer,'community-post',{board:'cases',title:'허위 신고를 받을 글',body:'허위 신고를 받을 글 본문 '+crypto.randomUUID()})).id;
+    const falselyReported=(await write(writer,'community-post',{board:'cases',title:'허위 신고를 받을 글',body:'허위 신고를 받을 글 본문 '+mark()})).id;
     await live.age('post',falselyReported,'2 minutes');
     const falseReport=await write(reporters[2],'community-report',{targetType:'post',targetId:falselyReported,reason:'other'});
     await live.db.query("update engine.community_reports set created_at=created_at-interval '73 hours' where target_id=$1",[falselyReported]);

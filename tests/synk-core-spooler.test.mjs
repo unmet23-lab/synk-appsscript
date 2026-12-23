@@ -319,6 +319,41 @@ test('append and drain settlement retry a short storage lock held by another wor
   assert.equal(segmentNames(spoolDir).length, 0);
 });
 
+test('a storage lock seen while another worker is removing it counts as released', async t => {
+  const spoolDir = tempDir(t);
+  const lock = path.join(spoolDir, '.storage.lock');
+  const lstat = fs.lstatSync;
+  let caught = 0;
+  // 지워지는 순간을 그대로 만든다. 이름으로 찾았지만 연결 수가 이미 0인 파일이다.
+  t.mock.method(fs, 'lstatSync', (file, options) => {
+    if (caught || String(file) !== lock) return lstat(file, options);
+    caught += 1;
+    fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+    const stat = lstat(lock, options);
+    fs.unlinkSync(lock);
+    stat.nlink = 0;
+    return stat;
+  });
+  assert.deepEqual(await appendSpoolRecord({ id: 'released' }, { spoolDir, nowMs: now }), { ok: true });
+  assert.equal(caught, 1);
+  assert.equal(segmentNames(spoolDir).length, 1);
+});
+
+test('a storage lock that Windows is still deleting is waited for, and other systems keep the permission error', async t => {
+  const spoolDir = tempDir(t);
+  const lock = path.join(spoolDir, '.storage.lock');
+  const open = fs.openSync;
+  let refused = 0;
+  t.mock.method(fs, 'openSync', (file, ...rest) => {
+    if (refused || String(file) !== lock) return open(file, ...rest);
+    refused += 1;
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  });
+  assert.deepEqual(await appendSpoolRecord({ id: 'closing' }, { spoolDir, nowMs: now }),
+    process.platform === 'win32' ? { ok: true } : { ok: false, reason: 'EPERM' });
+  assert.equal(refused, 1);
+});
+
 test('main records with repeated transport failures move to quarantine after 14 days', async t => {
   const spoolDir = tempDir(t);
   assert((await appendSpoolRecord({ id: 'rejected' }, { spoolDir, nowMs: now })).ok);

@@ -292,8 +292,9 @@ export async function walk(stage, { until = (now) => now.wrap, picks = [], call 
 
 /** 지금 화면의 흠: 가로 넘침, 잘린 글, 화면 밖으로 나간 글과 단추, 깨진 그림, 겹친 자막과 알림, 어둠에 묻힌 마지막 말, 단추에 가린 쪽지와 냉장고 판, 같은 이름의 단추. 흠이 없으면 빈 목록이다. */
 export const flaws = (stage) => stage.frame.evaluate(async () => {
-  // 판이 바뀐 바로 뒤에는 높이를 재고 미는 일이 한 장면 늦게 온다
-  await Promise.race([new Promise((res) => { requestAnimationFrame(() => requestAnimationFrame(res)); }), new Promise((res) => { setTimeout(res, 250); })]);
+  // 판이 바뀐 바로 뒤에는 높이를 재고 미는 일이 한 장면 늦게 온다. 붐비는 기계에서는 그 장면이 1초 가까이 밀리기도 하므로, 실제로 그려진 뒤에 잰다.
+  // 5초는 그림이 아예 오지 않는 창에서 멈춰 있지 않으려는 대비다(전에는 250ms라 그려지기 전의 자리를 재고 깨졌다, 12-24)
+  await Promise.race([new Promise((res) => { requestAnimationFrame(() => requestAnimationFrame(res)); }), new Promise((res) => { setTimeout(res, 5000); })]);
   const out = [], app = document.querySelector('#app').getBoundingClientRect(), root = document.scrollingElement;
   if (root.scrollWidth > root.clientWidth + 1) out.push(`가로 넘침 ${root.scrollWidth}/${root.clientWidth}`);
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }); };

@@ -41,14 +41,15 @@ const controlFile = path.join(stateDir, 'control.json');
 const readControl = () => { try { return JSON.parse(fs.readFileSync(controlFile, 'utf8')); } catch { return {}; } };
 const lockFile = flagsFile + '.lock';
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-/* 아직 없을 때(ENOENT)만 빈 표다. 손상된 JSON · 읽기 오류는 던진다: 빈 표로 보고 다시 저장하면 다른 파일의 잠금이 사라진다.
-   Windows에서 다른 워커의 이름 바꾸기와 겹친 순간의 EPERM · EBUSY · EACCES는 잠깐 다시 읽는다 */
+/* Windows에서 다른 워커가 같은 파일을 지우거나 이름을 바꾸는 순간과 겹치면 나는 오류. 잠깐 뒤 다시 한다 */
+const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES']);
+/* 아직 없을 때(ENOENT)만 빈 표다. 손상된 JSON · 읽기 오류는 던진다: 빈 표로 보고 다시 저장하면 다른 파일의 잠금이 사라진다 */
 function readFlags() {
   for (let i = 0; ; i++) {
     let text;
     try { text = fs.readFileSync(flagsFile, 'utf8'); } catch (e) {
       if (e.code === 'ENOENT') return {};
-      if (i < 50 && ['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { pause(2); continue; }
+      if (i < 50 && BUSY.has(e.code)) { pause(2); continue; }
       throw e;
     }
     const flags = JSON.parse(text);
@@ -61,7 +62,7 @@ function updateFlags(fn) {
   let fd = null;
   for (let i = 0; i < 2000 && fd === null; i++) {
     try { fd = fs.openSync(lockFile, 'wx'); } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+      if (e.code !== 'EEXIST' && !BUSY.has(e.code)) throw e;
       // 죽은 워커가 남긴 오래된 잠금 파일은 넘겨받는다
       try { if (Date.now() - fs.statSync(lockFile).mtimeMs > 5000) fs.rmSync(lockFile, {force: true}); } catch { /* 무시 */ }
       pause(2);
@@ -73,7 +74,12 @@ function updateFlags(fn) {
     const out = fn(flags);
     const tmpFile = flagsFile + '.' + process.pid + '.tmp';
     fs.writeFileSync(tmpFile, JSON.stringify(flags));
-    fs.renameSync(tmpFile, flagsFile);
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(tmpFile, flagsFile); break; } catch (e) {
+        if (i < 50 && BUSY.has(e.code)) { pause(2); continue; }
+        throw e;
+      }
+    }
     return out;
   } finally { fs.closeSync(fd); fs.rmSync(lockFile, {force: true}); }
 }

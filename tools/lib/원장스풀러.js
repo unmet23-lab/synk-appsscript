@@ -205,6 +205,8 @@ function openSpoolFile(file) {
 
 function regularFile(file) {
   const stat = lstat(file);
+  // 다른 일꾼이 지우는 순간에는 이름이 아직 보이고 연결 수만 0이다. 바꿔치기가 아니라 이미 없는 파일이다.
+  if (stat?.nlink === 0) return undefined;
   if (stat && (stat.isSymbolicLink() || stat.nlink !== 1)) throw fail('SPOOL_SYMLINK_REJECTED');
   if (stat && !stat.isFile()) throw fail('SPOOL_INVALID_FILE');
   return stat;
@@ -240,6 +242,9 @@ function processExists(pid) {
   }
 }
 
+// Windows에서는 다른 일꾼이 지우는 순간의 잠금 파일을 열면 「이미 있음」이 아니라 이 오류들이 나온다.
+const lockClosing = error => process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(error.code);
+
 function acquireLock(root, name) {
   const file = path.join(root, name);
   const existing = regularFile(file);
@@ -248,7 +253,7 @@ function acquireLock(root, name) {
     try {
       pid = Number(fs.readFileSync(file, 'utf8'));
     } catch (error) {
-      if (['ENOENT', 'EACCES'].includes(error.code)) throw fail('SPOOL_BUSY');
+      if (['ENOENT', 'EACCES'].includes(error.code) || lockClosing(error)) throw fail('SPOOL_BUSY');
       throw error;
     }
     // An owner may have just opened the lock file and still be about to write its PID.
@@ -262,7 +267,7 @@ function acquireLock(root, name) {
   try {
     fd = openSpoolFile(file);
   } catch (error) {
-    if (error.code === 'EEXIST') throw fail('SPOOL_BUSY');
+    if (error.code === 'EEXIST' || lockClosing(error)) throw fail('SPOOL_BUSY');
     throw error;
   }
   try {

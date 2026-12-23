@@ -39,11 +39,11 @@ test('열림 표: 7화 칸은 6화 마침 하나로 시작이다. 급 시험과 
  const win=await account(t);win.on=ep=>ep!==EP7;assert.equal(win.season.cell({ep:EP7}),null);assert.deepEqual(win.season.cell({ep:EP6}),IS('done'));
 });
 test('7화 한 바퀴: 방 줄을 요구하지 않고 마치며, 오간 글과 엄마에게 쓴 문자는 기록에 남지 않는다. 마침을 한 번만 세고 다시 해도 처음 때가 남는다',async t=>{
- const win=await account(t),asked=[],SAID='시험용 엄마 문자 7731';win.server.gate=async call=>{asked.push(JSON.stringify(call.body??null));};
+ const win=await account(t),asked=[],SAID='시험용 엄마 문자 칠칠삼일';win.server.gate=async call=>{asked.push(JSON.stringify(call.body??null));};
  const story=win.season.story(EP7),opened=await story.open();assert.equal(opened.run.dream,'actor');
  for(let scene=opened.run.scene;scene<8;scene++)assert.deepEqual(await story.sceneEnd({scene,said:SAID,text:SAID,answer:{'s1e07-text-mom':SAID}}),{ok:true});
  assert.deepEqual(await story.finish({t2:true,tr:true,said:SAID,text:SAID}),{result:'account'});assert.deepEqual(win.sent,DONE7);
- assert.ok(asked.length>0);for(const body of [...asked,JSON.stringify(win.saved()),JSON.stringify(win.sent),...[...win.storage.map.values()]])assert.ok(!body.includes('7731'),'넘겨받은 말은 요청에도, 계정에도, 이 기기에도, 셈에도 없다');
+ assert.ok(asked.length>0);for(const body of [...asked,JSON.stringify(win.saved()),JSON.stringify(win.sent),...[...win.storage.map.values()]])assert.ok(!body.includes('칠칠삼일'),'넘겨받은 말은 요청에도, 계정에도, 이 기기에도, 셈에도 없다');
  const saved=win.saved().season1,first=saved.epDone.s1e07;assert.ok(first>0);assert.deepEqual(win.season.cell({ep:EP7}),IS('done'));
  assert.deepEqual(saved.room.map(line=>line.id),SIX.room.map(line=>line.id),'방 줄은 6화까지의 것 그대로다');assert.deepEqual(Object.keys(saved.roomScenes).sort(),['s1e05.room','s1e06.room']);
  assert.doesNotMatch(JSON.stringify(saved),/s1e07-(?:r\d|text)|합격자는 나야|밥 먹었어/,'보낸 글과 문자는 어디에도 적지 않는다');

@@ -54,6 +54,17 @@ function mockLock(t, {state = tmp(t, 'sf-maclock-state-'), mode = 'normal', bina
   cleanup(t).locks.push(lock);
   return {lock, kids, state, flags: () => readFlagsFile(state)};
 }
+/* 답이 오지 않는 요청 하나만 일반 한도(opTimeoutMs 기본 30초)까지 보낸다. 워커를 띄우고 파일을 여는 실제 시간은 한도에 넣지 않는다.
+   짧은 한도를 실제 시간으로 걸면 느린 CI에서 앞의 정상 요청이 먼저 시간 초과로 끝난다 */
+async function untilTimeout(t, request) {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const reply = request();
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(30000);
+    return await reply;
+  } finally { t.mock.timers.reset(); }
+}
 const keyOf = st => st.dev + ':' + st.ino;
 /* 목 워커 상태 파일(flags.json): 아직 없을 때(ENOENT)만 빈 표다. 손상된 JSON · 권한 오류는 그대로 던진다(GC9: 거짓 통과 차단) */
 function readFlagsFile(state) {
@@ -171,10 +182,10 @@ test('목 워커로 전체 약속: openParent · createRelative(EEXIST) · fstat
   assert.deepEqual(fs.readdirSync(dir).sort(), ['clip.mp4', 'clip.shortform-manifest.json', 'stage.bin'], '고객 파일은 그대로 남는다');
 });
 
-test('세대: dispose · 크래시 · 시간 초과 뒤 옛 세대 핸들은 EBADF이고, 다음 요청은 새 세대 워커로 간다', async t => {
+test('세대: dispose · 크래시 · 시간 초과 뒤 옛 세대 핸들은 EBADF이고, 다음 요청은 새 세대 워커로 간다', {timeout: 60_000}, async t => {
   const dir = tmp(t);
   let stall = false;
-  const {lock, kids} = mockLock(t, {opTimeoutMs: 300, hooks: {beforeSend: () => (stall ? 'stall' : null)}});
+  const {lock, kids} = mockLock(t, {hooks: {beforeSend: () => (stall ? 'stall' : null)}});
   const p1 = await lock.openParent(dir);
   assert.equal(lock.workerGeneration(), 1);
   // 크래시(SIGKILL)
@@ -189,7 +200,7 @@ test('세대: dispose · 크래시 · 시간 초과 뒤 옛 세대 핸들은 EBA
   assert.deepEqual(await lock.fstat('garbage'), {ok: false, code: 'EBADF'});
   // 시간 초과: 멈춘 워커를 끝내고 새 세대로 넘어간다
   stall = true;
-  assert.deepEqual(await lock.fstat(p2.handle), {ok: false, code: 'ETIMEDOUT'});
+  assert.deepEqual(await untilTimeout(t, () => lock.fstat(p2.handle)), {ok: false, code: 'ETIMEDOUT'});
   stall = false;
   await exitOf(kids[1]);
   assert.deepEqual(await lock.fstat(p2.handle), {ok: false, code: 'EBADF'});
@@ -458,10 +469,10 @@ test('GA8: 검증 → spawn 사이(beforeSpawn)와 spawn → 준비 신호 사�
   assert.equal(kids.length, 3);
 });
 
-test('GA3 · A2: 잠겼을 수 있는 핸들은 워커 크래시 · 시간 초과 뒤 close가 LOCK_STATE_UNKNOWN이고, 살아 있는 워커의 닫기 실패도 ok로 덮지 않는다', async t => {
+test('GA3 · A2: 잠겼을 수 있는 핸들은 워커 크래시 · 시간 초과 뒤 close가 LOCK_STATE_UNKNOWN이고, 살아 있는 워커의 닫기 실패도 ok로 덮지 않는다', {timeout: 60_000}, async t => {
   const dir = tmp(t);
   let stall = null;
-  const {lock, kids, state} = mockLock(t, {opTimeoutMs: 400, hooks: {beforeSend: ({op}) => (op === stall ? 'stall' : null)}});
+  const {lock, kids, state} = mockLock(t, {hooks: {beforeSend: ({op}) => (op === stall ? 'stall' : null)}});
   const parent = await lock.openParent(dir);
   const a = await lock.createRelative(parent.handle, 'a.mp4');
   const st = await lock.fstat(a.handle);
@@ -478,7 +489,7 @@ test('GA3 · A2: 잠겼을 수 있는 핸들은 워커 크래시 · 시간 초�
   const p2 = await lock.openParent(dir);
   const b = await lock.createRelative(p2.handle, 'b.mp4');
   stall = 'writeBytes';
-  assert.deepEqual(await lock.writeBytesAndSync(b.handle, Buffer.from('bbbb')), {ok: false, code: 'ETIMEDOUT'});
+  assert.deepEqual(await untilTimeout(t, () => lock.writeBytesAndSync(b.handle, Buffer.from('bbbb'))), {ok: false, code: 'ETIMEDOUT'});
   stall = null;
   assert.deepEqual(await lock.close(b.handle), {ok: false, code: 'LOCK_STATE_UNKNOWN'});
   // 살아 있는 워커의 닫기 실패(불변 플래그 해제 실패)는 그 코드 그대로
