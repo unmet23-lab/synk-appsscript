@@ -1360,7 +1360,7 @@ test('만료일 확인 송신은 행동마다 처음 한 번만, 정한 세 칸�
   assert.deepEqual(몸들, 차례.map(행동 => ({ 판: 'action-v1', 쪽: 만료확인, 행동 })));
 });
 
-test('한글 카드 사본은 저장과 사전예약에만 이름 없이 한 번씩 송신 코드를 넣는다', async t => {
+test('한글 카드 사본은 저장, 견적과 사전예약에만 이름 없이 한 번씩 송신 코드를 넣는다', async t => {
   const { 공개사본, 화면규칙, 화면앱 } = await 공개도구;
   const { build } = await import('../experiences/name-hangul-mn/build.mjs');
   const { 폴더, 기준, 출력 } = 시험자리(t);
@@ -1373,7 +1373,7 @@ test('한글 카드 사본은 저장과 사전예약에만 이름 없이 한 번
   assert.deepEqual(파일목록(화면), [...화면규칙.get(한글이름).필수파일, 'core-action.mjs'].sort());
   const 앱 = fs.readFileSync(path.join(원본, 'app.mjs'), 'utf8');
   let 기대 = 앱;
-  for (const [표시, 행동] of [['markSave', 'name_hangul_card_save'], ['markReserve', 'name_hangul_to_reserve']]) {
+  for (const [표시, 행동] of [['markSave', 'name_hangul_card_save'], ['markReserve', 'name_hangul_to_reserve'], ['markGift', 'name_hangul_gift_quote']]) {
     기대 = 기대.replace(new RegExp('function ' + 표시 + '\\(\\)\\s*\\{'), 머리 => 머리 + 만료송신(행동));
     assert.throws(() => 화면앱(한글이름, 앱.replace(표시 + '();', 표시 + '(name);')), /부르는 자리/);
     assert.throws(() => 화면앱(한글이름, 앱 + '\n' + 표시 + '();'), /부르는 자리/);
@@ -1383,12 +1383,12 @@ test('한글 카드 사본은 저장과 사전예약에만 이름 없이 한 번
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 한글이름]);
 });
 
-test('몽골어 이름 체험의 핵심 행동은 카드 저장이고 사전예약 이동은 따로 센다', () => {
+test('몽골어 이름 체험의 핵심 행동은 카드 저장이고 사전예약과 견적 이동은 따로 센다', () => {
   const { 화면별행동 } = require('../tools/사이트방문/방문셈.js');
   const 시각 = Date.parse('2026-12-20T12:00:00+09:00');
   const 범위 = { measured: [한글이름], retiredMeasured: [] };
-  const 행동줄들 = ['name_hangul_card_save', 'name_hangul_to_reserve'].map(행동 => ({ 시각, 쪽: 한글이름, 행동 }));
+  const 행동줄들 = ['name_hangul_card_save', 'name_hangul_to_reserve', 'name_hangul_gift_quote'].map(행동 => ({ 시각, 쪽: 한글이름, 행동 }));
   const [화면] = 화면별행동({ 줄들: [], 행동줄들, 한도초과: new Map() }, 범위, [], 시각, new Map(), {});
   assert.equal(화면.날마다.at(-1).핵심행동, 1);
-  assert.deepEqual(화면.날마다.at(-1).행동별, { name_hangul_card_save: 1, name_hangul_to_reserve: 1 });
+  assert.deepEqual(화면.날마다.at(-1).행동별, { name_hangul_card_save: 1, name_hangul_to_reserve: 1, name_hangul_gift_quote: 1 });
 });

@@ -15,7 +15,7 @@ const out = fs.mkdtempSync(path.join(tmp, 'name-mn-'));
 const copy = path.join(out, 'copy');
 console.log('QA', path.relative(root, out));
 공개사본({ 원본: build(path.join(out, 'dist')), 기준: path.join(root, 'tools/사이트방문/site-visit-scope.json'), 경로: prefix, 출력: copy });
-const mime = { '.html':'text/html', '.css':'text/css', '.mjs':'text/javascript', '.woff2':'font/woff2' };
+const mime = { '.html':'text/html', '.css':'text/css', '.mjs':'text/javascript', '.woff2':'font/woff2', '.webp':'image/webp' };
 const sample = ['Анужин', 'Наран', 'Туул', 'Отгонбаясгалан', 'Мөнхнасанбаяржаргал'];
 const visit = process.env.SYNK_VISIT_ASSET ? fs.readFileSync(process.env.SYNK_VISIT_ASSET,'utf8') :
   "export const FORM={action:'https://docs.google.com/forms/d/e/test/formResponse',record:'entry.1'};export const counting=()=>true;export const pageOf=href=>new URL(href).pathname;";
@@ -37,11 +37,11 @@ async function check(width,rapid) {
     locale:'mn-MN', timezoneId:'Asia/Ulaanbaatar', serviceWorkers:'block', acceptDownloads:true});
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
-  const errors=[], logs=[], posts=[], requests=[];
+  const errors=[], logs=[], posts=[], requests=[], quotes=[];
   page.on('console', m => { logs.push(m.text()); if (m.type()==='error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(e.message));
   page.on('requestfailed', r => errors.push(r.url()));
-  page.on('request', r => requests.push([r.url(), r.postData(), r.headers()]));
+  ctx.on('request', r => requests.push([r.url(), r.postData(), r.headers()]));
   await ctx.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', {get:()=>false});
     // 관찰만 한다. 글자가 실제로 카드의 경계 안쪽에 찍히는지 확인한다.
@@ -61,6 +61,10 @@ async function check(width,rapid) {
     if (url.origin==='https://docs.google.com' && url.pathname.endsWith('/formResponse')) {
       posts.push(...[...new URLSearchParams(req.postData()).values()].map(s=>JSON.parse(s)));
       return route.fulfill({status:204});
+    }
+    if (url.origin==='https://docs.google.com' && url.pathname.endsWith('/viewform')) {
+      quotes.push({ method:req.method(), referer:req.headers().referer, url:req.url() });
+      return send('<!doctype html><title>Quote test</title>','text/html');
     }
     if(url.origin===site) {
       if(url.pathname==='/assets/v10/visit-count.js') return send(visit,'text/javascript');
@@ -111,6 +115,11 @@ async function check(width,rapid) {
   await page.goto(site+prefix);
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('lang'),'mn');
+  const gift=$('gift'), quote=$('gift-quote'), preview=gift.locator('img');
+  const fixedURL=await quote.getAttribute('href');
+  assert.equal(await gift.isVisible(),false);
+  assert.equal(await preview.getAttribute('loading'),'lazy');
+  assert.ok(!requests.some(([url])=>url.endsWith('/gift.webp')));
   assert.ok(await $('name').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
   if (rapid) {
     // 링크는 저장 전에는 숨겨져 있다. 첫 카드가 뜨는 즉시 같은 탭에서 예약으로 이동한다.
@@ -134,6 +143,7 @@ async function check(width,rapid) {
     assert.equal(await $('practice').isVisible(),false);
     assert.equal(await $('save').isVisible(),false);
     assert.equal(await $('card').isVisible(),false);
+    assert.equal(await gift.isVisible(),false);
   };
   await blocked();
   const all = [...Object.keys(source.정본사전),'Bat','Anujin','Saruul','Bolor','Tungalag','Дэлгэртуяа','Номинцэцэг','Мөнхгэрэлт','Батишиг','Gerelsuvd','Tsagaantsetseg','Батмөрөн','Мөнхнасанбаяржаргал','Туул','Отгонбаясгалан'];
@@ -239,6 +249,18 @@ async function check(width,rapid) {
     await $('save').click();
     await $('card').waitFor();
     await $('card').evaluate(img=>img.decode());
+    assert.ok(await gift.isVisible());
+    assert.equal(await quote.getAttribute('href'),fixedURL);
+    await preview.scrollIntoViewIfNeeded();
+    await preview.evaluate(img=>img.decode());
+    assert.deepEqual(await preview.evaluate(img=>[img.naturalWidth,img.naturalHeight]),[1760,1400]);
+    const box=await preview.boundingBox();
+    assert.ok(Math.abs(box.width/box.height - 1760/1400)<0.01);
+    assert.ok(await $('result').evaluate(result=>{
+      const elements=['#card','.save-guide','#gift img','#gift figcaption','#gift-quote','#reserve']
+        .map(s=>result.querySelector(s).getBoundingClientRect());
+      return elements.every((rect,i)=>i===0 || rect.top>=elements[i-1].bottom-1);
+    }));
     const png=await $('card').evaluate(img=>img.src);
     assert.match(png,/^data:image\/png;base64,/);
     const bytes=Buffer.from(png.split(',')[1],'base64');
@@ -252,6 +274,17 @@ async function check(width,rapid) {
     assert.ok(text.every(t=>t.left>=0 && t.right<=1080 && t.top>=0 && t.bottom<=1350));
     await layout(); await shot('result-'+i);
     if(i===0){
+      await gift.screenshot({path:path.join(out,width+'-gift.png')});
+      check(await focusOnWhite(quote),'견적 링크 초점');
+      const popup=page.waitForEvent('popup');
+      await quote.click();
+      const form=await popup;
+      await form.waitForLoadState();
+      assert.equal(await form.title(),'Quote test');
+      assert.equal(await form.evaluate(()=>window.opener),null);
+      assert.deepEqual(quotes,[{ method:'GET',referer:undefined,url:fixedURL }]);
+      await form.close();
+      assert.equal(await $('card').getAttribute('src'),png);
       const before=await inkBounds();
       await choices.last().click();
       check(await $('card').isVisible() && await $('card').getAttribute('src')===png,'같은 후보의 카드 유지');
@@ -266,10 +299,10 @@ async function check(width,rapid) {
   await $('reserve').click();
   await page.waitForURL(site+'/reserve/?from=name-hangul&lang=mn');
   await page.waitForLoadState('networkidle');
-  assert.deepEqual(actions(),['name_hangul_card_save','name_hangul_to_reserve'].map(행동=>({판:'action-v1',쪽:prefix,행동})));
+  assert.deepEqual(actions(),['name_hangul_card_save','name_hangul_gift_quote','name_hangul_to_reserve'].map(행동=>({판:'action-v1',쪽:prefix,행동})));
   await checkData(storage);
   assert.deepEqual(errors,[]);
   assert.deepEqual(issues,[]);
-  console.log(width,all.length,'개 표기, 거절 9개, 카드 5개, 행동 2종, 요청과 저장소 확인');
+  console.log(width,all.length,'개 표기, 거절 9개, 카드 5개, 행동 3종, 견본과 새 탭, 요청과 저장소 확인');
   await ctx.close();
 }

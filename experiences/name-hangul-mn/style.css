@@ -513,6 +513,115 @@ button {
   letter-spacing: -0.015em;
 }
 
+#gift {
+  width: 100%;
+  max-width: 460px;
+  margin: 32px 0 0;
+  padding-top: 24px;
+  background-color: #fff;
+  color: #0a0a0a;
+  border-top: 1px solid #0a0a0a;
+  font-weight: 300;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+#gift .gift-heading {
+  margin: 0 0 16px;
+  color: #0a0a0a;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+#gift .gift-figure {
+  margin: 0 0 18px;
+  padding: 0;
+}
+
+#gift .gift-figure img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border: 0;
+}
+
+#gift .gift-caption {
+  margin: 8px 0 0;
+  color: #0a0a0a;
+  font-size: 0.75rem;
+  font-weight: 300;
+  line-height: 1.4;
+}
+
+#gift .gift-lead {
+  margin: 0 0 12px;
+  color: #0a0a0a;
+  font-size: 0.9375rem;
+  font-weight: 300;
+  line-height: 1.6;
+}
+
+#gift .gift-lead strong {
+  font-weight: 700;
+}
+
+#gift .gift-notes {
+  margin: 0 0 22px;
+  padding: 0 0 0 18px;
+  list-style: disc;
+  color: #0a0a0a;
+  font-size: 0.875rem;
+  font-weight: 300;
+  line-height: 1.6;
+}
+
+#gift .gift-notes li + li {
+  margin-top: 6px;
+}
+
+#gift-quote {
+  display: block;
+  width: 100%;
+  padding: 13px 16px;
+  background-color: #0a0a0a;
+  color: #fff;
+  border: 1px solid #0a0a0a;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+#gift-quote:hover {
+  background-color: #fff;
+  color: #0a0a0a;
+  text-decoration: none;
+}
+
+#gift-quote:focus,
+#gift-quote:focus-visible {
+  background-color: #fff;
+  color: #0a0a0a;
+  outline: 1px solid #0a0a0a;
+  outline-offset: 3px;
+  text-decoration: none;
+}
+
+@media (min-width: 600px) {
+  #gift {
+    margin: 40px 0 0;
+    padding-top: 32px;
+  }
+
+  #gift .gift-heading {
+    font-size: 1.125rem;
+  }
+}
+
 .reserve-row {
   margin-top: 24px;
   padding-top: 18px;

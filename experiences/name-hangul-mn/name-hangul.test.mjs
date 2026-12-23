@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import source from '../../tools/lib/몽골이름한글.js';
+import copy from '../synk-reserve/src/copy.js';
 import { build } from './build.mjs';
 
 test('공개용 변환 결과는 댓글 정본과 일치하고 획과 펜은 원본 그대로다', async t => {
@@ -36,6 +37,39 @@ test('공개용 변환 결과는 댓글 정본과 일치하고 획과 펜은 원
   for (const file of ['hangul-strokes.mjs', 'name-ink.mjs']) {
     assert.deepEqual(readFileSync(join(out, file)), readFileSync(join(import.meta.dirname, '../seoul-arrival', file)));
   }
+  const preview = readFileSync(join(out, 'gift.webp'));
+  assert.deepEqual(preview, readFileSync(join(import.meta.dirname, 'gift.webp')));
+  assert.ok(preview.length>0 && preview.length<=300000);
   assert.throws(() => build(dir), /새 출력/);
   assert.throws(() => build(out), /새 출력/);
+});
+
+test('이름 선물 견적에는 문의 종류와 빈 조건만 싣는다', () => {
+  const html = readFileSync(join(import.meta.dirname,'index.html'),'utf8');
+  const link = html.match(/<a\b[^>]*\bid="gift-quote"[^>]*>/g);
+  assert.equal(link?.length,1);
+  assert.match(link[0],/target="_blank"/);
+  assert.match(link[0],/rel="noopener noreferrer"/);
+  const url = new URL(link[0].match(/href="([^"]+)"/)[1].replaceAll('&amp;', '&'));
+  const { FORM } = copy;
+  assert.equal(url.origin + url.pathname, FORM.action.replace('/formResponse','/viewform'));
+  assert.equal(url.hash + url.username + url.password, '');
+  assert.deepEqual([...url.searchParams.keys()].sort(), ['usp', FORM.type, FORM.body].sort());
+  assert.equal(url.searchParams.get('usp'),'pp_url');
+  assert.equal(url.searchParams.get(FORM.type),'LAB · 한국어 교육');
+  const message = url.searchParams.get(FORM.body);
+  const lines = message.split('\n');
+  assert.equal(lines.length, 6);
+  assert.equal(lines[0], '[Hangul name gift quote]');
+  for (const i of [1,2,4]) {
+    assert.match(lines[i],/^[А-ЯЁӨҮа-яёөү]/);
+    assert.doesNotMatch(lines[i],/Budget \(with currency\):|Purchase timing:/);
+  }
+  assert.match(lines[2],/MNT/);
+  assert.match(lines[2],/₮/);
+  assert.doesNotMatch(lines[2],/\d/);
+  assert.equal(lines[3], 'Budget (with currency):');
+  assert.match(lines[4],/\d{4}-\d\d-\d\d/);
+  assert.equal(lines[5], 'Purchase timing:');
+  assert.doesNotMatch(message, /Анужин|아누진|@|\d[\d,]*\s*(?:원|₮|KRW|MNT|USD)|[₩$₮]\s*\d/i);
 });

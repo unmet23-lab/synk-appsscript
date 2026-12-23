@@ -139,7 +139,8 @@ function 모의시험주입(코드, 문장들) {
 // 부르거나 값을 넘기면 멈춘다(날짜가 송신 쪽으로 건너갈 길을 두지 않는다).
 const 만료확인표시 = [['markResult', 'showResult', 'topik_expiry_result'], ['markCalendar', 'saveCalendar', 'topik_expiry_calendar'],
   ['markLevel', 'openLevel', 'topik_expiry_level']];
-const 이름표시 = [['markSave', 'showCard', 'name_hangul_card_save'], ['markReserve', 'openReserve', 'name_hangul_to_reserve']];
+const 이름표시 = [['markSave', 'showCard', 'name_hangul_card_save'], ['markReserve', 'openReserve', 'name_hangul_to_reserve'],
+  ['markGift', 'openGift', 'name_hangul_gift_quote']];
 function 여러행동주입(코드, 문장들, 표시목록) {
   const 수정 = 표시목록.map(([표시, 부르는함수, 행동]) => {
     const 함수 = 하나(문장들.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === 표시), 표시);
@@ -294,8 +295,8 @@ export const 화면규칙 = new Map([
   }],
   [한글이름, {
     이름: '몽골어 이름 한글 카드', 행동: 'name_hangul_card_save', 방문필수: false,
-    보조행동: ['name_hangul_to_reserve'], 앱파일: 'app.mjs',
-    필수파일: ['index.html', 'app.mjs', 'ink.mjs', 'engine.mjs', 'style.css', 'hangul-strokes.mjs', 'name-ink.mjs',
+    보조행동: ['name_hangul_to_reserve', 'name_hangul_gift_quote'], 앱파일: 'app.mjs',
+    필수파일: ['index.html', 'app.mjs', 'ink.mjs', 'engine.mjs', 'style.css', 'hangul-strokes.mjs', 'name-ink.mjs', 'gift.webp',
       'fonts/InterTight-Variable.woff2', 'fonts/InterTight-OFL.txt', 'fonts/SUIT-Variable.woff2', 'fonts/SUIT-OFL.txt'],
     공용자산: ['data:,'], 맨상대주소: true, 줄끝유지: true,
     앱주입: (코드, 문장들) => 여러행동주입(코드, 문장들, 이름표시),

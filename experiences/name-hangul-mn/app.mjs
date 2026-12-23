@@ -3,6 +3,7 @@ import { createPractice, makeCard } from './ink.mjs';
 
 function markSave() {}
 function markReserve() {}
+function markGift() {}
 
 const TEXT_CHOOSE_ACTION = 'Энэ бичиглэлийг сонгоё';
 const TEXT_REJECT_DEFAULT = 'Энэ нэрийг энд хөрвүүлэх боломжгүй байна.';
@@ -213,6 +214,10 @@ function showCard(png) {
   }
   triggerDownload(png);
   scrollToSection(resultEl);
+}
+
+function openGift() {
+  markGift();
 }
 
 function openReserve() {
@@ -429,6 +434,8 @@ if (saveBtn) {
     void handleSaveClick();
   });
 }
+
+document.getElementById('gift-quote')?.addEventListener('click', openGift);
 
 if (reserveLink) {
   reserveLink.addEventListener('click', openReserve);

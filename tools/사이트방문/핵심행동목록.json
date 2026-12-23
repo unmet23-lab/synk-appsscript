@@ -12,7 +12,7 @@
   "/en/entertainment/contents/": ["contents_hub_en_outbound"],
   "/world/": ["world_apply_submit", "world_keep4_date", "world_keep4_renew", "world_keep4_get4", "world_keep4_plan", "world_ep3_done", "world_keep4_full_mock", "world_keep4_full_mock_start", "world_ep4_done", "world_ep5_done", "world_ep6_done", "world_ep7_done", "world_ep8_done"],
   "/korean/topik-mock/": ["topik_mock_complete"],
-  "/korean/name/": ["name_hangul_card_save", "name_hangul_to_reserve"],
+  "/korean/name/": ["name_hangul_card_save", "name_hangul_to_reserve", "name_hangul_gift_quote"],
   "/study-abroad/topik-expiry/": ["topik_expiry_calendar", "topik_expiry_result", "topik_expiry_level", "topik_expiry_reserve"],
   "/shift/solio/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact", "solio_cake_try", "solio_cake_finish", "solio_cake_consult", "solio_cake_contact"],
   "/en/shift/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"],

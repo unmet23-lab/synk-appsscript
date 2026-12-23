@@ -33,7 +33,7 @@ if (!createHash('sha256').update(방문js).digest('hex').startsWith('37cff7e301e
 const 행파일 = 옵션.행파일 ? 새출력자리(옵션.행파일) : null;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.css': 'text/css', '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg' };
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 
 // SHIFT 화면 자산이 미완성이어도 실제 복사 함수의 동작은 시험할 수 있다.
 // 누락 파일은 404로 응답한다. 이런 응답은 공개 후보 생성기의 필수 파일 검사를 대신하지 않는다.
@@ -213,12 +213,20 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       await 안정();
       assert.equal(행동수(), 모드 === '정상' ? 1 : 0);
       // 이동만 막고 실제 링크의 클릭 처리와 전송 완료를 확인한다.
+      const 견적 = page.locator('#gift-quote');
+      assert.equal(await 견적.getAttribute('target'), '_blank');
+      await 견적.evaluate(a => a.addEventListener('click', e => e.preventDefault()));
+      await 견적.click();
+      await 견적.click();
+      await page.waitForFunction(() => window.행동시험완료수 >= 4);
+      await 안정();
+      assert.equal(행동수(), 모드 === '정상' ? 2 : 0);
       const 링크 = page.locator('#reserve');
       assert.equal(await 링크.evaluate(a => a.href), 'https://synk.im/reserve/?from=name-hangul&lang=mn');
       await 링크.evaluate(a => a.addEventListener('click', e => e.preventDefault()));
       await 링크.click();
       await 링크.click();
-      await page.waitForFunction(() => window.행동시험완료수 >= 4);
+      await page.waitForFunction(() => window.행동시험완료수 >= 6);
     } else if (쪽 === 모의시험) {
       await 모의실전(page, 행동수);
       await page.waitForFunction(() => window.행동시험완료수 >= 1, null, { timeout: 10000 });
@@ -343,7 +351,7 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
     const 집계입력 = 첫화면기록 ?? 기록들;
     if (모드 === '정상') {
       const 행동 = { 판: 'action-v1', 쪽, 행동: 화면규칙.get(쪽).행동 };
-      const 기대 = 쪽 === 한글이름 ? [행동, { ...행동, 행동: 'name_hangul_to_reserve' }] : 쪽 === 진단 ? [행동, 행동] : [행동];
+      const 기대 = 쪽 === 한글이름 ? [행동, { ...행동, 행동: 'name_hangul_gift_quote' }, { ...행동, 행동: 'name_hangul_to_reserve' }] : 쪽 === 진단 ? [행동, 행동] : [행동];
       assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), 기대);
       assert.deepEqual(집계입력.filter(r => r.판 === 'visit-v1' && r.기록 === '들어옴').map(r => r.쪽), [쪽]);
       const 다시들어옴 = 기록들.slice(집계입력.length).filter(r => r.기록 === '들어옴').map(r => r.쪽);

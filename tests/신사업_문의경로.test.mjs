@@ -41,6 +41,25 @@ for (const lang of ['','en/'])for(const [key,page] of Object.entries({name:'kore
     }
   });
 }
+// 몽골어 이름 카드 쪽의 링크 모양은 experiences/name-hangul-mn/name-hangul.test.mjs가 본다. 체험 폴더는 회사 내부 도구를 부르지 못해 셈만 여기서 본다.
+test('몽골어 이름 카드의 견적 문의는 두 조건을 모두 채운 경우만 센다',()=>{
+  const page=readFileSync(new URL('../experiences/name-hangul-mn/index.html',import.meta.url),'utf8');
+  const link=page.match(/<a\b[^>]*\bid="gift-quote"[^>]*>/)[0];
+  const message=new URL(link.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&')).searchParams.get(FORM.body);
+  const lines=message.split('\n');
+  const row = { id:'x', email:'fiction@synthetic-buyer.co.kr', classification:{category:'inquiry'},
+    consent:true, salesPurpose:{eligible:true,decision:'product'} };
+  const count = (budget, timing) => summarize([{ ...row, message:message
+    .replace(lines[3],lines[3]+budget).replace(lines[5],lines[5]+timing) }]).name;
+  for (const [budget,timing] of [['',''],[' 20000 MNT',''],['',' 2027-01-15'],[' 20000',' 2027-01-15']]) {
+    const {requests, fieldsComplete, qualified} = count(budget,timing);
+    assert.deepEqual([requests,fieldsComplete,qualified], [1,0,0]);
+  }
+  for (const budget of [' 20000 MNT',' 20000 ₮']) {
+    const {requests, fieldsComplete, qualified} = count(budget,' 2027-01-15');
+    assert.deepEqual([requests,fieldsComplete,qualified], [1,1,1]);
+  }
+});
 test('AI 안내에서 자사몰과 외부몰을 구분하고 조회할 두 원천을 제공한다',()=>{
   const robot=html('llms.txt');
   assert.ok(robot.includes(feedURL)&&robot.includes(liveURL));

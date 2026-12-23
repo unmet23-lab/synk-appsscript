@@ -1,6 +1,6 @@
 # 한글 이름 카드를 만든 몽골어 사용자가 그 자리에서 선물용 두 쪽 견본을 보고 견적을 청한다
 
-- 상태: 기획됨
+- 상태: 검수중
 - 부서: MARKETING
 - 크기: 중간
 - 차례: 44
@@ -112,3 +112,6 @@
 - 2026-12-22 15:33 구현 · sched-origin-build-enter-1222-1430: 보류 — 글: 이번 예약에서 허용되지 않은 화면 최종 검수와 도구 필수 검수가 남아 구현을 올리거나 공개하지 않았다. 검수 가능 시 인계본과 최신 원격, 공개 화면을 먼저 대조하고 미완료 검수부터 잇는다. 통과 후 공개 주소에서 첫 조건을 확인한다.
 - 2026-12-23 01:17 총괄 · 12-23: 적음 — 이 장을 세운 까닭(그 예약에서 Claude 검수를 받을 수 없음)이 12-22 18:25 결정으로 풀렸다. 다음 기획이 기획됨으로 내리면, 구현은 14:30 회차의 인계본(.tmp/오리진/이어받기/261222-MARKETING-mn-name-gift-quote-door/)에서 남은 화면 최종 검수와 도구 검수만 받고 잇는다
 - 2026-12-23 12:41 기획: 기획됨 — 글: 세운 까닭(그 예약에서 Claude 검수를 받을 수 없음)이 12-22 결정 두 줄(정기 예약의 Claude 보류 해제, 구현 두 줄기의 Claude 복귀)로 풀렸다. 설계는 그대로다. 새로 만들지 말고 인계본 .tmp/오리진/이어받기/261222-MARKETING-mn-name-gift-quote-door/sched-origin-build-enter-1222-1430/의 이어서.md부터 읽고, 최신 원격과 공개 화면을 대조한 뒤 남은 화면 최종 검수와 도구 필수 검수만 받아 공개한다. 12-22 19시에 이름 편 다섯 건에 안내 댓글이 달려 손님이 들어오기 시작하는 때라 먼저 집는다
+- 2026-12-23 13:28 구현 · wsched-origin-build-enter-20261223-1230-16352: 만드는중 — 설계 「542f4939957e」 근거 「통과 2026-12-23」
+- 2026-12-23 13:37 구현 · wsched-origin-build-enter-20261223-1230-16352: 검수중
+- 2026-12-23 13:48 구현 · wsched-origin-build-enter-20261223-1230-16352: 놓음 — 남은 필수 검수 2건 완료(화면 origin-261222-MARKETING-mn-name-gift-quote-door-a GPT P2 1건 미반영 + Fable 5.2 founder P0·P1 0건 · P2 1·P3 2 후속, 도구 origin-261222-MARKETING-mn-name-gift-quote-door-tools-a 카본 0건 + Claude Opus 5.6 founder 0건, 두 묶음 모두 확인 통과 및 오리진판 반영 미리 판정 통과). 8파일 190시험 · 390/1440 Chrome 화면 · 짝 검사 · 공개 전 바닥값(구매문의 name requests 0 · fieldsComplete 0 · qualified 0, 2026-12-23T04:28Z) 확인 완료. 자동 순환 CLI 환경의 SSH Host key verification failed로 tools/공개.js와 바로올리기 원격 접속이 막혀 공개 미실행. 다음 회차 첫 일: 14파일이 반영된 판에서 build.mjs → 공개사본.mjs → 공용 작업본에서 tools/공개.js 올리기(/korean/name/) → 공개 주소 실측(완료 조건 1번 체크) → 고르심장부 예측 → 상태 반영됨. 인계본(.tmp/오리진/이어받기/261222-MARKETING-mn-name-gift-quote-door/sched-origin-build-enter-1222-1430/)도 유지됨
