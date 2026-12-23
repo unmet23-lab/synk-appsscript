@@ -240,10 +240,11 @@ export function 내부도구면제가능(경로, { 판 = 정책판 } = {}) {
   if (판 >= 11 && (판11추가내부도구제외경로.some(re => re.test(경로)) || 핵심승격경로인가(경로))) return false;
   return true;
 }
-export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null } = {}) {
+/** 후보를 주면 배포 후보 폴더를 열지 않고 그 목록(증명에 묶인 것)으로 셈한다. 준비 · 배포 · 공개는 늘 폴더를 읽는다. */
+export function 정책만들기(o, files, { 판 = 정책판, 원천판 = null, 후보 } = {}) {
   if (![1, 2, 5, 6, 7, 8, 9, 10, 11].includes(판)) throw new Error(`모르는 검수 정책 판: ${판}`);
   if (o.사용자지정 || o.담당예외 != null) throw new Error('작업 한정 사용자지정 · 담당예외는 그 작업이 끝나 받지 않는다 — 일반 정책으로 준비한다');
-  const candidate = 후보읽기(o.배포후보);
+  const candidate = 후보 === undefined ? 후보읽기(o.배포후보) : 후보;
   const 기준이미지만 = candidate?.종류 === 'synk.im' && candidate.항목.every(f => /^\.github\/site-check\/baseline\/.+\.(?:json|png|jpe?g|webp)$/i.test(f.경로));
   const pc = candidate?.종류 === 'synk.im' && PC백엔드경로(candidate.항목);
   if (pc) {

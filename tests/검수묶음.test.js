@@ -998,6 +998,35 @@ test('배포 후보의 raw bytes·종류·모드와 정책은 검수 입력에 �
   fs.appendFileSync(path.join(배포후보, 'Code.js'), '// changed'); assert.equal(api.검수확인(폴더).통과, false);
   fs.writeFileSync(path.join(배포후보, 'Code.js'), body); manifest.항목[0].모드 = '100755'; fs.writeFileSync(path.join(배포후보, '후보.json'), JSON.stringify(manifest));
   assert.match(api.검수확인(폴더).사유.join(' '), /배포 후보 변경/);
+  // 확인 --대조없이(12-22): 후보 폴더가 치워지면 확인은 거기서 멈춰 앞에 모은 까닭을 버린다. 대조만 빼고 물으면 검수 기록이 온전한지가 나온다
+  const 명령 = (...더) => { const r = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '확인', 폴더, ...더], { encoding: 'utf8', timeout: 120_000, windowsHide: true }); return { 종료: r.status, ...JSON.parse(r.stdout) }; };
+  fs.renameSync(배포후보, `${배포후보}-치움`);
+  const 기록만 = 명령('--대조없이');
+  assert.deepEqual([기록만.종료, 기록만.기록온전, 기록만.사유], [0, true, []]);
+  assert.equal(Object.hasOwn(기록만, '통과'), false, '배포 증명으로 읽히지 않게 통과 칸을 내지 않는다');
+  // 정책은 증명에 묶인 후보 목록으로 다시 셈해 적힌 정책과 견준다
+  const 목록파일 = path.join(폴더, '묶음.json'), 목록글 = fs.readFileSync(목록파일);
+  fs.writeFileSync(목록파일, JSON.stringify({ ...JSON.parse(목록글), 정책: { ...목록.정책, 필수: [] } }));
+  assert.match(명령('--대조없이').사유.join(' '), /검수 정책이 준비 뒤 바뀌었다/);
+  fs.writeFileSync(목록파일, 목록글);
+  const 답파일 = path.join(폴더, 'GPT-A.json'), 답글 = fs.readFileSync(답파일);
+  fs.rmSync(답파일);
+  const 멈춘 = 명령(), 드러난 = 명령('--대조없이');
+  assert.equal(멈춘.종료, 1); assert.equal(멈춘.사유.length, 1); assert.match(멈춘.사유[0], /^ENOENT: .*후보\.json'$/);
+  assert.equal(드러난.종료, 1); assert.equal(드러난.기록온전, false); assert.match(드러난.사유.join(' '), /GPT/);
+  fs.writeFileSync(답파일, 답글);
+  // 배포 · 공개가 부르는 검수확인은 이 칸을 받지 않고 늘 대조한다. 다른 명령에도 쓰지 못한다
+  assert.match(api.검수확인(폴더, { 지금대조: false }).사유.join(' '), /ENOENT/);
+  const 다른명령 = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '집계', 폴더, '--대조없이'], { encoding: 'utf8', timeout: 120_000, windowsHide: true });
+  assert.equal(다른명령.status, 2); assert.match(다른명령.stderr, /확인에만 쓴다/);
+  // 앞 후보가 치워졌어도 새 후보를 주면 다시 검수로 이어지고, 주지 않으면 지금 후보를 읽지 못해 멈춘다
+  await assert.rejects(api.다시하기({ 이름: 'gone', 폴더: path.join(r.뿌리, 'gone'), 앞: 폴더 }), /ENOENT.*후보\.json/);
+  const 새후보 = path.join(r.뿌리, 'candidate-2'), 새글 = 'function run(){return 3}\n', 새해시 = crypto.createHash('sha256').update(새글).digest('hex');
+  fs.mkdirSync(새후보); fs.writeFileSync(path.join(새후보, 'Code.js'), 새글);
+  fs.writeFileSync(path.join(새후보, '후보.json'), JSON.stringify({ ...manifest, 항목: [{ ...manifest.항목[0], sha256: 새해시, 모드: '100644' }] }));
+  const 이음 = await api.다시하기({ 이름: 'gone-2', 폴더: path.join(r.뿌리, 'gone-2'), 앞: 폴더, 배포후보: 새후보 });
+  assert.equal(이음.목록.증명.배포후보.항목[0].sha256, 새해시);
+  fs.renameSync(`${배포후보}-치움`, 배포후보);
   const { 정책만들기 } = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
   assert.throws(() => 정책만들기({ 종류: '백엔드', 예외: '내부', 대상: 'a.js', 사유: '내부' }, [{ 경로: 'a.js' }]), /내부 화면/);
   assert.throws(() => 정책만들기({ 종류: '화면', 작성자: 'GPT' }, []), /Claude 담당/);
