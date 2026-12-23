@@ -11,8 +11,9 @@ const 실행기 = require('../tools/크레딧실행.js');
 
 const 가짜claude = `const fs=require('fs');let input='';process.stdin.on('data',d=>input+=d).on('end',()=>{
 const key=process.env.ANTHROPIC_API_KEY||'';const args=process.argv.slice(2);
-if(process.env.FAKE_MARK)fs.appendFileSync(process.env.FAKE_MARK,JSON.stringify({key:key.slice(-4),cfg:!!process.env.CLAUDE_CONFIG_DIR,args,input:input.slice(0,40),unattended:process.env.SYNK_UNATTENDED||null})+'\\n');
+if(process.env.FAKE_MARK)fs.appendFileSync(process.env.FAKE_MARK,JSON.stringify({key:key.slice(-4),cfg:!!process.env.CLAUDE_CONFIG_DIR,dir:process.env.CLAUDE_CONFIG_DIR||null,args,input:input.slice(0,40),unattended:process.env.SYNK_UNATTENDED||null})+'\\n');
 if(process.env.FAKE_RESULT){console.log(process.env.FAKE_RESULT);process.exit(Number(process.env.FAKE_EXIT||0));}
+if(!key&&(process.env.FAKE_DEAD||'').split('|').includes(process.env.CLAUDE_CONFIG_DIR||'기본')){console.log(JSON.stringify({type:'result',is_error:true,result:"Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due",total_cost_usd:0,num_turns:1}));process.exit(1);}
 if(!key&&process.env.FAKE_LIMIT){console.log(JSON.stringify({type:'result',is_error:true,result:process.env.FAKE_LIMIT,total_cost_usd:0,num_turns:1}));process.exit(1);}
 if(key.endsWith('aaaa')){console.log(JSON.stringify({type:'result',is_error:true,result:'Credit balance is too low',total_cost_usd:0,num_turns:1}));process.exit(1);}
 console.log(JSON.stringify({type:'result',is_error:false,result:'{"ok":true,"key":"'+key.slice(-4)+'"}',total_cost_usd:0.42,num_turns:3,session_id:'s1'}));});`;
@@ -329,6 +330,32 @@ test('잠금: 오래된 잠금을 넘을 수 있고, 남이 넘겨받은 잠금�
     풀기();
     assert.equal(fs.existsSync(잠금), true, '내 잠금이 아니면 그대로 둔다');
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('기본 로그인의 구독이 끝났으면 살아 있는 다음 계정으로 돌고, 모두 끝났으면 12시간에 한 번만 알린다', async () => {
+  const t = 방만들기([['A', 20, 'sk-ant-test-aaaa']]);
+  try {
+    const { 작업, 받은 } = 가짜작업();
+    const out = path.join(t.방, 'out');
+    const 산계정 = path.join(t.방, 'acct-live');
+    const 알림 = [];
+    const 처음 = new Date('2026-12-23T14:18:00Z');
+    const 돌기 = (분) => 실행기.작업돌리기('시험작업', { ...t.실행옵션, 작업, 방: out, fetch: 확인소진, 알림: (s) => 알림.push(s),
+      지금: new Date(+처음 + 분 * 60000), 구독폴더들: [null, 산계정] });
+
+    process.env.FAKE_DEAD = '기본';
+    const r = await 돌기(0);
+    assert.deepEqual([r.상태, r.경로], ['끝', '구독']);
+    assert.deepEqual(t.실행들().map((x) => x.dir), [null, 산계정], '끝난 기본 로그인 다음에 살아 있는 계정으로 한 번');
+    assert.equal(받은.사후.length, 1);
+    assert.equal(알림.length, 0, '다음 계정으로 돌았으면 실패를 알리지 않는다');
+
+    process.env.FAKE_DEAD = `기본|${산계정}`;
+    for (const 분 of [10, 20]) assert.deepEqual((({ 상태, 이유 }) => [상태, 이유])(await 돌기(분)), ['실패', '쓸 수 있는 구독 없음']);
+    assert.equal(알림.length, 1, '10분마다 도는 예약이 같은 실패를 되풀이해 알리지 않는다');
+    assert.match(알림[0], /살아 있는 Claude 구독이 없어/);
+    assert.equal(받은.사후.length, 1);
+  } finally { t.지우기(); }
 });
 
 test('구독 로그인이 끊기면 실패로 남기되 알림은 12시간에 한 번, 로그인하면 저절로 돈다', async () => {

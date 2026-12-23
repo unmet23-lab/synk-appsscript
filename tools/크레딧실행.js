@@ -18,6 +18,8 @@
  * 같은 실패 알림이 71번 갔다.
  * 구독 로그인이 끊겨(「OAuth session expired…」) 못 돌면 output/크레딧작업/구독로그인.json에 적고 12시간에 한 번만 알린다 — 로그인하면
  * 다음 확인에서 저절로 돌도록 띄우기는 그대로 한다(인증에서 끝나 크레딧도 구독 몫도 안 쓴다).
+ * 구독으로 돌 때는 이 PC의 살아 있는 구독 계정을 차례로 본다(tools/lib/클로드구독계정.js). 기본 로그인의 구독이 끝나 새 PULSE 의뢰의
+ * 1차 확인이 회차마다 실패하던 것을 1월 4일 판매 리허설(12-23)에서 찾아 고쳤다.
  * 모델을 고르거나 바꾸지 않고 결과를 다시 검수하는 반복도 없다 — 공식 CLI를 한 번 띄울 뿐이다.
  * 작업이 `환경`(글 값만)을 주면 자식 환경에 더한다 — 인증 · 설정 폴더 · 무인 표시는 덮지 못한다(11-07, 서울 하루 재확인이 print 모드
  * 백그라운드 대기 상한 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0을 준다).
@@ -30,6 +32,7 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const 클로드 = require('./lib/클로드키.js');
+const { 클로드구독계정들 } = require('./lib/클로드구독계정.js');
 
 const 루트 = path.resolve(__dirname, '..');
 const 헤르메스 = 'C:/Users/q1212/AppData/Local/hermes/bin/hermes.exe';
@@ -158,6 +161,8 @@ function 한도읽기(글, 지금 = new Date()) {
 
 // 구독 로그인이 끊겼을 때의 문구 — 11-04 실측 「Failed to authenticate: OAuth session expired and could not be refreshed」.
 const 로그인끊김문구 = /failed to authenticate|oauth session expired|could not be refreshed|not logged in|please run \/login/i;
+// 구독이 끝났을 때의 문구 — 12-23 실측 「Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due」.
+const 구독끝남문구 = /can't use your claude subscription|your plan has ended|payment is past due/i;
 
 const 시각글 = (때) => `${때.getMonth() + 1}월 ${때.getDate()}일 ${String(때.getHours()).padStart(2, '0')}:${String(때.getMinutes()).padStart(2, '0')}`;
 
@@ -255,18 +260,29 @@ function 작업환경(값) {
   return Object.fromEntries(Object.entries(값).filter(([k, v]) => !작업환경금지.test(k) && typeof v === 'string'));
 }
 
+/** 구독으로 돌 때 차례로 볼 계정 폴더(null은 기본 로그인). 가짜 실행 파일을 준 시험은 이 PC의 계정을 읽지 않고 기본 로그인만 본다. */
+function 구독폴더모으기(실행파일) {
+  if (실행파일) return [null];
+  try { const 폴더들 = 클로드구독계정들().map((a) => a.configDir); return 폴더들.length ? 폴더들 : [null]; } catch { return [null]; }
+}
+
 /** 크레딧 키 → (첫 응답이 크레딧 부족이면 다음 키) → (없으면 작업이 허용할 때만 구독)으로 한 번 돈다.
+ *  구독은 첫 턴에서 구독 끝남 · 로그인 끊김 · 사용 한도로 막히면 다음 계정 폴더로 넘긴다(아직 아무 도구도 돌지 않았다).
  *  지금(Date)은 키 순서·소진 표시를 셀 기준 시각이다 — 시험만 고정해 넘기고, 없으면 클로드키가 실제 시각을 쓴다.
  *  환경은 작업이 더하는 값(예: print 모드 백그라운드 대기 상한)이고, 인증 · 설정 폴더는 덮지 못한다. */
-async function 크레딧으로띄우기({ 이름, 인자만들기, 입력, cwd = 루트, 시간제한, 구독대체 = false, 실행파일, 앞인자, fetch, 설정폴더, 지금, 환경 }) {
+async function 크레딧으로띄우기({ 이름, 인자만들기, 입력, cwd = 루트, 시간제한, 구독대체 = false, 실행파일, 앞인자, fetch, 설정폴더, 지금, 환경, 구독폴더들 }) {
   const 시도 = [];
+  let 남은구독 = null;
   const 폴더 = 설정폴더 || 설정폴더준비();
   let 고른 = await 클로드.키고르기({ ...키경로(), 용도: 이름, fetch, 지금 });
   for (;;) {
     const 크레딧 = !!고른.이름;
     if (!크레딧 && !구독대체) return { 경로: '없음', 키이름: null, 결과: null, 시도, 건너뛴키: 고른.건너뛴키 };
+    if (!크레딧 && !남은구독) 남은구독 = [...(구독폴더들 || 구독폴더모으기(실행파일))];
+    const 계정폴더 = 크레딧 ? null : 남은구독.shift() || null;
     // 사람 없는 실행 표시 — 자동 모드 실행이 막히면 tools/텔레그램승인.js 훅이 폰으로 알린다(dontAsk 작업에는 영향 없음).
-    const env = { ...환경만들기(크레딧 ? 고른.값 : null, process.env, 폴더), ...작업환경(환경), SYNK_UNATTENDED: process.env.SYNK_UNATTENDED || `credit-job:${이름}` };
+    const env = { ...환경만들기(크레딧 ? 고른.값 : null, process.env, 폴더), ...작업환경(환경), SYNK_UNATTENDED: process.env.SYNK_UNATTENDED || `credit-job:${이름}`,
+      ...(계정폴더 ? { CLAUDE_CONFIG_DIR: 계정폴더 } : {}) };
     const r = await 띄우기({ 실행파일, 앞인자, 인자: 인자만들기({ 크레딧 }), 입력, env, cwd, 시간제한 });
     const 결과 = 결과읽기(r.stdout);
     // stream-json이면 시작 줄의 인증 경로를 본다 — 크레딧으로 띄웠는데 키가 아니면 구독으로 샌 것이다.
@@ -279,6 +295,8 @@ async function 크레딧으로띄우기({ 이름, 인자만들기, 입력, cwd =
       고른 = await 클로드.키고르기({ ...키경로(), 용도: 이름, fetch, 지금 });
       continue;
     }
+    if (!크레딧 && r.code !== 0 && 결과.오류 && 남은구독.length && !(결과.턴 > 1)
+        && [구독끝남문구, 로그인끊김문구, 한도문구].some((꼴) => 꼴.test(결과.글))) continue;
     return { 경로: 크레딧 ? '크레딧' : '구독', 키이름: 고른.이름, 결과, code: r.code, 시도 };
   }
 }
@@ -335,7 +353,7 @@ async function 작업돌리기(이름, 옵션 = {}) {
       // 작업 폴더는 사전확인이 시도마다 정할 수 있다(알림고침의 따로 사본). 인자도 그 자료를 본다.
       이름, 입력: 작업.지시문(자료, ctx), cwd: 자료.작업폴더 || 작업.작업폴더 || 루트, 시간제한: 작업.시간제한,
       구독대체: !!작업.구독대체 && !쉬는중, 인자만들기: (o) => 작업.인자({ ...o, 자료 }), 실행파일: 옵션.실행파일, 앞인자: 옵션.앞인자, fetch: 옵션.fetch, 설정폴더: 옵션.설정폴더,
-      지금: 옵션.지금, 환경: 작업.환경,
+      지금: 옵션.지금, 환경: 작업.환경, 구독폴더들: 옵션.구독폴더들,
     });
     if (돈.경로 === '없음' && 쉬는중 && 작업.구독대체) {
       마지막확인('한도쉼', '구독 사용 한도 대기', { 풀림: 쉼.풀림 });
@@ -351,7 +369,9 @@ async function 작업돌리기(이름, 옵션 = {}) {
     클로드.기록남기기({ 키이름: 돈.키이름 || '구독', 용도: 이름, 경로: 돈.경로, model: 작업.모델 || null,
       추정USD: 돈.경로 === '크레딧' ? 돈.결과.비용 : null, 오류: 돈.결과.오류 }, { ...키경로(), 지금: 옵션.지금 });
     // 구독 로그인이 끊겼으면 풀릴 때까지 15분마다 같은 실패다 — 앞 알림 뒤 12시간이 지났을 때만 기록·알림을 남긴다(10-24~25에 같은 알림 71번).
-    const 로그인끊김 = 돈.경로 === '구독' && 돈.결과.오류 && 로그인끊김문구.test(돈.결과.글);
+    // 쓸 수 있는 구독이 하나도 없는 것도 다시 결제할 때까지 같은 실패라 똑같이 다룬다(12-23).
+    const 구독끝남 = 돈.경로 === '구독' && 돈.결과.오류 && 구독끝남문구.test(돈.결과.글);
+    const 로그인끊김 = 구독끝남 || (돈.경로 === '구독' && 돈.결과.오류 && 로그인끊김문구.test(돈.결과.글));
     const 앞로그인 = 로그인끊김 ? JSON읽기(로그인파일) : null;
     const 로그인알릴까 = 로그인끊김 && !(Date.parse(앞로그인?.알림) > +지금은() - 한도알림간격ms);
     const 기록파일 = 로그인끊김 && !로그인알릴까 ? null
@@ -361,11 +381,13 @@ async function 작업돌리기(이름, 옵션 = {}) {
       fs.writeFileSync(로그인파일, JSON.stringify({ 시각: 때.toISOString(), 글: 가리기(돈.결과.글), 작업: 이름,
         알림: 로그인알릴까 ? 때.toISOString() : 앞로그인.알림 }, null, 2) + '\n');
       directNotificationAttempted = 로그인알릴까;
-      마지막확인('실패', '구독 로그인 끊김', { 경로: 돈.경로 });
+      const 까닭 = 구독끝남 ? '쓸 수 있는 구독 없음' : '구독 로그인 끊김';
+      마지막확인('실패', 까닭, { 경로: 돈.경로 });
       if (로그인알릴까) {
-        알림(`[크레딧 실행] ${이름}: 쓸 크레딧 키가 없고 이 PC 터미널의 Claude 로그인도 끊겨 돌지 못했어요. PC 터미널에서 claude auth login 을 한 번 해 주시면 다음 확인에서 저절로 돌아요. 그동안 이 알림은 12시간에 한 번만 보내요.\n원문: ${가리기(돈.결과.글).slice(0, 200)}`);
+        알림(구독끝남 ? `[크레딧 실행] ${이름}: 이 PC에 살아 있는 Claude 구독이 없어 돌지 못했어요. 구독을 다시 결제하시면 다음 확인에서 저절로 돌아요. 그동안 이 알림은 12시간에 한 번만 보내요.\n원문: ${가리기(돈.결과.글).slice(0, 200)}`
+          : `[크레딧 실행] ${이름}: 쓸 크레딧 키가 없고 이 PC 터미널의 Claude 로그인도 끊겨 돌지 못했어요. PC 터미널에서 claude auth login 을 한 번 해 주시면 다음 확인에서 저절로 돌아요. 그동안 이 알림은 12시간에 한 번만 보내요.\n원문: ${가리기(돈.결과.글).slice(0, 200)}`);
       }
-      return { 상태: '실패', 경로: 돈.경로, 이유: '구독 로그인 끊김', 기록파일 };
+      return { 상태: '실패', 경로: 돈.경로, 이유: 까닭, 기록파일 };
     }
     const 걸린한도 = 돈.경로 === '구독' && 돈.결과.오류 ? 한도읽기(돈.결과.글, 지금은()) : null;
     if (걸린한도) {
