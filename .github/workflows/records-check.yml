@@ -283,5 +283,9 @@ jobs:
             prev_tips_csv=$(IFS=,; echo "${prev_tips[*]}")
             echo "RECORDS_CHECK_PREV_TIPS=$prev_tips_csv" >> "$GITHUB_ENV"
           fi
+      - name: 시험이 만드는 저장소의 자동 정리 끄기
+        # 까닭은 syntax-check.yml의 같은 단계에 있다.
+        if: runner.environment == 'github-hosted'
+        run: sudo git config --file /usr/share/git-core/templates/config maintenance.auto false
       - name: run the tests that read record files
         run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js tests/텔레그램링크접수.test.js tests/워크스페이스승인동기.test.js tests/오리진기록정본.test.js tests/몽골이름한글.test.js tests/프롬프트모음.test.js tests/마케팅기록정본.test.js tests/오리진원천수집.test.js tests/오리진매일동기화.test.js tests/SHIFT_고속수집판정.test.js tests/SHIFT_벤치마크.test.js tests/오리지널5종게시.test.js tests/LAB이야기관문.test.js

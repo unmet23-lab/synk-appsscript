@@ -9,8 +9,9 @@ const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { 출처, 기준읽기, 기준글, 실사학습자리 } = require('../tools/영상기준.js');
 
+// 자동 정리는 끈다. 커밋이 뒤에서 띄운 정리가 바로 다음 worktree add의 반쯤 만든 폴더를 지워, Linux에서 어쩌다 깨졌다(2026-12-24).
 function git(뿌리, 인자, 날 = '2020-01-02') {
-  return execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid',
+  return execFileSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false',
     '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...인자], {
     cwd: 뿌리, encoding: 'utf8', windowsHide: true, stdio: 'pipe',
     env: { ...process.env, GIT_AUTHOR_DATE: 날 + 'T12:00:00Z', GIT_COMMITTER_DATE: 날 + 'T12:00:00Z' },

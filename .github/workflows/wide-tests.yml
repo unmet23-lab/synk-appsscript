@@ -348,6 +348,10 @@ jobs:
         env:
           BUNDLE: ${{ matrix.bundle }}
         run: node tools/ci넓은시험.js 자산받기 "$BUNDLE"
+      - name: 시험이 만드는 저장소의 자동 정리 끄기
+        # 까닭은 syntax-check.yml의 같은 단계에 있다.
+        if: runner.environment == 'github-hosted'
+        run: sudo git config --file /usr/share/git-core/templates/config maintenance.auto false
       # 원장 대조의 cargo run과 같은 빌드를 미리 끝내 최초 컴파일 시간을 시험의 120초에 넣지 않는다.
       - name: build synk-cortex and synk-media-gate for parity tests
         if: matrix.bundle == '루트'

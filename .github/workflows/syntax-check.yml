@@ -228,6 +228,11 @@ jobs:
           done
       - name: validate appsscript.json
         run: node -e "JSON.parse(require('fs').readFileSync('appsscript.json','utf8')); console.log('appsscript.json OK')"
+      - name: 시험이 만드는 저장소의 자동 정리 끄기
+        # 커밋이 뒤에 띄운 자동 정리가 바로 다음 worktree add의 반쯤 만든 폴더를 지워 시험이 어쩌다 깨졌다(12-24). 전역 설정은 시험이 스스로
+        # 갈아 끼우는 곳이 많아, 새 저장소가 베끼는 git의 기본 틀에 넣는다(docs/현장노트/시험_화면확인.md#worktree-locked-race-1224).
+        if: runner.environment == 'github-hosted'
+        run: sudo git config --file /usr/share/git-core/templates/config maintenance.auto false
       - name: run SYNK safety tests
         env:
           SYNK_REQUIRE_TALK_SOURCE: ${{ vars.SYNK_TALK_CI == 'on' && '1' || '0' }}

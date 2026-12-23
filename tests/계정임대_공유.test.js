@@ -22,6 +22,32 @@ function 판만들기() {
 const 공통 = { 시작시각조회: () => new Map(), 내시작: 'T0', env: {} };
 const 잡기 = (db, 후보, 작업ID, 덧 = {}) => 임대.계정임대잡기(db, { 후보목록: Array.isArray(후보) ? 후보 : [후보], 작업ID, ...공통, ...덧 });
 const 행수 = (db, 열쇠) => { const x = new DatabaseSync(db); try { return x.prepare('SELECT COUNT(*) AS n FROM account_leases WHERE account_key = ?').get(열쇠).n; } finally { x.close(); } };
+/**
+ * fn을 돌리며 장부에 보낸 문장을 모아, 잠금을 기다리는 BEGIN과 COMMIT마다 바로 앞에서 잡은 busy_timeout이 그때 남은 예산 안인지 본다. 걸린 ms를 돌려준다.
+ * 위쪽 한도는 걸린 시간으로 재지 않는다. 기계가 멈춘 시간까지 잠금을 기다린 시간으로 센다(2026-12-24 GitHub: 4.2초 멈춰 예산 2,000ms가 6,197ms로 나왔다).
+ * 예산은 보류 격리 폴더에 쓸 수 있는지 본 바로 뒤에 시작하므로, 그 확인을 빌려 시작 시각을 잡는다. 50ms는 셈하고 적는 사이의 틈이다.
+ */
+function 예산안대기(총ms, fn) {
+  const 원래 = DatabaseSync.prototype.exec;
+  const 문장들 = [];
+  let 예산시작 = null;
+  DatabaseSync.prototype.exec = function (글) { 문장들.push({ 글, 때: Date.now() }); return 원래.call(this, 글); };
+  const 시작 = Date.now();
+  try { fn(() => { 예산시작 = Date.now(); return true; }); } finally { DatabaseSync.prototype.exec = 원래; }
+  const 걸림 = Date.now() - 시작;
+  assert.ok(예산시작 && 문장들.some(x => /^BEGIN/.test(x.글)), '예산을 열고 쓰기 묶음까지 가야 한다');
+  문장들.forEach(({ 글 }, i) => {
+    if (!/^(BEGIN|COMMIT)/.test(글)) return;
+    const 앞 = 문장들[i - 1];
+    const 잡은 = /^PRAGMA busy_timeout = (\d+);$/.exec(앞.글);
+    assert.ok(잡은, `${글} 바로 앞에서 기다릴 시간을 남은 예산으로 다시 깎지 않았다`);
+    const 남은 = Math.max(0, 예산시작 + 총ms - 앞.때);
+    assert.ok(Number(잡은[1]) <= 남은 + 50, `남은 예산(${남은}ms)보다 오래(${잡은[1]}ms) 기다리게 잡았다: ${글}`);
+  });
+  const 늦은 = 문장들.filter(x => /^BEGIN/.test(x.글) && x.때 > 예산시작 + 총ms).length;
+  assert.ok(늦은 <= 1, `예산이 끝난 뒤에 ${늦은}번 시도했다(이미 시작한 한 번까지만 된다)`);
+  return 걸림;
+}
 
 test('(a) 로컬 둘이 보드 10% 계정 하나를 같이 빌린다 · 공유를 청하지 않으면 끼어들지 않는다', () => {
   const 판 = 판만들기();
@@ -309,7 +335,7 @@ test('GA4 · 둘 다 쥔 채 건너뛴 뒤 B가 풀리면 공유 차례는 A에 
   assert.equal(행수(판.db, a쥔.열쇠), 1, 'A에 끼어들었다');
 });
 
-test('GA5 · 잠김 재시도는 busy_timeout을 마감까지 남은 시간으로 깎아 총 대기가 마감을 크게 넘지 않는다', async () => {
+test('GA5 · 잠김 재시도는 busy_timeout을 마감까지 남은 시간으로 깎아 총 대기가 마감을 크게 넘지 않는다', async t => {
   const 판 = 판만들기();
   임대.임대표초기화(판.db);
   const 앞 = 임대.잠김설정바꾸기({ busyMs: 5000, 총ms: 400 });
@@ -328,13 +354,10 @@ test('GA5 · 잠김 재시도는 busy_timeout을 마감까지 남은 시간으�
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.ms);
       db.exec('ROLLBACK');
       db.close();
-    `, { eval: true, workerData: { db: 판.db, ms: 4000 } });
+    `, { eval: true, workerData: { db: 판.db, ms: 60000 } });
+    t.after(() => 쥔이.terminate());
     await new Promise(res => 쥔이.on('message', m => { if (m === 'locked') res(); }));
-    const 시작 = Date.now();
-    assert.throws(() => 잡기(판.db, 판.계정('aaa', 10), 'local-1'), e => 임대.잠김오류인가(e));
-    const 걸림 = Date.now() - 시작;
-    assert.ok(걸림 < 1500, `마감 400ms를 크게 넘었다(${걸림}ms · busyMs 5000 그대로면 5초 넘게 걸린다)`);
-    await 쥔이.terminate();
+    예산안대기(400, 보류쓰기확인 => assert.throws(() => 잡기(판.db, 판.계정('aaa', 10), 'local-1', { 보류쓰기확인 }), e => 임대.잠김오류인가(e)));
   } finally { 임대.잠김설정바꾸기(앞); }
 });
 
@@ -440,12 +463,12 @@ test('GA3 · 잠김재시도는 이미 지난 마감이면 busy 0으로 한 번�
   } finally { 임대.잠김설정바꾸기(앞); }
 });
 
-test('GA3 · 계정임대잡기의 사전 조회와 쓰기 트랜잭션은 잠김 대기 예산 하나(총ms)를 함께 써 두 배로 기다리지 않는다', async () => {
+test('GA3 · 계정임대잡기의 사전 조회와 쓰기 트랜잭션은 잠김 대기 예산 하나(총ms)를 함께 써 두 배로 기다리지 않는다', async t => {
   const 판 = 판만들기();
   임대.임대표초기화(판.db);
   const 앞 = 임대.잠김설정바꾸기({ 총ms: 1000, busyMs: 80, 쉼ms: [30] });
   try {
-    // 읽기까지 막는 배타 잠금 700ms → 곧바로 쓰기 잠금(RESERVED) 4초.
+    // 읽기까지 막는 배타 잠금 700ms → 곧바로 쓰기 잠금(RESERVED)을 끝까지 쥔다.
     const 쥔이 = new Worker(`
       const { workerData, parentPort } = require('node:worker_threads');
       const { DatabaseSync } = require('node:sqlite');
@@ -458,14 +481,12 @@ test('GA3 · 계정임대잡기의 사전 조회와 쓰기 트랜잭션은 잠�
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.쓰기ms);
       db.exec('ROLLBACK');
       db.close();
-    `, { eval: true, workerData: { db: 판.db, 읽기ms: 700, 쓰기ms: 4000 } });
+    `, { eval: true, workerData: { db: 판.db, 읽기ms: 700, 쓰기ms: 60000 } });
+    t.after(() => 쥔이.terminate());
     await new Promise((res, rej) => { 쥔이.on('message', m => { if (m === 'locked') res(); }); 쥔이.on('error', rej); });
-    const 시작 = Date.now();
-    assert.throws(() => 잡기(판.db, 판.계정('aaa', 10), 'local-1'), e => 임대.잠김오류인가(e));
-    const 걸림 = Date.now() - 시작;
+    // 따로 총ms를 쓰면 예산 1000ms가 끝난 뒤의 시도도 80ms씩 기다린다.
+    const 걸림 = 예산안대기(1000, 보류쓰기확인 => assert.throws(() => 잡기(판.db, 판.계정('aaa', 10), 'local-1', { 보류쓰기확인 }), e => 임대.잠김오류인가(e)));
     assert.ok(걸림 >= 600, `사전 조회가 배타 잠금을 기다리지 않았다(${걸림}ms)`);
-    assert.ok(걸림 < 1450, `사전 조회와 쓰기가 따로 총ms를 썼다(${걸림}ms · 하나의 예산이면 약 1000ms, 따로면 약 1700ms)`);
-    await 쥔이.terminate();
   } finally { 임대.잠김설정바꾸기(앞); }
 });
 
@@ -578,13 +599,13 @@ test('r2 GA4 · 예전 단일 키 표를 옮겨도 share_max(단독 1)를 지켜
   assert.equal(행수(판.db, 열쇠), 1);
 });
 
-test('r2 GA5 · 사전 조회가 예산 일부를 쓴 뒤 BEGIN과 COMMIT이 각각 잠겨도 COMMIT은 남은 예산만 기다린다', async () => {
+test('r2 GA5 · 사전 조회가 예산 일부를 쓴 뒤 BEGIN과 COMMIT이 각각 잠겨도 COMMIT은 남은 예산만 기다린다', async t => {
   const 판 = 판만들기();
   임대.임대표초기화(판.db);
   const 앞 = 임대.잠김설정바꾸기({ 총ms: 2000, busyMs: 1500, 쉼ms: [30] });
   try {
     // ① 배타 잠금 1000ms(사전 조회가 기다린다) → ② 쓰기 잠금(RESERVED) 700ms(BEGIN IMMEDIATE가 기다린다)
-    // → ③ 다른 연결의 읽기 잠금(SHARED) 5초(COMMIT이 기다린다). 읽기 잠금은 ②와 함께 잡아 차례가 엇갈리지 않게 한다.
+    // → ③ 다른 연결의 읽기 잠금(SHARED)을 끝까지 쥔다(COMMIT이 기다린다). 읽기 잠금은 ②와 함께 잡아 차례가 엇갈리지 않게 한다.
     const 쥔이 = new Worker(`
       const { workerData, parentPort } = require('node:worker_threads');
       const { DatabaseSync } = require('node:sqlite');
@@ -599,19 +620,16 @@ test('r2 GA5 · 사전 조회가 예산 일부를 쓴 뒤 BEGIN과 COMMIT이 각
       b.prepare('SELECT COUNT(*) AS n FROM account_leases').get();
       쉼(700);
       a.exec('ROLLBACK');
-      쉼(5000);
+      쉼(60000);
       b.exec('ROLLBACK');
       a.close(); b.close();
     `, { eval: true, workerData: { db: 판.db } });
+    t.after(() => 쥔이.terminate());
     await new Promise((res, rej) => { 쥔이.on('message', m => { if (m === 'locked') res(); }); 쥔이.on('error', rej); });
-    const 시작 = Date.now();
-    assert.throws(() => 잡기(판.db, 판.계정('aaa', 10), 'local-1'), e => 임대.잠김오류인가(e));
-    const 걸림 = Date.now() - 시작;
     // 고치기 전: 사전 조회 1000 + BEGIN 700 + COMMIT(열 때 깎은 1000) = 약 2700ms. 고친 뒤: COMMIT은 남은 약 300ms만 기다려 약 2000ms.
+    const 걸림 = 예산안대기(2000, 보류쓰기확인 => assert.throws(() => 잡기(판.db, 판.계정('aaa', 10), 'local-1', { 보류쓰기확인 }), e => 임대.잠김오류인가(e)));
     assert.ok(걸림 >= 1600, `BEGIN · COMMIT이 잠금을 기다리지 않았다(${걸림}ms)`);
-    assert.ok(걸림 < 2400, `COMMIT이 남은 예산보다 오래 기다렸다(${걸림}ms · 총ms 2000)`);
     assert.equal(행수(판.db, 임대.계정열쇠(판.계정('aaa', 10))), 0, '실패한 COMMIT의 임대가 남았다');
-    await 쥔이.terminate();
   } finally { 임대.잠김설정바꾸기(앞); }
 });
 

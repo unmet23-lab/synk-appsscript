@@ -198,7 +198,8 @@ test('a source changing during its copy is copied again in the same run; only on
     return data;
   });
   // 한 번 바뀐 원본은 그 파일만 다시 복사해 같은 실행이 성공한다(10-20 13:30 실행은 이것 하나로 실패했다).
-  f.put(f.root, 'source.js', 'module.exports = 2;');
+  // 처음 글과 길이가 달라야 한다. 빠른 기계에서는 두 번 쓴 시각이 같게 찍혀, 길이까지 같으면 바뀐 줄 모른다.
+  f.put(f.root, 'source.js', 'module.exports = 22;');
   const healed = backup.run(options);
   assert.equal(edits, 1);
   assert.equal(healed.status, 'healthy'); assert.equal(healed.sourceDrift, undefined); assert.equal(healed.copy.driftRetried, 1);
