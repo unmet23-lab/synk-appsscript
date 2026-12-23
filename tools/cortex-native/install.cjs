@@ -19,18 +19,19 @@ const indexDigest = path.join(__dirname, process.platform === 'linux' ? 'solio-i
 const pinsPath = path.join(__dirname, 'pins.json');
 const options = { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 };
 
-function build() {
+function build(manifestPath = manifest) {
+  manifestPath = path.resolve(manifestPath);
   const env = cargoBuildEnv();
   if (process.platform === 'win32') {
     const home = env.CARGO_HOME || path.join(os.homedir(), '.cargo');
     env.CARGO_ENCODED_RUSTFLAGS = [
-      '--remap-path-prefix=' + path.dirname(manifest) + '=/synk/src',
+      '--remap-path-prefix=' + path.dirname(manifestPath) + '=/synk/src',
       '--remap-path-prefix=' + home + '=/synk/cargo',
       '-Clink-arg=/Brepro',
     ].join('\x1f');
   }
   const stdout = execFileSync('cargo', [
-    'build', '--release', '--locked', '-p', 'cortex-cli', '--manifest-path', manifest, '--message-format=json',
+    'build', '--release', '--locked', '-p', 'cortex-cli', '--manifest-path', manifestPath, '--message-format=json',
   ], { ...options, env, stdio: ['ignore', 'pipe', 'inherit'] });
   return cargoExecutable(stdout, 'synk-cortex');
 }

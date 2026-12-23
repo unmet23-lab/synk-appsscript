@@ -1157,3 +1157,125 @@ test('a stored timeout forces serial scans on retry even when both revisions mat
   assert.deepEqual(calls, ['source', 'ops', 'parallel', 'parallel']);
   assert.equal(mod.parallelComparison({}, 'other', () => 'same'), false);
 });
+
+test('lock migration requires exact new header and unchanged extraction bytes on both trees', () => {
+  const { requireSameDocs } = require('../tools/lib/solio-index-refresh.cjs');
+  const next = 'a'.repeat(64);
+  const rows = (fp, value) => Buffer.from('{"fingerprint":"' + fp + '","docs":{\n"x":' + value + '\n}}');
+  const before = rows('b'.repeat(64), 1);
+  requireSameDocs(before, rows(next, 1), next);
+  assert.throws(() => requireSameDocs(Buffer.from('}}'), rows(next, 1), next), /SOLIO_OLD_BUILD_INPUT_MISMATCH/);
+  assert.throws(() => requireSameDocs(before, before, next), /SOLIO_NEW_BUILD_INPUT_MISMATCH/);
+  assert.throws(() => requireSameDocs(before, rows(next, 2), next), /SOLIO_EXTRACTION_CHANGED/);
+});
+
+test('lock migration reproduces the sealed revision privately and refuses changed native code or binary', t => {
+  const { migrateLock, extractionFingerprint } = require('../tools/lib/solio-index-refresh.cjs');
+  const root = fs.realpathSync.native(temp(t)), stage = path.join(root, '.tmp');
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=disabled', ...args],
+  { cwd: root, windowsHide: true, encoding: 'utf8' }).trim();
+  const write = (name, value) => {
+    const dest = path.join(root, name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, value);
+    return dest;
+  };
+  git('init', '-q');
+  write('.gitattributes', '* -text\n');
+  for (const f of ['src/refs.rs', 'src/policy.rs', 'src/source.rs', 'src/archive/content.rs', 'Cargo.toml']) {
+    write('tools/cortex-native/crates/cortex-scan/' + f, 'input\n');
+  }
+  write('tools/cortex-native/solio-policy.json', '{}\n');
+  const previous = '[workspace]\nmembers = [\n    "other",\n]\n[profile.release]\nlto = "thin"\n';
+  const current = previous.replace('    "other",\n', '');
+  write('tools/Cargo.toml', previous);
+  write('tools/field-cards-hook/Cargo.toml', 'dependency');
+  write('tools/field-cards-hook/src/lib.rs', 'required');
+  write('tools/other/Cargo.toml', 'member');
+  write('tools/other/src/main.rs', 'must not run');
+  write('tools/Cargo.lock', 'old\r\n');
+  const rows = Buffer.from('{"fingerprint":"' + extractionFingerprint(root) + '","docs":{\n}}');
+  const digest = sha256Hex(rows), hash = sha256Hex(Buffer.from(digest));
+  const installed = { hash, digest, bin: write('bin', digest), refs: write('refs', rows) };
+  write('tools/cortex-native/solio-index.sha256', digest + '\n');
+  write('tools/cortex-native/pins.json', JSON.stringify({ binaries: { 'win32-x64': { sha256: hash } } }));
+  git('add', '.'); git('commit', '-qm', 'seal');
+  fs.mkdirSync(stage);
+  let builds = 0;
+  const run = () => migrateLock(root, root, installed, rows, rows, stage, manifest => {
+    builds++;
+    assert.equal(fs.readFileSync(manifest, 'utf8'), previous);
+    assert.equal(fs.readFileSync(path.join(path.dirname(manifest), 'field-cards-hook/src/lib.rs'), 'utf8'), 'required');
+    assert.equal(fs.existsSync(path.join(path.dirname(manifest), 'other/src/main.rs')), false);
+    return installed.refs;
+  }, {}, undefined, () => 'same');
+  assert.throws(run, /SOLIO_LOCK_UNCHANGED/);
+  write('tools/Cargo.toml', current.replace('thin', 'fat'));
+  write('tools/Cargo.lock', 'new\r\n');
+  git('commit', '-qam', 'lock');
+  assert.throws(run, /SOLIO_BUILD_SETTINGS_CHANGED/);
+  write('tools/Cargo.toml', current);
+  write('tools/cortex-native/pins.json', JSON.stringify({ binaries: { 'win32-x64': { sha256: hash }, 'linux-x64': { sha256: 'a'.repeat(64) } } }));
+  git('commit', '-qam', 'unrelated member and Linux pin');
+  assert.throws(run, /cannot reproduce previous lock/);
+  assert.equal(builds, 1);
+  assert.deepEqual(fs.readdirSync(stage), []);
+  assert.equal(git('status', '--porcelain'), '');
+  const { refreshInputs } = require('../tools/lib/solio-index-refresh.cjs');
+  const fp = extractionFingerprint(root), next = Buffer.from(rows.toString().replace(JSON.parse(rows).fingerprint, fp));
+  const replay = (drift = false, tree = () => 'same') => {
+    const events = [], record = {};
+    const result = refreshInputs(root, root, installed, rows, rows, stage, manifest => {
+      events.push(manifest ? 'prior' : 'current');
+      return manifest ? installed.bin : 'candidate';
+    }, record, step => events.push(step), (cwd, binary) => {
+      assert.equal(cwd, root);
+      assert.equal(binary, 'candidate');
+      events.push('export');
+      return drift && events.length === 5 ? Buffer.concat([next, Buffer.from(' ')]) : next;
+    }, tree);
+    assert.deepEqual(events, ['reproduce-lock', 'prior', 'current', 'export', 'export']);
+    assert.equal(record.lockMigration.reproduced, true);
+    assert.deepEqual(result, { rows: next, operating: next, fingerprint: fp, migrated: true });
+  };
+  replay();
+  assert.throws(() => replay(true), /SOLIO_EXTRACTION_CHANGED/);
+  assert.throws(() => replay(false, dir => dir), /SOLIO_DEPENDENCY_CHANGED/);
+  assert.deepEqual(fs.readdirSync(stage), []);
+  assert.equal(git('status', '--porcelain'), '');
+  write('tools/cortex-native/crates/cortex-scan/src/refs.rs', 'changed');
+  git('commit', '-qam', 'source');
+  assert.throws(run, /SOLIO_NATIVE_INPUT_CHANGED/);
+  assert.equal(builds, 1);
+});
+
+test('offline cargo tree normalizes the checkout path but binds enabled features', t => {
+  const { dependencyTree } = require('../tools/lib/solio-index-refresh.cjs');
+  const cargo = require('node:child_process').spawnSync('cargo', ['--version'], { windowsHide: true });
+  if (cargo.error?.code === 'ENOENT') return t.skip('Cargo unavailable');
+  assert.equal(cargo.status, 0);
+  function graph(name, features) {
+    const root = path.join(fs.realpathSync.native(temp(t)), name);
+    const dir = path.join(root, 'tools');
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src/main.rs'), 'fn main() {}');
+    fs.writeFileSync(path.join(dir, 'Cargo.toml'),
+      '[package]\nname="cortex-cli"\nversion="0.1.0"\nedition="2021"\n[features]\nextra=[]\ndefault=[' + features + ']\n');
+    fs.writeFileSync(path.join(dir, 'Cargo.lock'), 'version = 3\n\n[[package]]\nname = "cortex-cli"\nversion = "0.1.0"\n');
+    return dependencyTree(root);
+  }
+  const original = graph('old', '');
+  assert.equal(graph('other path', ''), original);
+  assert.notEqual(graph('new', '"extra"'), original);
+});
+
+test('same library version and features must also have the same source and checksum', () => {
+  const { lockedSources } = require('../tools/lib/solio-index-refresh.cjs');
+  const pkg = '[[package]]\nname = "lib"\nversion = "1.0.0"\nsource = "registry+one"\nchecksum = "' + 'a'.repeat(64) + '"\n';
+  const graph = '1|lib v1.0.0| default\n';
+  const base = lockedSources(pkg, graph);
+  assert.notDeepEqual(lockedSources(pkg.replace('one', 'two'), graph), base);
+  assert.notDeepEqual(lockedSources(pkg.replace('aaaa', 'cccc'), graph), base);
+  assert.throws(() => lockedSources(pkg + '\n' + pkg, graph), /SOLIO_UNKNOWN_LOCK_ENTRY/);
+});

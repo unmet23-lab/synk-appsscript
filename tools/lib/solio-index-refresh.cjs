@@ -427,6 +427,150 @@ function publishTimeout(seconds = process.uptime()) {
   return Math.max(60000, Math.floor((115 * 60 - seconds) * 1000));
 }
 
+// Reproduce the last sealed pair from a private, bounded set of tracked
+// build inputs. Do not switch branches or touch the working index.
+function materializeBuild(root, revision, dir) {
+  assert.match(revision, /^[0-9a-f]{40}$/);
+  assertNoSymlinkChain(root, dir);
+
+  const env = { ...process.env, GIT_INDEX_FILE: path.join(dir, 'git-index') };
+  const run = (args, input) => execFileSync('git', args, { ...options, cwd: root, env, input });
+  const list = run(['ls-tree', '-rz', revision, '--', 'tools']).split('\0');
+  const files = [];
+  for (const entry of list) {
+    const name = entry.slice(entry.indexOf('\t') + 1);
+    if (!/^tools\/(?:Cargo\.(?:lock|toml)|worker-loop\/sanctuary\.cjs|field-cards-hook\/src\/[a-z_]+\.rs|[a-z0-9-]+\/Cargo\.toml|cortex-native\/(?:solio-policy\.json|worker-mask\.json|solio-index\.sha256|pins\.json|crates\/[a-z0-9-]+\/(?:Cargo\.toml|(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.rs)))$/.test(name)) continue;
+    assert.match(entry, /^100(?:644|755) blob [a-f0-9]{40}\t/);
+    files.push(name);
+  }
+  run(['read-tree', revision]);
+  run(['checkout-index', '--prefix=' + dir.replaceAll('\\', '/') + '/', '--stdin', '-z'], files.join('\0') + '\0');
+  // Cargo needs a target for every member even when building just cortex-cli.
+  // Unrelated tools are never compiled. Their manifests pin the old resolution.
+  for (const f of files.filter(f => /^tools\/[^/]+\/Cargo\.toml$/.test(f) && f !== 'tools/field-cards-hook/Cargo.toml')) {
+    const src = path.join(dir, path.dirname(f), 'src');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'lib.rs'), '', { flag: 'wx' });
+  }
+}
+
+function requireSameDocs(before, after, fingerprint) {
+  assert.match(before.subarray(0, before.indexOf(10) + 1).toString(),
+    /^\{"fingerprint":"[0-9a-f]{64}","docs":\{\n$/, 'SOLIO_OLD_BUILD_INPUT_MISMATCH');
+  const header = Buffer.from('{"fingerprint":"' + fingerprint + '","docs":{\n');
+  assert.ok(after.subarray(0, header.length).equals(header), 'SOLIO_NEW_BUILD_INPUT_MISMATCH');
+  assert.ok(before.subarray(before.indexOf(10) + 1).equals(after.subarray(header.length)),
+    'SOLIO_EXTRACTION_CHANGED');
+}
+
+// Only ordinary one-line entries in the workspace's two member lists may
+// vary. Build profiles, resolver, patches and native members stay identical.
+function buildSettings(root) {
+  let workspace = false, members = false;
+  return read(root, 'tools/Cargo.toml').split(/\r?\n/).filter(line => {
+    if (/^\s*\[/.test(line)) workspace = line.trim() === '[workspace]';
+    if (!workspace || line.trim() === ']') members = false;
+    if (workspace && /^(?:default-)?members\s*=\s*\[$/.test(line)) members = true;
+    return !members || !/^\s*"[a-z0-9-]+",\s*$/.test(line) || line.includes('"field-cards-hook"');
+  }).join('\n');
+}
+
+// A shared lockfile may change when an unrelated workspace member changes.
+// Changes to actual CLI versions or enabled features need an explicit release.
+// Cargo tree displays versions and features, but not registry checksums.
+// Use the canonical package headers of the locked manifest for reachable
+// packages only. Reject unfamiliar or ambiguous entries instead of guessing.
+function lockedSources(lock, graph) {
+  const packages = new Map();
+  for (const block of lock.replaceAll('\r\n', '\n').split('[[package]]\n').slice(1)) {
+    const header = block.split(/\n(?:dependencies = \[|\n)/, 1)[0].trimEnd();
+    const item = /^name = "([a-zA-Z0-9_-]+)"\nversion = "([0-9a-zA-Z.+-]+)"(?:\nsource = "[^"\n]+"(?:\nchecksum = "[a-f0-9]{64}")?)?$/.exec(header);
+    assert.ok(item, 'SOLIO_UNKNOWN_LOCK_FORMAT');
+    const key = item[1] + ' v' + item[2];
+    packages.set(key, packages.has(key) ? null : header);
+  }
+  return graph.trimEnd().split(/\r?\n/).map(line => {
+    const key = /^\d+\|([a-zA-Z0-9_-]+ v[0-9a-zA-Z.+-]+)(?: |\|)/.exec(line)?.[1];
+    assert.ok(packages.get(key), 'SOLIO_UNKNOWN_LOCK_ENTRY');
+    return packages.get(key);
+  });
+}
+
+function dependencyTree(dir) {
+  const graph = execFileSync('cargo', ['tree', '--locked', '--offline', '-p', 'cortex-cli',
+    '--manifest-path', path.join(dir, 'tools/Cargo.toml'), '--prefix', 'depth',
+    '--format', '|{p}| {f}', '--edges', 'normal,build'], { ...options, cwd: dir, timeout: 360000 });
+  assert.match(graph, /^0\|cortex-cli v/);
+  const sources = lockedSources(read(dir, 'tools/Cargo.lock'), graph);
+  return sha256Hex(Buffer.from(JSON.stringify([graph.replaceAll('(' + dir + path.sep, '(/workspace/'), sources])));
+}
+
+// The old executable has to be reproducible, even if the shared workspace
+// changed. Never relax preflight or rebuild a changed scanner automatically.
+function migrateLock(root, other, old, rows, operating, stage, build, record, extract = exportRows, tree = dependencyTree) {
+  const fingerprint = extractionFingerprint(root);
+  assert.equal(extractionFingerprint(other, true), fingerprint);
+  const revision = git(root, 'log', '-1', '--format=%H', '-S' + old.hash, '--', pins);
+  assert.match(revision, /^[0-9a-f]{40}$/);
+  assert.equal(git(root, 'diff', '--name-only', revision, 'HEAD', '--',
+    'tools/cortex-native/crates', 'tools/field-cards-hook/src', 'tools/field-cards-hook/Cargo.toml',
+    'tools/cortex-native/solio-policy.json', 'tools/cortex-native/worker-mask.json', seal, 'tools/worker-loop/sanctuary.cjs'),
+    '', 'SOLIO_NATIVE_INPUT_CHANGED');
+  assert.equal(git(root, 'diff', '--name-only', revision, 'HEAD', '--', 'tools/Cargo.lock'),
+    'tools/Cargo.lock', 'SOLIO_LOCK_UNCHANGED');
+  const dir = path.join(stage, 'prior-' + randomUUID());
+  assertNoSymlinkChain(root, dir);
+  fs.mkdirSync(dir);
+  let failed = false;
+  try {
+    materializeBuild(root, revision, dir);
+    assert.equal(buildSettings(dir), buildSettings(root), 'SOLIO_BUILD_SETTINGS_CHANGED');
+    assert.deepEqual(JSON.parse(read(dir, pins)).binaries[key], JSON.parse(read(root, pins)).binaries[key]);
+    assert.equal(JSON.parse(read(dir, pins)).binaries[key].sha256, old.hash);
+    assert.equal(read(dir, seal).trim(), old.digest);
+    const previous = verifyInputs(dir, old, rows);
+    verifyInputs(dir, old, operating);
+    assert.notEqual(previous, fingerprint);
+    record.lockMigration = { revision, previous, fingerprint };
+    assert.equal(tree(dir), tree(root), 'SOLIO_DEPENDENCY_CHANGED');
+    const manifest = path.join(dir, 'tools/Cargo.toml');
+    assert.equal(sha256FileSync(build(manifest)), old.hash, 'cannot reproduce previous lock');
+    record.lockMigration.reproduced = true;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    try {
+      assertNoSymlinkChain(root, dir);
+      assert.equal(path.dirname(fs.realpathSync.native(dir)), stage);
+      fs.rmSync(dir, { recursive: true, maxRetries: 3 });
+    } catch (error) {
+      record.stagingCleanupError = error.message.slice(-1200);
+      if (!failed) throw error;
+    }
+  }
+  const current = build();
+  const next = extract(root, current);
+  const nextOperating = extract(other, current);
+  requireSameDocs(rows, next, fingerprint);
+  requireSameDocs(operating, nextOperating, fingerprint);
+  return { rows: next, operating: nextOperating, fingerprint };
+}
+
+function refreshInputs(root, other, old, rows, operating, stage, build, record, step, extract = exportRows, tree = dependencyTree) {
+  try {
+    const fingerprint = verifyInputs(root, old, rows);
+    verifyInputs(other, old, operating, true);
+    return { rows, operating, fingerprint, migrated: false };
+  } catch (err) {
+    if (!err.message.startsWith('SOLIO_BUILD_INPUT_MISMATCH: check tools/Cargo.lock')) throw err;
+    step('reproduce-lock');
+    coverage(rows, operating);
+    const changed = migrateLock(root, other, old, rows, operating, stage, build, record, extract, tree);
+    return { ...changed, migrated: true };
+  }
+}
+
 function refresh(workspace, record, save, pending = []) {
   const root = fs.realpathSync.native(workspace);
   guard(root);
@@ -462,19 +606,27 @@ function refresh(workspace, record, save, pending = []) {
   record.parallel = parallelComparison(record, base);
   const [report, operatingReport] = initialScans(root, ops, old, node, record);
   step('preflight');
-  const rows = exportRows(root, old.bin);
-  record.fingerprint = verifyInputs(root, old, rows);
+  let rows = exportRows(root, old.bin);
+  const originalDigest = sha256Hex(rows);
+  let operating = exportRows(ops, old.bin);
+  const installed = pair(ops);
+  assert.deepEqual(installed, old);
+  const build = manifest => node(['-e',
+    "process.stdout.write(require('./tools/cortex-native/install.cjs').build(process.argv[1]))",
+    ...(manifest ? [manifest] : [])], env);
+  const inputs = refreshInputs(root, ops, old, rows, operating, stage, build, record, step);
+  ({ rows, operating } = inputs);
+  record.fingerprint = inputs.fingerprint;
   const digest = sha256Hex(rows);
   record.files = report.scannedSourceFiles;
   record.index = digest;
-  const operating = exportRows(ops, old.bin);
-  verifyInputs(ops, pair(ops), operating, true);
   record.uncachedGenerated = coverage(rows, operating);
   if (digest === old.digest) return { state: 'current', binary: old.hash };
 
   step('reproduce');
-  const build = () => node(['-e', "process.stdout.write(require('./tools/cortex-native/install.cjs').build())"], env);
-  assert.equal(sha256FileSync(build()), old.hash, 'cannot reproduce current pinned executable');
+  if (!inputs.migrated) {
+    assert.equal(sha256FileSync(build()), old.hash, 'cannot reproduce current pinned executable');
+  }
   const mark = { base, output: {} };
   const after = { ...before };
   function write(file, bytes) {
@@ -519,7 +671,11 @@ function refresh(workspace, record, save, pending = []) {
     git(root, 'fetch', 'origin', 'master');
     guard(root);
     const advanced = git(root, 'diff', '--name-only', base, 'origin/master', '--', '.', ':(exclude)docs/**');
-    assert.equal(sha256Hex(exportRows(root, old.bin)), digest);
+    assert.equal(sha256Hex(exportRows(root, old.bin)), originalDigest);
+    if (inputs.migrated) {
+      assert.equal(sha256Hex(exportRows(root, staged.bin)), digest);
+      verifyInputs(ops, staged, exportRows(ops, staged.bin), true);
+    }
     readyToPublish(base, git(root, 'rev-parse', 'HEAD'), advanced, status(), snapshot(root), after);
     validateChange(before, after, digest, artifact);
     const log = node(['tools/바로올리기.js', pins, seal, '-m',
@@ -550,4 +706,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { lockedSources, dependencyTree, refreshInputs, migrateLock, requireSameDocs, parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
