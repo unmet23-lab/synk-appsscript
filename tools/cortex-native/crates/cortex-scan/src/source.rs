@@ -781,12 +781,12 @@ pub fn scan(
             if use_index {
                 index::load().unwrap_or_default()
             } else {
-                index::Index::new()
+                std::borrow::Cow::Owned(index::Index::new())
             }
         },
     );
     if let Some(recent) = recent.as_deref_mut() {
-        recent.take_for(root, &mut cache);
+        recent.take_for(root, cache.to_mut());
     }
     let mut files = std::mem::take(&mut tree.listed);
     let mut errors = std::mem::take(&mut tree.errors);
@@ -910,7 +910,11 @@ pub fn scan(
     }
     out.append(&mut graph.errors);
     drop(graph);
-    rayon::join(|| cache.into_par_iter().for_each(drop), || drop(tree));
+    if let std::borrow::Cow::Owned(owned) = cache {
+        rayon::join(|| owned.into_par_iter().for_each(drop), || drop(tree));
+    } else {
+        drop(tree);
+    }
     if scanned == 0 {
         out.push(json!({"rule":"invalid_repo_root","path":root}));
     }

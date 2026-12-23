@@ -31,21 +31,40 @@ fn fingerprint() -> String {
 }
 
 #[cfg(windows)]
-pub(super) fn load() -> Option<Index> {
-    // Only reuse the verified reference table sealed into this executable.
-    // The caller still reads and hashes every source on every request.
-    static SEALED: std::sync::OnceLock<Index> = std::sync::OnceLock::new();
-    if let Some(index) = SEALED.get() {
-        return Some(index.clone());
+fn shared<'a>(
+    cell: &'a std::sync::OnceLock<Index>,
+    read: impl FnOnce() -> Option<Index>,
+) -> Option<std::borrow::Cow<'a, Index>> {
+    // A failed verification must not poison subsequent attempts.
+    if let Some(index) = cell.get() {
+        return Some(std::borrow::Cow::Borrowed(index));
     }
-    let parsed = read_index()?;
-    let _ = SEALED.set(parsed.clone());
-    Some(parsed)
+    let parsed = read()?;
+    Some(std::borrow::Cow::Borrowed(cell.get_or_init(|| parsed)))
+}
+
+#[cfg(windows)]
+pub(super) fn load() -> Option<std::borrow::Cow<'static, Index>> {
+    static SEALED: std::sync::OnceLock<Index> = std::sync::OnceLock::new();
+    shared(&SEALED, read_index)
 }
 
 #[cfg(not(windows))]
-pub(super) fn load() -> Option<Index> {
-    read_index()
+pub(super) fn load() -> Option<std::borrow::Cow<'static, Index>> {
+    read_index().map(std::borrow::Cow::Owned)
+}
+
+#[cfg(windows)]
+#[test]
+fn one_shot_borrows_verified_table_and_stream_mutations_are_private() {
+    let cell = std::sync::OnceLock::new();
+    assert!(shared(&cell, || None).is_none());
+    let first = shared(&cell, || Some(Index::new())).unwrap();
+    let mut second = shared(&cell, || panic!("already loaded")).unwrap();
+    assert!(std::ptr::eq(first.as_ref(), second.as_ref()));
+    second.to_mut().reserve(1);
+    assert!(!std::ptr::eq(first.as_ref(), second.as_ref()));
+    assert_eq!(first.capacity(), 0);
 }
 
 fn read_index() -> Option<Index> {
