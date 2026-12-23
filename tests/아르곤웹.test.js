@@ -964,10 +964,11 @@ const 기다림에고 = (dir) => 쓰기(dir, 'wait-ego.cjs', `const fs = require
       if (J.답기다림) fs.writeFileSync(J.답기다림, 'now');
       const t0 = Date.now();
       const 봄 = setInterval(() => {
-        if (!fs.existsSync(짝) && Date.now() - t0 < 상한) return;
+        const 짝뜸 = fs.existsSync(짝);
+        if (!짝뜸 && Date.now() - t0 < 상한) return;
         clearInterval(봄);
         fs.writeFileSync(J.out, '# 답\\n\\n' + '답'.repeat(300));
-        fs.appendFileSync(J.out + '.때', 'end ' + Date.now() + '\\n');
+        fs.appendFileSync(J.out + '.때', 'end ' + Date.now() + '\\n짝뜸 ' + Number(짝뜸) + '\\n');
         console.error(JSON.stringify({ step: 'done', chars: 300 }));
       }, 20);
     }, 150);
@@ -990,7 +991,8 @@ test('ego 자리 — 페이지가 답 기다림에 들면 자리를 돌려줘 �
     try {
       delete process.env.SYNK_EGO_WAIT_RELEASE;
       const 놓음 = await 두건돌리기(dir, '놓음', 30_000);
-      assert.ok(놓음.나중.start < 놓음.먼저.end, `자리 하나인데 둘째 건이 첫 건의 답 기다림 중에 떴다(첫 끝 ${놓음.먼저.end} · 둘째 시작 ${놓음.나중.start})`);
+      // 시각으로 견주지 않는다 — 둘째가 뜬 것을 첫 건이 바로 보면 두 시각이 같은 밀리초에 찍힌다(12-21 · 12-22 CI)
+      assert.equal(놓음.먼저.짝뜸, 1, `자리 하나인데 둘째 건이 첫 건의 답 기다림 중에 떴다(첫 끝 ${놓음.먼저.end} · 둘째 시작 ${놓음.나중.start})`);
       assert.ok(놓음.runs.every((r) => typeof r.자리놓음 === 'string'), '두 건 모두 답 기다림에서 자리를 돌려줬다');
       assert.equal(찍힘.filter((l) => l.includes('답 기다림 — ego 자리를 돌려준다')).length, 2);
       for (const r of 놓음.runs) assert.ok(JSON.parse(fs.readFileSync(r.기록.실행, 'utf8')).자리놓음, '실행 기록에 자리를 돌려준 때가 남는다');
@@ -998,6 +1000,7 @@ test('ego 자리 — 페이지가 답 기다림에 들면 자리를 돌려줘 �
 
       process.env.SYNK_EGO_WAIT_RELEASE = 'off';
       const 쥠 = await 두건돌리기(dir, '쥠', 300);
+      assert.equal(쥠.먼저.짝뜸, 0, '옛길에서는 첫 건이 기다리는 동안 둘째 건이 뜨지 않는다');
       assert.ok(쥠.나중.start >= 쥠.먼저.end, `옛길은 첫 건이 답을 받은 뒤에 둘째 건이 뜬다(첫 끝 ${쥠.먼저.end} · 둘째 시작 ${쥠.나중.start})`);
       assert.ok(쥠.runs.every((r) => r.자리놓음 === null));
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(자리폴더, 'state.json'), 'utf8')).active, []);

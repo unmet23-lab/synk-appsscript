@@ -510,6 +510,56 @@ test('no retry on WAL, timeout, lock error, checkpoint error, a later failure, o
   }
 });
 
+test('code that lands on master before the publish command allows one fresh run, and nothing else does', async t => {
+  const lib = require('../tools/lib/solio-index-refresh.cjs');
+  const remote = temp(t), work = path.join(temp(t), 'work'), health = temp(t);
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, windowsHide: true, encoding: 'utf8' }).trim();
+  const commit = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true });
+    fs.writeFileSync(path.join(remote, file), text);
+    git(remote, 'add', '--', file);
+    git(remote, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+      'commit', '-q', '-m', 'fixture');
+    return git(remote, 'rev-parse', 'HEAD');
+  };
+  git(remote, 'init', '-q', '-b', 'master');
+  const revision = commit('tools/a.js', 'one');
+  git(remote, 'clone', '-q', remote, work);
+  assert.equal(lib.sourceMoved(work, { revision }), false);
+  commit('docs/note.md', 'documents are not in the checked tables');
+  assert.equal(lib.sourceMoved(work, { revision }), false);
+
+  const io = storage(health);
+  let base = revision;
+  t.mock.method(lib, 'refresh', (workspace, record) => {
+    record.step = 'verify';
+    record.revision = base;
+    throw Error('operating rows differ');
+  });
+  const failed = () => {
+    assert.equal(run('refresh', work, health, null, 0), 2);
+    const record = io.read(io.read('refresh').id);
+    assert.equal(record.error, 'operating rows differ');
+    return record;
+  };
+  assert.deepEqual(retryDelays(failed()), [], 'a mismatch on an unchanged master is a real failure');
+  commit('tools/a.js', 'two');
+  const moved = failed();
+  assert.deepEqual(retryDelays(moved), [1]);
+  for (const change of [{ publishStarted: true }, { recoveryError: 'conflict' }, { retryOf: 'past' }, { job: 'watch' }]) {
+    assert.deepEqual(retryDelays({ ...moved, ...change }), []);
+  }
+  assert.equal(lib.sourceMoved(work, { revision, publishStarted: true }), false);
+  const result = await replay(t, moved);
+  assert.deepEqual(result.waits, [1]);
+  assert.deepEqual(result.runs, ['first', moved.id]);
+  for (base of [undefined, '0'.repeat(40)]) {
+    assert.deepEqual(retryDelays(failed()), [], 'an unknown base leaves only the original failure');
+  }
+  const source = fs.readFileSync(require.resolve('../tools/lib/solio-index-refresh.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(source.split("node(['tools/바로올리기.js', pins, seal,")[0], /\n    record\.publishStarted = true;\n    const log = $/);
+});
+
 test('automatic refresh changes only the order of selected PC files', () => {
   const { order } = require('../tools/lib/solio-pc-order.cjs');
   const plan = { 차례: ['a', 'b', 'c', 'd'], 꼭: new Set(['a', 'b', 'c']) };

@@ -276,6 +276,10 @@ function run(job, workspace, dir, lockError, waitedMs, retryOf, completed, pendi
     if (error.stdout) record.stdout = error.stdout.toString().slice(-2400);
     if (error.stderr) record.stderr = error.stderr.toString().slice(-1200);
     if (record.rows) record.completed = record.rows.length;
+    if (job === 'refresh' && !lockError) {
+      try { record.sourceMoved = require('./lib/solio-index-refresh.cjs').sourceMoved(workspace, record); }
+      catch { /* Without the marker there is no retry. The original failure stays as it is. */ }
+    }
   }
   record.ok = ['pass', 'current', 'updated'].includes(record.state);
   record.finish = new Date().toISOString();
@@ -317,6 +321,8 @@ function retryDelays(record) {
   if (record.job === 'refresh' && record.step === 'publish' && record.queueTimeout === true) return [5];
   // A timed-out PC shard gets a single fresh run after its changes were restored.
   if (record.job === 'refresh' && record.step === 'publish' && record.incompletePC?.length) return [1];
+  // New code landed while the trees were being checked and nothing was sent. Begin again once from the new base.
+  if (record.job === 'refresh' && record.sourceMoved === true && !record.publishStarted) return [1];
   // A complete but invalidated fixture series can be measured once from
   // scratch. A failed or incomplete WAL request is never submitted again.
   if (record.job === 'watch' && record.drift && !record.failed && record.completed === count &&

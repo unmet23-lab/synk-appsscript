@@ -363,6 +363,19 @@ function recover(root, journal) {
   fs.unlinkSync(journal);
 }
 
+function advancedSince(root, base) {
+  return git(root, 'diff', '--name-only', base, 'origin/master', '--', '.', ':(exclude)docs/**');
+}
+
+// Code that lands on master during a run makes both checked trees stale, whichever check notices first.
+// Until the publish command starts nothing has been sent, so a run may begin again from the new base.
+// A real mismatch fails there as well.
+function sourceMoved(workspace, record) {
+  if (record.publishStarted || !/^[0-9a-f]{40}$/.test(record.revision || '')) return false;
+  git(workspace, 'fetch', 'origin', 'master');
+  return advancedSince(workspace, record.revision) !== '';
+}
+
 function readyToPublish(base, head, advanced, status, current, after) {
   assert.equal(head, base);
   assert.equal(advanced, '', 'master sources advanced during build');
@@ -670,7 +683,7 @@ function refresh(workspace, record, save, pending = []) {
     step('publish');
     git(root, 'fetch', 'origin', 'master');
     guard(root);
-    const advanced = git(root, 'diff', '--name-only', base, 'origin/master', '--', '.', ':(exclude)docs/**');
+    const advanced = advancedSince(root, base);
     assert.equal(sha256Hex(exportRows(root, old.bin)), originalDigest);
     if (inputs.migrated) {
       assert.equal(sha256Hex(exportRows(root, staged.bin)), digest);
@@ -678,6 +691,7 @@ function refresh(workspace, record, save, pending = []) {
     }
     readyToPublish(base, git(root, 'rev-parse', 'HEAD'), advanced, status(), snapshot(root), after);
     validateChange(before, after, digest, artifact);
+    record.publishStarted = true;
     const log = node(['tools/바로올리기.js', pins, seal, '-m',
       'Windows 솔리오 격리 검사 참조표와 실행 파일 지문 갱신', '--실행', '--json'],
       { ...process.env, SYNK_SOLIO_PC_ORDER: JSON.stringify(pending) }, publishTimeout());
@@ -706,4 +720,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { lockedSources, dependencyTree, refreshInputs, migrateLock, requireSameDocs, parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { lockedSources, dependencyTree, refreshInputs, migrateLock, requireSameDocs, parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, sourceMoved, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
