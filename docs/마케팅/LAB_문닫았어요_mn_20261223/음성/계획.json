@@ -1,0 +1,6 @@
+{
+  "note": "마지막 컷에서 문을 등으로 받친 몽글이 노야에게 하는 한마디. 점원의 목소리는 3번 실제 영상에서 사용한다.",
+  "voice":"mongle","defaults":{"lang":"ko","seed":1224,"lufs":-16},
+  "out":"../remotion/public/vo","trim":"both",
+  "lines":[{"id":"s11","role":"mongle","text":"문 닫았어요.","emotion":"smart","prev":"아, 잠깐만요! 오늘은 여기까지예요.","tempo":1,"seed":122411}]
+}

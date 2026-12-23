@@ -22,7 +22,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "the amber shelf lights click off together"
+    "key": "all the amber shelf lights switch off at once"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -31,7 +31,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s2",
-    "key": "eyes move left in the case reflection"
+    "key": "eyes glance left in the case reflection"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -40,7 +40,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s3",
-    "key": "the clerk leans the mop against the blue bucket"
+    "key": "the clerk props the mop against the blue bucket"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -49,7 +49,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s4",
-    "key": "nudges the yellow wedge completely sideways"
+    "key": "pushes the yellow wedge all the way sideways"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -58,7 +58,8 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "the clerk reaches to stop the door"
+    "key": "takes two fast steps to the handle",
+    "end": "s7"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -67,7 +68,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s6",
-    "key": "wool presses flat against the inner glass"
+    "key": "smushes into a wide pancake"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -76,7 +77,8 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "waves her left hand at the closed door"
+    "key": "retreats deep into the room",
+    "end": "s8"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -85,7 +87,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s8",
-    "key": "flips the oval sign in a single movement"
+    "key": "turns the oval sign over in one movement"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -94,7 +96,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s9",
-    "key": "the free edge begins moving"
+    "key": "the free edge starts moving"
   },
   "s10": {
     "model": "Omni 1.2 Flash",
@@ -103,7 +105,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s10",
-    "key": "backs into the nearly closed leaf"
+    "key": "gently comes to rest against"
   },
   "s11": {
     "model": "Omni 1.2 Flash",
@@ -112,6 +114,6 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s11",
-    "key": "blocks the entrance and turns its head left and right"
+    "key": "cat looks up at the open doorway in disbelief"
   }
 }
