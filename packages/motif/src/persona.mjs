@@ -107,6 +107,13 @@ export function computePriorDecay(effectiveInteractions = 0) {
   return Math.round((1 / (1 + n / 6)) * 10000) / 10000;
 }
 
+// srv11 C1: 확인 당시 alpha와 지금 alpha의 차이. p_core가 x만큼 움직이면 두 시점의 p_base 변동은 이 값 * x만큼 다르다
+function checkpointAlphaGap(state, d) {
+  const ckptN = state.last_confirmed_checkpoint?.domain_interactions?.[d];
+  if (!Number.isFinite(Number(ckptN))) return 0;
+  return computePriorDecay(ckptN) - computePriorDecay(state.domain_interactions?.[d] || 0);
+}
+
 function snapshotPLong(state) {
   const out = {};
   for (const d of PERSONA_DOMAINS) {
@@ -311,8 +318,9 @@ export function applyDirectionalFeedback(
     next.deltas[d][axis] = newDelta;
     // 사용자 직접 피드백은 자동 학습 오프셋을 변경하지 않고 기준 체크포인트에도 직접 반영해 주간 카드 오탐을 막는다(CD4)
     if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+      // srv11 C1: 체크포인트 deltas는 확인 당시 alpha 기준이므로 p_core 이동분의 alpha 차이를 함께 보정한다
       next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
-        ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + (newDelta - oldDelta)) * 10000,
+        ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + (newDelta - oldDelta) + checkpointAlphaGap(next, d) * pCoreShift) * 10000,
       ) / 10000;
       next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
     }
@@ -1207,6 +1215,11 @@ export function cancelCategorySwitch(
   next.card_checkpoint_id = newCardId;
   next.last_shown_drift_key = null;
   const restoredCkpt = JSON.parse(JSON.stringify(snap.previous_last_confirmed_checkpoint || {}));
+  // srv11 C2: 직전 확인 뒤에 준 직접 피드백은 새 confirm_seq로 옮겨, 전환 취소 뒤 「원래대로」에서도 카드 뒤 피드백으로 알아보게 한다
+  const prevConfirmSeq = restoredCkpt.confirm_seq ?? snap.confirm_seq - 1;
+  for (const c of keptContribs) {
+    if (c.kind === 'directional_feedback' && c.confirmed_at_seq === prevConfirmSeq) c.confirmed_at_seq = nextSeq;
+  }
   // A6: 전환 유예 중 핀 고정된 축은 전환 취소 뒤에도 체크포인트 deltas/auto_deltas를 0으로 맞춰 핀 해제 시 허위 드리프트 차단
   for (const d of PERSONA_DOMAINS) {
     for (const axis of PERSONA_AXES) {
@@ -1522,6 +1535,19 @@ export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen 
           ) / 10000;
         }
       }
+    }
+  }
+  // srv11 C1: 위에서 체크포인트 deltas에 옮긴 보정은 지금 alpha 기준이므로, 확인 당시 alpha로 계산하는 스냅샷과 맞게 p_core 변동분의 alpha 차이를 더한다
+  //   (전환 뒤 계승분처럼 deltas를 건드리지 않고 p_base만 움직인 도메인은 차이가 없다)
+  for (const axis of pCoreRevertedAxes) {
+    const coreMove = (next.p_core[axis] ?? 0.5) - (preDeletePCore[axis] ?? 0.5);
+    for (const d of PERSONA_DOMAINS) {
+      const pk = `${d}:${axis}`;
+      if (next.locked[d]?.[axis] || next.locked.global?.[axis] || !next.last_confirmed_checkpoint?.deltas?.[d]) continue;
+      if (deletedDomainAxes.has(pk) && !deletedFbByPair.has(pk) && !replayedPairs.has(pk)) continue;
+      const alphaAdjust = checkpointAlphaGap(next, d) * coreMove;
+      if (Math.abs(alphaAdjust) <= 1e-9) continue;
+      next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + alphaAdjust) * 10000) / 10000;
     }
   }
   // srv4 GA2: 자동 학습 사건 삭제 시 그 학습이 올린 domain_interactions를 되돌리고, alpha 변화에 따른 p_base 이동분을 deltas와 체크포인트·남은 전역 기여에 재정렬한다

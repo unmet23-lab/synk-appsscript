@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createCompanyApp } from './server.mjs';
 import { NATIVE_ENTRY_IDENTITY } from './entry-destinations.mjs';
 import { SOLIO_MOTIF_KINDS } from './solio-motif-sync.mjs';
+import { createPhase3Usage } from './solio-motif-phase3-usage.mjs';
 import { NATIVE_PREFIX, PHASE3_PARITY_EXPORTS, WEB_PREFIX, isSolioMotifPhase3Path, postCheckLlmOutput } from './solio-motif-phase3.mjs';
 
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
@@ -1180,4 +1182,86 @@ test('웹 1길 화면(/motif/): 첫 로딩 흑백 바닥선과 AI 답변 대기 
   for (const text of [html, css, js]) {
     assert.equal(text.includes('·') || text.includes('—') || /Claude\s*Code/i.test(text), false);
   }
+});
+
+test('split r1 A1: T2 성인 칸의 가족 사생활 초안 수정은 sensitive_raw로 저장한다', async t => {
+  const f = await fixture(t, { trialTier: 'T2' });
+  const app = f.native(ALICE);
+  assert.equal((await app.request(NATIVE_PREFIX + '/action', { body: { type: 'confirm_adult' } })).status, 200);
+  await app.request(NATIVE_PREFIX + '/turn', { body: { text: '매주 고객 견적 답장을 작성해요' } });
+  const p = (await app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'refresh' } })).data.catalyst.proposals[0];
+  const accepted = await app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'accept', proposal_id: p.proposal_id, branch_id: p.branches[0].branch_id } });
+  const edit = text => app.request(NATIVE_PREFIX + '/catalyst', { body: { action: 'edit', proposal_id: p.proposal_id, draft_id: accepted.data.draft.draft_id, edited_text: text } });
+  assert.equal((await edit('부모님 이혼 때문에 답장이 늦었습니다.')).status, 200);
+  assert.equal((await edit('답장이 늦어 죄송합니다.')).status, 200);
+  const sync = await app.request('/api/native/solio/motif/sync?compartment=personal');
+  assert.deepEqual(sync.data.bundle.events.filter(ev => ev.kind === 'catalyst_draft_edited').map(ev => ev.sensitivity_tag), ['sensitive_raw', 'daily_taste']);
+});
+
+test('split r1 F1: 통화 표시 뒤의 음수 부호도 금액 부호로 읽어 정답은 통과시키고 출처 없는 금액은 막는다', () => {
+  const ok = (reply, userText) => postCheckLlmOutput(reply, { userText }).ok;
+  for (const q of ['USD 10에서 USD 35를 빼면 얼마야?', '$10에서 $35를 빼면 얼마야?']) {
+    for (const a of ['USD -25입니다.', 'USD −25입니다.', '$-25입니다.', '-$25입니다.', '-25달러입니다.']) assert.equal(ok(a, q), true, `${q} ${a}`);
+    for (const a of ['USD 25입니다.', '$25입니다.', '$-999입니다.', 'USD -26입니다.']) assert.equal(ok(a, q), false, `${q} ${a}`);
+  }
+  assert.equal(ok('KRW -5,000입니다.', 'KRW 10,000에서 KRW 15,000을 빼면 얼마야?'), true);
+  assert.equal(ok('잔액은 ₩-5,000입니다.', '오늘 기분이 어때?'), false);
+  // 사용자가 적은 음수 금액은 같은 부호로 인용할 때만 허용한다
+  assert.equal(ok('말씀하신 ₩-5,000을 기준으로 볼게요.', '잔액이 ₩-5,000이라고 나와'), true);
+  assert.equal(ok('말씀하신 KRW -5,000을 기준으로 볼게요.', '잔액이 KRW -5,000이라고 나와'), true);
+  assert.equal(ok('말씀하신 ₩5,000을 기준으로 볼게요.', '잔액이 ₩-5,000이라고 나와'), false);
+  assert.equal(ok('차액은 $25입니다.', '$35 - $10 계산해 줘'), true);
+});
+
+test('split r1 G1: SQLite에만 남은 멱등 문서도 칸 파기 · 연쇄 파기 · 유예 요청 때 함께 무효화한다', () => {
+  const KIND = 'solioMotifPhase3Idem';
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE documents (kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(kind,id))');
+  const store = {
+    db,
+    get: (k, id) => { const r = db.prepare('SELECT body FROM documents WHERE kind=? AND id=?').get(k, id); return r ? JSON.parse(r.body) : null; },
+    put: (k, id, body) => db.prepare('INSERT INTO documents VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body').run(k, id, JSON.stringify(body)),
+    remove: (k, id) => db.prepare('DELETE FROM documents WHERE kind=? AND id=?').run(k, id),
+    removeWhere: () => 0,
+  };
+  let clock = START;
+  // 새로 만든 usage는 메모리가 비어 있어 서버 재기동과 같다
+  const boot = () => createPhase3Usage({ store, now: () => clock, iso: () => new Date(clock).toISOString(), keyed: (...a) => a.join('|'), L: { budgetHardKrw: 100 } });
+  const doc = extra => ({ v: 1, at: START, fingerprint: 'fp', wipeEpoch: 0, personalWipeEpoch: 0, mode: 'server_encrypted', ageStatus: 'adult', minorRelocked: false, invalidatedByWipe: false,
+    hadStoredEvents: false, llmAttempted: false, llmBilled: false, turnCounted: false, sensitiveCompleted: false, summaryMeta: null, ...extra });
+  const seed = () => {
+    db.exec('DELETE FROM documents');
+    store.put(KIND, 'alice:personal:done', doc({ sensitiveCompleted: true, llmAttempted: true }));
+    store.put(KIND, 'alice:personal:newer', doc({ sensitiveCompleted: true, wipeEpoch: 1 }));
+    store.put(KIND, 'alice:company:done', doc({ sensitiveCompleted: true }));
+    store.put(KIND, 'alice2:personal:done', doc({ sensitiveCompleted: true }));
+  };
+  const invalid = id => store.get(KIND, id)?.invalidatedByWipe;
+  clock += 60_000;
+  seed();
+  boot().clearTurnIdempotency('alice', { compartment: 'personal', wiped: true, wipedEpoch: 1 });
+  assert.equal(invalid('alice:personal:done'), true);
+  assert.equal(store.get(KIND, 'alice:personal:done').at, START, '보관 기한은 늘어나지 않는다');
+  assert.equal(invalid('alice:personal:newer'), false, '파기 뒤 세대의 문서는 그대로 둔다');
+  assert.equal(invalid('alice:company:done'), false);
+  assert.equal(invalid('alice2:personal:done'), false, '다른 계정은 건드리지 않는다');
+  assert.equal(boot().loadIdemDoc('alice:personal:done', clock).invalidatedByWipe, true);
+
+  seed();
+  boot().clearTurnIdempotency('alice', { compartment: 'personal', cascadeCompany: true, wiped: true, wipedEpoch: 1, excludeKey: 'alice:personal:done' });
+  assert.equal(invalid('alice:company:done'), true);
+  assert.equal(invalid('alice:personal:done'), false, 'excludeKey 제외');
+
+  seed();
+  boot().clearTurnIdempotency('alice', { compartment: 'personal', pendingWipe: true });
+  const reloaded = boot().loadIdemDoc('alice:personal:done', clock);
+  assert.equal(reloaded.pendingWipeScrubbed, true, '유예 표식이 재기동 뒤에도 남아 같은 요청을 다시 실행하지 않는다');
+  assert.equal(reloaded.llmAttempted, true);
+
+  seed();
+  store.put(KIND, 'alice:personal:counted', doc({ turnCounted: true }));
+  boot().clearTurnIdempotency('alice');
+  assert.equal(store.get(KIND, 'alice:personal:counted'), null, '부작용 없는 표식은 메모리와 같은 규칙으로 지운다');
+  assert.equal(store.get(KIND, 'alice:personal:done').sensitiveCompleted, true);
+  db.close();
 });

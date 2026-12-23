@@ -930,6 +930,11 @@ export function foldLedger(
     }
     return e < highestFinalWipeEpoch;
   };
+  // srv9 GC6: 같은 세대이고 헤더 시각보다 늦게 쓰였는데 헤더보다 앞에 동기화된 새 사건(헤더 바로 뒤에 접는다)
+  const isEarlySyncedCurrent = (ev, i) => i < rawFinalWipeIndex && highestFinalWipeEpoch > 0 && Number.isFinite(finalWipeHeaderMs)
+    && !isWipeBoundaryKind(ev.kind) && ev.kind !== 'compacted_checkpoint'
+    && ev.wipe_epoch !== undefined && ev.wipe_epoch !== null && ev.wipe_epoch !== '' && eventEpochOf(ev) === highestFinalWipeEpoch
+    && Date.parse(ev.ts || '') > finalWipeHeaderMs;
   // srv7 Carbon C2: 최신 파기 경계(rawFinalWipeIndex) 이전 rawList의 영구 아동 동결(under_14_confirmed·minor_under_14)과 본인인증 전 minor_relocked를 선스캔해 통째 삭제로 보호가 풀리지 않게 한다
   let preWipeUnder14Frozen = initialAgeStatus === 'minor_under_14';
   let preWipeMinorRelocked = false;
@@ -937,6 +942,8 @@ export function foldLedger(
   let preWipeMinor1418 = false;
   // sync8 Carbon B3: 파기 전 만 14세 미만 확인 대기(under_14_pending)도 파기 후 초기 상태에 승계한다
   let preWipePendingUnder14 = false;
+  // r2 A2: 선스캔에서 끝난 본인인증 세대를 본 재생에도 넘겨 중복 헤더가 되돌리지 못하게 한다
+  let preWipeAdultVerifiedEpoch = -Infinity;
   if (hasFinalWipe) {
     // srv8 GC4 · sync8 GB1: 파기 전 스캔에서도 현재까지 본 파기 헤더 세대(activeWipeEpoch)를 따라가, 그보다 오래된 세대의 지연 adult_verified가 보호를 풀지 못하게 한다
     let activeWipeEpoch = 0;
@@ -954,16 +961,52 @@ export function foldLedger(
     };
     // srv8 GC7: 같은 세대에서 이미 끝난 본인인증 성인 확인을 그 세대의 지연 중복 파기 헤더가 되돌리지 않게 세대를 기억한다
     let adultVerifiedEpoch = -Infinity;
+    let adultVerifiedMs = NaN;
+    // r2 A2: 만 14세 미만 확인 해제(under_14_dismissed)도 끝난 세대를 기억해 구 세대 · 중복 헤더가 확인 대기를 다시 켜지 못하게 한다
+    let under14DismissedEpoch = -Infinity;
+    let under14DismissedMs = NaN;
+    // r2 A2: 늦게 병합된 구 세대 헤더가 전한 보호를 풀 수 있는 최소 세대. 보호를 켜는 사건의 세대 판정(activeWipeEpoch)은 바꾸지 않는다
+    let lateProtectEpoch = -Infinity;
+    let lateProtectMs = NaN;
+    const canRelease = (ev, evEpoch) => {
+      const raw = ev.wipe_epoch;
+      if (raw === undefined || raw === null || raw === '') return lateProtectEpoch <= 0 || Date.parse(ev.ts || '') > lateProtectMs;
+      return Number.isFinite(evEpoch) && evEpoch >= lateProtectEpoch;
+    };
     // sync8 Carbon B3: 파기 전 구간도 본 접기와 같은 규칙(event_deleted 반영 · 가상 색인 순서 · AGE_RANK 단조 전이 · 확인 대기 · 재잠금 · 본인인증)으로 접는다
     const PRE_AGE_RANK = { unknown: 0, adult: 1, minor_14_18: 2, minor_under_14: 3 };
     let preAge = Object.hasOwn(PRE_AGE_RANK, initialAgeStatus) ? initialAgeStatus : 'unknown';
     const preList = [];
+    const lateHeaders = [];
+    const lateOldHeaders = [];
+    const lateCancelSources = [];
+    const currentDeletedTargets = new Set();
     // sync9 GB4 · B1 · srv9 GC1: 경계 뒤에 늦게 병합된 구 세대 보호 사건도 선스캔에 넣는다
     for (let i = 0; i < rawList.length; i++) {
       const ev = rawList[i];
       if (i === rawFinalWipeIndex || !ev || typeof ev !== 'object') continue;
       if (ev.subject_id && ev.subject_id !== subjectId) continue;
       if (eventCompartmentOf(ev) !== compartmentId) continue;
+      // r2 A1: 현재 세대의 삭제 · 압축 dead 기록은 헤더 앞뒤 어디에 동기화됐든, 아래에서 건너뛰기 전에 본인인증 취소 근거로 먼저 모은다
+      if (!isStaleEpoch(ev)) {
+        if (ev.kind === 'event_deleted' && typeof ev.payload?.target_event_id === 'string') currentDeletedTargets.add(ev.payload.target_event_id);
+        else if (ev.kind === 'compacted_checkpoint') {
+          for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) if (m?.class === 'dead' && m.kind === 'adult_verified') currentDeletedTargets.add(cid);
+        }
+      }
+      // srv11 D1: 헤더 뒤에 접을 현재 세대 사건은 선스캔에서 빼고, 늦게 병합된 구 세대 삭제 · 압축 앵커는 본인인증 취소 근거로만 쓴다
+      if (isEarlySyncedCurrent(ev, i)) continue;
+      // r2 A2: 늦게 병합된 파기 헤더는 현재 세대 중복만 맨 뒤에 적용하고, 구 세대 헤더는 그 세대가 시작하는 자리에 접는다
+      if (i > rawFinalWipeIndex && isWipeBoundaryKind(ev.kind)) {
+        const boundaryEpoch = wipeBoundaryEpochOf(ev);
+        if (boundaryEpoch === highestFinalWipeEpoch) lateHeaders.push(ev);
+        else if (boundaryEpoch < highestFinalWipeEpoch) lateOldHeaders.push(ev);
+        continue;
+      }
+      if (i > rawFinalWipeIndex && (ev.kind === 'event_deleted' || ev.kind === 'compacted_checkpoint')) {
+        if (isStaleEpoch(ev)) lateCancelSources.push(ev);
+        continue;
+      }
       if (i > rawFinalWipeIndex && !(PRE_WIPE_PROTECTION_KINDS.has(ev.kind) && isStaleEpoch(ev)
         && (ev.kind !== 'consent_updated' || ev.payload?.age_status === 'minor_14_18' || ev.payload?.age_status === 'minor_under_14'))) continue;
       preList.push(ev);
@@ -971,7 +1014,9 @@ export function foldLedger(
     const preDeletedIds = new Set();
     // srv8 C3: 보호·구조 사건을 겨눈 event_deleted는 파기 전 접기에서도 무시한다
     const preProtectedIds = new Set(preList.filter(ev => ev.id && PROTECTED_NON_DELETABLE_KINDS.has(ev.kind)).map(ev => ev.id));
-    for (const ev of preList) {
+    // 유예 중 쓴 본인인증을 파기 뒤에 지운 경우도 취소로 본다(본인인증만 대상)
+    for (const ev of preList) if (ev.kind === 'adult_verified' && ev.id && currentDeletedTargets.has(ev.id)) preDeletedIds.add(ev.id);
+    for (const ev of [...preList, ...lateCancelSources]) {
       if (ev.kind === 'compacted_checkpoint') {
         for (const [cid, m] of Object.entries(ev.payload?.compacted_meta || {})) if (m?.class === 'dead' && m.kind === 'adult_verified') preDeletedIds.add(cid);
       }
@@ -979,23 +1024,49 @@ export function foldLedger(
     }
     const preVIndex = resolveVirtualIndices(preList);
     const preOrder = preList.map((_, i) => i).sort((a, b) => (preVIndex[a] - preVIndex[b]) || (a - b));
+    const applyPreBoundary = (ev, late = false) => {
+      const boundaryEpoch = wipeBoundaryEpochOf(ev);
+      if (!Number.isFinite(boundaryEpoch)) return;
+      // 같은 세대의 첫 헤더는 헤더 시각보다 늦게 끝난 해제만 지킨다(유예 중 해제 뒤의 상태를 적은 헤더일 수 있다)
+      const releasedAfter = (epoch, ms) => epoch > boundaryEpoch
+        || (epoch === boundaryEpoch && (late || boundaryEpoch <= activeWipeEpoch || ms > Date.parse(ev.ts || '')));
+      const staleDuplicate = releasedAfter(adultVerifiedEpoch, adultVerifiedMs);
+      const stalePending = staleDuplicate || releasedAfter(under14DismissedEpoch, under14DismissedMs);
+      if (ev.payload?.storage_frozen_under_14 === true) preWipeUnder14Frozen = true;
+      if (ev.payload?.minor_relocked === true && !staleDuplicate) preWipeMinorRelocked = true;
+      if (ev.payload?.pending_under_14_confirm === true && !stalePending) preWipePendingUnder14 = true;
+      // srv8-r2 Q30: 앞선 파기 헤더에 적힌 미성년 연령대도 단조 규칙으로 잇는다
+      if (ev.payload?.age_status === 'minor_under_14' || !staleDuplicate) applyPreAge(ev.payload?.age_status);
+      if (late) {
+        const p = ev.payload;
+        const protects = p?.minor_relocked === true || p?.pending_under_14_confirm === true || p?.age_status === 'minor_14_18';
+        if (protects && boundaryEpoch > lateProtectEpoch) {
+          lateProtectEpoch = boundaryEpoch;
+          lateProtectMs = Date.parse(ev.ts || '');
+        }
+        return;
+      }
+      if (boundaryEpoch > activeWipeEpoch) {
+        activeWipeEpoch = boundaryEpoch;
+        activeWipeMs = Date.parse(ev.ts || '');
+      }
+    };
+    // r2 A2: 구 세대 헤더는 같은 세대 이상의 첫 사건 바로 앞에 접는다. 세대 미기재 사건은 헤더보다 늦은 시각이면 그 세대로 본다
+    lateOldHeaders.sort((a, b) => wipeBoundaryEpochOf(a) - wipeBoundaryEpochOf(b));
+    const reachesGeneration = (ev, header) => {
+      const headerEpoch = wipeBoundaryEpochOf(header);
+      if (isWipeBoundaryKind(ev.kind)) return wipeBoundaryEpochOf(ev) >= headerEpoch;
+      const raw = ev.wipe_epoch;
+      if (raw === undefined || raw === null || raw === '') return headerEpoch === 0 || Date.parse(ev.ts || '') > Date.parse(header.ts || '');
+      return eventEpochOf(ev) >= headerEpoch;
+    };
+    let nextOldHeader = 0;
     for (const i of preOrder) {
       const ev = preList[i];
-      const isWipeBoundary = isWipeBoundaryKind(ev.kind);
       const evEpoch = eventEpochOf(ev);
-      if (isWipeBoundary) {
-        const boundaryEpoch = wipeBoundaryEpochOf(ev);
-        if (!Number.isFinite(boundaryEpoch)) continue;
-        const staleDuplicate = boundaryEpoch <= activeWipeEpoch && boundaryEpoch <= adultVerifiedEpoch;
-        if (ev.payload?.storage_frozen_under_14 === true) preWipeUnder14Frozen = true;
-        if (ev.payload?.minor_relocked === true && !staleDuplicate) preWipeMinorRelocked = true;
-        if (ev.payload?.pending_under_14_confirm === true && !staleDuplicate) preWipePendingUnder14 = true;
-        // srv8-r2 Q30: 앞선 파기 헤더에 적힌 미성년 연령대도 단조 규칙으로 잇는다
-        if (ev.payload?.age_status === 'minor_under_14' || !staleDuplicate) applyPreAge(ev.payload?.age_status);
-        if (boundaryEpoch > activeWipeEpoch) {
-          activeWipeEpoch = boundaryEpoch;
-          activeWipeMs = Date.parse(ev.ts || '');
-        }
+      while (nextOldHeader < lateOldHeaders.length && reachesGeneration(ev, lateOldHeaders[nextOldHeader])) applyPreBoundary(lateOldHeaders[nextOldHeader++], true);
+      if (isWipeBoundaryKind(ev.kind)) {
+        applyPreBoundary(ev);
         continue;
       }
       // srv8 GC5: purged 처리 · 삭제된 under_14_confirmed도 건너뛰지 않고 영구 동결을 유지한다(본 접기와 같이 사건 종류만으로 충분하다)
@@ -1006,7 +1077,17 @@ export function foldLedger(
       }
       if (!inActiveGeneration(ev, evEpoch)) continue;
       if (ev.kind === 'under_14_pending') { preWipePendingUnder14 = true; continue; }
-      if (ev.kind === 'under_14_dismissed') { preWipePendingUnder14 = false; continue; }
+      if (ev.kind === 'under_14_dismissed') {
+        if (!canRelease(ev, evEpoch)) continue;
+        preWipePendingUnder14 = false;
+        const missing = ev.wipe_epoch === undefined || ev.wipe_epoch === null || ev.wipe_epoch === '';
+        const dismissedEpoch = missing ? Math.max(activeWipeEpoch, lateProtectEpoch) : evEpoch;
+        if (dismissedEpoch >= under14DismissedEpoch) {
+          under14DismissedEpoch = dismissedEpoch;
+          under14DismissedMs = Date.parse(ev.ts || '');
+        }
+        continue;
+      }
       if (ev.purged === true || ev.payload === null || (ev.id && preDeletedIds.has(ev.id))) continue;
       const p = ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
       if (ev.kind === 'consent_updated') {
@@ -1030,15 +1111,23 @@ export function foldLedger(
       } else if (ev.kind === 'adult_verified') {
         // sync9 GB5 · B2 · srv9 GC8: 확인 대기 중 본인인증은 무시하고, 세대 미기재 인증은 직전 파기 헤더보다 늦으면 지금 세대로 본다
         const missingEpoch = ev.wipe_epoch === undefined || ev.wipe_epoch === null || ev.wipe_epoch === '';
-        if (p.verified_by === 'identity_check' && !preWipeUnder14Frozen && !preWipePendingUnder14
+        if (p.verified_by === 'identity_check' && !preWipeUnder14Frozen && !preWipePendingUnder14 && canRelease(ev, evEpoch)
           && (missingEpoch || (Number.isFinite(evEpoch) && evEpoch >= activeWipeEpoch))) {
           preAge = 'adult';
           preWipeMinorRelocked = false;
-          const verifiedEpoch = missingEpoch ? activeWipeEpoch : evEpoch;
-          if (verifiedEpoch > adultVerifiedEpoch) adultVerifiedEpoch = verifiedEpoch;
+          const verifiedEpoch = missingEpoch ? Math.max(activeWipeEpoch, lateProtectEpoch) : evEpoch;
+          if (verifiedEpoch >= adultVerifiedEpoch) {
+            adultVerifiedEpoch = verifiedEpoch;
+            adultVerifiedMs = Date.parse(ev.ts || '');
+          }
         }
       }
     }
+    while (nextOldHeader < lateOldHeaders.length) applyPreBoundary(lateOldHeaders[nextOldHeader++], true);
+    // srv11 D2: 경계 뒤에 병합된 현재 세대 중복 파기 헤더의 보호 표식도 재생 전 초기 상태에 넣어, 그 앞 사건이 보호 없이 접히지 않게 한다
+    //   (늦은 구 세대 보호 사건의 세대 판정을 바꾸지 않게 맨 뒤에 적용한다)
+    for (const ev of lateHeaders) applyPreBoundary(ev, true);
+    preWipeAdultVerifiedEpoch = adultVerifiedEpoch;
     preWipeMinor1418 = preAge === 'minor_14_18';
     if (preWipeUnder14Frozen) preWipePendingUnder14 = false;
   }
@@ -1050,16 +1139,14 @@ export function foldLedger(
     if (eventCompartmentOf(ev) !== compartmentId) continue;
     if (isStaleEpoch(ev)) continue;
     list.push(ev);
-    // srv9 GC6: 같은 세대이고 헤더 시각보다 늦게 쓰였는데 헤더보다 앞에 동기화된 새 사건은 헤더 바로 뒤에 접는다
+    // srv9 GC6: 헤더보다 앞에 동기화된 현재 세대의 새 사건은 헤더 바로 뒤에 접는다
     //   (파기 유예 중 쓴 사건도 같은 세대 번호를 가지므로 헤더보다 이른 사건은 그대로 파기된다)
-    if (i === rawFinalWipeIndex && highestFinalWipeEpoch > 0 && Number.isFinite(finalWipeHeaderMs)) {
+    if (i === rawFinalWipeIndex) {
       for (let j = 0; j < rawFinalWipeIndex; j++) {
         const early = rawList[j];
-        if (!early || typeof early !== 'object' || isWipeBoundaryKind(early.kind) || early.kind === 'compacted_checkpoint') continue;
+        if (!early || typeof early !== 'object' || !isEarlySyncedCurrent(early, j)) continue;
         if (early.subject_id && early.subject_id !== subjectId) continue;
         if (eventCompartmentOf(early) !== compartmentId) continue;
-        if (early.wipe_epoch === undefined || early.wipe_epoch === null || early.wipe_epoch === '' || eventEpochOf(early) !== highestFinalWipeEpoch) continue;
-        if (!(Date.parse(early.ts || '') > finalWipeHeaderMs)) continue;
         list.push(early);
       }
     }
@@ -1416,7 +1503,7 @@ export function foldLedger(
           } else {
             const editMinorLocked = effectiveAgeStatus === 'minor_14_18' || effectiveAgeStatus === 'minor_under_14' || state.minor_relocked === true;
             if ((editHealthRaw || editFamilyRaw) && (compartmentId === 'company' || editMinorLocked)) return true;
-            if (editFamilyRaw && state.age_status !== 'adult') return true;
+            if ((editHealthRaw || editFamilyRaw) && state.age_status !== 'adult') return true;
           }
           metrics = stored || computeDraftEditMetrics(draft.original_text, p.edited_text);
           draft.text = p.edited_text;
@@ -1504,7 +1591,8 @@ export function foldLedger(
     }
   }
   // srv8-r2 · sync8-r2: 취소가 끝난 wipe_id. 같은 요청이 늦게 다시 와도 유예를 되살리지 않고, 확정되지 않은 세대의 새 요청은 막지 않는다
-  const cancelledWipeIdsSet = new Set();
+  // srv11 D3: 값은 취소 시각(ms)이다. 효력이 확정된 취소는 -Infinity, 요청보다 먼저 도착한 취소는 가장 이른 시각을 적어 요청이 올 때 유예 기한과 견준다
+  const cancelledWipeIds = new Map();
   const applyCancelCp = cp => {
     if (appliedCancelCp.has(cp)) return;
     if (Number(cp.wipe_epoch ?? 0) !== highestFinalWipeEpoch) return;
@@ -1512,7 +1600,7 @@ export function foldLedger(
     appliedCancelCp.add(cp);
     // sync9 GB8: 압축된 취소의 wipe_id도 취소 완료로 되살린다
     const cpWipeId = normWipeId(cp.wipe_id);
-    if (cpWipeId) cancelledWipeIdsSet.add(cpWipeId);
+    if (cpWipeId) cancelledWipeIds.set(cpWipeId, -Infinity);
     // GB9 · sync7 GB5: 압축된 취소 쌍이 올렸던 미확정 wipe_epoch(target_wipe_epoch)와 전환 복원 지점 무효화를 목표 에포크 동일 여부와 무관하게 복원한다
     const cpTargetEpoch = Number(cp.target_wipe_epoch);
     if (Number.isFinite(cpTargetEpoch) && cpTargetEpoch > state.wipe_epoch) {
@@ -1551,7 +1639,7 @@ export function foldLedger(
 
   const startIdx = finalWipeIndex >= 0 ? finalWipeIndex : 0;
   // srv8 GC7: 이번 재생에서 본인인증 성인 확인(identity_check)이 끝난 세대
-  let adultVerifiedAtEpoch = -Infinity;
+  let adultVerifiedAtEpoch = preWipeAdultVerifiedEpoch;
   let lastFoldedEventId = null;
   let lastReissueTsMs = -Infinity;
   // srv4 Carbon B2: 같은 세대 오프라인 복수 wipe_requested를 wipe_id별로 추적해 한쪽 취소로 미취소 유예가 풀리지 않게 한다
@@ -1615,12 +1703,16 @@ export function foldLedger(
         state.storage_frozen_under_14 = true;
         state.age_status = 'minor_under_14';
         state.access_quarantined = true;
+        state.pending_under_14_confirm = false;
         state.sensitive_derived_consent = false;
         state.destination_sensitive_consents = {};
+        isolateMinorRelationData();
       }
       // srv8 GC7: 같은 세대(또는 그 이전)의 지연 중복 파기 헤더는 그 세대에서 이미 끝난 본인인증 성인 확인(identity_check)을 되돌리지 않는다(영구 만 14세 미만 동결은 위에서 계속 보존)
       const staleDuplicateHeader = i !== startIdx && evEpoch <= state.wipe_epoch;
-      const adultAlreadyVerifiedInGen = staleDuplicateHeader && adultVerifiedAtEpoch >= evEpoch && !state.storage_frozen_under_14;
+      // r2 A2: 구 세대 헤더의 재잠금 · 연령대는 선스캔이 세대 순서대로 접어 초기 상태에 넣었으므로 여기서 다시 적용하지 않는다
+      const adultAlreadyVerifiedInGen = staleDuplicateHeader && !state.storage_frozen_under_14
+        && (evEpoch < highestFinalWipeEpoch || adultVerifiedAtEpoch >= evEpoch);
       if (ev.payload?.minor_relocked && !adultAlreadyVerifiedInGen) {
         state.minor_relocked = true;
         if (state.age_status !== 'minor_under_14') state.age_status = 'minor_14_18';
@@ -1634,7 +1726,9 @@ export function foldLedger(
         state.age_status = 'minor_14_18';
         state.sensitive_derived_consent = false;
         state.destination_sensitive_consents = {};
+        isolateMinorRelationData();
       }
+      // srv11 D2: 중복 헤더의 만 14세 미만 확인 대기는 선스캔이 초기 상태에 넣는다. 여기서 다시 켜면 그 뒤 이미 끝난 확인(under_14_dismissed)을 되돌리게 된다
       // B2: 현재 에포크 경계(startIdx)이거나 더 높은 세대 파기일 때만 성격·촉매·유예 상태를 초기화하고, 지연 도착한 이전/중복 세대 파기 사건은 현재 에포크 상태를 덮어쓰지 않는다
       if (i !== startIdx && evEpoch <= state.wipe_epoch) {
         continue;
@@ -1864,7 +1958,14 @@ export function foldLedger(
       const reqEpoch = rawReqEpoch !== null && rawReqEpoch !== undefined && rawReqEpoch !== '' ? Number(rawReqEpoch) : NaN;
       const explicitReq = Number.isFinite(reqEpoch) && reqEpoch > 0;
       const reqWipeId = normWipeId(ev.payload?.wipe_id);
-      if (reqWipeId && cancelledWipeIdsSet.has(reqWipeId)) continue;
+      // srv9 GD5: finalize_at이 없거나 잘못되면 요청 시각 + 30초를 기본 유예로 쓴다
+      const finalizeAt = Number.isFinite(Date.parse(ev.payload?.finalize_at)) ? ev.payload.finalize_at
+        : (Number.isFinite(Date.parse(ev.ts)) ? new Date(Date.parse(ev.ts) + 30_000).toISOString() : ev.ts);
+      if (reqWipeId && cancelledWipeIds.has(reqWipeId)) {
+        // srv11 D3: 먼저 도착한 취소라도 유예 기한을 넘긴 취소이면 요청을 삼키지 않는다
+        if (!(cancelledWipeIds.get(reqWipeId) > Date.parse(finalizeAt))) continue;
+        cancelledWipeIds.delete(reqWipeId);
+      }
       // srv8 GC11 · sync8-r2: 명시적 target_wipe_epoch가 현재 세대 이하이면 오래된 요청이다. 단 확정 파기 세대보다 높은 목표라면
       //   같은 세대에 활성 유예가 있는 동시 요청이거나, 앞 요청이 취소된 뒤의 새 wipe_id 요청은 같은 세대로 추적한다. 그 밖(이미 확정된 세대)은 무시한다
       if (explicitReq && reqEpoch <= state.wipe_epoch) {
@@ -1878,9 +1979,7 @@ export function foldLedger(
       if (state.persona.pre_switch_checkpoint) state.persona.pre_switch_checkpoint.valid = false;
       const entry = {
         started_at: ev.ts,
-        // srv9 GD5: finalize_at이 없거나 잘못되면 요청 시각 + 30초를 기본 유예로 쓴다
-        finalize_at: Number.isFinite(Date.parse(ev.payload?.finalize_at)) ? ev.payload.finalize_at
-          : (Number.isFinite(Date.parse(ev.ts)) ? new Date(Date.parse(ev.ts) + 30_000).toISOString() : ev.ts),
+        finalize_at: finalizeAt,
         target_wipe_epoch: nextEpoch,
         wipe_epoch: Number(ev.wipe_epoch) || 0,
         wipe_id: typeof ev.payload?.wipe_id === 'string' && ev.payload.wipe_id ? ev.payload.wipe_id : null,
@@ -1900,13 +1999,17 @@ export function foldLedger(
       // A8 · srv4 Carbon B2 · sync2-r2 GA2 · GA18: 활성 유예가 있으면 일치하는 요청만 해제하고, 5,000건 상한으로 대응 wipe_requested만 잘려나간 구판 원장의 합법적 wipe_cancelled도 체크포인트 재발급을 복원해 기존 주간 확정 CAS를 보존한다
       const cancelWipeId = normWipeId(ev.payload?.wipe_id);
       // sync9 GB9 · B3: 이미 취소된 wipe_id의 중복 취소는 고아 취소 복원 분기를 타지 않고 무시한다
-      if (cancelWipeId && cancelledWipeIdsSet.has(cancelWipeId)) continue;
-      if (cancelWipeId) cancelledWipeIdsSet.add(cancelWipeId);
+      const cancelMs = Number.isFinite(Date.parse(ev.ts || '')) ? Date.parse(ev.ts) : -Infinity;
+      if (cancelWipeId && cancelledWipeIds.has(cancelWipeId)) {
+        cancelledWipeIds.set(cancelWipeId, Math.min(cancelledWipeIds.get(cancelWipeId), cancelMs));
+        continue;
+      }
       const rawTargetEpoch = ev.payload?.target_wipe_epoch;
       const cancelTargetEpoch = rawTargetEpoch !== null && rawTargetEpoch !== undefined && rawTargetEpoch !== '' && Number.isFinite(Number(rawTargetEpoch)) ? Number(rawTargetEpoch) : null;
       const rawEvEpoch = ev.wipe_epoch;
       const cancelEpoch = rawEvEpoch !== null && rawEvEpoch !== undefined && rawEvEpoch !== '' && Number.isFinite(Number(rawEvEpoch)) ? Number(rawEvEpoch) : null;
       if (!activePendingWipes.length) {
+        if (cancelWipeId) cancelledWipeIds.set(cancelWipeId, cancelMs);
         const staleOrphan = (cancelTargetEpoch !== null && cancelTargetEpoch <= highestFinalWipeEpoch)
           || (cancelTargetEpoch === null && cancelEpoch !== null && cancelEpoch < highestFinalWipeEpoch);
         if (!staleOrphan && (cancelWipeId || cancelTargetEpoch !== null || ev.payload?.source === 'phase3' || list.some(x => x && x.kind === 'compacted_checkpoint'))) {
@@ -1949,11 +2052,16 @@ export function foldLedger(
           if (!targetEpochStale && !epochStale) { matchIdx = wIdx; break; }
         }
       }
-      if (matchIdx < 0) continue;
+      if (matchIdx < 0) {
+        if (cancelWipeId) cancelledWipeIds.set(cancelWipeId, cancelMs);
+        continue;
+      }
       // srv9 GD6: 유예 기한이 지난 뒤 도착한 취소는 유예를 풀지 않는다
       const matchFinalizeMs = Date.parse(activePendingWipes[matchIdx].finalize_at);
       if (Number.isFinite(matchFinalizeMs) && Date.parse(ev.ts) > matchFinalizeMs) continue;
       activePendingWipes.splice(matchIdx, 1);
+      // srv11 D3: 기한을 넘겨 거절된 취소가 뒤이은 기한 내 취소를 중복으로 막지 않게, 효력이 생긴 뒤에만 완료로 적는다
+      if (cancelWipeId) cancelledWipeIds.set(cancelWipeId, -Infinity);
       state.pending_wipe = activePendingWipes.length ? activePendingWipes[activePendingWipes.length - 1] : null;
       const reissued = evIdGen('ckpt');
       state.persona.card_checkpoint_id = reissued;
@@ -2645,8 +2753,8 @@ export function foldLedger(
           if ((isHealthRaw || isFamilyRaw) && (compartmentId === 'company' || isMinorLocked)) {
             break;
           }
-          // srv9 CD1: 건강 원사실도 T2 전에는 받지 않는다(미성년은 위에서 이미 막는다)
-          if ((isFamilyRaw && (trialTier !== 'T2' || state.age_status !== 'adult')) || (isHealthRaw && trialTier !== 'T2')) {
+          // srv9 CD1 · srv11 E1: 건강 원사실도 가족 원문과 같이 T2이면서 성인으로 확인된 때만 받는다(연령 미확정 포함 차단)
+          if ((isHealthRaw || isFamilyRaw) && (trialTier !== 'T2' || state.age_status !== 'adult')) {
             break;
           }
           if (isForbidList) {

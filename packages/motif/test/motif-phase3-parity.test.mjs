@@ -1,10 +1,11 @@
-// SYNK 모티프 3단계 구획 C1 동치 시험: 회사 서버 자립 사본(solio-motif-phase3.mjs의 MOTIF_CORE)이 정본 코어와 100% 같은지 확인한다.
+// SYNK 모티프 3단계 구획 C1 동치 시험: 서버가 쓰는 MOTIF_CORE 사본이 정본 코어와 100% 같은지 확인한다.
 // 1) 사본 구간이 생성기(tools/모티프3단계서버사본.mjs) 결과와 바이트 단위로 같다.
 // 2) 정본 8모듈의 모든 export가 사본에 있고, 함수는 소스 글자, 상수는 값이 같다.
 // 3) 같은 입력에 같은 출력(음성 그릇 · 촉매 · Strata 전 급수 · 모델 티어 · 원장 접기 · 촉매 전이 폐포).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,13 +20,15 @@ import * as voice from '../src/voice-vessel.mjs';
 import {
   MOTIF_CORE_MIRROR_MODULES, MOTIF_CORE_MIRROR_TARGET, buildMotifPhase3CoreMirror, extractMotifPhase3CoreMirror,
 } from '../../../tools/모티프3단계서버사본.mjs';
-import { PHASE3_PARITY_EXPORTS as M } from '../../../docs/마케팅/온라인마케팅지도/engagement/company/solio-motif-phase3.mjs';
+import * as phase3 from '../../../docs/마케팅/온라인마케팅지도/engagement/company/solio-motif-phase3.mjs';
+import { MOTIF_CORE } from '../../../docs/마케팅/온라인마케팅지도/engagement/company/solio-motif-phase3-core-mirror.mjs';
 import { collectMotifCatalystCascadeIds } from '../../../docs/마케팅/온라인마케팅지도/engagement/company/solio-motif-sync.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..', '..');
 const readJson = rel => JSON.parse(readFileSync(join(repoRoot, rel), 'utf8'));
 const CORE = { constants, gate, persona, explore, catalyst, 'edu-adapter': edu, ledger, 'voice-vessel': voice };
+const M = phase3.PHASE3_PARITY_EXPORTS;
 // 정본 쪽도 사본처럼 8모듈을 한 이름 공간으로 합쳐 같은 시나리오를 돌린다
 const C = Object.freeze(Object.assign({}, ...Object.values(CORE)));
 
@@ -52,12 +55,50 @@ test('사본 구간이 생성기 결과와 바이트 단위로 같다(정본이 
   const text = readFileSync(MOTIF_CORE_MIRROR_TARGET, 'utf8');
   const block = extractMotifPhase3CoreMirror(text);
   assert.ok(block, '사본 표식이 있어야 한다');
-  assert.equal(block.replace(/\r\n/g, '\n'), buildMotifPhase3CoreMirror({ root: repoRoot }).replace(/\r\n/g, '\n'));
+  assert.equal(block, buildMotifPhase3CoreMirror({ root: repoRoot }));
+  assert.equal(text.replace(/\r\n/g, '\n'), block + '\n', '사본 파일에는 생성된 구간만 둔다');
+  assert.strictEqual(M, MOTIF_CORE, '진입점이 같은 사본을 노출한다');
   assert.deepEqual([...MOTIF_CORE_MIRROR_MODULES], Object.keys(CORE));
-  // 자립 원칙: 서버 모듈은 Node 내장과 허용된 회사 서버 형제 모듈만 가져온다
-  const imports = [...text.matchAll(/^import\s[^;]*?from\s*'([^']+)'/gm)].map(m => m[1]);
-  for (const from of imports) assert.ok(from.startsWith('node:') || ['./request-security.mjs', './entry-destinations.mjs', './solio-motif-sync.mjs'].includes(from), from);
-  assert.doesNotMatch(text, /packages\/motif\/src\/[\w-]+\.mjs'/, '정본 코어를 직접 import하지 않는다');
+});
+
+test('진입점의 공개 이름과 경로표, 제한값의 동결을 유지한다', () => {
+  assert.deepEqual(Object.keys(phase3).sort(), [
+    'WEB_PREFIX', 'NATIVE_PREFIX', 'SOLIO_MOTIF_PHASE3_PATHS', 'isSolioMotifPhase3Path',
+    'SOLIO_MOTIF_PHASE3_LIMITS', 'PHASE3_PARITY_EXPORTS', 'postCheckLlmOutput',
+    'serverLlmBlockReasons', 'createSolioMotifPhase3',
+  ].sort());
+  const paths = phase3.SOLIO_MOTIF_PHASE3_PATHS;
+  for (const value of [paths, paths.web, paths.native, phase3.SOLIO_MOTIF_PHASE3_LIMITS]) {
+    assert.ok(Object.isFrozen(value));
+  }
+});
+
+test('서버 진입점과 분할 파일은 순환 없이 Node 내장과 배포되는 형제 모듈만 쓴다', () => {
+  const dir = dirname(MOTIF_CORE_MIRROR_TARGET);
+  const allowed = new Set(['./request-security.mjs', './entry-destinations.mjs', './solio-motif-sync.mjs']);
+  const files = new Set(readdirSync(dir).filter(name => /^solio-motif-phase3(?:-[\w-]+)?\.mjs$/.test(name)));
+  const checked = new Set();
+  function check(name, chain = []) {
+    assert.ok(!chain.includes(name), [...chain, name].join(' -> '));
+    if (checked.has(name)) return;
+    assert.ok(files.has(name), name);
+    assert.doesNotMatch(name, /-(?:check|test-context)\.mjs$/, 'Docker 복사 대상에서 제외되는 이름');
+    const source = readFileSync(join(dir, name), 'utf8');
+    assert.doesNotMatch(source, /['"`][^'"`\n]*packages\/motif\/src\//, '정본 코어를 직접 import하지 않는다');
+    // 이름을 지정한 정적 import와 재수출을 검사하고, 동적 로딩 등 해석하지 못한 구문은 거부한다.
+    const imports = /^(?:import|export)\s*\{[\w$,\s]*\}\s*from\s*(['"])([^'"\n]+)\1\s*;/gm;
+    const rest = source.replace(imports, '').replace(/^export\s*\{[\w$,\s]*\}\s*;/gm, '');
+    assert.doesNotMatch(rest, /\b(?:import|require|createRequire)\b|\bexport\b(?!\s+(?:const|class|(?:async\s+)?function)\b)/, name);
+    for (const [, , from] of source.matchAll(imports)) {
+      assert.notEqual(join(dir, name), MOTIF_CORE_MIRROR_TARGET, '자동 생성 사본은 다른 파일을 가져오지 않는다');
+      if ((from.startsWith('node:') && isBuiltin(from)) || allowed.has(from)) continue;
+      assert.match(from, /^\.\/solio-motif-phase3-[\w-]+\.mjs$/, `${name} → ${from}`);
+      check(from.slice(2), [...chain, name]);
+    }
+    checked.add(name);
+  }
+  check('solio-motif-phase3.mjs');
+  for (const name of files) check(name);
 });
 
 test('정본 8모듈의 모든 export가 사본에 있고 함수 소스 · 상수 값이 같다', () => {

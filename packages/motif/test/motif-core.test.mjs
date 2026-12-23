@@ -273,7 +273,7 @@ test('ship-review core regressions (CB1 · CB2 · CB5 · GB1~GB16): 위기 조�
     createEvent({ id: 'sync-on', ts: NOW, kind: 'company_sync_toggled', subject_id: 'u1', payload: { enabled: true } }),
     createEvent({ id: 'qp', ts: NOW, kind: 'quarantine_proposed', subject_id: 'u1', payload: { proposal_id: 'p-nfd', slot_key: 'answer_structure', claim: nfdClaim, evidence: '대화' } }),
     createEvent({ id: 'qa', ts: NOW, kind: 'quarantine_approved', subject_id: 'u1', payload: { proposal_id: 'p-nfd' } }),
-  ], { subjectId: 'u1', compartmentId: 'personal', trialTier: 'T2', now: NOW });
+  ], { subjectId: 'u1', compartmentId: 'personal', trialTier: 'T2', initialAgeStatus: 'adult', now: NOW });
   assert.equal(gb8State.universal_core.answer_structure?.sensitivity_tag, 'sensitive_raw');
   assert.deepEqual(extractCompanySyncEvents(gb8State, { now: NOW }), []);
 

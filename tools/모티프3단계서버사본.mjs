@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SYNK 모티프 3단계 서버 자립 사본 생성기(설계서 1절 2항 · 구획 C1).
 // packages/motif/src의 정본 코어 8모듈(constants · gate · persona · explore · catalyst · edu-adapter · ledger · voice-vessel)을
-// 글자 그대로 옮겨 회사 서버 자립 모듈 solio-motif-phase3.mjs의 표식 사이에 하나의 닫힌 범위(MOTIF_CORE)로 넣는다.
+// 글자 그대로 옮겨 solio-motif-phase3-core-mirror.mjs에서 동결한 MOTIF_CORE 하나만 내보낸다.
 // - 모듈마다 import 줄을 같은 범위의 구조 분해로, export 꾸밈말을 지운 선언으로 바꾸고, 나머지 본문은 한 글자도 바꾸지 않는다.
 // - 회사 서버 Dockerfile(COPY company/*.mjs)과 외부 패키지 무의존 원칙을 그대로 지킨다.
 // - packages/motif/test/motif-phase3-parity.test.mjs가 서버 파일의 사본 구간이 이 생성기 결과와 바이트 단위로 같은지 확인한다.
@@ -10,13 +10,13 @@
 //   node tools/모티프3단계서버사본.mjs            차이만 확인(다르면 종료 코드 1)
 //   node tools/모티프3단계서버사본.mjs --write    서버 파일의 사본 구간을 새로 쓴다
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const MOTIF_CORE_MIRROR_MODULES = Object.freeze(['constants', 'gate', 'persona', 'explore', 'catalyst', 'edu-adapter', 'ledger', 'voice-vessel']);
-export const MOTIF_CORE_MIRROR_TARGET = join(ROOT, 'docs/마케팅/온라인마케팅지도/engagement/company/solio-motif-phase3.mjs');
+export const MOTIF_CORE_MIRROR_TARGET = join(ROOT, 'docs/마케팅/온라인마케팅지도/engagement/company/solio-motif-phase3-core-mirror.mjs');
 export const MOTIF_CORE_MIRROR_BEGIN = '// ── BEGIN MOTIF CORE MIRROR (자동 생성: node tools/모티프3단계서버사본.mjs --write · 손으로 고치지 않는다) ──';
 export const MOTIF_CORE_MIRROR_END = '// ── END MOTIF CORE MIRROR ──';
 
@@ -67,7 +67,7 @@ export function buildMotifPhase3CoreMirror({ root = ROOT } = {}) {
   const dup = all.filter((n, i) => all.indexOf(n) !== i);
   if (dup.length) throw new Error(`코어 모듈 사이 export 이름이 겹칩니다: ${[...new Set(dup)].join(', ')}`);
   parts.push('// 원본 지문(정본이 바뀌면 생성기를 다시 돌린다):', ...digests);
-  parts.push('const MOTIF_CORE = (() => {');
+  parts.push('export const MOTIF_CORE = (() => {');
   parts.push(blocks.join('\n'));
   parts.push(`  return Object.freeze({ ${MOTIF_CORE_MIRROR_MODULES.map(n => `...${varOf(n)}`).join(', ')} });`);
   parts.push('})();');
@@ -85,16 +85,15 @@ export function extractMotifPhase3CoreMirror(text) {
 
 function main(argv) {
   const write = argv.includes('--write');
-  const rawTarget = readFileSync(MOTIF_CORE_MIRROR_TARGET, 'utf8');
+  const rawTarget = existsSync(MOTIF_CORE_MIRROR_TARGET) ? readFileSync(MOTIF_CORE_MIRROR_TARGET, 'utf8') : '';
   const hasCrlf = rawTarget.includes('\r\n');
   const target = rawTarget.replace(/\r\n/g, '\n');
-  const current = extractMotifPhase3CoreMirror(target);
-  if (current === null) { console.error('서버 파일에서 사본 구간 표식을 찾지 못했습니다.'); return 2; }
-  const next = buildMotifPhase3CoreMirror();
-  if (current === next) { console.log('모티프 3단계 서버 사본이 정본과 같습니다.'); return 0; }
+  if (!write && extractMotifPhase3CoreMirror(target) === null) { console.error('서버 파일에서 사본 구간 표식을 찾지 못했습니다.'); return 2; }
+  // 사본 전용 파일이므로 표식 바깥에 코드가 붙어도 차이로 본다.
+  const next = buildMotifPhase3CoreMirror() + '\n';
+  if (target === next) { console.log('모티프 3단계 서버 사본이 정본과 같습니다.'); return 0; }
   if (!write) { console.error('모티프 3단계 서버 사본이 정본과 다릅니다. --write로 다시 만드세요.'); return 1; }
-  const updated = target.replace(current, () => next);
-  writeFileSync(MOTIF_CORE_MIRROR_TARGET, hasCrlf ? updated.replace(/\n/g, '\r\n') : updated);
+  writeFileSync(MOTIF_CORE_MIRROR_TARGET, hasCrlf ? next.replace(/\n/g, '\r\n') : next);
   console.log('모티프 3단계 서버 사본을 새로 썼습니다.');
   return 0;
 }
