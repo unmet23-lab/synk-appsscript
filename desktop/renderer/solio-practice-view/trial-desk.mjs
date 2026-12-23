@@ -14,7 +14,7 @@ export function createTrialDesk({ doc, api, get } = {}) {
   }
 
   let root = null, host = null, curStamp = '', curVer, curPhase = null, epoch = 0, reqSeq = 0, busy = false;
-  let controls = [], runBtn = null, cancelBtn = null, guardBtn = null, examplesCtl = null;
+  let controls = [], runBtn = null, cancelBtn = null, examplesCtl = null;
 
   const readState = () => (typeof get === 'function' ? get() || {} : {});
   const canShow = (st) => Boolean(st && st.stamp && (st.phase === 'closed' || st.phase === 'offer'));
@@ -25,7 +25,6 @@ export function createTrialDesk({ doc, api, get } = {}) {
       if (c) c.disabled = dis;
     });
     if (runBtn) runBtn.disabled = dis;
-    if (guardBtn) guardBtn.disabled = Boolean(!st.active || !canShow(st));
     if (cancelBtn) {
       cancelBtn.hidden = !busy;
       cancelBtn.disabled = !busy || !st.active;
@@ -46,30 +45,10 @@ export function createTrialDesk({ doc, api, get } = {}) {
         doc,
         'p',
         'sdz-note',
-        '업종과 상품, 단가, 수량을 넣고 견적 미리보기를 누르면 결제나 발송 없이 견적이 바로 나옵니다. 설정 제안가는 한 번 49만원이고 월 구독과 따로입니다.',
+        '업종과 상품, 단가, 수량을 넣고 견적 미리보기를 누르면 결제나 발송 없이 견적이 바로 나옵니다.',
       ),
     );
     head.appendChild(el(doc, 'p', 'sdz-note', NEON_COPY.unitPreview.guide));
-    if (st.phase === 'closed') {
-      head.appendChild(el(doc, 'p', 'sdz-note', NEON_COPY.paymentGuard.guide));
-      const gRow = el(doc, 'div', 'sdz-actions');
-      guardBtn = el(doc, 'button', 'sdz-btn', NEON_COPY.paymentGuard.buttons.checkStatus);
-      guardBtn.type = 'button';
-      guardBtn.setAttribute('type', 'button');
-      guardBtn.setAttribute('data-desk', 'payment-guard-btn');
-      const gNote = el(doc, 'p', 'sdz-note sst-fb', '');
-      gNote.hidden = true;
-      gNote.setAttribute('data-desk', 'payment-guard-note');
-      guardBtn.addEventListener('click', () => {
-        gNote.hidden = !gNote.hidden;
-        gNote.textContent = gNote.hidden
-          ? ''
-          : '현재 사업자 등록과 가맹 절차 전이므로 실제 결제와 환불 실행은 닫혀 있으며 이 화면의 무료 견적 미리보기만 저장 없이 확인할 수 있습니다.';
-      });
-      gRow.appendChild(guardBtn);
-      head.appendChild(gRow);
-      head.appendChild(gNote);
-    }
     box.appendChild(head);
 
     const industryOptions = [
@@ -451,7 +430,6 @@ export function createTrialDesk({ doc, api, get } = {}) {
     controls = [];
     runBtn = null;
     cancelBtn = null;
-    guardBtn = null;
     curVer = undefined;
     curPhase = null;
     prevExamples?.reset?.();

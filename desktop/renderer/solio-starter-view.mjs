@@ -25,7 +25,9 @@ const COPY = {
   preserve: '지금 쓰는 무료 정보와 공고 대조, 독자 혜택은 그대로이고 입력한 정보도 덮어쓰지 않습니다.',
   account: '기기별 정보는 이 PC에만 두고 결제는 로그인한 계정에 연결됩니다.',
   excluded: '자동 접수, 심사 결과 보장, 외부 AI 사용료, 별도 연동 작업, 지속 대행은 제공하지 않습니다.',
-  sales_closed: '가맹 완료 전까지 실제 판매가 중지되어 있습니다. 정식 판매가 열리면 이 화면에서 결제할 수 있습니다.',
+  sales_closed: '담당자와 Windows PC 1대에서 주문 업무 하나를 맞춥니다. 유료 맞춤 설정은 1회 49만 원이며, 지금은 결제 없이 상담만 받습니다.',
+  consult_opened: '인터넷 브라우저에 솔리오 홈페이지 상담 칸이 열렸으며, 아직 아무것도 전송되지 않았으니 열린 화면에서 내용을 직접 적어 신청해 주세요.',
+  consult_failed: '인터넷 브라우저가 열리지 않았으니 잠시 뒤 다시 눌러 주세요.',
   test_only: '테스트 전용 화면입니다. 실제 결제는 이루어지지 않습니다.',
   consent: '결제 전 제공 범위와 이용, 취소, 환불 안내를 모두 확인했으며 이에 동의합니다.',
   delayed: '결제 연결이 지연되고 있습니다. 잠시 후 다시 확인해 주세요.',
@@ -179,7 +181,7 @@ const FIELDS = [
 ];
 
 const BADGES = {
-  closed: '판매 준비 중',
+  closed: '상담 접수 중',
   offer: '신청 가능 490,000원',
   pending: '결제 확인 중',
   failed: '결제 재시도 가능',
@@ -227,6 +229,7 @@ function formatRequestedAt(raw) {
 
 function mapErr(kind, raw) {
   const c = String(raw || '').toLowerCase();
+  if (kind === 'consult') return COPY.consult_failed;
   if (kind !== 'practice' && kind !== 'refund' && /closed|disabled/.test(c)) return COPY.sales_closed;
   if (kind === 'refund' && /confirm|consent/.test(c)) return '환불 신청 전 확인 안내에 먼저 체크한 뒤 다시 진행해 주세요.';
   if (kind !== 'terms' && kind !== 'practice' && kind !== 'refund' && /consent|terms/.test(c)) {
@@ -270,7 +273,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     return { render: () => null, sync() {}, reset() {}, dispose() {} };
   }
 
-  let root = null, badgeEl = null, bodyEl = null, consentRow = null, consentBox = null;
+  let root = null, titleEl = null, badgeEl = null, bodyEl = null, consentRow = null, consentBox = null;
   let refundConsentRow = null, refundConsentBox = null, reorderConsentRow = null, reorderConsentBox = null;
   let setupBox = null, setupLockNote = null, guideArea = null, pendingNoteEl = null;
   let curStamp = '', dataVersion = undefined, attemptedVersion = undefined, data = null, loadErr = '';
@@ -279,10 +282,11 @@ export function createStarter({ doc, api, get, reload } = {}) {
   let refundConsent = false, reorderConsent = false;
   let paintedPhase = '', paintedTest = false, paintedReceipt = '', paintedRequestedAt = 0, paintedRefundStatus = '', oppMounted = false, painting = false;
   let notes = {}, btns = {}, fbs = {}, inputs = {}, lastErrKey = '';
+  // 상담 화면을 열지 못한 것은 단추 아래 글로 끝난다. 아래 도움말의 결제 오류 안내로 넘기지 않는다
+  const isPayErr = (x) => x !== 'consult' && notes[x]?.tone === 'err' && Boolean(notes[x]?.text);
   const pickErr = () => {
     if (loadErr) return { key: 'state', text: loadErr };
-    if (lastErrKey && notes[lastErrKey]?.tone === 'err' && notes[lastErrKey]?.text) return { key: lastErrKey, text: notes[lastErrKey].text };
-    const k = Object.keys(notes).find((x) => notes[x]?.tone === 'err' && notes[x]?.text);
+    const k = isPayErr(lastErrKey) ? lastErrKey : Object.keys(notes).find(isPayErr);
     return k ? { key: k, text: notes[k].text } : { key: '', text: '' };
   };
 
@@ -1095,7 +1099,9 @@ export function createStarter({ doc, api, get, reload } = {}) {
       pollHalted = false;
     }
     if (data.phase !== 'paid' || data.needsSetup || staleVersion) opp.dispose();
-    if (root && data.phase === 'paid' && prevPhase !== 'paid') root.open = true;
+    // 결제를 받지 않는 동안은 접힌 한 줄로 두고, 살 수 있게 되거나 주문이 생기면 편다
+    const shut = (phase) => !phase || phase === 'closed';
+    if (root && ((shut(prevPhase) && !shut(data.phase)) || (data.phase === 'paid' && prevPhase !== 'paid'))) root.open = true;
     paint();
   }
 
@@ -1137,7 +1143,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       if (data && after.version !== dataVersion) invalidateGuide();
       const msg = mapErr('state', res?.code);
       if (!data) loadErr = msg;
-      setNote('state', 'err', msg);
+      if (data?.phase !== 'closed') setNote('state', 'err', msg); // 결제를 받지 않는 화면에는 재조회할 주문이 없다
       paint();
       return;
     }
@@ -1197,30 +1203,39 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
   }
 
-  async function onPractice() {
+  // 홈페이지를 브라우저로 연다: practice는 웹 계산기, consult는 유료 맞춤 설정 상담
+  function switchAccount(next) {
+    wipeSession();
+    curStamp = next.stamp;
+    if (root) root.open = false; // 앞 계정이 펴 둔 채로 넘기지 않는다
+    paint();
+    if (next.active) fetchState(false);
+  }
+
+  async function openWeb(kind) {
     if (busyAction) return;
     const cur = readInfo();
     if (!cur.active || !cur.stamp || cur.stamp !== curStamp) return;
     const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version;
     ++reqSeq;
-    busyAction = 'practice';
+    busyAction = kind;
     syncControls(cur);
     let res;
     try {
-      res = await api.run({ action: 'practice', stamp: cur.stamp, version: reqVersion });
+      res = await api.run({ action: kind, stamp: cur.stamp, version: reqVersion });
     } catch {
-      res = { ok: false, code: 'PRACTICE_ERR' };
+      res = { ok: false, code: 'OPEN_ERR' };
     }
     if (myEpoch !== epoch) return;
     busyAction = '';
     const after = readInfo();
     if (!after.active || after.stamp !== myStamp) return;
     if (!res?.ok) {
-      setNote('practice', 'err', mapErr('practice', res?.code));
+      setNote(kind, 'err', mapErr(kind, res?.code));
       syncControls(after);
       return;
     }
-    setNote('practice', 'ok', '공식 홈페이지 웹 계산기를 시스템 브라우저로 열었습니다. 업종 예시로 먼저 체험해 보세요.');
+    setNote(kind, 'ok', kind === 'consult' ? COPY.consult_opened : '공식 홈페이지 웹 계산기를 시스템 브라우저로 열었습니다. 업종 예시로 먼저 체험해 보세요.');
     syncControls(after);
   }
 
@@ -1547,10 +1562,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
         return false;
       }
       if (after.stamp !== myStamp) {
-        wipeSession();
-        curStamp = after.stamp;
-        paint();
-        if (after.active) fetchState(false);
+        switchAccount(after);
         return false;
       }
       if (!after.active || data?.phase !== 'paid') return false;
@@ -1577,10 +1589,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
           wipeSession();
           paint();
         } else if (fin.stamp && fin.stamp !== curStamp) {
-          wipeSession();
-          curStamp = fin.stamp;
-          paint();
-          if (fin.active) fetchState(false);
+          switchAccount(fin);
         } else {
           syncControls(fin);
         }
@@ -1686,10 +1695,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
           wipeSession();
           if (root) paint();
         } else if (synced.stamp && synced.stamp !== myStamp) {
-          wipeSession();
-          curStamp = synced.stamp;
-          if (root) paint();
-          if (synced.active) fetchState(false);
+          switchAccount(synced);
         } else if (synced.stamp === myStamp && mySeq === reqSeq) {
           const validSetupSync = Boolean(
             reqVersion === 0 &&
@@ -1764,14 +1770,12 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
   }
 
-  function appendPracticeBox(withFlowPreview) {
+  function appendPracticeBox() {
     const pBox = el(doc, 'div', 'sst-box');
     pBox.appendChild(el(doc, 'strong', '', '구매 전 웹 계산기 체험'));
     pBox.appendChild(el(doc, 'p', 'sdz-note', COPY.practice_guide));
-    if (withFlowPreview) {
-      pBox.appendChild(el(doc, 'p', 'sdz-note', COPY.flow_preview));
-    }
-    pBox.appendChild(makeAction('practice', '구매 전 체험', false, onPractice));
+    pBox.appendChild(el(doc, 'p', 'sdz-note', COPY.flow_preview));
+    pBox.appendChild(makeAction('practice', '구매 전 체험', false, () => openWeb('practice')));
     bodyEl.appendChild(pBox);
   }
 
@@ -1893,6 +1897,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     btns = {};
     fbs = {};
     clearNode(bodyEl);
+    titleEl.textContent = data && data.phase !== 'closed' ? '솔리오 AI 업무 환경 세팅' : '유료 맞춤 설정';
 
     if (!info.stamp) {
       setupImport.reset();
@@ -1909,12 +1914,11 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
     if (!data) {
       badgeEl.textContent = loadErr ? '조회 필요' : '상태 확인 중';
-      bodyEl.appendChild(el(doc, 'p', 'sdz-note', loadErr || '솔리오 AI 업무 환경 세팅 상태를 확인하고 있습니다.'));
+      bodyEl.appendChild(loadErr
+        ? makeAction('state', '재조회', true, () => fetchState(true))
+        : el(doc, 'p', 'sdz-note', '맞춤 설정 상태를 확인하고 있습니다.'));
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
-      if (loadErr) {
-        bodyEl.appendChild(makeAction('state', '재조회', true, () => fetchState(true)));
-        appendPracticeBox(true);
-      }
+      bodyEl.appendChild(makeAction('consult', '유료 맞춤 설정 상담', false, () => openWeb('consult')));
       finishPaint(info);
       return;
     }
@@ -1928,11 +1932,9 @@ export function createStarter({ doc, api, get, reload } = {}) {
     appendReceiptBox();
 
     if (p === 'closed') {
-      outcome.mountTrial(bodyEl);
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', COPY.sales_closed));
-      bodyEl.appendChild(makeAction('state', '재조회', false, () => fetchState(true)));
-      appendPracticeBox(true);
-      bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
+      bodyEl.appendChild(makeAction('consult', '유료 맞춤 설정 상담', true, () => openWeb('consult')));
+      outcome.mountTrial(bodyEl);
       finishPaint(info);
       return;
     }
@@ -1940,7 +1942,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     if (p === 'offer' || p === 'pending' || p === 'failed') {
       if (p === 'offer') {
         outcome.mountTrial(bodyEl);
-        appendPracticeBox(true);
+        appendPracticeBox();
       }
       if (p === 'pending') {
         const pBox = el(doc, 'div', 'sst-box');
@@ -2177,6 +2179,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     wipeSession();
     if (bodyEl) clearNode(bodyEl);
     root = null;
+    titleEl = null;
     badgeEl = null;
     bodyEl = null;
     btns = {};
@@ -2188,12 +2191,12 @@ export function createStarter({ doc, api, get, reload } = {}) {
     if (!root) {
       root = el(doc, 'details', 'sdz-tool');
       root.id = 'solio-starter';
-      root.open = true;
       ['click', 'input', 'change'].forEach((ev) => {
         root.addEventListener(ev, (e) => e.stopPropagation());
       });
       const sum = el(doc, 'summary');
-      sum.appendChild(el(doc, 'span', '', '솔리오 AI 업무 환경 세팅'));
+      titleEl = el(doc, 'span', '', '유료 맞춤 설정');
+      sum.appendChild(titleEl);
       badgeEl = el(doc, 'span', 'sst-badge', '상태 확인 중');
       sum.appendChild(badgeEl);
       bodyEl = el(doc, 'div', 'sst-body');
@@ -2212,10 +2215,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
 
     if (info.stamp !== curStamp) {
-      wipeSession();
-      curStamp = info.stamp;
-      paint();
-      if (info.active) fetchState(false);
+      switchAccount(info);
       return root;
     }
 
@@ -2256,10 +2256,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       return;
     }
     if (info.stamp !== curStamp) {
-      wipeSession();
-      curStamp = info.stamp;
-      paint();
-      if (info.active) fetchState(false);
+      switchAccount(info);
       return;
     }
     if (!info.active) {

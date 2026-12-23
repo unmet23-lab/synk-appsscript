@@ -945,7 +945,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioStarter:Object.freeze({run(input){
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     if(!input||typeof input!=='object'||typeof input.stamp!=='string'||input.stamp.length>128||
-      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','refund','reorder','care','help','feedback','desk'].includes(input.action))return bad();
+      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','consult','refund','reorder','care','help','feedback','desk'].includes(input.action))return bad();
     const {action,stamp,version}=input,value={action,stamp,version};
     if(action==='help'){
       if(typeof input.question!=='string'||input.question.length>400)return bad();

@@ -9,8 +9,6 @@ const OUTCOME_CSS = `#solio-starter [data-outcome],#solio-starter [data-survey],
 #solio-starter textarea.sst-draft-body,#portal-entry .room-design #solio-starter textarea.sst-draft-body{display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;resize:none;cursor:text}`;
 
 const COPY = {
-  trial_title: '솔리오 무료 견적 예시와 첫 업무 준비',
-  trial_intro: '로그인한 회원은 상품, 단가, 수량, 선택 상호를 입력해 결제나 외부 발송 없이 견적 예시를 바로 확인할 수 있습니다. 일회성 설정 상품의 제안가는 49만원이며 별도 월 구독과는 구분됩니다.',
   prod_label: '상품명',
   prod_help: '견적에 담을 상품 이름을 입력해 주세요.',
   unit_label: '단가',

@@ -20,8 +20,10 @@ test('desktop IPC passes help and care through the shipping bridge and never all
   const extra={token:'ignored',account:'ignored',endpoint:'ignored',amount:1,confirm:true};
   const help={...context,action:'help',question:'환불 신청'};
   const care={...context,action:'care',orderRef};
+  const consult={...context,action:'consult'};
   assert((await starter.run({...help,...extra})).ok);
   assert((await starter.run({...care,...extra})).ok);
+  assert((await starter.run({...consult,...extra,url:'https://example.net'})).ok);
   for(const v of [{...help,question:42},{...help,question:'q'.repeat(401)},{...care,orderRef:'invalid'},{...care,version:-1}])
     assert.equal((await starter.run(v)).code,'VALUE');
   const answer={...context,action:'feedback',orderRef,consent:true,reason:'error',rating:2,day:7,used:true};
@@ -29,5 +31,5 @@ test('desktop IPC passes help and care through the shipping bridge and never all
     assert.equal((await starter.run({...answer,...bad})).code,'VALUE');
   assert((await starter.run({...answer,...extra})).ok);
   assert.deepEqual(calls.pop(),['synk:solio-starter-run',answer]);
-  assert.deepEqual(calls,[['synk:solio-starter-run',help],['synk:solio-starter-run',care]]);
+  assert.deepEqual(calls,[['synk:solio-starter-run',help],['synk:solio-starter-run',care],['synk:solio-starter-run',consult]]);
 });

@@ -57,7 +57,7 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,open
     const stamp=sessionStampOf(who);
     if(!stamp||stamp!==input?.stamp)return bad('ACCOUNT_CHANGED');
     const {action,version}=input;
-    if(!['state','terms','order','setup','check','work','refund','reorder','practice','help','care','feedback','desk'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
+    if(!['state','terms','order','setup','check','work','refund','reorder','practice','consult','help','care','feedback','desk'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
     if(action==='work'&&(typeof input.payload!=='string'||input.payload.length>12000))return bad('VALUE');
     const ordering=action==='order'||action==='reorder';
     const followup=action==='refund'||action==='reorder';
@@ -130,8 +130,9 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,open
     if(working.has(slot))return bad('BUSY');
     working.add(slot);
     try{
-      if(action==='practice'){
-        await openExternal('https://synk.im/shift/solio/#solio-practice');
+      // 홈페이지의 정해진 두 자리만 연다: 웹 계산기(practice)와 유료 맞춤 설정 상담(consult)
+      if(action==='practice'||action==='consult'){
+        await openExternal('https://synk.im/shift/solio/#solio-'+action);
         return stable()?{ok:true}:bad('ACCOUNT_CHANGED');
       }
       const token=await getAccessToken();

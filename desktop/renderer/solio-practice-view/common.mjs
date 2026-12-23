@@ -75,12 +75,6 @@ export const NEON_COPY = {
       recheck: '상태 다시 조회',
     },
   },
-  paymentGuard: {
-    guide: '사업자 등록과 가맹 절차 전에는 실제 결제와 환불 실행이 닫혀 있으며 안내된 금액은 예상 참고치입니다.',
-    buttons: {
-      checkStatus: '이용 가능 범위 확인',
-    },
-  },
 };
 
 export const INDUSTRY_SPECS = [

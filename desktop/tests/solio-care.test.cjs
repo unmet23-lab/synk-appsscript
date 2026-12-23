@@ -5,8 +5,10 @@ const {createSolioStarter}=require('../src/solio-starter.cjs');
 const {loginOf,sessionStampOf}=require('../src/solio-design-common.cjs');
 const {randomUUID}=require('node:crypto');
 test('local help routes questions including inflected Korean and refuses private data',()=>{
-  const cases={purchase:['가격이요','얼마인가요?'],payment:['카드 승인이 났나요','결제가 됐나요'],
-    refund:['2026-12-14에 결제했는데 환불이 안 됐어요','환불 가능한가요','결제를 취소하고 싶어요'],setup:['설정이 안돼요','업종을 바꾸려면'],
+  const cases={purchase:['가격이요','얼마인가요?','맞춤 설정이 뭐예요','유료 맞춤 설정 상담은 어떻게 받나요','상담 신청하고 싶어요','49만 원이면 무엇을 해 주나요','결제는 어디서 하나요','결제하고 싶어요','결제하려면 어떻게 해야 하나요',
+      '유료 맞춤 설정은 무엇을 도와주고 어떻게 신청하나요'],
+    payment:['카드 승인이 났나요','결제가 됐나요','돈이 빠져나갔어요','결제는 어디서 확인하나요','결제하려는데 안돼요','결제 확인이 늦어질 때 중복 주문 없이 어떻게 확인하나요'],
+    refund:['2026-12-14에 결제했는데 환불이 안 됐어요','환불 가능한가요','결제를 취소하고 싶어요','맞춤 설정도 환불되나요'],setup:['설정이 안돼요','업종을 바꾸려면'],
     backup:['저장한 자료 복원','컴퓨터를 바꿨어요'],notice:['공고는 어디서 찾나요','모집 중인 공고'],
     profit:['원가는 어떻게 계산하나요','마진은 얼마죠'],account:['로그인이 풀렸어요','계정이 바뀌었어요'],
     error:['저장이 안돼요','검색이 안 돼요','다운로드가 안돼요','앱이 멈췄어요','연결 오류가 났어요'],report:['성과 보고서 보여줘','활동 요약 보는 법'],

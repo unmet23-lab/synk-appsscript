@@ -22,6 +22,9 @@ const HELP_ANSWERS = {
   private: '질문에 개인정보나 주문번호, 계좌번호, 암호로 보이는 민감정보가 포함되어 안내를 멈추었습니다. 민감정보를 모두 제거한 뒤 일반적인 질문 문장으로 다시 입력해 주세요.',
 };
 
+// 결제를 받지 않거나 아직 상태를 못 읽었을 때 값과 사는 법을 물으면 홈페이지와 같은 상담을 알린다
+const CONSULT_ANSWER = '담당자와 Windows PC 1대에서 주문 업무 하나를 맞춥니다. 유료 맞춤 설정은 1회 49만 원이며, 지금은 결제 없이 상담만 받습니다. 이 화면 위쪽의 ‘유료 맞춤 설정 상담’을 누르면 상담을 신청할 수 있습니다. 무료 공고 대조와 가게 정보 편집은 그대로 이용할 수 있습니다.';
+
 const FAQS = [
   ['결제 확인과 재조회', '결제 확인이 늦어질 때 중복 주문 없이 어떻게 확인하나요'],
   ['환불과 취소 확정 구분', '환불 신청 접수와 취소 처리 그리고 결제사 확인과 카드 반영은 어떻게 구별하나요'],
@@ -196,11 +199,13 @@ export function createCare({ doc, api, get } = {}) {
     cancelled: '결제 취소 상태가 확인되었습니다. 동의 없이 자동 재결제나 자동 복원을 진행하지 않습니다.',
     err: '최근 오류가 확인되었거나 현재 정보만으로 정확한 판단이 어려운 문의입니다. 임의로 단정하거나 동의 없이 외부 전송하지 않으니 상태를 다시 확인한 뒤 문의해 주세요.',
   };
+  const consultOnly = (st) => !st.phase || st.phase === 'closed';
   const pickWhyQuestion = (st) => {
     if (st.errText) return '화면에 오류가 표시될 때 어떻게 확인하나요';
     if (st.refundReceipt || st.refundStatus || st.phase === 'cancelled') return '환불 신청 접수와 취소 처리 그리고 결제사 확인과 카드 반영은 어떻게 구별하나요';
     if (st.phase === 'paid' && st.needsSetup) return '초기 설정을 마치기 전에는 왜 첫 업무 초안이 열리지 않나요';
     if (st.phase === 'pending' || st.phase === 'hold') return '결제 확인이 늦어질 때 중복 주문 없이 어떻게 확인하나요';
+    if (consultOnly(st)) return '유료 맞춤 설정은 무엇을 도와주고 어떻게 신청하나요';
     return '결제 상태와 초기 설정에 따른 다음 행동은 무엇인가요';
   };
   const describeContext = (st, flag) => {
@@ -229,7 +234,7 @@ export function createCare({ doc, api, get } = {}) {
     if (st.phase === 'hold') return { mode: 'hold', tone: '', text: '결제 내역 확인이 보류되어 신청과 재결제가 잠겨 있습니다. 중복 결제를 시도하지 마시고 잠시 후 재조회 단추로 확인 결과를 조회해 주세요.' };
     if (st.phase === 'pending') return { mode: 'pending', tone: '', text: '결제 결과를 확인하는 중입니다. 중복 주문을 막기 위해 바로 다시 결제하지 마시고 재조회 단추로 반영 여부를 먼저 확인해 주세요.' };
     if (st.phase === 'failed') return { mode: 'failed', tone: '', text: '이전 결제가 완료되지 않았습니다. 결제 수단과 안내 동의 체크 여부를 확인하거나 재조회 단추로 최신 상태를 먼저 확인해 주세요.' };
-    if (st.phase === 'closed') return { mode: 'closed', tone: '', text: '현재 판매 준비 중이어서 결제 신청이 닫혀 있습니다. 상단 무료 견적 예시와 아래 무료 공고 대조 및 사업 정보 편집 기능을 먼저 이용해 주세요.' };
+    if (st.phase === 'closed') return { mode: 'closed', tone: '', text: '유료 맞춤 설정은 현재 결제 없이 상담으로 받고 있습니다. 위의 무료 견적 예시와 아래의 무료 공고 대조, 가게 정보 편집은 지금 바로 이용할 수 있습니다.' };
     if (st.phase === 'offer') return { mode: 'offer', tone: '', text: !st.termsReady ? '결제 전 안내 기준을 아직 확인하지 못해 신청 단추가 잠겨 있습니다. 재조회 단추로 최신 안내 기준을 먼저 불러와 주세요.' : '상단 무료 견적 예시로 먼저 체험할 수 있으며 신청할 때는 이용과 취소 및 환불 안내를 확인하고 동의란에 체크한 뒤 진행해 주세요.' };
     if (st.phase === 'paid') {
       if (!st.canReport) {
@@ -431,7 +436,7 @@ export function createCare({ doc, api, get } = {}) {
       ? res.intent
       : 'unknown';
     targetAnswer.setAttribute('data-tone', intent === 'private' ? 'err' : 'ok');
-    targetAnswer.textContent = HELP_ANSWERS[intent];
+    targetAnswer.textContent = intent === 'purchase' && consultOnly(after) ? CONSULT_ANSWER : HELP_ANSWERS[intent];
   }
 
   function paintReportContent() {

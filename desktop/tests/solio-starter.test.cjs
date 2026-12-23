@@ -95,12 +95,14 @@ test('one of two concurrent setup calls can write, later check uses live account
   assert.deepEqual(f.calls.at(-1),{account:f.auth.account.synk_user_id,day:0});
 });
 
-test('fixed practice link and explicit per-order consent on refunds and replacement orders',async t=>{
+test('fixed practice and consult links and explicit per-order consent on refunds and replacement orders',async t=>{
   const f=await client(t);
   const orderRef='0'.repeat(64),refundReceipt='a'.repeat(24);
   assert.equal((await f.run('practice',{url:'https://example.net'})).ok,false);
   assert.equal((await f.run('practice')).ok,true);
-  assert.deepEqual(f.opened,['https://synk.im/shift/solio/#solio-practice']);
+  assert.equal((await f.run('consult',{url:'https://example.net'})).ok,false);
+  assert.equal((await f.run('consult')).ok,true);
+  assert.deepEqual(f.opened,['https://synk.im/shift/solio/#solio-practice','https://synk.im/shift/solio/#solio-consult']);
   assert.equal(f.calls.length,0);
   assert.equal((await f.run('refund',{orderRef,confirm:false})).ok,false);
   assert.equal((await f.run('reorder',{orderRef,...accept,consent:false})).ok,false);
