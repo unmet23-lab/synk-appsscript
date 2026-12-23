@@ -419,6 +419,21 @@
     "fetch": 1
    }
   },
+  "solio-daily-mobile.cjs": {
+   "kind": "local",
+   "what": "사장님 휴대폰 검토 화면에서 개인 Wi-Fi로 연결된 PC의 같은 출처 주소(/answer)에 검토 결과를 보낸다.",
+   "places": {
+    "fetch": 1
+   }
+  },
+  "solio-daily-pair.cjs": {
+   "kind": "local",
+   "what": "개인 Wi-Fi 전용 일회성 휴대폰 연결 서버와 휴대폰 화면에서 같은 출처로 보내는 연결 요청(/join, /open)",
+   "places": {
+    "fetch": 1,
+    "modules": 1
+   }
+  },
   "solio-design-binder.cjs": {
    "kind": "local",
    "what": "디자인 MCP 연결",
