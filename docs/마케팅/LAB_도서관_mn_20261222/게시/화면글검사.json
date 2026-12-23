@@ -1,0 +1,50 @@
+{
+  "docs/마케팅/LAB_도서관_mn_20261222/게시/01-instagram-mn/video.mp4": {
+    "바이트": 25777043,
+    "해시": "083807133333b70fc9920dc015ee06180b9a0924",
+    "도구": "1c1059b9e2c1",
+    "원본": null,
+    "조건": "2bac4ac1adef",
+    "잰때": "2026-12-23T14:40:51.803Z",
+    "결과": {
+      "영상": "docs/마케팅/LAB_도서관_mn_20261222/게시/01-instagram-mn/video.mp4",
+      "못잼": "Remotion 원본(remotion/src/index.*)이 없다 — 화면 글 시간을 눈으로 본다"
+    }
+  },
+  "docs/마케팅/LAB_도서관_mn_20261222/게시/02-facebook-mn/video.mp4": {
+    "바이트": 64214994,
+    "해시": "09c9604bd825e8cc42f53344a45d0796507c042e",
+    "도구": "1c1059b9e2c1",
+    "원본": null,
+    "조건": "2bac4ac1adef",
+    "잰때": "2026-12-23T14:40:53.030Z",
+    "결과": {
+      "영상": "docs/마케팅/LAB_도서관_mn_20261222/게시/02-facebook-mn/video.mp4",
+      "못잼": "Remotion 원본(remotion/src/index.*)이 없다 — 화면 글 시간을 눈으로 본다"
+    }
+  },
+  "docs/마케팅/LAB_도서관_mn_20261222/게시/03-tiktok-mn/video.mp4": {
+    "바이트": 64214994,
+    "해시": "09c9604bd825e8cc42f53344a45d0796507c042e",
+    "도구": "1c1059b9e2c1",
+    "원본": null,
+    "조건": "2bac4ac1adef",
+    "잰때": "2026-12-23T14:40:53.667Z",
+    "결과": {
+      "영상": "docs/마케팅/LAB_도서관_mn_20261222/게시/03-tiktok-mn/video.mp4",
+      "못잼": "Remotion 원본(remotion/src/index.*)이 없다 — 화면 글 시간을 눈으로 본다"
+    }
+  },
+  "docs/마케팅/LAB_도서관_mn_20261222/게시/04-youtube-mn/video.mp4": {
+    "바이트": 64214994,
+    "해시": "09c9604bd825e8cc42f53344a45d0796507c042e",
+    "도구": "1c1059b9e2c1",
+    "원본": null,
+    "조건": "2bac4ac1adef",
+    "잰때": "2026-12-23T14:40:54.959Z",
+    "결과": {
+      "영상": "docs/마케팅/LAB_도서관_mn_20261222/게시/04-youtube-mn/video.mp4",
+      "못잼": "Remotion 원본(remotion/src/index.*)이 없다 — 화면 글 시간을 눈으로 본다"
+    }
+  }
+}
