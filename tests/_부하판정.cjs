@@ -20,14 +20,16 @@ function cpuTimes() {
  *  cpu: 이 프로세스가 1초 쉬는 동안의 전체 CPU 사용률(%)이라 다른 프로세스의 몫이다.
  *  fsync: 임시 볼륨에 쓴 작은 파일 다섯의 fsync 중앙값(ms)이라 디스크가 밀리는지 보여 준다.
  *  spawn: 요청한 때만 Windows에서 where.exe를 다섯 번 띄운 시간의 중앙값(ms)을 더한다.
+ *  io: 요청한 때만 Windows에서 이 프로세스의 디스크 우선순위(2가 보통, 1이 낮음)를 더한다.
  *  못 잰 값은 null이고 바쁘다고 치지 않는다. 그래서 그 판에서 못 채운 목표는 건너뛰지 않고 실패로 남는다. */
-function machineLoad({ spawn = false } = {}) {
+function machineLoad({ spawn = false, io = false } = {}) {
   const a = cpuTimes();
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
   const b = cpuTimes();
   const cpu = b.all > a.all ? Math.round(100 * (1 - (b.idle - a.idle) / (b.all - a.all))) : null;
   const load = { cpu, fsync: fsyncMedian() };
   if (spawn) load.spawn = spawnMedian();
+  if (io) load.io = ioPriority();
   return load;
 }
 
@@ -91,11 +93,29 @@ function spawnMedian() {
   }
 }
 
+// tools/세션우선순위.js는 앱의 글자 입력이 밀리지 않게 AI 세션이 띄운 일의 디스크 우선순위를 「낮음」으로 내린다. 시험이 도는 도중에도 내린다.
+// 낮으면 파일을 나란히 저장하는 시간이 2.4~4배로 늘지만 CPU와 fsync 값에는 나타나지 않는다(12-24 S390). Node에는 읽는 함수가 없어 PowerShell로 읽는다.
+function ioPriority() {
+  const root = process.env.SystemRoot;
+  if (process.platform !== 'win32' || !root || !/^[a-z]:[\\/]/i.test(root)) return null;
+  const script = "$ErrorActionPreference='Stop'; Add-Type -Namespace Synk -Name Io -MemberDefinition '"
+    + '[DllImport("ntdll.dll")] public static extern int NtQueryInformationProcess(IntPtr h, int c, ref int v, int l, ref int r);'
+    + "'; $v=-1; $r=0; if ([Synk.Io]::NtQueryInformationProcess((Get-Process -Id " + process.pid + ").Handle, 33, [ref]$v, 4, [ref]$r) -eq 0) { $v }";
+  try {
+    const result = spawnSync(path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, encoding: 'utf8', timeout: 30000 });
+    return result.status === 0 && /^[0-4]$/.test(result.stdout.trim()) ? Number(result.stdout) : null;
+  } catch {
+    return null;
+  }
+}
+
 // 이 PC에서 두 시간 동안 CPU가 95% 이상일 때는 178번 중 166번이 50ms 이상이었다.
 // CPU가 80% 미만일 때는 10번 중 한 번뿐이었고 나머지는 24~40ms였다.
-const loaded = (load) => load.cpu >= 50 || load.fsync >= 20 || load.spawn >= 50;
+const loaded = (load) => load.cpu >= 50 || load.fsync >= 20 || load.spawn >= 50 || load.io === 0 || load.io === 1;
 const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsync?.toFixed(1) ?? '?') + ' ms'
-  + ('spawn' in load ? ', spawn ' + (load.spawn?.toFixed(1) ?? '?') + ' ms' : '');
+  + ('spawn' in load ? ', spawn ' + (load.spawn?.toFixed(1) ?? '?') + ' ms' : '')
+  + ('io' in load ? ', disk priority ' + (load.io ?? '?') : '');
 
 /** 시간을 재기 직전에 부른다. 측정 앞의 부하를 재고(1초), 측정하는 동안 다른 프로세스가 쓰는 CPU 몫을 재기 시작한다.
  *  missed(): 목표를 못 채운 그 자리에서 부른다. 측정하는 동안의 CPU 몫을 거기서 끊고 측정 뒤의 부하를 잰다(1초). 두 번째부터는 하는 일이 없다.
@@ -103,8 +123,8 @@ const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsyn
  *  진단 줄에 앞, 동안, 뒤의 값을 남긴다. 어느 때든 바빴으면 t.skip을 부르고 true를 돌려준다. 부른 쪽은 판정 없이 끝낸다.
  *  셋 다 한가했으면 false이고, 부른 쪽이 그 목표를 그대로 확인해 실패로 판정한다. t.skip 뒤에 깨진 확인은 TAP에 건너뜀으로 찍혀
  *  실패가 가려지므로, 못 채운 자리 뒤에도 확인이 남았으면 그 자리에서 missed()를 먼저 부르고 판정은 끝에서 한다.
- *  sample은 앞뒤의 부하를 재고(기본 machineLoad), meter는 측정하는 동안의 CPU 몫을 잰다(기본 cpuWindow). */
-function loadWatch({ sample = machineLoad, meter = cpuWindow } = {}) {
+ *  sample은 앞뒤의 부하를 재고(기본 machineLoad), 뒤에서만 더 볼 것이 있으면 ending을 따로 준다. meter는 측정하는 동안의 CPU 몫을 잰다(기본 cpuWindow). */
+function loadWatch({ sample = machineLoad, ending = sample, meter = cpuWindow } = {}) {
   const before = sample();
   const stop = meter();
   let closed = false;
@@ -114,7 +134,7 @@ function loadWatch({ sample = machineLoad, meter = cpuWindow } = {}) {
     if (closed) return;
     closed = true;
     during = stop();
-    after = sample();
+    after = ending();
   };
   return {
     before,

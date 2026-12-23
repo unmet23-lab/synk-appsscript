@@ -74,6 +74,37 @@ test('프로세스를 띄우는 데 50ms 이상 걸리면 바쁘고, 재지 않�
   assert.equal(loadText(한가), 'cpu 12%, fsync 1.5 ms');
 });
 
+test('디스크 우선순위가 보통보다 낮으면 바쁘고, 못 읽은 값은 바쁘다고 치지 않는다', () => {
+  for (const [io, 바쁨] of [[0, true], [1, true], [2, false], [3, false], [null, false]]) assert.equal(loaded({ ...한가, io }), 바쁨, String(io));
+  assert.equal(loadText({ ...한가, io: 1 }), 'cpu 12%, fsync 1.5 ms, disk priority 1');
+  assert.equal(loadText({ ...한가, io: null }), 'cpu 12%, fsync 1.5 ms, disk priority ?');
+});
+
+test('ending을 주면 앞은 sample로, 못 채운 뒤에만 ending으로 재고 그 값도 판정에 쓴다', () => {
+  for (const [io, 바쁨] of [[1, true], [2, false]]) {
+    const 앞잼 = 차례로(한가), 뒤잼 = 차례로({ ...한가, io }), t = 가짜t();
+    const 부하 = loadWatch({ sample: 앞잼, ending: 뒤잼, meter: 동안(동안한가) });
+    assert.deepEqual([앞잼.수, 뒤잼.수], [1, 0]);
+    assert.equal(부하.skipIfLoaded(t, '목표'), 바쁨);
+    assert.deepEqual([앞잼.수, 뒤잼.수, t.건너뜀.length], [1, 1, 바쁨 ? 1 : 0]);
+    assert.ok(t.진단[0].endsWith(', disk priority ' + io), t.진단[0]);
+  }
+});
+
+test('디스크 우선순위를 요청하면 Windows에서만 이 프로세스의 값을 돌려주고, SystemRoot가 틀리면 null이다', () => {
+  const { io } = machineLoad({ io: true });
+  if (process.platform === 'win32') assert.ok(Number.isInteger(io) && io >= 0 && io <= 4, String(io));
+  else assert.equal(io, null);
+  const 옛 = process.env.SystemRoot;
+  try {
+    process.env.SystemRoot = path.join(os.tmpdir(), 'synk-load-missing-' + process.pid, 'inner');
+    assert.equal(machineLoad({ io: true }).io, null);
+  } finally {
+    if (옛 === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = 옛;
+  }
+});
+
 test('임시 폴더를 못 쓰면 fsync를 null로 두고 던지지 않는다', () => {
   const 옛 = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP };
   const 없는곳 = path.join(os.tmpdir(), 'synk-load-missing-' + process.pid, 'inner');
@@ -151,7 +182,7 @@ test('측정하는 동안의 몫은 모든 코어의 바쁜 시간에서 이 프
 
 test('실제 부하 재기는 0~100의 CPU와 0 이상의 fsync를 돌려준다', () => {
   const 값 = machineLoad();
-  assert.equal('spawn' in 값, false);
+  assert.equal('spawn' in 값 || 'io' in 값, false);
   assert.ok(값.cpu === null || (Number.isInteger(값.cpu) && 값.cpu >= 0 && 값.cpu <= 100), JSON.stringify(값));
   assert.ok(Number.isFinite(값.fsync) && 값.fsync >= 0, JSON.stringify(값));
   const 끊기 = cpuWindow();

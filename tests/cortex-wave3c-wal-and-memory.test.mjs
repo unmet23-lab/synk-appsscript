@@ -424,10 +424,11 @@ test('A partial group rolls back in reverse and preserves edits made after publi
 // loaded results apart and never counts an unjudged run as a pass. A miss is judged only when the machine was quiet
 // before, during and after the measurement: others' CPU while this process sleeps a second before and after, a small
 // fsync on the same temporary volume for disk contention, and others' share of all CPU time while it measures
-// (tests/_부하판정.cjs).
+// (tests/_부하판정.cjs). After a miss it also reads this process's disk priority: tools/세션우선순위.js lowers it for whatever an
+// AI session started, even midway, and that alone makes a batch 2.4 to 4 times slower without showing in CPU or fsync.
 test('Native WAL with PowerShell unavailable measures real single-file and batch wall time', native, t => {
   mode('require');
-  const watch = loadWatch();
+  const watch = loadWatch({ ending: () => machineLoad({ io: true }) });
   const measure = count => {
     const f = fixture(t, count);
     const oldPath = process.env.PATH;
