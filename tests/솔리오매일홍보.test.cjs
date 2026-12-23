@@ -66,6 +66,35 @@ test('owner statistics keep zero distinct from missing, no external host or arbi
   assert.doesNotMatch(step(['28']),/\.click\(|\.fill\(/);
   assert.deepEqual([...parse('SOLIO_VIEWS [["28",0]]',['28','27'])],[['28',0]]);
 });
+test('read each article separately, keep the counts already read when one page is too slow',async t=>{
+  const home=temp(t),dir=path.join(home,'aside','tistory-twoblogs-20261119');
+  fs.mkdirSync(dir,{recursive:true});
+  // 여러 글을 한 번에 받으면 시간에 끊기는 가짜 도구. 42는 끝내 안 열리고 40은 로그인 화면으로 넘어간다.
+  fs.writeFileSync(path.join(dir,'mcpd.cjs'),`
+    const fs=require('node:fs'),path=require('node:path');
+    const at=name=>path.join(process.argv[2],name);
+    fs.mkdirSync(at('inbox'));fs.mkdirSync(at('outbox'));fs.writeFileSync(at('mcpd.ready'),'');
+    setInterval(()=>{
+      if(fs.existsSync(at('inbox/quit')))process.exit(0);
+      for(const f of fs.readdirSync(at('inbox')).filter(f=>f.endsWith('.js'))){
+        const ids=JSON.parse(fs.readFileSync(at('inbox/'+f),'utf8').match(/const ids=(.*);/)[1]);
+        fs.unlinkSync(at('inbox/'+f));
+        fs.appendFileSync(path.join(__dirname,'opened.txt'),ids.join('+')+' ');
+        const text=ids.length>1||ids[0]==='42'?'Error: Timed out after 120000ms':
+          ids[0]==='40'?'SOLIO_STOP\\nSOLIO_VIEWS []':'SOLIO_VIEWS '+JSON.stringify([[ids[0],+ids[0]]]);
+        fs.writeFileSync(at('outbox/tmp'),text);
+        fs.renameSync(at('outbox/tmp'),at('outbox/'+f.replace('.js','.txt')));
+      }
+    },20);`);
+  const old={HOME:process.env.HOME,USERPROFILE:process.env.USERPROFILE};
+  t.after(()=>{for(const [k,v] of Object.entries(old))if(v===undefined)delete process.env[k];else process.env[k]=v;});
+  process.env.HOME=process.env.USERPROFILE=home;
+  const {readViews}=require('../tools/솔리오마케팅/조회수.cjs');
+  const page=n=>'https://throneandliberty.tistory.com/'+n;
+  const posts=[39,40,41,42,43].map(n=>({url:page(n),date:'2026-12-'+(n-20)}));
+  assert.deepEqual(await readViews(posts),[43,41].map(n=>({url:page(n),views:n})));
+  assert.equal(fs.readFileSync(path.join(dir,'opened.txt'),'utf8'),'43 42 41 40 ');
+});
 test('no views changes the next title, never infer a visit or a lead',()=>{
   const {calendar}=require('../tools/솔리오마케팅/편성.cjs');
   const fresh=[10,11,12].map(id=>({...sample,url:tistory+id,key:'',date:'2026-12-18'}));

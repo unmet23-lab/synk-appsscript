@@ -15,7 +15,7 @@ for(const id of ids){
   const p=await openTab(expected);
   try{
     await sleep(2300);
-    if(p.url()!==expected)break;
+    if(p.url()!==expected){console.log('SOLIO_STOP');break;}
     const count=await p.evaluate(id=>{
       if(!document.title.includes('솔리오')||!document.querySelector('a[href="https://throneandliberty.tistory.com/'+id+'"],a[href="/'+id+'"]'))return null;
       const lines=document.body.innerText.split('\n').map(x=>x.trim());
@@ -55,6 +55,7 @@ async function readViews(records){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'solio-stats-'));
   const env={...process.env};delete env.ACCT;
   const child=spawn(process.execPath,[helper,root],{windowsHide:true,stdio:'ignore',env});
+  const stopAt=Date.now()+300000;
   let ended=false;
   child.on('error',()=>{ended=true;});child.on('exit',()=>{ended=true;});
   const until=async file=>{
@@ -66,12 +67,20 @@ async function readViews(records){
   };
   try{
     await until(path.join(root,'mcpd.ready'));
-    const file=path.join(root,'inbox','views.js');
-    fs.writeFileSync(file+'.tmp',step(ids),{flag:'wx'});
-    fs.renameSync(file+'.tmp',file);
-    const report=path.join(root,'outbox','views.txt');
-    await until(report);
-    const counts=parse(fs.readFileSync(report,'utf8'),ids);
+    // 붐비는 PC에서는 탭 하나를 여는 데 40초까지 걸린다. Aside는 한 번에 보낸 단계를 120초에 끊고 값은 단계 끝에서
+    // 한 번만 찍으므로, 여러 글을 함께 보내면 먼저 읽은 값까지 버려진다. 글마다 따로 보내고 로그인 화면이면 멈춘다.
+    const counts=new Map();
+    for(const id of ids){
+      if(Date.now()>stopAt)break;
+      const file=path.join(root,'inbox','views-'+id+'.js');
+      fs.writeFileSync(file+'.tmp',step([id]),{flag:'wx'});
+      fs.renameSync(file+'.tmp',file);
+      const report=path.join(root,'outbox','views-'+id+'.txt');
+      try{await until(report);}catch{break;}
+      const raw=fs.readFileSync(report,'utf8');
+      for(const [key,count] of parse(raw,[id]))counts.set(key,count);
+      if(/^SOLIO_STOP$/m.test(raw))break;
+    }
     return rows.filter(x=>counts.has(article.exec(x.url)[1])).map(x=>({url:x.url,views:counts.get(article.exec(x.url)[1])}));
   }finally{
     try{if(fs.existsSync(path.join(root,'inbox')))fs.writeFileSync(path.join(root,'inbox','quit'),'');}
