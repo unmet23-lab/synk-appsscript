@@ -20,7 +20,7 @@ function snapshot(ctx,data){
   return orders.map(o=>{
     const r=record(data,o),e=estimates.get(o.id);
     const cost=r.expense?.total??e?.cost;
-    return {id:o.id,version:o.version,item:o.lines?o.item+' 외 묶음':o.item,amount:o.amount,count:o.lines?1:o.count,done:r.done||'',date:o.date,
+    return {id:o.id,version:o.version,item:o.lines?o.item+' 외 묶음':o.item,amount:r.net??o.amount,count:o.lines?1:o.count,done:r.done||'',date:o.date,
       cost:amount(cost)?cost:null,breakdown:r.expense?'직접 입력한 원가 '+money(cost):e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
       payments:require('./solio-studio-flow.cjs').installments(o,r),paid:r.paid??null,due:r.due||''};
   });

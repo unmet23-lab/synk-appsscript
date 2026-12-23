@@ -37,7 +37,11 @@ function parse(ctx,raw,previous){
   }
   // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 뺀 글에서 센다. 이름이 단위 낱말 하나(세트)면 뺄 것이 없다
   const asked=items.filter(row=>!/^(?:개|건|판|세트|장|명)$/.test(same(row.item))).reduce((t,row)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),' '),stripUnitQuestions(text));
-  const counts=[...new Set([...asked.matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(?:개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)].map(m=>+m[1]))];
+  const mentions=[...asked.matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)];
+  const counts=[...new Set(mentions.map(m=>+m[1]))];
+  const packaging=/포장|한\s*(?:봉|묶음|상자)에|(?:개|건|판|세트|장|명)\s*씩/.test(asked);
+  const split=/먼저|우선|나머지|나눠|나누어|분할|일부만?/.test(asked);
+  const keepCount=packaging||split;
   // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
   const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
@@ -51,36 +55,60 @@ function parse(ctx,raw,previous){
   const time=times.length===1&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
   if(previous&&!stop){
     const before=previous.lines?.[0]||previous;
-    const transition=asked.match(/(\d+)\s*개에서\s*(\d+)\s*개/);
-    const more=asked.match(/(\d+)\s*개\s*(?:더|추가)/);
-    const prices=[...text.matchAll(/(?:단가|개당)\s*([0-9][\d,]*)\s*(만?)원/g)];
-    const unit=prices.length===1?Number(prices[0][1].replaceAll(',',''))*(prices[0][2]?10000:1):null;
+    const transition=asked.match(/(\d+)\s*(개|건|판|세트|장|명)에서\s*(\d+)\s*\2/);
+    const addWord=/(?:추가|더)/;
+    const more=(mentions.length===1||mentions.length===2&&transition)&&
+      /^\s*(?:만\s*)?(?:더(?!블)|추가)/.test(asked.slice(mentions.at(-1).index+mentions.at(-1)[0].length));
+    const prices=[...asked.matchAll(/(?:단가|(?:개|장|건|판|세트|명)당)\s*([1-9][\d,]*)\s*(만?)원/g)];
+    const asWon=(s,man)=>/^(?:[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/.test(s)?Number(s.replaceAll(',',''))*(man?10000:1):null;
+    let unit=null,priceCheck=false;
+    if(prices.length===1){
+      const [p]=prices,after=asked.slice(p.index+p[0].length);
+      const first=asWon(p[1],p[2]);
+      const revised=after.match(/^\s*(?:에서|→|->)\s*(?:단가\s*)?([1-9][\d,]*)\s*(만?)원/);
+      const moneyCount=[...asked.matchAll(/[\d,]+\s*만?원/g)].length;
+      if(revised&&moneyCount===2&&first===before.price)unit=asWon(revised[1],revised[2]);
+      else if(moneyCount===1&&!/^\s*(?:에서|말고|대신|→|->)/.test(after))unit=first;
+    }
+    if(prices.length&&!number(unit,1e9,1))priceCheck=true;
     const hasAlternatives=/또는|아니면|혹은|할까요|인가요|[?？]/.test(text);
     const multipleDates=[...text.matchAll(/\d{1,4}[-./월]\s*\d{1,2}(?:[-./]\d{1,2})?/g)].length>1;
     const fields={};
     if(!hasAlternatives){
       if(!multipleDates&&(validDay(iso)||validDay(info?.date)))fields.date=validDay(iso)?iso:info.date;
       if(times.length<=1&&(time||clock(info?.time)))fields.time=time||info.time;
-      const ambiguousItem=items.length>1||/추가|더/.test(text)&&
-        !(items.length===1&&same(before.item)===same(items[0].item)||/^\s*\d+\s*개\s*(?:더|추가)/.test(text)&&!items.length);
+      const ambiguousItem=items.length>1||addWord.test(asked)&&
+        !(items.length===1&&same(before.item)===same(items[0].item)||more&&!items.length&&['',same(before.item)].includes(same(asked.slice(0,mentions[0].index))));
       if(!previous.lines&&!ambiguousItem){
         if(items.length===1&&same(before.item)!==same(items[0].item)){
           fields.item=items[0].item;
           if(!plus)fields.price=items[0].price;
         }
         if(number(unit,1e9,1))fields.price=unit;
-        if(transition&&+transition[1]===before.count&&counts.length===2)fields.count=+transition[2];
-        else if(counts.length===1&&!/감소|빼|줄여|에서|말고/.test(text))
-          fields.count=more?before.count+Number(more[1]):counts[0];
+        if(priceCheck)delete fields.price;
+        const decrease=/감소|빼|줄여|줄이|제외|말고|이하|이상|미만|아니라/.test(asked);
+        if(!keepCount&&!decrease){
+          if(transition&&+transition[1]===before.count&&mentions.length===2){
+            const next=more?before.count+Number(transition[3]):addWord.test(asked)?null:Number(transition[3]);
+            if(number(next,999,1))fields.count=next;
+          }else if(mentions.length===1&&!/(개|건|판|세트|장|명)에서/.test(asked)){
+            const next=more?before.count+counts[0]:addWord.test(asked)?null:counts[0];
+            if(number(next,999,1))fields.count=next;
+          }
+        }
       }
     }
     return {fields,counts,stop,change:true,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
+      (split?' 일부 납품 요청으로 보여 전체 수량은 유지했습니다. 주문 관리에서 납품 수량을 확인하세요.':'')+
+      (packaging?' 포장이나 묶음 단위는 전체 수량과 따로 확인하세요.':'')+
+      (priceCheck?' 기존 단가와 새 단가를 대조해 직접 입력하세요.':'')+
       (previous.lines?' 묶음 품목의 수량과 단가는 줄별로 직접 수정하세요.':'')+
       (hasAlternatives||multipleDates||times.length>1||!Object.keys(fields).length?' 애매한 조건은 원본과 대조해 직접 입력하세요.':'')};
   }
-  return {warning,stop,change,counts,fields:stop?{}:{
+  const unitOnly=/\d\s*(?:개|건|판|세트|장|명)\s*(?:씩|(?:만\s*)?(?:먼저|우선|(?:나눠|분할)(?!\s*포장)))|(?:한\s*(?:봉|묶음|상자)에|일부만?|나머지)\s*\d/.test(asked);
+  return {warning:warning+(unitOnly?' 전체 주문 수량을 따로 확인하세요.':''),stop,change,counts,fields:stop?{}:{
     item:!change&&items.length===1?items[0].item:'',price:!change&&!plus&&items.length===1?items[0].price:null,
-    count:counts.length>1?null:info?.count||counts[0]||null,
+    count:counts.length>1?null:info?.count||(unitOnly?null:counts[0]||null),
     date:validDay(info?.date)?info.date:validDay(iso)?iso:'',
     time:clock(info?.time)?info.time:time}};
 }
@@ -137,7 +165,8 @@ function availability(ctx,orders,order,suggest=true){
   return {reason,options,leadMinutes:rules.leadMinutes};
 }
 function preview(ctx,store,v){
-  const {id,item,count,price,date,time,terms,image,rush,rate,leadMinutes}=v;
+  const {id,item,count,date,time,terms,image,rush,rate,leadMinutes}=v;
+  let price=v.price;
   const previous=store.orders.find(o=>o.id===id);
   if(id&&(!previous||previous.cancelled||previous.version!==v.version))fail('주문이 바뀌었습니다. 다시 열어 주세요.');
   if(!clean(item,48)||!item.trim()||typeof terms!=='string'||!clean(terms.replace(/[\r\n\t]/g,' '),180)||typeof image!=='string'||image.length>240||
@@ -151,10 +180,15 @@ function preview(ctx,store,v){
     try{const decoded=decodeURIComponent(image);unsafe=contact(decoded)||/%[0-9a-f]{2}/i.test(decoded);}catch{}
     if(unsafe||url?.protocol!=='https:'||url.username||url.password||url.search||url.hash)fail('공개 시안은 연락처, 인증 정보와 쿼리가 없는 https 주소만 쓰세요.');
   }
+  const prior=previous?.tier&&same(previous.tier.item)===same(item)?previous.tier:null;
+  const tier=require('./solio-daily-fulfillment.cjs').tier(item.trim(),v.tier,prior);
+  if(tier)price=count>=tier.min?tier.sale:tier.regular;
   const extras=v.extras??[],lines=[{item:item.trim(),price,count,fee:false}];
   if(!Array.isArray(extras)||extras.length>7)fail('추가 품목과 비용은 7줄까지 적을 수 있습니다.');
   let units=count,products=price*count,fees=0;
   const warnings=[];
+  if(tier)warnings.push(tier.min+'개 이상 '+won(tier.sale)+' / 정상가 '+won(tier.regular)+' / 적용 단가 '+won(price));
+  else if(prior)warnings.push('기존 묶음 할인 조건을 해제합니다.');
   const menu=catalog(ctx);
   for(const x of extras){
     if(!clean(x?.item,48)||!x.item.trim()||!number(x.count,999,1)||!number(x.price,1e9,1)||typeof x.fee!=='boolean')
@@ -177,6 +211,7 @@ function preview(ctx,store,v){
   const amount=Math.round(products*(100+rate)/100)+fees;
   if(!number(amount,1e12,1))fail('전체 금액을 확인하세요.');
   const order={id,version:Math.max(previous?.version||0,previous?.serial||0)+1,item:item.trim(),count:units,date,time,terms:terms.trim(),image,price,amount,rush,rate,leadMinutes:leadMinutes??null};
+  if(tier)order.tier=tier;
   if(billed)order.billed=billed;
   if(lines.length>1){
     order.lines=lines;
@@ -187,7 +222,9 @@ function preview(ctx,store,v){
   const options=check.options, original=catalog(ctx).find(p=>same(p.item)===same(order.item));
   if(original)order.item=lines[0].item=original.item;
   const others=options.length?catalog(ctx).filter(p=>p.item!==order.item).slice(0,3):[];
-  return {order,reason:check.reason,options,others,previous,
+  const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
+  const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
+  return {order,reason:check.reason,options,others,previous,risk,forecast,
     priceWarning:[original&&price!==original.price?'등록 단가 '+won(original.price)+'와 다릅니다.':'',...warnings].filter(Boolean).join('\n'),
     draft:check.reason?options.length?'요청하신 시간은 어렵습니다. '+options.map(o=>o.date+' '+o.time).join(' 또는 ')+' 중 편한 시간이 있으실까요?':'다른 수령 시간을 알려 주시면 확인해 드리겠습니다.':
       order.lines?date+' '+time+'에 준비하는 조건으로 총 '+won(amount)+'입니다.\n'+require('./solio-studio-confirm.cjs').details(order):
@@ -220,6 +257,7 @@ function modify(ctx,store,action,v,now,proposal=false){
     if(old&&(flow.archived(store,old)||old.confirmed&&!proposal))fail('확정된 주문은 변경 견적으로 다시 확인하세요.');
     if(v.approved!==true||!old&&store.orders.filter(o=>!flow.archived(store,o)).length>=120)fail('조건을 확인하고 저장 한도를 확인하세요. 진행 중 주문은 최대 120건입니다.');
     const {order,reason,priceWarning}=preview(ctx,store,v);
+    if(order.tier)store.extended=true;
     if(priceWarning&&v.checkedDifference!==priceWarning)fail('단가표와 다른 가격을 다시 확인하세요.');
     if(reason)fail(reason);
     if(old?.confirmed&&v.replace!==true)fail('확정된 예약을 다시 여는 데 동의해 주세요.');

@@ -240,6 +240,17 @@
       "keyed": true
     },
     {
+      "root": "SolioOpsBackups",
+      "product": "ops",
+      "group": "member",
+      "member": "파일 m-<SHA-256>.json",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
       "root": "SolioSiteProbe",
       "product": "site-probe",
       "group": "member",
@@ -579,7 +590,8 @@
       "Office"
     ],
     "solio-ops-host.cjs": [
-      "SolioOps"
+      "SolioOps",
+      "SolioOpsBackups"
     ],
     "solio-shortform-store.cjs": [
       "SolioShortform"

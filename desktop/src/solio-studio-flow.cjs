@@ -5,7 +5,7 @@ const maxOutputLength=3*1024*1024;
 function unpack(shop,version){
   if(!Object.hasOwn(shop,'packed'))return shop;
   try{
-    if(version!==3||typeof shop.packed!=='string'||'orders'in shop||'daily'in shop)throw Error();
+    if(![3,4].includes(version)||typeof shop.packed!=='string'||'orders'in shop||'daily'in shop)throw Error();
     const {orders,daily}=JSON.parse(inflateRawSync(Buffer.from(shop.packed,'base64'),{maxOutputLength}));
     if(!daily||!Array.isArray(orders))throw Error();
     return {orders,daily,rules:shop.rules};
@@ -25,24 +25,22 @@ function record(data,o){
 }
 function archived(data,o){
   const r=record(data,o);
-  return !!(o.cancelled||o.confirmed&&r.delivered&&r.paid===o.amount);
+  return !!(o.cancelled||o.confirmed&&r.delivered&&r.paid===(r.net??o.amount));
 }
 function installments(o,r){
   if(!r.plan||!o.confirmed)return [];
-  let total=o.amount,paid=r.paid??0;
+  const net=r.net??o.amount;
+  let total=net,paid=r.paid??0;
   return r.plan.map(({rate,date},i)=>{
-    const amount=i===2?total:Math.floor(o.amount*rate/100);
+    const amount=i===2?total:Math.floor(net*rate/100);
     const settled=Math.min(amount,paid);
     total-=amount;paid-=settled;
     return {label:['계약금','중도금','잔금'][i],rate,date,amount,left:r.paid==null?null:amount-settled};
   });
 }
 function schedule(data){
-  return data.orders.map(o=>{
-    const r=record(data,o);
-    // A delivery date is a daily quantity. We do not know the actual hour.
-    return o.confirmed&&r.delivered&&r.done&&r.done!==o.date?{...o,date:r.done,time:''}:o;
-  });
+  const fulfill=require('./solio-daily-fulfillment.cjs');
+  return data.orders.flatMap(o=>fulfill.schedule(o,record(data,o)));
 }
 function amendment(orders,ctx,data,cmd,v,now){
   const base=data.orders.find(o=>o.id===v.id);
@@ -51,6 +49,7 @@ function amendment(orders,ctx,data,cmd,v,now){
   if(!discard&&!(cmd==='issue'&&v.amend===true)&&!(['check','accept'].includes(cmd)&&pending))return null;
   if(!base?.confirmed||base.cancelled||record(data,base).delivered)throw Error('납품 전 확정한 주문만 변경할 수 있습니다.');
   const r=record(data,base);
+  if(r.parts?.length||r.returns?.length)throw Error('일부 전달한 주문은 주문 관리에서 남은 일정을 조정하세요.');
   if(discard){
     if(v.approved!==true||!pending||pending.version!==v.version)throw Error('폐기할 변경안을 다시 확인하세요.');
     delete base.pending;
@@ -61,7 +60,8 @@ function amendment(orders,ctx,data,cmd,v,now){
     if(pending)throw Error('이전 변경안을 먼저 폐기하세요.');
     const result=orders.modify(ctx,temp,cmd,v,now,true);
     const next=temp.orders.at(-1);
-    if(next.amount<r.paid)throw Error('이미 받은 금액보다 적습니다. 환불 여부와 실제 수금액을 먼저 확인하세요.');
+    if(next.amount<r.paid&&v.reviewExcess!==r.paid-next.amount)throw Error('이미 받은 금액보다 적습니다. 환불 여부와 실제 수금액을 먼저 확인하세요.');
+    if(next.tier||next.amount<r.paid)data.extended=true;
     base.serial=next.version;
     base.pending={...next,source:base.source,issuedAt:now};
     return result;
@@ -72,7 +72,8 @@ function amendment(orders,ctx,data,cmd,v,now){
   const result=orders.modify(ctx,temp,cmd,v,now);
   if(cmd==='accept'&&pending.change)base.pending=pending;
   if(cmd==='accept'&&pending.confirmed){
-    if(pending.amount<r.paid)throw Error('이미 받은 금액보다 적습니다. 실제 수금액을 먼저 확인하세요.');
+    if(pending.amount<r.paid)require('./solio-daily-fulfillment.cjs').excess(ctx,data,base,r,v,r.paid-pending.amount,now);
+    else if(v.excess||v.refundChecked)throw Error('반환 조건이 바뀌었습니다. 최신 수금 내역을 다시 확인하세요.');
     const snapshot=({version,item,price,count,amount,date,time,lines,terms,rate})=>({version,item,price,count,amount,date,time,lines,terms,rate});
     const next={...r,version:pending.version,changes:[...(r.changes||[]),{before:snapshot(base),after:snapshot(pending),at:now}]};
     for(const key of ['sentAt','follow','steps','mail','answered'])delete next[key];

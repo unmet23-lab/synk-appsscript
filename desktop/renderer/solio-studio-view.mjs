@@ -234,6 +234,53 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
  .studio .st-grow .ad-basis{grid-template-columns:repeat(3,minmax(0,1fr))}
  .studio .st-grow .ad-block .studio-row button{flex:1 1 auto}
 }
+/* 전달, 환불, 일괄 수금: 모든 규칙은 .st-fill 안에서만 적용 */
+.studio .st-fill{margin:16px 0;font-variant-numeric:tabular-nums}
+.studio .st-fill .fi-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 16px;padding-bottom:8px}
+.studio .st-fill .fi-head .fi-title{font-size:16px;font-weight:750;letter-spacing:-.04em}
+.studio .st-fill .fi-head b{font-size:19px;letter-spacing:-.045em}
+.studio .st-fill .fi-line{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 16px;padding:8px 0;border-top:1px solid #2a2a2a;line-height:1.5}
+.studio .st-fill .fi-line>span:first-child{flex:1 1 96px;color:#ddd}
+.studio .st-fill .fi-line .fi-value{flex:0 1 auto;max-width:100%;margin-left:auto;text-align:right;color:var(--muted)}
+.studio .st-fill .fi-line .fi-value b{color:var(--ink);font-weight:700}
+.studio .st-fill .fi-line+.fi-fold{margin-top:8px}
+.studio .st-fill .fi-fold{margin:0;padding:0;border:0;border-top:1px solid var(--line)}
+.studio .st-fill .fi-fold:last-child{border-bottom:1px solid var(--line)}
+.studio .st-fill .fi-fold[open]{padding-bottom:18px}
+.studio .st-fill .fi-fold summary{padding:11px 0;line-height:1.5}
+.studio .st-fill .fi-fold summary small{margin-left:10px;color:var(--muted);font-size:13px;font-weight:400}
+.studio .st-fill .fi-fold summary:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
+.studio .st-fill .fi-fold summary:focus-visible{outline:2px solid #fed027;outline-offset:2px}
+.studio .st-fill .fi-fold p{margin:0 0 12px;font-size:13px;line-height:1.6}
+.studio .st-fill .fi-fold .fi-line+p{margin-bottom:8px}
+.studio .st-fill .fi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:0 12px;align-items:end}
+.studio .st-fill .fi-fold label{margin:0 0 12px;font-size:13px;line-height:1.5}
+.studio .st-fill .fi-fold label input:not([type=checkbox]),.studio .st-fill .fi-fold label select{min-height:38px;margin:4px 0 0;padding:6px 10px;font-size:14px}
+.studio .st-fill .fi-fold input[type=number]{text-align:right}
+.studio .st-fill .fi-fold .fi-check{display:flex;align-items:flex-start;gap:9px;color:#eee;font-size:14px;cursor:pointer}
+.studio .st-fill .fi-fold .fi-check input{flex:none;width:17px;height:17px;margin:2px 0 0}
+.studio .st-fill .fi-fold .fi-check:has(input:disabled){color:#999;cursor:default}
+.studio .st-fill .fi-review{margin:4px 0 14px;border-top:1px solid #777}
+.studio .st-fill .fi-review .fi-line:first-child{border-top:0}
+.studio .st-fill .fi-review .fi-wait{margin:0;padding:9px 0;color:#eee;font-size:14px}
+.studio .st-fill .fi-review .fi-line+.fi-wait{border-top:1px solid #2a2a2a}
+.studio .st-fill .fi-review .fi-total{padding:12px 0 8px;font-size:26px;font-weight:750;line-height:1.3;letter-spacing:-.05em}
+.studio .st-fill .fi-review .fi-total+.fi-line{border-top:0}
+.studio .st-fill .fi-review .fi-total.fi-low,.studio .st-fill .fi-review .fi-low .fi-value b{color:#ffb6aa}
+.studio .st-fill .fi-label{color:#ccc;font-size:13px;padding-bottom:6px}
+.studio .st-fill .fi-list{margin-bottom:14px}
+.studio .st-fill .fi-list .fi-alloc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr));gap:4px 14px;align-items:center;margin:0;padding:10px 0;border-top:1px solid #2a2a2a}
+.studio .st-fill .fi-list .fi-info>*{display:block}
+.studio .st-fill .fi-list .fi-info b{color:var(--ink);font-size:14px}
+.studio .st-fill .fi-list .fi-info small{color:var(--muted);font-size:12px}
+.studio .st-fill .fi-list .fi-info .fi-after{color:#ddd}
+.studio .st-fill .fi-list .fi-info .fi-low{color:#ffb6aa}
+@media(max-width:740px){
+ .studio .st-fill .fi-fold summary{padding:13px 0}
+ .studio .st-fill .fi-fold label input:not([type=checkbox]),.studio .st-fill .fi-fold label select,.studio .st-fill .fi-fold button{min-height:44px}
+ .studio .st-fill .fi-fold button.primary{width:100%}
+ .studio .st-fill .fi-fold .fi-check{min-height:36px}
+}
 `;
 
 const money=n=>Number(n).toLocaleString('ko-KR')+'원';
@@ -428,14 +475,39 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     if(old)applyRule();
     fields.leadMinutes.placeholder='가게 기준 사용';
     fields.terms.maxLength=180;fields.item.maxLength=48;fields.image.maxLength=240;
-    const get=()=>({extras:lines.map(read=>read()),repeat:repeat?{id:repeat.id,version:repeat.version}:null,id:old?.id,version:old?.version,source:old?.source??origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
+    const option=(label,spec,initial,active=false)=>{
+      const box=el('details'),grid=group('st-grid'),inputs={};
+      const [enabled,on]=field(label+' 적용','checkbox',active);
+      box.open=active;
+      box.append(el('summary',label),enabled,grid);
+      for(const [key,name] of Object.entries(spec)){
+        const [wrap,n]=field(name,'number',initial?.[key]);
+        n.min='0';n.step='1';inputs[key]=n;grid.append(wrap);
+        n.addEventListener('input',()=>{on.checked=true;});
+      }
+      box.oninput=invalidate;
+      right.append(box);
+      return ()=>on.checked?Object.fromEntries(Object.entries(inputs).map(([k,n])=>[k,n.valueAsNumber])):null;
+    };
+    const tier=option('첫 품목 수량 할인',{min:'기준 수량',regular:'정상 단가 (원)',sale:'할인 단가 (원)'},original?.tier,!!original?.tier);
+    const risk=old?.confirmed?option('변경 시 손실 확인',{spent:'이미 쓴 비용 (원)',recovered:'그중 회수 가능액 (원)'}):()=>null;
+    const forecast=option('수락 전 수익 예측',{cost:'재료와 외주 등 비용 (원)',minutes:'예상 작업 시간 (분)',hour:'목표 시급 (원)'});
+    const get=()=>({tier:tier(),risk:risk(),forecast:forecast(),extras:lines.map(read=>read()),repeat:repeat?{id:repeat.id,version:repeat.version}:null,id:old?.id,version:old?.version,source:old?.source??origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
       f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?null:Number(f.value)):f.value]))});
     async function preview(){
       if(locked||source.value&&!parsed)throw Error(old?'원문을 다시 확인하거나 기존 조건으로 돌아가세요.':'문의 내용을 읽거나 빈 견적으로 시작을 누르세요.');
       invalidate();
       const v=get(),o=await call('preview',v);
       result.append(el('section'),el('h3','검토할 조건'),pre(summary(o.order)),pre([o.priceWarning,o.reason].filter(Boolean).join('\n')),pre(o.draft),copy(o.draft,'답장 복사'));
+      if(o.forecast){
+        const {target,margin,hourly,difference}=o.forecast;
+        result.append(el('h3','수락 전 수익 예측'),pre('비용 차감 후 '+money(margin)+'  /  시간당 '+money(hourly)+'\n목표 견적 '+money(target)+'  /  '+money(Math.abs(difference))+(difference<0?' 부족':' 여유')),
+          p(o.reason?'일정 충돌  '+o.reason:'현재 예약표와 제작 한도에 따른 충돌은 없습니다. 실제 작업 시간을 확인하세요.'));
+      }
+      const excess=old?.confirmed&&record.paid>o.order.amount?record.paid-o.order.amount:0;
       if(old){
+        if(old.confirmed)result.append(o.risk?pre('회수하지 못하는 비용 '+money(o.risk.cost)+'  /  예상 손실 '+money(o.risk.loss)+'\n지금까지 쓴 비용만 반영했습니다. 추가 작업 비용은 별도로 확인하세요.'):p('이미 지출한 돈이 있으면 변경 시 손실 확인에서 금액을 대조하세요.'));
+        if(excess)result.append(p('변경 후 돌려줄 초과 입금은 '+money(excess)+'입니다. 회신 후 실제 반환 내역을 대조해야 확정됩니다.'));
         const diff=o.order.amount-old.amount;
         result.prepend(pre('기존 '+money(old.amount)+'  →  변경 '+money(o.order.amount)+'  ('+(diff>0?'+':'')+money(diff)+')\n'+
           (!old.confirmed?'':record.paid==null?'수금액 미확인':'받은 금액 '+money(record.paid)+'  /  '+(record.paid>o.order.amount?'수금액과 환불 확인 필요':'잔금 '+money(o.order.amount-record.paid)))));
@@ -456,7 +528,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
         if(old?.confirmed){agreeChange.checked=false;result.append(changed);}
         result.append(button('견적 저장하고 확인 링크 만들기',async()=>{
           if(!confirm.checked||old?.confirmed&&!agreeChange.checked)throw Error('위 조건을 확인하고 체크하세요.');
-          const {link}=await call('issue',{...v,amend:!!old?.confirmed,approved:true,replace:agreeChange.checked,checkedDifference:o.priceWarning});
+          const {link}=await call('issue',{...v,reviewExcess:excess,amend:!!old?.confirmed,approved:true,replace:agreeChange.checked,checkedDifference:o.priceWarning});
           selected='';archive=false;show(1);main.prepend(row(copy(link,'새 확인 링크 복사'),p('준비 시작 시각 또는 발급 후 7일 중 이른 때까지 회신할 수 있습니다.')));
         },true));
       }
@@ -494,18 +566,24 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
               const [label,tick]=field('원래 대화 상대와 최종 조건을 대조했습니다.','checkbox');
               const [payment,paid]=field('입금이 필요한 조건인지 확인하고 필요한 입금을 거래 내역과 대조했습니다.','checkbox');
               const needsPayment=reply.status==='confirmed'&&/예약금|선금|계약금|선입금|입금|선결제/.test(o.terms);
+              const excess=reply.status==='confirmed'&&base.pending?Math.max(0,(record.paid??0)-o.amount):0;
+              const [returned,amount]=field('오늘 실제 반환한 금액 (원)','number');
+              const [key,ref]=field('반환 번호 (영문, 숫자, 하이픈)');
+              const [consent,checked]=field('고객과 감액을 합의하고 초과 입금 반환을 확인했습니다.','checkbox');
+              ref.oninput=amount.oninput=()=>{checked.checked=false;};
               check.replaceChildren(pre(reply.status==='change'?'수정 요청\n'+reply.message:'조건 확인\n'+summary(o)),label,
                 ...(needsPayment?[payment]:[]),
+                ...(excess?[p('합의할 금액은 '+money(o.amount)+'이며 '+money(excess)+'을 돌려준 기록이 필요합니다. 송금은 직접 처리하세요.'),returned,key,consent]:[]),
                 button(reply.status==='change'?'수정 요청으로 표시':'예약 확정',async()=>{
                   if(!tick.checked)throw Error('대화 상대와 조건을 확인해 주세요.');
-                  await call('accept',{...data,approved:true,paymentChecked:needsPayment&&paid.checked});show(1);
+                  await call('accept',{...data,...(excess?{excess:amount.valueAsNumber,ref:ref.value,refundChecked:checked.checked}:{}),approved:true,paymentChecked:needsPayment&&paid.checked});show(1);
                 },true));
             }),check);
           },true));
       }
       if(record.archived)tools.append(button('이 조건으로 재주문',()=>{repeat=base;selected='';show(0);}));
       if(base.pending)tools.append(button('변경안 폐기',()=>out.replaceChildren(p('기존 주문은 유지하고 이 변경안만 폐기합니다.'),button('폐기 확인',async()=>{await call('remove',{...id,discard:true,approved:true});show(1);}))));
-      else if(!o.cancelled&&status!=='전달 완료')tools.append(button('조건 변경',()=>{selected=o.id;show(0);}));
+      else if(!o.cancelled&&!record.parts?.length&&status!=='전달 완료')tools.append(button('조건 변경',()=>{selected=o.id;show(0);}));
       tools.append(button('입금과 고객 기록',()=>{Object.assign(ledgerState,{query:o.id,filter:'모든 주문'});show(7);}));
       if(!base.pending)tools.append(button('기록 지우기',()=>{
         out.replaceChildren(p('예약과 회신, 학습 표본도 목록에서 빠집니다. 이 작업은 되돌릴 수 없습니다.'),

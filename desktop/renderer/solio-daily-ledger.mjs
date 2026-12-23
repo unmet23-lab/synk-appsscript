@@ -1,3 +1,4 @@
+import {risk,fulfillment,collect,backups,customerReview} from './solio-daily-fulfillment.mjs';
 const nextByState={
   '회신 대기':'보낸 견적과 회신을 확인하세요.',
   '예약 확정':'받은 금액과 전달 일정을 확인하세요.',
@@ -100,6 +101,7 @@ export function mount(ui){
     }
     detail.append(editInfo);
     if(r.hourly!=null)detail.append(pre('시간당 수익  '+money(r.hourly)+'\n재료비와 기타비용을 뺀 금액을 상담, 작업, 수정, 이동 시간으로 나눴습니다.'));
+    if(r.confirmed)fulfillment(ui,detail,r);
     const ask=input=>ui.call('daily',{section:'growth',input});
     if(r.confirmed&&!r.delivered){
       const slip=el('details'),result=group('');
@@ -158,7 +160,10 @@ export function mount(ui){
           if(r.billed)panel.append(p('고객이 승인한 추가 비용은 그대로 유지합니다.'));
           for(const c of w.corrections||[])panel.append(p(c.date+'  '+c.before+'회 → '+c.after+'회  '+c.reason));
           const count=w.used-w.free-r.billed;
-          if(count>0)panel.append(button(money(count*w.price)+' 추가 견적 준비',()=>ui.amend(r.id),true));
+          if(count>0){
+            if(r.parts?.length||r.returns?.length)panel.append(p('일부 전달하거나 환불한 주문은 견적을 바꿀 수 없습니다. 추가 비용은 고객과 합의한 뒤 별도 견적으로 기록하세요.'));
+            else panel.append(button(money(count*w.price)+' 추가 견적 준비',()=>ui.amend(r.id),true));
+          }
         }
         detail.append(panel);
       }
@@ -253,8 +258,8 @@ export function mount(ui){
       log.append(el('summary','입금과 납품 이력  '+r.history.length+'건'));
       for(const h of [...r.history].reverse()){
         const show=v=>v==null?'미확인':typeof v==='number'?money(v):v;
-        const kind={payment:'입금 총액 기록',deposit:'추가 입금',deliver:'납품',correct:'입금 정정',correctDate:'납품일 정정'};
-        log.append(p((kind[h.op]||'변경')+'  '+h.date+'  '+show(h.before)+' → '+show(h.after)+(h.reason?' / '+h.reason:'')+'  (기록 '+new Date(h.at).toLocaleString('ko-KR')+')'));
+        const kind={refundPart:'부분 환불',closeRest:'잔여 주문 종료',excess:'초과 입금 반환',payment:'입금 총액 기록',deposit:'추가 입금',deliver:'납품',correct:'입금 정정',correctDate:'납품일 정정'};
+        log.append(p((kind[h.op]||'변경')+(h.ref?'  '+h.ref:'')+'  '+h.date+'  '+show(h.before)+' → '+show(h.after)+(h.reason?' / '+h.reason:'')+'  (기록 '+new Date(h.at).toLocaleString('ko-KR')+')'));
       }
       detail.append(log);
     }
@@ -268,6 +273,9 @@ export function mount(ui){
       const c=customers.find(c=>c.code===choice.value);history.replaceChildren();
       if(!c)return;
       if(c.code===r.code){
+        const review=group('st-fill');
+        history.append(review);
+        customerReview(ui,review,c);
         const [label,month]=field('거래 명세 월','month',(r.done||today).slice(0,7));
         const output=group('');
         month.oninput=()=>output.replaceChildren();
@@ -283,7 +291,7 @@ export function mount(ui){
     }
     renderHistory();choice.onchange=renderHistory;
     detail.append(choice,history,button('고객 연결 저장',()=>update('link',{code:choice.value}),true));
-    if(!r.delivered&&!r.amending){
+    if(!r.delivered&&!r.amending&&!r.parts?.length){
       const stop=group('');
       detail.append(el('section'),button('주문 취소 검토',()=>{
         const [label,tick]=field('고객과 취소에 합의하고 입금과 환불을 대조했습니다.','checkbox');
@@ -291,6 +299,7 @@ export function mount(ui){
         refund.oninput=()=>{tick.checked=false;};
         stop.replaceChildren(p('예약이 풀리고 회신을 받을 수 없게 됩니다. 실제 환불은 별도로 처리하세요.'));
         if(r.paid)stop.append(p('기록한 입금액 '+money(r.paid)+' / 환불이 없으면 0을 적으세요.'),box);
+        if(r.confirmed)risk(ui,stop,r,refund);
         stop.append(label,button('취소 확정',async()=>{
           if(!tick.checked)throw Error('취소 합의와 정산을 확인하세요.');
           await update('cancel',{approved:true,refundChecked:true,refund:refund.valueAsNumber});
@@ -326,7 +335,9 @@ export function mount(ui){
   people.append(p('고객에게 공개되지 않습니다. 같은 이름이어도 다른 코드를 사용하세요.'),group('st-grid',nameBox,memoBox),editing,
     row(...customers.map(c=>button(c.code,()=>{edit(c);memo.focus();}))));
   people.classList.add('st-customers');
-  master.append(head,intro,group('st-grid',query,filters),list,people,
+  const extra=group('');
+  collect(ui,extra);backups(ui,extra);
+  master.append(head,intro,extra,group('st-grid',query,filters),list,people,
     p('견적 전달 이틀 뒤부터 회신을 확인합니다. 입금 미확인 건은 잔금 합계에서 제외합니다.'));
   main.append(layout);
   search.oninput=filters.onchange=draw;draw();
