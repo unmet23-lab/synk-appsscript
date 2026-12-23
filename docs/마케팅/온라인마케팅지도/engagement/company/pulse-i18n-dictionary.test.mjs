@@ -18,7 +18,7 @@ test('영어 사전: 손님 화면의 t() · k() 문장은 빠짐없이 있고, 
   assert.ok(SCREEN.length>=5,SCREEN.join(','));
   const calls=new Map(),scans=new Map();
   for(const name of new Set([...SCREEN,...CUSTOMER])){const result=scanModule(readFileSync(new URL(name,APP),'utf8'));scans.set(name,result);for(const [key,vars]of result.keys)calls.set(key,[...(calls.get(key)||[]),...vars]);}
-  for(const title of ['RIVET EP.04','NOCTIN EP.04']){
+  for(const title of ['RIVET EP.05','NOCTIN EP.05']){
     assert.ok(scans.get('films-view.mjs').keys.has(title),title);
     assert.equal(en[title],title);
   }

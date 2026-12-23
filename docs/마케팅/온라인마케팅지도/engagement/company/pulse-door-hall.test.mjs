@@ -248,7 +248,7 @@ test('복도: 현행 출연진 16종(버추얼 아이돌 8명 · 전속 솔로 �
   assert.ok(FINISHED_FILMS.some(film=>film.id==='jamkkan'&&film.orientation==='portrait'&&film.entry),'세로 수상작 「잠깐」이 목록에 있다');
   assert.ok(!items.some(item=>item.id==='jamkkan'),'공모전 수상작은 복도에 서지 않는다');
   // 복도에는 두 팀의 최신 공식 필름만 보인다.
-  assert.deepEqual(films.map(item=>item.id),['rivet-ep04','noctin-ep04'],'RIVET EP.04와 NOCTIN EP.04가 복도에 선다');
+  assert.deepEqual(films.map(item=>item.id),['rivet-ep05','noctin-ep05'],'RIVET EP.05와 NOCTIN EP.05가 복도에 선다');
   const html=hallView(items),n=items.length;
   assert.equal((html.match(/class="sx-hall-strip /g)||[]).length,n*3);
   assert.equal((html.match(/ aria-hidden="true" aria-label=/g)||[]).length,n*2,'바깥 두 벌은 화면 읽기에서 뺀다');
