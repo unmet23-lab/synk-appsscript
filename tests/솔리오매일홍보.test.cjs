@@ -66,6 +66,20 @@ test('owner statistics keep zero distinct from missing, no external host or arbi
   assert.doesNotMatch(step(['28']),/\.click\(|\.fill\(/);
   assert.deepEqual([...parse('SOLIO_VIEWS [["28",0]]',['28','27'])],[['28',0]]);
 });
+test('a search turned away for asking too fast waits and asks once more, other failures stay failures',async t=>{
+  const {feed}=require('../tools/솔리오마케팅/매일.cjs');
+  const old=globalThis.fetch;t.after(()=>{globalThis.fetch=old;});
+  const ask=async(...answers)=>{
+    const waits=[];let asked=0;
+    globalThis.fetch=async()=>{const status=answers[asked++];return new Response('<rss><channel></channel></rss>',{status});};
+    const result=await feed('케이크 예약',date,async ms=>{waits.push(ms);}).then(rows=>rows.length,e=>e.message);
+    return {result,asked,waited:waits.length};
+  };
+  assert.deepEqual(await ask(200),{result:0,asked:1,waited:0});
+  assert.deepEqual(await ask(429,200),{result:0,asked:2,waited:1});
+  assert.deepEqual(await ask(429,429,200),{result:'공개 글 조회',asked:2,waited:1});
+  assert.deepEqual(await ask(503,200),{result:'공개 글 조회',asked:1,waited:0});
+});
 test('one statistics tab reads every cumulative count, and a login page reads nothing',async t=>{
   const {step}=require('../tools/솔리오마케팅/조회수.cjs');
   const base='https://throneandliberty.tistory.com/',old=globalThis.fetch;

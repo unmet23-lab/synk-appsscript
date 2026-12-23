@@ -33,9 +33,12 @@ function parseFeed(xml,date){
   }
   return items;
 }
-async function feed(q,date){
+async function feed(q,date,pause=ms=>new Promise(r=>setTimeout(r,ms))){
   const url='https://news.google.com/rss/search?q='+encodeURIComponent(q+' when:30d')+'&hl=ko&gl=KR&ceid=KR:ko';
-  const response=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error'});
+  const ask=()=>fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error'});
+  let response=await ask();
+  // 검색 넷을 함께 보내면 구글 뉴스가 하나를 429(잠시 뒤 다시)로 돌려보낼 때가 있다. 쉬었다가 한 번만 더 묻는다.
+  if(response.status===429){await pause(20000);response=await ask();}
   if(!response.ok)throw Error('공개 글 조회');
   const chunks=[];
   let bytes=0;
@@ -159,4 +162,4 @@ if(require.main===module)run().then(r=>{
   try{save(fixed,kst(new Date())+'  점검을 마치지 못했습니다. 입력 폴더의 열과 날짜, 파일 잠금을 확인하세요. 이전 기록은 날짜별 폴더에 있습니다.');}catch{}
   console.error('솔리오 마케팅 점검 실패');process.exitCode=1;
 });
-module.exports={parseFeed,run,summary,kst};
+module.exports={parseFeed,feed,run,summary,kst};
