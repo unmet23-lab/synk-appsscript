@@ -18,7 +18,7 @@ const periodStart = (monthsBack = 0) => new Date(Date.now() - monthsBack * 40 * 
 const OWNER = { role: 'roles/storage.legacyBucketOwner', members: ['projectOwner:synk-path-media'] };
 const open = () => ({ version: 1, bindings: [structuredClone(OWNER), { role: 'roles/storage.objectViewer', members: ['allUsers'] }] });
 const closed = () => ({ version: 1, bindings: [structuredClone(OWNER)] });
-const note = (body, publishTime) => ({ data: { message: { data: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64'), ...(publishTime ? { publishTime } : {}) } } });
+const note = (body, publishTime, attributes) => ({ data: { message: { data: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64'), ...(publishTime ? { publishTime } : {}), ...(attributes ? { attributes } : {}) } } });
 const budgetNote = (costAmount, extra = {}) => ({ costAmount, budgetAmount: 10000, currencyCode: 'KRW', costIntervalStart: periodStart(), ...extra });
 
 async function run(bucket, message, { failOnce } = {}) {
@@ -163,4 +163,36 @@ test('messages that are not budget notifications are ignored without touching th
     assert.equal(result.isPublic, true);
     assert.equal(result.calls.length, 0);
   }
+});
+
+test('only the billing account the project uses now is heard, so a budget left on the old account cannot reopen the bucket', async () => {
+  const saved = process.env.BILLING;
+  process.env.BILLING = 'AAAAAA-111111-NEWNEW';
+  const from = (billingAccountId) => ({ billingAccountId, budgetId: 'b', schemaVersion: '1.0' });
+  try {
+    // The live fault of 2026-11-25..12-23: the project had moved, the old account kept sending a cost of zero.
+    const capped = { 'budget-capped': 'yes', 'budget-acted-at': '1' };
+    const old = await run({ policy: closed(), labels: { ...capped } }, note(budgetNote(0), '2026-12-23T12:00:00Z', from('AAAAAA-111111-OLDOLD')));
+    assert.equal(old.action, 'ignored');
+    assert.equal(old.reason, 'other billing account');
+    assert.equal(old.isPublic, false, 'the bucket stays closed');
+    assert.equal(old.calls.length, 0);
+    const unnamed = await run({ policy: open(), labels: {} }, note(budgetNote(20000), '2026-12-23T12:00:00Z'));
+    assert.equal(unnamed.reason, 'other billing account', 'a notice that does not say who sent it is not trusted');
+    assert.equal(unnamed.isPublic, true);
+    const current = await run({ policy: open(), labels: {} }, note(budgetNote(10000), '2026-12-23T12:00:00Z', from('AAAAAA-111111-NEWNEW')));
+    assert.equal(current.action, 'closed');
+    assert.equal(current.isPublic, false);
+    const month = await run({ policy: closed(), labels: { ...capped } }, note(budgetNote(0), '2027-01-01T09:00:00Z', from('AAAAAA-111111-NEWNEW')));
+    assert.equal(month.action, 'reopened');
+    assert.equal(month.isPublic, true);
+  } finally { if (saved === undefined) delete process.env.BILLING; else process.env.BILLING = saved; }
+});
+
+test('the deploy tool reads the billing account from the project instead of naming one', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../tools/path-media-cap/deploy.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}/, 'a written-in account goes stale the day billing moves');
+  assert.match(source, /projects\/\$\{PROJECT\}\/billingInfo/);
+  assert.match(source, /environmentVariables: \{ BUCKET, BILLING \}/, 'the function is told which account to hear');
 });

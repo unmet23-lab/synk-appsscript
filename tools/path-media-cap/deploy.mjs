@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // PATH 공개 미디어의 월 한도와 자동 차단을 세운다(여러 번 돌려도 같다).
-//   예산: 결제 계정 01864D-0E650C-40F3CB의 synk-path-media 프로젝트 전체 비용(크레딧 빼기 전), 매달, 한도 KRW 10,000.
+//   예산: 이 프로젝트가 지금 물린 결제 계정에 둔다. synk-path-media 프로젝트 전체 비용(크레딧 빼기 전), 매달, 한도 KRW 10,000.
 //         50%·90%·100%(실제)와 100%(예상)에 결제 관리자 메일 + Pub/Sub 토픽 path-media-budget.
 //   차단: 그 토픽으로 깨는 Cloud Functions 2세대 path-media-cap(index.js). 한도 이상이면 버킷 공개를 닫고, 새 달에 다시 연다.
 // 사용: node tools/path-media-cap/deploy.mjs [--amount 10000]
+// 프로젝트의 결제 계정을 옮기면 옛 계정의 예산은 따라오지 않아 차단이 헛돈다. 옮긴 날 이 도구를 다시 돌리면 새 계정에 예산을 세우고
+// 함수가 새 계정의 알림만 듣게 맞춘다. 프로젝트 하나만 보는 예산은 프로젝트 주인 권한으로 만들 수 있어 결제 계정 권한은 필요 없다.
 // 토큰은 tools/모델정책.js가 붙인 unmet27 계정을 쓰고 출력하지 않는다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +18,9 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const policy = require(path.join(ROOT, 'tools/모델정책.js'));
-const PROJECT = 'synk-path-media', REGION = 'asia-northeast3', BUCKET = 'synk-path-media', BILLING = '01864D-0E650C-40F3CB';
+const PROJECT = 'synk-path-media', REGION = 'asia-northeast3', BUCKET = 'synk-path-media';
+// 결제 연결을 읽는 Cloud Billing API는 이 프로젝트에 켜 두지 않아, 켜져 있는 회사 프로젝트의 할당으로 읽는다.
+const BILLING_READ_QUOTA = 'synk-bake-unmet27';
 const TOPIC = `projects/${PROJECT}/topics/path-media-budget`, FUNCTION = 'path-media-cap';
 const amountIndex = process.argv.indexOf('--amount');
 const AMOUNT = amountIndex > 0 ? String(Number(process.argv[amountIndex + 1])) : '10000';
@@ -85,6 +89,10 @@ async function ensureCapRole() {
   }
 }
 
+// 0. 이 프로젝트가 지금 물린 결제 계정(예산을 둘 곳이자, 함수가 알림을 들을 곳)
+const billingInfo = must(await call('GET', `https://cloudbilling.googleapis.com/v1/projects/${PROJECT}/billingInfo`, undefined, { 'x-goog-user-project': BILLING_READ_QUOTA }), 'billing info');
+if (!billingInfo.billingEnabled || !billingInfo.billingAccountName) throw new Error('the project has no active billing account');
+const BILLING = billingInfo.billingAccountName.replace('billingAccounts/', '');
 // 1. 서비스 계정: 함수 실행·트리거용, 빌드용
 await ensureServiceAccount(RUNTIME_SA, 'PATH media budget cap');
 await ensureServiceAccount(BUILD_SA, 'PATH media cap build');
@@ -110,7 +118,7 @@ fs.unlinkSync(zip);
 const spec = {
   description: 'PATH media bucket budget cap: closes public access when the monthly budget is exceeded, reopens it in the next period.',
   buildConfig: { runtime: 'nodejs22', entryPoint: 'cap', source: { storageSource: upload.storageSource }, serviceAccount: `projects/${PROJECT}/serviceAccounts/${BUILD_SA}` },
-  serviceConfig: { maxInstanceCount: 1, availableMemory: '256M', timeoutSeconds: 60, serviceAccountEmail: RUNTIME_SA, environmentVariables: { BUCKET } },
+  serviceConfig: { maxInstanceCount: 1, availableMemory: '256M', timeoutSeconds: 60, serviceAccountEmail: RUNTIME_SA, environmentVariables: { BUCKET, BILLING } },
   eventTrigger: { eventType: 'google.cloud.pubsub.topic.v1.messagePublished', pubsubTopic: TOPIC, retryPolicy: 'RETRY_POLICY_RETRY', serviceAccountEmail: RUNTIME_SA, triggerRegion: REGION },
 };
 const fnUrl = `https://cloudfunctions.googleapis.com/v2/projects/${PROJECT}/locations/${REGION}/functions/${FUNCTION}`;
@@ -134,7 +142,7 @@ const budget = {
   thresholdRules: [{ thresholdPercent: 0.5 }, { thresholdPercent: 0.9 }, { thresholdPercent: 1.0 }, { thresholdPercent: 1.0, spendBasis: 'FORECASTED_SPEND' }],
   notificationsRule: { pubsubTopic: TOPIC, schemaVersion: '1.0', disableDefaultIamRecipients: false },
 };
-const list = must(await call('GET', `https://billingbudgets.googleapis.com/v1/billingAccounts/${BILLING}/budgets?pageSize=100`), 'list budgets');
+const list = must(await call('GET', `https://billingbudgets.googleapis.com/v1/billingAccounts/${BILLING}/budgets?scope=projects/${projectNumber}&pageSize=100`), 'list budgets');
 const found = (list.budgets || []).find((b) => b.displayName === budget.displayName);
 // The API refuses budgetFilter in an update (400), so an existing budget must already watch this project only.
 if (found && (JSON.stringify(found.budgetFilter?.projects) !== JSON.stringify(budget.budgetFilter.projects) || found.budgetFilter?.creditTypesTreatment !== budget.budgetFilter.creditTypesTreatment || found.budgetFilter?.calendarPeriod !== budget.budgetFilter.calendarPeriod))

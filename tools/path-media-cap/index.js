@@ -5,6 +5,8 @@
 // - 한도 아래인데 이 함수가 닫아 둔 버킷이면(새 달 · 한도 올림) allUsers를 먼저 돌려놓고 라벨을 뗀다.
 //   이 순서라야 중간에 실패해 같은 알림이 다시 와도 끝까지 간다. 라벨 없이 닫힌 버킷(손으로 닫은 것)은 열지 않는다.
 // - 지난 결제 기간의 알림과, 마지막으로 상태를 바꾼 알림보다 먼저 보낸 알림(재시도·순서 뒤바뀜)은 무시한다.
+// - 환경 변수 BILLING에 적힌 결제 계정이 보낸 알림만 듣는다. 프로젝트가 결제 계정을 옮겨도 옛 계정의 예산은 남아 비용 0원을 계속 보내므로,
+//   가리지 않으면 차단이 헛돌고(11-25~12-23) 새 예산이 닫은 버킷을 옛 알림이 곧 다시 연다.
 // 버킷이 닫히면 면접실은 synk.im에 함께 둔 영상·모델로 받는다(페이지가 시작 때 버킷을 확인한다).
 // 배포: node tools/path-media-cap/deploy.mjs
 const functions = require('@google-cloud/functions-framework');
@@ -38,6 +40,8 @@ functions.cloudEvent('cap', async (event) => {
   try { note = JSON.parse(text); } catch { console.log(JSON.stringify({ action: 'ignored', reason: 'not json' })); return; }
   const cost = Number(note.costAmount), budget = Number(note.budgetAmount);
   if (!Number.isFinite(cost) || !Number.isFinite(budget) || budget <= 0) { console.log(JSON.stringify({ action: 'ignored', reason: 'no cost or budget' })); return; }
+  const billing = process.env.BILLING || '', sender = String(event?.data?.message?.attributes?.billingAccountId || '');
+  if (billing && sender !== billing) { console.log(JSON.stringify({ action: 'ignored', reason: 'other billing account', sender: sender.slice(-6) || null })); return; }
   const detail = { cost, budget, currency: note.currencyCode || null, periodStart: note.costIntervalStart || null };
   const periodStart = Date.parse(note.costIntervalStart);
   if (Number.isFinite(periodStart) && pacificMonth(periodStart) < pacificMonth(Date.now())) { console.log(JSON.stringify({ action: 'ignored', reason: 'previous period', ...detail })); return; }

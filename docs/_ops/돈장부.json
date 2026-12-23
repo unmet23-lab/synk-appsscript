@@ -140,27 +140,27 @@
    "프로젝트": [
     {
      "id": "gen-lang-client-0106203750",
-     "이름": "Default Gemini Project",
+     "이름": "SYNK Gemini API",
      "결제": "켜짐",
      "쓰임": "옛 굽기(Vertex) · 이 계정의 청구지"
     },
     {
      "id": "synk-radio24",
-     "이름": "SYNK Radio24",
+     "이름": "SYNK Free Gemini Key",
      "결제": "꺼짐",
      "쓰임": "🔑 공짜 «글» 열쇠가 여기 산다 — 결제를 붙이는 순간 공짜가 죽는다"
     },
     {
      "id": "synk-veo-nl3v9g",
-     "이름": "SYNK Video",
+     "이름": "SYNK Unused Video",
      "결제": "꺼짐",
      "쓰임": "09-05 헛짚어 판 방 · 태운 값 0 · 09-06 에 결제를 뗐다"
     },
     {
      "id": "synk-radio-live",
-     "이름": "SYNK Radio Live",
+     "이름": "SYNK Worker Server",
      "결제": "켜짐",
-     "쓰임": "✅ 라디오24 송출 서버가 사는 방(09-06 신설) — 이 계정이 라디오 값을 낸다"
+     "쓰임": "일꾼 서버 synk-worker-1이 사는 방. 결제는 12-22부터 unmet29 칸을 본다(라디오24 송출용으로 09-06에 만들었다)"
     }
    ],
    "쥔 것": [
@@ -208,8 +208,8 @@
     {
      "id": "project-22fd10a3-c9c2-4b34-9f0",
      "이름": "My First Project",
-     "결제": "켜짐",
-     "쓰임": "새 굽기(Vertex) · 이 계정의 청구지"
+     "결제": "꺼짐(11-25 종료, 12-25에 완전히 지워진다)",
+     "쓰임": "쓰지 않는다. 이 결제 계정은 11-25부터 회사 서버 synk-bake-unmet27과 PATH 미디어 synk-path-media의 값을 낸다"
     },
     {
      "id": "gen-lang-client-0785451179",
@@ -252,9 +252,9 @@
    "프로젝트": [
     {
      "id": "synk-bake-unmet27",
-     "이름": "synk-bake-unmet27",
+     "이름": "SYNK Company Server",
      "결제": "켜짐",
-     "쓰임": "Google Cloud 기본 프로젝트 · Vertex · 새 회사 서버 준비 기준(서버 미생성)"
+     "쓰임": "회사 서버 synk-company-1, 백업, Vertex. 결제는 11-25부터 77yuhbs"
     }
    ],
    "쥔 것": [],
@@ -288,7 +288,7 @@
    "프로젝트": [
     {
      "id": "project-8e081299-8708-4cc1-9aa",
-     "이름": "My First Project",
+     "이름": "SYNK Automation Server",
      "결제": "활성(유료 계정, 12-16 무료 체험판에서 전환, 010D9D-044499-AC5283 연결)",
      "쓰임": "yuhobuilds 전용 24시간 자동화 서버 synk-auto-1(e2-highmem-2 2코어 16GB · 80GB)"
     }
@@ -331,7 +331,7 @@
    "프로젝트": [
     {
      "id": "project-ca6bc991-c9d4-42ba-8b2",
-     "이름": "My First Project",
+     "이름": "SYNK CDN and Staging",
      "결제": "활성(무료 체험판, 01EEE4-09F127-F69636 연결)",
      "쓰임": "글로벌 Cloud CDN·HTTPS 부하분산기(cdn.synk.im · 8.233.44.157 · synk-cdn-media-unmet25), 격리 스테이징 서버 synk-staging-1(34.64.176.79 · e2-standard-2 · 50GB), 2차 암호 백업 비공개 버킷 synk-vault-backup-unmet25(서울 · 버전관리 · 30일/5세대)"
     }
@@ -410,7 +410,7 @@
    "프로젝트": [
     {
      "id": "synk-radio-live",
-     "이름": "SYNK Radio Live",
+     "이름": "SYNK Worker Server",
      "결제": "활성(무료 체험판 019314-2D444D-EA5590 · 2026-12-22 unmet25에서 이전, 프로젝트 소유 unmet23 유지)",
      "쓰임": "32코어 일꾼 서버 synk-worker-1(c2d-highcpu-32 스팟 · 64GB · 200GB · Blender 5.2.5 LTS · synkbrief-radio-render · Claude 세션 시험으로 2026-12-29까지 상시 가동 후 30분 자동종료 복귀) 및 정지된 synk-contest-media-1"
     }
@@ -463,14 +463,15 @@
   },
   {
    "무엇": "PATH 면접실 영상·음성 모델 버킷 (Google Cloud Storage) · 월 한도 ₩10,000 자동 차단",
-   "어디": "구글 클라우드 · unmet27 결제(01864D-0E650C-40F3CB) · 전용 프로젝트 `synk-path-media` · 버킷 `synk-path-media`(ASIA-NORTHEAST3 서울, 공개 읽기) · 예산 「PATH 공개 미디어 월 한도」(budgets/f60fc1b6-5fd1-4175-8bdd-f741737700ba) · 토픽 `path-media-budget` · 함수 `path-media-cap`(Cloud Functions 2세대, 서울)",
+   "어디": "구글 클라우드 · 77yuhbs 결제(끝자리 CE0D07, 11-25부터. 그 전은 unmet27) · 전용 프로젝트 `synk-path-media` · 버킷 `synk-path-media`(ASIA-NORTHEAST3 서울, 공개 읽기) · 예산 「PATH 공개 미디어 월 한도」(12-23에 77yuhbs 계정에 새로 세움) · 토픽 `path-media-budget` · 함수 `path-media-cap`(Cloud Functions 2세대, 서울)",
    "값": "월 한도 ₩10,000(이 프로젝트 전체 비용, 크레딧 빼기 전). 보관 147MB는 월 몇 원 수준이고 돈은 보는 사람이 받을 때 나가는 전송료다: 아시아 기준 GB당 약 USD0.12(첫 1TB, 공식 요금표 기준 어림 · 세금 전). 4K 면접 한 번 약 40~50MB ≈ USD0.005~0.006, 720p 한 번 약 10MB ≈ USD0.0012, 음성 모델은 브라우저마다 처음 한 번 약 80MB ≈ USD0.01 → 한도 안에서 4K 면접 약 500~1,300회. 차단 함수·토픽·함수 이미지 보관은 무료 사용량 안. 실제 청구는 Cloud Billing 보고서로 본다.",
-   "상태": "✅ 10-13 04:06 KST 한도·자동 차단 세움 · 실제 시험 통과(가짜 초과 알림 → 6초 뒤 닫힘·로그인 없는 요청 403, 가짜 새 달 알림 → 6초 뒤 다시 열림, 지난달 알림은 무시) · 영상 14개 + 음성 모델 12파일(147,260,779바이트, path/v2/) · synk.im 반영 synk-policy 2484a0a",
+   "상태": "✅ 12-23 22:17 KST 차단 다시 세움: 11-25 결제 이전 뒤 예산이 폐쇄된 계정에 남아 비용을 0원으로 읽던 것을 고치고, 닫힘 6초와 다시 열림 2초를 실제로 확인 · 10-13 04:06 KST 한도·자동 차단 세움 · 실제 시험 통과(가짜 초과 알림 → 6초 뒤 닫힘·로그인 없는 요청 403, 가짜 새 달 알림 → 6초 뒤 다시 열림, 지난달 알림은 무시) · 영상 14개 + 음성 모델 12파일(147,260,779바이트, path/v2/) · synk.im 반영 synk-policy 2484a0a",
    "지금 나가는 돈": null,
    "세운 것": {
     "세우는 자": "node tools/upload-path-media.mjs (버킷·객체, 여러 번 돌려도 같다 · --check는 올리지 않고 공개 주소·CORS만 확인 · 한도로 닫힌 버킷은 열지 않는다) · node tools/path-media-cap/deploy.mjs (서비스 계정·토픽·함수·예산, 여러 번 돌려도 같다 · --amount 숫자로 한도 변경)",
     "한도에 닿으면": "예산 알림(하루 여러 번)을 받은 함수가 이번 달 비용 ≥ 한도이면 라벨 budget-capped=yes를 달고 버킷의 공개 읽기(allUsers)를 뺀다(실행 계정은 이 버킷 설정·권한만 바꾸는 사용자 역할 pathMediaCap). 면접실은 시작 때 HEAD 한 번으로 알아채고 synk.im에 함께 올린 같은 영상·모델로 받는다(공개 직후면 느릴 수 있지만 멈추지 않는다). 다음 달 첫 알림(비용 < 한도)이나 한도를 올리면 다시 연다. 라벨 없이 닫힌 버킷(손으로 닫은 것)은 열지 않는다.",
     "알림 메일": "50%·90%·100%(실제)와 100%(예상)에 결제 관리자에게",
+    "결제 계정을 옮기면": "예산은 프로젝트를 따라오지 않는다. 옮긴 날 node tools/path-media-cap/deploy.mjs를 다시 돌린다(docs/현장노트/배포_공개.md#budget-stays-with-old-billing-1223)",
     "경로 규칙": "영상 path/v2/interview/film/<sha256 앞 16자>/<파일> · 모델 path/v2/models/<모델 묶음 해시 16자>/whisper-base/<파일> · Cache-Control private, max-age=31536000, immutable(브라우저만 저장 — public이면 구글 가장자리 캐시가 닫은 뒤에도 내줘서 한도가 새는 것을 10-13에 확인)",
     "CORS": "https://synk.im · https://www.synk.im (GET·HEAD)",
     "영수증": "experiences/path-vr/qa/media-hosting-20261013/receipt.json"
