@@ -36,7 +36,8 @@ const definitions=[
   ['rights',34,'사용 조건 기간','on-demand','/?tab=workroom&section=clients','내 프로젝트의 자료 사용 조건과 공개 동의가 끝나는 날을 한국 날짜로 봐요. 끝나기 7일 전부터 오늘 할 일에 올리고, 마감하거나 보관한 프로젝트도 계속 봐요.'],
 ];
 const clientCardIds=['delivery','closeout','kickoff','changes','requests','schedule','deliveryCheck'];
-const SCOPED_NOTIFICATION_IDS=new Set(['performance','inbox','links','weekly','deliveryCheck']);
+// 알림이 될 문제(problem, observed)를 내는 자동화는 이 다섯뿐이다. 나머지 칸은 사람이 볼 때만 짓는다.
+export const SCOPED_NOTIFICATION_IDS=new Set(['performance','inbox','links','weekly','deliveryCheck']);
 
 // Links are constructed from source identifiers. Never echo an arbitrary URL,
 // filesystem path, provider error, customer note, or credentials to this view.

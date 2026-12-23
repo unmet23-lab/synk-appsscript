@@ -17,14 +17,15 @@ const awaitingReview=j=>j.status==='scheduled'&&!!j.reviewWaiting;
 
 // Counts and permissions use small SQL projections. Saved bodies, edit history and approved
 // media snapshots enter JS only for the requested page, through a keyset query with LIMIT.
-// This derived cache is invalidated by every relevant write and by other SQLite connections.
+// This derived cache is invalidated by every relevant write through the store and by other SQLite connections.
+// Writes of other kinds keep it: link checks write every minute, and rescanning both kinds each time held the app up.
 // It never contains credentials and never substitutes for current channel authorization.
 export function createSocialWorkspaceQuery(store){
   let cached=null;
   const statements=new Map(),sql=text=>{if(!statements.has(text))statements.set(text,store.db.prepare(text));return statements.get(text);};
   store.db.function('synk_social_lower',{deterministic:true},value=>String(value||'').toLocaleLowerCase());
   function metadata(){
-    const version=[store.generation('socialPosts'),store.generation('socialPublishJobs'),store.db.prepare('PRAGMA data_version').get().data_version,store.db.prepare('SELECT total_changes() AS n').get().n].join(':');
+    const version=[store.generation('socialPosts'),store.generation('socialPublishJobs'),store.db.prepare('PRAGMA data_version').get().data_version].join(':');
     const cacheable=store.db.isTransaction===false;
     if(cacheable&&cached?.version===version)return cached;
     const posts=sql(`SELECT ${object('p',postKeys)} AS body, (SELECT json_group_array(json_object('channelId',json_extract(value,'$.channelId'))) FROM json_each(p.body,'$.variants')) AS variants FROM documents p WHERE p.kind='socialPosts'`).all().map(row=>({...JSON.parse(row.body),variants:JSON.parse(row.variants)}));

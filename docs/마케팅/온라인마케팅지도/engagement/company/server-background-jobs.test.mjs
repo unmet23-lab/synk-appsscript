@@ -17,7 +17,13 @@ function environment(t, value) {
 }
 
 function intervals(t) {
-  const active = [], original = globalThis.setInterval;
+  const active = [], original = globalThis.setInterval, later = globalThis.setTimeout;
+  // 매분 일은 몇 초씩 띄워 시작한다. 기다리지 않고 바로 시작시켜 등록된 예약을 센다.
+  t.mock.method(globalThis, 'setTimeout', (callback, milliseconds, ...args) => {
+    const handle = later(callback, milliseconds, ...args);
+    if (callback.name === 'startEveryMinute') { clearTimeout(handle); queueMicrotask(callback); }
+    return handle;
+  });
   t.mock.method(globalThis, 'setInterval', (callback, milliseconds, ...args) => {
     const handle = original(callback, milliseconds, ...args);
     active.push({ callback, milliseconds, handle });

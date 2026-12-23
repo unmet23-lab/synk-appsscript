@@ -84,3 +84,21 @@ test('an account classification saved from a stale screen is refused instead of 
   assert.throws(()=>f.service.saveAccount(f.user,'a',{brandId:'PULSE',revision:0}),{status:409});assert.equal(f.store.get('channels','a').brandId,'LAB');
   assert.equal(f.service.saveAccount(f.user,'a',{category:'교육'}).account.metaRevision,2,'a screen that sends no revision still saves');
 });
+
+test('the asset list reads client projects a few times, not once per file, and keeps the approval rule',t=>{
+  const {store,user}=fixture(t),clientProjects=createClientProjectsService({store}),service=createSocialMarketingService({store,clientProjects});
+  const file=id=>({id,ownerId:user.id,fileName:id+'.png',mimeType:'image/png',byteSize:8,createdAt:'2026-10-12T00:00:00Z'});
+  for(let n=0;n<200;n++)store.put('socialMedia','own-'+n,file('own-'+n));
+  for(const id of ['approved','replaced','waiting'])store.put('socialMedia',id,file(id));
+  const project=(id,media,preview)=>store.put('clientProjects',id,{id,ownerId:user.id,title:id,stage:'review',updatedAt:'2026-10-12T00:00:00Z',versions:[{id:id+'-p',kind:'preview',label:'시안',...preview},{id:id+'-f',kind:'final',label:'최종',approvedPreviewId:id+'-p',media:file(media)}]});
+  project('one','approved',{approvedAt:'2026-10-12T00:00:00Z'});project('two','waiting',{});
+  project('three','replaced',{approvedAt:'2026-10-12T00:00:00Z'});const three=store.get('clientProjects','three');store.put('clientProjects','three',{...three,versions:[...three.versions,{id:'newer',kind:'preview',label:'새 시안'}]});
+  const all=store.all.bind(store);let reads=0;t.mock.method(store,'all',kind=>{if(kind==='clientProjects')reads++;return all(kind);});
+  const ids=service.assets(user).map(row=>row.id);assert.ok(reads<=20,'client project reads '+reads);
+  assert.equal(ids.length,201);assert.ok(ids.includes('approved'));assert.ok(!ids.includes('waiting'));assert.ok(!ids.includes('replaced'));
+  // 답글함을 짓느라 쉬는 사이에 승인이 옮겨 가도 목록에는 한 시점의 승인만 담긴다.
+  project('two','waiting',{});for(let n=0;n<40;n++)store.put('socialInbox','row-'+n,{id:'row-'+n,channelId:'a',kind:'comment',status:'open',text:'문의',source:'manual',createdAt:'2026-10-12T00:00:00Z',updatedAt:'2026-10-12T00:00:00Z',revision:1});
+  const steps=service.workspaceSteps(user,{posts:[],jobs:[]});let step=steps.next(),pauses=0,now='one';
+  while(!step.done){pauses++;const next=now==='one'?'two':'one';project(next,next==='one'?'approved':'waiting',{approvedAt:'2026-10-12T00:00:00Z'});project(now,now==='one'?'approved':'waiting',{});now=next;step=steps.next();}
+  assert.ok(pauses>=3);assert.equal(step.value.assets.filter(row=>['approved','waiting'].includes(row.id)).length,1);
+});

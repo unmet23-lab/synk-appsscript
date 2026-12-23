@@ -93,7 +93,7 @@ export function createWeeklySummaryService({store,studio,postPerformance,publica
         add('performance',{id:'performance:'+row.id,kind:'post_performance',title:row.title||row.channelName,text:row.active===false?'이 게시물은 숫자 모으기를 꺼 두었어요.':facts.length?facts.join(' · ')+(outside?' · 읽은 시각이 불확실하거나 모을 기간을 벗어난 숫자는 비교에서 뺐어요.':''):waiting?'아직 72시간 숫자를 읽을 시각이 안 됐어요.':'72시간 숫자를 아직 못 받았어요. 못 받은 숫자는 0이 아니에요.',statusLabel:row.active===false?'숫자 모으기 꺼짐':facts.length?outside?'일부 비교 제외':'숫자 있음':waiting?'72시간 기다리는 중':'숫자 미확인',occurredAt:row.publishedAt,href});
       }
       for(const row of read(['attention'],()=>publicationWorkflow?publicationWorkflow.workspace(user).items:[],[]))add('attention',{...row,text:'게시 준비·성과에서 지금 상태를 보고 이어 가 주세요.'});
-      for(const job of read(['upcoming'],()=>socialPublishing?socialPublishing.workspace(user).jobs:[],[])){
+      for(const job of read(['upcoming'],()=>socialPublishing?socialPublishing.upcoming(user):[],[])){
         const channel=channelById.get(job.channelId),at=instant(job.scheduledAt);
         if(at===null||!['scheduled','manual'].includes(job.status)||!(job.publisherId===user.id||channel?.ownerIds?.includes(user.id)))continue;
         const dueDate=date(at+KST);if(!nextDate(dueDate,period))continue;

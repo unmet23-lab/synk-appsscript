@@ -167,3 +167,28 @@ test('runtime scans distinguish invocation from outcome and return honest per-pr
   for(const file of ['automation-health.js','automation-health.css']){const res=await fetch(f.base+'/'+file);assert.equal(res.status,200);assert.ok((await res.text()).length>100);}
   assert.equal(f.external(),0);
 });
+
+test('the minute scan records the same alerts as a full scan',async t=>{
+  const f=await fixture(t,{automationHealthSchedule:false}),store=f.app.store;for(const name of ['owner','other'])f.receipt(name);
+  const rows=()=>store.all('automationNotificationStates').map(({id,ownerId,automationId,issueId,state,reason,episode})=>({id,ownerId,automationId,issueId,state,reason,episode})).sort((a,b)=>a.id.localeCompare(b.id));
+  await f.app.automationNotifications.scanAsync();const quick=rows();assert.ok(quick.length>=1);
+  for(const row of store.all('automationNotificationStates'))store.remove('automationNotificationStates',row.id);
+  f.app.automationNotifications.scan();assert.deepEqual(rows(),quick);
+  f.receipt('owner','ready');await f.app.automationNotifications.scanAsync();const settled=rows();f.app.automationNotifications.scan();assert.deepEqual(rows(),settled);assert.ok(settled.some(row=>row.state==='resolved'));
+});
+
+test('minute jobs start apart from each other after the first run and stop with the server',async t=>{
+  const waits=[],repeats=[],cleared=new Set(),later=globalThis.setTimeout,every=globalThis.setInterval,clear=globalThis.clearInterval;
+  t.mock.method(globalThis,'setTimeout',(run,ms,...rest)=>{const timer=later(run,ms,...rest);waits.push({run,ms,timer});return timer;});
+  t.mock.method(globalThis,'setInterval',(run,ms,...rest)=>{const timer=every(run,ms,...rest);repeats.push({run,ms,timer});return timer;});
+  t.mock.method(globalThis,'clearInterval',timer=>{cleared.add(timer);return clear(timer);});
+  const f=await fixture(t,{publicationPerformanceSchedule:true,publicationLinkSchedule:true,weeklySummarySchedule:true,deliveryCheckSchedule:true});
+  const names=['collectPublicationPerformance','scanPublicationLinks','scanWeeklySummary','scanAutomationHealthScheduled','scanDeliveryChecks'],minute=()=>repeats.filter(row=>row.ms===60000&&names.includes(row.run.name));
+  assert.deepEqual(minute(),[],'no minute job may share the start instant');
+  const starts=waits.filter(row=>row.run.name==='startEveryMinute');assert.deepEqual(starts.map(row=>row.ms),[3000,6000,9000,12000,18000]);
+  for(const row of starts){clearTimeout(row.timer);row.run();}assert.deepEqual(minute().map(row=>row.run.name),names);
+  await f.app.stop();for(const row of minute())assert.ok(cleared.has(row.timer),row.run.name+' timer must stop');
+  // 켠 지 18초 안에 꺼도 아직 시작하지 않은 매분 일이 남지 않는다.
+  waits.length=0;repeats.length=0;const early=await fixture(t,{publicationPerformanceSchedule:true,publicationLinkSchedule:true,weeklySummarySchedule:true,deliveryCheckSchedule:true}),pending=waits.filter(row=>row.run.name==='startEveryMinute');
+  assert.equal(pending.length,5);await early.app.stop();for(const row of pending){assert.ok(cleared.has(row.timer),row.ms+'ms start must be cancelled');row.run();}assert.deepEqual(minute(),[],'a stopped server starts no minute job');
+});

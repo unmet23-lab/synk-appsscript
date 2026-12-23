@@ -125,17 +125,19 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     const row={...old,id:old?.id||randomUUID(),revision:(old?.revision||0)+1,channelId:c.id,postId,kind,author:clean(imported?old.author:input.author??old?.author,120),text,url:href(input.url??old?.url),status,assigneeId,replyDraft:clean(input.replyDraft??old?.replyDraft,10000),...(input.autoTriage!==undefined||old?.autoTriage!=null?{autoTriage:triage(input.autoTriage,old?.autoTriage,clock(),{deleted:old?.deleted===true,isAdmin:user.role==='admin',answered:old?.outboundSent===true})}:{}),source:old?.source||'manual',outboundSent:old?.outboundSent===true,...(old?.deleted===true?{deleted:true,deletedAt:old.deletedAt||null}:{}),createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||clock(),updatedAt:clock()};
     store.put('socialInbox',row.id,row);return {item:inboxView(row)};
   }
-  function clientReference(user,id){
-    const stored=store.all('clientProjects').find(p=>p.versions?.some(v=>v.media?.id===id));
-    if(!stored)return null;
+  // 미디어 목록은 미디어마다 고객 프로젝트를 모두 다시 풀어 434개에 2초를 썼다(2026-12-23). 한 번 읽어 어느 프로젝트의 파일인지 적어 둔다.
+  function clientMedia(){const byMedia=new Map();for(const p of store.all('clientProjects'))for(const v of p.versions||[])if(v.media?.id!=null&&!byMedia.has(v.media.id))byMedia.set(v.media.id,p.id);return byMedia;}
+  function clientReference(user,id,byMedia=clientMedia()){
+    const projectId=byMedia.get(id);
+    if(!projectId)return null;
     if(!clientProjects)throw fail('고객 프로젝트 원본을 불러오지 못했어요.',409);
-    const project=clientProjects.project(current(user),stored.id),preview=project.versions.filter(v=>v.kind==='preview').at(-1),version=project.versions.find(v=>v.media?.id===id);
+    const project=clientProjects.project(current(user),projectId),preview=project.versions.filter(v=>v.kind==='preview').at(-1),version=project.versions.find(v=>v.media?.id===id);
     if(project.stage==='archived'||!preview?.approvedAt||version?.kind!=='final'||version.approvedPreviewId!==preview.id)throw fail('고객이 승인한 최신 시안의 최종 미디어만 쓸 수 있어요.',409);
     return {media:version.media,source:{clientProjectId:project.id,clientVersionId:version.id,clientApprovalId:preview.id}};
   }
-  function ownMedia(user,id){
+  function ownMedia(user,id,byMedia){
     user=current(user);
-    const client=clientReference(user,id);if(client)return client.media;
+    const client=clientReference(user,id,byMedia);if(client)return client.media;
     const media=store.get('socialMedia',id);
     if(media){if(media.ownerId!==user.id&&user.role!=='admin'&&!(user.role==='manager'&&user.teamId&&user.teamId===media.teamId))throw fail('미디어 접근 권한을 확인해 주세요.',403);return media;}
     if(studio){try{return studio.readableMedia(user,id);}catch(error){if(![403,404].includes(error.status))throw error;}}
@@ -192,7 +194,8 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     });
     return {media:result};
   }
-  function assets(user){user=current(user);const items=[];for(const row of store.all('socialMedia'))try{items.push(safeAsset(ownMedia(user,row.id)));}catch(e){if(![403,404,409].includes(e.status))throw e;}const productionData=studio?.workspace(user);for(const p of productionData?.productions||[]){const detail=studio.production(user,p.id).production;for(const v of detail.versions||[]){if(!v.mediaId)continue;try{const media=studio.readableMedia(user,v.mediaId);if(!items.some(a=>a.id===media.id))items.push({...safeAsset(media),source:{productionId:p.id,versionId:v.id},name:(p.title||'제작물')+' · '+v.label});}catch(e){if(![403,404].includes(e.status))throw e;}}}for(const p of clientSources(user))for(const v of p.versions){if(!v.assetId||items.some(a=>a.id===v.assetId))continue;try{const media=ownMedia(user,v.assetId);items.push({...safeAsset(media),name:p.title+' · '+v.label,source:{clientProjectId:p.id,clientVersionId:v.id,clientApprovalId:v.approvedPreviewId}});}catch(error){if(![403,404,409].includes(error.status))throw error;}}return items.sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));}
+  // 승인 상태는 한 시점의 것이어야 해서 목록 하나는 쉬지 않고 짓는다.
+  function assets(user){user=current(user);const items=[],byMedia=clientMedia();for(const row of store.all('socialMedia'))try{items.push(safeAsset(ownMedia(user,row.id,byMedia)));}catch(e){if(![403,404,409].includes(e.status))throw e;}const productionData=studio?.workspace(user);for(const p of productionData?.productions||[]){const detail=studio.production(user,p.id).production;for(const v of detail.versions||[]){if(!v.mediaId)continue;try{const media=studio.readableMedia(user,v.mediaId);if(!items.some(a=>a.id===media.id))items.push({...safeAsset(media),source:{productionId:p.id,versionId:v.id},name:(p.title||'제작물')+' · '+v.label});}catch(e){if(![403,404].includes(e.status))throw e;}}}for(const p of clientSources(user))for(const v of p.versions){if(!v.assetId||items.some(a=>a.id===v.assetId))continue;try{const media=ownMedia(user,v.assetId,byMedia);items.push({...safeAsset(media),name:p.title+' · '+v.label,source:{clientProjectId:p.id,clientVersionId:v.id,clientApprovalId:v.approvedPreviewId}});}catch(error){if(![403,404,409].includes(error.status))throw error;}}return items.sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));}
   function clientSources(user){if(!clientProjects)return [];return clientProjects.workspace(current(user)).projects.filter(p=>p.stage!=='archived').map(p=>{const preview=p.versions.filter(v=>v.kind==='preview').at(-1);return {id:p.id,title:p.title,href:'/?tab=workroom&section=clients&project='+encodeURIComponent(p.id),approvalStatus:preview?.approvedAt?'approved':'pending',versions:p.versions.filter(v=>v.kind==='final'&&v.approvedPreviewId===preview?.id&&preview?.approvedAt).map(v=>({id:v.id,label:v.label,assetId:v.media?.id||null,url:v.url||'',approvedPreviewId:preview.id,approvedAt:preview.approvedAt})),inviteActive:p.inviteActive===true,inviteExpiresAt:p.inviteExpiresAt||null};});}
   function validateSource(user,post){
     user=current(user);const refs=references(post),source=post.source||{};
@@ -326,7 +329,7 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
   }
   function readNotifications(user,social,id){user=current(user);const rows=notifications(user,social),selected=id?rows.filter(x=>x.id===id):rows;if(id&&!selected.length)throw fail('알림을 찾을 수 없어요.',404);for(const r of selected)store.put('socialNotificationReads',user.id+':'+r.id,{at:clock()});return {ok:true};}
   function workspace(user,social,options){return finishSteps(workspaceSteps(user,social,options));}
-  function* workspaceSteps(user,social,{includeInsights=true,includeNotifications=true}={}){return {clientSources:clientSources(user),accounts:accounts(user),campaigns:campaigns(user),inbox:yield* inboxSteps(user),assets:assets(user),...(includeInsights?{insights:insights(user,social)}:{}),members:visibleMembers(store,current(user)).map(({id,name,role})=>({id,name,role})),...(includeNotifications?{notifications:notifications(user,social)}:{})};}
+  function* workspaceSteps(user,social,{includeInsights=true,includeNotifications=true}={}){return {clientSources:clientSources(user),accounts:accounts(user),campaigns:campaigns(user),inbox:yield* inboxSteps(user),assets:(yield,assets(user)),...(yield,includeInsights?{insights:insights(user,social)}:{}),members:visibleMembers(store,current(user)).map(({id,name,role})=>({id,name,role})),...(includeNotifications?{notifications:notifications(user,social)}:{})};}
   function workday(user,social){user=current(user);if(user.role==='viewer')return [];const items=[];for(const post of reviewPosts(user,social))items.push({id:'social:review:'+post.id,kind:'publication_social',group:'reply',title:post.title,text:'채널별 문구와 미디어를 검토한 뒤 승인해 주세요.',status:'review',statusLabel:'SNS 승인 대기',actionLabel:'SNS 오늘 열기',href:'/?tab=social&section=today',createdAt:post.createdAt,updatedAt:post.updatedAt});for(const job of visibleJobs(user,social)){if(!attention.has(job.status))continue;const c=store.get('channels',job.channelId);if(job.publisherId!==user.id&&!c?.ownerIds?.includes(user.id))continue;const post=(social.posts||[]).find(p=>p.id===job.postId);items.push({id:'social:job:'+job.id,kind:'publication_social',group:'next',title:post?.title||'SNS 게시',text:job.message||'발행 상태와 다음 조치를 확인해 주세요.',status:job.status,statusLabel:'SNS 발행 확인',actionLabel:'손이 필요한 예약 열기',href:'/?tab=social&section=fix',createdAt:job.createdAt,updatedAt:job.updatedAt});}return items;}
   return {workspace,workspaceSteps,inbox,clientSources,validateSource,accounts,saveAccount,saveCampaign,readCampaign,saveInbox,addMedia,prepareMedia,ownMedia,assets,resolveMedia,downloadHandoff,validatePostInput,variants,insights,notifications,readNotifications,workday};
 }

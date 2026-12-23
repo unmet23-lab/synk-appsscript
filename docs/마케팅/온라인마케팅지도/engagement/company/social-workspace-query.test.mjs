@@ -128,3 +128,28 @@ test('5000 large approved snapshots stay off the page payload and warm requests 
   assert.equal(boundedRows,102,'two LIMIT 51 queries read 50 rows and one continuation marker, not 10000 snapshots');assert.ok(plans.some(plan=>/SEARCH d USING INDEX sqlite_autoindex_documents_1 \(kind=\? AND id=\?\)/.test(plan)),'only the limited IDs join back to documents through its existing primary key');
   t.diagnostic(JSON.stringify({posts:250,jobs:5000,coldMs:Math.round(coldMs),warmMs:Math.round(warmMs),responseBytes:Buffer.byteLength(serialized),fullCollectionReads:fullAll,pageBodyRowsPerRequest:boundedRows/2,pageJobs:cold.jobs.length,linkedPosts:cold.linkedPosts.length,plan:[...new Set(plans)]}));
 });
+
+test('writes of other kinds keep the derived projection while its own writes and rollbacks refresh it',t=>{
+  const f=fixture(t),p=f.post('one');f.job('j1',p);let scans=0;const prepare=f.store.db.prepare.bind(f.store.db);
+  f.store.db.prepare=text=>{const statement=prepare(text);if(text.includes("j.kind='socialPublishJobs'")){const all=statement.all.bind(statement);statement.all=(...args)=>{scans++;return all(...args);};}return statement;};
+  assert.equal(f.service.summary(f.member).jobs.length,1);assert.equal(scans,1);
+  for(let n=0;n<3;n++){f.store.put('publicationLinkChecks','check',{id:'check',n});f.service.summary(f.member);}assert.equal(scans,1,'a link check write must not rescan posts and jobs');
+  f.store.put('socialPublishJobs','j1',{...f.store.get('socialPublishJobs','j1'),status:'failed'});assert.equal(f.service.summary(f.member).jobs[0].status,'failed');assert.equal(scans,2);
+  assert.throws(()=>f.store.transaction(()=>{f.store.put('publicationLinkChecks','check',{id:'check',n:9});f.store.remove('socialPublishJobs','j1');assert.equal(f.service.summary(f.member).jobs.length,0,'the transaction sees its own removal');throw Error('planned rollback');}),{message:'planned rollback'});
+  assert.equal(f.service.summary(f.member).jobs[0].status,'failed');f.store.remove('socialPublishJobs','j1');assert.equal(f.service.summary(f.member).jobs.length,0);
+});
+
+test('upcoming reservations and rules match the full workspace for each person',t=>{
+  const f=fixture(t),open=f.post('open'),done=f.post('done'),theirs=f.post('theirs',{ownerId:'other',variants:[{channelId:'b',text:'문구',title:'제목',format:'text',media:[],options:{}}]});
+  f.job('later',open);f.job('hand',open,{status:'manual'});f.job('sent',done,{status:'published'});f.job('stopped',done,{status:'cancelled'});f.job('hidden',theirs);f.job('orphan',{...open,id:'gone'});
+  f.store.put('socialPublishSettings','global',{id:'global',scope:'global',paused:true});
+  for(const [id,channelIds]of [['mine',['a']],['mixed',['a','b']]])f.store.put('socialDistributionRules',id,{id,channelIds,sourceId:'studio:all',ownerId:'member'});
+  for(const user of [f.admin,f.member,f.other]){
+    const full=f.service.workspace(user);
+    assert.deepEqual(f.service.upcoming(user),full.jobs.filter(job=>['scheduled','manual'].includes(job.status)));
+    assert.deepEqual(f.service.rules(user),full.rules);
+  }
+  assert.deepEqual(f.service.upcoming(f.member).map(job=>job.id),['later','hand']);assert.deepEqual(f.service.upcoming(f.other).map(job=>job.id),['hidden']);
+  assert.deepEqual(f.service.rules(f.admin).map(row=>row.id),['mine','mixed']);assert.deepEqual(f.service.rules(f.member).map(row=>row.id),['mine']);
+  assert.throws(()=>f.service.upcoming({id:'nobody'}),{status:401});assert.throws(()=>f.service.rules({id:'nobody'}),{status:401});
+});

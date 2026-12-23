@@ -71,7 +71,7 @@ export function createSocialSourceDistribution({store,studio,publicationPackages
   }
   function validateRuleSource(user,sourceId){if(automatic(sourceId)&&!sources(user).catalog.some(row=>row.id===sourceId))throw fail('현재 접근할 수 있는 확정본 원본을 선택해 주세요.',403);}
   function workspace(user){
-    user=current(user);const rules=publishing.workspace(user).rules;
+    user=current(user);const rules=publishing.rules(user);
     return {sourceCatalog:sources(user).catalog,distribution:{mode:'drafts-only',intervalMs:60000,rules:rules.map(rule=>({ruleId:rule.id,automatic:automatic(rule.sourceId),...(store.get('socialSourceScanStatus',rule.id)||{}),canScan:user.role==='admin'||rule.ownerId===user.id&&user.role!=='viewer'}))}};
   }
   async function scanWork({user,ruleId,signal,authorize}={}){

@@ -52,8 +52,8 @@ const FILTERABLE={
 // 앱이 1초 가까이 멈춰 모든 화면이 기다렸다(2026-12-22). 이 종류들만 얼린 줄을 메모리에 한 벌 들고 있는다.
 // 뒤에 적은 것은 들고 있을 때 빼는 칸이다. 게시 링크 확인은 줄마다 지난 결과 50개(history)가 붙어 모두 16MB인데, 화면은 마지막 결과만
 // 쓴다. 종 알림과 자동화 상태가 부를 때마다 이것을 두 번씩 풀어 1.8초 멈췄다(2026-12-23). 이력이 필요한 곳은 get으로 읽는다.
-// 게시물 성과 기록(6.5MB)은 매분 도는 두 일이 같은 순간에 따로 통째로 읽었다.
-const VIEWED=new Map([['socialInbox',[]],['socialReplyAttempts',[]],['publicationLinkChecks',['history']],['postPerformanceEntries',[]]]);
+// 게시물 성과 기록(6.5MB)은 매분 도는 두 일이 같은 순간에 따로 통째로 읽었다. 자동화 알림 기록은 매분 모두 풀고 다시 한 줄씩 읽었다.
+const VIEWED=new Map([['socialInbox',[]],['socialReplyAttempts',[]],['publicationLinkChecks',['history']],['postPerformanceEntries',[]],['automationNotificationStates',[]]]);
 export const VIEWED_KINDS=[...VIEWED.keys()];
 const freeze=value=>{if(value&&typeof value==='object'){for(const key in value)freeze(value[key]);Object.freeze(value);}return value;};
 const viewed=(kind,text)=>{const row=JSON.parse(text);for(const field of VIEWED.get(kind))delete row[field];return freeze(row);};

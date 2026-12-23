@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {setImmediate as yieldToRequests} from 'node:timers/promises';
+import {SCOPED_NOTIFICATION_IDS} from './automation-health.mjs';
 
 const KIND='automationNotificationStates';
 const HREF='/?tab=workroom&section=tools&tool=automation';
@@ -12,6 +13,8 @@ const eventId=row=>`automation:${row.id}:${row.episode}`;
 // Only issue identity, transition times and read receipts are durable. Labels,
 // bodies and links always come from the current, permission-filtered projection.
 export function createAutomationNotificationsService({store,automationHealth,clock=()=>new Date().toISOString(),onChange=()=>{}}){
+  // 받은 줄은 얼려 있다. 저장할 때는 {...row}로 옮겨 쓴다.
+  const states=()=>typeof store.view==='function'?store.view(KIND):store.all(KIND);
   function current(user){const live=store.get('users',typeof user==='string'?user:user?.id);if(!live?.active)throw fail('먼저 로그인해 주세요.',401);return live;}
   function now(){const value=clock(),at=new Date(value);if(!Number.isFinite(at.getTime()))throw new Error('자동화 알림 시각을 확인하지 못했습니다.');return at.toISOString();}
   const notify=ids=>{if(!ids.length)return;try{onChange([...new Set(ids)]);}catch{/* Durable state remains available on the next read. */}};
@@ -66,24 +69,23 @@ export function createAutomationNotificationsService({store,automationHealth,clo
     const at=now(),changed=new Set(),result=scanResult();
     const users=store.all('users'),byUser=new Map(users.map(user=>[user.id,user])),views=new Map();
     for(const user of users){if(!eligible(user))continue;try{views.set(user.id,snapshot(user));}catch{views.set(user.id,null);result.failedUsers++;}}
-    reconcile(at,byUser,views,store.all(KIND),result,changed);
+    reconcile(at,byUser,views,states(),result,changed);
     notify([...changed]);return result;
   }
   let scheduledScan=null;
   function scanAsync({shouldStop=()=>false}={}){
     if(scheduledScan)return scheduledScan;
     scheduledScan=(async()=>{
-      const at=now(),changed=new Set(),result=scanResult(),saved=store.all(KIND),owners=new Map();
-      for(const row of saved){if(!owners.has(row.ownerId))owners.set(row.ownerId,[]);owners.get(row.ownerId).push(row.id);}
-      const ids=new Set([...store.all('users').map(user=>user.id),...owners.keys()]);
+      const at=now(),changed=new Set(),result=scanResult(),ids=new Set([...store.all('users').map(user=>user.id),...states().map(row=>row.ownerId)]);
       try{
         for(const id of ids){
           // Never hold a transaction or a permission-filtered projection across
           // an await. Each user is reread and reconciled in one synchronous turn.
           await yieldToRequests();if(shouldStop())return {...result,cancelled:true};
           const user=store.get('users',id),views=new Map();
-          if(eligible(user)){try{views.set(id,snapshot(user));}catch{views.set(id,null);result.failedUsers++;}}
-          const currentRows=(owners.get(id)||[]).map(key=>store.get(KIND,key)).filter(Boolean);
+          const currentRows=states().filter(row=>row.ownerId===id);
+          // 알림이 될 수 있는 자동화와 이미 알린 자동화만 짓는다. 매분 전체를 지으면 그동안 다른 화면이 모두 기다린다.
+          if(eligible(user)){try{views.set(id,snapshot(user,[...new Set([...SCOPED_NOTIFICATION_IDS,...currentRows.filter(row=>row.state!=='resolved').map(row=>row.automationId)])]));}catch{views.set(id,null);result.failedUsers++;}}
           reconcile(at,new Map([[id,user]]),views,currentRows,result,changed);
         }
         return result;
@@ -96,7 +98,7 @@ export function createAutomationNotificationsService({store,automationHealth,clo
     // Reads cannot create alerts. With no saved receipt for this user, there is
     // nothing to project; existing (including suppressed) receipts still get
     // live source/permission validation and retain their error behavior.
-    const saved=store.all(KIND).filter(row=>row.ownerId===user.id);if(!saved.length)return [];
+    const saved=states().filter(row=>row.ownerId===user.id);if(!saved.length)return [];
     const view=snapshot(user,[...new Set(saved.map(row=>row.automationId))]),items=[];
     for(const [key,issue]of view.issues){
       const row=store.get(KIND,key);

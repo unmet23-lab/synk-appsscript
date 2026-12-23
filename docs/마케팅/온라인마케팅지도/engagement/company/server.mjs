@@ -4032,14 +4032,16 @@ export function createCompanyApp(options={}) {
         if(options.schedule!==false&&!stopRequested){const checkResearch=()=>Promise.resolve().then(()=>{
           try{cakeInbox.maintain();}catch{ /* Reads also remove expired inquiries before returning data. */ }
           socialInquiries?.maintain();customerHandoff?.maintain();staffStories?.maintain();trialFeedback.maintain();if(ready&&communityOverdueSchedule&&!stopRequested)void tickCommunityOverdueScheduled();return creativeResearchSync.tick(clock());}).catch(()=>{});researchSyncTimer=setInterval(checkResearch,30000);researchSyncTimer.unref();void checkResearch();}
+        // 매분 하는 일들이 같은 순간에 켜지면 그 시간을 모두 더한 만큼 다른 화면이 기다린다(2026-12-23). 켤 때 한 번 돌고, 다음부터는 서로 몇 초씩 띄운다.
+        const everyMinute=(offsetSeconds,run,keep)=>{const first=setTimeout(function startEveryMinute(){if(stopRequested)return;const next=setInterval(run,60000);next.unref();keep(next);},offsetSeconds*1000);first.unref();keep(first);};
         // Registered-post observation follows the workroom opt-in while broad
         // background collection can remain paused.
-        if(publicationPerformanceSchedule&&!stopRequested){publicationTimer=setInterval(collectPublicationPerformance,60000);publicationTimer.unref();void collectPublicationPerformance();}
+        if(publicationPerformanceSchedule&&!stopRequested){everyMinute(3,collectPublicationPerformance,timer=>{publicationTimer=timer;});void collectPublicationPerformance();}
         if(publicationInboxLocal&&(options.publicationInboxSchedule??(options.schedule!==false))&&!stopRequested){publicationInboxTimer=setInterval(scanPublicationInbox,5000);publicationInboxTimer.unref();void scanPublicationInbox();}
-        if(publicationLinkSchedule&&!stopRequested){publicationLinkTimer=setInterval(scanPublicationLinks,60000);publicationLinkTimer.unref();void scanPublicationLinks();}
-        if(weeklySummarySchedule&&!stopRequested){weeklySummaryTimer=setInterval(scanWeeklySummary,60000);weeklySummaryTimer.unref();scanWeeklySummary();}
-        if(automationHealthSchedule&&!stopRequested){automationHealthTimer=setInterval(scanAutomationHealthScheduled,60000);automationHealthTimer.unref();void scanAutomationHealthScheduled();}
-        if(deliveryCheckSchedule&&!stopRequested){deliveryCheckTimer=setInterval(scanDeliveryChecks,60000);deliveryCheckTimer.unref();void scanDeliveryChecks();}
+        if(publicationLinkSchedule&&!stopRequested){everyMinute(6,scanPublicationLinks,timer=>{publicationLinkTimer=timer;});void scanPublicationLinks();}
+        if(weeklySummarySchedule&&!stopRequested){everyMinute(9,scanWeeklySummary,timer=>{weeklySummaryTimer=timer;});scanWeeklySummary();}
+        if(automationHealthSchedule&&!stopRequested){everyMinute(12,scanAutomationHealthScheduled,timer=>{automationHealthTimer=timer;});void scanAutomationHealthScheduled();}
+        if(deliveryCheckSchedule&&!stopRequested){everyMinute(18,scanDeliveryChecks,timer=>{deliveryCheckTimer=timer;});void scanDeliveryChecks();}
         if(socialSchedule&&!stopRequested){socialTimer=setInterval(scanSocialPublishing,15000);socialTimer.unref();void scanSocialPublishing();}
         if(pulseMailSchedule&&!stopRequested){pulseMailTimer=setInterval(scanPulseMail,30000);pulseMailTimer.unref();void scanPulseMail();pulseWaitlistTimer=setInterval(()=>{void pulseWaitlist.tick().catch(()=>{});},5*60000);pulseWaitlistTimer.unref();}
         // 공개 무료 진단 정리(GB7): 요청이 없어도 지난 문턱 세기와 90일 지난 리드를 시간마다 지운다.
