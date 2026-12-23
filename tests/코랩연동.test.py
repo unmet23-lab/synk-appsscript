@@ -450,23 +450,6 @@ class 라디오적용틀(라디오):
 
 
 class 라디오적용(라디오적용틀):
-    def test_캐시키가_자막_mjs와_같다(self):
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node가 없다")
-        sha = "ab" * 32
-        url = (REPO / "tools" / "라디오제작" / "lib" / "자막.mjs").as_uri()
-        code = (f"import {{ scribeCacheKey, SCRIBE_SETTINGS }} from {json.dumps(url)};"
-                f"const colab = {json.dumps(g.COLAB_SETTINGS)};"
-                f"console.log(JSON.stringify([scribeCacheKey({json.dumps(sha)}), scribeCacheKey({json.dumps(sha)}, colab), SCRIBE_SETTINGS]));")
-        out = subprocess.run([node, "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=60)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        scribe, colab, settings = json.loads(out.stdout.strip().splitlines()[-1])
-        self.assertEqual(settings, g.SCRIBE_SETTINGS)
-        self.assertEqual(g.scribe_cache_key(sha, g.SCRIBE_SETTINGS), scribe)
-        self.assertEqual(g.scribe_cache_key(sha), colab)
-        self.assertNotEqual(scribe, colab)
-
     def test_캐시키_공식(self):
         import hashlib
         sha = "cd" * 32
@@ -1550,31 +1533,6 @@ class 라디오준비_2차(라디오):
         for text in ("지원 비율 70%", "커뮤니티 소문", "날짜 없는 사실", "가짜 날짜 사실", "주소 없는 글 사실", "주소 꼴이 아닌 정책", "출처 없는 찬성", "빈 호스트 반대"):
             self.assertNotIn(text, brief)
         self.assertNotIn("https://", brief)
-
-    def test_출처_기준이_브리프_mjs와_같다(self):
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node가 없다")
-        urls = ["https://msit.go.kr/a", "https://www.reddit.com/r/x", "https://youtu.be/x", "http://192.168.0.1/b", "https://[::1]/x", "https://",
-                "msit.go.kr/a", "https://localhost/x", "https://한국.kr/x", "ftp://a.com/x", "https://a.com x", None, "https://news.ycombinator.com/item",
-                "https://msit.go.kr:99999/a", "https://msit.go.kr:65536/a", "https://msit.go.kr:65535/a", "https://msit.go.kr:abc/a", "https://msit.go.kr:/a",
-                "https://%6dsit.go.kr/a", "https://%72eddit.com/r/ai", "https://www.%72eddit.com/r/a", "https://%4D%53IT.go.kr/a", "https://%zzsit.go.kr/a",
-                "https://%2fsit.go.kr/a", "https://ms%20it.go.kr/a", "https://%ED%95%9C%EA%B5%AD.kr/x", "https://%ff.com/a", "https://%31%39%32.168.0.1/a",
-                "https://%E2%80%8Ba.com/x", "https://%E2%80%AEa.com/x", "https://%31%39%32.168.0.999/a", "https://192.168.0.999/a",
-                "https://127.1/a", "https://0x7f.0.0.1/a", "https://0177.0.0.1/a", "https://1.2.3.4.5/a", "https://a.0x/a", "https://a.123/a",
-                "https://a.b.0x1g/a", "https://4294967296/a", "https://4294967295/a", "https://msit.go.kr./a", "https://1.2.3.4./a"]
-        dates = ["2026-11-30", "2026-02-30", "2026-1-3", "20261130", None]
-        url = (REPO / "tools" / "라디오제작" / "lib" / "브리프.mjs").as_uri()
-        code = (f"import {{ isSourceUrl, isOfficialUrl, isIsoDate }} from {json.dumps(url)};"
-                f"const u = {json.dumps(urls, ensure_ascii=False)}, d = {json.dumps(dates)};"
-                "console.log(JSON.stringify([u.map(isSourceUrl), u.map(isOfficialUrl), d.map(isIsoDate)]));")
-        out = subprocess.run([node, "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=60)
-        if out.returncode != 0:
-            self.skipTest(f"브리프.mjs를 불러오지 못했다: {out.stderr[-200:]}")
-        src, off, iso = json.loads(out.stdout.strip().splitlines()[-1])
-        self.assertEqual([g._is_source_url(x) for x in urls], src)
-        self.assertEqual([g._is_official_url(x) for x in urls], off)
-        self.assertEqual([g._is_iso_date(x) for x in dates], iso)
 
 
 class 편준비_2차(Base):

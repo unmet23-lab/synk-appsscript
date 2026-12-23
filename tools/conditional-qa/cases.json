@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 476,
+  "expectedCount": 475,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2649,7 +2649,7 @@
     {
       "id": "S331",
       "file": "tests/hidden-run-installers.test.cjs",
-      "name": "소유 판정 호환(GA2 · GA3 · GA9): 수집서버 · 라디오제작 · 영업자동화 스크립트 검증",
+      "name": "소유 판정 호환(GA2 · GA3 · GA9): 수집서버 · 영업자동화 스크립트 검증",
       "group": "Windows 예약 설치기의 PowerShell과 숨김 실행기",
       "route": "local",
       "profile": "default"
@@ -3330,7 +3330,7 @@
       "id": "S416",
       "file": "tests/cortex-wave6-media-and-radio.test.mjs",
       "name": "−62 dB 경계에서 부호와 채널에 관계없이 ±26만 무음이다",
-      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "group": "Rust 미디어 검사",
       "route": "local",
       "profile": "default"
     },
@@ -3338,7 +3338,7 @@
       "id": "S417",
       "file": "tests/cortex-wave6-media-and-radio.test.mjs",
       "name": "한 번의 디코드로 구성, 컷, 박자, 정지, 음량, 프레임 시각, 회색 장면과 해시 일치",
-      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "group": "Rust 미디어 검사",
       "route": "local",
       "profile": "default"
     },
@@ -3346,7 +3346,7 @@
       "id": "S418",
       "file": "tests/cortex-wave6-media-and-radio.test.mjs",
       "name": "분수 프레임률과 소리 트랙이 없는 영상은 원래 시각으로 정지를 잰다",
-      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "group": "Rust 미디어 검사",
       "route": "local",
       "profile": "default"
     },
@@ -3354,7 +3354,7 @@
       "id": "S419",
       "file": "tests/cortex-wave6-media-and-radio.test.mjs",
       "name": "plainWhite의 배경 표준편차, 둘레, 밝은 패널과 작은 상자",
-      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "group": "Rust 미디어 검사",
       "route": "local",
       "profile": "default"
     },
@@ -3362,15 +3362,7 @@
       "id": "S420",
       "file": "tests/cortex-wave6-media-and-radio.test.mjs",
       "name": "받은뒤검사 잔상과 둘레의 모든 창을 NumPy 및 OpenCV 기준과 비교",
-      "group": "Rust 미디어 검사와 라디오 렌더링",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S421",
-      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
-      "name": "화자 겹침, 역상, 페이드, 리미터, 청크 경계와 11025 Hz 지루함 지도",
-      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "group": "Rust 미디어 검사",
       "route": "local",
       "profile": "default"
     },

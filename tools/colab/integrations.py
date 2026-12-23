@@ -27,9 +27,9 @@ from . import job_specs as j
 
 ORIGIN_SCHEMA = "synk-origin-colab-pattern/v1"
 ORIGIN_NOTE = "이 요약은 참고 곁자료이며 RSI 근거 관문의 외부 출처 요건을 대신하지 않는다"
-# tools/라디오제작/lib/허깅페이스연동.mjs의 PRIVATE_WORDS와 같은 목록. 이 낱말이 든 회차는 밖으로 보내지 않는다.
+# 이 낱말이 든 회차는 밖으로 보내지 않는다.
 PRIVATE_WORDS = ("yuho", "유호", "학생", "student", "고객", "customer", "녹음", "실사", "실존")
-# tools/라디오제작/lib/자막.mjs의 SCRIBE_SETTINGS와 칸 차례가 같다. model_id만 달라 scribe_v2 캐시와 섞이지 않는다.
+# model_id만 달라 scribe_v2 캐시와 섞이지 않는다.
 SCRIBE_SETTINGS = {"model_id": "scribe_v2", "language_code": "kor", "diarize": True, "num_speakers": 2, "timestamps_granularity": "word"}
 COLAB_SETTINGS = {"model_id": "colab_whisper_diarize", "language_code": "kor", "diarize": True, "num_speakers": 2, "timestamps_granularity": "word"}
 RADIO_POST_FILES = ("transcript_merged.json", "fact_mismatch.json", "shorts_candidates.json", "waveform.json")
@@ -51,7 +51,7 @@ INTL_PHONE_DIGITS = (9, 15)
 PS_SINGLE_QUOTES = ("'", "‘", "’", "‚", "‛")
 QA_META = "colab_qa_import_meta.json"
 QA_META_SCHEMA = "synk-qa-colab-import/v1"
-# tools/라디오제작/lib/브리프.mjs의 HOST_RE, COMMUNITY_DOMAINS와 같다. 브리프 사실은 같은 출처 기준으로 거른다.
+# 브리프 사실은 같은 출처 기준으로 거른다.
 HOST_RE = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.?$", re.I)
 URL_SHAPE_RE = re.compile(r"^https?://[^\s/?#]\S*$", re.I)
 COMMUNITY_DOMAINS = ("reddit.com", "redd.it", "x.com", "twitter.com", "threads.net", "threads.com", "youtube.com", "youtu.be", "tiktok.com",
@@ -1068,7 +1068,7 @@ def prepare_radio_episode(episode, gpu="auto", align=False, confirmed=False, upd
 
 
 def scribe_cache_key(wav_sha256, settings=COLAB_SETTINGS):
-    """tools/라디오제작/lib/자막.mjs의 scribeCacheKey와 같은 공식. 참거짓은 자바스크립트 글자(true)로 이어 붙인다."""
+    """받아쓰기 보관 이름을 만드는 공식. 참거짓은 자바스크립트 글자(true)로 이어 붙인다."""
     s = settings
     text = f"{wav_sha256}{s['model_id']}{s['language_code']}{'true' if s['diarize'] is True else 'false' if s['diarize'] is False else s['diarize']}" \
            f"{s['num_speakers']}{s['timestamps_granularity']}"

@@ -181,7 +181,7 @@ function normalizedLocalizations(item) {
 // 같은 영상의 「읽기 → 병합 → 쓰기」는 한 번에 하나만: 프로세스 안은 Promise 줄, 프로세스 사이는 임시 폴더의 파일 잠금.
 const localizationQueue = new Map();
 async function withVideoLock(videoId, fn) {
-  const { withFileLock } = await import('../../라디오제작/lib/공용.mjs');
+  const { withFileLock } = await import('../파일잠금.mjs');
   const lock = path.join(os.tmpdir(), `yt-loc-${String(videoId).replace(/[^\w-]/g, '_')}.lock`);
   const run = (localizationQueue.get(videoId) || Promise.resolve()).catch(() => {})
     .then(() => withFileLock(lock, 'youtube-localizations', fn, { retryMs: 50, maxWaitMs: 2 * 60 * 1000, checkPid: true }));

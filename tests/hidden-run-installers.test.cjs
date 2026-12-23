@@ -28,7 +28,6 @@ const PS1_FILES = [
   'tools/수집서버/받기예약.ps1',
   'tools/자동화서버/받기예약.ps1',
   'tools/복원/GCS백업예약설치.ps1',
-  'tools/라디오제작/자동예약.ps1',
   'tools/영업자동화/예약설치.ps1',
   'tools/클로드예약/예약설치.ps1',
   'tools/sns댓글소통/틱톡예약설치.ps1',
@@ -127,7 +126,6 @@ function createIsolatedOpsEnv(t, { useRealRustExe = false } = {}) {
     'tools/수집서버/받기.cjs',
     'tools/자동화서버/받기.cjs',
     'tools/복원/GCS백업.mjs',
-    'tools/라디오제작/자동실행.mjs',
     'tools/영업자동화/cli.mjs',
     'tools/클로드예약/실행.js',
     'tools/sns댓글소통/틱톡소통.js',
@@ -456,7 +454,7 @@ function runnerPath(ops) {
   return path.join(ops, 'tools', '클로드예약', '실행.js');
 }
 
-test('소유 판정 호환(GA2 · GA3 · GA9): 수집서버 · 라디오제작 · 영업자동화 스크립트 검증', async (t) => {
+test('소유 판정 호환(GA2 · GA3 · GA9): 수집서버 · 영업자동화 스크립트 검증', async (t) => {
   if (process.platform !== 'win32') { t.skip('Windows 전용'); return; }
 
   await t.test('수집서버/받기예약.ps1 (pwsh): Rust · 레거시 Python 모두 인정하고 변조 인자 거절', (st) => {
@@ -481,31 +479,6 @@ Write-Output ('@@JSON@@' + ([ordered]@{ mode = $exp.Mode; rustOwned = [bool](Tes
     if (rc.error?.code === 'ENOENT') { st.skip('pwsh.exe가 없어 건너뜀'); return; }
     assert.equal(rc.status, 0, `${rc.stdout}\n${rc.stderr}`);
     const obj = JSON.parse(rc.stdout.split(/\r?\n/).find((l) => l.startsWith('@@JSON@@')).slice('@@JSON@@'.length));
-    assert.deepEqual(obj, { mode: 'rust', rustOwned: true, pyOwned: true, badOwned: false, evilOwned: false });
-  });
-
-  await t.test('라디오제작/자동예약.ps1 (pwsh): Rust · 레거시 Python 모두 인정하고 변조 인자 거절', (st) => {
-    const dir = mkTmp(st);
-    const localApp = path.join(dir, 'local');
-    const ops = path.join(dir, 'ops');
-    const rustExe = path.join(localApp, 'SYNK', 'hidden-run', 'synk-hidden-run.exe');
-    fs.mkdirSync(path.dirname(rustExe), { recursive: true });
-    fs.writeFileSync(rustExe, 'fake-exe');
-
-    const radioScript = path.join(REPO, 'tools', '라디오제작', '자동예약.ps1');
-    const radioPs = `
-. ${psQuote(radioScript)}
-$exp = Get-ExpectedAction -Ops ${psQuote(ops)} -LocalAppData ${psQuote(localApp)}
-$rustTask = [pscustomobject]@{ TaskPath = $taskFolder; TaskName = $name; Description = $description; Actions = @([pscustomobject]@{ Execute = $exp.Execute; Arguments = (Get-TaskArguments $exp); WorkingDirectory = $exp.WorkingDirectory }) }
-$pyTask = [pscustomobject]@{ TaskPath = $taskFolder; TaskName = $name; Description = $description; Actions = @([pscustomobject]@{ Execute = $exp.PythonExecute; Arguments = ('-X utf8 -B "{0}" --한도 9600 "{1}"' -f $exp.Runner, $exp.Worker); WorkingDirectory = $exp.WorkingDirectory }) }
-$badTask = [pscustomobject]@{ TaskPath = $taskFolder; TaskName = $name; Description = $description; Actions = @([pscustomobject]@{ Execute = $exp.Execute; Arguments = ('--한도 999 "{0}"' -f $exp.Worker); WorkingDirectory = $exp.WorkingDirectory }) }
-$evilExeTask = [pscustomobject]@{ TaskPath = $taskFolder; TaskName = $name; Description = $description; Actions = @([pscustomobject]@{ Execute = 'C:\\evil\\synk-hidden-run.exe'; Arguments = (Get-TaskArguments $exp); WorkingDirectory = $exp.WorkingDirectory }) }
-Write-Output ('@@JSON@@' + ([ordered]@{ mode = $exp.Mode; rustOwned = [bool](Test-OwnedTask $rustTask $exp); pyOwned = [bool](Test-OwnedTask $pyTask $exp); badOwned = [bool](Test-OwnedTask $badTask $exp); evilOwned = [bool](Test-OwnedTask $evilExeTask $exp) } | ConvertTo-Json -Compress))
-`;
-    const rr = runPsEncoded('pwsh.exe', radioPs);
-    if (rr.error?.code === 'ENOENT') { st.skip('pwsh.exe가 없어 건너뜀'); return; }
-    assert.equal(rr.status, 0, `${rr.stdout}\n${rr.stderr}`);
-    const obj = JSON.parse(rr.stdout.split(/\r?\n/).find((l) => l.startsWith('@@JSON@@')).slice('@@JSON@@'.length));
     assert.deepEqual(obj, { mode: 'rust', rustOwned: true, pyOwned: true, badOwned: false, evilOwned: false });
   });
 
@@ -664,12 +637,11 @@ foreach ($item in $items) {
     }
   });
 
-  await t.test('pwsh 전환 설치기 2종 전수 dry-run (수집서버 · 라디오제작, Rust=0 및 LEGACY=1)', (st) => {
+  await t.test('pwsh 전환 설치기 dry-run (수집서버, Rust=0 및 LEGACY=1)', (st) => {
     const probePwsh = spawnSync('pwsh.exe', ['-NoProfile', '-Command', '1'], { windowsHide: true });
     if (probePwsh.error?.code === 'ENOENT') { st.skip('pwsh.exe가 없어 건너뜀'); return; }
     const pwshTargets = [
       { rel: 'tools/수집서버/받기예약.ps1', args: '' },
-      { rel: 'tools/라디오제작/자동예약.ps1', args: '' },
     ];
     for (const mode of ['0', '1']) {
       const env = { ...process.env, LOCALAPPDATA: iso.localAppData, SYNK_HIDDEN_RUN_LEGACY: mode };

@@ -8,20 +8,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectMedia } from '../tools/영상사전검사.mjs';
-import { wavHeader } from '../tools/라디오제작/lib/공용.mjs';
-import { spatializeRadioAudio } from '../tools/라디오제작/lib/음향입체화.mjs';
-import { scanWav, analyzeBoredomMap } from '../tools/라디오제작/lib/지루함지도.mjs';
 
 const require = createRequire(import.meta.url);
 const gate = require('../tools/media-gate-rs/native.cjs');
 const gateBin = process.env.SYNK_MEDIA_GATE_BIN || require('../tools/media-gate-rs/install.cjs').defaultInstallPath();
-const radioBin = process.env.SYNK_RADIO_RENDER_BIN || require('../tools/synkbrief-radio-render/install.cjs').defaultInstallPath();
 const auto = value => !value?.trim() || value.trim().toLowerCase() === 'auto';
 const gateAuto = auto(process.env.SYNK_CORTEX_NATIVE) && auto(process.env.SYNK_MEDIA_GATE_ENGINE);
 const gateNative = { skip: gateAuto && !fs.existsSync(gateBin) && 'Install synk-media-gate' };
-// 라디오의 출력 해시도 미디어 게이트로 직접 대조한다.
-const radioNative = { skip: gateAuto && auto(process.env.SYNK_RADIO_RENDER_ENGINE) &&
-  (gateNative.skip || (!fs.existsSync(radioBin) && 'Install synk-radio-render')) };
 const gaps = require('../tools/소리빈자리.js');
 const composition = require('../tools/한구성.js');
 const homage = require('../tools/오마주.js');
@@ -38,6 +31,13 @@ const mode = v => { process.env.SYNK_CORTEX_NATIVE = v; };
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const ff = args => execFileSync(process.env.SYNK_FFMPEG_EXE || 'ffmpeg', ['-v', 'error', '-nostdin', ...args], { windowsHide: true, maxBuffer: 16 << 20 });
 const withoutEngine = ({ engine, ...data }) => data;
+function wavHeader(dataBytes, { channels, sampleRate }) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + dataBytes, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(channels, 22); h.writeUInt32LE(sampleRate, 24); h.writeUInt32LE(sampleRate * channels * 2, 28);
+  h.writeUInt16LE(channels * 2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(dataBytes, 40);
+  return h;
+}
 function wav(name, rate, channels, n, sample) {
   const buf = Buffer.alloc(n * channels * 2);
   for (let i = 0; i < n; ++i) for (let c = 0; c < channels; ++c) buf.writeInt16LE(sample(i, c), (i * channels + c) * 2);
@@ -199,51 +199,16 @@ print(json.dumps([g.잔상재기(p,[(0,1,None),(1,2,None)],{"초":3}),g.둘레�
   assert.equal(rust[0].걸림[0].구간시작, 0);
 });
 
-test('화자 겹침, 역상, 페이드, 리미터, 청크 경계와 11025 Hz 지루함 지도', radioNative, () => {
-  for (const [rate, channels] of [[48000, 2], [11025, 1]]) {
-    const file = wav('라디오' + rate, rate, channels, rate * 24 + 17, (i, c) => {
-      if (i > rate * 10 && i < rate * 21) return 0;
-      const x = Math.round(Math.sin(i / 9) * (i < rate * 3 ? 32767 : 8000));
-      return c && i < rate * 4 ? -x : c && i < rate * 6 ? 0 : x;
-    });
-    const segments = [[0, 3.1, 'B'], [3, 4.4, 'A'], [4.6, 7, 'A'], [7, 8, 'C'], [8, 24, 'B']]
-      .map(([startSec, endSec, speaker]) => ({ startSec, endSec, speaker }));
-    const render = v => {
-      mode(v);
-      const outPath = path.join(tmp, v + rate + '.wav');
-      const result = spatializeRadioAudio({ wavPath: file, segments, outPath, workDir: tmp });
-      assert.equal(result.outSha256, digest(outPath));
-      const scan = scanWav(file);
-      const map = analyzeBoredomMap({ sentences: [], windowSec: 10, wavPath: file });
-      return { result, scan, map, bytes: fs.readFileSync(outPath), hash: gate.hash(file) };
-    };
-    const js = render('off'), rust = render('require');
-    assert.ok([rust.result, rust.result.before, rust.result.after, rust.scan, rust.map].every(r => r.engine === 'rust'));
-    assert.deepEqual(withoutEngine(rust.result.before), withoutEngine(js.result.before));
-    assert.deepEqual(withoutEngine(rust.scan), withoutEngine(js.scan));
-    assert.deepEqual(withoutEngine(rust.map), withoutEngine(js.map));
-    assert.equal(rust.hash, js.hash);
-    assert.equal(rust.hash, digest(file));
-    assert.equal(rust.bytes.length, js.bytes.length);
-    assert.deepEqual(rust.bytes.subarray(0, 44), js.bytes.subarray(0, 44));
-    let max = 0;
-    for (let i = 44; i < js.bytes.length; i += 2) max = Math.max(max, Math.abs(js.bytes.readInt16LE(i) - rust.bytes.readInt16LE(i)));
-    assert.ok(max <= 1, '최대 오차 ' + max);
-  }
-});
-
 test('미설치 auto 폴백과 require 실패', () => {
   const file = wav('switch', 8000, 1, 8000, () => 0);
-  const vars = ['SYNK_MEDIA_GATE_BIN', 'SYNK_RADIO_RENDER_BIN'];
+  const vars = ['SYNK_MEDIA_GATE_BIN'];
   const old = vars.map(k => process.env[k]);
   try {
     for (const k of vars) process.env[k] = path.join(tmp, 'missing');
     mode('auto');
     assert.equal(gaps.analyze(file).engine, 'js');
-    assert.equal(scanWav(file).engine, 'js');
     mode('require');
     assert.throws(() => gaps.analyze(file));
-    assert.throws(() => scanWav(file));
   } finally {
     vars.forEach((k, i) => { if (old[i] === undefined) delete process.env[k]; else process.env[k] = old[i]; });
   }
