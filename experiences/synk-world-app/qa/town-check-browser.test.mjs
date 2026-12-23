@@ -280,10 +280,12 @@ test('동기화를 켠 학습자: 시트를 연 직후 시작해도 30초 규칙
 });
 
 // 싱크타운의 첫 가게 캠퍼스 카페(12-05). 누를 단추는 카페의 자동 진행(cafe-next-click.mjs)이 고르고, 실제 마우스로 누른다.
+// 소리 장치가 없거나 바쁜 PC에서 브라우저가 스스로 남기는 글이다. 화면의 잘못이 아니다(seoul-road-browser-fixture.mjs와 같다).
+const DEVICE=/AudioContext encountered an error from the audio device/;
 test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도, 같은 계정의 다른 기기(브라우저 프로필)에서 열어도 하던 자리에서 이어지고, 다른 계정과 섞이지 않고, 말한 대화가 계정 학습 기록에 남는다. 화면 언어는 앱 언어로 열고, 카페 안에서 고른 말이 다시 열어도 남으며, 앱 언어를 바꾸면 다시 앱 언어를 따른다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)',{timeout:480000,skip:skip||STAGE==='전'&&'바뀌기 전 판에는 이 화면이 없다'},async t=>{
  const shots=process.env.SYNK_TOWN_CHECK_SHOTS||fs.mkdtempSync(path.join(os.tmpdir(),'synk-town-check-shots-'));
  const s=await scenario(t,{sync:true,shots,tag:'cafe'}),{page}=s,problems=[];
- const watch=p=>p.on('console',message=>{if(message.type()==='error'&&!message.location().url.includes('/synk-personal'))problems.push(message.text());});watch(page);
+ const watch=p=>p.on('console',message=>{if(message.type()==='error'&&!DEVICE.test(message.text())&&!message.location().url.includes('/synk-personal'))problems.push(message.text());});watch(page);
  const doorOf=p=>p.getByRole('button',{name:'캠퍼스 카페 문 열기'}),cafeOf=p=>p.frameLocator('#panel-content .game-frame'),door=doorOf(page),cafe=cafeOf(page);
  // 그 기기 본판(카페 저장 열쇠)의 글과 그 안의 상태.
  const kept=(p=page,id=A)=>p.evaluate(key=>localStorage.getItem(key),saveKeyFor(id)),saved=async(p=page,id=A)=>JSON.parse(await kept(p,id)||'null')?.state??null;
@@ -378,7 +380,7 @@ test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고
 test('계정 서버가 카페 칸을 아직 받지 않으면 카페는 지금처럼 이 기기에만 저장하고, 싱크타운 시트가 그렇게 알린다(390·1440 캡처)',{timeout:300000,skip:skip||STAGE==='전'&&'바뀌기 전 판에는 이 화면이 없다'},async t=>{
  const shots=process.env.SYNK_TOWN_CHECK_SHOTS||fs.mkdtempSync(path.join(os.tmpdir(),'synk-town-check-shots-'));
  const s=await scenario(t,{sync:true,cafeKey:false,shots,tag:'cafelocal'}),{page}=s,problems=[];
- page.on('console',message=>{if(message.type()==='error'&&!message.location().url.includes('/synk-personal'))problems.push(message.text());});
+ page.on('console',message=>{if(message.type()==='error'&&!DEVICE.test(message.text())&&!message.location().url.includes('/synk-personal'))problems.push(message.text());});
  const door=page.getByRole('button',{name:'캠퍼스 카페 문 열기'}),cafe=page.frameLocator('#panel-content .game-frame');
  const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'null')?.state??null,saveKeyFor(A));
  s.gate.allowed=true;await openTown(page);await door.click();await cafe.locator('[data-k="openShop"]').waitFor();

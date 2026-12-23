@@ -189,6 +189,8 @@ test('계정 모드 WORLD의 「TOPIK II 쓰기 연습」: 목록·51·53·54·�
   async function focusRegressions(){
    const key=`synk.world.writing.v1:${A}`;
    const stored=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+   // 사건의 시각은 브라우저 시계로 찍힌다. 시험 쪽 시계로 재면 두 시계가 몇 밀리초만 어긋나도 방금 적힌 결과가 「아직 오지 않은 일」로 빠진다(12-22).
+   const pageNow=()=>page.evaluate(()=>Date.now()),needOf=async focus=>focusNeed(focus,{now:await pageNow()}).kind,weightsOf=async focus=>drillWeights(focus,{now:await pageNow()});
    // 기존 페이지는 pagehide 때 저장한다. 먼저 지우면 그 저장이 되살리므로 다음 문서 초기화 때만 지운다.
    const resetFlag='writing-qa-reset';
    await page.addInitScript(({key,flag})=>{if(sessionStorage.getItem(flag)==='1'){localStorage.removeItem(key);sessionStorage.removeItem(flag);}},{key,flag:resetFlag});
@@ -196,24 +198,24 @@ test('계정 모드 WORLD의 「TOPIK II 쓰기 연습」: 목록·51·53·54·�
    await reset();await write53('w53-resale',FORMAL);
    for(const text of ['왜 증가할까? 무엇인가? 무엇을 하자.','다. 다. 다.','이용자는 늘었다. 그래서 많다. 여전히 증가하니까.']){
     await write53('w53-study-ways',text);assert.equal(await card(),null,'불충분한 문장은 완료 카드가 없다');
-    assert.equal(focusNeed((await stored()).focus).kind,'retry','아직 고치는 중이다');
+    assert.equal(await needOf((await stored()).focus),'retry','아직 고치는 중이다');
    }
-   checks.focusInvalidEvidence={card:await card(),need:focusNeed((await stored()).focus).kind};
+   checks.focusInvalidEvidence={card:await card(),need:await needOf((await stored()).focus)};
    await record('1440-focus-invalid-evidence');
    await reset();
    for(const text of [FORMAL,PLAIN,FORMAL,PLAIN])await write53('w53-resale',text);
    const corrected=(await stored()).focus;
    assert.deepEqual(corrected.events.map(e=>e.kind),['found','helped','retry','helped']);
-   assert.equal(await card(),'helped');assert.equal(corrected.events.at(-1).kind,'helped');assert.equal(focusNeed(corrected).kind,'assisted');
-   await start();await openWriting();assert.equal(focusNeed((await stored()).focus).kind,'assisted','새로 고침 뒤도 고친 결과');
-   checks.focusCorrectAgain={kinds:corrected.events.map(e=>e.kind),need:focusNeed(corrected).kind};
+   assert.equal(await card(),'helped');assert.equal(corrected.events.at(-1).kind,'helped');assert.equal(await needOf(corrected),'assisted');
+   await start();await openWriting();assert.equal(await needOf((await stored()).focus),'assisted','새로 고침 뒤도 고친 결과');
+   checks.focusCorrectAgain={kinds:corrected.events.map(e=>e.kind),need:await needOf(corrected)};
    await reset();await write53('w53-resale',FORMAL);await write53('w53-study-ways',PLAIN);
    // 같은 결과의 연속 중복은 합쳐지므로, 다른 길이의 답안을 점검해 실제 사건 상한을 지난다.
    for(let i=0;i<24;i++)await write53('w53-clinic',FORMAL+' 이용자는 늘었다.'.repeat(i%2));
    await start();await openWriting();await write53('w53-resale',PLAIN);
    const retained=(await stored()).focus;
    assert.equal(retained.events.length,20);assert.equal(await card(),'helped');assert.ok(retained.exposed['w53-resale']);
-   assert.equal(focusNeed(retained).kind,'assisted');checks.focusRetainedHelp={events:retained.events.length,card:await card(),exposed:!!retained.exposed['w53-resale']};
+   assert.equal(await needOf(retained),'assisted');checks.focusRetainedHelp={events:retained.events.length,card:await card(),exposed:!!retained.exposed['w53-resale']};
    await scrollTo('#panel-content [data-ww-focus-card]');await record('1440-focus-retained-help');
    const pool=drillPool(opened.items),seenCard=async()=>{const text=(await page.locator('#panel-content .ww-focus-sentence').textContent()).trim();const found=pool.find(c=>c.text===text);assert.ok(found,text);return found;};
    const enter=async()=>{await page.locator('#panel-content [data-ww-focus-go]').click();await page.waitForSelector('#panel-content .ww-focus-sentence');};
@@ -226,7 +228,7 @@ test('계정 모드 WORLD의 「TOPIK II 쓰기 연습」: 목록·51·53·54·�
    }
    assert.deepEqual(['formal','polite','plain'].map(bin=>firstDeck.filter(c=>c.bin===bin).length),[4,1,1]);
    assert.equal((await stored()).log.length,1,'카드 6장 선택은 쓰기 과제 6회로 세지 않는다');
-   assert.equal(drillWeights((await stored()).focus).formal,0);assert.equal(drillWeights((await stored()).focus).polite,1);
+   assert.equal((await weightsOf((await stored()).focus)).formal,0);assert.equal((await weightsOf((await stored()).focus)).polite,1);
    await page.locator('[data-ww-drill-again]').click();assert.equal((await seenCard()).bin,'polite','틀린 -아요 유형을 다음 판의 맨 앞에');
    await start();await openWriting();await page.locator('[data-ww-focus-summary] [data-ww-focus-go]').click();
    assert.equal((await seenCard()).bin,'polite','유형별 정오는 새로 고침 뒤에도 반영');

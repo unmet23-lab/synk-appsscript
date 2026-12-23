@@ -253,7 +253,8 @@ test('계정 모드 WORLD 내 계정 시트의 「이번 주 과제」: 주차·
    assert.equal(await card.locator('.ws-hw-count').textContent(),'5문항 중 3문항을 골랐어요. 다섯 문항을 모두 고르면 낼 수 있어요.');
    assert.equal(await card.locator('.ws-hw-reading .ws-hw-send').isDisabled(),true);
    const draft=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'null'),`synk.world.homework.v1:${A}:${C}:R4`);assert.deepEqual(draft.answers,{'R4-1':2,'R4-2':1,'R4-3':3});
-   const dots=()=>card.locator('.ws-hw-reading').evaluate(el=>[...el.querySelectorAll('.ws-hw-option')].filter(o=>getComputedStyle(o,'::after').content!=='none').length);
+   // 칸을 잡은 뒤 시트가 다시 그려지면 떼어진 칸의 content는 빈 글이라 스무 칸이 모두 점으로 세어진다(12-22). 지금 화면의 칸을 한 번에 잰다.
+   const dots=()=>page.evaluate(()=>{const options=[...document.querySelectorAll('#world-classroom-homework .ws-hw .ws-hw-reading .ws-hw-option')];if(options.length!==20)throw Error('읽기 보기 칸이 20이 아니다: '+options.length);return options.filter(o=>getComputedStyle(o,'::after').content!=='none').length;});
    assert.equal(await dots(),0,'내기 전에는 고른 보기에 정답·오답 점이 없다(흰 바탕만)');
    await record(tag,'reading');
    // 3) 다섯 문항을 고르고 낸다 → 정답·근거(정답 자료는 낸 뒤에 읽는다)
