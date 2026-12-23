@@ -1,7 +1,7 @@
-// 아르곤 웹 — Gemini 웹 「카본」 · 사고 수준 하위 메뉴의 가장 높은 단계(11-11 「전부 카본(max)」, 그 전은 「4 Argon」 높음. 맹검이 사라진 뒤 한 번 다시 보낼 때만 JOB.수준 「보통」 — 12-05) 새 대화에 파일(사진 · 글 · 영상)을 올리고 지시문을 보내 답을 파일로 받는 ego 페이지 스크립트.
+// 카본 웹 — Gemini 웹 「카본」 · 사고 수준 하위 메뉴의 가장 높은 단계(11-11 「전부 카본(max)」. 맹검이 사라진 뒤 한 번 다시 보낼 때만 JOB.수준 「보통」 — 12-05) 새 대화에 파일(사진 · 글 · 영상)을 올리고 지시문을 보내 답을 파일로 받는 ego 페이지 스크립트.
 // 부르는 쪽이 tools/아르곤웹.js 페이지글()로 globalThis.JOB과 판단 함수(글정규화 · 대화견주기 · 표시풀까 …, 시험은 그쪽)를 앞에 붙여
 // `ego-browser nodejs` 표준 입력으로 돌린다(한글 경로는 -e import가 안 된다):
-//   tools/아르곤웹.js(사진 · 지시문 검수 — 공용 차례를 잡고 부른다) · tools/오마주.js 아르곤(원본 영상 첫 분석).
+//   tools/아르곤웹.js(사진 · 지시문 검수 — 공용 차례를 잡고 부른다) · tools/오마주.js 카본(원본 영상 첫 분석).
 //   JOB = { mode: "보내기" | "읽기" | "확인", files, prompt, out, shots, u, account, space, profile, head, mark, unsentMark, claimed, twins,
 //           releaseAfterMs, failShot, sentWaitSec, answerMin, upload?, 표식?, 답기다림? }
 // 12-17 답기다림: 부르는 쪽이 준 경로에 답 기다림이 시작될 때 한 번 파일을 쓴다 — 부르는 쪽은 그것을 보고 이 PC의 ego 자리를 돌려준다(아래 답기다림알림).
@@ -37,7 +37,7 @@ const shots = J.shots || out.replace(/[\\/][^\\/]*$/, "");
 const space = J.space || "synk-argon-web-p7";
 const profile = J.profile || "Profile 7"; // 11-11 다시 로그인 뒤 Profile 7(tools/아르곤웹.js 기본프로필) — 공간을 처음 만들 때만 넘긴다 — 같은 이름 공간이 있으면 그 프로필이 이것과 같은지만 본다
 const account = J.account || "";
-const head = J.head || "아르곤 답";
+const head = J.head || "카본 답";
 const mark = J.mark || `${out}.보냄.json`;
 const unsentMark = J.unsentMark || mark.replace(/\.보냄\.json$/, ".안보내짐.json");
 const failShot = J.failShot || `${shots}/${out.split(/[\\/]/).pop().replace(/\.[^.]+$/, "")}_실패.png`;

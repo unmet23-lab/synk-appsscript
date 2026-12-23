@@ -50,7 +50,7 @@ test('작업 파일 — 경로는 작업 폴더 기준, promptFile, 기본값(sh
   assert.equal(j.out, path.join(dir, '답.md'));
   assert.equal(j.shots, dir);
   assert.equal(j.space, 웹.기본공간);
-  assert.equal(j.head, '아르곤 답');
+  assert.equal(j.head, '카본 답');
   assert.deepEqual(웹.작업문제(j), []);
   // --공간은 작업 파일보다 앞선다
   assert.equal(웹.작업읽기(f, { 공간: 'pulse-idol-argon-check' }).space, 'pulse-idol-argon-check');

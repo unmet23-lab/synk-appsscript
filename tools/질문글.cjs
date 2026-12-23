@@ -188,7 +188,7 @@ function 지시짜기({ 역할, 줄, 지시, 근거, 앞글 = [], 원고 = '', �
 function 웹답풀기(글, 판 = 판들.네이버) {
   const 이름표 = [...판.머리, 판.본문표, ...(판.꼬리 ? [판.꼬리] : [])];
   let t = 글.replace(/\r\n/g, '\n')
-    .replace(/^# 아르곤 답[^\n]*\n/, '').replace(/^대화: [^\n]*\n/m, '').replace(/^올린 것: [^\n]*\n/m, '');
+    .replace(/^# (?:카본|아르곤) 답[^\n]*\n/, '').replace(/^대화: [^\n]*\n/m, '').replace(/^올린 것: [^\n]*\n/m, '');
   t = t.split('\n').map((줄) => 줄.replace(/[  ]+$/, ''))
     .filter((줄) => !/^\s*근거\.txt\s*$/.test(줄) && 줄 !== 'Gemini의 응답').join('\n');
   t = t.replace(/\n\.(\n|$)/g, '.$1').replace(/\n\. (?=\S)/g, '. ').replace(/\n (?=\S)/g, ' ')
@@ -262,7 +262,7 @@ function 웹답풀기(글, 판 = 판들.네이버) {
 function 답꺼내기(글, 판 = 판들.네이버) {
   let t = 글.replace(/^\uFEFF/, '');
   try { const j = JSON.parse(t); if (j && typeof j.text === 'string') t = j.text; } catch { /* 글 그대로 */ }
-  if (/^# 아르곤 답/.test(t)) t = 웹답풀기(t, 판);
+  if (/^# (?:카본|아르곤) 답/.test(t)) t = 웹답풀기(t, 판);
   return `${t.replace(/\r\n/g, '\n').replace(/^\s*```[a-z]*\n|\n```\s*$/g, '').trim()}\n`;
 }
 

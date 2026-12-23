@@ -67,7 +67,7 @@ def 판의컷(seq, 판id, 판컷=None):
 
 # ───────── 표 검사(콘티 단계) ─────────
 def 표빈칸(seq, r):
-    """실내 · 실외 어느 쪽도 안 적은 컷을 센다 — 한 컷에만 적고 나머지를 깜빡하면 아무 말 없이 지나가던 구멍(11-09 아르곤). 막지 않고 알린다."""
+    """실내 · 실외 어느 쪽도 안 적은 컷을 센다 — 한 컷에만 적고 나머지를 깜빡하면 아무 말 없이 지나가던 구멍(11-09 카본). 막지 않고 알린다."""
     det = seq.get("detail", [])
     빈 = [d["cut"] for d in det if not d.get("실내") and not d.get("실외")]
     if det and 빈 and len(빈) < len(det):
@@ -424,7 +424,7 @@ def 소리봉우리(path, t, 앞=1.5, 뒤=0.4):
     if 줄 is None: return None
     db, tt = 줄
     base = db[(tt >= max(0.0, t - 앞)) & (tt <= t - 0.3)]; peak_zone = (tt >= t - 0.5) & (tt <= t + 뒤)
-    if not len(base): base = db[(tt >= t + 0.6) & (tt <= t + 2.0)]   # 영상 첫머리(t < 0.3초)의 소리는 사건 뒤 조용한 자리를 바탕으로(아르곤)
+    if not len(base): base = db[(tt >= t + 0.6) & (tt <= t + 2.0)]   # 영상 첫머리(t < 0.3초)의 소리는 사건 뒤 조용한 자리를 바탕으로(카본)
     if not len(base) or not peak_zone.any(): return None
     k = int(np.argmax(np.where(peak_zone, db, -999))); 바탕 = max(float(np.median(base)), -70.0)
     # 시작: 봉우리에서 거슬러 올라가 바탕 + 6dB를 처음 넘은 창(두 번 노크면 큰 둘째가 아니라 첫째 앞머리)

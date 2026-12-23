@@ -13,7 +13,7 @@ const A = require('./src/app.js');
 const T4 = require('../lab-topik4/src/copy.js');
 
 const FORM_PAGE_OPTIONS = {
-  // 홈페이지 문의 구글 폼(2026-10-23 현행 분류)의 최종 선택지 글. experiences/lab-topik4/app.test.js · ub-korea/app.test.js와 같은 목록.
+  // 홈페이지 문의 구글 폼(2026-10-23 현행 분류)의 최종 선택지 글. experiences/lab-topik4/app.test.js와 같은 목록.
   type: ['LAB · 한국어 교육', 'SHIFT · 학교·기업·기관 AI 강의', 'SHIFT · AI 강사·진로 강사 에이전시', 'SHIFT · AI 업무 자동화', 'PATH · 유학·취업 연계', 'PULSE · 제작 협업·작품 이용·광고', '출시 소식 문의'],
   consent: ['위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.'],
 };

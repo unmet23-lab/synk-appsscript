@@ -15,12 +15,12 @@
  *
  * 분해: 원본을 git 밖 <공용 작업본>/.tmp/오마주/<원본 ID>/에 받는다(유튜브 · 틱톡은 yt-dlp — H.264 + AAC를 먼저 고른다.
  *   릴스는 로그인 벽이라 tools/수요스캔/릴스읽기.mjs가 받은 mp4를 주고 --주소에 릴스 주소). 길이 · 크기 · 컷 시작 초(0.1초마다 이웃 장면 상관) ·
- *   한 구성 구간(tools/한구성.js) · 0.25초 소리 크기를 재고, 첫 3초(0.5초마다) · 컷마다 가운데 장면 묶음, 아르곤 첫 분석 지시문을 같은 폴더에 둔다.
+ *   한 구성 구간(tools/한구성.js) · 0.25초 소리 크기를 재고, 첫 3초(0.5초마다) · 컷마다 가운데 장면 묶음, 카본 첫 분석 지시문을 같은 폴더에 둔다.
  *   --편을 주면 그 편 폴더에 오마주.json(원본 주소 · 숫자 · 컷 시작 초만)을 쓰고 기획.md에 붙일 컷표 뼈대를 찍는다.
  *   원본의 영상 · 소리 · 말 · 화면 글은 저장소에 넣지 않는다(공개 저장소) — 오마주.json과 컷표에는 초와 우리 말로 쓴 구조만 둔다.
  *   12-07부터 tools/미디어지문.js로 소리까지 재 측정.json에 전체 지문을, 오마주.json 「소리악보」에 숫자 · 초 · 태그 갈래 수만 둔다(--지문없음이면 건너뜀,
  *   --보컬분리면 목소리를 뺀 바탕 갈래로 효과음을 듣는다). 못 재도 분해는 그대로 끝난다.
- * 아르곤: 분해 폴더의 원본(소리째)을 Gemini 웹 「카본」 · 사고 수준 가장 높은 단계(11-11부터, 고르기는 아르곤웹.mjs) 새 대화에 올려 지시문을 보내고 답을 받는다. 같은 계정을 여러
+ * 카본: 분해 폴더의 원본(소리째)을 Gemini 웹 「카본」 · 사고 수준 가장 높은 단계(11-11부터, 고르기는 아르곤웹.mjs) 새 대화에 올려 지시문을 보내고 답을 받는다. 같은 계정을 여러
  *   세션이 쓰므로 먼저 `python synk-vendor/_공용차례/차례.py gemini 기다리기 <이름> <할 일>`로 차례를 잡고 --u · --계정에 `계정`이 준 그 줄의
  *   번호와 계정 이름을 준다(「gemini-a 77yuhbs https://gemini.google.com/u/1/」 → --u 1 --계정 77yuhbs — 화면의 계정 표시와 다르면 멈춘다).
  *   둘 다 빼면 a 줄(11-11부터 ego Profile 7의 /u/2 · 77yuhbs — 11-07~10은 Profile 2의 /u/1)이다.
@@ -241,7 +241,7 @@ const 안전이름 = (x) => String(x).replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0
 
 function download(src, dir) {
   const ytdlp = process.env.SYNK_YTDLP || 'yt-dlp';
-  // 아르곤은 AV1 원본의 소리를 못 받는다(10-25 현장노트 gemini_사진) — H.264 + AAC를 먼저 고른다.
+  // 카본은 AV1 원본의 소리를 못 받는다(10-25 현장노트 gemini_사진) — H.264 + AAC를 먼저 고른다.
   const fmt = 'bv*[vcodec^=avc1][height<=1920]+ba[acodec^=mp4a]/b[ext=mp4][vcodec^=avc1]/bv*[height<=1920]+ba/b';
   const r = spawnSync(ytdlp, ['--ignore-config', '--no-playlist', '--no-progress', '-f', fmt, '--merge-output-format', 'mp4', '--write-info-json',
     '-o', path.join(dir, '원본.%(ext)s'), src.주소], { encoding: 'utf8', windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, maxBuffer: 64 * 1024 * 1024 });
@@ -256,7 +256,7 @@ function download(src, dir) {
   return { file, meta };
 }
 
-// 아르곤에 올릴 판 — H.264 + AAC가 아니면 다시 담는다
+// 카본에 올릴 판 — H.264 + AAC가 아니면 다시 담는다
 function forArgon(dir, info) {
   const src = path.join(dir, '원본.mp4');
   if (info.영상코덱 === 'h264' && (!info.소리코덱 || info.소리코덱 === 'aac')) return src;
@@ -302,7 +302,7 @@ const 칸장면 = (starts, 길이) => 칸들(starts, 길이).map(({ s, e }, i) =
 // 원본에서 4초 넘게 이어진 한 구성(올리기 전 검사 ⑬이 같은 자리의 우리 구성을 「확인할 것」으로 내린다)
 const 긴구성 = (segments, 상한 = 한구성.LIMIT) => segments.filter((x) => x.length > 상한 + 한구성.STEP + 1e-9).map((x) => [x.start, x.end]);
 
-// ── 아르곤 지시문 ──
+// ── 카본 지시문 ──
 
 function argonPrompt(info) {
   return [
@@ -529,7 +529,7 @@ async function astra(id, opts = {}) {
   return { 답파일, 지시문파일, 초: r.초, 계정: r.계정, 시청증거: r.시청증거 };
 }
 
-// ── 명령: 아르곤(ego) ──
+// ── 명령: 카본(ego) ──
 
 function argon(id, opts = {}) {
   const dir = fs.existsSync(id) ? path.resolve(id) : path.join(원본뿌리(), 안전이름(id));
@@ -552,11 +552,11 @@ function argon(id, opts = {}) {
   throw new Error(`카본 ${mode} 실패: ${결과.까닭}`);
 }
 
-// 아르곤 첫 분석 작업 — 원본 영상 하나를 tools/아르곤웹.mjs로 보낸다. 영상은 처리가 길어 답을 15분까지 기다린다.
+// 카본 첫 분석 작업 — 원본 영상 하나를 tools/아르곤웹.mjs로 보낸다. 영상은 처리가 길어 답을 15분까지 기다린다.
 function argonJob(dir, video, prompt) {
   return {
     이름: path.basename(dir), files: [video], prompt, out: path.join(dir, '아르곤_답.md'), shots: dir,
-    head: '아르곤 첫 분석', space: 'synk-homage-argon-p7', failShot: path.join(dir, '아르곤_실패.png'), answerMin: 15,
+    head: '카본 첫 분석', space: 'synk-homage-argon-p7', failShot: path.join(dir, '아르곤_실패.png'), answerMin: 15,
   };
 }
 

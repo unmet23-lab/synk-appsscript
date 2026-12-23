@@ -461,7 +461,9 @@ function makeWorkflowItem(raw, homeDir) {
   };
 }
 
-const WINDOWS_TASK_PATTERN = 'SYNK|synk|Hermes|hermes|Argon|CLI Auto';
+// 이전 예약 이름과 문서 표제도 계속 읽는다.
+const LEGACY_RESEARCH_NAME = 'Argon';
+const WINDOWS_TASK_PATTERN = `SYNK|synk|Hermes|hermes|${LEGACY_RESEARCH_NAME}|CLI Auto`;
 
 /**
  * 작업 스케줄러 COM(Schedule.Service)으로 직접 읽는다. Get-ScheduledTask와 Get-ScheduledTaskInfo를 작업마다 부르는 것보다
@@ -842,7 +844,7 @@ function scanWorkflows(opts) {
   // E. Gemini / 카본 / Antigravity (예비 서버 자동 조사)
   const argonDir = path.join(repoRoot, 'tools', 'argon-schedules');
   const argonPaused = safeReadJson(path.join(argonDir, 'configuration', 'paused.json')) || {};
-  const argonDocRows = tables['회사 서버 예약 — 예비 서버 자동 조사(systemd)'] || tables['회사 서버 예약 — Argon 조사(systemd)'] || [];
+  const argonDocRows = tables['회사 서버 예약 — 예비 서버 자동 조사(systemd)'] || tables[`회사 서버 예약 — ${LEGACY_RESEARCH_NAME} 조사(systemd)`] || [];
   const argonDocMap = new Map(argonDocRows.map((r) => [(r['역할'] || '').trim(), r]));
 
   for (const entry of safeReadDir(path.join(argonDir, 'production-units'))) {

@@ -242,7 +242,7 @@ async function main(argv) {
   try { o = 웹.parseArgs(argv); } catch (e) { console.error(e.message); return 2; }
   const [cmd, ...rest] = o._;
   if (cmd === '보내기' && rest.length) return 돌리기(rest.map((f) => 작업읽기(f, o)), o);
-  console.error('사용: node tools/아르곤스튜디오.js 보내기 <작업.json…> [--역할 <카본검수|기본|…>] [--줄 <c,d…>] [--이름 <차례 이름>] [--모델 <모델 이름>] [--검색] [--덮어쓰기]\n'
+  console.error('사용: node tools/' + path.basename(__filename) + ' 보내기 <작업.json…> [--역할 <카본검수|기본|…>] [--줄 <c,d…>] [--이름 <차례 이름>] [--모델 <모델 이름>] [--검색] [--덮어쓰기]\n'
     + '      작업.json = { files(글 파일), prompt | promptFile, out, head?, answerMin?, 스튜디오?: { 모델, 검색, 사고, 출력 } } — 공개 자료만 보낸다(무료 등급은 검토 · 학습에 쓰일 수 있다)');
   return 2;
 }

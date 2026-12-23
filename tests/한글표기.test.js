@@ -245,7 +245,7 @@ test('README 자동 칸이 json에서 만든 것과 같다', () => {
   // 공용 작업본은 core.autocrlf로 CRLF 체크아웃 — 자동 칸도 본문 줄끝을 따라야 같다(11-11)
   const crlf = 본문.replace(/\r?\n/g, '\r\n');
   assert.strictEqual(도구.README자동칸바꾸기(crlf), crlf, 'CRLF 본문에서 자동 칸 줄끝이 갈렸다');
-  assert.match(본문, /### 아르곤 검수 반영 \(11-11\)/);
+  assert.match(본문, /### 카본 검수 반영 \(11-11\)/);
 });
 
 test('질문지 — 다시 검수는 바뀐 칸만, --전체는 온 표와 낱말 예 20', () => {

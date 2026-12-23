@@ -2,7 +2,6 @@
 resolver = "2"
 members = [
     "media-gate-rs",
-    "synkbrief-radio-render",
     "field-cards-hook",
     "now-hook-bench",
     "record-search",
@@ -23,7 +22,6 @@ members = [
 # Linux CI runs the default set. Windows CI also exercises both Win32 tools with --workspace.
 default-members = [
     "media-gate-rs",
-    "synkbrief-radio-render",
     "field-cards-hook",
     "now-hook-bench",
     "record-search",

@@ -88,7 +88,7 @@ test('막힌 증거 + 대체 눈: 없음 → 고칠 것, GPT가 다 덮으면 �
   const 대체됨 = 편('대체됨', { 맹검못함: '11-09 아르곤 거절' }); 쓰기(대체됨, 관문.기록이름, 막힌P()); 쓰기(대체됨, 관문.대체이름, 대체S(다냄));
   const f1 = aestheticFindings(대체됨, []);
   assert.deepEqual(레벨(f1), ['확인할 것:aesthetic-substitute']);
-  assert.match(f1[0].message, /대체 눈 GPT의 판정을 쓴다\(11-08 눈가림 기각 6\/8\(아르곤 7\/8\)\).*약한 눈/);
+  assert.match(f1[0].message, /대체 눈 GPT의 판정을 쓴다\(11-08 눈가림 기각 6\/8\(카본 7\/8\)\).*약한 눈/);
   assert.equal(aestheticBlock(대체됨, []), null, '예약 큐 · 14시 게시도 같은 판정');
 
   const 대체기각 = 편('대체기각'); 쓰기(대체기각, 관문.기록이름, 막힌P());
@@ -156,7 +156,7 @@ test('낡은 대체: 영상이 바뀌었거나 지금 아르곤 기록보다 먼
   const 먼저 = 편('먼저'); 쓰기(먼저, 관문.기록이름, 막힌P()); 쓰기(먼저, 관문.대체이름, { ...대체S(다냄), 만든때: 때(-600_000) });
   const f = aestheticFindings(먼저, []);
   assert.deepEqual(레벨(f), ['고칠 것:aesthetic-stale']);
-  assert.match(f[0].message, /대체 맹검이 지금 아르곤 기록보다 먼저/);
+  assert.match(f[0].message, /대체 맹검이 지금 카본 기록보다 먼저/);
 });
 
 test('맹검한 영상(「영상」 칸)만 바뀜을 본다 — 언어판 렌더는 원본 맹검을 따르고, 다른 영상을 맹검했으면 고칠 것', (t) => {

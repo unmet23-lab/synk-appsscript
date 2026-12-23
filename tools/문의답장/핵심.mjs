@@ -436,7 +436,7 @@ export const 공통사실 = Object.freeze([
 /**
  * 손님이 거쳐 온 화면이 약속한 것과 지금의 사실(공개 화면과 결정 기록 기준, 2026-12-12 확인).
  * 답장은 이 표와 손님 글에 있는 것만 말한다. 화면이나 결정이 바뀌면 여기를 같은 커밋에서 고친다.
- *   사전예약: experiences/synk-reserve/src/copy.js, 울란바토르: experiences/ub-korea/src/copy.js, 결정 2026-12-12(울란바토르 교실 기각),
+ *   사전예약: experiences/synk-reserve/src/copy.js, 울란바토르: https://synk.im/ub/, 결정 2026-12-12(울란바토르 교실 기각),
  *   유학 비용 확인: experiences/study-cost-check(https://synk.im/study-abroad/check/), 캐스팅북: 위 캐스팅기본글들
  *   솔리오 맞춤 설정 상담: experiences/synk-home-v2/public/shift/solio/ask.mjs의 첫 줄 표시와 그 구역의 글
  */

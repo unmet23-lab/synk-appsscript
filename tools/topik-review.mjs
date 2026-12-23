@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // TOPIK 문항 AI 2중 검수(교원 검수 대체, 2026-10-20 결정). 1차 Claude Opus(Message Batches · 기준 프롬프트 캐시),
 // 2차 카본(Google AI 구독 · 영어·몽골어 해설 역번역), 엇갈리면 Opus가 두 의견을 놓고 판정한다.
-// (카본은 gemini-4-carbon high다. 11-11 전 이름은 아르곤이라 결과 파일 · 상태의 키(argon)는 그대로이고, 화면과 보고서 글만 카본으로 쓴다 — 11-16)
+// (카본은 gemini-4-carbon high다. 호환성을 위해 결과 파일 · 상태의 키(argon)는 그대로이고, 화면과 보고서 글만 카본으로 쓴다 — 11-16)
 // 새 LLM 실행기가 아니다 — 부르는 통로는 tools/lib/클로드키.js(일괄·한 건)와 tools/lib/제미나이구독호출.js 그대로다.
 //
 //   node tools/topik-review.mjs 준비 <이름> [--새 [<묶음…>]] [--새표본 N] [--기존 [<출처…>]] [--출처마다 N] [--표본 N] [--미판정]   검수 묶음(output/topik-review/<이름>/)
@@ -277,7 +277,7 @@ export function writingUnits(rel) {
 // ── 찻집 주문 틀(compose) ─────────────────────────────────────────────
 // 요청 틀 하나(네 판)가 한 단위다. 판마다 값을 바꿔 채운 예 셋까지(빈칸마다 모든 값이 한 번은 나오게)를 보이고, 「같은 걸로」 틀은
 // 앞 손님 말(req-tea 틀을 같은 판으로)을 함께 준다. 정답(축마다 값, 요청하지 않은 축은 null)은 view 밖 answers에 두어
-// 블라인드 풀이와 아르곤에는 보이지 않는다. 반응·단골 줄(요청 아님)은 풀이 없이 기준만 본다.
+// 블라인드 풀이와 카본에는 보이지 않는다. 반응·단골 줄(요청 아님)은 풀이 없이 기준만 본다.
 const TOWN_DATA = path.join(root, 'experiences/synk-town/town/data');
 const TEA_VALUES = Object.freeze({ tea: ['barley', 'yuzu', 'today'], temp: ['warm', 'cold'], sweet: [0, 1, 2] });
 const TEA_LEVELS = ['L1', 'L2', 'L3', 'L4'];
@@ -738,7 +738,7 @@ export function parseClaudeResults(packet, rows) {
   return out;
 }
 
-// ── 2차 아르곤 ─────────────────────────────────────────────────────
+// ── 2차 카본 ─────────────────────────────────────────────────────
 export const ARGON_SCHEMA = { type: 'object', additionalProperties: false, required: ['items', 'seen'],
   properties: { seen: { type: 'array', items: { type: 'string' } }, items: { type: 'array', items: { type: 'object', additionalProperties: false,
     required: ['ref', ...REVIEW_SCHEMA.required, 'backTranslation', 'translation_match'],
@@ -764,7 +764,7 @@ export function argonWritingPrompt(units, rubric = rubricText('writing')) {
     + units.map(unit => `## ref ${unit.ref}\n${JSON.stringify(unit.view, null, 1)}`).join('\n\n') + `\n\n${marker}\n` };
 }
 
-// 찻집 주문 틀: 아르곤은 정답을 보지 않는다(answers는 묶음에 없다) — 풀이와 정답 대조는 이 도구가 한다.
+// 찻집 주문 틀: 카본은 정답을 보지 않는다(answers는 묶음에 없다) — 풀이와 정답 대조는 이 도구가 한다.
 export const ARGON_COMPOSE_SCHEMA = { type: 'object', additionalProperties: false, required: ['items', 'seen'],
   properties: { seen: { type: 'array', items: { type: 'string' } }, items: { type: 'array', items: { type: 'object', additionalProperties: false,
     required: ['ref', 'solved', ...COMPOSE_REVIEW_SCHEMA.required], properties: { ref: { type: 'string' }, solved: composeSolved, ...COMPOSE_REVIEW_SCHEMA.properties } } } } };
@@ -775,7 +775,7 @@ export function argonComposePrompt(units, rubric = rubricText('compose')) {
     + units.map(unit => `## ref ${unit.ref}\n${JSON.stringify(unit.view, null, 1)}`).join('\n\n') + `\n\n${marker}\n` };
 }
 
-// 드라마 대사 칸 명세: 아르곤은 줄마다 「상황」 칸만 보고 시험 말을 먼저 쓴 뒤 명세 · 판정 시험을 보고 판정한다(시험 말 판정은 이 도구가 한다).
+// 드라마 대사 칸 명세: 카본은 줄마다 「상황」 칸만 보고 시험 말을 먼저 쓴 뒤 명세 · 판정 시험을 보고 판정한다(시험 말 판정은 이 도구가 한다).
 export const ARGON_DRAMA_SCHEMA = { type: 'object', additionalProperties: false, required: ['items', 'seen'],
   properties: { seen: { type: 'array', items: { type: 'string' } }, items: { type: 'array', items: { type: 'object', additionalProperties: false,
     required: ['ref', 'probes', ...DRAMA_REVIEW_SCHEMA.required], properties: { ref: { type: 'string' }, probes: dramaProbes, ...DRAMA_REVIEW_SCHEMA.properties } } } } };
@@ -787,7 +787,7 @@ export function argonDramaPrompt(units, rubric = rubricText('drama')) {
 }
 
 // 묶음을 parallel 개수만큼 함께 보낸다(카본 high는 한 묶음이 몇 분이라 차례로만 돌면 86문항에 두 시간이 넘는다 — 현장 노트 AI_CLI).
-// 묶음을 parallel개씩 함께 보낸다(11-29 기본 3 — 태그 도구의 아르곤 --동시와 같다). 이미 받은 문항은 건너뛰고, 묶음이 끝날 때마다
+// 묶음을 parallel개씩 함께 보낸다(11-29 기본 3 — 태그 도구의 카본 --동시와 같다). 이미 받은 문항은 건너뛰고, 묶음이 끝날 때마다
 // argon.json을 임시 파일로 쓴 뒤 바꿔 끼운다. 한 묶음이 실패해도 나머지는 돌고, 끝에 빠진 문항을 알린다.
 // only(줄 id 목록)가 있으면 그 줄의 문항만 보낸다. 묶음을 만든 뒤 고쳐 다음 묶음으로 넘긴 줄에 카본 몫을 쓰지 않으려고(12-05).
 export async function runArgon(packet, dir, { groupSize = 4, parallel = 3, call, log = console.log, only = null } = {}) {
@@ -891,12 +891,12 @@ export function judgeRequest(unit, merged, rubricId = null) {
   if (unit.kind === 'drama') return { model: CLAUDE_MODEL, max_tokens: 12000, system: [{ type: 'text', text: rubricText('drama', rubricId).text, cache_control: { type: 'ephemeral', ttl: '1h' } }],
     output_config: { effort: 'high', format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['verdict', 'reason', 'fixes'],
       properties: { verdict: { type: 'string', enum: ['pass', 'fix', 'drop'] }, reason: { type: 'string' }, fixes: { type: 'array', items: { type: 'string' } } } } } },
-    messages: [{ role: 'user', content: `두 검수자가 같은 대사 칸 명세에 다른 판정을 냈다. 대사와 두 의견을 놓고 직접 다시 따져 최종 판정을 내려라. 두 의견의 probes는 각 검수자가 명세 없이 쓴 시험 말을 이 도구가 지금 명세로 판정한 결과다(problem: false_note = 맞는 말에 노트 · false_credit = 노트 줄 말이 확실한 통과). 검수자가 잘못 쓴 시험 말(정말로는 맞는 말이 아닌 pass, 정말로는 틀린 말이 아닌 note)은 빼고 본다. 어느 쪽 지적이든 맞으면 받아들이고, 학습 근거로 써도 되는지만 본다(확신이 없으면 fix).\n\n# 대사\n${JSON.stringify(unit.view, null, 1)}\n\n# 검수자 A(Claude)\n${JSON.stringify(merged.claude, null, 1)}\n\n# 검수자 B(아르곤)\n${JSON.stringify(merged.argon, null, 1)}` }] };
+    messages: [{ role: 'user', content: `두 검수자가 같은 대사 칸 명세에 다른 판정을 냈다. 대사와 두 의견을 놓고 직접 다시 따져 최종 판정을 내려라. 두 의견의 probes는 각 검수자가 명세 없이 쓴 시험 말을 이 도구가 지금 명세로 판정한 결과다(problem: false_note = 맞는 말에 노트 · false_credit = 노트 줄 말이 확실한 통과). 검수자가 잘못 쓴 시험 말(정말로는 맞는 말이 아닌 pass, 정말로는 틀린 말이 아닌 note)은 빼고 본다. 어느 쪽 지적이든 맞으면 받아들이고, 학습 근거로 써도 되는지만 본다(확신이 없으면 fix).\n\n# 대사\n${JSON.stringify(unit.view, null, 1)}\n\n# 검수자 A(Claude)\n${JSON.stringify(merged.claude, null, 1)}\n\n# 검수자 B(카본)\n${JSON.stringify(merged.argon, null, 1)}` }] };
   return { model: CLAUDE_MODEL, max_tokens: 12000, system: [{ type: 'text', text: rubricText(unit.kind === 'writing' ? 'writing' : compose ? 'compose' : 'choice').text, cache_control: { type: 'ephemeral', ttl: '1h' } }],
     output_config: { effort: 'high', format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['verdict', 'reason', 'fixes', ...(compose ? ['levelsOk'] : [])],
       properties: { verdict: { type: 'string', enum: ['pass', 'fix', 'drop'] }, reason: { type: 'string' }, fixes: { type: 'array', items: { type: 'string' } },
         ...(compose ? { levelsOk: { type: 'array', items: { type: 'string', enum: TEA_LEVELS } } } : {}) } } } },
-    messages: [{ role: 'user', content: `두 검수자가 같은 문항에 다른 판정을 냈다. 문항과 두 의견을 놓고 직접 다시 따져 최종 판정을 내려라. 어느 쪽 지적이든 맞으면 받아들이고, 학생 화면에 나가도 되는지만 본다(확신이 없으면 fix).${compose ? ` ${COMPOSE_LEVELS}` : ''}\n\n# 문항\n${JSON.stringify(unit.view, null, 1)}${unit.answers ? `\n\n# 정답\n${JSON.stringify(unit.answers, null, 1)}` : ''}\n\n# 검수자 A(Claude)\n${JSON.stringify(merged.claude, null, 1)}\n\n# 검수자 B(아르곤)\n${JSON.stringify(merged.argon, null, 1)}` }] };
+    messages: [{ role: 'user', content: `두 검수자가 같은 문항에 다른 판정을 냈다. 문항과 두 의견을 놓고 직접 다시 따져 최종 판정을 내려라. 어느 쪽 지적이든 맞으면 받아들이고, 학생 화면에 나가도 되는지만 본다(확신이 없으면 fix).${compose ? ` ${COMPOSE_LEVELS}` : ''}\n\n# 문항\n${JSON.stringify(unit.view, null, 1)}${unit.answers ? `\n\n# 정답\n${JSON.stringify(unit.answers, null, 1)}` : ''}\n\n# 검수자 A(Claude)\n${JSON.stringify(merged.claude, null, 1)}\n\n# 검수자 B(카본)\n${JSON.stringify(merged.argon, null, 1)}` }] };
 }
 
 /** 찻집 주문 틀의 검수 증거(experiences/topik-items/review/town-tea-w10.json): 학습 기록이 평가하는 판(L1 · L2)마다 두 검수자가 다

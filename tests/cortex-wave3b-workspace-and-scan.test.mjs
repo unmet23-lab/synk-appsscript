@@ -59,7 +59,7 @@ function parity(options, rule) {
 test('Workspace includes only internal tools and keeps Win32 binaries opt-in', () => {
   const manifest = fs.readFileSync(path.join(tools, 'Cargo.toml'), 'utf8');
   const list = key => JSON.parse(manifest.match(new RegExp('^' + key + ' = (\\[[^\\]]*\\])', 'm'))[1].replace(/,\s*]/, ']'));
-  const common = ['media-gate-rs', 'synkbrief-radio-render', 'field-cards-hook', 'now-hook-bench', 'record-search',
+  const common = ['media-gate-rs', 'field-cards-hook', 'now-hook-bench', 'record-search',
     'cortex-native/crates/git-diff-helper',
     ...['core', 'scan', 'wal', 'memory', 'lex', 'ledger', 'net', 'transcript', 'vault', 'cli'].map(s => 'cortex-native/crates/cortex-' + s)];
   assert.deepEqual(list('default-members').sort(), common.sort());

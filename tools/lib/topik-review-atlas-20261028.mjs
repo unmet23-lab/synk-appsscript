@@ -1,5 +1,6 @@
 // A single user-authorized review exception; no model runner and no general policy switch.
 import fs from 'node:fs';
+import {TEA_REVIEW_AUTHORIZATION as AUTHORIZATION} from './town-tea-review-unit.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -8,7 +9,7 @@ import {orderMetadata} from '../../experiences/order-rush/learning.mjs';
 import {ALL_ITEMS} from '../../experiences/topik-items/bank.mjs';
 export const TASK='atlas-world-learning-20261028';
 export const AUTHOR='/root/support_engines_review';
-export const AUTHORIZATION='2026-10-28 사용자가 이번 Atlas·WORLD·학습 보완 작업에 GPT 구현 및 작성자와 다른 GPT의 독립 검수 예외를 명시 승인했다. 일반 Claude·Argon 문항 검수 정책은 유지한다.';
+export {AUTHORIZATION};
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const dir=path.join(root,'.tmp',TASK,'content-review');
 const rels={relations:'strata/topik-i.recommendations.json',supplemental:'experiences/korean-rhythm/supplemental.json',orders:'experiences/order-rush/core.mjs',additional:'experiences/order-rush/additional-orders.json'};
@@ -88,7 +89,7 @@ export function applyException(resultFile){
  const relations=read(rels.relations);for(const edge of relations.edges){edge.review=recordFor(edge.id);edge.reviewed=edge.review.status==='passed';}
  const supplemental=read(rels.supplemental);for(const item of supplemental.items)item.review=recordFor(item.id);
  const additional=read(rels.additional);for(const item of additional.items)item.review=recordFor(orderMetadata(item).itemKey);
- // The ordinary Claude/Argon item reviews and existing verdict file are never overwritten.
+ // The ordinary Claude/Carbon item reviews and existing verdict file are never overwritten.
  const durableEvidence=`experiences/topik-items/review/reports/${TASK}-${packet.packetHash.slice(0,12)}-independent.md`;
  fs.mkdirSync(path.dirname(path.resolve(root,durableEvidence)),{recursive:true});
  fs.copyFileSync(path.resolve(root,result.evidence.path),path.resolve(root,durableEvidence));

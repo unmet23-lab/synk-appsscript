@@ -1,4 +1,4 @@
-// 배타 파일 잠금. tools/라디오제작/lib/공용.mjs에서 그대로 옮겼다(12-23 라디오 제작 도구 정리). 유튜브 다국어 갱신이 쓴다.
+// 배타 파일 잠금. 유튜브 다국어 갱신이 쓴다.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

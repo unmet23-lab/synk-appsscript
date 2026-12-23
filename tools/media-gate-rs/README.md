@@ -1,7 +1,6 @@
 # `synk-media-gate` (`tools/media-gate-rs`)
 
 SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미디어지문.js`, Wave 4부터 `tools/바탕잡음.py` · `tools/lib/바탕소리관문.js`, `tools/정지구간.js`, `tools/최종본검사.py` 화소, Wave 5부터 `tools/목소리엉킴.py` · `tools/올리기전검사.js` ⑭ 목소리 엉킴)의 핵심 연산을 단일 **Rust + x86_64 SIMD(AVX2/SSE2)** 바이너리로 통합한 실행기다.  
-함께 진행한 라디오 렌더러(`tools/synkbrief-radio-render/src/yuv.rs`) BT.709 RGB24 → YUV420p AVX2/SSE2 SIMD 가속 실측 결과도 아래에 함께 기록한다.
 
 ## 올리기 전 검사와 받은 뒤 검사
 
@@ -15,7 +14,7 @@ SYNK 영상·오디오 0토큰 검사(`tools/모션색연속성.js`, `tools/미�
 
 ## 3줄 한계 잣대
 
-1. **막을 위협:** GA8 불변 스냅샷 + 전후 SHA-256 대조 누락 방지, FFmpeg 타임아웃·stderr 드레인 데드락 방지, SIMD와 스칼라 구현 간 결과 불일치 방지, 기존 `모션색연속성.test.mjs` · `미디어지문.test.js` · `synkbrief-radio-render` 테스트 회귀 방지.
+1. **막을 위협:** GA8 불변 스냅샷 + 전후 SHA-256 대조 누락 방지, FFmpeg 타임아웃·stderr 드레인 데드락 방지, SIMD와 스칼라 구현 간 결과 불일치 방지, 기존 `모션색연속성.test.mjs` · `미디어지문.test.js` 테스트 회귀 방지.
 2. **제외 이론 경계:** 수동 `.asm`/`.s` 어셈블리 파일은 두지 않고 Rust `std::arch` 런타임 `is_x86_feature_detected!` + 포터블 스칼라 폴백만 사용한다. 외부 ML 모델(`earshot`, `노래검수.py` 보컬 분리)은 기존 호출 경로를 그대로 유지한다.
 3. **실패 동작:** `synk-media-gate.exe`가 설치되어 있지 않거나 실행에 실패하거나 `SYNK_MOTION_ENGINE=python` / `SYNK_MOTION_FORCE_NUMPY=1` / `SYNK_MEDIA_FP_ENGINE=node`가 지정되면 기존 Python(`tools/lib/모션색연속성관문.py`) 및 Node(`tools/미디어지문.js` 4단계) 경로로 100% 자동 폴백한다.
 
@@ -125,18 +124,7 @@ node --test tests/media-gate-rs.test.mjs tests/올리기전검사.test.js tests/
 | Node 4단계 순차 (`SYNK_MEDIA_FP_ENGINE=node`) | 802.2 ms | 1.00× | 기준 (`cuts=[0,5]`, `LUFS=-21.7`, `무음비율=0.4`) |
 | **Rust+SIMD 병렬 1회 호출 (`synk-media-gate media-fp`)** | **280.5 ms** | **2.86×** | **Node 출력과 `assert.deepEqual` 100% 일치** |
 
-### 3. `tools/synkbrief-radio-render/src/yuv.rs` — BT.709 RGB24 → YUV420p 100프레임 (AVX2 vs 스칼라, 비트 오차 0)
-
-| 해상도 / 스레드 | 스칼라 (100프레임) | AVX2 SIMD (100프레임) | 프레임당 (SIMD) | 배수 | 비트 오차 |
-|---|---:|---:|---:|---:|---:|
-| 1080p (`1920×1080`) / 1스레드 | 343.56 ms | **160.75 ms** | **1.608 ms/f** | **2.14×** | **0** |
-| 1080p (`1920×1080`) / 4스레드 | 763.09 ms | **445.01 ms** | 4.450 ms/f | **1.71×** | **0** |
-| 4K (`3840×2160`) / 1스레드 | 1,419.82 ms | **672.44 ms** | **6.724 ms/f** | **2.11×** | **0** |
-| 4K (`3840×2160`) / 8스레드 | 659.85 ms | **375.01 ms** | **3.750 ms/f** | **1.76×** | **0** |
-
-> 참고: 1080p에서는 프레임당 계산 시간이 AVX2 기준 1.6ms로 줄어 Windows `std::thread::scope` 스레드 생성 비용이 계산보다 커지므로 1스레드(1.61ms/f)가 가장 빠르며, 4K(화소 4배)에서는 8스레드 + AVX2 조합이 3.75ms/f(266 fps)로 최고 처리량을 낸다. 같은 날 Linux 일꾼 서버(`synk-worker-1`, AMD EPYC 7B13 32코어, `/opt/synk-worker/bin/synkbrief-radio-render`, SHA-256 `972ef10e…`)에도 AVX2 릴리즈를 배포·검증(80/80 통과)했고, 1080p 1스레드 `402.11 → 73.52 ms`(**5.47×**), 4스레드 `114.47 → 28.74 ms`(**3.98×**), 4K 1스레드 `1,610.84 → 295.47 ms`(**5.45×**), 8스레드 `224.54 → 55.16 ms`(**4.07×**)를 실측했다.
-
-### 4. Wave 4 — 실영상 `docs/마케팅/LAB_TOPIK관용구_20261013/게시/01-lab-youtube/video.mp4` (1080×1920 · 30fps · 30초 · yuvj420p · AAC)
+### 3. Wave 4 — 실영상 `docs/마케팅/LAB_TOPIK관용구_20261013/게시/01-lab-youtube/video.mp4` (1080×1920 · 30fps · 30초 · yuvj420p · AAC)
 
 측정 조건: 같은 PC의 다른 세션 작업으로 CPU가 측정 내내 100%였다. 그래서 전후 경로를 번갈아 3쌍(데우기 1쌍 뒤) 돌린 중앙값을 두 번 재어 함께 적는다. 절대 시간은 부하에 따라 두 배 가까이 흔들리고, 배수와 방향만 믿을 만하다.
 
@@ -155,7 +143,7 @@ node --test tests/media-gate-rs.test.mjs tests/올리기전검사.test.js tests/
 - 형식별 `freeze-check` 실측: yuvj420p · yuv420p · yuv422p · yuv444p · rgb24 · VFR(60 → 20fps)은 시각 · 값 완전 일치. yuv420p10le는 tblend가 10비트 눈금으로 재어 값이 달라 Rust가 거절하고(종료 2) JS가 tblend로 넘어간다. VFR은 `-fps_mode passthrough`가 없으면 rawvideo 쪽에 장이 덧붙어 장 수가 어긋난다.
 - 시험: `cargo test --release --locked` 41개, `tests/media-gate-rs.test.mjs` 46개(Wave 4 신규 38, 검수·잘린 MP4·복수 오디오 트랙·지연 MKV·WebM Opus 회귀 포함), 지정 묶음 6개 파일 185개, `tests/최종본검사.test.js` 50개(총 235개) 모두 통과.
 
-### 5. Wave 5 — 실제 LAB `vo/*.wav` 12개 (2026-12-10, 3회 중앙값)
+### 4. Wave 5 — 실제 LAB `vo/*.wav` 12개 (2026-12-10, 3회 중앙값)
 
 `docs/마케팅/LAB_*/remotion/public/vo/*.wav`에서 LAB 폴더를 고르게 12곳 골라 각 폴더 첫 줄(합 20.3초, `TOPIK4맛보기수업/a1` · `내립시다/a1` · `눈물/m1` · `또와라/h1` · `먹어요/b1` · `방빵팡/b1` · `사진부탁/b1` · `수고하세요/a1` · `약속네마디/g1` · `자음입모양/k1` · `처음쓰는ㄹ/a1` · `키읔/f1`). 다른 세션 작업으로 CPU 부하가 있어 두 번 재어 2차 값을 적는다(1차: 3.35 → 0.83초 · Rust 0.94초 · `--no-pitch` 0.37초).
 

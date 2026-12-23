@@ -66,7 +66,7 @@ test('direct room navigation clears a stale room query while retaining the sourc
   const count=f.requests.length;await f.run("selectChannel('inaccessible-room')");assert.equal(f.requests.length,count);assert.equal(f.state.channelId,'team');
 });
 
-test('나에게 stays last even when it arrives after the order was fixed, and an order fixed before rooms loaded is measured again (아르곤 F1)',()=>{
+test('나에게 stays last even when it arrives after the order was fixed, and an order fixed before rooms loaded is measured again (카본 F1)',()=>{
   const f=fixture(),rooms=f.state.channels;f.state.channels=[];f.state.navOrder=null;f.run('renderNavigation()');
   f.state.channels=rooms.filter(room=>room.id!=='self');f.run('renderNavigation()');assert.deepEqual(order(f.get('#channel-nav').innerHTML).sort(),['legacy','project','public','team']);
   assert.ok(f.state.navOrder.length>0,'the empty order made before rooms arrived was measured again');
