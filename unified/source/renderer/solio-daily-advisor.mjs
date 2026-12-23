@@ -1,5 +1,6 @@
 // 경영 점검의 「발주와 단가」. 왼쪽은 재료 발주 준비, 오른쪽은 다음 달 단가 제안.
 // 계산은 solio-daily-advisor.cjs가 하고 여기서는 받은 줄을 나눠 보여 준다. 모양이 다른 줄은 원문 그대로 둔다.
+import {purchasing} from './solio-daily-fulfillment.mjs';
 const STOCK=/^(.+)  필요 (.+?) \/ 재고 (.+?) \/ (?:(충분)|부족 (.+?)(?: \/ 구입 (\d+묶음) (\S+원))?)$/;
 const PRICE=/^(.+)  등록 (\S+원) \/ 개당 원가 (.+)$/;
 const COUNTS=/^발급 (\d+)건, 확정 (\d+)건, 변경 (\d+)건 \/ 납품 (\d+)건, 원가 입력 (\d+)건$/;
@@ -17,6 +18,7 @@ export function advisor(ui,left,right){
     return list;
   };
   purchase();
+  purchasing(ui,left);
   proposal();
 
   function purchase(){
@@ -27,13 +29,16 @@ export function advisor(ui,left,right){
       return;
     }
     const rows=lines.map(text=>({text,m:STOCK.exec(text)}));
-    const enough=rows.filter(r=>r.m?.[4]),short=rows.filter(r=>!r.m?.[4]);
+    const enough=rows.filter(r=>r.m?.[4]),short=rows.filter(r=>!r.m?.[4]&&!r.text.endsWith(' / 입고 대기'));
+    const waiting=rows.filter(r=>r.text.endsWith(' / 입고 대기'));
     const basis='확정한 미납품 주문 '+count+'건 기준';
     if(missing.length||stock.total==null)left.append(hero('계산 보류'),
       lead(basis+(missing.length?'  /  확인할 자료 '+missing.length+'가지':'')));
+    else if(!short.length&&waiting.length)left.append(hero('입고 대기'));
     else if(!short.length)left.append(hero('구입 불필요'),lead(basis+'  /  지금 재고로 충분합니다.'));
     else left.append(hero(stock.total),lead('예상 매입 총액  /  '+basis));
 
+    if(waiting.length)left.append(...waiting.map(r=>note(r.text)));
     if(missing.length){
       const list=el('ul','','ad-missing');
       for(const text of missing)list.append(el('li',text));

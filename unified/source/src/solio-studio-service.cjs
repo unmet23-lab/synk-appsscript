@@ -13,7 +13,7 @@ const growth=require('./solio-daily-growth.cjs');
 const modules={ledger,setup,finance:require('./solio-daily-finance.cjs'),routine:require('./solio-daily-routine.cjs'),
   mobile:require('./solio-daily-mobile.cjs')};
 
-const scope=doc=>doc.folder?.stamp||'unlinked';
+const {key:scope}=require('./solio-daily-backup.cjs');
 function state(doc){
   const source=doc.studio??{version:1,shops:{},lessons:[]};
   if(!source.shops||typeof source.shops!=='object'||Array.isArray(source.shops))
@@ -21,7 +21,7 @@ function state(doc){
   const shop=flow.unpack(source.shops[scope(doc)]??{orders:[],rules:[]},source.version);
   const data={version:source.version,lessons:source.lessons,folder:source.folder,orders:shop.orders,rules:shop.rules,daily:shop.daily??{}};
   if(typeof data.daily!=='object'||Array.isArray(data.daily))throw error('BROKEN','가게 운영 자료를 확인하세요.');
-  if(![1,2,3].includes(data.version)||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
+  if(!([1,2,3].includes(data.version)||data.version===4&&source.format==='delivery-v1')||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
     data[k].every(v=>v&&typeof v==='object'&&!Array.isArray(v))))
     throw error('BROKEN','주문 도우미 자료를 확인해 주세요.');
   return data;
@@ -40,7 +40,7 @@ function attach(ctx,doc,cards){
   }
 }
 function ensure(value,message){if(!value)throw Error(message);}
-async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair}){
+async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair,backup}){
   const {cmd,value={}}=payload;
   const ctx=current.ctx,data=structuredClone(state(doc));
   const linked=!!doc.folder&&(!data.lessons.length||data.folder===doc.folder.stamp);
@@ -71,6 +71,20 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
     if(cmd==='daily'){
       ensure((value.section==='growth'||Object.hasOwn(modules,value.section))&&typeof value.section==='string'&&
         typeof value.input?.op==='string','업무와 요청을 확인하세요.');
+      if(value.section==='ledger'&&['backups','backupNow','restore'].includes(value.input.op)){
+        ensure(backup,'이 환경에서는 백업을 열 수 없습니다.');
+        await verify();guard();
+        if(value.input.op==='backups')return {snapshots:await backup.list(doc)};
+        if(value.input.op==='backupNow'){
+          await backup.save(doc,'직접 저장');
+          return {message:'이 기기에 백업을 저장했습니다.'};
+        }
+        const recovered=await backup.restore(doc,value.input);
+        Object.assign(data,recovered,{extended:true});
+        changed=true;
+        result.message='주문 장부를 복원했습니다. 이전 회신 대기 링크는 새로 발급하세요.';
+      }else{
+      if(value.section==='ledger'&&value.input.op==='monthEnd')return require('./solio-daily-fulfillment.cjs').monthEnd(data,value.input);
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
       if(value.section==='growth'&&['statement','delay'].includes(value.input.op)){
         const advice=require('./solio-daily-advisor.cjs');
@@ -83,6 +97,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       Object.assign(result,(value.section==='growth'?growth:modules[value.section]).modify(ctx,data,value.input,now,ticket));
       if(['setup','mobile'].includes(value.section)&&value.input.op==='preview')return result;
       changed=true;
+      }
     }else if(cmd==='train'){
       ensure(linked||value.op==='delete','가르치기를 시작한 사업 자료 폴더를 연결하세요.');
       const next=training(linked?ctx:{today:ctx.today,tables:{}},data.lessons,value);
@@ -128,7 +143,8 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       const shops={...doc.studio?.shops};
       if(records.length||rules.length||Object.keys(data.daily).length)shops[scope(doc)]=flow.pack(data);
       else delete shops[scope(doc)];
-      const next={version:doc.studio?.version===3||records.some(o=>o.serial||o.lines)||Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed)?3:2,lessons,folder,shops};
+      const extended=data.extended||doc.studio?.version===4;
+      const next={...(extended?{format:'delivery-v1'}:{}),version:extended?4:doc.studio?.version===3||records.some(o=>o.serial||o.lines)||Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed)?3:2,lessons,folder,shops};
       ensure(Buffer.byteLength(JSON.stringify(next))<=220*1024,'주문과 업무 저장 한도 220KB를 넘습니다. 보관함의 주문, 고객 메모, 반복 업무나 지난 입금 내역을 정리하세요.');
       if(result.mobileHtml!==undefined){
         ensure(cmd==='daily'&&value.section==='mobile'&&typeof exportMobile==='function','휴대폰 파일 저장을 지원하지 않습니다.');
@@ -138,6 +154,20 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
         result.exportPath=await exportMobile(html);
       }
       await verify();guard();
+      if(backup){
+        const restoring=value.input?.op==='restore';
+        if(restoring)view(ctx,{...doc,studio:next},now);
+        const before=doc.studio?.shops[scope(doc)];
+        if(restoring||before&&JSON.stringify(before)!==JSON.stringify(shops[scope(doc)])){
+          try{await backup.save(doc,restoring?'복원 직전':'변경 직전',restoring?value.input.snapshot:undefined);}
+          catch(e){
+            guard();
+            if(restoring)throw e;
+            result.message=[result.message,'이번 변경은 장부에만 저장했습니다. 자동 백업에 실패했으니 백업 내역과 저장 공간을 확인하세요.'].filter(Boolean).join(' ');
+          }
+          await verify();guard();
+        }
+      }
       const previous=doc.studio;
       doc.studio=next;
       try{await save();}catch(e){if(previous)doc.studio=previous;else delete doc.studio;throw e;}
@@ -151,13 +181,17 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
 }
 function view(ctx,doc,now=Date.now()){
   const data=state(doc);
-  const reports=production(ctx,data.orders.filter(o=>o.confirmed).map(o=>ledger.record(data,o).delivered?{...o,stage:'picked'}:o));
+  const reports=production(ctx,data.orders.filter(o=>o.confirmed).map(o=>{
+    const r=ledger.record(data,o);
+    return r.delivered?{...o,amount:r.net??o.amount,stage:'picked'}:{...o,amount:r.net??o.amount,remaining:require('./solio-daily-fulfillment.cjs').remaining(o,r)};
+  }),undefined,data);
   const {report,options}=insights(ctx);
   let lesson=null,notice='';
   if(data.lessons.length&&data.folder!==doc.folder?.stamp)lesson={...training({today:ctx.today,tables:{}},data.lessons).view,detached:true};
   else if(!doc.folder)notice='사업 점검에서 업무 폴더를 연결하세요.';
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const daily=Object.fromEntries(Object.entries(modules).map(([k,m])=>[k,m.view(ctx,data,now)]));
+  daily.ledger.usage=require('./solio-daily-backup.cjs').usage(doc);
   daily.growth=growth.view(ctx,data,daily);
   daily.brief=ledger.briefing(daily);
   const people=daily.growth.people;

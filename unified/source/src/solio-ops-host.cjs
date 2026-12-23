@@ -56,6 +56,7 @@ function suggest(doc,available,canon){
 }
 function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,cakeInbox,marketingVideo,savePlan,now=()=>new Date(),checkSites=mobileSites,domains}){
   const login=createLogin(getAuthState), queue=createLine(), base=memberBase(fsp,userData,'SolioOps');
+  const backups=memberBase(fsp,userData,'SolioOpsBackups');
   const modules=domains||[require('./solio-ops-sales.cjs'),require('./solio-ops-pack.cjs'),require('./solio-ops-shop.cjs'),require('./solio-ops-work.cjs'),require('./solio-marketing.cjs')];
   const schemas=Object.assign({},...modules.map(d=>d.schemas)), guide=Object.assign({},...modules.map(d=>d.guide));
   if(!domains){Object.assign(schemas,studio.schemas);Object.assign(guide,studio.guide);}
@@ -283,7 +284,8 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           let payload;
           try{payload=JSON.parse(input.payload);}catch{throw invalid();}
           if(!payload||typeof payload.cmd!=='string'||(payload.cmd!=='capture'&&input.payload.length>64000))throw invalid();
-          const response=await studio.handle({current,doc,payload,pair,now:now().getTime(),guard,save,savePlan,
+          const backup=require('./solio-daily-backup.cjs').archive({base:backups,member:held.id,guard,now:now().getTime()});
+          const response=await studio.handle({current,doc,payload,pair,backup,now:now().getTime(),guard,save,savePlan,
             exportMobile:async html=>{
               const parent=(await pick('export'))?.path;
               guard();if(!parent)throw cancel();

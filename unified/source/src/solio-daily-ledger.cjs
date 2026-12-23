@@ -1,4 +1,5 @@
 'use strict';
+const fulfill=require('./solio-daily-fulfillment.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {contact}=require('./solio-studio-orders.cjs');
 const won=n=>n.toLocaleString('ko-KR')+'원';
@@ -40,10 +41,12 @@ function view(ctx,data,now){
   const rows=data.orders.map(o=>{
     const r=seen(ctx,o,record(data,o),now),code=r.code||'',pending=!r.answered&&follow(o,r,now);
     const payments=installments(o,r);
-    const due=o.confirmed&&Number.isSafeInteger(r.paid)?o.amount-r.paid:null;
-    return {id:o.id,version:o.version,item:o.lines?o.lines.filter(x=>!x.fee).map(x=>x.item).join(', '):o.item,date:o.date,time:o.time,amount:o.amount,source:o.source||'직접 접수',
+    const net=r.net??o.amount;
+    const due=o.confirmed&&Number.isSafeInteger(r.paid)?net-r.paid:null;
+    return {id:o.id,version:o.version,item:o.lines?o.lines.filter(x=>!x.fee).map(x=>x.item).join(', '):o.item,date:r.nextVisit?.date||o.date,time:r.nextVisit?.time||o.time,amount:net,original:o.amount,
+      parts:r.parts||[],goods:fulfill.goods(o,r),closed:r.closed,returns:r.returns||[],source:o.source||'직접 접수',
       rework:r.rework,billed:o.billed||0,amending:!!o.pending,changes:r.changes||[],archived:archived(data,o),state:status(o,r,now),sentAt:r.sentAt,follow:r.follow,pending,code,
-      hourly:require('./solio-daily-advisor.cjs').hourly(o.amount,r.expense),expense:r.expense,channel:r.channel,mail:r.mail,answered:r.answered,done:r.done,history:r.history||[],
+      hourly:require('./solio-daily-advisor.cjs').hourly(net,r.expense),expense:r.expense,channel:r.channel,mail:r.mail,answered:r.answered,done:r.done,history:r.history||[],
       payments,due:payments.length?payments.find(p=>p.left>0)?.date||'':r.due||'',paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,
       draft:pending?'안녕하세요. 보내드린 '+o.item+' 견적을 확인하셨을까요? '+o.date+' '+o.time+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':''};
   });
@@ -59,10 +62,12 @@ function view(ctx,data,now){
   }
   for(const b of ctx.dailyBookings||[])external.push({id:b.id,item:b.item,amount:b.amount,
     date:b.date,time:b.time,state:'등록 예약',source:'가져온 예약',balance:null});
-  const customers=(data.daily.customers||[]).map(c=>({...c,count:rows.filter(r=>r.code===c.code).length}));
+  const customers=(data.daily.customers||[]).map(c=>({...c,profitability:fulfill.profitability(data,c.code),count:rows.filter(r=>r.code===c.code).length}));
   return {rows,external,customers,today:ctx.today};
 }
 function modify(ctx,data,v,now){
+  if(['buy','ship','voidBuy','receive','reconcile'].includes(v.op))return fulfill.stock(ctx,data,v);
+  if(v.op==='collect')return fulfill.collect(ctx,data,v,now);
   const d=data.daily,people=d.customers||=[];
   if(v.op==='customer'||v.op==='forget'){
     check(safe(v.code,28)&&/^[\p{L}\d][\p{L}\d _-]*$/u.test(v.code)&&v.code===v.code.trim()&&!/(?:\d[\s-]*){9}/.test(v.code),'연락처를 제외한 28자 이내의 고객 코드를 적어 주세요.');
@@ -82,7 +87,14 @@ function modify(ctx,data,v,now){
   const o=data.orders.find(t=>t.id===v.id&&t.version===v.version);
   check(o&&!o.cancelled);
   const r={...record(data,o)},proof=seen(ctx,o,r,now);
-  if(v.op==='link'){
+  const net=r.net??o.amount;
+  if(['refundPart','closeRest'].includes(v.op)){
+    fulfill.settle(ctx,data,o,r,v,now);
+  }else if(v.op==='part'){
+    check(o.confirmed&&!o.pending&&v.approved===true);
+    fulfill.part(ctx,data,o,r,v);
+    data.extended=true;
+  }else if(v.op==='link'){
     check(v.code===''||people.some(c=>c.code===v.code));
     r.code=v.code;
   }else if(v.op==='plan'){
@@ -103,13 +115,14 @@ function modify(ctx,data,v,now){
     r.follow=v.result;
   }else if(v.op==='cancel'){
     check(!o.pending,'먼저 변경안을 폐기하세요.');
-    check(!r.delivered&&v.approved===true);
+    check(!r.delivered&&!r.parts?.length&&!r.returns?.length&&v.approved===true,'일부 납품한 주문은 남은 주문 종료를 이용하세요.');
     check(!r.paid||v.refundChecked===true,'받은 금액의 반환과 정산을 먼저 확인하세요.');
     if(r.paid){
       check(Number.isSafeInteger(v.refund)&&v.refund>=0&&v.refund<=r.paid,'실제 환불액은 0원부터 받은 금액 사이로 입력하세요.');
       cash(d,o.id,ctx.today,-v.refund);
     }
     o.cancelled=true;o.confirmed=false;o.cancelledAt=now;
+    r.cancelDay=ctx.today;
     r.refunded=r.paid?v.refund:r.paid??null;r.due='';
   }else if(['payment','deposit','correct','deliver','correctDate'].includes(v.op)){
     check(o.confirmed&&v.approved===true);
@@ -119,15 +132,17 @@ function modify(ctx,data,v,now){
     if(correcting)check(reason&&safe(reason,80)&&!contact(reason),'개인정보 없이 정정 사유를 적어 주세요.');
     const log=(before,after,date)=>{
       // Even a full history must allow first delivery and final settlement.
-      check(history.length<80||v.op==='deliver'||(after===o.amount&&before!==after),
+      check(history.length<80||v.op==='deliver'||(after===net&&before!==after),
         '이력이 80건 이상이면 최초 납품과 잔금 완납만 기록할 수 있습니다.');
       history.push({op:v.op,before,after,at:now,date,reason});
     };
     if(v.op==='deliver'||v.op==='correctDate'){
       check(!o.pending,'먼저 변경안을 승인하거나 폐기하세요.');
       check(v.op==='deliver'?!r.delivered:r.delivered);
-      const date=v.date??(v.op==='deliver'&&r.paid===o.amount?ctx.today:null);
+      const date=v.date??(v.op==='deliver'&&r.paid===net?ctx.today:null);
       check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&date!==r.done,'실제 납품한 날짜를 오늘까지로 확인하세요.');
+      check(v.op!=='correctDate'||!r.returns?.length,'환불된 주문의 납품일은 바꿀 수 없습니다.');
+      fulfill.finish(o,r,date,v.op==='correctDate');
       log(r.done??null,date,date);
       r.delivered=true;r.done=date;
     }else{
@@ -136,13 +151,13 @@ function modify(ctx,data,v,now){
       v={...v,paid:(r.paid??0)+v.amount};
     }
     if(v.op==='payment')check(!r.delivered,'납품 뒤에는 입금 추가나 사유를 적는 정정을 이용하세요.');
-    check(Number.isSafeInteger(v.paid)&&v.paid>=0&&v.paid<=o.amount,'받은 금액 합계는 0원부터 견적 금액 사이로 적어 주세요.');
+    check(Number.isSafeInteger(v.paid)&&v.paid>=0&&v.paid<=net,'받은 금액 합계는 0원부터 견적 금액 사이로 적어 주세요.');
     check(v.due===''||typeof v.due==='string'&&validDay(v.due),'잔금 예정일을 확인하세요.');
     const date=v.received??ctx.today;
     check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&(!r.received||date>=r.received),'입금일은 직전 기록일과 오늘 사이여야 합니다.');
     const delta=v.paid-(r.paid??0);
     if(delta&&d.finance?.base)check(date>=d.finance.base.date,'잔고 기준일 전 입금은 기준 잔고를 먼저 다시 확인하세요.');
-    const due=r.plan||v.paid===o.amount?'':v.due;
+    const due=r.plan||v.paid===net?'':v.due;
     check(r.paid!==v.paid||(r.due||'')!==due,'기존과 같은 입금 기록입니다.');
     log(r.paid??null,v.paid,date);
     cash(d,o.id,date,delta);
@@ -161,7 +176,8 @@ function before(data,cmd,v){
   if(cmd!=='remove')check(!o.cancelled,'취소된 주문입니다.');
   if(cmd==='issue')check(!r.delivered&&!r.paid&&!r.history?.length,'입금이나 전달을 기록한 주문입니다. 정산과 새 견적을 분리하세요.');
   if(cmd==='issue')check(!o.confirmed,'확정된 예약은 변경 견적을 만들어 주세요.');
-  if(cmd==='remove')check(o.cancelled||(!r.delivered&&!r.paid&&!r.history?.length)||(r.delivered&&r.paid===o.amount),'입금이 있는 주문입니다. 미수금과 정산을 확인하세요.');
+  if(cmd==='remove')check(!(r.parts?.length&&!r.delivered),'일부 납품한 주문은 남은 주문을 먼저 정산하세요.');
+  if(cmd==='remove')check(o.cancelled||(!r.delivered&&!r.paid&&!r.history?.length)||(r.delivered&&r.paid===(r.net??o.amount)),'입금이 있는 주문입니다. 미수금과 정산을 확인하세요.');
 }
 function after(data,cmd,v,now){
   const d=data.daily;
@@ -201,4 +217,4 @@ function briefing({ledger,finance,routine}){
   for(const text of (routine.alerts||[]).slice(0,8))add(text,'할 일 확인',9);
   return items;
 }
-module.exports={view,modify,before,after,record,briefing};
+module.exports={cash,view,modify,before,after,record,briefing};

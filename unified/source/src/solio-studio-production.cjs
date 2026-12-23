@@ -16,7 +16,7 @@ const won=n=>n.toLocaleString('ko-KR')+'원';
 const ceil=(n,d)=>(n+d-1n)/d;
 const valid=s=>typeof s==='string'&&!!s.trim()&&s.length<100&&!/[\r\n]/.test(s);
 const scheduled=o=>validDay(o.date)&&typeof o.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(o.time)&&Number.isFinite(minute(o.date,o.time));
-function production(ctx,confirmed,estimates){
+function production(ctx,confirmed,estimates,data){
   const day=new Date(Date.parse(ctx.today)+86400000).toISOString().slice(0,10);
   const items=confirmed.concat(Object.entries(ctx.state).filter(([key,v])=>key.startsWith('order_')&&
     ['reserved','paid','picked'].includes(v?.stage)).map(([,v])=>({...v,id:v.ref,leadMinutes:scheduled(v)&&Number.isSafeInteger(v.deadline)?minute(v.date,v.time)-v.deadline:null})));
@@ -25,7 +25,8 @@ function production(ctx,confirmed,estimates){
   const stock=Map.groupBy(ctx.tables.재고||[],r=>r.재료),labor=Map.groupBy(ctx.tables.작업비||[],r=>r.건번호);
   let incomplete=false;
   for(const o of items){
-    const tomorrow=o.date===day&&o.stage!=='picked';
+    const due=o.remaining||o;
+    const tomorrow=due.date===day&&o.stage!=='picked';
     if(!valid(o.id)||!valid(o.item)||grouped.get(o.id).length>1||!scheduled(o)||!Number.isSafeInteger(o.count)||o.count<1||!Number.isSafeInteger(o.amount)){
       rows.push('주문 번호 중복 또는 필수 조건 누락으로 계산을 보류합니다.');
       if(tomorrow)incomplete=true;
@@ -33,6 +34,7 @@ function production(ctx,confirmed,estimates){
     }
     let total=0n,quantities=true,ok=true;
     const lines=o.lines?.filter(l=>!l.fee)||[o];
+    const waiting=new Map((due.lines||[due]).filter(x=>!x.fee).map(l=>[l.item,l.count]));
     for(const line of lines){
     const recipe=costs.get(line.item)||[];
     if(!recipe.length)quantities=ok=false;
@@ -44,17 +46,18 @@ function production(ctx,confirmed,estimates){
       const used=quantity(r.사용수량)*BigInt(line.count);
       if(quantity(r.매입수량)>0n&&integer(r.매입금액)!==null)total+=ceil(integer(r.매입금액)*used,quantity(r.매입수량));
       else ok=false;
-      if(tomorrow){
+      if(tomorrow&&waiting.has(line.item)){
         const need=needs.get(r.재료)||new Map();
-        need.set(r.단위,(need.get(r.단위)||0n)+used);needs.set(r.재료,need);
+        need.set(r.단위,(need.get(r.단위)||0n)+quantity(r.사용수량)*BigInt(waiting.get(line.item)));needs.set(r.재료,need);
       }
     }
     }
     const name=o.id+'  '+lines.map(l=>l.item+' × '+l.count).join(', ');
     if(tomorrow){
-      const start=Number.isInteger(o.leadMinutes)&&o.leadMinutes>=0&&o.leadMinutes<=60000?minute(day,o.time)-o.leadMinutes:null;
+      const start=Number.isInteger(o.leadMinutes)&&o.leadMinutes>=0&&o.leadMinutes<=60000?minute(day,due.time)-o.leadMinutes:null;
       const at=start==null?'준비시간 미확인':new Date(start*60000).toISOString().slice(0,16).replace('T',' ')+' 준비';
-      jobs.push({start:start??Infinity,time:o.time,text:at+' → '+o.time+' 전달  '+name+(quantities?'':'  재료표 확인 필요')});
+      const jobName=o.id+'  '+[...waiting].map(([item,n])=>item+' × '+n).join(', ');
+      jobs.push({start:start??Infinity,time:due.time,text:at+' → '+due.time+' 전달  '+jobName+(quantities?'':'  재료표 확인 필요')});
       if(!quantities)incomplete=true;
     }
     const work=labor.get(o.id)||[];
@@ -75,7 +78,11 @@ function production(ctx,confirmed,estimates){
     const inventory=stock.get(name)||[];
     if(units.size!==1){prep.push(name+'  단위가 달라 합산을 보류합니다.');continue;}
     const [[u,q]]=units;
-    const n=inventory.length===1&&inventory[0].단위===u?quantity(inventory[0].현재고):null;
+    let n=inventory.length===1&&inventory[0].단위===u?quantity(inventory[0].현재고):null;
+    if(n!=null&&data){
+      const stock=require('./solio-daily-fulfillment.cjs').supplies(data,name,u,n);
+      n=stock?n+stock.received:null;
+    }
     prep.push(name+'  필요 '+unit(q)+u+' / '+(n===null?'재고와 단위 확인 필요':n<q?'부족 '+unit(q-n)+u:'충분, 사용 후 '+unit(n-q)+u));
   }
   return {tomorrow:day+'\n'+(prep.join('\n')||'내일 전달할 확정 주문이 없습니다.'),
