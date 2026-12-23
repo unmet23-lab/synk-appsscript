@@ -557,6 +557,17 @@ export const CANON_FIELDS = Object.freeze([
   Object.freeze({ key: 'pricing', path: Object.freeze(['essence', 'pricing']), label: '가격', hint: '예: 가족사진 25만 원', max: 300 }),
 ]);
 export const canonValueAt = (obj, path) => path.reduce((o, k) => (isObj(o) ? o[k] : undefined), obj);
+/* 웹에서 넣어 본 견적 한 건으로 미리 적을 칸(2026-12-23). 손님 칸은 웹이 묻지 않는 값이라 비워 둔다.
+   가격은 앱의 다른 기능이 상품과 단가, 추가금으로 읽는 꼴이고, 케이크는 크기를 뺀 이름이 상품이다(주문 창구가 「…케이크」를 메뉴로 읽고 크기는 가격 줄에서 찾는다) */
+const WEB_JOBS = Object.freeze({ cake: '케이크 공방', flower: '꽃집', nail: '네일샵', photo: '사진관', cup: '주문 제작 공방' });
+export function canonFillOf(quote) {
+  if (!isObj(quote) || !Object.hasOwn(WEB_JOBS, quote.industry)) return null;
+  const product = str(quote.product).trim(), option = product ? str(quote.option).trim() : '';
+  const won = n => `${n.toLocaleString('ko-KR')}원`, paid = n => Number.isSafeInteger(n) && n > 0;
+  const menu = quote.industry === 'cake' ? product.replace(/(케이크)\s*(?:[1-6]\s*호|미니|도시락)$/, '$1') : product;
+  const prices = [product && paid(quote.price) ? `${product} ${won(quote.price)}` : '', option && paid(quote.extra) ? `${option.replace(/\s*추가금$/, '')} 추가금 ${won(quote.extra)}` : ''];
+  return { oneLiner: WEB_JOBS[quote.industry], products: [menu, option].filter(Boolean).join(', '), pricing: prices.filter(Boolean).join(', ') };
+}
 /* 미리 보기: 적는 대로 바뀌는 답장 초안 한 줄. 안 적은 칸은 흐린 보기 값이다 */
 function canonPreview(values) {
   const slot = k => { const f = CANON_FIELDS.find(x => x.key === k), v = flat(values[k]); return v ? { text: v, filled: true } : { text: f.hint.replace(/^예: /, ''), filled: false }; };
@@ -601,6 +612,7 @@ export function fromSetup({ setups = [], fixes = null, canon = null, form = null
     [act('start', '처음 안내 시작하기', 'open', { run: { firstrun: true } })], '', false, '처음 안내는 설정에서 언제든 다시 열 수 있습니다.'));
   return out;
 }
+const CANON_WEB = Object.freeze({ line: '웹에서 적은 내용을 확인합니다.', lead: '웹에서 적은 내용이 채워져 있습니다.', open: '비어 있는 손님 칸을 채우고 바꿀 곳을 고친 뒤 저장하면 됩니다.', ready: '바꿀 곳을 고친 뒤 저장하면 됩니다.' });
 function canonItem(canon, form) {
   const doc = isObj(canon.canon) ? canon.canon : {};
   const values = {}, other = isObj(form?.other) ? form.other : {};
@@ -608,10 +620,11 @@ function canonItem(canon, form) {
   const any = CANON_FIELDS.some(f => flat(values[f.key]));
   const fields = CANON_FIELDS.map(f => ({ key: f.key, label: f.label, hint: f.hint, value: values[f.key], max: f.max, other: flat(other[f.key]) ? `다른 곳에서 적은 글: ${flat(other[f.key])}` : '' }));
   const save = act('save', '저장하기', 'do', { busy: form?.busy === true, disabled: !any, ends: true, run: { canon: true } });
-  const title = '내 가게 정보 채우기', line = '네 칸만 적으면 됩니다.';
-  return { id: 'setup:canon', src: 'setup', band: 'setup', rank: 100, title, line, meta: '',
+  const title = '내 가게 정보 채우기', line = '네 칸만 적으면 됩니다.', web = form?.web === true;
+  // 웹에서 넣은 값이 미리 적혀 있어도 같은 줄이다. 지문은 그대로 두고 글만 바꾼다
+  return { id: 'setup:canon', src: 'setup', band: 'setup', rank: 100, title, line: web ? CANON_WEB.line : line, meta: '',
     fp: fpOf('canon', title, line), group: null, row: 'biz', bot: setupBot('canon'),
-    detail: { kind: 'form', head: '내 가게 정보 채우기', lead: '이 네 칸으로 솔리오가 답장 초안을 쓰고 맞는 자료를 모읍니다.', fields, preview: canonPreview(values),
+    detail: { kind: 'form', head: '내 가게 정보 채우기', lead: web ? `${CANON_WEB.lead} ${str(canonValueAt(doc, ['audience', 'targetCustomers'])).trim() ? CANON_WEB.ready : CANON_WEB.open}` : '이 네 칸으로 솔리오가 답장 초안을 쓰고 맞는 자료를 모읍니다.', fields, preview: canonPreview(values),
       note: flat(form?.msg), fail: form?.fail === true, acts: goOne([save, later()], a => a.id === 'save') } };
 }
 

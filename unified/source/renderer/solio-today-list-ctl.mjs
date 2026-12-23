@@ -21,6 +21,7 @@ export const LIST_TEXT = Object.freeze({
   conflict: '다른 곳에서 고쳐 다시 불러왔습니다. 확인하고 다시 저장해 주세요.',
   saveFail: '저장하지 못했습니다. 잠시 뒤 다시 저장해 주세요.',
   authChanged: '로그인한 계정이 바뀌어 저장하지 않았습니다.',
+  webKept: '가게 정보가 이미 채워져 있어 바꾸지 않고 그대로 두었습니다.',
   cant: '여기서 끝내지 못했습니다. 그 방에서 확인해 주세요.',
   moved: '매일 점검을 밤 11시로 옮겼습니다.',
   kept: '매일 점검 시각을 그대로 둡니다.',
@@ -31,7 +32,7 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
 /* 보이는 줄의 차례 */
 const idsOf = sc => { const b = sc?.bands || {}; return [...(b.setup?.rows || []), ...(b.now?.rows || []), ...(b.week?.rows || [])].map(r => r.id); };
-const freshForm = () => ({ typing: false, values: {}, orig: {}, other: {}, base: null, stamp: '', busy: false, msg: '', fail: false });
+const freshForm = () => ({ typing: false, web: null, values: {}, orig: {}, other: {}, base: null, stamp: '', busy: false, msg: '', fail: false });
 const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow === true, menu: null, ask: null, toast: null, busy: {}, notes: {}, copied: {}, next: {}, storeNote: '' });
 
 /* run(본체가 주는 처리기). 모두 고를 수 있고, 없으면 그 동작은 받지 않는다.
@@ -49,7 +50,7 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    sweep(), reread(), time() → 불리언: 점검 단추, 다시 읽기, 시각 바꾸기
    ask(choice) → { ok }: 9시에서 옮길지 묻는 답 */
 export function createTodayListCtl({ now = Date.now, store = null, setTimer = null, clearTimer = null, render = () => {}, account = () => null, run = {} } = {}) {
-  const fresh = (acct, narrow = false) => ({ account: acct, ui: freshUi(narrow), ledger: null, warned: false, form: freshForm(), bot: {}, canon: null, memory: null, seen: '', undo: null, toastTimer: null, timers: new Set(), last: null });
+  const fresh = (acct, narrow = false) => ({ account: acct, ui: freshUi(narrow), ledger: null, warned: false, form: freshForm(), fill: null, bot: {}, canon: null, memory: null, seen: '', undo: null, toastTimer: null, timers: new Set(), last: null });
   let st = fresh(null), disposed = false;
   const h = (name, ...args) => (typeof run[name] === 'function' ? run[name](...args) : undefined);
 
@@ -119,13 +120,14 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   }
   function formScene() {
     const f = st.form;
-    return { typing: f.typing, values: { ...f.values }, other: { ...f.other }, busy: f.busy, msg: f.msg, fail: f.fail };
+    return { typing: f.typing, web: !!f.web, values: { ...f.values }, other: { ...f.other }, busy: f.busy, msg: f.msg, fail: f.fail };
   }
   function scene({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, plan = null, sched = null, note = '', now: t = now() } = {}) {
     sync();
     if (disposed || !st.account) { st.last = null; return null; }
     if (isObj(check)) remember(check);
     st.canon = isObj(setup?.canon) ? setup.canon : null;
+    if (st.fill) fillForm();
     const build = () => buildTodayModel({ check: isObj(check) ? { ...check, memory: st.memory } : null, queue, ops, collect,
       setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, calls: isObj(calls) ? calls : null, plan: Array.isArray(plan) ? plan : null, ledger: ledger(), sched, ui: st.ui, now: t, note });
     let model = build();
@@ -331,6 +333,32 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
      판이 어긋나면 고친 칸의 글은 지키고 다른 곳에서 바뀐 값을 칸 아래에 보이며 기대 판을 새 판으로 올린다. 보지 못한 변경을 덮지 않는다 */
   const fieldOf = k => CANON_FIELDS.find(x => x.key === k) || null;
   const valueNow = (c, f) => (f.key in st.form.values ? st.form.values[f.key] : str(canonValueAt(c?.canon, f.path)));
+  /* 적기 시작한 때의 판과 세션 도장을 쥔다 */
+  function openForm(c) {
+    const form = st.form;
+    if (form.typing) return;
+    form.typing = true;
+    form.base = Number.isSafeInteger(c.expectedVersion) ? c.expectedVersion : Number.isSafeInteger(c.canon?.version) ? c.canon.version : null;
+    form.stamp = str(c.sessionStamp);
+  }
+  /* 웹에서 넣은 값(prefill)을 정본을 읽은 뒤 빈 칸에만 한 번 적는다. 적혀 있던 칸과 사람이 적던 칸은 그대로 둔다. 저장은 사람이 누른다.
+     웹에서 다시 넘겨 오면 앞에 웹에서 와서 손대지 않은 칸은 새 값으로 바뀐다 */
+  function fillForm() {
+    const c = st.canon;
+    if (!isObj(c) || c.ok !== true || st.form.busy) return;
+    const fill = st.fill, free = f => { const v = valueNow(c, f); return !v.trim() || st.form.web?.[f.key] === v; };
+    const open = CANON_FIELDS.filter(f => str(fill[f.key]).trim() && free(f));
+    st.fill = null;
+    if (!open.length) { toast(LIST_TEXT.webKept); return; }
+    openForm(c);
+    const form = st.form;
+    form.web = { ...form.web };
+    for (const f of open) { form.orig[f.key] = str(canonValueAt(c.canon, f.path)); form.web[f.key] = form.values[f.key] = str(fill[f.key]).trim().slice(0, f.max); }
+    form.msg = ''; form.fail = false;
+    // 전에 나중으로 넘긴 줄이어도 웹에서 일부러 넘겨 온 것이라 다시 세우고 고른다
+    if (ledger().rows['setup:canon']) ledgerWrite(ledgerDrop(ledger(), 'setup:canon'));
+    Object.assign(st.ui, { sel: 'setup:canon', menu: null }, st.ui.narrow ? { open: true } : {});
+  }
   function field(k, value) {
     if (Object.hasOwn(BOT_FIELD_MAX, k)) {
       if (typeof value !== 'string') return false;
@@ -342,11 +370,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (!f || typeof value !== 'string' || !isObj(c) || c.ok !== true) return false;
     const form = st.form;
     if (form.busy) return true;
-    if (!form.typing) {
-      form.typing = true;
-      form.base = Number.isSafeInteger(c.expectedVersion) ? c.expectedVersion : Number.isSafeInteger(c.canon?.version) ? c.canon.version : null;
-      form.stamp = str(c.sessionStamp);
-    }
+    openForm(c);
     if (!(k in form.orig)) form.orig[k] = str(canonValueAt(c.canon, f.path));
     form.values[k] = value.slice(0, f.max);
     form.msg = ''; form.fail = false;
@@ -379,7 +403,10 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
         if (Number.isSafeInteger(res.canon.version)) form.base = res.canon.version;
         for (const k of Object.keys(form.values)) {
           const f = fieldOf(k), v = f ? str(canonValueAt(res.canon, f.path)) : '';
-          if (f && v !== form.orig[k]) { form.other[k] = v; form.orig[k] = v; }
+          if (!f || v === form.orig[k]) continue;
+          form.orig[k] = v;
+          // 웹에서 와서 손대지 않은 값은 빈 칸에만 적기로 한 것이다. 그 사이 다른 곳에서 적은 글이 있으면 그 글을 살린다
+          if (v.trim() && form.web?.[k] === form.values[k]) { form.values[k] = v; delete form.web[k]; } else form.other[k] = v;
         }
         form.msg = LIST_TEXT.conflict; form.fail = true;
         render();
@@ -510,6 +537,13 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       st.ui.sel = item; st.ui.menu = null;
       if (typeof ask === 'string' && ask) st.ui.ask = ask;
       if (st.ui.narrow) st.ui.open = true;
+      return true;
+    },
+    /* 웹에서 넣은 값(canonFillOf)을 첫 할 일에 미리 적을 채비를 한다. 정본을 읽은 다음 장면이 빈 칸에 적는다. 그리는 일은 부르는 쪽이 한다 */
+    prefill(values) {
+      sync();
+      if (disposed || !st.account || !isObj(values)) return false;
+      st.fill = values;
       return true;
     },
     /* 처음 안내를 마치고 돌아온다(3-7). 안내 줄이 빠진 옆자리가 아니라 새로 선 목록의 맨 위 일부터 본다. 그리는 일은 부르는 쪽이 한다 */

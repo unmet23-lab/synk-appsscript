@@ -65,7 +65,7 @@ const createWorkbackupDoor=(...args)=>require('./workbackup-view.cjs').createWor
 // 솔리오 「워크플로우」(12-02): tools/workflow-board/ 계기판을 방 안의 격리된 자리에 연다(workflow-board.cjs · workflow-board-view.cjs)
 const createWorkflowBoard=(...args)=>require('./workflow-board.cjs').createWorkflowBoard(...args);
 const createWorkflowBoardDoor=(...args)=>require('./workflow-board-view.cjs').createWorkflowBoardDoor(...args);
-const {solioTopic,debugSwitch,SOLIO_SCHEME}=require('./solio-launch.cjs');
+const {solioTopic,solioQuote,debugSwitch,SOLIO_SCHEME}=require('./solio-launch.cjs');
 const createPcProfile=(...args)=>require('./pc-profile.cjs').createPcProfile(...args);
 const {createMacApplicationLocationGate}=require('./mac-application-location.cjs');
 const createAiSubscriptions=(...args)=>require('./ai-subscriptions.cjs').createAiSubscriptions(...args);
@@ -516,6 +516,12 @@ function receiveSolioTopic(argv){
     if(request.id)deliverSolioScreens();else requestPlatformWindow();
   }
   return true;
+}
+// synk-solio:quote?q=<견적 코드>(synk.im의 「PC 앱에서 이어 쓰기」). 화면이 들어온 계정의 첫 할 일에 미리 적어 두고, 저장은 사람이 누른다
+function receiveSolioQuote(argv){
+  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;
+  if(quote)requestPlatformWindow({type:'fill-store',quote});
+  return Boolean(quote);
 }
 function pollSolioScreens(){
   if(!solioTimer&&solioScreenQueue.length){
@@ -1476,7 +1482,7 @@ else if(!app.requestSingleInstanceLock())app.quit();
 else {
   // --office-unhook으로 온 실행은 위치 확인과 창보다 먼저 받아 버린다. 창을 열지 않는다
   // platform은 인자를 synk-solio: 주소로만 읽는다. 마지막 인자가 그 꼴과 글자 그대로 같을 때만 백업 방을 그 낱말로 연다(SOLIO_ONE_CLIENT.md 2.5)
-  app.on('second-instance',(_event,argv)=>{if(runtime.clientId==='platform'&&Array.isArray(argv)&&argv.includes('--office-unhook'))return;if(!appLocationReady)return;if(runtime.clientId==='platform'){if(!receiveSolioTopic(argv))requestPlatformWindow();return;}if(runtime.clientId==='messenger'&&Array.isArray(argv)&&argv.includes('--view=teaching'))pendingTeachingView=true;if(window&&!window.isDestroyed()){if(window.isMinimized())window.restore();window.show();window.focus();sendTeachingView();connectionRecovery?.reopen?.();}});
+  app.on('second-instance',(_event,argv)=>{if(runtime.clientId==='platform'&&Array.isArray(argv)&&argv.includes('--office-unhook'))return;if(!appLocationReady)return;if(runtime.clientId==='platform'){if(!receiveSolioTopic(argv)&&!receiveSolioQuote(argv))requestPlatformWindow();return;}if(runtime.clientId==='messenger'&&Array.isArray(argv)&&argv.includes('--view=teaching'))pendingTeachingView=true;if(window&&!window.isDestroyed()){if(window.isMinimized())window.restore();window.show();window.focus();sendTeachingView();connectionRecovery?.reopen?.();}});
   app.on('window-all-closed',()=>{if(process.platform!=='darwin'&&(!platformTray?.isActive()||platformTray.isQuitting()||desktopPreferences?.snapshot().preferences.closeToTray===false))app.quit();});
   app.on('activate',()=>{if(!appLocationReady)return;if(runtime.clientId==='platform'){requestPlatformWindow();return;}if(platformTray?.isActive())platformTray.show();else if(!window||window.isDestroyed())createWindow();});
   app.whenReady().then(async()=>{
@@ -1486,6 +1492,9 @@ else {
     if(runtime.clientId==='platform'){
       // 포장된 Windows 판만 synk-solio: 주소를 맡는다. 첫 실행의 마지막 인자가 그 주소면 창을 연 뒤 백업 방을 그 낱말로 연다
       if(packaged&&!smoke&&process.platform==='win32'){try{app.setAsDefaultProtocolClient(SOLIO_SCHEME,process.execPath,['--']);}catch{}}
+      // 웹에서 앱을 처음 켰으면 창이 준비된 뒤 넣은 값을 넘긴다
+      const firstQuote=smoke?null:solioQuote(process.argv);
+      if(firstQuote){pendingDesktopAction={type:'fill-store',quote:firstQuote};autostartHidden=false;}
       const firstScreen=smoke?null:solioScreenRequest(process.argv);
       if(firstScreen){
         if(keepSolioScreen(firstScreen)){solioOwnsStartup=firstScreen.id?'cold':false;autostartHidden=false;}

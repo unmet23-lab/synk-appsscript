@@ -379,12 +379,12 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     }
     return [...headOf(d), form, previewOf(d.preview), tableOf(d.table), ...actsOf(d), noteOf(d)].filter(Boolean);
   }
-  /* 적는 동안에는 칸을 다시 짓지 않는다. 값은 초점이 없는 칸만 바꾸고, 머리 글(몇 번째인지)과 미리 보기, 단추, 쪽글만 새로 놓는다 */
+  /* 적는 동안에는 칸을 다시 짓지 않는다. 값은 초점이 없는 칸과 아직 빈 칸만 바꾸고(커서만 둔 칸에 웹에서 온 값도 보인다), 머리 글(몇 번째인지)과 미리 보기, 단추, 쪽글만 새로 놓는다 */
   function patchForm(wrap, d) {
     for (const f of d.fields) {
       const input = [...wrap.querySelectorAll('[data-field]')].find(x => x.dataset.field === f.key);
       if (!input) return false;
-      if (doc.activeElement !== input && input.value !== f.value) input.value = f.value;
+      if (input.value !== f.value && (doc.activeElement !== input || !input.value)) input.value = f.value;
       const lab = input.parentNode;
       const had = lab.querySelector('.d-other');
       if (had) had.remove();
