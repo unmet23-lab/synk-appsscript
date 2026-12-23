@@ -127,7 +127,7 @@
       "featured": {
         "eyebrow": "CASTING BOOK",
         "title": "Explore the SYNK PULSE Casting Book",
-        "desc": "2 virtual idol groups (8 artists across RIVET and NOCTIN), 2 exclusive solo models (Noah and Siwoo), 5 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
+        "desc": "2 virtual idol groups (8 artists across RIVET and NOCTIN), 2 exclusive solo models (Noah and Siwoo), 6 original characters, and bespoke brand-exclusive talent with trained LoRA delivery.",
         "cta": "Open Casting Book",
         "url": "https://synk.im/en/pulse/casting/?from=go-pulse",
         "external": false
@@ -184,8 +184,8 @@
           "external": true
         },
         {
-          "title": "Meet SYNK Original 5 Characters (Casting Book)",
-          "desc": "Explore Mongle, Solio, Noya, Yuzu, and Bito motion portraits, Season 1 episode guide, and 3D brand IP inquiries.",
+          "title": "Meet the 6 SYNK Original Characters (Casting Book)",
+          "desc": "Explore studio portraits of Mongle, Solio, Noya, Yuzu, Bito, and Moru, the Season 1 episode guide, and 3D brand IP inquiries.",
           "url": "https://synk.im/en/pulse/casting/?from=go-pulse#character",
           "external": false
         }

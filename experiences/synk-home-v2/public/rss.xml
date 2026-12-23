@@ -5,21 +5,56 @@
 <link>https://synk.im/</link>
 <description>SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 한국어 앱 SYNK LEVEL과 SYNK HANGUL 365를 만들고 AI 실무 교육 1기를 사전 모집합니다.</description>
 <language>ko</language>
-<lastBuildDate>Thu, 17 Dec 2026 00:00:00 +0000</lastBuildDate>
+<lastBuildDate>Thu, 24 Dec 2026 00:00:00 +0000</lastBuildDate>
 <atom:link href="https://synk.im/rss.xml" rel="self" type="application/rss+xml"/>
+<item>
+<title>SYNK 엔터테인먼트 | 아티스트, 브랜드 필름, 한국어와 유학</title>
+<link>https://synk.im/entertainment/</link>
+<guid isPermaLink="true">https://synk.im/entertainment/</guid>
+<description>STUDIOS는 RIVET, NOCTIN, 몽글을 만들고, PULSE는 브랜드 필름과 AI 광고 모델을 제작하며, LIFE는 한국어 학습과 유학, 취업, 정착을 돕습니다.</description>
+<pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>SYNK SHIFT | 솔리오 AI 앱, 개인화 연구, 실무 교육</title>
+<link>https://synk.im/shift/</link>
+<guid isPermaLink="true">https://synk.im/shift/</guid>
+<description>SYNK SHIFT는 업무용 AI 앱 솔리오, 개인화 기술 모티프 연구, 1기 사전 모집 중인 AI 실무 강의와 84쪽 전자책, 2027년 2월 기업 출강을 맡은 세 팀입니다.</description>
+<pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>AI 업무 자동화 프로그램, 솔리오 PC 앱 | SYNK SHIFT</title>
+<link>https://synk.im/shift/solio/</link>
+<guid isPermaLink="true">https://synk.im/shift/solio/</guid>
+<description>할 일 정리와 견적 답장 초안, 사업계획서 심사, 원클릭 백업을 지원하는 Windows와 macOS용 PC 앱 솔리오입니다. 설치 전 3분 웹 체험과 회원 무료 미리보기판을 제공합니다.</description>
+<pubDate>Thu, 24 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>SYNK | AI 도구와 강의, 광고 제작</title>
+<link>https://synk.im/</link>
+<guid isPermaLink="true">https://synk.im/</guid>
+<description>SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 한국어 앱 SYNK LEVEL과 SYNK HANGUL 365를 만들고 AI 실무 교육 1기를 사전 모집합니다.</description>
+<pubDate>Tue, 22 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>SYNK 회사 소개 | 콘텐츠와 업무용 AI 도구, 실무 교육</title>
+<link>https://synk.im/founder/</link>
+<guid isPermaLink="true">https://synk.im/founder/</guid>
+<description>콘텐츠와 브랜드 필름, 한국어 학습부터 업무용 AI 도구와 실무 교육까지 함께 만드는 기업 SYNK와 여섯 팀을 소개합니다.</description>
+<pubDate>Sat, 19 Dec 2026 00:00:00 +0000</pubDate>
+</item>
+<item>
+<title>TOPIK 성적 만료일 확인, 다음 시험 접수일까지 | SYNK</title>
+<link>https://synk.im/study-abroad/topik-expiry/</link>
+<guid isPermaLink="true">https://synk.im/study-abroad/topik-expiry/</guid>
+<description>TOPIK 성적 발표일만 적으면 성적 유효기간이 끝나는 날과 그 전에 볼 수 있는 시험의 접수 기간이 바로 보여요. 로그인 없이 무료로 확인하고 휴대폰 달력에 넣으세요.</description>
+<pubDate>Fri, 18 Dec 2026 00:00:00 +0000</pubDate>
+</item>
 <item>
 <title>7일 AI 숙제, 하루 5분으로 내 일 줄이기 | SYNK 아카데미</title>
 <link>https://synk.im/shift/ai-homework/</link>
 <guid isPermaLink="true">https://synk.im/shift/ai-homework/</guid>
 <description>1인 사장님이 하루 5분씩 7일 동안 내 가게 일을 AI에 맡겨 보는 무료 웹 과정이에요. 고치고 확인한 시간까지 빼고 진짜 줄어든 시간을 계산해요.</description>
 <pubDate>Thu, 17 Dec 2026 00:00:00 +0000</pubDate>
-</item>
-<item>
-<title>SYNK | 한국어 교육, AI 도구와 강의, 광고 제작</title>
-<link>https://synk.im/</link>
-<guid isPermaLink="true">https://synk.im/</guid>
-<description>SYNK는 버추얼 아티스트와 브랜드 필름, 업무용 AI 앱 솔리오, 한국어 앱 SYNK LEVEL과 SYNK HANGUL 365를 만들고 AI 실무 교육 1기를 사전 모집합니다.</description>
-<pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
 <title>기업 AI 교육과 공공기관 실무 출강 안내 | SYNK SHIFT</title>
@@ -33,13 +68,6 @@
 <link>https://synk.im/community/</link>
 <guid isPermaLink="true">https://synk.im/community/</guid>
 <description>한국 입국 뒤 첫 30일의 정착 과정과 선배 유학생, 한국인 멘토가 함께하는 정기 모임 안내. 현재 준비 중입니다.</description>
-<pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
-</item>
-<item>
-<title>SYNK 엔터테인먼트 | 아티스트, 브랜드 필름, 한국어와 유학</title>
-<link>https://synk.im/entertainment/</link>
-<guid isPermaLink="true">https://synk.im/entertainment/</guid>
-<description>STUDIOS는 RIVET, NOCTIN, 몽글을 만들고, PULSE는 브랜드 필름과 AI 광고 모델을 제작하며, LIFE는 한국어 학습과 유학, 취업, 정착을 돕습니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -61,13 +89,6 @@
 <link>https://synk.im/entertainment/marketing/</link>
 <guid isPermaLink="true">https://synk.im/entertainment/marketing/</guid>
 <description>PULSE 캐스팅북에서 캠페인에 맞는 자체 버추얼 그룹과 솔로 AI 모델을 고를 수 있습니다. 소속 모델 배정과 콘티 기획, 연출, 편집으로 기업 필름과 제품 화보를 완성합니다.</description>
-<pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
-</item>
-<item>
-<title>SYNK 회사 소개 | 콘텐츠와 업무용 AI 도구, 실무 교육</title>
-<link>https://synk.im/founder/</link>
-<guid isPermaLink="true">https://synk.im/founder/</guid>
-<description>콘텐츠와 브랜드 필름, 한국어 학습부터 업무용 AI 도구와 실무 교육까지 함께 만드는 기업 SYNK와 여섯 팀, 창업자 양유호를 소개합니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -113,13 +134,6 @@
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>SYNK SHIFT | 솔리오 AI 앱, 개인화 연구, 실무 교육</title>
-<link>https://synk.im/shift/</link>
-<guid isPermaLink="true">https://synk.im/shift/</guid>
-<description>SYNK SHIFT는 업무용 AI 앱 솔리오, 개인화 기술 모티프 연구, 1기 사전 모집 중인 AI 실무 강의와 84쪽 전자책, 2027년 2월 기업 출강을 맡은 세 팀입니다.</description>
-<pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
-</item>
-<item>
 <title>SYNK 모티프 | SYNK SHIFT LABS</title>
 <link>https://synk.im/shift/motif/</link>
 <guid isPermaLink="true">https://synk.im/shift/motif/</guid>
@@ -131,13 +145,6 @@
 <link>https://synk.im/shift/shortform/</link>
 <guid isPermaLink="true">https://synk.im/shift/shortform/</guid>
 <description>그날 알릴 메뉴와 수량을 15초 가게 홍보 영상 구성과 자막 문구로 정리하는 솔리오 기능을 개발 중입니다. 지금 미리보기판에서는 기본 업무 관리 기능을 먼저 쓸 수 있습니다.</description>
-<pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
-</item>
-<item>
-<title>AI 업무 자동화 프로그램, 솔리오 PC 앱 | SYNK SHIFT</title>
-<link>https://synk.im/shift/solio/</link>
-<guid isPermaLink="true">https://synk.im/shift/solio/</guid>
-<description>할 일 정리와 견적 답장 초안, 사업계획서 심사, 원클릭 백업을 지원하는 Windows와 macOS용 PC 앱 솔리오입니다. 설치 전 3분 웹 체험과 회원 무료 미리보기판을 제공합니다.</description>
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -176,10 +183,10 @@
 <pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
-<title>실전 AI &amp; 바이브 코딩 매뉴얼 | SYNK 1호 도서</title>
+<title>실전 AI &amp; 바이브 코딩 매뉴얼 | SYNK</title>
 <link>https://synk.im/ai/book/</link>
 <guid isPermaLink="true">https://synk.im/ai/book/</guid>
-<description>코딩을 몰라도 내 컴퓨터에 AI 작업실을 차리고, 매주 쏟아지는 도구 중 쓸 것만 골라 쓰게 해 드립니다. 84쪽 전자책 PDF, 바로 쓰는 AI 작업&amp;nbsp;폴더&amp;nbsp;11종, 매주 월요일 갱신되는 웹북.</description>
+<description>1년 동안 매주 새 글 한 편으로 바뀌는 AI 도구와 요금을 따라갑니다. 코딩 없이 한국어로 문서와 웹사이트를 만드는 PDF 84쪽 책과 작업 폴더 11종을 받습니다.</description>
 <pubDate>Thu, 10 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
@@ -333,7 +340,7 @@
 <title>SYNK PULSE 캐스팅북</title>
 <link>https://synk.im/pulse/casting/</link>
 <guid isPermaLink="true">https://synk.im/pulse/casting/</guid>
-<description>SYNK PULSE의 버추얼 아이돌 2팀 8명, 전속 솔로 모델 2명, 오리지널 캐릭터 5종과 브랜드 맞춤 전속 모델을 화보처럼 둘러보고 컴프 카드와 문의 글로 바로 섭외하는 캐스팅북입니다.</description>
+<description>SYNK PULSE의 버추얼 아이돌 2팀 8명, 전속 솔로 모델 2명, 오리지널 캐릭터 6종과 브랜드 맞춤 전속 모델을 화보처럼 둘러보고 컴프 카드와 문의 글로 바로 섭외하는 캐스팅북입니다.</description>
 <pubDate>Wed, 09 Dec 2026 00:00:00 +0000</pubDate>
 </item>
 <item>
