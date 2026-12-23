@@ -50,7 +50,7 @@ label.q-v{cursor:text}
 .q-mir input{grid-area:1/1;width:0;min-width:100%}
 .q-v.set>:is(input,textarea),.q-v.set>.q-num{font-weight:800}
 .q-v>.q-fact{flex:none;font-weight:500;text-align:right}
-.q-v :is(input,textarea):placeholder-shown+.q-fact{visibility:hidden}
+.q-v :is(input,textarea):placeholder-shown+.q-fact{opacity:0}
 .q-vals .q-v:focus-within{background:#fff;color:#0a0a0a}
 .q-v :is(input,textarea)::selection{background:#0a0a0a;color:#fff}
 /* 상담 칸에서 색이 있는 자리는 신청 단추 하나다. 적는 줄은 밑금이 굵어지는 것으로 알린다 */
@@ -115,7 +115,7 @@ a.q-act.q-main[href^="#"]::after{transform:translateY(-.12em) rotate(135deg)}
 .q-foot::after{content:'';flex:none;margin:0 .4em 0 auto;width:.5em;height:.5em;border:solid currentColor;border-width:.09em .09em 0 0;transform:rotate(45deg)}
 .q-foot:focus-visible{outline:2px solid currentColor;outline-offset:-8px}
 @media (hover:hover){.q-foot:hover{background:#fff;color:#0a0a0a}}
-.q-v.bad .q-fact{visibility:visible!important;max-width:9em;font-weight:800;text-wrap:balance}
+.q-v.bad .q-fact{opacity:1!important;max-width:9em;font-weight:800;text-wrap:balance}
 .q-v.q-with{flex:0 0 auto;height:min(8.6vw,15.4vh);height:min(8.6vw,15.4svh);min-height:72px;--tick:#fff}
 .q-v.q-with>b{flex:none;margin:0;font-size:min(2.5vw,4.6vh);font-size:min(2.5vw,4.6svh);font-weight:300;letter-spacing:-.055em}
 .q-v.q-with[aria-checked=true]>b,.q-v.q-with[aria-checked=true]:hover>b{font-weight:800}
