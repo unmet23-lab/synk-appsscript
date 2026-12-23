@@ -25,6 +25,15 @@
    ```powershell
    node experiences/synk-home-v2/solio-my-shop-check.cjs experiences/synk-home-v2/public/shift/solio/index.html <그림을 둘 폴더>
    ```
+9. 구역의 이름, 자리표, 예시 값을 바꾸면 책 쪽 시험과 홈페이지 화면 점검도 직접 돌린다. 책 끝의 링크가 이 쪽으로 들어오는데, GitHub 검사와 올리기 도구의 관련 시험은 이 둘을 돌리지 않는다. 두 구역을 넣은 날 책 쪽 시험이 그래서 깨진 채 올라갔다.
+
+   ```powershell
+   node --test experiences/synk-ai-book/ko.test.js
+   ```
+
+   ```powershell
+   node experiences/synk-home-v2/qa.mjs
+   ```
 
 상담은 화면을 떠나지 않고 홈페이지 문의 폼으로 접수된다. 접수함은 「AI 업무 자동화」로 담고, 답장 초안은 `tools/문의답장/핵심.mjs`의 사실표에서 이 화면이 약속한 것을 읽는다. 화면의 값이나 약속을 바꾸면 사실표도 같은 커밋에서 고친다. `solio-ask.test.mjs`가 칸 이름과 동의 글을, `tests/솔리오상담접수.test.mjs`가 사실표를 견준다. 받는 정보와 쓰임은 `https://synk.im/privacy/`의 「솔리오 맞춤 설정 상담」 문단에 적어 두었으니, 칸을 더하거나 빼면 그 문단도 함께 고친다.
 
