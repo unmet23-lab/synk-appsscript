@@ -30,12 +30,18 @@ test('초기 설정의 대조 예시와 메일 앱 없이 쓸 수 있는 문의 
   assert.match(area, /href="https:\/\/www\.bizinfo\.go\.kr\/[^"]+PBLN_000000000125648"/);
   assert.match(area, /마감/);
   assert.match(area, /유료/);
-  const visible = area.replace(/<details\b[\s\S]*?<\/details>/g, '');
-  assert.match(visible, /가상 도예 공방/);
-  assert.match(visible, /자동 자격 판정이나 선정 보장은 아닙니다/);
-  assert.match(visible, /주최 측에 직접 확인/);
+  // 2026-12-23부터 대조 예시는 한 줄로 접어 둔다. 예시를 펼치면 한계 문장도 같은 칸에서 함께 보인다
+  const example = area.match(/<details class="sc-more[^"]*">[\s\S]*?<\/details>/)[0];
+  assert.match(example, /가상 도예 공방/);
+  assert.match(example, /자동 자격 판정이나 선정 보장은 아닙니다/);
+  assert.match(example, /주최 측에 직접 확인/);
+  assert.match(area.replace(/<details\b[\s\S]*?<\/details>/g, ''), /일회성 구축은 월 구독과 별개입니다[\s\S]*현재는 상담만 받습니다/);
   assert.match(area, /SHIFT · AI 업무 자동화/);
   assert.doesNotMatch(area, /초기 설정 문의에만 해당합니다/);
   assert.match(area, /class="sc-alt"[\s\S]*?href="https:\/\/docs\.google\.com\/forms\/d\/e\/[^"]+\/viewform"/);
-  assert.doesNotMatch(area, /<(?:form|input|script|iframe)\b/i);
+  assert.doesNotMatch(area, /<(?:form|script|iframe)\b/i);
+  // 적는 칸은 접힌 시간 계산의 숫자 네 칸뿐이고, 이름표가 없어 어디로도 보내지지 않는다
+  const inputs = [...area.matchAll(/<input\b[^>]*>/g)].map(([tag]) => tag);
+  assert.deepEqual(inputs.map((tag) => tag.match(/id="([^"]+)"/)[1]), ['fit-count', 'fit-before', 'fit-after', 'fit-hourly']);
+  for (const tag of inputs) assert.doesNotMatch(tag, /\sname=/);
 });

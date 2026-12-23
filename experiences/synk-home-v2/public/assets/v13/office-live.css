@@ -1,0 +1,68 @@
+/* 솔리오 첫 화면의 사무실을 눌러 볼 수 있게 하는 층. 아침이 온 뒤 영상 위에 똑같은 방이 이어서 서고, 친구를 누르면 그 자리로 다가간다.
+   방과 친구는 앱의 3D 사무실에서 쓰는 그림과 영상 그대로다 */
+.live{position:absolute;inset:0;z-index:1;overflow:hidden;opacity:0;visibility:hidden}
+.live.on{opacity:1;visibility:visible}
+.live.soft{transition:opacity .35s linear}
+.lv-world{position:absolute;left:0;top:0;transform-origin:0 0;background:var(--plate,none) 0 0/100% 100%;will-change:transform}
+/* 휴대폰은 다가간 자리만 보이므로 앱의 바탕을 제자리에 놓는다 */
+.lv-world.bare{background-size:69.5652% 73.5043%;background-position:50% 100%;background-repeat:no-repeat;background-color:#a4978a}
+.live.move .lv-world{transition:transform .72s cubic-bezier(.3,0,.1,1)}
+.lv-who,.lv-tray{position:absolute;overflow:hidden;pointer-events:none}
+.lv-who{-webkit-mask:var(--mask,none) 0 0/100% 100% no-repeat;mask:var(--mask,none) 0 0/100% 100% no-repeat;background:var(--first,none) 0 0/100% 100% no-repeat}
+.lv-who video,.lv-tray img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:fill}
+.lv-who.film{background:none}
+/* 밤낮 영상을 감추는 규칙(.dawn video)보다 앞서야 친구가 보인다. 몸짓이 바뀔 때는 앞의 것이 옅어지는 만큼 뒤의 것이 짙어진다 */
+.lv-world .lv-who video{opacity:1;transition:opacity .3s linear}
+.lv-who:has(.out) video{mix-blend-mode:plus-lighter}
+.live.lit .lv-who video{filter:brightness(.925) contrast(1.15)}      /* 영상을 그림보다 밝게 그리는 사파리에서만 붙는다 */
+.lv-world .lv-who video.in{opacity:0;transition:none}
+.lv-world .lv-who video.out{opacity:0}
+.lv-card{position:absolute;left:0;top:0;z-index:3;max-width:none;pointer-events:none;filter:drop-shadow(0 10px 9px rgba(60,44,28,.28))}
+/* 다가가면 그 친구와 같은 깊이만 또렷하다. 흐릴 자리는 앱이 쓰는 깊이 그림이 정한다 */
+.lv-dof{position:absolute;z-index:1;pointer-events:none;opacity:0;visibility:hidden;-webkit-backdrop-filter:blur(var(--blur,3px));backdrop-filter:blur(var(--blur,3px));-webkit-mask:var(--far,none) 0 0/100% 100% no-repeat;mask:var(--far,none) 0 0/100% 100% no-repeat;transition:opacity .2s,visibility 0s .2s}
+.dawn.near .lv-world[data-lift=moru] [data-c=noya]{filter:blur(var(--blur,3px))}      /* 이젤 옆 고양이는 깊이 그림의 경계에 걸려 윤곽만 또렷이 남는다 */
+.lv-dof.on{opacity:1;visibility:visible;transition:opacity .4s .45s}
+.lv-world[data-lift=bito] :is([data-c=bito],.lv-tray),.lv-world[data-lift=solio] [data-c=solio]{z-index:2}
+
+/* 누르는 자리. 여섯 친구가 저마다 단추 하나다 */
+.lv-hits{position:absolute;inset:0;z-index:2;pointer-events:none}
+.lv-hits button{position:absolute;pointer-events:auto;border-radius:18px}
+.lv-hits button:focus-visible{outline:2px solid #0a0a0a;outline-offset:-2px}
+
+/* 말풍선. 한 번에 한 친구만 말한다 */
+.lv-say{position:absolute;left:0;top:0;z-index:3;width:max-content;max-width:min(400px,calc(100vw - 40px));padding:12px 18px 13px;border-radius:18px;background:#fbf7f0;color:#0a0a0a;font-size:16px;font-weight:500;line-height:1.45;letter-spacing:-.025em;text-align:center;text-wrap:balance;box-shadow:0 2px 3px rgba(70,52,34,.12),0 14px 32px rgba(70,52,34,.24);pointer-events:none;
+  opacity:0;visibility:hidden;transform:translate(-50%,-100%) translateY(6px);transition:opacity .2s,transform .3s cubic-bezier(.3,0,.1,1),visibility 0s .2s}
+.lv-say.on{opacity:1;visibility:visible;transform:translate(-50%,-100%);transition-delay:0s}
+.lv-say b{display:block;font-weight:800}
+.lv-say::after{content:'';position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:12px;height:12px;border-radius:2px;background:#fbf7f0;transform:translateX(-50%) rotate(45deg)}
+.lv-say.side::after{left:auto;right:-5px;bottom:50%;transform:translateY(50%) rotate(45deg)}
+
+/* 다가간 동안 아래 줄은 흰 띠가 되고 친구 여섯의 이름이 선다. 고른 이름은 굵기로만 알린다 */
+.lv-names{position:absolute;z-index:4;left:0;right:0;bottom:0;height:88px;display:flex;align-items:center;gap:30px;padding:0 var(--pad);background:#fff;color:#0a0a0a;transform:translateY(100%);visibility:hidden;transition:transform .4s cubic-bezier(.3,0,.1,1),visibility 0s .4s}
+.dawn.near .lv-names{transform:none;visibility:visible;transition-delay:0s}
+.lv-names .w8{font-size:34px}
+.lv-names .far{margin-left:auto;display:inline-flex;align-items:center;gap:12px;min-height:44px;font-size:17px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+.lv-names .far+.far{margin-left:6px}
+.lv-names .far.down::before{order:1;transform:rotate(-45deg) translate(2px,-2px);margin:0 3px 0 0}
+.lv-names .far::before{content:'';width:9px;height:9px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg);margin-left:3px}
+.dawn.near .foot{visibility:hidden}
+/* 다가가면 뒤에 선 친구가 메뉴 자리에 온다. 창에서 드는 빛처럼 위를 밝혀 글이 읽히게 한다 */
+.live::after{content:'';position:absolute;inset:0 0 auto;height:230px;background:linear-gradient(rgba(255,255,255,.74),rgba(255,255,255,.66) 24%,rgba(255,255,255,.42) 48%,rgba(255,255,255,.14) 74%,transparent);opacity:0;transition:opacity .4s;pointer-events:none}
+.dawn.near .live::after{opacity:1}
+.dawn .hint{display:block;font-weight:400;opacity:0;transition:opacity .4s;margin-right:auto}
+.dawn.alive .hint{opacity:1}
+.dawn.has-live .foot h1{margin-right:0}
+@media (hover:hover){.lv-names .w8:hover,.lv-names .far:hover{font-weight:800}}
+@media (max-width:1180px) and (orientation:landscape){.dawn .hint{display:none}.dawn.has-live .foot h1{margin-right:auto}.lv-names{gap:22px}.lv-names .w8{font-size:27px}}
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  .live{bottom:132px}
+  .dawn .hint{position:absolute;left:var(--pad);bottom:calc(100% + 12px);margin:0;font-weight:500}
+  .dawn.has-live .foot h1{margin-right:auto}
+  .lv-names{height:132px;flex-wrap:wrap;align-content:center;justify-content:space-between;gap:0}
+  .lv-names .w8{font-size:min(5.6vw,34px);min-height:44px}
+  .lv-names::after{content:'';order:1;flex:1 0 100%}
+  .lv-names .far{order:3;margin:0;font-size:15px}
+  .lv-names .far+.far{order:2;margin:0}
+  .lv-say{font-size:14.5px;padding:9px 15px 10px;border-radius:16px}
+}
+@media (prefers-reduced-motion:reduce){.live.soft,.live.move .lv-world,.lv-say,.lv-names,.lv-dof,.lv-dof.on{transition:none}}

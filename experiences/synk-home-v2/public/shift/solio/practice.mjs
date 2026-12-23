@@ -1,641 +1,247 @@
 const STYLE_ID = 'solio-practice-style';
 
 const CSS_TEXT = `
-#solio-practice,
-#solio-practice *,
-#solio-practice *::before,
-#solio-practice *::after {
-  box-sizing: border-box;
-}
-
+/* 업종을 고르고 네 칸을 고치면 오른쪽 값이 바로 바뀐다. 큰 글 한 줄이 곧 적는 칸이고 지금 적는 줄만 흑백이 뒤집힌다 */
 #solio-practice {
-  --sp-ink: #0a0a0a;
-  --sp-mute: #6b6b6b;
-  --sp-line: rgba(10, 10, 10, 0.14);
-  --sp-line-d: rgba(255, 255, 255, 0.14);
-  --sp-r: 8px;
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-  font-family: var(--kr, inherit);
-  line-height: 1.55;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-  -webkit-text-size-adjust: 100%;
-}
-
-#solio-practice .sp-wrap {
-  width: 100%;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 0 clamp(20px, 3vw, 40px);
-}
-
-/* 머리: 검은 판, 큰 제목과 이용 방식 셋 */
-#solio-practice .sp-intro {
-  padding: clamp(64px, 8vw, 112px) 0 clamp(48px, 6vw, 80px);
-  border: 0;
-  background: #0b0b0b;
-  color: #fff;
-}
-
-#solio-practice .sp-eyebrow {
-  margin: 0 0 18px;
-  color: #a8a8a8;
-  font-family: var(--mix, inherit);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-#solio-practice .sp-title {
-  max-width: 14em;
-  margin: 0 0 22px;
-  color: #fff;
-  font-size: clamp(32px, 2.6vw + 16px, 56px);
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.05em;
-}
-
-#solio-practice .sp-lead {
-  max-width: 40em;
-  margin: 0 0 8px;
-  color: #e5e5e5;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1.7;
-  letter-spacing: -0.02em;
-}
-
-#solio-practice .sp-lead-sub {
-  max-width: 40em;
-  margin: 0;
-  color: #a8a8a8;
-  font-size: 14px;
-  line-height: 1.65;
-  letter-spacing: -0.02em;
-}
-
-#solio-practice .sp-compare {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: clamp(40px, 4.5vw, 64px);
-  border-top: 1px solid var(--sp-line-d);
-}
-
-#solio-practice .sp-compare-col {
-  min-width: 0;
-  padding: 24px clamp(20px, 2.4vw, 32px) 4px;
-  border-left: 1px solid var(--sp-line-d);
-}
-
-#solio-practice .sp-compare-col:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-
-#solio-practice .sp-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 14px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #a8a8a8;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
-}
-
-#solio-practice .sp-tag::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #3fb950;
-}
-
-#solio-practice .sp-compare-col-em .sp-tag {
-  color: #fff;
-}
-
-#solio-practice .sp-compare-col-em .sp-tag::before {
-  background: #e3a008;
-}
-
-#solio-practice .sp-compare-h {
-  margin: 0 0 8px;
-  color: #fff;
-  font-size: clamp(18px, 0.6vw + 14px, 22px);
-  font-weight: 700;
-  line-height: 1.35;
-  letter-spacing: -0.04em;
-}
-
-#solio-practice .sp-compare-p {
-  margin: 0;
-  color: #a8a8a8;
-  font-size: 14px;
-  line-height: 1.65;
-  letter-spacing: -0.02em;
-}
-
-/* 몸: 흰 판 위 계산기 하나 */
-#solio-practice .sp-body {
-  padding: clamp(56px, 7vw, 96px) 0 clamp(64px, 8vw, 112px);
-  border-bottom: 1px solid var(--sp-line);
+  --h: rgba(10, 10, 10, .24);
   background: #fff;
-  color: var(--sp-ink);
+  color: #0a0a0a;
+  font-family: var(--kr, inherit);
+  font-size: 17px;
+  letter-spacing: -.02em;
+  line-height: 1.5;
 }
-
-#solio-practice .sp-head-lt {
-  margin-bottom: 28px;
-}
-
-#solio-practice .sp-eyebrow-lt {
-  display: none;
-}
-
+#solio-practice .sp-eyebrow { display: none; }
+#solio-practice .sp-title,
 #solio-practice .sp-sub-h {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin: -1px;
-  padding: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
-  border: 0;
 }
-
-#solio-practice .sp-desc {
-  max-width: 44em;
-  margin: 0;
-  color: var(--sp-mute);
-  font-size: 13px;
-  line-height: 1.6;
-  letter-spacing: -0.02em;
-}
-
 #solio-practice .sp-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--sp-ink);
+  gap: 30px;
+  min-height: 88px;
+  padding: 0 var(--pad, 20px);
 }
-
-#solio-practice .sp-presets {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--sp-line);
-  border-radius: 12px;
-  background: #fff;
-}
-
+#solio-practice .sp-presets { flex: none; display: flex; flex-wrap: wrap; gap: 0 34px; }
 #solio-practice .sp-preset-btn {
-  appearance: none;
-  min-height: 40px;
-  margin: 0;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: var(--sp-r);
-  background: transparent;
-  color: var(--sp-mute);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-  cursor: pointer;
-  transition: background-color 0.18s, color 0.18s;
+  display: grid;
+  padding: 8px 0;
+  font-size: 34px;
+  font-weight: 300;
+  letter-spacing: -.05em;
+  line-height: 1.2;
+  white-space: nowrap;
 }
-
-#solio-practice .sp-preset-btn:hover {
-  color: var(--sp-ink);
+#solio-practice .sp-preset-btn::after {
+  content: attr(data-w);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 800;
 }
-
-#solio-practice .sp-preset-btn[aria-pressed="true"] {
-  background: var(--sp-ink);
-  color: #fff;
-}
-
+#solio-practice .sp-preset-btn[aria-pressed="true"] { font-weight: 800; }
 #solio-practice .sp-unit-guide {
-  flex: 1 1 18em;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--sp-mute);
-  font-size: 13px;
-  line-height: 1.55;
-  letter-spacing: -0.02em;
+  max-width: 34em;
+  margin-left: auto;
+  font-size: 15px;
+  text-align: right;
+  text-wrap: balance;
 }
-
 #solio-practice .sp-workbench {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(40px, 5vw, 80px);
-  padding-top: 32px;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--h);
 }
-
 #solio-practice .sp-pane-form {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-#solio-practice .sp-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 16px;
-}
-
-#solio-practice .sp-field {
-  min-width: 0;
   display: flex;
   flex-direction: column;
-}
-
-#solio-practice .sp-label {
-  display: block;
-  margin: 0 0 8px;
-  color: var(--sp-ink);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.02em;
-}
-
-#solio-practice .sp-input-row {
-  display: flex;
-  align-items: center;
   min-width: 0;
-  border: 1px solid rgba(10, 10, 10, 0.22);
-  border-radius: var(--sp-r);
-  background: #fff;
-  transition: border-color 0.15s;
+  border-right: 1px solid var(--h);
 }
-
-#solio-practice .sp-input-row:hover {
-  border-color: rgba(10, 10, 10, 0.5);
+#solio-practice .sp-fields { flex: 1; display: flex; flex-direction: column; }
+#solio-practice .sp-field {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto min-content;
+  align-content: center;
+  align-items: center;
+  gap: 0 5px;
+  min-height: 92px;
+  padding: 0 var(--pad, 20px);
+  border-bottom: 1px solid var(--h);
 }
-
-#solio-practice .sp-input-row:focus-within {
-  border-color: var(--sp-ink);
-  box-shadow: 0 0 0 1px var(--sp-ink);
-}
-
-#solio-practice .sp-input-row-err,
-#solio-practice .sp-input-row-err:hover,
-#solio-practice .sp-input-row-err:focus-within {
-  border-color: #c62828;
-  box-shadow: 0 0 0 1px #c62828;
-}
-
-#solio-practice .sp-input-row-err:focus-within {
-  outline: 2px solid var(--sp-ink);
-  outline-offset: 3px;
-}
-
+#solio-practice .sp-field:focus-within { background: #0a0a0a; color: #fff; }
+#solio-practice .sp-input-row { display: contents; }
 #solio-practice .sp-input {
-  flex: 1 1 auto;
+  grid-area: 1 / 1 / 3 / 2;
   width: 100%;
   min-width: 0;
-  min-height: 48px;
-  margin: 0;
-  padding: 10px 4px 10px 14px;
+  margin-left: -.045em;
+  padding: 0;
   border: 0;
-  border-radius: var(--sp-r);
-  background: transparent;
-  color: var(--sp-ink);
-  font-family: var(--mix, inherit);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: max(22px, min(3.2vw, 5.6vh));
+  font-weight: 800;
+  letter-spacing: -.06em;
   line-height: 1.3;
-  outline: none;
-}
-
-#solio-practice .sp-unit-badge {
-  flex: 0 0 auto;
-  padding: 0 14px 0 6px;
-  color: var(--sp-mute);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-#solio-practice .sp-field-meta {
-  margin: 6px 0 0;
-  min-height: 1.35em;
-  color: var(--sp-mute);
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.35;
+}
+#solio-practice .sp-input::selection { background: #fff; color: #0a0a0a; }
+#solio-practice .sp-label { grid-area: 1 / 2; align-self: end; font-weight: 500; text-align: right; cursor: pointer; }
+#solio-practice .sp-unit-badge { grid-area: 1 / 3; align-self: end; font-weight: 500; white-space: nowrap; }
+#solio-practice .sp-unit-badge::before { content: "("; }
+#solio-practice .sp-unit-badge::after { content: ")"; }
+#solio-practice .sp-field-meta {
+  grid-area: 2 / 2 / 3 / 4;
+  align-self: start;
+  min-height: 1.5em;
+  font-size: 14px;
+  letter-spacing: -.015em;
+  text-align: right;
   overflow-wrap: anywhere;
 }
-
-#solio-practice .sp-field-meta-err {
-  color: #c62828;
-  font-weight: 600;
-}
-
-#solio-practice .sp-actions {
-  display: flex;
-  margin-top: 20px;
-}
-
-#solio-practice .sp-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 48px;
-  margin: 0;
-  padding: 0 20px;
-  border: 1px solid var(--sp-ink);
-  border-radius: var(--sp-r);
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
-}
-
-#solio-practice .sp-btn-primary {
-  background: var(--sp-ink);
-  color: #fff;
-}
-
-#solio-practice .sp-btn-ghost {
-  background: #fff;
-  color: var(--sp-ink);
-}
-
-#solio-practice .sp-btn-primary:hover,
-#solio-practice .sp-btn-ghost:hover {
-  border-color: #fed027;
-  background: #fed027;
-  color: var(--sp-ink);
-}
-
-#solio-practice .sp-btn-quiet {
-  min-height: 40px;
-  padding: 0 14px;
-  border-color: var(--sp-line);
-  background: #fff;
-  color: var(--sp-mute);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-#solio-practice .sp-btn-quiet:hover {
-  border-color: var(--sp-ink);
-  color: var(--sp-ink);
-}
-
-/* 결과: 큰 숫자 하나와 1px 선 표 */
-#solio-practice .sp-pane-result {
-  min-width: 0;
-}
-
-#solio-practice .sp-live {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-}
-
-#solio-practice .sp-hero-label {
-  display: block;
-  margin: 0 0 10px;
-  color: var(--sp-ink);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
+#solio-practice .sp-field-meta-err { font-weight: 800; }
+#solio-practice .sp-actions { padding: 14px var(--pad, 20px); }
+#solio-practice .sp-btn-quiet { min-height: 44px; font-weight: 600; }
+#solio-practice .sp-pane-result { min-width: 0; }
+#solio-practice .sp-live { display: flex; flex-direction: column; height: 100%; }
+#solio-practice .sp-hero { padding: 24px var(--pad, 20px) 0; }
+#solio-practice .sp-hero-label { font-weight: 500; }
 #solio-practice .sp-hero-val {
   display: block;
-  color: var(--sp-ink);
-  font-family: var(--mix, inherit);
-  font-size: clamp(48px, 3.6vw + 16px, 76px);
+  margin: 2px 0 0 -.05em;
+  /* 금액이 길면 칸에 들어오는 크기로 줄인다(--n은 글자 수) */
+  font-size: min(6.6vw, 12vh, (50vw - 2 * var(--pad, 20px)) / var(--n, 1) / .54);
   font-weight: 800;
+  letter-spacing: -.06em;
+  line-height: 1.16;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: -0.055em;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
-
-#solio-practice .sp-hero-val[data-tone="negative"] {
-  color: #c62828;
-}
-
-#solio-practice .sp-hero-val[data-tone="error"] {
-  color: var(--sp-mute);
-  font-size: clamp(32px, 2vw + 16px, 44px);
-}
-
-#solio-practice .sp-msg {
-  max-width: 34em;
-  margin: 16px 0 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #3a3a3a;
-  font-size: 14px;
-  line-height: 1.65;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-
-#solio-practice .sp-msg-neg,
-#solio-practice .sp-msg-err {
-  padding-left: 12px;
-  border-left: 2px solid #c62828;
-  color: var(--sp-ink);
-}
-
-#solio-practice .sp-table {
-  margin: 28px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--sp-ink);
-  border-bottom: 1px solid var(--sp-line);
-}
-
+#solio-practice .sp-hero-val[data-tone="error"] { font-size: min(4.4vw, 8.2vh); }
+#solio-practice .sp-msg { padding: 8px var(--pad, 20px) 24px; font-size: 15px; line-height: 1.7; text-wrap: pretty; }
+#solio-practice .sp-table { margin-top: auto; }
 #solio-practice .sp-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 16px;
-  padding: 13px 0;
-  border-top: 1px solid var(--sp-line);
-}
-
-#solio-practice .sp-row:first-child {
-  border-top: 0;
-}
-
-#solio-practice .sp-row dt {
-  margin: 0;
-  color: #3a3a3a;
-  font-size: 14px;
-  letter-spacing: -0.02em;
-}
-
-#solio-practice .sp-row dd {
-  margin: 0 0 0 auto;
-  color: var(--sp-ink);
-  font-family: var(--mix, inherit);
-  font-size: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  text-align: right;
-}
-
-#solio-practice .sp-row-key dt {
-  color: var(--sp-ink);
-  font-weight: 600;
-}
-
-#solio-practice .sp-row-key dd {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-/* 아래: 결제 안내 한 줄과 단추 둘 */
-#solio-practice .sp-order {
-  display: flex;
-  flex-wrap: wrap;
+  flex-direction: row-reverse;
   align-items: center;
   justify-content: space-between;
-  gap: 16px 32px;
-  margin-top: clamp(40px, 5vw, 64px);
-  padding-top: 24px;
-  border-top: 1px solid var(--sp-line);
+  gap: 22px;
+  min-height: 60px;
+  padding: 0 var(--pad, 20px);
+  border-top: 1px solid var(--h);
 }
-
-#solio-practice .sp-order-text {
-  flex: 1 1 22em;
+#solio-practice .sp-row dt { flex: none; font-weight: 500; text-align: right; }
+#solio-practice .sp-row dd {
   min-width: 0;
+  margin-left: -.03em;
+  overflow-wrap: anywhere;
+  font-size: max(16px, min(2vw, 3.8vh));
+  font-weight: 300;
+  letter-spacing: -.05em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
-
-#solio-practice .sp-order-h {
-  margin: 0 0 4px;
-  color: var(--sp-ink);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+#solio-practice .sp-row-key dd { font-weight: 800; }
+#solio-practice .sp-order {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid #0a0a0a;
 }
-
-#solio-practice .sp-order-p {
-  max-width: 40em;
-  margin: 0;
-  color: var(--sp-mute);
-  font-size: 13px;
-  line-height: 1.6;
-  letter-spacing: -0.02em;
-}
-
-#solio-practice .sp-links {
+#solio-practice .sp-order-text { padding: 20px var(--pad, 20px) 22px; border-right: 1px solid var(--h); font-size: 14px; letter-spacing: -.015em; line-height: 1.7; }
+#solio-practice .sp-order-h { font-weight: 800; }
+#solio-practice .sp-links { display: grid; grid-template-columns: 1fr 1fr; }
+#solio-practice .sp-links .sp-btn {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  padding: 0 var(--pad, 20px);
+  font-size: max(16px, min(1.7vw, 3.2vh));
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.25;
 }
-
-#solio-practice .sp-preset-btn:focus-visible,
-#solio-practice .sp-btn:focus-visible {
-  outline: 2px solid var(--sp-ink);
-  outline-offset: 3px;
+#solio-practice .sp-links .sp-btn + .sp-btn { border-left: 1px solid var(--h); }
+#solio-practice .sp-links .sp-btn::after {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: -6px 3px 0 auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
-
-#solio-practice .sp-intro .sp-btn:focus-visible {
-  outline-color: #fff;
+#solio-practice .sp-links .sp-btn:focus-visible { outline: 0; background: #0a0a0a; color: #fff; }
+/* 작은 안내 */
+#solio-practice .sp-intro,
+#solio-practice .sp-desc { font-size: 14px; letter-spacing: -.015em; line-height: 1.7; text-wrap: pretty; }
+#solio-practice .sp-desc { padding: 14px var(--pad, 20px) 0; }
+#solio-practice .sp-intro { border-top: 1px solid var(--h); }
+#solio-practice .sp-intro .sp-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 48px; padding: 20px var(--pad, 20px) 26px; }
+#solio-practice .sp-compare { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 48px; }
+#solio-practice .sp-tag { display: none; }
+#solio-practice .sp-compare-h { font-weight: 800; }
+@media (hover: hover) {
+  #solio-practice .sp-field:hover { background: #0a0a0a; color: #fff; }
+  #solio-practice .sp-links .sp-btn:hover { background: #0a0a0a; color: #fff; }
+  #solio-practice .sp-btn-quiet:hover { font-weight: 800; }
 }
-
-@media (max-width: 960px) {
-  #solio-practice .sp-compare {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  #solio-practice .sp-compare-col,
-  #solio-practice .sp-compare-col:first-child {
-    padding: 20px 0;
-    border-left: 0;
-    border-top: 1px solid var(--sp-line-d);
-  }
-
-  #solio-practice .sp-compare-col:first-child {
-    border-top: 0;
-  }
-
-  #solio-practice .sp-workbench {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  #solio-practice .sp-pane-result {
-    padding-top: 32px;
-    border-top: 1px solid var(--sp-line);
-  }
+@media (max-width: 1180px) and (orientation: landscape) {
+  #solio-practice { font-size: 15px; }
+  #solio-practice .sp-preset-btn { font-size: 27px; }
 }
-
-@media (max-width: 600px) {
-  #solio-practice .sp-wrap {
-    padding: 0 16px;
-  }
-
-  #solio-practice .sp-presets {
-    display: flex;
-    width: 100%;
-  }
-
-  #solio-practice .sp-preset-btn {
-    flex: 1 1 0;
-    padding: 8px 6px;
-  }
-
-  #solio-practice .sp-fields {
-    gap: 14px 12px;
-  }
-
-  #solio-practice .sp-input {
-    padding-left: 12px;
-    font-size: 17px;
-  }
-
-  #solio-practice .sp-unit-badge {
-    padding-right: 12px;
-  }
-
+@media (max-width: 900px) and (orientation: landscape) {
+  #solio-practice .sp-presets { gap: 0 22px; }
+  #solio-practice .sp-preset-btn { font-size: 21px; }
+}
+/* 눕힌 작은 휴대폰: 두 칸은 그대로 두고, 칸 안에서 이름, 숫자, 안내를 위아래로 놓는다 */
+@media (max-width: 760px) and (orientation: landscape) {
+  #solio-practice .sp-toolbar { display: block; min-height: 0; padding: 10px var(--pad, 20px) 12px; }
+  #solio-practice .sp-unit-guide { max-width: none; margin: 2px 0 0; font-size: 14px; text-align: left; }
+  #solio-practice .sp-field { grid-template-columns: auto 1fr; padding: 10px var(--pad, 20px); }
+  #solio-practice .sp-label { grid-area: 1 / 1; text-align: left; }
+  #solio-practice .sp-unit-badge { grid-area: 1 / 2; }
+  #solio-practice .sp-input { grid-area: 2 / 1 / 3 / 3; }
+  #solio-practice .sp-field-meta { grid-area: 3 / 1 / 4 / 3; text-align: left; }
+  #solio-practice .sp-links .sp-btn { gap: 8px; }
+}
+@media (max-width: 560px), (max-width: 1100px) and (orientation: portrait) {
+  #solio-practice { font-size: 15px; }
+  #solio-practice .sp-toolbar { display: block; min-height: 0; padding: 12px var(--pad, 20px) 14px; }
+  #solio-practice .sp-presets { justify-content: space-between; gap: 0; }
+  #solio-practice .sp-preset-btn { font-size: min(5vw, 34px); }
+  #solio-practice .sp-unit-guide { max-width: none; margin: 4px 0 0; font-size: 14px; text-align: left; }
+  #solio-practice .sp-workbench,
+  #solio-practice .sp-order,
   #solio-practice .sp-links,
-  #solio-practice .sp-links .sp-btn {
-    width: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #solio-practice .sp-preset-btn,
-  #solio-practice .sp-btn,
-  #solio-practice .sp-input-row {
-    transition: none;
-  }
+  #solio-practice .sp-intro .sp-wrap,
+  #solio-practice .sp-compare { grid-template-columns: 1fr; }
+  #solio-practice .sp-pane-form,
+  #solio-practice .sp-order-text { border-right: 0; }
+  #solio-practice .sp-field { flex: none; grid-template-columns: auto 1fr; min-height: 0; padding: 12px var(--pad, 20px) 10px; }
+  #solio-practice .sp-label { grid-area: 1 / 1; text-align: left; }
+  #solio-practice .sp-unit-badge { grid-area: 1 / 2; }
+  #solio-practice .sp-input { grid-area: 2 / 1 / 3 / 3; font-size: min(9.4vw, 60px); }
+  #solio-practice .sp-field-meta { grid-area: 3 / 1 / 4 / 3; text-align: left; }
+  #solio-practice .sp-pane-result { border-top: 1px solid #0a0a0a; }
+  #solio-practice .sp-hero-val { font-size: min(14vw, 100px, (100vw - 2 * var(--pad, 20px)) / var(--n, 1) / .54); }
+  #solio-practice .sp-hero-val[data-tone="error"] { font-size: min(9.4vw, 60px); }
+  #solio-practice .sp-row dd { font-size: min(5.2vw, 36px); }
+  #solio-practice .sp-links { border-top: 1px solid var(--h); }
+  #solio-practice .sp-links .sp-btn { min-height: 68px; font-size: min(5.2vw, 36px); }
+  #solio-practice .sp-links .sp-btn + .sp-btn { border-left: 0; border-top: 1px solid var(--h); }
 }
 `;
 
@@ -1028,6 +634,7 @@ export function initSolioPractice(sectionEl) {
       type: 'button',
       className: 'sp-preset-btn',
       'data-preset': p.id,
+      'data-w': p.name,
       'aria-pressed': i === 0 ? 'true' : 'false',
       text: p.name
     });
@@ -1235,6 +842,7 @@ export function initSolioPractice(sectionEl) {
     }
 
     netValEl.textContent = outcome.netText;
+    netValEl.style.setProperty('--n', String(outcome.netText.length));
     netValEl.setAttribute('data-tone', outcome.tone || 'positive');
     bepValEl.textContent = outcome.bepText;
     marginMetricVal.textContent = outcome.marginText;

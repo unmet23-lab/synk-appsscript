@@ -1,0 +1,172 @@
+/* /shift/, /en/shift/ 전용. 바탕은 pages.css */
+/* Shift 키 하나로 쪽 전체의 검은색과 흰색이 바뀐다. 모든 칸은 --a와 --b 두 색만 쓴다 */
+.shifted{--a:#fff;--b:#0a0a0a}
+body{background:var(--b);color:var(--a)}
+.sa{background:var(--a);color:var(--b)}
+.sb{background:var(--b);color:var(--a)}
+/* 두 벌로 둔 그림은 지금 색에 맞는 쪽만 보인다 */
+.v{visibility:hidden}
+.shifted .u{visibility:hidden}
+.shifted .v{visibility:visible}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.top .logo .v{position:absolute;left:0;top:10px}
+
+/* 1. 자판: 흰 Shift 키 하나만 빛난다 */
+.keys{--fs:min(7vw,11.2vh);--fs:min(7vw,11.2svh);--bw:min(92vw,148vh);--bw:min(92vw,148svh);--t:clamp(80px,11.3vh,102px);--t:clamp(80px,11.3svh,102px);position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+.board{position:absolute;z-index:2;right:0;bottom:0;width:var(--bw);aspect-ratio:2400/1500;pointer-events:none}
+.board.m{display:none}
+.board>img{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none}
+.board .k{height:auto;opacity:0}
+.keys[data-press=shift] .k.shift,.keys[data-press=s] .k.s,.keys[data-press=m] .k.mm,.keys[data-press=a] .k.a{opacity:1}
+.cap{position:absolute;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cap.shift{clip-path:polygon(2% 40%,8% 22%,78% 0,88% 4%,100% 47%,64% 62%,60% 74%,22% 74%,12% 100%)}
+/* 자판에서 Shift 키에 초점이 오면 키가 눌린 모습이 되고 안내 줄이 굵어진다 */
+.cap:focus-visible{outline:0}
+.keys:has(.cap.shift:focus-visible) .k.shift{opacity:1}
+.keys:has(.cap.shift:focus-visible) .foot .fact{font-weight:800}
+.ttl,.word{position:absolute;z-index:1;left:var(--pad);top:var(--t);font-weight:700;letter-spacing:-.06em;line-height:1.06;margin-left:-.045em;white-space:nowrap;transition:opacity .4s}
+.ttl{font-size:var(--fs)}
+.ttl span,.word span{display:block}
+.ttl.f{font-size:calc(var(--fs)*.71);line-height:1.12;opacity:0}
+.shifted .ttl.n{opacity:0}
+.shifted .ttl.f{opacity:1}
+.word{font-size:min(18vw,30vh);font-size:min(18vw,30svh);line-height:1;opacity:0;top:calc(var(--t) - 10px)}
+.word.l4{font-size:min(14.6vw,24.6vh);font-size:min(14.6vw,24.6svh);top:calc(var(--t) + 2px)}
+.keys[data-on] .ttl{opacity:0}
+.word.on{opacity:1}
+.foot{position:absolute;z-index:3;left:var(--pad);right:var(--pad);bottom:0;height:64px;display:flex;align-items:center;gap:30px}
+.foot .fact{margin-right:auto}
+.foot a{font-size:17px;letter-spacing:-.02em;font-weight:500;display:grid;padding:10px 0}
+.foot a::after{content:attr(data-w);height:0;overflow:hidden;visibility:hidden;font-weight:800}
+.foot a.on{font-weight:800}
+.foot kbd{font:inherit;font-family:var(--latin);display:inline-block;width:1.35em}
+.keys .pause{margin-right:-15px}
+
+/* 2. 솔리오: 실제 앱 창. Shift를 누르면 앱도 어두운 화면과 밝은 화면이 바뀐다 */
+.win{position:relative;display:block;margin:0 var(--pad);aspect-ratio:2560/1601;border-radius:12px;overflow:hidden}
+.win img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:0 0}
+.under{display:flex;align-items:center;gap:26px;min-height:84px;padding:0 var(--pad);font-size:17px;font-weight:600;letter-spacing:-.02em}
+.under .fact{margin-right:auto;font-weight:500}
+.under a{padding:10px 0;white-space:nowrap}
+
+/* 3. 모티프: 같은 두 문장의 순서가 바뀐다 */
+.motif{--n1:1;--n2:2;--f:min(9.1vw,14.6vh);--f:min(9.1vw,14.6svh);--l:1.13em;--gap:.42em;display:flex;flex-direction:column;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+.two{position:relative;margin:auto var(--pad);height:calc((var(--n1) + var(--n2))*var(--l) + var(--gap));font-size:var(--f);line-height:var(--l);letter-spacing:-.06em;font-weight:300;white-space:nowrap}
+.two p{position:absolute;left:-.045em;top:0}
+.two .time{font-weight:300;transform:translateY(calc(var(--n1)*var(--l) + var(--gap)))}
+.two .sorry{font-weight:800}
+.two .alt{display:grid}
+.two .alt i{font-style:normal;grid-area:1/1;transition:opacity var(--i,.3s) var(--id,.5s)}
+.two .alt .y{opacity:0;transition:opacity var(--o,.2s) var(--od,0s)}
+.two .ln{display:block}
+.two.swap .time{font-weight:800;transform:none}
+.two.swap .sorry{font-weight:300;transform:translateY(calc(var(--n2)*var(--l) + var(--gap)))}
+.two.swap .alt .x{opacity:0;transition:opacity var(--o,.2s) var(--od,0s)}
+.two.swap .alt .y{opacity:1;transition:opacity var(--i,.3s) var(--id,.5s)}
+/* 영어는 두 문장이 통째로 바뀐다. 올라가는 문장은 가는 길에 짧게 바뀌고, 비켜서는 문장은 안 보이는 사이에 바뀐다 */
+:lang(en) .two .time{--i:.18s;--id:.42s;--o:.14s;--od:.36s}
+:lang(en) .two .sorry{--i:0s;--id:.46s;--o:0s;--od:.46s}
+
+/* 4. 아카데미: 큰 무대와 네 이름 */
+.class{display:grid;grid-template-columns:1fr 1fr;height:100vh;height:100svh;min-height:600px}
+.class .l{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.class .hd{min-height:0;padding-top:31px;align-items:baseline;gap:22px}
+.class .hd p{margin:0;line-height:1.5}
+.rows{display:flex;flex-direction:column;padding:0 var(--pad) 22px;font-size:min(8.7vw,17.4vh);font-size:min(8.7vw,17.4svh);letter-spacing:-.065em;line-height:1.13;font-weight:300}
+.rows a{display:block;margin-left:-.045em;white-space:nowrap}
+.rows a.on{font-weight:800}
+/* 네 이름 모두 누르는 자리다 */
+.rows a::after{content:'';display:inline-block;flex:none;width:.21em;height:.21em;border:solid currentColor;border-width:.026em .026em 0 0;transform:rotate(45deg);margin-left:.2em;vertical-align:.23em}
+.rows a.on::after{border-width:.05em .05em 0 0}
+.stage{position:relative;overflow:hidden;background:#0a0a0a;color:#fff}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s,object-position .9s cubic-bezier(.3,0,.1,1)}
+.stage[data-at=book] .book,.stage:not([data-at=book]) .room{opacity:1}
+.stage .room{object-position:6% 50%}
+.stage[data-at=teach] .room{object-position:95% 50%}
+.stage[data-at=try] .room{object-position:6% 50%}
+.stage[data-at=visit] .room{object-position:52% 50%}
+.stage::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(6,9,15,.78),transparent 200px),linear-gradient(to bottom,rgba(6,9,15,.6),transparent 130px)}
+.class .hd .go{display:none}
+.stage .go{position:absolute;z-index:1;top:22px;right:var(--pad);font-size:17px;font-weight:600;letter-spacing:-.02em}
+.stage .fact{position:absolute;z-index:1;left:24px;right:var(--pad);bottom:26px;text-wrap:balance}
+
+/* 5. 끝 칸의 로고도 두 벌이다 */
+.end .marks{position:relative}
+.end .marks .v{position:absolute;left:0;top:0}
+
+.win:focus-visible,.rows a:focus-visible{outline:0}
+.win:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;border-radius:12px;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
+.rows a:focus-visible{box-shadow:inset 6px 0 0 var(--a);padding-left:.12em}
+
+/* 영어는 글자 수가 달라 크기만 따로 잡는다 */
+:lang(en) .ttl,:lang(en) .word,:lang(en) .two,:lang(en) .rows{letter-spacing:-.045em;word-spacing:.06em}
+/* 영어 이름은 글자가 아래로 내려오는 만큼 조금 작게 세워 자판 뒤에 잠기지 않게 한다 */
+:lang(en) .word.l4{font-size:min(12.4vw,20.8vh);font-size:min(12.4vw,20.8svh)}
+/* 둘째 줄이 길어 끝의 마침표가 키 뒤로 숨지 않는 크기 */
+:lang(en) .keys{--fs:min(6.5vw,10.4vh);--fs:min(6.5vw,10.4svh)}
+:lang(en) .foot a,:lang(en) .under,:lang(en) .stage .go{letter-spacing:-.01em;word-spacing:.05em}
+:lang(en) .motif{--n1:1;--n2:2;--f:min(8vw,14.6vh);--f:min(8vw,14.6svh)}
+:lang(en) .rows{font-size:min(5.5vw,15vh);font-size:min(5.5vw,15svh);line-height:1.2}
+:lang(en) .pick .w8{letter-spacing:-.03em;word-spacing:.04em}
+
+/* 낮은 가로 화면에서도 세 칸이 저마다 한 화면에 든다 */
+@media (max-height:599px) and (orientation:landscape){
+  .keys{--fs:min(6vw,9.9vh);--fs:min(6vw,9.9svh);min-height:360px}
+  .motif{min-height:420px}
+  .class{min-height:440px}
+  /* 두 줄 제목과 크게 뜨는 이름이 자판에 가리지 않는 크기 */
+  :lang(en) .keys{--fs:min(5.3vw,8.6vh);--fs:min(5.3vw,8.6svh)}
+  .word{font-size:min(15vw,24vh);font-size:min(15vw,24svh)}
+  .word.l4{font-size:min(12.6vw,20vh);font-size:min(12.6vw,20svh)}
+  :lang(en) .word.l4{font-size:min(10.4vw,16.8vh);font-size:min(10.4vw,16.8svh)}
+}
+/* 링크 둘이 설명을 누르는 폭에서는 둘째 링크를 휴대폰처럼 앱 화면 아래로 내린다 */
+@media (max-width:760px) and (orientation:landscape){
+  .hd .w-only{display:none}
+  .under{flex-wrap:wrap;gap:0 22px;padding:14px var(--pad)}
+  .under .fact{flex:1 0 100%}
+  .under .m-only{display:inline}
+}
+@media (max-width:1180px) and (orientation:landscape){
+  .foot a,.under,.stage .go{font-size:15px}
+}
+/* 휴대폰과 세로로 세운 태블릿 */
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  .hd .w-only{display:none}
+  .under,.foot a{font-size:15px}
+  /* 자판은 두 줄 제목이 끝난 아래에서 시작한다 */
+  .keys{--fs:min(15.4vw,8.2vh);--fs:min(15.4vw,8.2svh)}
+  .board.pc{display:none}
+  .board.m{display:block;width:100vw;aspect-ratio:1080/1344;bottom:auto;top:max(58px + var(--fs)*2.12,100vh - 112px - 124.4vw);top:max(58px + var(--fs)*2.12,100svh - 112px - 124.4vw)}
+  .ttl{top:84px}
+  .ttl.f{top:82px}
+  .word{font-size:29vw;top:74px}
+  .word.l4{font-size:23.4vw;top:84px}
+  :lang(en) .word.l4{font-size:21.6vw}
+  .foot{height:auto;bottom:10px;flex-wrap:wrap;gap:0 20px}
+  .foot .fact{flex:1 0 100%;font-size:15px}
+  .keys .pause{margin-left:auto}
+  .win{margin:0;border-radius:0;aspect-ratio:1062/1290}
+  .under{flex-wrap:wrap;min-height:0;gap:0 22px;padding:14px var(--pad) 18px}
+  .under .fact{flex:1 0 100%;font-size:15px}
+  .two .br{display:block}
+  .motif{--n1:2;--n2:3;--f:min(12.4vw,8.4vh);--f:min(12.4vw,8.4svh)}
+  /* 무대를 이름 위에 두어 흑과 백이 번갈아 온다. 이름을 누르면 바로 위 무대가 바뀐다 */
+  .class{display:flex;flex-direction:column;height:auto;min-height:0;background:var(--b);color:var(--a)}
+  .class .l{display:contents}
+  .class .hd{padding:22px var(--pad) 10px}
+  .rows{order:1;font-size:17.6vw;padding:14px var(--pad) 20px}
+  .stage{aspect-ratio:1/.88}
+  /* 링크는 다른 칸처럼 제목 줄에 두고, 책은 아래 글과 떨어지게 조금 작게 올린다 */
+  .class .hd .go{display:inline-flex}
+  .stage .go{display:none}
+  .stage .book{transform:translateY(-11%) scale(.84);-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 92%,transparent)}
+  .stage .fact{left:var(--pad)}
+  /* 영어 제목은 세 줄로 선다 */
+  :lang(en) .keys{--fs:min(13.6vw,7vh);--fs:min(13.6vw,7svh)}
+  :lang(en) .board.m{top:max(58px + var(--fs)*3.2,100vh - 112px - 124.4vw);top:max(58px + var(--fs)*3.2,100svh - 112px - 124.4vw)}
+  :lang(en) .ttl{right:var(--pad);white-space:normal;text-wrap:balance}
+  :lang(en) .ttl span{display:inline}
+  :lang(en) .motif{--n1:2;--n2:3;--f:min(12vw,8.4vh);--f:min(12vw,8.4svh)}
+  :lang(en) .rows{font-size:11.2vw}
+}

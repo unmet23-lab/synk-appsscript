@@ -11,7 +11,8 @@ const directory = path.join(__dirname, '../experiences/synk-home-v2/public/shift
 const read = file => fs.readFileSync(path.join(directory, file), 'utf8').replace(/\r\n/g, '\n');
 const html = read('index.html');
 const script = read('own-quote.mjs');
-const trial = html.slice(html.indexOf('<section id="solio-quote"'), html.indexOf('<section id="solio-cake"'));
+// 2026-12-23부터 이 칸은 접혀 있다가 체험 무대의 링크(옛 자리표 #solio-quote)를 누르거나 주소가 가리킬 때 펼쳐진다
+const trial = html.slice(html.indexOf('<section id="own-quote"'), html.indexOf('<section class="tools"'));
 const totals = { cake: '129,000원', flower: '114,000원', nail: '51,000원', photo: '64,000원', cup: '27,000원' };
 
 function load(hash = '') {
@@ -32,7 +33,9 @@ function load(hash = '') {
     all.set(id, node);
     return node;
   }
-  const section = make('SECTION', 'solio-quote');
+  const section = make('SECTION', 'own-quote');
+  const opener = make('A', 'solio-quote', { href: '#own-quote' });
+  opener.hidden = true;
   section.hidden = true;
   section.contains = () => true;
   const links = Object.keys(totals).map(id => make('A', 'quote-' + id, { 'data-sq-case': id }));
@@ -52,6 +55,9 @@ function load(hash = '') {
   const document = { getElementById: k => all.get(k) };
   const navigator = { clipboard: { async writeText(value) { copies.push(value); } } };
   vm.runInNewContext(script, { window, document, location, navigator, AbortController });
+  assert.equal(opener.hidden, false);
+  assert.equal(section.hidden, !/^#(?:quote-|solio-quote$|own-quote$)/.test(hash));
+  opener.fire('click');
   assert.equal(section.hidden, false);
   const node = id => all.get('sq-' + id);
   function fill(id, value) { node(id).value = String(value); node(id).fire('input'); }
@@ -64,7 +70,9 @@ test('무료 견적 체험은 본문, 글꼴과 기존 상담을 유지하고 �
     const version = crypto.createHash('sha256').update(read(file)).digest('hex').slice(0, 12);
     assert.ok(html.includes('/shift/solio/' + file + '?v=' + version));
   }
-  for (const id of ['solio-quote', 'solio-cake', 'solio-trial', 'solio-workshop', 'solio-consult', 'solio-inquiry']) {
+  assert.ok(trial.length > 500, '견적 칸은 도구 줄 바로 앞에 있다');
+  assert.match(html, /<a class="go" id="solio-quote" href="#own-quote" hidden>/);
+  for (const id of ['own-quote', 'solio-quote', 'solio-cake', 'solio-trial', 'solio-workshop', 'solio-consult', 'solio-inquiry']) {
     assert.equal(html.split('id="' + id + '"').length, 2);
   }
   assert.match(trial, /id="sq-host" data-clarity-mask="true"/);

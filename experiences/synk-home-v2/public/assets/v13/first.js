@@ -96,15 +96,17 @@
       if (mountedRoot && mountedRoot.isConnected) return api(mountedKind === kind ? mountedRoot : null);
       const sfId = 'sf-' + kind, root = Object.assign(el('div', 'sf'), { id: sfId });
       if (kind === 'solio') {
-        const t = document.querySelector(en ? 'section#platform, section#features' : 'section#features, section#platform');
-        if (t) t.before(root);
+        const slot = document.querySelector('[data-sf-slot="solio"]');      // 줄을 눌러 펼치는 쪽은 그 안에 자리를 마련해 둔다
+        const t = slot ? null : document.querySelector(en ? 'section#platform, section#features' : 'section#features, section#platform');
+        if (slot) slot.appendChild(root);
+        else if (t) t.before(root);
         else {
           const main = document.getElementById('main') || document.querySelector('main');
           if (!main) return api(null);
           const sec = Array.from(main.children).filter((c) => c.tagName === 'SECTION')[1];
           sec ? sec.before(root) : main.firstElementChild ? main.firstElementChild.after(root) : main.appendChild(root);
         }
-        setupSolioLink(root, en);
+        if (!slot) setupSolioLink(root, en);
       } else if (kind === 'artist') {
         const t = document.querySelector('section#rivet') || document.getElementById('rivet');
         if (!t) return api(null);
@@ -130,7 +132,9 @@
       }
       root.setAttribute('data-tone', toneOf(root.parentElement));
       if (location.hash === '#' + sfId && root.scrollIntoView) requestAnimationFrame(() => root.scrollIntoView({ block: 'start' }));
-      prepareTopReview(); if (topReview) Promise.resolve().then(() => { try { root.prepend ? root.prepend(topReview) : root.insertBefore(topReview, root.firstChild); } catch (_) {} }); mountedKind = kind; mountedRoot = root; return api(root);
+      prepareTopReview();
+      const fold = topReview && root.closest('details'); if (fold) fold.open = true;      // 다시 물을 후기가 있으면 접힌 줄을 열어 둔다
+      if (topReview) Promise.resolve().then(() => { try { root.prepend ? root.prepend(topReview) : root.insertBefore(topReview, root.firstChild); } catch (_) {} }); mountedKind = kind; mountedRoot = root; return api(root);
     } catch (_) { return api(null); }
   }
   window.SynkFirst = { mount, el, btn, copy, feedback: makeFeedback('') };

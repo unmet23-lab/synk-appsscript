@@ -51,10 +51,12 @@ async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, �
       if (경로.includes(u.pathname)) return route.fulfill({path:path.join(폴더,u.pathname,'index.html')});
       if (u.pathname === '/assets/v10/visit-count.js') return route.fulfill({contentType:'text/javascript',body:모듈});
       // 휴대폰에서 이미지가 원본 크기로 뻗어 버튼을 덮지 않도록 실제 제품 CSS를 읽는다.
-      if (/^\/(?:assets\/v13\/(?:lando|detail|desktop|first)|shift\/solio\/(?:consult|workshop))\.css$/.test(u.pathname)) {
+      if (/^\/(?:assets\/v13\/(?:pages|shift|solio|office-live|first)|shift\/solio\/(?:workshop|own-quote))\.css$/.test(u.pathname)) {
         const css=path.join(폴더,u.pathname);
         if (fs.existsSync(css)) return route.fulfill({path:css,contentType:'text/css'});
       }
+      // 접힌 줄은 이 두 대본이 연다(쪽 안의 링크, 상담 초안 미리보기).
+      if (/^\/assets\/v13\/(?:fold|solio)\.js$/.test(u.pathname)) return route.fulfill({path:path.join(폴더,u.pathname),contentType:'text/javascript'});
       if (u.pathname === '/shift/solio/workshop.mjs') return route.fulfill({path:path.join(폴더,u.pathname),contentType:'text/javascript'});
       if (u.pathname === '/shift/solio/daily.js') return route.fulfill({path:path.join(폴더,u.pathname)});
     }
@@ -81,7 +83,9 @@ async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, �
     const l = p.locator(sel).nth(n);
     await (모바일 ? l.tap() : l.click());
   };
-  return { 기록, 오류, 열기, 누름, 방문 };
+  // 2026-12-23부터 상담 초안은 접힌 줄 안에 있다. 손님처럼 줄을 눌러 펼친다(이 누름은 세지 않는다).
+  const 펼침 = (p,sel='#solio-workshop') => 누름(p,sel+' > summary');
+  return { 기록, 오류, 열기, 누름, 펼침, 방문 };
 }
 
 for(const 모바일 of [false,true])test((모바일?'모바일':'PC')+' 게시물 링크로 연 체험에서 답장 접기와 반복 열기를 제외한다',async t=>{
@@ -111,29 +115,32 @@ for(const 모바일 of [false,true])test((모바일?'모바일':'PC')+' 게시�
   assert.deepEqual(오류,[]);
 });
 
-test('답장을 열지 않고 가상 주문을 마치면 답장 보기 누름으로 세지 않는다',async t=>{
+test('답장을 펼쳐야 마감이 보이고, 주문을 마친 뒤 다시 여닫아도 답장 보기는 한 번만 센다',async t=>{
   const {방문,오류,열기,누름}=await 환경(t);
   const p=await 열기('/shift/solio/?from=m-order-end#solio-trial');
+  await p.locator('#trial-reply').waitFor({timeout:5000});
+  assert.equal(await p.locator('#trial-finish').isVisible(),false);
+  await 누름(p,'#trial-reply');
   await 누름(p,'#trial-finish');
-  await p.locator('#trial-thread').waitFor({state:'visible',timeout:3000});
+  await p.locator('#trial-complete').waitFor({state:'visible',timeout:3000});
   await 누름(p,'#trial-reply');
   await 누름(p,'#trial-reply');
   await p.waitForTimeout(300);
-  assert.equal(방문.filter(r=>r['누른 것']==='체험 열기').length,0);
+  assert.equal(방문.filter(r=>r['누른 것']==='체험 열기').length,1);
   assert.deepEqual(오류,[]);
 });
 
 for (const 쪽 of 경로) for (const 모바일 of [false,true]) {
-  test(쪽 + (모바일 ? ' 모바일' : ' PC') + ' 반복 클릭, 링크 아이콘, 여러 설치 파일과 상담, 새로고침과 두 탭',async t=>{
+  test(쪽 + (모바일 ? ' 모바일' : ' PC') + ' 반복 클릭, 링크 속 글자, 여러 설치 파일과 상담, 새로고침과 두 탭',async t=>{
     const {기록,오류,열기,누름}=await 환경(t,{모바일});
     const p=await 열기(쪽+'?utm_source=sample#solio-consult');
-    await p.locator('a[href="#solio-consult"]').evaluate(a=>a.click());
+    await p.locator('a[href="#solio-consult"]').first().evaluate(a=>a.click());
     await p.waitForTimeout(120);
     assert.equal(기록.length,0);
-    await 누름(p,'a[href="#platform"] i');
+    await 누름(p,'a[href="#platform"]');
     await 누름(p,'a[href="#platform"]');
     for (let i=0;i<3;i++) await 누름(p,'[data-platform-downloads] a',i);
-    await 누름(p,'a[href="#solio-consult"]');
+    await 누름(p,'a[href="#solio-consult"]:visible');
     for(const i of [0,1,2,0]) await 누름(p,'.sc-link .sc-txt',i);
     await 누름(p,'.sc-alt a[href^="https://docs.google.com/forms/"]');
     await 누름(p,'.sc-alt a[href^="/privacy/"]');
@@ -171,10 +178,11 @@ test('점검과 끄기, 개인정보 신호, 자동화, 저장 차단은 세지 
 });
 
 test('한 브라우저의 두 한국어 다운로드 버튼은 합치고 영어와 나눈다. 다른 탭의 끄기도 따른다', async t=>{
-  const {열기,기록,누름,오류}=await 환경(t);
+  const {열기,기록,누름,펼침,오류}=await 환경(t);
   const p=await 열기(경로[1]+'?nocount=0');
   await 누름(p,'a[href="#platform"]',0);
   const 한글=await 열기(경로[0]);
+  await 펼침(한글);
   await 누름(한글,'a[href="#platform"]',1);
   await 누름(한글,'a[href="#platform"]',0);
   await 열기(경로[0]+'?nocount=1');
@@ -219,23 +227,26 @@ test('열어둔 탭에서 다음 날 통신만 돌아오면 다시 세지 않고
 
 for (const 모바일 of [false,true]) {
   test((모바일?'모바일':'PC')+' 공방 체험, 상담과 문의 경로를 구분하고 입력 정보는 보내지 않는다',async t=>{
-    const {기록,오류,열기,누름}=await 환경(t,{모바일});
+    const {기록,오류,열기,누름,펼침}=await 환경(t,{모바일});
     const p=await 열기('/shift/solio/');
     await p.locator('#trial-units').waitFor();
     await p.locator('#trial-paid').evaluate(x=>x.dispatchEvent(new Event('input',{bubbles:true})));
     await p.locator('#ws-web').evaluate(x=>x.click());
     assert.equal(기록.length,0);
     await 누름(p,'#trial-topper');
+    await 누름(p,'#trial-reply');
     await p.locator('#trial-paid').fill('27186');
     await 누름(p,'a[href="#solio-trial"]');
     await p.waitForTimeout(220);
     assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_cake_try','solio_view']);
     await 누름(p,'a[href="#solio-inquiry"]');
     await p.waitForTimeout(220);
+    assert.equal(await p.locator('#solio-workshop').evaluate(d=>d.open),true,'상담 링크를 누르면 접힌 줄이 펼쳐진다');
     assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_cake_consult','solio_cake_try','solio_view']);
     await 누름(p,'#ws-mail');
     await 누름(p,'#ws-web');
     await p.reload();
+    await 펼침(p);
     await 누름(p,'#ws-web');
     await p.waitForTimeout(240);
     assert.deepEqual(오류,[]);
@@ -248,6 +259,7 @@ test('공방 활동은 방문 통계를 끈 경우 기록하지 않는다',async
   const {기록,오류,열기,누름}=await 환경(t,{거부:true});
   const p=await 열기('/shift/solio/');
   await 누름(p,'#trial-topper');
+  await 누름(p,'#trial-reply');
   await 누름(p,'#trial-finish');
   await 누름(p,'#trial-use');
   await 누름(p,'#ws-web');
@@ -263,9 +275,14 @@ for (const [대상,행동] of [
   ['#ws-copy','consult'], ['#ws-mail','contact'], ['#ws-web','contact'],
 ]) {
   test('공방 첫 행동을 따로 확인한다 ' + 대상, async t=>{
-    const {기록,오류,열기,누름}=await 환경(t);
+    const {기록,오류,열기,누름,펼침}=await 환경(t);
     const p=await 열기(경로[0]);
     const 열림=p.locator(대상).first();
+    // 이 자리만 따로 보려고 답장은 누르지 않고 펼친 상태만 흉내 낸다. 상담 초안은 줄을 눌러 펼친다
+    if (/trial-paid|solio-inquiry/.test(대상)) await p.locator('#trial-thread').evaluate(x=>{x.hidden=false});
+    if (대상.startsWith('#ws-')) await 펼침(p);
+    await p.waitForTimeout(250);
+    assert.equal(기록.filter(x=>x.행동!=='solio_view').length,0,'펼치는 것만으로는 세지 않는다');
     if (대상==='#trial-paid') await 열림.fill('27186');
     else if (대상==='#ws-problem'||대상==='#ws-pc') await 열림.press('ArrowUp');
     else await 누름(p,대상);
@@ -284,6 +301,7 @@ for (const 모바일 of [false,true]) {
     const p=await 열기(경로[0]);
     const 완료=()=>기록.filter(x=>x.행동==='solio_cake_finish');
     await p.locator('#trial-finish').evaluate(el=>el.click());
+    await 누름(p,'#trial-reply');
     await 누름(p,'#trial-done');
     await p.locator('#trial-paid').fill('-3');
     await p.waitForTimeout(200);
@@ -302,6 +320,7 @@ for (const 모바일 of [false,true]) {
     assert.equal(await p.locator('#ws-problem').inputValue(),'askB');
     assert.doesNotMatch(await p.locator('#ws-draft').innerText(),/27,?186|askB/);
     await p.reload();
+    await 누름(p,'#trial-reply');
     await 누름(p,'#trial-finish');
     await p.waitForTimeout(300);
     assert.deepEqual(오류,[]);

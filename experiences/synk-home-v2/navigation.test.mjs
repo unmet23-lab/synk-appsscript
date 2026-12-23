@@ -42,7 +42,7 @@ test('홈페이지 이동 준비', async t => {
       if (request.resourceType() !== 'fetch') return route.abort();
       seen.push({ url: url.href, method: request.method() });
       if (fail) return route.abort();
-      if (retryStyle && url.pathname.endsWith('/divisions.css')) {
+      if (retryStyle && url.pathname.endsWith('/v13/shift.css')) {
         retryStyle = false;
         return route.abort();
       }
@@ -57,7 +57,7 @@ test('홈페이지 이동 준비', async t => {
   await t.test('두 언어의 공개 안내와 버전이 붙은 전용 CSS만 중복 없이 받는다', async t => {
     for (const start of ['/', '/en/']) {
       const { page, seen, errors } = await visit(t, { start });
-      const ready = page.waitForRequest(req => req.resourceType() === 'fetch' && req.url().includes('/assets/v13/divisions.css'), { timeout: 5000 });
+      const ready = page.waitForRequest(req => req.resourceType() === 'fetch' && req.url().includes('/assets/v13/shift.css'), { timeout: 5000 });
       const shift = page.locator('#gnb a[href="' + start + 'shift/"]');
       await shift.focus();
       await shift.hover();
@@ -71,8 +71,8 @@ test('홈페이지 이동 준비', async t => {
       for (const url of urls) {
         if (url === origin + start + 'shift/') continue;
         const css = url.slice(origin.length);
-        // 홈은 전용 스타일만 쓰므로, 다음 쪽이 쓰는 공통 스타일(lando.css)도 이때 함께 받아 둔다
-        assert.match(css, /^\/(?:assets\/v13\/(?:lando|apps|divisions|first)|shift\/solio\/consult)\.css(?:\?v=[\w-]+)?$/);
+        // 홈은 전용 스타일만 쓰므로, 다음 쪽이 쓰는 스타일(두 사업부와 솔리오 쪽의 공통 pages.css 등)도 이때 함께 받아 둔다
+        assert.match(css, /^\/assets\/v13\/(?:pages|shift|apps|first)\.css(?:\?v=[\w-]+)?$/);
         assert.ok(html.includes('href="' + css + '"'));
       }
       assert.equal(page.url(), origin + start);
@@ -80,12 +80,12 @@ test('홈페이지 이동 준비', async t => {
     }
   });
 
-  await t.test('SHIFT에서 실제 하위 링크와 버전이 있는 상담 CSS를 찾는다', async t => {
+  await t.test('SHIFT에서 실제 하위 링크와 버전이 있는 솔리오 CSS를 찾는다', async t => {
     const { page, seen, errors } = await visit(t, { start: '/shift/' });
     // CSS 요청과 문서 수신 순서는 정해져 있지 않다. 각 문서가 route를 지난 뒤 횟수를 센다.
     const paths = ['/shift/solio/', '/shift/motif/', '/ai/'];
     const [css] = await Promise.all([
-      page.waitForRequest(req => req.resourceType() === 'fetch' && req.url().includes('/shift/solio/consult.css')),
+      page.waitForRequest(req => req.resourceType() === 'fetch' && req.url().includes('/assets/v13/solio.css')),
       ...paths.map(path => page.waitForResponse(origin + path)),
       page.evaluate(() => window.runIdle()),
     ]);
@@ -144,13 +144,13 @@ test('홈페이지 이동 준비', async t => {
   await t.test('스타일을 받지 못하면 다음에 링크를 선택했을 때만 다시 시도한다', async t => {
     const { page, seen, errors } = await visit(t, { retryStyle: true });
     const link = page.locator('#gnb a[href="/shift/"]');
-    const css = req => req.url().includes('/divisions.css');
+    const css = req => req.url().includes('/v13/shift.css');
     const failed = page.waitForEvent('requestfailed', css);
     await link.focus();
     await failed;
     await page.locator('#gnb a[href="/founder/"]').focus();
     await page.waitForTimeout(180);
-    const attempts = () => seen.filter(entry => entry.url.includes('/divisions.css')).length;
+    const attempts = () => seen.filter(entry => entry.url.includes('/v13/shift.css')).length;
     assert.equal(attempts(), 1);
     const retry = page.waitForResponse(css);
     await link.focus();

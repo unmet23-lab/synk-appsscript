@@ -94,6 +94,15 @@
       "cdnVerified": 3,
       "cdnFailed": 0,
       "note": "NOCTIN(제이든 B 11판) 및 RIVET(11판) EP.01 30초 정본과 홈 무음 10초 루프(2026-12-17)"
+    },
+    "pages-20261223": {
+      "count": 9,
+      "totalMB": 17.31,
+      "uploaded": 9,
+      "kept": 0,
+      "verified": 9,
+      "cdnVerified": 9,
+      "cdnFailed": 0
     }
   },
   "liveMedia": {
@@ -628,6 +637,87 @@
       "bytes": 676485,
       "sha256": "38641d324c6f01e90b9ffea71e0a772f2f3d5eec6d7fbca320c48b088c69a984",
       "note": "홈 SOLIO 사무실 무음 순환(한국어, 휴대폰)(2026-12-22)"
+    },
+    "assets/v13/video/ent-row-jamkkan-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/99d41cea7e6d0aa1/ent-row-jamkkan-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/99d41cea7e6d0aa1/ent-row-jamkkan-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/99d41cea7e6d0aa1/ent-row-jamkkan-20261223.mp4",
+      "bytes": 1976057,
+      "sha256": "99d41cea7e6d0aa153f69a7a82e91d956640147a79bee69834e9bd5c86548af5",
+      "note": "엔터테인먼트 작품 줄, 잠깐 무음 발췌"
+    },
+    "assets/v13/video/solio-dawn-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/cb6ed572a1e691c9/solio-dawn-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/cb6ed572a1e691c9/solio-dawn-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/cb6ed572a1e691c9/solio-dawn-20261223.mp4",
+      "bytes": 4425799,
+      "sha256": "cb6ed572a1e691c9faaf8b23b11b85e266ab34fd66720a357cf988b9543d7167",
+      "note": "솔리오 첫 화면의 아침(PC)"
+    },
+    "assets/v13/video/solio-dawn-m-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/10b7b8a69d61d244/solio-dawn-m-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/10b7b8a69d61d244/solio-dawn-m-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/10b7b8a69d61d244/solio-dawn-m-20261223.mp4",
+      "bytes": 2850386,
+      "sha256": "10b7b8a69d61d2441ae13c196e7ff6a79d9074c80174fe3688952694866d916d",
+      "note": "솔리오 첫 화면의 아침(휴대폰)"
+    },
+    "assets/v13/video/solio-dawn-s-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/cf58ec0e1c88a74b/solio-dawn-s-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/cf58ec0e1c88a74b/solio-dawn-s-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/cf58ec0e1c88a74b/solio-dawn-s-20261223.mp4",
+      "bytes": 3004358,
+      "sha256": "cf58ec0e1c88a74b45d5b3ab5d54b86d27b889206534585499fee41e007bba96",
+      "note": "솔리오 첫 화면의 아침(좁은 세로)"
+    },
+    "assets/v13/video/solio-morning-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/32e5603294ffa3ae/solio-morning-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/32e5603294ffa3ae/solio-morning-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/32e5603294ffa3ae/solio-morning-20261223.mp4",
+      "bytes": 781345,
+      "sha256": "32e5603294ffa3ae50f31b2705fc1f97d361928cf9a99c254ffd550551bfa4c3",
+      "note": "솔리오 첫 화면의 낮, 되풀이(PC)"
+    },
+    "assets/v13/video/solio-morning-m-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/1a2f86fe73ad0a7b/solio-morning-m-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/1a2f86fe73ad0a7b/solio-morning-m-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/1a2f86fe73ad0a7b/solio-morning-m-20261223.mp4",
+      "bytes": 546890,
+      "sha256": "1a2f86fe73ad0a7b2e689835eed458f8302bdd134a478b8d4a0681b2c4a96670",
+      "note": "솔리오 첫 화면의 낮, 되풀이(휴대폰)"
+    },
+    "assets/v13/video/solio-morning-s-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/65a0c3489cc75a24/solio-morning-s-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/65a0c3489cc75a24/solio-morning-s-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/65a0c3489cc75a24/solio-morning-s-20261223.mp4",
+      "bytes": 599787,
+      "sha256": "65a0c3489cc75a24c0e8a22eb93c5f80a113ca2f6112a9440cc7ab25cbe879ae",
+      "note": "솔리오 첫 화면의 낮, 되풀이(좁은 세로)"
+    },
+    "assets/v13/video/ent-row-noctin-ep05-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/1ee4e54f44253942/ent-row-noctin-ep05-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/1ee4e54f44253942/ent-row-noctin-ep05-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/1ee4e54f44253942/ent-row-noctin-ep05-20261223.mp4",
+      "bytes": 1674574,
+      "sha256": "1ee4e54f44253942ccb9b532e7ebcb97e69f53ee1da72ed25150b436bbb4f632",
+      "note": "엔터테인먼트 작품 줄, NOCTIN EP.05 무음 발췌"
+    },
+    "assets/v13/video/ent-row-rivet-ep05-20261223.mp4": {
+      "group": "pages-20261223",
+      "object": "site/v1/home/8d30b16cf05aed37/ent-row-rivet-ep05-20261223.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/8d30b16cf05aed37/ent-row-rivet-ep05-20261223.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/8d30b16cf05aed37/ent-row-rivet-ep05-20261223.mp4",
+      "bytes": 2296436,
+      "sha256": "8d30b16cf05aed376b9d6082c10b1537da46637183bc941cdf9d4c54fe9cf7d9",
+      "note": "엔터테인먼트 작품 줄, RIVET EP.05 무음 발췌"
     }
   },
   "archivedOrphans": [

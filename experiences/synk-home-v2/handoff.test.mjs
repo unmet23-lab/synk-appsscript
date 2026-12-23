@@ -277,8 +277,10 @@ test('쪽 연결: /ai/ 와 /shift/solio/ 가 배너 자리와 받는 경로, 해
   for (const s of [ai, solio]) {
     assert.ok(s.includes('<div class="diag-bar" id="diagBanner" role="status" hidden></div>'));
     assert.ok(shas('diag-handoff.js').some((h) => s.includes(`<script defer src="/assets/v13/diag-handoff.js?v=${h}"></script>`)));
-    assert.ok(shas('lando.css').some((h) => s.includes(`/assets/v13/lando.css?v=${h}`)));
   }
+  assert.ok(shas('lando.css').some((h) => ai.includes(`/assets/v13/lando.css?v=${h}`)));
+  // 솔리오 쪽은 2026-12-23부터 전용 모양 파일을 쓴다
+  for (const f of ['pages.css', 'solio.css']) assert.ok(shas(f).some((h) => solio.includes(`/assets/v13/${f}?v=${h}`)), f);
   assert.ok(ai.indexOf('ai-courses.js?v=') < ai.indexOf('diag-handoff.js?v='), 'ai-courses.js 뒤에 싣는다');
   assert.ok(shas('ai-courses.js').some((h) => ai.includes(`/assets/v13/ai-courses.js?v=${h}`)));
   assert.ok(solio.indexOf('site.js?v=') < solio.indexOf('diag-handoff.js?v='), 'site.js 뒤에 싣는다');
@@ -512,9 +514,10 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
   assert.ok(f72.includes('href="/path/app/#arrival72"') && f72.includes('href="/study-abroad/check/"'));
   // 12월 13일 이후 교육과 제품을 나누고, 광고는 엔터테인먼트에서 안내한다.
   const shift = page('/en/shift/');
-  const academy = shift.match(/<article\b[^>]*id="academy"[^>]*>([\s\S]*?)<\/article>/)?.[1];
-  assert.ok(academy, '영문 교육팀 카드에는 #academy가 있어야 한다');
-  assert.deepEqual([...academy.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/']);
+  const academy = shift.match(/<section\b[^>]*id="academy"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(academy, '영문 교육 칸에는 #academy가 있어야 한다');
+  const lessons = [...academy.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(lessons.includes('/en/ai/') && lessons.every((href) => /^\/(?:en\/ai|ai\/book\/en)\/(?:#[a-z-]+)?$/.test(href)), '교육 칸은 강의와 책으로만 이어진다: ' + lessons);
   assert.ok(shift.includes('href="/shift/ai-one-task/"') && shift.includes('href="#platform"'));
   assert.ok(page('/en/entertainment/').includes('href="/en/entertainment/marketing/"'));
   const arrival = page('/community/').match(/<div class="arv-actions">([\s\S]*?)<\/div>/)?.[1] || '';
@@ -594,7 +597,8 @@ test('Wave 4B lando.css 해시: 스타일을 쓰는 모든 쪽에서 같은 ?v=�
   const dir = path.join(PUBLIC, 'study-abroad', 'mn');
   for (const slug of mn) assert.ok(linked.includes(path.join(dir, slug, 'index.html')), '유학 안내 스타일 누락: ' + (slug || '목록'));
   // 2026-12-22 홈 둘(/, /en/)은 전용 스타일(home-daynight.css)만 써서 137쪽에서 두 쪽이 빠진다
-  assert.equal(linked.length, 135 + mn.length);
+  // 2026-12-23 두 사업부 쪽(한영)과 솔리오 쪽도 전용 스타일(pages.css)로 옮겨 다섯 쪽이 더 빠진다
+  assert.equal(linked.length, 130 + mn.length);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });
 

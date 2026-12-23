@@ -50,6 +50,14 @@ test('첫 체험과 원래 경로', async t => {
       const click = s => root.locator(s).first().click();
       assert.equal(await root.count(), 1);
       assert.equal(await root.locator('form,input[type=email],input[type=tel]').count(), 0);
+      // 2026-12-23부터 솔리오의 주문 응대 체험은 줄을 눌러 펼친다
+      const fold = page.locator('details:has(#sf-' + kind + ')');
+      if (kind === 'solio') {
+        assert.equal(await fold.count(), 1);
+        assert.equal(await root.isVisible(), false);
+        await fold.locator('> summary').click();
+        assert.equal(await root.isVisible(), true);
+      }
       if (kind === 'solio' || kind === 'hotel') {
         const shop = kind === 'solio';
         const choose = value => click('[data-choice="' + value + '"]');
@@ -62,7 +70,7 @@ test('첫 체험과 원래 경로', async t => {
         assert.ok(await root.locator('details:visible').count());
         if (shop) {
           assert.ok(await page.locator('a[href="/shift/ai-one-task/"]').count());
-          assert.ok(await page.locator('a[href="#sf-solio"]').count());
+          assert.equal(await page.locator('[data-holds~="sf-solio"]').count(), 1, '옛 자리표 #sf-solio로 들어와도 이 줄이 펼쳐진다');
           await root.getByRole('button', { name: /답장 초안 복사|Copy reply draft/i }).click();
           const copied = await page.evaluate(() => window.copies[0]);
           assert.match(copied, /수량|몇 개|how many|quantity/i);
@@ -157,6 +165,7 @@ test('첫 체험과 원래 경로', async t => {
           await page.evaluate(({ key, note }) => localStorage.setItem(key, JSON.stringify(note)), { key, note });
           await page.clock.setFixedTime(new Date(note.d + 7 * 86400000));
           await page.reload({ waitUntil: 'domcontentloaded' });
+          if (kind === 'solio') assert.ok(await fold.evaluate(d => d.open), '다시 물을 후기가 있으면 접힌 줄이 열려 있다');
           assert.equal(await root.locator('details:visible').count(), 1, '7일 뒤에는 연습을 다시 풀지 않고 확인');
           await feedback.locator('summary').click();
           assert.equal(await moment.first().getAttribute('aria-pressed'), 'true');

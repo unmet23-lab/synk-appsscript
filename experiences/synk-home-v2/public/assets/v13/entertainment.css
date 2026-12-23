@@ -1,0 +1,213 @@
+/* /entertainment/, /en/entertainment/ 전용. 바탕은 pages.css */
+/* 이 쪽의 영상은 첫 장과 똑같은 그림 위에 얹혀 있고, 실제로 돌기 시작할 때 드러난다 */
+video[data-src]{opacity:0}
+video[data-src].on{opacity:1}
+/* 사진과 큰 글자에도 같은 화살표를 붙여 누르는 자리임을 알린다 */
+.wall a.t b::after,.walk h3::after{content:'';display:inline-block;flex:none;width:.23em;height:.23em;border:solid currentColor;border-width:.062em .062em 0 0;transform:rotate(45deg);margin-left:.2em;vertical-align:.2em}
+
+/* 1. 전원 출연: 흰 스튜디오에 여덟 명과 여섯 친구가 한 줄로 서고, 부른 이름은 사람 뒤에 크게 선다 */
+.cast{--H:max(100vh,600px);--H:max(100svh,600px);--fs:min(7.5vw,var(--H)*.13);--foot:98px;--U:min(var(--H) - 88px - var(--foot) - var(--fs)*1.06,40.6vw);--k:calc(var(--U)/1300);--g:11.4vw;
+  position:relative;height:var(--H);overflow:hidden;background:#fff;color:#0a0a0a}
+.cast h1,.cast .big{position:absolute;left:0;right:0;bottom:calc(var(--foot) + var(--U) + .06em);text-align:center;font-weight:700;font-size:var(--fs);line-height:1;letter-spacing:-.06em;white-space:nowrap;transition:opacity .45s}
+.cast .big{opacity:0;font-size:min(34vw,60vh);font-size:min(34vw,60svh);bottom:auto;top:47%;transform:translateY(-50%);letter-spacing:-.07em;line-height:.9;pointer-events:none}
+.cast .big.l3{font-size:min(30vw,56vh);font-size:min(30vw,56svh)}
+.cast .big.pets{font-size:14.4vw}
+.cast .big img{width:90vw;height:auto;margin:0 auto}
+.cast .big.noctin img{width:88vw}
+.cast .who{position:absolute;bottom:var(--foot);left:calc(50% + (var(--i) - 3.5)*var(--g) - var(--pw)*var(--k)/2);width:calc(var(--pw)*var(--k));height:calc(var(--ph)*var(--k));transition:opacity .45s}
+.cast .who img{position:absolute;max-width:none;left:calc(var(--l)*var(--k)*-1);top:calc(var(--u)*var(--k)*-1);width:calc(var(--w,433)*var(--k));height:calc(var(--t,520)*var(--k));pointer-events:none}
+.cast .pet{--k:calc(var(--U)*.292*var(--z));bottom:calc(var(--foot) - 30px)}
+.cast .pet.air{bottom:calc(var(--foot) + var(--U)*.03)}
+.cast[data-on] h1{opacity:0}
+.cast[data-on] .who:not(.on){opacity:0}
+.cast .big.on{opacity:1}
+/* 손가락으로 누를 때는 지금 보이는 사람이 맨 앞이고, 안 보이는 사람은 눌리지 않는다 */
+@media (hover:none){
+  .cast{-webkit-tap-highlight-color:transparent}
+  .cast .who.on{z-index:4}
+  .cast[data-on] .who:not(.on),.cast[data-on] .who:not(.on)::before,.cast[data-on] .who:not(.on)::after{pointer-events:none}
+}
+.cast .foot{position:absolute;left:var(--pad);right:var(--pad);bottom:0;height:64px;display:flex;align-items:center;gap:30px}
+.cast .foot .fact{margin-right:auto}
+.cast .foot a{font-size:17px;letter-spacing:-.02em;font-weight:500;display:grid;padding:10px 0}
+/* 굵어져도 옆 이름이 밀리지 않게 굵은 폭을 미리 잡는다 */
+.cast .foot a::after{content:attr(data-w);height:0;overflow:hidden;visibility:hidden;font-weight:800}
+.cast .foot a.on{font-weight:800}
+.cast .pause{margin-right:-15px}
+
+/* 2. STUDIOS: 작품 네 줄이 한 화면을 나눠 쓰고, 고른 한 줄만 창처럼 열린다 */
+.reel{--c:min(7.3vw,11.6vh);--c:min(7.3vw,11.6svh);display:flex;flex-direction:column;height:100vh;height:100svh;min-height:600px;background:#0a0a0a;color:#fff}
+.row{position:relative;flex:0 0 var(--c);min-height:0;overflow:hidden;transition:flex-grow .55s cubic-bezier(.25,.8,.25,1)}
+.row.on{flex-grow:1}
+.row h3{position:absolute;z-index:2;left:var(--pad);top:0;height:var(--c);display:flex;align-items:center;font-weight:700;font-size:calc(var(--c)*.8);letter-spacing:-.06em;line-height:1;margin-left:-.04em;white-space:nowrap}
+.row .fact{position:absolute;z-index:2;right:var(--pad);top:0;height:var(--c);display:flex;align-items:center;font-weight:500}
+.row .play{position:absolute;z-index:2;left:var(--pad);bottom:24px;font-size:17px;font-weight:700;letter-spacing:-.02em;opacity:0;transition:opacity .3s}
+.row.on .play{opacity:1}
+.row .m{position:absolute;inset:0;display:none;opacity:0;transition:opacity .45s,display .55s allow-discrete}
+.row.on .m{display:block;opacity:1}
+@starting-style{.row.on .m{opacity:0}}
+.row .m img,.row .m video{position:absolute;left:0;bottom:0;width:100%;height:100%;object-fit:cover}
+.row .m::after{content:'';position:absolute;inset:0;background:linear-gradient(rgba(6,9,15,.62),rgba(6,9,15,.56) 14%,transparent 46%),linear-gradient(to top,rgba(6,9,15,.62),rgba(6,9,15,.56) 15%,transparent 38%)}
+
+/* 3. PULSE: 낮의 넷과 밤의 넷이 저마다 광고 한 장을 맡는다 */
+.wall{display:grid;grid-template-columns:repeat(5,1fr);background:#0a0a0a}
+.wall>*{position:relative;aspect-ratio:288/450;overflow:hidden;min-width:0}
+.wall img{width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+.wall div,.wall a.t{display:flex;flex-direction:column;justify-content:space-between;padding:30px 24px 26px var(--pad)}
+.wall div{background:#fff;color:#0a0a0a}
+.wall a.t{background:#0a0a0a;color:#fff;padding:30px var(--pad) 26px 24px}
+.wall h2{font-size:17px;font-weight:800;letter-spacing:-.02em}
+.wall p{font-size:min(2.02vw,34px);line-height:1.32;font-weight:600;letter-spacing:-.045em;text-wrap:balance}
+.wall .links{display:flex;flex-direction:column;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.wall b{font-weight:700;font-size:min(4.1vw,84px);line-height:1;letter-spacing:-.06em;margin-left:-.04em}
+@media (hover:hover){.wall a:hover img{transform:scale(1.035)}}
+
+/* 4. LIFE: 한 사람이 공항에서 첫 출근까지 네 칸을 걸어간다 */
+.life{--big:min(5.46vw,13vh);--big:min(5.46vw,13svh);background:#fff;color:#0a0a0a;display:grid;grid-template-columns:minmax(0,1fr) auto}
+.life .big3,.walk{grid-column:1/-1}
+.apps{display:flex;align-items:center;gap:30px;padding-right:var(--pad);font-size:17px;font-weight:600;letter-spacing:-.02em}
+.life .big3{font-weight:700;font-size:var(--big);letter-spacing:-.06em;line-height:1;white-space:nowrap;padding:.1em 0 .42em;margin-left:calc(var(--pad) - .04em)}
+.walk{display:flex;height:calc(100vh - 88px - var(--big)*1.52);height:calc(100svh - 88px - var(--big)*1.52);min-height:460px}
+.walk a{position:relative;flex:1 1 0;min-width:0;overflow:hidden;color:#fff;transition:flex-grow .6s cubic-bezier(.25,.8,.25,1)}
+.walk a.on{flex-grow:2.1}
+.walk img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--x) 50%}
+.walk a::after{content:'';position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(to top,rgba(6,9,15,.62),transparent)}
+.walk h3{position:absolute;z-index:1;left:24px;bottom:22px;font-weight:700;font-size:min(3.3vw,58px);letter-spacing:-.055em;line-height:1.05;white-space:nowrap}
+.walk a:first-child h3{left:var(--pad)}
+.apps .go{gap:0 8px}
+.apps .go i{font-style:normal;font-weight:400}
+/* 이름과 화살표는 한 덩어리로 줄을 넘는다 */
+.apps .go::after{display:none}
+.apps .go span{display:inline-flex;align-items:center;white-space:nowrap}
+.apps .go span::after{content:'';width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 3px 0 11px}
+
+.row:focus-visible,.wall>a:focus-visible,.walk a:focus-visible{outline:0}
+.row:focus-visible::before,.wall>a:focus-visible::before,.walk a:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
+
+/* 소리와 함께 전체를 보는 창. 홈과 같다 */
+.player{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;margin:0;overflow:hidden;z-index:80;background:#000;color:#fff;display:none}
+.player[open]{display:block}
+.player:focus{outline:0}
+.player video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;cursor:pointer}
+.player .name{position:absolute;left:var(--pad);top:32px;font-family:var(--latin);font-size:15px;font-weight:600;pointer-events:none}
+.player .close{position:absolute;right:var(--pad);top:20px;height:48px;padding:0 0 0 20px;font-size:15px;font-weight:600}
+.player .hold{position:absolute;left:calc(var(--pad) - 17px);bottom:12px;width:48px;height:48px;display:flex;align-items:center;justify-content:center}
+.player .hold svg{width:14px;height:14px;fill:currentColor}
+.player .hold .p,.player.still .hold .s{display:none}
+.player.still .hold .p{display:block}
+.player .bar{position:absolute;left:calc(var(--pad) + 31px);right:var(--pad);bottom:20px;height:32px;cursor:pointer;touch-action:none}
+.player .bar::before,.player .bar i{content:'';position:absolute;left:0;top:15px;width:100%;height:2px;background:#fff}
+.player .bar::before{opacity:.28}
+.player .bar i{transform:scaleX(0);transform-origin:0 50%;transition:transform .25s linear}
+.player .bar.drag i{transition:none}
+.player .bar:focus-visible{outline-offset:0}
+/* 보는 동안에는 이름과 단추가 물러나고, 손을 대면 돌아온다 */
+.player::before,.player::after{content:'';position:absolute;z-index:1;left:0;right:0;height:120px;pointer-events:none}
+.player::before{top:0;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+.player::after{bottom:0;background:linear-gradient(to top,rgba(0,0,0,.55),transparent)}
+.player .name,.player .close,.player .hold,.player .bar{z-index:2}
+.player::before,.player::after,.player .name,.player .close,.player .hold,.player .bar{transition:opacity .3s}
+.player.rest::before,.player.rest::after,.player.rest .name,.player.rest .close,.player.rest .hold,.player.rest .bar{opacity:0;pointer-events:none}
+.player.rest,.player.rest video{cursor:none}
+
+/* 영어는 글자 수가 달라 크기만 따로 잡는다. --len은 부른 이름의 글자 수 */
+:lang(en) .cast{--fs:min(5vw,var(--H)*.11)}
+:lang(en) .cast h1,:lang(en) .cast .big,:lang(en) .row h3,:lang(en) .wall b,:lang(en) .life .big3,:lang(en) .walk h3{letter-spacing:-.045em;word-spacing:.06em}
+:lang(en) .cast .big[data-big=one]{font-size:min(150vw/var(--len,5),56vh);font-size:min(150vw/var(--len,5),56svh)}
+:lang(en) .cast .big.pets{font-size:10.4vw}
+:lang(en) .row h3{font-size:calc(var(--c)*.74)}
+:lang(en) .row .fact{max-width:25vw;text-align:right;text-wrap:balance}
+:lang(en) .life{--big:min(5vw,12vh);--big:min(5vw,12svh)}
+:lang(en) .wall p{font-size:min(1.72vw,29px);line-height:1.26;letter-spacing:-.03em}
+:lang(en) .wall b{font-size:min(3.3vw,68px)}
+:lang(en) .walk h3{font-size:min(2.9vw,52px)}
+
+/* 눕힌 휴대폰: PULSE 칸을 길게 세우고, 칸 제목을 덮는 긴 영어 앱 이름은 세운 휴대폰처럼 사진 아래에 둔다 */
+@media (max-width:1000px) and (orientation:landscape){
+  /* 사람은 폭에 맞춰 작아지므로, 그만큼 첫 화면도 낮춰 제목 위가 비지 않게 한다 */
+  .cast{--H:max(100vh,min(600px,48vw + 196px));--H:max(100svh,min(600px,48vw + 196px))}
+  .cast .foot a{white-space:nowrap}
+  .wall>*{aspect-ratio:288/520}
+  .wall div{padding:20px 10px 12px var(--pad)}
+  .wall a.t{padding:20px 10px 18px 16px}
+  .wall p,:lang(en) .wall p{font-size:max(13px,1.75vw)}
+  .wall .links{font-size:15px}
+  .wall b,:lang(en) .wall b{font-size:3.1vw}
+  :lang(en) .wall>*{aspect-ratio:288/660}
+  /* 화살표만 아랫줄로 떨어지지 않게 두 낱말로 나눈다 */
+  :lang(en) .wall b{max-width:5.4em}
+  :lang(en) .wall .links .go{min-height:34px}
+  :lang(en) .life{grid-template-columns:minmax(0,1fr)}
+  :lang(en) .apps{order:9;flex-wrap:wrap;gap:0 30px;padding:10px var(--pad)}
+  /* 가장 긴 제목이 쓰고 남는 폭 */
+  :lang(en) .row .fact{max-width:calc(100vw - var(--pad)*2 - var(--c)*9.3 - 20px);font-size:max(11px,min(15px,1.8vw));line-height:1.3}
+}
+
+/* 가장 작은 눕힌 휴대폰에서는 한국어 앱 링크도 사진 아래로 내려간다 */
+@media (max-width:640px) and (orientation:landscape){
+  .life{grid-template-columns:minmax(0,1fr)}
+  .apps{order:9;flex-wrap:wrap;gap:0 30px;padding:10px var(--pad)}
+}
+
+/* 휴대폰과 세로로 세운 태블릿 */
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  .apps,.wall h2,.wall .links,.row .play{font-size:15px}
+  /* 여덟 명이 두 줄로 서는 단체 사진. 뒷줄은 NOCTIN, 앞줄은 RIVET */
+  .cast{--fs:min(15.4vw,var(--H)*.094);--foot:calc(120px + 11vw);--U:min(var(--H) - 68px - var(--foot) - var(--fs)*2.12,118vw);--g:24.4vw}
+  .cast h1{text-align:left;left:var(--pad);bottom:calc(var(--foot) + var(--U) + .05em);white-space:normal;line-height:1.02;font-size:var(--fs)}
+  .cast h1 span{display:block}
+  .cast .who{left:calc(50% + (var(--j) - 1.5)*var(--g) + var(--off) - var(--pw)*var(--k)/2)}
+  .cast .who.noctin{--off:5.6vw;z-index:1}
+  .cast .who.rivet{--off:-5.6vw;z-index:2;bottom:calc(var(--foot) - 7vw);--k:calc(var(--U)*1.03/1300)}
+  .cast .pet{z-index:3;--k:calc(var(--U)*.225*var(--z));bottom:calc(var(--foot) - 15vw);left:calc(50% + (var(--j) - 2.55)*15.5vw - var(--pw)*var(--k)/2)}
+  .cast .pet.air{bottom:calc(var(--foot) - 9vw)}
+  /* 앞줄의 네모 칸이 뒷줄의 얼굴을 덮지 않게, 눌리는 자리를 머리와 몸 모양에 맞춘다. 그 사이의 틈은 entertainment.js가 그림을 보고 가린다 */
+  .cast .who:not(.pet){pointer-events:none}
+  .cast .who:not(.pet)::before,.cast .who:not(.pet)::after{content:'';position:absolute;pointer-events:auto}
+  .cast .who:not(.pet)::before{top:0;height:15%;left:28%;right:28%}
+  .cast .who:not(.pet)::after{top:14.5%;bottom:0;left:7%;right:4%}
+  .cast .who:not(.pet):nth-child(2)::before{left:22%;right:40%}
+  .cast .who:not(.pet):nth-child(7)::before{left:9%;right:48%}
+  .cast .who.on{z-index:4}
+  .cast .big{top:auto;bottom:calc(var(--foot) + var(--U)*.8);transform:none}
+  .cast .big.rivet{bottom:calc(var(--foot) + var(--U)*.86)}
+  .cast .big.noctin{bottom:calc(var(--foot) + var(--U)*.955)}
+  .cast .big.pets{bottom:calc(var(--foot) + var(--U)*.42)}
+  .cast .foot{height:auto;bottom:10px;flex-wrap:wrap;gap:0 20px}
+  .cast .foot .fact{flex:1 0 100%;font-size:15px}
+  .cast .foot a{font-size:15px}
+  .cast .pause{margin-left:auto}
+  .reel{--c:19vw;height:auto;min-height:0}
+  .row{flex:none;height:var(--c);transition:height .5s cubic-bezier(.25,.8,.25,1)}
+  .row.on{height:92vw}
+  .row h3{font-size:11.2vw}
+  .row .fact{top:auto;bottom:21.5px;height:auto;font-size:15px;opacity:0;transition:opacity .3s}
+  .row .m::after{background:linear-gradient(rgba(6,9,15,.62),transparent 46%),linear-gradient(to top,rgba(6,9,15,.78),rgba(6,9,15,.5) 16%,transparent 40%)}
+  .row.on .fact{opacity:1}
+  .wall{grid-template-columns:1fr 1fr}
+  .wall>*{aspect-ratio:4/5}
+  .wall div{grid-column:1/-1;aspect-ratio:auto;padding:22px var(--pad) 16px;gap:18px}
+  .wall p{font-size:7vw}
+  .wall .links{flex-direction:row;gap:22px;flex-wrap:wrap}
+  .wall a.t{grid-column:1/-1;aspect-ratio:auto;padding:26px var(--pad) 28px;gap:40px}
+  .wall b{font-size:17.6vw}
+  .life{display:flex;flex-direction:column}
+  .apps{order:9;flex-wrap:wrap;gap:0 22px;padding:10px var(--pad)}
+  .apps .go{flex-wrap:wrap;max-width:100%}
+  .life .big3{white-space:normal;font-size:12.6vw;line-height:1.05;padding:.1em var(--pad) .5em 0}
+  .walk{flex-direction:column;height:auto}
+  .walk a{flex:none;height:46vw}
+  .walk a.on{flex-grow:0}
+  .walk img{object-position:50% var(--y)}
+  .walk h3,.walk a:first-child h3{left:var(--pad);bottom:14px;font-size:8.6vw}
+  .player .name{display:none}
+  :lang(en) .cast{--fs:min(10.7vw,var(--H)*.078);--foot:calc(140px + 11vw)}
+  :lang(en) .cast .foot .fact{text-wrap:balance}
+  :lang(en) .cast .big.pets{font-size:20vw;white-space:normal;line-height:.92;bottom:calc(var(--foot) + var(--U)*.42)}
+  :lang(en) .row h3{font-size:9.4vw;line-height:.98;white-space:normal;width:78vw}
+  :lang(en) .row .fact{max-width:58vw}
+  :lang(en) .wall p{font-size:6vw}
+  :lang(en) .wall b{font-size:14vw}
+  :lang(en) .walk h3,:lang(en) .walk a:first-child h3{font-size:8vw}
+  :lang(en) .life .big3{font-size:11.4vw}
+}

@@ -270,6 +270,10 @@ test('값을 다 본 뒤 맨 끝에서 솔리오 웹 체험으로 이어지고, 
   const [, item, price, extra] = trial.match(/"id": "cake"[^}]*?"item": "([^"]+)"[^}]*?"price": (\d+)[^}]*?"extra": (\d+)/);
   assert.match(last, new RegExp(`<b>${item} 1개</b>`));
   assert.match(last, new RegExp(`<b class="try-won">${(Number(price) + Number(extra)).toLocaleString('ko-KR')}원</b>`));
-  assert.match(fs.readFileSync(path.join(HERE, '../synk-home-v2/public/shift/solio/index.html'), 'utf8'), /<section id="solio-quote"/);
+  // 링크가 쓰는 자리표 solio-quote는 그 구역을 여는 링크가 물려받고, 자리표로 들어온 손님에게는 구역이 스스로 펼쳐진다
+  const solio = fs.readFileSync(path.join(HERE, '../synk-home-v2/public/shift/solio/index.html'), 'utf8');
+  assert.match(solio, /<a class="go" id="solio-quote" href="#own-quote"/);
+  assert.match(solio, /<section id="own-quote"/);
+  assert.match(trial, /location\.hash === '#solio-quote'/);
   for (const lang of ['en', 'mn']) assert.doesNotMatch(fs.readFileSync(path.join(dir, lang, 'index.html'), 'utf8'), /shift\/solio/);
 });

@@ -3,8 +3,8 @@
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘 320×568, 844×390, 667×375, 1024×768에서
-//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 큰 글자와 칸마다 이어지는 링크, 멈춤 단추와 전체 보기 창, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘과 전용 짜임 다섯 쪽 320×568, 390×664, 1366×657, 844×390, 667×375, 1024×768, 820×1180에서
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 큰 글자와 칸마다 이어지는 링크, 멈춤 단추와 전체 보기 창, 전용 짜임 다섯 쪽의 동작과 자리표, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만), --only=/,/en/(2단계에서 이 쪽들만 열어 봄. 올리기 전에는 빼고 돌린다)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -123,7 +123,9 @@ for (const f of textFiles) {
   const s = fs.readFileSync(f, 'utf8');
   if (/fonts\.googleapis|fonts\.gstatic|use\.typekit|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|fonts\.cdnfonts|@import\s/i.test(s)) { cdn++; fail(`${path.relative(PUBLIC, f)}: 외부 글꼴 또는 CDN 호출`); }
 }
-const SHEETS = ['lando.css', 'home-daynight.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
+// 2026-12-23부터 두 사업부(한영)와 솔리오 쪽은 홈처럼 한 화면에 하나씩 크게 보이는 전용 짜임(pages.css)을 쓴다
+const STAGE = new Set(['/entertainment/', '/en/entertainment/', '/shift/', '/en/shift/', '/shift/solio/']);
+const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
 for (const [name, css] of SHEETS) for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   const p = u.replace(/['"]/g, '');
   if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`${name}: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
@@ -169,7 +171,7 @@ for (const [r, s] of Object.entries(html)) {
   need(r, counterInstallation(s) === 'installed', `방문 측정 태그 판정 ${counterInstallation(s)}(정확히 1회, type="module"만)`);
   need(r, count(s, /<script type="module" src="\/assets\/v10\/visit-count\.js\?v=37cff7e301e4"><\/script>/g) === 1, 'visit-count.js 태그 꼴');
   need(r, count(s, /<script type="module" src="\/social-conversion\.js\?v=07c3d1bb5c11"><\/script>/g) === 1, 'social-conversion.js');
-  need(r, count(s, /<script type="module" src="\/assets\/v12\/concierge-widget\.js\?v=20261208-solio"><\/script>/g) === 1, 'concierge-widget.js');
+  need(r, count(s, /<script type="module" src="\/assets\/v12\/concierge-widget\.js\?v=20261208-solio"><\/script>/g) === (STAGE.has(r) ? 0 : 1), 'concierge-widget.js(전용 짜임 다섯 쪽에는 없음)');
   need(r, s.includes(CLARITY) && s.includes('"clarity","script","z67ez8kfp3"'), 'Clarity 스니펫');
   need(r, /<link rel="icon" href="\/assets\/v13\/img\/favicon\.svg" type="image\/svg\+xml">/.test(head) && head.includes('href="/assets/favicon-synk-20260919-32.png"'), '파비콘 둘');
   need(r, head.includes(`<link rel="canonical" href="https://synk.im${r}">`), 'canonical');
@@ -181,12 +183,13 @@ for (const [r, s] of Object.entries(html)) {
   const ko = r.startsWith('/en/') ? Object.keys(PAIRS).find((k) => PAIRS[k] === r) : r;
   if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
   // 쪽을 고친 날로 바뀌므로 날짜를 못 박지 않고, 속성과 보이는 글이 같은지와 2026-12-09 이후인지만 본다(12-15 아티스트 쪽)
-  const footDate = s.match(/<footer class="foot(?: foot--home)?">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="(\d{4}-\d{2}-\d{2})">(\d{4}\.\d{2}\.\d{2})<\/time><\/span>/);
+  const footDate = s.match(/<footer (?:id="about" )?class="(?:foot(?: foot--home)?|end)">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="(\d{4}-\d{2}-\d{2})">(\d{4}\.\d{2}\.\d{2})<\/time><\/span>/);
   const isHome = r === '/' || r === '/en/';      // 2026-12-22 홈은 만든 것만 크게 보여 주고, 기준일 줄과 접는 메뉴 단추를 두지 않는다
   need(r, isHome ? !s.includes('class="foot-bottom"') : footDate && footDate[1].replace(/-/g, '.') === footDate[2] && footDate[1] >= '2026-12-09', '바닥 foot-bottom 기준일');
-  const logo = /^\/shift\/motif\/$/.test(r) ? 'dark' : 'white';
+  // 전용 짜임은 두 로고를 함께 두고 바탕에 맞춰 하나만 보인다. 첫 장면이 밝은 쪽은 어두운 로고가 앞에 온다
+  const logo = /^\/(?:shift\/motif|(?:en\/)?entertainment|shift\/solio)\/$/.test(r) ? 'dark' : 'white';
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-(white|dark)\.svg" alt="SYNK"/.exec(s)?.[2] === logo, '상단 로고');
-  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) !== isHome && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추(홈은 메뉴를 펼쳐 둔다)와 MN');
+  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) !== (isHome || STAGE.has(r)) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추(홈과 전용 짜임 다섯 쪽은 메뉴를 펼쳐 둔다)와 MN');
   const gnb = (s.match(/<nav id="gnb"[^>]*>[\s\S]*?<\/nav>/) || [''])[0];
   need(r, gnb && !/href="\/(?:en\/)?diagnosis\/"/.test(gnb), '상단 메뉴(gnb)에는 60초 진단 링크가 없어야 함');
   if (r === '/korean/' || r === '/en/korean/') need(r, s.includes(`src="/assets/v11/d/senior-taeo.webp?v=${taeoHash}"`), `권태오 사진 캐시 버전 ?v=${taeoHash}`);
@@ -241,7 +244,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
   chk(s.includes('<span id="platform-get" class="anchor" aria-hidden="true"></span>'), 'span#platform-get');
   for (const f of ['win-x64.exe', 'mac-arm64.dmg', 'mac-x64.dmg']) chk(s.includes(REL + f), `${PV} ${f}`);
   chk(s.includes(`https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-${PV}`), `releases/tag/platform-preview-${PV}`);
-  chk(/<details class="pf-help"><summary>/.test(s), 'details.pf-help');
+  chk(/<details class="pf-help"(?: id="install")?><summary>/.test(s), 'details.pf-help');
   if (!bad) ok(`${r}: #platform ${PV} 세 주소와 SHA-256, #platform-get, 설치 안내`);
 }
 
@@ -250,7 +253,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
   const pub = require(path.join(REPO, 'desktop/tools/publish-platform-release.cjs'));
   const v = '0.5.99', id = 'platform-preview-' + v;
   const art = (platform, arch, file) => ({ platform, arch, url: `https://github.com/unmet23-lab/synk-policy/releases/download/${id}/SYNK-Platform-Preview-${v}-Signal-${file}`, bytes: 1000, sha256: 'a'.repeat(64), asarSHA256: 'b'.repeat(64) });
-  const manifest = { schemaVersion: 1, product: 'platform', channel: 'preview', version: v, releaseId: id, buildId: 'qa', publishedAt: '2026-12-22T03:00:00Z',
+  const manifest = { schemaVersion: 1, product: 'platform', channel: 'preview', version: v, releaseId: id, buildId: 'qa', publishedAt: '2026-12-29T03:00:00Z',
     artifacts: [art('win32', 'x64', 'win-x64.exe'), art('darwin', 'arm64', 'mac-arm64.dmg'), art('darwin', 'x64', 'mac-x64.dmg')] };
   const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-qa-'));
   const clientFile = path.join(clientDir, 'client.js');
@@ -269,7 +272,7 @@ for (const r of ['/shift/solio/', '/en/shift/']) {
     if (!w) continue;
     const before = fs.readFileSync(path.join(PUBLIC, rel), 'utf8');
     chk(!w.value.includes('0.5.47') && !w.value.includes('0.5.44'), `${rel}: 구판 번호가 남음`);
-    if (!homes.includes(rel)) chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-22">2026\.12\.22<\/time>/.test(w.value), `${rel}: 바닥 기준일이 2026-12-22로 바뀌지 않음`);
+    if (!homes.includes(rel)) chk(/<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-29">2026\.12\.29<\/time>/.test(w.value), `${rel}: 바닥 기준일이 모의 판의 날(2026-12-29)로 바뀌지 않음`);
     chk(counterInstallation(w.value) === 'installed', `${rel}: 치환 뒤 방문 측정 태그 ${counterInstallation(w.value)}`);
     if (homes.includes(rel)) {
       // 홈에는 판 번호 줄도 기준일 줄도 없으므로 한 글자도 바뀌지 않는다
@@ -380,6 +383,9 @@ const DEVIATE = new Map([
   ['/shift/:Claude, GPT, Gemini', '공개.js AI 이름 검사 치환표(0절)'],
   // 홈은 공통 바닥 대신 끝 네 칸을 쓴다(2026-12-22)
   ...['/:무엇이든 물어보세요', '/:문의할 때의 개인정보 처리', '/en/:Ask us anything', '/en/:Privacy when you contact us'].map((k) => [k, '홈에는 공통 바닥이 없음']),
+  // 두 사업부와 솔리오 쪽도 홈과 같은 끝 칸을 쓴다(2026-12-23). 진단은 첫 줄 링크로, 사전예약은 앱마다 따로 잇는다
+  ...[...STAGE].flatMap((r) => (r.startsWith('/en/') ? ['Ask us anything', 'Pre-order'] : ['무엇이든 물어보세요', '문의할 때의 개인정보 처리']).map((t) => [r + ':' + t, '전용 짜임 다섯 쪽에는 공통 바닥이 없음'])),
+  ['/shift/solio/:60초 맞춤 진단', '진단에서 넘어오는 쪽이라 되돌려 보내지 않는다'],
 ]);
 {
   const ko = fs.readFileSync(path.join(HERE, '확정문구표_공개정본.md'), 'utf8');
@@ -401,7 +407,8 @@ const DEVIATE = new Map([
       const a = strip(html[r], ''), b = strip(html[r], ' ');
       const title = decode((html[r].match(/<title>([\s\S]*?)<\/title>/) || [, ''])[1]);
       const desc = decode((html[r].match(/<meta name="description" content="([^"]*)">/) || [, ''])[1]);
-      const alts = [...html[r].matchAll(/\s(?:alt|aria-label)="([^"]*)"/g)].map((m) => decode(m[1]));
+      // data-f는 줄을 고르면 그 아래에 나타나는 한마디다(SHIFT의 첫 화면과 교육 칸)
+      const alts = [...html[r].matchAll(/\s(?:alt|aria-label|data-f)="([^"]*)"/g)].map((m) => decode(m[1]));
       const all = [a, b, title, desc, ...alts].join('\n');
       for (const t of set) {
         total++;
@@ -442,7 +449,8 @@ const DEVIATE = new Map([
     faqs++;
     const plain = (t) => decode(t.replace(/<[^>]+>/g, ''));
     chk(JSON.stringify(seen.map((m) => [plain(m[2]), plain(m[3])])) === JSON.stringify(page[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text])), `${r}: 보이는 FAQ와 FAQPage JSON-LD 글자가 다름`);
-    chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
+    if (STAGE.has(r)) chk(seen.length && seen.every((m) => !m[1]), `${r}: 전용 짜임의 FAQ는 모두 접어 둔다`);
+    else chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
   }
   // 2026-12-12 영문 아카데미 쪽이 안내 쪽이 되어 FAQ가 있는 쪽이 24곳에서 23곳이 되었다.
   chk(faqs === 23, `FAQPage가 있는 쪽 ${faqs}곳(23곳이어야 함)`);
@@ -602,9 +610,10 @@ try {
     const shown = (el) => !!(el.offsetParent || el.getClientRects().length);
     const broken = [...document.images].filter((i) => shown(i) && (!i.complete || !i.naturalWidth)).map((i) => i.getAttribute('src'));
     const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
+    // .crowd: 휴대폰의 단체 사진은 양 끝 사람이 화면 가장자리에서 잘리는 구도다
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const b = el.getBoundingClientRect();
-      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.end .mark,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.crowd,.foot .word,.end .mark,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
     }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
       const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');
@@ -643,7 +652,7 @@ try {
 
   const runs = [];
   for (const r of ROUTES) for (const [w, h] of [[1440, 900], [390, 844]]) runs.push([r, w, h]);
-  for (const r of ['/', '/en/']) runs.push([r, 320, 568], [r, 390, 664], [r, 1366, 657], [r, 844, 390], [r, 667, 375], [r, 1024, 768], [r, 820, 1180]);
+  for (const r of ['/', '/en/', ...STAGE]) runs.push([r, 320, 568], [r, 390, 664], [r, 1366, 657], [r, 844, 390], [r, 667, 375], [r, 1024, 768], [r, 820, 1180]);
   for (const [r, w, h] of runs.filter(([r]) => pick(r, [r]).length)) {
     const tag = `${r} ${w}×${h}`;
     const { ctx, page, errs } = await open(r, w, h);
@@ -688,7 +697,7 @@ try {
       if (!show.idle) bad.push('움직임 줄이기에서 영상을 받음');
       if (!show.toggle) bad.push('멈춤 단추가 재생으로 시작하지 않음(움직임 줄이기)');
     }
-    if (w <= 860 && !home) {
+    if (w <= 860 && !home && !STAGE.has(r)) {
       const menu = await page.evaluate(async () => {
         const b = document.querySelector('.top .menu'), nav = document.querySelector('#gnb');
         if (!b || !nav) return 'no-button';
@@ -712,7 +721,7 @@ try {
       }
     }
     if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
-    else ok(`${tag}${home ? ` (큰 글자와 첫 화면 글 자리, 끝 칸 링크, 철학 ${m.h1fs})` : ` (h1 ${m.h1}줄)${w <= 860 ? ', 메뉴 열고 닫힘' : ''}`}`);
+    else ok(`${tag}${home ? ` (큰 글자와 첫 화면 글 자리, 끝 칸 링크, 철학 ${m.h1fs})` : ` (h1 ${m.h1}줄)${w <= 860 && !STAGE.has(r) ? ', 메뉴 열고 닫힘' : ''}`}`);
     const name = `${slug(r)}-${w}`;
     if (h < 600) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
     else {
@@ -760,6 +769,189 @@ try {
     if (!(await until(() => !document.querySelector('.player').open && document.activeElement === document.querySelector('.half.day')))) bad.push('닫은 뒤 초점이 제자리로 오지 않음');
     if (page.url() !== base + r) bad.push('전체 보기가 쪽을 옮김 ' + page.url());
     if (bad.length) bad.forEach((b) => fail(`${r} 영상 ${w}: ${b}`)); else ok(`${r} ${w}: 보이는 영상만 돎, 멈춤과 재생, 컷에 맞춘 글자 색, 전체 보기 열고 닫기`);
+    await ctx.close();
+  }
+
+  // 2026-12-23 전용 짜임 다섯 쪽: 부르고, 뒤집고, 고르고, 셈하고, 펼치는 곳(움직임 줄이기를 켠 손님의 화면으로 본다)
+  for (const r of STAGE) for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
+    const { ctx, page, errs } = await open(r, w, h);
+    const bad = [], ko = !r.startsWith('/en/');
+    const same = (got, want, name) => { if (got !== want) bad.push(`${name} 「${got}」, 「${want}」이어야 함`); };
+    const text = (sel) => page.$eval(sel, (x) => x.textContent.trim());
+    if (r.endsWith('/entertainment/')) {
+      // 사람을 가리키면 그 이름 하나만 크게 뜨고, 벗어나면 처음 문장으로 돌아온다
+      const who = page.locator('.cast .who').first(), name = await who.getAttribute('data-n');
+      await who.hover();
+      same(await page.$$eval('.cast .big.on', (xs) => xs.map((x) => x.textContent.trim()).join('/')), name, '가리킨 사람의 이름');
+      same(await text('.cast .foot .fact'), await who.getAttribute('data-f'), '가리킨 사람의 한마디');
+      await page.mouse.move(2, 2);
+      await page.waitForTimeout(60);
+      same(await page.$$eval('.cast .big.on', (xs) => xs.length), 0, '벗어난 뒤 남은 이름');
+      // 작품 넷은 저마다 그 작품이 든 창을 열고, 닫으면 누른 줄로 돌아온다
+      const films = await page.$$eval('.reel > a', (xs) => xs.map((x) => x.dataset.title));
+      same(films.length, 4, '작품 줄');
+      for (const [i, title] of films.entries()) {
+        await page.locator('.reel > a').nth(i).click({ position: { x: 30, y: 20 } });
+        same(await page.evaluate(() => `${document.querySelector('.player').open} ${document.querySelector('.player .name').textContent}`), `true ${title}`, '작품 창');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.player').open, null, { timeout: 4000 }).catch(() => bad.push('작품 창이 닫히지 않음 ' + title));
+        same(await page.evaluate(() => document.activeElement?.dataset?.title), title, '닫은 뒤 초점');
+      }
+      same(await page.evaluate(() => location.pathname), r, '작품 창을 여닫은 뒤 주소');
+    } else if (r.endsWith('/shift/')) {
+      // 자판의 Shift 하나만 눌렀다 떼면 흑백이 바뀌고, 다시 누르면 돌아온다. Shift와 함께 누른 글자는 그 칸으로 간다
+      const flipped = () => page.evaluate(() => document.documentElement.classList.contains('shifted'));
+      await page.keyboard.press('Shift'); same(await flipped(), true, 'Shift 한 번');
+      await page.keyboard.press('Shift'); same(await flipped(), false, 'Shift 두 번');
+      await page.keyboard.press('Shift+KeyM');
+      await page.waitForTimeout(120);
+      same(await page.$eval('#labs', (x) => Math.abs(x.getBoundingClientRect().top) < 4), true, 'Shift와 M을 누르면 LABS로 감');
+      same(await flipped(), false, 'Shift와 글자를 함께 누른 뒤의 흑백');
+      // 두 낱말이 예시 문장의 순서를 바꾼다
+      await page.locator('.motif .pick button').nth(0).click();
+      same(await page.$eval('.two', (x) => x.classList.contains('swap')), false, '첫 낱말을 고른 순서');
+      await page.locator('.motif .pick button').nth(1).click();
+      same(await page.$eval('.two', (x) => x.classList.contains('swap')), true, '둘째 낱말을 고른 순서');
+      // 교육 칸의 네 줄은 가리키면 무대와 한마디가 바뀐다
+      for (const at of ['teach', 'try', 'visit', 'book']) {
+        const row = page.locator(`#academy .rows a[data-at="${at}"]`);
+        await row.hover();
+        same(await page.$eval('#academy .stage', (x) => x.dataset.at), at, '교육 칸 무대');
+        same(await text('#academy .stage .fact'), await row.getAttribute('data-f'), '교육 칸 한마디');
+      }
+    } else {
+      // 앱 화면: 세 낱말이 오늘, 사무실, 내 가게를 연다. 60초 진단도 이 단추들을 누른다
+      for (const [id, view] of [['st-tab-2', 'office'], ['st-tab-3', 'shop'], ['st-tab-1', 'today']]) {
+        await page.click('#' + id);
+        same(await page.$eval('.scr', (x) => x.dataset.v), view, '앱 화면');
+        same(await page.$$eval('.app .pick .w8', (xs) => xs.filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => x.id).join()), id, '고른 낱말');
+      }
+      // 주문 체험: 하나 더하면 두 개 값, 답장을 펼치면 마감까지 이어진다
+      await page.locator('.qty button').nth(1).click();
+      same(await text('.order .sum'), '86,000원', '케이크 두 개와 토퍼');
+      same(await page.locator('#trial-finish').isVisible(), false, '답장을 펼치기 전 마감 단추');
+      await page.click('#trial-reply');
+      same(await text('#trial-quote'), '86,000원', '펼친 계산의 견적');
+      await page.click('#trial-finish');
+      same(await page.locator('#trial-complete').isVisible(), true, '마감한 뒤의 안내');
+      await page.click('#trial-use');
+      same(await page.locator('#ws-draft').isVisible(), true, '상담 초안');
+      // 옛 자리표 #solio-quote를 물려받은 링크가 접힌 견적 칸을 연다
+      same(await page.locator('#own-quote').isVisible(), false, '누르기 전 견적 칸');
+      await page.click('#solio-quote');
+      same(await page.locator('#own-quote').isVisible(), true, '누른 뒤 견적 칸');
+    }
+    bad.push(...errs);
+    if (bad.length) bad.forEach((b) => fail(`${r} 동작 ${w}: ${b}`)); else ok(`${r} ${w}: ${r.endsWith('/entertainment/') ? '이름 부르기, 작품 창 넷 여닫기' : r.endsWith('/shift/') ? 'Shift로 흑백, 글자 자판, 두 문장, 교육 칸' : '앱 화면 셋, 주문 체험과 상담 초안, 견적 칸'}`);
+    await ctx.close();
+  }
+  // 손가락으로 누른 점에 그려진 사람이 불리고, 빈 자리를 누르면 모두 다시 선다(겹쳐 선 사진에서 네모 칸끼리 가리면 엉뚱한 사람이 불린다)
+  for (const r of ['/entertainment/', '/en/entertainment/']) for (const [w, h] of pick(r, [[390, 844], [820, 1180]])) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    const page = await ctx.newPage(), bad = [];
+    page.on('pageerror', (e) => bad.push('페이지 ' + e.message.slice(0, 200)));
+    await page.goto(base + r, { waitUntil: 'load' });
+    const { spots, blank } = await page.evaluate(async () => {
+      const pics = await Promise.all([...document.querySelectorAll('.cast .who')].map(async (a, n) => {
+        const i = a.querySelector('img'); await i.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight }), g = c.getContext('2d');
+        g.drawImage(i, 0, 0);
+        return { name: a.dataset.n, n, z: +getComputedStyle(a).zIndex || 0, b: i.getBoundingClientRect(), d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
+      }));
+      pics.sort((p, q) => q.z - p.z || q.n - p.n);
+      const at = (x, y) => pics.find(({ b, d, w, h }) => { const u = (x - b.left) / b.width, v = (y - b.top) / b.height; return u >= 0 && v >= 0 && u < 1 && v < 1 && d[(Math.floor(v * h) * w + Math.floor(u * w)) * 4 + 3] > 127; })?.name || '';
+      const seen = {}, end = document.querySelector('.cast .foot').getBoundingClientRect().top - 8; let blank = null;
+      for (let y = 76; y < end; y += 4) for (let x = 6; x < innerWidth - 6; x += 4) {
+        const me = at(x, y);
+        if (![[-5, 0], [5, 0], [0, -5], [0, 5]].every(([i, j]) => at(x + i, y + j) === me)) continue;
+        if (me) (seen[me] ||= []).push([x, y]); else if (!blank && !document.elementFromPoint(x, y)?.closest('a,button')) blank = [x, y];
+      }
+      // 사람마다 맨 위, 가운데, 맨 아래에 보이는 점
+      return { blank, spots: Object.entries(seen).flatMap(([name, xs]) => [xs[0], xs[xs.length >> 1], xs[xs.length - 1]].map((p) => [name, ...p])) };
+    });
+    const called = () => page.evaluate(() => { const o = document.querySelector('.cast [data-big=one]'); return o.classList.contains('on') ? o.textContent : document.querySelector('.cast').dataset.on || ''; });
+    if (new Set(spots.map((x) => x[0])).size !== 14 || !blank) bad.push(`누를 점 ${spots.length}개, 빈 자리 ${blank}`);
+    else for (const [name, x, y] of spots) {
+      await page.touchscreen.tap(x, y);
+      const got = await called();
+      if (got !== name) bad.push(`(${x},${y})에 보이는 ${name} 대신 「${got}」을 부름`);
+      await page.touchscreen.tap(...blank);
+      if (await called()) { bad.push(`빈 자리를 눌러도 「${await called()}」이 남음`); break; }
+    }
+    // 한 사람을 부른 동안 안 보이는 사람의 자리를 누르면 그 사람이 불리지 않고 모두 다시 선다
+    if (!bad.length) for (const [name, x, y] of [spots[0], spots[spots.length >> 1], spots[spots.length - 1]]) {
+      await page.touchscreen.tap(x, y);
+      const [left, right] = await page.evaluate((n) => { const b = [...document.querySelectorAll('.cast .who')].find((a) => a.dataset.n === n).getBoundingClientRect(); return [b.left, b.right]; }, name);
+      const other = spots.find((s) => s[1] < left - 8 || s[1] > right + 8);
+      await page.touchscreen.tap(other[1], other[2]);
+      const got = await called();
+      if (got) { bad.push(`${name}을 부른 뒤 안 보이는 ${other[0]} 자리를 누르면 「${got}」이 불림`); await page.touchscreen.tap(...blank); }
+    }
+    if (bad.length) bad.slice(0, 6).forEach((b) => fail(`${r} 손가락 ${w}: ${b}`)); else ok(`${r} ${w}: 손가락으로 누른 열네 사람이 그대로 불리고 빈 자리로 돌아옴`);
+    await ctx.close();
+  }
+  // 솔리오 첫 화면의 친구: 다가가면 영상이 정말 보이고 움직인다. 재생 중인지만 보면 투명하게 가려진 영상을 놓친다(2026-12-24)
+  // 아이폰 흉내: 재생을 부르기 전에는 영상을 받지 않고, 투명한 자리를 검게 칠하고, 영상을 그림보다 밝게 그린다(진짜 사파리 27.2에서 잰 값).
+  // 뒤가 비치는 솔리오와 노야는 그림으로 서고, 나머지는 움직이되 밝기를 그림에 맞춰야 한다. 크롬에서는 밝기를 건드리지 않는다
+  for (const [w, h, phone] of pick('/shift/solio/', [[1440, 900, false], [390, 844, false], [390, 664, true]])) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+    const page = await ctx.newPage(), bad = [], tag = `/shift/solio/ ${w}${phone ? ' 아이폰 흉내' : ''}`;
+    page.on('pageerror', (e) => bad.push('페이지 ' + e.message.slice(0, 200)));
+    if (phone) await page.addInitScript(() => {
+      const M = HTMLMediaElement.prototype, src = Object.getOwnPropertyDescriptor(M, 'src'), play = M.play;
+      Object.defineProperty(M, 'src', { configurable: true, get() { return this.wait || src.get.call(this); }, set(u) { if (/\.webm$/.test(u) && !this.asked) this.wait = u; else src.set.call(this, u); } });
+      M.play = function () { if (this.wait) { const u = this.wait; this.asked = true; this.wait = ''; src.set.call(this, u); } return play.call(this); };
+      const C = CanvasRenderingContext2D.prototype;
+      C.drawImage = function (s) { (this.drew ||= []).push(s.tagName); };
+      C.getImageData = function () { return { data: new Uint8ClampedArray(this.drew[0] === 'IMG' ? [160, 148, 134, 255, 171, 158, 144, 255] : [0, 0, 0, 255, 0, 0, 0, 255]) }; };
+    });
+    await page.goto(base + '/shift/solio/', { waitUntil: 'load' });
+    if (!(await page.evaluate(() => fetch(document.querySelector('.dawn').dataset.office + 'solio_joy.webm', { method: 'HEAD' }).then((x) => x.ok, () => false)))) {
+      warn(`${tag}: 친구 영상 점검 건너뜀(영상 원본은 desktop/assets/office3d/에 있고 공개 폴더의 것은 git에 넣지 않음)`); await ctx.close(); continue;
+    }
+    if (!(await page.waitForSelector('.dawn.alive', { timeout: 60000 }).then(() => true, () => false))) bad.push('친구를 누르라는 안내가 뜨지 않음');
+    else for (const [name, key] of [['솔리오', 'solio'], ['노야', 'noya'], ['몽글', 'mongle']]) {
+      const near = await page.$('.dawn.near');
+      await page.locator(near ? `.lv-names button[data-w="${name}"]` : `.lv-hits button[aria-label^="${name}"]`).click();
+      await page.waitForTimeout(2600);
+      const clip = await page.evaluate((k) => { const b = document.querySelector(`.lv-who[data-c=${k}]`).getBoundingClientRect(), d = document.querySelector('.dawn').getBoundingClientRect(), l = Math.max(8, b.left + b.width * .2), t = Math.max(110, b.top + b.height * .15); return { x: Math.round(l), y: Math.round(t), width: Math.round(Math.min(d.right - 8, b.right - b.width * .2) - l), height: Math.round(Math.min(d.bottom - 150, b.bottom - b.height * .2) - t) }; }, key);
+      const one = await page.screenshot({ clip }); await page.waitForTimeout(700); const two = await page.screenshot({ clip });
+      const moved = await page.evaluate(async (xs) => {
+        const [p, q] = await Promise.all(xs.map(async (x) => { const i = new Image(); i.src = 'data:image/png;base64,' + x; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; }));
+        let n = 0; for (let k = 0; k < p.length; k += 4) if (Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2])) > 20) n++;
+        return +(n / (p.length / 4) * 100).toFixed(1);
+      }, [one, two].map((x) => x.toString('base64')));
+      const films = await page.$$eval(`.lv-who[data-c=${key}] video`, (xs) => xs.length), glass = phone && key !== 'mongle';
+      if (glass ? films : films !== 1 || moved < 1) bad.push(`${name}에게 다가간 화면: 영상 ${films}개, 0.7초 사이 달라진 점 ${moved}%${glass ? '(투명도를 못 읽으면 그림이어야 함)' : ''}`);
+      const tone = key === 'mongle' && films ? await page.$eval('.lv-who[data-c=mongle] video', (v) => getComputedStyle(v).filter) : '';
+      if (tone && (tone !== 'none') !== phone) bad.push(`${name} 영상의 밝기 맞춤이 ${phone ? '빠짐' : '필요 없는 곳에 붙음'}(${tone})`);
+    }
+    if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`)); else ok(`${tag}: 다가간 친구가 ${phone ? '비치는 둘은 그림으로 서고 나머지는 그림과 같은 밝기로 움직임' : '셋 모두 보이고 움직임'}`);
+    await ctx.close();
+  }
+  // 접힌 줄 안을 가리키는 자리표로 들어오면 그 줄이 펼쳐져 화면에 보인다(SNS와 블로그, 앱이 이 주소들을 쓴다)
+  for (const [r, list] of Object.entries({
+    '/shift/solio/': ['solio-cake', 'solio-ledger', 'solio-practice', 'sf-solio', 'solio-workshop', 'solio-inquiry', 'solio-fit', 'solio-quote', 'quote-flower', 'install', 'gmail-setup', 'synk-id', 'platform-get', 'faq'],
+    '/en/shift/': ['sf-solio', 'install', 'platform-get', 'platform', 'solio-consult', 'academy', 'faq'],
+  })) for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const page = await ctx.newPage(), bad = [];
+    page.on('pageerror', (e) => bad.push('페이지 ' + e.message.slice(0, 200)));
+    for (const id of list) {
+      await page.goto('about:blank');
+      await page.goto(`${base}${r}#${id}`, { waitUntil: 'load' });
+      const seen = () => page.evaluate((x) => {
+        const el = document.getElementById(x), to = el && el.tagName === 'A' && /^#./.test(el.getAttribute('href') || '') ? document.getElementById(el.getAttribute('href').slice(1)) : el;
+        if (!to) return '자리 없음';
+        for (let n = to.parentElement; n; n = n.parentElement) if (n.tagName === 'DETAILS' && !n.open && !to.matches('summary')) return '접혀 있음';
+        const b = to.getBoundingClientRect();
+        return to.hidden ? '숨어 있음' : b.top < -2 || b.top > innerHeight * 0.6 ? `자리 ${Math.round(b.top)}` : '';
+      }, id);
+      let why = await seen();
+      for (let i = 0; why && i < 12; i++) { await page.waitForTimeout(250); why = await seen(); }
+      if (why) bad.push(`#${id} ${why}`);
+    }
+    if (bad.length) bad.forEach((b) => fail(`${r} 자리표 ${w}: ${b}`)); else ok(`${r} ${w}: 자리표 ${list.length}곳이 펼쳐진 채 보임`);
     await ctx.close();
   }
 
@@ -833,8 +1025,8 @@ try {
     await ctx.close();
   }
 
-  // /studio/, /en/studio/, /shift/solio/ 6단계 투어
-  for (const [r, prefix] of [['/studio/', 'pt'], ['/en/studio/', 'pt'], ['/shift/solio/', 'st']]) {
+  // /studio/, /en/studio/ 6단계 투어
+  for (const [r, prefix] of [['/studio/', 'pt'], ['/en/studio/', 'pt']]) {
     for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
       const { ctx, page, errs } = await open(r, w, h);
       const bad = [];

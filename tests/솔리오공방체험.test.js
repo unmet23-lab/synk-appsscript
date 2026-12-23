@@ -172,18 +172,21 @@ test('공방 상담에 입력 숫자나 임의 주제가 섞이지 않고 사용
   assert.equal(nodes.get('ws-pc').value,'pcUnknown');
 });
 
-test('첫 화면은 무료 체험과 유료 맞춤 설정 상담을 먼저 안내하고 별도 직접 설정은 준비 중으로 남긴다',()=>{
-  const top=html.slice(html.indexOf('id="h1"'),html.indexOf('id="features"'));
-  assert.match(top,/무료/);
-  assert.match(top,/Windows PC 1대/);
-  assert.match(top,/1회 제안가 49만 원/);
+test('첫 화면은 무료 체험을 먼저 안내하고 유료 맞춤 설정은 상담 칸 첫 줄에, 별도 직접 설정은 준비 중으로 남긴다',()=>{
+  // 2026-12-23에 한 화면에 하나씩 보이는 짜임으로 바꿨다: 첫 화면, 앱 화면, 무료 체험, 도구, 내려받기, 상담
+  const at=x=>html.indexOf(x);
+  const top=html.slice(at('id="top"'),at('id="features"'));
+  assert.match(top,/href="#solio-trial">무료 웹 체험/);
+  assert.match(top,/href="#platform">PC 앱 내려받기/);
   assert.doesNotMatch(top,/솔리오 직접 설정|판매 준비/);
-  assert(top.indexOf('#solio-trial')>=0 && top.indexOf('#solio-trial')<top.indexOf('#solio-quote'));
-  assert(top.includes('href="#solio-inquiry"'));
-  assert(top.includes('id="solio-trial"'));
-  assert(top.indexOf('id="solio-trial"')<top.indexOf('class="d-btns"'));
-  assert(top.indexOf('id="solio-trial"')<top.indexOf('class="app sl-app"'));
-  const intro=html.slice(html.indexOf('id="solio-practice"'),html.indexOf('class="sp-compare"'));
+  const order=['id="features"','id="solio-trial"','id="solio-quote"','id="own-quote"','id="solio-cake"','id="platform"','id="solio-consult"'].map(at);
+  assert(order.every((n,i)=>n>0&&(!i||n>order[i-1])),'칸의 차례 '+order);
+  const paid=html.slice(at('id="solio-workshop"'),at('id="solio-inquiry"'));
+  assert(at('id="solio-workshop"')>at('id="solio-consult"'));
+  assert.match(paid,/Windows PC 1대/);
+  assert.match(paid,/1회 제안가 49만 원/);
+  assert.match(html.slice(at('id="trial-thread"'),at('id="own-quote"')),/href="#solio-inquiry"/);
+  const intro=html.slice(at('id="solio-practice"'),at('class="sp-compare"'));
   assert.match(intro,/솔리오 직접 설정/);
   assert.match(intro,/판매 준비/);
   assert.match(intro,/결제할 수 없습니다/);

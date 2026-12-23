@@ -163,6 +163,10 @@ function caseFromHash() {
   return null;
 }
 
+function called() {
+  return location.hash === '#own-quote' || location.hash === '#solio-quote' || caseFromHash() !== null;
+}
+
 function writeClip(text) {
   try {
     const cb = navigator.clipboard;
@@ -188,7 +192,7 @@ function mount() {
   const cases = readCases();
   if (!cases) return;
 
-  const section = document.getElementById('solio-quote');
+  const section = document.getElementById('own-quote');
   if (!section || section.tagName !== 'SECTION') return;
   const host = section.querySelector('#sq-host');
   const tpl = section.querySelector('#sq-template');
@@ -201,10 +205,9 @@ function mount() {
   }
   if (links.size !== CASE_IDS.length) return;
 
-  const hero = document.getElementById('sq-open');
-  const heroOk = !!hero && hero.tagName === 'A'
-    && hero.getAttribute('href') === '#solio-quote'
-    && !!hero.closest('.cw-hero .cw-hero-links');
+  // 옛 자리표 #solio-quote를 물려받은 링크. 이 칸을 펼치는 단추이기도 하다
+  const hero = document.getElementById('solio-quote');
+  const heroOk = !!hero && hero.tagName === 'A' && hero.getAttribute('href') === '#own-quote';
 
   const frag = tpl.content.cloneNode(true);
   const editor = frag.querySelector('.sq-editor');
@@ -562,7 +565,12 @@ function mount() {
     window.addEventListener('hashchange', guard(() => {
       const id = caseFromHash();
       if (id) select(id);
+      if (section.hidden && called()) {
+        section.hidden = false;
+        section.scrollIntoView({ block: 'start' });
+      }
     }), opts);
+    if (heroOk) hero.addEventListener('click', guard(() => { section.hidden = false; }), opts);
 
     // 떠날 때 편집 내용을 비우고 기본값으로 되돌린다(bfcache 복원 대비).
     window.addEventListener('pagehide', guard(() => { resetAll(); }), opts);
@@ -576,8 +584,8 @@ function mount() {
       resetAll();
     }), opts);
 
-    // 준비 완료: 이때만 드러낸다.
-    section.hidden = false;
+    // 준비 완료: 링크를 드러낸다. 칸은 손님이 부를 때 펼치고, 주소가 이 칸을 가리키면 바로 펼친다.
+    if (called()) section.hidden = false;
     if (heroOk) hero.hidden = false;
   } catch {
     shutdown();
@@ -587,13 +595,13 @@ function mount() {
   // 초기 해시가 이 영역을 가리킬 때만 숨김 해제 뒤 위치를 맞춘다.
   try {
     const h = location.hash;
-    if (h !== '#solio-quote' && !caseFromHash()) return;
+    if (!called()) return;
     let type = 'navigate';
     const nav = performance.getEntriesByType('navigation')[0];
     if (nav && typeof nav.type === 'string') type = nav.type;
     if (type === 'back_forward' || type === 'reload') return;
     const target = document.getElementById(h.slice(1));
-    if (target && section.contains(target)) target.scrollIntoView({ block: 'start' });
+    (target && section.contains(target) ? target : section).scrollIntoView({ block: 'start' });
   } catch { /* 스크롤 실패는 무시 */ }
 }
 
