@@ -372,14 +372,34 @@ test('모든 계정이 사용 또는 교대 중이면 다섯 표의 사전 확�
 
 test('180초에 일부 계정만 비면 한 번에 등록하고 다섯 번호표를 보존한다', async t => {
   const { 설정, 호출, 목록 } = 다섯설정(t);
+  let 조회수 = 0;
+  설정.조회 = () => { 조회수++; return { 우선:'ghead', 부하:'대기중' }; };
   let 횟수 = 0;
   설정.출발확인 = async () => { 횟수++; return { 상태: 'handover', 대기ms: 180000 }; };
   const r = await 동시분배(목록, 설정);
+  assert.equal(조회수, 1);
+  assert.ok(호출.every(x=>!x.태스크우선));
   assert.equal(횟수, 1);
   assert.equal(호출.length, 5);
   assert.equal(new Set(호출.map(x => x.동시표)).size, 1);
   assert.equal(new Set(호출[0].동시표.split(',')).size, 5);
   assert.deepEqual(r.출발, { 이유: '대기 상한 후 교대 확인', 대기ms: 180000 });
+});
+
+test('상한에서 새로 확인한 자리와 예상 소요 순서를 한 번만 적용하고 회수 순서를 보존한다', async t => {
+  const { 자동배정 } = require('../tools/오리진업무.js');
+  const { 설정, 호출, 번호들, 목록 } = 다섯설정(t);
+  let 확인 = 0;
+  설정.조회 = () => ++확인 === 1 ? { 우선:'adegh', 부하:'대기중' } : { 우선:'ghead', 부하:'일부사용' };
+  설정.출발확인 = async () => ({ 상태:'handover', 대기ms:180000 });
+  await assert.rejects(async () => 자동배정({ 업무:목록, 동시출발:true, 예상초:[60] }, 설정));
+  assert.equal(확인, 0);
+  const r = await 자동배정({ 업무:목록, 동시출발:true, 예상초:[50,30,80,50,20] }, 설정);
+  assert.equal(확인, 2);
+  assert.deepEqual(호출.map(x=>x.태스크병렬), ['2/5','4/5','1/5','3/5','5/5']);
+  assert.ok(호출.every(x=>x.태스크우선==='ghead' && x.태스크부하==='대기중' &&
+    x.줄==='a,d,e,g,h' && x.동시표===호출[0].동시표));
+  assert.deepEqual(r.결과.map(x=>x.번호), 번호들);
 });
 
 test('단독 작업과 계정 휴식 때는 일반 배정으로 돌아가 두 번 기다리지 않는다', async t => {

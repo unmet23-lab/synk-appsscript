@@ -246,8 +246,8 @@ class TicketTest(unittest.TestCase):
             now[0] = t
             return adapter["align_pending"](res, set(peers), keys, "multi", t-180, lambda k: t-release[k])
         self.assertTrue(pending(208))
-        self.assertTrue(pending(276))
-        self.assertFalse(pending(277))
+        self.assertTrue(pending(262))
+        self.assertFalse(pending(263))
         rows.append("other")
         self.assertTrue(pending(208))
         self.assertFalse(pending(256))
@@ -274,10 +274,45 @@ class TicketTest(unittest.TestCase):
         rows.append("late")
         self.assertFalse(pending(210))
         rows.pop()
+        # 두 자리뿐이면 마지막 교대가 18초 이내일 때부터 보낸다.
         self.assertTrue(pending(272))
         self.assertFalse(pending(273))
         releases["d"] = 900
         self.assertFalse(pending(240))
+
+    def test_handover_with_a_real_alternative_for_an_arriving_request(self):
+        keys = list("adegh")
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        rows = peers.copy()
+        now = [0]
+        release = dict(a=248.84, d=232.67, e=187.09, g=86.95, h=98.75)
+        lanes = [SimpleNamespace(key=k, ego=False, released=k, held=lambda k=k: now[0]<release[k],
+                                 holder=lambda k=k: "argonweb-abcdef" if now[0]<release[k] else None,
+                                 holder_kind=lambda: "multi") for k in keys]
+        claims = {"later": ("multi", {"g","c"})}
+        res = SimpleNamespace(cfg=dict(clear="ego",cool=60), lanes=lanes,
+                              free_lane=lambda ln: now[0] >= release[ln.key]+60,
+                              lane_off=lambda ln: False, spec=claims.get,
+                              waiting=lambda: [(0, x, "") for x in rows])
+        def pending(t, selected=None):
+            now[0] = t
+            return adapter["align_pending"](res, set(peers), keys, "multi", t-181,
+                                             lambda k: t-release[k],
+                                             lambda x: SimpleNamespace(key=selected) if selected else None)
+        rows.append("later")
+        self.assertTrue(pending(200, "c"))
+        self.assertFalse(pending(200, "g"))
+        self.assertFalse(pending(200, "f"))
+        self.assertFalse(pending(200))
+        rows.pop()
+        self.assertTrue(pending(208))
+        self.assertTrue(pending(242))
+        self.assertTrue(pending(276))
+        self.assertFalse(pending(277))
+        release["a"] = 500
+        release["d"] = 252
+        self.assertFalse(pending(262))
+        self.assertFalse(pending(242))
 
     def test_align_only_while_uncontested(self):
         keys = list("adegh")

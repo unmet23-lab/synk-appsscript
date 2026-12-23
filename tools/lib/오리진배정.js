@@ -26,15 +26,19 @@ function 예상(글) {
   return 60;
 }
 
-function 배정순번(목록, 예상초) {
+function 배정계획(목록, 예상초) {
   if (예상초 !== undefined && (!Array.isArray(예상초) || 예상초.length !== 목록.length ||
       !Array.from(예상초).every(x => Number.isFinite(x) && x > 0))) throw Error('모든 업무의 예상초를 양수로 적어 주세요.');
   const 초 = 예상초 ?? 목록.map(예상);
   const 순번 = [];
   목록.map((_, i) => i).sort((a, b) => 초[b] - 초[a]).forEach((i, j) => { 순번[i] = j + 1; });
-  return 순번;
+  return { 순번, 차등: new Set(초).size > 1 };
+}
+
+function 배정순번(목록, 예상초) {
+  return 배정계획(목록, 예상초).순번;
 }
 
 const { 후보정렬 } = require('./웹후보정렬.js');
 
-module.exports = { 후보조회, 배정순번, 후보정렬 };
+module.exports = { 후보조회, 배정순번, 배정계획, 후보정렬 };

@@ -187,7 +187,7 @@ def in_handover(res, lane, multi, elapsed):
             and bool(re.fullmatch(r"argonweb-[0-9a-f]{6}", lane.holder() or "")))
 
 
-def align_pending(res, peers, keys, multi, elapsed, age=None):
+def align_pending(res, peers, keys, multi, elapsed, age=None, select=None):
     """선행 업무가 반환한 줄의 교대 시간도 함께 본다. 실제 배정은 공용 차례만 한다."""
     if len(keys) != 5:
         return False
@@ -204,11 +204,15 @@ def align_pending(res, peers, keys, multi, elapsed, age=None):
             here.add(other)
             continue
         kind, wanted = res.spec(other)
-        # 단독 표에는 언제나 양보한다. 뒤 표가 선행 작업 중이거나 교대 중인
-        # 줄만 원하면, 아직 쓸 수 없는 줄 때문에 무관한 빈 줄을 먼저 출발시키지 않는다.
-        # 그 줄이 실제로 열리거나 뒤 표가 빈 줄까지 넓히면 즉시 일반 배정으로 돌아간다.
-        if kind != multi or (here and wanted.intersection(free)):
+        if kind != multi:
             return False
+        if here and wanted.intersection(free):
+            # 뒤 표가 공용 차례에서 지금 묶음 밖의 자리를 받을 수 있으면
+            # 경쟁이 아니다. 조회만 하며 그 표의 후보, 잠금과 순서를 바꾸지 않는다.
+            choice = select(other) if select and wanted.difference(keys) else None
+            if choice is None or choice.key in keys or choice.key not in wanted:
+                return False
+            continue
         if not here and elapsed >= EXPAND_AT and wanted.intersection(keys):
             return False
         free.difference_update(wanted)
@@ -216,13 +220,23 @@ def align_pending(res, peers, keys, multi, elapsed, age=None):
         return elapsed < 3  # 다섯 실행기의 기동 시차만 허용한다.
     # 앞 표에 양보한 줄과 사용 중인 줄은 교대 준비로 치지 않는다. 각자 자기
     # 번호표로 브라우저 확인을 시작하되 실제 배정은 여전히 free_lane을 거친다.
-    # 이미 자기 표로 브라우저 확인을 진행했다면 늦은 두 줄에 20초를
-    # 더 허용할 이유가 없다. 가장 늦은 교대까지 18초 안에 모은다.
+    # 세 자리 이상 열렸으면 나머지도 사전 확인 구간에 들어온 시점부터
+    # 보내기 시작한다. 한두 자리만 먼저 열렸을 때는 더 가깝게 맞춘다.
     if age and elapsed >= CHECK_SPAN and getattr(res, "cfg", {}).get("clear") == "ego":
-        if all(ln.key in free or preparing_handover(res, ln, age, 18) for ln in lanes):
+        window = PREPARE_AT if len(free) >= 3 else 18
+        if all(ln.key in free or preparing_handover(res, ln, age, window) for ln in lanes):
             return False
-        if elapsed >= 60 and any(ln.held() for ln in lanes):
-            return False
+        if elapsed >= 60:
+            held = [ln for ln in lanes if ln.held()]
+            if held:
+                # 마지막 한 건만 남고 직전에 다른 업무가 끝났을 때는 확인 한 주기까지만
+                # 더 맞춘다. 앞의 단독 작업과 실제 경합 검사는 매번 먼저 실행된다.
+                if (len(held) != 1 or elapsed >= 60 + CHECK_SPAN
+                        or not re.fullmatch(r"argonweb-[0-9a-f]{6}", held[0].holder() or "")
+                        or not any(not ln.held() and ln.key not in free and
+                                   (seconds := age(ln.released)) is not None and
+                                   0 <= seconds < CHECK_SPAN for ln in lanes)):
+                    return False
     elif group_window(res, lanes, age, free):
         return False
     if elapsed < EXPAND_AT:
@@ -320,7 +334,8 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
                 # 실제 배정·휴식·브라우저 검사는 공용 wait가 한다. 이때도 can_prepare가
                 # 대기 중 관측을 수행한다. 배정 검사를 시작한 표는 다시 맞추지 않는다.
                 self.align = not blocked and align_pending(
-                    self, peers, keys, queue["MULTI"], elapsed, queue.get("age"))
+                    self, peers, keys, queue["MULTI"], elapsed, queue.get("age"),
+                    select=super().lane_for)
                 if self.align:
                     return None
             # 동시 출발 대기가 먼저 풀려도 내 줄이 정상 교대 중이면 동료의

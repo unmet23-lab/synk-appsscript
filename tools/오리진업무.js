@@ -12,7 +12,7 @@ const 웹 = require('./아르곤웹.js');
 const { 아르곤웹돌리기 } = require('./lib/카본웹부르기.js');
 const { 웹먼저인가 } = require('./lib/카본웹먼저.js');
 const { 전부막힘 } = require('./lib/오리진웹상태.js');
-const { 후보조회, 배정순번 } = require('./lib/오리진배정.js');
+const { 후보조회, 배정계획 } = require('./lib/오리진배정.js');
 const { 구독대체 } = require('./lib/오리진구독대체.js');
 
 const 샌드박스 = path.join(os.homedir(), 'workspace', 'mcp-sandbox');
@@ -152,7 +152,8 @@ async function 분배({ 글, 회수, 미리보기 = false, 병렬 = false }, {
   const 인자 = [require.resolve('./아르곤웹.js'), 회수 ? '읽기' : '보내기', 작업파일, '--역할', '기본', ...계정인자];
   if (!회수 && 조회) {
     인자.push('--태스크접수', String(접수.시각), '--태스크부하', 접수.후보?.부하 || '미상');
-    if (!출발전 && 접수.후보?.우선) 인자.push('--태스크우선', 접수.후보.우선);
+    const 우선 = 출발전 ? 접수.출발우선 : 접수.후보?.우선;
+    if (우선) 인자.push('--태스크우선', 우선);
     if (출발전) 인자.push('--태스크묶음', '동시');
   }
   if (동료) 인자.push('--동시표', 동료);
@@ -185,11 +186,12 @@ async function 동시분배(글들, 설정 = {}) {
   const 목록 = 글들.map(공개문안);
   if (new Set(목록.map(x => x.normalize('NFKC').replace(/\s+/g, ' '))).size !== 목록.length) throw Error('같은 업무가 두 번 들어 있습니다.');
   let 출발;
-  const 순번 = 설정.동시출발 ? 목록.map((_, i) => i+1) : 배정순번(목록, 설정.예상초);
+  const { 순번, 차등 } = 배정계획(목록, 설정.예상초);
   설정 = { ...설정, 접수: { 시각: Date.now() } };
   if (설정.동시출발) {
     if (목록.length !== 5) throw Error('동시출발은 독립적인 업무 다섯 건에만 쓸 수 있습니다.');
-    const { 폴더 = 기본폴더, 출발확인 = 폴더 === 기본폴더 ? 다섯자리 : null } = 설정;
+    const { 폴더 = 기본폴더, 출발확인 = 폴더 === 기본폴더 ? 다섯자리 : null,
+      조회 = 폴더 === 기본폴더 ? 후보조회 : null } = 설정;
     const 준비 = [];
     let 함께;
     const 출발전 = (계정인자, 표) => {
@@ -204,6 +206,11 @@ async function 동시분배(글들, 설정 = {}) {
         const 다섯 = 등록[1].split(',').length === 5;
         if (다섯 && 출발확인) {
           const { 상태, 대기ms } = await 출발확인(등록[1]);
+          // 접수 때의 부하는 그대로 기록한다. 실제 등록 직전에 한 번만 다시 보고
+          // 먼저 열리는 자리를 긴 업무에 대응한다. 공용 표의 순서와 결과 순서는 그대로다.
+          if (차등 && 조회 && ['precheck', 'handover'].includes(상태)) {
+            설정.접수.출발우선 = 조회(웹.차례경로(), 등록[1])?.우선;
+          }
           if (JSON.stringify(태스크인자(폴더, null)) !== JSON.stringify(등록)) throw Error('대기 중 등록 변경');
           const 이유 = { ready: '다섯 자리 확인', precheck: '교대 중 사전 확인', handover: '대기 상한 후 교대 확인', timeout: '대기 상한' };
           출발 = { 이유: 이유[상태] || '가용 계정 변경', 대기ms };
@@ -235,7 +242,7 @@ async function 동시분배(글들, 설정 = {}) {
 
 function 자동배정(입력, 설정 = {}) {
   if (!Array.isArray(입력?.업무) || Object.keys(입력).some(k => !['업무','동시출발','예상초'].includes(k)) ||
-      ![undefined,true,false].includes(입력.동시출발) || (입력.동시출발 && 입력.예상초 !== undefined)) throw Error(안내);
+      ![undefined,true,false].includes(입력.동시출발)) throw Error(안내);
   return 동시분배(입력.업무, { ...설정, 동시출발: 입력.동시출발 === true, 예상초: 입력.예상초 });
 }
 
