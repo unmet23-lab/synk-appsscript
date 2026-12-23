@@ -32,7 +32,7 @@ export function mount({model,main,el,p,pre,title,button,field,save,refresh,notic
           if(request!==seq){void pair({op:'stop',ref}).catch(()=>{});return;}
           const size=grid.length+8,c=el('canvas');c.width=c.height=size*6;
           c.style.cssText='display:block;width:min(100%,258px);height:auto;image-rendering:pixelated;margin:14px auto';
-          c.setAttribute('aria-label','휴대폰 연결 QR');
+          c.setAttribute('role','img');c.setAttribute('aria-label','휴대폰 연결 QR');
           const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';
           grid.forEach((line,i)=>[...line].forEach((bit,j)=>{if(bit==='1')ctx.fillRect(24+j*6,24+i*6,6,6);}));
           const status=group('',p('내 휴대폰 카메라로 아래 QR을 스캔하세요.'),c);
@@ -55,13 +55,15 @@ export function mount({model,main,el,p,pre,title,button,field,save,refresh,notic
                 pin.inputMode='numeric';pin.maxLength=6;
                 status.replaceChildren(box,button('이 기기 허용',async()=>{
                   if(!/^\d{6}$/.test(pin.value))throw Error('여섯 자리를 입력하세요.');
-                  await pair({op:'approve',ref,pin:pin.value});
+                  try{await pair({op:'approve',ref,pin:pin.value});}
+                  catch{end();throw Error('번호가 다르거나 연결이 끝났습니다. QR을 새로 열어 주세요.');}
                 },true));pin.focus();
               }
               if(stage==='paired')status.replaceChildren(p('연결됐습니다. 휴대폰에서 검토 후 보내세요.'));
               if(stage==='received'&&prior!==stage){
-                status.replaceChildren(p('검토 내용이 도착했습니다. 아래에서 확인하세요.'));
-                out.replaceChildren();await receive(reply,++seq,ref);
+                out.replaceChildren();
+                const ready=await receive(reply,++seq,ref);
+                if(!ended)status.replaceChildren(p(ready?'검토 내용이 도착했습니다. 아래에서 확인하세요.':'검토 내용을 열지 못했습니다. 연결을 끊고 다시 시도하세요.'));
               }
               prior=stage;
               if(!ended)timer=setTimeout(poll,1200);
@@ -126,6 +128,7 @@ export function mount({model,main,el,p,pre,title,button,field,save,refresh,notic
           throw Error('사진과 검토 내용을 다시 확인하세요.');
         await save({...v,op:'accept',approved:true,amount:num.value?num.valueAsNumber:null});refresh();
       },true));
+      return true;
     }catch(e){if(ticket===seq)notice(e instanceof SyntaxError?'검토 파일 형식을 확인하세요.':e.message,true);}
   };
   right.append(file,out);main.append(group('st-columns',left,right));

@@ -418,7 +418,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       if(status==='회신 대기'){
         const sent=model.daily.ledger.rows.find(r=>r.id===o.id);
         if(sent?.sentAt)part.append(p((sent.mail?'발신 메일에서 확인':'전달 기록')+'  '+new Date(sent.sentAt).toLocaleString('ko-KR')));
-        else tools.append(button('직접 보냈습니다',async()=>{
+        else tools.append(button('견적 전달 기록',async()=>{
           await call('daily',{section:'ledger',input:{op:'sent',...id,approved:true}});show(1);
         }));
         tools.append(button('링크 보기',async()=>{const {link}=await call('link',id);out.replaceChildren(pre(link),copy(link,'링크 복사'));}),
@@ -494,19 +494,22 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       };
       mount({doc,main,el,pair,state:growthState,goTo:show,
         goManage:id=>{Object.assign(ledgerState,{query:id,filter:'모든 주문',key:''});show(7);},
-        grow:async input=>{live();await call('daily',{section:'growth',input});show(active);},onLeave:fn=>{endPair=fn;},group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
+        grow:async input=>{live();await call('daily',{section:'growth',input});},onLeave:fn=>{endPair=fn;},group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
         call:(cmd,value)=>{live();return call(cmd,value);},
         save:input=>{live();return call('daily',{section,input});},
         refresh:(target='')=>{
           live();
           const top=main.scrollTop;
           const listTop=main.querySelector('.st-master')?.scrollTop;
+          const orderTop=main.querySelector('.st-order')?.scrollTop;
           show(active);
           if(active===8&&target==='funds')main.querySelector('.st-funds')?.scrollIntoView({block:'start'});
           else if(active===7&&doc.defaultView.innerWidth>740){
             const pane=main.querySelector('.st-master');
             if(pane)pane.scrollTop=listTop||0;
             pane?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+            const order=main.querySelector('.st-order');
+            if(order)order.scrollTop=orderTop||0;
           }
           else main.scrollTop=top;
         },

@@ -85,7 +85,8 @@ export function mount(ui){
     if(!g.jobs.length)right.append(p('고객 회신을 확인해 예약을 확정하면 여기에서 준비를 시작합니다.'),row(button('회신 확인',()=>goTo(1))));
     for(const j of g.jobs){
       const o=model.daily.ledger.rows.find(r=>r.id===j.id);
-      const job=item(line(j.item+' × '+j.count+'\n'+j.date+' '+j.time+(j.done?' 납품 완료':' 전달'),open(j.id)));
+      const when=j.done?'납품 완료  '+j.done:'납품 예정  '+j.date+' '+j.time;
+      const job=item(line(j.item+' × '+j.count+'\n'+when,open(j.id)));
       if(!j.done){
         job.append(facts([['준비 시작',j.start||'준비 시간 미입력',!j.start]]));
         if(j.materials.length)job.append(p(j.materials.join(' / ')));
@@ -108,7 +109,7 @@ export function mount(ui){
     if(g.period)left.append(note('견적 전달 기간  '+g.period));
     function show(parent,name,rows){
       parent.append(title(name));
-      if(!rows.length)parent.append(p('전달한 견적 기록이 없습니다.'));
+      if(!rows.length)parent.append(p(name==='홍보 경로'&&g.bands.length?'주문 관리에서 견적별 홍보 경로를 입력하세요.':'전달한 견적 기록이 없습니다.'));
       for(const r of rows){
         const known=r.rate!=null;
         const entry=line(r.name+'\n확정 '+r.won+' / 결과 '+r.closed+'건  대기 '+r.waiting+'건',el('strong',known?r.rate+'%':'집계 전',known?'gr-rate':'gr-rate gr-none'));
@@ -136,7 +137,7 @@ export function mount(ui){
     right.append(title('반복 지출과 중복 후보'));
     if(!g.plans.length)right.append(p('연속 두 달 이상 또는 같은 달 두 번 이상 지출한 항목이 없습니다.'));
     for(const a of g.plans){
-      const box=item(group('gr-head',el('h3',a.title),el('strong',money(a.amount))),p('최근 '+a.last+' / '+a.series+'개월 연속'));
+      const box=item(group('gr-head',el('h3',a.title),el('strong',money(a.amount))),p('최근 '+a.last+(a.series>1?' / '+a.series+'개월 연속':'')));
       if(a.duplicate.length)box.append(warn('한 달에 여러 번 지출  '+a.duplicate.join(', ')));
       if(a.usage==='미사용')box.append(warn('갱신 전에 해지 조건을 확인하세요.'));
       const choice=group('gr-choice');
@@ -165,7 +166,8 @@ export function mount(ui){
       note('원가에 이미 포함한 비용은 고정비에서 빼세요. 예상 이익이 비어 있으면 이번 달 납품 건의 평균을 씁니다.'));
     if(!g0)return left.append(p('이번 달의 목표와 비용을 먼저 입력하세요.'));
     left.append(hero(g0.needed===null?'계산 보류':g0.needed===0?'목표 달성':g0.needed.toLocaleString('ko-KR')+'건'),
-      g0.unit>0?el('p','주문당 '+money(g0.unit)+' 기준','gr-lead'):warn('주문당 이익이 양수여야 추가 주문 수를 계산할 수 있습니다.'),
+      g0.unit>0?el('p','주문당 '+money(g0.unit)+' 기준','gr-lead'):g0.needed===0||g0.missing?note('이번 달 기록 기준입니다.'):
+        warn(g0.unit==null?'아직 이번 달 납품이 없습니다. 한 건당 예상 이익을 입력하세요.':'주문당 이익이 양수여야 추가 주문 수를 계산할 수 있습니다.'),
       g0.missing?warn('원가가 빠진 납품 '+g0.missing+'건을 확인하세요.'):
         facts([['현재 예상 이익',money(g0.profit),g0.profit<0],['남은 목표',money(g0.gap)]]),
       row(open('','주문별 원가 입력')),

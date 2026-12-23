@@ -41,10 +41,10 @@ export function mount(ui){
     const key=r=>[r.source,r.id,r.version].join('/');
     let chosen;
     for(const r of matches){
-      const line=[r.pending?'연락 검토':r.state,r.item,r.code].filter(Boolean).join('  ');
+      const line=[r.pending?'연락 검토':r.done?'납품 완료':r.state,r.item,r.code].filter(Boolean).join('  ');
       const btn=button(line,()=>{select(r,btn);if(main.clientWidth<740)detail.scrollIntoView({block:'start'});});
       btn.classList.add('st-entry');
-      btn.append(el('small',[r.source,r.date,r.time,r.amount==null?'금액 확인 필요':money(r.amount)].filter(Boolean).join('  ')));
+      btn.append(el('small',[r.source,r.done||r.date,r.done?'':r.time,r.amount==null?'금액 확인 필요':money(r.amount)].filter(Boolean).join('  ')));
       list.append(btn);
       if(!chosen||key(r)===state.key)chosen=[r,btn];
     }
@@ -52,7 +52,7 @@ export function mount(ui){
   }
   function show(r){
     detail.replaceChildren(el('h3',r.item||'품목 확인 필요'),p(r.source),
-      pre([r.state,r.date,r.time,r.amount==null?'금액 확인 필요':money(r.amount)].filter(Boolean).join('   ')));
+      pre([r.done?'예약 일시':r.state,r.date,r.time,r.amount==null?'금액 확인 필요':money(r.amount)].filter(Boolean).join('   ')));
     const identity=el('details');identity.append(el('summary','주문 번호 확인'),pre(r.id));
     if(r.balance!=null)detail.append(el('div',(r.balance<0?'초과 입금 ':'잔금 ')+money(Math.abs(r.balance)),'st-amount'));
     if(r.due)detail.append(p(r.due+' 수금 예정'));
@@ -69,7 +69,11 @@ export function mount(ui){
     if(r.state==='취소'){detail.append(p('이 주문은 취소되었습니다. 이전 회신은 사용할 수 없습니다.'));return;}
     const editInfo=el('details');
     editInfo.append(el('summary',r.confirmed?'홍보 경로와 주문 원가':'홍보 경로 기록'));
-    const grow=data=>ui.grow({id:r.id,version:r.version,...data});
+    if(state.reopen===r.id){editInfo.open=true;delete state.reopen;}
+    const grow=async data=>{
+      await ui.grow({id:r.id,version:r.version,...data});
+      state.reopen=r.id;refresh();
+    };
     const [source,origin]=field('고객이 알게 된 경로', 'text',r.channel);
     origin.placeholder='예: 소개, 인스타그램';
     editInfo.append(source,button('홍보 경로 저장',()=>grow({op:'tag',channel:origin.value})));
@@ -102,10 +106,11 @@ export function mount(ui){
         const [date,day]=field('실제 납품일','date',today);
         day.max=today;
         const done=group('');
-        done.append(date,button('실제 전달 완료',()=>{
+        done.append(date,button('납품 완료',()=>{
           const picked=day.value;
-          done.replaceChildren(p(picked+'에 전달한 것으로 기록합니다. 입금 상태는 그대로 남습니다.'),
-            button('전달 완료 확정',()=>update('deliver',{date:picked,approved:true}),true),button('유지',refresh));
+          if(!picked||picked>today)throw Error('실제 납품일을 오늘까지의 날짜로 입력하세요.');
+          done.replaceChildren(p(picked+'에 납품한 것으로 기록합니다. 입금 상태는 그대로 남습니다.'),
+            button('납품 완료 확정',()=>update('deliver',{date:picked,approved:true}),true),button('유지',refresh));
         }));
         detail.append(done);
       }
@@ -117,7 +122,8 @@ export function mount(ui){
         const preview=()=>{
           tick.checked=false;
           const total=(r.paid??0)+Number(amount.value);
-          pending.textContent=!amount.value?'':total>r.amount?'견적액을 초과합니다.':'받은 금액 합계 '+money(total)+' / 남은 금액 '+money(r.amount-total);
+          pending.textContent=!amount.value?'':!Number.isSafeInteger(amount.valueAsNumber)||amount.valueAsNumber<=0?'1원 이상 입력하세요.':
+            total>r.amount?'견적액을 초과합니다.':'받은 금액 합계 '+money(total)+' / 남은 금액 '+money(r.amount-total);
         };
         for(const control of [amount,received,due])control.oninput=preview;
         detail.append(group('st-grid',box,receivedBox,dateBox),pending,proof,
@@ -133,16 +139,18 @@ export function mount(ui){
       const edit=el('details'),[paidBox,paid]=field('정정 후 받은 총액 (원)','number',r.paid);
       const [dateBox,due]=dueDate(),[why,reason]=field('정정 사유');
       const [proof,tick]=field('변경 전후를 확인했습니다.','checkbox');
-      edit.append(el('summary','입금과 납품 기록 정정'),p('오늘 날짜로 차액을 반영합니다. 실제 송금이나 환불은 없습니다.'),why,proof,paidBox,dateBox);
+      edit.append(el('summary','입금과 납품 기록 정정'),p('오늘 날짜로 차액을 반영합니다. 실제 송금이나 환불은 없습니다.'),why,paidBox,dateBox);
       const amend=(op,value)=>{
         if(!tick.checked||!reason.value.trim())throw Error('정정 사유와 변경 전후를 확인하세요.');
         return update(op,{...value,reason:reason.value,approved:true});
       };
-      edit.append(button('입금 정정',()=>amend('correct',{paid:paid.valueAsNumber,due:due.value})));
+      const actions=row(button('입금 정정',()=>amend('correct',{paid:paid.valueAsNumber,due:due.value})));
       if(r.delivered){
         const [box,date]=field('정정할 납품일','date',r.done);
-        edit.append(box,button('납품일 정정',()=>amend('correctDate',{date:date.value})));
+        date.max=today;edit.append(box);
+        actions.append(button('납품일 정정',()=>amend('correctDate',{date:date.value})));
       }
+      edit.append(proof,actions);
       edit.oninput=e=>{if(e.target!==tick)tick.checked=false;};
       detail.append(edit);
     }
