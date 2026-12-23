@@ -128,7 +128,9 @@ const WIPE_RETRACT_RE = /(?:(?:^|\s)아니(?:요|야)?(?=$|[\s,.!])|(?:지우|�
 // srv9 GF5: 개인 칸과 함께 회사 칸까지 지우라는 명시적 연쇄 삭제
 const WIPE_COMPANY_CASCADE_RE = /(?:회사\s*(?:칸|기억|쪽)\s*(?:까지(?:도)?|도(?:요)?)(?![가-힣])|(?:개인|내)\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*회사|회사\s*(?:칸|기억)?\s*(?:이랑|랑|과|와|하고|및|·|\/|,)\s*개인)/u;
 // srv10 CD1 · D2 · srv10-r2 Q2/Q6: 회사 칸 제외 · 개인 칸만 · 회사 칸 상태 의문은 연쇄 삭제로 보지 않는다(문장 · 절 단위로 본다)
-const COMPANY_EXCLUDE_RE = /회사\s*(?:칸|기억|쪽)?\s*(?:까지(?:도)?|도|은|는)?\s*(?:지우지(?:는)?\s*(?:말|마)|삭제하지(?:는)?\s*(?:말|마)|건드리지(?:는)?\s*(?:말|마)|빼고|제외|말고|놔두|남기|냅두|그대로\s*(?:두|둬)|유지)/u;
+// srv11 E2: '놔둬 · 남겨 두고 · 냅둬' 같은 축약 활용형도 제외로 본다('남겨 두지 말고'는 지우라는 말이라 뺀다)
+// r2 A3: 보존을 뜻하는 모든 동사에 「~지 말고」 부정형 가드를 똑같이 건다
+const COMPANY_EXCLUDE_RE = /회사\s*(?:칸|기억|쪽)?\s*(?:까지(?:도)?|도|은|는)?\s*(?:(?:그냥|그대로|좀|꼭|일단|계속)\s*)?(?:지우지(?:는)?\s*(?:말|마)|삭제하지(?:는)?\s*(?:말|마)|건드리지(?:는)?\s*(?:말|마)|빼고|제외|말고|놔\s*(?:둬|둘|둡|두(?!지(?:는|도)?\s*(?:말|마)))|남기(?!지(?:는|도)?\s*(?:말|마))|남겨(?!\s*(?:두|놓)지(?:는|도)?\s*(?:말|마))|남길|남깁|냅\s*(?:둬|둘|둡|두(?!지(?:는|도)?\s*(?:말|마)))|(?:그냥|그대로)\s*(?:둬|두(?!지(?:는|도)?\s*(?:말|마)))|유지(?!\s*하지(?:는|도)?\s*(?:말|마)))/u;
 const PERSONAL_ONLY_CURRENT_RE = /(?:개인|내)\s*(?:칸|기억)?\s*만(?![가-힣])(?!\s*(?:말고|아니|제외|빼고|(?:지우|삭제하)지\s*(?:마|말)))/u;
 // srv10-r3 Claude #3 · GA2/GA3: 지금 삭제 명령 동사가 없는 순수 과거 완료 절('어제는 개인 기억만 지웠어')만 개인 한정 · 회사 제외 · 연쇄 판정에서 건너뛴다
 const CURRENT_DELETE_CMD_RE = /(?:지워|삭제해|비워|없애|날려|다\s*지우|전부\s*지우|모두\s*삭제)/u;
@@ -1038,7 +1040,7 @@ export function processOneTapVoiceTurn({
         || (safeBoundaryCaution && ev.kind === 'core_declared' && ev.payload?.slot_key === 'forbid_list'))
       : decl.events;
     // srv8 GD2: 이번 턴에서 민감 원문이나 금지선 선언이 추출되거나 걸러졌으면 그 원문을 외부 LLM으로 보내지 않는다
-    if (decl.events.some(ev => ev.payload?.slot_key === 'forbid_list')) block('forbid_list_declared');
+    if (FORBID_RE.test(rawNorm) || decl.events.some(ev => ev.payload?.slot_key === 'forbid_list')) block('forbid_list_declared');
     if (decl.blocked_sensitive_raw || decl.events.some(ev => ev.sensitivity_tag === 'sensitive_raw' && ev.payload?.slot_key !== 'forbid_list')) block('sensitive_raw_declared');
     // GA6 · GA17: 미성년 안전 트랙에서는 민감 원문(sensitive_raw) 및 가족 · 사생활 민감 원문 사건을 절대 남기지 않는다
     if (result.minor_safe_track) {

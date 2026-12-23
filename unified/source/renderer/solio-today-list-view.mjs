@@ -319,15 +319,15 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     sec.append(h);
     const said = String(cur.said || '').split(/\r?\n/).map(t => t.trim()).filter(Boolean);
     if (said.length) { const q = mk(doc, 'div', 'd-quote'); for (const t of said) q.append(mk(doc, 'p', '', t)); sec.append(q); }
-    sec.append(...draftOf(d.draft), ...actsOf(d));
-    const nt = noteOf(d);
-    if (nt) sec.append(nt);
+    const say = textBlock('d-lead', cur.lead);
+    if (say) sec.append(say);
+    sec.append(...[tableOf(cur.table), ...draftOf(d.draft), ...actsOf(d), noteOf(d), factsOf(cur.facts)].filter(Boolean));
     out.push(sec);
     const others = d.asks.filter(a => a.key !== d.cur);
     if (others.length) {
       const more = mk(doc, 'section', 'd-sec');
       const mh = mk(doc, 'h3', 'd-s lbl');
-      mh.append(mk(doc, 'b', '', d.more || ''), numText(doc, mk(doc, 'span'), `${others.length}건`));
+      mh.append(mk(doc, 'b', '', d.more || ''), numText(doc, mk(doc, 'span'), `${others.length}${d.unit || '건'}`));
       const box = mk(doc, 'div', 'd-q');
       for (const a of others) {
         const b = ctl('ask:' + a.key, 'd-qi', (btn, c) => {
@@ -335,7 +335,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
           const who = mk(doc, 'b', '', c.label);
           who.dataset.cl = '';
           x.append(who);
-          const first = String(a.said || '').split(/\r?\n/).map(t => t.trim()).find(Boolean);
+          const first = String(a.said || a.lead || '').split(/\r?\n/).map(t => t.trim()).find(Boolean);
           if (first) x.append(mk(doc, 'span', '', first));
           btn.append(x, icon(doc, 'right', 'ic chev'));
         });

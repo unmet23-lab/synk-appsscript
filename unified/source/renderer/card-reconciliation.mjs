@@ -1,10 +1,10 @@
 const PAGE_SIZE = 12;
 const COUNT_KEYS = ['statementFiles', 'receiptFiles', 'statementRows', 'receiptRows', 'pending', 'invalid'];
 const ERRORS = {
-  CARD_INVALID_ROWS: '읽을 수 없는 행이 있어 기존 대조는 그대로 유지하고 선택한 파일은 전혀 반영하지 않았습니다. CSV는 형식 도움에서 명세·영수증 구분과 출처·상태·날짜·금액이 맞는지 확인해 주세요. 신한 XLSX는 수식·오류 셀이나 명세 머리줄이 없는 다른 시트가 있는지 확인하고 카드사에서 다시 내려받은 원본을 선택해 주세요.',
+  CARD_INVALID_ROWS: '읽을 수 없는 행이 있어 기존 대조는 그대로 유지하고 선택한 파일은 전혀 반영하지 않았습니다. CSV는 형식 도움에서 명세와 영수증의 구분, 출처, 상태, 날짜, 금액이 맞는지 확인해 주세요. 신한 XLSX는 수식이나 오류가 든 셀, 또는 명세 머리줄이 없는 다른 시트가 있는지 확인하고 카드사에서 다시 내려받은 원본을 선택해 주세요.',
   CARD_FORMAT: '파일 형식이 맞지 않습니다. 신한 이용내역 XLSX인지, CSV 머리줄(첫 줄 항목 이름)과 열 형식이 맞는지 형식 도움에서 확인해 주세요.',
   CARD_READ: '선택한 파일을 읽지 못했습니다. 파일이 네트워크 드라이브나 공유 폴더에 있다면 이 PC의 로컬 폴더로 복사한 뒤 다시 선택해 주세요.',
-  CARD_LOCAL_UNAVAILABLE: '이 PC에서는 로컬 파일 위치 확인을 할 수 없어 명세·영수증 대조 기능을 사용할 수 없습니다.',
+  CARD_LOCAL_UNAVAILABLE: '이 PC에서는 로컬 파일 위치 확인을 할 수 없어 영수증 대조를 쓸 수 없습니다.',
   CARD_LIMIT: '처리 가능한 용량 또는 행 한도(최대 2만 행)를 초과했습니다.',
   CARD_TIMEOUT: '처리 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
   CARD_BUSY: '이미 다른 대조 작업이 진행 중입니다.',
@@ -54,7 +54,7 @@ function chargeCandidateGuide(ambiguous, candidate, receipt) {
   if (candidate !== receipt) {
     return "카드 후보와 영수증 금액이 서로 다르므로, 같은 주문번호가 양쪽 원본에 있고 같은 한 거래로 좁혀졌을 때만 차액을 확인할 수 있습니다.";
   }
-  return "금액이 같은 단일 후보라도 양쪽 원자료의 실제 주문번호를 확인하거나, 가맹점·통화·금액과 실제 거래 날짜·시각까지 같아야 한 건을 연결할 수 있습니다.";
+  return "금액이 같은 단일 후보라도 양쪽 원자료의 실제 주문번호를 확인하거나, 가맹점, 통화, 금액과 실제 거래 날짜, 시각까지 같아야 한 건을 연결할 수 있습니다.";
 }
 
 function displayCardTime(value) {
@@ -67,7 +67,7 @@ function displayCardTime(value) {
 function formatItem(it) {
   const cur = it.currency || '';
   const st = koText(it.status);
-  const head = [it.label || it.merchant || '미상', it.date || '미확인'].join(' · ');
+  const head = [it.label || it.merchant || '미상', it.date || '미확인'].join(', ');
   const parts = [
     `카드 청구 ${fmtMoney(it.chargeAmount, cur)}`,
     `영수증 ${fmtMoney(it.receiptAmount, cur)}`,
@@ -92,15 +92,14 @@ function formatItem(it) {
   if (issues.length) parts.push(issues.join(', '));
   const ambiguous = issues.includes('카드 청구를 한 거래로 특정할 수 없음') || issues.includes('영수증을 한 거래로 특정할 수 없음');
   const guide = chargeCandidateGuide(ambiguous, it.candidateChargeAmount, it.receiptAmount);
-  if (guide) parts.push(guide);
-  return `${st ? `[${st}] ` : ''}${head} — ${parts.join(' · ')}`;
+  return `${st ? `[${st}] ` : ''}${head}: ${parts.join(', ')}${guide ? `. ${guide}` : ''}`;
 }
 
 function formatEntry(e, label) {
   const src = e.source === 'statement' ? '명세' : e.source === 'receipt' ? '영수증' : koText(e.source);
   const kind = e.kind === 'refund' ? '환불' : e.kind === 'charge' ? '청구' : koText(e.kind);
-  const badge = [label, src, e.candidateOnly ? '후보만' : '', e.uncertain ? '모호·미확인' : ''].filter(Boolean).join('·');
-  return `[${badge}] ${[e.label || e.merchant || '미상', (e.occurredAt && displayCardTime(e.occurredAt)) || e.date].filter(Boolean).join(' · ')} — ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
+  const badge = [label, src, e.candidateOnly ? '후보만' : '', e.uncertain ? '미확인' : ''].filter(Boolean).join(', ');
+  return `[${badge}] ${[e.label || e.merchant || '미상', (e.occurredAt && displayCardTime(e.occurredAt)) || e.date].filter(Boolean).join(', ')}: ${kind ? `${kind} ` : ''}${fmtMoney(e.amount, e.currency)}`;
 }
 
 function visibleGroup(rows) {
@@ -127,7 +126,7 @@ function makeReportHints(d) {
 
   const hints = [];
   if (ds > 0 || dr > 0 || ss > 0 || sr > 0) {
-    hints.push(`중복 명세 ${ds}·영수증 ${dr}건 / 중복 의심 명세 ${ss}·영수증 ${sr}건`);
+    hints.push(`겹친 명세 ${ds}건, 겹친 영수증 ${dr}건, 겹쳐 보이는 명세 ${ss}건, 겹쳐 보이는 영수증 ${sr}건`);
   }
 
   let hasUnmatchedCharge = false;
@@ -296,34 +295,34 @@ export function createCardReconciliationView({ getOwner, changed, getBridge = ()
   function lines() {
     syncOwner();
     if (!state.owner || !readBridge()) { if (state.open || state.data || state.pending) wipe(state.owner); return []; }
-    if (!state.open) return [['acts', [['명세·영수증 대조', 'card-open', '', '']]]];
+    if (!state.open) return [['acts', [['영수증 대조', 'card-open', '', '']]]];
     const busy = state.pending;
     const out = [
       ['acts', [['명세 추가', 'card-statement', '', busy ? 'off' : ''], ['영수증 추가', 'card-receipt', '', busy ? 'off' : ''], ['자료 비우기', 'card-clear', '', ''], ['닫기', 'card-close', '', '']]],
-      ['note', '신한 이용내역 XLSX와 명세·영수증 CSV 파일을 대조합니다.'],
+      ['note', '신한 이용내역 XLSX와 명세, 영수증 CSV 파일을 맞춰 봅니다.'],
       ['note', '파일을 추가하면 바로 대조합니다. 파일을 고쳤다면 ‘명세 추가’ 또는 ‘영수증 추가’에서 같은 파일을 다시 선택해 주세요.'],
       ['note', '선택한 파일은 이 PC에서만 읽습니다. 로그아웃하거나 앱을 종료하면 대조 자료가 지워집니다.'],
       ['acts', [[state.help ? '형식 도움 접기' : '형식 도움', 'card-help', '', '']]],
     ];
     if (state.help) out.push(
       ['note', '명세와 영수증 CSV는 두 파일로 따로 저장합니다. 첫 줄에 정확한 항목 이름을 공백 없이 넣고(열 순서 자유), 각 행의 열 수를 첫 줄과 맞춰 주세요. 아래 머리줄과 예시 줄은 한 줄씩 복사할 수 있습니다.'],
-      ['note', '명세 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화,출처,상태이며 주문번호·원거래일은 선택입니다. 출처는 카드명세이고, 청구는 종류 청구·상태 청구확정, 환불은 종류 환불·상태 환불확정으로 입력합니다.'],
+      ['note', '명세 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화,출처,상태이며 주문번호와 원거래일은 선택입니다. 출처는 카드명세이고, 청구는 종류 청구와 상태 청구확정, 환불은 종류 환불과 상태 환불확정으로 적습니다.'],
       ['cmd', '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'],
       ['cmd', '2026-01-02,합성상점,청구,10000,KRW,카드명세,청구확정,ORD-1001'],
-      ['note', '영수증 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화이며 출처·상태·주문번호·원거래일은 선택입니다. 출처·상태를 쓰면 출처는 영수증이고, 청구는 종류 청구·상태 결제완료, 환불은 종류 환불·상태 환불완료로 입력합니다.'],
+      ['note', '영수증 CSV 필수 항목은 거래일,가맹점명,종류,금액,통화이며 출처, 상태, 주문번호, 원거래일은 선택입니다. 출처와 상태를 쓰면 출처는 영수증이고, 청구는 종류 청구와 상태 결제완료, 환불은 종류 환불과 상태 환불완료로 적습니다.'],
       ['cmd', '거래일,가맹점명,종류,금액,통화,출처,상태,주문번호'],
       ['cmd', '2026-01-02,합성상점,청구,10000,KRW,영수증,결제완료,ORD-1001'],
-      ['note', '각 거래가 단일 주문으로 먼저 연결되어야 수치 계산을 확정할 수 있습니다. 가맹점명은 명세에 적힌 띄어쓰기를 포함해 그대로 적고, 통화도 명세와 같게 맞춰 주세요. 신한 XLSX의 통화는 KRW입니다. 같은 가맹점·통화에서 양쪽 주문번호가 일치하면 위 예시처럼 날짜만 있어도 구매를 연결해 카드 청구액과 차액까지 볼 수 있습니다. 환불은 연결된 원청구와 카드사의 확정 환불 명세 행이 따로 확인되어야 명세 확인액으로 보이며, 업체 환불 통보만으로는 명세 확인액을 알 수 없습니다.'],
-      ['note', '양쪽 주문번호를 맞출 수 없으면 가맹점·통화·금액이 같고 실제 거래 날짜·시각까지 정확히 일치해야 한 건을 연결할 수 있습니다. 신한 XLSX에는 주문번호 칸이 없으니, 영수증과 XLSX 양쪽에 실제 거래시각이 있으면 영수증 CSV 거래일에 시각까지 적어 주세요(예: 2026-01-02 14:30 또는 2026-01-02 14:30:25). 영수증에 실제로 기록된 시각·주문번호만 쓰고, 없는 시각이나 주문번호는 만들어 넣지 말아 주세요.'],
+      ['note', '각 거래가 단일 주문으로 먼저 연결되어야 수치 계산을 확정할 수 있습니다. 가맹점명은 명세에 적힌 띄어쓰기를 포함해 그대로 적고, 통화도 명세와 같게 맞춰 주세요. 신한 XLSX의 통화는 KRW입니다. 같은 가맹점과 통화에서 양쪽 주문번호가 일치하면 위 예시처럼 날짜만 있어도 구매를 연결해 카드 청구액과 차액까지 볼 수 있습니다. 환불은 연결된 원청구와 카드사의 확정 환불 명세 행이 따로 확인되어야 명세 확인액으로 보이며, 업체 환불 통보만으로는 명세 확인액을 알 수 없습니다.'],
+      ['note', '양쪽 주문번호를 맞출 수 없으면 가맹점, 통화, 금액이 같고 실제 거래 날짜와 시각까지 정확히 일치해야 한 건을 연결할 수 있습니다. 신한 XLSX에는 주문번호 칸이 없으니, 영수증과 XLSX 양쪽에 실제 거래시각이 있으면 영수증 CSV 거래일에 시각까지 적어 주세요(예: 2026-01-02 14:30 또는 2026-01-02 14:30:25). 영수증에 실제로 기록된 시각과 주문번호만 쓰고, 없는 시각이나 주문번호는 만들어 넣지 말아 주세요.'],
       ['note', '카드 후보가 여럿이거나 영수증과 금액이 다를 때는 거래 시각만으로 확정할 수 없으며, 원자료에 있는 주문번호로 한 건을 구별해야 합니다.'],
-      ['note', '날짜만 있거나 거래시각을 확인할 수 없어 날짜·가맹점·통화·금액만 같은 건은 후보이며, 명세에 금액이 있어도 특정 영수증의 카드 청구·차액·환불로 확정할 수 없습니다.'],
-      ['note', '업체 영수증의 환불완료는 카드 환불확정을 뜻하지 않습니다. 업체 영수증(결제완료·환불완료)과 카드 명세(청구확정·환불확정)의 청구·환불 상태 값을 섞지 말아 주세요.'],
+      ['note', '날짜만 있거나 거래시각을 확인할 수 없어 날짜, 가맹점, 통화, 금액만 같은 건은 후보이며, 명세에 금액이 있어도 특정 영수증의 카드 청구, 차액, 환불로 확정할 수 없습니다.'],
+      ['note', '업체 영수증의 환불완료는 카드 환불확정을 뜻하지 않습니다. 업체 영수증(결제완료, 환불완료)과 카드 명세(청구확정, 환불확정)의 상태 값을 섞지 말아 주세요.'],
     );
     if (state.live) out.push(['live', state.live]);
     if (!state.data) return out;
     const d = state.data;
-    out.push(['say', `명세 ${d.statementFiles}개(${d.statementRows}행) · 영수증 ${d.receiptFiles}개(${d.receiptRows}행)`]);
-    if (d.pending > 0) out.push(['note', `보류·미확정 ${d.pending}행`]);
+    out.push(['say', `명세 ${d.statementFiles}개(${d.statementRows}행), 영수증 ${d.receiptFiles}개(${d.receiptRows}행)`]);
+    if (d.pending > 0) out.push(['note', `아직 정하지 못한 ${d.pending}행`]);
     if (!d.report) { out.push(['note', '명세 또는 영수증 파일을 추가해 주세요.']); return out; }
     for (const hint of d.hints) out.push(['note', hint]);
     const paged = pageRows(d.report, state.page);

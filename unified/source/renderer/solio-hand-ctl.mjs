@@ -35,7 +35,7 @@ export function failCode(code) {
   return c;
 }
 
-/* 오늘 목록의 맡기기 줄을 줄 계약(solio-today-list.mjs validateItem)의 꼴로. 원천은 요금제 돈 줄과 같은 사업 점검 자리(ops)다.
+/* 오늘 목록의 맡기기 줄을 줄 계약(solio-today-list.mjs validateItem)의 꼴로. 원천은 요금제 돈 줄과 같은 가게 업무 자리(ops)다.
    노란 단추는 「내 가게에서 보기」 하나다 */
 const tidy = more => ({ go: false, consent: null, ends: false, undo: false, busy: false, disabled: false, ...more });
 export function handTodayItems(rows) {

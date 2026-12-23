@@ -60,7 +60,7 @@ dialog.spk .spk-mini[aria-pressed="true"]{background:var(--ink);border:1px solid
 dialog.spk .spk-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 dialog.spk .spk-pill{min-height:40px;background:var(--ink);color:var(--dark);border-color:var(--ink)}
 dialog.spk .spk-ghost{border-color:var(--hair-strong)}
-dialog.spk .spk-link{border:0;padding:4px 0;color:var(--soft);font-weight:500;text-decoration:underline;text-underline-offset:4px}
+dialog.spk .spk-link{border:0;padding:4px 0;color:var(--soft);font-weight:600}
 dialog.spk .spk-note{margin:0;color:var(--soft)}
 
 dialog.spk .spk-where{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}

@@ -265,7 +265,7 @@ export function costRow(snapshot, st = {}, now = Date.now()) {
   const usdIn = cost.usd > 0;
   const total = (usdIn ? '약 ' : '') + won(cost.count ? cost.approx : 0);
   const mid = cost.count
-    ? ['한 달 ' + total, cost.soon ? '7일 안 결제 ' + cost.soon + '건' : '', cost.unknown ? '요금을 아는 구독만 더함' : '', awayCounted ? '이 PC에 없는 계정 포함' : ''].filter(Boolean).join(' · ')
+    ? ['한 달 ' + total, cost.soon ? '7일 안 결제 ' + cost.soon + '건' : '', cost.unknown ? '요금을 아는 구독만 더함' : '', awayCounted ? '이 PC에 없는 계정 포함' : ''].filter(Boolean).join(', ')
     : '아직 넣은 요금이 없습니다';
   const soonNames = [...new Set(rows.filter(r => (d => d !== null && d <= 6)(monthlyBill(r, now))).map(svcName))];
   const more = [];
@@ -298,7 +298,7 @@ export function costRow(snapshot, st = {}, now = Date.now()) {
     }
     const n = g.list.length, one = n === 1 ? g.list[0].row : null;
     const name = g.family ? g.svc : [g.svc, g.plan].filter(Boolean).join(' ');
-    const mid = [one ? (one.source === 'auto' ? nameOf(one) : '') : '계정 ' + n + '개', official ? (official === n ? '공식 요금' : '공식 요금 ' + official + '개') : '', annual ? (annual === n ? '연간 결제' : '연간 결제 ' + annual + '개') : '', unknown && priced ? '요금을 모르는 ' + unknown + '개' : ''].filter(Boolean).join(' · ');
+    const mid = [one ? (one.source === 'auto' ? nameOf(one) : '') : '계정 ' + n + '개', official ? (official === n ? '공식 요금' : '공식 요금 ' + official + '개') : '', annual ? (annual === n ? '연간 결제' : '연간 결제 ' + annual + '개') : '', unknown && priced ? '요금을 모르는 ' + unknown + '개' : ''].filter(Boolean).join(', ');
     const val = g.family ? '가족 공유' : priced ? (usdIn ? '약 ' : '') + won(krw) : '';
     const next = g.list.map(x => x.days).filter(d => d !== null && d !== undefined).sort((a, b) => a - b)[0];
     more.push(['row', name, mid, val, next === undefined ? '' : '다음 결제 ' + md(dayAfter(now, next)), false]);
@@ -309,7 +309,7 @@ export function costRow(snapshot, st = {}, now = Date.now()) {
     for (const { row, official, days } of due) {
       const family = row.source === 'auto' && row.service === 'gemini' && planKey(row.plan) === 'family';
       const price = num(row.price) !== null ? money(row.price, row.currency) : family ? '가족 공유' : official ? money(official.price, official.currency) : '';
-      more.push(['row', md(dayAfter(now, days)), [svcName(row), row.source === 'auto' ? nameOf(row) : ''].filter(Boolean).join(' · '), price, days === 0 ? '오늘' : days + '일 뒤', true]);
+      more.push(['row', md(dayAfter(now, days)), [svcName(row), row.source === 'auto' ? nameOf(row) : ''].filter(Boolean).join(', '), price, days === 0 ? '오늘' : days + '일 뒤', true]);
     }
   }
   const credit = creditLine(prices, rows, now);
@@ -349,7 +349,7 @@ function creditLine(prices, rows, now) {
   const f = flowCredits(prices, rows, now);
   if (f && f.entered) parts.push(f.refilled ? 'Flow 다시 찼을 것' : 'Flow ' + fmt(f.left));
   if (!parts.length) return null;
-  return { mid: parts.join(' · '), when: first ? md(first.until) + '에 ' + usd(first.left) + '가 사라짐' : '' };
+  return { mid: parts.join(', '), when: first ? md(first.until) + '에 ' + usd(first.left) + '가 사라짐' : '' };
 }
 
 /* ── 구독 줄 안쪽 「계정 관리」가 열 계정 줄(설계 9.3). 손볼 계정이 있으면 그 계정, 없으면 그 구독의 첫 계정이다 ── */
@@ -456,13 +456,13 @@ function manageThen(snapshot, autos, now, checkAt, ctx) {
 function stateMid(row, a, now) {
   if (row.source !== 'auto') return isUsedUp(row, now) ? '다 썼다고 표시했습니다' : '한도는 읽지 않습니다';
   const read = readWord(row.live?.readAt, now);
-  const withRead = t => [t, read].filter(Boolean).join(' · ');
+  const withRead = t => [t, read].filter(Boolean).join(', ');
   if (a.away) return '지금 이 PC에 로그인되어 있지 않습니다';
   if (a.state === 'login') return '다시 로그인해야 합니다';
   if (a.state === 'error') {
-    if (a.errorKind === 'parse-format') return a.lastLeft != null ? '형식 변경 · 마지막 ' + a.lastLeft + '% 남음' : '형식 변경 · 앱 업데이트 필요';
-    if (a.errorKind === 'busy') return a.lastLeft != null ? '작업 중 · 마지막 ' + a.lastLeft + '% 남음' : '다른 작업 중';
-    return a.lastLeft != null ? '읽지 못함 · 마지막 ' + a.lastLeft + '% 남음' : '읽지 못했습니다';
+    if (a.errorKind === 'parse-format') return a.lastLeft != null ? '형식 변경, 마지막 ' + a.lastLeft + '% 남음' : '형식 변경, 앱 업데이트 필요';
+    if (a.errorKind === 'busy') return a.lastLeft != null ? '작업 중, 마지막 ' + a.lastLeft + '% 남음' : '다른 작업 중';
+    return a.lastLeft != null ? '읽지 못함, 마지막 ' + a.lastLeft + '% 남음' : '읽지 못했습니다';
   }
   if (a.state === 'unknown') return '아직 읽지 않았습니다';
   if (a.projected) return withRead('다시 찼을 것입니다');
@@ -516,7 +516,7 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   // 손볼 상태(다시 로그인, 읽지 못함)는 줄 가운데 글과 칸 머리 문장을 주황으로 보인다(12-03 유호님 「주황색으로 해서 보기 편하게」)
   const fix = auto && !a.away && (a.state === 'login' || a.state === 'error');
   const more = [['say', stateSay(row, a, now), fix ? 'fix' : '']];
-  if (auto && ['claude', 'gpt', 'gemini'].includes(row.service)) more.push(['acts', [['질문과 내 API 키', 'byok-open', '']]]);
+  if (auto && ['claude', 'gpt', 'gemini'].includes(row.service)) more.push(['acts', [['내 API 키', 'byok-open', '']]]);
   if (auto && row.stateMessage && (a.state === 'error' || a.away)) more.push(['note', sentence(row.stateMessage)]);
   // 다시 로그인을 누른 계정은 그 줄 안에서 로그인 단계를 밟는다(설계 4.5)
   if (st.relogin === row.id) more.push(...loginSteps(snapshot, row.service, st, key, ctx, { relogin: row }));
@@ -558,7 +558,7 @@ function accountRow(snapshot, row, st, now, ctx, first) {
     const b = benefitInfo(row), open = grpOpen('benefit'), pName = planName(row.plan, row.service) || '요금제 미선택';
     const [billLabel, billLink] = API_BILLING[row.service];
     const [chkLabel, chkLink, orgGuide] = BENEFIT_CHECK[row.service];
-    const bMid = b.email ? b.email + (b.matched ? ' · 공식 화면에서 직접 확인한 연결 상태입니다' : '') : '계정 이메일이 확인된 뒤 연결 상태를 기입할 수 있습니다';
+    const bMid = b.email ? b.email + (b.matched ? ', 공식 화면에서 직접 확인한 연결 상태입니다' : '') : '계정 이메일이 확인된 뒤 연결 상태를 기입할 수 있습니다';
     more.push(['row', '무료 API 혜택 연결', bMid, b.label, { text: b.checked, btn: ['확인', 'grp', 'benefit', open ? 'on' : ''] }]);
     const bSaves = b.email ? [
       ['연결됨으로 직접 확인', 'save-benefit', JSON.stringify([row.email, row.plan || '', 'linked']), off('save-benefit')],
@@ -582,7 +582,7 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   if (auto && API_CREDIT_SERVICES.includes(row.service) && (apiCreditPlan(row) || num(row.apiCredit) !== null)) {
     const c = apiCreditOf(snapshot?.prices, row, now), gemini = row.service === 'gemini';
     const has = !!c && c.left !== null;
-    const midText = c?.expired ? '넣어 둔 금액이 ' + md(c.expired) + '에 사라졌습니다' : '구독에 함께 들어 있는 API 사용 금액입니다' + (!has && c?.grant ? ' · 매달 ' + usd(c.grant) : '');
+    const midText = c?.expired ? '넣어 둔 금액이 ' + md(c.expired) + '에 사라졌습니다' : '구독에 함께 들어 있는 API 사용 금액입니다' + (!has && c?.grant ? ', 매달 ' + usd(c.grant) : '');
     const right = has ? (gemini ? (c.at ? md(c.at) + '에 넣은 값' : '') : c.until ? md(c.until) + '에 사라짐' : '') : '';
     more.push(['row', 'API 크레딧', midText, has ? usd(c.left) : '', { text: right, btn: editBtn(has, 'api', grpOpen('api')) }]);
     const [billLabel, billLink, where] = API_BILLING[row.service];
@@ -602,8 +602,8 @@ function accountRow(snapshot, row, st, now, ctx, first) {
     const has = !staleFlow && !!f && f.left !== null;
     const flowSrcDate = has ? korDate(f?.at ?? f?.checkedAt ?? row.flowCreditAt) : '';
     const flowSrc = has ? (flowSrcDate ? '마지막 확인 ' + flowSrcDate : '확인일 없음') : '';
-    const midText = staleFlow ? '기입한 다시 차는 때가 지났습니다 · Flow에서 직접 확인해 다시 기입해 주세요'
-      : '영상과 그림에 씁니다' + (has ? ' · ' + flowSrc : f?.grant ? ' · 매달 ' + fmt(f.grant) + '개' : '');
+    const midText = staleFlow ? '적어 둔 다시 차는 때가 지났습니다. Flow에서 확인해 다시 적어 주세요'
+      : '영상과 그림에 씁니다' + (has ? ', ' + flowSrc : f?.grant ? ', 매달 ' + fmt(f.grant) + '개' : '');
     more.push(['row', 'Flow 크레딧', midText, staleFlow ? '재확인 필요' : has ? fmt(f.left) : '', { text: has && f.until ? md(f.until) + '에 다시 참' : '', btn: editBtn(has, 'flow', grpOpen('flow')) }]);
     const at = has && f.until && f.until > now ? f.until : null;
     more.push(['grp', 'flow', [
@@ -616,7 +616,7 @@ function accountRow(snapshot, row, st, now, ctx, first) {
     const u = flowUsageOf(row), uOpen = grpOpen('flow-usage'), uEmail = verifiedEmail(row);
     const uDate = u ? korDate(u.checkedAt) : '';
     const uChecked = u ? (uDate ? '마지막 확인 ' + uDate : '확인일 없음') : '';
-    const uMid = u ? uEmail + ' · ' + korDate(u.from) + ' ~ ' + korDate(u.to) + ' ' + (row.flowUsage?.source === 'official' ? '공식 활동 내역' : '직접 기입')
+    const uMid = u ? uEmail + ', ' + korDate(u.from) + ' ~ ' + korDate(u.to) + ' ' + (row.flowUsage?.source === 'official' ? '공식 활동 내역' : '직접 기입')
       : uEmail ? 'Google One 활동에서 실제 기간 사용량과 마감일을 직접 확인해 기입합니다'
       : '계정 이메일이 확인된 뒤 실제 기간 사용량을 기입할 수 있습니다';
     more.push(['row', 'Flow 활동 사용량', uMid, u ? fmt(u.used) + ' 크레딧 사용' : '미확인', { text: uChecked, btn: editBtn(!!u, 'flow-usage', uOpen) }]);
@@ -720,7 +720,7 @@ function flowWalletValue(row) {
   if (!Number.isInteger(usage.wallet) || usage.wallet < 0) return '';
   const checked = flowCheckedDate(usage.checkedAt);
   if (!checked) return '';
-  return `${usage.wallet.toLocaleString('ko-KR')}개 · ${checked}`;
+  return `${usage.wallet.toLocaleString('ko-KR')}개, ${checked}`;
 }
 function passWords(plan) {
   if (plan.use) return '모든 계정이 막혔고 하루 넘게 기다려야 합니다. 지금 초기화권을 쓰면 바로 다시 찹니다.';
@@ -825,7 +825,7 @@ function loginSteps(snapshot, svc, st, key, ctx, { relogin = null } = {}) {
       out.push(['acts', opened ? [recheck] : [['설치 창 열기', 'install', svc, off('install')], recheck]]);
       return out;
     }
-    out.push(['row', '2 설치', '이 PC에 설치되어 있습니다' + (tool?.version ? ' · ' + shortVersion(tool.version) : ''), '', '설치됨']);
+    out.push(['row', '2 설치', '이 PC에 설치되어 있습니다' + (tool?.version ? ', ' + shortVersion(tool.version) : ''), '', '설치됨']);
   }
   const step = relogin ? '로그인' : '3 로그인';
   if (mine && activeLogin(login)) {
@@ -954,7 +954,7 @@ export function accountRoom(acc = {}, st = {}, now = Date.now(), ctx = {}) {
   return { say, then, rows, foot, act: ['로그아웃', 'sign-out', ''] };
 }
 function nameRow(acc, st, name, deleting, off) {
-  const created = Date.parse(acc.identity?.createdAt || ''), memberships = membershipLines(acc.data);
+  const created = Date.parse(acc.identity?.createdAt || ''), memberships = membershipLines(acc.data).map(line => line.replace(' · ', ', '));
   const more = [];
   // 삭제를 요청한 동안에는 이름을 바꿀 수 없다(옛 화면과 같다)
   if (deleting) more.push(['say', '계정 삭제를 요청한 동안에는 이름을 바꿀 수 없습니다.']);
@@ -980,7 +980,7 @@ function loginRow(acc, st, off) {
   else if (id) more.push(['row', 'Google', '연결하면 다음부터 Google로 로그인해도 이 계정이 열립니다', '', go('Google 연결하기 ↗', 'google')]);
   if (email) more.push(['note', '브라우저에 다른 계정이 로그인되어 있을 수 있습니다. 열린 화면의 로그인 이메일이 ' + email + '인지 확인해 주세요.']);
   more.push(['live', st.notes?.get?.('login') || '']);
-  const mid = ways.length ? ways.join(' · ') : unknown;
+  const mid = ways.length ? ways.join(', ') : unknown;
   return { key: 'login', nm: '로그인', mid, val: '', when: email, label: rowLabel(['로그인', mid, email]), more };
 }
 function placesRow(acc, st, now, sessions, off) {
@@ -991,7 +991,7 @@ function placesRow(acc, st, now, sessions, off) {
   for (const s of acc.allSessions ? sessions : sessions.slice(0, SESSIONS_SHOWN)) {
     const t = Date.parse(raw.get(s.id)?.last_seen || '');
     const seen = s.current ? '지금 쓰는 중' : Number.isFinite(t) ? usedWhen(t, now) + '에 사용' : '사용 기록 없음';
-    more.push(['row', place(s), [s.current || s.label ? s.name : '', seen].filter(Boolean).join(' · '), '', s.current ? '' : ['로그아웃시키기', 'revoke', s.id, off('places', 'revoke:' + s.id)], s.current]);
+    more.push(['row', place(s), [s.current || s.label ? s.name : '', seen].filter(Boolean).join(', '), '', s.current ? '' : ['로그아웃시키기', 'revoke', s.id, off('places', 'revoke:' + s.id)], s.current]);
   }
   if (sessions.length > SESSIONS_SHOWN) more.push(['acts', [[acc.allSessions ? '여섯 곳만 보기' : (sessions.length - SESSIONS_SHOWN) + '곳 더 보기', 'sessions-all', '']]]);
   // 모든 곳에서 로그아웃은 두 번 누른다. 두 번째 누름 뒤 쓰던 글이 있으면 펼침의 로그아웃과 같은 확인을 거친다(설계 검토 D1)
@@ -999,7 +999,7 @@ function placesRow(acc, st, now, sessions, off) {
   more.push(['acts', [[armed ? '한 번 더 누르면 모두 로그아웃합니다' : '모든 곳에서 로그아웃', 'revoke-all', '', flags(armed && 'warn', off('places', 'revoke-all'))]]]);
   more.push(['live', armed ? '이 PC를 포함해 다른 기기와 브라우저의 SYNK 로그인을 모두 끝냅니다. 이 PC도 바로 로그아웃됩니다.' : st.notes?.get?.('places') || '']);
   const names = sessions.map(place);
-  const mid = names.length > 3 ? names.slice(0, 3).join(' · ') + ' 외 ' + (names.length - 3) + '곳' : names.join(' · ');
+  const mid = names.length > 3 ? names.slice(0, 3).join(', ') + ' 외 ' + (names.length - 3) + '곳' : names.join(', ');
   const val = sessions.length + '곳';
   return { key: 'places', nm: '로그인한 곳', mid, val, when: '', label: rowLabel(['로그인한 곳', mid, val]), more };
 }
@@ -1016,7 +1016,7 @@ function dataRow(acc, st, deleting, off) {
     ['note', '내려받기와 마을 기록은 지금 앱의 내 계정 화면에서 엽니다. 맨 위 「돌아가기」를 누르면 이 방으로 돌아옵니다.'],
     ['live', st.notes?.get?.('data') || ''],
   ];
-  const mid = '학습 기록 연결 ' + (on ? '켜짐' : '꺼짐') + ' · 연습 기록 · 마을 기록';
+  const mid = '학습 기록 연결 ' + (on ? '켜짐' : '꺼짐') + ', 연습 기록, 마을 기록';
   return { key: 'data', nm: '내 데이터', mid, val: '', when: '', label: rowLabel(['내 데이터', mid]), more };
 }
 /* 이 PC에 저장된 자료 지우기(솔리오 통합 합류 설계 2-4절). 무엇을 지울지 한 번 더 묻는 창과 지운 결과는 본체가 띄운다. 이 줄은 요청만 보낸다 */
@@ -1217,7 +1217,7 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
   const version = verOf(u.currentVersion) || verOf(env.version);
-  const foot = st.roomNote || ['SYNK Platform' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(' · ');
+  const foot = st.roomNote || ['SYNK Platform' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(', ');
   return { say: loading ? '설정을 불러오고 있습니다.' : updateHeadSay(u, bk, unified, env.platform || '', partialBkFail), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
 }
 /* ── 자동 백업 엔진의 새 판(설정 → 업데이트에 PC 앱과 함께 싣는다, 2026-12-06) ── */
@@ -1453,12 +1453,12 @@ function chatgptVerifyLine(state, model, nowMs) {
     const policy = '연결 상태를 유지하려면 30일마다 직접 로그인해 계정을 다시 확인해야 합니다';
     if (verifiedMs == null) return policy + '.';
     if (dueMs != null && Number.isFinite(nowMs) && dueMs > nowMs) {
-      return '마지막 확인 ' + chatgptDateText(verifiedMs) + ' · ' + policy + '(다음 확인 ' + chatgptDateText(dueMs) + ').';
+      return '마지막 확인 ' + chatgptDateText(verifiedMs) + ', ' + policy + '(다음 확인 ' + chatgptDateText(dueMs) + ').';
     }
-    return '마지막 확인 ' + chatgptDateText(verifiedMs) + ' · ' + policy + '.';
+    return '마지막 확인 ' + chatgptDateText(verifiedMs) + ', ' + policy + '.';
   }
   if (state === 'recheck') {
-    if (verifiedMs != null) return '마지막 확인 ' + chatgptDateText(verifiedMs) + ' · ChatGPT 요금제를 쓰는 업무는 아직 이용할 수 없습니다.';
+    if (verifiedMs != null) return '마지막 확인 ' + chatgptDateText(verifiedMs) + ', ChatGPT 요금제를 쓰는 업무는 아직 이용할 수 없습니다.';
     return 'ChatGPT 요금제를 쓰는 업무는 아직 이용할 수 없습니다.';
   }
   return '';
@@ -1555,7 +1555,7 @@ function startRow(p, cap, st) {
   if (cap.launchAtLogin && cap.tray) togs.push(['tog', '트레이로 시작', '자동으로 켤 때는 창을 띄우지 않고 작업 표시줄 오른쪽 끝의 작은 아이콘(트레이)으로만 둡니다' + (p.launchAtLogin ? '' : '. 자동 시작을 켜야 고를 수 있습니다'), p.startHidden === true, 'pref', flags(!p.launchAtLogin && 'off', busy), 'startHidden']);
   if (cap.tray) togs.push(['tog', '트레이에 남기기', '닫기 단추를 눌러도 끄지 않고 그 아이콘으로 둡니다', p.closeToTray === true, 'pref', busy, 'closeToTray']);
   if (!togs.length) return null;
-  const mid = [cap.launchAtLogin ? (p.launchAtLogin ? '자동 시작' : '자동 시작 안 함') : '', cap.launchAtLogin && cap.tray && p.launchAtLogin && p.startHidden ? '트레이로 시작' : '', cap.tray ? (p.closeToTray ? '닫아도 트레이에 남음' : '닫으면 끔') : ''].filter(Boolean).join(' · ');
+  const mid = [cap.launchAtLogin ? (p.launchAtLogin ? '자동 시작' : '자동 시작 안 함') : '', cap.launchAtLogin && cap.tray && p.launchAtLogin && p.startHidden ? '트레이로 시작' : '', cap.tray ? (p.closeToTray ? '닫아도 트레이에 남음' : '닫으면 끔') : ''].filter(Boolean).join(', ');
   return { key: 'start', nm: '켜고 닫을 때', mid, val: '', when: '', label: rowLabel(['켜고 닫을 때', mid]), more: [...togs, ['live', st.notes?.get?.('start') || '']] };
 }
 /* 어디서나 열기. 단축키는 창을 앞으로 띄운다(본체 main 278~282행). Windows가 아니면 줄을 뺀다(설계 검토 D9) */
@@ -1607,7 +1607,7 @@ function viewRow(desk, st) {
   const sound = typeof desk.preferences?.uiSound === 'boolean' ? desk.preferences.uiSound : null;
   // 화면 테마. 본체가 모르는 옛 판이면 기본인 다크로 본다. 기본(다크)일 때는 줄 글을 바꾸지 않는다
   const theme = THEME_PICK.some(([, v]) => v === desk.preferences?.theme) ? desk.preferences.theme : 'night';
-  const mid = '크기 ' + pctOf(z) + (theme === 'night' ? '' : ', ' + THEME_WORD[theme]) + (sound === false ? ' · 효과음 꺼짐' : '');
+  const mid = '크기 ' + pctOf(z) + (theme === 'night' ? '' : ', ' + THEME_WORD[theme]) + (sound === false ? ', 효과음 꺼짐' : '');
   const tog = sound === null ? [] : [['tog', '효과음', '구가 별 지도로 바뀔 때와 공간 이름을 가리킬 때 작은 소리를 냅니다', sound, 'pref', st.busy === 'view:pref' ? 'off' : '', 'uiSound']];
   return { key: 'view', nm: '화면', mid, val: '', when: '', label: rowLabel(['화면', mid]), more: [['pick', '화면 크기', list.map(v => [pctOf(v), String(v)]), String(z), '', 'zoom'], ['note', 'Ctrl과 +, − 키로도 바꿀 수 있습니다.'],
     ['pick', '화면 테마', THEME_PICK.map(([w, v]) => [w, v]), theme, '', 'theme'], ['note', '기본은 다크입니다. 시스템을 고르면 이 PC의 밝은 화면, 어두운 화면 설정을 따릅니다.'], ...tog, ['live', st.notes?.get?.('view') || '']] };
@@ -1667,7 +1667,7 @@ function noticeRow(s, st, now) {
   if (s.tipsOff === true || s.tipsOff === false) more.push(['tog', '구독 팁', '구독 줄과 요금 줄 안쪽에 아끼는 법과 막히지 않는 법을 한 줄씩 알려 드립니다', s.tipsOff === false, 'tips', st.busy === 'notice:tips' ? 'off' : '']);
   more.push(['live', st.notes?.get?.('notice') || '']);
   const mid = resting ? hm(n.mutedUntil) + '까지 배너를 띄우지 않습니다'
-    : [n.banners ? '배너 켜짐' : '배너 꺼짐', n.schedule ? '조용한 시간 ' + (n.start === n.end ? '하루 종일' : n.start + '~' + n.end) : '', care?.enabled === true ? '플레저 PC 알림 켜짐' : '', s.tipsOff === true ? '구독 팁 꺼짐' : ''].filter(Boolean).join(' · ');
+    : [n.banners ? '배너 켜짐' : '배너 꺼짐', n.schedule ? '조용한 시간 ' + (n.start === n.end ? '하루 종일' : n.start + '~' + n.end) : '', care?.enabled === true ? '플레저 PC 알림 켜짐' : '', s.tipsOff === true ? '구독 팁 꺼짐' : ''].filter(Boolean).join(', ');
   return { key: 'notice', nm: '알림', mid, val: '', when: '', label: rowLabel(['알림', mid]), more };
 }
 /* 쓰던 글 되살리기. 로그인하지 않았거나 이 PC의 암호화 저장을 쓸 수 없으면 켜는 칸을 누를 수 없다(손님 포함) */

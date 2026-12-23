@@ -41,10 +41,10 @@
 #portal-entry .room-design .sdz-acts{margin:0 0 20px}
 
 /* 단추: 테 두른 알약(보조), 글자 단추(조용한 동작), 채운 알약(주 실행 하나) */
-#portal-entry .room-design .sdz-btn{appearance:none;height:36px;margin:0;padding:0 16px;border:1px solid rgba(var(--sdz-ink-rgb),.26);border-radius:999px;background:none;font:500 13.5px/1 var(--orb-sans);color:var(--sdz-ink);cursor:pointer;white-space:nowrap;
+#portal-entry .room-design .sdz-btn{appearance:none;height:36px;margin:0;padding:0 16px;border:1px solid rgba(var(--sdz-ink-rgb),.26);border-radius:6px;background:none;font:500 13.5px/1 var(--orb-sans);color:var(--sdz-ink);cursor:pointer;white-space:nowrap;
   transition:border-color .25s ease,background-color .25s ease,color .25s ease,opacity .25s ease}
 #portal-entry .room-design .sdz-btn:hover:not(:disabled){border-color:rgba(var(--sdz-ink-rgb),.6)}
-#portal-entry .room-design .sdz-btn.sdz-main{height:40px;padding:0 22px;background:var(--sdz-main-bg);border-color:var(--sdz-main-bg);color:var(--sdz-main-fg);font-weight:600}
+#portal-entry .room-design .sdz-btn.sdz-main{height:40px;border-radius:8px;padding:0 22px;background:var(--sdz-main-bg);border-color:var(--sdz-main-bg);color:var(--sdz-main-fg);font-weight:600}
 #portal-entry .room-design .sdz-btn.sdz-main:hover:not(:disabled){background:var(--sdz-main-hover);border-color:var(--sdz-main-hover)}
 #portal-entry .room-design .sdz-text{appearance:none;margin:0;padding:6px 0;border:0;background:none;font:500 13px/1.2 var(--orb-sans);color:var(--sdz-mute);cursor:pointer;white-space:nowrap;transition:color .25s ease}
 #portal-entry .room-design .sdz-text:hover:not(:disabled){color:var(--sdz-ink)}
@@ -395,7 +395,7 @@ html[data-motion="reduced"] #portal-entry .room-design *{transition:none !import
 #portal-entry .room-design .sdz-notice-comp,#portal-entry .room-design .sdz-notice-item{padding:10px 4px;border-top:1px solid var(--sdz-hair, rgba(127,127,127,.2));min-width:0}
 #portal-entry .room-design .sdz-notice-comp:first-child,#portal-entry .room-design .sdz-notice-item:first-child{border-top:0}
 #portal-entry .room-design .sdz-notice-comp-head{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;margin-bottom:8px;font-size:.84rem}
-#portal-entry .room-design .sdz-notice-comp-status,#portal-entry .room-design .sdz-notice-kind{display:inline-block;padding:1px 8px;border-radius:999px;background:rgba(127,127,127,.12);font-size:.78rem;line-height:1.4}
+#portal-entry .room-design .sdz-notice-comp-status,#portal-entry .room-design .sdz-notice-kind{display:inline-block;padding:1px 8px;border-radius:4px;background:rgba(127,127,127,.12);font-size:.78rem;line-height:1.4}
 #portal-entry .room-design .sdz-notice-comp-status[data-status="differentText"]{background:rgba(127,127,127,.2);font-weight:600}
 #portal-entry .room-design .sdz-notice-comp-line,#portal-entry .room-design .sdz-notice-line{font-size:.78rem;font-variant-numeric:tabular-nums;opacity:.72}
 #portal-entry .room-design .sdz-notice-check-label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:start;cursor:pointer;min-width:0}

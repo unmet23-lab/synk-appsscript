@@ -42,8 +42,8 @@
 #portal-entry .wfm-warns{list-style:none;margin:14px 0 0;padding:0}
 #portal-entry .wfm-warns li{padding:2px 0 2px 12px;border-left:1px solid var(--block);font:400 13.5px/1.5 var(--orb-sans);color:var(--block)}
 #portal-entry .wfm-warns li + li{margin-top:6px}
-#portal-entry .wfm-subs{appearance:none;margin:0 0 0 12px;padding:0;border:0;background:none;font:500 13.5px/1.5 var(--orb-sans);color:var(--paper);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(243,241,236,.32);cursor:pointer;white-space:nowrap}
-#portal-entry .wfm-subs:hover{text-decoration-color:var(--paper)}
+#portal-entry .wfm-subs{appearance:none;margin:0 0 0 12px;padding:0;border:0;background:none;font:600 13.5px/1.5 var(--orb-sans);color:rgba(243,241,236,.86);cursor:pointer;white-space:nowrap}
+#portal-entry .wfm-subs:hover{color:var(--paper)}
 #portal-entry .wfm-subs:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:3px}
 /* 모델 고르기 판: 위쪽 흐름의 카드와 헷갈리지 않게 한 장의 표로 깐다. 고른 칸만 금빛 세로줄이다 */
 #portal-entry .wfm-pick{margin-top:clamp(20px,3.4vh,32px);padding-top:16px;border-top:1px solid var(--hair)}

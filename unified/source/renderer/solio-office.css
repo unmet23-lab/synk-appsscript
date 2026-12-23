@@ -88,8 +88,8 @@
 #portal-entry .room-more .of :is(.fc,.pt) img.was{position:absolute;inset:0;animation:of-fcout .32s var(--of-ease) forwards}
 @keyframes of-fcout{to{opacity:0}}
 
-/* 사무실 발치 줄(옛 더 보기 줄): 봇 목록 아래에 그대로 선다 */
-#portal-entry .room-more .of-list .of-more{max-width:none;margin-top:40px}
+/* 사무실 발치 줄(옛 더 보기 줄): 봇 목록 아래에 두 칸씩 선다(줄 모양은 solio-places.css의 .mo-list) */
+#portal-entry .room-more .of-list .of-more{max-width:none;margin-top:36px}
 
 /* ── 자세히: 전신 얼굴과 상태, 이름, 한마디 ── */
 #portal-entry .room-more .j-head{display:grid;grid-template-columns:168px minmax(0,1fr);align-items:center;column-gap:28px}
@@ -244,8 +244,9 @@
   #portal-entry .room-more .j-meta dt{white-space:normal}
   #portal-entry .room-more .of-foot{padding:0 16px}
 }
-/* 아주 좁으면 상태 글이 둘째 줄로 내려간다 */
+/* 아주 좁으면 상태 글이 둘째 줄로 내려간다. 발치 줄은 한 줄에 하나씩 선다 */
 @container of (max-width:480px){
+  #portal-entry .room-more .of-list .of-more{grid-template-columns:minmax(0,1fr)}
   #portal-entry .room-more .of .o-row{grid-template-columns:44px minmax(0,1fr)}
   #portal-entry .room-more .o-s{grid-column:2;padding-top:6px}
   #portal-entry .room-more .lv [role="radio"] small{display:none}
@@ -368,11 +369,8 @@
 #portal-entry .room-more .of:has(.mo-row.new) .of-tools::before{content:'';display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--of-amber);vertical-align:1px}
 #portal-entry .room-more .of[data-view="room"] .of-foot{padding-right:26px}
 #portal-entry .room-more .of[data-view="room"]:not([data-flat]) .of-list .of-more{display:none}
-#portal-entry .room-more .of[data-view="room"][data-more]:not([data-flat]) .of-list .of-more{display:block;position:absolute;z-index:8;right:16px;bottom:52px;width:340px;max-height:calc(100% - 72px);margin:0;padding:6px 20px;overflow-y:auto;border:1px solid var(--of-line);border-radius:12px;background:var(--of-bg);box-shadow:0 14px 34px rgba(0,0,0,.3)}
+#portal-entry .room-more .of[data-view="room"][data-more]:not([data-flat]) .of-list .of-more{display:grid;grid-template-columns:minmax(0,1fr);position:absolute;z-index:8;right:16px;bottom:52px;width:340px;max-height:calc(100% - 72px);margin:0;padding:6px 20px;overflow-y:auto;border:1px solid var(--of-line);border-radius:12px;background:var(--of-bg);box-shadow:0 14px 34px rgba(0,0,0,.3)}
 #portal-entry .room-more .of[data-view="room"][data-more]:not([data-flat]) .of-more li:last-child{border-bottom:0}
-#portal-entry .room-more .of[data-view="room"][data-more]:not([data-flat]) .of-more .mo-row{padding-block:11px 12px}
-#portal-entry .room-more .of[data-view="room"][data-more]:not([data-flat]) .of-more .mo-row b{font-size:15px}
-#portal-entry .room-more .of[data-view="room"][data-more]:not([data-flat]) .of-more .mo-row small{font-size:13px}
 /* 되돌리기 알림은 방금 누른 강도 스위치가 있는 오른쪽 칸 아래에 선다. 방 안의 이름표를 가리지 않는다 */
 #portal-entry .room-more .of[data-view="room"]:not([data-narrow]) .of-toast{left:auto;right:28px;bottom:72px;max-width:360px;gap:14px;padding:8px 14px 8px 16px;font-size:14px;translate:none}
 /* 전체 보기에서는 발치 줄 안에 선다. 방 아래쪽에 띄우면 방금 바꾼 봇의 이름표를 덮는다 */

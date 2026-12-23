@@ -1,11 +1,35 @@
 {
  "version": 1,
  "season": {
-  "name": "Season 1 (12 Weeks)",
+  "name": "Season 1 (1 Year)",
   "start": "2027-02-01",
-  "promised": 12
+  "promised": 52
  },
  "weeks": [
+  {
+   "week": "2026-12-21",
+   "published": "2026-12-21",
+   "verdict": {
+    "light": "change",
+    "headline": "Never review AI work in the same chat—inspect it in a fresh chat with another AI.",
+    "body": "This week we tested two ways to review our book sales page and a 15-second product ad draft. When we asked the same chat that wrote the draft to spot awkward parts, it defended its own choices and let problems slide. When we pasted only the finished text into a blank chat on a different AI and asked it to act like a first-time buyer and list three places that make them hesitate before paying, it caught confusing wording, unexplained jargon, and duplicate lines on the very first reply. Fixing those points lifted sections that scored 5 out of 10 up to 8. Before publishing any sales page, email, or proposal, split the writing chat and the reviewing chat."
+   },
+   "waste": {
+    "name": "Upgrading straight to the most expensive top tier when drafts feel weak",
+    "why": "Going back and forth in one long chat makes drafts stiff and repetitive. It is easy to blame the model and jump to an expensive plan.",
+    "instead": "Before upgrading, split two tools you already have (for example, ChatGPT and Gemini on free or entry tiers) into one writer and one fresh-chat reviewer. You get a much sharper finish for zero extra spend."
+   },
+   "recipe": {
+    "title": "Cross-Check Your Draft Like a First-Time Buyer",
+    "when": "Right before publishing a sales page, blog post, email, or proposal drafted with AI",
+    "prompt": "Below is a draft I am about to send to real customers. Read it strictly as a first-time buyer with zero background context. Skip all praise and greetings, and answer with only three numbered items: 1. Up to three sentences that are unclear or make a buyer hesitate before paying or signing up, with a one-line reason for each. 2. Any jargon or missing details that would confuse a beginner. 3. Plain-language rewrites for the two highest-impact sentences to fix right now. Never invent benefits, claims, or numbers that are not in my draft.\n\nDraft to review:\n(Paste your draft here)"
+   },
+   "summary": [
+    "Verdict: Review AI drafts in a fresh chat on a different AI instead of the chat that wrote them.",
+    "Waste Alert: Split two existing tools into writer and reviewer before paying for a top-tier plan.",
+    "Recipe: A fresh-chat prompt that catches buyer hesitation and jargon before you publish."
+   ]
+  },
   {
    "week": "2026-12-14",
    "published": "2026-12-19",

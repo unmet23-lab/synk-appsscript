@@ -1125,7 +1125,7 @@ export function createBusiness({ doc, uid, request } = {}) {
         if (tagText) tagParts.push(`식별코드 ${tagText}`);
         if (baseDateText) tagParts.push(`기준일 ${baseDateText}`);
         if (labelText) tagParts.push(`일정 ${labelText}`);
-        cTag.v.textContent = tagParts.join(' · ') || '등록 결제처';
+        cTag.v.textContent = tagParts.join(', ') || '등록 결제처';
         setHidden(cTag.wrap, false);
         setMoney(cMoney.v, item.currency, item.amount);
         cDay.v.textContent = `매월 ${Number(item.day || 1)}일`;
@@ -2154,7 +2154,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       }
     }
     if (reviewCount > 0 && revMsgs.length === 0) {
-      revMsgs.push('직접 용도 지정, 갱신일 경과 미결제, 중복 결제·금액 변동 등으로 확인이 필요합니다. 지정한 분류는 유지되니 영수증과 결제 상태를 확인하세요.');
+      revMsgs.push('직접 용도 지정, 갱신일 경과 미결제, 중복 결제, 금액 변동 등으로 확인이 필요합니다. 지정한 분류는 유지되니 영수증과 결제 상태를 확인하세요.');
     }
     setNotice(renReason, cleanReason);
     setHidden(renDueNotice, dueSoonCount <= 0);

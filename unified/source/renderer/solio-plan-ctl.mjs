@@ -25,7 +25,7 @@ export function failCode(code) {
   return c;
 }
 
-/* 오늘 목록의 돈 줄을 줄 계약(solio-today-list.mjs validateItem)의 꼴로. 원천은 돈 줄이 서는 사업 점검 자리(ops)를 함께 쓴다.
+/* 오늘 목록의 돈 줄을 줄 계약(solio-today-list.mjs validateItem)의 꼴로. 원천은 돈 줄이 서는 가게 업무 자리(ops)를 함께 쓴다.
    노란 단추는 「내 가게에서 보기」 하나다. 늦은 결제 줄은 넘기지 않는다(카드를 바꾸면 저절로 빠진다) */
 const tidy = more => ({ go: false, consent: null, ends: false, undo: false, busy: false, disabled: false, ...more });
 export function planTodayItems(rows) {

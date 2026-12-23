@@ -4,7 +4,7 @@ const {business}=require('./solio-opportunity-model.cjs');
 
 // Offline nearest-neighbour classifier. Only fixed examples are indexed.
 const corpus={
-  purchase:['구매 방법','얼마에요','얼마인가요','판매 일정','가격이 궁금해요','이용 요금','어디서 사나요','구독료가 있나요','49만원 구매','구입하려면'],
+  purchase:['구매 방법','얼마에요','얼마인가요','판매 일정','가격이 궁금해요','이용 요금','어디서 사나요','구독료가 있나요','49만원 구매','구입하려면','유료 맞춤 설정','맞춤 설정 상담','상담 신청','결제는 어디서 하나요'],
   payment:['결제 확인','결제가 안돼요','카드 승인','승인 대기','돈이 빠져나갔어요','결제했는데 안 열려요','입금 확인','주문 대기','중복 결제'],
   refund:['환불','결제 취소','카드 취소','돈 돌려받기','환불 처리 상태','주문 취소','구매를 취소하고 싶어요','취소 신청'],
   setup:['초기 설정','업종 입력','사업 정보','처음 시작','세팅 방법','설정 실패','설정이 안돼요','상품 등록','상호 설정','사업자 정보 수정'],
@@ -26,7 +26,9 @@ const weights=new Map();
 for(const [,set] of samples)for(const g of set)weights.set(g,(weights.get(g)||0)+1);
 function weight(g){return Math.log(1+samples.length/(weights.get(g)||1))}
 // Domain words carry more evidence than shared endings like "어디서" or "안돼요".
-const anchors={purchase:/구매|가격|요금|얼마|구입|구독료/,payment:/결제|입금|카드|승인/,
+// 결제를 하려고 묻는 말은 값을 묻는 말과 같다. 이미 한 결제를 확인하는 말은 payment에 둔다.
+const toPay=/결제(?:는|은|를)?(?:(?:어디서|어떻게)[하해할]|하고싶|하려면)/;
+const anchors={purchase:new RegExp('구매|가격|요금|얼마|구입|구독료|맞춤설정|상담신청|49만|'+toPay.source),payment:/결제|입금|카드|승인/,
   refund:/환불|취소|돌려받/,setup:/설정|세팅|사업정보|업종|상호/,backup:/백업|복원|복구|옮기|이전|기기변경/,
   notice:/공고|모집|지원사업|신청마감|지원자격/,profit:/원가|이익|수량|손익|마진|비용|고정비/,
   account:/로그인|로그아웃|계정|아이디|회원/,error:/오류|먹통|멈췄|네트워크|새로고침/,
@@ -51,7 +53,8 @@ function classify(text){
   const compact=v.replace(/\s+/g,'');
   const keys=Object.keys(anchors).filter(k=>anchors[k].test(compact));
   const unique=keys.filter(k=>!(keys.includes('refund')&&['purchase','payment'].includes(k))&&
-    !(keys.includes('profit')&&k==='purchase'&&compact.includes('얼마')));
+    !(keys.includes('profit')&&k==='purchase'&&compact.includes('얼마'))&&
+    !(k==='setup'&&compact.includes('맞춤설정'))&&!(k==='payment'&&toPay.test(compact)));
   if(unique.length===1&&scores[unique[0]]>=0.09)return unique[0];
   if(!unique.length&&!/구입|사나요|얼마|카드|빠져|주문|시작|등록|입력|컴퓨터|PC|파일|가져오|내보내|검색|자격|원문|마감|얼마나|남나|인증|작동|연결|열려|시간|저장|한달|서류/i.test(compact))return 'unknown';
   const [[label,score]=[],[,second=0]=[]]=Object.entries(scores).sort((a,b)=>b[1]-a[1]);

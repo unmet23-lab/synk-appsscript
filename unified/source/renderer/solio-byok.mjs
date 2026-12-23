@@ -18,15 +18,15 @@ const errorText = (code) => ({
   key_verification_failed: '이 키로 공급자의 모델에 접근할 수 없습니다.',
   invalid_key_format: '선택한 공급자의 키 형식을 확인해 주세요.',
   account_changed: '로그인 상태가 바뀌었습니다. 창을 다시 열어 주세요.',
-  invalid_policy: '자동 전환을 사용하려면 일별·월별 예산을 모두 입력해 주세요.',
+  invalid_policy: '자동 전환을 쓰려면 하루 예산과 한 달 예산을 모두 적어 주세요.',
   key_unavailable: '사용 가능한 키를 먼저 등록해 주세요.',
   subscription_auth: '구독 로그인이 만료되었습니다. 해당 계정에 다시 로그인해 주세요.',
   invalid_key: 'API 키가 올바르지 않거나 권한이 없습니다. 키를 다시 확인해 주세요.',
   quota: '공급자 계정의 한도나 잔액이 부족합니다. 결제 상태를 확인해 주세요.',
   insufficient_quota: '공급자 계정의 한도나 잔액이 부족합니다. 결제 상태를 확인해 주세요.',
   secure_storage_not_ready: '이 기기의 보안 저장소를 아직 사용할 수 없습니다. 앱을 다시 실행해 주세요.',
-  opt_in_required: '구독 한도 소진 시 내 API 키 사용에 먼저 동의해 주세요.',
-  consent_or_budget_missing: '구독 한도 소진 시 내 API 키 사용에 먼저 동의해 주세요.',
+  opt_in_required: '구독을 쓸 수 없을 때 이 키를 쓰는 데 먼저 동의해 주세요.',
+  consent_or_budget_missing: '구독을 쓸 수 없을 때 이 키를 쓰는 데 먼저 동의하고 예산을 정해 주세요.',
   circuit_open: '결제 또는 인증 문제로 내 API 키 사용이 일시 중지되었습니다.',
   payment_required: '공급자 결제 확인이 필요해 내 API 키 사용이 일시 중지되었습니다.',
   daily_budget: '오늘 설정한 사용 한도에 도달했습니다.',
@@ -77,10 +77,10 @@ export const byokErrorText = errorText;
 // The label in front of an answer says which route answered and what the key owner paid.
 export function answerLabel(res = {}) {
   if (res.route !== 'byok') return '구독';
-  if (res.settlementPending) return '내 API 키 · 비용 기록 대기';
+  if (res.settlementPending) return '내 API 키, 비용 기록 대기';
   const parts = ['내 API 키', (res.estimatedAtCeiling ? '최대 추정 ' : '추정 ') + fmtUsd(res.chargedMicros)];
   if (res.meterOverrun) parts.push('약속한 사용량 초과');
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 // force: account changes always close. Otherwise a dialog waiting for an answer stays open.
 export function closeByok({ force = false } = {}) {
@@ -89,22 +89,28 @@ export function closeByok({ force = false } = {}) {
   if (d?.open) d.close?.(); d?.remove();
   return true;
 }
+const PROVIDER = { claude: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+const dayWords = (day) => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(day || ''); return m ? `${Number(m[1])}월 ${Number(m[2])}일` : String(day || ''); };
+/* 「내 API 키」 창. 앱의 다른 창(피드백, dialog.sf)과 같은 카드이고, 위에서부터 지금 상태, 키, 동의와 예산, 한 번 시험해 보기다.
+   누를 곳은 한 번에 하나만 채운다: 키가 없으면 「키 등록」, 키가 있고 동의나 예산이 비었으면 「설정 저장」 */
 export async function openByok({ subs, row, isCurrent } = {}) {
   if (!closeByok() || !subs?.byok || !row) return;
-  const provider = row.service === 'gpt' ? 'openai' : row.service; let stamp, busy = false, asking = false;
-  const dlg = el('dialog', { style: 'padding:16px;width:420px;max-width:calc(100vw - 24px);max-height:90vh;box-sizing:border-box;overflow:auto;font:14px/1.5 system-ui,sans-serif;border:1px solid #888;border-radius:8px' });
-  dlg.setAttribute('aria-label', '질문과 내 API 키 설정');
+  const provider = row.service === 'gpt' ? 'openai' : row.service, name = PROVIDER[provider] || provider; let stamp, busy = false, asking = false;
+  const dlg = el('dialog', { className: 'sf ky' });
+  dlg.setAttribute('aria-labelledby', 'ky-say');
   const alive = () => dlg.isConnected && (typeof isCurrent === 'function' ? Boolean(isCurrent()) : isCurrent !== false);
-  const closeBtn = el('button', { type: 'button', textContent: '닫기', onclick: () => closeByok() });
-  const info = el('p', { style: 'margin:0 0 4px', textContent: `${provider} (${row.id})` }), notice = el('p', { style: 'margin:0 0 6px;font-weight:600', textContent: '상태 불러오는 중...' });
-  const scopeNote = el('p', {textContent:'키와 동의는 이 PC에서 같은 공급자의 구독 계정들이 공유합니다. 일별·월별 예산은 이 회원의 세 공급자가 함께 쓰며 UTC 기준으로 갱신됩니다.'});
-  const warning = el('p', {style:'margin:0'});
-  warning.setAttribute('role','status');
-  notice.setAttribute('role','status');
-  const ansOut = el('p', { style: 'margin:4px 0 0;white-space:pre-wrap;word-break:break-word' }), pendingBox = el('div', { style: 'display:flex;gap:4px;flex-wrap:wrap' });
-  const pwIn = el('input', { type: 'password', autocomplete: 'off', style: 'width:130px' }), optIn = el('input', { type: 'checkbox' });
-  const dailyIn = el('input', { type: 'number', min: '0', step: 'any', style: 'width:68px' }), monthlyIn = el('input', { type: 'number', min: '0', step: 'any', style: 'width:68px' });
-  const askIn = el('textarea', { rows: 2, maxLength: 8000, style: 'width:100%;box-sizing:border-box;margin-top:2px' });
+  const say = (text = '') => { const p = el('p', { className: 'sf-notice', textContent: text }); p.setAttribute('role', 'status'); return p; };
+  const btn = (textContent, rest = {}) => el('button', { type: 'button', className: 'ky-btn', textContent, ...rest });
+  const field = (label, input) => el('label', { className: 'ky-num' }, el('span', { textContent: label }), input);
+  const fact = (k, v) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }));
+  const closeBtn = btn('닫기', { className: 'sf-alt', onclick: () => closeByok() });
+  const notice = say('상태를 불러오는 중입니다.'), warning = say(), facts = el('dl', { className: 'sf-rows ky-facts' });
+  const ansOut = el('p', { className: 'ky-ans' }), pendingBox = el('div', { className: 'ky-line' });
+  const pwIn = el('input', { type: 'password', autocomplete: 'off', className: 'ky-key' }), optIn = el('input', { type: 'checkbox' });
+  const dailyIn = el('input', { type: 'number', min: '0', step: 'any' }), monthlyIn = el('input', { type: 'number', min: '0', step: 'any' });
+  const askIn = el('textarea', { rows: 2, maxLength: 8000 });
+  pwIn.setAttribute('aria-label', 'API 키');
+  const STOPPED = `결제나 인증 문제로 이 키를 멈췄습니다. ${name}에서 확인한 뒤 「차단 해제」를 눌러 주세요.`;
   // A question in flight may already be billed; closing now would lose the answer.
   const setBusy = (v) => {
     busy = v;
@@ -114,22 +120,25 @@ export async function openByok({ subs, row, isCurrent } = {}) {
   const applyState = (st = {}) => {
     if (stamp === undefined) stamp = st.stamp;
     const pol = st.policy || {}, lim = pol.limits || {}, bud = st.budget || {};
-    optIn.checked = hasItem(pol.enabledProviders, provider);
-    ackButton.hidden = !isTripped(st.circuit);
+    const has = hasItem(pol.registeredProviders, provider), stopped = isTripped(st.circuit), agreed = hasItem(pol.enabledProviders, provider);
+    const ready = agreed && Number(lim.dailyMicros) > 0 && Number(lim.monthlyMicros) > 0;
+    optIn.checked = agreed;
+    ackButton.hidden = !stopped; removeBtn.hidden = !has; askForm.hidden = !has;
+    if (stopped && !warning.textContent) warning.textContent = STOPPED;
+    else if (!stopped && warning.textContent === STOPPED) warning.textContent = '';
+    saveBtn.className = has ? 'ky-btn' : 'ky-btn go'; policyBtn.className = has && !ready ? 'ky-btn go' : 'ky-btn';
     dailyIn.value = String(Number(lim.dailyMicros || 0) / 1e6); monthlyIn.value = String(Number(lim.monthlyMicros || 0) / 1e6);
-    const name = {claude:'Claude',openai:'OpenAI',gemini:'Gemini'}[provider];
-    info.textContent = `${name} · 키 ${hasItem(pol.registeredProviders,provider) ? '등록됨' : '미등록'} · ${isTripped(st.circuit) ? '유료 요청 차단됨' : '정상'}`;
-    const totals = [['오늘', bud.daily, lim.dailyMicros], ['이번 달', bud.monthly, lim.monthlyMicros]];
-    for (const [period, amount, limit] of totals) {
-      info.append(el('span', {style:'display:block',textContent:`${period} 사용 ${fmtUsd(amount?.spentMicros)}, 예약 ${fmtUsd(amount?.reservedMicros)}, 한도 ${fmtUsd(limit)}`}));
-    }
+    const spent = (a, limit) => `${fmtUsd(a?.spentMicros)} / ${fmtUsd(limit)}${Number(a?.reservedMicros) > 0 ? `, 잡아 둔 돈 ${fmtUsd(a.reservedMicros)}` : ''}`;
+    facts.replaceChildren(fact('키', has ? '등록됨' : '아직 없음'),
+      fact('상태', stopped ? '멈춤' : !has ? '키를 등록하면 쓸 수 있음' : ready ? '쓸 수 있음' : '동의와 예산을 정하면 쓸 수 있음'),
+      fact('오늘 쓴 돈', spent(bud.daily, lim.dailyMicros)), fact('이번 달 쓴 돈', spent(bud.monthly, lim.monthlyMicros)));
     pendingBox.replaceChildren();
-    if(st.pending?.length)pendingBox.append(el('span',{textContent:'이 회원의 미정산 요청 (모든 공급자)'}));
-    for(const p of st.pending || []) {
-      const label=`${p.day} · ${p.receiptId.slice(-8)} · ${fmtUsd(p.reservedMicros)}`;
-      pendingBox.append(el('button',{type:'button',disabled:busy,textContent:'예약 정산 '+label,
-        onclick:()=>!busy && confirm(label+' 요청의 사용량을 확인할 수 없어 예약액 전부를 추정 정산합니다. 진행할까요?') &&
-          run('reconcile',{receiptId:p.receiptId,confirmed:true},'예약액을 정산했습니다.')}));
+    if (st.pending?.length) pendingBox.append(el('span', { className: 'ky-note', textContent: '미정산 요청입니다. 키를 쓰는 모든 곳의 것이 함께 보입니다.' }));
+    for (const p of st.pending || []) {
+      const label = `${dayWords(p.day)} ${fmtUsd(p.reservedMicros)} 요청`;
+      pendingBox.append(btn(`${label} 정산하기`, { disabled: busy, title: `번호 끝자리 ${p.receiptId.slice(-8)}`,
+        onclick: () => !busy && confirm(`${label}은 실제로 얼마를 썼는지 확인할 수 없습니다. 잡아 둔 금액을 모두 쓴 것으로 적을까요?`) &&
+          run('reconcile', { receiptId: p.receiptId, confirmed: true }, '정산했습니다.') }));
     }
   };
   const run = async (action, fields, okMsg) => {
@@ -150,14 +159,14 @@ export async function openByok({ subs, row, isCurrent } = {}) {
         if (['account_changed','authentication_required'].includes(st?.code) || (st?.ok && st.stamp !== stamp)) { closeByok({ force: true }); return null; }
         if (!st?.ok) {
           if (action === 'ask') {
-            notice.textContent = '답변을 받았습니다. 예산 표시를 갱신하지 못했습니다.';
+            notice.textContent = '답을 받았습니다. 예산 표시를 갱신하지 못했습니다.';
             return res;
           }
-          notice.textContent=errorText(st?.code); return null;
+          notice.textContent = errorText(st?.code); return null;
         }
         applyState(st);
       }
-      if (okMsg) notice.textContent = okMsg; return res;
+      notice.textContent = okMsg; return res;
     } catch {
       if (alive()) notice.textContent = errorText(); return null;
     } finally { asking = false; if (alive()) setBusy(false); }
@@ -165,43 +174,56 @@ export async function openByok({ subs, row, isCurrent } = {}) {
   const saveKey = () => {
     if (busy) return;
     const key = pwIn.value.trim(); pwIn.value = '';
-    return key ? run('register', { key }, '키 등록 완료') : (notice.textContent = '실패: API 키를 입력하세요.');
+    return key ? run('register', { key }, '키를 등록했습니다.') : (notice.textContent = 'API 키를 먼저 붙여 넣어 주세요.');
   };
   pwIn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveKey(); } };
-  const ackButton=el('button',{type:'button',hidden:true,textContent:'차단 해제',
-    onclick:()=>!busy && confirm('공급자 계정의 문제를 해결하고 미결 금액을 확인했습니까? 내 API 키 요청을 다시 허용합니다.') &&
-      run('ack',{confirmed:true},'차단을 해제했습니다.')});
-  const cfgForm = el('form', { style: 'display:grid;gap:4px;margin-bottom:6px', onsubmit: (e) => {
+  const saveBtn = btn('키 등록', { onclick: saveKey }), policyBtn = btn('설정 저장', { type: 'submit' });
+  const removeBtn = btn('키 지우기', { className: 'ky-btn out', hidden: true, onclick: () => !busy && confirm(`이 PC에 저장한 ${name} 키를 지울까요?`) && run('remove', {}, '키를 지웠습니다.') });
+  const ackButton = btn('차단 해제', { hidden: true,
+    onclick: () => !busy && confirm(`${name} 계정의 결제나 인증 문제를 해결하고 미정산 금액을 확인하셨나요? 확인을 누르면 이 키를 다시 씁니다.`) &&
+      run('ack', { confirmed: true }, '차단을 해제했습니다.') });
+  const keyBox = el('section', { className: 'ky-sec' }, el('h3', { textContent: 'API 키' }),
+    el('p', { className: 'ky-note', textContent: `${name}에서 만든 키를 붙여 넣습니다. 키는 이 PC에 암호로 잠가 두고, 이 PC의 ${name} 계정들이 함께 씁니다.` }),
+    el('div', { className: 'ky-line' }, pwIn, saveBtn, removeBtn, ackButton));
+  const cfgForm = el('form', { className: 'ky-sec', onsubmit: (e) => {
     e.preventDefault();
     const dailyMicros = toMicros(dailyIn.value), monthlyMicros = toMicros(monthlyIn.value);
-    return dailyMicros === null || monthlyMicros === null ? (notice.textContent = '실패: 예산을 올바르게 입력하세요.') : run('policy', { enabled: optIn.checked, dailyMicros, monthlyMicros }, '정책 저장 완료');
-  } },
-    el('div', { style: 'display:flex;gap:4px;align-items:center;flex-wrap:wrap' }, el('label', {}, 'API 키 ', pwIn), el('button', { type: 'button', textContent: '키 등록', onclick: saveKey }), el('button', { type: 'button', textContent: '키 삭제', onclick: () => !busy && confirm('저장된 내 API 키를 삭제할까요?') && run('remove', {}, '키를 삭제했습니다.') })),
-    el('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, el('label', {}, optIn, ' 이 구독의 한도가 소진되면 내 API 키로 자동 전환하고 사용료를 공급자에 직접 냅니다.'), el('label', {}, '일($) ', dailyIn), el('label', {}, '월($) ', monthlyIn), el('button', { type: 'submit', textContent: '예산과 동의 저장' }), ackButton),
+    return dailyMicros === null || monthlyMicros === null ? (notice.textContent = '하루 예산과 한 달 예산을 숫자로 적어 주세요.') : run('policy', { enabled: optIn.checked, dailyMicros, monthlyMicros }, '저장했습니다.');
+  } }, el('h3', { textContent: '동의와 예산' }),
+    el('label', { className: 'ky-agree' }, optIn, el('span', { textContent: `구독을 쓸 수 없을 때 이 키로 이어서 일합니다. 사용료는 ${name}에 직접 냅니다.` })),
+    el('div', { className: 'ky-line' }, field('하루 예산($)', dailyIn), field('한 달 예산($)', monthlyIn), policyBtn),
+    el('p', { className: 'ky-note', textContent: '예산은 Claude, OpenAI, Gemini 키가 함께 씁니다. 하루는 오전 9시에, 한 달은 1일 오전 9시에 새로 셉니다.' }),
     pendingBox);
-  const askForm = el('form', { style: 'display:grid;gap:4px', onsubmit: async (e) => {
+  const askForm = el('form', { className: 'ky-sec', hidden: true, onsubmit: async (e) => {
     e.preventDefault();
     if (busy) return;
     ansOut.textContent = '';
     const text = askIn.value.trim();
-    if (!text) return void (notice.textContent = '실패: 질문을 입력하세요.');
-    const res = await run('ask', { text, requestId: crypto.randomUUID() }, '응답 완료');
+    if (!text) return void (notice.textContent = '물어볼 말을 먼저 적어 주세요.');
+    const res = await run('ask', { text, requestId: crypto.randomUUID() }, '답을 받았습니다.');
     if (res && alive()) {
       ansOut.textContent = `[${answerLabel(res)}] ${res.value ?? ''}`;
       if (res.settlementPending) notice.textContent = PAID_PENDING;
       if (res.meterOverrun) warning.textContent = errorText('meter_overrun');
     }
-  } }, el('label', {}, '질문 ', askIn), el('div', { style: 'display:flex;gap:4px' }, el('button', { type: 'submit', textContent: '질문 보내기' }), closeBtn), ansOut);
-  const offByok=subs.onByokEvent?.(event=>{
-    if(!alive() || !dlg.open)return;
-    if(event?.type==='budget_warning')warning.textContent=(event.period==='day'?'일':'월')+' 예산의 80%에 도달했습니다. 예약된 금액도 포함합니다.';
-    if(event?.type==='circuit_opened' && event.provider===provider)warning.textContent=errorText(event.reason);
+  } }, el('h3', { textContent: '한 번 시험해 보기' }),
+    el('label', { className: 'ky-ask' }, el('span', { className: 'ky-note', textContent: '구독이 먼저 답하고, 한도를 다 썼을 때만 이 키가 답합니다. 답 앞에 어느 쪽인지 적힙니다.' }), askIn),
+    el('div', { className: 'ky-line' }, btn('질문 보내기', { type: 'submit' })), ansOut);
+  const offByok = subs.onByokEvent?.(event => {
+    if (!alive() || !dlg.open) return;
+    if (event?.type === 'budget_warning') warning.textContent = (event.period === 'day' ? '하루' : '한 달') + ' 예산의 80%를 썼습니다. 잡아 둔 금액도 함께 센 값입니다.';
+    if (event?.type === 'circuit_opened' && event.provider === provider) warning.textContent = errorText(event.reason);
   });
   dlg.addEventListener('cancel', (e) => { if (asking) e.preventDefault(); });
   dlg.addEventListener('close',()=>offByok?.(),{once:true});
   dlg.addEventListener('close', () => { if (activeDialog === dlg) { activeDialog = null; activeGuard = null; } dlg.remove(); });
-  dlg.append(el('strong',{textContent:'질문과 내 API 키'}), info, scopeNote, notice, warning, cfgForm, askForm); document.body.append(activeDialog = dlg);
+  const head = el('h2', { className: 'sf-say', id: 'ky-say', tabIndex: -1, textContent: `구독을 쓸 수 없을 때 대신 쓸 ${name} 키입니다.` });
+  dlg.append(el('div', { className: 'sf-card' }, el('p', { className: 'sf-meta', textContent: '내 API 키' }), head,
+    facts, keyBox, cfgForm, askForm, el('div', { className: 'sf-acts' }, notice, warning, el('p', { className: 'sf-btns' }, closeBtn))));
+  document.body.append(activeDialog = dlg);
   activeGuard = { holding: () => asking && alive() };
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-  await run('state', {}, '상태 확인 완료');
+  head.focus?.();
+  // 등록한 키가 없으면 바로 붙여 넣게 키 칸에서 시작한다
+  if (await run('state', {}, '') && removeBtn.hidden && alive()) pwIn.focus?.();
 }

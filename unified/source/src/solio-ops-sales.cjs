@@ -71,6 +71,8 @@ function quotes(g, today) {
 }
 
 const optOut = /수신\s*거부|연락.{0,10}(?:말아|하지\s*마|하지\s*말|그만|거부|싫)|문자.{0,6}(?:거부|그만|마세요)/;
+// 손님이 앞으로 연락하지 말아 달라고 한 글
+const declines = text => optOut.test(text) || contactStop.test(text);
 const questionForm = /[?？]|문의|얼마|궁금|알려\s*주|(?:나요|까요|는지|됩니까|인가요|되죠)|다시\s*(?:예약|주문|진행)|재예약/;
 const cancelled = /(?:취소\s*(?:할게요?|합니다|하겠습니다|해\s*주세요|해\s*줘요?|부탁(?:드려요|드립니다)|요청(?:합니다|드립니다)|했어요|했습니다)|진행.{0,6}(?:않겠습니다|안\s*할게요))[.!~\s]*(?:감사합니다|고맙습니다)?[.!~\s]*$/;
 function fresh(text) {
@@ -279,6 +281,44 @@ function contactAction({ intent, refused, cancelledCase, closed, pending, due, s
   return 'remind';
 }
 
+// 우리가 이미 한 번 더 연락한 글. 「다시 연락」은 앞으로 연락하겠다는 말(확인한 뒤 다시 연락드리도록 하겠습니다), 연락을 부탁하는 말(다시 연락 주세요),
+// 연락할 길을 알리는 말(이 번호로 다시 연락하시면 됩니다)에도 쓰므로, 지금 연락한다거나 연락했다는 말일 때만 문장마다 가린다.
+// 고쳐 알리거나 빠뜨린 것을 보내는 글도 손님이 다시 볼 것이 생긴 것이지 재촉이 아니다.
+// 어느 쪽인지 모르면 재촉하지 않은 것으로 본다. 한 번 더 권하는 줄은 보고 넘길 수 있지만, 말없이 빠진 줄은 아무도 모른다
+const checking = /재차\s*문의|검토해\s*보셨|견적을\s*확인하셨을까요|앞서\s*보내\s*드린\s*안내에서\s*궁금한\s*점/;
+const again = /(?:다시\s*(?:한\s*번\s*(?:더\s*)?)?|한\s*번\s*더\s*)연락(?:을|도)?\s*(?:드(?:립|렸|린|리는\s*(?:점|이유|건)|리니|리게|리오|리네)|드려(?!도)|합니다|해요|해\s*봅|했|하였|하게\s*되|남[깁겨겼])/;
+const later = /(?:[가-힣](?:보고|하고|해서|하여|되면|지면|나면|오면)|뒤|후|대로|다음(?:\s*주)?|내일|모레|이따가?|곧|금방)(?:에|엔)?\s*(?:바로\s*|꼭\s*)?다시\s*(?:한\s*번\s*)?연락/;
+const mending = /잘못\s*(?:적|쓰|썼|보내|안내|말씀|계산|기재)|빠뜨|빠트|누락|정정|바로잡|바꿔|바꾼|(?:수정|변경)(?:해서|하여|한|했|된)/;
+const nudging = text => checking.test(text) || /^궁금하신\s*부분이\s*있으실까요[?？.!~\s]*$/.test(text) ||
+  !mending.test(text) && text.split(/(?<=[.!?？])/).some(s => again.test(s) && !later.test(s));
+// 쓴 사람이 확인하거나 생각해 보고 더 알려 주기로 한 말인가. 부탁하거나 답을 기다린다는 말은 그 반대다
+const tells = /확인|검토|생각|고민|상의|의논|논의|비교|결정|정해|정하|준비|정리|계산|알아|연락|안내|말씀|회신|알려|답(?:변|을|\s*드|할|하|해)/;
+const owing = text => text.split(/(?<=[.!?？])/).some(s => tells.test(s) && /겠|[볼할릴갈둘][게께]|봐야/.test(s) && !/시면|주세요|부탁|바랍|기다리/.test(s));
+// 이 글을 쓰고 나면 손님의 답을 기다리는가. 손님의 글이면 인사만 했거나, 물은 것 없이 생각해 보겠다고만 한 것이다
+const awaits = r => r.ours ? !owing(r.text) : courtesy.test(r.text) || owing(r.text) && !questionForm.test(r.text) && !/주세요|부탁/.test(r.text);
+// 이미 한 번 더 연락한 마지막 날. 없으면 빈 글이다. 견적 줄(solio-ops-sources.cjs)과 문의 줄이 이 함수 하나로 가린다.
+// rows는 오간 글을 차례로 담은 것이고(ours는 우리가 쓴 글, opens는 새 견적을 적어 보낸 글), sent는 견적을 보낸 날이다.
+// 재촉은 손님의 답을 기다리다가 뒤의 날에 또 쓴 글이다. 그날 덧붙인 글, 손님이 물은 것에 답한 글, 확인해서 알려 드리겠다고 한 뒤에 알린 글은
+// 「다시 연락드립니다」로 시작해도 재촉이 아니다. 보낸 것을 확인했는지 묻는 글은 견적을 카톡으로 보냈을 수도 있어 처음 쓴 글이어도 센다
+function nudgedOn(rows, sent = '') {
+  // 손님의 마지막 말부터 본다. 손님의 글이 없으면 우리가 처음 쓴 글부터다
+  const at = rows.findLastIndex(r => !r.ours), talk = rows.slice(Math.max(at, 0)).map(r => ({ ...r, text: fresh(r.text) })), first = talk.find(r => r.ours);
+  return talk.findLast((r, i) => r.ours && !r.opens && r.day > sent && nudging(r.text) &&
+    (checking.test(r.text) ? !!sent || r === first || r.day > first.day : i > 0 && r.day > talk[i - 1].day && awaits(talk[i - 1])))?.day || '';
+}
+// 인사로만 된 글. 정해진 주문의 대화에 이것만 왔으면 할 일이 아니다
+const courtesy = /^(?:(?:네|넵|넹|예)[\s,.!~]*)?(?:(?:정말|너무|대단히|항상|늘)\s*)?(?:감사(?:합니다|드립니다|드려요|해요)|고맙습니다|고마워요|알겠습니다|확인했습니다|수고하세요|좋은\s*하루\s*(?:되세요|보내세요)|[\s,.!~^ㅎㅋ]|잘\s*(?:받았습니다|받았어요|부탁드립니다))+$/;
+// 더 재촉하지 않을 대화. 견적을 메일로 보낸 대화면 그 주문(solio-daily-ledger.cjs)도 이 표시를 따른다
+// refused는 그 가운데 손님이 연락을 마다한 대화다. 같은 견적을 다른 대화에도 보냈으면 거기서도 재촉하지 않는다.
+// chased는 이미 한 번 더 연락한 대화와 그날, handled는 처리했다고 적은 대화와 그때의 마지막 글이 오간 날이다.
+// 문의 줄이 서지 않는 대화로 보낸 견적도 이 둘은 따른다
+const quietly = (ctx, ref, why, day) => {
+  (ctx.hush ??= new Set()).add(ref);
+  if (why === 'refused') (ctx.refused ??= new Set()).add(ref);
+  else if (why) (ctx[why] ??= new Map()).set(ref, day);
+};
+const quotesIn = text => text.match(/synk\.im\/shift\/solio\/confirm\/#[\w-]+/g) || [];
+
 function lead(g, ctx) {
   const { latest, approved, error } = quotes(g, ctx.today);
   if (error) return { error };
@@ -291,7 +331,8 @@ function lead(g, ctx) {
         [follow.약속일, follow.재주문일].some(d => d && !date(d)))) ||
       (latest && latest.고객 !== name)) return { error: '문의와 후속 자료의 고객, 날짜, 방향, 상태와 동의를 확인하세요.' };
 
-  if (g.문의.some(r => r.동의 === '아니오')) return;
+  const hush = (why, day) => quietly(ctx, g.ref, why, day);
+  if (g.문의.some(r => r.동의 === '아니오')) return hush('refused');
   const seen = new Set();
   const messages = g.문의.map(r => ({ ...r, 내용: fresh(r.내용) })).filter(r => {
     const key = hash(r.날짜, r.방향, r.내용);
@@ -302,35 +343,73 @@ function lead(g, ctx) {
   const last = messages.at(-1);
   const inbound = messages.filter(r => r.방향 === '수신');
   const question = inbound.at(-1);
-  const refused = inbound.some(r => optOut.test(r.내용)||contactStop.test(r.내용));
+  const refused = inbound.some(r => declines(r.내용));
   if (!question) return { error: '고객이 문의한 내용을 연결해야 합니다.' };
   const recent = inbound.length<=10 && Date.parse(question.날짜)-Date.parse(inbound[0].날짜)<=7*86400000;
   const cake = recent && cakeShop(ctx.canon) && g.문의.every(r=>ctx.mailProof?.has(r.문의번호))
     ? caseNote(inbound.map(r=>r.내용)) : null;
   const originalIntent = inquiryIntent(question.내용);
   const closed = follow?.상태 === '완료' || (approved && latest === approved);
-  const intent = cake && !closed && originalIntent==='other' && /주문|예약|픽업|수령/.test(question.내용)
-    ? 'question' : originalIntent;
+  // 손님의 마지막 말이 취소나 환불 이야기였어도, 그 뒤에 견적을 새로 보냈으면 이제 그 견적의 답을 기다리는 대화다
+  const offered = messages.slice(messages.indexOf(question) + 1).some(r => quotesIn(r.내용).length);
+  const intent = offered ? 'other'
+    : cake && !closed && originalIntent==='other' && /주문|예약|픽업|수령/.test(question.내용) ? 'question' : originalIntent;
   const reorder = follow?.재주문일;
   const promise = follow?.약속일;
-  const due = [[promise, '약속한 연락일'], [reorder, '재주문 예정일']]
-    .filter(([d, why]) => d && d <= ctx.today && d > last.날짜 && (!closed || why === '재주문 예정일'))
-    .sort(([a], [b]) => b.localeCompare(a))[0];
+  const key = 'sales_lead_' + hash(g.ref, name), saved = ctx.state?.[key];
+  // 「처리했어요」는 누를 때까지 오간 말과 그때 서 있던 약속에 걸린다
+  const markOf = (list, due, form = 'v3') => {
+    const asked = list.findLast(r => r.방향 === '수신'), end = list.at(-1);
+    return hash(form, asked?.날짜, asked?.내용, end.방향, end.날짜, end.내용, due);
+  };
+  // 0.6.31까지의 표시(v2와 그 앞 것)에는 마지막 글이 온 날까지의 약속이 들어 있지 않다. 그 글보다 앞선 날의 약속은 그때 함께 처리한 것으로 본다.
+  // 같은 날의 약속은 처리하기 전에 적은 것인지 뒤에 적은 것인지 그 표시로는 알 수 없어, 말없이 빠지지 않게 다시 세운다
+  const handledAt = (list, due) => {
+    const end = list.at(-1), held = due?.[0] < end.날짜 ? undefined : due;
+    return [markOf(list, due), markOf(list, held, 'v2'), hash(end.문의번호, end.날짜, end.내용, held)].includes(saved);
+  };
+  // 약속은 그날이나 그 뒤에 우리가 보낸 글, 또는 「처리했어요」로 지켜진다. 손님이 먼저 쓴 글만으로는 지킨 것으로 보지 않는다
+  const wrote = messages.findLast(r => r.방향 === '발신')?.날짜 || '';
+  const [next] = [[promise, '약속한 연락일'], [reorder, '재주문 예정일']]
+    .filter(([d, why]) => d && d <= ctx.today && d > wrote && (!closed || why === '재주문 예정일'))
+    .sort(([a], [b]) => b.localeCompare(a));
+  const due = next && !messages.some((r, i) => i && handledAt(messages.slice(0, i), next)) ? next : undefined;
+  // 따로 약속한 연락은 견적에 온 답과 다른 일이다. 주문이 이 대화를 맡아도 이 줄은 남긴다(solio-studio-service.cjs의 brief)
+  g.promised = !!due;
   const pending = last.방향 === '수신';
   const days = (Date.parse(ctx.today) - Date.parse(last.날짜)) / 86400000;
+  // 접수 안내와 견적을 나눠 보낼 수 있다. 발신 횟수가 아닌 실제 후속 문구로 중복을 막는다. 재촉한 뒤에 다른 글을 더 보냈어도 재촉한 것이다.
+  // 새 견적을 적어 보냈으면 거기서부터 다시 센다. 그 글은 「다시 연락드립니다」로 시작했어도 재촉이 아니고, 앞 견적을 재촉한 것이 새 견적까지 재촉한 것은 아니다
+  const links = new Set(), talk = messages.map(r => {
+    const ours = r.방향 === '발신', news = ours ? quotesIn(r.내용).filter(link => !links.has(link)) : [];
+    news.forEach(link => links.add(link));
+    return { ours, day: r.날짜, text: r.내용, opens: news.length > 0 };
+  });
+  const nudged = nudgedOn(talk, talk.findLast(r => r.opens)?.day), reminded = !!nudged;
+  const fromMail = g.문의.every(r => ctx.mailProof?.has(r.문의번호));
+  const consentKey = fromMail ? 'sales_permission_' + hash(g.ref, name) : '';
+  const consentMark = fromMail ? hash(ctx.today, g.문의.map(r => ctx.mailProof.get(r.문의번호)), follow, due) : '';
+  const consented = fromMail && ctx.state?.[consentKey] === consentMark;
+  const agreed = consented || messages.some(r => r.동의 === '예');
+  if (refused || reminded || !agreed) hush(refused ? 'refused' : reminded ? 'chased' : '', nudged);
   const action = contactAction({
     intent, pending, days, refused, closed, due, scheduled:promise || reorder,
     cancelledCase:latest?.상태 === '취소' || follow?.상태 === '취소',
-    answered:messages.some(r => r.방향 === '발신'),
-    // 접수 안내와 견적을 나눠 보낼 수 있다. 발신 횟수가 아닌 실제 후속 문구로 중복을 막는다.
-    reminded:/다시\s*연락|재차\s*문의|검토해\s*보셨|앞서\s*보내\s*드린\s*안내에서\s*궁금한\s*점|^궁금하신\s*부분이\s*있으실까요[?？.!~\s]*$/.test(last.내용)
+    answered:messages.some(r => r.방향 === '발신'), reminded
   });
-  if (action === 'none') return;
-  const key = 'sales_lead_' + hash(g.ref, name);
-  const mark = hash('v2', question.날짜, question.내용, last.방향, last.날짜, last.내용, due);
-  const saved = ctx.state?.[key];
-  if (saved === mark || saved === hash(last.문의번호, last.날짜, last.내용, due)) return;
-  const handled = { id:'handled', label:'이 연락은 처리했어요', key, value:mark };
+  // 견적을 보낸 대화에 손님 글이 마지막으로 남아 있으면, 승낙이든 취소든 앱이 뜻을 정하지 않고 줄 하나를 세운다.
+  // 그 글을 주문이 이미 보여 주고 있을 때만 접는다(solio-studio-service.cjs의 takes)
+  const loose = action === 'none' && pending && ctx.offers?.get(g.ref)?.length > 0;
+  if (action === 'none' && !loose) return;
+  if (handledAt(messages, due)) return pending ? undefined : hush('handled', last.날짜);
+  const mark = markOf(messages, due), handled = { id:'handled', label:'이 연락은 처리했어요', key, value:mark };
+  if (loose) {
+    const heard = messages.slice(messages.findLastIndex(r => r.방향 === '발신') + 1).map(r => r.내용);
+    const said = heard.at(-1).replace(/https?:\/\/\S+|\S+@\S+|\d[\d -]{6,}\d/g, '').trim();
+    return { loose:heard.every(text => courtesy.test(text)) ? 'ack' : 'said', title:name + '님이 보낸 글 확인하기',
+      detail:'견적을 보낸 대화에 ' + last.날짜 + ' 글이 왔습니다. 원문을 읽고 주문에 적을 것이 있는지 확인하세요.' +
+        (said ? '\n온 글  ' + said.slice(0, 60) + (said.length > 60 ? '…' : '') : ''), choices:[handled] };
+  }
   const appointment = due ? due[1] + ' ' + due[0] : '';
   if (action === 'check') return {
     title:name + '님 문의 확인 필요',
@@ -345,14 +424,12 @@ function lead(g, ctx) {
     return {title,detail:summary,draft,outputs:[{name:'연락문.txt',bytes:draft},{name:'주문 정리.txt',bytes:summary}],
       label:'주문과 답장 저장',choices:[handled]};
   }
-  const mailOnly = !direct && g.문의.every(r => ctx.mailProof?.has(r.문의번호));
-  const consentKey = mailOnly ? 'sales_permission_' + hash(g.ref, name) : '';
-  const consentMark = mailOnly ? hash(ctx.today, g.문의.map(r => ctx.mailProof.get(r.문의번호)), follow, due) : '';
-  const confirmed = mailOnly && ctx.state?.[consentKey] === consentMark;
-  if (!confirmed && !messages.some(r => r.동의 === '예') && action !== 'reply') {
+  const mailOnly = !direct && fromMail;
+  if (!agreed && action !== 'reply') {
     if (mailOnly) return {
+      remind: action === 'remind' && 'ask',
       title: name + '님 재연락 동의 확인',
-      detail: last.날짜 + ' 메일입니다. 이 건에 대해 고객이 다시 연락받는 데 동의했는지 원문을 확인하세요. 확인은 오늘 이 대화에만 적용됩니다.',
+      detail: [appointment, last.날짜 + ' 메일입니다. 이 건에 대해 고객이 다시 연락받는 데 동의했는지 원문을 확인하세요. 확인은 오늘 이 대화에만 적용됩니다.'].filter(Boolean).join('\n'),
       choices: [{ id: 'consent', label: '재연락 동의를 직접 확인했어요', key: consentKey, value: consentMark },
         { id: 'skip', label: '이 건은 다시 연락하지 않기', key, value: mark }]
     };
@@ -374,10 +451,12 @@ function lead(g, ctx) {
   const draft = name + '님, 안녕하세요. ' + (ctx.canon?.brandName ? ctx.canon.brandName + '입니다. ' : '') +
     (known ? '문의해 주신 내용에 답변드립니다.' : direct ? subject + ' 관련 답변입니다.' : subject + ' 건으로 연락드립니다.') +
     '\n' + body + (!direct && follow?.안내자료 ? '\n참고 자료  ' + follow.안내자료 : '');
-  return { title: direct ? name + '님 문의에 답변이 필요합니다' : name + '님에게 다시 연락하기', detail, draft,
+  // remind는 답을 재촉하는 줄(ask면 재촉해도 되는지 묻는 줄), answer는 손님이 물은 것에 답하는 글이다. 견적을 보낸 대화면 그 주문이 이 둘을 맡는다
+  return { remind: action === 'remind', answer: direct && questionForm.test(question.내용) ? draft : '',
+    title: direct ? name + '님 문의에 답변이 필요합니다' : name + '님에게 다시 연락하기', detail, draft,
     outputs: [{ name: '연락문.txt', bytes: draft }], label: '연락문 저장',
     choices: [handled,
-      ...(confirmed ? [{ id: 'undoConsent', label: '재연락 동의 확인 취소', key: consentKey, value: null }] : [])] };
+      ...(mailOnly && consented ? [{ id: 'undoConsent', label: '재연락 동의 확인 취소', key: consentKey, value: null }] : [])] };
 }
 
 function build(ctx) {
@@ -389,20 +468,25 @@ function build(ctx) {
     const warning = (title, detail) => cards.push({ kind, id, title, detail, blocked: true });
     if (!tables[primary]) return warning(primary + ' 자료를 연결하세요', '사업자료.xlsx의 ' + primary + ' 시트에 자료를 채워 주세요.');
     const { result, error } = groups(tables, field, keys);
+    // 표를 읽지 못하면 어느 대화에도 문의 줄이 서지 않는다
+    if (error && kind === 'lead') ctx.loneAll = true;
     if (error) return warning(primary + ' 번호를 확인하세요', error);
     const start = cards.length;
     let noConsent = 0;
     for (const g of result.values()) {
       if (kind === 'lead' && !g.문의 && !g.후속) continue;
       if (kind === 'lead' && g.문의) conversations.set(g.ref, g);
-      if (kind === 'lead' && ctx.muted?.has(g.ref)) continue;
+      // 견적 비서가 맡은 대화라 카드는 만들지 않는다. 더 재촉하지 않을 대화인지는 그래도 본다(hush)
+      const muted = kind === 'lead' && ctx.muted?.has(g.ref);
       if (kind === 'balance') g.conversation = conversations.get(g.ref);
       const item = g.error ? g : run(g, ctx, helpers, quotes);
-      if (!item) continue;
+      // 자료가 어긋나 판단하지 못한 대화에도 문의 줄이 서지 않는다. 다시 연락해도 되는지 물을 자리가 없다
+      if (kind === 'lead' && item?.error) (ctx.lone ??= new Set()).add(g.ref);
+      if (!item || muted) continue;
       if (item.noConsent) { noConsent++; continue; }
       const card = item.error ? { title: primary + ' 확인 필요', detail: item.error, blocked: true } : item;
       const received=kind==='lead'&&g.문의?.filter(r=>r.방향==='수신').map(r=>r.날짜).sort().at(-1);
-      cards.push({ kind, id: id + '-' + hash(g.ref), ref:g.ref, received, ...card, detail: field + ' ' + g.ref + '\n' + card.detail });
+      cards.push({ kind, id: id + '-' + hash(g.ref), ref:g.ref, received, promised:g.promised, ...card, detail: field + ' ' + g.ref + '\n' + card.detail });
     }
     if (noConsent) warning('재연락 대상에서 제외했습니다', '재연락 동의를 확인하지 못한 ' + noConsent + '건은 연락문을 만들지 않았습니다.');
     if (cards.length === start) warning(primary + ' 확인 결과', !tables[primary].length ?
@@ -414,4 +498,4 @@ function build(ctx) {
   return cards;
 }
 
-module.exports = { schemas, guide, build, contactAction };
+module.exports = { schemas, guide, build, contactAction, declines, nudgedOn };

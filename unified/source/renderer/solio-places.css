@@ -55,13 +55,18 @@
 #portal-entry .room-more::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--pl-row) content-box}
 #portal-entry .room-more::-webkit-scrollbar-button{display:none}
 #portal-entry .orb-stage .room-more.scrolled{-webkit-mask-image:none;mask-image:none}
-#portal-entry :is(.room-more,.room-shop) .mo-list{list-style:none;max-width:720px;margin:0;padding:0;border-top:1px solid var(--pl-row)}
-#portal-entry :is(.room-more,.room-shop) .mo-list li{border-bottom:1px solid var(--pl-row)}
-#portal-entry :is(.room-more,.room-shop) .mo-row{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;width:calc(100% + 28px);margin:0 -14px;padding:17px 14px 18px;border:0;border-radius:8px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;transition:background .15s}
+/* 사무실 발치와 내 가게 「더 손보기」의 줄. 두 칸씩 서고, 홀수로 끝나면 마지막 줄이 두 칸을 다 쓴다.
+   한 줄에 하나씩 크게 서던 때는 곁가지 메뉴가 본문(봇 여섯)보다 길어 그쪽이 먼저 읽혔다(12-23) */
+#portal-entry :is(.room-more,.room-shop) .mo-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;list-style:none;max-width:720px;margin:0;padding:0;border-top:1px solid var(--pl-row)}
+#portal-entry :is(.room-more,.room-shop) .mo-list li{min-width:0;border-bottom:1px solid var(--pl-row)}
+#portal-entry :is(.room-more,.room-shop) .mo-list li:last-child:nth-child(odd){grid-column:1/-1}
+#portal-entry :is(.room-more,.room-shop) .mo-row{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:calc(100% + 28px);height:100%;margin:0 -14px;padding:12px 14px 13px;border:0;border-radius:8px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;transition:background .15s}
+/* 나란히 선 두 줄은 설명이 한쪽만 두 줄로 내려가도 이름이 같은 높이에 선다 */
+#portal-entry :is(.room-more,.room-shop) .mo-row>span{align-self:start}
 #portal-entry :is(.room-more,.room-shop) .mo-row:hover{background:var(--pl-hov)}
 #portal-entry :is(.room-more,.room-shop) .mo-row:focus-visible{outline:2px solid var(--pl-ink);outline-offset:-2px}
-#portal-entry :is(.room-more,.room-shop) .mo-row b{display:block;font-size:19px;font-weight:700;line-height:1.35;letter-spacing:-.03em}
-#portal-entry :is(.room-more,.room-shop) .mo-row small{display:block;margin-top:3px;font-size:14px;line-height:1.5;color:var(--pl-mute)}
+#portal-entry :is(.room-more,.room-shop) .mo-row b{display:block;font-size:16px;font-weight:700;line-height:1.35;letter-spacing:-.02em}
+#portal-entry :is(.room-more,.room-shop) .mo-row small{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--pl-mute)}
 #portal-entry .room-more .mo-row.new small{font-weight:600;color:var(--pl-ink)}
 #portal-entry .room-more .mo-row kbd{font:600 12px/1 'Inter Tight',var(--orb-sans);letter-spacing:.02em;color:var(--pl-mute)}
 #portal-entry :is(.room-more,.room-shop) .mo-chev{width:6px;height:10px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--pl-mute)}
@@ -98,15 +103,18 @@
 #portal-entry .sh-h{font-size:19px;font-weight:700;line-height:1.35;letter-spacing:-.03em}
 #portal-entry .sh-h small{margin-left:6px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--pl-mute)}
 #portal-entry .sh-act{appearance:none;flex:none;height:32px;margin:0;padding:0 12px;border:1px solid var(--pl-row);border-radius:6px;background:none;font:600 13px/1 var(--orb-sans);color:var(--pl-ink);cursor:pointer;transition:background .15s,border-color .15s}
+#portal-entry .sh-acts{display:flex;flex:none;gap:8px}
 #portal-entry .sh-act:hover{border-color:var(--pl-mute);background:var(--pl-hov)}
 /* 줄 끝의 작은 단추(지원사업 찾기의 「사무실에서 바꾸기」). 글과 같은 줄에 서고, 누를 수 있는 것은 굵기와 색으로 보인다 */
 #portal-entry .sh-lnk{appearance:none;display:inline;margin:0 0 0 4px;padding:1px 4px;border:0;border-radius:4px;background:none;font:600 14px/1.65 var(--orb-sans);letter-spacing:-.01em;color:var(--pl-ink);cursor:pointer}
 #portal-entry .sh-lnk:hover{color:var(--pl-mute)}
+/* 줄 끝의 단추는 누를 자리만큼 안쪽으로 밀리므로 그만큼 내밀어, 위아래 줄의 값과 오른쪽 끝을 맞춘다 */
+#portal-entry .sh-dl dd>.sh-lnk:last-child{margin-right:-4px}
 /* 줄 수를 자르는 칸(overflow:hidden) 안에 서므로 초점 테두리를 단추 안쪽에 그린다(카본 검수 F6) */
 #portal-entry .sh-lnk:focus-visible{outline:2px solid var(--pl-ink);outline-offset:-2px}
 #portal-entry .sh-dl>div{display:grid;grid-template-columns:136px minmax(0,1fr);gap:20px;align-items:baseline;padding:13px 0 14px;border-bottom:1px solid var(--pl-line)}
 #portal-entry .sh-dl dt{font-size:14px;line-height:1.5;color:var(--pl-mute)}
-#portal-entry .sh-dl dd{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;font-size:16px;line-height:1.65;letter-spacing:-.01em;white-space:pre-line;overflow-wrap:anywhere;text-wrap:pretty}
+#portal-entry .sh-dl dd{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-right:-4px;padding-right:4px;font-size:16px;line-height:1.65;letter-spacing:-.01em;white-space:pre-line;overflow-wrap:anywhere;text-wrap:pretty}
 #portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl>div{grid-template-columns:minmax(min(50%,12em),1fr) minmax(0,auto)}
 #portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl dt{overflow-wrap:anywhere;font-size:16px;font-weight:600;letter-spacing:-.02em;color:var(--pl-ink)}
 #portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl dd{font-size:14px;color:var(--pl-mute);text-align:right}
@@ -231,7 +239,7 @@
   #portal-entry .orb-stage[data-places] .place-line{top:calc(var(--pl-t) + 86px)}
   #portal-entry .orb-stage[data-places] .office-subnav{left:5px;right:5px;top:calc(var(--pl-t) + 94px)}
   #portal-entry .orb-stage .room-more:not([hidden]){padding:0}
-  #portal-entry :is(.room-more,.room-shop) .mo-row b{font-size:18px}
+  #portal-entry :is(.room-more,.room-shop) .mo-list{grid-template-columns:minmax(0,1fr)}
   /* 내 가게: 차례는 걷고 한 줄로 읽는다 */
   #portal-entry .orb-stage .room-shop:not([hidden]){padding:28px var(--pl-pad) 56px}
   #portal-entry .sh{grid-template-columns:minmax(0,1fr);gap:0}

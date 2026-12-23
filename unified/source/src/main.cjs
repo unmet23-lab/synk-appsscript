@@ -1128,11 +1128,16 @@ const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','ren
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
 let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null;
-// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 3판). 개발판에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
+// 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 4판). Windows x64에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
+// 받아쓰기 파일(solio-call-stt.cjs)은 휴대폰의 녹음 폴더를 처음 찾았을 때 한 번 받고, 녹음은 앱에 동봉한 FFmpeg로 푼다.
 // 꺼져 있으면 그 계정이 전에 받아쓴 장부를 지운다. 이 PC 밖으로는 아무것도 보내지 않는다
+function phoneCallStt(){
+  const {createKit,createTranscriber}=require('./solio-call-stt.cjs'),ff=solioShortformFfmpeg();
+  return createTranscriber({kit:createKit({dir:path.join(app.getPath('userData'),'SolioCallStt')}),ffmpeg:{path:ff.ffmpegPath,sha256:ff.pins?.ffmpeg},topics:require('./solio-phone-calls.cjs').askedTopics});
+}
 function phoneCalls(){
   return phoneCallsService??=require('./solio-phone-calls.cjs').createPhoneCalls({userData:app.getPath('userData'),getAuthState:accountStatus,
-    enabled:()=>!packaged,onChanged:()=>sendDesktop('synk:solio-calls-changed')});
+    stt:phoneCallStt(),enabled:()=>process.platform==='win32'&&process.arch==='x64',onChanged:()=>sendDesktop('synk:solio-calls-changed')});
 }
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
@@ -1165,7 +1170,7 @@ function solioOps(){
       if(!live()||picked.canceled||!picked.filePaths[0])return null;
       if(action==='export')return {path:picked.filePaths[0]};
       const response=await dialog.showMessageBox(window,{type:'question',buttons:['취소','연결하기'],cancelId:0,defaultId:0,
-        message:'이 폴더를 현재 계정의 사업 점검에 사용할까요?',
+        message:'이 폴더를 이 계정의 가게 업무에 연결할까요?',
         detail:picked.filePaths[0]+'\n지정된 업무 표와 납품, 원본, 메일, 증빙, 카드, 가게 폴더를 읽고 결과를 별도 폴더에 저장합니다. 고객에게 직접 발송하지 않습니다.',
         checkboxLabel:'등록한 공개 홈페이지와 가게의 예약 및 문의 링크에 접속해 모바일 연결 상태도 확인',checkboxChecked:false});
       return live()&&response.response===1?{path:picked.filePaths[0],online:response.checkboxChecked}:null;

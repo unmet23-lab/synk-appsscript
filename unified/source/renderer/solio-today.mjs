@@ -123,7 +123,7 @@ function rowOf(snapshot, g, fact, now, checking) {
       // 계정 여럿 가운데 다 쓴 계정이 있으면 가장 좋은 계정 하나가 아니라 합친 몫을 쓴다. 「100% 남음」이 10개 가운데 7개를 다 쓴 것을 가렸다
       // (11-20 유호님 「너무 엉망이야」, 솔리오 구독 비서 설계 검토 D5). 끝 칸은 가장 먼저 다시 열리는 계정이다
       const pool = facts.share, first = g.out[0], stuck = g.out.some(a => a.focus === 'session') ? '개 막힘' : '개 다 씀';
-      Object.assign(row, { sub: '계정 ' + count + '개 · ' + g.out.length + stuck, val: '합쳐서 ' + pool + '% 남음', gauge: pool, when: first.unblock ? shortWhen(first.unblock, now) + '에 ' + first.name + ' 열림' : '', urgent: true });
+      Object.assign(row, { sub: '계정 ' + count + '개, ' + g.out.length + stuck, val: '합쳐서 ' + pool + '% 남음', gauge: pool, when: first.unblock ? shortWhen(first.unblock, now) + '에 ' + first.name + ' 열림' : '', urgent: true });
       row.spoken = first.unblock ? spokenWhen(first.unblock, now) + '에 ' + first.name + ' 다시 열림' : '';
     } else if (best && best.g && !best.projected && (best.state === 'ok' || best.state === 'low')) {
       const at = best.g.resetsAt;
@@ -131,7 +131,7 @@ function rowOf(snapshot, g, fact, now, checking) {
       row.spoken = at ? spokenWhen(at, now) + ' 초기화' : '';
     } else if (g.projected.length) {
       // 다시 찼을 계정이 있어도 다 쓴 계정 수는 작은 글에 함께 쓴다. 계정판의 「다 쓴 n개」와 같은 사실이다(Fable 최종 solio-subs-accounts-20261124 F4)
-      if (count >= 2 && g.out.length) row.sub = '계정 ' + count + '개 · ' + g.out.length + (g.out.some(a => a.focus === 'session') ? '개 막힘' : '개 다 씀');
+      if (count >= 2 && g.out.length) row.sub = '계정 ' + count + '개, ' + g.out.length + (g.out.some(a => a.focus === 'session') ? '개 막힘' : '개 다 씀');
       Object.assign(row, { val: '다시 찼을 것', when: checking ? '다시 읽고 있습니다' : '다시 읽으면 확인됩니다' });
     } else if (g.login.length) {
       Object.assign(row, { val: '다시 로그인', when: '계정 관리에서 다시 로그인합니다' });
@@ -155,7 +155,7 @@ function rowOf(snapshot, g, fact, now, checking) {
       const pct = allot?.credits > 0 ? Math.max(0, Math.min(100, Math.floor((b.value / allot.credits) * 100))) : null;
       row.val = pct === null ? fmt(b.value) + ' 크레딧' : pct + '% 남음';
       row.gauge = pct;
-      row.when = [pct === null ? '' : fmt(b.value) + ' / ' + fmt(allot.credits) + ' 크레딧', billText].filter(Boolean).join(' · ');
+      row.when = [pct === null ? '' : fmt(b.value) + ' / ' + fmt(allot.credits) + ' 크레딧', billText].filter(Boolean).join(', ');
       row.urgent = a.state === 'low';
     } else {
       row.val = a?.state === 'login' ? '다시 로그인' : a?.state === 'error' ? '못 읽음' : a?.state === 'unknown' ? '읽기 전' : '직접 기록';
@@ -263,10 +263,10 @@ function costLine(snapshot, g, now) {
   // 가족 공유와 무료도 금액을 아는 계정으로 센다. 금액을 모르는 계정이 섞이면 그 사실을 남긴다(검수 A3)
   const part = missing ? '계정 ' + rows.length + '개 가운데 ' + (rows.length - missing) + '개의 금액만 압니다' : '';
   const away = awayIn ? '이 PC에 없는 계정 포함' : '';
-  if (!known) return family || free ? { val: family && free ? '가족 공유 · 무료' : family ? '가족 공유' : '무료', note: [part, away].filter(Boolean).join(' · '), bill } : null;
+  if (!known) return family || free ? { val: family && free ? '가족 공유, 무료' : family ? '가족 공유' : '무료', note: [part, away].filter(Boolean).join(', '), bill } : null;
   // 공식 요금으로 채운 계정이 일부뿐이면 그 수를 적는다. 넣은 금액까지 공식 요금처럼 읽히지 않게 한다(최종 검수 F3)
   const notes = [official ? (official === known ? '공식 요금' : '공식 요금 ' + official + '개') : '', family ? '가족 공유 ' + family + '개' : '', free ? '무료 ' + free + '개' : '', part, away].filter(Boolean);
-  return { val: '월 ' + (approx ? '약 ' : '') + fmt(krw) + '원', note: notes.join(' · '), bill };
+  return { val: '월 ' + (approx ? '약 ' : '') + fmt(krw) + '원', note: notes.join(', '), bill };
 }
 
 function moreOf(snapshot, g, fact, now) {

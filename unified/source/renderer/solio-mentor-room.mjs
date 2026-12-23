@@ -126,7 +126,7 @@ export function createSolioMentorRoom({ api = null, changed = () => {}, now = ()
           // 목록에 따로 서지 않은 추가 가림(본문에서 못 찾음 · 자동 검출이나 다른 추가 가림과 겹쳐 함께 가림)도 까닭과 함께 보이고 뺄 수 있게 한다
           ...draft.extraMasks.filter(x => !r.detections.some(d => d.kind === 'extra' && d.original === x)).map(x => {
             const info = (r.extraMasks || []).find(e => e.phrase === x.trim()) || { matched: false, overlapped: false };
-            const why = !info.matched ? '본문에서 찾지 못했습니다(띄어쓰기·대소문자 확인)' : info.overlapped ? '자동 검출과 함께 가렸습니다' : '다른 더 가릴 말과 함께 가렸습니다';
+            const why = !info.matched ? '본문에서 찾지 못했습니다(띄어쓰기와 대소문자 확인)' : info.overlapped ? '자동 검출과 함께 가렸습니다' : '다른 더 가릴 말과 함께 가렸습니다';
             return { id: 'extra:' + x, label: '가림', original: x, token: info.matched ? '함께 가림' : '찾지 못함', masked: info.matched, count: 0, matched: info.matched, overlapped: info.overlapped,
               warn: why, extra: true, act: { label: '추가 가림 빼기', act: 'unextra', arg: x } };
           })],
@@ -142,7 +142,7 @@ export function createSolioMentorRoom({ api = null, changed = () => {}, now = ()
           { n: '②', name: '가림을 푼 칸', value: r.unmaskedFields.length ? r.unmaskedFields.map(f => `${f.field}: ${f.value}`).join('\n') : '없음' },
           { n: '③', name: '의뢰 제목', value: r.title },
           { n: '④', name: '질문', value: r.question },
-          { n: '⑤', name: '다시 배정', value: r.allowReassign ? '첫 멘토가 맡지 못하면 다른 멘토에게 다시 배정' : '다시 배정하지 않고 취소 · 전액 환불' },
+          { n: '⑤', name: '다시 배정', value: r.allowReassign ? '첫 멘토가 맡지 못하면 다른 멘토에게 다시 배정' : '다시 배정하지 않고 취소한 뒤 전액 환불' },
         ],
         edit: { label: '돌아가 고치기', act: 'prev' },
         consent: { lines: [CONSENT_TEXT.sends, CONSENT_TEXT.notSent, CONSENT_TEXT.retention, CONSENT_TEXT.reassign, CONSENT_TEXT.price, CONSENT_TEXT.once],

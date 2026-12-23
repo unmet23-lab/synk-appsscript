@@ -1,203 +1,265 @@
 'use strict';
+// 확정한 뒤에 견적과 달라지는 일: 일부만 먼저 건네기, 남은 것 하지 않기, 일부 돌려주기, 한 번에 받은 돈 나눠 적기,
+// 재료 주문과 받기, 손님별 월말 정산. 돈을 보내거나 주문을 넣지 않는다. 사장님이 한 일을 적고 셈만 맞춘다
+const {randomBytes}=require('node:crypto');
 const {validDay}=require('./solio-order-shop.cjs');
-const {quantity}=require('./solio-studio-production.cjs');
-const check=(ok,msg='입력값과 최신 주문을 확인하세요.')=>{if(!ok)throw Error(msg);};
+const {hash}=require('./solio-ops-sources.cjs');
+const {quantity,measure}=require('./solio-studio-production.cjs');
+const check=(ok,msg='적은 값과 최신 주문을 다시 확인해 주세요.')=>{if(!ok)throw Error(msg);};
 const money=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e12;
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const day=d=>typeof d==='string'&&d>='2000-01-01'&&validDay(d);
-const rec=(data,o)=>require('./solio-studio-flow.cjs').record(data,o);
-const reason=v=>typeof v==='string'&&v.trim()&&v.length<=80&&!/[<>]/.test(v)&&!require('./solio-studio-orders.cjs').contact(v);
-function risk(input,amount){
-  if(!input)return null;
-  const {spent,recovered}=input;
-  check(money(spent)&&money(recovered)&&recovered<=spent,'회수 가능액은 이미 쓴 비용 이내로 적어 주세요.');
-  const cost=spent-recovered;
-  return {cost,loss:Math.max(0,cost-amount)};
-}
-module.exports={risk};
+const total=(list,f)=>list.reduce((n,x)=>n+f(x),0);
+const flow=()=>require('./solio-studio-flow.cjs');
+const rec=(data,o)=>flow().record(data,o);
+const word=v=>typeof v==='string'&&!!v.trim()&&v.length<=80&&!/[<>]/.test(v)&&!require('./solio-studio-orders.cjs').contact(v);
 
-const products=o=>o.lines?o.lines.filter(x=>!x.fee):[o];
+// 품목마다 몇 개를 건넸고 몇 개가 남았나. 남은 것을 하지 않기로 한 주문(closed)은 건넨 것만 센다
 function goods(o,r){
-  return products(o).map(({item,count,price},i)=>{
-    const sent=r.delivered&&!r.closed?count:(r.parts||[]).reduce((n,x)=>n+x.qty[i],0);
-    check(Number.isSafeInteger(sent)&&sent>=0&&sent<=count,'납품 수량 기록을 확인하세요.');
+  return flow().goods(o).map(({item,count,price},i)=>{
+    const sent=r.delivered&&!r.closed?count:total(r.parts||[],x=>x.qty[i]);
+    check(Number.isSafeInteger(sent)&&sent>=0&&sent<=count,'건넨 수량 기록을 확인해 주세요.');
     return {item,count,price,left:count-sent};
   });
 }
+// 이 주문으로 실제로 만드는 것. 남은 것을 하지 않기로 했으면 건넨 만큼이다
+const made=(o,r)=>r.closed?goods(o,r).map(({left,...g})=>({...g,count:g.count-left})).filter(g=>g.count):flow().goods(o);
+// 일부를 먼저 건넨 주문의 남은 일. 남은 품목과 수량, 다음에 건네기로 한 때만 담는다
 function remaining(o,r){
   if(!r.parts?.length||r.delivered)return o;
-  const lines=goods(o,r).filter(g=>g.left).map(g=>({...g,count:g.left}));
-  return {...o,...r.nextVisit,lines,count:lines.reduce((n,x)=>n+x.count,0)};
+  const lines=goods(o,r).filter(g=>g.left).map(g=>({item:g.item,price:g.price,count:g.left}));
+  return {...o,...r.nextVisit,item:lines[0].item,lines,count:total(lines,l=>l.count)};
 }
+// 날마다의 제작 한도에 넣을 수량. 건넨 부분은 건넨 날에(actual), 남은 것은 다음 약속에 센다. 건넨 시각은 알지 못한다
 function schedule(o,r){
   if(!o.confirmed)return [o];
   if(!r.parts?.length)return [r.delivered&&r.done&&r.done!==o.date?{...o,date:r.done,time:''}:o];
-  const visits=r.parts.map((x,i)=>({id:o.id+'-visit-'+i,date:x.date,time:'',count:x.qty.reduce((a,b)=>a+b,0),confirmed:true,actual:true}));
+  const visits=r.parts.map((x,i)=>({id:o.id+'-visit-'+i,date:x.date,time:'',count:total(x.qty,n=>n),confirmed:true,actual:true}));
   if(!r.delivered)visits.push(remaining(o,r));
   return visits;
 }
+// 돌려받은 수량의 값(급행료까지). 여러 번에 나눠 돌려드려도 반올림이 쌓이지 않게 언제나 모두 합쳐 셈한다
+const back=(o,rows)=>Math.round(total(rows,x=>flow().goods(o).find(l=>l.item===x.item).price*x.qty)*(100+(o.rate||0))/100);
+// 이번 환불(v)로 돌려드릴 수 있는 가장 큰 돈은 그 물건의 값이다. 앞서 덜 돌려드린 것은 그렇게 끝난 일이라 이번으로 넘기지 않는다.
+// 급행료가 붙어 원 단위로 떨어지지 않으면 앞의 것까지 합친 값의 반올림 차이로 나눈다. 그래서 하나씩 모두 돌려드려도 끝전까지 맞는다
+const backMost=(o,past,v)=>back(o,[...past,v])-back(o,past);
+// 이 품목을 모두 n개까지 건넨 날
+function given(o,r,item,n){
+  const i=flow().goods(o).findIndex(l=>l.item===item);
+  let sum=0;
+  return (r.parts||[]).find(x=>(sum+=x.qty[i])>=n)?.date||r.done;
+}
+// 건넨 것 가운데 아직 돌려주지 않은 수량과 한 개의 값(급행료까지)
+function returnable(o,r){
+  return goods(o,r).map(g=>({item:g.item,price:back(o,[{item:g.item,qty:1}]),qty:g.count-g.left-total((r.returns||[]).filter(x=>x.item===g.item),x=>x.qty)})).filter(g=>g.qty>0);
+}
 function part(ctx,data,o,r,v){
   const g=goods(o,r);
-  check(!r.delivered&&day(v.date)&&v.date<=ctx.today&&(!r.parts?.length||v.date>=r.parts.at(-1).date),'실제 전달일을 이전 전달일부터 오늘까지로 확인하세요.');
-  check(Array.isArray(v.qty)&&v.qty.length===g.length&&g.every((t,i)=>Number.isInteger(v.qty[i])&&v.qty[i]>=0&&v.qty[i]<=t.left),'품목별 남은 수량 이내로 적어 주세요.');
-  check(v.qty.some(Boolean)&&g.some((t,i)=>t.left>v.qty[i]),'전부 전달한 경우 납품 완료를 사용하세요.');
-  check(day(v.nextDate)&&v.nextDate>=v.date&&typeof v.nextTime==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.nextTime),'다음 전달 일정을 확인하세요.');
+  check(!r.delivered&&day(v.date)&&v.date<=ctx.today&&(!r.parts?.length||v.date>=r.parts.at(-1).date),'건넨 날을 앞서 건넨 날과 오늘 사이로 적어 주세요.');
+  check(Array.isArray(v.qty)&&v.qty.length===g.length&&g.every((t,i)=>Number.isInteger(v.qty[i])&&v.qty[i]>=0&&v.qty[i]<=t.left),'건넨 수량을 남은 수량 안에서 적어 주세요.');
+  check(v.qty.some(Boolean),'이번에 건넨 수량을 적어 주세요.');
+  check(g.some((t,i)=>t.left>v.qty[i]),'남은 것을 모두 건넸으면 다 건넨 것으로 적어 주세요.');
+  check(day(v.nextDate)&&v.nextDate>=v.date&&typeof v.nextTime==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v.nextTime),'남은 것을 건넬 날짜와 시각을 적어 주세요.');
   const prior=r.nextVisit||o;
   (r.parts??=[]).push({date:v.date,qty:[...v.qty]});
   r.nextVisit={date:v.nextDate,time:v.nextTime};
-  if(prior.date!==v.nextDate||prior.time!==v.nextTime){
-    const all=data.orders.flatMap(t=>schedule(t,o===t?r:rec(data,t)));
-    const {reason}=require('./solio-studio-orders.cjs').availability(ctx,all,remaining(o,r),false);
-    check(!reason,reason);
-  }
+  if(prior.date===v.nextDate&&prior.time===v.nextTime)return;
+  // 만들던 주문의 나머지라 준비시간은 새로 재지 않는다. 쉬는 날과 영업시간, 그날의 제작 한도만 본다
+  const all=data.orders.flatMap(t=>schedule(t,o===t?r:rec(data,t)));
+  const {reason}=require('./solio-studio-orders.cjs').availability(ctx,all,remaining(o,r),false,true);
+  check(!reason,reason);
 }
+// 다 건넸다고 적거나(correct 아님) 건넨 날을 고칠 때, 나눠 건넨 기록의 마지막 줄도 함께 맞춘다
 function finish(o,r,date,correct){
   if(!r.parts?.length)return;
   if(correct){
-    check(!r.closed&&date>=r.parts.at(-2).date&&!r.returns?.length,'남은 주문 종료나 환불 기록, 앞선 납품일을 확인하세요.');
+    check(!r.closed&&date>=r.parts.at(-2).date&&!r.returns?.length,'앞서 건넨 날보다 이르거나, 이미 정산을 마친 주문입니다.');
     r.parts.at(-1).date=date;
-  }else{
-    check(date>=r.parts.at(-1).date,'마지막 부분 납품일보다 이른 날짜입니다.');
-    // A delivery entered late can precede a refund already recorded in the ledger.
-    if(r.returns)r.returns=r.returns.map(x=>({...x,afterDelivery:x.date>date}));
-    r.parts.push({date,qty:goods(o,r).map(t=>t.left)});
-    delete r.nextVisit;
+    return;
   }
+  check(date>=r.parts.at(-1).date,'앞서 일부를 건넨 날보다 이른 날짜입니다.');
+  // 늦게 적은 전달은 이미 적어 둔 환불보다 앞선 날일 수 있다
+  if(r.returns)r.returns=r.returns.map(x=>({...x,afterDelivery:x.date>date}));
+  r.parts.push({date,qty:goods(o,r).map(t=>t.left)});
+  delete r.nextVisit;
 }
-Object.assign(module.exports,{goods,remaining,schedule,part,finish});
 
-function reference(d,raw){
-  check(typeof raw==='string'&&/^[a-z0-9-]{1,40}$/i.test(raw),'거래 번호는 영문, 숫자와 하이픈으로 40자까지 적어 주세요.');
+// 같은 입금이나 환불을 두 번 적지 않게 번호로 가린다. 번호는 화면이 먼저 채워 둔다
+function reference(d,raw,write=true){
+  check(typeof raw==='string'&&/^[a-z0-9-]{1,40}$/i.test(raw),'번호는 영문, 숫자, 하이픈으로 40자까지 적어 주세요.');
   const ref=raw.toUpperCase();
-  check(!(d.references||[]).includes(ref),'이미 기록한 거래 번호입니다.');
-  (d.references??=[]).push(ref);
+  check(!(d.references||[]).includes(ref),'이미 적은 번호입니다. 같은 일을 두 번 적는 것이 아닌지 확인해 주세요.');
+  if(write)(d.references??=[]).push(ref);
   return ref;
 }
+// 돈은 날짜 차례로만 적는다. 앞선 날의 환불을 빠뜨렸으면, 뒤의 것이 바로 앞에 적은 일일 때만 되돌리고 차례대로 적을 수 있다.
+// 그 밖에는 마지막으로 돈이 오간 날로 적고 실제 날은 까닭에 남긴다
+function dated(ctx,data,r,date){
+  check(day(date)&&date<=ctx.today&&(!r.received||date>=r.received)&&(!data.daily.finance?.base||date>=data.daily.finance.base.date),
+    '돌려드린 날은 마지막으로 돈을 받거나 돌려드린 날, 잔고 기준일보다 앞일 수 없습니다. 실제로 더 앞선 날이었다면 까닭에 그날을 적어 주세요.');
+}
 function post(ctx,data,o,r,{amount,date,op,ref,why},now){
-  check(money(r.paid)&&money(amount)&&amount<=r.paid,'실제 받은 금액과 반환액을 확인하세요.');
-  check(day(date)&&date<=ctx.today&&(!r.received||date>=r.received)&&
-    (!data.daily.finance?.base||date>=data.daily.finance.base.date),'직전 입금과 잔고 기준일 이후 날짜를 확인하세요.');
+  check(money(r.paid)&&money(amount)&&amount<=r.paid,'받은 돈과 돌려드린 돈을 확인해 주세요.');
+  dated(ctx,data,r,date);
   const before=r.paid;
   if(amount){
     require('./solio-daily-ledger.cjs').cash(data.daily,o.id,date,-amount);
     r.received=date;
     r.paid-=amount;
   }
-  (r.history??=[]).push({op,before,after:r.paid,date,at:now,reason:why,ref});
+  r.history=[...(r.history||[]),{op,before,after:r.paid,date,at:now,reason:why,ref}];
   data.extended=true;
 }
 function settle(ctx,data,o,r,v,now){
-  check(o.confirmed&&!o.pending&&v.approved===true&&reason(v.reason),'변경안과 정산 상태를 확인하고 사유를 80자 이내로 적으세요.');
-  const why=v.reason.trim(),net=r.net??o.amount;
+  check(o.confirmed&&v.approved===true);
+  check(!o.pending,'바꾸는 중인 조건이 있습니다. 변경안을 먼저 정한 뒤 적어 주세요.');
+  check(word(v.reason),'까닭을 연락처 없이 80자 안으로 적어 주세요.');
+  const why=v.reason.trim(),net=flow().worth(o,r);
   if(v.op==='closeRest'){
-    check(!r.delivered&&r.parts?.length&&money(r.paid)&&money(v.amount)&&v.amount<=net&&
-      v.refund===Math.max(0,r.paid-v.amount),'합의한 최종 금액과 초과 입금 반환액을 대조하세요.');
+    check(!r.delivered&&r.parts?.length,'일부를 건넨 주문만 남은 것을 하지 않기로 할 수 있습니다.');
+    check(money(r.paid),'받은 돈을 먼저 적어 주세요.');
+    check(money(v.amount)&&v.amount<=net,'건넨 만큼 받기로 한 금액을 지금 주문 금액 안에서 적어 주세요.');
+    check(v.refund===Math.max(0,r.paid-v.amount),'더 받은 돈을 돌려드렸는지 확인해 주세요.');
     post(ctx,data,o,r,{amount:v.refund,date:ctx.today,op:v.op,why},now);
     r.closed={date:ctx.today,amount:v.amount,refund:v.refund,reason:why};
     r.net=v.amount;r.done=ctx.today;r.delivered=true;delete r.nextVisit;
   }else{
-    const line=goods(o,r).find(l=>l.item===v.item);
-    const returned=(r.returns||[]).filter(x=>x.item===v.item);
-    check(line&&Number.isInteger(v.qty)&&v.qty>0&&v.qty+returned.reduce((s,x)=>s+x.qty,0)<=line.count-line.left,
-      '실제로 전달한 상품에서 앞서 환불한 수량을 빼고 확인하세요.');
-    const max=Math.round(line.price*v.qty*(100+(o.rate||0))/100);
-    check(money(v.amount)&&v.amount>0&&v.amount<=Math.min(net,max)&&day(v.date)&&v.date>=(r.done||r.parts.at(-1).date),
-      '실제 전달 이후의 환불일과 해당 수량의 금액을 확인하세요.');
+    const line=returnable(o,r).find(l=>l.item===v.item);
+    check(line&&Number.isInteger(v.qty)&&v.qty>0&&v.qty<=line.qty,'실제로 건넨 수량 안에서 적어 주세요. 앞서 돌려드린 수량은 뺍니다.');
+    const past=r.returns||[],max=Math.min(net,backMost(o,past,v));
+    check(money(v.amount)&&v.amount>0&&v.amount<=max,'돌려드린 돈은 '+won(max)+'까지 적을 수 있습니다.');
+    dated(ctx,data,r,v.date);
+    // 앞서 적은 환불은 모두 이날까지의 것이라, 그것까지 합친 수량을 건넨 날과 견준다
+    check(v.date>=given(o,r,v.item,total(past.filter(x=>x.item===v.item),x=>x.qty)+v.qty),'돌려드린 날은 그 물건을 건넨 날 뒤여야 합니다.');
     const ref=reference(data.daily,v.ref);
     post(ctx,data,o,r,{amount:v.amount,date:v.date,op:v.op,ref,why},now);
-    (r.returns??=[]).push({qty:v.qty,item:v.item,amount:v.amount,date:v.date,ref,reason:why,afterDelivery:!!r.delivered});
+    r.returns=[...(r.returns||[]),{qty:v.qty,item:v.item,amount:v.amount,date:v.date,ref,reason:why,afterDelivery:!!r.delivered&&v.date>=r.done}];
     r.net=net-v.amount;
   }
   if(r.net===r.paid)r.due='';
 }
+// 값을 내린 변경안을 확정할 때, 새 금액보다 더 받은 돈을 실제로 돌려준 것까지 함께 적는다
 function excess(ctx,data,o,r,v,amount,now){
-  check(v.excess===amount&&v.refundChecked===true,'이미 받은 금액보다 적습니다. 실제 초과 입금 반환액을 대조하세요.');
+  check(v.excess===amount&&v.refundChecked===true,'새 금액보다 '+won(amount)+' 더 받았습니다. 돌려드린 뒤에 확정해 주세요.');
   const ref=reference(data.daily,v.ref);
-  post(ctx,data,o,r,{amount,date:ctx.today,op:'excess',ref,why:'변경 견적 초과 입금 반환'},now);
+  post(ctx,data,o,r,{amount,date:ctx.today,op:'excess',ref,why:'바꾼 금액보다 더 받은 돈'},now);
 }
-Object.assign(module.exports,{settle,excess});
 
+// 조건을 바꾸거나 취소하기 전에, 이미 쓴 돈에서 돌려받지 못하는 만큼을 견주어 본다. 위약금으로 매기지 않는다
+function risk(input,amount){
+  if(!input)return null;
+  const {spent,recovered}=input;
+  check(money(spent)&&money(recovered),'이미 쓴 돈과 돌려받을 수 있는 돈을 적어 주세요. 없으면 0입니다.');
+  check(recovered<=spent,'돌려받을 수 있는 돈이 이미 쓴 돈보다 많습니다.');
+  const cost=spent-recovered;
+  return {cost,loss:Math.max(0,cost-amount)};
+}
+// 몇 개부터는 깎아 준다는 조건. 수량을 줄이면 원래 단가로 돌아간다
 function tier(item,input,prior){
   const v=input===undefined?prior:input;
   if(v==null)return null;
-  check(Number.isInteger(v.min)&&v.min>=2&&v.min<=999&&money(v.regular)&&v.regular<=1e9&&
-    money(v.sale)&&v.sale>0&&v.sale<v.regular,'할인 기준 수량, 정상가와 할인 단가를 확인하세요.');
+  check(Number.isInteger(v.min)&&v.min>=2&&v.min<=999&&money(v.regular)&&v.regular<=1e9&&money(v.sale)&&v.sale>0&&v.sale<v.regular,
+    '몇 개부터 깎아 줄지와 깎은 단가를 확인해 주세요. 깎은 단가는 원래 단가보다 낮아야 합니다.');
   return {item,min:v.min,regular:v.regular,sale:v.sale};
 }
+// 이 값으로 받으면 얼마가 남고, 바라는 시급을 채우려면 얼마를 받아야 하나
+function forecast(v,amount){
+  if(!v)return null;
+  const {cost,minutes,hour}=v;
+  check(money(cost)&&Number.isSafeInteger(minutes)&&minutes>0&&minutes<=600000&&money(hour)&&hour>0,'들어갈 비용과 걸릴 시간, 바라는 시급을 적어 주세요. 비용이 없으면 0입니다.');
+  const target=Number(BigInt(cost)+(BigInt(hour)*BigInt(minutes)+59n)/60n);
+  check(money(target),'셈한 금액이 견적 한도를 넘습니다.');
+  return {target,margin:amount-cost,hourly:Math.round((amount-cost)*60/minutes),difference:amount-target};
+}
+
+// 한 손님이 여러 주문의 돈을 한 번에 보냈을 때. 주문마다 받은 돈으로 적되, 되돌릴 때는 모두 함께 돌아온다
 function collect(ctx,data,v,now){
-  const d=data.daily;
-  check(v.approved===true&&day(v.date)&&v.date<=ctx.today&&money(v.amount)&&v.amount>0&&
-    d.customers?.some(c=>c.code===v.code)&&Array.isArray(v.allocations)&&v.allocations.length>=2&&v.allocations.length<=120,
-    '고객과 입금일, 금액을 확인하고 주문 두 건 이상을 선택하세요.');
-  const ref=reference(d,v.ref);
-  const ids=new Set();
-  let sum=0;
-  const ledger=require('./solio-daily-ledger.cjs');
+  const d=data.daily,ledger=require('./solio-daily-ledger.cjs');
+  check(v.approved===true&&day(v.date)&&v.date<=ctx.today&&money(v.amount)&&v.amount>0&&d.customers?.some(c=>c.code===v.code),'손님과 받은 날, 받은 돈을 확인해 주세요.');
+  check(Array.isArray(v.allocations)&&v.allocations.length>=2&&v.allocations.length<=120,'주문 두 건 이상에 나눠 주세요.');
+  check(total(v.allocations,a=>a?.amount)===v.amount,'나눈 돈의 합계가 받은 돈과 다릅니다.');
+  const ref=reference(d,v.ref,false),ids=new Set(),undo=[];
   for(const a of v.allocations){
     const o=data.orders.find(o=>o.id===a?.id&&o.version===a.version);
-    check(o?.confirmed&&!o.cancelled&&!ids.has(o.id)&&money(a.amount)&&a.amount>0,'중복이나 변경된 주문, 배분액을 확인하세요.');
+    check(o?.confirmed&&!o.cancelled&&!ids.has(o.id)&&money(a.amount)&&a.amount>0,'주문이 바뀌었거나 나눈 돈이 비었습니다. 다시 확인해 주세요.');
     const r=rec(data,o);
-    check(r.code===v.code&&a.amount<=(r.net??o.amount)-(r.paid??0),'고객 코드와 주문별 미수금을 확인하세요.');
-    check(r.paid!=null||v.verifiedEmpty===true,'미확인 주문의 앞선 입금이 없는지 확인하세요.');
-    ids.add(o.id);sum+=a.amount;
+    check(r.code===v.code&&a.amount<=flow().worth(o,r)-(r.paid??0),'주문마다 받을 돈 안에서 나눠 주세요.');
+    check(r.paid!=null||v.verifiedEmpty===true,'받은 돈을 아직 적지 않은 주문이 있습니다. 앞서 받은 돈이 없는지 확인해 주세요.');
+    ids.add(o.id);
+    const before=ledger.capture(data,o,v.date);
     ledger.modify(ctx,data,{op:'deposit',id:o.id,version:o.version,approved:true,amount:a.amount,received:v.date,due:r.due||''},now);
     rec(data,o).history.at(-1).ref=ref;
+    ledger.keep(data,o,v.op,before,now);
+    undo.push(d.undo);
   }
-  check(sum===v.amount,'배분 합계가 실제 입금액과 다릅니다.');
+  reference(d,v.ref);
+  const [first,...rest]=undo;
+  d.undo={...first,rest};
   data.extended=true;
-  return {message:ids.size+'건에 '+won(sum)+'을 나눠 기록했습니다.'};
+  return {message:ids.size+'건에 '+won(v.amount)+'을 나눠 적었습니다.'};
 }
-Object.assign(module.exports,{tier,collect});
 
-function stock(ctx,data,v){
-  const list=data.daily.purchases??=[];
-  check(v.approved===true&&typeof v.ref==='string'&&/^[a-z0-9-]{1,40}$/i.test(v.ref),'발주 번호와 확인 표시를 점검하세요.');
-  const ref=v.ref.toUpperCase(),row=list.find(x=>x.ref===ref);
+// 재고표에 적힌 이 재료의 양(작은 단위). 재료표는 g, 재고표는 kg일 수 있으니 단위를 바꿔서 견준다
+function inventory(ctx,item,u){
+  const all=(ctx.tables.재고||[]).filter(r=>r.재료===item),[kind,times]=measure(all[0]?.단위),n=all.length===1&&kind===measure(u)[0]?quantity(all[0].현재고):null;
+  return n==null?null:n*times;
+}
+// 재료 주문: ordered(주문함) → shipping(오는 중) → received(받음, 재고표에 아직 안 적음) → posted(재고표에 적음). 재고표는 고치지 않는다
+function stock(ctx,data,v,now){
+  const d=data.daily,list=d.purchases||[],prior=structuredClone(list);
+  check(v.approved===true&&typeof v.ref==='string'&&/^[a-z0-9-]{1,40}$/i.test(v.ref),'번호는 영문, 숫자, 하이픈으로 40자까지 적어 주세요.');
+  const ref=v.ref.toUpperCase(),next=structuredClone(list),row=next.find(x=>x.ref===ref);
+  let message='재료 기록을 고쳤습니다.';
   if(v.op==='buy'){
     const {item,unit,qty,eta}=v;
-    check(!row&&reason(item)&&reason(unit)&&day(eta)&&quantity(qty)>0n,'재료, 단위, 발주 번호, 수량과 입고 예정일을 확인하세요.');
-    const inv=inventory(ctx,item,unit);
-    check(inv!=null,'재고표에서 재료의 이름과 단위를 먼저 확인하세요.');
-    list.push({ref,item,unit,qty,eta,date:ctx.today,state:'ordered'});
+    check(!row,'이미 적은 번호입니다.');
+    check(word(item)&&word(unit)&&quantity(qty)>0n,'재료와 수량, 단위를 확인해 주세요.');
+    check(day(eta)&&eta>=ctx.today,'받기로 한 날을 오늘이나 그 뒤로 적어 주세요.');
+    check(inventory(ctx,item,unit)!=null,'재고표에서 이 재료의 이름과 단위를 먼저 확인해 주세요.');
+    next.push({ref,item,unit,qty,eta,date:ctx.today,state:'ordered'});
+    message='주문한 재료로 적었습니다. 올 때까지 살 재료에서 뺍니다.';
   }else{
-    check(row,'해당 발주를 찾을 수 없습니다.');
+    check(row,'주문한 재료를 찾지 못했습니다.');
     if(v.op==='ship'&&row.state==='ordered')row.state='shipping';
-    else if(v.op==='voidBuy'&&['ordered','shipping'].includes(row.state))row.state='cancelled';
+    else if(v.op==='voidBuy'&&['ordered','shipping'].includes(row.state)){row.state='cancelled';message='재료 주문을 취소한 것으로 적었습니다.';}
     else if(v.op==='receive'&&['ordered','shipping'].includes(row.state)){
       const have=inventory(ctx,row.item,row.unit);
-      check(have!=null&&typeof v.posted==='boolean','재고표와 대조해 입고분을 반영했는지 확인하세요.');
+      check(have!=null&&typeof v.posted==='boolean','재고표에서 이 재료의 이름과 단위를 먼저 확인해 주세요.');
       row.received=ctx.today;
       row.state=v.posted?'posted':'received';
-      row.base=String(have);
-    }else if(v.op==='reconcile'&&row.state==='received')row.state='posted';
-    else check(false,'이미 처리한 발주입니다.');
+      row.stock=String(have);
+      message=v.posted?'받은 것으로 적었습니다.':'받은 만큼 재고에 더해 셈합니다. 재고표에 옮겨 적은 뒤 알려 주세요.';
+    }else if(v.op==='reconcile'&&row.state==='received'){row.state='posted';message='이제 재고표에 적힌 수만 봅니다.';}
+    else check(false,'이미 정리한 재료 주문입니다.');
   }
+  d.purchases=next;
+  d.undo={token:randomBytes(8).toString('hex'),op:v.op,at:now,purchases:prior,after:hash(JSON.stringify(next))};
   data.extended=true;
-  return {message:'발주 기록을 저장했습니다. 재고표 원본과 거래처에는 변경을 보내지 않았습니다.'};
+  return {message};
 }
-function inventory(ctx,item,u){
-  const all=(ctx.tables.재고||[]).filter(r=>r.재료===item);
-  return all.length===1&&all[0].단위===u?quantity(all[0].현재고):null;
-}
-function supplies(data,name,u,have){
+// 이미 주문한 재료의 양(작은 단위). 오는 중인 것(incoming)은 살 양에서 빼고, 받았지만 재고표에 아직 적지 않은 것(received)은 가진 것으로 센다.
+// have는 지금 재고표에 적힌 양(작은 단위)이다. 받은 뒤에 이 양이 바뀌었으면 옮겨 적은 것인지 알 수 없어 셈하지 않고 묻는다.
+// 0.6.31까지는 재고표에 적힌 수를 단위 없이 base에 남겼으므로, 그 기록은 raw(적힌 수 그대로)와 견준다
+function supplies(data,name,small,have,raw){
   let incoming=0n,received=0n;
-  for(const row of data.daily?.purchases||[]){
+  for(const row of data?.daily?.purchases||[]){
     if(row.item!==name||['posted','cancelled'].includes(row.state))continue;
-    if(row.unit!==u||row.state==='received'&&String(have)!==row.base)return null;
-    if(row.state==='received')received+=quantity(row.qty);
-    else incoming+=quantity(row.qty);
+    const [kind,times]=measure(row.unit);
+    if(kind!==small||row.state==='received'&&(row.stock==null?String(raw)!==row.base:String(have)!==row.stock))return null;
+    if(row.state==='received')received+=quantity(row.qty)*times;
+    else incoming+=quantity(row.qty)*times;
   }
   return {incoming,received};
 }
-Object.assign(module.exports,{stock,supplies});
 
+// 한 손님과 한 달을 마감한 셈. 건넨 날에 팔린 것으로, 돈은 오간 날에 센다. 빠진 기록이 있으면 합계를 지어내지 않는다
 function monthEnd(data,v){
   const {code,month}=v;
-  check(data.daily.customers?.some(c=>c.code===code)&&typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)&&day(month+'-01'),'고객과 정산 월을 선택하세요.');
-  const missing=[],lines=[];
+  check(data.daily.customers?.some(c=>c.code===code)&&typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)&&day(month+'-01'),'손님과 달을 골라 주세요.');
+  const missing=new Set();
   let opening=0n,sales=0n,paid=0n,refund=0n,correction=0n;
-  function entry(date,kind,value){
-    if(!day(date)||!Number.isSafeInteger(value)){missing.push('기록 날짜 또는 금액 확인 필요');return;}
+  function entry(date,kind,value,item){
+    if(!day(date)||!Number.isSafeInteger(value)){missing.add(item);return;}
     if(!value||date.slice(0,7)>month)return;
     const n=BigInt(value);
     if(date.slice(0,7)<month)opening+=kind==='sale'?n:-n;
@@ -207,56 +269,52 @@ function monthEnd(data,v){
     else paid+=n;
   }
   for(const o of data.orders){
-    const r=rec(data,o);
+    const r=rec(data,o),item=flow().title(o);
     if(r.code!==code||!o.confirmed&&!o.cancelled)continue;
     const history=(r.history||[]).filter(h=>['deposit','payment','correct','closeRest','refundPart','excess'].includes(h.op));
     let running=0;
     for(const h of history){
-      if((h.before??0)!==running)missing.push(o.item);
-      entry(h.date,h.op==='correct'?'correct':'cash',h.after-(h.before??0));
+      if((h.before??0)!==running)missing.add(item);
+      entry(h.date,h.op==='correct'?'correct':'cash',h.after-(h.before??0),item);
       running=h.after;
     }
     if(o.cancelled&&r.paid==null&&!history.length)continue;
-    if(r.paid==null||running!==r.paid)missing.push(o.item);
+    if(r.paid==null||running!==r.paid)missing.add(item);
     if(o.cancelled){
       if(r.paid){
-        if(!r.cancelDay||r.refunded==null){missing.push(o.item);continue;}
-        entry(r.cancelDay,'cash',-r.refunded);
-        entry(r.cancelDay,'sale',r.paid-r.refunded);
+        if(!r.cancelDay||r.refunded==null){missing.add(item);continue;}
+        entry(r.cancelDay,'cash',-r.refunded,item);
+        entry(r.cancelDay,'sale',r.paid-r.refunded,item);
       }
     }else if(r.delivered){
       const later=(r.returns||[]).filter(x=>x.afterDelivery);
-      entry(r.done,'sale',(r.net??o.amount)+later.reduce((s,x)=>s+x.amount,0));
-      for(const x of later)entry(x.date,'sale',-x.amount);
+      entry(r.done,'sale',flow().worth(o,r)+total(later,x=>x.amount),item);
+      for(const x of later)entry(x.date,'sale',-x.amount,item);
     }
   }
-  const closing=opening+sales-paid+refund-correction;
-  lines.push(month+' 월말 정산  /  최종 납품일 기준','보관된 주문과 현재 고객 연결 기준입니다. 선입금은 음수로 표시합니다.');
-  if(missing.length)return {text:lines.concat('입금일 또는 수금 이력이 부족해 합계를 보류했습니다. '+[...new Set(missing)].join(', ')).join('\n'),complete:false};
-  lines.push('전월 이월  '+won(opening),'순매출  '+won(sales),'입금  '+won(paid),'실제 반환  '+won(refund),'입금 정정  '+won(correction),
-    '다음 달 이월  '+won(closing)+(closing<0n?' (선입금)':closing>0n?' (미수금)':' (정산 완료)'));
-  return {text:lines.join('\n'),complete:true,closing:String(closing)};
+  const name=Number(month.slice(0,4))+'년 '+Number(month.slice(5))+'월',closing=opening+sales-paid+refund-correction;
+  const head=[name+' 월말 정산','건넨 날을 기준으로 셈했습니다.',''];
+  if(missing.size)return {text:head.concat('돈을 받은 날이나 금액을 적지 않은 주문이 있어 합계를 내지 않았습니다.',[...missing].join(', ')).join('\n'),complete:false,missing:[...missing]};
+  // 거래처에도 보내는 글이라 정산서에서 쓰는 말로 적는다
+  const owed=n=>n<0n?'선입금 '+won(-n):n>0n?'미수금 '+won(n):'없음';
+  const lines=['지난달에서 넘어옴  '+owed(opening),'이달 거래 금액  '+won(sales),'받은 돈  '+won(paid)];
+  if(refund)lines.push('돌려드린 돈  '+won(refund));
+  if(correction)lines.push('받은 돈 고침  '+won(correction));
+  return {text:head.concat(lines,'','다음 달로 넘어감  '+owed(closing)).join('\n'),complete:true,closing:String(closing)};
 }
+// 이 손님의 주문으로 실제로 남긴 돈과 한 시간에 번 돈. 비용과 시간을 모두 적은 주문만 센다
 function profitability(data,code){
-  let total=0,minutes=0,profit=0,margin=0,missing=0;
+  let count=0,minutes=0,profit=0,margin=0,missing=0;
   for(const o of data.orders){
     const r=rec(data,o);
     if(!o.confirmed||!r.delivered||r.code!==code)continue;
-    total++;
-    const e=r.expense;
+    count++;
+    const e=r.expense,net=flow().worth(o,r);
     if(!e||e.consult==null||e.travel==null||!(e.minutes+e.revision+e.consult+e.travel)){missing++;continue;}
     minutes+=e.minutes+e.revision+e.consult+e.travel;
-    profit+=(r.net??o.amount)-e.total;
-    margin+=(r.net??o.amount)-e.material-e.extra;
+    profit+=net-e.total;
+    margin+=net-e.material-e.extra;
   }
-  return {total,missing,minutes,profit:minutes?profit:null,hourly:minutes?Math.round(margin*60/minutes):null};
+  return {total:count,missing,minutes,profit:minutes?profit:null,hourly:minutes?Math.round(margin*60/minutes):null};
 }
-function forecast(v,amount){
-  if(!v)return null;
-  const {cost,minutes,hour}=v;
-  check(money(cost)&&Number.isSafeInteger(minutes)&&minutes>0&&minutes<=600000&&money(hour)&&hour>0,'예상 비용, 작업 시간과 목표 시급을 확인하세요.');
-  const target=Number(BigInt(cost)+(BigInt(hour)*BigInt(minutes)+59n)/60n);
-  check(money(target),'목표 금액이 견적 한도를 넘습니다.');
-  return {target,margin:amount-cost,hourly:Math.round((amount-cost)*60/minutes),difference:amount-target};
-}
-Object.assign(module.exports,{monthEnd,profitability,forecast});
+module.exports={goods,made,remaining,schedule,returnable,part,finish,settle,excess,risk,tier,forecast,collect,stock,supplies,monthEnd,profitability};

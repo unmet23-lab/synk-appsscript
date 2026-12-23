@@ -1508,12 +1508,12 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
       const snap = snapshot(), base = snap ? costRow(snap, view(), now()) : null;
       const lines = card.lines();
       if (!lines || !lines.length) return base ?? null;
-      const featureName = '명세·영수증 대조';
+      const featureName = '영수증 대조';
       if (base) {
         const feeLines = base.more || [];
         const hasSummary = feeLines[0]?.[0] === 'say';
         const feeDetail = hasSummary ? feeLines.slice(1) : feeLines;
-        const val = [base.val, featureName].filter(Boolean).join(' · ');
+        const val = [base.val, featureName].filter(Boolean).join(', ');
         const label = [base.nm, base.sub, base.mid, val, base.when].filter(Boolean).join(', ') + '. 자세한 내용은 이 줄 아래에 펼쳐집니다.';
         const isCardOpen = lines[0]?.[1]?.[0]?.[1] === 'card-statement';
         const more = [];

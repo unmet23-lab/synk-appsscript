@@ -1,5 +1,6 @@
 'use strict';
 const {randomBytes}=require('node:crypto');
+const {title}=require('./solio-studio-flow.cjs');
 function check(ok,msg='현재 가게와 견적, 회신 파일과 기한을 확인하세요.'){if(!ok)throw Error(msg);}
 function available(o,now){return o&&!o.confirmed&&!o.change&&!o.cancelled&&o.expires>now;}
 function phone(){
@@ -113,7 +114,7 @@ function modify(ctx,data,v,now,liveTicket){
   check(req?.nonce&&req.version===o.version&&v.nonce===req.nonce&&v.expires===req.expires&&req.expires>now&&
     v.type==='solio-review-1'&&['approve','revise'].includes(v.decision));
   check(v.amount===null||Number.isSafeInteger(v.amount)&&v.amount>0&&v.amount<1e12,'영수증 금액을 원 단위로 확인하세요.');
-  if(v.op==='preview')return {item:o.item,date:o.date,time:o.time,amount:o.amount};
+  if(v.op==='preview')return {item:title(o),date:o.date,time:o.time,amount:o.amount};
   check(v.op==='accept'&&v.approved===true);
   state[o.id]={version:o.version,review:{decision:v.decision,amount:v.amount,at:now}};
   return {message:'사장님 검토를 저장했습니다. 고객 승인이나 결제, 지출 처리는 하지 않았습니다.'};
@@ -121,7 +122,7 @@ function modify(ctx,data,v,now,liveTicket){
 function view(ctx,data,now){
   return {orders:data.orders.filter(o=>!o.cancelled).map(o=>{
     const s=data.daily.mobile?.[o.id],same=s?.version===o.version;
-    return {id:o.id,version:o.version,item:o.item,amount:o.amount,date:o.date,time:o.time,enabled:available(o,now),
+    return {id:o.id,version:o.version,item:title(o),amount:o.amount,date:o.date,time:o.time,enabled:available(o,now),
       expires:same&&s.nonce&&s.expires>now?s.expires:null,review:same?s.review:null};
   })};
 }

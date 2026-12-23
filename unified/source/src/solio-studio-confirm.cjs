@@ -20,6 +20,14 @@ function makeLink(o){
   if(data.length>3000)throw Error('공개 조건이나 주소가 너무 깁니다.');
   return url+data;
 }
+// 메일에 든 주소가 어느 주문의 것이고 언제까지 답을 받는가. 우리가 만든 꼴이 아니면 null
+function readLink(link){
+  try{
+    if(!link.startsWith(url))return null;
+    const {id,expires}=JSON.parse(Buffer.from(link.slice(url.length),'base64url'));
+    return /^[a-f0-9]{16}$/.test(id)&&Number.isFinite(expires)?{id,expires}:null;
+  }catch{return null;}
+}
 function readReply(o,text,now){
   if(now>=o.expires)throw Error('회신 기한이 지났습니다. 다시 견적을 확인해 주세요.');
   const mark=createHash('sha256').update(encode(o)).digest('hex').slice(0,32);
@@ -28,4 +36,4 @@ function readReply(o,text,now){
     throw Error('이 견적의 최신 회신과 맞지 않습니다. 원래 대화에서 회신 전체를 다시 복사하세요.');
   return {status:m[1]==='조건 확인'?'confirmed':'change',message:m[5]||''};
 }
-module.exports={details,makeLink,readReply};
+module.exports={details,makeLink,readLink,readReply};

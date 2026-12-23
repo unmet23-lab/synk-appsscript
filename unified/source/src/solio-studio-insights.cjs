@@ -67,8 +67,9 @@ function salesReport(ctx){
 }
 function insights(ctx){
   const groups=comparisons(ctx), goal=ctx.canon.conversionGoal||'',channels=ctx.canon.channels||'';
+  // 견줄 것이 없으면 빈 글이다. 무엇을 적으면 되는지는 화면이 말한다
   const report=groups.length?'같은 상품, 채널, 실험과 안의 연속된 두 기간을 비교했습니다. 자료가 빠졌거나 겹친 기간은 제외했습니다.\n\n'+
-    groups.map(g=>g.lines.join('\n')).join('\n\n'):'홍보성과 시트에 같은 상품, 채널, 실험, 안으로 길이가 같은 두 기간을 연이어 입력하고 비교확인에 예를 적으세요. 비어 있는 값은 0으로 계산하지 않습니다.';
+    groups.map(g=>g.lines.join('\n')).join('\n\n'):'';
   const options=[];
   for(const {a,b} of groups){
     const tag=[b.상품,b.채널,b.실험+' '+b.안+'안',b.시작일+' ~ '+b.종료일].join(' / ');

@@ -365,7 +365,7 @@ function nextWords(value, now) {
   return Number.isFinite(at) && at > now ? backupWhen(value, now) : '';
 }
 const GROUP_NAMES = Object.freeze({
-  temp: 'Windows 임시 파일', 'temp-profile': '브라우저 자동화 임시 프로필', build: 'Node 패키지 · 빌드 폴더', cache: '다시 받을 수 있는 패키지',
+  temp: 'Windows 임시 파일', 'temp-profile': '브라우저 자동화 임시 프로필', build: 'Node 패키지와 빌드 폴더', cache: '다시 받을 수 있는 패키지',
   worktree: '작업 사본', 'ai-app-copy': 'AI 앱 작업 사본', 'project-temp': '프로젝트 임시 폴더', 'ai-history': 'AI 대화 기록', models: 'AI 모델',
   'cloud-drive': '클라우드 드라이브', 'vm-disk': '가상 디스크', 'big-old-file': '오래 열지 않은 큰 파일', trash: '휴지통', other: '그 밖의 것',
 });
@@ -379,7 +379,7 @@ const GROUP_HOW = Object.freeze({
 /* 2판이 비우는 묶음(SPACE_DESIGN.md 12.1). 가 등급이라도 캐시 · 프로젝트 임시 폴더는 비우지 않는다(카본 A2) */
 const FREE2_GROUPS = Object.freeze(['temp', 'temp-profile', 'build']);
 /* 「다시 만들 수 있는 것」 묶음의 설명. 2판이 열린 PC는 켜고 끈 것에 따라 말한다 */
-const AUTO_MID = Object.freeze({ unavailable: '다음 판부터 원클릭이 비웁니다', off: '공간 화면에서 켜면 원클릭이 임시 파일 · 빌드 폴더를 비웁니다', on: '임시 파일 · 빌드 폴더는 원클릭을 누를 때 비웁니다' });
+const AUTO_MID = Object.freeze({ unavailable: '다음 판부터 원클릭이 비웁니다', off: '공간 화면에서 켜면 원클릭이 임시 파일과 빌드 폴더를 비웁니다', on: '임시 파일과 빌드 폴더는 원클릭을 누를 때 비웁니다' });
 /* 2판 비우기 요청이 비우지 않고 끝났을 때 03 줄의 말. 엔진 창에서 켜지 않은 PC의 요청은 세기만 하므로 「센다」로 말한다(카본 A1) */
 const FREE_ANSWER = Object.freeze({
   'old-report': '공간 보고서가 하루 넘게 지나 이번에는 비우지 않았습니다. 공간을 다시 잰 뒤에 비웁니다',
@@ -442,12 +442,12 @@ const cmpVersion = (a, b) => {
    조사가 드라이브 글자에 붙지 않게 「E: 드라이브는」으로 쓴다(Fable 다시 검수 FA1 — 「M:는」이 나오지 않게) */
 const HIDE_WHY = Object.freeze([
   ['virtual', 'Google Drive 같은 가상 드라이브로 보여'],
-  ['same', '다른 드라이브와 크기 · 남은 공간이 같아 같은 디스크로 보고'],
+  ['same', '다른 드라이브와 크기, 남은 공간이 같아 같은 디스크로 보고'],
   ['small', '32GB보다 작아(복구 파티션 따위)'],
 ]);
 export function hiddenSentence(hidden) {
   const list = Array.isArray(hidden) ? hidden.filter(x => x && typeof x.letter === 'string' && /^[A-Z]$/.test(x.letter)) : [];
-  return HIDE_WHY.map(([why, words]) => { const of = list.filter(x => x.why === why); return of.length ? `${of.map(x => `${x.letter}:`).join(' · ')} 드라이브는 ${words} 뺐습니다.` : ''; }).filter(Boolean).join(' ');
+  return HIDE_WHY.map(([why, words]) => { const of = list.filter(x => x.why === why); return of.length ? `${of.map(x => `${x.letter}:`).join(', ')} 드라이브는 ${words} 뺐습니다.` : ''; }).filter(Boolean).join(' ');
 }
 /* 보고서의 드라이브들(본체 summarizeSpace가 걸러 빠듯한 차례로 둔 것). 옛 꼴(drive 하나)도 읽는다 */
 const driveList = space => (Array.isArray(space?.drives) ? space.drives : space?.drive ? [space.drive] : []);
@@ -599,7 +599,7 @@ export function oneClickBoard(snap, now = Date.now()) {
   else if (f?.result === 'done' && n && n.preview) sp = { ...sp, mid: !n.items ? '지금 비울 만한 것이 없었습니다' : freeOn ? `켰습니다. 다음 누름부터 ${gb(n.freed)}쯤 비웁니다` : `켜면 지금 ${gb(n.freed)}를 비울 수 있습니다`, val: '', can: n.items > 0 };
   else if (f?.result === 'done' && n) {
     const kept = n.busy ? `${n.busy}개는 쓰는 중이라 남겼습니다` : '';
-    sp = { ...sp, mid: n.items ? `${gb(n.freed)}를 비웠습니다${kept ? ` · ${kept}` : ''}` : kept || '지금 비울 만한 것이 없었습니다', val: n.items ? gb(n.freed) : '', state: 'done' };
+    sp = { ...sp, mid: n.items ? `${gb(n.freed)}를 비웠습니다${kept ? `, ${kept}` : ''}` : kept || '지금 비울 만한 것이 없었습니다', val: n.items ? gb(n.freed) : '', state: 'done' };
   } else if (f?.result) {
     const words = freeOn ? FREE_ANSWER : FREE_ANSWER_PREVIEW;
     sp = { ...sp, mid: words[f.reason] || (freeOn ? '비우지 못했습니다. 공간 화면에서 확인해 주세요' : '비울 것을 세지 못했습니다. 공간 화면에서 확인해 주세요'), state: f.result === 'failed' || !words[f.reason] ? 'fail' : 'wait' };
@@ -640,7 +640,7 @@ export function oneClickBoard(snap, now = Date.now()) {
   const counted = f?.result === 'done' && n?.preview && n.items > 0 ? n.freed : 0;
   // 켜기 전의 셈만 「엔진 창에서 켜기」로 이끈다. 셈 뒤에 이미 켰으면 켠 것을 말한다(Fable 최종 P2-1)
   const canFree = freeOn ? 0 : counted, turnedOn = freeOn ? counted : 0;
-  const sum = finished ? { nm: freed ? `백업하고 ${gb(freed)}를 비웠습니다` : '백업을 마쳤습니다', mid: [pr.val && `되살리기 확인 ${pr.val}`, fresh ? '새 판 있음' : ''].filter(Boolean).join(' · '), val: b.val } : null;
+  const sum = finished ? { nm: freed ? `백업하고 ${gb(freed)}를 비웠습니다` : '백업을 마쳤습니다', mid: [pr.val && `되살리기 확인 ${pr.val}`, fresh ? '새 판 있음' : ''].filter(Boolean).join(', '), val: b.val } : null;
   if (finished && !lead) {
     const next = nextWords(s.nextRunAt, now);
     // 네 줄은 접히므로 04 줄을 가리키지 않고 새 판을 이 문장에서 말한다(카본 A3)
@@ -659,7 +659,7 @@ export function oneClickBoard(snap, now = Date.now()) {
               // 2판 미리 보기: 지금 켜면 비울 수 있는 양과 켜는 곳(공간 화면)을 말한다. 원클릭 판은 켜지 못한다
               : canFree ? `공간 화면에서 「누를 때 비우기」를 켜면 다음 누름부터 ${gb(canFree)}쯤 비웁니다.`
                 : turnedOn ? `「누를 때 비우기」를 켰습니다. 다음 누름부터 ${gb(turnedOn)}쯤 비웁니다.`
-                  : lows.length ? `다만 ${lows.join(' · ')}의 남은 공간이 정한 선보다 적습니다. 아래에서 비울 수 있는 것을 봐 주세요.`
+                  : lows.length ? `다만 ${lows.join(', ')}의 남은 공간이 정한 선보다 적습니다. 아래에서 비울 수 있는 것을 봐 주세요.`
                     : fresh ? `${news}.` : next ? `다음 백업은 ${next}입니다.` : '';
     const attention = att.lead.kind !== 'none';
     // 단추도 문장과 같은 차례로 고른다: 소식 없음 · 되살리기 실패를 말하는 동안에는 비우기 · 업데이트 단추를 내지 않는다(카본 A1 · v4 A1)

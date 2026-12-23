@@ -78,7 +78,7 @@ function resultBody(doc, sc) {
     h(doc, 'p', { class: 'sbz-line' }, g.line), g.detail ? h(doc, 'p', { class: 'sbz-detail' }, g.detail) : null,
     link(doc, g.preview.label, 'preview'),
     g.preview.open ? h(doc, 'ul', { class: 'sbz-diffs' }, ...g.preview.rows.map(r => h(doc, 'li', { class: r.kept ? 'kept' : '' },
-      h(doc, 'p', { class: 'sbz-where' }, r.where, r.kept ? ' · 그대로 둠' : ''), h(doc, 'p', { class: 'sbz-from' }, r.from), r.kept ? null : h(doc, 'p', { class: 'sbz-to' }, r.to),
+      h(doc, 'p', { class: 'sbz-where' }, r.where, r.kept ? ', 그대로 둠' : ''), h(doc, 'p', { class: 'sbz-from' }, r.from), r.kept ? null : h(doc, 'p', { class: 'sbz-to' }, r.to),
       btn(doc, r.act, 'sbz-mini')))) : null,
   ]));
   if (sc.todo) out.push(h(doc, 'section', { class: 'sbz-card sbz-todo' }, orb(doc, true), h(doc, 'div', {},

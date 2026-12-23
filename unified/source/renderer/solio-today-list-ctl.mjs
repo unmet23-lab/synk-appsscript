@@ -1,6 +1,6 @@
 /* 솔리오 오늘 한 목록의 조정기(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-4, 3-5, 3-6).
    계정 하나의 목록 상태(고른 줄, 펼침, 메뉴, 알림, 하는 중, 결과 한 줄), 목록 장부, 내 가게 정보 폼, 점검 판정 기억을 쥐고,
-   뷰의 메시지를 지금 장면의 단추 열쇠로 풀어 원천별 처리기에 나눈다. 처리기(일감, 사업 점검, 모은 자료, 정본, 점검 줄)는 본체가 run으로 준다.
+   뷰의 메시지를 지금 장면의 단추 열쇠로 풀어 원천별 처리기에 나눈다. 처리기(일감, 가게 업무, 모은 자료, 정본, 점검 줄)는 본체가 run으로 준다.
    이 모듈은 화면과 저장소를 모른다. 모든 비동기 답은 누를 때 본 계정을 들고 가서 답이 올 때 다시 견주고, 다르면 버린다(3-5).
    새 기능은 이 조정기에 단추나 글을 더하지 않고 목록 모듈(solio-today-list.mjs)의 원천에서 줄을 낸다(6-1) */
 import { BOT_FIELD_MAX } from './solio-bots-model.mjs';
@@ -41,7 +41,7 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    finished(): 사람이 줄 하나를 끝냈다(넘기기와 나중에 하기는 아니다). 본체가 끝냈을 때의 소리와 표정을 낸다
    fix({ key, id, step }, tell) → 불리언: 점검 줄과 처음 설정의 그 자리 단추(todayFixAct). 잘 끝나면 화면을 다시 그린 뒤 tell(결과 한 줄)을 부른다. 참이면 알림으로 말한 것이다
    open(open) → 불리언: 줄의 여는 곳
-   ops(run, still) → { ok, note, copied, say, gone, undo }: 사업 점검의 고르기, 초안 복사, 견적 비서, 사업 점검 창, 폴더 고르기와 매출 장부의 돈 줄.
+   ops(run, still) → { ok, note, copied, say, gone, undo }: 가게 업무의 고르기, 초안 복사, 견적 비서와 가게 업무 열기, 폴더 고르기와 매출 장부의 돈 줄.
      undo는 되돌릴 때 ops에 다시 건넬 부탁이다
    collect({ readId, contestId }, still) → { ok, note }: 모은 공고의 원문 열기(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다)
    bot({ type, … }, still) → { ok, note, say }: 정해진 때에 스스로 하는 일의 켜기, 원문 열기, 넘기기와 그 되돌리기
@@ -132,9 +132,11 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       setup: { ...(isObj(setup) ? setup : {}), form: formScene() }, bots: isObj(bots) ? { ...bots, values: { ...st.bot } } : null, calls: isObj(calls) ? calls : null, plan: Array.isArray(plan) ? plan : null, ledger: ledger(), sched, ui: st.ui, now: t, note });
     let model = build();
     // 고른 줄이 저절로 빠졌으면(그 자리 단추가 끝났다, 다른 방에서 끝냈다) 맨 위로 뛰지 않고 끝낸 줄처럼 옆 줄을 고른다(3-4)
+    // 고른 줄이 묶음에 들었거나 묶음이 풀렸으면 그 일을 따라간다(장면은 이미 그 줄을 고른 채로 왔다)
+    if (model.moved) { st.ui.sel = model.moved.sel; st.ui.ask = model.moved.ask; }
     const slip = slipOf(st.last?.scene, model.scene);
     if (slip) { st.ui.sel = slip.to; if (!slip.to) st.ui.open = false; model = build(); }
-    st.last = { scene: model.scene, resolve: model.resolve, tally: model.tally };
+    st.last = { scene: model.scene, resolve: model.resolve, tally: model.tally, inside: model.inside };
     // 다 읽은 뒤 처음 고른 줄은 붙잡는다. 보는 동안 더 급한 일이 들어와도 자세히와 노란 단추가 다른 일로 바뀌지 않는다.
     // 괜찮은 것 판은 붙잡지 않는다. 새 일이 생기면 그 일을 고른다(사람이 누른 괜찮은 것은 그대로 있다)
     // 되돌린 공고 줄은 본체가 판에 다시 넣을 때까지 장면에 없다. 그동안에는 붙잡지 않고, 그 줄이 돌아오거나 사람이 다른 줄을 고르거나 15초가 지나면 기다림을 푼다(1단계 화면 검수 F1)
@@ -230,7 +232,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   function doneSay(rec, how) {
     if (str(rec.act?.said)) return rec.act.said;
     const asks = asksOf(rec.item), who = asks ? cutTitle(asks.find(x => x.key === rec.owner)?.who, WHO_MAX) : '';
-    if (who && how !== 'seen') return LIST_TEXT.answered.replace('{who}', who);
+    if (who && rec.item === 'queue:replies' && how !== 'seen') return LIST_TEXT.answered.replace('{who}', who);
     return how === 'seen' ? LIST_TEXT.seen : how === 'sent' ? LIST_TEXT.sent : LIST_TEXT.done;
   }
 
@@ -263,7 +265,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
       else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
       const back = r.ok !== false && isObj(r.undo) ? { call: r.undo } : null;
-      // 이 줄의 원천이 끝냄을 모르는 일(사업 점검 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
+      // 이 줄의 원천이 끝냄을 모르는 일(가게 업무 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
       if (r.ok !== false && ends && str(a.run?.done)) {
         const prevRow = ledger().rows[owner] || null;
         if (back) back.mark = { owner, prevRow };
@@ -555,7 +557,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     ended(id, say) {
       sync();
       const was = idsOf(st.last?.scene);
-      if (!st.account || !str(say) || !(was.includes(id) || (String(id).startsWith('queue:quote:') && was.includes('queue:replies')))) return false;
+      if (!st.account || !str(say) || !(was.includes(id) || was.includes(st.last?.inside?.get(id)) || (String(id).startsWith('queue:quote:') && was.includes('queue:replies')))) return false;
       toast(say);
       return true;
     },
