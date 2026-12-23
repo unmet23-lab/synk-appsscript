@@ -1,4 +1,4 @@
-<section class="mine" id="my-shop" aria-labelledby="h-mine"><span class="q-anchor" id="solio-quote"></span>
+<section class="mine" id="my-shop" aria-labelledby="h-mine" data-clarity-mask="true"><span class="q-anchor" id="solio-quote"></span><span class="q-anchor" id="own-quote"></span>
   <form class="q-vals" method="dialog" autocomplete="off" novalidate>
     <div class="q-hd"><h2 id="h-mine">내 상품으로 바꿔 보기</h2><p><span>업종과 값을 고치면 답장과 금액이 바로 바뀝니다.</span> <span>넣은 값은 저장되지 않습니다.</span></p></div>
     <div class="q-kinds" role="group" aria-label="업종">

@@ -1,10 +1,9 @@
-/* 솔리오 쪽에서 펼쳐지는 칸들: 답장을 누르면 이어지는 계산 칸, 견적 관리, 맞춤 설정 상담.
+/* 솔리오 쪽에서 펼쳐지는 칸들: 답장을 누르면 이어지는 계산 칸, 견적 관리, 공고 비교 예시.
    규칙은 하나다. 큰 글 한 줄이 곧 적는 칸이고 왼쪽이 값, 오른쪽이 이름이다. 굵은 글은 지금 값이나 솔리오의 글, 가는 글은 손님의 글이다.
    지금 적는 줄만 흑백이 뒤집힌다. --a는 글자, --b는 바탕, --h는 가는 선 */
 .cw-thread{--a:#fff;--b:#0a0a0a;--h:rgba(255,255,255,.28);--tick:#0a0a0a;background:var(--b);color:var(--a)}
 .fold{--h:rgba(10,10,10,.24);--tick:#fff}
-.help .fold .in{--a:#0a0a0a;--b:#fff}
-.cw-thread[hidden],.cw-calc[hidden],.cw-complete[hidden],.cw-finish-actions[hidden],.cw-ask-fields[hidden],.cw-ask-preview[hidden]{display:none}
+.cw-thread[hidden],.cw-complete[hidden],.cw-finish-actions[hidden]{display:none}
 
 /* 답장 예시와 손님의 다음 말 */
 .cw-talk{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--h)}
@@ -18,23 +17,20 @@
 .cw-in,.cw-sheet{display:flex;flex-direction:column;min-width:0;align-self:stretch}
 .cw-in{border-right:1px solid var(--h)}
 .cw-order,.cw-title{padding:22px var(--pad);border-top:1px solid var(--h);font-size:min(2.5vw,4.6vh);font-size:min(2.5vw,4.6svh);font-weight:800;letter-spacing:-.05em;line-height:1.3;text-wrap:balance}
-.cw-field,.cw-ask-field,.cw-check{position:relative;display:flex;align-items:center;gap:22px;min-height:76px;padding:0 var(--pad);border-top:1px solid var(--h)}
+.cw-field,.cw-check{position:relative;display:flex;align-items:center;gap:22px;min-height:76px;padding:0 var(--pad);border-top:1px solid var(--h)}
 .cw-field input,.cw-select{flex:1 1 auto;width:0;min-width:0;margin-left:-.045em;padding:0;border:0;border-radius:0;outline:0;background:none;color:inherit;font-family:inherit;font-size:min(3.2vw,5.6vh);font-size:min(3.2vw,5.6svh);font-weight:800;letter-spacing:-.06em;line-height:1.3;font-variant-numeric:tabular-nums;caret-color:currentColor}
 .cw-field input{cursor:text}
-.cw-label,.cw-ask-label{flex:0 1 auto;max-width:21em;text-align:right;font-size:17px;font-weight:500;letter-spacing:-.02em;line-height:1.45;text-wrap:balance;cursor:pointer}
-.cw-field:focus-within,.cw-ask-field:focus-within{background:var(--a);color:var(--b)}
+.cw-label{flex:0 1 auto;max-width:21em;text-align:right;font-size:17px;font-weight:500;letter-spacing:-.02em;line-height:1.45;text-wrap:balance;cursor:pointer}
+.cw-field:focus-within{background:var(--a);color:var(--b)}
 .cw-field input::selection{background:var(--b);color:var(--a)}
-@media (hover:hover){.cw-field:hover,.cw-ask-field:hover{background:var(--a);color:var(--b)}}
+@media (hover:hover){.cw-field:hover{background:var(--a);color:var(--b)}}
 /* 고르는 칸은 끝에 꺾인 표시가 붙는다 */
 .cw-select{appearance:none;-webkit-appearance:none;cursor:pointer;font-size:min(2.3vw,4.4vh);font-size:min(2.3vw,4.4svh);letter-spacing:-.05em;text-overflow:ellipsis}
-.cw-ask-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:13px var(--pad) 11px}
-.cw-ask-label{grid-column:1/-1;max-width:none;text-align:left}
-.cw-ask-field .cw-select{width:100%;min-height:44px}
 .cw-select option{background:#fff;color:#0a0a0a;font-size:17px;letter-spacing:-.02em}
-.cw-field:has(.cw-select)::after,.cw-ask-field::after{content:'';flex:none;width:11px;height:11px;margin:-6px 4px 0 0;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.cw-field:has(.cw-select)::after{content:'';flex:none;width:11px;height:11px;margin:-6px 4px 0 0;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 .cw-check.tick{font-size:min(2.3vw,4.4vh);font-size:min(2.3vw,4.4svh)}
 .cw-check input:checked+span{font-weight:800}
-.cw-help,.cw-note,.cw-intro,.cw-ask-intro,.cw-ask-safety,.cw-ask-help,.ws-fallback,.cw-complete-text{padding:0 var(--pad);font-size:14px;letter-spacing:-.015em;line-height:1.7;text-wrap:pretty}
+.cw-help,.cw-note,.cw-intro,.cw-complete-text{padding:0 var(--pad);font-size:14px;letter-spacing:-.015em;line-height:1.7;text-wrap:pretty}
 .cw-help:first-of-type{padding-top:20px}
 .cw-help+.cw-help{margin-top:8px}
 .cw-in>.cw-help:last-child{padding-bottom:26px}
@@ -87,74 +83,31 @@
 .lg-review p{flex:1 1 30em;max-width:52em}
 .lg-review .go{flex:none;font-size:17px;font-weight:700;letter-spacing:-.02em}
 
-/* 맞춤 설정: 왼쪽에 무엇을 하는지, 오른쪽에서 바로 상담 글을 만든다 */
-.ws-grid{display:grid;grid-template-columns:1fr 1fr}
-.ws-paid{padding:36px var(--pad) 40px;border-right:1px solid var(--h)}
-.ws-paid h3,.cw-ask-title{font-size:min(2.5vw,4.6vh);font-size:min(2.5vw,4.6svh);font-weight:300;letter-spacing:-.05em;line-height:1.3;text-wrap:balance}
-.ws-price{display:block;font-weight:800}
-.ws-scope{margin-top:18px;font-size:17px;letter-spacing:-.02em;line-height:1.7;text-wrap:pretty}
-.ws-steps{list-style:none;margin-top:26px;font-size:17px;letter-spacing:-.02em;line-height:1.7}
-.ws-steps li{padding:16px 0;border-top:1px solid var(--h);text-wrap:pretty}
-.ws-terms,.ws-free{font-size:14px;letter-spacing:-.015em;line-height:1.7}
-.ws-terms{padding-top:16px;border-top:1px solid var(--h)}
-.ws-terms p+p{margin-top:8px}
-.ws-contact{display:flex;flex-direction:column;min-width:0;padding-top:36px}
-.cw-ask-title{padding:0 var(--pad);font-weight:800}
-.cw-ask-intro{padding-top:14px;padding-bottom:22px;font-size:17px;letter-spacing:-.02em}
-.cw-ask-preview{padding:22px var(--pad) 24px;border-top:1px solid var(--h)}
-.cw-ask-draft-title{font-size:17px;font-weight:800;letter-spacing:-.02em}
-.cw-draft{margin-top:10px;font-family:inherit;font-size:17px;letter-spacing:-.02em;line-height:1.7;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;outline:0;scroll-margin-top:30vh}
-.cw-ask-links{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--h)}
-.cw-ask-links>*{display:flex;align-items:center;gap:12px;min-height:76px;padding:0 var(--pad);font-size:min(1.7vw,3.2vh);font-size:min(1.7vw,3.2svh);font-weight:800;letter-spacing:-.045em;line-height:1.25}
-.cw-ask-links>*+*{border-left:1px solid var(--h)}
-.cw-ask-links>*::after{content:'';flex:none;width:10px;height:10px;margin:0 3px 0 auto;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
-.cw-ask-links>*:focus-visible{outline:0;background:var(--a);color:var(--b)}
-@media (hover:hover){.cw-ask-links>*:hover{background:var(--a);color:var(--b)}}
-.cw-ask-tools{display:flex;flex-wrap:wrap;gap:0 30px;padding:0 var(--pad);font-size:17px;font-weight:700;letter-spacing:-.02em}
-.cw-ask-tools button{min-height:48px;font-weight:inherit}
-@media (hover:hover){.cw-ask-tools button:hover{font-weight:800}}
-.cw-ask-status{padding:0 var(--pad);font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.6}
-.cw-ask-status:not(:empty){padding-bottom:14px}
-.cw-ask-safety{padding-top:20px;margin-top:auto}
-.cw-ask-help,.ws-fallback{padding-top:8px}
-.ws-fallback{padding-bottom:26px}
-#solio-fit{border-top:1px solid var(--a)}
-.cw-fit-head{display:grid;grid-template-columns:1fr 1fr;align-items:end}
-.cw-fit-head .cw-title{border-top:0;padding-top:34px}
-.cw-fit-head .cw-intro{padding-bottom:26px}
-.ws-free{display:flex;flex-wrap:wrap;align-items:center;gap:4px 30px;padding:20px var(--pad) 24px;border-top:1px solid var(--a)}
-.ws-free p{flex:1 1 30em}
-.ws-free .go{font-size:17px;font-weight:700;letter-spacing:-.02em}
-/* 상담 칸 아래에 늘 보이는 공고 비교 예시 */
-.sc-ex{font-size:14px;line-height:1.7;letter-spacing:-.015em}
-.sc-ex h3{font-size:17px;font-weight:800;letter-spacing:-.02em}
-.sc-cmp{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin-top:8px}
+/* 자주 묻는 질문 속의 다른 업무 문의와 공고 비교 예시 */
+.faq-a .sc-tasks{margin:14px 0;list-style:none}
+.faq-a .sc-tasks li{display:block;margin:0}
+.sc-tasks a{min-height:44px}
+.sc-tasks b{font-weight:inherit}
+.sc-cmp{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin:14px 0}
 .sc-cmp div{display:contents}
 .sc-cmp dt{font-weight:700;white-space:nowrap}
-.sc-ex-src,.sc-guide{margin-top:10px}
-.sc-more summary{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;list-style:none;font-weight:700}
-.sc-more summary::-webkit-details-marker{display:none}
-.sc-more summary::after{content:'';width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.sc-more[open] summary::after{transform:rotate(-135deg);margin-top:4px}
-.sc-more ul{list-style:none}
-.sc-more li+li{margin-top:4px}
 
 @media (max-width:1180px) and (orientation:landscape){
-  .cw-turn-label,.cw-label,.cw-ask-label,.cw-ledger dt,.ws-scope,.ws-steps,.cw-ask-intro,.cw-draft,.cw-next,.cw-ask-tools{font-size:15px}
-  .cw-field,.cw-ask-field,.cw-check{min-height:64px}
+  .cw-turn-label,.cw-label,.cw-ledger dt,.cw-next{font-size:15px}
+  .cw-field,.cw-check{min-height:64px}
 }
 @media (max-width:560px),(max-width:1100px) and (orientation:portrait){
-  .cw-talk,.cw-book,.ws-grid,.cw-fit-head,#solio-cake .cake-lead,.lg-head,.lg-row{grid-template-columns:1fr}
+  .cw-talk,.cw-book,#solio-cake .cake-lead,.lg-head,.lg-row{grid-template-columns:1fr}
   .cw-turn{padding:18px var(--pad) 24px}
   .cw-turn+.cw-turn{border-top:1px solid var(--h)}
-  .cw-turn-label,.cw-label,.cw-ask-label,.cw-ledger dt,.cw-next,.cw-error,.cw-ask-tools,.cake-dialog dt{font-size:15px}
+  .cw-turn-label,.cw-label,.cw-ledger dt,.cw-next,.cw-error,.cake-dialog dt{font-size:15px}
   .cw-turn-body{margin-top:4px;font-size:min(6.1vw,44px)}
   .cw-in{border-right:0}
-  .cw-order,.cw-title,.cw-complete-title,.cw-ask-title,.ws-paid h3,#solio-cake h2,#solio-cake .lg-question{font-size:min(6.4vw,44px)}
+  .cw-order,.cw-title,.cw-complete-title,#solio-cake h2,#solio-cake .lg-question{font-size:min(6.4vw,44px)}
   .cw-order{padding:18px var(--pad)}
   /* 좁은 화면에서는 이름이 값 위에 선다 */
-  .cw-field,.cw-ask-field{display:grid;grid-template-columns:1fr auto;gap:0 12px;min-height:0;padding:12px var(--pad) 10px}
-  .cw-label,.cw-ask-label{order:-1;grid-column:1/-1;max-width:none;text-align:left;text-wrap:pretty}
+  .cw-field{display:grid;grid-template-columns:1fr auto;gap:0 12px;min-height:0;padding:12px var(--pad) 10px}
+  .cw-label{order:-1;grid-column:1/-1;max-width:none;text-align:left;text-wrap:pretty}
   .cw-field input{width:100%;font-size:min(9.4vw,60px)}
   .cw-select{width:100%;min-height:44px;font-size:min(6.1vw,44px)}
   .cw-check{min-height:64px}
@@ -163,7 +116,7 @@
   .cw-ledger dd{font-size:min(7.4vw,50px)}
   .cw-button,.cw-use-link{min-height:76px;font-size:min(5.6vw,40px)}
   .cw-next{flex-wrap:wrap;gap:0 24px;min-height:0;padding:12px var(--pad)}
-  .cw-complete-text,.cw-ask-intro,.ws-scope,.ws-steps,.cw-draft{font-size:15px}
+  .cw-complete-text{font-size:15px}
   .cake-method,:is(#solio-shop-tools,#solio-shop-followup,#solio-shop-plan) .lg-answer{columns:auto}
   .cake-method p+p{margin-top:12px}
   .cake-dialog{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row;margin-top:26px}
@@ -171,11 +124,4 @@
   .cake-dialog dd{margin-bottom:16px;font-size:min(5.4vw,38px)}
   #solio-ledger{margin-top:44px}
   .lg-head,.lg-row{gap:12px;padding:22px 0 26px}
-  .ws-paid{padding:22px var(--pad) 26px;border-right:0}
-  .ws-contact{padding-top:24px;border-top:1px solid var(--a)}
-  .cw-ask-links{grid-template-columns:1fr}
-  .cw-ask-links>*{min-height:68px;font-size:min(5.2vw,36px)}
-  .cw-ask-links>*+*{border-left:0;border-top:1px solid var(--h)}
-  .cw-fit-head .cw-title{padding:22px var(--pad) 8px}
-  .cw-fit-head .cw-intro{padding-bottom:18px}
 }

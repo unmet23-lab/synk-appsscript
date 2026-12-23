@@ -79,11 +79,11 @@ const actionsForLink = (link) => {
   if (!raw) return null;
   if (link.matches('a[href="#platform"]')) return ['solio_download'];
   if (link.matches('a[href="#solio-consult"]')) return ['solio_consult'];
-  if (link.matches('#solio-consult a.sc-link[data-solio-task]')) {
+  if (link.matches('a.sc-link[data-solio-task]')) {
     const task = TASKS[link.getAttribute('data-solio-task') || ''];
     return task && /^mailto:hello@synk\.im(?:$|[?#])/i.test(raw) ? ['solio_task', 'solio_contact', task] : null;
   }
-  if (link.matches('#solio-consult .sc-alt a[href]')) {
+  if (link.matches('.sc-alt a[href]')) {
     const u = httpUrl(raw);
     return u && u.hostname === 'docs.google.com' && u.pathname.startsWith('/forms/') ? ['solio_form', 'solio_contact'] : null;
   }
@@ -97,25 +97,15 @@ const cakeActionsForClick = (el, type) => {
   const link = el.closest('a[href]');
   if (link) {
     if (link.matches('a[href="#solio-trial"]')) return ['solio_cake_try'];
-    if (link.matches('a[href="#solio-workshop"], a[href="#solio-inquiry"]')) return ['solio_cake_consult'];
-    if (link.matches('#solio-inquiry a#ws-mail[href^="mailto:hello@synk.im?"]')) return ['solio_cake_consult', 'solio_cake_contact'];
-    if (link.matches('#solio-inquiry a#ws-web[href^="https://docs.google.com/forms/"]')) {
-      const u = httpUrl(link.getAttribute('href') || '');
-      return u && u.protocol === 'https:' && u.hostname === 'docs.google.com' && u.pathname.startsWith('/forms/')
-        ? ['solio_cake_consult', 'solio_cake_contact'] : null;
-    }
+    if (link.matches('a[href="#solio-inquiry"]')) return ['solio_cake_consult'];
     return null;
   }
   if (type !== 'click') return null;
   const reply = el.closest('#solio-trial button#trial-reply');
-  if (reply && !reply.disabled && !isHiddenNode(reply) && !reply.closest('#solio-fit')) {
+  if (reply && !reply.disabled && !isHiddenNode(reply)) {
     return ['solio_cake_try'];
   }
-  const use = el.closest('#solio-trial button#trial-use');
-  if (use && !use.disabled && !use.matches(':disabled') && !isHiddenNode(use) && !use.closest('#solio-fit')) {
-    return ['solio_cake_consult'];
-  }
-  return el.closest('#solio-inquiry button#ws-copy') ? ['solio_cake_consult'] : null;
+  return null;
 };
 
 const isHiddenNode = (node) => {
@@ -186,8 +176,8 @@ const onField = (e) => {
   const t = e.target;
   if (typeof t?.closest !== 'function' || typeof t.matches !== 'function') return;
   let name = '';
-  if (t.matches('#solio-trial input, #solio-trial select') && !t.closest('#solio-fit')) name = 'solio_cake_try';
-  else if (e.type === 'change' && t.matches('#solio-inquiry select')) name = 'solio_cake_consult';
+  if (t.matches('#solio-trial input, #solio-trial select')) name = 'solio_cake_try';
+  else if (t.matches('#solio-consult form :is(input,textarea)')) name = 'solio_cake_consult';
   if (!name) return;
   markViewNow(CAKE_PAGE);
   send(CAKE_PAGE, name);
@@ -200,6 +190,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'click']) document.addEventListener(ev, onInteract, { capture: true, passive: true });
   for (const ev of ['click', 'auxclick']) document.addEventListener(ev, onClick, { capture: true, passive: true });
   for (const ev of ['input', 'change']) document.addEventListener(ev, onField, { capture: true, passive: true });
+  // 맞춤 설정 상담이 화면에서 바로 접수되면(my-shop.mjs) 문의 양식, 상담, 공방 상담 접수로 함께 센다
+  document.addEventListener('solio:asked', () => {
+    if (currentPage() !== CAKE_PAGE) return;
+    markViewNow(CAKE_PAGE);
+    for (const name of ['solio_form', 'solio_contact', 'solio_cake_contact']) send(CAKE_PAGE, name);
+  }, { passive: true });
   let activeFinishClick = null;
   document.addEventListener('click', (e) => {
     activeFinishClick = null;
@@ -207,7 +203,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const t = e.target;
     const el = typeof t?.closest === 'function' ? t : t?.parentElement;
     const btn = el?.closest?.('#solio-trial button#trial-finish');
-    if (!btn || btn.disabled || isHiddenNode(btn) || btn.closest('#solio-fit')) return;
+    if (!btn || btn.disabled || isHiddenNode(btn)) return;
     activeFinishClick = e;
   }, { capture: true, passive: true });
   document.addEventListener('click', (e) => {
@@ -219,7 +215,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const t = e.target;
     const el = typeof t?.closest === 'function' ? t : t?.parentElement;
     const btn = el?.closest?.('#solio-trial button#trial-finish');
-    if (!btn || btn.disabled || btn.hidden || btn.closest('#solio-fit')) return;
+    if (!btn || btn.disabled || btn.hidden) return;
     const finishWrap = btn.closest('.cw-finish-actions');
     if (isHiddenNode(btn) && (!finishWrap || !finishWrap.hidden || isHiddenNode(finishWrap.parentElement))) return;
     const trial = document.getElementById('solio-trial');

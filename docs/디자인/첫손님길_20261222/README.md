@@ -1,6 +1,6 @@
-# 첫 손님 길 (2026-12-22 시안, 12-23부터 실제 화면으로 옮김)
+# 첫 손님 길 (2026-12-22 시안, 12-23 실제 화면으로 옮김)
 
-홈에서 책, 솔리오 첫 결과, 앱 첫날, 유료 맞춤 설정까지 끊기지 않게 잇는다. 2026-12-22 유호님 「시안도 짓고 내부정리도 같이 진행해. 필요한만큼 새 새션 열어」로 시안을 지었고, 12-23 「옮겨 줘」로 실제 화면에 옮기고 있다.
+홈에서 책, 솔리오 첫 결과, 앱 첫날, 유료 맞춤 설정까지 끊기지 않게 잇는다. 2026-12-22 유호님 「시안도 짓고 내부정리도 같이 진행해. 필요한만큼 새 새션 열어」로 시안을 지었고, 12-23 「옮겨 줘」로 실제 화면에 모두 옮겼다.
 
 ## 어디까지 옮겼나 (12-23)
 
@@ -9,30 +9,24 @@
 | 홈 끝 칸 | 공개했다 | `experiences/synk-home-v2/public/index.html`과 `en/index.html`, `assets/v13/home-daynight.css` |
 | 책 맨 끝 | 공개했다 | `experiences/synk-ai-book` 한국어 원고의 `#try-solio`. 단추는 `/shift/solio/?from=book#solio-quote`로 간다 |
 | 앱 첫날 | 공개했다. PC 0.6.29(12월 23일)부터 쓸 수 있다 | `desktop/src/solio-launch.cjs`의 `solioQuote`, `desktop/renderer/orb-face.mjs`, `solio-today-list*.mjs` |
-| 솔리오 견적 체험과 맡기기 | 지어 두었다. 세 페이지 시안이 공개된 뒤에 넣는다 | `experiences/synk-home-v2/public/shift/solio/`의 `my-shop.mjs`, `my-shop.css`, `ask.mjs` |
+| 솔리오 견적 체험과 맡기기 | 공개했다 | `experiences/synk-home-v2/public/shift/solio/`의 `index.html`(`#my-shop`, `#solio-consult`), `my-shop.mjs`, `my-shop.css`, `ask.mjs` |
 
-## 솔리오 쪽에 넣을 때
+## 솔리오 쪽을 고칠 때
 
-1. 앱은 준비됐다. PC 0.6.29부터 「PC 앱에서 이어 쓰기」로 넘긴 값을 받는다. 0.6.28까지의 앱은 창만 열지만, 켜져 있으면 5분마다 새 판을 확인해 스스로 바뀐다.
-2. 공개된 솔리오 쪽을 바탕으로 두 구역을 넣는다. 표식 다섯 개 가운데 하나라도 없거나 두 번 나오면 짓지 않고 멈춘다.
-
-   ```powershell
-   node docs/디자인/첫손님길_20261222/시안/build.mjs <공개된 솔리오 index.html> <나갈 html>
-   ```
-
-3. 옛 주소로 들어오는 손님이 그대로 닿게 `#solio-trial`(티스토리와 X의 매일 홍보, 도서), `#solio-quote`, `#solio-consult`, `#solio-inquiry`, `#synk-id`, `#platform`을 남긴다. 12월 23일의 세 페이지 시안에는 여섯이 모두 있다.
-4. 49만 원 맞춤 설정은 다섯 업종 모두에서 상담을 받고, 따로 있던 「솔리오 직접 설정」은 여기에 합친다. 다른 쪽에 옛 설명이 남아 있으면 함께 고친다.
+1. 두 구역은 이제 실제 쪽 안에 있다. `index.html`의 `#my-shop`과 `#solio-consult`를 바로 고친다. `시안/build.mjs`는 옛 짜임에 넣던 도구라 지금 쪽에는 표식이 없다고 멈춘다.
+2. 새 구역이 대신해서 걷어 낸 것은 넷이다: 접힌 견적 계산기(`#own-quote`), 공방 상담 초안과 시간 가치 계산(`#solio-workshop`, `#solio-fit`), 「솔리오 직접 설정」 안내, 업무 상담 칸의 「현재 기능」과 「예정 기능」 두 줄. 메일로 여는 다른 업무 셋과 지원사업 공고 비교 예시는 `#faq`의 문답으로 옮겼다. 옛 `own-quote.css`와 `own-quote.mjs`는 아무 쪽도 부르지 않는다.
+3. 옛 주소로 들어오는 손님이 그대로 닿게 `#solio-trial`(티스토리와 X의 매일 홍보, 도서), `#solio-quote`, `#own-quote`, `#quote-nail` 같은 업종 주소, `#solio-workshop`, `#solio-fit`, `#solio-inquiry`, `#other-work`, `#setup-example`, `#synk-id`, `#platform`을 남긴다.
+4. 49만 원 맞춤 설정은 다섯 업종 모두에서 상담을 받는다. 다른 쪽에 옛 설명이 남아 있으면 함께 고친다.
 5. 책 구성에 솔리오 30일을 적으려면 크몽 상품 설명에 먼저 적는다. 책 부록에는 있으나 크몽 설명에는 없다.
-6. 나갈 html이 방문 집계 두 파일(`/assets/v10/visit-count.js`, `/shift/solio/daily.js`)을 부르는지 본다. 세 페이지 시안에는 아직 그 줄이 없다. `daily.js`에는 `시안/조각/집계.part`를 `onField`를 붙이는 줄 바로 아래에 더해 함께 공개한다. 공개된 쪽이 `daily.js`의 지문을 들고 있어 이것만 먼저 고치면 `tests/솔리오공방체험.test.js`가 깨진다.
-7. 지은 html을 눌러 본다. 상담은 가로채 읽기만 하고 실제로 보내지 않는다.
+6. 쪽 맨 끝의 스크립트는 내려받기(`/desktop/releases/client.js`) 자리다. 다른 스크립트는 머리에 둔다. `handoff.test.mjs`가 본다.
+7. `daily.js`는 접수가 끝날 때 문의 양식과 상담을 하루 한 번씩 센다(`시안/조각/집계.part`). 가상 주문 체험을 거쳐 접수하면 `cake_contact`도 센다. 이름의 뜻은 `tools/사이트방문/README.md`에 있다.
+8. 고친 쪽을 눌러 본다. 상담은 가로채 읽기만 하고 실제로 보내지 않는다.
 
    ```powershell
-   node experiences/synk-home-v2/solio-my-shop-check.cjs <나갈 html> <그림을 둘 폴더>
+   node experiences/synk-home-v2/solio-my-shop-check.cjs experiences/synk-home-v2/public/shift/solio/index.html <그림을 둘 폴더>
    ```
 
-8. 지금 공개된 옛 구역을 읽는 시험과 도구를 같은 커밋에서 새 구역에 맞춘다: `experiences/synk-home-v2/`의 `solio-consult.test.mjs`, `handoff.test.mjs`, `navigation.test.mjs`와 `tests/솔리오공방체험.test.js`, `tests/솔리오내상품견적.test.js`, `tests/solio-practice.test.mjs`, `tools/사이트방문/솔리오브라우저검증.mjs`.
-
-상담은 화면을 떠나지 않고 홈페이지 문의 폼으로 접수된다. 접수함은 「AI 업무 자동화」로 담고, 답장 초안은 `tools/문의답장/핵심.mjs`의 사실표에서 이 화면이 약속한 것을 읽는다. 화면의 값이나 약속을 바꾸면 사실표도 같은 커밋에서 고친다. `solio-ask.test.mjs`가 칸 이름과 동의 글을, `tests/솔리오상담접수.test.mjs`가 사실표를 견준다. 집계 조각을 더하면 접수가 끝날 때 방문 집계가 문의 양식과 상담을 하루 한 번씩 센다.
+상담은 화면을 떠나지 않고 홈페이지 문의 폼으로 접수된다. 접수함은 「AI 업무 자동화」로 담고, 답장 초안은 `tools/문의답장/핵심.mjs`의 사실표에서 이 화면이 약속한 것을 읽는다. 화면의 값이나 약속을 바꾸면 사실표도 같은 커밋에서 고친다. `solio-ask.test.mjs`가 칸 이름과 동의 글을, `tests/솔리오상담접수.test.mjs`가 사실표를 견준다. 받는 정보와 쓰임은 `https://synk.im/privacy/`의 「솔리오 맞춤 설정 상담」 문단에 적어 두었으니, 칸을 더하거나 빼면 그 문단도 함께 고친다.
 
 ## 시안 보는 법
 
@@ -69,6 +63,8 @@ node docs/디자인/첫손님길_20261222/시안/serve.mjs
 - 처음 보일 때 업종 셋이 한 번 차례로 바뀐다. 손이 닿거나 움직임을 줄인 기기에서는 멈춘다.
 - 앱으로 넘기거나 상담에 함께 보내는 값은 손님이 고친 것만이다. 예시로 넣어 둔 상품과 가격은 손님 가게의 것이 아니라 어디에도 싣지 않는다.
 - 손에 든 기기에서는 화면이 넓어도 「PC 앱에서 이어 쓰기」 대신 「PC로 보낼 주소 복사」를 둔다.
+- Mac에서는 「Mac 앱 받기」를 두고 앱을 받는 자리로 보낸다. 웹에서 넣은 값을 받는 앱은 Windows판뿐이다(`desktop/src/main.cjs`가 `synk-solio:` 주소를 Windows에서만 맡는다). Mac 앱도 받게 되면 `my-shop.mjs`에서 `mac`이 든 줄 셋을 지운다.
+- 상담 칸은 스크립트가 뜨기 전에도 문의 폼으로 접수된다. 그때는 브라우저가 이메일과 동의를 확인하도록 두 칸에 `required`를 남긴다. `novalidate`는 스크립트가 뜬 뒤에만 건다.
 - 이름을 가린 견주기(열 점 만점)에서 그때 공개 화면은 견적 4점, 상담 3점이었고, 시안은 견적 8점, 상담 8점, 책 끝 8점, 휴대폰 견적 8점이었다. 휴대폰 상담은 같은 자리끼리 견주지 못했다.
 
 ## 바탕

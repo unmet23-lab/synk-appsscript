@@ -13,7 +13,7 @@ const html = read('index.html');
 const program = read('workshop.mjs');
 const one = (node, key) => node.get(key).textContent;
 
-// DOM을 소스의 ID에서 만들고, 메일 앱과 클립보드는 시험용 기록으로만 대체한다.
+// DOM을 소스의 ID에서 만든다.
 function create() {
   class Node {
     constructor() {
@@ -30,15 +30,17 @@ function create() {
     matches(selector) { return selector===':disabled' && Boolean(this.disabled); }
     hasAttribute(name) { return this[name]!==undefined; }
     focus() { this.focused = true; }
-    scrollIntoView() {}
+    dispatchEvent(e) { (this.fired ||= []).push(e.type); return true; }
     setAttribute(name, v) { this[name] = v; }
     removeAttribute(name) { delete this[name]; }
   }
   class Input extends Node {}
-  class Select extends Node {}
+  class Select extends Node {
+    get selectedIndex() { return this.options.findIndex(o => o.value === this.value); }
+  }
   class Anchor extends Node {}
   class Button extends Node {}
-  const nodes = new Map(), opened = [], copied = [];
+  const nodes = new Map();
   for (const m of html.matchAll(/<([a-z0-9-]+)\s+[^>]*?\bid="([^"]+)"[^>]*>/gi)) {
     const [,tag,id] = m;
     const Kind = {input:Input,select:Select,a:Anchor,button:Button}[tag] || Node;
@@ -47,6 +49,10 @@ function create() {
     node.type = m[0].match(/\btype="([^"]*)"/)?.[1] || 'text';
     node.checked = /\bchecked\b/.test(m[0]);
     node.hidden = /\shidden\b/.test(m[0]);
+    if (tag==='select') {
+      node.options = [...html.slice(m.index, html.indexOf('</select>', m.index)).matchAll(/<option value="([^"]*)"( selected)?>([^<]*)</g)].map(o => ({value:o[1], text:o[3], selected:Boolean(o[2])}));
+      node.value = (node.options.find(o => o.selected) || node.options[0]).value;
+    }
     nodes.set(id,node);
   }
   const finishWrap = new Node();
@@ -54,10 +60,8 @@ function create() {
   vm.runInNewContext(program, {
     HTMLElement:Node,
     HTMLInputElement:Input, HTMLSelectElement:Select, HTMLAnchorElement:Anchor, HTMLButtonElement:Button,
-    window:new Node(),
-    document:{getElementById:id=>nodes.get(id),querySelectorAll:()=>[]},
-    navigator:{clipboard:{async writeText(v){copied.push(v);}}},
-    location:{assign:url=>opened.push(url)}
+    window:new Node(), Event:class { constructor(type) { this.type = type; } },
+    document:{getElementById:id=>nodes.get(id),querySelectorAll:()=>[]}
   }, {timeout:3000});
   const emit = (id,event='click',opts={})=>nodes.get(id).listeners[event](opts);
   function set(id,value) {
@@ -66,7 +70,7 @@ function create() {
     else n.value=String(value);
     emit(id,'change');
   }
-  return {nodes,opened,copied,set,emit,text:id=>one(nodes,id)};
+  return {nodes,set,emit,text:id=>one(nodes,id)};
 }
 
 test('설치판과 기존 공고 체험을 유지하고 공방 파일 해시가 맞는다',()=>{
@@ -108,94 +112,26 @@ test('수량, 토퍼, 초과 입금, 픽업일 마감, 원가 손실과 잘못�
   assert.equal(text('trial-closing'),'0원');
 });
 
-test('시간가치로 추산한 회수는 올림하고 절감이 없거나 값이 비면 기존 금액을 지운다',()=>{
-  const {nodes,text,set,emit}=create();
-  assert.equal(nodes.get('fit-results').hidden,false);
-  assert.equal(text('fit-money'),'120,000원');
-  set('fit-count',24);set('fit-before',25);set('fit-after',10);set('fit-hourly','20,000');
-  assert.equal(text('fit-minutes'),'360분');
-  assert.equal(text('fit-money'),'120,000원');
-  assert.equal(text('fit-payback'),'5개월');
-  set('fit-hourly',0);
-  assert.equal(text('fit-payback'),'—');
-  set('fit-hourly',20000);set('fit-after',25);
-  assert.equal(text('fit-payback'),'—');
-  assert.equal(text('fit-minutes'),'0분');
-  set('fit-after',40);
-  assert.equal(text('fit-payback'),'—');
-  assert.match(text('fit-minutes-label'),/추가|늘|더/);
-  set('fit-after',0);set('fit-before',1);set('fit-count',1);set('fit-hourly',1);
-  assert.equal(text('fit-money'),'1원 미만');
-  assert.equal(text('fit-payback'),'29,400,000개월');
-  set('fit-hourly','');
-  assert.equal(text('fit-payback'),'');
-  assert.equal(nodes.get('fit-results').hidden,true);
-  set('fit-hourly',1000001);
-  assert.equal(nodes.get('fit-hourly')['aria-invalid'],'true');
-  emit('fit-reset');
-  assert.equal(nodes.get('fit-hourly').value,'');
-});
-
-test('공방 상담에 입력 숫자나 임의 주제가 섞이지 않고 사용자가 여는 메일에만 초안을 넣는다',async()=>{
-  const {nodes,opened,copied,text,set,emit}=create();
-  const fallback=html.match(/<a id="ws-mail"[^>]*href="([^"]+)"/)[1].replaceAll('&amp;','&');
-  assert.equal(new URL(fallback).searchParams.get('body').replace(/\r\n/g,'\n'),text('ws-draft'));
-  set('trial-cost',918634);
-  set('ws-problem','askB');set('ws-pc','pcYes');
-  const draft=text('ws-draft');
-  assert.match(draft,/견적/);
-  assert.match(draft,/Windows/);
-  assert(!draft.includes('918634'));
-  assert.deepEqual(opened,[]);
-  assert.deepEqual(copied,[]);
-  emit('ws-copy');await Promise.resolve();
-  assert.deepEqual(copied,[draft]);
-  emit('ws-mail','click',{button:0,isTrusted:false});
-  assert.deepEqual(opened,[]);
-  emit('ws-mail','click',{button:0,isTrusted:true,preventDefault(){}});
-  assert.equal(opened.length,1);
-  const target=new URL(opened[0]);
-  assert.equal(target.protocol,'mailto:');
-  assert.equal(target.pathname,'hello@synk.im');
-  assert.equal(target.searchParams.get('body').replace(/\r\n/g,'\n'),draft);
-  for (const key of ['ctrlKey','metaKey','shiftKey','altKey']) {
-    emit('ws-mail','click',{button:0,isTrusted:true,[key]:true,preventDefault(){}});
-  }
-  emit('ws-mail','auxclick',{button:1,isTrusted:true,preventDefault(){}});
-  emit('ws-mail','auxclick',{button:2,isTrusted:true});
-  emit('ws-mail','auxclick',{button:1,isTrusted:false});
-  emit('ws-mail','click',{button:0,isTrusted:true,defaultPrevented:true});
-  assert.equal(opened.length,6);
-  assert(opened.every(url=>url===opened[0]));
-  set('ws-problem','__proto__');set('ws-pc','injected');
-  assert(!/__proto__|injected/.test(text('ws-draft')));
-  assert.equal(nodes.get('ws-pc').value,'pcUnknown');
-});
-
-test('첫 화면은 무료 체험을 먼저 안내하고 유료 맞춤 설정은 상담 칸 첫 줄에, 별도 직접 설정은 준비 중으로 남긴다',()=>{
-  // 2026-12-23에 한 화면에 하나씩 보이는 짜임으로 바꿨다: 첫 화면, 앱 화면, 무료 체험, 도구, 내려받기, 상담
+test('첫 화면은 무료 체험을 먼저 안내하고, 내 상품 견적과 도구, 내려받기를 지나 맞춤 설정 상담에 닿는다',()=>{
+  // 2026-12-23에 한 화면에 하나씩 보이는 짜임으로 바꾸고, 따로 있던 「솔리오 직접 설정」 안내를 맞춤 설정 상담 하나로 합쳤다
   const at=x=>html.indexOf(x);
   const top=html.slice(at('id="top"'),at('id="features"'));
   assert.match(top,/href="#solio-trial">무료 웹 체험/);
   assert.match(top,/href="#platform">PC 앱 내려받기/);
-  assert.doesNotMatch(top,/솔리오 직접 설정|판매 준비/);
-  const order=['id="features"','id="solio-trial"','id="solio-quote"','id="own-quote"','id="solio-cake"','id="platform"','id="solio-consult"'].map(at);
+  assert.doesNotMatch(top,/맞춤 설정|49만 원/);
+  const order=['id="features"','id="solio-trial"','id="my-shop"','id="solio-cake"','id="solio-practice"','id="platform"','id="solio-consult"','id="faq"'].map(at);
   assert(order.every((n,i)=>n>0&&(!i||n>order[i-1])),'칸의 차례 '+order);
-  const paid=html.slice(at('id="solio-workshop"'),at('id="solio-inquiry"'));
-  assert(at('id="solio-workshop"')>at('id="solio-consult"'));
+  const paid=html.slice(at('id="solio-consult"'),at('id="faq"'));
   assert.match(paid,/Windows PC 1대/);
-  assert.match(paid,/1회 제안가 49만 원/);
-  assert.match(html.slice(at('id="trial-thread"'),at('id="own-quote"')),/href="#solio-inquiry"/);
-  const intro=html.slice(at('id="solio-practice"'),at('class="sp-compare"'));
-  assert.match(intro,/솔리오 직접 설정/);
-  assert.match(intro,/판매 준비/);
-  assert.match(intro,/결제할 수 없습니다/);
+  assert.match(paid,/49만 원/);
+  assert.match(html.slice(at('id="trial-thread"'),at('id="my-shop"')),/href="#solio-inquiry"/);
+  assert.doesNotMatch(html,/솔리오 직접 설정|판매 준비/);
 });
 
-test('가상 주문 마감과 업무 선택을 분리하고 직접 초안을 열어도 숫자와 손님 원문이 섞이지 않는다',async()=>{
-  const {nodes,opened,copied,text,set,emit}=create();
+test('가상 주문을 마치면 고른 업무만 상담 칸에 적히고, 주문 숫자와 손님이 직접 적은 글은 건드리지 않는다',()=>{
+  const {nodes,text,set,emit}=create();
   const click=id=>emit(id,'click',{button:0,isTrusted:true,preventDefault(){}});
-  const done=nodes.get('trial-complete');
+  const done=nodes.get('trial-complete'),memo=nodes.get('ask-memo'),topic=nodes.get('trial-topic');
   set('trial-paid','-1');
   click('trial-finish');
   assert.equal(done.hidden,true);
@@ -206,32 +142,21 @@ test('가상 주문 마감과 업무 선택을 분리하고 직접 초안을 열
   assert.equal(nodes.get('trial-finish').closest('.cw-finish-actions').hidden,true);
   assert.equal(text('trial-closing'),'43,000원');
   assert.equal(text('trial-balance'),'15,814원');
-  const start=text('ws-draft');
-  nodes.get('trial-topic').value='askB';
-  assert.equal(text('ws-draft'),start);
-  assert.match(html, /<button(?=[^>]* id="trial-use")(?=[^>]* type="button")[^>]*>/);
-  emit('trial-use','click',{button:0,isTrusted:true,ctrlKey:true,preventDefault(){}});
-  const draft=text('ws-draft');
-  assert.match(draft,/가상 주문/);
-  assert.equal(nodes.get('ws-draft').focused,true);
-  assert.match(draft,/견적 계산과 수금 확인/);
-  assert.doesNotMatch(draft,/27,?186|15,?814|딸기|12월 23일|생일 축하해|askB/);
-  assert.deepEqual(opened,[]);
-  assert.deepEqual(copied,[]);
-  click('ws-copy');
-  await Promise.resolve();
-  assert.deepEqual(copied,[draft]);
-  click('ws-unlink');
-  assert.doesNotMatch(text('ws-draft'),/가상 주문/);
-  nodes.get('trial-topic').value='__proto__';
+  assert.equal(memo.value,'','고르기만 해서는 적히지 않는다');
+  assert.match(html, /<a(?=[^>]* id="trial-use")(?=[^>]* href="#solio-inquiry")[^>]*>/);
+  topic.value='askB';
   click('trial-use');
-  assert.doesNotMatch(text('ws-draft'),/__proto__|object Object/);
-  nodes.get('trial-topic').value='askB';
+  assert.equal(memo.value,'견적 계산과 수금 확인');
+  assert.deepEqual(memo.fired,['input'],'상담 칸이 바뀐 줄 알아야 글자 크기를 맞춘다');
+  topic.value='askC';
   click('trial-use');
-  assert.match(text('ws-draft'),/가상 주문/);
+  assert.equal(memo.value,topic.options[2].text,'앞서 골라 적힌 업무는 새로 고른 업무로 바뀐다');
+  assert.doesNotMatch(memo.value,/27,?186|15,?814|딸기|12월 23일|생일 축하해|ask[A-D]/);
+  memo.value='단체 주문이 많아요';
+  topic.value='askA';
+  click('trial-use');
+  assert.equal(memo.value,'단체 주문이 많아요');
   set('trial-topper',false);
   assert.equal(done.hidden,true);
   assert.equal(nodes.get('trial-finish').closest('.cw-finish-actions').hidden,false);
-  assert.doesNotMatch(text('ws-draft'),/가상 주문/);
-  assert.deepEqual(opened,[]);
 });

@@ -25,16 +25,12 @@ test('invalid values must not turn into zero costs or inaccurate integers',()=>{
     assert.equal(calc(patch).ok,false);
   assert.equal(calc({price:'1000000000',qty:'1000000',unitCost:'0',fixedCost:'0'}).net,1e15);
 });
-test('public preview does not issue orders or claim the product is on sale',()=>{
-  const html=readFileSync(new URL('index.html',root),'utf8');
-  assert.match(html,/id="solio-practice"/);
-  // The assisted workshop setup also quotes 49만 원. Check the direct setup notice itself.
-  const notice=html.match(/<p class="sp-lead">([^<]+)<\/p>/)?.[1].trim()??'';
-  assert.match(notice,/솔리오 직접 설정/);
-  assert.match(notice,/일회성 49만 원은 검토 중인 가격이며 월 결제는 없습니다/);
-  assert.match(notice,/결제할 수 없습니다/);
-  assert.doesNotMatch(notice,/결제할 수 있습니다|판매합니다/);
-  assert.match(html,/현재 판매는 닫혀/);
+test('손익계산 아래에는 웹 결제나 따로 파는 상품 이야기가 없고 맞춤 설정 상담으로 이어진다',()=>{
+  const html=readFileSync(new URL('index.html',root),'utf8'),js=readFileSync(new URL('practice.mjs',root),'utf8');
+  assert.match(html,/id="solio-practice" aria-labelledby="sp-calc-title"/);
+  assert.doesNotMatch(html+js,/솔리오 직접 설정|판매 준비|현재 판매는 닫혀|결제창|판매가 열리면/);
+  assert.match(js,/href: '#solio-consult',\s*text: '유료 맞춤 설정 상담'/);
+  assert.match(js,/orderNotice: '[^']*49만 원/);
   assert.doesNotMatch(html,/href="[^"]*checkout\//);
   assert.match(html,/id="solio-consult"/);
   assert.match(html,/id="platform"/);

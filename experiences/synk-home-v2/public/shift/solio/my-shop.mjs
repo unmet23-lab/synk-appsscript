@@ -1,7 +1,7 @@
 /* 솔리오 쪽의 두 구역: 내 상품으로 바꿔 보기(.mine)와 맡기기(.care).
  * 원본: SYNK-appsscript/experiences/synk-home-v2/public/shift/solio/my-shop.mjs (공개 주소 https://synk.im/shift/solio/)
  * 넣은 값은 이 화면의 기억에만 있고, 넘길 때만 견적 코드 한 줄에 실린다. 접수는 ask.mjs가 보낸다. */
-import { ask, check, fromKey, snsFrom } from './ask.mjs?v=1';
+import { ask, check, fromKey, snsFrom } from './ask.mjs?v=14dc8defa62c';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
@@ -28,15 +28,20 @@ const plain = (t) => t.replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, '').replace
 const lineOf = (product, option) => CODE + JSON.stringify({ industry: S.kind, product, price: product ? S.price : 0, quantity: product ? S.quantity : 1, option, extra: option ? S.extra : 0 });
 const code = () => lineOf(plain(S.product), plain(S.option));
 
-/* 긴 글은 칸 안에 들어오게 글자만 줄인다 */
+/* 긴 글은 칸 안에 들어오게 글자를 줄이되 읽히는 크기에서 멈춘다. 16px보다 작은 칸을 누르면 아이폰이 화면을 키운다.
+   여러 줄을 적는 칸은 거기서부터 줄을 바꾸고, 한 줄 칸은 칸 안에서 밀린다 */
 const pen = document.createElement('canvas').getContext('2d');
 const wide = (text, el, weight) => { const c = getComputedStyle(el); pen.font = `${weight || c.fontWeight} 100px ${c.fontFamily}`; const g = parseFloat(c.letterSpacing) / parseFloat(c.fontSize) || 0; return pen.measureText(text).width + [...text].length * g * 100; };
 const fitRow = (input) => {
-  const row = input.closest('.q-v'), tag = $('.q-fact', row), c = getComputedStyle(row);
+  const row = input.closest('.q-v'), tag = $('.q-fact', row), c = getComputedStyle(row), lines = input.tagName === 'TEXTAREA';
   row.style.setProperty('--s', 1);
   const size = parseFloat(getComputedStyle(input).fontSize), room = row.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - (tag ? tag.offsetWidth : 0) - parseFloat(c.columnGap || 0) - 6;
   const need = wide(input.value || input.placeholder, input, input.value ? 800 : 300) * size / 100;
-  row.style.setProperty('--s', Math.max(0.34, Math.min(1, room / need)).toFixed(3));
+  const least = Math.max(lines ? 18 : 16, size * (lines ? 0.36 : 0.34)) / size;
+  row.style.setProperty('--s', Math.max(least, Math.min(1, room / need)).toFixed(3));
+  if (!lines) return;
+  input.style.height = ''; row.classList.remove('long');
+  if (input.scrollHeight > input.clientHeight * 1.5) { row.classList.add('long'); input.style.height = `${input.scrollHeight}px`; }
 };
 const sum = $('[data-sum]', mine);
 const fitSum = (text) => {
@@ -60,9 +65,14 @@ const row = (...x) => { const e = document.createElement('span'); e.append(...x)
 const count = () => `${S.quantity}${S.unit}`;
 const lines = () => [S.option ? `안녕하세요. ${S.product} ${count()}, ${S.option} 포함 금액입니다.` : `안녕하세요. ${S.product} ${count()} 금액입니다.`, won(total()), S.ask];
 const say = $('[data-say]', mine);
+/* 웹에서 넣은 값을 받는 앱은 Windows판뿐이다(desktop/src/main.cjs가 synk-solio: 주소를 Windows에서만 맡는다). Mac에서는 앱을 받는 자리로 잇는다.
+   iPad도 Mac이라고 답하지만 여러 손가락을 받는다. 그 화면에는 주소를 복사하는 단추가 보인다 */
+const mac = /^Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1);
+if (mac) { const go = $('[data-app]', mine); go.href = '#platform'; go.textContent = 'Mac 앱 받기'; $('p.q-app', mine).textContent = '고친 값은 Windows 앱으로만 넘어가고 Mac에선 직접 적습니다.'; }
 /* PC 앱으로 넘기는 주소. 상품이나 가격을 고친 손님은 견적 한 건을, 업종만 고른 손님은 업종만 싣는다.
    읽는 쪽은 desktop/src/solio-launch.cjs의 solioQuote다. 칸의 차례와 꼴이 어긋나면 앱은 창만 연다 */
 const link = () => {
+  if (mac) return;
   const real = theirs();
   $('[data-app]', mine).href = real && plain(S.product) ? `synk-solio:quote?q=${encodeURIComponent(code())}` : real || chose ? `synk-solio:quote?q=${encodeURIComponent(lineOf('', ''))}` : 'synk-solio:open';
 };
@@ -149,6 +159,9 @@ $('[data-send]', mine).addEventListener('click', async () => {
 // 같은 주소는 한 번만 읽는다. 뒤로 가기로 그 주소에 돌아와도 그사이 고친 값이 남는다
 const num = (v, min, max, or) => { const x = Math.round(Number(v)); return x >= min ? Math.min(max, x) : or; };
 const back = () => {
+  // 옛 견적 계산기의 주소(#quote-nail)는 그 업종으로 바꿔 놓는다. 업종이 없는 주소(#own-quote, #solio-quote)는 이 구역의 자리표가 받는다
+  const old = /^#quote-(\w+)$/.exec(location.hash)?.[1];
+  if (old && Object.hasOwn(KINDS, old)) { if (old === read) return false; read = old; use(); chose = true; pick(old); mine.scrollIntoView(); return true; }
   const m = /[#&]q=([^&]+)/.exec(location.hash);
   if (!m || m[1] === read) return false;
   read = m[1];
@@ -188,6 +201,7 @@ const mail = $('#ask-email', send), memo = $('#ask-memo', send), agree = $('#ask
 const NOTE = note.textContent, FIRE = fire.textContent, FAIL = ['보내지 못했고 내용은 그대로입니다. 다시 눌러도 안 되면 ', 'hello@synk.im', '으로 메일을 보내면 됩니다.'];
 const from = fromKey(location.search), opened = Date.now();
 let busy = false, again = false, before = '';
+send.noValidate = true; // 스크립트가 안 뜬 때는 브라우저가 이메일과 동의를 확인하고, 뜬 뒤에는 칸 옆에 우리 글로 알린다
 withQ.addEventListener('click', () => withQ.setAttribute('aria-checked', withQ.getAttribute('aria-checked') !== 'true'));
 for (const t of ['pointerdown', 'focusin']) send.addEventListener(t, () => care.classList.add('used'), { once: true, passive: true });
 // 고칠 것은 그 칸 옆에 적는다. 화면이 밀리지 않는다

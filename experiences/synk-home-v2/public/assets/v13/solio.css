@@ -83,8 +83,6 @@
 .order>.pick{position:relative;z-index:3;height:var(--bar);background:#0a0a0a}
 .order .unit{margin:0 0 0 auto}
 .order .pick .go{font-size:17px;font-weight:700;letter-spacing:-.02em}
-/* 내 상품 견적은 이 칸 바로 아래에 펼쳐진다 */
-#solio-quote::after{transform:rotate(135deg);margin-top:-5px}
 #trial-reply[aria-expanded=false] .cw-reply-close,#trial-reply[aria-expanded=true] .cw-reply-open{display:none}
 #trial-reply[aria-expanded=true]::after{transform:rotate(-45deg);margin-top:5px}
 .qty{display:flex;align-items:center;gap:6px;font-size:34px;letter-spacing:-.05em}

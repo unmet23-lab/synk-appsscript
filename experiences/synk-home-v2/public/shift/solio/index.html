@@ -12,13 +12,13 @@
 <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="color-scheme" content="only light">
 <link rel="stylesheet" href="/assets/v13/pages.css?v=4fb4e1cb1216">
-<link rel="stylesheet" href="/assets/v13/solio.css?v=f6092f25342b">
+<link rel="stylesheet" href="/assets/v13/solio.css?v=5195af52a425">
 <link rel="stylesheet" href="/assets/v13/office-live.css?v=2fa49b4b750e">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
-<script type="module" src="/shift/solio/daily.js?v=e53140aa841d"></script>
+<script type="module" src="/shift/solio/daily.js?v=866a6089c3c7"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script defer src="/assets/v13/site.js?v=93a84e512b97"></script>
-<script defer src="/assets/v13/solio.js?v=dceac74744f3"></script>
+<script defer src="/assets/v13/solio.js?v=af9b411f10fe"></script>
 <script defer src="/assets/v13/fold.js?v=00005b0c3ab2"></script>
 <script defer src="/assets/v13/office-live.js?v=3a1b18bf1472"></script>
 <script defer src="/assets/v13/diag-handoff.js?v=2bc6803a6098"></script>
@@ -28,11 +28,11 @@
 <script defer src="/assets/v13/first.js?v=f11b2830aa59"></script>
 <script defer src="/assets/v13/first-reflection.js?v=b5f3f8e522de"></script>
 <script defer src="/assets/v13/first-solio.js?v=ebd087e66c91"></script>
-<link rel="stylesheet" href="/shift/solio/workshop.css?v=eeb4f43aa165">
-<script type="module" src="/shift/solio/workshop.mjs?v=cc2ae6a2a7a1"></script>
-<link id="sq-style" rel="stylesheet" href="/shift/solio/own-quote.css?v=6b1c8b5ed385">
-<script type="module" src="/shift/solio/own-quote.mjs?v=42b1a2936e3b"></script>
-<script type="module" src="/shift/solio/practice.mjs?v=47e25df243df"></script>
+<link rel="stylesheet" href="/shift/solio/workshop.css?v=546f22c70a85">
+<script type="module" src="/shift/solio/workshop.mjs?v=e3d13fd02b88"></script>
+<script type="module" src="/shift/solio/practice.mjs?v=182e17278acb"></script>
+<script type="module" src="/shift/solio/my-shop.mjs?v=d17c652bcf8a"></script>
+<link rel="stylesheet" href="/shift/solio/my-shop.css?v=718106ec6f27">
 </head>
 <body>
 <main id="main" data-handoff-target="shift">
@@ -84,7 +84,7 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
 
 <section class="order top1" id="solio-trial" data-n="1" aria-labelledby="h-trial" data-clarity-mask="true">
   <div class="show">
-    <div class="hd"><h2 id="h-trial">무료 웹 체험</h2><p>실제 주문이나 결제는 없으며 입력한 숫자는 저장하거나 전송하지 않고 익명 활동 건수만 집계합니다.</p><a class="go" id="solio-quote" href="#own-quote" hidden>내 상품 견적 체험하기</a></div>
+    <div class="hd"><h2 id="h-trial">무료 웹 체험</h2><p>실제 주문이나 결제는 없으며 입력한 숫자는 저장하거나 전송하지 않고 익명 활동 건수만 집계합니다.</p><a class="go down" href="#my-shop">내 상품 견적 체험하기</a></div>
     <p class="ask"><span>딸기 케이크 <b data-qty>1개</b> 주문하고 싶은데</span> <span>문구는 생일 축하해로 부탁드려요.</span></p>
     <p class="sum" aria-hidden="true">43,000원</p>
     <p class="vh" role="status" data-say>견적 43,000원</p>
@@ -125,117 +125,43 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
         <div class="cw-finish-actions">
           <button id="trial-finish" class="cw-button" type="button">픽업 마감 처리하고 체험 끝내기</button>
         </div>
-        <section id="trial-complete" class="cw-complete" aria-labelledby="trial-complete-title" tabindex="-1" hidden><h3 id="trial-complete-title" class="cw-complete-title">가상 주문 체험을 마쳤습니다</h3><p class="cw-complete-text">업무 한 가지를 고르고 미리보기를 누르면 고른 업무와 체험 사실만 초안에 더해집니다. 금액과 손님 문의 원문은 빠지니 확인하고 직접 보내시면 됩니다.</p><div class="cw-field"><select id="trial-topic" class="cw-select" autocomplete="off"><option value="askA" selected>주문 문의와 답장 정리</option><option value="askB">견적 계산과 수금 확인</option><option value="askC">가격, 원가, 하루 마감</option><option value="askD">공방에 맞는지 확인</option></select><label class="cw-label" for="trial-topic">상담받고 싶은 업무 선택</label></div><button type="button" id="trial-use" class="cw-use-link">고른 업무로 상담 초안 미리보기</button></section>
+        <section id="trial-complete" class="cw-complete" aria-labelledby="trial-complete-title" tabindex="-1" hidden><h3 id="trial-complete-title" class="cw-complete-title">가상 주문 체험을 마쳤습니다</h3><p class="cw-complete-text">업무를 고르고 단추를 누르면 체험에 넣은 금액은 빼고 그 업무만 아래 상담 칸에 적힙니다. <span class="nw">‘상담</span> <span class="nw">신청하기’를</span> 누르기 전에는 아무것도 보내지 않습니다.</p><div class="cw-field"><select id="trial-topic" class="cw-select" autocomplete="off"><option value="askA" selected>주문 문의와 답장 정리</option><option value="askB">견적 계산과 수금 확인</option><option value="askC">가격, 원가, 하루 마감</option><option value="askD">우리 가게에도 맞는지부터 상담</option></select><label class="cw-label" for="trial-topic">상담받고 싶은 업무 선택</label></div><a id="trial-use" class="cw-use-link" href="#solio-inquiry">고른 업무로 상담하러 가기</a></section>
       </div>
     </div>
-    <div class="cw-next"><button id="trial-reset" type="button">예시 값으로 되돌리기</button><a class="go down" href="#solio-inquiry">공방 설정 상담하기</a></div>
+    <div class="cw-next"><button id="trial-reset" type="button">예시 값으로 되돌리기</button><a class="go down" href="#solio-inquiry">유료 맞춤 설정 상담</a></div>
   </div>
 </section>
 
-<section id="own-quote" data-clarity-mask="true" aria-labelledby="sq-title" hidden>
-<div class="sq-wrap">
-<div class="sq-head">
-<h2 id="sq-title" class="sq-title">내 상품 한 건 무료 견적 계산기</h2>
-<div class="sq-lede">
-<p class="sq-intro">설치나 로그인 없이 브라우저에서 상품명, 단가, 수량, 개당 옵션을 바꿔 즉시 계산하고 문구를 복사해 보는 무료 가상 실습입니다.</p>
-<p class="sq-privacy">실제 주문이나 결제는 없으며 입력한 내용은 저장하거나 전송하지 않습니다. 직접 복사할 때만 기기에 옮겨지므로 고객 이름과 개인정보, 실제 주문 내용은 입력하지 마시기 바랍니다.</p>
-</div>
-</div>
-<nav class="sq-nav">
-<h3 class="sq-pick">업종별 예시 선택</h3>
-<ul class="sq-tabs">
-<li><a id="quote-cake" class="sq-tab" href="#quote-cake" data-sq-case="cake" aria-current="true">케이크 공방</a></li>
-<li><a id="quote-flower" class="sq-tab" href="#quote-flower" data-sq-case="flower">꽃집</a></li>
-<li><a id="quote-nail" class="sq-tab" href="#quote-nail" data-sq-case="nail">네일샵</a></li>
-<li><a id="quote-photo" class="sq-tab" href="#quote-photo" data-sq-case="photo">사진관</a></li>
-<li><a id="quote-cup" class="sq-tab" href="#quote-cup" data-sq-case="cup">주문 제작</a></li>
-</ul>
-</nav>
-<p class="sq-switch">다른 업종을 선택하면 해당 업종의 예시로 바뀝니다. 수정한 내용이 필요하다면 먼저 복사해 두시기 바랍니다.</p>
-<div id="sq-host" data-clarity-mask="true"></div>
-<template id="sq-template">
-<div class="sq-editor" data-clarity-mask="true">
-<div class="sq-sheet">
-<div class="sq-form">
-<p id="sq-tip" class="sq-tip"></p>
-<div class="sq-fields">
-<div class="sq-field sq-field-wide">
-<label for="sq-item">상품명</label>
-<input id="sq-item" type="text" maxlength="60" autocomplete="off" spellcheck="false">
-</div>
-<div class="sq-field">
-<label for="sq-price">개당 기본가, 원</label>
-<input id="sq-price" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
-</div>
-<div class="sq-field">
-<label for="sq-count">수량 1~999</label>
-<input id="sq-count" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
-</div>
-<div class="sq-field">
-<label for="sq-option">개당 옵션 이름</label>
-<input id="sq-option" type="text" maxlength="60" autocomplete="off" spellcheck="false">
-</div>
-<div class="sq-field">
-<label for="sq-extra">개당 옵션 추가금, 원</label>
-<input id="sq-extra" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
-</div>
-</div>
-<p id="sq-error" class="sq-error" role="alert" hidden></p>
-<div class="sq-actions">
-<button type="button" id="sq-reset" class="sq-btn sq-btn-line">선택한 예시로 되돌리기</button>
-</div>
-</div>
-<div id="sq-result" class="sq-result">
-<h3 class="sq-heading">가상 견적 계산 결과</h3>
-<dl class="sq-sum" aria-live="polite">
-<div class="sq-row">
-<dt>기본 금액 합계</dt>
-<dd id="sq-base-total"></dd>
-</div>
-<div class="sq-row">
-<dt>옵션 추가금 합계</dt>
-<dd id="sq-option-total"></dd>
-</div>
-<div class="sq-row sq-row-total">
-<dt>가상 견적 합계</dt>
-<dd id="sq-total"></dd>
-</div>
-</dl>
-<p class="sq-limit">개당 기본가에 옵션 추가금을 더한 뒤 수량을 곱해 계산합니다. 세금, 배송비, 문구 초과금 등 사업자의 별도 비용은 자동으로 포함하지 않습니다.</p>
-<pre id="sq-output" class="sq-pre"></pre>
-<div class="sq-actions">
-<button type="button" id="sq-copy" class="sq-btn sq-btn-solid">견적 문구 복사하기</button>
-</div>
-<p id="sq-status" class="sq-status" role="status"></p>
-<div class="sq-handoff">
-<p class="sq-limit" data-sq-handoff="help">버튼을 누르면 업종, 상품, 단가, 수량, 옵션을 담은 견적 한 건 코드만 복사되며 자동 전송은 없습니다.</p>
-<p class="sq-limit" data-sq-handoff="version">‘웹 견적 <span class="nw">이어하기’가</span> 있는 PC 버전에서만 쓸 수 있습니다. 이 메뉴가 보이지 않으면 위 ‘견적 문구 <span class="nw">복사하기’를</span> 써 주세요.</p>
-<div class="sq-actions">
-<button type="button" id="sq-continue" class="sq-btn sq-btn-line">PC 앱에서 이어하기</button>
-</div>
-<p id="sq-transfer-status" class="sq-status" role="status"></p>
-<textarea id="sq-code" class="sq-pre sq-code" rows="5" readonly autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="견적 이어하기 코드" hidden></textarea>
-<p class="sq-limit" data-sq-handoff="note">고객 이름과 연락처는 입력하지 마시고, 공용 컴퓨터에서는 붙여 넣은 뒤 클립보드 기록을 비워 주세요.</p>
-</div>
-</div>
-</div>
-<div class="sq-ask">
-<div class="sq-ask-head">
-<h3 class="sq-heading">내 업종에 맞춘 상담 문의</h3>
-<p class="sq-ask-help">실제 주문이나 개인정보, 계산기 입력값과 무관한 업종별 고정 초안만 담기며 자동으로 제출되지 않습니다. 복사만으로는 접수되지 않으므로 문의하시는 분이 직접 hello@synk.im으로 메일을 보내 주셔야 합니다.</p>
-</div>
-<div class="sq-ask-body">
-<pre id="sq-draft" class="sq-pre"></pre>
-<div class="sq-actions">
-<button type="button" id="sq-copy-ask" class="sq-btn sq-btn-solid">문의 초안 복사하기</button>
-<a id="sq-mail" class="sq-btn sq-btn-line" href="mailto:hello@synk.im">메일 앱으로 열기</a>
-</div>
-<p id="sq-ask-status" class="sq-status" role="status"></p>
-</div>
-</div>
-</div>
-</template>
-</div>
+<section class="mine" id="my-shop" aria-labelledby="h-mine" data-clarity-mask="true"><span class="q-anchor" id="solio-quote"></span><span class="q-anchor" id="own-quote"></span>
+  <form class="q-vals" method="dialog" autocomplete="off" novalidate>
+    <div class="q-hd"><h2 id="h-mine">내 상품으로 바꿔 보기</h2><p><span>업종과 값을 고치면 답장과 금액이 바로 바뀝니다.</span> <span>넣은 값은 저장되지 않습니다.</span></p></div>
+    <div class="q-kinds" role="group" aria-label="업종">
+      <button class="q-w8" type="button" aria-pressed="true" data-kind="cake" data-w="케이크 공방">케이크 공방</button><button class="q-w8" type="button" aria-pressed="false" data-kind="flower" data-w="꽃집">꽃집</button><button class="q-w8" type="button" aria-pressed="false" data-kind="nail" data-w="네일샵">네일샵</button><button class="q-w8" type="button" aria-pressed="false" data-kind="photo" data-w="사진관">사진관</button><button class="q-w8" type="button" aria-pressed="false" data-kind="cup" data-w="주문 제작">주문 제작</button><span class="q-fact" aria-hidden="true">업종</span>
+    </div>
+    <div class="q-rows">
+      <label class="q-v"><span class="q-num"><span class="q-mir" data-v="딸기 케이크 1호"><input name="product" type="text" maxlength="60" value="딸기 케이크 1호" spellcheck="false" enterkeyhint="done"></span><i class="q-hint" aria-hidden="true"></i></span><span class="q-fact">상품명</span></label>
+      <label class="q-v"><span class="q-num"><span class="q-mir" data-v="42,000"><input name="price" type="text" inputmode="numeric" value="42,000" enterkeyhint="done"></span>원</span><span class="q-fact">기본 가격</span></label>
+      <div class="q-v"><label class="q-num"><span class="q-mir" data-v="1"><input name="quantity" type="text" inputmode="numeric" value="1" aria-label="수량" enterkeyhint="done"></span><span data-unit>개</span></label><span class="q-step"><button type="button" data-d="-1" aria-label="수량 하나 빼기" disabled></button><button type="button" data-d="1" aria-label="수량 하나 더하기"></button></span><span class="q-fact" aria-hidden="true">수량</span></div>
+      <label class="q-v"><input name="option" type="text" maxlength="60" value="토퍼" placeholder="옵션 없음" spellcheck="false" enterkeyhint="done"><span class="q-fact">옵션명</span></label>
+      <label class="q-v"><span class="q-num"><span class="q-mir" data-v="1,000"><input name="extra" type="text" inputmode="numeric" value="1,000" enterkeyhint="done"></span>원</span><span class="q-fact">개당 옵션 가격</span></label>
+    </div>
+  </form>
+  <div class="q-msg">
+    <div class="q-hd"><h3>손님께 보낼 답장 초안</h3><p></p><a class="q-go q-down q-pc" href="#solio-consult">유료 맞춤 설정 상담</a></div>
+    <div class="q-body">
+      <p class="q-ask" data-a><span>안녕하세요.</span> <span>딸기 케이크 1호 1개,</span> <span>토퍼 포함 금액입니다.</span></p>
+      <p class="q-sum" data-sum aria-hidden="true">43,000원</p>
+      <p class="q-ask" data-b>찾으러 오실 날짜와 시간을 알려 주시겠어요?</p>
+    </div>
+    <p class="q-vh" role="status" data-say></p>
+    <div class="q-next">
+      <p class="q-fact q-app">앱이 없으면 <a href="#platform">먼저 받은 뒤</a> <span>다시 누르면 됩니다.</span></p>
+      <p class="q-fact q-send" data-sent role="status">PC로 주소를 보내면 지금 넣은 값으로 이어 쓸 수 있습니다.</p>
+      <input class="q-url q-send" data-url type="text" readonly hidden aria-label="PC로 보낼 주소">
+    </div>
+    <div class="q-acts"><button class="q-act q-copy" type="button">답장 복사</button><a class="q-act q-main q-app" data-app href="synk-solio:open">PC 앱에서 이어 쓰기</a><button class="q-act q-main q-send" type="button" data-send>PC로 보낼 주소 복사</button></div>
+    <a class="q-go q-down q-ph q-more" href="#solio-consult">유료 맞춤 설정 상담</a>
+  </div>
 </section>
 
 <section class="tools" aria-labelledby="h-tools">
@@ -293,7 +219,7 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
 <h3 class="lg-question">가격표부터 영업까지 챙기는 PC판</h3>
 <div class="lg-answer">
 <p><strong>가격표 한꺼번에 등록</strong> 엑셀 xlsx 첫 시트나 CSV 파일, 글 붙여넣기를 지원하고 사진 글자는 한국어 글자 인식이 되는 Windows에서만 읽습니다. 제목으로 인식한 줄은 빼고 건너뛴 줄 포함 100줄까지 처리하며 수식, 중복, 기존 단가, 애매한 줄은 건너뜁니다. 원본과 대조해 PC 앱이 지원하는 새 메뉴와 옵션 가격을 골라 등록합니다. 문구비와 재료는 별도입니다.</p>
-<p><strong>웹 견적 이어하기</strong> 웹 견적 체험에서 상품도 직접 입력할 수 있습니다. ‘PC 앱에서 <span class="nw">이어하기’로</span> 견적 코드를 복사해 ‘웹 견적 <span class="nw">이어하기’에</span> 붙여넣고 ‘견적 <span class="nw">확인하기’를</span> 누릅니다. 단가, 수량, 옵션, 합계를 보고 답장을 직접 복사합니다. 장부에 자동 저장되지 않습니다.</p>
+<p><strong>웹에서 PC 앱으로 이어 쓰기</strong> <span class="nw">‘내</span> 상품으로 바꿔 <span class="nw">보기’에서</span> 고친 값을 <span class="nw">‘PC</span> 앱에서 이어 <span class="nw">쓰기’로</span> 넘기면 Windows용 앱 <span class="nw">‘오늘’의</span> 첫 할 일 빈칸에 미리 적힙니다. 장부에 저절로 들어가지 않고, 사장님이 직접 확인하고 저장합니다.</p>
 <p><strong>답장 말투 고르기</strong> 손님 응대 예시의 인사와 부탁하는 말, 끝인사 가운데 앱에서 제공하는 표현만 골라 사장님이 답장 초안에 직접 적용할 수 있습니다. 원문은 따로 저장하지 않고 고른 말투만 기억해 둡니다.</p>
 <p><strong>예약금과 잔금</strong> 손님께 보낸 최신 견적이 주문 내용과 일치해야 하며, 실제로 받은 금액은 사장님이 직접 입력합니다. 이 견적과 입력한 금액을 기준으로 입금 기한을 정해 금액 안내 초안을 준비할 수 있습니다. 입금은 자동으로 조회하지 않으며, 수금 미확인과 0원 입력은 구분합니다.</p>
 <p><strong>단골 재주문 일정</strong> 본인 여부와 별도 재주문 안내 동의를 확인한 단골의 가장 최근 주문이 완료된 때만 사장님이 안내일을 정하고 필요하면 철회합니다. 예정된 일정도 관리하되 다시 주문할지 묻는 초안 작성은 오늘이나 지난 일정만 지원됩니다. 손님께는 가게 사장님이 직접 연락합니다.</p>
@@ -319,7 +245,7 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
   <a class="line" href="/shift/solio/business-plan/"><b>사업계획서 검토</b> <span class="fact">제출 전 일곱 항목 연습 심사</span></a>
   <a class="line" href="/shift/solio/grants/"><b>지원사업 공고</b> <span class="fact">내 업종 맞춤 추천과 마감 관리</span></a>
   <details class="fold"><summary class="line"><b>손익계산</b> <span class="fact">업종별 무료 웹 체험</span></summary><div class="in bare">
-<section class="sp-sec" id="solio-practice" aria-labelledby="sp-title" data-clarity-mask="true">
+<section class="sp-sec" id="solio-practice" aria-labelledby="sp-calc-title" data-clarity-mask="true">
 <div class="sp-body">
 <div class="sp-wrap">
 <div class="sp-head-lt">
@@ -328,31 +254,6 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
 <p class="sp-desc">아래 계산기는 남는 돈과 손익분기를 살펴보는 가상 예시입니다. 입력값으로 브라우저에서 바로 계산합니다. 실제 비용이 빠질 수 있고 당첨과 매출을 보장하지 않습니다.</p>
 </div>
 <div id="sp-calc-mount"></div>
-</div>
-</div>
-<div class="sp-intro">
-<div class="sp-wrap">
-<p class="sp-eyebrow">SOLIO DIRECT SETUP</p>
-<h2 id="sp-title" class="sp-title">업종별 무료 손익계산 체험</h2>
-<p class="sp-lead">'솔리오 직접 설정'은 공방 맞춤 설정 서비스와 별개 상품입니다. 일회성 49만 원은 검토 중인 가격이며 월 결제는 없습니다. 현재는 판매 준비 단계라 결제할 수 없습니다. 손익계산 체험은 무료입니다.</p>
-<p class="sp-lead-sub">무료 회원 앱에서는 공고 비교를 이용할 수 있고, 이와 별개로 사람이 돕는 공방 설정은 지금 상담할 수 있습니다.</p>
-<div class="sp-compare" role="region" aria-label="솔리오 이용 방식 구분">
-<div class="sp-compare-col">
-<span class="sp-tag">기존 무료 기능</span>
-<h3 class="sp-compare-h">무료 회원 앱 공고 확인</h3>
-<p class="sp-compare-p">회원 무료 미리보기판에서 공고 대조와 기본 확인 기능을 그대로 이용할 수 있습니다.</p>
-</div>
-<div class="sp-compare-col sp-compare-col-em">
-<span class="sp-tag">현재 준비 중인 유료 기능</span>
-<h3 class="sp-compare-h">솔리오 직접 설정</h3>
-<p class="sp-compare-p">사업 정보 저장부터 공고별 손익과 서류 확인, 신청 초안 작성, 다음 날 다시 열기까지 이어지는 일회성 구성입니다. 현재 판매는 닫혀 있습니다.</p>
-</div>
-<div class="sp-compare-col">
-<span class="sp-tag">기존 별도 상담</span>
-<h3 class="sp-compare-h">사람이 직접 돕는 업무 상담</h3>
-<p class="sp-compare-p">자동 도구 대신 사람이 직접 살펴보고 돕는 별도 상담은 기존과 같이 따로 운영됩니다.</p>
-</div>
-</div>
 </div>
 </div>
 </section>
@@ -368,97 +269,42 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
     <div class="w"><p class="os">Windows</p><div class="f"><p class="fact">Windows 64비트</p><a class="go down" href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.97/SYNK-Platform-Preview-0.5.97-Signal-win-x64.exe"><small>Preview 0.5.97</small> <b><span class="vh">Windows </span>내려받기</b></a></div></div>
     <div class="k"><p class="os">Mac</p><div class="f"><p class="fact">macOS 13 이상</p><a class="go down" href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.97/SYNK-Platform-Preview-0.5.97-Signal-mac-arm64.dmg"><small>Preview 0.5.97</small> <b><span class="vh">Mac </span>Apple Silicon<span class="vh"> 내려받기</span></b></a><a class="go down" href="https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.97/SYNK-Platform-Preview-0.5.97-Signal-mac-x64.dmg"><small>Preview 0.5.97</small> <b><span class="vh">Mac </span>Intel<span class="vh"> 내려받기</span></b></a></div></div>
   </div>
-  <div class="more"><p>미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다.</p><a href="/account/platform.html#home">웹에서 열기</a><a href="#install">설치 안내</a><a href="#solio-consult">업무 상담</a><a href="https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.97" target="_blank" rel="noopener">파일 확인값(SHA-256)</a></div>
+  <div class="more"><p>미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다.</p><a href="/account/platform.html#home">웹에서 열기</a><a href="#install">설치 안내</a><a href="#solio-consult">유료 맞춤 설정 상담</a><a href="https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.97" target="_blank" rel="noopener">파일 확인값(SHA-256)</a></div>
 </section>
 
-<section class="help" id="solio-consult" aria-labelledby="h-help">
-  <div class="hd"><h2 id="h-help">업무 상담</h2><p>업무를 누르면 제목이 채워진 메일 창이 열립니다.</p><span class="sc-alt"><a class="go" href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a></span></div>
-  <a class="line sc-link" data-solio-task="setup" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EB%AC%B8%EC%9D%98&amp;body=%EC%95%88%EB%85%95%ED%95%98%EC%84%B8%EC%9A%94.%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EC%83%81%EB%8B%B4%EC%9D%84%20%EB%AC%B8%EC%9D%98%ED%95%A9%EB%8B%88%EB%8B%A4.%0D%0A%0D%0A1.%20%EB%A7%89%ED%9E%88%EB%8A%94%20%EC%A0%90%20%ED%95%9C%20%EC%A4%84%0D%0A%0D%0A%0D%0A2.%20%EA%B3%B5%EA%B0%9C%20%EA%B3%B5%EA%B3%A0%20%EB%A7%81%ED%81%AC%20%ED%95%9C%20%EA%B0%9C%20(%EA%B3%B5%EA%B3%A0%20%EA%B2%80%ED%86%A0%EC%9D%BC%20%EB%95%8C%EB%A7%8C%20%EC%B6%94%EA%B0%80%ED%95%98%EA%B3%A0%20%EB%8B%A4%EB%A5%B8%20%EC%97%85%EB%AC%B4%EB%8A%94%20%EB%B9%84%EC%9B%8C%20%EB%91%90%EC%84%B8%EC%9A%94)%0D%0A%0D%0A%0D%0A%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EB%82%98%20%EC%9B%90%EB%B3%B8%20%EC%84%9C%EB%A5%98%2C%20%EA%B3%84%EC%A0%95%20%EC%A0%95%EB%B3%B4%EB%8A%94%20%EB%B3%B4%EB%82%B4%EC%A7%80%20%EB%A7%88%EC%84%B8%EC%9A%94."><b class="sc-txt">업무용 AI 환경 초기 설정</b></a>
-  <a class="line sc-link" data-solio-task="marketing" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%ED%99%8D%EB%B3%B4%20%EA%B8%80%EA%B3%BC%20%EA%B3%A0%EA%B0%9D%20%EB%8B%B5%EC%9E%A5%20%EC%B4%88%EC%95%88%20%EB%AC%B8%EC%9D%98"><b class="sc-txt">홍보 글과 고객 답장 초안 준비</b></a>
-  <a class="line sc-link" data-solio-task="company" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EA%B8%B0%EC%97%85%20%EC%97%85%EB%AC%B4%20%EC%9E%90%EB%8F%99%ED%99%94%20%EB%AC%B8%EC%9D%98"><b class="sc-txt">기업 업무 자동화</b></a>
-  <details class="fold" id="solio-workshop"><summary class="line"><b>케이크 공방 주문 정리 설정</b> <span class="fact">Windows PC 1대 기준 1회 제안가 49만 원, 세금과 추가 비용 제외</span></summary><div class="in bare">
-<div class="ws-grid">
-<div class="ws-paid"><h3>SYNK와 함께 설정하기 <span class="ws-price">1회 제안가 49만 원</span></h3><p class="ws-scope">Windows PC 1대의 케이크 주문 업무 하나를 사람이 함께 맞추는 1회 유료 서비스입니다. 무료 회원 이용과는 별도이며 월 구독은 필수가 아닙니다.</p><ol class="ws-steps"><li>담당자가 가격표와 재료 배합, 원가, 공방 기준을 함께 설정한 뒤 연습 주문 하나로 답장 초안과 견적, 일정까지 차례대로 확인합니다.</li><li>두 번째 연습 주문은 손에 익도록 사장님이 스스로 해 보십니다. 마칠 때 담당자가 사장님 공방에 맞춘 한 장 안내를 정리해 드립니다.</li></ol><div class="ws-terms"><p>카카오톡과 인스타그램 자동 연동이나 자동 발송, 예약 확정은 없으며 최종 확인은 사장님이 직접 하십니다.</p><p>세금, 도구 사용 등에 따른 추가 비용, 총액, 지원 기간, 작업과 수정 범위는 착수 전에 서면으로 합의합니다.</p><p>7일 뒤와 30일 뒤 점검은 원하시고 동의한 때에만 별도로 협의해 진행합니다.</p></div></div>
-<div id="solio-inquiry" class="ws-contact" role="region" aria-labelledby="ask-title" data-clarity-mask="true">
-<h3 id="ask-title" class="cw-ask-title">공방 맞춤 설정 간편 상담 준비하기</h3>
-<p class="cw-ask-intro">메일 앱에는 초안이 자동 입력되고 웹 양식만 초안 복사 후 붙여넣습니다. 내용 확인 뒤 직접 보내야 접수되며 바로 계약이나 결제가 아닙니다.</p>
-<div id="ws-fields" class="cw-ask-fields" hidden>
-<div class="cw-ask-field">
-<label class="cw-ask-label" for="ws-problem">가장 먼저 정리하고 싶은 업무는 무엇인가요?</label>
-<select id="ws-problem" class="cw-select" autocomplete="off">
-<option value="askA">주문 문의와 답장 정리</option>
-<option value="askB">견적 계산과 수금 확인</option>
-<option value="askC">가격, 원가, 하루 마감</option>
-<option value="askD" selected>공방에 맞는지 확인</option>
-</select>
-</div>
-<div class="cw-ask-field">
-<label class="cw-ask-label" for="ws-pc">공방에서 쓸 Windows PC 1대가 준비되어 있나요?</label>
-<select id="ws-pc" class="cw-select" autocomplete="off">
-<option value="pcYes">바로 사용 가능합니다</option>
-<option value="pcUnknown" selected>확인해야 합니다</option>
-</select>
-</div>
-</div>
-<div id="ws-preview" class="cw-ask-preview" hidden>
-<h4 id="ws-draft-title" class="cw-ask-draft-title">문의에 바로 쓸 상담 초안</h4>
-<pre id="ws-draft" class="cw-draft" aria-labelledby="ws-draft-title" tabindex="-1"></pre>
-</div>
-<div class="cw-ask-tools"><button id="ws-copy" class="cw-copy" type="button" hidden>상담 초안 복사하기</button><button id="ws-unlink" class="cw-unlink" type="button" hidden>체험 문장 빼기</button></div>
-<p id="ws-status" class="cw-ask-status" role="status"></p>
-<div class="cw-ask-links">
-<a id="ws-mail" class="ws-link ws-link-mail" href="mailto:hello@synk.im?subject=%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%20%EC%A3%BC%EB%AC%B8%20%EC%84%A4%EC%A0%95%20%EC%83%81%EB%8B%B4%20%EB%AC%B8%EC%9D%98&amp;body=%EC%95%88%EB%85%95%ED%95%98%EC%84%B8%EC%9A%94.%20%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%20%EB%A7%9E%EC%B6%A4%20%EC%84%A4%EC%A0%95%201%ED%9A%8C%20%EC%A0%9C%EC%95%88%EA%B0%80%2049%EB%A7%8C%20%EC%9B%90%EC%97%90%20%EB%8C%80%ED%95%B4%20%EC%84%B8%EA%B8%88%20%ED%8F%AC%ED%95%A8%20%EC%B4%9D%EC%95%A1%EA%B3%BC%20%EC%9E%91%EC%97%85%20%EB%B2%94%EC%9C%84%EB%A5%BC%20%EC%83%81%EB%8B%B4%ED%95%98%EA%B3%A0%20%EC%8B%B6%EC%96%B4%EC%9A%94.%0D%0A%EC%9A%B0%EB%A6%AC%20%EA%B3%B5%EB%B0%A9%EC%97%90%20%EC%9E%98%20%EB%A7%9E%EC%9D%84%EC%A7%80%EB%B6%80%ED%84%B0%20%EB%A8%BC%EC%A0%80%20%EC%97%AC%EC%AD%A4%EB%B3%B4%EA%B3%A0%20%EC%8B%B6%EC%96%B4%EC%9A%94.%0D%0AWindows%20PC%20%EC%A4%80%EB%B9%84%20%EC%97%AC%EB%B6%80%EB%8A%94%20%EC%95%84%EC%A7%81%20%ED%99%95%EC%9D%B8%EC%9D%B4%20%ED%95%84%EC%9A%94%ED%95%B4%EC%9A%94.">메일 앱으로 초안 열기</a>
-<a id="ws-web" class="ws-link ws-link-free" href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="ws-web-help">웹 문의 양식 새 창 열기</a>
-</div>
-<p class="cw-ask-safety">손님 대화 원문, 캡처 이미지, 이름이나 연락처 같은 개인정보, 비밀번호와 계정 정보는 문의 내용에 넣지 마시고, 보내기 전에 직접 한 번 더 확인해 주세요.</p>
-<p id="ws-web-help" class="cw-ask-help">웹 양식은 외부 Google Forms 화면으로 열리며, 문의 유형에서 'SHIFT · AI 업무 자동화'를 고른 뒤 복사한 초안을 '문의 내용' 칸에 붙여넣고 보내 주세요.</p>
-<p class="ws-fallback">메일 앱이 열리지 않으면 제목에 ‘케이크 공방 주문 설정 상담 <span class="nw">문의’라고</span> 적어 hello@synk.im으로 보내 주세요.</p>
-</div>
-</div>
-<div id="solio-fit" class="cw-calc" role="region" aria-labelledby="fit-title" data-clarity-mask="true" hidden>
-<div class="cw-fit-head"><h3 id="fit-title" class="cw-title">우리 공방에 맞는지 시간 가치로 따져 보세요</h3><p class="cw-intro">같은 업무를 처리하는 전후 시간을 직접 재거나 예상해 넣어 보는 가정치이며 앱 실적 자료가 아닙니다. 기준 금액은 세금과 추가 비용을 제외한 1회 제안가 49만 원입니다.</p></div>
-<div class="cw-book">
-<div class="cw-in">
-<label class="cw-field" for="fit-count"><input id="fit-count" type="text" inputmode="numeric" autocomplete="off" value="24" aria-describedby="fit-note"><span class="cw-label">한 달 처리 건수 (1~10,000건)</span></label>
-<label class="cw-field" for="fit-before"><input id="fit-before" type="text" inputmode="numeric" autocomplete="off" value="25" aria-describedby="fit-note"><span class="cw-label">현재 건당 걸리는 시간 (0~1,440분)</span></label>
-<label class="cw-field" for="fit-after"><input id="fit-after" type="text" inputmode="numeric" autocomplete="off" value="10" aria-describedby="fit-note"><span class="cw-label">설정 후 예상 건당 시간 (0~1,440분)</span></label>
-<label class="cw-field" for="fit-hourly"><input id="fit-hourly" type="text" inputmode="numeric" autocomplete="off" value="20,000" aria-describedby="fit-note"><span class="cw-label">사장님 한 시간 가치 (0~1,000,000원)</span></label>
-</div>
-<div class="cw-sheet" aria-live="polite">
-<div id="fit-results" hidden>
-<dl class="cw-ledger">
-<div class="cw-row cw-row-key">
-<dt id="fit-minutes-label"></dt>
-<dd id="fit-minutes"></dd>
-</div>
-<div class="cw-row">
-<dt id="fit-money-label"></dt>
-<dd id="fit-money"></dd>
-</div>
-<div class="cw-row cw-row-total">
-<dt>제안가 49만 원 기준 필요 개월 수</dt>
-<dd id="fit-payback"></dd>
-</div>
-</dl>
-</div>
-<p id="fit-note" class="cw-note">네 칸에 공방 상황에 맞는 숫자를 모두 입력하면 월간 시간 차이와 참고 개월 수가 계산됩니다.</p>
-</div>
-</div>
-<div class="cw-next"><button id="fit-reset" type="button">입력값 지우기</button></div>
-</div>
-<div class="ws-free"><p>무료 회원 PC 미리보기판에서는 공방 준비 시간과 무료 레터링 글자 수는 물론 가격표와 재료까지 사장님이 직접 설정할 수 있습니다.</p><a class="go down" href="#platform">무료 미리보기판 내려받기</a></div>
-  </div></details>
-  <div class="fine">
-    <div><dl><div><dt>현재 기능</dt><dd>회원은 무료 미리보기판에서 한 번 눌러 오늘의 할 일과 우선순위를 살펴볼 수 있습니다.</dd></div><div><dt>예정 기능</dt><dd>매일 정한 시각에 자동 점검하는 기능을 계획하고 있으며 출시 일정은 미정입니다.</dd></div></dl>
-    <details class="sc-more sc-ex"><summary>초기 설정 예시, 지원사업 공고 비교표</summary>
-      <p>이천시의 마감된 서울 박람회 지원 공고와 가상 도예 공방을 대조한 예시로, 자동 자격 판정이나 선정 보장은 아닙니다.</p>
-      <dl class="sc-cmp"><div><dt>지역</dt><dd>서울 행사지만 이천시 사업자라 대상에 맞음</dd></div><div><dt>직접 제작</dt><dd>손으로 빚어 수공예 도자 식기 조건에 부합</dd></div><div><dt>전시 취지</dt><dd>그릇이 어울리는지 주최 측에 직접 확인</dd></div></dl>
-      <p class="sc-ex-src"><a href="https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000125648" target="_blank" rel="noopener noreferrer">기업마당 원문 (2026.8.27 접수 마감)</a></p>
-      <div class="sc-guide"><p>‘업무용 AI 환경 초기 <span class="nw">설정’을</span> 눌러 막히는 점 한 줄을 보내세요. 공고 검토일 때만 공개 공고 링크 한 개를 추가하세요.</p><p>SYNK가 유료로 한 번 해 드리는 설정이며, 솔리오 무료 미리보기판이나 월 구독과는 별개입니다.</p><p>개인정보, 원본 서류, 계정 정보는 보내지 마세요.</p><p>Windows PC 1대의 솔리오 앱에 사업 정보를 저장해 두고, 앱과 별도인 엑셀 비교표와 본인이 쓰시는 AI 도구용 요청문을 맞춰 드립니다. 가져오신 공개 공고 두 건은 원문을 보며 함께 대조하고, 새 공고 한 건은 본인이 직접 연습합니다.</p><p>공고를 자동으로 모아 오거나 자격을 자동으로 판정하지 않으며, 선정 보장이나 신청 대행도 맡지 않습니다. 최종 자격 확인과 신청은 본인이 직접 진행합니다.</p></div>
-    </details></div>
-    <div><p>일회성 구축은 월 구독과 별개입니다. 가능 여부와 범위, 연동, 비용을 사전 협의하며 현재는 상담만 받습니다.</p>
-    <div class="sc-alt"><p class="sc-web">초기 설정을 문의할 때는 ‘문의 <span class="nw">유형’에서</span> ‘SHIFT · AI 업무 <span class="nw">자동화’를</span> 고르고, ‘문의 <span class="nw">내용’에</span> 막히는 점 한 줄을 적으세요. 공고 검토일 때만 공개 공고 링크 한 개를 추가하세요.</p><p><a href="/privacy/#website-questions">문의 개인정보 안내</a></p></div></div>
+<section class="care" id="solio-consult" aria-labelledby="h-care" data-clarity-mask="true"><span class="q-anchor" id="solio-inquiry"></span><span class="q-anchor" id="solio-workshop"></span><span class="q-anchor" id="solio-fit"></span>
+  <div class="q-what">
+    <div class="q-hd"><h2 id="h-care">유료 맞춤 설정</h2><p>담당자와 Windows PC 1대에서 주문 업무 하나를 맞춥니다.</p><span>1회 비용입니다.</span></div>
+    <p class="q-sum">49만 원</p>
+    <ol class="q-steps">
+      <li>가격표, 재료와 원가, 가게 기준 함께 입력</li>
+      <li>첫 연습 주문으로 답장 초안과 견적, 일정 확인</li>
+      <li><span>둘째 연습 주문으로 <b>사장님이 직접 실행</b></span></li>
+      <li>Windows PC 1대 설정과 한 장 안내 제공</li>
+    </ol>
+    <p class="q-terms">세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정합니다.</p>
+    <a class="q-foot q-pc" href="/ai/book/">직접 배우는 책 보기</a>
   </div>
+  <form class="q-ask-in" action="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse" method="post" accept-charset="UTF-8">
+    <input type="hidden" name="entry.1425474537" value="SHIFT · AI 업무 자동화">
+    <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p>적은 내용은 신청할 때만 보냅니다.</p></div>
+    <div class="q-rows">
+      <label class="q-v"><input id="ask-email" name="emailAddress" type="email" required inputmode="email" autocomplete="email" maxlength="254" placeholder="답변 받을 이메일" spellcheck="false" aria-describedby="care-err"><span class="q-fact">답변 받을 이메일</span><i class="q-hint" aria-hidden="true"></i></label>
+      <label class="q-v"><textarea id="ask-memo" name="entry.1372278933" rows="1" maxlength="200" placeholder="맡길 주문 업무 (선택)"></textarea><span class="q-fact">맡길 주문 업무</span></label>
+      <button class="q-v q-with" type="button" role="checkbox" aria-checked="true" hidden><i class="q-tick" aria-hidden="true"></i><b>방금 만든 견적 포함</b><span class="q-fact"><span data-with-what>딸기 케이크 1호 1개</span><span data-with-won>토퍼 포함 43,000원</span></span></button>
+    </div>
+    <div class="q-yes"><label><input id="ask-agree" name="entry.1000387687" type="checkbox" required value="위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다." autocomplete="off" aria-describedby="care-err"><i class="q-tick" aria-hidden="true"></i><span>문의 답변을 위한 개인정보 수집과 이용에 동의합니다.</span></label><a href="/privacy/#website-contact">문의 개인정보 안내</a></div>
+    <p class="q-after" data-after>지금은 결제 없이 상담만 받습니다.</p>
+    <p class="q-vh" id="care-err" role="alert"></p>
+    <button class="q-fire" type="submit">상담 신청하기</button>
+  </form>
+  <div class="q-got" tabindex="-1" hidden>
+    <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p></p><button class="q-again" type="button">다시 적기</button></div>
+    <p class="q-big2"><span>상담을 접수했습니다.</span> <b>이메일로 안내합니다.</b></p>
+    <p class="q-then">담당자가 신청 내용을 확인한 뒤 작업 범위, 세금, 총액, 지원 기간을 알려 드립니다.</p>
+    <dl class="q-slip"><div><dt>이메일</dt><dd data-g="email"></dd></div><div><dt>맡길 업무</dt><dd data-g="memo"></dd></div><div><dt>함께 보낸 견적</dt><dd data-g="quote"></dd></div></dl>
+  </div>
+  <a class="q-foot q-ph" href="/ai/book/">직접 배우는 책 보기</a>
 </section>
 
 <section class="qa" id="faq" aria-labelledby="h-qa">
@@ -469,6 +315,8 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
   <details class="pf-help" id="install"><summary>설치 안내</summary><div class="faq-a"><p><strong>Windows</strong><br>받은 SYNK-Platform-Preview 파일을 엽니다. 「Windows의 PC 보호」가 나오면 「추가 정보」를 누르고 「실행」을 누릅니다. 미리보기판이라 아직 정식 코드 서명 전이어서 나오는 화면입니다.</p><p><strong>Mac</strong><br>왼쪽 위 Apple 메뉴에서 이 Mac에 관하여를 열어 칩을 확인합니다. 받은 DMG를 열고 SYNKPlatformPreview를 Applications 폴더로 끌어 놓은 뒤 응용 프로그램에서 엽니다. 처음 열 때 확인 창이 나오면 시스템 설정의 개인정보 보호 및 보안에서 「그래도 열기」를 누릅니다. 아직 Apple 공증 전이어서 나오는 화면입니다.</p></div></details>
   <details id="gmail-setup"><summary>견적 비서 Gmail 첫 연결 준비와 읽는 범위</summary><div class="faq-a"><p><strong>새 PC 연결 준비 순서</strong></p><ol><li><strong>01</strong><span>솔리오 데스크톱 앱에서 견적 비서 창을 닫고 <strong>‘오늘’</strong> 화면의 <strong>‘사업 점검’</strong>을 누릅니다.</span></li><li><strong>02</strong><span><strong>‘새 PC에서 Gmail 연결 준비’</strong>에서 <strong>‘설정 파일 선택’</strong>을 눌러 PC 소유자가 Google에서 직접 발급받은 데스크톱 앱용 설정 파일이나 기존 솔리오 메일 설정 파일 중 하나를 고릅니다.</span></li><li><strong>03</strong><span>설정 파일을 저장해도 메일은 열리지 않습니다. 다시 견적 비서에서 <strong>‘메일 연결’</strong>을 눌러 Gmail을 고르고 별도로 동의합니다.</span></li></ol><p>파일이 없으면 설정 담당자에게 도움을 요청하세요. 비밀번호와 설정 파일은 보내지 마세요.</p><p><strong>‘운영부 Google 앱으로 Gmail 연결’</strong> 버튼이 보일 때만 설정 파일 대신 이 PC의 기존 앱 설정을 쓰며, Gmail 연결 동의는 별도로 진행합니다.</p><p><strong>읽는 메일함과 확인 범위</strong></p><p><strong>동의 직후</strong><br>자동 확인이 꺼져도 선택한 계정에서 보관한 메일과 스팸함, 휴지통을 포함해 기존 대화 본문까지 읽기 시작합니다.</p><p><strong>5분마다 확인은 선택</strong><br>지원 업종(케이크 공방, 꽃집, 사진관, <span class="nw">주문제작)일</span> 때 자동 확인을 따로 켜면 솔리오 앱이 실행되는 동안 연결된 메일함 전체를 확인합니다.</p><p><strong>읽기 전용</strong><br>견적 비서는 메일을 보내거나 수정하거나 삭제하지 않습니다.</p><p><strong>연결을 멈춰야 할 때</strong><br>Google 심사 미제출 상태라 미인증 앱 안내나 조직 차단이 뜨면 연결을 멈춰 주세요. 계정 환경에 따라 연결되지 않을 수 있습니다. 비밀번호, 설정 파일, 고객 정보는 공유하지 마세요. <a href="/privacy/#solio-gmail">Gmail 개인정보 처리 안내 보기</a></p></div></details>
   <span class="anchor" id="synk-id" aria-hidden="true"></span><details class="faq-item"><summary>SYNK ID와 Gmail 연결은 어떻게 다릅니까?</summary><div class="faq-a"><p>SYNK ID로 통합 로그인하면 솔리오를 비롯한 SYNK 서비스를 이어서 이용할 수 있습니다. 계정 로그인과 Gmail 연결은 별개이며, 솔리오 PC 앱에서 이 기능을 쓰려면 Google 데스크톱 앱 연결 설정 파일이 따로 필요합니다. 견적 비서는 이미 받은 내용을 다시 묻지 않도록 주문 조건을 정리하고 빠진 항목만 묻는 답장 초안을 준비하며, 사용자가 직접 검토하고 발송합니다. <a href="/id/">SYNK ID 계정</a></p></div></details>
+  <details id="other-work"><summary>주문 업무 말고 다른 일도 상담할 수 있습니까?</summary><div class="faq-a"><p>아래 세 가지 업무도 상담합니다. 각 업무를 누르면 제목이 채워진 메일 창이 열립니다. 메일 앱이 없으면 <span class="nw">‘웹</span> 문의 <span class="nw">양식’을</span> 쓰면 됩니다.</p><ul class="sc-tasks"><li><a class="go sc-link" data-solio-task="setup" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EB%AC%B8%EC%9D%98&amp;body=%EC%95%88%EB%85%95%ED%95%98%EC%84%B8%EC%9A%94.%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EC%83%81%EB%8B%B4%EC%9D%84%20%EB%AC%B8%EC%9D%98%ED%95%A9%EB%8B%88%EB%8B%A4.%0D%0A%0D%0A1.%20%EB%A7%89%ED%9E%88%EB%8A%94%20%EC%A0%90%20%ED%95%9C%20%EC%A4%84%0D%0A%0D%0A%0D%0A2.%20%EA%B3%B5%EA%B0%9C%20%EA%B3%B5%EA%B3%A0%20%EB%A7%81%ED%81%AC%20%ED%95%9C%20%EA%B0%9C%20(%EA%B3%B5%EA%B3%A0%20%EA%B2%80%ED%86%A0%EC%9D%BC%20%EB%95%8C%EB%A7%8C%20%EC%B6%94%EA%B0%80%ED%95%98%EA%B3%A0%20%EB%8B%A4%EB%A5%B8%20%EC%97%85%EB%AC%B4%EB%8A%94%20%EB%B9%84%EC%9B%8C%20%EB%91%90%EC%84%B8%EC%9A%94)%0D%0A%0D%0A%0D%0A%EA%B0%9C%EC%9D%B8%EC%A0%95%EB%B3%B4%EB%82%98%20%EC%9B%90%EB%B3%B8%20%EC%84%9C%EB%A5%98%2C%20%EA%B3%84%EC%A0%95%20%EC%A0%95%EB%B3%B4%EB%8A%94%20%EB%B3%B4%EB%82%B4%EC%A7%80%20%EB%A7%88%EC%84%B8%EC%9A%94."><b class="sc-txt">업무용 AI 환경 초기 설정</b></a></li><li><a class="go sc-link" data-solio-task="marketing" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%ED%99%8D%EB%B3%B4%20%EA%B8%80%EA%B3%BC%20%EA%B3%A0%EA%B0%9D%20%EB%8B%B5%EC%9E%A5%20%EC%B4%88%EC%95%88%20%EB%AC%B8%EC%9D%98"><b class="sc-txt">홍보 글과 고객 답장 초안 준비</b></a></li><li><a class="go sc-link" data-solio-task="company" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EA%B8%B0%EC%97%85%20%EC%97%85%EB%AC%B4%20%EC%9E%90%EB%8F%99%ED%99%94%20%EB%AC%B8%EC%9D%98"><b class="sc-txt">기업 업무 자동화</b></a></li><li class="sc-alt"><a class="go" href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a></li></ul><p>일회성 구축은 월 구독과 별개입니다. 가능 여부와 범위, 연동, 비용을 사전 협의하며 현재는 상담만 받습니다.</p><p><a href="/privacy/#website-questions">문의 개인정보 안내</a></p></div></details>
+  <details class="sc-ex" id="setup-example"><summary>초기 설정 예시, 지원사업 공고 비교표</summary><div class="faq-a"><p>이천시의 마감된 서울 박람회 지원 공고와 가상 도예 공방을 대조한 예시로, 자동 자격 판정이나 선정 보장은 아닙니다.</p><dl class="sc-cmp"><div><dt>지역</dt><dd>서울 행사지만 이천시 사업자라 대상에 맞음</dd></div><div><dt>직접 제작</dt><dd>손으로 빚어 수공예 도자 식기 조건에 부합</dd></div><div><dt>전시 취지</dt><dd>그릇이 어울리는지 주최 측에 직접 확인</dd></div></dl><p class="sc-ex-src"><a href="https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000125648" target="_blank" rel="noopener noreferrer">기업마당 원문 (2026.8.27 접수 마감)</a></p><p>‘<a href="#other-work">업무용 AI 환경 초기 설정</a><span class="nw">’을</span> 눌러 막히는 점 한 줄을 보내세요. 공고 검토일 때만 공개 공고 링크 한 개를 추가하세요.</p><p>SYNK가 유료로 한 번 해 드리는 설정이며, 솔리오 무료 미리보기판이나 월 구독과는 별개입니다.</p><p>개인정보, 원본 서류, 계정 정보는 보내지 마세요.</p><p>Windows PC 1대의 솔리오 앱에 사업 정보를 저장해 두고, 앱과 별도인 엑셀 비교표와 본인이 쓰시는 AI 도구용 요청문을 맞춰 드립니다. 가져오신 공개 공고 두 건은 원문을 보며 함께 대조하고, 새 공고 한 건은 본인이 직접 연습합니다.</p><p>공고를 자동으로 모아 오거나 자격을 자동으로 판정하지 않으며, 선정 보장이나 신청 대행도 맡지 않습니다. 최종 자격 확인과 신청은 본인이 직접 진행합니다.</p><p class="sc-web">초기 설정을 문의할 때는 ‘문의 <span class="nw">유형’에서</span> ‘SHIFT · AI 업무 <span class="nw">자동화’를</span> 고르고, ‘문의 <span class="nw">내용’에</span> 막히는 점 한 줄을 적으세요. 공고 검토일 때만 공개 공고 링크 한 개를 추가하세요.</p></div></details>
   <details class="faq-item"><summary>방문과 클릭은 어떻게 집계합니까?</summary><div class="faq-a"><p>식별 번호 없이 기기에 마지막 집계일만 저장해 방문과 클릭을 항목별 하루 한 번 익명 집계합니다. 브라우저에 날짜 표시가 계속 남지만 경로, 행동 종류, 버전만 전송하며 날짜는 보내지 않습니다. 이 페이지의 별도 일별 집계는 한국 날짜 기준이며 기존 방문 통계는 다음 안내에서 확인할 수 있습니다. <a href="/privacy/#site-visits">사이트 방문 통계 안내</a></p></div></details>
 </section>
 </main>

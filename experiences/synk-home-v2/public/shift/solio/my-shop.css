@@ -23,6 +23,8 @@
 .mine,.care{position:relative;display:grid;grid-template-columns:1fr 1fr;min-height:max(100vh,640px);min-height:max(100svh,640px)}
 .mine>*,.care>*{display:flex;flex-direction:column;min-width:0}
 .mine>.q-anchor,.care>.q-anchor{position:absolute;top:0;left:0;width:0;height:0}
+/* 바로 앞 주문 체험도 검은 바탕이라 맞닿는 자리에 선을 둔다. 흰 쪽에서는 바탕이 바뀌는 것이 경계다 */
+.mine::before{content:'';position:absolute;z-index:1;top:0;left:0;right:0;height:1px;background:#fff;opacity:.28}
 .q-vals,.q-what{background:#0a0a0a;color:#fff}
 .q-msg,.q-ask-in,.q-got{background:#fff;color:#0a0a0a}
 .mine .q-hd,.care .q-hd{flex:none}
@@ -34,18 +36,23 @@
 .mine [hidden],.care [hidden]{display:none!important}
 .q-v::before{content:'';position:absolute;left:var(--pad);right:var(--pad);top:0;height:1px;background:currentColor;opacity:.28}
 label.q-v{cursor:text}
-.q-v input{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;border-radius:0;outline:0;padding:0;width:100%;min-width:0;caret-color:currentColor;text-overflow:ellipsis}
-.q-v input::placeholder{color:inherit;opacity:1;font-weight:300}
-.q-v>input,.q-v>.q-num,.q-v>b{flex:1 1 auto;min-width:0;margin:0 0 0 -.045em;font-size:calc(min(4.4vw,8.2vh)*var(--s,1));font-size:calc(min(4.4vw,8.2svh)*var(--s,1));font-weight:300;letter-spacing:-.06em;line-height:1.24;font-variant-numeric:tabular-nums}
+.q-v :is(input,textarea){font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;border-radius:0;outline:0;padding:0;width:100%;min-width:0;caret-color:currentColor;text-overflow:ellipsis}
+.q-v :is(input,textarea)::placeholder{color:inherit;opacity:1;font-weight:300}
+/* 여러 줄을 적는 칸은 글이 길어지면 줄이 는다. 높이는 my-shop.mjs가 글에 맞춘다 */
+.q-v textarea{display:block;resize:none;overflow:hidden}
+.q-v.long{min-height:auto;padding-top:18px;padding-bottom:18px}
+.q-v.long>textarea{line-height:1.42;letter-spacing:-.045em}
+.q-v>:is(input,textarea),.q-v>.q-num,.q-v>b{flex:1 1 auto;min-width:0;margin:0 0 0 -.045em;font-size:calc(min(4.4vw,8.2vh)*var(--s,1));font-size:calc(min(4.4vw,8.2svh)*var(--s,1));font-weight:300;letter-spacing:-.06em;line-height:1.24;font-variant-numeric:tabular-nums}
 .q-v>.q-num{display:flex;align-items:baseline;white-space:nowrap}
-.q-mir{display:inline-grid;flex:none}
-.q-mir::after{content:attr(data-v);visibility:hidden;white-space:pre;grid-area:1/1;padding-right:.05em}
+/* 폭은 글자를 따라가되 이름표 앞에서 멈춘다. 더 긴 글은 칸 안에서 밀린다 */
+.q-mir{display:inline-grid;grid-template-columns:minmax(0,1fr);flex:0 1 auto;min-width:0}
+.q-mir::after{content:attr(data-v);visibility:hidden;overflow:hidden;white-space:pre;grid-area:1/1;padding-right:.05em}
 .q-mir input{grid-area:1/1;width:0;min-width:100%}
-.q-v.set>input,.q-v.set>.q-num{font-weight:800}
+.q-v.set>:is(input,textarea),.q-v.set>.q-num{font-weight:800}
 .q-v>.q-fact{flex:none;font-weight:500;text-align:right}
-.q-v input:placeholder-shown+.q-fact{visibility:hidden}
+.q-v :is(input,textarea):placeholder-shown+.q-fact{visibility:hidden}
 .q-vals .q-v:focus-within{background:#fff;color:#0a0a0a}
-.q-v input::selection{background:#0a0a0a;color:#fff}
+.q-v :is(input,textarea)::selection{background:#0a0a0a;color:#fff}
 /* 상담 칸에서 색이 있는 자리는 신청 단추 하나다. 적는 줄은 밑금이 굵어지는 것으로 알린다 */
 .q-ask-in .q-v:not(.q-with)::after{content:'';position:absolute;z-index:1;left:var(--pad);right:var(--pad);bottom:-2px;height:4px;background:currentColor;transform:scaleX(0);transform-origin:0 50%;transition:transform .25s}
 .q-ask-in .q-v:not(.q-with):focus-within::after,.care:not(.used) .q-v:first-child::after{transform:none}
@@ -92,6 +99,7 @@ label.q-v{cursor:text}
 .q-act{display:flex;align-items:center;gap:.55em;min-width:0;padding:0 var(--pad);color:#0a0a0a;font-size:min(1.95vw,3.6vh);font-size:min(1.95vw,3.6svh);font-weight:800;letter-spacing:-.05em;line-height:1.2;text-align:left;white-space:nowrap;transition:background-color .2s,color .2s}
 .q-act.q-main{background:#0a0a0a;color:#fff;box-shadow:inset 1px 0 rgba(255,255,255,.28)}
 a.q-act.q-main::after{content:'';flex:none;width:.4em;height:.4em;border:solid currentColor;border-width:.09em .09em 0 0;transform:rotate(45deg)}
+a.q-act.q-main[href^="#"]::after{transform:translateY(-.12em) rotate(135deg)}
 .q-act:focus-visible{outline:2px solid currentColor;outline-offset:-8px}
 @media (hover:hover){.q-act.q-copy:hover{background:#0a0a0a;color:#fff}.q-act.q-main:hover{background:#fff;color:#0a0a0a}}
 .q-ph,.q-send{display:none!important}
@@ -184,7 +192,7 @@ a.q-act.q-main::after{content:'';flex:none;width:.4em;height:.4em;border:solid c
   .q-hd p:empty{display:none}
   .q-rows{flex:none}
   .q-v{flex:none;gap:14px;height:max(56px,8.6vw);min-height:56px}
-  .q-v>input,.q-v>.q-num,.q-v>b{font-size:calc(min(7.2vw,46px)*var(--s,1));margin-left:-.03em}
+  .q-v>:is(input,textarea),.q-v>.q-num,.q-v>b{font-size:calc(min(7.2vw,46px)*var(--s,1));margin-left:-.03em}
   .q-v>.q-hint{font-size:min(7.2vw,46px)}
   .q-v>.q-fact{font-size:14px}
   .q-step{padding-left:0;margin-left:-4px}
@@ -206,6 +214,7 @@ a.q-act.q-main::after{content:'';flex:none;width:.4em;height:.4em;border:solid c
   .care>.q-foot{flex-direction:row;width:100%}
   .q-foot{height:max(72px,10vw);border-bottom:1px solid rgba(10,10,10,.28);font-size:min(4.6vw,32px)}
   .q-ask-in .q-v{height:max(68px,9.4vw)}
+  .q-ask-in .q-v.long{height:auto}
   .q-ask-in .q-v.q-with{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:2px 14px;height:max(104px,13vw)}
   .q-v.q-with>b{font-size:min(5.4vw,36px);line-height:1.3}
   .q-v.q-with .q-fact{grid-column:2;text-align:left;line-height:1.45}

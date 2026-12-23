@@ -22,12 +22,13 @@ const file = (p) => {
 };
 
 let browser;
-const open = async (width, height, { url = HOME, fail = false, clip = true, touch = width < 600, count = false } = {}) => {
+const open = async (width, height, { url = HOME, fail = false, clip = true, touch = width < 600, count = false, plain = false, mac = false } = {}) => {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce', serviceWorkers: 'block', ...(count ? { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36' } : {}) });
-  await ctx.addInitScript(([works, counted]) => {
+  await ctx.addInitScript(([works, counted, apple]) => {
+    if (apple) { Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }); Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 }); }
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => (works ? Promise.resolve() : Promise.reject(new Error('막힘'))) } });
     if (counted) Object.defineProperty(navigator, 'webdriver', { get: () => false });
-  }, [clip, count]);
+  }, [clip, count, mac]);
   const p = await ctx.newPage(); Object.assign(p, { errs: [], sent: [], acts: [], fail });
   p.on('pageerror', (e) => p.errs.push(String(e).slice(0, 200)));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.errs.push(m.text().slice(0, 200)); });
@@ -45,6 +46,7 @@ const open = async (width, height, { url = HOME, fail = false, clip = true, touc
     if (at === HOME) return route.fulfill({ path: PAGE, contentType: 'text/html; charset=utf-8' });
     if (at === '/assets/v10/visit-count.js') return count ? route.fulfill({ path: VISIT, contentType: TYPE['.js'] }) : route.fulfill({ contentType: TYPE['.js'], body: '' });
     if (/concierge|social-conversion|client\.js/.test(at) || (!count && /daily\.js/.test(at))) return route.fulfill({ contentType: TYPE['.js'], body: '' });
+    if (plain && /my-shop\.mjs/.test(at)) return route.fulfill({ contentType: TYPE['.js'], body: '' });
     const f = file(at);
     return f ? route.fulfill({ path: f, contentType: TYPE[path.extname(f)] || 'application/octet-stream' }) : route.fulfill({ status: 404 });
   });
@@ -122,6 +124,57 @@ const walks = [async () => {
     ok(`손에 든 기기는 넓어도 주소를 보내는 단추다(${w}×${h})`, !(await p.isVisible('[data-app]')) && (await p.isVisible('[data-send]'))); await p.end(`${w}×${h}`);
   }
   const p = await open(1180, 820); ok('같은 폭의 PC는 앱을 여는 단추다', (await p.isVisible('[data-app]')) && !(await p.isVisible('[data-send]'))); await p.end('좁은 PC');
+}, async () => {
+  const p = await open(1440, 900), memo = () => p.inputValue('#ask-memo');
+  if (!(await p.evaluate(() => document.getElementById('trial-use')?.tagName === 'A'))) { console.log('건너뜀 체험에서 상담으로: 이 html은 두 구역을 합치기 전의 쪽이다'); return p.end('체험'); }
+  await p.click('#trial-reply'); await p.click('#trial-finish'); await p.selectOption('#trial-topic', 'askB'); await p.click('#trial-use'); await p.waitForTimeout(300);
+  const top = await p.evaluate(() => Math.round(document.getElementById('solio-consult').getBoundingClientRect().top));
+  ok('체험에서 고른 업무가 상담 칸에 적히고 그 칸에 닿는다', (await memo()) === '견적 계산과 수금 확인' && Math.abs(top) < 3, [await memo(), top]);
+  await p.fill('#ask-memo', '단체 주문이 많아요'); await p.selectOption('#trial-topic', 'askA'); await p.click('#trial-use');
+  ok('직접 적은 글은 바꾸지 않는다', (await memo()) === '단체 주문이 많아요', await memo());
+  await p.click('#other-work > summary'); ok('다른 업무 셋은 자주 묻는 질문에서 메일로 연다', (await p.locator('#other-work a.sc-link[href^="mailto:hello@synk.im"]:visible').count()) === 3);
+  await p.end('체험에서 상담으로');
+}, async () => {
+  for (const [hash, id, kind] of [['#quote-nail', 'my-shop', '네일샵'], ['#own-quote', 'my-shop'], ['#solio-quote', 'my-shop'], ['#solio-workshop', 'solio-consult'], ['#solio-fit', 'solio-consult'], ['#solio-inquiry', 'solio-consult']]) {
+    const p = await open(1440, 900, { url: `${HOME}${hash}` }), at = await p.evaluate((i) => Math.round(document.getElementById(i).getBoundingClientRect().top), id), on = await p.textContent('.q-kinds [aria-pressed=true]');
+    ok(`옛 주소 ${hash}가 새 자리에 닿는다`, Math.abs(at) < 3 && (!kind || on === kind), [at, on]); await p.end(hash);
+  }
+}, async () => {
+  const p = await open(1440, 900, { url: `${HOME}#quote-nail` }), on = () => p.textContent('.q-kinds [aria-pressed=true]');
+  await p.click('.q-kinds [data-kind=flower]'); await fill(p, 'product', '수국 다발'); await fill(p, 'price', '48000');
+  await p.click('.q-next p.q-app a'); await p.waitForTimeout(300); await p.goBack(); await p.waitForTimeout(300);
+  ok('옛 주소로 들어와 고친 값은 다녀와도 그대로다', (await on()) === '꽃집' && (await p.inputValue('.q-vals [name=product]')) === '수국 다발' && (await p.inputValue('.q-vals [name=price]')) === '48,000', [await on(), await p.inputValue('.q-vals [name=product]')]);
+  await p.end('다녀오기');
+}, async () => {
+  // 스크립트가 안 뜬 때: 문의 폼으로 바로 간다. 이메일과 동의가 없으면 브라우저가 막는다
+  const p = await open(1440, 900, { plain: true }); await p.locator('#solio-consult').scrollIntoViewIfNeeded();
+  await p.click('.q-fire'); await p.waitForTimeout(300); await p.fill('#ask-email', 'owner@example.com'); await p.click('.q-fire'); await p.waitForTimeout(500);
+  ok('스크립트가 안 뜬 때도 동의 없이는 보내지 않는다', !p.sent.length, p.sent);
+  if (!p.sent.length) { await p.check('#ask-agree', { force: true }); await p.click('.q-fire'); await p.waitForTimeout(700); ok('동의하면 문의 폼으로 간다', p.sent.length === 1 && p.sent[0].body.emailAddress === 'owner@example.com' && !!p.sent[0].body['entry.1000387687'], p.sent); }
+  await p.end('스크립트가 안 뜬 때');
+}, async () => {
+  // 웹에서 넣은 값은 Windows 앱만 받는다. Mac에서는 앱을 받는 자리로 간다
+  const p = await open(1440, 900, { mac: true }); await p.click('.q-kinds [data-kind=nail]'); await fill(p, 'product', '프렌치 젤'); await fill(p, 'price', '55000');
+  ok('Mac에서는 열리지 않는 앱 주소를 걸지 않는다', (await app(p)) === '#platform' && (await p.textContent('[data-app]')) === 'Mac 앱 받기' && !(await p.locator('a[href^="synk-solio:"]').count()), [await app(p), await p.textContent('[data-app]')]);
+  await p.locator('#my-shop').screenshot({ path: `${OUT}/Mac_1440.png` }); await p.click('[data-app]'); await p.waitForTimeout(400);
+  const top = await p.evaluate(() => Math.round(document.getElementById('platform').getBoundingClientRect().top)); ok('누르면 앱을 받는 자리에 닿는다', Math.abs(top) < 90, top);
+  await p.end('Mac');
+}, async () => {
+  // 긴 글: 적은 글이 칸 안에서 다 읽히고 이름표와 겹치지 않는다
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const p = await open(w, h);
+    await fill(p, 'product', '겨울 한정 생딸기 듬뿍 올린 초콜릿 생크림 케이크 2호 선물 상자 포장과 손글씨 카드 세트');
+    await p.fill('#ask-memo', '카톡으로 들어오는 주문 문의 답장과 견적 계산을 맡기고 싶어요. 하루에 스무 건쯤 옵니다.'); await p.waitForTimeout(200);
+    const g = await p.evaluate(() => {
+      const at = (e) => e.getBoundingClientRect(), memo = document.querySelector('#ask-memo'), row = memo.closest('.q-v'), name = document.querySelector('.q-vals [name=product]').closest('.q-v'), next = [...row.parentNode.children, row.parentNode.nextElementSibling].find((e, i, a) => i > a.indexOf(row) && at(e).height);
+      return { 이름표까지: Math.round(at(name.querySelector('.q-fact')).left - at(name.querySelector('.q-mir')).right), 글자: parseFloat(getComputedStyle(memo).fontSize), 가려짐: memo.scrollHeight - memo.clientHeight, 아래여백: Math.round(at(row).bottom - at(memo).bottom), 다음칸: Math.round(at(next).top - at(row).bottom), 옆넘침: document.documentElement.scrollWidth - innerWidth };
+    });
+    ok(`긴 글도 칸 안에서 다 읽힌다 ${w}`, g.이름표까지 >= 0 && g.글자 > 17.5 && g.가려짐 <= 1 && g.아래여백 >= 8 && Math.abs(g.다음칸) <= 1 && g.옆넘침 <= 0, g);
+    await p.locator('#solio-consult').screenshot({ path: `${OUT}/긴글_${w}.png` }); await p.locator('#my-shop').screenshot({ path: `${OUT}/긴상품명_${w}.png` });
+    await p.fill('#ask-memo', '주문 답장'); await p.waitForTimeout(150);
+    ok(`지우면 한 줄로 돌아온다 ${w}`, await p.evaluate(() => !document.querySelector('#ask-memo').closest('.q-v').classList.contains('long') && !document.querySelector('#ask-memo').style.height));
+    await p.end('긴 글 ' + w);
+  }
 }];
 
 // 글과 칸이 화면 밖으로 나가거나 서로 겹치지 않는지 잰다. 글은 상자가 아니라 글자 자리로 잰다
@@ -153,13 +206,14 @@ const counts = [async () => {
   const p = await open(1440, 900, { count: true, fail: true });
   const tags = await p.evaluate(() => [...document.scripts].filter((s) => /\/(?:daily|visit-count)\.js/.test(s.src)).length);
   if (tags < 2) { console.log('알림: 이 html은 방문 집계 두 파일을 부르지 않는다. 공개할 쪽에는 visit-count.js와 daily.js를 부르는 줄이 있어야 한다'); await p.addScriptTag({ url: `${ORIGIN}${HOME}daily.js`, type: 'module' }); }
-  await care(p); const names = () => p.acts.map((x) => x.행동).filter((x) => /solio_(?:form|contact)/.test(x)).sort().join();
+  await care(p); const names = () => p.acts.map((x) => x.행동).filter((x) => /solio_(?:form|contact|cake_contact)/.test(x)).sort().join();
   const press = async () => { await p.click('.q-fire'); await p.waitForTimeout(700); };
+  await p.locator('#ask-memo').pressSequentially('답장'); await p.waitForTimeout(400); ok('맡길 업무만 적어도 상담을 시작한 것으로 센다', p.acts.some((x) => x.행동 === 'solio_cake_consult'), p.acts); await p.fill('#ask-memo', '');
   await press(); await p.fill('#ask-email', 'owner@example.com'); await p.check('#ask-agree', { force: true }); await press();
   ok('칸이 비었거나 보내지 못한 때는 상담으로 세지 않는다', names() === '' && p.sent.length === 1, [names(), p.sent.length]);
-  p.fail = false; await press(); await done(p); ok('접수되면 문의 양식과 상담을 한 번씩 센다', names() === 'solio_contact,solio_form', p.acts);
+  p.fail = false; await press(); await done(p); ok('접수되면 문의 양식과 상담을 한 번씩 센다', names() === 'solio_cake_contact,solio_contact,solio_form', p.acts);
   await p.click('.q-again'); await p.check('#ask-agree', { force: true }); await press(); await done(p);
-  ok('같은 날 다시 신청해도 더 세지 않는다', names() === 'solio_contact,solio_form' && p.sent.length === 3, [names(), p.sent.length]);
+  ok('같은 날 다시 신청해도 더 세지 않는다', names() === 'solio_cake_contact,solio_contact,solio_form' && p.sent.length === 3, [names(), p.sent.length]);
   ok('집계에는 적은 글이 실리지 않는다', p.acts.every((x) => x.쪽 === HOME && Object.keys(x).length === 3), p.acts);
   await p.end('집계');
 }, async () => {

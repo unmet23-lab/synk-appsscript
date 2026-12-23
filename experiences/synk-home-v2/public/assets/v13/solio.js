@@ -68,7 +68,7 @@
 
   /* 주문 무대: 케이크 42,000원, 토퍼 1,000원. 수량은 단추로도, 숫자를 바로 적어서도 바꾼다 */
   const order = $('.order'), sum = $('.sum', order), say = $('[data-say]', order), cakes = $$('.cakes i', order), [less, more] = $$('.qty button', order);
-  const units = $('#trial-units'), topper = $('#trial-topper'), reply = $('#trial-reply'), thread = $('#trial-thread'), use = $('#trial-use');
+  const units = $('#trial-units'), topper = $('#trial-topper'), reply = $('#trial-reply'), thread = $('#trial-thread');
   let n = 1, shown = 43000, goal = 43000, tick = 0;
   const won = (v) => v.toLocaleString('ko-KR') + '원';
   const draw = () => {
@@ -98,7 +98,5 @@
   addEventListener('pageshow', () => { draw(); setTimeout(draw, 300); });
   // 답장을 펼치면 고르는 줄이 화면 맨 위로 가고 그 아래로 이야기가 이어진다
   reply.addEventListener('click', () => requestAnimationFrame(() => { if (!thread.hidden) $('.order>.pick').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }); }));
-  // 고른 업무로 만든 상담 초안은 접힌 줄 안에 있다. 그 줄을 먼저 펼쳐야 초안으로 갈 수 있다
-  if (use) use.addEventListener('click', () => { const box = $('#solio-workshop'); if (box && box.tagName === 'DETAILS') box.open = true; }, true);
   draw();
 })();

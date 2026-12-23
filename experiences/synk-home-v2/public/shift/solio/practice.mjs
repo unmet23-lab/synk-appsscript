@@ -185,14 +185,8 @@ const CSS_TEXT = `
 }
 #solio-practice .sp-links .sp-btn:focus-visible { outline: 0; background: #0a0a0a; color: #fff; }
 /* 작은 안내 */
-#solio-practice .sp-intro,
 #solio-practice .sp-desc { font-size: 14px; letter-spacing: -.015em; line-height: 1.7; text-wrap: pretty; }
 #solio-practice .sp-desc { padding: 14px var(--pad, 20px) 0; }
-#solio-practice .sp-intro { border-top: 1px solid var(--h); }
-#solio-practice .sp-intro .sp-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 48px; padding: 20px var(--pad, 20px) 26px; }
-#solio-practice .sp-compare { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 48px; }
-#solio-practice .sp-tag { display: none; }
-#solio-practice .sp-compare-h { font-weight: 800; }
 @media (hover: hover) {
   #solio-practice .sp-field:hover { background: #0a0a0a; color: #fff; }
   #solio-practice .sp-links .sp-btn:hover { background: #0a0a0a; color: #fff; }
@@ -225,9 +219,7 @@ const CSS_TEXT = `
   #solio-practice .sp-unit-guide { max-width: none; margin: 4px 0 0; font-size: 14px; text-align: left; }
   #solio-practice .sp-workbench,
   #solio-practice .sp-order,
-  #solio-practice .sp-links,
-  #solio-practice .sp-intro .sp-wrap,
-  #solio-practice .sp-compare { grid-template-columns: 1fr; }
+  #solio-practice .sp-links { grid-template-columns: 1fr; }
   #solio-practice .sp-pane-form,
   #solio-practice .sp-order-text { border-right: 0; }
   #solio-practice .sp-field { flex: none; grid-template-columns: auto 1fr; min-height: 0; padding: 12px var(--pad, 20px) 10px; }
@@ -336,8 +328,8 @@ const COPY = {
   invalidDigits: '숫자만 입력할 수 있습니다. 0 이상의 올바른 숫자로 다시 적어 주세요.',
   invalidRange: '숫자만 입력할 수 있습니다. 0 이상의 올바른 숫자로 다시 적어 주세요. 단가는 1원부터 10억 원까지, 수량은 0부터 100만까지, 원가와 고정비는 0원부터 10억 원까지 입력해 주세요.',
   noBep: '판매 단가가 건당 원가보다 낮거나 같아 손익분기 수량을 구할 수 없습니다. 단가를 높이거나 건당 원가를 낮춘 뒤 다시 계산해 주세요.',
-  orderHeading: '결제는 PC 앱에서만 합니다',
-  orderNotice: '웹에서는 사업 정보를 받지 않습니다. 판매가 열리면 로그인한 PC 앱에서 동의한 주문만 15분 동안 열리는 결제창으로 진행합니다.'
+  orderHeading: 'PC 앱과 맞춤 설정',
+  orderNotice: '무료 회원용 PC 앱에서는 지원사업 공고 비교를 쓸 수 있습니다. 유료 맞춤 설정은 1회 49만 원이며, 지금은 결제 없이 상담만 받습니다.'
 };
 
 const numFormatter = new Intl.NumberFormat('ko-KR');
@@ -768,7 +760,7 @@ export function initSolioPractice(sectionEl) {
   const consultLink = el('a', {
     className: 'sp-btn sp-btn-ghost',
     href: '#solio-consult',
-    text: '사람 상담 보기'
+    text: '유료 맞춤 설정 상담'
   });
 
   const orderBox = el('div', { className: 'sp-order' }, [
