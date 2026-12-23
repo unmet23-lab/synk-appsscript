@@ -92,12 +92,16 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   const SHOWN_EXT={'image/png':'png','image/jpeg':'jpg','audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/wave':'wav','video/mp4':'mp4','video/webm':'webm'};
   const hiddenName=(asset,hideName)=>`${progressPurpose(asset)||typeof hideName!=='string'?'progress':hideName}.${SHOWN_EXT[asset.mimeType]||(asset.mimeType?.startsWith('image/')?'jpg':'bin')}`;
   function media(row,asset,staff,hideName=false,bonusName=''){const progress=progressPurpose(asset);return {id:asset.id,fileName:!staff&&bonusName?bonusName:!staff&&bonusPurpose(asset)?`bonus.${SHOWN_EXT[asset.mimeType]||'jpg'}`:!staff&&(progress||hideName)?hiddenName(asset,hideName):asset.fileName,mimeType:asset.mimeType,byteSize:asset.byteSize,url:staff?`/api/client-projects/${row.id}/studio/media/${asset.id}`:`/pulse/api/studio/media/${asset.id}`,...(staff&&progress?{purpose:'progress'}:staff&&bonusPurpose(asset)?{purpose:'bonus'}:staff&&isMessagePhoto(asset)?{purpose:'message'}:{}),...(staff&&asset.author?{author:asset.author==='customer'?'customer':'staff'}:{}),...(staff&&typeof asset.slot==='string'&&asset.slot?{slot:asset.slot}:{}),...(staff&&typeof asset.sha256==='string'?{sha256:asset.sha256}:{})};}
-  function view(row,staff=false){
-    const studio=studioOf(row),visible=visibleAssetIds(studio,{row});
+  // 이 보기에서 파일마다 무엇을 내릴지. 손님 화면의 목록과 「파일 받기」 머리글(customerMedia)이 같은 이름을 쓰게 한 곳에서 짓는다(12-23).
+  function mediaMaker(row,studio,staff){
     const posted=new Set(postedProgressAssetIds(studio)),kitIds=staff?new Set():sentKitAssetIds(studio),bonusNames=staff?new Map():postedBonusNames(studio,row);
     // 보낸 판의 룩 보드 · 가편집 소리에 쓴 직원 파일도 손님에게 직원 파일 이름을 내리지 않는다(12-18 — 작업 소식 그림과 같은 결).
     const hide=asset=>asset.author==='customer'?false:posted.has(asset.id)?true:kitIds.has(asset.id)?(asset.mimeType?.startsWith('image/')?'look':'sound'):false;
-    const assetMap=new Map(studio.assets.filter(asset=>staff||visible.has(asset.id)).map(asset=>[asset.id,media(row,asset,staff,hide(asset),bonusNames.get(asset.id)||'')]));
+    return asset=>media(row,asset,staff,hide(asset),bonusNames.get(asset.id)||'');
+  }
+  function view(row,staff=false){
+    const studio=studioOf(row),visible=visibleAssetIds(studio,{row}),make=mediaMaker(row,studio,staff);
+    const assetMap=new Map(studio.assets.filter(asset=>staff||visible.has(asset.id)).map(asset=>[asset.id,make(asset)]));
     const card=value=>{const {authorId,...safe}=value;return {...safe,...(value.assetId&&assetMap.has(value.assetId)?{media:assetMap.get(value.assetId)}:{})};};
     const concepts=studio.concepts.filter(value=>staff||value.visibility==='customer'),scenes=staff?studio.scenes:customerScenes(studio);
     const publicTarget=(type,target)=>type==='project'||(type==='concept'?concepts:scenes).some(value=>value.id===target);
@@ -247,7 +251,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   function addAsset(row,metadata,user){const studio=studioOf(row);capacity(studio.assets,120);if(metadata?.purpose==='progress')assertProgressUpload(studio,{now:clock(),clip:/^video\//.test(String(metadata.mimeType||''))});if(metadata?.purpose==='bonus')assertBonusUpload(studio,{now:clock(),mimeType:metadata.mimeType});const who=actor(row,user);studio.assets.push({...metadata,...who,at:clock()});commit(row,studio,'PULSE 기획 자료 등록',who);}
   function customerUpload(token,csrf,value,metadata){return store.transaction(()=>{const row=assertCustomerUpload(token,csrf,value);addAsset(row,metadata);const result=customerState(token);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
   function staffUpload(user,projectId,value,metadata){return store.transaction(()=>{const row=assertStaffUpload(user,projectId,value,{purpose:metadata?.purpose||'',mimeType:metadata?.mimeType||''});addAsset(row,metadata,user);const result=staffState(user,projectId);return {...result,asset:result.project.studio.assets.find(asset=>asset.id===metadata.id)};});}
-  function customerMedia(token,assetId){const {row}=customer(token),studio=studioOf(row),found=studio.assets.find(value=>value.id===id(assetId));if(!found||!visibleAssetIds(studio,{row}).has(found.id))throw fail('자료를 찾지 못했어요.',404);return found;}
+  function customerMedia(token,assetId){const {row}=customer(token),studio=studioOf(row),found=studio.assets.find(value=>value.id===id(assetId));if(!found||!visibleAssetIds(studio,{row}).has(found.id))throw fail('자료를 찾지 못했어요.',404);return {...found,fileName:mediaMaker(row,studio,false)(found).fileName};}
   function staffMedia(user,projectId,assetId){const row=clientProjects.project(user,projectId),found=studioOf(row).assets.find(value=>value.id===id(assetId));if(!found)throw fail('자료를 찾지 못했어요.',404);return found;}
   // 접수 뒤 손님이 보낸 파일을 프로젝트에 붙인다. 화면에 띄울 수 있는 형식은 자료함으로, 나머지는 내려받기 전용(intake)으로 간다.
   // 방 안 의뢰서 읽기(12-18 초대 손님, pulse-requests.mjs readProjectPage)의 세 고리. 쓰는 중(writing)인 의뢰서에만 열고, 번호표로 앞뒤를 가린다.

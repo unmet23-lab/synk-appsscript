@@ -67,6 +67,13 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   const okMedia=await fetch(base+shareBody.project.latestPreview.mediaUrl,{headers:{Cookie:shareCookie}});
   assert.equal(okMedia.status,200);
   assert.equal(okMedia.headers.get('content-type'),'image/png');
+  // 앱 안 브라우저의 「파일 받기」(12-23): 정확히 ?download=1만 받고, 같은 파일을 「작품_판」 이름의 첨부로 내린다. 쿠키 없이는 여전히 닫혀 있다.
+  assert.equal(okMedia.headers.get('content-disposition'),'inline');
+  const savedMedia=await fetch(base+shareBody.project.latestPreview.mediaUrl+'?download=1',{headers:{Cookie:shareCookie}});assert.equal(savedMedia.status,200);
+  assert.match(savedMedia.headers.get('content-disposition'),/^attachment; filename="synk-pulse-[a-f0-9]{8}\.png"; filename\*=UTF-8''/);assert.match(shareBody.project.latestPreview.fileName,/^합성 브랜드 필름_.+\.png$/);assert.equal(decodeURIComponent(savedMedia.headers.get('content-disposition').split("UTF-8''")[1]),shareBody.project.latestPreview.fileName,'받은 파일 이름은 화면에 보이는 이름과 같다');
+  assert.deepEqual(Buffer.from(await savedMedia.arrayBuffer()),Buffer.from(await okMedia.arrayBuffer()));
+  for(const query of ['?download=2','?v=1','?download=1&v=1'])assert.equal((await fetch(base+shareBody.project.latestPreview.mediaUrl+query,{headers:{Cookie:shareCookie}})).status,400,query);
+  assert.equal((await fetch(base+shareBody.project.latestPreview.mediaUrl+'?download=1')).status,404);
 
   // 링크 전용 최종본(externalUrl) + 영어 의뢰 프로젝트(locale:'en')의 제목·패키지·담당자 영문 표시 이름·안내 번역이 일관되게 내려온다(GA13/GA14/AC1/AC2)
   await staffReq('/api/pulse/ops-settings',{body:{revision:0,features:{projectLocales:['ko','en']}}});

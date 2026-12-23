@@ -1,4 +1,4 @@
-import {esc} from './api.mjs';
+import {esc,prose} from './api.mjs';
 import {t,k,locale} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,SOLO_MODEL_IDS,isOriginalCharacter} from './casting-catalog.mjs';
@@ -144,6 +144,10 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   const photos=()=>files('front').map(file=>file.preview).filter(Boolean);
   const photo=()=>photos()[0]||'';
   const logo=()=>files('logo').map(file=>file.preview).find(Boolean)||'';
+  // 받았지만 이 화면에 띄울 수 없는 파일(이 기기가 못 여는 HEIC, 로고 원본 SVG). 그림 대신 파일 이름으로 보이고, 받은 것과 뺄 수 있는 것을 함께 말한다(12-23).
+  const unseen=slot=>files(slot).filter(file=>!file.preview&&file.fileName);
+  const unseenNote=()=>t('잘 받았습니다. 화면에만 안 보일 뿐 제작에 그대로 씁니다.');
+  const unseenHTML=(slot,label)=>{const list=unseen(slot);return list.length?`<span class="pfs">${list.map(file=>`<span class="pf"><span class="pf-n">${esc(file.fileName)}</span>${label?`<button type="button" data-rm="${esc(file.id)}" aria-label="${esc(`${file.fileName} ${label}`)}">${esc(t('빼기'))}</button>`:''}</span>`).join('')}<small>${esc(unseenNote())}</small></span>`:'';};
   const lines=()=>(read?.lines||[]).filter(item=>item&&typeof item.t==='string'&&item.t.trim()).slice(0,3);
   const feats=()=>String(a.facts||'').split(/\n+/).map(item=>item.trim()).filter(Boolean).slice(0,4);
   const brand=()=>clip(read?.brand,60);
@@ -310,14 +314,14 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     return `<label class="up${busy?' busy':''}"><span>${esc(busy?t('올리는 중'):label)}</span><input type="file" accept="image/*" data-up="${slot}"${multiple?' multiple':''}${busy?' disabled':''} aria-label="${esc(label)}"></label>`;
   }
   function readSection(){
-    const ph=photos().slice(0,3),f=feats(),lg=logo(),c=color();
-    const rows=[read?.url?[t('주소'),esc(read.url)]:null,[t('이름'),esc(a.name)],read?.price?[t('값'),esc(read.price)]:null,lg?[t('로고'),`<img class="lgt" src="${esc(lg)}" alt="">`]:null,c?[t('색'),`<span class="sw"><i data-color="${c}"></i></span>`]:null,...f.map((item,i)=>[i?'':t('특징'),esc(item)])].filter(Boolean);
-    return `<section class="sec"><div class="sec-h"><p class="no">${esc(read?.ok?t('읽어 온 것'):partLabel('product'))}</p><div><h2>${esc(read?.ok?t('상세페이지에서 가져온 것'):t('적어 주신 것'))}</h2><p>${esc(ph.length?t('사진과 로고는 광고에 그대로 쓰고, 색은 자막과 끝 화면에 씁니다.'):t('사진을 올리시면 광고에 그대로 씁니다.'))}</p></div></div><div class="readout"><div></div><div class="shots">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${ph.length?'':upBtn('front',t('사진 올리기'))}<ul class="spec">${rows.map(([key,val])=>`<li><b>${esc(key)}</b><span>${val}</span></li>`).join('')}</ul></div></div></section>`;
+    const ph=photos().slice(0,3),f=feats(),lg=logo(),c=color(),own=ph.length||unseen('front').length;
+    const rows=[read?.url?[t('주소'),esc(read.url)]:null,[t('이름'),esc(a.name)],read?.price?[t('값'),esc(read.price)]:null,unseen('front').length?[t('사진'),unseenHTML('front')]:null,lg?[t('로고'),`<img class="lgt" src="${esc(lg)}" alt="">`]:unseen('logo').length?[t('로고'),unseenHTML('logo')]:null,c?[t('색'),`<span class="sw"><i data-color="${c}"></i></span>`]:null,...f.map((item,i)=>[i?'':t('특징'),esc(item)])].filter(Boolean);
+    return `<section class="sec"><div class="sec-h"><p class="no">${esc(read?.ok?t('읽어 온 것'):partLabel('product'))}</p><div><h2>${esc(read?.ok?t('상세페이지에서 가져온 것'):t('적어 주신 것'))}</h2><p>${esc(own?t('사진과 로고는 광고에 그대로 쓰고, 색은 자막과 끝 화면에 씁니다.'):t('사진을 올리시면 광고에 그대로 씁니다.'))}</p></div></div><div class="readout"><div></div><div class="shots">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${ph.length?'':upBtn('front',t('사진 올리기'))}<ul class="spec">${rows.map(([key,val])=>`<li><b>${esc(key)}</b><span>${val}</span></li>`).join('')}</ul></div></div></section>`;
   }
   function lookB(){
     const list=cuts();
     const fig=cut=>`<figure data-cut="${cut.i}">${frame({cut:cut.i})}<button class="chg" data-open="${cutPart(cut.i)}">${esc(t('바꾸기'))}</button><figcaption><span class="tc">${esc(cut.tc)}</span><span class="wd">${esc(cut.what)}</span></figcaption></figure>`;
-    const body=view.open?chooser():`<section class="spread"><div class="lead"><figure data-opencur title="${esc(t('누르면 지금 보이는 장면을 바꿉니다'))}">${frame({stamp:t('초안'),chg:true})}<figcaption class="cutdesc"><span class="tc">${esc(list[0].tc)}</span><span class="wd">${esc(list[0].what)}</span></figcaption></figure>${playCtl()}</div><div class="right"><p class="eyebrow">${esc(eyebrow())}</p><h1 class="big-line">${bigLine()}</h1><p class="note">${esc(noteText())}</p><div class="look">${[1,2,3].map(i=>fig(list[i])).join('')}</div></div></section>${rowsHTML('m-rows')}${readSection()}`;
+    const body=view.open?chooser():`<section class="spread"><div class="lead"><figure data-opencur title="${esc(t('누르면 지금 보이는 장면을 바꿉니다'))}">${frame({stamp:t('초안'),chg:true})}<figcaption class="cutdesc"><span class="tc">${esc(list[0].tc)}</span><span class="wd">${esc(list[0].what)}</span></figcaption></figure>${playCtl()}</div><div class="right"><p class="eyebrow">${esc(eyebrow())}</p><h1 class="big-line">${bigLine()}</h1><p class="note">${prose(noteText())}</p><div class="look">${[1,2,3].map(i=>fig(list[i])).join('')}</div></div></section>${rowsHTML('m-rows')}${readSection()}`;
     return `${rail()}<main class="canvas" data-keep="canvas">${body}</main><footer class="bb rail-m">${sumHTML()}${sendBtn()}</footer>`;
   }
 
@@ -345,15 +349,15 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     return '';
   }
   function productPanel(){
-    const ph=files('front').filter(file=>file.preview),lgFile=files('logo').find(file=>file.preview),f=feats(),c=color(),url=view.reUrl??a.pageUrl??'';
-    const stage=ph[0]?`<img class="ch-big" src="${esc(ph[0].preview)}" alt="">`:`<div class="ch-empty"><p>${esc(read?.ok?t('읽어 온 사진이 없습니다. 제품 사진을 올리시면 광고에 그대로 씁니다.'):t('사진을 올리시면 광고에 그대로 씁니다.'))}</p>${upBtn('front',t('사진 올리기'))}</div>`;
+    const ph=files('front').filter(file=>file.preview),lgFile=files('logo').find(file=>file.preview),lgOwn=!!files('logo').length,f=feats(),c=color(),url=view.reUrl??a.pageUrl??'';
+    const stage=ph[0]?`<img class="ch-big" src="${esc(ph[0].preview)}" alt="">`:`<div class="ch-empty">${unseen('front').length?unseenHTML('front'):`<p>${esc(read?.ok?t('읽어 온 사진이 없습니다. 제품 사진을 올리시면 광고에 그대로 씁니다.'):t('사진을 올리시면 광고에 그대로 씁니다.'))}</p>`}${upBtn('front',t('사진 올리기'))}</div>`;
     const rows=[
       `<li><b>${esc(t('이름'))}</b><input data-pf="name" value="${esc(a.name)}" maxlength="120" aria-label="${esc(t('제품 이름'))}"></li>`,
       `<li><b>${esc(t('종류'))}</b><select data-pf="kind" aria-label="${esc(t('제품 종류'))}">${a.kind?'':`<option value="" selected>${esc(t('골라 주세요'))}</option>`}${KINDS.map(item=>`<option value="${item.id}"${a.kind===item.id?' selected':''}>${esc(t(item.label))}</option>`).join('')}</select></li>`,
       read?.price?`<li><b>${esc(t('값'))}</b><span>${esc(read.price)}</span></li>`:'',
       `<li><b>${esc(t('특징'))}</b><span class="feats">${[0,1,2,3].map(i=>`<input data-pf="feat" data-i="${i}" value="${esc(f[i]||'')}" maxlength="60" placeholder="${esc(i?'':t('예) 6시간 넘게 은은하게 남습니다'))}" aria-label="${esc(t('특징 {n}',{n:i+1}))}">`).join('')}</span></li>`,
-      `<li><b>${esc(t('사진'))}</b><span class="ths">${ph.map(file=>`<span class="ph"><img src="${esc(file.preview)}" alt=""><button type="button" data-rm="${esc(file.id)}" aria-label="${esc(t('이 사진 빼기'))}">${esc(t('빼기'))}</button></span>`).join('')}${upBtn('front',t('사진 올리기'))}</span></li>`,
-      `<li><b>${esc(t('로고'))}</b><span class="ths">${lgFile?`<span class="ph"><img class="lgimg" src="${esc(lgFile.preview)}" alt=""><button type="button" data-rm="${esc(lgFile.id)}" aria-label="${esc(t('로고 빼기'))}">${esc(t('빼기'))}</button></span>`:''}${upBtn('logo',lgFile?t('로고 바꾸기'):t('로고 올리기'),{multiple:false})}</span></li>`,
+      `<li><b>${esc(t('사진'))}</b><span class="ths">${ph.map(file=>`<span class="ph"><img src="${esc(file.preview)}" alt=""><button type="button" data-rm="${esc(file.id)}" aria-label="${esc(t('이 사진 빼기'))}">${esc(t('빼기'))}</button></span>`).join('')}${unseenHTML('front',t('빼기'))}${upBtn('front',t('사진 올리기'))}</span></li>`,
+      `<li><b>${esc(t('로고'))}</b><span class="ths">${lgFile?`<span class="ph"><img class="lgimg" src="${esc(lgFile.preview)}" alt=""><button type="button" data-rm="${esc(lgFile.id)}" aria-label="${esc(t('로고 빼기'))}">${esc(t('빼기'))}</button></span>`:''}${unseenHTML('logo',t('빼기'))}${upBtn('logo',lgOwn?t('로고 바꾸기'):t('로고 올리기'),{multiple:false})}</span></li>`,
       c?`<li><b>${esc(t('색'))}</b><span class="sw"><i data-color="${c}"></i></span></li>`:'',
       `<li><b>${esc(t('주소'))}</b><span class="url"><input data-pf="url" value="${esc(url)}" inputmode="url" placeholder="https://" maxlength="1000" aria-label="${esc(t('상세페이지 주소'))}"><button type="button" data-reread>${esc(read?.url?t('다시 읽기'):t('읽어 오기'))}</button></span></li>`,
       view.recap?`<li><b>${esc(t('상세페이지 캡처'))}</b><span class="recap" data-recap><span>${esc(`${t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.')} ${t(CAPTURE_HOW)}`)}<span class="cap-pc"> ${esc(t(CAPTURE_PASTE))}</span></span>${captureBtn(t('캡처 올리기'),'up')}</span></li>`:'',
@@ -428,7 +432,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   const failWhy=f=>f?.capture?f.say||reasonText(f.reason):f?.url?t('{url}: {why}',{url:hostOf(f.url)||f.url,why:reasonText(f.reason)}):'';
   function nameHTML(){
     const f=view.failed,ph=photos(),first=!!f?.first;
-    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(failHead(f)||t('주소 없이 시작합니다'))}</p><h1 class="big-line"><span class="l1">${esc(first?t(CAPTURE_FIRST_HEAD[0]):t('제품 이름과 한 줄만'))}</span><span class="l2">${esc(first?t(CAPTURE_FIRST_HEAD[1]):t('적어 주시면 됩니다.'))}</span></h1><p class="note">${esc(first?t(CAPTURE_FIRST_NOTE):t('적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.'))}</p>${castLine()}${!first&&failWhy(f)?`<p class="ask-why">${esc(failWhy(f))}</p>`:''}${captureRow()}<form class="ask-f" data-name novalidate><label class="fld${view.nameMiss?' miss':''}"><span>${esc(t('제품 이름'))}</span><input id="pq-pn" value="${esc(view.nameDraft.name)}" maxlength="120" placeholder="${esc(t('예) 데일리 선크림 50ml'))}" autocomplete="off"></label><label class="fld"><span>${esc(t('어떤 제품인지 한 줄'))}</span><textarea id="pq-pnote" rows="2" maxlength="300" placeholder="${esc(t('예) 끈적임 없이 가볍게 발리는 무기자차 선크림입니다.'))}">${esc(view.nameDraft.note)}</textarea></label><div class="nm-ph">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${upBtn('front',ph.length?t('사진 더 올리기'):t('사진 올리기'))}<small>${esc(t('있으면 올려 주세요. 없어도 됩니다.'))}</small></div>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-toask>${esc(f?.url?t('다른 주소 넣기'):t('주소 넣기'))}</button></div></form></section></main>`;
+    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(failHead(f)||t('주소 없이 시작합니다'))}</p><h1 class="big-line"><span class="l1">${esc(first?t(CAPTURE_FIRST_HEAD[0]):t('제품 이름과 한 줄만'))}</span><span class="l2">${esc(first?t(CAPTURE_FIRST_HEAD[1]):t('적어 주시면 됩니다.'))}</span></h1><p class="note">${esc(first?t(CAPTURE_FIRST_NOTE):t('적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.'))}</p>${castLine()}${!first&&failWhy(f)?`<p class="ask-why">${esc(failWhy(f))}</p>`:''}${captureRow()}<form class="ask-f" data-name novalidate><label class="fld${view.nameMiss?' miss':''}"><span>${esc(t('제품 이름'))}</span><input id="pq-pn" value="${esc(view.nameDraft.name)}" maxlength="120" placeholder="${esc(t('예) 데일리 선크림 50ml'))}" autocomplete="off"></label><label class="fld"><span>${esc(t('어떤 제품인지 한 줄'))}</span><textarea id="pq-pnote" rows="2" maxlength="300" placeholder="${esc(t('예) 끈적임 없이 가볍게 발리는 무기자차 선크림입니다.'))}">${esc(view.nameDraft.note)}</textarea></label><div class="nm-ph">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${unseenHTML('front')}${upBtn('front',files('front').length?t('사진 더 올리기'):t('사진 올리기'))}<small>${esc(t('있으면 올려 주세요. 없어도 됩니다.'))}</small></div>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-toask>${esc(f?.url?t('다른 주소 넣기'):t('주소 넣기'))}</button></div></form></section></main>`;
   }
 
   // 상세페이지 캡처로 읽기(12-15): 스마트스토어나 쿠팡처럼 바깥 읽기를 막는 쪽도 손님 화면의 캡처 한 장이면 같은 초안을 짓는다.

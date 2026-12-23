@@ -1,6 +1,7 @@
 import {request as send,PulseError,serverError} from './api.mjs';
 import {t,k,locale} from './i18n.mjs';
 import {emptyAnswers,answersFromServer,answersForServer,DRAFT_FILES_GONE,applyFitPrefill} from './request-data.mjs';
+import {photoReady} from './photo-ready.mjs';
 
 // 의뢰서 화면과 서버 사이. 파일 목록은 서버가 쥐고, 화면은 그 목록을 칸마다 묶어 보여 줄 뿐이다.
 const isImage=file=>String(file.mimeType||'').startsWith('image/');
@@ -17,6 +18,8 @@ function uploadWithProgress(path,file,{csrf,slot,onProgress}){
     xhr.send(file);
   });
 }
+// 손님이 고른 파일의 이름과 크기(12-23). 올리기 전에 형식을 바꾼 사진은 서버가 주는 이름과 크기가 달라져, 화면이 같은 사진을 두 번 받지 않으려면 고른 것으로도 견줘야 한다.
+const pickedOf=file=>({name:file.name,size:file.size});
 // 맞춤 인물 스위치(판 3): 서버 응답의 features만 믿는다. 실제 인물은 인물 접수가 켜져 있을 때만이다.
 // models(판 4): 내 모델 다시 쓰기 스위치(myModels) — 꺼져 있으면 공개 초안의 「내 모델」 고름을 비운다.
 const personaFlagsOf=features=>({request:features?.personaRequest===true,real:features?.personaRequest===true&&features?.personaReal===true,models:features?.myModels===true});
@@ -55,7 +58,7 @@ export async function publicBackend({personaPick=null,fitPrefill=null,customExcl
     // capture:true는 상세페이지 캡처로 읽기({captures:[{type, data}], url?})다(12-15). 서버가 캡처를 그림으로 읽고, 캡처는 초안 파일로 남기지 않는다.
     read(body,{signal,capture=false}={}){return again(async()=>{const current=await ensure(),result=await send(capture?'/pulse/api/request/read-capture':'/pulse/api/request/read',{csrf:current.csrf,body,signal});draft={...result.draft,csrf:current.csrf};backend.pageRead=result.draft?.read||null;return {read:result.read||null,files:(result.draft?.files||[]).map(file=>({...file,preview:draftPreview(file)}))};});},
     save(values,step){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/save',{csrf:current.csrf,body:{answers:answersForServer(values,{draft:true}),step}});draft={...result.draft,csrf:current.csrf};});},
-    upload(slot,file,onProgress){return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',file,{csrf:current.csrf,slot,onProgress});return {...result.file,preview:draftPreview(result.file)};});},
+    async upload(slot,file,onProgress){const ready=await photoReady(file);return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',ready,{csrf:current.csrf,slot,onProgress});return {...result.file,picked:pickedOf(file),preview:draftPreview(result.file)};});},
     // 지우려던 파일이 초안과 함께 이미 사라졌으면 더 할 일이 없다.
     async remove(id){const current=await ensure();try{await send(`/pulse/api/request/media/${encodeURIComponent(id)}`,{method:'DELETE',csrf:current.csrf});}catch(error){if(error.status!==401)throw error;expired(current);}},
     // 보내다 응답이 끊겼을 때(GB2 v3): 서버가 이미 받았는지 본다 — 'sent'(받음) · 'draft'(아직) · ''(알 수 없음).
@@ -115,7 +118,7 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     readNow,
     // 끊긴 읽기 뒤 화면이 기다리는 한도가 지나거나 손님이 멈추면 signal로 이 요청도 끊는다. 끊긴 응답은 받아들이지 않는다.
     async readState({signal}={}){accept(await send('/pulse/api/project',{signal}));return readNow();},
-    async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
+    async upload(slot,file,onProgress){const ready=await photoReady(file),result=await uploadWithProgress('/pulse/api/studio/request-file',ready,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,picked:pickedOf(file),preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
     async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},
   };

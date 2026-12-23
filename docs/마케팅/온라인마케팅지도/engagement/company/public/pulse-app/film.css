@@ -19,6 +19,9 @@
 :root{--sx-ink:#f4f1ea;--sx-dim:rgba(244,241,234,.78);--sx-faint:rgba(244,241,234,.5);--sx-rule:rgba(244,241,234,.2);--sx-on:#0b0b0b;--sx-on-dim:rgba(11,11,11,.72);--sx-on-rule:rgba(11,11,11,.22);--sx-m:clamp(20px,2.8vw,40px);--sx-t1:clamp(36px,3.9vw,58px);--sx-t2:clamp(20px,1.9vw,27px);--sx-out:cubic-bezier(.16,1,.3,1);--sx-io:cubic-bezier(.65,0,.35,1);--sx-serif:'SX Latin','Noto Serif KR','SX Name',serif;--sx-sans:'SYNK Sans','Apple SD Gothic Neo','Malgun Gothic',sans-serif;--sx-mono:'DM Mono','SYNK Sans','Apple SD Gothic Neo','Malgun Gothic',ui-monospace,monospace}
 :where(html.sx),:where(html.sx) body{margin:0;background:#000;color:var(--sx-ink);font-family:var(--sx-sans);font-size:15px;line-height:1.6;letter-spacing:-.012em;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
 html.sx{color-scheme:dark}
+/* 낫표가 든 낱말(api.mjs prose)은 줄 끝에서 가르지 않는다. 영어는 빈칸에서만 줄이 바뀌니 keep-all이 필요 없고, 사파리 엔진은 keep-all이면 we’ll을 we’와 ll로 가른다(12-23). */
+.sx-nw{white-space:nowrap}
+html.sx:lang(en) :is(body,.pq,.sx-dp-sentence,.sx-dp-pic>.sx-small,.sx-cut-notice){word-break:normal}
 :where(html.sx) *,:where(html.sx) *::before,:where(html.sx) *::after{box-sizing:border-box}
 :where(html.sx) :is(button,input,textarea,select){font:inherit;color:inherit;letter-spacing:inherit}
 :where(html.sx) button{background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
@@ -1201,7 +1204,8 @@ html[lang="en"] .sx-q-line{grid-template-columns:100px minmax(0,1fr)}
 .sx-pay-steps li.is-done{color:var(--sx-dim)}
 .sx-pay-steps li.is-done::before{content:'✓';color:var(--sx-ink)}
 .sx-pay-steps .sx-no{margin:0 4px 0 0;color:var(--sx-ink);white-space:nowrap}
-.sx-pay-steps .sx-quiet{font-size:13px}
+/* 「번호 복사」의 누를 자리(위아래 여백)가 줄을 키우면 2번 글만 번호표보다 내려앉는다. 넓힌 만큼 줄 높이에서 뺀다(12-23). */
+.sx-pay-steps .sx-quiet{font-size:13px;margin-block:-6px}
 .sx-pay-act{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
 .sx-pay-more summary{cursor:pointer;width:max-content}
 .sx-pay-more dl{display:grid;gap:10px;margin:10px 0 0}
@@ -2072,7 +2076,7 @@ html.is-dr-idle .sx-watch-film video{cursor:none}
 .sx-get-all{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0;padding-bottom:16px;border-bottom:1px solid var(--sx-rule)}
 .sx-get-all .sx-go{padding:12px 22px}
 .sx-get-all .sx-small{font-variant-numeric:tabular-nums}
-.sx-watch .sx-get-all-note{margin:0;font-size:15px}
+.sx-watch .sx-get-all-note{margin:0;padding-bottom:16px;border-bottom:1px solid var(--sx-rule);font-size:15px}
 .sx-bonus{display:grid;gap:16px;padding-top:18px;border-top:1px solid var(--sx-rule)}
 .sx-bonus{scroll-margin-top:84px}
 .sx-bonus:focus{outline:none}
@@ -3655,15 +3659,10 @@ html:lang(en) .sx-home.is-book .sx-door-title{font-size:clamp(36px,4.2vw,80px)}
 .sx-home.is-book .sx-maker-credits .sx-small{max-width:none;padding:9px 0;border-bottom:1px solid var(--bk-line);font-size:13px;line-height:1.55;color:var(--bk-soft)}
 .sx-home.is-book .sx-maker-credits b{font-weight:700;color:#fff}
 .sx-home.is-book .sx-maker-shot{min-height:clamp(380px,calc(100vh - 230px),820px);margin:0;border-radius:0;box-shadow:none}
-/* 끝 쪽(검은 종이): 큰 제목(앞 줄은 가늘게, 뒤 두 토막은 넓은 화면에서 한 줄로 잇는다), 흰 단추, 1px 줄 위의 고지. */
+/* 끝 쪽(검은 종이): 첫 화면 제목과 같은 두 줄(앞 줄은 가늘게, 뒤 줄은 굵게), 흰 단추, 1px 줄 위의 고지. */
 .sx-home.is-book .sx-p.is-end{grid-template-columns:minmax(0,1fr);align-items:stretch}
 .sx-home.is-book .sx-end{gap:clamp(28px,5vh,48px);padding:clamp(24px,6vh,64px) 0 0}
 .sx-home.is-book .sx-end .sx-display{font-size:clamp(40px,5.2vw,84px);line-height:1.06;letter-spacing:-.05em}
-.sx-home.is-book .sx-end .sx-ln:nth-child(n+2){display:inline-block}
-.sx-home.is-book .sx-end .sx-ln:nth-child(2){margin-right:.24em}
-/* 영어는 「AI models can look real.」이 앞 줄이고 「We make them act.」이 뒤 줄이다. */
-html:lang(en) .sx-home.is-book .sx-end .sx-ln:nth-child(-n+2){display:inline-block;margin-right:.24em;font-weight:300}
-html:lang(en) .sx-home.is-book .sx-end .sx-ln:last-child{display:block}
 .sx-home.is-book .sx-end .sx-go.is-solid{min-height:58px;padding:0 32px;border-radius:0;background:var(--bk-solid);box-shadow:none;font-size:17px;font-weight:700;color:var(--bk-on-solid)}
 @media (hover:hover){.sx-home.is-book .sx-end .sx-go.is-solid:hover{background:#e6e6e6}}
 .sx-home.is-book .sx-end-act>.sx-small{color:var(--bk-soft)}

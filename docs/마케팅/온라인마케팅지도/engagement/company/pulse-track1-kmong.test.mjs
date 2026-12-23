@@ -172,7 +172,7 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   assert.match(card,/data-action="portfolio-consent" data-value="allow">공개하신 뒤에 소개해도 좋아요/);assert.match(card,/data-value="decline">소개하지 말아 주세요/);
   const directHtml=unescape(roomView(roomModel(done({status:'confirmed',channel:'direct'},{portfolioConsent:'allow'})),{bar:false}));
   const direct=directHtml.slice(directHtml.indexOf('<section class="sx-done"'),directHtml.indexOf('</section>',directHtml.indexOf('<section class="sx-done"')));
-  assert.doesNotMatch(direct,/크몽/,'직접 건은 크몽 말이 없다');assert.match(direct,/아래 「다음 편 묻기」로 담당자에게/);assert.match(direct,/작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요/);
+  assert.doesNotMatch(direct,/크몽/,'직접 건은 크몽 말이 없다');assert.match(direct,/아래 <span class="sx-nw">「다음<\/span> 편 <span class="sx-nw">묻기」로<\/span> 담당자에게/);assert.match(direct,/작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요/);
   const legacy=unescape(roomView(roomModel(done({status:'confirmed'})),{bar:false}));assert.doesNotMatch(legacy,/data-done-portfolio/,'작품 소개 칸을 모르는 서버에는 단추가 없다');
   // 수령 확인 창: 작품 소개 동의는 수령 확인 칸과 다른 선택 칸(기본 아무것도 고르지 않음).
   const dialog=dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files:[],portfolio:true});

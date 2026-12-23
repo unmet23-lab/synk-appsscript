@@ -122,7 +122,9 @@
 // 직원 데스크에 꾸러미 칸과 채우기 창(직원 데스크 모듈 · slate-screens.css · staff.css)을 둔다.
 // v109(12-20): 오리지널 캐릭터가 여섯이 됐다 — 유주 · 비토 새 모습과 새 친구 모루(casting-catalog.mjs · request-data.mjs · request-draft.mjs · film-home.mjs · request-flow.mjs · film.css · i18n/en.mjs,
 //   assets/casting/ip의 화보 셋). 같은 이름의 그림을 새로 받게 판을 올린다.
-const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';
+// v110(12-23): 올린 사진을 어느 화면에나 뜨는 형식으로 맞추는 photo-ready.mjs를 더하고(request-backend.mjs · app.mjs), 못 띄우는 파일은 이름으로 보인다(request-draft.mjs · request-draft.css).
+//   같은 판에서 파일 받기가 첨부로 내려오고(api.mjs · views.mjs · share-view.mjs), 끝 쪽 제목과 창 제목, 앱 소개가 첫 화면 말과 같아졌다(film-home.mjs · film.css · boot-locale.js · manifest).
+const CACHE = 'synk-pulse-shell-v110-photo-ready-20261223';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.
@@ -140,6 +142,7 @@ FILES.push(BASE+'my-models.mjs');
 FILES.push(BASE+'boot-locale.js');
 FILES.push(BASE+'entry-code.mjs');
 FILES.push(BASE+'bonus-plan.mjs');
+FILES.push(BASE+'photo-ready.mjs');
 FILES.push(BASE+'request-draft.mjs',BASE+'request-draft.css');
 // 미리 받지 않고, 화면이 받을 때 담아 두는 파일(그 뒤로는 끊겨도 그대로 쓴다). 영어 제목 글꼴 B(15KB, 11-11)는 아래 따로 더한다 — 영어 화면에서만 받는다.
 const RUNTIME = ['assets/SUIT.woff2','assets/NotoSerifKR-300.woff2','assets/SYNKSans-pulse-rest.woff2','assets/NotoSerifKR-300-rest.woff2'].map(name=>BASE+name);

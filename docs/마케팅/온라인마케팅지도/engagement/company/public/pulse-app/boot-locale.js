@@ -6,7 +6,7 @@
 // 적어 둔 것이 없는 첫 방문은 허락 목록을 모르므로 사전이 있는 언어(ko · en)를 허락으로 본다. 서버 답을 받으면 app.mjs가 다시 고르고 글을 다시 쓴다(허락 밖이면 한국어로).
 // 한국어면 아무것도 하지 않는다 — 한국어 화면은 index.html 글 그대로다. 아래 글은 i18n/en.mjs와 같은 문장이어야 한다(pulse-boot-locale 시험이 대조한다).
 (function(){
-  var TEXT={en:{loading:'Checking your project…',skip:'Skip to content',banner:'You’re offline. Anything you’ve written stays on this screen.',brand:'PULSE home',title:'SYNK PULSE — AI models can look real. We make them act.'}};
+  var TEXT={en:{loading:'Checking your project…',skip:'Skip to content',banner:'You’re offline. Anything you’ve written stays on this screen.',brand:'PULSE home',title:'SYNK PULSE | Paste a product page link, get a 15-second ad draft'}};
   var DICTIONARY=['ko','en'];
   function read(key){try{return window.localStorage.getItem(key)||'';}catch(error){return '';}}
   function allowedOf(list){var out=['ko'];for(var i=0;list&&i<list.length;i++)if(DICTIONARY.indexOf(list[i])!==-1&&out.indexOf(list[i])===-1)out.push(list[i]);return out;}

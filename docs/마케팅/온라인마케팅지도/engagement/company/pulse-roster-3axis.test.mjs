@@ -165,7 +165,8 @@ test('첫 화면 3쪽 · 5쪽 · index.html: 현행 아이돌 장면과 확정 �
   for(const id of ['f12','m13','f14','m08']){assert.ok(sky.includes(`./assets/request/model-scene-${id}.webp`),id);assert.ok(existsSync(new URL(`assets/request/model-scene-${id}-l.webp`,appDir)),id);assert.ok(!html.includes(`model-scene-${id}`),id);}
   assert.ok(html.includes('제품과 결이 맞는 모델이나 캐릭터를 추천받거나, 브랜드 전용 모델과 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편도 같은 모델로 이어 갈 수 있어요.'));
   assert.doesNotMatch(html,/버추얼 아이돌 2팀과 전속 솔로 모델 2인|자막 규격으로 이어 가요/);
-  assert.ok(read('index.html').includes('<meta name="description" content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.">'));
+  // 12-23 창 제목과 공유 카드의 소개 글에서도 명단을 내리고 첫 화면과 같은 말로 시작한다.
+  assert.ok(read('index.html').includes('<meta name="description" content="모델과 장면, 한마디까지 채운 초안을 무료로 확인해요. 맡기신 뒤에는 전용 방에서 시안을 보고 완성본 파일까지 받아요.">'));assert.doesNotMatch(read('index.html'),/버추얼 아이돌|전속 솔로|오리지널 캐릭터/);
 });
 
 test('추천 넷 · 업종 예시 · 의뢰서 출연진 단계에 예전 일반 모델과 퇴역한 여섯 명의 ID가 0건이다',()=>{
@@ -395,7 +396,7 @@ test('정적 파일: 캐릭터 그림 여섯 장이 디스크에 있고, 서버�
   assert.ok(server.includes("for(const team of ['rivet','noctin'])files['/pulse-app/assets/casting/logo-'+team+'.svg']=['public/pulse-app/assets/casting/logo-'+team+'.svg','image/svg+xml'];"));
   assert.ok(sw.includes("for(const name of ['mongle','solio','noya','yuzu','bito','moru'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');"));
   assert.ok(sw.includes("for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');"));
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v109-six-friends-20261220';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v110-photo-ready-20261223';/);
   for(const item of ORIGINAL_CHARACTERS)assert.ok(CHAR_FILES.some(file=>item.image.endsWith('/'+file)),item.id);
   const f=await fixture(t);
   for(const file of CHAR_FILES){

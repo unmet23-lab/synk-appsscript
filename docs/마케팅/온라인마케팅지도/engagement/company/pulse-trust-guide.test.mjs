@@ -315,7 +315,7 @@ test('mountRequestFlow 실제 실행: [data-trust-box] 펼치면 스크롤하고
 test('의뢰서 확인 단계: 약관 바로 아래 접이식 안내가 실제 인물 스위치에 맞춰 다섯 가지를 보여 준다',()=>{
   for(const [pkg,real] of [['s15',false],['photo',false],['s15',true]]){
     const html=render('review',{...emptyAnswers(),kind:'food',package:pkg},{flags:{real}});
-    assert.match(html,/<p class="sx-small sx-q-terms" data-in>[^<]*<\/p><details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">권리와 안전 안내 보기<\/summary><dl class="sx-trust-list">/,`${pkg}/${real}`);
+    assert.match(html,/<p class="sx-small sx-q-terms" data-in>(?:[^<]|<span class="sx-nw">|<\/span>)*<\/p><details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">권리와 안전 안내 보기<\/summary><dl class="sx-trust-list">/,`${pkg}/${real}`);
     // 3판(12-05): 확인 화면에 날짜 달력 접이(<details class="sx-q-cal">)가 먼저 서서, 닫는 꼬리는 안내 상자가 시작된 뒤에서 찾는다.
     const from=html.indexOf('<details class="sx-trust-box"'),box=html.slice(from,html.indexOf('</details>',from)+10);
     assert.equal((box.match(/data-trust-id=/g)||[]).length,5);

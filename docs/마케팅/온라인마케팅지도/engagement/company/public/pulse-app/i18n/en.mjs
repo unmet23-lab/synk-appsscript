@@ -885,13 +885,11 @@ export default {
   "미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)":"Midnight charcoal overshirt, white tee (studio)",
   "콘크리트 스튜디오 · 작은 스피커":"Concrete studio, small speaker",
   // 판 2 — S2
-  // 첫 화면 제목 세 줄(11-11 고른 영어 제목 「AI models can look real. We make them act.」): 한국어 세 줄 키에 앞 문장을 둘로 나눠 얹는다.
-  // 줄 길이(9 · 14 · 17자)가 앞 영어 제목(17 · 16 · 9자)과 비슷해 쇼릴 첫 컷을 덮는 넓이가 한국어 제목 안에 든다(캡처로 잰다). synk.im/en/pulse도 같은 줄 나눔.
-  "엔터테인먼트와 제작사에서 10년,":"AI models",
-  "그 눈으로 AI 모델을":"can look real.",
-  "연출합니다":"We make them act.",
+  // 끝 쪽 제목 두 줄(12-23)
+  "우리 상품은 어떻게 나올지":"Curious how your product would look?",
+  "초안부터 먼저 살펴보세요":"Check out a draft first",
   "SYNK PULSE · AI 광고 제작":"SYNK PULSE · AI ad production",
-  "상세페이지 주소 하나면 광고 초안부터 보여 드려요.":"Send one product page link and we’ll show you a draft of your ad first.",
+  "무료로 먼저 보고, 마음에 들 때만 맡기면 돼요.":"Previewing is free, and you only place an order if you like it.",
   "방향과 모델 고르기":"Pick a direction and a model",
   "광고가 남길 한 문장과 글 콘티":"The one line your ad leaves behind, and the script",
   "컷마다 장면 이미지":"A still image for every shot",
@@ -1465,7 +1463,7 @@ export default {
   "본문으로 건너뛰기":"Skip to content",
   "인터넷 연결이 끊겼어요. 쓰던 내용은 이 화면에 그대로 있어요.":"You’re offline. Anything you’ve written stays on this screen.",
   "PULSE 처음으로":"PULSE home",
-  "SYNK PULSE — 엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다":"SYNK PULSE — AI models can look real. We make them act.",
+  "SYNK PULSE | 상세페이지 주소만 넣으면 15초 광고 초안이 나와요":"SYNK PULSE | Paste a product page link, get a 15-second ad draft",
   "의견을 보냈어요. 반영한 판을 다시 보내 드릴게요.":"Notes sent. We’ll send you a revised version.",
   "글 콘티를 확인했어요. 장면 이미지를 만들어 보내 드릴게요.":"Script approved. Next, we’ll make the still images and send them to you.",
   "장면 이미지를 확인했어요. 이 컷으로 제작을 시작해요.":"Still images approved. Production starts with these shots.",
@@ -3124,6 +3122,10 @@ export default {
   "묶는 중이에요":"Bundling…",
   "보너스 포함":"bonus included",
   "파일이 많아 하나씩 받아 주세요.":"There are a lot of files, so please download them one by one.",
+  // 앱 안 브라우저의 묶음 받기 안내 · 화면에 띄울 수 없는 사진(12-23)
+  "한 번에 ZIP으로 받으실 때나 앱 안에서 파일을 받기 어려울 때는 받으신 링크를 Safari나 Chrome, 컴퓨터에서 열어 주세요.":"To download all files at once as a ZIP, or if downloads do not work inside an app, please open the link you received in Safari, Chrome, or on a computer.",
+  "앱 안에서 파일을 받기 어려울 때는 받으신 링크를 Safari나 Chrome, 컴퓨터에서 열어 주세요.":"If downloads do not work inside an app, please open the link you received in Safari, Chrome, or on a computer.",
+  "잘 받았습니다. 화면에만 안 보일 뿐 제작에 그대로 씁니다.":"File received. It can’t be shown here, but we’ll use it as is in production.",
   "내려받기를 시작했어요. 브라우저 다운로드 목록에서 확인해 주세요.":"Your download has started. Check your browser’s downloads.",
   "{y}년 {m}월 {d}일":"{mon} {d}, {y}",
   "이 파일은 {date}까지 보관해요. 그 뒤에는 정리될 수 있으니 받아서 따로 저장해 두세요.":"We keep these files until {date}. They may be cleared after that, so please download and save your own copy.",

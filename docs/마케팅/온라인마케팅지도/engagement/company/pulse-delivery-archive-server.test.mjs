@@ -53,6 +53,11 @@ test('손님 전체 받기: 요약은 원본 이름 없이, ZIP에 지금 묶음
   const keep=keepFrom(clientDeliveryIdentity(o.row()).deliveredAt);assert.equal(summary.data.keepUntil,keep);
   // 화면이 그리는 보관 날짜와 ZIP 안내 글의 날짜는 같은 순간에서 온다(3회차 아스트라 P1 · 설계 검토 B).
   assert.equal(room.project.closeout.keepUntil,summary.data.keepUntil);
+  // 앱 안 브라우저에서는 이 묶음이 받아지지 않아 파일을 하나씩 받는다(12-23): 본편과 꾸러미 모두 손님에게 보이는 이름의 첨부로 내려온다.
+  const finalId=o.row().versions.findLast(version=>version.kind==='final'&&version.media).media.id,single=await o.call(`/pulse/api/media/${finalId}?download=1`),bonusFile=await o.call(`/pulse/api/studio/media/${input.thumbnails[0]}?download=1`);
+  const savedAs=response=>decodeURIComponent(/^attachment; filename="synk-pulse-[a-f0-9]{8}\.\w+"; filename\*=UTF-8''(.+)$/.exec(response.headers.get('content-disposition'))?.[1]||'');
+  assert.equal(single.status,200);assert.equal(savedAs(single),'오미톡 오미자 스파클링_15초 본편.mp4');assert.equal(bonusFile.status,200);assert.equal(savedAs(bonusFile),'bonus-thumbnail-1.png');
+  assert.equal((await o.call(`/pulse/api/media/${finalId}`)).headers.get('content-disposition'),'inline','화면에 띄우는 주소는 그대로');
   const entries=zipEntries(zip.raw),names=[...entries.keys()];
   assert.ok(names.some(name=>/^최종 파일\/오미톡 오미자 스파클링_15초 본편\.mp4$/.test(name)),names.join(','));
   for(const name of ['보너스/bonus-reel.mp4','보너스/bonus-thumbnail-1.png','보너스/bonus-thumbnail-2.png','보너스/bonus-thumbnail-3.png','보너스/캡션과 해시태그.txt','납품 안내.txt','외부 링크.txt'])assert.ok(names.includes(name),name);

@@ -182,7 +182,7 @@ export function createPublicRoutes(runtime, services, workspaceRoutes) {
     const sharedMediaScoped=path.match(/^\/pulse\/api\/shared\/media\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/i);
     if(sharedMediaScoped){
       if(!['GET','HEAD'].includes(method))throw httpError('고객 요청을 찾을 수 없습니다.',405);
-      if(url.search)throw httpError('주소를 확인해 주세요.');
+      if(url.search&&url.search!=='?download=1')throw httpError('주소를 확인해 주세요.');
       const expectedProjectId=sharedMediaScoped[1];
       const versionId=sharedMediaScoped[2];
       const rawCookie=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_share=([A-Za-z0-9_%-]+)/)?.[1]||'';
@@ -190,7 +190,7 @@ export function createPublicRoutes(runtime, services, workspaceRoutes) {
       const release=pulseShareAttempts.reserve(clientAddress(req));
       const doc=pulseShare.mediaDoc(shareToken,versionId,expectedProjectId);
       release();
-      return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,versionId,expectedProjectId));
+      return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,versionId,expectedProjectId),{download:url.search==='?download=1'});
     }
     if(path.startsWith('/pulse/api/')){
       const deviceToken=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_device=([A-Za-z0-9_-]+)/)?.[1];
@@ -409,10 +409,11 @@ export function createPublicRoutes(runtime, services, workspaceRoutes) {
       if(['GET','HEAD'].includes(method)&&peopleMedia){if(url.search)throw httpError('주소를 확인해 주세요.');return await serveStudioMedia(req,res,store.directory,pulsePeople.customerMedia(customerToken,peopleMedia[1]),()=>pulsePeople.customerMedia(customerToken,peopleMedia[1]));}
       const personaMedia=path.match(/^\/pulse\/api\/persona\/media\/([a-f0-9-]{36})$/);
       if(['GET','HEAD'].includes(method)&&personaMedia)return await serveStudioMedia(req,res,store.directory,pulsePersonas.customerMedia(customerToken,personaMedia[1]),()=>pulsePersonas.customerMedia(customerToken,personaMedia[1]));
-      const studioMedia=path.match(/^\/pulse\/api\/studio\/media\/([a-f0-9-]{36})$/);
-      if(['GET','HEAD'].includes(method)&&studioMedia)return await serveStudioMedia(req,res,store.directory,pulseStudio.customerMedia(customerToken,studioMedia[1]),()=>pulseStudio.customerMedia(customerToken,studioMedia[1]));
+      // 앱 안 브라우저의 「파일 받기」는 ?download=1을 붙여 온다(12-23, api.mjs saveUrl): 같은 파일을 손님에게 보이는 이름의 첨부로 내린다. 화면에 띄우는 주소는 그대로다.
+      const asFile={download:url.searchParams.get('download')==='1'},studioMedia=path.match(/^\/pulse\/api\/studio\/media\/([a-f0-9-]{36})$/);
+      if(['GET','HEAD'].includes(method)&&studioMedia)return await serveStudioMedia(req,res,store.directory,pulseStudio.customerMedia(customerToken,studioMedia[1]),()=>pulseStudio.customerMedia(customerToken,studioMedia[1]),asFile);
       const media=path.match(/^\/pulse\/api\/media\/([a-f0-9-]{36})$/);
-      if(['GET','HEAD'].includes(method)&&media)return await serveDeliveryMedia(req,res,store.directory,clientProjects.customerMedia(customerToken,media[1]),()=>clientProjects.customerMedia(customerToken,media[1]));
+      if(['GET','HEAD'].includes(method)&&media)return await serveDeliveryMedia(req,res,store.directory,clientProjects.customerMedia(customerToken,media[1]),()=>clientProjects.customerMedia(customerToken,media[1]),asFile);
       throw httpError('고객 요청을 찾을 수 없습니다.',404);
     }
     return workspaceRoutes(req, res, { url, path, method, workspaceFeature });

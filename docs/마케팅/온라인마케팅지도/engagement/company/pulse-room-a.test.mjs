@@ -11,6 +11,7 @@ const {roomModel}=await import('./public/pulse-app/room-view.mjs');
 const {roomRail,roomHead,roomView,briefView,exampleHead}=await import('./public/pulse-app/film-views.mjs');
 const {header,headerCrumb,projectView,headMore,roomBriefView}=await import('./public/pulse-app/views.mjs');
 const {rosterWith}=await import('./public/pulse-app/casting-catalog.mjs');
+const {prose}=await import('./public/pulse-app/api.mjs');
 const read=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8');
 
 const at=n=>new Date(Date.UTC(2026,10,20,3,n)).toISOString();
@@ -303,4 +304,15 @@ test('merged review fixes: the stage strip fits its stage on a phone, a press on
   assert.match(room(chosen,{state:'prepare'}),/<ol class="sx-dp-road/);
   const later=room(chosen,{state:'make'});
   assert.match(later,/id="room-chosen" hidden>/);assert.doesNotMatch(later,/sx-dp-road/);
+});
+// 12-23: 아이폰(사파리 엔진)은 여는 「를 줄 끝에 홀로 남기고, 다른 브라우저도 닫는 」 뒤의 조사만 다음 줄로 넘긴다. 영어 화면은 we’ll이 we’와 ll로 갈라진다.
+test('a word that carries a corner bracket never splits at the end of a line, and English breaks only at spaces',()=>{
+  assert.equal(prose('컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요'),'컷마다 <span class="sx-nw">「좋아요」나</span> <span class="sx-nw">「고칠</span> <span class="sx-nw">곳」을</span> 눌러 주세요');
+  assert.equal(prose('낫표가 없는 문장이에요'),'낫표가 없는 문장이에요');assert.equal(prose(null),'');
+  // 이스케이프가 먼저다. 긴 낱말은 좁은 화면을 넘을 수 있어 묶지 않는다.
+  assert.equal(prose('<b>「가」</b>'),'&lt;b&gt;「가」&lt;/b&gt;');assert.equal(prose('「아주길게이어진제품이름이에요」에'),'「아주길게이어진제품이름이에요」에');
+  const css=read('film.css');
+  assert.ok(css.includes('.sx-nw{white-space:nowrap}'));assert.match(css,/html\.sx:lang\(en\) :is\(body,\.pq,[^)]*\)\{word-break:normal\}/);
+  // 「번호 복사」의 넓힌 누를 자리가 결제 순서 둘째 줄을 키우지 않는다(번호표와 글의 높이가 어긋난다).
+  assert.match(css,/\.sx-pay-steps \.sx-quiet\{font-size:13px;margin-block:-6px\}/);
 });

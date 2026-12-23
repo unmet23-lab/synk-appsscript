@@ -34,12 +34,12 @@ const words=html=>html.replace(/<\/?b>/g,'').replace(/<[^>]+>/g,' ').replace(/[\
 test('the entry page introduces PULSE in the approved words and keeps the invite door and the demo',()=>{
   const html=welcome({publicCustom:true}),text=words(html);
   for(const line of [
-    // 11-07 제목(결정 표 「… PULSE 제목 …」, synk.im/pulse와 같은 말)은 끝 쪽에 그대로다. 11-24 시안 A로 1쪽이 문 판(「내 광고 방」)이 되어
+    // 끝 쪽 제목은 12-23부터 손님이 얻는 것을 말한다(경력은 바로 앞 「만드는 사람」 쪽에서만 말한다). 11-24 시안 A로 1쪽이 문 판(「내 광고 방」)이 되어
     // 1쪽에만 있던 공개 이력 소개 줄은 내렸다 — 같은 이력은 「만드는 사람」 쪽의 이력 줄에 있다.
-    '엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다',
+    '우리 상품은 어떻게 나올지 초안부터 먼저 살펴보세요',
     '내 광고 방','의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.',
     // 12-16 모델과 마스코트를 앞세우지 않고 맡길 수 있는 일을 앞에 둔다: 2쪽은 맡길 수 있는 일 넷이고, 모델은 그 아래 작은 얼굴 한 줄과 캐스팅북 링크뿐이다.
-    // 5쪽 둘째 약속은 「출연자는 제품에 맞게」다. 출연진을 늘어놓던 소개 줄은 index.html 설명에만 남아 아래에서 따로 본다.
+    // 5쪽 둘째 약속은 「출연자는 제품에 맞게」다. 출연진을 늘어놓던 소개 줄은 12-23에 index.html 설명에서도 내렸다(아래에서 따로 본다).
     '필요한 일만 골라 맡겨요','15초 광고부터 브랜드 전속 모델 제작, 납품 뒤 판매 추적까지 가게 상황에 맞춰 이어 갈 수 있어요.',
     '광고 영상과 제품 사진','전속 모델과 마스코트 제작',
     '우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편에도 그대로 이어 쓸 수 있어요.','맞춤 전속 제작으로 의뢰하기',
@@ -59,7 +59,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
     '2026 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」(2026년 12월~2027년 2월 서울로미디어캔버스 전시)',
     '넷플릭스 공개 「보라! 데보라」 1화 오프닝 시퀀스 출연','tvN 「코미디빅리그」 코너 출연','웹드라마 「알바왕 98과 99사이」 주연(페이스북 조회수 1,000만 회)','부활 「너의 모습」 뮤직비디오 주연',
     // 고지
-    '상세페이지 주소 하나면 광고 초안부터 보여 드려요.',
+    '무료로 먼저 보고, 마음에 들 때만 맡기면 돼요.',
     '영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.',
     // 12-15 완성 작품 쪽 머리: 공모전 수상작(「잠깐」 · 「다리가 기억하는 것」)과 저희 아이돌의 최근 영상(12-16부터 RIVET EP.01과 세로 「시스루」)을 말한다.
     '완성 작품','공모전 수상작과 저희 버추얼 아이돌의 최근 영상이에요. 누르면 소리와 함께 크게 볼 수 있어요.',
@@ -92,11 +92,21 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   assert.equal(app.split('.sx-invite-alert').length,2,'one place');
   assert.ok(html.includes('href="https://synk.im/pulse/casting/" target="_blank" rel="noopener noreferrer"'));
   const index=readFileSync(new URL('./public/pulse-app/index.html',import.meta.url),'utf8');
-  assert.ok(index.includes('<title>SYNK PULSE — 엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다</title>'));
-  assert.equal(JSON.parse(readFileSync(new URL('./public/pulse-app/manifest.webmanifest',import.meta.url),'utf8')).description,'엔터테인먼트와 제작사에서 10년, 그 눈으로 AI 모델을 연출합니다');
+  // 12-23 창 제목 · 링크 카드 · 앱 소개도 첫 화면과 같은 말이다. 경력 제목은 이 자리들에 남지 않는다.
+  const TITLE='SYNK PULSE | 상세페이지 주소만 넣으면 15초 광고 초안이 나와요',ABOUT='모델과 장면, 한마디까지 채운 초안을 무료로 확인해요. 맡기신 뒤에는 전용 방에서 시안을 보고 완성본 파일까지 받아요.';
+  assert.ok(index.includes(`<title>${TITLE}</title>`));
+  for(const tag of [`<meta property="og:title" content="${TITLE}">`,`<meta name="twitter:title" content="${TITLE}">`,`<meta property="og:description" content="${ABOUT}">`,`<meta name="twitter:description" content="${ABOUT}">`])assert.ok(index.includes(tag),tag);
+  assert.doesNotMatch(text+index+app,/그 눈으로 AI 모델을/);
+  // 카드 그림은 앱 안의 1200×630 JPG이고, 정적 파일 표에 없으면 메신저가 그림 없이 보여 준다.
+  const card=/<meta property="og:image" content="https:\/\/workspace\.synk\.im\/pulse-app\/(assets\/og\/[\w-]+\.jpg)">/.exec(index)?.[1];assert.ok(card);
+  assert.ok(index.includes(`<meta name="twitter:image" content="https://workspace.synk.im/pulse-app/${card}">`));
+  const jpg=readFileSync(new URL('./public/pulse-app/'+card,import.meta.url)),frame=jpg.indexOf(Buffer.from([255,192]));assert.equal(jpg.subarray(0,3).toString('hex'),'ffd8ff');assert.ok(frame>0&&jpg.length<300_000);
+  assert.deepEqual([jpg.readUInt16BE(frame+7),jpg.readUInt16BE(frame+5)],[1200,630]);
+  assert.ok(readFileSync(new URL('./server.mjs',import.meta.url),'utf8').includes(`files['/pulse-app/${card}']=['public/pulse-app/${card}','image/jpeg'];`));
+  assert.equal(JSON.parse(readFileSync(new URL('./public/pulse-app/manifest.webmanifest',import.meta.url),'utf8')).description,'15초 광고 초안부터 진행 시안, 완성본 파일까지 편하게 확인해요.');
   // 옛 제목(11-05 판)은 손님이 보는 어느 자리에도 남지 않는다.
   assert.doesNotMatch(text+index+app,/연기를 가르칩니다/);
-  assert.ok(index.includes('<meta name="description" content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 전속 솔로 모델, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.">'));
+  assert.ok(index.includes(`<meta name="description" content="${ABOUT}">`));
   assert.doesNotMatch(index,/AI 모델 29명/);
   assert.ok(index.includes('<span class="header-caption">AI 광고 제작</span>'));
   assert.doesNotMatch(index,/CLIENT ROOM|함께 만드는 광고/);

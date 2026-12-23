@@ -148,6 +148,10 @@ test('the app records the PC app window before its first render and hands it to 
   assert.equal(marker,'/\\bElectron\\//');
   const flag=app.indexOf(`s.desktopApp=${marker}.test(navigator.userAgent||'');`);
   assert.ok(flag>0&&flag<app.indexOf("if(demo){accept(demo.snapshot());"),'the flag is set before the boot render');
+  // In-app browsers (KakaoTalk and others) use the same rule for download links and the install guide.
+  const embedded=install.match(/const embedded=(\/.+\/i)\.test\(userAgent\);/)?.[1];assert.ok(embedded);
+  const inApp=app.indexOf(`s.embedded=${embedded}.test(navigator.userAgent||'');`);assert.ok(inApp>0&&inApp<app.indexOf("if(demo){accept(demo.snapshot());"));
+  assert.equal(installationEnvironment({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 KAKAOTALK/25.10.0 (INAPP)'}).embedded,true);
   assert.match(app,/function pushSupport\(\)\{return deviceAvailability\(\{\.\.\.installEnvironment\(\),/);
   assert.match(app,/초대 링크 없이 \$\{s\.desktopApp\?'이 PC 앱':'이 브라우저'\}에서 열려요/);
 });
