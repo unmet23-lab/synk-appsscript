@@ -84,8 +84,9 @@ test('다시 켤 때 멈춘 수집 기록은 저장한 열쇠의 줄만 고친�
   const directory=await mkdtemp(join(tmpdir(),'synk-report-slices-')),options={dataDir:directory,port:0,allowTestHost:true,schedule:false};t.after(()=>rm(directory,{recursive:true,force:true}));
   const first=createCompanyApp(options);await first.start();
   first.store.put('runs','ra',{id:'rb',channelId:'a',startedAt:'2026-12-01T00:00:00.000Z',status:'queued'});first.store.put('runs','rb',{id:'rb',channelId:'b',startedAt:'2026-12-01T00:00:00.000Z',status:'success'});first.store.put('runs','rc',{id:'없는 번호',channelId:'c',startedAt:'2026-12-01T00:00:00.000Z',status:'running'});await first.stop();
-  const again=createCompanyApp(options);t.after(()=>again.stop());await again.start();
-  assert.deepEqual(['ra','rb','rc'].map(id=>[again.store.get('runs',id).channelId,again.store.get('runs',id).status]),[['a','interrupted'],['b','success'],['c','interrupted']]);assert.equal(again.store.count('runs'),3);
+  const again=createCompanyApp(options);await again.start();
+  const kept=['ra','rb','rc'].map(id=>again.store.get('runs',id)),count=again.store.count('runs');await again.stop();
+  assert.deepEqual(kept.map(run=>[run.channelId,run.status]),[['a','interrupted'],['b','success'],['c','interrupted']]);assert.equal(count,3);
 });
 
 test('만드는 사이 서버를 끄면 남은 셈을 버리고 끝낸다',async t=>{

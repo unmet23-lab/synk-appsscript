@@ -299,9 +299,9 @@ test('creator.rednote.com is an accepted creator host; Telegram t.me public page
   assert.equal(f.app.store.secret('channel:'+telegram),null);
 });
 
-test('admin registers all 78 managed ledger accounts once; retry and the pre-registered API channel stay untouched',async t=>{
+test('admin registers all 74 managed ledger accounts once; retry and the pre-registered API channel stay untouched',async t=>{
   const f=await fixture(t);
-  assert.equal(MANAGED.length,78,'원장 관리 계정 수(2026-12-09 원장 기준 — 11-19 yuhobuilds-linkedin이 운영으로 돌아왔고 티스토리 PULSE · 솔리오 블로그 둘을 더했으며, 12-03 네팔 · 우즈베키스탄 유튜브를 열고 베트남 인스타 가입을 확인했고, 12-09 SYNK SHIFT 글로벌 X @synkshift 추가)');
+  assert.equal(MANAGED.length,74,'원장 관리 계정 수(2026-11-19 원장 기준 — yuhobuilds-linkedin이 운영으로 돌아왔고, 티스토리 PULSE · 솔리오 블로그 둘을 더했다)');
   const made=await f.request('member','/api/channels',{urls:['https://www.youtube.com/channel/UCmZplYKuNHLPng4iL2AbLLg']});
   assert.equal(made.status,201);
   const existingId=made.body.added[0].id;
@@ -309,7 +309,7 @@ test('admin registers all 78 managed ledger accounts once; retry and the pre-reg
   const before={channel:f.app.store.get('channels',existingId),history:f.app.store.all('ownershipEvents').filter(event=>event.channelId===existingId)};
   const first=await f.request('admin','/api/channels/from-catalog',{accountIds:MANAGED});
   assert.equal(first.status,201,JSON.stringify(first.body).slice(0,500));
-  assert.deepEqual(first.body.summary,{requested:78,added:77,existing:1});
+  assert.deepEqual(first.body.summary,{requested:74,added:73,existing:1});
   assert.deepEqual(first.body.existing.map(row=>[row.accountId,row.channel.id]),[['lab-youtube',existingId]]);
   assert.equal(first.body.existing[0].channel.connected,true);
   assert.deepEqual(f.app.store.get('channels',existingId),before.channel,'the existing channel document is not rewritten');
@@ -325,15 +325,15 @@ test('admin registers all 78 managed ledger accounts once; retry and the pre-reg
     assert.equal(f.app.store.secret('channel:'+stored.id),null,'no credentials are created');
     assert.ok(f.app.store.get('ownershipEvents','ownership-baseline:'+stored.id));
   }
-  assert.equal(f.app.store.all('audit').filter(row=>row.action==='channel-from-catalog').length,77);
+  assert.equal(f.app.store.all('audit').filter(row=>row.action==='channel-from-catalog').length,73);
   const again=await f.request('admin','/api/channels/from-catalog',{accountIds:MANAGED});
   assert.equal(again.status,200);
-  assert.deepEqual(again.body.summary,{requested:78,added:0,existing:78});
-  assert.equal(f.app.store.all('channels').length,78);
+  assert.deepEqual(again.body.summary,{requested:74,added:0,existing:74});
+  assert.equal(f.app.store.all('channels').length,74);
   const simple=await f.request('admin','/api/social/simple');
   assert.equal(simple.status,200);
   const coverage=simple.body.accountMap.coverage;
-  assert.equal(coverage.managed,78);assert.equal(coverage.registered,78);assert.equal(coverage.unregistered,0);
+  assert.equal(coverage.managed,74);assert.equal(coverage.registered,74);assert.equal(coverage.unregistered,0);
   assert.equal(coverage.connected,1,'registration does not count as an API connection');
   assert.equal(coverage.externallyObserved,0);
 });
@@ -691,8 +691,8 @@ test('a newly registered Facebook row with a Graph number also accepts its ledge
   const accepted=await send('public-page',profile,{externalId:publicId});
   assert.equal(accepted.status,201,JSON.stringify(accepted.body));
   assert.deepEqual([accepted.body.records[0].identity.externalId,accepted.body.records[0].identity.matchedBy],[publicId,['externalId']]);
-  for(const identity of [{externalId:graphId},{handle:'synkshift',externalId:publicId}])assert.equal((await send('public-page',profile,identity)).status,201,JSON.stringify(identity));
-  for(const identity of [{externalId:otherId},{externalId:'99999999999999'},{handle:'someone.else',externalId:publicId},{handle:'synkshift',externalId:otherId}])assert.equal((await send('public-page',profile,identity)).body.code,'SYNK_EXTERNAL_IDENTITY',JSON.stringify(identity));
+  for(const identity of [{externalId:graphId},{handle:'Yuhokorean',externalId:publicId}])assert.equal((await send('public-page',profile,identity)).status,201,JSON.stringify(identity));
+  for(const identity of [{externalId:otherId},{externalId:'99999999999999'},{handle:'someone.else',externalId:publicId},{handle:'Yuhokorean',externalId:otherId}])assert.equal((await send('public-page',profile,identity)).body.code,'SYNK_EXTERNAL_IDENTITY',JSON.stringify(identity));
   assert.equal((await send('public-page',`https://www.facebook.com/profile.php?id=${otherId}`,{externalId:publicId})).body.code,'SYNK_EXTERNAL_SOURCE','another public profile is another account');
   const suite=assetId=>send('official-export',`https://business.facebook.com/latest/insights/results?asset_id=${assetId}`,{externalId:publicId},{exportFormat:'csv'});
   assert.equal((await suite(publicId)).body.code,'SYNK_EXTERNAL_SOURCE','the public profile number is not a Business Suite asset');
@@ -822,9 +822,9 @@ test('Kakao uses the exact registered encoded channel key on profile, screen and
 
 test('ID-less registered channels share one identity for public pages, creator screens and post addresses',async t=>{
   const f=await fixture(t),observedAt=new Date(Date.now()-30*60000).toISOString(),publishedAt=new Date(Date.now()-2*DAY_MS).toISOString(),xhsId='6ab10807000000000301d12f',note='6731a2b3000000001b012345';let count=0;
-  const strip={'lab-cn-xiaohongshu':{externalId:null},'politics-youtube':{externalId:null,publicUrl:'https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ',handle:'@synkshift_kr'},'synk-linkedin-company':{externalId:null,handle:'SYNK'}};
+  const strip={'lab-cn-xiaohongshu':{externalId:null},'politics-youtube':{externalId:null},'synk-linkedin-company':{externalId:null,handle:'SYNK'}};
   const service=createExternalObservations({store:f.app.store,catalog:{...accountCatalog,accounts:accountCatalog.accounts.map(row=>strip[row.id]?{...row,...strip[row.id]}:row)}});
-  const seeded={xhs:['lab-cn-xiaohongshu','xiaohongshu',`https://www.rednote.com/user/profile/${xhsId}`,'rednote ID 94512834104'],yt:['politics-youtube','youtube','https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ','@synkshift_kr'],company:['synk-linkedin-company','linkedin','https://www.linkedin.com/company/synk-im/','SYNK']};
+  const seeded={xhs:['lab-cn-xiaohongshu','xiaohongshu',`https://www.rednote.com/user/profile/${xhsId}`,'rednote ID 94512834104'],yt:['politics-youtube','youtube','https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ','@몽글몽글정치'],company:['synk-linkedin-company','linkedin','https://www.linkedin.com/company/synk-im/','SYNK']};
   for(const [id,[accountId,platform,publicUrl]] of Object.entries(seeded))f.app.store.put('channels',id,{id,platform,publicUrl,canonicalUrl:null,handle:null,catalogAccountId:accountId,ownerIds:[f.users.admin.id],teamId:null,active:true,status:'not-connected'});
   const record=(id,sourceType,sourceUrl,observations=[{kind:'account-lifetime',metrics:{followers:6}}])=>service.record(f.users.admin,{id},{sourceType,sourceUrl,observedAt,evidenceSha256:sha('shared identity '+(count++)),identity:{accountId:seeded[id][0],handle:seeded[id][3]},observations});
   const xhsPost=profile=>[{kind:'post-lifetime',post:{externalId:note,url:`https://www.rednote.com/user/profile/${profile}/${note}`,publishedAt},metrics:{views:8}}];
@@ -833,7 +833,7 @@ test('ID-less registered channels share one identity for public pages, creator s
   for(const [id,url] of [['yt','https://studio.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ/analytics/tab-overview'],['company','https://www.linkedin.com/company/synk-im/admin/analytics/updates']])assert.equal(record(id,'creator-screen',url).created.length,1,url);
   for(const [id,url] of [['yt','https://studio.youtube.com/channel/UCYzxe5mPrqvAzseYzyyKeoQ/analytics'],['company','https://www.linkedin.com/company/143833958/admin/analytics/updates'],['company','https://www.linkedin.com/company/other-company/admin/analytics/updates']])assert.throws(()=>record(id,'creator-screen',url),{code:'SYNK_EXTERNAL_SOURCE'},url);
   assert.equal(record('yt','public-page','https://m.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ').created.length,1,'official mobile host alias');
-  assert.throws(()=>record('yt','public-page','https://youtu.be/@synkshift_kr'),{code:'SYNK_EXTERNAL_SOURCE'},'short video host is not a profile');
+  assert.throws(()=>record('yt','public-page','https://youtu.be/@몽글몽글정치'),{code:'SYNK_EXTERNAL_SOURCE'},'short video host is not a profile');
 });
 
 test('Behance and Brunch screen addresses must be a statistics route of this account, not another owner or a gallery page',async t=>{
@@ -859,13 +859,13 @@ test('Facebook keeps the profile number in the saved public address and checks p
 
 test('registered profile keys keep identifier case, and RedNote profile pages accept only the note-number shape below the owned profile',async t=>{
   const f=await fixture(t),observedAt=new Date(Date.now()-30*60000).toISOString(),ytId='UCyzxe5mPrqvAzseYzyyKeoQ',xhsId='6ab10807000000000301d12f',note='6731a2b3000000001b012345';let count=0;
-  const service=createExternalObservations({store:f.app.store,catalog:{...accountCatalog,accounts:accountCatalog.accounts.map(row=>row.id==='politics-youtube'?{...row,externalId:null,publicUrl:`https://www.youtube.com/channel/${ytId}`,handle:'@synkshift_kr'}:row.id==='lab-cn-xiaohongshu'?{...row,externalId:null}:row)}});
+  const service=createExternalObservations({store:f.app.store,catalog:{...accountCatalog,accounts:accountCatalog.accounts.map(row=>['politics-youtube','lab-cn-xiaohongshu'].includes(row.id)?{...row,externalId:null}:row)}});
   const channel=(id,platform,accountId,publicUrl,externalId)=>f.app.store.put('channels',id,{id,platform,publicUrl,canonicalUrl:null,handle:null,...(externalId?{externalId}:{}),catalogAccountId:accountId,ownerIds:[f.users.admin.id],teamId:null,active:true,status:'not-connected'});
   channel('yt-registered','youtube','politics-youtube',`https://www.youtube.com/channel/${ytId}`);
   channel('yt-known','youtube','politics-youtube',`https://www.youtube.com/channel/${ytId}`,ytId);
   channel('xhs-registered','xiaohongshu','lab-cn-xiaohongshu',`https://www.rednote.com/user/profile/${xhsId}`);
   channel('xhs-known','xiaohongshu','lab-cn-xiaohongshu',`https://www.rednote.com/user/profile/${xhsId}`,xhsId);
-  const identity={youtube:{accountId:'politics-youtube',handle:'@synkshift_kr'},xiaohongshu:{accountId:'lab-cn-xiaohongshu',handle:'rednote ID 94512834104'}};
+  const identity={youtube:{accountId:'politics-youtube',handle:'@몽글몽글정치'},xiaohongshu:{accountId:'lab-cn-xiaohongshu',handle:'rednote ID 94512834104'}};
   const record=(id,platform,sourceUrl)=>service.record(f.users.admin,{id},{sourceType:'public-page',sourceUrl,observedAt,evidenceSha256:sha('case check '+(count++)),identity:identity[platform],observations:[{kind:'account-lifetime',metrics:{followers:5}}]});
   for(const id of ['yt-registered','yt-known']){
     assert.equal(record(id,'youtube',`https://www.youtube.com/channel/${ytId}`).created.length,1,id);
@@ -890,9 +890,9 @@ test('public-page accepts registered legacy YouTube addresses, the shared public
 
 test('public-page accepts the exact registered multi-part profile without an API number, and rejects other accounts and private tabs',async t=>{
   const f=await fixture(t),observedAt=new Date(Date.now()-30*60000).toISOString();let count=0;
-  const strip={'lab-ru-rutube':{externalId:null},'lab-cn-xiaohongshu':{externalId:null},'politics-youtube':{externalId:null,publicUrl:'https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ',handle:'@synkshift_kr'},'synk-linkedin-company':{externalId:null,handle:'SYNK'}};
+  const strip={'lab-ru-rutube':{externalId:null},'lab-cn-xiaohongshu':{externalId:null},'politics-youtube':{externalId:null},'synk-linkedin-company':{externalId:null,handle:'SYNK'}};
   const service=createExternalObservations({store:f.app.store,catalog:{...accountCatalog,accounts:accountCatalog.accounts.map(row=>strip[row.id]?{...row,...strip[row.id]}:row)}});
-  const seeded={rutube:['lab-ru-rutube','rutube','https://rutube.ru/channel/81398864/','synthetic-rutube'],rednote:['lab-cn-xiaohongshu','xiaohongshu','https://www.rednote.com/user/profile/6ab10807000000000301d12f','rednote ID 94512834104'],politics:['politics-youtube','youtube','https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ','@synkshift_kr'],company:['synk-linkedin-company','linkedin','https://www.linkedin.com/company/synk-im/','SYNK']};
+  const seeded={rutube:['lab-ru-rutube','rutube','https://rutube.ru/channel/81398864/','synthetic-rutube'],rednote:['lab-cn-xiaohongshu','xiaohongshu','https://www.rednote.com/user/profile/6ab10807000000000301d12f','rednote ID 94512834104'],politics:['politics-youtube','youtube','https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ','@몽글몽글정치'],company:['synk-linkedin-company','linkedin','https://www.linkedin.com/company/synk-im/','SYNK']};
   for(const [id,[accountId,platform,publicUrl,handle]] of Object.entries(seeded))f.app.store.put('channels',id,{id,platform,publicUrl,canonicalUrl:null,handle:id==='rutube'?handle:null,catalogAccountId:accountId,ownerIds:[f.users.admin.id],teamId:null,active:true,status:'not-connected'});
   const record=(id,sourceUrl)=>service.record(f.users.admin,{id},{sourceType:'public-page',sourceUrl,observedAt,evidenceSha256:sha('registered profile '+(count++)),identity:{accountId:seeded[id][0],handle:seeded[id][3]},observations:[{kind:'account-lifetime',metrics:{followers:3}}]});
   for(const [id,url] of [['rutube','https://rutube.ru/channel/81398864/'],['rednote','https://www.rednote.com/user/profile/6ab10807000000000301d12f'],['politics','https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ'],['politics','https://www.youtube.com/channel/UCyzxe5mPrqvAzseYzyyKeoQ/videos'],['company','https://www.linkedin.com/company/synk-im/']])assert.equal(record(id,url).created.length,1,url);
