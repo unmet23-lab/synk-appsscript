@@ -74,7 +74,9 @@ test('실제 가게와 회원, 저장 실패, 다른 탭의 이전 판, 이틀 �
   assert.ok(latest.daily.brief.some(x=>x.text.includes('42,000원')));
   assert.equal(latest.daily.ledger.rows[0].code,'고객01');
   await save('accept',{...id,reply:reply(issued.response.link),approved:true});
-  const partial=await act({op:'payment',...id,paid:12000,due:'2026-12-27',approved:true});
+  const previous=revision,deposit={op:'deposit',...id,amount:12000,due:'2026-12-27',approved:true};
+  const partial=await act(deposit);
+  assert.equal((await run('daily',{section:'ledger',input:deposit},previous)).code,'STALE');
   assert.equal(partial.model.daily.ledger.rows[0].balance,30000);
   assert.equal((await run('issue',{...input,...id,replace:true})).ok,false);
   assert.equal((await run('remove',{...id,confirmed:true,approved:true,change:false})).ok,false);

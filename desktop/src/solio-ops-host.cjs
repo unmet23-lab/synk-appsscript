@@ -60,7 +60,8 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
   const schemas=Object.assign({},...modules.map(d=>d.schemas)), guide=Object.assign({},...modules.map(d=>d.guide));
   if(!domains){Object.assign(schemas,studio.schemas);Object.assign(guide,studio.guide);}
   let controller=new AbortController(), evidence=null;
-  function accountChanged(){evidence=null;controller.abort();controller=new AbortController();}
+  const pair=require('./solio-daily-pair.cjs').create();
+  function accountChanged(){pair.stop();evidence=null;controller.abort();controller=new AbortController();}
   async function execute(input){
     const held=login.login(), signal=controller.signal;
     const guard=()=>{if(signal.aborted||!login.same(held))throw error('AUTH_CHANGED','로그인한 계정이 바뀌었습니다.');};
@@ -69,6 +70,14 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
       if(input!==undefined)validate(input);
       return await queue(held.id,async()=>{
         guard();
+        if(input?.action==='studio'&&input.payload.length<512){
+          let q;
+          try{q=JSON.parse(input.payload);}catch{throw invalid();}
+          if(q?.cmd==='pair'&&['approve','poll','stop'].includes(q.value?.op)){
+            const response=pair.command(q.value,input.revision);
+            return {ok:true,revision:input.revision,response};
+          }
+        }
         const doc=checkedStore(await readMemberJson(fsp,base,held.id,512*1024));
         guard();
         // Scope parsed cells to this queued action and the selected directory.
@@ -76,6 +85,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
         const parsed=input?new Map():undefined;
         const readFolder=(folder,digestOnly=false)=>load(folder.path,folder.stamp,schemas,guard,{parsed,digestOnly});
         const save=async()=>{
+          pair.stop();
           const text=JSON.stringify(doc);
           if(Buffer.byteLength(text)>512*1024)throw error('LIMIT','저장된 처리 기록이 많습니다. 완료한 건을 자료에서 정리해 주세요.');
           await writeAtomic(fsp,base,held.id,text,()=>!signal.aborted&&login.same(held),null,true);
@@ -273,7 +283,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           let payload;
           try{payload=JSON.parse(input.payload);}catch{throw invalid();}
           if(!payload||typeof payload.cmd!=='string'||(payload.cmd!=='capture'&&input.payload.length>64000))throw invalid();
-          const response=await studio.handle({current,doc,payload,now:now().getTime(),guard,save,savePlan,
+          const response=await studio.handle({current,doc,payload,pair,now:now().getTime(),guard,save,savePlan,
             exportMobile:async html=>{
               const parent=(await pick('export'))?.path;
               guard();if(!parent)throw cancel();

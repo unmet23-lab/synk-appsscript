@@ -153,6 +153,19 @@ function addMail(ctx,notices,cards){
     }
     mail.push({time,job,id:'mail-'+messageId,proof:hash(f.bytes),direction,body:msg.text.split(/\n(?:>|On .*wrote:|.*Original Message.*|보낸 사람\s*:)/i)[0].trim()});
   }
+  // Only index intact public quote links, never the recipient or the body.
+  const sent=new Map(),answered=new Map();
+  for(const m of mail){
+    if(!m.body||ctx.unsafeJobs?.has(m.job)||customer.get(m.job)?.size>1)continue;
+    if(m.direction==='수신'){answered.set(m.job,Math.max(m.time,answered.get(m.job)||0));continue;}
+    const hits=[...m.body.matchAll(/(?:^|[\s<(])(https:\/\/synk\.im\/shift\/solio\/confirm\/#[\w-]+)(?=$|[\s>),.!])/g)];
+    if(hits.length!==1)continue;
+    const key=hits[0][1],prior=sent.get(key);
+    if(prior?.ambiguous||prior&&prior.job!==m.job)sent.set(key,{ambiguous:true});
+    else if(!prior||prior.time<m.time)sent.set(key,{time:m.time,job:m.job});
+  }
+  ctx.sentLinks=new Map();
+  for(const [key,m] of sent)if(!m.ambiguous)ctx.sentLinks.set(key,{time:m.time,answered:answered.get(m.job)>=m.time});
   const seen=new Set((ctx.tables.문의||[]).map(row=>row.건번호));
   for(const m of mail.sort((a,b)=>a.time-b.time)){
     const senders=customer.get(m.job);

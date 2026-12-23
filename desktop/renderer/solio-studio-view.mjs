@@ -1,4 +1,5 @@
 import {mountTraining} from './solio-studio-lessons.mjs';
+import {mount as growth} from './solio-daily-growth.mjs';
 import {mount as setup} from './solio-daily-setup.mjs';
 import {mount as manage} from './solio-daily-ledger.mjs';
 import {mount as finance} from './solio-daily-finance.mjs';
@@ -140,6 +141,68 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
  .studio nav .st-more{border-top:1px solid var(--line);color:#ccc;margin-top:12px}
 }
 @media(max-width:740px){dialog.studio{width:100vw;height:100dvh;border:0}.studio[open]{grid-template-rows:auto 1fr auto}.studio main,.studio header,.studio footer{padding:14px 16px}.studio nav{display:none}.studio .st-columns{display:block}.studio .st-columns>div:first-child{border:0;padding:0;margin-bottom:18px}.studio h2{font-size:19px}}
+/* 경영 점검 전용: 모든 규칙은 .st-grow 안에서만 적용 */
+.studio .st-grow .gr-tabs{display:flex;flex-wrap:wrap;gap:0 24px;border-bottom:1px solid var(--line);margin:-8px 0 24px}
+.studio .st-grow .gr-tabs button{flex:none;min-height:44px;padding:0 2px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:#aaa;font-size:15px;font-weight:600;white-space:nowrap}
+.studio .st-grow .gr-tabs button:hover{color:#fff}
+.studio .st-grow .gr-tabs button[aria-pressed=true]{color:#fff;border-bottom-color:#fff;font-weight:750}
+.studio .st-grow .gr-tabs button:focus-visible{outline-offset:-2px}
+.studio .st-grow .st-columns>div>h2{font-size:18px;margin-bottom:12px}
+.studio .st-grow .st-columns>div>*+h2{margin-top:32px}
+.studio .st-grow .gr-hero{font-size:44px;line-height:1.15;letter-spacing:-.055em;font-variant-numeric:tabular-nums;margin:4px 0 10px}
+.studio .st-grow .gr-lead{color:#ddd;font-size:15px;margin-bottom:20px}
+.studio .st-grow .gr-note{font-size:13px;line-height:1.6;margin:14px 0 0}
+.studio .st-grow .gr-note+.gr-note{margin-top:4px}
+.studio .st-grow .gr-note+.studio-row{margin-top:16px}
+.studio .st-grow .gr-warn,.studio .st-grow .gr-low{color:#ffb6aa}
+.studio .st-grow .gr-warn{font-weight:600}
+.studio .st-grow .st-brief{padding:12px 0}
+.studio .st-grow .st-brief>span:not(.gr-value){flex:1;color:#bbb;font-variant-numeric:tabular-nums}
+.studio .st-grow .st-brief>span:not(.gr-value)::first-line{font-size:16px;color:#f8f8f8}
+.studio .st-grow .gr-value{flex:none;max-width:50%;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.studio .st-grow .gr-value::first-line{font-size:16px}
+.studio .st-grow .st-brief button{min-height:44px}
+.studio .st-grow .gr-rank{flex:none;width:18px;font-size:20px;font-weight:750;line-height:1.3;font-variant-numeric:tabular-nums}
+.studio .st-grow .gr-end{border-top:1px solid var(--line);padding-top:18px;margin-top:8px}
+.studio .st-grow .gr-item{border-top:1px solid var(--line);padding:16px 0 18px}
+.studio .st-grow .gr-item>.st-brief:first-child{border-top:0;padding-top:0}
+.studio .st-grow .gr-item>.st-brief:last-child{padding-bottom:0}
+.studio .st-grow .gr-item>p{margin-bottom:10px}
+.studio .st-grow .gr-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+.studio .st-grow .gr-head h3{margin:0}
+.studio .st-grow .gr-head small{flex:none;font-size:13px;color:var(--muted)}
+.studio .st-grow .gr-head strong{flex:none;font-size:20px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.studio .st-grow .gr-item>.st-amount{font-size:28px;line-height:1.3;font-variant-numeric:tabular-nums}
+.studio .st-grow .gr-item>.gr-pending{font-size:18px;color:#ccc}
+.studio .st-grow .gr-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px 16px;margin:0 0 14px}
+.studio .st-grow .gr-facts dt{font-size:13px;color:var(--muted)}
+.studio .st-grow .gr-facts dd{margin:0;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.studio .st-grow .gr-item details{margin:0;border-bottom:0}
+.studio .st-grow .gr-item details:not([open]){margin-bottom:-14px}
+.studio .st-grow .gr-item summary{font-size:13px;color:#ccc}
+.studio .st-grow .gr-steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.studio .st-grow .gr-steps button{min-height:44px}
+.studio .st-grow .gr-steps .gr-done{background:transparent;border-color:#393939;color:#bbb}
+.studio .st-grow .gr-steps .gr-done::before{content:'✓ ';color:#fff}
+.studio .st-grow .gr-steps button:hover{background:#383838;color:#fff}
+.studio .st-grow .gr-results:not(:empty){margin-top:18px}
+.studio .st-grow .gr-choice{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #494949;border-radius:4px}
+.studio .st-grow .gr-choice button{min-height:42px;border:0;border-radius:3px;background:transparent;color:#bbb}
+.studio .st-grow .gr-choice button:hover{background:#2a2a2a;color:#fff}
+.studio .st-grow .gr-choice button[aria-pressed=true]{background:#fff;color:#080808}
+.studio .st-grow .st-brief:has(.gr-meter){flex-wrap:wrap;gap:8px 16px}
+.studio .st-grow .gr-rate{flex:none;font-size:24px;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.studio .st-grow .gr-none{font-size:14px;letter-spacing:-.025em;color:#aaa;font-weight:500}
+.studio .st-grow .gr-meter{display:block;flex:0 0 100%;height:3px;background:#333}
+.studio .st-grow .gr-meter i{display:block;height:100%;background:#eee}
+.studio .st-grow .gr-pick{color:#fff;font-size:15px;font-weight:700;border-top:1px solid #fff;padding-top:12px}
+@media(max-width:740px){
+ .studio .st-grow .gr-tabs{gap:0;margin:-10px 0 20px}
+ .studio .st-grow .gr-tabs button{flex:1 0 auto;padding:0 4px;font-size:14px}
+ .studio .st-grow .st-columns>div:first-child{border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:24px}
+ .studio .st-grow .gr-hero{font-size:38px}
+ .studio .st-grow .st-columns>div>.studio-row button{flex:1 1 auto;min-height:44px}
+}
 `;
 
 const money=n=>Number(n).toLocaleString('ko-KR')+'원';
@@ -167,7 +230,8 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     b.onclick=async()=>{try{await run();}catch(e){handle(e);}};
     return b;
   }
-  function release(){if(url)URL.revokeObjectURL(url);url='';fileTarget=null;generation++;}
+  let endPair;
+  function release(){if(endPair){endPair();endPair=null;}if(url)URL.revokeObjectURL(url);url='';fileTarget=null;generation++;}
   function close(silent=false,cardId=''){
     if(disposed)return;
     disposed=true;release();model=null;dialog.close();dialog.remove();
@@ -352,6 +416,11 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       part.append(el('h3',status+'   '+o.id+' / '+o.version+'판'),pre(summary(o)),tools,out);
       const id={id:o.id,version:o.version};
       if(status==='회신 대기'){
+        const sent=model.daily.ledger.rows.find(r=>r.id===o.id);
+        if(sent?.sentAt)part.append(p((sent.mail?'발신 메일에서 확인':'전달 기록')+'  '+new Date(sent.sentAt).toLocaleString('ko-KR')));
+        else tools.append(button('견적 전달 기록',async()=>{
+          await call('daily',{section:'ledger',input:{op:'sent',...id,approved:true}});show(1);
+        }));
         tools.append(button('링크 보기',async()=>{const {link}=await call('link',id);out.replaceChildren(pre(link),copy(link,'링크 복사'));}),
           button('회신 확인',()=>{
             const [box,input]=field('회신 전체','textarea');input.maxLength=6000;
@@ -408,23 +477,39 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     });
   }
   const ledgerState={};
+  const growthState={};
   function panel(section,mount){
     return ()=>{
       const ticket=generation;
       const live=()=>{if(disposed||ticket!==generation)throw Error('업무 화면을 다시 열어 주세요.');};
-      mount({doc,main,el,group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
+      const pair=async value=>{
+        const stamp=revision;
+        const res=await api.run({revision:stamp,action:'studio',payload:JSON.stringify({cmd:'pair',value})});
+        if(!res?.ok)throw Error(res?.message||'휴대폰 연결을 다시 확인하세요.');
+        if(value.op!=='stop'&&(disposed||generation!==ticket||revision!==stamp)){
+          if(res.response?.ref)void pair({op:'stop',ref:res.response.ref}).catch(()=>{});
+          throw Error('화면이 바뀌었습니다.');
+        }
+        return res.response;
+      };
+      mount({doc,main,el,pair,state:growthState,goTo:show,
+        goManage:id=>{Object.assign(ledgerState,{query:id,filter:'모든 주문',key:''});show(7);},
+        grow:async input=>{live();await call('daily',{section:'growth',input});},onLeave:fn=>{endPair=fn;},group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
         call:(cmd,value)=>{live();return call(cmd,value);},
         save:input=>{live();return call('daily',{section,input});},
         refresh:(target='')=>{
           live();
           const top=main.scrollTop;
           const listTop=main.querySelector('.st-master')?.scrollTop;
+          const orderTop=main.querySelector('.st-order')?.scrollTop;
           show(active);
           if(active===8&&target==='funds')main.querySelector('.st-funds')?.scrollIntoView({block:'start'});
           else if(active===7&&doc.defaultView.innerWidth>740){
             const pane=main.querySelector('.st-master');
             if(pane)pane.scrollTop=listTop||0;
             pane?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+            const order=main.querySelector('.st-order');
+            if(order)order.scrollTop=orderTop||0;
           }
           else main.scrollTop=top;
         },
@@ -443,15 +528,16 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       if(amount&&item===shortage)continue;
       main.append(group('st-brief',el('span',item.text.replace(ledger.today+' ','오늘 ').replace(/\s+\/\s+/g,'\n')),button(item.label,()=>{
         if(item.tab===7)Object.assign(ledgerState,{query:item.id||'',filter:item.filter||'모든 주문'});
+        if(item.tab===12)growthState.tab=item.section;
         if(item.tab===1)selected=item.id||'';
         show(item.tab);
       })));
     }
     if(!brief.length)main.append(p('지금 확인할 일이 없습니다. 등록한 주문과 연결된 자료를 기준으로 표시합니다.'));
-    main.append(el('section'),group('studio-row st-links',button('새 견적 작성',()=>show(0)),button('내일 준비',()=>show(3)),button('첫 설정',()=>show(6))));
+    main.append(el('section'),group('studio-row st-links',button('주간 경영 회의',()=>{growthState.tab='주간 회의';show(12);}),button('새 견적 작성',()=>show(0)),button('내일 준비',()=>show(3)),button('첫 설정',()=>show(6))));
   }
   const panels=[inquiry,ledger,rules,reports,business,teach,panel('setup',setup),panel('ledger',manage),
-    panel('finance',finance),panel('routine',routine),panel('mobile',mobile),morning];
+    panel('finance',finance),panel('routine',routine),panel('mobile',mobile),morning,panel('growth',growth)];
   function show(index){
     if(!model||disposed||busy)return;
     if(active!==index)notice('이 기기에 저장된 자료입니다. 고객에게 자동으로 보내지 않습니다.');
@@ -459,7 +545,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     redrawNav();
     panels[index]();nav.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
   }
-  const labels=['문의와 견적','주문 목록','급행료 학습','준비와 손익','매출과 계획','업무 가르치기','첫 설정','주문 관리','가격과 자금','업종별 할 일','휴대폰','아침 브리핑'];
+  const labels=['문의와 견적','주문 목록','급행료 학습','준비와 손익','매출과 계획','업무 가르치기','첫 설정','주문 관리','가격과 자금','업종별 할 일','휴대폰','아침 브리핑','경영 점검'];
   const move=i=>{if(active!==i){selected='';show(i);}};
   jump.setAttribute('aria-keyshortcuts','Control+k Meta+k');
   jump.title='업무 바로가기 (Ctrl 또는 ⌘ + K)';
@@ -471,7 +557,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
   });
   labels.forEach((name,i)=>{nav.append(button(name,()=>move(i)));jump.append(el('option',name));});
   let allMenus=false;
-  const mainMenus=[11,0,1,7,8,9,10];
+  const mainMenus=[11,0,1,7,8,9,10,12];
   const more=button('모든 업무 ＋',()=>{allMenus=!allMenus;redrawNav();});
   more.classList.add('st-more');more.style.order='20';nav.append(more);
   function redrawNav(){

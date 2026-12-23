@@ -31,12 +31,21 @@ function cash(d,id,date,delta){
     entries.push({id,date,delta});
   }
 }
+// A link copied to the clipboard does not establish dispatch. Require the exact
+// current link in an unambiguous outbound original, outside the quoted reply.
+function seen(ctx,o,r,now){
+  if(!o.issuedAt||!ctx.sentLinks?.size)return r;
+  const evidence=ctx.sentLinks.get(require('./solio-studio-confirm.cjs').makeLink(o));
+  if(!evidence||evidence.time<Math.floor(o.issuedAt/1000)*1000||evidence.time>now||evidence.time>=o.expires)return r;
+  return {...r,sentAt:evidence.time,mail:true,answered:evidence.answered};
+}
 function view(ctx,data,now){
   const rows=data.orders.map(o=>{
-    const r=record(data,o),code=r.code||'',pending=follow(o,r,now);
+    const r=seen(ctx,o,record(data,o),now),code=r.code||'',pending=!r.answered&&follow(o,r,now);
     const due=o.confirmed&&Number.isSafeInteger(r.paid)?o.amount-r.paid:null;
     return {id:o.id,version:o.version,item:o.item,date:o.date,time:o.time,amount:o.amount,source:o.source||'직접 접수',
       state:status(o,r,now),sentAt:r.sentAt,follow:r.follow,pending,code,
+      expense:r.expense,channel:r.channel,mail:r.mail,answered:r.answered,done:r.done,history:r.history||[],
       due:r.due||'',paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,
       draft:pending?'안녕하세요. 보내드린 '+o.item+' 견적을 확인하셨을까요? '+o.date+' '+o.time+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':''};
   });
@@ -69,20 +78,20 @@ function modify(ctx,data,v,now){
     check(v.edit===!!existing,'이미 쓰는 코드인지 확인하세요. 고객마다 다른 코드가 필요합니다.');
     check(safe(v.memo,300)&&!contact(v.memo),'연락처를 제외하고 한 줄로 300자 안에 적어 주세요.');
     check(existing||people.length<250,'고객은 250명까지 등록할 수 있습니다.');
-    d.customers=[...people.filter(c=>c!==existing),{code:v.code,memo:v.memo.trim()}];
+    d.customers=[...people.filter(c=>c!==existing),{...existing,code:v.code,memo:v.memo.trim()}];
     return {message:'내부 고객 메모를 저장했습니다.'};
   }
   const o=data.orders.find(t=>t.id===v.id&&t.version===v.version);
   check(o&&!o.cancelled);
-  const r={...record(data,o)};
+  const r={...record(data,o)},proof=seen(ctx,o,r,now);
   if(v.op==='link'){
     check(v.code===''||people.some(c=>c.code===v.code));
     r.code=v.code;
   }else if(v.op==='sent'){
-    check(!r.sentAt&&status(o,r,now)==='회신 대기'&&v.approved===true);
+    check(!proof.sentAt&&status(o,r,now)==='회신 대기'&&v.approved===true);
     r.sentAt=now;
   }else if(v.op==='follow'){
-    check(follow(o,r,now)&&['skip','done'].includes(v.result)&&v.approved===true);
+    check(!proof.answered&&follow(o,proof,now)&&['skip','done'].includes(v.result)&&v.approved===true);
     r.follow=v.result;
   }else if(v.op==='cancel'){
     check(!r.delivered&&v.approved===true);
@@ -93,19 +102,43 @@ function modify(ctx,data,v,now){
     }
     o.cancelled=true;o.confirmed=false;o.cancelledAt=now;
     r.refunded=r.paid?v.refund:r.paid??null;r.due='';
-  }else if(v.op==='payment'){
-    check(o.confirmed&&!r.delivered&&v.approved===true);
+  }else if(['payment','deposit','correct','deliver','correctDate'].includes(v.op)){
+    check(o.confirmed&&v.approved===true);
+    const history=r.history=[...(r.history||[])];
+    const correcting=['correct','correctDate'].includes(v.op);
+    const reason=correcting&&typeof v.reason==='string'?v.reason.trim():'';
+    if(correcting)check(reason&&safe(reason,80)&&!contact(reason),'개인정보 없이 정정 사유를 적어 주세요.');
+    const log=(before,after,date)=>{
+      // Even a full history must allow first delivery and final settlement.
+      check(history.length<80||v.op==='deliver'||(after===o.amount&&before!==after),
+        '이력이 80건 이상이면 최초 납품과 잔금 완납만 기록할 수 있습니다.');
+      history.push({op:v.op,before,after,at:now,date,reason});
+    };
+    if(v.op==='deliver'||v.op==='correctDate'){
+      check(v.op==='deliver'?!r.delivered:r.delivered);
+      const date=v.date??(v.op==='deliver'&&r.paid===o.amount?ctx.today:null);
+      check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&date!==r.done,'실제 납품한 날짜를 오늘까지로 확인하세요.');
+      log(r.done??null,date,date);
+      r.delivered=true;r.done=date;
+    }else{
+    if(v.op==='deposit'){
+      check(Number.isSafeInteger(v.amount)&&v.amount>0,'이번에 받은 금액을 입력하세요.');
+      v={...v,paid:(r.paid??0)+v.amount};
+    }
+    if(v.op==='payment')check(!r.delivered,'납품 뒤에는 입금 추가나 사유를 적는 정정을 이용하세요.');
     check(Number.isSafeInteger(v.paid)&&v.paid>=0&&v.paid<=o.amount,'받은 금액 합계는 0원부터 견적 금액 사이로 적어 주세요.');
     check(v.due===''||typeof v.due==='string'&&validDay(v.due),'잔금 예정일을 확인하세요.');
     const date=v.received??ctx.today;
     check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&(!r.received||date>=r.received),'입금일은 직전 기록일과 오늘 사이여야 합니다.');
     const delta=v.paid-(r.paid??0);
+    if(delta&&d.finance?.base)check(date>=d.finance.base.date,'잔고 기준일 전 입금은 기준 잔고를 먼저 다시 확인하세요.');
+    const due=v.paid===o.amount?'':v.due;
+    check(r.paid!==v.paid||(r.due||'')!==due,'기존과 같은 입금 기록입니다.');
+    log(r.paid??null,v.paid,date);
     cash(d,o.id,date,delta);
     if(delta)r.received=date;
-    r.paid=v.paid;r.due=v.paid===o.amount?'':v.due;
-  }else if(v.op==='deliver'){
-    check(o.confirmed&&!r.delivered&&v.approved===true&&r.paid===o.amount,'전액 입금을 확인하고 실제 전달한 주문만 완료하세요.');
-    r.delivered=true;r.done=ctx.today;
+    r.paid=v.paid;r.due=due;
+    }
   }else check(false);
   (d.records??={})[o.id]=r;
   return {message:'주문에 반영했습니다. 발송이나 결제는 진행하지 않았습니다.'};
@@ -115,8 +148,8 @@ function before(data,cmd,v){
   if(!o)return;
   const r=record(data,o);
   if(cmd!=='remove')check(!o.cancelled,'취소된 주문입니다.');
-  if(cmd==='issue')check(!r.delivered&&!r.paid,'입금이나 전달을 기록한 주문입니다. 정산과 새 견적을 분리하세요.');
-  if(cmd==='remove')check(!r.paid||r.delivered||o.cancelled,'입금이 있는 주문입니다. 먼저 전달 또는 취소와 정산을 확인하세요.');
+  if(cmd==='issue')check(!r.delivered&&!r.paid&&!r.history?.length,'입금이나 전달을 기록한 주문입니다. 정산과 새 견적을 분리하세요.');
+  if(cmd==='remove')check(o.cancelled||(!r.delivered&&!r.paid&&!r.history?.length)||(r.delivered&&r.paid===o.amount),'입금이 있는 주문입니다. 미수금과 정산을 확인하세요.');
 }
 function after(data,cmd,v,now){
   const d=data.daily;

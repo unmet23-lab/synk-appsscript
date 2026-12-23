@@ -19,9 +19,9 @@ function snapshot(ctx,data){
   production(ctx,orders,estimates);
   return orders.map(o=>{
     const r=record(data,o),e=estimates.get(o.id);
-    const cost=e?.cost;
+    const cost=r.expense?.total??e?.cost;
     return {id:o.id,version:o.version,item:o.item,amount:o.amount,count:o.count,done:r.done||'',date:o.date,
-      cost:amount(cost)?cost:null,breakdown:e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
+      cost:amount(cost)?cost:null,breakdown:r.expense?'직접 입력한 원가 '+money(cost):e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
       paid:r.paid??null,due:r.due||''};
   });
 }

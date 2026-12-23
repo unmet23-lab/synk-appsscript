@@ -36,7 +36,8 @@ function phone(){
       if(seq===sequence){image='';by('file').value='';show('12MB 이하 JPG 또는 PNG로 다시 선택하세요.');}
     }finally{if(seq===sequence)loading=false;}
   };
-  by('prepare').onclick=()=>{
+  if(data.live)by('prepare').textContent='내 PC에 보내기';
+  by('prepare').onclick=async()=>{
     reset();
     if(loading)return show('사진을 읽은 뒤 다시 시도하세요.');
     if(Date.now()>=data.expires)return show('기한이 지났습니다. PC에서 다시 내보내세요.');
@@ -44,6 +45,17 @@ function phone(){
     if(!decision)return show('검토 결과를 선택하세요.');
     if(raw&&!/^[1-9]\d{0,11}$/.test(raw))return show('영수증 금액을 원 단위 숫자로 적으세요.');
     const file=JSON.stringify({...data,decision,image,amount:raw?Number(raw):null});
+    if(data.live){
+      by('prepare').disabled=true;
+      try{
+        const res=await fetch('/answer',{method:'POST',headers:{'Content-Type':'application/json','X-Pair':data.live},
+          redirect:'error',body:JSON.stringify({decision,image,amount:raw?Number(raw):null})});
+        if(!res.ok)throw Error();
+        by('edit').hidden=true;
+        show('PC에 보냈습니다. 기한 안에 PC에서 확인해야 반영됩니다. 사진 원본을 보관하세요.');
+      }catch{show('연결과 PC 수신 여부를 확인하세요. 필요하면 새 QR로 다시 연결하세요.');by('prepare').disabled=false;}
+      return;
+    }
     uri=URL.createObjectURL(new Blob([file],{type:'application/json'}));
     by('link').href=uri;by('link').download='solio-'+data.id+'.json';by('link').hidden=false;
     by('preview').open=false;
@@ -61,16 +73,16 @@ function phone(){
 function page(o,req){
   const escape=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const nonce=randomBytes(16).toString('hex');
-  const spec=JSON.stringify({type:'solio-review-1',id:o.id,version:o.version,nonce:req.nonce,expires:req.expires}).replaceAll('<','\\u003c');
+  const spec=JSON.stringify({type:'solio-review-1',id:o.id,version:o.version,nonce:req.nonce,expires:req.expires,live:req.live}).replaceAll('<','\\u003c');
   return '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-'+nonce+'\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'+
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '+(req.live?"connect-src 'self'; ":'')+'script-src \'nonce-'+nonce+'\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'+
     '<title>솔리오 | 내 견적 검토</title><style>'+
     '*{box-sizing:border-box}body{background:#0a0a0a;color:white;max-width:540px;margin:auto;padding:20px 22px;font:16px/1.5 system-ui,sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere}h1{font-size:21px;margin:0}'+
     'section{background:white;color:#111;margin:14px 0 20px;padding:14px 18px}section b{display:block;font:750 36px/1.2 system-ui;letter-spacing:-.05em;margin-bottom:8px}section details{margin-top:6px;font-size:13px;color:#555}section small{color:#555}small,p{color:#bbb}p{font-size:14px;margin:8px 0}'+
     'label{display:block;font-size:14px;color:#ccc}input,select,button,a{display:block;width:100%;margin:5px 0 12px;padding:10px;color:white;background:#171717;border:1px solid #444;border-radius:4px;font:16px/1.5 system-ui}button,a{font-weight:bold;background:white;color:#0a0a0a;text-align:center;text-decoration:none;border:0;padding:13px}'+
     '.upload{position:relative;display:flex;align-items:center;gap:12px;padding:12px 0;border-block:1px solid #444;margin-bottom:12px;cursor:pointer}.upload span{flex:1}.upload strong{color:white;font-size:15px}.upload:focus-within{outline:2px solid white}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}'+
     'img{width:auto;max-width:100%;max-height:36vh}details:has(img){margin:8px 0 12px;font-size:14px}details:has(img[hidden]),[hidden]{display:none}summary{cursor:pointer}#link{background:white;color:#111}#prepare:has(~a:not([hidden])){background:transparent;color:#ccc;border:1px solid #555}</style>'+
-    '<body><h1>내 견적 검토</h1><small>사장님 전용입니다. 고객에게 보내지 마세요.</small><section><b>'+
+    '<body><h1>내 견적 검토</h1><small>'+(req.live?'개인 Wi-Fi 전용입니다. 암호화되지 않으므로 민감한 사진은 보내지 마세요.':'사장님 전용입니다. 고객에게 보내지 마세요.')+'</small><section><b>'+
     o.amount.toLocaleString('ko-KR')+'원</b><strong>'+escape(o.item)+' × '+o.count+'개</strong><br>수령 '+escape(o.date)+' '+escape(o.time)+
     '<br><small>검토 기한 '+new Date(req.expires).toLocaleString('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small><details><summary>주문 번호와 판</summary>'+o.id+' / '+o.version+'판</details></section>'+
     '<div id="edit"><label>검토 결과<select id="decision"><option value="">선택하세요</option><option value="approve">견적 승인</option><option value="revise">수정 필요</option></select></label>'+
@@ -85,7 +97,7 @@ function page(o,req){
     '<button id="revise" style="background:transparent;color:#ddd;font-weight:400" hidden>검토 내용 수정</button>'+
     '<script id="data" type="application/json" nonce="'+nonce+'">'+spec+'</script><script nonce="'+nonce+'">('+phone.toString()+')()</script></body></html>';
 }
-function modify(ctx,data,v,now){
+function modify(ctx,data,v,now,liveTicket){
   const o=data.orders.find(o=>o.id===v.id&&o.version===v.version);
   check(available(o,now));
   const state=data.daily.mobile??={};
@@ -95,7 +107,7 @@ function modify(ctx,data,v,now){
     state[o.id]={...req,review:state[o.id]?.version===o.version?state[o.id].review:null};
     return {mobileHtml:page(o,req)};
   }
-  const req=state[o.id];
+  const req=liveTicket||state[o.id];
   // 사진은 PC에서 미리보기와 별도 OCR에만 쓴다. 검토 저장에는 받지 않는다.
   check(!Object.hasOwn(v,'image'),'사진은 검토 기록에 포함할 수 없습니다.');
   check(req?.nonce&&req.version===o.version&&v.nonce===req.nonce&&v.expires===req.expires&&req.expires>now&&
@@ -113,4 +125,4 @@ function view(ctx,data,now){
       expires:same&&s.nonce&&s.expires>now?s.expires:null,review:same?s.review:null};
   })};
 }
-module.exports={view,modify};
+module.exports={view,modify,available,page};
