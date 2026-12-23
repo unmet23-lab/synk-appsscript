@@ -21,7 +21,7 @@ const NEW = ['origin-autonomy', 'frontier-radar', 'ledger-drain'];
 test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무자격 · 격리 설정을 갖춘다', async () => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 32개 같음/);
+  assert.match(r.stdout, /단위 30개 같음/);
   const 목록 = JSON.parse(fs.readFileSync(path.join(AUTO, '목록.json'), 'utf8'));
   assert.equal(목록.units.length, 17);
   assert.match(목록.about, /17개 단위/);
@@ -38,15 +38,19 @@ test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무�
     'frontier-radar': 'InaccessiblePaths=-/srv/synk-auto/data/autonomy -/srv/synk-auto/data/ledger-spool',
     'ledger-drain': 'InaccessiblePaths=-/srv/synk-auto/data/autonomy -/srv/synk-auto/data/frontier',
   };
+  // 12-23 유호님 「여섯 개 꺼 줘」: 읽는 곳이 없던 둘은 서비스만 남기고 타이머를 만들지 않는다
+  const 멈춤 = new Set(['origin-autonomy', 'frontier-radar']);
   for (const id of NEW) {
     const u = 목록.units.find((x) => x.id === id);
     assert.ok(u, id);
-    assert.deepEqual([u.unit, u.user, u.calendar, u.timeoutMin, u.memoryMax, u.credentials, u.maxAgeHours, u.replaces, u.paused], [`synk-auto-${id}`, 'synk-auto', [기대[id][0]], 10, '512M', id === 'ledger-drain' ? ['tier4-drain.json'] : [], 기대[id][1], [], undefined], id);
+    assert.deepEqual([u.unit, u.user, u.calendar, u.timeoutMin, u.memoryMax, u.credentials, u.maxAgeHours, u.replaces, u.paused === true], [`synk-auto-${id}`, 'synk-auto', [기대[id][0]], 10, '512M', id === 'ledger-drain' ? ['tier4-drain.json'] : [], 기대[id][1], [], 멈춤.has(id)], id);
     assert.deepEqual(쓰기자리[id], 기대[id][2]);
     const s = files[`${u.unit}.service`], tm = files[`${u.unit}.timer`];
-    assert.ok(s && tm, `${id} 서비스 · 타이머`);
+    assert.ok(s, `${id} 서비스`);
+    assert.equal(Boolean(tm), !멈춤.has(id), `${id} 타이머`);
     assert.equal(fs.readFileSync(path.join(AUTO, 'systemd', `${u.unit}.service`), 'utf8'), s);
-    assert.equal(fs.readFileSync(path.join(AUTO, 'systemd', `${u.unit}.timer`), 'utf8'), tm);
+    assert.equal(fs.existsSync(path.join(AUTO, 'systemd', `${u.unit}.timer`)), Boolean(tm), `${id} 타이머 파일`);
+    if (tm) assert.equal(fs.readFileSync(path.join(AUTO, 'systemd', `${u.unit}.timer`), 'utf8'), tm);
     for (const k of ['ProtectHome=yes', 'NoNewPrivileges=yes', 'CapabilityBoundingSet=', 'PrivateTmp=yes', 'ProtectSystem=strict', 'User=synk-auto', 'InaccessiblePaths=-/etc/synk-auto/secrets', 'ProtectKernelTunables=yes']) assert.ok(s.includes(`\n${k}\n`), `${id} ${k}`);
     assert.match(s, /^UnsetEnvironment=.*\bANTHROPIC_API_KEY\b.*\bSYNK_ALLOW_PAID_API\b/m);
     // 트랙 3(12-12): 드레인만 자기 자격 한 파일(tier4-drain.json)을 싣는다 — 다른 둘은 자격이 없다
@@ -58,8 +62,8 @@ test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무�
     assert.equal(/^ReadWritePaths=-\/srv\/synk-auto\/data\/ledger-spool-mail$/m.test(s), 기대[id][2].includes('data/ledger-spool-mail'), id);
     assert.doesNotMatch(s.replaceAll('/srv/synk-auto/data/ledger-spool-mail', ''), /mail/);
     assert.ok(s.includes(`\n${막음[id]}\n`), `${id} 서로 막기`);
-    assert.match(tm, new RegExp(`^OnCalendar=${기대[id][0].replace(/[*]/g, '\\*')}$`, 'm'));
-    assert.ok(!s.includes('\r') && !tm.includes('\r'), 'LF');
+    if (tm) assert.match(tm, new RegExp(`^OnCalendar=${기대[id][0].replace(/[*]/g, '\\*')}$`, 'm'));
+    assert.ok(!s.includes('\r') && !(tm || '').includes('\r'), 'LF');
   }
   // GA2: 드레인 서비스는 쓰기 가능한 공용 리포를 열지 않는다
   const drain = files['synk-auto-ledger-drain.service'];
