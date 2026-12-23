@@ -11,7 +11,7 @@ const ci = require('../tools/ci빨간불.js');
 
 const run = (id, 결론, 시각, 덧 = {}) => ({
   databaseId: id, workflowName: 'syntax-check', status: 결론 ? 'completed' : 'in_progress', conclusion: 결론 || '',
-  createdAt: 시각, headSha: `${String(id).padStart(4, '0')}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, displayTitle: `커밋 ${id}`, event: 'push',
+  createdAt: 시각, startedAt: 시각, updatedAt: 시각, headSha: `${String(id).padStart(4, '0')}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`, displayTitle: `커밋 ${id}`, event: 'push',
   url: `https://github.com/o/r/actions/runs/${id}`, ...덧,
 });
 
@@ -35,8 +35,9 @@ const 로그 = [
 // 위 로그를 낸 작업(로그 첫 칸이 check)
 const 기본jobs = [{ name: 'check', databaseId: 1, conclusion: 'failure', steps: [{ name: 'run SYNK safety tests', conclusion: 'failure' }] }];
 
-/** 가짜 실행기 — 부른 명령을 적고, 준비한 답을 돌려준다. 로그글·jobs는 run 번호를 받는 함수여도 된다(jobs가 null이면 그 run은 못 읽음). */
-function 가짜({ runs = [], 로그글 = 로그, jobs = 기본jobs, 원격 = 'https://github.com/o/r.git', 공용 = os.tmpdir(), gh막힘 = false, 부를때 = null } = {}) {
+/** 가짜 실행기 — 부른 명령을 적고, 준비한 답을 돌려준다. 로그글·jobs는 run 번호를 받는 함수여도 된다(jobs가 null이면 그 run은 못 읽음).
+ *  통째로그는 --log의 답, 주석은 작업 번호를 받아 그 작업의 주석 글들을 낸다(null이면 못 읽음). */
+function 가짜({ runs = [], 로그글 = 로그, 통째로그 = '', jobs = 기본jobs, 주석 = () => [], 원격 = 'https://github.com/o/r.git', 공용 = os.tmpdir(), gh막힘 = false, 부를때 = null } = {}) {
   const 부름 = [];
   const sh = (cmd, args) => {
     부름.push([cmd, ...args].join(' '));
@@ -45,7 +46,12 @@ function 가짜({ runs = [], 로그글 = 로그, jobs = 기본jobs, 원격 = 'ht
     if (cmd === 'git' && args[0] === 'rev-parse') return { ok: true, out: `${공용}\n` };
     if (gh막힘) return { ok: false, 사유: 'gh 실행 불가 (ENOENT)' };
     if (cmd === 'gh' && args[1] === 'list') return { ok: true, out: JSON.stringify(runs) };
+    if (cmd === 'gh' && args[0] === 'api') {
+      const 글들 = 주석(Number(/^repos\/o\/r\/check-runs\/(\d+)\/annotations\?per_page=100$/.exec(args[1])[1]));
+      return 글들 ? { ok: true, out: JSON.stringify(글들.map((message) => ({ annotation_level: 'failure', message }))) } : { ok: false, 사유: 'HTTP 502: Server Error' };
+    }
     const id = Number(args[2]);
+    if (cmd === 'gh' && args.includes('--log')) return { ok: true, out: 통째로그 };
     if (cmd === 'gh' && args.includes('--log-failed')) return { ok: true, out: typeof 로그글 === 'function' ? 로그글(id) : 로그글 };
     if (cmd === 'gh' && args.includes('jobs')) {
       const j = typeof jobs === 'function' ? jobs(id) : jobs;
@@ -580,4 +586,141 @@ test('실행기.여럿 — 명령 여럿을 동시에 돌려 sh와 같은 꼴로
   const [slow] = sh.여럿([[node, ['-e', 'setTimeout(() => {}, 10000)']]], { timeout: 250, 전체ms: 20000 });
   assert.match(slow.사유, /실행 불가 \(ETIMEDOUT\)$/);
   assert.deepEqual(sh.여럿([[node, ['-e', 'setTimeout(() => {}, 3000)']]], { timeout: 20000, 전체ms: 500 }), [{ ok: false, 사유: '시간 한도' }]);
+});
+
+// ── 시간 한도로 끊긴 run(12-23) ─────────────────────────────────────────────
+// syntax-check가 하루에 다섯 번 30분 한도에 끊겼는데 아무 알림이 없었다. GitHub는 한도에 끊긴 run도, 새 push에 밀린 run도, 사람이 멈춘 run도
+// 모두 cancelled로 적고 까닭은 작업 주석에만 남긴다. 아래 꼴은 그날의 실제 답을 줄인 것이다(51257944632 등).
+const 산취소 = (id, 분, 시각) => run(id, 'cancelled', 시각, { startedAt: 시각, updatedAt: new Date(Date.parse(시각) + 분 * 60e3).toISOString() });
+const 끊긴jobs = (id) => [{ name: 'check', databaseId: id * 10, conclusion: 'cancelled', steps: [{ name: 'Set up job', conclusion: 'success' },
+  { name: 'run SYNK safety tests', conclusion: 'cancelled' }, { name: '읽기 대조', conclusion: 'skipped' }, { name: 'Complete job', conclusion: 'success' }] }];
+const 멈춤주석 = 'The operation was canceled.';
+const 한도주석 = ['The job has exceeded the maximum execution time of 30m0s', 멈춤주석];
+const 끊김가짜 = (runs, 덧 = {}) => 가짜({ runs, jobs: 끊긴jobs, 주석: () => 한도주석, ...덧 });
+
+test('시간 한도로 끊긴 run은 빨강으로 세고, 새 push에 밀렸거나 사람이 멈춘 취소는 셈에서 뺀다(12-23)', () => {
+  const runs = [
+    산취소(10, 25, '2026-12-23T07:05:00Z'), // 앞 작업이 다 통과한 뒤 마지막 작업이 스스로 취소함(conditional-qa)
+    산취소(9, 3, '2026-12-23T07:00:00Z'), // 기다리다 곧 밀림
+    산취소(8, 15, '2026-12-23T06:40:00Z'), // 오래 기다리다 밀림 — 작업이 하나도 안 돌았다
+    산취소(7, 20, '2026-12-23T06:15:00Z'), // 돌다가 사람이 멈춤
+    산취소(6, 37, '2026-12-23T05:37:00Z'), // 한도에 끊김
+    run(5, 'success', '2026-12-23T05:00:00Z'),
+    산취소(4, 37, '2026-12-23T04:20:00Z'), // 한도에 끊겼지만 마지막 초록보다 앞이다
+  ];
+  const 돈때 = { 6: ['2026-12-23T05:43:40Z', '2026-12-23T06:13:43Z'], 7: ['2026-12-23T06:16:00Z', '2026-12-23T06:35:00Z'], 10: ['2026-12-23T07:29:20Z', '2026-12-23T07:29:42Z'] };
+  const jobs = (id) => (id === 8 ? [] : [{ ...끊긴jobs(id)[0], startedAt: 돈때[id][0], completedAt: 돈때[id][1] }]);
+  const { sh, 부름 } = 끊김가짜(runs, { jobs, 주석: (작업) => (작업 === 70 ? [멈춤주석] : 한도주석) });
+  const r = ci.지금읽기({ sh, 파일들: [] });
+  const [w] = r.워크플로;
+  assert.deepEqual([r.상태, w.회수, w.최신.run, w.첫빨강확실, w.뒤셈밖], ['빨강', 1, 6, true, 4]);
+  assert.deepEqual([w.자세히.시간한도, w.자세히.단계], [30, ['run SYNK safety tests']]);
+  assert.deepEqual(부름.filter((c) => c.includes('--json jobs')).map((c) => Number(c.split(' ')[3])), [10, 8, 7, 6], '곧 밀린 취소와 마지막 초록보다 앞선 취소는 묻지 않는다');
+  assert.deepEqual(부름.filter((c) => c.startsWith('gh api')).map((c) => Number(c.split('/')[4])), [70, 60], '한참 돌다가 취소된 작업의 주석만 읽는다');
+  const 글 = ci.상태글(r);
+  assert.match(글, /check 1회\(0006aaaaa\)[^]*시간 한도 30분에 걸려 GitHub가 끊었다 — 끊긴 단계: run SYNK safety tests\./);
+  assert.doesNotMatch(글, /깨진 단계|깨진 시험/);
+
+  const 보통만 = ci.지금읽기({ sh: 끊김가짜(runs.filter((x) => x.databaseId !== 6), { jobs, 주석: () => [멈춤주석] }).sh, 파일들: [] });
+  assert.deepEqual([보통만.상태, 보통만.워크플로[0].상태], ['초록', '초록'], '보통 취소만 있으면 앞 초록 그대로다');
+});
+
+test('끊긴 run은 로그를 통째로 받아 끊기기 전에 깨진 시험까지 보이고, 통과한 단계는 깨진 단계로 적지 않는다(12-23)', () => {
+  const 줄 = (단계, 글) => `check\t${단계}\t2026-12-23T06:14:35.0000000Z ${글}`;
+  const 통째로그 = [줄('Set up job', 'Current runner version'), ...로그.split('\n').slice(0, 8), 줄('run SYNK safety tests', `##[error]${멈춤주석}`), 줄('Post Run actions/checkout@v5', 'Post job cleanup.')].join('\n');
+  const { sh, 부름 } = 끊김가짜([산취소(6, 37, '2026-12-23T05:37:00Z'), run(5, 'success', '2026-12-23T05:00:00Z')], { 통째로그, 로그글: '' });
+  const r = ci.지금읽기({ sh, 파일들: [] });
+  const [w] = r.워크플로;
+  assert.deepEqual([w.자세히.시험.map((t) => t.위치), w.자세히.단계], [['tests/지면폰트.test.js:356'], ['run SYNK safety tests']]);
+  assert.deepEqual(w.자세히.실패식별자, [ci.시간한도식별자, ci.시험식별자(w.자세히.시험[0])]);
+  assert.match(ci.상태글(r), /시간 한도 30분에 걸려[^]*깨진 시험: tests\/지면폰트\.test\.js:356/);
+  assert.equal(부름.filter((c) => c.endsWith('--log')).length, 1);
+  assert.equal(부름.filter((c) => c.endsWith('--log-failed')).length, 0, '끊긴 run의 --log-failed는 빈 글이라 받지 않는다');
+});
+
+test('알림 — 한도에 끊기면 한 번 알리고 또 끊겨도 조용하며, 까닭을 못 읽으면 초록으로 바꾸지 않고, 풀리면 그때를 바로 적는다(12-23)', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ci빨간불-'));
+  try {
+    const 환경 = { SYNK_TG_DRYRUN_DIR: path.join(방, 'tg'), SYNK_CI빨간불_상태: path.join(방, '상태.json') };
+    const 초록 = run(5, 'success', '2026-12-23T05:00:00Z'), 첫 = 산취소(6, 37, '2026-12-23T05:37:00Z'), 둘 = 산취소(7, 40, '2026-12-23T06:20:00Z');
+    const 회차 = (runs, 시각, 덧) => ci.알림({ sh: 끊김가짜(runs, 덧).sh, 파일들: [], 환경, 지금ms: Date.parse(시각) });
+    const 상태 = () => JSON.parse(fs.readFileSync(환경.SYNK_CI빨간불_상태, 'utf8')).워크플로['syntax-check'];
+    assert.match(회차([첫, 초록], '2026-12-23T06:20:00Z').글, /빨개졌습니다[^]*시간 한도 30분에 걸려/);
+    assert.equal(회차([둘, 첫, 초록], '2026-12-23T07:05:00Z').결과, '바뀐 것 없음');
+    assert.deepEqual([상태().상태, 상태().최신run, 상태().회수], ['빨강', 7, 2]);
+
+    for (const 덧 of [{ 주석: () => null }, { jobs: () => null }]) {
+      const 못읽음 = 회차([둘, 첫, 초록], '2026-12-23T07:06:00Z', 덧);
+      assert.equal(못읽음.글, null, '앞 초록만 보고 「다시 초록」이라 하지 않는다');
+      assert.deepEqual([상태().상태, 상태().최신run], ['빨강', 7]);
+    }
+    const 옆초록 = run(9, 'success', '2026-12-23T07:00:00Z', { workflowName: 'windows-stage' });
+    const 모름 = ci.지금읽기({ sh: 끊김가짜([옆초록, 둘, 첫, 초록], { 주석: () => null }).sh, 파일들: [] });
+    assert.equal(모름.상태, '모름', '다른 워크플로가 초록이어도 모두 초록이라 하지 않는다');
+    assert.match(ci.상태글(모름), /^master CI 모름 — windows-stage ✓\n• syntax-check: 모름 — 취소된 run \d이 작업 한도에 끊긴 것인지 GitHub에서 못 읽었다\(HTTP 502: Server Error\)/);
+
+    const 풀림 = 회차([run(9, 'success', '2026-12-23T07:40:00Z'), run(8, 'success', '2026-12-23T07:10:00Z'), 둘, 첫, 초록], '2026-12-23T08:00:00Z');
+    assert.match(풀림.글, /다시 초록 — 빨간 시간 1시간 33분/, '풀린 때는 끊긴 run 바로 뒤의 초록(07:10)이다 — 그보다 앞선 05:00도, 나중의 07:40도 아니다');
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('빠른상태 — push 때도 한도에 끊긴 run을 경고하고, 보통 취소와 까닭을 못 읽은 것은 경고하지 않으며 로그는 받지 않는다(12-23)', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ci빨간불-'));
+  try {
+    const 보기 = (덧, 시계) => { const g = 끊김가짜([산취소(6, 37, '2026-12-23T05:37:00Z'), run(5, 'success', '2026-12-23T05:00:00Z')], 덧);
+      return [ci.빠른경고글(ci.빠른상태({ sh: g.sh, 환경: { SYNK_CI빨간불_상태: path.join(방, '상태.json') }, 시계 })), g.부름]; };
+    const [글, 부름] = 보기();
+    assert.match(글, /⚠ master CI 빨강 — syntax-check 12-23 14:37부터 1회 · 첫 빨강 0006aaaaa/);
+    assert.ok(!부름.some((c) => c.includes('--log')));
+    assert.equal(보기({ jobs: () => [] })[0], null);
+    assert.equal(보기({ 주석: () => null })[0], null);
+    // 목록을 읽는 데 29초가 걸렸으면, 취소의 까닭까지 묻느라 push를 더 붙잡지 않는다
+    let 흐른ms = 0;
+    보기({ 부를때: (cmd, args) => { if (cmd === 'gh') 흐른ms += args[1] === 'list' ? 29000 : 19000; } }, () => 흐른ms);
+    assert.ok(흐른ms <= 30000, `${흐른ms / 1000}초`);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('한 시간이 넘는 한도도 분으로 읽고, 한도에 끊긴 작업이 여럿 가운데 하나여도 그 작업만 깨진 것으로 센다(12-23)', () => {
+  const jobs = [{ name: '빠른 작업', databaseId: 1, conclusion: 'success', steps: [{ name: 's', conclusion: 'success' }] }, { ...끊긴jobs(6)[0], name: '느린 작업' }, { ...끊긴jobs(6)[0], name: '못 읽은 작업', databaseId: 2 }];
+  for (const 글 of ['The job has exceeded the maximum execution time of 1h30m0s', 'The job running on runner GitHub Actions 2 has exceeded the maximum execution time of 90 minutes.']) {
+    const { sh } = 끊김가짜([산취소(6, 95, '2026-12-23T05:37:00Z')], { jobs: () => jobs, 주석: (작업) => (작업 === 60 ? [글] : null) });
+    const [w] = ci.지금읽기({ sh, 파일들: [] }).워크플로;
+    assert.equal(w.자세히?.시간한도, 90, 글);
+    assert.deepEqual(w.작업별.작업.map((x) => [x.이름, x.회수, x.자세히.시간한도]), [['느린 작업', 1, 90]]);
+    assert.equal(w.못읽은취소, undefined, '한 작업이 끊긴 것을 알면 그 run은 못 읽은 것이 아니다');
+  }
+});
+
+test('가릴 자료가 빠진 답은 보통 취소로 보지 않는다 — 작업 목록이 없으면 모름으로 두고, 시각이 없으면 작업을 보고 가린다(12-23)', () => {
+  const 초록 = run(5, 'success', '2026-12-23T05:00:00Z');
+  const { sh } = 끊김가짜([산취소(6, 37, '2026-12-23T05:37:00Z'), 초록]);
+  const 빈답 = ci.지금읽기({ sh: (cmd, args) => (args.includes('jobs') ? { ok: true, out: '{"jobs":null}' } : sh(cmd, args)), 파일들: [] });
+  assert.equal(빈답.상태, '모름');
+  assert.match(ci.상태글(빈답), /못 읽었다\(gh 출력에 작업 목록이 없다\)/);
+  const 시각없음 = ci.지금읽기({ sh: 끊김가짜([run(6, 'cancelled', '2026-12-23T05:37:00Z', { startedAt: undefined }), 초록]).sh, 파일들: [] });
+  assert.deepEqual([시각없음.상태, 시각없음.워크플로[0].자세히.시간한도], ['빨강', 30]);
+});
+
+/** 워크플로 글에서 작업의 시간 한도(분)들 — steps 안의 것은 뺀다(단계가 한도에 닿으면 취소가 아니라 실패로 끝난다). 숫자가 아니면 NaN. */
+const 작업한도들 = (글) => {
+  let 단계칸 = -1;
+  return 글.split(/\r?\n/).flatMap((줄) => {
+    const m = /^( *)(- +)?["']?([\w-]+)["']?\s*:\s*([^#]*)/.exec(줄);
+    if (!m) return [];
+    const 칸 = m[1].length;
+    if (단계칸 >= 칸 && !m[2]) 단계칸 = -1;
+    if (단계칸 < 0 && m[3] === 'steps') 단계칸 = 칸;
+    return 단계칸 < 0 && m[3] === 'timeout-minutes' ? [Number(m[4])] : [];
+  });
+};
+
+test('끊긴 run을 찾는 문턱은 어느 워크플로의 작업 한도보다도 길지 않다 — 더 짧은 한도가 생기면 끊김최소ms를 줄인다(12-23)', () => {
+  const 보기 = 'jobs:\n  a:\n   timeout-minutes: 5\n   steps:\n   - run: x\n     timeout-minutes: 2\n  b:\n      steps:\n        - run: y\n          timeout-minutes: 1\n      timeout-minutes : 7 # 까닭\n';
+  assert.deepEqual(작업한도들(보기), [5, 7], '들여쓰기와 빈칸이 달라도 작업 한도만 찾는다');
+  const 폴더 = path.join(__dirname, '..', '.github', 'workflows');
+  const 한도들 = fs.readdirSync(폴더).filter((f) => /\.ya?ml$/.test(f)).flatMap((f) => 작업한도들(fs.readFileSync(path.join(폴더, f), 'utf8')).map((분) => ({ f, 분 })));
+  assert.ok(한도들.some((x) => x.f === 'syntax-check.yml'), '작업 한도 줄을 못 찾았다');
+  assert.ok(ci.끊김최소ms > 0);
+  assert.deepEqual(한도들.filter((x) => !(x.분 * 60e3 >= ci.끊김최소ms)), []);
 });

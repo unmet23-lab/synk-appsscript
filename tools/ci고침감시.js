@@ -16,6 +16,8 @@
  *
  * 맡기는 조건: 워크플로마다 취소 · 건너뜀을 뺀 끝난 실행의 최신 둘(만든 때 차례)이 모두 빨강이고, 그 둘에서 같은 시험(파일과 이름)이 깨졌다.
  *   시험 이름이 없는 실패는 깨진 단계 이름으로 견준다. 한 번만 깨진 시험은 그새 고쳐졌거나 우연일 수 있어 다음 실행을 기다린다.
+ *   작업의 시간 한도에 걸려 끊긴 실행은 GitHub가 취소로 적어도 빨강이다(12-23, tools/ci빨간불.js 끊김까지판정). 이어 끊긴 것을 한 사건으로 맡기고,
+ *   끊기기 전에 깨진 시험은 따로 견준다. 뒤의 시험이 돌지 않은 실행이라 거기 안 보이는 시험을 풀렸다고 닫지 않는다.
  * 되풀이를 막는 규칙:
  *   - 「고침」 · 「이미 풀림」 · 「맡은 곳 있음」 뒤에는 그 기록보다 나중에 만들어진 실행 둘이 또 깨져야 다시 맡긴다(고치기 전 판의 결과로 다시 부르지 않게).
  *   - 맡은 회차가 결과를 적지 못하면 네 시간 뒤 다시 맡긴다. 한 사건에 세 번까지만 맡기고 그다음은 「못 고침」이다.
@@ -107,20 +109,31 @@ function 발췌기(로그) {
   };
 }
 
-/** 빨강 실행 하나에서 깨진 것들 — { 실패: [{ id, 이름, 위치, 발췌 }], 시험수, 미기동 } 또는 { 못읽음 }. */
-function 실행실패(로그결과, 단계읽기) {
+/** 마지막 오류 줄까지의 끝 몇 줄. 통째로 받은 로그의 맨 끝은 뒷정리라 거기서 자르면 멈춘 자리가 안 보인다. */
+function 꼬리글(로그) {
+  const 줄들 = String(로그 || '').replace(/\r/g, '').split('\n');
+  const 끝 = 줄들.findLastIndex((l) => l.includes('##[error]'));
+  return 줄들.slice(0, 끝 < 0 ? undefined : 끝 + 1).slice(-발췌줄).join('\n').slice(-발췌글자);
+}
+
+/** 빨강 실행 하나에서 깨진 것들 — { 실패: [{ id, 이름, 위치, 발췌 }], 시험수, 미기동 } 또는 { 못읽음 }. 끊김 = 시간 한도에 걸린 자리(빨간불.끊긴자리). */
+function 실행실패(로그결과, 단계읽기, 끊김 = null) {
   if (!로그결과 || !로그결과.ok) return { 못읽음: (로그결과 && 로그결과.사유) || '로그를 못 받았다' };
   const 읽음 = 빨간불.실패읽기(로그결과.out, { 상한: Infinity });
-  if (읽음.시험.length) {
-    const 발췌 = 발췌기(로그결과.out);
-    return { 시험수: 읽음.시험.length,
-      실패: 읽음.시험.map((t) => ({ id: 빨간불.시험식별자(t), 이름: t.이름, 위치: t.위치 || null, 발췌: 발췌(t.이름, t.위치) })) };
+  const 발췌 = 읽음.시험.length ? 발췌기(로그결과.out) : null;
+  const 시험들 = 읽음.시험.map((t) => ({ id: 빨간불.시험식별자(t), 이름: t.이름, 위치: t.위치 || null, 발췌: 발췌(t.이름, t.위치) }));
+  if (끊김) {
+    // 다 돌지 못한 실행이다 — 시험수를 0으로 두어 여기 없는 시험을 풀린 것으로 보지 않는다
+    const 이름 = `GitHub 실행이 시간 한도 ${끊김.시간한도}분에 걸려 끊김${끊김.단계.length ? `(단계 「${끊김.단계.join(' · ')}」)` : ''}`;
+    return { 시험수: 0, 실패: [{ id: 빨간불.시간한도식별자, 이름, 위치: null,
+      발췌: `끊긴 실행이라 --log-failed는 빈 글이다. gh run view <번호> --log로 본다.\n${꼬리글(로그결과.out)}` }, ...시험들] };
   }
+  if (시험들.length) return { 시험수: 시험들.length, 실패: 시험들 };
   const 단계 = 단계읽기();
   if (단계.못읽음) return 단계;
   if (단계.미기동) return { 시험수: 0, 미기동: true, 실패: [{ id: 빨간불.미기동식별자, 이름: 'GitHub 실행이 시작하지 못함', 위치: null, 발췌: '' }] };
   if (!단계.단계.length) return { 못읽음: '깨진 시험도 단계도 보이지 않는다' };
-  const 꼬리 = String(로그결과.out || '').replace(/\r/g, '').split('\n').slice(-발췌줄).join('\n').slice(-발췌글자);
+  const 꼬리 = 꼬리글(로그결과.out);
   return { 시험수: 0, 실패: 단계.단계.map((이름) => ({ id: 빨간불.단계식별자(이름), 이름: `단계 「${이름}」`, 위치: null, 발췌: 꼬리 })) };
 }
 
@@ -141,22 +154,27 @@ function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 파일들 = 흐름파�
   const gh = 빨간불.gh실행(sh);
   const 여럿 = (목록, 옵션) => (gh.여럿 ? gh.여럿(목록, 옵션) : 목록.map((a) => gh(a, 옵션)));
   const 목록들 = 여럿(파일들.map((f) => ['run', 'list', '--repo', repo, '--branch', 'master', '--limit', '100', '--workflow', f,
-    '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,headSha,displayTitle,event,url']), { timeout: 30e3, 전체ms: 목록한도ms });
-  const 못본 = [], 흐름들 = [], 재시도 = new Map(); // 같은 실행을 다시 돌리면 번호는 그대로이고 로그만 바뀐다
+    '--json', 'databaseId,attempt,workflowName,status,conclusion,createdAt,startedAt,updatedAt,headSha,displayTitle,event,url']), { timeout: 30e3, 전체ms: 목록한도ms });
+  const 못본 = [], 흐름들 = [], 모든실행 = [], 캐시 = 빨간불.새캐시();
+  const 재시도 = new Map(); // 같은 실행을 다시 돌리면 번호는 그대로이고 로그만 바뀐다
   목록들.forEach((r, i) => {
     let runs = null;
     try { runs = r.ok ? JSON.parse(r.out) : null; } catch { runs = null; }
     if (!Array.isArray(runs)) { 못본.push(`${파일들[i]}: ${r.사유 || '출력이 JSON이 아니다'}`); return; }
     for (const r of runs) if (r.attempt > 1) 재시도.set(r.databaseId, r.attempt);
-    for (const w of 빨간불.판정하기(runs)) {
-      if (w.상태 === '빨강') 흐름들.push({ 워크플로: w.워크플로, 색: '빨강', 첫빨강: w.첫빨강, 첫빨강확실: w.첫빨강확실, 실행들: w.빨강들.slice(0, 2) });
-      else if (w.상태 === '초록') 흐름들.push({ 워크플로: w.워크플로, 색: '초록', 실행들: [w.최신] });
-    }
+    모든실행.push(...runs);
   });
   if (못본.length === 파일들.length) return { 못읽음: 못본[0] };
+  for (const w of 빨간불.끊김까지판정(gh, repo, 모든실행, 캐시, { 마감: Math.min(끝낼때, 시계() + 빨간불.끊김읽기한도ms), 시계 })) {
+    // 견줄 두 실행 사이나 뒤에 한도에 끊긴 것인지 모르는 취소가 있으면 이번에 판정하지 않는다 — 이어 깨졌다고 맡기거나, 초록으로 보고 사건을 닫지 않게
+    const 못 = (w.못읽은취소 || []).find((x) => !w.빨강들?.[1] || x.시각 > w.빨강들[1].시각);
+    if (못) 못본.push(`${w.워크플로}: ${못.이유}`);
+    else if (w.상태 === '빨강') 흐름들.push({ 워크플로: w.워크플로, 색: '빨강', 첫빨강: w.첫빨강, 첫빨강확실: w.첫빨강확실, 실행들: w.빨강들.slice(0, 2) });
+    else if (w.상태 === '초록') 흐름들.push({ 워크플로: w.워크플로, 색: '초록', 실행들: [w.최신] });
+  }
   for (const w of 흐름들) for (const r of w.실행들) r.열쇠 = 재시도.has(r.run) ? `${r.run}.${재시도.get(r.run)}` : String(r.run);
   const 받을 = 흐름들.filter((w) => w.색 === '빨강').flatMap((w) => w.실행들).filter((r) => !앞실행[r.열쇠]);
-  const 로그들 = 여럿(받을.map((r) => ['run', 'view', String(r.run), '--repo', repo, '--log-failed']), { timeout: 읽기한도ms, 전체ms: 읽기한도ms });
+  const 로그들 = 여럿(받을.map((r) => ['run', 'view', String(r.run), '--repo', repo, 빨간불.로그종류(r.run, 캐시)]), { timeout: 읽기한도ms, 전체ms: 읽기한도ms });
   const 새실행 = {};
   받을.forEach(({ run: id, 열쇠 }, i) => {
     const 읽음 = 실행실패(로그들[i], () => {
@@ -166,7 +184,7 @@ function 깃허브읽기({ sh: 원래sh, 앞실행 = {}, 파일들 = 흐름파�
         const jobs = JSON.parse(j.out).jobs || [];
         return { 미기동: 빨간불.미기동인가(jobs), 단계: 빨간불.깨진단계들(jobs) };
       } catch { return { 못읽음: '작업 목록이 JSON이 아니다' }; }
-    });
+    }, 빨간불.끊긴자리(캐시.jobs.get(id)));
     if (읽음.못읽음) 못본.push(`run ${id}: ${읽음.못읽음}`);
     else 새실행[열쇠] = 읽음;
   });

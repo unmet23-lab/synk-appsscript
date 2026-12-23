@@ -14,6 +14,9 @@
  *
  * 읽는 법: `gh run list --branch master`로 워크플로마다 최근 run을 읽는다. 끝난 run 가운데 success는 초록, failure·timed_out·
  *   startup_failure는 빨강이고 cancelled·skipped·neutral은 셈에서 뺀다(새 push가 기다리던 run을 바꿔 끼우면 취소가 난다).
+ *   다만 작업의 시간 한도(timeout-minutes)에 걸려 끊긴 run도 GitHub는 cancelled로 적고, 까닭은 그 작업의 주석에만 남긴다. 그래서 마지막
+ *   초록 뒤의 취소 가운데 오래 산 것은 주석을 읽어 한도로 끊긴 것만 빨강으로 센다(12-23 — syntax-check가 하루에 다섯 번 30분 한도에
+ *   끊겼는데 보통 취소와 섞여 아무도 몰랐다). 끊긴 run은 --log-failed가 비어 있어 로그를 통째로 받고, 끊기기 전에 깨진 시험도 함께 보인다.
  *   빨강이면 마지막 초록 바로 뒤 run의 커밋이 「첫 빨강」이고, 최신 빨강 run의 실패 로그(`--log-failed`)에서 `not ok` 시험·위치와
  *   시험이 찍은 「→」 안내를 뽑는다. 스텝이 하나도 안 돈 run은 「잡이 시작도 못 했다」다(결제·한도 — 원격ci.js 미기동인가).
  *   연속 구간의 빨강 run마다 깨진 작업(job)을 읽어 작업별 횟수를 세고, 깨진 시험·단계는 작업마다 그 작업의 최근 빨강 run에서
@@ -59,6 +62,12 @@ const 알림작업마감ms = 140000;
 const 최소호출ms = 5000;   // 이보다 덜 남았으면 부르지 않고 「모름」
 const 작업자세히상한 = 4;  // 깨진 시험·단계를 따로 읽는 작업 수(횟수가 많은 것부터)
 const 미기동작업 = '(잡 시작 못 함)';
+// 시간 한도로 끊긴 run 가리기(12-23). 가장 짧은 작업 한도보다 일찍 끝난 취소는 한도에 걸린 것일 수 없어 GitHub에 더 묻지 않는다 — 새 push에
+// 밀린 취소는 거의 여기서 걸러진다. 이보다 짧은 작업 한도가 생기면 tests/ci빨간불.test.js가 알려 준다.
+const 끊김최소ms = 10 * 60e3;
+const 끊김읽기한도ms = 20000;
+const 목록읽기한도ms = 30000;
+const 한도주석 = /exceeded the maximum execution time of (?:(\d+)h)?(?:(\d+) ?m)?/; // 「1h30m0s」와 「90 minutes」 두 꼴
 
 // 여럿을 동시에 띄우는 자식 node — 입력 {cwd, 명령들:[[cmd,args]], timeout, 동시}, 출력은 sh와 같은 꼴의 결과 배열(JSON).
 const 동시도우미 = `
@@ -157,7 +166,7 @@ function gh실행(sh) {
 /** master run 목록. 워크플로를 주면 그 워크플로만(자주 도는 워크플로가 드문 워크플로를 창 밖으로 밀지 않게 — 아르곤 10-22 P2). */
 function run목록(gh, repo, 한도 = 창, 워크플로 = null) {
   const r = gh(['run', 'list', '--repo', repo, '--branch', 가지, '--limit', String(한도), ...(워크플로 ? ['--workflow', 워크플로] : []),
-    '--json', 'databaseId,workflowName,status,conclusion,createdAt,headSha,displayTitle,event,url'], { timeout: 30000 });
+    '--json', 'databaseId,workflowName,status,conclusion,createdAt,startedAt,updatedAt,headSha,displayTitle,event,url'], { timeout: 목록읽기한도ms });
   if (!r.ok) return { ok: false, 사유: r.사유 };
   try { return { ok: true, runs: JSON.parse(r.out) }; } catch (e) { return { ok: false, 사유: `gh 출력이 JSON이 아니다 (${e.message})` }; }
 }
@@ -179,12 +188,13 @@ function 워크플로별run(gh, repo, 파일들, 한도 = 50) {
   return { ok: true, runs: 모음 };
 }
 
-/** 워크플로마다 지금 판정 — runs는 gh run list 결과(아무 순서). */
+const 판정할run인가 = (r) => ['push', 'workflow_dispatch', 'schedule', 'workflow_run'].includes(r.event) && !판정밖이름.has(r.workflowName);
+
+/** 워크플로마다 지금 판정 — runs는 gh run list 결과(아무 순서). 시간 한도로 끊긴 run까지 세려면 끊김까지판정을 쓴다. */
 function 판정하기(runs) {
   const 묶음 = new Map();
   for (const r of runs || []) {
-    if (!['push', 'workflow_dispatch', 'schedule', 'workflow_run'].includes(r.event)) continue;
-    if (판정밖이름.has(r.workflowName)) continue;
+    if (!판정할run인가(r)) continue;
     if (!묶음.has(r.workflowName)) 묶음.set(r.workflowName, []);
     묶음.get(r.workflowName).push(r);
   }
@@ -197,9 +207,9 @@ function 판정하기(runs) {
     const 최신 = 끝난[0];
     if (!빨강결론.has(최신.conclusion)) {
       // 다시 초록이 된 때는 지금 초록 줄의 맨 처음 run이다 — 보내기가 밀려 늦게 알려도 빨간 시간이 늘어나지 않게(10-23)
-      let 첫초록 = 최신;
-      for (const r of 끝난) { if (빨강결론.has(r.conclusion)) break; 첫초록 = r; }
-      결과.push({ 워크플로, 상태: '초록', 최신: 요약run(최신), 첫초록: 요약run(첫초록), 도는중 }); continue;
+      const 첫빨강 = 끝난.findIndex((r) => 빨강결론.has(r.conclusion));
+      const 초록들 = 끝난.slice(0, 첫빨강 < 0 ? undefined : 첫빨강).map(요약run);
+      결과.push({ 워크플로, 상태: '초록', 최신: 초록들[0], 첫초록: 초록들[초록들.length - 1], 초록들, 도는중 }); continue;
     }
     let 회수 = 0, 첫 = null, 초록찾음 = false;
     const 빨강들 = []; // 연속 구간의 빨강 run(최신부터) — 작업별로 읽을 때 쓴다
@@ -251,6 +261,7 @@ function 실패읽기(로그, { 상한 = 5 } = {}) {
 const 식별해시 = value => createHash('sha256').update(value).digest('hex');
 const 단계식별자 = 이름 => 식별해시(`step:${이름}`);
 const 미기동식별자 = 식별해시('startup_failure');
+const 시간한도식별자 = 식별해시('timed_out');
 function 줄번호빼기(위치) { return String(위치 || '').replace(/:\d+(?::\d+)?$/, ''); }
 function 시험식별자(t) { return 식별해시(`test:${줄번호빼기(t.위치)}:${t.이름}`); }
 function 실패식별자(w) {
@@ -262,11 +273,19 @@ function 실패식별자(w) {
 }
 
 /** 한 번 읽기 안에서 같은 run의 로그·작업을 두 번 받지 않는다(최신 빨강 run은 알림 식별자와 작업별 자세히가 함께 쓴다). */
-const 새캐시 = () => ({ 로그: new Map(), jobs: new Map(), jobs못읽음: new Map() });
+const 새캐시 = () => ({ 로그: new Map(), jobs: new Map(), jobs못읽음: new Map(), 주석: new Map() });
+
+/** 작업 목록에서 시간 한도에 걸린 자리 — { 시간한도: 분, 단계: [끊긴 단계] } 또는 null. 표시는 한도끊김가리기가 캐시의 작업에 단다. */
+function 끊긴자리(jobs) {
+  const 끊긴 = (jobs || []).filter((job) => job.시간한도);
+  return 끊긴.length ? { 시간한도: 끊긴[0].시간한도, 단계: 깨진단계들(끊긴) } : null;
+}
+/** 끊긴 run에는 「실패한 단계」가 없어 --log-failed가 빈 글이다 — 그때만 로그를 통째로 받는다. */
+const 로그종류 = (runId, 캐시) => (끊긴자리(캐시.jobs.get(runId)) ? '--log' : '--log-failed');
 
 function 실패로그(gh, repo, runId, 캐시, timeout = 60000) {
   if (캐시.로그.has(runId)) return 캐시.로그.get(runId);
-  const r = gh(['run', 'view', String(runId), '--repo', repo, '--log-failed'], { timeout });
+  const r = gh(['run', 'view', String(runId), '--repo', repo, 로그종류(runId, 캐시)], { timeout });
   캐시.로그.set(runId, r);
   return r;
 }
@@ -274,21 +293,33 @@ function 실패로그(gh, repo, runId, 캐시, timeout = 60000) {
 /** run의 작업 목록 — 읽은 것만 캐시에 둔다(못 읽은 것은 다음 쓰임에서 한 번 더 묻는다). */
 function 작업목록(gh, repo, runId, 캐시, timeout = 30000) {
   if (캐시.jobs.has(runId)) return { ok: true, jobs: 캐시.jobs.get(runId) };
-  const j = gh(['run', 'view', String(runId), '--repo', repo, '--json', 'jobs'], { timeout });
-  if (!j.ok) return { ok: false, 사유: j.사유 };
-  let jobs;
-  try { jobs = JSON.parse(j.out).jobs || []; } catch (e) { return { ok: false, 사유: `gh 출력이 JSON이 아니다 (${e.message})` }; }
+  const { jobs, 사유 } = 작업풀기(gh(['run', 'view', String(runId), '--repo', repo, '--json', 'jobs'], { timeout }));
+  if (!jobs) return { ok: false, 사유 };
   캐시.jobs.set(runId, jobs);
   return { ok: true, jobs };
+}
+/** 작업 목록 답을 푼다. 빈 목록은 시작도 못 한 run이라는 뜻이므로, 목록이 없는 답은 빈 목록이 아니라 못 읽은 것이다. */
+function 작업풀기(r) {
+  if (!r.ok) return { 사유: r.사유 };
+  try {
+    const { jobs } = JSON.parse(r.out);
+    return Array.isArray(jobs) ? { jobs } : { 사유: 'gh 출력에 작업 목록이 없다' };
+  } catch (e) { return { 사유: `gh 출력이 JSON이 아니다 (${e.message})` }; }
 }
 
 const 미기동인가 = (jobs) => require('./원격ci.js').미기동인가(jobs);
 const 깨진단계들 = (jobs) => [...new Set(jobs.flatMap((job) => (job.steps || []).filter((s) => 빨강결론.has(s.conclusion)).map((s) => s.name)))].slice(0, 5);
 
+/** 시간 한도로 끊긴 run의 실패. 단계는 로그가 아니라 작업 목록의 끊긴 단계다(통째 로그에는 통과한 단계 이름도 있다). */
+const 끊김자세히 = (읽음, 끊김, 로그) => ({ ...읽음, ...끊김, 실패식별자: [시간한도식별자, ...(읽음.실패식별자 || [])],
+  ...(로그.ok ? {} : { 로그못읽음: 로그.사유 }) });
+
 /** 최신 빨강 run 하나의 실패 — 알림 식별자(실패식별자)가 여기서 나온다. 11-08 작업별 읽기를 더한 뒤에도 그대로 둔다. */
 function 실패자세히(gh, repo, runId, 캐시 = 새캐시()) {
   const 로그 = 실패로그(gh, repo, runId, 캐시);
   const 읽음 = 로그.ok ? 실패읽기(로그.out) : { 시험: [], 시험수: 0, 단계: [] };
+  const 끊김 = 끊긴자리(캐시.jobs.get(runId));
+  if (끊김) return 끊김자세히(읽음, 끊김, 로그);
   if (읽음.시험수) return 읽음;
   const j = 작업목록(gh, repo, runId, 캐시);
   if (j.ok) {
@@ -300,15 +331,16 @@ function 실패자세히(gh, repo, runId, 캐시 = 새캐시()) {
 }
 
 /**
- * 캐시에 없는 run들을 한꺼번에 받는다 — 동시에 부를 수 있으면 gh.여럿으로, 아니면 하나씩(부르기 전마다 남은 시간을 본다).
- * 종류는 'jobs'(작업 목록, 캐시.jobs) · '로그'(--log-failed, 캐시.로그). 시간이 없어 못 부른 run은 캐시에 안 남는다.
+ * 캐시에 없는 것들을 한꺼번에 받는다 — 동시에 부를 수 있으면 gh.여럿으로, 아니면 하나씩(부르기 전마다 남은 시간을 본다).
+ * 종류는 'jobs'(run의 작업 목록) · '로그'(run의 실패 로그) · '주석'(작업의 주석)이고 캐시의 같은 이름 칸에 넣는다. 시간이 없어 못 부른 것은 캐시에 안 남는다.
  */
 function 한꺼번에받기(gh, repo, 종류, ids, 캐시, { 마감, 시계 }) {
-  const 기본ms = 종류 === 'jobs' ? 30000 : 60000;
-  const 인자 = (id) => ['run', 'view', String(id), '--repo', repo, ...(종류 === 'jobs' ? ['--json', 'jobs'] : ['--log-failed'])];
-  const 넣기 = (id, r) => (종류 === 'jobs' ? 작업목록넣기(id, r, 캐시) : 캐시.로그.set(id, r));
+  const 기본ms = 종류 === '로그' ? 60000 : 30000;
+  const 인자 = (id) => (종류 === '주석' ? ['api', `repos/${repo}/check-runs/${id}/annotations?per_page=100`]
+    : ['run', 'view', String(id), '--repo', repo, ...(종류 === 'jobs' ? ['--json', 'jobs'] : [로그종류(id, 캐시)])]);
+  const 넣기 = (id, r) => (종류 === 'jobs' ? 작업목록넣기(id, r, 캐시) : 캐시[종류].set(id, r));
   const 남은 = () => 마감 - 시계();
-  const 받을 = [...new Set(ids)].filter((id) => !(종류 === 'jobs' ? 캐시.jobs : 캐시.로그).has(id));
+  const 받을 = [...new Set(ids)].filter((id) => !캐시[종류].has(id));
   if (!받을.length) return;
   if (gh.여럿) {
     const t = 남은();
@@ -324,10 +356,57 @@ function 한꺼번에받기(gh, repo, 종류, ids, 캐시, { 마감, 시계 }) {
 }
 
 function 작업목록넣기(id, r, 캐시) {
-  if (r.ok) {
-    try { 캐시.jobs.set(id, JSON.parse(r.out).jobs || []); return; } catch (e) { 캐시.jobs못읽음.set(id, `gh 출력이 JSON이 아니다 (${e.message})`); return; }
+  const { jobs, 사유 } = 작업풀기(r);
+  if (jobs) 캐시.jobs.set(id, jobs); else 캐시.jobs못읽음.set(id, 사유);
+}
+
+/** 작업 주석에서 걸린 시간 한도(분) — 한도에 걸린 것이 아니면 0, 주석을 못 읽었으면 null. */
+function 걸린한도(주석) {
+  let 목록 = null;
+  try { 목록 = 주석.ok ? JSON.parse(주석.out) : null; } catch { 목록 = null; }
+  if (!Array.isArray(목록)) return null;
+  const m = 한도주석.exec(목록.map((x) => x.message).join('\n'));
+  return m ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : 0;
+}
+
+/**
+ * 시간 한도로 끊긴 run을 보통 취소와 가려 결론을 timed_out으로 바꾼 목록을 돌려준다(12-23, 까닭은 머리말). 마지막 초록보다 앞선 취소는 지금
+ * 판정을 바꾸지 못해 묻지 않는다. 스텝이 하나도 안 돈 취소는 기다리다 밀린 것이고, 금방 취소된 작업(conditional-qa의 local-coverage는 스스로
+ * 취소한다)은 한도에 닿았을 수 없다. 끊긴 작업에는 캐시에서 시간한도를 달고 결론을 바꿔, 뒤의 읽기가 깨진 작업 · 단계로 본다.
+ * 못읽음은 어느 쪽인지 못 읽은 취소들({ 워크플로, 시각, 이유 })이다.
+ */
+function 한도끊김가리기(gh, repo, runs, 캐시, { 마감, 시계 = Date.now }) {
+  const 초록때 = new Map();
+  for (const r of runs) if (r.conclusion === 'success' && String(r.createdAt) > (초록때.get(r.workflowName) || '')) 초록때.set(r.workflowName, String(r.createdAt));
+  const 볼 = runs.filter((r) => r.status === 'completed' && r.conclusion === 'cancelled' && String(r.createdAt) > (초록때.get(r.workflowName) || '')
+    && !(Date.parse(r.updatedAt) - Date.parse(r.startedAt) < 끊김최소ms));
+  const 돌다취소 = (r) => (캐시.jobs.get(r.databaseId) || []).filter((job) => job.conclusion === 'cancelled' && (job.steps || []).length
+    && !(Date.parse(job.completedAt) - Date.parse(job.startedAt) < 끊김최소ms));
+  한꺼번에받기(gh, repo, 'jobs', 볼.map((r) => r.databaseId), 캐시, { 마감, 시계 });
+  한꺼번에받기(gh, repo, '주석', 볼.flatMap(돌다취소).map((job) => job.databaseId), 캐시, { 마감, 시계 });
+  const 끊긴 = new Set(), 못읽음 = [];
+  for (const r of 볼) {
+    let 못 = 캐시.jobs.has(r.databaseId) ? null : 캐시.jobs못읽음.get(r.databaseId) || '시간 한도';
+    for (const job of 돌다취소(r)) {
+      const 주석 = 캐시.주석.get(job.databaseId), 분 = 걸린한도(주석 || {});
+      if (분 === null) 못 = 주석 ? 주석.사유 || '주석이 JSON이 아니다' : '시간 한도';
+      if (!분) continue;
+      Object.assign(job, { 시간한도: 분, conclusion: 'timed_out', steps: job.steps.map((s) => (s.conclusion === 'cancelled' ? { ...s, conclusion: 'timed_out' } : s)) });
+    }
+    if (끊긴자리(캐시.jobs.get(r.databaseId))) 끊긴.add(r.databaseId);
+    else if (못) 못읽음.push({ 워크플로: r.workflowName, 시각: r.createdAt, 이유: `취소된 run ${r.databaseId}이 작업 한도에 끊긴 것인지 GitHub에서 못 읽었다(${못})` });
   }
-  캐시.jobs못읽음.set(id, r.사유);
+  return { runs: runs.map((r) => (끊긴.has(r.databaseId) ? { ...r, conclusion: 'timed_out' } : r)), 못읽음 };
+}
+
+/** 시간 한도로 끊긴 run까지 센 지금 판정. 어느 쪽인지 못 읽은 취소가 마지막 초록 뒤에 있으면 못읽은취소를 달고, 빨강이 아니면 초록이라 하지 않고 「모름」과 이유를 낸다. */
+function 끊김까지판정(gh, repo, runs, 캐시, 옵션) {
+  const { runs: 가린, 못읽음 } = 한도끊김가리기(gh, repo, runs.filter(판정할run인가), 캐시, 옵션);
+  return 판정하기(가린).map((w) => {
+    const 못읽은취소 = 못읽음.filter((x) => x.워크플로 === w.워크플로);
+    if (!못읽은취소.length) return w;
+    return w.상태 === '빨강' ? { ...w, 못읽은취소 } : { 워크플로: w.워크플로, 상태: '모름', 도는중: w.도는중, 이유: 못읽은취소[0].이유, 못읽은취소 };
+  });
 }
 
 /** 그 run에서 작업 하나의 실패 — 로그는 첫 칸(작업 이름)이 같은 줄만, 시험이 없으면 그 작업의 깨진 단계. 캐시에 받아 둔 것만 읽는다. */
@@ -336,8 +415,10 @@ function 작업실패자세히(runId, 이름, 캐시) {
   const 로그 = 캐시.로그.get(runId) || { ok: false, 사유: '작업 읽기 시간 한도' };
   const 내줄 = 로그.ok ? String(로그.out || '').replace(/\r/g, '').split('\n').filter((l) => l.split('\t')[0].replace(/^\uFEFF/, '') === 이름).join('\n') : '';
   const 읽음 = 실패읽기(내줄);
-  if (읽음.시험수) return 읽음;
   const job = (캐시.jobs.get(runId) || []).find((x) => x.name === 이름);
+  const 끊김 = job && 끊긴자리([job]);
+  if (끊김) return 끊김자세히(읽음, 끊김, 로그);
+  if (읽음.시험수) return 읽음;
   if (job) {
     if (!(job.steps || []).length) return { ...읽음, 미기동: true };
     const 깨진단계 = 깨진단계들([job]);
@@ -388,10 +469,10 @@ function 지금읽기({ sh = 실행기(), 자세히 = true, 작업별 = 자세�
   const gh = gh실행(sh);
   const 목록 = 워크플로별run(gh, repo, 파일들);
   if (!목록.ok) return { 상태: '모름', 이유: `gh로 run을 못 읽었다 — ${목록.사유}`, repo, 워크플로: [] };
-  const 워크플로 = 판정하기(목록.runs);
+  const 워크플로 = 끊김까지판정(gh, repo, 목록.runs, 캐시, { 마감: 시계() + 끊김읽기한도ms, 시계 });
   if (자세히) for (const w of 워크플로) if (w.상태 === '빨강') w.자세히 = 실패자세히(gh, repo, w.최신.run, 캐시);
   if (작업별) 작업별붙이기(gh, repo, 워크플로, 캐시, { 시계, 상한: 작업한도.상한, 마감: 작업한도.ms != null ? 시계() + 작업한도.ms : undefined });
-  const 상태 = 워크플로.some((w) => w.상태 === '빨강') ? '빨강' : 워크플로.some((w) => w.상태 === '초록') ? '초록' : '모름';
+  const 상태 = 워크플로.some((w) => w.상태 === '빨강') ? '빨강' : 워크플로.some((w) => w.상태 === '초록') && !워크플로.some((w) => w.이유) ? '초록' : '모름';
   return { 상태, repo, 확인시각: new Date().toISOString(), 워크플로 };
 }
 
@@ -433,12 +514,16 @@ function 빨강줄(w) {
 function 자세히줄(x, 앞) {
   const 줄 = [];
   if (x.미기동) 줄.push(`${앞}잡이 시작도 못 했다(스텝 0개) — 결제·사용 한도 쪽이다. 시험이 깨진 것이 아니다.`);
+  if (x.시간한도) {
+    줄.push(`${앞}시간 한도 ${x.시간한도}분에 걸려 GitHub가 끊었다 — 끊긴 단계: ${(x.단계 || []).join(' · ') || '모름'}. 그 뒤는 돌지 않아 더 깨졌는지 모른다.`);
+    줄.push(`${앞}  → 멈춰 선 시험이 있는지 먼저 본다. 전체가 느려진 것이면 그 워크플로의 timeout-minutes를 늘린다`);
+  }
   for (const t of x.시험 || []) {
     줄.push(`${앞}깨진 시험: ${t.위치 || '(위치 모름)'} — ${t.이름.slice(0, 120)}`);
     for (const a of t.안내 || []) 줄.push(`${앞}  → ${a}`);
   }
   if ((x.시험수 || 0) > (x.시험 || []).length) 줄.push(`${앞}…깨진 시험 모두 ${x.시험수}개`);
-  if (!(x.시험 || []).length && !x.미기동 && (x.단계 || []).length) 줄.push(`${앞}깨진 단계: ${x.단계.join(' · ')}`);
+  if (!(x.시험 || []).length && !x.미기동 && !x.시간한도 && (x.단계 || []).length) 줄.push(`${앞}깨진 단계: ${x.단계.join(' · ')}`);
   if (x.로그못읽음) 줄.push(`${앞}실패 로그를 못 읽었다 — ${x.로그못읽음}`);
   return 줄;
 }
@@ -462,9 +547,10 @@ function 작업줄(작업) {
 function 상태글(r) {
   if (r.상태 === '모름' && !r.워크플로.length) return `CI 상태 모름 — ${r.이유}`;
   const 빨강 = r.워크플로.filter((w) => w.상태 === '빨강');
-  const 머리 = 빨강.length ? `🔴 master CI 빨강 (${빨강.map((w) => w.워크플로).join(' · ')})` : `master CI 초록 — ${r.워크플로.filter((w) => w.상태 === '초록').map((w) => `${w.워크플로} ✓`).join(' · ')}`;
+  const 머리 = 빨강.length ? `🔴 master CI 빨강 (${빨강.map((w) => w.워크플로).join(' · ')})` : `master CI ${r.상태} — ${r.워크플로.filter((w) => w.상태 === '초록').map((w) => `${w.워크플로} ✓`).join(' · ')}`;
   const 줄 = [머리];
   for (const w of 빨강) 줄.push(...빨강줄(w));
+  for (const w of r.워크플로) if (w.이유) 줄.push(`• ${w.워크플로}: 모름 — ${w.이유}`);
   const 도는 = r.워크플로.reduce((n, w) => n + (w.도는중 || 0), 0);
   if (도는) 줄.push(`(지금 도는·기다리는 run ${도는}개 — 결과는 그 뒤에 바뀔 수 있다)`);
   return 줄.join('\n');
@@ -533,7 +619,9 @@ function 알림계획(앞, 지금, 지금ms = Date.now()) {
   if (풀림.length) {
     if (줄.length) 줄.push('');
     for (const { w, o } of 풀림) {
-      const 풀린때 = (w.첫초록 || w.최신).시각;
+      // 시간 한도로 끊긴 run은 초록이 된 뒤에 다시 가리지 않아 초록 줄이 그보다 앞까지 이어진다 — 적어 둔 마지막 빨강 뒤의 첫 초록을 쓴다
+      const 뒤초록 = (w.초록들 || []).filter((r) => !(Date.parse(r.시각) <= Date.parse(o.최신시각)));
+      const 풀린때 = (뒤초록[뒤초록.length - 1] || w.최신).시각;
       줄.push(`✅ master ${w.워크플로} 다시 초록 — 빨간 시간 ${동안(Date.parse(풀린때) - Date.parse(o.첫빨강시각))} (${때(o.첫빨강시각)} → ${때(풀린때)})`);
     }
   }
@@ -611,8 +699,8 @@ function 알림({ sh = 실행기(), 환경 = process.env, 보내는일 = null, �
   return { 결과: 글 ? '보냄' : '바뀐 것 없음', 글, 지금: 지금.상태, 상태파일: 파일, ...(보냄 ? { 방법: 보냄.method } : {}) };
 }
 
-/** 바로올리기가 push 때 부른다 — 상태 파일이 10분 안이면 그대로, 아니면 run 목록 한 번만(로그는 안 받는다). 못 읽으면 null. */
-function 빠른상태({ sh = 실행기(), 환경 = process.env, 지금ms = Date.now() } = {}) {
+/** 바로올리기가 push 때 부른다 — 상태 파일이 10분 안이면 그대로, 아니면 run 목록 한 번과 오래 산 취소의 까닭만(로그는 안 받는다). 못 읽으면 null. */
+function 빠른상태({ sh = 실행기(), 환경 = process.env, 지금ms = Date.now(), 시계 = Date.now } = {}) {
   try {
     const 파일 = 상태파일(sh, 환경);
     const 앞 = 파일 && 상태읽기(파일);
@@ -623,9 +711,11 @@ function 빠른상태({ sh = 실행기(), 환경 = process.env, 지금ms = Date.
     }
     const repo = 저장소이름(sh);
     if (!repo) return null;
-    const 목록 = run목록(gh실행(sh), repo, 40);
+    const gh = gh실행(sh);
+    const 끝 = 시계() + 목록읽기한도ms; // 목록과 취소의 까닭을 합쳐 이 안에서만 읽는다 — push를 더 붙잡지 않게
+    const 목록 = run목록(gh, repo, 40);
     if (!목록.ok) return null;
-    const 빨강 = 판정하기(목록.runs).filter((w) => w.상태 === '빨강')
+    const 빨강 = 끊김까지판정(gh, repo, 목록.runs, 새캐시(), { 마감: Math.min(끝, 시계() + 끊김읽기한도ms), 시계 }).filter((w) => w.상태 === '빨강')
       .map((w) => ({ 워크플로: w.워크플로, 첫빨강시각: w.첫빨강.시각, 첫빨강run: w.첫빨강.run, 첫빨강sha: w.첫빨강.sha, 첫빨강제목: w.첫빨강.제목, 회수: w.회수, 첫빨강확실: w.첫빨강확실 }));
     return { 출처: 'gh', 확인시각: new Date(지금ms).toISOString(), 빨강 };
   } catch { return null; }
@@ -724,4 +814,4 @@ function main(argv = process.argv.slice(2)) {
 if (require.main === module) process.exitCode = main();
 
 module.exports = { 시험진단, 판정하기, 실패읽기, 알림계획, 알림, 지금읽기, 빠른상태, 빠른경고글, 상태글, 저장소이름, 공용git폴더, 예약명령, 예약등록실행, 예약이름, 실행기,
-  gh실행, 시험식별자, 단계식별자, 미기동식별자, 줄번호빼기, 미기동인가, 깨진단계들 };
+  gh실행, 시험식별자, 단계식별자, 미기동식별자, 시간한도식별자, 줄번호빼기, 미기동인가, 깨진단계들, 끊김까지판정, 끊긴자리, 로그종류, 새캐시, 끊김최소ms, 끊김읽기한도ms };

@@ -14,7 +14,7 @@ const 때 = (시) => new Date(Date.UTC(2026, 11, 22, 시)).toISOString(); // 24�
 const 날 = (시) => new Date(때(시));
 const sha = (id) => `${String(id).padStart(4, '0')}${'a'.repeat(36)}`;
 const run = (id, 결론, 시, 흐름 = 'syntax-check') => ({
-  databaseId: id, workflowName: 흐름, status: 결론 ? 'completed' : 'in_progress', conclusion: 결론 || '', createdAt: 때(시),
+  databaseId: id, workflowName: 흐름, status: 결론 ? 'completed' : 'in_progress', conclusion: 결론 || '', createdAt: 때(시), startedAt: 때(시), updatedAt: 때(시),
   headSha: sha(id), displayTitle: `커밋 ${id}`, event: 'push', url: `https://github.com/o/r/actions/runs/${id}`,
 });
 const 로그 = (...이름들) => 이름들.flatMap((이름, i) => [
@@ -25,8 +25,8 @@ const 로그 = (...이름들) => 이름들.flatMap((이름, i) => [
   `check\trun SYNK safety tests\t2026-12-22T01:00:0${i}.0000000Z   ...`,
 ]).join('\n');
 
-/** runs = { 'syntax-check.yml': [run…] }, 로그들 = { run번호: 글 | null(못 받음) }, jobs들 = { run번호: jobs } */
-function 가짜({ runs = {}, 로그들 = {}, jobs들 = {}, 막힘 = false, 조상 = () => true, 받기 = true } = {}) {
+/** runs = { 'syntax-check.yml': [run…] }, 로그들 = { run번호: 글 | null(못 받음) }, jobs들 = { run번호: jobs }, 통째들 = { run번호: --log의 글 }, 주석들 = { 작업번호: [글…] } */
+function 가짜({ runs = {}, 로그들 = {}, jobs들 = {}, 통째들 = {}, 주석들 = {}, 막힘 = false, 조상 = () => true, 받기 = true } = {}) {
   const 부름 = [];
   const sh = (cmd, args) => {
     부름.push([cmd, ...args].join(' '));
@@ -35,7 +35,12 @@ function 가짜({ runs = {}, 로그들 = {}, jobs들 = {}, 막힘 = false, 조�
     if (cmd === 'git' && args[0] === 'merge-base') return 조상(args[2]) ? { ok: true, out: '' } : { ok: false, 사유: 'git 종료 1' };
     if (막힘) return { ok: false, 사유: 'HTTP 502: Server Error' };
     if (args[1] === 'list') return { ok: true, out: JSON.stringify(runs[args[args.indexOf('--workflow') + 1]] || []) };
+    if (args[0] === 'api') {
+      const 글들 = 주석들[/check-runs\/(\d+)\/annotations\?per_page=100$/.exec(args[1])[1]];
+      return 글들 ? { ok: true, out: JSON.stringify(글들.map((message) => ({ message }))) } : { ok: false, 사유: 'HTTP 502' };
+    }
     const id = args[2];
+    if (args.includes('--log')) return 통째들[id] == null ? { ok: false, 사유: '로그를 못 받음' } : { ok: true, out: 통째들[id] };
     if (args.includes('--log-failed')) return 로그들[id] == null ? { ok: false, 사유: '로그를 못 받음' } : { ok: true, out: 로그들[id] };
     if (args.includes('jobs')) return jobs들[id] ? { ok: true, out: JSON.stringify({ jobs: jobs들[id] }) } : { ok: false, 사유: 'HTTP 502' };
     return { ok: false, 사유: `모르는 명령 ${cmd} ${args.join(' ')}` };
@@ -410,4 +415,66 @@ test('사람 없이 올려도 되는 변경: 커밋하거나 스테이징한 것
     쓰기('새.js', 'a'.repeat(300e3));
     assert.match((await 보기()).막힘[0], /글이 아니거나 너무 큰 새 파일/);
   } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
+});
+
+// ── 시간 한도로 끊긴 실행(12-23) — GitHub는 cancelled로 적고 까닭은 작업 주석에만 남긴다 ──
+const 끊김run = (id, 시) => ({ ...run(id, 'cancelled', 시), startedAt: 때(시), updatedAt: new Date(Date.parse(때(시)) + 37 * 60e3).toISOString() });
+/** 끊긴 실행들의 가짜 재료 — 깨진 = { run번호: 끊기기 전에 깨진 시험 이름들 } */
+const 끊김재료 = (runs, 깨진, 덧 = {}) => {
+  const ids = Object.keys(깨진);
+  const 묶음 = (만들기) => Object.fromEntries(ids.map((id) => 만들기(id)));
+  return { runs: { 'syntax-check.yml': runs },
+    jobs들: 묶음((id) => [id, [{ name: 'check', databaseId: Number(id) * 10, conclusion: 'cancelled', steps: [{ name: 'install', conclusion: 'success' }, { name: 'run SYNK safety tests', conclusion: 'cancelled' }] }]]),
+    주석들: 묶음((id) => [Number(id) * 10, ['The job has exceeded the maximum execution time of 30m0s', 'The operation was canceled.']]),
+    통째들: 묶음((id) => [id, ['check\tinstall\t2026-12-22T01:00:00.0000000Z 통과한 단계', 로그(...깨진[id]), 'check\trun SYNK safety tests\t2026-12-22T01:30:00.0000000Z ok 9 - 멈추기 바로 앞 시험',
+      'check\trun SYNK safety tests\t2026-12-22T01:30:00.0000000Z ##[error]The operation was canceled.', ...Array(40).fill('check\tPost job\t2026-12-22T01:30:01.0000000Z 뒷정리')].join('\n')]), ...덧 };
+};
+const 끊김이름 = 'GitHub 실행이 시간 한도 30분에 걸려 끊김(단계 「run SYNK safety tests」)';
+
+test('시간 한도에 이어 두 번 끊기면 한 사건으로 맡기고, 오류 글은 뒷정리가 아니라 멈춘 자리를 보인다', () => {
+  const 둘 = 돌기(빈(), 끊김재료([끊김run(3, 5), 끊김run(2, 4), run(1, 'success', 1)], { 3: [], 2: [] }), 6);
+  assert.deepEqual(이름들(둘), [끊김이름]);
+  const [본] = 감시.볼것(둘.새상태);
+  assert.match(본.오류, /^끊긴 실행이라[^]*--log로 본다\.\n[^]*멈추기 바로 앞 시험[^]*##\[error\]The operation was canceled\.$/);
+  assert.doesNotMatch(본.오류, /뒷정리/);
+
+  const 한번 = 돌기(빈(), 끊김재료([끊김run(3, 5), run(1, 'success', 1)], { 3: [] }), 6);
+  assert.deepEqual([한번.맡길, 한번.첫깨짐], [[], [끊김이름]]);
+  // 끊김 뒤에 끝까지 돈 초록이 오면 닫는다
+  const 풀림 = 돌기(둘.새상태, { runs: { 'syntax-check.yml': [run(4, 'success', 7), 끊김run(3, 5), 끊김run(2, 4)] } }, 8).새상태;
+  assert.ok(Object.values(풀림.사건)[0].닫힘);
+});
+
+test('끊긴 실행에 안 보이는 시험은 풀렸다고 닫지 않고, 끊기기 전에 깨진 시험은 보통 실패와 같은 시험으로 견준다', () => {
+  const 처음 = 돌기(빈(), 빨강둘(), 3).새상태;
+  const 뒤 = 돌기(처음, 끊김재료([끊김run(4, 6), 끊김run(3, 5), run(2, 'failure', 2)], { 4: [], 3: [] }), 7);
+  const 가 = Object.values(뒤.새상태.사건).find((e) => e.이름 === '가');
+  assert.deepEqual([가.닫힘, 가.지금깨짐], [null, true], '뒤의 시험은 돌지 않았다');
+  assert.deepEqual(이름들(뒤), [끊김이름]);
+
+  const 재료 = 끊김재료([끊김run(3, 5), run(2, 'failure', 4), run(1, 'success', 1)], { 3: ['가'] }, { 로그들: { 2: 로그('가') } });
+  const 견줌 = 돌기(빈(), 재료, 6);
+  assert.deepEqual([이름들(견줌), 견줌.첫깨짐], [['가'], [끊김이름]]);
+});
+
+test('견줄 두 실행 사이의 취소가 한도에 끊긴 것인지 모르면 이번에는 맡기지 않고, 두 실행보다 앞선 취소면 그대로 맡긴다', () => {
+  const 준 = (취소때) => ({ runs: { 'syntax-check.yml': [run(4, 'failure', 8), run(3, 'failure', 4), 끊김run(9, 취소때), run(1, 'success', 1)] }, 로그들: { 4: 로그('가'), 3: 로그('가') } });
+  const 사이 = 돌기(빈(), 준(6), 9);
+  assert.deepEqual([사이.맡길, Object.keys(사이.새상태.사건)], [[], []]);
+  assert.match(사이.새상태.못읽음.까닭, /syntax-check: 취소된 run 9이 작업 한도에 끊긴 것인지 GitHub에서 못 읽었다/);
+  const 앞 = 돌기(빈(), 준(2), 9);
+  assert.deepEqual([이름들(앞), 앞.새상태.못읽음], [['가'], undefined]);
+});
+
+test('한도에 끊긴 것인지 못 읽은 워크플로는 초록으로 보지 않고 못 읽은 것으로 세며, 보통 취소는 앞 초록 그대로 본다', () => {
+  const 처음 = 돌기(빈(), 빨강둘(), 3).새상태;
+  const runs = [끊김run(4, 6), run(3, 'success', 5), run(2, 'failure', 2)];
+  for (const 덧 of [{ 주석들: {} }, { jobs들: {} }]) {
+    const 못 = 돌기(처음, 끊김재료(runs, { 4: [] }, 덧), 7).새상태;
+    assert.equal(Object.values(못.사건)[0].닫힘, null);
+    assert.match(못.못읽음.까닭, /syntax-check: 취소된 run 4이 작업 한도에 끊긴 것인지 GitHub에서 못 읽었다/);
+  }
+  const 보통 = 돌기(처음, 끊김재료(runs, { 4: [] }, { 주석들: { 40: ['The operation was canceled.'] } }), 7).새상태;
+  assert.ok(Object.values(보통.사건)[0].닫힘);
+  assert.equal(보통.못읽음, undefined);
 });
