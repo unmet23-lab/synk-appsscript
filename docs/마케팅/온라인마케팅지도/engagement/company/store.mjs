@@ -49,9 +49,14 @@ const FILTERABLE={
   pathCaseIntake:['synkUserId'],
 };
 // 답글함(1만 5천 줄)과 답장 시도는 여러 작업이 15초마다 통째로 훑는다. 부를 때마다 SQLite가 모두 읽어 정렬하고 다시 푸는 동안
-// 앱이 1초 가까이 멈춰 모든 화면이 기다렸다(2026-12-22). 이 두 종류만 얼린 줄을 메모리에 한 벌 들고 있는다.
-const VIEWED=new Set(['socialInbox','socialReplyAttempts']);
+// 앱이 1초 가까이 멈춰 모든 화면이 기다렸다(2026-12-22). 이 종류들만 얼린 줄을 메모리에 한 벌 들고 있는다.
+// 뒤에 적은 것은 들고 있을 때 빼는 칸이다. 게시 링크 확인은 줄마다 지난 결과 50개(history)가 붙어 모두 16MB인데, 화면은 마지막 결과만
+// 쓴다. 종 알림과 자동화 상태가 부를 때마다 이것을 두 번씩 풀어 1.8초 멈췄다(2026-12-23). 이력이 필요한 곳은 get으로 읽는다.
+// 게시물 성과 기록(6.5MB)은 매분 도는 두 일이 같은 순간에 따로 통째로 읽었다.
+const VIEWED=new Map([['socialInbox',[]],['socialReplyAttempts',[]],['publicationLinkChecks',['history']],['postPerformanceEntries',[]]]);
+export const VIEWED_KINDS=[...VIEWED.keys()];
 const freeze=value=>{if(value&&typeof value==='object'){for(const key in value)freeze(value[key]);Object.freeze(value);}return value;};
+const viewed=(kind,text)=>{const row=JSON.parse(text);for(const field of VIEWED.get(kind))delete row[field];return freeze(row);};
 export class Store {
   #statements=new Map();
   #statement(sql){let prepared=this.#statements.get(sql);if(!prepared){prepared=this.db.prepare(sql);this.#statements.set(sql,prepared);}return prepared;}
@@ -87,24 +92,27 @@ export class Store {
   get(kind,id) { if(id==null)return null;const scope=this.#scope,key=scope&&kind+'\u0000'+id;if(scope?.get.has(key)){const body=scope.get.get(key);return body==null?null:JSON.parse(body);}const row=this.#statement('SELECT body FROM documents WHERE kind=? AND id=?').get(kind,id);if(scope)scope.get.set(key,row?row.body:null);return row?JSON.parse(row.body):null; }
   all(kind) { const scope=this.#scope;if(scope?.all.has(kind))return scope.all.get(kind).map(body=>JSON.parse(body));const rows=this.#statement('SELECT body FROM documents WHERE kind=? ORDER BY rowid').all(kind);if(scope)scope.all.set(kind,rows.map(x=>x.body));return rows.map(x=>JSON.parse(x.body)); }
   put(kind,id,body) { this.#forget();this.#bump(kind);const text=JSON.stringify(body);this.#statement('INSERT INTO documents(kind,id,body) VALUES (?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body').run(kind,id,text);this.#see(kind,id,text);return body; }
-  // view(kind): all(kind)와 같은 줄을 같은 차례로 주지만 SQLite를 다시 읽지 않는다. 받은 줄은 모두가 함께 쓰는 얼린 객체라 고칠 수 없다.
+  // view(kind): all(kind)와 같은 줄을 같은 차례로 주지만(VIEWED에 적은 칸은 빼고) SQLite를 다시 읽지 않는다. viewOne은 그 가운데 한 줄, viewMany는 한 시점의 여러 줄(id → 줄, 없는 줄은 뺀다)이다. 받은 줄은 모두가 함께 쓰는 얼린 객체라 고칠 수 없다.
   // 고쳐서 저장할 줄은 get으로 새로 읽거나 {...row}로 옮겨 쓴다. put과 remove가 그 줄만 바꾸고, 되돌린 거래가 손댄 종류와
-  // 다른 연결이 DB를 바꾼 때(data_version)는 버리고 다음에 새로 읽는다. db로 documents를 직접 고치는 코드는 이 두 종류를 건드리지 않는다.
+  // 다른 연결이 DB를 바꾼 때(data_version)는 버리고 다음에 새로 읽는다. db로 documents를 직접 고치는 코드는 이 종류들을 건드리지 않는다.
   #views=new Map();
   #viewVersion=null;
   #touched=null;
-  #see(kind,id,text){const rows=this.#views.get(kind);if(!rows)return;this.#touched?.add(kind);if(text===undefined)rows.delete(String(id));else rows.set(String(id),freeze(JSON.parse(text)));}
-  view(kind){
+  #see(kind,id,text){const rows=this.#views.get(kind);if(!rows)return;this.#touched?.add(kind);if(text===undefined)rows.delete(String(id));else rows.set(String(id),viewed(kind,text));}
+  #viewRows(kind){
     if(!VIEWED.has(kind))throw new Error('메모리에 들고 있는 종류가 아니에요: '+kind);
     const version=this.#statement('PRAGMA data_version').get().data_version;
     if(version!==this.#viewVersion){this.#views.clear();this.#viewVersion=version;}
     let rows=this.#views.get(kind);
     if(!rows){
-      rows=new Map(this.#statement('SELECT id,body FROM documents WHERE kind=? ORDER BY rowid').all(kind).map(row=>[row.id,freeze(JSON.parse(row.body))]));
+      rows=new Map(this.#statement('SELECT id,body FROM documents WHERE kind=? ORDER BY rowid').all(kind).map(row=>[row.id,viewed(kind,row.body)]));
       this.#views.set(kind,rows);this.#touched?.add(kind);
     }
-    return [...rows.values()];
+    return rows;
   }
+  view(kind){return [...this.#viewRows(kind).values()];}
+  viewOne(kind,id){return id==null?null:this.#viewRows(kind).get(String(id))??null;}
+  viewMany(kind,ids){const rows=this.#viewRows(kind),found=new Map();for(const id of ids){const row=id==null?null:rows.get(String(id));if(row)found.set(id,row);}return found;}
   // Filter in SQLite and keep insertion order. Only the matched document bodies are parsed here.
   allWhere(kind,field,values,{present}={}) {if(!FILTERABLE[kind]?.includes(field))throw new Error('색인 또는 필터 조회에 등록되지 않은 항목이에요: '+kind+'.'+field);if(present!==undefined&&!/^[A-Za-z][A-Za-z0-9]*$/.test(present))throw new Error('조회 항목 이름을 확인해 주세요.');
     const list=[...new Set((Array.isArray(values)?values:[values]).filter(v=>v!=null).map(String))];if(!list.length)return [];

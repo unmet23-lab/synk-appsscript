@@ -113,11 +113,11 @@ function checkedPosts(f,count){
 }
 
 test('fresh post scans read the history once and never assemble analytics or decrypt channel credentials',async t=>{
-  const f=fixture(t);checkedPosts(f,100);let postReads=0;
-  const all=f.store.all.bind(f.store);f.store.all=kind=>{if(kind==='postPerformanceEntries')postReads++;return all(kind);};
+  const f=fixture(t);checkedPosts(f,100);const postReads={all:0,view:0};
+  for(const read of ['all','view']){const real=f.store[read].bind(f.store);f.store[read]=kind=>{if(kind==='postPerformanceEntries')postReads[read]++;return real(kind);};}
   f.store.secret=()=>{throw Error('Link checks do not need credentials');};
   assert.deepEqual(await f.service.scanDue(),{checked:0,skipped:100,failed:0});
-  assert.equal(postReads,1);assert.equal(f.calls.length,0);
+  assert.deepEqual(postReads,{all:0,view:1});assert.equal(f.calls.length,0);
 });
 
 test('fresh-only scans yield to requests and honor cancellation before the next batch',async t=>{

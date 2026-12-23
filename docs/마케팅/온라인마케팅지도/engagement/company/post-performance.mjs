@@ -280,17 +280,13 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
     const safe = withoutLease(checkpoint), plan = windowPlan(row, checkpoint);
     return plan ? { ...safe, window: withoutLease(plan) } : safe;
   }
-  // Process-local snapshot of immutable postPerformanceEntries rows keyed by store generation + SQLite data_version.
-  // Reads directly from SQLite on miss (bypassing store.readScope) and commits only when generation + data_version
-  // match before and after the read, so stale readScope JSON or concurrent external commits cannot poison the cache.
+  // 게시물 성과 기록 전체(6.5MB). 저장소가 메모리에 든 얼린 줄을 쓰므로 부를 때마다 SQLite를 다시 읽고 풀지 않는다(store.mjs view).
+  // 받은 줄은 고칠 수 없다. 저장할 때는 {...row}로 옮겨 쓴다.
+  function allRows() { return typeof store.view === 'function' ? store.view(KIND) : store.all(KIND); }
+  // Process-local newest-first snapshot of the immutable rows, keyed by store generation + SQLite data_version.
+  // The version is read before the rows, so an external commit in between only causes one extra rebuild, never a stale hit.
   // Never caches permissions or user projections; every caller still evaluates currentUser and live channels.
-  let entriesCache = null, dataVersionStmt = null, allEntriesStmt = null;
-  function freezeDeep(value) {
-    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-    Object.freeze(value);
-    for (const child of Object.values(value)) freezeDeep(child);
-    return value;
-  }
+  let entriesCache = null, dataVersionStmt = null;
   function entriesVersion() {
     if (typeof store.generation !== 'function') return null;
     if (!store.db || typeof store.db.prepare !== 'function' || store.db.isTransaction) return null;
@@ -298,23 +294,11 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
     return `${store.generation(KIND)}:${dataVersionStmt.get().data_version}`;
   }
   function allEntriesSnapshot() {
-    const vBefore = entriesVersion();
-    if (vBefore && entriesCache?.version === vBefore) return entriesCache;
-    if (vBefore) {
-      if (!allEntriesStmt) allEntriesStmt = store.db.prepare('SELECT body FROM documents WHERE kind=? ORDER BY rowid');
-      const rawRows = allEntriesStmt.all(KIND);
-      const vAfter = entriesVersion();
-      const rows = rawRows.map(x => JSON.parse(x.body)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-      const byId = new Map(rows.map(row => [row.id, row]));
-      if (vAfter && vAfter === vBefore) {
-        for (const row of rows) freezeDeep(row);
-        entriesCache = { version: vAfter, rows, byId };
-        return entriesCache;
-      }
-      return { version: null, rows, byId };
-    }
-    const rows = store.all(KIND).slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-    return { version: null, rows, byId: new Map(rows.map(row => [row.id, row])) };
+    const version = entriesVersion();
+    if (version && entriesCache?.version === version) return entriesCache;
+    const rows = allRows().slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)), snapshot = { version, rows, byId: new Map(rows.map(row => [row.id, row])) };
+    if (version) entriesCache = snapshot;
+    return snapshot;
   }
   function cachedEntryById(id) {
     const version = entriesVersion();
@@ -406,7 +390,7 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
         }
         return {row:previous,existing:true};
       }
-      if (store.all(KIND).filter(row => row.channelId === channel.id).length >= 2000) throw fail('이 계정의 게시 기록이 2,000개로 가득 찼어요.', 409);
+      if (allRows().filter(row => row.channelId === channel.id).length >= 2000) throw fail('이 계정의 게시 기록이 2,000개로 가득 찼어요.', 409);
       const row = { id, channelId: channel.id, platform: channel.platform, url: url.canonicalUrl, postIdentity: url.identity, title: cleanText(input.title), publicationPackageId: cleanText(input.publicationPackageId, 100) || null,
         publicationFormat, ...(auto?{origin:'auto'}:verified&&!input.publicationPackageId?{origin:'external'}:{}), publishedAt, active: true, createdAt: at, updatedAt: at, createdBy: user.id, checkpoints: [24, 72].map(hours => {
           const dueAt = atPlus(publishedAt, hours * HOUR), closesAt = atPlus(dueAt, WINDOW), missed = at > closesAt;
@@ -490,7 +474,7 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
     const at = stamp(), now = Date.parse(at), since = now - AUTO_TRACK_WINDOW;
     const channels = new Map(store.all('channels').filter(channel => channel.active !== false && channel.hidden !== true && AUTO_TRACK_PLATFORMS.has(channel.platform) && isConnected(channel)).map(channel => [channel.id, channel]));
     if (!channels.size) return summary;
-    const entries = store.all(KIND), known = new Set(entries.map(row => row.id));
+    const entries = allRows(), known = new Set(entries.map(row => row.id));
     // 페이스북 채널마다 기록의 일반 게시물 주소 정체성. 영상 줄의 페이지 게시물 번호(pagePostId)가 피드 글 주소로 이미 기록한 게시물이면 그 영상을 다시 올리지
     // 않는다 — 주소 모양이 달라도(/123/posts/700 · /synk/posts/700) 같은 번호면 같은 게시물이다(11-19 페북 수집기 pagePostId 설계 검토 3 조건 3).
     const postIdentities = new Map();
@@ -524,7 +508,7 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
     const requester = user ? currentUser(user) : null;
     const summary = { checked: 0, recorded: 0, manualRequired: 0, missed: 0, retried: 0, gone: 0, skipped: 0, windowChecked: 0, windowRecorded: 0, windowRetried: 0, windowUnavailable: 0, autoRegistered: discovered?.registered || 0 };
     const initial = stamp(), due = row => row.checkpoints.some(checkpoint => eligible(checkpoint, initial) || windowEligible(windowPlan(row, checkpoint), initial));
-    const candidateChannels = [...new Set(store.all(KIND).filter(row => row.active !== false && (!entryId || row.id === entryId) && (!requester || canWriteChannel(requester, store.get('channels', row.channelId))) && due(row)).map(row => row.channelId))].slice(0, 20);
+    const candidateChannels = [...new Set(allRows().filter(row => row.active !== false && (!entryId || row.id === entryId) && (!requester || canWriteChannel(requester, store.get('channels', row.channelId))) && due(row)).map(row => row.channelId))].slice(0, 20);
     for (const channelId of candidateChannels) {
       if (signal?.aborted) break;
       authorize?.();
@@ -532,7 +516,7 @@ export function createPostPerformanceService({ store, clock = () => new Date().t
         const at = stamp(), lock = store.get(LOCKS, channelId); if (lock?.leaseUntil > at) return null;
         const channel = store.get('channels', channelId), selected = [], windows = [];
         if (requester) channelFor(requester, channelId, true);
-        for (const row of store.all(KIND).filter(row => row.active !== false && row.channelId === channelId && (!entryId || row.id === entryId))) {
+        for (const row of allRows().filter(row => row.active !== false && row.channelId === channelId && (!entryId || row.id === entryId))) {
           let changed = false;
           const checkpoints = row.checkpoints.map(checkpoint => {
             let next = checkpoint;

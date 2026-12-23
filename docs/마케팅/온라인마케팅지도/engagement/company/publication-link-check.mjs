@@ -33,21 +33,16 @@ export function createPublicationLinkCheckService({store,studio,publicationPacka
     return {user,kind:target.kind,id:target.id,url,canCheck,key,fingerprint};
   }
   function view(selected,savedByKey=null){
-    if(!selected.url)return {check:null};const saved=savedByKey?savedByKey.get(selected.key):store.get(KIND,selected.key),valid=saved?.url===selected.url&&saved?.fingerprint===selected.fingerprint?saved:null;
+    if(!selected.url)return {check:null};const saved=savedByKey?savedByKey.get(selected.key):savedRow(selected.key),valid=saved?.url===selected.url&&saved?.fingerprint===selected.fingerprint?saved:null;
     return {check:{kind:selected.kind,id:selected.id,url:selected.url,status:valid?.status||'unchecked',reason:valid?.reason||'not-checked',label:labels[valid?.status]||labels.unchecked,detail:valid?.detail||'이 주소에 아직 접속해 보지 않았어요.',checkedAt:valid?.checkedAt||null,httpStatus:valid?.httpStatus??null,finalUrl:valid?.finalUrl||null,canCheck:selected.canCheck,revision:valid?.revision||0,nextCheckAt:valid?.nextCheckAt||null,cooldownUntil:valid?.cooldownUntil||null}};
   }
   function get(user,target){return view(source(user,target));}
-  let bulkSavedStmt=null;
+  // 마지막 결과만 필요한 읽기. 저장소가 이력을 뺀 줄을 메모리에 들고 있으면 그것을 쓴다(store.mjs VIEWED).
+  function savedRow(key){return typeof store.viewOne==='function'?store.viewOne(KIND,key):store.get(KIND,key);}
   function loadSavedByKey(keys){
+    if(typeof store.viewMany==='function')return store.viewMany(KIND,keys);
     const savedByKey=new Map();
-    if(!keys.length)return savedByKey;
-    const uniqueKeys=[...new Set(keys)];
-    if(uniqueKeys.length<=8||!store.db||typeof store.db.prepare!=='function'||store.db.isTransaction){
-      for(const key of uniqueKeys){const row=store.get(KIND,key);if(row)savedByKey.set(key,row);}
-      return savedByKey;
-    }
-    if(!bulkSavedStmt)bulkSavedStmt=store.db.prepare('SELECT id, body FROM documents WHERE kind=? AND id IN (SELECT value FROM json_each(?))');
-    for(const row of bulkSavedStmt.all(KIND,JSON.stringify(uniqueKeys)))savedByKey.set(row.id,JSON.parse(row.body));
+    for(const key of new Set(keys)){const row=savedRow(key);if(row)savedByKey.set(key,row);}
     return savedByKey;
   }
   function getMany(user,targets){
@@ -119,7 +114,7 @@ export function createPublicationLinkCheckService({store,studio,publicationPacka
       const key=pack.productionId+'|'+pack.versionId+'|'+[...(pack.channels||[])].sort().join(',');if(seen.has(key))continue;seen.add(key);if(!pack.link)continue;
       list.push({target:{kind:'package',id:pack.id},owners:[...new Set([production.assigneeId,production.ownerId].filter(Boolean))]});
     }
-    for(const entry of store.all('postPerformanceEntries'))if(entry.active!==false){const channel=store.get('channels',entry.channelId);if(channel&&channel.active!==false)list.push({target:{kind:'post',id:entry.id},owners:channel.ownerIds||[]});}
+    for(const entry of typeof store.view==='function'?store.view('postPerformanceEntries'):store.all('postPerformanceEntries'))if(entry.active!==false){const channel=store.get('channels',entry.channelId);if(channel&&channel.active!==false)list.push({target:{kind:'post',id:entry.id},owners:channel.ownerIds||[]});}
     return list;
   }
   async function scanWork({signal}={}){

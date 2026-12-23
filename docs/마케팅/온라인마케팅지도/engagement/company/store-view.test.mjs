@@ -52,3 +52,27 @@ test('다른 연결이 DB를 바꾸면 메모리 보기를 새로 읽는다',t=>
 });
 
 test('등록하지 않은 종류는 메모리에 들지 않는다',t=>{const {store}=fixture(t);assert.throws(()=>store.view('runs'),/종류가 아니에요/);});
+
+test('게시 링크 확인은 지난 결과 이력을 뺀 줄만 들고, 이력은 get과 all에 그대로 남는다',t=>{
+  const {store}=fixture(t),LINK='publicationLinkChecks',row=(id,n)=>({id,status:'reachable',revision:n,history:Array.from({length:n},(_,i)=>({revision:i+1}))}),slim=({history,...rest})=>rest;
+  store.put(LINK,'a',row('a',2));assert.deepEqual(store.view(LINK),[slim(row('a',2))]);
+  store.put(LINK,'a',row('a',3));store.put(LINK,'b',row('b',1));assert.deepEqual(store.view(LINK),[slim(row('a',3)),slim(row('b',1))]);
+  assert.equal(store.get(LINK,'a').history.length,3);assert.deepEqual(store.all(LINK),[row('a',3),row('b',1)]);
+  assert.throws(()=>store.transaction(()=>{store.put(LINK,'a',row('a',4));assert.equal(store.viewOne(LINK,'a').revision,4);throw new Error('되돌림');}),/되돌림/);
+  assert.equal(store.viewOne(LINK,'a').revision,3);assert.equal('history' in store.viewOne(LINK,'a'),false);
+});
+
+test('viewOne은 view의 한 줄이고, 없는 줄은 null이다',t=>{
+  const {store}=fixture(t);store.put(KIND,'a',{id:'a'});assert.equal(store.viewOne(KIND,'a'),store.view(KIND)[0]);
+  assert.equal(store.viewOne(KIND,'없음'),null);assert.equal(store.viewOne(KIND,null),null);store.remove(KIND,'a');assert.equal(store.viewOne(KIND,'a'),null);
+  assert.throws(()=>store.viewOne('runs','a'),/종류가 아니에요/);
+});
+
+test('viewMany는 한 시점의 줄들을 준다. 읽는 사이 다른 연결이 고쳐도 앞뒤가 섞이지 않는다',t=>{
+  const {directory,store}=fixture(t);for(const id of ['a','b','c'])store.put(KIND,id,{id,n:1});
+  const other=new DatabaseSync(join(directory,'company.sqlite'));
+  const ids=function*(){yield 'a';other.exec(`UPDATE documents SET body=json_set(body,'$.n',2) WHERE kind='${KIND}'`);yield 'b';yield 'b';yield '없음';yield null;};
+  const found=store.viewMany(KIND,ids());other.close();assert.deepEqual([...found.keys()],['a','b']);assert.deepEqual([...found.values()].map(row=>row.n),[1,1]);
+  assert.deepEqual([...store.viewMany(KIND,['a','b']).values()].map(row=>row.n),[2,2]);
+  assert.throws(()=>store.viewMany('runs',['a']),/종류가 아니에요/);
+});

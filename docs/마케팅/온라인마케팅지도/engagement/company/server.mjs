@@ -8,7 +8,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
+import { Store, VIEWED_KINDS, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
 import {createJsonCompressor,acceptsGzip,compressJsonBody} from './json-compression.mjs';
 import { createClientAddress, createAttemptLimiter, reserveAttempts, createConcurrencyGuard, publicRequestError } from './request-security.mjs';
 import { normalizeChannelUrl, collectChannel, createYoutubeOwnerCache, PLATFORM_CAPABILITIES } from './collectors.mjs';
@@ -4024,8 +4024,8 @@ export function createCompanyApp(options={}) {
         // 판 4 삭제 이어 하기(설계 5-6): 도중에 멈춘 인물 삭제(deleting + pendingUnlink)를 파일 지우기부터 묘비까지 끝낸다(멱등).
         await pulseWorkspaces.resumeDeletions();
         if(mediaCloud&&options.schedule!==false&&!stopRequested)mediaCloud.start();
-        // 답글함을 메모리에 처음 올리는 1~2초를 손님을 받기 전에 치른다.
-        store.view('socialInbox');store.view('socialReplyAttempts');
+        // 메모리에 들고 있을 큰 목록을 처음 올리는 1~2초를 손님을 받기 전에 치른다.
+        for(const kind of VIEWED_KINDS)store.view(kind);
         await listen(server,port,host);
         if(redirectServer)await listen(redirectServer,legacyPort,'127.0.0.1');
         if(channelCollectionEnabled&&options.schedule!==false&&!stopRequested){timer=setInterval(()=>scheduledTick().catch(()=>{}),60000);timer.unref();await scheduledTick();}
