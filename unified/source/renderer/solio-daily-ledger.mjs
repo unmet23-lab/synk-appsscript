@@ -152,7 +152,7 @@ export function mount(ui){
       for(const h of [...r.history].reverse()){
         const show=v=>v==null?'미확인':typeof v==='number'?money(v):v;
         const kind={payment:'입금 총액 기록',deposit:'추가 입금',deliver:'납품',correct:'입금 정정',correctDate:'납품일 정정'};
-        log.append(p((kind[h.op]||'변경')+'  '+new Date(h.at).toLocaleString('ko-KR')+'  '+show(h.before)+' → '+show(h.after)+(h.reason?' / '+h.reason:'')));
+        log.append(p((kind[h.op]||'변경')+'  '+h.date+'  '+show(h.before)+' → '+show(h.after)+(h.reason?' / '+h.reason:'')+'  (기록 '+new Date(h.at).toLocaleString('ko-KR')+')'));
       }
       detail.append(log);
     }

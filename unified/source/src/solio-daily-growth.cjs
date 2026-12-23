@@ -2,6 +2,7 @@
 const {validDay,minute}=require('./solio-order-shop.cjs');
 const orders=require('./solio-studio-orders.cjs');
 const {record}=require('./solio-daily-ledger.cjs');
+const {localDay}=require('./solio-ops-sources.cjs');
 const check=(ok,msg='입력값과 주문 상태를 확인하세요.')=>{if(!ok)throw Error(msg);};
 const DAY=86400000;
 const plus=(d,n)=>new Date(Date.parse(d)+n*DAY).toISOString().slice(0,10);
@@ -135,7 +136,7 @@ function weekly(ctx,data,rows,people,jobs,plans){
   if(follow)add(follow.item+' 견적 회신 확인',follow.id);
   const lost=people.find(p=>p.alerts.length);
   if(lost)add(lost.code+' '+lost.alerts[0],null,'고객');
-  const next=people.find(p=>p.next&&p.next<=plus(ctx.today,6));
+  const next=people.find(p=>p!==lost&&p.next&&p.next<=plus(ctx.today,6));
   if(next)add(next.code+' 재주문 일정 검토',next.id,'고객');
   const review=plans.find(p=>p.usage!=='사용 중');
   if(review)add(review.title+' 고정비 점검',null,'고정비');
@@ -199,11 +200,11 @@ function view(ctx,data,daily){
   });
   const people=customers(today,rows,daily.ledger.customers).sort((a,b)=>(a.next||'9999').localeCompare(b.next||'9999'));
   const sent=rows.filter(r=>r.sentAt);
-  const dates=sent.map(r=>new Date(r.sentAt).toLocaleDateString('sv-SE')).sort();
+  const dates=sent.map(r=>localDay(new Date(r.sentAt))).sort();
   const period=dates.length?dates[0]+' ~ '+dates.at(-1):null;
   const bands=rates(sent,band),types=rates(sent,r=>{
     if(!r.code)return '고객 코드 없음';
-    const stamp=new Date(r.sentAt).toLocaleDateString('sv-SE');
+    const stamp=localDay(new Date(r.sentAt));
     return rows.some(o=>o.id!==r.id&&o.code===r.code&&o.done&&o.done<stamp)?'기존 고객':'첫 거래 후보';
   });
   const jobs=tasks(ctx,rows),plans=recurring(receipts,today,d.usage||{});

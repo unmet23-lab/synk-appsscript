@@ -53,7 +53,7 @@ export function mount(ui){
     if(!g.people.length)left.append(p('주문 관리에서 고객 코드를 등록하고 주문에 연결하세요.'),row(open('','고객 연결')));
     for(const c of g.people){
       left.append(line(c.code+'\n'+(c.next|| (c.open?'진행 중':'납품 '+c.days+'일 기록'))+
-        (c.next?'\n'+c.cycle+'일 간격 / 건당 중앙값 '+money(c.estimate):''),c.id?open(c.id):open('','연결')));
+        (c.next?'\n납품일 '+c.days+'회 기준, '+c.cycle+'일 간격\n건당 중앙값 '+money(c.estimate):''),c.id?open(c.id):open('','연결')));
       if(c.next)left.append(row(copy('안녕하세요. 지난번 '+c.item+' 주문 후 다시 필요하신 일정이 있으시면 알려주세요. 가능한 일정을 확인해 드리겠습니다.','연락 동의 확인 후 문구 복사')));
       const edit=more('불만과 재계약 기록');
       const [a,n]=field('누적 불만 건수','number',c.issues),[b,d]=field('재계약 예정일','date',c.renewal);

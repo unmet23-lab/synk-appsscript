@@ -105,11 +105,15 @@ function modify(ctx,data,v,now){
   }else if(['payment','deposit','correct','deliver','correctDate'].includes(v.op)){
     check(o.confirmed&&v.approved===true);
     const history=r.history=[...(r.history||[])];
-    check(history.length<80,'주문 이력 80건을 모두 기록했습니다. 이 주문의 내역을 확인하세요.');
     const correcting=['correct','correctDate'].includes(v.op);
     const reason=correcting&&typeof v.reason==='string'?v.reason.trim():'';
     if(correcting)check(reason&&safe(reason,80)&&!contact(reason),'개인정보 없이 정정 사유를 적어 주세요.');
-    const log=(before,after,date)=>history.push({op:v.op,before,after,at:now,date,reason});
+    const log=(before,after,date)=>{
+      // Even a full history must allow first delivery and final settlement.
+      check(history.length<80||v.op==='deliver'||(after===o.amount&&before!==after),
+        '이력이 80건 이상이면 최초 납품과 잔금 완납만 기록할 수 있습니다.');
+      history.push({op:v.op,before,after,at:now,date,reason});
+    };
     if(v.op==='deliver'||v.op==='correctDate'){
       check(v.op==='deliver'?!r.delivered:r.delivered);
       const date=v.date??(v.op==='deliver'&&r.paid===o.amount?ctx.today:null);
@@ -128,11 +132,12 @@ function modify(ctx,data,v,now){
     check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&(!r.received||date>=r.received),'입금일은 직전 기록일과 오늘 사이여야 합니다.');
     const delta=v.paid-(r.paid??0);
     if(delta&&d.finance?.base)check(date>=d.finance.base.date,'잔고 기준일 전 입금은 기준 잔고를 먼저 다시 확인하세요.');
-    check(r.paid!==v.paid||r.due!==v.due,'기존과 같은 입금 기록입니다.');
+    const due=v.paid===o.amount?'':v.due;
+    check(r.paid!==v.paid||(r.due||'')!==due,'기존과 같은 입금 기록입니다.');
     log(r.paid??null,v.paid,date);
     cash(d,o.id,date,delta);
     if(delta)r.received=date;
-    r.paid=v.paid;r.due=v.paid===o.amount?'':v.due;
+    r.paid=v.paid;r.due=due;
     }
   }else check(false);
   (d.records??={})[o.id]=r;

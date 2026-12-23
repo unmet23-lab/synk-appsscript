@@ -68,7 +68,9 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
         typeof value.input?.op==='string','업무와 요청을 확인하세요.');
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
       if(value.section==='growth'&&value.input.op==='slots')return growth.slots(ctx,data,value.input.count);
-      const ticket=value.section==='mobile'&&value.input.ref?pair.match(value.input,current.data.revision):undefined;
+      const live=value.section==='mobile'&&value.input.ref;
+      if(live)ensure(pair,'휴대폰을 다시 연결해 주세요.');
+      const ticket=live?pair.match(value.input,current.data.revision):undefined;
       Object.assign(result,(value.section==='growth'?growth:modules[value.section]).modify(ctx,data,value.input,now,ticket));
       if(['setup','mobile'].includes(value.section)&&value.input.op==='preview')return result;
       changed=true;

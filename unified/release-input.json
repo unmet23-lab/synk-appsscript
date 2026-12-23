@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261223.2",
+  "buildId": "20261223.3",
   "version": "0.6.28",
   "releaseId": "platform-preview-0.6.28",
   "electronVersion": "44.10.0",
-  "sourceHash": "4ab468e63734f6a46b365ac2f0a0ba2c53bcdfa9e65ef95abcdbccc0e9c3dea7",
+  "sourceHash": "3c3552106428c5e026fa42312e8a6c13a8b36641a44b9e3d4f9432b4ff0c75c8",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2147,13 +2147,13 @@
     },
     {
       "path": "renderer/solio-daily-growth.mjs",
-      "bytes": 11825,
-      "sha256": "2e98aa41c9f70369c00f6c4becfbf5af588a181c448b06645c27b79d545a61f4"
+      "bytes": 11856,
+      "sha256": "eef0884420615739a6f0b957fc4f9ac76c097c932e67d2a78e70af6d7197a10e"
     },
     {
       "path": "renderer/solio-daily-ledger.mjs",
-      "bytes": 14326,
-      "sha256": "8f72ba4ae6e3e729b46be8bb7e8a2ee1cdfccb8e4ea407b35157213fba2c5f77"
+      "bytes": 14350,
+      "sha256": "4f8550c6e31ec8ddca7c3b3c48fa3f554bf75ce9c0ae42661f5aa591c0a7d121"
     },
     {
       "path": "renderer/solio-daily-mobile.mjs",
@@ -4287,13 +4287,13 @@
     },
     {
       "path": "src/solio-daily-growth.cjs",
-      "bytes": 12907,
-      "sha256": "217a633c85442e059f4332f90df72882113eadb4caa47259e62e94eceb054b85"
+      "bytes": 12934,
+      "sha256": "13db294e5b8d3d148d4bc0252f93890cfe3a44ee712c4b0ae9980578d6c275dd"
     },
     {
       "path": "src/solio-daily-ledger.cjs",
-      "bytes": 11318,
-      "sha256": "222f31a7306d2f9cb96971f04d8306fd41d944a75e65f964f9464ade13b02aa3"
+      "bytes": 11498,
+      "sha256": "4d6c8d2651076d488c155ee39184d35cb38f96e9e55be9ecd0b89aaecf44f9db"
     },
     {
       "path": "src/solio-daily-mobile.cjs",
@@ -4752,8 +4752,8 @@
     },
     {
       "path": "src/solio-studio-service.cjs",
-      "bytes": 9625,
-      "sha256": "8b3b1c18e4785967bd71f4a4b66d890720605b5a993aee24a1696844f7872e6a"
+      "bytes": 9719,
+      "sha256": "522e0914ecdfc712dc4b92908ba469dbaf58fc0eba93c830f404061b8a3a0fff"
     },
     {
       "path": "src/solio-trade-order.cjs",
