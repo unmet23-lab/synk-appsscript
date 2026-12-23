@@ -142,7 +142,8 @@ export function validateTikTokSlot(slot, pre) {
     throw new Error('TT_PRE 예약 일시 불일치 ' + JSON.stringify(pre));
 }
 
-export function checkCaption(raw, platform) {
+// 페이스북 본문의 주소는 막되, 준비.json 「외부링크판단」에 까닭을 적은 편은 지나간다(올리기전검사와 같은 예외).
+export function checkCaption(raw, platform, { allowFbExternalUrl = false } = {}) {
   const caption = normalize(raw);
   const keyword = extractKeyword(caption);
   const length = [...caption].length;
@@ -150,7 +151,8 @@ export function checkCaption(raw, platform) {
   const errors = [];
   if ([...keyword].length < 20 || !/[\p{L}\p{N}]/u.test(keyword)) errors.push('첫 줄 검색어가 20자 미만이거나 글자가 없습니다.');
   if (length > (platform === 'facebook' ? 2200 : 4000)) errors.push('캡션 길이 초과');
-  if (platform === 'facebook' && externalUrl) errors.push('Facebook 캡션에 외부 URL이 있습니다.');
+  if (platform === 'facebook' && externalUrl && !allowFbExternalUrl)
+    errors.push('Facebook 캡션에 외부 URL이 있습니다. 일부러 둔 주소면 준비.json 「외부링크판단」에 까닭을 적습니다.');
   return { caption, keyword, length, bom: raw.startsWith('\uFEFF'), externalUrl, errors };
 }
 
@@ -334,7 +336,7 @@ function inspectBundle(bundle, platform, { opsRoot = DEFAULT_OPS }) {
   const aiFlag = p.AI표시 ?? prep.AI표시;
   const info = youtube
     ? { ...youtubeText(raw, p, aiFlag, files.cap), channel: YOUTUBE_CHANNELS[account] }
-    : checkCaption(raw, platform);
+    : checkCaption(raw, platform, { allowFbExternalUrl: Boolean(prep.외부링크판단) });
   // 예약을 확인한 뒤 원고를 다시 읽지 않도록 검사할 때 해당 판의 글 전체를 지문으로 남긴다.
   let textSha = null;
   if (!errors.length && !info.errors.length) {

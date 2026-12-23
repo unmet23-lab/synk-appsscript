@@ -86,9 +86,24 @@ test('캡션 BOM, 줄바꿈, 길이, 링크를 검사한다', () => {
   assert.equal(fb.bom, true);
   assert.equal(fb.caption, first + '\nhttps://example.com');
   assert.match(fb.errors.join(), /URL/);
+  assert.deepEqual(book.checkCaption(fb.caption, 'facebook', { allowFbExternalUrl: true }).errors, []);
   assert.deepEqual(book.checkCaption(fb.caption, 'tiktok').errors, []);
   assert.match(book.checkCaption('가'.repeat(4001), 'tiktok').errors.join(), /길이/);
   assert.match(book.checkCaption('짧다', 'facebook').errors.join(), /검색어/);
+});
+
+test('외부링크판단에 까닭을 적은 편만 페이스북 본문의 주소를 지나가게 한다', t => {
+  const { opsRoot, make } = fixture(t);
+  const { dir, folder } = make('주소 편', first + '\n사전예약 https://example.com/reserve');
+  const file = path.join(folder, '준비.json'), prep = json(file);
+  assert.match(book.inspectEpisode(dir, 'facebook', { opsRoot }).errors.join(), /외부 URL/);
+  write(file, { ...prep, 외부링크판단: '' });
+  assert.match(book.inspectEpisode(dir, 'facebook', { opsRoot }).errors.join(), /외부 URL/);
+  write(file, { ...prep, 외부링크판단: '사전예약 주소를 본문에 둔다' });
+  const job = book.inspectEpisode(dir, 'facebook', { opsRoot });
+  assert.deepEqual(job.errors, []);
+  assert.equal(job.externalUrl, true);
+  assert.ok(job.textSha);
 });
 
 test('ANSI 색상, 여러 줄 JSON, 중괄호가 들어간 문자열, 뒤따르는 로그를 구별한다', () => {
