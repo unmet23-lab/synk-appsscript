@@ -12,7 +12,11 @@ const 계산 = 'tools/lib/컷표전수.py';
 const 측정기 = 'tools/lib/작업트리CPU.py';
 const 양식 = 'docs/마케팅/제작양식/영상양식/';
 const 컨셉 = 'B급 감동 멜로 뮤직 비주얼 스릴러 스펙터클 코믹 홍보'.split(' ');
-const 파일 = [계산,'tools/컷연속성검사.py','tools/lib/컷표읽기.py',
+// 컷연속성검사가 불러오는 모듈도 추출과 지문 대조에 함께 넣는다.
+const 연속성 = ['__init__','acting','camera','dialogue','images','media','prompt_words',
+  'review','rhythm','sheet','storyboard','transitions','visual_rules'].map(n=>n+'.py');
+const 파일 = [계산,'tools/컷연속성검사.py','tools/lib/컷표읽기.py','tools/컨셉주전.py',
+  ...연속성.map(n=>'tools/lib/cut_continuity/'+n),
   ...['컷표_틀','글자CG','빛이름','색감이름','카메라기법','컨셉주전',
     ...컨셉.map(x=>'컨셉팩/'+x)].map(x=>양식+x+'.json')];
 const python = ['python','-I','-B','-X','utf8'];
@@ -34,6 +38,8 @@ function 사전일치(names) {
 function 조건() {
   // 잘못된 예시 값도 사전을 찾는다. 새 사전(예를 들어 글.json)이 생겼으면 PC에서 확인한다.
   if (!사전일치(fs.readdirSync(path.join(root,양식,'컨셉팩')))) throw new Error('컨셉팩 목록 변경');
+  const 모듈 = fs.readdirSync(path.join(root,'tools/lib/cut_continuity')).filter(n=>/\.py$/i.test(n)).sort();
+  if (JSON.stringify(모듈)!==JSON.stringify(연속성)) throw new Error('컷 연속성 모듈 목록 변경');
   return 지문([...파일,'tests/컷표읽기.test.js','tools/일꾼컷표검산.js',측정기]);
 }
 function 허용(env, platform) {

@@ -144,6 +144,13 @@ test('개발용 PC 외에서는 실행하지 않고 서버에는 공개 커밋�
   assert.ok(!사전일치([...packs,'글.json']));
   assert.ok(!사전일치(packs.slice(1)));
   assert.match(s,/git -C ~\/repo archive/);
+  const 목록 = s.split('\n').filter(line=>line.startsWith('git -C ') || line.startsWith('test "$(sha256sum '));
+  assert.equal(목록.length,2);
+  const 연속성 = require('node:fs').readdirSync(require('node:path').join(__dirname,'../tools/lib/cut_continuity'))
+    .filter(n=>n.endsWith('.py')).map(n=>'tools/lib/cut_continuity/'+n);
+  assert.ok(연속성.includes('tools/lib/cut_continuity/__init__.py'));
+  for (const row of 목록) for (const file of ['tools/컨셉주전.py',...연속성])
+    assert.ok(row.split(' ').includes(file),file);
   assert.ok(s.indexOf('sha256sum')<s.indexOf('python3'));
   assert.doesNotMatch(s,/git pull|npm install|\.mp4/);
 });
