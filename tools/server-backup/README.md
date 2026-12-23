@@ -7,7 +7,7 @@
 | 역할 / 실행 서버 | 보존 범위 | 실제 예약·첫 확인 |
 |---|---|---|
 | company / `synk-company-1` | Supabase PostgreSQL 전체 custom dump와 Storage 객체, unmet23 현재 조사 Docs 3개·팁 Sheet 1개·등록 첨부, 기존 GCS 업로드가 성공한 최신 회사 DR 묶음의 동일 사본과(2026-11 판부터) 그 묶음의 데이터 백업이 목록만 담았을 때 그 백업의 작업실 영상 곁 객체와 같은 바이트, 이 백업 장치 자체 | 매일 07:10 KST + 0~120초. 10-18 15:44 완료 8개, 다음 10-19 07:11:57 |
-| research / `synk-company-2` | synkbrief Doc, Argon 설정·인증·소스·예약·입력·조사 원문 백업과 교정 영수증 53개, 이 백업 장치 자체 | 같은 주기. 10-18 15:43 완료 3개, 다음 10-19 07:11:42 |
+| research / `synk-auto-1`(2026-12-04까지 `synk-company-2`) | synkbrief Doc, Argon 설정·인증·소스·예약·입력·조사 원문 백업과 교정 영수증 53개, 이 백업 장치 자체 | 같은 주기. 10-18 15:43 완료 3개, 다음 10-19 07:11:42 |
 | radio / `synk-radio-1`(2026-11-28 지움) | 방송 서버의 설정·소스·synk crontab 129개, 이 백업 장치 자체. 서버는 11-28에 지웠고 마지막 원격 사본은 아래 radio 폴더에 남아 있다. 회사 서버의 `config.json`에서 `radioFolderId` · `radioClientId`를 빼(사본 `config.json.bak-20261128-radio`) 라디오 영수증 감시도 껐다 | 같은 주기. 10-18 15:42 완료 2개, 다음 10-19 07:10:13 |
 
 research의 Argon 수집(`argon-capture.py`)은 승인된 역할·문서 대응을 `tools/argon-schedules/configuration/docs.json`과 똑같이 품고 있다가 서버 대응이 다르면 `ARGON_DOC_MAPPING_CHANGED`로 멈춘다(백업 장치 로그에는 `COMMAND_FAILED`로만 보인다). Argon 역할을 더하거나 바꾸면 이 파일도 함께 고쳐 예비 노드 `/opt/synk-server-backup/`에 넣는다. 어긋남은 `backup.test.cjs`가 잡는다(10-20 월요일 스캔 셋 추가 뒤 실패 사례, [현장 노트](../../docs/현장노트/백업_업로드.md)). 꺼 둔 역할은 `tools/argon-schedules/configuration/paused.json`의 키와 같은 `PAUSED_ROLES`로 품고, 그 역할의 `.service`와 `.timer`가 둘 다 없을 때만 빼고 넘어가 manifest의 `omittedPausedRoles`에 적는다. 한쪽만 깔렸거나, 파일은 없는데 systemd에 아직 올라와 있거나, 링크로 놓인 경우는 멈추므로, 역할을 켜거나 끌 때는 `paused.json`과 이 파일을 함께 고쳐 예비 노드에 넣는다.
@@ -111,9 +111,9 @@ Supabase `vault.secrets` 복원에는 DB dump 외에 해당 프로젝트의 pgso
 | research | `1q_jePqt4oX1S-SASUXMmsrz33-Xc2fIl` |
 | radio | `1kqEcXYC42pPeikSXeltPI-kUMX8R4skz` |
 
-1. OneDrive의 [컴퓨터를 잃어버렸을 때](../../docs/컴퓨터를%20잃어버렸을%20때.md)와 잠긴 개인키를 확보하고 해당 역할의 최신 **성공** 영수증에서 필요한 sourceKey·버전·remoteId를 고른다. 실패 회차를 최신 성공으로 바꾸지 않는다.
-2. 암호문을 내려받아 영수증의 크기·MD5·SHA256을 확인한 뒤 사용자 암호로 개인키를 열어 복호화한다. 개인키와 평문 자격은 OneDrive 시스템 소스나 공개 저장소에 넣지 않는다.
-3. DB는 custom dump와 연결된 Vault 키 캡슐을 함께 준비한다. 회사 DR·Argon·Radio tar는 manifest의 파일 SHA·권한과 원래 계정을 대조한다. 전체 복원 절차는 [플랫폼 데이터 계약](../../docs/SYNK_플랫폼_계정과_연결_설계.md)의 복원 링크를 따른다.
+1. [컴퓨터를 잃어버렸을 때](../../docs/컴퓨터를%20잃어버렸을%20때.md)를 열고 잠긴 개인키(`~/.synk-backup-key/`, 없으면 unmet23 Drive의 `SYNK_복원/열쇠/`)를 확보한 뒤 해당 역할의 최신 **성공** 영수증에서 필요한 sourceKey·버전·remoteId를 고른다. 실패 회차를 최신 성공으로 바꾸지 않는다.
+2. 암호문을 내려받아 영수증의 크기·MD5·SHA256을 확인한 뒤 사용자 암호로 개인키를 열어 복호화한다. 개인키와 평문 자격은 동기화 폴더나 공개 저장소에 넣지 않는다. 암호를 묻고 푸는 도구는 [격리 복원 시험](../restore-drill/README.md)이다.
+3. DB는 custom dump와 연결된 Vault 키 캡슐을 함께 준비한다. 회사 DR·Argon·Radio tar는 manifest의 파일 SHA·권한과 원래 계정을 대조한다. 실제로 되살린 순서와 걸린 시간은 [Supabase](../../docs/컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223)와 [회사 서버](../../docs/마케팅/온라인마케팅지도/engagement/company/CLOUD-DATA-MIGRATION.md#restore-run-20261223)에 있다. 회사 서버는 버킷의 묶음을 쓰면 암호 없이 되살리므로, 여기 있는 암호 사본은 버킷까지 잃었을 때 쓴다.
 4. `server-backup-runtime/<role>` tar에는 새 백업 소스·설정·기존 자격·공개키·systemd가 암호화돼 있다. 처음 복원할 때 타이머를 비활성으로 두고 원격 계정과 원본 접근을 확인한 뒤 켠다. PG 클라이언트 바이너리는 설치 의존성이므로 tar에 넣지 않고 공식 설치기와 서명·패키지 manifest로 재구성한다.
 
 10-21부터 노트북의 매일 백업 마지막 단계(원본창고 `보존규칙.py`)가 이 폴더를 실행(영수증 `receipt-<runId>.json`) 단위로 줄인다 — 성공한 실행은 최근 30일 하루 한 벌·90일까지 주 한 벌·1년까지 달 한 벌, 실패한 실행은 30일. 남는 실행의 영수증이 가리키는 파일(서버가 다시 쓰는 옛 판 포함)과 어느 영수증도 가리키지 않는 파일(runtime·네이티브 보완)은 지우지 않으므로, 서버의 `prior[identity]` 재사용 대조는 깨지지 않는다. 끝난 주·달의 마지막 실행은 unmet23 `SYNK_금고/서버백업/si-<역할>/`에도 사본이 있다. 지우기는 휴지통이다.

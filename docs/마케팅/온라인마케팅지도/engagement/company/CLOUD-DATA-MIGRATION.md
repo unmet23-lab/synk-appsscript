@@ -17,6 +17,27 @@
 
 ### 서버가 없어졌을 때의 복원 순서
 
+<a id="restore-run-20261223"></a>
+**2026-12-23에 이 순서로 실제로 되살렸다.** 시험용 서버 `synk-staging-1`(2코어, 메모리 8GB, 디스크 50GB)에서 바깥 네트워크를 끊고 했다. 되살린 것은 12-23 17:08 KST 자료(231판)이고, 그때 운영은 17:21에 올린 232판이었다. 묶음은 이렇게 한 판 뒤질 수 있다. 되살리는 데는 묶음만 있으면 되고, 그 뒤 새 판으로 올릴 때는 PC의 배포 도구 `.tmp/company-release-light/`가 있어야 한다. 이 폴더는 Git에 없으니 PC까지 잃었으면 [복원 꾸러미](../../../../컴퓨터를%20잃어버렸을%20때.md)의 `-릴리스계보`로 되찾는다.
+
+| 한 일 | 걸린 시간 |
+|---|---|
+| 꺼 둔 서버 켜기 | 32초 |
+| 묶음 2.15GB를 받아 크기와 해시 대조 | 11초 |
+| `disaster-restore.py prepare`로 풀고 검사(파일 2,279개, DB 2개) | 37초 |
+| 이미지 셋을 도커에 올리고 번호 대조 | 48초 |
+| 작업실 영상 524개, 15.1GB 채우기 | 198초 |
+| 운영 `compose.yaml`과 `company.env` 그대로 앱 띄우기 | 18초 |
+| **더한 시간** | **약 6분** |
+
+앱은 되살린 자료로 정상 상태가 됐고(`/api/health` 200), 첫 화면과 메신저, PULSE 화면이 열렸고, 로그인하지 않은 요청은 401로 막혔다. DB 두 개의 모든 행, 원래 암호 키, 저장된 자격 290건 복호화, 영상 524개의 해시도 맞았다. 이 자세한 대조(6단계)는 따로 6분 45초가 걸린다. 새 서버 만들기, 도커 설치, 주소 옮기기, 사람이 판단하는 시간은 위 시간에 없다. HTTPS와 spaceship 띄우기, 실제 계정 로그인은 해 보지 않았다.
+
+**시작하기 전에 갖출 것**
+
+- **Docker 29 이상과 compose 플러그인.** 운영은 Docker 29.8.2, containerd 2.3.6이다. 회사 이미지가 456층이라 Debian 기본 꾸러미의 Docker 20.10은 `max depth exceeded`로 올리지 못한다. [Docker 공식 apt 저장소](https://docs.docker.com/engine/install/debian/)의 것을 쓴다.
+- **빈 디스크 30GB 이상.** 묶음 2GB, 되살린 폴더 18GB(영상 15GB 포함), 이미지 5GB에 확인용 사본 2GB가 든다. 확인용 사본의 영상은 복사하지 말고 하드링크(`cp -al`)로 함께 쓴다.
+- **버킷 읽기 토큰.** 영상 채우기는 백업 버킷과 미디어 버킷을 함께 읽는다. 서버에 계정을 붙이지 않아도, 다른 컴퓨터에서 받은 짧은 토큰을 표준입력으로 넘기면 된다.
+
 1. 기존 Google Cloud 관리자 계정으로 프로젝트 `synk-bake-unmet27`에 들어간다. 기존 비공개 백업 버킷의 `company/` 아래(현재 `company/production/`)에서 `synk-server-recovery-*.tar.gz.receipt.json` 중 최신 성공 사본을 찾는다. `createdAt`과 **`dataBackupCreatedAt`**을 구분하고, 장애 직전 정상 여부도 확인한다. 원격 receipt와 해당 `generation`의 archive를 보호된 새 작업 폴더로 내려받는다. 로컬 PC 기록 없이 원격 receipt만으로 SHA256·크기·복구 시점을 확인할 수 있다.
 2. 내려받은 archive의 SHA256이 receipt와 일치한 뒤에만 최상위 복구 도구를 꺼낸다. 같은 이름의 파일이나 복원 폴더가 이미 있으면 재사용·덮어쓰기하지 않는다. `disaster-restore.py prepare`는 시스템 경로에 쓰거나 서비스를 시작하지 않으며 `PREPARATION_INCOMPLETE` 표식을 남긴다.
 
@@ -42,14 +63,39 @@
    ```
 
 3. 기존 VM·디스크가 살아 있으면 먼저 보존하고 실제 복구가 필요한지 판단한다. 다른 VM으로 전환할 경우 옛 writer를 정지·격리해 두 서버가 동시에 고객·직원 변경과 예약 작업을 처리하지 않게 한다. 새 서버·새 요금·권한이 필요한 조치는 해당 시점에 확인한다. 원래 서버가 사라졌다는 이유로 빈 DB나 새 암호 키를 만들지 않는다.
-4. 보호된 복원본의 `recovery-manifest.json`에 기록된 host 경로·mode·uid/gid를 확인한다. `/etc/synk/*.env`는 root600, 데이터는 기존 회사 UID1000 계약을 유지한다. 복원 도구가 모든 추출 파일을600으로 제한하므로 host 복사 때 manifest의 원래 권한을 복구해야 한다. `images/images.tar`를 Docker에 load하고 이미지 ID를 manifest와 대조한 뒤 기존 compose reference를 같은 ID로 연결한다. pull/build로 다른 코드를 가져오지 않는다.
-5. manifest의 `releaseRoot`를 `/opt/synk/current`로 연결하고 spaceship의 compose 경로·서비스, 보관된 DR helper와 backup drop-in을 복구한다. `companyVolume`에는 **인수한 데이터 사본**을 둔다. `/etc/fstab`은 새 디스크 UUID와 비교해 조정하며 옛 UUID를 그대로 적용하지 않는다. Caddy 데이터·설정 경로와 원래 서비스 enable 상태도 확인한다. 복구 사본은 OS 전체 디스크 이미지가 아니므로 지원되는 Linux·Docker Compose·Python·gcloud·기존 Cloud 권한을 준비한다.
-6. 실제 저장 이미지로 `disaster-rehearsal.mjs`를 **network none·UID1000·읽기 전용 원본 사본·별도의 쓰기 가능한 시험용 데이터**에서 실행한다. 표식 제거는 이 버릴 시험 사본에서만 먼저 한다. DB 논리 자료·키 복호화·등록 첨부·사용자 연결·health·인증 차단을 확인한다. 배포 인수에서는 원래 계정 로그인·고객/직원 권한과 공개 HTTPS까지 별도로 확인한다. 통과 전 원본 복원본의 표식을 제거하지 않는다.
+4. 보호된 복원본의 `recovery-manifest.json`에 기록된 host 경로·mode·uid/gid를 확인한다. `/etc/synk/*.env`는 root600, 데이터는 기존 회사 UID1000 계약을 유지한다. 복원 도구가 모든 추출 파일을600으로 제한하므로 host 복사 때 manifest의 원래 권한을 복구해야 한다. `images/images.tar`를 Docker 29 이상에 load하고 이미지 ID를 manifest와 대조한 뒤 기존 compose reference를 같은 ID로 연결한다. pull/build로 다른 코드를 가져오지 않는다.
+5. manifest의 `releaseRoot`를 `/opt/synk/current`로 연결하고 spaceship의 compose 경로·서비스, 보관된 DR helper와 backup drop-in을 복구한다. `companyVolume`에는 **인수한 데이터 사본**을 둔다. `/etc/fstab`은 새 디스크 UUID와 비교해 조정하며 옛 UUID를 그대로 적용하지 않는다. Caddy 데이터·설정 경로와 원래 서비스 enable 상태도 확인한다. 회사 앱, 상태 점검, 백업 감시, spaceship은 묶음만으로 다시 세울 수 있지만 [곁 서비스 14개](#side-services-20261223)는 실행 파일이 묶음에 없어 저장소에서 다시 깐다. 복구 사본은 OS 전체 디스크 이미지가 아니므로 지원되는 Linux·Docker Compose·Python·gcloud·기존 Cloud 권한을 준비한다.
+6. 실제 저장 이미지로 저장소의 [`disaster-rehearsal.mjs`](deploy/disaster-rehearsal.mjs)를 **network none·UID1000·읽기 전용 원본 사본·별도의 쓰기 가능한 시험용 데이터**에서 실행한다([명령](#rehearsal-command-20261223)). 묶음 안에 든 같은 이름의 도구는 쓰지 않는다. 지금 자료에서는 메모리가 모자라 죽고(종료 139), `mp3`와 자막 파일 이름도 모른다. 표식 제거는 이 버릴 시험 사본에서만 먼저 한다. DB 논리 자료·키 복호화·등록 첨부·사용자 연결·health·인증 차단을 확인한다. 배포 인수에서는 원래 계정 로그인·고객/직원 권한과 공개 HTTPS까지 별도로 확인한다. 통과 전 원본 복원본의 표식을 제거하지 않는다.
 7. 인수 후에만 운영 표식을 제거하고 회사 서비스·HTTPS·spaceship을 시작한다. 기존 자동 작업 flag를 보존하고 데이터·계정·중복 writer 검사를 마친 뒤 예약을 재개한다. 외부 주소가 바뀌면 기존 DNS·감시 대상을 맞추고, 공개 health·고객/직원 접속·외부 백업을 확인한다. 이전 사본은 롤백용으로 보존한다.
+
+<a id="rehearsal-command-20261223"></a>
+**6단계 명령(2026-12-23에 통과한 그대로).** `/snapshot`은 `data-snapshots/<스냅숏>`의 사본, `/data`는 `prepared-company`의 사본이다. 둘 다 UID 1000 소유로 바꾸고 `/data`에서만 `PREPARATION_INCOMPLETE`를 지운다. 앱이 뜨면서 `/data`를 바꾸므로 다시 돌릴 때는 `/data`를 새로 뜬다. 메모리 1GB와 `/tmp` 64MB였던 예전 값으로는 DB가 706MB인 지금 자료를 열지 못한다.
+
+```sh
+docker run --rm --network none --read-only --user 1000:1000 --cap-drop ALL \
+  --security-opt no-new-privileges --pids-limit 128 --memory 3g \
+  --tmpfs /tmp:rw,noexec,nosuid,size=1g \
+  -v "$PWD/trial/snapshot:/snapshot:ro" -v "$PWD/trial/data:/data:rw" \
+  -v "$PWD/disaster-rehearsal.mjs:/qa/disaster-rehearsal.mjs:ro" \
+  -e SYNK_DR_NETWORK_ISOLATED=1 --entrypoint node "$COMPANY_IMAGE_ID" /qa/disaster-rehearsal.mjs
+```
+
+`"status":"isolated-restore-startup-passed"`가 나오면 통과다. 운영 설정 그대로 띄워 보려면 `compose.yaml` 뒤에 `network_mode: none`과 `networks: !reset null`만 적은 파일을 하나 더 겹쳐 바깥으로 나가지 못하게 한다.
+
+<a id="side-services-20261223"></a>
+**곁 서비스 14개.** 묶음에는 유닛 파일만 있고 아래 실행 파일이나 설정이 없다. 앱이 먼저 뜬 뒤 필요한 것부터 다시 깐다.
+
+| 유닛 | 다시 깔 원문 |
+|---|---|
+| `synk-server-backup`, `synk-server-backup-watch` | [서버 직접 백업](../../../../../tools/server-backup/README.md). 설정과 자격은 암호 사본 `server-backup-runtime/company`에 있다 |
+| `synk-company-backup`의 로컬 보존 도구, `synk-company-disk-gc` | `deploy/backup-retention/`, `deploy/disk-gc/` |
+| `synk-wb-api`, `synk-wb-files`, `synk-wb-keys`, `synk-wb-offsite`, `synk-wb-offsite-watch`, `synk-wb-pair-check` | `experiences/solo-backup-rust/server/`(솔리오 업무 백업 서버) |
+| `synk-collect-watch`, `synk-pulse-request-alert`, `synk-ops-post-perf-export` | `tools/collect-watch/`, `tools/pulse-request-alert/`, `tools/서버자동화/primary/` |
+| `synk-path-jobs-sync` | 받을 주소와 인증값 두 파일(`/etc/synk/path-jobs-sync/`)을 새로 만들어야 한다 |
 
 ### 복구 범위의 한계
 
-이는 **매일 생성하는 수동 복원 사본**이다. 이 사본을 이용하는 복구 시간은 새 환경 준비·다운로드·인수에 따라 달라진다. 10-11 최초 작성 때는 대기 서버가 없었지만 이후 HA 구성이 추가되었으며, 자동 전환의 실제 조건·대기 노드·시험 범위는 현재 서버 운영 기록에서 확인한다. 자동 전환과 이 수동 복구 사본은 서로 다른 대비책이다. 마지막 성공 이후의 변경은 없을 수 있다. 정상적인 일일 성공 기준 데이터 시차는 약24시간이며 실패가 이어지면 더 커지므로 receipt의 실제 시각과 장애 알림을 확인한다. 두 SQLite DB는 온라인으로 차례로 백업해 각각 무결성을 검사하며 같은 순간의 전역 트랜잭션 사본이라고 주장하지 않는다.
+이는 **매일 생성하는 수동 복원 사본**이다. 이 사본을 이용하는 복구 시간은 새 환경 준비·다운로드·인수에 따라 달라진다. 11-13부터 자동 전환을 쉬고 12-07에 대기 서버도 지워서, 지금 회사 서버가 사라지면 이 사본으로 사람이 되살리는 길만 있다. 마지막 성공 이후의 변경은 없을 수 있다. 정상적인 일일 성공 기준 데이터 시차는 약24시간이며 실패가 이어지면 더 커지므로 receipt의 실제 시각과 장애 알림을 확인한다. 두 SQLite DB는 온라인으로 차례로 백업해 각각 무결성을 검사하며 같은 순간의 전역 트랜잭션 사본이라고 주장하지 않는다.
 
 이 사본은 현재 회사 VM의 Workspace·PULSE 및 함께 실행되는 HTTPS·spaceship을 대상으로 한다. Supabase 관리형 DB, Google Drive 원문·원격 첨부 본문, GitHub 호스팅, IAM·DNS 소유권·결제 접근 자체의 백업을 대신하지 않는다. 노트북 분실, 단일 VM 유실, 영역·프로젝트·계정 전체 장애를 같은 범위로 보고하지 않는다. 버킷은 기존 서울 리전을 유지하므로 별도 리전 재해 대책은 아니다. [Google DR 계획 기준](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)의 복구 시점·복구 시간과 실제 복원 시험을 구분하고, [객체 생성 조건](https://docs.cloud.google.com/storage/docs/request-preconditions)과 [무결성 검증](https://docs.cloud.google.com/storage/docs/data-validation?hl=en)을 적용한다.
 

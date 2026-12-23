@@ -1,7 +1,8 @@
 'use strict';
 // The passphrase arrives only on a private stdin pipe from the local masked prompt.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+// 회사 복구 묶음은 2GB를 넘어 readFileSync로 못 연다(ERR_FS_FILE_TOO_LARGE). 조각으로 읽는다.
+function hash(p){const h=crypto.createHash('sha256'),b=Buffer.allocUnsafe(4<<20),fd=fs.openSync(p,'r');try{for(let n;(n=fs.readSync(fd,b,0,b.length,null))>0;)h.update(b.subarray(0,n));}finally{fs.closeSync(fd);}return h.digest('hex');}
 function need(v,c){if(!v)throw Error(c);}
 function inside(root,p){const rel=path.relative(root,path.resolve(p));return rel!==''&&!rel.startsWith('..')&&!path.isAbsolute(rel);}
 function exists(p){try{fs.lstatSync(p);return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}}
@@ -32,9 +33,11 @@ async function run(plan,pass){
  const root=validatePlan(plan);
  const mod=require(path.join(plan.vault,'암호.js'));
  const locked=JSON.parse(fs.readFileSync(path.join(plan.keyDir,'비밀키_잠금.json'),'utf8'));
- const key=mod.unlockPrivate(locked,pass);
+ // 암호가 틀렸을 때만 창이 다시 물을 수 있게 따로 알린다.
+ let key;try{key=mod.unlockPrivate(locked,pass);}catch{throw Error('PASSPHRASE_REJECTED');}
  const publicPem=fs.readFileSync(path.join(plan.keyDir,'공개키.pem'));
  need(mod.keyId(publicPem)===mod.keyId(crypto.createPublicKey(key).export({type:'spki',format:'pem'})),'KEY_PAIR_MISMATCH');
+ console.log('KEY_ACCEPTED');
  const results=[];
  for(const t of plan.targets){
   need(inside(root,t.cipherPath)&&inside(root,t.outputPath),'RESTORE_PATH_INVALID');
@@ -47,7 +50,7 @@ async function run(plan,pass){
   need(fs.statSync(t.outputPath).size===t.plaintextBytes&&r.sha256===t.plaintextSha256&&hash(t.outputPath)===t.plaintextSha256,'RESTORED_HASH_MISMATCH');
   results.push({kind:t.kind,bytes:t.plaintextBytes,sha256:r.sha256,authenticatedDecrypt:true});
  }
- return {status:'success',checkedAt:new Date().toISOString(),actualUserKeyDecryptTested:true,keyFromOneDrive:true,files:results};
+ return {status:'success',checkedAt:new Date().toISOString(),actualUserKeyDecryptTested:true,keyDir:path.resolve(plan.keyDir),files:results};
 }
 async function main(){
  const plan=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
@@ -59,7 +62,7 @@ async function main(){
  const passbuf=Buffer.concat(chunks);for(const b of chunks)b.fill(0);
  let result;
  try{result=await run(plan,passbuf.toString('utf8').replace(/\r?\n$/,''));}
- catch(e){result={status:'failed',checkedAt:new Date().toISOString(),code:/^[A-Z_]+$/.test(e.message)?e.message:'UNLOCK_OR_DECRYPT_FAILED'};process.exitCode=1;}
+ catch(e){if(e.message==='PASSPHRASE_REJECTED'){process.exitCode=3;return;}result={status:'failed',checkedAt:new Date().toISOString(),code:/^[A-Z_]+$/.test(e.message)?e.message:'UNLOCK_OR_DECRYPT_FAILED'};process.exitCode=1;}
  finally{passbuf.fill(0);}
  noLinks(root,resultPath);
  fs.writeFileSync(resultPath,JSON.stringify(result,null,2),{flag:'wx',mode:0o600});
