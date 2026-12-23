@@ -22,10 +22,17 @@ function registrationFor(url){
       u.pathname.replace(/\/+$/,'')===target.pathname.replace(/\/+$/,'');
   });
 }
+export function recruitmentUrl(url){
+  if(!url||!URL.canParse(url))return url;
+  const site=registrationFor(url);
+  if(!site)return url;
+  const u=new URL(url);
+  return !u.search&&!u.port&&!u.username&&!u.password?site.url:url;
+}
 export function officialPage(url,company){
   if(!company?.host||!officialLink(url))return false;
   return new URL(url).hostname.replace(/^www\./,'')===company.host||
-    registrations.some(r=>r.host===company.host&&r.url===url);
+    registrations.some(r=>r.host===company.host&&r.url===recruitmentUrl(url));
 }
 const archive=u=>/^https:\/\/(?:www\.filmmakers\.co\.kr\/(?:crewRecruitingPro|productionrequest)\/\d+|creativebox\.kr\/recruit\/\d+)$/.test(u);
 const nameOK=n=>typeof n==='string'&&/^[가-힣a-zA-Z0-9 .㈜()&-]{2,50}$/.test(n)&&!/\d{6}/.test(n);
@@ -129,11 +136,11 @@ export function sourceLinks(html,home,company,detail=false){
     const label=plain(m[2]),direct=/협력사|외주|영상\s*(?:편집|제작|디자이너)|숏폼|프리랜서|제작\s*파트너|파트너\s*(?:등록|모집)|채용공고 보기/.test(label);
     if(!direct&&(detail||!/협력|협업|파트너|채용|모집|소식|뉴스|공지|공고|partner|career|recruit|news|notice/i.test(m[1]+' '+label)))continue;
     let u;try{u=new URL(m[1].replaceAll('&amp;','&'),home);}catch{continue;}
-    const url=publicUrl(u.href);
+    const url=recruitmentUrl(publicUrl(u.href));
     if(!url||url===home||!/^https:\/\//.test(url))continue;
     if(partnerSite(url)){links.set(url,Number(direct)+1);continue;}
     if(!officialPage(url,company))continue;
-    if(direct||/(?:partner|career|recruit|news|notice|jobs)/i.test(u.pathname))links.set(url,direct?3:0);
+    if(registrationFor(url)||direct||/(?:partner|career|recruit|news|notice|jobs)/i.test(u.pathname))links.set(url,direct?3:0);
   }
   return [...links].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([url])=>url);
 }
@@ -158,16 +165,23 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
   const file=path.join(dir,'발주경로.json');
   const old=lookup(file)||{rows:[]};
   const rows=new Map(old.rows.filter(r=>r&&r.url&&publicUrl(r.url)===r.url&&Date.parse(day)-Date.parse(r.day)<=180*DAY).map(x=>[x.url,x]));
+  // 이전에 다른 표기로 저장된 모집처는 기존 주소와 장부 키를 유지한다.
+  const legacy=new Map();
+  for(const u of rows.keys()){
+    const normal=recruitmentUrl(u);
+    if(normal!==u&&!rows.has(normal)&&!legacy.has(normal))legacy.set(normal,u);
+  }
   const todo=new Map();
   function add(url,org){
+    url=recruitmentUrl(url);
     if(!url||publicUrl(url)!==url||todo.has(url))return;
     if(!partnerSite(url)&&!postSite(url)&&!(officialPage(url,org)&&(data.companies.some(x=>x.host===org.host)||registrations.some(x=>x.host===org.host&&x.url===url))))return;
-    todo.set(url,org);
+    todo.set(legacy.get(url)||url,org);
   }
   const additions=lookup(path.join(dir,'공개공고보강.json'))||[];
   for(const site of registrations){
     const org=data.companies.find(c=>c.host===site.host);
-    if(org||additions.includes(site.url))add(site.url,org||site);
+    if(org||additions.some(u=>recruitmentUrl(publicUrl(u))===site.url))add(site.url,org||site);
   }
   for(const s of seeds)if(partnerSite(s.url))add(s.url,s);
   for(const u of additions)if(partnerSite(u))add(u);
@@ -195,8 +209,8 @@ export async function inspectRoutes({dir,day,hour,data,read,save,history,seeds})
       if(prev?.state==='대행사 조건 확인')days.add(prev.day);
       row.projectDays=[...days].slice(-30);
       try{
-        const d=await read(url,{시한:5000,전체시한:6800});
-        if(!d?.됨||!d.형식?.includes('html')||publicUrl(d.끝주소)!==url)throw Error();
+        const d=await read(recruitmentUrl(url),{시한:5000,전체시한:6800});
+        if(!d?.됨||!d.형식?.includes('html')||recruitmentUrl(publicUrl(d.끝주소))!==recruitmentUrl(url))throw Error();
         let t=plain(d.글).split(/추천 채용공고|다른 채용공고|비슷한 포지션|비슷한 공고|, 같 이 보 면 좋 은/)[0];
         if(url.includes('saramin.co.kr/')&&t.includes('핵심 정보'))t=t.slice(Math.max(0,t.indexOf('핵심 정보')-110)).split('기업정보')[0].split('커뮤니티 닫기').at(-1);
         if(url.startsWith('https://zighang.com/'))t=t.split('마감기한')[0];

@@ -5,7 +5,7 @@ import {plain} from './영상게시판.mjs';
 import {buyerId} from './반복발주.mjs';
 import {key,DAY,publicUrl} from './선별.mjs';
 import grok from '../lib/그록호출.js';
-import {officialPage,partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
+import {recruitmentUrl,officialPage,partnerSite,sourceLinks,salesSeeds,inspectRoutes} from './발주경로.mjs';
 import {backfill} from './과거발주.mjs';
 import {pipelineBuyers,rotateTargets,buyerMemo} from './재발주준비.mjs';
 import {buyerStats} from './발주처이력.mjs';
@@ -80,6 +80,11 @@ export function focusFor(dir,day){
   }catch{}
   return '편당 단가와 반복 물량 명시';
 }
+export function firstSearchSite(round,rescue){
+  // 정상 의뢰 검색은 4회마다 오므로 회차 묶음별로, 복구 검색은 연속 두 번에 걸쳐 교대한다.
+  const index=rescue?round:Math.floor(round/4);
+  return index%2?'site:creativebox.kr/recruit':'site:filmmakers.co.kr/crewRecruitingPro';
+}
 export async function probe(day,group,priority=[],round=0,focus='편당 단가와 반복 물량 명시',rescue=false){
   const channel=['site:ninehire.site/job_posting OR site:zighang.com/recruitment 외주 파트너 인재풀 숏폼',
     'site:wanted.co.kr/wd OR site:saramin.co.kr 영상 편집 프리랜서 광고 외주 협력',
@@ -87,17 +92,17 @@ export async function probe(day,group,priority=[],round=0,focus='편당 단가�
     '아이보스 대행의뢰 위시켓 프로젝트 X Threads 월 고정 화이트라벨 소재 변형'][round%4];
   const format='URL과 분류만 최대 6건. 연락처, 원문, 계정명 금지. 분류는 '+signals.join(', ')+' 중 하나. 없으면 빈 배열. JSON {"items":[{"url":"https://...","signal":"반복 공고"}]}';
   const intentOnly=rescue||round%4===2;
-  const firstSite=round%2?'site:creativebox.kr/recruit':'site:filmmakers.co.kr/crewRecruitingPro';
-  const msg=intentOnly?[safety,day+' 한국. '+firstSite+' 숏폼 광고 편집 외주 장기 협업. 최근 30일 내 모집 중인 유상 영상 편집 의뢰의 상세 주소를 최대 6건 찾아라.',
-    '첫 검색은 업체명 제한 없이 한다. 광고주 촬영본 제공, 소재 변형, 월 고정 중 하나라도 있으면 우선한다. 대행사 재외주 우선이며 일반 브랜드도 허용. 상근, 판매, 마감 제외. '+focus+'.',
-    '여유가 있으면 다음 회사의 편집 외주도 확인한다. '+JSON.stringify([...priority,...group.map(c=>c.name)]),format].join('\n'):[safety,day+' 한국 기준 공개 검색. 1차로 '+channel+' 중 광고대행사의 장기 외주를 찾아라. 상시 모집과 최근 30일 공고만. 정규채용, 판매, 마감 제외.',
+  const firstSite=firstSearchSite(round,rescue);
+  const msg=intentOnly?[safety,day+' 한국. 웹 검색 딱 1회. '+firstSite+' 광고 편집 외주 장기 유료 모집. 지난 30일 중 마감 전 상세 링크 3개 이내.',
+    '대행사 반복 발주 우선. 상근, 판매, 마감 제외. '+focus+'. 상세 페이지를 열지 말고 실제 검색 결과만 보고 곧바로 JSON으로 반환한다.',
+    '결과가 여럿이면 다음 회사를 우선한다. 별도 검색 금지. '+JSON.stringify([...priority,...group.map(c=>c.name)]),format.replace('6건','3건')].join('\n'):[safety,day+' 한국 기준 공개 검색. 1차로 '+channel+' 중 광고대행사의 장기 외주를 찾아라. 상시 모집과 최근 30일 공고만. 정규채용, 판매, 마감 제외.',
     '광고대행사가 발주하는 편집 재외주를 먼저 찾는다. '+focus+' 우선. 편당 30만원 이상 또는 월 2편 이상 고정, 유료 테스트, 원본 제공, 소재 변형과 화이트라벨 납품을 우대한다. 단순 인재풀은 별도 파트너 모집으로 분류하고 발주로 세지 마라.',
     '별도 협력업체 등록처, 편집 물량 초과나 납품 지연에 따른 교체와 유료 파일럿 모집, 광고주 신규 수주 직후 제작사 모집을 구분하라. 아이보스 대행의뢰 원글, X의 i/status 주소와 Threads의 /t/ 공개 주소만 사용하고 계정명은 생략하라.',
      '과거 거래처명은 의뢰 이력을 찾는 단서다. 현재 의뢰로 가정하지 않는다. 인터뷰 본편과 지정 구간 쇼츠, 커머스 광고 도입부 변형, 후반 편집, 촬영 후 편집 분리 발주를 찾는다. 마감 글의 연락처, 촬영 전체 예산과 편집비를 혼동하지 말고 새 원문을 찾는다.',
     '2차로 이전 발주처 '+JSON.stringify(priority)+'와 다음 회사의 공개 공지 중 신규 광고 수주, 소재 증편, 외주 업체 교체를 찾아라. 회사 자체 공고나 위 플랫폼의 정확한 상세 주소만. 검색은 두 차례 이내.',
     JSON.stringify(group.map(({name,host})=>[name,host])),
     format].join('\n');
-  const r=await grok.부르기({프롬프트:msg,웹:true,턴:9,노력:'low',시간초:rescue?85:80});
+  const r=await grok.부르기({프롬프트:msg,웹:true,턴:intentOnly?4:9,노력:'low',시간초:rescue?85:80});
   const items=(r.구조답??grok.마지막JSON(r.글))?.items;
   if(!Array.isArray(items))throw Error('공개 조사 응답 확인');
   return items.slice(0,6);
@@ -107,7 +112,7 @@ export function cleanHints(items,group,rejected={}){
   for(const x of items){
     // 계정명이 들어 있는 주소는 제외한다. 추정 주소를 만들지 않는다.
     const raw=typeof x?.url==='string'?x.url.replace(/^https:\/\/www\.filmmakers\.co\.kr\/(?:proCrewRecruiting|crewRecruitingPro)\/(\d+)(?:\?category=\d+)?$/,'https://www.filmmakers.co.kr/crewRecruitingPro/$1'):'';
-    const url=publicUrl(raw);
+    const url=recruitmentUrl(publicUrl(raw));
     const org=url&&group.find(c=>officialPage(url,c));
     const reason=!url?'주소 형식':!signals.includes(x.signal)?'분류':found.has(url)?'중복':
       new URL(url).pathname==='/'&&!new URL(url).search?'첫 화면':

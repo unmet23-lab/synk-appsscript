@@ -5,7 +5,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import {agencyBuyer,boardItem} from '../tools/그록마케팅/영상게시판.mjs';
 import {specialist,hints,crew} from '../tools/그록마케팅/전문게시판.mjs';
-import {watch,cleanHints,checkHomes} from '../tools/그록마케팅/대행사추적.mjs';
+import {firstSearchSite,watch,cleanHints,checkHomes} from '../tools/그록마케팅/대행사추적.mjs';
 import {select,save,scan} from '../tools/그록마케팅/외주속보.mjs';
 import {budget} from '../tools/그록마케팅/속보장부.mjs';
 import {observe,prioritize} from '../tools/그록마케팅/반복발주.mjs';
@@ -163,12 +163,20 @@ test('확인한 외부 채용 주소만 같은 회사로 연결하고 상시 모
   assert.deepEqual(cleanHints(urls.map(url=>({url,signal:'파트너 모집'})),[c]).map(x=>x.url),[url]);
   assert.deepEqual(sourceLinks(urls.map(u=>'<a href="'+u+'">영상 외주</a>').join(''),'https://mobidays.com/',c),[url]);
   assert.equal(hints('숏폼 유료 테스트 후 월 고정','건당 10만원',day).low,false);
+  assert.deepEqual(sourceLinks('<a href="'+url+'/">채용 안내</a>','https://mobidays.com/',c),[url]);
+  assert.deepEqual(cleanHints([url+'/',url,url+'/?id=35'].map(url=>({url,signal:'파트너 모집'})),[c]).map(x=>x.url),[url]);
   const mmj='https://www.mmjgroup.kr/partner';
+  assert.deepEqual(cleanHints([mmj,'https://mmjgroup.kr/partner/'].map(url=>({url,signal:'파트너 모집'})),[{host:'mmjgroup.kr'}]).map(x=>x.url),['https://mmjgroup.kr/partner/']);
   assert.equal(classifyRoute(mmj,pool,{host:'mmjgroup.kr'},day).state,'인재풀');
   assert.equal(classifyRoute(mmj,pool+' 접수 기간 2026-12-01 ~ 2026-12-15',{host:'mmjgroup.kr'},day).state,'마감');
   assert.equal(hints('유료 테스트 후 월 고정','건당 1만원',day).low,true);
   assert.equal(hints('유료 테스트 후 월 고정 무료 폰트','건당 10만원',day).low,false);
   for(const x of ['시급','무급'])assert.equal(hints(x+' 유료 테스트 후 월 고정','건당 10만원',day).low,true);
+});
+test('정상 의뢰 검색과 시간 초과 복구에서 모두 두 게시판을 교대로 찾는다',()=>{
+  const sites=['site:filmmakers.co.kr/crewRecruitingPro','site:creativebox.kr/recruit'];
+  assert.deepEqual([2,6,10,14].map(i=>firstSearchSite(i,false)),[...sites,...sites]);
+  assert.deepEqual([4,5].map(i=>firstSearchSite(i,true)),sites);
 });
 test('늦은 부팅에서 웹봇, 회사 보고, 복구 순서를 지키고 앞선 조사가 길어진 경우에도 한 번만 넣는다',async()=>{
   const {홍보우선,목록읽기}=await import('../tools/수집/돌리기.js').then(m=>m.default);
@@ -176,4 +184,23 @@ test('늦은 부팅에서 웹봇, 회사 보고, 복구 순서를 지키고 앞�
   const order=(when,done)=>홍보우선(jobs,wait,[],when,new Set(done)).map(x=>x.일.id);
   assert.deepEqual(order(at,[]),['그록외주속보','그록보고서검증','홍보후속','홍보후속복구','다른조사']);
   assert.deepEqual(order(at-2*3600000,['그록외주속보','그록보고서검증']),['홍보후속','다른조사']);
+});
+
+test('기존 모집처의 원래 수주 장부 키를 보존하고 공식 주소로 한 번만 대조한다',async t=>{
+  const {inspectRoutes}=await import('../tools/그록마케팅/발주경로.mjs');
+  const {key}=await import('../tools/그록마케팅/선별.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'recruitment-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'발주경로.json'),url='https://www.mmjgroup.kr/partner',main='https://mmjgroup.kr/partner/';
+  const old={id:key(url),url,day:'2026-12-20',first:'2026-12-19',state:'인재풀',signals:[],added:[]};
+  fs.writeFileSync(file,JSON.stringify({rows:[old]}));
+  const data={companies:[{host:'mmjgroup.kr',name:'엠엠제이그룹',alias:'a'}],groups:[{found:[{url:'broken'},{url,alias:'a'}]}]};
+  const reads=[];
+  await inspectRoutes({dir,day,hour:15,data,history:[],seeds:[],save:(f,s)=>fs.writeFileSync(f,s),read:async u=>{
+    reads.push(u);return {됨:true,형식:'text/html',끝주소:main,글:'엠엠제이그룹 영상 제작 프로젝트 파트너 등록 안내입니다. 프리랜서 상시 모집 영상디자이너 광고 영상 제작 숏폼 편집 지원하기'};
+  }});
+  assert.deepEqual(reads,[main]);
+  const {rows}=JSON.parse(fs.readFileSync(file));
+  assert.equal(rows.length,1);
+  assert.deepEqual([rows[0].id,rows[0].first,rows[0].state],[old.id,old.first,'인재풀']);
 });
