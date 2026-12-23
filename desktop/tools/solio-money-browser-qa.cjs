@@ -117,11 +117,37 @@ module.exports = async function checkSolioMoney({ open, boot, until, wait, captu
     const k1 = await look(w);
     check('money next month stands under this week only as a check: what comes in, what goes out and the gap', ah?.line === '나갈 돈이 받기로 한 돈보다 400,000원 많습니다.' && JSON.stringify(k1.detail?.values) === JSON.stringify(['350,000원 (1건)', '750,000원 (1건)', '400,000원']), { ah, detail: k1.detail });
     await shots(w, 'ahead', ah.id);
-    // 매출 관리에서 자세히: 구독과 정산 방으로 가서 매출 관리 창이 바로 열린다
+    // 매출 관리에서 자세히: 방을 옮기지 않고 오늘 위에 매출 관리 창이 열리고, 닫으면 누른 단추로 돌아온다
     const bp = await press(w, C(btn(k1, '매출 관리에서 자세히')), 900);
     const panel = await poll(() => w.js(`(()=>{const d=document.querySelector('[data-revenue-panel]');return {open:!!d&&d.open===true&&d.getClientRects().length>0,text:(d?.textContent||'').replace(/\\s+/g,' ').slice(0,200)};})()`), v => v.open, { timeout: 5000 });
     check('money 매출 관리에서 자세히 opens the ledger window itself', bp && panel.open && /매출/.test(panel.text), panel);
     await capture(w, 'money-ledger-1440');
+    const seat = () => w.js(`(()=>{const d=document.querySelector('[data-revenue-panel]'),a=document.activeElement;return {open:!!d&&d.open===true,prog:document.querySelector('#portal-entry .orb-stage')?.dataset.prog||null,focus:(a?.textContent||'').replace(/\\s+/g,' ').trim().slice(0,40),name:a?.getAttribute?.('aria-label')||'',side:d&&d.open?d.scrollWidth-d.clientWidth:0};})()`);
+    // 창에서 새로 적은 매출은 닫자마자 오늘 목록에 비친다
+    await add('S15', '찻잔-추가', '매출', '120000', '2026-12-10', '2026-12-14');
+    await key(w, 'Escape'); await wait(300);
+    const back = await seat(), fresh = await poll(() => look(w), v => v.rows.some(r => /찻잔-추가/.test(r.title)), { timeout: 5000 });
+    check('money closing the ledger window lands on the button that opened it, still in today, and what was written there shows up', !back.open && back.prog === 'oneclick' && back.focus === '매출 관리에서 자세히' && fresh.rows.some(r => /찻잔-추가/.test(r.title)), { back, rows: fresh.rows.map(r => r.title) });
+    await call('void', { id: 'S15' });
+    // 내 가게의 「가게 돈」과 Ctrl K에서도 같은 창이 그 자리에서 열린다
+    await press(w, '#portal-entry [data-places-nav] .place[data-orb-arg="setup"]', 700);
+    const sp1 = await press(w, '#portal-entry [data-room="solio-shop"] [data-sh="revenue"]', 900), s0 = await seat();
+    check('money my shop opens the same window without leaving the room', sp1 && s0.open && s0.prog === 'shop' && s0.side <= 0, s0);
+    w.win.setContentSize(390, 844); await wait(500); await capture(w, 'money-ledger-390');
+    check('money the ledger window does not run sideways at 390', (await seat()).side <= 0, await seat());
+    w.win.setContentSize(1440, 940); await wait(400);
+    await key(w, 'Escape'); await wait(300);
+    const s3 = await seat();
+    check('money closing it puts the focus back on the button in my shop', !s3.open && s3.prog === 'shop' && s3.name === '매출 관리 열기', s3);
+    await capture(w, 'money-shop-1440');
+    w.win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] }); w.win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'K', modifiers: ['control'] });
+    await poll(() => w.js(`document.activeElement?.dataset?.cmdkInput!==undefined`), v => v, { timeout: 6000, hold: 100 });
+    w.win.webContents.insertText('매출 관리'); await wait(400);
+    await key(w, 'Return'); await wait(700);
+    const s4 = await seat();
+    await key(w, 'Escape'); await wait(300);
+    const s5 = await seat();
+    check('money Ctrl K opens the same window and closing it goes back to where the finder was opened', s4.open && !s5.open && s5.prog === 'shop' && s5.name === '매출 관리 열기', { s4, s5 });
     w.win.destroy();
 
     /* ── 2. 1월 4일 아침: 지난달 정리와 부가세 신고 자료 ── */

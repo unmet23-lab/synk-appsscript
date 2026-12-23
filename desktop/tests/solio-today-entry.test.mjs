@@ -93,6 +93,8 @@ const SCENES = [
   ['정본 폼', { ui: { sel: 'setup:canon' } }, BASE],
   ['문의 묶음', { ui: { sel: 'queue:replies' } }, BASE],
   ['다른 문의를 펼침', { ui: { sel: 'queue:replies', ask: 'ops:h' } }, BASE],
+  ['AI 계정 묶음', { ui: { sel: 'queue:accounts' } }, BASE],
+  ['묶음 안의 점검 줄', { ui: { sel: 'queue:accounts', ask: 'check:ai' } }, BASE],
   ['괜찮은 것과 펼친 이번 주', { ui: { sel: 'fine', week: true } }, BASE],
   ['메뉴', { ui: { week: true, menu: 'collect:c1' } }, BASE],
   ['문의 묶음 메뉴', { ui: { menu: 'queue:replies' } }, BASE],
@@ -189,7 +191,7 @@ function viewSourceProblems(src) {
   if (/setAttribute\(\s*['"]role['"]\s*,\s*['"](button|link|tab|checkbox|switch|option|menuitemradio)['"]/.test(c)) bad.push('누를 수 있는 역할을 붙인다');
   return bad;
 }
-const FEATURE = /사업 점검|견적|백업|공모전|경쟁사|숏폼|구독|예약|재고|발주/;
+const FEATURE = /사업 점검|가게 업무|견적|백업|공모전|경쟁사|숏폼|구독|예약|재고|발주/;
 
 test('6-2 1번: 원천은 다섯이고, 단추 출처와 장면 칸과 두 고정 표는 정확값이다', () => {
   assert.deepEqual([...TODAY_SOURCES], PINNED_SOURCES, RULE);

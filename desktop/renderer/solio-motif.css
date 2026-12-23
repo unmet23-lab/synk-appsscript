@@ -76,7 +76,7 @@ dialog.sm .sm-mini{width:28px;height:28px;border:1px solid var(--hair-strong);bo
 dialog.sm .sm-host-info{display:flex;flex-direction:column;gap:2px;flex:1 1 180px;min-width:0}
 dialog.sm .sm-host-name{font:600 14px/1.3 var(--orb-sans);color:var(--paper)}
 dialog.sm .sm-q-info{display:flex;align-items:center;gap:8px;flex:1 1 220px;min-width:0}
-dialog.sm .sm-badge-warn{padding:2px 8px;border:1px solid rgba(224,112,90,.6);border-radius:999px;font-size:11px;color:var(--block);white-space:nowrap}
+dialog.sm .sm-badge-warn{padding:2px 8px;border:1px solid rgba(224,112,90,.6);border-radius:4px;font-size:11px;color:var(--block);white-space:nowrap}
 
 dialog.sm .sm-toggle-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 0;border-top:1px solid var(--hair)}
 dialog.sm .sm-wipe-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;padding:12px 0 4px;border-top:1px solid var(--hair)}
@@ -102,15 +102,15 @@ dialog.sm .sm-sec button{max-width:100%}
 dialog.sm .sm-acts{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px;padding:12px 0 22px;border-top:1px solid var(--hair);background:#000}
 dialog.sm .sm-acts .oss-tell{flex:1 1 100%;margin:0;font-size:13px;color:var(--soft)}
 
-dialog.sm .sm-pill,dialog.sm .sm-pill-sm,dialog.sm .sm-ghost,dialog.sm .sm-danger,dialog.sm .sm-chip{border-radius:999px;white-space:nowrap}
-dialog.sm .sm-pill{height:40px;padding:0 20px;border:1px solid var(--paper);background:var(--paper);color:#000;font-weight:600}
+dialog.sm .sm-pill,dialog.sm .sm-pill-sm,dialog.sm .sm-ghost,dialog.sm .sm-danger,dialog.sm .sm-chip{border-radius:6px;white-space:nowrap}
+dialog.sm .sm-pill{height:40px;border-radius:8px;padding:0 20px;border:1px solid var(--paper);background:var(--paper);color:#000;font-weight:600}
 dialog.sm .sm-pill-sm{height:34px;padding:0 14px;border:1px solid var(--paper);background:var(--paper);color:#000;font-weight:600}
 dialog.sm .sm-ghost{height:36px;padding:0 16px;border:1px solid var(--hair-strong);background:none;color:var(--paper)}
 dialog.sm .sm-danger{height:36px;padding:0 16px;border:1px solid rgba(224,112,90,.6);background:none;color:var(--block)}
 dialog.sm .sm-chip{height:32px;padding:0 12px;border:1px solid var(--hair-strong);background:none;color:var(--soft)}
 dialog.sm .sm-chip.active{border-color:var(--paper);background:rgba(243,241,236,.14);color:var(--paper)}
-dialog.sm .sm-link{padding:6px 4px;border:0;background:none;font:400 13px/1 var(--orb-sans);color:rgba(243,241,236,.78);text-decoration:underline;text-decoration-color:rgba(243,241,236,.28);text-underline-offset:4px}
-dialog.sm .sm-link:hover{color:var(--paper);text-decoration-color:var(--paper)}
+dialog.sm .sm-link{padding:6px 4px;border:0;background:none;font:600 13px/1 var(--orb-sans);color:rgba(243,241,236,.78)}
+dialog.sm .sm-link:hover{color:var(--paper)}
 
 dialog.sm .sm-win{position:fixed;top:0;right:8px;height:40px;display:flex;align-items:center;gap:2px}
 dialog.sm .sm-win button{display:grid;place-items:center;width:44px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:rgba(255,255,255,.72)}

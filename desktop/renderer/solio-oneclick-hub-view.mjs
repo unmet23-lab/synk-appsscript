@@ -198,7 +198,7 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   input.dataset.cmdkInput = '';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.placeholder = '어디든 찾기: 백업, 내 가게 정보, 설정';
+  input.placeholder = '어디든 찾기: 견적, 백업, 설정';
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', 'orb-cmdk-list');
@@ -220,7 +220,7 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   host.append(panel);
 
   // 고른 줄은 자리(sel)와 함께 그 항목의 id(selId)로 기억한다. 도구가 늦게 와 목록이 다시 그려져도 고른 명령이 다른 줄로 튀지 않는다(GPT 검수 GB4)
-  let open = false, items = [], sel = 0, selId = null, returnTo = null;
+  let open = false, items = [], sel = 0, selId = null, returnTo = null, every = false;
   const toggled = v => { try { onToggle(v); } catch { /* 네이티브 화면 자리는 다음 그리기가 맞춘다 */ } };
   // 새로 열릴 때 한 번만 덮개와 판을 1px 결로 세운다. 이미 열린 동안 다시 그릴 때는 세우지 않아 타이핑 중 목록이 깜빡이지 않는다
   // 7번째 이후 줄 108ms 지연 + 180ms 재생 = 288ms를 여유 있게 덮는다(카본 A3)
@@ -235,22 +235,25 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   function paint() {
     const m = model() || {};
     // 장면이 넘긴 칸을 모두 넘긴다. 사무실 하위 방만 넘기고 나머지를 버리던 옛 길을 바로잡았다(메뉴 정리 1단계 3-7절)
-    const p = buildCommandPalette({ ...m, query: input.value, theme: m.theme || 'light' });
+    const p = buildCommandPalette({ ...m, query: input.value, every, theme: m.theme || 'light' });
     items = p.items;
     const kept = selId === null ? -1 : items.findIndex(it => it.id === selId);
     if (kept >= 0) sel = kept;
     else if (sel >= items.length) sel = Math.max(0, items.length - 1);
     selId = items[sel]?.id ?? null;
     let lastSection = '';
+    const typed = !!input.value.trim();
     list.replaceChildren(...items.map((it, i) => {
       const li = mk(doc, 'li', 'cmdk-item' + (it.section !== lastSection ? ' first' : ''));
       li.id = 'orb-cmdk-' + i;
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === sel));
       li.dataset.cmdkIndex = String(i);
-      if (it.section !== lastSection) li.dataset.section = it.section;
+      const heads = it.section !== lastSection;
+      if (heads) li.dataset.section = it.section;
       lastSection = it.section;
-      li.append(mk(doc, 'span', 'cmdk-l', it.label), mk(doc, 'span', 'cmdk-h', it.hint || ''), mk(doc, 'span', 'cmdk-s', it.section));
+      // 낱말 없이 볼 때 구역 이름은 그 구역의 첫 줄에만 적는다. 같은 이름이 줄마다 서지 않게
+      li.append(mk(doc, 'span', 'cmdk-l', it.label), mk(doc, 'span', 'cmdk-h', it.hint || ''), mk(doc, 'span', 'cmdk-s', typed || heads ? it.section : ''));
       return li;
     }));
     empty.hidden = items.length > 0;
@@ -267,8 +270,12 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   function choose(i) {
     const it = items[i];
     if (!it) return false;
+    // 「모두 보기」는 창을 닫지 않고 그 자리에서 편다. 고른 줄은 새로 나온 첫 줄이다
+    if (it.run?.kind === 'every') { every = true; clearEnter(); sel = i; selId = null; paint(); list.children[sel]?.scrollIntoView?.({ block: 'nearest' }); return true; }
     const back = returnTo;
     close({ restore: false });
+    // 매출 관리는 닫힐 때 앞서 초점이 있던 곳으로 돌아간다. 사라질 찾기 칸 대신 찾기를 연 자리를 먼저 세워 둔다
+    if (back && it.run?.kind === 'revenue') { try { back.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
     const ok = run(it.run);
     // 실패했거나, 화면을 떠나지 않는 명령(테마 바꾸기)이었거나, 실행 뒤 초점이 어디에도 없으면 연 자리로 돌린다(GPT 검수 GB8)
     const lost = !doc.activeElement || doc.activeElement === doc.body || host.contains(doc.activeElement);
@@ -282,6 +289,7 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
     returnTo = a && a !== doc.body && !host.contains(a) ? a : null;
     open = true;
     input.value = '';
+    every = false;
     sel = 0;
     selId = null;
     host.hidden = false;

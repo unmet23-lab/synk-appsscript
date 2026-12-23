@@ -269,7 +269,7 @@ export function createReports({ doc, uid, state, mgmtRoot, plans, controls }) {
         const box = makeEl(doc, 'article', 'rev-currency-box rev-forecast-box');
         const head = makeEl(doc, 'div', 'rev-currency-head');
         head.append(
-          makeEl(doc, 'span', '', `${CURRENCY_LABEL[cur] || cur} · ${fMonthKo} 전망`),
+          makeEl(doc, 'span', '', `${CURRENCY_LABEL[cur] || cur} ${fMonthKo} 전망`),
           makeEl(doc, 'span', '', isHeld ? '추정 보류' : '오늘 기준 다음 달')
         );
         box.append(head);
@@ -310,14 +310,14 @@ export function createReports({ doc, uid, state, mgmtRoot, plans, controls }) {
           );
         }
         if (isEmptyBoth) {
-          box.append(makeEl(doc, 'p', 'rev-flow-note', '자료 없음 — 등록된 정상 미수액과 예정 사업 지출이 없습니다.'));
+          box.append(makeEl(doc, 'p', 'rev-flow-note', '적어 둔 받을 돈과 나갈 돈이 없습니다.'));
         } else if (!isHeld && row.receivableCount > 0 && !hasOut) {
           box.append(
             makeEl(
               doc,
               'p',
               'rev-flow-note',
-              '예정 사업 지출 미등록 — 등록된 다음 달 기한 정상 미수액 한정 전망입니다(계좌 잔액 아님).'
+              '나갈 돈을 적지 않아 다음 달에 받을 돈만으로 본 전망입니다. 계좌 잔액이 아닙니다.'
             )
           );
         } else if (!isHeld && row.receivableCount === 0 && hasOut) {
@@ -326,7 +326,7 @@ export function createReports({ doc, uid, state, mgmtRoot, plans, controls }) {
               doc,
               'p',
               'rev-flow-note',
-              '다음 달 기한 정상 미수액 미등록 — 등록된 예정 사업 지출 한정 전망입니다(계좌 잔액 아님).'
+              '다음 달에 받을 돈을 적지 않아 나갈 돈만으로 본 전망입니다. 계좌 잔액이 아닙니다.'
             )
           );
         }
@@ -336,7 +336,7 @@ export function createReports({ doc, uid, state, mgmtRoot, plans, controls }) {
           {
             label: '다음 달 예상 순증감',
             val: row.change === null ? '추정 보류' : formatDecimalMoney(row.change, cur),
-            sub: `미수 ${row.receivableCount}건 · 예정 지출 ${row.planCount}건 (기초 잔액 제외)`,
+            sub: `미수 ${row.receivableCount}건, 예정 지출 ${row.planCount}건 (기초 잔액 제외)`,
             pending: row.change === null,
           },
           {

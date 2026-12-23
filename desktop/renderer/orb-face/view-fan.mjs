@@ -65,7 +65,7 @@ export function installViewFan(core) {
     if (app.rsi) back.push(app.rsi);
     const rtSubsEl = $('[data-runtime-bar="subs"]');
     if (rtSubsEl) back.push(rtSubsEl);
-    back.push(core.ibBtn, core.ibEl, core.cmBtn, core.cmEl, core.ocEl, core.cuEl, core.dsEl, core.moreRoom, core.shopRoom, core.subnavEl, core.pkBtn, core.setBtn, core.placesEl);
+    back.push(core.ibBtn, core.ibEl, core.cmBtn, core.cmEl, core.ocEl, core.cuEl, core.dsEl, core.moreRoom, core.shopRoom, core.workEl, core.subnavEl, core.pkBtn, core.setBtn, core.placesEl);
     // 알림함이 서 있으면 가려진 방들도 Tab 차례와 낭독기에서 빠진다(머리 줄은 그대로 쓴다. 자리 탭을 누르면 알림함이 닫히고 그 자리로 간다, GPT 검수 GA4)
     core.ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== core.ibBtn && x !== core.ibEl && x !== core.cmBtn && x !== core.setBtn && x !== core.pkBtn && x !== core.placesEl && x !== core.subnavEl && ![app.nameBtn, app.rail, app.seg].includes(x)) : [];
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)

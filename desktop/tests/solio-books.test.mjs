@@ -217,7 +217,7 @@ test('미보유 결제 화면: 확정 문구 · 구성 두 칸 · 결제 수단 
   assert.deepEqual(sc.plans.map(p => [p.name, p.sub, p.price, p.on]), [
     ['12주 주간 업데이트 포함', '매주 월요일 AI 도구 추천 웹북 12주간 열람', '39,000원', true],
     ['24주 주간 업데이트 포함', '매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)', '59,000원', false]]);
-  assert.deepEqual(sc.methods.map(x => x.label), ['신용·체크카드', '토스페이', '카카오페이', '네이버페이', '계좌이체']);
+  assert.deepEqual(sc.methods.map(x => x.label), ['신용카드, 체크카드', '토스페이', '카카오페이', '네이버페이', '계좌이체']);
   assert.deepEqual(sc.sum.map(r => [r.k, r.v]), [['공급가액', '35,455원'], ['부가세', '3,545원'], ['합계', '39,000원']]);
   assert.deepEqual(sc.consent.lines, ['PDF를 내려받거나 전용 웹북 비밀번호로 로그인하면 환불이 제한됩니다.', '결제와 발송을 위한 개인정보 수집에 동의합니다.']);
   assert.equal(sc.main.label, '39,000원 주문 예약하기');

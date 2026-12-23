@@ -55,8 +55,9 @@ export const VIEW_KEY = 'synk.solio.officeview.';
 export const viewOf = v => (v === 'brief' ? 'brief' : 'room');
 export const isBot = b => typeof b === 'string' && Object.hasOwn(BOTS, b);
 export const fullName = b => (isBot(b) ? `${BOTS[b].name} ${PAL[b].nick}` : '');
-/* 오늘 목록 줄의 친구(5절). 봇이 없는 줄은 null이고, 뷰는 줄 번호를 그대로 둔다 */
+/* 오늘 목록 줄의 친구(5절). 봇이 없는 줄은 null이고, 오늘 목록은 그 줄을 솔리오 얼굴로 세운다(SOLIO_FACE) */
 export const friendOf = b => (isBot(b) ? { bot: b, nick: PAL[b].nick, src: faceSrc(PAL[b].c, 1), word: `${fullName(b)}, ${FACE_WORD[1]}` } : null);
+export const SOLIO_FACE = Object.freeze({ bot: null, nick: PAL.guard.nick, src: faceSrc(PAL.guard.c, 1), word: `${PAL.guard.nick}, ${FACE_WORD[1]}` });
 
 /* ── 줄마다의 봇(5절) ──
    null은 어느 봇의 일도 아닌 줄(AI 직원의 일, 처음 안내 같은 팀 전체의 일)이다. undefined는 표에 없는 새 꼴이라 시험이 알린다 */
@@ -86,11 +87,11 @@ export function queueBot(key) {
   for (const [p, b] of QUEUE_BOT) if (k.startsWith(p)) return b;
   return undefined;
 }
-/* 사업 점검 카드: 종류로 가르고, 여러 일이 섞인 업무 카드(work)는 카드 번호의 앞말로 가른다 */
+/* 가게 업무 카드: 종류로 가르고, 여러 일이 섞인 업무 카드(work)는 카드 번호의 앞말로 가른다 */
 const OPS_KIND_BOT = Object.freeze({ lead: 'guest', wait: 'guest', delivery: 'guest', balance: 'money', tax: 'money', shop: 'mkt', faq: 'mkt' });
 const WORK_BOT = Object.freeze([
   ['order-notice-', 'grant'], ['order-rival-', 'mkt'], ['order-demand', 'mkt'], ['order-promo', 'mkt'], ['order-finance', 'money'],
-  ['order-', 'guest'], ['customer-', 'guest'], ['work-2', 'money'], ['work-', 'guest'],
+  ['order-', 'guest'], ['work-2', 'money'], ['work-', 'guest'], ['day-', 'guard'],
 ]);
 export function opsBot(kind, id) {
   if (kind === 'work') {
@@ -200,9 +201,9 @@ function stateSay(b, st) {
 /* ── 상태(4-3). 위에서부터 먼저 맞는 것: 일하는 중, 확인하지 못함, 확인할 것, 꺼짐, 쉬는 중, 끝냄 ── */
 export const STATES = Object.freeze(['work', 'miss', 'check', 'off', 'rest', 'done']);
 /* 읽지 못한 원천이 걸치는 봇. 그 원천의 줄을 받을 수 있는 봇을 모두 적는다(checkBot, queueBot, opsBot, collectBot, setupBot과 같다. 카본 검수 D3) */
-const SRC_BOTS = Object.freeze({ check: ['guard', 'guest', 'mkt', 'grant'], queue: ['guest', 'guard', 'grant', 'mkt'], ops: ['guest', 'money', 'mkt', 'grant'], collect: ['grant', 'mkt'], setup: ['grant', 'guard', 'guest', 'mkt'] });
+const SRC_BOTS = Object.freeze({ check: ['guard', 'guest', 'mkt', 'grant'], queue: ['guest', 'guard', 'grant', 'mkt'], ops: ['guest', 'money', 'mkt', 'grant', 'guard'], collect: ['grant', 'mkt'], setup: ['grant', 'guard', 'guest', 'mkt'] });
 const COLLECT_RUN = new Set(['running', 'queued']);
-/* 그 봇에 걸린 정해진 일(4-3의 표): 매일 점검(봇마다 그 단계, 회계는 점검이 함께 새로 읽는 사업 점검), 지원사업 찾기, 자료 모으기 */
+/* 그 봇에 걸린 정해진 일(4-3의 표): 매일 점검(봇마다 그 단계, 회계는 점검이 함께 새로 읽는 가게 업무), 지원사업 찾기, 자료 모으기 */
 function sourcesOf(b, { guard, grant, collect }) {
   const out = [];
   const daily = isObj(guard) && guard.on === true;
@@ -372,7 +373,7 @@ export function levelOf(b, { guard = null, grant = null, busy = false, tz = new 
 }
 
 /* ── 사무실 장면(4-1) ──
-   tally: 오늘 목록이 낸 봇마다의 수({ bots: { [봇]: { m, k, miss, failed, ids } }, total: { listed, fine }, failedSrc }).
+   tally: 오늘 목록이 낸 봇마다의 수({ bots: { [봇]: { m, k, miss, failed, ids } }, total: { now, week, fine }, failedSrc }).
    guard: 매일 점검({ on, time, lv, next, last, extraLast }). grant: 지원사업 찾기 판. collect: 자료 모으기 판. run: 지금 도는 단계({ bot, extra, label }).
    ledger: 사무실 일지 장부. inbox: 알림 장면의 줄. dev: 개발판에서 본체가 넘긴 기능 목록(출시판과 「출시판으로 보기」에서는 쓰지 않는다).
    ui: { sel, narrow, open, say, toast, menu, release, bump, view } */
@@ -411,13 +412,14 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   });
   const total = isObj(tally?.total) ? tally.total : null;
   // 머리는 지금 오늘 목록에 있는 봇의 일을 말한다. 없으면 숫자 문장을 쓰지 않고, 끝난 회차가 하나라도 있으면 올린 일이 없다고, 없으면 아직 확인한 것이 없다고 말한다(4-2)
-  const listed = total ? total.listed || 0 : 0;
+  // 수는 오늘 화면의 머리와 같은 것을 쓴다: 오늘 하실 일(now)과 이번 주 안에 하실 일(week)
+  const nowN = total?.now || 0, weekN = total?.week || 0, listed = nowN || weekN;
   // 한 일이 있었는가는 봇의 원천만이 아니라, 매일 점검을 꺼 두기 전에 돈 회차(꾸미기 봇은 매일 점검에 들지 않는다), 일지에 적은 일(강도를 바꾼 줄은 빼고),
   // 봇에 걸린 알림, 괜찮다고 본 것까지 본다. 꺼 둔 뒤에도 지난 일지가 남았는데 아직 한 일이 없다고 말하지 않는다(카본 검수 D1)
   const ledgerRows = officeLedgerRead(ledger, now).rows, dailyRan = (num(guard?.last) || 0) > 0;
   const told = new Set(toldRows(inbox, now).map(r => inboxBot(r.key)).filter(Boolean));
   const didOf = b => states[b].last != null || (b !== 'design' && dailyRan) || ledgerRows.some(r => r.b === b && r.k !== 'lv') || told.has(b);
-  const head = !total ? '불러오는 중입니다' : listed ? `봇 여섯이 올린 일 ${listed}가지가 오늘 목록에 있습니다` : (total.fine || 0) > 0 || BOT_ORDER.some(didOf) ? '지금 오늘 목록에 올린 일이 없습니다' : '아직 확인한 것이 없습니다';
+  const head = !total ? '불러오는 중입니다' : nowN ? `오늘 하실 일 ${nowN}가지를 올려 두었습니다` : weekN ? `이번 주 안에 하실 일 ${weekN}가지를 올려 두었습니다` : (total.fine || 0) > 0 || BOT_ORDER.some(didOf) ? '지금 오늘 목록에 올린 일이 없습니다' : '아직 확인한 것이 없습니다';
   const st = states[sel], t = tally?.bots?.[sel] || null, f = faceOf(sel, st, say, now);
   const release = u.release === true || !isObj(dev);
   const mine = !release && isObj(dev?.bots?.[sel]) ? dev.bots[sel] : null;
@@ -438,7 +440,7 @@ export function officeScene({ tally = null, guard = null, grant = null, collect 
   const d = new Date(now);
   return {
     date: `${d.getMonth() + 1}월 ${d.getDate()}일 ${['일', '월', '화', '수', '목', '금', '토'][d.getDay()]}요일`, head,
-    stats: [{ k: 'listed', label: '오늘 목록에 있는 일', n: total?.listed || 0 }, { k: 'fine', label: '괜찮은 것', n: total?.fine || 0 }],
+    stats: [{ k: 'now', label: '오늘 하실 일', n: nowN }, { k: 'week', label: '이번 주 안에', n: weekN }, { k: 'fine', label: '괜찮은 것', n: total?.fine || 0 }],
     rows, sel, detail, listed, view: u.view === 'room' ? 'room' : 'brief',
     narrow: u.narrow === true, open: u.narrow === true && u.open === true,
     toast: isObj(u.toast) && flat(u.toast.text) ? { text: flat(u.toast.text), undo: u.toast.undo === true } : null,
@@ -456,7 +458,7 @@ export const OFFICE_TEXT = Object.freeze({
   note: '봇에게 따로 시킬 일은 없습니다. 얼마나 자주 할지만 업무 강도로 고르시면, 봇이 내 가게 정보를 보고 알아서 하고 사장님이 보실 것만 오늘 목록에 올립니다.',
   dev: '개발판', toRelease: '출시판으로 보기', toDev: '개발판으로 보기', undo: '되돌리기', toList: '오늘 목록에서 보기',
   keys: 'J와 K로 봇을 고르고, 왼쪽과 오른쪽 화살표로 업무 강도를, V로 보기를 바꿉니다',
-  views: '사무실 보기', brief: '간략히', room: '3D 사무실', stage: '봇 여섯이 일하는 사무실', put: '올린 일', more: '다른 메뉴', far: '전체 보기',
+  views: '사무실 보기', brief: '간략히', room: '3D 사무실', stage: '봇 여섯이 일하는 사무실', put: '하실 일', more: '다른 메뉴', far: '전체 보기',
   keysRoom: '봇을 누르면 가까이 갑니다. J와 K로 봇을 고르고, V로 보기를 바꿉니다', keysNear: 'Esc로 사무실 전체를 봅니다. J와 K로 다른 봇에게 갑니다',
 });
 /* 화면 글 검사용(가운뎃점, 줄표) */

@@ -1442,7 +1442,7 @@ test('r2 GA4 · CA4: 추가 가림마다 matched · overlapped를 돌려주고, 
   await room.act('next'); room.input('question', '괜찮나요?'); await room.act('next');
   for (const m of ['없는말', '1234, 메일', '그래놀라', '래놀']) { room.input('mask', m); await room.act('mask-add'); }
   const items = room.scene().items, by = x => items.find(i => i.original === x);
-  assert.equal(by('없는말').warn, '본문에서 찾지 못했습니다(띄어쓰기·대소문자 확인)');
+  assert.equal(by('없는말').warn, '본문에서 찾지 못했습니다(띄어쓰기와 대소문자 확인)');
   assert.equal(by('없는말').masked, false);
   assert.equal(by('1234, 메일').warn, '자동 검출과 함께 가렸습니다');
   assert.equal(by('래놀').warn, '다른 더 가릴 말과 함께 가렸습니다');

@@ -1,6 +1,6 @@
 // 운영 스냅숏 판과 오늘 일정 줄을 읽고 맞추는 조각.
 // 조립: ../orb-face.mjs
-import { createOpsPanel } from '../solio-ops-panel.mjs';
+import { SETUP_ROOMS, SHOP, WORK } from '../solio-places.mjs';
 
 export function installOpsAgenda(core) {
   const { options, setTimer } = core;
@@ -10,7 +10,10 @@ export function installOpsAgenda(core) {
   const OPS_NONE = Object.freeze(['LAUNCHER_ONLY', 'NOT_AVAILABLE', 'UNAVAILABLE', 'NOT_ALLOWED']);
   let opsKey = null;
   core.opsGen = 0;
-  let opsPanel = null;
+  /* 가게 업무(2026-12-22, solio-work-room.mjs). 읽고 적는 일은 방과 본체가 하고, 이 조종기는 연 자리와 열 곳만 쥔다.
+     workFrom: 방을 연 자리. 「‹ 오늘」이나 「‹ 내 가게」로 돌아간다. workTarget: 오늘의 줄이나 찾기가 열어 달라고 한 탭과 줄. 같은 부탁(seq)은 방이 한 번만 받는다 */
+  core.workFrom = 'oneclick'; core.workTarget = null;
+  let workSeq = 0;
 
   function opsAllowed() {
     return !core.disposed && core.space === 'solio' && core.clientMode() === 'app' && core.memberShown(core.machine.read()) && !!core.machine.read().accountKey && core.sol.account === core.machine.read().accountKey;
@@ -21,19 +24,12 @@ export function installOpsAgenda(core) {
     return api && typeof api.snapshot === 'function' ? api : null;
   }
 
-  function closeOpsPanel() {
-    if (!opsPanel) return;
-    const panel = opsPanel;
-    opsPanel = null;
-    panel.destroy?.();
-  }
-
   function resetOps(nextKey = null) {
     core.opsGen += 1;
     opsKey = nextKey;
     core.opsData = null;
     core.opsStatus = 'idle';
-    closeOpsPanel();
+    core.workTarget = null;
   }
 
   function requestOpsSnapshot(force = false) {
@@ -68,11 +64,11 @@ export function installOpsAgenda(core) {
       });
   }
 
-  /* 사업 점검 판을 오늘 목록의 원천으로 읽어 둔다(한 목록 설계 3-3 ③). 계정이 바뀌거나 솔리오를 떠나면 버린다 */
+  /* 가게 업무의 판을 오늘 목록의 원천으로 읽어 둔다(한 목록 설계 3-3 ③). 계정이 바뀌거나 솔리오를 떠나면 버린다 */
   function syncOpsScene(shown) {
     const api = getOpsApi();
     if (!api || !opsAllowed()) {
-      if (opsPanel || core.opsData || core.opsStatus !== 'idle' || opsKey !== null) resetOps(null);
+      if (core.opsData || core.opsStatus !== 'idle' || opsKey !== null) resetOps(null);
       return;
     }
     const key = String(core.machine.read().accountKey || '');
@@ -85,36 +81,33 @@ export function installOpsAgenda(core) {
     requestOpsSnapshot(true);
   }
 
-  function openOpsPanel() {
-    const api = getOpsApi();
-    if (!api || !opsAllowed()) return false;
-    const key = String(core.machine.read().accountKey || '');
-    if (opsKey !== key) resetOps(key);
-    closeOpsPanel();
-    let panelRef = null;
-    panelRef = createOpsPanel({
-      api,
-      data: core.opsData,
-      onData: (nextData) => {
-        if (opsPanel !== panelRef || !opsAllowed() || String(core.machine.read().accountKey || '') !== key) return;
-        if (nextData && typeof nextData === 'object') {
-          core.opsGen += 1;
-          core.opsData = nextData;
-          core.opsStatus = 'ready';
-          core.render();
-        }
-      },
-      onClose: () => {
-        if (opsPanel !== panelRef) return;
-        opsPanel = null;
-        // 목록에 선 사업 점검 줄이 깜빡이지 않게 앞 판을 둔 채 다시 읽는다
-        requestOpsSnapshot(true);
-        core.render();
-      },
-    });
-    opsPanel = panelRef;
+  /* 가게 업무를 연다. target이 있으면 그 탭의 그 줄을 골라 둔다. 열지 못하면 앞 부탁을 그대로 둔다 */
+  function openWork(target = null) {
+    if (!core.opsUsable()) return false;
+    const was = core.workTarget;
+    if (target) core.workTarget = { ...target, seq: ++workSeq };
+    if (core.roomGo(WORK) === true) return true;
+    core.workTarget = was;
+    return false;
+  }
+  /* 방이 알리는 세 가지. estimate: 견적 비서를 열어 달라는 부탁이라 열렸는지를 답한다. data: 방이 새로 읽거나 적은 판이라 오늘 목록과 사무실의 수도 바로 이 판으로 맞춘다(지금 로그인한 계정의 것만). gone: 로그인이 바뀌어 방이 스스로 비웠다. 연 자리로 나가고, 다시 열면 새로 읽는다 */
+  function workSays(p) {
+    if (p?.act === 'estimate') return core.estimateHere();
+    if (p?.act === 'data') {
+      const key = String(core.machine.read().accountKey || '');
+      if (!p.data || typeof p.data !== 'object' || !opsAllowed() || p.account !== key) return false;
+      if (opsKey !== key) resetOps(key);
+      core.opsGen += 1; core.opsData = p.data; core.opsStatus = 'ready'; core.render();
+      return true;
+    }
+    if (p?.act !== 'gone') return false;
+    resetOps(null);
+    if (core.prog === WORK) { core.prog = core.workFrom === 'setup' ? SHOP : core.workFrom; core.focus('place'); }
+    core.render();
     return true;
   }
+  /* 가게 업무를 여는 지금의 자리. 방을 나가면 여기로 돌아온다. 사무실에서 연 방에 있었으면 사무실이다 */
+  function workSeat() { return core.prog === SHOP || SETUP_ROOMS.includes(core.prog) ? 'setup' : core.fromHere() === 'more' ? 'more' : 'oneclick'; }
 
   /* 오늘 업무 일정과 브리핑 한 줄(options.solioChief.agenda({ action: 'today' })).
      등록된 일정이 있을 때만 기존 queue 원천에 한 줄로 세우고, 그 줄에서 기존 치프 방을 연다.
@@ -232,7 +225,7 @@ export function installOpsAgenda(core) {
 
   // 다른 조각이 부르는 이름
   Object.assign(core, {
-    opsAllowed, getOpsApi, resetOps, requestOpsSnapshot, syncOpsScene, refreshOps, openOpsPanel, getAgendaApi, agendaAllowed, resetAgenda,
+    opsAllowed, getOpsApi, resetOps, requestOpsSnapshot, syncOpsScene, refreshOps, openWork, workSays, workSeat, getAgendaApi, agendaAllowed, resetAgenda,
     syncAgendaScene, refreshAgendaToday,
   });
 }

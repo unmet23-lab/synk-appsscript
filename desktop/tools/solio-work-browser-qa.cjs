@@ -1,0 +1,528 @@
+'use strict';
+/* 「가게 업무」 방을 실제 브라우저에서 확인한다(2026-12-22). 화면은 renderer/solio-work-*.mjs 그대로이고, 뒤에는 진짜 본체(src/solio-ops-host.cjs)를 임시 폴더에 붙인다.
+     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow]
+   walk는 빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, 확정하고, 돈을 받고, 건네고, 되돌리는 한 바퀴를 눌러 본다. 나머지는 여러 처지의 주문을 심어 화면마다 넘침과 잘림을 재고 그림을 남긴다.
+   change는 조건 바꾸기, 나눠 받기, 수정 횟수, 늦어질 때, 거래 명세, 살 재료, 가격 제안을 차례로 눌러 본다(Low는 가장 작은 창 960x680).
+   piece는 일부만 건네기, 남은 것 하지 않기, 환불, 취소하기 전의 셈, 더 받은 돈, 한 번에 받은 돈 나눠 적기, 재료 주문, 장부 사본, 월말 정산, 깎아 주기와 남는 돈을 눌러 본다.
+   그림에는 화면 전체가 보이므로 결과 폴더는 .tmp나 git이 무시하는 자리에 둔다. playwright는 저장소 뿌리의 것을 쓴다(작업 사본이면 SYNK_ROOT로 공용 작업본을 가리킨다) */
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const main = process.env.SYNK_ROOT || path.resolve(__dirname, '../..');
+const { 화면시험, 닫기 } = require(path.join(main, 'tools/lib/화면시험.cjs'));
+const { chromium } = require(path.join(main, 'node_modules/playwright'));
+const { CANON, FOLDER, shop, seed, mail, phone, replyText } = require('../tests/fixtures/solio-work-shop.cjs');
+const renderer = path.resolve(__dirname, '../renderer'), assets = path.resolve(__dirname, '../assets');
+const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow').split(',');
+const CSS = ['launcher.css', 'orb-face.css', 'solio-lobby.css', 'solio-oneclick-hub.css', 'solio-today-list.css', 'solio-places.css', 'solio-work.css'];
+
+/* 휴대폰 연결의 기한은 본체가 진짜 시계로 센다. 시험 가게의 시계(2026-12-22 09:00)에 맞춰 둔다 */
+const real = Date.now, gap = real() - new Date(2026, 11, 22, 9).getTime();
+Date.now = () => real() - gap;
+/* 휴대폰 한 대를 여러 화면이 함께 쓰므로 한 번에 하나씩 연결한다 */
+let turn = Promise.resolve();
+const alone = fn => (turn = turn.then(fn, fn));
+
+const errors = [];
+async function open(browser, s, { width = 1440, height = 900, light = false } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, permissions: ['clipboard-read', 'clipboard-write'], hasTouch: width < 500 });
+  // 다른 일이 많은 PC에서는 첫 화면이 10초를 넘기기도 한다
+  context.setDefaultTimeout(20000);
+  context.setDefaultNavigationTimeout(60000);
+  await context.route('**/*', route => {
+    const u = new URL(route.request().url()), name = decodeURIComponent(u.pathname);
+    if (u.pathname === '/') return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="ko" data-theme="${light ? 'day' : 'night'}"><meta charset="utf-8">${CSS.map(f => `<link rel="stylesheet" href="/renderer/${f}">`).join('')}<style>html,body{margin:0;height:100%}#portal-entry{position:fixed;inset:0}</style><body><div id="portal-entry"><div class="orb-stage" data-places data-lobby="oneclick" data-lobby-theme="${light ? 'light' : 'dark'}"><section class="room room-work" data-room="solio-work" aria-label="가게 업무"></section></div></div></body></html>` });
+    const file = name.startsWith('/renderer/') ? path.join(renderer, name.slice(10)) : name.startsWith('/assets/') ? path.join(assets, name.slice(8)) : '';
+    if (file && fs.existsSync(file)) return route.fulfill({ path: file, contentType: file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'font/woff2' });
+    if (!name.endsWith('favicon.ico')) errors.push(`없는 파일: ${name}`);
+    return route.fulfill({ status: 404, body: '' });
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(s.clock.at);
+  page.on('pageerror', e => errors.push(`페이지 오류: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push(`콘솔 오류: ${m.text()}`); });
+  await page.exposeFunction('opsSnapshot', () => s.api.snapshot());
+  await page.exposeFunction('opsRun', a => s.api.run(a));
+  await page.goto('https://solio.test/');
+  await page.evaluate(async () => {
+    const { createWorkRoom } = await import('/renderer/solio-work-room.mjs');
+    window.said = [];
+    window.room = createWorkRoom(document.querySelector('.room-work'), { api: () => ({ snapshot: window.opsSnapshot, run: window.opsRun }), onAction: (n, a) => window.said.push(a.act), now: () => Date.now() });
+    window.room.show({ account: 'qa', target: null });
+  });
+  await page.locator('.wk .wk-top').waitFor();
+  await page.waitForFunction(() => document.querySelector('.wk .wk-hd,.wk .wk-row'));
+  await page.evaluate(() => document.fonts.ready.then(() => 0));
+  const btn = (name, box = '.wk') => page.locator(box).getByRole('button', { name, exact: true }).first();
+  const settle = () => page.waitForFunction(() => !document.querySelector('.wk[aria-busy]'));
+  /* 넘침, 겹침, 숫자 말고 남은 영문이나 빈 값을 재고 그림을 남긴다 */
+  async function look(name) {
+    await settle();
+    await page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().map(a => a.finished)), new Promise(ok => setTimeout(ok, 1500))]).then(() => 0));
+    const bad = await page.evaluate(() => {
+      const root = document.querySelector('.wk'), seen = [], r = root.getBoundingClientRect();
+      for (const el of root.querySelectorAll('*')) {
+        if (!el.checkVisibility?.() || el.closest('svg')) continue;
+        const b = el.getBoundingClientRect(), css = getComputedStyle(el);
+        if (b.width && (b.right > r.right + 1 || b.left < r.left - 1) && !el.closest('.wk-tabs')) seen.push(`밖으로 나감: ${el.tagName}.${el.className} ${Math.round(b.left)}~${Math.round(b.right)}`);
+        if (el.matches('.wk-detail,.wk-in,.wk-pan,.wk-do,.wk-fs,.wk-tab,.wk-top,.wk-foot') && el.scrollWidth > el.clientWidth + 2) seen.push(`가로 넘침: .${el.className} ${el.clientWidth} < ${el.scrollWidth}`);
+        if (el.matches('select') && css.boxShadow !== 'none') seen.push(`고르는 칸의 테두리가 두 겹: ${el.dataset.f}`);
+        if (el.matches('.wk-b') && el.scrollWidth > el.clientWidth + 1 && css.whiteSpace !== 'nowrap') seen.push(`단추 글 잘림: ${el.textContent}`);
+      }
+      const toast = root.querySelector('.wk-toast')?.getBoundingClientRect(), detail = root.querySelector('.wk-detail')?.getBoundingClientRect();
+      if (toast && detail?.height && detail.bottom > toast.top + 1 && detail.right > toast.left && detail.left < toast.right) seen.push(`알림이 자세히를 덮음: ${Math.round(toast.top)} < ${Math.round(detail.bottom)}`);
+      for (const el of root.querySelectorAll('.wk-menu,.wk-toast')) { const b = el.getBoundingClientRect(); if (b.top < r.top || b.bottom > r.bottom + 1) seen.push(`위아래로 잘림: .${el.className} ${Math.round(b.top)}~${Math.round(b.bottom)} (창 ${Math.round(r.height)})`); }
+      const text = root.innerText;
+      for (const w of ['undefined', 'null', 'NaN', '[object', '·', '—']) if (text.includes(w)) seen.push(`글에 ${w}: ${text.slice(Math.max(0, text.indexOf(w) - 24), text.indexOf(w) + 24)}`);
+      if (root.querySelectorAll('.wk-detail .wk-go').length > 1) seen.push(`노란 단추 ${root.querySelectorAll('.wk-detail .wk-go').length}개: ${[...root.querySelectorAll('.wk-detail .wk-go')].map(x => x.textContent).join(' / ')}`);
+      return [...new Set(seen)];
+    });
+    for (const x of bad) errors.push(`${name} ${width}${light ? ' 밝게' : ''}: ${x}`);
+    await page.screenshot({ path: path.join(out, `${name}-${width}${light ? '-light' : ''}.png`) });
+  }
+  const tab = async name => { await page.locator('.wk .wk-tabs').getByRole('tab', { name: new RegExp(`^${name}`) }).click(); await settle(); };
+  const pick = async (text, nth = 0) => { await page.locator('.wk .wk-row').filter({ hasText: text }).nth(nth).click(); await settle(); };
+  const more = async name => { await btn('더 하기').click(); await page.locator('.wk .wk-menu').getByRole('menuitem', { name, exact: true }).click(); await settle(); };
+  return { page, context, btn, look, tab, pick, more, settle, click: async (name, box) => { await btn(name, box).click(); await settle(); }, at: f => page.locator(`.wk [data-f="${f}"]`), field: (label, box = '.wk .wk-detail') => page.locator(box).getByLabel(label).first(), head: () => page.locator('.wk .wk-hd h2').innerText(), toast: () => page.locator('.wk .wk-toast').innerText() };
+}
+
+/* 빈 가게에서 주문 하나를 끝까지: 글을 붙여 넣기부터 건네기, 되돌리기까지 */
+async function walk(browser) {
+  const s = shop('walk'), v = await open(browser, s), { page } = v;
+  try {
+    assert.equal(await v.head(), '받은 문의를 붙여 넣어 주세요', '주문이 없으면 새 견적부터 연다');
+    await v.look('w1-empty');
+    await page.evaluate(() => navigator.clipboard.writeText('안녕하세요 딸기 케이크 1호 1개 12월 24일 오후 3시에 가능할까요?'));
+    await v.at('q:new|text').click();
+    await page.keyboard.press('Control+v');
+    await page.waitForFunction(() => document.querySelector('[data-f="q:new|price"]').value === '42,000');
+    assert.deepEqual([await v.at('q:new|date').inputValue(), await v.at('q:new|time').inputValue(), await v.at('q:new|count').inputValue()], ['2026-12-24', '15:00', '1']);
+    await v.look('w2-read');
+    await page.keyboard.press('Control+Enter');
+    await page.waitForFunction(() => document.querySelector('.wk-kk')?.textContent !== '새 견적');
+    await v.look('w3-made');
+    const go = () => page.locator('.wk .wk-detail .wk-go').first();
+    assert.equal(await go().innerText(), '견적 글 복사');
+    await go().click();
+    await v.settle();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(text, /딸기 케이크 1호/);
+    assert.match(text, /https:\/\/synk\.im\/shift\/solio\/confirm\/#/);
+    await page.waitForFunction(() => document.querySelector('.wk-detail .wk-go')?.textContent === '보냈어요');
+    await go().click();
+    await v.settle();
+    await v.look('w4-sent');
+    await v.click('이대로 하겠대요');
+    assert.match(await v.toast(), /예약을 확정했습니다/);
+    await v.look('w5-booked');
+    await go().click();
+    await v.settle();
+    assert.match(await v.toast(), /42,000원 받았다고 적었습니다/);
+    // 되돌리기는 알림의 단추로도, Ctrl Z로도 된다
+    await page.locator('.wk .wk-toast button').click();
+    await v.settle();
+    await page.waitForFunction(() => /받았어요/.test(document.querySelector('.wk-detail .wk-go')?.textContent || ''));
+    await v.click('일부만 받았어요');
+    await v.field('이번에 받은 돈').fill('20000');
+    await v.look('w6-part');
+    await page.keyboard.press('Control+Enter');
+    await v.settle();
+    assert.match(await v.toast(), /20,000원/);
+    s.to(24, 14);
+    await page.clock.setFixedTime(s.clock.at);
+    await page.evaluate(() => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id: '', seq: 1 } }); });
+    await page.waitForFunction(() => document.querySelector('.wk-kk')?.textContent.includes('오늘') || document.querySelector('.wk-hd h2')?.textContent.includes('오늘') || /건넸어요/.test(document.querySelector('.wk-detail .wk-go')?.textContent || ''));
+    await v.look('w7-day');
+    await go().click();
+    await v.settle();
+    assert.match(await v.toast(), /22,000원 받고 건넸다고/);
+    await v.look('w8-done');
+    const rows = await s.studio('open').then(r => r.model.daily.ledger.rows);
+    assert.deepEqual([rows[0].paid, rows[0].step, rows[0].delivered], [42000, 'done', true]);
+    console.log('한 바퀴 통과');
+  } catch (e) {
+    await page.screenshot({ path: path.join(out, 'w-error.png') }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
+async function looks(browser, o, mobile) {
+  const s = shop('looks', FOLDER);
+  await seed(s);
+  const v = await open(browser, s, o), n = o.width < 900, { page } = v;
+  const back = async () => { if (n && await page.locator('.wk button.wk-back').isVisible()) await page.locator('.wk button.wk-back').click(); };
+  const see = async (name, text, nth) => { await back(); await v.pick(text, nth); await v.look(name); };
+  try {
+    await v.look('a0-first');
+    if (n) { await back(); await v.look('a1-list'); }
+    for (const [name, text] of [['a2-late', '건넸는지'], ['a3-today', '15:00 건네기'], ['a4-change', '조건 바꿔'], ['a5-quiet', '다시 연락'], ['a6-unsent', '견적 보내기'], ['a7-booked', '내일 11:00'], ['a8-wait', '어제 보냄'], ['b3-heard', '답 확인하기'], ['b4-due', '남은 돈 확인하기'], ['b5-owing', '받기로 함'], ['b6-done', '11월 24일 건넴']]) if (await page.locator('.wk .wk-row').filter({ hasText: text }).count()) await see(name, text); else errors.push(`${name}: 「${text}」 줄이 없다`);
+    await see('a9-prep', '내일 준비');
+    await see('b1-off', '취소');
+    await back();
+    await v.pick('12월 19일 건넴, 회사 간식');
+    await v.click('든 비용 적기');
+    await v.field('재료비').fill('26000');
+    await v.field('만드는 데 걸린 시간').fill('90');
+    await v.look('b7-cost');
+    await back();
+    await v.pick('내일 11:00');
+    await v.more('손님 고치기');
+    await v.look('b8-memo');
+    await alone(async () => {
+      await back();
+      await v.pick('견적 보내기');
+      await v.more('휴대폰에서 다시 보기');
+      await v.look('p1-phone');
+      await v.click('우리 가게 Wi-Fi에서 QR 열기');
+      await page.locator('.wk svg.wk-qr').waitFor();
+      await v.look('p2-qr');
+      const { key, pin } = await mobile.join();
+      await v.field('여섯 자리 번호').fill(pin);
+      await v.look('p3-pin');
+      await v.click('이 휴대폰이 맞아요');
+      await page.getByText('휴대폰에 견적이 열렸습니다').waitFor();
+      const sent = await mobile.ask('/answer', key, { decision: 'approve', amount: 32000, image: '' });
+      assert.equal(sent.code, 200);
+      await v.btn('이대로 넣기').waitFor();
+      await v.look('p4-got');
+      await v.click('넣지 않기');
+      await v.click('파일로 옮기기');
+      await v.look('p5-file');
+    });
+    await back();
+    await v.click('새 견적');
+    await v.at('q:new|text').fill('치즈 케이크 1호 12월 27일 오후 2시 2개 급하게 부탁드려요');
+    await v.at('q:new|text').blur();
+    await page.waitForTimeout(900);
+    await v.look('b2-quote');
+    await v.click('되는 시간 보기');
+    await v.look('b9-slots');
+    await v.tab('돈');
+    await v.look('c1-cash');
+    if (!n) { await v.click('나갈 돈 적기'); await v.look('c2-event'); await v.click('닫기'); }
+    for (const [name, text] of [['c3-profit', '손익'], ['c4-trend', '매출 변화'], ['c5-price', '가격 바꿔'], ['c6-trial', '바꾸기 전'], ['c7-rush', '급행료'], ['c8-goal', '이번 달 목표'], ['c9-week', '지난주'], ['d8-rate', '견적 성사율'], ['d9-fixed', '다달이 나가는 돈']]) await see(name, text);
+    await back();
+    await v.pick('이번 달 목표');
+    await v.click('목표 고치기');
+    await v.look('c0-target');
+    await back();
+    await v.tab('자주 하는 일');
+    await v.look('d1-routine');
+    await see('d2-later', '작업대');
+    await see('d3-lesson', '주문');
+    await back();
+    await v.click('새로 만들기');
+    await v.look('d4-new');
+    for (const [name, text] of [['d5-job', '되풀이하는 할 일'], ['d6-lesson', '매주 만드는 보고서'], ['d7-recipe', '한 번에 저장하는 버튼']]) { await page.locator('.wk .wk-big').filter({ hasText: text }).click(); await v.settle(); await v.look(name); await back(); await v.click('새로 만들기'); }
+    await back();
+    await v.tab('자료');
+    await v.look('e1-data');
+    for (const [name, text] of [['e2-folder', '업무 폴더'], ['e3-prices', '가격표'], ['e4-bookings', '예약'], ['e5-stock', '재고'], ['e6-people', '손님']]) await see(name, text);
+    await page.locator('.wk .wk-ev').filter({ hasText: '단골 01' }).getByRole('button', { name: '고치기' }).click();
+    await v.look('e8-person');
+    const cards = page.locator('.wk .wk-list .wk-grp').nth(1).locator('.wk-row');
+    for (let i = 0; i < Math.min(3, await cards.count()); i++) { await back(); await cards.nth(i).click(); await v.look(`e7-card${i}`); }
+    console.log(`${o.width}${o.light ? ' 밝게' : ''} 화면 통과`);
+  } catch (e) {
+    await page.screenshot({ path: path.join(out, `look-error-${o.width}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
+/* 조건에 돈 이야기가 있는 견적: 확정하기 전에 들어왔는지 나중에 받는지 고른다. 확인 주소에서 온 답을 붙여 넣을 때도 같다 */
+async function asks(browser, o) {
+  const s = shop('asks', FOLDER);
+  await s.run({ action: 'connect' });
+  const v = await open(browser, s, o), { page } = v;
+  const back = async () => { if (o.width < 900 && await page.locator('.wk button.wk-back').isVisible()) await page.locator('.wk button.wk-back').click(); };
+  try {
+    let seq = 0;
+    const asked = async date => {
+      const { model } = await s.studio('issue', { item: '딸기 케이크 1호', price: 42000, count: 1, date, time: '10:00', terms: '예약금 10,000원 입금 뒤 제작, 잔금은 받는 날 계산', image: '', rush: false, rate: 0, leadMinutes: null, source: '대화 입력', approved: true, checkedDifference: '' }), one = model.orders.at(-1);
+      await s.daily('ledger', { id: one.id, version: one.version, approved: true, op: 'sent' });
+      await page.evaluate(([id, n]) => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id, seq: `m${n}` } }); }, [one.id, seq++]);
+      await page.waitForFunction(() => document.querySelector('.wk-kk')?.textContent === '답 기다리는 중');
+      await v.settle();
+      return one;
+    };
+    await asked('2026-12-30');
+    await v.click('이대로 하겠대요');
+    await v.look('g1-money');
+    await v.click('돈이 들어왔어요, 예약 확정');
+    assert.match(await v.toast(), /예약을 확정했습니다/);
+    const typed = await asked('2026-12-31');
+    await v.click('확인 주소에서 온 답 붙여 넣기');
+    await v.at(`reply:${typed.id}|text`).fill(replyText(typed, (await s.studio('link', { id: typed.id, version: typed.version })).response.link));
+    await v.click('답 확인하기');
+    await v.btn('나중에 받기로 했어요, 예약 확정').waitFor();
+    await v.look('g2-reply');
+    // 업무 폴더를 바꾸면 앞에서 보던 주문이 어디 있는지 주문 탭이 알린다
+    s.move('둘째 가게 자료');
+    await back();
+    await v.tab('자료');
+    await v.pick('업무 폴더');
+    await v.click('다른 폴더로 바꾸기');
+    await back();
+    await v.tab('주문');
+    await v.look('g3-away');
+    await v.click('그 주문 보기');
+    await v.look('g4-elsewhere');
+    console.log(`${o.width}${o.light ? ' 밝게' : ''} 돈 조건과 폴더 통과`);
+  } catch (e) {
+    await page.screenshot({ path: path.join(out, `ask-error-${o.width}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
+/* 본체에 주문을 심고, 심은 주문이나 돈, 자료의 줄을 바로 여는 손 */
+function hands(s) {
+  const rows = async () => (await s.studio('open')).model.daily.ledger.rows, one = async f => (await rows()).find(f), key = r => ({ id: r.id, version: r.version, approved: true });
+  const booked = async (over = {}, paid = null) => {
+    const { model } = await s.studio('issue', { item: '딸기 케이크 1호', price: 42000, count: 1, date: '2026-12-30', time: '11:00', terms: '초는 두 개', image: '', rush: false, rate: 0, leadMinutes: null, source: '대화 입력', approved: true, checkedDifference: '', ...over }), x = model.orders.at(-1);
+    await s.studio('accept', { ...key(x), manual: true, paymentChecked: true });
+    if (paid !== null) await s.daily('ledger', { ...key(x), op: 'payment', paid, due: '' });
+    return x;
+  };
+  const on = v => {
+    const { page } = v;
+    let seq = 0;
+    const go = async (tab, id) => { await page.evaluate(([tab, id, n]) => { window.room.hide(); window.room.show({ account: 'qa', target: { tab, id, seq: `t${n}` } }); }, [tab, id, seq++]); if (tab === 'orders' && id !== 'new') await page.waitForFunction(id => document.querySelector('.wk [data-row][aria-current]')?.dataset.row === id, id); await v.settle(); };
+    const yellow = async () => { await page.locator('.wk .wk-detail .wk-go').first().click(); await v.settle(); };
+    const fill = async (at, value) => { await v.at(at).fill(value); await v.at(at).blur(); await v.settle(); };
+    return { go, yellow, fill };
+  };
+  return { rows, one, key, booked, on };
+}
+/* 견적과 달라진 뒤의 일들. 처지마다 그림을 남기고, 끝에 적힌 값이 맞는지 본다 */
+async function pieces(browser, o) {
+  const many = { ...CANON, essence: { products: '쿠키 상자, 딸기 케이크', pricing: '쿠키 상자 3,000원;딸기 케이크 1호 42,000원;영업시간: 09:00~18:00;최소 준비시간: 1시간;시간당 제작 한도: 60개;휴무일: 일요일' } };
+  const s = shop('pieces', { 원가: '메뉴,재료,사용수량,매입수량,매입금액,단위\n딸기 케이크 1호,생크림,300,500,6000,g\n딸기 케이크 1호,딸기,200,1000,18000,g\n딸기 케이크 1호,제과용 고급 무염 버터,120,450,9800,g\n', 재고: '재료,현재고,단위\n생크림,0.5,kg\n딸기,0.1,kg\n제과용 고급 무염 버터,60,g\n' }, many), { rows, key, booked, on } = hands(s);
+  await s.run({ action: 'connect' });
+  for (const [code, memo] of [['회사 간식 담당', '매달 마지막 주에 주문'], ['단골 01', '']]) await s.daily('ledger', { op: 'customer', code, memo, edit: false });
+  const link = (x, code) => s.daily('ledger', { ...key(x), op: 'link', code }), one = async x => (await rows()).find(r => r.id === x.id);
+  const box = await booked({ item: '쿠키 상자', price: 3000, count: 24, date: '2026-12-22', time: '15:00', terms: '' }, 72000), cakes = await booked({ count: 2, date: '2026-12-22', time: '14:00' }), late = await booked({ date: '2026-12-26' }), cut = await booked({ count: 2, date: '2026-12-29' }, 84000), stop = await booked({ date: '2026-12-31' }, 20000);
+  await s.daily('ledger', { ...key(cakes), op: 'deliver', date: '2026-12-22', rest: true });
+  for (const x of [late, cakes]) await link(x, '회사 간식 담당');
+  const more = await booked({ item: '회사 송년회에서 나눠 드릴 쿠키 상자 묶음', price: 3000, count: 30, date: '2026-12-28', time: '10:00', terms: '' });
+  await link(more, '회사 간식 담당');
+  const v = await open(browser, s, o), { page } = v, { go, yellow, fill } = on(v), n = o.width < 900;
+  try {
+    // 일부만 건네기, 남은 것 하지 않기
+    await go('orders', box.id);
+    await v.more('일부만 건넸어요');
+    await v.look('k1-partly');
+    await fill(`partly:${box.id}|q0`, '10');
+    await v.look('k2-partly');
+    await v.click('일부만 건넸다고 적기');
+    await v.look('k3-left');
+    await v.more('남은 것은 안 하기로 했어요');
+    await v.look('k4-rest');
+    await v.at(`restOff:${box.id}|back`).check();
+    await v.click('남은 것 없이 끝내기');
+    await v.look('k5-closed');
+    assert.equal((await one(box)).amount, 30000);
+    // 일부 환불, 거래 명세와 월말 정산
+    await go('orders', cakes.id);
+    await v.more('일부 환불했어요');
+    await v.look('k6-back');
+    await v.click('환불했다고 적기');
+    await v.look('k7-returned');
+    assert.equal((await one(cakes)).amount, 42000);
+    await v.more('거래 명세와 월말 정산');
+    await page.waitForFunction(() => /모두 1건/.test(document.querySelector('.wk-pan')?.textContent || ''));
+    await v.at('bill:회사 간식 담당|kind').selectOption('monthEnd');
+    await page.waitForFunction(() => /정산/.test(document.querySelector('.wk-pan .wk-dr, .wk-pan pre, .wk-pan')?.textContent || ''));
+    await v.look('k8-close');
+    // 취소하기 전의 셈
+    await go('orders', stop.id);
+    await v.more('주문 취소');
+    await v.click('이미 쓴 돈이 있으면 얼마가 남는지 보기');
+    await fill(`cancel:${stop.id}|back`, '10000');
+    await fill(`cancel:${stop.id}|spent`, '30000');
+    await v.look('l1-cancel');
+    // 바꾼 금액보다 더 받은 돈
+    await go('orders', cut.id);
+    await v.more('조건 바꾸기');
+    await fill(`q:edit:${cut.id}|count`, '1');
+    await v.look('l2-less');
+    await v.click('바뀐 견적 만들기');
+    await yellow();
+    await v.click('이대로 하겠대요');
+    await v.look('l3-excess');
+    await yellow();
+    await v.look('l4-agreed');
+    assert.deepEqual([(await one(cut)).amount, (await one(cut)).paid], [42000, 42000]);
+    // 한 번에 받은 돈 나눠 적기
+    await go('orders', late.id);
+    await v.more('여러 주문 돈을 한 번에 받았어요');
+    await v.look('m1-share');
+    await fill('m:collect|amount', '100000');
+    await v.look('m2-share');
+    await v.at('m:collect|sure').check();
+    await v.click('이렇게 나눠 적기');
+    await v.look('m3-shared');
+    assert.deepEqual([(await one(late)).paid, (await one(more)).paid], [42000, 58000]);
+    // 재료 주문
+    await go('data', 'stock');
+    await v.look('n1-buy');
+    await v.click('주문했어요');
+    await v.look('n2-order');
+    await v.click('주문했다고 적기');
+    await v.look('n3-ordered');
+    await v.click('받았어요');
+    await v.look('n4-got');
+    await v.click('아직이요');
+    await v.look('n5-added');
+    // 장부 사본
+    await go('data', 'backup');
+    await page.waitForFunction(() => /남겨 둔 사본/.test(document.querySelector('.wk-detail')?.textContent || ''));
+    await v.click('지금 사본 만들기');
+    await page.waitForFunction(() => /직접 만든 사본/.test(document.querySelector('.wk-detail')?.textContent || ''));
+    await v.look('p1-backup');
+    await page.locator('.wk .wk-ev').filter({ hasText: '직접 만든 사본' }).getByRole('button', { name: '되돌리기', exact: true }).click();
+    await v.look('p2-restore');
+    // 깎아 주기와 얼마 남는지 보기
+    await go('orders', 'new');
+    for (const [k, x] of [['item', '딸기 케이크 1호'], ['count', '3'], ['date', '2026-12-30'], ['time', '15:00']]) await fill(`q:new|${k}`, x);
+    await v.click('할인, 조건, 시안 더 적기');
+    await v.at('q:new|cut').check();
+    await fill('q:new|cutMin', '3');
+    await fill('q:new|cutPrice', '39000');
+    await v.click('얼마 남는지 보기');
+    for (const [k, x] of [['cost', '60000'], ['minutes', '150'], ['hour', '15000']]) await fill(`q:new|${k}`, x);
+    await v.look('q1-keep');
+    await v.click('견적 만들기');
+    await v.look('q2-tier');
+    if (n) await page.locator('.wk button.wk-back').click();
+    await v.look('q3-list');
+    console.log(`${o.width}x${o.height || 900}${o.light ? ' 밝게' : ''} 견적과 달라진 뒤 통과`);
+  } catch (e) {
+    await page.screenshot({ path: path.join(out, `piece-error-${o.width}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
+/* 확정한 뒤에 벌어지는 일들. 본체에 심은 주문 하나씩을 골라 더 하기에서 연다 */
+async function changes(browser, o) {
+  const s = shop('change', { ...FOLDER, 원가: '메뉴,재료,사용수량,매입수량,매입금액,단위\n딸기 케이크 1호,생크림,300,500,6000,g\n딸기 케이크 1호,딸기,200,1000,18000,g\n치즈 케이크 1호,생크림,150,500,6000,g\n', 재고: '재료,현재고,단위\n생크림,0.5,kg\n딸기,1,kg\n' });
+  await seed(s);
+  const { rows, one, key, booked, on } = hands(s);
+  for (const r of (await rows()).filter(r => r.item === '치즈 케이크 1호' && r.step === 'done' && !r.expense)) await s.daily('growth', { ...key(r), op: 'cost', material: 30000, minutes: 60, revision: 0, hour: 12000, extra: 0 });
+  const v = await open(browser, s, o), n = o.width < 900, { page } = v;
+  const { go, yellow } = on(v);
+  try {
+    // 조건 바꾸기: 메뉴, 채워진 칸, 바뀌는 것, 더한 줄, 답 기다림, 확정
+    const a = await booked({}, 20000);
+    await go('orders', a.id);
+    await v.btn('더 하기').click();
+    await v.look('h1-menu');
+    await page.keyboard.press('Escape');
+    // 화면을 크게 보거나 창이 낮으면 메뉴가 방보다 길다. 그래도 맨 아래 줄까지 밀어서 누를 수 있어야 한다
+    await page.setViewportSize({ width: o.width, height: 420 });
+    await v.btn('더 하기').click();
+    await page.keyboard.press('ArrowUp');
+    await v.look('h1-menu-low');
+    const last = page.locator('.wk .wk-menu button').last();
+    assert.equal(await last.innerText(), '주문 취소');
+    assert.equal(await last.evaluate(el => { const x = el.getBoundingClientRect(); return document.elementFromPoint(x.left + 30, x.top + x.height / 2) === el; }), true, '낮은 창에서도 맨 아래 줄을 누를 수 있다');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: o.width, height: o.height });
+    await v.more('조건 바꾸기');
+    await v.look('h2-edit');
+    const q = k => v.at(`q:edit:${a.id}|${k}`);
+    await q('count').fill('2');
+    await q('time').fill('14:00');
+    await v.click('품목 더하기');
+    await q('x0.item').fill('치즈 케이크 1호');
+    await v.click('비용 더하기');
+    await q('x1.item').fill('배송비');
+    await q('x1.price').fill('4000');
+    await q('x1.price').blur();
+    await v.look('h3-lines');
+    await v.click('바뀐 견적 만들기');
+    await v.look('h4-limit');
+    await q('count').fill('1');
+    await q('count').blur();
+    await v.click('바뀐 견적 만들기');
+    await v.look('h4-hold');
+    await yellow();
+    await v.look('h5-copied');
+    await v.click('이대로 하겠대요');
+    await v.look('h6-agreed');
+    // 메일로 보낸 바꾼 조건에 답이 온 주문
+    const b = await booked({ date: '2026-12-31', source: '메일' }, 0);
+    await s.studio('issue', { item: '딸기 케이크 1호', price: 42000, count: 2, date: '2026-12-31', time: '11:00', terms: '초는 두 개', image: '', rush: false, rate: 0, leadMinutes: null, source: '메일', checkedDifference: '', ...key(b), amend: true, replace: true });
+    const { link } = (await s.studio('link', { id: b.id, version: 2 })).response;
+    mail(s, 'T9', '발신', new Date(2026, 11, 22, 9, 10), link);
+    mail(s, 'T9', '수신', new Date(2026, 11, 22, 9, 40), '네, 두 개로 부탁드립니다. 주차 되나요?');
+    s.to(22, 10);
+    await page.clock.setFixedTime(s.clock.at);
+    await go('orders', b.id);
+    await v.look('h7-heard');
+    // 나눠 받기
+    const c = await booked({ item: '웨딩 케이크', price: 480000, date: '2027-01-16', time: '10:00', terms: '' });
+    await go('orders', c.id);
+    await v.more('나눠 받기');
+    await v.look('i1-plan');
+    await v.field('중도금도 받기').check();
+    await v.at(`plan:${c.id}|midOn`).fill('2027-01-05');
+    await v.at(`plan:${c.id}|midOn`).blur();
+    await v.look('i2-three');
+    await v.click('이렇게 나눠 받기');
+    await v.look('i3-split');
+    // 고쳐 달라는 말을 세기
+    await v.more('수정 요청 적기');
+    await v.look('i4-base');
+    await v.at(`revision:${c.id}|free`).fill('1');
+    await v.at(`revision:${c.id}|price`).fill('10000');
+    await v.click('이렇게 정하기');
+    await v.click('한 번 고쳤어요');
+    await v.more('수정 요청 적기');
+    await v.look('i5-over');
+    await v.click('한 번 더 고쳤어요');
+    await v.look('i6-extra');
+    await v.more('수정 요청 적기');
+    await v.click('횟수 바로잡기');
+    await v.look('i7-fix');
+    // 늦어질 때
+    await go('orders', a.id);
+    await v.more('늦어질 것 같아요');
+    await page.waitForFunction(() => /12월 30일 수요일 15:00/.test(document.querySelector('.wk-pan')?.textContent || ''));
+    await v.look('j1-delay');
+    // 거래 명세, 같은 조건으로 새 견적
+    const d = await one(r => r.code === '동네 꽃집' && r.done === '2026-12-08');
+    await go('orders', d.id);
+    await v.more('거래 명세와 월말 정산');
+    await page.waitForFunction(() => /모두 1건/.test(document.querySelector('.wk-pan')?.textContent || ''));
+    await v.look('j2-bill');
+    await v.click('같은 조건으로 새 견적');
+    await v.look('j3-again');
+    await v.click('만들지 않기');
+    await go('data', 'people');
+    await page.locator('.wk .wk-ev').filter({ hasText: '동네 꽃집' }).getByRole('button', { name: '거래 명세', exact: true }).click();
+    await page.waitForFunction(() => /모두 1건/.test(document.querySelector('.wk-pan')?.textContent || ''));
+    await v.look('j4-person');
+    // 살 재료, 가격 제안
+    await go('data', '');
+    if (n) await page.locator('.wk button.wk-back').click().catch(() => {});
+    await v.look('j5-list');
+    await v.pick('재고');
+    await v.look('j6-buy');
+    await go('money', '');
+    if (n) await page.locator('.wk button.wk-back').click().catch(() => {});
+    await v.pick('가격 바꿔');
+    await v.look('j7-raise');
+    if (await v.btn('셈해 보기').count()) { await v.click('셈해 보기'); await v.look('j8-try'); }
+    console.log(`${o.width}x${o.height} 바꾸기 화면 통과`);
+  } catch (e) {
+    await page.screenshot({ path: path.join(out, `change-error-${o.width}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
+화면시험({ 분: 4 }, async () => {
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({ channel: 'msedge', headless: true }), mobile = phone();
+  try {
+    const todo = { walk: () => walk(browser), looks: () => looks(browser, { width: 1440 }, mobile), light: () => looks(browser, { width: 1440, light: true }, mobile), narrow: () => looks(browser, { width: 390, height: 844 }, mobile),
+      ask: () => asks(browser, { width: 1440 }), askLight: () => asks(browser, { width: 1440, light: true }), askNarrow: () => asks(browser, { width: 390, height: 844 }),
+      change: () => changes(browser, { width: 1440, height: 900 }), changeLow: () => changes(browser, { width: 960, height: 680 }), changeNarrow: () => changes(browser, { width: 390, height: 844 }),
+      piece: () => pieces(browser, { width: 1440, height: 900 }), pieceLight: () => pieces(browser, { width: 1440, height: 900, light: true }), pieceLow: () => pieces(browser, { width: 960, height: 680 }), pieceNarrow: () => pieces(browser, { width: 390, height: 844 }) };
+    const done = await Promise.allSettled(parts.filter(p => todo[p]).map(p => todo[p]()));
+    for (const r of done) if (r.status === 'rejected') errors.push(r.reason?.stack?.split('\n').slice(0, 6).join('\n') || String(r.reason));
+    if (errors.length) { console.error([...new Set(errors)].join('\n')); process.exitCode = 1; } else console.log('걸린 것 없음');
+  } finally { mobile.done(); await 닫기(browser); }
+});

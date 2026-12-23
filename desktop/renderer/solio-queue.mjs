@@ -25,7 +25,7 @@ export const QUEUE_TIER = Object.freeze({ outsideToday: 1, waitingOnMe: 2, dueTo
 /* 카드 머리의 「왜 이 차례인가」. 워크스페이스의 「고객이 기다려요 · 오늘까지」와 같은 말을 솔리오의 말씨로 쓴다 */
 export function solioQueueWhy(item, tier, now) {
   const due = num(item?.dueAt), late = due != null && due < now;
-  if (tier === QUEUE_TIER.outsideToday) return '고객이 기다립니다 · ' + (late ? '기한 지남' : '오늘까지');
+  if (tier === QUEUE_TIER.outsideToday) return late ? '기한이 지나 고객이 기다립니다' : '고객이 오늘까지 기다립니다';
   if (tier === QUEUE_TIER.waitingOnMe) return item?.outside ? '고객이 기다립니다' : '내 결정을 기다립니다';
   if (tier === QUEUE_TIER.dueToday) return late ? '기한이 지났습니다' : '오늘까지입니다';
   return '';
@@ -150,7 +150,7 @@ export function solioTaskItem(t, now) {
         // 오늘 목록의 문의 묶음이 쓰는 이름과 메일 제목(solio-today-list.mjs)
         who: `${whoAsked} 견적 문의`, subject: clip(q.subject, 120),
         say: `${whoAsked}의 견적 문의에 보낼 답장 초안이 있습니다.`,
-        then: (subject ? `「${subject}」 · ` : '') + (to ? '메일 프로그램에 넣어 보내 주세요.' : '초안을 복사해 메일에서 보내 주세요.'),
+        then: (subject ? `「${subject}」 답장입니다. ` : '') + (to ? '메일 프로그램에 넣어 보내 주세요.' : '초안을 복사해 메일에서 보내 주세요.'),
         out: to ? `${to} 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.` : '',
         acts: [...(to ? [{ id: 'mail', label: '메일에 넣어 열기', kind: 'mail', run: { task: { id, kind: 'mailDraft' }, copy: t.answer } }] : []), copy, { id: 'sent', label: '보냈어요', kind: 'mark' }, goOffice('AI 직원에서 보기', id)],
         copied: '복사했습니다. 메일에서 보낸 뒤 「보냈어요」를 눌러 주세요.', mailed: '메일 프로그램에 답장을 넣었습니다. 보낸 뒤 「보냈어요」를 눌러 주세요.',

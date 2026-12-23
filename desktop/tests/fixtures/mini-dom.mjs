@@ -108,7 +108,13 @@ class MiniNode extends Target {
     node.parentNode = this;
     return node;
   }
+  /* 크로미움처럼 초점이 든 마디는 떼어 내기 직전에 blur · focusout을 보낸다(거품이 아직 바깥까지 간다). 그 처리에서 마디가 옮겨졌으면 던진다 */
   removeChild(node) {
+    const doc = this.ownerDocument || this, on = doc.active;
+    if (on && node.parentNode === this && node.contains?.(on) && on.isConnected) {
+      doc.focusOn(null);
+      if (node.parentNode !== this) throw new Error('NotFoundError: The node to be removed is no longer a child of this node.');
+    }
     const at = this.childNodes.indexOf(node);
     if (at >= 0) { this.childNodes.splice(at, 1); node.parentNode = null; (this.ownerDocument || this).dropLostFocus?.(); }
     return node;

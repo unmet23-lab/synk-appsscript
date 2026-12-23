@@ -122,7 +122,7 @@ export const gaugeLevel = w => (!w ? null : w.left <= 0 ? 'out' : w.left <= 10 ?
 // (요금 · 한도 그대로, Claude Code 설정 파일의 등급 값은 default_claude_max_20x 그대로) — 열쇠는 그대로 두고 보이는 이름만 공식 새 이름으로(11-02 유호님).
 // GPT Pro 세 등급(10-29)은 OpenAI 공식 이름 Pro 100 · 200 · 500으로 — Codex 이름 prolite · pro · promax(ai-prices.cjs GPT 줄의 근거). Claude의 pro와 열쇠가 같아 서비스로 가른다.
 // Gemini 요금제(11-02)는 회원이 고른다(agy는 등급을 알려 주지 않는다): 공식 이름 Ultra 5x · Ultra 20x, 가족 공유로 받는 계정(family), ultra는 등급을 모르는 옛 값.
-const PLAN = { max20x: 'Ultra', max5x: 'Max', max: 'Max · Ultra', ultra20x: 'Ultra 20x', ultra5x: 'Ultra 5x', ultra: 'Ultra', family: '가족 공유', pro: 'Pro', plus: 'Plus', prolite: 'Pro Lite', lite: 'Lite', free: 'Free', team: 'Team', business: 'Business', enterprise: 'Enterprise' };
+const PLAN = { max20x: 'Ultra', max5x: 'Max', max: 'Max, Ultra', ultra20x: 'Ultra 20x', ultra5x: 'Ultra 5x', ultra: 'Ultra', family: '가족 공유', pro: 'Pro', plus: 'Plus', prolite: 'Pro Lite', lite: 'Lite', free: 'Free', team: 'Team', business: 'Business', enterprise: 'Enterprise' };
 const GPT_PLAN = { prolite: 'Pro 100', pro: 'Pro 200', promax: 'Pro 500' };
 // 같은 서비스 안에서만 견준다: Claude max20x > max5x > max > pro, GPT promax > pro > prolite > plus, Gemini ultra20x > ultra · family > ultra5x > pro > plus, Higgsfield ultra > plus, Typecast plus > lite.
 const TIER = { max20x: 10, max5x: 9, max: 8, promax: 7, ultra20x: 6.6, ultra: 6, family: 6, ultra5x: 5.9, pro: 5, prolite: 4, plus: 3, lite: 1 };

@@ -282,7 +282,7 @@ test('고르는 동안 다른 구역이 바뀌어도 칸은 그대로이고, 누
   assert.equal(sent.length, 1, '저장하는 동안에는 받지 않는다');
   view.render(scene(null, 'C:/업무'));
   assert.equal(host.querySelector('[data-sh-field]'), null);
-  assert.deepEqual([...host.querySelectorAll('[data-sh-nav]')].map(b => b.dataset.shNav), ['work', 'guest', 'price', 'brand', 'bots', 'order', 'review']);
+  assert.deepEqual([...host.querySelectorAll('[data-sh-nav]')].map(b => b.dataset.shNav), ['order', 'work', 'guest', 'price', 'brand', 'bots', 'review']);
 });
 
 test('고르는 칸의 모양은 적는 칸과 같은 값을 쓴다. 전역의 알약 모양이 새지 않는다', () => {

@@ -69,7 +69,7 @@ function dues(result){
       ...(unsure.has(i.ref)?{doubt:unsure.get(i.ref)}:{}),...(back.has(i.ref)?{left:back.get(i.ref).left}:{}),...(twice(i)?{twice:true}:{}),deal:deal?{token:deal.token,canReceive:deal.canReceive&&deal.remaining===i.amount&&!twice(i)&&!unsure.has(i.ref)}:null};
   }).sort((a,b)=>a.due.localeCompare(b.due)||a.ref.localeCompare(b.ref));
 }
-/* 장부에 다 받은 것으로 적힌 건. 사업 점검의 정산 카드는 장부를 모르므로, 이미 낸 손님께 잔금을 재촉하지 않게 함께 준다 */
+/* 장부에 다 받은 것으로 적힌 건. 가게 업무의 정산 카드는 장부를 모르므로, 이미 낸 손님께 잔금을 재촉하지 않게 함께 준다 */
 const PAID_MAX=200;
 function paid(result){
   const unsure=new Set(result.issues.filter(i=>i.kind==='duplicate').map(i=>i.ref));

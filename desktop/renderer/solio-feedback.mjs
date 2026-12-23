@@ -84,7 +84,7 @@ function sentList(xs) { return [...new Set(xs.filter(x => typeof x === 'string' 
 export function feedbackScene(s) {
   const kind = kindOf(s.kind);
   if (s.phase === 'sent') return {
-    phase: 'sent', meta: '피드백 · 문의', say: '잘 받았습니다.', then: 'SYNK 담당자가 읽습니다.',
+    phase: 'sent', meta: '피드백과 문의', say: '잘 받았습니다.', then: 'SYNK 담당자가 읽습니다.',
     facts: [{ k: '받은 번호', v: s.receipt?.no || '' }, ...(feedbackWhen(s.receipt?.at) ? [{ k: '받은 때', v: feedbackWhen(s.receipt.at) }] : []), { k: '종류', v: kind.label },
       ...(s.receipt?.shots ? [{ k: '화면 사진', v: `${count(s.receipt.shots)}장` }] : [])],
     reply: `${REPLY} 메일에 받은 번호를 함께 적어 주시면 찾기 쉽습니다.`, main: { id: 'close', label: '닫기' }, alt: { id: 'again', label: '하나 더 보내기' },
@@ -92,7 +92,7 @@ export function feedbackScene(s) {
   const ready = s.snap?.ok === true, sending = s.phase === 'sending', typed = s.text.trim().length > 0;
   const out = outShots(s), room = roomOf(s), editing = s.phase === 'edit';
   return {
-    phase: s.phase, meta: '피드백 · 문의', say: '솔리오에 하고 싶은 말을 적어 주세요.', then: '적은 글은 SYNK 담당자가 읽습니다.',
+    phase: s.phase, meta: '피드백과 문의', say: '솔리오에 하고 싶은 말을 적어 주세요.', then: '적은 글은 SYNK 담당자가 읽습니다.',
     kinds: FEEDBACK_KINDS.map(k => ({ id: k.id, label: k.label, on: k.id === kind.id })), hint: kind.hint, text: s.text, max: FEEDBACK_MAX,
     count: `${count(s.text.length)} / ${count(FEEDBACK_MAX)}자`, care: '비밀번호나 다른 사람의 연락처는 적지 말아 주세요.',
     // 화면 사진: 찍어 둔 지금 화면(켜고 끈다)과 붙인 사진(뺀다). data는 본체가 만든 JPG의 base64 그대로다(화면이 data: 주소로 그린다)

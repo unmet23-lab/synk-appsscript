@@ -101,8 +101,8 @@
 #portal-entry [data-layer="ask"] .invite input::placeholder{color:var(--lobby-mute)}
 #portal-entry [data-layer="ask"] .invite input:hover{border-bottom-color:rgba(var(--lobby-ink-rgb),.6)}
 #portal-entry [data-layer="ask"] .invite input:focus{border-bottom-color:var(--lobby-ink)}
-#portal-entry [data-layer="ask"] .quiet{color:var(--lobby-ink);border-bottom-color:rgba(var(--lobby-ink-rgb),.36)}
-#portal-entry [data-layer="ask"] .quiet:hover:not(:disabled){color:var(--lobby-btn-hover);border-bottom-color:var(--lobby-btn-hover)}
+#portal-entry [data-layer="ask"] .quiet{color:var(--lobby-ink)}
+#portal-entry [data-layer="ask"] .quiet:hover:not(:disabled){color:var(--lobby-btn-hover)}
 #portal-entry [data-layer="ask"] .way:focus-visible,#portal-entry [data-layer="ask"] .quiet:focus-visible,#portal-entry [data-layer="ask"] .invite input:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px}
 
 /* ── 일감 겹창: 처음 안내의 그릇(한 목록 설계 3-7). 옛 흰 카드와 그 뒤의 카드 더미는 한 목록 판 2에서 걷었다 ── */

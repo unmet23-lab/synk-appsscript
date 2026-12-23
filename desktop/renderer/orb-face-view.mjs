@@ -42,6 +42,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const billingRoomOpen = s.mode === 'app' && s.layer === 'app' && s.space === 'solio' &&
       s.room?.prog === 'subs' && !s.aside && !s.room.todo?.open;
     billingView.show(billingRoomOpen ? s.billingOwner : null);
+    core.revenueOwner = s.mode === 'app' && s.layer === 'app' && s.space === 'solio' && s.room?.revenueOn ? s.billingOwner : null;
+    core.revenueView.show(core.revenueOwner);
     const asideOn = name => s.mode === 'app' && s.layer === 'app' && s.aside === name;
     // 원클릭 방 안에 백업 엔진 화면이 떠 있으면(door) 그 아래의 진단 구역은 접는다
     const backupRoomOpen = s.mode === 'app' && s.layer === 'app' && s.space === 'solio' &&
@@ -248,7 +250,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
         return c.writeText(String(text)).then(() => true, () => false);
       } catch { return Promise.resolve(false); }
     },
-    openRevenue: () => billingView.openRevenue?.() === true,
+    /* 매출 관리 창. 누른 자리에서 열리고 닫으면 그 단추로 돌아온다. 이 회원의 장부를 읽을 수 있을 때만 열린다 */
+    openRevenue: () => { if (!core.revenueOwner) return false; core.revenueFrom = core.pressed; void core.revenueView.open(); return true; },
     prefersReducedMotion: core.reduced,
     emitState(detail) {
       if (typeof win.CustomEvent === 'function') root.dispatchEvent(new win.CustomEvent(PORTAL_STATE_EVENT, { bubbles: true, detail }));
@@ -258,6 +261,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     dispose() {
       if (core.disposed) return;
       billingView.dispose();
+      core.revenueView.dispose();
       for (const v of Object.values(auditViews)) v.dispose();
       for (const v of Object.values(runtimeBars)) v.dispose();
       siteProbeView.dispose();
@@ -282,6 +286,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       core.dropBizplan();
       core.dropDesign();
       core.shopView.dispose();
+      core.workRoom.dispose();
       core.frView.dispose();
       core.fbView?.dispose();
       core.exView?.dispose();

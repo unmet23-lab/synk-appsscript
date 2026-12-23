@@ -308,7 +308,7 @@ function series(rows,client='test@example.org'){
 }
 test('실제 주문 링크의 메뉴와 보완 회신은 같은 검토본으로 연결하고 재발송 방지는 보존한다',async t=>{
   const f=app(t);
-  // series의 메일 판독도 사업 점검과 같은 시각에서 준비시간을 계산한다.
+  // series의 메일 판독도 가게 업무와 같은 시각에서 준비시간을 계산한다.
   t.mock.timers.enable({apis:['Date'],now:f.cfg.now()});
   const first='피스타치오 케이크 한 개, 2026년 12월 23일에 레터링 없이 주문 가능할까요?';
   const ask='>픽업 시각과 크기를 알려 주세요.';
@@ -428,7 +428,7 @@ test('첫 1대1 문의는 명시한 상대가 있는 대화만 열고 오늘 요
   assert.match(after.notices.join(' '),/카카오톡/);
 });
 
-test('실제 사업 점검에서 명시적으로 시작한 범위만 넘기고 지연 중지는 허용한다',async t=>{
+test('실제 가게 업무에서 명시적으로 시작한 범위만 넘기고 지연 중지는 허용한다',async t=>{
   const f=app(t);
   const data=f.input.estimate.data;
   const calls=[];

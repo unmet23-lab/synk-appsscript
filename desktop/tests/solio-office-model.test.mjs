@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BOT_ORDER, BOTS, PAL, FACE_WORD, faceSrc, friendOf, fullName, checkBot, bizBots, queueBot, opsBot, setupBot, collectBot, inboxBot,
+  BOT_ORDER, BOTS, PAL, FACE_WORD, SOLIO_FACE, faceSrc, friendOf, fullName, checkBot, bizBots, queueBot, opsBot, setupBot, collectBot, inboxBot,
   botState, faceOf, sayOf, stateWord, levelOf, guardWhen, officeLedgerRead, officeLedgerAdd, OFFICE_MAX, OFFICE_KEEP_MS, journalOf, officeScene, allOfficeStrings, SAY_MS, JUST_MS, OFFICE_TEXT,
 } from '../renderer/solio-office-model.mjs';
 import { buildTodayModel, fromCheck, fromQueue, fromOps, fromSetup, fromBots, degradeItem } from '../renderer/solio-today-list.mjs';
@@ -45,6 +45,7 @@ test('친구 얼굴 그림: 봇마다 표정 다섯과 전신이 앱 안에 있�
   assert.deepEqual(friendOf('money'), { bot: 'money', nick: '유주', src: '/assets/friends/yuzu_1.webp', word: '회계 봇 유주, 기본 표정' });
   assert.equal(friendOf(null), null);
   assert.equal(friendOf(undefined), null);
+  assert.deepEqual(SOLIO_FACE, { bot: null, nick: '솔리오', src: '/assets/friends/solio_1.webp', word: '솔리오, 기본 표정' }, '봇의 일이 아닌 줄의 얼굴. 봇 이름은 말하지 않는다');
 });
 
 /* ── 줄마다의 봇(5절) ── */
@@ -55,7 +56,7 @@ test('점검 줄 열쇠는 모두 봇이 있다: 점검 묶음의 모든 줄과 
   assert.equal(checkBot('새 줄'), undefined, '표에 없는 새 줄은 시험이 알 수 있게 undefined다');
 });
 
-test('사업 점검 줄은 남은 조건으로 봇을 정하고, 섞이면 얼굴은 기획 봇이며 두 봇에 든다. 알림 조각과 처음 할 일은 조건이 아니다', () => {
+test('가게 업무 줄은 남은 조건으로 봇을 정하고, 섞이면 얼굴은 기획 봇이며 두 봇에 든다. 알림 조각과 처음 할 일은 조건이 아니다', () => {
   assert.deepEqual(bizBots([]), { bot: 'grant', bots: ['grant'] });
   assert.deepEqual(bizBots([{ c: 'competitors', n: 2 }]), { bot: 'mkt', bots: ['mkt'] });
   assert.deepEqual(bizBots([{ c: 'competitors', n: 2 }, { c: 'plan', info: true }, { c: 'oss', info: true }, { c: 'first', info: true }]), { bot: 'mkt', bots: ['mkt'] });
@@ -87,11 +88,11 @@ test('일감 카드: 대기열이 만드는 모든 열쇠 앞말에 봇 칸이 �
   assert.equal(items.find(i => i.id.startsWith('queue:agenda-')).bot, 'guest');
 });
 
-test('사업 점검 카드: 종류로 가르고, 업무 카드는 번호의 앞말로 가른다. 본체가 만드는 업무 카드 번호는 모두 봇이 있다', () => {
+test('가게 업무 카드: 종류로 가르고, 업무 카드는 번호의 앞말로 가른다. 본체가 만드는 업무 카드 번호는 모두 봇이 있다', () => {
   const kinds = { lead: 'guest', wait: 'guest', delivery: 'guest', balance: 'money', tax: 'money', shop: 'mkt', faq: 'mkt' };
   for (const [k, b] of Object.entries(kinds)) assert.equal(opsBot(k, 'x'), b, k);
   const work = { 'order-gmail': 'guest', 'order-mail-entry': 'guest', 'order-watch': 'guest', 'order-link-a1': 'guest', 'order-counts': 'guest', 'order-finance': 'money',
-    'order-promo': 'mkt', 'order-rival-a1': 'mkt', 'order-demand': 'mkt', 'order-notice-a1': 'grant', 'customer-style': 'guest', 'work-0': 'guest', 'work-1': 'guest', 'work-2': 'money', 'work-3': 'guest' };
+    'order-promo': 'mkt', 'order-rival-a1': 'mkt', 'order-demand': 'mkt', 'order-notice-a1': 'grant', 'work-0': 'guest', 'work-1': 'guest', 'work-2': 'money', 'work-3': 'guest' };
   for (const [id, b] of Object.entries(work)) assert.equal(opsBot('work', id), b, id);
   assert.equal(opsBot('work', 'shop-new'), undefined);
   assert.equal(opsBot('newkind', 'x'), undefined);
@@ -127,7 +128,7 @@ test('처음 할 일과 정해진 때의 줄: 점검 줄이 넘긴 설정은 그
 });
 
 /* ── 오늘 목록이 내는 봇마다의 수(4-2) ── */
-test('봇마다의 수: 올린 줄(m), 괜찮은 줄(k), 읽지 못한 줄(miss), 실패 줄(failed). 두 봇에 든 줄은 합에 한 번만 센다', () => {
+test('봇마다의 수: 올린 줄(m), 괜찮은 줄(k), 읽지 못한 줄(miss), 실패 줄(failed). 합은 오늘 화면이 말하는 수다', () => {
   const { tally, scene } = buildTodayModel({
     check: {
       checkup: { visible: true, actions: {}, rows: [row('pc', 'ok'), row('backup', 'warn'), row('ai', 'idle', { unread: true })] },
@@ -140,15 +141,16 @@ test('봇마다의 수: 올린 줄(m), 괜찮은 줄(k), 읽지 못한 줄(miss)
   });
   const pick = b => { const t = tally.bots[b]; return [t.m, t.k, t.miss, t.failed]; };
   assert.deepEqual(pick('guard'), [1, 1, 1, 0], '백업 줄, PC 괜찮음, AI 읽지 못함');
-  assert.deepEqual(pick('mkt'), [2, 0, 0, 0], 'SNS 줄과 사업 점검 줄');
-  assert.deepEqual(pick('grant'), [1, 0, 0, 1], '사업 점검 줄, 끝내지 못함 줄은 실패로만 센다');
+  assert.deepEqual(pick('mkt'), [2, 0, 0, 0], 'SNS 줄과 가게 업무 줄');
+  assert.deepEqual(pick('grant'), [1, 0, 0, 1], '가게 업무 줄, 끝내지 못함 줄은 실패로만 센다');
   assert.deepEqual(pick('guest'), [1, 0, 0, 0], '견적 줄. AI 직원의 일은 봇이 없다');
-  assert.deepEqual(tally.total, { listed: 4, fine: 1 });
+  assert.deepEqual(tally.total, { now: 5, week: 1, fine: 1 });
+  assert.deepEqual([tally.total.now, tally.total.week], [scene.count, scene.bands.week.n], '오늘 화면의 머리가 말하는 수와 같다');
   assert.ok(tally.bots.mkt.ids.some(x => x.id === 'check:biz'));
-  // 장면 줄에는 친구가 실리고, 봇이 없는 줄은 null이다
+  // 장면 줄에는 친구가 실리고, 봇이 없는 줄은 솔리오 얼굴로 선다(얼굴과 번호가 섞이지 않게)
   const rows = [...scene.bands.setup.rows, ...scene.bands.now.rows];
   assert.equal(rows.find(r => r.id === 'check:biz').friend.nick, '비토');
-  assert.equal(rows.find(r => r.id === 'queue:task-t1-manual' || r.id.startsWith('queue:task')).friend, null);
+  assert.equal(rows.find(r => r.id === 'queue:task-t1-manual' || r.id.startsWith('queue:task')).friend, SOLIO_FACE);
 });
 
 test('첫날 아직 점검하지 않은 줄은 읽지 못한 것으로 세지 않고, 읽지 못한 원천을 알린다', () => {
@@ -159,7 +161,7 @@ test('첫날 아직 점검하지 않은 줄은 읽지 못한 것으로 세지 �
 });
 
 /* ── 상태와 표정(4-3) ── */
-const T = (b, t) => ({ bots: { [b]: { m: 0, k: 0, miss: 0, failed: 0, ids: [], ...t } }, total: { listed: 0, fine: 0 }, failedSrc: [] });
+const T = (b, t) => ({ bots: { [b]: { m: 0, k: 0, miss: 0, failed: 0, ids: [], ...t } }, total: { now: 0, fine: 0 }, failedSrc: [] });
 const GUARD = { on: true, time: '23:00', lv: 0, next: NOW + 2 * HOUR, last: NOW - 22 * HOUR };
 test('상태는 위에서부터: 일하는 중, 확인하지 못함, 확인할 것, 꺼짐, 쉬는 중, 끝냄', () => {
   assert.equal(botState('guard', { tally: T('guard', { m: 2 }), guard: GUARD, run: { bot: 'guard' }, now: NOW }).state, 'work');
@@ -179,7 +181,9 @@ test('상태는 위에서부터: 일하는 중, 확인하지 못함, 확인할 �
   // 읽지 못한 원천은 그 원천이 걸치는 봇을 확인하지 못함으로 만든다
   assert.equal(botState('money', { tally: { ...T('money', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'miss');
   assert.equal(botState('grant', { tally: { ...T('grant', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'miss', '공고 알림 업무 카드는 기획 봇의 줄이다(카본 검수 D3)');
-  assert.equal(botState('guard', { tally: { ...T('guard', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'done', '사업 점검의 줄을 받지 않는 봇은 그대로다');
+  assert.equal(botState('guard', { tally: { ...T('guard', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'miss', '되풀이하는 할 일은 점검 봇의 줄이다');
+  assert.equal(opsBot('work', 'day-job-20261222'), 'guard');
+  assert.notEqual(botState('design', { tally: { ...T('design', {}), failedSrc: ['ops'] }, guard: GUARD, now: NOW }).state, 'miss', '가게 업무의 줄을 받지 않는 봇은 그대로다');
 });
 
 test('기획 봇: 지원사업 찾기의 미룸은 쉬는 중이고, 실패는 확인하지 못함, 도는 중은 일하는 중이다', () => {
@@ -275,12 +279,15 @@ test('일지: 장부와 알림 기록을 합쳐 새것부터 날로 묶고, 봇�
 
 /* ── 사무실 장면(4-1) ── */
 test('사무실 장면: 머리는 지금 오늘 목록에 있는 봇의 일을 말하고, 처음에는 확인할 것이 가장 많은 봇을 고른다', () => {
-  const tally = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: 3, fine: 5 }, failedSrc: [] };
+  const tally = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { now: 3, fine: 5 }, failedSrc: [] };
   tally.bots.mkt.m = 2; tally.bots.mkt.ids = [{ id: 'check:sns', title: 'SNS 확인하기' }, { id: 'ops:order-promo', title: '알릴 글' }];
   tally.bots.guest.m = 1;
   const s = officeScene({ tally, guard: GUARD, now: NOW });
-  assert.equal(s.head, '봇 여섯이 올린 일 3가지가 오늘 목록에 있습니다');
-  assert.deepEqual(s.stats.map(x => [x.label, x.n]), [['오늘 목록에 있는 일', 3], ['괜찮은 것', 5]]);
+  assert.equal(s.head, '오늘 하실 일 3가지를 올려 두었습니다');
+  assert.deepEqual(s.stats.map(x => [x.label, x.n]), [['오늘 하실 일', 3], ['이번 주 안에', 0], ['괜찮은 것', 5]]);
+  // 오늘 것은 없고 이번 주 것만 있으면 그대로 말한다
+  const week = officeScene({ tally: { ...tally, total: { now: 0, week: 2, fine: 5 } }, guard: GUARD, now: NOW });
+  assert.deepEqual([week.head, week.listed], ['이번 주 안에 하실 일 2가지를 올려 두었습니다', 2]);
   assert.equal(s.sel, 'mkt');
   assert.deepEqual(s.rows.map(r => r.bot), BOT_ORDER);
   assert.equal(s.rows.find(r => r.bot === 'mkt').word, '확인할 것 2');
@@ -292,7 +299,7 @@ test('사무실 장면: 머리는 지금 오늘 목록에 있는 봇의 일을 �
 });
 
 test('수는 지금 상태를 말한다: 줄을 넘기면 바로 줄고, 0이면 숫자 문장이 서지 않으며, 끝난 회차가 있으면 올린 일이 없다고, 없으면 아직 확인한 것이 없다고 말한다', () => {
-  const zero = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: 0, fine: 0 }, failedSrc: [] };
+  const zero = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { now: 0, fine: 0 }, failedSrc: [] };
   const ran = officeScene({ tally: zero, guard: GUARD, ui: { sel: 'guard' }, now: NOW });
   assert.equal(ran.head, '지금 오늘 목록에 올린 일이 없습니다');
   assert.equal(ran.detail.did, '지금 오늘 목록에 올린 일은 없습니다.');
@@ -305,14 +312,14 @@ test('수는 지금 상태를 말한다: 줄을 넘기면 바로 줄고, 0이면
   assert.equal(g.head, '지금 오늘 목록에 올린 일이 없습니다');
   assert.doesNotMatch(`${g.head} ${g.detail.did}`, /0가지/);
   // 괜찮은 것만 있으면 지금 괜찮다고 말한다
-  const fine = { ...zero, bots: { ...zero.bots, guard: { m: 0, k: 3, miss: 0, failed: 0, ids: [] } }, total: { listed: 0, fine: 3 } };
+  const fine = { ...zero, bots: { ...zero.bots, guard: { m: 0, k: 3, miss: 0, failed: 0, ids: [] } }, total: { now: 0, fine: 3 } };
   assert.equal(officeScene({ tally: fine, guard: GUARD, ui: { sel: 'guard' }, now: NOW }).detail.did, '3가지는 괜찮습니다. 오늘 목록에 올린 일은 없습니다.');
   // 공고 둘 가운데 하나를 넘기면 지금 있는 수가 하나 준다. 지난 일을 센 글이 아니라 줄어드는 것이 맞다
-  const two = { ...zero, bots: { ...zero.bots, grant: { m: 2, k: 0, miss: 0, failed: 0, ids: [] } }, total: { listed: 2, fine: 0 } };
-  const one = { ...zero, bots: { ...zero.bots, grant: { m: 1, k: 0, miss: 0, failed: 0, ids: [] } }, total: { listed: 1, fine: 0 } };
+  const two = { ...zero, bots: { ...zero.bots, grant: { m: 2, k: 0, miss: 0, failed: 0, ids: [] } }, total: { now: 2, fine: 0 } };
+  const one = { ...zero, bots: { ...zero.bots, grant: { m: 1, k: 0, miss: 0, failed: 0, ids: [] } }, total: { now: 1, fine: 0 } };
   const said = t => { const x = officeScene({ tally: t, guard: GUARD, grant, ui: { sel: 'grant' }, now: NOW }); return [x.head, x.detail.did]; };
-  assert.deepEqual(said(two), ['봇 여섯이 올린 일 2가지가 오늘 목록에 있습니다', '오늘 목록에 2가지가 있습니다.']);
-  assert.deepEqual(said(one), ['봇 여섯이 올린 일 1가지가 오늘 목록에 있습니다', '오늘 목록에 1가지가 있습니다.']);
+  assert.deepEqual(said(two), ['오늘 하실 일 2가지를 올려 두었습니다', '오늘 목록에 2가지가 있습니다.']);
+  assert.deepEqual(said(one), ['오늘 하실 일 1가지를 올려 두었습니다', '오늘 목록에 1가지가 있습니다.']);
   for (const t of [two, one, fine, zero]) for (const w of said(t)) assert.doesNotMatch(w, /확인했습니다|올렸습니다/, w);
 });
 
@@ -337,7 +344,7 @@ test('개발판 목록은 받았을 때만 자세히에 서고, 「출시판으�
 
 /* 카본 검수 D1: 매일 점검을 꺼 둔 뒤에도 지난 회차와 일지가 남았으면 아직 한 일이 없다고 말하지 않는다 */
 test('a daily check that ran before it was turned off, a journal line or a fine finding still counts as work done; the design bot is not part of the daily check', () => {
-  const zero = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: 0, fine: 0 }, failedSrc: [] };
+  const zero = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { now: 0, fine: 0 }, failedSrc: [] };
   const off = { on: false, time: '23:00', lv: 0, next: null, last: NOW - 3 * HOUR };
   const s = officeScene({ tally: zero, guard: off, ui: { sel: 'guard' }, now: NOW });
   assert.equal(s.head, '지금 오늘 목록에 올린 일이 없습니다');
@@ -351,12 +358,12 @@ test('a daily check that ran before it was turned off, a journal line or a fine 
   const w = officeScene({ tally: zero, guard: never, ledger: worked, ui: { sel: 'mkt' }, now: NOW });
   assert.deepEqual([w.head, w.detail.did], ['지금 오늘 목록에 올린 일이 없습니다', '지금 오늘 목록에 올린 일은 없습니다.']);
   // 괜찮다고 본 것이 있으면 확인한 것이다
-  assert.equal(officeScene({ tally: { ...zero, total: { listed: 0, fine: 2 } }, guard: never, now: NOW }).head, '지금 오늘 목록에 올린 일이 없습니다');
+  assert.equal(officeScene({ tally: { ...zero, total: { now: 0, fine: 2 } }, guard: never, now: NOW }).head, '지금 오늘 목록에 올린 일이 없습니다');
 });
 
 /* 카본 검수 D3: 원천을 못 읽은 봇은 끝냈다고 말하지 않는다. 원천마다 줄을 받을 수 있는 봇이 모두 걸린다 */
 test('a source that could not be read marks every bot it can feed, and an unreadable grant or collect board is a miss, not done', () => {
-  const T = (failedSrc) => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: 0, fine: 0 }, failedSrc });
+  const T = (failedSrc) => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { now: 0, fine: 0 }, failedSrc });
   const st = (b, ctx) => botState(b, { guard: GUARD, now: NOW, ...ctx }).state;
   assert.equal(st('mkt', { tally: T([]) }), 'done', '읽은 원천뿐이면 끝냈다');
   assert.equal(st('mkt', { tally: T(['queue']) }), 'miss', '경쟁사 카드는 마케팅 봇의 줄이다');
@@ -375,7 +382,7 @@ test('a source that could not be read marks every bot it can feed, and an unread
 test('a zero time is not a finish time, yesterday stays yesterday across a daylight saving change, and an alert from the future is not in the journal', () => {
   const z = botState('guard', { guard: { on: true, time: '23:00', lv: 0, next: NOW + HOUR, last: 0 }, now: NOW });
   assert.deepEqual([z.last, z.state], [null, 'rest']);
-  const s = officeScene({ guard: { on: true, time: '23:00', lv: 0, next: NOW + HOUR, last: 0 }, tally: { bots: {}, total: { listed: 0, fine: 0 }, failedSrc: [] }, ui: { sel: 'guard' }, now: NOW });
+  const s = officeScene({ guard: { on: true, time: '23:00', lv: 0, next: NOW + HOUR, last: 0 }, tally: { bots: {}, total: { now: 0, fine: 0 }, failedSrc: [] }, ui: { sel: 'guard' }, now: NOW });
   assert.doesNotMatch(s.detail.stateLine, /^에 /);
   const tz = process.env.TZ;
   try {
@@ -399,7 +406,7 @@ test('the lowered high cell says every three hours also while the daily check is
 
 test('오른쪽 클릭 메뉴는 그 봇이 오늘 목록에 올린 첫 줄을 안다. 올린 일이 없거나 이름 없는 줄뿐이면 비우고, 자세히의 올린 일과 같은 줄을 본다(4-1)', () => {
   const bots = Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }]));
-  const at = ids => officeScene({ tally: { bots: { ...bots, grant: { m: ids.length, k: 0, miss: 0, failed: 0, ids } }, total: { listed: ids.length, fine: 0 }, failedSrc: [] }, guard: GUARD, ui: { sel: 'grant', menu: 'grant' }, now: NOW });
+  const at = ids => officeScene({ tally: { bots: { ...bots, grant: { m: ids.length, k: 0, miss: 0, failed: 0, ids } }, total: { now: ids.length, fine: 0 }, failedSrc: [] }, guard: GUARD, ui: { sel: 'grant', menu: 'grant' }, now: NOW });
   const s = at([{ id: 'r1', title: '공고 하나' }, { id: 'r2', title: '공고 둘' }]);
   assert.equal(s.menu.first, 'r1');
   assert.deepEqual(s.detail.listed.map(x => x.id), ['r1', 'r2']);

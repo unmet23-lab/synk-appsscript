@@ -245,11 +245,13 @@ test('솔리오의 AI 직원 방(Ctrl K 「안쪽 방」)을 통해 실제 연�
   await settle();
   face.setState({status:'signed-in',accountKey:'20000000-0000-4000-8000-000000000002',generation:1});
   // 2026-12-13 메뉴 정리 1단계부터 머리에 「사무실」 탭이 없다. 아이디어 패널이 있는 AI 직원 방은 찾기(Ctrl K)의 「안쪽 방」에서 연다
-  // (docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절). 사람처럼 머리의 찾기 단추를 누르고 목록의 「AI 직원」을 누른다
+  // (docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절). 처음 뜨는 목록은 자주 여는 곳만 보이므로(12-22), 사람처럼 찾기를 열고 이름을 친 뒤 목록의 「AI 직원」을 누른다
   const pk=root.querySelector('[data-palette-btn]');
   await until(()=>face.clientMode()==='app' && !pk.closest('[hidden]') && !pk.closest('[inert]'));
   const staff=()=>[...root.querySelectorAll('[data-command-palette] [role=option]')].find(o=>o.querySelector('.cmdk-l')?.textContent==='AI 직원');
   pk.click();
+  const ask=root.querySelector('[data-cmdk-input]');
+  ask.value='AI 직원';ask.dispatchEvent(new window.Event('input',{bubbles:true}));
   await until(()=>!!staff());
   staff().click();
   await until(()=>root.querySelector('[data-idea-role="first-choice"]')?.textContent.includes('점심 독서반'));

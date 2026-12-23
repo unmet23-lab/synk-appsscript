@@ -154,17 +154,17 @@ test('복사한 지 0.6초 동안 보냈어요는 흐리고 누름도 받지 않
   assert.equal(h.scene.detail.cur, 'queue:quote:q2');
 });
 
-/* ── 사업 점검 ── */
-test('사업 점검의 고르기는 본체가 받으면 줄을 접고, 실패하면 줄을 남기고 알린다. 되돌리기는 없다', async () => {
+/* ── 가게 업무 ── */
+test('가게 업무의 고르기는 본체가 받으면 줄을 접고, 실패하면 줄을 남기고 알린다. 되돌리기는 없다', async () => {
   const card = { id: 'sales_lead_a', kind: 'lead', title: '정다온님 재연락 동의 확인', detail: '원문을 확인하세요.', choices: [{ id: 'consent', label: '재연락 동의를 직접 확인했어요' }] };
-  let answer = { ok: false, note: '사업 점검에서 끝내지 못했습니다.' };
+  let answer = { ok: false, note: '가게 업무에서 끝내지 못했습니다.' };
   const h = rig({ opsCards: [card, { id: 'b1', kind: 'balance', title: '박서준님 잔금 안내', detail: '잔금', draft: '잔금 안내', choices: [] }], run: { ops: run => { if (answer.ok && run.choose) h.opsCards = h.opsCards.filter(c => c.id !== run.id); return answer; } } });
   h.c('act:ops:sales_lead_a:ch0'); await tick();
   assert.deepEqual(h.calls.at(-1), ['ops', { id: 'sales_lead_a', choose: 'consent' }]);
-  assert.deepEqual([h.rows().length, h.scene.detail.note, h.scene.detail.fail], [2, '사업 점검에서 끝내지 못했습니다.', true]);
-  answer = { ok: true, say: '사업 점검에 적었습니다.' };
+  assert.deepEqual([h.rows().length, h.scene.detail.note, h.scene.detail.fail], [2, '가게 업무에서 끝내지 못했습니다.', true]);
+  answer = { ok: true, say: '가게 업무에 적었습니다.' };
   h.c('act:ops:sales_lead_a:ch0'); await tick();
-  assert.deepEqual([h.rows(), h.scene.sel, h.scene.toast], [['ops:b1'], 'ops:b1', { text: '사업 점검에 적었습니다.', undo: false }]);
+  assert.deepEqual([h.rows(), h.scene.sel, h.scene.toast], [['ops:b1'], 'ops:b1', { text: '가게 업무에 적었습니다.', undo: false }]);
   // 끝냄을 모르는 줄의 보냈어요는 장부가 끝냄을 안다
   h.c('act:ops:b1:sent');
   assert.deepEqual([h.rows(), h.scene.toast], [[], { text: LIST_TEXT.sent, undo: true }]);
@@ -508,6 +508,24 @@ test('다른 길에서 온 줄 고르기와 떠날 때의 정리, 고정 단추�
   assert.equal(h.c('없는 열쇠'), false);
   h.ctl.dispose();
   assert.deepEqual([h.c('row:queue:task:t1:failed'), h.timers.size], [false, 0]);
+});
+
+test('AI 계정 묶음: 보던 계정이 묶음에 들거나 묶음이 풀려도 그대로 보이고, 다른 방에서 끝난 것은 알림 한 줄로 말한다', () => {
+  const login = id => ({ key: 'login:' + id, svc: id, since: NOW - 36e5, say: `${id} 계정에 다시 로그인해야 합니다.`, todo: `${id} 계정에 다시 로그인하기`, then: '계정 관리에서 다시 로그인하면 남은 양을 다시 읽습니다.', done: `${id} 계정에 다시 로그인했습니다.`, acts: [{ id: 'go', label: '계정 관리 열기', kind: 'go', run: { aside: 'manage' } }] });
+  const h = rig({ cards: [work('task:t1:failed', '첫 일'), login('b')] });
+  h.c('row:queue:login:b');
+  assert.equal(h.scene.sel, 'queue:login:b');
+  h.cards = [h.cards[0], login('a'), login('b')]; h.draw();
+  assert.deepEqual([h.scene.sel, h.scene.detail.cur, h.rows().includes('queue:login:b')], ['queue:accounts', 'queue:login:b', false], '보던 계정이 묶음 안에서 펼쳐 있다');
+  assert.equal(h.c('act:queue:login:b:go'), true);
+  assert.deepEqual(h.calls.at(-1).slice(0, 3), ['queue', 'login:b', 'go'], '단추는 그 계정의 것이다');
+  h.c('ask:queue:login:a');
+  assert.equal(h.scene.detail.cur, 'queue:login:a');
+  // 계정 관리에서 a에 로그인하고 돌아왔다. 하나만 남아 묶음이 풀린다
+  assert.equal(h.ctl.ended('queue:login:a', 'a 계정에 다시 로그인했습니다.'), true);
+  h.cards = [h.cards[0], login('b')]; h.draw();
+  assert.deepEqual([h.scene.sel, h.scene.toast.text], ['queue:login:b', 'a 계정에 다시 로그인했습니다.']);
+  assert.equal(h.ctl.ended('queue:login:z', '없던 일'), false, '서 있지 않던 줄은 말하지 않는다');
 });
 
 test('알림함에서 온 견적 문의는 문의 묶음을 고르고 그 문의를 펼친다', () => {

@@ -1,4 +1,4 @@
-// 솔리오 고객용 매출 관리 뷰(독립 패널 + 결제 비서 상단 진입 항목).
+// 솔리오 고객용 매출 관리 뷰(독립 패널). 여는 단추는 밖에 있다(내 가게의 「가게 돈」, 오늘 목록의 돈 줄, Ctrl K).
 // DOM 조작은 textContent와 createElement만 사용하며 인증 변경 시 화면, 입력, 타이머, 이전 응답을 즉시 폐기한다.
 
 import { createBusiness } from './revenue-business.mjs';
@@ -27,7 +27,9 @@ function resolveRevenueCall(api) {
 
 let uidCounter = 0;
 
-export function mountRevenue(host, api) {
+/* onNotice(글): 로그인이 바뀌어 창이 스스로 닫힐 때 그 까닭을 밖에 말한다.
+   onClose(단추): 사람이 창을 닫았다. 연 단추를 건네, 그사이 화면이 다시 그려져 그 단추가 없어졌으면 밖에서 초점의 자리를 찾고, 창에서 적은 돈이 비치는 목록을 다시 읽게 한다 */
+export function mountRevenue(host, api, { onNotice = () => {}, onClose = () => {} } = {}) {
   if (!host) {
     return {
       show() { return Promise.resolve(); },
@@ -59,6 +61,8 @@ export function mountRevenue(host, api) {
   let autoTimer = null;
   let pendingDayRefresh = false;
   let lastLocalDay = '';
+  // 닫으면 초점은 창을 연 그 단추로 돌아간다
+  let cameFrom = null;
 
   const makeInitialState = () => {
     const now = new Clock();
@@ -98,7 +102,7 @@ export function mountRevenue(host, api) {
   });
   const panel = createPanel({
     doc, uid, state, session, actions, entries, entryForm,
-    openPanel, closePanel, loadSnapshot,
+    closePanel, loadSnapshot,
   });
   const summary = createSummary({ doc, uid, state });
   const flow = createFlow({ doc, uid, state, session, actions, panel });
@@ -109,7 +113,7 @@ export function mountRevenue(host, api) {
   });
 
   const {
-    root, openBtn, launcherNotice, dialog, panelTitle, mainPane, privacyNote,
+    root, dialog, panelTitle, mainPane, privacyNote,
     monthInput, updatePagerButtons,
     renderHeaderAndSettings, renderBanners, renderIssuesSection,
   } = panel;
@@ -260,7 +264,6 @@ export function mountRevenue(host, api) {
     if (!session.panelOpen && dialog.hidden) return;
     session.panelOpen = false;
     clearAutoTimer();
-    openBtn.setAttribute('aria-expanded', 'false');
     try {
       if (dialog.open && typeof dialog.close === 'function') dialog.close();
     } catch {
@@ -278,7 +281,7 @@ export function mountRevenue(host, api) {
     businessUi.clear();
   }
 
-  function wipeStateAndInputs(authNotice = '') {
+  function wipeStateAndInputs() {
     session.gen += 1;
     pollGen += 1;
     session.monthInvalid = false;
@@ -299,7 +302,7 @@ export function mountRevenue(host, api) {
     panel.clearIssues();
     summary.clear();
     entries.clear();
-    panel.clearBanners(authNotice);
+    panel.clearBanners();
   }
 
   function clearForAuthChange(codeOrRes) {
@@ -314,16 +317,17 @@ export function mountRevenue(host, api) {
     } else {
       errInput = { code: 'AUTH_CHANGED' };
     }
-    const msg = resolveErrorText(errInput);
+    const open = session.panelOpen;
     closeDialogElement();
-    wipeStateAndInputs(msg);
+    wipeStateAndInputs();
+    if (open) onNotice(resolveErrorText(errInput));
   }
 
   function hideAndClear() {
     session.activeOwner = '';
     session.suspended = false;
     closeDialogElement();
-    wipeStateAndInputs('');
+    wipeStateAndInputs();
     root.hidden = true;
     host.replaceChildren();
   }
@@ -384,7 +388,6 @@ export function mountRevenue(host, api) {
     }
 
     session.suspended = false;
-    launcherNotice.textContent = '';
     return res;
   }
 
@@ -452,11 +455,11 @@ export function mountRevenue(host, api) {
     if (session.panelOpen && session.busy) return;
     const openingFresh = !session.panelOpen;
     if (openingFresh) {
-      wipeStateAndInputs('');
+      wipeStateAndInputs();
       session.panelOpen = true;
       session.suspended = false;
+      cameFrom = doc?.activeElement || null;
       dialog.hidden = false;
-      openBtn.setAttribute('aria-expanded', 'true');
       try {
         if (typeof dialog.showModal === 'function') dialog.showModal();
         else dialog.setAttribute('open', '');
@@ -475,10 +478,13 @@ export function mountRevenue(host, api) {
   function closePanel({ restoreFocus = true } = {}) {
     if (!session.panelOpen) return;
     closeDialogElement();
-    wipeStateAndInputs('');
+    wipeStateAndInputs();
+    const from = cameFrom;
+    cameFrom = null;
     if (restoreFocus) {
-      try { openBtn.focus?.({ preventScroll: true }); } catch {}
+      try { from?.focus?.({ preventScroll: true }); } catch {}
     }
+    onClose(from);
   }
 
   function onVisibilityOrFocus() {
@@ -514,7 +520,7 @@ export function mountRevenue(host, api) {
       }
       // 새 회원으로 전환하거나 처음 열 때: 이전 회원의 패널, 입력, 타이머, 미완료 응답을 모두 파기한다.
       closeDialogElement();
-      wipeStateAndInputs('');
+      wipeStateAndInputs();
       session.activeOwner = key;
       session.suspended = false;
       if (host.firstChild !== root) host.replaceChildren(root);

@@ -1,5 +1,5 @@
 /* 솔리오 「오늘」 한 목록(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3절과 6절). DOM이 없다.
-   다섯 원천(점검 결과, 일감, 사업 점검, 모은 자료, 처음 할 일)을 줄 계약 하나로 옮기고, 겹침을 지우고, 묶음과 차례를 정하고,
+   다섯 원천(점검 결과, 일감, 가게 업무, 모은 자료, 처음 할 일)을 줄 계약 하나로 옮기고, 겹침을 지우고, 묶음과 차례를 정하고,
    머리 글과 화면에 설 단추 목록(controls)을 짓는다. 뷰는 controls에 있는 단추만 그린다(6-2 3번).
    새 기능은 원천에서 계약을 지키는 줄을 내는 것으로만 오늘에 들어온다. 오늘 화면과 조정기의 오늘 장면에 기능 전용 단추, 칸, 문장을 더하지 않는다(6-1).
    이 모듈의 고정 글에는 가운뎃점과 줄표를 쓰지 않는다. 바깥에서 온 이름은 고치지 않고 길이만 맞춘다(3-2) */
@@ -13,7 +13,7 @@ import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-tod
 import { readMoney, trimDues } from './solio-today-money.mjs';
 import { readBots } from './solio-bots-model.mjs';
 import { callsTodayRow, CALLS_TEXT } from './solio-calls-model.mjs';
-import { BOT_ORDER, checkBot, bizBots, queueBot, opsBot, setupBot, friendOf } from './solio-office-model.mjs';
+import { BOT_ORDER, SOLIO_FACE, checkBot, bizBots, queueBot, opsBot, setupBot, friendOf } from './solio-office-model.mjs';
 export { dayWords };
 
 /* ── 계약 ── */
@@ -312,9 +312,9 @@ export function fromCheck({ checkup = null, office = null, run = null, fixes = n
       if (isObj(x.open)) acts.push(act('open', openLabel(x.open), 'open', { run: { open: { ...x.open } } }));
       // 줄이 제 할 일의 이름(todo)을 실었으면 그것이 제목이다(새 판이 자동 백업뿐일 때)
       const title = cutTitle(flat(x.todo) || named?.title || nameWord(name, word));
-      // 사업 점검 줄은 남은 조건으로 봇을 정한다(사무실 5절). 섞였으면 얼굴은 기획 봇이고 두 봇의 수에 든다
+      // 가게 업무 줄은 남은 조건으로 봇을 정한다(사무실 5절). 섞였으면 얼굴은 기획 봇이고 두 봇의 수에 든다
       const bb = x.key === 'biz' ? bizBots(kept ?? x.why) : null;
-      items.push({ id: 'check:' + x.key, src: 'check', band: 'now', rank: 600 + runRank(x.key), title, line, meta, fp: fpOf(x.key, word, need.join('\n') || line), group: null, row: x.key,
+      items.push({ id: 'check:' + x.key, src: 'check', band: 'now', rank: 600 + runRank(x.key), title, line, meta, fp: fpOf(x.key, word, need.join('\n') || line), group: null, row: x.key, ...(ACCOUNT_ROWS.includes(x.key) ? { acct: true } : {}),
         bot: bb ? bb.bot : checkBot(x.key), ...(bb && bb.bots.length > 1 ? { bots: bb.bots } : {}),
         detail: { kind: 'card', head: title, lead: line, table: checkTable(x), draft: null, facts, note: f ? flat(f.note) : '', fail: f?.fail === true, acts: goOne(acts, a => a.id === 'fix') } });
       rows.push({ ...base, kind: 'item' });
@@ -325,6 +325,10 @@ export function fromCheck({ checkup = null, office = null, run = null, fixes = n
   }
   return { items, setups, rows };
 }
+
+/* AI 계정 이야기인 점검 줄과 일감(곧 바닥남, 쓸 곳이 빈 단계, 다시 로그인, 연결 확인). 둘부터는 한 줄로 묶는다(buildTodayModel) */
+const ACCOUNT_ROWS = Object.freeze(['ai', 'runtime']);
+const ACCOUNT_CARD = /^(?:login|read|until):/;
 
 /* ── ② 일감(queue) ── */
 const copyOf = card => { const a = (Array.isArray(card?.acts) ? card.acts : []).find(x => isObj(x) && x.kind === 'copy' && typeof x.run?.copy === 'string' && x.run.copy); return a ? a.run.copy : ''; };
@@ -388,7 +392,7 @@ export function fromQueue(queue, now = Date.now()) {
     const named = flat(card.todo), title = cutTitle(named || card.say || '확인할 일') || '확인할 일', line = flat((named && card.todoLine) || card.then);
     const draft = copyOf(card), reply = card.key.startsWith('quote:'), acts = queueActs(card);
     out.push({ id: 'queue:' + safeKey(card.key), src: 'queue', band: setup ? 'setup' : 'now', rank: (setup ? 150 : TIER_RANK[card.tier] || 710) + i / 1000,
-      title, line: firstSay(line), meta: '', fp: queueFp(card), group: reply ? 'reply' : null, row: null, bot: queueBot(card.key),
+      title, line: firstSay(line), meta: '', fp: queueFp(card), group: reply ? 'reply' : null, row: null, bot: queueBot(card.key), ...(ACCOUNT_CARD.test(card.key) ? { acct: true } : {}),
       // 문의 묶음 안에서 쓸 이름과 손님 글. 일감의 문의는 메일 제목만 안다
       ...(reply ? { ask: { who: cutTitle(card.who || title), said: flat(card.subject) ? `「${flat(card.subject)}」` : flat(card.then) } } : {}),
       // 쪽글은 나가는 것 한 줄이다. 누를 것이 없는 카드(Windows 확인 기다림)는 무엇을 하면 빠지는지를 대신 말한다
@@ -408,7 +412,7 @@ export function doneForQueue(done, ledger, cards) {
   return d;
 }
 
-/* ── ③ 사업 점검(ops) ── */
+/* ── ③ 가게 업무(ops) ── */
 const OPS_NOW = Object.freeze(['balance', 'delivery', 'wait']);
 const OPS_WEEK = Object.freeze(['shop', 'tax', 'faq', 'work']);
 const DATED = /\d{4}-\d{2}-\d{2}/;
@@ -419,16 +423,32 @@ export function opsFp(card) {
 }
 const ESTIMATE = '견적 비서에서 보기';
 /* 이미 끝낸 것을 되돌리는 고르기(준비 표시 취소, 접수처 선택 해제, 새 메일 확인 중지, 처리 표시 지우기, 제안에서 빼기).
-   목록에 두지 않는다. 되돌릴 때는 사업 점검 창에서 한다 */
+   목록에 두지 않는다. 되돌릴 때는 가게 업무에서 한다 */
 const OPS_UNDO = /(?:취소|해제|중지|지우기|빼기)$/;
 /* 그날 볼 것을 한 장으로 묶은 카드. 목록이 곧 그 묶음이라 줄로 세우지 않는다 */
 const OPS_DIGEST = Object.freeze(['order-day']);
 /* 문의 묶음 안에서 쓸 이름: 「김서연님 문의에 답하기」의 뒷말을 뺀다(묶음 제목이 이미 답하기다) */
 const askName = title => title.replace(/(문의|연락)에 (?:답하기|답변이 필요합니다\.?)$/, '$1').replace(/^(.+)님께 다시 연락하기$/, '$1님께 다시 연락');
+/* 가게 업무의 줄(2026-12-22): 본체(src/solio-daily-brief.cjs)가 종류마다 하나씩 낸 카드이고, 여는 자리(open)가 있는 것이 이것이다. 첫 줄은 설명, 나머지 줄은 「이름  값」이다.
+   끝내는 일은 그 방에서 하고, 끝나면 카드가 없어져 줄도 빠진다. 넘긴 줄은 카드 번호에 날짜가 있어 다음 날 남아 있으면 다시 선다.
+   주문의 줄은 넘긴 날에도 새 주문이나 새 답이 더해지면 다시 선다(지문 뒤에 붙는 주문 번호) */
+const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
+function fromWork(c, at) {
+  // 손님께 먼저 연락하는 일은 오늘이 아니라 이번 주의 일이다. 넘기면 그 주에는 다시 서지 않는다(번호가 주마다 바뀐다)
+  const name = /^day-([a-z]+)-/.exec(c.id)?.[1], week = name === 'people';
+  const [lead = '', ...rest] = lines(dayWords(str(c.detail), at)), title = cutTitle(dayWords(flat(c.title), at)) || '확인할 일';
+  const table = rest.map(s => { const i = s.indexOf('  '); return i < 0 ? [flat(s), ''] : [flat(s.slice(0, i)), flat(s.slice(i))]; });
+  return { id: 'ops:' + safeKey(c.id), src: 'ops', band: week ? 'week' : 'now', rank: WORK_RANK[name] || 209, title, line: flat(lead), meta: '', fp: idsFp(fpOf(c.id), c.ids),
+    group: null, row: null, bot: opsBot(str(c.kind), c.id),
+    detail: { kind: 'card', head: title, lead: flat(lead), table, draft: null, facts: [], note: '', acts: goOne([
+      act('panel', flat(c.label) || '자세히 보기', 'open', { run: { ops: { id: c.id, panel: true, open: { ...c.open } } } }),
+      act('skip', week ? '이번 주는 넘기기' : '오늘은 넘기기', 'skip', { ends: true, undo: true, said: week ? '이번 주는 넘겼습니다.' : '오늘은 넘겼습니다.', run: { ledger: 'skip' } })]) } };
+}
 export function fromOps(data, at = Date.now()) {
   const items = [], asks = [];
   for (const c of Array.isArray(data?.cards) ? data.cards : []) {
-    // 「찾은 것이 없다」, 「자료를 채워 달라」 같은 결과는 할 일이 아니다. 사업 점검 창에 그대로 있다
+    if (isObj(c) && isObj(c.open) && typeof c.id === 'string' && c.id) { items.push(fromWork(c, at)); continue; }
+    // 「찾은 것이 없다」, 「자료를 채워 달라」 같은 결과는 할 일이 아니다. 가게 업무에 그대로 있다
     if (!isObj(c) || typeof c.id !== 'string' || !c.id || OPS_DIGEST.includes(c.id) || !opsTask(c)) continue;
     const r = readOps(c, at);
     const id = 'ops:' + safeKey(c.id), title = cutTitle(r.title || '확인할 일') || '확인할 일', draft = flat(c.draft) && c.blocked !== true ? str(c.draft) : '';
@@ -439,7 +459,7 @@ export function fromOps(data, at = Date.now()) {
     // 이번 주 카드에 되돌리는 고르기만 남았으면 이미 끝낸 일이다(서류 준비 표시 완료, 새 메일 확인 켜짐)
     if (!now && choices.length && !forward.length) continue;
     const copy = act('copy', kind === 'shop' ? '바꿀 글 복사' : '초안 복사', 'copy', { run: run({ copy: true }) });
-    const panel = act('panel', '사업 점검에서 자세히', 'open', { run: run({ panel: true }) });
+    const panel = act('panel', '가게 업무에서 보기', 'open', { run: run({ panel: true }) });
     const estimate = act('estimate', ESTIMATE, 'open', { run: run({ estimate: true }) });
     const mark = (how, label) => act(how, label, 'mark', { ends: true, undo: true, run: run({ mark: how }) });
     const picks = n => forward.slice(0, n).map((x, i) => act('ch' + i, flat(x.label), 'do', { ends: true, run: run({ choose: x.id }) }));
@@ -447,9 +467,9 @@ export function fromOps(data, at = Date.now()) {
     // 만들어 둔 파일(납품 ZIP, 세무사께 드릴 엑셀, 발주서)을 업무 폴더에 저장한다. 초안을 복사하면 되는 카드와 점검 보고서뿐인 가게 안내에는 세우지 않는다
     const make = c.canExport === true && flat(c.label) && kind !== 'shop' && (!draft || kind === 'delivery') ? [act('make', flat(c.label), 'do', { run: run({ make: true }) })] : [];
     let acts;
-    // 견적 비서에서 온 문의(열쇠가 inbox-)는 사업 점검이 끝냄을 모른다. 주문처럼 고르기가 달린 문의는 아래 길로 간다
+    // 견적 비서에서 온 문의(열쇠가 inbox-)는 가게 업무가 끝냄을 모른다. 주문처럼 고르기가 달린 문의는 아래 길로 간다
     if (lead && c.id.startsWith('inbox-') && !choices.length) acts = draft ? [copy, estimate, mark('sent', '보냈어요')] : c.blocked === true ? [estimate] : [estimate, mark('seen', '확인했어요')];
-    // 초안이 있는 손님 일: 복사해 보내고 끝낸다. 문의와 빈자리의 고르기(이 연락은 처리했어요, 직접 연락했어요)는 사업 점검이 끝냄을 아는 길이라 보냈어요를 대신한다.
+    // 초안이 있는 손님 일: 복사해 보내고 끝낸다. 문의와 빈자리의 고르기(이 연락은 처리했어요, 직접 연락했어요)는 가게 업무가 끝냄을 아는 길이라 보냈어요를 대신한다.
     // 파일을 함께 보내는 납품은 파일부터 만든다
     else if (now && draft) acts = (lead || kind === 'wait') && forward.length ? [copy, ...picks(2), panel] : [...make, copy, mark('sent', '보냈어요'), ...picks(1), panel];
     else acts = [...picks(draft ? 1 : now ? 3 : 2), ...make, ...(draft ? [copy] : []), ...(forward.length ? [] : [mark('seen', '확인했어요')]), panel, ...(!now && forward.length ? [skip] : [])];
@@ -463,13 +483,13 @@ export function fromOps(data, at = Date.now()) {
   return { items, asks };
 }
 
-/* 돈 줄(2026-12-16, docs/디자인/솔리오_돈줄_20261216): 매출 장부의 요약에서 선다. 원천은 사업 점검(ops) 그대로이고 열쇠는 ops:money-로 시작한다.
+/* 돈 줄(2026-12-16, docs/디자인/솔리오_돈줄_20261216): 매출 장부의 요약에서 선다. 원천은 가게 업무(ops) 그대로이고 열쇠는 ops:money-로 시작한다.
    같은 건의 정산 카드가 이미 줄로 섰으면 새 줄을 세우지 않고 그 줄에 기한과 「받았어요」를 더한다(items를 고쳐 준다) */
 export function fromMoney(money, { cards = [], shop = '', items = [] } = {}) {
   const standing = new Set(items.map(i => i.id));
   const shown = new Set((Array.isArray(cards) ? cards : []).filter(c => isObj(c) && standing.has('ops:' + safeKey(c.id))).map(c => c.id));
   const { rows, joins, gone } = readMoney(money, { cards, shop, shown });
-  // 사업 점검 카드는 매출 장부에 적힌 입금을 모른다. 그 줄에서 받았다고 적으면 목록 장부에도 그 카드의 지문으로 끝냄을 적어 줄을 접는다(done)
+  // 가게 업무 카드는 매출 장부에 적힌 입금을 모른다. 그 줄에서 받았다고 적으면 목록 장부에도 그 카드의 지문으로 끝냄을 적어 줄을 접는다(done)
   const actOf = (a, id, done = '') => act(a.id, a.label, a.kind, a.mark ? { ends: true, undo: true, run: { ops: { mark: a.mark } } } : { ends: a.ends === true, run: { ops: { money: { ...a.run, ...(a.say ? { row: id, say: a.say } : {}) } }, ...(done ? { done } : {}) } });
   const left = new Set([...gone].map(id => 'ops:' + safeKey(id)));
   const joined = items.filter(it => !left.has(it.id)).map(it => {
@@ -495,7 +515,7 @@ function shopName(canon) {
   const doc = isObj(canon?.canon) ? canon.canon : null, name = flat(doc?.identity?.brandName), one = flat(doc?.identity?.oneLiner);
   return name || (one.length <= 24 && !/[.!?다요]$/.test(one) ? one : '');
 }
-/* 한 원천의 두 판(사업 점검과 매출 장부)의 읽은 상태를 하나로. 하나만 읽었으면 partial이라 읽은 줄은 서고 읽지 못한 곳으로 센다 */
+/* 한 원천의 두 판(가게 업무와 매출 장부)의 읽은 상태를 하나로. 하나만 읽었으면 partial이라 읽은 줄은 서고 읽지 못한 곳으로 센다 */
 export function joinStates(a, b) {
   const both = [a, b].filter(s => s && s !== 'none');
   if (!both.length) return 'none';
@@ -644,12 +664,14 @@ export const ledgerMark = (ledger, id, fp, how, now = Date.now()) => ledgerPrune
 export const ledgerDrop = (ledger, id) => { const rows = { ...ledgerOf(ledger).rows }; delete rows[id]; return { v: 1, rows }; };
 /* 합친 잔금 줄의 지문에는 기한이 지나고 흐른 주차가 붙는다. 끝낸 주차가 지나야 다시 서고, 매출 장부를 읽지 못해 주차를 모르는 동안에는 숨은 채로 있다 */
 const weekFp = (fp, week) => (week ? `${fp}~w${week}` : fp);
-const weekOfFp = fp => { const m = /^(.*)~w(\d+)$/.exec(str(fp)); return m ? [m[1], Number(m[2])] : [str(fp), 0]; };
+/* 여러 주문을 묶은 줄의 지문에는 든 주문이 붙는다. 넘긴 뒤 처리해서 줄어든 것은 숨은 채로 있고, 새것이 더해지면 다시 선다 */
+const idsFp = (fp, ids) => (Array.isArray(ids) && ids.length ? `${fp}~s${ids.map(hashText).sort().join('.')}` : fp);
+const partsOfFp = fp => { const m = /^(.*?)(?:~s([a-z0-9.]+))?(?:~w(\d+))?$/.exec(str(fp)); return { head: m ? m[1] : str(fp), ids: m?.[2]?.split('.') || [], week: Number(m?.[3]) || 0 }; };
 const ledgerHides = (ledger, id, fp) => {
   const r = ledger?.rows?.[id];
   if (!isObj(r)) return false;
-  const [was, seen] = weekOfFp(r.fp), [now, week] = weekOfFp(fp);
-  return was === now && week <= seen;
+  const was = partsOfFp(r.fp), now = partsOfFp(fp);
+  return was.head === now.head && now.week <= was.week && now.ids.every(x => was.ids.includes(x));
 };
 
 /* ── 머리(3-1의 표 하나) ──
@@ -710,6 +732,9 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
    돌려주는 것은 오늘 장면(scene)과 resolve(단추 열쇠 → 그 단추의 출처와 원래 동작)다. 장면에는 run이 없고, resolve만 run이 든 원래 동작을 준다.
    지금 장면에 없는 열쇠는 null이다(3-2, 3-5) */
 const VERDICT = Object.freeze({ ok: '괜찮음', unsure: '확인하지 못함', notyet: '점검 전', listed: '오늘 목록에 있습니다', later: '미뤄 두었습니다', seen: '확인했습니다' });
+const ACCOUNTS = 'queue:accounts';
+/* 묶음에서 펼칠 것. 방금 찾아온 것(sel)이 앞서 펼쳐 둔 것(ask)보다 먼저다 */
+const openAsk = (asks, u) => asks.find(a => a.key === u.sel) || asks.find(a => a.key === u.ask) || asks[0];
 const BAND_K = Object.freeze({ setup: '처음 할 일', now: '직접 하실 일', week: '이번 주 안에' });
 export const busyKey = (owner, actId) => `${owner}#${actId}`;
 const ASK_SAY = '매일 점검을 밤 11시로 옮길까요? 아침에 열면 목록이 정리돼 있습니다.';
@@ -751,12 +776,27 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
     .filter(a => !ledgerHides(ledger, a.id, a.fp));
   const checked = [];
   for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !ledgerHides(ledger, i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) checked.push(validateItem(it).length ? degradeItem(it) : it);
+  // 묶음 안에 든 줄 → 그 묶음. 알림함이나 다른 방이 그 줄의 열쇠로 찾아와도 묶음에서 그것을 펼친다
+  const inside = new Map(replyAsks.map(a => [a.id, 'queue:replies']));
   if (replyAsks.length) {
-    const cur = replyAsks.find(a => a.key === u.ask) || replyAsks[0];
+    const cur = openAsk(replyAsks, u);
     checked.push({ id: 'queue:replies', src: 'queue', band: 'now', rank: 100, title: `문의 ${replyAsks.length}건에 답하기`, line: replyAsks.map(a => a.who).slice(0, 2).join(', '),
       meta: '', fp: fpOf(...replyAsks.map(a => a.fp)), group: null, row: null, bot: 'guest',
-      detail: { kind: 'reply', head: `문의 ${replyAsks.length}건에 답하기`, lead: replyAsks.length > 1 ? '초안을 보낸 뒤 끝냈다고 표시하면 다음 문의가 펼쳐집니다.' : '초안을 보낸 뒤 끝냈다고 표시하면 목록에서 빠집니다.', cur: cur.key, asks: replyAsks } });
+      detail: { kind: 'reply', head: `문의 ${replyAsks.length}건에 답하기`, lead: replyAsks.length > 1 ? '초안을 보낸 뒤 끝냈다고 표시하면 다음 문의가 펼쳐집니다.' : '초안을 보낸 뒤 끝냈다고 표시하면 목록에서 빠집니다.', cur: cur.key, asks: replyAsks, more: '다음 문의', unit: '건' } });
   }
+  // AI 계정 묶음(2026-12-22 정리): 다시 로그인할 계정, 연결을 볼 계정, 곧 바닥나는 계정, 쓸 곳이 빈 단계는 모두 계정 관리 한 곳에서 끝난다. 줄 넷이 가게 일을 밀어내지 않게 둘부터 한 줄로 묶는다
+  const accounts = checked.filter(i => i.acct === true && i.band === 'now').sort((x, y) => x.rank - y.rank);
+  if (accounts.length > 1) {
+    for (const i of accounts) { inside.set(i.id, ACCOUNTS); checked.splice(checked.indexOf(i), 1); }
+    const asks = accounts.map(i => ({ id: i.id, key: i.id, who: i.title, when: i.meta, said: '', lead: i.detail.lead, table: i.detail.table, facts: i.detail.facts, draft: '', note: i.detail.note, fail: i.detail.fail === true, fp: i.fp, acts: i.detail.acts }));
+    const cur = openAsk(asks, u), title = `AI 계정에서 ${asks.length}가지 확인하기`;
+    checked.push({ id: ACCOUNTS, src: 'queue', band: 'now', rank: accounts[0].rank, title, line: `${asks[0].who} 외 ${asks.length - 1}가지`, meta: '', fp: fpOf(...asks.map(a => a.fp)), group: null, row: null, bot: 'guard',
+      checkOnly: accounts.every(i => i.src === 'check'),
+      detail: { kind: 'reply', head: title, lead: '급한 것부터 하나씩 펼쳐 둡니다.', cur: cur.key, asks, more: '함께 확인할 것', unit: '가지' } });
+  }
+  // 고른 줄이 묶음에 들었거나, 하나만 남아 묶음이 풀렸으면 그 일을 그대로 따라간다
+  const here = id => checked.some(i => i.id === id);
+  const moved = typeof u.sel !== 'string' || here(u.sel) ? null : inside.has(u.sel) ? { sel: inside.get(u.sel), ask: u.sel } : u.sel === ACCOUNTS && accounts.length === 1 ? { sel: accounts[0].id, ask: null } : null;
   const byBand = b => checked.filter(i => i.band === b).sort((x, y) => x.rank - y.rank || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   const bands = { setup: byBand('setup'), now: byBand('now'), week: byBand('week') };
   const n = bands.setup.length + bands.now.length, w = bands.week.length;
@@ -767,7 +807,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 괜찮은 것 판(3-1): off가 아닌 모든 줄과 판정. 넘긴 처음 설정은 그 줄의 판정대로 선다. 아직 시작하지 않은 것(unset)은 제 낱말로 서고 세지 않는다.
   // 조건이 사람이 미뤄 둔 일감(미룸)에만 있는 경고 줄은 「미뤄 두었습니다」, 봤다고 넘긴 소식뿐이면 「확인했습니다」로 선다(판정은 listed, 셈에는 들지 않는다)
   const listedRows = new Set(checked.filter(i => i.row).map(i => i.row));
-  const queueListed = checked.some(i => i.src === 'queue' && i.band === 'now' && !i.id.startsWith('queue:agenda-'));
+  const queueListed = checked.some(i => i.src === 'queue' && i.band === 'now' && i.checkOnly !== true && !i.id.startsWith('queue:agenda-'));
   const queueLater = Array.isArray(queue?.later) && queue.later.some(x => isObj(x) && typeof x.key === 'string');
   // 끝까지 돈 점검이 아직 없는 첫날에는 못 읽은 것이 아니라 아직 점검하지 않은 것이다. 고장처럼 읽히지 않게 「점검 전」이라고 말한다
   const notYet = sched?.ranOnce === false && !halted;
@@ -785,7 +825,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const fineGroups = TODAY_GROUPS.map(g => ({ key: g.key, name: g.name, rows: g.rows.map(key => fineRows.find(r => r.key === key)).filter(Boolean) })).filter(g => g.rows.length);
 
   // 고른 줄(3-1): 보이는 줄이 아니면 보이는 첫 줄, 없으면 괜찮은 것. 도는 동안 고를 줄이 없으면 오른쪽에 도는 차례가 선다
-  let sel = typeof u.sel === 'string' ? u.sel : null;
+  let sel = moved ? moved.sel : typeof u.sel === 'string' ? u.sel : null;
   if (sel !== 'fine' && !visible.some(i => i.id === sel)) sel = visible[0]?.id || (!running && fineOn ? 'fine' : null);
   else if (sel === 'fine' && !fineOn) sel = visible[0]?.id || null;
   const narrow = u.narrow === true;
@@ -799,7 +839,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const busyOf = id => Object.keys(busy).some(b => busy[b] === true && b.startsWith(id + '#'));
   let no = 0;
   // 하는 중은 조정기가 쥔 것(busy)과 원천이 동작에 달아 준 것(점검 줄의 다시 읽기, 내 가게 정보 저장) 둘이다
-  const row = i => ({ id: i.id, no: ++no, friend: friendOf(i.bot), title: i.title, line: i.line, meta: busyOf(i.id) || i.detail.acts?.some(a => a.busy === true) || (i.id === 'queue:replies' && i.detail.asks.some(a => busyOf(a.key))) ? '하는 중' : i.meta });
+  // 봇의 일이 아닌 줄(처음 할 일, AI 직원의 일)은 솔리오 얼굴로 선다. 얼굴과 번호가 섞이지 않게 한다
+  const row = i => ({ id: i.id, no: ++no, friend: friendOf(i.bot) || SOLIO_FACE, title: i.title, line: i.line, meta: busyOf(i.id) || i.detail.acts?.some(a => a.busy === true) || (i.detail.kind === 'reply' && i.detail.asks.some(a => busyOf(a.key) || a.acts.some(x => x.busy === true))) ? '하는 중' : i.meta });
   const shown = { setup: bands.setup.map(row), now: bands.now.map(row), week: weekOpen ? bands.week.map(row) : [] };
 
   // 자세히. 동작은 장면에 run 없이 싣고, 원래 동작은 단추 열쇠 표(found)로만 쥔다
@@ -839,12 +880,13 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       const cur = it.detail.asks.find(a => a.key === it.detail.cur) || it.detail.asks[0];
       const cn = notes[cur.key];
       detail.cur = cur.key;
-      detail.asks = it.detail.asks.map(a => ({ key: a.key, who: a.who, said: a.said, draft: a.draft, when: a.when }));
+      detail.asks = it.detail.asks.map(a => ({ key: a.key, who: a.who, said: a.said, draft: a.draft, when: a.when, lead: a.lead || '', table: a.table || [], facts: a.facts || [] }));
       detail.draft = cur.draft ? { text: cur.draft, label: '답장 초안' } : null;
-      detail.more = '다음 문의';
+      detail.more = it.detail.more;
+      detail.unit = it.detail.unit;
       // 누르기 전에는 나가는 것 한 줄(받는 사람과 첨부), 누른 뒤에는 그 결과다
       detail.note = isObj(cn) ? flat(cn.text) : cur.note || '';
-      detail.fail = isObj(cn) && cn.fail === true;
+      detail.fail = isObj(cn) ? cn.fail === true : cur.fail === true;
       putActs(cur.acts, cur.key, cur.fp);
     } else putActs(it.detail.acts, it.id, it.fp);
     detail.acts = inner.map(({ owner, fp: _fp, src: _src, ...rest }) => rest);
@@ -892,14 +934,13 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   for (const x of controls) if (x.slot === 'fixed') x.go = x.id === 'sweep' && !goDetail && !x.off;
 
   // 사무실의 수(사무실 4-2): 봇마다 오늘 목록에 올린 줄(m)과 괜찮다고 본 점검 줄(k), 읽지 못한 점검 줄(miss), 원천이 실패를 알린 줄(failed).
-  // 두 봇에 드는 줄은 봇마다 세고 합에는 한 번만 센다. 다음 때를 알리는 줄과 실패를 알리는 줄은 올린 일이 아니다. 첫날 아직 점검하지 않은 줄은 읽지 못한 것이 아니다
+  // 두 봇에 드는 줄은 봇마다 센다. 다음 때를 알리는 줄과 실패를 알리는 줄은 올린 일이 아니다. 첫날 아직 점검하지 않은 줄은 읽지 못한 것이 아니다
   const per = Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }]));
-  let listedN = 0, fineN = 0;
+  let fineN = 0;
   for (const i of [...bands.setup, ...bands.now, ...bands.week]) {
     const bs = (Array.isArray(i.bots) && i.bots.length ? i.bots : [i.bot]).filter(b => typeof b === 'string' && Object.hasOwn(per, b));
     if (!bs.length || i.later === true) continue;
     if (i.failed === true) { for (const b of bs) per[b].failed++; continue; }
-    listedN++;
     for (const b of bs) { per[b].m++; per[b].ids.push({ id: i.id, title: i.title }); }
   }
   for (const r of fineRows) {
@@ -908,7 +949,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
     if (r.state === 'ok') { per[b].k++; fineN++; } else if (r.state === 'unsure' && !notYet) per[b].miss++;
   }
   const nowStep = runInfo ? runInfo.steps.find(x => x.state === 'now') || null : null;
-  const tally = { bots: per, total: { listed: listedN, fine: fineN }, failedSrc: TODAY_SOURCES.filter(x => states[x] === 'failed' || states[x] === 'partial'),
+  // now와 week는 오늘 화면의 머리가 말하는 수 그대로다. 사무실도 이 수를 말한다(두 화면이 다른 수를 말하지 않게)
+  const tally = { bots: per, total: { now: n, week: w, fine: fineN }, failedSrc: TODAY_SOURCES.filter(x => states[x] === 'failed' || states[x] === 'partial'),
     run: nowStep ? { bot: checkBot(nowStep.key) ?? null, key: nowStep.key, label: nowStep.name } : null };
 
   const scene = {
@@ -921,7 +963,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       progress: runInfo ? { n: runInfo.step, of: runInfo.total, percent: runInfo.percent, label: `점검 중 ${Math.min(runInfo.total, runInfo.step + 1)} / ${runInfo.total}` } : null },
     toast, menu, open, narrow, count: n, controls,
   };
-  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally };
+  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally, moved, inside };
 }
 export const buildTodayList = args => buildTodayModel(args).scene;
 

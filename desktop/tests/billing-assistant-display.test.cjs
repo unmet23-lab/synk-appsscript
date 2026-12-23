@@ -136,6 +136,6 @@ test('the room puts imminent alerts first and recent history next, preserving ti
   t.after(() => view.dispose());
   await view.show('test-member');
   const details = host.children.find(element => element.className === 'billing-details');
-  const rows = details.children.at(-1).children.map(child => child.textContent.split(' · ')[1]);
+  const rows = details.children.at(-1).children.map(child => child.textContent.split(', ')[1]);
   assert.deepEqual(rows, ['Today', 'Tomorrow A', 'Tomorrow B', 'Next week', 'Same date A', 'Same date B', 'Yesterday', 'Old']);
 });

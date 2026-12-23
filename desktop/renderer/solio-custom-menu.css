@@ -27,7 +27,7 @@
 #portal-entry .room-custom .cmenu-title:focus-visible{outline:2px solid var(--cmenu-ink);outline-offset:6px;border-radius:4px}
 #portal-entry .room-custom .cmenu-lead{margin:8px 0 0;font:400 14px/1.55 var(--orb-sans);color:var(--cmenu-mute);word-break:keep-all}
 #portal-entry .room-custom .cmenu-actions{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
-#portal-entry .room-custom .cmenu-btn{appearance:none;height:36px;margin:0;padding:0 18px;border:1px solid rgba(var(--cmenu-ink-rgb),.28);border-radius:999px;background:none;font:500 13.5px/1 var(--orb-sans);color:var(--cmenu-ink);cursor:pointer;white-space:nowrap;
+#portal-entry .room-custom .cmenu-btn{appearance:none;height:36px;margin:0;padding:0 18px;border:1px solid rgba(var(--cmenu-ink-rgb),.28);border-radius:6px;background:none;font:500 13.5px/1 var(--orb-sans);color:var(--cmenu-ink);cursor:pointer;white-space:nowrap;
   transition:border-color .25s ease,background-color .25s ease,color .25s ease}
 #portal-entry .room-custom .cmenu-btn:hover{border-color:rgba(var(--cmenu-ink-rgb),.6)}
 #portal-entry .room-custom .cmenu-btn.cmenu-primary{background:var(--cmenu-btn-bg);border-color:var(--cmenu-btn-bg);color:var(--cmenu-btn-fg)}

@@ -69,7 +69,7 @@ test('a pool that lasts past the week says how many are used up, never 「넉넉
   assert.equal(b.board.cols[0].say, '계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71%를 사용했습니다.');
   const today = solioToday({ snapshot: s }, NOW), claude = today.rows.find(x => x.name === 'Claude');
   // 줄도 가장 좋은 계정 하나가 아니라 합친 몫이다(「100% 남음」이 일곱 개 다 쓴 것을 가렸다)
-  assert.deepEqual([claude.sub, claude.val], ['계정 10개 · 7개 다 씀', '합쳐서 29% 남음']);
+  assert.deepEqual([claude.sub, claude.val], ['계정 10개, 7개 다 씀', '합쳐서 29% 남음']);
   assert.match(claude.when, /에 out0 열림$/);
   assert.ok(!/넉넉/.test(b.says.claude || ''), 'the row inside does not say plenty');
   assert.equal(b.says.claude, 'Claude 10개 가운데 7개를 다 썼습니다. 지금 속도면 이번 주는 모두 막히지는 않습니다.');
@@ -235,6 +235,13 @@ test('an API credit that disappears on the bill day is said with the bill (GPT �
   assert.ok(soon.all.some(i => /API 크레딧 \$30가 사라집니다/.test(i.text)), JSON.stringify(soon.all));
 });
 
+test('직접 적은 구독 이름에 쉼표가 있어도 읽어 주는 말이 이름에서 끊기지 않는다', () => {
+  const a = weekly('canva', 40, NOW + 20 * H, { source: 'manual', label: 'Canva, 팀', email: '' });
+  const s = snap([a], { [a.id]: 1 }), item = briefSoon(s, briefGroups(s, NOW), NOW, []).all.find(i => i.text.startsWith('Canva, 팀'));
+  assert.match(item.text, /^Canva, 팀이 초기화됩니다, 남은 60%가 사라집니다/);
+  assert.match(item.say, /에 Canva, 팀이 초기화됩니다\.$/);
+});
+
 test('Codex with Pro and Plus mixed has no common unit, so no pool forecast (설계 검토 D4)', () => {
   const pro = weekly('gpt', 10, NOW + 5 * D, { plan: 'pro' }), plus = weekly('gpt', 100, NOW + 3 * D, { plan: 'plus' });
   const s = snap([pro, plus], { [pro.id]: 30, [plus.id]: 20 });
@@ -294,7 +301,7 @@ test('coming up: 48 hours only, three on the first screen, bills of one service 
   assert.ok(soon.all.every(i => i.at <= NOW + 48 * H));
   assert.ok(!soon.all.some(i => i.text.includes('late')), 'past 48 hours is left out');
   const bill = soon.all.find(i => /결제/.test(i.text));
-  assert.equal(bill.text, 'Claude 결제 3건 · 약 924,000원');
+  assert.equal(bill.text, 'Claude 결제 3건, 약 924,000원');
   assert.equal(bill.when, '모레', 'a bill has a day, not 00:00');
   assert.equal(soon.shown.length, SOON_SHOWN);
   assert.equal(soon.more, soon.all.length - SOON_SHOWN);
@@ -306,7 +313,7 @@ test('coming up: an account away from this PC is left out, and 「먼저 쓰세�
   const s = snap([away, here], { [away.id]: 1, [here.id]: 1 }), soon = briefSoon(s, briefGroups(s, NOW), NOW, []);
   assert.ok(!soon.all.some(i => i.text.includes('away')));
   const r = soon.all.find(i => i.text.includes('here'));
-  assert.equal(r.text, 'Gemini here가 초기화됩니다 · 남은 50%가 사라집니다', 'not the pick of today (resets after 24 hours)');
+  assert.equal(r.text, 'Gemini here가 초기화됩니다, 남은 50%가 사라집니다', 'not the pick of today (resets after 24 hours)');
   assert.equal(soonWhen(NOW + 30 * H, NOW), '내일 09:00');
   assert.equal(soonWhen(NOW + 3 * D, NOW), '월요일 03:00');
 });
@@ -468,7 +475,7 @@ test('bills of one service on one day keep the API credit that disappears (화�
   const a = weekly('claude', 10, NOW + 5 * D, { plan: 'max_20x', billDay: 21, apiCredit: 30, apiCreditUntil: until });
   const b = weekly('claude', 10, NOW + 5 * D, { plan: 'max_20x', billDay: 21, apiCredit: 20, apiCreditUntil: until });
   const s = snap([a, b], { [a.id]: 1, [b.id]: 1 }), soon = briefSoon(s, briefGroups(s, NOW), NOW, []);
-  assert.ok(soon.all.some(i => /^Claude 결제 2건 · 약 616,000원 · API 크레딧 \$50가 사라집니다$/.test(i.text)), JSON.stringify(soon.all.map(i => i.text)));
+  assert.ok(soon.all.some(i => /^Claude 결제 2건, 약 616,000원, API 크레딧 \$50가 사라집니다$/.test(i.text)), JSON.stringify(soon.all.map(i => i.text)));
 });
 
 test('a Flow refill on the bill day is said with the bill, alone or grouped (GPT 검수 GA3)', () => {
@@ -477,15 +484,15 @@ test('a Flow refill on the bill day is said with the bill, alone or grouped (GPT
   const gem = (email, extra = {}) => weekly('gemini', 10, NOW + 5 * D, { label: 'Gemini', plan: 'ultra_20x', email, billDay: 21, ...typedFlow(1200, refill), ...extra });
   const texts = (list, prices) => { const s = snap(list, Object.fromEntries(list.map(r => [r.id, 1])), { prices }); return briefSoon(s, briefGroups(s, NOW), NOW, []).all.map(i => i.text); };
   const one = texts([gem('gf1@example.com')], GEM_PRICES);
-  assert.ok(one.some(t => /^Gemini .*결제.* · Flow 크레딧 25,000개가 다시 찹니다$/.test(t)), JSON.stringify(one));
+  assert.ok(one.some(t => /^Gemini .*결제.*, Flow 크레딧 25,000개가 다시 찹니다$/.test(t)), JSON.stringify(one));
   assert.ok(!one.includes('Gemini Flow 크레딧이 다시 찹니다'), JSON.stringify(one));
   const two = texts([gem('gf2@example.com'), gem('gf3@example.com')], GEM_PRICES);
-  assert.ok(two.some(t => /^Gemini 결제 2건.* · Flow 크레딧 50,000개가 다시 찹니다$/.test(t)), JSON.stringify(two));
+  assert.ok(two.some(t => /^Gemini 결제 2건.*, Flow 크레딧 50,000개가 다시 찹니다$/.test(t)), JSON.stringify(two));
   // 요금표에 한 달 양이 없으면(bill.flow === true) 합계 없이 다시 찬다고만 쓴다
   const unknown = texts([gem('gf4@example.com'), gem('gf5@example.com')], PRICES);
-  assert.ok(unknown.some(t => /^Gemini 결제 2건.* · Flow 크레딧이 다시 찹니다$/.test(t)), JSON.stringify(unknown));
+  assert.ok(unknown.some(t => /^Gemini 결제 2건.*, Flow 크레딧이 다시 찹니다$/.test(t)), JSON.stringify(unknown));
   const lone = texts([gem('gf6@example.com')], PRICES);
-  assert.ok(lone.some(t => /^Gemini .*결제.* · Flow 크레딧이 다시 찹니다$/.test(t)), JSON.stringify(lone));
+  assert.ok(lone.some(t => /^Gemini .*결제.*, Flow 크레딧이 다시 찹니다$/.test(t)), JSON.stringify(lone));
 });
 
 test('a Flow refill on the bill day stays in the spoken words and after the head took the bill (재검수 GA1)', () => {
@@ -629,7 +636,7 @@ test('a 5-hour block keeps its weekly share in the pooled number; its cell says 
   const s = snap([a, b], { [a.id]: 10, [b.id]: 10 }), d = briefDial(s, briefGroups(s, NOW), NOW, 'claude');
   assert.deepEqual(d.hero, { value: '70', unit: '%', label: 'Claude 남은 몫' });
   const cell = d.rings[0].accounts.find(x => x.id === a.id);
-  assert.deepEqual([cell.blocked, cell.note], [true, '5시간 한도로 막힘 · 주간 60% 남음']);
+  assert.deepEqual([cell.blocked, cell.note], [true, '5시간 한도로 막힘, 주간 60% 남음']);
 });
 
 /* ── 소비자끼리 맞대기(구조 다시 보기 2절 D, Opus 대체 설계 검토). 줄 안쪽 · 문자판 · 맨 위 · 다가오는 일이 같은 사실을 같게 말하는지 본다.
@@ -863,22 +870,22 @@ test('board: every Claude account with room is a row of what it used this week, 
   assert.deepEqual([c.say, c.hot, c.big], ['계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71%를 사용했습니다.', false, undefined]);
   assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.pct]), [['fresh1', 'open', '0%'], ['fresh3', 'open', '0%'], ['fresh2', 'open', '1%']]);
   assert.equal(c.rows[0].note, '수요일 03:00 초기화');
-  assert.equal(c.fold.label, '다 쓴 7개 · 오늘 09:00에 out0부터 열림');
+  assert.equal(c.fold.label, '다 쓴 7개, 오늘 09:00에 out0부터 열림');
   assert.deepEqual(c.fold.rows.map(r => [r.name, r.tone, r.bar, r.note]).slice(0, 2), [['out0', 'out', null, '오늘 09:00 열림'], ['out1', 'out', null, '내일 19:00 열림']]);
   assert.equal(c.label, 'Claude 계정 10개 가운데 3개를 지금 쓸 수 있습니다. 합쳐서 71% 사용. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
   // 요금표에 API 크레딧 금액이 없어도 Max는 받는 요금제라 「있음」이다(11-26 소제목)
-  assert.equal(c.credit, '무료 API 크레딧 확인 전 · 금액은 공식 화면에서 확인');
+  assert.equal(c.credit, '무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인');
 });
 
 test('board: a 5-hour block is a dim weekly use with a red when, mixed Codex plans never pool, all shut is said in red', () => {
   const rows = codexShut(), s = snap(rows, Object.fromEntries(rows.map(r => [r.id, 10]))), c = brief(s).board.cols[0];
-  assert.deepEqual([c.name, c.sub, c.alarm], ['Codex', 'ChatGPT 구독 · 계정 3개', '지금 모두 막힘']);
+  assert.deepEqual([c.name, c.sub, c.alarm], ['Codex', 'ChatGPT 구독, 계정 3개', '지금 모두 막힘']);
   // 모두 막혔으면 요약 문장이 그 말을 붉게 하고, 화면은 붉은 말을 겹쳐 쓰지 않는다
   assert.deepEqual([c.say, c.hot], ['계정 3개가 지금 모두 막혀 있습니다.', true]);
   // 쓸 계정이 없으면 막힌 계정을 접지 않고 바로 보인다. 5시간 한도로 막힌 계정이 가장 먼저 풀린다
   assert.equal(c.fold, null);
   assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note]), [
-    ['gheld', 'held', 33, '주간 33%', '5시간 한도 · 오늘 05:00 풀림'], ['gp1', 'out', null, '', '다 씀 · 월요일 03:00 열림'], ['gp2', 'out', null, '', '다 씀 · 화요일 03:00 열림']]);
+    ['gheld', 'held', 33, '주간 33%', '5시간 한도, 오늘 05:00 풀림'], ['gp1', 'out', null, '', '다 씀, 월요일 03:00 열림'], ['gp2', 'out', null, '', '다 씀, 화요일 03:00 열림']]);
 });
 
 test('board: a service of one account says its state before a number (설계 검토 3)', () => {
@@ -890,7 +897,7 @@ test('board: a service of one account says its state before a number (설계 검
   const h = one(held);
   assert.deepEqual([h.say, h.hot, h.rows[0].pct], ['5시간 한도로 잠깐 막혔습니다.', true, '주간 33%']);
   assert.equal(h.sub, 'Ultra 계정 1개');
-  assert.equal(h.label, 'Claude 막힘, 5시간 한도 · 오늘 05:00 풀림, 7일 중 3일째. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
+  assert.equal(h.label, 'Claude 막힘, 5시간 한도, 오늘 05:00 풀림, 7일 중 3일째. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
   assert.deepEqual([one(weekly('claude', 100, NOW + 2 * D)).say, one(weekly('claude', 100, NOW + 2 * D)).hot], ['이번 주 한도를 다 썼습니다.', true]);
 });
 
@@ -903,7 +910,7 @@ test('board: an account read before a reset is 0% used only when the weekly wind
   const byName = Object.fromEntries(b.cols[0].rows.map(r => [r.name, [r.bar, r.note]]));
   // 읽을 때 5시간 창이 막혀 있지 않았으면 「풀림」이 아니라 「초기화됨」이다(Fable 최종 F5)
   assert.deepEqual(byName.five, [70, '5시간 창 초기화됨']);
-  assert.deepEqual(byName.week, [0, '주간 초기화됨 · 다시 읽으면 확인']);
+  assert.deepEqual(byName.week, [0, '주간 초기화됨, 다시 읽으면 확인']);
   assert.deepEqual(byName.other, [50, '수요일 03:00 초기화']);
   // 지난 주간은 7일 가운데 자리를 모르니 눈금을 두지 않는다. 읽은 주간은 둔다
   assert.deepEqual(b.cols[0].rows.map(r => [r.name, r.pace?.day ?? null]), [['week', null], ['other', 3], ['five', 4]]);
@@ -918,7 +925,7 @@ test('board: a passed 5-hour block says 「풀림」, and a passed week with a t
   const byName = Object.fromEntries(c.rows.map(r => [r.name, [r.tone, r.bar, r.note]]));
   assert.deepEqual(byName.freed, ['open', 40, '5시간 한도 풀림']);
   // 막대와 같은 방향으로 5시간 창도 쓴 양으로 말한다(12-12)
-  assert.deepEqual(byName.week, ['open', 0, '주간 초기화됨 · 5시간 창 70% 사용']);
+  assert.deepEqual(byName.week, ['open', 0, '주간 초기화됨, 5시간 창 70% 사용']);
   assert.deepEqual(c.rows.map(r => r.name), ['week', 'freed']);
 });
 
@@ -972,7 +979,7 @@ test('board: an account read without a weekly window says which limit its bar is
 
 test('board: one used-up account is read once, not 「다 씀, 다 씀」 (Fable 최종 F6)', () => {
   const a = weekly('claude', 100, NOW + 2 * D, { email: 'solo@example.com' }), s = snap([a]);
-  assert.equal(briefBoard(s, briefGroups(s, NOW), NOW).cols[0].label, 'Claude 다 씀 · 모레 03:00 열림. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
+  assert.equal(briefBoard(s, briefGroups(s, NOW), NOW).cols[0].label, 'Claude 다 씀, 모레 03:00 열림. 무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인.');
 });
 
 test('board: accounts with room and accounts to fix never fold; only the used-up ones do, and with none open the first four show', () => {
@@ -982,19 +989,19 @@ test('board: accounts with room and accounts to fix never fold; only the used-up
   const s = snap([...open, ...out, login]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
   assert.deepEqual(c.rows.map(r => r.name), ['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'relog']);
   assert.equal(c.rows.at(-1).note, '다시 로그인해야 합니다');
-  assert.deepEqual([c.fold.label, c.fold.rows.length], ['다 쓴 2개 · 내일 03:00에 x1부터 열림', 2]);
+  assert.deepEqual([c.fold.label, c.fold.rows.length], ['다 쓴 2개, 내일 03:00에 x1부터 열림', 2]);
   const six = [1, 2, 3, 4, 5, 6].map(i => weekly('claude', 100, NOW + i * D, { email: 'y' + i + '@example.com' }));
   const s2 = snap(six), c2 = briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0];
   assert.deepEqual([c2.rows.length, c2.fold.label, c2.fold.rows.length], [4, '다 쓴 2개 더', 2]);
   // 쓸 계정이 없는 칸은 보이는 줄과 펼친 줄이 같은 꼴이다(Fable 다시 검수 FA1)
-  assert.deepEqual([...c2.rows, ...c2.fold.rows].map(r => r.note.startsWith('다 씀 · ')), [true, true, true, true, true, true]);
+  assert.deepEqual([...c2.rows, ...c2.fold.rows].map(r => r.note.startsWith('다 씀, ')), [true, true, true, true, true, true]);
 });
 
 test('board: shut plus one to sign in again is not 「모두 막힘」 but says both (설계 검토 4)', () => {
   const a = weekly('claude', 100, NOW + D, { email: 'a@example.com' }), b = weekly('claude', 100, NOW + 2 * D, { email: 'b@example.com' });
   const c = row({ email: 'c@example.com', state: 'needs-login' });
   const s = snap([a, b, c], { [a.id]: 5, [b.id]: 5 }), col = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
-  assert.equal(col.alarm, '2개 다 씀 · 1개 다시 로그인');
+  assert.equal(col.alarm, '2개 다 씀, 1개 다시 로그인');
   // 손볼 계정이 섞였으면 「모두 막힘」이 아니니 문장은 담담하고, 붉은 말이 까닭을 잇는다
   assert.deepEqual([col.say, col.hot], ['지금 쓸 수 있는 계정이 없습니다.', false]);
 });
@@ -1074,7 +1081,7 @@ test('board: one account never repeats its state in red, and an unread service i
 test('board: the fold line names the first account only with two or more folded, and 5-hour blocks fold as 「막힌」 (카본 B5)', () => {
   const o = weekly('claude', 10, NOW + 5 * D, { email: 'open@example.com' }), x = weekly('claude', 100, NOW + 6 * H, { email: 'one@example.com' });
   const s = snap([o, x]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
-  assert.equal(c.fold.label, '다 쓴 1개 · 오늘 09:00에 열림');
+  assert.equal(c.fold.label, '다 쓴 1개, 오늘 09:00에 열림');
   const held = i => row({ email: 'h' + i + '@example.com', live: { readAt: NOW - 5 * 60e3, session: { usedPercent: 100, resetsAt: NOW + i * H }, weekly: { usedPercent: 30, resetsAt: NOW + 5 * D } } });
   const hs = [1, 2, 3, 4, 5, 6].map(held), s2 = snap(hs), c2 = briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0];
   assert.equal(c2.fold.label, '막힌 2개 더');
@@ -1127,12 +1134,12 @@ test('board: Gemini stands third with its Antigravity limit as the title, the ot
   const c = brief(snap([...rows, b, a], stats, { prices: GEM_PRICES })).board.cols;
   assert.deepEqual(c.map(x => x.key), ['claude', 'gpt', 'gemini']);
   const g = c[2];
-  assert.deepEqual([g.name, g.sub, g.alarm, g.urgent, g.fold, g.flow], ['Gemini', 'Antigravity 한도 · Ultra 20x 계정 2개', '', false, null, true]);
+  assert.deepEqual([g.name, g.sub, g.alarm, g.urgent, g.fold, g.flow], ['Gemini', 'Antigravity 한도, Ultra 20x 계정 2개', '', false, null, true]);
   // 요약 문장은 지금 쓸 수 있는 계정 수다. 다른 계정이 로그인되어 있는 계정은 쓸 수 있는 계정으로 세지 않고, 몫을 합치지 않는다
   assert.equal(g.say, '계정 2개 가운데 1개를 지금 쓸 수 있습니다.');
   assert.deepEqual(g.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note]), [
     ['gma', 'open', 37, '37%', '화요일 03:00 초기화'],
-    ['gmb', 'idle', null, '', '다른 계정 로그인 중 · 아직 읽지 않음']]);
+    ['gmb', 'idle', null, '', '다른 계정 로그인 중, 아직 읽지 않음']]);
   // 소제목은 기입한 Flow 크레딧의 합이다. Cloud 크레딧과 칸 아래 줄(foot)은 없다
   assert.equal(g.credit, 'Flow 크레딧 30,973개 남음');
   assert.equal(g.foot, undefined);
@@ -1146,7 +1153,7 @@ test('board: a Gemini account read before another signed in keeps its last weekl
   const g = bd.cols[0];
   assert.deepEqual(g.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note]), [
     ['gma', 'open', 10, '10%', '화요일 03:00 초기화'],
-    ['gmb', 'away', 20, '20%', '다른 계정 로그인 중 · 11월 18일 값']]);
+    ['gmb', 'away', 20, '20%', '다른 계정 로그인 중, 11월 18일 값']]);
   // 다른 계정 로그인 중인 계정의 값은 이틀 전 것이라 지금 자리 눈금을 두지 않는다
   assert.deepEqual(g.rows.map(r => Boolean(r.pace)), [true, false]);
   // 받는 요금제인데 기입한 Flow 크레딧이 없으면 「기입 전」이다
@@ -1154,11 +1161,11 @@ test('board: a Gemini account read before another signed in keeps its last weekl
   // 마지막으로 읽은 뒤 주간 초기화 때가 지났으면 그때의 %를 쓰지 않는다
   const past = gemRow('gmc@example.com', 20, { state: 'elsewhere', live: { readAt: NOW - 6 * D, weekly: { usedPercent: 20, resetsAt: NOW - D } } });
   const s2 = snap([a, past], {}, { prices: GEM_PRICES });
-  assert.deepEqual(briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0].rows[1], { id: past.id, name: 'gmc', away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 그 뒤 주간 초기화됨' });
+  assert.deepEqual(briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0].rows[1], { id: past.id, name: 'gmc', away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중, 그 뒤 주간 초기화됨' });
   // 읽은 때가 지금보다 뒤인 값(PC 시계를 뒤로 돌린 경우)은 아직 읽지 않은 것으로 둔다(PC 0.6.4 검수 GA3)
   const ahead = gemRow('gmd@example.com', 20, { state: 'elsewhere', live: { readAt: NOW + D, weekly: { usedPercent: 20, resetsAt: NOW + 3 * D } } });
   const s3 = snap([a, ahead], {}, { prices: GEM_PRICES });
-  assert.deepEqual(briefBoard(s3, briefGroups(s3, NOW), NOW).cols[0].rows[1], { id: ahead.id, name: 'gmd', away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중 · 아직 읽지 않음' });
+  assert.deepEqual(briefBoard(s3, briefGroups(s3, NOW), NOW).cols[0].rows[1], { id: ahead.id, name: 'gmd', away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중, 아직 읽지 않음' });
   // 판정과 맨 위도 Gemini 줄을 읽는다(11-21 앞의 동작으로 돌아옴)
   assert.deepEqual(briefGroups(s, NOW).map(x => x.service), ['gemini']);
 });
@@ -1178,7 +1185,7 @@ test('board: with an account signed in elsewhere the Gemini head counts what it 
   assert.equal(briefBoard(lone, briefGroups(lone, NOW), NOW), null);
   const one = briefBoard(lone, serviceGroups(lone.rows, NOW, lone.check.at), NOW).cols[0];
   assert.deepEqual([one.say, one.hot], ['다른 계정이 로그인되어 있습니다.', false]);
-  assert.equal(one.rows[0].note, '다른 계정 로그인 중 · 그 뒤 주간 초기화됨');
+  assert.equal(one.rows[0].note, '다른 계정 로그인 중, 그 뒤 주간 초기화됨');
 });
 
 test('board: the Gemini subtitle sums only Flow values still true, says how many accounts they cover, and names why there is no number (설계 11.10, 카본 A3 · A4)', () => {
@@ -1186,11 +1193,11 @@ test('board: the Gemini subtitle sums only Flow values still true, says how many
   const past = gemRow('old@example.com', 30, typedFlow(4000, NOW - H, 100)), fresh = gemRow('new@example.com', 30, { state: 'elsewhere', ...typedFlow(25050, NOW + 20 * D, 0) }), blank = gemRow('none@example.com', 30, { state: 'elsewhere' });
   const g = brief(snap([...rows, past, fresh, blank], stats, { prices: GEM_PRICES })).board.cols[2];
   // 다시 차는 때가 지나 한 달 양으로 굴린 값은 숫자로 쓰지 않는다. 받는 계정 셋 가운데 넣은 값이 맞는 계정은 하나다
-  assert.equal(g.credit, 'Flow 크레딧 25,050개 남음 · 계정 1개에 넣은 값');
+  assert.equal(g.credit, 'Flow 크레딧 25,050개 남음, 계정 1개에 넣은 값');
   assert.equal(g.say, '계정 3개 가운데 1개를 지금 쓸 수 있습니다.');
   const line = list => { const s = snap(list, {}, { prices: GEM_PRICES }); return briefBoard(s, briefGroups(s, NOW), NOW).cols[0].credit; };
   // 넣은 값이 모두 다시 차는 때를 지났으면 「기입 전」이 아니라 다시 기입하라고 쓴다
-  assert.equal(line([gemRow('old@example.com', 30, typedFlow(4000, NOW - H))]), 'Flow 크레딧 다시 차는 때 지남 · 새로 기입');
+  assert.equal(line([gemRow('old@example.com', 30, typedFlow(4000, NOW - H))]), 'Flow 크레딧이 다시 차는 때가 지났습니다. 새로 적어 주세요');
   // 받는 요금제가 없으면(가족 공유) 「없음」
   assert.equal(line([gemRow('fam@example.com', 30, { plan: 'family' })]), 'Flow 크레딧 없음');
   // 모르는 것은 「없음」이라 하지 않는다: 요금제를 고르지 않은 계정, 요금표를 받지 못한 판의 Ultra 20x(Fable solio-subs-agy-20261126 F4)
@@ -1205,31 +1212,31 @@ test('board: the Claude and Codex subtitle says whether there is free API credit
   // 넣은 금액이 없으면 요금제로 매달 들어오는 금액. 칸의 모든 계정이 같은 금액을 받으면 「계정마다」.
   // 공식 화면에서 연결을 확인하지 않았으면 「있음」이 아니라 「확인 전」이다(Fable solio-subs-agy-20261126 F3)
   const linked = email => ({ apiBenefit: { status: 'linked', account: email, plan: 'max_20x', checkedAt: NOW - D } });
-  assert.deepEqual(credit([cl('c1@example.com'), cl('c2@example.com')]), [['claude', '무료 API 크레딧 확인 전 · 계정마다 매달 $200']]);
-  assert.deepEqual(credit([cl('c1@example.com', linked('c1@example.com')), cl('c2@example.com', linked('c2@example.com'))]), [['claude', '무료 API 크레딧 있음 · 계정마다 매달 $200']]);
-  assert.deepEqual(credit([cl('c1@example.com', linked('c1@example.com')), cl('c2@example.com')]), [['claude', '무료 API 크레딧 있음 · 계정마다 매달 $200 · 1개는 확인 전']]);
+  assert.deepEqual(credit([cl('c1@example.com'), cl('c2@example.com')]), [['claude', '무료 API 크레딧 확인 전, 계정마다 매달 $200']]);
+  assert.deepEqual(credit([cl('c1@example.com', linked('c1@example.com')), cl('c2@example.com', linked('c2@example.com'))]), [['claude', '무료 API 크레딧 있음, 계정마다 매달 $200']]);
+  assert.deepEqual(credit([cl('c1@example.com', linked('c1@example.com')), cl('c2@example.com')]), [['claude', '무료 API 크레딧 있음, 계정마다 매달 $200, 1개는 확인 전']]);
   // 일부만 받으면 받는 계정 수와 계정 하나의 금액에 「씩」을 쓴다. 합계에 「씩」을 붙이지 않는다(Fable F1).
   // 미연결과 받지 않는 요금제는 받는 계정으로 세지 않는다
   const unlinked = { apiBenefit: { status: 'unlinked', account: 'c9@example.com', plan: 'max_20x', checkedAt: NOW - D } };
-  assert.deepEqual(credit([cl('c1@example.com'), cl('c2@example.com'), cl('c9@example.com', unlinked)]), [['claude', '무료 API 크레딧 확인 전 · 계정 2개에 매달 $200씩']]);
-  assert.deepEqual(credit([cl('c1@example.com'), cl('c2@example.com'), cl('c5@example.com'), cl('c3@example.com', { plan: 'pro' })]), [['claude', '무료 API 크레딧 확인 전 · 계정 3개에 매달 $200씩']]);
-  assert.deepEqual(credit([cl('c1@example.com'), cl('c3@example.com', { plan: 'pro' })]), [['claude', '무료 API 크레딧 확인 전 · 계정 1개에 매달 $200']]);
+  assert.deepEqual(credit([cl('c1@example.com'), cl('c2@example.com'), cl('c9@example.com', unlinked)]), [['claude', '무료 API 크레딧 확인 전, 계정 2개에 매달 $200씩']]);
+  assert.deepEqual(credit([cl('c1@example.com'), cl('c2@example.com'), cl('c5@example.com'), cl('c3@example.com', { plan: 'pro' })]), [['claude', '무료 API 크레딧 확인 전, 계정 3개에 매달 $200씩']]);
+  assert.deepEqual(credit([cl('c1@example.com'), cl('c3@example.com', { plan: 'pro' })]), [['claude', '무료 API 크레딧 확인 전, 계정 1개에 매달 $200']]);
   // 금액이 섞이면 「합쳐서」
   const mixed = { services: { ...API_PRICES.services, claude: { ...API_PRICES.services.claude, plans: { ...API_PRICES.services.claude.plans, max5x: { month: 100, apiCredit: 100 } } } } };
-  assert.deepEqual(credit([cl('c1@example.com'), cl('c6@example.com', { plan: 'max_5x' })], mixed), [['claude', '무료 API 크레딧 확인 전 · 합쳐서 매달 $300']]);
+  assert.deepEqual(credit([cl('c1@example.com'), cl('c6@example.com', { plan: 'max_5x' })], mixed), [['claude', '무료 API 크레딧 확인 전, 합쳐서 매달 $300']]);
   // 넣은 금액이 있으면 그 합. 넣지 않았지만 받는 계정도 있으면 넣은 계정 수를 붙인다. 만료가 지난 값은 세지 않는다
   assert.deepEqual(credit([cl('c1@example.com', { apiCredit: 197.5, apiCreditUntil: NOW + 9 * D, apiCreditAt: NOW - D }), cl('c2@example.com', { apiCredit: 200, apiCreditUntil: NOW + 3 * D, apiCreditAt: NOW - D }), cl('c3@example.com', { apiCredit: 150, apiCreditUntil: NOW - D, apiCreditAt: NOW - 9 * D })]),
-    [['claude', '무료 API 크레딧 $397.5 남음 · 계정 2개에 넣은 값']]);
-  assert.deepEqual(credit([cl('c1@example.com', { apiCredit: 12, apiCreditUntil: NOW + 9 * D, apiCreditAt: NOW - D }), cl('c2@example.com')]), [['claude', '무료 API 크레딧 $12 남음 · 계정 1개에 넣은 값']]);
+    [['claude', '무료 API 크레딧 $397.5 남음, 계정 2개에 넣은 값']]);
+  assert.deepEqual(credit([cl('c1@example.com', { apiCredit: 12, apiCreditUntil: NOW + 9 * D, apiCreditAt: NOW - D }), cl('c2@example.com')]), [['claude', '무료 API 크레딧 $12 남음, 계정 1개에 넣은 값']]);
   assert.deepEqual(credit([cl('c1@example.com', { apiCredit: 12, apiCreditUntil: NOW + 9 * D, apiCreditAt: NOW - D })]), [['claude', '무료 API 크레딧 $12 남음']]);
   // 모두 미연결이거나 받는 요금제가 없으면 「없음」. 요금제를 아직 모르면 「아직 모름」(Fable F4)
   assert.deepEqual(credit([cl('c9@example.com', unlinked)]), [['claude', '무료 API 크레딧 없음']]);
   assert.deepEqual(credit([cl('c1@example.com', { plan: 'pro' })]), [['claude', '무료 API 크레딧 없음']]);
   assert.deepEqual(credit([cl('c1@example.com', { plan: null })]), [['claude', '무료 API 크레딧 아직 모름']]);
   // 요금표에 금액이 없어도 받는 요금제면 「있음」이다. 금액을 아는 계정과 모르는 계정이 섞이면 모르는 수를 따로 쓴다
-  assert.deepEqual(credit([cl('c1@example.com')], PRICES), [['claude', '무료 API 크레딧 확인 전 · 금액은 공식 화면에서 확인']]);
-  assert.deepEqual(credit([cl('c1@example.com'), cl('c4@example.com', { plan: 'max' })]), [['claude', '무료 API 크레딧 확인 전 · 계정 1개에 매달 $200 · 1개는 금액 모름']]);
-  assert.deepEqual(credit([weekly('gpt', 30, NOW + 5 * D, { plan: 'pro', email: 'g1@example.com' })]), [['gpt', '무료 API 크레딧 확인 전 · 매달 $200']]);
+  assert.deepEqual(credit([cl('c1@example.com')], PRICES), [['claude', '무료 API 크레딧 확인 전, 금액은 공식 화면에서 확인']]);
+  assert.deepEqual(credit([cl('c1@example.com'), cl('c4@example.com', { plan: 'max' })]), [['claude', '무료 API 크레딧 확인 전, 계정 1개에 매달 $200, 1개는 금액 모름']]);
+  assert.deepEqual(credit([weekly('gpt', 30, NOW + 5 * D, { plan: 'pro', email: 'g1@example.com' })]), [['gpt', '무료 API 크레딧 확인 전, 매달 $200']]);
   assert.deepEqual(credit([weekly('gpt', 30, NOW + 5 * D, { plan: 'plus', email: 'g2@example.com' })]), [['gpt', '무료 API 크레딧 없음']]);
 });
 
@@ -1257,8 +1264,8 @@ test('board: an account that failed to read keeps its last weekly share dim with
   const s = snap([ok, lab, old, gone]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
   assert.deepEqual(c.rows.map(r => [r.name, r.tone, r.bar, r.pct, r.note, Boolean(r.unread), Boolean(r.pace)]), [
     ['kai', 'open', 30, '30%', '화요일 03:00 초기화', false, true],
-    ['lab', 'away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값', true, false],
-    ['old', 'away', 56, '주간 56%', '읽지 못함 · 11월 15일 값', true, false],
+    ['lab', 'away', 58, '주간 58%', '읽지 못함, 오늘 00:30 값', true, false],
+    ['old', 'away', 56, '주간 56%', '읽지 못함, 11월 15일 값', true, false],
     ['gone', 'fix', null, '', '읽지 못했습니다', false, false]]);
   // 흐린 값이 있어도 쓸 수 있는 계정은 kai 하나다. 쓸 계정이 있는 칸의 붉은 말은 원래 비어 있다
   assert.equal(c.say, '계정 4개 가운데 1개를 지금 쓸 수 있습니다. 합쳐서 30%를 사용했습니다.');
@@ -1267,7 +1274,7 @@ test('board: an account that failed to read keeps its last weekly share dim with
   // 쓸 계정이 없으면 붉은 말이 흐린 값을 둔 계정까지 「못 읽음」으로 센다
   const shut = weekly('claude', 100, NOW + 4 * D, { email: 'shut@example.com' });
   const s2 = snap([shut, lab, old, gone]), c2 = briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0];
-  assert.deepEqual([c2.say, c2.alarm], ['지금 쓸 수 있는 계정이 없습니다.', '1개 다 씀 · 3개 못 읽음']);
+  assert.deepEqual([c2.say, c2.alarm], ['지금 쓸 수 있는 계정이 없습니다.', '1개 다 씀, 3개 못 읽음']);
 });
 
 test('board: a single unread account with a last weekly value still says it could not be read, in red', () => {
@@ -1275,8 +1282,8 @@ test('board: a single unread account with a last weekly value still says it coul
   const lab = row({ email: 'lab@example.com', state: 'error', live: { email: 'lab@example.com', readAt: todayRead, weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } } });
   const s = snap([lab]), c = briefBoard(s, briefGroups(s, NOW), NOW).cols[0];
   assert.deepEqual([c.say, c.hot, c.alarm], ['읽지 못했습니다.', true, '']);
-  assert.deepEqual([c.rows[0].tone, c.rows[0].bar, c.rows[0].pct, c.rows[0].note], ['away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값']);
-  assert.match(c.label, /^Claude 읽지 못함 · 오늘 00:30 값, 주간 58%\. /);
+  assert.deepEqual([c.rows[0].tone, c.rows[0].bar, c.rows[0].pct, c.rows[0].note], ['away', 58, '주간 58%', '읽지 못함, 오늘 00:30 값']);
+  assert.match(c.label, /^Claude 읽지 못함, 오늘 00:30 값, 주간 58%\. /);
   // 초기화가 지나 값이 없으면 지금처럼 「읽지 못했습니다」
   const gone = row({ email: 'gone@example.com', state: 'error', live: { email: 'gone@example.com', readAt: NOW - 6 * D, weekly: { usedPercent: 40, resetsAt: NOW - H } } });
   const s2 = snap([gone]), c2 = briefBoard(s2, briefGroups(s2, NOW), NOW).cols[0];
@@ -1304,7 +1311,7 @@ test('board: an unread account shows only a weekly value that was actually read,
   // 읽은 때가 지금보다 뒤인 값(PC 시계를 뒤로 돌린 경우)은 마지막 값으로 쓰지 않는다(PC 0.6.4 검수 GA3)
   assert.deepEqual(one({ readAt: NOW + D, weekly: { usedPercent: 40, resetsAt: NOW + 2 * D } }), unread);
   // 실제로 읽은 값은 그대로(보충할 다 쓴 때가 있어도 읽은 58%를 쓴다)
-  assert.deepEqual(one({ weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } }), ['away', 58, '주간 58%', '읽지 못함 · 오늘 00:30 값', true]);
+  assert.deepEqual(one({ weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } }), ['away', 58, '주간 58%', '읽지 못함, 오늘 00:30 값', true]);
   // 읽은 때가 없으면 쓰지 않는다
   const noAt = row({ email: 'lab@example.com', state: 'error', live: { email: 'lab@example.com', weekly: { usedPercent: 58, resetsAt: NOW + 3 * D } } });
   const s = snap([noAt]);
@@ -1325,5 +1332,5 @@ test('board: an unread account shows its last weekly value only when that value 
   assert.deepEqual(one('b@example.com', 'a@example.com'), unread);
   assert.deepEqual(one('b@example.com', ''), unread);
   assert.deepEqual(one(null, 'b@example.com'), unread);
-  assert.deepEqual(one('B@Example.com', 'b@example.com'), ['away', '주간 58%', '읽지 못함 · 오늘 00:30 값']);
+  assert.deepEqual(one('B@Example.com', 'b@example.com'), ['away', '주간 58%', '읽지 못함, 오늘 00:30 값']);
 });

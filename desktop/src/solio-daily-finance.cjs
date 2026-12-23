@@ -3,6 +3,8 @@ const {randomUUID}=require('node:crypto');
 const {validDay}=require('./solio-order-shop.cjs');
 const {production}=require('./solio-studio-production.cjs');
 const {record}=require('./solio-daily-ledger.cjs');
+const {title,installments,worth}=require('./solio-studio-flow.cjs');
+const {made}=require('./solio-daily-fulfillment.cjs');
 const money=n=>n.toLocaleString('ko-KR')+'원';
 const check=(ok,msg='날짜와 금액을 다시 확인하세요.')=>{if(!ok)throw Error(msg);};
 const day=s=>typeof s==='string'&&validDay(s)&&s>='2000-01-01';
@@ -20,9 +22,11 @@ function snapshot(ctx,data){
   return orders.map(o=>{
     const r=record(data,o),e=estimates.get(o.id);
     const cost=r.expense?.total??e?.cost;
-    return {id:o.id,version:o.version,item:o.lines?o.item+' 외 묶음':o.item,amount:r.net??o.amount,count:o.lines?1:o.count,done:r.done||'',date:o.date,
+    // 품목이 여럿인 묶음은 한 품목의 주문과 섞어 견주지 않게 한 묶음으로 센다
+    const kinds=made(o,r);
+    return {id:o.id,version:o.version,item:title(o),lines:o.lines,amount:worth(o,r),count:kinds.length>1?1:kinds[0].count,done:r.done||'',date:o.date,
       cost:amount(cost)?cost:null,breakdown:r.expense?'직접 입력한 원가 '+money(cost):e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
-      payments:require('./solio-studio-flow.cjs').installments(o,r),paid:r.paid??null,due:r.due||''};
+      payments:installments(o,r),paid:r.paid??null,due:r.due||''};
   });
 }
 function experiment(rows,v,today){
@@ -67,41 +71,44 @@ function modify(ctx,data,v){
 }
 function view(ctx,data){
   const f=data.daily.finance||{events:[],tests:[]},rows=snapshot(ctx,data),alerts=[],flow=[],omitted=[];
+  let short=null,late=0;
   for(const o of rows){
     if(!o.done&&o.cost!==null&&o.amount<o.cost)alerts.push(o.item+'  '+o.id+' / 예상 손실 '+money(o.cost-o.amount));
   }
   if(f.base){
-    const events=[];
+    const events=[],name=id=>rows.find(o=>o.id===id)?.item||data.orders.find(o=>o.id===id)?.item||'지운 주문';
     for(const e of f.events){
       if(e.date<f.base.date)continue;
       if(!e.actual&&e.date<ctx.today&&e.kind==='수입')continue;
       events.push({...e,delta:e.kind==='수입'?e.amount:-e.amount});
     }
     const overdue=f.events.filter(e=>!e.actual&&e.date>=f.base.date&&e.date<ctx.today);
+    late=overdue.length;
     if(overdue.length)alerts.unshift('처리 여부를 확인할 지난 수입과 지출 '+overdue.length+'건');
     for(const e of data.daily.receipts||[])if(e.date>=f.base.date&&e.delta)
-      events.push({...e,title:(e.delta>0?'입금 확인 ':'환불 또는 정정 ')+e.id,actual:true});
+      events.push({...e,title:name(e.id)+(e.delta>0?' 받은 돈':' 돌려주거나 고친 돈'),actual:true,order:e.id});
     for(const o of rows){
       if(o.paid===o.amount)continue;
       if(o.payments?.length&&o.paid!=null){
         if(o.payments.some(p=>p.left&&p.date<ctx.today))omitted.push(o.id);
         for(const p of o.payments)if(p.left&&p.date>=ctx.today)
-          events.push({title:o.item+' '+p.label+' '+o.id,date:p.date,delta:p.left});
+          events.push({title:o.item+' '+p.label,date:p.date,delta:p.left,order:o.id});
         continue;
       }
       if(o.paid==null||!o.due||o.due<ctx.today){omitted.push(o.id);continue;}
-      events.push({title:o.item+' 잔금 '+o.id,date:o.due,delta:o.amount-o.paid});
+      events.push({title:o.item+' 남은 돈',date:o.due,delta:o.amount-o.paid,order:o.id});
     }
     let balance=f.base.balance;
     for(const [date,items] of Map.groupBy(events.sort((a,b)=>a.date.localeCompare(b.date)),e=>e.date)){
       const delta=items.reduce((a,b)=>a+b.delta,0);
       balance+=delta;
-      flow.push({date,delta,balance,items:items.map(v=>(v.actual?'확인  ':'예정  ')+v.title+' '+money(v.delta))});
+      flow.push({date,delta,balance,items:items.map(v=>({title:v.title,delta:v.delta,actual:!!v.actual,...(v.order?{order:v.order}:{})}))});
     }
     const prior=flow.filter(x=>x.date<ctx.today).at(-1)?.balance??f.base.balance;
     const shortage=[...(flow.some(x=>x.date===ctx.today)?[]:[{date:ctx.today,balance:prior}]),...flow.filter(x=>x.date>=ctx.today)].find(x=>x.balance<0);
+    if(shortage)short={date:shortage.date,balance:shortage.balance};
     if(shortage)alerts.unshift(shortage.date+' 예상 잔액 '+money(shortage.balance)+' / 지급 일정 확인');
   }
-  return {...f,rows,alerts,flow,omitted,oldCount:f.base?(data.daily.receipts||[]).filter(x=>x.date<f.base.date).length:0,today:ctx.today};
+  return {...f,rows,alerts,flow,omitted,oldCount:f.base?(data.daily.receipts||[]).filter(x=>x.date<f.base.date).length:0,today:ctx.today,shortage:short,overdue:late};
 }
 module.exports={view,modify,experiment,scenario};

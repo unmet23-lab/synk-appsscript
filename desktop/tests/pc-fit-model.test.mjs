@@ -41,8 +41,8 @@ const SAMPLES = {
 };
 
 test('the two top sentences name the PC and its drives (설계 5.2)', () => {
-  assert.deepEqual(pcSummary(SAMPLES.twoDrive), { say: '이 PC는 논리 코어 8개 · 메모리 16GB 데스크톱입니다.', drives: '드라이브 둘(C: 512GB, D: 2.0TB)을 씁니다.' });
-  assert.deepEqual(pcSummary(SAMPLES.light), { say: '이 PC는 논리 코어 4개 · 메모리 8GB 노트북입니다.', drives: '드라이브 하나(C: 256GB)를 씁니다.' });
+  assert.deepEqual(pcSummary(SAMPLES.twoDrive), { say: '이 PC는 논리 코어 8개, 메모리 16GB 데스크톱입니다.', drives: '드라이브 둘(C: 512GB, D: 2.0TB)을 씁니다.' });
+  assert.deepEqual(pcSummary(SAMPLES.light), { say: '이 PC는 논리 코어 4개, 메모리 8GB 노트북입니다.', drives: '드라이브 하나(C: 256GB)를 씁니다.' });
   assert.equal(pcSummary(SAMPLES.five).drives, '드라이브 넷(C: 953GB, D: 1.9TB, E: 476GB, F: 238GB)을 씁니다.');
   assert.equal(pcSummary(profile({ drives: null })).drives, '드라이브 목록을 읽지 못했습니다.');
   // 한쪽만 읽혔으면 그쪽을 쓴다(카본 A4)
@@ -64,7 +64,7 @@ test('the light laptop: office takes two because of memory, no graphics memory v
   assert.equal(cpu.val, 'AI 직원 둘까지');
   assert.match(notes(cpu)[0], /^그래서 AI 직원은 둘까지 함께 일합니다\. 논리 코어 4개와 메모리 8GB를 보고 정했습니다\./, 'both sides allow two');
   assert.match(notes(row(pcRoom(snap(profile({ cpu: { cores: 24 }, mem: { totalGb: 7.8 } })), ALL, NOW), 'cpu'))[0], /둘까지 함께 일합니다\. 메모리 8GB를 보고 정했습니다\./, 'memory is the smaller side');
-  assert.equal(row(room, 'gpu').mid, '그래픽 장치 1개 · 메모리 값 없음');
+  assert.equal(row(room, 'gpu').mid, '그래픽 장치 1개, 메모리 값 없음');
   // 코어 수를 읽지 못하면 한 사람씩만 일한다고 말한다(카본 화면 검수 C1)
   assert.equal(notes(row(pcRoom(snap(profile({ cpu: { cores: null } })), ALL, NOW), 'cpu'))[0], '수를 셀 수 없으면 AI 직원은 한 번에 한 사람씩만 일합니다. AI 직원 방의 수용 인원 줄에서 직접 정할 수 있습니다.');
   const tools = row(room, 'tools');
@@ -78,23 +78,23 @@ test('the two-drive desktop: both drives as gauges, the desktop power line, the 
   const disk = row(room, 'disk');
   assert.equal(disk.mid, '드라이브 둘');
   assert.deepEqual(disk.more.filter(m => m[0] === 'gauge').map(m => [m[1], m[3], m[4]]), [['C:', '140GB 남음', '512GB'], ['D:', '1300GB 남음', '2.0TB']]);
-  assert.ok(notes(disk).includes('그래서 원클릭 판에 이 드라이브들을 모두 보입니다. 외장 · USB · 가상 드라이브의 파일은 지우지 않습니다.'));
+  assert.ok(notes(disk).includes('그래서 원클릭 판에 이 드라이브들을 모두 보입니다. 외장, USB, 가상 드라이브의 파일은 지우지 않습니다.'));
   assert.equal(row(room, 'power').mid, '데스크톱');
   assert.equal(notes(row(room, 'power'))[0], '배터리가 없어 전원 때문에 업무 백업을 쉬는 일은 없습니다.');
-  assert.equal(row(room, 'net').mid, '유선 · 종량제 아님');
+  assert.equal(row(room, 'net').mid, '유선, 종량제 아님');
   assert.equal(row(room, 'cpu').val, 'AI 직원 넷까지');
 });
 
 test('the dev laptop: tools listed, office works with the two AI tools, a Codex login trace is missing', () => {
   const tools = row(pcRoom(snap(SAMPLES.dev), ALL, NOW), 'tools');
-  assert.equal(tools.mid, 'Claude Code · Codex · VS Code · Cursor · Node · Python · Git · WSL');
-  assert.deepEqual(tools.more.filter(m => m[0] === 'row').map(m => [m[1], m[2]]), [['Claude Code', '있음 · 로그인한 흔적 있음'], ['Codex', '있음 · 로그인한 흔적 없음'], ['Gemini CLI', '없음'], ['개발 도구', 'VS Code · Cursor · Node · Python · Git · WSL']]);
+  assert.equal(tools.mid, 'Claude Code, Codex, VS Code, Cursor, Node, Python, Git, WSL');
+  assert.deepEqual(tools.more.filter(m => m[0] === 'row').map(m => [m[1], m[2]]), [['Claude Code', '있음, 로그인한 흔적 있음'], ['Codex', '있음, 로그인한 흔적 없음'], ['Gemini CLI', '없음'], ['개발 도구', 'VS Code, Cursor, Node, Python, Git, WSL']]);
   assert.ok(notes(tools).includes('AI 직원은 이 PC의 Claude Code와 Codex로 일합니다.'));
 });
 
 test('C: nearly full and D: roomy: one suggestion with the Windows save-locations button; Solio does not move folders', () => {
   const disk = row(pcRoom(snap(SAMPLES.dMain), ALL, NOW), 'disk');
-  assert.deepEqual([disk.mid, disk.val], ['드라이브 둘 · C:가 거의 참', '권할 것 하나']);
+  assert.deepEqual([disk.mid, disk.val], ['드라이브 둘, C:가 거의 참', '권할 것 하나']);
   assert.ok(notes(disk).some(n => n.includes('새 프로젝트와 다운로드는 D:에 두면 C:가 덜 찹니다') && n.includes('솔리오는 폴더를 옮기지 않습니다.')));
   assert.deepEqual(disk.more.find(m => m[0] === 'acts')[1][0].slice(0, 2), ['Windows 저장 위치 열기', 'pc-storage']);
   // C:가 넉넉하면 권하지 않는다
@@ -108,7 +108,7 @@ test('virtual and recovery drives are named with their reason; the particle does
 });
 
 test('USB and network drives are not measured; an unreadable drive is counted', () => {
-  assert.ok(notes(row(pcRoom(snap(SAMPLES.removable), {}, NOW), 'disk')).includes('USB 메모리 · SD 카드 1개와 네트워크 드라이브 1개는 재지 않습니다.'));
+  assert.ok(notes(row(pcRoom(snap(SAMPLES.removable), {}, NOW), 'disk')).includes('USB 메모리나 SD 카드 1개와 네트워크 드라이브 1개는 재지 않습니다.'));
   assert.ok(notes(row(pcRoom(snap(SAMPLES.five), {}, NOW), 'disk')).some(n => n.startsWith('크기를 읽지 못한 드라이브가 1개 있습니다.')));
 });
 
@@ -121,7 +121,7 @@ test('nothing the app does not do is promised: no light orb, no local model, no 
 
 test('metered, ARM, narrow screen and a blocked PowerShell', () => {
   const room = pcRoom(snap(profile({ net: { kind: 'cellular', metered: true }, os: { build: 26100, version: 'Windows 11 24H2', arm: true }, screen: { width: 1366, height: 768, scale: 100, narrow: true } })), ALL, NOW);
-  assert.equal(row(room, 'net').mid, '모바일 데이터 · 종량제');
+  assert.equal(row(room, 'net').mid, '모바일 데이터, 종량제');
   assert.match(notes(row(room, 'net'))[0], /^그래서 업무 백업을 쉽니다/);
   assert.match(notes(row(room, 'os'))[0], /에뮬레이션으로 돕니다/);
   assert.equal(notes(row(room, 'screen'))[0], '화면 폭이 좁아 원클릭 판을 한 단으로 쌓아 보입니다. 글자 크기는 설정의 「화면」에서 바꿉니다.');
@@ -143,7 +143,7 @@ test('loading, failed, not Windows, and a change since the last look', () => {
 
 test('the settings room gets an 「이 PC」 row only when the bridge exists', () => {
   const r = pcSettingsRow(snap(SAMPLES.twoDrive), {});
-  assert.deepEqual([r.key, r.nm, r.mid, r.val], ['pc', '이 PC', '논리 코어 8개 · 메모리 16GB · 드라이브 둘', '']);
+  assert.deepEqual([r.key, r.nm, r.mid, r.val], ['pc', '이 PC', '논리 코어 8개, 메모리 16GB, 드라이브 둘', '']);
   // 맞춰 주는 기능이 없는 계정에게는 잰 값만 모았다고 쓴다(Fable 다시 검수 FA1)
   assert.deepEqual([r.more[0][1], r.more.find(m => m[0] === 'acts')[1][0].slice(0, 2)], ['솔리오가 잰 이 PC의 사양을 한 장에 모았습니다. 이 PC 밖으로 보내지 않습니다.', ['내 PC 진단 보기', 'pc-open']]);
   const fit = pcSettingsRow(snap(SAMPLES.twoDrive), {}, { backup: true });
@@ -238,7 +238,7 @@ test('an account without 원클릭 and 사무실 reads only the measured values,
 
 test('a number set by hand in 사무실 wins on the board too (Fable 최종 P2-3)', () => {
   const cpu = row(pcRoom(snap(SAMPLES.twoDrive), { features: { office: true, officeCap: 6 } }, NOW), 'cpu');
-  assert.equal(cpu.val, 'AI 직원 여섯까지 · 직접 정함');
+  assert.equal(cpu.val, 'AI 직원 여섯까지, 직접 정함');
   assert.equal(notes(cpu)[0], 'AI 직원은 직접 정한 여섯까지 함께 일합니다. 이 PC만 보면 넷입니다. 논리 코어 8개와 메모리 16GB를 보고 셈했습니다.');
 });
 

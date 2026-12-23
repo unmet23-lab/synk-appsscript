@@ -4,10 +4,11 @@ import { mountRuntimeBar } from '../solio-workflow-map-view.mjs';
 import { mountSiteProbe } from '../solio-site-probe-view.mjs';
 import { mountBillingAssistant } from '../billing-assistant-view.mjs';
 import { mountPcAudit } from '../pc-audit-view.mjs';
+import { mountRevenue } from '../revenue-view.mjs';
 import { ASIDE_NAMES, markup } from './view-markup.mjs';
 
 export function createViewElements(core) {
-  const { root, options } = core;
+  const { root, options, onAction } = core;
   const doc = root.ownerDocument || globalThis.document;
   const win = doc?.defaultView || globalThis;
   root.id = root.id || 'portal-entry';
@@ -16,6 +17,15 @@ export function createViewElements(core) {
 
   const $ = sel => root.querySelector(sel);
   const billingView = mountBillingAssistant($('[data-billing-assistant]'), options.billingAssistant);
+  // 매출 관리는 방이 아니라 그 자리에 뜨는 창이다. 어느 방에서 열든 닫으면 보던 자리의 그 단추다. 그사이 화면이 다시 그려져 단추가 새것이면 같은 열쇠로 찾는다
+  const sameSeat = el => { const k = ['c', 'sh'].find(x => el?.dataset?.[x]); return k ? [...root.querySelectorAll(`[data-${k}]`)].find(n => n.dataset[k] === el.dataset[k]) || null : null; };
+  // 오늘의 줄은 누르는 순간 그 단추를 잠깐 쉬게 해 초점이 풀린다. 그래서 누른 단추를 따로 쥐어 두었다가 창이 닫힐 때 그 자리로 보낸다
+  core.pressed = null; core.revenueFrom = null; core.revenueOwner = null;
+  root.addEventListener('click', e => { core.pressed = e.target?.closest?.('button') || null; }, true);
+  const revenueView = mountRevenue($('[data-revenue-home]'), options.billingAssistant, {
+    onNotice: text => { onAction('say', text); },
+    onClose: from => { if (!from?.isConnected || from === doc.body) (sameSeat(from) || sameSeat(core.revenueFrom))?.focus({ preventScroll: true }); core.revenueFrom = null; onAction('revenue-closed'); },
+  });
   // 같은 구역이 두 방에 선다. 보이는 방의 것만 회원을 받고, 나머지는 비운다(render).
   // 내 PC 진단 곁방의 것에는 비밀키 유출 위생과 AI 캐시 구역이 더 선다(점검실 01, 2026-12-07)
   const auditViews = { backup: mountPcAudit($('[data-pc-audit="backup"]'), options.pcAudit), pc: mountPcAudit($('[data-pc-audit="pc"]'), options.pcAudit, { inspect: options.oneclickInspect || null }) };
@@ -47,7 +57,6 @@ export function createViewElements(core) {
   };
   const sw = { lead: $('[data-sw-lead]'), error: $('[data-sw-error]'), names: $('[data-sw-names]'), foot: $('[data-sw-foot]'), close: $('[data-orb-act="close-switch"]') };
   const app = {
-    estimateBtn: $('[data-orb-act="open-estimate"]'), estimateNote: $('[data-estimate-note]'),
     orbBtn: $('.here-orb'), nameBtn: $('.here-name'), name: $('[data-here-text]'), legacyBack: $('.legacy-back'), bandClose: $('.band-close'),
     solio: $('[data-room="solio"]'), say: $('[data-say]'), then: $('[data-then]'), rows: $('[data-rows]'), read: $('[data-read]'),
     brief: $('[data-brief]'), soon: $('[data-soon]'), soonMore: $('[data-soon-more]'),
@@ -91,7 +100,7 @@ export function createViewElements(core) {
   const readBoxes = Object.values(readRooms).map(r => r.rows);
 
   return {
-    doc, win, $, billingView, auditViews, runtimeBars, siteProbeView, stageEl, syncRtHeight, rtSubsWatch, heading, layers, ask, sw, app,
+    doc, win, $, billingView, revenueView, auditViews, runtimeBars, siteProbeView, stageEl, syncRtHeight, rtSubsWatch, heading, layers, ask, sw, app,
     asideBoxes, readRooms, readBoxes,
   };
 }

@@ -12,7 +12,7 @@ test('실입금은 같은 날의 예정액을 대체하고, 기한이 지난 미
   const today={...ctx,today:'2026-12-23'};
   ledger.modify(today,x,{op:'payment',approved:true,id:'a',version:1,paid:42000,due:''});
   assert.equal(view(today,x).flow.at(-1).balance,80000);
-  assert.match(view(today,x).flow[0].items[0],/입금 확인/);
+  assert.deepEqual(view(ctx,x).flow[0].items,[{title:'케이크 받은 돈',delta:30000,actual:true,order:x.orders[0].id}]);
   ledger.modify(today,x,{op:'cancel',approved:true,id:'a',version:1,refundChecked:true,refund:42000});
   assert.equal(view(today,x).flow.at(-1).balance,38000);
 });

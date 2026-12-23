@@ -21,7 +21,7 @@ export const BOOKS_PLANS = Object.freeze([
   Object.freeze({ productId: 'ai-manual-24w', name: '24주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)', weeks: 24, price: 59000, supplyPrice: 53636, vat: 5364 }),
 ]);
 export const BOOKS_METHODS = Object.freeze([
-  Object.freeze({ id: 'card', label: '신용·체크카드' }),
+  Object.freeze({ id: 'card', label: '신용카드, 체크카드' }),
   Object.freeze({ id: 'tosspay', label: '토스페이' }),
   Object.freeze({ id: 'kakaopay', label: '카카오페이' }),
   Object.freeze({ id: 'naverpay', label: '네이버페이' }),

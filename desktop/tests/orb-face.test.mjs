@@ -87,16 +87,20 @@ function harness(t, { options = {}, storage = memoryStorage(), initial = { statu
 
 const signedIn = (accountKey = ACCOUNT, generation = 1) => ({ status: 'signed-in', accountKey, generation });
 
-test('솔리오에서 로그인한 회원이 견적 비서 단추를 눌러야 업무 메일 창을 연다',async t=>{
-  let opened=0;
-  const h=harness(t,{storage:memoryStorage({[ORB_RETURNING_KEY]:'1'}),options:{onOpenEstimate:async()=>{opened++;return {ok:true};}}});
+test('솔리오에서 로그인한 회원이 견적 비서를 눌러야 업무 메일 창을 열고, 열지 못하면 까닭을 말한다',async t=>{
+  let opened=0,answer={ok:true};
+  const h=harness(t,{storage:memoryStorage({[ORB_RETURNING_KEY]:'1'}),options:{onOpenEstimate:async()=>{opened++;return answer;}}});
+  const run=()=>h.face.handle('oneclick-run',{kind:'estimate'});
   await settle();
-  assert.equal(h.face.handle('open-estimate'),false);
+  assert.equal(run(),false);
   h.face.setState(signedIn());await settle();
-  assert.equal(h.view.last().room.canOpenEstimate,true);
+  assert.equal(h.view.last().room.estimateOn,true);
   assert.equal(opened,0);
-  assert.equal(h.face.handle('open-estimate'),true);await settle();
-  assert.equal(opened,1);
+  assert.equal(run(),true);await settle();
+  assert.deepEqual([opened,h.view.last().fan.error||''],[1,'']);
+  answer={ok:false,code:'OPEN_FAILED',message:'견적 비서 창을 열지 못했어요.'};
+  assert.equal(run(),true);await settle();
+  assert.deepEqual([opened,h.view.last().fan.error],[2,'견적 비서 창을 열지 못했습니다.']);
 });
 
 test('솔리오 PC 앱 펼침 메뉴에는 PATH가 노출되지 않고 일반 고객은 SOLIO만 본다(2026-12-08 A1)', async t => {

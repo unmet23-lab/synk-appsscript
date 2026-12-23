@@ -1,5 +1,5 @@
-/* 솔리오 「오늘」의 사업 점검 읽기(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3절 ③). DOM이 없다.
-   사업 점검 엔진(본체 solio-ops-*.cjs)은 카드마다 제목과 여러 줄 설명을 글로 낸다. 설명은 건번호, 어디까지 보았는지 같은 고정 줄로 시작하고,
+/* 솔리오 「오늘」의 가게 업무 읽기(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3절 ③). DOM이 없다.
+   가게 업무 엔진(본체 solio-ops-*.cjs)은 카드마다 제목과 여러 줄 설명을 글로 낸다. 설명은 건번호, 어디까지 보았는지 같은 고정 줄로 시작하고,
    「찾은 것이 없다」는 결과와 「자료를 채워 달라」는 안내도 카드로 온다. 이 모듈은 그 글을 목록 한 줄(제목, 둘째 줄, 오른쪽 값)과
    자세히의 머리 글, 표, 확인한 내용으로 가르고, 사람이 할 일이 아닌 카드를 가려낸다. 모르는 글은 고치지 않고 그대로 보인다.
    엔진의 글이 바뀌어 알아보지 못하게 되면 tests/solio-today-ops.test.mjs가 실제 엔진을 돌려 알린다 */
@@ -7,7 +7,7 @@ const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const flat = v => str(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 const linesOf = v => str(v).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 
-/* 사업 점검이 쓴 날짜(2026-12-14)와 달(2026-12)을 읽는 말(12월 14일, 12월)로. 올해가 아니면 해도 적는다.
+/* 가게 업무가 쓴 날짜(2026-12-14)와 달(2026-12)을 읽는 말(12월 14일, 12월)로. 올해가 아니면 해도 적는다.
    날짜 적는 법을 알려 주는 줄(「2026-12-14처럼 적으세요」), 파일 이름이 든 줄(「견적서.pdf」, 납품 파일 줄), 쉼표로 이은 보기 글은 그대로 둔다.
    없는 달과 날(2026-00-01, 1020-35-89)은 날짜로 읽지 않는다(카본 화면 검수 E2) */
 const DAY_KEEP = /처럼|예\)|적으세요|적습니다|적어 주세요|\.[A-Za-z][A-Za-z0-9]{1,4}\b|\(\d[\d,]*바이트, [0-9a-f]{6,}\)/;
@@ -23,8 +23,7 @@ export function dayWords(text, now = Date.now()) {
 
 /* ── 할 일인가 ──
    누를 것(초안, 고르기)이 없는 막힌 카드 가운데 할 일이 아닌 결과: 찾은 것이 없다, 자료를 연결하거나 채워 달라, 아직 청구할 수 없다, 다음 안내가 필요 없다.
-   모르는 종류와 모르는 글은 남긴다(새 점검이 말없이 사라지지 않게). 뺀 카드는 사업 점검 창에 그대로 있다 */
-const CUSTOMER_PANEL = new Set(['customer-practice', 'customer-board', 'customer-style']);
+   모르는 종류와 모르는 글은 남긴다(새 점검이 말없이 사라지지 않게). 뺀 카드는 가게 업무에 그대로 있다 */
 const RESULT = Object.freeze({
   lead: t => /대상에서 제외했습니다$/.test(t),
   balance: (t, d) => (/견적 확인 필요$/.test(t) && /확정한 견적이 없어/.test(d)) || (/정산 확인$/.test(t) && !/^초과 입금 /m.test(d)),
@@ -37,8 +36,6 @@ const RESULT = Object.freeze({
 export function opsTask(card) {
   const title = flat(card?.title), detail = str(card?.detail).trim(), kind = str(card?.kind);
   if (kind === 'shop' && /안내를 점검했습니다$/.test(title)) return false;
-  // 주문 비서 칸 셋(답장 연습, 주문 한눈에 보기, 답장 말투)은 사업 점검 창에서 쓰는 체험, 요약, 설정이다. 할 일이 아니어서 오늘 줄로 세우지 않는다
-  if (CUSTOMER_PANEL.has(str(card?.id))) return false;
   if (card?.blocked !== true) return true;
   if (/확인 결과$|자료를 연결하세요$/.test(title)) return false;
   return !(Object.hasOwn(RESULT, kind) && RESULT[kind](title, detail));
@@ -203,7 +200,7 @@ export function readOps(card, at = Date.now()) {
   if (kind === 'delivery' && /^\S+ 확인 필요$/.test(r.title) && r.title !== '납품 확인 필요') r.title = r.title.replace(/ 확인 필요$/, ' 납품 확인 필요');
   if (NEEDS_REF.test(r.title) && r.ref) r.title = `${r.ref} ${r.title}`;
   const facts = [...r.facts, ...(refLine ? [refLine] : [])].map(sayLine).filter(Boolean);
-  if (facts.length > FACTS_MAX) facts.splice(FACTS_MAX - 1, facts.length, `그 밖에 ${facts.length - FACTS_MAX + 1}줄은 사업 점검에서 볼 수 있습니다.`);
+  if (facts.length > FACTS_MAX) facts.splice(FACTS_MAX - 1, facts.length, `그 밖에 ${facts.length - FACTS_MAX + 1}줄은 가게 업무에서 보실 수 있습니다.`);
   return { title: doTitle(r.title), line: sayLine(r.line), lead: sayLine(r.lead), meta: flat(r.meta), table: r.table.map(([a, b]) => [flat(a), flat(b)]), facts,
     said: r.body.filter(s => !ROUTINE.test(s)).map(sayLine).join('\n'), ref: refLine, tip: r.tip, preview: r.preview && r.preview.text ? r.preview : null };
 }

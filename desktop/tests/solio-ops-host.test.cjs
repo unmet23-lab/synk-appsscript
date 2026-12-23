@@ -388,8 +388,8 @@ test('일괄 저장을 준비하는 사이 원본이 바뀌면 결과를 쓰지 
   assert.equal(result.code,'STALE');
   assert.equal(fs.readdirSync(dir).some(name=>name.startsWith('솔리오 결과')),false);
 });
-test('사업 점검의 연결 창과 진행 및 오류 안내에서 같은 이름의 업무 폴더를 쓴다',()=>{
-  for(const file of ['src/solio-ops-host.cjs','src/solio-ops-files.cjs','src/solio-ops-book.cjs','renderer/solio-ops-panel.mjs']){
+test('가게 업무의 연결 창과 진행 및 오류 안내에서 같은 이름의 업무 폴더를 쓴다',()=>{
+  for(const file of ['src/solio-ops-host.cjs','src/solio-ops-files.cjs','src/solio-ops-book.cjs','renderer/solio-work-data.mjs']){
     const source=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
     assert.match(source,/업무 폴더/);
     assert.doesNotMatch(source,/자료 폴더|사업 폴더|양식 폴더/);

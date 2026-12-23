@@ -1,4 +1,3 @@
-import { mountRevenue } from './revenue-view.mjs';
 
 // Use the same four minor units as the local ledger and reuse these formatters across rows.
 const moneyFormats = new Map(['KRW', 'JPY', 'USD', 'EUR'].map(currency => [
@@ -40,7 +39,7 @@ function fmtMoney(minor, currency, signed = false) {
 
 function fmtTotal(t) {
   const code = (typeof t?.currency === 'string' && t.currency.trim().toUpperCase()) || '통화 미상';
-  return `${CURRENCY_KO[code] || code} 합계 · 월간 ${fmtMoney(t?.monthlyMinor, code)} · 연간 ${fmtMoney(t?.yearlyMinor, code)}`;
+  return `${CURRENCY_KO[code] || code} 합계, 월간 ${fmtMoney(t?.monthlyMinor, code)}, 연간 ${fmtMoney(t?.yearlyMinor, code)}`;
 }
 
 function localDay(now) {
@@ -67,7 +66,7 @@ function fmtSub(today, s) {
   }
   return [svc, STATUS_KO[s?.status] || '상태 확인 필요', CYCLE_KO[s?.cycle] || '', recorded, schedule, forecast]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 }
 
 function isUpcoming(alert) {
@@ -100,7 +99,7 @@ function fmtAlert(a) {
     high_renewal: ['고액 갱신 예정', svc || '서비스 미상', amt, days, when],
     refund_review: ['찾지 못한 환불 연결', svc, amt, when, '어느 결제의 환불인지 원래 영수증을 확인하세요'],
   };
-  return (rows[a?.type] || ['결제 알림', svc || '서비스 미상', amt, when]).filter(Boolean).join(' · ');
+  return (rows[a?.type] || ['결제 알림', svc || '서비스 미상', amt, when]).filter(Boolean).join(', ');
 }
 
 export function mountBillingAssistant(host, api) {
@@ -153,33 +152,19 @@ export function mountBillingAssistant(host, api) {
   let suspended = false;
   let lastLedgerStatus = '';
   let statusBeforeCheckError = null;
-  let revenueHost = null;
-  let revenueView = null;
-
-  const hasRevenue = () => Boolean(api && typeof api.revenue === 'function');
-
-  function ensureRevenueView() {
-    if (!revenueView && hasRevenue()) {
-      revenueHost = doc.createElement('div');
-      revenueHost.className = 'revenue-assistant-slot';
-      revenueView = mountRevenue(revenueHost, api);
-    }
-    return revenueView;
-  }
 
   function clearRefreshTimer() {
     if (refreshTimer !== null) win.clearTimeout(refreshTimer);
     refreshTimer = null;
   }
 
-  function suspendSession(code = 'AUTH_CHANGED') {
+  function suspendSession() {
     // The next manual read must verify the displayed owner and acquire a fresh cursor.
     suspended = true;
     cursor = null;
     syncWatcher();
     clearRefreshTimer();
     detailsEl.replaceChildren();
-    revenueView?.clearForAuthChange?.(code || 'AUTH_CHANGED');
   }
 
   function syncWatcher() {
@@ -231,7 +216,7 @@ export function mountBillingAssistant(host, api) {
     if (request !== gen || disposed || doc.hidden || busy) return;
     if (res?.ok && !res.unchanged) renderSnapshot(res);
     else if (sessionChanged(res?.code)) {
-      suspendSession(res?.code);
+      suspendSession();
       statusEl.textContent = errorText(res.code);
     } else if (!res?.ok && statusBeforeCheckError === null) {
       statusBeforeCheckError = statusEl.textContent;
@@ -281,7 +266,6 @@ export function mountBillingAssistant(host, api) {
     setBusy(false);
     statusEl.textContent = '';
     detailsEl.replaceChildren();
-    revenueView?.hideAndClear?.();
     host.replaceChildren();
     host.hidden = true;
   }
@@ -319,7 +303,7 @@ export function mountBillingAssistant(host, api) {
     suspended = signedOut;
     setBusy(false, prefix, {skipRollover: signedOut});
     if (!res?.ok) {
-      if (signedOut) suspendSession(res?.code);
+      if (signedOut) suspendSession();
       else if (!cursor && res?.retryCursor) cursor = res.retryCursor;
       if (!signedOut && cursor) statusBeforeCheckError = prefix || lastLedgerStatus;
       const msg = errorText(res?.code);
@@ -339,7 +323,7 @@ export function mountBillingAssistant(host, api) {
     const totals = Array.isArray(res.totals) ? res.totals : [];
     const alerts = Array.isArray(res.alerts) ? res.alerts : [];
     const subs = Array.isArray(res.subscriptions) ? res.subscriptions : [];
-    lastLedgerStatus = `구독 ${subs.length}건 · 알림 ${alerts.length}건을 불러왔습니다.`;
+    lastLedgerStatus = `구독 ${subs.length}건, 알림 ${alerts.length}건을 불러왔습니다.`;
     if (!totals.length && !alerts.length && !subs.length) {
       lastLedgerStatus = '';
       const empty = doc.createElement('p');
@@ -348,7 +332,7 @@ export function mountBillingAssistant(host, api) {
       statusEl.textContent = prefix;
       return;
     }
-    addSection('월간·연간 합계', totals, fmtTotal);
+    addSection('월간과 연간 합계', totals, fmtTotal);
     addSection('주의 알림', alerts.slice().sort(compareAlerts), fmtAlert);
     const displayedDay = localDay(new Clock());
     addSection('구독 목록', subs, row => fmtSub(displayedDay, row));
@@ -376,7 +360,7 @@ export function mountBillingAssistant(host, api) {
     }
     if (!res?.ok) {
       const signedOut = sessionChanged(res?.code);
-      if (signedOut) suspendSession(res?.code);
+      if (signedOut) suspendSession();
       statusEl.textContent = errorText(res?.code);
       setBusy(false, statusEl.textContent, {skipRollover: signedOut});
       return;
@@ -385,7 +369,7 @@ export function mountBillingAssistant(host, api) {
     // A file with no receipt in it is not a finished import. Say why nothing was added.
     const summary = added === 0 && duplicates === 0 && ignored > 0
       ? `선택한 메일에서 결제 내역을 찾지 못했습니다 (제외 ${ignored}건).`
-      : `메일 가져오기 완료 (추가 ${added}건 · 중복 ${duplicates}건 · 제외 ${ignored}건).`;
+      : `메일 가져오기 완료 (추가 ${added}건, 중복 ${duplicates}건, 제외 ${ignored}건).`;
     await loadSnapshot(summary, importCursor);
   }
 
@@ -403,9 +387,7 @@ export function mountBillingAssistant(host, api) {
     show(ownerOrNull) {
       if (disposed) return Promise.resolve();
       const key = ownerKey(ownerOrNull);
-      const bridgeOn = hasBridge();
-      const revenueOn = hasRevenue();
-      if ((!bridgeOn && !revenueOn) || !key) {
+      if (!hasBridge() || !key) {
         if (!host.hidden || activeOwner) hideAndClear();
         return Promise.resolve();
       }
@@ -414,28 +396,12 @@ export function mountBillingAssistant(host, api) {
       lastLedgerStatus = '';
       cursor = null;
       suspended = false;
-      const rev = revenueOn ? ensureRevenueView() : null;
-      if (!revenueOn) revenueView?.hideAndClear?.();
-      if (bridgeOn && rev) {
-        host.replaceChildren(revenueHost, heading, guide, actions, statusEl, detailsEl);
-      } else if (bridgeOn) {
-        if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);
-      } else if (rev) {
-        host.replaceChildren(revenueHost);
-      }
+      if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);
       host.hidden = false;
       detailsEl.replaceChildren();
-      const revShown = rev ? rev.show(key) : Promise.resolve();
-      if (!bridgeOn) return revShown;
       const loaded = loadSnapshot();
       checkForUpdates();
       return loaded;
-    },
-    /* 오늘 목록의 돈 줄에서 매출 관리 창을 바로 연다. 이 방이 이 회원에게 서 있을 때만 열린다 */
-    openRevenue() {
-      if (disposed || host.hidden || !activeOwner || typeof revenueView?.open !== 'function') return false;
-      void revenueView.open();
-      return true;
     },
     dispose() {
       if (disposed) return;
@@ -444,7 +410,6 @@ export function mountBillingAssistant(host, api) {
       rereadBtn.removeEventListener('click', onReread);
       doc.removeEventListener?.('visibilitychange', checkForUpdates);
       win?.removeEventListener('focus', checkForUpdates);
-      revenueView?.dispose?.();
       hideAndClear();
     },
   };

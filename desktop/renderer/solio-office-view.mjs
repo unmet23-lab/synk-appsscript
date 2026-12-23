@@ -707,6 +707,8 @@ export function createOfficeView(host, send, doc, { reduced = () => false, foot 
 
   return {
     render(sc) { render(sc); measure(); },
+    /* 사무실이 가려졌다. 크기 알림은 한 박자 늦게 올 수 있어, 다시 설 때 그때의 폭을 꼭 한 번 알리도록 여기서 바로 잊는다 */
+    away() { narrowSent = null; },
     focusHead() { headEl.focus?.(); },
     /* 사무실 장면이 걷히거나(로그아웃) 계정이 바뀌면 앞 계정의 글, 얼굴, 일지와 뷰 안의 기억을 모두 지운다(카본 검수 B1).
        발치 줄(foot)은 바깥이 다시 채우므로 자리만 둔다. 다음 장면이 오면 처음부터 다시 짓는다 */

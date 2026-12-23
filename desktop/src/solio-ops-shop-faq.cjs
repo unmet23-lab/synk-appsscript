@@ -29,7 +29,7 @@ function questionText(body) {
 const ASK = /\?|궁금|문의(?:해|합|드|요|$)|알려(?:주세|주실|줄|주시겠)|부탁|얼마|어떻게|(?:나요|까요|는지|됩니까|입니까)[.!~]*$/;
 const pieces = body => body.split(/(?<=[?!。！.])|\n/);
 const asks = body => pieces(String(body)).map(s => s.trim()).filter(s => s && ASK.test(s.replace(/\s/g, '')));
-// 휴대폰 통화를 받아쓴 줄의 표시. 이 PC의 장부에서 온 줄에만 사업 점검(solio-ops-sources.cjs)이 붙인다.
+// 휴대폰 통화를 받아쓴 줄의 표시. 이 PC의 장부에서 온 줄에만 가게 업무(solio-ops-sources.cjs)이 붙인다.
 // 문의 시트에 같은 꼴의 문의번호를 적어도 전화 건수로 세지 않는다. 전화 줄에는 손님 글이 없고 주제 열쇠(주제)만 있다
 const PHONE_ROWS = new WeakSet();
 const phoneRow = row => { PHONE_ROWS.add(row); return row; };

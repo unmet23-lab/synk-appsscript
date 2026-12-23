@@ -457,16 +457,33 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   const input = pal.querySelector('[data-cmdk-input]');
   assert.equal(document.activeElement, input);
   const opts = [...pal.querySelectorAll('[role="option"]')];
-  assert.ok(opts.length > 6);
-  for (const name of ['오늘', '내 가게', 'AI 심사', '알림']) assert.ok(opts.some(o => o.textContent.startsWith(name)), `찾기에서 ${name}을 찾는다`);
+  const has = name => [...pal.querySelectorAll('[role="option"]')].some(o => o.textContent.startsWith(name));
+  assert.ok(opts.length > 4);
+  // 낱말 없이 열면 날마다 여는 줄만 서고, 나머지 방은 「모두 보기」 한 줄에 접혀 있다(2026-12-23)
+  for (const name of ['오늘', '내 가게', '모두 보기']) assert.ok(has(name), `찾기의 첫 목록에 ${name} 줄이 있다`);
+  assert.ok(!has('AI 심사'), '처음에는 안쪽 방을 늘어놓지 않는다');
   // 연 직후에는 첫 항목이 골라져 있다(GPT 3차 검수 GC3)
   assert.equal(opts[0].getAttribute('aria-selected'), 'true', '첫 항목이 골라져 있다');
   assert.ok(opts.slice(1).every(o => o.getAttribute('aria-selected') !== 'true'), '다른 항목은 골라져 있지 않다');
   input.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
   assert.equal(pal.querySelectorAll('[role="option"]')[1].getAttribute('aria-selected'), 'true');
+  // 접힌 줄을 누르면 그 자리에서 나머지 방이 모두 펴진다. 찾기는 닫히지 않는다
+  opts.find(o => o.textContent.startsWith('모두 보기')).click();
+  await until(() => has('AI 심사') && has('알림') && !has('모두 보기'), '「모두 보기」로 편 찾기');
+  assert.equal(pal.hidden, false);
   input.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(pal.hidden, true);
   assert.equal(document.activeElement, from, '연 자리로 초점이 돌아간다');
+  // 매출 관리처럼 화면 안에 뜬 창이 있으면 찾기를 그 뒤에서 열지 않는다
+  const win = document.createElement('dialog');
+  win.setAttribute('open', '');
+  root.append(win);
+  from.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  assert.equal(pal.hidden, true, '창 뒤에서 열리지 않는다');
+  win.remove();
+  from.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  await until(() => shown(pal), '창을 닫은 뒤의 찾기');
+  input.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   // 로그아웃하면 앞 계정의 사무실 줄과 자세히를 숨긴 채 남기지 않고 비운다(카본 검수 B1)
   face.setState({ status: 'signed-out', accountKey: null, generation: 2 });
   await until(() => !root.querySelector('[data-office-host] .o-item') && root.querySelector('[data-office-host] .of-detail')?.childElementCount === 0, '로그아웃 뒤 비운 사무실');
@@ -495,7 +512,7 @@ test('오늘: 회원은 괜찮은 것 판의 AI 줄과 찾기에서 「구독과
   assert.ok(view.includes('subsOn: ocRoom?.subsOn === true,'));
   assert.equal(h.room().subsOn, true);
   const hubView = fs.readFileSync(new URL('../renderer/solio-oneclick-hub-view.mjs', import.meta.url), 'utf8');
-  assert.ok(hubView.includes("const p = buildCommandPalette({ ...m, query: input.value, theme: m.theme || 'light' });"), '찾기 화면은 회원 장면의 subsOn을 그대로 넘긴다');
+  assert.ok(hubView.includes("const p = buildCommandPalette({ ...m, query: input.value, every, theme: m.theme || 'light' });"), '찾기 화면은 회원 장면의 subsOn을 그대로 넘긴다');
 });
 
 /* ── 원클릭 「한 번에 점검」(runOneclickSweep) ──
@@ -613,7 +630,7 @@ test('한 번에 점검: warnings end on 점검 완료 with each row in 확인 �
   for (const r of c.rows) assert.ok(!/[·—]|Claude Code/.test(r.line + r.word + r.title + r.aria), r.aria);
   // 경고마다 오늘 목록에 할 일의 이름으로 한 줄이 선다
   const now = h.room().today.bands.now.rows;
-  assert.deepEqual(now.map(r => r.title), ['내 PC 보안 확인하기', '얼마 남지 않은 AI 사용량 확인하기', '솔리오 새 판 설치하기', 'Codex 계정에 다시 로그인하기'], JSON.stringify(now));
+  assert.deepEqual(now.map(r => r.title), ['내 PC 보안 확인하기', 'AI 계정에서 2가지 확인하기', '솔리오 새 판 설치하기'], JSON.stringify(now));
   for (const r of now) assert.ok(!/[·—]|Claude Code/.test(r.title + r.line + r.meta), r.title);
 });
 

@@ -249,12 +249,14 @@ function toolScore(item, q) {
 }
 
 /* 전역 명령 팔레트(Ctrl+K)의 장면(2026-12-15 한 목록 판 1, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4-4절).
-   구역은 「자리」(머리의 탭 셋과 내 가게 안의 방), 「안쪽 방」(이 계정에 열린 방), 「사무실」(사무실 발치의 줄), 「봇」(사무실의 봇 여섯), 「화면과 계정」(테마)이다.
+   구역은 「자리」(머리의 탭 셋), 「가게 일」(가게 업무와 새 견적), 「내 가게」(그 안의 방), 「안쪽 방」(이 계정에 열린 방), 「사무실」(사무실 발치의 줄), 「봇」(사무실의 봇 여섯), 「화면과 계정」(테마)이다.
+   낱말 없이 열면 날마다 여는 줄(quick)만 한 화면에 서고 나머지는 「모두 보기」로 편다(every, 2026-12-23). 서른 줄이 한꺼번에 서면 자주 여는 것이 묻힌다.
    자리와 방, 발치 줄의 이름은 solio-places.mjs 한 곳에서 온다. 옛 낱말(점검실, 일감, 커스텀, 디자인실, 내 AI 세팅, 사업계획서, 더 보기)로 찾아도 새 자리가 나온다.
    「사무실」은 2026-12-17부터 사무실 자리의 이름이다(옛 사무실 원클릭은 오늘에 있다). officeBots: 회원이면 봇 여섯이 찾힌다.
    devCaps: 개발판에서만 본체가 넘기는 봇 기능 목록. 낱말을 친 때만 「기능」 구역에 이름을 세우고, 자리와 방보다 뒤에 둔다(사무실 설계 7절).
    hub: 화면이 끼워 넣은 Solio Pick(pick)과 붙은 제품(products) 묶음만 「도구」로 읽는다.
    checkupSubnav · officeSubnav: 조정기가 지은 두 갈래의 하위 방 목록({ items }). 현황은 세 칸의 이름으로 찾힌다.
+   revenueOn, estimateOn: 방이 아니라 그 자리에서 여는 창 둘(매출 관리, 견적 비서). 이름으로 치거나 모두 볼 때 선다.
    place: 지금 자리({ place, room }). 「지금 여기」 표시에 쓴다. subsOn: 하위 방 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4) */
 const PALETTE_INNER = Object.freeze(['pc', 'backup', 'subs', 'workflows', 'health', 'visits', 'rsi', 'office', 'chief']);
 const PALETTE_PLACE_WORDS = Object.freeze({
@@ -262,11 +264,16 @@ const PALETTE_PLACE_WORDS = Object.freeze({
   setup: ['내가게', '가게', '내ai세팅', 'ai세팅', '세팅', '디자인실', '디자인스튜디오', '브랜드팩', '브랜드', 'setup', 'design', 'shop'],
   more: ['사무실', '봇', '봇여섯', '업무강도', '더보기', '메뉴', '전체메뉴', 'office', 'bots', 'more', 'menu'],
 });
-const PALETTE_PLACE_HINT = Object.freeze({ oneclick: '직접 하실 일과 점검', setup: '내 가게 정보와 브랜드, AI 심사', more: '봇 여섯과 업무 강도, 알림과 설정' });
+const PALETTE_PLACE_HINT = Object.freeze({ oneclick: '직접 하실 일과 점검', setup: '가게 일과 내 가게 정보', more: '봇 여섯과 업무 강도, 알림과 설정' });
+const SHOP_JOBS = '가게 일', OFTEN = '자주 여는 것';
 const PALETTE_PLACE_NAV = Object.freeze({ oneclick: 'oneclick', setup: 'design', more: 'more' });
 const PALETTE_MORE_WORDS = Object.freeze({
   shortform: ['가게숏폼', '숏폼', '영상', '릴스', '쇼츠', '홍보', 'shortform'],
-  ops: ['사업점검', '거래', '잔금', '납품', '증빙', '주문자료', '정산자료', '업무폴더', 'ops'],
+  work: ['가게업무', '사업점검', '업무', '주문', '거래', '잔금', '입금', '납품', '배송', '픽업', '예약', '증빙', '재고', '원가', '반복업무', '주문자료', '정산자료', '업무폴더', '일하는순서', 'ops', 'work', 'order'],
+  quote: ['새견적', '견적', '견적서', '견적만들기', '새주문', '주문적기', '문의', '받은문의', '카톡', '문자', 'quote', 'estimate'],
+  prices: ['가격표', '단가', '단가표', '메뉴판', '가격', 'price'],
+  revenue: ['매출관리', '매출', '미수', '미수금', '받을돈', '지출', '월매출', '고정비', 'revenue', 'sales'],
+  estimate: ['견적비서', '메일', '메일문의', '문의메일', '지메일', '답장', '메일답장', 'gmail', 'mail'],
   inbox: ['알림', '알림함', '소식', '새소식', 'inbox', 'notification'],
   books: ['synk서재', '서재', '책', '매뉴얼', 'books'],
   community: ['커뮤니티', '질문', '사장님', 'community'],
@@ -275,18 +282,24 @@ const PALETTE_MORE_WORDS = Object.freeze({
   account: ['내계정', '계정', '프로필', '로그인', 'account', 'profile'],
 });
 export function buildCommandPalette({ query = '', hub = null, checkupSubnav = null, officeSubnav = null, place = null, theme = 'light', communityOn = false, subsOn = false,
-  motifable = false, exportable = false, shortformOn = false, opsOn = false, calmOn = false, booksOn = false, accountOn = true, inboxCount = 0, officeBots = false, devCaps = null } = {}) {
+  motifable = false, exportable = false, shortformOn = false, workOn = false, every = false, calmOn = false, booksOn = false, revenueOn = false, estimateOn = false, accountOn = true, inboxCount = 0, officeBots = false, devCaps = null } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
   let order = 0;
   const here = (p, room = null) => !!place && place.place === p && (place.room || null) === room;
-  // 자리: 머리의 탭 셋, 그리고 내 가게 안의 방
+  // 자리: 머리의 탭 셋. 가게 업무가 있는 PC에서는 견적과 문의를 오늘이 아니라 그 방이 받는다
   const shopRooms = [...SETUP_ROOMS, ...(motifable ? ['motif'] : []), ...(exportable ? ['export'] : [])];
   for (const { key, label } of PLACES) add({ id: 'place:' + key, section: '자리', label, hint: here(key) ? '지금 여기' : PALETTE_PLACE_HINT[key],
-    run: { kind: 'nav', target: PALETTE_PLACE_NAV[key] }, keywords: PALETTE_PLACE_WORDS[key] }, order++);
-  for (const key of shopRooms) add({ id: 'sub:' + key, section: '자리', label: SETUP_LABEL[key], hint: here('setup', key) ? '지금 여기' : PLACE_LABEL.setup, run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
-  // 사업 점검은 내 가게의 「일하는 순서」가 여는 창이다. 이름으로도 바로 찾아진다(한 목록 설계 4-2 판 2)
-  if (opsOn) add({ id: 'more:ops', section: '자리', label: '사업 점검', hint: PLACE_LABEL.setup, run: { kind: 'more', key: 'ops' }, keywords: PALETTE_MORE_WORDS.ops }, order++);
+    run: { kind: 'nav', target: PALETTE_PLACE_NAV[key] }, keywords: workOn && key === 'oneclick' ? PALETTE_PLACE_WORDS[key].filter(w => w !== '견적' && w !== '문의') : PALETTE_PLACE_WORDS[key], quick: '자리' }, order++);
+  // 날마다 하는 가게 일이 방 이름들보다 앞이다. 「새 견적」과 「가격표」는 가게 업무의 그 자리를 바로 연다
+  if (workOn) {
+    add({ id: 'sub:work', section: SHOP_JOBS, label: ROOM_LABEL[WORK], hint: place?.room === WORK ? '지금 여기' : '주문과 견적, 돈, 자주 하는 일', run: { kind: 'room', key: WORK }, keywords: PALETTE_MORE_WORDS.work, quick: SHOP_JOBS }, order++);
+    add({ id: 'work:new', section: SHOP_JOBS, label: '새 견적', hint: '받은 문의를 붙여 넣기', run: { kind: 'work', target: { tab: 'orders', id: 'new' } }, keywords: PALETTE_MORE_WORDS.quote, quick: SHOP_JOBS }, order++);
+    if (normalizeQuery(query)) add({ id: 'work:prices', section: SHOP_JOBS, label: '가격표', hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id: 'prices' } }, keywords: PALETTE_MORE_WORDS.prices }, order++);
+  }
+  if (revenueOn) add({ id: 'revenue', section: SHOP_JOBS, label: '매출 관리', hint: '이번 달 매출과 받을 돈, 지출', run: { kind: 'revenue' }, keywords: PALETTE_MORE_WORDS.revenue }, order++);
+  if (estimateOn) add({ id: 'estimate', section: SHOP_JOBS, label: '메일로 온 문의', hint: '견적 비서가 답장 초안을 만듭니다', run: { kind: 'estimate' }, keywords: PALETTE_MORE_WORDS.estimate }, order++);
+  for (const key of shopRooms) add({ id: 'sub:' + key, section: PLACE_LABEL.setup, label: SETUP_LABEL[key], hint: here('setup', key) ? '지금 여기' : '', run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
   // 안쪽 방: 두 갈래의 하위 방 가운데 이 계정에 열린 것만. 현황은 세 칸으로 풀어 세운다
   const inner = [];
   for (const nav of [checkupSubnav, officeSubnav]) {
@@ -297,7 +310,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   }
   if (subsOn && !inner.includes('subs')) inner.push('subs');
   inner.sort((a, b) => PALETTE_INNER.indexOf(a) - PALETTE_INNER.indexOf(b));
-  for (const key of inner) add({ id: 'sub:' + key, section: '안쪽 방', label: SUBNAV_LABEL[key], hint: place?.room === key && place.place !== 'setup' ? '지금 여기' : '', run: subnavRun(key), keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
+  for (const key of inner) add({ id: 'sub:' + key, section: '안쪽 방', label: SUBNAV_LABEL[key], hint: place?.room === key && place.place !== 'setup' ? '지금 여기' : key === 'subs' ? 'AI 구독의 남은 양과 결제 영수증' : '', run: subnavRun(key), keywords: SUBNAV_KEYWORDS[key] || [], quick: key === 'subs' ? OFTEN : '' }, order++);
   // 도구: 화면이 끼워 넣은 Solio Pick과 붙은 제품만
   for (const g of Array.isArray(hub?.groups) ? hub.groups : []) {
     if (g?.key !== 'pick' && g?.key !== 'products') continue;
@@ -306,7 +319,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   // 더 보기: 더 보기 자리의 줄과 같은 이름, 같은 설명이다. AI 직원은 안쪽 방에 이미 있다
   for (const m of moreItems({ shortform: shortformOn, books: booksOn, community: communityOn, calm: calmOn, account: accountOn !== false, inboxCount })) {
     const run = m.key === 'settings' || m.key === 'account' ? { kind: 'aside', key: m.key } : m.key === 'calm' ? { kind: 'calm' } : { kind: 'more', key: m.key };
-    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: PLACE_LABEL.more, label: m.label, hint: place?.room === m.key ? '지금 여기' : m.line, run, keywords: PALETTE_MORE_WORDS[m.key] }, order++);
+    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: PLACE_LABEL.more, label: m.label, hint: place?.room === m.key ? '지금 여기' : m.line, run, keywords: PALETTE_MORE_WORDS[m.key], quick: m.key === 'inbox' || m.key === 'settings' ? OFTEN : '' }, order++);
   }
   // 봇: 사무실의 봇 여섯. 출시판에서도 이름과 넓은 한 줄로 찾힌다. 기능 이름은 개발판에서만, 낱말을 친 때만 선다
   if (officeBots) {
@@ -322,11 +335,19 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   // 화면과 계정
   add({ id: 'theme', section: '화면과 계정', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light'] }, order++);
   const q = normalizeQuery(query);
+  const bare = ({ order: _o, low: _l, quick: _q, ...rest }) => rest;
+  if (!q) {
+    // 자주 여는 줄이 먼저다. 모두 펴도 그 차례는 그대로라, 보던 줄 바로 아래로 나머지가 이어진다
+    const quick = items.filter(it => it.quick), rest = items.filter(it => !it.quick);
+    const list = [...quick.map(it => ({ ...bare(it), section: it.quick })), ...(every ? rest.map(bare) : [])];
+    if (!every && rest.length) list.push({ id: 'every', section: '', label: '모두 보기', hint: `방과 봇, 설정 ${rest.length}가지`, run: { kind: 'every' }, keywords: [] });
+    return { query: String(query ?? ''), items: list, empty: false, emptyText: ONECLICK_EMPTY };
+  }
   // 봇과 기능 이름은 같은 낱말의 자리와 방보다 뒤에 선다(「점검」은 오늘이 먼저다). 봇 이름이나 친구 이름으로 찾으면 그 봇이 먼저다
   // 반으로 낮춘 점수에 1을 더해, 같은 약한 낱말로 맞을 때는 봇이 앞선다(「점검 봇」은 점검 봇이 먼저다). 낱말이 없으면 모두 같은 점수라 넣은 차례대로 선다
   const scored = items.map(it => { const s = toolScore(it, q); return { it, s: it.low && q && s > 0 ? s / 2 + 1 : s }; }).filter(x => x.s > 0);
   scored.sort((a, b) => b.s - a.s || a.it.order - b.it.order);
-  const list = scored.map(({ it }) => { const { order: _o, low: _l, ...rest } = it; return rest; });
+  const list = scored.map(({ it }) => bare(it));
   return { query: String(query ?? ''), items: list, empty: list.length === 0, emptyText: ONECLICK_EMPTY };
 }
 
@@ -334,7 +355,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
    왼쪽은 원형 계기판과 단 하나의 주 실행 단추, 오른쪽은 함께 점검하는 다섯 영역(01 PC, 02 백업, 03 구독과 정산, 04 AI 도구, 05 최신 유지)이다.
    이 함수는 DOM 없이 지금 판(PC 진단 · PC 사양 · 백업 · 구독 · 업데이트)과 한 번에 점검(sweep)의 상태로 장면 하나를 짓는다.
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
-import { SOLIO_SEAT, PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_LABEL, moreItems } from './solio-places.mjs';
+import { SOLIO_SEAT, PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_LABEL, ROOM_LABEL, WORK, moreItems } from './solio-places.mjs';
 import { BOT_ORDER, BOTS, PAL, fullName } from './solio-office-model.mjs';
 import { startupGroup } from './pc-audit-model.mjs';
 import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout, readAhead } from './subscriptions-model.mjs';

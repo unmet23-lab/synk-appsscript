@@ -96,7 +96,7 @@ test('pages include unmatched posted rows and ambiguous amounts are identified a
   assert.match(show(),/청구 후보 10,400원/);
   assert.match(show(),/주문번호/);
   const candidateLine=view.lines().find(([kind,text])=>kind==='say'&&text.includes('모호한 금액'))[1];
-  assert.doesNotMatch(candidateLine.split(' · ').at(-1),/시각|시간/);
+  assert.doesNotMatch(candidateLine.split('. ').at(-1),/시각|시간/);
   assert.doesNotMatch(show(),/미연결 상점/);
   view.handle('card-next');
   assert.match(show(),/미연결 상점/);
@@ -130,9 +130,9 @@ test('청구 후보의 금액 차이와 복수 거래에 맞는 확인 방법을
   }
   assert.match(single,/시각|시간/);
   assert.match(different,/추정 차액 400원/);
-  assert.doesNotMatch(different.split(' · ').at(-1),/시각|시간/);
+  assert.doesNotMatch(different.split('. ').at(-1),/시각|시간/);
   assert.match(ambiguous,/카드 청구를 한 거래로 특정할 수 없음/);
-  assert.doesNotMatch(ambiguous.split(' · ').at(-1),/시각|시간/);
+  assert.doesNotMatch(ambiguous.split('. ').at(-1),/시각|시간/);
 });
 
 test('구독이 없어도 사용 가능한 카드 기능만 보이고 회원이 바뀌면 기존 대조를 지운다', async (t) => {
@@ -144,7 +144,7 @@ test('구독이 없어도 사용 가능한 카드 기능만 보이고 회원이 
   assert.equal(rooms.costRow(),null);
   globalThis.synkDesktop.cardReconciliation.status=async()=>result([sample('첫 회원 전용')]);
   assert.match(JSON.stringify(rooms.costRow()),/card-open/);
-  assert.equal(rooms.costRow().cardFeatureName,'명세·영수증 대조');
+  assert.equal(rooms.costRow().cardFeatureName,'영수증 대조');
   assert.equal(rooms.costRow().val,rooms.costRow().cardFeatureName);
   await rooms.handle({room:'subs',key:'cost',act:'card-open'});
   assert.match(JSON.stringify(rooms.costRow()),/첫 회원 전용/);
@@ -201,8 +201,8 @@ test('명세와 영수증의 통화 최소 단위와 양수·음수 차액을 �
     assert.ok(line.includes('영수증 '+receipt),line);
     assert.ok(line.includes('차액 '+difference),line);
   }
-  assert.match(text('미확인합성'),/카드 청구 미확인 · 영수증 1\.2345 CLF · 차액 미확인/);
-  assert.match(text('음수영'),/카드 청구 0 CLF · 영수증 0 CLF · 차액 0 CLF/);
+  assert.match(text('미확인합성'),/카드 청구 미확인, 영수증 1\.2345 CLF, 차액 미확인/);
+  assert.match(text('음수영'),/카드 청구 0 CLF, 영수증 0 CLF, 차액 0 CLF/);
 });
 
 test('customers can copy both help examples and read them as a statement and a receipt', async () => {
@@ -262,7 +262,7 @@ test('영수증과 명세의 차액을 고객 문구로 보여주고 보류된 �
   await view.handle('card-open');
   assert.doesNotMatch(show(),/기준액|형식 제외/);
   assert.match(show(),/영수증 금액이 다름/);
-  assert.match(show(),/보류·미확정 2행/);
+  assert.match(show(),/아직 정하지 못한 2행/);
   await view.handle('card-statement');
   const message=view.lines().find(([kind])=>kind==='live')[1];
   for (const word of ['명세','영수증','출처','상태','날짜','금액','형식 도움']) assert.ok(message.includes(word),message);
@@ -357,7 +357,7 @@ test('파일 위치와 XLSX 원본을 확인하는 방법을 알려 주고 이�
   await view.handle('card-open');
   for(const [error,words] of [
     ['CARD_READ',[/공유|네트워크/,/로컬|이 PC/,/복사/,/다시 선택/]],
-    ['CARD_LOCAL_UNAVAILABLE',[/이 PC/,/명세·영수증 대조/]],
+    ['CARD_LOCAL_UNAVAILABLE',[/이 PC/,/영수증 대조/]],
     ['CARD_INVALID_ROWS',[/신한/,/XLSX/,/원본/,/수식/,/오류/,/머리글|머리줄|헤더/,/CSV/]],
   ]) {
     code=error;
@@ -405,7 +405,7 @@ test('요금 요약과 카드 자료를 구별하고 요금 줄의 화면 순서
   const rooms=createOrbRooms({snapshot:()=>snap, getOwner:()=>'synthetic-owner'});
   Object.defineProperty(globalThis,'synkDesktop',{value:{},configurable:true,writable:true});
   const base=rooms.costRow();
-  const button=['명세·영수증 대조','card-open','',''];
+  const button=['영수증 대조','card-open','',''];
   globalThis.synkDesktop.cardReconciliation={status:async()=>result([sample('합성 영수증')])};
   const empty=createOrbRooms({snapshot:()=>null,getOwner:()=>'빈 구독'}).costRow();
   assert.equal(empty.label,[empty.nm,empty.val].join(', ')+'. 자세한 내용은 이 줄 아래에 펼쳐집니다.');
@@ -415,7 +415,7 @@ test('요금 요약과 카드 자료를 구별하고 요금 줄의 화면 순서
   assert.equal(closed.label,[closed.nm,closed.sub,closed.mid,closed.val,closed.when].filter(Boolean).join(', ')+'. 자세한 내용은 이 줄 아래에 펼쳐집니다.');
   await rooms.handle({room:'solio',key:'cost',act:'card-open'});
   const opened=rooms.costRow();
-  assert.deepEqual(opened.more.slice(0,3),[['head','구독 요금 요약'],base.more[0],['head','명세·영수증 대조']]);
+  assert.deepEqual(opened.more.slice(0,3),[['head','구독 요금 요약'],base.more[0],['head','영수증 대조']]);
   assert.ok(opened.more.findIndex(([kind,text])=>kind==='say'&&text.includes('합성 영수증'))<opened.more.findIndex(([kind,text])=>kind==='head'&&text==='구독 요금 상세'));
   assert.deepEqual(opened.more.slice(-base.more.slice(1).length),base.more.slice(1));
 });
@@ -516,7 +516,7 @@ test('페이지 경계에서 지난 행을 다시 포맷하지 않고 화면 안
   const page=view.lines();
   assert.equal(labels,12);
   assert.equal(chargeReads,12);
-  assert.ok(page.some(([kind,text])=>kind==='say'&&text.startsWith('구매 12 ·')));
+  assert.ok(page.some(([kind,text])=>kind==='say'&&text.startsWith('구매 12,')));
   assert.ok(page.some(([kind,text])=>kind==='note'&&text.includes('2 / 3쪽')));
   view.handle('card-next');
   assert.ok(view.lines().some(([kind,text])=>kind==='say'&&text.includes('다른 명세')));
@@ -557,7 +557,7 @@ test('이미 제외한 중복 수만으로 자료를 다시 고르도록 안내�
   const {view}=screen({status:async()=>data});
   await view.handle('card-open');
   const notes=view.lines().filter(([kind])=>kind==='note').map(x=>x[1]);
-  assert.ok(notes.some(text=>text.includes('중복 명세 1·영수증 1건')));
+  assert.ok(notes.some(text=>text.includes('겹친 명세 1건, 겹친 영수증 1건')));
   assert.equal(notes.some(text=>text.includes('자료 비우기')||text.includes('카드사에 확인')),false);
 });
 
@@ -594,7 +594,7 @@ test('환불 안내는 다른 쪽에 있는 주문을 현재 페이지의 구매
       }else{
         assert.equal(firstGuide,note);
         assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('환불 확인 구매')&&s.includes('환불 통보액 7,000원')));
-        assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('[미대조·명세]')&&s.includes('3,000원')));
+        assert.ok(lines.some(([k,s])=>k==='say'&&s.includes('[미대조, 명세]')&&s.includes('3,000원')));
       }
     }
   };

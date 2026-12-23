@@ -195,7 +195,7 @@ function parseAgyUsage(text){
     const left=b?clampNumber(b.remaining_fraction,0,1):null;
     return left===null?null:{usedPercent:Math.round((1-left)*1000)/10,resetsAt:left===1?null:isoOrNull(b.reset_time)};
   };
-  const name=group=>/claude/i.test(group?.name||'')&&/gpt/i.test(group?.name||'')?'Claude·GPT 모델':cleanText(group?.name,40)||'다른 모델';
+  const name=group=>/claude/i.test(group?.name||'')&&/gpt/i.test(group?.name||'')?'Claude와 GPT 모델':cleanText(group?.name,40)||'다른 모델';
   const main=groups.find(g=>/gemini/i.test(g?.name||''))||groups[0];
   const models=groups.filter(g=>g!==main).slice(0,4).map(g=>{const w=bucket(g,'weekly');return w?{name:name(g),...w}:null;}).filter(Boolean);
   return {session:bucket(main,'5h'),weekly:bucket(main,'weekly'),models};

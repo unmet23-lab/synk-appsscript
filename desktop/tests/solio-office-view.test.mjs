@@ -11,7 +11,7 @@ const HOUR = 36e5;
 const MARK = '비밀목록';
 const GUARD = { on: true, time: '23:00', lv: 0, next: NOW + 2 * HOUR, last: NOW - 22 * HOUR };
 const GRANT = { ok: true, known: true, open: true, on: true, level: 2, top: 2, lastAt: new Date(NOW - 60e3).toISOString(), next: new Date(NOW + HOUR).toISOString() };
-const tally = () => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: 1, fine: 2 }, failedSrc: [] });
+const tally = () => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { now: 1, fine: 2 }, failedSrc: [] });
 const DEV = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, {
   job: `${MARK} ${b} 봇의 자세한 소개`, reads: [`${MARK} 읽는 칸`], sees: `${MARK} 보는 곳`, lv: [`${MARK} 하에서 하는 일`, `${MARK} 중에서 하는 일`, `${MARK} 상에서 하는 일`],
   caps: [{ name: `${MARK}기능 ${b}`, when: [`${MARK} 하 때`, `${MARK} 중 때`, `${MARK} 상 때`], where: `${MARK} 자리` }, { name: `${MARK}기능 둘 ${b}`, when: `${MARK} 늘 때`, where: '' }],
@@ -373,7 +373,7 @@ test('다시 그릴 때: 제자리의 목록 줄은 떼었다 붙이지 않아 �
   row.focus();
   let blurs = 0;
   row.addEventListener('blur', () => blurs++);
-  m.view.render(officeScene({ tally: { ...tally(), total: { listed: 3, fine: 2 } }, guard: GUARD, grant: GRANT, dev: DEV, ui: { sel: 'guest' }, now: NOW, tz: -540 }));
+  m.view.render(officeScene({ tally: { ...tally(), total: { now: 3, fine: 2 } }, guard: GUARD, grant: GRANT, dev: DEV, ui: { sel: 'guest' }, now: NOW, tz: -540 }));
   assert.equal(blurs, 0, '목록이 바뀌어도 제자리 줄의 초점은 풀리지 않는다');
   assert.ok(m.document.activeElement === row, '초점이 그 줄에 그대로 있다');
   const calls = [];

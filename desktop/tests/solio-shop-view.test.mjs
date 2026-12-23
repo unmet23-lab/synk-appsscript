@@ -17,7 +17,7 @@ test('정본의 칸은 네 묶음 가운데 꼭 하나에 한 번씩 든다', ()
   const all = SHOP_INFO.flatMap(s => s.fields);
   assert.deepEqual([...all].sort(), [...canonFieldPaths()].sort());
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), [...SHOP_INFO.map(s => s.key), 'found', 'bots', 'calls', 'plan', 'hand', 'order', 'review']);
+  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), ['order', 'money', ...SHOP_INFO.map(s => s.key), 'found', 'bots', 'calls', 'plan', 'hand', 'review']);
 });
 
 test('적힌 칸은 이름과 글로 서고, 빈 칸은 한 줄로 모으며, 고치기는 첫 빈 칸을 연다', () => {
@@ -75,15 +75,23 @@ test('모은 자료는 종류마다 수를 말하고, 꺼져 있으면 켜는 �
   assert.equal(sec(buildShop({ canon: FILLED, now: NOW, collect: { state: 'failed', snap: null } }), 'found').say, SHOP_TEXT.foundFail);
 });
 
-test('일하는 순서는 저장한 순서의 이름과 업무 폴더 연결을 말한다', () => {
-  const ready = sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'ready', data: { source: 'C:/업무', recipes: [{ id: 'r', name: '공방 하루 마감', kinds: ['lead', 'tax', 'zzz'] }] } } }), 'order');
-  assert.deepEqual(ready.rows.map(r => [r.label, r.text]), [['공방 하루 마감', '놓친 매출, 정산'], ['업무 폴더', '연결됨']]);
-  assert.equal(ready.act.arg, 'ops');
-  const none = sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'ready', data: { source: '', recipes: [] } } }), 'order');
-  assert.equal(none.say, SHOP_TEXT.orderNone);
-  assert.deepEqual(none.rows.map(r => r.text), ['아직 연결하지 않음']);
+test('가게 업무는 진행 중인 주문의 수와 업무 폴더 연결을 말하고, 열기와 새 견적을 나란히 둔다. 적은 주문이 없으면 무엇을 하는 곳인지 한 줄로 말한다', () => {
+  const at = (data, state = 'ready') => sec(buildShop({ canon: FILLED, now: NOW, ops: { state, data } }), 'order');
+  const busy = at({ source: '업무', orders: 3, recipes: [{ id: 'r', name: '공방 하루 마감', kinds: ['lead'] }] });
+  assert.deepEqual([busy.say, busy.rows.map(r => [r.label, r.text])], ['', [['진행 중인 주문', '3건'], ['업무 폴더', '연결됨']]]);
+  assert.deepEqual([busy.act.arg, busy.also.arg, busy.also.label], ['work', 'work:new', '새 견적']);
+  for (const orders of [0, null, undefined, -1, 1.5, '3']) {
+    const none = at({ source: '', orders, recipes: [] });
+    assert.deepEqual([none.say, none.rows.map(r => r.text)], [SHOP_TEXT.orderNone, ['아직 연결하지 않음']], String(orders));
+  }
   assert.equal(sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'none' } }), 'order'), undefined);
-  assert.equal(sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'failed', data: null } }), 'order').say, SHOP_TEXT.orderFail);
+  assert.equal(at(null, 'failed').say, SHOP_TEXT.orderFail);
+  // 메일로 온 문의는 견적 비서가 맡는다. 그 창을 열 수 있는 PC에서만 줄이 선다
+  const mail = sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'ready', data: { source: '', orders: 2 }, mail: true } }), 'order').rows.find(r => r.k === 'mail');
+  assert.deepEqual([mail.label, mail.go.arg, mail.go.name, busy.rows.some(r => r.k === 'mail')], ['메일로 온 문의', 'estimate', '견적 비서 열기', false]);
+  for (const state of ['loading', 'failed']) assert.deepEqual(sec(buildShop({ canon: FILLED, now: NOW, ops: { state, data: null, mail: true } }), 'order').rows.map(r => r.go?.arg), ['estimate'], '가게 업무를 읽지 못한 날에도 견적 비서는 열 수 있다');
+  // 날마다 하는 일이라 내 가게의 맨 위에 선다
+  assert.equal(buildShop({ canon: FILLED, now: NOW, ops: { state: 'ready', data: { source: '', orders: 0 } } }).secs[0].key, 'order');
 });
 
 test('AI 심사는 마지막 심사의 때와 남은 일의 수를 말하고, 심사하지 않았으면 무엇을 하는 곳인지 말한다', () => {
@@ -119,12 +127,12 @@ const full = () => buildShop({ canon: FILLED, now: NOW, can: { motif: true }, op
 test('단추는 모두 장면의 열쇠로만 서고, 누르면 그 열쇠를 보낸다', () => {
   const { host, sent, view } = mount(), s = full();
   view.render(s);
-  const want = [...s.secs.map(x => x.act.arg), ...s.more.rows.map(r => 'room:' + r.key)];
+  const want = [...s.secs.flatMap(x => [x.also, x.act].filter(Boolean).map(a => a.arg)), ...s.more.rows.map(r => 'room:' + r.key)];
   const btns = [...host.querySelectorAll('[data-sh]')];
   assert.deepEqual(btns.map(b => b.dataset.sh), want);
   for (const b of btns) b.click();
   assert.deepEqual(sent, want);
-  assert.deepEqual([...host.querySelectorAll('[data-sh-nav]')].map(b => b.textContent), ['하는 일', '손님', '상품과 가격', '브랜드', '일하는 순서', 'AI 심사']);
+  assert.deepEqual([...host.querySelectorAll('[data-sh-nav]')].map(b => b.textContent), ['가게 업무', '하는 일', '손님', '상품과 가격', '브랜드', 'AI 심사']);
 });
 
 test('같은 장면이면 다시 그리지 않고, 바뀌면 초점을 그 단추로 되돌린다', () => {
@@ -133,7 +141,7 @@ test('같은 장면이면 다시 그리지 않고, 바뀌면 초점을 그 단�
   const first = host.querySelector('[data-sec]');
   view.render(full());
   assert.ok(host.querySelector('[data-sec]') === first);
-  const ops = [...host.querySelectorAll('[data-sh]')].find(b => b.dataset.sh === 'ops');
+  const ops = [...host.querySelectorAll('[data-sh]')].find(b => b.dataset.sh === 'work');
   ops.focus();
   // 다른 구역만 바뀌면 이 구역은 그대로 서 있고 초점도 움직이지 않는다
   view.render({ ...s, secs: s.secs.map(x => (x.key === 'review' ? { ...x, say: '바뀜' } : x)) });
@@ -141,7 +149,7 @@ test('같은 장면이면 다시 그리지 않고, 바뀌면 초점을 그 단�
   // 이 구역이 바뀌면 새로 지은 같은 단추로 되돌린다
   view.render({ ...s, secs: s.secs.map(x => (x.key === 'order' ? { ...x, say: '바뀜' } : x)) });
   assert.ok(doc.activeElement !== ops);
-  assert.equal(doc.activeElement.dataset.sh, 'ops');
+  assert.equal(doc.activeElement.dataset.sh, 'work');
 });
 
 test('같은 단추가 두 구역에 서도 초점은 있던 구역으로 돌아오고, 누른 단추가 바뀌면 그 구역의 첫 칸이나 단추로 간다(카본 A5)', () => {
@@ -224,15 +232,15 @@ test('차례를 누르면 그 차례가 지금 자리가 된다', () => {
   const { host, sent, view } = mount();
   view.render(full());
   const on = () => [...host.querySelectorAll('[data-sh-nav][aria-current="true"]')].map(b => b.dataset.shNav);
-  assert.deepEqual(on(), ['work']);
+  assert.deepEqual(on(), ['order']);
   [...host.querySelectorAll('[data-sh-nav]')].find(b => b.dataset.shNav === 'review').click();
   assert.deepEqual(on(), ['review']);
   assert.deepEqual(sent, []);
 });
 
-test('일하는 순서 칸은 읽는 중과 못 읽음도 같은 이름으로 말하고, 내 가게 CSS는 상태 글 위 여백과 움직임 줄이기를 지킨다(카본 판 2 C2, C3, C4)', () => {
-  assert.equal(sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'loading' } }), 'order').say, '일하는 순서를 읽는 중입니다.');
-  assert.equal(sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'failed' } }), 'order').say, '일하는 순서를 읽지 못했습니다.');
+test('가게 업무 칸은 읽는 중과 못 읽음도 같은 이름으로 말하고, 내 가게 CSS는 상태 글 위 여백과 움직임 줄이기를 지킨다(카본 판 2 C2, C3, C4)', () => {
+  assert.equal(sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'loading' } }), 'order').say, '가게 업무를 읽는 중입니다.');
+  assert.equal(sec(buildShop({ canon: FILLED, now: NOW, ops: { state: 'failed' } }), 'order').say, '가게 업무를 읽지 못했습니다.');
   const css = fs.readFileSync(new URL('../renderer/solio-places.css', import.meta.url), 'utf8');
   assert.ok(css.includes('#portal-entry .sh :where(h1,h2,p,dl,dd,ul){margin:0}'), '판 안의 여백 지우기가 상태 글의 위 여백을 이기지 않는다');
   assert.ok(css.includes('#portal-entry .sh-state+.sh-act{margin-top:16px}'));
@@ -281,7 +289,7 @@ test('제목과 시각은 빈칸 하나로 떨어져 읽히고, 탭을 오가 �
   assert.equal(host.querySelectorAll('h2').length, 2, '같은 장면은 다시 그리지 않는다');
 });
 
-test('일하는 순서 줄은 업무 종류가 길어도 이름 칸이 남고, 좁은 창에서는 종류를 이름 아래로 내린다(판 2 최종 검수 후속 F1)', () => {
+test('가게 업무 줄은 오른쪽 글이 길어도 이름 칸이 남고, 좁은 창에서는 그 글을 이름 아래로 내린다(판 2 최종 검수 후속 F1)', () => {
   const css = fs.readFileSync(new URL('../renderer/solio-places.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(css.includes('#portal-entry .sh-sec:is([data-sec="found"],[data-sec="order"]) .sh-dl>div{grid-template-columns:minmax(min(50%,12em),1fr) minmax(0,auto)}'), '오른쪽 칸이 글 폭까지 먼저 자라 이름 칸을 0으로 만들지 않는다');
   const narrow = css.slice(css.indexOf('@media (max-width:700px){'), css.indexOf('\n}\n', css.indexOf('@media (max-width:700px){')));
@@ -305,11 +313,11 @@ const planState = () => ({
 const planScene = (ui = {}, back = '') => { const s = planSection(planState(), PLAN_WORK, ui, PLAN_NOW); if (s?.card) s.card.back = back; return s; };
 const ORDER = { state: 'ready', data: { source: '', recipes: [] } };
 
-test('요금제 구역은 솔리오가 쓰는 것 묶음에서 일하는 순서 앞에 서고, 다른 열쇠의 장면은 받지 않으며, 보이기는 선 구역에만 싣는다', () => {
+test('요금제 구역은 솔리오가 쓰는 것 묶음에서 AI 심사 앞에 서고, 다른 열쇠의 장면은 받지 않으며, 보이기는 선 구역에만 싣는다', () => {
   const s = buildShop({ canon: FILLED, now: NOW, ops: ORDER, plan: planScene(), reveal: { key: 'plan', seq: 1, at: 5 } });
   const keys = s.secs.map(x => x.key);
-  assert.ok(keys.includes('plan') && keys.indexOf('plan') < keys.indexOf('order'), keys.join());
-  assert.deepEqual(s.nav.find(g => g.title === '솔리오가 쓰는 것').items.map(i => i.key).slice(0, 2), ['plan', 'order']);
+  assert.ok(keys.includes('plan') && keys.indexOf('plan') < keys.indexOf('review'), keys.join());
+  assert.deepEqual(s.nav.find(g => g.title === '솔리오가 쓰는 것').items.map(i => i.key).slice(0, 2), ['plan', 'review']);
   assert.deepEqual(s.reveal, { key: 'plan', seq: 1 }, '시각 같은 조종기의 칸은 싣지 않는다');
   const other = buildShop({ canon: FILLED, now: NOW, plan: { ...planScene(), key: 'bots' }, reveal: { key: 'plan', seq: 2 } });
   assert.equal(other.secs.some(x => x.title === planScene().title), false);
@@ -665,4 +673,13 @@ test('[1218 화면 Fable F3] 차례를 눌러 부드럽게 구르는 동안은 �
     t.fn();
     assert.deepEqual(on(), [keys[1]], '움직이지 않은 채 시간이 지나면 지금 자리로 센다');
   } finally { Date.now = real; view.dispose(); pr.getBoundingClientRect = rect; }
+});
+
+test('가게 돈: 매출 관리를 열 수 있는 계정에서만 서고, 눌러서 바로 그 창을 연다', () => {
+  const of = revenue => sec(buildShop({ canon: FILLED, now: NOW, can: { revenue } }), 'money');
+  assert.equal(of(false), undefined);
+  const m = of(true);
+  assert.deepEqual([m.title, m.act.arg, m.act.label, m.act.name, m.also], ['가게 돈', 'revenue', '열기', '매출 관리 열기', undefined]);
+  // 날마다 하는 일이라 가게 업무 바로 다음, 내 가게 정보보다 앞에 선다
+  assert.deepEqual(buildShop({ canon: FILLED, now: NOW, can: { revenue: true }, ops: { state: 'ready', data: { source: '', recipes: [] } } }).secs.slice(0, 3).map(x => x.key), ['order', 'money', SHOP_INFO[0].key]);
 });

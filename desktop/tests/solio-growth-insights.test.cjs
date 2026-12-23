@@ -31,6 +31,35 @@ test('재주문 간격은 납품일을 중복 제거하고 주문 중에는 추�
   assert.equal(read().growth.week.actions.filter(a=>a.section==='고객').length,1);
   insert('2026-12-25');assert.equal(read().growth.people[0].next,null);
 });
+test('하루에 여러 건을 맡긴 손님은 주문이 줄었다고 하지 않는다',()=>{
+  const {insert,read}=fixture(),done=d=>insert(d,{done:d,delivered:true,paid:50000});
+  for(const d of ['2026-11-02','2026-11-12','2026-12-20'])done(d);
+  const p=()=>read().growth.people[0];
+  assert.deepEqual([p().slow,p().alerts],[{was:2,now:1},['최근 30일 주문이 2건에서 1건으로 줄어듦']]);
+  assert.match(p().call.why,/그 앞 30일보다 줄었습니다/);
+  done('2026-12-20');done('2026-12-20');
+  assert.deepEqual([p().count,p().slow,p().alerts,p().call],[5,null,[],null]);
+});
+test('뜸해졌다는 말은 주문한 날과 건수가 모두 절반 아래로 줄었을 때만, 실제 건수로 한다',()=>{
+  // 앞 30일과 최근 30일에 주문한 날(0~4일, 두 기간의 양 끝 날도 넣는다)과 하루 건수(1~3건)를 모두 곱해 본다
+  const before=['2026-10-25','2026-11-23','2026-11-05','2026-11-14'],lately=['2026-11-24','2026-12-23','2026-12-05','2026-12-14'];
+  let told=0;
+  for(let a=0;a<=4;a++)for(let x=1;x<=3;x++)for(let b=0;b<=4;b++)for(let y=1;y<=3;y++){
+    if(!a&&x>1||!b&&y>1||!a&&!b)continue;
+    const {insert,read}=fixture();
+    for(const d of before.slice(0,a))for(let i=0;i<x;i++)insert(d,{done:d,delivered:true,paid:50000});
+    for(const d of lately.slice(0,b))for(let i=0;i<y;i++)insert(d,{done:d,delivered:true,paid:50000});
+    const said=read().growth.people[0].alerts.filter(t=>t.startsWith('최근 30일')),less=a>=2&&b*2<=a&&b*y*2<=a*x;
+    assert.deepEqual(said,less?['최근 30일 주문이 '+a*x+'건에서 '+b*y+'건으로 줄어듦']:[],[a,x,b,y].join());
+    told+=less;
+  }
+  assert.ok(told>20);
+});
+test('줄어든 만큼은 주문한 날이 아니라 주문 건수로 적는다',()=>{
+  const {insert,read}=fixture();
+  for(const d of ['2026-11-02','2026-11-02','2026-11-02','2026-11-12','2026-11-12','2026-11-12','2026-12-20'])insert(d,{done:d,delivered:true,paid:50000});
+  assert.deepEqual(read().growth.people[0].alerts,['최근 30일 주문이 6건에서 1건으로 줄어듦']);
+});
 test('작업비와 수정 시간, 월 고정비를 중복 계산하지 않고 목표 건수를 올림한다',()=>{
   const {insert,read,act}=fixture();
   const done='2026-12-17',key=insert(done,{done,delivered:true,paid:50000});
@@ -42,6 +71,15 @@ test('작업비와 수정 시간, 월 고정비를 중복 계산하지 않고 �
   assert.equal(g.goal.explicit,null);assert.equal(g.goal.unit,24000);
   assert.throws(()=>act({...key,op:'cost',material:0,minutes:0,revision:0,hour:null,extra:0}));
   act({op:'goal',fixed:0,net:10000,unit:null});assert.equal(read().growth.goal.needed,0);
+});
+test('목표는 달마다 새로 정하고, 달이 바뀌면 지난번에 적은 값을 함께 준다',()=>{
+  const {read,act,ctx}=fixture();
+  assert.deepEqual([read().growth.goal,read().growth.before],[null,null]);
+  act({op:'goal',fixed:300000,net:900000,unit:null});
+  assert.equal(read().growth.goal.net,900000);assert.equal(read().growth.before,null);
+  ctx.today='2027-01-02';
+  assert.equal(read().growth.goal,null);
+  assert.deepEqual(read().growth.before,{net:900000,fixed:300000,unit:null});
 });
 test('제작 한도와 휴무일을 반영하고 예약 확정한 작업에 재료와 잔금을 연결한다',()=>{
   const {data,ctx,insert,act,read}=fixture();
@@ -79,6 +117,10 @@ test('반복 지출과 중복 결제 후보는 처리한 지출만 보고 주간
   const g=read().growth;
   assert.equal(g.plans[0].series,2);assert.equal(g.plans[0].count,3);
   assert.deepEqual(g.plans[0].duplicate,['2026-12']);assert.equal(g.week.last.received,29000);
+  // 다달이 나간다는 말은 잇달아 두 달 넘게 낸 것에만 쓴다
+  const say=dates=>{daily.finance.events=dates.map((date,i)=>({date,id:'q'+i,amount:12000,kind:'지출',title:'재료비',actual:true}));return read().growth.week.actions.filter(a=>a.section==='고정비').map(a=>a.text);},before=daily.finance.events;
+  assert.deepEqual([['2026-11-05','2026-12-05'],['2026-12-02','2026-12-19'],['2025-12-02','2025-12-19'],['2026-10-05','2026-12-05']].map(say),[['다달이 나가는 재료비 아직 필요한지 보기'],['12월에 두 번 이상 나간 재료비 확인하기'],['2025년 12월에 두 번 이상 나간 재료비 확인하기'],[]]);
+  daily.finance.events=before;
   act({op:'usage',id:'p2',usage:'미사용'});assert.equal(read().growth.plans[0].usage,'미사용');
   daily.finance.events[3].actual=true;
   assert.equal(read().growth.plans[0].usage,'미사용');

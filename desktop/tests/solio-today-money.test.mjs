@@ -67,7 +67,7 @@ const CARD = (more = {}) => ({ id: 'sales-balance-park', kind: 'balance', title:
   detail: '건번호 K01\n확정 견적 2판 (2026-12-06)\n확정 합계 600,000원\n환불과 취소를 뺀 입금액 300,000원 (1건 대조)\n잔금 300,000원', draft: '박지훈님, 안녕하세요. 남은 금액 300,000원을 확인해 주세요.', ...more });
 const listed = (m, cards) => { const { items } = fromOps({ cards }); return fromMoney(m, { cards, items }); };
 
-test('같은 건을 사업 점검이 이미 세웠으면 한 줄로 합치고 그 줄에 기한과 받았어요를 더한다', () => {
+test('같은 건을 가게 업무가 이미 세웠으면 한 줄로 합치고 그 줄에 기한과 받았어요를 더한다', () => {
   const r = listed(money({ due: [due()] }), [CARD()]);
   assert.deepEqual(r.rows, []);
   assert.equal(r.items.length, 1);
@@ -91,7 +91,7 @@ test('부가세 자료: 겹쳐 보이는 영수증이 있으면 쓴 돈을 지�
   assert.deepEqual(validateItem(row), []);
 });
 
-test('사업 점검에 다 받은 것으로 나오는 건은 재촉하는 글을 짓지 않고 받은 돈부터 적게 한다', () => {
+test('가게 업무에 다 받은 것으로 나오는 건은 재촉하는 글을 짓지 않고 받은 돈부터 적게 한다', () => {
   const paid = CARD({ title: '박지훈님 정산 확인', blocked: true, draft: '', detail: '건번호 K01\n확정 견적 2판\n확정 합계 600,000원\n환불과 취소를 뺀 입금액 600,000원 (1건 대조)\n잔금 0원' });
   const { rows } = listed(money({ due: [due()] }), [paid]);
   assert.equal(rows[0].detail.draft, null);
@@ -140,7 +140,7 @@ test('빈 장부와 읽지 못한 장부는 줄을 세우지 않는다', () => {
     ['none', 'ready', 'loading', 'failed', 'partial', 'partial', 'partial', 'ready']);
 });
 
-test('사업 점검을 쓰지 않아도 매출 장부만으로 돈 줄이 서고, 하나를 못 읽으면 읽은 줄은 그대로 선다', () => {
+test('가게 업무를 쓰지 않아도 매출 장부만으로 돈 줄이 서고, 하나를 못 읽으면 읽은 줄은 그대로 선다', () => {
   const NOW = Date.parse('2026-12-16T09:00:00+09:00');
   const ids = ops => { const s = buildTodayModel({ ops, now: NOW }).scene; return [...s.bands.now.rows, ...s.bands.week.rows].map(r => r.id); };
   assert.deepEqual(ids({ data: null, money: money({ due: [due()] }), state: 'ready' }), ['ops:money-due-K01']);
@@ -197,7 +197,7 @@ test('그사이 장부가 바뀌었으면 적지 않고 까닭을 그 줄에 말
   assert.equal((await h.call('snapshot')).entries.filter(e => e.type === '입금').length, 1);
 });
 
-test('사업 점검 카드와 합쳐진 줄에서 받았어요를 누르면 장부에 적고 그 줄도 접으며, 되돌리면 둘 다 돌아온다', async t => {
+test('가게 업무 카드와 합쳐진 줄에서 받았어요를 누르면 장부에 적고 그 줄도 접으며, 되돌리면 둘 다 돌아온다', async t => {
   const h = desk(t);
   assert.ok((await h.call('add', { entry: { id: 'S01', ref: 'K01', type: '매출', amount: '300000', date: '2026-12-01', due: '2026-12-13', dept: '촬영', currency: 'KRW' } })).ok);
   h.snap = await h.call('today');
@@ -229,7 +229,7 @@ test('잔금이 다섯 건이면 오래된 셋부터 서고, 셋을 보내면 �
   assert.deepEqual(h.marks(), [id(3), id(4), id(5)], '보낸 셋만 끝낸 표시로 남아 앱을 다시 켜도 서지 않는다');
 });
 
-test('입금 기록을 모르거나 더 받은 것으로 나오는 사업 점검 카드도 같은 건이라 두 줄로 서지 않는다', () => {
+test('입금 기록을 모르거나 더 받은 것으로 나오는 가게 업무 카드도 같은 건이라 두 줄로 서지 않는다', () => {
   const unknown = CARD({ detail: '건번호 K01\n확정 견적 2판 (2026-12-06)\n확정 합계 600,000원\n이 건의 입금 기록을 확인하지 못했습니다.', draft: '', choices: [{ id: 'noPayment', label: '입금이 없었음을 확인' }] });
   const r = listed(money({ due: [due()] }), [unknown]);
   assert.deepEqual([r.rows.length, r.items.length], [0, 1]);
@@ -290,7 +290,7 @@ test('거래가 겹쳐 적힌 잔금은 재촉 글과 받았어요 없이 매출
   assert.match(fromMoney(money({ due: [due({ doubt: 'reopened' })] })).rows[0].line, /깎아 준 것인지/);
 });
 
-test('돌려준 돈을 정하지 않은 잔금은 장부에 남은 돈 전부를 보이고, 여기서 적을 수 없는 건은 사업 점검에 다 받았다고 나와도 장부에 적으라고 하지 않는다', () => {
+test('돌려준 돈을 정하지 않은 잔금은 장부에 남은 돈 전부를 보이고, 여기서 적을 수 없는 건은 가게 업무에 다 받았다고 나와도 장부에 적으라고 하지 않는다', () => {
   const [row] = fromMoney(money({ due: [due({ doubt: 'reopened', amount: '200000', left: '300000' })] })).rows;
   assert.deepEqual(row.detail.table[0], ['장부에 남은 돈', '300,000원']);
   const paid = CARD({ title: '박지훈님 정산 확인', blocked: true, draft: '', detail: '건번호 K01\n확정 합계 600,000원\n환불과 취소를 뺀 입금액 600,000원 (1건 대조)\n잔금 0원' });
@@ -325,7 +325,7 @@ test('읽지 못한 매출 파일이 있으면 그 줄 하나만 서서 무엇�
   assert.deepEqual(validateItem(rows[0]), []);
 });
 
-test('장부에 다 받은 것으로 적힌 건은 사업 점검의 잔금 안내를 내리고, 금액이 다르거나 변경 견적이 함께 들었으면 쪽글로 알린다', () => {
+test('장부에 다 받은 것으로 적힌 건은 가게 업무의 잔금 안내를 내리고, 금액이 다르거나 변경 견적이 함께 들었으면 쪽글로 알린다', () => {
   assert.deepEqual(listed(money({ paid: [{ ref: 'K01', amount: '600000' }] }), [CARD()]).items, []);
   const other = listed(money({ paid: [{ ref: 'K01', amount: '300000' }] }), [CARD()]).items[0];
   assert.match(other.detail.note, /300,000원을 다 받은 것으로 적혀 있습니다/);

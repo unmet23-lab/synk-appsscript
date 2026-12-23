@@ -101,7 +101,7 @@ test('폐기와 수정 요청, 기한 경과, 수금 증가, 자리 선점에는
   const three=reply((await run('issue',{...initial,...id,price:800000,amend:true,replace:true})).link);
   await daily('deposit',{...id,amount:900000,due:''});
   const prior=structuredClone(doc);
-  await assert.rejects(run('accept',three),/받은 금액/);
+  await assert.rejects(run('accept',three),/더 받았습니다/);
   assert.deepEqual(doc,prior);
   await run('remove',{...three,discard:true});
   assert.equal(state().orders[0].date,initial.date);
@@ -148,6 +148,11 @@ test('묶음은 상품에만 급행료와 재료를 계산하고 링크와 준�
   assert.match(production(ctx,state().orders).profit,/인화 × 2/);
   ctx.tables.재고[0].단위='묶음';
   assert.equal(advisor.purchase(ctx,state()).total,null);assert.equal(advisor.purchase(ctx,state()).draft,'');
+  // 재료표는 L, 재고표는 ml로 적은 아주 적은 양도 0L로 말하지 않는다
+  ctx.tables.원가=['촬영','인화'].map(메뉴=>({메뉴,재료:'향료',사용수량:'0.001',매입수량:'1',매입금액:'500',단위:'L'}));
+  ctx.tables.재고=[{재료:'향료',현재고:'0.5',단위:'ml'}];
+  const [scent]=advisor.purchase(ctx,state()).items;
+  assert.deepEqual([scent.need,scent.have,scent.short,scent.buy],['0.003L','0.5ml','2.5ml','1L']);
 });
 test('변경 해석은 명시한 항목만 제안하고 추가 수정비는 승인한 회차와 중복하지 않는다',async()=>{
   const {run,book,daily,state}=shop(),id=await book({count:2});
@@ -201,6 +206,14 @@ test('다음 달 가격은 실제 입력한 단독 상품 원가와 수주 표�
     data.daily.records[id]={version:1,delivered:true,done:today,expense:{total:50000}};
   }
   assert.match(advisor.pricing(ctx,data).lines[0],/105,000원/);
+  // 원 단위로 올린 원가가 아니라 실제로 든 돈으로 손해인지 본다
+  const spend=total=>{for(const r of Object.values(data.daily.records))r.expense={total};const [x]=advisor.pricing(ctx,data).items;return [x.tone,x.action.split('. ')[0]];};
+  for(const o of data.orders)Object.assign(o,{count:3,amount:300000});
+  assert.notEqual(spend(299999)[1],'팔수록 손해입니다','세 개에 1원이라도 남으면 손해가 아니다');
+  assert.deepEqual(spend(300000),['bad','지금 가격으로는 남는 것이 없습니다']);
+  assert.deepEqual(spend(300001),['bad','팔수록 손해입니다']);
+  for(const o of data.orders)Object.assign(o,{count:1,amount:100000});
+  spend(50000);
   delete data.daily.records['2'].expense;
   assert.match(advisor.pricing(ctx,data).lines[0],/더 모은/);
   assert.equal(orders.catalog(ctx)[0].price,100000);

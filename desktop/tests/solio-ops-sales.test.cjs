@@ -198,6 +198,42 @@ test('메일 재연락을 처리한 다음 날에는 동의 확인을 다시 요
   const card = one('lead',tables,{ mailProof });
   const skip = choice(card, 'skip');
   assert.match(one('lead',tables,{ mailProof, state:skip, today:'2026-12-15' }).detail,/새로 처리할 건은 없/);
+  // 다시 연락하지 않기로 했거나, 손님이 마다했거나, 이미 한 번 더 연락한 대화는 견적을 맡은 주문에도 알린다
+  const hushed=(rows,extra)=>{const c={...base,tables:{문의:rows},mailProof,...extra};build(c);return c.loneAll?['모두']:[...c.hush||[],...[...c.lone||[]].map(ref=>ref+' 모름')];};
+  assert.deepEqual(hushed(tables.문의),['K1'],'다시 연락해도 되는지 모르는 메일 대화는 재촉하지 않는다');
+  assert.deepEqual(hushed(tables.문의.map(r=>({...r,날짜:'2026-12-12'}))),['K1'],'아직 물을 때가 아니어도 모르는 것은 모르는 것이다');
+  assert.deepEqual(hushed(tables.문의,{state:choice(card,'consent')}),[],'확인하면 풀린다');
+  assert.deepEqual(hushed(tables.문의,{state:choice(card,'consent'),today:'2026-12-15'}),['K1'],'확인은 그날 하루만이다');
+  assert.deepEqual(hushed(tables.문의.map((r,i)=>i?r:{...r,동의:'예'})),[]);
+  assert.deepEqual(hushed(tables.문의.map((r,i)=>i?r:{...r,고객:'다른 이름'})),['K1 모름'],'자료가 어긋나 문의 줄이 서지 않는 대화는 주문이 직접 말한다');
+  assert.deepEqual(hushed([...tables.문의,{...inquiry,문의번호:'M9',건번호:''}]),['모두'],'문의 표를 읽지 못하면 어느 대화에도 문의 줄이 서지 않는다');
+  // 이미 한 번 더 연락했는지는 마지막 글 하나가 아니라 손님의 말 뒤에 보낸 글 모두에서 본다
+  const ok=tables.문의.map((r,i)=>i?r:{...r,동의:'예'}),out=(n,날짜,내용)=>({...answer,문의번호:'N'+n,날짜,내용});
+  assert.deepEqual(hushed([...ok,out(1,'2026-12-10','보내드린 머그컵 견적을 확인하셨을까요?'),out(2,'2026-12-11','시안도 첨부합니다.')]),['K1']);
+  assert.deepEqual(hushed([...ok,out(1,'2026-12-10','보내드린 머그컵 견적을 확인하셨을까요?'),{...inquiry,문의번호:'N3',날짜:'2026-12-11',내용:'다음 주에 답할게요.'},out(4,'2026-12-11','네, 기다리겠습니다.')]),[],'손님이 답한 뒤에는 새로 센다');
+  for(const said of ['확인하고 다시 연락드리겠습니다.','궁금한 점이 있으시면 다시 연락 주세요.','언제든 다시 연락해 주세요.','다시 연락 부탁드립니다.','재고를 확인한 뒤 다시 연락드리도록 하겠습니다.',
+    '시안이 나오면 다시 연락드려도 될까요?','가격을 확인해서 다시 연락드립니다.','다음 주에 다시 연락드릴게요.','확인 후 바로 다시 한번 연락드려요.',
+    '예약 변경은 이 번호로 다시 연락하시면 됩니다.','궁금하시면 언제든 다시 연락하셔도 됩니다.','변경은 하루 전까지 다시 연락 가능합니다.','언제 다시 연락드리는 게 편하실까요?'])
+    assert.deepEqual(hushed([...ok,out(1,'2026-12-10',said)]),[],said+' 은 재촉한 글이 아니다');
+  for(const said of ['견적 건으로 다시 연락드립니다.','다시 한번 연락드려요.','한 번 더 연락드립니다.','안녕하세요. 답이 없으셔서 다시 연락드렸습니다.','다시 연락드린 이유는 보내드린 견적 때문입니다.','다시 한번 연락 남깁니다.','시안은 확인한 뒤 다시 연락드리겠습니다. 보내드린 견적 건으로 한 번 더 연락드립니다.'])assert.deepEqual(hushed([...ok,out(1,'2026-12-10',said)]),['K1'],said);
+  // 「다시 연락드립니다」로 시작해도, 그날 덧붙였거나 고쳐 알렸거나 손님의 말에 답한 글이면 재촉이 아니다. 말없이 빠지지 않게 한 번 더 연락할 때를 알린다
+  const asked=(n,날짜,내용)=>({...inquiry,문의번호:'Q'+n,날짜,내용}),again='다시 연락드립니다. 네, 가능합니다.';
+  for(const [why,rows] of [['보낸 날 덧붙인 글',[out(1,'2026-12-09','참고하실 사진을 빠뜨려서 한 번 더 연락드려요.')]],['보낸 날 덧붙인 글',[out(1,'2026-12-09','위치도 알려 드리려고 다시 연락드립니다.')]],
+    ['고쳐 알린 글',[out(1,'2026-12-10','날짜가 잘못 적혀 다시 연락드립니다.')]],['물은 것에 답한 글',[asked(1,'2026-12-10','주차 되나요?'),out(2,'2026-12-10',again)]],['물은 것에 이튿날 답한 글',[asked(1,'2026-12-10','주차 되나요?'),out(2,'2026-12-11',again)]],
+    ['알려 준 것에 답한 글',[asked(1,'2026-12-10','네, 4명이에요.'),out(2,'2026-12-11',again)]],['확인해서 알려 드린 글',[asked(1,'2026-12-09','주차 되나요?'),out(2,'2026-12-09','확인하고 다시 연락드리겠습니다.'),out(3,'2026-12-11',again)]]])
+    assert.deepEqual(hushed([...ok,...rows]),[],why);
+  for(const said of ['네, 감사합니다!','검토해 보고 연락드릴게요.','남편과 상의하고 말씀드릴게요.'])
+    assert.deepEqual([out(2,'2026-12-10',again),out(2,'2026-12-11','견적 건으로 다시 연락드립니다.')].map(r=>hushed([...ok,asked(1,'2026-12-10',said),r])),[[],['K1']],said+' 뒤에는 다른 날에 쓴 것만 재촉이다');
+  // 우리가 더 알려 드리기로 한 말 뒤에 온 글은 그 약속을 지킨 글이고, 답을 기다린다고 한 말 뒤에 온 글은 재촉이다
+  for(const [said,want] of [['확인해서 안내해 드리겠습니다.',[]],['네, 알아볼게요.',[]],['편하게 보시고 답변 기다리겠습니다.',['K1']],['궁금한 점은 연락 주시면 안내드리겠습니다.',['K1']]])
+    assert.deepEqual(hushed([...ok.map((r,i)=>i?{...r,내용:'견적입니다. '+said}:r),out(1,'2026-12-10','다시 연락드립니다. 말씀하신 건 때문입니다.')]),want,said);
+  assert.deepEqual(hushed(tables.문의,{state:skip,today:'2026-12-15'}),['K1']);
+  assert.deepEqual(hushed(tables.문의.map((r,i)=>i?r:{...r,동의:'아니오'})),['K1']);
+  assert.deepEqual(hushed(tables.문의.map(r=>r.방향==='발신'?{...r,내용:'보내드린 머그컵 견적을 확인하셨을까요?'}:r)),['K1']);
+  const no=tables.문의.map(r=>r.방향==='수신'?{...r,내용:'머그컵 가격만 알려 주세요. 다시 연락하지 마세요.'}:r);
+  assert.deepEqual(hushed(no),['K1']);
+  assert.deepEqual(hushed(no,{muted:new Set(['K1'])}),['K1'],'견적 비서가 맡은 대화여도 마다한 것은 안다');
+  assert.equal(cards('lead',{문의:no},{mailProof,muted:new Set(['K1'])}).filter(c=>c.ref).length,0);
   const state = choice(card, 'consent');
   Object.assign(state, choice(one('lead',tables,{ mailProof, state }), 'handled'));
   const tomorrow = one('lead',tables,{ mailProof, state, today:'2026-12-15' });
@@ -205,10 +241,51 @@ test('메일 재연락을 처리한 다음 날에는 동의 확인을 다시 요
   assert.equal(tomorrow.draft, undefined);
 });
 
+test('약속한 날 손님이 먼저 글을 보내도 약속은 남고, 우리가 연락했거나 처리했다고 적어야 끝난다', () => {
+  const said = (n, 날짜, 방향, 내용) => ({ ...thread, 문의번호: 'N' + n, 날짜, 방향, 동의: '', 내용 });
+  const card = (rows, extra) => one('lead', { 문의: [inquiry, answer, ...rows], 후속: [follow] }, extra);
+  const yes = said(1, '2026-12-14', '수신', '네, 할게요.'), ask = said(1, '2026-12-14', '수신', '주차가 되나요?');
+  assert.match(card([]).detail, /^약속한 연락일 2026-12-14/m);
+  assert.match(card([yes]).detail, /^약속한 연락일 2026-12-14/m, '손님이 먼저 쓴 글로 약속이 사라지지 않는다');
+  assert.match(card([ask]).title, /답변이 필요/, '새로 물은 것이 있으면 그 답이 먼저고, 약속은 그 줄에 함께 적는다');
+  assert.match(card([ask]).detail, /약속한 연락일 2026-12-14/);
+  assert.match(card([yes, said(2, '2026-12-14', '발신', '감사합니다. 준비하겠습니다.')]).detail, /새로 처리할 건은 없/, '우리가 그날 글을 보냈으면 지킨 약속이다');
+  assert.match(card([yes], { today: '2026-12-16' }).detail, /^약속한 연락일 2026-12-14/m, '며칠이 지나도 그대로 남는다');
+  // 약속을 처리했다고 적었으면 그 뒤에 글이 와도 다시 세우지 않는다. 새로 물은 것은 새 문의로 선다
+  const done = choice(card([]), 'handled');
+  assert.match(card([yes], { state: done }).detail, /새로 처리할 건은 없/);
+  assert.match(card([ask], { state: done }).title, /답변이 필요/);
+  assert.doesNotMatch(card([ask], { state: done }).detail, /약속한 연락일/);
+  // 처리한 뒤에 새로 적은 약속은 처리한 것이 아니다. 마지막 글이 온 날과 약속한 날이 같아도 그렇다
+  for (const 날짜 of ['2026-12-10', '2026-12-14']) {
+    const 문의 = [{ ...inquiry, 날짜 }], handled = choice(one('lead', { 문의 }), 'handled'), later = 후속 => one('lead', { 문의, 후속 }, { state: handled }).detail;
+    assert.match(later([]), /새로 처리할 건은 없/);
+    assert.match(later([follow]), /약속한 연락일 2026-12-14/, 날짜);
+  }
+  // 글이 온 뒤에 처리했다고 적은 것도 그대로 간다
+  assert.match(card([yes], { state: choice(card([yes]), 'handled') }).detail, /새로 처리할 건은 없/);
+});
+
+test('앞 판(0.6.31)에서 처리했다고 적은 연락은 판을 올려도 끝난 일이고, 처리한 뒤에 적은 약속은 말없이 빠지지 않는다', () => {
+  // 앞 판의 표시에는 마지막 글이 온 날까지의 약속이 들어 있지 않다
+  const hash = (...parts) => require('node:crypto').createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
+  const [key] = Object.keys(choice(one('lead', { 문의: [inquiry] }), 'handled')), ask = (날짜, n = 1) => ({ ...inquiry, 문의번호: 'N' + n, 날짜, 내용: '주차가 되나요? ' + n });
+  const old = (rows, due) => { const last = rows.at(-1); return { [key]: hash('v2', last.날짜, last.내용, last.방향, last.날짜, last.내용, due) }; };
+  const see = (rows, 약속일, state) => one('lead', { 문의: rows, ...(약속일 ? { 후속: [{ ...follow, 약속일 }] } : {}) }, { state }).detail;
+  const today = [ask('2026-12-14')], before = [ask('2026-12-13')];
+  assert.match(see(today, '', old(today)), /새로 처리할 건은 없/);
+  assert.match(see(today, '2026-12-14', old(today)), /약속한 연락일 2026-12-14/, '같은 날의 약속은 처리한 뒤에 적은 것일 수 있다');
+  assert.match(see(before, '2026-12-14', old(before, ['2026-12-14', '약속한 연락일'])), /새로 처리할 건은 없/, '약속까지 함께 처리한 것');
+  assert.match(see(before, '2026-12-10', old(before)), /새로 처리할 건은 없/, '글보다 앞선 약속은 그 글과 함께 처리했다');
+  const more = see([...before, ask('2026-12-14', 2)], '2026-12-10', old(before));
+  assert.match(more, /마지막 문의에 답한 기록이 없습니다/);
+  assert.doesNotMatch(more, /약속한 연락일/, '새 글이 와도 끝난 약속을 다시 꺼내지 않는다');
+});
+
 test('답장을 마친 대화는 동의 여부를 묻지 않고 재연락 시기가 된 건만 한 줄로 요약한다', () => {
   const received = { ...inquiry, 동의: '' };
-  for (const out of [{ ...answer, 날짜: base.today }, { ...answer, 날짜: '2026-12-12' }, { ...answer, 내용: '다시 연락드립니다.' }]) {
-    const card = one('lead', { 문의: [received, out] });
+  for (const out of [[{ ...answer, 날짜: base.today }], [{ ...answer, 날짜: '2026-12-12' }], [answer, { ...answer, 문의번호: 'M3', 날짜: '2026-12-10', 내용: '다시 연락드립니다.' }]]) {
+    const card = one('lead', { 문의: [received, ...out] });
     assert.match(card.detail, /새로 처리할 건은 없/);
     assert.doesNotMatch(card.title, /확인 필요/);
   }

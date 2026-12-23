@@ -87,7 +87,7 @@ test('머리 아래 한 줄: 자리의 첫 화면에는 없고, 방과 그 위�
   for (const s of strings(ROOM_LABEL)) { assert.doesNotMatch(s, BANNED, s); assert.doesNotMatch(s, OLD, s); }
 });
 
-test('사무실 발치의 줄(옛 더 보기의 줄): 열 수 있는 것만 정한 차례로 서고, 알림 모두 보기는 새 알림 수를 말한다. 사업 점검은 내 가게의 일하는 순서로 옮겼다(4-2절 판 2)', () => {
+test('사무실 발치의 줄(옛 더 보기의 줄): 열 수 있는 것만 정한 차례로 서고, 알림 모두 보기는 새 알림 수를 말한다. 가게 업무는 내 가게와 오늘의 줄이 연다', () => {
   assert.deepEqual(moreItems().map(i => i.key), ['inbox', 'settings']);
   const all = moreItems({ shortform: true, ops: true, office: true, books: true, community: true, calm: true, account: true, inboxCount: 2 });
   assert.deepEqual(all.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['office', 'AI 직원'], ['inbox', '알림 모두 보기'], ['books', 'SYNK 서재'], ['community', '커뮤니티'],

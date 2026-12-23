@@ -1,5 +1,5 @@
 /* 솔리오 「오늘」의 돈 줄 읽기(2026-12-16, docs/디자인/솔리오_돈줄_20261216/README.md). DOM이 없다.
-   매출 장부의 요약(본체 revenue-today.cjs)을 목록 한 줄과 자세히로 옮긴다. 원천은 사업 점검(ops) 그대로이고, 회계 봇의 일은 이 줄들이다.
+   매출 장부의 요약(본체 revenue-today.cjs)을 목록 한 줄과 자세히로 옮긴다. 원천은 가게 업무(ops) 그대로이고, 회계 봇의 일은 이 줄들이다.
    줄 다섯: 잔금 받기(due), 영수증 가르기(receipts), 다음 달 챙길 돈(ahead), 지난달 정리(close), 부가세 신고 자료(vat).
    세금 액수는 계산하지 않는다. 여기서는 글과 동작만 정하고, 계약의 꼴로 세우는 일은 solio-today-list.mjs의 fromMoney가 한다.
    이 모듈의 고정 글에는 가운뎃점과 줄표를 쓰지 않는다 */
@@ -51,7 +51,7 @@ function dueRow(d, { today, shop, paid, at = 0 }) {
   const won = moneyOf(d.amount, d.currency), when = dayWord(d.due, today), days = Math.abs(Number(d.days) || 0);
   const line = d.late ? `입금 기한이 ${days}일 지났습니다.` : days === 0 ? '입금 기한이 오늘입니다.' : `입금 기한이 ${when}입니다.`;
   const canReceive = receivable(d);
-  // 사업 점검의 입금 기록에는 다 받은 건이거나 장부에 먼저 확인할 거래가 있는 건이면 손님께 재촉하는 글을 짓지 않는다
+  // 가게 업무의 입금 기록에는 다 받은 건이거나 장부에 먼저 확인할 거래가 있는 건이면 손님께 재촉하는 글을 짓지 않는다
   const draft = paid || d.doubt ? '' : d.late
     ? `${hello(shop)} 남은 잔금 ${won}의 입금 기한이 ${when}이었습니다. 이미 보내셨다면 이 안내는 넘겨 주세요. 아직이시라면 편하실 때 보내 주시고, 궁금하신 점은 알려 주세요.`
     : `${hello(shop)} 남은 잔금 ${won}의 입금 기한이 ${when}입니다. 이미 보내셨다면 이 안내는 넘겨 주세요. 궁금하신 점은 편하게 알려 주세요.`;
@@ -59,7 +59,7 @@ function dueRow(d, { today, shop, paid, at = 0 }) {
   return { key: ['money-due', d.ref], band: d.late || days === 0 ? 'now' : 'week', rank: (d.late || days === 0 ? 198 : 790) + at / 1000,
     title: d.doubt ? `${flat(d.ref)} 잔금 확인하기` : `${flat(d.ref)} 잔금 ${won} 받기`, line: d.doubt ? doubtLine(d) : line, meta: '', fp: [d.ref, d.amount, d.due, d.late ? weekOf(days) : 'soon', paid ? 'paid' : '', d.doubt || ''],
     // 여기서 적을 수 없는 건이면 장부에 적으라고 하지 않는다. 무엇을 먼저 할지는 note가 말한다
-    lead: paid ? `사업 점검의 입금 기록에는 다 받은 것으로 나옵니다.${canReceive ? ' 받은 것이 맞으면 장부에도 적어 주세요.' : ''}` : line,
+    lead: paid ? `가게 업무의 입금 기록에는 다 받은 것으로 나옵니다.${canReceive ? ' 받은 것이 맞으면 장부에도 적어 주세요.' : ''}` : line,
     table: [[d.doubt ? '장부에 남은 돈' : '받을 돈', d.doubt && d.left ? moneyOf(d.left, d.currency) : won], ['입금 기한', when], ...(flat(d.dept) ? [['맡은 곳', flat(d.dept)]] : [])],
     draft: draft ? { text: draft, label: '안내문 초안' } : null, facts: [],
     note: canReceive ? '' : CANT_RECEIVE(d),
@@ -162,7 +162,7 @@ function filesRow(m) {
     table: [], draft: null, facts: m.unread.map(flat).filter(Boolean), note: '', acts: [{ ...openAct, go: true }] };
 }
 
-/* 사업 점검의 정산 카드에서 건번호와 잔금을 읽는다. 같은 건을 두 줄로 세우지 않으려고 본다.
+/* 가게 업무의 정산 카드에서 건번호와 잔금을 읽는다. 같은 건을 두 줄로 세우지 않으려고 본다.
    입금 기록을 확인하지 못했거나(left null) 더 받은 것으로 나오는(over) 카드도 같은 건이다 */
 const CARD_TOTAL = /^확정 합계 ([\d,]+)원$/m, CARD_NAME = /^(.+?님) (?:변경 견적|잔금 안내|정산 확인|추가 요청 확인)/;
 const CARD_REF = /^건번호 +(\S.*)$/m, CARD_LEFT = /^잔금 (-?[\d,]+)원$/m, CARD_OVER = /^초과 입금 /m;
@@ -187,8 +187,8 @@ function joinOf(d, card, { today }) {
         : same ? (receivable(d) ? '' : CANT_RECEIVE(d)) : `매출 관리에는 받을 돈이 ${euro(won)} 적혀 있습니다. 금액이 달라 확인이 필요합니다.` };
 }
 
-/* 돈 줄의 글과 동작. shown은 이미 줄로 선 사업 점검 카드의 열쇠다.
-   rows: 따로 세울 줄. joins: 같은 건을 이미 사업 점검이 세웠으면 그 카드에 더할 것(카드 열쇠 → { table, week, act, hold, note }).
+/* 돈 줄의 글과 동작. shown은 이미 줄로 선 가게 업무 카드의 열쇠다.
+   rows: 따로 세울 줄. joins: 같은 건을 이미 가게 업무가 세웠으면 그 카드에 더할 것(카드 열쇠 → { table, week, act, hold, note }).
    gone: 장부에 다 받은 것으로 적혀 있어 내려도 되는 카드의 열쇠. 금액이 다르거나 변경 견적이 함께 든 카드는 내리지 않고 쪽글만 더한다.
    hold가 있으면 금액을 먼저 확인해야 하는 건이라 그 카드의 초안과 보냈어요를 거두고 hold를 노란 단추로 둔다 */
 export function readMoney(money, { cards = [], shop = '', shown = null } = {}) {

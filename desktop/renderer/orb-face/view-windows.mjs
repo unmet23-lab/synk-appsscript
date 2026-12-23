@@ -21,6 +21,7 @@ import { createCustomMenuView } from '../solio-custom-menu-view.mjs';
 import { mountSolioDesign } from '../solio-design-view.mjs';
 import { createShopView } from '../solio-shop-view.mjs';
 import { createOfficeView } from '../solio-office-view.mjs';
+import { createWorkRoom } from '../solio-work-room.mjs';
 import { BOARD_TOP_MAX, isVisible } from './view-markup.mjs';
 
 export function installViewWindows(core) {
@@ -101,13 +102,11 @@ export function installViewWindows(core) {
     if (!core.cmRoom.isOpen()) return false;
     if (!core.cmRoom.close({ force })) return false;
     paintCommunity();
-    // 커뮤니티는 더 보기의 줄이나 찾기에서 연다. 닫으면 초점은 보이는 그 줄로 간다. 줄이 없으면 머리의 「커뮤니티」 단추로 먼저 보내 보고,
+    // 커뮤니티는 더 보기의 줄이나 찾기에서 연다. 닫으면 초점은 보이는 그 줄로, 3D 사무실이면 그 줄이 접혀 있는 「다른 메뉴」로 간다. 갈 곳이 없으면 머리의 「커뮤니티」 단추로 먼저 보내 보고,
     // 초점을 받지 못했으면 지금 탭으로 보낸다. 자리 셋이 선 동안 그 단추는 hidden 없이 그려지지 않아, 거기로만 보내면 초점이 문서 몸통으로 빠졌다(Fable 최종 검수 F3)
     if (focus) {
       try {
-        const row = moreRowEl('community');
-        if (row) row.focus({ preventScroll: true });
-        else {
+        if (!core.focusEl(core.targetFor('more-row:community'))) {
           if (!core.cmBtn.hidden) core.cmBtn.focus({ preventScroll: true });
           if (doc.activeElement !== core.cmBtn) placeHome().focus({ preventScroll: true });
         }
@@ -278,14 +277,14 @@ export function installViewWindows(core) {
   function renderMore(m, account = null) {
     const open = !!m && m.open === true;
     if (open) { if (stageEl.dataset.more !== '1') stageEl.dataset.more = '1'; } else if ('more' in stageEl.dataset) delete stageEl.dataset.more;
-    if (core.moreRoom.hidden !== !open) core.moreRoom.hidden = !open;
+    if (core.moreRoom.hidden !== !open) { core.moreRoom.hidden = !open; if (!open) core.officeView.away(); }
     // 사무실 장면이 걷히거나(로그아웃, 다른 층), 열렸는데 장면이 없거나, 계정이 바뀌면 앞 계정의 사무실 글을 숨긴 채 남기지 않고 지운다(카본 검수 B1)
     if (officeDrawn && (!m || (open && !m.office) || account !== officeAccount)) { core.officeView.clear(); officeDrawn = false; }
     officeAccount = account;
     if (!m) { if (moreKey) { moreKey = ''; core.moreList.replaceChildren(); } return; }
     // 사무실 장면은 방이 열렸을 때만 온다(조정기가 닫힌 방의 장면을 짓지 않는다)
     if (open && m.office) { core.officeView.render(m.office); officeDrawn = true; }
-    const items = [...(m.items || []), { key: 'palette', label: '모든 곳 찾기', line: '이름이나 하고 싶은 일로 찾습니다', count: 0, keys: 'Ctrl K' }];
+    const items = [...(m.items || []), { key: 'palette', label: '모든 곳 찾기', line: '이름이나 할 일로 찾기', count: 0, keys: 'Ctrl K' }];
     const key = JSON.stringify(items.map(i => [i.key, i.label, i.line, i.count]));
     if (key === moreKey) return;
     moreKey = key;
@@ -301,6 +300,16 @@ export function installViewWindows(core) {
     if (open) { if (stageEl.dataset.shop !== '1') stageEl.dataset.shop = '1'; } else if ('shop' in stageEl.dataset) delete stageEl.dataset.shop;
     if (core.shopRoom.hidden !== !open) core.shopRoom.hidden = !open;
     if (open) core.shopView.render(sc);
+  }
+  /* 가게 업무 한 자리(2026-12-22, solio-work-room.mjs). 읽고 적는 일은 방이 본체와 직접 한다. 로그인이 바뀌면(null 포함) 앞 계정의 주문과 적던 글을 먼저 지우고,
+     다른 공간에 다녀오는 동안(undefined)에는 적던 견적을 그대로 둔다 */
+  let workAccount = null;
+  function renderWork(sc, account) {
+    const open = !!sc;
+    if (account !== undefined && account !== workAccount) { workAccount = account; core.workRoom.clear(); }
+    if (open) { if (stageEl.dataset.work !== '1') stageEl.dataset.work = '1'; } else if ('work' in stageEl.dataset) delete stageEl.dataset.work;
+    if (core.workEl.hidden !== !open) core.workEl.hidden = !open;
+    if (open) core.workRoom.show({ account: workAccount, target: sc.target, data: sc.data }); else core.workRoom.hide();
   }
   let statusKey = '';
   function renderStatus(sc) {
@@ -426,7 +435,7 @@ export function installViewWindows(core) {
   // 다른 조각이 부르는 이름
   Object.assign(core, {
     renderWorkflowMap, placeWfTabs, dropBizplan, renderBizplan, lookAtRow, openCommunity, closeCommunity, renderCustom, dropDesign,
-    renderDesign, openPalette, renderOneclick, syncSubnav, placeBtns, renderPlaces, placeHome, moreRowEl, renderMore, renderShop,
+    renderDesign, openPalette, renderOneclick, syncSubnav, placeBtns, renderPlaces, placeHome, moreRowEl, renderMore, renderShop, renderWork,
     renderStatus, renderInbox, openFeedback, renderExportTour, openExport, openMotif, openPick, openChief, openShortform, openBooks,
   });
 
@@ -485,7 +494,7 @@ export function installViewWindows(core) {
     core.pkView = createCommandPaletteView(core.pkEl, { doc,
       model: () => ({ hub: productHub(pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), ocRoom?.productItems), checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null,
         place: ocRoom?.place || null, communityOn: cmShown, theme: core.lobbyTheme(), motifable: ocRoom?.motifable === true, exportable: ocRoom?.exportOn === true, shortformOn: ocRoom?.shortformOn === true,
-        calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), opsOn: ocRoom?.opsOn === true, accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
+        calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), workOn: ocRoom?.workOn === true, revenueOn: ocRoom?.revenueOn === true, estimateOn: ocRoom?.estimateOn === true, accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
         inboxCount: Number.isSafeInteger(ocRoom?.more?.count) ? ocRoom.more.count : 0, officeBots: !!ocRoom?.more, devCaps: ocRoom?.more?.bots?.caps || null }),
       run: r => onAction('oneclick-run', r) === true,
       // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
@@ -500,6 +509,8 @@ export function installViewWindows(core) {
     core.officeView = createOfficeView($('[data-office-host]'), msg => { onAction('office', msg); }, doc, { reduced: () => core.reduced(), foot: core.moreList });
     /* 내 가게의 요약 한 장(한 목록 설계 4-2 판 2, solio-shop-view.mjs). 계정이 바뀌면 앞 계정의 글을 먼저 지운다 */
     core.shopRoom = $('[data-room="solio-shop"]');
+    core.workEl = $('[data-room="solio-work"]');
+    core.workRoom = createWorkRoom(core.workEl, { api: () => options.productBridges?.solioOps || null, onAction: (name, p) => onAction(name, p), doc });
     core.shopView = createShopView(core.shopRoom, (arg, values) => onAction('shop', values ? { arg, values } : arg), doc, { reduced: () => core.reduced() });
     /* 사무실 「현황」의 세 칸(SNS 상태 · 방문자와 사이트 · 시스템 건강). 방의 본문은 예전 세 방 그대로이고, 이 줄이 지금 칸의 방 맨 위로 옮겨 앉는다.
        누른 칸의 방으로 줄이 옮겨 가도 초점은 누른 칸에 남는다 */

@@ -97,7 +97,7 @@ let officeMailTestWait=null;
 let office=null;const officeListeners=new Set(),officeSeen={};let officeSeq=0;
 // 솔리오 정본 자동 수집기 판(main.cjs synk:solio-collect-*, 메뉴 정리 2단계 3-7절). configure({collect})로 주지 않으면 이 판에는 수집기가 없다(NOT_AVAILABLE, 부름도 적지 않는다)
 let collect=null;
-// 솔리오 「사업 점검」 판(main.cjs synk:solio-ops-*). configure({ops})로 주지 않으면 이 판에는 없다(NOT_AVAILABLE, 부름도 적지 않는다).
+// 솔리오 「가게 업무」 판(main.cjs synk:solio-ops-*). configure({ops})로 주지 않으면 이 판에는 없다(NOT_AVAILABLE, 부름도 적지 않는다).
 // 오늘 목록의 원천이다(오늘 한 목록 설계 3-3 ③). 고르기는 본체처럼 처리한 카드를 빼고 판 번호(revision)를 올린다. opsFail이 켜져 있으면 읽기가 실패한다
 let opsFail=false;
 let ops=null;const opsView=message=>({ok:true,data:{...JSON.parse(JSON.stringify(ops)),message:message||''}});
@@ -540,6 +540,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       if(input.action==='connect'||input.action==='setup'){ops.source='솔리오 사업 자료';opsNext();return opsView('업무 폴더를 연결했습니다.');}
       return opsView();},
   }),
+  // 가게 업무 방의 흐름은 --orb-qa-work로 연 창에서 실제 본체가 답한다(solio-work-face-qa.cjs). 같은 이름을 뒤에 두어 위의 합성 판을 덮는다
+  ...(process.argv.includes('--orb-qa-work') ? {solioOps:Object.freeze({snapshot:()=>ipcRenderer.invoke('orb-qa-work','snapshot'),run:input=>ipcRenderer.invoke('orb-qa-work','run',input)})} : {}),
   siteProbe:Object.freeze({
     snapshot:async()=>{calls.push('site-snapshot');return auth.signedIn===true?siteView():{ok:false,code:'SIGN_IN_REQUIRED'};},
     add:async input=>{calls.push('site-add:'+input?.url);let u;try{u=new URL(input.url);}catch{return {ok:false,code:'VALUE'};}

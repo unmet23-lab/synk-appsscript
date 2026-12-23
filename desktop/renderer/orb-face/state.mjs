@@ -51,7 +51,6 @@ export function installState(core) {
   core.workspaceNeedsRetry = false;
 
   // 화면에 보일 글. 장면을 만들 때 읽는다
-  core.estimateError = '';
   const feedback = { auth: '', note: '', inviteError: '', inviteStatus: '', workspace: '', switch: '' };
 
   // 들어온 뒤의 상태

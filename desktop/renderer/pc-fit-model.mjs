@@ -29,7 +29,7 @@ const row = (key, nm, mid, more, val = '') => ({ key, nm, mid, val, when: '', la
 export function pcSummary(p) {
   const cores = coresOf(p), mem = memOf(p), drives = shownDrives(p);
   // 한쪽만 읽혔으면 읽힌 쪽을 쓰고 못 읽은 쪽만 말한다. 아래 「처리」 줄과 어긋나지 않게(카본 A4)
-  const say = cores && mem != null ? `이 PC는 논리 코어 ${cores}개 · 메모리 ${mem}GB ${PC_KIND(p)}입니다.`
+  const say = cores && mem != null ? `이 PC는 논리 코어 ${cores}개, 메모리 ${mem}GB ${PC_KIND(p)}입니다.`
     : cores ? `이 PC는 논리 코어 ${cores}개 ${PC_KIND(p)}입니다. 메모리는 읽지 못했습니다.`
       : mem != null ? `이 PC는 메모리 ${mem}GB ${PC_KIND(p)}입니다. 프로세서는 읽지 못했습니다.` : '이 PC의 프로세서와 메모리를 읽지 못했습니다.';
   // 원클릭이 없는 회원도 읽는 문장이라 원클릭 판을 가리키지 않는다(PC 0.5.10 공개 후보 Fable F2)
@@ -58,15 +58,15 @@ function diskRow(p, st, f) {
   const d = p.drives;
   if (!d) return row('disk', '저장', '드라이브를 읽지 못했습니다', [['note', `회사 PC처럼 PowerShell이 막힌 PC에서는 드라이브 목록을 읽지 못합니다.${f.backup ? ' 원클릭이 공간을 재면 원클릭 판에는 그 값이 보입니다.' : ''}`]]);
   const shown = shownDrives(p), other = roomyOther(p);
-  const mid = shown.length ? `드라이브 ${countWord(shown.length)}${other ? ' · C:가 거의 참' : ''}` : '보일 드라이브 없음';
+  const mid = shown.length ? `드라이브 ${countWord(shown.length)}${other ? ', C:가 거의 참' : ''}` : '보일 드라이브 없음';
   // 선은 남은 몫을 긋는다. 원클릭 판 막대와 같은 방향이다(Fable 최종 P2-1)
   const more = shown.map(x => ['gauge', `${x.letter}:`, x.size ? Math.round((x.free / x.size) * 100) : 0, `${freeWords(x.free)} 남음`, sizeWords(x.size)]);
   const hid = hiddenSentence(d.hidden);
   if (hid) more.push(['note', hid]);
   if (d.unread > 0) more.push(['note', `크기를 읽지 못한 드라이브가 ${d.unread}개 있습니다. BitLocker로 잠긴 드라이브는 풀기 전까지 읽지 못합니다.`]);
-  const skip = [d.removable > 0 ? `USB 메모리 · SD 카드 ${d.removable}개` : '', d.network > 0 ? `네트워크 드라이브 ${d.network}개` : ''].filter(Boolean);
+  const skip = [d.removable > 0 ? `USB 메모리나 SD 카드 ${d.removable}개` : '', d.network > 0 ? `네트워크 드라이브 ${d.network}개` : ''].filter(Boolean);
   if (skip.length) more.push(['note', `${skip.join('와 ')}는 재지 않습니다.`]);
-  if (shown.length && f.backup) more.push(['note', `그래서 원클릭 판에 ${shown.length > 1 ? '이 드라이브들을 모두' : '이 드라이브를'} 보입니다. 외장 · USB · 가상 드라이브의 파일은 지우지 않습니다.`]);
+  if (shown.length && f.backup) more.push(['note', `그래서 원클릭 판에 ${shown.length > 1 ? '이 드라이브들을 모두' : '이 드라이브를'} 보입니다. 외장, USB, 가상 드라이브의 파일은 지우지 않습니다.`]);
   if (other) {
     more.push(['note', `새 프로젝트와 다운로드는 ${other.letter}:에 두면 C:가 덜 찹니다. Windows 설정의 「새 콘텐츠를 저장할 위치」에서 바꿉니다. 솔리오는 폴더를 옮기지 않습니다.`]);
     more.push(['acts', [['Windows 저장 위치 열기', 'pc-storage', '', flags(st.busy && 'off')]]]);
@@ -78,8 +78,8 @@ function diskRow(p, st, f) {
 function cpuRow(p, f) {
   const cores = coresOf(p), mem = memOf(p);
   if (!cores) return row('cpu', '처리', '프로세서를 읽지 못했습니다', [['note', f.office ? '수를 셀 수 없으면 AI 직원은 한 번에 한 사람씩만 일합니다. AI 직원 방의 수용 인원 줄에서 직접 정할 수 있습니다.' : '「다시 진단」을 누르면 다시 잽니다.']]);
-  const free = known(p.mem?.freeGb) ? ` · 지금 ${Math.round(p.mem.freeGb * 10) / 10}GB 비어 있음` : '';
-  const mid = `논리 코어 ${cores}개 · ${mem == null ? '메모리를 읽지 못했습니다' : `메모리 ${mem}GB`}`;
+  const free = known(p.mem?.freeGb) ? `, 지금 ${Math.round(p.mem.freeGb * 10) / 10}GB 비어 있음` : '';
+  const mid = `논리 코어 ${cores}개, ${mem == null ? '메모리를 읽지 못했습니다' : `메모리 ${mem}GB`}`;
   const memRow = ['row', '메모리', mem == null ? '읽지 못했습니다' : `${mem}GB${free}`];
   // 사무실을 볼 계정이 아니면 잰 값만 보인다(Fable 최종 P1)
   if (!f.office) return row('cpu', '처리', mid, [['row', '프로세서', `논리 코어 ${cores}개`, '', ''], [...memRow, '', '']]);
@@ -88,20 +88,20 @@ function cpuRow(p, f) {
   const byCores = Math.floor(cores / 2), byMem = mem == null ? null : Math.floor(mem / 4);
   const basis = byMem == null ? '' : byMem < byCores ? `메모리 ${mem}GB` : byMem > byCores ? `논리 코어 ${cores}개` : `논리 코어 ${cores}개와 메모리 ${mem}GB`;
   const mine = c.source === 'manual';
-  const val = mine ? `AI 직원 ${countWord(c.cap)}까지 · 직접 정함` : c.memKnown ? `AI 직원 ${countWord(c.pcCap)}까지` : '';
+  const val = mine ? `AI 직원 ${countWord(c.cap)}까지, 직접 정함` : c.memKnown ? `AI 직원 ${countWord(c.pcCap)}까지` : '';
   const why = mine ? `AI 직원은 직접 정한 ${countWord(c.cap)}까지 함께 일합니다.${c.memKnown ? ` 이 PC만 보면 ${countWord(c.pcCap)}입니다. ${basis}를 보고 셈했습니다.` : ''}`
     : !c.memKnown ? '메모리를 읽지 못해 AI 직원 수를 자동으로 세지 않습니다. AI 직원 방의 수용 인원 줄에서 직접 정할 수 있습니다.'
       : `그래서 AI 직원은 ${countWord(c.pcCap)}까지 함께 일합니다. ${basis}를 보고 정했습니다. 구독이 적게 남으면 그보다 줄고, AI 직원 방의 수용 인원 줄에서 직접 정할 수도 있습니다.`;
   return row('cpu', '처리', mid, [
-    ['row', '프로세서', `논리 코어 ${cores}개`, `둘마다 한 사람 · ${byCores >= 1 ? countWord(byCores) : '없음'}`, ''],
-    [...memRow, mem == null ? '' : `4GB마다 한 사람 · ${byMem >= 1 ? countWord(byMem) : '없음'}`, ''],
+    ['row', '프로세서', `논리 코어 ${cores}개`, `둘마다 한 사람, ${byCores >= 1 ? countWord(byCores) : '없음'}`, ''],
+    [...memRow, mem == null ? '' : `4GB마다 한 사람, ${byMem >= 1 ? countWord(byMem) : '없음'}`, ''],
     ['note', why],
   ], val);
 }
 
 function gpuRow(p) {
   const g = p.gpu, failed = Array.isArray(p.failed) && p.failed.includes('gpu');
-  const mid = g ? (known(g.memMb) && g.memMb > 0 ? `그래픽 메모리 ${gpuWords(g.memMb)}${g.adapters > 1 ? ` · 장치 ${g.adapters}개` : ''}` : g.adapters ? `그래픽 장치 ${g.adapters}개 · 메모리 값 없음` : '그래픽 장치를 찾지 못했습니다')
+  const mid = g ? (known(g.memMb) && g.memMb > 0 ? `그래픽 메모리 ${gpuWords(g.memMb)}${g.adapters > 1 ? `, 장치 ${g.adapters}개` : ''}` : g.adapters ? `그래픽 장치 ${g.adapters}개, 메모리 값 없음` : '그래픽 장치를 찾지 못했습니다')
     : failed ? '읽지 못했습니다' : '읽는 중';
   return row('gpu', '그래픽', mid, [['note', '솔리오에는 아직 그래픽 카드로 하는 일이 없어 값만 봅니다. 장치 이름은 읽지 않습니다.']]);
 }
@@ -110,7 +110,7 @@ function gpuRow(p) {
 function powerRow(p) {
   const w = p.power;
   if (!w || w.laptop == null) return row('power', '전원', '모릅니다', [['note', '배터리로만 돌 때 30% 아래이거나 절전 모드가 켜지면 업무 백업은 쉽니다.']]);
-  const mid = w.laptop ? `노트북${w.battery ? ' · 배터리 있음' : ''}` : `데스크톱${w.battery ? ' · 배터리(UPS 따위) 있음' : ''}`;
+  const mid = w.laptop ? `노트북${w.battery ? ', 배터리 있음' : ''}` : `데스크톱${w.battery ? ', 배터리(UPS 따위) 있음' : ''}`;
   const note = w.laptop ? '그래서 전원선을 뺀 채 배터리가 30% 아래이거나 절전 모드가 켜지면 업무 백업을 쉽니다. 다음 회차에 이어서 합니다.'
     : w.battery ? '정전으로 배터리로만 돌 때 30% 아래면 업무 백업을 쉽니다.' : '배터리가 없어 전원 때문에 업무 백업을 쉬는 일은 없습니다.';
   return row('power', '전원', mid, [['note', note]]);
@@ -119,7 +119,7 @@ function powerRow(p) {
 const NET_NAME = Object.freeze({ wifi: 'Wi-Fi', wired: '유선', cellular: '모바일 데이터', offline: '인터넷에 연결되지 않음' });
 function netRow(p) {
   const n = p.net;
-  const mid = !n ? '읽지 못했습니다' : `${NET_NAME[n.kind] || '모름'}${n.metered === true ? ' · 종량제' : n.metered === false ? ' · 종량제 아님' : ''}`;
+  const mid = !n ? '읽지 못했습니다' : `${NET_NAME[n.kind] || '모름'}${n.metered === true ? ', 종량제' : n.metered === false ? ', 종량제 아님' : ''}`;
   const note = n?.metered === true ? '그래서 업무 백업을 쉽니다. 종량제가 아닌 회선에 이으면 다음 회차에 이어서 합니다.'
     : '종량제 회선에 이으면 그동안 업무 백업은 쉽니다. Wi-Fi 이름은 읽지 않습니다.';
   return row('net', '회선', mid, [['note', note]]);
@@ -127,18 +127,18 @@ function netRow(p) {
 
 function screenRow(p, f) {
   const s = p.screen;
-  const mid = s ? `${s.width}×${s.height} · 배율 ${s.scale}%` : '읽지 못했습니다';
+  const mid = s ? `${s.width}×${s.height}, 배율 ${s.scale}%` : '읽지 못했습니다';
   const board = !f.backup ? '' : s?.narrow ? '화면 폭이 좁아 원클릭 판을 한 단으로 쌓아 보입니다. ' : '창 폭에 맞춰 원클릭 판을 두 단이나 한 단으로 놓습니다. ';
   return row('screen', '화면', mid, [['note', `${board}글자 크기는 설정의 「화면」에서 바꿉니다.`]]);
 }
 
 function osRow(p, f) {
   const o = p.os;
-  const mid = o ? `${o.version}${o.arm ? ' · ARM' : ''}` : '읽지 못했습니다';
+  const mid = o ? `${o.version}${o.arm ? ', ARM' : ''}` : '읽지 못했습니다';
   const apps = f.backup ? 'SYNK 앱과 업무 백업' : 'SYNK 앱';
   // 펼치는 줄에는 늘 내용이 있다(카본 A1)
   return row('os', '운영체제', mid, [['note', !o ? '운영체제 판을 읽지 못했습니다. PowerShell이 막힌 PC에서는 읽지 못합니다.'
-    : o.arm ? `ARM PC라 ${apps}이 에뮬레이션으로 돕니다. 느릴 수 있습니다.` : `${apps}은 64비트 Windows 10 · 11에서 돕니다.`]]);
+    : o.arm ? `ARM PC라 ${apps}이 에뮬레이션으로 돕니다. 느릴 수 있습니다.` : `${apps}은 64비트 Windows 10과 11에서 돕니다.`]]);
 }
 
 const AI_TOOLS = Object.freeze([['claude', 'Claude Code'], ['codex', 'Codex'], ['gemini', 'Gemini CLI']]);
@@ -146,10 +146,10 @@ const DEV_TOOLS = Object.freeze([['vscode', 'VS Code'], ['cursor', 'Cursor'], ['
 function toolsRow(p, f) {
   const t = p.tools || {};
   const have = [...AI_TOOLS.filter(([k]) => t[k]?.installed), ...DEV_TOOLS.filter(([k]) => t[k] === true)].map(([, n]) => n);
-  const mid = have.length ? have.join(' · ') : '찾은 도구 없음';
-  const more = AI_TOOLS.map(([k, n]) => ['row', n, !t[k] ? '모름' : t[k].installed ? `있음 · 로그인한 흔적 ${t[k].signedIn ? '있음' : '없음'}` : '없음', '', '']);
+  const mid = have.length ? have.join(', ') : '찾은 도구 없음';
+  const more = AI_TOOLS.map(([k, n]) => ['row', n, !t[k] ? '모름' : t[k].installed ? `있음, 로그인한 흔적 ${t[k].signedIn ? '있음' : '없음'}` : '없음', '', '']);
   const dev = DEV_TOOLS.filter(([k]) => t[k] === true).map(([, n]) => n);
-  more.push(['row', '개발 도구', dev.length ? dev.join(' · ') : '없음', '', '']);
+  more.push(['row', '개발 도구', dev.length ? dev.join(', ') : '없음', '', '']);
   if (f.office) {
     const office = [['claude', 'Claude Code'], ['codex', 'Codex']], ready = office.filter(([k]) => t[k]?.installed), missing = office.filter(([k]) => t[k] && !t[k].installed);
     if (ready.length) more.push(['note', `AI 직원은 이 PC의 ${ready.map(([, n]) => n).join('와 ')}로 일합니다.`]);
@@ -189,7 +189,7 @@ export function pcSettingsRow(snap = null, st = {}, features = null) {
   const fits = !!(features && (features.backup || features.office));
   if (snap && snap.ok === true && snap.available === false) return null;
   const p = snap?.ok === true ? snap.profile : null, cores = coresOf(p), mem = memOf(p), n = shownDrives(p).length;
-  const mid = p ? [cores ? `논리 코어 ${cores}개` : '', mem != null ? `메모리 ${mem}GB` : '', n ? `드라이브 ${countWord(n)}` : ''].filter(Boolean).join(' · ') || '읽지 못한 값이 있습니다'
+  const mid = p ? [cores ? `논리 코어 ${cores}개` : '', mem != null ? `메모리 ${mem}GB` : '', n ? `드라이브 ${countWord(n)}` : ''].filter(Boolean).join(', ') || '읽지 못한 값이 있습니다'
     // 첫 진단이 도는 동안(본체 reading · 다시 재기 누름)은 「아직 재지 않았습니다」가 아니라 읽는 중이다(PC 0.5.10 공개 후보 카본 F1)
     : snap && snap.ok === false ? '읽지 못했습니다' : snap?.ok === true && !snap.reading && st.busy !== 'pc:pc-again' ? '아직 재지 않았습니다' : '읽는 중입니다';
   const val = Array.isArray(snap?.changed) && snap.changed.length ? '바뀜' : '';

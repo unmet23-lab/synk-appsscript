@@ -40,7 +40,7 @@ test('inside a tier: the earlier deadline first, then the oldest, then the key; 
   assert.deepEqual(keys(r), ['today-past', 'today-late', 'wait-due', 'cust', 'wait-old', 'wait-new', 'due-past', 'due-late', 'rest-due', 'rest-old', 'rest-new', 'rest-a', 'rest-b']);
   const why = Object.fromEntries(r.queue.map(i => [i.key, i.why]));
   assert.deepEqual([why['today-past'], why['today-late'], why.cust, why['wait-old'], why['due-past'], why['due-late'], why['rest-old']],
-    ['고객이 기다립니다 · 기한 지남', '고객이 기다립니다 · 오늘까지', '고객이 기다립니다', '내 결정을 기다립니다', '기한이 지났습니다', '오늘까지입니다', '']);
+    ['기한이 지나 고객이 기다립니다', '고객이 오늘까지 기다립니다', '고객이 기다립니다', '내 결정을 기다립니다', '기한이 지났습니다', '오늘까지입니다', '']);
   assert.deepEqual(r.queue.map(i => i.obj).slice(0, 2), ['today-past', 'today-late'], '열쇠 꼴이 아니면 대상은 열쇠 그대로다');
 });
 
@@ -86,7 +86,7 @@ test('office tasks: a quote draft is a customer waiting, terminal and paused tas
   const [q, t, p] = r.queue;
   assert.equal(q.say, '한가람님의 견적 문의에 보낼 답장 초안이 있습니다.');
   // 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 받는 사람을 읽은 초안은 메일 창이 꽉 찬 단추다. 누르기 전에 나가는 것 한 줄이 선다
-  assert.equal(q.then, '「12월 행사 촬영 견적」 · 메일 프로그램에 넣어 보내 주세요.');
+  assert.equal(q.then, '「12월 행사 촬영 견적」 답장입니다. 메일 프로그램에 넣어 보내 주세요.');
   assert.equal(q.out, 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.');
   assert.deepEqual(q.acts.map(a => [a.id, a.kind]), [['mail', 'mail'], ['copy', 'copy'], ['sent', 'mark'], ['go', 'go']]);
   assert.deepEqual(q.acts[0].run, { task: { id: 'q1', kind: 'mailDraft' }, copy: '안녕하세요. 견적을 보내 드립니다.' }, '본체에는 맡긴 일 번호만 간다');

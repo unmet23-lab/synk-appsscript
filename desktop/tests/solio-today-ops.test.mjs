@@ -1,5 +1,5 @@
-/* 솔리오 「오늘」의 사업 점검 읽기(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3절 ③).
-   앞의 시험은 지어낸 공방 자료를 실제 사업 점검 엔진(src/solio-ops-host.cjs)에 넣어 카드를 받고, 그 글이 오늘 목록에서 어떻게 서는지 본다.
+/* 솔리오 「오늘」의 가게 업무 읽기(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3절 ③).
+   앞의 시험은 지어낸 공방 자료를 실제 가게 업무 엔진(src/solio-ops-host.cjs)에 넣어 카드를 받고, 그 글이 오늘 목록에서 어떻게 서는지 본다.
    엔진의 글이 바뀌어 잔금 표나 납품 파일 표를 알아보지 못하게 되면 여기서 깨진다 */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fromOps, validateItem, dayWords } from '../renderer/solio-today-list.mjs';
+import { fromOps, validateItem, dayWords, buildTodayModel, ledgerMark } from '../renderer/solio-today-list.mjs';
 import { opsTask, opsDataError, readOps } from '../renderer/solio-today-ops.mjs';
 
 const require = createRequire(import.meta.url);
@@ -58,6 +58,68 @@ let once = null;
 const shop = () => (once ??= engine(SHOP, FILES, THREADS));
 const find = (items, re) => { const it = items.find(i => re.test(i.title)); assert.ok(it, `${re} 줄이 없다: ${items.map(i => i.title).join(' / ')}`); return it; };
 
+/* 가게 업무(주문, 돈, 자주 하는 일)가 올리는 줄: 본체의 solio-daily-brief.cjs가 낸 카드를 그대로 읽는다 */
+test('실제 본체: 가게 업무의 줄은 종류마다 하나이고, 누르면 그 주문이나 돈, 할 일이 있는 자리를 연다', () => {
+  const { brief } = require('../src/solio-daily-brief.cjs');
+  const cards = today => {
+    const row = (step, over = {}) => ({ id: step + '1', step, item: '머그컵', date: today, time: '14:00', amount: 30000, paid: null, source: '직접 접수', ...over });
+    return brief({ growth: { people: [{ code: '회사 간식', call: { why: '보통 10일마다 주문하셨고, 지난 주문은 2026-12-04입니다.', short: '지난 주문 2026-12-04', draft: '글' } }] },
+      ledger: { today, external: [], rows: [row('late', { date: '2026-12-13', paid: 30000 }), row('today'), row('due', { paid: 10000 }), row('change'), row('heard'), row('quiet'), row('unsent')] },
+      finance: { shortage: { date: '2026-12-28', balance: -120000 }, overdue: 2 }, routine: { jobs: [{ id: 'j1', title: '재료 발주', next: today, steps: ['가', '나'], checked: [0] }] } });
+  };
+  const { items, asks } = fromOps({ cards: cards('2026-12-15') }, AT);
+  assert.deepEqual(asks, [], '손님께 답할 일도 그 방에서 끝내므로 문의 묶음에 들지 않는다');
+  assert.deepEqual(items.map(i => [i.id, i.title, i.bot]), [
+    ['ops:day-hand-20261215', '오늘 건넬 주문 2건 챙기기', 'guest'], ['ops:day-change-20261215', '머그컵 조건 바꿔 답하기', 'guest'], ['ops:day-reply-20261215', '머그컵 견적에 온 답 보기', 'guest'], ['ops:day-money-20261215', '머그컵 남은 돈 확인하기', 'money'],
+    ['ops:day-quiet-20261215', '머그컵 견적 다시 연락하기', 'guest'], ['ops:day-send-20261215', '머그컵 견적 보내기', 'guest'],
+    ['ops:day-cash-20261215', '모자라는 돈 미리 확인하기', 'money'], ['ops:day-job-20261215', '재료 발주 끝내기', 'guard'], ['ops:day-people-20261214', '회사 간식 손님께 연락하기', 'guest'],
+  ]);
+  for (const it of items) {
+    assert.deepEqual(validateItem(it), [], it.title);
+    const week = it.id.includes('people');
+    assert.deepEqual([it.band, it.meta, it.detail.lead], [week ? 'week' : 'now', '', it.line], it.title);
+    assert.equal(it.detail.acts[1].label, week ? '이번 주는 넘기기' : '오늘은 넘기기', it.title);
+    assert.deepEqual(it.detail.acts.map(a => `${a.id}:${a.kind}${a.go ? ':go' : ''}`), ['panel:open:go', 'skip:skip'], it.title);
+    for (const text of [it.title, it.line, ...it.detail.table.flat()]) assert.doesNotMatch(text, /\d{4}-\d{2}/, `날짜가 읽는 말이 아니다: ${text}`);
+  }
+  assert.deepEqual(items[0].detail.table, [['머그컵', '12월 13일 14:00, 다 받음'], ['머그컵', '14:00, 받은 돈을 아직 적지 않음']]);
+  assert.equal(items[6].line, '12월 28일에 120,000원이 모자랄 수 있습니다.');
+  assert.equal(items[8].line, '보통 10일마다 주문하셨고, 지난 주문은 12월 4일입니다.');
+  assert.deepEqual(items.map(i => [i.detail.acts[0].label, i.detail.acts[0].run.ops.open.tab, i.detail.acts[0].run.ops.open.id]),
+    [['주문 보기', 'orders', 'late1'], ['주문 보기', 'orders', 'change1'], ['주문 보기', 'orders', 'heard1'], ['주문 보기', 'orders', 'due1'], ['주문 보기', 'orders', 'quiet1'], ['주문 보기', 'orders', 'unsent1'], ['돈 보기', 'money', 'cash'], ['할 일 보기', 'routine', 'j1'], ['손님 보기', 'data', 'people']]);
+  // 오늘 넘긴 줄은 오늘 다시 서지 않고, 내일도 남아 있으면 다시 선다
+  const list = (date, ledger = null, ui = null) => buildTodayModel({ ops: { state: 'ready', data: { cards: cards(date) } }, ledger, ui, now: AT });
+  const first = list('2026-12-15'), skip = first.resolve('act:ops:day-hand-20261215:skip') || (() => { throw new Error('넘기기가 없다'); })();
+  const ledger = ledgerMark(null, skip.owner, skip.fp, 'skip', AT), ids = m => m.scene.bands.now.rows.map(r => r.id);
+  assert.equal(first.scene.sel, 'ops:day-hand-20261215', '오늘 건넬 것이 가장 먼저다');
+  assert.equal(ids(list('2026-12-15', ledger)).includes('ops:day-hand-20261215'), false);
+  assert.equal(ids(list('2026-12-16', ledger))[0], 'ops:day-hand-20261216');
+  // 주문의 줄은 넘긴 날에도 새 주문이 더해지면 다시 선다. 처리해서 줄어든 것만으로는 다시 서지 않는다
+  const only = keep => buildTodayModel({ ops: { state: 'ready', data: { cards: cards('2026-12-15').map(c => (c.ids ? { ...c, ids: keep(c.ids) } : c)) } }, ledger, now: AT }), stands = m => ids(m).includes('ops:day-hand-20261215');
+  assert.deepEqual([x => x, x => x.slice(1), x => [...x, 'fresh1'], x => ['fresh1', ...x.slice(1)]].map(keep => stands(only(keep))), [false, false, true, true]);
+  // 손님께 연락하는 줄은 이번 주 묶음에 서고, 넘기면 그 주에는 다시 서지 않다가 다음 주에 선다
+  const weekIds = m => m.scene.bands.week.rows.map(r => r.id), wide = list('2026-12-15', null, { week: true, sel: 'ops:day-people-20261214' });
+  assert.deepEqual([first.scene.bands.week.n, weekIds(wide)], [1, ['ops:day-people-20261214']]);
+  const later = wide.resolve('act:ops:day-people-20261214:skip'), passed = ledgerMark(null, later.owner, later.fp, 'skip', AT);
+  assert.deepEqual(['2026-12-15', '2026-12-19', '2026-12-21'].map(d => weekIds(list(d, passed, { week: true }))), [[], [], ['ops:day-people-20261221']]);
+});
+
+test('실제 엔진: 오늘 넘긴 주문 줄은 새 주문이 더해지면 그날 다시 서고, 처리해서 줄어들기만 하면 다시 서지 않는다', async t => {
+  const s = require('./fixtures/solio-work-shop.cjs').shop('today-skip'), row = 'ops:day-send-20261222';
+  t.after(() => s.done());
+  const make = async date => { const old = new Set((await s.studio('open')).model.orders.map(o => o.id)); return (await s.studio('issue', { item: '딸기 케이크 1호', price: 42000, count: 1, date, time: '15:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: null, source: '대화 입력', approved: true, checkedDifference: '' })).model.orders.find(o => !old.has(o.id)); };
+  const at = +s.clock.at, list = async ledger => buildTodayModel({ ops: { state: 'ready', data: (await s.api.snapshot()).data }, ledger, now: at }), stands = async ledger => (await list(ledger)).scene.bands.now.rows.some(r => r.id === row);
+  const a = await make('2026-12-24');
+  await make('2026-12-26');
+  const skip = (await list(null)).resolve(`act:${row}:skip`), ledger = ledgerMark(null, skip.owner, skip.fp, 'skip', at);
+  const seen = [await stands(ledger)];
+  await s.daily('ledger', { id: a.id, version: a.version, approved: true, op: 'sent' });
+  seen.push(await stands(ledger));
+  await make('2026-12-28');
+  seen.push(await stands(ledger));
+  assert.deepEqual(seen, [false, false, true]);
+});
+
 test('실제 엔진: 할 일이 아닌 결과는 오늘 목록에 줄로 서지 않고, 줄마다 할 말이 먼저 선다', async () => {
   const { data } = await shop();
   const { items, asks } = fromOps(data, AT);
@@ -65,9 +127,8 @@ test('실제 엔진: 할 일이 아닌 결과는 오늘 목록에 줄로 서지 
   for (const t of titles) assert.match(t, /기$/, '오늘의 줄은 모두 할 일의 이름이다');
   const engineTitles = data.cards.map(c => c.title);
   // 엔진은 이 결과들을 카드로 낸다. 오늘은 할 일만 세운다
-  // 주문 비서 칸(체험, 요약, 설정)은 사업 점검 창에서 쓴다. 주문 한눈에 보기는 맡은 주문이 있을 때만 엔진이 낸다
   // 주문 요약은 아래에서 실제 주문을 넘겨 카드 생성부터 검사한다.
-  for (const [why, re] of [['사업 점검 창에서 하는 답장 연습', /^주문 문의 답장 연습$/], ['사업 점검 창에서 고르는 답장 말투', /^답장 말투 설정$/], ['돈을 다 받은 건', /^정유나님 정산 확인$/], ['더 안내할 것이 없는 자리', /^다음 안내를 멈췄습니다$/], ['찾지 못한 반복 질문', /질문을 찾지 못했습니다$|최근 질문이 없습니다$/]]) {
+  for (const [why, re] of [['돈을 다 받은 건', /^정유나님 정산 확인$/], ['더 안내할 것이 없는 자리', /^다음 안내를 멈췄습니다$/], ['찾지 못한 반복 질문', /질문을 찾지 못했습니다$|최근 질문이 없습니다$/]]) {
     assert.ok(engineTitles.some(t => re.test(t)), `엔진이 ${why}을 내야 이 시험이 선다: ${engineTitles.join(' / ')}`);
     assert.equal(titles.some(t => re.test(t)), false, why);
   }
@@ -113,14 +174,14 @@ test('실제 엔진: 납품은 보낼 파일을 표로 보이고, 최종본을 �
   assert.match(it.detail.table[1][1], /^\d+바이트$/);
   assert.deepEqual([it.detail.preview.label, /^제목 {2}이도윤님께/.test(it.detail.preview.text)], ['문안 미리보기', true]);
   assert.equal(it.detail.facts.some(s => /바이트|문안 미리보기|제목/.test(s)), false);
-  assert.deepEqual(it.detail.acts.map(a => `${a.label}${a.go ? '*' : ''}`), ['고객과 최종본 확인*', '사업 점검에서 자세히']);
+  assert.deepEqual(it.detail.acts.map(a => `${a.label}${a.go ? '*' : ''}`), ['고객과 최종본 확인*', '가게 업무에서 보기']);
   const broken = find(items, /^A11 납품 확인하기$/);
   assert.deepEqual([broken.band, /^사진\.jpg: /.test(broken.line)], ['now', true]);
   // 최종본을 확인하면 ZIP부터 만들고 메일 글을 복사한다
   const card = data.cards.find(c => /납품 파일/.test(c.title));
   const next = await run({ action: 'choose', id: card.id, choice: 'approve', revision: data.revision });
   const ready = find(fromOps(next, AT).items, /^이도윤님 납품 파일 2개 보내기$/);
-  assert.deepEqual(ready.detail.acts.map(a => `${a.label}${a.go ? '*' : ''}`), ['납품 ZIP과 백업 만들기*', '초안 복사', '보냈어요', '사업 점검에서 자세히']);
+  assert.deepEqual(ready.detail.acts.map(a => `${a.label}${a.go ? '*' : ''}`), ['납품 ZIP과 백업 만들기*', '초안 복사', '보냈어요', '가게 업무에서 보기']);
   assert.deepEqual(ready.detail.acts[0].run, { ops: { id: card.id, make: true } });
   assert.equal(ready.detail.preview, null, '초안이 따로 있으면 미리 보기를 또 세우지 않는다');
 });
@@ -130,12 +191,12 @@ test('실제 엔진: 빈자리, 가게 안내, 증빙, 만들어 둔 자료도 �
   const slot = find(items, /^윤하늘님께 빈자리 안내하기$/);
   assert.deepEqual([slot.band, slot.line], ['now', '12월 16일 14:00~16:00']);
   assert.deepEqual(slot.detail.table, [['자리', '12월 16일 14:00~16:00'], ['순서', '1번 윤하늘님']]);
-  assert.deepEqual(slot.detail.acts.map(a => a.label), ['초안 복사', '직접 연락했어요', '이번 순서 넘기기', '사업 점검에서 자세히'], '연락한 것은 사업 점검이 적어야 다음 사람을 부르지 않는다');
+  assert.deepEqual(slot.detail.acts.map(a => a.label), ['초안 복사', '직접 연락했어요', '이번 순서 넘기기', '가게 업무에서 보기'], '연락한 것은 가게 업무가 적어야 다음 사람을 부르지 않는다');
   const hours = find(items, /^네이버 영업시간 고치기$/);
   assert.deepEqual([hours.band, hours.line], ['week', '지금 10:00~18:00, 기준 10:00~19:00']);
   assert.deepEqual(hours.detail.table.slice(0, 2), [['네이버에 보이는 글', '10:00~18:00'], ['확인한 기준', '10:00~19:00']]);
   assert.equal(hours.detail.table[2][0], '고칠 곳');
-  assert.deepEqual(hours.detail.acts.map(a => a.label), ['바꿀 글 복사', '확인했어요', '사업 점검에서 자세히']);
+  assert.deepEqual(hours.detail.acts.map(a => a.label), ['바꿀 글 복사', '확인했어요', '가게 업무에서 보기']);
   const tax = find(items, /^12월 증빙 \d+건 확인하기$/);
   assert.match(tax.line, /^짝을 찾지 못한 것 \d+건/);
   assert.deepEqual(tax.detail.acts.filter(a => a.go).map(a => a.run.ops.make), [true]);
@@ -156,12 +217,12 @@ test('할 일인가: 막힌 카드 가운데 사람이 확인할 것만 남고, 
   assert.equal(opsDataError({ ...blocked('lead', '확인 대기 B12'), id: 'inbox-1' }), false, '메일 원문을 확인할 문의는 오늘 할 일이다');
 });
 
-test('글 가르기: 알아보지 못한 글은 고치지 않고, 긴 설명은 줄 수를 줄여 사업 점검으로 안내한다', () => {
+test('글 가르기: 알아보지 못한 글은 고치지 않고, 긴 설명은 줄 수를 줄여 가게 업무으로 안내한다', () => {
   const odd = readOps({ id: 'b', kind: 'balance', title: '박서준님 잔금 안내', detail: '잔금 15만 원\n계좌를 확인하세요' }, AT);
   assert.deepEqual([odd.title, odd.line, odd.lead, odd.meta, odd.table, odd.facts], ['박서준님께 잔금 안내하기', '잔금 15만 원', '잔금 15만 원', '', [], ['계좌를 확인하세요']]);
   const long = readOps({ id: 's', kind: 'shop', title: '가게 안내에서 확인할 내용이 있습니다', detail: Array.from({ length: 40 }, (_, i) => `확인할 것 ${i + 1}`).join('\n') }, AT);
   assert.equal(long.facts.length, 12);
-  assert.equal(long.facts.at(-1), '그 밖에 28줄은 사업 점검에서 볼 수 있습니다.');
+  assert.equal(long.facts.at(-1), '그 밖에 28줄은 가게 업무에서 보실 수 있습니다.');
   const pack = readOps({ id: 'p', kind: 'delivery', title: '이도윤 납품 파일 24개', detail: Array.from({ length: 24 }, (_, i) => `사진 ${i + 1}.jpg → 사진 ${i + 1}.jpg (2,411,724바이트, 0a1b2c3d4e)`).join('\n') }, AT);
   assert.deepEqual([pack.table.length, pack.table[0], pack.table.at(-1)], [8, ['사진 1.jpg', '2.3MB'], ['그 밖에', '17개']]);
   const mail = readOps({ id: 'receipt-1', kind: 'tax', title: '결제 메일 확인', detail: '2026-12-08\nAdobe\n24000 KRW\n메일/수신/a.eml' }, AT);
@@ -187,19 +248,4 @@ test('달만 적은 글도 읽는 말로 바꾸고, 파일 이름과 적는 법�
   // 납품 표의 파일 이름도 엔진이 쓴 그대로다
   const sent = readOps({ id: 'd', kind: 'delivery', title: '이도윤 납품 파일 1개', detail: '2026-12-14.pdf → 2026-12-14.pdf (12,000바이트, a1b2c3)' }, AT);
   assert.equal(sent.table[0][0], '2026-12-14.pdf');
-});
-
-test('사업 점검의 주문 요약과 연습, 설정은 오늘에서 빼되 같은 제목의 실제 업무는 남긴다', () => {
-  const { board, styleCard } = require('../src/solio-customer-journey.cjs');
-  const order = { id: 'customer-order-1', kind: 'work', title: '주문 확인하기', detail: '확인할 내용이 있습니다.', choices: [] };
-  const cards = [order, styleCard({}), { ...order, id: 'customer-practice' }];
-  board({ inbox: [{ cardId: order.id, ref: 'A01' }] }, cards);
-  const digest = cards.find(c => c.id === 'customer-board');
-  assert.ok(digest);
-  assert.match(digest.detail, /A01/);
-  const before = structuredClone(cards);
-  const { items, asks } = fromOps({ cards }, AT);
-  assert.deepEqual(items.map(item => item.id), ['ops:customer-order-1']);
-  assert.deepEqual(asks, []);
-  assert.deepEqual(cards, before);
 });

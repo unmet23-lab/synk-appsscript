@@ -365,7 +365,7 @@ test('row inside: the price line keeps entered values first and marks official, 
   const m4 = moreOf([fam, unknown])[0].more;
   assert.deepEqual([m4.cost.val, m4.cost.note], ['가족 공유', '계정 2개 가운데 1개의 금액만 압니다'], 'family plus unknown keeps the unknown note');
   const m5 = moreOf([known, fam, unknown])[0].more;
-  assert.deepEqual([m5.cost.val, m5.cost.note], ['월 30,000원', '가족 공유 1개 · 계정 3개 가운데 2개의 금액만 압니다'], 'a family account counts as one whose price is known');
+  assert.deepEqual([m5.cost.val, m5.cost.note], ['월 30,000원', '가족 공유 1개, 계정 3개 가운데 2개의 금액만 압니다'], 'a family account counts as one whose price is known');
   // 공식 요금이 0원인 무료 요금제는 가족 공유가 아니라 「무료」다(대체 검수 F1)
   const freePrices = { services: { typecast: { checked: '2026-11-10', currency: 'USD', plans: { free: { month: 0 }, lite: { month: 15 } } } } };
   const freeRow = row({ service: 'typecast', label: 'typecast', kind: 'credit', plan: 'free', live: { readAt: NOW - 5 * 60e3, credits: 9000, planCredits: 15000 } });
@@ -387,7 +387,7 @@ test('row inside: the price line also counts an account this PC cannot read now,
   // 금액을 모르는 이 PC 밖 계정은 합에 들지 않으므로 「이 PC에 없는 계정 포함」을 붙이지 않는다. 요금 줄과 같은 기준이다(화면 검수 C3 · F3)
   assert.deepEqual([moreOf([here, unknownAway])[0].more.cost.val, moreOf([here, unknownAway])[0].more.cost.note], ['월 29,000원', '계정 2개 가운데 1개의 금액만 압니다']);
   const unknownHere = weekly('gemini', 30, NOW + 3 * D, { email: 'work@example.com', plan: 'odd' });
-  assert.deepEqual([moreOf([unknownHere, away])[0].more.cost.val, moreOf([unknownHere, away])[0].more.cost.note], ['월 29,000원', '계정 2개 가운데 1개의 금액만 압니다 · 이 PC에 없는 계정 포함'], 'only the away account’s price is in the sum');
+  assert.deepEqual([moreOf([unknownHere, away])[0].more.cost.val, moreOf([unknownHere, away])[0].more.cost.note], ['월 29,000원', '계정 2개 가운데 1개의 금액만 압니다, 이 PC에 없는 계정 포함'], 'only the away account’s price is in the sum');
   assert.equal(moreOf([here])[0].more.cost.note, '', 'no away account, no note');
 });
 
@@ -414,5 +414,5 @@ test('a refilled service row still counts its used-up accounts, like the account
   const refilled = row({ service: 'gpt', label: 'gpt', plan: 'pro', email: 'home@example.com', live: { readAt: NOW - 3 * H, session: { usedPercent: 100, resetsAt: NOW - H }, weekly: { usedPercent: 40, resetsAt: NOW + 3 * D } } });
   const out1 = weekly('gpt', 100, NOW + 2 * D, { email: 'o1@example.com' }), out2 = weekly('gpt', 100, NOW + 3 * D, { email: 'o2@example.com' });
   const r = solioToday({ snapshot: snap([refilled, out1, out2], {}, { checkAt: NOW - 3 * H }) }, NOW).rows.find(x => x.name === 'Codex');
-  assert.deepEqual([r.sub, r.val], ['계정 3개 · 2개 다 씀', '다시 찼을 것']);
+  assert.deepEqual([r.sub, r.val], ['계정 3개, 2개 다 씀', '다시 찼을 것']);
 });

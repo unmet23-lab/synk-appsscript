@@ -371,27 +371,11 @@ test('입력 검증과 십진 통화 조판이 명세 규칙과 7종 거래 유�
   });
 });
 
-test('결제 비서 연동: revenue API가 없으면 기존 동작을 그대로 유지하고, 있으면 결제 비서 위에 진입점을 둔다', async () => {
-  const env1 = createFakeEnv();
-  const host1 = env1.createHost();
-  const legacyView = mountBillingAssistant(host1, {
-    snapshot: async () => ({
-      ok: true,
-      totals: [],
-      alerts: [],
-      subscriptions: [{ service: 'Figma', status: 'active', currency: 'USD', amountMinor: 1500, cycle: 'monthly' }],
-    }),
-  });
-  await legacyView.show('owner-1');
-  assert.equal(host1.firstChild.textContent, '결제 비서');
-  assert.equal(host1.button('매출 관리 열기'), null);
-  assert.match(host1.textContent, /Figma/);
-  legacyView.dispose();
-
-  const env2 = createFakeEnv();
-  const host2 = env2.createHost();
+test('결제 비서 방에는 결제 비서만 선다. 매출 관리는 따로 뜨는 창이고 열기 전에는 읽지 않으며, 창을 준 곳이 없으면 열리지 않는다', async () => {
+  const env = createFakeEnv();
+  const host = env.createHost();
   const calls = [];
-  const combinedView = mountBillingAssistant(host2, {
+  const api = {
     snapshot: async () => ({
       ok: true,
       totals: [],
@@ -402,18 +386,27 @@ test('결제 비서 연동: revenue API가 없으면 기존 동작을 그대로 
       calls.push({ action, owner, input });
       return makeSnapshot({ month: input.month, offset: input.offset });
     },
-  });
-  await combinedView.show('owner-2');
-  assert.ok(host2.firstChild.textContent.includes('매출 관리'), '매출 관리 항목이 결제 비서 위에 위치해야 한다');
-  assert.match(host2.textContent, /Notion/);
-  assert.equal(calls.length, 0, '패널을 열기 전에는 불필요한 매출 조회를 하지 않는다');
+  };
+  const billing = mountBillingAssistant(host, api);
+  await billing.show('owner-2');
+  assert.equal(host.firstChild.textContent, '결제 비서');
+  assert.match(host.textContent, /Notion/);
+  assert.doesNotMatch(host.textContent, /매출 관리/);
+  billing.dispose();
 
-  host2.button('매출 관리 열기').dispatchEvent(new Event('click'));
-  await tick();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].action, 'snapshot');
-  assert.equal(calls[0].owner, 'owner-2');
-  combinedView.dispose();
+  const home = env.createHost();
+  const view = mountRevenue(home, api);
+  await view.show('owner-2');
+  assert.equal(calls.length, 0, '창을 열기 전에는 불필요한 매출 조회를 하지 않는다');
+  await view.open();
+  assert.deepEqual(calls.map(c => [c.action, c.owner]), [['snapshot', 'owner-2']]);
+  view.dispose();
+
+  const none = mountRevenue(env.createHost(), { snapshot: api.snapshot });
+  await none.show('owner-2');
+  await none.open();
+  assert.deepEqual([none.isOpen(), calls.length], [false, 1]);
+  none.dispose();
 });
 
 test('월 선택, 50건 페이지 이동, 반환·감액 포함 합계와 PC 저장 안내가 정확히 표시된다', async () => {
@@ -432,7 +425,7 @@ test('월 선택, 50건 페이지 이동, 반환·감액 포함 합계와 PC 저
   });
 
   await view.show('member-a');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
 
   assert.equal(view.isOpen(), true);
@@ -609,7 +602,7 @@ test('거래 추가 시 실패 후 재시도해도 거래번호(id)가 바뀌지
 test('행 취소(void)는 반드시 사용자 확인을 거친 뒤에만 실행된다', async () => {
   const env = createFakeEnv();
   const host = env.createHost();
-  const voidCalls = [];
+  const voidCalls = [], closed = [];
 
   const view = mountRevenue(host, {
     revenue: async (action, owner, input) => {
@@ -622,9 +615,11 @@ test('행 취소(void)는 반드시 사용자 확인을 거친 뒤에만 실행�
       }
       return makeSnapshot();
     },
-  });
+  }, { onClose: from => closed.push(from) });
 
   await view.show('member-a');
+  const opener = env.createHost();
+  opener.focus();
   await view.open();
 
   // 첫 클릭은 확인 안내만 열고 본체 void를 부르지 않는다
@@ -639,7 +634,7 @@ test('행 취소(void)는 반드시 사용자 확인을 거친 뒤에만 실행�
   assert.equal(voidCalls.length, 0);
   assert.equal(host.button('취소 확정'), null);
 
-  // 다시 '행 취소' 후 Escape 키를 누르면 패널은 열린 채로 확인 줄만 먼저 닫히고, 한 번 더 누르면 패널이 닫히며 열기 버튼으로 초점이 돌아간다
+  // 다시 '행 취소' 후 Escape 키를 누르면 패널은 열린 채로 확인 줄만 먼저 닫히고, 한 번 더 누르면 패널이 닫히며 창을 연 단추로 초점이 돌아간다
   const dialog = host.byAttr('data-revenue-panel');
   host.button('행 취소').dispatchEvent(new Event('click'));
   assert.ok(host.button('취소 확정'));
@@ -658,7 +653,8 @@ test('행 취소(void)는 반드시 사용자 확인을 거친 뒤에만 실행�
 
   dialog.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
   assert.equal(view.isOpen(), false);
-  assert.equal(env.doc.activeElement, host.button('매출 관리 열기'));
+  assert.ok(env.doc.activeElement === opener);
+  assert.ok(closed.length === 1 && closed[0] === opener, '닫힌 것을 연 단추와 함께 한 번 알린다');
 
   view.dispose();
 });
@@ -735,7 +731,7 @@ test('폴더 자동 점검(settings) 활성화 시 주기적으로 최신 결과
 test('계정 전환, 로그아웃, AUTH_CHANGED·SIGN_IN_REQUIRED 시 화면·입력·타이머·늦은 이전 계정 응답을 모두 폐기한다', async () => {
   const env = createFakeEnv();
   const host = env.createHost();
-  const pendingReads = [];
+  const pendingReads = [], said = [];
 
   const view = mountRevenue(host, {
     revenue: (action, owner, input) => {
@@ -752,7 +748,7 @@ test('계정 전환, 로그아웃, AUTH_CHANGED·SIGN_IN_REQUIRED 시 화면·�
         departments: [{ ...makeSnapshot().departments[0], dept: `부서-${owner}` }],
       }));
     },
-  });
+  }, { onNotice: text => said.push(text) });
 
   await view.show('alice');
   const openAlice = view.open();
@@ -788,7 +784,7 @@ test('계정 전환, 로그아웃, AUTH_CHANGED·SIGN_IN_REQUIRED 시 화면·�
   assert.equal(env.timers.size, 0);
   assert.equal(host.inputByName('ref').value, '');
   assert.doesNotMatch(host.textContent, /부서-bob/);
-  assert.match(host.textContent, /계정 상태가 변경/);
+  assert.deepEqual(said, ['계정 상태가 변경되었습니다. 계정을 다시 확인해 주세요.']);
 
   await view.show(null);
   assert.equal(host.children.length, 0);
@@ -894,16 +890,14 @@ test('지난달의 다른 통화 선금은 경고만 남기고 이번 달의 원
   view.dispose();
 });
 
-test('결제 비서 로그인이 만료되면 매출 입구에도 같은 로그인 안내를 표시한다', async () => {
-  const env=createFakeEnv(), host=env.createHost();
-  const view=mountBillingAssistant(host,{
-    snapshot:async()=>({ok:false,code:'SIGN_IN_REQUIRED'}),
-    revenue:async()=>makeSnapshot(),
-  });
+test('로그인이 바뀌어 창이 스스로 닫히면 그 까닭을 밖에 한 번 말하고, 닫혀 있을 때는 말하지 않는다', async () => {
+  const env=createFakeEnv(), host=env.createHost(), said=[];
+  const view=mountRevenue(host,{revenue:async()=>({ok:false,code:'SIGN_IN_REQUIRED'})},{onNotice:text=>said.push(text)});
   await view.show('one');
-  await tick();
-  assert.match(host.firstChild.textContent,/로그인이 필요/);
-  assert.doesNotMatch(host.firstChild.textContent,/계정 상태가 변경/);
+  view.clearForAuthChange('AUTH_CHANGED');
+  assert.deepEqual(said,[]);
+  await view.open();
+  assert.deepEqual([view.isOpen(),said],[false,['로그인이 필요합니다. 로그인한 뒤 다시 시도해 주세요.']]);
   view.dispose();
 });
 
@@ -929,7 +923,7 @@ test('월별 남은 금액과 중복 대조, 오류와 회원 전환 때 기존 
     },
   });
   await view.show('member-a');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
   assert.match(host.textContent,/₩7,250/);
   assert.doesNotMatch(host.textContent,/14,500/);
@@ -970,7 +964,7 @@ test('결제 비서 미등록과 조회 실패, 매출 없이 입금만 받은 �
     },
   });
   await view.show('member-a');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
   assert.match(host.textContent,/₩488,000/);
   assert.match(host.textContent,/등록된 거래/);
@@ -999,7 +993,7 @@ test('다음 달 예상 차액은 오류 때 사라지고 원장 복구 뒤 다�
     },
   });
   await view.show('member-a');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
   assert.match(host.textContent,/75,200/);
   blocked = true;
@@ -1033,7 +1027,7 @@ test('예정 지출을 다시 등록할 때 실패 이후 고친 금액을 사�
     },
   });
   await view.show('member-a');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
   const form=host.find(n=>n.tag==='form'&&n.className.includes('rev-plan-form'));
   const field=suffix=>form.find(n=>n.id?.endsWith('-plan-'+suffix));
@@ -1083,7 +1077,8 @@ async function managementViewFixture(t) {
   const press = async btn=>{assert.ok(btn && !btn.disabled);btn.dispatchEvent(new Event('click'));await tick();};
   const poll = async ()=>{env.win.dispatchEvent(new Event('focus'));await tick();};
   await view.show('member-a');
-  await press(host.button('매출 관리 열기'));
+  void view.open();
+  await tick();
   return {env,host,fixture,calls,press,poll};
 }
 
@@ -1291,7 +1286,7 @@ test('금액이 겹친 통화에만 두 가지 해결 방법을 알리고 새로
   }});
   t.after(()=>view.dispose());
   await view.show('member-1');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
   const boxes=()=>host.findAll(n=>n.className.split(' ').includes('rev-forecast-box'));
   assert.equal(boxes().length,2);
@@ -1318,7 +1313,7 @@ test('맨 위 숫자 띠의 지출과 차액은 아래 통합 집계와 같고, 
   });
   const reload = async () => { host.button('새로고침').dispatchEvent(new Event('click')); await tick(); };
   await view.show('member-a');
-  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  void view.open();
   await tick();
   assert.match(host.textContent, /지출 ₩1,184,000 직접 비용과 영수증/);
   assert.match(host.textContent, /차액 ₩2,617,700 지출과 수수료를 뺀 매출/);
@@ -1338,5 +1333,16 @@ test('맨 위 숫자 띠의 지출과 차액은 아래 통합 집계와 같고, 
   flow = null;
   await reload();
   assert.match(host.textContent, /차액 ₩3,801,700 영수증은 아직 빼지 않은 매출/);
+  view.dispose();
+});
+
+test('목록에는 사람이 정한 거래번호만 보이고 앱이 붙인 번호는 보이지 않는다. 점검한 적이 없으면 그렇게 말한다', async () => {
+  const env = createFakeEnv(), host = env.createHost(), base = makeSnapshot().entries[0];
+  const entries = ['S-14', 'R20261216-1a2b3c4d0', 'Tf8d7110a-9914-425f-8a2a-38dc8493f264'].map(id => ({ ...base, id }));
+  const view = mountRevenue(host, { revenue: async () => makeSnapshot({ lastCheck: null, entries, totalEntries: 3 }) });
+  await view.show('member-a');
+  await view.open();
+  assert.deepEqual(host.findAll(el => el.className.split(' ').includes('rev-entry-sub')).map(el => el.textContent).filter(t => /거래번호/.test(t)), ['거래번호 S-14']);
+  assert.match(host.textContent, /기준일 2026-12-14 \/ 아직 점검하지 않음/);
   view.dispose();
 });

@@ -344,8 +344,8 @@ test('일감: 끝냄을 모르는 원천의 done은 지문이 바뀐 일감만 �
   assert.deepEqual(doneForQueue({ other: NOW }, null, [card]), { other: NOW });
 });
 
-/* ── ③ 사업 점검 ── */
-test('사업 점검: 초안 있는 문의는 문의 묶음, 막힌 문의는 견적 비서만, 다른 카드는 종류대로 묶음과 차례를 받는다', () => {
+/* ── ③ 가게 업무 ── */
+test('가게 업무: 초안 있는 문의는 문의 묶음, 막힌 문의는 견적 비서만, 다른 카드는 종류대로 묶음과 차례를 받는다', () => {
   const { items, asks } = fromOps({ cards: [
     { id: 'inbox-l1', kind: 'lead', title: '이수진님 문의', detail: '가족사진\n토요일 가능한가요', draft: '안녕하세요 이수진님' },
     { id: 'inbox-l2', kind: 'lead', title: '박하늘님 문의', detail: '연락처가 없습니다', draft: '초안', blocked: true },
@@ -372,7 +372,7 @@ test('사업 점검: 초안 있는 문의는 문의 묶음, 막힌 문의는 견
   for (const it of items) { assert.deepEqual(validateItem(it), [], it.id); assert.ok(it.detail.acts.length <= ACTS_MAX); }
 });
 
-test('사업 점검: 업무 폴더에서 온 문의는 그 카드가 아는 고르기로 끝내고, 견적 비서 단추를 달지 않는다', () => {
+test('가게 업무: 업무 폴더에서 온 문의는 그 카드가 아는 고르기로 끝내고, 견적 비서 단추를 달지 않는다', () => {
   const handled = { id: 'handled', label: '이 연락은 처리했어요' };
   const { items, asks } = fromOps({ cards: [
     { id: 'sales_lead_a', kind: 'lead', title: '한가람님 문의에 답변이 필요합니다', detail: '마지막 문의에 답한 기록이 없습니다.', draft: '안녕하세요 한가람님', choices: [handled, { id: 'undoConsent', label: '재연락 동의 확인 취소' }] },
@@ -383,17 +383,17 @@ test('사업 점검: 업무 폴더에서 온 문의는 그 카드가 아는 고�
   ] });
   assert.deepEqual(asks.map(a => a.id), ['ops:sales_lead_a', 'ops:inbox-c']);
   assert.deepEqual(asks.map(a => a.who), ['한가람님 문의', '견적 검토 딸기 케이크 2호'], '답하기 묶음 안이라 「답변이 필요합니다」를 되풀이하지 않는다');
-  assert.deepEqual(asks.map(a => a.acts.map(x => x.label)), [['초안 복사', '이 연락은 처리했어요', '사업 점검에서 자세히'], ['초안 복사', '이 금액으로 견적을 전달했어요', '사업 점검에서 자세히']], '되돌리는 고르기는 목록에 두지 않는다');
+  assert.deepEqual(asks.map(a => a.acts.map(x => x.label)), [['초안 복사', '이 연락은 처리했어요', '가게 업무에서 보기'], ['초안 복사', '이 금액으로 견적을 전달했어요', '가게 업무에서 보기']], '되돌리는 고르기는 목록에 두지 않는다');
   assert.deepEqual(asks[0].acts[1].run, { ops: { id: 'sales_lead_a', choose: 'handled' } });
   const by = Object.fromEntries(items.map(i => [i.id, i]));
   assert.deepEqual(acts(by['ops:sales_lead_b']), ['ch0:do:go', 'ch1:do', 'panel:open']);
   assert.deepEqual(acts(by['ops:order_d']), ['seen:mark', 'panel:open:go'], '할 고르기가 없는 손님 카드는 확인하고 내린다');
-  assert.deepEqual(acts(by['ops:sales-lead']), ['seen:mark', 'panel:open:go'], '견적 비서에서 오지 않은 막힌 문의는 사업 점검으로 간다');
+  assert.deepEqual(acts(by['ops:sales-lead']), ['seen:mark', 'panel:open:go'], '견적 비서에서 오지 않은 막힌 문의는 가게 업무으로 간다');
   assert.equal(by['ops:sales-lead'].band, 'week', '시트에 적은 값이 어긋난 것은 손님이 기다리는 일이 아니다');
   for (const it of items) { if (it.id !== 'ops:sales-lead') assert.deepEqual([it.band, it.rank], ['now', 120]); assert.deepEqual(validateItem(it), [], it.id); }
 });
 
-test('사업 점검: 이미 끝낸 이번 주 카드와 그날의 묶음 카드는 줄로 서지 않는다', () => {
+test('가게 업무: 이미 끝낸 이번 주 카드와 그날의 묶음 카드는 줄로 서지 않는다', () => {
   const pick = (id, label) => [{ id, label }];
   const { items } = fromOps({ cards: [
     { id: 'order-day', kind: 'work', title: '오늘 먼저 확인할 주문과 연락', detail: '오늘 받은 미처리 메일 2건', blocked: true },
@@ -409,7 +409,7 @@ test('사업 점검: 이미 끝낸 이번 주 카드와 그날의 묶음 카드�
   assert.deepEqual(acts(items[1]), ['copy:copy:go', 'sent:mark', 'panel:open'], '최종본을 확인한 납품은 메일을 보내고 끝낸다');
 });
 
-test('사업 점검: 날짜가 든 줄만 바뀌면 지문이 같고, 다른 줄이 바뀌면 달라진다', () => {
+test('가게 업무: 날짜가 든 줄만 바뀌면 지문이 같고, 다른 줄이 바뀌면 달라진다', () => {
   const a = { kind: 'tax', title: '부가세', detail: `${day(1)}까지\n영수증` };
   assert.equal(opsFp(a), opsFp({ ...a, detail: `${day(2)}까지\n영수증` }));
   assert.notEqual(opsFp(a), opsFp({ ...a, detail: `${day(1)}까지\n카드 명세` }));
@@ -601,7 +601,7 @@ test('글 다듬기: 자리 수, 해시, 열쇠, 제목 자르기', () => {
   assert.equal(cutTitle('줄\n바꿈   겹친 빈칸'), '줄 바꿈 겹친 빈칸');
   const t = cutTitle('아주 긴 공고 이름 '.repeat(10));
   assert.ok(/[가-힣]…$/.test(t) && !/\s…$/.test(t) && t.length <= TITLE_MAX, t);
-  // 사업 점검의 날짜는 읽는 말로 바꾸고, 적는 법을 알려 주는 줄과 파일 이름은 그대로 둔다
+  // 가게 업무의 날짜는 읽는 말로 바꾸고, 적는 법을 알려 주는 줄과 파일 이름은 그대로 둔다
   const at = new Date(2026, 11, 15, 9).getTime();
   assert.equal(dayWords('2026-12-14 받은 문의 기록을 확인했습니다.\n픽업 2026-12-20 14:00\n2027-01-05까지', at), '12월 14일 받은 문의 기록을 확인했습니다.\n픽업 12월 20일 14:00\n2027년 1월 5일까지');
   for (const keep of ['날짜는 2026-12-14처럼 적으세요.', '견적_2026-12-14.xlsx', '예) 기준,영업시간,10:00~18:00,2026-12-14', 'T101,2026-12-14,종이상점']) assert.equal(dayWords(keep, at), keep);
@@ -631,6 +631,53 @@ test('문의 묶음: 일감의 답장 초안과 견적 비서 문의가 한 줄�
   assert.equal(after.detail.lead, '초안을 보낸 뒤 끝냈다고 표시하면 목록에서 빠집니다.', '마지막 문의면 다음 문의를 말하지 않는다');
   assert.ok(!after.detail.acts.some(a => 'fp' in a), '장면의 동작에는 지문을 싣지 않는다');
   assert.deepEqual(other.resolve('act:ops:inbox-l1:sent').act.run, { ops: { id: 'inbox-l1', mark: 'sent' } });
+});
+
+/* AI 계정 이야기(2026-12-22 정리): 다시 로그인할 계정, 연결을 볼 계정, 로그인 기한이 다가온 계정, 곧 바닥나는 계정, 쓸 곳이 빈 단계 */
+const SUB = { login: { id: 'a:1', source: 'auto', service: 'claude', state: 'needs-login' }, read: { id: 'b:2', source: 'auto', service: 'codex', state: 'error' }, until: { id: 'c:3', source: 'auto', service: 'claude', state: 'ok', loginUntil: NOW + 36e5 } };
+const accountWorld = (rows, checks = [], more = {}) => ({ check: { checkup: checkup(row('pc', 'ok'), ...checks) }, queue: { queue: [QUEUE.queue[1], ...solioQueue(solioTodoItems({ subs: { rows } }, NOW), NOW).queue], later: [] }, sched: SCHED, now: NOW, ...more });
+test('AI 계정 묶음: 계정 이야기는 둘부터 한 줄로 서고, 하나씩 펼치며, 단추와 지문은 저마다의 것 그대로다', () => {
+  const low = row('ai', 'warn', { word: '사용량 적음', line: 'Codex 사용량 적음' }), idle = row('runtime', 'warn', { line: '쓸 곳이 빈 단계 1곳' });
+  const m = buildTodayModel(accountWorld([SUB.login, SUB.read, SUB.until], [low, idle], { ui: { sel: 'queue:accounts' } })), s = m.scene, d = s.detail;
+  const keys = d.asks.map(a => a.key);
+  assert.deepEqual(new Set(keys), new Set(['queue:until:c:3', 'queue:login:a:1', 'queue:read:b:2', 'check:runtime', 'check:ai']));
+  assert.deepEqual(s.bands.now.rows.map(r => r.id).sort(), ['queue:accounts', 'queue:backup:x'], '묶인 것은 따로 서지 않고, 가게 일은 제 줄로 선다');
+  const line = s.bands.now.rows.find(r => r.id === 'queue:accounts');
+  assert.deepEqual([line.title, line.line, line.friend.nick, s.count], ['AI 계정에서 5가지 확인하기', `${d.asks[0].who} 외 4가지`, '솔리오', 2]);
+  assert.deepEqual([d.cur, d.more, d.unit], [keys[0], '함께 확인할 것', '가지'], '급한 것부터 펼친다');
+  for (const key of keys) {
+    const one = buildTodayModel(accountWorld([SUB.login, SUB.read, SUB.until], [low, idle], { ui: { sel: 'queue:accounts', ask: key } }));
+    assert.equal(one.scene.detail.cur, key);
+    assert.equal(one.scene.detail.acts.filter(a => a.go).length, 1, key + '의 노란 단추는 하나');
+    for (const a of one.scene.detail.acts) { const to = one.resolve('act:' + a.id); assert.deepEqual([to.item, to.owner], ['queue:accounts', key]); assert.ok(to.fp && to.act.run); }
+  }
+  // 점검 줄의 표와 까닭은 묶음 안에서도 보인다
+  const ai = d.asks.find(a => a.key === 'check:ai');
+  assert.ok(ai.lead && Array.isArray(ai.table), JSON.stringify(ai));
+  assert.equal(d.asks.every(a => a.said === '' && a.draft === ''), true, '손님 글이나 답장 초안으로 그리지 않는다');
+});
+
+test('AI 계정 묶음: 하나뿐이면 묶지 않고, 묶이거나 풀릴 때 보던 것을 그대로 따라간다', () => {
+  const one = buildTodayModel(accountWorld([SUB.login], [], { ui: { sel: 'queue:accounts', ask: 'queue:read:b:2' } }));
+  assert.deepEqual(one.scene.bands.now.rows.map(r => r.id).sort(), ['queue:backup:x', 'queue:login:a:1']);
+  assert.deepEqual([one.scene.sel, one.moved], ['queue:login:a:1', { sel: 'queue:login:a:1', ask: null }], '하나만 남아 풀리면 남은 것을 고른다');
+  const two = buildTodayModel(accountWorld([SUB.login, SUB.read], [], { ui: { sel: 'queue:read:b:2' } }));
+  assert.deepEqual([two.scene.sel, two.scene.detail.cur, two.moved], ['queue:accounts', 'queue:read:b:2', { sel: 'queue:accounts', ask: 'queue:read:b:2' }], '원래 줄의 열쇠로 찾아와도 묶음에서 그것을 편다');
+  // 앞서 다른 것을 펼쳐 둔 채로 찾아와도 방금 찾아온 것을 편다
+  const found = buildTodayModel(accountWorld([SUB.login, SUB.read], [], { ui: { sel: 'queue:read:b:2', ask: 'queue:login:a:1' } }));
+  assert.equal(found.scene.detail.cur, 'queue:read:b:2');
+  const none = buildTodayModel(accountWorld([], [], { ui: { sel: 'queue:accounts' } }));
+  assert.deepEqual([none.scene.sel, none.moved], ['queue:backup:x', null]);
+  // 문의도 같다
+  const quote = buildTodayModel(world({ ui: { sel: 'ops:inbox-l1' } }));
+  assert.deepEqual([quote.scene.sel, quote.scene.detail.cur], ['queue:replies', 'ops:inbox-l1']);
+});
+
+test('AI 계정 묶음: 점검 줄로만 된 묶음은 일감이 아니다. 괜찮은 것 판의 일감 줄이 없는 일을 있다고 하지 않는다', () => {
+  const rows = [row('ai', 'warn'), row('runtime', 'warn')], office2 = office(row('todo', 'warn'));
+  const say = queue => Object.fromEntries(buildTodayList({ check: { checkup: checkup(...rows), office: office2 }, queue, sched: SCHED, now: NOW, ui: { sel: 'fine' } }).detail.groups.flatMap(g => g.rows).map(r => [r.key, r.state]));
+  assert.deepEqual(say({ queue: [], later: [] }), { ai: 'listed', runtime: 'listed', todo: 'unsure' });
+  assert.deepEqual(say({ queue: [QUEUE.queue[1]], later: [] }), { ai: 'listed', runtime: 'listed', todo: 'listed' });
 });
 
 test('묶음과 차례와 셈: 처음 할 일, 직접 하실 일, 접힌 이번 주 안에 할 일', () => {

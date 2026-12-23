@@ -260,10 +260,18 @@ export function installViewRooms(core) {
     setTimeout(() => {
       const cur = doc.activeElement, a = cur && inner.contains(cur) ? cur : a0;
       if (core.disposed || !a.isConnected || room.hidden) return;
-      const live = inner.querySelector('.more-live'), whole = a.closest?.('.confirm') || a;
-      const rr = room.getBoundingClientRect(), ar = a.getBoundingClientRect(), wr = whole.getBoundingClientRect(), lr = live && live.textContent ? live.getBoundingClientRect() : ar;
-      const bottom = Math.max(ar.bottom, wr.bottom, lr.bottom), over = bottom - (rr.bottom - 34), under = rr.top + 40 - ar.top;
-      const by = over > 0 ? Math.min(over, Math.max(0, -under)) : under > 0 ? -under : 0;
+      const live = inner.querySelector('.more-live'), whole = a.closest?.('.confirm') || a, panel = inner.closest?.('.more'), rr = room.getBoundingClientRect();
+      const need = (top, end) => {
+        const ar = a.getBoundingClientRect(), wr = whole.getBoundingClientRect(), lr = live && live.textContent ? live.getBoundingClientRect() : ar;
+        const over = Math.max(ar.bottom, wr.bottom, lr.bottom) - end, under = top - ar.top;
+        return over > 0 ? Math.min(over, Math.max(0, -under)) : under > 0 ? -under : 0;
+      };
+      // 「연결한 계정」에서 열린 판은 방과 따로 굴러간다. 판 안에서 먼저 보이게 한 다음 방을 맞춘다
+      if (panel && panel.scrollHeight > panel.clientHeight + 1) {
+        const pr = panel.getBoundingClientRect(), by = need(Math.max(pr.top + 8, rr.top + 40), Math.min(pr.bottom - 14, rr.bottom - 34));
+        if (by) panel.scrollTop += by;
+      }
+      const by = need(rr.top + 40, rr.bottom - 34);
       if (by) room.scrollTo?.({ top: Math.max(0, room.scrollTop + by), behavior: core.reduced() ? 'auto' : 'smooth' });
     }, 60);
   }

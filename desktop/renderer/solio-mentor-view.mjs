@@ -49,7 +49,7 @@ function formBody(doc, sc) {
 function maskBody(doc, sc) {
   return [
     h(doc, 'div', { class: 'smt-pair' },
-      h(doc, 'section', { class: 'smt-side', 'aria-label': '원문(이 PC에만 있음)' }, h(doc, 'p', { class: 'smt-label' }, '원문 · 이 PC에만 있습니다'), lines(doc, sc.original, 'smt-serif smt-scroll')),
+      h(doc, 'section', { class: 'smt-side', 'aria-label': '원문(이 PC에만 있음)' }, h(doc, 'p', { class: 'smt-label' }, '원문, 이 PC에만 있습니다'), lines(doc, sc.original, 'smt-serif smt-scroll')),
       h(doc, 'section', { class: 'smt-side', 'aria-label': '멘토에게 갈 글' }, h(doc, 'p', { class: 'smt-label' }, '멘토에게 갈 글'), lines(doc, sc.masked, 'smt-serif smt-scroll'))),
     h(doc, 'section', { class: 'smt-card' }, h(doc, 'p', { class: 'smt-label' }, '제목과 질문도 같은 검사를 거쳤습니다'),
       ...sc.free.map(f => h(doc, 'div', { class: 'smt-free' }, h(doc, 'p', { class: 'smt-name' }, f.name), lines(doc, f.from, 'smt-from'), lines(doc, f.to, 'smt-to')))),
@@ -91,7 +91,7 @@ function statusBody(doc, sc) {
   const d = sc.detail;
   const out = [];
   if (sc.list.length > 1) out.push(h(doc, 'ul', { class: 'smt-list' }, ...sc.list.map(r => h(doc, 'li', { class: r.on ? 'on' : '' },
-    h(doc, 'button', { type: 'button', class: 'smt-listbtn', 'data-act': 'select', 'data-arg': r.id }, h(doc, 'b', {}, r.title), h(doc, 'small', {}, `${r.when} · ${r.say}`))))));
+    h(doc, 'button', { type: 'button', class: 'smt-listbtn', 'data-act': 'select', 'data-arg': r.id }, h(doc, 'b', {}, r.title), h(doc, 'small', {}, `${r.when}, ${r.say}`))))));
   if (d) {
     out.push(h(doc, 'dl', { class: 'smt-sends' }, ...d.sent.flatMap(s => [h(doc, 'dt', {}, s.name), h(doc, 'dd', {}, lines(doc, s.value, 'smt-plain'))])));
     if (d.purge) out.push(para(doc, d.purge, 'smt-detail'));
@@ -100,7 +100,7 @@ function statusBody(doc, sc) {
       h(doc, 'p', { class: 'smt-name' }, r.title),
       r.original ? h(doc, 'div', { class: 'smt-pair smt-pair-sm' }, h(doc, 'div', { class: 'smt-side' }, h(doc, 'p', { class: 'smt-label' }, '내 계획서'), lines(doc, r.original, 'smt-serif')),
         h(doc, 'div', { class: 'smt-side' }, h(doc, 'p', { class: 'smt-label' }, '멘토 의견'), lines(doc, r.text, 'smt-plain'))) : lines(doc, r.text, 'smt-plain'),
-      r.applied ? h(doc, 'div', { class: 'smt-applied' }, h(doc, 'p', { class: 'smt-label' }, '반영한 수정문 · 이 PC에만 있습니다'), lines(doc, r.applied, 'smt-serif')) : null,
+      r.applied ? h(doc, 'div', { class: 'smt-applied' }, h(doc, 'p', { class: 'smt-label' }, '반영한 수정문, 이 PC에만 있습니다'), lines(doc, r.applied, 'smt-serif')) : null,
       r.choices.length ? h(doc, 'div', { class: 'smt-choices', role: 'group', 'aria-label': '이 의견을' }, ...r.choices.map(c => btn(doc, c, 'smt-choice' + (c.on ? ' on' : ''), { 'aria-pressed': c.on ? 'true' : 'false' }))) : null,
       r.suggest ? suggestBox(doc, r) : null))));
     if (d.stars) out.push(h(doc, 'div', { class: 'smt-stars', role: 'group', 'aria-label': '멘토 평가' }, h(doc, 'span', { class: 'smt-label' }, '이 피드백은 어땠나요'),

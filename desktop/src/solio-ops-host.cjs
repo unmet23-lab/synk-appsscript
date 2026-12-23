@@ -17,6 +17,8 @@ const {stats,copy,linkReceipts}=require('./estimate-order-events.cjs');
 const kinds=Object.keys(outputFolders);
 const studio=require('./solio-studio-service.cjs');
 const commands=new Set(['setup','connect','open','disconnect','month','export','choose','saveRecipe','runRecipe','removeRecipe','studio']);
+// 가게 업무의 장부에 적는 일. 누른 사람이 보던 가게(shop)를 꼭 함께 받아, 그사이 업무 폴더가 바뀌었으면 다른 가게에 적지 않는다
+const writes=new Set(['issue','accept','rule','remove','train','plan','daily','bring']);
 const validKinds=ks=>Array.isArray(ks)&&ks.length>0&&ks.length<=kinds.length&&new Set(ks).size===ks.length&&ks.every(k=>kinds.includes(k));
 const validMonth=m=>typeof m==='string'&&/^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.test(m);
 const validName=s=>typeof s==='string'&&s.trim()&&s.length<=32&&!/[\x00-\x1f]/.test(s);
@@ -35,8 +37,9 @@ function validate(input){
   if(action==='month'&&!validMonth(input.month))throw invalid();
 }
 function view(card){
-  const {id,title,kind,detail,draft,label,blocked}=card;
-  return {id,title,kind,detail,draft:blocked?undefined:draft,label,blocked:!!blocked,
+  const {id,title,kind,detail,draft,label,blocked,open,ids}=card;
+  // ids는 그 줄에 든 주문이다. 오늘 넘긴 줄에 새 주문이 더해졌는지 화면이 이것으로 안다
+  return {id,title,kind,detail,draft:blocked?undefined:draft,label,blocked:!!blocked,open,...(ids?{ids}:{}),
     canExport:!blocked&&!!(card.make||card.outputs?.length||draft),
     choices:blocked?[]:(card.choices||[]).map(({id,label})=>({id,label}))};
 }
@@ -119,7 +122,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const mailKey=mailStamp(app);
           const ctx={today,month,nowHHmm:clock.toTimeString().slice(0,5),tables:{},files:[],state:doc.state,signal,
             canon:app.canon,sites:app.sites,marketingVideo};
-          let digest='',unavailable=false;
+          let digest='',unavailable=false,orders=null;
           const cards=[...app.cards];
           if(doc.folder){
             try{
@@ -184,6 +187,14 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
               if(excluded.has(cards[i].kind)||excluded.has(cards[i].id))cards.splice(i,1);
             }
             ctx.dailyMail=cards.filter(c=>c.ref&&c.stage);
+            ctx.dailyLeads=new Map(cards.filter(c=>c.id.startsWith('sales-lead-')&&!c.blocked).map(c=>[c.ref,c]));
+            try{
+              const day=studio.brief(ctx,doc,clock.getTime());
+              // 견적을 메일로 보낸 대화는 그 주문이 맡는다. 온 답도 재촉도 주문의 줄 하나로 선다
+              for(const card of ctx.dailyLeads.values())if(day.takes(card))cards.splice(cards.indexOf(card),1);
+              cards.push(...day.cards);orders=day.open;
+            }
+            catch{notices.push('가게 업무의 주문과 돈을 읽지 못해 오늘 목록에 올리지 못했습니다. 가게 업무에서 확인해 주세요.');}
           }
           const isCake=require('./solio-cake-inquiry.cjs').cakeShop(app.canon);
           const device=setupMail&&!domains?await Promise.resolve().then(()=>setupMail(false)).catch(()=>({error:true})):null;
@@ -192,8 +203,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
             choices:[{id:'install',label:copy.setupPick}]});
           if(device?.error)notices.push(copy.unavailable);
           if(!unavailable&&!domains){
-            if(autoShop(app.canon))journey.board(ctx,cards);
-            cards.push(journey.practice(doc.state,clock.getTime()),journey.styleCard(doc.state));
+            if(autoShop(app.canon))journey.prepare(ctx,cards);
             if(autoShop(app.canon)&&device?.gmailKey&&setWatch&&!app.watch?.enabled&&!app.boxes.length&&!device.pending){
               cards.push({id:'order-mail-entry',kind:'work',title:ui.gmail,
                 detail:(device.office?ui.office+'\n':'')+ui.consent,
@@ -248,8 +258,8 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const revision=hash(JSON.stringify([held.id,held.generation,doc,today,digest,mailKey,stableRows,notices,ctx.sites.map(({text,...item})=>item)]));
           const unique=[...new Set(notices)].slice(0,15);
           if(notices.length>15)unique.push('자료 확인 안내가 더 있습니다. 표시된 내용을 먼저 확인해 주세요.');
-          return {ctx,plan:source.plan,cards,digest,mailKey,unavailable,data:{revision,asOf:today,month,source:doc.folder?path.basename(doc.folder.path):'',
-            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),message:''}};
+          return {ctx,at:clock.getTime(),plan:source.plan,cards,digest,mailKey,unavailable,data:{revision,asOf:today,month,source:doc.folder?path.basename(doc.folder.path):'',
+            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),orders,message:''}};
         }
         const current=await inspect();
         async function verifySource(selected){
@@ -283,7 +293,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           if(domains)throw invalid();
           let payload;
           try{payload=JSON.parse(input.payload);}catch{throw invalid();}
-          if(!payload||typeof payload.cmd!=='string'||(payload.cmd!=='capture'&&input.payload.length>64000))throw invalid();
+          if(!payload||typeof payload.cmd!=='string'||(payload.cmd!=='capture'&&input.payload.length>64000)||writes.has(payload.cmd)&&typeof payload.shop!=='string')throw invalid();
           const backup=require('./solio-daily-backup.cjs').archive({base:backups,member:held.id,guard,now:now().getTime()});
           const response=await studio.handle({current,doc,payload,pair,backup,now:now().getTime(),guard,save,savePlan,
             exportMobile:async html=>{
@@ -294,10 +304,10 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
             },
             verify:()=>verifySource([{id:'order-studio'}])});
           guard();
-          const fresh=['issue','accept','rule','remove','train','plan','daily'].includes(payload.cmd)?await inspect():current;
-          const model=['open','issue','accept','rule','remove','plan','daily'].includes(payload.cmd)?studio.view(fresh.ctx,doc,now().getTime()):undefined;
+          const fresh=writes.has(payload.cmd)?await inspect():current;
+          const model=payload.cmd==='open'||writes.has(payload.cmd)?studio.view(fresh.ctx,doc,fresh.at):undefined;
           guard();
-          return {ok:true,revision:fresh.data.revision,model,response};
+          return {ok:true,revision:fresh.data.revision,data:fresh.data,model,response};
         }
         let message='';
         if(action==='connect'||action==='setup'){
@@ -308,11 +318,13 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           parsed.clear();
           if(action==='connect')await readFolder(folder,true);
           if(doc.folder?.stamp!==folder.stamp){doc.state={};doc.history=[];}
-          doc.folder=folder;
+          const left=studio.adopt(doc,folder);
           await save();
           if(action==='setup'){guard();await open(dir);}
-          message=action==='setup'?'사업자료.xlsx를 만들었습니다. 필요한 시트에 입력하고 저장한 뒤 다시 읽어 주세요.':'업무 폴더를 연결했습니다.';
+          message=(action==='setup'?'사업자료.xlsx를 만들었습니다. 필요한 시트에 입력하고 저장한 뒤 다시 읽어 주세요.':'업무 폴더를 연결했습니다.')+
+            (left?' 앞에서 보던 주문 '+left+'건은 이 폴더와 따로 있습니다. 가게 업무의 자료 탭에서 볼 수 있습니다.':'');
         }else if(action==='disconnect'){
+          studio.leave(doc);
           doc.folder=null;doc.state={};doc.history=[];
           message='연결을 해제했습니다. 기존 파일은 그대로 있습니다.';
           await save();
@@ -332,26 +344,6 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
         }else if(action==='choose'){
           const card=current.cards.find(c=>c.id===id&&!c.blocked);
           const selected=card?.choices?.find(c=>c.id===choice);
-          if(id==='customer-practice'&&selected&&!current.unavailable&&!domains){
-            const stamp=now().getTime();
-            if(!journey.advance(doc.state,choice,stamp)){
-              const age=stamp-doc.state.practice?.at;
-              if(age>=0&&age<1000)return result(current,ui.practiceLimit);
-              delete doc.state.practice;
-              await save();
-              return result(await inspect(),ui.expired);
-            }
-            await save();
-            return result(await inspect(),choice==='save'?ui.saved:'');
-          }
-          if(id==='customer-style'&&choice==='learn'&&selected&&!current.unavailable&&!domains){
-            const pending=await journey.selectExample(guard);guard();
-            if(pending===null)throw cancel();
-            if(!pending)return result(current,ui.invalid);
-            doc.state.replyVoice={active:doc.state.replyVoice?.active,pending};
-            await save();
-            return result(await inspect());
-          }
           if(selected?.scope&&setWatch&&!current.unavailable&&(id==='order-mail-entry'&&choice==='gmail'||id==='order-watch'&&choice==='retry')){
             await verifySource([card]);guard();
             const answer=await setWatch(choice,selected.scope);guard();

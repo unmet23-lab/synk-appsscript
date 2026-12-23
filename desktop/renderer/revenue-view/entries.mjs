@@ -1,4 +1,5 @@
 import {
+  AUTO_ID,
   ISSUE_KIND_KO, formatDecimalMoney, formatIssueMoneyText, isPositiveAmountString,
 } from './domain.mjs';
 import { makeEl, isDisabled } from './dom.mjs';
@@ -339,10 +340,8 @@ export function createEntries({ doc, uid, state, session, actions, updatePagerBu
         event?.preventDefault?.();
         selectEntry(entry.id, rows);
       });
-      refCell.append(
-        openBtn,
-        makeEl(doc, 'small', 'rev-entry-sub', `거래번호 ${entry.id}`)
-      );
+      refCell.append(openBtn);
+      if (!AUTO_ID.test(entry.id)) refCell.append(makeEl(doc, 'small', 'rev-entry-sub', `거래번호 ${entry.id}`));
 
       const amtCell = makeEl(doc, 'td', 'is-num', formatDecimalMoney(entry.amount, entry.currency));
 

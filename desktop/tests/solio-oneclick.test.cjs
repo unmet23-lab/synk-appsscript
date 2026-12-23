@@ -634,7 +634,7 @@ test('2판 room: the label follows consent, line 03 says the preview, the freein
   // 실제로 비운 답
   v = solioBackupView(SNAP({ status: st('on'), oneclick: PRESS(120000, { ...answered, free: free({ ...answered, numbers: { preview: false, freed: 4.5 * GBy, items: 3, kept: 1, busy: 1 } }) }) }), NOW);
   assert.equal(v.say, '백업하고 4.5GB를 비웠습니다.');
-  assert.match(v.board.steps[2].mid, /4\.5GB를 비웠습니다 · 1개는 쓰는 중이라 남겼습니다/);
+  assert.match(v.board.steps[2].mid, /4\.5GB를 비웠습니다, 1개는 쓰는 중이라 남겼습니다/);
   assert.equal(v.board.sum.nm, '백업하고 4.5GB를 비웠습니다');
   // 비우지 않고 끝난 답은 까닭을 말하고, 모르는 까닭은 엔진 창으로
   v = solioBackupView(SNAP({ status: st('on'), oneclick: PRESS(120000, { ...answered, free: free({ ...answered, result: 'rejected', reason: 'old-report' }) }) }), NOW);
@@ -642,8 +642,8 @@ test('2판 room: the label follows consent, line 03 says the preview, the freein
   v = solioBackupView(SNAP({ status: st('on'), oneclick: PRESS(120000, { ...answered, free: free({ ...answered, result: 'failed', reason: 'error' }) }) }), NOW);
   assert.equal(v.board.steps[2].state, 'fail');
   // 「다시 만들 수 있는 것」 묶음의 설명도 켜고 끈 것을 따른다
-  assert.equal(solioBackupView(SNAP({ status: st('off') }), NOW).board.groups.find(g => g.k === 'auto').mid, '공간 화면에서 켜면 원클릭이 임시 파일 · 빌드 폴더를 비웁니다');
-  assert.equal(solioBackupView(SNAP({ status: st('on') }), NOW).board.groups.find(g => g.k === 'auto').mid, '임시 파일 · 빌드 폴더는 원클릭을 누를 때 비웁니다');
+  assert.equal(solioBackupView(SNAP({ status: st('off') }), NOW).board.groups.find(g => g.k === 'auto').mid, '공간 화면에서 켜면 원클릭이 임시 파일과 빌드 폴더를 비웁니다');
+  assert.equal(solioBackupView(SNAP({ status: st('on') }), NOW).board.groups.find(g => g.k === 'auto').mid, '임시 파일과 빌드 폴더는 원클릭을 누를 때 비웁니다');
 });
 
 test('2판 room (카본 A1 · A2 · A3 · A4): before consent a refused pick speaks of counting; only 2판 kinds are summed; the top line stays on the press; a lost free answer unlocks the button', async () => {
@@ -663,7 +663,7 @@ test('2판 room (카본 A1 · A2 · A3 · A4): before consent a refused pick spe
   let v = solioBackupView(SNAP({ status: st('on'), space: mixed }), NOW);
   assert.equal(v.board.steps[2].mid, '많게는 5.0GB를 비울 수 있습니다');
   const autoItems = v.board.groups.find(g => g.k === 'auto').items;
-  assert.deepEqual(autoItems.map(x => [x.nm, x.how]), [['Windows 임시 파일', ''], ['Node 패키지 · 빌드 폴더', ''], ['다시 받을 수 있는 패키지', '원클릭이 아직 비우지 않습니다']]);
+  assert.deepEqual(autoItems.map(x => [x.nm, x.how]), [['Windows 임시 파일', ''], ['Node 패키지와 빌드 폴더', ''], ['다시 받을 수 있는 패키지', '원클릭이 아직 비우지 않습니다']]);
   v = solioBackupView(SNAP({ status: st('on'), space: { ...mixed, groups: [mixed.groups[2]] } }), NOW);
   assert.match(v.board.steps[2].mid, /^다시 만들 수 있는 것 20\.0GB를 찾았습니다$/, 'only caches: no 「많게는」 promise');
   assert.equal(solioBackupView(SNAP({ status: st('unavailable'), space: mixed }), NOW).board.groups.find(g => g.k === 'auto').items[2].how, '', '0.7.0 keeps its words');
@@ -706,7 +706,7 @@ test('all drives on the board (PC 진단 설계 5.1): the tightest is the big ca
   assert.deepEqual([b.rows.map(r => r.label), b.folded.map(r => r.label), b.foldLabel], [['G:', 'H:'], ['C:', 'D:'], '드라이브 2개 더']);
   // 뺀 드라이브는 한 줄로 알린다(Fable 최종 P2-4)
   const hiddenCard = solioBackupView(SNAP({ space: { ...SPACE, drive: undefined, drives: [C, D], hiddenDrives: [{ letter: 'E', why: 'small' }, { letter: 'G', why: 'same' }] } }), NOW).board.drive;
-  assert.equal(hiddenCard.hidden, 'G: 드라이브는 다른 드라이브와 크기 · 남은 공간이 같아 같은 디스크로 보고 뺐습니다. E: 드라이브는 32GB보다 작아(복구 파티션 따위) 뺐습니다.');
+  assert.equal(hiddenCard.hidden, 'G: 드라이브는 다른 드라이브와 크기, 남은 공간이 같아 같은 디스크로 보고 뺐습니다. E: 드라이브는 32GB보다 작아(복구 파티션 따위) 뺐습니다.');
   assert.equal(board([C, D]).hidden, '');
   // 큰 칸의 「선 아래」는 남은 공간과 정한 선으로 본다. 정한 선이 없으면 그렇다고 쓴다
   assert.match(board([drive('C', 953, 80, 100, null)]).pred, /정한 선\(100GB\)보다 적습니다/);
@@ -715,7 +715,7 @@ test('all drives on the board (PC 진단 설계 5.1): the tightest is the big ca
   // 접힌 뒤 문장이 선 아래 드라이브의 글자를 말한다
   const answered = { stage: 'answered', result: 'done', answeredAt: new Date(NOW - 60000).toISOString() };
   const v = solioBackupView(SNAP({ space: { ...SPACE, drive: undefined, drives: [F, drive('H', 476, 30, 71, 0), C] }, oneclick: PRESS(120000, answered) }), NOW);
-  assert.match(v.then, /^다만 F: · H:의 남은 공간이 정한 선보다 적습니다/);
+  assert.match(v.then, /^다만 F:, H:의 남은 공간이 정한 선보다 적습니다/);
 });
 
 test('2판 room (Fable 다시 검수 r2 P2): a lost free answer on a PC that turned it on is said on the top line too, with the engine window to look', async () => {

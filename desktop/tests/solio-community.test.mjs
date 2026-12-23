@@ -1106,6 +1106,38 @@ test('직원 규칙 방: open(부서, { tab, file })은 그 탭과 파일로 바
   assert.deepEqual([office.scene(snap, Date.now()).feature.tab, office.scene(snap, Date.now()).feature.md.name], ['role', 'CLAUDE.md']);
 });
 
+test('얼굴: 3D 사무실의 「다른 메뉴」에서 연 커뮤니티를 닫으면 초점이 접힌 줄이나 문서 몸통이 아니라 그 단추로 돌아온다', async t => {
+  const { window, document } = createMiniWindow();
+  globalThis.document = document; globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const root = document.createElement('div'); root.id = 'portal-entry'; document.body.append(root);
+  const face = mountOrbFace(root, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    solioCommunity: fakeApi().api, getReducedMotion: () => true,
+  });
+  t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  const place = await until(() => [...root.querySelectorAll('[data-orb-act="place"]')].find(b => b.dataset.orbArg === 'more' && !b.closest('[hidden]')), 'the 사무실 tab');
+  place.click();
+  const tools = await until(() => root.querySelector('.of-tools'), 'the 다른 메뉴 button');
+  const row = await until(() => [...root.querySelectorAll('[data-orb-act="more"]')].find(b => b.dataset.orbArg === 'community'), 'the 커뮤니티 row');
+  // 이 화면에는 크기가 없어 모두 안 보이는 것으로 읽힌다. 접히지 않은 단추에만 크기를 준다
+  tools.getClientRects = () => [{}];
+  const host = root.querySelector('[data-room="solio-community"]');
+  for (const by of ['Escape', 'button']) {
+    tools.click(); row.click();
+    await until(() => !host.hidden && document.activeElement !== tools, 'the community room');
+    if (by === 'Escape') document.activeElement.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    else host.querySelector('[data-fx-act="cm-close"]').click();
+    await until(() => host.hidden, 'the community room closing');
+    assert.ok(document.activeElement === tools, `${by}: 초점이 「다른 메뉴」에 있다`);
+  }
+});
+
 test('얼굴: 규칙 글을 내 부서에 넣고 「부서 규칙에서 확인하기」를 누르면 커뮤니티가 닫히고 그 부서의 직원 규칙 방이 넣은 탭과 파일로 열린다. 계정이 바뀌면 열린 창과 방을 닫는다', async t => {
   const { window, document } = createMiniWindow();
   globalThis.document = document; globalThis.window = window;

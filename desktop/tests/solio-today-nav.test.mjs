@@ -144,7 +144,7 @@ const called = (b, what) => until(() => b.calls.includes(what), what + '이 불�
 /* Ctrl K 찾기 목록: 화면(orb-face-view.mjs)이 회원 장면으로 만드는 것과 같은 입력이다 */
 const palette = (h, query = '') => {
   const r = h.room();
-  return buildCommandPalette({ query, checkupSubnav: r.checkupSubnav, officeSubnav: r.officeSubnav, place: r.place, calmOn: r.calmOn, subsOn: r.subsOn, shortformOn: r.shortformOn,
+  return buildCommandPalette({ query, checkupSubnav: r.checkupSubnav, officeSubnav: r.officeSubnav, place: r.place, calmOn: r.calmOn, subsOn: r.subsOn, shortformOn: r.shortformOn, workOn: r.workOn,
     motifable: r.motifable, exportable: r.exportOn, booksOn: !!r.more?.items?.some(i => i.key === 'books'), accountOn: !!r.more?.items?.some(i => i.key === 'account'), inboxCount: r.more?.count || 0 }).items;
 };
 /* 도는 동안 「지금」으로 선 줄의 차례 */
@@ -487,10 +487,10 @@ test('옛 이름: 오늘, 펼침, 찾기, 머리 아래 줄, 더 보기의 보�
   assert.ok(palette(h, '디자인실').some(i => i.run?.kind === 'nav' && i.run?.target === 'design'), '디자인실');
 });
 
-/* 사업 점검의 줄(ops:)과 처음 설정 줄 */
+/* 가게 업무의 줄(ops:)과 처음 설정 줄 */
 const opsRows = h => rowsOf(h).filter(r => r.id.startsWith('ops:') || r.id === 'setup:ops-folder').map(r => r.id);
 const owed = id => ({ id, kind: 'balance', title: `${id} 잔금 안내`, detail: '잔금 15만 원', draft: '잔금 안내 초안' });
-test('사업 점검은 다리가 있는 회원의 오늘에만 줄로 서며 앞 계정의 늦은 응답은 버린다', async t => {
+test('가게 업무는 다리가 있는 회원의 오늘에만 줄로 서며 앞 계정의 늦은 응답은 버린다', async t => {
   const old = await enter(t, {}, { storage: greeted() });
   assert.deepEqual(opsRows(old), []);
   let resolve, reads = 0;
@@ -506,7 +506,7 @@ test('사업 점검은 다리가 있는 회원의 오늘에만 줄로 서며 앞
   assert.deepEqual([opsRows(h), reads], [['ops:b1'], 2]);
 });
 
-test('사업 점검을 읽지 못하면 상태줄이 한 곳을 읽지 못했다고 말하고, 「다시 읽기」로 읽으면 줄이 선다', async t => {
+test('가게 업무를 읽지 못하면 상태줄이 한 곳을 읽지 못했다고 말하고, 「다시 읽기」로 읽으면 줄이 선다', async t => {
   let reads = 0;
   const api = { snapshot: async () => (++reads === 1 ? { ok: false } : { ok: true, data: { source: '자료', cards: [owed('b1')] } }) };
   const h = await enter(t, { productBridges: { solioOps: api } }, { storage: greeted() });
@@ -534,68 +534,168 @@ test('업무 폴더 줄의 「새 폴더 만들기」는 본체가 알려 준 �
   assert.deepEqual([runs, rowsOf(h).some(r => r.id === 'setup:ops-folder')], [['setup'], false]);
 });
 
-test('사업 점검 안에서만 Tab과 Shift+Tab이 돌고 필터 변경과 닫기 뒤에도 초점을 잃지 않는다', async t => {
-  const { createMiniWindow, MiniKeyboardEvent } = await import('./fixtures/mini-dom.mjs');
-  const { mountOpsPanelForTest } = await import('../renderer/solio-ops-panel.mjs');
-  const { document: doc } = createMiniWindow();
-  const trigger = doc.createElement('button');
-  doc.body.appendChild(trigger);
-  trigger.focus();
-  const data = { source:'연습', month:'2026-12', asOf:'2026-12-14', cards:[
-    {id:'c1', kind:'lead', title:'문의'},
-    {id:'c2', kind:'tax', title:'정산'}
-  ] };
-  const panel = mountOpsPanelForTest({ data }, doc.body);
-  t.after(() => panel.destroy());
-  const key = (name, shiftKey = false) => {
-    const event = new MiniKeyboardEvent('keydown', { key:name, shiftKey, bubbles:true, cancelable:true });
-    doc.activeElement.dispatchEvent(event);
-    return event.defaultPrevented;
-  };
-  const first = doc.activeElement;
-  assert.ok(panel.root.contains(first));
-  assert.ok(key('Tab', true));
-  assert.ok(panel.root.contains(doc.activeElement) && first !== doc.activeElement);
-  assert.ok(key('Tab'));
-  assert.ok(first === doc.activeElement);
-  const tax = () => panel.root.querySelector('[data-filter-kind="tax"]');
-  tax().focus();
-  tax().click();
-  assert.ok(doc.activeElement === tax());
-  const held = new MiniKeyboardEvent('keydown', { key:'Enter', repeat:true, bubbles:true, cancelable:true });
-  doc.activeElement.dispatchEvent(held);
-  assert.equal(held.defaultPrevented,true);
-  assert.equal(panel.root.querySelector('.sops-detail-pane').dataset.cardId, 'c2');
-  assert.ok(panel.root.contains(doc.activeElement));
-  key('Escape');
-  assert.ok(!doc.body.contains(panel.root));
-  assert.ok(trigger === doc.activeElement);
-  assert.equal(key('Tab'), false);
+/* 가게 업무(2026-12-22, solio-work-room.mjs). 오늘의 줄, 내 가게, 찾기가 같은 방을 열고 연 자리로 돌아간다. 방 안의 일은 solio-work-room.test.mjs가 본다 */
+const dayRow = (name, open, title) => ({ id: `day-${name}-20261222`, kind: 'lead', title, detail: '한 줄 설명\n도시락 20개  12월 24일', label: '주문 보기', open });
+const QUIET = 'ops:day-quiet-20261222';
+const workBridge = (seed = {}) => {
+  const x = { reads: 0, answer: null, data: { revision: 'r1', source: '자료', orders: 2, recipes: [], cards: [dayRow('quiet', { tab: 'orders', id: 'o7' }, '답이 없는 견적 다시 연락하기'), owed('b1')], ...seed } };
+  x.api = { snapshot: async () => { x.reads += 1; return x.answer || { ok: true, data: x.data }; }, run: async () => ({ ok: true, data: x.data }) };
+  return x;
+};
+const at = h => [h.room().prog, h.room().subnav?.back.key ?? null, h.room().subnav?.here ?? null];
+
+test('가게 업무: 오늘의 줄은 그 탭의 그 주문을 골라 열고 「‹ 오늘」로 돌아오며, 같은 줄을 다시 눌러도 새 부탁으로 간다', async t => {
+  const x = workBridge();
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });
+  assert.deepEqual([h.room().work, h.room().workOn], [null, true]);
+  tap(h, 'row:' + QUIET);
+  assert.equal(tap(h, `act:${QUIET}:panel`), true);
+  await settle();
+  assert.deepEqual(at(h), ['work', 'oneclick', '가게 업무']);
+  const first = h.room().work.target;
+  assert.deepEqual([first.tab, first.id, h.view.last().focus, h.room().work.data.revision], ['orders', 'o7', 'work', 'r1']);
+  h.face.handle('subnav', 'oneclick');
+  await settle();
+  assert.deepEqual([h.room().prog, h.room().work, h.room().today.sel], ['oneclick', null, QUIET], '누른 줄이 그대로 골라져 있다');
+  tap(h, `act:${QUIET}:panel`);
+  await settle();
+  assert.ok(h.room().work.target.seq > first.seq, '방은 같은 번호의 부탁을 한 번만 받는다');
+  // 주문이 아닌 점검 결과는 자료 탭의 그 결과로 간다
+  h.face.handle('subnav', 'oneclick');
+  await settle();
+  tap(h, 'row:ops:b1');
+  assert.equal(tap(h, 'act:ops:b1:panel'), true);
+  await settle();
+  assert.deepEqual([h.room().work.target.tab, h.room().work.target.id], ['data', 'card:b1']);
 });
 
-test('정산 월을 이번 달로 되돌리고 확인이 필요한 항목을 목록에서 알 수 있다', async t => {
-  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { mountOpsPanelForTest } = await import('../renderer/solio-ops-panel.mjs');
-  const { document: doc } = createMiniWindow();
-  const data = { revision:'before', source:'연습', month:'2026-11', asOf:'2026-12-14', cards:[
-    {id:'tx', kind:'tax', title:'영수증 대조', blocked:true, detail:'파일 이름을 확인하세요.'},
-  ] };
-  const sent = [];
-  const api = {
-    snapshot: async () => ({ok:true, data}),
-    run: async input => {
-      sent.push(input);
-      return {ok:true, data:{...data, month:input.month, revision:'after'}};
-    },
-  };
-  const panel = mountOpsPanelForTest({ data, api }, doc.body);
-  t.after(() => panel.destroy());
-  assert.match(panel.root.querySelector('.sops-card-row').textContent, /확인 필요/);
-  assert.doesNotMatch(panel.root.textContent, /선행 확인 항목/);
-  const reset = () => panel.root.querySelector('[data-ops-action="monthReset"]');
-  reset().click();
-  await tick();
-  assert.deepEqual(sent, [{action:'month', revision:'before', month:'2026-12'}]);
-  assert.equal(reset().disabled, true);
-  assert.equal(panel.root.querySelector('.sops-month-input').value, '2026-12');
+test('가게 업무: 내 가게의 「새 견적」과 「열기」는 「‹ 내 가게」로 돌아오고, 초점은 누른 단추로 간다', async t => {
+  const x = workBridge();
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });
+  h.face.handle('place', 'setup');
+  await settle();
+  const order = h.room().shop.secs.find(s => s.key === 'order');
+  assert.deepEqual([order.title, order.rows[0].text, order.also.arg, order.act.arg], ['가게 업무', '2건', 'work:new', 'work']);
+  assert.equal(h.face.handle('shop', 'work:new'), true);
+  await settle();
+  assert.deepEqual([at(h), h.room().work.target.tab, h.room().work.target.id], [['work', 'setup', '가게 업무'], 'orders', 'new']);
+  h.face.handle('subnav', 'setup');
+  await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:work:new']);
+  assert.equal(h.face.handle('shop', 'work'), true);
+  await settle();
+  h.face.handle('subnav', 'setup');
+  await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:work']);
+});
+
+test('가게 업무: 찾기에서 바로 열고, 다리가 없으면 줄도 구역도 서지 않고 열리지 않는다', async t => {
+  const x = workBridge();
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });
+  const run = palette(h, '새 견적').find(i => i.id === 'work:new')?.run;
+  assert.equal(h.face.handle('oneclick-run', run), true);
+  await settle();
+  assert.deepEqual([at(h), h.room().work.target.id], [['work', 'oneclick', '가게 업무'], 'new']);
+  assert.equal(palette(h, '가게 업무').find(i => i.id === 'sub:work').hint, '지금 여기');
+  const none = await enter(t, {}, { storage: greeted() });
+  assert.deepEqual([none.room().workOn, palette(none, '가게 업무').some(i => i.id === 'sub:work')], [false, false]);
+  assert.notEqual(none.face.handle('oneclick-run', { kind: 'work', target: { tab: 'orders', id: 'new' } }), true);
+  assert.equal(none.room().prog, 'oneclick');
+  none.face.handle('place', 'setup');
+  await settle();
+  assert.equal(none.room().shop.secs.some(s => s.key === 'order'), false);
+});
+
+test('가게 업무: 방이 새로 읽은 판은 다시 읽지 않고 오늘 목록에 바로 비치고, 방이 스스로 비우면 연 자리로 나가 새로 읽는다', async t => {
+  const x = workBridge();
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });
+  tap(h, 'row:' + QUIET);
+  tap(h, `act:${QUIET}:panel`);
+  await settle();
+  const reads = x.reads;
+  const fresh = { act: 'data', data: { ...x.data, revision: 'r2', orders: 1, cards: [owed('b1')] } };
+  assert.equal(h.face.handle('work', { ...fresh, account: '앞 계정' }), false, '앞 계정의 늦은 답은 받지 않는다');
+  assert.equal(h.face.handle('work', { ...fresh, account: h.room().account }), true);
+  h.face.handle('subnav', 'oneclick');
+  await settle();
+  assert.deepEqual([opsRows(h), x.reads], [['ops:b1'], reads], '방에서 끝낸 줄이 빠지고, 본체를 다시 부르지 않는다');
+  // 로그인이 바뀐 것을 방이 먼저 알았을 때
+  h.face.handle('place', 'setup');
+  await settle();
+  h.face.handle('shop', 'work');
+  await settle();
+  x.data = { ...x.data, revision: 'r9', cards: [owed('b9')] };
+  assert.equal(h.face.handle('work', { act: 'gone' }), true);
+  assert.equal(h.room().prog, 'shop');
+  await until(() => x.reads > reads, '새로 읽지 않았습니다.');
+  await settle();
+  h.face.handle('place', 'oneclick');
+  await settle();
+  assert.deepEqual(opsRows(h), ['ops:b9'], '앞 판의 줄이 남지 않는다');
+});
+
+test('가게 업무: 로그인이 바뀌면 앞 계정이 열려던 주문과 판을 버린다', async t => {
+  const x = workBridge();
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });
+  tap(h, 'row:' + QUIET);
+  tap(h, `act:${QUIET}:panel`);
+  await settle();
+  x.data = { revision: 'n1', source: '새 가게', orders: 0, recipes: [], cards: [] };
+  h.face.setState(signedIn(OTHER, 2));
+  await settle(28);
+  assert.equal(h.room().work, null, '방에서 나온다');
+  assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'work' }), true);
+  await settle();
+  assert.deepEqual([h.room().work.target, h.room().work.data.revision], [null, 'n1']);
+});
+
+test('매출 관리: 내 가게와 찾기, 오늘의 돈 줄 어디에서 열어도 방을 옮기지 않고 그 자리에서 열린다', async t => {
+  let ready = true, fixed = false;
+  const billingAssistant = { snapshot: async () => ({ ok: true, totals: [], alerts: [], subscriptions: [] }),
+    revenue: async action => (action === 'today' ? { ok: true, today: '2026-12-23', broken: false, due: [], dueMore: 0, receipts: null, ahead: null, close: null, vat: null, unread: fixed ? [] : ['입금.csv 2행 금액을 확인해 주세요.'], unreadCount: fixed ? 0 : 1 } : { ok: true }) };
+  const h = await enter(t, { billingAssistant }, { storage: greeted() });
+  h.view.openRevenue = () => { if (!ready) return false; h.view.log.push('revenue'); return true; };
+  assert.equal(h.room().revenueOn, true);
+  const row = await until(() => rowsOf(h).find(r => /money-files/.test(r.id)), '돈 줄이 서지 않는다');
+  tap(h, 'row:' + row.id);
+  await settle();
+  const open = h.room().today.controls.find(c => c.id?.startsWith(`act:${row.id}:`));
+  assert.ok(open, JSON.stringify(h.room().today.controls.map(c => c.id)));
+  tap(h, open.id);
+  await settle();
+  assert.deepEqual([h.view.log.filter(x => x === 'revenue').length, h.room().prog], [1, 'oneclick']);
+  // 창에서 고치고 닫으면 방을 옮기지 않아도 그 줄이 바로 빠진다
+  fixed = true;
+  assert.equal(h.face.handle('revenue-closed'), true);
+  await until(() => !rowsOf(h).some(r => /money-files/.test(r.id)), '창에서 고친 줄이 그대로 남아 있다');
+  h.face.handle('place', 'setup');
+  await settle();
+  assert.equal(h.room().shop.secs.find(s => s.key === 'money').act.arg, 'revenue');
+  assert.deepEqual([h.face.handle('shop', 'revenue'), h.face.handle('oneclick-run', { kind: 'revenue' }), h.room().prog], [true, true, 'shop']);
+  assert.equal(h.view.log.filter(x => x === 'revenue').length, 3);
+  ready = false;
+  assert.deepEqual([h.face.handle('shop', 'revenue'), h.face.handle('oneclick-run', { kind: 'revenue' })], [false, false]);
+  const none = await enter(t, {}, { storage: greeted() });
+  none.face.handle('place', 'setup');
+  await settle();
+  assert.deepEqual([none.room().revenueOn, none.room().shop.secs.some(s => s.key === 'money')], [false, false]);
+});
+
+test('견적 비서: 내 가게의 「메일로 온 문의」와 가게 업무 방에서 열고, 방은 열렸는지를 답으로 받는다', async t => {
+  const x = workBridge();
+  let ok = true, opened = 0;
+  const h = await enter(t, { productBridges: { solioOps: x.api }, onOpenEstimate: async () => { opened += 1; return { ok }; } }, { storage: greeted() });
+  h.face.handle('place', 'setup');
+  await settle();
+  assert.equal(h.room().shop.secs.find(s => s.key === 'order').rows.find(r => r.k === 'mail').go.arg, 'estimate');
+  assert.equal(h.face.handle('shop', 'estimate'), true);
+  await settle();
+  assert.deepEqual([opened, h.room().prog], [1, 'shop']);
+  assert.equal(await h.face.handle('work', { act: 'estimate' }), true);
+  ok = false;
+  assert.equal(await h.face.handle('work', { act: 'estimate' }), false);
+  assert.equal(opened, 3);
+  const none = await enter(t, { productBridges: { solioOps: workBridge().api } }, { storage: greeted() });
+  assert.equal(await none.face.handle('work', { act: 'estimate' }), false);
+  assert.equal(none.face.handle('shop', 'estimate'), false);
 });

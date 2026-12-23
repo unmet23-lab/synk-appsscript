@@ -90,9 +90,7 @@ test('메일 원본과 예약표를 함께 보되 중복 입금 조작을 만들
   assert.equal(list.external.length,2);
   assert.equal(list.external[0].action,'inbox-1');
   assert.equal(list.external[0].version,undefined);
-  const messages=ledger.briefing({ledger:list,finance:{alerts:['자금 부족']},routine:{alerts:['촬영']}});
-  assert.ok(messages.some(x=>x.text.includes('30,000원')));
-  assert.equal(messages.at(-1).text,'촬영');
+  assert.deepEqual(list.external.map(x=>x.step),['quiet','booked']);
   ctx.today='2026-12-25';
-  assert.ok(!ledger.briefing({ledger:read(),finance:{},routine:{}}).some(x=>x.id==='R1'));
+  assert.equal(read().external.find(x=>x.id==='R1').step,'done');
 });

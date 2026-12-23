@@ -17,8 +17,8 @@ export const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),textarea:
 const PEEK_ACCT = (nm, v, when) => `<div class="peek-acct${v ? '' : ' used'}"><span class="peek-nm">${nm}</span><span class="peek-bar"><i style="width:${v}%"></i></span><span class="peek-pc">${v ? v + '%' : ''}</span><span class="peek-when">${when}</span></div>`;
 const PEEK_COL = (svc, sub, open, total, accts) => `<div class="peek-col"><div class="peek-col-h"><span><b>${svc}</b><small>${sub}</small></span><span class="peek-num"><strong>${open}<em>/${total}</em></strong>지금 쓸 수 있는 계정</span></div>${accts}</div>`;
 const SUB_PEEK = `<section class="sub-peek rise" style="--i:3" data-sub-peek hidden aria-label="연결하면 보이는 모습"><p class="peek-h"><span class="peek-tag">예시</span>연결하면 계정마다 이렇게 보입니다</p><div class="peek-cols" aria-hidden="true">${
-  PEEK_COL('Claude', '구독 3개 · 합쳐서 54% 남음', 2, 3, PEEK_ACCT('업무 계정', 100, '월요일 12:00 초기화') + PEEK_ACCT('개인 계정', 62, '일요일 19:59 초기화') + PEEK_ACCT('팀 계정', 0, '다 씀 · 오늘 21:00 열림'))
-}${PEEK_COL('Codex', 'ChatGPT 구독 2개', 1, 2, PEEK_ACCT('업무 계정', 81, '토요일 09:00 초기화') + PEEK_ACCT('개인 계정', 0, '다 씀 · 내일 07:30 열림'))}</div></section>`;
+  PEEK_COL('Claude', '구독 3개, 합쳐서 54% 남음', 2, 3, PEEK_ACCT('업무 계정', 100, '월요일 12:00 초기화') + PEEK_ACCT('개인 계정', 62, '일요일 19:59 초기화') + PEEK_ACCT('팀 계정', 0, '다 씀, 오늘 21:00 열림'))
+}${PEEK_COL('Codex', 'ChatGPT 구독 2개', 1, 2, PEEK_ACCT('업무 계정', 81, '토요일 09:00 초기화') + PEEK_ACCT('개인 계정', 0, '다 씀, 내일 07:30 열림'))}</div></section>`;
 /* 솔리오 안의 프로그램 오브제(시안 .rail의 그림). 이름은 컨트롤러가 장면으로 넘긴다. 백업은 방이 생길 때 구독 다음 자리에 넣는다 */
 const PROGRAM_ICON = Object.freeze({
   subs: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.6" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M10 10V3.4A6.6 6.6 0 0 1 16.6 10Z" fill="currentColor"/></svg>',
@@ -164,7 +164,7 @@ export function markup() {
       <section class="board rise" style="--i:1" aria-label="남은 사용량" data-board hidden><div class="b-cols" data-board-cols></div></section>
       <p class="rep-h rise" style="--i:2" data-rep-h hidden>솔리오 보고</p>
       <p class="say rise" style="--i:1"><em class="rep-tag" data-say-tag hidden></em><span data-say></span><span class="then" data-then></span></p>
-      <p class="sub-start rise" style="--i:2" data-sub-start hidden><button class="sub-go" type="button" data-orb-act="connect">구독 연결하기</button><span>Claude · Codex 계정을 연결할 수 있습니다.</span></p>
+      <p class="sub-start rise" style="--i:2" data-sub-start hidden><button class="sub-go" type="button" data-orb-act="connect">구독 연결하기</button><span>Claude와 Codex 계정을 연결할 수 있습니다.</span></p>
       ${SUB_PEEK}
       <div class="brief rise" style="--i:2" data-brief hidden>
         <ol class="report" aria-label="솔리오 보고" data-report hidden></ol>
@@ -182,8 +182,6 @@ export function markup() {
       <div class="details-top" id="orb-details-top" data-details-top hidden></div>
       <div class="rows rise" id="orb-sub-rows" style="--i:3" role="group" aria-label="구독별 남은 양" data-rows></div>
       <p class="read rise" style="--i:5;flex-wrap:wrap"><span data-read style="flex-basis:auto"></span><button class="reread" type="button" data-orb-act="subs-manage" hidden>계정 관리</button><button class="reread" type="button" data-orb-act="reread">다시 읽기</button><button class="reread" type="button" data-orb-act="connect" hidden>구독 연결하기</button><button class="reread" type="button" data-orb-act="recheck-auth" hidden>다시 확인</button></p>
-      <button type="button" class="reread" data-orb-act="open-estimate" hidden>견적 비서 열기</button>
-      <span data-estimate-note aria-live="polite" hidden></span>
       <section data-billing-assistant hidden></section>
     </div>
     <div class="room room-top" data-room="solio-visits" hidden>
@@ -276,6 +274,7 @@ export function markup() {
     <section class="room room-custom" data-room="solio-custom" aria-label="커스텀 목록" hidden></section>
     <section class="room room-design" data-room="solio-design" aria-label="내 가게" hidden></section>
     <section class="room room-shop" data-room="solio-shop" aria-labelledby="orb-shop-h" hidden></section>
+    <section class="room room-work" data-room="solio-work" aria-labelledby="orb-work-h" hidden><h1 class="sr" id="orb-work-h" tabindex="-1">가게 업무</h1></section>
     <section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">사무실</h1><div class="of-host" data-office-host></div><ul class="mo-list" data-more-list></ul></section>
     <div class="todo-wrap" data-todo-wrap>
       <div class="todo-col">
@@ -285,6 +284,7 @@ export function markup() {
     <section class="room-inbox" id="orb-inbox" data-room="solio-inbox" aria-labelledby="orb-inbox-say" hidden></section>
     <section class="room-community oss-host fx-host" id="orb-community" data-room="solio-community" aria-label="솔리오 커뮤니티" hidden></section>
     <div class="cmdk" data-command-palette hidden></div>
+    <div data-revenue-home></div>
     ${ASIDE_NAMES.map(asideMarkup).join('')}
     <div class="room" data-room="space">
       <p class="say rise" style="--i:1"><span data-space-say></span><span class="then" data-space-then></span></p>

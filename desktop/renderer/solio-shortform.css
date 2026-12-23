@@ -44,7 +44,7 @@ section.ssf.ssf-room{display:flex;width:100%;min-height:100%;border:0}
 .ssf .ssf-jelly{padding:8px 14px;border:0;border-radius:999px;background:none;color:var(--soft);white-space:normal;text-align:center;line-height:1.3}
 .ssf .ssf-jelly:hover:not(:disabled){color:var(--paper)}
 .ssf .ssf-jelly[aria-pressed="true"]{background:rgba(243,241,236,.16);color:var(--paper);box-shadow:inset 0 0 0 1px rgba(243,241,236,.28)}
-.ssf .ssf-check{align-self:flex-start;min-height:36px;padding:8px 14px;border:1px solid var(--hair-strong);border-radius:999px;background:none;color:var(--soft);white-space:normal;text-align:left;line-height:1.3}
+.ssf .ssf-check{align-self:flex-start;min-height:36px;padding:8px 14px;border:1px solid var(--hair-strong);border-radius:6px;background:none;color:var(--soft);white-space:normal;text-align:left;line-height:1.3}
 .ssf .ssf-check[aria-pressed="true"]{border-color:var(--paper);color:var(--paper);background:rgba(243,241,236,.12)}
 .ssf .ssf-swatch{width:34px;height:34px;padding:0;border:1px solid var(--hair-strong);border-radius:999px;background:var(--sw,#111)}
 .ssf .ssf-swatch[aria-pressed="true"]{box-shadow:0 0 0 2px #000,0 0 0 3px var(--paper)}
@@ -97,7 +97,7 @@ section.ssf.ssf-room{display:flex;width:100%;min-height:100%;border:0}
 .ssf .ssf-bar{height:2px;border-radius:2px;background:linear-gradient(90deg,var(--paper) 0 40%,var(--hair-strong) 40%);background-size:250% 100%;animation:ssf-move 1.6s linear infinite}
 @keyframes ssf-move{from{background-position:100% 0}to{background-position:-150% 0}}
 
-.ssf .ssf-pill,.ssf .ssf-ghost,.ssf .ssf-danger,.ssf .ssf-cta{min-height:38px;padding:9px 18px;border-radius:999px;white-space:normal;line-height:1.25;text-align:center}
+.ssf .ssf-pill,.ssf .ssf-ghost,.ssf .ssf-danger,.ssf .ssf-cta{min-height:38px;padding:9px 18px;border-radius:8px;white-space:normal;line-height:1.25;text-align:center}
 .ssf .ssf-pill{border:1px solid var(--hair-strong);background:rgba(243,241,236,.10);color:var(--paper);font-weight:600}
 .ssf .ssf-cta{border:1px solid var(--paper);background:var(--paper);color:#000;font-weight:600}
 .ssf .ssf-ghost{border:1px solid var(--hair-strong);background:none;color:var(--paper)}

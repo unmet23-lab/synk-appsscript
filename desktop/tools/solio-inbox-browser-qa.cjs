@@ -5,11 +5,12 @@
 //   나. 손님 판의 회원: 알림이 하나도 없을 때, 읽는 중, 못 불러왔을 때 / 다. 많을 때(접힘과 더 보기)
 // 2026-12-15 한 목록(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-7절, 4-3절): 알림은 더 보기의 줄에서 열고, 다른 방 위에서는 Ctrl K로 연다. 새 알림 수는 그 줄의 설명(「새 알림 N건」)이 든다.
 // 2026-12-17 사무실(docs/SHIFT/솔리오_봇여섯_사무실_구현설계_20261217.md 3-2절): 더 보기는 머리의 둘째 탭 「사무실」이 되었고, 그 줄은 사무실 발치의 「알림 모두 보기」다. 찾기에서도 같은 이름으로 찾는다.
+// 2026-12-18부터 사무실은 3D 보기가 기본이고, 그때 발치 줄은 상태줄의 「다른 메뉴」 안에 있다. 거기서 열었다 닫으면 초점은 그 단추로 돌아온다.
 //   닫으면 초점은 더 보기에서는 그 줄로, 다른 방 위에서는 머리의 지금 탭으로 간다. 할 일이 걸린 알림은 오늘의 그 줄로 간다.
 // 자료는 모두 지어낸 것이다(공개 저장소). 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
 const { C, look, settle: still } = require('./solio-today-browser-check.cjs').kit;
 
-module.exports = async function checkSolioInbox({ open, boot, signedIn, until, wait, click, key, capture, check, calls, goRoom, pressReachable, paletteRun }) {
+module.exports = async function checkSolioInbox({ open, boot, signedIn, until, wait, click, key, capture, check, calls, goRoom, pressReachable, openTools, paletteRun }) {
   const ACCOUNT = '20000000-0000-4000-8000-000000000002', KEY = 'synk.solio.inbox.' + ACCOUNT;
   const now = Date.now(), MIN = 60e3, H = 3600e3, D = 864e5, iso = ms => new Date(now - ms).toISOString();
   const row = (id, extra) => ({ id, service: 'claude', source: 'auto', label: 'Claude', kind: 'weekly', state: 'ok', plan: 'max_20x', email: 'work@example.com', live: { readAt: now - 5 * MIN, weekly: { usedPercent: 30, resetsAt: now + 3 * D } }, ...extra });
@@ -44,7 +45,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
       head:open?ib.querySelector('[data-inbox-head] > span')?.textContent||'':'',then:open?ib.querySelector('[data-inbox-head] .then')?.textContent||'':'',
       days:open?[...ib.querySelectorAll('.ib-day h2')].map(x=>x.textContent):[],rows:open?[...ib.querySelectorAll('.ib-row')].map(r=>({key:r.dataset.orbArg||'',fresh:r.classList.contains('fresh'),time:r.querySelector('time').textContent,where:r.querySelector('.ib-where').firstChild.textContent,say:r.querySelector('.ib-say').textContent,more:r.querySelector('.ib-more')?.textContent||'',go:r.querySelector('.ib-go')?.textContent||'',tag:r.tagName,label:r.getAttribute('aria-label')||''})):[],
       foot:open?[...ib.querySelectorAll('.ib-foot button')].map(b=>b.textContent):[],fail:open?ib.querySelector('.ib-fail')?.textContent||'':'',busy:open?ib.querySelector('.ib-busy')?.textContent||'':'',
-      focus:a?.hasAttribute?.('data-inbox-head')?'head':a===line?'line':a?.matches?.('.place')?'place:'+a.dataset.orbArg:a?.dataset?.orbArg?'arg:'+a.dataset.orbArg:a?.dataset?.key?'key:'+a.dataset.key:a?.tagName||null,
+      focus:a?.hasAttribute?.('data-inbox-head')?'head':a===line?'line':a?.matches?.('.of-tools')?'tools':a?.matches?.('.place')?'place:'+a.dataset.orbArg:a?.dataset?.orbArg?'arg:'+a.dataset.orbArg:a?.dataset?.key?'key:'+a.dataset.key:a?.tagName||null,
       card:!!$('[data-room="solio-todo"]'),today:vis($('[data-room="solio-oneclick"]'))&&!!$('[data-room="solio-oneclick"] [data-tl]'),office:vis($('[data-room="solio-office"]')),solio:vis($('[data-room="solio"]')),settings:vis($('[data-room="settings"]')),biz:vis($('[data-room="solio-bizplan"]')),
       heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,
       hits:{name:touch(tabs,$('.here-name')),win:touch(tabs,acts),room:open&&touch(tabs,ib.querySelector('.ib-back'))},
@@ -55,7 +56,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
   const sizeTo = async (w, W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const noHit = s => !s.hits.name && !s.hits.win && !s.hits.room;
   /* 알림함은 사무실 발치의 「알림 모두 보기」 줄에서 연다. toMore는 그 줄이 보이는 사무실로, overHere는 지금 방 위에서 Ctrl K로 연다 */
-  const toMore = async w => { await still(w); await pressReachable(w, MORE_TAB); return settle(w, x => x.more && x.line !== null); };
+  const toMore = async w => { await still(w); await pressReachable(w, MORE_TAB); await settle(w, x => x.more); await openTools(w); return settle(w, x => x.more && x.line !== null); };
   const openInbox = async w => {
     if ((await read(w)).open) return true;
     await toMore(w);
@@ -118,6 +119,11 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await sizeTo(w, 1440, 900);
     const saved = JSON.parse(await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`));
     check('inbox 7b what was shown is kept as read on this PC for this account, and nothing was asked of the main process', Object.keys(saved.read).length >= 8 && saved.ver === '0.4.95' && !(await calls(w)).some(c => /inbox/.test(c)), { n: Object.keys(saved.read).length });
+    // 7c. 3D 사무실에서는 그 줄이 메뉴 안에 접혀 있으니 연 단추로 돌아온다
+    await openInbox(w);
+    await key(w, 'Escape');
+    s = await settle(w, x => !x.open && x.focus === 'tools');
+    check('inbox 7c closed over the 3D office, the focus goes back to the 다른 메뉴 button that holds the row', !s.open && s.more && s.line === null && s.focus === 'tools', s);
     // 8. 다시 열면 새 알림이 없다. 할 일이 걸린 줄을 누르면 오늘이 서고 그 줄이 골라져 있다(맨 위가 아니어도)
     await openInbox(w);
     s = await settle(w, x => x.open);
@@ -127,7 +133,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await key(w, 'Return');
     s = await settle(w, x => !x.open && x.today);
     const t9 = await look(w);
-    check('inbox 9 the login line goes to its own row on 오늘, already chosen with its detail open', s.today && /다시 로그인하기$/.test(t9.rows.find(r => r.sel)?.title || '') && t9.detail?.h === t9.rows.find(r => r.sel)?.title, { sel: t9.sel, rows: t9.rows, h: t9.detail?.h });
+    check('inbox 9 the login line goes to its own row on 오늘, already chosen with its detail open', s.today && t9.sel === 'queue:accounts' && t9.detail?.h === t9.rows.find(r => r.sel)?.title && /다시 로그인/.test(t9.detail?.groups.join() || '') && !t9.detail.asks.some(k => /login/.test(k)), { sel: t9.sel, h: t9.detail?.h, groups: t9.detail?.groups, asks: t9.detail?.asks, btns: t9.detail?.btns });
     // 10. 방으로 가는 줄. 더 보기에서 열었으니 돌아가기도 더 보기다. 그 방 위에서는 Ctrl K로 연다
     await openInbox(w);
     await w.js("(()=>{[...document.querySelectorAll('#portal-entry .ib-row')].find(x=>x.textContent.includes('이번 주 한도를 다 썼습니다')).click();return true;})()");

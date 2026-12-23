@@ -5,7 +5,7 @@ import { makeEl, isDisabled } from './dom.mjs';
 
 export function createPanel({
   doc, uid, state, session, actions, entries, entryForm,
-  openPanel, closePanel, loadSnapshot,
+  closePanel, loadSnapshot,
 }) {
   const { invokeRevenue, applySnapshotPayload, renderPanel, scheduleAutoRefresh } = actions;
   const { entryDetail, prevPageBtn, nextPageBtn, toggleVoidConfirmRow } = entries;
@@ -14,28 +14,6 @@ export function createPanel({
   const root = makeEl(doc, 'div', 'rev-root');
   root.setAttribute('data-revenue-root', '');
   root.hidden = true;
-
-  // 결제 비서 위에 놓이는 매출 관리 진입 항목
-  const launcher = makeEl(doc, 'section', 'rev-launcher');
-  launcher.setAttribute('aria-label', '매출 관리');
-  const launcherTitle = makeEl(doc, 'h3', 'rev-launcher-title', '매출 관리');
-  const launcherGuide = makeEl(
-    doc,
-    'p',
-    'rev-launcher-guide',
-    '이번 달 매출과 미수, 지출을 한 화면에서 맞춥니다.'
-  );
-  const launcherActions = makeEl(doc, 'div', 'rev-launcher-actions');
-  const openBtn = makeEl(doc, 'button', 'open-revenue-button', '매출 관리 열기');
-  openBtn.type = 'button';
-  openBtn.setAttribute('data-rev-act', 'open-panel');
-  openBtn.setAttribute('aria-haspopup', 'dialog');
-  openBtn.setAttribute('aria-expanded', 'false');
-  const launcherNotice = makeEl(doc, 'p', 'billing-status');
-  launcherNotice.setAttribute('role', 'status');
-  launcherNotice.setAttribute('aria-live', 'polite');
-  launcherActions.append(openBtn);
-  launcher.append(launcherTitle, launcherGuide, launcherActions, launcherNotice);
 
   // 매출 관리 독립 패널
   const dialog = makeEl(doc, 'dialog', 'rev-dialog');
@@ -176,7 +154,7 @@ export function createPanel({
   const statusBar = makeEl(doc, 'footer', 'rev-statusbar');
   statusBar.append(statusBannerEl);
   dialog.append(topbar, bannersEl, workspace, statusBar);
-  root.append(launcher, dialog);
+  root.append(dialog);
 
   function setBusy(next) {
     const controls = [
@@ -274,7 +252,8 @@ export function createPanel({
 
   function renderHeaderAndSettings() {
     if (!session.monthInvalid && monthInput.value !== state.month) monthInput.value = state.month;
-    metaText.textContent = `기준일 ${state.today} / 마지막 점검 ${fmtLastCheck(state.lastCheck)}`;
+    const checked = fmtLastCheck(state.lastCheck);
+    metaText.textContent = `기준일 ${state.today} / ${checked ? `마지막 점검 ${checked}` : '아직 점검하지 않음'}`;
 
     autoToggleBtn.setAttribute('aria-pressed', String(state.auto));
     autoToggleBtn.className = state.auto ? 'rev-btn-active' : '';
@@ -345,13 +324,12 @@ export function createPanel({
     metaText.textContent = '';
   }
 
-  function clearBanners(authNotice) {
+  function clearBanners() {
     errorBannerEl.textContent = '';
     errorBannerEl.hidden = true;
     provisionalBannerEl.hidden = true;
     statusBannerEl.textContent = '';
     statusBannerEl.hidden = true;
-    launcherNotice.textContent = authNotice;
   }
 
   async function onScan() {
@@ -455,11 +433,6 @@ export function createPanel({
     scheduleAutoRefresh();
   }
 
-  const onOpenClick = event => {
-    if (session.disposed || isDisabled(openBtn)) return;
-    event?.preventDefault?.();
-    void openPanel();
-  };
   const onCloseClick = event => {
     if (session.disposed || isDisabled(closeBtn)) return;
     event?.preventDefault?.();
@@ -575,7 +548,6 @@ export function createPanel({
     if (session.panelOpen) closePanel({ restoreFocus: true });
   }
 
-  openBtn.addEventListener('click', onOpenClick);
   closeBtn.addEventListener('click', onCloseClick);
   refreshBtn.addEventListener('click', onRefreshClick);
   prevMonthBtn.addEventListener('click', onPrevMonthClick);
@@ -592,12 +564,11 @@ export function createPanel({
   dialog.addEventListener('cancel', onDialogCancel);
 
   return {
-    root, openBtn, launcherNotice, dialog, panelTitle, workspace, mainPane, sidePane, privacyNote,
+    root, dialog, panelTitle, workspace, mainPane, sidePane, privacyNote,
     monthInput, setBusy, updatePagerButtons,
     renderHeaderAndSettings, renderBanners, renderIssuesSection, resetSettings, clearBanners,
     clearIssues() { issueBody.replaceChildren(); },
     dispose() {
-      openBtn.removeEventListener('click', onOpenClick);
       closeBtn.removeEventListener('click', onCloseClick);
       refreshBtn.removeEventListener('click', onRefreshClick);
       prevMonthBtn.removeEventListener('click', onPrevMonthClick);

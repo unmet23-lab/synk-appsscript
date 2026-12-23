@@ -151,9 +151,15 @@ function prune(doc, today) {
   for (const [id, c] of Object.entries(doc.calls)) if (c.day < first || c.day > today) delete doc.calls[id];
   for (const d of Object.keys(doc.days)) if (d < first) delete doc.days[d];
   // 상한을 넘으면 가장 오래된 줄부터 덜어 낸다(줄마다 주제 열쇠뿐이라 30일 동안 하루 30통을 적어도 닿지 않는다)
-  if (Buffer.byteLength(JSON.stringify(doc)) > TRIM_AT) {
+  let size = Buffer.byteLength(JSON.stringify(doc));
+  if (size > TRIM_AT) {
     const old = Object.entries(doc.calls).sort(([a, x], [b, y]) => (x.day < y.day ? -1 : x.day > y.day ? 1 : a < b ? -1 : 1));
-    while (old.length && Buffer.byteLength(JSON.stringify(doc)) > TRIM_AT) delete doc.calls[old.shift()[0]];
+    // 줄 하나를 덜 때마다 장부 전체를 다시 재지 않고, 그 줄의 길이(쉼표까지)만 뺀다
+    for (const [id, c] of old) {
+      if (size <= TRIM_AT) break;
+      size -= Buffer.byteLength(JSON.stringify({[id]: c})) - 1;
+      delete doc.calls[id];
+    }
   }
   return doc;
 }
@@ -162,7 +168,7 @@ function heardOf(doc, today) {
   const first = addDays(today, -(KEEP_DAYS - 1));
   return Object.values(doc.calls).filter(c => (c.state === 'done' || c.state === 'empty') && c.day >= first && c.day <= today).length;
 }
-/* 사업 점검의 반복 질문 입력과 같은 꼴(solio-ops-shop-faq.cjs). 글 대신 주제 열쇠를 넘기고, 수신 거부 통화는 동의 「아니오」로 넘긴다 */
+/* 가게 업무의 반복 질문 입력과 같은 꼴(solio-ops-shop-faq.cjs). 글 대신 주제 열쇠를 넘기고, 수신 거부 통화는 동의 「아니오」로 넘긴다 */
 function rowsOf(doc, today) {
   const first = addDays(today, -(KEEP_DAYS - 1)), rows = [];
   for (const [id, c] of Object.entries(doc.calls))
@@ -346,7 +352,7 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     if (more || lost) again(more && wrote ? nextMs : retryMs); // 읽히지 않은 녹음도 10분 뒤 스스로 다시 본다
     return heard;
   }
-  /* 사업 점검이 부르는 길 그대로 다시 부른다. 그때의 계정, 켬, 쓸 수 있는 판인지를 처음부터 다시 본다 */
+  /* 가게 업무가 부르는 길 그대로 다시 부른다. 그때의 계정, 켬, 쓸 수 있는 판인지를 처음부터 다시 본다 */
   function goOn(ms) {
     clearTimeout(later);
     later = setTimeout(() => { later = null; snapshot().catch(() => {}); }, ms);
@@ -383,7 +389,7 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     running = job;
   }
   /* 꺼 두면 돌던 회차를 물리고, 지금 계정의 장부를 지우고, 이 계정이 휴대폰 녹음을 쥐고 있었으면 그것도 놓는다(받아쓴 글을 기한 없이 두지 않는다).
-     하나라도 못 지웠으면 false를 돌려 사업 점검이 저장소 문제로 알리게 하고, 다음 점검에서 다시 지운다 */
+     하나라도 못 지웠으면 false를 돌려 가게 업무가 저장소 문제로 알리게 하고, 다음 점검에서 다시 지운다 */
   async function purge(held, {strict = false} = {}) {
     if (running) { turn++; running = null; }
     clearTimeout(later);
@@ -408,7 +414,7 @@ function createPhoneCalls({userData, getAuthState, home = homedir(), io = fsp, s
     Promise.resolve(stt?.clear?.()).catch(() => {}); // 휴대폰 녹음을 읽던 계정이 놓았으니 받아쓰기 파일도 지운다(회원 자료가 아니라 기다리지 않는다)
   }
 
-  /* 사업 점검이 부른다. 이 PC의 장부만 읽고 바로 돌아온다. 이 판에서 쓸 수 없거나 그 계정이 켜지 않았으면 남은 장부를 지운다 */
+  /* 가게 업무가 부른다. 이 PC의 장부만 읽고 바로 돌아온다. 이 판에서 쓸 수 없거나 그 계정이 켜지 않았으면 남은 장부를 지운다 */
   /* 부른 때의 계정을 잡아 두고 차례가 오면 그 계정 그대로인지 본다. 기다리는 사이에 계정이 바뀌면 바뀐 계정의 줄을 앞 계정의 점검에 넘기지 않는다 */
   const snapshot = () => { const held = login.login(); return serial(() => snapshotNow(held)); };
   async function snapshotNow(held) {

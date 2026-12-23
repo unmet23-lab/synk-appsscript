@@ -17,7 +17,12 @@ export function installViewInput(core) {
   }
   function targetFor(key) {
     // 더 보기에서 연 곳에서 돌아오면 누른 그 줄로 간다
-    if (typeof key === 'string' && key.startsWith('more-row:')) return core.moreRoom.hidden ? null : core.moreRowEl(key.slice(9)) || $('#orb-more-h');
+    if (typeof key === 'string' && key.startsWith('more-row:')) {
+      if (core.moreRoom.hidden) return null;
+      // 사무실을 3D로 볼 때는 그 줄이 「다른 메뉴」 안에 접혀 있다. 그때는 그 단추로 간다
+      const row = core.moreRowEl(key.slice(9)), tools = core.moreRoom.querySelector?.('.of-tools');
+      return isVisible(row) ? row : isVisible(tools) ? tools : row || $('#orb-more-h');
+    }
     // 내 가게에서 연 방에서 돌아오면 눌렀던 단추로 간다
     if (typeof key === 'string' && key.startsWith('shop-arg:')) return core.shopRoom.hidden ? null : core.shopView.target(key.slice(9)) || $('#orb-shop-h');
     switch (key) {
@@ -47,6 +52,7 @@ export function installViewInput(core) {
       case 'place': return core.placeHome();
       case 'more': return core.moreRoom.hidden ? null : $('#orb-more-h');
       case 'shop': return core.shopRoom.hidden ? null : $('#orb-shop-h');
+      case 'work': return core.workEl.hidden ? null : core.workRoom.entry() || $('#orb-work-h');
       case 'office-head': return isVisible(app.offHead) ? app.offHead : null;
       // 처음 안내로 돌아오면 그 머리 글. 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다
       case 'todo-head': return (core.frView.shown() && core.frView.head()) || null;
@@ -93,7 +99,6 @@ export function installViewInput(core) {
     return mode === 'portal' || mode === 'app';
   }
   function dialogOutside() {
-    if (doc?.querySelector?.('.sops-backdrop')) return true;
     const open = doc.querySelector?.('dialog[open]');
     return Boolean(open && !root.contains(open));
   }
@@ -224,7 +229,7 @@ export function installViewInput(core) {
   const onMainEnter = event => {
     const b = event.target;
     if (core.disposed || core.arriveGaze || b?.nodeType !== 1 || !b.matches?.(core.LIST_GO) || core.reduced()) return;
-    if (core.scene?.layer !== 'app' || core.fanShown() || core.lastAside || doc?.querySelector?.('.sops-backdrop')) return;
+    if (core.scene?.layer !== 'app' || core.fanShown() || core.lastAside) return;
     const r = b.getBoundingClientRect(), s = core.rectOf('stage', stageEl);
     if (!r.width || !s.width || !s.height) return;
     core.stage.setPointer((r.left + r.width / 2 - s.left) / s.width, (r.top + r.height / 2 - s.top) / s.height);
@@ -242,7 +247,6 @@ export function installViewInput(core) {
     else if (!on && (!name || !name.contains(event.relatedTarget))) { core.stage.setHot(null); core.stage.setFace(null); for (const b of sw.names.children) b.classList.remove('hot'); }
   };
   const onKeyDown = event => {
-    if (doc?.querySelector?.('.sops-backdrop')) return;
     // 다음 키 누름은 앞 Enter의 되돌림 약속을 버린다. 이번 키가 Enter 저장이면 아래에서 다시 적는다(검토 D10)
     core.enterBack = null;
     if (core.disposed || event.defaultPrevented || event.isComposing) return;
@@ -319,7 +323,8 @@ export function installViewInput(core) {
     // 전역 찾기(Ctrl+K, macOS는 Cmd+K): 솔리오 회원 화면이면 입력칸 안에서도 단축키로 연다
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && String(event.key || '').toLowerCase() === 'k' && mode === 'app' && core.pkShown && !dialogOutside()) {
       event.preventDefault();
-      if (core.pkView.isOpen()) core.pkView.close(); else core.openPalette();
+      // 매출 관리처럼 화면 안에 뜬 창이 있으면 찾기를 그 뒤에서 열지 않는다
+      if (core.pkView.isOpen()) core.pkView.close(); else if (!doc.querySelector?.('dialog[open]')) core.openPalette();
       return;
     }
     // 머리의 탭 셋(한 목록 설계 3-6): Ctrl 1 오늘, 2 내 가게, 3 더 보기. 대화 창이 서 있으면 그 뒤의 자리를 바꾸지 않는다
@@ -416,7 +421,7 @@ export function installViewInput(core) {
 
   // 다른 조각이 부르는 이름
   Object.assign(core, {
-    focusEl, applyFocus, onClick, onSubmit, onInput, stagePointer, dropPointer, onPointerMove, onMainEnter, onPointerLeave, onNameHover,
+    focusEl, targetFor, applyFocus, onClick, onSubmit, onInput, stagePointer, dropPointer, onPointerMove, onMainEnter, onPointerLeave, onNameHover,
     onKeyDown, onPaste, onFocusIn, onVisibility, onPageShow, onPageHide, onQaGuest, onWinResize,
   });
 

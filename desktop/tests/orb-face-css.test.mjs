@@ -108,10 +108,11 @@ test('size rules follow the sketch values that the app can reach (설계 3.2절)
 /* ── 2단계 둘째 조각 첫 묶음(2단계_둘째조각_구현설계.md 10.2절) ── */
 const block = head => { const at = css.indexOf(head + '{'); assert.ok(at >= 0, head); let depth = 0; for (let i = at + head.length; i < css.length; i++) { if (css[i] === '{') depth++; else if (css[i] === '}' && --depth === 0) return css.slice(at, i + 1); } return ''; };
 
-test('room rows: the far action stands alone at the right end, rows of another kind keep a gap, and the warning reads as white', () => {
+test('room rows: the far action stands alone at the right end, rows of another kind keep a gap, and an armed delete reads red', () => {
   assert.match(css, /#portal-entry \.more-acts \.far\{margin-left:auto\}/);
   assert.match(css, /#portal-entry \.row\.gap\{margin-top:clamp\(14px,2\.6vh,26px\)\}/);
-  assert.match(css, /#portal-entry \.quiet\.warn\{color:var\(--paper\);border-bottom-color:var\(--paper\)\}/);
+  assert.match(css, /#portal-entry \.quiet\.warn,#portal-entry \.quiet\.warn:hover:not\(:disabled\)\{color:#FF5D4F\}/);
+  assert.match(css, /#portal-entry \.more-acts:not\(\.qa\) \.quiet\.warn\{border-color:currentColor;color:#FF5D4F\}/);
   assert.match(css, /#portal-entry \.quiet\[aria-disabled="true"\]\{opacity:\.42;cursor:default\}/);
   assert.match(css, /#portal-entry \.more-live:empty\{display:none\}/);
 });
@@ -139,8 +140,8 @@ test('the account room is a top room like the two Solio rooms', () => {
 
 /* ── 2단계 둘째 조각 둘째 묶음: 모델별 토큰 줄과 내 계정 방 ── */
 test('the learning switch lights only when on, and the deletion confirm group is one left line with a quiet question focus', () => {
-  assert.match(css, /#portal-entry \.more-acts \.quiet\[aria-pressed="true"\],#portal-entry \.quiet\[aria-checked="true"\],#portal-entry \.quiet\.warn\{color:var\(--paper\);border-bottom-color:var\(--paper\)\}/);
-  assert.match(css, /#portal-entry \.quiet\[aria-checked="false"\]\{color:var\(--dim\)\}/);
+  assert.match(css, /#portal-entry \.quiet\[aria-checked="true"\]\{color:var\(--paper\)\}/);
+  assert.match(css, /#portal-entry \.quiet\[aria-checked="false"\]\{font-weight:500;color:var\(--dim\)\}/);
   assert.match(css, /#portal-entry \.confirm\{display:grid;grid-column:1 \/ -1;[^}]*border-left:1px solid rgba\(243,241,236,\.34\)\}/);
   assert.match(css, /#portal-entry \.confirm \[data-ask-q\]:focus\{outline:none\}/);
 });
@@ -372,6 +373,10 @@ test('SOLIO space fan: a 1px left guide on the rooms, a short perspective slide 
 
 // 기능 칸 끝의 화면 읽기용 숨은 줄(.sr)은 절대 위치라, 칸이 아니라 사무실 방의 넘침을 늘린다. 방이 overflow hidden이면 코드의 scrollIntoView가
 // 그 넘침만큼 방 칸을 굴려 머리 줄이 위로 사라지고, 손님은 휠로 되돌릴 수 없다. 방은 스크롤하지 않는 칸이니 clip으로 자른다(12-17)
+test('the stage clips its overflow, so bringing a field into view can never push the title bar and the place tabs out of the window', () => {
+  assert.match(css, /#portal-entry \.orb-stage\{position:relative;height:100%;min-height:0;overflow:clip;/);
+  assert.doesNotMatch(css, /#portal-entry \.orb-stage\{[^}]*overflow:hidden/);
+});
 test('the office room clips its overflow, so code bringing a button into view can never scroll the room itself', () => {
   assert.match(css, /#portal-entry \.room-office\{container:ofc \/ size;overflow:clip;padding-bottom:0\}/);
   assert.doesNotMatch(css, /#portal-entry \.room-office\{[^}]*overflow:hidden/);

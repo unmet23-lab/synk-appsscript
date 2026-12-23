@@ -92,13 +92,13 @@ test('받아쓴 글에서 손님이 물은 주제만 뽑고 글은 넘기지 않
   assert.deepEqual(askedTopics(['이제 연락하지 마세요.']), {topics: [], refused: true});
 });
 
-test('사업 점검은 휴대폰 폴더나 받아쓰기를 기다리지 않는다', async () => {
+test('가게 업무는 휴대폰 폴더나 받아쓰기를 기다리지 않는다', async () => {
   const p = place(), acct = account();
   p.add(`${NUMBER_A}_261218_100000.m4a`);
   const stt = {ready: () => true, transcribe: () => new Promise(() => {})};
   const svc = service(p, acct, stt);
   // 받아쓰기는 끝나지 않는다. snapshot이 그것을 기다리면 이 경주에서 시간 초과가 이긴다
-  const first = await Promise.race([svc.snapshot(), new Promise((_, no) => setTimeout(() => no(new Error('사업 점검이 기다렸다')), 10000))]);
+  const first = await Promise.race([svc.snapshot(), new Promise((_, no) => setTimeout(() => no(new Error('가게 업무가 기다렸다')), 10000))]);
   assert.equal(first.ok, true);
   assert.deepEqual(first.rows, []);
 });
@@ -230,7 +230,7 @@ test('장부 꼴이 다르거나 날짜가 지난 줄은 넘기지 않고, 첫 �
   assert.deepEqual(v2.calls['a'.repeat(24)].topics, ['주차', '가격']);
 });
 
-test('사업 점검은 꼴이 맞는 전화 줄만 받는다', () => {
+test('가게 업무는 꼴이 맞는 전화 줄만 받는다', () => {
   const good = {문의번호: 'call-' + 'a'.repeat(24), 건번호: 'P' + 'b'.repeat(10), 고객: 'P' + 'b'.repeat(10), 날짜: today, 방향: '수신', 주제: ['주차'], 동의: ''};
   const no = {...good, 문의번호: 'call-' + 'f'.repeat(24), 주제: [], 동의: '아니오'};
   const rows = [good, good, {...good, 문의번호: 'call-x'}, {...good, 문의번호: 'call-' + 'c'.repeat(24), 고객: NUMBER_A, 건번호: NUMBER_A},
@@ -400,7 +400,7 @@ test('휴대폰 폴더 읽기가 멈추면 다음 점검이 그 회차를 물리
   assert.equal((await svc.snapshot()).rows.length, 1);
 });
 
-test('사업 점검: 업무 폴더 없이도 전화 줄이 반복 질문 카드에 들어가고 글에 전화 건수가 나온다', async t => {
+test('가게 업무: 업무 폴더 없이도 전화 줄이 반복 질문 카드에 들어가고 글에 전화 건수가 나온다', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-calls-ops-'));
   t.after(() => fs.rmSync(home, {recursive: true, force: true}));
   const row = (id, who, 주제) => ({문의번호: 'call-' + id.repeat(24), 건번호: who, 고객: who, 날짜: '2026-12-14', 방향: '수신', 주제, 동의: ''});

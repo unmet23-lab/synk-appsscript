@@ -95,17 +95,23 @@ export function installSpaces(core) {
   /* SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창(desktop/src/calm-window.cjs)으로 연다. 계정과 상관없는 창이고 지금 방은 그대로다.
      열지 못하면(인터넷이 끊겼거나 주소가 아직 없을 때) 그 까닭을 펼침에 말한다. 답이 오는 사이 다른 일이 시작됐거나 계정이 바뀌었으면 말하지 않는다 */
   function calmOn() { return typeof options.onOpenCalm === 'function'; }
-  function openCalm() {
-    if (core.disposed || !calmOn()) return false;
+  function openCalm() { return !core.disposed && calmOn() && openAway(() => options.onOpenCalm(), 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.'); }
+  /* 매출 관리 창은 이 회원의 장부를 읽을 수 있을 때만 열린다 */
+  function revenueOn(state) { return !!core.moneyApi && core.memberShown(state) && !!state.accountKey; }
+  /* 메일로 온 문의를 보는 견적 비서도 따로 뜨는 창이다. 내 가게와 찾기에서는 펼침이, 오늘의 줄과 가게 업무 방에서는 그 자리가 못 연 까닭을 말한다 */
+  function estimateOn() { return typeof options.onOpenEstimate === 'function' && core.memberShown(core.machine.read()); }
+  function openEstimate() { return !core.disposed && estimateOn() && openAway(() => options.onOpenEstimate(), core.OPS_NOTE.estimate); }
+  function estimateHere() { return estimateOn() ? Promise.resolve().then(() => options.onOpenEstimate()).then(r => r?.ok === true, () => false) : false; }
+  function openAway(open, sorry) {
     // 누를 때의 곁방과 이동 차례도 적는다. 답을 기다리는 사이 곁방을 열고 닫았거나 다른 방으로 갔으면 말하지 않아 곁방과 펼침이 함께 서지 않는다(Fable F3).
     // 곁방 위에서 Ctrl K로 연 경우는 그 곁방 그대로이면 말한다
     const from = { space: core.space, account: core.machine.read().accountKey || null, aside: core.aside, nav: core.navSeq };
-    void Promise.resolve().then(() => options.onOpenCalm()).catch(() => null).then(result => {
+    void Promise.resolve().then(open).catch(() => null).then(result => {
       if (core.disposed || result?.ok) return;
       const moved = core.legacyKind !== null || core.busyAction !== null || core.signingOut || core.space !== from.space || (core.machine.read().accountKey || null) !== from.account
         || core.aside !== from.aside || core.navSeq !== from.nav;
       if (moved) return;
-      core.sayInSwitch(faceSentence(result?.message) || 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.');
+      core.sayInSwitch(faceSentence(result?.message) || sorry);
     });
     return true;
   }
@@ -356,7 +362,7 @@ export function installSpaces(core) {
 
   // 다른 조각이 부르는 이름
   Object.assign(core, {
-    openSwitch, toggleSwitch, closeSwitch, runOpenSpace, go, calmOn, openCalm, openLegacy, closeLegacy, openAside, closeAside, foot,
+    openSwitch, toggleSwitch, closeSwitch, runOpenSpace, go, calmOn, openCalm, revenueOn, estimateOn, openEstimate, estimateHere, openLegacy, closeLegacy, openAside, closeAside, foot,
     leaveToAsk, applyAuthUpdate,
   });
 }

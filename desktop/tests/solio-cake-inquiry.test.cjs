@@ -204,8 +204,9 @@ function fixture(readPlan){
   return {windows,actions,boxes,hide:()=>instance.destroy(),expire(){binding=null;windows.sync();},read:()=>handlers['synk:estimate-read']({sender:instance.webContents,senderFrame:instance.webContents.mainFrame})};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-test('창이 열린 동안 자동 재확인한 새 문의가 견적 비서와 사업 점검에 표시되고 닫으면 멈춘다',async t=>{
-  t.mock.timers.enable({apis:['setTimeout']});
+test('창이 열린 동안 자동 재확인한 새 문의가 견적 비서와 가게 업무에 표시되고 닫으면 멈춘다',async t=>{
+  // 문의에 적힌 픽업 날(12월 23일)이 지나면 초안을 내지 않으므로 시계도 그 앞에 세운다
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:new Date('2026-12-14T10:00:00+09:00')});
   const app=fixture(async()=>plan);
   await app.windows.open();
   assert.deepEqual((await app.read()).data.threads,[]);

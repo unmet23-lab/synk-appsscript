@@ -7,13 +7,54 @@ const {insights,campaigns}=require('./solio-studio-insights.cjs');
 const {readCapture}=require('./solio-ops-shop-ocr.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
 const {error}=require('./solio-ops-files.cjs');
+const {hash,localDay}=require('./solio-ops-sources.cjs');
 const ledger=require('./solio-daily-ledger.cjs');
+const daily=require('./solio-daily-brief.cjs');
 const setup=require('./solio-daily-setup.cjs');
 const growth=require('./solio-daily-growth.cjs');
 const modules={ledger,setup,finance:require('./solio-daily-finance.cjs'),routine:require('./solio-daily-routine.cjs'),
   mobile:require('./solio-daily-mobile.cjs')};
 
-const {key:scope}=require('./solio-daily-backup.cjs');
+const {key:scope,usage}=require('./solio-daily-backup.cjs');
+const fulfill=require('./solio-daily-fulfillment.cjs');
+const shopKey=doc=>hash(scope(doc)).slice(0,16);
+// 주문이 많은 가게의 자료는 접어 둔다(solio-studio-flow.cjs). 다른 가게의 것을 셀 때만 펴 보고, 펼 수 없으면 손대지 않는다
+const peek=(shop,version)=>{try{return flow.unpack(shop,version);}catch{return null;}};
+// 적어 둔 것이 없는 가게. 주문을 모두 지우면 빈 목록만 남기도 한다. 접어 둔 가게는 비어 있지 않다
+const blank=s=>!s||!Object.hasOwn(s,'packed')&&!s.orders?.length&&!s.rules?.length&&!Object.entries(s.daily||{}).some(([k,x])=>k!=='undo'&&x&&(typeof x!=='object'||Object.keys(x).length));
+// 되돌리기는 그 자리에서 바로 앞에 적은 일이다. 폴더를 잇거나 끊거나 주문을 옮기면 앞의 일을 되돌릴 자리가 아니다
+const settle=(shop,version)=>{
+  const s=shop&&peek(shop,version);
+  if(!s?.daily?.undo)return shop;
+  const {undo,...daily}=s.daily;
+  return Object.hasOwn(shop,'packed')?flow.pack({...s,daily}):{...shop,daily};
+};
+const settled=({shops,version})=>Object.fromEntries(Object.entries(shops).map(([k,shop])=>[k,settle(shop,version)]));
+// 처음 연결한 폴더로 폴더 없이 적은 주문을 옮긴다. 연결했다고 적던 주문이 눈앞에서 사라지지 않게 한다.
+// 보던 주문이 다른 폴더의 것이면 그 자리에 두고, 몇 건인지 돌려주어 연결한 자리에서 알리게 한다.
+// 다른 폴더를 보고 있었으면 폴더 없이 적은 주문도 저절로 옮기지 않는다. 그런 주문이 있다는 것은 elsewhere가 알린다
+function adopt(doc,folder){
+  const from=scope(doc),seen=peek(doc.studio?.shops?.[from]??{},doc.studio?.version)?.orders?.length||0;
+  doc.folder=folder;
+  if(!doc.studio?.shops)return 0;
+  const {last,...studio}=doc.studio,shops=settled(studio);
+  // 펼 수 없는 자료를 옮기면 새 폴더까지 열리지 않는다
+  if(from==='unlinked'&&!blank(shops.unlinked)&&peek(shops.unlinked,studio.version)&&blank(shops[folder.stamp])){shops[folder.stamp]=shops.unlinked;delete shops.unlinked;}
+  doc.studio={...studio,shops};
+  return from!==folder.stamp&&shops[from]?seen:0;
+}
+// 옛 판에서 폴더 없이 적은 주문이 남아 있으면 끊은 뒤에 그 주문을 본다. last를 세우면 그 주문을 다시 열 길이 없다
+function leave(doc){
+  if(!doc.studio?.shops||!doc.folder)return;
+  doc.studio={...doc.studio,shops:settled(doc.studio),...(blank(doc.studio.shops.unlinked)?{last:doc.folder.stamp}:{})};
+}
+// 폴더를 다른 디스크로 옮기면 다른 가게로 보인다. 다른 자리에 적어 둔 것이 있다고 알리고, 이 가게가 비어 있을 때만 옮길 수 있다(bring).
+// 주문 없이 돈이나 손님, 재료만 적어 둔 가게도 센다
+function elsewhere(doc){
+  const shops=doc.studio?.shops||{},here=scope(doc);
+  return Object.entries(shops).map(([k,s])=>[k,s&&peek(s,doc.studio.version)]).filter(([k,s])=>k!==here&&!blank(s))
+    .map(([k,s])=>({key:hash(k).slice(0,16),count:s.orders?.length||0,bring:blank(shops[here])}));
+}
 function state(doc){
   const source=doc.studio??{version:1,shops:{},lessons:[]};
   if(!source.shops||typeof source.shops!=='object'||Array.isArray(source.shops))
@@ -40,14 +81,21 @@ function attach(ctx,doc,cards){
   }
 }
 function ensure(value,message){if(!value)throw Error(message);}
+// 변경안, 묶음, 나눠 받기, 수정 횟수를 적었거나 자료를 접어 두었으면 옛 판이 읽지 못한다. 옛 판이 덮어쓰지 않게 판을 올린다
+const grown=(doc,data,shops)=>doc.studio?.version===3||data.orders.some(o=>o.serial||o.lines)||
+  Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed);
 async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair,backup}){
-  const {cmd,value={}}=payload;
-  const ctx=current.ctx,data=structuredClone(state(doc));
+  const {cmd,value={},shop}=payload;
+  const ctx=current.ctx,data=structuredClone(state(doc)),held=data.daily.undo;
   const linked=!!doc.folder&&(!data.lessons.length||data.folder===doc.folder.stamp);
   const result={};
   let changed=false;
   try{
     ensure(!current.unavailable,'업무 폴더를 다시 연결하고 자료를 확인하세요.');
+    // 누른 뒤에 폴더가 바뀌었으면 다른 가게에 적지 않는다
+    ensure(shop===undefined||shop===shopKey(doc),'업무 폴더가 바뀌었습니다. 주문을 다시 확인하고 눌러 주세요.');
+    const row=id=>ledger.view(ctx,data,now).rows.find(r=>r.id===id);
+    const heard=ctx.dailyLeads?.size?row(value.id??value.input?.id):null;
     if(cmd==='pair'){
       const net=require('./solio-daily-pair.cjs');
       if(value.op==='addresses')return {addresses:net.addresses()};
@@ -65,26 +113,37 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
     if(cmd==='parse'){
       const previous=value.id&&data.orders.find(o=>o.id===value.id&&o.version===value.version);
       ensure(!value.id||previous,'최신 주문을 다시 확인하세요.');
-      return orders.parse(ctx,value.text,previous);
+      // 답을 기다리는 변경안이 있으면 「2개 더」는 그 변경안에 더하는 말이다
+      return orders.parse(ctx,value.text,previous&&(previous.pending??previous));
     }
     if(cmd==='preview')return orders.preview(ctx,data,value);
+    if(cmd==='bring'){
+      const from=Object.keys(doc.studio?.shops||{}).find(k=>hash(k).slice(0,16)===value.key);
+      // 옮길 자리는 지금 폴더라, 누른 사람이 보던 폴더(shop)를 반드시 함께 받는다
+      ensure(shop&&from&&value.approved===true&&elsewhere(doc).some(s=>s.key===value.key&&s.bring),'옮길 주문을 다시 확인하세요.');
+      const previous=doc.studio,shops={...previous.shops,[scope(doc)]:settle(previous.shops[from],previous.version)};
+      delete shops[from];
+      await verify();guard();
+      doc.studio={...previous,shops};
+      try{await save();}catch(e){doc.studio=previous;throw e;}
+      return {message:'적어 둔 것을 이 폴더로 옮겼습니다.'};
+    }
     if(cmd==='daily'){
       ensure((value.section==='growth'||Object.hasOwn(modules,value.section))&&typeof value.section==='string'&&
         typeof value.input?.op==='string','업무와 요청을 확인하세요.');
       if(value.section==='ledger'&&['backups','backupNow','restore'].includes(value.input.op)){
-        ensure(backup,'이 환경에서는 백업을 열 수 없습니다.');
+        ensure(backup,'여기서는 장부 사본을 열 수 없습니다.');
         await verify();guard();
         if(value.input.op==='backups')return {snapshots:await backup.list(doc)};
         if(value.input.op==='backupNow'){
           await backup.save(doc,'직접 저장');
-          return {message:'이 기기에 백업을 저장했습니다.'};
+          return {message:'지금 장부를 이 PC에 사본으로 저장했습니다.'};
         }
-        const recovered=await backup.restore(doc,value.input);
-        Object.assign(data,recovered,{extended:true});
+        Object.assign(data,await backup.restore(doc,value.input),{extended:true});
         changed=true;
-        result.message='주문 장부를 복원했습니다. 이전 회신 대기 링크는 새로 발급하세요.';
+        result.message='장부를 고른 사본으로 되돌렸습니다. 답을 기다리던 견적은 다시 만들어 보내 주세요.';
       }else{
-      if(value.section==='ledger'&&value.input.op==='monthEnd')return require('./solio-daily-fulfillment.cjs').monthEnd(data,value.input);
+      if(value.section==='ledger'&&value.input.op==='monthEnd')return fulfill.monthEnd(data,value.input);
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
       if(value.section==='growth'&&['statement','delay'].includes(value.input.op)){
         const advice=require('./solio-daily-advisor.cjs');
@@ -126,26 +185,49 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       ensure((check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
       return {link:makeLink(order)};
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
+      const old=value.id&&data.orders.find(o=>o.id===value.id),{source}=old||{};
+      const prior=old&&['accept','remove'].includes(cmd)?ledger.capture(data,old,value.excess?ctx.today:'',!!old.pending&&cmd==='accept'):null;
       const change=flow.amendment(orders,ctx,data,cmd,value,now);
-      if(change)Object.assign(result,change);
-      else{
-      ledger.before(data,cmd,value);
-      const source=cmd==='issue'&&value.id?data.orders.find(o=>o.id===value.id)?.source:undefined;
-      Object.assign(result,orders.modify(ctx,data,cmd,value,now));
-      ledger.after(data,cmd,{...value,source:source??value.source},now);
-      if((cmd==='remove'||cmd==='issue')&&data.daily.mobile&&value.id)delete data.daily.mobile[value.id];
+      if(change){
+        // 확정한 주문의 바꾼 조건(변경안). 답을 적은 일과 바꾸지 않기로 한 일은 바로 되돌릴 수 있다
+        Object.assign(result,change);
+        if(prior&&cmd!=='check')ledger.keep(data,data.orders.find(o=>o.id===value.id),cmd==='accept'?'accept':'drop',prior,now);
+      }else{
+        ledger.before(data,cmd,value);
+        Object.assign(result,orders.modify(ctx,data,cmd,value,now));
+        if(prior&&cmd==='accept')ledger.keep(data,old,'accept',prior,now);
+        // 다시 보내는 견적도 처음에 어디서 온 주문인지는 그대로다
+        ledger.after(data,cmd,{...value,source:source??value.source},now);
+        if((cmd==='remove'||cmd==='issue')&&data.daily.mobile&&value.id)delete data.daily.mobile[value.id];
       }
       if(cmd==='check')return result;
       changed=true;
     }else ensure(cmd==='open','알 수 없는 요청입니다.');
     if(changed){
-      const {lessons,folder,orders:records,rules}=data;
-      const shops={...doc.studio?.shops};
-      if(records.length||rules.length||Object.keys(data.daily).length)shops[scope(doc)]=flow.pack(data);
-      else delete shops[scope(doc)];
+      // 되돌리기는 바로 앞에 적은 일 하나만 안다. 다른 것을 저장하면 앞 모습이 맞지 않으므로 버린다
+      if(held&&data.daily.undo===held)delete data.daily.undo;
+      // 메일로 온 답을 주문에 적었으면 그 메일의 문의도 처리한 것이다. 같은 메일에 답하라는 줄이 다시 서지 않게 한다.
+      // 그 답을 기다린 견적이 아직 남았거나, 따로 약속한 연락이 있거나, 하나뿐인 견적을 지웠으면 끝난 것이 아니다
+      const marks=doc.state,job=heard?.hears,mail=job&&ctx.dailyLeads.get(job);
+      const kin=mail?ledger.view(ctx,data,now).rows.filter(r=>r.id===heard.id||r.job===job||r.amend?.job===job):[];
+      const lead=kin.length>0&&!kin.some(r=>r.hears)&&!mail.promised&&mail.choices?.find(c=>c.id==='handled');
+      const undone=held?.mark&&value.section==='ledger'&&value.input?.op==='undo'?held.mark:null;
+      let seen=marks;
+      if(lead){
+        if(data.daily.undo)data.daily.undo.mark={key:lead.key,was:marks?.[lead.key]??null,now:lead.value};
+        seen={...marks,[lead.key]:lead.value};
+      }else if(undone&&marks?.[undone.key]===undone.now){
+        // 주문을 되돌리면 함께 끝낸 메일의 표시도 앞 모습으로 돌린다
+        seen={...marks,[undone.key]:undone.was};
+        if(undone.was===null)delete seen[undone.key];
+      }
+      // 되돌릴 표시까지 다 적은 다음에 접는다
+      const {lessons,folder}=data,shops={...doc.studio?.shops};
+      if(blank({orders:data.orders,rules:data.rules,daily:data.daily}))delete shops[scope(doc)];else shops[scope(doc)]=flow.pack(data);
+      // 나눠 건네기, 환불, 묶음 할인, 재료 주문을 적은 장부는 그것을 모르는 앞 판이 열지 못하게 4판으로 올린다
       const extended=data.extended||doc.studio?.version===4;
-      const next={...(extended?{format:'delivery-v1'}:{}),version:extended?4:doc.studio?.version===3||records.some(o=>o.serial||o.lines)||Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed)?3:2,lessons,folder,shops};
-      ensure(Buffer.byteLength(JSON.stringify(next))<=220*1024,'주문과 업무 저장 한도 220KB를 넘습니다. 보관함의 주문, 고객 메모, 반복 업무나 지난 입금 내역을 정리하세요.');
+      const next={...(extended?{format:'delivery-v1'}:{}),version:extended?4:grown(doc,data,shops)?3:2,lessons,folder,shops,...(doc.studio?.last?{last:doc.studio.last}:{})};
+      ensure(Buffer.byteLength(JSON.stringify(next))<=220*1024,'주문과 업무의 저장 한도가 찼습니다. 지난 주문, 고객 메모, 반복 업무나 지난 입금 내역을 정리하세요.');
       if(result.mobileHtml!==undefined){
         ensure(cmd==='daily'&&value.section==='mobile'&&typeof exportMobile==='function','휴대폰 파일 저장을 지원하지 않습니다.');
         const html=result.mobileHtml;
@@ -163,42 +245,60 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
           catch(e){
             guard();
             if(restoring)throw e;
-            result.message=[result.message,'이번 변경은 장부에만 저장했습니다. 자동 백업에 실패했으니 백업 내역과 저장 공간을 확인하세요.'].filter(Boolean).join(' ');
+            result.message=[result.message,'장부에는 적었지만 사본은 만들지 못했습니다. 이 PC의 남은 저장 공간을 확인해 주세요.'].filter(Boolean).join(' ');
           }
           await verify();guard();
         }
       }
       const previous=doc.studio;
       doc.studio=next;
-      try{await save();}catch(e){if(previous)doc.studio=previous;else delete doc.studio;throw e;}
+      doc.state=seen;
+      try{await save();}catch(e){doc.state=marks;if(previous)doc.studio=previous;else delete doc.studio;throw e;}
     }
     return result;
   }catch(e){
     if(result.exportPath&&!e.ops)throw error('VALUE','요청 기록을 저장하지 못했습니다. 방금 만든 휴대폰 파일은 사용하지 말고 다시 내보내세요.');
     if(e.ops)throw e;
-    throw error('VALUE',e instanceof Error&&/^[가-힣]/.test(e.message)&&e.message.length<180?e.message:'입력값과 연결 상태를 다시 확인하세요.');
+    throw error('VALUE',e instanceof Error&&/^\d*[가-힣]/.test(e.message)&&e.message.length<180?e.message:'입력값과 연결 상태를 다시 확인하세요.');
   }
 }
+const views=(ctx,data,now,names=Object.keys(modules))=>Object.fromEntries(names.map(k=>[k,modules[k].view(ctx,data,now)]));
+const withGrowth=(ctx,data,seen)=>({...seen,growth:growth.view(ctx,data,seen)});
+const brief=(ctx,doc,now)=>{
+  const data=state(doc),seen=withGrowth(ctx,data,views(ctx,data,now,['ledger','finance','routine'])),{rows}=seen.ledger;
+  const kept=new Set(Object.values(doc.studio?.shops||{}).flatMap(s=>peek(s??{},doc.studio.version)?.orders||[]).map(o=>o.id));
+  // 이 대화로 보낸 견적의 주문들. 지운 주문은 보낸 날에 끝난 것으로 보고, 다른 가게에 적은 주문은 여기서 처지를 모른다(away)
+  const mine=ref=>(ctx.offers?.get(ref)||[]).map(q=>rows.find(o=>o.id===q.id)||(kept.has(q.id)?{away:true}:{step:'off',ended:localDay(new Date(q.time)),gone:true}));
+  const settled=o=>!o.away&&(['done','off'].includes(o.step)||o.confirmed&&!o.amend);
+  return {cards:daily.brief(seen),open:rows.filter(o=>o.step!=='done'&&o.step!=='off').length,
+    // 문의 줄(solio-ops-sales.cjs)을 접을까. 주문이 그 일을 지금 보여 주고 있거나, 할 일이 남지 않았을 때만 접는다.
+    // 어느 쪽인지 모르면 접지 않는다. 줄이 둘로 서는 것은 보고 넘길 수 있지만, 말없이 빠진 줄은 아무도 모른다
+    takes(card){
+      if(card.promised)return false;
+      if(rows.some(o=>o.hears===card.ref))return true;
+      const list=mine(card.ref);
+      // 이미 정해진 주문의 대화에 인사만 왔거나, 끝난 주문에 끝나기 전 온 글이면 할 일이 아니다
+      if(card.loose)return list.length>0&&list.every(o=>settled(o)&&(card.loose==='ack'||!!o.ended&&!o.gone&&card.received<=o.ended));
+      // 재촉은 어느 대화로 보냈든 그 주문이 한 번만 한다. 주문이 답을 기다리기만 하는 대화면(waits) 다시 연락해도 되는지 여기서 묻는다.
+      // 끝난 견적의 뒤에 손님이 새로 말을 건 대화는 새 문의다. 처지를 모르는 견적(away)이 함께 있으면 아직 정하지 않은 주문이 맡고 있을 때만 접는다
+      const own=list.filter(o=>!o.away&&!(o.ended&&card.received>o.ended));
+      return !!card.remind&&own.length>0&&(!list.some(o=>o.away)||own.some(o=>!settled(o)))&&!rows.some(o=>o.waits.includes(card.ref));
+    }};
+};
 function view(ctx,doc,now=Date.now()){
   const data=state(doc);
   const reports=production(ctx,data.orders.filter(o=>o.confirmed).map(o=>{
-    const r=ledger.record(data,o);
-    return r.delivered?{...o,amount:r.net??o.amount,stage:'picked'}:{...o,amount:r.net??o.amount,remaining:require('./solio-daily-fulfillment.cjs').remaining(o,r)};
+    const r=ledger.record(data,o),amount=flow.worth(o,r);
+    return r.delivered?{...o,amount,stage:'picked'}:{...o,amount,remaining:fulfill.remaining(o,r)};
   }),undefined,data);
   const {report,options}=insights(ctx);
   let lesson=null,notice='';
   if(data.lessons.length&&data.folder!==doc.folder?.stamp)lesson={...training({today:ctx.today,tables:{}},data.lessons).view,detached:true};
-  else if(!doc.folder)notice='사업 점검에서 업무 폴더를 연결하세요.';
+  else if(!doc.folder)notice='업무 폴더를 연결하면 표에서 보고서를 만들 수 있습니다.';
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
-  const daily=Object.fromEntries(Object.entries(modules).map(([k,m])=>[k,m.view(ctx,data,now)]));
-  daily.ledger.usage=require('./solio-daily-backup.cjs').usage(doc);
-  daily.growth=growth.view(ctx,data,daily);
-  daily.brief=ledger.briefing(daily);
-  const people=daily.growth.people;
-  const due=people.filter(c=>c.next&&c.next<=ctx.today);
-  if(due.length)daily.brief.push({text:'재주문 예상일이 된 고객 '+due.length+'명',label:'고객 확인',tab:12,section:'고객'});
-  if(people.some(c=>c.alerts.length))daily.brief.push({text:'거래가 줄거나 약속일이 지난 고객을 확인하세요.',label:'이탈 징후',tab:12,section:'고객'});
-  return {daily,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.catalog(ctx),
+  const seen=withGrowth(ctx,data,views(ctx,data,now));
+  seen.ledger.usage=usage(doc);
+  return {shop:shopKey(doc),elsewhere:elsewhere(doc),daily:seen,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.catalog(ctx),
     ...reports,report,options,training:lesson,notice};
 }
-module.exports={attach,handle,view,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};
+module.exports={attach,handle,view,brief,adopt,leave,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

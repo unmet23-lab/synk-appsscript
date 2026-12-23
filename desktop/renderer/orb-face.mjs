@@ -180,17 +180,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         if (payload.act === 'export-open') { if (core.aside === 'settings') core.openTalk('export'); return true; }
         void core.rooms.handle(payload);
         return true;
-      case 'open-estimate': {
-        if (core.clientMode() !== 'app' || core.space !== 'solio' || core.aside || state.phase !== 'entered' ||
-            !core.memberShown(state) || typeof options.onOpenEstimate !== 'function') return false;
-        const account = state.accountKey;
-        void Promise.resolve().then(() => options.onOpenEstimate()).catch(() => null).then(result => {
-          if (core.machine.read().accountKey !== account) return;
-          const message = result?.ok ? '' : '견적 비서를 열지 못했어요.';
-          if (core.estimateError !== message) { core.estimateError = message; render(); }
-        });
-        return true;
-      }
+      // 매출 관리 창을 닫았다. 창에서 적은 돈이 오늘의 돈 줄에 바로 비치게 다시 읽는다
+      case 'revenue-closed': void core.extraRead('money'); return true;
+      // 매출 관리 창이 스스로 닫힐 때의 까닭(로그인이 바뀜)
+      case 'say': if (typeof payload !== 'string' || !payload || !core.memberShown(state)) return false; core.sayInSwitch(payload); return true;
       case 'reread': void core.reread(); return true;
       case 'prog': core.todo.open = false; return core.showProgram(payload);
       // 창 크기가 바뀌어 머리 줄 아래 높이가 달라졌다(화면의 ResizeObserver). 마지막 장면으로 계기판 자리를 다시 잰다
@@ -227,6 +220,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'place': return core.placeGo(payload);
       // 내 가게의 단추(고치기, 보기, 열기, 더 손보기의 줄)
       case 'shop': return core.shopAct(payload);
+      // 가게 업무 방이 새로 읽은 판과 로그인 바뀜을 알린다(solio-work-room.mjs)
+      case 'work': return core.workSays(payload);
       // 머리 아래 한 줄의 돌아가기(한 목록 설계 4절): 자리 셋, 처음 안내, 그리고 위에 뜬 것이면 바로 밑(over). over는 Esc와 같은 길이다
       case 'subnav': {
         if (typeof payload !== 'string') return false;

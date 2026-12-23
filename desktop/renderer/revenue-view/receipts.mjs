@@ -98,7 +98,7 @@ export function createReceipts({ doc, state, session, actions, controls, renderF
               ? '월 고정비 자동 분류'
               : '지정';
       badges.push(
-        makeEl(doc, 'span', 'rev-flow-check-badge is-personal', `개인 (${srcTxt} · 사업비 제외)`)
+        makeEl(doc, 'span', 'rev-flow-check-badge is-personal', `개인 (${srcTxt}, 사업비에서 뺌)`)
       );
     } else if (check.use === '사업') {
       const srcTxt =
@@ -119,7 +119,7 @@ export function createReceipts({ doc, state, session, actions, controls, renderF
       badges.push(makeEl(doc, 'span', 'rev-flow-check-rule-tag', `결제처 코드 ${check.tag}`));
     }
     if (!check.tag) {
-      badges.push(makeEl(doc, 'span', 'rev-flow-check-rule-tag', '결제처 미상 · 한 건만 지정'));
+      badges.push(makeEl(doc, 'span', 'rev-flow-check-rule-tag', '결제처를 몰라 이 한 건만 정합니다'));
     } else if (check.rule === '사업' || check.rule === '개인') {
       const ruleTxt =
         check.source === 'entry' && check.use !== check.rule

@@ -395,40 +395,10 @@ test('poll monitor never reports a cached success after a failed attempt',()=>{
   assert.deepEqual(h.info(),{failures:0,last:61});
   h.fail();assert.equal(h.info().failures,1);
 });
-test('training sample is reduced to a pair of enums before any state transition',async t=>{
-  const {userData}=setup(t),file=path.join(userData,'sample.txt');
-  fs.writeFileSync(file,'반갑습니다. 홍길동 987999원 12일입니다. 고맙습니다!');
-  const pick=async()=>({filePaths:[file]});
-  const value=await customer.selectExample(()=>{},pick);
-  assert.equal(value,'11');
-  const state={replyVoice:{pending:value}};
-  const card=customer.styleCard(state);
-  assert.doesNotMatch(JSON.stringify(card),/홍길동|987999/);
-  assert.equal(customer.phrase('안녕하세요. 질문',state.replyVoice.active),'안녕하세요. 질문');
-  assert.equal(customer.phrase('안녕하세요. 질문',card.choices.find(c=>c.id==='apply').value.active),'반갑습니다. 질문 고맙습니다.');
-  assert.equal(customer.classify('그냥 주문 관련 내용'),'');
-  fs.writeFileSync(file,'a'.repeat(8200));
-  assert.equal(await customer.selectExample(()=>{},pick),'');
-  await assert.rejects(customer.selectExample(()=>{throw Error('owner');},pick),/owner/);
-});
 const businesses={cake:'케이크',flower:'꽃집',studio:'사진관',custom:'주문제작'};
-test('four practice paths time the owner twice and exclude duplicates, rollover, reversals and expiration',()=>{
-  for(const kind of Object.keys(businesses)){
-    const state={},tick=(choice,at)=>customer.advance(state,choice,at);
-    assert.ok(tick(kind,500));
-    for(const date of [499,500,1499,900501])assert.equal(tick('next',date),false);
-    assert.ok(tick('next',1500));assert.ok(tick('start',1600));
-    const detail=customer.practice(state,1600).detail;
-    assert.match(detail,/희망일|수령일/);
-    assert.ok(tick('end',4600));assert.ok(tick('save',4700));
-    assert.equal(tick('save',4700),false);
-    assert.deepEqual(state.trialTimes,[{kind,a:1,b:3,at:4700}]);
-    const result=customer.practice(state,4700).detail;
-    assert.match(result,/-2초/);assert.match(result,/가능 여부|일정과 금액/);
-    assert.doesNotMatch(result,/알려\s*주/);
-    assert.ok(customer.practice(state,4700+7*86400000).detail.includes(ui.empty));
-  }
-});
+// 업종마다 조건이 몇 가지 빠진 첫 문의
+const DEMO={cake:'안녕하세요, 초코 케이크 1호 1개 주문하고 싶습니다. 레터링 없음으로 부탁드려요.',flower:'안녕하세요, 예산 5만원으로 꽃다발 1개 픽업 주문하고 싶습니다.',
+  studio:'안녕하세요, 가족사진 촬영 4명 예약 문의드립니다.',custom:'안녕하세요, 주문제작 머그컵 10개 택배로 주문하고 싶습니다.'};
 function orderMessage(kind,text,extra=[]){
   const m=mail(text,'trade1',Date.now());
   m.payload.headers[0].value=businesses[kind]+' 주문 문의';
@@ -438,7 +408,7 @@ function orderMessage(kind,text,extra=[]){
 test('Gmail thread to business review and saved draft for each supported trade',async t=>{
   for(const [kind,industry] of Object.entries(businesses)){
     const root=setup(t),f=launch(root);f.state.shop={industry};
-    const message=orderMessage(kind,customer.ui[kind+'Demo']);
+    const message=orderMessage(kind,DEMO[kind]);
     f.state.rows=[message];
     await f.app.open();
     const readApp=async()=>({plan:{ok:true,canon:{identity:{industry}}},estimate:await f.app.opsSnapshot()});
@@ -448,10 +418,10 @@ test('Gmail thread to business review and saved draft for each supported trade',
     const api=createOps({userData:root.userData,readApp,getAuthState:()=>({signedIn:true,account:{synk_user_id:owner},sessionGeneration:1})});
     const view=await api.snapshot();
     assert.ok(view.ok,view.message);
-    assert.ok(view.data.cards.some(c=>c.id==='customer-board'&&c.detail.includes(ui.details)),kind);
+    assert.deepEqual(view.data.cards.filter(c=>c.id.startsWith('customer-')).map(c=>c.id),[],'주문 요약과 연습, 말투 설정은 확인할 것으로 세우지 않는다');
     const card=view.data.cards.find(c=>c.id.startsWith('inbox-'));
     assert.ok(card.canExport&&card.draft===draft.replyDraft);
-    f.state.rows=[orderMessage(kind,customer.ui[kind+'Demo']+' 주문 취소합니다.')];
+    f.state.rows=[orderMessage(kind,DEMO[kind]+' 주문 취소합니다.')];
     const changed=(await readApp()).estimate.data.threads[0];
     assert.ok(!changed.replyDraft,kind);
     f.app.close();
@@ -484,7 +454,7 @@ test('a real scan boundary is required to clear a repeated partial read; stop re
 });
 test('review history does not become a new trade case and unavailable settings never expose a draft',async t=>{
   const trade=require('../src/solio-trade-order.cjs'),kind='flower';
-  const msg=orderMessage(kind,ui.flowerDemo),shop={industry:'꽃집'};
+  const msg=orderMessage(kind,DEMO[kind]),shop={industry:'꽃집'};
   for(const reason of ['activityId','repliedSinceRequest','sentQuoteReply','awaitingEvidence']){
     assert.equal(trade.projectTrade({...msg,[reason]:true},msg.orderMail,shop),null);
   }
@@ -499,20 +469,4 @@ test('review history does not become a new trade case and unavailable settings n
     assert.equal(prior.tradeHeld,undefined);
   }
   f.app.close();
-});
-test('board separates unpaid reservations, paid ledger rows, pickup due today and evidence holds',()=>{
-  const context={inbox:[],state:{}};
-  const result=(card)=>{
-    const cards=[{id:'order_key',ref:'case1',stage:'reserved',due:'2026-12-16',...card}];
-    customer.board(context,cards);
-    return cards.find(c=>c.id==='customer-board').detail.split('\n').at(-1);
-  };
-  assert.equal(result({urgent:true,choices:[{id:'paid'}]}),'case1  '+ui.reserved);
-  assert.equal(result({urgent:true,settlement:{known:true,diff:2000}}),'case1  '+ui.reserved);
-  assert.equal(result({urgent:false,settlement:{known:true,diff:0}}),'case1  '+ui.paid);
-  assert.equal(result({urgent:true,settlement:{known:true,diff:0}}),'case1  '+ui.paid);
-  assert.equal(result({stage:'paid',urgent:true,choices:[{id:'picked'}]}),'case1  '+ui.paid);
-  assert.equal(result({stage:'picked',urgent:false}),'case1  '+ui.picked);
-  assert.equal(result({stage:'paid',due:null,urgent:true}),'case1  '+ui.hold);
-  assert.equal(result({stage:'paid',settlement:{known:false}}),'case1  '+ui.hold);
 });

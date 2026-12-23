@@ -1,0 +1,300 @@
+/* 솔리오 「가게 업무」 방(2026-12-22, solio-work-room.mjs). 위의 탭 줄과 아래 상태줄은 제자리이고, 목록과 자세히가 칸마다 따로 스크롤한다.
+   바탕과 글자, 선은 자리 셋의 값(--pl-*)을 그대로 쓴다. 노랑은 지금 누를 단추 하나에만, 호박은 확인할 것의 점에만, 빨강은 늦음과 지우는 일에만 쓴다.
+   이름은 모두 wk-로 시작한다(도구의 h가 붙인다). 앱의 다른 화면이 쓰는 이름과 겹쳐 크기나 자리가 물려 오지 않게 한다 */
+#portal-entry .orb-stage .room-work:not([hidden]){top:calc(var(--pl-b) + 41px);bottom:0;left:0;right:0;transform:none;max-height:none;padding:0;overflow:hidden;color:var(--pl-ink);font-family:var(--orb-sans);word-break:keep-all}
+#portal-entry .room-work[hidden]{display:none}
+#portal-entry .orb-stage .room-work.scrolled{-webkit-mask-image:none;mask-image:none}
+#portal-entry .orb-stage[data-fan] .room-work{visibility:hidden}
+#portal-entry .room-work{--wk-bg:#0b0b0b;--wk-ground:#000000;--wk-soft:#cfcfcf;--wk-dim:#8c8c8c;--wk-line2:rgba(255,255,255,.07);--wk-sel:rgba(255,255,255,.1);--wk-box:rgba(255,255,255,.04);--wk-fill:#ffffff;--wk-on:#0b0b0b;--wk-red:#ff5d4f;--wk-amber:#d29922;--wk-num:'Inter Tight',var(--orb-sans);--wk-ease:cubic-bezier(.2,.7,.2,1);--wk-r:8px}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-work{--wk-bg:#ffffff;--wk-ground:#f4f5f7;--wk-soft:#3d3d3d;--wk-dim:#767676;--wk-line2:rgba(10,10,10,.07);--wk-sel:rgba(10,10,10,.07);--wk-box:rgba(10,10,10,.035);--wk-fill:#0b0b0b;--wk-on:#ffffff;--wk-red:#b53426;--wk-amber:#bf8700}
+
+/* ── 틀과 밑바탕 ── */
+#portal-entry .room-work .wk{position:absolute;inset:0;display:grid;grid-template:52px minmax(0,1fr) 44px/minmax(372px,min(44%,600px)) minmax(0,1fr);-webkit-font-smoothing:antialiased}
+#portal-entry .room-work .wk [hidden]{display:none!important}
+#portal-entry .room-work .wk :where(h2,h3,p,ul,ol,dl,dd,dt,fieldset){margin:0;padding:0;border:0;min-width:0;list-style:none}
+#portal-entry .room-work .wk :where(button){appearance:none;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag}
+#portal-entry .room-work .wk :where(input,select,textarea,label){-webkit-app-region:no-drag;app-region:no-drag}
+#portal-entry .room-work .wk :is(button,select):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+#portal-entry .room-work .wk-nm{font-family:var(--wk-num);font-variant-numeric:tabular-nums;letter-spacing:0}
+#portal-entry .room-work .wk-ic{flex:none}
+#portal-entry .room-work .wk-file{display:none}
+#portal-entry .room-work :is(.wk-list,.wk-detail){min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#portal-entry .room-work :is(.wk-list,.wk-detail,.wk-txt,.wk-menu)::-webkit-scrollbar{width:10px;background:transparent}
+#portal-entry .room-work :is(.wk-list,.wk-detail,.wk-txt,.wk-menu)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--pl-row) content-box}
+#portal-entry .room-work :is(.wk-list,.wk-detail,.wk-txt,.wk-menu)::-webkit-scrollbar-button{display:none}
+
+/* ── 단추: 테두리 하나, 지금 누를 것만 노랑, 곁일은 글자만 ── */
+#portal-entry .room-work .wk .wk-b{display:inline-flex;align-items:center;justify-content:center;gap:7px;box-sizing:border-box;min-height:42px;padding:8px 18px;border-radius:var(--wk-r);box-shadow:inset 0 0 0 1px var(--pl-row);font-size:15px;font-weight:700;line-height:1.3;letter-spacing:-.02em;text-align:center;transition:background .15s,box-shadow .15s,opacity .15s}
+#portal-entry .room-work .wk .wk-b:hover{background:var(--pl-hov);box-shadow:inset 0 0 0 1px var(--pl-mute)}
+#portal-entry .room-work .wk .wk-b.wk-go{background:var(--pl-go);color:var(--pl-on-go);box-shadow:none}
+#portal-entry .room-work .wk .wk-b.wk-go:hover{opacity:.88}
+#portal-entry .room-work .wk .wk-b.wk-go:not(.wk-bad):not([aria-disabled="true"]):focus-visible{outline-color:var(--pl-on-go);outline-offset:-4px}
+#portal-entry .room-work .wk .wk-b.wk-tx{padding:8px 4px;box-shadow:none;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work .wk .wk-b.wk-tx:hover{background:none;color:var(--pl-ink)}
+#portal-entry .room-work .wk .wk-b.wk-sm{min-height:32px;padding:5px 12px;border-radius:7px;font-size:14px}
+#portal-entry .room-work .wk .wk-b.wk-sm.wk-tx{padding:5px 6px}
+#portal-entry .room-work .wk .wk-b.wk-bad{color:var(--wk-red)}
+#portal-entry .room-work .wk .wk-b.wk-go.wk-bad{background:none;color:var(--wk-red);box-shadow:inset 0 0 0 1px currentColor}
+#portal-entry .room-work .wk .wk-b[aria-expanded="true"]{background:var(--wk-sel)}
+#portal-entry .room-work .wk .wk-b[aria-pressed="true"]{color:var(--pl-ink);font-weight:700}
+#portal-entry .room-work .wk .wk-b[aria-disabled="true"]{opacity:.38;cursor:default}
+/* 아직 누를 수 없는 단추는 노랗지 않다. 노랑이 보이면 지금 누르면 되는 것이다 */
+#portal-entry .room-work .wk .wk-b.wk-go[aria-disabled="true"]{opacity:1;background:var(--wk-sel);color:var(--pl-mute)}
+#portal-entry .room-work .wk .wk-b[aria-disabled="true"]:not(.wk-go):hover{background:none;box-shadow:inset 0 0 0 1px var(--pl-row)}
+#portal-entry .room-work .wk .wk-b.wk-tx[aria-disabled="true"]:hover{box-shadow:none;color:var(--pl-mute)}
+#portal-entry .room-work .wk[aria-busy="true"] .wk-detail .wk-b.wk-go{opacity:.6;cursor:progress}
+#portal-entry .room-work .wk .wk-do{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:20px}
+#portal-entry .room-work .wk .wk-do .wk-b.wk-tx{margin-left:6px}
+#portal-entry .room-work .wk-qs{display:inline-flex;align-items:center;gap:4px}
+
+/* ── 위: 탭 넷, 찾기, 새 견적 ── */
+#portal-entry .room-work .wk-top{grid-column:1/-1;display:flex;align-items:center;gap:12px;min-width:0;padding:0 24px 0 20px;border-top:1px solid var(--pl-line);border-bottom:1px solid var(--pl-line)}
+#portal-entry .room-work .wk-tabs{display:flex;gap:2px;min-width:0;margin-right:auto}
+#portal-entry .room-work .wk .wk-tabs button{flex:none;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:6px;font-size:15px;font-weight:600;letter-spacing:-.02em;color:var(--pl-mute);white-space:nowrap;transition:color .15s}
+#portal-entry .room-work .wk .wk-tabs button:hover{color:var(--pl-ink)}
+#portal-entry .room-work .wk .wk-tabs button.wk-on{background:var(--wk-sel);color:var(--pl-ink);font-weight:700}
+#portal-entry .room-work .wk-tabs b{font-size:13.5px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work .wk-tabs .wk-on b{color:var(--wk-soft)}
+#portal-entry .room-work .wk-find{position:relative;flex:0 1 220px;min-width:120px}
+#portal-entry .room-work .wk-find input{box-sizing:border-box;width:100%;height:34px;padding:0 34px 0 12px;appearance:none;border:1px solid var(--pl-row);border-radius:7px;background:transparent;color:var(--pl-ink);font:500 14.5px var(--orb-sans);letter-spacing:-.02em;outline:none}
+#portal-entry .room-work .wk-find input:focus{border-color:var(--pl-ink)}
+#portal-entry .room-work .wk-find input::placeholder{color:var(--wk-dim)}
+#portal-entry .room-work .wk-find input::-webkit-search-cancel-button{display:none}
+#portal-entry .room-work .wk-find kbd{position:absolute;right:8px;top:8px;min-width:18px;height:18px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--pl-row);font:600 11px/18px var(--wk-num);text-align:center;color:var(--wk-dim)}
+#portal-entry .room-work .wk-find input:focus+kbd{display:none}
+#portal-entry .room-work .wk .wk-b.wk-new{flex:none;flex-direction:row-reverse;min-height:34px;padding:0 14px 0 12px;border-radius:7px;font-size:14.5px;white-space:nowrap}
+
+/* ── 왼쪽 목록 ── */
+#portal-entry .room-work .wk-list{border-right:1px solid var(--pl-line);padding-bottom:28px}
+#portal-entry .room-work .wk-nums{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-bottom:1px solid var(--pl-line)}
+#portal-entry .room-work .wk .wk-cnt{display:block;min-width:0;padding:16px 20px 17px 24px;transition:background .15s}
+#portal-entry .room-work .wk .wk-cnt+.wk-cnt{border-left:1px solid var(--pl-line)}
+#portal-entry .room-work .wk .wk-cnt:hover{background:var(--pl-hov)}
+#portal-entry .room-work .wk .wk-cnt.wk-on{background:var(--wk-sel)}
+#portal-entry .room-work .wk-cnt span{font-size:13.5px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work .wk-cnt b{display:block;margin-top:3px;font-size:15px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+#portal-entry .room-work .wk-cnt b .wk-nm{margin-right:2px;font-size:25px;font-weight:300;letter-spacing:-.04em;color:var(--pl-ink)}
+#portal-entry .room-work .wk-grp h3{display:flex;align-items:baseline;gap:8px;padding:20px 24px 9px;font-size:13.5px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work .wk-grp:not(:first-child)>.wk-row:first-child{border-top:1px solid var(--wk-line2)}
+#portal-entry .room-work .wk .wk-row{display:grid;grid-template-columns:7px minmax(0,1fr) auto;align-items:center;column-gap:14px;box-sizing:border-box;width:100%;min-height:56px;padding:7px 14px 8px 24px;border-bottom:1px solid var(--wk-line2);transition:background .12s}
+#portal-entry .room-work .wk .wk-row:hover{background:var(--pl-hov)}
+#portal-entry .room-work .wk .wk-row.wk-on{background:var(--wk-sel);box-shadow:inset 2px 0 0 var(--pl-ink)}
+#portal-entry .room-work .wk-dot{width:7px;height:7px;border-radius:50%}
+#portal-entry .room-work .wk-dot.wk-bad{background:var(--wk-red)}
+#portal-entry .room-work .wk-dot.wk-ask{background:var(--wk-amber)}
+#portal-entry .room-work .wk-rt{min-width:0}
+#portal-entry .room-work .wk-row :is(.wk-rt,.wk-rr)>b{display:block;overflow:hidden;font-size:16px;font-weight:600;line-height:1.35;letter-spacing:-.025em;text-overflow:ellipsis;white-space:nowrap}
+#portal-entry .room-work .wk-row.wk-on .wk-rt>b{font-weight:700}
+#portal-entry .room-work .wk-row :is(.wk-rt,.wk-rr)>span{display:block;overflow:hidden;margin-top:3px;font-size:13.5px;line-height:1.35;color:var(--pl-mute);text-overflow:ellipsis;white-space:nowrap}
+#portal-entry .room-work .wk-rr{text-align:right}
+#portal-entry .room-work .wk-row .wk-rr>b{font-size:15px}
+#portal-entry .room-work .wk-row.wk-quiet .wk-rt>b,#portal-entry .room-work .wk-row.wk-quiet .wk-rr>b{font-weight:500;color:var(--wk-soft)}
+#portal-entry .room-work .wk-none{padding:26px 24px 0;font-size:15px;line-height:1.6;color:var(--pl-mute);text-wrap:pretty}
+#portal-entry .room-work div.wk-none{padding-top:16px}
+#portal-entry .room-work .wk-list div.wk-none .wk-b.wk-tx{padding-left:0}
+#portal-entry .room-work .wk-bar{display:flex;align-items:center;gap:10px;margin-top:22px;padding:0 14px 10px 24px;border-bottom:1px solid var(--wk-line2)}
+#portal-entry .room-work .wk-bar h3{margin-right:auto;font-size:13.5px;font-weight:600;color:var(--pl-mute);white-space:nowrap}
+#portal-entry .room-work .wk-bar h3 .wk-nm{margin-left:7px}
+#portal-entry .room-work .wk-mon{display:inline-flex;align-items:center;font-size:14px;font-weight:600;white-space:nowrap}
+
+/* ── 오른쪽 자세히 ── */
+#portal-entry .room-work .wk-detail{padding:30px 26px 60px 40px;scroll-padding-block:24px 96px}
+#portal-entry .room-work .wk-in{max-width:620px}
+#portal-entry .room-work .wk-detail>.wk-in>.wk-none{padding:0}
+#portal-entry .room-work .wk-kk{font-size:13.5px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work .wk-hd h2{margin-top:7px;font-size:28px;font-weight:800;line-height:1.24;letter-spacing:-.045em;overflow-wrap:anywhere;text-wrap:balance;outline:none}
+#portal-entry .room-work .wk-hd h2 .wk-nm{letter-spacing:-.035em}
+#portal-entry .room-work .wk-ld{margin-top:10px;font-size:16px;line-height:1.65;color:var(--wk-soft);text-wrap:pretty}
+#portal-entry .room-work .wk-sec{margin-top:32px;padding-bottom:9px;border-bottom:1px solid var(--pl-row);font-size:13.5px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work :is(.wk-pan,.wk-warn,.wk-ln)>.wk-sec{margin-top:0;padding:0;border:0}
+#portal-entry .room-work .wk-pan>.wk-tab+.wk-sec{margin-top:24px}
+#portal-entry .room-work .wk-p{margin-top:12px;font-size:15.5px;line-height:1.65;color:var(--wk-soft);overflow-wrap:anywhere;text-wrap:pretty}
+#portal-entry .room-work .wk-tip{margin-top:12px;font-size:14px;line-height:1.6;color:var(--pl-mute);text-wrap:pretty}
+#portal-entry .room-work .wk-tip.wk-bad{font-weight:600;color:var(--wk-red)}
+#portal-entry .room-work .wk-pre{margin-top:10px;font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--wk-soft)}
+#portal-entry .room-work .wk-tab{margin-top:26px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work :is(.wk-sec,.wk-evs>.wk-ln)+.wk-tab{margin-top:0;border-top:0}
+#portal-entry .room-work .wk-tab>div{display:grid;grid-template-columns:minmax(96px,30%) minmax(0,1fr);gap:18px;padding:12px 0;border-bottom:1px solid var(--pl-line);font-size:15px;line-height:1.5}
+#portal-entry .room-work .wk-tab dt{color:var(--pl-mute)}
+#portal-entry .room-work .wk-tab dd{font-weight:600;overflow-wrap:anywhere}
+#portal-entry .room-work .wk-tab .wk-bad dd{color:var(--wk-red)}
+#portal-entry .room-work .wk-dr .wk-txt{margin-top:10px;max-height:320px;overflow-y:auto;box-sizing:border-box;padding:15px 17px 17px;border:1px solid var(--pl-row);border-radius:10px;font-size:15.5px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;cursor:text}
+#portal-entry .room-work .wk-dr .wk-sec{padding:0;border:0}
+#portal-entry .room-work .wk-dr>.wk-ln{margin-top:26px}
+#portal-entry .room-work .wk-dr>.wk-ln+.wk-txt{margin-top:4px}
+
+/* 누른 자리에 열리는 칸. 상자는 이것 하나뿐이고 그 안에는 상자를 또 두지 않는다 */
+#portal-entry .room-work .wk-pan{margin-top:22px;padding:20px 20px 22px;border-radius:10px;background:var(--wk-box);animation:wkIn .2s var(--wk-ease)}
+#portal-entry .room-work .wk-pan>:first-child{margin-top:0}
+#portal-entry .room-work .wk-hand{margin:0 0 26px}
+#portal-entry .room-work .wk-pan .wk-dr .wk-txt{background:var(--wk-bg)}
+#portal-entry .room-work .wk-warn{margin-top:24px;padding-top:18px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work .wk-warn>.wk-p:first-child{margin-top:0;color:var(--pl-ink);font-weight:600}
+#portal-entry .room-work .wk-warn>.wk-p:first-child::before{content:'';display:inline-block;width:7px;height:7px;margin:0 10px 2px 0;border-radius:50%;background:var(--wk-amber)}
+#portal-entry .room-work .wk-warn .wk-sec:not(:first-child){margin-top:18px}
+#portal-entry .room-work .wk-warn .wk-do{margin-top:14px}
+#portal-entry .room-work .wk-ans .wk-do{margin-top:12px}
+#portal-entry .room-work .wk-ans>.wk-b{margin-top:6px}
+#portal-entry .room-work .wk-ln{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px}
+#portal-entry .room-work .wk-ln>*{margin-top:0}
+#portal-entry .room-work .wk-ln .wk-tip{min-width:0}
+#portal-entry .room-work .wk-ln .wk-b{flex:none}
+
+/* ── 적는 칸 ── */
+#portal-entry .room-work .wk-fs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px 14px}
+#portal-entry .room-work :is(fieldset.wk-fs,.wk-hd+.wk-fs){margin-top:24px}
+#portal-entry .room-work :is(.wk-sec,.wk-tip)+.wk-fs{margin-top:16px}
+#portal-entry .room-work .wk-fs:disabled{opacity:.4}
+#portal-entry .room-work .wk-from{margin-top:22px}
+#portal-entry .room-work .wk-mo{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:6px}
+#portal-entry .room-work .wk-fs+.wk-pan{margin-top:16px}
+#portal-entry .room-work :is(.wk-pan,.wk-got)>:is(.wk-p,.wk-sec)+.wk-fs{margin-top:14px}
+#portal-entry .room-work .wk-got>:first-child{margin-top:0}
+#portal-entry .room-work .wk-ready .wk-steps{margin-top:14px}
+#portal-entry .room-work .wk-ready>.wk-p+.wk-p{margin-top:4px}
+#portal-entry .room-work .wk-qr{display:block;width:min(100%,236px);height:auto;margin-top:16px;border-radius:8px}
+#portal-entry .room-work .wk-from img,#portal-entry .room-work .wk-got img{display:block;max-width:100%;max-height:280px;margin-top:12px;border-radius:8px}
+#portal-entry .room-work .wk-f{display:block;min-width:0;font-size:14px;font-weight:600}
+#portal-entry .room-work .wk-f.wk-wide{grid-column:1/-1}
+#portal-entry .room-work .wk-f-l{display:block;margin-bottom:7px;color:var(--wk-soft)}
+#portal-entry .room-work .wk-f-u{position:relative;display:block}
+#portal-entry .room-work .wk-f-u i{position:absolute;right:14px;top:0;font-size:14.5px;font-style:normal;font-weight:500;line-height:44px;color:var(--pl-mute);pointer-events:none}
+#portal-entry .room-work .wk-f-s{display:flex;align-items:center;min-height:44px;font-size:15.5px;font-weight:500;color:var(--pl-mute)}
+#portal-entry .room-work .wk-f-n{display:block;margin-top:6px;font-size:13.5px;font-weight:500;line-height:1.5;color:var(--pl-mute)}
+#portal-entry .room-work .wk :is(.wk-f input,.wk-f textarea,select){box-sizing:border-box;border:1px solid var(--pl-row);border-radius:var(--wk-r);background-color:transparent;color:var(--pl-ink);font:500 15.5px var(--orb-sans);letter-spacing:-.02em;transition:border-color .15s}
+/* 글을 적는 칸은 커서와 테두리로 초점을 보인다. 고르는 칸은 단추처럼 굵은 테두리로 보인다 */
+#portal-entry .room-work .wk .wk-f :is(input,textarea){outline:none}
+#portal-entry .room-work .wk .wk-f :is(input,select){width:100%;min-width:0;height:44px;padding:0 14px}
+#portal-entry .room-work .wk .wk-f textarea{display:block;width:100%;min-height:92px;padding:11px 14px;line-height:1.6;resize:vertical}
+#portal-entry .room-work .wk .wk-f .wk-num{font-family:var(--wk-num);font-variant-numeric:tabular-nums;letter-spacing:0}
+#portal-entry .room-work .wk .wk-f.wk-unit input{padding-right:42px;text-align:right}
+#portal-entry .room-work .wk .wk-f select{padding-right:34px;text-overflow:ellipsis}
+#portal-entry .room-work .wk select{appearance:none;box-shadow:none;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}
+#portal-entry .room-work .wk .wk-bar select{flex:0 1 auto;min-width:0;max-width:170px;height:32px;padding:0 28px 0 10px;border-radius:7px;font-size:14px;background-position:right 14px center,right 9px center}
+#portal-entry .room-work select option{color:#0a0a0a;background:#ffffff}
+#portal-entry .room-work .wk :is(.wk-f input,.wk-f textarea,select):hover{border-color:var(--pl-mute)}
+#portal-entry .room-work .wk :is(.wk-f input,.wk-f textarea,select):focus{border-color:var(--pl-ink)}
+#portal-entry .room-work .wk :is(input,textarea)::placeholder{color:var(--wk-dim)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .room-work .wk input:is([type="date"],[type="time"]){color-scheme:dark}
+/* 견적은 품목, 더한 품목과 비용, 받는 때가 같은 세 열에 선다. 칸이 더 열려도 합계 줄은 아래에 붙어 있다 */
+#portal-entry .room-work .wk-fs.wk-deal{position:relative;grid-template-columns:repeat(12,minmax(0,1fr))}
+#portal-entry .room-work .wk-deal~.wk-deal{margin-top:16px}
+#portal-entry .room-work .wk-deal>*{grid-column:span 5}
+#portal-entry .room-work .wk-deal>:nth-child(2){grid-column:span 4}
+#portal-entry .room-work .wk-deal>:nth-child(3){grid-column:span 3}
+/* 더한 줄의 「빼기」는 이름 줄 오른쪽 끝에 서서 칸의 열을 밀지 않는다 */
+#portal-entry .room-work .wk .wk-xl>.wk-b{position:absolute;top:-8px;right:0;height:32px;min-height:32px}
+#portal-entry .room-work .wk-do.wk-sum{position:sticky;bottom:-60px;z-index:2;margin-top:22px;padding:18px 0 20px;border-top:1px solid var(--pl-row);background:var(--wk-ground)}
+#portal-entry .room-work .wk-tot{margin-right:auto;font-size:15px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-work .wk-tot .wk-nm{margin:0 2px 0 6px;font-size:30px;font-weight:300;letter-spacing:-.045em;color:var(--pl-ink)}
+/* 체크: 네모 하나. 누르면 채워진다 */
+#portal-entry .room-work .wk-ck{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;font-size:15.5px;font-weight:500;line-height:1.45;cursor:pointer}
+#portal-entry .room-work .wk-fs>.wk-ck{align-self:end}
+#portal-entry .room-work .wk-fs+.wk-ck{margin-top:8px}
+#portal-entry .room-work .wk-ck input{position:absolute;width:20px;height:20px;margin:0;opacity:0;cursor:inherit}
+#portal-entry .room-work .wk-ck i{flex:none;display:grid;place-items:center;box-sizing:border-box;width:20px;height:20px;border:1.5px solid var(--pl-mute);border-radius:5px;color:transparent;transition:background .12s,border-color .12s}
+#portal-entry .room-work .wk-ck:hover:not(.wk-off) i{border-color:var(--pl-ink)}
+#portal-entry .room-work .wk-ck.wk-on i{border-color:var(--wk-fill);background:var(--wk-fill);color:var(--wk-on)}
+#portal-entry .room-work .wk-ck input:focus-visible+i{outline:2px solid var(--pl-ink);outline-offset:2px}
+#portal-entry .room-work .wk-ck.wk-off{cursor:default;color:var(--pl-mute)}
+#portal-entry .room-work .wk-ck.wk-off i{opacity:.5}
+#portal-entry .room-work :is(.wk-steps,.wk-cks){margin-top:24px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work .wk-cks{padding-top:12px;margin-top:28px}
+#portal-entry .room-work :is(.wk-steps,.wk-cks) .wk-ck{min-height:50px;border-bottom:1px solid var(--pl-line)}
+#portal-entry .room-work .wk-steps .wk-ck.wk-on span{color:var(--pl-mute)}
+#portal-entry .room-work .wk-cks .wk-ck{min-height:44px;font-size:15px}
+
+/* ── 줄로 세우는 것들: 다른 주문, 날짜별 잔액, 적은 돈, 저장할 것 ── */
+#portal-entry .room-work .wk .wk-lk{display:flex;align-items:baseline;justify-content:space-between;gap:18px;box-sizing:border-box;width:100%;padding:13px 0;border-bottom:1px solid var(--pl-line);font-size:15px;font-weight:600;line-height:1.45;transition:color .15s}
+#portal-entry .room-work .wk-lk>span:last-child{flex:none;font-size:14px;font-weight:500;color:var(--pl-mute)}
+#portal-entry .room-work button.wk-lk:hover{background:var(--pl-hov)}
+#portal-entry .room-work .wk-day{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px;padding:13px 0;border-bottom:1px solid var(--pl-line);font-size:14px;line-height:1.5;color:var(--pl-mute)}
+#portal-entry .room-work .wk-day b{font-size:15.5px;font-weight:600;color:var(--pl-ink)}
+#portal-entry .room-work .wk-day.wk-bad b{color:var(--wk-red)}
+#portal-entry .room-work .wk-day button:hover{color:var(--pl-ink)}
+#portal-entry .room-work .wk-r{text-align:right;white-space:nowrap}
+#portal-entry .room-work .wk-ev{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 14px;min-height:48px;padding:7px 0;border-bottom:1px solid var(--pl-line);font-size:15px;font-weight:600;line-height:1.45}
+#portal-entry .room-work .wk-ev small{display:block;margin-top:2px;font-size:13.5px;font-weight:500;color:var(--pl-mute);overflow-wrap:anywhere}
+#portal-entry .room-work .wk-ev.wk-bad small:nth-of-type(1){font-weight:600;color:var(--wk-red)}
+#portal-entry .room-work .wk-facts li{padding:11px 0;border-bottom:1px solid var(--pl-line);font-size:14.5px;line-height:1.6;color:var(--wk-soft);overflow-wrap:anywhere}
+#portal-entry .room-work .wk-kinds{counter-reset:k;margin-top:24px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work .wk-kinds li{display:flex;justify-content:space-between;gap:18px;padding:13px 0;border-bottom:1px solid var(--pl-line);counter-increment:k;font-size:15px;font-weight:600}
+#portal-entry .room-work .wk-kinds li>span:first-child::before{content:counter(k);display:inline-block;width:26px;font-family:var(--wk-num);font-weight:500;color:var(--pl-mute)}
+#portal-entry .room-work .wk-kinds li>span:last-child{font-size:14px;font-weight:500;color:var(--pl-mute)}
+#portal-entry .room-work .wk-kinds li.wk-off>span:first-child{color:var(--pl-mute)}
+#portal-entry .room-work .wk-bigs{margin-top:28px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work .wk .wk-big{display:block;box-sizing:border-box;width:100%;padding:18px 12px 19px;border-bottom:1px solid var(--pl-line);transition:background .15s}
+#portal-entry .room-work .wk .wk-big:hover{background:var(--pl-hov)}
+#portal-entry .room-work .wk-big b{display:block;font-size:17px;font-weight:700;letter-spacing:-.03em}
+#portal-entry .room-work .wk-big span{display:block;margin-top:5px;font-size:14.5px;line-height:1.6;color:var(--pl-mute);text-wrap:pretty}
+#portal-entry .room-work .wk-picks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;margin:24px 0 16px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work .wk .wk-pk{display:flex;align-items:center;gap:11px;min-height:46px;border-bottom:1px solid var(--pl-line);font-size:15px;font-weight:500;color:var(--wk-soft)}
+#portal-entry .room-work .wk .wk-pk:hover{color:var(--pl-ink)}
+#portal-entry .room-work .wk-pk i{flex:none;box-sizing:border-box;width:22px;height:22px;border:1.5px solid var(--pl-row);border-radius:5px;font-size:13px;font-style:normal;font-weight:700;line-height:19px;text-align:center}
+#portal-entry .room-work .wk .wk-pk.wk-on{font-weight:700;color:var(--pl-ink)}
+#portal-entry .room-work .wk-pk.wk-on i{border-color:var(--wk-fill);background:var(--wk-fill);color:var(--wk-on)}
+#portal-entry .room-work .wk-evs>.wk-sec:first-child,#portal-entry .room-work .wk-flow>.wk-sec:first-child{margin-top:32px}
+#portal-entry .room-work .wk-pan+.wk-evs{margin-top:24px;border-top:1px solid var(--pl-row)}
+#portal-entry .room-work .wk-evs>.wk-ln{align-items:flex-end;margin-top:32px;border-bottom:1px solid var(--pl-row)}
+#portal-entry .room-work .wk-evs>.wk-ln .wk-sec{padding-bottom:9px}
+#portal-entry .room-work .wk-pan+.wk-evs:has(>.wk-ln){border-top:0}
+#portal-entry .room-work .wk-ev small+small{margin-top:1px}
+#portal-entry .room-work .wk-ev+.wk-pan{margin-top:16px}
+#portal-entry .room-work .wk-evs>.wk-pan+.wk-ev{margin-top:16px;border-top:1px solid var(--pl-line)}
+#portal-entry .room-work .wk-evs>.wk-warn{margin-top:0;padding:16px 0 20px;border-top:0;border-bottom:1px solid var(--pl-line)}
+
+/* ── 아래 상태줄, 메뉴, 알림 ── */
+#portal-entry .room-work .wk-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:0 24px;border-top:1px solid var(--pl-line);font-size:13.5px;color:var(--pl-mute);white-space:nowrap}
+#portal-entry .room-work .wk-foot .wk-say{overflow:hidden;text-overflow:ellipsis}
+#portal-entry .room-work .wk-foot .wk-say.wk-bad{font-weight:600;color:var(--wk-red)}
+#portal-entry .room-work .wk .wk-foot .wk-src{flex:0 1 auto;overflow:hidden;padding:6px 0;text-overflow:ellipsis;transition:color .15s}
+#portal-entry .room-work .wk .wk-foot .wk-src:hover{color:var(--pl-ink)}
+/* 창이 낮으면 메뉴가 방보다 길 수 있다. 맨 아래의 「주문 취소」까지 안에서 밀어 볼 수 있게 한다 */
+#portal-entry .room-work .wk-menu{position:absolute;z-index:9;display:grid;box-sizing:border-box;min-width:208px;max-height:calc(100% - 16px);overflow:hidden auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--pl-row);border-radius:10px;background:var(--wk-bg);box-shadow:0 10px 28px rgba(0,0,0,.24)}
+#portal-entry .room-work .wk .wk-menu button{height:36px;padding:0 12px;border-radius:6px;font-size:14.5px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+#portal-entry .room-work .wk .wk-menu button:is(:hover,:focus-visible){background:var(--wk-sel);outline:none}
+#portal-entry .room-work .wk .wk-menu .wk-cut{margin-top:13px;overflow:visible;position:relative}
+#portal-entry .room-work .wk-menu .wk-cut::before{content:'';position:absolute;left:0;right:0;top:-7px;height:1px;background:var(--pl-line)}
+#portal-entry .room-work .wk .wk-menu .wk-bad{color:var(--wk-red)}
+/* 알림은 상태줄 자리에 뜬다. 목록의 끝 줄이나 견적의 노란 단추를 덮지 않는다 */
+#portal-entry .room-work .wk-toast{position:absolute;left:50%;bottom:4px;z-index:8;display:flex;align-items:center;gap:22px;box-sizing:border-box;width:max-content;max-width:calc(100% - 32px);min-height:36px;padding:5px 16px;border-radius:8px;background:var(--wk-fill);color:var(--wk-on);font-size:15px;font-weight:600;line-height:1.45;letter-spacing:-.02em;translate:-50% 0;animation:wkIn .24s var(--wk-ease)}
+#portal-entry .room-work .wk .wk-toast button{flex:none;padding:4px 0;font-weight:800;white-space:nowrap}
+@keyframes wkIn{from{opacity:0;transform:translateY(6px)}}
+
+/* ── 좁은 판: 목록 한 장, 누르면 자세히가 덮고 위의 「목록」으로 돌아온다 ── */
+#portal-entry .room-work .wk[data-narrow="1"]{grid-template:auto minmax(0,1fr) minmax(44px,auto)/minmax(0,1fr)}
+#portal-entry .room-work [data-narrow="1"]>.wk-list{grid-area:2/1;border-right:0}
+#portal-entry .room-work [data-narrow="1"]>.wk-detail{grid-area:2/1;padding:16px 12px 48px 20px}
+#portal-entry .room-work [data-narrow="1"][data-open="1"]>.wk-list,#portal-entry .room-work [data-narrow="1"][data-open="0"]>.wk-detail{display:none}
+#portal-entry .room-work [data-narrow="1"] .wk-in{max-width:none}
+#portal-entry .room-work .wk .wk-b.wk-back{flex-direction:row;margin-bottom:10px;padding-left:0}
+#portal-entry .room-work [data-narrow="1"] .wk-hd h2{font-size:24px}
+#portal-entry .room-work [data-narrow="1"] .wk-top{flex-wrap:wrap;gap:8px;padding:8px 14px 10px}
+#portal-entry .room-work [data-narrow="1"] .wk-tabs{flex:1 1 100%;margin:0;overflow-x:auto;scrollbar-width:none}
+#portal-entry .room-work [data-narrow="1"] .wk-tabs::-webkit-scrollbar{display:none}
+#portal-entry .room-work .wk[data-narrow="1"] .wk-tabs button{height:38px}
+#portal-entry .room-work [data-narrow="1"] .wk-find{flex:1 1 0}
+#portal-entry .room-work [data-narrow="1"] .wk-find input{height:40px}
+#portal-entry .room-work [data-narrow="1"] .wk-find kbd{display:none}
+#portal-entry .room-work .wk[data-narrow="1"] .wk-b.wk-new{min-height:40px}
+#portal-entry .room-work .wk[data-narrow="1"]:not([data-tab="orders"]) .wk-b.wk-new{display:none}
+#portal-entry .room-work .wk[data-narrow="1"] .wk-row{padding-left:18px}
+#portal-entry .room-work [data-narrow="1"] .wk-grp h3{padding-left:18px}
+#portal-entry .room-work [data-narrow="1"] .wk-bar{flex-wrap:wrap;padding-left:18px}
+#portal-entry .room-work .wk[data-narrow="1"] .wk-cnt{padding-left:18px}
+#portal-entry .room-work [data-narrow="1"] .wk-foot{padding:5px 18px}
+#portal-entry .room-work [data-narrow="1"] .wk-foot .wk-src{display:none}
+/* 좁은 판에서는 알림이 두 줄이 되기도 한다. 상태줄 칸에 함께 앉혀, 그 줄이 높아질 뿐 자세히의 맨 아래 단추는 덮지 않는다 */
+#portal-entry .room-work [data-narrow="1"]>.wk-toast{position:relative;grid-area:3/1;left:auto;bottom:auto;place-self:center;margin:4px 16px;translate:none}
+#portal-entry .room-work [data-narrow="1"] .wk-foot .wk-say{white-space:normal;line-height:1.35}
+#portal-entry .room-work [data-narrow="1"] .wk-tab>div{grid-template-columns:minmax(112px,32%) minmax(0,1fr);gap:14px}
+#portal-entry .room-work [data-narrow="1"] .wk-ev:has(>.wk-qs>button+button){grid-template-columns:minmax(0,1fr) auto;row-gap:10px;padding:12px 0}
+#portal-entry .room-work [data-narrow="1"] .wk-ev>.wk-qs:has(>button+button){grid-column:1/-1}
+#portal-entry .room-work [data-narrow="1"] .wk-picks{grid-template-columns:minmax(0,1fr)}
+#portal-entry .room-work [data-narrow="1"] .wk-fs.wk-deal{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#portal-entry .room-work .wk[data-narrow="1"] .wk-deal>*{grid-column:auto}
+#portal-entry .room-work .wk[data-narrow="1"] .wk-what:not(.wk-one)>.wk-f:first-child{grid-column:1/-1}
+#portal-entry .room-work [data-narrow="1"] .wk-do.wk-sum{bottom:-48px;padding:12px 0 14px}
+#portal-entry .room-work [data-narrow="1"] .wk-tot .wk-nm{font-size:25px}
+#portal-entry .orb-stage[data-motion="reduced"] .room-work :is(.wk-pan,.wk-toast){animation:none}
+@media (prefers-reduced-motion:reduce){#portal-entry .room-work :is(.wk-pan,.wk-toast){animation:none}}

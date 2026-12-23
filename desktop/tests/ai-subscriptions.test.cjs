@@ -106,7 +106,7 @@ test('reads the Antigravity quota groups: Gemini as the main limit, Claude·GPT 
   const usage=parseAgyUsage(AGY_USAGE);
   assert.equal(usage.weekly.usedPercent,36);assert.equal(usage.weekly.resetsAt,Date.parse('2026-10-24T02:25:55Z'));
   assert.equal(usage.session.usedPercent,90);
-  assert.deepEqual(usage.models.map(m=>[m.name,m.usedPercent]),[['Claude·GPT 모델',0]]);
+  assert.deepEqual(usage.models.map(m=>[m.name,m.usedPercent]),[['Claude와 GPT 모델',0]]);
   // 하나도 안 쓴 묶음은 기간이 시작되지 않아 초기화 시각을 비운다.
   assert.equal(usage.models[0].resetsAt,null);
   // 실패 응답이나 남은 비율이 없는 버킷은 숫자를 지어내지 않는다.
@@ -617,7 +617,7 @@ test('Gemini reads the Antigravity quota from the app data folder and signs in t
   const row=snap.rows.find(r=>r.service==='gemini');
   // 계정 메일은 agy가 그 실행의 CLI 기록에 남긴 인증 줄에서 읽는다(10-22).
   assert.equal(row.state,'ok');assert.equal(row.email,'ultra@example.com');assert.equal(row.folder,false);
-  assert.equal(row.live.weekly.usedPercent,36);assert.equal(row.live.session.usedPercent,90);assert.equal(row.live.models[0].name,'Claude·GPT 모델');
+  assert.equal(row.live.weekly.usedPercent,36);assert.equal(row.live.session.usedPercent,90);assert.equal(row.live.models[0].name,'Claude와 GPT 모델');
   const usageCall=f.calls.find(c=>c.command.endsWith('agy.exe')&&c.argv.includes('/usage'));
   assert.deepEqual(usageCall.argv.slice(0,5),['-p','/usage','--output-format','json','--log-file']);assert.equal(usageCall.options.cwd,path.join(f.root,'data'));assert.equal(usageCall.options.shell,false);
   // 기록은 이 혜택 데이터 폴더 안에 읽기마다 새 이름으로 만들고, 읽은 뒤 바로 지운다.
@@ -2771,6 +2771,6 @@ test('the last weekly value shows only for the account it was read from',async()
   snap=await same.service.check();
   const [tone,pct,note]=shown(snap,'C@Example.com');
   assert.deepEqual([tone,pct],['away','주간 42%']);
-  assert.match(note,/^읽지 못함 · .+ 값$/);
+  assert.match(note,/^읽지 못함, .+ 값$/);
   await settleChecks(same.service);same.service.dispose();
 });

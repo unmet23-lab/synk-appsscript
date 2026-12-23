@@ -469,7 +469,7 @@ export function installCheckup(core) {
   /* ── 점검 봇의 더하는 회차(2026-12-17 사무실 설계 6-2) ──
      업무 강도가 중이나 상이면 점검 봇의 일곱 줄(첫 묶음 다섯과 시스템 건강, 내 사이트)만 다시 읽는다. 오늘 회차(todayRun)를 쓰지 않으므로
      오늘 머리의 「마지막 점검」과 매일 점검 상태줄이 이 회차를 전체 점검처럼 말하지 않는다. 일정에는 extra만 적고 몫 장부와 last는 건드리지 않는다.
-     사무실 회차는 다시 읽는 두 줄만 돌고, 다른 줄(일감, SNS, 사업 점검)의 결과와 읽지 못함 표시는 앞 회차의 것을 그대로 둔다.
+     사무실 회차는 다시 읽는 두 줄만 돌고, 다른 줄(일감, SNS, 가게 업무)의 결과와 읽지 못함 표시는 앞 회차의 것을 그대로 둔다.
      회차 한 장: { id, account, stage: checkup · office · done · aborted, checkupSeq, officeSeq, officeSteps, startedAt, doneAt, read, unread, warn, prev } */
   const EXTRA_OFFICE_STEPS = Object.freeze(['rsi', 'site']);
   function extraLive(r, account) { return !!r && r.account === account && (r.stage === 'checkup' || r.stage === 'office'); }

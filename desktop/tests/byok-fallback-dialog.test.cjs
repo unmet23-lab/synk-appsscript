@@ -66,9 +66,10 @@ async function openDialog(t, current = () => true) {
   t.after(() => byok.closeByok({force: true}));
   const dialog = globalThis.document.body.children.at(-1);
   const textarea = find(dialog, {tag: 'textarea'});
+  const notices = dialog.querySelectorAll('p').filter(node => node.className === 'sf-notice');
   const form = dialog.querySelectorAll('form').find(node => node.querySelectorAll('textarea').includes(textarea));
   return {byok, dialog, form, textarea, asked, answer: value => answer(value),
-    closeButton: find(dialog, {tag: 'button', text: '닫기'}), notice: dialog.children[3], warning: dialog.children[4],
+    closeButton: find(dialog, {tag: 'button', text: '닫기'}), notice: notices[0], warning: notices[1],
     output: form.children.at(-1)};
 }
 
@@ -91,7 +92,7 @@ test('[P2-2] 질문을 처리하는 동안에는 닫기 단추, Esc, 방 닫기�
   d.answer({ok: true, route: 'byok', value: '돈 낸 답', settlementPending: true, reason: 'settlement_pending_after_send'});
   await pending;
   // [P2-5] A paid answer whose cost is not yet written is shown and marked, never as "$0.00".
-  assert.equal(d.output.textContent, '[내 API 키 · 비용 기록 대기] 돈 낸 답');
+  assert.equal(d.output.textContent, '[내 API 키, 비용 기록 대기] 돈 낸 답');
   assert.match(d.notice.textContent, /다시 보내면 요금이 두 번/);
   assert.equal(d.closeButton.disabled, false);
   assert.equal(d.dialog.dispatch(cancelEvent()).defaultPrevented, false);
@@ -116,7 +117,7 @@ test('[P2-5] 유료 답은 실제 정산액과 상한 초과를, 전달만 되�
   let pending = ask(d);
   d.answer({ok: true, route: 'byok', value: '답', chargedMicros: 5100, meterOverrun: true, reason: 'meter_overrun_recorded'});
   await pending;
-  assert.equal(d.output.textContent, '[내 API 키 · 추정 $0.0051 · 약속한 사용량 초과] 답');
+  assert.equal(d.output.textContent, '[내 API 키, 추정 $0.0051, 약속한 사용량 초과] 답');
   assert.match(d.warning.textContent, /사용을 멈췄습니다/);
   pending = ask(d);
   d.answer({ok: false, code: 'settlement_pending_after_send', settlementPending: true});

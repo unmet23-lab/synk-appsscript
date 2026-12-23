@@ -7,6 +7,9 @@ const service=require('../src/solio-studio-service.cjs');
 const flow=require('../src/solio-studio-flow.cjs');
 const ledger=require('../src/solio-daily-ledger.cjs');
 const advisor=require('../src/solio-daily-advisor.cjs');
+const fulfillment=require('../src/solio-daily-fulfillment.cjs');
+const {quantity}=require('../src/solio-studio-production.cjs');
+const {shopOf}=require('./fixtures/solio-work-shop.cjs');
 const today='2026-12-23',now=+new Date(today+'T09:00');
 const quote={item:'사진',price:10000,count:100,date:'2026-12-26',time:'15:00',terms:'',image:'',rush:false,rate:0,approved:true};
 function reply(link){
@@ -36,17 +39,21 @@ test('추가와 교체, 포장과 부분 납품, 상품명과 단가 전환을 �
   }
   assert.equal(parse('사진 단가 3,000원에서 2,000원으로 변경해 주세요').fields.price,2000);
   assert.equal(parse('사진 단가 2,500원에서 2,000원으로 변경해 주세요').fields.price,undefined);
-  for(const t of ['사진 2장만 먼저 부탁드려요','사진 2장씩 따로 포장해 주세요','사진 2장씩 2명 거예요','사진 2장 먼저, 2장 나중에','사진 2장 빼주세요','사진 2장 더 가능할까요?','사진 2장 또는 3장','사진 2장 2명','사진 2장 취소']){
+  for(const t of ['사진 2장만 먼저 부탁드려요','사진 2장씩 따로 포장해 주세요','사진 2장씩 2명 거예요','사진 2장 먼저, 2장 나중에','사진 2장 빼주세요','사진 2장 또는 3장','사진 2장 2명','사진 2장 취소']){
     assert.equal(parse(t).fields.count,undefined,t);
   }
+  // 묻는 꼴의 부탁은 짐작으로 채우되 받은 글과 견주어 보게 한다
+  assert.deepEqual([parse('사진 2장 더 가능할까요?').fields.count,parse('사진 2장 더 가능할까요?').unsure],[12,true]);
   assert.equal(parse('사진 10장에서 2장 더').fields.count,12);
   assert.equal(parse('10장에서 2장 더').fields.count,12);
   assert.equal(parse('사진 11장에서 2장 더').fields.count,undefined);
   for(const [text,n] of [['쿠키 30개 주문합니다. 포장 먼저 확인 부탁드려요',30],['주문 건 우선 확인 부탁드립니다, 쿠키 30개',30],['쿠키 20개 나눠 포장해 주세요',20],['쿠키 20개 개별 포장',20],['우선 견적 먼저 부탁드립니다, 쿠키 30개',30],['10개 주문, 10개 가격',10],['쿠키 2개씩 포장',null],['쿠키 2개만 먼저',null]])assert.equal(orders.parse(ctx,text).fields.count,n);
-  assert.match(parse('사진 2장 먼저 주세요').warning,/납품/);
-  assert.match(parse('사진 2장씩 포장해 주세요').warning,/포장/);
+  assert.deepEqual([parse('사진 2장 먼저 주세요').part,parse('사진 2장씩 포장해 주세요').part,parse('사진 12장으로 하고 2장씩 포장해 주세요').fields.count],['first','pack',12]);
+  assert.match(parse('사진 2장 먼저 주세요').warning,/일부만 건넨 것/);
+  assert.match(parse('사진 2장씩 포장해 주세요').warning,/나눠 담는 수/);
   assert.deepEqual(parse('더블초코 3개로 변경할게요').fields,{item:'더블초코',price:8000,count:3});
-  assert.deepEqual(parse('쿠키 2개 더 주세요').fields,{});
+  assert.deepEqual(parse('쿠키로 바꾸고 3개 부탁드려요').fields,{item:'쿠키',price:5000,count:3});
+  for(const t of ['쿠키 2개 더 주세요','쿠키 3개 부탁드려요','쿠키 2개에서 3개로 변경해 주세요'])assert.deepEqual(parse(t).fields,{},t);
 });
 test('장부의 현재 주문으로 계산하고 포장과 부분 요청, 모순에서 장부를 건드리지 않는다',async()=>{
   const {book,run,doc}=shop(),key=await book({count:10,price:3000}),before=structuredClone(doc);
@@ -88,6 +95,14 @@ test('부분 납품과 잔량, 새 예약, 실제 전달일별 한도, 부분 �
   assert.equal(flow.schedule(state()).reduce((s,o)=>s+o.count,0),100);
   assert.equal(advisor.purchase(ctx,state()).count,0);
 });
+test('만들던 주문의 나머지는 준비시간을 다시 재지 않고, 이미 지난 시각만 막는다',async()=>{
+  const {act,book,rows,ctx}=shop(),key=await book();
+  ctx.canon={pricing:'영업시간: 09:00~20:00;최소 준비시간: 4시간;하루 제작 한도: 500개'};
+  const v={...key,date:today,qty:[60],nextDate:today};
+  await assert.rejects(act('part',{...v,nextTime:'09:00'}),/^Error: 이미 지난 시각입니다/);
+  await act('part',{...v,nextTime:'11:00'});
+  assert.deepEqual([rows()[0].date,rows()[0].time,rows()[0].left],[today,'11:00',40]);
+});
 test('부분 납품 후 일부 환불한 완납 주문은 날짜를 따로 쓰지 않아도 오늘 납품된다',async()=>{
   const {act,book,rows}=shop(),key=await book();
   await act('deposit',{...key,amount:1000000,due:''});
@@ -111,6 +126,86 @@ test('부분 환불은 전액 수금 주문의 미수금을 다시 만들지 않
   assert.equal(state().daily.receipts[0].delta,900000);
 });
 
+test('급행료가 붙은 주문은 한 개씩 나눠 환불해도 반올림이 남지 않고, 모두 합친 값을 넘지 못한다',async()=>{
+  const {book,act,rows}=shop(),key=await book({price:1004,count:5,rush:true,rate:10}),back=(qty,amount,ref)=>act('refundPart',{...key,item:'사진',qty,amount,date:today,ref,reason:'인쇄 불량'});
+  assert.equal(rows()[0].amount,5522);
+  await act('deposit',{...key,amount:5522,due:''});
+  await act('deliver',{...key,date:today});
+  for(const [ref,amount] of Object.entries({A:1104,B:1105,C:1104,D:1105})){
+    await assert.rejects(back(1,amount+1,ref),new RegExp(amount.toLocaleString('ko-KR')+'원까지'));
+    await back(1,amount,ref);
+  }
+  await assert.rejects(back(1,1105,'E'),/1,104원까지/);
+  await back(1,1104,'E');
+  assert.deepEqual([rows()[0].amount,rows()[0].paid,rows()[0].returnable],[0,0,[]]);
+});
+test('값보다 덜 돌려드린 환불은 그대로 끝나고, 다른 물건을 환불할 때의 한도를 늘리지 않는다',async()=>{
+  const {book,act,rows}=shop(),key=await book({count:1,extras:[{item:'액자',price:1000,count:1,fee:false}]});
+  await act('deposit',{...key,amount:11000,due:''});
+  await act('deliver',{...key,date:today});
+  const back=(item,amount,ref)=>act('refundPart',{...key,item,qty:1,amount,date:today,ref,reason:'인쇄 불량'});
+  await back('사진',5000,'A');
+  await assert.rejects(back('액자',1001,'B'),/1,000원까지/);
+  await back('액자',1000,'B');
+  assert.deepEqual([rows()[0].amount,rows()[0].paid],[5000,5000]);
+});
+test('급행료가 붙은 물건을 1원씩 덜 돌려드려도 그 몫이 다른 물건의 한도로 넘어가지 않는다',async()=>{
+  const {backPlan,backStart}=await import('../renderer/solio-work-sums.mjs');
+  const {book,act,rows,state}=shop(),key=await book({price:10000,count:2,rush:true,rate:10,extras:[{item:'액자',price:1000,count:1,fee:false}]});
+  await act('deposit',{...key,amount:23100,due:''});
+  await act('deliver',{...key,date:today});
+  const back=(item,amount,ref)=>act('refundPart',{...key,item,qty:1,amount,date:today,ref,reason:'인쇄 불량'});
+  await back('사진',10999,'A');await back('사진',10999,'B');
+  const [r]=rows();
+  assert.equal(backPlan(r,state().orders[0],{...backStart(r,today),item:'액자'},today).cap,1100);
+  await assert.rejects(back('액자',1101,'C'),/1,100원까지/);
+  await back('액자',1100,'C');
+  assert.deepEqual([rows()[0].amount,rows()[0].paid],[2,2],'덜 돌려드린 2원은 가게에 남은 돈이다');
+});
+test('화면이 채워 두는 금액대로 한 개씩 모두 돌려드리면 끝전 없이 0원이 되고, 그보다 1원도 더 적을 수 없다',async()=>{
+  const {backPlan,backStart}=await import('../renderer/solio-work-sums.mjs');
+  for(const [price,rate] of [[1004,10],[1005,10],[999,15],[3333,7],[1000,0]]){
+    const {book,act,rows,state}=shop(),key=await book({price,count:3,rush:rate>0,rate,extras:[{item:'액자',price:price+1,count:2,fee:false}]});
+    await act('deposit',{...key,amount:rows()[0].amount,due:''});
+    await act('deliver',{...key,date:today});
+    for(let i=0;i<5;i++){
+      const [r]=rows(),plan=backPlan(r,state().orders[0],backStart(r,today),today),send=amount=>act('refundPart',{...key,...plan.value,amount,ref:'R-'+i});
+      assert.ok(plan.ok,price+'원 '+rate+'%: '+plan.text);
+      await assert.rejects(send(plan.cap+1),/까지 적을 수 있습니다/);
+      await send(plan.cap);
+    }
+    assert.deepEqual([rows()[0].amount,rows()[0].paid,rows()[0].returnable],[0,0,[]],price+'원 '+rate+'%');
+  }
+});
+test('나눠 건넨 주문은 그 물건을 건넨 날부터 환불을 적고, 다른 물건을 나중에 건넸어도 막지 않는다',async()=>{
+  const {ctx,book,act,rows,state}=shop();
+  await act('customer',{edit:false,code:'가온',memo:''});
+  const key=await book({price:10000,count:1,date:'2026-12-24',extras:[{item:'액자',price:20000,count:1,fee:false}]});
+  await act('link',{...key,code:'가온'});
+  await act('deposit',{...key,amount:30000,due:''});
+  await act('part',{...key,date:today,qty:[1,0],nextDate:'2026-12-31',nextTime:'15:00'});
+  ctx.today='2027-01-02';
+  await act('deliver',{...key,date:'2027-01-02'});
+  const back=(item,amount,date,ref)=>act('refundPart',{...key,item,qty:1,amount,date,ref,reason:'인쇄 불량'});
+  await assert.rejects(back('액자',20000,'2026-12-31','R1'),/그 물건을 건넨 날 뒤/);
+  await back('사진',10000,'2026-12-30','R2');
+  assert.deepEqual([rows()[0].amount,rows()[0].returns[0].afterDelivery],[20000,false],'마지막으로 건네기 전의 환불이라 팔린 돈은 처음부터 2만 원이다');
+  await assert.rejects(back('액자',5000,'2026-12-29','R3'),/마지막으로 돈을 받거나 돌려드린 날.*까닭에 그날을/,'돈은 날짜 차례로 적고, 더 앞선 날은 까닭에 남기게 한다');
+  await back('액자',5000,'2027-01-02','R3');
+  assert.equal(rows()[0].returns[1].afterDelivery,true);
+  const month=m=>fulfillment.monthEnd(state(),{code:'가온',month:m}).text;
+  assert.match(month('2026-12'),/이달 거래 금액  0원\n받은 돈  30,000원\n돌려드린 돈  10,000원\n\n다음 달로 넘어감  선입금 20,000원/);
+  assert.match(month('2027-01'),/선입금 20,000원\n이달 거래 금액  15,000원\n받은 돈  0원\n돌려드린 돈  5,000원\n\n다음 달로 넘어감  없음/);
+});
+test('나눈 돈의 합계가 다르면 아무 주문에도 손대지 않는다',async()=>{
+  const {ctx,book,act,state}=shop();
+  await act('customer',{edit:false,code:'가온',memo:''});
+  const list=[await book({count:1}),await book({count:1})];
+  for(const o of list)await act('link',{...o,code:'가온'});
+  const data=state(),was=structuredClone(data);
+  assert.throws(()=>fulfillment.collect(ctx,data,{approved:true,code:'가온',date:today,amount:9000,ref:'P1',verifiedEmpty:true,allocations:list.map(o=>({...o,amount:5000}))},now),/합계가 받은 돈과/);
+  assert.deepEqual(data,was);
+});
 test('잔여분 종료는 과입금만 반환하고 미수금과 합의 매출을 분리한다',async()=>{
   for(const paid of [700000,600000,400000]){
     const {book,act,rows}=shop(),key=await book();
@@ -135,6 +230,9 @@ test('수량 할인과 정가 복귀, 과입금 반환은 고객 회신과 실�
   assert.equal(b.order.amount,800000);
   const next=reply((await run('issue',{...change,checkedDifference:b.priceWarning,reviewExcess:100000})).link);
   const before=structuredClone(doc);
+  const more={...change,count:9,price:100000},c=await run('preview',more);
+  await assert.rejects(run('issue',{...more,over:next.version,checkedDifference:c.priceWarning,reviewExcess:100000}),/돌려드릴 돈이 바뀌었습니다/);
+  assert.deepEqual(doc,before);
   await assert.rejects(run('accept',next));
   assert.deepEqual(doc,before);
   await run('accept',{...next,ref:'EX01',excess:100000,refundChecked:true});
@@ -167,15 +265,104 @@ test('발주 수량은 입고 전후 한 번만 반영하며 재고표가 바뀌
   const view=()=>advisor.purchase(ctx,state());
   const ref='PO-01';
   assert.equal(view().total,'2,000원');
-  await act('buy',{...view().suggestions[0],ref,eta:today});
+  const [line]=view().items;
+  assert.deepEqual([line.short,line.order],['100장',{qty:'100',unit:'장'}]);
+  await act('buy',{item:line.name,...line.order,ref,eta:today});
   assert.equal(view().total,'0원');assert.equal(view().draft,'');
+  assert.deepEqual([view().items[0].short,view().items[0].coming],['','100장']);
   await act('ship',{ref});await act('receive',{ref,posted:false});
-  assert.match(view().lines[0],/재고 100장/);
+  assert.deepEqual([view().items[0].have,view().items[0].coming],['100장','']);
   await assert.rejects(act('receive',{ref,posted:false}));
   ctx.tables.재고[0].현재고='100';
   assert.equal(view().total,null);
   await act('reconcile',{ref});
-  assert.match(view().lines[0],/재고 100장/);
+  assert.equal(view().items[0].have,'100장');
+});
+test('재고표는 kg, 재료표는 g이어도 오는 중인 재료와 받은 재료를 같은 양으로 센다',async()=>{
+  const {ctx,book,state,act,doc}=shop();await book();
+  ctx.tables.원가=[{메뉴:'사진',재료:'밀가루',단위:'g',사용수량:'30',매입수량:'1000',매입금액:'2000'}];
+  ctx.tables.재고=[{재료:'밀가루',단위:'kg',현재고:'1'}];
+  const line=()=>advisor.purchase(ctx,state()).items[0],prior=structuredClone(state());
+  assert.deepEqual([line().need,line().have,line().short,line().buy,line().order],['3000g','1000g','2000g','2000g',{qty:'2000',unit:'g'}]);
+  await act('buy',{item:'밀가루',qty:'2',unit:'kg',ref:'PO-1',eta:today});
+  assert.deepEqual([line().short,line().coming,line().order],['','2000g',null]);
+  assert.match(service.view({...ctx,today:'2026-12-25'},doc,now).tomorrow,/부족 2000g, 2000g 오는 중/);
+  await act('receive',{ref:'PO-1',posted:false});
+  assert.deepEqual([line().have,line().coming],['3000g','']);
+  // 두 표가 모두 kg이어도 1g이 안 되게 모자란 양을 0kg이라고 하지 않는다
+  const {production}=require('../src/solio-studio-production.cjs'),few={...ctx,today:'2026-12-25',tables:{...ctx.tables,원가:[{...ctx.tables.원가[0],단위:'kg',사용수량:'0.01'}],재고:[{재료:'밀가루',단위:'kg',현재고:'0.999'}]}},d=structuredClone(state());
+  d.daily.purchases=[{...d.daily.purchases[0],unit:'g',qty:'0.5',stock:String(quantity('999'))}];
+  assert.deepEqual(production(few,state().orders,undefined,d).prep.needs.map(x=>[x.need,x.left]),[['1kg','0.5g 모자람']]);
+  // 적힌 수가 같아도 단위가 바뀌면 다른 양이고, 단위만 바꿔 같은 양을 적었으면 그대로다
+  Object.assign(ctx.tables.재고[0],{현재고:'1',단위:'g'});
+  assert.match(advisor.purchase(ctx,state()).missing[0],/재고표에 적었는지/);
+  Object.assign(ctx.tables.재고[0],{현재고:'1000',단위:'g'});
+  assert.equal(line().have,'3000g');
+  // 0.6.31이 남긴 기록은 재고표에 적힌 수와 견준다
+  const old=state(),[row]=old.daily.purchases;
+  delete row.stock;row.base=String(quantity('1000'));
+  assert.equal(advisor.purchase(ctx,old).items[0].have,'3000g');
+  Object.assign(ctx.tables.재고[0],{현재고:'1',단위:'kg'});
+  // 재고표의 수가 바뀌면 옮겨 적은 것인지 묻고, 옮겨 적었다고 하면 표의 수만 본다
+  ctx.tables.재고[0].현재고='3';
+  assert.match(advisor.purchase(ctx,state()).missing[0],/재고표에 적었는지/);
+  await act('reconcile',{ref:'PO-1'});
+  assert.equal(line().have,'3000g');
+  // 재료 기록도 바로 앞의 것은 되돌린다. 네 번의 기록 가운데 마지막 하나다
+  await act('undo',{token:state().daily.undo.token});
+  assert.equal(state().daily.purchases[0].state,'received');
+  await assert.rejects(act('undo',{token:'없음'}),/방금 적은 일만/);
+  assert.equal(prior.daily.purchases,undefined);
+});
+test('한 번에 받은 돈과 환불은 되돌리면 함께 돌아오고 번호도 다시 쓸 수 있다',async()=>{
+  const {book,act,rows,state}=shop();
+  await act('customer',{edit:false,code:'가온',memo:''});
+  const list=[];
+  for(const count of [10,20]){const o=await book({count});await act('link',{...o,code:'가온'});list.push(o);}
+  const bare=()=>{const {undo,receipts=[],...daily}=state().daily;return {...state(),daily:{...daily,receipts}};},was=bare();
+  const v={code:'가온',amount:150000,ref:'IN-1',allocations:[{...list[0],amount:100000},{...list[1],amount:50000}],date:today,verifiedEmpty:true};
+  const back=()=>act('undo',{token:state().daily.undo.token});
+  await act('collect',v);
+  assert.deepEqual(rows().map(r=>r.paid),[100000,50000]);
+  await back();
+  assert.deepEqual(bare(),was);
+  // 같은 번호로 다시 적을 수 있고, 두 주문 가운데 하나라도 그 뒤에 바뀌었으면 되돌리지 않는다
+  await act('collect',v);
+  const {token}=state().daily.undo;
+  await act('deposit',{...list[1],amount:10000,due:''});
+  await assert.rejects(act('undo',{token}),/방금 적은 일만/);
+  assert.deepEqual(rows().map(r=>r.paid),[100000,60000]);
+  await act('deliver',{...list[0],date:today});
+  const sold=bare(),refund={...list[0],item:'사진',qty:1,amount:10000,date:today,ref:'BACK-1',reason:'인쇄 불량'};
+  await act('refundPart',refund);
+  assert.deepEqual([rows()[0].amount,rows()[0].paid],[90000,90000]);
+  await back();
+  assert.deepEqual(bare(),sold);
+  await act('refundPart',refund);
+  await assert.rejects(act('refundPart',refund),/이미 적은 번호/);
+});
+test('일부를 건넨 주문은 다음에 건넬 것만 준비하고, 남은 것을 하지 않기로 하면 건넨 만큼만 센다',async()=>{
+  const {book,act,rows,state,ctx,doc}=shop();
+  await act('customer',{edit:false,code:'가온',memo:''});
+  const o=await book();
+  await act('link',{...o,code:'가온'});
+  ctx.tables.원가=[{메뉴:'사진',재료:'잉크',단위:'ml',사용수량:'2',매입수량:'20',매입금액:'100'}];
+  await act('deposit',{...o,amount:500000,due:''});
+  await act('part',{...o,date:today,qty:[60],nextDate:'2026-12-28',nextTime:'11:00'});
+  const job=()=>service.view(ctx,doc,now).daily.growth.jobs[0];
+  assert.deepEqual([job().count,job().date,job().time,job().materials],[40,'2026-12-28','11:00',['잉크 80 ml']]);
+  assert.deepEqual([rows()[0].step,rows()[0].left,rows()[0].can.includes('edit'),rows()[0].can.includes('cancel'),rows()[0].can.includes('closeRest')],['booked',40,false,false,true]);
+  await act('closeRest',{...o,amount:600000,refund:0,reason:'수량을 줄임'});
+  assert.deepEqual([rows()[0].step,rows()[0].amount,rows()[0].original,rows()[0].balance],['due',600000,1000000,100000]);
+  const {text}=advisor.statement(state(),{code:'가온',month:'2026-12'});
+  assert.match(text,/사진 60개 \(10,000원씩\)\n합계 600,000원 \(처음 금액 1,000,000원, 건넨 만큼만 정산\), 받은 돈 500,000원/);
+  // 건넨 만큼의 값이 아닌 금액으로 정했거나 돈을 돌려드렸으면 얼마인지 적어, 줄을 더하고 뺀 값이 합계와 맞는다
+  const other=(net,amount)=>{const d=structuredClone(state()),r=d.daily.records[o.id];r.net=r.closed.amount=net;if(amount){r.net-=amount;r.returns=[{item:'사진',qty:1,amount}];}return advisor.statement(d,{code:'가온',month:'2026-12'}).text;};
+  assert.match(other(1000000),/합계 1,000,000원 \(건넨 만큼의 값 600,000원에 400,000원을 더해 정함\),/);
+  assert.match(other(500000),/합계 500,000원 \(처음 금액 1,000,000원, 건넨 만큼의 값 600,000원에서 100,000원을 빼고 정함\),/);
+  assert.match(other(600000,9000),/합계 591,000원 \(처음 금액 1,000,000원, 건넨 만큼만 정산, 돌려드린 돈 9,000원을 뺌\),/);
+  assert.match(other(700000,10000),/합계 690,000원 \(처음 금액 1,000,000원, 건넨 만큼의 값 600,000원에 100,000원을 더해 정함, 돌려드린 돈 10,000원을 뺌\),/);
+  assert.equal(flow.schedule(state()).reduce((n,x)=>n+x.count,0),60);
 });
 test('월말 이월은 미래의 수금과 환불에서 독립이고 시간당 수익은 실제 시간으로 가중한다',async()=>{
   const {ctx,book,act,run,state}=shop();
@@ -196,7 +383,7 @@ test('월말 이월은 미래의 수금과 환불에서 독립이고 시간당 �
   await act('refundPart',{...key,amount:100000,item:'사진',qty:10,reason:'인쇄',ref:'JAN',date:ctx.today});
   assert.deepEqual(await report('2026-12'),dec);
   const jan=await report('2027-01');
-  assert.equal(jan.closing,'0');assert.match(jan.text,/순매출  -100,000원/);
+  assert.equal(jan.closing,'0');assert.match(jan.text,/이달 거래 금액  -100,000원/);
   const client=()=>ledger.view(ctx,state(),now).customers[0].profitability;
   assert.equal(client().missing,1);
   await run('daily',{section:'growth',input:{...key,op:'cost',material:100000,minutes:60,consult:10,travel:20,revision:30,hour:10000,extra:0}});
@@ -207,14 +394,14 @@ test('먼저 기록한 1월 환불보다 앞서 끝난 12월 납품을 입력하
   await act('customer',{edit:false,code,memo:''});
   await act('link',{...key,code});
   await act('deposit',{...key,amount:1000000,due:''});
-  await assert.rejects(act('refundPart',{...key,amount:100000,item:'사진',qty:10,reason:'인쇄',ref:'BEFORE',date:today}),/실제로 전달/);
+  await assert.rejects(act('refundPart',{...key,amount:100000,item:'사진',qty:10,reason:'인쇄',ref:'BEFORE',date:today}),/실제로 건넨/);
   await act('part',{...key,date:today,qty:[80],nextDate:'2026-12-27',nextTime:'13:00'});
   ctx.today='2027-01-05';
   await act('refundPart',{...key,amount:100000,item:'사진',qty:10,reason:'인쇄',ref:'JAN-LATE',date:ctx.today});
   await act('deliver',{...key,date:'2026-12-27'});
   const dec=await act('monthEnd',{code,month:'2026-12'}),jan=await act('monthEnd',{code,month:'2027-01'});
-  assert.equal(dec.closing,'0');assert.match(dec.text,/순매출  1,000,000원/);
-  assert.equal(jan.closing,'0');assert.match(jan.text,/순매출  -100,000원/);
+  assert.equal(dec.closing,'0');assert.match(dec.text,/이달 거래 금액  1,000,000원/);
+  assert.equal(jan.closing,'0');assert.match(jan.text,/이달 거래 금액  -100,000원/);
   const legacy=structuredClone(state());
   delete legacy.daily.records[key.id].done;
   assert.equal(require('../src/solio-daily-fulfillment.cjs').monthEnd(legacy,{code,month:'2026-12'}).complete,false);
@@ -276,11 +463,11 @@ test('회원과 폴더별 자동 백업, 복원 전 사본, 구판 링크 무효
   await assert.rejects(backup.list(doc));
   await assert.rejects(act('restore',request,{backup}));
   await assert.rejects(act('backupNow',{},{backup}));
-  assert.match((await run('issue',{...quote,count:3},{backup})).message,/자동 백업에 실패/);
+  assert.match((await run('issue',{...quote,count:3},{backup})).message,/사본은 만들지 못했습니다/);
   assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),corrupt);
   corrupt.rows[0]=null;
   fs.writeFileSync(file,JSON.stringify(corrupt));
-  await assert.rejects(backup.list(doc),/백업 파일/);
+  await assert.rejects(backup.list(doc),/장부 사본/);
   const packed=flow.pack({orders:[],rules:[],daily:{memo:'가'.repeat(18000)}});
   assert.ok(packed.packed);
   assert.deepEqual(flow.unpack(packed,4),flow.unpack(packed,3));
@@ -295,7 +482,7 @@ test('한 고객의 두 주문을 동시에 배분할 때 구판과 다른 회�
   const {createOps}=require('../src/solio-ops-host.cjs');
   const api=createOps({userData:home,getAuthState:()=>({signedIn:true,account:{synk_user_id:account},sessionGeneration:generation}),
     now:()=>new Date(now),readApp:async()=>({plan:{ok:true,canon:{essence:{pricing:'사진 10,000원;영업시간: 09:00~20:00;최소 준비시간: 1시간'}}},estimate:{ok:true,data:{boxes:[],threads:[]}}})});
-  const submit=async(cmd,value,revision)=>api.run({action:'studio',revision:revision||(await api.snapshot()).data.revision,payload:JSON.stringify({cmd,value})});
+  const submit=async(cmd,value,revision)=>{const at=(await api.snapshot()).data.revision;return api.run({action:'studio',revision:revision||at,payload:JSON.stringify({cmd,value,shop:await shopOf(api)})});};
   const send=(op,values,revision)=>submit('daily',{section:'ledger',input:{op,approved:true,...values}},revision);
   const code='인쇄소';
   assert.equal((await send('customer',{edit:false,code,memo:''})).ok,true);

@@ -638,7 +638,7 @@ test('an import that finds no receipt says so instead of reporting a finished im
   // A duplicate means the receipt was found before, so that import did finish.
   host.button('가져오기').dispatchEvent(new Event('click'));
   await tick();
-  assert.match(host.textContent, /메일 가져오기 완료 \(추가 0건 · 중복 1건 · 제외 1건\)/);
+  assert.match(host.textContent, /메일 가져오기 완료 \(추가 0건, 중복 1건, 제외 1건\)/);
   view.dispose();
 });
 

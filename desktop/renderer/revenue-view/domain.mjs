@@ -184,8 +184,11 @@ export function formatDecimalMoney(value, currency) {
   return `${sign}${prefix}${intFormatted}${fracPart}`;
 }
 
+/* 앱이 붙인 거래번호(적는 칸의 기본값과 오늘 목록의 「받았어요」). 사람이 정한 번호가 아니라 목록에서는 보이지 않는다. 자세히에는 그대로 선다 */
+export const AUTO_ID = /^(?:R\d{8}-[0-9a-f]{8}|T[0-9a-f]{8}-[0-9a-f]{4}-)/;
+
 export function fmtLastCheck(iso) {
-  if (typeof iso !== 'string' || !iso.trim()) return '점검 기록 없음';
+  if (typeof iso !== 'string' || !iso.trim()) return '';
   const raw = iso.trim();
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) {
     const d = new Date(raw);

@@ -58,11 +58,12 @@ test('발신 원문에서 확인한 견적만 후속에 넣고 연결 이후 답
  const mail=(id,body,direction='발신',job='R1')=>({name:'메일/'+direction+'/'+job+'/'+id+'.eml',
   bytes:Buffer.from('From: Store <store@example.com>\r\nSubject: Booking\r\nDate: '+new Date(now-(direction==='발신'?3:1)*day).toUTCString()+'\r\nMessage-ID: <'+id+'@example.com>\r\n\r\n'+body+'\r\n')});
  const scan=(...files)=>{ctx.tables={};ctx.files=files;addMail(ctx,[],[]);};
- for(const invalid of ['Text\r\n> '+link,link+'x',makeLink({...o,version:2}),link+' '+link]){
+ for(const invalid of ['Text\r\n> '+link,link+'x',makeLink({...o,version:2}),link+' '+makeLink({...o,version:2})]){
   scan(mail('a',invalid));assert.ok(!row().pending);
  }
+ scan(mail('a',link+' <'+link+'>'));assert.ok(row().pending,'메일 앱이 같은 주소를 글자와 연결로 두 번 적어도 견적 하나를 보낸 것이다');
  const sent=mail('a',link);
- scan(sent,mail('b',link,'발신','R2'));assert.ok(!row().pending);
+ scan(sent,mail('b',link,'발신','R2'));assert.ok(row().pending,'같은 견적을 두 대화에 보냈어도 보낸 것이다. 아직 안 보냈다며 또 보내게 하지 않고, 나중에 보낸 때부터 답을 기다린다');
  scan(sent);assert.ok(row().pending);
  data.daily.customers=[{code:'K1'}];act('link',{code:'K1'});
  assert.equal(data.daily.records[o.id].sentAt,undefined);

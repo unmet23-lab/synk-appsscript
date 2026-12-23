@@ -151,10 +151,22 @@ test('a plain member without the office axis still finds 「구독과 정산」 
   const subs = plain.items.find(i => i.id === 'sub:subs');
   assert.ok(subs, '구독과 정산 항목이 있다');
   assert.equal(subs.label, '구독과 정산');
-  assert.equal(subs.section, '안쪽 방', '메뉴 정리 1단계부터 구독과 정산은 안쪽 방이다');
+  assert.equal(subs.section, '자주 여는 것', '낱말 없이 열면 자주 여는 줄에 선다');
   assert.deepEqual(subs.run, { kind: 'room', key: 'subs' });
+  assert.equal(buildCommandPalette({ query: '구독', subsOn: true }).items[0].section, '안쪽 방', '메뉴 정리 1단계부터 구독과 정산은 안쪽 방이다');
   assert.equal(buildCommandPalette({ query: '구독', subsOn: true }).items[0].id, 'sub:subs');
   assert.equal(buildCommandPalette({ query: '정산', subsOn: true }).items[0].id, 'sub:subs');
+  assert.equal(subs.hint, 'AI 구독의 남은 양과 결제 영수증');
+  // 매출 관리와 견적 비서는 방이 아니라 그 자리에서 여는 창이다. 이름으로 찾거나 모두 볼 때만 서고, 열 수 없는 PC에서는 서지 않는다
+  const on = { workOn: true, revenueOn: true, estimateOn: true, subsOn: true };
+  for (const [word, id, run] of [['매출 관리', 'revenue', { kind: 'revenue' }], ['받을 돈', 'revenue', { kind: 'revenue' }], ['견적 비서', 'estimate', { kind: 'estimate' }], ['메일', 'estimate', { kind: 'estimate' }]]) {
+    const it = buildCommandPalette({ ...on, query: word }).items[0];
+    assert.deepEqual([it.id, it.run, it.section], [id, run, '가게 일'], word);
+  }
+  // 「견적」과 「문의」는 날마다 만드는 새 견적이 먼저고, 견적 비서는 그 아래에 선다
+  for (const word of ['견적', '문의']) assert.deepEqual(buildCommandPalette({ ...on, query: word }).items.slice(0, 2).map(i => i.id), ['work:new', 'estimate'], word);
+  const has = extra => buildCommandPalette(extra).items.filter(i => i.id === 'revenue' || i.id === 'estimate').length;
+  assert.deepEqual([has(on), has({ ...on, every: true }), has({ every: true })], [0, 2, 0]);
   assert.equal(buildCommandPalette({}).items.some(i => i.id === 'sub:subs'), false, 'without the subs room there is no entry');
   // 하위 방 판에 이미 있으면 두 번 세우지 않는다
   const checkupSubnav = { items: ['oneclick', 'subs'].map(key => ({ key })) };
@@ -190,27 +202,35 @@ test('search filters by name, Korean and English synonyms, and hides empty group
   assert.equal(normalizeQuery(' Auto Reply '), 'autoreply');
 });
 
-test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 자리 셋과 내 가게의 방, 안쪽 방, 사무실, 화면과 계정 in order, with no axis rows and no hub tool rows', () => {
+test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 낱말 없이 열면 자주 여는 줄만 서고, 모두 보면 내 가게의 방, 안쪽 방, 사무실, 화면과 계정 in order, with no axis rows and no hub tool rows', () => {
   const hub = buildOneclickHub(FULL);
   const checkupSubnav = { axis: 'oneclick', items: ['oneclick', 'pc', 'backup', 'subs', 'workflows'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: 'oneclick' };
   const officeSubnav = { axis: 'office', items: ['office-oneclick', 'todo', 'office', 'bizplan'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: null };
   const base = { hub, checkupSubnav, officeSubnav, communityOn: true, subsOn: true, booksOn: true, calmOn: true, inboxCount: 3 };
-  const all = buildCommandPalette({ ...base, theme: 'light' });
+  // 한 화면에 들어오는 줄만 서고, 마지막 줄이 나머지를 편다(2026-12-23). 펴도 앞의 차례는 그대로다
+  const quick = buildCommandPalette({ ...base, theme: 'light' }).items, often = ['place:oneclick', 'place:more', 'place:setup', 'sub:subs', 'more:inbox', 'settings'];
+  assert.deepEqual(quick.map(i => i.id), [...often, 'every']);
+  assert.deepEqual(quick.map(i => i.section), ['자리', '자리', '자리', '자주 여는 것', '자주 여는 것', '자주 여는 것', '']);
+  assert.deepEqual([quick.at(-1).label, quick.at(-1).hint, quick.at(-1).run], ['모두 보기', '방과 봇, 설정 14가지', { kind: 'every' }]);
+  assert.ok(buildCommandPalette({ ...base, workOn: true }).items.length <= 10, '낱말 없이 연 목록은 스크롤 없이 한 화면이다');
+  assert.equal(quick.some(i => 'quick' in i || 'low' in i || 'order' in i), false, '안에서 쓰는 칸은 내보내지 않는다');
+  const all = buildCommandPalette({ ...base, every: true, theme: 'light' });
   const ids = all.items.map(i => i.id);
   assert.deepEqual(ids, [
-    'place:oneclick', 'place:more', 'place:setup', 'sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp',
-    'sub:pc', 'sub:backup', 'sub:subs', 'sub:workflows', 'sub:office',
-    'more:inbox', 'more:books', 'more:community', 'calm', 'settings', 'account',
+    ...often, 'sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp',
+    'sub:pc', 'sub:backup', 'sub:workflows', 'sub:office',
+    'more:books', 'more:community', 'calm', 'account',
     'theme',
   ]);
-  assert.deepEqual([...new Set(all.items.map(i => i.section))], ['자리', '안쪽 방', '사무실', '화면과 계정']);
+  assert.deepEqual([...new Set(all.items.map(i => i.section))], ['자리', '자주 여는 것', '내 가게', '안쪽 방', '사무실', '화면과 계정']);
   // 옛 축 이동(점검실, 사무실, 디자인실, 커스텀)과 원클릭 허브의 15개 도구 줄은 서지 않는다
   assert.equal(ids.some(i => i.startsWith('nav:') || i.startsWith('tool:')), false);
   const at = id => all.items.find(i => i.id === id);
   assert.deepEqual(['place:oneclick', 'place:setup', 'place:more'].map(id => [at(id).label, at(id).run]), [
     ['오늘', { kind: 'nav', target: 'oneclick' }], ['내 가게', { kind: 'nav', target: 'design' }], ['사무실', { kind: 'nav', target: 'more' }]]);
   assert.deepEqual(['sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp'].map(id => [at(id).label, at(id).hint]),
-    [['내 가게 정보', '내 가게'], ['브랜드 키트', '내 가게'], ['AI 심사', '내 가게'], ['참고 디자인', '내 가게'], ['외부 도구 연결', '내 가게']]);
+    [['내 가게 정보', ''], ['브랜드 키트', ''], ['AI 심사', ''], ['참고 디자인', ''], ['외부 도구 연결', '']], '어디의 방인지는 구역 이름이 말한다');
+  assert.equal(at('sub:design-brand').section, '내 가게');
   assert.deepEqual(at('sub:bizplan').run, { kind: 'room', key: 'bizplan' });
   assert.deepEqual(['sub:pc', 'sub:backup', 'sub:subs', 'sub:workflows', 'sub:office'].map(id => at(id).label), ['내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름', 'AI 직원']);
   assert.deepEqual(at('sub:pc').run, { kind: 'aside', key: 'pc' });
@@ -219,9 +239,9 @@ test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 자리
   assert.deepEqual([at('more:books').run, at('more:community').run, at('calm').run], [{ kind: 'more', key: 'books' }, { kind: 'more', key: 'community' }, { kind: 'calm' }]);
   assert.deepEqual([at('settings').run, at('account').run, at('theme').run], [{ kind: 'aside', key: 'settings' }, { kind: 'aside', key: 'account' }, { kind: 'theme-toggle' }]);
   assert.equal(at('theme').label, '화면 테마 바꾸기 (라이트/다크)');
-  assert.equal(buildCommandPalette({ hub, theme: 'dark' }).items.find(i => i.id === 'theme').hint, '라이트로 바꿉니다');
+  assert.equal(buildCommandPalette({ hub, every: true, theme: 'dark' }).items.find(i => i.id === 'theme').hint, '라이트로 바꿉니다');
   // 열리지 않은 것은 줄이 없다: 서재, 커뮤니티, Calm, 내 계정, 구독(하위 방 판도 없을 때)
-  const bare = buildCommandPalette({ accountOn: false }).items.map(i => i.id);
+  const bare = buildCommandPalette({ accountOn: false, every: true }).items.map(i => i.id);
   assert.deepEqual(bare.filter(i => i.startsWith('more:') || ['calm', 'settings', 'account'].includes(i)), ['more:inbox', 'settings']);
   // 옛 낱말로 찾아도 새 자리가 나온다(설계 4-4절)
   const first = (query, extra = {}) => buildCommandPalette({ query, ...base, ...extra }).items[0]?.id;
@@ -252,15 +272,23 @@ test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 자리
   assert.equal(first('숏폼'), undefined, '가게 숏폼이 열리지 않은 계정에는 숏폼 줄이 없다');
   assert.equal(first('숏폼', { shortformOn: true }), 'more:shortform');
   assert.deepEqual(buildCommandPalette({ query: '숏폼', shortformOn: true }).items[0].run, { kind: 'more', key: 'shortform' });
-  // 사업 점검도 그 다리가 있는 PC에서만 선다
-  assert.equal(buildCommandPalette(base).items.some(i => i.id === 'more:ops'), false);
-  assert.deepEqual(buildCommandPalette({ ...base, query: '사업 점검', opsOn: true }).items.slice(0, 1).map(i => [i.id, i.label, i.run]), [['more:ops', '사업 점검', { kind: 'more', key: 'ops' }]]);
+  // 가게 업무는 그 다리가 있는 PC에서만 선다. 낱말 없이 열면 자리 셋 바로 다음이고, 그 안의 새 견적과 가격표도 이름으로 바로 연다
+  assert.equal(buildCommandPalette(base).items.some(i => /^(sub:work$|work:)/.test(i.id)), false);
+  const shopFirst = buildCommandPalette({ ...base, workOn: true }).items.map(i => i.id);
+  assert.deepEqual(shopFirst, ['place:oneclick', 'place:more', 'place:setup', 'sub:work', 'work:new', 'sub:subs', 'more:inbox', 'settings', 'every']);
+  const work = (query, id) => buildCommandPalette({ ...base, query, workOn: true }).items.find(i => i.id === id);
+  for (const word of ['가게 업무', '사업 점검', '주문', '일하는 순서', '재고']) assert.equal(first(word, { workOn: true }), 'sub:work', word);
+  for (const word of ['새 견적', '견적', '견적서', '카톡', '문의']) assert.equal(first(word, { workOn: true }), 'work:new', word);
+  for (const word of ['가격표', '단가']) assert.equal(first(word, { workOn: true }), 'work:prices', word);
+  assert.deepEqual([work('가게 업무', 'sub:work').run, work('새 견적', 'work:new').run, work('가격표', 'work:prices').run],
+    [{ kind: 'room', key: 'work' }, { kind: 'work', target: { tab: 'orders', id: 'new' } }, { kind: 'work', target: { tab: 'data', id: 'prices' } }]);
+  assert.equal(buildCommandPalette({ ...base, workOn: true, place: { place: 'setup', room: 'work' } }).items.find(i => i.id === 'sub:work').hint, '지금 여기');
   const none = buildCommandPalette({ query: '아무것도없음', ...base });
   assert.equal(none.empty, true);
 });
 
 test('command palette: 「지금 여기」 follows the place the person is in, and Solio Pick and attached products stand under 도구 after the inner rooms (2026-12-13)', () => {
-  const hint = (place, id, extra = {}) => buildCommandPalette({ place, subsOn: true, ...extra }).items.find(i => i.id === id)?.hint;
+  const hint = (place, id, extra = {}) => buildCommandPalette({ place, subsOn: true, every: true, ...extra }).items.find(i => i.id === id)?.hint;
   assert.equal(hint({ place: 'oneclick', room: null }, 'place:oneclick'), '지금 여기');
   assert.equal(hint({ place: 'oneclick', room: 'subs' }, 'place:oneclick'), '직접 하실 일과 점검', '오늘 뒤 안쪽 방에 있으면 오늘이 아니다');
   assert.equal(hint({ place: 'oneclick', room: 'subs' }, 'sub:subs'), '지금 여기');
@@ -269,9 +297,9 @@ test('command palette: 「지금 여기」 follows the place the person is in, a
   assert.equal(hint({ place: 'more', room: 'settings' }, 'settings'), '지금 여기');
   // 판 2부터 내 가게에도 첫 화면(요약 한 장)이 있어, 오늘처럼 안쪽 방에 있으면 자리 줄은 지금 여기가 아니다
   assert.equal(hint({ place: 'setup', room: null }, 'place:setup'), '지금 여기');
-  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'place:setup'), '내 가게 정보와 브랜드, AI 심사', '내 가게 안쪽 방에 있으면 내 가게 첫 화면이 아니다');
+  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'place:setup'), '가게 일과 내 가게 정보', '내 가게 안쪽 방에 있으면 내 가게 첫 화면이 아니다');
   assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-brand'), '지금 여기');
-  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-canon'), '내 가게');
+  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-canon'), '');
   assert.equal(hint({ place: 'setup', room: 'bizplan' }, 'sub:bizplan'), '지금 여기');
   assert.equal(hint(null, 'place:oneclick'), '직접 하실 일과 점검');
   const pickHub = { groups: [
@@ -279,20 +307,20 @@ test('command palette: 「지금 여기」 follows the place the person is in, a
     { key: 'pick', items: [{ key: 'pick', name: 'Solio Pick', desc: '고르기를 돕습니다', status: '', run: { kind: 'pick' }, keywords: ['pick'] }] },
     { key: 'products', items: [{ key: 'p:proof', name: 'SYNK Proof', desc: '증빙을 정리합니다', status: '', run: { kind: 'product', key: 'proof' }, keywords: ['proof'] }] },
   ] };
-  const ids = buildCommandPalette({ hub: pickHub, subsOn: true }).items.map(i => i.id);
+  const ids = buildCommandPalette({ hub: pickHub, subsOn: true, every: true, booksOn: true }).items.map(i => i.id);
   assert.deepEqual(ids.filter(i => i.startsWith('tool:')), ['tool:pick', 'tool:p:proof'], '원클릭 허브의 도구(공모전 조사)는 서지 않고 Pick과 제품만 선다');
-  assert.ok(ids.indexOf('sub:subs') < ids.indexOf('tool:pick') && ids.indexOf('tool:p:proof') < ids.indexOf('more:inbox'));
-  assert.equal(buildCommandPalette({ hub: pickHub }).items.find(i => i.id === 'tool:pick').section, '도구');
+  assert.ok(ids.indexOf('sub:subs') < ids.indexOf('tool:pick') && ids.indexOf('tool:p:proof') < ids.indexOf('more:books'));
+  assert.equal(buildCommandPalette({ hub: pickHub, every: true }).items.find(i => i.id === 'tool:pick').section, '도구');
 });
 
 test('command palette: 내 가게 lists its five rooms and, only when they can open, its two windows (한 목록 설계 4-2절)', () => {
-  const sub = extra => buildCommandPalette(extra).items.filter(i => i.id.startsWith('sub:')).map(i => i.id);
+  const sub = extra => buildCommandPalette({ every: true, ...extra }).items.filter(i => i.id.startsWith('sub:')).map(i => i.id);
   assert.deepEqual(sub({}), ['sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp']);
   assert.deepEqual(sub({ motifable: true, exportable: true }), ['sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp', 'sub:motif', 'sub:export']);
   assert.deepEqual(sub({ exportable: true }).slice(-1), ['sub:export']);
-  const pal = buildCommandPalette({ motifable: true, exportable: true });
+  const pal = buildCommandPalette({ motifable: true, exportable: true, every: true });
   const at = id => pal.items.find(i => i.id === id);
-  assert.deepEqual([at('sub:motif').label, at('sub:motif').section, at('sub:motif').hint, at('sub:motif').run], ['내 모티프', '자리', '내 가게', { kind: 'room', key: 'motif' }]);
+  assert.deepEqual([at('sub:motif').label, at('sub:motif').section, at('sub:motif').hint, at('sub:motif').run], ['내 모티프', '내 가게', '', { kind: 'room', key: 'motif' }]);
   assert.deepEqual([at('sub:export').label, at('sub:export').run], ['설정 내보내기', { kind: 'room', key: 'export' }]);
   // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩은 방 줄이 없다. 그 이름으로 찾으면 내 가게가 나온다
   assert.equal(pal.items.some(i => i.id === 'sub:design-studio' || i.id === 'sub:design-pack'), false);
@@ -310,7 +338,7 @@ test('no screen string carries a middle dot, an em dash or the words Claude Code
   const ours = v => (Array.isArray(v) ? v.map(ours) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !['departments', 'activeDeptName', 'deptName'].includes(k)).map(([k, x]) => [k, ours(x)])) : v);
   for (const s of strings(ours(hub))) assert.ok(!BANNED.test(s), s);
   assert.equal(hub.activeDeptName, 'Claude Code · 개발 — 부');
-  const pal = buildCommandPalette({ hub, seg: { tabs: [...AXIS_TABS] }, checkupSubnav: { items: CHECKUP_AXIS_PROGS.map(key => ({ key })) }, officeSubnav: { items: OFFICE_AXIS_PROGS.map(key => ({ key })) }, designSubnav: { items: DESIGN_AXIS_PROGS.map(key => ({ key })) }, communityOn: true, subsOn: true });
+  const pal = buildCommandPalette({ every: true, workOn: true, hub, seg: { tabs: [...AXIS_TABS] }, checkupSubnav: { items: CHECKUP_AXIS_PROGS.map(key => ({ key })) }, officeSubnav: { items: OFFICE_AXIS_PROGS.map(key => ({ key })) }, designSubnav: { items: DESIGN_AXIS_PROGS.map(key => ({ key })) }, communityOn: true, subsOn: true });
   for (const it of pal.items) for (const s of [it.label, it.hint, it.section]) assert.ok(!BANNED.test(s), s);
   for (const t of ONECLICK_TOOLS) for (const s of [t.name, t.desc]) assert.ok(!BANNED.test(s), s);
   for (const a of AXIS) assert.ok(!BANNED.test(a.label));
@@ -581,19 +609,29 @@ test('command palette view: the chosen row is kept by its id when late tools reb
   const pk = createCommandPaletteView(host, { doc, model: () => ({ theme: 'light', hub }), run: r => { ran.push(r); return true; } });
   pk.open();
   const input = host.children[0].children[0].children.find(c => c.dataset.cmdkInput !== undefined);
-  // 「설정」(자리 셋과 내 가게의 방 다섯, 알림 다음의 열째 줄)을 고른다
-  for (let i = 0; i < 9; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
   const list = host.children[0].children.find(c => c.dataset.cmdkList !== undefined);
-  assert.equal(list.children.find(li => li.attrs['aria-selected'] === 'true').children[0].textContent, '설정');
-  // Solio Pick이 늦게 와 안쪽 방 뒤에 한 줄이 생겨도 고른 줄은 「설정」이다
+  const now = () => list.children.find(li => li.attrs['aria-selected'] === 'true');
+  // 마지막 줄 「모두 보기」는 창을 닫지 않고 그 자리에서 편다. 고른 줄은 새로 나온 첫 줄이고, 앞의 줄은 그대로다
+  dispatch(input, 'keydown', { key: 'ArrowUp' });
+  assert.equal(now().children[0].textContent, '모두 보기');
+  const before = list.children.length - 1;
+  dispatch(input, 'keydown', { key: 'Enter' });
+  assert.deepEqual([pk.isOpen(), ran.length, list.children.indexOf(now()), now().children[0].textContent], [true, 0, before, '내 가게 정보']);
+  assert.ok(list.children.length > before + 5 && !list.children.some(li => li.children[0].textContent === '모두 보기'));
+  // 맨 끝 줄을 고른 채 Solio Pick이 늦게 와 앞에 한 줄이 생겨도 고른 줄은 그대로다
+  for (let i = 0; i <= before; i++) dispatch(input, 'keydown', { key: 'ArrowUp' });
+  const last = now().children[0].textContent, at = list.children.indexOf(now());
+  assert.equal(last, '화면 테마 바꾸기 (라이트/다크)');
   hub = { groups: [{ key: 'pick', items: [{ key: 'pick', name: 'Solio Pick', desc: '고르기를 돕습니다', status: '', run: { kind: 'pick' }, keywords: ['pick'] }] }] };
   pk.refresh();
-  const picked = list.children.find(li => li.attrs['aria-selected'] === 'true');
-  assert.equal(picked.children[0].textContent, '설정');
-  assert.equal(list.children.indexOf(picked), 10, '설정이 한 줄 아래로 밀렸다');
-  assert.equal(input.attrs['aria-activedescendant'], picked.id);
+  assert.deepEqual([now().children[0].textContent, list.children.indexOf(now())], [last, at + 1], '한 줄 아래로 밀렸다');
+  assert.equal(input.attrs['aria-activedescendant'], now().id);
   dispatch(input, 'keydown', { key: 'Enter' });
-  assert.deepEqual(ran, [{ kind: 'aside', key: 'settings' }]);
+  assert.deepEqual(ran, [{ kind: 'theme-toggle' }]);
+  // 다시 열면 짧은 목록이다. 구역 이름은 그 구역의 첫 줄에만 선다
+  pk.open();
+  assert.equal(list.children.length, before + 1);
+  assert.deepEqual(list.children.slice(0, 4).map(li => li.children[2].textContent), ['자리', '', '', '자주 여는 것']);
   pk.dispose();
 });
 
@@ -1864,13 +1902,13 @@ test('Fable solio-unified-update-v4-20261207 F4: cockpit 05 and the one-click bo
 });
 
 test('command palette: SYNK Calm stands in 사무실 between 커뮤니티 and 설정, only on a PC with the Calm window bridge (2026-12-08, 12-13 메뉴 정리, 12-17 사무실)', () => {
-  assert.equal(buildCommandPalette({}).items.some(i => i.id === 'calm'), false, 'Calm 창 다리가 없으면 줄이 없다');
-  const all = buildCommandPalette({ calmOn: true, communityOn: true });
+  assert.equal(buildCommandPalette({ every: true }).items.some(i => i.id === 'calm'), false, 'Calm 창 다리가 없으면 줄이 없다');
+  const all = buildCommandPalette({ calmOn: true, communityOn: true, every: true });
   const calm = all.items.find(i => i.id === 'calm');
   assert.deepEqual([calm.section, calm.label, calm.hint, calm.run], ['사무실', 'SYNK Calm', '숨 곡선과 섞어 들려주는 소리', { kind: 'calm' }]);
   // 입구 문구는 효과를 단정하지 않는다(2026-12-18, Calm 앱 소개서 「약속하지 않는 것」)
   assert.doesNotMatch(calm.hint, /식히|식혀|식힙|가라앉|되돌|효과|개선|입증|유도|촉진|치료|진단|과학적 근거/);
-  assert.deepEqual(all.items.map(i => i.id).slice(-5), ['more:community', 'calm', 'settings', 'account', 'theme']);
+  assert.deepEqual(all.items.map(i => i.id).slice(-4), ['more:community', 'calm', 'account', 'theme']);
   assert.doesNotMatch(calm.label + calm.hint, /[·—]|해요|드려요/);
   for (const query of ['calm', 'Calm', '명상', '호흡', '쉼', '수면']) assert.equal(buildCommandPalette({ query, calmOn: true }).items[0]?.id, 'calm', query);
   // 증상 이름으로는 Calm을 찾지 않는다(2026-12-18): Calm은 증상을 다루겠다고 약속하지 않는다(앱 소개서 「약속하지 않는 것」)
@@ -2120,10 +2158,10 @@ test('본체의 결과가 비었거나 일부만 온 PC, AI 도구, 내 사이�
 });
 
 test('command palette: 봇 여섯은 사무실 뒤 화면과 계정 앞에 서고, 이름과 친구 이름으로 찾히며, 같은 약한 낱말에서는 자리가 먼저다. 기능 이름 줄은 개발판에서 낱말을 친 때만 선다(사무실 설계 3-2절, 7절)', () => {
-  const ids = buildCommandPalette({ officeBots: true, calmOn: true }).items.map(i => i.id);
+  const ids = buildCommandPalette({ officeBots: true, calmOn: true, every: true }).items.map(i => i.id);
   assert.deepEqual(ids.slice(-7), ['bot:guest', 'bot:money', 'bot:mkt', 'bot:design', 'bot:grant', 'bot:guard', 'theme']);
-  assert.equal(buildCommandPalette({}).items.some(i => i.id.startsWith('bot:')), false, '사무실 봇이 없는 판에는 봇 줄이 없다');
-  const guard = buildCommandPalette({ officeBots: true }).items.find(i => i.id === 'bot:guard');
+  assert.equal(buildCommandPalette({ every: true }).items.some(i => i.id.startsWith('bot:')), false, '사무실 봇이 없는 판에는 봇 줄이 없다');
+  const guard = buildCommandPalette({ officeBots: true, every: true }).items.find(i => i.id === 'bot:guard');
   assert.deepEqual([guard.section, guard.label, guard.run], ['봇', '점검 봇 솔리오', { kind: 'office-bot', bot: 'guard' }]);
   assert.equal('low' in guard || 'order' in guard, false, '안에서 쓰는 칸은 내보내지 않는다');
   const top = (query, extra = {}) => buildCommandPalette({ query, officeBots: true, ...extra }).items.slice(0, 2).map(i => i.id);
@@ -2135,7 +2173,7 @@ test('command palette: 봇 여섯은 사무실 뒤 화면과 계정 앞에 서�
   assert.equal(top('점검 봇')[0], 'bot:guard');
   // 기능 이름 줄: 개발판(devCaps)에서 낱말을 친 때만. 출시판(null)과 빈 낱말에는 없다
   const devCaps = { bots: { guest: { job: '소개', caps: [{ name: '시험용가짜기능', when: '매일' }] } } };
-  assert.equal(buildCommandPalette({ officeBots: true, devCaps }).items.some(i => i.id.startsWith('cap:')), false);
+  assert.equal(buildCommandPalette({ officeBots: true, devCaps, every: true }).items.some(i => i.id.startsWith('cap:')), false);
   assert.deepEqual(top('시험용가짜', { devCaps }), ['cap:guest:0']);
   assert.equal(buildCommandPalette({ query: '시험용가짜', officeBots: true }).items.some(i => i.id.startsWith('cap:')), false);
   const cap = buildCommandPalette({ query: '시험용가짜', officeBots: true, devCaps }).items[0];

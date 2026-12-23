@@ -186,7 +186,7 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
         +'return {visible:('+visible+')(button),label:button?.textContent,say,page:document.documentElement.scrollWidth,width:innerWidth};})()';
       const shown = await pauseFor(w,condition,proof=>proof.visible&&(expected ? proof.say.includes(expected) : proof.say === ''),'missing card entry '+state);
       check('subscription '+state+' still shows local card entry '+width,
-        shown.label.includes('명세·영수증 대조')&&shown.page<=shown.width+1&&queries.length===ipcBefore,shown);
+        shown.label.includes('영수증 대조')&&shown.page<=shown.width+1&&queries.length===ipcBefore,shown);
       await capture(w,'card-subscription-'+state+'-'+width);
     }
     try {
@@ -210,14 +210,14 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
         const details = '[data-room="solio"] [data-details]';
         const collapsed = await w.js('(()=>{const e=document.querySelector('+q(details)+');e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return {text:e.textContent,collapsed:e.getAttribute("aria-expanded")==="false",visible:e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};})()');
         check('subscriber discovers named feature before expanding details '+width,
-          collapsed.collapsed && collapsed.visible && collapsed.text.includes('명세·영수증 대조'),collapsed);
+          collapsed.collapsed && collapsed.visible && collapsed.text.includes('영수증 대조'),collapsed);
         const readHeight = await w.js('(()=>{const text=document.querySelector("[data-room=solio] [data-read]");return text.getBoundingClientRect().height/parseFloat(getComputedStyle(text).lineHeight);})()');
       check('read timestamp beside feature name stays within two lines '+width,Number.isFinite(readHeight)&&readHeight>=0.9&&readHeight<=2.1,{readHeight});
       await capture(w,'card-discovery-populated-'+width);
         await click(w,details);
         const row = await w.js('(()=>{const e=document.querySelector('+q(cost)+');e.scrollIntoView({block:"center"});return {text:e.textContent,label:e.getAttribute("aria-label"),visible:('+visible+')(e)};})()');
         check('existing fee row names the feature visually and accessibly '+width,row.visible &&
-          [row.text,row.label].every(s=>s&&s.includes('명세·영수증 대조')),row);
+          [row.text,row.label].every(s=>s&&s.includes('영수증 대조')),row);
         await capture(w,'card-cost-entry-populated-'+width);
       }
       if(empty){

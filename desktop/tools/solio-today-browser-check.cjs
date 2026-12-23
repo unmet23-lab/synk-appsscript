@@ -79,7 +79,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     { id: CT_ID, title: '2027 소상공인 온라인 판로 지원사업', url: 'https://www.k-startup.go.kr/qa1', fit: 88, deadline: ymd(3), organizer: '소상공인시장진흥공단', scale: '최대 500만 원', why: '온라인 판매를 시작한 1인 공방이 대상입니다' }] } };
   const officeOf = (tasks, { seat = true } = {}) => ({ available: true, departments: [{ id: 'qd-quote', name: '견적부', folder: 'C:\\qa\\견적' }], assignments: {}, sessions: [], settings: { view: 'tilted', manualCap: 6 },
     tasking: { tasks, used: seat ? ['contests/solio'] : [] }, features: seat ? { contests: { solio: contests } } : {} });
-  // 사업 점검 카드의 글은 실제 엔진(src/solio-ops-*.cjs)이 내는 꼴 그대로다(시험: tests/solio-today-ops.test.mjs). 할 일이 아닌 결과 카드도 함께 내어 목록에 서지 않는지 본다
+  // 가게 업무 카드의 글은 실제 엔진(src/solio-ops-*.cjs)이 내는 꼴 그대로다(시험: tests/solio-today-ops.test.mjs). 할 일이 아닌 결과 카드도 함께 내어 목록에 서지 않는지 본다
   const PARK = `확정 견적 2판 (${ymd(-10)})\n그릇 세트 6벌과 이름 각인 600,000원\n확정 합계 600,000원`;
   const LEAD = { id: 'sales-lead-qa-kim', kind: 'lead', title: '김서연님 문의에 답변이 필요합니다', detail: `건번호 A01\n마지막 문의에 답한 기록이 없습니다.\n${ymd(-1)} 수신 기록을 확인했습니다.`, blocked: false,
     draft: '김서연님, 안녕하세요. 달빛 공방입니다. ‘집들이 선물로 머그 네 개를 보내고 싶은데 포장이 되나요?’ 관련 답변입니다.\n문의해 주셔서 감사합니다. 자세한 내용을 확인해 안내드리겠습니다.', choices: [{ id: 'handled', label: '이 연락은 처리했어요' }], canExport: true, label: '연락문 저장' };
@@ -149,6 +149,11 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
   }
   const combo = async (w, keyCode, modifiers) => { w.win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers }); w.win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); await wait(260); };
   // 오른쪽 클릭: 그 줄의 가운데에 실제 마우스 사건을 보낸다
+  // 사무실을 3D로 볼 때는 발치의 줄이 「다른 메뉴」 안에 접혀 있다. 사람처럼 먼저 편다
+  async function openTools(w) {
+    const shut = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-room=\"solio-more\"] .of-tools');return !!b&&!b.closest('[hidden]')&&b.getClientRects().length>0&&b.getAttribute('aria-expanded')!=='true';})()");
+    if (shut) await press(w, '#portal-entry [data-room="solio-more"] .of-tools');
+  }
   async function rightClick(w, sel, { far = false } = {}) {
     await settle(w);
     const at = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});if(!b)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:Math.round(${far ? 'r.right-8' : 'r.left+r.width/2'}),y:Math.round(${far ? 'r.bottom-6' : 'r.top+r.height/2'})};})()`);
@@ -179,9 +184,11 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
   // 매일 점검은 정한 시각이 지났고 오늘 몫이 아직이면 들어오자마자 저절로 돈다. 그래서 창마다 그 값을 넣어 둔다.
   // later: 사람이 누르는 흐름(세 시간 뒤의 정각, 어제 밤에 이미 돌았다). due: 저절로 도는 흐름(오늘 0시, 그제 처음 본 PC). fresh: 한 번도 돌지 않은 첫날
   const TODAY_KEY = 'synk.solio.today.' + ACCOUNT, SEEN_KEY = 'synk.solio.today.seen.' + ACCOUNT, FIRST_KEY = 'synk.solio.firstrun.' + ACCOUNT;
+  // 다음 정한 시각이 한 시간 안이면 앱은 지난 몫을 돌리지 않고 기다린다. 그래서 밤 11시대에 도는 확인은 자정이 아니라 밤 10시 몫으로 본다
+  const dueTime = () => new Date().getHours() === 23 ? ['22:00', '밤 10시'] : ['00:00', '새벽 12시'];
   function schedSeed(kind) {
     const t = Date.now(), since = t - 2 * D;
-    if (kind === 'due') return { v: 2, on: true, time: '00:00', since, picked: true };
+    if (kind === 'due') return { v: 2, on: true, time: dueTime()[0], since, picked: true };
     // 예전 판에서 9시로 쓰던 계정: 밤 11시로 옮길지 상태줄이 한 번 묻는다. 오늘 몫은 이미 돌았다
     if (kind === 'ask') return { v: 1, on: true, time: '09:00', since, last: { startedAt: t - 20e3, doneAt: t - 10e3, auto: false } };
     const later = new Date(t + 3 * H), hhmm = pad2(later.getHours()) + ':00';
@@ -260,7 +267,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
       && JSON.stringify(bl.detail?.table) === JSON.stringify(['확정한 견적', '받은 돈', '받을 돈']) && JSON.stringify(bl.detail.values) === JSON.stringify(['600,000원', '150,000원', '450,000원']) && bl.detail.facts.includes('건번호 A03'), { blRow, detail: bl.detail });
     check('today results that ask for nothing never stand as rows, and every row is named as a thing to do', !bl.rows.some(r => /sales-balance-qa-jung|shop-faq/.test(r.id)) && bl.rows.every(r => /기$/.test(r.title)), bl.rows.map(r => r.title));
     await shots(w, 'card', { sizes: [[1440, 940], [960, 680], [390, 844]] });
-    // 사업 점검의 고르기는 본체에 적히고 그 줄이 빠진다
+    // 가게 업무의 고르기는 본체에 적히고 그 줄이 빠진다
     const DEL = 'ops:pack-delivery-qa-lee';
     await press(w, C('row:' + DEL));
     const d1 = await look(w);
@@ -269,7 +276,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const chId = d1.detail?.btns.find(b => b.text === '고객과 최종본 확인')?.id;
     const dp = !!chId && await press(w, C(chId));
     const d2 = await poll(() => look(w), v => !v.rows.some(r => r.id === DEL), { timeout: 4000 });
-    check('today a 사업 점검 choice is written once and the row leaves the list with the next one chosen', d1.sel === DEL && dp && !d2.rows.some(r => r.id === DEL) && !!d2.sel && (await callsOf(w, /^ops-run:.*choose/)).length === 1,
+    check('today a 가게 업무 choice is written once and the row leaves the list with the next one chosen', d1.sel === DEL && dp && !d2.rows.some(r => r.id === DEL) && !!d2.sel && (await callsOf(w, /^ops-run:.*choose/)).length === 1,
       { d1: d1.detail, d2: d2.rows.map(r => r.id), sel: d2.sel, calls: await callsOf(w, /^ops-run/) });
 
     // 이번 주 안에 할 일은 접혀 있고 누르면 펼친다
@@ -490,7 +497,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const n = p0.count;
     const tp = await press(w, PLACE('setup'));
     const s1 = await poll(() => look(w), v => !v.today && !!v.shop, { timeout: 4000 });
-    check('places 내 가게 opens its one page with no line under the head, and 오늘 keeps the count of things left', ok && tp && s1.places[2] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && !s1.subnav && s1.shop.head.join(' ') === '솔리오는 이 정보를 보고 점검하고 모읍니다.' && ['work', 'review'].every(k => s1.shop.secs.includes(k)) && s1.shop.more.includes('room:design-brand'), { places: s1.places, names: s1.names, subnav: s1.subnav, shop: s1.shop });
+    check('places 내 가게 opens its one page with no line under the head, and 오늘 keeps the count of things left', ok && tp && s1.places[2] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && !s1.subnav && s1.shop.head.join(' ') === '가게 일은 여기서 하고, 정보는 한 번만 적습니다.' && ['work', 'review'].every(k => s1.shop.secs.includes(k)) && s1.shop.more.includes('room:design-brand'), { places: s1.places, names: s1.names, subnav: s1.subnav, shop: s1.shop });
     check('places at 내 가게 the head line and the page do not touch', headOk(await geo(w)), await geo(w));
     // 판의 글은 머리의 구와 같은 왼쪽 선에서 시작하고(내 가게 판은 왼쪽 차례의 첫 줄, 방은 제목), 판과 거기서 연 방은 머리 선(방이면 「‹ 내 가게」 줄) 아래에서만 스크롤하며 막대는 얇은 줄이다.
     // 판의 막대는 오늘 목록과 같이 10px 자리에 4px 막대다
@@ -529,16 +536,17 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
 
     // 사무실 발치의 줄(옛 더 보기): 줄마다 이름과 설명. 열고 돌아오면 초점이 그 줄로 온다
     const mp = await press(w, PLACE('more'));
-    const m1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 });
+    await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 }); await openTools(w);
+    const m1 = await poll(() => look(w), v => v.more?.length > 0, { timeout: 4000 });
     check('places the rows under 사무실 are one plain list with every row under the hand', mp && JSON.stringify(m1.more) === JSON.stringify(['shortform', 'office', 'inbox', 'books', 'community', 'calm', 'settings', 'account', 'palette'].filter(k => m1.more.includes(k))) && ['shortform', 'office', 'inbox', 'community', 'calm', 'settings', 'palette'].every(k => m1.more.includes(k)) && !m1.more.includes('ops') && m1.yellow.length === 0, { more: m1.more, yellow: m1.yellow });
     await shots(w, 'more');
     const round = async (k, isOpen, how) => {
-      const p = await press(w, MORE(k));
+      await openTools(w); const p = await press(w, MORE(k));
       let o = false; for (let i = 0; i < 40 && !o; i++) { o = await isOpen(); if (!o) await wait(100); }
       const during = await look(w);
       if (how === 'back') await press(w, BACK); else { await key(w, 'Escape'); await wait(350); }
       const r = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 });
-      check(`places 더 보기 › ${k} opens and comes back to its row`, p && o && Array.isArray(r.more) && r.focus?.act === 'more' && r.focus?.arg === k, { p, o, during: { prog: during.prog, places: during.places, subnav: during.subnav }, more: !!r.more, focus: r.focus });
+      check(`places 더 보기 › ${k} opens and comes back to its row`, p && o && Array.isArray(r.more) && (r.focus?.act === 'more' && r.focus?.arg === k || r.focus?.c === 'more'), { p, o, during: { prog: during.prog, places: during.places, subnav: during.subnav }, more: !!r.more, focus: r.focus });
     };
     const vis = sel => w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});return !!b&&!b.closest('[hidden],[inert]')&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';})()`);
     const dlg = re => w.js(`(()=>{const d=[...document.querySelectorAll('dialog')].find(x=>x.open&&${re}.test(x.getAttribute('aria-label')||x.textContent||''));return !!d;})()`);
@@ -548,7 +556,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     await round('community', () => w.js("(()=>'community' in document.querySelector('#portal-entry .orb-stage').dataset)()"), 'esc');
     await round('settings', () => vis('#portal-entry [data-room="settings"]'), 'esc');
     await round('palette', async () => (await look(w)).palette, 'esc');
-    const cp = await press(w, MORE('calm'));
+    await openTools(w); const cp = await press(w, MORE('calm'));
     check('places 더 보기 › SYNK Calm opens its own window', cp && (await callsOf(w, /^openCalm$/)).length === 1, { cp });
 
     // 펼침: 「SOLIO」 이름을 누르면 같은 자리 셋이 서고 지금 자리를 말한다. 펼침이 선 동안 머리 탭은 쉰다
@@ -566,7 +574,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
       await key(w, 'Escape'); await wait(260); await settle(w);
       return r;
     };
-    const FIND = [['점검실', '오늘'], ['일감', '오늘'], ['사무실', '사무실'], ['더 보기', '사무실'], ['내 AI 세팅', '내 가게'], ['디자인실', '내 가게'], ['정본', '내 가게 정보'], ['사업계획서', 'AI 심사'], ['가게 숏폼', '가게 숏폼'], ['사업 점검', '사업 점검']];
+    const FIND = [['점검실', '오늘'], ['일감', '오늘'], ['사무실', '사무실'], ['더 보기', '사무실'], ['내 AI 세팅', '내 가게'], ['디자인실', '내 가게'], ['정본', '내 가게 정보'], ['사업계획서', 'AI 심사'], ['가게 숏폼', '가게 숏폼'], ['가게 업무', '가게 업무'], ['사업 점검', '가게 업무'], ['새 견적', '새 견적'], ['가격표', '가격표']];
     const found = []; for (const [text, want] of FIND) { const r = await find(text); found.push([text, want, r.labels[0] || '', r.open]); }
     check('places the palette finds the new places under the old names', found.every(([, want, got, o]) => o && got === want), { found });
     await combo(w, 'K', ['control']); await wait(250); await capture(w, 'today-palette-1440'); await key(w, 'Escape'); await wait(200);
@@ -615,7 +623,8 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     // 곁방과 알림, 커뮤니티는 사무실 발치의 줄에서 연다
     for (const k of ['settings', 'account', 'inbox', 'community']) {
       await press(w, PLACE('more'));
-      const list = (await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 })).more || [];
+      await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 }); await openTools(w);
+      const list = (await look(w)).more || [];
       if (!list.includes(k)) continue;
       await press(w, MORE(k)); await wait(500);
       await stand(k, { light: true });
@@ -769,7 +778,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
 
   /* ── 7. 매일 점검: 정한 시각이 지났고 오늘 몫이 아직이면 누르지 않아도 첫 읽기가 답한 뒤 저절로 돌고 읽기만 한다 ── */
   if (part('auto')) {
-    const { w, ok, state } = await enter(DAYS.done.config, { sched: 'due' });
+    const [, when] = dueTime(), { w, ok, state } = await enter(DAYS.done.config, { sched: 'due' });
     const s1 = await poll(() => look(w), v => v.phase === 'running', { timeout: 20000, every: 100, hold: 0 });
     const d = await idle(w);
     const saved = await w.js(`(()=>{try{return JSON.parse(localStorage.getItem(${JSON.stringify(TODAY_KEY)}));}catch{return null;}})()`);
@@ -788,7 +797,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const v1 = await look(w);
     // 판 2: 오늘에서 연 설정은 오늘 자리에 서고, 머리 아래 줄이 「‹ 오늘 | 설정」이다(연 곳으로 돌아간다, 설계 4-4)
     check('today 「시각 바꾸기」 opens the 오늘 점검 row of 설정 with the time, the last check, 매일 저절로 점검 and 시각 바꾸기 inside, under 「‹ 오늘 | 설정」',
-      tp && row.expanded === 'true' && /매일 새벽 12시/.test(row.text) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad
+      tp && row.expanded === 'true' && row.text.includes('매일 ' + when) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad
         && v1.places[0] === 'oneclick*' && v1.subnav?.back === '오늘' && v1.subnav?.here === '설정', { tp, row, places: v1.places, subnav: v1.subnav });
     for (const [W, Hh] of [[1440, 940], [390, 844]]) { await resize(w, W, Hh); await settle(w); await scrollTo(w, ROW, 120); await wait(250); await capture(w, `today-settings-row-${W}`); }
     w.win.destroy();

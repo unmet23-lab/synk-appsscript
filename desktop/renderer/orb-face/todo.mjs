@@ -510,19 +510,19 @@ export function installTodo(core) {
     }
     return { saved: todoSave() };
   }
-  /* 사업 점검 줄의 동작. 답의 새 판으로 목록을 다시 짓는다. 고르기 창에서 취소했으면 아무 일도 없었던 것이다 */
+  /* 가게 업무 줄의 동작. 답의 새 판으로 목록을 다시 짓는다. 고르기 창에서 취소했으면 아무 일도 없었던 것이다 */
   const OPS_NOTE = Object.freeze({
-    fail: '사업 점검에서 끝내지 못했습니다. 사업 점검에서 확인해 주세요.',
+    fail: '적지 못했습니다. 가게 업무를 열어 확인해 주세요.',
     stale: '그사이 자료가 바뀌어 다시 읽었습니다. 확인하고 다시 눌러 주세요.',
-    open: '사업 점검을 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
+    open: '가게 업무를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
     estimate: '견적 비서를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
     copied: '초안을 복사했습니다. 붙여 넣어 보내 주세요.',
-    copyFail: '복사하지 못했습니다. 사업 점검에서 초안을 열어 복사해 주세요.',
+    copyFail: '복사하지 못했습니다. 가게 업무에서 초안을 열어 복사해 주세요.',
   });
   /* 오늘 목록의 돈 줄(solio-today-money.mjs). 적는 일은 본체의 매출 장부가 누를 때 본 값과 지금 장부를 다시 견준 뒤에만 한다.
      답에는 새로 읽은 요약이 들어 있어 그것으로 줄을 다시 세운다 */
   const MONEY_NOTE = Object.freeze({
-    open: '매출 관리를 열지 못했습니다. 찾기(Ctrl K)에서 「구독과 정산」을 열고 매출 관리를 눌러 주세요.',
+    open: '매출 관리를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
     fail: '매출 장부에 적지 못했습니다. 매출 관리에서 확인해 주세요.',
     packFail: '파일을 만들지 못했습니다. 저장 공간을 확인하고 다시 눌러 주세요.',
     copied: '글을 복사했습니다. 붙여 넣어 보내 주세요.',
@@ -531,10 +531,7 @@ export function installTodo(core) {
     packedShut: '파일 둘을 「{name}」 폴더에 만들었지만 폴더를 열지 못했습니다. 매출 관리의 「입력 폴더 열기」로 여는 폴더 옆, 「내보내기」 폴더 안에 있습니다.',
   });
   function moneyListAct(m, still) {
-    if (m.open) {
-      if (core.oneclickRun({ kind: 'room', key: 'subs' }) !== true) return { ok: false, note: MONEY_NOTE.open };
-      return view.openRevenue?.() === true ? { ok: true } : { ok: false, note: MONEY_NOTE.open };
-    }
+    if (m.open) return view.openRevenue?.() === true ? { ok: true } : { ok: false, note: MONEY_NOTE.open };
     if (m.copy) return Promise.resolve(view.copyText?.(m.copy)).catch(() => false).then(ok => (ok ? { ok: true, copied: true, note: MONEY_NOTE.copied } : { ok: false, note: MONEY_NOTE.copyFail }));
     const { row: _row, say, ...input } = m, account = core.extraAccount();
     if (!core.moneyApi || !account || !input.do) return { ok: false, note: MONEY_NOTE.fail };
@@ -552,10 +549,9 @@ export function installTodo(core) {
   }
   function opsListAct(o, still) {
     if (o.money) return moneyListAct(o.money, still);
-    if (o.panel) return core.openOpsPanel() === true ? { ok: true } : { ok: false, note: OPS_NOTE.open };
+    if (o.panel) return core.openWork(o.open || { tab: 'data', id: 'card:' + o.id }) ? { ok: true } : { ok: false, note: OPS_NOTE.open };
     if (o.estimate) {
-      if (typeof options.onOpenEstimate !== 'function') return { ok: false, note: OPS_NOTE.estimate };
-      return Promise.resolve().then(() => options.onOpenEstimate()).catch(() => null).then(r => (r?.ok ? { ok: true } : { ok: false, note: OPS_NOTE.estimate }));
+      return Promise.resolve(core.estimateHere()).then(ok => (ok ? { ok: true } : { ok: false, note: OPS_NOTE.estimate }));
     }
     if (o.copy) {
       const draft = (Array.isArray(core.opsData?.cards) ? core.opsData.cards : []).find(c => c && c.id === o.id)?.draft;
@@ -574,7 +570,7 @@ export function installTodo(core) {
         if (o.make) return { ok: true, note: typeof res.data.message === 'string' && res.data.message ? res.data.message : '자료를 저장했습니다.' };
         // 새 폴더는 본체가 빈 양식을 만들고 다음 일(시트에 적고 저장한 뒤 다시 읽기)을 답에 싣는다. 그 글을 알림으로 쓴다(Fable 화면 검수 F3)
         if (o.create && typeof res.data.message === 'string' && res.data.message) return { ok: true, gone: true, say: res.data.message };
-        return o.choose ? { ok: true, say: '사업 점검에 적었습니다.' } : { ok: true, gone: true, say: '업무 폴더를 연결했습니다.' };
+        return o.choose ? { ok: true, say: '가게 업무에 적었습니다.' } : { ok: true, gone: true, say: '업무 폴더를 연결했습니다.' };
       }
       if (res?.code === 'CANCELLED') return { stale: true };
       if (res?.code === 'STALE') { core.requestOpsSnapshot(true); return { ok: false, note: OPS_NOTE.stale }; }
@@ -601,7 +597,7 @@ export function installTodo(core) {
   Object.assign(core, {
     todoMemo, todoSave, readLost, todoLive, todoScene, frMemo, firstrunDue, firstrunLeave, firstrunShow, firstrunPlan, firstrunAct,
     firstrunReopen, firstrunClose, withFirstrunRow, inboxShut, inboxOpen, inboxBack, inboxOf, inboxSettings, inboxAct, todoReload, queueAct,
-    listQueueDone, opsListAct, collectSourceAct,
+    listQueueDone, opsListAct, collectSourceAct, OPS_NOTE,
   });
 
   // 다리를 잇고 하위 화면이나 조종기를 세우는 문장. 모든 조각의 이름이 실린 뒤 원래 차례로 돈다

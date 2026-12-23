@@ -1,11 +1,13 @@
 'use strict';
+// 이 PC에 두는 장부 사본. 바꾸기 직전 다섯, 직접 저장 둘, 되돌리기 직전 둘을 가게(업무 폴더)마다 따로 둔다
 const {createHash,randomUUID}=require('node:crypto');
 const {fsp,readMemberJson,writeAtomic}=require('./solio-member-file.cjs');
 const {unpack}=require('./solio-studio-flow.cjs');
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
-const check=(ok,msg='백업 파일을 확인할 수 없습니다. 원본은 바꾸지 않았습니다.')=>{if(!ok)throw Error(msg);};
+const check=(ok,msg='장부 사본을 읽을 수 없습니다. 지금 장부는 그대로입니다.')=>{if(!ok)throw Error(msg);};
 const maxBytes=16*1024*1024;
-const key=doc=>doc.folder?.stamp||'unlinked';
+// 주문은 가게(업무 폴더)마다 따로 둔다. 폴더 없이 적은 것은 unlinked에 두고, 연결을 끊은 뒤에는 마지막에 쓰던 가게(last)를 그대로 본다
+const key=doc=>doc.folder?.stamp||doc.studio?.last||'unlinked';
 function usage(doc){
   const bytes=Buffer.byteLength(JSON.stringify(doc.studio||{}));
   const shop=doc.studio?.shops[key(doc)];
@@ -47,7 +49,7 @@ function archive({base,member,guard,now}){
     keep.sort((a,b)=>b.date-a.date);
     const next=[{...snapshot,digest:hash([owner,snapshot])},...keep,...rows.filter(x=>x.scope!==scope)];
     const text=JSON.stringify({format:1,owner,rows:next});
-    check(Buffer.byteLength(text)<=maxBytes,'백업 공간이 부족합니다. 업무 폴더별 보관 기록을 확인하세요.');
+    check(Buffer.byteLength(text)<=maxBytes,'장부 사본을 둘 자리가 모자랍니다.');
     guard();
     await writeAtomic(fsp,base,member,text,()=>{guard();return true;},null,true);
     guard();
@@ -55,12 +57,14 @@ function archive({base,member,guard,now}){
   async function restore(doc,v){
     const rows=await load();
     const hit=rows.find(x=>x.scope===key(doc)&&x.id===v.snapshot&&x.digest===v.digest);
-    check(hit&&v.approved===true,'선택한 백업의 날짜와 주문 수를 다시 확인하세요.');
+    check(hit&&v.approved===true,'고른 사본을 다시 확인해 주세요.');
     const shop=structuredClone(unpack(hit.shop,hit.version));
     check(Array.isArray(shop.orders)&&Array.isArray(shop.rules)&&shop.orders.length===hit.count);
     shop.daily??={};
     // Restoring may rewind quote counters. Never reactivate an outstanding customer link.
     delete shop.daily.mobile;
+    // 사본을 뜰 때 남아 있던 되돌리기는 그 뒤의 일을 모른다
+    delete shop.daily.undo;
     for(const o of shop.orders){
       o.serial=Math.max(o.serial||0,o.version||0,now)+1;
       check(Number.isSafeInteger(o.serial)&&o.serial<Number.MAX_SAFE_INTEGER);

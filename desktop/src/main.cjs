@@ -1170,7 +1170,7 @@ function solioOps(){
       if(!live()||picked.canceled||!picked.filePaths[0])return null;
       if(action==='export')return {path:picked.filePaths[0]};
       const response=await dialog.showMessageBox(window,{type:'question',buttons:['취소','연결하기'],cancelId:0,defaultId:0,
-        message:'이 폴더를 현재 계정의 사업 점검에 사용할까요?',
+        message:'이 폴더를 이 계정의 가게 업무에 연결할까요?',
         detail:picked.filePaths[0]+'\n지정된 업무 표와 납품, 원본, 메일, 증빙, 카드, 가게 폴더를 읽고 결과를 별도 폴더에 저장합니다. 고객에게 직접 발송하지 않습니다.',
         checkboxLabel:'등록한 공개 홈페이지와 가게의 예약 및 문의 링크에 접속해 모바일 연결 상태도 확인',checkboxChecked:false});
       return live()&&response.response===1?{path:picked.filePaths[0],online:response.checkboxChecked}:null;

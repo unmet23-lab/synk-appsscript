@@ -1,6 +1,6 @@
 // 내 가게 방과 가게 직원(봇, 전화), 더보기의 동작.
 // 조립: ../orb-face.mjs
-import { SETUP_ROOMS, SETUP_WINDOWS, SHOP, SOLIO_SEAT } from '../solio-places.mjs';
+import { SETUP_ROOMS, SETUP_WINDOWS, SHOP, WORK, SOLIO_SEAT } from '../solio-places.mjs';
 import { buildShop } from '../solio-shop-view.mjs';
 import { botFailSay, placeOf as botPlaceOf, BOT_CONSENT, BOT_TEXT } from '../solio-bots-model.mjs';
 import { callsFailSay, callsJournalRow, CALLS_CONSENT } from '../solio-calls-model.mjs';
@@ -143,10 +143,10 @@ export function installShop(core) {
       collect: { state: !core.collectReadApi ? 'none' : col.account !== acct || !col.got ? 'loading' : col.got === 'none' ? 'none' : col.got === 'failed' ? 'failed' : 'ready', snap: core.extraOf('collect', state), feeds: shopFeeds.account === acct ? shopFeeds.feeds : {} },
       bots: { snap: core.extraOf('bots', state), form: core.shopBot.account === acct ? { open: core.shopBot.open, busy: core.shopBot.busy, note: core.shopBot.note, fail: core.shopBot.fail } : null },
       calls: { snap: core.extraOf('calls', state), form: core.shopCalls.account === acct ? { open: core.shopCalls.open, busy: core.shopCalls.busy, note: core.shopCalls.note, fail: core.shopCalls.fail } : null },
-      ops: core.opsUsable() ? { data: core.opsData, state: core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading' } : { state: 'none' },
+      ops: core.opsUsable() ? { data: core.opsData, state: core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', mail: core.estimateOn() } : { state: 'none' },
       bizplan: !readApi.bizplan ? {} : core.reads.bizplan.account === acct ? core.reads.bizplan.result : null,
       plan: core.planCtl.scene(core.extraOf('bots', state)), hand: core.handCtl.scene(), reveal: core.shopReveal && now() - core.shopReveal.at < 5000 ? core.shopReveal : null,
-      can: { motif: core.motifable(state), export: core.exportable(state) }, now: now(),
+      can: { motif: core.motifable(state), export: core.exportable(state), revenue: core.revenueOn(state) }, now: now(),
     });
   }
   function shopAct(payload) {
@@ -167,13 +167,16 @@ export function installShop(core) {
     core.shopOpening = true;
     try { ok = shopTarget(arg); } finally { core.shopOpening = false; }
     // 그 단추가 연 내 가게 안의 방을 함께 적는다. 다른 길로 온 방에서 돌아오면 옛 단추로 초점을 옮기지 않는다(카본 판 2 B2)
-    if (!ok) { core.shopArg = was; core.shopRoom = wasRoom; } else core.shopRoom = SETUP_ROOMS.includes(core.prog) ? core.prog : '';
+    if (!ok) { core.shopArg = was; core.shopRoom = wasRoom; } else core.shopRoom = SETUP_ROOMS.includes(core.prog) || core.prog === WORK ? core.prog : '';
     return ok;
   }
   function shopTarget(arg) {
     if (arg === 'retry') { void core.extraRead('canon'); return true; }
     if (arg === 'collect') return core.openCollect();
-    if (arg === 'ops') return core.openOpsPanel() === true;
+    if (arg === 'work') return core.openWork();
+    if (arg === 'work:new') return core.openWork({ tab: 'orders', id: 'new' });
+    if (arg === 'estimate') return core.openEstimate();
+    if (arg === 'revenue') return view.openRevenue?.() === true;
     if (arg === 'review') return core.roomGo('bizplan') === true;
     if (arg.startsWith('field:')) return core.openCanonAt(arg);
     // 맡기기 요청서의 칸 고치기: 내 가게 정보의 그 칸을 연다. 돌아오면 초점은 누른 그 「고치기」로 간다
@@ -205,7 +208,6 @@ export function installShop(core) {
   /* 더 보기의 한 줄이 여는 곳. 줄과 Ctrl K의 「더 보기」 구역이 같은 길을 쓴다 */
   function moreTarget(key) {
     if (key === 'inbox') return core.inboxOpen() === true;
-    if (key === 'ops') return core.openOpsPanel() === true;
     if (key === 'calm') return core.openCalm() === true;
     return ['shortform', 'office', 'books', 'community', 'settings', 'account'].includes(key) && core.roomGo(key) === true;
   }

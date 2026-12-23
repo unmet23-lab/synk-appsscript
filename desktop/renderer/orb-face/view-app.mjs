@@ -23,6 +23,7 @@ export function installViewApp(core) {
       core.renderPlaces(null);
       core.renderMore(null);
       core.renderShop(null);
+      core.renderWork(null, null);
       core.renderInbox(null);
       core.renderTodo(null);
       renderRail(s, [], null);
@@ -43,9 +44,6 @@ export function installViewApp(core) {
     // 방이 열려 있으면 그 방 하나만 보인다(시안 #stage[data-aside])
     const asideName = s.aside && app.asides[s.aside] ? s.aside : null;
     app.solio.hidden = !solio || prog !== 'subs' || !!asideName;
-    app.estimateBtn.hidden = app.solio.hidden || !room.canOpenEstimate;
-    app.estimateNote.hidden = app.estimateBtn.hidden || !room.estimateError;
-    core.setText(app.estimateNote, room.estimateError || '');
     for (const [name, r] of Object.entries(readRooms)) r.room.hidden = prog !== name || !!asideName;
     app.office.hidden = prog !== 'office' || !!asideName;
     app.space.hidden = solio || !!asideName;
@@ -54,7 +52,7 @@ export function installViewApp(core) {
     // 자리 셋이 선 회원 화면에서 이 겹창은 처음 안내의 그릇이다. 오른쪽 옛 요약(끝낸 일, 팀, 자주 쓰는 원클릭)은 세우지 않는다(한 목록 설계 4-5)
     const todoCard = solio && s.layer === 'app' && s.mode === 'app' && room.todo ? { ...room.todo, ...(asideName ? { open: false } : {}) } : null;
     const todoOpen = core.renderTodo(todoCard);
-    if (todoOpen) { app.solio.hidden = true; app.estimateBtn.hidden = true; app.estimateNote.hidden = true; for (const r of Object.values(readRooms)) r.room.hidden = true; app.office.hidden = true; }
+    if (todoOpen) { app.solio.hidden = true; for (const r of Object.values(readRooms)) r.room.hidden = true; app.office.hidden = true; }
     // 원클릭 허브와 사무실 하위 탭 줄(4축, 솔리오_로비리디자인_20261206 설계 3절 · 4절)
     core.renderOneclick(solio ? room : null, solio && s.layer === 'app' && s.mode === 'app' && prog === 'oneclick' && !!room.today?.visible && !asideName && !todoOpen);
     // 셋째 축 커스텀 목록(prog custom). 곁방이나 카드가 서면 숨는다
@@ -65,6 +63,7 @@ export function installViewApp(core) {
     core.renderPlaces(solio && s.layer === 'app' && s.mode === 'app' ? room.places || null : null);
     core.renderMore(solio && s.layer === 'app' && s.mode === 'app' ? room.more || null : null, solio ? room.account || null : null);
     core.renderShop(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.shop || null : null, solio ? room.account || null : null);
+    core.renderWork(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.work || null : null, solio ? room.account || null : undefined);
     // 사업계획서 방은 열린 동안 그 한 방만 보인다. 곁방이나 카드가 서면 숨기고 닫는다(다시 보이면 연다)
     core.renderBizplan(solio ? room.bizplan || null : undefined, solio && s.mode === 'app' && prog === 'bizplan' && !!room.bizplan?.open && !asideName && !todoOpen);
     core.syncLobby();
@@ -112,7 +111,7 @@ export function installViewApp(core) {
       const hasRows = Boolean((t.rows && t.rows.length) || (t.extra && t.extra.length)), fold = Boolean(t.brief?.fold) && hasRows;
       const fa = doc.activeElement, wasIn = fa && (app.rows.contains(fa) || app.detailsTop.contains(fa));
       const cardFeatureName = t.extra?.find(row => row?.cardFeatureName)?.cardFeatureName;
-      core.detailsClosedLabel = cardFeatureName ? "상세내역 · " + cardFeatureName : "상세내역";
+      core.detailsClosedLabel = cardFeatureName ? "상세내역과 " + cardFeatureName : "상세내역";
       core.renderBrief(t.brief || null, fold);
       app.rows.hidden = !hasRows || (fold && !core.detailsOpen);
       // 상태가 바뀌어(check → ready) 줄이 접히면 줄 안의 초점은 상세내역 단추로 옮긴다(화면 검수 A8)
@@ -208,7 +207,7 @@ export function installViewApp(core) {
   }
   /* 다른 프로그램의 방이 뜰 때 안의 것들이 차례로 떠오른다(시안 flashRoom) */
   function enterRoom(prog) {
-    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? core.bizRoom : prog === 'oneclick' ? core.ocEl : prog === 'more' ? core.moreRoom : prog === 'shop' ? core.shopRoom : prog === 'custom' ? core.cuEl : DESIGN_AXIS_PROGS.includes(prog) ? core.dsEl : null) || app.solio;
+    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? core.bizRoom : prog === 'oneclick' ? core.ocEl : prog === 'more' ? core.moreRoom : prog === 'shop' ? core.shopRoom : prog === 'work' ? core.workEl : prog === 'custom' ? core.cuEl : DESIGN_AXIS_PROGS.includes(prog) ? core.dsEl : null) || app.solio;
     el.scrollTop = 0;
     el.classList.remove('scrolled');
     // 사업계획서 방은 안쪽(방 화면)이 스크롤하고 그 자리를 지킨다(카드에서 온 줄). 위 끝 흐림은 안쪽 자리에 다시 맞춘다(검수 A1)

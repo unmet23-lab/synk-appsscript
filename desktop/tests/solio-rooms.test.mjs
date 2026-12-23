@@ -33,21 +33,21 @@ test('cost line: no price yet says so and stays dim', () => {
 test('cost line: the total, bills due in 7 days, unknown prices and the next bill', () => {
   const rows = [weekly('w', 'claude', 20, NOW + 3 * D, { price: 290000, currency: 'KRW', billDay: 20 }), weekly('g', 'gpt', 20, NOW + 3 * D, { price: 145000, currency: 'KRW', billDay: 30 }), weekly('u', 'gemini', 20, NOW + 3 * D)];
   const row = costRow(snap(rows), st(), NOW);
-  assert.equal(row.mid, '한 달 435,000원 · 7일 안 결제 1건 · 요금을 아는 구독만 더함');
+  assert.equal(row.mid, '한 달 435,000원, 7일 안 결제 1건, 요금을 아는 구독만 더함');
   assert.equal(row.when, '다음 결제 11월 20일 Claude');
   assert.equal(row.more[0][1], '한 달에 435,000원을 냅니다. 7일 안에 Claude가 결제됩니다.');
   // 구독과 요금제마다 한 줄, 그 아래 7일 안에 결제되는 계정만 이름과 함께(11-20 유호님 「난잡해」, 솔리오 구독 비서 설계 3.6)
   const lines = kinds(row.more, 'row');
   assert.deepEqual(lines.filter(r => !/월 \d+일$/.test(r[1])).map(b => [b[1], b[2], b[3], b[4]]), [['Claude Pro', 'w', '290,000원', '다음 결제 11월 20일'], ['Codex Pro 200', 'g', '145,000원', '다음 결제 11월 30일']], 'an account with no price and no bill day is left out of the total (「요금을 아는 구독만 더함」)');
   assert.ok(kinds(row.more, 'note').some(n => n[1] === '7일 안에 결제되는 계정입니다.'));
-  assert.deepEqual(lines.filter(r => /월 \d+일$/.test(r[1])).map(b => [b[1], b[2], b[3], b[4], b[5]]), [['11월 20일', 'Claude · w', '290,000원', '2일 뒤', true]]);
+  assert.deepEqual(lines.filter(r => /월 \d+일$/.test(r[1])).map(b => [b[1], b[2], b[3], b[4], b[5]]), [['11월 20일', 'Claude, w', '290,000원', '2일 뒤', true]]);
 });
 
 test('cost line: ten accounts of one plan are one line with their sum, not ten lines (솔리오 구독 비서 3.6)', () => {
   const rows = Array.from({ length: 10 }, (_, i) => weekly('m' + i, 'claude', 20, NOW + 3 * D, { plan: 'max_20x', billDay: 21 + (i % 3) }));
   const row = costRow(snap(rows, { prices: PRICES }), st(), NOW);
   const lines = kinds(row.more, 'row').filter(r => !/월 \d+일$/.test(r[1]));
-  assert.deepEqual(lines.map(b => [b[1], b[2], b[3], b[4]]), [['Claude Ultra', '계정 10개 · 공식 요금', '약 3,080,000원', '다음 결제 11월 21일']]);
+  assert.deepEqual(lines.map(b => [b[1], b[2], b[3], b[4]]), [['Claude Ultra', '계정 10개, 공식 요금', '약 3,080,000원', '다음 결제 11월 21일']]);
 });
 
 test('a free family Gemini row with an old annual mark is not called annual billing (3차 검수 GA3)', () => {
@@ -71,7 +71,7 @@ test('cost line: dollars, official prices, family sharing, free and annual billi
   const bills = kinds(row.more, 'row');
   // 같은 요금제(Claude Pro)의 공식 요금 계정과 연간 결제 계정은 한 줄에 묶이고, 무엇이 섞였는지 가운데 칸이 말한다
   const pro = bills.find(b => b[1] === 'Claude Pro'), family = bills.find(b => b[1] === 'Gemini');
-  assert.deepEqual([pro[2], pro[3], pro[4]], ['계정 2개 · 공식 요금 1개 · 연간 결제 1개', '약 58,800원', ''], 'annual billing is not called due this month');
+  assert.deepEqual([pro[2], pro[3], pro[4]], ['계정 2개, 공식 요금 1개, 연간 결제 1개', '약 58,800원', ''], 'annual billing is not called due this month');
   assert.deepEqual([family[2], family[3]], ['f', '가족 공유']);
   assert.ok(!bills.some(b => /월 \d+일$/.test(b[1])), 'an annual bill day is not listed as due within 7 days');
   assert.ok(kinds(row.more, 'fld').some(f => f[4] === 'usdKrw' && f[2] === '1400'), 'a dollar amount brings the rate field');
@@ -84,7 +84,7 @@ test('cost line: dollars, official prices, family sharing, free and annual billi
 test('cost line: an account not on this PC still counts, and the line says so (설계 검토 D13)', () => {
   const rows = [weekly('h', 'gemini', 20, NOW + 3 * D, { price: 100000, currency: 'KRW' }), weekly('away', 'gemini', 20, NOW + 3 * D, { state: 'elsewhere', price: 50000, currency: 'KRW' })];
   const row = costRow(snap(rows), st(), NOW);
-  assert.equal(row.mid, '한 달 150,000원 · 이 PC에 없는 계정 포함');
+  assert.equal(row.mid, '한 달 150,000원, 이 PC에 없는 계정 포함');
   const noPrice = costRow(snap([weekly('h', 'gemini', 20, NOW + 3 * D, { price: 100000, currency: 'KRW' }), weekly('away', 'gemini', 20, NOW + 3 * D, { state: 'elsewhere' })]), st(), NOW);
   assert.doesNotMatch(noPrice.mid, /이 PC에 없는/, 'only an away account that is counted is mentioned');
 });
@@ -98,7 +98,7 @@ test('cost line: credits in the plans only when entered, and the earliest that d
   ];
   const row = costRow(snap(rows), st(), NOW);
   const c = kinds(row.more, 'row').find(r => r[1] === '구독에 든 크레딧');
-  assert.equal(c[2], 'Claude API $50 · Flow 1,200');
+  assert.equal(c[2], 'Claude API $50, Flow 1,200');
   assert.equal(c[4], '11월 21일에 $50가 사라짐');
   const refilled = costRow(snap([weekly('g', 'gemini', 20, NOW + 3 * D, { plan: 'ultra_20x', price: 1, flowCredit: 1200, flowCreditUntil: NOW - D })], { prices: PRICES }), st(), NOW);
   assert.equal(kinds(refilled.more, 'row').find(r => r[1] === '구독에 든 크레딧')[2], 'Flow 다시 찼을 것');
@@ -176,7 +176,7 @@ test('manage room: the middle of an account line follows its state, and the brig
   ];
   const m = manageRoom(snap(rows), st(), NOW);
   const line = id => m.rows.find(r => r.key === 'a:' + id);
-  assert.equal(line('ok').mid, '한도 64% 남음 · 09:55에 읽음');
+  assert.equal(line('ok').mid, '한도 64% 남음, 09:55에 읽음');
   assert.equal(line('lo').mid, '다시 로그인해야 합니다');
   // 12-03 유호님 「다시 로그인해야 합니다 이런것들은 색을 주황색으로」: 손볼 줄(다시 로그인, 읽지 못함)만 fix이고, 칸 머리 문장도 fix로 칠한다
   assert.equal(line('lo').fix, true);
@@ -186,12 +186,12 @@ test('manage room: the middle of an account line follows its state, and the brig
   assert.equal(line('lo').more[0][2], 'fix');
   assert.equal(line('ok').more[0][2], '');
   // 12-12 설계 A3: 못 읽은 줄도 마지막으로 읽은 값(0% 사용 → 100% 남음)을 함께 보인다
-  assert.equal(line('er').mid, '읽지 못함 · 마지막 100% 남음');
+  assert.equal(line('er').mid, '읽지 못함, 마지막 100% 남음');
   assert.equal(line('aw').mid, '지금 이 PC에 로그인되어 있지 않습니다');
   assert.equal(line('un').mid, '아직 읽지 않았습니다');
-  assert.equal(line('ou').mid, '다 썼습니다 · 09:55에 읽음');
-  assert.equal(line('pj').mid, '다시 찼을 것입니다 · 07:00에 읽음');
-  assert.equal(line('cr').mid, '1,240 크레딧 · 09:55에 읽음');
+  assert.equal(line('ou').mid, '다 썼습니다, 09:55에 읽음');
+  assert.equal(line('pj').mid, '다시 찼을 것입니다, 07:00에 읽음');
+  assert.equal(line('cr').mid, '1,240 크레딧, 09:55에 읽음');
   assert.equal(line('m1').mid, '한도는 읽지 않습니다');
   assert.equal(line('m2').mid, '다 썼다고 표시했습니다');
   assert.deepEqual(m.rows.filter(r => r.now).map(r => r.key), ['a:lo', 'a:er', 'a:ou']);
@@ -283,10 +283,10 @@ test('manage room: the actions of an account line and the twice press of 「지�
   const rows = [weekly('e', 'claude', 0, NOW + D, { state: 'error' }), weekly('t', 'typecast', 0, NOW + D, { kind: 'credit', keyHint: 'a41c', email: null }), weekly('a', 'gemini', 0, NOW + D, { state: 'elsewhere' }), manual('m', 'Kling', { kind: 'weekly' })];
   const m = manageRoom(snap(rows), st(), NOW);
   const labels = id => m.rows.find(r => r.key === 'a:' + id).more.filter(x => x[0] === 'acts').flatMap(x => x[1]).map(a => a[0]);
-  assert.deepEqual(labels('e'), ['질문과 내 API 키', '다시 로그인', '이 계정 다시 읽기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
+  assert.deepEqual(labels('e'), ['내 API 키', '다시 로그인', '이 계정 다시 읽기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
   assert.deepEqual(labels('t'), ['키 다시 넣기', '요금과 결제일', '지우기']);
   // 「이번 달 Flow 사용량 읽기」는 고칠 때까지 세우지 않는다(GPT solio-subs-agy-be-20261126 A5)
-  assert.deepEqual(labels('a'), ['질문과 내 API 키', '이 계정으로 바꾸기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
+  assert.deepEqual(labels('a'), ['내 API 키', '이 계정으로 바꾸기', '공식 화면에서 연결 확인', '요금과 결제일', '지우기']);
   assert.deepEqual(labels('m'), ['다 썼습니다', '고치기', '지우기']);
   const remove = m.rows[1].more.flatMap(x => (x[0] === 'acts' ? x[1] : [])).find(a => a[1] === 'remove');
   assert.deepEqual(remove, ['지우기', 'remove', '', 'far']);
@@ -350,7 +350,7 @@ test('add: the steps follow the tools and the login stage', () => {
   const node = add('higgsfield', { tools: { higgsfield: { installed: false, npm: false } } });
   assert.ok(kinds(node, 'note').some(n => n[1] === 'Higgsfield CLI는 Node.js가 먼저 있어야 합니다.'));
   const ready = add('claude', { tools: { claude: { installed: true, version: '2.1.3 (Claude Code)' } } });
-  assert.equal(kinds(ready, 'row')[1][2], '이 PC에 설치되어 있습니다 · 2.1.3');
+  assert.equal(kinds(ready, 'row')[1][2], '이 PC에 설치되어 있습니다, 2.1.3');
   assert.ok(kinds(ready, 'fld').some(f => f[4] === 'email' && f[5] === 'email'));
   assert.deepEqual(actsOf(ready).filter(a => a[1] === 'login' || a[1] === 'existing').map(a => a[0]), ['새 계정 연결', '이 PC의 기존 로그인 쓰기']);
   const gem = add('gemini', { tools: { gemini: { installed: true } } });
@@ -542,14 +542,14 @@ test('account room: the name line, its field, affiliation and the joined day onl
   const name = accRow(room, 'name');
   assert.deepEqual([name.nm, name.mid, name.val, name.when], ['이름', 'SYNK 앱마다 이 이름으로 보입니다', '합성 회원', '2026년 3월 2일 가입']);
   assert.deepEqual(kinds(name.more, 'fld')[0].slice(1, 6), ['새 이름', '합성 회원', '60자까지', 'name', 'text']);
-  assert.deepEqual(kinds(name.more, 'row')[0].slice(1, 3), ['소속', '학생 · S-01']);
+  assert.deepEqual(kinds(name.more, 'row')[0].slice(1, 3), ['소속', '학생, S-01']);
   assert.equal(accRow(accountRoom({ data: view({ memberships: [] }), identity: who({ createdAt: null }) }, accSt(), NOW, {}), 'name').when, '', 'no joined day without one');
   assert.equal(kinds(accRow(accountRoom({ data: view({ memberships: [] }) }, accSt(), NOW, {}), 'name').more, 'row')[0][2], '학교나 회사와 연결된 소속이 없습니다');
 });
 
 test('account room: sign-in shows the whole e-mail and opens 「로그인과 보안」 for each change (설계 검토 D11)', () => {
   const login = accRow(accountRoom({ data: view(), identity: who() }, accSt(), NOW, {}), 'login');
-  assert.deepEqual([login.mid, login.when], ['이메일과 비밀번호 · Google', 'member@example.com']);
+  assert.deepEqual([login.mid, login.when], ['이메일과 비밀번호, Google', 'member@example.com']);
   assert.deepEqual(kinds(login.more, 'row').map(r => [r[1], Array.isArray(r[4]) ? r[4].slice(0, 3) : r[4]]), [['로그인 이메일', ['바꾸기 ↗', 'security', 'email']], ['비밀번호', ['바꾸기 ↗', 'security', 'password']], ['Google', '']]);
   const google = accRow(accountRoom({ data: view(), identity: who({ identities: [{ provider: 'google' }], newEmail: 'next@example.com' }) }, accSt(), NOW, {}), 'login');
   assert.equal(kinds(google.more, 'row')[1][4][0], '비밀번호 만들기 ↗');
@@ -563,11 +563,11 @@ test('account room: sign-in shows the whole e-mail and opens 「로그인과 보
 test('account room: places put this PC first without a sign-out, show six of seven, and ask twice to sign out everywhere', () => {
   const seven = [sess('s-now', { product: 'platform', current: true }), ...Array.from({ length: 6 }, (_, i) => sess('s' + i, { label: '기기 ' + i }))];
   const places = accRow(accountRoom({ data: view({ sessions: seven }) }, accSt(), NOW, {}), 'places');
-  assert.deepEqual([places.mid, places.val], ['이 PC · 기기 0 · 기기 1 외 4곳', '7곳']);
+  assert.deepEqual([places.mid, places.val], ['이 PC, 기기 0, 기기 1 외 4곳', '7곳']);
   const rows = kinds(places.more, 'row');
   assert.equal(rows.length, SESSIONS_SHOWN);
-  assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', 'SYNK 플랫폼 · 지금 쓰는 중', '', true]);
-  assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK LEVEL · 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
+  assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', 'SYNK 플랫폼, 지금 쓰는 중', '', true]);
+  assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK LEVEL, 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
   assert.equal(actsOf(places.more).find(a => a[1] === 'sessions-all')[0], '1곳 더 보기');
   assert.equal(kinds(accRow(accountRoom({ data: view({ sessions: seven }), allSessions: true }, accSt(), NOW, {}), 'places').more, 'row').length, 7);
   const armed = accRow(accountRoom({ data: view() }, accSt({ armed: { key: 'places', act: 'revoke-all', at: NOW } }), NOW, {}), 'places');
@@ -577,7 +577,7 @@ test('account room: places put this PC first without a sign-out, show six of sev
 
 test('account room: my data has the learning switch, the practice record and the town record, and no personality line (설계 검토 D4 · D5)', () => {
   const data = accRow(accountRoom({ data: view() }, accSt(), NOW, {}), 'data');
-  assert.equal(data.mid, '학습 기록 연결 켜짐 · 연습 기록 · 마을 기록');
+  assert.equal(data.mid, '학습 기록 연결 켜짐, 연습 기록, 마을 기록');
   const tog = kinds(data.more, 'tog')[0];
   assert.deepEqual([tog[1], tog[3], tog[4], tog[5]], ['학습 기록 연결', true, 'learning', '']);
   assert.deepEqual(kinds(data.more, 'row').map(r => [r[1], r[4][1]]), [['연습 기록', 'export'], ['마을 기록', 'town']]);
@@ -640,13 +640,13 @@ const togs = row => row.more.filter(x => x[0] === 'tog');
 test('settings room: six rows, the first sentence from the update state, how it starts, and the version line at the bottom (설계 6.3)', () => {
   const r = setRoom();
   assert.deepEqual(r.rows.map(x => x.key), ['update', 'start', 'key', 'view', 'notice', 'draft']);
-  assert.deepEqual([r.say, r.then, r.foot], ['이 PC의 SYNK는 최신 판입니다.', '컴퓨터를 켤 때 함께 켜지 않습니다.', 'SYNK Platform 0.4.97 · 시험판 · Windows']);
+  assert.deepEqual([r.say, r.then, r.foot], ['이 PC의 SYNK는 최신 판입니다.', '컴퓨터를 켤 때 함께 켜지 않습니다.', 'SYNK Platform 0.4.97, 시험판, Windows']);
   assert.deepEqual(r.act, ['문제 알리기용 정보 복사', 'diag-copy', '']);
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true, startHidden: true }) }).then, '컴퓨터를 켜면 창 없이 함께 켜집니다.');
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true }) }).then, '컴퓨터를 켜면 창과 함께 켜집니다.');
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true, startHidden: true }, { tray: false }) }).then, '컴퓨터를 켜면 창과 함께 켜집니다.', 'without the tray it cannot start hidden');
   assert.equal(setRoom({ desktop: deskSnap({}, { launchAtLogin: false }) }).then, '', 'a build that cannot start at sign-in says nothing about it');
-  assert.equal(setRoom({ env: { ...WIN, mode: 'release' } }).foot, 'SYNK Platform 0.4.97 · Windows');
+  assert.equal(setRoom({ env: { ...WIN, mode: 'release' } }).foot, 'SYNK Platform 0.4.97, Windows');
   assert.equal(setRoom({}, { roomNote: '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.' }).foot, '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.');
   assert.equal(setRoom({}, { busy: 'settings:diag-copy' }).act[2], 'off');
   assert.ok(!texts(r).some(t => /움직임/.test(t)), 'motion reduction is not offered (설계 검토 D6)');
@@ -689,7 +689,7 @@ test('settings room: rows that cannot change are left out, and 트레이로 시�
   const start = setRow(setRoom(), 'start');
   assert.deepEqual(togs(start).map(t => [t[1], t[3], t[4], t[5], t[6]]), [['자동 시작', false, 'pref', '', 'launchAtLogin'], ['트레이로 시작', false, 'pref', 'off', 'startHidden'], ['트레이에 남기기', true, 'pref', '', 'closeToTray']]);
   assert.match(togs(start)[1][2], /자동 시작을 켜야 고를 수 있습니다$/);
-  assert.equal(start.mid, '자동 시작 안 함 · 닫아도 트레이에 남음');
+  assert.equal(start.mid, '자동 시작 안 함, 닫아도 트레이에 남음');
   assert.equal(togs(setRow(setRoom({ desktop: deskSnap({ launchAtLogin: true }) }), 'start'))[1][5], '', 'once 자동 시작 is on 트레이로 시작 can be pressed');
   assert.deepEqual(togs(setRow(setRoom({ desktop: deskSnap({}, { launchAtLogin: false }) }), 'start')).map(t => t[6]), ['closeToTray']);
   assert.equal(setRow(setRoom({ desktop: deskSnap({}, { launchAtLogin: false, tray: false }) }), 'start'), undefined);
@@ -736,7 +736,7 @@ test('settings room: the screen line has a sound switch when the app knows the s
   assert.equal(on.mid, '크기 100%');
   assert.deepEqual(togs(on).map(t => [t[1], t[2], t[3], t[4], t[5], t[6]]), [['효과음', '구가 별 지도로 바뀔 때와 공간 이름을 가리킬 때 작은 소리를 냅니다', true, 'pref', '', 'uiSound']]);
   const off = setRow(setRoom({ desktop: deskSnap({ uiSound: false }) }, setSt({ busy: 'view:pref' })), 'view');
-  assert.equal(off.mid, '크기 100% · 효과음 꺼짐');
+  assert.equal(off.mid, '크기 100%, 효과음 꺼짐');
   assert.deepEqual(togs(off).map(t => [t[3], t[5]]), [[false, 'off']], 'the switch waits while the change is being saved');
   assert.deepEqual(togs(setRow(setRoom({ desktop: deskSnap() }), 'view')), [], 'an older app that does not know the setting shows no switch');
 });
@@ -750,7 +750,7 @@ test('settings room: the screen line picks the dark (default), light or system t
   assert.equal(themePick(setRow(setRoom(), 'view'))[3], 'night', 'an app that does not send the theme reads as dark, the default');
   assert.equal(themePick(setRow(setRoom({ desktop: deskSnap({ theme: 'neon' }) }), 'view'))[3], 'night');
   const night = setRow(setRoom({ desktop: deskSnap({ theme: 'night', uiSound: false }) }), 'view');
-  assert.deepEqual([night.mid, themePick(night)[3]], ['크기 100% · 효과음 꺼짐', 'night']);
+  assert.deepEqual([night.mid, themePick(night)[3]], ['크기 100%, 효과음 꺼짐', 'night']);
   assert.equal(setRow(setRoom({ desktop: deskSnap({ theme: 'system', zoomFactor: 1.25 }) }), 'view').mid, '크기 125%, 시스템 테마');
   // 새로 더한 화면 글에는 가운뎃점과 줄표가 없다
   for (const w of [themePick(day)[1], ...themePick(day)[2].map(o => o[0]), ...day.more.filter(x => x[0] === 'note').map(x => x[1])]) assert.ok(!/[·—]/.test(w), w);
@@ -769,7 +769,7 @@ test('settings room: notices say what the banner really does, the quiet hours ha
   assert.deepEqual(open[2].find(x => x[0] === 'pick').slice(1, 5), ['요일', [['매일', ''], ['월요일부터 금요일만', 'weekdays']], '', 'quietDays']);
   assert.equal(togs(setRow(setRoom({ notices: noticeVal({ schedule: true, weekdays: true }) }), 'notice'))[1][2], '평일 22:00부터 08:00까지는 배너를 띄우지 않습니다');
   assert.equal(togs(setRow(setRoom({ notices: noticeVal({ start: '09:00', end: '09:00' }) }), 'notice'))[1][2], '하루 종일 배너를 띄우지 않습니다');
-  assert.equal(setRow(setRoom({ notices: noticeVal({ schedule: true, banners: false }), tipsOff: true }), 'notice').mid, '배너 꺼짐 · 조용한 시간 22:00~08:00 · 구독 팁 꺼짐');
+  assert.equal(setRow(setRoom({ notices: noticeVal({ schedule: true, banners: false }), tipsOff: true }), 'notice').mid, '배너 꺼짐, 조용한 시간 22:00~08:00, 구독 팁 꺼짐');
   const rest = setRow(setRoom({ notices: noticeVal({ mutedUntil: NOW + 30 * 60e3 }) }, { restChoice: '30' }), 'notice');
   assert.equal(rest.mid, '10:30까지 배너를 띄우지 않습니다');
   assert.deepEqual(rest.more.find(x => x[1] === '잠시 쉬기').slice(2, 6), [[['30분', '30'], ['1시간', '60'], ['쉬지 않음', '0']], '30', '', 'rest']);
@@ -887,7 +887,7 @@ test('a Gemini family account with its own price keeps that price in the grouped
   const fam = { ...weekly('fam', 'gemini', 20, NOW + 3 * D), plan: 'family', price: 30000, currency: 'KRW', billDay: tomorrow };
   const shared = { ...weekly('shared', 'gemini', 20, NOW + 3 * D), plan: 'family', billDay: tomorrow };
   const own = costRow(snap([fam]), st(), NOW);
-  assert.equal(own.mid.split(' · ')[0], '한 달 30,000원');
+  assert.equal(own.mid.split(', ')[0], '한 달 30,000원');
   const group = own.more.find(x => x[0] === 'row' && !x[5]);
   assert.deepEqual([group[1], group[3]], ['Gemini 가족 공유', '30,000원']);
   assert.equal(own.more.find(x => x[0] === 'row' && x[5])[3], '30,000원');
@@ -1234,11 +1234,11 @@ test('manage room: an unread account line says why, with its last good value whe
   const m = manageRoom(snap(rows), st(), NOW);
   const line = id => m.rows.find(r => r.key === 'a:' + id);
   const say = id => line(id).more.find(x => x[0] === 'say')[1];
-  assert.equal(line('pf').mid, '형식 변경 · 마지막 42% 남음');
-  assert.equal(line('pn').mid, '형식 변경 · 앱 업데이트 필요');
-  assert.equal(line('bz').mid, '작업 중 · 마지막 42% 남음');
+  assert.equal(line('pf').mid, '형식 변경, 마지막 42% 남음');
+  assert.equal(line('pn').mid, '형식 변경, 앱 업데이트 필요');
+  assert.equal(line('bz').mid, '작업 중, 마지막 42% 남음');
   assert.equal(line('bn').mid, '다른 작업 중');
-  assert.equal(line('er').mid, '읽지 못함 · 마지막 42% 남음');
+  assert.equal(line('er').mid, '읽지 못함, 마지막 42% 남음');
   assert.equal(line('en').mid, '읽지 못했습니다');
   assert.equal(say('pf'), 'Claude pf 계정은 로그인은 유지되어 있지만 Claude Code 사용량 형식을 읽지 못했습니다. 마지막 확인 값(42% 남음)을 보입니다.');
   assert.equal(say('pn'), 'Claude pn 계정은 로그인은 유지되어 있지만 Claude Code 사용량 형식을 읽지 못했습니다.');

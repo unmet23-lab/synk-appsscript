@@ -1,5 +1,5 @@
 /* 솔리오 「내 가게」 판의 장면과 그리기(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4-2절).
-   왼쪽 차례와 오른쪽 요약 한 장이다. 내 가게 정보(정본)에 적힌 글을 네 묶음으로 보이고, 솔리오가 그것으로 모은 자료, 일하는 순서, AI 심사를 잇는다.
+   왼쪽 차례와 오른쪽 요약 한 장이다. 내 가게 정보(정본)에 적힌 글을 네 묶음으로 보이고, 가게 업무와 가게 돈, 솔리오가 그 정보로 모은 자료, AI 심사를 잇는다.
    내 가게 정보는 여기서 고치지 않는다. 「고치기」는 내 가게 정보 방의 그 칸을, 나머지는 지금 있는 방과 창을 연다.
    솔리오가 정해진 때에 스스로 하는 일만 그 자리에서 켜고 끄고 바꾼다(구역의 form, solio-bots-model.mjs).
    buildShop은 DOM이 없는 장면이고, createShopView는 그리기와 누름만 맡는다. 화면 글에는 가운뎃점, 줄표를 쓰지 않는다 */
@@ -8,7 +8,6 @@ import { COLLECT_ROWS, collectItems, collectHidden } from './solio-collect-model
 import { bizplanTodoItems } from './office-bizplan-model.mjs';
 import { clockWords } from './solio-today-schedule.mjs';
 import { SETUP_LABEL } from './solio-places.mjs';
-import { KIND_LABELS } from './solio-ops-panel.mjs';
 import { botSection, BOT_TEXT } from './solio-bots-model.mjs';
 import { planCardNode } from './solio-plan-view.mjs';
 import { callsSection } from './solio-calls-model.mjs';
@@ -24,22 +23,24 @@ export const SHOP_INFO = Object.freeze([
   Object.freeze({ key: 'price', title: '상품과 가격', fields: Object.freeze(['essence.products', 'essence.pricing', 'essence.differentiators', 'essence.proof']) }),
   Object.freeze({ key: 'brand', title: '브랜드', fields: Object.freeze(['taste.brandMood', 'taste.voiceTone', 'taste.visualKeywords', 'taste.avoidStyle', 'taste.avoidColors', 'taste.referenceNotes']) }),
 ]);
-/* 왼쪽 차례의 두 묶음과 아래의 「더 손보기」 */
+/* 왼쪽 차례의 세 묶음과 아래의 「더 손보기」. 날마다 하는 일이 맨 위다 */
 export const SHOP_GROUPS = Object.freeze([
+  Object.freeze({ title: '가게 일', keys: Object.freeze(['order', 'money']) }),
   Object.freeze({ title: '내 가게 정보', keys: Object.freeze(['work', 'guest', 'price', 'brand']) }),
-  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'calls', 'plan', 'hand', 'order', 'review']) }),
+  Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'calls', 'plan', 'hand', 'review']) }),
 ]);
 export const SHOP_TEXT = Object.freeze({
-  l1: '솔리오는 이 정보를 보고', l2: '점검하고 모읍니다.',
+  l1: '가게 일은 여기서 하고,', l2: '정보는 한 번만 적습니다.',
   fix: '고치기', write: '적기', open: '열기', look: '보기',
   blank: '아직 적지 않았습니다.', left: '아직 적지 않은 칸',
-  found: '모은 자료', order: '일하는 순서', review: 'AI 심사', more: '더 손보기',
+  found: '모은 자료', order: '가게 업무', review: 'AI 심사', more: '더 손보기',
   loading: '내 가게 정보를 불러오는 중입니다.', failed: '내 가게 정보를 불러오지 못했습니다.', retry: '다시 불러오기',
   foundOff: '꺼져 있습니다. 켜면 내 가게 정보로 지원사업과 공모전, 경쟁사 소식을 알아서 모읍니다.',
   foundWait: '모은 자료를 읽는 중입니다.', foundFail: '모은 자료를 읽지 못했습니다.', none: '아직 없음', off: '쉬는 중',
-  orderNone: '아직 저장한 순서가 없습니다. 문의, 견적, 정산과 주문 자료를 내 순서대로 묶어 둘 수 있습니다.',
+  orderNone: '손님이 보낸 글을 붙여 넣으면 견적부터 받은 돈, 건네는 날까지 한 건으로 이어집니다.', orderNew: '새 견적', orderOpen: '진행 중인 주문',
   orderFolder: '업무 폴더', orderLinked: '연결됨', orderUnlinked: '아직 연결하지 않음',
-  orderWait: '일하는 순서를 읽는 중입니다.', orderFail: '일하는 순서를 읽지 못했습니다.',
+  orderWait: '가게 업무를 읽는 중입니다.', orderFail: '가게 업무를 읽지 못했습니다.', orderMail: '메일로 온 문의', orderMailSay: '견적 비서가 답장 초안을 만듭니다.', estimate: '견적 비서',
+  money: '가게 돈', moneyNone: '이번 달 매출과 받을 돈, 지출을 한 화면에서 맞춥니다.', revenue: '매출 관리',
   reviewNone: '계획서를 넣으면 AI 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.',
   reviewBusy: '지금 심사하고 있습니다.', reviewFail: '지난 심사는 결과를 내지 못했습니다.', reviewRead: '계획서를 읽어 두었습니다. 아직 심사는 받지 않았습니다.',
   reviewClean: '더 고칠 곳이 없습니다.', reviewWait: '심사 기록을 읽는 중입니다.', reviewLost: '심사 기록을 읽지 못했습니다.',
@@ -89,16 +90,20 @@ function foundSection(collect, now) {
     rows: rows.map(({ r, e, n }) => ({ k: r.feature, label: r.name, ...(n ? { count: n } : { text: e?.state === 'blocked' || e?.state === 'off' ? SHOP_TEXT.off : SHOP_TEXT.none, dim: true }) })) };
 }
 
-/* ops: { data: 사업 점검 판, state: 'none' | 'loading' | 'failed' | 'ready' } */
+/* ops: { data: 가게 업무의 판, state: 'none' | 'loading' | 'failed' | 'ready', mail: 견적 비서를 열 수 있나 }. 새 견적은 날마다 쓰는 일이라 열기와 나란히 둔다 */
 function orderSection(ops) {
   if (!ops || ops.state === 'none') return null;
-  const base = { key: 'order', title: SHOP_TEXT.order, rows: [], say: '', act: { label: SHOP_TEXT.open, arg: 'ops', name: `${SHOP_TEXT.order} ${SHOP_TEXT.open}` } };
+  // 견적 비서는 가게 업무의 판과 따로 열린다. 판을 읽지 못한 날에도 여는 줄은 남긴다
+  const mail = ops.mail ? [{ k: 'mail', label: SHOP_TEXT.orderMail, text: SHOP_TEXT.orderMailSay, dim: true, go: { label: SHOP_TEXT.open, arg: 'estimate', name: `${SHOP_TEXT.estimate} ${SHOP_TEXT.open}` } }] : [];
+  const base = { key: 'order', title: SHOP_TEXT.order, rows: mail, say: '', act: { label: SHOP_TEXT.open, arg: 'work', name: `${SHOP_TEXT.order} ${SHOP_TEXT.open}` }, also: { label: SHOP_TEXT.orderNew, arg: 'work:new', name: SHOP_TEXT.orderNew } };
   if (!isObj(ops.data)) return { ...base, say: ops.state === 'failed' ? SHOP_TEXT.orderFail : SHOP_TEXT.orderWait };
-  const recipes = (Array.isArray(ops.data.recipes) ? ops.data.recipes : []).filter(r => isObj(r) && str(r.name).trim()).slice(0, 8);
-  const folder = { k: 'folder', label: SHOP_TEXT.orderFolder, text: str(ops.data.source).trim() ? SHOP_TEXT.orderLinked : SHOP_TEXT.orderUnlinked, dim: true };
-  return { ...base, say: recipes.length ? '' : SHOP_TEXT.orderNone,
-    rows: [...recipes.map((r, i) => ({ k: 'recipe:' + i, label: cleanUi(r.name).slice(0, 40), text: (Array.isArray(r.kinds) ? r.kinds : []).map(k => KIND_LABELS[k]).filter(Boolean).join(', '), dim: true })), folder] };
+  const open = Number.isSafeInteger(ops.data.orders) && ops.data.orders > 0 ? ops.data.orders : 0, linked = !!str(ops.data.source).trim();
+  return { ...base, say: open ? '' : SHOP_TEXT.orderNone,
+    rows: [...(open ? [{ k: 'open', label: SHOP_TEXT.orderOpen, text: `${open}건` }] : []), ...mail, { k: 'folder', label: SHOP_TEXT.orderFolder, text: linked ? SHOP_TEXT.orderLinked : SHOP_TEXT.orderUnlinked, dim: true }] };
 }
+
+/* 가게 돈: 매출 관리 창을 연다. 이 계정에서 그 창을 열 수 없으면 서지 않는다 */
+const moneySection = revenue => (revenue ? { key: 'money', title: SHOP_TEXT.money, rows: [], say: SHOP_TEXT.moneyNone, act: { label: SHOP_TEXT.open, arg: 'revenue', name: `${SHOP_TEXT.revenue} ${SHOP_TEXT.open}` } } : null);
 
 /* bizplan: 사업계획서 판(main의 solioBizplan.snapshot). 마지막 심사가 언제였고 남은 일이 몇 가지인지 한 줄로 말한다 */
 function reviewSection(bizplan, now) {
@@ -119,7 +124,7 @@ function reviewSection(bizplan, now) {
   return { ...base, say: read ? SHOP_TEXT.reviewRead : SHOP_TEXT.reviewNone };
 }
 
-/* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, calls: { snap, form }(개발판의 전화 문의), can: { motif, export } 두 창을 열 수 있나 */
+/* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, calls: { snap, form }(개발판의 전화 문의), can: { motif, export, revenue } 세 창을 열 수 있나 */
 export function buildShop({ canon = null, collect = null, bots = null, calls = null, ops = null, bizplan = null, plan = null, hand = null, reveal = null, can = {}, now = Date.now() } = {}) {
   const head = { l1: SHOP_TEXT.l1, l2: SHOP_TEXT.l2 };
   const doc = canon?.snap?.canon, known = isObj(doc);
@@ -127,8 +132,8 @@ export function buildShop({ canon = null, collect = null, bots = null, calls = n
   const info = state === 'ready' ? SHOP_INFO.map(s => infoSection(s, known ? doc : {})) : [];
   // plan: 요금제와 크레딧 구역(solio-plan-ctl.mjs가 지은 장면 그대로). 봇이 쓰는 양과 크레딧이라 봇 구역 바로 뒤에 둔다
   // hand: 맡기기 구역(solio-hand-ctl.mjs가 지은 장면 그대로). 충전한 크레딧으로 맡기는 일이라 요금제 구역 다음에 둔다
-  const secs = [...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null,
-    isObj(hand) && hand.key === 'hand' ? hand : null, orderSection(ops), reviewSection(bizplan, now)].filter(Boolean);
+  const secs = [orderSection(ops), moneySection(!!can.revenue), ...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null,
+    isObj(hand) && hand.key === 'hand' ? hand : null, reviewSection(bizplan, now)].filter(Boolean);
   const more = ['design-brand', 'design-refs', 'design-mcp', ...['motif', 'export'].filter(k => !!can[k])].map(key => ({ key, label: SETUP_LABEL[key], line: MORE_LINE[key] }));
   const has = new Set(secs.map(s => s.key));
   return {
@@ -161,7 +166,7 @@ function chev(doc) {
   return svg;
 }
 
-/* host: 스크롤하는 방. send(arg, values): 누른 것의 열쇠 하나('field:…', 'collect', 'ops', 'review', 'room:…', 'retry', 'bot:…').
+/* host: 스크롤하는 방. send(arg, values): 누른 것의 열쇠 하나('field:…', 'collect', 'work', 'work:new', 'estimate', 'revenue', 'review', 'room:…', 'retry', 'bot:…').
    그 자리에서 고르는 칸이 있는 구역의 단추면 그 칸에 적힌 글을 함께 보낸다 */
 export function createShopView(host, send, doc, { reduced = () => false } = {}) {
   if (!host || !doc) return { render() {}, clear() {}, target() { return null; }, dispose() {} };
@@ -233,7 +238,8 @@ export function createShopView(host, send, doc, { reduced = () => false } = {}) 
     if (s.note) h.append(doc.createTextNode(' '), mk(doc, 'small', '', s.note));
     const top = mk(doc, 'div', 'sh-top');
     top.append(h);
-    if (s.act) top.append(button('sh-act', s.act.label, s.act.arg, s.act.name));
+    const acts = [s.also, s.act].filter(Boolean).map(a => button('sh-act', a.label, a.arg, a.name));
+    if (acts.length > 1) { const box = mk(doc, 'div', 'sh-acts'); box.append(...acts); top.append(box); } else top.append(...acts);
     sec.append(top);
     if (s.say) sec.append(mk(doc, 'p', 'sh-none', s.say));
     if (s.form) sec.append(formOf(s.form, s.title));

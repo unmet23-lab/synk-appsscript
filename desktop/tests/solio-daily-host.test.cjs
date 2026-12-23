@@ -5,6 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {createHash}=require('node:crypto');
 const {createOps}=require('../src/solio-ops-host.cjs');
 const service=require('../src/solio-studio-service.cjs');
+const {shopOf}=require('./fixtures/solio-work-shop.cjs');
 function reply(link){
   const data=link.split('#')[1],o=JSON.parse(Buffer.from(data,'base64url').toString());
   return '솔리오 조건 확인 '+o.id+' '+o.version+'판\n'+createHash('sha256').update(data).digest('hex').slice(0,32);
@@ -30,7 +31,7 @@ test('실제 가게와 회원, 저장 실패, 다른 탭의 이전 판, 이틀 �
     assert.ok(res.ok,res.message);revision=res.data.revision;
   };
   const run=async(cmd,value,old=revision)=>{
-    const r=await api.run({action:'studio',revision:old,payload:JSON.stringify({cmd,value})});
+    const r=await api.run({action:'studio',revision:old,payload:JSON.stringify({cmd,value,shop:await shopOf(api)})});
     if(r.ok)revision=r.revision;
     return r;
   };
@@ -71,7 +72,7 @@ test('실제 가게와 회원, 저장 실패, 다른 탭의 이전 판, 이틀 �
   clock=new Date(2026,11,24,10);
   await connect();
   const latest=(await save('open')).model;
-  assert.ok(latest.daily.brief.some(x=>x.text.includes('42,000원')));
+  assert.match((await api.snapshot()).data.cards.find(c=>c.id==='day-quiet-20261224').detail,/42,000원/);
   assert.equal(latest.daily.ledger.rows[0].code,'고객01');
   await save('accept',{...id,reply:reply(issued.response.link),approved:true});
   const previous=revision,deposit={op:'deposit',...id,amount:12000,due:'2026-12-27',approved:true};

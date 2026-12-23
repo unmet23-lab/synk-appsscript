@@ -13,7 +13,7 @@ import { officeScene, roomSrc, roomFace, viewOf, BOT_ORDER, PAL, OFFICE_TEXT as 
 const NOW = Date.parse('2026-12-19T14:00:00+09:00'), HOUR = 36e5, MARK = '비밀목록';
 const GUARD = { on: true, time: '23:00', lv: 0, next: NOW + 9 * HOUR, last: NOW - 15 * HOUR };
 const GRANT = { ok: true, known: true, open: true, on: true, level: 2, top: 2, lastAt: new Date(NOW - 60e3).toISOString(), next: new Date(NOW + HOUR).toISOString() };
-const tally = (n = {}) => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: n[b] || 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { listed: Object.values(n).reduce((a, b) => a + b, 0), fine: 2 }, failedSrc: [] });
+const tally = (n = {}) => ({ bots: Object.fromEntries(BOT_ORDER.map(b => [b, { m: n[b] || 0, k: 0, miss: 0, failed: 0, ids: [] }])), total: { now: Object.values(n).reduce((a, b) => a + b, 0), fine: 2 }, failedSrc: [] });
 const DEV = { bots: Object.fromEntries(BOT_ORDER.map(b => [b, { job: `${MARK} 소개`, reads: [MARK], sees: MARK, lv: [MARK, MARK, MARK], caps: [{ name: MARK, when: MARK, where: MARK }] }])) };
 const scene = (ui = {}, n = { guest: 1, guard: 2 }, dev = null) => officeScene({ tally: tally(n), guard: GUARD, grant: GRANT, dev, ui: { view: 'room', ...ui }, now: NOW, tz: -540 });
 function mount() {
