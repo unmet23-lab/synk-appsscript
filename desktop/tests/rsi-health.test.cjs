@@ -1049,7 +1049,8 @@ test('a real revert that hangs past its time is killed, then 되돌리기확인 
 
 test('the five IPC channels sit behind the sender check and reach the service only for the signed-in platform account', async () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
-  assert.match(main, /const \{createRsiHealth,sameLoginCall:rsiSameLoginCall\}=require\('\.\/rsi-health\.cjs'\);/);
+  assert.ok(main.split(/\r?\n/).includes("const createRsiHealth=(...args)=>require('./rsi-health.cjs').createRsiHealth(...args);"));
+  assert.ok(main.split(/\r?\n/).includes("const rsiSameLoginCall=(...args)=>require('./rsi-health.cjs').sameLoginCall(...args);"));
   const handlers = main.slice(main.indexOf('const handlers={'), main.indexOf('for(const [channel,handler]of Object.entries(handlers))'));
   const channels = {
     'synk:rsi-health-snapshot': "()=>rsiHealthCall((service,account)=>service.snapshot(account))",

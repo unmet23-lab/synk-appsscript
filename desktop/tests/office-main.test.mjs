@@ -56,7 +56,8 @@ const CHOSEN = path.join(os.tmpdir(), 'office-main-chosen');
 const ADDED = path.join(os.tmpdir(), 'Office-Main-Added');
 
 test('every synk:office-* channel is in handlers, on one line, and goes through officeCall behind the sender check', () => {
-  assert.match(main, /^const \{createOffice,loadOfficeModel\}=require\('\.\/office\.cjs'\);$/m);
+  assert.ok(main.split(/\r?\n/).includes("const createOffice=(...args)=>require('./office.cjs').createOffice(...args);"));
+  assert.ok(main.split(/\r?\n/).includes("const loadOfficeModel=(...args)=>require('./office.cjs').loadOfficeModel(...args);"));
   const start = lines.findIndex(l => l.trim() === 'const handlers={');
   const end = lines.findIndex((l, i) => i > start && l === '  };');
   assert.ok(start > 0 && end > start, 'the handlers object is found');

@@ -323,7 +323,7 @@ test('the fixed sample of summary version 1 is read whole', () => {
 // 방문자 분석의 같은 시험(site-visits.test.mjs)처럼 main.cjs의 한 줄 함수를 떼어 돌린다
 test('the IPC channel is registered behind the sender check and asks only for the signed-in platform account', () => {
   const main = fs.readFileSync(new URL('../src/main.cjs', import.meta.url), 'utf8');
-  assert.match(main, /const \{createSnsHealth\}=require\('\.\/sns-health\.cjs'\);/);
+  assert.ok(main.split(/\r?\n/).includes("const createSnsHealth=(...args)=>require('./sns-health.cjs').createSnsHealth(...args);"));
   assert.match(main, /'synk:sns-health-snapshot':\(\)=>snsHealthCall\(\),/);
   const handlers = main.slice(main.indexOf('const handlers={'), main.indexOf('for(const [channel,handler]of Object.entries(handlers))'));
   assert.ok(handlers.includes("'synk:sns-health-snapshot'"), 'the channel sits in the handler table that the sender check guards');

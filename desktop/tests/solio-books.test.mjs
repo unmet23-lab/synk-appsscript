@@ -398,7 +398,7 @@ test('다리(preload)는 네 가지만 얼려 건네고, 정해진 칸만 다시
   assert.equal((await bridge.openFolder(42, { account: ALICE })).code, 'VALUE');
   assert.equal(sent.length, 8);
   const main = source('src/main.cjs').replace(/\r\n/g, '\n');
-  assert.match(main, /const \{createSolioBooks\}=require\('\.\/solio-books\.cjs'\);/);
+  assert.ok(main.split(/\r?\n/).includes("const createSolioBooks=(...args)=>require('./solio-books.cjs').createSolioBooks(...args);"));
   assert.match(main, /'synk:solio-books-snapshot':\(\)=>solioBooksCall\(service=>service\.snapshot\(\)\)/);
   assert.match(main, /'synk:solio-books-order':input=>solioBooksCall\(service=>service\.createOrder\(input\)\)/);
   assert.match(main, /'synk:solio-books-claim':input=>solioBooksCall\(service=>service\.claimOrder\(input\)\)/);
