@@ -40,7 +40,9 @@ jobs:
     # Private hosted CI is opt-in, after verifying the account's spending stop.
     if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on' }}
     runs-on: ${{ (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') && 'ubuntu-24.04' || fromJSON('["self-hosted","linux"]') }}
-    timeout-minutes: 30
+    # 다 도는 데 24~33분이 걸려 30분 한도에서는 하루 다섯 번 끊겼다(12-23). GitHub는 한도에 끊긴 run을 실패가 아니라 취소로 적어 깨진 시험이
+    # 묻히므로 넉넉히 둔다. 그래도 끊기면 tools/ci빨간불.js가 보통 취소와 가려 알린다.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: SYNK-appsscript
