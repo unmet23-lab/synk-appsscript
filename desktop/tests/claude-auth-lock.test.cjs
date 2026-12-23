@@ -12,6 +12,7 @@ const {
   normalizeAccountDir, accountKeyOf, defaultDbPath, getProcStartsAsync, acquireAuthLock, acquireActiveSession,
   withAuthLock, withActiveSession, readClaudeCredentials, createEphemeralClaudeDir, sweepEphemeralClaudeDirs,
 } = require('../src/claude-auth-lock.cjs');
+const { loadWatch } = require('../../tests/_부하판정.cjs');
 
 // Electron의 재귀 삭제가 Windows 정션에서 UNKNOWN으로 실패해도 링크 대상은 따라가지 않는다.
 function removeTestTree(file) {
@@ -41,6 +42,27 @@ function setup(t) {
   };
   const row = table => sql(db => db.prepare('SELECT * FROM ' + table).get());
   return { root, folder, dbPath, sql, row };
+}
+
+/** 끝나지 않을 일을 기다리는지만 가른다. 15초는 속도 목표가 아니라 멈춘 시험을 끝내는 한도다. */
+async function soon(work, message) {
+  const stop = new AbortController();
+  try {
+    return await Promise.race([work, delay(15_000, undefined, { signal: stop.signal }).then(() => assert.fail(message))]);
+  } finally { stop.abort(); }
+}
+
+// 제품은 시작 시각 조회를 이 시간에 끊고 빈손으로 이어 간다. 리눅스는 /proc을 읽어 시한이 없다.
+const LOOKUP_LIMIT = { win32: 10_000, linux: Infinity }[process.platform] ?? 5_000;
+
+/** 바쁜 PC에서 진짜 조회가 시한을 넘겨 빈손으로 온 것만 세 번까지, until 전에만 다시 한다. 시한 전에 온 틀린 답은 늦음이 아니므로 바로 돌려준다. */
+async function looked(until, work, found) {
+  for (let turn = 1; ; turn++) {
+    const begin = performance.now();
+    const value = await work();
+    const late = !found(value) && performance.now() - begin > LOOKUP_LIMIT - 50;
+    if (!late || turn === 3 || performance.now() > until) return { value, late };
+  }
 }
 
 test('정규 경로와 정션은 같은 계정이고 accounts 밖은 계정 전용 DB를 쓴다', t => {
@@ -220,62 +242,112 @@ test('절전 복귀 후에도 생존 PID의 장기 세션은 유지하고 사망
 
 test('시작 시각 조회를 기다리지 않고 세션을 얻고 실제값을 채운 뒤에만 PID 재사용을 감지한다', async t => {
   const { folder, row, sql } = setup(t);
+  // 조회는 세션을 얻은 뒤에야 끝난다. 획득이 조회를 기다리면 PC가 빠르든 느리든 끝나지 않아 깨진다.
+  // 50ms 목표는 따로 재고 한가할 때만 판정한다. 바쁜 기계에서는 기다리지 않아도 넘는다(12-23 GitHub 110ms, PC 181ms).
+  let answer;
+  const answered = new Promise(resolve => { answer = resolve; });
   const lookup = async pids => {
-    await delay(150);
+    await answered;
     return new Map(pids.map(pid => [pid, 'os-real-ticks']));
   };
+  const watch = loadWatch();
   const begin = performance.now();
-  const session = await acquireActiveSession(folder, { getProcStartsAsync: lookup });
-  const elapsed = performance.now() - begin;
-  assert.ok(session.ok);
+  const acquiring = acquireActiveSession(folder, { getProcStartsAsync: lookup });
+  let elapsed;
   try {
-    assert.ok(elapsed < 50, `세션 획득 ${elapsed}ms`);
+    const session = await soon(acquiring, '세션 획득이 시작 시각 조회를 기다린다');
+    elapsed = performance.now() - begin;
+    if (elapsed >= 50) watch.missed();
+    assert.ok(session.ok);
     assert.equal(row('active_sessions').proc_start, null);
     const contender = { timeoutMs: 0, isPidAlive: () => true, getProcStart: () => 'other-ticks' };
     assert.equal((await acquireAuthLock(folder, contender)).reason, 'busy');
-    await delay(150);
-    assert.equal(row('active_sessions').proc_start, 'os-real-ticks');
+    answer();
+    await t.waitFor(() => assert.equal(row('active_sessions').proc_start, 'os-real-ticks'), { timeout: 12_000 });
     sql(db => db.prepare('UPDATE active_sessions SET pid = ?').run(process.ppid));
     assert.equal(await withAuthLock(folder, contender, () => 'acquired'), 'acquired');
     assert.equal(row('active_sessions'), undefined);
-  } finally { await session.release(); }
+  } finally {
+    answer();
+    await (await acquiring).release();
+  }
+  if (elapsed >= 50 && watch.skipIfLoaded(t, '세션 획득 50ms 목표')) return;
+  assert.ok(elapsed < 50, `세션 획득 ${elapsed}ms`);
 });
 
 test('마지막 보유자가 반납하면 10초짜리 시작 시각 조회를 즉시 취소한다', async t => {
   const { folder, row } = setup(t);
   const signals = [];
+  let finish;
+  const finished = new Promise(resolve => { finish = resolve; });
   const options = {
     exclusive: false,
     getProcStartsAsync: async (pids, { signal }) => {
       signals.push(signal);
-      await delay(10_000, undefined, { signal });
-      return new Map([[process.pid, 'late-ticks']]);
+      // 스스로는 끝나지 않는다. 반납이 조회를 취소하지 않고 기다리면 PC 속도와 상관없이 깨진다.
+      await new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        finished.then(resolve);
+      });
     },
   };
-  const first = await acquireActiveSession(folder, options);
-  const last = await acquireActiveSession(folder, options);
+  const held = [];
+  let watch, elapsed;
+  const acquire = () => {
+    held.push(acquireActiveSession(folder, options));
+    return soon(held.at(-1), '세션 획득이 시작 시각 조회를 기다린다');
+  };
   try {
+    const first = await acquire();
+    const last = await acquire();
     assert.equal(signals.length, 1);
     await first.release();
     assert.equal(signals[0].aborted, false);
+    watch = loadWatch();
     const begin = performance.now();
     const released = last.release();
     assert.equal(signals[0].aborted, true);
-    await released;
-    const elapsed = performance.now() - begin;
-    assert.ok(elapsed < 100, `세션 반납 ${elapsed}ms`);
+    await soon(released, '세션 반납이 시작 시각 조회를 기다린다');
+    elapsed = performance.now() - begin;
+    if (elapsed >= 100) watch.missed();
     assert.equal(row('active_sessions'), undefined);
-  } finally { await Promise.all([first.release(), last.release()]); }
+  } finally {
+    finish();
+    await Promise.all(held.map(async session => (await session).release()));
+  }
+  if (elapsed >= 100 && watch.skipIfLoaded(t, '세션 반납 100ms 목표')) return;
+  assert.ok(elapsed < 100, `세션 반납 ${elapsed}ms`);
 });
 
 test('다른 PID의 시작 시각을 쓰기 잠금 밖에서 조회하고 절전 후에도 일치하면 유지하고 재사용만 회수한다', async t => {
   const { folder, row, sql } = setup(t);
+  const watch = loadWatch();
+  // 관문은 시험 하나를 120초에 끊으므로 다시 하기는 1분 안에서만 한다.
+  const until = performance.now() + 60_000;
+  const tooLate = result => result.late && watch.skipIfLoaded(t, '시작 시각 조회 시한');
   const pid = process.ppid;
-  const starts = await getProcStartsAsync([pid, process.pid, pid]);
+  const both = await looked(until, () => getProcStartsAsync([pid, process.pid, pid]), map => map.has(pid) && map.has(process.pid));
+  if (tooLate(both)) return;
+  const starts = both.value;
   assert.ok(starts.has(pid) && starts.has(process.pid));
-  const session = await acquireActiveSession(folder);
+  let session, turns = 0, unfilled = 0;
   try {
-    await t.waitFor(() => assert.equal(row('active_sessions').proc_start, starts.get(process.pid)), { timeout: 12_000 });
+    const own = await looked(until, async () => {
+      turns += 1;
+      await session?.release();
+      session = await acquireActiveSession(folder);
+      const start = () => row('active_sessions').proc_start;
+      for (const end = performance.now() + 12_000; start() == null && performance.now() < end;) await delay(50);
+      if (start() == null) {
+        const begin = performance.now();
+        const again = await getProcStartsAsync([process.pid]);
+        if (again.has(process.pid) && performance.now() - begin < LOOKUP_LIMIT / 2) unfilled += 1;
+      }
+      return start();
+    }, start => start != null);
+    // 바로 물으면 금방 답하는데도 할 때마다 비어 있으면 조회가 늦은 것이 아니라 제품이 채우지 않은 것이다.
+    if (unfilled < turns && tooLate(own)) return;
+    assert.equal(own.value, starts.get(process.pid));
     sql(db => db.prepare('UPDATE active_sessions SET pid = ?, proc_start = ?, expires_at = 0').run(pid, starts.get(pid)));
     const check = async pids => {
       assert.deepEqual(pids, [pid]);
@@ -287,9 +359,11 @@ test('다른 PID의 시작 시각을 쓰기 잠금 밖에서 조회하고 절전
     assert.equal((await acquireAuthLock(folder, { getProcStartsAsync: async () => new Map() })).reason, 'busy');
     assert.equal(row('active_sessions').session_id, session.sessionId);
     sql(db => db.exec("UPDATE active_sessions SET proc_start = 'previous'"));
-    assert.equal(await withAuthLock(folder, { timeoutMs: 0 }, () => 'acquired'), 'acquired');
+    const taken = await looked(until, () => withAuthLock(folder, { timeoutMs: 0 }, () => 'acquired'), value => value === 'acquired');
+    if (tooLate(taken)) return;
+    assert.equal(taken.value, 'acquired');
     assert.equal(row('active_sessions'), undefined);
-  } finally { await session.release(); }
+  } finally { await session?.release(); }
 });
 
 test('단기 락 누수와 타 호스트 유예 경계에서만 회수하며 옛 소유자는 새 행을 지우지 못한다', async t => {
