@@ -10,7 +10,7 @@ const {
   BRAND, PROTOCOLS, BREATH_COPY, STAGE_COPY, UI_COPY, UX_COPY,
   LAYER_KEYS, LAYER_META, INTENSITY_LEVELS, NSDR_GUIDES, RATING_LABELS,
   getProtocol, getCurrentNsdrGuide,
-  evaluateBreathState, cosineEase,
+  evaluateBreathState, breathPlan, cosineEase,
   createSoundEngine, generateLoopChannel, makeSoftLimiterCurve, padVoices, createRng, generateNoise,
   LIMITER_THRESHOLD, BINAURAL_ON_GAIN, BINAURAL_OFF_GAIN,
   createCalmStorage, STORAGE_KEY, toLocalDateKey,
@@ -181,21 +181,46 @@ test('사운드 정본 규칙: 금지 노드와 파형이 소스에 없다', () 
 });
 
 // ---------------------------------------------------------------- 2. breath-math
-test('reset-3stage 단계 경계', () => {
+// 176초는 숨 열여덟 번(9초 네 번, 10초 열네 번)이 꼭 맞게 들어가 숨이 늘어나지 않는 길이다
+const EXACT = 176;
+
+test('reset-3stage 단계 경계: 20%와 85%에 가장 가까운 숨의 끝', () => {
   const r = P('reset');
-  assert.equal(evaluateBreathState(r, 0, 180).stageId, 'cyclic-sigh');
-  assert.equal(evaluateBreathState(r, 35.9, 180).stageId, 'cyclic-sigh');
-  assert.equal(evaluateBreathState(r, 36, 180).stageId, 'resonance-0.1hz');
-  assert.equal(evaluateBreathState(r, 152.9, 180).stageId, 'resonance-0.1hz');
-  assert.equal(evaluateBreathState(r, 153, 180).stageId, 'gentle-return');
-  const s = evaluateBreathState(r, 0, 180);
+  assert.equal(evaluateBreathState(r, 0, EXACT).stageId, 'cyclic-sigh');
+  assert.equal(evaluateBreathState(r, 35.9, EXACT).stageId, 'cyclic-sigh');
+  assert.equal(evaluateBreathState(r, 36, EXACT).stageId, 'resonance-0.1hz');
+  assert.equal(evaluateBreathState(r, 145.9, EXACT).stageId, 'resonance-0.1hz');
+  assert.equal(evaluateBreathState(r, 146, EXACT).stageId, 'gentle-return');
+  const s = evaluateBreathState(r, 0, EXACT);
   assert.equal(s.stageLabel, '1단계 순환 한숨');
   assert.equal(s.cycleSec, 9);
+  for (const total of r.durationsSec) {
+    const { stretch, stages } = breathPlan(r.breathProfile, total);
+    const [, even, last] = stages.map((x) => x.from * stretch);
+    assert.ok(Math.abs(even - total * 0.2) <= 4.6 && Math.abs(last - total * 0.85) <= 5.2, `${total}초: ${even}, ${last}`);
+  }
+});
+
+test('reset-3stage 단계는 숨이 끝난 자리에서만 넘어가고 마지막 날숨과 함께 끝난다', () => {
+  const r = P('reset');
+  for (let total = 60; total <= 1200; total += 1) {
+    const { stretch, stages } = breathPlan(r.breathProfile, total);
+    assert.ok(stretch >= 1 && stages.length === 3 && stages[0].from === 0 && stages[1].from < stages[2].from, `${total}초`);
+    for (const end of [stages[1].from * stretch, stages[2].from * stretch, total]) {
+      const [before, after] = [evaluateBreathState(r, end - 0.02, total), evaluateBreathState(r, Math.min(total, end + 0.02), total)];
+      assert.equal(before.phaseName, 'exhale', `${total}초의 ${end}`);
+      assert.ok(before.breathValue < 0.001 && after.breathValue < 0.001, `${total}초의 ${end}`);
+    }
+  }
+  // 고를 수 있는 길이에서는 늘어난 것을 느낄 수 없다
+  for (const total of r.durationsSec) assert.ok(breathPlan(r.breathProfile, total).stretch < 1.025, `${total}초`);
+  assert.ok(close(evaluateBreathState(r, 1, 180).cycleSec, (9 * 180) / EXACT));
+  assert.deepEqual(breathPlan('steady-focus', 600), { stretch: 1, stages: [{ stageId: 'steady-focus', from: 0 }] });
 });
 
 test('순환 한숨 9초 주기 파형', () => {
   const r = P('reset');
-  const at = (t) => evaluateBreathState(r, t, 180);
+  const at = (t) => evaluateBreathState(r, t, EXACT);
   assert.equal(at(0).phaseName, 'inhale');
   assert.equal(at(0).breathValue, 0);
   assert.ok(close(at(1).breathValue, 0.37, 1e-9));
@@ -217,17 +242,17 @@ test('0.1Hz 공명: 정확히 10초 주기', () => {
   assert.ok(close(evaluateBreathState(P('recover'), 5, 900).breathValue, 1));
   assert.ok(close(evaluateBreathState(P('recover'), 2.5, 900).breathValue, 0.5));
   // reset 중반은 단계 시작부터 들숨
-  const mid = evaluateBreathState(P('reset'), 36, 180);
+  const mid = evaluateBreathState(P('reset'), 36, EXACT);
   assert.equal(mid.phaseName, 'inhale');
   assert.ok(close(mid.breathValue, 0));
   assert.equal(mid.cycleSec, 10);
 });
 
 test('gentle-return 4.5s+5.5s', () => {
-  const start = 180 * 0.85;
-  assert.equal(evaluateBreathState(P('reset'), start + 4.4, 180).phaseName, 'inhale');
-  assert.equal(evaluateBreathState(P('reset'), start + 4.5, 180).phaseName, 'exhale');
-  assert.equal(evaluateBreathState(P('reset'), start, 180).stageLabel, '3단계 맑게 마무리');
+  const start = 146;
+  assert.equal(evaluateBreathState(P('reset'), start + 4.4, EXACT).phaseName, 'inhale');
+  assert.equal(evaluateBreathState(P('reset'), start + 4.5, EXACT).phaseName, 'exhale');
+  assert.equal(evaluateBreathState(P('reset'), start, EXACT).stageLabel, '3단계 맑게 마무리');
 });
 
 test('steady-focus 12초 주기와 문구', () => {
@@ -294,8 +319,7 @@ test('호흡 값은 연속이며 0~1 범위', () => {
     for (let t = 0.05; t < p.defaultDurationSec; t += 0.05) {
       const v = evaluateBreathState(p, t, p.defaultDurationSec).breathValue;
       assert.ok(v >= 0 && v <= 1);
-      // reset 단계 전환 지점(날숨 중간에서 들숨 시작)은 사운드 엔진 스무딩이 흡수
-      if (p.id !== 'reset') assert.ok(Math.abs(v - prev) < 0.06, `${p.id} t=${t}`);
+      assert.ok(Math.abs(v - prev) < 0.06, `${p.id} t=${t}`);
       prev = v;
     }
   }
@@ -791,7 +815,7 @@ test('v2 프로토콜 감각 메타와 UX/NSDR/평점 정본', () => {
   assert.equal(Object.keys(RATING_LABELS).length, 5);
   assert.equal(UX_COPY.homePrompt, '지금 무엇이 필요할까요');
   for (const p of PROTOCOLS) {
-    assert.ok(p.cardFeeling && p.cardImage.startsWith('./assets/state-'));
+    assert.ok(p.cardFeeling);
     for (const k of LAYER_KEYS) assert.equal(typeof p.defaultLayers[k], 'number');
   }
 });

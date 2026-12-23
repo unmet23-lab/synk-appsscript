@@ -1,0 +1,252 @@
+/* SYNK Calm: 글꼴, 색, 그리고 어느 화면에나 나오는 부품
+ * 재료는 둘뿐이다. 흰 새틴은 만지는 것(구슬, 시작 단추, 고른 칸), 색 젤리는 값(숨의 양, 소리의 크기, 하루의 회복 시간).
+ * 나머지는 검정 바탕과 글이다. 테두리 상자, 그림자 카드, 번지는 빛은 쓰지 않는다. */
+@font-face {
+  font-family: 'SUIT Variable';
+  src: url('../assets/fonts/SUIT-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter Tight Var';
+  src: url('../assets/fonts/InterTight-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: #0a0a0a; overscroll-behavior: none; }
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+.calm {
+  --bg: #0a0a0a;
+  --ink: #fff;
+  --ink-2: rgba(255, 255, 255, 0.66);
+  --ink-3: rgba(255, 255, 255, 0.5);
+  --line: rgba(255, 255, 255, 0.13);
+  --satin: #f8f7f5;
+  --satin-ink: #0a0a0a;
+  --tone: #539c8b;
+  --kr: 'SUIT Variable', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  --num: 'Inter Tight Var', 'SUIT Variable', system-ui, sans-serif;
+
+  /* 무대가 알려 주는 자리(stage.mjs place). 글의 단위, 옆 여백, 젤리의 왼쪽 끝, 봉우리와 바닥, 세션에서 지금이 놓이는 가로 자리, 첫 화면과 세션의 구슬 */
+  --u: 100px;
+  --edge: 64px;
+  --jelly: 438px;
+  --crest: 126px;
+  --floor: 605px;
+  --now: 565px;
+  --ball: 104px;
+  --hand: 56px;
+  --bar: clamp(60px, calc(var(--u) * 0.96), 104px); /* 위 줄의 높이 */
+
+  --settle: linear(0, 0.0241 2.8%, 0.0827 5.6%, 0.1602 8.3%, 0.2459 11.1%, 0.3329 13.9%, 0.4168 16.7%, 0.495 19.4%, 0.5663 22.2%, 0.6299 25%, 0.6861 27.8%, 0.735 30.6%, 0.7773 33.3%, 0.8135 36.1%, 0.8444 38.9%, 0.8706 41.7%, 0.8926 44.4%, 0.9111 47.2%, 0.9266 50%, 0.9395 52.8%, 0.9503 55.6%, 0.9591 58.3%, 0.9665 61.1%, 0.9726 63.9%, 0.9776 66.7%, 0.9817 69.4%, 0.9851 72.2%, 0.9878 75%, 0.9901 77.8%, 0.992 80.6%, 0.9935 83.3%, 0.9947 86.1%, 0.9957 88.9%, 0.9965 91.7%, 0.9972 94.4%, 0.9977 97.2%, 1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip; /* 초점이 옮겨 가도 판이 옆으로 밀리지 않는다 */
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); /* 자리는 모두 띄워 놓으므로 밀리지 않는다. 무대가 노치의 크기를 여기서 읽는다 */
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 16px/1.5 var(--kr);
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 켜진 스위치의 색. 그 장면 젤리의 가운데에서 읽은 값이다 */
+.calm[data-protocol="reset"] { --tone: #1e9bb2; }
+.calm[data-protocol="focus"] { --tone: #7895a8; }
+.calm[data-protocol="recover"] { --tone: #539c8b; }
+.calm[data-protocol="sleep"] { --tone: #a4778f; }
+
+/* 초기화는 세기를 0으로 둔다(:where). 아래 부품의 한 겹 규칙이 언제나 이긴다 */
+:where(.calm) *, :where(.calm) *::before, :where(.calm) *::after { box-sizing: border-box; }
+.calm [hidden] { display: none !important; }
+:where(.calm) :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; font-weight: inherit; }
+:where(.calm) ul { list-style: none; }
+:where(.calm) button { appearance: none; margin: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation; }
+:where(.calm) a { color: inherit; text-decoration: none; }
+.calm :focus { outline: none; }
+:where(.calm) svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; transition: opacity 500ms linear; }
+.calm.is-opening .stage { opacity: 0; }
+
+/* ------------------------------------------------------------------ 초점은 굵기로
+ * 고리나 판을 두르지 않고 같은 색의 글이 굵어진다. 굵어질 폭은 처음부터 잡아 두어 옆이 밀리지 않는다 */
+.calm [data-label] { display: inline-grid; justify-items: center; }
+.calm [data-label]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 800; }
+.calm :focus-visible > [data-label], .calm :focus-visible > .menu-label, .calm :focus-visible > .menu-text > .menu-label { font-weight: 800; }
+.calm .icon-btn:focus-visible svg { stroke-width: 3; }
+@media (forced-colors: active) { .calm :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; } }
+
+/* ------------------------------------------------------------------ 위 줄 */
+.top {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-t) + var(--bar));
+  padding: var(--safe-t) calc(var(--safe-r) + var(--edge)) 0 calc(var(--safe-l) + var(--edge));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.top-start, .top-end { display: flex; align-items: center; }
+.top-start { gap: 22px; }
+.top-end { gap: 6px; margin-right: -14px; }
+.brand { display: inline-flex; align-items: center; gap: 11px; }
+.brand-logo { display: block; height: 26px; width: auto; }
+.brand-calm { font: 300 21px/1 var(--num); letter-spacing: -0.035em; transform: translateY(-0.5px); }
+.quiet-link { display: inline-flex; align-items: center; gap: 2px; min-height: 48px; font-size: 14px; white-space: nowrap; color: var(--ink-2); transition: color 200ms linear; }
+.quiet-link svg { width: 17px; height: 17px; }
+.has-fine-pointer .quiet-link:hover { color: #fff; }
+.quiet-link:focus-visible { font-weight: 800; color: #fff; }
+.quiet-link:focus-visible svg { stroke-width: 3; }
+.icon-btn { width: 48px; height: 48px; display: grid; place-items: center; color: #fff; transition: opacity 200ms linear; }
+.text-btn { height: 48px; padding: 0 14px; font: 500 16px/1 var(--kr); letter-spacing: -0.02em; transition: opacity 200ms linear; }
+.has-fine-pointer .icon-btn:hover, .has-fine-pointer .text-btn:hover { opacity: 0.6; }
+#backToHomeBtn { margin-left: -14px; }
+#backToHomeBtn svg { width: 28px; height: 28px; }
+#previewToggle .mute { opacity: 0; }
+#previewToggle .wave { transition: opacity 180ms linear; }
+#previewToggle[aria-checked="false"] .wave { opacity: 0; }
+#previewToggle[aria-checked="false"] .mute { opacity: 1; }
+#previewToggle[aria-checked="false"] { color: var(--ink-2); }
+
+/* ------------------------------------------------------------------ 흰 단추
+ * 무대의 흰 구슬처럼 만지는 것은 희다. 입체는 구슬 하나로 넉넉해 단추에는 그늘도 테두리도 두지 않는다. 말랑함은 누를 때의 탄성이 말한다 */
+.satin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  height: 64px;
+  padding: 0 34px;
+  border-radius: 999px;
+  color: var(--satin-ink);
+  background: var(--satin);
+  font: 700 18px/1 var(--kr);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  will-change: transform;
+}
+.satin.small { height: 48px; padding: 0 20px; font-size: 15px; }
+.satin.wide { padding: 0 38px; }
+.quiet { height: 64px; padding: 0 20px; font: 600 17px/1 var(--kr); letter-spacing: -0.03em; color: #fff; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ 고르는 줄: 홈 하나에 흰 젤리 하나 */
+.jelly {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.jelly-thumb {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 0;
+  border-radius: 999px;
+  background: var(--satin);
+  opacity: 0;
+  will-change: transform, width;
+}
+.jelly-thumb.is-on { opacity: 1; }
+.jelly-btn { height: 44px; padding: 0 16px; font: 500 15px/1 var(--kr); letter-spacing: -0.03em; color: #fff; white-space: nowrap; transition: color 200ms linear; }
+.jelly-btn[data-on="true"] { color: var(--satin-ink); font-weight: 700; }
+.calm .jelly-btn[data-on="true"]:focus-visible > [data-label], .calm .jelly-btn > [data-label]::after { font-weight: 900; } /* 고른 칸은 이미 굵어서 초점이 서면 더 굵어진다 */
+
+/* ------------------------------------------------------------------ 켜고 끄기 */
+.switch { flex: none; position: relative; width: 52px; height: 32px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); transition: background 260ms linear; }
+.switch span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--satin);
+  transition: transform 460ms var(--settle), width 460ms var(--settle);
+}
+[aria-checked="true"] > .switch { background: var(--tone); }
+[aria-checked="true"] > .switch span { transform: translateX(20px); }
+button:active > .switch span { width: 29px; }
+[aria-checked="true"]:active > .switch span { transform: translateX(15px); }
+
+/* ------------------------------------------------------------------ 더보기 메뉴 */
+.menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--safe-t) + var(--bar) - 8px);
+  right: calc(var(--safe-r) + var(--edge));
+  width: max-content;
+  min-width: 216px;
+  max-width: min(340px, calc(100vw - 2 * var(--edge)));
+  max-height: calc(100% - var(--safe-t) - var(--safe-b) - var(--bar) - 4px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+  padding: 10px;
+  border-radius: 24px;
+  background: #1b1b1c;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.985);
+  transform-origin: 100% 0;
+  transition: opacity 180ms linear, transform 420ms var(--settle);
+  pointer-events: none;
+}
+.menu.is-open { opacity: 1; transform: none; pointer-events: auto; }
+.menu .jelly { margin: 2px 2px 8px; }
+.menu-item { width: 100%; min-height: 52px; padding: 11px 14px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-radius: 16px; text-align: left; font: 500 16px/1.35 var(--kr); transition: background 160ms linear; }
+.has-fine-pointer .menu-item:hover { background: rgba(255, 255, 255, 0.07); }
+.menu-text { display: grid; gap: 3px; }
+.menu-hint { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.menu-line { height: 1px; margin: 8px 14px; background: var(--line); }
+.menu-key { font: 500 13px/1 var(--num); color: var(--ink-3); }
+.calm:not(.has-fine-pointer) .menu-key, .calm:not(.can-fullscreen) .only-fullscreen { display: none; }
+
+@media (max-width: 860px) and (orientation: portrait), (max-width: 559px) {
+  .brand-logo { height: 22px; }
+  .brand-calm { font-size: 18px; }
+  .satin, .quiet { height: 60px; }
+}
+/* synk.im에서 들어온 손님의 돌아가는 길. 휴대폰에서는 세션의 돌아가기와 같은 화살표 하나로 맨 앞에 선다 */
+@media (max-width: 559px) {
+  .quiet-link { order: -1; width: 48px; margin: 0 -26px 0 -14px; justify-content: center; color: #fff; }
+  .quiet-link svg { width: 28px; height: 28px; }
+  .quiet-link span { display: none; }
+}
+/* 휴대폰에서는 세션 메뉴가 뒤의 글을 온전히 덮는다(가장자리로 글이 비어져 나오지 않게) */
+@media (max-width: 559px) { #moreMenu { left: 12px; right: 12px; width: auto; max-width: none; } }
+@media (orientation: landscape) and (max-height: 559px) and (min-width: 560px) {
+  .calm { --bar: 50px; }
+  .brand-logo { height: 22px; }
+  .brand-calm { font-size: 18px; }
+  .satin, .quiet { height: 50px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calm *, .calm *::before, .calm *::after { transition-duration: 1ms !important; }
+}

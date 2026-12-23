@@ -15,10 +15,44 @@
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg" />
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon-180.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./app.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/views.css" />
+  <link rel="stylesheet" href="./styles/sheets.css" />
+  <!-- 부르는 파일을 한꺼번에 받아 첫 화면이 빨리 선다. 실제로 부르는 파일과 같은지는 qa/verify-calm.mjs가 본다 -->
+  <link rel="modulepreload" href="./calm.mjs" />
+  <link rel="modulepreload" href="./core/breath-math.mjs" />
+  <link rel="modulepreload" href="./core/index.mjs" />
+  <link rel="modulepreload" href="./core/platform-bridge.mjs" />
+  <link rel="modulepreload" href="./core/protocols.mjs" />
+  <link rel="modulepreload" href="./core/session-engine.mjs" />
+  <link rel="modulepreload" href="./core/sound-engine.mjs" />
+  <link rel="modulepreload" href="./core/storage.mjs" />
+  <link rel="modulepreload" href="./sheets/records-sheet.mjs" />
+  <link rel="modulepreload" href="./sheets/science-sheet.mjs" />
+  <link rel="modulepreload" href="./sheets/sheets.mjs" />
+  <link rel="modulepreload" href="./sheets/sound-sheet.mjs" />
+  <link rel="modulepreload" href="./stage/art.mjs" />
+  <link rel="modulepreload" href="./stage/breath.mjs" />
+  <link rel="modulepreload" href="./stage/draw-size.mjs" />
+  <link rel="modulepreload" href="./stage/flat.mjs" />
+  <link rel="modulepreload" href="./stage/painter.mjs" />
+  <link rel="modulepreload" href="./stage/shader.mjs" />
+  <link rel="modulepreload" href="./stage/shape.mjs" />
+  <link rel="modulepreload" href="./stage/small.mjs" />
+  <link rel="modulepreload" href="./stage/springs.mjs" />
+  <link rel="modulepreload" href="./stage/stage.mjs" />
+  <link rel="modulepreload" href="./ui/dom.mjs" />
+  <link rel="modulepreload" href="./ui/handset.mjs" />
+  <link rel="modulepreload" href="./ui/jelly.mjs" />
+  <link rel="modulepreload" href="./ui/menu.mjs" />
+  <link rel="modulepreload" href="./ui/soft-motion.mjs" />
+  <link rel="modulepreload" href="./ui/touch.mjs" />
+  <link rel="modulepreload" href="./views/done-view.mjs" />
+  <link rel="modulepreload" href="./views/home-view.mjs" />
+  <link rel="modulepreload" href="./views/session-view.mjs" />
 </head>
 <body>
   <div id="app"></div>
-  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./main.mjs"></script>
 </body>
 </html>

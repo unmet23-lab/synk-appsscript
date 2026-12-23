@@ -1,0 +1,86 @@
+// SYNK Calm 모두 확인하기. 부르는 파일과 쓰지 않기로 한 것을 먼저 보고, 시험 토막들을 크롬 여럿에서 함께 돌린다(2분 안팎).
+//   node experiences/synk-calm/qa/verify-calm.mjs             모두
+//   node experiences/synk-calm/qa/verify-calm.mjs --빠르게     서른여섯 크기 훑기와 글의 밝기 재기를 뺀다
+// 그림과 토막마다의 기록은 .tmp/synk-calm-app-shots 에 남는다. 흠이 있으면 끝 코드 1
+// 숨 계산과 소리 엔진, 무대의 셈은 브라우저 없이 tests/synk-calm-core.test.mjs와 tests/synk-calm-stage.test.mjs가 본다
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const APP = path.resolve(HERE, '..');
+const OUT = path.resolve(HERE, '../../..', '.tmp', 'synk-calm-app-shots');
+mkdirSync(OUT, { recursive: true });
+const quick = process.argv.includes('--빠르게');
+const read = (rel) => readFileSync(path.join(APP, rel), 'utf8');
+
+let bad = 0;
+const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass ? '좋음' : '흠  '} [원천] ${name}${more ? ` (${more})` : ''}`); };
+
+// ---------------------------------------------------------------- 원천
+{
+  /** main.mjs에서 이어지는 모든 모듈 */
+  const graph = [];
+  (function walk(file) {
+    if (graph.includes(file)) return;
+    graph.push(file);
+    for (const m of read(file).matchAll(/^\s*(?:import|export)[^'"]*?from\s+'(\.[^']+)'/gm)) walk(path.posix.join(path.posix.dirname(file), m[1]));
+  })('main.mjs');
+  const html = read('index.html');
+  const sheets = [...html.matchAll(/rel="stylesheet" href="\.\/([^"]+)"/g)].map((m) => m[1]);
+  const css = sheets.map(read).join('\n');
+  const js = graph.map(read).join('\n');
+
+  const early = [...html.matchAll(/rel="modulepreload" href="\.\/([^"]+)"/g)].map((m) => m[1]);
+  const want = graph.filter((f) => f !== 'main.mjs');
+  ok('미리 받는 모듈이 실제로 부르는 모듈과 같다', early.length === want.length && want.every((f) => early.includes(f)), `${early.length} / ${want.length}`);
+  const own = ['core', 'stage', 'ui', 'views', 'sheets'].flatMap((d) => readdirSync(path.join(APP, d)).map((f) => `${d}/${f}`));
+  ok('부르지 않는 모듈이 남아 있지 않다', own.every((f) => graph.includes(f)), own.filter((f) => !graph.includes(f)).join());
+
+  const refs = new Set();
+  for (const m of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) refs.add(m[1]);
+  for (const m of css.matchAll(/url\(['"]?\.\.\/([^'")]+)/g)) refs.add(m[1]);
+  for (const m of read('manifest.webmanifest').matchAll(/"src"\s*:\s*"\.\/([^"]+)"/g)) refs.add(m[1]);
+  refs.add('assets/brand/synk-master-white.svg');
+  const scenes = ['reset', 'focus', 'recover', 'sleep'];
+  const art = ['ball', 'run-reset-a', 'run-reset-b', 'run-focus', 'run-recover', 'run-sleep', ...scenes.flatMap((s) => [`one-${s}`, `hill-${s}`, `bar-${s}`])].map((n) => `assets/jelly/${n}.webp`);
+  for (const f of art) refs.add(f);
+  const missing = [...refs].filter((f) => !existsSync(path.join(APP, f)));
+  ok('부르는 파일이 모두 있다', !missing.length, missing.join() || `${refs.size}개`);
+  const spare = ['assets', 'assets/brand', 'assets/fonts', 'assets/jelly'].flatMap((d) => readdirSync(path.join(APP, d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${d}/${f.name}`)).filter((f) => !refs.has(f));
+  ok('쓰지 않는 그림과 글꼴이 남아 있지 않다', !spare.length, spare.join());
+
+  ok('다른 곳의 글꼴이나 스크립트를 부르지 않는다', !/(?:src|href)="https?:/i.test(html) && !/url\(\s*['"]?https?:|@import/i.test(css) && !/import\s*\(?\s*['"]https?:/.test(js));
+  const banned = [['sawtooth', /sawtooth/], ['square 파형', /['"]square['"]/], ['압축기', /DynamicsCompressor/], ['bandpass', /bandpass/], ['528Hz', /\b528\b/], ['432Hz', /\b432\b/], ['솔페지오', /솔페지오/]];
+  const hits = banned.filter(([, re]) => re.test(js)).map(([n]) => n);
+  ok('쓰지 않기로 한 소리 설정이 없다', !hits.length, hits.join());
+  ok('주소 설명과 방문 측정 표시가 있고 찾기를 막지 않는다', /name="description" content="[^"]{30,}"/.test(html) && /synk-visit-scope" content="excluded"/.test(html) && !/noindex/.test(html));
+}
+
+// ---------------------------------------------------------------- 크롬에서
+const JOBS = [
+  ['hands', 'keys', 'sound'], ['hands', 'done', 'touch', 'reduce'], ['hands', 'notch', 'idle', 'slip'], ['hands', 'end', 'flat'], ['hands', 'broken', 'lost', 'late'],
+  ['hands', 'listen', 'guide'], ['hands', 'more', 'records', 'words'], ['ridge-words'],
+  ...(quick ? [] : [['layout', 'a'], ['layout', 'b'], ['layout', 'c'], ['layout', 'd'], ['contrast', 'pc'], ['contrast', 'm']]),
+];
+const run = (args) => new Promise((done) => {
+  const child = spawn(process.execPath, [path.join(HERE, 'harness.cjs'), ...args], { env: { ...process.env, OUT }, windowsHide: true });
+  let text = '';
+  child.stdout.on('data', (d) => { text += d; });
+  child.stderr.on('data', (d) => { text += d; });
+  child.on('close', (code) => {
+    writeFileSync(path.join(OUT, `${args.join('-')}.txt`), text);
+    const good = (text.match(/^좋음/gm) || []).length;
+    const flaws = text.split('\n').filter((l) => l.startsWith('흠'));
+    if (code || flaws.length || !good) { bad += Math.max(1, flaws.length); console.log(`흠   [${args.join(' ')}] 끝 코드 ${code}`); console.log((flaws.length ? flaws : text.split('\n').slice(-12)).map((l) => `     ${l.slice(0, 400)}`).join('\n')); } else console.log(`좋음 [${args.join(' ')}] ${good}가지`);
+    done(good);
+  });
+});
+const queue = [...JOBS];
+let good = 0;
+const lanes = Math.max(2, Math.min(5, Math.floor(os.cpus().length / 4))); // 그리는 횟수와 때를 재는 토막이 있어 너무 여럿을 함께 띄우지 않는다
+await Promise.all(Array.from({ length: lanes }, async () => { while (queue.length) { const n = await run(queue.shift()); good += n; } }));
+console.log(bad ? `\n흠 ${bad}` : `\n모두 좋음: 크롬에서 ${good}가지`);
+process.exit(bad ? 1 : 0);

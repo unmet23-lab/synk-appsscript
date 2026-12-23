@@ -1,6 +1,6 @@
 // SYNK Calm 정본 프로토콜과 확정 문구표. 문구는 한 글자도 바꾸지 않는다.
 // 문구는 효과나 치료를 단정하지 않는다. 앱 소개서 13쪽 「약속하지 않는 것」과 맞추고, 연구 요약에는 그 연구가 살핀 것만 적는다(2026-12-18).
-// 장면 이름은 cardTitle, 쓰는 때는 cardFeeling 한 칸씩만 둔다. 화면에 쓰지 않던 옛 칸(name, shortTag, situation)은 지웠다(2026-12-18 유호님 「여기서 정리」).
+// 장면 이름은 cardTitle, 쓰는 때는 cardFeeling 한 칸씩만 둔다. 화면에 쓰지 않던 옛 칸(name, shortTag, situation)은 2026-12-18에 지웠다.
 
 const deepFreeze = (obj) => {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
@@ -65,7 +65,6 @@ export const PROTOCOLS = deepFreeze([
     id: 'reset',
     cardTitle: '과열 식히기',
     cardFeeling: '머리가 뜨겁고 팽팽할 때',
-    cardImage: './assets/state-reset.webp',
     mechanism: '두 번 마시고 길게 내쉬는 숨부터 세 단계로 흐르며, 깊은 폭포 저음과 따뜻한 화음, 호흡 물결 소리를 들려줍니다.',
     scienceLine: '순환 한숨 + 0.1Hz 호흡 공명 + 8.5Hz 알파 변조',
     citations: [
@@ -86,7 +85,6 @@ export const PROTOCOLS = deepFreeze([
     id: 'focus',
     cardTitle: '초점 모으기',
     cardFeeling: '생각이 여러 갈래로 흩어질 때',
-    cardImage: './assets/state-focus.webp',
     mechanism: '5초 들숨과 7초 날숨을 안내하며, 높은 소리를 걸러 낸 저음 노이즈에 일정한 빠르기의 진폭 리듬을 얹어 들려줍니다.',
     scienceLine: '14Hz 베타 진폭 변조 + 브라운과 핑크 혼합 노이즈',
     citations: [
@@ -106,7 +104,6 @@ export const PROTOCOLS = deepFreeze([
     id: 'recover',
     cardTitle: '깊은 이완',
     cardFeeling: '눈과 머리가 묵직하게 지쳤을 때',
-    cardImage: './assets/state-recover.webp',
     mechanism: '5초 들숨과 5초 날숨에 맞춰 빗소리 결의 핑크 노이즈와 처마 위 빗소리, 새벽 숲 바람을 중심으로 들려줍니다.',
     scienceLine: '0.1Hz 호흡 공명 + 1/f 핑크 노이즈 + 6.5Hz 변조',
     citations: [
@@ -126,7 +123,6 @@ export const PROTOCOLS = deepFreeze([
     id: 'sleep',
     cardTitle: '밤의 전환',
     cardFeeling: '잠들기 전 뇌가 깨어 있을 때',
-    cardImage: './assets/state-sleep.webp',
     mechanism: '긴 날숨 리듬과 함께 소리의 속도와 밝기가 서서히 낮아지다가 마지막에 조용히 꺼집니다.',
     scienceLine: '4초 들숨과 7초 날숨 + 7Hz에서 2.5Hz 하강 변조',
     citations: [

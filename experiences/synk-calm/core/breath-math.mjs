@@ -12,6 +12,7 @@ export const BREATH_CYCLES = Object.freeze({
   'sleep-descent': Object.freeze([seg('inhale', 4, 0, 1), seg('exhale', 7, 1, 0)]),
 });
 
+// 과열 식히기가 다음 단계로 넘어가는 자리(전체 시간의 몫). 실제로는 여기에 가장 가까운 숨의 끝에서 넘어간다
 export const RESET_STAGE_BOUNDS = Object.freeze({ sighEnd: 0.20, resonanceEnd: 0.85 });
 export const END_FADE_SEC = 6;
 export const SLEEP_FADE_MAX_SEC = 90;
@@ -43,18 +44,42 @@ export function evaluateCycle(stageId, localSec) {
   return { phaseName: last.name, phaseProgress: 1, breathValue: last.to, cycleSec };
 }
 
-/** 프로필과 진행 시점으로 현재 단계와 단계 내부 경과 시간을 정한다. */
-export function resolveStage(profile, elapsedSec, totalSec, progress) {
-  if (profile === 'reset-3stage') {
-    const { sighEnd, resonanceEnd } = RESET_STAGE_BOUNDS;
-    if (progress < sighEnd) return { stageId: 'cyclic-sigh', localSec: elapsedSec };
-    if (progress < resonanceEnd) return { stageId: 'resonance-0.1hz', localSec: elapsedSec - totalSec * sighEnd };
-    return { stageId: 'gentle-return', localSec: elapsedSec - totalSec * resonanceEnd };
+/**
+ * 한 세션의 숨 차례표.
+ * 과열 식히기는 숨 하나가 다 끝난 자리에서만 단계를 넘기고, 마지막 날숨이 끝날 때 세션도 끝난다.
+ * 숨의 수를 온전하게 맞추고 남는 몇 초는 모든 숨에 고르게 나눈다(3분, 5분, 10분에서 한 숨이 0.5~2.4% 길어진다).
+ *   stretch  표의 1초가 실제로 흐르는 초. 숨을 재촉하지 않도록 1보다 작아지지 않는다
+ *   stages   단계와 그 단계가 시작하는 때(표의 초)
+ */
+export function breathPlan(profile, totalSec) {
+  if (profile !== 'reset-3stage') {
+    const known = BREATH_CYCLES[profile] && profile !== 'cyclic-sigh' && profile !== 'gentle-return';
+    return { stretch: 1, stages: [{ stageId: known ? profile : 'resonance-0.1hz', from: 0 }] };
   }
-  if (BREATH_CYCLES[profile] && profile !== 'cyclic-sigh' && profile !== 'gentle-return') {
-    return { stageId: profile, localSec: elapsedSec };
-  }
-  return { stageId: 'resonance-0.1hz', localSec: elapsedSec };
+  const total = Math.max(0, finite(totalSec));
+  const { sighEnd, resonanceEnd } = RESET_STAGE_BOUNDS;
+  const sigh = cycleLength('cyclic-sigh');
+  const slow = cycleLength('resonance-0.1hz'); // 마지막 단계의 한 숨도 길이가 같다
+  const sighs = Math.max(1, Math.round((total * sighEnd) / sigh));
+  const rest = Math.max(0, Math.floor((total - sighs * sigh) / slow));
+  const last = Math.round((rest * (1 - resonanceEnd)) / (1 - sighEnd));
+  return {
+    stretch: Math.max(1, total / (sighs * sigh + rest * slow)),
+    stages: [
+      { stageId: 'cyclic-sigh', from: 0 },
+      { stageId: 'resonance-0.1hz', from: sighs * sigh },
+      { stageId: 'gentle-return', from: sighs * sigh + (rest - last) * slow },
+    ],
+  };
+}
+
+/** 지금 단계와 그 단계에서 지난 때(표의 초) */
+export function resolveStage(profile, elapsedSec, totalSec) {
+  const { stretch, stages } = breathPlan(profile, totalSec);
+  const at = elapsedSec / stretch;
+  let now = stages[0];
+  for (const s of stages) if (at >= s.from) now = s;
+  return { stageId: now.stageId, localSec: at - now.from, stretch };
 }
 
 export function computeFadeGain(profile, remainingSec, totalSec) {
@@ -74,8 +99,10 @@ export function evaluateBreathState(protocol, elapsedSec, totalSec) {
   const profile = protocol && protocol.breathProfile;
   const preset = (protocol && protocol.audioPreset) || {};
 
-  const { stageId, localSec } = resolveStage(profile, elapsed, total, progress);
-  const { phaseName, phaseProgress, breathValue, cycleSec } = evaluateCycle(stageId, Math.max(0, localSec));
+  const { stageId, localSec, stretch } = resolveStage(profile, elapsed, total);
+  const beat = evaluateCycle(stageId, Math.max(0, localSec));
+  const { phaseName, phaseProgress, breathValue } = beat;
+  const cycleSec = beat.cycleSec * stretch;
 
   const phaseLabel = stageId === 'steady-focus' ? BREATH_COPY.focus : BREATH_COPY[phaseName];
   const amStart = finite(preset.amRateHz);
