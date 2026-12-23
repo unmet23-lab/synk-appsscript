@@ -14,6 +14,12 @@ const FIX = '고칠 것';
 const LOOK = '확인할 것';
 const FIRST = 125;
 const FB_EXTERNAL_URL_FIX_FROM = '20261212';
+// 2026-12-22 유호님 「본문에 넣기」: 페이스북도 우리 주소(synk.im)는 본문에 둔다. 본문에서 빼 첫 댓글에 두던 12-07 시험은 첫날 조회가 늘지 않았고, 첫 댓글은 늦게 달리거나 빠졌다.
+// 이 날짜 이후 편 폴더는 주소를 첫 댓글에만 둔 글을 막는다. 다른 사이트 주소는 전처럼 본문에서 뺀다.
+const FB_OWN_URL_IN_BODY_FROM = '20261223';
+// 본문에 우리 주소가 하나도 없는 글에서만 쓴다. 「링크」와 「첫 댓글」이 함께 있으면 주소를 첫 댓글로 미룬 글로 본다(몽골어 · 한국어 · 영어). 문장 뜻은 따지지 않는다.
+const LINK_WORD = /линк|холбоос|링크|주소|\blinks?\b/iu;
+const FIRST_COMMENT_WORD = /эхний\s+(?:сэтгэгд|коммент)|첫\s*(?:번째\s*)?댓글|\bfirst\s+comment/iu;
 
 const URL = /\bhttps?:\/\/[^\s)>\]」』"']+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:im|com|net|org|kr|me|io|co|ly|gg|app|dev|page)(?:\/[^\s)>\]」』"']*)?/gi;
 // 숫자만인 「#5」(퀴즈 번호)는 해시태그가 아니다.
@@ -96,6 +102,31 @@ function urls(text) {
     .filter((u) => !/^[\d.]+$/.test(u));
 }
 
+const parsed = (u) => new globalThis.URL(/^https?:/i.test(u) ? u : `https://${u}`);
+// 우리 주소의 쪽(호스트와 경로). 우리 경로는 모두 영문이라 %로 바뀐 글자부터는 뒤에 붙은 조사(「synk.im/name-ээр」)로 보고 뗀다.
+const page = (u) => {
+  const { hostname, pathname } = parsed(u);
+  return hostname.replace(/^www\./, '') + pathname.replace(/%.*$/, '').replace(/[^a-z0-9]+$/i, '');
+};
+// 글 속 주소를 우리 것(synk.im과 그 하위 도메인)과 남의 것으로 나눈다. 적힌 앞머리가 아니라 실제로 열리는 호스트로 가린다.
+// URL 정규식이 이름 중간에서 끊은 주소(「synk.im.info」 · 「synk.im.한국」)는 이어진 글자를 도로 붙이고, 뒤에 붙은 문장부호 · 이모지 · 조사(「synk.im-ээс.」)는 뗀다.
+// rest는 우리 주소와 우리 메일만 빈칸으로 지운 글이다. 주소 꼴을 더 넓게 보는 예약 도구(tools/브라우저예약.mjs)가 여기서 남의 주소를 찾는다.
+function splitUrls(text) {
+  const own = [], other = [], body = String(text || '');
+  let rest = body;
+  for (const m of body.matchAll(URL)) {
+    const tail = body.slice(m.index + m[0].length).match(/^[\p{L}\p{M}\p{N}.-]*/u)[0];
+    const u = (m[0] + tail).match(/^[!-~\p{L}\p{M}\p{N}]+/u)[0].replace(/[^\p{L}\p{M}\p{N}/]+$/u, '')
+      .replace(/^((?:https?:\/\/)?[a-z0-9.-]*[a-z0-9])-?[^!-~]+$/iu, '$1');
+    let host = '';
+    try { host = parsed(u).hostname; } catch { /* 열리지 않는 주소는 남의 것으로 둔다 */ }
+    if (!/(?:^|\.)synk\.im$/.test(host)) { other.push(u); continue; }
+    rest = rest.slice(0, m.index) + ' '.repeat(u.length) + rest.slice(m.index + u.length);
+    if (body[m.index - 1] !== '@') own.push(u); // 이메일은 누르는 주소가 아니다
+  }
+  return { own, other, rest };
+}
+
 // X 글 칸 수 — 라틴 · 일반 문장부호는 한 칸, 그 밖(한글 · 한자 · 이모지)은 두 칸, 주소는 23칸(X twitter-text 기준).
 function xWeight(text) {
   let s = String(text || '');
@@ -157,7 +188,8 @@ function checkText(text, { where, brand, language, platform, article = false }) 
 }
 
 // 판 하나의 글 묶음 검사. texts = { title, caption, firstComment, pinnedComment }.
-function checkPlate(texts, { brand, language, platform, dateYmd, allowFbExternalUrl }) {
+// firstCommentFile: 판의 「첫댓글」 파일 글. 게시글 지문에는 들지 않아 texts와 따로 받고, 페이스북 주소 자리만 본다.
+function checkPlate(texts, { brand, language, platform, dateYmd, allowFbExternalUrl, firstCommentFile }) {
   const out = [];
   const ctx = { brand, language, platform };
   const add = (level, code, where, message) => out.push({ level, code, where, message });
@@ -177,11 +209,18 @@ function checkPlate(texts, { brand, language, platform, dateYmd, allowFbExternal
     if (hashtags(caption).length > 30) add(FIX, 'hashtag-limit', '캡션', '해시태그 30개 넘음 — 인스타가 거절한다');
   }
   if (platform === 'facebook') {
-    const fbUrls = urls(caption);
-    if (fbUrls.length) {
+    const links = splitUrls(caption);
+    if (links.other.length) {
       const earlier = dateYmd && dateYmd < FB_EXTERNAL_URL_FIX_FROM;
       add(allowFbExternalUrl || earlier ? LOOK : FIX, 'fb-external-url', '캡션',
-        `페이스북 캡션 본문에 외부 링크(${fbUrls[0]})가 들어 있다 — 페이스북 노출이 크게 줄어드니 본문에서 빼고 필요하면 첫 댓글에 둔다(예외 사유는 준비.json 「외부링크판단」)`);
+        `페이스북 캡션 본문에 다른 사이트 주소(${links.other[0]})가 들어 있다 — 본문에는 우리 주소(synk.im)만 두고 다른 주소는 빼거나 첫 댓글에 둔다(예외 사유는 준비.json 「외부링크판단」)`);
+    }
+    if (!dateYmd || dateYmd >= FB_OWN_URL_IN_BODY_FROM) {
+      const inBody = new Set(links.own.map(page));
+      const only = [texts.firstComment, firstCommentFile].flatMap((t) => splitUrls(t).own).find((u) => !inBody.has(page(u)));
+      const postponed = !links.own.length && LINK_WORD.test(caption) && FIRST_COMMENT_WORD.test(caption);
+      const why = only ? `페이스북 글의 주소(${only})가 첫 댓글에만 있다` : postponed ? '페이스북 본문에 우리 주소가 없고 링크는 첫 댓글에 있다고 적었다' : '';
+      if (why) add(FIX, 'fb-link-in-comment', '캡션', `${why} — synk.im 주소를 본문에 적는다(2026-12-22 유호님 「본문에 넣기」)`);
     }
   }
   if (platform === 'tiktok') {
@@ -264,4 +303,4 @@ function compareNumbers(docs, reference) {
   return out;
 }
 
-module.exports = { FIX, LOOK, checkPlate, checkText, hashtags, urls, xWeight, numbers, spelledNumbers, compareNumbers, sinoToNumber };
+module.exports = { FIX, LOOK, checkPlate, checkText, hashtags, urls, splitUrls, xWeight, numbers, spelledNumbers, compareNumbers, sinoToNumber };

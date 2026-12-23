@@ -106,6 +106,20 @@ test('외부링크판단에 까닭을 적은 편만 페이스북 본문의 주�
   assert.ok(job.textSha);
 });
 
+test('페이스북 본문의 우리 주소는 까닭 없이 지나가고, 섞여 있는 다른 사이트 주소는 그대로 막는다', t => {
+  const { opsRoot, make } = fixture(t);
+  const ours = first + '\n📣 Урьдчилан бүртгүүлэх: synk.im/reserve/?from=lab-facebook\n📝 https://www.synk.im/korean/topik-mock/?from=lab-facebook'
+    + '\ntalk.synk.im-ээс, help@synk.im';
+  const job = book.inspectEpisode(make('우리 주소 편', ours).dir, 'facebook', { opsRoot });
+  assert.deepEqual(job.errors, []);
+  assert.equal(job.externalUrl, false);
+  for (const other of ['https://example.com/synk.im', 'synk.mn', 'synk.im.evil.com', 'notsynk.im', 'https://synk.im@evil.com', 'help@evil.com']) {
+    const mixed = book.checkCaption(ours + '\n' + other, 'facebook');
+    assert.match(mixed.errors.join(), /외부 URL/, other);
+    assert.deepEqual(book.checkCaption(ours + '\n' + other, 'facebook', { allowFbExternalUrl: true }).errors, [], other);
+  }
+});
+
 test('ANSI 색상, 여러 줄 JSON, 중괄호가 들어간 문자열, 뒤따르는 로그를 구별한다', () => {
   const data = { count: 1, nested: { value: '}"{' } };
   const log = '오류 출력\nMETA_FB_VERIFY:{"count":0}\n\x1b[33mMETA_FB_VERIFY:\x1b[0m ' + JSON.stringify(data, null, 2) + '\nend {}';

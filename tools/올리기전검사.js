@@ -1893,9 +1893,11 @@ async function run(dir, opts = {}) {
       if (plate.video.from === '추정') add(LOOK, 'original-guessed', where, `원본을 이름으로 짐작했다(${path.basename(plate.video.path)}) — 판에 「원본」을 적는다`);
     }
     if (!plate.texts.source.length) add(FIX, 'no-text', where, '게시글을 찾지 못했다 — 판에 「원고」(원고.json) 또는 「게시글」을 적는다');
+    const 첫댓글 = plate.platform === 'facebook' ? 묶음.resolve(bundle, plate.raw.첫댓글) : null;
     for (const f of 규칙.checkPlate(plate.texts, {
       brand: prep.브랜드, language: plate.language, platform: plate.platform,
       dateYmd, allowFbExternalUrl: Boolean(bundle.prep?.외부링크판단),
+      firstCommentFile: 첫댓글 && fs.statSync(첫댓글, { throwIfNoEntry: false })?.isFile() ? 묶음.readText(첫댓글) : null,
     })) add(f.level, f.code, `${where} ${f.where}`, f.message);
     for (const t of [plate.texts.title, plate.texts.caption, plate.texts.firstComment, plate.texts.pinnedComment]) if (t) { texts.push(t); 규칙.urls(t).forEach((u) => links.add(u)); }
     if (plate.platform === 'youtube') {

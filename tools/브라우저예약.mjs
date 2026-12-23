@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import bundles from './lib/게시묶음.js';
+import postRules from './lib/게시글규칙.js';
 import ledger from './게시장부.js';
 
 const DEFAULT_OPS = 'C:/Users/q1212/AppData/Local/synk/ops/SYNK-appsscript';
@@ -142,12 +143,13 @@ export function validateTikTokSlot(slot, pre) {
     throw new Error('TT_PRE 예약 일시 불일치 ' + JSON.stringify(pre));
 }
 
-// 페이스북 본문의 주소는 막되, 준비.json 「외부링크판단」에 까닭을 적은 편은 지나간다(올리기전검사와 같은 예외).
+// 페이스북 본문에는 우리 주소(synk.im)를 그대로 둔다(2026-12-22 유호님 「본문에 넣기」). 다른 사이트 주소는 막되,
+// 준비.json 「외부링크판단」에 까닭을 적은 편은 지나간다. 우리 주소인지는 올리기전검사와 같은 함수로 가린다.
 export function checkCaption(raw, platform, { allowFbExternalUrl = false } = {}) {
   const caption = normalize(raw);
   const keyword = extractKeyword(caption);
   const length = [...caption].length;
-  const externalUrl = /(?:https?:\/\/|www\.|\b[\w-]+\.(?:com|org|net|im|mn|kr|io|me|link|ly)\b)/i.test(caption);
+  const externalUrl = /(?:https?:\/\/|www\.|\b[\w-]+\.(?:com|org|net|im|mn|kr|io|me|link|ly)\b)/i.test(postRules.splitUrls(caption).rest);
   const errors = [];
   if ([...keyword].length < 20 || !/[\p{L}\p{N}]/u.test(keyword)) errors.push('첫 줄 검색어가 20자 미만이거나 글자가 없습니다.');
   if (length > (platform === 'facebook' ? 2200 : 4000)) errors.push('캡션 길이 초과');

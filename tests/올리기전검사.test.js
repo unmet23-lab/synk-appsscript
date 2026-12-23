@@ -23,14 +23,14 @@ test('첫 125자 안의 해시태그·링크·인사는 고칠 것, 뒤쪽은 �
   assert.ok(codes(규칙.checkPlate({ caption: '안녕하세요! 오늘은…' }, { brand: 'synkbrief', language: 'ko', platform: 'instagram' })).includes('고칠 것:first125-greeting'));
 });
 
-test('페이스북 캡션은 12월 12일 편부터 외부 링크를 막고 이전 편과 외부링크판단이 있는 편은 확인만 한다', async (t) => {
+test('페이스북 본문에는 우리 주소를 두고, 다른 사이트 주소는 12월 12일 편부터 막는다', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-url-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'tools'));
   const mkt = path.join(root, 'docs', '마케팅');
   fs.mkdirSync(mkt, { recursive: true });
   fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-facebook': { platform: 'facebook' } } }));
-  const url = 'https://synk.im/brief/';
+  const url = 'https://example.com/brief/', own = 'synk.im/reserve/?from=lab-facebook';
   const caption = '가'.repeat(130) + '\n' + url;
   const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
   for (const [name, extra, expected] of [
@@ -48,6 +48,33 @@ test('페이스북 캡션은 12월 12일 편부터 외부 링크를 막고 이�
     assert.deepEqual(hits.map((f) => f.level), [expected], name);
     assert.ok(hits[0].message.includes(url));
   }
+  // 우리 주소: 본문에 있으면 지나고, 12월 23일 편 폴더부터 첫 댓글 파일에만 있거나, 본문에 우리 주소 없이 링크를 첫 댓글로 미루면 막는다. 그 전에 만든 편은 그대로 둔다.
+  const 긴글 = '가'.repeat(130), 물음 = 'Танд ямар солонгос нэр гарсан бэ?', 시험 = 'https://synk.im/korean/topik-mock/?from=lab-facebook';
+  for (const [name, body, comment, expected] of [
+    ['LAB_본문주소_20261223', `${긴글}\n📣 Урьдчилан бүртгүүлэх: ${own}`, 물음, []],
+    ['LAB_본문과댓글_20261223', `${긴글}\n${own}`, `${물음}\n${own}`, []],
+    ['LAB_물음만_20261223', 긴글, 물음, []],
+    ['LAB_댓글에만_20261223', 긴글, `${물음}\n${own}`, ['고칠 것:fb-link-in-comment']],
+    ['LAB_하나는댓글에만_20261223', `${긴글}\n${시험}`, `${own}\n${시험}`, ['고칠 것:fb-link-in-comment']],
+    ['LAB_댓글약속_20261223', `${긴글}\n📣 Урьдчилан бүртгүүлэх линк эхний сэтгэгдэлд бий 👇`, 물음, ['고칠 것:fb-link-in-comment']],
+    ['LAB_먼저만든편_20261222', 긴글, `${물음}\n${own}`, []],
+    ['LAB_댓글자리가폴더_20261223', 긴글, null, []],
+  ]) {
+    const dir = 편만들기(root, name, {
+      브랜드: 'LAB', 슬롯: '2026-12-25',
+      판: [{ 계정: 'lab-facebook', 파일: '게시/01/video.mp4', 시각: '2026-12-25T21:00:00+09:00', 게시글: '게시/01/캡션.txt', 첫댓글: comment === null ? '게시/01' : '게시/01/첫댓글.txt' }],
+    }, { '게시/01/캡션.txt': body, ...(comment === null ? {} : { '게시/01/첫댓글.txt': comment }) });
+    const { findings } = await 검사.run(dir, opts);
+    assert.deepEqual(codes(findings.filter((f) => /^fb-/.test(f.code))), expected, name);
+  }
+  // 우리 주소처럼 생긴 남의 주소는 남의 것으로, 조사가 붙은 우리 주소는 우리 것으로 본다. 「첫 댓글을 남겨 주세요」는 링크 약속이 아니다.
+  const 새편 = { platform: 'facebook', dateYmd: '20261223' }, 걸림 = (글) => codes(규칙.checkPlate({ caption: `${긴글}\n${글}` }, 새편)).filter((c) => /fb-/.test(c));
+  for (const 남 of ['https://notsynk.im/a', 'https://synk.im.example.com/a', 'https://example.com/?u=synk.im', 'https://synk.im:443@example.com/a', 'synk.im.info/a', 'synk.im.한국/a', 'synk.im-shop.info']) assert.deepEqual(걸림(남), ['고칠 것:fb-external-url'], 남);
+  for (const 우리 of ['https://synk.im/korean/topik-mock/?from=lab-facebook', 'www.synk.im/name', 'synk.im/name', 'synk.im-ээр орно уу', 'Дэлгэрэнгүйг synk.im-ээс.', 'synk.im에서 봐요', ...['', '.', '!', '~', ':', ';', '…', '👇'].map((끝) => `https://synk.im에서${끝}`), '“https://synk.im”', '첫 댓글을 남겨 주세요', `본문 링크를 확인하고 첫 번째 댓글에 정답을 남겨 주세요.\n${own}`]) assert.deepEqual(걸림(우리), [], 우리);
+  for (const 약속 of ['Бүртгэлийн холбоос эхний сэтгэгдэлд бий 👇', 'Линкийг эхний сэтгэгдлээс аваарай', '링크는 첫 댓글에 있어요', '링크는 첫 번째 댓글에 있어요', '링크는\n첫 댓글에 있어요', '첫 댓글에 링크를 남겼어요', 'Link to the U.S. visa guide in the first comment', '링크는 첫 댓글에 있어요. 문의 help@synk.im']) assert.deepEqual(걸림(약속), ['고칠 것:fb-link-in-comment'], 약속);
+  assert.deepEqual(codes(규칙.checkPlate({ caption: 긴글, firstComment: '자세한 내용은 synk.im에서.' }, 새편)), ['고칠 것:fb-link-in-comment']);
+  // 본문과 첫 댓글의 같은 쪽은 www · 꼬리표(from) · 뒤에 붙은 조사나 따옴표가 달라도 같은 주소로 본다.
+  for (const firstComment of ['“https://www.synk.im/name/”', 'synk.im/name?from=lab-mn']) assert.deepEqual(codes(규칙.checkPlate({ caption: `${긴글}\nsynk.im/name-ээр орно уу`, firstComment }, 새편)), [], firstComment);
   const ctx = { platform: 'facebook', dateYmd: '20261212' };
   assert.deepEqual(codes(규칙.checkPlate({ caption: '본문', firstComment: url }, ctx)), []);
   assert.deepEqual(codes(규칙.checkPlate({ caption }, { ...ctx, platform: 'instagram' })), []);
