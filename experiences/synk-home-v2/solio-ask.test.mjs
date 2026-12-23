@@ -3,7 +3,7 @@
 // 받는 쪽(문의 접수, 문의 답장)과 같은 말을 쓰는지는 tests/솔리오상담접수.test.mjs가 본다. 회사 내부 도구를 부르는 시험은 손님 화면 폴더에 두지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FORM, MIN_FILL_MS, ask, bodyOf, check, fromKey, validEmail } from './public/shift/solio/ask.mjs';
+import { FORM, MIN_FILL_MS, ask, bodyOf, check, fromKey, snsFrom, validEmail } from './public/shift/solio/ask.mjs';
 import { FORM as RESERVE } from '../path-reserve/copy.mjs';
 import { validEmail as reserveEmail } from '../path-reserve/app.mjs';
 
@@ -29,6 +29,20 @@ test('문의 내용은 정한 줄로만 쓰고, 손님 글의 줄바꿈과 제�
   assert.match(bodyOf({ email: EMAIL, again: true, before: EMAIL.toUpperCase() }), /\n다시 신청: 앞서 같은 이메일로 보낸 신청을 고쳐 다시 보냄$/);
   assert.equal([...bodyOf({ memo: '가'.repeat(500) }).split('\n')[1]].length, '맡길 주문 업무: '.length + 200);
   assert.deepEqual(['?from=book', '?from=Home-Page', '?from=a b', '?from=<x>', ''].map(fromKey), ['book', 'home-page', 'solio', 'solio', 'solio']);
+});
+
+test('SNS 계정 링크로 들어온 탭이면 그 계정을 함께 싣고, 하루가 지났거나 통계를 끈 브라우저면 싣지 않는다', () => {
+  const now = 1e12, day = 86400000;
+  const win = ({ v = 'p-lab-instagram', at = now - 1000, gpc, off, skip } = {}) => ({
+    navigator: { globalPrivacyControl: gpc },
+    localStorage: { getItem: (k) => (k === 'synk.count.off' && off ? '1' : null) },
+    sessionStorage: { getItem: (k) => ({ 'synk.sns.source.1': v && JSON.stringify({ v, at }), 'synk.visit.skip': skip ? '1' : null })[k] ?? null },
+  });
+  assert.equal(snsFrom(win(), now), 'p-lab-instagram');
+  for (const o of [{ at: now - day }, { at: now + 1 }, { at: '어제' }, { v: '' }, { v: '<x>' }, { gpc: true }, { off: true }, { skip: true }]) assert.equal(snsFrom(win(o), now), '', JSON.stringify(o));
+  assert.equal(snsFrom({ get localStorage() { throw new Error('막힘'); } }, now), '');
+  assert.equal(bodyOf({ email: EMAIL, from: 'home', sns: 'p-lab-instagram' }), '[솔리오 맞춤 설정 상담]\n들어온 곳: home · 화면 언어 한국어\n[SYNK SNS p-lab-instagram]');
+  assert.equal(bodyOf({ email: EMAIL, sns: 'a]\n[TEST' }), bodyOf({ email: EMAIL }), '정한 꼴이 아니면 싣지 않는다');
 });
 
 test('동의한 신청만 한 번 보내고, 끊기거나 오래 걸리면 보내지 못했다고 알린다', async () => {

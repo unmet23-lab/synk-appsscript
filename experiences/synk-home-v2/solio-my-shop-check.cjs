@@ -162,6 +162,13 @@ const counts = [async () => {
   ok('같은 날 다시 신청해도 더 세지 않는다', names() === 'solio_contact,solio_form' && p.sent.length === 3, [names(), p.sent.length]);
   ok('집계에는 적은 글이 실리지 않는다', p.acts.every((x) => x.쪽 === HOME && Object.keys(x).length === 3), p.acts);
   await p.end('집계');
+}, async () => {
+  if (!VISIT) return;
+  const p = await open(1440, 900, { count: true, url: `${HOME}?from=p-lab-instagram` });
+  if (!(await p.evaluate(() => [...document.scripts].some((x) => /\/visit-count\.js/.test(x.src))))) { await p.addScriptTag({ url: `${ORIGIN}/assets/v10/visit-count.js`, type: 'module' }); await p.waitForTimeout(300); }
+  await care(p); await p.fill('#ask-email', 'owner@example.com'); await p.check('#ask-agree', { force: true }); await p.click('.q-fire'); await done(p);
+  ok('SNS 계정 링크로 들어온 신청에는 그 계정이 실린다', p.sent[0]?.body[BODY].endsWith('\n[SYNK SNS p-lab-instagram]'), p.sent[0]?.body[BODY]);
+  await p.end('SNS 출처');
 }];
 
 (async () => {

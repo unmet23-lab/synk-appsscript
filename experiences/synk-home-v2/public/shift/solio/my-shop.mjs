@@ -1,7 +1,7 @@
 /* 솔리오 쪽의 두 구역: 내 상품으로 바꿔 보기(.mine)와 맡기기(.care).
  * 원본: SYNK-appsscript/experiences/synk-home-v2/public/shift/solio/my-shop.mjs (공개 주소 https://synk.im/shift/solio/)
  * 넣은 값은 이 화면의 기억에만 있고, 넘길 때만 견적 코드 한 줄에 실린다. 접수는 ask.mjs가 보낸다. */
-import { ask, check, fromKey } from './ask.mjs?v=1';
+import { ask, check, fromKey, snsFrom } from './ask.mjs?v=1';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
@@ -204,7 +204,7 @@ send.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (busy) return;
   calm();
-  const put = { email: mail.value.trim(), memo: memo.value.trim(), quote: theirs() && withQ.getAttribute('aria-checked') === 'true' ? `${$('[data-with-what]', care).textContent}, ${$('[data-with-won]', care).textContent}` : '', agree: agree.checked, from, again, before };
+  const put = { email: mail.value.trim(), memo: memo.value.trim(), quote: theirs() && withQ.getAttribute('aria-checked') === 'true' ? `${$('[data-with-what]', care).textContent}, ${$('[data-with-won]', care).textContent}` : '', agree: agree.checked, from, sns: snsFrom(), again, before };
   const wrong = check({ ...put, openedAt: opened, now: Date.now() });
   if (wrong === 'empty' || wrong === 'email') { tell(mail, wrong === 'empty' ? '이메일을 입력해야 합니다.' : '이메일 형식을 확인해야 합니다.'); mail.focus(); return; }
   if (wrong === 'agree') { warn('개인정보 이용에 동의해야 합니다.'); agree.closest('.q-yes').classList.add('bad'); agree.setAttribute('aria-invalid', 'true'); agree.focus(); return; }
