@@ -64,12 +64,96 @@ function readRegistration(input){
     if(body.length!==3||consent===null||!product.values[field].test(consent)||!origin||!product.languages.includes(origin[2]))unrecognized=true;
   }
   const resubmitWaits=resubmitLines===1&&resubmitPlain;
-  const manualReviewRequired=hasNote||resubmitted&&!resubmitWaits||unrecognized||!sourceSeen||product.fields.some(field=>!seen.has(field));
-  return {registration:{productId:product.id,label:product.label,source,language,hasNote,resubmitted,waitlistOnly:!manualReviewRequired,manualReviewRequired},picked};
+  const malformed=resubmitted&&!resubmitWaits||unrecognized||!sourceSeen||product.fields.some(field=>!seen.has(field));
+  const manualReviewRequired=hasNote||malformed;
+  return {registration:{productId:product.id,label:product.label,source,language,hasNote,resubmitted,waitlistOnly:!manualReviewRequired,manualReviewRequired},picked,malformed};
 }
 
 export function websiteInquiryRegistration(input){
   return readRegistration(input)?.registration??null;
+}
+
+// 출시 전에만 쓰는 준비 명단이다. 운영 응답은 집계만 반환한다. 주소는 이 호출 안에서만 비교한다.
+// 기존 등록에 보낸 기록이 있어도 출시 안내인지 불명확하면 다시 보내지 않고 보류한다.
+export function launchPlan(items,history=()=>null){
+  const groups=new Map([...Object.values(INTEREST_NAMES).map(x=>x.key),'ai-manual-season1'].map(product=>[product,new Map()]));
+  const withheld=new Set(),uncertain=new Set(),known=new Set();
+  const address=s=>String(s||'').trim().toLowerCase();
+  const isMail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+  let review=0,corrected=0;
+  const relevant=items.filter(r=>r.source!=='solio-app'&&!r.classification?.isTest&&r.classification?.category!=='test');
+  const withdraws=r=>r.classification?.category==='privacy'||r.classification?.reviewNeeded||r.salesPurpose?.decision==='privacy'||
+      /수신\s*거부|동의.{0,12}철회|등록.{0,8}취소|개인정보.{0,10}삭제|unsubscribe|do not (?:email|contact)|remove me|бүртгэл.{0,10}цуц/iu.test(r.message);
+  const appGroups=Object.values(INTEREST_NAMES).map(x=>groups.get(x.key));
+  const correctionAddress=r=>{
+    const old=address(/^다시 등록: 앞서 (.+)로 보낸 사전예약을 고쳐 다시 보냄/mu.exec(r.message)?.[1]);
+    return old==='같은 이메일'?address(r.email):old;
+  };
+  const ordered=relevant.filter(r=>Number.isFinite(Date.parse(r.submittedAt||r.createdAt))).sort((a,b)=>
+    Date.parse(a.submittedAt||a.createdAt)-Date.parse(b.submittedAt||b.createdAt)||String(a.id).localeCompare(String(b.id)));
+  for(const r of relevant)if(!Number.isFinite(Date.parse(r.submittedAt||r.createdAt))&&
+    (/^\[(?:SYNK 사전예약|AI 매뉴얼 시즌 1 사전예약)\]/u.test(r.message)||withdraws(r))){
+    uncertain.add(address(r.email));
+    const old=correctionAddress(r);
+    if(old)uncertain.add(old);
+    review++;
+  }
+  for(const r of ordered){
+    if(r.source==='solio-app'||r.classification?.isTest||r.classification?.category==='test')continue;
+    const email=address(r.email);
+    const old=correctionAddress(r);
+    if(withdraws(r)){
+      withheld.add(email);
+      if(old)withheld.add(old);
+      continue;
+    }
+    if(!/^\[(?:SYNK 사전예약|AI 매뉴얼 시즌 1 사전예약)\]/u.test(r.message))continue;
+    const parsed=readRegistration(r),reg=parsed?.registration;
+    const products=reg?.productId==='ai-manual-season1'?[reg.productId]:
+      [...new Set((parsed?.picked||[]).map(label=>INTEREST_NAMES[label]?.key).filter(Boolean))];
+    const at=Date.parse(r.submittedAt||r.createdAt);
+    const noted=reg?.hasNote&&!parsed.malformed&&reg.productId==='app-reserve';
+    if(!(reg?.waitlistOnly||noted)||!products.length||!isMail(email)||!Number.isFinite(at)||!r.id||
+      r.consent!=='위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.'){
+      if(old)uncertain.add(old);
+      if(reg?.resubmitted)uncertain.add(email);
+      review++;continue;
+    }
+    if(reg.resubmitted&&old){
+      // 정정은 앱 신청 전체를 대체한다. 같은 주소라면 앞 선택만 보류하고, 아래에서 새 선택을 복원한다.
+      const previous=appGroups.map(g=>g.get(old)).filter(Boolean);
+      if(old!==email)withheld.add(old);
+      if((old!==email&&!previous.length)||previous.some(p=>p.at>=at)){uncertain.add(email);review++;}
+      else{
+        if(old===email)for(const p of previous)p.hold=true;
+        corrected++;
+      }
+    }
+    for(const product of products){
+      const group=groups.get(product);
+      const prev=group.get(email);
+      const record=history(r.id,product);
+      if(record==='sent')known.add(product+'\0'+email);
+      // 앞선 상담의 종료는 새 등록까지 취소하지 않는다. 출시 발송 기록과 철회는 중복 등록 뒤에도 유지한다.
+      const dispatched=!!prev?.dispatched||!!record;
+      const hold=dispatched||!['new','reviewing','replied'].includes(r.status);
+      group.set(email,{rowId:r.id,language:reg.language,at,count:(prev?.count||0)+1,hold,dispatched});
+    }
+  }
+  const candidates=[],products=[];
+  for(const [product,group] of groups){
+    const stat={product,unique:group.size,duplicates:0,ready:0,blocked:0,sent:0,languages:{}};
+    for(const [email,entry] of group){
+      stat.duplicates+=entry.count-1;
+      if(known.has(product+'\0'+email)){stat.sent++;continue;}
+      if(entry.hold||withheld.has(email)||uncertain.has(email)){stat.blocked++;continue;}
+      candidates.push({product,rowId:entry.rowId,language:entry.language});
+      stat.ready++;
+      stat.languages[entry.language]=(stat.languages[entry.language]||0)+1;
+    }
+    products.push(stat);
+  }
+  return {summary:{products,review,corrected},candidates};
 }
 
 export function summarizeWebsiteRegistrations(items){

@@ -1,5 +1,6 @@
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {websiteInquiryRegistration} from './website-inquiry-registration.mjs';
+import {inquiryLanguage,inquiryKind} from './inquiry-routing.mjs';
 
 // SYNK 2.0 Wave 3C: 3단 고객응대관.
 // 0단계 고정 접수 확인(사람 · AI가 쓰지 않은 확정 문구 1종), 1단계 3갈래 자동 분류(긴급 · FAQ · 일반),
@@ -168,6 +169,12 @@ const dispatchId=key=>'dispatch-'+sha('cs-receipt-dispatch\0'+key).slice(0,48);
 const SETTLED_MAIL=new Set(['sent','sending','queued','template_only','rate_limited']);
 const IN_FLIGHT_MAIL=new Set(['sending','queued']);
 const RETRYABLE_MAIL=new Set(['failed','relay_off','relay_upgrade_needed','test_disabled']);
+export function websiteReceiptStatus(store,id){
+  const r=store.get(DISPATCHES,dispatchId('website-form:'+id));
+  if(!r||r.inquiryId!==id)return null;
+  return {status:SETTLED_MAIL.has(r.mailStatus)||RETRYABLE_MAIL.has(r.mailStatus)?r.mailStatus:'unknown',
+    language:['ko','en','mn'].includes(r.locale)?r.locale:null,at:iso(r.settledAt||r.dispatchedAt,null)};
+}
 const mailStatusOf=value=>value?.ok===false?(RETRYABLE_MAIL.has(value?.mailStatus)||value?.mailStatus==='rate_limited'?value.mailStatus:'failed'):'sent';
 const inTransaction=(store,fn)=>store.db?.isTransaction?fn():store.transaction(fn);
 // 같은 idempotencyKey로는 한 번만 보낸다. 보낼 권리는 한 거래(BEGIN IMMEDIATE) 안에서 먼저 잡은 호출만 갖는다.
@@ -182,7 +189,7 @@ export function dispatchFixedReceipt({store,inquiryId,receiptNo,receivedAt,local
     if(store.get(WEBSITE_ERASED,inquiryId)||(typeof isAlive==='function'&&!isAlive()))return {erased:true};
     const existing=store.get(DISPATCHES,id);
     const stale=!!existing&&IN_FLIGHT_MAIL.has(existing.mailStatus)&&Date.parse(clock())-Date.parse(existing.dispatchedAt)>=STALE_MS;
-    const retryable=retryFailed===true&&canSend&&(RETRYABLE_MAIL.has(existing?.mailStatus)||stale);
+    const retryable=retryFailed===true&&canSend&&existing?.locale===normalLocale(locale)&&(RETRYABLE_MAIL.has(existing?.mailStatus)||stale);
     if(existing&&!retryable)return {duplicate:true,record:existing};
     const receipt=existing?buildFixedReceipt({receiptNo:existing.receiptNo,receivedAt:existing.receivedAt||receivedAt,locale:existing.locale}):buildFixedReceipt({receiptNo,receivedAt,locale});
     const attemptToken=canSend?randomUUID():null;
@@ -293,10 +300,15 @@ export function buildWebsiteTriageEvent({id,row,data,isUpdate=false,needsReceipt
   const alertSource=pendingAlertAt||(submittedLater&&!privacyConfirmed?data.submittedAt:hasUpdate?(row?.updatedAt||nowIso):data?.createdAt);
   const alertRecent=within(alertSource);
   const reclassifyOnly=needsReceipt===undefined?isUpdate===true:needsReceipt!==true;
+  const registration=websiteInquiryRegistration({...data,classification:row?.classification});
+  const view={...data,registration,classification:row?.classification,salesPurpose:row?.salesPurpose};
+  const {language}=inquiryLanguage(view),kind=inquiryKind(view);
+  const supported=Object.hasOwn(FIXED_RECEIPT_TEMPLATES,language);
   return {
     inquiryId:id,source:'website-form',message:data?.message||'',type:data?.type||'',category:row?.classification?.category||'',
-    createdAt:data?.createdAt,confirmedPrivacy:row?.classification?.category==='privacy',isTest:row?.classification?.isTest===true,
-    idempotencyKey:'website-form:'+id,recipientEmail:!waitlistOnly&&recent?data?.email:undefined,
+    createdAt:data?.createdAt,confirmedPrivacy:row?.classification?.category==='privacy',isTest:kind==='test',
+    idempotencyKey:'website-form:'+id,locale:language,
+    recipientEmail:supported&&!waitlistOnly&&!['waitlist','test','registration-review'].includes(kind)&&recent?data?.email:undefined,
     reclassifyOnly,reclassify:hasUpdate,suppressExternalAlerts:!alertRecent,isAlive,
   };
 }
@@ -306,7 +318,16 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   const base=String(origin||'').replace(/\/+$/,'');
   const now=()=>iso(clock(),new Date().toISOString());
   const hrefFor=(id,source='')=>crmInquiryHref(base,id,source);
-  void websiteInquiries;void socialInquiries;
+  void socialInquiries;
+  let nextFollowUp=0,notifyFailures=0;
+  websiteInquiries?.setFollowUp?.(()=>{
+    const ms=Date.parse(now());
+    if(ms<nextFollowUp)return notifyFailures;
+    notifyFailures=0;
+    try{notifyDue(ms);}catch{notifyFailures++;}
+    nextFollowUp=ms+(notifyFailures?1:5)*60*1000;
+    return notifyFailures;
+  });
 
   // 긴급 알림 두 갈래(작업실 · 텔레그램)를 따로 적는다. 실패한 갈래만 다음 재호출 · 재분류 때 다시 보낸다.
   // 작업실 알림은 ownerAlerts.record()가 실제 줄을 돌려줄 때만 보냈다고 적는다(회사 주인이 없으면 다음에 다시 적는다).
@@ -415,7 +436,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     const prior=store.get(META,inquiryId);
     const created=prior?.createdAt||iso(createdAt,now());
     const number=prior?.receiptNo||(typeof receiptNo==='string'&&RECEIPT_NO.test(receiptNo)?receiptNo:receiptNumberFor(inquiryId,created));
-    const test=isTest===true||TEST_MARKER.test(String(message||''));
+    const test=isTest===true||(source==='website-form'?inquiryKind({message})==='test':TEST_MARKER.test(String(message||'')));
     const link=handoffLink(handoffCode);
     let meta=prior,reclassified=false,dispatched=null,skippedExisting=false;
     if(reclassifyOnly){
@@ -513,7 +534,9 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   function metaFor(id){return store.get(META,id);}
   function websiteCreatedAt(row){
     const data=store.decrypt(row.payload);
-    return {createdAt:iso(data.createdAt,row.importedAt),waitlistOnly:!!websiteInquiryRegistration({...data,classification:row.classification})?.waitlistOnly};
+    const registration=websiteInquiryRegistration({...data,classification:row.classification});
+    const kind=inquiryKind({...data,registration,classification:row.classification,salesPurpose:row.salesPurpose});
+    return {createdAt:iso(data.createdAt,row.importedAt),waitlistOnly:['test','waitlist'].includes(kind)};
   }
   // 직접 문의(social-inquiries.mjs)의 비밀 원문에 기능 점검 표식이 있으면 메타가 없어도 점검 건으로 뺀다(websiteInquiryView와 같은 비밀값).
   function socialTest(row){
@@ -547,6 +570,35 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   }
   // 24시간 미응답(escalationDueAt 지남)만 센다. 긴급 2시간 목표를 넘긴 것은 summary의 urgentSlaBreached로 따로 본다.
   // 기본은 읽기 전용이다. recordEscalation일 때만 처음 넘긴 시각을 남긴다.
+  function notifyDue(ms=Date.parse(now())){
+    if(!ownerAlerts?.record){notifyFailures++;return 0;}
+    let recorded=0;
+    const open=pending();notifyFailures+=open.unreadableCount;
+    for(const item of open.items){
+      if(item.source==='website-inquiry')continue;
+      try{
+      const row=store.get('websiteInquiries',item.id);
+      if(!row?.payload)continue;
+      const age=(ms-Date.parse(item.createdAt))/HOUR;
+      const stage=age>=24?24:age>=20?20:age>=2?2:0;
+      if(!stage||row.followUpStage>=stage)continue;
+      const data=store.decrypt(row.payload);
+      const registration=websiteInquiryRegistration({...data,classification:row.classification});
+      const language=inquiryLanguage({...data,registration}).language;
+      const note=stage===24?'24시간이 지나도록 답장 기록이 없어요.':stage===20?'접수 후 20시간이 지났어요. 24시간이 되기 전에 답장을 확인해 주세요.':'접수 후 2시간이 지났어요. 담당자와 답장 준비 상태를 확인해 주세요.';
+      const kind=inquiryKind({...data,registration,classification:row.classification,salesPurpose:row.salesPurpose});
+      const label=kind==='vendor'?'공급사 제안':kind==='registration-review'?'등록 내용 확인':kind==='manual'?'담당자 직접 확인':'홈페이지 문의';
+      const text=label+' 1건. '+note+(language==='review'?' 답변 언어도 확인해 주세요.':'');
+      const wrote=ownerAlerts.record({actorId:null,action:'cs-follow-up',text,href:crmInquiryHref('',item.id,item.source),afterWrite:()=>{
+        const current=store.get('websiteInquiries',item.id);
+        if(!current||current.revision!==row.revision||current.followUpStage>=stage)throw new Error('Inquiry changed');
+        store.put('websiteInquiries',item.id,{...current,followUpStage:stage});
+      }});
+      if(wrote)recorded++;else notifyFailures++;
+      }catch{notifyFailures++;}
+    }
+    return recorded;
+  }
   function listOverdue({nowIso,recordEscalation=false}={}){
     const checkedAt=iso(nowIso,now()),nowMs=Date.parse(checkedAt),open=pending();
     const items=open.items.filter(row=>nowMs>=Date.parse(row.escalationDueAt))
@@ -579,5 +631,5 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     }
     return {checkedAt,open:rows.length,tiers,departments,urgentSlaBreached,unreadableCount:open.unreadableCount,overdue:listOverdue({nowIso:checkedAt}),deliveryHealth:healthView()};
   }
-  return {onInquiryReceived,onInquiryErased,listOverdue,summary,classify:classifyCsTriage};
+  return {onInquiryReceived,onInquiryErased,notifyDue,listOverdue,summary,classify:classifyCsTriage};
 }

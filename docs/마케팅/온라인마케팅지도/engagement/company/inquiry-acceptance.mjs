@@ -32,8 +32,12 @@ function provenance(store,grant,rows){
     rows.map(r=>[r.id,address(r),r.message,r.type,r.source,r.consent,r.name,r.importedAt])]);
 }
 
+import {replyProblem} from './inquiry-routing.mjs';
+
 export function openInvitation(store,grant,rows,body){
   if(!rows.every(r=>eligible(store,r)))return null;
+  // 견적 명세와 승인된 본문의 언어도 담당자가 검토한 언어와 같아야 한다.
+  if(rows.some(r=>r.responseId&&replyProblem(r,body,grant.quote.lang)))return null;
   const token=randomBytes(32).toString('hex'),id=digest(token);
   const link={id,decisionId:grant.decisionId,rowIds:rows.map(r=>r.id),source:provenance(store,grant,rows)};
   return {wire:withQuoteLink(body,token),link};

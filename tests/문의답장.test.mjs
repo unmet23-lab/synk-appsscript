@@ -3847,10 +3847,12 @@ test('12회차 설계 B′: 문의 답장은 초안 모델과 회사 서버 말�
     for (const m of fs.readFileSync(path.join(폴더, f), 'utf8').matchAll(/(?:from\s+|import\(\s*|require\(\s*)['"]([^'"]+)['"]/g)) 가져옴.add(m[1]);
   }
   assert.deepEqual([...가져옴].filter((x) => !x.startsWith('node:') && !x.startsWith('./')).sort(),
-    ['../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs', '../lib/OS잠금.js', '../lib/워크스페이스승인동기.js', '../lib/제미나이구독호출.js', '../lib/텔레그램액션.js', '../작업실예약.js'].sort());
+    ['../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs', '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs', '../lib/OS잠금.js', '../lib/워크스페이스승인동기.js', '../lib/제미나이구독호출.js', '../lib/텔레그램액션.js', '../작업실예약.js'].sort());
   const 계약 = fs.readFileSync(path.resolve(폴더,'../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs'),'utf8');
   assert.deepEqual([...계약.matchAll(/(?:from\s+|import\(\s*|require\(\s*)['"]([^'"]+)['"]/g)].map(m=>m[1]), ['node:crypto']);
   assert.doesNotMatch(계약, /\bfetch\s*\(/);
+  const 언어판정 = fs.readFileSync(path.resolve(폴더,'../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs'),'utf8');
+  assert.doesNotMatch(언어판정, /\b(?:import|require|fetch|XMLHttpRequest|WebSocket)\b/);
   // 몽골어 말 검사는 모델 한 번만 부르고, 맞춤법 함수를 넘겨도 부르지 않는다. 검사 지시문은 철자 문제도 적게 한다
   let 맞춤법부름 = 0;
   const 부름 = [];

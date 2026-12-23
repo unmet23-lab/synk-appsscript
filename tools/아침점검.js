@@ -825,7 +825,13 @@ const 레이더요약 = (항목들, 꼬리, 상한 = 240) => 레이더묶음(항
 function cs작업실주소() {
   return String(process.env.SYNK_COMPANY_ORIGIN || 'https://workspace.synk.im').replace(/\/+$/, '');
 }
-async function cs미응답점검({ url, token, fetchImpl } = {}) {
+async function cs미응답점검(옵션 = {}) {
+  const 첫확인 = await cs미응답조회(옵션);
+  if (!첫확인.failed || !/^(network|timeout|http_429|http_5\d\d)$/.test(첫확인.reason)) return 첫확인;
+  await new Promise(resolve => setTimeout(resolve, 300));
+  return cs미응답조회(옵션);
+}
+async function cs미응답조회({ url, token, fetchImpl } = {}) {
   const 주소 = url || `${cs작업실주소()}/api/cs-triage/overdue`;
   const 값 = token === undefined ? process.env.SYNK_CS_OVERDUE_TOKEN : token;
   const 빈값 = { count: 0, items: [] };
@@ -1346,6 +1352,18 @@ async function 실행(옵션 = {}) {
       notify: true,
       title: '고객 문의 미응답 점검 확인 못 함',
       detail: `회사 서버 미응답 목록을 읽지 못했어요(${cs점검실패}). SYNK_CS_OVERDUE_TOKEN · 서버 상태를 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+    });
+  }
+  if (옵션.skipCsOverdueCheck !== true && (옵션.inquiryAudit || !process.env.NODE_TEST_CONTEXT)) {
+    let 점검;
+    try {
+      점검 = 옵션.inquiryAudit ? await 옵션.inquiryAudit() : await (await import('./문의발송점검.mjs')).운영점검();
+    } catch { 점검 = null; }
+    if (!점검?.ok || 점검.attention > 0 || 점검.bounces.suspected > 0) 최우선이벤트.push({
+      id:'inquiry-mail-audit', kind:'inquiry_mail_audit', needs_attention:true, notify:!점검?.ok || 점검.attention>0,
+      title:점검?.ok ? '문의 메일 확인 필요' : '문의 발송 점검을 끝내지 못했어요',
+      detail:(점검 ? `최근 30일 확인 필요 ${점검.attention}건, 알림 실패 ${점검.followUpFailed}건, 전체 메일함 반송 의심 ${점검.bounces.suspected}건, 반송 조회 실패 ${점검.bounces.failed}개 계정. ` : '')+
+        `문의함에서 발송 기록을 확인해 주세요. ${cs작업실주소()}/?tab=crm&section=inquiries`,
     });
   }
   // 12-14 첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 운영 승인함 주소, 이틀 멈춤(한 번), 보냈는지 확인 필요를 싣는다.

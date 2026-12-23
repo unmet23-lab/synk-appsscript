@@ -323,6 +323,26 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null,sen
   return {subject:AD_MOMENTS.has(moment)?tx('(광고) {subject}',{subject}):subject,body:[who?tx('{who}님, SYNK PULSE입니다.',{who}):tx('안녕하세요, SYNK PULSE입니다.'),'',copy[1],copy[2],...(payDays?[tx('받으실 날은 결제한 날부터 {days}일이에요.',{days:payDays})]:due?[tx('받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.',{date:dayText(due,loc)})]:[]),...(queued?[tx('지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요. 기간은 결제한 날부터 세요.')]:[]),'',...links,'',tail].join('\n')};
 }
 
+import {replyProblem,textLanguage} from './inquiry-routing.mjs';
+import {websiteInquiryRegistration} from './website-inquiry-registration.mjs';
+
+export function inquirySendIssue(store,{key,to,body}){
+  if(!String(key).startsWith('inquiry-reply:'))return '';
+  const id=key.slice('inquiry-reply:'.length,key.lastIndexOf(':'));
+  const row=store.get('websiteInquiries',id);
+  if(!row?.payload)return 'inquiry_missing';
+  const data=store.decrypt(row.payload);
+  if(String(data.email||'').trim().toLowerCase()!==to.trim().toLowerCase())return 'inquiry_changed';
+  const registration=websiteInquiryRegistration({...data,classification:row.classification});
+  // 담당자가 현재 원문을 확인한 뒤 문의함에서 직접 저장한 초안과 같은 본문에만 적용한다.
+  const manual=row.draftEdited&&row.status==='reviewing'&&row.checkedReplyRevision===row.revision&&
+    row.replyDraft===body.trim()&&row.replyDraft.length>0;
+  // 개인정보 답변은 기존 관리자 직접 확인 경로에서만 온다. 분류 변경으로 직접 회신 자체를 막지 않는다.
+  const reviewedLanguage=manual?textLanguage(row.replyDraft):null;
+  const view={...data,registration,classification:row.classification,salesPurpose:row.salesPurpose,routing:{reviewedLanguage}};
+  return replyProblem(view,body);
+}
+
 export function createPulseMailService({store,notificationsFor,clock=()=>new Date().toISOString(),fetchImpl=globalThis.fetch,emergencyStop=()=>process.env.SYNK_PULSE_MAIL_STOP==='1',log=()=>{},localeOf=()=>'ko'}={}){
   if(!store||typeof notificationsFor!=='function')throw new TypeError('메일 알림 설정이 이상해요.');
   let running=null,stopped=false,checkSeq=0;
@@ -620,6 +640,8 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     const {key:id,to,subject,body,quotePdf}=mail;
     const c=config();if(!active(c))return {kind:'off',code:'off'};
     if(!validPulseMailAddress(to))return {kind:'failed',code:'to'};
+    const issue=inquirySendIssue(store,mail);
+    if(issue)return {kind:'failed',code:issue};
     const at=now(),secret=keys(at.iso);let result=null;
     const quote=Object.hasOwn(mail,'quotePdf')||String(id).startsWith('inquiry-quote:');
     if(quote&&(!Buffer.isBuffer(quotePdf)||!quotePdf.length||quotePdf.length>512*1024))return {kind:'failed',code:'pdf'};

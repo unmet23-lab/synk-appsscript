@@ -1,8 +1,8 @@
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
-import {websiteInquiryRegistration,summarizeWebsiteRegistrations} from './website-inquiry-registration.mjs';
+import {websiteInquiryRegistration,summarizeWebsiteRegistrations,launchPlan} from './website-inquiry-registration.mjs';
 import {eraseSolioFeedbackShots,pruneSolioFeedbackSends,readSolioFeedbackShot,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
-import {DEPARTMENT_DRAFTS,FAQ_DRAFTS} from './cs-triage.mjs';
+import {DEPARTMENT_DRAFTS,FAQ_DRAFTS,websiteReceiptStatus} from './cs-triage.mjs';
 import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
 const ROWS='websiteInquiries',STATE='websiteInquiryState',CONFIG='websiteInquiryConfig',ERASED='websiteInquiryErasures',FINALIZED='websiteInquiryFinalCounts',LEGACY_PENDING='websiteInquiryHistoricalUnconfirmed',CONFIRM_MINUTES=10;
@@ -56,12 +56,14 @@ function rightsHint(message){
   const direct=/^(?:(?:이제|그리고|부디)\s+)?(?:(?:제|내|저의|본인의)\s*)?(?:개인\s*정보(?:\s*(?:수집|이용)(?:[·ㆍ\s]*(?:및|이용|수집))*\s*동의)?|정보|연락처|이메일(?:\s*주소)?|전화번호|이름|(?:마케팅|광고)\s*(?:수신\s*)?동의|동의)(?:를|을|는|은)?\s*(?:좀\s*)?(?:(?:삭제|철회|파기|열람|중단)(?:를|을)?\s*(?:해\s*(?:주세요|주십시오|줘요|줘)|요청(?:합니다|드려요|드립니다)?|부탁(?:합니다|드립니다|해요)|합니다|하고\s*(?:싶어요|싶습니다))|지워\s*(?:주세요|주십시오|줘요|줘))$/u;
   return {direct:direct.test(entire),review:hasSubject&&hasAction};
 }
+import {internalCheck,inquiryKind,inquiryLanguage,textLanguage} from './inquiry-routing.mjs';
+
 export function classifyWebsiteInquiry(input,{confirmedPrivacy=false}={}){
   const category=CATEGORIES.find(row=>row.selected===input.type||row.aliases?.includes(input.type));
   // Preserve the inbox's existing reply classification. Marketing eligibility has its own human review.
   const hint=rightsHint(input.message);
   const privacy=confirmedPrivacy||hint.direct;
-  const test=/\[SYNK 기능 점검\s*[·-]\s*실제 문의 아님\]/.test(input.message);
+  const test=internalCheck(input);
   if(test)return {category:'test',label:'합성 기능 점검',reason:'문의 내용에 기능 점검 표식이 있어요.',nextAction:'기능 점검 응답이라 고객 문의와 실적에서 빠져요.',draft:'',isTest:true};
   if(privacy)return {category:'privacy',label:'개인정보 요청',reason:confirmedPrivacy?CONFIRMED_RIGHTS_REASON:'문의 내용에 개인정보 삭제 · 열람이나 동의 철회 표현이 있어요. 원문을 직접 읽어 봐야 해요.',nextAction:'원문에서 요청 범위와 본인 확인 방법을 보고 답을 정해요. 자동으로 지우거나 답하지 않아요.',draft:'개인정보 관련 요청을 보내 주셔서 감사합니다. 요청 범위와 필요한 확인 절차를 검토한 뒤 안내드리겠습니다.',isTest:false};
   if(hint.review)return {category:'other',reviewNeeded:true,label:'문의 내용 확인',reason:'개인정보나 연락 처리에 관한 내용이 있어요. 담당자가 원문을 확인해요.',nextAction:'기능 문의인지 권리 요청인지 원문을 읽고 답변을 정해요.',draft:'문의해 주셔서 감사합니다. 말씀해 주신 내용을 확인한 뒤 안내드리겠습니다.',isTest:false};
@@ -127,6 +129,7 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
   const fromSolio=row=>row?.source===SOLIO_FEEDBACK_SOURCE;
   function rowClassification(row,data){
     if(fromSolio(row))return row.classification;
+    if(internalCheck(data))return classifyWebsiteInquiry(data);
     // Preserve known excluded records while interpreting historical types from the current form.
     return websiteInquiryClassificationView(row.salesFinalized||row.classification?.isTest||['test','privacy'].includes(row.classification?.category)?row.classification:classifyWebsiteInquiry(data));
   }
@@ -143,8 +146,11 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const classification=row.salesPurpose==='privacy'?classifyWebsiteInquiry(data,{confirmedPrivacy:true}):original;
     const draft=classification!==original&&!row.draftEdited?classification.draft:row.replyDraft;
     const registration=websiteInquiryRegistration({...data,classification});
+    const reviewedLanguage=row.checkedReplyRevision===row.revision&&row.status==='reviewing'&&row.draftEdited?textLanguage(String(row.replyDraft||'')):null;
+    const view={...data,registration,classification,routing:{reviewedLanguage}};
+    const routing=fromSolio(row)?null:{kind:inquiryKind(view),...inquiryLanguage(view),reviewedLanguage,receipt:websiteReceiptStatus(store,row.id),followUpStage:row.followUpStage||0};
     const candidate=finalizedForm(row)||fromSolio(row)?null:formInquiryCandidate(data,original,row.salesPurpose);
-    return {id:row.id,revision:row.revision,...data,status:row.status,classification,registration,salesPurpose:candidate?{...candidate.purpose,revision:row.revision}:null,salesOutcome:salesOutcomeView(eligibleFact(candidate),row.salesOutcome,row.revision),replyDraft:draft,draftEdited:row.draftEdited===true,
+    return {id:row.id,revision:row.revision,...data,status:row.status,classification,registration,...(routing?{routing}:{}),salesPurpose:candidate?{...candidate.purpose,revision:row.revision}:null,salesOutcome:salesOutcomeView(eligibleFact(candidate),row.salesOutcome,row.revision),replyDraft:draft,draftEdited:row.draftEdited===true,
       importedAt:row.importedAt,updatedAt:row.updatedAt,sourceHref:sourceHref(row.id),task:row.task?.state==='linked'?{state:'linked',href:taskHref(row.task.roomId,row.task.messageId),id:row.task.taskId}:row.task?{state:row.task.state}:null};
   }
   function workspace(user,context={}){
@@ -153,7 +159,11 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const rows=store.all(ROWS).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
     const items=rows.map(snapshot);
     return {settings,connection:{configured:reader.configured?.()===true,formId:WEBSITE_INQUIRY_FORM_ID,adminUrl:'https://docs.google.com/forms/d/'+WEBSITE_INQUIRY_FORM_ID+'/edit#responses'},
-      run,items,registrations:summarizeWebsiteRegistrations(items),draftOnly:true,categories:CATEGORIES.map(row=>({id:row.id,label:row.label})),canConfigure:true};
+      run,items,followUpFailed,registrations:summarizeWebsiteRegistrations(items),
+      launch:launchPlan(items,(id,product)=>{
+        const meta=store.get('crmInquiryMeta',id);
+        return meta?.launch?.[product]||null;
+      }).summary,draftOnly:true,categories:CATEGORIES.map(row=>({id:row.id,label:row.label})),canConfigure:true};
   }
   function get(user,id,context={}){current(user,context);const row=store.get(ROWS,id);if(!row)throw fail('INQUIRY_NOT_FOUND','문의 기록을 찾지 못했어요. 새로 읽어 주세요.',404);return snapshot(row);}
   // 솔리오 글에 함께 온 화면 사진 한 장(JPG 바이트). 관리자만 읽는다
@@ -293,6 +303,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     // 구판 대기 행(alertAt 없음)은 초안·상태 수정으로 updatedAt이 바뀌기 전의 원래 updatedAt을 alertAt에 고정해 후속 수정이 긴급 경보 시각을 덮지 않게 한다.
     const preservedPending=row.csTriagePending&&!row.csTriagePending.alertAt?{csTriagePending:{...row.csTriagePending,alertAt:row.updatedAt}}:{};
     const next={...row,...preservedPending,status:input.status||row.status,replyDraft:draft,draftEdited:row.draftEdited||edited,revision:row.revision+1,updatedAt:now()};
+    // 상태와 초안의 저장 순서는 무관하다. 원문 변경, 개인정보 판정 변경은 별도 경로에서 revision을 올려 무효화한다.
+    if(draft&&((edited&&draft!==row.replyDraft)||row.checkedReplyRevision===row.revision))next.checkedReplyRevision=next.revision;
     store.put(ROWS,id,next);return next;
   }
   // Erasing one inquiry (a deletion request, or the end of a cohort) takes two calls. checkErase() states what
@@ -582,10 +594,14 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       try{synchronous(tasks.remove(user,{requestId:task.requestId,messageId:String(result.message.id)}));}catch{}
     }
   }
+  let followUp=null,followUpFailed=0;
+  function setFollowUp(check){followUp=check;}
   async function scan({force=false,user,context={},signal}={}){
     if(stopped)throw fail('INQUIRY_STOPPED','문의 수집을 멈추는 중이에요. 잠시 뒤 다시 해 주세요.',503);
     if(user)current(user,context);
     const initial=config(),before=state(),at=now();
+    // 이미 접수된 건은 새 응답 수집이 정지되거나 Google 연결이 끊겨도 확인한다.
+    if(followUp)followUpFailed=followUp();
     if(!initial.enabled)return {skipped:true,reason:'paused'};
     if(!force&&before.nextCheckAt&&Date.parse(before.nextCheckAt)>Date.parse(at))return {skipped:true,reason:'not-due'};
     const binding=hash(initial),actor=store.get('users',initial.actorId);
@@ -668,5 +684,5 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     return legacy.length;
   });
   if(secure(migrateClosed))cleanWal(true);
-  return {workspace,get,shot,verify,configure,update,sales,funnel,checkErase,erase,receiveSolio,tick,health,close};
+  return {setFollowUp,workspace,get,shot,verify,configure,update,sales,funnel,checkErase,erase,receiveSolio,tick,health,close};
 }

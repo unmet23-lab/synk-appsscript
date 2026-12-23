@@ -18,6 +18,7 @@ export const 상세모습 = (s) => 가림모듈().상세모습(s);
 export const 종류 = 'inquiry-reply';
 export const 승인글 = '이대로 보내기';
 export const 거절글 = '보내지 않기';
+import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
 export const 화면글최대 = 4500;
 export const 본문최대 = 3000;
 export const 제목머리 = '[SYNK] ';
@@ -51,7 +52,7 @@ export const 견적상품 = (row) => {
   if (['[호텔 프런트 교육 견적]', '[Hotel front desk training quote]'].includes(title)) return 'hotel';
   return '';
 };
-const 시험행인가 = (row) => Boolean(row?.classification?.isTest || row?.classification?.category === 'test');
+const 시험행인가 = (row) => internalCheck(row||{});
 
 // 권리 요청(개인정보 삭제, 열람, 동의 철회, 수신 거부)으로 보이는 글. 문의 접수 분류기(website-inquiry-service.mjs rightsHint)는 한국어만 보므로
 // 영어, 몽골어, 러시아어를 더한 넓은 거름을 한 번 더 건다. 잘못 걸려도 사람이 맡을 뿐이다
@@ -110,19 +111,7 @@ export const 사전예약행인가 = (row) => 사전예약상품.has(row?.regist
  * 「다시 등록」 줄이 오기 전에 글이 있으면 질문이다
  */
 export function 사전예약질문인가(row) {
-  if (row?.registration?.hasNote === true) return true;
-  let 메모중 = false;
-  for (const 줄 of 손님글(row?.message).split('\n').slice(1)) {
-    if (!줄.trim()) continue;
-    if (줄.startsWith('들어온 곳:') || 줄.startsWith('다시 등록:')) { 메모중 = false; continue; }
-    if (줄.startsWith('궁금한 점:')) {
-      if (줄.slice('궁금한 점:'.length).trim()) return true;
-      메모중 = true;
-      continue;
-    }
-    if (메모중) return true;
-  }
-  return false;
+  return registrationQuestion(row||{});
 }
 
 /**
@@ -513,21 +502,19 @@ const 언어이름 = Object.freeze({ ko: '한국어', mn: '몽골어', en: '영�
 export const 말코드 = (v) => { const m = /^([a-z]{2})(?:[-_][a-z0-9]{2,8})?$/i.exec(String(v ?? '').trim()); return m ? m[1].toLowerCase() : ''; };
 export const 언어말 = (code) => { const k = 말코드(code); return (k && Object.hasOwn(언어이름, k) ? 언어이름[k] : '') || (k ? `${k} 말` : '모르는 말'); };
 
-/** 답장 말 짐작(모델에 주는 힌트일 뿐이다). 답할 행의 등록 화면 언어(두 글자 말 코드 꼴일 때만)가 먼저고, 없으면 글의 문자로 본다 */
+/** Only the most recent authored question sets the reply language. Prefilled
+ * casting text alone must not override a person's other inquiry. */
 export function 언어짐작(group) {
-  for (const r of [...group.rows].reverse()) { const k = 말코드(r.registration?.language); if (k) return k; }
-  const 글 = group.rows.map((r) => 손님글(r.message)).join('\n');
-  const 센다 = (식) => (글.match(식) || []).length;
-  const 한글 = 센다(/[가-힣]/g), 키릴 = 센다(/[Ѐ-ӿ]/g), 라틴 = 센다(/[A-Za-z]/g), 한자 = 센다(/[一-鿿]/g), 가나 = 센다(/[\u3040-\u30FF]/g);
-  // ө, ү가 없어도 몽골어에만 쓰는 말(「Сайн байна уу?」)이 있으면 몽골어로 본다(11회차 GPT)
-  if (키릴 > 한글 && 키릴 >= 라틴) return /[өүӨҮ]/.test(글) || /(?<![а-яё])(?:сайн|байна|баярлалаа|уу|юу|вэ|бэ|хүсэлт)(?![а-яё])/iu.test(글) ? 'mn' : 'ru';
-  // 한글이 많아도 가나와 한자를 더한 수가 한글보다 많으면 한국어를 인용한 일본어나 중국어 글로 본다(「「안녕하세요」はどういう意味ですか」, 12회차 GPT)
-  const 한중일 = 가나 + 한자;
-  if (한글 >= 라틴 && 한글 > 0 && 한글 >= 한중일) return 'ko';
-  // 가나가 있으면 일본어로 본다(한자만 있는 글은 중국어, 11회차 GPT)
-  if (가나 > 0 && 한중일 > 라틴) return 'ja';
-  if (한자 > 라틴) return 'zh';
-  return 'en';
+  const rows = group.rows || [];
+  const actual = [...rows].reverse().filter(r => !캐스팅기본글인가(r.message));
+  const target = actual[0] || rows.at(-1);
+  return target ? inquiryLanguage(target).language : 'review';
+}
+export function 답장언어문제(group,draft) {
+  if (group.test) return false;
+  const rows = group.rows.filter(r=>!캐스팅기본글인가(r.message));
+  const row = rows.at(-1) || group.rows.at(-1);
+  return !!(row?.responseId && replyProblem(row,draft.body,draft.language));
 }
 
 // 등록 이름, 들어온 곳, 화면 언어도 손님 글처럼 이름과 연락처를 가려 싣는다(양식 칸 값이 섞여 올 수 있다, 12-13 GPT GD4)
@@ -602,6 +589,7 @@ export function 맥락만들기(group, { now = Date.now(), 표 = 사실표, 보�
     같은주소의다른기록: 실은기록.map((r) => 행글(r, false)),
     기다린시간: group.oldestAt ? `${기다린시간(group, now)}시간` : '모름(접수 시각을 읽지 못함)',
     답장말짐작: 언어짐작(group),
+    ...(group.rows.some(row=>row.responseId)&&!group.test ? {문의언어확인:true} : {}),
     공통사실: [...공통사실],
     화면과사실: 맞은.map(({ f, 지난 }) => ({ 화면: f.화면, 어디서: 지난 ? '같은 주소의 지난 기록' : '이번 문의', 사실: [...f.사실] })),
   };
@@ -945,6 +933,7 @@ export function 카드글({ group, draft, review = null, now = Date.now(), 화�
 export function 카드준비({ group, draft, review = null, now = Date.now() }) {
   const 이름들 = 손님이름들([...(group.rows || []), ...(group.history || [])]);
   let 문제 = 초안검사(draft, { 이름들 });
+  if (!문제.length && 답장언어문제(group,draft)) 문제.push('문의자가 요청한 언어와 답장 본문이 일치하는지 확인해 주세요.');
   if (!문제.length && 검사에이름(review, 이름들)) 문제 = ['말 검사 직역에 손님 이름이 보인다. 본문에 이름을 어떤 글자로도 쓰지 않는다'];
   if (문제.length) return { ok: false, code: 'DRAFT_INVALID', problems: 문제 };
   const 가린 = 선택칸가림(draft, review, 이름들);
@@ -968,6 +957,7 @@ export function 카드준비({ group, draft, review = null, now = Date.now() }) 
 // 카드 제목의 이름: 등록 화면 이름이 있는 가장 오래된 문의, 없으면 가장 오래된 문의의 분류(캐스팅북 기본 문장 같은 빈 글보다 먼저 낸 것이 손님의 본뜻이다)
 // 카드 제목에 실리는 이름도 이름과 연락처를 가린다(12-13 GPT GD4)
 const 묶음이름 = (group) => {
+  if(group.rows.every(row=>inquiryKind(row)==='vendor'))return '공급사 제안';
   const 견적들 = new Set(group.rows.map(견적상품).filter(Boolean));
   if (견적들.size === 2) return '이름 선물과 호텔 교육 견적';
   if (견적들.has('name')) return '한글 이름 선물 견적';

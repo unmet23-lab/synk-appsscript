@@ -12,7 +12,7 @@
 //   uncertain은 닫지 않는 상시 상태다. 그 카드의 행이 지금 답할 행과 겹치는 동안 그 분께 새 초안과 다른 카드의 보내기를 막고(막힌카드),
 //   사람이 그 문의를 답변 완료나 종결로 옮기면 풀리며, 그 행이 다시 답할 문의가 되면 다시 막힌다. uncertain을 끝내는 길은 나간 흔적(→ sent)과
 //   사람의 풀기(cli.mjs 풀기, → failed) 둘뿐이다.
-import { 종류, 승인글, 거절글, 답할상태, 묶기, 묶음서명, 묶음열쇠, 기다린날, 기다린시간, 대표행, 맥락만들기, 카드지문, 카드머리, 카드준비, 손님이름들, 행지문, 행글지문, 답할행인가, 필수글, 승인함보임, 거절서명, 수명판정, 버스산것, 가림, 시각읽기, 감시id } from './핵심.mjs';
+import { 답장언어문제, 종류, 승인글, 거절글, 답할상태, 묶기, 묶음서명, 묶음열쇠, 기다린날, 기다린시간, 대표행, 맥락만들기, 카드지문, 카드머리, 카드준비, 손님이름들, 행지문, 행글지문, 답할행인가, 필수글, 승인함보임, 거절서명, 수명판정, 버스산것, 가림, 시각읽기, 감시id } from './핵심.mjs';
 import { 원장읽기, 원장쓰기, 운영원장인가 } from './원장.mjs';
 import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteFingerprint, checkBaseReply } from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs';
 import { 본문끝, 견적상품 } from './핵심.mjs';
@@ -65,7 +65,7 @@ const 안옮김글 = (n) => (n ? [`보낼 때 본 글과 달라졌거나 같은 
 const 덮음적기 = (c, 서버가고침) => { c.draftOverwritten = Boolean(c.sendRowHadDraft) && Boolean(서버가고침); return c.draftOverwritten ? 1 : 0; };
 const 덮음글 = (c) => (c?.draftOverwritten ? ['보낸 문의에 적혀 있던 다른 초안은 보낸 본문으로 바뀌었어요.'] : []);
 /** 원장 열쇠가 카드 내용으로 다시 잰 지문과 같은가(열쇠를 만든 뒤 본문이나 행이 바뀌지 않았다) */
-function 카드맞음(fp, c) {
+export function 카드맞음(fp, c) {
   if (!c?.draft || !Array.isArray(c.rowIds)) return false;
   const base = 카드지문({ refId: c.refId, test: c.test, rowIds: c.rowIds, subject: c.draft.subject, body: c.draft.body, n: c.n });
   try { return (c.quote ? quoteFingerprint(base, c.quote) : base) === fp; } catch { return false; }
@@ -863,11 +863,13 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     const 고정 = 남은.find((r) => r.id === c.sendRowId);
     // 새로 고를 때는 사람이 적어 둔 답 초안이 없는 행을 먼저 고른다. 보낸 행의 답 칸은 서버가 보낸 본문으로 바꾸기 때문이다. 나갔을 수 있는 시도가 없으면
     // 앞서 고른 행에 그사이 사람이 초안을 적었을 때도 다시 고른다(12-14 Fable 설계 검토 4-1)
-    const 고를 = 남은.filter((r) => !사람초안(r, c.draft.body));
-    const 후보 = 고를.length ? 고를 : 남은;
+    const 선택가능 = 남은.filter(row=>!답장언어문제({rows:[row]},c.draft));
+    const 고를 = 선택가능.filter((r) => !사람초안(r, c.draft.body));
+    const 후보 = 고를.length ? 고를 : 선택가능;
     // 앞서 고른 행은 사람 초안이 없을 때만 다시 쓴다. 모든 행에 사람 초안이 있으면 앞서 고른 행이 아니라 대표 행으로 보낸다(13회차 GPT)
-    const 첫 = c.maybeSent ? 고정 : ((고정 && 고를.includes(고정) ? 고정 : null) || 후보.find((r) => r.id === c.primaryId) || 대표행(후보));
+    const 첫 = c.maybeSent ? 고정 : ((고정 && 고를.includes(고정) && 후보.includes(고정) ? 고정 : null) || 후보.find((r) => r.id === c.primaryId) || 대표행(후보));
     const 보낸행초안 = Boolean(첫) && 사람초안(첫, c.draft.body);
+    if (!첫 && !c.maybeSent && !후보.length) { await 멈춤('LANGUAGE_REVIEW','답장 언어가 일치하는 문의를 찾지 못했습니다.'); continue; }
     if (!첫) { await 멈춤('SEND_ROW_GONE', '보낼 문의를 찾지 못해 보내지 않았어요.'); continue; }
     // 나갔을 수 있는 시도 뒤 보낼 행에 사람이 새로 답 초안을 적었으면 다시 보내지 않는다. 다른 행으로 바꾸면 두 통이 될 수 있고, 같은 행에 다시 보내면
     // 그 초안을 보낸 본문으로 덮는다. 나갔는지 모름으로 두고 사람이 확인하게 한다(13회차 GPT)
@@ -889,6 +891,9 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     }
     // 나갔을 수 있는 첫 보내기 시도의 때는 한 번만 적는다(나간 흔적의 잣대, 12-13 GPT GC1). 카드 문의들의 답 초안 지문은 처음 시도 때 한 번만 적는다
     // (옮기기가 그 뒤 사람이 고친 초안을 덮지 않는 잣대, 12-13 GPT GC2)
+    if (답장언어문제({rows:[첫]},c.draft) || 답장언어문제(지금묶음,c.draft)) {
+      await 멈춤('LANGUAGE_REVIEW','문의와 답장 언어를 확인해야 해서 발송을 보류했습니다.'); continue;
+    }
     if (!c.sendAttemptedAt) c.sendAttemptedAt = 때(now);
     // 사람이 적어 둔 답 초안이 있는 행은 지문을 적지 않는다. 그 행은 옮기지 않고 사람이 쥔 행으로 남아 결과 글로 알린다(12-14 Fable 설계 검토 4-1)
     if (!c.sendDrafts) c.sendDrafts = Object.fromEntries(c.rowIds.filter((id) => !사람초안(행표.get(id), c.draft.body)).map((id) => [id, 초안지문(행표.get(id))]));
