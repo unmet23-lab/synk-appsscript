@@ -19,11 +19,11 @@ body:not(.one) { display: grid; grid-template-columns: repeat(2, 94mm); gap: 8mm
 body.one .face { display: none; } body.one .face.on { display: block; }
 
 /* A 한 문장: 잉크로 찍는 말과 눌러 찍는 말이 같은 줄에서 이어진다 */
-.say { position: absolute; left: 7mm; top: 0; height: 54mm; display: flex; flex-direction: column; justify-content: center; font-size: 5.75mm; line-height: 1.36; font-weight: 700; letter-spacing: -.035em; white-space: nowrap; }
+.say { position: absolute; left: 7mm; top: 0; height: 54mm; display: flex; flex-direction: column; justify-content: center; font-size: 5.75mm; line-height: 1.36; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
 .say b { font-weight: 800; } .say u { text-decoration: none; font-weight: 900; }
 .say b + i, .say i + b { margin-left: .32mm; }
-.say.en { font-size: 5.6mm; letter-spacing: -.03em; }
-.say i { font-style: normal; font-weight: 600; color: #f3f3f3; text-shadow: -.05mm -.05mm .04mm #9a9a9a, .05mm .06mm .05mm #fff; }
+.say.en { font-size: 5.6mm; letter-spacing: -.012em; }
+.say i { font-style: normal; font-weight: 560; color: #f3f3f3; text-shadow: -.05mm -.05mm .04mm #9a9a9a, .05mm .06mm .05mm #fff; }
 .mark { position: absolute; right: 7mm; top: 8.5mm; width: 8.4mm; height: 8.4mm; }
 .mark img { position: absolute; width: calc(100% * 240 / 176); left: calc(-100% * 32 / 176); top: calc(-100% * 37 / 176); }
 
@@ -105,6 +105,17 @@ body.one .face { display: none; } body.one .face.on { display: block; }
 .M { background: url('../PATH_클라이언트_20261214/그림/내길/campus.webp') 30% 62% / 118mm auto; color: #fff; } .M p { position: absolute; white-space: nowrap; -webkit-text-stroke: .16mm #0b0b0b; paint-order: stroke fill; stroke-linejoin: round; }
 .M .cap { left: 0; right: 0; text-align: center; bottom: 10.9mm; font-size: 5mm; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; word-spacing: .04em; -webkit-text-stroke-width: .2mm; } .M .cap.en { bottom: 6.9mm; font-size: 2.75mm; font-weight: 450; letter-spacing: .005em; -webkit-text-stroke-width: .16mm; }
 .M .cr { -webkit-text-stroke-width: .26mm; top: 6.6mm; font-size: 2.45mm; line-height: 1.5; font-weight: 550; letter-spacing: .005em; } .M b { font-weight: 750; }
+/* M 인쇄용: 투명 카드는 86x54mm 둥근 모서리로만 판다(작업 90x58mm). 흰 잉크 하나로 찍고 검은 외곽선은 없다 */
+.MC { width: 90mm; height: 58mm; color: #fff; background: #26282c; } .MC p { position: absolute; white-space: nowrap; }
+.MC .cap { left: 0; right: 0; text-align: center; bottom: 12.4mm; font-size: 5.1mm; line-height: 1.2; font-weight: 600; letter-spacing: -.012em; word-spacing: .04em; } .MC .cap.en { bottom: 8.2mm; font-size: 2.6mm; font-weight: 500; letter-spacing: .012em; }
+.MC .cr { top: 7mm; font-size: 2.5mm; line-height: 1.5; font-weight: 600; letter-spacing: .012em; } .MC b { font-weight: 750; } .MC span + span { margin-left: 2.4mm; }
+/* M 띠 판: 위아래 검은 띠(재단선에서 12mm, 가운데 창은 2.87:1)에서 글자를 뚫고 뒤에 흰 잉크를 받친다. 두 잉크가 0.5mm 어긋나도 글자는 그대로다 */
+.MB .bar { position: absolute; left: 0; right: 0; height: 14mm; background: #0a0a0a; } .MB .bar.t { top: 0; } .MB .bar.b { bottom: 0; }
+.MB .cr { top: 6.05mm; font-weight: 650; } .MB .cap { bottom: 7.55mm; font-size: 4mm; } .MB .cap.en { bottom: 4.75mm; font-size: 2.35mm; font-weight: 600; }
+body[data-layer^=p-] .bar { display: none; }
+/* 인쇄 판: 찍을 자리만 검정으로 남긴다. 인쇄파일.py가 이 PDF에서 윤곽선을 뽑는다 */
+body[data-layer^=p-], body[data-layer^=p-] .face { background: none; color: #000; } body[data-layer^=p-] .say i { color: #000; text-shadow: none; }
+body[data-layer=p-ink] .say i { visibility: hidden; } body[data-layer=p-press] .say, body[data-layer=p-press] .mark { visibility: hidden; } body[data-layer=p-press] .say i { visibility: visible; }
 
 /* N 오린 이름: 이름의 바깥선을 3.3mm 넓혀 그대로 오린다. 연락처는 눌러 낸 글자의 가로획 안에 놓는다 */
 .N { background: #fff; color: #fff; } .N svg { position: absolute; inset: 0; width: 94mm; height: 54mm; } .N .shape { fill: #2747d8; stroke: #2747d8; stroke-width: 217; stroke-linejoin: round; } .N .deb { fill: #13269a; }
@@ -292,6 +303,18 @@ body[data-layer=torn] .perf { display: none; } body[data-layer=ink] .I, body[dat
 <section class="face M" data-face="M-front">
   <p class="cr" style="left:7mm"><b>양유호</b> &nbsp;SYNK 대표</p>
   <p class="cr" style="right:7mm; text-align:right"><span data-k="phone">010 0000 0000</span> &nbsp; <span data-k="email">founder@synk.im</span></p>
+  <p class="cap">이 장면, 영화로 찍을까요?</p><p class="cap en">Shall we film this?</p>
+</section>
+
+<section class="face MC" data-face="M-card">
+  <p class="cr" style="left:7mm"><b>양유호</b> &nbsp;SYNK <b>대표</b></p>
+  <p class="cr" style="right:7mm; text-align:right"><span data-k="phone">010 0000 0000</span><span data-k="email">founder@synk.im</span></p>
+  <p class="cap">이 장면, 영화로 찍을까요?</p><p class="cap en">Shall we film this?</p>
+</section>
+<section class="face MC MB" data-face="M-bar">
+  <div class="bar t"></div><div class="bar b"></div>
+  <p class="cr" style="left:7mm"><b>양유호</b> &nbsp;SYNK <b>대표</b></p>
+  <p class="cr" style="right:7mm; text-align:right"><span data-k="phone">010 0000 0000</span><span data-k="email">founder@synk.im</span></p>
   <p class="cap">이 장면, 영화로 찍을까요?</p><p class="cap en">Shall we film this?</p>
 </section>
 

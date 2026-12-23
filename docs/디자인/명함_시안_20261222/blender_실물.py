@@ -1,5 +1,5 @@
 # 명함 시안의 실물 사진. render.cjs가 구운 층(잉크, 누름, 유광)을 실제 크기 판에 입혀 찍는다.
-#   blender -b --factory-startup -P blender_실물.py -- <면 그림 폴더> <나갈 폴더> <A~L, N, O 중 하나> [미리보기=0]
+#   blender -b --factory-startup -P blender_실물.py -- <면 그림 폴더> <나갈 폴더> <A~O 중 하나> [미리보기=0]
 # A의 누름은 범프가 아니라 0.08mm 격자를 실제로 0.12mm 내려 만든다. 벽에 진짜 그늘이 진다.
 # B는 0.45mm 반투명 판의 윗면에 자음 잉크, 밑면에 모음 잉크를 따로 붙인다. 겹침과 번짐은 빛이 판을 지나며 생긴다.
 import bpy, sys, os, math
@@ -362,6 +362,29 @@ elif SHOT == 'L':   # 거울 종이를 탁자에 세운다. 앞에 앉은 사람
     o.visible_camera = o.visible_diffuse = o.visible_shadow = False
     sun(-50, 56, 2.8, 4); sky(.42); camera((.0, .004, .040), .48, 25, 0, 85, f=30, focus=(0, .02, .05)); S.camera.data.shift_y = .06
 
+elif SHOT == 'M':   # 투명 카드(86x54, 둥근 모서리) 두 판을 밝은 책상에 눕힌다. 왼쪽은 자막만(흰 잉크), 오른쪽은 검은 띠. 인쇄파일.py가 PDF에서 뽑은 판을 쓴다
+    w, h, T = .086, .054, .0003; floor('#d9d7d1', .75, ((30, .06, .001), (900, .16, .0001)))
+    # 0.3mm 판은 굴절이 안 보인다. 빛은 95%씩 지나가고 겉만 살짝 비치는 막으로 둔다
+    cm = bpy.data.materials.new('pet'); cm.use_nodes = True; nt = cm.node_tree; nt.nodes.clear()
+    tr, gl, mx, out = (nt.nodes.new(k) for k in ('ShaderNodeBsdfTransparent', 'ShaderNodeBsdfGlossy', 'ShaderNodeMixShader', 'ShaderNodeOutputMaterial'))
+    mx.inputs[0].default_value = .035; tr.inputs[0].default_value = (.975, .98, .978, 1); gl.inputs['Roughness'].default_value = .03
+    nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(gl.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out.inputs['Surface'])
+    def ink(name, color):
+        im, it, ib = mat(name, color, .55); t = img(im, name, True); tr = it.nodes.new('ShaderNodeBsdfTransparent'); mx = it.nodes.new('ShaderNodeMixShader')
+        it.links.new(t.outputs['Color'], mx.inputs[0]); it.links.new(ib.outputs[0], mx.inputs[1]); it.links.new(tr.outputs[0], mx.inputs[2]); it.links.new(mx.outputs[0], next(n for n in it.nodes if n.type == 'OUTPUT_MATERIAL').inputs['Surface']); return im
+    # 잉크 면도 카드 모양대로 자른다
+    def card(kind, x, y, z, rz):
+        a = [(sx * (w / 2 - .003) + .003 * math.cos(math.radians(d)), sy * (h / 2 - .003) + .003 * math.sin(math.radians(d))) for sx, sy, d0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for d in np.linspace(d0, d0 + 90, 13)]
+        me = bpy.data.meshes.new('card'); n = len(a); me.from_pydata([(*q, 0) for q in a] + [(*q, -T) for q in a], [], [list(range(n)), list(range(2 * n - 1, n - 1, -1))] + [[i, i + n, (i + 1) % n + n, (i + 1) % n] for i in range(n)])
+        me.materials.append(cm); o = bpy.data.objects.new('card', me); C.objects.link(o)
+        for i, (layer, color) in enumerate((('ink', '#0c0c0d'), ('white', '#f4f4f1'))):
+            if not os.path.exists(os.path.join(TEX, f'M-{kind}-{layer}.png')): continue
+            q = bpy.data.meshes.new(layer); q.from_pydata([(*v, -T - .00001 * (i + 1)) for v in a], [], [list(range(n))]); l = q.uv_layers.new(); u = uv_of(np.array(a)[:, 0], np.array(a)[:, 1], w, h)
+            for k in q.loops: l.data[k.index].uv = u[k.vertex_index]
+            q.materials.append(ink(f'M-{kind}-{layer}', color)); j = bpy.data.objects.new(layer, q); C.objects.link(j); j.parent = o
+        place(o, x, y, z + T + .0003, rz)
+    card('card', -.049, .012, 0, 5); card('bar', .049, -.012, 0, 5)
+    sun(140, 38, 2.0, 1.6); area((-.5, .5, .7), (0, 0, 0), (.5, .5), 3); sky(.30); camera((.002, 0, 0), .54, 66, 0, focus=(0, 0, 0))
 elif SHOT == 'N':   # 이름 모양으로 오린 두꺼운 파란 종이. 한 벌 쌓은 것과 앞뒤 한 장씩
     T = .0011; floor('#dcdbd7', .92, ((14, .12, .004), (420, .30, .0004), (2600, .25, .0001)))
     BLUE, G = '#2746d2', ((420, .55, .00025), (1300, .55, .00012), (3200, .4, .00005)); fm = inked('nf', BLUE, (('N-front-press', '#12258f', 0), ('N-front-ink', '#ffffff', 0)), .97, .08, G); bm, sm = inked('nb', BLUE, (('N-back-ink', '#ffffff', 0),), .97, .08, G), inked('ns', BLUE, (), .97, .08, G)
@@ -385,7 +408,7 @@ elif SHOT == 'O':   # 날짜마다 다른 앞면과 뒷면, 날짜를 찍는 고
     sun(146, 34, 3.4, 1.0); sky(.38); camera((.014, -.001, 0), .57, 66, 0, focus=(0, 0, 0))
 
 r = S.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = 2400, 1800; r.resolution_percentage = 45 if PREVIEW else 100
-S.view_settings.view_transform = 'Standard'; S.view_settings.exposure = {'A': .1, 'B': .15, 'C': .5, 'D': .05, 'E': .25, 'F': .5, 'G': -.05, 'H': .05, 'I': .12, 'J': .02, 'K': 0, 'L': .1, 'N': 0, 'O': 0}[SHOT]
+S.view_settings.view_transform = 'Standard'; S.view_settings.exposure = {'A': .1, 'B': .15, 'C': .5, 'D': .05, 'E': .25, 'F': .5, 'G': -.05, 'H': .05, 'I': .12, 'J': .02, 'K': 0, 'L': .1, 'M': .16, 'N': 0, 'O': 0}[SHOT]
 c = S.cycles; c.samples = 64 if PREVIEW else 256; c.use_denoising = True; c.max_bounces = 12; c.transparent_max_bounces = 16
 p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.refresh_devices()
 for d in p.devices: d.use = d.type == 'OPTIX'

@@ -1,6 +1,7 @@
 'use strict';
 // 명함 시안 원고(cards.html)를 면과 층별로 600dpi PNG로 굽고, 가장 작은 글, 안전선 밖 글, 글 겹침을 잰다.
 //   node render.cjs [--자리표시] [--만 HIJKL] [--out <폴더>]
+//   node render.cjs --인쇄판 [--자리표시] [--out <폴더>]   고르신 A와 M의 인쇄 판을 글자가 살아 있는 PDF로 낸다(인쇄파일.py가 이어 받는다)
 // 진짜 번호는 보관함의 연락처.json에서 읽는다. 번호가 든 그림은 공개 저장소에 두지 않으므로 기본 출력도 보관함이다.
 const path = require('node:path'), fs = require('node:fs'), os = require('node:os'), http = require('node:http');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -14,7 +15,9 @@ const LAYERS = { 'A-front': ['proof', 'ink', 'press'], 'A-back': ['proof', 'ink'
   'F-front': ['proof', 'foil', 'gloss'], 'F-back': ['proof', 'foil', 'gloss'], 'G-front': ['proof', 'ink'], 'G-back': ['proof', 'ink'],
   'H-out': ['proof', 'foil'], 'H-in': ['proof', 'foil'], 'I-front': ['proof', 'ink'], 'I-back': ['proof', 'ink'], 'J-back': ['proof', 'ink'], ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => ['J-' + String(i + 1).padStart(2, '0'), ['proof']])),
   'K-front': ['proof', 'ink', 'torn'], 'K-back': ['proof', 'ink'], 'L-front': ['proof', 'foil'], 'L-back': ['proof'],
-  'M-front': ['proof', 'mask', 'white'], 'N-front': ['proof', 'cut', 'press', 'ink'], 'N-back': ['proof', 'cut', 'ink'], 'O-1': ['proof', 'stamp', 'ink'], 'O-2': ['proof', 'stamp', 'ink'], 'O-3': ['proof', 'stamp', 'ink'], 'O-plate': ['proof', 'stamp', 'ink'], 'O-back': ['proof'] };
+  'M-front': ['proof', 'mask', 'white'], 'M-card': ['proof', 'p-white'], 'M-bar': ['proof', 'p-white'], 'N-front': ['proof', 'cut', 'press', 'ink'], 'N-back': ['proof', 'cut', 'ink'], 'O-1': ['proof', 'stamp', 'ink'], 'O-2': ['proof', 'stamp', 'ink'], 'O-3': ['proof', 'stamp', 'ink'], 'O-plate': ['proof', 'stamp', 'ink'], 'O-back': ['proof'] };
+const PLATES = process.argv.includes('--인쇄판');
+if (PLATES) for (const k of Object.keys(LAYERS)) { const v = { 'A-front': ['proof', 'p-ink', 'p-press'], 'A-back': ['proof', 'p-ink', 'p-press'], 'M-card': ['proof', 'p-white'], 'M-bar': ['proof', 'p-white'] }[k]; if (v) LAYERS[k] = v; else delete LAYERS[k]; }
 const ONLY = arg('--만', '');   // 예: --만 HIJKL
 const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
@@ -28,8 +31,8 @@ function measure() {
     const pt = +(parseFloat(getComputedStyle(el).fontSize) * 0.75).toFixed(2);
     t.push({ s: el.textContent.trim().slice(0, 30), pt, b });
     if (pt < 6.5) issues.push(['6.5pt 미만', t.at(-1)]);
-    const [w, h] = [fr.width / MM, fr.height / MM], no = (face.dataset.no || '').split(',').map(Number);
-    if (b[0] < 6.95 || b[2] > w - 6.95 || b[1] < 6.2 || b[3] > h - 6.2) issues.push(['안전선 밖', t.at(-1)]);
+    const v = face.matches('.MB') ? 4.7 : 6.2, [w, h] = [fr.width / MM, fr.height / MM], no = (face.dataset.no || '').split(',').map(Number);
+    if (b[0] < 6.95 || b[2] > w - 6.95 || b[1] < v || b[3] > h - v) issues.push(['안전선 밖', t.at(-1)]);
     if (no[1] && b[0] < no[1] && b[2] > no[0]) issues.push(['접는 선이나 떼는 선에 걸림', t.at(-1)]);
   });
   for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) {
@@ -58,6 +61,7 @@ function measure() {
         await p.goto(`http://127.0.0.1:${srv.address().port}/${encodeURI(PAGE)}?face=${face}&layer=${layer}`);
         await p.evaluate(async (d) => { document.querySelectorAll('[data-k]').forEach((e) => { if (d[e.dataset.k]) e.textContent = d[e.dataset.k]; }); await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); }, c);
         if (layer === 'proof') { const m = await p.evaluate(measure); console.log(face, `가장 작은 글 ${m.minPt}pt, 오른쪽 끝 ${m.widest}mm`, m.issues.length ? JSON.stringify(m.issues) : '걸림 없음'); }
+        if (layer.startsWith('p-')) { const [w, h] = await p.evaluate(() => { const q = document.querySelector('.face.on').getBoundingClientRect(); return [q.width, q.height]; }); await p.emulateMedia({ media: 'screen' }); await p.pdf({ path: path.join(OUT, `${face}-${layer}.pdf`), width: w + 'px', height: h + 'px', printBackground: true, pageRanges: '1' }); }
         const r = await p.evaluate(() => { const q = document.querySelector('.face.on').getBoundingClientRect(); return { x: q.left, y: q.top, width: q.width, height: q.height }; });
         await p.screenshot({ path: path.join(OUT, `${face}-${layer}.png`), clip: r });
       }
