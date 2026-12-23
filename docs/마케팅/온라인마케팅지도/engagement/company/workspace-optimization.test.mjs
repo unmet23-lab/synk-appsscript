@@ -1056,10 +1056,15 @@ test('postPerformance snapshot cache skips repeat SQLite scans while invalidatin
     const stmt = origPrepare.call(this, sql);
     if (/FROM documents WHERE kind=\?/i.test(sql)) {
       const nativeAll = stmt.all;
+      const nativeIterate = stmt.iterate;
       const nativeGet = stmt.get;
       stmt.all = function (...args) {
         if (args[0] === 'postPerformanceEntries') perfSqlAll++;
         return nativeAll.apply(this, args);
+      };
+      stmt.iterate = function (...args) {
+        if (args[0] === 'postPerformanceEntries') perfSqlAll++;
+        return nativeIterate.apply(this, args);
       };
       stmt.get = function (...args) {
         if (args[0] === 'postPerformanceEntries') perfSqlGet++;
@@ -1201,7 +1206,16 @@ test('publicationLinks.getMany matches single get across all statuses, reads no 
       const isBulkIn = /json_each/i.test(sql);
       const isFullScan = !/id\s*(=|IN)/i.test(sql);
       const nativeAll = stmt.all;
+      const nativeIterate = stmt.iterate;
       const nativeGet = stmt.get;
+      stmt.iterate = function (...args) {
+        if (args[0] !== 'publicationLinkChecks') return nativeIterate.apply(this, args);
+        const res = [...nativeIterate.apply(this, args)];
+        linkCheckQueries++;
+        linkCheckRowsRead += res.length;
+        if (isFullScan && !isBulkIn) linkCheckFullScans++;
+        return res.values();
+      };
       stmt.all = function (...args) {
         const res = nativeAll.apply(this, args);
         if (args[0] === 'publicationLinkChecks') {

@@ -8,6 +8,7 @@
 //    출처 주소는 경로까지만 남긴다(쿼리·조각을 버려 세션·토큰이 섞이지 않게 한다).
 // ⑤ 기록 ID는 채널·종류·기간·게시물·증거 해시로 정해진다. 같은 원본 재시도는 늘지 않고, 같은 ID에 다른 값이 오면 409다.
 import {createHash} from 'node:crypto';
+import {finish} from '../analytics.mjs';
 import {accountCatalog,matchAccount,platformKey,accountAddressKey,facebookLegacyPublicId,MANAGED_ACCOUNT_STATUSES} from './account-catalog.mjs';
 import {PLATFORM_CAPABILITIES} from './collectors.mjs';
 import {ownerAt} from './organization.mjs';
@@ -535,7 +536,7 @@ export function createExternalObservations({store,clock=()=>new Date().toISOStri
     const seen=new Set();
     for(const draft of drafts){if(seen.has(draft.id))throw invalid('같은 증거로 같은 종류·기간·게시물 관측이 두 번 들어 있어요.','SYNK_EXTERNAL_DUPLICATE_ROW');seen.add(draft.id);}
     return store.transaction(()=>{
-      const prior=store.all(EXTERNAL_OBSERVATION_KIND).filter(row=>row.evidenceSha256===evidenceSha256);
+      const prior=store.view(EXTERNAL_OBSERVATION_KIND).filter(row=>row.evidenceSha256===evidenceSha256);
       if(prior.some(row=>row.channelId!==live.id))throw invalid('이 증거 파일은 다른 채널의 관측에 이미 쓰였어요. 채널마다 그 계정 화면의 원본 파일을 따로 남겨 주세요.','SYNK_EXTERNAL_EVIDENCE_OTHER_CHANNEL',409);
       const differs=prior.find(row=>row.sourceType!==sourceType||row.sourceUrl!==source.href||row.observedAt!==observedAt||row.accountId!==account.id||(row.exportFormat??null)!==exportFormat);
       if(differs)throw invalid('같은 증거 파일인데 출처 주소·관측 시각이 앞 기록과 달라요. 앞 기록은 바꾸지 않았어요.','SYNK_EXTERNAL_EVIDENCE_CONFLICT',409,{recordIds:[differs.id]});
@@ -556,7 +557,7 @@ export function createExternalObservations({store,clock=()=>new Date().toISOStri
     if(kind!==null&&!EXTERNAL_KINDS.includes(kind))throw invalid('관측 종류(kind)는 post-lifetime·account-period·account-lifetime 중 하나예요.');
     const raw=query.get('limit'),limit=raw===null?EXTERNAL_LIMITS.listDefault:Number(raw);
     if(!Number.isInteger(limit)||limit<1||limit>EXTERNAL_LIMITS.listMax)throw invalid(`limit은 1~${EXTERNAL_LIMITS.listMax} 사이 정수예요.`);
-    const rows=store.all(EXTERNAL_OBSERVATION_KIND).filter(row=>row.channelId===channel.id&&(!kind||row.kind===kind)).sort(newestFirst);
+    const rows=store.view(EXTERNAL_OBSERVATION_KIND).filter(row=>row.channelId===channel.id&&(!kind||row.kind===kind)).sort(newestFirst);
     return {channelId:channel.id,basis:EXTERNAL_BASIS.analytics,externalCollection:externalCollectionSummary(store,channel),total:rows.length,truncated:rows.length>limit,observations:rows.slice(0,limit).map(publicRecord)};
   }
   // /api/analytics의 별도 키. 넘겨받은 채널(이미 읽기 권한·필터를 거친 후보)의 관측만, 채널별로, 합계 없이 낸다.
@@ -568,15 +569,20 @@ export function createExternalObservations({store,clock=()=>new Date().toISOStri
   // 이 가운데 하나라도 다르거나 한쪽에만 적혀 있으면 서로 가리지 않는다. 정의가 다른 값이 함께 나가야 화면이 그 값들을 알아보고 한데 묶지 않을 수 있다.
   // 관측은 자기 수치가 모두 더 최근 관측에 다시 나왔을 때만 빠진다. 조회수 내보내기, 프로필 방문 내보내기, 댓글과 공유 화면처럼 따로 본 수치는 각자의 원본으로 남는다.
   // 관측끼리 합치거나 더한 줄은 만들지 않는다. 기간 합계, 누적값, 순 이용자 수는 더하면 뜻이 달라진다.
-  function forAnalytics(channels,{start,end}={}){
+  // forAnalyticsSteps는 같은 셈을 몇백 줄마다 yield하며 한다. 서버는 이것을 짧게 끊어 돌린다.
+  // 관측은 부른 순간의 것을 잡아 둔다. 셈을 나중에 이어 가도 함께 읽은 게시물 합계와 같은 때의 자료다.
+  const forAnalytics=(channels,period)=>finish(forAnalyticsSteps(channels,period));
+  const forAnalyticsSteps=(channels,period)=>analyticsSteps(channels,period,store.view(EXTERNAL_OBSERVATION_KIND));
+  function* analyticsSteps(channels,{start,end}={},stored){
     const byId=new Map((channels||[]).map(channel=>[channel.id,channel]));
     const selected=row=>{
       if(row.kind==='account-period')return !!row.period&&row.period.start<=end&&row.period.end>=start;
       if(row.kind==='post-lifetime'){const day=publishedDay(row);return day!==null&&day>=start&&day<=end;}
       return row.kind==='account-lifetime';
     };
-    const candidates=[],latest=new Map();
-    if(byId.size)for(const row of store.all(EXTERNAL_OBSERVATION_KIND)){
+    const candidates=[],latest=new Map();let walked=0;
+    if(byId.size)for(const row of stored){
+      if(++walked%256===0)yield;
       if(!byId.has(row.channelId)||!selected(row))continue;
       candidates.push(row);
       const labels=row.labels||{},source=row.sourceLabels||{},names=labels.metricLabels||{},metrics=Object.keys(row.metrics||{});
@@ -588,7 +594,9 @@ export function createExternalObservations({store,clock=()=>new Date().toISOStri
     // 이긴 칸이 모두 null인 관측은 내지 않는다. 수치 칸이 하나도 없는 관측(열쇠 '')은 예전처럼 낸다. 그래서 같은 정의로 같은 수치를 다시 본 관측끼리는 가장 최근 관측 하나만 남는다. 저장된 관측과 상세 조회는 바꾸지 않는다.
     const wins=new Map(),projected=new Map();
     for(const {row,metric} of latest.values()){const mine=wins.get(row.id)||new Set();mine.add(metric);wins.set(row.id,mine);}
+    yield;
     for(const row of candidates){
+      if(++walked%256===0)yield;
       const mine=wins.get(row.id);if(!mine)continue;
       const metrics=Object.fromEntries(Object.entries(row.metrics||{}).filter(([metric])=>mine.has(metric)));
       if(mine.has('')||Object.values(metrics).some(value=>value!==null))projected.set(row.id,metrics);
@@ -608,5 +616,5 @@ export function createExternalObservations({store,clock=()=>new Date().toISOStri
       selection:{'account-period':'source-period-overlaps-selection','post-lifetime':'published-day-in-selection','account-lifetime':'latest-observation',repeats:'newest-source-only'},
       channels:[...groups.values()],truncated:rows.length>kept.length,omittedOlder};
   }
-  return {record,list,forAnalytics};
+  return {record,list,forAnalytics,forAnalyticsSteps};
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, dateRange, analyticsCsv, companyOverview } from './analytics.mjs';
+import { analyze, dateRange, analyticsCsv, analyticsCsvSteps, companyOverview } from './analytics.mjs';
 
 const catalog = { channels: [
   { id: 'a', brand: 'LAB', platform: 'YouTube', country: '한국', ready: true },
@@ -107,6 +107,18 @@ test('집계 CSV는 필터 범위·정의·누락·음수·전체 지표를 유�
   assert.ok(csv.includes('기존 게시물의 첫 관측은 제외'));
   assert.ok(!csv.includes('https://example.test/old-b'));
   assert.ok(!csv.includes('https://example.test/future'));
+});
+
+test('CSV는 줄이 많으면 나눠 만들고 글자는 한 번에 만든 것과 같다', () => {
+  const copy = structuredClone(records), base = copy.posts[0];
+  for (let n = 0; n < 300; n++) copy.posts.push({ ...base, id: 'many-' + n, title: '글 ' + n });
+  const report = analyze(copy, catalog, options), steps = analyticsCsvSteps(report);
+  let pauses = 0, next; while (!(next = steps.next()).done) pauses++;
+  assert.equal(next.value, analyticsCsv(report));
+  const count = new Map();
+  for (const line of next.value.split('\r\n')) { const n = line.match(/^"게시물","글 (\d+) \| /)?.[1]; if (n) count.set(n, (count.get(n) || 0) + 1); }
+  assert.equal(count.size, 300); assert.ok([...count.values()].every(lines => lines === 6), '글마다 팔로워를 뺀 여섯 지표가 한 줄씩 있다');
+  assert.ok(pauses >= Math.floor(next.value.split('\r\n').length / 128), '줄 수만큼 쉬어 간다: ' + pauses);
 });
 
 test('첫 화면은 모든 채널을 합산하고 총 반응에서 조회·도달·팔로워를 제외한다', () => {

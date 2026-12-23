@@ -1,4 +1,4 @@
-import { METRICS, dateRange, shiftDate, metricIndex, metricPoint, compareMetric } from '../analytics.mjs';
+import { METRICS, dateRange, finish, shiftDate, metricIndex, metricPoint, compareMetric } from '../analytics.mjs';
 
 export function growthMonthWindow(asOf){
   dateRange(asOf,asOf);
@@ -17,7 +17,9 @@ export function growthWeekWindow(asOf){
 }
 
 // Records and catalog must already have the caller's channel and ownership scope applied.
-export function buildGrowthSummary(records,catalog,{asOf}){
+// buildGrowthSummarySteps is the same work as a generator that yields between small pieces (see finish in analytics.mjs).
+export const buildGrowthSummary=(records,catalog,options)=>finish(buildGrowthSummarySteps(records,catalog,options));
+export function* buildGrowthSummarySteps(records,catalog,{asOf}){
   const month=growthMonthWindow(asOf),week=growthWeekWindow(asOf),yesterday=shiftDate(asOf,-1);
   const channels=catalog.channels.filter(channel=>channel.ready),channelIds=new Set(channels.map(channel=>channel.id));
   const posts=records.posts.filter(post=>channelIds.has(post.channelId)&&post.publishedDate<=asOf);
@@ -25,28 +27,36 @@ export function buildGrowthSummary(records,catalog,{asOf}){
   const currentBase=shiftDate(month.current.start,-1),previousBase=shiftDate(month.previous.start,-1);
   const dates=dateRange(month.current.start,asOf);
   const weekCurrentBase=shiftDate(week.current.start,-1),weekPreviousBase=shiftDate(week.previous.start,-1),weekDates=dateRange(week.current.start,asOf);
-  const metrics=Object.fromEntries(METRICS.map(({key})=>{
+  yield;
+  const metrics={};
+  for(const {key} of METRICS){
     const src=key==='followers'?{entities:channels,index:accountIndex,isPost:false}:{entities:posts,index:postIndex,isPost:true};
     const current=compareMetric(src,key,currentBase,asOf),previous=compareMetric(src,key,previousBase,month.previous.end);
     const comparable=month.sameDayCount&&current.complete&&previous.complete;
     const difference=comparable?current.delta-previous.delta:null;
     const rate=comparable&&previous.delta>0?difference/previous.delta*100:null;
-    const trend=dates.map((date,index)=>{
+    const trend=[];
+    for(const [index,date] of dates.entries()){
+      yield;
       const currentPoint=compareMetric(src,key,currentBase,date);
       const previousDate=index<month.previous.days?shiftDate(month.previous.start,index):null;
       const previousPoint=previousDate?compareMetric(src,key,previousBase,previousDate):null;
-      return {date,day:index+1,value:currentPoint.delta,previousDate,previousValue:previousPoint?.delta??null,current:currentPoint,previous:previousPoint};
-    });
+      trend.push({date,day:index+1,value:currentPoint.delta,previousDate,previousValue:previousPoint?.delta??null,current:currentPoint,previous:previousPoint});
+    }
+    yield;
     const weekCurrent=compareMetric(src,key,weekCurrentBase,asOf),weekPrevious=compareMetric(src,key,weekPreviousBase,week.previous.end);
     const weekComparable=weekCurrent.complete&&weekPrevious.complete,weekDifference=weekComparable?weekCurrent.delta-weekPrevious.delta:null;
     const weekRate=weekComparable&&weekPrevious.delta>0?weekDifference/weekPrevious.delta*100:null;
-    const weekTrend=weekDates.map((date,index)=>{
+    const weekTrend=[];
+    for(const [index,date] of weekDates.entries()){
+      yield;
       const previousDate=shiftDate(date,-7),currentPoint=compareMetric(src,key,weekCurrentBase,date),previousPoint=compareMetric(src,key,weekPreviousBase,previousDate);
-      return {date,day:index+1,value:currentPoint.delta,previousDate,previousValue:previousPoint.delta,current:currentPoint,previous:previousPoint};
-    });
-    return [key,{today:metricPoint(src,key,asOf),yesterday:metricPoint(src,key,yesterday),day:compareMetric(src,key,yesterday,asOf),
+      weekTrend.push({date,day:index+1,value:currentPoint.delta,previousDate,previousValue:previousPoint.delta,current:currentPoint,previous:previousPoint});
+    }
+    yield;
+    metrics[key]={today:metricPoint(src,key,asOf),yesterday:metricPoint(src,key,yesterday),day:compareMetric(src,key,yesterday,asOf),
       month:{current,previous,difference,rate,comparable},trend,
-      week:{current:weekCurrent,previous:weekPrevious,difference:weekDifference,rate:weekRate,comparable:weekComparable,trend:weekTrend}}];
-  }));
+      week:{current:weekCurrent,previous:weekPrevious,difference:weekDifference,rate:weekRate,comparable:weekComparable,trend:weekTrend}};
+  }
   return {asOf,yesterday,month,week,metrics};
 }

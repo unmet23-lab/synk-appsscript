@@ -55,10 +55,15 @@ function point(src, key, date) {
   }
   return result;
 }
+// The company server builds a large report in short slices so that other requests can pass in between.
+// Every *Steps generator below yields between small pieces of work; finish() runs one to its end in a single call.
+export function finish(steps) { let next; do next = steps.next(); while (!next.done); return next.value; }
 // Walk each entity's dated observations once. A missing metric leaves its own last observation intact.
-function collectPoints(src, keys, dates, points) {
+function* collectPoints(src, keys, dates, points) {
   const latestAtEnd = new Map(), end = dates.at(-1);
+  let walked = 0;
   for (const entity of src.entities) {
+    if (++walked % 16 === 0) yield;
     const history = [...(src.index.get(entity.id)?.values() || [])].filter(row => row.date <= end)
       .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
     const latest = {};
@@ -127,54 +132,69 @@ export function comparePeriods(src, key, previousBaseDate, baseDate, endDate) {
     matchedRate: count && previous > 0 && current >= 0 ? (current - previous) / previous * 100 : null,
     count, eligible: entities.length, complete, reason, previousBaseDate, baseDate, endDate };
 }
-export function analyze(records, catalog, options, { summaryOnly = false } = {}) {
+export function analyze(records, catalog, options, extra) { return finish(analyzeSteps(records, catalog, options, extra)); }
+export function* analyzeSteps(records, catalog, options, { summaryOnly = false } = {}) {
   const { start, end, brand = '', business = '', channel = '', platform = '', country = '' } = options;
   const dates = dateRange(start, end);
   const channels = catalog.channels.filter(row => row.ready && (!brand || row.brand === brand) && (!channel || row.id === channel)
     && (!platform || row.platform === platform) && (!country || row.country === country) && (!business || row.business === business));
   const channelIds = new Set(channels.map(row => row.id));
   const posts = records.posts.filter(row => channelIds.has(row.channelId) && row.publishedDate <= end);
+  yield;
   const postIndex = indexRows(records.snapshots, 'postId');
+  yield;
   const accountIndex = indexRows(records.channelSnapshots, 'channelId');
+  yield;
   const postSource = { entities: posts, index: postIndex, isPost: true, endDate: end };
   const accountSource = { entities: channels, index: accountIndex, isPost: false, endDate: end };
   const pointDates = summaryOnly ? [end] : dates;
   const points = summaryOnly ? null : dates.map(() => Object.fromEntries(METRICS.map(({key}) => [key, emptyPoint()])));
   const postKeys = METRICS.map(metric => metric.key).filter(key => key !== 'followers');
-  postSource.latestAtEnd = collectPoints(postSource, postKeys, pointDates, points);
-  accountSource.latestAtEnd = collectPoints(accountSource, ['followers'], pointDates, points);
+  postSource.latestAtEnd = yield* collectPoints(postSource, postKeys, pointDates, points);
+  accountSource.latestAtEnd = yield* collectPoints(accountSource, ['followers'], pointDates, points);
   const boundaries = { end, dayBase: shiftDate(end, -1), baseline: shiftDate(start, -1), previousBase: shiftDate(start, -dates.length - 1) };
-  const aggregate = (selectedPosts, accounts) => Object.fromEntries(METRICS.map(({ key }) =>
-    [key, stats(key === 'followers' ? { ...accountSource, entities: accounts } : { ...postSource, entities: selectedPosts }, key, boundaries)]));
-  const metrics = aggregate(posts, channels);
+  const metricOf = (selectedPosts, accounts, key) =>
+    stats(key === 'followers' ? { ...accountSource, entities: accounts } : { ...postSource, entities: selectedPosts }, key, boundaries);
+  const aggregate = (selectedPosts, accounts) => Object.fromEntries(METRICS.map(({ key }) => [key, metricOf(selectedPosts, accounts, key)]));
+  const metrics = {};
+  for (const { key } of METRICS) { metrics[key] = metricOf(posts, channels, key); yield; }
   const newPosts = posts.filter(row => row.publishedDate >= start).length;
   if (summaryOnly) return { channels, posts, metrics, newPosts };
-  const daily = dates.map((date, day) => {
+  const daily = [];
+  for (const [day, date] of dates.entries()) {
     const previous = day ? dates[day - 1] : boundaries.baseline;
-    for (const {key} of METRICS) points[day][key].change = compare(key === 'followers' ? accountSource : postSource, key, previous, date);
-    return {date, newPosts: posts.filter(row => row.publishedDate === date).length, metrics: points[day]};
-  });
-  const byPost = posts.map(post => ({ ...post, account: channels.find(row => row.id === post.channelId),
-    metrics: aggregate([post], []) }));
-  const groups = dimension => {
+    for (const {key} of METRICS) { points[day][key].change = compare(key === 'followers' ? accountSource : postSource, key, previous, date); yield; }
+    daily.push({date, newPosts: posts.filter(row => row.publishedDate === date).length, metrics: points[day]});
+  }
+  const byPost = [];
+  for (const post of posts) {
+    byPost.push({ ...post, account: channels.find(row => row.id === post.channelId), metrics: aggregate([post], []) });
+    if (byPost.length % 8 === 0) yield;
+  }
+  function* groupSteps(dimension) {
     const grouped = new Map();
     for (const account of channels) {
       const id = dimension === 'channel' ? account.id : account[dimension] || '미지정';
       if (!grouped.has(id)) grouped.set(id, []);
       grouped.get(id).push(account);
     }
-    return [...grouped].map(([id, accounts]) => {
+    const result = [];
+    for (const [id, accounts] of grouped) {
       const ids = new Set(accounts.map(row => row.id));
       const selectedPosts = posts.filter(row => ids.has(row.channelId));
-      return { id, label: dimension === 'channel' ? [accounts[0].brand, accounts[0].country, accounts[0].platform, accounts[0].handle].filter(Boolean).join(' · ') : id,
-        postCount: selectedPosts.length, channelCount: accounts.length, metrics: aggregate(selectedPosts, accounts) };
-    });
-  };
-  return { start, end, dates, channels, posts, metrics, daily, byPost, groups,
+      result.push({ id, label: dimension === 'channel' ? [accounts[0].brand, accounts[0].country, accounts[0].platform, accounts[0].handle].filter(Boolean).join(' · ') : id,
+        postCount: selectedPosts.length, channelCount: accounts.length, metrics: aggregate(selectedPosts, accounts) });
+      yield;
+    }
+    return result;
+  }
+  const groups = dimension => finish(groupSteps(dimension));
+  return { start, end, dates, channels, posts, metrics, daily, byPost, groups, groupSteps,
     scope: { brand, business, channel, platform, country },
     newPosts };
 }
-export function analyticsCsv(report, dimension = 'channel') {
+export function analyticsCsv(report, dimension) { return finish(analyticsCsvSteps(report, dimension)); }
+export function* analyticsCsvSteps(report, dimension = 'channel') {
   const rows = [
     ['집계 시작일', report.start, '종료일', report.end],
     ['브랜드', report.scope.brand || '전체', '채널', report.scope.channel || '전체', '플랫폼', report.scope.platform || '전체', '국가', report.scope.country || '전체'],
@@ -193,21 +213,24 @@ export function analyticsCsv(report, dimension = 'channel') {
   };
   for (const { key, label } of METRICS) add('전체', '선택 범위', report.end, label, report.metrics[key]);
   for (const day of report.daily) for (const { key, label } of METRICS) add('일별', '선택 범위', day.date, label, day.metrics[key], true);
-  for (const group of report.groups(dimension)) for (const { key, label } of METRICS) add(dimension, group.label, report.end, label, group.metrics[key]);
+  for (const group of yield* report.groupSteps(dimension)) for (const { key, label } of METRICS) add(dimension, group.label, report.end, label, group.metrics[key]);
   for (const post of report.byPost) for (const { key, label } of METRICS.filter(row => row.key !== 'followers')) add('게시물', post.title + ' | ' + post.url, report.end, label, post.metrics[key]);
   const escape = value => {
     let str = value === null || value === undefined ? '' : String(value);
     if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(str)) str = "'" + str;
     return '"' + str.replaceAll('"', '""') + '"';
   };
-  return '\uFEFF' + rows.map(row => row.map(escape).join(',')).join('\r\n');
+  const lines = [];
+  for (const row of rows) { lines.push(row.map(escape).join(',')); if (lines.length % 128 === 0) yield; }
+  return '\uFEFF' + lines.join('\r\n');
 }
 
 export const REACTION_KEYS = ['likes', 'comments', 'shares', 'saves'];
 export { point as metricPoint, compare as compareMetric, indexRows as metricIndex };
-export function companyOverview(records, catalog, end) {
+export function companyOverview(records, catalog, end) { return finish(companyOverviewSteps(records, catalog, end)); }
+export function* companyOverviewSteps(records, catalog, end) {
   // The company overview always covers every ready channel, independently of detail filters.
-  const report = analyze(records, catalog, { start: end, end }, { summaryOnly: true });
+  const report = yield* analyzeSteps(records, catalog, { start: end, end }, { summaryOnly: true });
   const parts = REACTION_KEYS.map(key => report.metrics[key]);
   const sumKnown = values => sum(values.filter(known));
   const add = key => parts.reduce((total, part) => total + part[key], 0);
