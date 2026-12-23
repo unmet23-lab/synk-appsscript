@@ -21,6 +21,8 @@ function valid(i,now) {
     i.consent==='위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.' &&
     at>=Date.parse('2026-12-15T00:00+09:00') && at<=now;
 }
+// 날짜를 정하기 전에 받는 강사 신청의 확인 글이다. 공개 신청 쪽 app.js가 보내는 글과 같아야 한다.
+const undatedTerm='과정조건확인 132만원 유료 과정 2027년 2월 시작 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인';
 const terms=[
   '과정조건확인 132만원 유료 과정 2027-01-12 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인',
   '참여조건확인 1인 사업자 무료 실습 준비물 참관 및 7일 14일 회신 확인',
@@ -32,7 +34,11 @@ function read(i,now) {
   const pre=extract(i,now);
   if(pre){
     const {r}=pre;
-    if(lines.at(-2)!==terms[A.kinds.indexOf(r.kind)])return;
+    const undated=lines[1]==='가능일 '+A.undated;
+    if(lines.at(-2)!==(undated&&r.kind===teacher?undatedTerm:terms[A.kinds.indexOf(r.kind)]))return;
+    if(undated)return {...pre,pre:true};
+    // 날짜를 걷기 전 화면에서 낸 신청이다. 1월 일정에 답한 것이라 새 일정을 알리고 다시 여쭐 때까지 자동으로 등록하지 않는다.
+    if(!A.cohort.dated)return;
     if(r.kind===three && lines.at(-3)!=='필수일정확인 2027-01-19 및 2027-01-26 필수 참석 가능')return;
     if(r.kind===teacher && (!r.f9||!r.f10||lines.at(-3)!=='필수일정확인 2027-01-12 첫 수업 참석 필수 확인' ||
        !lines.includes('2월9일가능 '+r.f9)||!lines.includes('2월10일대체 '+r.f10)))return;
@@ -79,7 +85,8 @@ function intake({items,rows,controls,ledger,now,salt}) {
   for(const i of apps) {
     const key=keyed('response/'+i.responseId), contact=keyed('email/'+email(i));
     const old=ledger.find(x=>x.key===key||x.contact===contact);
-    const hold=()=>pending.push((old?.id||key.slice(0,10))+' 원본 및 철회 여부 대조');
+    const before=/\n가능일 2027-/.test(i.message)&&!A.cohort.dated;
+    const hold=()=>pending.push((old?.id||key.slice(0,10))+(before?' 옛 1월 일정으로 낸 신청. 새 일정 안내와 원본 대조':' 원본 및 철회 여부 대조'));
     if(i.status==='closed')continue;
     let data;
     try{ data=read(i,now); }catch{}
@@ -93,11 +100,13 @@ function intake({items,rows,controls,ledger,now,salt}) {
     const id=old?.id||ctl?.id||('W'+String(number).padStart(3,'0'));
     if(next.some(x=>x!==old&&(x.id===id||x.ref===ref||x.key===key||x.contact===contact))||active.has(id)){hold();continue;}
     const prev=rows.find(x=>x.id===id);
+    // 날짜 없이 낸 신청은 뒤에 담당자가 본인에게 확인해 날짜를 채운다. 그 날짜를 신청 원문과 견주지 않는다.
+    const blank=pre&&!r.dates.length;
     if(!idOK(id)||!prev&&merged.length>=2000||prev&&(!ctl||r.kind!==prev.kind||r.wait!==prev.wait||
-      (pre && r.shop!==prev.shop)||r.f9!==prev.f9||r.f10!==prev.f10||
+      (pre && r.shop!==prev.shop)||!blank&&(r.f9!==prev.f9||r.f10!==prev.f10)||
       (r.primary && r.primary!==prev.primary)||JSON.stringify(r.extra)!==JSON.stringify(prev.extra)||
-      (prev.date&&!(r.kind===custom?r.date===prev.date:r.dates.includes(prev.date)))||
-      r.kind!==custom&&JSON.stringify([...prev.dates].sort())!==JSON.stringify([...r.dates].sort()))){hold();continue;}
+      !blank&&(prev.date&&!(r.kind===custom?r.date===prev.date:r.dates.includes(prev.date))||
+      r.kind!==custom&&JSON.stringify([...prev.dates].sort())!==JSON.stringify([...r.dates].sort())))){hold();continue;}
     reserved.add(id);
     if(!old)next.push({key,contact,ref,id});
     if(!prev)merged.push({...r,id});
@@ -118,7 +127,7 @@ function intake({items,rows,controls,ledger,now,salt}) {
     const closed=apps.find(i=>i.id===ctl.inquiry&&i.status==='closed');
     if(!closed||protectedMail(closed)||apps.some(i=>i!==closed&&(i.responseId===closed.responseId||email(i)===email(closed))))continue;
     const source=extract({...closed,status:'replied'},now);
-    if(source?.ref===ctl.ref&&source.r.kind===teacher&&source.r.f9===row.f9&&source.r.f10===row.f10)manualTeachers.add(row.id);
+    if(source?.ref===ctl.ref&&source.r.kind===teacher&&(!source.r.dates.length||source.r.f9===row.f9&&source.r.f10===row.f10))manualTeachers.add(row.id);
   }
   // 질문과 회신은 본인 대조와 검토 전까지 원본과 분리한다.
   for(const i of items.filter(x=>!isTest(x)&&/^\[수업 (복습 문의|성과 회신)\]/.test(x.message)&&x.status==='new')){

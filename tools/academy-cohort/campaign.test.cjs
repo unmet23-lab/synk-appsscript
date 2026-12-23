@@ -2,6 +2,8 @@
 const test=require('node:test'), ok=require('node:assert/strict');
 const {attendance,venues,report}=require('./campaign.cjs');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {dated,undated}=require('../../experiences/academy-cohort/dated.cjs');
+dated();
 const at=s=>Date.parse(s+'+09:00');
 const place=(id,focus='강사',state='미접촉',paid=false,day=16)=>({id,focus,name:id+' 채널',state,paid,day});
 const cases=[place('T01'),place('T02','강사','문의 중'),place('T03','강사','거절'),place('T04','강사','미접촉',true),
@@ -128,4 +130,14 @@ test('각 마감 48시간 경계에서 문구를 바꾸고 마감 후에는 추�
   ok.doesNotMatch(see('28T18:00'),/검토 후보|안내문에서/);
   ok.equal(heads('27T18:00'),0);ok.equal(heads('28T18:00'),2);
   ok.equal(heads('30T18:00'),0);ok.doesNotMatch(see('30T18:00'),/안내문에서|검토 후보|공개수업/);
+});
+test('날짜를 비운 동안에는 모집처를 추천하지 않고 대장도 열지 않는다',t=>{
+  undated(t);
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'shift-undated-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(root,'1기_실제모집_20261216'));
+  let calls=0;
+  const text=report(root,batch({state:'접수'}),summary,'',at('2026-12-24T10:00'),()=>{calls++;return cases;});
+  ok.equal(calls,0);ok.match(text,/모든 모집 연락을 보류/);ok.match(text,/24시간/);
+  ok.doesNotMatch(text,/채널|검토 후보|마감/);
 });

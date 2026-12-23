@@ -53,7 +53,7 @@ test('모집과 수업 코치. 외부 접수 없이 새 신청 항목과 달력 
   const first=base+'first/?course=instructor&via=ig#apply-start',coach=base+'coach/?topic=3&date=2026-12-02&day=14#impact';
   if(out&&cand&&!live&&width!==320){
     before=true;
-    await p.goto(first);await shot('진단','#inst-target');await shot('시연','#inst-feb10');
+    await p.goto(first);await shot('진단','#inst-target');await shot('조건','#inst-confirm');
     await p.goto(coach);await shot('점검','#i-save');await shot('보충','#i-day');
     await p.click('a[href="#teacher"]');await shot('훈련','#t-start');
     await p.click('a[href="#owner"]');await shot('추천','#o-text');
@@ -65,23 +65,15 @@ test('모집과 수업 코치. 외부 접수 없이 새 신청 항목과 달력 
   eq.ok((await p.innerText('#pre-result')).length>10);await shot('진단','#preflight');
   await p.selectOption('#source-pick','지인 소개');
   for(const k of ['target','result','dates','fix','guide'])await p.fill('#inst-'+k,'가상 업무 예시로 분류 오류를 해결했습니다');
-  await p.selectOption('#inst-feb9','가능');await p.selectOption('#inst-feb10','불가');
-  for(const k of ['slot-22-1900','slot-29-1920','inst-confirm','clean-check','consent'])await p.check('#'+k);
-  await shot('시연','#slot-23-1900');await p.fill('#email','learning@example.invalid');
+  for(const k of ['inst-confirm','clean-check','consent'])await p.check('#'+k);
+  await shot('조건','#inst-confirm');await p.fill('#email','learning@example.invalid');
   const post=p.waitForRequest(q=>q.method()==='POST');await p.click('#submit-btn');await post;
   eq.equal(sent.length,1);eq.equal(sent[0].length,4);
   const msg=sent[0].find(s=>s.startsWith('[강사1기 사전 신청]'));
   eq.ok(msg);eq.doesNotMatch(msg,/자가 진단|pre-|동의합니다/);
-  eq.deepEqual(R.details({kind:A.kinds[0],f9:'가능',f10:'불가'},msg,at),{source:'지인 소개',options:['22-1900','29-1920']});
+  eq.deepEqual(R.details({kind:A.kinds[0],f9:'',f10:''},msg,at),{source:'지인 소개',options:[]});
   await p.goto(base+'first/?course=owner1&via=yt&via=ig#apply-start');
   eq.equal(await p.inputValue('#source-pick'),'미선택');eq.ok(await p.isDisabled('#pre-1'));
-  await p.clock.setFixedTime(Date.parse('2026-12-22T19:20+09:00'));
-  await p.check('#pick-instructor');eq.ok(await p.isDisabled('#slot-22-1900'));eq.ok(await p.isDisabled('#slot-22-1920'));
-  eq.equal(await p.isDisabled('#slot-22-1940'),false);
-  await p.check('#slot-22-1940');await p.clock.setFixedTime(Date.parse('2026-12-22T19:41+09:00'));
-  await p.uncheck('#slot-22-1940');await p.focus('#email');
-  await p.waitForFunction(()=>document.getElementById('slot-22-1940').disabled);
-  await p.clock.setFixedTime(at);
   await p.goto(base+'coach/?topic=3&date=2026-12-15&day=30#impact');
   eq.equal(await p.inputValue('#i-date'),'2026-12-15');eq.equal(await p.inputValue('#i-day'),'');
   eq.ok(await p.isDisabled('#i-save'));eq.match(await p.innerText('#i-status'),/2027-01-14/);

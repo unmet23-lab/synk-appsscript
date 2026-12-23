@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const C = require('./core.js');
+const {now,dated,undated} = require('./dated.cjs');
+dated();
 const [T,H,S,P]=C.kinds;
 function ticket(kind,id='A001',date=C.options(kind)[0]||'2027-02-12',staff=kind===S?'후보 A':'대표') {
   return {...C.empty(kind),id,date,dates:kind===P?[]:[date],state:'확정',verified:true,accepted:true,staff,
@@ -211,4 +213,37 @@ test('강사 사전 신청 네 줄에서 가능과 조율, 불가를 구별하�
   assert.equal(q.f9,'조율필요');
   assert.equal(q.f10,'가능');
   for(const bad of ['2027-02-09,2027-02-09(조율필요)','2027-02-10(메모)','2027-02-16','2027-02-10,2027-01-12'])assert.throws(()=>read(bad));
+});
+test('날짜를 정하기 전 신청은 가능일 없이 접수와 대기로 두고 확정은 날짜가 정해진 뒤에 한다',t=>{
+  undated(t);
+  for(const [i,kind] of [T,H,S].entries()){
+    const r=C.parse('['+kind+' 사전 신청]\n가능일 '+C.undated+'\n업종 '+(i?'카페':'기타')+'\n대기 희망');
+    assert.deepEqual([r.dates,r.date,r.f9,r.f10,r.wait],[[],'','','',true]);
+    const [saved]=C.save([],{...r,id:'K00'+i});
+    assert.equal(saved.state,'접수');
+    assert.equal(C.save([saved],{...saved,state:'대기'},saved.id)[0].state,'대기');
+    assert.deepEqual(C.load(C.dump([saved])),[saved]);
+    assert.throws(()=>C.save([saved],{...saved,state:'확정',accepted:true,verified:true,staff:'대표'},saved.id),/날짜가 정해진 뒤/);
+    // 옛 화면에서 낸 날짜 있는 신청도 읽기는 한다.
+    assert.ok(C.parse('['+kind+' 사전 신청]\n가능일 '+(i?C.options(kind)[0]:'2027-02-09')+'\n업종 '+(i?'카페':'기타')+'\n대기 희망').dates.length);
+  }
+  assert.throws(()=>C.parse('[사장님1회 사전 신청]\n가능일 \n업종 카페\n대기 희망'));
+  assert.throws(()=>C.parse('[사장님1회 사전 신청]\n가능일 '+C.undated+',2027-02-23\n업종 카페\n대기 희망'));
+  assert.deepEqual([C.empty(T).date,C.empty(T).dates],['',[]]);
+  const text=C.stats([]);
+  assert.match(text,/날짜 미정/);assert.doesNotMatch(text,/2\/9|2\/16|2\/23|3\/2/);
+  for(const kind of [T,H,S])assert.ok(!(Date.parse('2030-01-01')>=C.closeAt(kind)));
+  // 맞춤 출강은 1기 일정과 상관없이 그대로 확정한다.
+  assert.equal(C.save([],ticket(P))[0].state,'확정');
+});
+test('날짜가 정해지면 가능일을 채워야 확정된다',()=>{
+  const r={...C.empty(S),id:'K010',dates:[],date:''};
+  assert.throws(()=>C.save([],{...r,state:'확정',accepted:true,verified:true,staff:'후보 A'}));
+  assert.equal(C.save([],{...r,dates:['2027-02-23'],date:'2027-02-23',state:'확정',accepted:true,verified:true,staff:'후보 A'})[0].state,'확정');
+});
+test('공개 신청 쪽의 마감 시각은 접수 규칙과 같다',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../synk-home-v2/public/ai/owners/first/index.html'),'utf8');
+  const close=name=>html.match(new RegExp('data-close-'+name+'="([^"]*)"'))?.[1];
+  assert.deepEqual([close('instructor'),close('owner'),close('owner')],[T,H,S].map(kind=>now.close[kind]));
+  assert.equal(now.dated,Boolean(now.close[T]&&now.close[H]&&now.close[S]));
 });

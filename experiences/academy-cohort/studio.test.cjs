@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'),a=require('node:assert/strict'),Z=require('./studio.js'),G=require('./growth.js'),A=require('./core.js');
+require('./dated.cjs').dated();
 const budget={cohort:'1',mode:'plan',paid:'4',unit:'1320000',refund:'0',prep:'12.5',teach:'36',follow:'10',hourly:'20000',ad:'400000',tools:'50000',other:'0'};
 const impact={topic:'1',days:'7',minutes0:'18',minutes1:'8',cost0:'5000',cost1:'3000',n0:'10',n1:'5',err0:'4',err1:'1',uses:'4',startCost:'3000'};
 test('교육비 예상과 실제 수납을 분리하고 지급비와 담당자 노동비를 한 번씩 반영',()=>{

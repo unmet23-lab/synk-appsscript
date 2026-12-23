@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {pathToFileURL}=require('node:url'),A=require('./core.js'),G=require('./growth.js'),Z=require('./studio.js'),build=require('./build-studio.cjs');
+const {dated,page}=require('./dated.cjs');
+dated();
 test('배부용 성과표에서 후보별 출력, 원본 보존, 보관 파일과 기수별 계산을 확인한다',async t=>{
  let browser;const {chromium}=require('playwright');
  try{browser=await chromium.launch({channel:'chrome'});}catch(e){
@@ -15,6 +17,7 @@ test('배부용 성과표에서 후보별 출력, 원본 보존, 보관 파일�
  const book=G.blank();book.weeks=[w,{...w,id:'W002',explain:90}];
  for(const width of [390,1440,320])await t.test(String(width),async()=>{
    const p=await browser.newPage({viewport:{width,height:width===1440?930:844}});
+   await page(p);
    p.setDefaultTimeout(3200);const errors=[];
    p.on('pageerror',e=>errors.push(e.message));p.on('request',q=>{if(/^https?:/.test(q.url()))errors.push('외부 요청')});
    const snap=async id=>{

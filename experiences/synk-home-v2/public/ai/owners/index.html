@@ -45,8 +45,8 @@
         <div class="path is-main">
           <span class="path-no" aria-hidden="true">02</span>
           <h2 class="path-title">무료 실습 1기</h2>
-          <p class="path-desc" id="path-first-note">1회반 3시간, 3회반 9시간. 12월 30일 오후 6시 마감</p>
-          <div class="path-acts"><a class="btn-line btn-solid" id="path-first-go" href="/ai/owners/first/">1기 사전 신청 <span aria-hidden="true">→</span></a></div>
+          <p class="path-desc" id="path-first-note">1회반 3시간, 3회반 9시간. 지금 사전 신청을 받습니다.</p>
+          <div class="path-acts"><a class="btn-line btn-solid" id="path-first-go" data-close="" href="/ai/owners/first/">1기 사전 신청 <span aria-hidden="true">→</span></a></div>
         </div>
         <div class="path">
           <span class="path-no" aria-hidden="true">03</span>
@@ -139,7 +139,7 @@
       <div class="wrap">
         <div class="sec-head">
           <p class="label">과정과 일정</p>
-          <h2 id="courses-title" class="sec-title">2월부터 이 화면에서 받는 수업</h2>
+          <h2 id="courses-title" class="sec-title">무료 1회반과 맞춤 출강 안내</h2>
         </div>
         <div class="course-grid">
           <article class="course-item" id="card-custom" data-course="custom">
@@ -163,14 +163,14 @@
               <span class="picked-flag" id="flag-free" hidden>선택됨</span> <span class="closed-flag" id="closed-free" hidden>전 회차 마감</span>
             </div>
             <h3 class="course-name">1기 무료 1회반</h3>
-            <p class="course-big"><b>3시간 한 번</b> 화요일 오후 2시부터 5시</p>
-            <ul class="date-list" aria-label="무료 실습 4회 일정, 2027년">
-              <li data-session-row="2027-02-23"><span class="date"><b>2.23</b> 화요일</span><span class="seat-note">정원 3명</span></li>
-              <li data-session-row="2027-03-02"><span class="date"><b>3.2</b> 화요일</span><span class="seat-note">정원 3명</span></li>
-              <li data-session-row="2027-03-09"><span class="date"><b>3.9</b> 화요일</span><span class="seat-note">정원 3명</span></li>
-              <li data-session-row="2027-03-16"><span class="date"><b>3.16</b> 화요일</span><span class="seat-note">정원 3명</span></li>
-            </ul>
-            <p class="course-note">처음 오시는 1인 사장님이 하루를 골라 지원사업 공고 고르기를 실습합니다. 12월에 사전 신청하신 분은 다시 신청하지 않으셔도 되고, 남은 자리만 회신으로 안내합니다.</p>
+            <p class="course-big"><b>3시간 한 번</b> 화요일 오후 2시부터 5시 예정</p>
+            <dl class="spec-list">
+              <div class="spec-row"><dt>대상</dt><dd>처음 참여하는 1인 사장님</dd></div>
+              <div class="spec-row"><dt>배울 일</dt><dd>지원사업 공고 고르기</dd></div>
+              <div class="spec-row"><dt>날짜</dt><dd>정확한 날짜는 정해지면 사전 신청하신 분께 메일로 알려 드립니다.</dd></div>
+              <div class="spec-row" id="pre-free-note"><dt>신청</dt><dd>지금은 마감 없이 사전 신청을 받으며, 신청만으로 참여가 확정되지는 않습니다.</dd></div>
+            </dl>
+            <a class="btn-solid course-pick-btn" id="pre-free" href="/ai/owners/first/?course=owner1#apply-start">1기 사전 신청 <span aria-hidden="true">→</span></a>
             <button type="button" class="btn-solid course-pick-btn" id="pick-free" hidden>1회반으로 신청서 쓰기</button>
           </article>
         </div>
@@ -280,13 +280,9 @@
                 <div class="field">
                   <label for="session">실습 날짜 <span class="req">화요일 14시부터 17시, 온라인</span></label>
                   <select id="session" disabled>
-                    <option value="">남은 실습일 중 하루를 선택해 주세요</option>
-                    <option value="2027-02-23">2027년 2월 23일 (화) 14:00~17:00 (정원 3명)</option>
-                    <option value="2027-03-02">2027년 3월 2일 (화) 14:00~17:00 (정원 3명)</option>
-                    <option value="2027-03-09">2027년 3월 9일 (화) 14:00~17:00 (정원 3명)</option>
-                    <option value="2027-03-16">2027년 3월 16일 (화) 14:00~17:00 (정원 3명)</option>
+                    <option value="">날짜 미정</option>
                   </select>
-                  <p class="hint">12월 사전 신청자는 다시 신청하지 않으셔도 됩니다. 자리가 차면 대기로 받습니다.</p>
+                  <p class="hint">사전 신청하신 분은 다시 신청하지 않으셔도 됩니다. 자리가 차면 대기로 받습니다.</p>
                 </div>
 
                 <div class="check-row">

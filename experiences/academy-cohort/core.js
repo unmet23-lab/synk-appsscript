@@ -13,6 +13,13 @@ const Academy = (() => {
     ['2027-02-23','2027-03-02','2027-03-09','2027-03-16'], []
   ];
   const options = k => [...schedules[enumIndex(kinds,k)]];
+  // 1기 날짜와 신청 마감은 아직 정하지 않았다. 12주 과정이 2027년 2월에 시작한다는 것만 정해졌다(2026-12-23).
+  // 위 schedules는 바꾸기 전 일정이다. 날짜가 정해지면 schedules와 이 파일의 1월, 2월 날짜를 새로 적은 뒤 dated를 true로 바꾸고
+  // close에 과정별 마감 시각을 넣는다. 공개 신청 쪽의 data-close 값도 같은 시각으로 맞춘다.
+  const undated = '일정 확정 전';
+  const cohort = {dated:false,close:{[trainer]:'',[three]:'',[once]:''}};
+  // 마감이 없으면 NaN이다. 어떤 시각과 견줘도 거짓이라 마감 전으로 남는다.
+  const closeAt = k => Date.parse(cohort.close[k]||'');
   const today = () => new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   const plus = (day,n) => new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
   function check(ok,why) { if (!ok) throw new Error(why); }
@@ -34,7 +41,7 @@ const Academy = (() => {
     return typeof v==='string' && /^20\d\d-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && plus(v,0)===v;
   }
   function empty(kind=trainer) {
-    const dates=kind===trainer?options(kind):[];
+    const dates=cohort.dated&&kind===trainer?options(kind):[];
     return {id:'',kind,state:'접수',shop:'기타',dates,date:dates[0]||'',wait:false,accepted:false,
       verified:false,f9:'',f10:'',staff:kind===trainer?'대표':'',primary:[three,once].includes(kind)?'지원사업':'',extra:[],observations:[]};
   }
@@ -52,11 +59,14 @@ const Academy = (() => {
     };
     if(which) {
       const r=empty(which);
-      const inputDays=take('가능일').split(/,\s*/);
-      if(which===trainer && !(inputDays.length===1 && inputDays[0]===r.date)) {
+      const answer=take('가능일');
+      const inputDays=answer.split(/,\s*/);
+      // 날짜를 정하기 전에 받은 신청은 가능일 없이 접수하고, 날짜가 정해지면 본인에게 확인해 채운다.
+      if(answer===undated) r.dates=[];
+      else if(which===trainer && !(inputDays.length===1 && inputDays[0]===options(trainer)[0])) {
         // 공개 신청의 2월 참석 가능일과 고정된 1월 개강일을 따로 기록한다.
         const answered=new Set();
-        r.f9='불가';r.f10='불가';
+        r.dates=options(trainer);r.f9='불가';r.f10='불가';
         for(const day of inputDays) {
           const m=/^2027-02-(09|10)(\(조율필요\))?$/.exec(day);
           check(m && !answered.has(m[1]),bad);
@@ -66,7 +76,7 @@ const Academy = (() => {
       } else r.dates=inputDays;
       r.shop=take('업종');
       const w=take('대기');
-      check(['희망','미희망'].includes(w) && !lines.length && r.dates.length && shops.includes(r.shop) &&
+      check(['희망','미희망'].includes(w) && !lines.length && (answer===undated||r.dates.length) && shops.includes(r.shop) &&
         subset(r.dates,options(which)) && (which!==trainer || r.shop==='기타'),bad);
       r.wait=w==='희망';
       r.date=r.dates.length===1?r.dates[0]:'';
@@ -131,6 +141,7 @@ const Academy = (() => {
       check(typeof r.id==='string' && /^[A-Z][0-9]{3}$/.test(r.id),'익명 번호는 A001처럼 영문 대문자 한 글자와 숫자 세 자리입니다.');
       check(!ids.has(r.id),'이미 등록된 번호입니다. 기존 신청을 찾아 수정하세요.');
       ids.add(r.id);
+      check(r.state!=='확정'||r.kind===custom||cohort.dated,'1기 날짜가 정해진 뒤 확정하세요. 그 전에는 접수나 대기로 두세요.');
       const answers=r.kind===trainer?['','가능','불가','조율필요']:[''];
       check(answers.includes(r.f9)&&answers.includes(r.f10),'강사 과정의 2월 9일과 10일 참석 가능 여부를 확인하세요.');
       if(r.kind===trainer && r.state==='확정'){
@@ -147,10 +158,11 @@ const Academy = (() => {
           (!r.date || !r.dates.length || r.dates.includes(r.date)),
           '맞춤 출강은 2027년 2월 2일 이후 유효한 날짜를 사용하세요.');
       } else {
-        check(subset(r.dates,options(r.kind)) && r.dates.length && (r.date===''||r.dates.includes(r.date)),
+        // 가능일이 비어 있는 것은 날짜를 정하기 전에 받은 신청이다. 확정할 때는 날짜가 있어야 한다.
+        check(subset(r.dates,options(r.kind)) && (r.dates.length||r.state!=='확정') && (r.date===''||r.dates.includes(r.date)),
           '참석 가능한 날을 체크하고 배정일도 그 안에서 고르세요.');
         check(!r.extra.length && (r.kind===trainer?
-          r.date===options(trainer)[0] && r.primary==='' && r.shop==='기타' && r.staff==='대표':
+          (r.date===options(trainer)[0]||!r.dates.length) && r.primary==='' && r.shop==='기타' && r.staff==='대표':
           r.primary==='지원사업'),'강사 과정 및 무료 실습의 고정 주제와 일정을 확인하세요.');
       }
       if(r.state==='대기') check(r.wait,'대기 희망을 확인한 분만 대기로 등록하세요.');
@@ -245,8 +257,9 @@ const Academy = (() => {
       return name+' '+a.length+'/3';
     };
     return ['강사 '+n(trainer)+'/4   3회반 '+n(three)+'/6   1회반 '+n(once)+'/12',
-      [seats('2/9 또는 10',options(three).slice(0,2)),seats('2/16',['2027-02-16'])].join('    '),
-      options(once).map(d=>seats(Number(d.slice(5,7))+'/'+Number(d.slice(8)),[d])).join('    '),
+      ...(cohort.dated?[[seats('2/9 또는 10',options(three).slice(0,2)),seats('2/16',['2027-02-16'])].join('    '),
+        options(once).map(d=>seats(Number(d.slice(5,7))+'/'+Number(d.slice(8)),[d])).join('    ')]:
+        ['1기 날짜 미정. 날짜가 정해지면 회차별 자리를 보여 줍니다.']),
       '맞춤 확정 '+n(custom)+'   대기 '+rows.filter(r=>r.state==='대기').length+
       '   미확인 성과 '+rows.filter(r=>r.state!=='취소'||r.observations.length).flatMap(r=>days(r).filter(d=>d.due<=today()&&!r.observations.some(x=>x.day===d.day && x.lesson===d.lesson))).length].join('\n');
   }
@@ -377,8 +390,8 @@ const Academy = (() => {
       '수업일 '+(r.date||'협의 중')+'   |   가상의 예시로만 연습합니다.',''];
     if(!fixed && r.extra.length) out.push('함께 희망한 기능은 '+r.extra.join(', ')+'입니다. 추가 범위는 따로 협의합니다.','');
     if(r.kind===three) {
-      out.push('1월 19일   가게 조건표와 공고 선별','1월 26일   자동 실행 결과를 확인하고 오류를 고친 뒤 다시 해 봅니다.',
-        (r.date||'2월 공동반')+'   가상 주간 주문표 검산. 12주 과정 5주 또는 6주 자료를 사용합니다.',
+      out.push('첫 번째 수업   가게 조건표와 공고 선별','두 번째 수업   자동 실행 결과를 확인하고 오류를 고친 뒤 다시 해 봅니다.',
+        '세 번째 수업'+(r.date?' '+r.date:'')+'   가상 주간 주문표 검산. 12주 과정 5주 또는 6주 자료를 사용합니다.',
         '공동반 추가 연습   같은 주 01번 완료 12,000원이 두 번, 02번 8,000원이 완료 후 취소, 03번 6,000원이 보류입니다. 주문 번호별 최신 상태만 보고 완료 건을 세어 보세요.');
       if(teacher) out.push('검산 답   1건 12,000원입니다. 중복을 지우고 취소와 보류를 제외합니다.');
       out.push('');
@@ -409,7 +422,7 @@ const Academy = (() => {
     const checkpoints=days(r);
     check(checkpoints.length,'확정한 사장님을 선택하세요.');
     if(r.state==='취소' && !r.observations.length)
-      return '남은 수업은 취소되었습니다. 1월 19일 수업에 실제 참석한 분만 첫 수업의 결과를 입력하세요. 아직 집계한 성과가 없습니다.';
+      return '남은 수업은 취소되었습니다. 첫 번째 수업에 실제 참석한 분만 첫 수업의 결과를 입력하세요. 아직 집계한 성과가 없습니다.';
     const out=['사장님 활용 결과지', r.shop+'   /   '+r.primary, '수업일부터 센 누적 횟수와 같은 작업 1회당 시간입니다.'];
     for(const start of new Set(checkpoints.map(x=>x.lesson))) {
       out.push('', start+' 수업'+(r.kind===three && start===r.date?'   주간 주문표 검산':''));
@@ -432,7 +445,7 @@ const Academy = (() => {
       '사용 방식은 본인 응답입니다. 강사 인정은 별도 증빙으로 판단합니다.');
     return out.join('\n');
   }
-  return {kinds,states,shops,topics,staff,options,empty,parse,stats,peers,save,days,observe,load,dump,
+  return {kinds,states,shops,topics,staff,undated,cohort,closeAt,options,empty,parse,stats,peers,save,days,observe,load,dump,
     lesson:r=>plan(r,true),worksheet:r=>plan(r,false),report};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Academy;

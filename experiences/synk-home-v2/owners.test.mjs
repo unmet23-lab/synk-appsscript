@@ -16,6 +16,23 @@ const email = 'test@example.invalid';
 const dates = ['2027-02-23', '2027-03-02', '2027-03-09', '2027-03-16'];
 const source = name => fs.readFileSync(new URL(name, root), 'utf8');
 const opening = new Date('2027-02-01T00:00:00+09:00').valueOf();
+// 무료 1회반 날짜는 아직 정하지 않아 화면에 회차가 없다. 회차가 있을 때의 동작은 시험에서만 위 네 날짜를 넣어 확인한다.
+function withDates(html) {
+  const day = d => Number(d.slice(5,7)) + '.' + Number(d.slice(8));
+  const options = dates.map(d => '<option value="' + d + '">2027년 ' + day(d).replace('.', '월 ') + '일 (화) 14:00~17:00 (정원 3명)</option>').join('');
+  const rows = dates.map(d => '<li data-session-row="' + d + '"><span class="date"><b>' + day(d) + '</b> 화요일</span><span class="seat-note">정원 3명</span></li>').join('');
+  const parts = html.split(/(?=<article class="course-item")/);
+  const free = parts.findIndex(s => s.includes('id="card-free"'));
+  parts[free] = parts[free].replace('<dl class="spec-list">', '<ul class="date-list" aria-label="무료 실습 4회 일정, 2027년">' + rows + '</ul>$&');
+  const out = parts.join('').replace('<option value="">날짜 미정</option>', '<option value="">남은 실습일 중 하루를 선택해 주세요</option>' + options);
+  assert.equal(out.split('2027-03-16').length, 3, '회차를 넣을 자리');
+  return out;
+}
+const firstClose = html => {
+  const out = html.replace('id="path-first-go" data-close=""', 'id="path-first-go" data-close="2026-12-30T18:00:00+09:00"');
+  assert.notEqual(out, html, '1기 마감을 넣을 자리');
+  return out;
+};
 
 test('강의 소개에서 별도로 신청하고 이전 문의 경로도 유지한다', () => {
   const page = source('ai/index.html');
@@ -36,7 +53,7 @@ test('사장님 수업 신청', async t => {
     throw e;
   } }
   t.after(() => browser.close());
-  async function visit(t, time = opening, width = 390, js = true) {
+  async function visit(t, time = opening, width = 390, js = true, change = withDates) {
     const page = await browser.newPage({ viewport:{ width, height: 844 }, timeZoneId: 'America/New_York', javaScriptEnabled:js });
     page.setDefaultTimeout(3000);
     const posts = [], errors = [];
@@ -54,6 +71,7 @@ test('사장님 수업 신청', async t => {
         errors.push(url.pathname);
         return route.fulfill({ status:404 });
       }
+      if (url.pathname === '/ai/owners/' && change) return route.fulfill({contentType:'text/html; charset=utf-8', body:change(source('ai/owners/index.html'))});
       return route.fulfill({path:fileURLToPath(path)});
     });
     if (js) await page.clock.setFixedTime(time);
@@ -133,6 +151,53 @@ test('사장님 수업 신청', async t => {
     await p.fill('#email', email);
     await p.check('#consent');
   }
+  await t.test('무료 1회반 날짜가 없을 때는 고르지 못하고 마감이라고 하지 않으며 1기 사전 신청으로 안내한다', async t => {
+    for (const [time, width] of [[Date.parse('2026-12-24T12:00:00+09:00'),390], [opening-1,1440], [opening,390], [Date.parse('2027-03-17T10:00:00+09:00'),1440]]) {
+      const {page:p, posts} = await visit(t, time, width, true, null);
+      const words = (await p.locator('body').innerText()).replace(/[ \u00a0]+/g, ' ');
+      assert.doesNotMatch(words, /12월|2월 (9|10|16|23)일|3월 (2|9|16)일|2\.23|3\.16|\[\[/);
+      assert.doesNotMatch(words, /1회반[^.\n]{0,24}마감|전 회차 마감/);
+      const link = p.locator('#pre-free');
+      assert.ok(await link.isVisible());
+      assert.equal(await link.getAttribute('href'), '/ai/owners/first/?course=owner1#apply-start');
+      assert.match(await p.innerText('#path-first-go'), /1기 사전 신청/);
+      for (const id of ['#pick-free', '#closed-free', '#flag-free']) assert.ok(await p.isHidden(id), id);
+      assert.ok(!await p.locator('#card-free').evaluate(el => el.classList.contains('is-closed')));
+      assert.ok(await p.locator('#free').isDisabled());
+      assert.equal(await p.locator('#session').evaluate(el => el.disabled), true);
+      if (time < opening) { assert.ok(await p.isHidden('#apply')); continue; }
+      assert.match(await p.innerText('#tab-free'), /날짜 미정/);
+      // 고를 수 없는 칸이라 화면 도구가 기다리지 않게 바로 누른다.
+      await p.locator('#tab-free').click({force:true});
+      await p.locator('#custom').focus();
+      await p.keyboard.press('ArrowRight');
+      await p.evaluate(() => { document.querySelector('#custom').checked = false; document.querySelector('#free').checked = true; dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true})); });
+      assert.ok(await p.isChecked('#custom'));
+      assert.ok(await p.isHidden('#free-panel'));
+      await topic(p, 'quote').check();
+      await finishCustom(p);
+      assert.match(await submit(p, posts), /^\[사장님 출강 신청\]/);
+    }
+  });
+  await t.test('무료 1회반 날짜가 없어도 1기 사전 신청이 마감되면 신청 링크를 거둔다', async t => {
+    const {page:p} = await visit(t, Date.parse('2026-12-30T17:59:59+09:00'), 390, true, firstClose);
+    for (const id of ['#pre-free', '#pre-free-note']) assert.ok(await p.isVisible(id), id);
+    await p.clock.setFixedTime(Date.parse('2026-12-30T18:00:00+09:00'));
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+    for (const id of ['#pre-free', '#pre-free-note']) assert.ok(await p.isHidden(id), id);
+    assert.doesNotMatch(await p.innerText('#card-free'), /마감 없이|사전 신청을 받/);
+    assert.match(await p.innerText('#path-first-note'), /마감/);
+    assert.match(await p.innerText('#path-first-go'), /1기 안내 보기/);
+  });
+  await t.test('무료 1회반 날짜가 있고 1기 사전 신청이 마감되면 신청서가 열리는 날에 맞춰 안내한다', async t => {
+    const both = html => firstClose(withDates(html));
+    for (const [time, words] of [[opening-1, /남은 무료 1회반 자리는 2027년 2월 1일부터 아래에서 받습니다/], [opening, /무료 1회반 빈자리는 아래 신청서에서 받습니다/]]) {
+      const {page:p} = await visit(t, time, 390, true, both);
+      assert.match(await p.innerText('#path-first-note'), words);
+      assert.equal(await p.isHidden('#apply'), time < opening);
+      for (const id of ['#pre-free', '#pre-free-note']) assert.ok(await p.isHidden(id), id);
+    }
+  });
   await t.test('개방 전에는 고른 기능을 전송하지 않고 자정이 되면 같은 화면의 신청서와 연결한다', async t => {
     const { page: p, posts } = await visit(t, opening - 1000, 390);
     await p.locator('a[href="#topics"]').first().click();

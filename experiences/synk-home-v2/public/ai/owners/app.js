@@ -2,12 +2,6 @@
   'use strict';
 
   var OPEN_DATE = '2027-02-01';
-  var FREE_SESSIONS = [
-    { date: '2027-02-23', label: '2027년 2월 23일 (화) 14:00~17:00 (정원 3명)' },
-    { date: '2027-03-02', label: '2027년 3월 2일 (화) 14:00~17:00 (정원 3명)' },
-    { date: '2027-03-09', label: '2027년 3월 9일 (화) 14:00~17:00 (정원 3명)' },
-    { date: '2027-03-16', label: '2027년 3월 16일 (화) 14:00~17:00 (정원 3명)' }
-  ];
   var ENTRY_TYPE_VALUE = 'SHIFT · 학교·기업·기관 AI 강의';
   var CONSENT_VALUE = '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.';
 
@@ -63,24 +57,34 @@
     return;
   }
 
-  var currentCourse = radioFree.checked ? 'free' : 'custom';
+  // 무료 1회반 날짜는 화면의 #session 선택지 한곳에 둔다. 선택지가 없으면 날짜 미정이고, 날짜가 모두 지난 마감과는 다르다
+  var FREE_SESSIONS = Array.prototype.filter.call(sessionSelect.options, function (opt) { return !!opt.value; })
+    .map(function (opt) { return { date: opt.value, label: opt.textContent }; });
+  var freeUndated = FREE_SESSIONS.length === 0;
+  var LAST_SESSION = freeUndated ? '' : FREE_SESSIONS[FREE_SESSIONS.length - 1].date;
+  var currentCourse = radioFree.checked && !freeUndated ? 'free' : 'custom';
   var lastToday = '';
   var isSubmitting = false, submitTimer = null;
-  var allFreeExpired = false;
+  var allFreeExpired = false, freeBlocked = freeUndated;
   var topicCatalog = [];
   var topicByKey = Object.create(null);
   var selectedOrder = [];
   var primaryKey = '';
   var taskDirectAuto = false, pageReady = false;
   var pathFirstNote = document.getElementById('path-first-note'), pathFirstGo = document.getElementById('path-first-go');
-  var FIRST_CLOSE = Date.parse('2026-12-30T18:00:00+09:00');
+  var preFree = document.getElementById('pre-free'), preFreeNote = document.getElementById('pre-free-note'), pathFirstText = pathFirstNote ? pathFirstNote.textContent : '';
+  // 1기 사전 신청 마감은 단추의 data-close 값에 둔다. 비어 있으면 NaN이라 마감으로 보지 않는다
+  var FIRST_CLOSE = Date.parse(pathFirstGo && pathFirstGo.getAttribute('data-close') || '');
   function syncFirstPath() {
-    if (!pathFirstNote || !pathFirstGo) return;
     var closed = Date.now() >= FIRST_CLOSE;
-    var note = '1회반 3시간, 3회반 9시간. 12월 30일 오후 6시 마감';
+    if (preFree) preFree.hidden = !freeUndated || closed;
+    if (preFreeNote) preFreeNote.hidden = !freeUndated || closed;
+    if (!pathFirstNote || !pathFirstGo) return;
+    var note = pathFirstText;
     if (closed && allFreeExpired) note = '1기 무료 수업은 모두 마감했습니다. 맞춤 출강은 아래 신청서에서 받습니다.';
+    else if (closed && freeUndated) note = '1기 사전 모집은 마감했습니다.';
     else if (closed && form.hidden) note = '1기 사전 모집은 마감했습니다. 남은 무료 1회반 자리는 2027년 2월 1일부터 아래에서 받습니다.';
-    else if (closed) note = '1기 사전 모집은 마감했습니다. 2월 무료 1회반 빈자리는 아래 신청서에서 받습니다.';
+    else if (closed) note = '1기 사전 모집은 마감했습니다. 무료 1회반 빈자리는 아래 신청서에서 받습니다.';
     pathFirstNote.textContent = note;
     pathFirstGo.firstChild.nodeValue = closed ? '1기 안내 보기 ' : '1기 사전 신청 ';
   }
@@ -577,10 +581,10 @@
 
   function syncCourseUI(isOpen) {
     var isCustom = currentCourse === 'custom';
-    radioCustom.disabled = !isOpen || isSubmitting; radioCustom.checked = isCustom; radioCustom.tabIndex = (isCustom || allFreeExpired) ? 0 : -1;
-    radioFree.disabled = !isOpen || allFreeExpired || isSubmitting; radioFree.checked = !isCustom; radioFree.tabIndex = (!isCustom && !allFreeExpired) ? 0 : -1;
+    radioCustom.disabled = !isOpen || isSubmitting; radioCustom.checked = isCustom; radioCustom.tabIndex = (isCustom || freeBlocked) ? 0 : -1;
+    radioFree.disabled = !isOpen || freeBlocked || isSubmitting; radioFree.checked = !isCustom; radioFree.tabIndex = (!isCustom && !freeBlocked) ? 0 : -1;
     tabCustom.classList.toggle('is-checked', isCustom);
-    tabFree.classList.toggle('is-checked', !isCustom); tabFree.classList.toggle('is-disabled', !isOpen || allFreeExpired); if (tabFreeLabel) tabFreeLabel.textContent = allFreeExpired ? '1기 무료 1회반 (마감)' : '1기 무료 1회반 (1회)';
+    tabFree.classList.toggle('is-checked', !isCustom); tabFree.classList.toggle('is-disabled', !isOpen || freeBlocked); if (tabFreeLabel) tabFreeLabel.textContent = allFreeExpired ? '1기 무료 1회반 (마감)' : freeUndated ? '1기 무료 1회반 (날짜 미정)' : '1기 무료 1회반 (1회)';
 
     customPanel.hidden = !isCustom;
     freePanel.hidden = isCustom;
@@ -590,8 +594,8 @@
     modeSelect.disabled = !isOpen || !isCustom;
     syncModeArea();
 
-    sessionSelect.disabled = !isOpen || isCustom || allFreeExpired;
-    followCheck.disabled = !isOpen || isCustom || allFreeExpired;
+    sessionSelect.disabled = !isOpen || isCustom || freeBlocked;
+    followCheck.disabled = !isOpen || isCustom || freeBlocked;
     var sharedTasks = document.querySelectorAll('.shared-task');
     for (var i = 0; i < sharedTasks.length; i++) {
       sharedTasks[i].hidden = !isCustom;
@@ -609,7 +613,7 @@
       taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (배울 일을 고르지 않으면 필수)';
     } else {
       activeTitle.textContent = '1기 무료 1회반을 신청합니다';
-      activeDesc.textContent = '지원사업 공고 고르기를 3시간 실습합니다. 12월 사전 신청자를 먼저 배정하고 남은 자리만 회신으로 안내합니다.';
+      activeDesc.textContent = '지원사업 공고 고르기를 3시간 실습합니다. 사전 신청하신 분을 먼저 배정하고 남은 자리만 회신으로 안내합니다.';
       taskLabel.textContent = '실습 과제 (필수)';
     }
 
@@ -621,7 +625,7 @@
     flagFree.hidden = !(isOpen && !isCustom); if (closedFree) closedFree.hidden = !allFreeExpired;
 
     if (pickCustom) { pickCustom.hidden = !isOpen; pickCustom.disabled = !isOpen || isSubmitting; }
-      if (pickFree) { pickFree.hidden = !isOpen || allFreeExpired; pickFree.disabled = !isOpen || allFreeExpired || isSubmitting; }
+      if (pickFree) { pickFree.hidden = !isOpen || freeBlocked; pickFree.disabled = !isOpen || freeBlocked || isSubmitting; }
 
     syncTopicUI(isOpen);
     updateSubmitButtonState();
@@ -630,7 +634,7 @@
   function selectCourse(nextCourse, revealForm) {
     var today = syncTimeState(false);
     if (today < OPEN_DATE || isSubmitting) return;
-    if (nextCourse !== 'custom' && nextCourse !== 'free') return; if (nextCourse === 'free' && allFreeExpired) { syncCourseUI(true); return; }
+    if (nextCourse !== 'custom' && nextCourse !== 'free') return; if (nextCourse === 'free' && freeBlocked) { syncCourseUI(true); return; }
     if (currentCourse === nextCourse) {
       syncCourseUI(true);
       if (revealForm) { form.scrollIntoView({ block: 'start' }); (nextCourse === 'free' ? radioFree : radioCustom).focus({ preventScroll: true }); } return;
@@ -695,8 +699,9 @@
       }
     }
 
-    allFreeExpired = availableCount === 0;
-    freeClosedNotice.hidden = !allFreeExpired; if (opts.length > 0 && !opts[0].value) opts[0].textContent = allFreeExpired ? '모든 실습 회차가 마감되었습니다' : '남은 실습일 중 하루를 선택해 주세요';
+    allFreeExpired = !freeUndated && availableCount === 0;
+    freeBlocked = freeUndated || allFreeExpired;
+    freeClosedNotice.hidden = !allFreeExpired; if (!freeUndated && opts.length > 0 && !opts[0].value) opts[0].textContent = allFreeExpired ? '모든 실습 회차가 마감되었습니다' : '남은 실습일 중 하루를 선택해 주세요';
 
     if (prevExpiredNow) {
       sessionSelect.value = '';
@@ -715,7 +720,9 @@
       form.hidden = true;
       gate.disabled = true;
       submitBtn.disabled = true;
-      openStatus.textContent = '한국 시간 2027년 2월 1일 0시부터 맞춤 출강과 남은 무료 1회반 자리를 신청할 수 있습니다.';
+      openStatus.textContent = freeUndated
+        ? '한국 시간 2027년 2월 1일 0시부터 맞춤 출강을 신청할 수 있습니다.'
+        : '한국 시간 2027년 2월 1일 0시부터 맞춤 출강과 남은 무료 1회반 자리를 신청할 수 있습니다.';
     } else {
       preopenBox.hidden = true;
       form.hidden = false;
@@ -800,14 +807,14 @@
     selectCourse('free');
   });
   radioFree.addEventListener('click', function (e) {
-    syncTimeState(false); if (allFreeExpired) { e.preventDefault(); syncCourseUI(getKstToday() >= OPEN_DATE); return; } selectCourse('free');
-  }); if (tabFree) tabFree.addEventListener('click', function (e) { syncTimeState(false); if (allFreeExpired) { e.preventDefault(); syncCourseUI(getKstToday() >= OPEN_DATE); } });
+    syncTimeState(false); if (freeBlocked) { e.preventDefault(); syncCourseUI(getKstToday() >= OPEN_DATE); return; } selectCourse('free');
+  }); if (tabFree) tabFree.addEventListener('click', function (e) { syncTimeState(false); if (freeBlocked) { e.preventDefault(); syncCourseUI(getKstToday() >= OPEN_DATE); } });
 
   function handleRadioKey(e) {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault(); var today = syncTimeState(false); if (isSubmitting || today < OPEN_DATE) return;
       if (currentCourse === 'custom') {
-        if (allFreeExpired) return; selectCourse('free');
+        if (freeBlocked) return; selectCourse('free');
         radioFree.focus();
       } else {
         selectCourse('custom');
@@ -820,7 +827,7 @@
 
   if (pickCustom) pickCustom.addEventListener('click', function () { selectCourse('custom', true); });
     if (pickFree) pickFree.addEventListener('click', function () { selectCourse('free', true); });
-  if (jumpApply) jumpApply.addEventListener('click', function () { window.setTimeout(function () { (currentCourse === 'free' && !allFreeExpired ? radioFree : radioCustom).focus({ preventScroll: true }); }, 0); });
+  if (jumpApply) jumpApply.addEventListener('click', function () { window.setTimeout(function () { (currentCourse === 'free' && !freeBlocked ? radioFree : radioCustom).focus({ preventScroll: true }); }, 0); });
 
   modeSelect.addEventListener('change', function () {
     clearError();
@@ -950,7 +957,7 @@
     } else if (currentCourse === 'free') {
       if (allFreeExpired) {
         e.preventDefault();
-        showError('1기 무료 1회반 4회 일정이 모두 마감되었습니다. 다른 수업으로 자동 전송되지 않으니 맞춤 출강을 원하시면 직접 선택해 주세요.', radioCustom);
+        showError('1기 무료 1회반 일정이 모두 마감되었습니다. 다른 수업으로 자동 전송되지 않으니 맞춤 출강을 원하시면 직접 선택해 주세요.', radioCustom);
         return;
       }
 
@@ -1032,7 +1039,7 @@
   }, true);
 
   window.addEventListener('pageshow', function (e) {
-    if (submitTimer) { window.clearTimeout(submitTimer); submitTimer = null; } isSubmitting = false; if (radioFree.checked !== radioCustom.checked) { var restoredCourse = radioFree.checked ? 'free' : 'custom'; if (restoredCourse === 'custom' || getKstToday() < '2027-03-16') currentCourse = restoredCourse; }
+    if (submitTimer) { window.clearTimeout(submitTimer); submitTimer = null; } isSubmitting = false; if (radioFree.checked !== radioCustom.checked) { var restoredCourse = radioFree.checked ? 'free' : 'custom'; if (restoredCourse === 'custom' || getKstToday() < LAST_SESSION) currentCourse = restoredCourse; }
     restoreTopicsFromDom();
     if (isBackForwardPageshow(e) && currentCourse === 'custom' && getKstToday() >= OPEN_DATE && (selectedOrder.length === 0 || (selectedOrder.length > 1 && !primaryKey))) {
       restoreTopicsFromHistoryState();

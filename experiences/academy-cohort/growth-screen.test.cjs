@@ -2,6 +2,8 @@
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const test=require('node:test'),eq=require('node:assert/strict');
 const {pathToFileURL}=require('node:url'),A=require('./core.js'),G=require('./growth.js');
+const {dated,page}=require('./dated.cjs');
+dated();
 test('오프라인 기록부의 시연 일정, 강사 기록, 담당자 연결과 복원',async t=>{
  let b;
  const missing=e=>/not found|doesn.t exist|not installed/i.test(e.message);
@@ -18,6 +20,7 @@ test('오프라인 기록부의 시연 일정, 강사 기록, 담당자 연결�
  const file=txt=>({name:'test.json',mimeType:'application/json',buffer:Buffer.from(txt)});
  const errors=[];
  const p=await b.newPage({viewport:{width:390,height:830}});p.setDefaultTimeout(5500);
+ await page(p);
  p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
  await p.route(/^https?:/,route=>{errors.push('외부 요청');return route.abort();});
  await p.addInitScript(()=>{Date.now=()=>Date.parse('2027-03-05T12:00+09:00');});

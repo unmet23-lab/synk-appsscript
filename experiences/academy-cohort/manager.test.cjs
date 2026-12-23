@@ -3,6 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),url=require('node:url');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const C=require('./core.js');
+const {dated,undated,page}=require('./dated.cjs');
+dated();
 
 const file=process.env.ACADEMY_OFFLINE||path.join(__dirname,'index.html');
 const out=process.env.ACADEMY_SHOTS;
@@ -16,7 +18,7 @@ test('운영자 전용 1기 수업 관리',async t=>{
   }}
   t.after(()=>browser.close());
   if(out)fs.mkdirSync(out,{recursive:true});
-  async function visit(t,width=1440,initial=null){
+  async function visit(t,width=1440,initial=null,open=true){
     const p=await browser.newPage({viewport:{width,height:width<=480?844:960},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block'});
     const errors=[];
     p.setDefaultTimeout(6600);
@@ -25,6 +27,7 @@ test('운영자 전용 1기 수업 관리',async t=>{
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,150))});
     await p.route(/^https?:/,rt=>{errors.push(rt.request().url().slice(0,80));return rt.abort()});
     await p.clock.setFixedTime(new Date('2027-05-15T13:00:00+09:00'));
+    if(open)await page(p);
     if(initial!==null)await p.addInitScript(([k,v])=>localStorage.setItem(k,v),[key,initial]);
     await p.goto(url.pathToFileURL(file).href);
     await p.evaluate(()=>document.fonts.ready);
@@ -186,5 +189,31 @@ test('운영자 전용 1기 수업 관리',async t=>{
     assert.deepEqual(await stored(p),data);
     p.once('dialog',d=>d.accept());await p.click('#btn-save-record');
     assert.ok((await stored(p)).every(x=>x[key]===target));
+  });
+  for(const width of [1440,390])await t.test('날짜를 비운 동안에는 날짜 없이 접수와 대기로만 저장한다 '+width,async t=>{
+    undated(t);
+    const p=await visit(t,width,null,false);
+    for(const [i,kind] of ['강사1기','사장님3회','사장님1회'].entries()){
+      await p.click('#btn-new-record');
+      await p.fill('#parse-input','['+kind+' 사전 신청]\n가능일 일정 확정 전\n업종 '+(i?'카페':'기타')+'\n대기 희망');
+      await p.click('#btn-parse');
+      await p.fill('#field-id','A03'+i);
+      assert.equal(await p.locator('#dates-group input:visible, #field-date-select:visible, #field-date-input:visible, #field-f9:visible, #field-f10:visible').count(),0);
+      assert.match(await p.locator('body').innerText(),/1기 날짜가 아직 정해지지 않았습니다/);
+      if(!i)await snap(p,'undated');
+      await p.click('#btn-save-record');
+    }
+    const rows=await stored(p);
+    assert.deepEqual(rows.map(r=>[r.kind,r.state,r.dates.length,r.date]),['강사1기','사장님3회','사장님1회'].map(k=>[k,'접수',0,'']));
+    await p.reload();await pick(p,'A031');
+    await p.selectOption('#field-state','대기');await p.click('#btn-save-record');
+    assert.equal((await stored(p)).find(r=>r.id==='A031').state,'대기');
+    // 날짜가 없으므로 확정은 저장되지 않는다.
+    await p.selectOption('#field-staff','대표');await p.selectOption('#field-state','확정');
+    await p.check('#field-accepted');await p.check('#field-verified');await p.click('#btn-save-record');
+    assert.equal((await stored(p)).find(r=>r.id==='A031').state,'대기');
+    // 맞춤 출강은 날짜를 그대로 고른다. 저장하지 못한 확정은 버리겠다고 답한다.
+    p.once('dialog',d=>d.accept());await p.click('#btn-new-record');await p.selectOption('#field-kind','맞춤 출강');
+    assert.ok(await p.isVisible('#field-date-input'));
   });
 });

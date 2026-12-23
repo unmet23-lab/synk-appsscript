@@ -22,7 +22,9 @@ function plan(batch,profiles,feb,now){
   const confirmed=rows.filter(r=>r.state==='확정');
   const assigned=(kind,d)=>confirmed.filter(x=>x.kind===kind&&group(x.date)===group(d));
   A.dump(rows);
-  const setup=['09','10'].includes(feb)?[]:['강사와 3회반의 2월 9일 또는 대체일 10일을 정한 뒤 배정할 수 있습니다.'];
+  const dated=A.cohort.dated;
+  const setup=!dated?['1기 날짜가 아직 정해지지 않았습니다. 정해질 때까지 사전 신청만 받고 회차 배정은 하지 않습니다.']:
+    ['09','10'].includes(feb)?[]:['강사와 3회반의 2월 9일 또는 대체일 10일을 정한 뒤 배정할 수 있습니다.'];
   const counts=[],matches=[],drafts=[],follow=[],review=pending.slice();
   const earlier=(a,b)=>Number(active.get(b.id).pre)-Number(active.get(a.id).pre)||active.get(a.id).at-active.get(b.id).at||a.id.localeCompare(b.id);
   const hasFeb=['09','10'].includes(feb);
@@ -40,7 +42,7 @@ function plan(batch,profiles,feb,now){
     // 3회반 두 조가 1월 19일과 26일에는 한 교실에서 함께 수업한다.
     const same=x=>x.kind===k&&(k===three||k===once&&x.date===d);
     const runs=dates(k,d);
-    if(k===custom&&(runs.some(day=>['2027-01-12','2027-01-19','2027-01-26','2027-02-02','2027-02-09','2027-02-10',
+    if(dated&&k===custom&&(runs.some(day=>['2027-01-12','2027-01-19','2027-01-26','2027-02-02','2027-02-09','2027-02-10',
       '2027-02-16','2027-02-23','2027-03-02','2027-03-09','2027-03-16','2027-03-23','2027-03-30'].includes(day))))return true;
     return [...confirmed,...bookings].some(x=>x.kind!==teacher&&!same(x)&&
       (x.staff===staff||x.kind===once&&staff==='대표'||k===once&&x.staff==='대표') &&
@@ -56,7 +58,8 @@ function plan(batch,profiles,feb,now){
       !conflict(p.staff,kind,date)).map(p=>({staff:p.staff,fit:shop!=='기타'&&p.shops.includes(shop),extra:extra.filter(t=>p.topics.includes(t))}));
     return choices.sort((a,b)=>b.extra.length-a.extra.length||Number(b.fit)-Number(a.fit))[0];
   }
-  for(const k of [teacher,three,once]){
+  if(!dated)[teacher,three,once].forEach((k,i)=>counts.push(k+' 정원 '+[4,6,12][i]+'명, 날짜 미정'));
+  else for(const k of [teacher,three,once]){
     const cap=k===teacher?4:3;
     for(const d of A.options(k).filter(d=>d!==thirdB)){
       const list=assigned(k,d);
@@ -106,7 +109,7 @@ function plan(batch,profiles,feb,now){
     matches.push(r.id+' '+r.date+' '+pick.staff+' 맞춤 추천. '+[r.primary,...pick.extra].join(', ')+' 지도 가능'+(pick.fit?', 업종 경험 일치':'')+'. 이동과 시간 확인 필요');
     used.add(r.id);
   }
-  for(const r of possible)if(!used.has(r.id)&&r.kind!==custom)review.push(r.id+' '+(r.kind===teacher?'시연과 자격 확인':'일정과 남은 자리 확인'));
+  for(const r of possible)if(!used.has(r.id)&&r.kind!==custom)review.push(r.id+' '+(r.kind===teacher?'시연과 자격 확인':dated?'일정과 남은 자리 확인':'날짜가 정해지면 가능일 확인'));
   for(const r of confirmed){
     const label=(allowed(r)?'':'연락 보류. 수기 자료와 철회 여부 확인 ')+r.id;
     if(schedule(r,feb).includes(today))follow.push(label+' 오늘 수업 '+r.staff);

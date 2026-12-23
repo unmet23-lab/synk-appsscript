@@ -5,6 +5,8 @@ const {intake,read}=require('./intake.cjs');
 const {plan,blank}=require('./matching.cjs');
 const {daily,verify}=require('./daily.cjs');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {dated,undated}=require('../../experiences/academy-cohort/dated.cjs');
+dated();
 const now=Date.parse('2027-02-04T12:00:00+09:00');
 const one='[사장님1회 사전 신청]\n가능일 2027-02-23,2027-03-02\n업종 카페\n대기 희망\n주간반복업무 private-note\n계정예약기능 없음\n신청경로 기타\n참여조건확인 사장님 실습 최초 참여(처음 참여) 1인 사업자 무료 실습 준비물 참관 및 7일 14일 회신 확인\n제외확인 실명 연락처 고객자료 비밀값 미기재 확인';
 const job='[사장님 출강 신청]\n희망일 2027-02-05\n인원 4명\n방식 실시간 온라인 (online)\n먼저 배울 기능 견적서\n함께 배우고 싶은 기능 하루 결산, 직원 교육\n실습 과제 private-note';
@@ -176,4 +178,37 @@ test('수기 강사와 정상 종료 응답은 재승인 뒤 실습 지도만 �
   const blocked=take([closed,{...app('privacy'),email:i.email,message:'철회',classification:{category:'privacy'}}],opts);
   eq.ok(!blocked.manualTeachers.has(row.id));b.manualTeachers=blocked.manualTeachers;
   eq.equal(plan(b,p,'09',now).matches.length,0);
+});
+
+const blankDate=kind=>['['+kind+' 사전 신청]','가능일 일정 확정 전','업종 '+(kind==='강사1기'?'기타':'카페'),'대기 희망','주간반복업무 private-note','신청경로 유튜브',
+  {'강사1기':'과정조건확인 132만원 유료 과정 2027년 2월 시작 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인','사장님3회':'참여조건확인 1인 사업자 무료 실습 준비물 참관 및 7일 14일 회신 확인','사장님1회':'참여조건확인 사장님 실습 최초 참여(처음 참여) 1인 사업자 무료 실습 준비물 참관 및 7일 14일 회신 확인'}[kind],
+  '제외확인 실명 연락처 고객자료 비밀값 미기재 확인'].join('\n');
+test('날짜를 비운 동안 세 과정의 사전 신청을 받고 배정과 정원표는 내지 않는다',t=>{
+  undated(t);
+  // 12월 30일이 지난 뒤에 낸 신청도 받는다.
+  const at='2027-01-10T12:00:00+09:00',items=A.kinds.slice(0,3).map((kind,i)=>({...app('u'+i,blankDate(kind)),submittedAt:at}));
+  const first=take(items);
+  eq.deepEqual(first.merged.map(r=>[r.kind,r.dates.length,r.date,r.wait]),A.kinds.slice(0,3).map(kind=>[kind,0,'',true]));
+  eq.doesNotMatch(JSON.stringify([first.merged,first.proposals,first.next]),/private-note|example.invalid/);
+  eq.deepEqual(A.load(A.dump(first.merged)),first.merged);
+  const p=blank();Object.assign(p.instructors[0],{days:A.options('사장님1회'),topics:['지원사업']});
+  const report=plan(first,p,'',now);
+  eq.equal(report.matches.length,0);eq.equal(report.drafts.length,0);eq.deepEqual(report.follow,[]);
+  eq.match(report.text,/아직 정해지지 않았습니다/);eq.match(report.text,/사장님1회 정원 12명, 날짜 미정/);
+  eq.doesNotMatch(report.text,/2027-0[123]-(?!0?4)|2월 9일/);
+  // 확인 글이 다르거나 옛 1월 일정으로 낸 신청은 자동으로 등록하지 않고 까닭을 보인다.
+  for(const message of [blankDate('강사1기').replace('2027년 2월 시작','2027-01-12'),blankDate('사장님1회').replace('준비물 참관','참관')])
+    eq.equal(take([{...app('x'),message}]).merged.length,0);
+  const old=take([app('old')]);eq.equal(old.merged.length,0);
+});
+test('담당자가 나중에 날짜를 채워도 날짜 없이 낸 신청은 같은 사람으로 이어진다',t=>{
+  undated(t);
+  const i={...app('later',blankDate('사장님1회')),submittedAt:'2026-12-24T12:00:00+09:00'};
+  const first=take([i]);
+  dated();
+  const row={...first.merged[0],dates:['2027-02-23'],date:'2027-02-23',staff:'후보 A',state:'확정',accepted:true,verified:true};
+  const next=take([i],{rows:[row],ledger:first.next,controls:{...controls,people:[{...first.proposals[0],active:true}]}});
+  eq.deepEqual(next.pending,[]);eq.equal(next.merged.length,1);eq.equal(next.merged[0].date,'2027-02-23');eq.ok(next.active.has('W001'));
+  // 업종이나 과정이 다르면 지금처럼 보류한다.
+  const other=take([i],{rows:[{...row,shop:'꽃집'}],ledger:first.next});eq.ok(other.pending.length>0);eq.equal(other.active.size,0);
 });

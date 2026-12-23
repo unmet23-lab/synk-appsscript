@@ -215,21 +215,10 @@ input:disabled, select:disabled, textarea:disabled { background-color: var(--off
 input::placeholder, textarea::placeholder { color: var(--soft); }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--bad); border-width: 2px; }
 .field-hint { margin: 8px 0 0; font-size: 14px; font-weight: 300; line-height: 1.55; color: var(--soft); }
-.alt-warn { margin: 10px 0 0; padding: 10px 14px; border-left: 2px solid var(--ink); background: var(--off); font-size: 14px; font-weight: 600; }
 .field-err { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--bad); }
 .error-box { margin: 0 0 20px; padding: 14px 16px; border-left: 2px solid var(--bad); background: #fdf1f0; color: #8f1b14; font-size: 15px; font-weight: 700; }
 .field-group .check-row { padding: 12px 0; margin: 0; border-top: 1px solid var(--line); }
 .field-group .check-row:last-of-type { border-bottom: 1px solid var(--line); }
-
-.slot-group > .field-hint { margin: 0 0 14px; }
-.slot-day { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
-.slot-day legend { padding: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--soft); }
-.slot-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-.slot-list .check-row { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.field-group .slot-list .check-row:last-of-type { border-bottom: 1px solid var(--line); }
-.slot-list .check-row input { width: 18px; height: 18px; margin: 0; }
-.slot-list label { font-size: 14px; font-weight: 600; }
-.slot-list input:disabled + label { color: #8a8a8a; text-decoration: line-through; cursor: not-allowed; }
 
 .pre-box { margin: 0 0 24px; padding: 0; border: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
 .pre-box summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; font-size: 15px; font-weight: 700; list-style: none; cursor: pointer; }

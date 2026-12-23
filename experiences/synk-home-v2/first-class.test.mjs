@@ -16,9 +16,18 @@ const visitAsset='/assets/v10/visit-count.js';
 const action='https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse';
 const read=x=>fs.readFileSync(path.join(root,'ai/owners/first/',x),'utf8');
 const C=createRequire(import.meta.url)('../academy-cohort/core.js');
+const {read:intake}=createRequire(import.meta.url)('../../tools/academy-cohort/intake.cjs');
 const start='2026-12-15T14:00:00+09:00';
-const close1=Date.parse('2026-12-27T18:00:00+09:00');
-const close2=Date.parse('2026-12-30T18:00:00+09:00');
+// 1기 마감은 아직 정하지 않아 화면의 data-close 값이 비어 있다. 마감 동작은 이 시각을 시험에서만 넣어 확인한다.
+const ends=['2026-12-27T18:00:00+09:00','2026-12-30T18:00:00+09:00'];
+const [close1,close2]=ends.map(x=>Date.parse(x));
+function closing(html){
+  const out=html.replace('data-close-instructor=""','data-close-instructor="'+ends[0]+'"').replace('data-close-owner=""','data-close-owner="'+ends[1]+'"');
+  assert.equal(ends.filter(x=>out.includes('="'+x+'"')).length,2,'마감 값을 넣을 자리');
+  return out;
+}
+// 바꾸기 전 일정이다. 화면과 신청 글에 다시 나오면 안 된다.
+const old=/1월 (5|12|19|26)일|12월 (27|30)일|2월 (9|10|16|23)일|3월 (2|9|16|30)일|20\d\d-\d\d-\d\d/;
 test('세 과정의 1기 사전 신청',async t=>{
   let browser;
   try {browser=await chromium.launch({channel:'chrome'});}
@@ -28,7 +37,7 @@ test('세 과정의 1기 사전 신청',async t=>{
   }}
   t.after(()=>browser.close());
   if(out)fs.mkdirSync(out,{recursive:true});
-  async function visit(t,time=start,width=390,js=true,parent=false){
+  async function visit(t,time=start,width=390,js=true,parent=false,close=false){
     const p=await browser.newPage({viewport:{width,height:width<=480?844:1000},timezoneId:'America/New_York',locale:'ko-KR',serviceWorkers:'block',javaScriptEnabled:js});
     const posts=[],errors=[];
     p.setDefaultTimeout(8500);
@@ -36,7 +45,7 @@ test('세 과정의 1기 사전 신청',async t=>{
     p.on('response',res=>{if(res.status()>=400)errors.push(res.status()+' '+res.url())});
     p.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,125))});
     t.after(async()=>{await p.close();assert.deepEqual(errors,[])});
-    await p.route('**/*',route=>{
+    await p.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(req.method()==='POST'){
         posts.push({url:req.url(),data:req.postData()});
@@ -45,7 +54,12 @@ test('세 과정의 1기 사전 신청',async t=>{
       if(url.origin!==base || req.method()!=='GET'){
         errors.push(url.origin);return route.abort();
       }
-      if(live)return route.continue();
+      const shut=close && url.origin+url.pathname===entry;
+      if(live){
+        if(!shut)return route.continue();
+        const response=await route.fetch();
+        return route.fulfill({response,body:closing(await response.text())});
+      }
       const rel=url.pathname.slice(1)+(url.pathname.endsWith('/')?'index.html':'');
       let file=path.resolve(site||root,rel);
       if(!file.startsWith(path.resolve(site||root)+path.sep))return route.abort();
@@ -59,6 +73,7 @@ test('세 과정의 1기 사전 신청',async t=>{
       if(!fs.existsSync(file)||(!file.startsWith(root)&&!file.startsWith(path.resolve(site||root)+path.sep))){
         errors.push(rel);return route.fulfill({status:404});
       }
+      if(shut)return route.fulfill({contentType:'text/html; charset=utf-8',body:closing(fs.readFileSync(file,'utf8'))});
       return route.fulfill({path:file});
     });
     if(js)await p.clock.setFixedTime(new Date(time));
@@ -91,8 +106,34 @@ test('세 과정의 1기 사전 신청',async t=>{
     assert.equal(fields.get('emailAddress'),mail);
     const txt=fields.get('entry.1372278933');
     assert.doesNotMatch(txt,/undefined|null|example\.invalid/);
+    assert.doesNotMatch(txt,old);
+    // 화면이 보낸 글을 접수 도구가 그대로 읽어 날짜 없는 1기 신청으로 등록할 수 있어야 한다.
+    const got=intake({id:'inq_check',responseId:'response-check',revision:1,status:'new',submittedAt:'2026-12-24T03:00:00Z',message:txt,email:'practice@example.invalid',
+      type:fields.get('entry.1425474537'),consent:fields.get('entry.1000387687'),classification:{isTest:false,category:'shift-lecture',reviewNeeded:false}},Date.parse('2026-12-24T04:00:00Z'));
+    assert.ok(got?.pre,'접수 도구가 읽지 못한 신청 글\n'+txt);
+    assert.deepEqual([got.r.dates,got.r.date],[[],'']);
     return txt.replaceAll('\r','');
   }
+  await t.test('마감을 정하기 전에는 언제 열어도 세 과정을 받고 옛 일정이 보이지 않는다',async t=>{
+    for(const [time,width] of [[start,390],[close1,1440],[close2+1000,390],['2027-01-31T23:59:00+09:00',1440]]){
+      const {p,posts}=await visit(t,time,width);
+      assert.ok(await p.isVisible('#apply'));assert.ok(await p.isHidden('#all-closed-box'));
+      assert.ok(await p.isHidden('#deadline-notice'));
+      for(const kind of ['owner3','owner1','instructor']){
+        await p.check('#pick-'+kind);
+        assert.ok(await p.isEnabled('#submit-btn'),kind);
+        // 공고 마감처럼 수업 내용에 나오는 말은 그대로 둔다.
+        assert.doesNotMatch(await p.innerText('#detail-'+kind),/(신청|모집)[^.]{0,20}마감|마감(했|되었)습니다/);
+        assert.doesNotMatch(await p.innerText('#course-summary'),old);
+      }
+      assert.doesNotMatch(await p.innerText('#pick-instructor-meta'),/마감/);
+      assert.doesNotMatch(await p.innerText('.course-board'),/마감/);
+      const words=(await p.locator('body').innerText()).replaceAll(/[ \u00a0]+/g,' ');
+      assert.doesNotMatch(words,old);assert.doesNotMatch(words,/\[\[/);
+      assert.match(await p.innerText('.board-sec'),/2027년 2월/);
+      assert.equal(posts.length,0);
+    }
+  });
   await t.test('기존 신청 화면에서 찾고 2월 신청은 개방하지 않는다',async t=>{
     for(const width of [390,1440]){
       const {p,posts}=await visit(t,start,width,true,true);
@@ -206,7 +247,7 @@ test('세 과정의 1기 사전 신청',async t=>{
     assert.equal(posts.length,0);
   });
   await t.test('열어 둔 진단도 한국 시간 마감에 신청 권유와 링크를 거둔다',async t=>{
-    const {p,posts}=await visit(t);
+    const {p,posts}=await visit(t,start,390,true,false,true);
     await p.goto(entry+'#teacher-check');
     for(let i=1;i<=10;i++)await p.locator('#pr-t'+i+'-yes').evaluate(el=>el.click());
     await p.click('#teacher-check-show');
@@ -231,29 +272,26 @@ test('세 과정의 1기 사전 신청',async t=>{
     await p.click('#owner-check-result .pr-apply a');
     assert.ok(await p.isChecked('#pick-owner1'));
     await p.selectOption('#o1-biz','꽃집');
-    await p.check('#o1-d223');await p.fill('#o1-task','꽃다발 재고 대조');
+    await p.fill('#o1-task','꽃다발 재고 대조');
     await p.selectOption('#o1-sched','불가');
     await p.check('#o1-confirm');await p.check('#waitlist');await answer(p);
     const txt=await send(p,posts);
     assert.equal(first4(txt).kind,'사장님1회');assert.ok(first4(txt).wait);
     assert.doesNotMatch(txt,/pr-shop|pr-job|pr-working|진단 결과/);
   });
-  for(const width of [390,1440]) await t.test('3회반 희망일 여러 개와 대체일 안내 '+width,async t=>{
+  for(const width of [390,1440]) await t.test('3회반을 날짜 없이 사전 신청 '+width,async t=>{
     const {p,posts}=await visit(t,start,width);
     await p.selectOption('#o3-biz','카페');
-    await p.check('#o3-d210');
-    assert.ok(await p.isVisible('#o3-alt-only'));
-    await p.check('#o3-d216');
-    assert.ok(await p.isHidden('#o3-alt-only'));
     await p.fill('#o3-task','매주 주문 확인\n대기 미희망');
     await p.selectOption('#o3-sched','모름');
-    for(const id of ['o3-reqdates','o3-confirm','waitlist'])await p.check('#'+id);
+    for(const id of ['o3-confirm','waitlist'])await p.check('#'+id);
     await answer(p);
     await shot(p,'three');
     const txt=await send(p,posts);
     const r=first4(txt);
     assert.equal(r.kind,'사장님3회');
-    assert.deepEqual(r.dates,['2027-02-10','2027-02-16']);
+    assert.deepEqual(r.dates,[]);
+    assert.equal(txt.split('\n')[1],'가능일 '+C.undated);
     assert.equal(r.wait,true);assert.equal(r.shop,'카페');
     assert.doesNotMatch(txt,/\n대기 미희망/);
     assert.throws(()=>C.parse(txt));
@@ -262,13 +300,11 @@ test('세 과정의 1기 사전 신청',async t=>{
     const {p,posts}=await visit(t,start,width);
     for(const id of ['waitlist','clean-check','consent'])await p.check('#'+id);
     await p.fill('#o3-task','이전과정만의문장');
-    await p.check('#o3-d209');
     await p.check('#pick-instructor');
     for(const id of ['waitlist','clean-check','consent'])assert.ok(!await p.isChecked('#'+id));
     await p.fill('#inst-result','이전결과물');
     await p.check('#pick-owner1');
     await p.selectOption('#o1-biz','꽃집');
-    await p.check('#o1-d223');await p.check('#o1-d316');
     await p.fill('#o1-task','꽃다발 재고 대조');
     await p.selectOption('#o1-sched','불가');
     await p.check('#o1-confirm');
@@ -279,38 +315,33 @@ test('세 과정의 1기 사전 신청',async t=>{
     const txt=await send(p,posts,mail);
     const r=first4(txt);
     assert.equal(r.kind,'사장님1회');
-    assert.deepEqual(r.dates,['2027-02-23','2027-03-16']);
+    assert.deepEqual(r.dates,[]);
     assert.equal(r.wait,false);
-    assert.doesNotMatch(txt,/이전과정|이전결과|2027-02-09|자동실행/);
+    assert.doesNotMatch(txt,/이전과정|이전결과|자동실행/);
   });
-  for(const width of [390,1440])await t.test('강사 12주 조건과 2월 대체일 구분 '+width,async t=>{
+  for(const width of [390,1440])await t.test('강사 12주 조건 확인과 사전 신청 '+width,async t=>{
     const {p,posts}=await visit(t,close1-1,width);
     await p.check('#pick-instructor');
     for(const id of ['target','result','dates','fix','guide'])await p.fill('#inst-'+id,'가상 자료로 매주 정산표 맞추기');
-    await p.selectOption('#inst-feb9','가능');await p.selectOption('#inst-feb10','조율필요');
-    await p.check('#inst-confirm');await answer(p);
-    await p.selectOption('#inst-feb9','불가');await p.selectOption('#inst-feb10','불가');
+    await answer(p);
     await p.click('#submit-btn');
-    assert.ok(await p.isVisible('#form-error'));
+    assert.ok(await p.isVisible('#form-error'));assert.ok(await p.isVisible('#err-inst-confirm'));
     assert.equal(posts.length,0);
-    await p.selectOption('#inst-feb9','가능');await p.selectOption('#inst-feb10','조율필요');
-    assert.ok(await p.isHidden('#err-inst-feb10'));
-    assert.notEqual(await p.getAttribute('#inst-feb9','aria-invalid'),'true');
+    await p.check('#inst-confirm');
     await shot(p,'trainer');
     const txt=await send(p,posts);
     const form=first4(txt);
-    assert.equal(form.kind,'강사1기');assert.equal(form.date,'2027-01-12');
-    assert.equal(form.f9,'가능');assert.equal(form.f10,'조율필요');
-    assert.match(txt,/132만원/);assert.match(txt,/2월10일대체 조율필요/);
-    assert.doesNotMatch(txt,/주간반복업무/);
+    assert.equal(form.kind,'강사1기');assert.equal(form.date,'');assert.deepEqual(form.dates,[]);
+    assert.match(txt,/132만원 유료 과정 2027년 2월 시작/);
+    assert.doesNotMatch(txt,/주간반복업무|2월9일|2월10일|시연희망/);
   });
   await t.test('신청 조건과 연락처 형식, 직접 동의 검증',async t=>{
     const {p,posts}=await visit(t);
     await p.click('#submit-btn');assert.ok(await p.isVisible('#form-error'));
-    await p.selectOption('#o3-biz','기타');await p.check('#o3-d209');
+    await p.selectOption('#o3-biz','기타');
     await p.fill('#o3-task','연락 010-0000-0000');
     await p.selectOption('#o3-sched','가능');
-    for(const id of ['o3-reqdates','o3-confirm','clean-check'])await p.check('#'+id);
+    for(const id of ['o3-confirm','clean-check'])await p.check('#'+id);
     await p.fill('#email','practice@example.invalid');
     for(const v of ['연락 010-0000-0000','고객 연락 010 - 1234 - 5678','02-1234-5678 상담','010.1234.5678 주문 확인','a@example.invalid 주소']){
       await p.fill('#o3-task',v);await p.click('#submit-btn');
@@ -328,7 +359,7 @@ test('세 과정의 1기 사전 신청',async t=>{
     assert.equal(posts.length,0);
   });
   await t.test('한국 시각 기준 마감 시각과 신청 도중 마감',async t=>{
-    const {p,posts}=await visit(t,close1-1);
+    const {p,posts}=await visit(t,close1-1,390,true,false,true);
     await p.check('#pick-instructor');
     await p.clock.setFixedTime(new Date(close1));
     await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
@@ -338,8 +369,8 @@ test('세 과정의 1기 사전 신청',async t=>{
     await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
     assert.ok(await p.isHidden('#apply'));assert.ok(await p.isVisible('#all-closed-box'));
     assert.equal(posts.length,0);
-    assert.ok(await (await visit(t,close2-1)).p.isVisible('#apply'));
-    const closed=(await visit(t,close2)).p;
+    assert.ok(await (await visit(t,close2-1,390,true,false,true)).p.isVisible('#apply'));
+    const closed=(await visit(t,close2,390,true,false,true)).p;
     assert.ok(await closed.isHidden('#apply'));
     for (const id of ['owner3','owner1','instructor'])assert.ok(await closed.isVisible('#detail-'+id));
   });
@@ -353,23 +384,23 @@ test('세 과정의 1기 사전 신청',async t=>{
     await p.check('#pick-owner1');
     await p.selectOption('#o1-biz','카페');
     await p.fill('#o1-task','가상 답변');
-    await p.check('#o1-confirm');await p.check('#o1-d223');await p.check('#waitlist');
+    await p.check('#o1-confirm');await p.check('#waitlist');
     await answer(p);
     await p.evaluate(()=>{
       window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
       window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
     });
     for (const id of ['email','o1-task','entry-body'])assert.equal(await p.inputValue('#'+id),'',id);
-    for (const id of ['consent','clean-check','waitlist','o1-confirm','o1-d223'])assert.equal(await p.isChecked('#'+id),false,id);
+    for (const id of ['consent','clean-check','waitlist','o1-confirm'])assert.equal(await p.isChecked('#'+id),false,id);
     await p.click('#submit-btn');
     assert.equal(posts.length,0);
     assert.ok(await p.isVisible('#form-error'));
   });
-  await t.test('처리방침을 별도 탭에서 확인해도 작성하던 내용과 일정은 남는다',async t=>{
+  await t.test('처리방침을 별도 탭에서 확인해도 작성하던 내용은 남는다',async t=>{
     const {p,posts}=await visit(t);
     await p.check('#pick-instructor');
     await p.fill('#inst-guide','정산을 도와주는 예시');
-    await p.selectOption('#inst-feb9','가능');
+    await p.selectOption('#source-pick','창업 모임');
     const link=p.locator('a[href="/privacy/#website-contact"]').first();
     assert.equal(await link.getAttribute('target'),'_blank');
     assert.match(await link.getAttribute('rel'),/noopener/);
@@ -380,14 +411,14 @@ test('세 과정의 1기 사전 신청',async t=>{
     assert.equal(await policy.evaluate(()=>window.opener),null);
     await policy.close();
     assert.equal(await p.inputValue('#inst-guide'),'정산을 도와주는 예시');
-    assert.equal(await p.inputValue('#inst-feb9'),'가능');
+    assert.equal(await p.inputValue('#source-pick'),'창업 모임');
     assert.equal(posts.length,0);
   });
   await t.test('입력 중 지연 표시와 복원 동작을 구분하고 제출 지연 시 중복 전송하지 않는다',async t=>{
     const {p,posts}=await visit(t);
     await p.check('#pick-owner1');
     await p.selectOption('#o1-biz','꽃집');
-    await p.check('#o1-d223');await p.fill('#o1-task','일별 재고');
+    await p.fill('#o1-task','일별 재고');
     await p.selectOption('#o1-sched','가능');
     await p.check('#o1-confirm');await p.check('#waitlist');await answer(p);
     await p.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:false})));
@@ -417,7 +448,7 @@ test('세 과정의 1기 사전 신청',async t=>{
     assert.equal(posts.length,0);
   });
   await t.test('마감한 강사 직행 주소에서 사장님 신청서로 바꾸지 않는다',async t=>{
-    const {p}=await visit(t,close1+1000);
+    const {p}=await visit(t,close1+1000,390,true,false,true);
     await p.goto(entry+'?course=instructor#apply-start');
     assert.ok(await p.isChecked('#pick-instructor'));
     assert.ok(await p.isDisabled('#submit-btn'));

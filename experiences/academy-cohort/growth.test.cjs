@@ -2,6 +2,8 @@
 const test=require('node:test'),eq=require('node:assert/strict');
 const G=require('./growth.js'),A=require('./core.js'),R=require('../../tools/academy-cohort/recruit.cjs');
 const {intake}=require('../../tools/academy-cohort/intake.cjs');
+const {dated,undated}=require('./dated.cjs');
+dated();
 const now=Date.parse('2026-12-21T18:00+09:00');
 const [a,b]=G.slots.map(s=>s.code);
 function form(k,codes,source='인스타그램'){
@@ -113,4 +115,18 @@ test('신청 뒤 조율한 대체 약속과 심사 중인 약속은 등록 전�
  eq.match(R.report(x,panel,now).text,/등록 1명.*예정된 약속 3명/);
  x.merged[0].state='취소';
  eq.match(R.report(x,panel,now).text,/4명 미만/);
+});
+test('날짜를 비운 동안에는 목표와 경로만 보이고 옛 시연 시각과 마감을 제안하지 않는다',t=>{
+ undated(t);
+ const text=k=>['[강사1기 사전 신청]','가능일 일정 확정 전','업종 기타','대기 희망','대상업무 private','신청경로 '+k,
+  '과정조건확인 132만원 유료 과정 2027년 2월 시작 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인','제외확인 실명 연락처 고객자료 비밀값 미기재 확인'].join('\n');
+ const items=[{...form(1,[]),message:text('유튜브')},{...form(2,[]),message:text('검색')}];
+ // 마감도 1월 5일도 지난 때에 열어도 접수를 닫지 않는다.
+ const later=Date.parse('2027-01-20T09:00+09:00');
+ const x=intake({now:later,salt:'a'.repeat(64),items,rows:[],controls:{open:false,people:[],feb:''},ledger:[]});
+ const r=R.report(x,pair,later);
+ eq.deepEqual(r.summary[0].byChannel.map(v=>v.name),['유튜브','검색']);
+ eq.equal(r.summary[0].count,2);eq.equal(r.summary[0].target,12);eq.equal(r.summary[0].gap,10);
+ eq.match(r.text,/사전 신청 목표 12명/);eq.match(r.text,/아직 정하지 않았습니다/);
+ eq.doesNotMatch(r.text,/private|마감 후|마감 신청|1월 5일|12월 2|제안   한국 시간|평가자/);
 });

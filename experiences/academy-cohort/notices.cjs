@@ -21,9 +21,9 @@ function extract(i, now) {
       lines.at(-1) !== '제외확인 실명 연락처 고객자료 비밀값 미기재 확인') return;
   let r;
   try { r = A.parse(lines.slice(0,4).join('\n')); } catch { return; }
-  const cutoff = Date.parse('2026-12-' + (r.kind==='강사1기'?'27':'30') + 'T18:00:00+09:00');
+  const cutoff = A.closeAt(r.kind);
   const at = Date.parse(i.submittedAt);
-  if (!lines.at(-2)?.startsWith(r.kind==='강사1기'?'과정조건확인 ':'참여조건확인 ') || !(at>=Date.parse('2026-12-15T00:00+09:00') && at<=now && at<cutoff)) return;
+  if (!lines.at(-2)?.startsWith(r.kind==='강사1기'?'과정조건확인 ':'참여조건확인 ') || !(at>=Date.parse('2026-12-15T00:00+09:00') && at<=now) || at>=cutoff) return;
   return {r, ref:digest([i.responseId,email(i),i.message,i.submittedAt]).slice(0,20)};
 }
 function schedule(r, feb) {
@@ -35,7 +35,9 @@ function schedule(r, feb) {
 }
 function prepare({items, rows, controls, sent, history, now}) {
   const cards=[], pending=[], tomorrow=kst(now+86400000), today=kst(now);
-  if (today>'2027-03-30') return {cards,pending};
+  // 아래 날짜들은 1월 개강을 기준으로 정한 것이다. 개강일이 정해지기 전에는 날짜로 막지 않는다.
+  const dated=A.cohort.dated;
+  if (dated && today>'2027-03-30') return {cards,pending};
   const matches=items.filter(i=>i.status!=="closed" && marker.test(String(i.message).split(/\r?\n/)[0]) && !i.classification?.isTest);
   const profiles=controls.people;
   if (!Array.isArray(profiles) || !profiles.every(p=>p && /^[A-Z]\d{3}$/.test(p.id) && /^[a-f0-9]{20}$/.test(p.ref)) ||
@@ -51,7 +53,7 @@ function prepare({items, rows, controls, sent, history, now}) {
     if(!ctl){pending.push('문의 '+i.id+' 연결값 '+ref+' '+r.kind+' '+new Date(i.submittedAt).toISOString()+' 수신처 확인 필요');continue;}
     const row=rows.find(x=>x.id===ctl.id);
     if (items.some(x=>email(x)===email(i) && (x.classification?.category==='privacy'||x.classification?.reviewNeeded)) || !row || ctl.inquiry!==i.id || ctl.active!==true || row.state==='취소' || row.kind!==r.kind ||
-        (r.kind==='강사1기' && (r.f9!==row.f9 || r.f10!==row.f10)) || row.shop!==r.shop || row.wait!==r.wait || (row.date && !r.dates.includes(row.date)) ||
+        (r.dates.length>0 && (r.kind==='강사1기' && (r.f9!==row.f9 || r.f10!==row.f10) || row.date && !r.dates.includes(row.date))) || row.shop!==r.shop || row.wait!==r.wait ||
         i.draftEdited && i.replyDraft!==i.classification?.draft && !sent.has(i.id)) {pending.push(ctl.id+' 철회 여부, 수업 상태와 원본 대조 필요');continue;}
     const dates=schedule(row,controls.feb);
     const result=ctl.result;
@@ -63,9 +65,9 @@ function prepare({items, rows, controls, sent, history, now}) {
       pending.push(ctl.id+' 기존 회신과 발송 이력 대조 필요');continue;
     }
     let type, datesShown=[];
-    if(row.state==='접수' && !result && today<='2027-01-05') type='접수';
-    if(row.state==='접수' && result==='미선발' && today<='2027-01-12') type='미선발';
-    if(row.state==='대기' && result==='대기' && r.wait && r.dates.some(d=>d>today)) type='대기';
+    if(row.state==='접수' && !result && (!dated || today<='2027-01-05')) type='접수';
+    if(row.state==='접수' && result==='미선발' && (!dated || today<='2027-01-12')) type='미선발';
+    if(row.state==='대기' && result==='대기' && r.wait && (!r.dates.length || r.dates.some(d=>d>today))) type='대기';
     if(row.state==='확정' && row.verified && row.accepted && result==='확정' && controls.open===true && ['09','10'].includes(controls.feb) && dates.length &&
        !rows.some(x=>x.kind==='사장님3회' && x.state==='확정' && ['2027-02-09','2027-02-10'].includes(x.date) && x.date!==day('02-'+controls.feb))){
       const confirmed=prior.find(x=>x.type==='확정');

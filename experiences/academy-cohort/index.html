@@ -742,18 +742,22 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
     };
   }
 
+  // 1기 날짜를 정하기 전에는 고를 날짜가 없다. 맞춤 출강은 1기 일정과 상관없다.
+  function choices(kind) {
+    return C.cohort.dated || kind === '맞춤 출강' ? C.options(kind) : [];
+  }
+
   function enforceKindRules(rec) {
     if (rec.kind === '강사1기') {
-      const opts = C.options('강사1기');
-      const fixedDate = opts.length > 0 ? opts[0] : '2027-01-12';
-      rec.dates = [fixedDate];
-      rec.date = fixedDate;
+      const opts = choices('강사1기');
+      rec.dates = opts.slice(0, 1);
+      rec.date = opts[0] || '';
       rec.staff = '대표';
       rec.shop = '기타';
       rec.primary = '';
       rec.extra = [];
     } else if (rec.kind === '사장님3회') {
-      const opts = C.options('사장님3회');
+      const opts = choices('사장님3회');
       rec.primary = '지원사업';
       rec.extra = [];
       rec.dates = opts.filter(function (d) { return rec.dates.indexOf(d) !== -1; });
@@ -761,7 +765,7 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
         rec.date = '';
       }
     } else if (rec.kind === '사장님1회') {
-      const opts = C.options('사장님1회');
+      const opts = choices('사장님1회');
       rec.primary = '지원사업';
       rec.extra = [];
       rec.dates = opts.filter(function (d) { return rec.dates.indexOf(d) !== -1; });
@@ -1210,7 +1214,7 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
     el.fieldShop.disabled = draft.kind === '강사1기';
 
     renderDatesControls();
-    const showFebFields = draft.kind === '강사1기';
+    const showFebFields = C.cohort.dated && draft.kind === '강사1기';
     if (!showFebFields) {
       draft.f9 = '';
       draft.f10 = '';
@@ -1237,7 +1241,12 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
     const kind = draft.kind;
     el.datesGroup.replaceChildren();
 
-    if (kind === '강사1기') {
+    if (!C.cohort.dated && kind !== '맞춤 출강') {
+      el.datesGuide.textContent = '1기 날짜가 아직 정해지지 않았습니다. 지금은 날짜 없이 접수나 대기로 저장하고, 날짜가 정해지면 신청자에게 가능일을 여쭌 뒤 채우십시오.';
+      el.customAvailAdder.hidden = true;
+      el.dateSelectWrap.hidden = true;
+      el.dateInputWrap.hidden = true;
+    } else if (kind === '강사1기') {
       el.datesGuide.textContent = '강사1기 과정은 접수부터 수업일과 배정일이 2027-01-12로 고정됩니다.';
       el.customAvailAdder.hidden = true;
       el.dateSelectWrap.hidden = false;
@@ -1259,7 +1268,7 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
       el.dateInputWrap.hidden = false;
     }
 
-    const optionDates = kind === '맞춤 출강' ? draft.dates.slice() : C.options(kind);
+    const optionDates = kind === '맞춤 출강' ? draft.dates.slice() : choices(kind);
 
     if (optionDates.length === 0 && kind === '맞춤 출강') {
       const emptyNote = document.createElement('p');

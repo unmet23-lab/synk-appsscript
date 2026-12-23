@@ -3,6 +3,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {prepare,extract,deliver,schedule}=require('./notices.cjs');
 const A=require('./core.js');
+const {dated,undated}=require('./dated.cjs');
+dated();
 const now=Date.parse('2026-12-16T00:00:00+09:00');
 function fixture(){
  const i={id:'i1',responseId:'r1',revision:1,email:'academy@example.invalid',type:'SHIFT · 학교·기업·기관 AI 강의',classification:{category:'shift-lecture',isTest:false},status:'new',
@@ -90,4 +92,19 @@ test('강사 대체일을 관리자가 다르게 옮기면 안내 보류',()=>{
 test('응답 번호가 빠진 행만 보류하고 다른 사람은 계속 확인한다',()=>{
  const p=fixture();p.items.push({...p.items[0],id:'i4',responseId:undefined,email:'missing@example.invalid'});
  const a=prepare(p);assert.equal(a.cards.length,1);assert.match(a.pending[0],/원본 확인/);
+});
+test('날짜를 비운 동안에는 마감 없이 접수 안내를 준비하고, 뒤에 채운 가능일 때문에 보류하지 않는다',t=>{
+ undated(t);
+ const p=fixture(),i=p.items[0];
+ i.message='[강사1기 사전 신청]\n가능일 일정 확정 전\n업종 기타\n대기 희망\n대상업무 가상\n신청경로 기타\n과정조건확인 132만원 유료 과정 2027년 2월 시작 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인\n제외확인 실명 연락처 고객자료 비밀값 미기재 확인';
+ p.now=Date.parse('2027-01-20T12:00:00+09:00');i.submittedAt='2027-01-20T02:00:00Z';
+ const {ref,r}=extract(i,p.now);assert.deepEqual(r.dates,[]);
+ p.controls.people=[{ref,id:'A001',active:true,inquiry:i.id}];p.rows=[{...r,id:'A001'}];
+ assert.equal(cards(p)[0].type,'접수');
+ // 날짜가 정해져 담당자가 본인에게 확인한 날을 적은 뒤에도 같은 신청으로 본다.
+ Object.assign(p.rows[0],{dates:['2027-01-12'],date:'2027-01-12',f9:'가능',f10:'불가'});
+ assert.equal(cards(p)[0].type,'접수');
+ p.rows[0].state='대기';p.rows[0].wait=true;p.controls.people[0].result='대기';assert.equal(cards(p)[0].type,'대기');
+ Object.assign(p.rows[0],{state:'접수',dates:[],date:'',f9:'',f10:''});p.controls.people[0].result='미선발';assert.equal(cards(p)[0].type,'미선발');
+ assert.doesNotMatch(cards(p)[0].body,/1월|12월|2027-/);
 });

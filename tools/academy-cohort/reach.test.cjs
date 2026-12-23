@@ -1,5 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),R=require('./reach.cjs');
+const {dated,undated}=require('../../experiences/academy-cohort/dated.cjs');
+dated();
 const at='2026-12-17T01:00:00+09:00',now=Date.parse(at)+1,header=['타임스탬프','기록','빼기'];
 const base={판:'visit-v1',쪽:'/ai/owners/first/',기록:'들어옴',꼬리표:'ac1-yt','쪽 언어':'한국어 쪽','들어온 곳':'직접',기기:'휴대폰'};
 const row=(opt={},t=at,skip='')=>[t,JSON.stringify({...base,...opt}),skip];
@@ -27,4 +29,12 @@ test('시작 전과 조회 실패를 분리하고 조회된 0건에는 첫 수�
   assert.match(R.format([],empty,now),/조회 성공.*0건.*첫 수신/);
   const x=await R.report([],now,async()=>{throw Error('개인정보')});
   assert.match(x,/방문 통계 미확인/);assert.doesNotMatch(x,/개인정보|방문 0회/);
+});
+test('날짜를 비운 동안에는 12월 30일 뒤의 방문도 세고 마감을 적지 않는다',t=>{
+  undated(t);
+  const late='2027-01-20T01:00:00+09:00',when=Date.parse(late)+1;
+  const v=R.count([header,row(),row({},late)],when);
+  assert.equal(v.get('유튜브').arrivals,2);
+  const text=R.format([],v,when);
+  assert.match(text,/방문은 12월 16일 통계 적용 후 사전 신청 페이지를 본 횟수/);assert.doesNotMatch(text,/마감|12월 30일/);
 });

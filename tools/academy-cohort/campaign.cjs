@@ -4,6 +4,7 @@ const fs=require('node:fs'), path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {kst,assert}=require('./intake.cjs');
 const {schedule}=require('../../experiences/academy-cohort/notices.cjs');
+const A=require('../../experiences/academy-cohort/core.js');
 const groups=['강사','3회반','1회반'], kinds=['강사1기','사장님3회','사장님1회'];
 const states=['미접촉','문의 중','허용','게시','거절','보류','종료'];
 const dir='1기_실제모집_20261216';
@@ -28,8 +29,8 @@ function read(folder){
 function nextStep(group,places,count,target,day){
   const has=state=>places.some(p=>p.focus===group&&p.state===state);
   const prep=group==='강사'?'첫 교안과 수정 교안, 132만 원 수강료와 무료 10분 시연':
-    group==='3회반'?'1월 두 날짜 필수 참석과 2월 선택일, 가상 주문표 검산':
-    '공고 하나를 직접 고르는 실습과 날짜별 세 자리, 첫 참여 조건';
+    group==='3회반'?'두 번의 필수 참석과 세 번째 수업일, 가상 주문표 검산':
+    '공고 하나를 직접 고르는 실습과 회차별 세 자리, 첫 참여 조건';
   const channel=group==='강사'?'실무 강사 모임':group==='3회반'?'1인 창조기업 지원센터':'업종별 지부와 지역 상인회';
   const stage=day<20?'초기 준비':day<=23?'중간 점검':'마감 전 점검';
   let action;
@@ -53,7 +54,7 @@ function venues(places,summary,now){
   assert(summary.length===3&&summary.every((s,i)=>s.kind===kinds[i]));
   result.push(states.map(s=>s+' '+places.filter(p=>p.state===s).length+'곳').join('   '));
   summary.forEach(({kind,count,target,gap,registered},i)=>{
-    const timeLeft=Date.parse('2026-12-'+(i?30:27)+'T18:00+09:00')-now;
+    const timeLeft=A.closeAt(kind)-now;
     const closed=timeLeft<=0;
     const need=Math.max(0,[4,6,12][i]-registered);
     const line=kind+'   '+(closed?'등록 '+registered:'신청 '+count)+'/'+target+'명, 등록까지 '+need+'명. ';
@@ -115,7 +116,8 @@ function report(base,batch,summary,feb,now,reader=read){
   const folder=path.join(base,dir);
   if(!fs.existsSync(folder))return '';
   const today=kst(now), lines=[];
-  if(today>='2026-12-16'&&today<='2026-12-30'){
+  if(!A.cohort.dated)lines.push('모집처 추천을 쉽니다. 개강일이 정해질 때까지 모든 모집 연락을 보류합니다.');
+  else if(today>='2026-12-16'&&today<='2026-12-30'){
     const {places,retried,issue}=loadPlaces(folder,reader);
     if(issue)lines.push('모집처 추천 미확인. 두 차례 대조에 실패했습니다. 확인할 항목은 '+issue+'입니다.');
     if(places){

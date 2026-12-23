@@ -809,11 +809,11 @@ export function home(ctx) {
           <div class="today-class">
             <p class="today-reply-label">수업 신청서에 붙일 한 문장 <span class="today-count">${summaryText.length}자</span></p>
             <div class="output" id="home-summary-out">${esc(summaryText)}</div>
-            <p class="today-note">2027년 2월 1일부터 무료 수업 신청을 받습니다.</p>
+            <p class="today-note">무료 실습은 지금 사전 신청을 받고, 유료 맞춤 출강은 2027년 2월 1일부터 신청을 받습니다.</p>
             <p id="home-res-err" class="error" hidden></p>
             <div class="today-actions">
               <button type="button" class="today-sub is-strong" id="home-copy-summary">한 문장 복사</button>
-              <a class="today-link" href="/ai/owners/#apply">수업 신청 열기</a>
+              <a class="today-link" href="/ai/owners/">수업 신청 열기</a>
             </div>
           </div>
           <div class="today-tools">

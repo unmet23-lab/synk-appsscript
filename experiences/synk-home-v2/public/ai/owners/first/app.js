@@ -1,8 +1,6 @@
 (function () {
   "use strict";
 
-  var DEADLINE_INSTRUCTOR = Date.parse("2026-12-27T18:00:00+09:00");
-  var DEADLINE_OWNER = Date.parse("2026-12-30T18:00:00+09:00");
   var FIXED_TYPE = "SHIFT · 학교·기업·기관 AI 강의";
   var FIXED_CONSENT = "위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.";
   var ALLOWED_NAMES = {
@@ -12,10 +10,13 @@
     "entry.1372278933": true
   };
 
+  // 접수함과 수업 관리 도구가 이 글을 그대로 읽는다. 바꾸려면 experiences/academy-cohort/core.js의 undated와 함께 바꾼다
+  var UNDATED_LINE = "가능일 일정 확정 전";
+
   var COURSE_SUMMARIES = {
-    owner3: "1월 19일과 26일은 필수 참석이고, 세 번째 수업 가능일을 지금 함께 고릅니다. 노트북과 본인 AI 계정이 필요합니다.",
-    owner1: "2월 23일, 3월 2일, 9일, 16일 가운데 가능한 날을 모두 고르시면 하루로 배정합니다. 처음 참여하는 1인 사장님만 신청할 수 있습니다.",
-    instructor: "무료 10분 시범 수업으로 4명을 선발하는 유료 과정입니다. 1월 12일 첫 수업은 필수이며, 수료 뒤 채용이나 강의 배정, 자격은 보장하지 않습니다."
+    owner3: "첫 번째와 두 번째 수업은 필수 참석이고 세 번째는 두 조로 나눠 하루씩 엽니다. 노트북과 본인 AI 계정이 필요합니다.",
+    owner1: "네 번 중 하루로 배정하며, 날짜는 정해지면 메일로 알려 드립니다. 처음 참여하는 1인 사장님만 신청할 수 있습니다.",
+    instructor: "무료 10분 시범 수업으로 4명을 선발하는 유료 과정입니다. 첫 수업은 필수이며, 수료 뒤 채용이나 강의 배정, 자격은 보장하지 않습니다."
   };
 
   var SOURCE_HINT = "접속한 링크에 따라 이미 선택된 항목도 그대로 제출됩니다. 사실과 다르면 직접 바꾸거나 '선택하지 않음'으로 변경하시면 됩니다.";
@@ -33,27 +34,6 @@
     "일부러 빠진 항목이나 틀린 형식을 넣어 오류를 만든 뒤 안내 문구를 읽고 스스로 고치는 연습을 해 보십시오.",
     "지인이나 가족 한 분께 10분 동안 기능을 설명하고 마지막 3분은 손을 뗀 채 상대가 직접 따라 하도록 안내해 보십시오."
   ];
-  var SLOT_EXPIRED = "선택하신 시범 수업 시간이 이미 지났습니다. 지난 시간의 선택을 해제한 뒤 다시 제출해 주십시오.";
-  var SLOT_PAST_PICK = "이미 지난 시간은 선택할 수 없으니 다른 시간을 선택해 주십시오.";
-  var SLOT_DAYS = ["22", "23", "28", "29"];
-  var SLOT_TIMES = [
-    ["1900", "19:00", "오후 7시"],
-    ["1920", "19:20", "오후 7시 20분"],
-    ["1940", "19:40", "오후 7시 40분"],
-    ["2000", "20:00", "오후 8시"]
-  ];
-  var DEMO_SLOTS = [];
-  for (var sd = 0; sd < SLOT_DAYS.length; sd++) {
-    for (var st = 0; st < SLOT_TIMES.length; st++) {
-      DEMO_SLOTS.push({
-        id: "slot-" + SLOT_DAYS[sd] + "-" + SLOT_TIMES[st][0],
-        value: SLOT_DAYS[sd] + "-" + SLOT_TIMES[st][0],
-        at: Date.parse("2026-12-" + SLOT_DAYS[sd] + "T" + SLOT_TIMES[st][1] + ":00+09:00"),
-        text: SLOT_TIMES[st][2]
-      });
-    }
-  }
-
   var applyWrap = document.getElementById("apply-wrap");
   var allClosedBox = document.getElementById("all-closed-box");
   var deadlineNotice = document.getElementById("deadline-notice");
@@ -69,7 +49,6 @@
   var formError = document.getElementById("form-error");
   var summaryBox = document.getElementById("course-summary");
   var labelPickInstructor = document.getElementById("pick-instructor-meta") || document.getElementById("label-pick-instructor");
-  var o3AltOnly = document.getElementById("o3-alt-only");
   var delayHint = document.getElementById("delay-hint");
   var sourcePick = document.getElementById("source-pick");
   var sourceHintEl = document.getElementById("source-hint");
@@ -98,6 +77,11 @@
   if (!form || !applyWrap || !allClosedBox || !submitBtn) {
     return;
   }
+
+  // 마감 시각은 신청서의 data-close 값 한곳에 둔다. 날짜를 정하기 전에는 비어 있어 NaN이 되고, 어떤 시각과 견줘도 마감 전으로 남는다
+  var DEADLINE_INSTRUCTOR = Date.parse(form.getAttribute("data-close-instructor") || "");
+  var DEADLINE_OWNER = Date.parse(form.getAttribute("data-close-owner") || "");
+  var INSTRUCTOR_META = labelPickInstructor ? labelPickInstructor.textContent : "";
 
   var submitting = false;
   var fallbackTimer = null;
@@ -235,15 +219,6 @@
     }
   }
 
-  function updateO3AltNotice() {
-    var d209 = document.getElementById("o3-d209").checked;
-    var d210 = document.getElementById("o3-d210").checked;
-    var d216 = document.getElementById("o3-d216").checked;
-    if (o3AltOnly) {
-      o3AltOnly.hidden = !(d210 && !d209 && !d216);
-    }
-  }
-
   function parseVia(search) {
     try {
       var list = new URLSearchParams(search || "").getAll("via");
@@ -335,100 +310,6 @@
     preResult.appendChild(note);
   }
 
-  function findDemoSlot(id) {
-    for (var i = 0; i < DEMO_SLOTS.length; i++) {
-      if (DEMO_SLOTS[i].id === id) {
-        return DEMO_SLOTS[i];
-      }
-    }
-    return null;
-  }
-
-  function isPastUncheckedSlot(el) {
-    var slot = el && el.id ? findDemoSlot(el.id) : null;
-    return !!slot && Date.now() >= slot.at && !el.checked;
-  }
-
-  function nextFrame(fn) {
-    if (typeof window.requestAnimationFrame === "function") {
-      window.requestAnimationFrame(fn);
-    } else {
-      setTimeout(fn, 16);
-    }
-  }
-
-  function refreshSlots(instClosed) {
-    var now = Date.now();
-    var active = !instClosed && getSelectedCourse() === "instructor" && !!panels.instructor && !panels.instructor.hidden;
-    var expiredFirst = null;
-    for (var i = 0; i < DEMO_SLOTS.length; i++) {
-      var slot = DEMO_SLOTS[i];
-      var el = document.getElementById(slot.id);
-      if (!el) {
-        continue;
-      }
-      var past = now >= slot.at;
-      if (!active) {
-        el.checked = false;
-        el.disabled = true;
-        el.removeAttribute("aria-invalid");
-      } else if (past && el.checked) {
-        el.disabled = false;
-        el.setAttribute("aria-invalid", "true");
-        if (!expiredFirst) {
-          expiredFirst = el;
-        }
-      } else {
-        el.removeAttribute("aria-invalid");
-        el.disabled = past && el !== document.activeElement;
-      }
-      var label = document.querySelector('label[for="' + slot.id + '"]');
-      var labelText = slot.text + (past ? " (지난 시간)" : "");
-      if (label && label.textContent !== labelText) {
-        label.textContent = labelText;
-      }
-    }
-    var errEl = document.getElementById("err-slots");
-    if (expiredFirst) {
-      setFieldError(null, "err-slots", SLOT_EXPIRED);
-    } else if (errEl && errEl.textContent === SLOT_EXPIRED) {
-      setFieldError(null, "err-slots", "");
-      if (formError && !formError.hidden && formError.textContent.indexOf(SLOT_EXPIRED) !== -1) {
-        formError.textContent = "";
-        formError.hidden = true;
-      }
-    }
-    return expiredFirst;
-  }
-
-  function collectDemoSlots(errors) {
-    var now = Date.now();
-    var picked = [];
-    var pastEl = null;
-    for (var i = 0; i < DEMO_SLOTS.length; i++) {
-      var el = document.getElementById(DEMO_SLOTS[i].id);
-      if (!el || !el.checked) {
-        continue;
-      }
-      if (now >= DEMO_SLOTS[i].at) {
-        el.disabled = false;
-        el.setAttribute("aria-invalid", "true");
-        if (!pastEl) {
-          pastEl = el;
-        }
-      } else {
-        picked.push(DEMO_SLOTS[i].value);
-      }
-    }
-    if (pastEl) {
-      setFieldError(null, "err-slots", SLOT_EXPIRED);
-      errors.push({ el: pastEl, msg: SLOT_EXPIRED });
-    } else {
-      setFieldError(null, "err-slots", "");
-    }
-    return { picked: picked };
-  }
-
   function syncCourseUI() {
     var selected = getSelectedCourse();
     currentCourse = selected;
@@ -440,7 +321,7 @@
         panels[k].hidden = !active;
         var controls = panels[k].querySelectorAll("input, select, textarea");
         for (var c = 0; c < controls.length; c++) {
-          controls[c].disabled = !active || isPastUncheckedSlot(controls[c]);
+          controls[c].disabled = !active;
         }
       }
       if (details[k]) {
@@ -508,7 +389,7 @@
       if (instClosed && ownerClosed) {
         head1.textContent = "AI 강사 1기와 사장님 무료 실습";
         head2.textContent = "사전 모집을 마감했습니다.";
-        lead.textContent = "신청하신 분께는 2027년 1월 5일에 개강 여부를 메일로 알려 드립니다.";
+        lead.textContent = "신청하신 분께는 개강 여부를 메일로 알려 드립니다.";
       } else if (instClosed) {
         head1.textContent = "가게 일을 AI로 줄이는";
         head2.textContent = "사장님 무료 실습을 모집합니다.";
@@ -520,7 +401,6 @@
     var now = Date.now();
     var instClosed = now >= DEADLINE_INSTRUCTOR;
     var ownerClosed = now >= DEADLINE_OWNER;
-    refreshSlots(instClosed);
     refreshBoard(instClosed, ownerClosed);
 
     if (instClosed && ownerClosed) {
@@ -538,14 +418,14 @@
     if (instClosed) {
       radios.instructor.disabled = true;
       if (labelPickInstructor) {
-        labelPickInstructor.textContent = "12월 27일 오후 6시에 마감했습니다";
+        labelPickInstructor.textContent = "모집을 마감했습니다";
       }
       deadlineNotice.hidden = false;
-      deadlineNotice.textContent = "강사 1기 사전 모집은 2026년 12월 27일 오후 6시(한국 시간)에 마감되었습니다. 현재 사장님 무료 3회반과 1회반만 신청하실 수 있습니다.";
+      deadlineNotice.textContent = "강사 1기 사전 모집은 마감되었습니다. 현재 사장님 무료 3회반과 1회반만 신청하실 수 있습니다.";
     } else {
       radios.instructor.disabled = false;
       if (labelPickInstructor) {
-        labelPickInstructor.textContent = "유료 132만 원, 4명, 12월 27일 일요일 오후 6시 마감";
+        labelPickInstructor.textContent = INSTRUCTOR_META;
       }
       deadlineNotice.hidden = true;
       deadlineNotice.textContent = "";
@@ -617,17 +497,6 @@
     return true;
   }
 
-  function collectCheckedDates(ids) {
-    var list = [];
-    for (var i = 0; i < ids.length; i++) {
-      var el = document.getElementById(ids[i]);
-      if (el && el.checked) {
-        list.push(el.value);
-      }
-    }
-    return list;
-  }
-
   function validateAndBuildBody(course) {
     var errors = [];
     var lines = [];
@@ -636,46 +505,26 @@
 
     if (course === "owner3") {
       var o3Biz = validateSelect("o3-biz", "err-o3-biz", "운영 중인 업종을 선택해 주십시오.", errors);
-      var o3Dates = collectCheckedDates(["o3-d209", "o3-d210", "o3-d216"]);
-      var o3FirstDate = document.getElementById("o3-d209");
-      if (o3Dates.length === 0) {
-        var msgO3D = "세 번째 수업 가능일을 하나 이상 선택해 주십시오.";
-        setFieldError(null, "err-o3-dates", msgO3D);
-        errors.push({ el: o3FirstDate, msg: msgO3D });
-      } else {
-        setFieldError(null, "err-o3-dates", "");
-      }
       var o3Task = validateText("o3-task", "err-o3-task", "주마다 반복하는 업무", 160, errors);
       var o3Sched = validateSelect("o3-sched", "err-o3-sched", "AI 계정의 예약 실행 가능 여부를 선택해 주십시오.", errors);
-      validateCheck("o3-reqdates", "err-o3-reqdates", "1월 19일과 1월 26일 필수 수업 참석 가능 여부를 확인해 주십시오.", errors);
       validateCheck("o3-confirm", "err-o3-confirm", "1인 사업자 자격과 준비물, 참관, 후속 회신 안내를 확인해 주십시오.", errors);
 
       lines.push("[사장님3회 사전 신청]");
-      lines.push("가능일 " + o3Dates.join(","));
+      lines.push(UNDATED_LINE);
       lines.push("업종 " + o3Biz);
       lines.push(waitLine);
       lines.push("주간반복업무 " + o3Task);
       lines.push("계정예약기능 " + o3Sched);
       lines.push("신청경로 " + sourceVal);
-      lines.push("필수일정확인 2027-01-19 및 2027-01-26 필수 참석 가능");
       lines.push("참여조건확인 1인 사업자 무료 실습 준비물 참관 및 7일 14일 회신 확인");
     } else if (course === "owner1") {
       var o1Biz = validateSelect("o1-biz", "err-o1-biz", "운영 중인 업종을 선택해 주십시오.", errors);
-      var o1Dates = collectCheckedDates(["o1-d223", "o1-d302", "o1-d309", "o1-d316"]);
-      var o1FirstDate = document.getElementById("o1-d223");
-      if (o1Dates.length === 0) {
-        var msgO1D = "참석 가능한 화요일을 하나 이상 선택해 주십시오.";
-        setFieldError(null, "err-o1-dates", msgO1D);
-        errors.push({ el: o1FirstDate, msg: msgO1D });
-      } else {
-        setFieldError(null, "err-o1-dates", "");
-      }
       var o1Task = validateText("o1-task", "err-o1-task", "주마다 반복하는 업무", 160, errors);
       var o1Sched = validateSelect("o1-sched", "err-o1-sched", "AI 계정의 예약 실행 가능 여부를 선택해 주십시오.", errors);
       validateCheck("o1-confirm", "err-o1-confirm", "처음 참여하는 1인 사업자 자격과 준비물, 참관, 후속 회신 안내를 확인해 주십시오.", errors);
 
       lines.push("[사장님1회 사전 신청]");
-      lines.push("가능일 " + o1Dates.join(","));
+      lines.push(UNDATED_LINE);
       lines.push("업종 " + o1Biz);
       lines.push(waitLine);
       lines.push("주간반복업무 " + o1Task);
@@ -688,36 +537,10 @@
       var iDates = validateText("inst-dates", "err-inst-dates", "최근 4주 두 날짜 자동 실행 내역", 180, errors);
       var iFix = validateText("inst-fix", "err-inst-fix", "자동화 오류 수정 사례", 180, errors);
       var iGuide = validateText("inst-guide", "err-inst-guide", "가상 예시와 학생 지도 및 결과물", 180, errors);
-      var iFeb9 = validateSelect("inst-feb9", "err-inst-feb9", "2월 9일 참석 가능 여부를 선택해 주십시오.", errors);
-      var iFeb10 = validateSelect("inst-feb10", "err-inst-feb10", "2월 10일 대체일 가능 여부를 선택해 주십시오.", errors);
-      if (iFeb9 === "불가" && iFeb10 === "불가") {
-        var feb9El = document.getElementById("inst-feb9");
-        var feb10El = document.getElementById("inst-feb10");
-        var msgFebBoth = "2월 9일과 2월 10일 대체일이 모두 불가하면 신청할 수 없습니다. 일정 조율이 필요하면 조율 필요를 선택해 주십시오.";
-        if (feb9El) {
-          feb9El.setAttribute("aria-invalid", "true");
-        }
-        setFieldError(feb10El, "err-inst-feb10", msgFebBoth);
-        errors.push({ el: feb9El || feb10El, msg: msgFebBoth });
-      }
-      validateCheck("inst-confirm", "err-inst-confirm", "132만 원 수강료와 1월 12일 첫 수업 참석 필수, 12주 제안 일정, 채용 및 배정 미보장 조건을 확인해 주십시오.", errors);
-
-      var demo = collectDemoSlots(errors);
-
-      var instAvail = [];
-      if (iFeb9 === "가능") {
-        instAvail.push("2027-02-09");
-      } else if (iFeb9 === "조율필요") {
-        instAvail.push("2027-02-09(조율필요)");
-      }
-      if (iFeb10 === "가능") {
-        instAvail.push("2027-02-10");
-      } else if (iFeb10 === "조율필요") {
-        instAvail.push("2027-02-10(조율필요)");
-      }
+      validateCheck("inst-confirm", "err-inst-confirm", "132만 원 수강료와 첫 수업 참석 필수, 12주 제안 일정, 채용 및 배정 미보장 조건을 확인해 주십시오.", errors);
 
       lines.push("[강사1기 사전 신청]");
-      lines.push("가능일 " + instAvail.join(","));
+      lines.push(UNDATED_LINE);
       lines.push("업종 기타");
       lines.push(waitLine);
       lines.push("대상업무 " + iTarget);
@@ -725,14 +548,8 @@
       lines.push("최근4주자동실행 " + iDates);
       lines.push("오류수정사례 " + iFix);
       lines.push("학생지도와결과물 " + iGuide);
-      lines.push("2월9일가능 " + iFeb9);
-      lines.push("2월10일대체 " + iFeb10);
-      if (demo.picked.length > 0) {
-        lines.push("시연희망 " + demo.picked.join(","));
-      }
       lines.push("신청경로 " + sourceVal);
-      lines.push("필수일정확인 2027-01-12 첫 수업 참석 필수 확인");
-      lines.push("과정조건확인 132만원 유료 과정 2027-01-12 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인");
+      lines.push("과정조건확인 132만원 유료 과정 2027년 2월 시작 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인");
     }
 
     validateCheck("clean-check", "err-clean-check", "실명과 연락처, 고객 자료, 비밀값 제외 확인에 체크해 주십시오.", errors);
@@ -778,53 +595,6 @@
     }
   }
 
-  var o3DateIds = ["o3-d209", "o3-d210", "o3-d216"];
-  for (var d = 0; d < o3DateIds.length; d++) {
-    var cb = document.getElementById(o3DateIds[d]);
-    if (cb) {
-      cb.addEventListener("change", updateO3AltNotice);
-    }
-  }
-
-  var instFeb9El = document.getElementById("inst-feb9");
-  var instFeb10El = document.getElementById("inst-feb10");
-  function clearFebBothErrorIfResolved() {
-    if (!instFeb9El || !instFeb10El) {
-      return;
-    }
-    if (!instFeb9El.value || !instFeb10El.value || (instFeb9El.value === "불가" && instFeb10El.value === "불가")) {
-      return;
-    }
-    var msgFebBoth = "2월 9일과 2월 10일 대체일이 모두 불가하면 신청할 수 없습니다. 일정 조율이 필요하면 조율 필요를 선택해 주십시오.";
-    var errFeb9 = document.getElementById("err-inst-feb9");
-    var errFeb10 = document.getElementById("err-inst-feb10");
-    var hasFebBothErr =
-      (errFeb10 && errFeb10.textContent === msgFebBoth) ||
-      (formError && !formError.hidden && formError.textContent.indexOf(msgFebBoth) !== -1) ||
-      (instFeb9El.getAttribute("aria-invalid") === "true" && (!errFeb9 || !errFeb9.textContent));
-    if (!hasFebBothErr) {
-      return;
-    }
-    if (errFeb10 && errFeb10.textContent === msgFebBoth) {
-      setFieldError(instFeb10El, "err-inst-feb10", "");
-    } else if (!errFeb10 || !errFeb10.textContent) {
-      instFeb10El.removeAttribute("aria-invalid");
-    }
-    if (!errFeb9 || !errFeb9.textContent) {
-      instFeb9El.removeAttribute("aria-invalid");
-    }
-    if (formError && !formError.hidden && formError.textContent.indexOf(msgFebBoth) !== -1) {
-      formError.textContent = "";
-      formError.hidden = true;
-    }
-  }
-  if (instFeb9El) {
-    instFeb9El.addEventListener("change", clearFebBothErrorIfResolved);
-  }
-  if (instFeb10El) {
-    instFeb10El.addEventListener("change", clearFebBothErrorIfResolved);
-  }
-
   if (preBtn) {
     preBtn.addEventListener("click", showPreResult);
   }
@@ -833,36 +603,6 @@
     if (preCheck) {
       preCheck.addEventListener("change", clearPreResult);
     }
-  }
-
-  var slotGroup = document.getElementById("demo-slots");
-  if (slotGroup) {
-    slotGroup.addEventListener("change", function (e) {
-      var target = e.target;
-      var slot = findDemoSlot(target && target.id);
-      if (!slot) {
-        return;
-      }
-      var pickedLate = target.checked && Date.now() >= slot.at;
-      if (pickedLate) {
-        target.checked = false;
-      }
-      refreshSlots(Date.now() >= DEADLINE_INSTRUCTOR);
-      var errSlots = document.getElementById("err-slots");
-      if (pickedLate) {
-        setFieldError(null, "err-slots", SLOT_PAST_PICK);
-      } else if (errSlots && errSlots.textContent === SLOT_PAST_PICK) {
-        setFieldError(null, "err-slots", "");
-      }
-    });
-    slotGroup.addEventListener("focusin", function () {
-      refreshSlots(Date.now() >= DEADLINE_INSTRUCTOR);
-    });
-    slotGroup.addEventListener("focusout", function () {
-      nextFrame(function () {
-        refreshSlots(Date.now() >= DEADLINE_INSTRUCTOR);
-      });
-    });
   }
 
   applyWrap.addEventListener("input", markInteracted);
@@ -975,7 +715,6 @@
     currentCourse = startCourse;
     interacted = false;
     clearAllErrors();
-    updateO3AltNotice();
     syncCourseUI();
   }
 
@@ -995,7 +734,6 @@
     if (entryBody) {
       entryBody.value = "";
     }
-    updateO3AltNotice();
     syncCourseUI();
   });
 
@@ -1074,7 +812,7 @@
     } catch (err) {
       resetSubmitLock();
       checkDeadlines(false);
-      formError.textContent = "화면 처리 중 오류가 발생하여 전송을 중단했습니다. 새로고침 후 다시 시도하거나 마감 전 hello@synk.im으로 보내 주십시오.";
+      formError.textContent = "화면 처리 중 오류가 발생하여 전송을 중단했습니다. 새로고침 후 다시 시도하거나 hello@synk.im으로 보내 주십시오.";
       formError.hidden = false;
     }
   });
@@ -1125,7 +863,6 @@
         setCourseChecked(picked);
         radios[picked].dispatchEvent(new Event("change", { bubbles: true }));
       }
-      updateO3AltNotice();
       syncCourseUI();
       try {
         window.history.replaceState(null, "", link.search + "#apply-start");
@@ -1198,7 +935,6 @@
     if (entryBody) {
       entryBody.value = "";
     }
-    updateO3AltNotice();
     syncCourseUI();
   }
   armDeadlineTimer();
