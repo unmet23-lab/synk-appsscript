@@ -17,7 +17,7 @@ export function mount(ui){
   const [query,search]=field('주문 검색','search');
   search.placeholder='고객 코드, 품목, 번호';
   const filters=el('select');filters.setAttribute('aria-label','주문 상태');
-  const filterSet={'모든 주문':()=>true,'답이 없는 견적':r=>r.pending,'받을 잔금':r=>r.balance>0,
+  const filterSet={'진행 중':r=>!r.archived,'보관함':r=>r.archived,'모든 주문':()=>true,'답이 없는 견적':r=>r.pending,'받을 잔금':r=>r.balance>0,
     '입금 확인 필요':r=>r.confirmed&&r.balance===null,'오늘 전달':r=>r.date===today&&r.confirmed&&!r.delivered,
     '수정 요청':r=>r.state==='수정 요청','취소':r=>r.state==='취소'};
   for(const name of Object.keys(filterSet))filters.append(el('option',name));
@@ -62,9 +62,21 @@ export function mount(ui){
       if(r.action)detail.append(button('원래 업무 열기',()=>goMail(r.action),true));
       return;
     }
-    const update=async(op,extra={})=>{await save({op,id:r.id,version:r.version,...extra});refresh();};
+    const update=async(op,extra={})=>{
+      await save({op,id:r.id,version:r.version,...extra});
+      if(['진행 중','보관함'].includes(state.filter)&&['cancel','correct','deliver','deposit'].includes(op)){
+        const paid=op==='deposit'?(r.paid||0)+extra.amount:extra.paid??r.paid;
+        const archived=op==='cancel'||(r.delivered||op==='deliver')&&paid===r.amount;
+        state.filter=archived?'보관함':'진행 중';
+      }
+      refresh();
+    };
     if(nextByState[r.state])detail.append(p(nextByState[r.state]));
     detail.append(row(button('견적과 고객 회신 열기',()=>goOrder(r.id)),identity));
+    for(const entry of [...(r.changes||[])].reverse()){
+      const describe=o=>o.version+'판  '+(o.lines||[o]).map(l=>l.item+' × '+l.count).join(', ')+'  '+money(o.amount)+'  '+o.date+' '+o.time;
+      detail.append(pre(new Date(entry.at).toLocaleDateString('ko-KR')+' 변경\n'+describe(entry.before)+'\n→ '+describe(entry.after)));
+    }
     if(r.refunded!=null)detail.append(p('받은 금액 '+money(r.paid)+' / 실제 환불 '+money(r.refunded)));
     if(r.state==='취소'){detail.append(p('이 주문은 취소되었습니다. 이전 회신은 사용할 수 없습니다.'));return;}
     const editInfo=el('details');
@@ -79,14 +91,78 @@ export function mount(ui){
     editInfo.append(source,button('홍보 경로 저장',()=>grow({op:'tag',channel:origin.value})));
     if(r.confirmed){
       const inputs={},fields=group('st-grid');
-      for(const [k,label] of Object.entries({material:'재료비 (원)',minutes:'작업 시간 (분)',revision:'수정 시간 (분)',hour:'시간당 비용 (원)',extra:'기타비용 (원)'})){
-        const [box,n]=field(label,'number',r.expense?.[k]);inputs[k]=n;fields.append(box);
+      for(const [k,label] of Object.entries({material:'재료비 (원)',minutes:'작업 시간 (분)',revision:'수정 시간 (분)',consult:'상담 시간 (분)',travel:'이동 시간 (분)',hour:'시간당 비용 (원)',extra:'기타비용 (원)'})){
+        const [box,n]=field(label,'number',r.expense?.[k]??(['consult','travel'].includes(k)?0:''));inputs[k]=n;fields.append(box);
       }
       editInfo.append(p('주문 전체 비용입니다. 해당 없는 항목은 0을 적으세요. 가격과 자금, 경영 점검에서 원가표보다 우선합니다.'),fields,
         button('주문 원가 저장',()=>grow({op:'cost',...Object.fromEntries(Object.entries(inputs).map(([k,n])=>[k,n.valueAsNumber]))})));
       if(r.expense)editInfo.append(p('합계 '+money(r.expense.total)),button('원가표 다시 사용',()=>grow({op:'cost',clear:true})));
     }
     detail.append(editInfo);
+    if(r.hourly!=null)detail.append(pre('시간당 수익  '+money(r.hourly)+'\n재료비와 기타비용을 뺀 금액을 상담, 작업, 수정, 이동 시간으로 나눴습니다.'));
+    const ask=input=>ui.call('daily',{section:'growth',input});
+    if(r.confirmed&&!r.delivered){
+      const slip=el('details'),result=group('');
+      const [label,minutes]=field('예상 지연 (분)','number',30);
+      minutes.oninput=()=>result.replaceChildren();
+      slip.append(el('summary','납기 지연과 다음 예약 확인'),label,button('지연 영향 보기',async()=>{
+        result.replaceChildren();
+        const {lines,options,draft}=await ask({op:'delay',id:r.id,version:r.version,minutes:minutes.valueAsNumber});
+        result.append(pre(lines.join('\n')),p(options.length?'영업시간과 준비 시간 기준 후보입니다. 실제 작업 순서를 확인하세요.':'대체 시각을 찾지 못했습니다. 가게 기준과 예약표를 확인하세요.'),
+          pre(draft),copy(draft,'지연 안내 복사'),p('기존 예약은 유지됩니다. 고객과 협의한 후 변경 견적을 만드세요.'));
+      }),result);
+      detail.append(slip);
+    }
+    if(r.confirmed&&!r.delivered){
+      if(r.amending)detail.append(p('수정 요청을 기록하거나 납품 또는 취소하려면 먼저 ‘견적과 고객 회신 열기’에서 변경안을 처리하세요.'));
+      else{
+        const w=r.rework;
+        const panel=el('details');
+        panel.append(el('summary','수정 요청과 추가 비용'+(w?'  /  누적 '+w.used+'회':'')));
+        if(state.work===r.id){panel.open=true;delete state.work;}
+        const store=async input=>{
+          await ui.grow({op:'revision',id:r.id,version:r.version,...input});
+          state.work=r.id;refresh();
+        };
+        if(!r.billed){
+          const [a,free]=field('포함된 수정 횟수','number',w?.free??1);
+          const [b,price]=field('초과 1회당 비용 (원)','number',w?.price);
+          panel.append(group('st-grid',a,b),button('수정 기준 저장',()=>store({free:free.valueAsNumber,price:price.valueAsNumber})));
+        }
+        if(w){
+          const review=group('');
+          const add=button('수정 요청 1회 기록',()=>{
+            review.replaceChildren(p('누적 '+w.used+'회 → '+(w.used+1)+'회  /  이번 추가 비용 '+money(w.used>=w.free?w.price:0)),
+              button('수정 횟수 확인',()=>store({add:true,used:w.used}),true),button('기록 안 함',()=>review.replaceChildren()));
+          });
+          panel.append(p('무료 '+w.free+'회  /  초과 회당 '+money(w.price)+'  /  견적 반영 '+r.billed+'회'),add,review);
+          const minimum=r.billed?w.free+r.billed:0;
+          if(w.used>minimum){
+            const correction=el('details'),[a,n]=field('바로잡을 누적 횟수','number',w.used-1);
+            n.min=minimum;n.max=w.used-1;
+            const [b,why]=field('수정 횟수 정정 사유');
+            const [proof,tick]=field('승인 전 횟수와 추가 비용을 확인했습니다.','checkbox');
+            const diff=p('');
+            const show=()=>{
+              tick.checked=false;
+              diff.textContent=n.valueAsNumber>=minimum&&n.valueAsNumber<w.used&&Number.isInteger(n.valueAsNumber)?
+                '정정 후 추가 견적 '+money(Math.max(0,n.valueAsNumber-w.free-r.billed)*w.price):'정정할 수 있는 범위는 '+minimum+'~'+(w.used-1)+'회입니다.';
+            };
+            show();n.oninput=why.oninput=show;
+            correction.append(el('summary','수정 횟수 정정'),a,b,diff,proof,button('횟수 정정 저장',()=>{
+              if(!tick.checked)throw Error('횟수와 금액을 확인하세요.');
+              return store({correct:true,used:w.used,count:n.valueAsNumber,reason:why.value,approved:true});
+            }));
+            panel.append(correction);
+          }
+          if(r.billed)panel.append(p('고객이 승인한 추가 비용은 그대로 유지합니다.'));
+          for(const c of w.corrections||[])panel.append(p(c.date+'  '+c.before+'회 → '+c.after+'회  '+c.reason));
+          const count=w.used-w.free-r.billed;
+          if(count>0)panel.append(button(money(count*w.price)+' 추가 견적 준비',()=>ui.amend(r.id),true));
+        }
+        detail.append(panel);
+      }
+    }
     if(r.state==='회신 대기'){
       if(r.mail)detail.append(p('발신 메일 확인  '+new Date(r.sentAt).toLocaleString('ko-KR')));
       if(r.answered)detail.append(p('같은 건의 수신 메일이 있습니다. 원문을 확인하세요.'));
@@ -101,8 +177,26 @@ export function mount(ui){
     if(r.confirmed){
       detail.append(el('h3',r.delivered?'납품 완료  '+r.done:'납품과 입금'),
         p('지금까지 받은 금액  '+(r.paid==null?'미확인':money(r.paid))));
-      const dueDate=()=>field('잔금 예정일 (선택)','date',r.due);
-      if(!r.delivered){
+      const plan=el('details');
+      plan.append(el('summary','분할 수금 일정'+(r.payments?.length?'  /  3회':'')));
+      const form=['계약금','중도금','잔금'].map((label,i)=>{
+        const step=r.payments?.[i];
+        const [a,rate]=field(label+' (%)','number',step?.rate??[30,30,40][i]);
+        const [b,date]=field(label+' 예정일','date',step?.date);
+        plan.append(group('st-grid',a,b));
+        if(step)detail.append(p(step.date+'  '+label+' '+money(step.amount)+'  /  '+(step.left==null?'수금 확인 필요':step.left?'남은 금액 '+money(step.left):'완납')));
+        return ()=>({rate:rate.valueAsNumber,date:date.value});
+      });
+      plan.append(p('회차별 날짜로 기존 잔금 예정일을 대체합니다. 받은 돈은 첫 회차부터 반영됩니다.'),
+        button('수금 일정 저장',()=>update('plan',{approved:true,plan:form.map(read=>read())})));
+      if(r.payments?.length)plan.append(button('분할 일정 해제',()=>update('plan',{approved:true,clear:true})));
+      detail.append(plan);
+      const dueDate=()=>{
+        const pair=field('잔금 예정일 (선택)','date',r.due);
+        if(r.payments?.length){pair[0].hidden=true;pair[1].value='';}
+        return pair;
+      };
+      if(!r.delivered&&!r.amending){
         const [date,day]=field('실제 납품일','date',today);
         day.max=today;
         const done=group('');
@@ -173,12 +267,23 @@ export function mount(ui){
     function renderHistory(){
       const c=customers.find(c=>c.code===choice.value);history.replaceChildren();
       if(!c)return;
+      if(c.code===r.code){
+        const [label,month]=field('거래 명세 월','month',(r.done||today).slice(0,7));
+        const output=group('');
+        month.oninput=()=>output.replaceChildren();
+        history.append(label,button('월 거래 명세 보기',async()=>{
+          output.replaceChildren();
+          const {text}=await ask({op:'statement',month:month.value,code:c.code});
+          output.append(pre(text),copy(text,'거래 명세 복사'));
+        }),output);
+      }
       history.append(pre(c.memo||'메모가 없습니다.'),p('이 고객의 주문 '+c.count+'건'));
-      for(const prior of rows.filter(t=>t.code===c.code&&t.id!==r.id))history.append(p(prior.date+'  '+prior.item+'  '+prior.state));
+      for(const prior of rows.filter(t=>t.code===c.code&&t.id!==r.id).sort((a,b)=>(b.done||b.date).localeCompare(a.done||a.date)||b.time.localeCompare(a.time)))
+        history.append(p(prior.item+'  '+prior.state+'  예약 '+prior.date+' '+prior.time+(prior.done?'  /  실제 납품 '+prior.done:'')));
     }
     renderHistory();choice.onchange=renderHistory;
     detail.append(choice,history,button('고객 연결 저장',()=>update('link',{code:choice.value}),true));
-    if(!r.delivered){
+    if(!r.delivered&&!r.amending){
       const stop=group('');
       detail.append(el('section'),button('주문 취소 검토',()=>{
         const [label,tick]=field('고객과 취소에 합의하고 입금과 환불을 대조했습니다.','checkbox');

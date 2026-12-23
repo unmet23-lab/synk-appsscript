@@ -31,15 +31,17 @@ function production(ctx,confirmed,estimates){
       if(tomorrow)incomplete=true;
       continue;
     }
-    const recipe=costs.get(o.item)||[];
-    let total=0n;
+    let total=0n,quantities=true,ok=true;
+    const lines=o.lines?.filter(l=>!l.fee)||[o];
+    for(const line of lines){
+    const recipe=costs.get(line.item)||[];
+    if(!recipe.length)quantities=ok=false;
     const materials=Map.groupBy(recipe,r=>r.재료);
-    let quantities=recipe.length>0,ok=quantities;
     for(const r of recipe){
       if(!valid(r.재료)||!valid(r.단위)||!(quantity(r.사용수량)>0n)||materials.get(r.재료).length!==1){
         quantities=ok=false;continue;
       }
-      const used=quantity(r.사용수량)*BigInt(o.count);
+      const used=quantity(r.사용수량)*BigInt(line.count);
       if(quantity(r.매입수량)>0n&&integer(r.매입금액)!==null)total+=ceil(integer(r.매입금액)*used,quantity(r.매입수량));
       else ok=false;
       if(tomorrow){
@@ -47,7 +49,8 @@ function production(ctx,confirmed,estimates){
         need.set(r.단위,(need.get(r.단위)||0n)+used);needs.set(r.재료,need);
       }
     }
-    const name=o.id+'  '+o.item+' × '+o.count;
+    }
+    const name=o.id+'  '+lines.map(l=>l.item+' × '+l.count).join(', ');
     if(tomorrow){
       const start=Number.isInteger(o.leadMinutes)&&o.leadMinutes>=0&&o.leadMinutes<=60000?minute(day,o.time)-o.leadMinutes:null;
       const at=start==null?'준비시간 미확인':new Date(start*60000).toISOString().slice(0,16).replace('T',' ')+' 준비';

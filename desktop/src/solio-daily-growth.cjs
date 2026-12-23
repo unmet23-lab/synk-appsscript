@@ -1,5 +1,6 @@
 'use strict';
 const {validDay,minute}=require('./solio-order-shop.cjs');
+const advisor=require('./solio-daily-advisor.cjs');
 const orders=require('./solio-studio-orders.cjs');
 const {record}=require('./solio-daily-ledger.cjs');
 const {localDay}=require('./solio-ops-sources.cjs');
@@ -42,14 +43,14 @@ function slots(ctx,data,count){
   const rules=orders.settings(ctx);
   check(rules.leadMinutes!=null&&(rules.hours||ctx.tables.예약가능?.length)&&(rules.dayLimit||rules.limit),
     '먼저 영업시간 또는 예약표, 최소 준비시간과 제작 한도를 설정하세요.');
-  const list=[];
+  const list=[],bookings=require('./solio-studio-flow.cjs').schedule(data);
   for(let i=0;i<14&&list.length<5;i++){
     const day=plus(ctx.today,i);
     for(let step=0;step<48;step++){
       const time=String(step>>1).padStart(2,'0')+':'+(step%2?'30':'00');
       const tryOrder={date:day,time,count,leadMinutes:rules.leadMinutes};
-      if(orders.availability(ctx,data.orders,tryOrder,false).reason)continue;
-      const planned=data.orders.filter(o=>o.confirmed&&o.date===day).concat((ctx.dailyBookings||[]).filter(o=>o.date===day),
+      if(orders.availability(ctx,bookings,tryOrder,false).reason)continue;
+      const planned=bookings.filter(o=>o.confirmed&&o.date===day).concat((ctx.dailyBookings||[]).filter(o=>o.date===day),
         Object.entries(ctx.state).filter(([k,r])=>k.startsWith('order_')&&['reserved','paid','picked'].includes(r?.stage)&&r.date===day).map(([,r])=>r));
       list.push({date:day,time,booked:sum(planned,r=>r.count)});break;
     }
@@ -68,11 +69,13 @@ const band=r=>r.amount<100000?'10만 원 미만':r.amount<500000?'10만 원 이�
 function tasks(ctx,rows){
   return rows.filter(r=>r.confirmed&&(!r.done||r.balance!==0)).map(r=>{
     const start=r.leadMinutes==null?null:new Date((minute(r.date,r.time)-r.leadMinutes)*60000).toISOString().slice(0,16).replace('T',' ');
-    const recipe=(ctx.tables.원가||[]).filter(x=>x.메뉴===r.item);
+    const parts=r.lines?.filter(l=>!l.fee)||[r];
+    const recipe=parts.flatMap(p=>(ctx.tables.원가||[]).filter(x=>x.메뉴===p.item).map(x=>({...x,units:p.count})));
     const materials=recipe.filter(x=>x.재료&&x.단위&&Number(x.사용수량)>0&&Number.isFinite(Number(x.사용수량)))
-      .map(x=>x.재료+' '+Number((Number(x.사용수량)*r.count).toFixed(6))+' '+x.단위);
-    const due=r.balance>0?'안녕하세요. '+r.item+' 잔금 '+won(r.balance)+(r.due?'의 '+r.due+' 입금 일정':' 입금 일정')+'을 확인 부탁드립니다. 감사합니다.':'';
-    return {id:r.id,item:r.item,count:r.count,date:r.date,time:r.time,start,materials,missing:!recipe.length||materials.length!==recipe.length,
+      .map(x=>x.재료+' '+Number((Number(x.사용수량)*x.units).toFixed(6))+' '+x.단위);
+    const payment=r.payments?.find(p=>p.left>0);
+    const due=r.balance>0?'안녕하세요. '+r.item+' '+(payment?.label||'잔금')+' '+won(payment?.left??r.balance)+(r.due?'의 '+r.due+' 입금 일정':' 입금 일정')+'을 확인 부탁드립니다. 감사합니다.':'';
+    return {id:r.id,item:r.item,count:r.count,date:r.date,time:r.time,start,materials,missing:parts.some(p=>!recipe.some(x=>x.메뉴===p.item))||materials.length!==recipe.length,
       checked:r.steps||[],done:r.done,due:r.due,balance:r.balance,draft:due};
   }).sort((a,b)=>(a.start||a.date).localeCompare(b.start||b.date));
 }
@@ -145,8 +148,9 @@ function weekly(ctx,data,rows,people,jobs,plans){
   return {last:period(end),prior:period(plus(end,-7)),actions:actions.slice(0,3)};
 }
 function costOf(v){
-  check([v.material,v.minutes,v.revision,v.hour,v.extra].every(valid)&&v.minutes+v.revision<=600000,'재료비와 작업 시간, 수정 시간, 시급, 기타비용을 확인하세요. 해당 없으면 0으로 적으세요.');
-  const labor=Number((BigInt(v.minutes+v.revision)*BigInt(v.hour)+59n)/60n);
+  const consult=v.consult===undefined?0:v.consult,travel=v.travel===undefined?0:v.travel;
+  check([v.material,v.minutes,v.revision,consult,travel,v.hour,v.extra].every(valid)&&v.minutes+v.revision+consult+travel<=600000,'재료비와 작업 시간, 수정 시간, 시급, 기타비용을 확인하세요. 해당 없으면 0으로 적으세요.');
+  const labor=Number((BigInt(v.minutes+v.revision+consult+travel)*BigInt(v.hour)+59n)/60n);
   const total=v.material+labor+v.extra;
   check(valid(total),'주문별 원가는 1조 원 이내로 적어 주세요.');
   return total;
@@ -173,10 +177,30 @@ function modify(ctx,data,v){
     if(v.op==='tag'){
       check(typeof v.channel==='string'&&v.channel.length<=30&&!orders.contact(v.channel)&&!/[<>]/.test(v.channel));
       r.channel=v.channel.trim();
+    }else if(v.op==='revision'){
+      check(o.confirmed&&!r.delivered&&!o.pending,'납품 전 변경안이 없는 주문에서 기록하세요.');
+      const current=r.rework;
+      if(v.correct===true){
+        const reason=typeof v.reason==='string'?v.reason.trim():'';
+        check(current&&v.approved===true&&v.used===current.used&&Number.isInteger(v.count)&&v.count>=0&&v.count<current.used,
+          '현재 횟수보다 작은 정수로 입력하고 내용을 확인하세요.');
+        check(!o.billed||v.count>=current.free+o.billed,'고객이 승인한 추가 비용은 횟수 정정으로 취소할 수 없습니다.');
+        check(reason&&reason.length<=80&&!orders.contact(reason)&&!/[<>]/.test(reason),'개인정보 없이 정정 사유를 80자까지 적어 주세요.');
+        const log=current.corrections??=[];
+        check(log.length<80,'정정 기록이 80건입니다. 기존 이력을 먼저 확인하세요.');
+        log.push({date:ctx.today,before:current.used,after:v.count,reason});
+        current.used=v.count;
+      }else if(v.add===true){
+        check(current&&current.used<999&&v.used===current.used,'현재 수정 횟수를 확인하세요.');
+        current.used++;
+      }else{
+        check(!o.billed&&Number.isInteger(v.free)&&v.free>=0&&v.free<=999&&valid(v.price)&&v.price>0&&v.price<=1e9,'무료 횟수와 초과 단가를 확인하세요.');
+        r.rework={...current,free:v.free,price:v.price,used:current?.used||0};
+      }
     }else if(v.op==='cost'){
       check(o.confirmed);
       if(v.clear===true)delete r.expense;
-      else r.expense={total:costOf(v),material:v.material,minutes:v.minutes,revision:v.revision,hour:v.hour,extra:v.extra};
+      else r.expense={total:costOf(v),...(v.consult===undefined&&v.travel===undefined?{}:{consult:v.consult??0,travel:v.travel??0}),material:v.material,minutes:v.minutes,revision:v.revision,hour:v.hour,extra:v.extra};
     }else if(v.op==='step'){
       check(o.confirmed&&!r.delivered&&['준비물','제작'].includes(v.step)&&typeof v.checked==='boolean');
       const keys=new Set(r.steps||[]);
@@ -195,7 +219,7 @@ function view(ctx,data,daily){
     const o=byId.get(row.id),r=record(data,o),estimate=estimates.get(o.id);
     const labor=(ctx.tables.작업비||[]).find(a=>a.건번호===o.id);
     const revision=r.expense?.revision??(estimate?.cost!=null?Number(labor?.수정분):null);
-    return {...row,steps:r.steps,leadMinutes:o.leadMinutes,count:o.count,revision,
+    return {...row,lines:o.lines,steps:r.steps,leadMinutes:o.leadMinutes,count:o.count,revision,
       cost:estimate?.cost??null,channel:r.channel,rate:o.rate};
   });
   const people=customers(today,rows,daily.ledger.customers).sort((a,b)=>(a.next||'9999').localeCompare(b.next||'9999'));
@@ -214,6 +238,6 @@ function view(ctx,data,daily){
   const conditions=rates(sent,r=>band(r)+(r.rate?' / 급행':' / 기본'));
   const bestChannel=patterns(channels),bestOffer=patterns(conditions);
   const week=weekly(ctx,data,rows,people,jobs,plans);
-  return {today,people,bands,types,channels,conditions,jobs,plans,goal,bestChannel,bestOffer,week,period};
+  return {stock:advisor.purchase(ctx,data),pricing:advisor.pricing(ctx,data),today,people,bands,types,channels,conditions,jobs,plans,goal,bestChannel,bestOffer,week,period};
 }
 module.exports={view,modify,slots};

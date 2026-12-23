@@ -203,6 +203,37 @@ dialog.studio {color-scheme:dark;--ink:#f8f8f8;--line:#393939;--muted:#b4b4b4;co
  .studio .st-grow .gr-hero{font-size:38px}
  .studio .st-grow .st-columns>div>.studio-row button{flex:1 1 auto;min-height:44px}
 }
+/* 경영 점검의 발주와 단가: 새 이름(ad-)에만 적용 */
+.studio .st-grow .ad-block{border-top:1px solid var(--line);padding:16px 0 18px}
+.studio .st-grow .ad-block>h3{margin-bottom:10px}
+.studio .st-grow .ad-line{padding:12px 0}
+.studio .st-grow .ad-line+.ad-line{border-top:1px solid #2a2a2a}
+.studio .st-grow .ad-line:last-child{padding-bottom:0}
+.studio .st-grow .ad-line .gr-head{flex-wrap:wrap;gap:0 12px;margin-bottom:8px}
+.studio .st-grow .ad-line h4{flex:1 1 120px;margin:0;font-size:15px;font-weight:650}
+.studio .st-grow .ad-line .gr-head strong{flex:0 1 auto;font-size:18px}
+.studio .st-grow .ad-line .gr-head .ad-pending{font-size:14px;letter-spacing:-.025em;font-weight:600;color:#ffb6aa}
+.studio .st-grow .ad-four{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;margin:0}
+.studio .st-grow .ad-missing{list-style:none;margin:0;padding:0}
+.studio .st-grow .ad-missing li{padding:8px 0;font-size:15px;line-height:1.5;color:#ffb6aa}
+.studio .st-grow .ad-missing li+li{border-top:1px solid #2a2a2a}
+.studio .st-grow .ad-draft{white-space:pre-wrap;margin:0 0 14px;padding-left:14px;border-left:2px solid #fff;color:#eee;font-size:15px;line-height:1.7}
+.studio .st-grow .ad-block .studio-row{margin:0}
+.studio .st-grow .ad-block .studio-row button{min-height:44px;padding:0 18px}
+.studio .st-grow .ad-enough{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;padding:6px 0;color:var(--muted);font-variant-numeric:tabular-nums}
+.studio .st-grow .ad-enough span:first-child{color:#ddd}
+.studio .st-grow .ad-raw{white-space:pre-wrap;margin:0 0 10px;color:#ddd;font-size:15px;line-height:1.6}
+.studio .st-grow .gr-item>.ad-action{margin:0 0 14px;color:#fff;font-size:16px;font-weight:650;line-height:1.55}
+.studio .st-grow .gr-item>.ad-wait{color:#bbb;font-size:15px;font-weight:500}
+.studio .st-grow .ad-price{grid-template-columns:repeat(2,minmax(0,1fr))}
+.studio .st-grow .ad-price dd{font-size:18px;letter-spacing:-.04em}
+.studio .st-grow .ad-basis{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 10px;margin:0;padding-top:12px;border-top:1px solid #2a2a2a}
+.studio .st-grow .ad-basis dd{font-size:14px;color:#ddd}
+@media(max-width:740px){
+ .studio .st-grow .ad-four{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .studio .st-grow .ad-basis{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .studio .st-grow .ad-block .studio-row button{flex:1 1 auto}
+}
 `;
 
 const money=n=>Number(n).toLocaleString('ko-KR')+'원';
@@ -217,7 +248,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
   const row=(...parts)=>group('studio-row',...parts);
   const p=t=>el('p',t),pre=t=>el('pre',t),title=t=>el('h2',t);
   const dialog=el('dialog','','studio'),main=el('main'),foot=el('footer'),nav=el('nav');
-  let model,revision=initialRevision,active=0,busy=false,generation=0,disposed=false,url='',selected='',fileTarget=null;
+  let model,revision=initialRevision,active=0,busy=false,generation=0,disposed=false,url='',selected='',archive=false,repeat=null,fileTarget=null;
   const notice=(msg='',error=false)=>{foot.textContent=msg;foot.dataset.error=String(error);};
   const handle=e=>{
     if(disposed)return;
@@ -276,31 +307,35 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     if(type==='checkbox'){control.checked=!!value;box.prepend(control);}else{control.value=value??'';box.append(control);}
     return [box,control];
   }
-  const summary=o=>[o.item+' × '+o.count,money(o.amount),o.date+' '+o.time,o.terms,o.image].filter(Boolean).join('\n');
+  const summary=o=>[o.lines?o.lines.map(l=>(l.fee?'비용  ':'')+l.item+'  '+l.count+' × '+money(l.price)).join('\n'):o.item+' × '+o.count,o.rate?'상품 급행료 '+o.rate+'%':'',money(o.amount),o.date+' '+o.time,o.terms,o.image].filter(Boolean).join('\n');
   function inquiry(){
     const old=model.orders.find(o=>o.id===selected);
+    const record=model.daily.ledger.rows.find(r=>r.id===old?.id);
+    const original=old||repeat;
+    const primary=original?.lines?.[0]||original;
+    const seed=old?{...old,count:primary.count}:repeat?{item:primary.item,count:primary.count,price:primary.price}:null;
     const left=group(''),right=group(''),columns=group('st-columns',left,right);
     const pick=el('input');pick.type='file';pick.accept='image/png,image/jpeg';pick.setAttribute('aria-label','캡처 선택');
     const img=el('img');img.hidden=true;img.alt='선택한 대화 캡처';
     const [label,source]=field('고객이 보낸 부분만 남기세요','textarea');
     const origin=el('select');origin.setAttribute('aria-label','접수 경로');
     for(const s of ['직접 접수','카톡 캡처','대화 입력','메일'])origin.append(el('option',s));
-    origin.value=old?.source||'직접 접수';
+    origin.value=old?.source||'직접 접수';origin.disabled=!!old;
     source.rows=5;source.maxLength=12000;source.placeholder='여기에 사진이나 문의를 붙여 넣으세요.';
     const readout=el('div'),result=el('div'),fields={};
-    const [changed,agreeChange]=field('기존 확정을 풀고 새 회신을 받겠습니다.','checkbox');
+    const [changed,agreeChange]=field('새 조건을 확정하기 전까지 기존 예약과 받은 금액을 유지합니다.','checkbox');
     const invalidate=()=>result.replaceChildren();
     let locked=false,parsed=false;
-    source.oninput=()=>{if(origin.value==='직접 접수')origin.value='대화 입력';parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
+    source.oninput=()=>{if(!old&&origin.value==='직접 접수')origin.value='대화 입력';parsed=false;locked=true;invalidate();readout.replaceChildren(p('수정한 내용을 다시 읽어 주세요.'));};
     async function interpret(){
-      const note=await call('parse',{text:source.value});
-      invalidate();parsed=true;locked=note.stop||note.change&&!old;
+      const note=await call('parse',{text:source.value,id:original?.id,version:original?.version});
+      invalidate();parsed=true;locked=note.stop||note.change&&!original;
       readout.replaceChildren(pre(note.warning+(note.counts.length>1?'\n수량 후보  '+note.counts.join(', '):'')));
       if(note.stop)return;
       right.inert=false;
       for(const key of ['item','price','date','time','count']){
         const value=note.fields[key];
-        fields[key].value=value??'';
+        fields[key].value=(value===''?null:value)??seed?.[key]??'';
       }
       applyRule();
     }
@@ -309,7 +344,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
       if(!['image/png','image/jpeg'].includes(f.type)||f.size>6*1024*1024)throw Error('6MB 이하 PNG 또는 JPG 한 장을 선택하세요.');
       if(url)URL.revokeObjectURL(url);
       img.src=url=URL.createObjectURL(f);img.hidden=false;source.value='';source.oninput();
-      origin.value='카톡 캡처';
+      if(!old)origin.value='카톡 캡처';
       const id=url;
       const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('사진을 읽지 못했습니다.'));r.readAsDataURL(f);});
       if(disposed||url!==id)return;
@@ -330,12 +365,13 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     left.append(title('문의 읽기'),origin,p('카톡 캡처를 붙여 넣거나 선택하세요. 사진과 대화 원문은 저장하지 않습니다.'),pick,img,label,button('문의 내용 읽기',interpret),readout);
     if(!model.catalog.length)left.append(button('첫 설정에서 단가표 등록',()=>show(6)));
     const reset=button(old?'기존 조건으로 돌아가기':'빈 견적으로 시작',()=>{
-      show(0);notice(old?'기존 조건을 불러왔습니다.':'사진과 입력을 비웠습니다. 견적을 직접 작성하세요.');
+      repeat=null;show(0);notice(old?'기존 조건을 불러왔습니다.':'사진과 입력을 비웠습니다. 견적을 직접 작성하세요.');
     });
     left.append(reset);
+    if(repeat)left.append(p('이전 주문에서 품목과 단가, 연결된 고객을 가져왔습니다. 새 날짜와 조건을 적어 주세요.'));
     if(old)left.append(el('section'),el('h3','기존 조건  '+old.id+' / '+old.version+'판'),pre(summary(old)),button('새 주문으로 시작',()=>{selected='';show(0);}));
     const make=(key,name,type='text',defaultValue='')=>{
-      const [box,input]=field(name,type,old?.[key]??defaultValue);
+      const [box,input]=field(name,type,seed?.[key]??defaultValue);
       fields[key]=input;input.oninput=invalidate;
       return box;
     };
@@ -367,6 +403,23 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
         make('leadMinutes','최소 준비시간 (분)','number'),make('rate','급행료 (%)','number',0)),
       make('rush','급행 주문','checkbox',false),rateInfo,
       make('terms','고객에게 공개할 조건 (선택)','textarea'),make('image','공개 시안 주소 (선택)','url'));
+    const lines=[],list=group('');
+    function addLine(l={}){
+      if(lines.length>=7)throw Error('추가할 수 있는 줄은 7개까지입니다.');
+      const [itemBox,item]=field(l.fee?'비용 이름':'추가 품목','text',l.item);
+      const [priceBox,price]=field('추가 단가 (원)','number',l.price);
+      const [countBox,count]=field('추가 수량','number',l.count??1);
+      const entry=()=>({item:item.value,price:price.valueAsNumber,count:count.valueAsNumber,fee:!!l.fee});
+      lines.push(entry);
+      const box=group('',itemBox,grid(priceBox,countBox),button('이 줄 빼기',()=>{
+        lines.splice(lines.indexOf(entry),1);box.remove();invalidate();
+      }));
+      box.oninput=invalidate;list.append(box);invalidate();
+    }
+    for(const line of original?.lines?.slice(1)||[])if(!line.automatic)addLine(line);
+    const work=record?.rework;
+    if(work&&work.used>work.free)right.append(p('추가 수정 '+(work.used-work.free)+'회  '+money((work.used-work.free)*work.price)+' 포함  /  이번에 추가 '+money((work.used-work.free-record.billed)*work.price)));
+    right.append(list,row(button('품목 추가',()=>addLine()),button('배송료 등 비용 추가',()=>addLine({fee:true}))));
     fields.rate.oninput=()=>{
       invalidate();manualRate=fields.rate.value!=='';
       rateInfo.textContent=fields.rush.checked?'직접 입력한 급행료를 확인하세요.':'급행 주문을 선택해야 적용됩니다.';
@@ -375,13 +428,18 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
     if(old)applyRule();
     fields.leadMinutes.placeholder='가게 기준 사용';
     fields.terms.maxLength=180;fields.item.maxLength=48;fields.image.maxLength=240;
-    const get=()=>({id:old?.id,version:old?.version,source:origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
+    const get=()=>({extras:lines.map(read=>read()),repeat:repeat?{id:repeat.id,version:repeat.version}:null,id:old?.id,version:old?.version,source:old?.source??origin.value,...Object.fromEntries(Object.entries(fields).map(([key,f])=>[key,
       f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?null:Number(f.value)):f.value]))});
     async function preview(){
       if(locked||source.value&&!parsed)throw Error(old?'원문을 다시 확인하거나 기존 조건으로 돌아가세요.':'문의 내용을 읽거나 빈 견적으로 시작을 누르세요.');
       invalidate();
       const v=get(),o=await call('preview',v);
       result.append(el('section'),el('h3','검토할 조건'),pre(summary(o.order)),pre([o.priceWarning,o.reason].filter(Boolean).join('\n')),pre(o.draft),copy(o.draft,'답장 복사'));
+      if(old){
+        const diff=o.order.amount-old.amount;
+        result.prepend(pre('기존 '+money(old.amount)+'  →  변경 '+money(o.order.amount)+'  ('+(diff>0?'+':'')+money(diff)+')\n'+
+          (!old.confirmed?'':record.paid==null?'수금액 미확인':'받은 금액 '+money(record.paid)+'  /  '+(record.paid>o.order.amount?'수금액과 환불 확인 필요':'잔금 '+money(o.order.amount-record.paid)))));
+      }
       if(o.reason){
         for(const item of o.options)result.append(button(item.date+' '+item.time,()=>{fields.date.value=item.date;fields.time.value=item.time;return preview();}));
         const slot=o.options[0];
@@ -398,8 +456,8 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
         if(old?.confirmed){agreeChange.checked=false;result.append(changed);}
         result.append(button('견적 저장하고 확인 링크 만들기',async()=>{
           if(!confirm.checked||old?.confirmed&&!agreeChange.checked)throw Error('위 조건을 확인하고 체크하세요.');
-          const {link}=await call('issue',{...v,approved:true,replace:agreeChange.checked,checkedDifference:o.priceWarning});
-          selected='';show(1);main.prepend(row(copy(link,'새 확인 링크 복사'),p('준비 시작 시각 또는 발급 후 7일 중 이른 때까지 회신할 수 있습니다.')));
+          const {link}=await call('issue',{...v,amend:!!old?.confirmed,approved:true,replace:agreeChange.checked,checkedDifference:o.priceWarning});
+          selected='';archive=false;show(1);main.prepend(row(copy(link,'새 확인 링크 복사'),p('준비 시작 시각 또는 발급 후 7일 중 이른 때까지 회신할 수 있습니다.')));
         },true));
       }
       result.scrollIntoView({block:'nearest'});
@@ -409,16 +467,22 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
   function ledger(){
     main.append(title('견적과 고객 회신'),p('주문과 급행료는 업무 폴더별로 구분합니다. 폴더 없이 만든 주문은 연결을 해제하면 다시 보입니다. 회신 코드는 고객의 신원을 증명하지 않습니다.'));
     if(!model.orders.length)main.append(p('저장된 견적이 없습니다.'),button('첫 견적 준비',()=>show(0)));
-    const sorted=[...model.orders].reverse().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
-    for(const o of sorted){
-      const part=el('section'),status=model.daily?.ledger.rows.find(r=>r.id===o.id)?.state||'회신 대기';
+    const records=new Map(model.daily.ledger.rows.map(r=>[r.id,r]));
+    if(selected)archive=!!records.get(selected)?.archived;
+    const sorted=model.orders.filter(o=>!!records.get(o.id)?.archived===archive).reverse().sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
+    main.append(row(el('h3',(archive?'보관함':'진행 중')+' '+sorted.length+'건'),button(archive?'진행 중 보기':'보관함 열기',()=>{archive=!archive;selected='';show(1);})));
+    if(archive)main.append(p('취소했거나 납품과 수금이 끝난 주문입니다. 진행 중 120건에 포함되지 않습니다. 전체 저장 공간은 220KB이며 한 가게의 기록은 압축 전 3MB까지 보관합니다.'));
+    for(const base of sorted){
+      const o=base.pending||base,record=records.get(o.id);
+      const part=el('section'),status=base.pending?(o.change?'수정 요청':o.expires<=Date.now()?'기한 종료':'회신 대기'):record.state;
+      if(base.pending)part.append(el('h3','기존 예약 유지'),pre(summary(base)),p('변경안  '+(record.paid==null?'입금 확인 필요':o.amount<record.paid?'받은 금액이 변경안보다 큽니다. 환불 여부와 장부를 먼저 확인하세요.':'승인 후 잔금 '+money(o.amount-record.paid))));
       const tools=row(),out=el('div');
       part.append(el('h3',status+'   '+o.id+' / '+o.version+'판'),pre(summary(o)),tools,out);
       const id={id:o.id,version:o.version};
       if(status==='회신 대기'){
-        const sent=model.daily.ledger.rows.find(r=>r.id===o.id);
+        const sent=base.pending?null:record;
         if(sent?.sentAt)part.append(p((sent.mail?'발신 메일에서 확인':'전달 기록')+'  '+new Date(sent.sentAt).toLocaleString('ko-KR')));
-        else tools.append(button('견적 전달 기록',async()=>{
+        else if(!base.pending)tools.append(button('견적 전달 기록',async()=>{
           await call('daily',{section:'ledger',input:{op:'sent',...id,approved:true}});show(1);
         }));
         tools.append(button('링크 보기',async()=>{const {link}=await call('link',id);out.replaceChildren(pre(link),copy(link,'링크 복사'));}),
@@ -439,8 +503,11 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
             }),check);
           },true));
       }
-      if(!o.cancelled&&status!=='전달 완료')tools.append(button('조건 변경',()=>{selected=o.id;show(0);}));
-      tools.append(button('입금과 고객 기록',()=>{Object.assign(ledgerState,{query:o.id,filter:'모든 주문'});show(7);}),button('기록 지우기',()=>{
+      if(record.archived)tools.append(button('이 조건으로 재주문',()=>{repeat=base;selected='';show(0);}));
+      if(base.pending)tools.append(button('변경안 폐기',()=>out.replaceChildren(p('기존 주문은 유지하고 이 변경안만 폐기합니다.'),button('폐기 확인',async()=>{await call('remove',{...id,discard:true,approved:true});show(1);}))));
+      else if(!o.cancelled&&status!=='전달 완료')tools.append(button('조건 변경',()=>{selected=o.id;show(0);}));
+      tools.append(button('입금과 고객 기록',()=>{Object.assign(ledgerState,{query:o.id,filter:'모든 주문'});show(7);}));
+      if(!base.pending)tools.append(button('기록 지우기',()=>{
         out.replaceChildren(p('예약과 회신, 학습 표본도 목록에서 빠집니다. 이 작업은 되돌릴 수 없습니다.'),
           button('이 주문 삭제',async()=>{await call('remove',{...id,approved:true,confirmed:!!o.confirmed,change:!!o.change});show(1);}),
           button('취소',()=>out.replaceChildren()));
@@ -493,6 +560,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
         return res.response;
       };
       mount({doc,main,el,pair,state:growthState,goTo:show,
+        amend:id=>{selected=id;show(0);},
         goManage:id=>{Object.assign(ledgerState,{query:id,filter:'모든 주문',key:''});show(7);},
         grow:async input=>{live();await call('daily',{section:'growth',input});},onLeave:fn=>{endPair=fn;},group,row,p,pre,title,button,field,model,notice,money,copy,ledgerState,
         call:(cmd,value)=>{live();return call(cmd,value);},
@@ -541,6 +609,7 @@ export function openStudio(doc,api,initialRevision,onClose,start=''){
   function show(index){
     if(!model||disposed||busy)return;
     if(active!==index)notice('이 기기에 저장된 자료입니다. 고객에게 자동으로 보내지 않습니다.');
+    if(index!==0)repeat=null;
     release();active=index;jump.selectedIndex=index;main.replaceChildren();main.scrollTop=0;
     redrawNav();
     panels[index]();nav.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
