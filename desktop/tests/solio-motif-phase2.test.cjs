@@ -175,6 +175,7 @@ test('GA12 · CA8: 1차 평문은 첫 조회에 SYNK-MOTIF-ENC-1로 승격되고
     assert.equal(legacy.revoke_reason, 'ENCRYPTION_UPGRADE_REBIND');
 
     const ring = await motifCrypto.readKeyring(dir, motifCrypto.createKeyProtector({ keyProtector: prot }));
+    await enc.whenBootSweepDone(); // 만들고 20ms 뒤에 도는 기동 정리가 .global.lock을 지우는 순간 훑으면 목록에 있던 파일을 못 연다(12-24)
     assertNoBytes(enc.storeDir, [Buffer.from(MARK), ring.current.dek, Buffer.from(ring.current.dek.toString('base64')), Buffer.from(ring.current.dek.toString('hex'))], 'GA12/CA8');
 
     // 폐기된 레거시 토큰으로 MCP 접근 → 거절
@@ -235,6 +236,7 @@ test('CA8 · GA11: 암호화 원장 + wrapped_dek로 실프로세스 MCP 자식�
     assert.doesNotMatch(ledgerRaw, /주간 회의록/);
     const snap = await motif.snapshot();
     assert.ok(snap.quarantine.some(q => q.claim === CLAIM), '검역소에 격리 수신');
+    await motif.whenBootSweepDone();
     assertNoBytes(motif.storeDir, [Buffer.from(CLAIM), Buffer.from('결론 3줄 요약 중심'), ring.current.dek, Buffer.from(ring.current.dek.toString('base64'))], 'CA8');
 
     const unbound = await motif.unbindMcp({ hostId: 'claude_cli' });
