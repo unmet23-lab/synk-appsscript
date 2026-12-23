@@ -471,16 +471,18 @@ test('운영 조각 6-A 받으실 날 고치기: 확인한 결제만 · 까닭 �
   await o.act({action:'due_change',dueDate:day(121),reason:'waiting'},400);    // 120일 넘음
   await o.act({action:'due_change',dueDate:'2026-02-30',reason:'waiting'},400);// 없는 날
   await o.act({action:'due_change',dueDate:day(30),reason:'waiting',note:7},400);
-  await o.act({action:'due_change',dueDate:day(30),reason:'scope',note:'손님 3차 수정 요청 — 내부 메모'});
+  // 고친 날은 한 번만 정한다. 아래에서 시계를 4분 앞으로 돌리므로, 자정 직전에 돌면 그때의 day(30)은 하루 뒤다(12-24 GitHub).
+  const changed=day(30);
+  await o.act({action:'due_change',dueDate:changed,reason:'scope',note:'손님 3차 수정 요청 — 내부 메모'});
   const log=o.row.studio.request.paymentLog.at(-1);
-  assert.deepEqual({...log,at:'',by:''},{kind:'due_changed',at:'',by:'',from:first,dueDate:day(30),reason:'scope',note:'손님 3차 수정 요청 — 내부 메모'});
-  assert.equal(o.row.studio.request.payment.dueDate,day(30));assert.ok(o.row.studio.request.payment.dueChangedAt);
+  assert.deepEqual({...log,at:'',by:''},{kind:'due_changed',at:'',by:'',from:first,dueDate:changed,reason:'scope',note:'손님 3차 수정 요청 — 내부 메모'});
+  assert.equal(o.row.studio.request.payment.dueDate,changed);assert.ok(o.row.studio.request.payment.dueChangedAt);
   // 손님 보기: 받으실 날 · 고친 때만 더 내리고, 일지 줄은 종류 · 때 · 새 날 · 앞 날 · 까닭만. 메모 · 담당자 이름 · 주문 번호는 없다.
   const room=await o.room(),request=room.project.studio.request;
   assert.deepEqual(Object.keys(request.payment).sort(),['amount','confirmedAt','dueChangedAt','dueDate','requestedAt','status']);
-  assert.equal(request.payment.dueDate,day(30));
+  assert.equal(request.payment.dueDate,changed);
   const line=request.paymentTrail.at(-1);
-  assert.deepEqual(Object.keys(line).sort(),['at','dueDate','from','kind','reason']);assert.deepEqual([line.kind,line.dueDate,line.from,line.reason],['due_changed',day(30),first,'scope']);
+  assert.deepEqual(Object.keys(line).sort(),['at','dueDate','from','kind','reason']);assert.deepEqual([line.kind,line.dueDate,line.from,line.reason],['due_changed',changed,first,'scope']);
   assert.equal(JSON.stringify(room).includes('내부 메모'),false,'담당자 메모는 손님에게 안 내려간다');assert.equal(JSON.stringify(room).includes('KMONG-DUE-1'),false);
   const events=()=>f.app.store.get('clientProjects',o.id).notificationEvents.filter(event=>event.audiences?.includes('customer')&&event.type==='due_changed');
   assert.equal(events().length,1,'손님 알림 하나');
@@ -489,7 +491,7 @@ test('운영 조각 6-A 받으실 날 고치기: 확인한 결제만 · 까닭 �
   f.advance(1);await f.app.pulseMail.tick();f.advance(3);await f.app.pulseMail.tick();
   const mails=f.fake.sent.slice(before).filter(mail=>mail.subject.includes('받으실 날이 바뀌었어요'));
   assert.equal(mails.length,1,JSON.stringify(f.fake.sent.slice(before).map(mail=>mail.subject)));
-  const [y,m,d]=day(30).split('-').map(Number);
+  const [y,m,d]=changed.split('-').map(Number);
   assert.match(mails[0].body,new RegExp(`받으실 날을 ${m}월 ${d}일로 다시 정했어요\\. 고칠 범위가 바뀌어 날을 다시 잡았어요\\.`));
   assert.doesNotMatch(mails[0].body,/내부 메모|KMONG/);
   // 같은 결제 이력 안에서 스무 번까지(앞에서 한 번 고쳤다 — 열아홉 번 더, 그다음은 409).

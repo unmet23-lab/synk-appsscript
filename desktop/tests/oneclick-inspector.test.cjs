@@ -83,7 +83,8 @@ function toolFixture({subs = null, extraBins = [], geminiOk = false} = {}) {
   const env = {PATH: bin, LOCALAPPDATA: path.join(root, 'local'), APPDATA: path.join(root, 'roaming'), ComSpec: 'C:\\Windows\\System32\\cmd.exe'};
   const execFileImpl = (file, args, opts, cb) => {
     calls.push({file, args, opts});
-    const joined = [file, ...args].join(' ');
+    // 무작위 임시 폴더 이름에 git 같은 글자가 끼면 다른 도구로 잘못 가린다(12-24 GitHub). 폴더를 뺀 나머지 경로로만 가린다.
+    const joined = [file, ...args].join(' ').split(root).join('');
     setImmediate(() => {
       if (/claude/.test(joined)) cb(null, '2.1.3 (Claude Code)\n');
       else if (/codex/.test(joined)) cb(null, 'codex-cli 0.98.0\n');
