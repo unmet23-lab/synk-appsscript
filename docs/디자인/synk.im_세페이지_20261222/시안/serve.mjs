@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const REF = path.join(ROOT, '..', 'ref');
+const OFFICE = process.env.OFFICE3D || path.join(ROOT, '..', '..', '..', '..', 'desktop', 'assets', 'office3d');   // 앱의 3D 사무실 그림과 영상
 const PORT = Number(process.env.PORT || 5472);
 const TYPE = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 
@@ -14,8 +15,8 @@ http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
   if (p.endsWith('/')) p += 'index.html';
-  const base = p.startsWith('/ref/') ? REF : ROOT;
-  const file = path.normalize(path.join(base, p.startsWith('/ref/') ? p.slice(4) : p));
+  const base = p.startsWith('/ref/') ? REF : p.startsWith('/office3d/') ? OFFICE : ROOT;
+  const file = path.normalize(path.join(base, base === REF ? p.slice(4) : base === OFFICE ? p.slice(9) : p));
   if (!file.startsWith(path.normalize(base))) { res.writeHead(403).end(); return; }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('없는 주소입니다'); return; }

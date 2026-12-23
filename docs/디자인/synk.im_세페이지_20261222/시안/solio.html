@@ -8,6 +8,7 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="office-live.css">
 <style>
 .go{display:inline-flex;align-items:center;min-height:44px;gap:10px;white-space:nowrap}
 .go::after{content:'';flex:none;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:3px}
@@ -240,7 +241,7 @@
 </head>
 <body>
 <main id="main">
-<section class="dawn" id="top" aria-label="솔리오">
+<section class="dawn" id="top" aria-label="솔리오" data-office="/office3d/" data-plate="img/office/plate.webp">
   <picture><source media="(max-width:1100px) and (max-aspect-ratio:1/2)" srcset="img/dawn-day-m.webp" width="1000" height="1730"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/dawn-day-s.webp" width="1400" height="1302"><img src="img/dawn-day.webp" alt="벽에 솔리오라고 적힌 아침 사무실에서 여섯 친구가 각자의 책상에 앉아 있습니다" width="2560" height="1302" fetchpriority="high" decoding="async"></picture>
   <picture class="pm0" aria-hidden="true"><source media="(max-width:1100px) and (max-aspect-ratio:1/2)" srcset="img/dawn-night-m.webp" width="1000" height="1730"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="img/dawn-night-s.webp" width="1400" height="1302"><img src="img/dawn-night.webp" alt="" width="2560" height="1302" decoding="async"></picture>
   <video class="in" muted playsinline preload="none" data-s="media/dawn.mp4" data-p="media/dawn-s.mp4" data-m="media/dawn-m.mp4" aria-hidden="true" tabindex="-1"></video>
@@ -250,7 +251,7 @@
     <nav id="gnb" aria-label="주 메뉴"><a href="ent.html">엔터테인먼트</a><a href="shift.html" aria-current="true">SHIFT</a><a href="https://synk.im/founder/">회사 소개</a><span class="lang"><b aria-current="true">한글</b><a href="https://synk.im/en/shift/" hreflang="en" lang="en">ENG</a><a href="https://synk.im/reserve/?lang=mn&amp;from=synk-nav" hreflang="mn" lang="mn">MN</a></span></nav>
   </header>
   <div class="foot">
-    <h1 class="fact">1인 사업자를 위한 AI 업무용 PC 앱, 솔리오</h1>
+    <h1 class="fact">1인 사업자를 위한 AI 업무용 PC 앱, 솔리오</h1><p class="fact hint" hidden>친구를 누르면 가까이 갑니다.</p>
     <a class="fact go down" href="#solio-trial">무료 웹 체험</a><a class="fact go down" href="#platform">PC 앱 내려받기</a>
     <button class="pause" type="button" hidden aria-label="첫 화면 영상 멈춤" data-stop="첫 화면 영상 멈춤" data-play="첫 화면 영상 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
   </div>
@@ -361,7 +362,7 @@
   const run = () => {
     const v = up ? day : night;
     (up ? night : day).pause();
-    if (held || !seen || document.hidden) { v.pause(); return; }
+    if (held || !seen || document.hidden || dawn.classList.contains('cover')) { v.pause(); return; }      // cover: 누르는 사무실이 영상을 덮었다
     load(v);
     v.play().catch((e) => { if (e.name === 'NotAllowedError') { morning(); held = true; mark(); } });
   };
@@ -444,5 +445,6 @@
   if (q.has('n') || q.has('topper')) { n = Math.min(5, Math.max(1, +q.get('n') || 1)); tp = q.get('topper') !== '0'; put(); }
 })();
 </script>
+<script src="office-live.js"></script>
 </body>
 </html>
