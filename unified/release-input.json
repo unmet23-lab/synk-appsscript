@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261223.3",
+  "buildId": "20261223.4",
   "version": "0.6.28",
   "releaseId": "platform-preview-0.6.28",
   "electronVersion": "44.10.0",
-  "sourceHash": "3c3552106428c5e026fa42312e8a6c13a8b36641a44b9e3d4f9432b4ff0c75c8",
+  "sourceHash": "24e030dfeac2793eb02906151e5fb6062a8a09f01fe029177a4df42eaeb9bce5",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -4292,8 +4292,8 @@
     },
     {
       "path": "src/solio-daily-ledger.cjs",
-      "bytes": 11498,
-      "sha256": "4d6c8d2651076d488c155ee39184d35cb38f96e9e55be9ecd0b89aaecf44f9db"
+      "bytes": 11488,
+      "sha256": "1d38aa5af0b9c073db06c6ca2f2d4828a80be35c6b5df641bfffb076bd4c59b3"
     },
     {
       "path": "src/solio-daily-mobile.cjs",

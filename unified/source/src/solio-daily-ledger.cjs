@@ -37,7 +37,7 @@ function seen(ctx,o,r,now){
   if(!o.issuedAt||!ctx.sentLinks?.size)return r;
   const evidence=ctx.sentLinks.get(require('./solio-studio-confirm.cjs').makeLink(o));
   if(!evidence||evidence.time<Math.floor(o.issuedAt/1000)*1000||evidence.time>now||evidence.time>=o.expires)return r;
-  return {...r,sentAt:r.sentAt||evidence.time,mail:true,answered:evidence.answered};
+  return {...r,sentAt:evidence.time,mail:true,answered:evidence.answered};
 }
 function view(ctx,data,now){
   const rows=data.orders.map(o=>{
