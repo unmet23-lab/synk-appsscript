@@ -1,0 +1,59 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V8",
+ "text": "짧은 컷엔 끝 획만.",
+ "dur": 1.187,
+ "words": [
+  {
+   "text": "짧은",
+   "start": 0.02,
+   "end": 0.269
+  },
+  {
+   "text": "컷엔",
+   "start": 0.325,
+   "end": 0.547
+  },
+  {
+   "text": "끝",
+   "start": 0.589,
+   "end": 0.756
+  },
+  {
+   "text": "획만.",
+   "start": 0.811,
+   "end": 1.187
+  }
+ ],
+ "source": {
+  "key": "05be966bf070a0dfb7a31e192790d5a3",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 140
+ }
+}

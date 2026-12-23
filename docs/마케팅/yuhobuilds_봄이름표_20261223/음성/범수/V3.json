@@ -1,0 +1,64 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "끝 획 하나만 그려 완성해요.",
+ "dur": 1.262,
+ "words": [
+  {
+   "text": "끝",
+   "start": 0.03,
+   "end": 0.148
+  },
+  {
+   "text": "획",
+   "start": 0.201,
+   "end": 0.297
+  },
+  {
+   "text": "하나만",
+   "start": 0.34,
+   "end": 0.586
+  },
+  {
+   "text": "그려",
+   "start": 0.629,
+   "end": 0.757
+  },
+  {
+   "text": "완성해요.",
+   "start": 0.789,
+   "end": 1.262
+  }
+ ],
+ "source": {
+  "key": "2acf9218d2bc8c0379496d5ff338ecd6",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

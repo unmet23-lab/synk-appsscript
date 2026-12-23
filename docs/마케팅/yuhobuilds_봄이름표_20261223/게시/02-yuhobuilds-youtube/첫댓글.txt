@@ -1,0 +1,2 @@
+1초짜리 장면에서 끝 획만 닫으면 남은 0.8초 동안 ‘봄’이 온전히 보여요. 세 가지 시작을 직접 만들어 볼 요청문과 비교표를 여기에 두었습니다.
+https://synk.im/prompts/?from=yuhobuilds-youtube#spring-title-timing

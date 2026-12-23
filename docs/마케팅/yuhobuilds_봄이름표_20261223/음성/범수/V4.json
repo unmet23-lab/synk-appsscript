@@ -1,0 +1,64 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "세 장을 동시에 다시 볼게요.",
+ "dur": 1.289,
+ "words": [
+  {
+   "text": "세",
+   "start": 0.02,
+   "end": 0.087
+  },
+  {
+   "text": "장을",
+   "start": 0.127,
+   "end": 0.302
+  },
+  {
+   "text": "동시에",
+   "start": 0.342,
+   "end": 0.597
+  },
+  {
+   "text": "다시",
+   "start": 0.637,
+   "end": 0.799
+  },
+  {
+   "text": "볼게요.",
+   "start": 0.839,
+   "end": 1.289
+  }
+ ],
+ "source": {
+  "key": "46248e83ab1b5eb1a190b37c67366829",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 147
+ }
+}

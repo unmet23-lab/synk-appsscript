@@ -1,0 +1,59 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "영 점 이 초.",
+ "dur": 0.667,
+ "words": [
+  {
+   "text": "영",
+   "start": 0.02,
+   "end": 0.131
+  },
+  {
+   "text": "점",
+   "start": 0.186,
+   "end": 0.278
+  },
+  {
+   "text": "이",
+   "start": 0.333,
+   "end": 0.351
+  },
+  {
+   "text": "초.",
+   "start": 0.407,
+   "end": 0.665
+  }
+ ],
+ "source": {
+  "key": "c08644202540d3cf9bdc485134cafbdd",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

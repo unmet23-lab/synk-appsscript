@@ -1,0 +1,64 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "조립은 영 점 팔 초,",
+ "dur": 1.02,
+ "words": [
+  {
+   "text": "조립은",
+   "start": 0.02,
+   "end": 0.282
+  },
+  {
+   "text": "영",
+   "start": 0.324,
+   "end": 0.433
+  },
+  {
+   "text": "점",
+   "start": 0.475,
+   "end": 0.572
+  },
+  {
+   "text": "팔",
+   "start": 0.613,
+   "end": 0.723
+  },
+  {
+   "text": "초,",
+   "start": 0.778,
+   "end": 1.02
+  }
+ ],
+ "source": {
+  "key": "d1796c0d30e212b109e0d1bd58bfacc9",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1218,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 141
+ }
+}

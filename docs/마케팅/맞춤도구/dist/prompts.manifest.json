@@ -1,8 +1,9 @@
 {
  "tool": "prompts",
  "path": "/prompts/",
- "builtAt": "2026-12-18T23:23:47.018Z",
+ "builtAt": "2026-12-23T07:37:48.820Z",
  "items": [
+  "spring-title-timing",
   "unused-files-count",
   "song-from-lyrics",
   "video-background-remove",
@@ -88,8 +89,8 @@
    "sha256": "efb78cd8a1102f943919cfcc112de1d9dde6b785ba62a652f17c515bd392c041"
   },
   "assets/SUIT-subset.woff2": {
-   "bytes": 182076,
-   "sha256": "a5f76ada3c2166f0340b6855c0112a56754d14e8b634d7831c2bacf043d927c4"
+   "bytes": 182092,
+   "sha256": "bb1917c2120b5f11548fb6693693c1065cca1bd41ccebe4e8c6d6dde0413c59b"
   },
   "assets/synk-master-dark.svg": {
    "bytes": 39762,
@@ -100,8 +101,8 @@
    "sha256": "93fda4452fe066e2c6f5860a762ebbca53f1cddb883eb954a7b8422ed8490c22"
   },
   "index.html": {
-   "bytes": 277960,
-   "sha256": "0e2faaf5d0a608ba4adfc3343ebbde4f2193cc98d8a4c26ac12483240b6548eb"
+   "bytes": 280982,
+   "sha256": "234ea2cd4c8bfae706613fb82e25642b8cbedb1dbe2b4d560da06c6d8244296d"
   },
   "og.png": {
    "bytes": 79549,
@@ -174,6 +175,10 @@
   "pdf/song-from-lyrics.pdf": {
    "bytes": 809841,
    "sha256": "be1e7a4753869714bc46a39ee8e64a7ae840bc634413e7c14e65acad027263eb"
+  },
+  "pdf/spring-title-timing.pdf": {
+   "bytes": 2085158,
+   "sha256": "82afbd8a924547ce0c6d8ebec49f0f8853647f70fefd190f1918f4782f85432c"
   },
   "pdf/tilt-photo-depth.pdf": {
    "bytes": 1350153,

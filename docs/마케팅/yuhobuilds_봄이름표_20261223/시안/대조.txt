@@ -1,0 +1,3 @@
+조립 24 0.8 difference pixels before / at / across modes 2142 0 0
+한 획씩 48 1.6 difference pixels before / at / across modes 85 0 0
+끝 획만 6 0.2 difference pixels before / at / across modes 71 0 0

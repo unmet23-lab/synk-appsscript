@@ -1,0 +1,104 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1218,
+  "lufs": -17
+ },
+ "made": "2026-12-23T06:49:28.243Z",
+ "lines": [
+  {
+   "id": "V1",
+   "text": "짧은 컷엔 어느 방식을 쓰실 건가요?",
+   "dur": 1.677,
+   "syllablesPerSec": 8.35,
+   "src": "V1.wav",
+   "key": "f3a7b27cd38d9e17a6b292616f033736",
+   "words": 6
+  },
+  {
+   "id": "V2",
+   "text": "맨 처음부터 한 획씩 써 봐요.",
+   "dur": 1.397,
+   "syllablesPerSec": 7.87,
+   "src": "V2.wav",
+   "key": "e20d48fdf8a80a5fec5b270cb7d002c9",
+   "words": 6
+  },
+  {
+   "id": "V3",
+   "text": "끝 획 하나만 그려 완성해요.",
+   "dur": 1.262,
+   "syllablesPerSec": 8.72,
+   "src": "V3.wav",
+   "key": "2acf9218d2bc8c0379496d5ff338ecd6",
+   "words": 5
+  },
+  {
+   "id": "V4",
+   "text": "세 장을 동시에 다시 볼게요.",
+   "dur": 1.289,
+   "syllablesPerSec": 8.53,
+   "src": "V4.wav",
+   "key": "46248e83ab1b5eb1a190b37c67366829",
+   "words": 5
+  },
+  {
+   "id": "V5",
+   "text": "영 점 이 초.",
+   "dur": 0.667,
+   "syllablesPerSec": 6,
+   "src": "V5.wav",
+   "key": "c08644202540d3cf9bdc485134cafbdd",
+   "words": 4
+  },
+  {
+   "id": "V6",
+   "text": "조립은 영 점 팔 초,",
+   "dur": 1.02,
+   "syllablesPerSec": 6.86,
+   "src": "V6.wav",
+   "key": "d1796c0d30e212b109e0d1bd58bfacc9",
+   "words": 5
+  },
+  {
+   "id": "V7",
+   "text": "한 획씩은 일 점 육 초.",
+   "dur": 1.249,
+   "syllablesPerSec": 6.41,
+   "src": "V7.wav",
+   "key": "01efc22244661801de74f16a1eed8198",
+   "words": 6
+  },
+  {
+   "id": "V8",
+   "text": "짧은 컷엔 끝 획만.",
+   "dur": 1.187,
+   "syllablesPerSec": 5.9,
+   "src": "V8.wav",
+   "key": "05be966bf070a0dfb7a31e192790d5a3",
+   "words": 4
+  },
+  {
+   "id": "V9",
+   "text": "긴 컷엔 한 획씩 써 봐요.",
+   "dur": 1.553,
+   "syllablesPerSec": 5.8,
+   "src": "V9.wav",
+   "key": "dc27f8458afd62c90d760fa5912b73ed",
+   "words": 6
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "02-yuhobuilds-youtube",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "platform": "youtube",
+  "account": "yuhobuilds-youtube",
+  "format": "shorts",
+  "title": "1초짜리 컷에 ‘봄’ 한 글자, 어떻게 띄울까요? #Shorts",
+  "caption": "1초짜리 컷에 1.6초 동안 글씨를 쓰면 마지막 획이 나오기 전에 장면이 바뀝니다. 노란 이름표에 ‘봄’을 그려 놓고 시작만 세 가지로 바꿔 봤어요.\n\n0~3초　자모 조립　0.8초 (24프레임)\n3~6초　한 획씩 쓰기　1.6초 (48프레임)\n6~9초　끝 획만 닫기　0.2초 (6프레임)\n\n9초부터 셋을 동시에 재생합니다. 각 예시의 첫 프레임을 0으로 놓고 초당 30프레임에서 글자가 완성되는 시점을 위 숫자에 맞췄습니다. AI와 함께 만든 그래픽에 AI 음성을 썼어요.\n\n직접 해보기 https://synk.im/shift/ai-one-task/?from=yuhobuilds-youtube",
+  "pinnedComment": "1초짜리 장면에서 끝 획만 닫으면 남은 0.8초 동안 ‘봄’이 온전히 보여요. 세 가지 시작을 직접 만들어 볼 요청문과 비교표를 여기에 두었습니다.\nhttps://synk.im/prompts/?from=yuhobuilds-youtube#spring-title-timing",
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/?from=yuhobuilds-youtube",
+    "원고해시": "df39984b242865184598056508d4da4e4af504fdaa9f2d34b674a8fc08b2439d"
+  }
+}
