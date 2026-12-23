@@ -13,7 +13,7 @@
   "/world/": ["world_apply_submit", "world_keep4_date", "world_keep4_renew", "world_keep4_get4", "world_keep4_plan", "world_ep3_done", "world_keep4_full_mock", "world_keep4_full_mock_start", "world_ep4_done", "world_ep5_done", "world_ep6_done", "world_ep7_done", "world_ep8_done"],
   "/korean/topik-mock/": ["topik_mock_complete"],
   "/korean/name/": ["name_hangul_card_save", "name_hangul_to_reserve"],
-  "/study-abroad/topik-expiry/": ["topik_expiry_calendar", "topik_expiry_result", "topik_expiry_reserve"],
+  "/study-abroad/topik-expiry/": ["topik_expiry_calendar", "topik_expiry_result", "topik_expiry_level", "topik_expiry_reserve"],
   "/shift/solio/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact", "solio_cake_try", "solio_cake_finish", "solio_cake_consult", "solio_cake_contact"],
   "/en/shift/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"],
   "/korean/mongle/": ["mongle_day1_complete"],
@@ -26,5 +26,6 @@
   "/study-abroad/mn/wku-lang/": ["path_mn_to_check"],
   "/study-abroad/mn/jj-ug/": ["path_mn_to_check"],
   "/study-abroad/mn/this-week/": ["path_mn_to_check"],
-  "/shift/ai-homework/": ["ai_homework_calendar", "ai_homework_day7", "ai_homework_applied", "ai_homework_not_yet", "ai_homework_saved_none", "ai_homework_saved_under30", "ai_homework_saved_30plus"]
+  "/shift/ai-homework/": ["ai_homework_calendar", "ai_homework_day7", "ai_homework_applied", "ai_homework_not_yet", "ai_homework_saved_none", "ai_homework_saved_under30", "ai_homework_saved_30plus"],
+  "/level/": ["level_seat", "level_first_block", "level_second_unit", "level_keep_going"]
 }

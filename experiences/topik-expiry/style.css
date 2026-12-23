@@ -80,7 +80,7 @@ input[type=date]:hover,input[type=date]:focus{outline:0;box-shadow:inset 0 0 0 1
 .days li{padding:12px 0;border-bottom:1px solid var(--line)}
 .days b{display:block;font-size:17px;letter-spacing:-.03em}
 .days span{color:var(--soft)}
-.drama h2{font-weight:800}
+.level h2{font-weight:800}
 .how h2{font-size:17px;font-weight:800;letter-spacing:-.03em}
 .how>div{margin-top:8px}
 .how{padding-bottom:56px}

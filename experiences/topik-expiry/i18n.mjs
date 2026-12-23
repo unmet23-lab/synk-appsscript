@@ -57,8 +57,8 @@ export const COPY = Object.freeze({
   dayCheck: { ko: 'TOPIK 성적이 끝나기 6개월 전', en: 'Six months before my TOPIK score ends', mn: 'TOPIK-ийн дүнгийн хугацаа дуусахаас 6 сарын өмнө' },
   icsNote: { ko: '내가 적은 성적 발표일로 센 날짜예요. 시험 일정은 바뀔 수 있으니 TOPIK 누리집에서 한 번 더 확인하세요.', en: 'Counted from the results date I entered. Test dates can change, so check the TOPIK website.', mn: 'Дүн гарсан өдрөөс тооцсон огноо. Шалгалтын өдөр өөрчлөгдөж болзошгүй тул TOPIK-ийн сайтаас дахин шалгаарай.' },
 
-  drama: { ko: '한국에서 쓰는 한국어를 드라마로 이어 가요.', en: 'Keep going with the Korean people use in Korea, through drama.', mn: 'Солонгост өдөр тутам хэрэглэдэг ярианы хэлийг олон ангит киногоор үргэлжлүүлэн сураарай.' },
-  reserve: { ko: 'SYNK LEVEL 사전예약', en: 'Pre-register for SYNK LEVEL', mn: 'SYNK LEVEL-ийн урьдчилсан бүртгэл' },
+  next: { ko: '다음 시험을 볼 거라면 하루 몇 분 공부할지 먼저 볼 수 있어요.', en: 'If you plan to take the test again, you can start by checking how many minutes to study each day.', mn: 'Дахин шалгалт өгөх бол өдөрт хэдэн минут хичээллэхээ эхлээд харж болно.' },
+  level: { ko: '하루 공부 시간 보러 가기', en: 'See my daily study time', mn: 'Өдөрт хичээллэх хугацаагаа харах' },
 
   how: { ko: '끝나는 날은 이렇게 세요', en: 'How the last day is counted', mn: 'Сүүлийн өдрийг ингэж тооцно' },
   howBody: { ko: 'TOPIK 성적은 발표일부터 2년 동안 유효해요. 2025년 5월 29일에 발표된 성적이라면 2027년 5월 28일이 마지막 날이에요.', en: 'A TOPIK score is valid for two years from its release date. A score released on 29 May 2025 has 28 May 2027 as its last day.', mn: 'TOPIK-ийн дүн гарсан өдрөөсөө хойш 2 жил хүчинтэй. 2025 оны 5-р сарын 29-нд гарсан дүн 2027 оны 5-р сарын 28-ныг дуустал хүчинтэй.' },

@@ -42,7 +42,7 @@ async function open({ width = 390, lang = 'ko', hash = '', userAgent, calendar, 
     if (url.origin !== SITE) return route.abort();
     if (url.pathname === '/assets/v10/visit-count.js') return ok(VISIT, 'text/javascript');
     if (url.pathname === PAGE + 'topik-calendar.json' && calendar !== undefined) return calendar === null ? route.fulfill({ status: 200, contentType: 'application/json', body: '{' }) : ok(JSON.stringify(calendar), 'application/json');
-    if (url.pathname === '/reserve/') { await new Promise(done => setTimeout(done, 120)); return ok('<!doctype html><title>reserve</title>', 'text/html'); } // 실제 왕복만큼 늦춘다
+    if (url.pathname === '/level/') { await new Promise(done => setTimeout(done, 120)); return ok('<!doctype html><title>level</title>', 'text/html'); } // 실제 왕복만큼 늦춘다
     const file = url.pathname.startsWith(PAGE) ? path.join(COPY, url.pathname.slice(PAGE.length) || 'index.html') : path.join(PUBLIC, url.pathname);
     if (!fs.existsSync(file)) { errors.push('없는 파일 ' + url.pathname); return route.fulfill({ status: 404, body: '' }); }
     return ok(fs.readFileSync(file), MIME[path.extname(file)] ?? 'application/octet-stream');
@@ -76,7 +76,7 @@ const results = [];
 for (const lang of ['ko', 'en', 'mn']) for (const width of [320, 390, 1440]) {
   const { page, context, errors, requests } = await open({ width, lang });
   assert.equal(await page.getAttribute('html', 'lang'), lang);
-  assert.equal(await page.isVisible('#drama'), false, '결과 전에는 사전예약이 없다');
+  assert.equal(await page.isVisible('#next'), false, '결과 전에는 다음 시험 칸이 없다');
   const before = await overflow(page);
   await page.screenshot({ path: path.join(OUT, `${lang}-${width}-0처음.png`) });
   await page.fill('#date', ISSUED);
@@ -95,10 +95,10 @@ for (const lang of ['ko', 'en', 'mn']) for (const width of [320, 390, 1440]) {
   await page.click('#save');
   await page.fill('#date', '2025-05-29'); await page.fill('#date', ISSUED);
   const hrefs = await page.evaluate(() => [...document.querySelectorAll('[href]')].map(a => a.href));
-  await page.click('#reserve'); await page.waitForURL('**/reserve/**');
-  assert.equal(new URL(page.url()).search, `?from=topik-expiry&lang=${lang}`);
+  await page.click('#level'); await page.waitForURL('**/level/**');
+  assert.equal(new URL(page.url()).search, `?lang=${lang}`);
   await page.waitForTimeout(100);
-  assert.deepEqual(actions(requests).sort(), ['topik_expiry_calendar', 'topik_expiry_reserve', 'topik_expiry_result'], '행동은 처음 한 번씩');
+  assert.deepEqual(actions(requests).sort(), ['topik_expiry_calendar', 'topik_expiry_level', 'topik_expiry_result'], '행동은 처음 한 번씩');
   // 적은 날짜, 끝나는 날, 6개월 전 날이 어떤 꼴로도 요청과 링크에 없다
   const days = ['2025-08-20', '2027-08-19', '2027-02-19', '2025-05-29', '2027-05-28'], sent = JSON.stringify([requests, hrefs]);
   for (const day of days) for (const form of [day, day.replaceAll('-', ''), day.replaceAll('-', '.'), day.replaceAll('-', '%2F')]) assert.ok(!sent.includes(form), form);
@@ -128,12 +128,12 @@ await scene('조각mn-기기ko', { hash: '#mn' }, async page => { assert.equal(a
 await scene('끝난성적', {}, async page => {
   await page.fill('#date', '2024-05-30');
   assert.match(await page.innerText('#answer'), /새 성적이 필요해요/);
-  for (const id of ['#keep', '#drama', '.round', '#sites']) assert.equal(await page.isVisible(id), false, id);
+  for (const id of ['#keep', '#next', '.round', '#sites']) assert.equal(await page.isVisible(id), false, id);
 });
 await scene('오늘끝남', {}, async page => { await page.fill('#date', '2024-12-16'); assert.match(await page.innerText('#answer'), /오늘까지 쓸 수 있어요\./); assert.doesNotMatch(await page.innerText('#answer'), /가까워/); assert.equal(await page.isVisible('#keep'), false); });
 await scene('공고전', {}, async page => { await page.fill('#date', '2026-08-20'); assert.match(await page.innerText('#answer'), /아직 발표되지 않았어요/); });
 await scene('종이시험없음', {}, async page => { await page.fill('#date', '2025-05-20'); const text = await page.innerText('#answer'); assert.match(text, /종이 시험은[\s\S]*IBT/); assert.doesNotMatch(text, /정할 때|준비할 때/); });
-await scene('미래', {}, async page => { await page.fill('#date', '2027-01-05'); assert.match(await page.innerText('#error'), /아직 오지 않은/); assert.equal(await page.isVisible('#drama'), false); });
+await scene('미래', {}, async page => { await page.fill('#date', '2027-01-05'); assert.match(await page.innerText('#error'), /아직 오지 않은/); assert.equal(await page.isVisible('#next'), false); });
 await scene('덜적음', { width: 1440 }, async page => {
   await page.fill('#date', ISSUED); await page.waitForSelector('.round');
   await page.focus('#date'); await page.keyboard.press('Backspace');

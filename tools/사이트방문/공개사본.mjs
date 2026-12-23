@@ -134,11 +134,11 @@ function 모의시험주입(코드, 문장들) {
   return 코드.slice(0, 자리) + 줄끝 + '  ' + 송신주입 + 코드.slice(자리);
 }
 
-// 만료일 확인: 빈 표시 함수 셋(markResult · markCalendar · markReserve)의 첫 줄에 제 행동 이름을 넘기는 송신 한 줄씩을 넣는다.
+// 만료일 확인: 빈 표시 함수 셋(markResult · markCalendar · markLevel)의 첫 줄에 제 행동 이름을 넘기는 송신 한 줄씩을 넣는다.
 // 표시 함수는 인자가 없고 몸이 비어 있어야 하며, 정한 함수의 맨 위 첫 문장 한 곳에서만 불려야 한다. 조건에 감싸이거나 다른 데서도
 // 부르거나 값을 넘기면 멈춘다(날짜가 송신 쪽으로 건너갈 길을 두지 않는다).
 const 만료확인표시 = [['markResult', 'showResult', 'topik_expiry_result'], ['markCalendar', 'saveCalendar', 'topik_expiry_calendar'],
-  ['markReserve', 'openReserve', 'topik_expiry_reserve']];
+  ['markLevel', 'openLevel', 'topik_expiry_level']];
 const 이름표시 = [['markSave', 'showCard', 'name_hangul_card_save'], ['markReserve', 'openReserve', 'name_hangul_to_reserve']];
 function 여러행동주입(코드, 문장들, 표시목록) {
   const 수정 = 표시목록.map(([표시, 부르는함수, 행동]) => {
@@ -171,7 +171,8 @@ function 유학자료검사(파일들) {
 // 몽골어 유학 쪽 일곱(/study-abroad/mn/…)은 tools/build-path-mn-pages.js가 짓고, 보내는 코드는 public/study-abroad/mn/assets/check-action.js다.
 export const 몽골어유학쪽 = Object.freeze(['/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/']);
 // /shift/ai-homework/(7일 AI 숙제)는 홈페이지 public/에 바로 있어 홈과 함께 싣고, 보내는 코드는 public/shift/ai-homework/core-action.mjs다.
-export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/', ...몽골어유학쪽, '/shift/ai-homework/']);
+// /level/(SYNK LEVEL 문)은 experiences/synk-level/tools/build-synk-level.mjs가 짓고, 보내는 코드는 experiences/synk-level/lib/level-action.mjs다.
+export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/', ...몽골어유학쪽, '/shift/ai-homework/', '/level/']);
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)
@@ -280,7 +281,9 @@ export const 화면규칙 = new Map([
   [만료확인, {
     이름: 'TOPIK 만료일 확인', 행동: 'topik_expiry_calendar', 방문필수: false,
     // 한 화면이 행동 여럿을 보내면 여기에 더 적는다. 송신 모듈은 이름을 받아 각각 처음 한 번만 보낸다. 대표로 세는 것은 위 「행동」 하나다.
-    보조행동: ['topik_expiry_result', 'topik_expiry_reserve'],
+    보조행동: ['topik_expiry_result', 'topik_expiry_level'],
+    // 이제 보내지 않지만 쌓인 기록과 아직 옛 화면을 연 브라우저의 줄을 읽으려고 허용 목록에는 남겨 두는 이름
+    지난행동: ['topik_expiry_reserve'],
     앱파일: 'app.mjs',
     필수파일: ['index.html', 'app.mjs', 'core.mjs', 'engine.mjs', 'i18n.mjs', 'ics.mjs', 'style.css', 'topik-calendar.json',
       'fonts/InterTight-Variable.woff2', 'fonts/InterTight-OFL.txt'],

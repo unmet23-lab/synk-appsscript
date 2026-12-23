@@ -484,9 +484,9 @@ test('화면 등록표는 허브 네 쪽, 유학 안내 홈 두 쪽과 따로 �
   const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
   // WORLD는 제 공개 빌드가 싣는다(송신 시험은 tests/world-core-action.test.mjs)
   assert.deepEqual([...따로싣는화면], ['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/',
-    '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/']);
+    '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/', '/level/']);
   assert.deepEqual([...화면규칙.keys(), ...허브들, ...유학홈, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
-  for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동, ...(화면.보조행동 || [])], 쪽);
+  for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동, ...(화면.보조행동 || []), ...(화면.지난행동 || [])], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
   assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'share-card.mjs', 'style.css',
     'generated/study-data.mjs', 'generated/study-shape.mjs', 'assets/suit-study-check.woff2',
@@ -1325,7 +1325,7 @@ test('만료일 확인 사본은 빌드와 송신 세 줄 · 방문 모듈만 �
     if (!['app.mjs', 'index.html'].includes(파일)) assert.ok(fs.readFileSync(path.join(화면, 파일)).equals(fs.readFileSync(path.join(원본, 파일))), 파일);
   }
   let 기대 = 원문('app.mjs');
-  for (const [표시, 행동] of [['markResult', 'topik_expiry_result'], ['markCalendar', 'topik_expiry_calendar'], ['markReserve', 'topik_expiry_reserve']]) {
+  for (const [표시, 행동] of [['markResult', 'topik_expiry_result'], ['markCalendar', 'topik_expiry_calendar'], ['markLevel', 'topik_expiry_level']]) {
     기대 = 기대.replace('function ' + 표시 + '() {', 머리 => 머리 + 만료송신(행동));
   }
   assert.equal(받아('app.mjs'), 기대);
@@ -1334,8 +1334,8 @@ test('만료일 확인 사본은 빌드와 송신 세 줄 · 방문 모듈만 �
   assert.throws(() => 화면앱(만료확인, 받아('app.mjs')), /이미/);
   // 부르는 자리가 옮겨지거나, 값을 넘기거나, 다른 데서도 부르면 멈춘다
   for (const [앞, 뒤] of [['  markResult();\n', '  if (a) markResult();\n'], ['  markCalendar();\n  render();\n', '  render();\n  markCalendar();\n'],
-    ['  markReserve();\n', '  markReserve(input.value);\n'], ['function markResult() {', 'function markResult(day) {'],
-    ['function markReserve() {\n', 'function markReserve() {\n  read();\n'], ['function showIdle() {\n', 'function showIdle() {\n  markResult();\n']]) {
+    ['  markLevel();\n', '  markLevel(input.value);\n'], ['function markResult() {', 'function markResult(day) {'],
+    ['function markLevel() {\n', 'function markLevel() {\n  read();\n'], ['function showIdle() {\n', 'function showIdle() {\n  markResult();\n']]) {
     // Windows 작업본은 CRLF로 꺼내므로 바꿀 자리를 LF 꼴로 맞춰 찾는다
     const 바탕 = 원문('app.mjs').replace(/\r\n/g, '\n'), 수정 = 바탕.replace(앞, () => 뒤);
     assert.notEqual(수정, 바탕, 앞);
@@ -1355,7 +1355,7 @@ test('만료일 확인 송신은 행동마다 처음 한 번만, 정한 세 칸�
   const 몸들 = [];
   t.mock.method(globalThis, 'fetch', async (_, o) => { 몸들.push(JSON.parse(o.body.get('entry.test'))); });
   const { sendCoreAction } = await import(pathToFileURL(실행));
-  const 차례 = ['topik_expiry_result', 'topik_expiry_calendar', 'topik_expiry_reserve'];
+  const 차례 = ['topik_expiry_result', 'topik_expiry_calendar', 'topik_expiry_level'];
   for (const 이름 of [...차례, ...차례, '2025-08-20', undefined, 'path_study_check_copy']) await sendCoreAction(이름);
   assert.deepEqual(몸들, 차례.map(행동 => ({ 판: 'action-v1', 쪽: 만료확인, 행동 })));
 });

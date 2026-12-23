@@ -18,6 +18,7 @@ const 핵심행동목록 = require('./핵심행동목록.json');
 const 대표행동 = Object.freeze({
   '/study-abroad/topik-expiry/': 'topik_expiry_calendar',
   '/korean/name/': 'name_hangul_card_save',
+  '/level/': 'level_seat',
 });
 
 const 하루 = 24 * 60 * 60 * 1000;
