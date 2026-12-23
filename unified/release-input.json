@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "buildId": "20261222.11",
-  "version": "0.6.26",
-  "releaseId": "platform-preview-0.6.26",
+  "buildId": "20261223.1",
+  "version": "0.6.27",
+  "releaseId": "platform-preview-0.6.27",
   "electronVersion": "44.10.0",
-  "sourceHash": "d98bc4675b0f28455137a826342ac5380c8d085e8781fe1edf13a1644c5251fd",
+  "sourceHash": "83d56dd3c9593691777848df2a790ebf6767ebaf77461c44457646d69de73df0",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -3222,8 +3222,8 @@
     },
     {
       "path": "src/main.cjs",
-      "bytes": 254595,
-      "sha256": "698e95a9d152506e78f8381867bbdcd0205f70ce4269be30e399b8c3fad4502e"
+      "bytes": 254851,
+      "sha256": "cf2892ee588830d150003d762b5c6dcabab1df4cd07d0ea1c4f91511625254eb"
     },
     {
       "path": "src/messenger-teacher.cjs",

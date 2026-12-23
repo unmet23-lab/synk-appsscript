@@ -56,8 +56,9 @@ const {createUpdateRecovery}=require('./platform-update-recovery.cjs');
 const {yieldToUpdatingInstaller}=require('./platform-update-marker.cjs');
 const createSiteVisits=(...args)=>require('./site-visits.cjs').createSiteVisits(...args);
 const siteVisitsWithOutcomes=(...args)=>require('./site-visit-outcomes.cjs').siteVisitsWithOutcomes(...args);
-const {createSnsHealth}=require('./sns-health.cjs');
-const {createRsiHealth,sameLoginCall:rsiSameLoginCall}=require('./rsi-health.cjs');
+const createSnsHealth=(...args)=>require('./sns-health.cjs').createSnsHealth(...args);
+const createRsiHealth=(...args)=>require('./rsi-health.cjs').createRsiHealth(...args);
+const rsiSameLoginCall=(...args)=>require('./rsi-health.cjs').sameLoginCall(...args);
 const createSolioBackup=(...args)=>require('./solio-backup.cjs').createSolioBackup(...args);
 // 업무 백업 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md): 방 안의 엔진 화면 자리, synk-solio: 주소, 원격 디버깅 거절
 const createWorkbackupDoor=(...args)=>require('./workbackup-view.cjs').createWorkbackupDoor(...args);
@@ -72,12 +73,13 @@ const createCardReconciliation=(...args)=>require('./card-reconciliation-service
 const createEstimateWindow=(...args)=>require('./estimate-window.cjs').createEstimateWindow(...args);
 const createCalmWindow=(...args)=>require('./calm-window.cjs').createCalmWindow(...args);
 const {createLocalServerGate}=require('./local-server-owner.cjs');
-const {createOffice,loadOfficeModel}=require('./office.cjs');
+const createOffice=(...args)=>require('./office.cjs').createOffice(...args);
+const loadOfficeModel=(...args)=>require('./office.cjs').loadOfficeModel(...args);
 const officeTasksEnabled=(...args)=>require('./office-task-runtime.cjs').enabled(...args),createTaskRuntime=(...args)=>require('./office-task-runtime.cjs').createTaskRuntime(...args);
 const createMarketDemandReader=(...args)=>require('./office-market-demand-reader.cjs').createMarketDemandReader(...args);
 const createSolioBizplan=(...args)=>require('./solio-bizplan.cjs').createSolioBizplan(...args);
 const createSolioFeedback=(...args)=>require('./solio-feedback.cjs').createSolioFeedback(...args);
-const {createSolioBooks}=require('./solio-books.cjs');
+const createSolioBooks=(...args)=>require('./solio-books.cjs').createSolioBooks(...args);
 const createDesignCatalog=(...args)=>require('./solio-design-catalog.cjs').createDesignCatalog(...args);
 const createSolioCommunity=(...args)=>require('./solio-community.cjs').createSolioCommunity(...args);
 const createSolioCommunityDiagnose=(...args)=>require('./solio-community-diagnose.cjs').createSolioCommunityDiagnose(...args);
