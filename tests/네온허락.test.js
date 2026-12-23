@@ -109,7 +109,7 @@ async function 회차(차례들, { 거절 = [], account = { 까닭: '시험' }, 
     const code = await run({ prompt: '처음 지시', cwd: 방, budget, account, recheck, receive: async (o) => {
       const n = 보냄.length;
       const 값 = (이름) => o.args[o.args.indexOf(이름) + 1];
-      보냄.push({ mode: 값('--mode'), 설정: JSON.parse(값('--settings')), 대화: o.args.includes('--conversation') ? 값('--conversation') : null, 글: JSON.parse(o.input).message.content, 기록: 값('--log-file') });
+      보냄.push({ mode: 값('--mode'), 설정: JSON.parse(값('--settings')), 대화: o.args.includes('--conversation') ? 값('--conversation') : null, 글: JSON.parse(o.input).message.content, 기록: 값('--log-file'), env: o.env });
       fs.writeFileSync(값('--log-file'), 거절.includes(n) ? 'Print mode: soft-denying tool confirmation "Bash" at step 3' : '');
       return { init: { model: 'gemini-4-neon-high', cwd: 방 }, result: { status: 'SUCCESS', conversation_id: ID, num_turns: n + 1, response: 차례들[n] }, 닫기: async () => {} };
     } });
@@ -156,6 +156,8 @@ test('고른 뒤 로그인 파일이 바뀌면 같은 계정인지 다시 보고
     let 봄 = 0;
     const 됨 = await 회차(['SYNK_RESULT=done'], { account: { 집, 까닭: '시험', 확인토큰: '옛표' }, recheck: () => ({ 확인: ++봄 === 2 }) });
     assert.deepEqual([됨.code, 됨.보냄.length, 봄, 지움], [0, 1, 2, 0]);
+    assert.deepEqual([됨.보냄[0].env.USERPROFILE, 됨.보냄[0].env.HOME, 됨.보냄[0].env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE], [집, 집, '1']);
+    assert.match(됨.보냄[0].env.NODE_OPTIONS, /원래홈\.js/);
     const 안됨 = await 회차(['SYNK_RESULT=done'], { account: { 집, 까닭: '시험', 확인토큰: '옛표' }, recheck: () => ({ 확인: false }) });
     assert.deepEqual([안됨.code, 안됨.보냄.length, 지움], [3, 0, 1]);
     // 확인하는 사이 파일이 또 바뀌면 바뀐 것을 다시 확인한 뒤에만 보낸다
@@ -180,6 +182,37 @@ test('고른 뒤 로그인 파일이 바뀌면 같은 계정인지 다시 보고
     const 그대로 = await 회차(['SYNK_RESULT=done'], { account: { 집, 까닭: '시험', 확인토큰: '새표' }, recheck: () => { throw new Error('다시 볼 일이 없다'); } });
     assert.equal(그대로.code, 0);
   } finally { Object.assign(accounts, 원래); fs.rmSync(집, { recursive: true, force: true }); }
+});
+
+test('계정 폴더 로그인은 agy만 쓰고, 회차가 부른 git과 우리 도구는 원래 홈을 쓴다', () => {
+  const { 씌우기 } = require('../tools/클로드예약/lib/원래홈.js');
+  const { spawnSync } = require('node:child_process');
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '네온 홈-'));
+  const [홈, 집, 시험홈] = ['사용자', '계정', '시험'].map((이름) => path.join(방, 이름));
+  for (const 폴더 of [홈, 집, 시험홈]) fs.mkdirSync(폴더);
+  fs.writeFileSync(path.join(홈, '.gitconfig'), '[user]\n\tname = 원래 이름\n');
+  const 바탕 = Object.fromEntries(Object.entries(process.env).filter(([이름]) => !/^(?:HOME|USERPROFILE|NODE_OPTIONS|GIT_.*|AGY_.*)$/i.test(이름)));
+  // 도구가 본 홈, 도구가 띄운 프로그램이 받은 홈, 남은 흔적
+  const 도구 = `const 본것 = () => [require('os').homedir(), process.env.HOME ?? null];
+    const 손자 = require('child_process').spawnSync(process.execPath, ['-p', 'JSON.stringify([require("os").homedir(), process.env.HOME ?? null])'], { encoding: 'utf8' });
+    console.log(JSON.stringify([본것(), JSON.parse(손자.stdout), Object.keys(process.env).filter((k) => /^(?:NODE_OPTIONS|GIT_|AGY_|SYNK_NEON)/.test(k))]));`;
+  const 돌림 = (env) => { const r = spawnSync(process.execPath, ['-e', 도구], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+  try {
+    const 원래 = { ...바탕, USERPROFILE: 홈, HOME: 홈 };
+    const 계정환경 = require('../desktop/src/agy-file-login.cjs').fileEnv(집);
+    const env = 씌우기(원래, 계정환경);
+    assert.deepEqual([env.USERPROFILE, env.HOME], [집, 집]);
+    assert.deepEqual(돌림(env), [[홈, 홈], [홈, 홈], []]);
+    assert.equal(spawnSync('git', ['config', '--global', 'user.name'], { env, encoding: 'utf8' }).stdout.trim(), '원래 이름');
+    assert.ok(env.GIT_SSH_COMMAND.includes(슬래시(path.join(홈, '.ssh', 'known_hosts'))));
+    // 시험이 일부러 준 홈은 사용자 홈으로 되돌리지 않는다
+    assert.deepEqual(돌림({ ...env, USERPROFILE: 시험홈, HOME: 시험홈 }).slice(0, 2), [[시험홈, 시험홈], [시험홈, 시험홈]]);
+    // 원래 없던 HOME은 남기지 않고, 원래 있던 옵션은 살린다
+    const 없던 = 씌우기({ ...바탕, USERPROFILE: 홈, NODE_OPTIONS: '--no-warnings' }, 계정환경);
+    if (process.platform === 'win32') assert.deepEqual(돌림(없던), [[홈, null], [홈, null], ['NODE_OPTIONS']]);
+    // 이 PC의 기본 로그인은 홈을 바꾸지 않으니 아무것도 더하지 않는다
+    assert.deepEqual(씌우기(원래, {}), 원래);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
 });
 
 test('도구를 부를 수 있는 사본은 예약 코드가 든 사본과 그 작업 사본의 공용 작업본이다', () => {

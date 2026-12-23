@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const api = require('../../lib/제미나이구독호출.js');
 const accounts = require('../../lib/agy계정.js');
 const 허락 = require('./네온허락.js');
+const 원래홈 = require('./원래홈.js');
 
 // 허락을 물어야 하는 명령은 사람이 없어 저절로 거절되고, agy가 그 자리에서 빈 답으로 차례를 끝낸다. 그때 같은 대화에서 남은 일을 잇는 횟수.
 const 이어감최대 = 10;
@@ -85,7 +86,7 @@ async function run({ prompt, cwd, budget, account, receive = api.agy받기, rech
           ? '이전 차례의 작업은 중단됐다. 도구 사용, 작업 재개, 전송, 게시, 수정은 모두 금지한다. 이 대화에 이미 남아 있는 증거만으로 완료한 일과 미완료를 한 줄로 요약하라. 원래 지시를 모두 마쳤다는 증거가 있을 때만 마지막 줄에 SYNK_RESULT=done을 쓰고, 불명확하거나 할 일이 남았으면 SYNK_RESULT=blocked로 끝내라.'
           : prompt;
         let next = null;
-        const res = await receive({ args, cwd, 제한Ms: remaining, env: subscriptionEnv({ ...process.env, ...accounts.환경(account) }),
+        const res = await receive({ args, cwd, 제한Ms: remaining, env: 원래홈.씌우기(subscriptionEnv(process.env), accounts.환경(account)),
           input: JSON.stringify({ event: 'user', message: { content } }) + '\n' });
         try {
           if (res.init?.model !== selectedModel || !accounts.계정맞음(account, account.집 ? accounts.로그계정(log) : null)) return 1;
