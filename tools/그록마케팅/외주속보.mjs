@@ -10,9 +10,10 @@ import shared from '../lib/공용작업본.js';
 import {seoul,key,DAY} from './선별.mjs';
 import {plans} from './기획대조.mjs';
 import {monthlyNote,salesRank} from './월간손익.mjs';
+import {receive} from './서버목록받기.mjs';
 import {watch} from './대행사추적.mjs';
-import {plain,boardLinks} from './영상게시판.mjs';
-import {specialist,hints,stable} from './전문게시판.mjs';
+import {discover} from './공개외주목록.mjs';
+export {discover,closing} from './공개외주목록.mjs';
 import {recent} from './반복발주.mjs';
 import {scout} from './발주탐색.mjs';
 import {collectDirect} from './직접광고주.mjs';
@@ -27,44 +28,6 @@ export function save(file,data){
   fs.writeFileSync(tmp,data,{flag:'wx',mode:0o600});
   fs.renameSync(tmp,file);
 }
-export function closing(headline,day){
-  if(/오늘 마감|D-DAY/i.test(headline))return day;
-  const iso=headline.match(/(20\d\d-\d\d-\d\d)\s*(?:모집\s*)?마감/)?.[1];
-  if(iso)return iso;
-  const md=headline.match(/(\d{1,2})\/(\d{1,2})\s*모집 마감/);
-  if(!md)return '';
-  const year=Number(day.slice(0,4))+Number(day.slice(5,7)==='12'&&Number(md[1])===1);
-  return year+'-'+md[1].padStart(2,'0')+'-'+md[2].padStart(2,'0');
-}
-async function projectList(read,errors){
-  const site='https://www.wishket.com/project/';
-  try{
-    const r=await read(site,{전체시한:10000,시한:7500});
-    if(r?.됨&&r.끝주소===site&&r.형식?.includes('html')){
-      const rows=[];
-      for(const m of r.글.matchAll(/project-link" href="(https:\/\/project\.wishket\.com\/project\/\d+\/)">([\s\S]*?)<\/a>/g)){
-        const title=plain(m[2]);
-        if(!/(영상|숏폼|쇼츠|릴스|모션그래픽)/.test(title)||/개발|솔루션|앱 구축|플랫폼 구축|시스템/.test(title))continue;
-        rows.push({url:m[1],stamp:key(stable(title)),score:5,explore:true,closed:false,...hints(title,'','','')});
-      }
-      return rows;
-    }
-  }catch{}
-  errors.push('위시켓 공개 목록 미확인');return [];
-}
-export async function discover(read,day,history,errors){
-  const [specific,normal,projects]=await Promise.all([
-    specialist(read,day,history,errors,true),boardLinks(read,new Set(),errors,false,true),projectList(read,errors)
-  ]);
-  const unique=new Map();
-  for(const {url,headline,priority,closed} of normal){
-    const due=closing(headline,day);
-    const cue=hints(headline,'',day,due);
-    unique.set(url,{url,stamp:key(stable(headline)),score:priority+cue.bonus+Number(/(?:[3-9]\d|\d{3,})만\s*~\s*\d+만원/.test(headline))*5,closed,...cue});
-  }
-  for(const item of [...specific,...projects])unique.set(item.url,item);
-  return [...unique.values()];
-}
 const time=ms=>new Date(ms+9*3600000).toISOString().slice(0,16).replace('T',' ');
 export function select(items,book,previous,history,handled,now,spent){
   const hour=hourOf(now);
@@ -77,7 +40,7 @@ export function select(items,book,previous,history,handled,now,spent){
     const known=history.find(r=>r.url===item.url);
     const same=!!old&&old.stamp===item.stamp&&old.closed===!!item.closed;
     const update=old?!same:!!known?.stamp&&known.stamp!==item.stamp;
-    const first=old?.first??now;
+    const first=old?.first??Math.min(item.serverAt||now,now);
     const updated=update?now:old?.updated??first;
     const linked=book.changes[id]||previous?.changes[id];
     const main=!book.changes[id]&&(book.charges.some(x=>x.id===id&&x.kind==='기본')||known?.main);
@@ -134,6 +97,7 @@ export function summaryText(book){
     '목록 후보 '+s.found+'건 중 처음 본 공고 '+s.fresh+'건, 변경 '+s.changed+'건. 이번 상세 대조 '+s.checked+'건, 오늘 누적 '+s.spent+'건.',
     '마감일만 있는 내일 공고는 긴급 확인용입니다. 정확한 시각과 접수 상태를 다시 확인합니다.',
     ...s.errors,'','[수주 진행 목록](./수주목록.md)',''];
+  if(book.server?.hours)out.push('서버 최근 24시간 중 전체 목록을 읽은 시간대 '+book.server.hours.length+'개, 부분 확인 '+book.server.partial.length+'개. PC 목록에서 빠져 재검토한 주소 '+book.server.added+'개.','');
   if(book.tracked!=null)out.push('[대행사 추적](./대행사추적.md)  그록 검색 대상 '+book.tracked+'곳. 개별 확인 건수와 다릅니다.','');
   const manual=Object.values(book.changes).filter(v=>v.manual);
   const queue=(s.queue||[]).filter(q=>!book.changes[key(q.url)]?.manual);
@@ -220,6 +184,13 @@ export async function scan({dir,root,repo,scheduled=false,now=Date.now(),read=pa
       .catch(()=>{errors.push('대행사 추적 장부 확인');return null;}):null;
     const items=await listing(read,day,history,errors);
     const data=await tracking;
+    if(scheduled&&monitor===true&&listing===discover){
+      try{
+        const report=await receive(items,now);
+        book.server={at:now,...report};
+        if(report.invalid||!report.hours.length)errors.push('서버 목록 일부 미확인');
+      }catch{book.server={at:now,failed:true};errors.push('서버 외주 목록 미수신, PC 조사 유지');}
+    }
     if(data){
       const map=new Map(items.map(x=>[x.url,x]));
       for(const g of data.groups)for(const h of g.found){
