@@ -96,7 +96,7 @@ if (IS_MAIN) {
 
   const put = (rel, data) => { const p = path.join(OUT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, data); };
   const peekData = json(path.join(KO, 'peek.json'));
-  const pics = [...(YEAR ? [YEAR.pic.wide, YEAR.pic.tall] : ['hero-wide.webp', 'hero-tall.webp']), 'synk-master-dark.svg', ...peekData.spreads.flat().map((p) => `pages/${p}.webp`), ...Object.values(peekData.pages).flatMap((p) => p.blocks.filter((b) => b.t === 'fig').map((b) => b.src))];
+  const pics = [...(YEAR ? [YEAR.pic.wide, YEAR.pic.tall] : ['hero-wide.webp', 'hero-tall.webp']), 'synk-master-dark.svg', 'try-cake.webp', ...peekData.spreads.flat().map((p) => `pages/${p}.webp`), ...Object.values(peekData.pages).flatMap((p) => p.blocks.filter((b) => b.t === 'fig').map((b) => b.src))];
   for (const f of pics) put(f, fs.readFileSync(path.join(KO, f)));
   put('book-ko.mjs', fs.readFileSync(path.join(KO, 'book-ko.mjs')));
 

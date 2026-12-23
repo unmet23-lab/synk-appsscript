@@ -290,6 +290,39 @@ h2{font:700 clamp(32px,3.75vw,54px)/1.16 var(--kr);letter-spacing:-.05em;text-wr
 /* 휴대폰 아래 띠: 첫 화면 단추가 지나간 뒤부터 구성표가 보이기 전까지 */
 .bar{display:none}
 
+/* 책 판매 쪽 끝의 한 구역. 왼쪽 흰 면은 책의 제목과 단추를 그대로 쓰고, 오른쪽 검은 면은 손님 문의 한 줄이 답장이 되는 모습이다 */
+.try{display:grid;grid-template-columns:1fr 1fr;min-height:min(100vh,49vw,740px);min-height:min(100svh,49vw,740px);background:var(--wh);color:var(--bk)}
+.try-w{display:flex;flex-direction:column;min-width:0;padding:clamp(52px,6vw,96px) clamp(28px,4vw,64px) clamp(40px,4.4vw,64px) max(var(--pad),calc(100% - 656px))}
+.try h2{font-size:clamp(34px,4.5vw,68px);font-weight:300;letter-spacing:-.06em}
+.try h2 span,.try h2 b{display:block}
+.try h2 b{font-weight:800;white-space:nowrap}
+.try .lead{margin:28px 0 48px;max-width:30em}
+.try .lead span{display:block;text-wrap:balance}
+.try .btn{margin-top:auto;width:100%;justify-content:space-between;min-height:clamp(72px,6.4vw,100px);padding:0 clamp(24px,2.2vw,34px);font-size:clamp(20px,2.1vw,32px);font-weight:800;letter-spacing:-.05em}
+.try .btn::after{content:'';width:.42em;height:.42em;border:solid currentColor;border-width:.09em .09em 0 0;transform:rotate(45deg);margin-right:.2em}
+.try-k{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:clamp(30px,3.4vw,54px);min-width:0;overflow:hidden;background:#0a0a0a;color:#fff;padding:clamp(52px,6vw,96px) max(clamp(28px,3.4vw,48px),calc(100% - 656px)) clamp(40px,4.4vw,64px) clamp(28px,3.4vw,48px)}
+.try-k small{display:block;margin-bottom:.7em;font-size:clamp(15px,1.2vw,17px);font-weight:800;letter-spacing:-.02em;line-height:1.5}
+.try-k span span{display:block;font-size:clamp(18px,2.1vw,32px);font-weight:300;letter-spacing:-.05em;line-height:1.36}
+.try-k span span b{font-weight:800}
+/* 손님이 물어본 케이크 */
+.try-in{position:relative;display:block;padding-bottom:clamp(30px,3.2vw,50px);border-bottom:1px solid rgba(255,255,255,.28)}
+.try-in img{position:absolute;right:0;bottom:clamp(20px,2.1vw,34px);width:min(12.6vw,190px);height:auto}
+.try-out{display:block}
+.try-go{position:absolute;inset:0}
+.try-won{display:block;margin:0 0 0 -.05em;font:800 min(10.4vw,154px)/1.2 var(--kr);letter-spacing:-.06em;white-space:nowrap}
+@media (max-width:900px){
+  .try{grid-template-columns:1fr;min-height:0}
+  .try-w{padding:64px var(--pad) 40px}
+  .try h2{font-size:clamp(32px,9.4vw,72px)}
+  .try .lead{margin:20px 0 28px}
+  .try .btn{min-height:76px;font-size:min(5.8vw,30px)}
+  .try-k{padding:38px var(--pad) 40px;gap:30px}
+  .try-k span span{font-size:min(5.4vw,36px)}
+  .try-in{padding-bottom:28px}
+  .try-in img{bottom:18px;width:min(24vw,150px)}
+  .try-won{font-size:min(19.6vw,170px)}
+}
+
 /* 결제 시트는 검은 판 위에 있어 제 색을 따로 쥔다 */
 .sheet,.sheet-scrim{--void:#0b0b0b;--step:#0a0a0a;--paper:#fff;--coral:#fed027;--err:#f87171;--soft:rgba(255,255,255,.72);--hair:rgba(255,255,255,.14);--hair2:rgba(255,255,255,.26);--tile:#2c2c30;--tile-hover:#4a4a50;--tile-on:#161618;--sans:var(--kr);color-scheme:dark}
 .sheet{color:#fff;letter-spacing:0}

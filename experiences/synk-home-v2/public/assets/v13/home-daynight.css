@@ -131,8 +131,8 @@ video[data-src].on{opacity:1}
 }
 
 /* 키보드로 고른 큰 칸은 안쪽 테로 알린다. 밝은 장면과 어두운 장면 어디서나 보이게 두 겹이다 */
-.half:focus-visible,.film:focus-visible,.office:focus-visible,.stop:focus-visible,.pals:focus-visible,.end>a:focus-visible{outline:0}
-.half:focus-visible::before,.film:focus-visible::before,.office:focus-visible::before,.stop:focus-visible::before,.pals:focus-visible::before,.end>a:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
+.half:focus-visible,.film:focus-visible,.office:focus-visible,.stop:focus-visible,.pals:focus-visible,.end>a:focus-visible,.pair>a:focus-visible{outline:0}
+.half:focus-visible::before,.film:focus-visible::before,.office:focus-visible::before,.stop:focus-visible::before,.pals:focus-visible::before,.end>a:focus-visible::before,.pair>a:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
 .end>a{position:relative}
 
 /* 소리와 함께 전체를 보는 창 */
@@ -268,5 +268,20 @@ video[data-src].on{opacity:1}
 @media (max-width:340px){
   .top .what,.top .lang{font-size:12.5px}
   .top .lang{gap:10px}
+}
+/* 홈 끝 화면의 강의 칸 아래에 책 한 칸. 두 링크가 저마다 흑백으로 뒤집힌다 */
+.end .pair{padding:0;gap:0}
+.pair .service{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:26px;padding:30px var(--pad) 26px}
+.pair .bk{flex:none;display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:min(9.4vw,17vh);min-height:min(9.4vw,17svh);padding:14px var(--pad);border-top:1px solid #0a0a0a;font-size:17px;letter-spacing:-.02em;line-height:1.5}
+.pair .bk b{font-size:min(2.5vw,44px);font-weight:800;letter-spacing:-.055em;line-height:1.25;white-space:nowrap}
+.pair a{position:relative;transition:background .25s,color .25s}
+.pair a:focus-visible{outline:0;background:#0a0a0a;color:#fff}
+@media (hover:hover){.pair a:hover{background:#0a0a0a;color:#fff}}
+@media (max-width:1180px) and (orientation:landscape){.pair .bk{font-size:15px}}
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  .end .pair{padding:0;gap:0}
+  .pair .service{padding:26px var(--pad) 24px;gap:54px}
+  .pair .bk{padding:20px var(--pad) 22px;min-height:0;font-size:15px}
+  .pair .bk b{font-size:min(6.3vw,48px)}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none !important;animation:none !important}}

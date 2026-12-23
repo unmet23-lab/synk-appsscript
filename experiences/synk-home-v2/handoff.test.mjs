@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { UI as BOOK, PLANS as BOOK_PLANS } from '../synk-ai-book/src/ko/text.mjs';
 
 const HERE = import.meta.dirname;
 const ROOT = path.resolve(HERE, '../..');
@@ -579,13 +580,16 @@ test('홈 끝에서 광고 제작과 AI 강의로 이동하고 메뉴에서 두 
     const menu = home.match(/<nav id="gnb"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
     assert.deepEqual(links(menu).slice(0, 3), ['entertainment/', 'shift/', 'founder/'].map((r) => base + r));
     const end = home.match(/<footer class="end">[\s\S]*?<\/footer>/)?.[0] || '';
-    const services = [...end.matchAll(/<a class="[kw] service"[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    const services = [...end.matchAll(/<a class="(?:[kw] )?service"[\s\S]*?<\/a>/g)].map((m) => m[0]);
     assert.deepEqual(services.flatMap(links), ['studio/', 'ai/'].map((r) => base + r));
     const names = base === '/' ? [/^광고 제작$/, /^AI 활용 강의$/] : [/^Ad Production$/, /^AI Training$/];
     services.forEach((a, i) => {
       assert.match(a.match(/<h2 class="big">([^<]+)/)?.[1] || '', names[i]);
       assert.match(a, /<p class="fact">\s*[^<\s]/);
     });
+    // 한국어 홈의 강의 칸 아래에는 책 한 칸이 있고, 이름과 값은 책 판매 쪽과 같다. 영어 홈에는 없다
+    const book = [...end.matchAll(/<a class="bk" href="([^"]+)"><b>([^<]+)<\/b><span>([^<]+)<\/span><\/a>/g)].map((m) => m.slice(1));
+    assert.deepEqual(book, base === '/' ? [['/ai/book/', BOOK.bookTitle.replace('&', '&amp;'), `전자책 ${BOOK_PLANS[0].price.toLocaleString('ko-KR')}원, 1년간 매주 새 글`]] : []);
     // 문의는 메일 주소와 양식으로 바로 이어진다
     assert.ok(links(end).includes('mailto:hello@synk.im'));
     assert.ok(links(end).some((href) => href.startsWith('https://docs.google.com/forms/')));

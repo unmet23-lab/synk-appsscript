@@ -287,6 +287,26 @@ function buyYear(T, UI, route, plans) {
 </section>`;
 }
 
+/* ---------- 솔리오 먼저 써 보기 ---------- */
+/** 값을 다 본 뒤에 두는 마지막 칸. 손님 문의 한 줄이 답장이 되는 모습을 보이고 웹 체험으로 보낸다. */
+function trySolio(T, asset) {
+  const href = '/shift/solio/?from=book#solio-quote';
+  const [askName, ask1, ask2] = T.try_ask, [outName, hello, item, option, sum, won43, next] = T.try_out;
+  return `
+<section class="try" id="try-solio" aria-labelledby="try-h">
+  <div class="try-w">
+    <h2 id="try-h"><span>${esc(T.try_title[0])}</span> <b>${esc(T.try_title[1])}</b></h2>
+    <p class="lead">${T.try_lead.map((x) => `<span>${esc(x).replace('내 가게', '내\u00a0가게')}</span>`).join(' ')}</p>
+    <a class="btn" href="${href}">${esc(T.try_btn)}</a>
+  </div>
+  <div class="try-k">
+    <span class="try-in"><small>${esc(askName)}</small><span>${esc(ask1)}<br>${esc(ask2)}</span><img src="${asset('try-cake.webp')}" alt="" width="480" height="479" loading="lazy" decoding="async"></span>
+    <span class="try-out"><small>${esc(outName)}</small><span>${esc(hello)} <b>${esc(item)}</b>,<br><b>${esc(option)}</b> ${esc(sum)}</span><b class="try-won">${esc(won43)}</b><span>${esc(next)}</span></span>
+    <a class="try-go" href="${href}" tabindex="-1" aria-hidden="true"></a>
+  </div>
+</section>`;
+}
+
 /* ---------- 한 쪽 전체 ---------- */
 export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, tocData, notes, kitFiles, channels, asset, sheet, jsonld, title, description, YEAR = null, preview = false }) {
   const route = saleRoute(channels);
@@ -358,6 +378,7 @@ ${kit(T, UI, kitFiles)}
 </section>
 ${fit(T, route.first === 'direct' ? FAQ_DIRECT : {})}
 ${kind === 'year' ? buyYear(T, UI, route, PLANS) : buy(T, UI, route, PLANS)}
+${trySolio(T, asset)}
 </main>
 
 <footer class="foot dark">
