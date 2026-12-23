@@ -795,8 +795,15 @@ emotion.cmd`가 남아 있다.
 ### 남의 이미지·업스케일 Space는 GPU 몇 초에 왕복 몇 분이고, 공식 SeedVR2 Space는 깨져 있다
 - 증상: 10-18 같은 긴 캡션·시드 42·1024²로 잼. FLUX 3 Klein 공식 Space(`black-forest-labs/flux-3-image-klein`) 세 장이 할당량 22.9초(장당 GPU 6~8초)인데 왕복은 141~251초였다. Qwen-Image 2.1 Turbo(`hugging-apps/qwen-qwen-image-2-1-turbo`) 세 장은 11.2초(장당 3.7초)에 왕복 126~193초였다. SeedVR2 공식 Space(`ByteDance-Seed/SeedVR2-3B`)와 `Lennox9898/SeedVR2-3B`는 영상·그림 모두 `AppError RuntimeError`, 그림은 `Upsampler/seedvr2-3b`만 됐다(480×854 → 1072×1920, 왕복 61초). 실패한 호출도 할당량을 썼다(SeedVR2 넷에 21.6초).
 - 원인: 왕복의 대부분은 인기 Space 대기열과 우리 망(다른 세션 내려받기와 나눠 씀)이다. 공식 SeedVR2 Space는 2025-08판으로 flash-attn·apex 리눅스 바퀴를 실행 중에 깔아 쓰는데, ZeroGPU가 RTX Pro 6000 Blackwell(sm120)로 바뀐 뒤 맞지 않는 것으로 보인다(추정).
-- 고침: 남의 Space는 「GPU 몇 초 + 대기열」로 어림하고, 많이 돌릴 일은 복제하거나 로컬로. Qwen-Image Space의 `resolution`은 글자가 아니라 숫자(1024)다. 망이 붐빌 때는 `httpx_kwargs={"timeout": httpx.Timeout(600)}`을 준다. SeedVR2 영상은 지금 ZeroGPU 공개 Space로는 안 되니 로컬 ComfyUI 노드로 한다. 도구 `.tmp/bench-5090-local/image/zerogpu_image_bench.py`·`upscale/zerogpu_seedvr2_alt.py`.
+- 고침: 남의 Space는 「GPU 몇 초 + 대기열」로 어림하고, 많이 돌릴 일은 복제하거나 로컬로. Qwen-Image Space의 `resolution`은 글자가 아니라 숫자(1024)다. 망이 붐빌 때는 `httpx_kwargs={"timeout": httpx.Timeout(600)}`을 준다. SeedVR2 영상은 지금 ZeroGPU 공개 Space로는 안 되니 로컬 ComfyUI 노드로 한다. (12-23부터 영상은 우리 비공개 Space `q121235/synk-video-upscale`로도 된다. 바로 아래 절.) 도구 `.tmp/bench-5090-local/image/zerogpu_image_bench.py`·`upscale/zerogpu_seedvr2_alt.py`.
 - 다시 확인: `HfApi().get_space_runtime("ByteDance-Seed/SeedVR2-3B")`가 RUNNING이어도 그림 한 장을 넣어 RuntimeError인지 본다.
+
+### 구글 4K가 벽을 분홍으로 돌리고 펠트 얼굴에 실금을 그린다 — 색은 원본으로 되돌리고 얼굴은 서버 판으로 바꾼다 (2026-12-23 Claude)
+- 증상: LAB 됐어요의 Omni 1.2 Flash 장면 셋을 Flow에서 4K로 받아 원래 크기로 확대해 보니, 베이지 벽이 분홍으로 돌고 잔 색 얼룩이 꼈다. 점원 얼굴의 펠트 결은 지워지고 이마와 볼에 실핏줄이나 갈라진 금 같은 선이 새로 생겼다. 몽글만 크게 나오는 장면은 털이 앞뒤 장면보다 여섯 배쯤 날카로워 혼자 튀었다. 줄여 놓은 띠에서는 셋 다 잘 안 보인다. 앞서 나간 「어떻게 오셨어요」의 4K(`s1_c`, `s4_a`)에도 같은 금이 있다.
+- 원인: 구글이 키우면서 원본에 없는 고운 결과 색을 지어낸다.
+- 고침: 편 폴더의 `docs/마케팅/LAB_됐어요_mn_20261219/편집/색되돌리기.py`가 셋을 바로잡는다. ⑴ 색과 큰 밝기는 원본 720p의 것으로 되돌리고 구글 판에서는 고운 결만 가져온다(색 차이 0). ⑵ 원본 둘레가 가진 밝기 폭을 넘는 선은 누른다(넘침 6, 둘레 3). ⑶ 점원의 살결(얼굴, 목, 팔, 손)은 아래 서버 판으로 바꾼다. 선을 누르는 것만으로는 얼굴의 금이 남았다. 합친 판은 떨림을 결로 나눈 값도 0.083으로 원본(0.103)보다 적었다.
+- 4K를 못 받은 장면은 우리 비공개 Space `q121235/synk-video-upscale`에서 SeedVR2-3B로 1080×1920까지 키우고, `편집/서버판맞추기.py`로 원본의 굵은 결과 색에 맞춘다. SeedVR2를 그대로 쓰면 펠트의 굵은 결을 제멋대로 바꾼다. 45~95장짜리 장면 하나에 ZeroGPU 몫 61~194초(한 장에 2초쯤)가 들어, 하루 몫 2,400초로 장면 열여섯 개쯤까지 된다.
+- 다시 확인: 받은 4K는 사람 얼굴을 원래 크기로 잘라 원본 720p와 나란히 본다. 본편에 넣은 뒤에는 앞뒤 장면의 선명도를 재어 혼자 튀는 장면이 없는지 본다.
 
 ### FLUX 3 Klein·SeedVR2도 새 노트북 로컬이 기본이고, FLUX 공식 Space는 지시문을 늘 늘린다
 - 증상: 10-18 ZeroGPU FLUX 그림과 로컬 그림을 같은 지시문으로 견주려 했는데, Space가 돌려준 세 번째 값(모델이 본 캡션)이 우리 지시문이 아니라 230~260단어로 늘린 글이었다. `prompt_upsampling=False`를 줬는데도 그랬다.
