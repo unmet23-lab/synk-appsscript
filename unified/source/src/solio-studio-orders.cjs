@@ -71,7 +71,7 @@ function settings(ctx){
   return {hours,days,leadMinutes:hoursNeeded==null?null:hoursNeeded*60,limit:+(read('시간당 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0),
     dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0)};
 }
-function availability(ctx,orders,order){
+function availability(ctx,orders,order,suggest=true){
   const rules=settings(ctx), now=minute(ctx.today,ctx.nowHHmm);
   const booked=Object.entries(ctx.state).filter(([k,o])=>k.startsWith('order_')&&['reserved','paid','picked'].includes(o?.stage));
   for(const o of orders)if(o.id!==order.id&&o.confirmed)booked.push([o.id,o]);
@@ -91,7 +91,7 @@ function availability(ctx,orders,order){
     return capacity(booked,'',{...rules,date,time,count:order.count});
   }
   const reason=unavailable(order.date,order.time),options=[];
-  if(reason&&(rules.hours||windows.length)&&(order.leadMinutes!=null||rules.leadMinutes!=null)){
+  if(suggest&&reason&&(rules.hours||windows.length)&&(order.leadMinutes!=null||rules.leadMinutes!=null)){
     const start=minute(order.date,order.time);
     for(let i=1;i<=48&&options.length<3;i++)for(const delta of [i,-i]){
       const stamp=dateAt((start+delta*30)*60000),date=stamp.slice(0,10),time=stamp.slice(11,16);
@@ -186,4 +186,4 @@ function modify(ctx,store,action,v,now){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,availability,contact};
+module.exports={parse,preview,modify,proposals,catalog,availability,settings,contact};

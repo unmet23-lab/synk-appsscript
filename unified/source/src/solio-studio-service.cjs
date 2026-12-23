@@ -8,6 +8,7 @@ const {makeLink}=require('./solio-studio-confirm.cjs');
 const {error}=require('./solio-ops-files.cjs');
 const ledger=require('./solio-daily-ledger.cjs');
 const setup=require('./solio-daily-setup.cjs');
+const growth=require('./solio-daily-growth.cjs');
 const modules={ledger,setup,finance:require('./solio-daily-finance.cjs'),routine:require('./solio-daily-routine.cjs'),
   mobile:require('./solio-daily-mobile.cjs')};
 
@@ -38,7 +39,7 @@ function attach(ctx,doc,cards){
   }
 }
 function ensure(value,message){if(!value)throw Error(message);}
-async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile}){
+async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair}){
   const {cmd,value={}}=payload;
   const ctx=current.ctx,data=structuredClone(state(doc));
   const linked=!!doc.folder&&(!data.lessons.length||data.folder===doc.folder.stamp);
@@ -46,6 +47,14 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
   let changed=false;
   try{
     ensure(!current.unavailable,'업무 폴더를 다시 연결하고 자료를 확인하세요.');
+    if(cmd==='pair'){
+      const net=require('./solio-daily-pair.cjs');
+      if(value.op==='addresses')return {addresses:net.addresses()};
+      ensure(value.op==='start'&&pair,'연결 조건을 확인하세요.');
+      const order=data.orders.find(o=>o.id===value.id&&o.version===value.version);
+      await verify();guard();
+      return await pair.start({address:value.address,approved:value.approved,order,guard,revision:current.data.revision});
+    }
     if(cmd==='capture'){
       const text=await readCapture(value.image,ctx.signal);
       guard();
@@ -55,10 +64,12 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
     if(cmd==='parse')return orders.parse(ctx,value.text);
     if(cmd==='preview')return orders.preview(ctx,data,value);
     if(cmd==='daily'){
-      ensure(Object.hasOwn(modules,value.section)&&typeof value.section==='string'&&
+      ensure((value.section==='growth'||Object.hasOwn(modules,value.section))&&typeof value.section==='string'&&
         typeof value.input?.op==='string','업무와 요청을 확인하세요.');
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
-      Object.assign(result,modules[value.section].modify(ctx,data,value.input,now));
+      if(value.section==='growth'&&value.input.op==='slots')return growth.slots(ctx,data,value.input.count);
+      const ticket=value.section==='mobile'&&value.input.ref?pair.match(value.input,current.data.revision):undefined;
+      Object.assign(result,(value.section==='growth'?growth:modules[value.section]).modify(ctx,data,value.input,now,ticket));
       if(['setup','mobile'].includes(value.section)&&value.input.op==='preview')return result;
       changed=true;
     }else if(cmd==='train'){
@@ -131,7 +142,12 @@ function view(ctx,doc,now=Date.now()){
   else if(!doc.folder)notice='사업 점검에서 업무 폴더를 연결하세요.';
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const daily=Object.fromEntries(Object.entries(modules).map(([k,m])=>[k,m.view(ctx,data,now)]));
+  daily.growth=growth.view(ctx,data,daily);
   daily.brief=ledger.briefing(daily);
+  const people=daily.growth.people;
+  const due=people.filter(c=>c.next&&c.next<=ctx.today);
+  if(due.length)daily.brief.push({text:'재주문 예상일이 된 고객 '+due.length+'명',label:'고객 확인',tab:12,section:'고객'});
+  if(people.some(c=>c.alerts.length))daily.brief.push({text:'거래가 줄거나 약속일이 지난 고객을 확인하세요.',label:'이탈 징후',tab:12,section:'고객'});
   return {daily,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.catalog(ctx),
     ...reports,report,options,training:lesson,notice};
 }
