@@ -8,12 +8,12 @@
 | --- | --- | --- |
 | 홈 끝 칸 | 공개했다 | `experiences/synk-home-v2/public/index.html`과 `en/index.html`, `assets/v13/home-daynight.css` |
 | 책 맨 끝 | 공개했다 | `experiences/synk-ai-book` 한국어 원고의 `#try-solio`. 단추는 `/shift/solio/?from=book#solio-quote`로 간다 |
-| 앱 첫날 | 코드를 올렸다. 다음 PC 판부터 쓸 수 있다 | `desktop/src/solio-launch.cjs`의 `solioQuote`, `desktop/renderer/orb-face.mjs`, `solio-today-list*.mjs` |
+| 앱 첫날 | 공개했다. PC 0.6.29(12월 23일)부터 쓸 수 있다 | `desktop/src/solio-launch.cjs`의 `solioQuote`, `desktop/renderer/orb-face.mjs`, `solio-today-list*.mjs` |
 | 솔리오 견적 체험과 맡기기 | 지어 두었다. 세 페이지 시안이 공개된 뒤에 넣는다 | `experiences/synk-home-v2/public/shift/solio/`의 `my-shop.mjs`, `my-shop.css`, `ask.mjs` |
 
 ## 솔리오 쪽에 넣을 때
 
-1. 앱의 새 판이 먼저 나가 있어야 한다. 0.6.28까지의 앱은 「PC 앱에서 이어 쓰기」를 누르면 창만 열고 값을 받지 못한다.
+1. 앱은 준비됐다. PC 0.6.29부터 「PC 앱에서 이어 쓰기」로 넘긴 값을 받는다. 0.6.28까지의 앱은 창만 열지만, 켜져 있으면 5분마다 새 판을 확인해 스스로 바뀐다.
 2. 공개된 솔리오 쪽을 바탕으로 두 구역을 넣는다. 표식 다섯 개 가운데 하나라도 없거나 두 번 나오면 짓지 않고 멈춘다.
 
    ```powershell
@@ -32,7 +32,7 @@
 
 8. 지금 공개된 옛 구역을 읽는 시험과 도구를 같은 커밋에서 새 구역에 맞춘다: `experiences/synk-home-v2/`의 `solio-consult.test.mjs`, `handoff.test.mjs`, `navigation.test.mjs`와 `tests/솔리오공방체험.test.js`, `tests/솔리오내상품견적.test.js`, `tests/solio-practice.test.mjs`, `tools/사이트방문/솔리오브라우저검증.mjs`.
 
-상담은 화면을 떠나지 않고 홈페이지 문의 폼으로 접수된다. 접수함은 「AI 업무 자동화」로 담고, 답장 초안은 `tools/문의답장/핵심.mjs`의 사실표에서 이 화면이 약속한 것을 읽는다. 화면의 값이나 약속을 바꾸면 사실표도 같은 커밋에서 고친다. `solio-ask.test.mjs`가 칸 이름, 동의 글, 사실표를 견준다. 집계 조각을 더하면 접수가 끝날 때 방문 집계가 문의 양식과 상담을 하루 한 번씩 센다.
+상담은 화면을 떠나지 않고 홈페이지 문의 폼으로 접수된다. 접수함은 「AI 업무 자동화」로 담고, 답장 초안은 `tools/문의답장/핵심.mjs`의 사실표에서 이 화면이 약속한 것을 읽는다. 화면의 값이나 약속을 바꾸면 사실표도 같은 커밋에서 고친다. `solio-ask.test.mjs`가 칸 이름과 동의 글을, `tests/솔리오상담접수.test.mjs`가 사실표를 견준다. 집계 조각을 더하면 접수가 끝날 때 방문 집계가 문의 양식과 상담을 하루 한 번씩 센다.
 
 ## 시안 보는 법
 
