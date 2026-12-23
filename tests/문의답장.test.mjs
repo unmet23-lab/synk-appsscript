@@ -5033,3 +5033,102 @@ test('18회차: 사전예약 등록은 질문이 있을 때만 답한다(초안 
   assert.equal(항목들(p).length, 1, '그 한 건만 승인함에 올린다');
   assert.equal(ws.기록.sends.length, 0);
 });
+// 1월 4일 판매 리허설(12-23, 12-24). 권리 요청을 거르는 판정은 그대로 두고, 시험 회차가 고르는 행과 답장에 주는 상품 사실만 고쳤다
+test('시험 회차는 그 기능 점검 행만 보고, 손님 회차는 같은 주소에 권리 요청이 있으면 예전처럼 사람이 맡는다', () => {
+  const 점검 = (id, message) => 행(id, { email: 'tester@example.com', message, classification: { category: 'test', label: '시험', isTest: true } });
+  const 두시험 = [점검('t8', '[SYNK 기능 점검 · 실제 문의 아님] 제 정보를 삭제해 주세요'), 점검('t9', '[SYNK 기능 점검 · 실제 문의 아님] 15초 광고는 얼마인가요?')];
+  assert.deepEqual(핵심.묶기(두시험, { 시험행: 't9' }).map((g) => g.rows.map((r) => r.id)), [['t9']]);
+  assert.deepEqual(핵심.묶기(두시험, { 시험행: 't8' }), []);
+  // 같은 주소에 손님의 권리 요청과 평범한 문의가 함께 있어도 시험 회차의 맥락(답할 문의, 다른 기록, 화면과 사실, 지켜볼 범위)에는 시험 글만 들어간다
+  const 섞임 = [...두시험, 행('c1', { email: 'tester@example.com', message: '제가 남긴 연락처를 삭제해 주세요', classification: { category: 'path', label: '유학', isTest: false } }), 행('c2', { email: 'tester@example.com', message: '솔리오 설치가 궁금해요', classification: { category: 'shift', label: '솔리오', isTest: false } })];
+  const [시험묶음] = 핵심.묶기(섞임, { 시험행: 't9' });
+  const 시험맥락 = 핵심.맥락만들기(시험묶음);
+  assert.deepEqual([시험맥락.답할문의.length, 시험맥락.같은주소의다른기록], [1, []]);
+  assert.match(시험맥락.답할문의[0].글, /15초 광고는 얼마인가요/);
+  assert.doesNotMatch(JSON.stringify(시험맥락), /삭제해 주세요|솔리오 설치가 궁금해요/);
+  assert.deepEqual(시험맥락.화면과사실, []);
+  assert.deepEqual(핵심.감시id(시험묶음), ['t9']);
+  // 같은 주소의 손님 글은 손님 회차에서도 권리 요청 때문에 나가지 않는다
+  assert.deepEqual(핵심.묶기(섞임), []);
+  // 손님 회차에서는 한 주소의 어느 글이든 권리 요청으로 보이면 그 주소 전체를 자동 초안에서 뺀다
+  const 손님 = (id, message) => 행(id, { email: 'buyer@example.com', message, classification: { category: 'pulse', label: '제작·작품 이용', isTest: false } });
+  assert.equal(핵심.묶기([손님('b1', '15초 광고는 얼마인가요?')]).length, 1);
+  assert.deepEqual(핵심.묶기([손님('b1', '15초 광고는 얼마인가요?'), 손님('b2', '제가 남긴 연락처를 삭제해 주세요')]), []);
+  // 시험 회차에 손님 문의 id를 넣으면 고르지 않는다
+  assert.deepEqual(핵심.묶기([손님('b1', '15초 광고는 얼마인가요?')], { 시험행: 'b1' }), []);
+});
+
+test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면과 앱과 같고, 어느 문의든 초안이 함께 받는다', () => {
+  const 저장소 = path.join(import.meta.dirname, '..');
+  const 읽기 = (...p) => fs.readFileSync(path.join(저장소, ...p), 'utf8');
+  const 앞 = Date.parse('2027-01-03T14:59:59.999Z'), 첫날 = Date.parse('2027-01-03T15:00:00.000Z');
+  const 상품들 = Object.fromEntries(핵심.지금파는것(앞).map((x) => [x.상품, x.사실.join('\n')]));
+  assert.deepEqual(Object.keys(상품들), ['광고 영상과 광고 사진 제작(SYNK PULSE)', '전자책 『실전 AI & 바이브 코딩 매뉴얼』', '솔리오 PC 앱과 유료 맞춤 설정', '한글 이름 선물(이름 포스터와 연습지 PDF, 무료 이름 카드)']);
+  const [광고, 책, 솔리오, 이름] = Object.values(상품들);
+  // 광고: 이름과 값을 짝지어 공개 화면과 앱에 맞춘다
+  const 스튜디오 = 읽기('experiences/synk-home-v2/public/studio/index.html');
+  const 앱 = 읽기('docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/request-data.mjs');
+  const 구성 = Object.fromEntries([...앱.matchAll(/^ {2}\{id:'(s15|s30|s60|corp|photo)',.*$/gm)].map((m) => [m[1], { price: Number(m[0].match(/price:([\d.]+)/)[1]), days: Number(m[0].match(/days:(\d+)/)?.[1]), revisions: Number(m[0].match(/revisions:(\d+)/)?.[1]) }]));
+  assert.deepEqual(Object.keys(구성).sort(), ['corp', 'photo', 's15', 's30', 's60']);
+  for (const [id, 상품, 공개값, 사실값] of [['photo', '제품 광고 사진 5장', '9.9만원', '9만 9천 원'], ['s15', '15초 세로 광고', '29만원', '29만 원'], ['s30', '30초 광고와 편집본', '59만원', '59만 원'], ['s60', '브랜드 필름 60초 또는 시리즈 3편', '129만원', '129만 원'], ['corp', '기업 홍보영상', '250만원', '250만 원']]) {
+    assert.ok(스튜디오.includes(`<dt>${상품}</dt><dd><b>${공개값}</b>부터</dd>`), `공개 화면의 값이 바뀌었다: ${상품} ${공개값}`);
+    assert.equal(`${구성[id].price}만원`, 공개값, `앱의 값이 바뀌었다: ${id}`);
+    assert.ok(광고.includes(`${상품} ${사실값}부터`), `${상품} ${사실값}`);
+    if (id !== 'corp') assert.ok(광고.includes(`${상품} ${구성[id].days}일`), `${상품} ${구성[id].days}일`);
+  }
+  assert.deepEqual([구성.photo.revisions, 구성.s15.revisions, 구성.s30.revisions, 구성.s60.revisions], [2, 2, 3, 3], '앱의 수정 횟수가 바뀌었다');
+  assert.match(광고, /수정은 제품 광고 사진과 15초 세로 광고가 2회, 30초 광고와 편집본, 브랜드 필름 60초, 시리즈 3편이 3회/);
+  assert.match(광고, /영상은 글 콘티까지 값을 받지 않고, 결제한 뒤 장면 이미지를 확정하기 전에 그만두면 전액/);
+  assert.match(광고, /사진은 첫 장까지 값을 받지 않고, 첫 장을 승인하기 전에 그만두면 결제했더라도 전액/);
+  assert.match(광고, /세금계산서는 발행하지 못한다/);
+  // 사진은 첫 장을 본 뒤에 결제하고, 승인하기 전이면 결제했어도 돌려받는다(앱의 자주 묻는 질문과 같은 차례)
+  assert.ok(앱.includes('사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요'), '앱의 사진 결제 안내가 바뀌었다');
+  assert.match(광고, /결제는 영상은 글 콘티를 승인한 뒤에, 사진은 첫 장을 본 뒤에 하고/);
+  // 제작이 아닌 일에는 제작 상품의 값과 조건을 쓰지 않고, 상담 시작일만 같이 알린다
+  assert.match(광고, /광고 집행 대행, 브랜딩, 자동화, 작품 이용은 제작 상품이 아니다\. 위의 값과 기간, 수정 횟수, 환불이 적용되지 않고 상담에서 따로 정한다/);
+  const 제작화면 = 핵심.사실표.find((x) => x.화면 === 'PULSE 제작 협업, 작품 이용, 광고 문의').사실[0];
+  assert.match(제작화면, /제작이 아닌 일을 맡기려는 손님이면 제작 상품의 값과 기간, 수정 횟수, 환불을 쓰지 않고 따로 상담해서 정하는 일이라고 답한다/);
+  // 새 의뢰의 시작일은 서울 1월 4일 0시 전에 쓰는 초안에만 싣는다
+  assert.match(광고, /새 의뢰와 상담은 2027년 1월 4일 월요일부터 받는다/);
+  assert.doesNotMatch(JSON.stringify(핵심.지금파는것(첫날)), /1월 4일/);
+  assert.deepEqual(핵심.지금파는것(첫날).map((x) => x.사실.length), [핵심.파는상품[0].사실.length - 1, ...핵심.파는상품.slice(1).map((x) => x.사실.length)]);
+  // 전자책: 값의 기준은 매일 공개 화면과 견주는 판매처 기준이다
+  const 책기준 = JSON.parse(읽기('docs/마케팅/판매처_공개점검.json')).자리.find((x) => x.id === 'kmong-book');
+  const 책값 = [...new Set([책기준.상품.가장싼값, ...[책기준.상품.가장비싼값].flat(), ...책기준.있어야.flatMap((x) => [...x.뜻.matchAll(/([0-9]{1,3}(?:,[0-9]{3})+)원/gu)].map((m) => Number(m[1].replaceAll(',', ''))))])].sort((a, b) => a - b);
+  assert.deepEqual(책값, [59000, 99000, 199000]);
+  assert.deepEqual(책기준.있어야.map((x) => x.뜻).filter((뜻) => /값/.test(뜻)), ['질문 3회 구성의 값 99,000원', '1시간 화면 공유 구성의 값 199,000원'], '판매처 기준의 구성이 바뀌었다');
+  for (const [k, 상품] of ['기본', '크몽 메시지 질문 세 번을 더한 구성', '질문 세 번과 1시간 1대1 화면 공유를 더한 구성'].entries()) assert.ok(책.includes(`${상품} ${책값[k].toLocaleString('ko-KR')}원`), `${상품} ${책값[k]}`);
+  for (const 말 of ['PDF 84쪽', '작업 폴더 11종', '파일을 내려받거나 새 글을 열기 전에는 환불된다']) assert.ok(책.includes(말), 말);
+  // 솔리오와 이름 선물: 값은 공개 화면의 한 가지뿐이고, 정하지 않은 것은 정하지 않았다고 준다
+  assert.match(읽기('experiences/synk-home-v2/public/shift/solio/index.html'), /49만\s*원/u);
+  assert.match(솔리오, /1회 49만 원/);
+  // 솔리오 상담 화면의 사실표에도 같은 값이 적혀 있다(한쪽만 고치면 깨지게)
+  assert.match(핵심.사실표.find((x) => x.화면 === '솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)').사실.join('\n'), /화면에 적은 값은 49만 원이고 1회 비용이다/);
+  assert.match(솔리오, /지금은 결제 없이 상담만 받고/);
+  assert.match(이름, /정해 둔 가격표가 없고 견적은 무료다/);
+  assert.match(이름, /종이 인쇄나 배송은 안내한 적이 없으니 된다고 약속하지 않는다/);
+  assert.doesNotMatch(이름, /[0-9]만\s*원|[0-9]{1,3},[0-9]{3}원/u);
+  // 문의 유형이나 손님 글의 낱말과 상관없이 같은 표를 받고, 들어온 화면의 사실은 예전처럼 따로 받는다
+  for (const [category, message, 화면] of [['other', '요즘 유행하는 그 AI 코딩 책이요', []], ['lab', '한국어 수업이 있나요?', []], ['pulse', '작업 기간이 궁금해요', ['PULSE 제작 협업, 작품 이용, 광고 문의']], ['shift', '[솔리오 맞춤 설정 상담]\n맡길 주문 업무: 케이크 주문', ['솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)']]]) {
+    const g = 핵심.묶기([행('p1', { email: 'buyer@example.com', message, classification: { category, label: '문의', isTest: false } })])[0];
+    for (const now of [앞, 첫날]) {
+      const 맥락 = 핵심.맥락만들기(g, { now });
+      assert.deepEqual(맥락.지금파는것, 핵심.지금파는것(now), message);
+      assert.deepEqual(맥락.화면과사실.map((x) => x.화면), 화면, message);
+    }
+    // 언제 쓰는지는 지시문이 정한다
+    const 지시 = 초안지시문(핵심.맥락만들기(g, { now: 앞 }));
+    assert.match(지시, /손님 글에 그 상품을 사거나 맡기려는 말이나 그 상품을 묻는 말\([^)]*무료 미리보기판과 무료 카드와 무료 견적\)이 있으면 그 말에 그 상품의 사실로 답하고, 손님이 말하지 않은 다른 상품과 그 값은 꺼내지 않는다/);
+    assert.match(지시, /한 글에 함께 있으면 상품 이야기만 이 표로 답한다/);
+    assert.match(지시, /네 상품을 사거나 맡기거나 묻는 말이 하나도 없으면 비슷한 낱말이 나와도 「지금파는것」의 상품과 값을 답에 쓰지 않는다/);
+    assert.match(지시, /「화면과사실」이나 견적 응대 기준이 이 표와 다르게 말하면 그쪽을 따른다/);
+    assert.match(지시, /링크는 「화면과사실」과 「지금파는것」에 적힌 synk\.im 주소만 쓴다/);
+    assert.ok(지시.includes('15초 세로 광고 29만 원부터'));
+  }
+  // 값을 적은 줄에 synk.im 밖 주소, 전화번호, 메일이 없다(초안 검사가 거절하는 글을 모델에 주지 않게)
+  for (const 글 of Object.values(상품들)) {
+    for (const u of 글.match(/https?:\/\/[^\s)]+/g) || []) assert.match(u, /^https:\/\/synk\.im\//, u);
+    assert.doesNotMatch(글, /[\w.+-]+@[\w-]+\.\w+/, '메일 주소가 들어 있다');
+    assert.doesNotMatch(글, /(?<!\d)(?:\+?82[- ]?|0)\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/, '전화번호가 들어 있다');
+  }
+});
