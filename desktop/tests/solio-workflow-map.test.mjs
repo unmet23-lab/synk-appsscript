@@ -1,7 +1,7 @@
 // 솔리오 유료 9(12-04) 「AI 협업 흐름」 지도(solio-workflow-map-model.mjs)와 워크플로우 방 연결. DOM 없이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { createRequire } from 'node:module';
 import { WF_COLUMNS, WF_NODE_NAMES, WF_MODEL_STRENGTH, wfMapScene, wfHeadline, createWorkflowMap } from '../renderer/solio-workflow-map-model.mjs';
 

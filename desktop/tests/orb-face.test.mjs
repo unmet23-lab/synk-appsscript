@@ -3,7 +3,7 @@
 // 옮기기 설계 「이어받는 로그인 동작」의 뜻(복원하는 동안 글 0, 묻는 화면을 거치지 않음, 배정 하나는 바로, 둘은 고르기 한 번, 구 지키기와 풀기)을 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { createOrbFaceController, faceSentence, ORB_RETURNING_KEY, SOLIO_TODO_KEY, sanitizeInviteFeedback, unconfiguredReason, workspaceLead } from '../renderer/orb-face.mjs';
 import { ROOM_TIMING, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
@@ -2144,7 +2144,7 @@ test('pointing at a place name taps once: moving between the texts inside one na
   assert.match(view, /else if \(!on && \(!name \|\| !name\.contains\(event\.relatedTarget\)\)\) \{ stage\.setHot\(null\);/);
   assert.match(view, /if \(b && on\) \{ if \(!b\.classList\.contains\('hot'\)\) sound\.key\(\);/);
   assert.match(view, /else if \(!on && \(!b \|\| !b\.contains\(event\.relatedTarget\)\)\)/);
-  assert.match(view, /const soundPref = followSoundPreference\(options\.rooms\?\.desktop\);/);
+  assert.match(view, /soundPref = followSoundPreference\(options\.rooms\?\.desktop\);/);
   assert.match(view, /createOrbSound\(\{ win, enabled: \(\) => look\.sound !== false && soundPref\.on\(\) && doc\?\.hasFocus\?\.\(\) !== false \}\)/);
   assert.match(view, /sound\.dispose\(\); soundPref\.dispose\(\);/);
   assert.doesNotMatch(view, /sweepIn|sweepDone/);

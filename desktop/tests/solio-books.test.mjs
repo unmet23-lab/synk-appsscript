@@ -1,7 +1,7 @@
 // 솔리오 「SYNK 서재」(renderer/solio-books.mjs · solio-books-view.mjs · src/solio-books.cjs). 자료는 모두 지어낸 것이다
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { createSolioBooks as createModel, booksScene, booksRanked, booksCheckoutUrl, booksPlans, booksNotice, booksAccessCode, booksOrderId, booksDownloadUrl, won,

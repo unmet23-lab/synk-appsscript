@@ -1065,7 +1065,7 @@ test('main registers the scheme, makes the service lazily for the platform clien
   assert.match(preloadSrc, /\(input\.bottom===undefined\|\|\(typeof input\.bottom==='number'&&Number\.isFinite\(input\.bottom\)&&input\.bottom>=0&&input\.bottom<=160\)\)/);
   const launcher = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'launcher.mjs'), 'utf8');
   assert.match(launcher, /workflowBoard:bridge\?\.workflowBoard\|\|null/);
-  const viewSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face-view.mjs'), 'utf8');
+  const viewSrc = require('./fixtures/orb-face-source.mjs').readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face-view.mjs'), 'utf8');
   assert.match(viewSrc, /data-orb-prog="workflows" aria-current="false" style="--k:5"/);
   assert.match(viewSrc, /data-room="solio-workflows" hidden/);
   assert.match(viewSrc, /workflowBoardTop,\r?\n\s*workflowBoardBottom,/);

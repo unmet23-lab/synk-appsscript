@@ -256,7 +256,7 @@ test('the oneclick card from PC values says when they were measured (Fable 최�
 });
 
 test('the board and settings opened outside Solio still ask whether 원클릭 · 사무실 are open to this account (Fable 다시 검수 FA2)', async () => {
-  const { readFileSync } = await import('node:fs');
+  const { readFileSync } = await import('./fixtures/orb-face-source.mjs');
   const face = readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
   assert.match(face, /if \(name === 'pc' \|\| name === 'settings'\) \{ syncRead\('backup', \{ anywhere: true \}\); syncRead\('office', \{ anywhere: true \}\); \}/);
   assert.match(face, /\(space !== 'solio' && !anywhere\)/, 'only these reads may run outside Solio');

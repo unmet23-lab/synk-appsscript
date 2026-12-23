@@ -1,7 +1,7 @@
 // 솔리오 유료 3(12-04) 「직원 특징과 규칙」 화면의 줄 자료와 방(office-employee-rules-model.mjs · office-employee-rules-room.mjs). DOM 없이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import * as M from '../renderer/office-employee-rules-model.mjs';
 import { createEmployeeRulesRoom } from '../renderer/office-employee-rules-room.mjs';
 import { createOfficeRoom } from '../renderer/office-room.mjs';

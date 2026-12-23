@@ -614,7 +614,7 @@ test('Fable F1 · F3: a finished install result yields to the protection state; 
   assert.match(backupActionNotice({ ok: false, code: 'OPEN_FAILED' }), /열지 못했습니다/);
   assert.match(backupActionNotice({ ok: false, code: 'WHATEVER' }), /처리하지 못했습니다/);
   assert.equal(backupActionNotice({ ok: true }), '');
-  const face = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face.mjs'), 'utf8');
+  const face = require('./fixtures/orb-face-source.mjs').readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face.mjs'), 'utf8');
   assert.match(face, /backupNotice = text \? \{ text, at: now\(\) \} : null;/);
   assert.match(face, /if \(r\.loading && again\) \{ r\.again = true; return; \}/, 'a re-read asked during a read runs after it (Fable F5)');
 });
@@ -1853,7 +1853,7 @@ test('load-failed: a door placement main did not take is sent again, and backup-
 });
 
 test('load-failed: a resize measures the backup door again while the room and its path are shown', () => {
-  const viewSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face-view.mjs'), 'utf8');
+  const viewSrc = require('./fixtures/orb-face-source.mjs').readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face-view.mjs'), 'utf8');
   assert.match(viewSrc, /if \(app\.bakDoor && !app\.backup\.hidden && !app\.bakDoor\.hidden\) onAction\('backup-door-place'\);/);
   assert.match(viewSrc, /if \(app\.bakDoor\) resizeObserver\?\.observe\(app\.bakDoor\);/);
 });

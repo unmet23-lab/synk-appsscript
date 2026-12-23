@@ -418,7 +418,7 @@ test('멘토 화면이 열린 동안 끌어 온 파일은 방에 dragging 자국
 });
 
 test('판이 늦게 와 장면이 바뀌어도 사무실 하위 탭 안의 초점은 뺏지 않고, 찾기 단추 · 방 안 · 빈 곳의 초점은 맨 위 문장으로 옮긴다(GPT 검수 GA2 · Fable CA4)', async () => {
-  const viewSrc=require('node:fs').readFileSync(path.join(__dirname,'../renderer/orb-face-view.mjs'),'utf8');
+  const viewSrc=require('./fixtures/orb-face-source.mjs').readFileSync(path.join(__dirname,'../renderer/orb-face-view.mjs'),'utf8');
   assert.match(viewSrc,/class="office-subnav"[^>]*data-office-subnav/,'실제 화면의 사무실 하위 탭 줄에 data-office-subnav 속성이 있다');
   const {mountSolioBizplan}=await import('../renderer/solio-bizplan-view.mjs');
   for(const where of ['subnav','palette','inside','none']){

@@ -2,7 +2,7 @@
 // 12-06부터 원색 노랑 대신 라이트(시안 A 스튜디오 화이트)와 다크(시안 B 새틴 블랙) 두 테마다(docs/디자인/솔리오_로비리디자인_20261206/설계.md)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 
 const css = fs.readFileSync(new URL('../renderer/solio-lobby.css', import.meta.url), 'utf8');
 const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');

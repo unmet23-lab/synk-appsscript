@@ -1,7 +1,7 @@
 // 「자동 답장 비서」(무료 1 · 2, 12-04) 작업 화면: 줄 자료, 방, 그리기(작은 DOM), 사무실 연결.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { createRequire } from 'node:module';
 import * as M from '../renderer/office-auto-reply-model.mjs';
 import { createAutoReplyRoom } from '../renderer/office-auto-reply-room.mjs';

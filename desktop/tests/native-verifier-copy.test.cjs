@@ -4,7 +4,7 @@
 // 기대 글을 바꿀 때는 PC 판 원천 가지 사본(이 저장소 pc-release 가지의 unified/tools/)도 같은 판에서 함께 고친다.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),verifier=fs.readFileSync(path.join(root,'tools/verify-windows-startup-native.cjs'),'utf8');
-const renderer=fs.readdirSync(path.join(root,'renderer')).filter(name=>/\.(html|mjs)$/.test(name)).map(name=>fs.readFileSync(path.join(root,'renderer',name),'utf8')).join('\n');
+const renderer=[...fs.readdirSync(path.join(root,'renderer')),...fs.readdirSync(path.join(root,'renderer/orb-face')).map(name=>'orb-face/'+name)].filter(name=>/\.(html|mjs)$/.test(name)).map(name=>fs.readFileSync(path.join(root,'renderer',name),'utf8')).join('\n');
 function expectations(source){
   const found=new Set();
   for(const match of source.matchAll(/(?:includes|startsWith|endsWith)\(\s*'([^'\\\n]*)'|===\s*'([^'\\\n]*)'|\+\s*'([^'\\\n]*)'/g)){const text=match[1]??match[2]??match[3];if(/[가-힣]/.test(text))found.add(text);}

@@ -6,7 +6,7 @@
 // 컨트롤러를 기록용 가짜 화면으로 돌린다. 자료는 모두 합성이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { createOrbFaceController, SWEEP_TIMING } from '../renderer/orb-face.mjs';
 import { officeState } from '../renderer/office-model.mjs';
 import { OFFICE_KEY } from '../renderer/solio-office-model.mjs';

@@ -2,7 +2,7 @@
 // (docs/디자인/솔리오_로비리디자인_20261206/설계.md 4절). 자료는 모두 합성이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import {
   ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, STATUS_CELLS, axisRoomOf, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, DESIGN_AXIS_PROGS, SUBNAV_LABEL,
   buildOneclickHub, filterOneclickHub, buildCommandPalette, bizplanStatus, backupStatus, normalizeQuery, cleanText,

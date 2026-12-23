@@ -4,7 +4,7 @@
 // 자료는 모두 합성이다. 본체(desktop/src)는 부르지 않는다
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import {
   DESIGN_ROOMS, DESIGN_ROOM_LABEL, DESIGN_FAN_DESC, STUDIO_TEXT, STUDIO_FORMATS, IMAGE_FALLBACK, CANON_TEXT, CANON_STAGES, CANON_SECTIONS, BRAND_TEXT, REFS_TEXT, MCP_TEXT, MCP_HOSTS, BIZPLAN_LINK_TEXT, MICRO,
   cleanUi, runtimeNote, canonBand, slopBadge, imageNotice, studioDrafts, previousRevision, studioScene, generateRequest,

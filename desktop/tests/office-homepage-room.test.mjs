@@ -1,7 +1,7 @@
 // 「홈페이지 제작」(유료 4, 12-04) 작업 화면: 줄 자료, 방, 그리기(작은 DOM), 사무실 연결.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { createRequire } from 'node:module';
 import * as M from '../renderer/office-homepage-model.mjs';
 import * as K from '../renderer/office-maker-kit.mjs';

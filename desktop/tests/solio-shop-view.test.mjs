@@ -1,7 +1,7 @@
 // 솔리오 「내 가게」 판(renderer/solio-shop-view.mjs). docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4-2절 판 2. 자료는 모두 합성이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { buildShop, createShopView, allShopStrings, SHOP_INFO, SHOP_GROUPS, SHOP_TEXT } from '../renderer/solio-shop-view.mjs';
 import { canonFieldPaths, emptyCanon } from '../renderer/solio-design-model.mjs';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';

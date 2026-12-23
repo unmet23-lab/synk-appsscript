@@ -3,7 +3,7 @@
 // - 10개 화면 상태를 장면과 실제 DOM(tests/fixtures/mini-dom.mjs)으로 그려 보고, 확인 카드의 기본 초점과 누름 즉시 잠금을 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { createRequire } from 'node:module';
 import {
   CHIEF_BANNED, CHIEF_TEXT, CHIEF_COMPARTMENTS, CHIEF_QUICK_STARTS, CHIEF_SENSITIVITY_LABEL, CHIEF_POSITIVE, CHIEF_STEP_STATUS, CHIEF_FEATURE_LABEL,

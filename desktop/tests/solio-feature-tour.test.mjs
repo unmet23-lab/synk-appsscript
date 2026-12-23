@@ -1,7 +1,7 @@
 // 솔리오 기본 6(12-04): 처음 안내의 보고 스타일 · 실행 권한 단계, 기능별 첫 진입 안내 한 장, 설정 방의 보고 스타일 · 실행 권한 줄. DOM 없이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import { firstrunScene, firstrunPrefsSteps } from '../renderer/solio-firstrun.mjs';
 import { FEATURE_TOURS, TOUR_FEATURES, REPORT_EXAMPLES, featureTourScene, createFeatureTourGate } from '../renderer/solio-feature-tour.mjs';
 import { settingsRoom, solioPrefsRows } from '../renderer/solio-rooms.mjs';

@@ -1,7 +1,7 @@
 // 기획부 「공모전 조사관」(유료 1, 12-04) 작업 화면의 줄 자료와 방(office-contests-model.mjs · office-contests-room.mjs). DOM 없이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import fs from './fixtures/orb-face-source.mjs';
 import * as M from '../renderer/office-contests-model.mjs';
 import { createContestsRoom } from '../renderer/office-contests-room.mjs';
 import { officeRoom } from '../renderer/office-room.mjs';
