@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const test=require('node:test'),assert=require('node:assert/strict');
+const {finished}=require('node:stream/promises');
 const {prepareChildLocation,readChildLocationHelperPin}=require('../tools/build-child-release.cjs');
 const {inventory}=require('../tools/freeze-platform-release.cjs');
 const common=path.resolve(__dirname,'..');
@@ -39,11 +40,13 @@ test('an existing gate requires its verified archive pin and preserves older bas
  assert.throws(()=>prepareChildLocation(stage,common),/verified baseline/);assert.throws(()=>prepareChildLocation(stage,common,'0'.repeat(64)),/verified baseline/);
  assert.equal(prepareChildLocation(stage,common,pin).reused,true);assert.deepEqual(inventory(stage),before);
 });
+// @electron/asar 3.4.1은 다 쓰기 전에 끝났다고 알리고 쓰기 스트림을 돌려준다. 마지막 파일까지 쓴 뒤 읽는다(release-pipeline.test.cjs와 같은 방식).
+async function createTestAsar(asar,src,dest){await finished(await asar.createPackage(src,dest));}
 test('helper pins come from real ASAR bytes with Windows and Unix package path separators',async t=>{
   const asar=require('@electron/asar'),stage=fixture(t),out=fs.mkdtempSync(path.join(os.tmpdir(),'synk-child-asar-'));
   t.after(()=>fs.rmSync(out,{recursive:true,force:true}));
-  const plain=path.join(out,'plain.asar');await asar.createPackage(stage,plain);assert.equal(readChildLocationHelperPin(asar,plain),null);
-  prepareChildLocation(stage,common);const packed=path.join(out,'gate.asar');await asar.createPackage(stage,packed);
+  const plain=path.join(out,'plain.asar');await createTestAsar(asar,stage,plain);assert.equal(readChildLocationHelperPin(asar,plain),null);
+  prepareChildLocation(stage,common);const packed=path.join(out,'gate.asar');await createTestAsar(asar,stage,packed);
   const expected=helperPin(stage);assert.equal(readChildLocationHelperPin(asar,packed),expected);
   for(const separator of ['\\','/']){
     const portable={listPackage:archive=>asar.listPackage(archive).map(name=>name.replaceAll('\\','/').replaceAll('/',separator)),extractFile:(...args)=>asar.extractFile(...args)};

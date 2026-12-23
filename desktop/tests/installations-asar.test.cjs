@@ -43,14 +43,15 @@ async function electronProbe(){
 }
 if(process.versions.electron){void electronProbe();}
 else {
-  const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),{spawn}=require('node:child_process');
+  const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),{spawn}=require('node:child_process'),{finished}=require('node:stream/promises');
   test('Electron inspects physical ASAR bytes while preserving pins and path boundaries',{skip:process.platform!=='win32'},async t=>{
     const tempRoot=path.resolve(os.tmpdir()),root=await fs.mkdtemp(path.join(tempRoot,'synk-install-asar-'));
     t.after(async()=>{const relative=path.relative(tempRoot,path.resolve(root));assert.ok(relative&&!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative));await fs.rm(root,{recursive:true,force:true});});
     const source=path.join(root,'archive-source');
     for(const dir of [source,path.join(root,'Roaming'),path.join(root,'Local'),path.join(root,'Temp')])await fs.mkdir(dir,{recursive:true});
     await fs.writeFile(path.join(source,'synthetic.txt'),'ASAR installation regression fixture');
-    const packed=path.join(root,'fixture.asar');await require('@electron/asar').createPackage(source,packed);const archive=await fs.readFile(packed),releases=[];
+    // @electron/asar 3.4.1은 다 쓰기 전에 끝났다고 알리고 쓰기 스트림을 돌려준다. 마지막 파일까지 쓴 뒤 읽는다(release-pipeline.test.cjs와 같은 방식).
+    const packed=path.join(root,'fixture.asar');await finished(await require('@electron/asar').createPackage(source,packed));const archive=await fs.readFile(packed),releases=[];
     for(const [id,name]of [['world','SYNKWorldPreview'],['messenger','SYNKMessengerPreview']]){
       const install=path.join(root,'Programs',name),resources=path.join(install,'resources'),executable=Buffer.from('Synthetic non-executable '+id);await fs.mkdir(resources,{recursive:true});
       await fs.writeFile(path.join(install,name+'.exe'),executable);await fs.writeFile(path.join(resources,'app.asar'),archive);

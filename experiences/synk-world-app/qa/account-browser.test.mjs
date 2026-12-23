@@ -101,7 +101,7 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
    }
    else if(target.pathname.endsWith('/synk-learning')){
     // 동의를 끈 계정은 마지막으로 기록을 비운 때만 읽는다(비우기가 다른 기기에도 닿게). 배운 것은 보내지도 받지도 않는다.
-    assert.ok(learning.enabled||lastClearRead(calls.at(-1)),'disabled learning consent must never send learning or memory');
+    assert.ok(learning.enabled||lastClearRead(calls.at(-1)),`disabled learning consent must never send learning or memory: ${req.method()} ${target.search} events ${body?.events?.length??0}`);
     if(target.searchParams.get('view')?.startsWith('trail')){const reply=await trail.reply(req);await route.fulfill({status:reply.status,contentType:'application/json',body:JSON.stringify(reply.body),headers:{'Access-Control-Allow-Origin':'*'}});return;}
     if(target.searchParams.get('view')==='memory'||body?.memory)data={ok:true,revision:learning.revision,entries:body?.memory||[]};
     else if(body?.events){learningEvents.push(...body.events);data={ok:true,revision:learning.revision,accepted:body.events.map(event=>event.id)};}
@@ -330,7 +330,9 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   assert.ok(playCommands.size>=5);assert.equal(conflictInjected,true);assert.equal(playState.wallet.gameStats.runner.rounds,1);assert.equal(playState.wallet.gameStats.rhythm.rounds,1);
   await page.locator('.world-nav [data-view="packs"]').click();await page.locator('.life-row[data-view="position"]').click();
   await page.locator('[data-position-next="engine"]').waitFor();assert.equal(await page.locator('.wpos-skill[data-skill]').count(),16);
+  const beforeDiagnostic=calls.length;
   await page.locator('[data-position-diagnostic]').click();await page.locator('[data-position-run]').waitFor();
+  const diagnosticTotal=Number((await page.locator('.wpos-run-count').innerText()).split('/')[1]);assert.ok(diagnosticTotal>1);
   assert.equal(await page.locator('[data-position-choice]:disabled').count(),await page.locator('[data-position-choice]').count());
   await page.locator('[data-position-listen]').click();await page.locator('[data-position-choice]:not([disabled])').first().waitFor();await page.locator('[data-position-choice]').first().click();
   // 진단 문항 수는 지도 능력 수를 따른다(10-21부터 TOPIK I 16) — 끝 화면이 나올 때까지 건너뛴다.
@@ -339,6 +341,15 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   for(let i=0;i<40;i++){await positionSkip.or(positionDone).first().waitFor();if(await positionDone.count())break;await positionSkip.click({timeout:2000}).catch(()=>{});}
   await page.locator('[data-position-done]').waitFor();await page.screenshot({path:path.join(output,'position-diagnostic-done.png')});
   await page.locator('#panel-close').click();
+  // 답은 1.5초 모았다가 한 번에 올라간다(packages/atlas sync.mjs의 UPLOAD_DELAY_MS). 진단의 답이 계정에 다 닿은 것을 보고 동의를 끈다. 먼저 끄면
+  // 모으던 답이 서버의 동의가 꺼진 뒤에 닿아(실제 서버는 403으로 물린다), 느린 기계에서만 위의 「꺼진 뒤에는 보내지 않는다」가 깨졌다.
+  const diagnosticAnswers=()=>{
+   const events=calls.slice(beforeDiagnostic).flatMap(c=>c.body?.events||[]),shown=events.filter(event=>event.type==='practice.presented');
+   const own=new Set(shown.filter(event=>event.setId===shown.at(-1).setId).map(event=>event.id));
+   return events.filter(event=>event.type==='practice.attempted'&&own.has(event.presentationId)).length;
+  };
+  for(let i=0;i<600&&diagnosticAnswers()<diagnosticTotal;i++)await new Promise(r=>setTimeout(r,50));
+  assert.equal(diagnosticAnswers(),diagnosticTotal,'every diagnostic answer reaches the account while sharing is on');
   // Progress belongs to the account; optional learning-event sharing is separate.
   await page.locator('.profile-control[data-view="me"]').click();await page.locator('[data-world-learning]').uncheck();
   await page.waitForFunction(()=>!document.querySelector('[data-world-learning]')?.checked&&!document.querySelector('[data-world-learning]')?.disabled);await page.locator('#panel-close').click();
