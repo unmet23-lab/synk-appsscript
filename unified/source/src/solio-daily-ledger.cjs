@@ -17,10 +17,7 @@ function status(o,r,now){
 function follow(o,r,now){
   return status(o,r,now)==='회신 대기'&&r.sentAt>0&&now-r.sentAt>=2*day&&!r.follow;
 }
-const record=(data,o)=>{
-  const r=data.daily.records?.[o.id];
-  return r?.version===o.version?r:{version:o.version};
-};
+const {record,archived,installments}=require('./solio-studio-flow.cjs');
 function cash(d,id,date,delta){
   if(!delta)return;
   const entries=d.receipts??=[];
@@ -42,11 +39,12 @@ function seen(ctx,o,r,now){
 function view(ctx,data,now){
   const rows=data.orders.map(o=>{
     const r=seen(ctx,o,record(data,o),now),code=r.code||'',pending=!r.answered&&follow(o,r,now);
+    const payments=installments(o,r);
     const due=o.confirmed&&Number.isSafeInteger(r.paid)?o.amount-r.paid:null;
-    return {id:o.id,version:o.version,item:o.item,date:o.date,time:o.time,amount:o.amount,source:o.source||'직접 접수',
-      state:status(o,r,now),sentAt:r.sentAt,follow:r.follow,pending,code,
-      expense:r.expense,channel:r.channel,mail:r.mail,answered:r.answered,done:r.done,history:r.history||[],
-      due:r.due||'',paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,
+    return {id:o.id,version:o.version,item:o.lines?o.lines.filter(x=>!x.fee).map(x=>x.item).join(', '):o.item,date:o.date,time:o.time,amount:o.amount,source:o.source||'직접 접수',
+      rework:r.rework,billed:o.billed||0,amending:!!o.pending,changes:r.changes||[],archived:archived(data,o),state:status(o,r,now),sentAt:r.sentAt,follow:r.follow,pending,code,
+      hourly:require('./solio-daily-advisor.cjs').hourly(o.amount,r.expense),expense:r.expense,channel:r.channel,mail:r.mail,answered:r.answered,done:r.done,history:r.history||[],
+      payments,due:payments.length?payments.find(p=>p.left>0)?.date||'':r.due||'',paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,
       draft:pending?'안녕하세요. 보내드린 '+o.item+' 견적을 확인하셨을까요? '+o.date+' '+o.time+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':''};
   });
   const external=[];
@@ -87,6 +85,16 @@ function modify(ctx,data,v,now){
   if(v.op==='link'){
     check(v.code===''||people.some(c=>c.code===v.code));
     r.code=v.code;
+  }else if(v.op==='plan'){
+    check(o.confirmed&&v.approved===true);
+    if(v.clear===true)delete r.plan;
+    else{
+      check(Array.isArray(v.plan)&&v.plan.length===3&&v.plan.every((p,i)=>Number.isInteger(p?.rate)&&p.rate>0&&
+        typeof p.date==='string'&&validDay(p.date)&&(!i||v.plan[i-1].date<=p.date))&&
+        v.plan.reduce((n,p)=>n+p.rate,0)===100,'세 비율은 양수로 합계 100%가 되게 적고 날짜 순서를 확인하세요.');
+      r.plan=v.plan.map(({rate,date})=>({rate,date}));
+    }
+    r.due='';
   }else if(v.op==='sent'){
     check(!proof.sentAt&&status(o,r,now)==='회신 대기'&&v.approved===true);
     r.sentAt=now;
@@ -94,6 +102,7 @@ function modify(ctx,data,v,now){
     check(!proof.answered&&follow(o,proof,now)&&['skip','done'].includes(v.result)&&v.approved===true);
     r.follow=v.result;
   }else if(v.op==='cancel'){
+    check(!o.pending,'먼저 변경안을 폐기하세요.');
     check(!r.delivered&&v.approved===true);
     check(!r.paid||v.refundChecked===true,'받은 금액의 반환과 정산을 먼저 확인하세요.');
     if(r.paid){
@@ -115,6 +124,7 @@ function modify(ctx,data,v,now){
       history.push({op:v.op,before,after,at:now,date,reason});
     };
     if(v.op==='deliver'||v.op==='correctDate'){
+      check(!o.pending,'먼저 변경안을 승인하거나 폐기하세요.');
       check(v.op==='deliver'?!r.delivered:r.delivered);
       const date=v.date??(v.op==='deliver'&&r.paid===o.amount?ctx.today:null);
       check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&date!==r.done,'실제 납품한 날짜를 오늘까지로 확인하세요.');
@@ -132,7 +142,7 @@ function modify(ctx,data,v,now){
     check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&(!r.received||date>=r.received),'입금일은 직전 기록일과 오늘 사이여야 합니다.');
     const delta=v.paid-(r.paid??0);
     if(delta&&d.finance?.base)check(date>=d.finance.base.date,'잔고 기준일 전 입금은 기준 잔고를 먼저 다시 확인하세요.');
-    const due=v.paid===o.amount?'':v.due;
+    const due=r.plan||v.paid===o.amount?'':v.due;
     check(r.paid!==v.paid||(r.due||'')!==due,'기존과 같은 입금 기록입니다.');
     log(r.paid??null,v.paid,date);
     cash(d,o.id,date,delta);
@@ -147,8 +157,10 @@ function before(data,cmd,v){
   const o=data.orders.find(t=>t.id===v.id);
   if(!o)return;
   const r=record(data,o);
+  if(cmd==='issue'||cmd==='remove')check(!o.pending,'변경안을 먼저 확인하세요.');
   if(cmd!=='remove')check(!o.cancelled,'취소된 주문입니다.');
   if(cmd==='issue')check(!r.delivered&&!r.paid&&!r.history?.length,'입금이나 전달을 기록한 주문입니다. 정산과 새 견적을 분리하세요.');
+  if(cmd==='issue')check(!o.confirmed,'확정된 예약은 변경 견적을 만들어 주세요.');
   if(cmd==='remove')check(o.cancelled||(!r.delivered&&!r.paid&&!r.history?.length)||(r.delivered&&r.paid===o.amount),'입금이 있는 주문입니다. 미수금과 정산을 확인하세요.');
 }
 function after(data,cmd,v,now){
@@ -159,7 +171,13 @@ function after(data,cmd,v,now){
   const prev=d.records?.[o.id];
   o.source=['카톡 캡처','대화 입력','직접 접수','메일'].includes(v.source)?v.source:'직접 접수';
   o.issuedAt=now;
-  if(prev)d.records[o.id]={version:o.version,code:prev.code||''};
+  if(prev)d.records[o.id]={version:o.version,code:prev.code||'',channel:prev.channel};
+  if(!v.id&&v.repeat){
+    const old=data.orders.find(t=>t.id===v.repeat.id&&t.version===v.repeat.version);
+    check(old&&archived(data,old));
+    const code=record(data,old).code;
+    if(code)(d.records??={})[o.id]={version:o.version,code};
+  }
 }
 function briefing({ledger,finance,routine}){
   const items=[],{rows,external,today}=ledger;

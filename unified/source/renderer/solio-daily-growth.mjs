@@ -1,3 +1,4 @@
+import {advisor} from './solio-daily-advisor.mjs';
 export function mount(ui){
   const {el,main,model,title,field,button,save,refresh,copy,p,group,row,money,goManage,goTo,state}=ui;
   const g=model.daily.growth;
@@ -6,7 +7,7 @@ export function mount(ui){
   const sub=group('gr-tabs');
   sub.setAttribute('role','group');sub.setAttribute('aria-label','경영 점검 하위 메뉴');
   const select=name=>{state.tab=name;refresh();main.scrollTop=0;};
-  const actions={'주간 회의':meeting,'고객':customers,'제작 일정':tasks,'수주율':conversion,'고정비':subscriptions,'월 목표':target};
+  const actions={'주간 회의':meeting,'고객':customers,'제작 일정':tasks,'수주율':conversion,'고정비':subscriptions,'월 목표':target,'발주와 단가':()=>advisor(ui,left,right)};
   for(const name of Object.keys(actions)){
     const b=button(name,()=>select(name));
     b.setAttribute('aria-pressed',String(name===tab));sub.append(b);

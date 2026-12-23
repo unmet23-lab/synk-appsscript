@@ -20,9 +20,9 @@ function snapshot(ctx,data){
   return orders.map(o=>{
     const r=record(data,o),e=estimates.get(o.id);
     const cost=r.expense?.total??e?.cost;
-    return {id:o.id,version:o.version,item:o.item,amount:o.amount,count:o.count,done:r.done||'',date:o.date,
+    return {id:o.id,version:o.version,item:o.lines?o.item+' 외 묶음':o.item,amount:o.amount,count:o.lines?1:o.count,done:r.done||'',date:o.date,
       cost:amount(cost)?cost:null,breakdown:r.expense?'직접 입력한 원가 '+money(cost):e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
-      paid:r.paid??null,due:r.due||''};
+      payments:require('./solio-studio-flow.cjs').installments(o,r),paid:r.paid??null,due:r.due||''};
   });
 }
 function experiment(rows,v,today){
@@ -83,6 +83,12 @@ function view(ctx,data){
       events.push({...e,title:(e.delta>0?'입금 확인 ':'환불 또는 정정 ')+e.id,actual:true});
     for(const o of rows){
       if(o.paid===o.amount)continue;
+      if(o.payments?.length&&o.paid!=null){
+        if(o.payments.some(p=>p.left&&p.date<ctx.today))omitted.push(o.id);
+        for(const p of o.payments)if(p.left&&p.date>=ctx.today)
+          events.push({title:o.item+' '+p.label+' '+o.id,date:p.date,delta:p.left});
+        continue;
+      }
       if(o.paid==null||!o.due||o.due<ctx.today){omitted.push(o.id);continue;}
       events.push({title:o.item+' 잔금 '+o.id,date:o.due,delta:o.amount-o.paid});
     }

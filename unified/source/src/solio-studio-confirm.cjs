@@ -1,7 +1,17 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const url='https://synk.im/shift/solio/confirm/#';
+function details(o){
+  if(!o.lines)return o.terms;
+  const lines=o.lines.map(x=>(x.fee?'비용 ':'')+x.item+' '+x.count+' × '+x.price.toLocaleString('ko-KR')+'원');
+  if(o.rate)lines.push('상품에 급행료 '+o.rate+'% 포함');
+  if(o.terms)lines.push(o.terms);
+  const text=lines.join('\n');
+  if(text.length>180)throw Error('품목 내역과 공개 조건이 180자를 넘습니다. 품목명이나 조건을 줄이세요.');
+  return text;
+}
 function encode(o){
+  if(o.lines)o={...o,item:'주문 한 묶음 (아래 상세 조건 확인)',count:1,price:o.amount,rate:0,terms:details(o)};
   const {id,version,item,count,date,time,amount,terms,image,expires,price,rate}=o;
   return Buffer.from(JSON.stringify({id,version,item,count,date,time,amount,terms,image,expires,price,rate})).toString('base64url');
 }
@@ -18,4 +28,4 @@ function readReply(o,text,now){
     throw Error('이 견적의 최신 회신과 맞지 않습니다. 원래 대화에서 회신 전체를 다시 복사하세요.');
   return {status:m[1]==='조건 확인'?'confirmed':'change',message:m[5]||''};
 }
-module.exports={makeLink,readReply};
+module.exports={details,makeLink,readReply};

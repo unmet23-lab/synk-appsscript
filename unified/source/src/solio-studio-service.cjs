@@ -1,4 +1,5 @@
 'use strict';
+const flow=require('./solio-studio-flow.cjs');
 const orders=require('./solio-studio-orders.cjs');
 const {training}=require('./solio-studio-lessons.cjs');
 const {production,schemas,guide}=require('./solio-studio-production.cjs');
@@ -17,10 +18,10 @@ function state(doc){
   const source=doc.studio??{version:1,shops:{},lessons:[]};
   if(!source.shops||typeof source.shops!=='object'||Array.isArray(source.shops))
     throw error('BROKEN','주문 자료를 확인해 주세요.');
-  const shop=source.shops[scope(doc)]??{orders:[],rules:[]};
+  const shop=flow.unpack(source.shops[scope(doc)]??{orders:[],rules:[]},source.version);
   const data={version:source.version,lessons:source.lessons,folder:source.folder,orders:shop.orders,rules:shop.rules,daily:shop.daily??{}};
   if(typeof data.daily!=='object'||Array.isArray(data.daily))throw error('BROKEN','가게 운영 자료를 확인하세요.');
-  if(![1,2].includes(data.version)||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
+  if(![1,2,3].includes(data.version)||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
     data[k].every(v=>v&&typeof v==='object'&&!Array.isArray(v))))
     throw error('BROKEN','주문 도우미 자료를 확인해 주세요.');
   return data;
@@ -30,7 +31,7 @@ function attach(ctx,doc,cards){
   const confirmed=data.orders.filter(o=>o.confirmed);
   ctx.canon={...ctx.canon};
   setup.enrich(ctx,data);
-  ctx.studioBooked=confirmed.concat(ctx.dailyBookings||[]);
+  ctx.studioBooked=flow.schedule(data).filter(o=>o.confirmed).concat(ctx.dailyBookings||[]);
   if(!doc.folder)return;
   cards.push(...campaigns(ctx,confirmed));
   if(data.lessons.length&&data.folder===doc.folder.stamp){
@@ -61,12 +62,20 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       ensure(text,'사진에서 글을 읽지 못했습니다. Windows 한국어 인식 기능을 확인하거나 문의를 직접 붙여 넣으세요.');
       return {text};
     }
-    if(cmd==='parse')return orders.parse(ctx,value.text);
+    if(cmd==='parse'){
+      const previous=value.id&&data.orders.find(o=>o.id===value.id&&o.version===value.version);
+      ensure(!value.id||previous,'최신 주문을 다시 확인하세요.');
+      return orders.parse(ctx,value.text,previous);
+    }
     if(cmd==='preview')return orders.preview(ctx,data,value);
     if(cmd==='daily'){
       ensure((value.section==='growth'||Object.hasOwn(modules,value.section))&&typeof value.section==='string'&&
         typeof value.input?.op==='string','업무와 요청을 확인하세요.');
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
+      if(value.section==='growth'&&['statement','delay'].includes(value.input.op)){
+        const advice=require('./solio-daily-advisor.cjs');
+        return value.input.op==='statement'?advice.statement(data,value.input):advice.delay(ctx,data,value.input);
+      }
       if(value.section==='growth'&&value.input.op==='slots')return growth.slots(ctx,data,value.input.count);
       const live=value.section==='mobile'&&value.input.ref;
       if(live)ensure(pair,'휴대폰을 다시 연결해 주세요.');
@@ -94,28 +103,33 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       ensure(answer?.ok,'사업계획서를 저장할 수 없습니다. 다시 열어 내용을 확인하세요.');
       result.message='선택한 변경을 사업계획서에 저장했습니다.';
     }else if(cmd==='link'){
-      const order=data.orders.find(o=>o.id===value.id&&o.version===value.version);
+      const base=data.orders.find(o=>o.id===value.id),order=base?.pending??base;
+      ensure(order?.version===value.version,'최신 판을 확인하세요.');
       ensure(order&&!order.cancelled&&!order.confirmed&&!order.change&&order.expires>now,'최신 조건으로 링크를 다시 발급하세요.');
-      const check=orders.availability(ctx,data.orders,order);
+      const check=orders.availability(ctx,flow.schedule(data),order);
       ensure(!check.reason,check.reason);
       ensure((check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
       return {link:makeLink(order)};
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
+      const change=flow.amendment(orders,ctx,data,cmd,value,now);
+      if(change)Object.assign(result,change);
+      else{
       ledger.before(data,cmd,value);
       const source=cmd==='issue'&&value.id?data.orders.find(o=>o.id===value.id)?.source:undefined;
       Object.assign(result,orders.modify(ctx,data,cmd,value,now));
-      ledger.after(data,cmd,{...value,source:value.source??source},now);
+      ledger.after(data,cmd,{...value,source:source??value.source},now);
       if((cmd==='remove'||cmd==='issue')&&data.daily.mobile&&value.id)delete data.daily.mobile[value.id];
+      }
       if(cmd==='check')return result;
       changed=true;
     }else ensure(cmd==='open','알 수 없는 요청입니다.');
     if(changed){
       const {lessons,folder,orders:records,rules}=data;
       const shops={...doc.studio?.shops};
-      if(records.length||rules.length||Object.keys(data.daily).length)shops[scope(doc)]={orders:records,rules,daily:data.daily};
+      if(records.length||rules.length||Object.keys(data.daily).length)shops[scope(doc)]=flow.pack(data);
       else delete shops[scope(doc)];
-      const next={version:2,lessons,folder,shops};
-      ensure(Buffer.byteLength(JSON.stringify(next))<=220*1024,'주문과 업무의 저장 공간이 찼습니다. 완료한 주문, 고객 메모, 반복 업무나 지난 입금 내역을 정리하세요.');
+      const next={version:doc.studio?.version===3||records.some(o=>o.serial||o.lines)||Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed)?3:2,lessons,folder,shops};
+      ensure(Buffer.byteLength(JSON.stringify(next))<=220*1024,'주문과 업무 저장 한도 220KB를 넘습니다. 보관함의 주문, 고객 메모, 반복 업무나 지난 입금 내역을 정리하세요.');
       if(result.mobileHtml!==undefined){
         ensure(cmd==='daily'&&value.section==='mobile'&&typeof exportMobile==='function','휴대폰 파일 저장을 지원하지 않습니다.');
         const html=result.mobileHtml;

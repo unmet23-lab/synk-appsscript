@@ -83,7 +83,7 @@ function page(o,req){
     '.upload{position:relative;display:flex;align-items:center;gap:12px;padding:12px 0;border-block:1px solid #444;margin-bottom:12px;cursor:pointer}.upload span{flex:1}.upload strong{color:white;font-size:15px}.upload:focus-within{outline:2px solid white}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}'+
     'img{width:auto;max-width:100%;max-height:36vh}details:has(img){margin:8px 0 12px;font-size:14px}details:has(img[hidden]),[hidden]{display:none}summary{cursor:pointer}#link{background:white;color:#111}#prepare:has(~a:not([hidden])){background:transparent;color:#ccc;border:1px solid #555}</style>'+
     '<body><h1>내 견적 검토</h1><small>'+(req.live?'개인 Wi-Fi 전용입니다. 암호화되지 않으므로 민감한 사진은 보내지 마세요.':'사장님 전용입니다. 고객에게 보내지 마세요.')+'</small><section><b>'+
-    o.amount.toLocaleString('ko-KR')+'원</b><strong>'+escape(o.item)+' × '+o.count+'개</strong><br>수령 '+escape(o.date)+' '+escape(o.time)+
+    o.amount.toLocaleString('ko-KR')+'원</b><strong>'+(o.lines?escape(require('./solio-studio-confirm.cjs').details(o)).replaceAll('\n','<br>'):escape(o.item)+' × '+o.count+'개')+'</strong><br>수령 '+escape(o.date)+' '+escape(o.time)+
     '<br><small>검토 기한 '+new Date(req.expires).toLocaleString('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+'</small><details><summary>주문 번호와 판</summary>'+o.id+' / '+o.version+'판</details></section>'+
     '<div id="edit"><label>검토 결과<select id="decision"><option value="">선택하세요</option><option value="approve">견적 승인</option><option value="revise">수정 필요</option></select></label>'+
     '<label class="upload"><span>영수증 사진 (선택)</span><strong id="choose">사진 추가 ＋</strong><input type="file" id="file" accept="image/jpeg,image/png" capture="environment"></label>'+
