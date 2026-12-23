@@ -290,6 +290,40 @@ test('자동배정은 동시 출발과 회수, 민감한 입력의 기존 제한
   assert.ok(호출.length === 5 && 호출.every(x=>x.동시표 && x.태스크묶음 === '동시' && !x.태스크우선));
 });
 
+test('독립 다섯 건은 바로 줄을 서고 동시 출발을 지정할 때만 선행 배정 뒤 함께 확인한다', async t => {
+  const { 자동배정 } = require('../tools/오리진업무.js');
+  const { 설정, 호출, 목록 } = 다섯설정(t);
+  let 확인 = 0;
+  설정.조회 = () => ({ 우선:'ghead', 부하:'일부사용' });
+  설정.출발확인 = async () => { 확인++; return { 상태:'staged', 대기ms:150000 }; };
+  const 결과 = await 자동배정({ 업무:목록 }, 설정);
+  assert.equal(확인, 0);
+  assert.equal(결과.출발, undefined);
+  assert.ok(호출.length === 5 && 호출.every(x => x.태스크우선 === 'ghead' && !x.동시표));
+  호출.length = 0;
+  const 동시 = await 자동배정({ 업무:목록, 동시출발:true }, 설정);
+  assert.equal(확인, 1);
+  assert.equal(동시.출발.이유, '선행 배정 후 사전 확인');
+  assert.equal(new Set(호출.map(x => x.동시표)).size, 1);
+  assert.equal(new Set(호출[0].동시표.split(',')).size, 5);
+  assert.equal(동시.결과.length, 5);
+});
+
+test('지연은 표의 유효 시각과 접수 시각을 분리하고 동시 묶음 밖의 100초 이상 배정도 센다', () => {
+  const { 대기지연, 성능집계 } = require('../tools/lib/오리진성능.js');
+  const now = 1700000000000;
+  const 상태 = '  1. 1699999900_first — 마지막 touch 1초 전\n 2. 1700000005_future\n 3. 1699999901_later\n 4. 0_bad';
+  assert.deepEqual(대기지연(상태, now), { 기준초:100, 지연건수:1, 최장초:100 });
+  const row = (id, 초, 방식) => ({ k:'a', 시각:now-1,
+    x:{ 태스크:id, 할일:'보내기', 결과:'받음', 접수시각:now-3000-초*1000, 접수방식:방식,
+      대기시작:now-5000, 배정시각:now-3000, 전송시도:now-2000 } });
+  const m = 성능집계([row('1',100,'단건'),row('1',100,'단건'),row('2',99.999,'독립'),row('3',205,'동시')],['a'],now);
+  assert.equal(m.지연건수,2);
+  assert.equal(m.방식별.단건.지연건수,1);
+  assert.equal(m.방식별.독립.지연건수,0);
+  assert.equal(m.방식별.동시.최장배정초,205);
+});
+
 test('접수부터 계산하고 같은 계정의 중첩, 재시도, 경계와 과거 자료를 분리한다', () => {
   const { 성능집계 } = require('../tools/lib/오리진성능.js');
   const t = 200000000;
@@ -530,6 +564,17 @@ test('등록한 구독 계정만 쓰고 변경된 등록과 다른 계정의 응
   가능 = false;
   await assert.rejects(요청, /등록 변경/);
   assert.equal(보냄, 2);
+});
+
+test('대기 수가 같아도 지연 발생과 해소만 이력에 남기고 알림은 띄우지 않는다', t => {
+  const { 점검 } = require('../tools/오리진태스크감시.js');
+  const 폴더 = 임시(t);
+  for (const 최장초 of [70,100,161,10]) {
+    점검({ 폴더, 읽기: () => ({ 가능:1, 대기:1, 계정:[{키:'a',상태:'가능'}],
+      공용대기:{ 최장초, 지연건수:Number(최장초>=100) } }), 알리기:assert.fail });
+  }
+  const 기록 = fs.readFileSync(path.join(폴더, '자동감시', '변화.jsonl'), 'utf8');
+  assert.deepEqual(기록.trim().split('\n').map(x=>JSON.parse(x).공용대기.최장초), [70,100,10]);
 });
 
 test('자동 감시가 전체 중지와 복구를 한 번씩 알리고 실패한 알림만 다시 보낸다', t => {

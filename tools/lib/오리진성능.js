@@ -3,10 +3,26 @@
 // 완료가 확인된 웹 전송만 집계한다. 재시도와 읽기, 실패는 성공 표본에 섞지 않는다.
 const 하루 = 86400000;
 const 초 = ms => Math.round(ms / 100) / 10;
+const 기준초 = 100;
+
+// 번호표는 초 단위의 배정 가능 시각이다. 미래 표와 마지막 갱신 시각은 대기에 넣지 않는다.
+function 대기지연(문자열, 지금) {
+  let 최장초 = 0, 지연건수 = 0;
+  for (const 행 of 문자열.split(/\r?\n/)) {
+    const 번호 = Number(/^\s*\d+\. (\d+)_/.exec(행)?.[1]);
+    if (!Number.isSafeInteger(번호) || 번호 <= 0) continue;
+    const 초수 = Math.floor(지금 / 1000) - 번호;
+    최장초 = Math.max(최장초, 초수);
+    if (초수 >= 기준초) 지연건수++;
+  }
+  return { 기준초, 지연건수, 최장초 };
+}
 function 요약(행) {
   const 대기 = 행.map(x => x.배정 - x.접수).sort((a,b) => a-b);
   const 평균 = f => 행.length ? 초(행.reduce((합,x) => 합 + f(x), 0) / 행.length) : null;
   return { 건수: 행.length, 평균배정초: 평균(x => x.배정-x.접수),
+    최장배정초: 대기.length ? 초(대기.at(-1)) : null,
+    지연건수: 대기.filter(ms => ms >= 기준초 * 1000).length,
     상위95배정초: 행.length ? 초(대기[Math.ceil(행.length * .95)-1]) : null,
     평균등록전초: 평균(x => x.등록-x.접수), 평균회수초: 평균(x => x.끝-x.접수) };
 }
@@ -48,4 +64,4 @@ function 성능집계(기록, 키, 지금) {
   return { ...요약(행), 전송표본: 전송.length, ...동시성(전송,키,지금),
     혼잡별: 분류('부하',['여유','일부사용','만석','대기중','미상']), 방식별: 분류('방식',['단건','독립','동시']) };
 }
-module.exports = { 성능집계 };
+module.exports = { 성능집계, 대기지연 };

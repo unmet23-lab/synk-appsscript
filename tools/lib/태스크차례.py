@@ -92,7 +92,10 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
         remaining = ADMISSION_LIMIT - (clock() - start)
         # 상한에서 일부만 비어도 다섯 표의 관계를 유지한다. 앞선 작업과
         # 교대 외의 잠금이 있으면 일반 배정으로 돌린다. 등록을 늦추지는 않는다.
-        partial = remaining <= 0 and 0 < len(free) < len(keys) and all(
+        # 앞 표가 모두 배정됐고 두 자리 이상 비면 마지막 1분은 표를 들고
+        # 확인한다. 한 자리뿐이거나 다른 요청이 남아 있으면 기존 상한까지 양보한다.
+        earlier = remaining <= ADMISSION_LIMIT - EXPAND_AT and len(free) >= 2
+        partial = (remaining <= 0 or earlier) and 0 < len(free) < len(keys) and all(
             ln.key in free or in_handover(res, ln, queue["MULTI"], 0) for ln in lanes)
         if (ready or pipeline or partial) and not any(
                 not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
@@ -101,12 +104,14 @@ def wait_for_group(queue, keys, clock=time.monotonic, sleep=time.sleep):
                 kind, wanted = res.spec(owner)
                 # 상한에서는 앞 표 뒤에 선다. 단독 요청이 있으면 맞추지 않는다.
                 if kind != queue["MULTI"] or (wanted.intersection(keys)
-                                               and not (partial or (pipeline and remaining <= 0))):
+                                               and not ((partial or pipeline) and remaining <= 0)):
                     break
             else:
+                if ready:
+                    return "ready"
                 if partial:
-                    return "handover"
-                return "ready" if ready else "precheck"
+                    return "staged" if remaining > 0 else "handover"
+                return "precheck"
         if remaining <= 0:
             return "timeout"
         sleep(min(1.0, remaining))
@@ -120,43 +125,48 @@ def dispatch_snapshot(queue, keys):
         raise ValueError("등록 계정 확인 필요")
     paused = resting(queue.get("HERE"), keys)
     claimed = set()
-    # 한 표가 후보를 여럿 적어도 실제 배정은 한 자리뿐이다. 앞 표의 첫
-    # 빈자리를 남기고 차선 후보를 추천하되 실제 순번과 후보는 바꾸지 않는다.
-    open_keys = {k for k in keys if k not in paused and res.free_lane(lanes[k])}
+    # 만석일 때도 앞 표 하나당 한 자리만 예상한다. 교대가 먼저 끝날 자리,
+    # 사용 중인 자리 순으로 보고 실제 순번과 표는 공용 차례에 맡긴다.
+    def readiness(key):
+        lane = lanes[key]
+        if key in paused or res.lane_off(lane):
+            return (4, 0)
+        if res.free_lane(lane):
+            return (0, 0)
+        if not lane.held():
+            elapsed = queue["age"](lane.released)
+            if elapsed is not None and elapsed >= 0:
+                return (1, -elapsed)
+        return (2, 0)
+
+    stage = {k: readiness(k) for k in keys}
+    usable = {k for k in keys if stage[k][0] < 4}
     reserved = set()
     depth = 0
     for _, owner, _ in res.waiting():
         kind, wanted = res.spec(owner)
         if kind != queue["MULTI"]:
             claimed.update(keys)
-            reserved.update(open_keys)
+            reserved.update(usable)
         elif not wanted.intersection(keys):
             continue
         else:
             claimed.update(wanted)
-            available = (open_keys & wanted) - reserved
+            available = (usable & wanted) - reserved
             if available:
                 order = res.order(owner) if hasattr(res, "order") else None
-                reserved.add(next(k for k in list(order or []) + list(keys) if k in available))
+                choices = (k for k in list(order or []) + list(keys) if k in available)
+                reserved.add(min(choices, key=stage.get))
         depth += 1
     if any(not ln.ego and ln.held() and ln.holder_kind() != queue["MULTI"]
            for ln in res.lanes):
         claimed.update(keys)
-        reserved.update(open_keys)
+        reserved.update(usable)
 
     def rank(key):
-        lane = lanes[key]
-        if key in paused or res.lane_off(lane):
-            return (4, 0)
-        if key in open_keys and key not in reserved:
-            return (0, int(key in claimed))
-        if key in claimed:
-            return (3, 0)
-        if not lane.held():
-            elapsed = queue["age"](lane.released)
-            if elapsed is not None and elapsed >= 0:
-                return (1, -elapsed)
-        return (2, 0)
+        if key in reserved:
+            return (3, 0, 0)
+        return (*stage[key], int(key in claimed))
 
     scores = {k: rank(k) for k in keys}
     return dict(order=sorted(keys, key=scores.get), waiting=depth,
@@ -226,8 +236,13 @@ def align_pending(res, peers, keys, multi, elapsed, age=None, select=None):
         window = PREPARE_AT if len(free) >= 3 else 18
         if all(ln.key in free or preparing_handover(res, ln, age, window) for ln in lanes):
             return False
+        # 두 곳 이상 아직 작업 중이면 반납 후에도 한 번의 교대가 남는다.
+        # 두 자리 이상 준비된 상태에서 사전 확인 구간까지 지났다면 비는 대로 보낸다.
+        # 한 곳만 남았거나 이미 반납된 경우에는 마지막 교대를 맞출 기회를 보존한다.
+        held = [ln for ln in lanes if ln.held()]
+        if len(free) >= 2 and len(held) >= 2 and elapsed >= PREPARE_AT:
+            return False
         if elapsed >= 60:
-            held = [ln for ln in lanes if ln.held()]
             if held:
                 # 마지막 한 건만 남고 직전에 다른 업무가 끝났을 때는 확인 한 주기까지만
                 # 더 맞춘다. 앞의 단독 작업과 실제 경합 검사는 매번 먼저 실행된다.
@@ -311,7 +326,8 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
                 return True
             # 24초 뒤에도 경쟁 없는 대체 계정의 교대 중 브라우저를 확인한다.
             # 후보 등록과 실제 획득은 lane_for가 매번 다시 판정한다.
-            if owner != name or batch or occupied or not upcoming or not self.task_precheck:
+            if (owner != name or occupied or not upcoming or not self.task_precheck
+                    or (batch and (five_ready or clock() - start < SPARE_AT))):
                 return False
             spare = self.unused() - self.paused
             if not spare:

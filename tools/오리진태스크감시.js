@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process');
 const 웹 = require('./아르곤웹.js');
 const { 태스크인자 } = require('./오리진업무.js');
 const { 상태 } = require('./lib/오리진웹상태.js');
-const { 성능집계 } = require('./lib/오리진성능.js');
+const { 성능집계, 대기지연 } = require('./lib/오리진성능.js');
 
 const 뿌리 = path.join(os.homedir(), 'workspace', 'mcp-sandbox', 'origin-tasks');
 function 안전(파일, 폴더 = false) {
@@ -62,7 +62,7 @@ function 관측(폴더 = 뿌리, 지금 = Date.now()) {
   const 대기 = q.out.split(/\r?\n/).filter(x => /^\s*\d+\. \d+_/.test(x)).length;
   const { 집계, 일부, 성능24시간 } = 통계(path.join(path.dirname(웹.쉼파일('gemini-a')), 'gemini.아르곤웹.jsonl'), 등록, 지금);
   if (JSON.stringify(인자) !== JSON.stringify(태스크인자(폴더, null))) throw Error('관측 중 등록 변경');
-  return { 시각: 지금, ...s, 대기, 일부, 성능24시간, 계정: s.계정.map(x => {
+  return { 시각: 지금, ...s, 대기, 공용대기: 대기지연(q.out, 지금), 일부, 성능24시간, 계정: s.계정.map(x => {
     const { 대기합, 배정, ...건수 } = 집계[x.키];
     return { ...x, 최근24시간: { ...건수, 배정, 평균대기초: 배정 ? Math.round(대기합 / 배정 / 1000) : null } };
   }) };
@@ -137,7 +137,8 @@ function 점검({ 폴더 = 뿌리, 읽기 = 관측, 알리기 = 알림, 지금 =
       후.시도 = (전?.시도 || 0) + 1;
     }
   }
-  const 비교 = x => JSON.stringify([x?.오류, x?.계정, x?.대기, x?.가능]);
+  // 장기 대기는 건수가 바뀔 때만 기록하고 Windows 알림이나 새 요청을 만들지 않는다.
+  const 비교 = x => JSON.stringify([x?.오류, x?.계정, x?.대기, x?.가능, x?.공용대기?.지연건수]);
   if (문장 || 비교(전) !== 비교(후)) fs.appendFileSync(기록, JSON.stringify({ ...후, 문장 }) + '\n');
   const 임시 = 파일 + '.' + process.pid + '.tmp';
   fs.writeFileSync(임시, JSON.stringify(후, null, 2), { flag: 'wx' });

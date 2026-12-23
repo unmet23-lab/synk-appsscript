@@ -176,7 +176,7 @@ async function 다섯자리(키) {
     require.resolve('./lib/태스크차례.py'), 웹.차례경로(), '--group-ready', 키],
     { windowsHide: true, timeout: 255000, maxBuffer: 16384 });
   const 상태 = stdout.trim();
-  if (!['ready', 'precheck', 'handover', 'timeout', 'unavailable'].includes(상태)) throw Error('동시 출발 상태 확인 필요');
+  if (!['ready', 'precheck', 'staged', 'handover', 'timeout', 'unavailable'].includes(상태)) throw Error('동시 출발 상태 확인 필요');
   return { 상태, 대기ms: Math.round(performance.now() - 시작) };
 }
 
@@ -208,14 +208,14 @@ async function 동시분배(글들, 설정 = {}) {
           const { 상태, 대기ms } = await 출발확인(등록[1]);
           // 접수 때의 부하는 그대로 기록한다. 실제 등록 직전에 한 번만 다시 보고
           // 먼저 열리는 자리를 긴 업무에 대응한다. 공용 표의 순서와 결과 순서는 그대로다.
-          if (차등 && 조회 && ['precheck', 'handover'].includes(상태)) {
+          if (차등 && 조회 && ['precheck', 'staged', 'handover'].includes(상태)) {
             설정.접수.출발우선 = 조회(웹.차례경로(), 등록[1])?.우선;
           }
           if (JSON.stringify(태스크인자(폴더, null)) !== JSON.stringify(등록)) throw Error('대기 중 등록 변경');
-          const 이유 = { ready: '다섯 자리 확인', precheck: '교대 중 사전 확인', handover: '대기 상한 후 교대 확인', timeout: '대기 상한' };
+          const 이유 = { ready: '다섯 자리 확인', precheck: '교대 중 사전 확인', staged: '선행 배정 후 사전 확인', handover: '대기 상한 후 교대 확인', timeout: '대기 상한' };
           출발 = { 이유: 이유[상태] || '가용 계정 변경', 대기ms };
           // 상한에서도 선행 웹 작업과 교대만 남으면 같은 다섯 표로 바로 등록한다.
-          return ['ready', 'precheck', 'handover'].includes(상태) ? 표들.join(',') : null;
+          return ['ready', 'precheck', 'staged', 'handover'].includes(상태) ? 표들.join(',') : null;
         }
         출발 = { 이유: 다섯 ? '즉시 대기열 등록' : '일반 배정', 대기ms: 0 };
         return 다섯 ? 표들.join(',') : null;

@@ -62,6 +62,25 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(snapshot()["order"][0], "d")
         self.assertEqual(orders[0], ["a", "g"])
 
+    def test_busy_forecast_does_not_count_all_fallbacks_as_separate_jobs(self):
+        keys = list("adegh")
+        orders = [list("aeh"), list("dg")]
+        ages = {}
+        lanes = [SimpleNamespace(key=k, released=k, ego=False, held=lambda k=k: k not in ages,
+                                 holder_kind=lambda: "multi") for k in keys]
+        res = SimpleNamespace(lanes=lanes, free_lane=lambda ln: False, lane_off=lambda ln: False,
+                              waiting=lambda: [(0,i,"") for i in range(len(orders))],
+                              order=lambda i: orders[i], spec=lambda i: ("multi", set(orders[i])))
+        snapshot = lambda: adapter["dispatch_snapshot"](
+            dict(Res=lambda _: res, MULTI="multi", age=ages.get), keys)
+        self.assertEqual(snapshot(), dict(order=list("eghad"), free=0, waiting=2))
+        ages.update(a=5, e=36, h=14, d=8, g=45)
+        self.assertEqual(snapshot()["order"], list("hdaeg"))
+        # 남은 후보가 아무리 빨리 열려도 앞 표의 첫 선택을 선점하지 않는다.
+        orders.append(["h"])
+        self.assertEqual(snapshot()["order"][0], "d")
+        self.assertEqual(orders[:2], [list("aeh"), list("dg")])
+
     def test_preparation_never_borrows_a_held_or_requested_lane(self):
         keys = list("adegh")
         now = [0]
@@ -168,6 +187,31 @@ class TicketTest(unittest.TestCase):
         status = adapter["wait_for_group"](queue, keys, clock=lambda: now, sleep=advance)
         return status, now
 
+    def test_independent_batch_can_check_only_an_uncontested_spare(self):
+        now = [0]
+        name = "argonweb-012345"
+        other = {"d"}
+        class Fake:
+            def __init__(self, _):
+                self.keys = list("ade")
+            def waiting(self):
+                return [(0, name, ""), (1, "other", "")]
+            def spec(self, owner):
+                return ("multi", {"a"} if owner == name else other)
+            def can_prepare(self, owner, **_):
+                return "e" in self.spec(owner)[1]
+        def wait(res, owner, what, pick):
+            self.assertFalse(res.can_prepare(owner, upcoming=True))
+            now[0] = 24
+            self.assertTrue(res.can_prepare(owner, upcoming=True))
+            self.assertEqual(pick[1], {"a"})
+            self.assertFalse(res.can_prepare(owner, upcoming=True, occupied=True))
+            other.add("e")
+            self.assertFalse(res.can_prepare(owner, upcoming=True))
+            self.assertEqual(res.spec(owner)[1], {"a"})
+        wait_task(dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=self.fail),
+                  name, "test", list("ade"), lambda: now[0], batch="1/3")
+
     def test_group_yields_to_arrivals_and_their_handover(self):
         def traffic(t):
             occupied = set("ade") if t < 158 else set()
@@ -227,6 +271,17 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(run(), ("timeout", 180))
         rows.clear()
         lanes[1].holder = lambda: "another-worker"
+        self.assertEqual(run(), ("timeout", 180))
+        res.free_lane = lambda ln: ln.key in "ag"
+        lanes[3].held = lambda: False
+        self.assertEqual(run(), ("timeout", 180))
+        lanes[1].holder = lambda: "argonweb-abcdef"
+        self.assertEqual(run(), ("staged", 120))
+        rows.append(("multi", {"g"}))
+        self.assertEqual(run(157), ("staged", 157))
+        rows.append(("multi", {"d"}))
+        self.assertEqual(run(), ("handover", 180))
+        rows.append(("plain", {"x"}))
         self.assertEqual(run(), ("timeout", 180))
 
     def test_same_five_after_cap_follow_last_release_or_yield_to_a_live_competitor(self):
@@ -306,6 +361,9 @@ class TicketTest(unittest.TestCase):
         self.assertFalse(pending(200))
         rows.pop()
         self.assertTrue(pending(208))
+        self.assertTrue(pending(212.99))
+        self.assertFalse(pending(213))
+        # 앞 단계에서 시작한 배정은 되돌리지 않는다. 아래는 늦게 표를 낸 별도 경우다.
         self.assertTrue(pending(242))
         self.assertTrue(pending(276))
         self.assertFalse(pending(277))
