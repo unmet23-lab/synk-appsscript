@@ -14,7 +14,8 @@
  *   같은 자리에 쓰므로 부르는 쪽은 바꿀 것이 없다. 계정은 역할 차례로 고르고 막히면 다음 계정으로 넘긴다(제미나이구독호출.js 넘기며부르기).
  *   agy도 못 받으면 까닭을 적고 실패로 끝낸다 — 웹으로 저절로 넘기지 않는다(웹이 꼭 필요하면 --통로 웹).
  * 두 번 묻지 않기(12-25): 답 파일마다 한 실행만 묻는다(자리쥐기). 다른 실행이 묻는 중이면 그 답을 기다려 쓰고, 이 실행이 시작된 뒤 남이 받은 답은
- *   --덮어쓰기여도 덮지 않는다. 1월 4일 0시를 넘겨 웹으로 돌아간 보내기도 아직 도는 agy가 있으면 보내지 않는다(아르곤웹.js 돌리기가 묻는중을 본다).
+ *   --덮어쓰기여도 덮지 않는다. 1월 4일 0시를 넘겨 웹으로 돌아간 보내기도 아직 도는 agy가 있으면 보내지 않는다(아르곤웹.js 돌리기가 웹보내기막을까를 본다).
+ *   묻는 사이 손으로 웹에도 보냈으면(--통로 웹) 답 자리는 웹에 맡기고 agy 답은 곁 파일(<답>.agy.md)에 둔다.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -98,6 +99,11 @@ function 묻는중(out) {
   return false;
 }
 
+/** 웹 보내기를 세울까 — 다른 실행이 같은 답을 agy에 묻는 중일 때. 손으로 웹을 고른 것(--통로 웹 · SYNK_CARBON_ROUTE=웹)은 세우지 않는다. */
+function 웹보내기막을까(out, 통로 = null, env = process.env) {
+  return 묻는중(out) && require('./카본웹부르기.js').손통로(통로, env) !== '웹';
+}
+
 /** 답 자리를 쥔다 → { 풀기 }. 다른 실행이 쥐고 있으면 놓을 때까지 기다리고, 한도를 넘기면 null. */
 async function 자리쥐기(out, { 알리기 = () => {}, 쉬는ms = 3_000, 한도ms = 자리한도ms } = {}) {
   const 끝 = Date.now() + 한도ms;
@@ -135,9 +141,17 @@ async function 묻고쓰기({ 작업: j, 의뢰 }, { 역할, 부르기, 지금, 
   const 몸 = String(기록?.text || '').trim();
   const 오류 = 웹.Gemini오류답(몸) || (몸 ? '' : '빈 답');
   if (오류) return { 작업: j, 결과: '실패', 까닭: `agy 답이 답이 아니다 — ${오류}` };
-  if (지금할일() === '건너뜀') return 받아둠;
   const 이름들 = j.files.map((f) => path.basename(f)).join(', ');
-  fs.writeFileSync(j.out, 웹.답파일글(j.head, 서울때(지금()), `agy 터미널(${기록.modelVersion || 'gemini-4-carbon-high'}, 대화 주소 없음)`, 이름들, 몸), 'utf8');
+  const 글 = 웹.답파일글(j.head, 서울때(지금()), `agy 터미널(${기록.modelVersion || 'gemini-4-carbon-high'}, 대화 주소 없음)`, 이름들, 몸);
+  // 웹은 보내기 전에 표시를 쓰고 답을 쓴 뒤에 지운다. 표시를 먼저 보면, 표시도 새 답도 없을 때 웹이 같은 자리에 쓰는 중일 수 없다
+  const 웹중 = fs.existsSync(웹.표시경로(j.out));
+  if (지금할일() === '건너뜀') return 받아둠;
+  if (웹중) {
+    const 곁 = `${j.out}.agy.md`;
+    fs.writeFileSync(곁, 글, 'utf8');
+    return { 작업: j, 결과: '보냄', 까닭: `묻는 사이 다른 실행이 웹에도 보냈다 — 이 자리에는 그 답이 온다. agy가 받은 답은 ${곁}에 두었다` };
+  }
+  fs.writeFileSync(j.out, 글, 'utf8');
   알리기(`${j.이름}: 받음(${Math.round((지금() - 시작) / 1000)}초)`);
   return { 작업: j, 결과: '받음', 글자: 몸.length, url: 'agy 터미널' };
 }
@@ -157,4 +171,4 @@ async function 보내기(몫, { 역할 = '기본', 동시 = 기본동시, 부르
   return 결과;
 }
 
-module.exports = { agy로갈까, 글읽기, 의뢰짓기, 나누기, 묻는중, 자리쥐기, 보내기, 기본동시, 기본제한ms };
+module.exports = { agy로갈까, 글읽기, 의뢰짓기, 나누기, 묻는중, 웹보내기막을까, 자리쥐기, 보내기, 기본동시, 기본제한ms };

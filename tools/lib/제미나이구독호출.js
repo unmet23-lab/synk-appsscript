@@ -171,7 +171,7 @@ function 결과읽기(stdout) {
   return { init: init ? init.init : null, result: 결과들[0] };
 }
 
-/* 이 사건이 파일을 연 것이면 그 파일 이름, 아니면 '' — stream-json은 도구를 쓸 때마다 step_update를 남긴다(12-25 실측).
+/* 이 사건이 파일을 연 것이면 그 경로(agy가 적은 그대로), 아니면 '' — stream-json은 도구를 쓸 때마다 step_update를 남긴다(12-25 실측).
  * 그림 · 영상을 열면 read_file이 DONE으로 끝나고, 없는 파일은 ERROR다. 그림이 아닌 파일은 글로 열려 DONE이어도 output에
  * 「1 lines, 1 bytes」가 붙는다 — 그림 · 영상을 본 것이 아니니 세지 않는다. */
 const 여는도구 = new Set(['read_file', 'view_file']);
@@ -180,14 +180,15 @@ function 연파일(사건) {
   if (!s || s.step_type !== 'tool' || s.state !== 'DONE' || !여는도구.has(s.tool_name)) return '';
   const 정보 = s.tool_info || {};
   if (정보.error || /^\d+ lines?, \d+ bytes/.test(String(정보.output || ''))) return '';
-  const 길 = Object.values(정보.parameters || {}).find((v) => typeof v === 'string') || ''; // { Path, ImageOptions? · VideoOptions? }
-  return path.win32.basename(길).normalize('NFC');
+  return Object.values(정보.parameters || {}).find((v) => typeof v === 'string') || ''; // { Path, ImageOptions? · VideoOptions? }
 }
 
-/** 붙인 그림 · 영상을 agy가 모두 열고 답했나(받음 = agy받기의 결과). 하나라도 열지 않았으면 던진다 — 보지 않은 것을 본 척한 검수를 받지 않게. */
-function 연것확인(받음, 이름들) {
-  const 연 = new Set(받음.연것 || []);
-  const 안연 = 이름들.filter((n) => !연.has(n.normalize('NFC')));
+/** 방에 붙인 그림 · 영상을 agy가 모두 열고 답했나(받음 = agy받기의 결과). 하나라도 열지 않았으면 던진다 — 보지 않은 것을 본 척한 검수를 받지 않게.
+ *  이번 방에 둔 그 파일이어야 한다. 이름만 같은 다른 폴더의 파일을 연 것은 세지 않는다. 방 경로는 줄인 이름(RUNNER~1)이나 링크일 수 있어 풀린 경로로도 본다. */
+function 연것확인(받음, 방, 이름들) {
+  const 꼴 = (...길) => { const p = path.resolve(...길).normalize('NFC'); return process.platform === 'win32' ? p.toLowerCase() : p; };
+  const 연 = new Set((받음.연것 || []).map((p) => 꼴(방, p)));
+  const 안연 = 이름들.filter((n) => ![방, fs.realpathSync.native(방)].some((d) => 연.has(꼴(d, n))));
   if (안연.length) throw new Error(`agy가 붙인 파일을 열지 않고 답했다(${안연.join(', ')}) — 보지 않고 낸 답이라 받지 않는다. 같은 명령으로 다시 부른다`);
 }
 
@@ -235,7 +236,7 @@ const 끝남여유Ms = 5_000;
 /**
  * agy를 띄워 stdout을 줄마다 읽는다. 끝나기를 기다렸다 읽지 않는다 — 10-19 긴 검수에서 agy가 답(result 사건)을
  * 3분 만에 내고도 17분 넘게 끝나지 않아, 종료를 기다리던 spawnSync가 시간 제한에 걸려 받은 답까지 버렸다.
- * result가 오면 { init, result, 연것(열어 본 파일 이름들), 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
+ * result가 오면 { init, result, 연것(열어 본 파일 경로들), 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
  * 묶음을 닫고, 닫았으면 true를 돌려준다. result 전에 끝나거나, 제한Ms가 지나거나, JSON이 아닌 줄이 오면
  * 묶음을 닫고 오류로 끝난다.
  */
@@ -642,7 +643,7 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
         const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
         if (!agy계정.계정맞음(계정, 실제)) throw new Error(`agy 계정 폴더 ${계정.이름}의 실제 로그인(${실제})이 이름표(${계정.메일})와 다르다 — 그 폴더에 다시 로그인하거나 이름표를 고친다`);
       } catch (e) { agy계정.기억지우기(계정); throw e; }
-      연것확인(받음, 그림이름);
+      연것확인(받음, 방, 그림이름);
       if (계정.집 || 계정.서버홈) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
       const 절대출력 = path.resolve(out);
       fs.mkdirSync(path.dirname(절대출력), { recursive: true });

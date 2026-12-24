@@ -331,7 +331,7 @@ export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정,
       const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
       if (!agy계정.계정맞음(고른, 실제)) throw new Error(`agy 계정 폴더 ${고른.이름}의 실제 로그인(${실제})이 이름표(${고른.메일})와 다르다`);
       // 영상을 열지 않고 낸 답은 직시청이 아니다(12-25) — 진짜 agy는 연 파일을 늘 알려 주고, 바꿔 끼운 runAgy는 연것을 줄 때만 본다
-      if (typeof runAgy !== 'function' || 받음.연것) 구독.연것확인(받음, files.map((f) => f.name));
+      if (typeof runAgy !== 'function' || 받음.연것) 구독.연것확인(받음, 방, files.map((f) => f.name));
     } catch (e) {
       agy계정.기억지우기(고른);
       throw new Error(maskString(String(e?.message || e)).slice(0, 300));

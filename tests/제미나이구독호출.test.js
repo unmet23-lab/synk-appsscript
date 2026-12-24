@@ -751,17 +751,28 @@ test('연파일(12-25): agy가 남긴 실제 사건 — 그림 · 영상을 연 
   const 방 = 'C:\\Users\\q1212\\AppData\\Local\\Temp\\synk-agy-review-ev\\';
   const 사건 = (state, 이름, 정보 = {}, 옵션 = {}, tool_name = 'read_file') => ({ event: 'step_update', step_update: { conversation_id: 'a', step_index: 2, state, step_type: 'tool', tool_name,
     duration_seconds: 1.2, tool_info: { name: tool_name, parameters: { ...옵션, Path: 방 + 이름 }, ...정보 } } });
-  assert.equal(구독.연파일(사건('DONE', '그림1.png')), '그림1.png');
-  assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, { ImageOptions: { MediaResolution: 'high' } })), '그림1.png');
-  assert.equal(구독.연파일(사건('DONE', 'target.mp4', {}, { VideoOptions: { ContentLayers: ['frames', 'audio'] } })), 'target.mp4');
+  assert.equal(구독.연파일(사건('DONE', '그림1.png')), `${방}그림1.png`);
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, { ImageOptions: { MediaResolution: 'high' } })), `${방}그림1.png`);
+  assert.equal(구독.연파일(사건('DONE', 'target.mp4', {}, { VideoOptions: { ContentLayers: ['frames', 'audio'] } })), `${방}target.mp4`);
   assert.equal(구독.연파일(사건('ACTIVE', '그림1.png')), '', '여는 중');
   assert.equal(구독.연파일(사건('DONE', '그림1.png', { output: '1 lines, 1 bytes' })), '', '글로 열린 깨진 그림');
   assert.equal(구독.연파일(사건('ERROR', '그림9.png', { error: { type: 'TOOL_ERROR', message: 'file does not exist' } })), '');
   assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, {}, 'list_dir')), '', '목록만 본 것');
   assert.equal(구독.연파일({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response' } }), '');
-  assert.doesNotThrow(() => 구독.연것확인({ 연것: ['그림1.png', '그림2.jpg'] }, ['그림1.png', '그림2.jpg']));
-  assert.throws(() => 구독.연것확인({ 연것: ['그림1.png'] }, ['그림1.png', '그림2.jpg']), /그림2\.jpg/);
-  assert.throws(() => 구독.연것확인({}, ['그림1.png']), /열지 않고/);
+});
+
+test('연것확인(12-25): 이번 방에 둔 그 파일을 모두 열었을 때만 지나간다 — 이름만 같은 다른 방의 파일은 세지 않는다', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-room-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const [방, 딴방] = ['방', '딴방'].map((n) => { const d = path.join(뿌리, n); fs.mkdirSync(d); return d; });
+  const 이름들 = ['그림1.png', '그림2.jpg'];
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: 이름들.map((n) => path.join(방, n)) }, 방, 이름들));
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: ['./그림1.png', '그림2.jpg'.normalize('NFD')] }, 방, 이름들), '방 안의 상대 경로 · 풀어 쓴 한글');
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: 이름들.map((n) => path.join(fs.realpathSync.native(방), n)) }, 방, 이름들), '줄인 이름이나 링크를 푼 경로');
+  assert.throws(() => 구독.연것확인({ 연것: [path.join(방, '그림1.png')] }, 방, 이름들), /열지 않고 답했다\(그림2\.jpg\)/);
+  assert.throws(() => 구독.연것확인({ 연것: 이름들.map((n) => path.join(딴방, n)) }, 방, 이름들), /그림1\.png, 그림2\.jpg/);
+  assert.throws(() => 구독.연것확인({}, 방, ['그림1.png']), /열지 않고/);
+  if (process.platform === 'win32') assert.doesNotThrow(() => 구독.연것확인({ 연것: [path.join(방, '그림1.PNG').toUpperCase().replaceAll('\\', '/')] }, 방, ['그림1.png']));
 });
 
 test('그림확인(12-24): 없는 파일 · 빈 파일 · 그림이 아닌 파일 · 한도를 넘는 수는 agy를 부르기 전에 멈춘다', async (t) => {

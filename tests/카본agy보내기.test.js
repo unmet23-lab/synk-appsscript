@@ -134,6 +134,13 @@ test('보내기: 이 실행이 시작된 뒤 남이 받은 답은 --덮어쓰기
   assert.deepEqual(물은, ['덮을', '사이']);
   assert.match(fs.readFileSync(덮을.out, 'utf8'), /"덮을":2/, '실행 전부터 있던 답은 --덮어쓰기대로 덮는다');
   assert.match(fs.readFileSync(사이.out, 'utf8'), /"남":1/);
+
+  // 묻는 사이 손으로 웹에도 보냈으면 답 자리는 웹에 맡기고, agy 답은 버리지 않고 곁에 둔다
+  const 웹에도 = 작업('웹에도', [그림]);
+  const 둘째 = await agy.보내기(agy.나누기([웹에도], '보내기').agy, { 부르기: async () => { fs.writeFileSync(웹.표시경로(웹에도.out), '{}'); return { text: '{"agy":1}' }; }, 알리기: () => {} });
+  assert.deepEqual([둘째[0].결과, fs.existsSync(웹에도.out)], ['보냄', false]);
+  assert.match(fs.readFileSync(`${웹에도.out}.agy.md`, 'utf8'), /"agy":1/);
+  assert.ok(둘째[0].까닭.includes(`${웹에도.out}.agy.md`));
 });
 
 test('보내기: 두 실행이 같은 답을 함께 물으면 한쪽만 묻고 다른 쪽은 그 답을 기다려 쓰며, 그동안 웹 보내기도 보내지 않는다(12-25 검수 GA3 · A3)', async (t) => {
@@ -149,6 +156,7 @@ test('보내기: 두 실행이 같은 답을 함께 물으면 한쪽만 묻고 �
   const 둘 = [보냄(), 보냄()];
   await 기다린다;
   assert.equal(agy.묻는중(하나.out), true);
+  assert.deepEqual([agy.웹보내기막을까(하나.out, null, {}), agy.웹보내기막을까(하나.out, '웹', {}), agy.웹보내기막을까(하나.out, null, { SYNK_CARBON_ROUTE: '웹' })], [true, false, false], '손으로 고른 웹은 둘 다 그대로 보낸다');
   assert.equal(await 웹.돌리기([하나], { 역할: '맹검' }, '보내기'), 1, '1월 4일 0시를 넘겨 다시 부른 웹 보내기');
   assert.ok(줄.some((s) => /안 함 {2}가 — 다른 실행이 지금 agy 터미널로 묻고 있다/.test(s)), 줄.join('\n'));
   assert.deepEqual((await 보냄({ 한도ms: 0 })).map((x) => x.결과), ['실패'], '한도를 넘기면 까닭을 적고 끝낸다');
@@ -191,7 +199,7 @@ test('끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례
       const 사건 = (e) => process.stdout.write(JSON.stringify(e) + '\\n');
       사건({ event: 'init', init: { model: process.argv[process.argv.indexOf('--model') + 1] } });
       if (!process.env.FAKE_AGY_SKIP) for (const f of fs.readdirSync('.').filter((n) => /png$/.test(n))) {
-        사건({ event: 'step_update', step_update: { step_type: 'tool', tool_name: 'read_file', state: 'DONE', tool_info: { parameters: { Path: process.cwd() + '\\\\' + f } } } });
+        사건({ event: 'step_update', step_update: { step_type: 'tool', tool_name: 'read_file', state: 'DONE', tool_info: { parameters: { Path: require('path').resolve(f) } } } });
       }
       사건({ event: 'result', result: { status: 'SUCCESS', response: '본 파일 ' + fs.readdirSync('.').filter((f) => /png$/.test(f)).join() + ' / ' + 글.slice(0, 24) } });
     });`);
