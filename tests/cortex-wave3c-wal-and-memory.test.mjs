@@ -11,7 +11,7 @@ import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
 import memory from '../tools/lib/워커기억주입.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { pin, native } from './_cortex-native.cjs';
-import { machineLoad, loadText, loadWatch } from './_부하판정.cjs';
+import { machineLoad, cpuWindow, bareSave, loadText, loadWatch } from './_부하판정.cjs';
 import { measureBatches } from './_wal-batches.cjs';
 import { CORPORATE_INTERNAL_MODULES, isHardForbiddenPath, checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import { asar, zip } from './fixtures/cortex-archives.mjs';
@@ -426,9 +426,18 @@ test('A partial group rolls back in reverse and preserves edits made after publi
 // fsync on the same temporary volume for disk contention, and others' share of all CPU time while it measures
 // (tests/_부하판정.cjs). After a miss it also reads this process's disk priority: tools/세션우선순위.js lowers it for whatever an
 // AI session started, even midway, and that alone makes a batch 2.4 to 4 times slower without showing in CPU or fsync.
+// A single save starts one process and flushes eight times in a row. A heavy writer on the same disk stalls only some flushes, which
+// the median before and after hides, so the same start and flushes are also timed between the saves without the engine.
 test('Native WAL with PowerShell unavailable measures real single-file and batch wall time', native, t => {
   mode('require');
-  const watch = loadWatch({ ending: () => machineLoad({ io: true }) });
+  const bare = [];
+  const watch = loadWatch({
+    ending: () => machineLoad({ io: true }),
+    meter: () => {
+      const stop = cpuWindow();
+      return () => ({ ...stop(), bare: bare.includes(null) ? null : median(bare), goal: 100 });
+    },
+  });
   const measure = count => {
     const f = fixture(t, count);
     const oldPath = process.env.PATH;
@@ -444,10 +453,16 @@ test('Native WAL with PowerShell unavailable measures real single-file and batch
     } finally { process.env.PATH = oldPath; }
   };
   measure(96);
-  const single = median(Array.from({ length: 5 }, () => measure(1)));
+  const singles = Array.from({ length: 5 }, () => {
+    const ms = measure(1);
+    bare.push(bareSave(8));
+    return ms;
+  });
+  const single = median(singles);
   const { batches, first, avg } = measureBatches(measure);
   const met = single < 100 && avg < 5;
-  t.diagnostic('single ' + single.toFixed(2) + ' ms median, ' + batches.length + ' x 96 MODIFY ms/file ['
+  const list = values => '[' + values.map(x => x?.toFixed(1) ?? '?').join(', ') + ']';
+  t.diagnostic('single ' + single.toFixed(2) + ' ms median ' + list(singles) + ', without the engine ' + list(bare) + ', ' + batches.length + ' x 96 MODIFY ms/file ['
     + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2)
     + (batches.length > 5 ? ' (first five ' + first.toFixed(2) + ')' : '') + '; before ' + loadText(watch.before));
   // Every commit above was still checked byte for byte, so only the targets are left to judge.
