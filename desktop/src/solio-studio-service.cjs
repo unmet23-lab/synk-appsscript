@@ -73,7 +73,8 @@ function state(doc){
   const shop=flow.unpack(source.shops[scope(doc)]??{orders:[],rules:[]},source.version);
   const data={version:source.version,lessons:source.lessons,folder:source.folder,orders:shop.orders,rules:shop.rules,daily:shop.daily??{}};
   if(typeof data.daily!=='object'||Array.isArray(data.daily))throw error('BROKEN','가게 운영 자료를 확인하세요.');
-  if(!([1,2,3].includes(data.version)||data.version===4&&source.format==='delivery-v1')||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
+  if(shop.cycle)data.cycle=true;
+  if(!([1,2,3].includes(data.version)||data.version===4&&source.format==='delivery-v1'||data.version===5&&source.format==='cycle-v1')||!['orders','lessons','rules'].every(k=>Array.isArray(data[k])&&
     data[k].every(v=>v&&typeof v==='object'&&!Array.isArray(v))))
     throw error('BROKEN','주문 도우미 자료를 확인해 주세요.');
   return data;
@@ -95,7 +96,7 @@ function ensure(value,message){if(!value)throw Error(message);}
 // 변경안, 묶음, 나눠 받기, 수정 횟수를 적었거나 자료를 접어 두었으면 옛 판이 읽지 못한다. 옛 판이 덮어쓰지 않게 판을 올린다
 const grown=(doc,data,shops)=>doc.studio?.version===3||data.orders.some(o=>o.serial||o.lines)||
   Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed);
-async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair,backup}){
+async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair,backup,library}){
   const {cmd,value={},shop}=payload;
   const ctx=current.ctx,data=structuredClone(state(doc)),held=data.daily.undo;
   const linked=!!doc.folder&&(!data.lessons.length||data.folder===doc.folder.stamp);
@@ -125,7 +126,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       const previous=value.id&&data.orders.find(o=>o.id===value.id&&o.version===value.version);
       ensure(!value.id||previous,'최신 주문을 다시 확인하세요.');
       // 답을 기다리는 변경안이 있으면 「2개 더」는 그 변경안에 더하는 말이다
-      return orders.parse(ctx,value.text,previous&&(previous.pending??previous));
+      return orders.parse(ctx,value.text,previous&&(previous.pending??previous),value.cycleDate);
     }
     if(cmd==='preview')return orders.preview(ctx,data,value);
     if(cmd==='bring'){
@@ -142,6 +143,13 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
     if(cmd==='daily'){
       ensure((value.section==='growth'||Object.hasOwn(modules,value.section))&&typeof value.section==='string'&&
         typeof value.input?.op==='string','업무와 요청을 확인하세요.');
+      if(value.section==='ledger'&&['preserve','findOrders'].includes(value.input.op)){
+        ensure(library,'이곳에서는 장기 보관함을 열 수 없습니다.');
+        await verify();guard();
+        const response=await library.run(doc,data,value.input,ctx.today);
+        guard();
+        return response;
+      }
       if(value.section==='ledger'&&['backups','backupNow','restore'].includes(value.input.op)){
         ensure(backup,'여기서는 장부 사본을 열 수 없습니다.');
         await verify();guard();
@@ -154,13 +162,13 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
         changed=true;
         result.message='장부를 고른 사본으로 되돌렸습니다. 답을 기다리던 견적은 다시 만들어 보내 주세요.';
       }else{
-      if(value.section==='ledger'&&value.input.op==='monthEnd')return fulfill.monthEnd(data,value.input);
+      if(value.section==='ledger'&&value.input.op==='monthEnd')return require('./solio-daily-close.cjs').report(data,value.input);
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
       if(value.section==='growth'&&['statement','delay'].includes(value.input.op)){
         const advice=require('./solio-daily-advisor.cjs');
         return value.input.op==='statement'?advice.statement(data,value.input):advice.delay(ctx,data,value.input);
       }
-      if(value.section==='growth'&&value.input.op==='slots')return growth.slots(ctx,data,value.input.count);
+      if(value.section==='growth'&&value.input.op==='slots')return growth.slots(ctx,data,value.input.count,value.input.month);
       const live=value.section==='mobile'&&value.input.ref;
       if(live)ensure(pair,'휴대폰을 다시 연결해 주세요.');
       const ticket=live?pair.match(value.input,current.data.revision):undefined;
@@ -217,7 +225,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
         Object.assign(result,orders.modify(ctx,data,cmd,value,now));
         if(prior&&cmd==='accept')ledger.keep(data,old,'accept',prior,now);
         // 다시 보내는 견적도 처음에 어디서 온 주문인지는 그대로다
-        ledger.after(data,cmd,{...value,source:source??value.source},now);
+        ledger.after(data,cmd,{...value,source:source??value.source},now,ctx);
         if((cmd==='remove'||cmd==='issue')&&data.daily.mobile&&value.id)delete data.daily.mobile[value.id];
       }
       if(cmd==='check')return result;
@@ -255,6 +263,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       // 나눠 건네기, 환불, 묶음 할인, 재료 주문을 적은 장부는 그것을 모르는 앞 판이 열지 못하게 4판으로 올린다
       const extended=data.extended||doc.studio?.version===4;
       const next={...(extended?{format:'delivery-v1'}:{}),version:extended?4:grown(doc,data,shops)?3:2,lessons,folder,shops,...(doc.studio?.last?{last:doc.studio.last}:{})};
+      if(data.cycle||doc.studio?.version===5)Object.assign(next,{version:5,format:'cycle-v1'});
       ensure(Buffer.byteLength(JSON.stringify(next))<=220*1024,'주문과 업무의 저장 한도가 찼습니다. 지난 주문, 고객 메모, 반복 업무나 지난 입금 내역을 정리하세요.');
       if(result.mobileHtml!==undefined){
         ensure(cmd==='daily'&&value.section==='mobile'&&typeof exportMobile==='function','휴대폰 파일 저장을 지원하지 않습니다.');

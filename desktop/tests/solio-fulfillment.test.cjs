@@ -471,7 +471,14 @@ test('회원과 폴더별 자동 백업, 복원 전 사본, 구판 링크 무효
   const packed=flow.pack({orders:[],rules:[],daily:{memo:'가'.repeat(18000)}});
   assert.ok(packed.packed);
   assert.deepEqual(flow.unpack(packed,4),flow.unpack(packed,3));
-  assert.throws(()=>flow.unpack(packed,5));
+  // 5판 안에는 아직 추가 기록이 없는 다른 가게의 3, 4판 장부도 함께 있을 수 있다.
+  assert.deepEqual(flow.unpack(packed,5),flow.unpack(packed,4));
+  assert.throws(()=>flow.unpack(packed,6));
+  const active=flow.pack({orders:[],rules:[],daily:{},cycle:true});
+  assert.equal(flow.unpack(active,5).cycle,true);
+  assert.throws(()=>flow.unpack(active,4));
+  assert.throws(()=>flow.unpack({...active,cycle:'broken'},5));
+  assert.throws(()=>flow.unpack({...active,packed:packed.packed},5));
 });
 
 test('한 고객의 두 주문을 동시에 배분할 때 구판과 다른 회원을 거부하고 실제 저장에서 복구한다',async t=>{

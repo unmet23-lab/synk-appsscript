@@ -5,7 +5,7 @@
 import { h, T, btn, icon, patch, para, draftBox, actOf, rowsIn, roving, createWorkLine } from './solio-work-kit.mjs';
 import { TABS, readWork, tabCounts } from './solio-work-model.mjs';
 import { ordersActs, ordersDetail, ordersField, ordersFile, ordersFirst, ordersHas, ordersList, ordersMenu } from './solio-work-orders.mjs';
-import { quoteImage } from './solio-work-quote.mjs';
+import { QUOTE_SOURCE, quoteImage, leaveShop } from './solio-work-quote.mjs';
 import { moneyActs, moneyDetail, moneyField, moneyFirst, moneyHas, moneyList } from './solio-work-money.mjs';
 import { routineActs, routineDetail, routineField, routineFirst, routineHas, routineList } from './solio-work-routine.mjs';
 import { dataActs, dataDetail, dataField, dataFile, dataFirst, dataHas, dataList } from './solio-work-data.mjs';
@@ -108,7 +108,14 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
     if (dead) return;
     if (model !== lastModel) {
       // 업무 폴더가 바뀌면 앞 폴더의 값으로 적던 칸은 맞지 않는다. 새로 받은 문의만 남긴다
-      if (lastModel && model && model.shop !== lastModel.shop) { for (const k of Object.keys(forms)) if (k !== 'q:new') c.drop(k); s.panel = s.hand = null; s.sure = ''; }
+      if (lastModel && model && model.shop !== lastModel.shop) {
+        // 직접 받은 문의만 남긴다. 보관함에서 가져온 단가와 손님 표시는 앞 가게의 자료다.
+        for (const k of Object.keys(forms)) {
+          if (k !== 'q:new' || forms[k].past) c.drop(k);
+          else leaveShop(forms[k]);
+        }
+        s.panel = s.hand = null; s.sure = '';
+      }
       lastModel = model;
       w = readWork(model);
     }
@@ -179,7 +186,12 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
     if (same && seen.step && step !== seen.step) box.scrollTop = 0;
     seen = { at, step };
   }
+  let lastQuote = '';
   function paint() {
+    // 견적을 떠난 사이에 자리가 찼거나 가격표가 바뀔 수 있다. 입력값은 지키고 이전 제안만 닫는다.
+    const quote = shown && s.tab === 'orders' && (!narrow || s.open) ? 'q:' + c.sel : '';
+    if (lastQuote && quote !== lastQuote && forms[lastQuote]) forms[lastQuote].ask = forms[lastQuote].slots = null;
+    lastQuote = quote;
     const v = view(), counts = tabCounts(w, line.data), key = c.sel, ready = w.ready && s.want !== here(), detail = ready ? v.detail(c) : null, idle = '이 PC에만 저장합니다. 손님께 저절로 보내지 않습니다.', source = line.data?.source;
     root.dataset.tab = s.tab;
     root.dataset.open = s.open ? '1' : '0';
@@ -214,7 +226,7 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
   function focusPanel(name) { const box = panelOf(name); (box?.querySelector('input,select,textarea') || box?.querySelector('.wk-go') || box?.querySelector('button'))?.focus?.(); showPanel(name); }
   const rowEls = () => [...root.querySelectorAll('[data-row]')];
   /* 조건을 바꾸거나 같은 조건으로 새로 적는 중이면 왼쪽에서는 그 주문의 줄이다 */
-  const rowKey = () => c.sel.replace(/^(edit|again):/, '');
+  const rowKey = () => c.sel.replace(QUOTE_SOURCE, '');
   /* 그 줄이 목록에서 사라졌으면 지금 고른 줄, 그것도 없으면 첫 줄로 간다 */
   const focusRow = key => { const all = rowEls(), at = k => all.find(x => x.dataset.row === k); (at(key) || at(rowKey()) || all[0])?.focus?.({ preventScroll: true }); };
   const rowKeys = () => (w.ready ? rowsIn(view().list(c)).map(n => n.props['data-row']) : []);

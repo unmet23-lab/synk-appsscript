@@ -55,7 +55,7 @@ const localDay = ms => { const d = new Date(ms); return [d.getFullYear(), String
 const growthOf = g => ({
   people: list(g.people), bands: list(g.bands), types: list(g.types), channels: list(g.channels), conditions: list(g.conditions), jobs: list(g.jobs), plans: list(g.plans),
   goal: g.goal || null, before: g.before || null, bestChannel: g.bestChannel || null, bestOffer: g.bestOffer || null, week: g.week?.last && g.week.prior ? { ...g.week, actions: list(g.week.actions) } : null, period: str(g.period), offer: !!g.offer,
-  stock: { items: list(g.stock?.items), missing: list(g.stock?.missing), total: str(g.stock?.total), draft: str(g.stock?.draft), purchases: list(g.stock?.purchases) }, pricing: list(g.pricing?.items),
+  stock: { allocations: list(g.stock?.allocations), risks: list(g.stock?.risks), items: list(g.stock?.items), missing: list(g.stock?.missing), total: str(g.stock?.total), draft: str(g.stock?.draft), purchases: list(g.stock?.purchases) }, pricing: list(g.pricing?.items),
 });
 export function readWork(model) {
   const m = model && typeof model === 'object' ? model : {}, d = m.daily && typeof m.daily === 'object' ? m.daily : {};
@@ -306,7 +306,14 @@ export function orderPlan(r, w, { copied = false, made = false } = {}) {
     Object.assign(p, { kicker: KICK.hold, lead: '손님이 답하기 전까지 지금 약속은 그대로입니다. 바꾼 견적부터 보내 주세요.', draft: { label: '보낼 견적 글', text: askText(r, w) } });
   }
   if (left && !r.delivered) p.lead = `앞서 ${num(gone)}개를 건넸고 ${num(left)}개가 남았습니다. ${p.lead}`;
-  if (pieces) p.why = `일부를 건네거나 환불한 주문은 조건을 바꾸거나 취소할 수 없습니다. ${has('restOff') ? '남은 것을 안 하기로 하셨으면 「더 하기」에서 적어 주세요. ' : left && int(r.paid) === null ? '남은 것을 안 하기로 하셨으면 받은 돈부터 적어 주세요. ' : ''}더 받을 돈이 생기면 새 견적으로 보내 주세요.`;
+  if (pieces) {
+    const guide = r.proposal ? '손님이 변경 견적을 확인하기 전까지 기존 약속과 금액을 유지합니다.'
+      : r.own && r.confirmed && gone && left && !list(r.returns).length ? '이미 건넨 수량의 가격은 그대로 두고, 남은 수량의 조건은 「남은 수량 변경 견적」에서 바꿀 수 있습니다.'
+      : '이미 건네거나 환불한 기록은 그대로 둡니다. 추가 주문은 새 견적으로 보내 주세요.';
+    const stop = !r.proposal && has('restOff') ? '남은 수량을 취소하려면 「더 하기」에서 적어 주세요.'
+      : !r.proposal && left && int(r.paid) === null ? '남은 수량을 취소하려면 받은 돈부터 적어 주세요.' : '';
+    p.why = [guide, stop].filter(Boolean).join(' ');
+  }
   p.said = said();
   // 바꾼 조건은 돈을 받는 날과 겹쳐도 늘 함께 보이고, 답도 그 자리에서 적는다
   if (r.amend) {
@@ -353,7 +360,8 @@ export function orderTable(r, w) {
   if (r.left || r.closed) for (const g of goods) t.push([goods.length > 1 ? `건넨 ${g.item}` : '건넨 수량', `${num(g.count)}개 가운데 ${num(g.count - g.left)}개${r.closed && g.left ? ', 나머지는 안 하기로 함' : ''}`]);
   if (r.done) t.push(['건넨 날', dayKo(r.done, today)]);
   if (int(r.amount) !== null) t.push(['금액', int(r.original) !== null && r.original !== r.amount ? `${won(r.amount)}, 처음에는 ${won(r.original)}` : list(o?.lines).length ? won(r.amount) : o && o.count > 1 ? `${won(r.amount)} (${won(o.price)} ${num(o.count)}개${o.rush ? `, 급행 ${o.rate}%` : ''})` : `${won(r.amount)}${o?.rush ? ` (급행 ${o.rate}%)` : ''}`]);
-  if (int(r.paid) !== null) t.push(['받은 돈', won(r.paid)]);
+  const credited = list(r.history).reduce((n, x) => n + (x.op === 'creditUse' ? x.after - (x.before || 0) : 0), 0);
+  if (int(r.paid) !== null) t.push(['받은 돈', `${won(r.paid)}${credited ? `, 예치금에서 쓴 ${won(credited)} 포함` : ''}`]);
   if (back) t.push(['돌려드린 돈', won(back)]);
   if (live(r) && (r.own ? int(r.paid) !== null : int(r.balance) !== null)) t.push(['남은 돈', restOf(r) > 0 ? `${won(restOf(r))}${r.due && !list(r.payments).length ? `, ${onDay(r.due, today)} 받기로 함` : ''}` : '없음']);
   for (const x of list(r.payments)) t.push([`${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
@@ -389,7 +397,9 @@ export function historyOf(r, today) {
     if (x.op === 'part') return [on, `${list(r.goods).map((g, i) => (x.qty[i] ? `${g.item} ${num(x.qty[i])}개` : '')).filter(Boolean).join(', ')} 먼저 건넴`];
     const was = int(x.before), is = int(x.after) ?? 0, add = is - (was ?? 0);
     if (x.op === 'closeRest') return [on, `나머지는 하지 않기로 함${add ? `, ${won(-add)} 돌려드림` : ''}${why}`];
-    if (x.op === 'refundPart') { const g = list(r.returns).find(y => y.ref === x.ref); return [on, `${g ? `${g.item} ${num(g.qty)}개 환불, ` : ''}${won(-add)} 돌려드림${why}${late}`]; }
+    if (x.op === 'refundPart') { const g = list(r.returns).find(y => y.ref === x.ref); return [on, `${g ? `${g.item} ${num(g.qty)}개${int(g.unitPrice) === null ? '' : `(한 개 ${won(g.unitPrice)})`} 환불, ` : ''}${won(-add)} 돌려드림${why}${late}`]; }
+    // 예치금은 앞서 받은 돈이다. 쓴 날에 돈이 새로 들어온 것처럼 적지 않는다
+    if (x.op === 'creditUse') return [on, `예치금 ${won(add)}을 이 주문에 씀${late}`];
     if (x.op === 'excess') return [on, `${won(-add)} 돌려드림${why}`];
     if (x.op === 'correct') return [dayShort(wrote, today), `${add ? `받은 돈을 ${won(was ?? 0)}에서 ${won(is)}으로 고침` : '받을 날을 고침'}${why}`];
     return [on, `${add > 0 ? `${won(add)} 받음${x.ref ? ', 다른 주문 돈과 한 번에 받음' : ''}` : add < 0 ? `받은 돈을 ${won(is)}으로 줄임` : was === null ? '아직 못 받음' : '받을 날을 적음'}${late}`];
@@ -646,7 +656,7 @@ export function readWords(note, today, { change = false, lines = false, stay = [
   const got = [f.item, f.count ? `${num(f.count)}개` : '', change && f.price ? `한 개 ${won(f.price)}` : '', f.date ? dayKo(f.date, today) : '', f.time].filter(Boolean);
   const amount = lines ? list(note?.unread).some(k => ['item', 'count', 'price'].includes(k)) ? '품목이 여럿인 주문이라 품목과 수량, 가격은 아래에서 직접 고쳐 주세요.' : '' : many ? `수량이 ${counts.map(n => `${num(n)}개`).join(', ')}로 여럿 적혀 있어 ${change ? '그대로 두었습니다' : '비워 두었습니다'}.` : '';
   const left = list(note?.unread).filter(k => !amount || (k !== 'count' && !(lines && ['item', 'price'].includes(k)))).map(k => UNREAD[k]).filter(Boolean);
-  const some = note?.part === 'first' ? '일부를 먼저 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적고, 건넨 날 「일부만 건넸어요」로 적으면 됩니다.' : note?.part === 'pack' ? '몇 개씩 나누어 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적어 주세요.' : '';
+  const some = note?.packing ? note.warning : note?.part === 'first' ? '일부를 먼저 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적고, 건넨 날 「일부만 건넸어요」로 적으면 됩니다.' : note?.part === 'pack' ? '몇 개씩 나누어 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적어 주세요.' : '';
   const rest = !change || !got.length ? '' : left.length ? `${josa(left.join(', '), '은/는')} 읽지 못했으니 아래에서 직접 고쳐 주세요.` : note?.unsure && !amount ? '애매한 말이 있으니 받은 글과 견주어 봐 주세요.' : '';
   const own = stay.length ? `${josa(stay.map(k => UNREAD[k]).join(', '), '은/는')} 직접 적으신 값을 그대로 두었습니다.` : '';
   return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : own ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : '품목이나 날짜를 찾지 못했습니다. 직접 적어 주세요.', own, amount, some, rest].filter(Boolean).join(' ');
@@ -675,16 +685,17 @@ export const qty = s => str(s).replace(/(^| )(\d+)(\.\d+)? ?(?=[^\d\s.,]+$)/, (_
 export function buyPlan(w) {
   const s = w.growth.stock, short = s.items.filter(x => x.short), on = x => (x.coming ? `, ${qty(x.coming)} 오는 중` : '');
   return { short: short.length, total: s.total, draft: s.draft, missing: s.items.length ? s.missing : [],
-    need: short.map(x => ({ name: x.name, say: `${qty(x.have)} 있음${on(x)}, ${qty(x.need)} 필요`, buy: x.buy ? `${qty(x.buy)} 사기 (${num(x.packs)}묶음, ${x.cost})` : `${qty(x.short)} 모자람`, order: x.order || null })),
+    need: short.map(x => ({ name: x.name, say: `${qty(x.have)} 있음${on(x)}, ${qty(x.need)} 필요${x.late ? '. '+josa(qty(x.late),'은/는')+' 제때 도착하지 않아 재료를 주문하기 전에 확인해 주세요.' : ''}`, buy: x.buy ? `${qty(x.buy)} 사기 (${num(x.packs)}묶음, ${x.cost})` : `${qty(x.short)} 모자람`, order: x.order || null })),
     rows: s.items.filter(x => !x.short).map(x => [x.name, `${qty(x.have)} 있음${on(x)}, ${qty(x.need)} 필요`]),
     coming: [...s.purchases].reverse().map(x => boughtOf(x, w.today)) };
 }
 /* 재료 주문 한 줄. 오기로 한 날이 지났거나 받고도 재고표에 안 적었으면(ask) 확인할 것이다 */
 function boughtOf(x, today) {
+  const some = list(x.batches).length > 0, wait = some && Number(x.left) > 0 ? `, 아직 안 온 ${qty(`${x.left}${x.unit}`)}` : '', gone = Number(x.cancelledQty) > 0 ? `, 나머지 ${qty(`${x.cancelledQty}${x.unit}`)} 취소` : '';
   const late = ['ordered', 'shipping'].includes(x.state) && x.eta < today;
-  return { ref: str(x.ref), state: x.state, title: `${x.item} ${qty(`${x.qty}${x.unit}`)}`, open: ['ordered', 'shipping', 'received'].includes(x.state), ask: late || x.state === 'received', late,
-    say: x.state === 'cancelled' ? `${dayShort(x.date, today)} 주문하고 취소함` : x.state === 'posted' ? `${dayShort(x.received, today)} 받음` : x.state === 'received' ? `${dayShort(x.received, today)} 받음, 재고표에 아직 안 적음`
-      : late ? `${onShort(x.eta, today)} 오기로 했는데 아직 받지 않음` : `${x.state === 'shipping' ? '보냈다고 함, ' : ''}${onShort(x.eta, today)} 오기로 함` };
+  return { ref: str(x.ref), batches:list(x.batches), state: x.state, title: `${x.item} ${qty(`${x.qty}${x.unit}`)}`, open: ['ordered', 'shipping', 'received'].includes(x.state), ask: late || x.state === 'received', late,
+    say: x.state === 'cancelled' ? `${dayShort(x.date, today)} 주문하고 취소함` : x.state === 'posted' ? `${dayShort(x.received, today)} 받음${gone}` : x.state === 'received' ? `${dayShort(x.received, today)} 받음${gone}, 재고표에 아직 안 적음`
+      : late ? `${onShort(x.eta, today)} 오기로 했는데 ${some ? '다 받지 않음' : '아직 받지 않음'}${wait}` : `${x.state === 'shipping' ? '보냈다고 함, ' : ''}${onShort(x.eta, today)} ${some ? '나머지가 ' : ''}오기로 함${wait}` };
 }
 /* 이 손님께 건넨 달. 거래 명세를 만들 수 있는 달이다 */
 export const billMonths = (w, code) => [...new Set(w.rows.filter(r => code && r.code === code && r.delivered && r.done && r.step !== 'off').map(r => r.done.slice(0, 7)))].sort().reverse();
