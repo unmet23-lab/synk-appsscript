@@ -407,7 +407,7 @@ async function main() {
       구독호출[층] = { 요청: 쓸모델, 모델: r.model || 구독모델계산(쓸모델, 옵션.thinking), 계정: r.계정 };
       return r.text;
     }
-    const r = await 제미나이(key, 쓸모델, prompt, { ...옵션, 용도: 열쇠용도, 상세: true, 구독대체: 열쇠용도 === '글' && !대체없음, 구독스튜디오먼저: true });
+    const r = await 제미나이(key, 쓸모델, prompt, { ...옵션, 용도: 열쇠용도, 상세: true, 구독대체: 열쇠용도 === '글' && !대체없음, 구독스튜디오먼저: true, 구독검수: true });
     if (r && typeof r === 'object') {
       if (r.대체) 넘김들.push({ ...r.대체, 층, 요청: 쓸모델, 모델: 실제구독모델(r) || 구독모델계산(쓸모델, 옵션.thinking) });
       return r.text;

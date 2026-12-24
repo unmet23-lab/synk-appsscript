@@ -250,7 +250,7 @@ export async function runFinalCheckBypass(options = [], { runCommand = run, call
       const prompt = loadPrompt(out, video, opts.skipWatch);
       if (authored()) { row.status = 'skipped_carbon_self_review'; continue; }
       const reply = opts.responseFile ? bundle.readText(opts.responseFile) :
-        await callCarbon({ model: 'gemini-4-carbon', thinking: 'high', 웹먼저: true, 웹받을꼴: 'json', prompt });
+        await callCarbon({ model: 'gemini-4-carbon', thinking: 'high', 웹먼저: true, 검수: true, 웹받을꼴: 'json', prompt });
       const decision = parseVerdictJson(typeof reply === 'string' ? reply : reply?.text);
       const { verdict, memo, defects, independentNote } = decision;
       if (authored()) { row.status = 'skipped_carbon_self_review'; continue; }

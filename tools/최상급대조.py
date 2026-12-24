@@ -251,7 +251,7 @@ def 판(argv):
         print(f"  ⚠ 제작 모델을 모두 확인할 수 없다 — 컷표에 {안내}을 먼저 적은 뒤 적기 · 눈gpt를 실행한다")
     else:
         if not 눈차단됨("카본", 알려진참여):
-            print(f"  눈 하나(카본): node tools/아르곤웹.js 보내기 \"{밖 / '카본작업.json'}\" --여러줄  → 답_카본.md")
+            print(f"  눈 하나(카본): node tools/아르곤웹.js 보내기 \"{밖 / '카본작업.json'}\" --여러줄 --검수  → 답_카본.md")
             print(f"  적기: python -I -X utf8 tools/최상급대조.py 적기 \"{밖}\" --누가 카본 --답 \"{밖 / '답_카본.md'}\"")
         if not 눈차단됨("gpt", 알려진참여):
             print(f"  눈 하나(GPT 구독): python -I -X utf8 tools/최상급대조.py 눈gpt \"{밖}\"  → 답_gpt.md + 적기")
