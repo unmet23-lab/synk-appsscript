@@ -115,8 +115,7 @@ class 인자오류 extends Error { constructor(m) { super(m); this.종료 = 2; }
 class 원격차단오류 extends Error { constructor(m) { super(m); this.로컬대체불가 = true; } }
 
 const 짧게 = (s, n = 160) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
-const 제어대기ms = 20000;
-const 인증대기ms = 20000;
+const { 제어대기ms, 인증대기ms } = 기본오푸스;
 const 앞글최대 = 4000;
 
 // 구독 로그인을 덮거나 API · 클라우드 청구로 새는 환경변수 — tools/오푸스워커.js와 같은 목록이다(다르면 시험이 깨진다).
@@ -1476,7 +1475,7 @@ async function 로컬갱신(계정, 이전지문, {
     try {
       const 지금 = 읽기();
       if (쓸수있음(지금)) return { ok: true, 로그인: 지금 };
-      const 결과 = await 사용량으로갱신(폴더, { env, cwd, timeoutMs: 60_000 });
+      const 결과 = await 사용량으로갱신(폴더, { env, cwd, timeoutMs: 제어대기ms });
       if (결과.state === 'needs-login') return { ok: false, reason: 'needs-login' };
       if (!결과.ok) return { ok: false, reason: 결과.reason || 'refresh-error' };
       const 새 = 읽기();
@@ -2999,6 +2998,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
   if (계획.모드 !== 'only') {
     const 검사 = 오푸스.계정검사(env, { cwd: 폴더 });
     if (검사.후보사유) 알림(`후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}`);
+    if (검사.끝난들?.length) 알림(`구독이 끝난 계정 제외: ${검사.끝난들.join(', ')}`);
     for (const a of 검사.filter(x => x.상태 === '인증')) 알림(`계정 ${a.이름} 건너뜀 · ${a.사유}`);
     const 중복 = 검사.filter(x => x.상태 === '중복');
     if (중복.length) 알림(`같은 계정 중복 제외: ${중복.map(a => a.이름).join(', ')}`);
