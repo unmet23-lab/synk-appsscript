@@ -10,6 +10,7 @@ const MORE = 1;
 const SKIPPED = 2;
 
 function loadNative() {
+  if (process.env.SYNK_DESKTOP_NATIVE === 'off') return null;
   const file = path.join(__dirname, 'native', 'tray-memory-win-x64.node');
   const expected = fs.readFileSync(path.join(__dirname, 'native', 'tray-memory-win-x64.sha256'), 'utf8').trim();
   if (createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== expected) {
@@ -69,6 +70,7 @@ function createTrayMemoryReclaimer({getWindows, getMetrics, busy, reportError, l
           return pid + ':' + Math.trunc(creationTime);
         });
         native ??= load();
+        if (!native) { cancel(); return; }
         // Preparation pins only validated process handles. Each subsequent event-loop
         // turn can trim one process, after rechecking the current activity and windows.
         advance(native(identities.join(',')));

@@ -18,7 +18,7 @@ const kinds=Object.keys(outputFolders);
 const studio=require('./solio-studio-service.cjs');
 const commands=new Set(['setup','connect','open','disconnect','month','export','choose','saveRecipe','runRecipe','removeRecipe','studio']);
 // 가게 업무의 장부에 적는 일. 누른 사람이 보던 가게(shop)를 꼭 함께 받아, 그사이 업무 폴더가 바뀌었으면 다른 가게에 적지 않는다
-const writes=new Set(['issue','accept','rule','remove','train','plan','daily','bring']);
+const writes=new Set(['issue','accept','rule','remove','train','plan','hours','daily','bring']);
 const validKinds=ks=>Array.isArray(ks)&&ks.length>0&&ks.length<=kinds.length&&new Set(ks).size===ks.length&&ks.every(k=>kinds.includes(k));
 const validMonth=m=>typeof m==='string'&&/^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.test(m);
 const validName=s=>typeof s==='string'&&s.trim()&&s.length<=32&&!/[\x00-\x1f]/.test(s);
@@ -57,7 +57,7 @@ function suggest(doc,available,canon){
     /제작|디자인|영상|개발/.test(canon.industry)?['balance','delivery','lead']:['work','lead','shop','faq'];
   return order.filter(k=>available.has(k));
 }
-function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,cakeInbox,marketingVideo,savePlan,now=()=>new Date(),checkSites=mobileSites,domains}){
+function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,cakeInbox,marketingVideo,savePlan,saveHours,now=()=>new Date(),checkSites=mobileSites,domains}){
   const login=createLogin(getAuthState), queue=createLine(), base=memberBase(fsp,userData,'SolioOps');
   const backups=memberBase(fsp,userData,'SolioOpsBackups');
   const libraryBase=memberBase(fsp,userData,'SolioOpsLibrary');
@@ -122,8 +122,8 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const app=fromApp(source,notices);
           const mailKey=mailStamp(app);
           const ctx={today,month,nowHHmm:clock.toTimeString().slice(0,5),tables:{},files:[],state:doc.state,signal,
-            canon:app.canon,sites:app.sites,marketingVideo};
-          let digest='',unavailable=false,orders=null,marks=null;
+            canon:app.canon,hours:app.hours,sites:app.sites,marketingVideo};
+          let digest='',unavailable=false,orders=null,marks=null,money=null;
           const cards=[...app.cards];
           if(doc.folder){
             try{
@@ -168,7 +168,10 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
               const live=await probe(urls.slice(0,10));guard();
               ctx.sites=[...ctx.sites,...live.map(({text,...s})=>s)];
             }else if(urls.length)notices.push('공개 링크의 모바일 접속 확인은 폴더를 다시 연결할 때 켤 수 있습니다.');
-            ctx.facts=excluded.has('shop')?null:modules.find(mod=>mod.replyFacts)?.replyFacts(ctx);
+            const facts=canon=>modules.find(mod=>mod.replyFacts)?.replyFacts({...ctx,canon});
+            ctx.facts=excluded.has('shop')?null:facts(ctx.canon);
+            // 이미 한 약속에 찍는 도장은 저장한 영업시간을 보지 않는다. 쉬는 날을 하루 더할 때마다 잡아 둔 예약이 모두 다시 확인하라고 서지 않게 한다(solio-order-desk.cjs)
+            ctx.sealFacts=ctx.facts&&ctx.canon.hours?facts({...ctx.canon,hours:''}):ctx.facts;
             for(const mod of modules){cards.push(...await mod.build(ctx));guard();}
           }
           const emptyInput=!Object.values(ctx.tables).some(t=>t?.length)&&!ctx.files.length;
@@ -193,7 +196,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
               const day=studio.brief(ctx,doc,clock.getTime());
               // 견적을 메일로 보낸 대화는 그 주문이 맡는다. 온 답도 재촉도 주문의 줄 하나로 선다
               for(const card of ctx.dailyLeads.values())if(day.takes(card))cards.splice(cards.indexOf(card),1);
-              cards.push(...day.cards);orders=day.open;marks=day.marks;
+              cards.push(...day.cards);orders=day.open;marks=day.marks;money=day.money;
             }
             catch{notices.push('가게 업무의 주문과 돈을 읽지 못해 오늘 목록에 올리지 못했습니다. 가게 업무에서 확인해 주세요.');}
           }
@@ -260,7 +263,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const unique=[...new Set(notices)].slice(0,15);
           if(notices.length>15)unique.push('자료 확인 안내가 더 있습니다. 표시된 내용을 먼저 확인해 주세요.');
           return {ctx,at:clock.getTime(),plan:source.plan,cards,digest,mailKey,unavailable,data:{revision,asOf:today,month,shop:studio.shopOf(doc),source:doc.folder?path.basename(doc.folder.path):'',
-            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),orders,marks,message:''}};
+            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),orders,marks,money,message:''}};
         }
         const current=await inspect();
         async function verifySource(selected){
@@ -297,7 +300,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           if(!payload||typeof payload.cmd!=='string'||(payload.cmd!=='capture'&&input.payload.length>64000)||writes.has(payload.cmd)&&typeof payload.shop!=='string')throw invalid();
           const backup=require('./solio-daily-backup.cjs').archive({base:backups,member:held.id,guard,now:now().getTime()});
           const library=require('./solio-daily-library.cjs').library({base:libraryBase,member:held.id,guard,now:now().getTime()});
-          const response=await studio.handle({current,doc,payload,pair,backup,library,now:now().getTime(),guard,save,savePlan,
+          const response=await studio.handle({current,doc,payload,pair,backup,library,now:now().getTime(),guard,save,savePlan,saveHours,
             exportMobile:async html=>{
               const parent=(await pick('export'))?.path;
               guard();if(!parent)throw cancel();

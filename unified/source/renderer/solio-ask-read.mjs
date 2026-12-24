@@ -1,0 +1,224 @@
+/* 받은 문의를 견적의 칸으로 읽는다(2026-12-24). DOM이 없다.
+   「오늘」의 받은 문의 카드와 가게 업무의 「새 견적」이 같은 읽기를 쓴다. 본체(src/solio-studio-orders.cjs의 parse)가 또렷하게 읽은 값은 그대로 두고,
+   비워 둔 날짜(「토요일」), 시각(「4시」), 품목만 여기서 짐작한다. 짐작은 늘 고칠 수 있는 칸이나 읽은 내용으로 보여 드리고 확인을 받는다.
+   날이나 시각이 둘 이상이면 고르지 않고 비워 둔다. 화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
+import { josa } from './solio-work-model.mjs';
+
+export const ASK_FIELDS = Object.freeze(['item', 'price', 'count', 'date', 'time']);
+export const ASK_NAMES = Object.freeze({ item: '품목', price: '가격', count: '수량', date: '받는 날', time: '시각' });
+const DAY_MS = 86400000, WEEK = '월화수목금토일', PAST = '지난날';
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const str = v => (typeof v === 'string' ? v : '');
+const list = v => (Array.isArray(v) ? v : []);
+const pad = n => String(n).padStart(2, '0');
+const plus = (day, n) => new Date(Date.parse(day) + n * DAY_MS).toISOString().slice(0, 10);
+/* 달이 넘어가도 맞게. 없는 날(2월 30일)이면 비운다 */
+const dayAt = (y, m, d) => { const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCDate() === d ? x.toISOString().slice(0, 10) : ''; };
+
+/* ── 날짜 ── 「토요일」, 「이번 주 금요일」, 「다음 주 월요일」, 「내일」, 「26일」. 날이 둘 이상이거나 이미 지난 날을 말하면 비워 둔다 */
+const DOW = '(?:\\s*(?:\\(\\s*([월화수목금토일])(?:요일|욜)?\\s*\\)|([월화수목금토일])(?:요일|욜)))?';
+/* 바로 앞의 몇 글자만 본다. 긴 글에서도 느려지지 않게 */
+const before = (s, at) => s.slice(Math.max(0, at - 24), at);
+const SEEN = '\u0001', NEXT_TO = /(?:(?<![\d\-.,])(?:3[01]|[12]\d|0?[1-9])(?:[^\S\n]*일)?|\u0001)[^\S\n]*[,~\-–/][^\S\n]*$|(?<!(?:^|\n)[^\S\n]*)\d[^\S\n]*\.[^\S\n]*$|\d\.$/;
+/* 「일주일 뒤 토요일」, 「1월 첫째 주 토요일」, 「셋째 토요일」, 「다음 달 토요일」의 요일은 다가오는 그 요일이 아니다. 「배달 토요일」과 「김한주 토요일」은 다가오는 토요일이다 */
+const FAR = new RegExp(`(?:${['(?:주일?|달|개월|일|보름|열흘|이틀|사흘|나흘)[^\\S\\n]*(?:뒤|후|전|있다가?|지나서?)', '(?:째|차|마지막|\\d|(?<![가-힣])[한두세네첫])[^\\S\\n]*주(?:차)?', '첫|마지막|[첫둘셋넷섯]째|내년',
+  '(?<![가-힣])(?:(?:다다음|다음|담|이번|이|내|매)?[^\\S\\n]*달|[일이삼사오유육칠팔구시십]{0,2}월)(?:[^\\S\\n]*(?:초|중순?|말))?'].join('|')})(?:에|의|인|쯤)?[^\\S\\n,]*,?[^\\S\\n]*$`);
+const LASTS = /^[^\S\n]*(?:대여|렌탈|렌트|빌리|빌려|클래스|코스|체험|여행|숙박|이용|보관|숙성|수업|강의|특강|과정|투어|캠프|휴가)/;
+const SPACED = /^[^\S\n]+(?=[가-힣\d])(?!오전|오후|새벽|아침|점심|낮|저녁|밤|정오|(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*(?:시|:)|[월화수목금토일](?:요일|욜)|까지|아니면|또는|혹은|중|사이|픽업|방문|수령|받|배송|배달|택배|발송|출고|도착|예약|주문|촬영|찾|가능|되|될|돼|부탁|생일|결혼|웨딩|돌잔치|모임|파티|회식|제사|졸업|개업|오픈)/;
+export function dayGuess(text, today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str(today))) return '';
+  let rest = str(text).normalize('NFKC');
+  const got = new Set(), now = (new Date(today).getUTCDay() + 6) % 7, [y, m, d0] = today.split('-').map(Number);      // 월요일이 0
+  // 읽은 날이 있던 자리에는 표시를 남긴다. 까닭이 있어 날로 보지 않은 것(null)은 글에 그대로 둔다
+  const take = (re, fn) => { rest = rest.replace(re, (...a) => { const day = fn(...a); if (day === null) return a[0]; got.add(day || PAST); return SEEN; }); };
+  // 「다음 달 2일 토요일」처럼 날짜에 붙여 적은 요일은 따로 세지 않는다. 그 날짜의 요일이 아니면 어느 쪽이 맞는지 알 수 없어 비워 둔다
+  const fits = (day, a, b) => (day && (a || b) && WEEK[(new Date(day).getUTCDay() + 6) % 7] !== (a || b) ? '' : day);
+  take(/(?:지지난|지난|저번)\s*(?:주|달|번)?\s*(?:[월화수목금토일](?:요일|욜)|\d{1,2}\s*일)/g, () => PAST);
+  take(new RegExp(`(1[0-2]|0?[1-9])\\s*월\\s*(3[01]|[12]\\d|0?[1-9])\\s*일${DOW}`, 'g'), (_, mm, dd, a, b) => { const day = dayAt(y, +mm, +dd); return fits(day && day < today ? dayAt(y + 1, +mm, +dd) : day, a, b); });
+  // 「12/28」은 본체가 먼저 읽는다. 양식에 적어 본체가 비워 둔 것만 여기서 읽고, 「1/2」처럼 절반일 수도 있는 것은 두 자리 날이나 요일이 있을 때만 날로 본다
+  take(new RegExp(`(?<![\\dA-Za-z./\\-])(1[0-2]|0?[1-9])\\s?/\\s?(3[01]|[12]\\d|0[1-9]|[1-9](?=\\s*(?:\\(\\s*)?[월화수목금토일](?:\\s*\\)|요일|욜)))(?![\\d/]|\\s*(?:스케일|사이즈|배|비율))${DOW}`, 'g'), (_, mm, dd, a, b) => { const day = dayAt(y, +mm, +dd); return fits(day && day < today ? dayAt(y + 1, +mm, +dd) : day, a, b); });
+  take(new RegExp(`(다음|담|이번)\\s*달\\s*(3[01]|[12]\\d|0?[1-9])\\s*일${DOW}`, 'g'), (_, w, dd, a, b) => { const day = dayAt(y, m + (w === '이번' ? 0 : 1), +dd); return day < today ? PAST : fits(day, a, b); });
+  // 「26일로」처럼 날만 말하면 다가오는 그날이다. 「3일 뒤」, 「3일 걸리나요」, 「1박 2일」, 「100일」은 날짜가 아니다.
+  // 「26일, 27일」과 「26~27일」은 날이 둘이라 비워 둔다. 「네, 27일이요」는 하나다. 다음 달로 넘어가는 「3일」은 때나 주문하는 말이 이어질 때만 날로 본다(「3일 대여」는 기간이다)
+  take(new RegExp(`(?<![\\d월박]\\s{0,2})(3[01]|[12]\\d|0?[1-9])\\s*일(?!\\s*(?:전|뒤|후|간|동안|정도|이상|이내|안에|차|째|치|분|권|만|씩|반|연속|내내|밖에|(?:이나|이면|은)?\\s*(?:걸리|걸려|걸린|걸릴|소요)))(?=$|[^가-힣]|[에로날은이요과와랑]|하고|까지|부터|쯤|경|오[전후]|아침|점심|저녁|밤|낮|새벽|[월화수목금토일](?:요일|욜))${DOW}`, 'g'), (all, dd, a, b, at, whole) => {
+    const after = whole.slice(at + all.length, at + all.length + 24);
+    if (NEXT_TO.test(before(whole, at)) || after.startsWith('부터')) return '';
+    return !a && !b && ((+dd < 11 && LASTS.test(after)) || (+dd < d0 && SPACED.test(after))) ? null : fits(dayAt(y, m + (+dd < d0 ? 1 : 0), +dd), a, b);
+  });
+  take(/(다다음|다음\s*다음|다담|다음|담|차|이번|금)\s*주\s*([월화수목금토일])(?:요일|욜)/g, (_, w, d, at, whole) => {
+    if (/그[^\S\n]*$/.test(before(whole, at))) return '';
+    const n = WEEK.indexOf(d) - now + (/^(?:다다|다담|다음\s*다)/.test(w) ? 14 : /^(?:다음|담|차)/.test(w) ? 7 : 0);
+    return n < 0 ? PAST : plus(today, n);
+  });
+  take(/([월화수목금토일])(?:요일|욜)/g, (_, d, at, whole) => (/(?<![가-힣\d])[월화수목금토일][^\S\n]*[,~\-–/][^\S\n]*$/.test(before(whole, at)) || FAR.test(before(whole, at)) ? '' : plus(today, (WEEK.indexOf(d) - now + 7) % 7)));
+  take(/글피/g, () => plus(today, 3));
+  take(/모레/g, () => plus(today, 2));
+  take(/내일|명일|익일/g, () => plus(today, 1));
+  take(/오늘|금일(?!봉)/g, () => today);
+  const day = got.size === 1 ? [...got][0] : '';
+  return day === PAST ? '' : day;
+}
+
+/* ── 시각 ── 「4시」처럼 오전과 오후를 말하지 않으면 가게 문을 여는 때로 본다. 1시부터 6시는 오후, 9시부터 11시는 오전, 12시는 낮이다.
+   7시와 8시는 어느 쪽인지 알 수 없어 비워 둔다 */
+const HOURS = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열', '열한', '열두'];
+const HOUR = {
+  '': h => (h > 12 ? h : h === 12 ? 12 : h > 8 ? h : h > 0 && h < 7 ? h + 12 : null), 오전: h => (h > 0 && h < 12 ? h : null), 아침: h => (h > 4 && h < 12 ? h : null), 새벽: h => (h > 0 && h < 7 ? h : null),
+  점심: h => (h > 10 ? h : h < 4 ? h + 12 : null), 낮: h => (h > 10 ? h : h < 7 ? h + 12 : null), 오후: h => (h > 11 ? h : h + 12), 저녁: h => (h > 12 ? h : h > 3 && h < 12 ? h + 12 : null), 밤: h => (h > 12 ? h : h > 5 && h < 12 ? h + 12 : null),
+};
+/* 「네 시트」, 「두시루」, 「3시간」, 「한시도」의 시는 시각이 아니다 */
+const NOT_HOUR = '(?!간|안|작|적|설|험|장|청|즌|리|켜|키|트|름|도\\s*때|세|루)';
+const CLOCK = new RegExp(`(?:(오전|오후|새벽|아침|점심|낮|저녁|밤)(?:에|쯤)?\\s*|(?<![가-힣\\d.:/]))(\\d{1,2}|열한|열두|한(?!\\s?시도)|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\\s*(?::([0-5]\\d)(?!\\d)|시${NOT_HOUR}(?:\\s*(반)(?!드시|납|품)|\\s*(\\d{1,2})\\s*분)?)`, 'g');
+/* 가게가 여닫는 때를 묻는 시각은 받을 시각이 아니다: 「6시까지 하시죠?」, 「5시에 문 닫으세요?」, 「몇 시까지 하세요? 6시?」 */
+const SHUTS = /^\s*(?:에|까지|부터|이?면|쯤|이?후(?:에)?(?:는|엔)?)*\s*(?:문\s*(?:을|도)?\s*(?:닫|여|열)|영업|(?:오픈|마감|운영)\s*(?:하|이[죠지신세]|인[가지]|시간)|(?<=까지\s*)하(?:시|세요|죠|지요|는지|나요)|닫(?:으|나|죠|는)|여(?:시나|시죠|세요|나요))/;
+const TILL = /몇\s*시(?:(?:까지|부터)\s*(?:하|해(?!\s*주)|되|돼|가능|여|열|영업|오픈|운영|이?에요|예요|인[가지]|이?죠)|에?\s*(?:문\s*(?:을\s*)?)?(?:여[시세는]|열|닫|끝|영업|오픈|마감))[^\n?.!]{0,10}[?.!\s]*$|(?:마감|영업|오픈|운영)[^\n?.!]{0,8}몇\s*시[^\n?.!]{0,8}[?.!\s]*$/;
+/* 여닫는 때를 물으며 덧붙인 시각은 거기서 말이 끝난다. 「몇 시에 되나요? 4시쯤 가고 싶은데요」처럼 말이 이어지면 오실 때다 */
+const BARE = /^\s*(?:쯤|정도|까지|부터)?\s*(?:이?(?:요|죠|지요|신가요|세요)|인가요?|맞(?:나요|죠|지요|아요))?\s*(?:\?|\n|$)|^\s*까지(?:이?면|라면)\s/;
+export function timeGuess(text) {
+  const got = new Set(), say = str(text).normalize('NFKC');
+  for (const { 0: all, index, 1: part = '', 2: word, 3: colon, 4: half, 5: min } of say.matchAll(CLOCK)) {
+    if (colon && !/^\d/.test(word)) continue;
+    if (SHUTS.test(say.slice(index + all.length, index + all.length + 16)) || (TILL.test(before(say, index)) && BARE.test(say.slice(index + all.length, index + all.length + 16)))) continue;
+    // 「2시~4시」, 「2, 4시」는 시각이 둘이다
+    if (/(?:시|반|분|(?<![\d.:/\-])(?:2[0-4]|1\d|0?\d)(?::[0-5]\d)?)[^\S\n]*[~\-–][^\S\n]*$|(?<![\d.:/\-])(?:1[0-2]|0?[1-9])[^\S\n]*,[^\S\n]*$/.test(before(say, index))) got.add('?');
+    // 「4시 전에」는 그 시각이 아니라 그보다 앞이다. 「4시까지」와 「4시 이후」는 그때 준비되어 있으면 되니 그 시각을 채운다
+    if (/^\s*(?:이전|전)(?:에|까지|으?로|이?[요면나]|\s|$)/.test(say.slice(index + all.length, index + all.length + 8))) got.add('?');
+    const n = /^\d/.test(word) ? +word : HOURS.indexOf(word), h = n < 24 ? HOUR[part](n) : null, mm = half ? 30 : +(min || colon || 0);
+    got.add(h === null || h > 23 || mm > 59 ? '?' : `${pad(h)}:${pad(mm)}`);
+  }
+  const at = got.size === 1 ? [...got][0] : '';
+  return at === '?' ? '' : at;
+}
+
+/* ── 품목 ── 수량이나 「주문, 예약, 얼마」 앞에 놓인 말에서 인사와 날짜를 걷고 남은 끝의 몇 낱말. 세는 말은 본체의 수량 읽기(src/solio-studio-counts.cjs)와 맞춘다 */
+const ONES = '(?:하나|한|둘|두|셋|세|넷|네|다섯|여섯|일곱|여덟|아홉)', SINO = '[일이삼사오육칠팔구]';
+/* 어림수(「열댓 개」, 「이삼십 개」)와 천 단위(「명함 2천 장」)도 수다. 이름 쪽에 남기지 않는다. 뒤의 것은 세는 말 없이도 수로 읽는다(「쿠키 서넛 주세요」) */
+const FEW = '(?:네다섯|대여섯|대엿|[네너]댓|너더댓|예닐곱|일고여덟|일곱여덟|엳아홉|여덟아홉|두서너|서넛|두서넛|너덧)', ROUGH = `(?:(?:열|스물|서른|마흔|쉰)(?:댓|몇|두어|서너|${FEW})|${FEW}|(?:여|스무)남은|(?:몇|수|이삼|삼사|사오|오[육륙]|육칠|칠팔|팔구)\\s?[십백천만]+)`;
+const MANY = `(?:${ROUGH}|(?:\\d{1,3}|${SINO})?\\s?[천만](?:(?:\\d|${SINO})?백)?|\\d{1,3},\\d{3}|\\d{1,5}|(?:이삼|삼사|사오|오륙)(?=\\s?인분)|(?:열|스물|스무|서른|마흔|쉰|예순|일흔|여든|아흔)(?:\\s?${ONES})?|${ONES}|${SINO}?백\\s${SINO}?십${SINO}?|${SINO}?[백십][일이삼사오육칠팔구십]*|몇|여러|두세|두어|서너|한두)`;
+export const ASK_UNITS = Object.freeze(['개', '판', '건', '세트', '장', '송이', '다발', '병', '인분', '박스', '상자', '팩', '권', '벌', '조각', '묶음', '그릇', '봉지', '잔', '켤레', '매', '마리', '포기', '포대', '캔', '컵', '접시', '꾸러미', '바구니', '컷', 'ea', 'EA', '통', '대', '부', '쌍', '팀', '말', '곳', '편', '근', '마', '명', '봉', '홀', '알', '피스', 'pcs', 'PCS', '쪽', '갠', '점']);
+/* 드물게 세는 말. 본체는 수를 정하지 않고 여쭙지만, 이름에는 붙이지 않는다. 「3단 케이크」, 「아이폰 15 케이스」처럼 이름에 들어가는 말은 넣지 않는다 */
+const RARE = '덩이|덩어리|뭉치|토막|꼬치|타래|트레이|시루|롤|가마|다스|더즌|타스|셋트|군데|자리|곡|폭|줄|시트|명분';
+const COUNT = new RegExp(`(?:^|\\s)(?:하나|둘|셋|넷|(?!수\\s)${ROUGH}|${MANY}\\s*여?\\s*(?:${ASK_UNITS.join('|')}|${RARE}))(?=\\s|$|[^가-힣]|만|씩|정도|쯤|이|가|를|을|은|는|로|으로|도|요|랑|하고|와|과|에|의|처럼|같은|예요|입니|인(?:데|가|지)|데|임|까지|부터|주세|주문|부탁|예약|추가)`, 'g'), ONLY = new RegExp(`^(?:${ROUGH}|${MANY}\\s*여?\\s*(?:${ASK_UNITS.join('|')}|${RARE})?)$`);
+const WANT = /주문|예약|문의|구매|구입|신청|견적|가격|비용|단가|얼마|가능|될까|되나|되는|돼요|할\s*수|\s[가-힣]{1,3}고\s*싶|찾으러|찾을|받을|필요|있나|있을까|있으면|부탁|원해|궁금|맡[기길]|가지러|사러|찍으러|알아[보봐]|추천|의뢰|할게|하려/g;
+/* 받는 길. 앞에 놓인 말이 물건이다(「케이크 픽업」). 수나 주문하는 말로 못 찾았을 때만 본다 */
+const WAY = '픽업|방문|수령|퀵|배달|배송|택배|포장', HOW = new RegExp(WAY, 'g');
+/* 이름을 끊는 말. 앞에 놓인 것은 이름이 아니다. BREAK는 「품목:」이나 「 / 」이 있던 자리다 */
+const BREAK = '\u0003';
+const JOINT = new RegExp(`(?:요|다|죠|[까세려해게나네데어아예]용|서|데|라|려고|까지|부터|에|한테|께|때|위해|처럼|말고|대로|던|드린|[르있쁘하렇크싸쉽]게|(?:있|없|하|되|맞|같)는|(?:으|되|하|다|려|시|주|내|기|보|드리)면|(?:해|돼|봐|와|줘|워|려|져)도)$|(?:하|되|싶|있|없|같|보|주|받|찾|쓰|먹|맞추)고$|(?:회사|학교|가게|매장|사무실|댁|여기|거기|저기|이쪽|주소|서로|따로|새로|바로|미리|줄)로?$|^(?:쓸|할|수|줄|찾을|받을|먹을|드실|마실|만들|입을|드릴|보낼|돌릴|나눌|올릴|놓을|(?:선물|사용|준비|주문|예약|구매)할|필요한|가능한|가[도면서]|이런|저런|그런|이|그|저|위|지난번?|저번|받는|찾는|날|예정일|희망일|연락처|전화번호|${BREAK}|(?:주문|예약|구매|신청|말씀|부탁|문의|구입)(?:한|했던|드린|하면|하려면))$|^(?:가격|금액|비용|견적|단가|값|주문|예약|문의|신청|구매|구입|수량|할인|시간|날짜|가능|얼마|${WAY})(?:이|은|는|을|를|도|만|요|날|일|시간|으?로)?$`);
+/* 이름 끝에 붙은 받는 길과 까닭(「케이크 픽업」, 「축하화환 예식인데」)은 떼고 그 앞을 본다 */
+const TAIL = new RegExp(`^(?:(?:${WAY})(?:[은는이도만]|으?로|이?요|일|날|시간|[하해].*)?|하(?:는|려는)데|시간|자리|(?:포함|추가)(?:해서|하고)|(?:예식|결혼식|행사|생일|생신|돌잔치|모임|파티|회식)(?:인데|이라서?|이고)|수량|${BREAK})$`);
+/* 「케이크로 떡케이크」처럼 물건 앞에 놓인 쓰임새 */
+const FOR = /(?:으로|[가-힣]{2}로)$/;
+/* 끝 글자가 조사와 같은 물건: 「휘낭시에 3개」, 「떡볶이」, 「포도」, 「뽀로로」 */
+const WHOLE = /(?:휘낭시에|카스[테텔]라|바닐라|콜라|그래놀라|모[짜차]렐라|소다|사이다|판다|로로|토토로|피에로|히어로|포도|카도|요가|축가|[걸볶꽂양놀종맞둥팽돌순깎깍잡먹쟁멍냥뚱]이|(?<!양)말이|[분물날칼]갈이|다육이|호랑이)$|^(?:제로|프로|폴로|타로|진로|화로|솔로|유로|메로|지도|파도|수도|온도|각도|용도|정도|제주도|완도|진도|검도|유도|태권도|합기도|상가|화가|작가|휴가|단가|원가|정가|평가|추가|국가|낭만)$/;
+/* 조사를 뗀 이름. 한 글자만 남는 것은 흔한 물건일 때만 뗀다 */
+const bat = c => (c.charCodeAt(0) - 0xAC00) % 28 > 0;
+function stem(w, alone) {
+  if (WHOLE.test(w)) return w;
+  const m = /^(.*?[가-힣A-Za-z\d])(으로|로|[을은이를는가도만])$/.exec(w);
+  if (!m || (/[가-힣]$/.test(m[1]) && ((/^[을은이]/.test(m[2]) && !bat(m[1].at(-1))) || (/[를는가]/.test(m[2]) && bat(m[1].at(-1)))))) return w;
+  return m[1].length > 1 || !alone || SHORT.test(m[1]) ? m[1] : w;
+}
+/* 물건 둘을 잇는 말(「케이크랑 쿠키」, 「꽃과 케이크」, 「케이크 그리고 쿠키」). 「노랑」, 「사과」, 「약과」, 「기와」는 이름이다 */
+const AND = /^(?:그리고|및|이?랑|와|과)$/, pairs = w => AND.test(w) || (/.랑$/.test(w) && !/^[노파신사자명호]랑$/.test(w)) || (/.와$/.test(w) && !bat(w.at(-2)) && w !== '기와') || (/.과$/.test(w) && bat(w.at(-2)) && !/[약한정견건안학결통성문전본청당실]과$/.test(w));
+/* 「케이크하고 쿠키」의 하고도 잇는 말이다. 「전화하고」처럼 하는 일이거나 「화사하고 풍성한」처럼 꾸미는 말이면 아니다 */
+const DOING = /^(?:주문|예약|문의|구매|구입|신청|결제|입금|이체|계산|포장|픽업|방문|수령|배달|배송|발송|전화|연락|통화|상담|확인|변경|취소|추가|선택|준비|검색|비교|고민|생각|참고|말씀?|얘기|이야기|부탁|감사|축하|선물|퇴근|출근|하원|등원|결혼|졸업|이사|도착|출발|식사|필요|가능|안녕)$/;
+const joins = (ws, i) => {
+  const x = i === ws.length - 1 ? '' : ws[i] === '하고' ? ws[i - 1] : /^(.+)하고$/.exec(ws[i])?.[1];
+  return !!x && (x.length > 1 ? !DOING.test(x) : SHORT.test(x)) && !/[한운은는인된진린난큰쁜]$/.test(ws[i + 1]);
+};
+/* 사람 수와 함께 보낸 사진 이야기는 물건의 이름이 아니다: 「5명이서 먹을」, 「아이 둘 어른 둘」, 「사진 한 장 보내드려요」 */
+const ASIDE = new RegExp(`${MANY}\\s*(?:명|분|인|사람)(?:이서|이|용)?\\s*(?:(?:나눠\\s*)?(?:먹을|드실|쓸|마실))?(?=\\s)|(?<=\\s)(?:[가-힣]{0,3}(?:친구|가족|동생|아이)들?\\s+)?(?:둘|셋|넷)이서?(?:\\s*(?:나눠\\s*)?(?:먹을|드실|쓸|마실))?(?=\\s)|(?:아이|아기|어른|성인|아들|딸)\\s*${MANY}(?:\\s*(?:명|분))?(?=\\s)|(?:사진|이미지|그림|시안|캡처|캡쳐)\\s*${MANY}?\\s*(?:장|개)?\\s*(?:보내|보냅|첨부|올려|올립|남기|남깁|남겨|처럼|대로)[가-힣]*`, 'g');
+/* 물건의 이름에 끼어드는 군말: 값, 함께 올 사람, 서두르는 말, 받는 때와 길 */
+const FILLER = /(?:(?<![A-Za-z\d])\d[\d,.]*\s*[만천]?|(?<=\s)[일이삼사오육칠팔구십]{0,3}[만천])\s*원(?:대|\s*(?:정도|쯤|이하|이상|이내|안쪽))?(?:짜리)?(?:으?로|에)?|(?<=\s)(?:선물용(?:으?로)?|(?:카드|현금)(?=\s+(?:되|가능|결제)))(?=\s)|(?<=[가-힣])(?:이?랑|하고)\s*똑?같은\s*(?:걸|거|것)(?:으?로)?(?=\s)|(?<=\s)(?:[가-힣]{0,3}(?:친구|가족|동생|엄마|아빠|부모님|어머니|아버지|아이|아기|애기|남편|아내|와이프|신랑|신부|동료|지인|언니|누나|오빠|할머니|할아버지|이모|고모|삼촌|조카|손주|선생님|남친|여친|직원|강아지|고양이|반려견|반려묘)|(?:우리|친|사촌|큰|작은|막내|남자|여자|다른|아는)?(?:형|애|딸|아들|사람)|저|나|우리)들?(?:이?랑|하고)(?=\s)|(?<=\s)(?:또|좀|꼭|더|같이|함께|당일|빨리|급하게|급히|급해요|급합니다|언제(?:쯤|까지|부터)?|언제든지?|아무\s*때나|늦게|일찍|아직|지금|이제|그냥|일단|먼저|우선|미리|다시|정말|진짜|너무|아까|방금|예전에|저번에|지난(?:번|주|달)에|작년에|직접|(?:이|그|저|요|똑?같은)\s*(?:걸|거|것)(?:으?로)?|(?:(?!거|것|걸)[가-힣]{1,6}(?:이?랑|하고|와|과)\s+)?똑?같은(?!\s*(?:걸|거|것))|남은\s*(?:걸|거|것|게|건)|자리(?=\s+(?:있|남))|(?:택배|배달|배송|퀵|전화|카톡|문자|인터넷|온라인|현금|카드)으?로)(?=\s)/g;
+/* 한 글자로 된 물건은 흔한 것만 이름으로 본다 */
+const SHORT = /^(?:떡|빵|꽃|책|옷|쌀|귤|감|배|술|김|죽|회|컵|잼|꿀|밥|묵|굴|펜)$/;
+/* 물건이 아니라 가게의 일을 묻는 말과 사람 */
+const OTHER = /(?:^|\s)(?:주차|결제|환불|변경|취소|확인|배송비|택배비|배달비|예약금|계약금|계좌|계좌번호|입금|가격표|메뉴판|영수증|세금계산서|픽업|방문|수령|배달|배송|택배|주소|위치|연락처|전화|문자|카톡|영업|휴무|인원|재고|연락|통화|주차장|현금영수증|발행|페이|네이버페이|카카오페이)$|^(?:엄마|아빠|어머니|아버지|부모님|친구|남편|아내|와이프|(?:여|남)(?:자)?친구?|아이|아기|딸|아들|동생|언니|누나|오빠|형|할머니|할아버지|선생님|직원|손님|지인|가족|사진)$/;
+/* 때와 연락처를 적은 꼴: 「12/26」, 「12.26」, 「18:30~19:00」, 「6-7시」, 「(토)」. 점과 물결에서 글을 나누기 전에 걷고 표시(WHEN)를 남긴다. 그림 글자와 「ㅠㅠ」도 걷는다 */
+const WHEN = ' \u0002 ';
+const HOURS_SAID = new RegExp(`(?:오전|오후|아침|점심|저녁|밤|낮|새벽)?\\s*(?:\\d{1,2}|몇|(?<=\\s)(?:열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열))\\s*시${NOT_HOUR}(?:\\s*(?:반|\\d{1,2}\\s*분))?(?:\\s*(?:이후|이전|전|넘어서?|지나서?)(?=에|로|이?요|\\s))?(?:쯤|경|까지|부터|에|로|이?나|이?요(?=\\s))*`, 'g');
+const WHENS = [/[\p{Extended_Pictographic}\uFE0F\u200D]|[\u1100-\u11FF\u3131-\u318E]+/gu, /(?<!\d)01\d[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)/g,
+  new RegExp(`(?<![\\dA-Za-z./\\-])(?:20\\d\\d\\s?[./\\-]\\s?)?(?:1[0-2]|0?[1-9])(?:\\s?[/\\-]\\s?|\\.\\s?(?=\\d\\d))(?:3[01]|[12]\\d|0?[1-9])(?![\\d/]|\\.\\d|\\s*(?:${ASK_UNITS.join('|')}|명|인|시|분|호|kg|cm|mm|스케일)|만)\\.?(?:일)?(?:까지|부터|쯤|날|에|로|이?요(?=\\s))*(?:\\s*\\(\\s*[월화수목금토일](?:요일|욜)?\\s*\\))?`, 'g'),
+  /(?<![\d:])(?:[01]?\d|2[0-4])(?::[0-5]\d)?\s*(?:시\s*)?[~\-–]\s*(?=(?:[01]?\d|2[0-4])(?::[0-5]\d|\s*시(?!간)))/g, /(?<![\d:])(?:[01]?\d|2[0-4]):[0-5]\d(?:쯤|경|까지|부터|에|로|이?요(?=\s))*/g, /\(\s*[월화수목금토일]\s*\)/g];
+/* 주문 양식에서 물건을 적는 줄: 「품목: 케이크」 */
+const FORM = /(?:품목|품명|메뉴명?|상품명?|제품명?|주문\s?(?:내용|상품|메뉴|품목|제품))[^\S\n]*:[^\S\n]*([^\n:]{1,40}?)(?=[^\S\n]*(?:\n|$|[^\S\n][가-힣]{1,4}(?:[^\S\n][가-힣]{1,4})?[^\S\n]*:))/;
+const okName = name => SHORT.test(name) || (!ONLY.test(name) && !OTHER.test(name) && name.length <= 24 && (name.match(/[가-힣A-Za-z]/g) || []).length > 1 && !/[@]|\d{5,}/.test(name));
+/* 수나 주문하는 말 앞에 놓인 낱말들에서 이름만. 끝에 붙은 받는 길을 떼고, 이음말과 자리말(…에서, …인데, …라) 뒤에 남은 끝의 몇 낱말이 이름이다.
+   물건 둘을 이어 말했으면 null이다. 둘 가운데 하나만 적거나 「1호랑 치즈 케이크」처럼 잘라 적지 않는다 */
+function nameOf(words, late) {
+  while (late && words.length && TAIL.test(words.at(-1))) words = words.slice(0, -1);
+  const cut = words.reduce((n, w, i) => (((JOINT.test(w) || (i < words.length - 1 && FOR.test(w))) && !WHOLE.test(w) && !joins(words, i)) || /\d{4,}/.test(w) ? i + 1 : n), 0), tail = words.slice(cut);
+  while (AND.test(tail[0])) tail.shift();
+  if (tail.slice(0, -1).some((w, i) => pairs(w) || joins(tail, i))) return null;
+  const last = tail.slice(-4);
+  if (!last.length) return '';
+  last[last.length - 1] = stem(last.at(-1), last.length < 2);
+  // 끝에 남은 맨숫자(「쿠키 10 부탁드려요」, 「쿠키 x 5」)는 수량이다
+  const name = last.join(' ').replace(/(?:\s+[xX×])?\s+\d{1,3}$/, '');
+  return okName(name) ? name : '';
+}
+/* 글 한 토막에서 인사와 때와 군말을 걷는다. at은 수나 주문하는 말이 있던 자리, way는 받는 길을 적은 자리다. only는 「케이크 2호 토요일 오후 3시」처럼 물건과 때만 적은 글의 낱말이다 */
+function piece(raw) {
+  // 「네, 케이크 두 개로 할게요」의 네는 수가 아니라 답이다. 「픽업일:」처럼 칸의 이름은 걷는다
+  const bare = ` ${raw.replace(/^\s*(?:네|넵|넹|예)+\s*,/, ' ').replace(/(?<=^|[\s\d.)-])[가-힣]{1,4}(?:\s[가-힣]{1,4})?\s*:|\s[/|]\s/g, ` ${BREAK} `).replace(/[()[\]{}"'“”‘’,/\\|<>*_#:;^=+]+/g, ' ')} `.replace(/안녕하(?:세요|십니까)|혹시|저기요|사장님|저희|제가|저는|그런데|그럼|이번에/g, ' ').replace(ASIDE, ' ').replace(FILLER, ' ');
+  const timed = bare.replace(/\s(?:\d{1,2}|[한두세네일이삼사])?\s*(?:주일?|달|개월|일|보름|열흘|이틀|사흘|나흘)\s*(?:뒤|후|있다가?|지나서?)(?:쯤|에|로)*(?=\s)|\s(?:[첫둘셋넷섯]째|첫|마지막|\d\s*째)\s*주(?:쯤|에)*(?=\s)/g, ' ')
+    .replace(/(?:20\d\d\s*년\s*)?\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?(?:쯤|경|까지|에|날)*/g, ' ')
+    .replace(/(?:이번|다다음|다음|담|차|금)\s*(?:주(?:말)?|달)(?:쯤|까지|에)*/g, ' ')
+    .replace(/[월화수목금토일](?:요일|욜)(?:날|쯤|까지|에|이나|로|은|는|이?요(?=\s))*/g, ' ')
+    .replace(/(?:오늘|내일|모레|글피|엊?그제|그저께|어제)(?:쯤|까지|부터|에|이?나|이?요(?=\s))*/g, ' ')
+    .replace(/(?<!박)\s\d{1,2}\s*일(?:날|쯤|까지|에|로|이?요(?=\s))*(?=\s)(?!\s*(?:간|동안|전|뒤|후))/g, ' ')
+    .replace(HOURS_SAID, ' ')
+    .replace(/\s(?:오전|오후|아침|점심|저녁|낮|밤)(?:\s?(?:중|시간|때))?(?:쯤|까지|에|으로|이?나)*(?=\s)/g, ' ');
+  // 「케이크요」, 「1호요」, 「꽃다발이요」는 이름에 붙은 말끝이다. 「갈게요」, 「되나요」는 그대로 둔다
+  const s = timed.replaceAll(WHEN.trim(), ' ').replace(/(?<=[가-힣\d][^\s가나네데까세게해돼봐줘와워려여어아져쳐셔혀켜껴겨펴고지서러거든군대래예에때써꺼커빠파타차자사라죠이])요(?=\s)/g, '').replace(/(?<=\s)(\S{0,20}[가-힣])이요(?=\s)/g, (_, w) => (WHOLE.test(w + '이') || w.endsWith('송') ? w + '이' : w));
+  const spots = (...res) => res.flatMap(re => [...s.matchAll(re)].map(m => m.index)).sort((a, b) => a - b).slice(0, 40), at = spots(COUNT, WANT);
+  return { s, at, way: spots(HOW), only: !at.length && (timed !== bare || bare.includes(WHEN.trim())) ? s.trim().split(/\s+/).filter(Boolean) : [] };
+}
+/* 적은 글은 줄마다 먼저 보고, 캡처한 그림(shot)은 말풍선의 폭에서 줄이 나뉘므로 이어서 먼저 본다. 거기서 못 찾으면 나머지 쪽으로 한 번 더 본다 */
+export function itemGuess(text, shot = false) {
+  const said = str(text).normalize('NFKC'), told = (FORM.exec(said)?.[1] || '').replace(/[\s/|,;]+$/, ''), all = WHENS.reduce((t, re) => t.replace(re, WHEN), said), lines = all.split(/[.!?~\n]+/), joined = all.split(/[.!?~]+/);
+  if (told) { const name = itemGuess(told) || nameOf(told.split(/\s+/), true); if (name) return name; }
+  const pieces = (shot ? [...joined, ...lines] : [...lines, ...joined]).filter(x => /[가-힣A-Za-z]/.test(x)).map(piece);
+  // 온 글에서 못 찾았을 때만(late) 이름 끝에 붙은 받는 길까지 떼어 본다
+  for (const late of [false, true]) for (const { s, at, way, only } of pieces) {
+    // 앞에 놓인 말이 이름이 아니면(「찾으러 갈게요 꽃다발 하나요」) 다음 자리의 앞을 본다. 바로 앞의 몇 낱말만 본다. 긴 글에서도 느려지지 않게
+    for (const i of late ? [...at, ...way] : at) { const name = nameOf(s.slice(Math.max(0, i - 120), i).replace(i > 120 ? /^\S+/ : '', '').trim().split(/\s+/).filter(Boolean), late); if (name !== '') return name || ''; }
+    if (only.length && only.length <= 4 && !only.some(w => JOINT.test(w) && !WHOLE.test(w))) { const name = nameOf(only, late); if (name !== '') return name || ''; }
+  }
+  return '';
+}
+
+/* ── 읽은 답을 칸으로 ── asks는 여쭐 칸, title은 그 칸의 이름으로 짓는다(적는 동안 바뀌지 않는다). guessed는 짐작해 채운 칸이다.
+   수량은 아무 말이 없을 때만 1개로 둔다. 말했는데 본체가 정하지 못했으면(unread) 여쭙고, 확인이 필요한 수(maybe)는 채워 두고 여쭌다 */
+export const andWords = names => (names.length === 2 ? `${josa(names[0], '과/와')} ${names[1]}` : names.join(', '));
+export function askRead(raw, note, today, sample = null, shot = false) {
+  // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
+  const text = str(note?.said) || raw, f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {}, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
+  const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
+  const asks = ASK_FIELDS.filter(k => !v[k]);
+  if (!v.item) v.item = sample ? sample.item : itemGuess(text, shot);
+  if (!v.price && sample) v.price = sample.price;
+  if (!v.count && maybe.count) v.count = String(maybe.count);
+  if (!v.time) v.time = timeGuess(text);
+  const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && !f[k] && (k !== 'count' || !!maybe.count));
+  return { values: v, asks, title: blank.length ? `${andWords(blank.map(k => ASK_NAMES[k]))}만 알려 주세요` : '읽은 내용이 맞는지 봐 주세요', blank, guessed };
+}
+/* 되풀이 주문의 견적은 다음 달이나 그다음 달 회차(cycle)의 것일 수 있다. 「25일」은 그 회차의 달에서 세고, 어느 주인지 알 수 없는 「토요일」이나 「내일」은 비워 둔다 */
+function dayIn(text, today, cycle) {
+  const day = dayGuess(text, today), month = str(cycle).slice(0, 7);
+  if (!month) return day;
+  const then = dayGuess(text, [today, `${month}-01`].sort().at(-1));
+  return then.slice(0, 7) === month && then.slice(8) === day.slice(8) ? then : '';
+}
+/* 「새 견적」의 칸에 넣을 답. 본체의 답(note)에서 빈 곳만 같은 짐작으로 채우고, 짐작한 칸의 이름(guessed)을 함께 낸다. 손으로 적어 둔 칸(keep)에는 짐작을 넣지 않는다.
+   heard는 손으로 적어 둔 칸까지 넣은 글의 값이다. 적어 두신 값과 다르면 화면이 지켰다고 말한다.
+   수량을 말하지 않은 글이면 1개로 두되 읽었다고 하지 않는다(plain). 지난 주문과 같은 조건으로 만들 때(again)는 품목과 수량이 이미 있으니 날짜와 시각만 본다 */
+export function askNote(raw, note, today, { again = false, shot = false, keep = [], cycle = '' } = {}) {
+  if (!isObj(note) || note.stop) return note;
+  const f = isObj(note.fields) ? note.fields : {}, unread = list(note.unread), text = str(note.said) || raw;
+  const r = again ? null : askRead(raw, note, today, null, shot), v = r ? r.values : { date: f.date ? '' : dayIn(text, today, cycle), time: f.time || !unread.includes('time') ? '' : timeGuess(text) };
+  const all = r ? r.guessed : ['date', 'time'].filter(k => v[k]), guessed = all.filter(k => !keep.includes(k)), plain = !!r && !f.count && !!v.count && !all.includes('count') && !keep.includes('count');
+  const put = names => ({ ...f, ...Object.fromEntries(names.map(k => [k, v[k]])) });
+  return { ...note, fields: put([...guessed, ...(plain ? ['count'] : [])]), heard: put(all), unread: unread.filter(k => !all.includes(k)), guessed, plain };
+}

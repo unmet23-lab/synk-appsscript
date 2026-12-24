@@ -203,6 +203,11 @@
 #portal-entry .room-work :is(.wk-steps,.wk-cks) .wk-ck{min-height:50px;border-bottom:1px solid var(--pl-line)}
 #portal-entry .room-work .wk-steps .wk-ck.wk-on span{color:var(--pl-mute)}
 #portal-entry .room-work .wk-cks .wk-ck{min-height:44px;font-size:15px}
+#portal-entry .room-work .wk-wds{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 22px}
+#portal-entry .room-work .wk-wds .wk-f-l{flex:0 0 100%;margin:0;font-size:14px;font-weight:600}
+#portal-entry .room-work .wk-wds .wk-ck{gap:8px}
+#portal-entry .room-work .wk-wdd{grid-column:1/-1;display:flex;align-items:flex-end;gap:10px}
+#portal-entry .room-work .wk-wdd .wk-f{flex:0 1 calc(50% - 7px)}
 
 /* ── 줄로 세우는 것들: 다른 주문, 날짜별 잔액, 적은 돈, 저장할 것 ── */
 #portal-entry .room-work .wk .wk-lk{display:flex;align-items:baseline;justify-content:space-between;gap:18px;box-sizing:border-box;width:100%;padding:13px 0;border-bottom:1px solid var(--pl-line);font-size:15px;font-weight:600;line-height:1.45;transition:color .15s}

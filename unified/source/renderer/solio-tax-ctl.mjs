@@ -3,6 +3,7 @@
    api: 다리의 solioTax({ snapshot, ledger, act, drop, onChanged }), account(): 지금 계정 열쇠, openBook({ filter }): 장부 자리로 가기, copy(text): 복사 */
 import { taxRows, mapCols, mapNow, payNow, sentOn, amountOf, toward, halfWord, won, dueShort, RATE_KO, bornWord, bornOptions } from './solio-tax-today.mjs';
 import { buildBook } from './solio-tax-book-view.mjs';
+import { PARTS, createFront, named } from './solio-tax-part.mjs';
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : '');
@@ -12,11 +13,13 @@ const KO = '장부를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요
 const PASS = new Set(['skip', 'forget', 'payDrop']);
 const NUM_KO = '금액을 숫자로 적어 주세요.';
 
-export function createTaxCtl({ api = null, account = () => '', render = () => {}, now = Date.now, copy = () => {}, openBook = () => false, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+export function createTaxCtl({ api = null, account = () => '', render = () => {}, now = Date.now, copy = () => {}, openBook = () => false, setTimer = setTimeout, clearTimer = clearTimeout, parts = PARTS } = {}) {
+  const front = createFront(parts);
   const usable = !!api && typeof api.snapshot === 'function' && typeof api.act === 'function';
-  const freshBook = () => ({ filter: 'all', q: '', month: '', from: '', to: '', year: '', sel: '', sheet: false, narrow: false, form: null, busy: '', toast: null, undo: null, kept: null, draft: null });
-  const blank = acct => ({ account: acct, snap: null, seq: 0, readAt: 0, got: '', data: null, ledgerSeq: 0, dirty: true, reading: false, lost: false, timer: 0, book: freshBook(),
-    ui: { fields: {}, order: [], map: {}, result: null, way: 'a', cells: [], opened: false, starting: null, own: false } });
+  /* page: 열어 둔 갈래의 판. note: 그 판의 단추 아래에 남는 글. going: 하는 중인 갈래의 단추 */
+  const freshBook = () => ({ filter: 'all', q: '', month: '', from: '', to: '', year: '', sel: '', sheet: false, narrow: false, form: null, busy: '', toast: null, undo: null, kept: null, draft: null, page: '', note: null, going: [] });
+  const blank = acct => ({ account: acct, snap: null, seq: 0, readAt: 0, got: '', data: null, ledgerSeq: 0, dirty: true, reading: false, lost: false, timer: 0, book: freshBook(), found: new Map(),
+    ui: { fields: {}, order: [], map: {}, result: null, way: 'a', cells: [], opened: false, starting: null, own: false, mem: {}, given: {}, failed: {} } });
   // 창의 폭은 계정의 것이 아니다. 로그인 전에 잰 폭도 새 계정의 장부 자리에 그대로 이어 준다
   let narrow = false, st = blank(''), off = null, disposed = false;
 
@@ -92,13 +95,20 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   }
   /* 세무사님을 저장했으면 적던 칸은 비운다. 남겨 두면 내 가게에서 고친 새 주소를 옛 글이 다시 덮는다 */
   const mailKept = s => { for (const k of ['to', 'name']) delete s.ui.fields['tax:mail:' + k]; };
+  /* 글을 복사하고 카카오톡을 앞으로 꺼낸다 */
+  async function talkOut(s, text, live) {
+    if (!s.snap?.talk) { copy(text); return { ok: true, copied: true }; }
+    const r = await ask(s, { do: 'talk', text }, live);
+    if (!r) return null;
+    return r.ok !== true ? failed(r) : r.opened ? { ok: true, copied: true, note: '글을 복사하고 카카오톡을 열었습니다. 받으실 분의 대화창에 붙여 넣어 주세요.' } : { ok: true, copied: true, note: '글을 복사했습니다. 카카오톡은 열지 못했으니 직접 열어 붙여 넣어 주세요.' };
+  }
   const UI = {
-    /* 줄에서 장부로 갈 때는 그 줄이 센 기간의 거래만 보인다 */
+    /* 줄에서 장부로 갈 때는 그 줄이 센 기간의 거래만 보인다. 갈래의 적는 칸을 열면 그 갈래의 판도 함께 연다 */
     async book(s, p) {
       const b = s.book;
       // 기간을 말하지 않은 줄은 장부 전체로 간다. 앞에서 걸러 둔 것이 남으면 방금 넣은 거래가 가려진다
-      const all = !p.from && !!b.year && b.year !== s.snap?.today.slice(0, 4);
-      Object.assign(b, { filter: p.filter || 'all', month: '', q: '', sel: '', form: null, sheet: false, from: str(p.from), to: str(p.to), year: p.from ? p.from.slice(0, 4) : '' });
+      const all = !p.from && !!b.year && b.year !== s.snap?.today.slice(0, 4), at = front.of(p.form), form = at?.part.forms?.[at.what]?.form ? { kind: p.form, id: str(p.id), fail: '', v: isObj(p.v) ? p.v : null } : null;
+      Object.assign(b, { filter: p.filter || 'all', month: '', q: '', sel: '', form, page: str(p.page) || (form && at.part.page ? at.part.key : ''), note: null, sheet: false, from: str(p.from), to: str(p.to), year: p.from ? p.from.slice(0, 4) : '' });
       if (s.lost || all || (b.year && b.year !== s.data?.year)) { s.dirty = true; s.lost = false; }
       return openBook() === true ? { ok: true } : { ok: false, note: '지금은 장부를 열 수 없습니다.' };
     },
@@ -129,10 +139,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       const set = await settlePay(s, p.id, live);
       if (!set) return null;
       if (set.ok !== true) return failed(set);
-      if (!s.snap?.talk) { copy(p.text); return { ok: true, copied: true }; }
-      const r = await ask(s, { do: 'talk', text: p.text }, live);
-      if (!r) return null;
-      return r.ok !== true ? failed(r) : r.opened ? { ok: true, copied: true, note: '글을 복사하고 카카오톡을 열었습니다. 받으실 분의 대화창에 붙여 넣어 주세요.' } : { ok: true, copied: true, note: '글을 복사했습니다. 카카오톡은 열지 못했으니 직접 열어 붙여 넣어 주세요.' };
+      return talkOut(s, p.text, live);
     },
     async paySent(s, p, live) {
       const set = await settlePay(s, p.id, live);
@@ -154,10 +161,24 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       return { ok: true, note: r.mail ? `${files} 새 메일에 파일을 끌어다 넣고 보내 주세요.${r.pasted ? ' 글이 길어 복사해 두었으니 메일에 붙여 넣으세요.' : ''}` : `${files} 메일 앱은 열지 못했습니다. 쓰시는 메일에 파일을 붙여 보내 주세요.` };
     },
   };
+  /* 갈래의 단추. 화면의 일(ui)은 갈래의 함수가, 본체의 동작(do)은 본체가 하고 여기서는 말과 되돌리기를 붙인다 */
+  async function partAct(s, at, p, live) {
+    const { part: q, what } = at;
+    if (str(p.ui)) {
+      if (typeof q.ui?.[what] !== 'function') return { ok: false, note: KO };
+      const k = Object.freeze({ ask: x => ask(s, named(q.key, x), live), fail: failed, undo: undoOf, copy, talk: text => talkOut(s, text, live), x: front.toolsOf(q.key) });
+      try { const r = await q.ui[what]({ get snap() { return s.snap; }, ui: front.uiOf(q, s.ui) }, p, live, k); return r === undefined ? { ok: true } : r; } catch (e) { front.fault(q, `ui.${what}`, e); return { ok: false, note: KO }; }
+    }
+    const { tell, ...input } = p, r = await ask(s, input, live);
+    if (!r) return null;
+    return r.ok !== true ? failed(r) : { undo: undoOf(r), ...front.say(at, p, r) };
+  }
   async function act(p, still = () => true) {
     const s = mine(), live = () => st === s && still();
     if (!usable || !s.account || !isObj(p)) return { ok: false, note: KO };
     if (str(p.ui) && Object.hasOwn(UI, p.ui)) return UI[p.ui](s, p, live);
+    const at = front.of(str(p.ui) || p.do);
+    if (at) return partAct(s, at, p, live);
     if (p.do === 'files') return readIn(s, () => api.act({ do: 'files' }));
     const { way, keep, ...input } = p, r = await ask(s, input, live);
     if (!r) return null;
@@ -179,19 +200,38 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     if (r?.ok === true && isObj(r.snap)) take(s, r.snap);
     return readDone(s, r, names);
   }
-  /* 창에 놓은 파일. 받았으면 파일 줄의 열쇠를 바로 준다. 앞에 넣으신 파일을 읽는 중이면 받지 않고 그렇다고 말한다 */
+  /* 창에 놓은 파일. 받았으면 펼칠 줄의 열쇠를 바로 준다(갈래가 맡는 파일뿐이면 그 갈래의 줄). 앞에 넣으신 파일을 읽는 중이면 받지 않고 그렇다고 말한다 */
   function drop(files) {
     const s = mine(), list = [...files];
     if (!usable || !s.account || s.got !== 'ok' || typeof api.drop !== 'function' || !list.length) return null;
-    if (s.ui.starting || s.snap.reading) return { say: '파일을 읽고 있습니다. 다 읽은 뒤에 다시 놓아 주세요.' };
-    s.ui.starting = { step: 0, of: list.length, done: [] };
-    void readIn(s, () => api.drop(list), list.length > 5 ? [`놓으신 파일 ${list.length}개`] : list.map(f => str(f?.name) || '놓으신 파일')).then(() => draw());
-    return 'ops:tax-files';
+    if (s.ui.starting || s.snap.reading || Object.keys(s.ui.given).length) return { say: '파일을 읽고 있습니다. 다 읽은 뒤에 다시 놓아 주세요.' };
+    const { given, rest, row } = front.share(list.map(f => str(f?.name)));
+    if (rest) s.ui.starting = { step: 0, of: rest, done: [] };
+    Object.assign(s.ui, { given, failed: {} });
+    const send = async () => {
+      let r = null;
+      try { r = await api.drop(list); } catch { r = null; }
+      const did = r?.ok === true && Array.isArray(r.did) ? r.did : [];
+      // 갈래가 맡은 파일을 받지 못한 까닭은 그 갈래의 줄이 말한다
+      for (const k of Object.keys(given)) { const d = did.find(x => str(x?.do).startsWith(k + '.')); if (!d || d.ok === false) s.ui.failed[k] = str((d || r)?.message) || KO; }
+      // 장부가 읽을 파일이 없었으면 파일 줄에는 아무것도 적지 않는다
+      return rest || r?.ok === true ? r : { ok: true };
+    };
+    const names = list.filter(f => !front.takes(str(f?.name)));
+    void readIn(s, send, names.length > 5 ? [`놓으신 파일 ${names.length}개`] : names.map(f => str(f?.name) || '놓으신 파일')).then(() => { s.ui.given = {}; draw(); });
+    return row || 'ops:tax-files';
   }
   function field(key, value) {
     const s = mine();
     if (!s.account || typeof value !== 'string') return false;
-    const [, kind, id] = key.split(':');
+    const [, kind, id, ...rest] = key.split(':'), q = front.part(kind);
+    if (q) {
+      const v = value.slice(0, 2000), want = front.choose(q, id, v, s.snap, rest.join(':'));
+      s.ui.fields[key] = v;
+      // 바로 보낸 칸은 본체에 적힌 값을 다시 보인다. 그 사이에 또 고르셨으면 나중 것을 둔다
+      if (want) void ask(s, want).then(r => { if (!r) return; if (s.ui.fields[key] === v) delete s.ui.fields[key]; if (r.ok !== true) toast(s, str(r.message) || KO); draw(); });
+      draw(); return true;
+    }
     if (kind === 'map') { const u = s.snap?.unknown[0]; if (!u) return false; s.ui.map[u.id] = { ...s.ui.map[u.id], [id]: value }; draw(); return true; }
     if (kind === 'rate') { const rate = Number(value); if (rate) void ask(s, { do: 'rate', rate }).then(() => draw()); return true; }
     if (kind === 'born') { if (value) void ask(s, { do: 'born', month: value }).then(() => draw()); return true; }
@@ -210,7 +250,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     // 고르는 동안 줄의 차례가 움직이지 않게, 처음 본 차례를 지킨다
     const keys = new Set(asks.map(q => q.key));
     s.ui.order = [...s.ui.order.filter(k => keys.has(k)), ...asks.map(q => q.key).filter(k => !s.ui.order.includes(k))];
-    return taxRows(snap, { ...s.ui, result: s.ui.result || (snap.last ? { ...snap.last, auto: true } : null) });
+    return [...taxRows({ ...snap, lost: front.lost(snap) }, { ...s.ui, result: s.ui.result || (snap.last ? { ...snap.last, auto: true } : null) }), ...front.rows(snap, s.ui)];
   }
   /* 새 장부에 신고할 기간의 거래가 있으면 매출 관리의 부가세 줄은 세우지 않는다(같은 일이 두 줄로 서지 않게) */
   const covers = () => mine().snap?.cover === true;
@@ -231,6 +271,18 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     const b = s.book; if (s.timer) { clearTimer(s.timer); s.timer = 0; }
     if (b.kept && b.kept !== t && b.kept.until > now()) raise(s, b.kept); else Object.assign(b, { toast: null, undo: null, kept: null });
   }
+  /* 갈래가 장부에 세우는 것: 볼 것, 판, 「적기」, 적는 칸, 거래에 설 말. 단추의 부탁은 found에만 두고 장면에는 열쇠만 싣는다 */
+  function moreOf(s) {
+    const b = s.book, pages = front.pages(s.snap, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null, v = b.form?.v || {};
+    s.found = new Map();
+    const put = (id, a) => { s.found.set(id, a.run.tax); return id; };
+    if (cur) for (const a of cur.view.acts) if (a) put(`page:${cur.key}:${a.id}`, a);
+    return { names: front.nameOf, lost: front.lost(s.snap), tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
+      page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
+      // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
+      told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
+  }
   function bookScene() {
     const s = mine();
     if (!usable || !s.account) return null;
@@ -238,12 +290,12 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     if (s.dirty && !s.reading && !s.lost) void load(s);
     // 다른 해의 기간을 열었거나 그 해를 읽지 못했으면 앞 해의 표를 그 해의 것처럼 보이지 않는다
     const data = s.data && s.book.year && s.data.year !== s.book.year && (s.book.from || s.lost) ? null : s.data;
-    return buildBook({ data, snap: s.snap, ui: { ...s.book, account: s.account }, state: s.lost && !data ? 'failed' : 'ready' });
+    return buildBook({ data, snap: s.snap, ui: { ...s.book, account: s.account }, state: s.lost && !data ? 'failed' : 'ready', more: s.snap ? moreOf(s) : null });
   }
   /* 하는 중인 일은 끝날 때까지 다시 받지 않는다. 거푸 누르면 파일이 두 벌 생기거나 거래가 두 번 적힌다 */
   const running = new Set();
-  async function bookAsk(s, input, say) {
-    const key = s.account + '|' + JSON.stringify(input.do === 'add' || input.do === 'payNew' ? 'save' : input);
+  async function bookAsk(s, input, say, lock = input) {
+    const key = s.account + '|' + JSON.stringify(lock);
     if (running.has(key)) return null;
     running.add(key); s.book.busy = input.do; draw();
     const r = await ask(s, input);
@@ -254,22 +306,42 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     draw();
     return r;
   }
+  /* 장부에 선 갈래의 단추. 하는 동안은 다시 받지 않는다. 된 일은 알림으로 말하고, 판에서 누르신 것이 안 되었으면 그 단추 아래에 까닭을 남긴다 */
+  function press(s, id, tax) {
+    const b = s.book, page = id.startsWith('page:') ? b.page : '';
+    if (b.going.includes(id)) return;
+    b.going = [...b.going, id]; b.note = null; draw();
+    void act(tax).then(r => {
+      if (disposed || st !== s) return;
+      b.going = b.going.filter(x => x !== id);
+      const note = str(r?.note), say = str(r?.say) || (r?.copied === true && !note ? '복사했습니다.' : '');
+      if (note && page && b.page === page) b.note = { text: note, fail: r.ok === false }; else if (note) toast(s, note);
+      if (say) toast(s, say, r.undo || null);
+      draw();
+    });
+  }
   function book(msg) {
     if (isObj(msg) && msg.act === 'size') narrow = msg.narrow === true;
     const s = mine(), b = s.book;
     if (!usable || disposed || !s.account || !isObj(msg)) return false;
     switch (msg.act) {
-      case 'filter': Object.assign(b, { filter: str(msg.key) || 'all', sel: '', sheet: false }); break;
-      case 'month': Object.assign(b, { month: b.month === msg.month ? '' : str(msg.month), from: '', to: '', sel: '', sheet: false }); break;
+      case 'view': Object.assign(b, { page: str(msg.key), note: null, form: null, sel: '', sheet: false }); break;
+      case 'run': { const tax = s.found.get(str(msg.id)); if (!tax) return false; press(s, msg.id, tax); return true; }
+      case 'tool': { const at = front.of(msg.kind), run = at?.part.forms?.[at.what]?.run; if (!isObj(run)) return false; press(s, 'tool:' + msg.kind, named(at.part.key, run)); return true; }
+      case 'field': return typeof msg.key === 'string' && msg.key.startsWith('tax:') && field(msg.key, msg.value);
+      case 'filter': Object.assign(b, { page: '', filter: str(msg.key) || 'all', sel: '', sheet: false }); break;
+      case 'month': Object.assign(b, { page: '', month: b.month === msg.month ? '' : str(msg.month), from: '', to: '', sel: '', sheet: false }); break;
       case 'year': if (!s.lost && msg.year === (b.year || s.data?.year)) return true; Object.assign(b, { year: str(msg.year), month: '', from: '', to: '', sel: '', sheet: false }); s.dirty = true; s.lost = false; break;
       case 'q': b.q = str(msg.value).slice(0, 60); break;
-      case 'same': Object.assign(b, { q: str(msg.name).slice(0, 60), filter: 'all', month: '', from: '', to: '', sheet: false }); break;
-      case 'sel': b.sel = str(msg.id); if (b.form && isObj(msg.draft)) b.draft = { kind: b.form.kind, v: msg.draft }; b.form = null; if (msg.open && b.narrow) b.sheet = true; break;
+      case 'same': Object.assign(b, { page: '', q: str(msg.name).slice(0, 60), filter: 'all', month: '', from: '', to: '', sheet: false }); break;
+      case 'sel': b.sel = str(msg.id); if (b.form && isObj(msg.draft)) b.draft = { kind: b.form.kind, id: b.form.id || '', v: msg.draft }; b.form = null; if (msg.open && b.narrow) b.sheet = true; break;
       case 'back': b.sheet = false; b.form = null; break;
       case 'size': if (b.narrow === narrow) return true; Object.assign(b, { narrow, sheet: false }); break;
       case 'retry': s.lost = false; s.dirty = true; break;
       // 적는 칸을 여시면 앞의 일을 마쳤다는 알림은 거둔다. 좁은 화면에서 단추를 가린다. 되돌리기가 든 알림은 둔다
-      case 'form': { const kind = msg.kind === 'pay' ? 'pay' : 'add'; if (b.toast && !b.toast.undo) lower(s); b.form = { kind, fail: '', v: b.draft?.kind === kind ? b.draft.v : null }; break; }
+      case 'form': { const at = front.of(msg.kind), kind = at?.part.forms?.[at.what]?.form ? msg.kind : msg.kind === 'pay' ? 'pay' : 'add'; if (b.toast && !b.toast.undo) lower(s); b.form = { kind, id: '', fail: '', v: b.draft?.kind === kind && !b.draft.id ? b.draft.v : null }; break; }
+      // 고르는 칸이 바뀌면 그 값에 맞는 칸을 다시 짓는다
+      case 'typing': if (!b.form || !isObj(msg.values)) return false; b.form.v = msg.values; break;
       case 'close': b.form = null; b.draft = null; break;
       case 'pick': void bookAsk(s, { do: 'pick', group: str(msg.group), ans: str(msg.value), mark: str(msg.mark), id: str(msg.id) }); return true;
       case 'own': void bookAsk(s, { do: 'own', id: str(msg.id), own: msg.value === 'own' }, r => `${msg.value === 'own' ? '개인 돈으로 뺐습니다.' : '가게 돈으로 되돌렸습니다.'}${r.ruled ? ' 같은 곳은 다음부터 이렇게 적습니다.' : ''}`); return true;
@@ -279,9 +351,21 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'export': void bookAsk(s, { do: 'export', year: s.data?.year || '' }, r => (r.opened ? `「${r.file}」을 만들고 폴더를 열었습니다.` : `「${r.file}」을 만들었습니다. 폴더는 열지 못했습니다.`)); return true;
       case 'undo': { const u = b.undo; if (!u) return false; if (b.kept?.undo === u) b.kept = null; b.undo = null; b.toast = null; void bookAsk(s, u, '되돌렸습니다.'); return true; }
       case 'save': {
-        const v = isObj(msg.values) ? msg.values : {}, pay = msg.kind === 'pay', raw = pay ? v.pay : v.g;
+        const v = isObj(msg.values) ? msg.values : {}, at = front.of(msg.kind), pay = msg.kind === 'pay', raw = pay ? v.pay : v.g;
+        if (at) {
+          if (b.form?.kind !== msg.kind) return false;
+          const got = front.take(at, v, s.snap, b.form.id || '');
+          if (got.fail) { b.form.fail = got.fail; break; }
+          const { tell, ...input } = got.input, to = front.of(input.do);
+          void bookAsk(s, input, r => str(to && front.say(to, got.input, r).say), 'save').then(r => {
+            if (!r || st !== s) return;
+            if (r.ok === true) { b.form = null; b.draft = null; if (at.part.page) Object.assign(b, { page: at.part.key, note: null, sel: '', sheet: false }); } else if (b.form) { b.form.fail = str(r.message) || KO; b.toast = null; }
+            draw();
+          });
+          return true;
+        }
         if (b.form && str(raw).trim() && !amountOf(raw)) { b.form.fail = NUM_KO; break; }
-        void bookAsk(s, pay ? { do: 'payNew', name: str(v.name), work: str(v.work), pay: amountOf(v.pay), keep: v.sort === 'care' ? 'care' : v.sort === 'keep' } : { do: 'add', io: str(v.io), date: str(v.date), name: str(v.name), g: amountOf(v.g) }, pay ? '오늘 목록에 올렸습니다. 보낼 글도 준비해 두었습니다.' : '장부에 적었습니다.').then(r => {
+        void bookAsk(s, pay ? { do: 'payNew', name: str(v.name), work: str(v.work), pay: amountOf(v.pay), keep: v.sort === 'care' ? 'care' : v.sort === 'keep' } : { do: 'add', io: str(v.io), date: str(v.date), name: str(v.name), g: amountOf(v.g) }, pay ? '오늘 목록에 올렸습니다. 보낼 글도 준비해 두었습니다.' : '장부에 적었습니다.', 'save').then(r => {
           if (!r || st !== s) return;
           if (r.ok === true) { b.form = null; b.draft = null; if (!pay) { Object.assign(b, { sel: r.id, filter: 'all', q: '', month: '', from: '', to: '', year: str(v.date).slice(0, 4) }); if (b.year !== s.data?.year) s.dirty = true; } } else if (b.form) { b.form.fail = str(r.message) || KO; b.toast = null; }
           draw();
@@ -338,5 +422,5 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     void Promise.resolve().then(() => read());
   }
   function dispose() { disposed = true; if (st.timer) clearTimer(st.timer); try { off?.(); } catch { /* 이미 닫힌 다리다 */ } off = null; }
-  return { start, read, act, field, drop, todayRows, covers, bookScene, book, shopSections: () => shopSections(shopOf()), shopAct, usable: () => usable && !!mine().account && mine().got !== 'none', dispose };
+  return { start, read, act, field, drop, todayRows, covers, faults: front.faults, bookScene, book, shopSections: () => shopSections(shopOf()), shopAct, usable: () => usable && !!mine().account && mine().got !== 'none', dispose };
 }

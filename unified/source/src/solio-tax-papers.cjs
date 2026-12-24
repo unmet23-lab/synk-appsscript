@@ -215,23 +215,25 @@ function undone(list) {
   return list;
 }
 
-/* 읽은 줄에서. → list: 거래(날짜순), bank와 slips: 아직 거래로 세우지 않은 통장 줄과 매출 줄, bizMonths: 사업용 카드 자료가 온 달 */
+/* 읽은 줄에서. → list: 거래(날짜순), bank와 slips: 아직 거래로 세우지 않은 통장 줄과 매출 줄, bizMonths: 사업용 카드 자료가 온 달. 갈래가 더한 줄(part, 종이 영수증)은 그달의 카드 자료가 다 왔다는 뜻이 아니다 */
 function papers(raws) {
   const kinds = index(raws, r => r.kind), by = k => (kinds.get(k) || []).map(r => [r.date + r.time + r.id, r]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]);
   // 「신한체크카드」라고만 적힌 줄은 메모에 있는 가게 이름으로 본다
   const bank = by('bank').map(b => (b.memo && /^\S{0,8}(?:체크|직불)카드(?:결제|승인|출금)?$/.test(b.name.trim()) ? {...b, name: b.memo, memo: b.name} : b));
   const biz = by('biz'), bills = undone(by('ii').map(bought)), spends = undone([...bills, ...spending(biz, bills, bank)]);
-  return {list: [...undone(by('io').map(sold)), ...spends], bank, slips: ['cash', 'card'].flatMap(k => by(k).filter(r => r.g)), bizMonths: new Set(biz.filter(r => !r.cash).map(r => r.date.slice(0, 7)))};
+  return {list: [...undone(by('io').map(sold)), ...spends], bank, slips: ['cash', 'card'].flatMap(k => by(k).filter(r => r.g)), bizMonths: new Set(biz.filter(r => !r.cash && !r.part).map(r => r.date.slice(0, 7)))};
 }
-/* 파일이 아닌 데서 온 것. pays: 프리랜서에게 보낸 것, manual: 손으로 적은 것, mails: 메일로 온 결제. → list: 거래, tags: 이미 적은 지출에 붙인 메일 */
-function extras({list: docs, bizMonths}, {pays, manual, mails}) {
+/* 파일이 아닌 데서 온 것. pays: 프리랜서에게 보낸 것, spends: 갈래가 더한 나간 돈(solio-tax-part.cjs), manual: 손으로 적은 것, mails: 메일로 온 결제. → list: 거래, tags: 이미 적은 지출에 붙인 메일 */
+function extras({list: docs, bizMonths}, {pays, spends = [], manual, mails}) {
   const list = [], tags = new Map();
   for (const p of pays) { const rate = wage(p.pay, p.date, p.keep).all || p.keep !== 'care' ? wageWord(p.date, p.keep) : ''; list.push(entry({id: 'pay:' + p.id, kind: 'pay', date: p.date, name: p.name, g: p.pay}, {io: 'out', cat: '외주', name: p.work ? `${p.name} ${p.work}` : p.name, why: rate, rate, got: p.send, pay: true, who: p.name, raws: []})); }
+  // 통장에서 나간 금액(got)을 알면 프리랜서의 보수처럼 그 출금과 한 건으로 합친다
+  for (const {id, date, name, g, got, who, ...more} of spends) list.push(entry({id: `${more.part}:${id}`, kind: 'part', date, name, g}, {io: 'out', why: '', ...more, ...(got ? {got, pay: true, who: who || name} : {}), raws: []}));
   for (const m of manual) list.push(entry({id: 'my:' + m.id, kind: 'my', date: m.date, name: m.name, g: m.g}, {io: m.io, cat: m.io === 'in' ? '매출' : '그 밖에', vat: m.io === 'in' ? inVat(m.g) : 0, mine: true, raws: [], ...(m.io === 'out' ? {why: '영수증 없음'} : {})}));
   // 메일로 온 결제는 카드 자료가 오기 전까지만 혼자 선다. 카드로 낸 것은 금액과 날짜로 맞추고, 세금계산서나 현금영수증을 받은 지출은 이름까지 닿아야 같은 결제로 본다
-  const spends = mails.length ? index(docs.filter(e => e.io === 'out' && !e.raws[0].month), e => e.g) : null;
+  const paid = mails.length ? index(docs.filter(e => e.io === 'out' && !e.raws[0].month), e => e.g) : null;
   for (const m of mails) {
-    const far = x => Math.abs(gap(x.date, m.date)), e = (spends.get(m.g) || []).filter(x => far(x) <= 4 && !tags.has(x) && (x.raws.some(r => r.kind === 'biz' && !r.cash) || near(calledOf(x), m.name))).sort((a, b) => far(a) - far(b))[0], raw = {...m, kind: 'mail'};
+    const far = x => Math.abs(gap(x.date, m.date)), e = (paid.get(m.g) || []).filter(x => far(x) <= 4 && !tags.has(x) && (x.raws.some(r => r.kind === 'biz' && !r.cash) || near(calledOf(x), m.name))).sort((a, b) => far(a) - far(b))[0], raw = {...m, kind: 'mail'};
     if (e) tags.set(e, raw); else if (!bizMonths.has(m.date.slice(0, 7))) list.push(entry(raw, {io: 'out', cat: catOf(m.name) || '소프트웨어', why: '카드 자료 전'}));
   }
   return {list, tags};

@@ -1,13 +1,14 @@
 /* 솔리오 「오늘」 한 목록(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-1절).
    시안(docs/디자인/솔리오_한목록_20261214/_원고.html)의 값을 앱의 색 역할(--td-*)로 옮긴다. 왼쪽 목록과 오른쪽 자세히가 따로 스크롤하고, 아래 상태줄은 제자리다.
    목록은 머리줄 왼쪽 끝(SOLIO 구)과 같은 세로줄에서 시작한다. 노랑은 화면 전체에 하나(지금 누를 단추)다.
-   카드 상자, 알약, 글로우, 밑줄, 고리 무늬는 쓰지 않는다. 모든 선택자를 #portal-entry .room-list 아래에 둔다 */
+   카드 상자, 알약, 글로우, 밑줄, 고리 무늬는 쓰지 않는다. 모든 선택자를 #portal-entry .room-list 아래에 둔다.
+   장부 자리의 가운데 판(.tb-p, solio-tax-book-view.mjs)은 자세히와 같은 조각을 써서, 색 역할과 단추의 밑바탕, 자세히(.d-*)와 조각(.w-*)의 규칙이 두 자리를 함께 맡는다 */
 
 /* ── 색 역할: 어두운 판이 기본, 로비 라이트에서는 먹색 글. --td-*는 옛 오늘 시트에서 옮겨 온 이름 그대로다(판 2) ── */
-#portal-entry .room-oneclick.room-today.room-list{--td-ink:#ffffff;--td-mute:#a8a8a8;--td-line:rgba(255,255,255,.16);--td-hover:rgba(255,255,255,.08);--td-ring:rgba(255,255,255,.32);
+#portal-entry .room-oneclick.room-today.room-list,#portal-entry .room-ledger .tb-p{--td-ink:#ffffff;--td-mute:#a8a8a8;--td-line:rgba(255,255,255,.16);--td-hover:rgba(255,255,255,.08);--td-ring:rgba(255,255,255,.32);
   --td-solio:#fed027;--td-on-solio:#0b0b0b;--td-fill:#ffffff;--td-on-fill:#0b0b0b;--td-pad:clamp(20px,9.5vw,168px);
   --tl-bg:#0b0b0b;--w-band:#171717;--tl-soft:#cfcfcf;--tl-dim:#8c8c8c;--tl-box:rgba(255,255,255,.04);--tl-sel:rgba(255,255,255,.065);--tl-hov:rgba(255,255,255,.035);--tl-line2:rgba(255,255,255,.09);--tl-num:'Inter Tight',var(--orb-sans);--tl-ease:cubic-bezier(.2,.7,.2,1)}
-#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-oneclick.room-today.room-list{--td-ink:#0a0a0a;--td-mute:#6b6b6b;--td-line:rgba(10,10,10,.14);--td-hover:rgba(10,10,10,.05);--td-ring:rgba(10,10,10,.3);
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) :is(.room-oneclick.room-today.room-list,.room-ledger .tb-p){--td-ink:#0a0a0a;--td-mute:#6b6b6b;--td-line:rgba(10,10,10,.14);--td-hover:rgba(10,10,10,.05);--td-ring:rgba(10,10,10,.3);
   --td-fill:#0b0b0b;--td-on-fill:#ffffff;
   --tl-bg:#ffffff;--w-band:#e8e9eb;--tl-soft:#3d3d3d;--tl-dim:#767676;--tl-box:rgba(10,10,10,.035);--tl-sel:rgba(10,10,10,.05);--tl-hov:rgba(10,10,10,.03);--tl-line2:rgba(10,10,10,.08)}
 
@@ -16,20 +17,20 @@
 #portal-entry .room-list .tl{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) 44px;container:tl/inline-size;color:var(--td-ink);font-family:var(--orb-sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
 #portal-entry .room-list .tl[hidden]{display:none}
 /* 단추의 밑바탕. 줄과 단추의 규칙(.room-list 아래 꼴 이름 둘 이상)이 이것을 이겨 제 여백과 글자를 갖는다 */
-#portal-entry .room-list button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-app-region:no-drag;app-region:no-drag}
+#portal-entry :is(.room-list,.tb-p) button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-app-region:no-drag;app-region:no-drag}
 #portal-entry .room-list .tl button:disabled{cursor:default}
 #portal-entry .room-list .tl button:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
-#portal-entry .room-list .tl-nm{font-family:var(--tl-num);font-variant-numeric:tabular-nums;letter-spacing:0}
-#portal-entry .room-list .ic{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-#portal-entry .room-list .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .tl-nm{font-family:var(--tl-num);font-variant-numeric:tabular-nums;letter-spacing:0}
+#portal-entry :is(.room-list,.tb-p) .ic{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#portal-entry :is(.room-list,.tb-p) .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #portal-entry .room-list .tl-body{display:grid;grid-template-columns:minmax(0,min(calc(var(--td-pad) + 500px),46%)) minmax(0,1fr);min-height:0}
 #portal-entry .room-list .tl-list,#portal-entry .room-list .tl-detail{min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 /* 스크롤 막대는 4px 줄 하나. 화살표와 바탕을 두지 않는다 */
-#portal-entry .room-list :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar{width:10px;height:10px;background:transparent}
-#portal-entry .room-list :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-track{background:transparent}
-#portal-entry .room-list :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--td-line) content-box}
-#portal-entry .room-list :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-thumb:hover{background:var(--td-ring) content-box}
-#portal-entry .room-list :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-button{display:none}
+#portal-entry :is(.room-list,.tb-p) :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+#portal-entry :is(.room-list,.tb-p) :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-track{background:transparent}
+#portal-entry :is(.room-list,.tb-p) :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--td-line) content-box}
+#portal-entry :is(.room-list,.tb-p) :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-thumb:hover{background:var(--td-ring) content-box}
+#portal-entry :is(.room-list,.tb-p) :is(.tl-list,.tl-detail,.d-draft,.w-sheet)::-webkit-scrollbar-button{display:none}
 /* 막대의 자리(10px)를 늘 비워 둔다. 묶음을 펼쳐 막대가 설 때 줄의 폭이 줄어 제목이 두 줄로 밀리지 않는다. --tl-out은 줄의 바탕이 글 오른쪽으로 나가는 폭이다 */
 #portal-entry .room-list .tl-list{--tl-out:14px;padding:30px 26px 28px var(--td-pad);border-right:1px solid var(--td-line);scrollbar-gutter:stable}
 #portal-entry .room-list .tl-detail{position:relative;padding:30px calc(var(--td-pad) - 10px) 56px 56px;scrollbar-gutter:stable}
@@ -66,7 +67,7 @@
 #portal-entry .room-list .t-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:19px;font-weight:700;line-height:1.35;letter-spacing:-.035em;overflow-wrap:anywhere;text-wrap:pretty}
 #portal-entry .room-list .t-d{display:block;overflow:hidden;margin-top:3px;font-size:14px;line-height:1.5;color:var(--td-mute);text-overflow:ellipsis;white-space:nowrap}
 #portal-entry .room-list .t-meta{font-size:14px;font-weight:600;color:var(--tl-soft);white-space:nowrap}
-#portal-entry .room-list .chev{color:var(--tl-dim);transition:transform .2s var(--tl-ease)}
+#portal-entry :is(.room-list,.tb-p) .chev{color:var(--tl-dim);transition:transform .2s var(--tl-ease)}
 #portal-entry .room-list .t-item.sel .chev,#portal-entry .room-list .t-more.sel .chev{color:var(--td-ink)}
 
 /* 이번 주 안에 할 일과 괜찮은 것: 오늘 할 일과 사이를 두고 조용하게 */
@@ -81,30 +82,30 @@
 #portal-entry .room-list .t-week{margin:4px 0 10px}
 
 /* ── 자세히: 고른 일을 그 자리에서 끝내는 판 ── */
-#portal-entry .room-list .d-wrap{max-width:760px}
-#portal-entry .room-list .d-wrap.enter{animation:tlIn .22s var(--tl-ease)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap{max-width:760px}
+#portal-entry :is(.room-list,.tb-p) .d-wrap.enter{animation:tlIn .22s var(--tl-ease)}
 @keyframes tlIn{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
-#portal-entry .room-list .d-k{margin:0;font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--tl-dim)}
-#portal-entry .room-list .d-h{margin:10px 0 0;font-size:34px;font-weight:800;line-height:1.16;letter-spacing:-.045em;text-wrap:balance}
-#portal-entry .room-list .d-lead{margin:12px 0 0;max-width:34em;font-size:16px;line-height:1.65;color:var(--td-mute);text-wrap:pretty}
-#portal-entry .room-list .d-tab{display:grid;grid-template-columns:auto minmax(0,1fr);margin:22px 0 0;border-top:1px solid var(--td-line)}
-#portal-entry .room-list .d-tab dt,#portal-entry .room-list .d-tab dd{margin:0;padding:12px 0;border-bottom:1px solid var(--tl-line2);font-size:15px;line-height:1.5}
-#portal-entry .room-list .d-tab dt{padding-right:24px;font-weight:600;white-space:nowrap}
-#portal-entry .room-list .d-tab dd{color:var(--tl-soft);text-align:right}
-#portal-entry .room-list .d-lb{margin:22px 0 0;font-size:13px;font-weight:600;color:var(--td-mute)}
-#portal-entry .room-list .d-draft{max-height:320px;overflow-y:auto;margin-top:8px;padding:14px 16px;border:1px solid var(--td-line);border-radius:10px;background:var(--tl-box);font-size:16px;line-height:1.75}
-#portal-entry .room-list .d-draft:focus{outline:none;border-color:var(--td-ring)}
-#portal-entry .room-list .d-draft:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
-#portal-entry .room-list .d-txt{white-space:pre-wrap;color:var(--tl-soft);user-select:text}
-#portal-entry .room-list .d-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-#portal-entry .room-list .btn{display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 18px;border-radius:8px;font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--td-ring);transition:background .2s,opacity .2s}
-#portal-entry .room-list .btn:hover{background:var(--td-hover)}
-#portal-entry .room-list .btn.go{background:var(--td-solio);color:var(--td-on-solio);box-shadow:none}
-#portal-entry .room-list .btn.go:hover{opacity:.88}
-#portal-entry .room-list .btn:disabled{opacity:.42}
-#portal-entry .room-list .btn[aria-busy="true"]{opacity:.6}
-#portal-entry .room-list .d-note{margin:16px 0 0;max-width:34em;font-size:14px;line-height:1.6;color:var(--tl-dim)}
-#portal-entry .room-list .d-note.fail{font-weight:600;color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-k{margin:0;font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--tl-dim)}
+#portal-entry :is(.room-list,.tb-p) .d-h{margin:10px 0 0;font-size:34px;font-weight:800;line-height:1.16;letter-spacing:-.045em;text-wrap:balance}
+#portal-entry :is(.room-list,.tb-p) .d-lead{margin:12px 0 0;max-width:34em;font-size:16px;line-height:1.65;color:var(--td-mute);text-wrap:pretty}
+#portal-entry :is(.room-list,.tb-p) .d-tab{display:grid;grid-template-columns:auto minmax(0,1fr);margin:22px 0 0;border-top:1px solid var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .d-tab dt,#portal-entry :is(.room-list,.tb-p) .d-tab dd{margin:0;padding:12px 0;border-bottom:1px solid var(--tl-line2);font-size:15px;line-height:1.5}
+#portal-entry :is(.room-list,.tb-p) .d-tab dt{padding-right:24px;font-weight:600;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .d-tab dd{color:var(--tl-soft);text-align:right}
+#portal-entry :is(.room-list,.tb-p) .d-lb{margin:22px 0 0;font-size:13px;font-weight:600;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .d-draft{max-height:320px;overflow-y:auto;margin-top:8px;padding:14px 16px;border:1px solid var(--td-line);border-radius:10px;background:var(--tl-box);font-size:16px;line-height:1.75}
+#portal-entry :is(.room-list,.tb-p) .d-draft:focus{outline:none;border-color:var(--td-ring)}
+#portal-entry :is(.room-list,.tb-p) .d-draft:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
+#portal-entry :is(.room-list,.tb-p) .d-txt{white-space:pre-wrap;color:var(--tl-soft);user-select:text}
+#portal-entry :is(.room-list,.tb-p) .d-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#portal-entry :is(.room-list,.tb-p) .btn{display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 18px;border-radius:8px;font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--td-ring);transition:background .2s,opacity .2s}
+#portal-entry :is(.room-list,.tb-p) .btn:hover{background:var(--td-hover)}
+#portal-entry :is(.room-list,.tb-p) .btn.go{background:var(--td-solio);color:var(--td-on-solio);box-shadow:none}
+#portal-entry :is(.room-list,.tb-p) .btn.go:hover{opacity:.88}
+#portal-entry :is(.room-list,.tb-p) .btn:disabled{opacity:.42}
+#portal-entry :is(.room-list,.tb-p) .btn[aria-busy="true"]{opacity:.6}
+#portal-entry :is(.room-list,.tb-p) .d-note{margin:16px 0 0;max-width:34em;font-size:14px;line-height:1.6;color:var(--tl-dim)}
+#portal-entry :is(.room-list,.tb-p) .d-note.fail{font-weight:600;color:var(--td-ink)}
 /* 동의 글을 펼친 동작: 보내는 것과 확인, 닫기 */
 #portal-entry .room-list .d-consent{margin-top:18px;padding:16px 18px;border:1px solid var(--td-line);border-radius:10px}
 #portal-entry .room-list .d-ct{margin:0;font-size:15px;line-height:1.6}
@@ -132,17 +133,17 @@
 
 /* 내 가게 정보 네 칸과 적는 대로 바뀌는 답장 미리 보기 */
 #portal-entry .room-list .d-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px;margin-top:24px}
-#portal-entry .room-list .d-f{display:grid;align-content:start;gap:7px}
-#portal-entry .room-list .d-f>span{font-size:14px;font-weight:600;color:var(--tl-soft)}
-#portal-entry .room-list .d-f input{width:100%;height:46px;padding:0 14px;border:1px solid var(--td-line);border-radius:8px;background:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;letter-spacing:-.01em;outline:none;transition:border-color .2s}
-#portal-entry .room-list .d-f select{width:100%;min-width:0;height:46px;padding:0 38px 0 14px;appearance:none;border:1px solid var(--td-line);border-radius:8px;box-shadow:none;background-color:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;font-weight:400;letter-spacing:-.01em;outline:none;cursor:pointer;transition:border-color .2s;
+#portal-entry :is(.room-list,.tb-p) .d-f{display:grid;align-content:start;gap:7px}
+#portal-entry :is(.room-list,.tb-p) .d-f>span{font-size:14px;font-weight:600;color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .d-f input{width:100%;height:46px;padding:0 14px;border:1px solid var(--td-line);border-radius:8px;background:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;letter-spacing:-.01em;outline:none;transition:border-color .2s}
+#portal-entry :is(.room-list,.tb-p) .d-f select{width:100%;min-width:0;height:46px;padding:0 38px 0 14px;appearance:none;border:1px solid var(--td-line);border-radius:8px;box-shadow:none;background-color:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;font-weight:400;letter-spacing:-.01em;outline:none;cursor:pointer;transition:border-color .2s;
   background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 21px,calc(100% - 15px) 21px;background-size:5px 5px;background-repeat:no-repeat}
-#portal-entry .room-list .d-f select option{color:#0a0a0a;background:#ffffff}
-#portal-entry .room-list .d-f select:hover{border-color:var(--td-ring)}
-#portal-entry .room-list .d-f select:focus{border-color:var(--td-ink)}
-#portal-entry .room-list .d-f input::placeholder{color:var(--tl-dim)}
-#portal-entry .room-list .d-f input:hover{border-color:var(--td-ring)}
-#portal-entry .room-list .d-f input:focus{border-color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-f select option{color:#0a0a0a;background:#ffffff}
+#portal-entry :is(.room-list,.tb-p) .d-f select:hover{border-color:var(--td-ring)}
+#portal-entry :is(.room-list,.tb-p) .d-f select:focus{border-color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-f input::placeholder{color:var(--tl-dim)}
+#portal-entry :is(.room-list,.tb-p) .d-f input:hover{border-color:var(--td-ring)}
+#portal-entry :is(.room-list,.tb-p) .d-f input:focus{border-color:var(--td-ink)}
 #portal-entry .room-list .d-other{margin:0;font-size:13px;line-height:1.5;color:var(--td-mute)}
 #portal-entry .room-list .d-pre{display:flex;flex-direction:column;margin-top:22px;padding:16px 18px 14px;border-radius:12px;background:var(--tl-box)}
 #portal-entry .room-list .d-pre .lb{display:block;margin-bottom:12px;font-size:12px;font-weight:600;color:var(--td-mute)}
@@ -242,7 +243,7 @@
 /* ── 1179px 이하: 자세히의 왼쪽 여백을 줄인다 ── */
 @container tl (max-width:1179px){
   #portal-entry .room-list .tl-detail{padding-left:40px}
-  #portal-entry .room-list .d-h{font-size:30px}
+  #portal-entry :is(.room-list,.tb-p) .d-h{font-size:30px}
   /* 좁은 목록: 값은 제목 옆에만 서고, 둘째 줄은 그 아래 자리를 다 쓴다 */
   #portal-entry .room-list .t-row{grid-template-areas:'n t m c' 'n d d c'}
   #portal-entry .room-list .t-x{display:contents}
@@ -272,9 +273,9 @@
   #portal-entry .room-list .tl-list{--tl-out:6px;padding:24px 6px 32px 16px}
   #portal-entry .room-list .tl-detail{--tl-x:16px}
   #portal-entry .room-list .t-say{font-size:30px}
-  #portal-entry .room-list .d-h{font-size:28px}
+  #portal-entry :is(.room-list,.tb-p) .d-h{font-size:28px}
   #portal-entry .room-list .d-form,#portal-entry .room-list .d-run{grid-template-columns:minmax(0,1fr)}
-  #portal-entry .room-list .d-btns .btn.go{flex:1 1 100%}
+  #portal-entry :is(.room-list,.tb-p) .d-btns .btn.go{flex:1 1 100%}
   #portal-entry .room-list .tl-foot{padding:0 16px}
 }
 /* 아주 좁으면 점검 시각 글이 잘리지 않게 「시각 바꾸기」를 쉬게 한다(설정의 오늘 점검에도 있다) */
@@ -299,181 +300,206 @@ html[data-motion="reduced"] #portal-entry .room-list .tl *,html[data-motion="red
 
 /* ── 조각으로 짓는 자세히(work, 2026-12-19) ──
    큰 숫자와 글이 먼저다. 테두리 상자를 두지 않고 1px 선으로만 나눈다. 호박 점은 확인할 것에만, 노랑은 여기서도 쓰지 않는다 */
-#portal-entry .room-list{--w-amber:#d29922}
-#portal-entry .room-list .d-wrap :is(.w-say,.w-drop,.w-sums,.w-sec,.w-sw,.w-chk,.w-due,.w-big,.w-picks,.w-bars,.w-alerts,.w-choice,.w-fields,.w-files,.w-cells,.w-months,.w-sheet){margin:0;padding:0;list-style:none}
-#portal-entry .room-list .d-wrap .w-say{margin-top:18px;max-width:34em;font-size:15px;line-height:1.6;color:var(--td-mute);text-wrap:pretty}
-#portal-entry .room-list .d-wrap .w-say.strong{font-size:14px;font-weight:700;color:var(--td-ink)}
-#portal-entry .room-list .d-wrap .w-sec{margin-top:30px}
-#portal-entry .room-list .w-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0;padding-bottom:10px;border-bottom:1px solid var(--td-line);font-size:14px;line-height:1.5}
-#portal-entry .room-list .w-h b{flex:none;max-width:60%;font-weight:700}
-#portal-entry .room-list .w-h span{font-weight:500;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p){--w-amber:#d29922}
+#portal-entry :is(.room-list,.tb-p) .d-wrap :is(.w-say,.w-drop,.w-sums,.w-sec,.w-sw,.w-chk,.w-due,.w-big,.w-picks,.w-bars,.w-alerts,.w-choice,.w-fields,.w-files,.w-cells,.w-months,.w-sheet){margin:0;padding:0;list-style:none}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-say{margin-top:18px;max-width:34em;font-size:15px;line-height:1.6;color:var(--td-mute);text-wrap:pretty}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-say.strong{font-size:14px;font-weight:700;color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-sec{margin-top:30px}
+#portal-entry :is(.room-list,.tb-p) .w-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0;padding-bottom:10px;border-bottom:1px solid var(--td-line);font-size:14px;line-height:1.5}
+#portal-entry :is(.room-list,.tb-p) .w-h b{flex:none;max-width:60%;font-weight:700}
+#portal-entry :is(.room-list,.tb-p) .w-h span{font-weight:500;color:var(--td-mute)}
 
 /* 넣을 파일: 받는 곳으로 묶은 두 칸의 글 목록. 창 어디에 놓아도 받으므로 놓는 상자를 따로 그리지 않는다 */
-#portal-entry .room-list .d-wrap .w-drop{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 44px;margin-top:28px}
-#portal-entry .room-list .w-dg h3{margin:0;padding-bottom:9px;border-bottom:1px solid var(--td-line);font-size:13px;font-weight:600;color:var(--td-mute)}
-#portal-entry .room-list .w-dg ul{margin:0;padding:0;list-style:none}
-#portal-entry .room-list .w-dg li{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:11px 0 12px;border-bottom:1px solid var(--tl-line2)}
-#portal-entry .room-list .w-dg b{display:block;font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.025em}
-#portal-entry .room-list .w-dg small{display:block;margin-top:1px;font-size:13.5px;line-height:1.5;color:var(--td-mute)}
-#portal-entry .room-list .w-dg .st{flex:none;font-size:14px;font-weight:600;color:var(--tl-soft);white-space:nowrap}
-#portal-entry .room-list .w-dg li.on .st{color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-drop{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 44px;margin-top:28px}
+#portal-entry :is(.room-list,.tb-p) .w-dg h3{margin:0;padding-bottom:9px;border-bottom:1px solid var(--td-line);font-size:13px;font-weight:600;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-dg ul{margin:0;padding:0;list-style:none}
+#portal-entry :is(.room-list,.tb-p) .w-dg li{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:11px 0 12px;border-bottom:1px solid var(--tl-line2)}
+#portal-entry :is(.room-list,.tb-p) .w-dg b{display:block;font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.025em}
+#portal-entry :is(.room-list,.tb-p) .w-dg small{display:block;margin-top:1px;font-size:13.5px;line-height:1.5;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-dg .st{flex:none;font-size:14px;font-weight:600;color:var(--tl-soft);white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-dg li.on .st{color:var(--td-ink)}
 #portal-entry .room-list .tl-veil{position:absolute;inset:0;z-index:12;display:grid;place-items:center;background:color-mix(in srgb,var(--tl-bg) 84%,transparent);box-shadow:inset 0 0 0 2px var(--td-ink);font-size:34px;font-weight:800;letter-spacing:-.045em;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s,visibility .16s}
 #portal-entry .room-list .tl[data-over] .tl-veil{opacity:1;visibility:visible}
 
 /* 읽은 줄이 장부의 한 건으로 줄어드는 셈 */
-#portal-entry .room-list .d-wrap .w-sums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:28px;border-top:1px solid var(--td-line);border-bottom:1px solid var(--td-line)}
-#portal-entry .room-list .w-sums div{padding:15px 0 17px}
-#portal-entry .room-list .w-sums div+div{padding-left:18px;border-left:1px solid var(--tl-line2)}
-#portal-entry .room-list .w-sums dt{font-size:13px;font-weight:600;color:var(--td-mute)}
-#portal-entry .room-list .w-sums dd{margin:5px 0 0;font-size:31px;font-weight:300;line-height:1.1;letter-spacing:-.04em}
-#portal-entry .room-list .w-sums dd .tl-nm{letter-spacing:-.04em}
-#portal-entry .room-list .w-sums div:last-child dd{font-weight:700}
-#portal-entry .room-list .w-sums em{margin-left:3px;font-size:15px;font-style:normal;font-weight:600}
-#portal-entry .room-list .w-merge{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;margin-top:14px}
-#portal-entry .room-list .w-merge ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-#portal-entry .room-list .w-merge :is(li,.one){padding:10px 14px 12px;border-radius:6px;background:var(--tl-sel)}
-#portal-entry .room-list .w-merge .one{background:var(--td-fill);color:var(--td-on-fill)}
-#portal-entry .room-list .w-merge small{display:block;font-size:12.5px;font-weight:600;line-height:1.5;color:var(--td-mute)}
-#portal-entry .room-list .w-merge .one small{color:inherit;opacity:.62}
-#portal-entry .room-list .w-merge .l{display:flex;justify-content:space-between;gap:12px;font-size:15px;font-weight:700;line-height:1.5;letter-spacing:-.02em}
-#portal-entry .room-list .w-merge .l>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#portal-entry .room-list .w-merge svg{display:block;width:44px;height:84px;fill:none;stroke:var(--td-ring);stroke-width:1}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-sums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:28px;border-top:1px solid var(--td-line);border-bottom:1px solid var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .w-sums div{padding:15px 0 17px}
+#portal-entry :is(.room-list,.tb-p) .w-sums div+div{padding-left:18px;border-left:1px solid var(--tl-line2)}
+#portal-entry :is(.room-list,.tb-p) .w-sums dt{font-size:13px;font-weight:600;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-sums dd{margin:5px 0 0;font-size:31px;font-weight:300;line-height:1.1;letter-spacing:-.04em}
+#portal-entry :is(.room-list,.tb-p) .w-sums dd .tl-nm{letter-spacing:-.04em}
+#portal-entry :is(.room-list,.tb-p) .w-sums div:last-child dd{font-weight:700}
+#portal-entry :is(.room-list,.tb-p) .w-sums em{margin-left:3px;font-size:15px;font-style:normal;font-weight:600}
+#portal-entry :is(.room-list,.tb-p) .w-merge{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;margin-top:14px}
+#portal-entry :is(.room-list,.tb-p) .w-merge ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#portal-entry :is(.room-list,.tb-p) .w-merge :is(li,.one){padding:10px 14px 12px;border-radius:6px;background:var(--tl-sel)}
+#portal-entry :is(.room-list,.tb-p) .w-merge .one{background:var(--td-fill);color:var(--td-on-fill)}
+#portal-entry :is(.room-list,.tb-p) .w-merge small{display:block;font-size:12.5px;font-weight:600;line-height:1.5;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-merge .one small{color:inherit;opacity:.62}
+#portal-entry :is(.room-list,.tb-p) .w-merge .l{display:flex;justify-content:space-between;gap:12px;font-size:15px;font-weight:700;line-height:1.5;letter-spacing:-.02em}
+#portal-entry :is(.room-list,.tb-p) .w-merge .l>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-merge svg{display:block;width:44px;height:84px;fill:none;stroke:var(--td-ring);stroke-width:1}
 
 /* 켜고 끄기 */
-#portal-entry .room-list .d-wrap button.w-sw{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:20px;width:100%;margin-top:28px;padding:16px 0 17px;border-top:1px solid var(--td-line);border-bottom:1px solid var(--td-line)}
-#portal-entry .room-list .w-sw b{display:block;font-size:16px;font-weight:700;letter-spacing:-.025em}
-#portal-entry .room-list .w-sw small{display:block;margin-top:3px;max-width:36em;font-size:14px;line-height:1.55;color:var(--td-mute);text-wrap:pretty}
-#portal-entry .room-list .w-sw i{position:relative;height:24px;border-radius:12px;background:var(--td-line);transition:background .2s}
-#portal-entry .room-list .w-sw i::before{content:'';position:absolute;top:3px;bottom:3px;left:3px;right:23px;border-radius:9px;background:var(--tl-soft);transition:left .28s var(--tl-ease) .04s,right .18s var(--tl-ease),background .2s}
-#portal-entry .room-list .w-sw[aria-pressed="true"] i{background:var(--td-fill)}
-#portal-entry .room-list .w-sw[aria-pressed="true"] i::before{left:23px;right:3px;background:var(--td-on-fill)}
-#portal-entry .room-list .d-wrap button.w-chk{display:flex;align-items:center;gap:11px;margin-top:16px;padding:6px 0}
-#portal-entry .room-list .w-chk i{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--td-ring);transition:background .15s}
-#portal-entry .room-list .w-chk i svg{opacity:0;color:var(--td-on-fill)}
-#portal-entry .room-list .w-chk[aria-pressed="true"] i{background:var(--td-fill);box-shadow:none}
-#portal-entry .room-list .w-chk[aria-pressed="true"] i svg{opacity:1}
-#portal-entry .room-list .w-chk b{font-size:15px;font-weight:600;letter-spacing:-.02em}
+#portal-entry :is(.room-list,.tb-p) .d-wrap button.w-sw{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:20px;width:100%;margin-top:28px;padding:16px 0 17px;border-top:1px solid var(--td-line);border-bottom:1px solid var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .w-sw b{display:block;font-size:16px;font-weight:700;letter-spacing:-.025em}
+#portal-entry :is(.room-list,.tb-p) .w-sw small{display:block;margin-top:3px;max-width:36em;font-size:14px;line-height:1.55;color:var(--td-mute);text-wrap:pretty}
+#portal-entry :is(.room-list,.tb-p) .w-sw i{position:relative;height:24px;border-radius:12px;background:var(--td-line);transition:background .2s}
+#portal-entry :is(.room-list,.tb-p) .w-sw i::before{content:'';position:absolute;top:3px;bottom:3px;left:3px;right:23px;border-radius:9px;background:var(--tl-soft);transition:left .28s var(--tl-ease) .04s,right .18s var(--tl-ease),background .2s}
+#portal-entry :is(.room-list,.tb-p) .w-sw[aria-pressed="true"] i{background:var(--td-fill)}
+#portal-entry :is(.room-list,.tb-p) .w-sw[aria-pressed="true"] i::before{left:23px;right:3px;background:var(--td-on-fill)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap button.w-chk{display:flex;align-items:center;gap:11px;margin-top:16px;padding:6px 0}
+#portal-entry :is(.room-list,.tb-p) .w-chk i{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--td-ring);transition:background .15s}
+#portal-entry :is(.room-list,.tb-p) .w-chk i svg{opacity:0;color:var(--td-on-fill)}
+#portal-entry :is(.room-list,.tb-p) .w-chk[aria-pressed="true"] i{background:var(--td-fill);box-shadow:none}
+#portal-entry :is(.room-list,.tb-p) .w-chk[aria-pressed="true"] i svg{opacity:1}
+#portal-entry :is(.room-list,.tb-p) .w-chk b{font-size:15px;font-weight:600;letter-spacing:-.02em}
 
 /* 큰 금액. 정하는 동안의 띠(w-due)는 위에 붙어 있다 */
-#portal-entry .room-list .d-wrap .w-big{margin-top:22px}
-#portal-entry .room-list .w-big .v{margin:0;font-size:64px;font-weight:300;line-height:1;letter-spacing:-.055em}
-#portal-entry .room-list .w-big .v .tl-nm{letter-spacing:-.055em}
-#portal-entry .room-list .w-big em{margin-left:6px;font-size:23px;font-style:normal;font-weight:700;letter-spacing:-.03em}
-#portal-entry .room-list .w-big .by{display:flex;flex-wrap:wrap;gap:4px 20px;margin:14px 0 0;font-size:15px;color:var(--tl-soft)}
-#portal-entry .room-list .d-wrap .w-due{position:sticky;top:-30px;z-index:1;display:flex;align-items:baseline;gap:16px;margin:24px -14px 0;padding:15px 14px 14px;border-radius:8px;background:var(--w-band)}
-#portal-entry .room-list .w-due .lb{font-size:14px;font-weight:600;color:var(--tl-soft)}
-#portal-entry .room-list .w-due .sd{margin-left:auto;font-size:14px;font-weight:600;color:var(--tl-soft)}
-#portal-entry .room-list .w-due .v{margin:0;font-size:29px;font-weight:300;line-height:1.1;letter-spacing:-.04em;white-space:nowrap}
-#portal-entry .room-list .w-due .lb+.v{margin-left:auto}
-#portal-entry .room-list .w-due .v .tl-nm{letter-spacing:-.04em}
-#portal-entry .room-list .w-due em{margin-left:3px;font-size:16px;font-style:normal;font-weight:600}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-big{margin-top:22px}
+#portal-entry :is(.room-list,.tb-p) .w-big .v{margin:0;font-size:64px;font-weight:300;line-height:1;letter-spacing:-.055em}
+#portal-entry :is(.room-list,.tb-p) .w-big .v .tl-nm{letter-spacing:-.055em}
+#portal-entry :is(.room-list,.tb-p) .w-big em{margin-left:6px;font-size:23px;font-style:normal;font-weight:700;letter-spacing:-.03em}
+#portal-entry :is(.room-list,.tb-p) .w-big .by{display:flex;flex-wrap:wrap;gap:4px 20px;margin:14px 0 0;font-size:15px;color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-due{position:sticky;top:-30px;z-index:1;display:flex;align-items:baseline;gap:16px;margin:24px -14px 0;padding:15px 14px 14px;border-radius:8px;background:var(--w-band)}
+#portal-entry :is(.room-list,.tb-p) .w-due .lb{font-size:14px;font-weight:600;color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .w-due .sd{margin-left:auto;font-size:14px;font-weight:600;color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .w-due .v{margin:0;font-size:29px;font-weight:300;line-height:1.1;letter-spacing:-.04em;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-due .lb+.v{margin-left:auto}
+#portal-entry :is(.room-list,.tb-p) .w-due .v .tl-nm{letter-spacing:-.04em}
+#portal-entry :is(.room-list,.tb-p) .w-due em{margin-left:3px;font-size:16px;font-style:normal;font-weight:600}
 
 /* 둘 가운데 고르기. 고른 쪽만 바탕이 차고, 답한 질문은 흐려진다 */
-#portal-entry .room-list .two{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:40px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--td-line)}
-#portal-entry .room-list .two .w-p{padding:0 12px;border-radius:7px;font-size:14.5px;font-weight:600;letter-spacing:-.02em;text-align:center;white-space:nowrap;color:var(--tl-soft);transition:background .16s,color .16s}
-#portal-entry .room-list .two .w-p:hover{color:var(--td-ink);background:var(--tl-hov)}
-#portal-entry .room-list .two .w-p[aria-pressed="true"]{background:var(--td-fill);color:var(--td-on-fill)}
-#portal-entry .room-list .d-wrap .w-picks{margin-top:10px;border-top:1px solid var(--td-line)}
-#portal-entry .room-list .w-picks li{display:grid;grid-template-columns:minmax(0,1fr) auto 214px;align-items:center;column-gap:20px;padding:15px 0 16px;border-bottom:1px solid var(--tl-line2)}
-#portal-entry .room-list .w-picks b{display:block;font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.025em;overflow-wrap:anywhere}
-#portal-entry .room-list .w-picks small{display:block;margin-top:2px;font-size:13.5px;line-height:1.5;color:var(--td-mute)}
-#portal-entry .room-list .w-picks .ef{color:var(--tl-soft)}
-#portal-entry .room-list .w-picks .amt{font-size:15px;font-weight:600;white-space:nowrap}
-#portal-entry .room-list .w-picks li.done :is(b,.ef,.amt){color:var(--td-mute)}
-#portal-entry .room-list .w-picks li.done .w-p[aria-pressed="true"]{background:var(--td-line);color:var(--td-ink)}
-#portal-entry .room-list .d-wrap .w-choice{margin-top:24px;max-width:430px}
-#portal-entry .room-list .w-choice .d-lb{margin:0 0 9px}
-#portal-entry .room-list .w-choice .two{height:44px}
+#portal-entry :is(.room-list,.tb-p) .two{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:40px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .two .w-p{padding:0 12px;border-radius:7px;font-size:14.5px;font-weight:600;letter-spacing:-.02em;text-align:center;white-space:nowrap;color:var(--tl-soft);transition:background .16s,color .16s}
+#portal-entry :is(.room-list,.tb-p) .two .w-p:hover{color:var(--td-ink);background:var(--tl-hov)}
+#portal-entry :is(.room-list,.tb-p) .two .w-p[aria-pressed="true"]{background:var(--td-fill);color:var(--td-on-fill)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-picks{margin-top:10px;border-top:1px solid var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .w-picks li{display:grid;grid-template-columns:minmax(0,1fr) auto 214px;align-items:center;column-gap:20px;padding:15px 0 16px;border-bottom:1px solid var(--tl-line2)}
+#portal-entry :is(.room-list,.tb-p) .w-picks b{display:block;font-size:16px;font-weight:700;line-height:1.4;letter-spacing:-.025em;overflow-wrap:anywhere}
+#portal-entry :is(.room-list,.tb-p) .w-picks small{display:block;margin-top:2px;font-size:13.5px;line-height:1.5;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-picks .ef{color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .w-picks .amt{font-size:15px;font-weight:600;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-picks li.done :is(b,.ef,.amt){color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-picks li.done .w-p[aria-pressed="true"]{background:var(--td-line);color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-choice{margin-top:24px;max-width:430px}
+#portal-entry :is(.room-list,.tb-p) .w-choice .d-lb{margin:0 0 9px}
+#portal-entry :is(.room-list,.tb-p) .w-choice .two{height:44px}
 
 /* 받은 돈에 든 부가세에서 하나씩 깎여 내려가는 막대 */
-#portal-entry .room-list .d-wrap .w-bars{margin-top:28px;border-top:1px solid var(--td-line)}
-#portal-entry .room-list .d-wrap .w-bar{display:grid;grid-template-columns:minmax(0,252px) minmax(60px,1fr) 112px 12px;align-items:center;column-gap:18px;width:calc(100% + 20px);margin-inline:-10px;padding:10px 10px 11px;border-radius:6px;transition:background .15s}
-#portal-entry .room-list button.w-bar:hover{background:var(--tl-hov)}
-#portal-entry .room-list button.w-bar:hover .chev{color:var(--td-ink)}
-#portal-entry .room-list .w-bar b{display:block;font-size:15px;font-weight:600;line-height:1.4;letter-spacing:-.02em}
-#portal-entry .room-list .w-bar small{display:block;font-size:13px;line-height:1.45;color:var(--td-mute)}
-#portal-entry .room-list .w-bar .tr{position:relative;height:12px}
-#portal-entry .room-list .w-bar .tr i{position:absolute;top:0;bottom:0;background:var(--td-ring);transition:left .4s var(--tl-ease),width .4s var(--tl-ease)}
-#portal-entry .room-list .w-bar:is(:first-child,.sum) .tr i{background:var(--td-fill)}
-#portal-entry .room-list .w-bar .a{font-size:15px;font-weight:600;text-align:right;white-space:nowrap}
-#portal-entry .room-list .d-wrap .w-bar.sum{width:100%;margin:4px 0 0;padding-inline:0;border-top:1px solid var(--td-ring);border-radius:0;grid-template-columns:minmax(0,252px) minmax(60px,1fr) 112px 12px}
-#portal-entry .room-list .w-bar.sum b{font-weight:800}
-#portal-entry .room-list .w-bar.sum .a{font-size:17px;font-weight:800}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-bars{margin-top:28px;border-top:1px solid var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-bar{display:grid;grid-template-columns:minmax(0,252px) minmax(60px,1fr) 112px 12px;align-items:center;column-gap:18px;width:calc(100% + 20px);margin-inline:-10px;padding:10px 10px 11px;border-radius:6px;transition:background .15s}
+#portal-entry :is(.room-list,.tb-p) button.w-bar:hover{background:var(--tl-hov)}
+#portal-entry :is(.room-list,.tb-p) button.w-bar:hover .chev{color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .w-bar b{display:block;font-size:15px;font-weight:600;line-height:1.4;letter-spacing:-.02em}
+#portal-entry :is(.room-list,.tb-p) .w-bar small{display:block;font-size:13px;line-height:1.45;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-bar .tr{position:relative;height:12px}
+#portal-entry :is(.room-list,.tb-p) .w-bar .tr i{position:absolute;top:0;bottom:0;background:var(--td-ring);transition:left .4s var(--tl-ease),width .4s var(--tl-ease)}
+#portal-entry :is(.room-list,.tb-p) .w-bar:is(:first-child,.sum) .tr i{background:var(--td-fill)}
+#portal-entry :is(.room-list,.tb-p) .w-bar .a{font-size:15px;font-weight:600;text-align:right;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-bar.sum{width:100%;margin:4px 0 0;padding-inline:0;border-top:1px solid var(--td-ring);border-radius:0;grid-template-columns:minmax(0,252px) minmax(60px,1fr) 112px 12px}
+#portal-entry :is(.room-list,.tb-p) .w-bar.sum b{font-weight:800}
+#portal-entry :is(.room-list,.tb-p) .w-bar.sum .a{font-size:17px;font-weight:800}
 
 /* 확인할 것: 호박 점과 그 자리로 가는 단추 */
-#portal-entry .room-list .d-wrap .w-alerts{display:grid;gap:10px;margin-top:20px}
-#portal-entry .room-list .w-alerts li{display:grid;grid-template-columns:7px minmax(0,1fr) auto;align-items:center;gap:12px;font-size:14.5px;line-height:1.55;color:var(--tl-soft)}
-#portal-entry .room-list .w-alerts .dot{width:7px;height:7px;border-radius:50%;background:var(--w-amber)}
-#portal-entry .room-list .d-wrap .w-go{height:36px;padding:0 14px;font-size:14px}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-alerts{display:grid;gap:10px;margin-top:20px}
+#portal-entry :is(.room-list,.tb-p) .w-alerts li{display:grid;grid-template-columns:7px minmax(0,1fr) auto;align-items:center;gap:12px;font-size:14.5px;line-height:1.55;color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .w-alerts .dot{width:7px;height:7px;border-radius:50%;background:var(--w-amber)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-go{height:36px;padding:0 14px;font-size:14px}
 
 /* 적는 칸 */
-#portal-entry .room-list .d-wrap .w-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 18px;margin-top:22px}
-#portal-entry .room-list .d-wrap .w-fields.one{grid-template-columns:minmax(0,1fr)}
-#portal-entry .room-list .w-fields .lb small{margin-left:4px;font-size:13px;font-weight:500;color:var(--td-mute)}
-#portal-entry .room-list .w-fields textarea{width:100%;min-height:108px;padding:13px 15px;resize:none;field-sizing:content;border:1px solid var(--td-line);border-radius:8px;background:var(--tl-box);color:var(--td-ink);font:inherit;font-size:15.5px;line-height:1.7;letter-spacing:-.01em;outline:none;transition:border-color .2s}
-#portal-entry .room-list .w-fields textarea:hover{border-color:var(--td-ring)}
-#portal-entry .room-list .w-fields textarea:focus{border-color:var(--td-ink)}
-#portal-entry .room-list .w-fields .d-f.unit{position:relative;max-width:300px}
-#portal-entry .room-list .w-fields .d-f.unit input{height:52px;padding-right:42px;font-family:var(--tl-num);font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
-#portal-entry .room-list .w-fields .d-f .u{position:absolute;right:15px;bottom:0;line-height:52px;font-size:15px;color:var(--td-mute)}
-#portal-entry .room-list .d-tab :is(dt,dd).sum{border-bottom-color:var(--td-ring);font-weight:800;color:var(--td-ink)}
-#portal-entry .room-list .d-tab dd.sum{font-size:19px}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 18px;margin-top:22px}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-fields.one{grid-template-columns:minmax(0,1fr)}
+#portal-entry :is(.room-list,.tb-p) .w-fields .lb small{margin-left:4px;font-size:13px;font-weight:500;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-fields textarea{width:100%;min-height:108px;padding:13px 15px;resize:none;field-sizing:content;border:1px solid var(--td-line);border-radius:8px;background:var(--tl-box);color:var(--td-ink);font:inherit;font-size:15.5px;line-height:1.7;letter-spacing:-.01em;outline:none;transition:border-color .2s}
+#portal-entry :is(.room-list,.tb-p) .w-fields textarea:hover{border-color:var(--td-ring)}
+#portal-entry :is(.room-list,.tb-p) .w-fields textarea:focus{border-color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .w-fields .d-f.unit{position:relative;max-width:300px}
+#portal-entry :is(.room-list,.tb-p) .w-fields .d-f.unit input{height:52px;padding-right:42px;font-family:var(--tl-num);font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+#portal-entry :is(.room-list,.tb-p) .w-fields .d-f .u{position:absolute;right:15px;bottom:0;line-height:52px;font-size:15px;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .d-tab :is(dt,dd).sum{border-bottom-color:var(--td-ring);font-weight:800;color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-tab dd.sum{font-size:19px}
 
 /* 파일 줄, 옮겨 적을 칸, 채워진 달, 처음 보는 표 */
-#portal-entry .room-list .w-files li{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding:11px 0 12px;border-bottom:1px solid var(--tl-line2);font-size:15px;line-height:1.5}
-#portal-entry .room-list .w-files b{font-weight:600;overflow-wrap:anywhere}
-#portal-entry .room-list .w-files span{color:var(--td-mute)}
-#portal-entry .room-list .w-files li:is(.bad,.long),#portal-entry .room-list .w-files li:is(.bad,.long) b{display:block}
-#portal-entry .room-list .w-cells li{display:grid;grid-template-columns:minmax(0,1fr) 122px 112px 40px;align-items:center;column-gap:14px;min-height:46px;border-bottom:1px solid var(--tl-line2)}
-#portal-entry .room-list .w-cells li.h{min-height:34px;font-size:12.5px;font-weight:600;color:var(--td-mute)}
-#portal-entry .room-list .w-cells b{font-size:15px;font-weight:600;line-height:1.4;letter-spacing:-.02em}
-#portal-entry .room-list .w-cells .n{text-align:right;white-space:nowrap}
-#portal-entry .room-list .w-cells li:not(.h) .n{font-size:15px;font-weight:600}
-#portal-entry .room-list .w-cells .n.s{color:var(--tl-soft)}
-#portal-entry .room-list .w-cells li.sum :is(b,.n){font-weight:800}
-#portal-entry .room-list .w-copy{display:grid;place-items:center;width:40px;height:36px;border-radius:6px;color:var(--tl-soft)}
-#portal-entry .room-list .w-copy:hover{background:var(--td-hover);color:var(--td-ink)}
-#portal-entry .room-list .w-copy .ic{width:14px;height:14px;stroke-width:1.2}
-#portal-entry .room-list .w-copy .ck{color:var(--td-ink);stroke-width:1.8}
-#portal-entry .room-list .d-wrap .w-months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-top:16px}
-#portal-entry .room-list .w-months li{padding-top:8px;border-top:3px solid var(--td-line);font-size:13.5px;line-height:1.45;color:var(--td-mute);white-space:nowrap}
-#portal-entry .room-list .w-months li.on{border-top-color:var(--td-fill);font-weight:700;color:var(--td-ink)}
-#portal-entry .room-list .d-wrap .w-sheet{margin-top:12px;overflow-x:auto;border-top:1px solid var(--td-line);border-bottom:1px solid var(--td-line)}
-#portal-entry .room-list .w-sheet:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
-#portal-entry .room-list .w-sheet table{border-collapse:collapse;font-size:13.5px;line-height:1.4;white-space:nowrap}
-#portal-entry .room-list .w-sheet :is(th,td){max-width:190px;padding:8px 18px 8px 0;overflow:hidden;text-overflow:ellipsis;text-align:left;border-bottom:1px solid var(--tl-line2)}
-#portal-entry .room-list .w-sheet th{font-weight:600;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-files li{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding:11px 0 12px;border-bottom:1px solid var(--tl-line2);font-size:15px;line-height:1.5}
+#portal-entry :is(.room-list,.tb-p) .w-files b{font-weight:600;overflow-wrap:anywhere}
+#portal-entry :is(.room-list,.tb-p) .w-files span{color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-files li:is(.bad,.long),#portal-entry :is(.room-list,.tb-p) .w-files li:is(.bad,.long) b{display:block}
+#portal-entry :is(.room-list,.tb-p) .w-cells li{display:grid;grid-template-columns:minmax(0,1fr) 122px 112px 40px;align-items:center;column-gap:14px;min-height:46px;border-bottom:1px solid var(--tl-line2)}
+#portal-entry :is(.room-list,.tb-p) .w-cells li.h{min-height:34px;font-size:12.5px;font-weight:600;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .w-cells b{font-size:15px;font-weight:600;line-height:1.4;letter-spacing:-.02em}
+#portal-entry :is(.room-list,.tb-p) .w-cells .n{text-align:right;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-cells li:not(.h) .n{font-size:15px;font-weight:600}
+#portal-entry :is(.room-list,.tb-p) .w-cells .n.s{color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .w-cells li.sum :is(b,.n){font-weight:800}
+/* 날짜가 앞에 서는 목록. 금액과 단추의 세로줄은 모든 줄이 함께 쓴다 */
+#portal-entry :is(.room-list,.tb-p) .w-list{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:22px;margin:0;padding:0;list-style:none}
+#portal-entry :is(.room-list,.tb-p) .w-list.plain{grid-template-columns:minmax(0,1fr) auto auto}
+#portal-entry :is(.room-list,.tb-p) .w-list li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:baseline;align-content:center;min-height:56px;padding:11px 0 12px;border-bottom:1px solid var(--tl-line2)}
+#portal-entry :is(.room-list,.tb-p) .w-list .k{font-size:15px;font-weight:500;line-height:1.45;letter-spacing:-.02em;color:var(--tl-soft);white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-list b{display:block;font-size:15.5px;font-weight:700;line-height:1.45;letter-spacing:-.025em;overflow-wrap:anywhere}
+#portal-entry :is(.room-list,.tb-p) .w-list li.hot b::before{content:'';display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:var(--w-amber);vertical-align:.12em}
+#portal-entry :is(.room-list,.tb-p) .w-list small{display:block;margin-top:2px;font-size:13.5px;line-height:1.5;color:var(--td-mute);text-wrap:pretty}
+#portal-entry :is(.room-list,.tb-p) .w-list .amt{grid-column:-3;font-size:15.5px;font-weight:600;text-align:right;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-list .go{grid-column:-2;display:flex;justify-content:flex-end;gap:8px}
+#portal-entry :is(.room-list,.tb-p) .w-list li:is(.done,.dim) :is(b,.k,.amt){font-weight:500;color:var(--td-mute)}
+/* 사진과 그 사진에서 읽은 칸 */
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-photo{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);align-items:start;gap:0 34px;margin-top:24px}
+#portal-entry :is(.room-list,.tb-p) .w-photo .pic{display:block;overflow:hidden;width:100%;border:1px solid var(--td-line);border-radius:8px;background:var(--tl-box)}
+#portal-entry :is(.room-list,.tb-p) .w-photo .pic img{display:block;width:100%;max-height:min(56vh,520px);object-fit:contain}
+#portal-entry :is(.room-list,.tb-p) .w-photo button.pic:hover{border-color:var(--td-ring)}
+#portal-entry :is(.room-list,.tb-p) .w-photo .pic.none{padding:40px 20px;font-size:14px;line-height:1.6;text-align:center;color:var(--td-mute)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-photo .w-fields{margin-top:0}
+#portal-entry :is(.room-list,.tb-p) .w-copy{display:grid;place-items:center;width:40px;height:36px;border-radius:6px;color:var(--tl-soft)}
+#portal-entry :is(.room-list,.tb-p) .w-copy:hover{background:var(--td-hover);color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .w-copy .ic{width:14px;height:14px;stroke-width:1.2}
+#portal-entry :is(.room-list,.tb-p) .w-copy .ck{color:var(--td-ink);stroke-width:1.8}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-months{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-top:16px}
+#portal-entry :is(.room-list,.tb-p) .w-months li{padding-top:8px;border-top:3px solid var(--td-line);font-size:13.5px;line-height:1.45;color:var(--td-mute);white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-months li.on{border-top-color:var(--td-fill);font-weight:700;color:var(--td-ink)}
+#portal-entry :is(.room-list,.tb-p) .d-wrap .w-sheet{margin-top:12px;overflow-x:auto;border-top:1px solid var(--td-line);border-bottom:1px solid var(--td-line)}
+#portal-entry :is(.room-list,.tb-p) .w-sheet:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
+#portal-entry :is(.room-list,.tb-p) .w-sheet table{border-collapse:collapse;font-size:13.5px;line-height:1.4;white-space:nowrap}
+#portal-entry :is(.room-list,.tb-p) .w-sheet :is(th,td){max-width:190px;padding:8px 18px 8px 0;overflow:hidden;text-overflow:ellipsis;text-align:left;border-bottom:1px solid var(--tl-line2)}
+#portal-entry :is(.room-list,.tb-p) .w-sheet th{font-weight:600;color:var(--td-mute)}
 @container tl (max-width:1179px){
-  #portal-entry .room-list .w-picks li{grid-template-columns:minmax(0,1fr) auto;row-gap:12px}
-  #portal-entry .room-list .w-picks .two{grid-column:1/-1}
-  #portal-entry .room-list .d-wrap .w-bar{grid-template-columns:minmax(0,1fr) 112px 12px;row-gap:8px}
-  #portal-entry .room-list .d-wrap .w-bar.sum{grid-template-columns:minmax(0,1fr) 112px 12px}
-  #portal-entry .room-list .w-bar .tr{grid-row:2;grid-column:1/-1;height:8px}
-  #portal-entry .room-list .w-big .v{font-size:56px}
-  #portal-entry .room-list .d-wrap .w-drop{grid-template-columns:minmax(0,1fr);row-gap:26px}
+  #portal-entry :is(.room-list,.tb-p) .w-picks li{grid-template-columns:minmax(0,1fr) auto;row-gap:12px}
+  #portal-entry :is(.room-list,.tb-p) .w-picks .two{grid-column:1/-1}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-bar{grid-template-columns:minmax(0,1fr) 112px 12px;row-gap:8px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-bar.sum{grid-template-columns:minmax(0,1fr) 112px 12px}
+  #portal-entry :is(.room-list,.tb-p) .w-bar .tr{grid-row:2;grid-column:1/-1;height:8px}
+  #portal-entry :is(.room-list,.tb-p) .w-big .v{font-size:56px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-drop{grid-template-columns:minmax(0,1fr);row-gap:26px}
 }
 @container tl (max-width:860px){
-  #portal-entry .room-list .d-wrap .w-due{top:52px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-due{top:52px}
 }
 @container tl (max-width:700px){
-  #portal-entry .room-list .d-wrap .w-sums{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #portal-entry .room-list .w-sums div:nth-child(3){padding-left:0;border-left:0}
-  #portal-entry .room-list .w-sums div:nth-child(n+3){border-top:1px solid var(--tl-line2)}
-  #portal-entry .room-list .w-merge{grid-template-columns:minmax(0,1fr);gap:8px}
-  #portal-entry .room-list .w-merge svg{display:none}
-  #portal-entry .room-list .d-wrap .w-due{flex-wrap:wrap;gap:2px 12px;margin:22px -8px 0;padding:12px 8px}
-  #portal-entry .room-list .w-due .sd{order:3;flex:1 0 100%;margin:0}
-  #portal-entry .room-list .w-due .v{margin-left:auto;font-size:25px}
-  #portal-entry .room-list .w-big .v{font-size:48px}
-  #portal-entry .room-list .two{height:46px}
-  #portal-entry .room-list .d-wrap .w-fields{grid-template-columns:minmax(0,1fr)}
-  #portal-entry .room-list .w-fields .d-f.unit{max-width:none}
-  #portal-entry .room-list .w-alerts li{grid-template-columns:7px minmax(0,1fr)}
-  #portal-entry .room-list .d-wrap .w-go{grid-column:2;justify-self:start;height:42px}
-  #portal-entry .room-list .w-cells li{grid-template-columns:minmax(0,1fr) auto 44px;padding:9px 0}
-  #portal-entry .room-list .w-cells li.h{display:none}
-  #portal-entry .room-list .w-cells .n.s{grid-area:2/1;text-align:left;font-size:13.5px;font-weight:500;color:var(--td-mute)}
-  #portal-entry .room-list .w-cells .n.t{grid-area:1/2/3/3}
-  #portal-entry .room-list .w-cells .w-copy{grid-area:1/3/3/4;width:44px;height:44px}
-  #portal-entry .room-list .d-wrap .w-months{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:14px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-sums{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #portal-entry :is(.room-list,.tb-p) .w-sums div:nth-child(3){padding-left:0;border-left:0}
+  #portal-entry :is(.room-list,.tb-p) .w-sums div:nth-child(n+3){border-top:1px solid var(--tl-line2)}
+  #portal-entry :is(.room-list,.tb-p) .w-merge{grid-template-columns:minmax(0,1fr);gap:8px}
+  #portal-entry :is(.room-list,.tb-p) .w-merge svg{display:none}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-due{flex-wrap:wrap;gap:2px 12px;margin:22px -8px 0;padding:12px 8px}
+  #portal-entry :is(.room-list,.tb-p) .w-due .sd{order:3;flex:1 0 100%;margin:0}
+  #portal-entry :is(.room-list,.tb-p) .w-due .v{margin-left:auto;font-size:25px}
+  #portal-entry :is(.room-list,.tb-p) .w-big .v{font-size:48px}
+  #portal-entry :is(.room-list,.tb-p) .two{height:46px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-fields{grid-template-columns:minmax(0,1fr)}
+  #portal-entry :is(.room-list,.tb-p) .w-fields .d-f.unit{max-width:none}
+  #portal-entry :is(.room-list,.tb-p) .w-alerts li{grid-template-columns:7px minmax(0,1fr)}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-go{grid-column:2;justify-self:start;height:42px}
+  #portal-entry :is(.room-list,.tb-p) .w-cells li{grid-template-columns:minmax(0,1fr) auto 44px;padding:9px 0}
+  #portal-entry :is(.room-list,.tb-p) .w-cells li.h{display:none}
+  #portal-entry :is(.room-list,.tb-p) .w-cells .n.s{grid-area:2/1;text-align:left;font-size:13.5px;font-weight:500;color:var(--td-mute)}
+  #portal-entry :is(.room-list,.tb-p) .w-cells .n.t{grid-area:1/2/3/3}
+  #portal-entry :is(.room-list,.tb-p) .w-cells .w-copy{grid-area:1/3/3/4;width:44px;height:44px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-months{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:14px}
+  #portal-entry :is(.room-list,.tb-p) .w-list{grid-template-columns:auto minmax(0,1fr) auto;column-gap:14px}
+  #portal-entry :is(.room-list,.tb-p) .w-list.plain{grid-template-columns:minmax(0,1fr) auto}
+  #portal-entry :is(.room-list,.tb-p) .w-list .amt{grid-column:-2}
+  #portal-entry :is(.room-list,.tb-p) .w-list .go{grid-area:2/-3/auto/-1;justify-content:flex-start;margin-top:9px}
+  #portal-entry :is(.room-list,.tb-p) .w-list .go .btn{height:42px}
+  #portal-entry :is(.room-list,.tb-p) .d-wrap .w-photo{grid-template-columns:minmax(0,1fr);gap:20px 0}
+  #portal-entry :is(.room-list,.tb-p) .w-photo .pic img{max-height:44vh}
 }

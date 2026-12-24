@@ -44,7 +44,15 @@ function checkedDirectory(value) {
     if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Linked or invalid directory');
     if (dir === path.dirname(dir)) break;
   }
-  if (path.relative(absolute, canonical) !== '') throw new Error('Redirected directory');
+  if (path.relative(absolute, canonical) !== '') {
+    // An NTFS short name and its long spelling can identify the same directory.
+    const input = fs.lstatSync(absolute, {bigint: true});
+    const actual = fs.lstatSync(canonical, {bigint: true});
+    if (process.platform !== 'win32' || !input.isDirectory() || !actual.isDirectory() ||
+        !input.ino || input.dev !== actual.dev || input.ino !== actual.ino) {
+      throw new Error('Redirected directory');
+    }
+  }
   return canonical;
 }
 
@@ -445,5 +453,5 @@ function gitHookSources(value) {
 }
 
 module.exports = {
-  LIMITS, validateRelative, sha256, inventory, readFileChecked, readFileHead, copySnapshot, assertSnapshotCurrent, gitHookSources,
+  LIMITS, validateRelative, sha256, checkedDirectory, inventory, readFileChecked, readFileHead, copySnapshot, assertSnapshotCurrent, gitHookSources,
 };

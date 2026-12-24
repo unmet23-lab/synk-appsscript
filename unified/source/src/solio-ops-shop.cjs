@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const { collect, links, address, date, fields, won } = require('./solio-ops-shop-source.cjs');
+const { HOURS, collect, links, address, date, fields, won } = require('./solio-ops-shop-source.cjs');
 const { imagePrices } = require('./solio-ops-shop-ocr.cjs');
 const { faq } = require('./solio-ops-shop-faq.cjs');
 
@@ -193,7 +193,8 @@ async function build(ctx, recognize) {
     outputs[0].bytes += '\n' + file + '  ' + source;
     outputs.push({ name: '가게점검/' + file, bytes: lines });
   }
-  const empty = !rows.length && !probes.size && !ctx.tables.예약가능?.length && !images.length;
+  // 영업시간만 저장해 둔 가게에 점검할 것이 생긴 것처럼 카드를 세우지 않는다
+  const empty = rows.every(r => r.source === HOURS) && !probes.size && !ctx.tables.예약가능?.length && !images.length;
   const title = changes.length ? '가게 안내에서 ' + changes.length + '개 항목을 고칠 수 있습니다' :
     empty ? '가게 안내와 기준을 연결해 주세요' : notes.length ? '가게 안내에서 확인할 내용이 있습니다' : '가게 안내를 점검했습니다';
   const summary = [...changes, ...notes, ...checks];

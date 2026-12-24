@@ -209,6 +209,11 @@ function parseWindowsChildren(output, sinceMs) {
 // PID that no longer exists. The creation time guards against an unrelated process that reused the PID.
 async function windowsChildren(pid, sinceMs) {
   const script = windowsChildrenScript(pid);
+  if (!Number.isFinite(sinceMs)) throw new Error('Invalid sinceMs');
+  const native = await require('./pc-audit-native.cjs').runNativeCommandAsync({
+    cmd: 'harness_verify_children', pid: Number(pid), sinceMs: Math.floor(sinceMs),
+  });
+  if (native !== null) return native;
   const output = await execTool(windowsTool('WindowsPowerShell', 'v1.0', 'powershell.exe'),
     ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], 45000);
   return parseWindowsChildren(output, sinceMs);
@@ -216,6 +221,9 @@ async function windowsChildren(pid, sinceMs) {
 
 const EXIT_WAIT_MS = 3000;
 const EXIT_POLL_MS = 50;
+// The console host Windows starts for a command, and helpers draining work, outlive their parent.
+// On a customer PC conhost.exe took up to 2.5 s, so only what is left after this long is a leak.
+const LINGER_MS = 10000;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // ESRCH is the only proof a PID has ended: libuv reports it once the process has an exit code, even
@@ -278,7 +286,8 @@ const WINDOWS_TOOLS = Object.freeze({ list: windowsChildren, kill: taskkillTree,
 
 // Win32_Process can keep listing a child that already exited. With the default tools, or an injected
 // isAlive, only listed PIDs that are still running count, so an ended child is not reported as a leak.
-async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS) {
+// lingerMs is how long they may take to finish by themselves.
+async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS, lingerMs = LINGER_MS) {
   const wait = tools.wait || delay;
   const checkAlive = typeof tools.isAlive === 'function' ? tools.isAlive : (tools === WINDOWS_TOOLS ? processRunning : null);
   const living = pids => (checkAlive ? pids.filter(child => checkAlive(child)) : pids);
@@ -286,7 +295,9 @@ async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS) {
   let children = living(await tools.list(pid, sinceMs));
   if (!children.length) return false;
   // Same grace as the Unix path: a helper may still be draining work as its parent exits.
-  await wait(250);
+  // The native listing answers at once, so the real tools wait for the helpers themselves.
+  if (tools === WINDOWS_TOOLS) await waitForExit(children, { timeoutMs: lingerMs });
+  else await wait(250);
   children = living(await tools.list(pid, sinceMs));
   if (!children.length) return false;
   await tools.kill(children);
@@ -303,15 +314,45 @@ async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS) {
   return true;
 }
 
+// The Windows job is scoped to this direct child. Keep the creation-time
+// check for helpers launched in the short interval before assignment.
+function trackWindowsJob(session, child, sinceMs) {
+  if (!session || !child.pid) return null;
+  const call = op => session.call({cmd: 'harness_verify_job', op, pid: child.pid, sinceMs});
+  try {
+    if (!call('attach')) return null;
+  } catch (error) {
+    if (session.required) throw error;
+    return null;
+  }
+  const active = async timeoutMs =>
+    (await waitForExit([child.pid], { running: () => call('active'), timeoutMs })).length > 0;
+  return {
+    close: () => call('close'),
+    async stop(lingerMs) {
+      if (!await active(lingerMs)) return false;
+      if (!call('stop')) throw new Error('Could not stop verification job');
+      if (await active(EXIT_WAIT_MS)) throw new Error('Verification job did not exit');
+      return true;
+    },
+  };
+}
+
 function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : process.kill,
   stopRemainingTree = WINDOWS ? stopWindowsDescendants : null) {
   const { phase, index, cwd, env, timeoutMs } = options;
   return new Promise(resolve => {
+    const session = WINDOWS && !signalRemainingGroup && stopRemainingTree === stopWindowsDescendants
+      ? require('./pc-audit-native.cjs').nativeSession() : null;
     const spawnedAt = Date.now() - 1000;
     const child = spawn(command.file, command.args, {
       cwd, env, shell: false, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    trackProcess(child, null, () => stopTree(child));
+    let job;
+    try { job = trackWindowsJob(session, child, spawnedAt); }
+    catch (err) { child.kill(); throw err; }
+    const stop = () => job ? job.stop(0).catch(() => stopTree(child)) : stopTree(child);
+    trackProcess(child, null, stop);
     const stdout = capture(child.stdout);
     const stderr = capture(child.stderr);
     let timedOut = false;
@@ -326,10 +367,10 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      stopping = stopTree(child).then(async stopped => {
+      stopping = stop().then(async stopped => {
         // A descendant orphaned before taskkill reached it is no longer in the tree.
         if (stopRemainingTree && !signalRemainingGroup) {
-          await stopRemainingTree(child.pid, spawnedAt).catch(err => { error = err.message; });
+          await stopRemainingTree(child.pid, spawnedAt, undefined, 0).catch(err => { error = err.message; });
         }
         return stopped;
       }).finally(closeOutput);
@@ -349,7 +390,18 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
         });
       } else if (stopRemainingTree && child.pid && !timedOut) {
         // Normal, failing and pipe-leaking exits all reclaim what the command left behind.
-        stopping = stopRemainingTree(child.pid, spawnedAt).then(stopped => {
+        stopping = (async () => {
+          // One allowance for the whole command, however many ways its helpers are found.
+          const lingerUntil = monotonicMs() + LINGER_MS;
+          const left = () => Math.max(0, lingerUntil - monotonicMs());
+          let stopped = false, failure = null;
+          if (job) await job.stop(left()).then(value => { stopped = value; }, err => { failure = err; });
+          if (job && !failure && !(await windowsChildren(child.pid, spawnedAt)).some(processRunning)) return stopped;
+          // A job that could not be stopped still leaves its descendants to the birth-time sweep.
+          stopped = await stopRemainingTree(child.pid, spawnedAt, undefined, left()) || stopped;
+          if (failure) throw failure;
+          return stopped;
+        })().then(stopped => {
           leakedGroup = stopped;
           return stopped || null;
         }).catch(err => {
@@ -364,6 +416,7 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
       clearTimeout(timer);
       clearTimeout(drainTimer);
       const stoppedTree = stopping ? await stopping : null;
+      try { job?.close(); } catch (err) { error = err.message; }
       resolve({
         phase, index, passed: code === 0 && !timedOut && !leakedGroup && !leakedPipes && !error,
         code, signal, timedOut, stoppedTree, leakedGroup, leakedPipes, error, stdout: stdout(), stderr: stderr(),

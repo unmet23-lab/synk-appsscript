@@ -1,8 +1,6 @@
 'use strict';
-// 솔리오 데스크톱 Windows PC 점검 · 백업 탐지 Rust N-API 애드온 로더.
-// SHA-256 무결성을 확인한 뒤에만 .node 모듈을 불러오고, 누락 · 해시 불일치 ·
-// 환경 비활성화(SYNK_PC_AUDIT_NATIVE=0) · 타임아웃 · 개별 API 오류 시 예외 없이 null을 반환해
-// 호출부가 기존 PowerShell 경로로 안전하게 폴백하게 한다.
+// Windows x64 only. A missing or untrusted addon is optional in auto mode.
+// A session pins one verified implementation across acquire, use and release.
 const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,9 +11,15 @@ const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_TIMEOUT_MS = 120000;
 const HEX64 = /^[a-f0-9]{64}$/;
 const INSTANCE_ID = randomBytes(4).toString('hex');
+// The process shares its eight worker slots with the PC checks. A full pool
+// answers busy before anything has started. Reads then use their own fallback,
+// but these commands have no second engine, so they ask again for a free slot.
+const WAITS_FOR_SLOT = /^(?:winlock_|dacl_)/;
+const SLOT_RETRY_MS = 25;
 
 let cachedAddon;
 let loadAttempted = false;
+let loadError;
 let cancelSeq = 0;
 
 function assertRegularNonLinkFile(filePath, fsImpl = fs) {
@@ -128,117 +132,141 @@ function verifyAndLoadNative({
   return loadAndValidate();
 }
 
-function getAddon() {
-  if (loadAttempted) return cachedAddon;
-  loadAttempted = true;
-  try {
-    cachedAddon = verifyAndLoadNative();
-  } catch {
-    cachedAddon = null;
-  }
-  return cachedAddon;
-}
-
 function resetNativeCache() {
-  cachedAddon = undefined;
+  cachedAddon = loadError = undefined;
   loadAttempted = false;
 }
 
 function isNativeEnabled(env = process.env, platform = process.platform) {
-  return platform === 'win32' && env?.SYNK_PC_AUDIT_NATIVE !== '0';
+  return platform === 'win32' && process.arch === 'x64' && env?.SYNK_PC_AUDIT_NATIVE !== '0'
+    && env?.SYNK_DESKTOP_NATIVE !== 'off';
+}
+
+function nativeError(code, cause) {
+  return Object.assign(new Error('Desktop native module failed (' + code + ')', {cause}), {code});
 }
 
 function parseAddonResponse(raw) {
-  if (typeof raw !== 'string' || !raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.ok !== true) return null;
-    return parsed.data ?? null;
-  } catch {
-    return null;
-  }
+  const parsed = typeof raw === 'string' && raw ? JSON.parse(raw) : null;
+  if (!parsed || parsed.ok !== true || parsed.data == null) throw nativeError(parsed?.error || 'invalid-reply');
+  return parsed.data;
 }
 
-function boundedTimeout(value, fallback = DEFAULT_TIMEOUT_MS) {
+function boundedTimeout(value) {
   if (value === 0) return 0;
-  return Number.isSafeInteger(value) && value > 0 ? Math.min(value, MAX_TIMEOUT_MS) : fallback;
+  return Number.isSafeInteger(value) && value > 0 ? Math.min(value, MAX_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
 }
 
-function runNativeCommand(payload, { env = process.env, platform = process.platform, addon } = {}) {
-  if (!isNativeEnabled(env, platform)) return null;
-  try {
-    const target = addon ?? getAddon();
-    const fn = typeof target === 'function' ? target : typeof target?.run === 'function' ? target.run : null;
-    if (!fn) return null;
-    return parseAddonResponse(fn(JSON.stringify(payload)));
-  } catch {
+function nativeSession({env = process.env, platform = process.platform, addon} = {}) {
+  const required = env?.SYNK_DESKTOP_NATIVE === 'require';
+  if (!isNativeEnabled(env, platform)) {
+    if (required) throw nativeError('unavailable');
     return null;
   }
-}
-
-async function runNativeCommandAsync(
-  payload,
-  { env = process.env, platform = process.platform, addon, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = {},
-) {
-  if (!isNativeEnabled(env, platform) || signal?.aborted) return null;
-  let target;
-  try {
-    target = addon ?? getAddon();
-  } catch {
-    return null;
+  if (addon == null) {
+    if (!loadAttempted) {
+      loadAttempted = true;
+      try { cachedAddon = verifyAndLoadNative(); } catch (error) { loadError = error; }
+    }
+    if (!cachedAddon) {
+      if (required) throw nativeError('load-failed', loadError);
+      return null;
+    }
+    addon = cachedAddon;
   }
-  if (!target) return null;
-
-  // Never fall back to synchronous invocation inside runNativeCommandAsync so the main thread cannot block.
-  const asyncFn = typeof target.runAsync === 'function' ? target.runAsync : null;
-  if (!asyncFn) return null;
-
-  const limit = boundedTimeout(timeoutMs, DEFAULT_TIMEOUT_MS);
-  if (limit === 0) return null;
-  const wantsCancel = Boolean(signal || payload?.cmd === 'office_scan_jsonl' || payload?.cmd === 'token_scan_jsonl');
-  const cancelId = wantsCancel ? `c_${process.pid}_${INSTANCE_ID}_${++cancelSeq}` : undefined;
-  let encoded;
-  try {
-    encoded = JSON.stringify({ ...payload, timeoutMs: limit, ...(cancelId ? { cancelId } : {}) });
-  } catch {
-    return null;
+  const sync = typeof addon === 'function' ? addon : addon.run;
+  function call(payload) {
+    if (typeof sync !== 'function') throw nativeError('missing-sync-export');
+    return parseAddonResponse(sync(JSON.stringify(payload)));
   }
 
-  if (signal?.aborted) return null;
-  let workPromise;
-  try {
-    workPromise = Promise.resolve(asyncFn(encoded));
-  } catch {
-    return null;
-  }
-  // Attach rejection handler immediately so late rejections after timeout never surface as unhandled.
-  const safeWork = workPromise.then(parseAddonResponse, () => null);
-  const cancelNative = () => {
-    if (!cancelId) return;
-    const syncFn = typeof target === 'function' ? target : typeof target?.run === 'function' ? target.run : null;
-    if (!syncFn) return;
-    try { syncFn(JSON.stringify({ cmd: 'cancel', cancelId })); } catch { /* ignore */ }
-  };
-
-  let timer = null;
-  let onAbort = null;
-  try {
-    const guard = new Promise(resolve => {
-      timer = setTimeout(() => { cancelNative(); resolve(null); }, limit);
-      timer.unref?.();
-      if (signal) {
-        onAbort = () => { cancelNative(); resolve(null); };
-        if (signal.aborted) onAbort();
-        else signal.addEventListener('abort', onAbort, { once: true });
+  // Never retry a state-changing command on another engine. Work that finishes
+  // after its owner timed out must return any newly acquired handle to the OS.
+  async function callAsync(payload, {timeoutMs, signal} = {}) {
+    if (typeof addon.runAsync !== 'function') throw nativeError('missing-async-export');
+    if (signal?.aborted) throw nativeError('cancelled');
+    let timer, onAbort, expired = false;
+    async function submit(limit, cancelId) {
+      const giveUp = performance.now() + (limit ?? MAX_TIMEOUT_MS);
+      let left = limit;
+      for (;;) {
+        try {
+          return parseAddonResponse(await addon.runAsync(
+            JSON.stringify({...payload, timeoutMs: left, ...(cancelId ? {cancelId} : {})})));
+        } catch (error) {
+          if (error?.code !== 'busy' || !WAITS_FOR_SLOT.test(payload.cmd)) throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, SLOT_RETRY_MS));
+        // Never start late. After a stall this timer can run before the one that reports the timeout.
+        const rest = giveUp - performance.now();
+        if (signal?.aborted) throw nativeError('cancelled');
+        if (expired || rest <= 0) throw nativeError('timeout');
+        // The worker counts from its own start, so pass on only the time that is left.
+        if (limit !== undefined) left = Math.ceil(rest);
       }
+    }
+    // Keep the UAC prompt and a normal installation free of implicit deadlines.
+    if (payload.cmd === 'winlock_setup_start') return submit();
+    const waiting = payload.cmd === 'winlock_setup_wait';
+    const limit = waiting && timeoutMs === undefined ? payload.timeoutMs : boundedTimeout(timeoutMs);
+    if (limit === 0) throw nativeError('timeout');
+    const wantsCancel = signal || (waiting && limit !== undefined) ||
+      ['office_scan_jsonl', 'harness_fast_inventory', 'winlock_acquire'].includes(payload.cmd);
+    const cancelId = wantsCancel ? 'c_' + process.pid + '_' + INSTANCE_ID + '_' + ++cancelSeq : undefined;
+    const work = submit(limit, cancelId).then(result => {
+      if (expired && payload.cmd === 'winlock_acquire' && result.token) {
+        call({cmd: 'winlock_release', token: result.token});
+      }
+      return result;
     });
-    return await Promise.race([safeWork, guard]);
-  } catch {
-    return null;
-  } finally {
-    if (timer) clearTimeout(timer);
-    if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    try {
+      const guard = new Promise((_, reject) => {
+        function stop(reason) {
+          expired = true;
+          if (cancelId) {
+            try { call({cmd: 'cancel', cancelId}); } catch { /* preserve original reason */ }
+          }
+          reject(nativeError(reason));
+        }
+        if (limit !== undefined) {
+          timer = setTimeout(() => stop('timeout'), limit);
+          timer.unref?.();
+        }
+        onAbort = () => stop('cancelled');
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort, {once: true});
+      });
+      return await Promise.race([work, guard]);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    }
   }
+  return {call, callAsync, required};
+}
+
+function runNativeCommand(payload, options = {}) {
+  try {
+    return nativeSession(options)?.call(payload) ?? null;
+  } catch (error) {
+    if ((options.env ?? process.env).SYNK_DESKTOP_NATIVE === 'require') throw error;
+    return null;
+  }
+}
+
+async function runNativeCommandAsync(payload, options = {}) {
+  try {
+    return await nativeSession(options)?.callAsync(payload, options) ?? null;
+  } catch (error) {
+    if ((options.env ?? process.env).SYNK_DESKTOP_NATIVE === 'require') throw error;
+    return null;
+  }
+}
+
+// Both engines run inside a Worker so even JSON decoding and result preparation
+// for very large trees stay outside the Electron event loop.
+function harnessFastInventory(root, options) {
+  return require('./harness-clean-worker.cjs').runHarness('inventory', root, options);
 }
 
 // Synchronous wrappers (for smoke probes and unit tests)
@@ -259,8 +287,6 @@ const scanOfficeJsonl = (params, opts) =>
   params && typeof params === 'object' && typeof params.top === 'string' && typeof params.tool === 'string'
     ? runNativeCommand({ ...params, cmd: 'office_scan_jsonl' }, opts)
     : null;
-const scanTokenJsonl = (jobs, opts) =>
-  Array.isArray(jobs) ? runNativeCommand({ cmd: 'token_scan_jsonl', jobs }, opts) : null;
 
 // Non-blocking async wrappers executed on dedicated Rust OS worker threads (never starving libuv) with timeout/cancel guards
 const readProfileLightAsync = opts =>
@@ -293,10 +319,6 @@ const scanOfficeJsonlAsync = (params, opts) =>
   params && typeof params === 'object' && typeof params.top === 'string' && typeof params.tool === 'string'
     ? runNativeCommandAsync({ ...params, cmd: 'office_scan_jsonl' }, { timeoutMs: 30000, ...opts })
     : Promise.resolve(null);
-const scanTokenJsonlAsync = (jobs, opts) =>
-  Array.isArray(jobs)
-    ? runNativeCommandAsync({ cmd: 'token_scan_jsonl', jobs }, { timeoutMs: 60000, ...opts })
-    : Promise.resolve(null);
 
 module.exports = {
   DEFAULT_MODULE,
@@ -305,6 +327,8 @@ module.exports = {
   verifyAndLoadNative,
   resetNativeCache,
   isNativeEnabled,
+  nativeSession,
+  harnessFastInventory,
   runNativeCommand,
   runNativeCommandAsync,
   readProfileLight,
@@ -319,7 +343,6 @@ module.exports = {
   verifyAuthenticodeBatch,
   readStartupRunKeys,
   scanOfficeJsonl,
-  scanTokenJsonl,
   readProfileLightAsync,
   readProfileSlowAsync,
   readUninstallKeyAsync,
@@ -332,5 +355,4 @@ module.exports = {
   verifyAuthenticodeBatchAsync,
   readStartupRunKeysAsync,
   scanOfficeJsonlAsync,
-  scanTokenJsonlAsync,
 };

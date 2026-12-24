@@ -1178,9 +1178,21 @@ function getWindowsUserPrincipal() {
   }
   return windowsPrincipalPromise;
 }
+/* 네이티브는 드라이브 글자로 시작하는 경로만 받는다. 회사 PC의 폴더 리디렉션처럼 설정 파일이 \\서버\공유 아래 있으면 앞 판과 같이 icacls로 좁힌다 */
+const onNetworkShare = filePath => /^\\\\(?:\?\\UNC\\|[^?.\\])/i.test(path.resolve(String(filePath)));
 /* GC5: Windows에서 토큰이 담긴 설정 · 백업 파일의 NTFS ACL을 현재 사용자 전용으로 좁힌다 */
 async function restrictWindowsAcl(filePath) {
   if (process.platform !== 'win32') return false;
+  const session = onNetworkShare(filePath) ? null : require('./pc-audit-native.cjs').nativeSession();
+  if (session) {
+    try {
+      return await session.callAsync({cmd: 'dacl_restrict_current_user', path: path.resolve(filePath)}, {timeoutMs: 5000}) === true;
+    } catch (error) {
+      if (session.required) throw error;
+      // Never reopen or rewrite an ACL through a second implementation on failure.
+      return false;
+    }
+  }
   const principal = await getWindowsUserPrincipal();
   if (!principal) return false;
   try {

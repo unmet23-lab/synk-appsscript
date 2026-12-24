@@ -26,7 +26,7 @@ const oneclickFiles = require('./solio-oneclick.cjs');
 // 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md): HOST_MIN 이상 엔진은 호스트를 띄워 방 안에 엔진 화면을 연다(door).
 // 그 아래 판은 지금의 열기 주소 길과 setup 요청 · 취소 표식 길을 그대로 쓴다(4장 「넘어오는 길」)
 const { hostCapable, compareVersion, runUpdateInstall, openEmergencyWindow, HOST_MIN } = require('./solio-backup-host.cjs');
-const { readUninstallKeyAsync } = require('./pc-audit-native.cjs');
+const { readUninstallKeyAsync, nativeSession } = require('./pc-audit-native.cjs');
 
 const FORMAT = 1;
 const STATUS_MAX = 64 * 1024;
@@ -387,7 +387,54 @@ const samePath = (a, b) => {
   return !!a && !!b && norm(a) === norm(b);
 };
 
-function holdSetup(file, { spawnImpl = spawn, timeout = 30000 } = {}) {
+async function holdNativeSetup(session, file, timeout) {
+  let held;
+  try {
+    held = await session.callAsync({cmd: 'winlock_acquire', kind: 'setup', path: path.resolve(file)}, {timeoutMs: timeout});
+  } catch (error) {
+    if (session.required) throw error;
+    throw fault('LOCK_FAILED');
+  }
+  if (!held.ok) throw fault('LOCK_FAILED');
+  const {token, sha256, finalPath} = held;
+  let released = false, running = null;
+  function close() {
+    if (!released) {
+      session.call({cmd: 'winlock_release', token});
+      released = true;
+    }
+  }
+  async function launch(onStarted, quiet) {
+    try {
+      if (!samePath(file, finalPath)) return {outcome: 'gone'};
+      const start = await session.callAsync({cmd: 'winlock_setup_start', token, path: finalPath, quiet});
+      if (start.outcome === 'declined') return {outcome: 'declined'};
+      if (start.outcome !== 'started') return {outcome: 'gone'};
+      try { onStarted(); } catch {}
+      const end = await session.callAsync({cmd: 'winlock_setup_wait', token});
+      return end.ok ? {outcome: 'exited', code: end.code} : {outcome: 'gone'};
+    } catch (error) {
+      if (session.required) throw error;
+      return {outcome: 'gone'};
+    } finally { close(); }
+  }
+  return {
+    sha256, finalPath,
+    async release() {
+      close();
+      if (running) await running;
+    },
+    async run(onStarted = () => {}, {quiet = true} = {}) {
+      if (released || running) return {outcome: 'gone'};
+      running = launch(onStarted, quiet);
+      return running;
+    },
+  };
+}
+
+async function holdSetup(file, { spawnImpl = spawn, timeout = 30000 } = {}) {
+  const session = spawnImpl === spawn && nativeSession();
+  if (session) return holdNativeSetup(session, file, timeout);
   return new Promise((resolve, reject) => {
     let child, buffer = '', locked = false, settled = false;
     const waiters = [], lines = [];
