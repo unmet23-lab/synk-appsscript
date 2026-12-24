@@ -1541,12 +1541,17 @@ test('evenly distributed public workflow queues per ref preserve pending pushes 
   for (const [name, key] of [['conditional-qa','conditional'], ['syntax-check','syntax'], ['wide-tests','wide']]) {
     const text = fs.readFileSync(path.join(root, '.github/workflows', name + '.yml'), 'utf8').replace(/\r/g, '');
     const policy = text.split('\nconcurrency:\n')[1].split('\njobs:')[0].trim().replace(/\s+/g, ' ');
-    const ends = digits => '(' + [...digits].map(n => "endsWith(github.run_number, '" + n + "')").join(' || ') + ')';
+    // One bucket per final digit, paired five apart for the two-platform conditional job.
+    const lanes = key === 'conditional' ? 5 : 10;
+    const labels = 'abcdefghij'.slice(0, lanes);
+    const branches = [...labels.slice(0, -1)].map((label, i) => {
+      const digit = n => "endsWith(github.run_number, '" + n + "')";
+      const match = lanes === 10 ? digit(i) : '(' + digit(i) + ' || ' + digit(i + lanes) + ')';
+      return match + " && '" + label + "' || ";
+    });
     assert.equal(policy, 'group: >- ' + key + '-batch-${{ github.ref }}-${{ ' +
       "github.event.repository.private != false && 'private' || " +
-      (key === 'conditional' ? ends('02468') + " && 'a' || 'b'" :
-        ends('05') + " && 'a' || " + ends('16') + " && 'b' || " +
-        ends('27') + " && 'c' || " + ends('38') + " && 'd' || 'e'") +
+      branches.join('') + "'" + labels.at(-1) + "'" +
       " }} cancel-in-progress: false queue: max", name);
   }
 });

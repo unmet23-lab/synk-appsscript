@@ -28,16 +28,21 @@ on:
 permissions:
   contents: read
 
-# Keep waiting pushes. A public ref shares five bounded queues across reruns.
+# Keep waiting pushes. A public ref shares ten bounded queues across reruns.
 # Private and self-hosted routes keep a single queue per ref.
 concurrency:
   group: >-
     syntax-batch-${{ github.ref }}-${{
       github.event.repository.private != false && 'private' ||
-      (endsWith(github.run_number, '0') || endsWith(github.run_number, '5')) && 'a' ||
-      (endsWith(github.run_number, '1') || endsWith(github.run_number, '6')) && 'b' ||
-      (endsWith(github.run_number, '2') || endsWith(github.run_number, '7')) && 'c' ||
-      (endsWith(github.run_number, '3') || endsWith(github.run_number, '8')) && 'd' || 'e' }}
+      endsWith(github.run_number, '0') && 'a' ||
+      endsWith(github.run_number, '1') && 'b' ||
+      endsWith(github.run_number, '2') && 'c' ||
+      endsWith(github.run_number, '3') && 'd' ||
+      endsWith(github.run_number, '4') && 'e' ||
+      endsWith(github.run_number, '5') && 'f' ||
+      endsWith(github.run_number, '6') && 'g' ||
+      endsWith(github.run_number, '7') && 'h' ||
+      endsWith(github.run_number, '8') && 'i' || 'j' }}
   cancel-in-progress: false
   queue: max
 
