@@ -11,6 +11,7 @@ const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
 const { 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
+const { 나가기전, 열린흠글 } = await 불러오기('lib/검수기록.mjs');
 const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
 
 test('바뀐 것의 성질로 깊이를 가른다', () => {
@@ -105,6 +106,35 @@ test('실행기는 왜 빨간지까지 읽고, 안 끝나는 시험을 끊는다
   assert.deepEqual([답['더하기 1 2'], 답.죽기], ['-1', '오류: 제품이 죽음']);
   assert.deepEqual(달라진답(답, { ...답, '더하기 1 2': '3', 새것: '1' }), [{ 이름: '더하기 1 2', 전: '-1', 뒤: '3' }]);
   assert.equal(표본답(자리, '재현/없다.mjs'), null);
+});
+
+test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아니면 어떤 검수를 거쳤는지 한 줄로 받는다', (t) => {
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-')), 작업 = path.join(집, '작업'), 기록 = path.join(집, '기록'), 앞 = process.env.SYNK_REVIEW_HOME;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_REVIEW_HOME; else process.env.SYNK_REVIEW_HOME = 앞; fs.rmSync(집, { recursive: true, force: true }); });
+  process.env.SYNK_REVIEW_HOME = 기록;
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...a], { cwd: 작업, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 1;\n', 'experiences/shop/src/b.mjs': 'export const b = 1;\n', 'experiences/shop/dist/index.html': '<p>1</p>\n', 'experiences/other/index.html': '<p>2</p>\n' });
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', '판');
+  const 때 = new Date().toISOString(), 흠 = { 번호: 'G-1', 제목: '두 번 결제된다', 곳: 'experiences/shop/src/a.mjs:1', 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' };
+  const 적기 = (g) => 짓기(기록, { [`${g.이름}/기록.json`]: JSON.stringify({ 만든때: 때, 파일들: ['experiences/shop/src/a.mjs', 'experiences/shop/src/b.mjs'], 회차: [{ 때, 끝: git('rev-parse', 'HEAD'), 눈들: [] }], 지적: [흠], ...g }) });
+  const 나감 = (...p) => 나가기전(작업, p.map((x) => path.join(작업, x)));
+  assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨 보지 않고 나감' });
+  적기({ 이름: 'shop-pay' });
+  const 걸림 = 나감('experiences/shop/dist/index.html');
+  assert.deepEqual(걸림.열림, [{ 이름: 'shop-pay', 번호: 'G-1', 제목: '두 번 결제된다' }], '검수한 것은 원천이고 나가는 것은 dist여도 같은 제품이면 안다');
+  assert.match(열린흠글(걸림.열림), /넘김 shop-pay G-1 --까닭/);
+  assert.equal(나감('experiences/other/index.html').열림.length, 0, '다른 제품은 상관없다');
+  // 깨끗한 사본에서 지어 저장소 밖 폴더에 둔 것도 폴더 이름으로 알아본다
+  짓기(집, { '꺼낸판/experiences/shop/src/a.mjs': 'export const a = 1;\n', '꺼낸판/experiences/shop/src/b.mjs': 'export const b = 1;\n', '꺼낸판/experiences/shop/dist/index.html': '<p>1</p>\n' });
+  assert.equal(나가기전(작업, [path.join(집, '꺼낸판/experiences/shop/dist/index.html')]).열림.length, 1);
+  짓기(작업, { 'experiences/shop/src/b.mjs': 'export const b = 2;\n' });
+  assert.equal(나감('experiences/shop/dist/index.html').열림.length, 1, '흠이 짚은 파일이 그대로면 다른 파일을 고쳐도 그대로 나가는 것이다');
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 2;\n' });
+  assert.equal(나감('experiences/shop/dist/index.html').열림.length, 0, '그 파일을 고쳤으면 막지 않는다');
+  적기({ 이름: 'shop-pay', 지적: [{ ...흠, 상태: '고침' }], 닫음: { 때 } });
+  assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨보기 shop-pay 닫힘' });
+  적기({ 이름: 'shop-pay', 만든때: '2020-01-01T00:00:00Z', 회차: [{ 때: '2020-01-01T00:00:00Z', 끝: git('rev-parse', 'HEAD'), 눈들: [] }] });
+  assert.equal(나감('experiences/shop/dist/index.html').줄, '깨 보지 않고 나감', '두 주가 지난 기록은 보지 않는다');
 });
 
 test('깨 보고, 고치고, 닫는다', async (t) => {

@@ -1,5 +1,6 @@
 'use strict';
-// 공개 도구(tools/공개.js)의 검수 관문이다. 검수 없이는 올리지 않고, 검수한 소스와 후보가 그대로인지 본다.
+// 공개 도구(tools/공개.js)가 검수를 다루는 길이다. 깨 본 기록은 막지 않고 커밋 글에 적으며, 예전 검수묶음을 준 공개는 검수한 소스와 후보가 그대로인지 본다.
+// 고치지 않은 흠이 그대로 나갈 때 멈추는 판정은 tests/검수.test.mjs가 본다.
 // 12-20 한 파일에 있던 시험을 글자 그대로 옮겼다. 나눈 까닭과 자리는 tests/lib/공개판.cjs 머리에 있다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,15 +8,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { REPO, 원도구, 검수증거, 쓰기, 새공개본, 실행 } = require('./lib/공개판.cjs');
 
-test('검수 관문: 미검수 미리보기는 되고 실행은 ID 없이 원격 변경 전에 멈춘다', async t => {
+test('검수: 깨 본 기록이 없어도 나가고, 어떤 검수를 거쳤는지는 도구가 커밋 글에 적는다', async t => {
   const 공 = 새공개본(t, { 'a.txt': '옛\n' });
   const 입력 = 공.옵션({ 원본: 공.로컬('build', { 'a.txt': '새\n' }), 항목: ['a.txt'] });
   const 미리 = await 원도구.올리기(입력);
   assert.equal(미리.결과, '미리 보기');
-  await assert.rejects(원도구.올리기({ ...입력, 실행: true, 계획: 미리.계획, 메시지: 'x' }), /--검수/);
+  assert.equal(미리.검수.줄, '깨 보지 않고 나감');
   const 없음 = await 원도구.올리기({ ...입력, 실행: true, 계획: 미리.계획, 메시지: 'x', 검수: path.join(공.뿌리, '없는검수') });
-  assert.equal(없음.결과, '멈춤');
+  assert.equal(없음.결과, '멈춤', '예전 검수 이름을 줬는데 그 검수가 없으면 멈춘다');
   assert.equal(공.머리(), 공.바탕);
+  const 나감 = await 원도구.올리기({ ...입력, 실행: true, 계획: 미리.계획, 메시지: '글자 하나 고침', 검수없이: '글자만 고침', 받기: async () => ({ 상태: 200, 버퍼: Buffer.from('새\n'), 머리: '' }) });
+  assert.equal(나감.결과, '올림', JSON.stringify(나감.이유));
+  assert.match(공.og('log', '-1', '--format=%B', 'main').toString(), /^글자 하나 고침\n\n검수: 깨 보지 않고 나감\. 글자만 고침/);
 });
 
 test('검수 관문: 고객 index.html을 내부라고 적어 검수를 생략할 수 없고 정상 화면 증거는 반영한다', async t => {

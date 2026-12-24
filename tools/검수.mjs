@@ -21,11 +21,12 @@ import { fileURLToPath } from 'node:url';
 
 import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 두눈줄, 막는가, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 판정하기, 한번더 } from './lib/검수판정.mjs';
 import { 달라진답, 시험들, 표본답 } from './lib/검수돌리기.mjs';
-import { 공용뿌리, git, 꺼낸폴더, 나무, 바뀐파일, 사본닫기, 사본맞추기, 사본뿌리, 사본열기, 슬래시, 임시커밋, 저장소뿌리, 커밋찾기 } from './lib/검수사본.mjs';
+import { git, 공용뿌리, 꺼낸폴더, 나무, 바뀐파일, 사본닫기, 사본맞추기, 사본뿌리, 사본열기, 슬래시, 임시커밋, 저장소뿌리, 커밋찾기 } from './lib/검수사본.mjs';
 import { 눈, 눈띄우기 } from './lib/검수눈.mjs';
+import { 기록뿌리, 기록쓰기, 기록자리, 모든기록, 이름꼴, 기록읽기 as 있는기록 } from './lib/검수기록.mjs';
 
 const 도구 = path.dirname(fileURLToPath(import.meta.url));
-const 이름꼴 = /^[a-z0-9][a-z0-9-]{1,60}$/, 시험꼴 = /\.test\.[cm]?js$/, 표본이름 = '표본.mjs';
+const 시험꼴 = /\.test\.[cm]?js$/, 표본이름 = '표본.mjs';
 const 하루 = 864e5;
 export class 멈춤 extends Error { constructor(글, 종료 = 2) { super(글); this.종료 = 종료; } }
 
@@ -43,19 +44,10 @@ function 인자읽기(argv) {
 }
 
 // ── 기록 ─────────────────────────────────────────────
-const 기록뿌리 = (뿌리) => process.env.SYNK_REVIEW_HOME || path.join(공용뿌리(뿌리), '.tmp', '깨보기');
-const 기록자리 = (뿌리, 이름, ...더) => path.join(기록뿌리(뿌리), 이름, ...더);
 function 기록읽기(뿌리, 이름) {
   if (!이름꼴.test(이름 || '')) throw new 멈춤('검수 이름은 영문 소문자, 숫자, 붙임표로 적는다(예: solio-order-1224)');
-  try { return JSON.parse(fs.readFileSync(기록자리(뿌리, 이름, '기록.json'), 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  return 있는기록(뿌리, 이름);
 }
-function 기록쓰기(뿌리, g) {
-  const 파일 = 기록자리(뿌리, g.이름, '기록.json');
-  fs.mkdirSync(path.dirname(파일), { recursive: true });
-  fs.writeFileSync(`${파일}.새`, JSON.stringify(g, null, 1));
-  fs.renameSync(`${파일}.새`, 파일);
-}
-const 모든기록 = (뿌리) => { let 이름들 = []; try { 이름들 = fs.readdirSync(기록뿌리(뿌리)); } catch { /* 아직 없다 */ } return 이름들.filter((n) => 이름꼴.test(n)).map((n) => { try { return 기록읽기(뿌리, n); } catch { return null; } }).filter(Boolean); };
 const 장부파일 = (뿌리) => path.join(기록뿌리(뿌리), '장부.jsonl');
 /** 회차와 닫힘마다 숫자 한 줄. 기록을 치워도 남아 얼마나 찾고 얼마나 걸렸는지 잴 수 있다. */
 const 장부적기 = (뿌리, 줄) => { try { fs.appendFileSync(장부파일(뿌리), `${JSON.stringify({ 때: new Date().toISOString(), ...줄 })}\n`); } catch { /* 숫자를 못 적어도 검수는 간다 */ } };
