@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('../tools/lib/공용임시.js');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
@@ -2980,21 +2981,25 @@ test('GA3(close-r2) — Windows에서는 대소문자만 다른 회차 폴더(�
   assert.equal(fs.existsSync(path.join(큰, '메모', '.견줌결과.lock')), false);
 });
 
-test('GA9(close-r2) — 자물쇠 쥐기 · 넘겨받기 · 풀기는 OS 커널 잠금(node:sqlite BEGIN IMMEDIATE) 안에서만 자물쇠를 고친다: 임계 구역을 쥔 실행이 있으면 기다리거나 손대지 않고, 자물쇠 폴더에는 자물쇠 말고 남는 파일이 없다', async () => {
+test('GA9(close-r2) — 자물쇠 쥐기 · 넘겨받기 · 풀기는 OS 커널 잠금(node:sqlite BEGIN IMMEDIATE) 안에서만 자물쇠를 고친다: 임계 구역을 쥔 실행이 있으면 기다리거나 손대지 않고, 자물쇠 폴더에는 자물쇠 말고 남는 파일이 없다', async (t) => {
   const { spawn } = require('node:child_process');
   const 폴더 = 새폴더('자물쇠');
   const 자물쇠 = path.join(폴더, 'x.lock');
   const 절대자물쇠 = path.resolve(자물쇠);
   const 열쇠경로 = process.platform === 'win32' ? 절대자물쇠.toLowerCase() : 절대자물쇠;
-  const 잠금파일 = path.join(os.tmpdir(), 'synk-gate-locks', `${sha256(열쇠경로).slice(0, 24)}.sqlite`);
-  // 다른 실행이 임계 구역 안에서 멈춘 것과 같다 — 그 실행이 OS 잠금을 쥔 채 ms 동안 머문다
+  const 잠금파일 = path.join(공용임시(), 'synk-gate-locks', `${sha256(열쇠경로).slice(0, 24)}.sqlite`);
+  // 다른 실행이 임계 구역 안에서 멈춘 것과 같다 — 그 실행이 OS 잠금을 쥔 채 ms 동안, ms가 없으면 stdin을 닫을 때까지 머문다.
+  // 놓은 때를 적어 두고 견준다. 벽시계로 재면 PC가 밀린 날 5초 기다리기가 7초를 넘겨 흔들렸다(12-25)
+  const 놓은때 = path.join(새폴더('자물쇠-놓은때'), '때.txt');
   const 쥔실행 = (ms) => new Promise((풀림, 실패) => {
     const 몸 = `const { OS잠금 } = require(${JSON.stringify(path.join(__dirname, '..', 'tools', 'lib', 'OS잠금.js'))});
 const 잠금 = OS잠금(${JSON.stringify(잠금파일)}, { 기다림ms: 0 });
 if (잠금.busy) { console.log('busy'); process.exit(1); }
 console.log('ready');
-setTimeout(() => { 잠금.풀기(); process.exit(0); }, ${ms});`;
-    const c = spawn(process.execPath, ['-e', 몸], { stdio: ['ignore', 'pipe', 'inherit'] });
+const 놓기 = () => { require('node:fs').writeFileSync(${JSON.stringify(놓은때)}, String(Date.now())); 잠금.풀기(); process.exit(0); };
+${ms ? `setTimeout(놓기, ${ms})` : "process.stdin.on('end', 놓기).resume()"};`;
+    const c = spawn(process.execPath, ['-e', 몸], { stdio: ['pipe', 'pipe', 'inherit'] });
+    t.after(() => c.kill()); // 시험이 깨져도 잠금을 쥔 채 남지 않게
     let 글 = '';
     c.stdout.on('data', (d) => { 글 += d; if (글.includes('ready')) 풀림(c); else if (글.includes('busy')) 실패(new Error('busy')); });
     c.on('error', 실패);
@@ -3005,9 +3010,9 @@ setTimeout(() => { 잠금.풀기(); process.exit(0); }, ${ms});`;
   fs.writeFileSync(자물쇠, '끊긴실행.토큰 t\n');
   fs.utimesSync(자물쇠, 옛때, 옛때);
   const 짧은 = await 쥔실행(1200);
-  const 처음 = Date.now();
   const 풀기 = 본보기.자물쇠쥐기(자물쇠, '시험');
-  assert.ok(Date.now() - 처음 >= 800, `임계 구역이 비기를 기다렸다(${Date.now() - 처음}ms)`);
+  const 쥔때 = Date.now();
+  assert.ok(fs.existsSync(놓은때) && 쥔때 >= Number(fs.readFileSync(놓은때, 'utf8')), '임계 구역이 비기를 기다렸다가 쥔다');
   assert.match(fs.readFileSync(자물쇠, 'utf8'), new RegExp(`^${process.pid}\\.[0-9a-f]{16} `));
   await 끝남(짧은);
   // ② 풀기도 임계 구역 안에서만 — 다른 실행이 쥔 동안에는 기다렸다가 제 토큰일 때만 걷는다
@@ -3018,9 +3023,10 @@ setTimeout(() => { 잠금.풀기(); process.exit(0); }, ${ms});`;
   // ③ 임계 구역을 5초 넘게 쥐고 있으면 끊긴 자물쇠라도 손대지 않고 멈춘다(토큰을 읽고 멈춘 다른 실행의 자물쇠를 옮기지 않는다)
   fs.writeFileSync(자물쇠, '끊긴실행.토큰 t\n');
   fs.utimesSync(자물쇠, 옛때, 옛때);
-  const 긴 = await 쥔실행(7000);
+  const 긴 = await 쥔실행();
   assert.throws(() => 본보기.자물쇠쥐기(자물쇠, '시험'), /잠금 문을 5초 안에 잡지 못했다/);
   assert.equal(fs.readFileSync(자물쇠, 'utf8'), '끊긴실행.토큰 t\n');
+  긴.stdin.end();
   await 끝남(긴);
   const 셋째 = 본보기.자물쇠쥐기(자물쇠, '시험');
   셋째();
