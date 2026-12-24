@@ -130,7 +130,6 @@ export function mountDiscoveryLab({ root = document, Domain, Ask, Personalizatio
     const details = make('details', '', 'discovery-editor'); details.id = 'discovery-editor';
     details.append(make('summary', '내 답과 필수조건 고치기'));
     const fieldSelect = select('discovery-edit-field', DISCOVERY_FIELDS.filter(field=>!field.legacy&&field.kind!=='regions')), valueSelect = select('discovery-edit-value', []);
-    const full=make('a','관계 목적·시작 속도와 만남 가능 지역을 실제 MVP에서 확인하기');full.href='./dating.html';details.append(full);
     const targetSelect = select('discovery-edit-target', [{ id: 'baseline', label: '앞으로도' }, { id: 'context', label: '이번 추천에서만' }]);
     const targetLabel = make('label', '적용 범위'); targetLabel.htmlFor = targetSelect.id;
     const required = make('input'); required.type = 'checkbox'; required.id = 'discovery-edit-required';

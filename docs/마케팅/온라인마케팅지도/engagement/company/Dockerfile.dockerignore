@@ -7,6 +7,9 @@
 !docs/마케팅/온라인마케팅지도/engagement/analytics.mjs
 !docs/마케팅/온라인마케팅지도/engagement/company/
 !docs/마케팅/온라인마케팅지도/engagement/company/*.mjs
+!docs/마케팅/온라인마케팅지도/engagement/company/workroom-practice/
+!docs/마케팅/온라인마케팅지도/engagement/company/workroom-practice/model.mjs
+!docs/마케팅/온라인마케팅지도/engagement/company/workroom-practice/storage-upgrade.mjs
 !docs/마케팅/온라인마케팅지도/engagement/company/vendor/
 !docs/마케팅/온라인마케팅지도/engagement/company/vendor/completion-pdf/
 !docs/마케팅/온라인마케팅지도/engagement/company/vendor/completion-pdf/pdfkit.cjs
@@ -57,9 +60,6 @@
 !atlas/interpretation.js
 !atlas/work.js
 !experiences/
-!experiences/shift-workbench/
-!experiences/shift-workbench/model.mjs
-!experiences/shift-workbench/storage-upgrade.mjs
 !experiences/path-app/
 !experiences/path-app/ask-shape.mjs
 !experiences/path-app/translate-shape.mjs
@@ -111,7 +111,6 @@
 !experiences/atlas-lab/discovery.mjs
 !experiences/atlas-lab/discovery-ui.mjs
 !experiences/atlas-lab/journey-memory.mjs
-!experiences/atlas-lab/participant-launcher.mjs
 !experiences/atlas-lab/index.html
 !experiences/atlas-lab/lab.js
 !experiences/atlas-lab/lab.css
@@ -130,6 +129,15 @@
 !experiences/korean-rhythm/suno-tracks.mjs
 !experiences/korean-rhythm/listening.mjs
 !experiences/korean-rhythm/narration.mjs
+!experiences/korean-rhythm/supplemental.mjs
+!experiences/korean-rhythm/supplemental.json
+!experiences/korean-rhythm/kit/
+!experiences/korean-rhythm/kit/josa.mjs
+!experiences/korean-rhythm/kit/return-practice.mjs
+!experiences/topik-items/
+!experiences/topik-items/holdout.mjs
+!experiences/topik-items/review/
+!experiences/topik-items/review/holdout-20261028.json
 !experiences/order-rush/
 !experiences/order-rush/learning.mjs
 !docs/마케팅/맞춤도구/

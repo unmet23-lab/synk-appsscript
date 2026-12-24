@@ -7,7 +7,7 @@ import {request as httpRequest} from 'node:http';
 import {createCompanyApp} from './server.mjs';
 import engine from '../../../../../atlas/personalization.js';
 import temper from '../../../../../atlas/temper-outcomes.js';
-import * as M from '../../../../../experiences/shift-workbench/model.mjs';
+import * as M from './workroom-practice/model.mjs';
 
 const endpoint='/api/workroom-practice/state';
 const password='workroom-sync-fixture-password';

@@ -254,13 +254,16 @@ function createStaticRoutes(runtime, services) {
     // directories are intentionally absent from this public asset map.
     if(path==='/atlas-lab'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/atlas-lab/'});return res.end();}
     files['/atlas-lab/']=['../../../../../experiences/atlas-lab/index.html','text/html; charset=utf-8'];
-    for(const file of ['lab.js','lab.css','consultation.mjs','interpretation.mjs','model-host.mjs','matching.mjs','matching-ui.mjs','meeting.mjs','meeting-regions.mjs','meeting-ui.mjs','reconnect.mjs','discovery.mjs','discovery-ui.mjs','journey-memory.mjs','participant-launcher.mjs'])files['/atlas-lab/'+file]=['../../../../../experiences/atlas-lab/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];
+    for(const file of ['lab.js','lab.css','consultation.mjs','interpretation.mjs','model-host.mjs','matching.mjs','matching-ui.mjs','meeting.mjs','meeting-regions.mjs','meeting-ui.mjs','reconnect.mjs','discovery.mjs','discovery-ui.mjs','journey-memory.mjs'])files['/atlas-lab/'+file]=['../../../../../experiences/atlas-lab/'+file,file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'];
     for(const file of ['atlas-learning.js'])files['/learning-hub/'+file]=['../../../../../experiences/learning-hub/'+file,'text/javascript; charset=utf-8'];
     for(const file of ['scrapbook.css','SUIT-Variable.woff2','InterTight-700.woff2','sticker-book.webp','slab-cream-long.webp','slab-blush-long.webp'])files['/learning-hub/assets/'+file]=['../../../../../experiences/learning-hub/assets/'+file,file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.woff2')?'font/woff2':'image/webp'];
     for(const file of ['engine.js','personalization.js','domain.js','interpretation.js','temper-outcomes.js'])files['/consult/core/'+file]=['../../../../../atlas/'+file,'text/javascript; charset=utf-8'];
     for(const file of ['content.js','rules.js'])files['/consult/computer/'+file]=['../../../맞춤도구/computer/'+file,'text/javascript; charset=utf-8'];
     files['/order-rush/learning.mjs']=['../../../../../experiences/order-rush/learning.mjs','text/javascript; charset=utf-8'];
-    for(const file of ['personalization.mjs','core.mjs','suno-tracks.mjs','listening.mjs','narration.mjs'])files['/korean-rhythm/'+file]=['../../../../../experiences/korean-rhythm/'+file,'text/javascript; charset=utf-8'];
+    // 실험실은 「말의 리듬」의 손잡이 값을 읽고, 그 모듈은 아래 파일을 끝까지 부른다. 하나라도 빠지면 실험실 전체가 멈춘다(12-24).
+    // 새 import가 생기면 여기와 Dockerfile, Dockerfile.dockerignore에 함께 더한다. container-delivery.test.mjs가 화면에서부터 따라가 본다.
+    for(const file of ['personalization.mjs','core.mjs','suno-tracks.mjs','listening.mjs','narration.mjs','supplemental.mjs','supplemental.json','kit/josa.mjs','kit/return-practice.mjs'])files['/korean-rhythm/'+file]=['../../../../../experiences/korean-rhythm/'+file,file.endsWith('.json')?'application/json; charset=utf-8':'text/javascript; charset=utf-8'];
+    for(const file of ['holdout.mjs','review/holdout-20261028.json'])files['/topik-items/'+file]=['../../../../../experiences/topik-items/'+file,file.endsWith('.json')?'application/json; charset=utf-8':'text/javascript; charset=utf-8'];
     Object.assign(files,{'/comparison-charts.js':['public/comparison-charts.js','text/javascript; charset=utf-8'],'/comparison-charts.css':['public/comparison-charts.css','text/css; charset=utf-8'],'/demo-ui.js':['public/demo-ui.js','text/javascript; charset=utf-8']});
     Object.assign(files,{'/growth-home.js':['public/growth-home.js','text/javascript; charset=utf-8'],'/growth-home.css':['public/growth-home.css','text/css; charset=utf-8']});
     Object.assign(files,{'/growth-history.js':['public/growth-history.js','text/javascript; charset=utf-8'],'/growth-history.css':['public/growth-history.css','text/css; charset=utf-8']});
@@ -285,8 +288,8 @@ function createStaticRoutes(runtime, services) {
       '/workroom-practice.js':['public/workroom-practice.js','text/javascript; charset=utf-8'],
       '/workroom-practice-sync.js':['public/workroom-practice-sync.js','text/javascript; charset=utf-8'],
       '/workroom-practice.css':['public/workroom-practice.css','text/css; charset=utf-8'],
-      '/workroom-practice/model.mjs':['../../../../../experiences/shift-workbench/model.mjs','text/javascript; charset=utf-8'],
-      '/workroom-practice/storage-upgrade.mjs':['../../../../../experiences/shift-workbench/storage-upgrade.mjs','text/javascript; charset=utf-8'],
+      '/workroom-practice/model.mjs':['workroom-practice/model.mjs','text/javascript; charset=utf-8'],
+      '/workroom-practice/storage-upgrade.mjs':['workroom-practice/storage-upgrade.mjs','text/javascript; charset=utf-8'],
       '/workroom-practice/core.js':['../../../../../atlas/engine.js','text/javascript; charset=utf-8'],
       '/workroom-practice/domain.js':['../../../../../atlas/domain.js','text/javascript; charset=utf-8'],
       '/workroom-practice/temper-outcomes.js':['../../../../../atlas/temper-outcomes.js','text/javascript; charset=utf-8'],

@@ -10,7 +10,7 @@ import Topik from '../strata/topik-i.js';
 import TemperOutcomes from '../atlas/temper-outcomes.js';
 import { VENUES } from '../experiences/entry-check/content.mjs';
 import { caseMetadata, answerPayload, skillReport } from '../experiences/entry-check/learning.mjs';
-import { TASKS, newState, startRun, recordPracticeExposure, evaluate, completeRun, practiceEvaluation, restore } from '../experiences/shift-workbench/model.mjs';
+import { TASKS, newState, startRun, recordPracticeExposure, evaluate, completeRun, practiceEvaluation, restore } from '../docs/마케팅/온라인마케팅지도/engagement/company/workroom-practice/model.mjs';
 
 // These tests execute existing product adapters and authored product content.
 // The people and answers are synthetic; no customer or learning effect is measured.

@@ -12,6 +12,8 @@ consult.set('/consult/core/personalization.js', '../atlas/personalization.js');
 consult.set('/consult/core/interpretation.js', '../atlas/interpretation.js');
 consult.set('/consult/core/temper-outcomes.js', '../atlas/temper-outcomes.js');
 consult.set('/synk-account/src/core.mjs', 'synk-account/src/core.mjs');
+// The rhythm game's extra listening items, which the Atlas lab loads too, read this reserved-item list.
+for (const file of ['holdout.mjs', 'review/holdout-20261028.json']) consult.set('/topik-items/' + file, 'topik-items/' + file);
 // Teacher practice material is public; answer keys use the authenticated classroom API.
 consult.set('/teacher-world/topik4-homework.json', 'synk-world-app/topik4-homework.json');
 consult.set('/synk-town/engine/loom-motion.js','../tools/lib/loom-motion.js');

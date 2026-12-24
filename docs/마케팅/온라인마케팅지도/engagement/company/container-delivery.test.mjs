@@ -213,6 +213,18 @@ try{
   check('Atlas discovery imports its region vocabulary from the image',typeof discovery.createDiscoveryAdapter==='function');
   const regionAsset=await fetch(base+'/atlas-lab/meeting-regions.mjs');
   check('Atlas region vocabulary is served to the browser',regionAsset.ok&&/MEETING_REGION_VERSION/.test(await regionAsset.text()));
+  // Walk the lab as a browser does: one module missing from the server list, the Dockerfile or its ignore file stops the
+  // whole page, and only here is that visible (kit/josa.mjs was missing from 10-08 to 12-24).
+  const labTypes=new Map(),labQueue=[{path:'/atlas-lab/',from:'the visitor',expected:/^text\\/html/}];
+  while(labQueue.length){
+    const {path,from,expected}=labQueue.pop();if(labTypes.has(path))continue;
+    const r=await fetch(base+path),type=r.headers.get('content-type')||'',text=await r.text();labTypes.set(path,type);
+    check('Atlas lab loads '+path+' (from '+from+')',r.status===200&&expected.test(type));
+    const module=/javascript/.test(type),links=module?text.matchAll(/(?:^|[;\\n}])\\s*(?:import|export)\\s*(?:[^'"();]*?\\bfrom\\s*)?['"]([^'"\\n]+)['"]/g)
+      :/html/.test(type)?text.matchAll(/<(?:script|link|img)\\b[^>]*?\\b(?:src|href)="([^"]+)"/g):/css/.test(type)?text.matchAll(/url\\(\\s*['"]?([^'")]+)/g):[];
+    for(const [,link] of links){const next=new URL(link,base+path);if(next.origin===base)labQueue.push({path:next.pathname,from:path,expected:!module?/./:next.pathname.endsWith('.json')?/^application\\/json/:/^text\\/javascript/});}
+  }
+  check('Atlas lab walk reaches the reserved listening items at the end of the chain',labTypes.has('/topik-items/review/holdout-20261028.json'));
   for(const path of ['/consultation/','/consultation/customer-computer.js','/consultation/customer-computer-state.mjs','/consultation/customer-computer-view.mjs','/consultation/customer-computer.css','/consultation/consultation.mjs','/consultation/interpretation.mjs','/consultation/model-host.mjs','/consultation/core/domain.js','/consultation/core/interpretation.js','/consultation/core/ask.js','/consultation/computer/content.js','/consultation/computer/rules.js','/consultation/assets/SUIT-Variable.woff2','/consultation/assets/SYNKLatin-Regular.woff2','/consultation/assets/SYNKLatin-SemiBold.woff2','/consultation/assets/SYNKLatin-Bold.woff2','/consultation/assets/DMMono.ttf',...['owned','uses','video','photo','code','localai','multitask','current','place','os','budget'].map(art=>'/consultation/assets/computer-art-'+art+'.webp'),...['intro','summary','saved'].map(art=>'/consultation/assets/consult-'+art+'.webp'),'/brand-logo.svg']){
     const r=await fetch(base+path);check('public customer asset '+path,r.ok&&(await r.arrayBuffer()).byteLength>0);
   }
@@ -224,7 +236,7 @@ try{
   const response=await fetch(base+'/api/workroom-practice/state',{headers:{Cookie:cookie}}),initial=await response.json();
   check('private empty state',response.ok&&initial.revision===0&&initial.status==='empty');
   const engine=(await import(pathToFileURL(join(root,'atlas/personalization.js')))).default;
-  const M=await import(pathToFileURL(join(root,'experiences/shift-workbench/model.mjs')));
+  const M=await import(pathToFileURL(join(root,company,'workroom-practice/model.mjs')));
   const scope={personId:member.id,productId:'company',contextId:'workroom-practice',domain:'SHIFT'};
   let state=M.startRun(M.newState(),{task:'meeting',goal:'work',minutes:10,support:'independent'},engine,new Date().toISOString(),scope);state.save=true;
   state=M.recordPracticeExposure(state,new Date().toISOString(),scope);state.run.draft='격리한 배포 묶음에서 작성한 가상 업무 결과';

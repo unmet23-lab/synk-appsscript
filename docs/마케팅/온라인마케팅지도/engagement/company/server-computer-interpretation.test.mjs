@@ -255,10 +255,13 @@ test('Lab static allowlist serves browser dependencies and never exposes model s
     '/consult/core/domain.js', '/consult/core/engine.js', '/consult/core/personalization.js', '/consult/core/interpretation.js', '/consult/computer/content.js', '/consult/computer/rules.js',
     '/atlas-lab/meeting.mjs', '/atlas-lab/meeting-ui.mjs', '/atlas-lab/discovery.mjs', '/atlas-lab/discovery-ui.mjs',
     '/learning-hub/atlas-learning.js', '/learning-hub/assets/SUIT-Variable.woff2', '/learning-hub/assets/slab-cream-long.webp',
-    '/order-rush/learning.mjs', '/korean-rhythm/personalization.mjs', '/korean-rhythm/core.mjs?v=20261002-flow', '/korean-rhythm/suno-tracks.mjs', '/korean-rhythm/listening.mjs', '/korean-rhythm/narration.mjs']) {
+    '/order-rush/learning.mjs', '/korean-rhythm/personalization.mjs', '/korean-rhythm/core.mjs?v=20261002-flow', '/korean-rhythm/suno-tracks.mjs', '/korean-rhythm/listening.mjs', '/korean-rhythm/narration.mjs',
+    '/korean-rhythm/kit/josa.mjs', '/korean-rhythm/kit/return-practice.mjs', '/korean-rhythm/supplemental.mjs', '/korean-rhythm/supplemental.json',
+    '/topik-items/holdout.mjs', '/topik-items/review/holdout-20261028.json']) {
     assert.equal((await f.request(path, { user: null })).status, 200, path);
   }
-  for (const path of ['/atlas-lab/model-extraction.mjs', '/atlas-lab/qa/example.json', '/tests/fixtures/example.json', '/computer-interpretation-service.mjs', '/data/company.sqlite', '/encryption.key']) {
+  for (const path of ['/atlas-lab/model-extraction.mjs', '/atlas-lab/qa/example.json', '/korean-rhythm/server.mjs', '/korean-rhythm/kit/lab.mjs',
+    '/topik-items/bank.mjs', '/topik-items/review/existing-verdicts.json', '/tests/fixtures/example.json', '/computer-interpretation-service.mjs', '/data/company.sqlite', '/encryption.key']) {
     assert.equal((await f.request(path, { user: null })).status, 404, path);
   }
   assert.equal(f.calls.length, 0);

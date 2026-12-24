@@ -266,7 +266,7 @@ npm run dev:care
 
 2026-10-02 당시 **소스 개발 플랫폼**의 제품 목록은 WORLD·메신저·교사·PATH·PULSE·외부 창작자/파트너(Partners) 6개였다. 실제 라이브러리는 계정 권한에 해당하는 항목만 표시한다. 교사·PATH는 별도 로컬 MVP, PULSE·Partners는 준비 중 상세다. 설치·실행·최근 이용 시간은 실제 확인된 상태만 표시한다.
 
-**Studio의 제작·검토와 SHIFT의 AI 업무 연습은 SYNK Messenger → 내 작업실로 통합했다.** 플랫폼의 독립 Studio/SHIFT 항목, SHIFT 네이티브 미리보기와 `dev:shift` 명령을 종료했다. 제작 데스크·제작 도구·게시 전 점검은 기존 회사 작업 흐름을 사용하며 AI 업무 연습은 같은 작업실 안에서 이어간다. [회사 작업실 구현 범위](../docs/마케팅/온라인마케팅지도/engagement/company/WORKSPACE.md), [재사용하는 실습 모듈](../experiences/shift-workbench/README.md)을 따른다. 별도 외부 기업 교육 고객 공간은 만들지 않는다. SHIFT 사업 브랜드와 기존 실습 원본·개인 저장 데이터는 삭제하지 않았다.
+**Studio의 제작·검토와 SHIFT의 AI 업무 연습은 SYNK Messenger → 내 작업실로 통합했다.** 플랫폼의 독립 Studio/SHIFT 항목, SHIFT 네이티브 미리보기와 `dev:shift` 명령을 종료했다. 제작 데스크·제작 도구·게시 전 점검은 기존 회사 작업 흐름을 사용하며 AI 업무 연습은 같은 작업실 안에서 이어간다. [회사 작업실 구현 범위](../docs/마케팅/온라인마케팅지도/engagement/company/WORKSPACE.md), [재사용하는 실습 모듈](../docs/마케팅/온라인마케팅지도/engagement/company/workroom-practice/README.md)을 따른다. 별도 외부 기업 교육 고객 공간은 만들지 않는다. SHIFT 사업 브랜드와 기존 실습 원본·개인 저장 데이터는 삭제하지 않았다.
 
 메신저 네이티브 저장은 회사의 고정 문서에서 발생한 자기 출처 blob, `synk-shift-practice.txt`, `text/plain`, 최대 64 KiB만 허용한다. 같은 Electron 쿠키 세션의 `/api/me`로 회사 로그인을 재확인하고, 비로그인·세션 철회·문서 이탈이면 다운로드를 취소한다. 기존 WORLD·플랫폼 JSON 규칙은 그대로다. 실제 숨김 Electron에서 같은 운영 핸들러로 합성 TXT의 저장 완료와 본문 일치, 철회 후 취소, CSP 아래 모듈 import를 확인했다([다운로드 검증 4항목](artifacts/workroom-download-smoke-20261002.json)). 실제 운영 직원 자료나 기존 설치 패키지를 사용한 검증은 아니다.
 

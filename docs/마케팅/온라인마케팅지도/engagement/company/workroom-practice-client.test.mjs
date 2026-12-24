@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 
 const root=new URL('../../../../../',import.meta.url);
-const shared=readFileSync(new URL('experiences/shift-workbench/model.mjs',root),'utf8');
+const shared=readFileSync(new URL('./workroom-practice/model.mjs',import.meta.url),'utf8');
 const modelNames=[...shared.matchAll(/export (?:const|function) (\w+)/g)].map(m=>m[1]);
 function fixture({crypto=webcrypto}={}){
   const storage=new Map(),reads=[],writes=[],handlers=new Map(),nodes=new Map();let renders=0,selected=null;
@@ -17,7 +17,7 @@ function fixture({crypto=webcrypto}={}){
   vm.runInContext(readFileSync(new URL('atlas/domain.js',root),'utf8'),context);
   vm.runInContext(readFileSync(new URL('atlas/temper-outcomes.js',root),'utf8'),context);
   vm.runInContext(readFileSync(new URL('atlas/personalization.js',root),'utf8'),context);
-  const upgrade=readFileSync(new URL('experiences/shift-workbench/storage-upgrade.mjs',root),'utf8').replaceAll('export ','');
+  const upgrade=readFileSync(new URL('./workroom-practice/storage-upgrade.mjs',import.meta.url),'utf8').replaceAll('export ','');
   vm.runInContext(`(()=>{${upgrade}\n${shared.replace(/^import [^\n]+\n/,'').replaceAll('export ','')} globalThis.practiceModel={${modelNames.join(',')}};})()`,context);
   vm.runInContext(readFileSync(new URL('./public/workroom-practice-sync.js',import.meta.url),'utf8'),context);
   vm.runInContext(readFileSync(new URL('./public/workroom-practice.js',import.meta.url),'utf8'),context);

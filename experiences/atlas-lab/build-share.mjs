@@ -17,7 +17,6 @@ main = main.replace('<a class="back" href="/learning-hub/">← 맞춤 학습으�
   .replace('data-local-host="optional"', 'data-local-host="disabled"')
   .replace('기억하기를 켜기 전에는 이 탭에서만 체험해요. 기억한 내용은 이 기기에서 직접 지울 수 있어요.', '공유판은 이 탭에서만 체험하며 저장하거나 전송하지 않아요.')
   .replace('기억하기를 켠 경우에만 이 기기에 선택과 피드백을 저장해요.', '공유판은 선택과 피드백을 저장하지 않아요.')
-  .replace('별도 역할 창은 로컬 서버가 각 역할에 필요한 내용만 내려줍니다.', '공유판에는 별도 역할 창이 없어요.')
   .replace('id="model-privacy" class="model-privacy"', 'id="model-privacy" class="model-privacy" hidden')
   .replace('/learning-hub/assets/sticker-book.webp', data('experiences/learning-hub/assets/sticker-book.webp', 'image/webp'))
   .replace(/<footer id="lab-privacy">.*?<\/footer>/s, '<footer id="lab-privacy">SYNK Atlas · 순간 맞춤 실험실 공유판 · 이 페이지는 아무것도 저장하거나 보내지 않아요.</footer>');
@@ -35,7 +34,7 @@ const { FLOW_RUSH, LEVEL_WORDS } = await import(pathToFileURL(path.join(W, 'expe
 const { FLOW_RHYTHM } = await import(pathToFileURL(path.join(W, 'experiences/korean-rhythm/personalization.mjs')).href);
 let lab = read('experiences/atlas-lab/lab.js');
 const imports = ["import { FLOW_RUSH, LEVEL_WORDS } from '/order-rush/learning.mjs';", "import { FLOW_RHYTHM } from '/korean-rhythm/personalization.mjs';", "import { createComputerConsultation } from './consultation.mjs';", "import { createComputerInterpretation } from './interpretation.mjs';", "import { createComputerModelHost } from './model-host.mjs';", "import { mountMatchingLab } from './matching-ui.mjs';", "import { mountMeetingLab } from './meeting-ui.mjs';", "import { mountDiscoveryLab } from './discovery-ui.mjs';"];
-imports.push("import { mountJourneyMemory } from './journey-memory.mjs';", "import { mountParticipantLauncher } from './participant-launcher.mjs';");
+imports.push("import { mountJourneyMemory } from './journey-memory.mjs';");
 for (const line of imports) { if (!lab.includes(line)) throw new Error('lab.js imports changed: ' + line); lab = lab.replace(line, ''); }
 const matchingImport = "import { createMatchingAdapter, MATCHING_SCENARIOS } from './matching.mjs';";
 const matchingUI = read('experiences/atlas-lab/matching-ui.mjs');
@@ -69,8 +68,7 @@ lab = `const FLOW_RUSH = ${JSON.stringify(FLOW_RUSH)};\nconst LEVEL_WORDS = ${JS
   + read('experiences/atlas-lab/consultation.mjs').replace(/^export /gm, '') + '\n'
   + read('experiences/atlas-lab/interpretation.mjs').replace(/^export /gm, '') + '\n'
   + read('experiences/atlas-lab/model-host.mjs').replace(/^export /gm, '') + '\n' + matching + meeting + discovery
-  + read('experiences/atlas-lab/journey-memory.mjs').replace(/^export /gm, '') + '\n'
-  + read('experiences/atlas-lab/participant-launcher.mjs').replace(/^export /gm, '') + '\n' + lab;
+  + read('experiences/atlas-lab/journey-memory.mjs').replace(/^export /gm, '') + '\n' + lab;
 // New static dependencies must be bundled explicitly; do not write a share page
 // with imports left inside an IIFE, or a relative dependency outside the file.
 if (/^\s*(?:import|export)\s/m.test(lab)) throw new Error('share page has an unbundled module dependency');

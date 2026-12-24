@@ -96,6 +96,17 @@ try {
     report.paths.push({ label: String(width), checks: ['conflict-blocks-confirm', 'reject-resolves-conflict', 'explicit-correction', 'other-and-past-held', 'stale-response-rejected', 'no-overflow'] });
     await context.close();
   }
+  // Text typed before the page script arrives must still enable the buttons.
+  const early = await browser.newPage();
+  await early.route('**/atlas-lab/lab.js', async route => { await new Promise(resolve => setTimeout(resolve, 1500)); await route.continue(); });
+  await early.goto(origin + '/atlas-lab/', { waitUntil: 'commit' });
+  await early.locator('#consult-text').fill(sample);
+  assert.equal(await early.evaluate(() => !!window.synkAtlasLab), false, 'the text must come before the script');
+  await early.waitForFunction(() => !!window.synkAtlasLab);
+  assert.equal(await early.locator('#interpret-extract').isDisabled(), false, 'text typed early was dropped');
+  await early.locator('#interpret-extract').click();
+  assert.equal((await state(early)).proposals.length, 7);
+  report.paths.push({ label: 'typed-before-script', checks: ['early-text-kept'] }); await early.close();
   const share = path.join(output, 'share.html');
   await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../experiences/atlas-lab/build-share.mjs', import.meta.url)), share]);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });

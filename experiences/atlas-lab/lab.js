@@ -9,7 +9,6 @@ import { mountMatchingLab } from './matching-ui.mjs';
 import { mountMeetingLab } from './meeting-ui.mjs';
 import { mountDiscoveryLab } from './discovery-ui.mjs';
 import { mountJourneyMemory } from './journey-memory.mjs';
-import { mountParticipantLauncher } from './participant-launcher.mjs';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...children) => {
@@ -411,19 +410,20 @@ $('uses').replaceChildren(...usesStep.options.map(option => {
   });
   return b;
 }));
+// 이 스크립트가 늦게 오는 동안 먼저 쓴 글과 새로고침 뒤 브라우저가 되살린 글도 이어 쓴다.
+if ($('consult-text').value) interpretation.setText($('consult-text').value);
 syncConsultation();
 modelHost.connect().then(host => {
   if (host.hostDetected) { const back = document.querySelector('a.back'); if (back) { back.href = '/'; back.textContent = '← 작업공간으로'; } }
   syncConsultation();
 });
 const matchingLab = mountMatchingLab({ Domain: globalThis.SynkAtlasDomain, Ask, TemperOutcomes: globalThis.SynkTemperOutcomes });
-let journeyMemory, participantLauncher;
+let journeyMemory;
 const onJourneyChange = () => journeyMemory?.changed();
 const meetingLab = mountMeetingLab({ Domain: globalThis.SynkAtlasDomain, Ask, Personalization: globalThis.SynkAtlasPersonalization, onStateChange: onJourneyChange });
 const discoveryLab = mountDiscoveryLab({ Domain: globalThis.SynkAtlasDomain, Ask, Personalization: globalThis.SynkAtlasPersonalization,
-  onStateChange: onJourneyChange, onSelectionChange: seed => { meetingLab.syncSelection(seed); participantLauncher?.setSeed(seed); }, onStartMeeting: seed => meetingLab.loadSelection(seed) });
+  onStateChange: onJourneyChange, onSelectionChange: seed => meetingLab.syncSelection(seed), onStartMeeting: seed => meetingLab.loadSelection(seed) });
 journeyMemory = mountJourneyMemory({ discovery: discoveryLab, meeting: meetingLab });
-participantLauncher = mountParticipantLauncher({ getSeed: () => discoveryLab.handoff() });
 window.synkAtlasLab = { memory: () => journeyMemory.inspect(), discovery: () => discoveryLab.snapshot(), discoveryPreview: () => discoveryLab.previewSnapshot(), meeting: person => meetingLab.snapshot(person), matching: () => matchingLab.snapshot(), simulate: key => TemperFlow.simulate({ spec: CONTENTS[key], steps: 60, seed: `lab-${key}` }), answers: () => ({ ...answers }), consult: () => consultation.choose({ ...answers }), run: () => run && { settings: run.settings(), changes: run.changes() },
   interpretation: () => interpretation.snapshot(),
   interpretationTiming: () => extractionMs,
