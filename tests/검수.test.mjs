@@ -65,14 +65,14 @@ test('모델은 많아야 두 번, 되돌릴 수 없는 일만 세 번까지 부
 test('바뀐 것의 성질과 쓴 모델로 볼 눈과 관점을 고른다', () => {
   const 고름 = (더) => 눈고르기({ 갈래: '쓰는것', 화면: false, 제품줄: 100, ...더 }).map((x) => `${x.차례[0]} ${x.관점}`).join(', ');
   assert.equal(고름({}), 'gpt 하루');
-  assert.equal(고름({ 쓴이: 'gpt' }), 'fable 하루', '쓴 모델과 다른 회사가 먼저 본다');
-  assert.equal(고름({ 갈래: '되돌릴수없음' }), 'gpt 하루, fable 상태표');
+  assert.equal(고름({ 쓴이: 'gpt' }), 'opus 하루', '쓴 모델과 다른 회사가 먼저 본다');
+  assert.equal(고름({ 갈래: '되돌릴수없음' }), 'gpt 하루, opus 상태표');
   assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true }), 'gpt 상태표', '고친 뒤에는 한 눈이면 된다');
-  assert.equal(고름({ 화면: true, 제품줄: 151 }), 'fable 하루, gpt 상태표');
-  assert.equal(고름({ 화면: true, 제품줄: 150 }), 'fable 하루');
+  assert.equal(고름({ 화면: true, 제품줄: 151 }), 'opus 하루, gpt 상태표');
+  assert.equal(고름({ 화면: true, 제품줄: 150 }), 'opus 하루');
   assert.equal(고름({ 갈래: '큰안쪽', 제품줄: 900 }), 'gpt 하루');
-  assert.equal(고름({ 갈래: '설계글' }), 'gpt 설계, fable 설계', '설계 글은 코드를 쓰기 전에 두 눈이 본다');
-  assert.equal(고름({ 갈래: '대외글', 화면: true }), 'fable 글');
+  assert.equal(고름({ 갈래: '설계글' }), 'gpt 설계, opus 설계', '설계 글은 코드를 쓰기 전에 두 눈이 본다');
+  assert.equal(고름({ 갈래: '대외글', 화면: true }), 'opus 글');
   assert.equal(고름({ 갈래: '되돌릴수없음', 누가: 'opus' }), 'opus 하루');
 });
 
