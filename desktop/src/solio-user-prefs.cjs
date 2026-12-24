@@ -133,9 +133,9 @@ function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.
       return {ok: true, preferences: view(prefs)};
     } catch (e) { return {ok: false, code: e.code === 'AUTH_CHANGED' ? 'AUTH_CHANGED' : 'STORAGE'}; }
   }
-  function update(patch) {
-    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return Promise.resolve({ok: false, code: 'VALUE'});
-    const keys = Object.keys(patch);
+  function update(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return Promise.resolve({ok: false, code: 'VALUE'});
+    const patch = {...input}, keys = Object.keys(patch);          // 검사한 값과 저장하는 값이 같아야 한다
     if (!keys.length || keys.some(k => !['reportStyle', 'permissionMode', 'customMenu', 'room', 'wear'].includes(k))) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.reportStyle !== undefined && !REPORT_STYLES.includes(patch.reportStyle)) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.permissionMode !== undefined && !PERMISSION_MODES.includes(patch.permissionMode)) return Promise.resolve({ok: false, code: 'VALUE'});

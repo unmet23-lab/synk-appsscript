@@ -12,39 +12,26 @@ export const friendFile = (friend, pose, wear = BASE, still = false) => `${frien
 /*
  * api: window.synkDesktop.solioPrefs(snapshot, update, onChanged). 없으면 기본 방이고 고를 수 없다
  * onChange(now): 방이나 옷이 바뀔 때만 부른다. now는 {room, wear, rooms}
+ * 저장되면 스스로 다시 읽는다. 로그인한 사람이 바뀌었을 때는 화면이 read()를 부른다
  */
 export function createRoomSets({ api = null, onChange = () => {} } = {}) {
-  let now = FIRST, reads = 0, picks = 0, busy = 0, again = false, closed = false;
-  const same = (a, b) => a.room === b.room && a.wear === b.wear && JSON.stringify(a.rooms) === JSON.stringify(b.rooms);
+  let now = FIRST, turn = 0, closed = false;
   const ask = async call => { try { return await call(); } catch { return null; } };
-  function take(preferences) {
-    const list = Array.isArray(preferences?.rooms) ? preferences.rooms : [];
-    const next = list.length ? { room: nameOf(preferences.room), wear: nameOf(preferences.wear), rooms: list } : FIRST;
-    if (closed || same(now, next)) return;
+  /* 보이는 방은 언제나 가장 나중에 물은 읽기의 답이다. 읽지 못했거나 로그인이 끝났으면 기본 방이라, 앞 사람의 방이 남지 않는다 */
+  async function read() {
+    const mine = ++turn, res = await ask(() => api?.snapshot?.());
+    if (mine !== turn || closed) return;
+    const saved = res?.ok ? res.preferences : null;
+    const next = Array.isArray(saved?.rooms) ? { room: nameOf(saved.room), wear: nameOf(saved.wear), rooms: saved.rooms } : FIRST;
+    if (JSON.stringify(next) === JSON.stringify(now)) return;
     now = next;
     onChange(now);
   }
-  /* 가장 나중에 물은 답만 쓴다. 고르는 중에 온 답은 앞의 것일 수 있어 고르기가 끝난 뒤에 다시 읽고, 물은 뒤에 고르기가 끝났으면 그쪽이 새것이라 버린다.
-     로그인이 끝났거나 바뀌었으면 기본 방으로 돌아간다 */
-  async function read() {
-    const mine = ++reads, before = picks, res = await ask(() => api?.snapshot?.());
-    if (mine !== reads || closed) return;
-    if (busy) again = true;
-    else if (before !== picks) return;
-    else if (res?.ok) take(res.preferences);
-    else if (res?.code === 'SIGN_IN_REQUIRED' || res?.code === 'AUTH_CHANGED') take(null);
-  }
-  /* 한 벌을 고른다. part가 'room'이나 'wear'면 그것만 바꾼다. 답은 {ok, code}이고, 가지지 않은 것은 LOCKED다. 실패하면 지금 저장된 것을 다시 읽어 맞춘다 */
+  /* 한 벌을 고르고 다시 읽는다. part가 'room'이나 'wear'면 그것만 바꾼다. 답은 {ok, code}이고, 가지지 않은 것은 LOCKED다 */
   async function pick(id, part = null) {
     if (typeof api?.update !== 'function') return { ok: false, code: 'NOT_AVAILABLE' };
-    const patch = part === 'room' ? { room: id } : part === 'wear' ? { wear: id } : { room: id, wear: id };
-    const mine = ++picks;
-    busy++;
-    const res = await ask(() => api.update(patch));
-    busy--;
-    if (res?.ok && mine === picks) take(res.preferences);
-    if (!res?.ok) again = true;
-    if (again && !busy) { again = false; await read(); }
+    const res = await ask(() => api.update(part === 'room' ? { room: id } : part === 'wear' ? { wear: id } : { room: id, wear: id }));
+    await read();
     return res?.ok ? { ok: true, code: null } : { ok: false, code: res?.code || 'STORAGE' };
   }
   const off = typeof api?.onChanged === 'function' ? api.onChanged(() => { void read(); }) : null;
