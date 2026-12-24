@@ -88,9 +88,19 @@ function 짝짓기(목록, 열쇠 = (x) => x) {
 }
 const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function gh(인자, 옵션 = {}) {
-  const r = 돌리기('gh', 인자, { timeout: 60000, 허용: null, ...옵션 });
+/** GitHub를 한 번 부른다. 세션 수십 개가 도는 PC에서는 답이 1분을 넘기도 한다(12-25, 커밋만 올라가고 확인을 부르다 멈췄다).
+ *  시간이 넘으면 멈추지 않고 「늦음」으로 돌려준다. 결과를 기다리던 쪽은 다음 차례에 다시 묻고, 나머지는 답까지()로 다시 부른다. */
+function gh(인자, { 명령 = 'gh', ...옵션 } = {}) {
+  let r;
+  try { r = 돌리기(명령, 인자, { timeout: 120000, 허용: null, ...옵션 }); } catch (e) {
+    if (!/ETIMEDOUT/.test(e.message)) throw e;
+    return { ok: false, 상태: 0, 늦음: true, out: '', 오류: 'GitHub 답을 제때 받지 못했다. PC가 바쁘면 같은 명령을 다시 한다' };
+  }
   return { ok: r.status === 0, 상태: Number((/HTTP (\d{3})/.exec(r.stderr) || [])[1]) || (r.status === 0 ? 200 : 0), out: String(r.stdout), 오류: String(r.stderr).trim().split('\n').slice(-1)[0] };
+}
+/** 답이 늦었을 때만 두 번 더 부른다. 늦은 부름이 실제로는 닿았어도, 같은 이름의 확인은 GitHub가 새 것 하나만 남긴다(gate.yml). */
+function 답까지(부르기, 인자) {
+  for (let i = 0; ; i++) { const r = 부르기(인자); if (!r.늦음 || i >= 2) return r; }
 }
 function 저장소이름(root) {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
@@ -697,7 +707,7 @@ const 가지이름 = (root) => 돌리기('git', ['symbolic-ref', '-q', '--short'
 /** 문지기는 GitHub 로그인(gh)으로 부른다. 못 부를 자리면 커밋을 올리기 전에 알려 준다. */
 function 부를수있나(저장소, 부르기) {
   let r;
-  try { r = 부르기(['api', `repos/${저장소}`, '--jq', '.permissions.push']); } catch (e) { r = { ok: false, 오류: e.message }; }
+  try { r = 답까지(부르기, ['api', `repos/${저장소}`, '--jq', '.permissions.push']); } catch (e) { r = { ok: false, 오류: e.message }; }
   if (!r.ok || r.out.trim() !== 'true') throw new 멈춤(`이 자리에서는 문지기를 부를 수 없다(GitHub 로그인 gh: ${r.오류 || '쓰기 권한 없음'}). 서버 세션처럼 git만 되는 곳에서는 node tools/바로올리기.js <경로…> -m "…" --실행으로 올린다`, 2);
 }
 
@@ -722,7 +732,7 @@ async function 보내기({ root, 내, 이름, 제목, 기다림 = false, 합치�
   const 자리 = `${자리앞}${이름}-${짧게(후보.커밋)}`;
   돌리기('git', ['push', '-q', 'origin', `${후보.커밋}:${자리}`], { cwd: root, timeout: 300000 });
   const 표 = `${짧게(후보.커밋)}-${crypto.randomBytes(2).toString('hex')}`; // 같은 이름으로 같은 커밋을 또 보내도 제 실행을 가려낸다
-  const 부름 = 부르기(['api', '-X', 'POST', `repos/${저장소}/actions/workflows/${워크플로}/dispatches`, '-f', `ref=${본가지}`, '-f', `inputs[name]=${이름}`,
+  const 부름 = 답까지(부르기, ['api', '-X', 'POST', `repos/${저장소}/actions/workflows/${워크플로}/dispatches`, '-f', `ref=${본가지}`, '-f', `inputs[name]=${이름}`,
     '-f', `inputs[title]=${표} ${제목.slice(0, 80)}`, '-f', `inputs[head]=${후보.커밋}`, '-f', `inputs[base]=${바탕}`, '-f', `inputs[merge]=${합치지않음 ? 'false' : 'true'}`]);
   if (!부름.ok) throw new 멈춤(`커밋은 올렸지만 문지기를 못 불렀다: ${부름.오류}. 급하면 node tools/바로올리기.js로 올린다`);
   console.log(`보냈다: ${제목} · 파일 ${바뀐.length}개 · ${짧게(후보.커밋)} · ${합치지않음 ? '확인만 한다' : '통과하면 저절로 합쳐진다'}`);
@@ -789,7 +799,7 @@ async function 결과까지(저장소, id, { 기다림 = true } = {}) {
   let v = 읽기();
   const 끝 = Date.now() + 70 * 60e3;
   while (기다림 && v?.status !== 'completed' && Date.now() < 끝) { await 쉬기(12000); v = 읽기() || v; }
-  const j = gh(['api', `repos/${저장소}/actions/runs/${id}/jobs`]);
+  const j = 답까지(gh, ['api', `repos/${저장소}/actions/runs/${id}/jobs`]);
   const 작업들 = j.ok ? JSON.parse(j.out).jobs : [];
   for (const x of 작업들) {
     const 표 = { success: '✓', skipped: '–' }[x.conclusion] || (x.status === 'completed' ? '✗' : '…');

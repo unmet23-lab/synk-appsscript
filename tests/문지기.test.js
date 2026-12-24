@@ -365,6 +365,29 @@ test('보내기: GitHub 로그인이 없는 자리에서는 올리기 전에 바
   assert.deepEqual(원격자리(), []);
 });
 
+test('보내기: GitHub 답이 늦으면 같은 표로 다시 부르고, 끝내 안 오면 커밋은 올라갔다고 알린다', async (t) => {
+  // 바쁜 PC에서 답이 1분을 넘기자 커밋만 올라가고 확인은 뜨지 않은 채 멈췄다(12-25)
+  const 늦은답 = 문지기.gh(['-e', 'setTimeout(() => {}, 60000)'], { 명령: process.execPath, timeout: 300 });
+  assert.deepEqual([늦은답.ok, 늦은답.늦음, 늦은답.out], [false, true, '']);
+  assert.throws(() => 문지기.gh([], { 명령: 'no-such-command-1225' }), /ENOENT/, '늦은 것이 아니면 전처럼 멈춘다');
+  const { root, 커밋 } = 저장소(t);
+  앞환경(t);
+  git(root, 'checkout', '-q', '-b', 'slow');
+  const 내 = 커밋('고침', { 'n.js': 'let n;\n' });
+  const 보냄 = (늦는수) => {
+    const 부름 = [], 답 = 가짜(부름), 표들 = () => 부름.filter((x) => x.some((v) => v.endsWith('/dispatches'))).map((x) => x.find((v) => v.startsWith('inputs[title]=')));
+    const 부르기 = (인자) => { const r = 답(인자); return 인자.some((x) => x.endsWith('/dispatches')) && 표들().length <= 늦는수 ? 늦은답 : r; };
+    return { 표들, 끝: 조용히(() => 문지기.보내기({ root, 내, 이름: 'slow', 제목: '고침', 부르기 })) };
+  };
+  const 두번늦음 = 보냄(2);
+  assert.equal(await 두번늦음.끝, 0);
+  assert.equal(두번늦음.표들().length, 3);
+  assert.equal(new Set(두번늦음.표들()).size, 1, '표가 같아야 제 실행을 찾는다');
+  const 끝내늦음 = 보냄(9);
+  await assert.rejects(끝내늦음.끝, /커밋은 올렸지만 문지기를 못 불렀다: GitHub 답을 제때 받지 못했다/);
+  assert.equal(끝내늦음.표들().length, 3);
+});
+
 test('보내기: 작업표에서 다른 AI가 같은 곳을 맡고 있으면 알리고, 막지는 않는다', async (t) => {
   const { root, 커밋, 원격자리 } = 저장소(t);
   앞환경(t);
