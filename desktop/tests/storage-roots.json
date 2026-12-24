@@ -251,6 +251,17 @@
       "keyed": true
     },
     {
+      "root": "SolioShopHours",
+      "product": "ops",
+      "group": "member",
+      "member": "파일 m-<SHA-256>.json",
+      "compartment": "칸 구분 밖",
+      "onMember": "지운다",
+      "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
       "root": "SolioOpsLibrary",
       "product": "ops",
       "group": "member",
@@ -605,6 +616,9 @@
       "SolioOps",
       "SolioOpsBackups",
       "SolioOpsLibrary"
+    ],
+    "solio-shop-hours.cjs": [
+      "SolioShopHours"
     ],
     "solio-shortform-store.cjs": [
       "SolioShortform"

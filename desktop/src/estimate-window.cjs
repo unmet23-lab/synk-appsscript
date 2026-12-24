@@ -12,8 +12,9 @@ const ux=require('./solio-customer-copy.json');
 const {deviceStore,signature,hash}=require('./estimate-device.cjs');
 const {tally,format,copy,describeAlert}=require('./estimate-order-events.cjs');
 const {chatAction,isChatAction}=require('./estimate-chat.cjs');
+const {withHours,withLead,shareHours}=require('./solio-shop-hours.cjs');
 
-function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,getRenewingBinding,deviceEnabled=false,notify,canNotify,chooseFile,atLogin,protectedRun,serviceFactory=createBackgroundEstimateService}){
+function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,readHours,saveHours,getRenewingBinding,deviceEnabled=false,notify,canNotify,chooseFile,atLogin,protectedRun,serviceFactory=createBackgroundEstimateService}){
   const base=path.join(__dirname,'..','renderer','estimate');
   const entry=pathToFileURL(path.join(base,'index.html')).href;
   const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js','estimate-chat.css','estimate-chat.js'].map(name=>pathToFileURL(path.join(base,name)).href));
@@ -311,11 +312,18 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       return plan?.ok===true?{...plan.canon?.identity,...plan.canon?.essence}:null;
     }catch{return null;}
   }
+  // 가게 업무와 한 벌로 쓰는 영업시간(solio-shop-hours.cjs). 저장한 적이 없으면 null이고, 읽지 못했으면 규칙이 없는 것처럼 지나가지 않게 그 사실을 넘긴다
+  async function shopHours(scheduled=false){
+    if(!readHours)return null;
+    try{const hours=await readHours(scheduled);return hours?.ok===false?{unavailable:true}:hours??null;}
+    catch{return {unavailable:true};}
+  }
   async function orders(value,source,stamp,internal=false,verifiedShop=null){
     if(!value?.ok||!value.data)return value;
     const data={...value.data};
     const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder||t.orderAlert||t.orderMail?.trade));
     const shop=named?verifiedShop||await settings(!panel&&!!consent):null;
+    const hours=cakeShop(shop)?await shopHours(!panel&&!!consent):null;
     let orderRules;
     if(cakeShop(shop)&&source===service&&current()&&chatSession){
       try{
@@ -323,7 +331,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
         if(hasRule(rules))orderRules=limits(rules);
       }catch{orderRules={unavailable:true};}
     }
-    const projectionShop=orderRules?{...shop,orderRules}:shop;
+    const projectionShop=withHours(orderRules?{...shop,orderRules:withLead(orderRules,hours)}:shop,hours);
     for(const key of ['threads','selectedThreads']){
       if(Array.isArray(data[key]))data[key]=data[key].map(t=>{
         const {orderMail,orderAlert,...plain}=t;
@@ -431,8 +439,10 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(isChatAction(name)){
       const active=chatSession;
       if(!active)return denied();
+      const hours=await shopHours();
+      if(active!==chatSession||!checked(event))return denied();
       return chatAction(name,input,{
-        store:active.store,signal:active.controller.signal,settings,shopUI:{parent:panel},
+        store:saveHours?shareHours(active.store,hours,saveHours):active.store,hours,signal:active.controller.signal,settings,shopUI:{parent:panel},
         valid:()=>active===chatSession&&checked(event),
         readImage:(bytes,options)=>require('./estimate-chat-ocr.cjs').readChatImage(bytes,options),
         changed:()=>{invalidate();changed();}
@@ -552,6 +562,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(value?.ok&&stopped)value.data.watchStopped=stopped.reason;
     return service===original&&current()&&stamp===version?value:null;
   }
-  return {open,sync,install,available,close:()=>{stopped=null;clear();},opsSnapshot,setWatch,revenueQuotes};
+  // refresh: 가게 업무에서 영업시간을 고치면 열어 둔 창의 문의도 새 기준으로 다시 읽는다
+  return {open,sync,install,available,refresh:changed,close:()=>{stopped=null;clear();},opsSnapshot,setWatch,revenueQuotes};
 }
 module.exports={createEstimateWindow};
