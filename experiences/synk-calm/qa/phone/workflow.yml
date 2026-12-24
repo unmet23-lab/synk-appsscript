@@ -1,0 +1,125 @@
+name: calm-phone-check
+
+# 시험용 가지에만 있는 흐름이다. SYNK Calm을 iOS 시뮬레이터의 사파리와 안드로이드 에뮬레이터의 크롬에서 눌러 본다.
+# 비밀값을 쓰지 않고 저장소에 쓰지 않는다.
+on:
+  push:
+    branches:
+      - 'claude/calm-phone-check-*'
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation),iPhone 16e', xcode: '' }
+          - { name: iphone26, on: macos-15, ios: '26', device: 'iPhone SE (3rd generation),iPhone 16e', xcode: '/Applications/Xcode_26.3.app' }
+          - { name: iphone26big, on: macos-15, ios: '26', device: 'iPhone 17,iPhone 16 Pro,iPhone 16', xcode: '/Applications/Xcode_26.3.app' }
+    env:
+      MODE: ios
+      IOS: ${{ matrix.ios }}
+      DEVICE: ${{ matrix.device }}
+      LIMIT_MIN: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 환경
+        run: |
+          [ -z "${{ matrix.xcode }}" ] || sudo xcode-select -s "${{ matrix.xcode }}"
+          sw_vers
+          xcodebuild -version
+          sudo safaridriver --enable
+          sudo mdutil -a -i off || true
+      - name: 점검
+        timeout-minutes: 48
+        run: node check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calm-${{ matrix.name }}
+          path: out
+          retention-days: 7
+
+  fingers:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: finger18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '' }
+          - { name: finger26, on: macos-26, ios: '26', device: 'iPhone 17', xcode: '' }
+          - { name: finger26se, on: macos-26, ios: '26', device: 'iPhone SE (3rd generation)', xcode: '' }
+          - { name: finger27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app' }
+          - { name: finger27duo, on: xcode-27, ios: '27', device: 'iPhone Duo', xcode: '/Applications/Xcode_27.2.app' }
+    env:
+      IOS: ${{ matrix.ios }}
+      DEVICE: ${{ matrix.device }}
+      XCODE: ${{ matrix.xcode }}
+      TAGS: 'old calm'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 색인 끄기
+        run: sudo mdutil -a -i off || true
+      - name: 손가락
+        timeout-minutes: 52
+        run: bash fingers/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calm-${{ matrix.name }}
+          path: out
+          retention-days: 7
+
+  android:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 가상 휴대폰의 그림 장치마다 3D 판을 다루는 것이 다르다. swangle_indirect만 3D 젤리를 화면에 올리고, 기본값(swiftshader_indirect)은 기기째 굳는다
+          - { name: android, page: '', gpu: swangle_indirect, flags: '', only: '' }
+          - { name: androidflat, page: '', gpu: swiftshader_indirect, flags: '--disable-3d-apis', only: '' }
+          - { name: androidold, page: 'http://localhost:8123/old/', gpu: swangle_indirect, flags: '', only: '' }
+          - { name: plainlava, page: '', gpu: lavapipe, flags: '', only: '그림 장치,첫 화면' }
+          - { name: plainguest, page: '', gpu: guest, flags: '', only: '그림 장치,첫 화면' }
+    env:
+      MODE: android
+      APIS: '36 35 34'
+      PAGE: ${{ matrix.page }}
+      GPU: ${{ matrix.gpu }}
+      CHROME_FLAGS: ${{ matrix.flags }}
+      ONLY: ${{ matrix.only }}
+      LIMIT_MIN: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 에뮬레이터 켜기
+        timeout-minutes: 25
+        run: bash android.sh
+      - name: 점검
+        timeout-minutes: 28
+        run: node check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calm-${{ matrix.name }}
+          path: out
+          retention-days: 7

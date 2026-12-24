@@ -21,7 +21,7 @@
 .sheet.is-dragging { transition: none; }
 .sheet-head { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; padding: calc(var(--safe-t) + 26px) calc(var(--safe-r) + var(--pad) - 13px) 14px var(--pad); }
 .sheet-title { font: 700 28px/1.2 var(--kr); letter-spacing: -0.05em; }
-.sheet:has(.sheet-body:focus-visible) .sheet-title { font-weight: 900; } /* 읽는 시트의 몸에 선 초점 */
+:where(.calm:not(.by-hand)) .sheet:has(.sheet-body:focus-visible) .sheet-title { font-weight: 900; } /* 읽는 시트의 몸에 선 초점 */
 .sheet-grip { display: none; }
 .sheet-body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0 calc(var(--safe-r) + var(--pad)) calc(var(--safe-b) + 32px) var(--pad); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.24) transparent; }
 .sheet-foot { flex: none; padding: 16px var(--pad) calc(var(--safe-b) + 22px); border-top: 1px solid var(--line); font-size: 13px; line-height: 1.55; color: var(--ink-2); }
@@ -35,7 +35,7 @@
 .part-say { font: 500 16px/1.6 var(--kr); }
 .sheet .jelly-btn { font-size: 15.5px; }
 .switch-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 24px; text-align: left; }
-.switch-row:focus-visible .part-title { font-weight: 800; }
+:where(.calm:not(.by-hand)) .switch-row:focus-visible .part-title { font-weight: 800; }
 
 /* ------------------------------------------------------------------ 소리의 젤리 막대: 이름, 젤리, 크기가 한 줄이다 */
 .bars { --from: 108px; --to: 34px; position: relative; display: grid; grid-auto-rows: 1fr; height: 330px; }
@@ -45,7 +45,7 @@
 .bar-name { font: 500 15px/20px var(--kr); letter-spacing: -0.035em; color: #fff; }
 .bar-val { min-width: 34px; text-align: right; font: 500 15px/20px var(--num); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: var(--ink-3); }
 .bar.is-on .bar-val { color: #fff; }
-.bar:focus-visible .bar-name, .bar:focus-visible .bar-val { font-weight: 800; }
+:where(.calm:not(.by-hand)) .bar:focus-visible .bar-name, :where(.calm:not(.by-hand)) .bar:focus-visible .bar-val { font-weight: 800; }
 .bar-rest { position: absolute; left: var(--from); bottom: 7px; width: 1px; height: 1px; transform-origin: 0 50%; background: rgba(255, 255, 255, 0.2); }
 .bars + .part { position: relative; margin-top: 18px; }
 
@@ -68,7 +68,7 @@
 .preset:first-child { border-top: 0; }
 .preset-go { flex: 1; padding: 13px 0; display: grid; gap: 2px; text-align: left; }
 .preset-name { font: 600 16px/1.4 var(--kr); }
-.preset-go:focus-visible .preset-name { font-weight: 800; }
+:where(.calm:not(.by-hand)) .preset-go:focus-visible .preset-name { font-weight: 800; }
 .preset-del { margin-right: -13px; color: var(--ink-2); }
 .preset-del svg { width: 20px; height: 20px; }
 

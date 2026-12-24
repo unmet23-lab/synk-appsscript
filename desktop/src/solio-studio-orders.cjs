@@ -1,10 +1,11 @@
 'use strict';
 
 const {randomBytes}=require('node:crypto');
-const {validDay,minute,shopNote,PRICED,priceLines,feeNames}=require('./solio-order-shop.cjs');
+const {validDay,minute,shopNote,savedRule,PRICED,priceLines,feeNames}=require('./solio-order-shop.cjs');
 const {capacity}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
 const {asks,spoken,unstamped}=require('./solio-studio-asks.cjs');
+const {askedCount,mark}=require('./solio-studio-counts.cjs');
 const flow=require('./solio-studio-flow.cjs');
 const fail=message=>{throw Error(message);};
 const clock=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -42,10 +43,9 @@ function parse(ctx,raw,previous,cycleDate){
     const key=same(row.item);
     if(rest.includes(key)){items.push(row);rest=rest.replaceAll(key,' ');}
   }
-  // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 뺀 글에서 센다. 이름이 단위 낱말 하나(세트)면 뺄 것이 없다
-  const bare=t=>items.filter(row=>!/^(?:개|건|판|세트|장|명)$/.test(same(row.item))).reduce((t,row)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),' '),t);
-  const asked=bare(stripUnitQuestions(text));
-  const counts=[...new Set([...asked.matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(?:개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)].map(m=>+m[1]))];
+  // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 표시로 바꾼 글에서 세고, 그 표시에 바로 이어 적은 수만 확인 없이 받는다. 이름이 단위 낱말 하나(세트)면 바꿀 것이 없다
+  const bare=t=>items.filter(row=>!/^(?:개|건|판|세트|장|명)$/.test(same(row.item))).reduce((t,row,i)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),mark(i)),t);
+  const counted=bare(stripUnitQuestions(text)),asked=askedCount(counted,text),{counts}=asked;
   // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
   const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
@@ -56,7 +56,8 @@ function parse(ctx,raw,previous,cycleDate){
   const [match,y,m,d]=text.match(/\b(20\d\d)[./-](\d\d?)[./-](\d\d?)(?!\d)/)||[];
   const iso=match?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'',noted=validDay(info?.date)?coming(info,ctx.today):'';
   const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)];
-  const time=times.length===1&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
+  // 「3:30」은 새벽이 아니라 오후일 때가 많다. 여덟 시부터만 적힌 그대로 읽고, 그 앞은 비워 두어 확인을 받는다
+  const time=times.length===1&&+times[0][1]>7&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
   if(previous&&!stop){
     const scheduled=typeof cycleDate==='string'&&validDay(cycleDate);
     const {unsure,part,...read}=asks(text,{...previous.lines?.[0]||previous,date:scheduled?cycleDate:previous.date,time:previous.time,amount:previous.amount},{items:catalog(ctx),today:ctx.today,lines:previous.lines,plus});
@@ -70,31 +71,33 @@ function parse(ctx,raw,previous,cycleDate){
         if(read.fields[k])read.unread=read.unread.filter(key=>key!==k);
       }
     }
-    return {...read,stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
+    return {...read,said:text,stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
       (part==='first'?' 일부를 먼저 달라는 말로 보여 전체 수량은 그대로 두었습니다. 건넨 만큼은 일부만 건넨 것으로 적어 주세요.':'')+
       (part==='pack'?' 나눠 담는 수는 전체 수량과 따로 확인하세요.':'')+
       (previous.lines?' 묶음 품목의 수량과 단가는 줄별로 직접 수정하세요.':'')+
       (unsure?' 애매한 조건은 원본과 대조해 직접 입력하세요.':'')};
   }
-  // 「2개씩 포장」과 「2개만 먼저」의 수는 전체 수량이 아니다
-  const unitOnly=/\d\s*(?:개|건|판|세트|장|명)\s*(?:씩|(?:만\s*)?(?:먼저|우선|(?:나눠|분할)(?!\s*포장)))|(?:한\s*(?:봉|묶음|상자)에|일부만?|나머지)\s*\d/.test(asked);
   // ‘총 12장, 2장씩 포장’처럼 한 가지로 읽히고 정확히 나눠질 때만 채운다.
-  const packed=asked.trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
+  const packed=counted.replace(/[\uE010-\uE0FF]/g,' ').trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
   const packing=!stop&&!change&&items.length===1&&packed&&+packed[1]%+packed[3]===0?{total:+packed[1],unit:packed[2],each:+packed[3]}:null;
-  return {warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(unitOnly?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,fields:stop?{}:{
+  // 수를 말했는데 정하지 못한 수량은 unread로, 확인을 받고 쓸 수량은 maybe로 알린다. 아무 말이 없으면 둘 다 없다.
+  // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다
+  return {said:text,warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:!stop&&!packing&&(asked.unclear||asked.maybe)?['count']:[],maybe:stop||packing||!asked.maybe?{}:{count:asked.maybe},fields:stop?{}:{
     item:!change&&items.length===1?items[0].item:'',price:!change&&!plus&&items.length===1?items[0].price:null,
-    count:packing?packing.total:counts.length>1||unitOnly?null:info?.count||counts[0]||null,
+    count:packing?packing.total:asked.count,
     date:noted||(validDay(iso)?iso:''),
     time:clock(info?.time)?info.time:time}};
 }
 function settings(ctx){
   const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim().replace(/\s+:/,':'));
   function read(name,regex){
-    const set=new Set(rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
-    if(ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
+    const own=savedRule(ctx.canon,name),set=new Set(own?[own]:rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
+    if(!own&&ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
     if(!set.size)return null;
     const value=[...set][0],m=regex.exec(value);
-    if(set.size>1||!m)fail(name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
+    if(set.size>1||!m)fail(own?'저장해 둔 영업시간을 읽지 못했습니다. 가게 업무의 자료 탭에서 「영업시간」을 다시 저장해 주세요.':
+      ['영업시간','휴무일','최소 준비시간','하루 제작 한도'].includes(name)?'가게 정보에 적은 「'+name+'」 줄이 두 곳에 다르게 적혀 있거나 읽을 수 없습니다. 가게 업무의 자료 탭에서 「영업시간」을 한 번 저장하면 그 값만 봅니다.':
+      name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
     return m;
   }
   const hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
@@ -107,7 +110,7 @@ function settings(ctx){
     (!number(rule.leadHours,999)||prep&&+prep[1]!==rule.leadHours))fail('공방의 준비시간과 사업계획서를 확인하세요.');
   const hoursNeeded=rule?.leadHours??(prep?+prep[1]:null);
   return {hours,days,leadMinutes:hoursNeeded==null?null:hoursNeeded*60,limit:+(read('시간당 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0),
-    dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0)};
+    dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,3})\s*개$/)?.[1]||0)};
 }
 // begun은 이미 만들고 있는 주문이다. 남은 것을 건넬 때라 준비시간을 새로 재지 않고, 지난 시각인지만 본다
 function availability(ctx,orders,order,suggest=true,begun=false){
@@ -209,9 +212,8 @@ function preview(ctx,store,v){
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
   return {order,reason:check.reason,options,others,previous,risk,forecast,
     priceWarning:[original&&price!==original.price?'등록 단가 '+won(original.price)+'와 다릅니다.':'',...warnings].filter(Boolean).join('\n'),
-    draft:check.reason?options.length?'요청하신 시간은 어렵습니다. '+options.map(o=>o.date+' '+o.time).join(' 또는 ')+' 중 편한 시간이 있으실까요?':check.split||'다른 수령 시간을 알려 주시면 확인해 드리겠습니다.':
-      order.lines?date+' '+time+'에 준비하는 조건으로 총 '+won(amount)+'입니다.\n'+require('./solio-studio-confirm.cjs').details(order):
-      order.item+' '+count+'개를 '+date+' '+time+'에 준비하는 조건으로 '+won(amount)+'입니다.'+(rush?' 급행료 '+rate+'%를 포함했습니다.':'')+(terms?'\n'+terms:'')};
+    // 되는 시각이 없을 때 손님께 여쭐 말. 견적 글은 화면(solio-work-model.mjs의 quoteText)이 짓는다
+    draft:check.reason?check.split||'말씀하신 시간은 어렵습니다. 편하신 다른 시간을 알려 주시면 확인해 드리겠습니다.':''};
 }
 function proposals(store){
   const items=new Set(store.orders.filter(o=>o.rush).map(o=>o.item)),list=[];

@@ -52,7 +52,7 @@ if app and app.get('State',{}).get('Running') is True and mount:
   for j in rows('socialPublishJobs'):
    at=when(j.get('scheduledAt'))
    if j.get('channelId') not in ids or not at or at<lo or at>hi:continue
-   jobs.append({'id':j['_id'],'postId':text(j.get('postId'),80),'channelId':j['channelId'],'status':code(j.get('status')),'scheduledAt':at,'reviewWaiting':j.get('reviewWaiting') is True,'publicationUrl':text(j.get('publicationUrl'),300),'publishedAt':when(j.get('publishedAt')),'errorCode':code(j.get('errorCode')),'updatedAt':when(j.get('updatedAt'))})
+   jobs.append({'id':j['_id'],'postId':text(j.get('postId'),80),'channelId':j['channelId'],'status':code(j.get('status')),'scheduledAt':at,'reviewWaiting':j.get('reviewWaiting') is True,'publicationUrl':text(j.get('publicationUrl'),300),'publishedAt':when(j.get('publishedAt')),'coverDropped':j.get('coverDropped') is True,'errorCode':code(j.get('errorCode')),'updatedAt':when(j.get('updatedAt'))})
   out['jobs']=jobs
   posts=[]
   for p in rows('posts'):

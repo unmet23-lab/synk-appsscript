@@ -4,17 +4,17 @@
    금액은 장부로 어림한 예상이라고 늘 함께 말한다. 신고는 사장님이나 세무사님이 하신다. 화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
 import { cutTitle, hashText } from './solio-today-list.mjs';
 
-const num = n => Math.round(Number(n) || 0).toLocaleString('ko-KR');
+export const num = n => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 export const won = n => `${num(n)}원`;
 export const about = n => (n >= 10000 ? `약 ${num(Math.round(n / 1e4))}만 원` : won(n));
 export const monthOf = d => Number(String(d).slice(5, 7));
 export const dayKo = d => `${monthOf(d)}월 ${Number(String(d).slice(8, 10))}일`;
-const gap = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+export const gap = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
 /* 적으신 금액. 쉼표와 빈칸, 「원」만 떼고 본다. 다른 글자나 소수점, 빼기가 섞였으면 짐작하지 않고 0을 준다 */
 export const amountOf = v => { const t = String(v ?? '').replace(/[\s,원₩]/g, ''); return /^\d{1,11}$/.test(t) && Number(t) <= 1e10 ? Number(t) : 0; };
 /* 받침이 있으면 앞 글, 없으면 뒤 글 */
 export const toward = w => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00, t = c >= 0 && c <= 11171 ? c % 28 : 0; return t && t !== 8 ? '으로' : '로'; };
-const tail = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? a : b; };
+export const tail = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? a : b; };
 export const halfWord = key => (key.endsWith('Y') ? `${key.slice(0, 4)}년` : key.endsWith('H2') ? '하반기' : '상반기');
 
 export const FILE_KO = Object.freeze({ io: '매출 세금계산서', ii: '매입 세금계산서', card: '카드 매출', cash: '현금영수증 매출', biz: '사업용 카드로 쓴 돈', bank: '통장 거래내역', mail: '메일로 온 영수증' });
@@ -31,18 +31,19 @@ export const FAIL_KO = Object.freeze({
 /* 간이과세자의 업종별 부가가치율(부가가치세법 시행령 제111조) */
 export const RATE_KO = Object.freeze([['15', '소매, 음식점 15%'], ['20', '제조, 농림어업, 소화물 운송 20%'], ['25', '숙박 25%'], ['30', '건설, 운수, 정보통신, 사진 촬영과 그 밖의 서비스 30%'], ['40', '전문 서비스, 임대, 부동산, 금융 관련 40%']]);
 
-const act = (id, label, kind, tax, more = {}) => ({ id, label, kind, go: false, consent: null, ends: false, undo: false, busy: false, disabled: false, run: { tax }, ...more });
-const inner = (id, label, kind, tax, more = {}) => act(id, label, kind, tax, { block: true, quiet: true, ...more });
-function item(key, { band = 'now', rank, title, line = '', meta = '', fp = [], head, lead = '', blocks, note = '', acts }) {
+export const act = (id, label, kind, tax, more = {}) => ({ id, label, kind, go: false, consent: null, ends: false, undo: false, busy: false, disabled: false, run: { tax }, ...more });
+export const inner = (id, label, kind, tax, more = {}) => act(id, label, kind, tax, { block: true, quiet: true, ...more });
+export function item(key, { band = 'now', rank, title, line = '', meta = '', fp = [], head, lead = '', blocks, note = '', acts }) {
   const t = cutTitle(title);
   return { id: 'ops:' + key, src: 'ops', band, rank, title: t, line, meta, fp: hashText([key, ...fp].join('\u0001')), group: null, row: null, bot: 'money', detail: { kind: 'work', head: cutTitle(head || t), lead, blocks: blocks.filter(Boolean), table: [], draft: null, note, acts } };
 }
 /* 장부 보기. h를 주면 그 신고 기간의 거래만 보인다 */
-const spanOf = h => (h ? { from: h.from, to: h.to } : {}), bookAct = (more = {}, h = null) => act('book', '장부 보기', 'open', { ui: 'book', ...spanOf(h) }, { quiet: true, ...more });
-const pickFiles = (label = '파일 고르기', more = { go: true }) => act('files', label, 'do', { do: 'files' }, more);
+const spanOf = h => (h ? { from: h.from, to: h.to } : {});
+export const bookAct = (more = {}, h = null) => act('book', '장부 보기', 'open', { ui: 'book', ...spanOf(h) }, { quiet: true, ...more });
+export const pickFiles = (label = '파일 고르기', more = { go: true }) => act('files', label, 'do', { do: 'files' }, more);
 const watchBlock = on => ({ t: 'toggle', act: 'watch', line: on ? '켰습니다. 내려받기 폴더에 홈택스나 은행 파일이 생기면 바로 읽습니다. 매달 16일에 받으실 때라고 알려 드립니다.' : '내려받기 폴더에 이름이 홈택스나 은행 파일 같은 엑셀이 생기면 바로 읽습니다. 장부에 쓸 표가 아니면 아무것도 남기지 않고 닫습니다.' });
 const watchAct = on => inner('watch', '다음부터는 알아서 읽기', 'do', { do: 'watch', on: !on }, { on });
-const SAFE = '파일은 이 컴퓨터 안에서만 읽습니다. 홈택스나 은행의 비밀번호와 인증서는 묻지 않습니다.';
+export const SAFE = '파일은 이 컴퓨터 안에서만 읽습니다. 홈택스나 은행의 비밀번호와 인증서는 묻지 않습니다.';
 const openOf = h => h.asks.filter(q => q.open);
 
 /* ── 파일 넣기: 처음, 달마다, 읽는 중, 처음 보는 표, 다 읽은 뒤 ── */
@@ -168,6 +169,8 @@ const heldRows = h => {
 };
 /* 읽은 금액을 아직 확인하지 않으신 파일. 낼 부가세와 신고하기 줄에서 함께 말한다 */
 const unsureRows = s => (s.doubts?.length ? [{ text: `읽은 금액을 아직 확인하지 않으신 파일 ${s.doubts.length}개도 세금이 더 나오는 쪽으로 세었습니다.`, act: 'sure' }] : []);
+/* 읽지 못해 빼고 센 갈래(solio-tax-part.mjs의 lost) */
+const lostRows = s => (s.lost?.length ? [{ text: `${s.lost.join(', ')} 자료를 읽지 못해 빼고 계산했습니다. 솔리오를 다시 켜 주세요.` }] : []);
 const unsureActs = s => (s.doubts?.length ? [inner('sure', '확인하러 가기', 'open', { ui: 'go', row: 'ops:tax-files' })] : []);
 const toldRows = h => TOLD.filter(([k]) => h[k]).map(([k, text]) => ({ text: text(h[k]), act: k }));
 const toldActs = h => TOLD.filter(([k]) => h[k]).map(([k]) => inner(k, '장부에서 보기', 'open', { ui: 'book', filter: k, ...spanOf(h) }));
@@ -191,7 +194,7 @@ function vatRow(s) {
   return item('tax-vat', { rank: 188, title: v.due ? `${m}월에 낼 부가세 ${about(v.due)}` : `${m}월에 낼 부가세 확인하기`, line: `${h.last ? `${dayKo(h.last)}까지 들어온 자료로` : '지금 장부로'} 계산한 예상 금액입니다.`, fp: [h.key, v.due], head: `${m}월에 낼 부가세, 지금 예상`,
     lead: v.due ? '' : v.exempt ? '한 해 매출이 4,800만 원에 못 미치는 간이과세자는 부가세를 내지 않습니다. 신고는 하셔야 합니다.' : '지금은 빼 주는 부가세가 더 많아 낼 돈이 없습니다.',
     blocks: [{ t: 'big', id: 'due', n: v.due, unit: '원', lines: [`${dayKo(h.deadline)}까지 ${v.due ? '냅니다' : '신고합니다'}`, ...(weekly ? [`한 주에 ${won(weekly)}씩 모아 두시면 ${weeks}주에 맞습니다`] : [])] }, b.block,
-      open || lag || h.ruled || v.held || v.early || s.doubts?.length ? { t: 'alerts', rows: [...(open ? [{ text: `아직 정하지 않은 거래 ${open}가지는 세금이 더 나오는 쪽으로 세었습니다.`, act: 'asks' }] : []), ...unsureRows(s), ...heldRows(h), ...toldRows(h), ...(lag ? [{ text: `${month}월 카드 자료는 ${next}월 15일쯤 홈택스에 올라옵니다. 그때 금액을 다시 맞춥니다.` }] : [])] } : null,
+      open || lag || h.ruled || v.held || v.early || s.doubts?.length || s.lost?.length ? { t: 'alerts', rows: [...lostRows(s), ...(open ? [{ text: `아직 정하지 않은 거래 ${open}가지는 세금이 더 나오는 쪽으로 세었습니다.`, act: 'asks' }] : []), ...unsureRows(s), ...heldRows(h), ...toldRows(h), ...(lag ? [{ text: `${month}월 카드 자료는 ${next}월 15일쯤 홈택스에 올라옵니다. 그때 금액을 다시 맞춥니다.` }] : [])] } : null,
       s.kind.known ? null : kindBlock(), rateBlock(s, h), bornBlock(h)],
     note: '장부로 계산한 예상 금액입니다. 실제로 낼 금액은 신고할 때 홈택스에서 정해집니다.',
     acts: [act('seen', '확인했어요', 'do', { do: 'seen', key: h.key, due: v.due }, { go: true, ends: true }), bookAct({}, h), ...b.acts, ...toldActs(h), ...unsureActs(s), ...(open ? [inner('asks', '정하러 가기', 'open', { ui: 'go', row: 'ops:tax-asks' })] : []), ...(s.kind.known ? [] : kindActs())] });
@@ -244,7 +247,7 @@ function fileRow(s, ui) {
   if (!h || h.vat.kind === 'free') return null;
   const v = h.vat, open = openOf(h).length, days = gap(s.today, h.deadline), self = ui.way === 'b', m = monthOf(h.deadline), word = halfWord(h.key), text = ui.fields['tax:mail:text'] ?? mailText(s);
   const common = [{ t: 'big', id: 'due', n: v.due, unit: '원', lines: [days < 0 ? `${dayKo(h.deadline)} 기한이 지났습니다. 빨리 신고하실수록 가산세가 적습니다` : days ? `${dayKo(h.deadline)}까지, ${days}일 남았습니다` : `오늘 ${dayKo(h.deadline)}까지입니다`] },
-    open || h.ruled || v.held || v.early || s.doubts?.length ? { t: 'alerts', rows: [...(open ? [{ text: `아직 정하지 않은 거래 ${open}가지는 세금이 더 나오는 쪽으로 세었습니다.`, act: 'asks' }] : []), ...unsureRows(s), ...heldRows(h), ...toldRows(h)] } : null,
+    open || h.ruled || v.held || v.early || s.doubts?.length || s.lost?.length ? { t: 'alerts', rows: [...lostRows(s), ...(open ? [{ text: `아직 정하지 않은 거래 ${open}가지는 세금이 더 나오는 쪽으로 세었습니다.`, act: 'asks' }] : []), ...unsureRows(s), ...heldRows(h), ...toldRows(h)] } : null,
     s.kind.known ? null : kindBlock(), rateBlock(s, h), bornBlock(h), { t: 'choice', label: '신고하는 방법', acts: ['way.a', 'way.b'] }];
   const ways = [inner('way.a', '세무사님께 맡기기', 'do', { ui: 'way', way: 'a' }, { on: !self }), inner('way.b', '직접 신고하기', 'do', { ui: 'way', way: 'b' }, { on: self }), ...toldActs(h), ...unsureActs(s),
     ...(open ? [inner('asks', '정하러 가기', 'open', { ui: 'go', row: 'ops:tax-asks' })] : []), ...(s.kind.known ? [] : kindActs())];

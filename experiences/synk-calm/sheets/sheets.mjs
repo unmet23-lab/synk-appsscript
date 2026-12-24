@@ -76,6 +76,7 @@ export function mountSheets(app) {
     });
     api.syncExpanded();
     app.hold();
+    app.back?.sync();
   }
 
   function close({ restoreFocus = true, keepScrim = false } = {}) {
@@ -97,6 +98,7 @@ export function mountSheets(app) {
     }
     opener = null;
     app.wake();
+    app.back?.sync();
   }
 
   scrim.addEventListener('click', () => close());

@@ -5,6 +5,7 @@ import { NEW_COPY, brandMarkup, clamp01, esc, lengthOf, onDot, put, twoLines } f
 import { squish } from '../ui/soft-motion.mjs';
 
 const [headA, headB] = twoLines(UX_COPY.doneHeading);
+const ROOM = 9; // 눈금 밑의 두 말 사이에 두는 틈(px)
 
 export const doneMarkup = () => `
   <section class="view done" id="doneOverlay" role="dialog" aria-labelledby="doneHeading">
@@ -37,6 +38,7 @@ export function mountDone(app) {
   let value = 0.5;
   let rated = false;
   let nowW = 0; // 고른 말의 너비
+  let spans = []; // 양 끝의 말이 선 자리 [왼쪽, 오른쪽]
   let box = { from: 0, to: 1 };
   let protocol = null;
   const scoreOf = (v) => Math.round(clamp01(v) * 4) + 1;
@@ -69,7 +71,8 @@ export function mountDone(app) {
     // 젤리 아래의 자. 첫 화면에서 초를 짚던 줄이 여기서는 다섯 눈금을 짚는다
     el.rule.style.width = `${onDot(box.to) - onDot(box.from)}px`;
     el.rule.style.transform = `translate3d(${onDot(box.from)}px, 0, 0)`;
-    ends.forEach((n, i) => under(n, i ? box.to : box.from, n.offsetWidth));
+    spans = ends.map((n, i) => { const w = n.offsetWidth; const x = under(n, i ? box.to : box.from, w); return [x, x + w]; });
+    nowW = el.now.offsetWidth; // 화면을 돌리면 글자 크기도 바뀐다
     follow();
   }
 
@@ -79,13 +82,14 @@ export function mountDone(app) {
     return Math.min(size.w - spot.right - half, Math.max(spot.left + half, x));
   }
 
-  /** 글의 가운데를 그 자리 밑에 맞춘다 */
-  function under(node, x, width) { node.style.transform = `translate3d(${onDot(within(x, width / 2) - width / 2)}px, 0, 0)`; }
+  /** 글의 가운데를 그 자리 밑에 맞추고, 선 왼쪽 자리를 돌려준다 */
+  function under(node, x, width) { const at = onDot(within(x, width / 2) - width / 2); node.style.transform = `translate3d(${at}px, 0, 0)`; return at; }
 
-  /** 고른 말은 구슬 바로 아래 눈금 밑에서 함께 움직인다 */
+  /** 고른 말은 구슬 바로 아래 눈금 밑에서 함께 움직인다. 작은 화면에서는 눈금이 짧아 끝의 말에 닿으므로 그 말이 비켜 준다 */
   function follow() {
     if (app.view !== 'done' || !app.stage) return;
-    under(el.now, app.stage.bead.x, nowW);
+    const x = under(el.now, app.stage.bead.x, nowW);
+    ends.forEach((n, i) => n.classList.toggle('is-near', nowW > 0 && x < spans[i][1] + ROOM && x + nowW > spans[i][0] - ROOM));
   }
 
   function commit(v) {

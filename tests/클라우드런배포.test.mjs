@@ -232,8 +232,8 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});
   /** 구글 대신 답하는 서비스 하나. 지금 판은 s-4고, 배포하면 s-5가 생긴다. 사이에는 짓는 동안, 뒤에는 새 판이 뜨는 동안 남이 바꾼 것 */
-  const run = async (traffic, { flag = [], ready = 's-5', during = {}, after = {} } = {}) => {
-    let now = { uri: 'https://s', etag: 'e1', template: { containers: [{ image: 'old' }] }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
+  const run = async (traffic, { flag = [], ready = 's-5', during = {}, after = {}, containers = [{ image: 'old' }] } = {}) => {
+    let now = { uri: 'https://s', etag: 'e1', template: { containers }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
     const seen = () => ({ ...now, trafficStatuses: now.traffic.map((x) => ({ ...x, revision: x.revision || now.latestReadyRevision })) });
     let opened = false;
     const sent = [], serving = () => seen().trafficStatuses.filter((x) => x.percent).map((x) => x.revision).join();
@@ -254,6 +254,7 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   };
   const plain = await run([LATEST()]);
   assert.deepEqual([plain.code, plain.serving, plain.masks, plain.prev], [0, 's-5', ['ingress,template'], 's-4']);
+  assert.equal((await run([LATEST()], { containers: [{ image: 'sidecar' }, { image: 'old', ports: [{ containerPort: 8080 }] }] })).code, 0, '사이드카가 앞에 있어도 내 이미지를 알아본다');
   const stop = await run([PIN('s-2')]);
   assert.match(stop.code, /손님이 s-2에 묶여 있어 새 판을 내지 않았다.*--되돌림풀기 s-2을/);
   assert.deepEqual([stop.built, stop.masks], [0, []], '이미지를 짓기 전에 멈춘다');
@@ -276,6 +277,8 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   assert.deepEqual([/손님 배분을 바꿔/.test(other.code), other.serving], [true, 's-1'], '그사이 남이 옮긴 손님은 건드리지 않는다');
   const again = await run([PIN('s-2')], { flag, during: { traffic: [PIN('s-1')] } });
   assert.deepEqual([/손님이 s-1에 묶여 있어/.test(again.code), again.masks], [true, []], '짓는 사이에 다른 판으로 또 되돌린 것은 보지 못한 것이라 풀지 않는다');
+  const gone = await run([PIN('s-2')], { flag, during: { traffic: [LATEST()] } });
+  assert.deepEqual([/묶여 있지 않은데/.test(gone.code), gone.built, gone.masks], [true, 1, []], '짓는 사이에 다른 세션이 먼저 풀고 새 판을 냈으면 덮지 않는다');
   for (const [traffic, more, who] of [[[PIN('s-2')], flag, 's-2'], [[LATEST()], [], 's-6']]) {
     const twice = await run(traffic, { flag: [...more, '--공개'], ready: 's-6', after: { latestCreatedRevision: 's-6', template: { containers: [{ image: 'theirs' }] } } });
     assert.deepEqual([/다른 세션이 새 판 s-6을 또 내서/.test(twice.code), twice.serving, twice.opened], [true, who, false], '남이 낸 판으로 손님을 옮기거나 그 판을 누구나 보게 열지 않는다');

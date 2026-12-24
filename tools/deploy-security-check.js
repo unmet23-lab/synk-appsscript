@@ -290,6 +290,8 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
   const 생략 = 검수없이 ? String(검수없이).trim() : '';
   if ((!검수 && !생략) || !deployment || !description) throw new Error('--push에는 --검수·--deployment <기존ID>·--description이 모두 필요하다');
   if (!/^[A-Za-z0-9_-]+$/.test(deployment)) throw new Error('기존 deployment ID 꼴이 올바르지 않다');
+  const 말 = description.replace(/\s*#(?:prev|fp):\S*/g, '').trim(); // 이 두 표시는 아래에서 붙인다. 받은 설명에 섞여 있으면 뺀다
+  if (되돌린배포.test(말)) throw new Error('새로 반영하는 판의 설명은 「되돌림:」으로 시작하지 않는다. 다음 배포가 이 머리말을 보고 웹앱을 되돌려 둔 상태로 안다. 무엇을 고친 판인지로 다시 적는다');
   const 자료 = 배포후보읽기(root);
   let 사슬 = null;
   let 검수확인 = null;
@@ -331,11 +333,13 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
     const 이전 = 앞.find(x => x.deploymentId === deployment);
     if (!이전 || !Number.isInteger(이전.versionNumber) || 이전.versionNumber < 1) throw new Error('해당 프로젝트의 기존 고정 deployment ID가 아니다');
     // 되돌려 둔 웹앱에 평소처럼 배포하면, 되돌린 까닭을 모르는 세션이 같은 문제를 다시 내보낸다
-    // 어느 버전으로 되돌린 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 버전으로 되돌렸으면 그것은 풀지 않는다
-    if (되돌린배포.test(이전.description || '') && String(되돌림풀기 ?? '').replace(/^@/, '') !== String(이전.versionNumber)) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기 ${이전.versionNumber}을 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
+    // 어느 버전으로 되돌린 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 버전으로 되돌렸거나, 먼저 고쳐서 냈으면 멈추고 다시 보게 한다
+    const 되돌려둠 = 되돌린배포.test(이전.description || ''), 푼 = String(되돌림풀기 ?? '').replace(/^@/, '');
+    if (!되돌려둠 && 푼) throw new Error(`웹앱은 지금 되돌려 둔 상태가 아닌데(@${이전.versionNumber}) --되돌림풀기 ${푼}을 받아 반영하지 않았다. 그사이 다른 세션이 고쳐서 냈을 수 있다. 무엇이 나가 있는지 보고, 그 위에 낼 것이면 --되돌림풀기를 빼고 다시 부른다`);
+    if (되돌려둠 && 푼 !== String(이전.versionNumber)) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기 ${이전.versionNumber}을 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
     const { 라이브대조, 지문 } = require('./배포판점검.js');
-    // #prev는 지금까지 나가 있던 버전이다. 되돌리기(tools/되돌리기.js)가 이 번호로 돌아갈 곳을 안다. 받은 설명에 같은 표시가 섞여 있으면 뺀다
-    const 설명 = `${description.replace(/\s*#(?:prev|fp):\S*/g, '').trim()} #prev:${이전.versionNumber} #fp:${지문(snapshot, snapshot)}`.trim();
+    // #prev는 지금까지 나가 있던 버전이다. 되돌리기(tools/되돌리기.js)가 이 번호로 돌아갈 곳을 안다
+    const 설명 = `${말} #prev:${이전.versionNumber} #fp:${지문(snapshot, snapshot)}`.trim();
     // 원격 조회 동안에도 snapshot은 재확인한다. 임시 폴더는 다른 작업과 공유하지 않는다.
     if (!같은후보(자료.후보, 배포후보읽기(snapshot).후보)) throw new Error('clasp 호출 전 snapshot 바이트가 달라졌다');
     if (!생략) {

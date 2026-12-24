@@ -53,7 +53,7 @@ test('빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, �
   await v.click('견적 만들기');
   assert.equal(v.kick(), '아직 안 보낸 견적');
   await v.click('견적 글 복사');
-  assert.match(v.copied[0], /딸기 케이크 1호 1개를 .*42,000원입니다\.[\s\S]*https:\/\/synk\.im\/shift\/solio\/confirm\/#/);
+  assert.match(v.copied[0], /^안녕하세요, 문의 주셔서 감사합니다\.\n12월 24일 목요일 오후 3시에 딸기 케이크 1호 가능합니다\. 금액은 42,000원입니다\.[\s\S]*https:\/\/synk\.im\/shift\/solio\/confirm\/#/);
   await v.click('보냈어요');
   assert.equal(v.kick(), '답 기다리는 중');
   await v.click('이대로 하겠대요');
@@ -187,7 +187,7 @@ test('확정한 주문의 조건을 바꿔도 손님이 답하기 전까지 앞 
   assert.deepEqual([r.step, r.amount, r.count, r.paid, r.amend.amount], ['hold', 42000, 1, 20000, 84000], '지금 약속과 받은 돈은 그대로다');
   assert.match(v.text(), /바꾸는 조건수량1개에서 2개로[\s\S]*바꾸면 남을 돈64,000원[\s\S]*지금 약속받는 날12월 24일 목요일 15:00금액42,000원/);
   await v.click('바꾼 견적 글 복사');
-  assert.match(v.copied[0], /^바꾼 조건입니다\.[\s\S]*이미 주신 20,000원을 빼면 64,000원이 남습니다\./);
+  assert.match(v.copied[0], /^바뀐 내용으로 다시 보내 드립니다\.[\s\S]*이미 주신 20,000원을 빼면 64,000원이 남습니다\./);
   assert.match(v.toast(), /바꾼 견적 글을 복사했습니다/);
   await v.click('바꾸지 않기로 했어요');
   assert.deepEqual([(await row()).amend, /앞서 약속한 조건 그대로입니다\.되돌리기/.test(v.toast())], [null, true]);
@@ -753,6 +753,33 @@ test('읽거나 저장하는 동안 더 적은 글은 사라지지 않는다', a
   await v.idle();
   await v.until(() => /가운데/.test(v.text()), '읽은 줄이 선다');
   assert.match(text(), /타르트 6,000원/, '읽는 동안 더 적은 줄이 남는다');
+});
+
+test('손으로 고친 칸은 새로 붙인 글보다 앞세우되 지켰다고 말하고, 지워서 빈 칸에 짐작으로 채운 값은 다음 글에서 새로 읽는다', async t => {
+  const v = await mount(t, shop('keep-own')), at = k => v.at(`q:new|${k}`).value, when = () => [at('date'), at('time')];
+  const paste = async (text, said) => { await v.type('q:new|text', text, true); await v.until(() => said.test(v.text()), `「${text}」 뒤에 ${said}`); };
+  const SAT = '토요일 3시에 딸기 케이크 1호 하나 될까요', FRI = '죄송해요 금요일 2시로 딸기 케이크 1호 하나 부탁드려요';
+  for (const [k, value] of [['date', '2026-12-24'], ['time', '11:00'], ['date', ''], ['time', '']]) await v.type(`q:new|${k}`, value);
+  await paste(SAT, /12월 26일 토요일, 15:00로 읽었습니다/);
+  assert.deepEqual(when(), ['2026-12-26', '15:00']);
+  await paste(FRI, /12월 25일 금요일, 14:00로 읽었습니다/);
+  assert.deepEqual(when(), ['2026-12-25', '14:00'], '적었다가 지운 칸은 손으로 적은 칸이 아니다');
+  await v.type('q:new|time', '15:30');
+  await paste(SAT, /12월 26일 토요일로 읽었습니다\. 날짜는 짐작한 것이니 맞는지 봐 주세요\. 시각은 직접 적으신 값을 그대로 두었습니다/);
+  assert.deepEqual(when(), ['2026-12-26', '15:30']);
+  await paste('금요일 3시 반에 딸기 케이크 1호 하나 될까요', /12월 25일 금요일로 읽었습니다/);
+  assert.doesNotMatch(v.text(), /직접 적으신 값/, '글과 같은 값이면 지켰다고 할 것이 없다');
+  // 글이 때를 말했는데 하나로 정하지 못했을 때도 말없이 두지 않는다. 7시는 아침인지 저녁인지 모르고, 2시나 4시는 둘이다
+  for (const say of ['토요일 7시로', '토요일 2시나 4시에', '토요일 4시 전에']) {
+    await paste(`죄송해요 ${say} 딸기 케이크 1호 하나 부탁드려요`, /12월 26일 토요일로 읽었습니다\. (?:수량과 )?날짜는 짐작한 것이니 맞는지 봐 주세요\. 시각은 직접 적으신 값을 그대로 두었습니다/);
+    assert.deepEqual(when(), ['2026-12-26', '15:30'], say);
+    await paste('금요일 3시 반에 딸기 케이크 1호 하나 될까요', /12월 25일 금요일, 15:30로 읽었습니다|12월 25일 금요일로 읽었습니다/);
+  }
+  await v.click('되는 시간 보기');
+  await v.click(v.all('.wk-pan .wk-lk')[0]);
+  const took = when();
+  await paste('토요일 4시에 딸기 케이크 1호 하나 찾으러 갈게요', /날짜, 시각은 직접 적으신 값을 그대로 두었습니다/);
+  assert.deepEqual(when(), took, '「되는 시간 보기」에서 고른 때도 말없이 두지 않는다');
 });
 
 test('다시 연 칸은 늘 처음 모습이고, 손대지 않은 칸은 그사이 바뀐 값으로 새로 채운다. 같은 단추로 닫힌다', async t => {
@@ -1444,7 +1471,7 @@ test('연락해 볼 손님은 까닭과 보낼 글이 한자리에 서고, 연�
   assert.deepEqual([rows.length, rows.filter(x => x.code === '단골 01').length], [count, 0]);
 });
 
-test('되는 시간은 가게의 시간과 잡힌 주문을 보고 찾고, 누르면 칸에 들어간다. 가게의 시간을 적지 않았으면 적는 법을 보인다', async t => {
+test('되는 시간은 가게의 시간과 잡힌 주문을 보고 찾고, 누르면 칸에 들어간다. 영업시간을 적지 않았으면 그 자리에서 적고 바로 찾는다', async t => {
   const s = shop('slots'), v = await mount(t, s), seen = () => v.all('.wk-pan .wk-lk');
   await v.type('q:new|item', '딸기 케이크 1호');
   await v.type('q:new|count', '2');
@@ -1456,9 +1483,96 @@ test('되는 시간은 가게의 시간과 잡힌 주문을 보고 찾고, 누�
   await v.type('q:new|count', '1');
   assert.doesNotMatch(v.text(), /받을 수 있는 시간/, '수량이 바뀌면 앞서 찾은 시간은 맞지 않는다');
   const bare = await mount(t, shop('norule', null, { ...CANON, essence: { ...CANON.essence, pricing: '딸기 케이크 1호 42,000원' } }));
+  await bare.type('q:new|item', '딸기 케이크 1호');
   await bare.click('되는 시간 보기');
-  await bare.click('예 복사');
-  assert.match(bare.copied[0], /영업시간: 09:00~18:00/);
+  assert.equal(bare.go().textContent, '영업시간 저장', '지금 할 일 하나만 노랗다');
+  await bare.click('영업시간 저장');
+  assert.match(bare.text(), /여는 시각과 닫는 시각을 적어 주세요/);
+  await bare.type('d:hours|open', '10:00');
+  await bare.type('d:hours|close', '19:00');
+  await bare.type('d:hours|w0', true);
+  await bare.type('d:hours|lead', '2');
+  await bare.type('d:hours|max', '6');
+  // 따로 쉬는 날을 더하고 빼는 단추도 이 자리에서 듣는다
+  const off = () => bare.all('.wk-ev').map(x => x.textContent);
+  for (const day of ['2026-12-25', '2026-12-31']) { await bare.type('d:hours|day', day); await bare.click('더하기'); }
+  assert.deepEqual(off(), ['12월 25일 금요일빼기', '12월 31일 목요일빼기']);
+  await bare.click(bare.all('.wk-ev button')[0]);
+  assert.deepEqual(off(), ['12월 31일 목요일빼기']);
+  await bare.click('영업시간 저장');
+  assert.match(bare.toast(), /영업시간을 저장했습니다/);
+  assert.match(bare.text(), /1개를 받을 수 있는 시간오늘 11:\d\d아직 비어 있음/, '저장하면 다시 누르지 않아도 되는 시간이 선다');
+  assert.doesNotMatch(bare.text(), /시간당 제작 한도/);
+  assert.equal(bare.at('q:new|item').value, '딸기 케이크 1호', '적던 견적은 그대로다');
+  // 영업시간은 저장했는데 다른 줄이 걸려 못 찾으면 까닭만 말하고, 준비에 걸리는 시간만 빠졌으면 그것만 고르게 한다
+  const kept = { open: '09:00', close: '18:00', closed: [], holidays: [], leadHours: 2, dayLimit: 8 };
+  for (const [name, pricing, value, title, save] of [['torn', '딸기 케이크 1호 42,000원;시간당 제작 한도: 2개;시간당 제작 한도: 3개', kept, /되는 시간을 찾지 못했습니다시간당 제작 한도 설정이 모호합니다/, false], ['nolead', '딸기 케이크 1호 42,000원', { ...kept, leadHours: null }, /준비에 걸리는 시간을 골라 주세요/, true]]) {
+    const x = shop(name, null, { ...CANON, essence: { ...CANON.essence, pricing } });
+    await x.hours.save(value, '2026-12-22');
+    const w = await mount(t, x);
+    await w.type('q:new|item', '딸기 케이크 1호');
+    await w.click('되는 시간 보기');
+    assert.match(w.text(), title);
+    assert.doesNotMatch(w.text(), /영업시간을 한 번만 적어 주세요/);
+    assert.equal(!!w.btn('영업시간 저장'), save, name);
+    if (save) { assert.ok(w.document.activeElement === w.at('d:hours|lead'), '고를 칸에 바로 선다'); assert.doesNotMatch(w.text(), /적어 두면 이미 잡힌 주문까지/); continue; }
+    again(w, { tab: 'data', id: 'hours' });
+    await w.until(() => w.row('영업시간'), '자료 탭이 열린다');
+    assert.match(w.row('영업시간').textContent, /다시 확인해 주세요/, '저장했더라도 함께 볼 줄이 걸렸으면 목록에서도 말한다');
+  }
+});
+
+test('읽히지 않는 옛 영업시간 줄은 까닭과 함께 바로 아래에서 저장하면 된다고 말한다. 다른 탭으로 보내지 않는다', async t => {
+  const v = await mount(t, shop('hours-odd', null, { ...CANON, essence: { ...CANON.essence, pricing: '딸기 케이크 1호 42,000원;영업시간: 아침부터 저녁' } }));
+  await v.type('q:new|item', '딸기 케이크 1호');
+  await v.click('되는 시간 보기');
+  for (const at of ['새 견적', '자료 탭']) {
+    if (at === '자료 탭') { again(v, { tab: 'data', id: 'hours' }); await v.until(() => v.head() === '영업시간', '자료 탭이 열린다'); }
+    assert.match(v.text(), /「영업시간」 줄이 두 곳에 다르게 적혀 있거나 읽을 수 없습니다\. 아래에서 한 번 저장하면 그 값만 봅니다/, at);
+    assert.ok(v.at('d:hours|open') && v.btn('영업시간 저장'), at);
+  }
+});
+
+test('자료 탭의 영업시간은 옛 줄을 옮겨 보이고, 고친 것만 저장하며, 견적 비서에서 고친 것도 다시 열면 그대로 선다', async t => {
+  const s = shop('hours-tab'), v = await mount(t, s, { target: { tab: 'data', id: 'hours' } }), at = k => v.at(`d:hours|${k}`), off = () => v.all('.wk-ev').map(x => x.textContent);
+  const seen = () => [at('open').value, at('close').value, [...Array(7).keys()].filter(i => at(`w${i}`).checked), at('lead').value, at('max').value];
+  assert.equal(v.head(), '영업시간');
+  assert.match(v.row('영업시간').textContent, /맞는지 보고 저장해 주세요/);
+  assert.match(v.text(), /내 가게 정보에 적어 두신 것을 옮겨 적었습니다/);
+  assert.deepEqual(seen(), ['09:00', '18:00', [0], '4', '']);
+  await v.click('영업시간 저장');
+  assert.match(v.text(), /하루에 받을 수 있는 수량을 적어 주세요/, '옛 줄에 없던 것은 적어야 한다');
+  assert.equal(await s.hours.snapshot(), null);
+  await v.type('d:hours|max', '8');
+  await v.type('d:hours|day', '2026-12-25');
+  await v.click('더하기');
+  await v.type('d:hours|day', '2027-01-01');
+  assert.deepEqual([off(), at('day').value], [['12월 25일 금요일빼기'], '2027-01-01']);
+  await v.click('영업시간 저장');
+  assert.deepEqual(await s.hours.snapshot(), { open: '09:00', close: '18:00', closed: [0], holidays: ['2026-12-25', '2027-01-01'], leadHours: 4, dayLimit: 8 }, '더하기를 누르지 않은 날도 빠뜨리지 않는다');
+  assert.match(v.row('영업시간').textContent, /09:00~18:00, 일요일 쉼/);
+  assert.match(v.text(), /「가격 구조」에 적어 두신 영업시간 줄은 이제 쓰지 않습니다/);
+  assert.match(v.text(), /한 시간에 2개까지라고 적어 두신 것도 함께 봅니다/);
+  assert.match(v.text(), /지우셔도 됩니다\. 「시간당 제작 한도」 줄은 계속 보고 있으니 남겨 주세요\./, '아직 보는 줄까지 지우라고 하지 않는다');
+  assert.equal(v.btn('영업시간 저장').getAttribute('aria-disabled'), 'true', '고친 것이 없으면 저장할 것도 없다');
+  await v.click(v.all('.wk-ev button')[0]);
+  await v.type('d:hours|w1', true);
+  assert.deepEqual(off(), ['2027년 1월 1일 금요일빼기']);
+  await v.click('처음대로');
+  assert.deepEqual([seen(), off().length], [['09:00', '18:00', [0], '4', '8'], 2]);
+  // 견적 비서에서 고친 값: 고치는 중이 아니면 새 값이 서고, 고치는 중이면 적던 것을 버리지 않는다
+  await s.hours.save({ ...await s.hours.snapshot(), close: '20:00', leadHours: 5 }, '2026-12-22');
+  again(v, { tab: 'data', id: 'hours' });
+  await v.until(() => at('close').value === '20:00', '밖에서 고친 값이 보인다');
+  assert.deepEqual([at('lead').value, v.text().includes('5시간')], ['5', true], '목록에 없는 시간도 그대로 보인다');
+  await v.type('d:hours|max', '12');
+  await s.hours.save({ ...await s.hours.snapshot(), open: '08:00' }, '2026-12-22');
+  await v.click('영업시간 저장');
+  assert.match(v.say(), /그사이 자료가 바뀌었습니다/);
+  assert.equal((await s.hours.snapshot()).dayLimit, 8, '못 본 값을 덮지 않는다');
+  assert.deepEqual([at('max').value, at('open').value], ['12', '08:00'], '고치던 칸은 두고 나머지는 새 값으로 바뀐다');
+  await v.click('영업시간 저장');
+  assert.deepEqual([(await s.hours.snapshot()).dayLimit, (await s.hours.snapshot()).open], [12, '08:00']);
 });
 
 test('손님과 알고 오신 곳을 한 번에 적고, 기록이 길면 최근 다섯 줄만 보였다가 모두 편다', async t => {
@@ -1824,6 +1938,8 @@ test('정기 견적은 글에 없는 날짜를 회차에서 채우고 다른 주
   await v.type(q + 'text', '1월 11일 오후 4시에 딸기 케이크 1호 3개 부탁해요', true);
   await v.until(() => v.at(q + 'count').value === '3', '손님이 말한 날짜와 시간을 읽는다');
   assert.deepEqual(['date', 'time'].map(k => v.at(q + k).value), ['2027-01-11', '16:00']);
+  await v.type(q + 'text', '1월분은 25일 4시로 부탁드려요', true);
+  await v.until(() => v.at(q + 'date').value === '2027-01-25', '「25일」은 이 달이 아니라 그 회차의 달에서 센다');
   await v.type(q + 'text', '1월 11일이나 12일에 2개 부탁해요', true);
   await v.until(() => v.at(q + 'date').value === '', '날짜가 두 개라 회차 날짜로 대신하지 않는다');
   await v.click(source());

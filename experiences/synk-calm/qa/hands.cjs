@@ -178,6 +178,21 @@ const parts = {
     ok('다른 장면 고르기는 첫 화면으로', await S(pg, () => window.__synkCalmDebug.getView()) === 'home');
     const r = await S(pg, () => { const { stage } = window.__synkCalmDebug; return [stage.bead.x, stage.spot.nowX]; });
     ok('구슬이 첫 자리로 돌아온다', Math.abs(r[0] - r[1]) < 6, r.map(Math.round).join(' '));
+
+    // 작은 휴대폰에서는 눈금이 짧다. 끄는 동안 고른 말이 끝의 말과 겹치지 않는다
+    const small = await open('?mode=reset&view=session', 375, 549, 2, { hasTouch: true, isMobile: true });
+    await small.waitForTimeout(1200);
+    await S(small, () => window.__synkCalmDebug.session.stop()); await small.waitForTimeout(1500);
+    const line = await S(small, () => { const { stage } = window.__synkCalmDebug; return { ...stage.hill, y: stage.bead.y }; });
+    const hits = []; let seen = 0;
+    await small.mouse.move(line.from, line.y); await small.mouse.down();
+    for (let i = 0; i <= 24; i += 1) {
+      await small.mouse.move(line.from + (line.to - line.from) * i / 24, line.y); await small.waitForTimeout(330); // 비켜 주는 말은 0.2초에 걸쳐 사라진다
+      const at = await S(small, () => { const of = (n) => { const r = n.getBoundingClientRect(); return { w: n.textContent, l: r.left, r: r.right, on: Number(getComputedStyle(n).opacity) > 0.05 }; }; return { now: of(document.querySelector('#liftNow')), ends: [...document.querySelectorAll('.lift-end')].map(of) }; });
+      for (const e of at.ends) if (e.on) { seen += 1; if (at.now.l < e.r + 4 && e.l < at.now.r + 4) hits.push(`${at.now.w}/${e.w} ${Math.round(at.now.l)}~${Math.round(at.now.r)} ${Math.round(e.l)}~${Math.round(e.r)}`); }
+    }
+    await small.mouse.up();
+    ok('작은 휴대폰에서 끄는 동안 눈금 밑의 말이 겹치지 않는다', !hits.length && seen > 6, `겹침 ${hits.length} ${hits.slice(0, 2).join(', ')} / 보인 끝의 말 ${seen}`);
   },
 
   async touch({ open, out }) {
@@ -458,9 +473,11 @@ const parts = {
     await S(flat, () => window.__synkCalmDebug.app.sheets.show('records')); await flat.waitForTimeout(700);
     const names = await S(flat, () => Array.from(document.querySelectorAll('.week-name')).map((n) => Math.round(n.getBoundingClientRect().left)));
     ok('기록의 이름 일곱은 그림보다 먼저 제자리에 선다', names.length === 7 && names.every((x, i) => !i || x - names[i - 1] > 24), names.join(' '));
-    await pg.waitForTimeout(2600);
-    const real = await look(pg, 'late-2.png');
-    ok('연결이 돌아오면 구운 그림으로 바뀐다', real[1][2] - real[1][0] > plain[1][2] - plain[1][0] + 12, `${plain[1].join()} → ${real[1].join()}`);
+    // 다시 받는 사이가 8초까지 벌어진다(stage/art.mjs). 여럿이 함께 돌아 늦어진 날에도 다음 차례까지 기다린다
+    const baked = (c) => c[1][2] - c[1][0] > plain[1][2] - plain[1][0] + 12;
+    let real = await look(pg, 'late-2.png');
+    for (const until = Date.now() + 16000; !baked(real) && Date.now() < until;) { await pg.waitForTimeout(600); real = await look(pg, 'late-2.png'); }
+    ok('연결이 돌아오면 구운 그림으로 바뀐다', baked(real), `${plain[1].join()} → ${real[1].join()}`);
   },
 
   // 소리는 귀로 듣는 대신 나가는 소리의 크기를 잰다
@@ -599,6 +616,135 @@ const parts = {
     ok('그대로 시작하면 방금 맞춘 소리로 흐른다', first.join() === 'sleep,1', first.join());
     await S(pg, () => window.__synkCalmDebug.app.goHome()); await pg.clock.runFor(900); await pg.click('#homeMoreBtn'); await pg.clock.runFor(400);
     ok('첫 화면의 더보기에는 기록과 저장한 소리가 있다', await S(pg, () => Array.from(document.querySelectorAll('#homeMenu .menu-item')).filter((n) => n.offsetParent).map((n) => n.textContent.trim()).join()) === '회복 기록,저장한 소리');
+  },
+
+  // 휴대폰에서 겪는 일: 뒤로 가기, 전화가 끊은 소리, 화면이 꺼진 사이에 다 된 시간
+  async phone({ open, out }) {
+    const hand = { isMobile: true, hasTouch: true };
+    const tap = async (pg, sel) => { const r = await pg.locator(sel).boundingBox(); await pg.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); };
+    const jelly = (pg) => pg.touchscreen.tap(210, 470);
+    const now = (pg) => S(pg, () => { const d = window.__synkCalmDebug; return [d.getView(), d.getOpenDrawer() || '-', d.isMenuOpen() ? '메뉴' : '-', d.getState().status, history.state?.calm || 0].join(' '); });
+    const back = async (pg) => { await pg.goBack(); await pg.waitForTimeout(700); };
+    const pg = await open('?mode=reset', 390, 844, 2, hand);
+    await pg.waitForTimeout(700);
+    await tap(pg, '#homeMoreBtn'); await pg.waitForTimeout(500);
+    const menu = await now(pg);
+    await back(pg);
+    ok('뒤로 가면 메뉴만 닫힌다', menu === 'home - 메뉴 idle 1' && await now(pg) === 'home - - idle 0', `${menu} → ${await now(pg)}`);
+    await tap(pg, '#homeMoreBtn'); await pg.waitForTimeout(500); await tap(pg, '#homeMenu [data-open-sheet="records"]'); await pg.waitForTimeout(800);
+    const records = await now(pg);
+    await back(pg);
+    ok('뒤로 가면 기록만 닫힌다', records === 'home records - idle 1' && await now(pg) === 'home - - idle 0', `${records} → ${await now(pg)}`);
+    await tap(pg, '#playBtn'); await pg.waitForTimeout(900);
+    await tap(pg, '#soundBtn'); await pg.waitForTimeout(800);
+    const deep = await now(pg);
+    await back(pg);
+    ok('숨 쉬다 연 소리는 뒤로 가면 닫히고 숨은 이어진다', deep === 'session sound - running 2' && await now(pg) === 'session - - running 1', `${deep} → ${await now(pg)}`);
+    // 닫자마자 다시 여는 손님: 앞에서 되돌리던 것이 새로 연 것을 닫지 않는다
+    await jelly(pg); await pg.waitForTimeout(400); await tap(pg, '#soundBtn'); await pg.waitForTimeout(700);
+    await S(pg, () => { document.querySelector('#soundDrawer .sheet-close').click(); setTimeout(() => document.querySelector('#soundBtn').click(), 1); }); await pg.waitForTimeout(1500);
+    ok('닫자마자 다시 연 시트가 그대로 있다', await now(pg) === 'session sound - running 2', await now(pg));
+    await back(pg); await back(pg);
+    ok('숨 쉬다 뒤로 가면 첫 화면이다', await now(pg) === 'home - - idle 0', await now(pg));
+    await tap(pg, '#playBtn'); await pg.waitForTimeout(700); await S(pg, () => window.__synkCalmDebug.session.stop()); await pg.waitForTimeout(700);
+    const done = await now(pg);
+    await tap(pg, '#doneHomeBtn'); await pg.waitForTimeout(1100);
+    ok('끝 화면에서 단추로 나오면 쌓인 칸도 없어진다', done === 'done - - completed 1' && await now(pg) === 'home - - idle 0', `${done} → ${await now(pg)}`);
+    await pg.goBack(); await pg.waitForTimeout(400);
+    ok('첫 화면에서 뒤로 가면 앱을 나간다', !pg.url().includes('index.html'), pg.url());
+
+    // 사파리에서는 손가락으로 누른 뒤 코드가 옮긴 초점도 :focus-visible이다. 같은 처지를 만들어 단추가 물러나는지 본다
+    const p5 = await open('?mode=reset', 390, 844, 2, hand);
+    const seen5 = () => S(p5, () => ({ ring: Boolean(document.querySelector('.session :focus-visible')), away: document.querySelector('.calm').classList.contains('is-ambient'), bold: Number(getComputedStyle(document.querySelector('#primaryLabel')).fontWeight) }));
+    await p5.waitForTimeout(700); await jelly(p5); await S(p5, () => window.__synkCalmDebug.app.startFocused()); await p5.waitForTimeout(4200);
+    const byHand = await seen5(); await p5.keyboard.press('Shift'); await p5.waitForTimeout(4200); const byKey = await seen5();
+    ok('손가락으로 시작하면 단추가 물러나고, 글쇠를 쓰면 초점이 보이고 단추가 남는다', byHand.ring && byHand.away && byHand.bold < 800 && byKey.ring && !byKey.away && byKey.bold >= 800, `${JSON.stringify(byHand)} ${JSON.stringify(byKey)}`);
+
+    // 다른 앱으로 가면 첫 화면의 미리 듣기는 쉰다. 돌아오면 다시 난다
+    const p4 = await open('?mode=reset', 390, 844, 2, hand);
+    const see = async (on) => { await S(p4, (v) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => !v }); document.dispatchEvent(new Event('visibilitychange')); }, on); await p4.waitForTimeout(500); return S(p4, () => window.__synkCalmDebug.getTelemetry().running); };
+    await p4.waitForTimeout(700); const mute = [await see(false), await see(true)];
+    await tap(p4, '.scenes [data-idx="2"]'); await p4.waitForTimeout(600); const heardAt = await S(p4, () => window.__synkCalmDebug.getTelemetry().running);
+    const gone = await see(false); const again = await see(true);
+    await tap(p4, '#previewToggle'); await p4.waitForTimeout(300); const off = [await see(false), await see(true)];
+    ok('미리 듣기는 다른 앱에 가 있는 동안 쉬고, 끈 소리는 돌아와도 꺼져 있다', !mute.some(Boolean) && heardAt && !gone && again && !off.some(Boolean), `${mute} / ${heardAt} ${gone} ${again} / ${off}`);
+
+    // 잠금 화면의 멈춤, 이어폰, 전화는 창을 그대로 두고 소리 장치만 세운다
+    const p2 = await open('?mode=reset', 390, 844, 2, hand);
+    const audio = () => S(p2, () => window.__synkCalmDebug.getTelemetry().contextState);
+    const outside = async (what) => { await S(p2, (name) => { window.__device ||= window.__synkCalmDebug.soundEngine.getNodes().masterGain.context; return window.__device[name](); }, what); await p2.waitForTimeout(500); };
+    const both = async () => `${await audio()} ${await get(p2, 'status')}`;
+    await p2.waitForTimeout(700); await tap(p2, '.scenes [data-idx="0"]'); await p2.waitForTimeout(500);
+    await outside('suspend'); const mum = await audio(); await jelly(p2); await p2.waitForTimeout(400); const byTap = await audio();
+    await outside('suspend'); await S(p2, () => window.dispatchEvent(new Event('pageshow'))); await p2.waitForTimeout(400);
+    ok('끊긴 미리 듣기는 젤리를 누르거나 앱으로 돌아오면 이어진다', mum === 'suspended' && byTap === 'running' && await audio() === 'running', `${mum} → ${byTap}, ${await audio()}`);
+    await tap(p2, '#playBtn'); await p2.waitForTimeout(4600);
+    const away = await S(p2, () => document.querySelector('.calm').classList.contains('is-ambient'));
+    await outside('suspend'); const cut = await both(); const shown = await S(p2, () => [!document.querySelector('.calm').classList.contains('is-ambient'), document.querySelector('#primaryLabel').textContent]);
+    ok('밖에서 소리를 멈추면 숨도 멈추고, 물러났던 단추가 돌아온다', away && cut === 'suspended paused' && shown[0] && shown[1] === '이어서 듣기', `${cut} ${shown}`);
+    await jelly(p2); await S(p2, () => window.dispatchEvent(new Event('pageshow'))); await p2.waitForTimeout(400); const kept = await both();
+    await outside('resume');
+    ok('밖에서 다시 틀 때까지 멈춰 있다가 숨과 소리가 함께 이어진다', kept === 'suspended paused' && await both() === 'running running', `${kept} → ${await both()}`);
+    await outside('suspend'); await tap(p2, '#primaryActionBtn'); await p2.waitForTimeout(500);
+    ok('밖에서 멈춘 숨을 앱에서 이어 할 수 있다', await both() === 'running running', await both());
+    await tap(p2, '#primaryActionBtn'); await p2.waitForTimeout(700); await jelly(p2); await p2.waitForTimeout(400);
+    ok('손님이 멈춘 소리는 젤리를 눌러도 멈춰 있다', await both() === 'suspended paused', await both());
+    await tap(p2, '#primaryActionBtn'); await p2.waitForTimeout(500); await outside('suspend'); await S(p2, () => window.__synkCalmDebug.session.stop()); await p2.waitForTimeout(2400); // 끝날 때 걸어 둔 재우기가 지나간 뒤에 켜진다
+    await outside('resume'); const roused = await audio(); await p2.waitForTimeout(2300);
+    ok('전화를 받는 사이에 끝낸 숨은 통화가 끝나 장치가 켜져도 도로 잠든다', roused === 'running' && await audio() === 'suspended', `${roused} → ${await audio()}`);
+
+    // 잠금 화면과 미디어 키의 재생 칸. 시간을 안 넘기면 막대와 남은 시간이 비어 보인다
+    const p6 = await open('?mode=reset', 390, 844, 2, { ...hand, init: () => {
+      const real = MediaSession.prototype.setPositionState; window.__panel = null;
+      MediaSession.prototype.setPositionState = function (...a) { window.__panel = a[0] ? [a[0].duration, Math.round(a[0].position), a[0].playbackRate] : null; return real.apply(this, a); };
+    } });
+    const panel = () => S(p6, () => { const m = navigator.mediaSession; return [m.playbackState, m.metadata?.title, m.metadata?.artwork.length, window.__panel?.join('/') ?? '비움'].join(' '); });
+    const picture = () => S(p6, () => navigator.mediaSession.metadata.artwork[0].src);
+    await p6.waitForTimeout(700); await tap(p6, '#playBtn'); await p6.waitForTimeout(2600); const started = await panel(); const firstPicture = await picture();
+    await S(p6, () => { const { session, app } = window.__synkCalmDebug; session.saveCurrentPreset('밤비'); window.__panel = null; app.applyPreset(session.getPresets()[0]); }); await p6.waitForTimeout(300); const anew = await panel();
+    await S(p6, () => { window.__panel = null; }); await p6.waitForTimeout(1200); const steady = await panel(); await p6.waitForTimeout(1400);
+    ok('숨 쉬다 저장한 소리를 고르면 재생 칸도 처음부터 세고, 그 뒤로는 기기가 스스로 센다', anew === 'playing 과열 식히기 2 180/0/1' && steady.endsWith('비움'), `${anew} → ${steady}`);
+    await S(p6, () => { const { session } = window.__synkCalmDebug; session.pause(); session.setDuration(600); }); await p6.waitForTimeout(300); const held = await panel();
+    await S(p6, () => window.__synkCalmDebug.session.stop()); await p6.waitForTimeout(500); const over = await panel();
+    ok('재생 칸에 제목과 그림, 길이와 지난 시간이 맞게 서고 끝나면 비운다', started === 'playing 과열 식히기 2 180/0/1' && /^paused 과열 식히기 2 600\/[23]\/1$/.test(held) && over.startsWith('none') && over.endsWith('비움'), `${started} → ${held} → ${over}`);
+    // 사파리는 지난 시간을 버리므로 남은 시간을 길이로 받는다. 26판은 잠그고 멈추고 이을 때에만, 그 앞 판은 1초마다
+    for (const [name, old] of [['26', false], ['18', true]]) {
+      const p7 = await open('?mode=reset', 390, 844, 2, { ...hand, init: `
+        Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+        if (${old}) delete window.URLPattern;
+        window.__told = []; MediaSession.prototype.setPositionState = function (a) { window.__told.push(a ? [Math.round(a.duration), a.position] : null); };` });
+      const told = () => S(p7, () => { const all = window.__told; window.__told = []; return JSON.stringify(all); });
+      await p7.waitForTimeout(700); await tap(p7, '#playBtn'); await p7.waitForTimeout(400); const first = await told();
+      await p7.waitForTimeout(4200); const quiet = JSON.parse(await told());
+      await S(p7, () => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); }); const locked = JSON.parse(await told()).at(-1);
+      await S(p7, () => window.__synkCalmDebug.session.pause()); const stopped = JSON.parse(await told()).at(-1);
+      const left = 180 - await get(p7, 'elapsedSec'); const near = (v) => v && v[1] === 0 && Math.abs(v[0] - left) <= 1.5;
+      ok(`아이폰 ${name}의 재생 칸은 남은 시간을 길이로 받는다`, first.endsWith('[180,0]]') && (old ? quiet.length >= 3 : !quiet.length) && near(locked) && near(stopped), `${first} ${JSON.stringify(quiet)} ${locked} ${stopped} / ${left.toFixed(1)}`);
+      await p7.close();
+    }
+    const device = () => S(p6, () => window.__synkCalmDebug.getTelemetry().contextState);
+    await p6.waitForTimeout(2300); const asleep = await device(); await tap(p6, '#doneHomeBtn'); await p6.waitForTimeout(700);
+    ok('숨이 끝나면 소리 장치도 잠들고, 첫 화면으로 가면 다시 깬다', asleep === 'suspended' && await device() === 'running', `${asleep} → ${await device()}`);
+    await tap(p6, '#playBtn'); await p6.waitForTimeout(600); const nextPicture = await picture();
+    ok('숨을 새로 시작하면 재생 칸의 그림 이름표도 새것이다(사파리는 이름표가 같으면 앞 숨의 제목과 시간을 그대로 둔다)', nextPicture !== firstPicture && nextPicture.split('#')[0] === firstPicture.split('#')[0], `${firstPicture.split('/').pop()} → ${nextPicture.split('/').pop()}`);
+
+    // 화면이 꺼지면 그림은 멈추고 소리는 이어진다. 시간이 다 되면 그 사이에 끝나야 한다
+    const p3 = await open('?mode=reset', 390, 844, 2, hand);
+    await p3.waitForTimeout(700); await p3.clock.install();
+    await S(p3, () => { const d = window.__synkCalmDebug; d.app.enterSession('reset'); d.session.setDuration(180); }); await p3.clock.runFor(1000);
+    await S(p3, () => {
+      window.requestAnimationFrame = () => 0;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await p3.clock.runFor(5000);
+    const heard = await get(p3, 'elapsedSec'); const bv = await S(p3, () => window.__synkCalmDebug.getTelemetry().breathValue);
+    await p3.clock.runFor(2000);
+    ok('화면이 꺼진 동안에도 소리가 숨을 따라간다', await S(p3, () => window.__synkCalmDebug.getTelemetry().breathValue) !== bv, `${heard?.toFixed?.(1)}초`);
+    await p3.clock.fastForward(172000); await p3.clock.runFor(3000);
+    const end = await S(p3, () => { const d = window.__synkCalmDebug; return [d.getView(), d.getState().status, d.soundEngine.isRunning() ? '소리 남' : '소리 멎음', d.getTelemetry().contextState].join(' '); });
+    ok('화면이 꺼져 있어도 제시간에 끝나고 소리 장치까지 잠든다', end === 'done completed 소리 멎음 suspended', end);
+    await p2.screenshot({ path: out('p-1.png') });
   },
 
   // 보이는 글: 피하기로 한 표현이 없고, 첫 화면에는 전문어가 없다

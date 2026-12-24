@@ -33,6 +33,7 @@ function workbook(sheets) {
 /* 어떤 증빙인가(간편장부의 비고 칸). 세금이 붙는지가 아니라 실제로 받은 자료로 적는다. 통장에만 있는 거래는 비워 둔다 */
 function proof(e) {
   const r = e.raws[0];
+  if (e.part || r?.part) return e.proof ?? r?.proof ?? '';
   if (e.pay) return e.rate ? '원천징수 ' + e.rate : '';
   if (r?.kind === 'io' || r?.kind === 'ii') return r.free ? '계산서' : '세금계산서';
   if (r?.kind === 'cash' || r?.cash) return '현금영수증';
@@ -47,7 +48,7 @@ function simpleBook(entries, year, kinds) {
   for (const e of list) {
     const inn = e.io === 'in', g = net(e, kindAt(kinds, e.date) !== 'normal'), v = e.g - g;
     if (inn) { total.a += g; total.b += v; } else { total.c += g; total.d += v; }
-    rows.push([e.date, inn ? (e.cat === '지원금' ? '지원금' : '매출') : ACCOUNT[e.cat] || e.cat, e.note || e.cat, calledOf(e), inn ? g : null, inn ? v : null, inn ? null : g, inn ? null : v, null, null, proof(e)]);
+    rows.push([e.date, inn ? (e.cat === '지원금' ? '지원금' : '매출') : e.account || ACCOUNT[e.cat] || e.cat, e.note || e.cat, calledOf(e), inn ? g : null, inn ? v : null, inn ? null : g, inn ? null : v, null, null, proof(e)]);
   }
   return workbook([{name: '간편장부', head: 2, widths: [12, 16, 26, 26, 14, 12, 14, 12, 14, 12, 14], bold: [rows.length + 2],
     rows: [['일자', '계정과목', '거래내용', '거래처', '수입 금액', '수입 부가세', '비용 금액', '비용 부가세', '고정자산 증감 금액', '고정자산 증감 부가세', '비고'],

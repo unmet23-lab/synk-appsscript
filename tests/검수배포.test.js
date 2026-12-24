@@ -143,6 +143,10 @@ test('Apps Script: 되돌려 둔 웹앱에는 그 문제를 고친 코드라고 
   await assert.rejects(f.도구.검수반영({ ...f.args, 되돌림풀기: '8' }), /@7로 되돌려 둔 상태라/, '그사이 다른 버전으로 또 되돌린 것은 풀지 않는다');
   assert.equal(f.calls.some(x => x.args.includes('push')), false, '예약이 쓰는 최신 코드도 바꾸지 않는다');
   assert.equal((await f.도구.검수반영({ ...f.args, 되돌림풀기: '@7' })).versionNumber, 11);
+  await assert.rejects(f.도구.검수반영({ ...f.args, 되돌림풀기: '7', description: '#prev:3 되돌림: 급한 고침' }), /「되돌림:」으로 시작하지 않는다/, '새로 낸 판이 되돌려 둔 상태로 읽히지 않는다');
+  const 이미 = await 시나리오(t);
+  await assert.rejects(이미.도구.검수반영({ ...이미.args, 되돌림풀기: '7' }), /되돌려 둔 상태가 아닌데\(@7\)/, '그사이 다른 세션이 고쳐서 낸 것을 못 보고 덮지 않는다');
+  assert.equal(이미.calls.some(x => x.args.includes('push')), false);
   await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림풀기', '7']), /--되돌림풀기는 --push와 함께 쓴다/);
   await assert.rejects(f.도구.main(['--push', '--되돌림풀기']), /값 없음: --되돌림풀기/);
 });

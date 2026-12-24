@@ -56,6 +56,7 @@ test('홈페이지: 화면을 바꾼 가장 새 공개를 골라 그 전에 나�
   assert.deepEqual([표.measured, 표.retiredMeasured], [['/', '/level/', '/shift/old.html'], [{ path: '/gone/', until: '2026-11-30T07:50:51.000Z' }]]);
   // 기준은 준비할 때의 맨 끝 공개다. 그 뒤에 다른 사람이 같은 파일을 고쳤으면 공개 도구가 그 고침을 남기거나 멈춘다
   assert.deepEqual(공개인자(r), ['올리기', '--원본', r.폴더.replace(/\\/g, '/'), '.', '--기준', 끝.slice(0, 10), '--되돌림풀기', 나쁜.slice(0, 10), '--검수없이', `되돌림: ${나쁜.slice(0, 10)} 전에 손님에게 나가 있던 판 ${옛.slice(0, 10)}`]);
+  assert.equal(공개인자({ ...r, 함께: [끝] }).at(-3), 나쁜.slice(0, 10), '함께 돌아가는 공개가 되돌림이어도 대신 풀지 않는다. 공개 도구가 묻는다');
 
   // 새 쪽까지 내리면 그 주소의 방문 기록이 남도록 등록표의 「지난 쪽」으로 옮긴다
   const 모두 = 준비([옛, 나쁜, 끝], { 새파일도: true, 지금: new Date('2026-12-24T00:00:00.000Z') });
@@ -181,11 +182,11 @@ test('홈페이지: 그대로 남아 있는 스타일을 거쳐 부르던 그림
 
 test('홈페이지: 내리려는 새 파일의 이름이 남는 글에 보이면, 주소가 어떻게 풀리는지 따지지 않고 남긴다', (t) => {
   const { 커밋, 준비 } = 저장소(t);
-  const 옛 = 커밋('처음', { 'index.html': '1\n', 'shop/index.html': '1\n' });
-  const 나쁜 = 커밋('그림을 더한다', { 'index.html': '2\n', 'img/banner.webp': '그림', 'img/새 그림+.webp': '그림', 'img/alone.webp': '그림' });
-  const 뒤 = 커밋('가게가 그 그림을 쓴다', { 'shop/index.html': `<base href="/"><img src="img/banner.webp"><img src="img/${encodeURI('새 그림+.webp')}">\n` });
+  const 옛 = 커밋('처음', { 'index.html': '1\n', 'shop/index.html': '1\n', 'draw.js': "img.src = 'img/chart.webp';\n" });
+  const 나쁜 = 커밋('그림을 더한다', { 'index.html': '2\n', 'img/banner.webp': '그림', 'img/새 그림+.webp': '그림', 'img/alone.webp': '그림', 'shop/img/chart.webp': '그림' });
+  const 뒤 = 커밋('가게가 그 그림을 쓴다', { 'shop/index.html': `<base href="/"><img src="img/banner.webp"><img src="img/${encodeURI('새 그림+.webp')}"><script src="/draw.js"></script>\n` });
   const r = 준비([옛, 나쁜, 뒤], { 커밋: 나쁜, 새파일도: true });
-  assert.deepEqual([r.지울, r.남길], [['img/alone.webp'], ['img/banner.webp', 'img/새 그림+.webp']]);
+  assert.deepEqual([r.지울, r.남길], [['img/alone.webp'], ['img/banner.webp', 'img/새 그림+.webp', 'shop/img/chart.webp']], '전부터 있던 스크립트에 적힌 이름도 본다');
 });
 
 test('홈페이지: 내리려는 새 파일을 그 뒤의 공개가 쓰기 시작했으면 남긴다', (t) => {
@@ -278,10 +279,10 @@ test('커밋: 문지기가 합친 것은 그 변경만 통째로 빠지고, 가�
   const 문지기것 = 합친('합침: work', 남, 일), r = 되돌린커밋(root, 문지기것, 문지기것, '되돌림');
   assert.deepEqual(['a.txt', 'b.txt', 'c.txt'].map((p) => git(root, 'show', `${r.커밋}:${p}`)), ['1', '1', '2']);
   const 거꾸로 = 합친("Merge remote-tracking branch 'origin/master' into work", 일, 남);
-  assert.deepEqual(되돌린커밋(root, 거꾸로, 거꾸로, '되돌림'), { 두갈래: [일, 남] });
-  // 제목이 문지기 것과 같아도, 가지 안에서 합친 것이면 master의 본줄기에 없다
+  assert.deepEqual(되돌린커밋(root, 거꾸로, 거꾸로, '되돌림'), { 두갈래: [일, 남], 바깥: null });
+  // 제목이 문지기 것과 같아도, 가지 안에서 합친 것이면 master의 본줄기에 없다. 그것이 어느 커밋으로 들어갔는지를 알려 준다
   const 안쪽 = 합친('합침: master 반영', 일, 남), 바깥 = 합친('합침: work', 남, 안쪽);
-  assert.deepEqual(되돌린커밋(root, 바깥, 안쪽, '되돌림'), { 두갈래: [일, 남] });
+  assert.deepEqual(되돌린커밋(root, 바깥, 안쪽, '되돌림'), { 두갈래: [일, 남], 바깥 });
   assert.deepEqual(['a.txt', 'c.txt'].map((p) => git(root, 'show', `${되돌린커밋(root, 바깥, 바깥, '되돌림').커밋}:${p}`)), ['1', '2']);
   assert.notEqual(처음, 남);
 });

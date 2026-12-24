@@ -441,5 +441,5 @@ export function installRoomScene(core) {
   }
 
   // 다른 조각이 부르는 이름
-  Object.assign(core, { openPaletteFromMain, officeCockpitOf, todayFixAct, opsUsable, wantedPose, layerFor, buildScene });
+  Object.assign(core, { openPaletteFromMain, officeCockpitOf, todayFixAct, opsUsable, moneyStateOf, wantedPose, layerFor, buildScene });
 }

@@ -147,7 +147,7 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     if(!post||typeof post!=='object'||Array.isArray(post))throw fail('게시물 입력을 확인해 주세요.');
     if(post.media!=null&&!Array.isArray(post.media)||post.variants!=null&&!Array.isArray(post.variants))throw fail('미디어와 채널별 게시 목록을 확인해 주세요.');
     const refs=[...(post.media||[])];
-    for(const variant of post.variants||[]){if(!variant||typeof variant!=='object'||Array.isArray(variant)||variant.media!=null&&!Array.isArray(variant.media))throw fail('채널별 미디어 목록을 확인해 주세요.');refs.push(...(variant.media||[]));}
+    for(const variant of post.variants||[]){if(!variant||typeof variant!=='object'||Array.isArray(variant)||variant.media!=null&&!Array.isArray(variant.media))throw fail('채널별 미디어 목록을 확인해 주세요.');refs.push(...(variant.media||[]),...(variant.cover!=null?[variant.cover]:[]));}
     if(refs.some(ref=>!ref||typeof ref!=='object'||Array.isArray(ref)))throw fail('미디어 입력을 확인해 주세요.');
     return refs;
   }
@@ -263,7 +263,7 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
       const actor=current(authorize(),true);if(actor.id!==originalId)throw fail('로그인 상태를 다시 확인해 주세요.',401);
       const liveJob=store.get('socialPublishJobs',job.id),snapshot=liveJob?.snapshot,currentPost=liveJob&&store.get('socialPosts',liveJob.postId);
       if(!snapshot?.post||!snapshot?.variant||!currentPost||snapshot.post.id!==post?.id||liveJob.contentVersion!==job.contentVersion||liveJob.channelId!==target?.id||snapshot.variant.channelId!==target.id)throw fail('승인할 때의 원본이 없어요. 게시물을 다시 저장하고 승인·예약해 주세요.',409);
-      const approved=snapshot.variant.media?.find(media=>(media.assetId||media.id)===id&&media.sha256===ref.sha256&&media.url===ref.url);
+      const approved=[...(snapshot.variant.media||[]),...(snapshot.variant.cover?[snapshot.variant.cover]:[])].find(media=>(media.assetId||media.id)===id&&media.sha256===ref.sha256&&media.url===ref.url);
       if(!approved)throw fail('이 게시 작업에서 승인한 파일을 선택해 주세요.',409);
       const currentChannel=channel(actor,target.id,true),publisher=current({id:liveJob.publisherId});
       if(!canManageOwners(actor,currentChannel)||!canManageOwners(publisher,currentChannel))throw fail('요청자와 발행 담당자의 현재 발행 권한을 확인해 주세요.',403);

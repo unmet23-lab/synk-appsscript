@@ -379,7 +379,7 @@ export function createCompanyServices(runtime, channels, features) {
   const socialFollowups=createSocialFollowups({store,clock,origin,tasks:{options:user=>messenger.taskOptionsForCompanyUser(user.id),create:(user,input)=>messenger.createTaskForCompanyUser(user.id,input),get:(user,input)=>messenger.taskForCompanyUser(user.id,input),find:(user,input)=>messenger.findTaskForCompanyUser(user.id,input)}});
   async function prepareSocialPost(user,row,{authorize=()=>user,signal}={}){
     if(signal?.aborted)throw httpError('요청이 중단됐습니다.',409);
-    const normalized=socialMarketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>v.media||[])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
+    const normalized=socialMarketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>[...(v.media||[]),...(v.cover?[v.cover]:[])])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
     if(assetIds.length)await socialMarketing.prepareMedia(authorize(),assetIds,{authorize,signal});
     if(signal?.aborted)throw httpError('요청이 중단됐습니다.',409);
     return socialMarketing.validatePostInput(authorize(),normalized);
@@ -628,7 +628,7 @@ export function createCompanyServices(runtime, channels, features) {
   const solioBizplanReview=createSolioBizplanReview({store,env:options.solioBizplanEnv??process.env,fetchImpl:options.solioBizplanFetch??globalThis.fetch,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>lifecycle.stopRequested}),
     now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>lifecycle.stopRequested,clientAddress,credits});
-  const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,onSale:options.bookStoreOnSale,clock});
+  const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
   // 끝 알림이 오지 않은 채 기한이 지난 크레딧 심사 표를 끝낸다. 결제 쪽 1분 차례가 바깥 취소 확인까지 마친 뒤 끝으로 부른다(설계 8-10)
   const settleReviews = () => {
     try { const due = solioBizplanReview.settleDue(); if (due.failed) console.warn('[solio-review] settle failed ' + due.failed); } catch { console.warn('[solio-review] settle deferred'); }

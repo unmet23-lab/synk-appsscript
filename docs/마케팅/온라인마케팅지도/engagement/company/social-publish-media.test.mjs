@@ -194,3 +194,13 @@ test('kept bytes are dropped when the grant is removed, expires or the service s
   const reads=k.reads();assert.equal((await k.request(first.url)).response.status,200);assert.equal(k.reads(),reads+1);assert.equal((await k.request(first.url)).response.status,200);assert.equal(k.reads(),reads+1);
   const m=fixture(t,{cacheBytes:0}),never=await m.issue();await m.request(never.url);assert.deepEqual(m.service.stats(),{cachedGrants:0,cachedBytes:0});
 });
+
+test('릴스 표지 그림도 승인본의 파일로만 임시 주소를 받고, 원고가 바뀌면 함께 닫힌다(2026-12-25)',async t=>{
+  const f=fixture(t),jpeg=Buffer.concat([Buffer.from([255,216,255,224]),Buffer.from('approved-cover')]),cover={assetId:'cover-private',id:'cover-private',sha256:digest(jpeg),mimeType:'image/jpeg',byteSize:jpeg.length,type:'image'};
+  await assert.rejects(f.issue(cover),{status:404},'승인본에 없는 그림은 주소를 받지 못한다');
+  const job=f.store.get('socialPublishJobs',f.job.id);f.update('socialPublishJobs',f.job.id,{snapshot:{...job.snapshot,variant:{...job.snapshot.variant,cover}}});f.setBytes(jpeg);f.setMime('image/jpeg');
+  const {url}=await f.issue(cover),{response}=await f.request(url);
+  assert.equal(response.status,200);assert.equal(response.headers['Content-Type'],'image/jpeg');assert.deepEqual(response.body,jpeg);assert.ok(!JSON.stringify(response.headers).includes('cover-private'));
+  const bound=f.store.get('socialPublishJobs',f.job.id);f.update('socialPublishJobs',f.job.id,{snapshot:{...bound.snapshot,variant:{...bound.snapshot.variant,cover:undefined}}});
+  assert.equal((await f.request(url)).response.status,404);
+});
