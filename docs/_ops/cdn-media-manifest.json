@@ -103,6 +103,16 @@
       "verified": 9,
       "cdnVerified": 9,
       "cdnFailed": 0
+    },
+    "solio-faces-20261224": {
+      "count": 10,
+      "totalMB": 16.47,
+      "uploaded": 10,
+      "kept": 0,
+      "verified": 10,
+      "cdnVerified": 10,
+      "cdnFailed": 0,
+      "note": "솔리오 첫 화면과 홈 솔리오 칸을 모루와 노야의 새 얼굴로 바꾼 영상(2026-12-24)"
     }
   },
   "liveMedia": {
@@ -718,6 +728,96 @@
       "bytes": 2296436,
       "sha256": "8d30b16cf05aed376b9d6082c10b1537da46637183bc941cdf9d4c54fe9cf7d9",
       "note": "엔터테인먼트 작품 줄, RIVET EP.05 무음 발췌"
+    },
+    "assets/v13/video/home-office-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/fe91052e254bc8df/home-office-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/fe91052e254bc8df/home-office-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/fe91052e254bc8df/home-office-20261224.mp4",
+      "bytes": 1839481,
+      "sha256": "fe91052e254bc8df4b9726606590b6812675f734340c45ae4c1b2df111382d63",
+      "note": "홈 솔리오 칸 무음 순환(한국어, PC), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/home-office-en-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/45c212de14896e2e/home-office-en-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/45c212de14896e2e/home-office-en-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/45c212de14896e2e/home-office-en-20261224.mp4",
+      "bytes": 1831336,
+      "sha256": "45c212de14896e2e57b2ca74901aec6384a5fcac1ebf4e741c182d2e83798474",
+      "note": "홈 솔리오 칸 무음 순환(영어, PC), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/home-office-en-m-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/2a4f8a44c7a498ab/home-office-en-m-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/2a4f8a44c7a498ab/home-office-en-m-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/2a4f8a44c7a498ab/home-office-en-m-20261224.mp4",
+      "bytes": 681824,
+      "sha256": "2a4f8a44c7a498abb1692689c658b9e1f1647e13462e0cb6bae5d08c185a8f11",
+      "note": "홈 솔리오 칸 무음 순환(영어, 휴대폰), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/home-office-m-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/192adb04a5671ba6/home-office-m-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/192adb04a5671ba6/home-office-m-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/192adb04a5671ba6/home-office-m-20261224.mp4",
+      "bytes": 676583,
+      "sha256": "192adb04a5671ba64a447bfe72072f4de5bcc0968478570f17b15b7809804fd6",
+      "note": "홈 솔리오 칸 무음 순환(한국어, 휴대폰), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/solio-dawn-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/3c47275a10f16ab1/solio-dawn-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/3c47275a10f16ab1/solio-dawn-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/3c47275a10f16ab1/solio-dawn-20261224.mp4",
+      "bytes": 4419474,
+      "sha256": "3c47275a10f16ab17c49d831def067b659d1a3e7b42077694e8abc7d0032df99",
+      "note": "솔리오 첫 화면의 아침(PC), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/solio-dawn-m-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/cda7a8da98adc06c/solio-dawn-m-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/cda7a8da98adc06c/solio-dawn-m-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/cda7a8da98adc06c/solio-dawn-m-20261224.mp4",
+      "bytes": 2871005,
+      "sha256": "cda7a8da98adc06c6c41c3bebc85a3c15b4fdfff1d2b228722a11a465cc1bd37",
+      "note": "솔리오 첫 화면의 아침(휴대폰), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/solio-dawn-s-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/d23a92fd038f9eb6/solio-dawn-s-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/d23a92fd038f9eb6/solio-dawn-s-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/d23a92fd038f9eb6/solio-dawn-s-20261224.mp4",
+      "bytes": 2981789,
+      "sha256": "d23a92fd038f9eb655c5a8e5caa0e1756100601fb81d26adfadde6bb72e50661",
+      "note": "솔리오 첫 화면의 아침(좁은 세로), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/solio-morning-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/0a1b5a460d73aec9/solio-morning-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/0a1b5a460d73aec9/solio-morning-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/0a1b5a460d73aec9/solio-morning-20261224.mp4",
+      "bytes": 803482,
+      "sha256": "0a1b5a460d73aec99c69964a56476b9635bdda87427d6cfb1111a5f62b038bd2",
+      "note": "솔리오 첫 화면의 낮, 되풀이(PC), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/solio-morning-m-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/4b112ae4f15125a4/solio-morning-m-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/4b112ae4f15125a4/solio-morning-m-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/4b112ae4f15125a4/solio-morning-m-20261224.mp4",
+      "bytes": 563897,
+      "sha256": "4b112ae4f15125a412d3286163e46d39f282552630effaa2cbb73e7ac3029e5d",
+      "note": "솔리오 첫 화면의 낮, 되풀이(휴대폰), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/solio-morning-s-20261224.mp4": {
+      "group": "solio-faces-20261224",
+      "object": "site/v1/home/e552cae45ec2cee7/solio-morning-s-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/e552cae45ec2cee7/solio-morning-s-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/e552cae45ec2cee7/solio-morning-s-20261224.mp4",
+      "bytes": 598096,
+      "sha256": "e552cae45ec2cee7da6635e9630432f67f58960c2191c3afde621b08446107d8",
+      "note": "솔리오 첫 화면의 낮, 되풀이(좁은 세로), 모루와 노야의 새 얼굴(2026-12-24)"
     }
   },
   "archivedOrphans": [
