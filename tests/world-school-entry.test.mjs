@@ -441,6 +441,24 @@ test('3초 안에 학교가 서면 안내가 뜨지 않는다', async () => {
   } finally { mock.timers.reset(); }
 });
 
+test('학교가 시작하다 깨졌다고 알리면 기다리지 않고 물러나고, 선 뒤에는 듣지 않는다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), note = topLayer[0].children[1], host = window.SYNKSchoolHost;
+    void host.state();mock.timers.tick(1000);
+    host.fail();
+    assert.equal(await p, false);
+    assert.equal(w.entry.active(), false);
+    mock.timers.tick(60000);
+    assert.ok(!note.textContent && !note.attrs.style, '안내가 뒤늦게 뜨지 않는다');
+    host.fail();
+    const p2 = w.entry.enter();
+    window.SYNKSchoolHost.ready(w.api);window.SYNKSchoolHost.fail();
+    assert.equal(await p2, true);
+    assert.equal(w.entry.active(), true);
+  } finally { mock.timers.reset(); }
+});
+
 test('계속 받는 중이어도 45초면 물러나고, 남의 다리는 지우지 않는다', async () => {
   mock.timers.enable({apis: ['setTimeout']});
   try {
