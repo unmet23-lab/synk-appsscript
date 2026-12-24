@@ -141,6 +141,20 @@ export const POSTS = Object.freeze([
     forYou: 'gksGrade', criteria: { gradePct: 80, of: L('고등학교 전 학년 성적', 'all high school years'), other: L('또는 석차 상위 20% 안, 또는 CGPA 2.64/4.0 이상', 'or the top 20% of your class, or a CGPA of 2.64/4.0 or higher') },
     action: null
   },
+  {
+    id: 'gks-2027-u-university-round2', channel: 'scholarship', status: 'official',
+    title: L('2027 GKS 학부 대학 전형 2차 결과가 나왔어요', 'The 2027 GKS Undergraduate University Track Round 2 results are out'),
+    points: [
+      L('한국 시간 2026년 12월 24일 게시된 Study in Korea 공지의 첫 번째 첨부 명단에서 본인 이름을 찾아 2차 합격 여부를 확인해 주세요. 합격자는 두 번째 첨부 안내문도 꼭 읽어야 해요.', 'Please check whether you passed Round 2 by finding your name in the first attached list of the Study in Korea notice posted on December 24, 2026 Korea time. Successful applicants must also read the second attached guide.'),
+      L('지원한 뒤에 TOPIK 5급이나 6급을 새로 취득했거나 기존 해당 성적을 아직 알리지 않았다면 두 번째 첨부 안내문에서 제출 기한과 방법을 바로 확인해 주세요. 이미 제출한 급수에 변동이 없다면 다시 내지 않아도 돼요.', 'If you newly earned TOPIK Level 5 or Level 6 after applying or have not yet reported an existing score at those levels, please check the submission deadline and method right away in the second attached guide. If the level you already submitted has not changed, you do not need to submit it again.'),
+      L('졸업예정증명서나 임시 졸업증명서로 지원했다면 한국 시간 2026년 12월 31일까지 정식 졸업증명서 또는 졸업장과 최종 성적증명서를 국립국제교육원에 제출해야 해요. 인증과 번역 요건은 첨부 자료에서 확인해 주세요.', 'If you applied with an expected graduation certificate or a temporary graduation certificate, you must submit an official graduation certificate or diploma and your final transcript to NIIED by December 31, 2026 Korea time. Please check the attachment for authentication and translation requirements.')
+    ],
+    note: L('2차 합격은 최종 선발 전 단계이며 최종 결과는 한국 시간 2027년 1월 초에 발표될 예정이에요.', 'Passing Round 2 is a step before final selection, and the final results are scheduled to be announced in early January 2027 Korea time.'),
+    source: { title: L('국립국제교육원 Study in Korea 2027 GKS 학부 대학 전형 2차 결과 공지', 'NIIED Study in Korea 2027 GKS Undergraduate University Track Round 2 Results Notice'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4552&bbsId=BBSMSTR_000000000461&boardSort=3' },
+    checkedAt: '2026-12-24', postedAt: '2026-12-24',
+    dates: [{ id: 'gks-2027-u-university-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 대학 전형 졸업 서류 제출 마감', 'GKS Undergraduate University Track Graduation Document Submission Deadline') }],
+    forYou: null, action: { label: L('결과 공지 보기', 'View Results Notice'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4552&bbsId=BBSMSTR_000000000461&boardSort=3' }
+  },
   // 2026-12-02 자료 회차: Study in Korea 장학금 공지 본문과 첨부 안내문(PDF, 2026-12-02 자)에서 직접 읽었다.
   {
     id: 'gks-2027-u-round2', channel: 'scholarship', status: 'official',
@@ -148,16 +162,16 @@ export const POSTS = Object.freeze([
     points: [
       L('국립국제교육원이 2026년 12월 2일에 2027 GKS 학부 대사관 전형의 2차 선발 결과를 발표했어요. 2차 대상자는 Study in Korea 누리집에 로그인해 마이페이지에서 결과를 확인하세요.',
         'On Dec 2, 2026, NIIED announced the round 2 results for the 2027 GKS undergraduate embassy track. Round 2 candidates should log in to the Study in Korea site and check the result on My Page.'),
-      L('국립국제교육원의 12월 2일 안내에 따르면 3차 대학 심사 기한은 12월 23일 18시였어요. Study in Korea 마이페이지의 결과 공개 예정 시각은 12월 24일 10시예요(모두 한국 시간). 대학에서 따로 보낸 안내도 확인하세요.', 'The December 2 NIIED notice set the university review deadline for December 23 at 18:00 and listed December 24 at 10:00 as the tentative time for results on My Page at Study in Korea (both KST). Check messages from your universities as well.'),
+      L('국립국제교육원 Study in Korea에 2027 GKS 학부 대사관 전형 3차 대학 심사 결과 안내 배너가 게시됐어요. 마이페이지에서 결과를 확인하고 합격자는 “Select University”를 눌러 주세요.', 'A notice banner for the 2027 GKS Undergraduate Embassy Track Round 3 university review results has been posted on NIIED Study in Korea. Please check your result on My Page. If you passed, click “Select University”.'),
       L('3차에 붙으면 12월 29일 18시(한국 시간)까지 마이페이지에서 갈 대학 한 곳을 골라야 해요. 한 곳에만 붙었어도 꼭 골라야 하고, 한 번 확정하면 바꿀 수 없어요. 고른 뒤 상태가 「Selection Completed」로 바뀌었는지 확인하세요. 최종 합격 발표는 2027년 1월 7일 예정이에요.',
         'If you pass round 3, choose one university on My Page by 18:00 KST on Dec 29, even if only one accepted you. The choice cannot be changed once confirmed; check that the status shows "Selection Completed". Final results are planned for Jan 7, 2027.')
     ],
     note: L('졸업예정 증명서나 임시 졸업증명서로 지원했다면 정식 졸업증명서(또는 졸업장)와 최종 성적증명서를 12월 31일까지 국립국제교육원에 내야 해요. 서류는 아포스티유나 영사 확인을 받아야 하고, 한국어나 영어가 아니면 인증 번역문을 붙여요. 기한까지 내지 않으면 탈락하거나 장학금이 취소될 수 있어요. 지원한 뒤 TOPIK 5급이나 6급을 땄거나, 유효한 5 · 6급이 이미 있는데 알리지 않았다면 12월 24일까지 성적증명서를 이메일로 내세요. 유효한 5 · 6급이면 한국어연수 1년을 면제받고 2027년 3월에 바로 학위 과정을 시작해요. 제109회 PBT와 제16회 IBT 성적까지 인정돼요. 졸업 서류를 보낼 우편 주소와 성적증명서를 보낼 이메일 주소는 공지에 첨부된 안내문에 있어요.',
       'If you applied with an expected or provisional graduation certificate, send your official graduation certificate (or diploma) and final transcript to NIIED by Dec 31, apostilled or consular-confirmed, with a certified translation if not in Korean or English. Missing the deadline may lead to disqualification or cancellation. If you have a valid TOPIK level 5 or 6 not yet reported, email the certificate by Dec 24 to skip the one-year Korean program and start your degree in March 2027. Scores up to PBT round 109 and IBT round 16 count. The mailing and email addresses are in the attached notice.'),
     source: { title: L('Study in Korea 장학금 공지 「[Embassy Track-2nd Round Result] 2027 GKS Undergraduate Degree Program」(2026-12-02)', 'Study in Korea scholarship notice: [Embassy Track-2nd Round Result] 2027 GKS Undergraduate Degree Program (2026-12-02)'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4546&bbsId=BBSMSTR_000000000461&boardSort=3' },
-    checkedAt: '2026-12-22', postedAt: '2026-12-02',
+    checkedAt: '2026-12-24', postedAt: '2026-12-02',
     dates: [
-      { id: 'gks-2027-u-round3-result', kind: 'result', start: '2026-12-24', label: L('GKS 학부 3차(대학 심사) 결과 발표(예정)', 'GKS undergraduate round 3 (university) results (planned)') },
+      { id: 'gks-2027-u-round3-result', kind: 'result', start: '2026-12-24', label: L('GKS 학부 대사관 전형 3차 결과 확인', 'GKS Undergraduate Embassy Track Round 3 Result Check') },
       { id: 'gks-2027-u-topik-cert', kind: 'deadline', start: '2026-12-24', label: L('GKS 학부 TOPIK 5 · 6급 성적증명서 제출 마감', 'GKS undergraduate TOPIK level 5–6 certificate deadline') },
       { id: 'gks-2027-u-univ-choice', kind: 'deadline', start: '2026-12-29', label: L('GKS 학부 최종 대학 고르기 마감', 'GKS undergraduate final university choice deadline') },
       { id: 'gks-2027-u-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 정식 졸업증명서 제출 마감', 'GKS undergraduate official graduation certificate deadline') }
