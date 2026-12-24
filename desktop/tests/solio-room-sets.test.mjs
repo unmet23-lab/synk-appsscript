@@ -52,7 +52,8 @@ test('저장: 한 벌이나 하나만 고르고, 다시 켜도 남고, 다른 �
   assert.equal(disk(prefs).prefsChosenAt, null, '방을 고른 것이 보고 방식과 실행 권한을 고른 것으로 남지 않는다');
   assert.equal(await prefs.executionPolicy({ ...YUHO, sessionGeneration: 1 }), null);
   assert.deepEqual(await prefs.update({ room: 'bakery', wear: 'bakery' }), { ok: false, code: 'LOCKED' });
-  assert.deepEqual(await prefs.update({ room: 'walnut', wear: 'bakery' }), { ok: false, code: 'LOCKED' }, '하나라도 잠겼으면 아무것도 바꾸지 않는다');
+  assert.deepEqual(await prefs.update({ room: 'oak', wear: 'bakery' }), { ok: false, code: 'LOCKED' });
+  assert.deepEqual(await now(prefs), ['walnut', 'oak'], '하나라도 잠겼으면 아무것도 바꾸지 않는다');
   for (const bad of [{ room: 'spring' }, { wear: null }, { room: ['walnut'] }]) assert.deepEqual(await prefs.update(bad), { ok: false, code: 'VALUE' }, JSON.stringify(bad));
   assert.deepEqual(await now(prefs), ['walnut', 'oak']);
   a.as(OTHER);
@@ -133,6 +134,32 @@ test('화면: 늦은 답이 새로 고른 것을 덮지 않고, 로그인이 끝
   assert.deepEqual([sets.room, sets.wear, sets.rooms.length], ['oak', 'oak', 0]);
   const none = createRoomSets({});
   assert.deepEqual([none.room, await none.pick('walnut')], ['oak', { ok: false, code: 'NOT_AVAILABLE' }]);
+});
+
+test('화면: 저장됐다는 알림이 답보다 먼저 와도 고르기가 끝나면 새 방이고, 고르는 사이에 회원이 바뀌면 앞 회원의 방이 남지 않는다', async () => {
+  let member = 'a', listen = null, release = null, reads = 0;
+  const saved = { a: { room: 'oak', wear: 'oak', rooms }, b: { room: 'oak', wear: 'walnut', rooms } };
+  const api = {
+    snapshot: async () => { reads++; return !member ? { ok: false, code: 'SIGN_IN_REQUIRED' } : member === 'broken' ? { ok: false, code: 'STORAGE' } : { ok: true, preferences: saved[member] }; },
+    update: patch => new Promise(resolve => { release = res => resolve(res || { ok: true, preferences: saved.a = { ...saved.a, ...patch } }); }),
+    onChanged: fn => { listen = fn; return () => {}; },
+  };
+  const sets = createRoomSets({ api });
+  await tick();
+  let done = sets.pick('walnut');
+  member = 'broken'; listen(); await tick();                  // 알림이 먼저 왔고 그때의 읽기는 실패했다
+  release();
+  assert.deepEqual([await done, sets.room], [{ ok: true, code: null }, 'walnut']);
+  member = 'a'; done = sets.pick('oak');
+  member = 'b'; listen(); await tick();                        // 고르는 사이에 다른 회원이 들어왔다
+  assert.deepEqual([sets.room, sets.wear], ['walnut', 'walnut'], '끝나기 전에는 그대로다');
+  release({ ok: false, code: 'AUTH_CHANGED' });
+  assert.deepEqual([await done, sets.room, sets.wear], [{ ok: false, code: 'AUTH_CHANGED' }, 'oak', 'walnut']);
+  done = sets.pick('walnut'); member = null; release({ ok: false, code: 'SIGN_IN_REQUIRED' }); await done;
+  assert.deepEqual([sets.room, sets.wear, sets.rooms.length], ['oak', 'oak', 0], '로그아웃한 뒤 고르면 기본 방이다');
+  member = 'a'; const before = reads, one = sets.pick('oak'), first = release, two = sets.pick('walnut'), second = release;
+  second(); await tick(); first({ ok: false, code: 'STORAGE' });
+  assert.deepEqual([(await one).ok, (await two).ok, sets.room, reads - before], [false, true, 'walnut', 1], '늦게 끝난 앞 고르기가 뒤 고르기를 되돌리지 않는다');
 });
 
 test('그림 이름: 기본 옷에는 이름을 붙이지 않고, 이상한 이름은 기본 방으로 읽는다', () => {
