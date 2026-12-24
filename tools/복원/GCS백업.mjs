@@ -27,7 +27,8 @@
  * 기본 원본(--원본이 없을 때만 · 없는 폴더만 조용히 건너뛰고 권한 · I/O 오류는 거절로 센다. 명시 --원본은 없어도 거절). 암호묶음.py가 조각을 만드는 임시 자리와 G:(unmet23 드라이브 데스크톱) 사본이다.
  *   D:/SYNK_복원대기 · %LOCALAPPDATA%/Temp/SYNK_복원대기 · G:/내 드라이브/SYNK_복원  → 객체 <접두사>/SYNK_복원/<묶음>/<조각>
  *   ~/Documents/SYNK_원본창고/상태                                                 → 객체 <접두사>/원본창고상태/...
- *   같은 조각이 임시 자리와 G:에 함께 있으면 같은 객체 이름이 되어 한 번만 올린다(크기와 머리 keyId · iv까지 같아야 같은 조각으로 친다).
+ *   G:가 붙어 있으면 임시 자리는 보지 않는다. 조각은 G:에 먼저 복사된 뒤 회차 도중에도 임시 자리에서 치워지고, 거기에는 77yuhbs에만 가는 묶음도 섞여 있다.
+ *   두 원본에 같은 조각이 함께 있으면 같은 객체 이름이 되어 한 번만 올린다(크기와 머리 keyId · iv까지 같아야 같은 조각으로 친다).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,12 +54,12 @@ export const 기본접두사 = 'pc-vault';
 export const 기본최대MB = 4096; // 4 GiB — 실제 암호 조각(2.6~3.57GB)을 빠뜨리지 않는다
 export { 스키마 };
 
-/** 기본 원본 목록 [{ 경로, 이름표, 선택: true }] — 선택 원본은 폴더가 없으면(ENOENT) 조용히 건너뛴다. */
+/** 기본 원본 목록 [{ 경로, 이름표, 선택: true, 임시? }] — 선택 원본은 폴더가 없으면(ENOENT) 조용히 건너뛰고, 임시 원본은 같은 이름표의 다른 원본이 없을 때만 본다. */
 export function 기본원본({ home = os.homedir(), env = process.env } = {}) {
   const 로컬 = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
   return [
-    { 경로: 'D:/SYNK_복원대기', 이름표: 'SYNK_복원', 선택: true },
-    { 경로: path.join(로컬, 'Temp', 'SYNK_복원대기'), 이름표: 'SYNK_복원', 선택: true },
+    { 경로: 'D:/SYNK_복원대기', 이름표: 'SYNK_복원', 선택: true, 임시: true },
+    { 경로: path.join(로컬, 'Temp', 'SYNK_복원대기'), 이름표: 'SYNK_복원', 선택: true, 임시: true },
     { 경로: 'G:/내 드라이브/SYNK_복원', 이름표: 'SYNK_복원', 선택: true },
     { 경로: path.join(home, 'Documents', 'SYNK_원본창고', '상태'), 이름표: '원본창고상태', 선택: true },
   ];
@@ -253,7 +254,9 @@ export function 수집({ 원본들, 접두사 = 기본접두사, 최대바이트
     if (!머리들.has(항목.객체)) 머리들.set(항목.객체, 암호문검사(항목.경로));
     return 머리들.get(항목.객체);
   };
-  for (const { 경로: 뿌리, 이름표, 선택 = false } of 원본들) {
+  const 붙은이름표 = new Set(원본들.filter((x) => !x.임시 && fs.existsSync(x.경로)).map((x) => x.이름표));
+  for (const { 경로: 뿌리, 이름표, 선택 = false, 임시 = false } of 원본들) {
+    if (임시 && 붙은이름표.has(이름표)) continue;
     let st;
     try { st = fs.statSync(뿌리); } catch (e) {
       if (e.code === 'ENOENT' && 선택 === true) continue;
@@ -294,7 +297,7 @@ export function 수집({ 원본들, 접두사 = 기본접두사, 최대바이트
         }
         let 같은바이트;
         try { 같은바이트 = 동기md5(앞.경로) === 동기md5(p); } catch (e) { 거절.push({ 경로: p, 까닭: `겹친 파일을 대조하지 못했다(${e.code || e.message})` }); continue; }
-        if (같은바이트) { 중복++; (앞.사본 ||= []).push(p); continue; }
+        if (같은바이트) { 중복++; continue; }
         거절.push({ 경로: p, 까닭: `같은 객체 이름(${객체})에 크기 · keyId · iv는 같지만 바이트 md5가 다른 파일이 있다(${앞.경로})` });
         continue;
       }
@@ -606,9 +609,6 @@ export async function 백업실행({ gcs, 원본들, 접두사 = 기본접두사
   }
 }
 
-/** 임시 자리의 조각은 두 드라이브에 올라간 것이 확인되면 회차 도중에도 치워진다. 그때는 수집이 같은 바이트로 확인해 둔 사본을 읽는다(12-25). */
-const 있는자리 = (h) => [h.경로, ...(h.사본 || [])].find((p) => fs.existsSync(p)) || h.경로;
-
 async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리보기, 영수증경로, 캐시파일, 지금, 기록 }) {
   const 시작시각 = 지금().toISOString(); // 버킷 확인 · 목록 · md5 계산보다 먼저 찍는다(앞 단계도 회차 시간이다)
   await 버킷보안확인(gcs);
@@ -627,7 +627,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   for (const h of 모음.후보) {
     if (h.이미확인됨) { 영수증.skipped++; continue; } // 지난 회차에 검사 · 업로드를 마친 같은 파일(열지 않는다)
     try {
-      const md5 = await 캐시.얻기(있는자리(h));
+      const md5 = await 캐시.얻기(h.경로);
       const 있음 = 원격.get(h.객체);
       if (있음 && 있음.md5Hash === md5) { 영수증.skipped++; continue; }
       계획.push({ ...h, md5 });
@@ -644,10 +644,9 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   }
   for (const p of 계획) {
     try {
-      const 자리 = 있는자리(p);
-      const 다시 = 암호문검사(자리); // 올리기 직전에 한 번 더(사이에 바뀌었을 수 있다)
+      const 다시 = 암호문검사(p.경로); // 올리기 직전에 한 번 더(사이에 바뀌었을 수 있다)
       if (!다시.ok || 다시.크기 !== p.크기) throw new Error(`올리기 직전 검사 실패(${다시.까닭 || '크기 바뀜'})`);
-      const 답 = await gcs.올리기(자리, p.객체, p.크기, p.md5);
+      const 답 = await gcs.올리기(p.경로, p.객체, p.크기, p.md5);
       if (답?.md5Hash !== p.md5) throw new Error(`md5 불일치(로컬 ${p.md5} · GCS ${답?.md5Hash})`);
       if (답?.size !== undefined && Number(답.size) !== p.크기) throw new Error(`크기 불일치(로컬 ${p.크기} · GCS ${답.size})`);
       영수증.uploaded++;

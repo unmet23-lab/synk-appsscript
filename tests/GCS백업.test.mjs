@@ -169,43 +169,27 @@ test('백업실행: 새것만 올리고, 같은 md5는 건너뛰고, 영수증�
   assert.equal(r2.uploaded, 0); assert.equal(r2.skipped, 2); assert.equal(gcs.올린것.length, 1);
 });
 
-test('백업실행: 회차 도중 임시 자리에서 치워진 조각은 같은 바이트의 G: 사본을 읽어 올리고, 사본이 없으면 실패로 센다', async () => {
-  // 12-25 04:51 열쇠 조각이 두 드라이브에 올라간 것이 확인돼 임시 자리에서 치워지자, G:에 같은 조각이 있는데도 회차가 실패로 적혔다.
+test('백업실행: G:가 붙어 있으면 회차 도중 치워지는 임시 자리는 보지 않고, G:가 없을 때만 본다', async () => {
+  // 12-25에 두 번 실패했다. 04:51에는 G:에도 있는 열쇠 조각이, 07:05에는 77yuhbs에만 가는 대화기록 조각이 임시 자리에서 치워지자 회차가 실패로 적혔다.
   const 뿌리 = path.join(임시, '치워짐'), D = path.join(뿌리, 'D'), Gd = path.join(뿌리, 'G');
-  const 원본들 = [{ 경로: D, 이름표: 'SYNK_복원' }, { 경로: Gd, 이름표: 'SYNK_복원' }];
-  const 조각 = async (이름, 사본 = true) => {
-    const p = await 암호문(path.join(D, '열쇠', 이름));
-    if (사본) { fs.mkdirSync(path.join(Gd, '열쇠'), { recursive: true }); fs.copyFileSync(p, path.join(Gd, '열쇠', 이름)); }
-    return p;
+  const 원본들 = [{ 경로: D, 이름표: 'SYNK_복원', 선택: true, 임시: true }, { 경로: Gd, 이름표: 'SYNK_복원', 선택: true }];
+  const 조각들 = [];
+  for (const x of ['열쇠/a.tar.zst.enc', '대화기록/b.tar.zst.enc', '작업방식/작업방식-최신.zip.enc']) 조각들.push(await 암호문(path.join(D, x)));
+  const 회차 = async (gcs) => {
+    const r = await G.백업실행({ gcs, 원본들, 영수증경로: path.join(뿌리, '영수증', 'latest.json') });
+    return [r.ok, r.errors, gcs.올린것.map((x) => x.replace('pc-vault/SYNK_복원/', '')).sort()];
   };
-  const 회차 = async (gcs, 이름) => G.백업실행({ gcs, 원본들, 영수증경로: path.join(뿌리, 이름, 'latest.json') });
+  assert.deepEqual(await 회차(가짜GCS()), [true, [], ['대화기록/b.tar.zst.enc', '열쇠/a.tar.zst.enc', '작업방식/작업방식-최신.zip.enc']], 'G:가 없으면 임시 자리를 본다');
 
-  // 목록을 만든 뒤, 읽기 전에 치워진다(목록은 한 번에 만들어지고 첫 md5를 기다리는 사이에 지운다)
-  await 조각('a.tar.zst.enc');
-  const b = await 조각('b.tar.zst.enc'), b값 = md5(b);
-  const 읽기전 = 가짜GCS(), 목록 = 읽기전.목록;
-  읽기전.목록 = async () => { setImmediate(() => fs.rmSync(b)); return 목록(); };
-  const r1 = await 회차(읽기전, '영수증1');
-  assert.equal(fs.existsSync(b), false);
-  assert.deepEqual([r1.ok, r1.uploaded, r1.failed, r1.duplicates, r1.errors], [true, 2, 0, 2, []]);
-  assert.equal((await 읽기전.목록객체()).get('pc-vault/SYNK_복원/열쇠/b.tar.zst.enc').md5Hash, b값);
-
-  // 읽은 뒤, 올리기 전에 치워진다
-  await 조각('c.tar.zst.enc');
-  const d = await 조각('d.tar.zst.enc');
-  const 올리기전 = 가짜GCS({ 원격: await 읽기전.목록객체() }), 올리기 = 올리기전.올리기;
-  올리기전.올리기 = async (...인자) => { const 답 = await 올리기.apply(올리기전, 인자); fs.rmSync(d, { force: true }); return 답; };
-  const r2 = await 회차(올리기전, '영수증2');
-  assert.deepEqual([r2.ok, r2.uploaded, r2.skipped, r2.failed], [true, 2, 2, 0]);
-
-  // 다른 자리에 사본이 없으면 전처럼 실패로 남긴다(조용히 빠뜨리지 않는다)
-  await 조각('e.tar.zst.enc');
-  const f = await 조각('f.tar.zst.enc', false);
-  const 홀로 = 가짜GCS({ 원격: await 읽기전.목록객체() }), 홀로목록 = 홀로.목록;
-  홀로.목록 = async () => { setImmediate(() => fs.rmSync(f)); return 홀로목록(); };
-  const r3 = await 회차(홀로, '영수증3');
-  assert.deepEqual([r3.ok, r3.uploaded, r3.failed], [false, 1, 1]);
-  assert.match(r3.errors[0], /ENOENT/);
+  fs.mkdirSync(path.join(Gd, '열쇠'), { recursive: true });
+  fs.copyFileSync(조각들[0], path.join(Gd, '열쇠', 'a.tar.zst.enc'));
+  쓰기(path.join(Gd, '작업방식', '작업방식-최신.zip'), 'zip');
+  // 목록은 한 번에 만들어지므로, setImmediate로 건 일은 목록을 만든 뒤 첫 md5를 기다리는 사이에 일어난다
+  const 붙었을때 = 가짜GCS(), 목록 = 붙었을때.목록;
+  붙었을때.목록 = async () => { setImmediate(() => 조각들.forEach((p) => fs.rmSync(p))); return 목록(); };
+  assert.deepEqual(await 회차(붙었을때), [true, [], ['열쇠/a.tar.zst.enc']]);
+  assert.ok(조각들.every((p) => !fs.existsSync(p)), '회차 도중에 치워졌다');
+  assert.deepEqual(G.기본원본().map((x) => [x.이름표, x.임시 === true]), [['SYNK_복원', true], ['SYNK_복원', true], ['SYNK_복원', false], ['원본창고상태', false]]);
 });
 
 test('백업실행: GCS md5가 다르면 실패로 센다', async () => {
