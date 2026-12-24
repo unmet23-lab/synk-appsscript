@@ -94,7 +94,7 @@ const 그림 = (이름) => h('span', { 'aria-hidden': 'true' }, 이름);
 const 더하기이름 = '입력 메뉴를 열고 도구 및 업로드 유형을 선택합니다';
 /**
  * 답 = 답 요소의 자식들(h로 지은 것). 답늦음 = 보낸 뒤 몇 번째 기다림에서 답이 끝나나(Infinity면 멈춤 단추만 뜬 채 멈춘 창). 대화들 = [{ id, 제목, 물음, 답 }](사이드바).
- * 이름바꿈 = { 입력창, 더하기 }를 주면 그 자리 이름이 또 바뀐 화면이다(다음 개편 흉내). 중지숨김 = 생각하는 동안 멈춤 단추가 안 보이는 화면.
+ * 이름바꿈 = { 입력창, 더하기 }를 주면 그 자리 이름이 또 바뀐 화면이고(다음 개편 흉내), 올리기 = [글, 이름]은 올리기 메뉴 항목의 이름이다(12-24에 「파일」로 바뀜). 중지숨김 = 생각하는 동안 멈춤 단추가 안 보이는 화면.
  */
 function 새화면({ u = 9, 계정 = 'acct', 답 = [h('p', {}, '답')], 답늦음 = 4, 대화들 = [], 이름바꿈 = {}, 모델 = '카본', 수준 = '낮음', 중지숨김 = false } = {}) {
   const 화 = { 주소: 'about:blank', 누름: [], 모델, 수준, 올린것: [], 보낸글: '', 보낸뒤: -1, 닫힘: false, 고르기: null, 마지막초점: null, 전체: false, 이동: [] };
@@ -115,7 +115,7 @@ function 새화면({ u = 9, 계정 = 'acct', 답 = [h('p', {}, '답')], 답늦�
   const 더하기메뉴 = () => {
     메뉴닫기();
     메뉴칸.붙임(h('div', { role: 'menu' },
-      항목([h('div', {}, 그림('attach_file'), h('span', {}, '파일 업로드'))], { 'aria-label': 'Upload files. Documents, data, code files' }, () => { 메뉴닫기(); if (화.고르기) 화.고르기(); }),
+      항목([h('div', {}, 그림('attach_file'), h('span', {}, (이름바꿈.올리기 || ['파일 업로드'])[0]))], { 'aria-label': (이름바꿈.올리기 || [])[1] || 'Upload files. Documents, data, code files' }, () => { 메뉴닫기(); if (화.고르기) 화.고르기(); }),
       항목([h('div', {}, 그림('drive'), h('span', {}, 'Drive에서 파일 추가'))], { 'aria-label': 'Drive에서 파일 추가. Sheets, Docs, Slides' }),
       항목([h('div', {}, 그림('more_horiz'), h('span', {}, '업로드 더보기'), 그림('keyboard_arrow_right'))], { 'aria-haspopup': 'menu' }),
       항목([h('div', {}, 그림('image_create'), h('span', {}, '이미지 생성하기'))], { role: 'menuitemcheckbox' }),

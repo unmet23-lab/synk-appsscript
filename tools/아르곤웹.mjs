@@ -54,13 +54,14 @@ const docNames = files.filter((f) => kind(f) === "글").map((f) => base(f).repla
 const 입력창자리 = 'loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]';
 const 더하기자리 = 'loc=css:button[aria-label="업로드 및 도구"], button[aria-label^="입력 메뉴를 열고"]';
 // page.evaluate에서 실행한다. Gemini는 닫힌 메뉴와 현재 열린 메뉴를 동시에 DOM에 둔다.
+// 12-24 오후부터 계정마다 「파일 업로드. 문서, 데이터, 코드 파일」이 「파일. 문서, 데이터, 코드 파일」로 바뀌었다 — 본 적 있는 두 이름만 받는다.
 const 업로드항목표시 = () => {
   document.querySelectorAll('[data-synk="upl"]').forEach(e => e.removeAttribute("data-synk"));
   const 후보 = new Set();
   for (const e of document.querySelectorAll("[role=menu] *")) {
     const 이름 = (e.getAttribute("aria-label") || "").trim();
     const 글일치 = e.childElementCount === 0 && (e.innerText || "").trim() === "파일 업로드";
-    if (!/^파일 업로드(?:\.|$)/.test(이름) && !글일치) continue;
+    if (!/^파일(?: 업로드)?\.|^파일 업로드$/.test(이름) && !글일치) continue;
     const 항목 = e.closest('[role="menuitem"],button') || e;
     if (항목.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],:disabled')) continue;
     if (항목.getClientRects().length && getComputedStyle(항목).visibility === "visible") 후보.add(항목);

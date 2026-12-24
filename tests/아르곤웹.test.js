@@ -426,6 +426,12 @@ test('업로드 메뉴 — 숨은 첫 메뉴와 Drive 대신 보이는 로컬 �
   assert.equal(실행([옛글]),true);
   assert.equal(실행([파일,글,옛글]),false);
   assert.equal(파일.표식 || 옛글.표식,false);
+  // 12-24 오후부터 계정마다 「파일. …」로 바뀐 이름도 같은 항목이다. 이름이 「파일」로 시작할 뿐인 다른 항목은 고르지 않는다
+  const 새파일 = 항목('파일. 문서, 데이터, 코드 파일','');
+  const 새글 = 항목('', '파일', true, 새파일);
+  assert.equal(실행([새파일,새글,드라이브]),true);
+  assert.deepEqual([새파일,새글,드라이브].map(e => e.표식),[true,false,false]);
+  assert.equal(실행([항목('파일 추가. Drive',''),항목('파일',''),항목('','파일'),드라이브]),false);
 });
 
 // 11-08 사이드바 찾기가 들어오며 「읽기는 주소를 옮기지 않는다」는 「이미 열린 탭은 옮기지 않는다 — 사이드바 찾기는 제 빈 탭만 옮긴다」로 좁혔다.
@@ -2133,6 +2139,16 @@ test('새 화면(12-16) 보내기 — 「+」 메뉴로 사진 · 글 · 영상�
   assert.ok(steps.some((x) => x.step === 'done'));
   assert.equal(fs.existsSync(웹.표시경로(job.out)), false, '받으면 보냄 표시를 지운다');
   assert.equal(화면.화.닫힘, true);
+});
+
+test('새 화면(12-24) 올리기 — 메뉴 이름이 「파일」로 바뀐 계정에서도 글 파일을 올리고 답을 받는다', async () => {
+  const dir = 임시();
+  const 화면 = 새화면({ 답: 새화면답(), 이름바꿈: { 올리기: ['파일', '파일. 문서, 데이터, 코드 파일'] } });
+  const job = 웹.작업만들기({ files: [쓰기(dir, '자료.txt')], prompt: '첨부를 보고 답한다.', out: '답.md' }, dir, '새이름');
+  const { steps, 오류 } = await 새화면돌리기(화면, job, '보내기');
+  assert.equal(오류, null, 오류 && 오류.message);
+  assert.equal(steps.find((x) => x.step === 'uploaded').글, 1);
+  assert.match(fs.readFileSync(job.out, 'utf8'), /첫 문장입니다/);
 });
 
 test('새 화면(12-17) 답 상태 — 생각하는 동안의 「생각하는 중…」은 멈춤 단추가 안 보여도 답이 아니고, 끝났는데 글이 없으면 2분 만에 빈 답으로 끝낸다', async () => {
