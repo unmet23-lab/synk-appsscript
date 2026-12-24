@@ -62,7 +62,7 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
 // ---------------------------------------------------------------- 크롬에서
 const JOBS = [
   ['hands', 'keys', 'sound'], ['hands', 'done', 'touch', 'reduce'], ['hands', 'notch', 'idle', 'slip'], ['hands', 'end', 'flat'], ['hands', 'broken', 'lost', 'late'],
-  ['hands', 'listen', 'guide'], ['hands', 'more', 'records', 'words'], ['ridge-words'],
+  ['hands', 'listen', 'guide'], ['hands', 'more', 'records', 'words'], ['hands', 'phone'], ['ridge-words'],
   ...(quick ? [] : [['layout', 'a'], ['layout', 'b'], ['layout', 'c'], ['layout', 'd'], ['contrast', 'pc'], ['contrast', 'm']]),
 ];
 const run = (args) => new Promise((done) => {

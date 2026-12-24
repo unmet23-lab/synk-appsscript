@@ -93,8 +93,8 @@ const soon=clock=>{const [h,m]=clock.split(':').map(Number),t=h*60+m+10;return t
 const spoken=(text,today,clock='24:00')=>text.replace(HEAD,(line,dash,y,m,d,next)=>dash||next&&dayText(y,m,d)<=today?'':line)
   .replace(/^[ \t]*\[[^\]\n]{1,40}\][ \t]*\[(?:오전|오후)\s*\d{1,2}:\d{2}\][ \t]*/gm,'')
   .replace(SENT,(line,y,m,d,half,h,min)=>dayText(y,m,d)+' '+two(h%12+(half==='오후'?12:0))+':'+min<=today+' '+soon(clock)?'':line);
-// 문자나 톡톡은 시각만 적힌 줄이 따라온다. 손님이 적은 시각일 수도 있어, 바꿔 달라는 글에서는 넣지 않고 읽지 못했다고 알린다
-const STAMP=/^[ \t]*(?:오전|오후)\s*\d{1,2}:\d{2}[ \t]*$/gm,unstamped=text=>text.replace(STAMP,'').trim()?text.replace(STAMP,''):text;
+// 문자나 톡톡은 시각만 적힌 줄이 따라온다. 하루가 지나면 「어제 오후 9:12」로 바뀐다. 손님이 적은 시각일 수도 있어, 바꿔 달라는 글에서는 넣지 않고 읽지 못했다고 알린다
+const STAMP=/^[ \t]*(?:(?:어제|그제|그저께)\s*)?(?:오전|오후)\s*\d{1,2}:\d{2}[ \t]*$/gm,unstamped=text=>text.replace(STAMP,'').trim()?text.replace(STAMP,''):text;
 
 // 품목 이름은 띄어쓰기와 상관없이 찾는다. 이름 뒤에 다른 말이 붙어 있으면(편집본) 그 품목이 아니다
 function named(kind,name,extra){

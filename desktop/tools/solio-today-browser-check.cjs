@@ -402,6 +402,12 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const { w, ok, v } = await day('done');
     check('today a finished day says so, names the next check and shows the checks that are fine', ok && v.head.join(' ') === '오늘 할 일은 다 끝났습니다.' && /다시 점검하고/.test(v.sub) && v.rows.length === 0 && v.sel === 'fine' && v.detail?.kind === 'fine' && v.yellow.length === 1 && v.yellow[0] === 'sweep', v);
     await shots(w, 'done');
+    // 이런 날 점검을 누르면 오른쪽 칸에 단계 목록이 선다. 금방 지나가므로 선 순간마다 이름의 자리를 적어 두고, 끝난 단계도 체크와 이름이 줄 맨 앞에 서는지 본다
+    await w.js(`(()=>{const host=document.querySelector('${ROOT}');window.__steps=[];new MutationObserver(()=>{for(const li of host.querySelectorAll('.d-run li'))window.__steps.push([li.className,Math.round(li.querySelector('span').getBoundingClientRect().x-li.getBoundingClientRect().x)]);}).observe(host,{childList:true,subtree:true});return true;})()`);
+    await press(w, C('sweep'));
+    await idle(w);
+    const steps = await w.js('window.__steps');
+    check('today the steps of a check line up at the start of their rows, done or not', steps.some(x => x[0] === 'on') && steps.every(x => x[1] === 22), [...new Set(steps.map(x => x.join(' ')))]);
     // 좁은 창에서 괜찮은 것을 열면 앞뒤로 갈 일이 없으니 그 단추 둘은 쉰다
     await resize(w, 390, 844); await settle(w);
     await press(w, C('fine'));

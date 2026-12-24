@@ -19,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { 멈춤, 돌리기, git, gh, 받기, 보내기, 바뀐파일, 내용들, 인자읽기, 짧게 } = require('./문지기.js');
 const { 명세자리 } = require('./lib/묶음명세.cjs');
+const { 원격받기 } = require('./lib/git-commit-core.cjs');
 const { 임시버전 } = require('./deploy-security-check.js');
 
 /** 모든 워크트리가 나눠 쓰는 공용 작업본. 공개와 clasp는 여기서만 한다. */
@@ -224,12 +225,12 @@ function 홈페이지준비({ g, 나간, 가지 = 'refs/remotes/origin/main', �
   const 쪽인가 = (p) => /\.html?$/i.test(p), 그동안 = 바뀐것(g, 앞, 끝);
   // 앞 판의 화면이 부르던 파일을 다른 공개가 「이제 안 쓴다」며 지웠을 수 있다. 그 파일도 앞 판에서 함께 되살린다(쪽은 빼고). 그대로 남아 있는 스타일과 스크립트를 거쳐 부르는 것까지 따라간다
   const 지워진 = new Map(그동안.filter((x) => x.상태 === 'D' && !올릴것.has(x.경로) && !쪽인가(x.경로) && !x.경로.startsWith('.github/')).map((x) => [x.경로, x.옛]));
-  const 남은것 = !지워진.size ? [] : g(['ls-tree', '-r', '-z', 끝]).toString('utf8').split('\0').map((l) => /^\S+ blob (\S+)\t([\s\S]+\.(?:css|m?js))$/i.exec(l)).filter((m) => m && !올릴것.has(m[2])).map((m) => [m[2], m[1]]);
+  const 남은것 = !지워진.size && !지울.size ? [] : g(['ls-tree', '-r', '-z', 끝]).toString('utf8').split('\0').map((l) => /^\S+ blob (\S+)\t([\s\S]+\.(?:css|m?js))$/i.exec(l)).filter((m) => m && !올릴것.has(m[2])).map((m) => [m[2], m[1]]);
   const 되살린 = 따라가기([...올릴것], new Map([...남은것, ...지워진])).filter(([p]) => 지워진.has(p));
   for (const [p, 내용] of 되살린) 올릴것.set(p, 내용);
-  // 내리려는 새 파일의 이름이 남는 글 어디에든 보이면 내리지 않는다. 주소를 풀어 따지지 않는다. 잘못 남긴 파일은 해가 없지만 잘못 지운 파일은 화면을 깨뜨린다. 새 쪽은 시킨 대로 내린다
+  // 내리려는 새 파일의 이름이 남는 글 어디에든 보이면 내리지 않는다. 스타일과 스크립트는 그대로인 것까지 모두 본다. 주소를 풀어 따지지 않는다. 잘못 남긴 파일은 해가 없지만 잘못 지운 파일은 화면을 깨뜨린다. 새 쪽은 시킨 대로 내린다
   if (지울.size) {
-    const 남는글 = 그동안.filter((x) => x.상태 !== 'D' && 글파일인가(x.경로) && !지울.has(x.경로) && !올릴것.has(x.경로)).map((x) => [x.경로, x.새]), 새글 = [...지울].filter(([p]) => 글파일인가(p));
+    const 남는글 = [...new Map([...남은것, ...그동안.filter((x) => x.상태 !== 'D' && 글파일인가(x.경로)).map((x) => [x.경로, x.새])])].filter(([p]) => !지울.has(p) && !올릴것.has(p)), 새글 = [...지울].filter(([p]) => 글파일인가(p));
     내용받기(g, [...남는글, ...새글].map(([, oid]) => oid));
     const 온 = 내용들(g.폴더, [...new Set([...남는글, ...새글].map(([, oid]) => oid))]);
     for (let 볼 = [...[...올릴것].filter(([p]) => 글파일인가(p)).map(([, 내용]) => 내용), ...남는글.map(([, oid]) => 온.get(oid))]; 볼.length;) {
@@ -268,7 +269,7 @@ function 홈페이지(o) {
   const root = git(process.cwd(), ['rev-parse', '--show-toplevel']), 공용 = 공용작업본(root);
   if (!fs.existsSync(path.join(공개사본, 'HEAD'))) throw new 멈춤(`공개 사본이 없다: ${공개사본}. node tools/공개.js 확인 main을 한 번 돌리면 만들어진다`);
   const g = require('./공개.js')._시험.git도구(공개사본);
-  g(['fetch', '-q', '--no-tags', '--filter=blob:none', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+  원격받기(g, 'origin', 'main', { 덧: ['--no-tags', '--filter=blob:none'] });
   const 준비 = 홈페이지준비({ g, 나간: 나간판들(), 커밋: o.커밋, 둘곳: path.join(공용, '.tmp', '되돌리기'), 새파일도: o.새파일도 });
   const 제목 = (c) => g.글(['log', '-1', '--format=%s', c]);
   const 소개 = (c) => `${짧게(c)} · ${new Date(Number(g.글(['log', '-1', '--format=%ct', c])) * 1000).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} · ${제목(c).slice(0, 100)}`;
@@ -277,15 +278,16 @@ function 홈페이지(o) {
   console.log(`돌아갈 판: ${소개(준비.앞)} (손님에게 실제로 나가 있던 판)`);
   여럿('같은 파일을 고쳐 함께 돌아가는 공개', 준비.함께);
   여럿('같은 때 나갔지만 그대로 두는 공개. 이쪽이 문제면 --커밋으로 고른다:', 준비.따로);
+  const 안내린말 = `새로 올린 파일 ${준비.남길.length}개는 남는 쪽의 글에 이름이 보이거나 그 뒤의 공개가 다시 고쳐서 내리지 않는다: ${준비.남길.join(', ')}. 그래도 내려야 하면 따로 내린다: node tools/공개.js 올리기 --지움 <경로>`;
   if (!준비.올릴.length && !준비.지울.length) {
-    if (준비.남길.length && !o.새파일도) throw new 멈춤('새 파일만 올린 공개라 돌아갈 앞 판이 없다. 그 파일을 내리려면 --새파일도를 붙인다', 2);
+    if (준비.남길.length) throw new 멈춤(o.새파일도 ? 안내린말 : '새 파일만 올린 공개라 돌아갈 앞 판이 없다. 그 파일을 내리려면 --새파일도를 붙인다', 2);
     console.log('이 공개가 바꾼 것은 이미 되돌아가 있거나, 그 뒤의 공개가 다시 바꿨다. 되돌릴 것이 없다');
     return 0;
   }
   console.log(`앞 판으로 돌아갈 파일 ${준비.올릴.length}개${준비.지울.length ? `, 새로 올라와 내릴 파일 ${준비.지울.length}개` : ''}`);
   if (준비.되살린.length) console.log(`이 가운데 ${준비.되살린.length}개는 다른 공개가 지웠지만 되돌린 화면이 부르는 파일이라 함께 되살린다: ${준비.되살린.join(', ')}. 일부러 내린 것이 있으면 ${준비.폴더.replace(/\\/g, '/')}에서 지우고, 아래 줄에서 --실행과 --계획을 빼고 불러 다시 준비한다`);
   const 남는쪽 = 준비.남길.filter((p) => /\.html?$/i.test(p));
-  if (준비.남길.length && o.새파일도) console.log(`새로 올린 파일 ${준비.남길.length}개는 남는 쪽의 글에 이름이 보이거나 그 뒤의 공개가 다시 고쳐서 내리지 않는다: ${준비.남길.join(', ')}. 그래도 내려야 하면 되돌린 뒤 따로 내린다: node tools/공개.js 올리기 --지움 <경로>`);
+  if (준비.남길.length && o.새파일도) console.log(안내린말);
   else if (준비.남길.length) console.log(`새로 올린 파일 ${준비.남길.length}개는 남긴다${남는쪽.length ? `. 이 가운데 쪽 ${남는쪽.length}개는 주소를 직접 치면 열린다(${남는쪽.slice(0, 3).join(', ')}${남는쪽.length > 3 ? ' …' : ''})` : ''}. 모두 내리려면 --새파일도를 붙인다`);
   const r = spawnSync(process.execPath, [path.join(공용, 'tools', '공개.js'), ...공개인자(준비)], { cwd: 공용, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'inherit'] });
   if (r.error) throw new 멈춤(`공개 도구를 못 돌렸다: ${r.error.message}`);

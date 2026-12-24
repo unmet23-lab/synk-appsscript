@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 카본부르기만들기, 카본자리보기만들기, 후캡처고르기, 인자읽기, 핵심까닭확인 } from '../tools/검수묶음.mjs';
+import { 카본부르기만들기, 카본자리보기만들기, agy의뢰만들기, 후캡처고르기, 인자읽기, 핵심까닭확인 } from '../tools/검수묶음.mjs';
 import { carbonWatchFiles } from '../tools/영상직시청관문.mjs';
 import { createRequire } from 'node:module';
 
@@ -116,6 +116,18 @@ test('카본자리보기만들기(12-18): 그림 없는 의뢰서는 크기와 �
   assert.equal(물음, 2, '손 스위치와 화면 묶음은 줄 자리를 묻지 않는다');
 });
 
+test('agy 통로(12-24): 후 캡처가 있으면 몇 장을 여는지 알리고, 의뢰서 앞에 어느 그림이 어느 화면인지 적어 그림과 함께 넘긴다', () => {
+  assert.match(카본자리보기만들기({ 통로: 'agy', 종류: '화면', 그림수: 3 }).알림, /agy 터미널\(후 캡처 그림 3장을 직접 열어 본다\)/);
+  const 폴더 = path.join(os.tmpdir(), 'synk-bundle-x');
+  const 그림들 = [path.join(폴더, '캡처', '후', '1440', '01-홈.png'), path.join(폴더, '캡처', '후', '390', '01-홈.jpg')];
+  const a = { prompt: '의뢰서 전문', schema: { type: 'object' }, timeoutMs: 5 };
+  const r = agy의뢰만들기(a, 그림들, 폴더);
+  assert.deepEqual([r.그림들, r.schema, r.timeoutMs], [그림들, a.schema, 5]);
+  assert.match(r.prompt, /^그림 2장은 아래 의뢰서 화면 항목의 「후」 캡처\(바뀐 뒤 화면\)다\./);
+  assert.match(r.prompt, /- 그림1\.png: 캡처\/후\/1440\/01-홈\.png\n- 그림2\.jpg: 캡처\/후\/390\/01-홈\.jpg\n\n의뢰서 전문$/);
+  assert.equal(agy의뢰만들기(a, [], 폴더), a, '그림이 없으면 의뢰 그대로');
+});
+
 test('카본자리보기만들기 + 카본부르기만들기(12-18): 줄 자리가 있는 작은 백엔드 의뢰서는 스튜디오가 받고 Gemini 앱과 agy는 부르지 않는다', async () => {
   const 말 = [];
   let 스튜디오 = 0, agy = 0, 웹 = 0;
@@ -212,7 +224,7 @@ test('웹자리있나(12-17): 답 기다림에 ego 자리를 돌려주니 꺼지
   assert.equal(빈줄수({ 줄들: [], 줄쉼, 지금 }), null, '줄이 하나도 없으면 모름');
 });
 
-test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 넷까지 · 폴더 밖 · 없는 파일은 뺀다', () => {
+test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 넷까지 · 폴더 밖 · 없는 파일은 빠짐으로 알린다', () => {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cap-'));
   const 쓰기 = (rel) => { const p = path.join(폴더, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'); return rel; };
   const 장 = (이름, 판, 기기, 그림) => ({ 이름, 판, 기기, 그림 });
@@ -222,9 +234,11 @@ test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 
     장('결제', '후', 1440, 쓰기('캡처/후/1440/결제.png')), 장('결제', '후', 390, 쓰기('캡처/후/390/결제.png')),
     장('없음', '후', 1440, '캡처/후/1440/없음.png'), 장('밖', '후', 1440, '../밖.png'),
   ] } };
-  const r = 후캡처고르기(폴더, 목록).map((p) => path.relative(폴더, p).replace(/\\/g, '/'));
+  const { 그림들, 빠짐 } = 후캡처고르기(폴더, 목록);
+  const r = 그림들.map((p) => path.relative(폴더, p).replace(/\\/g, '/'));
   assert.deepEqual(r, ['캡처/후/1440/홈.png', '캡처/후/1440/목록.png', '캡처/후/1440/결제.png', '캡처/후/390/홈.png']);
-  assert.deepEqual(후캡처고르기(폴더, {}), []);
+  assert.deepEqual(빠짐, ['캡처/후/1440/없음.png', '../밖.png'], '붙일 차례인데 못 여는 그림 — 부르는 쪽이 멈춘다');
+  assert.deepEqual(후캡처고르기(폴더, {}), { 그림들: [], 빠짐: [] });
 });
 
 test('인자읽기: --통로 값을 받는다', () => {

@@ -26,6 +26,8 @@ async function fixture(t,{platform='instagram'}={}){
     if(path==='100/media'||path==='100/photos'){
       const uri=params.get('image_url')||params.get('video_url')||params.get('url');assert.ok(uri?.startsWith('https://workspace.synk.im/social-publish-media/'));grants.push(uri);
       const file=await fetch(base+new URL(uri).pathname);assert.equal(file.status,200);assert.deepEqual(Buffer.from(await file.arrayBuffer()),platform==='instagram'&&params.get('media_type')==='REELS'?MP4:JPEG);
+      // 표지 그림(cover_url)도 영상과 똑같이 승인본만 열리는 임시 주소로 온다.
+      const cover=params.get('cover_url');if(cover){assert.ok(cover.startsWith('https://workspace.synk.im/social-publish-media/'));grants.push(cover);const image=await fetch(base+new URL(cover).pathname);assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/jpeg');assert.deepEqual(Buffer.from(await image.arrayBuffer()),JPEG);}
       return path==='100/photos'?json({id:'800',post_id:'100_700'}):json({id:'601'});
     }
     if(path==='601')return json({id:'601',status_code:ready?'FINISHED':'IN_PROGRESS'});
@@ -97,4 +99,16 @@ test('an explicitly rescheduled unsent YouTube failure can publish through the r
   const f=await fixture(t,{platform:'youtube'});await f.connect();const {job}=await f.prepare({format:'video',media:[f.asset(true)],options:{privacy:'unlisted',madeForKids:false}});
   f.setHook(({path,init})=>path==='/upload/youtube/v3/videos'&&init.method==='POST'?json({},503):null);await f.app.scanSocialPublishing();assert.equal(f.app.store.get('socialPublishJobs',job.id).status,'failed');assert.equal(f.calls.filter(c=>c.method==='PUT').length,0);
   f.setHook(null);const result=await f.api(f.admin,`/api/social/jobs/${job.id}/action`,{action:'reschedule',scheduledAt:'2026-10-14T10:00:01.000Z'});assert.equal(result.status,200,JSON.stringify(result.data));f.advance(1000);await f.app.scanSocialPublishing();assert.equal(f.app.store.get('socialPublishJobs',job.id).status,'published',JSON.stringify({job:f.app.store.get('socialPublishJobs',job.id),ledger:f.app.store.all('socialDirectPublishJobs')}));assert.equal(f.calls.filter(c=>c.path==='/upload/youtube/v3/videos'&&c.method==='POST').length,2);assert.equal(f.calls.filter(c=>c.method==='PUT').length,1);
+});
+
+test('올린 표지 그림은 승인과 예약을 거쳐 릴스와 함께 나가고, 끝나면 표지 주소도 닫힌다(2026-12-25)',async t=>{
+  const f=await fixture(t);assert.equal((await f.connect()).status,200);
+  const channel=(await f.api(f.admin,'/api/social/workspace')).data.channels[0];assert.deepEqual(channel.capability.coverMediaTypes,['image/jpeg'],'예약 도구는 이 표시를 보고 표지를 싣는다');
+  const {post,job}=await f.prepare({format:'reel',media:[f.asset(true)],cover:{assetId:f.asset().assetId}});
+  assert.match(post.variants[0].cover.sha256,/^[a-f0-9]{64}$/);assert.deepEqual([post.variants[0].cover.width,post.variants[0].cover.height],[1080,1350],'크기는 서버가 파일을 직접 읽어 채운다');
+  await f.app.scanSocialPublishing();const saved=f.app.store.get('socialPublishJobs',job.id);assert.equal(saved.status,'published',JSON.stringify(saved));assert.equal(saved.coverDropped,undefined);
+  assert.equal(f.grants.length,2);for(const grant of f.grants)assert.equal((await fetch(f.base+new URL(grant).pathname)).status,404);
+  const save=cover=>f.api(f.member,'/api/social/posts',{title:'표지 권한',body:'문구',variants:[{channelId:'channel',format:'reel',media:[f.asset(true)],cover}]}),theirs=f.asset();
+  f.app.store.put('socialMedia',theirs.assetId,{...f.app.store.get('socialMedia',theirs.assetId),ownerId:f.outsider.id,teamId:'b'});
+  assert.equal((await save(f.asset())).status,200);assert.equal((await save(theirs)).status,403,'같은 사람이 같은 계정에 올려도 남의 표지는 싣지 못한다');
 });

@@ -74,6 +74,16 @@ test('적기: 두 세션이 동시에 적어도 서로의 줄을 지우지 않�
   assert.equal(git(하나, 'ls-tree', '--name-only', '-r', '-z', 앞), '작업표.md\0', '이 가지에는 표 한 장뿐이다. 워크플로가 없어 적을 때 검사가 뜨지 않는다');
 });
 
+test('다른 세션이 함께 쓰는 참조를 쥐고 있어도 표를 읽고 적는다', (t) => {
+  const [하나, 둘] = 사본들(t, 'a', 'b');
+  assert.ok(작업표.맡기(하나, 줄('Claude', '홈 첫 화면', ['x.js'], 'a')).됨);
+  const 잠금 = path.join(둘, '.git', 'refs', 'remotes', 'origin', 'work-board.lock');
+  fs.mkdirSync(path.dirname(잠금), { recursive: true });
+  fs.writeFileSync(잠금, '');
+  assert.ok(작업표.맡기(둘, 줄('GPT', '글꼴 바꾸기', ['y.js'], 'b')).됨);
+  assert.deepEqual(작업표.받기(둘).표.줄들.map((x) => x.무엇), ['홈 첫 화면', '글꼴 바꾸기']);
+});
+
 test('맡기: 표를 본 사이 다른 세션이 같은 곳을 먼저 맡으면 뒤쪽은 적지 않고 그 줄을 보인다', (t) => {
   const [하나, 둘] = 사본들(t, 'claude/one', 'codex/two');
   const 곳 = ['experiences/synk-home-v2'];

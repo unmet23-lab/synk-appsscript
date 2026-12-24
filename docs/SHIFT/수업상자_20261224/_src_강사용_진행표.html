@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>강사용 진행표</title>
+<!-- 수업 상자 1호 강사용 진행표 원고. 화면 번호는 발표 화면과, 줄 번호와 이름은 활동지와 같아야 한다. 블록 시간의 합은 120분이다. 고친 뒤 README 끝의 명령으로 다시 굽는다. -->
+<style>
+/*@FONTS@*/
+@page{size:A4 portrait;margin:11mm 12mm 13mm;
+  @bottom-left{vertical-align:top;padding-top:2.4mm;content:"수업 상자 1호 강사용 진행표";font-family:'SUIT';font-size:8pt;font-weight:500;color:#5f5f5f}
+  @bottom-right{vertical-align:top;padding-top:2.4mm;content:counter(page) " / " counter(pages);font-family:'Inter Tight';font-size:8.5pt;font-weight:500;color:#5f5f5f}}
+:root{--ink:#0a0a0a;--paper:#ffffff;--soft:#5f5f5f;--rule:#c4c4c4}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--paper);color:var(--ink);font-family:'SYNK Bracket','Inter Tight','SUIT',sans-serif;font-weight:500;font-size:10pt;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+q{quotes:none}q::before{content:'「';margin-left:-.46em}q::after{content:'」';margin-right:-.46em}.붙{white-space:nowrap}q.앞::after,q.뒤::before{content:none}
+ul{list-style:none}
+h1{font-size:29pt;font-weight:800;letter-spacing:-.05em;line-height:1}
+h2{font-size:15pt;font-weight:800;letter-spacing:-.04em;line-height:1.2}
+h3{font-size:8.8pt;font-weight:600;color:var(--soft);letter-spacing:-.01em}
+.머리{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:4mm}
+.머리 span{font-size:10pt}
+.여는{font-size:11.2pt;line-height:1.55;padding-bottom:4mm}
+.지킬{border-top:.7mm solid var(--ink);padding:2.6mm 0 3.6mm}
+.지킬 ol{list-style:none;margin-top:2mm;display:grid;grid-template-columns:1fr 1fr;column-gap:8mm;counter-reset:지}
+.지킬 li>span{text-wrap:pretty}
+.지킬 li{counter-increment:지;display:grid;grid-template-columns:6mm 1fr;border-top:.2mm solid var(--rule);padding:1.5mm 0;font-size:10pt;line-height:1.45}
+.지킬 li::before{content:counter(지);font-weight:700}
+table{border-collapse:collapse;width:100%}
+.한눈{border-top:.7mm solid var(--ink);padding-top:2.6mm}
+.한눈 p{font-size:9.4pt;color:var(--soft);margin-top:1mm}
+.한눈 table{margin-top:2.4mm}
+.한눈 td{border-top:.2mm solid var(--rule);height:8.5mm;font-size:11pt;vertical-align:middle}
+.한눈 tr:first-child td{border-top:.25mm solid var(--ink)}
+.한눈 tr:last-child td{border-bottom:.25mm solid var(--ink)}
+.한눈 td:nth-child(1){width:31mm;font-size:9pt;color:var(--soft)}
+.한눈 td:nth-child(2){width:27mm;font-weight:700;font-size:12pt;letter-spacing:-.02em}
+.한눈 td:nth-child(4){width:34mm;text-align:right;font-size:10pt}
+.시{display:inline-block;width:23mm;border-bottom:.2mm solid var(--ink);height:5.4mm}
+.준비{break-before:page}
+.준비 h1{font-size:22pt;padding-bottom:3mm}
+.준비 h2{font-size:14pt}
+.문안{border-top:.7mm solid var(--ink);padding:2.4mm 0 5.4mm}
+.문안 p{margin-top:1.4mm;font-size:10pt;line-height:1.5}
+.할{border-top:.7mm solid var(--ink);padding:2.4mm 0 3.6mm;break-inside:avoid}
+.첫쪽{margin-top:6mm;padding-bottom:0}
+.할 ul{margin-top:2mm}.할 li div{text-wrap:pretty}
+.할 li{display:grid;grid-template-columns:7mm 1fr;border-top:.2mm solid var(--rule);padding:1.25mm 0;line-height:1.45}
+.할 li::before{content:"";width:3.8mm;height:3.8mm;border:.25mm solid var(--ink);margin-top:.5mm}
+.준비 .할{padding:2.4mm 0 5mm}.준비 .할 ul{margin-top:1.8mm}.준비 .할 li{padding:1.5mm 0;line-height:1.45}.준비 .할 li::before{margin-top:.35mm}
+.민 li{display:block}.민 li::before{content:none}
+.블록{border-top:.7mm solid var(--ink);padding:2.2mm 0 3mm;break-inside:avoid}
+.블록 header{display:grid;grid-template-columns:28mm 1fr auto;align-items:baseline}
+.블록 header b{font-size:18pt;font-weight:700;letter-spacing:-.045em;line-height:1}
+.블록 header small{font-size:10pt;font-weight:600;letter-spacing:0;margin-left:.6mm}
+.블록 header span{font-size:10pt;font-weight:600}
+.말들{margin-top:1.7mm;display:grid;grid-template-columns:28mm 1fr;row-gap:1mm}
+.말들 h3{grid-column:1;grid-row:1;padding-top:.9mm}
+.말{grid-column:1/-1;display:grid;grid-template-columns:28mm 1fr}
+.말들 h3+.말{grid-row:1}
+.말>span{font-size:9.4pt;font-weight:700;padding-top:.7mm;padding-left:13.4mm;white-space:nowrap}
+.말 p{font-size:11pt;line-height:1.46;letter-spacing:-.018em}
+.지문 p{font-size:9.8pt;color:var(--soft);line-height:1.42}
+.앞말{font-size:9.6pt;margin-top:1.2mm;line-height:1.46}
+.두칸{display:grid;grid-template-columns:1fr 1fr;column-gap:8mm;margin-top:4mm;font-size:9.7pt}
+.두칸 .할{padding-bottom:0}
+.순 ul{counter-reset:차}
+.할.순 li{counter-increment:차;display:grid;grid-template-columns:6mm 1fr}
+.할.순 li::before{content:counter(차);font-weight:700;width:auto;height:auto;border:0;margin-top:0}
+.읽 li{font-size:10.6pt}
+.주소{display:block;font-size:9.6pt;color:var(--soft);margin-top:.4mm}
+.곁{display:grid;grid-template-columns:28mm 1fr;border-top:.2mm solid var(--rule);padding-top:1.1mm;margin-top:1.2mm;font-size:9.5pt;line-height:1.4}
+.곁 h3{padding-top:.25mm}
+.말들+.곁{margin-top:1.9mm}
+.막{display:grid;grid-template-columns:41mm 1fr;column-gap:2.4mm}
+.막+.막{margin-top:.6mm}
+.막 b{font-weight:700;text-wrap:balance}
+.막>span{text-wrap:pretty}
+.말 p,.여는,.문안 p,.앞말{text-wrap:pretty}
+.답보기 dt,.표쪽 td{text-wrap:balance}
+.답보기 dd,.답보기 small{text-wrap:pretty}
+.넘 p{font-weight:700}
+.표쪽{break-before:page}
+.카드{display:flex;justify-content:space-between;align-items:baseline;border-top:.7mm solid var(--ink);padding-top:2.4mm}
+.카드 p{font-size:9.6pt;color:var(--soft)}
+.세칸{display:grid;grid-template-columns:repeat(3,1fr);column-gap:7mm;margin:.4mm 0 3.6mm}
+.세칸 p{border-top:.2mm solid var(--rule);padding-top:1.4mm;font-size:9.5pt;line-height:1.44;text-wrap:balance}
+.표쪽 h1{padding-bottom:1.6mm}
+.뒤쪽 h1{padding-bottom:1.6mm}
+.할.보조{border-top:0;margin-top:0;padding:0}
+.할.보조 .앞말{margin-top:0}
+.할.보조 .늘{margin-top:1.6mm;display:grid;grid-template-columns:1fr 1.1fr;column-gap:7mm}
+.할.보조 .늘 li{display:block;padding:1.3mm 0 1.5mm;font-size:9.6pt;line-height:1.42;text-wrap:pretty}
+.할.보조 .늘 li::before{content:none}
+.보조 table{margin-top:.6mm}
+.보조 td{border-top:.2mm solid var(--rule);padding:1.2mm 0;font-size:10pt;line-height:1.42;vertical-align:top;text-wrap:balance}
+.보조 tr:first-child td{border-top:.25mm solid var(--ink)}
+.보조 td:first-child{width:50mm;padding-right:4mm}
+.보조 td b{display:block;font-weight:700;font-size:10.6pt;letter-spacing:-.02em}
+.보조 td small{display:block;font-size:8.9pt;line-height:1.36;color:var(--soft);letter-spacing:-.02em;text-wrap:balance}
+.문안 .문자{border-left:.25mm solid var(--ink);padding-left:4mm;margin-top:2.4mm;font-size:10pt;line-height:1.55}
+.표쪽 th{font-size:8.8pt;font-weight:600;color:var(--soft);text-align:left;padding-bottom:1.4mm;border-bottom:.25mm solid var(--ink)}
+.표쪽 td{border-bottom:.2mm solid var(--rule);padding:1.15mm 4mm 1.15mm 0;font-size:9.6pt;line-height:1.45;vertical-align:top}
+.표쪽 td:first-child{width:31mm;font-weight:700;white-space:nowrap}
+.표쪽 td:nth-child(2){width:38mm;color:var(--soft);font-weight:400}
+.표쪽 td:nth-child(3){font-size:10pt}
+.표쪽 td:nth-child(4),.표쪽 th:nth-child(4){width:27mm;border-left:.2mm solid var(--rule);padding-left:2.4mm;padding-right:0}
+.표쪽 h1{font-size:22pt}
+.답보기{border-top:.7mm solid var(--ink);padding:2mm 0 0;break-inside:avoid;margin-top:4mm}
+.답보기 dl{margin-top:1.8mm}
+.답보기 .짝{display:grid;grid-template-columns:58mm 1fr 39.5mm;column-gap:4mm;border-top:.2mm solid var(--rule);padding:1.6mm 0;line-height:1.44;font-size:10pt}
+.답보기 dt{font-weight:600}
+.답보기 small{display:block;color:var(--soft);font-size:9pt;font-weight:400;line-height:1.42;margin-top:.3mm}
+.답보기 small.읽는{color:var(--ink);font-weight:600}
+.카드둘{display:flex;justify-content:space-between;align-items:baseline}
+.카드둘 p{font-size:9.6pt}
+.셈{display:grid;grid-template-columns:1fr 1fr;column-gap:8mm;margin-top:4mm;font-size:10pt}
+.셈 div{display:flex;align-items:flex-end;justify-content:space-between;gap:3mm}
+.셈 i{flex:1;border-bottom:.25mm solid var(--ink);height:7mm}
+@media screen{body{max-width:186mm;margin:12mm auto}}
+</style>
+</head>
+<body>
+<header class="머리"><h1>강사용 진행표</h1><span>수업 상자 1호, 우리 가게 한&nbsp;장</span></header>
+<p class="여는">수업이 끝나면 사장님 손에는 열여섯 줄을 채운 우리 가게 한&nbsp;장과 답장 셋이 남습니다. 강사는 화면&nbsp;1부터 화면&nbsp;12까지 차례로 띄우고 적힌 말을 그대로 읽으면 됩니다. 회색으로 적힌 글은 소리 내어 읽지 않고 강사가 몸으로 할 일입니다.</p>
+<div class="지킬"><h2>지킬 것</h2><ol><li><span>수업 시간에는 결제 이야기를 꺼내지 않습니다. 솔리오(SYNK가 만든 컴퓨터 <span class="붙">프로그램)를</span> 묻는 분께는 수업이 끝난 뒤에 답합니다.</span></li><li><span>강사와 보조는 활동지를 걷지 않고, 자기 휴대폰으로 찍지도 않습니다. 사장님이 자기 활동지를 찍는 것은 괜찮습니다.</span></li><li><span>사장님이 쓸 줄을 대신 지어서 적어 주지 않습니다.</span></li><li><span>모르는 칸은 지어내지 않고 <span class="붙"><q>확인 필요</q>라고</span> 적게 합니다.</span></li><li><span>우리 가게 한&nbsp;장 열여섯 줄의 이름과 차례를 바꾸지 않습니다.</span></li><li><span>확인하지 않은 효과나 숫자를 말하지 않습니다.</span></li></ol></div>
+<div class="한눈"><h2>한눈에 보는 두 시간</h2><p>2시에 시작하는 수업일 때 첫 칸에 2시, 다음 칸에 2시 8분처럼 실제 시각을 미리 적어 두면 진행이 늦었는지 바로 보입니다.</p>
+<table><tr><td>시계 <i class="시"></i></td><td>0~8분</td><td>같은 문자, 다른 답장</td><td>화면&nbsp;1, 2, 3</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>8~20분</td><td>1, 2, 4, 5번 적기</td><td>화면&nbsp;4</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>20~38분</td><td>6, 7, 8, 9번 손님 이야기</td><td>화면&nbsp;5</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>38~48분</td><td>10, 11, 12번 부탁과 말투</td><td>화면&nbsp;6</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>48~58분</td><td>쉬는 시간</td><td>화면&nbsp;6 그대로</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>58~73분</td><td>13, 14, 15, 16번 약속</td><td>화면&nbsp;7</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>73~85분</td><td>이름 바꿔 읽기, 3번 한&nbsp;줄&nbsp;소개</td><td>화면&nbsp;8, 9</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>85~105분</td><td>답장 셋 쓰기</td><td>화면&nbsp;10</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>105~112분</td><td>까다로운 손님 되어 보기</td><td>화면&nbsp;11</td></tr>
+<tr><td>시계 <i class="시"></i></td><td>112~120분</td><td>가게에 돌아가 먼저 보낼 답장 고르기</td><td>화면&nbsp;12</td></tr></table></div>
+<div class="두칸"><div class="할 민"><h2>진행하는 법</h2><ul><li><div>강사가 말할 것은 한꺼번에 읽지 않고 한 문단씩 읽습니다. 사장님 대부분이 적었을 때 다음 문단을 읽습니다.</div></li><li><div>시각이 되면 다 못 적은 분이 있어도 넘어갑니다. 대부분 끝나면 시각 전이라도 넘어갑니다. 못 적은 줄은 쉬는 시간이나 답장을 다 쓴 뒤에 채우고, 그래도 남으면 가게에서 채우게 합니다.</div></li><li><div>많이 못 적은 분은 5번, 7번, 8번, 16번부터 채우게 합니다. 답장을 쓸 때 가장 많이 보는 줄이기 때문입니다.</div></li><li><div>일찍 끝낸 분은 <span class="붙"><q>확인 필요</q>라고</span> 적은 줄 가운데 휴대폰에서 찾을 수 있는 것을 채웁니다. 없으면 7번에 손님이 묻는 말을 더 적습니다. 3번은 화면&nbsp;9에서 적으니 그때까지 비워 둡니다.</div></li></ul></div><div class="할 민 순"><h2>늦어지면</h2><ul><li><div>쉬는 시간에 들어가기 전에 시계 칸과 견주어 5분 넘게 늦었으면 쉬는 시간을 5분으로 줄입니다.</div></li><li><div>그래도 늦으면 아직 적지 않은 11번이나 13번에 <span class="붙"><q>확인 필요</q>라고</span> 적고 가게에서 채우게 합니다.</div></li><li><div>그래도 늦으면 까다로운 손님 되어 보기를 건너뜁니다. 7분을 아낍니다.</div></li><li><div>그래도 늦으면 마지막 순서는 확인 세 칸만 5분 안에 마칩니다.</div></li><li><div>시간이 모자라도 16번&nbsp;운영 조건과 답장 셋을 쓰는 시간은 줄이지 않습니다.</div></li></ul></div></div>
+
+<div class="준비"><h1>수업 전에</h1>
+<div class="문안"><h2>일주일 전에 보내는 문자</h2><p class="앞말">○ 자리는 수업에 맞게 채우고 답을 받을 날은 수업 사흘 전으로 적습니다. 상자를 늦게 받았으면 받은 날 바로 보내고 답을 받을 날은 수업 전날로 적습니다. 답을 하나도 못 받아도 수업은 그대로 열 수 있습니다.</p><p class="문자">안녕하십니까, ○월 ○일 ○시, ○○에서 수업을 맡은 강사 ○○○입니다.<br>가게 이야기를 종이 한&nbsp;장에 정리하고, 그 종이를 보며 손님께 보낼 답장 셋을 쓰는 수업입니다.<br>○월 ○일까지 아래 네 가지를 이 문자에 답장으로 보내 주세요.<br>1. 손님이 검색할 때 치는 가게 이름<br>2. 손님이 가장 많이 찾는 것 세 가지와 값(옷 수선이나 머리 자르기처럼 해 주는 일도 됩니다)<br>3. 손님이 자주 묻는 말 다섯 가지(손님이 한 말 그대로 적고 손님 이름과 전화번호는 빼 주세요)<br>4. 휴대폰에 가게 사진 다섯 장 모아 두기(손님 얼굴이 나온 사진은 빼고, 사진은 보내지 마시고 모아 두었다는 답만 보내 주세요)<br>답을 못 보내셔도 수업 날 떠올려 적으면 되니 편하게 오시면 됩니다.<br>받은 답은 인쇄해 자리에 놓아 드리고 수업이 끝나는 날 모두 지우겠습니다.</p></div>
+<div class="할 "><h2>전날</h2><ul><li><div>수업에 쓸 활동지를 오는 사람 수보다 세 장 더 앞뒤로 인쇄합니다.</div></li><li><div>수업에서 수강생이 쓸 볼펜을 오는 사람 수보다 넉넉하게 챙깁니다.</div></li><li><div><span class="붙"><q>발표화면.html</q>과</span> <span class="붙"><q>발표화면.pdf</q>를</span> 함께 USB에 담아 실제로 쓸 컴퓨터에 옮깁니다. <span class="붙"><q>발표화면.html</q>을</span> 두 번 눌러 열고 F11 키로 전체 화면을 띄워 오른쪽 방향키로 화면&nbsp;12까지 넘겨 봅니다. 열리지 않으면 <span class="붙"><q>발표화면.pdf</q>를</span> 씁니다.</div></li><li><div>화면을 못 쓸 때에 대비해 <span class="붙"><q>발표화면.pdf</q>의</span> 2쪽, 3쪽, 11쪽을 한&nbsp;장씩 인쇄합니다.</div></li><li><div>미리 받은 답을 사람마다 한&nbsp;장으로 인쇄하고, 답이 없는 분은 이름만 적은 종이를 준비합니다.</div></li><li><div>옆자리 두 사람이 짝을 지어 앉을 수 있게 책상 배치를 확인합니다.</div></li><li><div>활동지 맨 아래에 인쇄된 synk.im/ai/owners/sheet/ 주소가 열리는지 확인하고, 열리지 않으면 수업에서 <span class="붙"><q>아직 준비 중인 곳입니다</q>라고만</span> 말합니다.</div></li><li><div>1쪽 <span class="붙"><q>한눈에 보는 두 시간</q>의</span> 시계 칸에 수업 시작 시각에 맞춰 시각을 적어 둡니다.</div></li><li><div>보조가 있으면 진행표를 미리 함께 읽고, 마지막 장(9쪽과 <span class="붙">10쪽)을</span> 앞뒤로 한&nbsp;장 더 인쇄해 보조에게 건넵니다.</div></li></ul></div>
+<div class="할 "><h2>수업 30분 전</h2><p class="앞말">보조가 있으면 아래 일을 나누어 준비하고, 수업 중에 돌아볼 자리도 반씩 미리 정해 둡니다.</p><ul><li><div>두 사람씩 짝지어 앉게 책상을 놓고 홀수면 한 조만 세 사람이 앉게 맞춥니다.</div></li><li><div>자리마다 활동지 앞쪽이 보이게 놓고 볼펜과 받은 답 종이를 이름표처럼 둡니다.</div></li><li><div>강의실 컴퓨터에 화면&nbsp;1을 전체 화면으로 띄우고 뒷자리에서 직접 읽어 봅니다.</div></li><li><div>화면&nbsp;2, 화면&nbsp;3, 화면&nbsp;11 인쇄본과 여분 활동지 세 장을 강사 책상에 둡니다.</div></li></ul></div>
+</div>
+
+<div class="준비"><h1>두 시간</h1></div>
+<article class="블록">
+  <header><b>0~8<small>분</small></b><h2>같은 문자, 다른 답장</h2><span>화면&nbsp;1, 2, 3</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 1</span><p>반갑습니다. 두 시간 뒤에는 열여섯 줄을 채운 우리 가게 한&nbsp;장과 손님에게 바로 보낼 답장 셋을 가져가십니다. 활동지는 앞쪽이 보이게 놓아 주세요.</p></div><div class="말"><span>화면 2</span><p>보기로 쓸 가게는 연습용으로 지어낸 연두지붕 케이크 공방입니다. 화요일에 온 손님 문자를 읽겠습니다. <q>토요일 오후에 2호 하나 될까요? 엄마 생신인데 단 걸 잘 못 드셔서요.</q> 이 가게 사장님이라면 뭐라고 답장하실지 한 분만 말씀해 주시겠습니까?</p></div><div class="말"><span>화면 3</span><p>말씀 고맙습니다. 두 답장을 읽어 드리겠습니다.</p></div><div class="말 지문"><span></span><p>왼쪽 답장과 오른쪽 답장을 차례로 소리 내어 읽습니다.</p></div><div class="말"><span></span><p>어느 쪽이 손님이 물은 것에 답했다고 보십니까?</p></div><div class="말"><span></span><p>왼쪽 답장은 인사만 있고 답이 없습니다. 오른쪽 답장은 값과 찾을 수 있는 날을 미리 적어 둔 한&nbsp;장을 보고 썼습니다. 오늘 그 한&nbsp;장을 만들어 보겠습니다.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>자리에 놓인 활동지를 챙겨 앞쪽이 위로 보이게 자기 앞에 바로 놓습니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>질문에 대답이 없을 때</b><span>앞자리 사장님 한 분과 눈을 맞추고 평소 문자 보내듯 한마디만 말씀해 달라고 부탁합니다.</span></p><p class="막"><b>대답한 사장님 말이 길어질 때</b><span>답을 꾸며 칭찬하지 않고 <span class="붙"><q>말씀 고맙습니다</q>라고만</span> 받은 뒤 바로 화면&nbsp;3으로 넘깁니다.</span></p><p class="막"><b>발표 화면이 켜지지 않을 때</b><span>인쇄해 둔 화면&nbsp;2, 화면&nbsp;3 종이를 들어 보여 주며 손님 문자와 두 답장을 소리 내어 읽습니다.</span></p><p class="막"><b>무엇을 파는 수업인지 묻는 분</b><span><q class="앞">오늘 수업에서는 아무것도 팔지 않습니다. 이 자료를 만든 곳은 솔리오라는 프로그램을 만드는 회사</q> <span class="붙"><q class="뒤">SYNK입니다.</q>라고</span> 말씀드립니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>두 답장을 모두 읽고 손님 물음에 답한 쪽을 말한 뒤에 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>8~20<small>분</small></b><h2>1, 2, 4, 5번 적기</h2><span>화면&nbsp;4</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 4</span><p>먼저 활동지 맨 위에 오늘 날짜를 적어 주세요. 문자로 미리 보내 주신 답은 자리에 놓아 두었으니 보고 옮겨 적어 주세요. 놓인 답이 없는 분은 지금 떠올려 적어 주세요.</p></div><div class="말"><span></span><p>1번&nbsp;이름에는 손님이 검색할 때 치는 가게 이름을 적고, 간판과 다르면 둘 다 적어 주세요. 2번&nbsp;하는 일에는 무엇을 팔거나 해 주는 가게인지 적어 주세요. 3번 한&nbsp;줄&nbsp;소개는 나머지를 다 채운 뒤에 적으니 비워 놓아 주세요.</p></div><div class="말"><span></span><p>4번&nbsp;파는 것에는 손님이 제일 많이 찾는 것 셋을 적어 주세요. 옷 수선처럼 해 주는 일도 파는 것입니다. 5번&nbsp;값에는 그 셋의 값을 하나하나 원 단위 숫자로 적어 주세요. 값이 그때그때 다른 것은 가장 최근에 받은 값을 적습니다. 추가로 받는 돈이 있으면 그것도 적어 주세요.</p></div><div class="말"><span></span><p>지금 모르는 것은 지어내지 말고 <span class="붙"><q>확인 필요</q>라고</span> 네 글자를 적어 주세요.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>활동지 위에 오늘 날짜를 적고, 3번은 비운 채 5번까지 값을 숫자로 적습니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>적을 것이 떠오르지 않는 분</b><span>휴대폰에서 메뉴판 사진이나 최근 계산 문자를 열어 보고 그대로 옮겨 적게 안내합니다.</span></p><p class="막"><b>늦게 온 분</b><span>언제 오든 지금 함께 적는 줄부터 적고 앞의 빈 줄은 쉬는 시간에 4번과 5번부터 채우게 합니다. 보조가 없으면 읽던 문단을 마친 뒤 찾아갑니다.</span></p><p class="막"><b>상품과 값이 너무 많은 분</b><span>메뉴를 다 적지 말고 손님이 제일 많이 찾는 것 셋과 그 값만 골라 적으시도록 안내합니다.</span></p><p class="막"><b>손이 불편해 쓰기 어려운 분</b><span>불러 주시는 말을 글자 그대로 받아 적고 대신 지어내지 않습니다. 보조가 없으면 짝에게 받아 적어 달라고 부탁합니다.</span></p><p class="막"><b>아직 가게 문을 열지 않은 분</b><span>줄 앞에 <span class="붙"><q>계획</q>이라고</span> 적고 앞으로 팔 것과 받으려는 값을 적게 합니다. 뒤의 줄도 같은 방법으로 적습니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>3번을 비우고 5번까지 적어 볼펜을 내려놓으면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>20~38<small>분</small></b><h2>6, 7, 8, 9번 손님 이야기</h2><span>화면&nbsp;5</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 5</span><p>6번&nbsp;주 손님에는 여러 손님이 오시더라도 가장 자주 오시는 한 분만 떠올려 적습니다. 어떤 분이 무슨 일로 오시는지 한 사람이 떠오르게 적어 주세요.</p></div><div class="말"><span></span><p>7번&nbsp;손님의 걱정에는 손님이 사거나 맡기기 전에 묻거나 걱정한 것을 세 가지 적어 주세요. <q>얼마예요?</q>, <span class="붙"><q>언제 되나요?</q>처럼</span> 물은 말을 그대로 적어도 됩니다. <span class="붙"><q>너무 달까 봐</q>처럼</span> 걱정으로 적어도 됩니다. 미리 다섯 가지를 보내신 분은 그 가운데 셋을 골라 주세요. 뒤에서 이 세 가지에 답장을 씁니다. 손님 이름과 전화번호는 적지 않습니다.</p></div><div class="말"><span></span><p>8번&nbsp;고르는 까닭에는 단골이 해 준 칭찬을 적어 주세요. 친절하다는 말을 들으셨다면 어떻게 해 드렸을 때 들었는지까지 적어 주세요.</p></div><div class="말"><span></span><p>9번&nbsp;확인한 근거에는 지난달에 판 개수나 단골 수처럼 직접 세어 본 숫자와 센 날짜를 적습니다. 세어 본 것이 없으면 <span class="붙"><q>확인 필요</q>라고</span> 적고, 가게에 돌아가서 세어 볼 것 하나를 옆에 적어 주세요.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>6번부터 차례로 손님 이야기를 적고 9번에 숫자나 <span class="붙"><q>확인 필요</q>를</span> 적습니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>손님 말이 떠오르지 않는 분</b><span>휴대폰 문자함이나 통화 기록을 열어 최근 손님이 무엇을 물었는지 찾아 적게 안내합니다.</span></p><p class="막"><b>아직 가게 문을 열지 않은 분</b><span>6, 7, 8번 앞에 <span class="붙"><q>계획</q>을</span> 적고 앞으로 올 손님을 떠올려 적되 9번은 <span class="붙"><q>확인 필요</q>만</span> 적게 합니다.</span></p><p class="막"><b>손님 이름이나 번호를 적은 분</b><span>손님 이름과 전화번호는 보이지 않게 볼펜으로 바로 지우고 물어본 말만 남기게 합니다.</span></p><p class="막"><b><span class="붙"><q>확인 필요</q>만</span> 적고 멈춘 분</b><span>가게 벽 달력이나 문자함처럼 돌아가서 세어 볼 수 있는 곳이 어디인지 여쭈어 옆에 적게 합니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>활동지 앞쪽 9번까지 숫자나 <span class="붙"><q>확인 필요</q>가</span> 적히면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>38~48<small>분</small></b><h2>10, 11, 12번 부탁과 말투</h2><span>화면&nbsp;6</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 6</span><p>활동지를 뒤쪽으로 넘겨 주세요. 10번&nbsp;바라는 행동에는 우리 가게를 알게 된 손님이 맨 먼저 해 주면 좋을 일 하나를 적습니다. 전화하기, 문자 보내기, 가게에 찾아오기처럼 적어 주세요.</p></div><div class="말"><span></span><p>11번&nbsp;알게 되는 길에는 처음 온 손님이 지도 검색이나 이웃 소개처럼 어디에서 알고 왔는지 적어 주세요.</p></div><div class="말"><span></span><p>12번&nbsp;말투에는 휴대폰 문자함에서 손님께 보낸 문자를 하나 찾아 한&nbsp;문장을 그대로 옮겨 주세요. 평소 문장을 적어 두어야 답장을 쓸 때 사장님 말투가 살아납니다.</p></div><div class="말"><span></span><p>일찍 적으신 분은 앞쪽에 <span class="붙"><q>확인 필요</q>라고</span> 적은 줄 가운데 휴대폰에서 찾을 수 있는 것만 찾아 채워 주세요. 3번은 아직 비워 놓아 주세요.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>활동지를 넘겨 10번부터 적고 손님께 보낸 문자 한&nbsp;문장을 12번에 옮깁니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>휴대폰 글씨가 작아 못 찾는 분</b><span>글씨를 키워 드리거나 허락을 구한 뒤 손님 이름과 번호는 가리고 보낸 문장만 읽어 드립니다.</span></p><p class="막"><b>손님께 문자를 보내지 않는 분</b><span>전화나 가게에서 손님께 자주 하는 안내 한&nbsp;문장을 소리 내어 말해 보고 그대로 적게 합니다.</span></p><p class="막"><b>10번에 여러 가지를 적는 분</b><span>여러 가지를 보면 손님이 망설이게 되니 맨 먼저 해 주기를 바라는 일 하나만 남기게 합니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>대부분 휴대폰을 놓고 12번에 한&nbsp;문장을 적었으면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>48~58<small>분</small></b><h2>쉬는 시간</h2><span>화면&nbsp;6 그대로</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span></span><p>지금부터 10분 동안 쉬겠습니다. 활동지는 앞쪽이 보이게 놓고 편하게 쉬어 주세요. 쉬시는 동안 자리를 돌며 5번과 7번만 잠깐 살펴보겠습니다.</p></div><div class="말 지문"><span></span><p>시계 칸에 적어 둔 다음 시각을 알려 드립니다. 쉬는 시간을 5분으로 줄였으면 지금부터 5분 뒤의 시각을 알려 드립니다. 온 사람 수를 세어 마지막 장에 적습니다. 보조와 자리를 반씩 나누어, 자리에 남은 분 가운데 5번이 빈 분부터 찾아가 마지막 장의 되묻는 말을 읽어 드립니다. 자리를 비운 분은 돌아온 뒤에 찾아갑니다.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>활동지는 앞쪽이 보이게 자리에 놓고 일어나 쉬거나 못 채운 줄을 마저 적습니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>솔리오나 결제를 묻는 분</b><span>활동지는 그대로 가져가신다고 알리고 <q class="앞">수업이 끝난 뒤에 답해</q> <span class="붙"><q class="뒤">드리겠습니다</q>라고</span> 말씀드립니다.</span></p><p class="막"><b>5번에 숫자가 없는 분</b><span>가장 최근에 받은 값 하나를 숫자로 적게 하고, 그래도 모르면 <span class="붙"><q>확인 필요</q>를</span> 그대로 두게 합니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>늦었을 때만 앞의 말에서 <span class="붙"><q>10분</q>을</span> <span class="붙"><q>5분</q>으로</span> 바꿔 읽고 5분만 쉽니다. 알려 드린 시각에 다 앉지 않아도 시작합니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>58~73<small>분</small></b><h2>13, 14, 15, 16번 약속</h2><span>화면&nbsp;7</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 7</span><p>활동지 뒤쪽 13번&nbsp;분위기에는 우리 가게를 사진이나 안내물로 보여 줄 때 좋은 색과 물건을 적어 주세요. 휴대폰의 가게 사진을 보고 골라도 됩니다. 사진이 없으면 손님이 가게에 들어설 때 맨 먼저 보이는 것을 적습니다.</p></div><div class="말"><span></span><p>14번&nbsp;피할 것에는 지나다니며 본 간판이나 전단, 다른 가게 사진에서 보고 싫었던 말이나 색을 떠올려 적어 주세요. 15번&nbsp;견주는 곳에는 우리 가게에 안 오면 손님이 대신 갈 만한 가게 둘을 적습니다.</p></div><div class="말"><span></span><p>16번&nbsp;운영 조건은 하나씩 적겠습니다. 먼저 여는 시간과 쉬는 날을 적어 주세요.</p></div><div class="말 지문"><span></span><p>대부분 적을 때까지 기다립니다.</p></div><div class="말"><span></span><p>미리 주문이나 예약을 받으면 언제까지 받는지 적어 주세요. 취소나 환불을 해 드리면 언제까지인지 적습니다. 모두 숫자로 적어 주세요. 우리 가게에 없는 것은 건너뜁니다.</p></div><div class="말"><span></span><p><q class="앞">자른 옷은 되돌릴 수</q> <span class="붙"><q class="뒤">없습니다</q>처럼</span> 손님이 미리 알아야 할 약속도 적어 주세요. 주차나 카드처럼 손님이 자주 묻는 것도 여기에 적습니다. 적어 두면 누가 물어도 늘 똑같이 안내할 수 있습니다.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>뒤쪽 13번부터 차례로 채우고 16번에 여는 시간과 가게 약속을 숫자로 적습니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>취소나 환불 기준을 못 정한 분</b><span>그동안 며칠 전까지 환불해 드렸는지 묻고 당장 못 정한 것만 <span class="붙"><q>확인 필요</q>라고</span> 적게 합니다.</span></p><p class="막"><b>15번&nbsp;이름 적기를 망설이는 분</b><span>가게 이름 대신 <span class="붙"><q>역 앞 대형 빵집</q>처럼</span> 사장님이 바로 알아볼 수 있는 말로 적으시게 안내합니다.</span></p><p class="막"><b>16번을 한꺼번에 적다 멈춘 분</b><span>다른 약속은 잠시 두고 가게 여는 시간 하나만 먼저 숫자로 적으시도록 차근차근 안내합니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>16번&nbsp;운영 조건에 여는 시간과 약속 숫자가 적혔으면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>73~85<small>분</small></b><h2>이름 바꿔 읽기, 3번 한&nbsp;줄&nbsp;소개</h2><span>화면&nbsp;8, 9</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 8</span><p>뒤쪽 15번에 적은 가게 이름 하나를 기억하고 활동지를 앞쪽으로 넘겨 주세요. 앞쪽 8번이 우리 가게만의 까닭인지 알아보겠습니다. 짝과 활동지를 바꾸지 않고 자기 것을 자기가 읽습니다.</p></div><div class="말"><span></span><p>연두지붕 케이크 공방이 15번에 적은 가게 이름을 넣어 자기 8번을 읽는 보기입니다. <q class="앞">역 앞 대형 빵집은</q> <span class="붙"><q class="뒤">친절하다.</q>는</span> 그 가게도 할 수 있는 말이라 우리 가게만의 까닭이 아니어서 세모를 그립니다. <q class="앞">역 앞 대형 빵집은 찾으러 오기 전에 완성 사진을 보내</q> <span class="붙"><q class="뒤">준다.</q>는</span> 그 가게에는 맞지 않는 말이니 그대로 둡니다.</p></div><div class="말"><span></span><p>먼저 읽는 분은 기억한 15번 가게 이름을 넣어 8번을 끝까지 소리 내 읽습니다. 다 읽으면 듣는 분이 <span class="붙"><q>그 가게도 그렇습니까?</q>라고</span> 한 번 묻습니다. 읽은 분은 적은 말 가운데 그 가게에도 맞는 말 앞에 세모를 그립니다. 끝나면 읽는 사람과 듣는 사람을 바꿉니다. 세&nbsp;분이 앉은 자리는 한 분씩 차례로 읽습니다.</p></div><div class="말"><span></span><p>세모를 그린 분은 8번을 지우지 말고, 그 칭찬을 듣게 된 우리 가게만의 방법을 남은 자리에 하나 더 적어 주세요. <q>친절하다</q> 옆에 <q class="앞">찾으러 오기 전에 완성 사진을 보내</q> <span class="붙"><q class="뒤">준다</q>처럼</span> 적습니다.</p></div><div class="말"><span>화면 9</span><p>앞쪽 3번에는 이름을 가려도 우리 가게인 줄 알 수 있게 8번에 적은 말을 넣어 한&nbsp;줄로 적어 주세요. 8번이 <span class="붙"><q>확인 필요</q>이면</span> 6번 손님과 4번 상품을 넣어 적어 주세요.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>세모 그린 분만 8번에 우리 가게 방법을 더 적고 3번 한&nbsp;줄&nbsp;소개는 모두 씁니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>혼자 앉아 짝이 없는 분</b><span>옆자리 두&nbsp;분과 함께 세&nbsp;분이 차례로 읽게 하고, 함께할 분이 없으면 보조나 강사가 짝이 되어 드립니다.</span></p><p class="막"><b>8번을 더 적지 못하고 멈춘 분</b><span>손님께 어떻게 해 드렸을 때 그 말을 들으셨는지 여쭈어 그 행동을 그대로 옆에 적게 합니다.</span></p><p class="막"><b>8번이나 15번이 빈 분</b><span>15번이 비었으면 짝이 아는 비슷한 가게 이름을 넣어 읽고, 8번이 비었으면 듣는 일만 하고 3번으로 넘어가게 합니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>활동지 앞쪽 3번 한&nbsp;줄&nbsp;소개가 모두 적혔으면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>85~105<small>분</small></b><h2>답장 셋 쓰기</h2><span>화면&nbsp;10</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 10</span><p>이제 활동지 뒤쪽의 답장 칸 셋을 채우겠습니다. 앞쪽 7번&nbsp;손님의 걱정에 적은 말 가운데 셋을 골라 왼쪽 손님 문자 칸 세 곳에 옮겨 적어 주세요. 7번에 적은 말이 셋이 안 되면 최근에 받은 손님 문자를 찾아 적어 주세요.</p></div><div class="말"><span></span><p>첫째 손님 문자는 다 함께 해 보겠습니다. 손님이 물은 것이 한&nbsp;장의 몇 번에 있는지 손가락으로 먼저 짚어 주세요. 값을 물었으면 5번, 날짜나 시간을 물었으면 16번, 괜찮을지 걱정하는 말이면 8번을 짚습니다. 주차나 카드처럼 다른 것을 물었어도 16번을 짚습니다.</p></div><div class="말"><span></span><p>방금 짚은 줄을 읽고 뒤쪽 내 답장 칸에 적어 주세요. 한두 문장이어도 괜찮고 길어도 세 문장 안으로 적어 주세요.</p></div><div class="말 지문"><span></span><p>5분쯤 뒤에 다음 문단을 읽습니다.</p></div><div class="말"><span></span><p>둘째 답장과 셋째 답장도 같은 방법으로 이어서 손으로 적어 주세요. 휴대폰에 늘 쓰던 AI가 있는 분만 AI에게 먼저 써 보게 해도 됩니다. 먼저 활동지 앞쪽과 뒤쪽을 사진 찍어 올려 주세요. 그다음 활동지 답장 칸 바로 아래에 인쇄된 굵은 글을 그 AI에 적어 넣어 주세요. 셋째 답장 때는 사진을 다시 올리지 않고 <span class="붙"><q>둘째</q>만</span> <span class="붙"><q>셋째</q>로</span> 바꿔 적습니다. 받은 글은 한&nbsp;장과 맞춰 보고 고쳐서 휴대폰 메모장에 저장합니다. 활동지 답장 칸에는 <span class="붙"><q>휴대폰</q>이라고만</span> 적어 주세요.</p></div><div class="말"><span></span><p>다 쓰신 분은 답장에 쓴 값, 날짜, 약속이 1번부터 16번까지에 있는지 하나씩 맞춰 봐 주세요. 한&nbsp;장에 없는 약속이 있으면 늘 지키는 일은 16번에 더 적고, 그렇지 않은 것은 답장에서 지웁니다. 2호 58,000원에 그림 추가 5,000원을 더한 63,000원처럼 5번&nbsp;값끼리 더한 값은 그대로 써도 됩니다.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>손님 문자 셋을 적고 한&nbsp;장을 보며 답장 셋을 손으로 쓰거나 휴대폰에 저장합니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>답장을 하나도 못 쓴 분</b><span>옆에서 손님 말을 소리 내 읽고 답 있는 줄을 짚어 첫째 답장만 마치게 돕습니다.</span></p><p class="막"><b>손님과 문자를 하지 않는 분</b><span>전화나 가게에서 자주 들은 물음을 적고 말로 하듯 답장을 적게 합니다.</span></p><p class="막"><b>답할 줄에 <span class="붙"><q>확인 필요</q>가</span> 적힌 분</b><span>모르는 값을 지어내지 않도록 답장 칸에 <span class="붙"><q>확인하고 알려 드리겠습니다</q>라고</span> 적게 안내합니다.</span></p><p class="막"><b>AI가 막히거나 꺼려지는 분</b><span>새로 가입하거나 비밀번호를 찾지 말고 한&nbsp;장을 보며 손으로 쓰게 합니다.</span></p><p class="막"><b>AI가 없는 약속을 쓸 때</b><span>16번과 맞춰 보며 한&nbsp;장에 없는 약속은 지우고 고쳐 저장하게 합니다.</span></p><p class="막"><b>값이 그때그때 다른 분</b><span>5번에 적은 값이 최근에 받은 값이라고 밝히고, 정확한 값은 직접 보고 알려 드리겠다고 적게 합니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>뒤쪽 답장 칸 셋이 답장이나 휴대폰 표시로 채워지면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>105~112<small>분</small></b><h2>까다로운 손님 되어 보기</h2><span>화면&nbsp;11</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 11</span><p>옆자리 짝과 번갈아 까다로운 손님이 되어 보겠습니다. 세&nbsp;분이 앉은 자리는 한 분씩 돌아가며 손님이 되어 주세요. 손님이 된 분은 내일 바로 되는지, 조금 깎아 주는지, 집으로 갖다 주는지 셋을 짝의 가게에 맞게 바꾸어 물어봐 주세요.</p></div><div class="말"><span></span><p>답하는 분은 머릿속으로 지어내지 말고 활동지 16번&nbsp;운영 조건만 보면서 답해 주세요.</p></div><div class="말"><span></span><p>깎아 달라는 말처럼 한&nbsp;장에 답이 없는 것이 나오면 지금 정해 16번에 더 적어 주세요. 정하기 어려우면 <span class="붙"><q>확인하고 알려 드리겠습니다</q>라고</span> 답하고, 16번에는 <span class="붙"><q>깎는 기준 확인 필요</q>처럼</span> 무엇을 확인할지까지 함께 적어 주세요.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>한&nbsp;장에 없던 약속을 정해 16번에 한&nbsp;줄 더 적거나, <span class="붙"><q>깎는 기준 확인 필요</q>처럼</span> 확인할 것을 적습니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>기준을 못 정하는 분</b><span>억지로 정하지 말고 <span class="붙"><q>확인하고 알려 드리겠습니다</q>라고</span> 답한 뒤 16번에 <span class="붙"><q>깎는 기준 확인 필요</q>처럼</span> 적게 합니다.</span></p><p class="막"><b>손님 역할이 어색한 조</b><span>연기하지 말고 화면&nbsp;11에 적힌 손님 문자를 그대로 소리 내어 읽게만 합니다.</span></p><p class="막"><b>답장을 아직 쓰고 있는 분</b><span>역할 연습으로 재촉하지 않고 쓰던 답장을 끝까지 쓰게 둡니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>짝과 묻고 답한 뒤 16번을 보태 적었으면 넘어갑니다.</p></div>
+</article>
+<article class="블록">
+  <header><b>112~120<small>분</small></b><h2>가게에 돌아가 먼저 보낼 답장 고르기</h2><span>화면&nbsp;12</span></header>
+  <div class="말들"><h3>말할 것</h3><div class="말"><span>화면 12</span><p>방금 쓴 답장 셋 가운데 가게에 돌아가서 손님께 먼저 보낼 답장 하나를 골라 동그라미를 쳐 주세요. 지금 답을 기다리는 손님이 없으면 문자로 가장 자주 받는 물음의 답장을 고릅니다.</p></div><div class="말"><span></span><p>활동지 맨 아래 네모 세 칸을 하나씩 읽어 드릴 테니 맞으면 표시해 주세요.</p></div><div class="말 지문"><span></span><p>한 칸씩 읽고 표시할 시간을 줍니다.</p></div><div class="말"><span></span><p>1번부터 16번까지 빈 번호가 없습니까? <span class="붙"><q>확인 필요</q>라고</span> 적은 번호는 빈 번호가 아닙니다. 5번&nbsp;값과 16번 시간을 숫자로 적으셨습니까? 답장 셋을 다 쓰셨고 거기에 쓴 값, 날짜, 약속이 모두 한&nbsp;장에 있습니까?</p></div><div class="말"><span></span><p>세 칸에 모두 표시한 분은 손을 들어 주세요.</p></div><div class="말 지문"><span></span><p>손을 든 분을 세어 마지막 장에 적습니다.</p></div><div class="말"><span></span><p>활동지는 걷지 않으니 가져가셔서 계산대나 전화기 옆에 두고 봐 주세요. 두 시간 동안 끝까지 채워 주셔서 고맙습니다.</p></div></div>
+  <div class="곁"><h3>수강생이 할 것</h3><p>답장 하나에 동그라미를 치고 네모 세 칸에 표시해 손을 든 뒤 활동지를 챙깁니다.</p></div>
+  <div class="곁"><h3>막히면</h3><div><p class="막"><b>활동지를 내고 가는지 묻는 분</b><span>활동지는 걷지 않고 사진도 찍지 않으니 그대로 가져가 가게에서 바로 쓰시라고 안내합니다.</span></p><p class="막"><b>세 칸을 다 표시하지 못한 분</b><span>모르는 값이 남았거나 답장을 다 못 썼으면 그 칸은 비워 두게 하고, 가게에서 마저 채운 뒤 표시하게 합니다.</span></p><p class="막"><b>휴대폰에 옮기고 싶은 분</b><span>전날 열렸으면 활동지 아래 주소를 안내하고 안 열렸으면 <span class="붙"><q>아직 준비 중인 곳입니다</q>라고만</span> 말씀드립니다.</span></p></div></div>
+  <div class="곁 넘"><h3>일찍 넘어갈 때</h3><p>확인 뒤 손을 들고 활동지를 챙겨 일어나면 수업을 마칩니다.</p></div>
+</article>
+
+<div class="할 "><h2>끝난 뒤</h2><ul><li><div>자리에 남아 있는 미리 받은 답 종이를 모두 모아 찢어 버립니다.</div></li><li><div>문자로 미리 받은 수강생 답과 컴퓨터에 남은 인쇄용 파일을 그날 안에 모두 지웁니다.</div></li><li><div>보조가 적은 마지막 장을 받아 줄마다 <q>멈춘 분</q> 수를 더합니다. 온 사람 수, 확인 세 칸을 모두 표시한 사람 수, 줄마다 멈춘 분 수를 상자를 받은 메일에 답장으로 알려 줍니다.</div></li><li><div>솔리오를 물은 분께는 수업이 끝난 뒤 따로 아래 답을 드립니다.</div></li></ul></div>
+<div class="할 민 읽"><h2>솔리오를 묻는 분께</h2><p class="앞말">수업이 끝난 뒤 솔리오를 묻는 분께만 아래 말을 읽어 드립니다. 강사의 몫을 묻는 분이 있으면 숨기지 않고 이렇게 답합니다. <q>이 수업 자료는 공짜로 받았습니다. 솔리오가 월 요금을 받기 시작하면 수업 30일 뒤에도 솔리오를 쓰는 가게가 내는 구독료의 20%를 제가 받습니다. 가입한 수로 셈하지 않습니다.</q></p><ul><li><div>솔리오는 SYNK가 만든 컴퓨터 프로그램입니다. 손님이 보낸 문의를 붙여 넣으면 답장 초안을 써 주고, 답장을 보내는 일은 사장님이 직접 하십니다.</div></li><li><div>지금 값과 내려받는 방법은 적어 드리는 주소에서 보실 수 있습니다. 이 자리에서는 팔거나 신청을 받지 않습니다.<small class="주소">적어 드릴 주소: synk.im/shift/solio/</small></div></li><li><div>솔리오를 쓰지 않으셔도 오늘 채운 우리 가게 한&nbsp;장과 답장 셋은 가게에서 그대로 쓰시면 됩니다.</div></li></ul></div>
+
+<div class="표쪽"><div class="카드"><h1>마지막 장</h1><p>9쪽과 10쪽, 앞뒤 한&nbsp;장</p></div>
+<div class="세칸"><p>강사와 보조가 이 장을 저마다 한&nbsp;장씩 들고 맡은 자리를 돕니다. 칸이 비어 있거나 <span class="붙"><q>이런 답이면</q>과</span> 비슷하게 적혔으면 옆의 되묻는 말을 읽어 드립니다.</p><p>되묻는 말을 듣고서야 적었거나 <span class="붙"><q>확인 필요</q>로</span> 남긴 분이 있으면 그 번호의 <q>멈춘 분</q> 칸에 한 분마다 짧은 세로 표시를 하나 긋습니다. 이미 맞게 적은 분은 긋지 않습니다.</p><p>바로 떠오르지 않는 칸에는 지어내지 말고 <span class="붙"><q>확인 필요</q>라고</span> 적게 합니다. 표 아래의 온 사람 수와 확인 세 칸을 표시한 사람 수는 강사가 세어 적으니 보조는 비워 둡니다.</p></div>
+<table><tr><th>줄</th><th>이런 답이면</th><th>이렇게 되묻습니다</th><th>멈춘 분</th></tr>
+<tr><td>1번 이름</td><td>줄인 이름이나 별명만 적음</td><td>손님이 지도에서 사장님 가게를 찾을 때도 그 이름 그대로 검색하십니까?</td><td></td></tr>
+<tr><td>2번 하는 일</td><td><q>맛있는 빵집</q></td><td>손님께 무엇을 팔거나 어떤 일을 해 주시는지 말씀해 주세요.</td><td></td></tr>
+<tr><td>3번 한&nbsp;줄&nbsp;소개</td><td><q>정성을 다하는 가게</q></td><td>8번에 적으신 말을 넣어 한&nbsp;줄로 적어 봐 주세요. 가게 이름을 가려도 사장님 가게인 줄 알 수 있습니까?</td><td></td></tr>
+<tr><td>4번 파는 것</td><td><q>여러 가지</q></td><td>손님이 제일 많이 찾는 것이나 해 드리는 일 세 가지를 말씀해 주세요.</td><td></td></tr>
+<tr><td>5번 값</td><td><q>합리적인 가격</q>, <q>상담 후 결정</q></td><td>4번에 적으신 것은 가장 최근에 손님께 얼마를 받으셨습니까?</td><td></td></tr>
+<tr><td>6번 주 손님</td><td><q>20대부터 40대 여성</q></td><td>가장 자주 오시는 손님은 어떤 분이고 무슨 일로 찾아오십니까?</td><td></td></tr>
+<tr><td>7번 손님의 걱정</td><td><q>품질을 걱정</q></td><td>손님이 사거나 맡기기 전에 망설이면서 실제로 뭐라고 물어보십니까?</td><td></td></tr>
+<tr><td>8번 고르는 까닭</td><td><q>친절해서</q>, <q>정성</q></td><td>단골손님이 무엇이 좋다고 하셨습니까? 어떻게 해 드렸을 때 그 말을 들으셨습니까?</td><td></td></tr>
+<tr><td>9번 확인한 근거</td><td><q>많은 분이 찾는다</q></td><td>지난달에 몇 개 팔았는지, 몇 분 다시 왔는지 적어 둔 달력이나 장부가 있으십니까?</td><td></td></tr>
+<tr><td>10번 바라는 행동</td><td><q>많은 관심 부탁</q></td><td>가게를 알게 된 손님이 전화하기, 문자 보내기, 가게에 찾아오기 중에 무엇부터 하면 좋습니까?</td><td></td></tr>
+<tr><td>11번 알게 되는 길</td><td><q>인터넷</q></td><td>최근에 처음 오신 손님은 어디에서 보고 찾아왔다고 하십니까?</td><td></td></tr>
+<tr><td>12번 말투</td><td><q>친절하게</q></td><td>손님께 보낸 문자나 가게에서 자주 하시는 말 한&nbsp;문장을 그대로 말씀해 주세요.</td><td></td></tr>
+<tr><td>13번 분위기</td><td><q>예쁘고 감성적으로</q></td><td>손님이 가게에 들어설 때 어떤 색과 물건이 맨 먼저 보입니까?</td><td></td></tr>
+<tr><td>14번 피할 것</td><td><q>과장 광고</q></td><td>지나다니며 본 간판이나 전단에서 우리 가게에는 쓰기 싫은 말이나 색이 있었습니까?</td><td></td></tr>
+<tr><td>15번 견주는 곳</td><td><q>주변 가게</q></td><td>우리 가게에 안 오면 손님이 대신 갈 만한 가게 둘을 말씀해 주세요.</td><td></td></tr>
+<tr><td>16번 운영 조건</td><td><q>그때그때 다름</q></td><td>몇 시부터 몇 시까지 열고 언제 쉬십니까? 손님께 미리 알릴 약속도 있으십니까?</td><td></td></tr>
+<tr><td>답장 셋</td><td>답장을 하나도 못 적음</td><td>손님이 문자에서 무엇을 물었습니까? 그 답은 활동지 몇 번에 적혀 있습니까?</td><td></td></tr></table>
+<div class="셈"><div>온 사람 수<i></i></div><div>확인 세 칸을 모두 표시한 사람 수<i></i></div></div></div>
+
+<div class="표쪽 뒤쪽"><div class="카드"><h1>보조가 할 일</h1><p>마지막 장 뒤쪽</p></div></div>
+<div class="할 보조"><p class="앞말">보조는 강사와 나눈 자리를 돕습니다. 다만 늦게 온 분, 손이 불편한 분, 짝이 없는 분은 강사 쪽에 앉아도 보조가 갑니다. 일이 겹치면 아무것도 못 적은 분께 먼저 갑니다.</p>
+<ul class="늘"><li>손이 불편한 분은 불러 주시는 말을 그대로 받아 적어 드립니다. 번호 하나를 적고 자리를 한 번 돈 뒤 함께 적는 번호부터 적습니다. 지나간 번호는 쉬는 시간에 채웁니다. 답장도 같은 방법으로 하나씩 받아 적습니다.</li><li>아직 가게를 열지 않은 분은 번호 앞에 <span class="붙"><q>계획</q>이라</span> 적고 앞으로 할 일을 적으시게 합니다. 되묻는 말 앞에 <span class="붙"><q>앞으로</q>를</span> 넣어 6번은 <q class="앞">앞으로 어떤 손님이 무슨 일로 찾아오실 것</q> <span class="붙"><q class="뒤">같습니까?</q>라고</span> 묻습니다. 9번은 <span class="붙"><q>확인 필요</q>만</span> 적으시게 하고 멈춘 분으로 세지 않습니다.</li><li>사장님이 쓸 말을 대신 지어내지 않고, 활동지를 걷거나 보조 휴대폰으로 찍지 않습니다. 사장님이 찍는 것은 괜찮습니다. 손님 이름과 전화번호가 적혀 있으면 지우시게 합니다.</li><li>솔리오나 결제를 묻는 분께는 <q class="앞">수업이 끝난 뒤에 답해</q> <span class="붙"><q class="뒤">드리겠습니다</q>라고만</span> 말하고, 끝난 뒤에 강사에게 모셔 갑니다.</li></ul>
+<table><tr><td><b>30분 전</b></td><td>강사와 맡을 자리를 반씩 나눕니다. 강사에게 활동지와 볼펜을 받아 자리마다 놓습니다. 남은 활동지는 강사 책상에 둡니다. 다 놓으면 문 가까이에 서서 오시는 분을 자리로 안내합니다.</td></tr>
+<tr><td><b>0~8분</b><small>같은 문자, 다른 답장</small></td><td>8분까지는 문 가까이에 서서 늦게 온 분을 활동지가 놓인 자리로 안내합니다. 그 뒤에는 자리를 돌다가, 새로 오시는 분이 있으면 지금 다 함께 적는 번호부터 적으시게 합니다.</td></tr>
+<tr><td><b>8~48분</b><small>8분부터 1, 2, 4, 5번</small><small>20분부터 6, 7, 8, 9번</small><small>38분부터 10, 11, 12번</small></td><td>맡은 자리를 돌며 9쪽의 되묻는 말을 읽어 드립니다. 아무것도 못 적은 분께 먼저 가고, 그다음 5번에 숫자가 없는 분께 갑니다. 3번은 73분까지 비워 두는 것이 맞습니다.</td></tr>
+<tr><td><b>48~58분</b><small>쉬는 시간</small></td><td>자리에 남은 분의 5번에 숫자가 있는지, 7번에 손님 말이 셋 있는지 살펴 모자라면 9쪽 되묻는 말을 읽어 드립니다. 늦게 와서 앞 번호를 비운 분은 4, 5번부터 채우고 7, 8번을 채우시게 합니다.</td></tr>
+<tr><td><b>58~73분</b><small>13, 14, 15, 16번 약속</small></td><td>16번에 여는 시간이 숫자로 적혔는지, 여는 요일이나 쉬는 요일이 있는지 살핍니다.</td></tr>
+<tr><td><b>73~85분</b><small>이름 바꿔 읽기, 3번 한&nbsp;줄&nbsp;소개</small></td><td>15번의 다른 가게 이름을 넣어 자기 8번을 소리 내어 읽는 시간입니다. 짝 없는 분은 옆자리 두&nbsp;분과 함께 세&nbsp;분이 하시게 합니다. 함께할 분이 없으면 보조가 8번을 듣고 <span class="붙"><q>그 가게도 그렇습니까?</q>라고</span> 묻습니다. 그렇다고 하시면 그 말 앞에 세모를 그리시게 합니다.</td></tr>
+<tr><td><b>85~105분</b><small>답장 셋 쓰기</small></td><td>답장을 하나도 못 쓴 분께 먼저 가서 아래 보기 답장 하나와 9쪽 맨 아래 <q>답장 셋</q> 되묻는 말을 읽어 드립니다. AI가 막힌 분은 새로 가입하거나 비밀번호를 찾지 않고 손으로 쓰시게 합니다.</td></tr>
+<tr><td><b>105~112분</b><small>까다로운 손님 되어 보기</small></td><td>답장을 아직 쓰는 분은 그대로 쓰시게 둡니다. 짝이 없는 분께는 손님이 되어 내일 되는지, 깎아 주는지, 집으로 갖다 주는지 묻습니다. 한&nbsp;장에 답이 없는 것은 16번에 더 적으시게 합니다.</td></tr>
+<tr><td><b>112~120분</b><small>가게에 돌아가 먼저 보낼 답장 고르기</small></td><td>활동지 맨 아래 확인 세 칸을 함께 봅니다. 맞지 않는 칸은 비워 두고 가게에서 마저 채우시게 합니다. 끝나면 이 종이를 강사에게 건넵니다. <q>멈춘 분</q> 수는 강사가 합합니다.</td></tr></table></div>
+<div class="답보기"><h2>보기 답장</h2><p class="앞말">답장을 어떻게 쓸지 막힌 분께 비슷한 보기 하나를 골라 읽어 드립니다. 먼저 케이크 가게 보기라고 말합니다. 요일이 적힌 것은 요일부터 읽습니다. 다 읽으면 몇 번을 보고 썼는지도 알려 드립니다. 넷째 보기는 까다로운 손님 되어 보기에서 답이 막힌 분께 읽어 드립니다.</p><dl>
+<div class="짝"><dt><q>2호는 얼마예요? 너무 달지 않을까요?</q></dt><dd>2호는 58,000원입니다. 덜 달아 어른도 다 드십니다.</dd><dd class="본"><small>본 줄: 5번&nbsp;값, 8번&nbsp;고르는 까닭</small></dd></div>
+<div class="짝"><dt><q>이번 토요일 오후에 찾을 수 있을까요?</q><small class="읽는">화요일에 온 문자입니다.</small></dt><dd>네, 토요일 오후로 잡아 드릴게요. 목요일 저녁 6시까지 케이크 크기와 넣을 문구를 문자로 보내 주세요.</dd><dd class="본"><small>본 줄: 16번&nbsp;운영 조건, 10번&nbsp;바라는 행동</small></dd></div>
+<div class="짝"><dt><q>사진이랑 다르게 나오면 어떡하죠?</q></dt><dd>찾으러 오시기 전에 완성 사진을 먼저 보내 드릴게요.</dd><dd class="본"><small>본 줄: 8번&nbsp;고르는 까닭</small></dd></div>
+<div class="짝"><dt><q>내일 찾을 수 있을까요? 단골인데 조금만 깎아 주시고 집으로 갖다 주세요.</q><small class="읽는">수요일 낮에 온 문자입니다.</small></dt><dd>이틀 전 저녁 6시에 주문을 마감해 내일은 어렵고, 오늘 저녁 6시 전에 주문하시면 금요일에 찾으실 수 있습니다. 배달은 하지 않고 매장에서 드립니다. 깎아 드리는 것은 확인하고 알려 드리겠습니다.</dd><dd class="본"><small>본 줄: 16번&nbsp;운영 조건<br>깎아 드리는 기준은 한&nbsp;장에 없으니 확인하고 알려 드립니다.</small></dd></div>
+</dl></div>
+</body>
+</html>

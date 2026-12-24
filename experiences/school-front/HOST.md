@@ -7,6 +7,7 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
 - 틀은 `window.parent.SYNKSchoolHost`를 쓴다. 없으면 `window.parent.SYNKFrontHost`(맞춤 앞면 다리)를 `adaptFrontHost`로 바꿔 쓴다. 틀 안인데 둘 다 없으면 1.5초 기다린 뒤 「앱에서 다시 열어 주세요」를 보인다.
 - 혼자 열리면 `dev-host.mjs`로 돈다. 다른 출처의 틀에서 시험할 때는 `?dev=1`을 붙인다.
 - 화면을 그린 뒤 `host.ready(api)`를 한 번 부른다.
+- 그 전에 시작하다 깨지면 `host.fail()`을 부른다. 앱은 기다리지 않고 학교를 내린 뒤 「우리 동네」 같은 다음 길로 넘긴다. `ready` 뒤에 온 `fail`은 듣지 않는다.
 - 모든 파일은 이 폴더에 있다. 예외 하나: 듣기 소리는 `host.audioBase`(기본 `../topik-items/audio/`)에서 `<문항 id>.mp3`를 튼다. 공개본에 그 22개가 없으면 대화 글이 대신 보인다.
 - CSP: 인라인 스타일과 인라인 스크립트가 없다. 학생 사진은 `https:` · `blob:` · `data:`를 받는다.
 

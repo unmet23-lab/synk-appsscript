@@ -1,0 +1,3227 @@
+{
+ "id": "hangul-w8",
+ "app": "hangul",
+ "grade": 1,
+ "title": "편의점에서 시장까지",
+ "items": [
+  {
+   "id": "w8.w1",
+   "kind": "word",
+   "day": 22,
+   "ko": "어서 오세요",
+   "mean": {
+    "mn": "тавтай морилно уу",
+    "en": "welcome"
+   }
+  },
+  {
+   "id": "w8.w2",
+   "kind": "word",
+   "day": 22,
+   "ko": "있어요",
+   "mean": {
+    "mn": "байна",
+    "en": "there is"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13ew131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w3",
+   "kind": "word",
+   "day": 22,
+   "ko": "없어요",
+   "mean": {
+    "mn": "байхгүй",
+    "en": "there isn’t any"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/132e131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w4",
+   "kind": "word",
+   "day": 22,
+   "ko": "우유",
+   "mean": {
+    "mn": "сүү",
+    "en": "milk"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/138w13c0.mp3"
+   }
+  },
+  {
+   "id": "w8.w5",
+   "kind": "word",
+   "day": 22,
+   "ko": "과자",
+   "mean": {
+    "mn": "жигнэмэг",
+    "en": "snacks"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y6413f4.mp3"
+   }
+  },
+  {
+   "id": "w8.w6",
+   "kind": "word",
+   "day": 22,
+   "ko": "컵라면",
+   "mean": {
+    "mn": "аягатай гоймон",
+    "en": "cup noodles"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14vp108s10tw.mp3"
+   }
+  },
+  {
+   "id": "w8.w7",
+   "kind": "word",
+   "day": 22,
+   "ko": "삼각김밥",
+   "mean": {
+    "mn": "гурвалжин кимбап",
+    "en": "triangle gimbap"
+   }
+  },
+  {
+   "id": "w8.w8",
+   "kind": "word",
+   "day": 23,
+   "ko": "마트",
+   "mean": {
+    "mn": "супермаркет",
+    "en": "supermarket"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10p415mg.mp3"
+   }
+  },
+  {
+   "id": "w8.w9",
+   "kind": "word",
+   "day": 23,
+   "ko": "사요",
+   "mean": {
+    "mn": "авна",
+    "en": "buy"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12241384.mp3"
+   }
+  },
+  {
+   "id": "w8.w10",
+   "kind": "word",
+   "day": 23,
+   "ko": "계란",
+   "mean": {
+    "mn": "өндөг",
+    "en": "eggs"
+   }
+  },
+  {
+   "id": "w8.w11",
+   "kind": "word",
+   "day": 23,
+   "ko": "고기",
+   "mean": {
+    "mn": "мах",
+    "en": "meat"
+   }
+  },
+  {
+   "id": "w8.w12",
+   "kind": "word",
+   "day": 23,
+   "ko": "채소",
+   "mean": {
+    "mn": "хүнсний ногоо",
+    "en": "vegetables"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14ck128c.mp3"
+   }
+  },
+  {
+   "id": "w8.w13",
+   "kind": "word",
+   "day": 23,
+   "ko": "또",
+   "mean": {
+    "mn": "бас, дахин",
+    "en": "also, again"
+   }
+  },
+  {
+   "id": "w8.w14",
+   "kind": "word",
+   "day": 23,
+   "ko": "모두",
+   "mean": {
+    "mn": "бүгд",
+    "en": "all together"
+   }
+  },
+  {
+   "id": "w8.w15",
+   "kind": "word",
+   "day": 23,
+   "ko": "백",
+   "mean": {
+    "mn": "зуу",
+    "en": "hundred"
+   }
+  },
+  {
+   "id": "w8.w16",
+   "kind": "word",
+   "day": 24,
+   "ko": "과일",
+   "mean": {
+    "mn": "жимс",
+    "en": "fruit"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y6413ek.mp3"
+   }
+  },
+  {
+   "id": "w8.w17",
+   "kind": "word",
+   "day": 24,
+   "ko": "하고",
+   "mean": {
+    "mn": "ба",
+    "en": "and"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1654y5c.mp3"
+   }
+  },
+  {
+   "id": "w8.w18",
+   "kind": "word",
+   "day": 24,
+   "ko": "사과",
+   "mean": {
+    "mn": "алим",
+    "en": "apple"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1224y64.mp3"
+   }
+  },
+  {
+   "id": "w8.w19",
+   "kind": "word",
+   "day": 24,
+   "ko": "배",
+   "mean": {
+    "mn": "усан онгоц",
+    "en": "ship"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1168.mp3"
+   }
+  },
+  {
+   "id": "w8.w20",
+   "kind": "word",
+   "day": 24,
+   "ko": "포도",
+   "mean": {
+    "mn": "усан үзэм",
+    "en": "grapes"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15v0zic.mp3"
+   }
+  },
+  {
+   "id": "w8.w21",
+   "kind": "word",
+   "day": 24,
+   "ko": "수박",
+   "mean": {
+    "mn": "тарвас",
+    "en": "watermelon"
+   }
+  },
+  {
+   "id": "w8.w22",
+   "kind": "word",
+   "day": 24,
+   "ko": "귤",
+   "mean": {
+    "mn": "мандарин",
+    "en": "tangerine"
+   }
+  },
+  {
+   "id": "w8.w23",
+   "kind": "word",
+   "day": 25,
+   "ko": "문구점",
+   "mean": {
+    "mn": "бичиг хэргийн дэлгүүр",
+    "en": "stationery store"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10zcy9813io.mp3"
+   }
+  },
+  {
+   "id": "w8.w24",
+   "kind": "word",
+   "day": 25,
+   "ko": "공책",
+   "mean": {
+    "mn": "дэвтэр",
+    "en": "notebook"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y5x14cl.mp3"
+   }
+  },
+  {
+   "id": "w8.w25",
+   "kind": "word",
+   "day": 25,
+   "ko": "볼펜",
+   "mean": {
+    "mn": "үзэг",
+    "en": "pen"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11bw15ss.mp3"
+   }
+  },
+  {
+   "id": "w8.w26",
+   "kind": "word",
+   "day": 25,
+   "ko": "지우개",
+   "mean": {
+    "mn": "баллуур",
+    "en": "eraser"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13uo138wxzw.mp3"
+   }
+  },
+  {
+   "id": "w8.w27",
+   "kind": "word",
+   "day": 25,
+   "ko": "가위",
+   "mean": {
+    "mn": "хайч",
+    "en": "scissors"
+   }
+  },
+  {
+   "id": "w8.w28",
+   "kind": "word",
+   "day": 25,
+   "ko": "저기",
+   "mean": {
+    "mn": "тэнд",
+    "en": "over there"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13i8yeo.mp3"
+   }
+  },
+  {
+   "id": "w8.w29",
+   "kind": "word",
+   "day": 25,
+   "ko": "여기",
+   "mean": {
+    "mn": "энд",
+    "en": "here"
+   }
+  },
+  {
+   "id": "w8.w30",
+   "kind": "word",
+   "day": 26,
+   "ko": "화장품",
+   "mean": {
+    "mn": "гоо сайхны бүтээгдэхүүн",
+    "en": "cosmetics"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16c413fp15zc.mp3"
+   }
+  },
+  {
+   "id": "w8.w31",
+   "kind": "word",
+   "day": 26,
+   "ko": "치약",
+   "mean": {
+    "mn": "шүдний оо",
+    "en": "toothpaste"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14rc130d.mp3"
+   }
+  },
+  {
+   "id": "w8.w32",
+   "kind": "word",
+   "day": 26,
+   "ko": "칫솔",
+   "mean": {
+    "mn": "шүдний сойз",
+    "en": "toothbrush"
+   }
+  },
+  {
+   "id": "w8.w33",
+   "kind": "word",
+   "day": 26,
+   "ko": "수건",
+   "mean": {
+    "mn": "алчуур",
+    "en": "towel"
+   }
+  },
+  {
+   "id": "w8.w34",
+   "kind": "word",
+   "day": 26,
+   "ko": "원 플러스 원",
+   "mean": {
+    "mn": "нэгийг авбал нэг үнэгүй",
+    "en": "buy one, get one free"
+   }
+  },
+  {
+   "id": "w8.w35",
+   "kind": "word",
+   "day": 26,
+   "ko": "싸요",
+   "mean": {
+    "mn": "хямд байна",
+    "en": "it’s cheap"
+   }
+  },
+  {
+   "id": "w8.w36",
+   "kind": "word",
+   "day": 27,
+   "ko": "서점",
+   "mean": {
+    "mn": "номын дэлгүүр",
+    "en": "bookstore"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/125813io.mp3"
+   }
+  },
+  {
+   "id": "w8.w37",
+   "kind": "word",
+   "day": 27,
+   "ko": "만화책",
+   "mean": {
+    "mn": "комик ном",
+    "en": "comic book"
+   }
+  },
+  {
+   "id": "w8.w38",
+   "kind": "word",
+   "day": 27,
+   "ko": "사전",
+   "mean": {
+    "mn": "толь бичиг",
+    "en": "dictionary"
+   }
+  },
+  {
+   "id": "w8.w39",
+   "kind": "word",
+   "day": 27,
+   "ko": "찾아요",
+   "mean": {
+    "mn": "хайж байна",
+    "en": "I’m looking for"
+   }
+  },
+  {
+   "id": "w8.w40",
+   "kind": "word",
+   "day": 27,
+   "ko": "봉투",
+   "mean": {
+    "mn": "уут",
+    "en": "bag"
+   }
+  },
+  {
+   "id": "w8.w41",
+   "kind": "word",
+   "day": 27,
+   "ko": "필요하세요?",
+   "mean": {
+    "mn": "хэрэгтэй юү?",
+    "en": "do you need it?"
+   }
+  },
+  {
+   "id": "w8.w42",
+   "kind": "word",
+   "day": 27,
+   "ko": "괜찮아요",
+   "mean": {
+    "mn": "зүгээр",
+    "en": "it’s okay"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y7014by12ys1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w43",
+   "kind": "word",
+   "day": 29,
+   "ko": "분식",
+   "mean": {
+    "mn": "солонгос зууш",
+    "en": "Korean snacks"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11fo12hp.mp3"
+   }
+  },
+  {
+   "id": "w8.w44",
+   "kind": "word",
+   "day": 29,
+   "ko": "어묵",
+   "mean": {
+    "mn": "омүг, загасан зууш",
+    "en": "fish cake"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/131w10z9.mp3"
+   }
+  },
+  {
+   "id": "w8.w45",
+   "kind": "word",
+   "day": 29,
+   "ko": "튀김",
+   "mean": {
+    "mn": "шарсан зууш",
+    "en": "fried snacks"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15kwyf4.mp3"
+   }
+  },
+  {
+   "id": "w8.w46",
+   "kind": "word",
+   "day": 29,
+   "ko": "먹어요",
+   "mean": {
+    "mn": "иднэ",
+    "en": "eat"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10s9131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w47",
+   "kind": "word",
+   "day": 29,
+   "ko": "마셔요",
+   "mean": {
+    "mn": "ууна",
+    "en": "drink"
+   }
+  },
+  {
+   "id": "w8.w48",
+   "kind": "word",
+   "day": 29,
+   "ko": "맛있어요",
+   "mean": {
+    "mn": "амттай байна",
+    "en": "it’s delicious"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10pn13ew131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w49",
+   "kind": "word",
+   "day": 29,
+   "ko": "매워요",
+   "mean": {
+    "mn": "халуун ногоотой байна",
+    "en": "it’s spicy"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10pw139o1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w50",
+   "kind": "word",
+   "day": 30,
+   "ko": "아침",
+   "mean": {
+    "mn": "өглөө, өглөөний цай",
+    "en": "morning, breakfast"
+   }
+  },
+  {
+   "id": "w8.w51",
+   "kind": "word",
+   "day": 30,
+   "ko": "만두",
+   "mean": {
+    "mn": "бууз, банш",
+    "en": "dumplings"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10p8zm8.mp3"
+   }
+  },
+  {
+   "id": "w8.w52",
+   "kind": "word",
+   "day": 30,
+   "ko": "김밥만",
+   "mean": {
+    "mn": "зөвхөн кимбап",
+    "en": "just gimbap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yf4115x10p8.mp3"
+   }
+  },
+  {
+   "id": "w8.w53",
+   "kind": "word",
+   "day": 30,
+   "ko": "매장",
+   "mean": {
+    "mn": "энд идэх",
+    "en": "eat in"
+   }
+  },
+  {
+   "id": "w8.w54",
+   "kind": "word",
+   "day": 30,
+   "ko": "포장",
+   "mean": {
+    "mn": "авч явах",
+    "en": "to go"
+   }
+  },
+  {
+   "id": "w8.w55",
+   "kind": "word",
+   "day": 30,
+   "ko": "주문",
+   "mean": {
+    "mn": "захиалга",
+    "en": "order"
+   }
+  },
+  {
+   "id": "w8.w56",
+   "kind": "word",
+   "day": 30,
+   "ko": "결제",
+   "mean": {
+    "mn": "төлбөр төлөх",
+    "en": "payment"
+   }
+  },
+  {
+   "id": "w8.w57",
+   "kind": "word",
+   "day": 31,
+   "ko": "점심",
+   "mean": {
+    "mn": "өдрийн хоол",
+    "en": "lunch"
+   }
+  },
+  {
+   "id": "w8.w58",
+   "kind": "word",
+   "day": 31,
+   "ko": "국수",
+   "mean": {
+    "mn": "гоймон",
+    "en": "noodles"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y9912c8.mp3"
+   }
+  },
+  {
+   "id": "w8.w59",
+   "kind": "word",
+   "day": 31,
+   "ko": "친구",
+   "mean": {
+    "mn": "найз",
+    "en": "friend"
+   }
+  },
+  {
+   "id": "w8.w60",
+   "kind": "word",
+   "day": 31,
+   "ko": "기다려요",
+   "mean": {
+    "mn": "хүлээнэ",
+    "en": "wait"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yeozc410dg1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w61",
+   "kind": "word",
+   "day": 31,
+   "ko": "와요",
+   "mean": {
+    "mn": "ирнэ",
+    "en": "come"
+   }
+  },
+  {
+   "id": "w8.w62",
+   "kind": "word",
+   "day": 31,
+   "ko": "봐요",
+   "mean": {
+    "mn": "үзнэ",
+    "en": "watch"
+   }
+  },
+  {
+   "id": "w8.w63",
+   "kind": "word",
+   "day": 31,
+   "ko": "셀프",
+   "mean": {
+    "mn": "өөртөө үйлчлэх",
+    "en": "self-serve"
+   }
+  },
+  {
+   "id": "w8.w64",
+   "kind": "word",
+   "day": 32,
+   "ko": "저녁",
+   "mean": {
+    "mn": "орой, оройн хоол",
+    "en": "evening, dinner"
+   }
+  },
+  {
+   "id": "w8.w65",
+   "kind": "word",
+   "day": 32,
+   "ko": "치킨",
+   "mean": {
+    "mn": "шарсан тахиа",
+    "en": "fried chicken"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14rc157s.mp3"
+   }
+  },
+  {
+   "id": "w8.w66",
+   "kind": "word",
+   "day": 32,
+   "ko": "양념",
+   "mean": {
+    "mn": "соустай",
+    "en": "with sweet chili sauce"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/130xz0w.mp3"
+   }
+  },
+  {
+   "id": "w8.w67",
+   "kind": "word",
+   "day": 32,
+   "ko": "후라이드",
+   "mean": {
+    "mn": "соусгүй",
+    "en": "plain fried"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16f8108s13eczq4.mp3"
+   }
+  },
+  {
+   "id": "w8.w68",
+   "kind": "word",
+   "day": 32,
+   "ko": "반반",
+   "mean": {
+    "mn": "хагас хагас",
+    "en": "half and half"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115k115k.mp3"
+   }
+  },
+  {
+   "id": "w8.w69",
+   "kind": "word",
+   "day": 32,
+   "ko": "좋아해요",
+   "mean": {
+    "mn": "дуртай",
+    "en": "like"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13m312ys165w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w70",
+   "kind": "word",
+   "day": 33,
+   "ko": "식당",
+   "mean": {
+    "mn": "хоолны газар",
+    "en": "restaurant"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12hpzcp.mp3"
+   }
+  },
+  {
+   "id": "w8.w71",
+   "kind": "word",
+   "day": 33,
+   "ko": "한 명",
+   "mean": {
+    "mn": "нэг хүн",
+    "en": "one person"
+   }
+  },
+  {
+   "id": "w8.w72",
+   "kind": "word",
+   "day": 33,
+   "ko": "비빔밥",
+   "mean": {
+    "mn": "бибимбап",
+    "en": "bibimbap"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11l011lg115x.mp3"
+   }
+  },
+  {
+   "id": "w8.w73",
+   "kind": "word",
+   "day": 33,
+   "ko": "밥",
+   "mean": {
+    "mn": "будаа, хоол",
+    "en": "rice, a meal"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115x.mp3"
+   }
+  },
+  {
+   "id": "w8.w74",
+   "kind": "word",
+   "day": 33,
+   "ko": "국",
+   "mean": {
+    "mn": "шөл",
+    "en": "soup"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y99.mp3"
+   }
+  },
+  {
+   "id": "w8.w75",
+   "kind": "word",
+   "day": 33,
+   "ko": "반찬",
+   "mean": {
+    "mn": "хачир",
+    "en": "side dishes"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115k14bw.mp3"
+   }
+  },
+  {
+   "id": "w8.w76",
+   "kind": "word",
+   "day": 33,
+   "ko": "숟가락",
+   "mean": {
+    "mn": "халбага",
+    "en": "spoon"
+   }
+  },
+  {
+   "id": "w8.w77",
+   "kind": "word",
+   "day": 33,
+   "ko": "젓가락",
+   "mean": {
+    "mn": "савх",
+    "en": "chopsticks"
+   }
+  },
+  {
+   "id": "w8.w78",
+   "kind": "word",
+   "day": 33,
+   "ko": "더",
+   "mean": {
+    "mn": "нэмж",
+    "en": "more"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zf8.mp3"
+   }
+  },
+  {
+   "id": "w8.w79",
+   "kind": "word",
+   "day": 34,
+   "ko": "빙수",
+   "mean": {
+    "mn": "бинсү",
+    "en": "bingsu"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11ll12c8.mp3"
+   }
+  },
+  {
+   "id": "w8.w80",
+   "kind": "word",
+   "day": 34,
+   "ko": "얼음",
+   "mean": {
+    "mn": "мөс",
+    "en": "ice"
+   }
+  },
+  {
+   "id": "w8.w81",
+   "kind": "word",
+   "day": 34,
+   "ko": "달아요",
+   "mean": {
+    "mn": "чихэрлэг байна",
+    "en": "it’s sweet"
+   }
+  },
+  {
+   "id": "w8.w82",
+   "kind": "word",
+   "day": 34,
+   "ko": "시원해요",
+   "mean": {
+    "mn": "сэрүүн сайхан байна",
+    "en": "it’s refreshing"
+   }
+  },
+  {
+   "id": "w8.w83",
+   "kind": "word",
+   "day": 34,
+   "ko": "같이",
+   "mean": {
+    "mn": "хамт",
+    "en": "together"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xzt13ec.mp3"
+   }
+  },
+  {
+   "id": "w8.w84",
+   "kind": "word",
+   "day": 34,
+   "ko": "배불러요",
+   "mean": {
+    "mn": "цадсан",
+    "en": "I’m full"
+   }
+  },
+  {
+   "id": "w8.w85",
+   "kind": "word",
+   "day": 36,
+   "ko": "고시원",
+   "mean": {
+    "mn": "жижиг өрөөтэй байр",
+    "en": "building of tiny rooms"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y5c12ho139s.mp3"
+   }
+  },
+  {
+   "id": "w8.w86",
+   "kind": "word",
+   "day": 36,
+   "ko": "층",
+   "mean": {
+    "mn": "давхар",
+    "en": "floor"
+   }
+  },
+  {
+   "id": "w8.w87",
+   "kind": "word",
+   "day": 36,
+   "ko": "침대",
+   "mean": {
+    "mn": "ор",
+    "en": "bed"
+   }
+  },
+  {
+   "id": "w8.w88",
+   "kind": "word",
+   "day": 36,
+   "ko": "책상",
+   "mean": {
+    "mn": "бичгийн ширээ",
+    "en": "desk"
+   }
+  },
+  {
+   "id": "w8.w89",
+   "kind": "word",
+   "day": 36,
+   "ko": "창문",
+   "mean": {
+    "mn": "цонх",
+    "en": "window"
+   }
+  },
+  {
+   "id": "w8.w90",
+   "kind": "word",
+   "day": 36,
+   "ko": "한 달",
+   "mean": {
+    "mn": "нэг сар",
+    "en": "one month"
+   }
+  },
+  {
+   "id": "w8.w91",
+   "kind": "word",
+   "day": 37,
+   "ko": "호",
+   "mean": {
+    "mn": "тоот",
+    "en": "room number"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16bc.mp3"
+   }
+  },
+  {
+   "id": "w8.w92",
+   "kind": "word",
+   "day": 37,
+   "ko": "열쇠",
+   "mean": {
+    "mn": "түлхүүр",
+    "en": "key"
+   }
+  },
+  {
+   "id": "w8.w93",
+   "kind": "word",
+   "day": 37,
+   "ko": "의자",
+   "mean": {
+    "mn": "сандал",
+    "en": "chair"
+   }
+  },
+  {
+   "id": "w8.w94",
+   "kind": "word",
+   "day": 37,
+   "ko": "가방",
+   "mean": {
+    "mn": "цүнх",
+    "en": "bag"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xz41161.mp3"
+   }
+  },
+  {
+   "id": "w8.w95",
+   "kind": "word",
+   "day": 37,
+   "ko": "위",
+   "mean": {
+    "mn": "дээр",
+    "en": "on, above"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13b8.mp3"
+   }
+  },
+  {
+   "id": "w8.w96",
+   "kind": "word",
+   "day": 37,
+   "ko": "아래",
+   "mean": {
+    "mn": "доор",
+    "en": "under, below"
+   }
+  },
+  {
+   "id": "w8.w97",
+   "kind": "word",
+   "day": 37,
+   "ko": "안",
+   "mean": {
+    "mn": "дотор",
+    "en": "inside"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12yw.mp3"
+   }
+  },
+  {
+   "id": "w8.w98",
+   "kind": "word",
+   "day": 38,
+   "ko": "부엌",
+   "mean": {
+    "mn": "гал тогоо",
+    "en": "kitchen"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11fk132k.mp3"
+   }
+  },
+  {
+   "id": "w8.w99",
+   "kind": "word",
+   "day": 38,
+   "ko": "옆",
+   "mean": {
+    "mn": "хажууд",
+    "en": "next to"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1346.mp3"
+   }
+  },
+  {
+   "id": "w8.w100",
+   "kind": "word",
+   "day": 38,
+   "ko": "거울",
+   "mean": {
+    "mn": "толь",
+    "en": "mirror"
+   }
+  },
+  {
+   "id": "w8.w101",
+   "kind": "word",
+   "day": 38,
+   "ko": "세탁기",
+   "mean": {
+    "mn": "угаалгын машин",
+    "en": "washing machine"
+   }
+  },
+  {
+   "id": "w8.w102",
+   "kind": "word",
+   "day": 38,
+   "ko": "앞",
+   "mean": {
+    "mn": "өмнө",
+    "en": "in front of"
+   }
+  },
+  {
+   "id": "w8.w103",
+   "kind": "word",
+   "day": 38,
+   "ko": "뒤",
+   "mean": {
+    "mn": "ард",
+    "en": "behind"
+   }
+  },
+  {
+   "id": "w8.w104",
+   "kind": "word",
+   "day": 39,
+   "ko": "냉장고",
+   "mean": {
+    "mn": "хөргөгч",
+    "en": "refrigerator"
+   }
+  },
+  {
+   "id": "w8.w105",
+   "kind": "word",
+   "day": 39,
+   "ko": "식탁",
+   "mean": {
+    "mn": "хоолны ширээ",
+    "en": "dining table"
+   }
+  },
+  {
+   "id": "w8.w106",
+   "kind": "word",
+   "day": 39,
+   "ko": "컵",
+   "mean": {
+    "mn": "аяга",
+    "en": "cup"
+   }
+  },
+  {
+   "id": "w8.w107",
+   "kind": "word",
+   "day": 39,
+   "ko": "누구",
+   "mean": {
+    "mn": "хэн",
+    "en": "who"
+   }
+  },
+  {
+   "id": "w8.w108",
+   "kind": "word",
+   "day": 39,
+   "ko": "제",
+   "mean": {
+    "mn": "миний",
+    "en": "my"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13j0.mp3"
+   }
+  },
+  {
+   "id": "w8.w109",
+   "kind": "word",
+   "day": 39,
+   "ko": "제 거",
+   "mean": {
+    "mn": "минийх",
+    "en": "mine"
+   }
+  },
+  {
+   "id": "w8.w110",
+   "kind": "word",
+   "day": 40,
+   "ko": "떡집",
+   "mean": {
+    "mn": "будааны бялууны дэлгүүр",
+    "en": "rice cake shop"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zvl13v5.mp3"
+   }
+  },
+  {
+   "id": "w8.w111",
+   "kind": "word",
+   "day": 40,
+   "ko": "선물",
+   "mean": {
+    "mn": "бэлэг",
+    "en": "gift"
+   }
+  },
+  {
+   "id": "w8.w112",
+   "kind": "word",
+   "day": 40,
+   "ko": "이사",
+   "mean": {
+    "mn": "нүүх, нүүдэл",
+    "en": "moving"
+   }
+  },
+  {
+   "id": "w8.w113",
+   "kind": "word",
+   "day": 40,
+   "ko": "똑똑",
+   "mean": {
+    "mn": "тог тог",
+    "en": "knock, knock"
+   }
+  },
+  {
+   "id": "w8.w114",
+   "kind": "word",
+   "day": 40,
+   "ko": "누구세요?",
+   "mean": {
+    "mn": "Хэн бэ?",
+    "en": "Who is it?"
+   }
+  },
+  {
+   "id": "w8.w115",
+   "kind": "word",
+   "day": 40,
+   "ko": "드세요",
+   "mean": {
+    "mn": "зооглоорой",
+    "en": "please have some"
+   }
+  },
+  {
+   "id": "w8.w116",
+   "kind": "word",
+   "day": 40,
+   "ko": "들어오세요",
+   "mean": {
+    "mn": "ороорой",
+    "en": "come in"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zqc131w135012601384.mp3"
+   }
+  },
+  {
+   "id": "w8.w117",
+   "kind": "word",
+   "day": 41,
+   "ko": "부동산",
+   "mean": {
+    "mn": "байр зуучлал",
+    "en": "real estate office"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11fkzix1228.mp3"
+   }
+  },
+  {
+   "id": "w8.w118",
+   "kind": "word",
+   "day": 41,
+   "ko": "커요",
+   "mean": {
+    "mn": "том",
+    "en": "it’s big"
+   }
+  },
+  {
+   "id": "w8.w119",
+   "kind": "word",
+   "day": 41,
+   "ko": "조용해요",
+   "mean": {
+    "mn": "чимээгүй",
+    "en": "it’s quiet"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13lc138p165w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w120",
+   "kind": "word",
+   "day": 41,
+   "ko": "깨끗해요",
+   "mean": {
+    "mn": "цэвэрхэн",
+    "en": "it’s clean"
+   }
+  },
+  {
+   "id": "w8.w121",
+   "kind": "word",
+   "day": 41,
+   "ko": "아주",
+   "mean": {
+    "mn": "маш",
+    "en": "very"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ys13p8.mp3"
+   }
+  },
+  {
+   "id": "w8.w122",
+   "kind": "word",
+   "day": 41,
+   "ko": "작아요",
+   "mean": {
+    "mn": "жижиг",
+    "en": "it’s small"
+   }
+  },
+  {
+   "id": "w8.w123",
+   "kind": "word",
+   "day": 41,
+   "ko": "좋아요",
+   "mean": {
+    "mn": "сайн",
+    "en": "it’s good"
+   }
+  },
+  {
+   "id": "w8.w124",
+   "kind": "word",
+   "day": 43,
+   "ko": "지하철",
+   "mean": {
+    "mn": "метро",
+    "en": "subway"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13uo165414f4.mp3"
+   }
+  },
+  {
+   "id": "w8.w125",
+   "kind": "word",
+   "day": 43,
+   "ko": "역",
+   "mean": {
+    "mn": "метроны буудал",
+    "en": "station"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/133h.mp3"
+   }
+  },
+  {
+   "id": "w8.w126",
+   "kind": "word",
+   "day": 43,
+   "ko": "가요",
+   "mean": {
+    "mn": "явна",
+    "en": "go"
+   }
+  },
+  {
+   "id": "w8.w127",
+   "kind": "word",
+   "day": 43,
+   "ko": "타요",
+   "mean": {
+    "mn": "унаанд сууна",
+    "en": "take, ride"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/158g1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w128",
+   "kind": "word",
+   "day": 43,
+   "ko": "2호선",
+   "mean": {
+    "mn": "2-р шугам",
+    "en": "Line 2"
+   }
+  },
+  {
+   "id": "w8.w129",
+   "kind": "word",
+   "day": 43,
+   "ko": "노선도",
+   "mean": {
+    "mn": "метроны шугамын зураг",
+    "en": "subway map"
+   }
+  },
+  {
+   "id": "w8.w130",
+   "kind": "word",
+   "day": 43,
+   "ko": "시청",
+   "mean": {
+    "mn": "Шичон, хотын захиргаа",
+    "en": "City Hall"
+   }
+  },
+  {
+   "id": "w8.w131",
+   "kind": "word",
+   "day": 44,
+   "ko": "타는 곳",
+   "mean": {
+    "mn": "метронд суух тавцан",
+    "en": "platform"
+   }
+  },
+  {
+   "id": "w8.w132",
+   "kind": "word",
+   "day": 44,
+   "ko": "교통카드",
+   "mean": {
+    "mn": "нийтийн тээврийн карт",
+    "en": "transit card"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y8g15f914s4zq4.mp3"
+   }
+  },
+  {
+   "id": "w8.w133",
+   "kind": "word",
+   "day": 44,
+   "ko": "내려요",
+   "mean": {
+    "mn": "бууна",
+    "en": "get off"
+   }
+  },
+  {
+   "id": "w8.w134",
+   "kind": "word",
+   "day": 44,
+   "ko": "갈아타요",
+   "mean": {
+    "mn": "метро сольж сууна",
+    "en": "change trains"
+   }
+  },
+  {
+   "id": "w8.w135",
+   "kind": "word",
+   "day": 44,
+   "ko": "만나요",
+   "mean": {
+    "mn": "уулзана",
+    "en": "meet"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10p8yvs1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w136",
+   "kind": "word",
+   "day": 44,
+   "ko": "1호선",
+   "mean": {
+    "mn": "1-р шугам",
+    "en": "Line 1"
+   }
+  },
+  {
+   "id": "w8.w137",
+   "kind": "word",
+   "day": 44,
+   "ko": "서울역",
+   "mean": {
+    "mn": "Сөүл буудал",
+    "en": "Seoul Station"
+   }
+  },
+  {
+   "id": "w8.w138",
+   "kind": "word",
+   "day": 45,
+   "ko": "시",
+   "mean": {
+    "mn": "цаг",
+    "en": "o’clock"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ho.mp3"
+   }
+  },
+  {
+   "id": "w8.w139",
+   "kind": "word",
+   "day": 45,
+   "ko": "반",
+   "mean": {
+    "mn": "хагас",
+    "en": "half past"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115k.mp3"
+   }
+  },
+  {
+   "id": "w8.w140",
+   "kind": "word",
+   "day": 45,
+   "ko": "지금",
+   "mean": {
+    "mn": "одоо",
+    "en": "now"
+   }
+  },
+  {
+   "id": "w8.w141",
+   "kind": "word",
+   "day": 45,
+   "ko": "다섯",
+   "mean": {
+    "mn": "тав",
+    "en": "five"
+   }
+  },
+  {
+   "id": "w8.w142",
+   "kind": "word",
+   "day": 45,
+   "ko": "여섯",
+   "mean": {
+    "mn": "зургаа",
+    "en": "six"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/133g125r.mp3"
+   }
+  },
+  {
+   "id": "w8.w143",
+   "kind": "word",
+   "day": 45,
+   "ko": "일곱",
+   "mean": {
+    "mn": "долоо",
+    "en": "seven"
+   }
+  },
+  {
+   "id": "w8.w144",
+   "kind": "word",
+   "day": 45,
+   "ko": "여덟",
+   "mean": {
+    "mn": "найм",
+    "en": "eight"
+   }
+  },
+  {
+   "id": "w8.w145",
+   "kind": "word",
+   "day": 45,
+   "ko": "아홉",
+   "mean": {
+    "mn": "ес",
+    "en": "nine"
+   }
+  },
+  {
+   "id": "w8.w146",
+   "kind": "word",
+   "day": 45,
+   "ko": "열",
+   "mean": {
+    "mn": "арав",
+    "en": "ten"
+   }
+  },
+  {
+   "id": "w8.w147",
+   "kind": "word",
+   "day": 46,
+   "ko": "월요일",
+   "mean": {
+    "mn": "Даваа гараг",
+    "en": "Monday"
+   }
+  },
+  {
+   "id": "w8.w148",
+   "kind": "word",
+   "day": 46,
+   "ko": "화요일",
+   "mean": {
+    "mn": "Мягмар гараг",
+    "en": "Tuesday"
+   }
+  },
+  {
+   "id": "w8.w149",
+   "kind": "word",
+   "day": 46,
+   "ko": "수요일",
+   "mean": {
+    "mn": "Лхагва гараг",
+    "en": "Wednesday"
+   }
+  },
+  {
+   "id": "w8.w150",
+   "kind": "word",
+   "day": 46,
+   "ko": "목요일",
+   "mean": {
+    "mn": "Пүрэв гараг",
+    "en": "Thursday"
+   }
+  },
+  {
+   "id": "w8.w151",
+   "kind": "word",
+   "day": 46,
+   "ko": "금요일",
+   "mean": {
+    "mn": "Баасан гараг",
+    "en": "Friday"
+   }
+  },
+  {
+   "id": "w8.w152",
+   "kind": "word",
+   "day": 46,
+   "ko": "토요일",
+   "mean": {
+    "mn": "Бямба гараг",
+    "en": "Saturday"
+   }
+  },
+  {
+   "id": "w8.w153",
+   "kind": "word",
+   "day": 46,
+   "ko": "일요일",
+   "mean": {
+    "mn": "Ням гараг",
+    "en": "Sunday"
+   }
+  },
+  {
+   "id": "w8.w154",
+   "kind": "word",
+   "day": 46,
+   "ko": "박물관",
+   "mean": {
+    "mn": "музей",
+    "en": "museum"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115h10zgy68.mp3"
+   }
+  },
+  {
+   "id": "w8.w155",
+   "kind": "word",
+   "day": 46,
+   "ko": "쉬어요",
+   "mean": {
+    "mn": "амарна",
+    "en": "be closed, rest"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ek131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w156",
+   "kind": "word",
+   "day": 47,
+   "ko": "이번",
+   "mean": {
+    "mn": "энэ удаагийн",
+    "en": "this"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13ec118o.mp3"
+   }
+  },
+  {
+   "id": "w8.w157",
+   "kind": "word",
+   "day": 47,
+   "ko": "다음",
+   "mean": {
+    "mn": "дараагийн",
+    "en": "next"
+   }
+  },
+  {
+   "id": "w8.w158",
+   "kind": "word",
+   "day": 47,
+   "ko": "왼쪽",
+   "mean": {
+    "mn": "зүүн гар тал",
+    "en": "left"
+   }
+  },
+  {
+   "id": "w8.w159",
+   "kind": "word",
+   "day": 47,
+   "ko": "오른쪽",
+   "mean": {
+    "mn": "баруун гар тал",
+    "en": "right"
+   }
+  },
+  {
+   "id": "w8.w160",
+   "kind": "word",
+   "day": 47,
+   "ko": "자요",
+   "mean": {
+    "mn": "унтаж байна",
+    "en": "sleep"
+   }
+  },
+  {
+   "id": "w8.w161",
+   "kind": "word",
+   "day": 47,
+   "ko": "나가는 곳",
+   "mean": {
+    "mn": "гарц",
+    "en": "exit"
+   }
+  },
+  {
+   "id": "w8.w162",
+   "kind": "word",
+   "day": 48,
+   "ko": "거리",
+   "mean": {
+    "mn": "гудамж",
+    "en": "street"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y2810oc.mp3"
+   }
+  },
+  {
+   "id": "w8.w163",
+   "kind": "word",
+   "day": 48,
+   "ko": "고향",
+   "mean": {
+    "mn": "төрсөн нутаг",
+    "en": "hometown"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/y5c1679.mp3"
+   }
+  },
+  {
+   "id": "w8.w164",
+   "kind": "word",
+   "day": 48,
+   "ko": "혼자",
+   "mean": {
+    "mn": "ганцаараа",
+    "en": "alone"
+   }
+  },
+  {
+   "id": "w8.w165",
+   "kind": "word",
+   "day": 48,
+   "ko": "음식",
+   "mean": {
+    "mn": "хоол",
+    "en": "food"
+   }
+  },
+  {
+   "id": "w8.w166",
+   "kind": "word",
+   "day": 48,
+   "ko": "양고기",
+   "mean": {
+    "mn": "хонины мах",
+    "en": "lamb"
+   }
+  },
+  {
+   "id": "w8.w167",
+   "kind": "word",
+   "day": 48,
+   "ko": "호쇼르",
+   "mean": {
+    "mn": "хуушуур",
+    "en": "khuushuur, meat pie"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16bc12bg10ms.mp3"
+   }
+  },
+  {
+   "id": "w8.w168",
+   "kind": "word",
+   "day": 48,
+   "ko": "보즈",
+   "mean": {
+    "mn": "бууз",
+    "en": "buuz, dumpling"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11bo13t4.mp3"
+   }
+  },
+  {
+   "id": "w8.w169",
+   "kind": "word",
+   "day": 48,
+   "ko": "초이왕",
+   "mean": {
+    "mn": "цуйван",
+    "en": "tsuivan, noodles"
+   }
+  },
+  {
+   "id": "w8.w170",
+   "kind": "word",
+   "day": 48,
+   "ko": "수태차",
+   "mean": {
+    "mn": "сүүтэй цай",
+    "en": "Mongolian milk tea"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12c8159814bs.mp3"
+   }
+  },
+  {
+   "id": "w8.w171",
+   "kind": "word",
+   "day": 50,
+   "ko": "시장",
+   "mean": {
+    "mn": "зах",
+    "en": "market"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ho13fp.mp3"
+   }
+  },
+  {
+   "id": "w8.w172",
+   "kind": "word",
+   "day": 50,
+   "ko": "오늘",
+   "mean": {
+    "mn": "өнөөдөр",
+    "en": "today"
+   }
+  },
+  {
+   "id": "w8.w173",
+   "kind": "word",
+   "day": 50,
+   "ko": "이랑",
+   "mean": {
+    "mn": "ба (ярианд)",
+    "en": "and (casual)"
+   }
+  },
+  {
+   "id": "w8.w174",
+   "kind": "word",
+   "day": 50,
+   "ko": "비싸요",
+   "mean": {
+    "mn": "үнэтэй байна",
+    "en": "it’s expensive"
+   }
+  },
+  {
+   "id": "w8.w175",
+   "kind": "word",
+   "day": 50,
+   "ko": "너무",
+   "mean": {
+    "mn": "хэтэрхий",
+    "en": "too"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yyw10z8.mp3"
+   }
+  },
+  {
+   "id": "w8.w176",
+   "kind": "word",
+   "day": 50,
+   "ko": "많이",
+   "mean": {
+    "mn": "их, олон",
+    "en": "a lot"
+   }
+  },
+  {
+   "id": "w8.w177",
+   "kind": "word",
+   "day": 50,
+   "ko": "많아요",
+   "mean": {
+    "mn": "их байна",
+    "en": "there are a lot"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10pa12ys1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w178",
+   "kind": "word",
+   "day": 51,
+   "ko": "고추",
+   "mean": {
+    "mn": "чинжүү",
+    "en": "chili pepper"
+   }
+  },
+  {
+   "id": "w8.w179",
+   "kind": "word",
+   "day": 51,
+   "ko": "오이",
+   "mean": {
+    "mn": "өргөст хэмх",
+    "en": "cucumber"
+   }
+  },
+  {
+   "id": "w8.w180",
+   "kind": "word",
+   "day": 51,
+   "ko": "당근",
+   "mean": {
+    "mn": "лууван",
+    "en": "carrot"
+   }
+  },
+  {
+   "id": "w8.w181",
+   "kind": "word",
+   "day": 51,
+   "ko": "감자",
+   "mean": {
+    "mn": "төмс",
+    "en": "potato"
+   }
+  },
+  {
+   "id": "w8.w182",
+   "kind": "word",
+   "day": 51,
+   "ko": "양파",
+   "mean": {
+    "mn": "сонгино",
+    "en": "onion"
+   }
+  },
+  {
+   "id": "w8.w183",
+   "kind": "word",
+   "day": 51,
+   "ko": "안 매워요",
+   "mean": {
+    "mn": "халуун ногоотой биш",
+    "en": "it’s not spicy"
+   }
+  },
+  {
+   "id": "w8.w184",
+   "kind": "word",
+   "day": 51,
+   "ko": "조금",
+   "mean": {
+    "mn": "бага зэрэг",
+    "en": "a little"
+   }
+  },
+  {
+   "id": "w8.w185",
+   "kind": "word",
+   "day": 52,
+   "ko": "고기만두",
+   "mean": {
+    "mn": "махтай бууз",
+    "en": "meat dumplings"
+   }
+  },
+  {
+   "id": "w8.w186",
+   "kind": "word",
+   "day": 52,
+   "ko": "김치만두",
+   "mean": {
+    "mn": "кимчитэй бууз",
+    "en": "kimchi dumplings"
+   }
+  },
+  {
+   "id": "w8.w187",
+   "kind": "word",
+   "day": 52,
+   "ko": "먹고 싶어요",
+   "mean": {
+    "mn": "идмээр байна",
+    "en": "I want to eat"
+   }
+  },
+  {
+   "id": "w8.w188",
+   "kind": "word",
+   "day": 52,
+   "ko": "무슨",
+   "mean": {
+    "mn": "ямар",
+    "en": "what kind of"
+   }
+  },
+  {
+   "id": "w8.w189",
+   "kind": "word",
+   "day": 52,
+   "ko": "뜨거워요",
+   "mean": {
+    "mn": "халуун байна (гар түлэхээр)",
+    "en": "it’s hot (it burns)"
+   }
+  },
+  {
+   "id": "w8.w190",
+   "kind": "word",
+   "day": 52,
+   "ko": "배고파요",
+   "mean": {
+    "mn": "өлсөж байна",
+    "en": "I’m hungry"
+   }
+  },
+  {
+   "id": "w8.w191",
+   "kind": "word",
+   "day": 53,
+   "ko": "생선",
+   "mean": {
+    "mn": "загас",
+    "en": "fish"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/123h125c.mp3"
+   }
+  },
+  {
+   "id": "w8.w192",
+   "kind": "word",
+   "day": 53,
+   "ko": "고등어",
+   "mean": {
+    "mn": "макрель загас",
+    "en": "mackerel"
+   }
+  },
+  {
+   "id": "w8.w193",
+   "kind": "word",
+   "day": 53,
+   "ko": "마리",
+   "mean": {
+    "mn": "амьтан, загас тоолох үг",
+    "en": "counter for animals and fish"
+   }
+  },
+  {
+   "id": "w8.w194",
+   "kind": "word",
+   "day": 53,
+   "ko": "고양이",
+   "mean": {
+    "mn": "муур",
+    "en": "cat"
+   }
+  },
+  {
+   "id": "w8.w195",
+   "kind": "word",
+   "day": 53,
+   "ko": "팔아요",
+   "mean": {
+    "mn": "зарна",
+    "en": "sell"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15p012ys1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w196",
+   "kind": "word",
+   "day": 53,
+   "ko": "일찍",
+   "mean": {
+    "mn": "эрт",
+    "en": "early"
+   }
+  },
+  {
+   "id": "w8.w197",
+   "kind": "word",
+   "day": 54,
+   "ko": "양말",
+   "mean": {
+    "mn": "оймс",
+    "en": "socks"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/130x10pc.mp3"
+   }
+  },
+  {
+   "id": "w8.w198",
+   "kind": "word",
+   "day": 54,
+   "ko": "신발",
+   "mean": {
+    "mn": "гутал",
+    "en": "shoes"
+   }
+  },
+  {
+   "id": "w8.w199",
+   "kind": "word",
+   "day": 54,
+   "ko": "신어요",
+   "mean": {
+    "mn": "өмсөнө (хөлд)",
+    "en": "wear (on your feet)"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12hs131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w200",
+   "kind": "word",
+   "day": 54,
+   "ko": "발",
+   "mean": {
+    "mn": "хөл",
+    "en": "foot"
+   }
+  },
+  {
+   "id": "w8.w201",
+   "kind": "word",
+   "day": 54,
+   "ko": "색",
+   "mean": {
+    "mn": "өнгө",
+    "en": "color"
+   }
+  },
+  {
+   "id": "w8.w202",
+   "kind": "word",
+   "day": 54,
+   "ko": "노란색",
+   "mean": {
+    "mn": "шар өнгө",
+    "en": "yellow"
+   }
+  },
+  {
+   "id": "w8.w203",
+   "kind": "word",
+   "day": 54,
+   "ko": "빨간색",
+   "mean": {
+    "mn": "улаан өнгө",
+    "en": "red"
+   }
+  },
+  {
+   "id": "w8.w204",
+   "kind": "word",
+   "day": 54,
+   "ko": "파란색",
+   "mean": {
+    "mn": "цэнхэр өнгө",
+    "en": "blue"
+   }
+  },
+  {
+   "id": "w8.w205",
+   "kind": "word",
+   "day": 54,
+   "ko": "검은색",
+   "mean": {
+    "mn": "хар өнгө",
+    "en": "black"
+   }
+  },
+  {
+   "id": "w8.w206",
+   "kind": "word",
+   "day": 55,
+   "ko": "호떡",
+   "mean": {
+    "mn": "хотток (элсэн чихэртэй бин)",
+    "en": "hotteok (sweet pancake)"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16bczvl.mp3"
+   }
+  },
+  {
+   "id": "w8.w207",
+   "kind": "word",
+   "day": 55,
+   "ko": "끝나요",
+   "mean": {
+    "mn": "дуусна",
+    "en": "it ends"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yu5yvs1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w208",
+   "kind": "word",
+   "day": 55,
+   "ko": "설탕",
+   "mean": {
+    "mn": "элсэн чихэр",
+    "en": "sugar"
+   }
+  },
+  {
+   "id": "w8.w209",
+   "kind": "word",
+   "day": 55,
+   "ko": "천천히",
+   "mean": {
+    "mn": "аажуухан",
+    "en": "slowly"
+   }
+  },
+  {
+   "id": "w8.w210",
+   "kind": "word",
+   "day": 55,
+   "ko": "빨리",
+   "mean": {
+    "mn": "хурдан",
+    "en": "quickly"
+   }
+  },
+  {
+   "id": "w8.w211",
+   "kind": "word",
+   "day": 55,
+   "ko": "마지막",
+   "mean": {
+    "mn": "сүүлчийн",
+    "en": "last"
+   }
+  },
+  {
+   "id": "w8.s1",
+   "kind": "line",
+   "day": 22,
+   "ko": "우산 있어요?",
+   "mean": {
+    "mn": "Шүхэр байна уу?",
+    "en": "Do you have umbrellas?"
+   }
+  },
+  {
+   "id": "w8.s2",
+   "kind": "line",
+   "day": 22,
+   "ko": "아니요, 없어요",
+   "mean": {
+    "mn": "Үгүй, байхгүй.",
+    "en": "No, there isn’t."
+   }
+  },
+  {
+   "id": "w8.s3",
+   "kind": "line",
+   "day": 22,
+   "ko": "여기 있어요",
+   "mean": {
+    "mn": "Энэ байна.",
+    "en": "Here you are."
+   }
+  },
+  {
+   "id": "w8.s4",
+   "kind": "line",
+   "day": 23,
+   "ko": "뭐 사요?",
+   "mean": {
+    "mn": "Юу авч байна вэ?",
+    "en": "What are you buying?"
+   }
+  },
+  {
+   "id": "w8.s5",
+   "kind": "line",
+   "day": 23,
+   "ko": "우유를 사요",
+   "mean": {
+    "mn": "Сүү авч байна.",
+    "en": "I’m buying milk."
+   }
+  },
+  {
+   "id": "w8.s6",
+   "kind": "line",
+   "day": 23,
+   "ko": "모두 얼마예요?",
+   "mean": {
+    "mn": "Нийт хэд вэ?",
+    "en": "How much is it all together?"
+   }
+  },
+  {
+   "id": "w8.s7",
+   "kind": "line",
+   "day": 24,
+   "ko": "사과하고 배 주세요",
+   "mean": {
+    "mn": "Алим, бас лийр авъя.",
+    "en": "An apple and a pear, please."
+   }
+  },
+  {
+   "id": "w8.s8",
+   "kind": "line",
+   "day": 24,
+   "ko": "이거 사과예요?",
+   "mean": {
+    "mn": "Энэ алим уу?",
+    "en": "Is this an apple?"
+   }
+  },
+  {
+   "id": "w8.s9",
+   "kind": "line",
+   "day": 24,
+   "ko": "배 하나 주세요",
+   "mean": {
+    "mn": "Нэг лийр авъя.",
+    "en": "One pear, please."
+   }
+  },
+  {
+   "id": "w8.s10",
+   "kind": "line",
+   "day": 25,
+   "ko": "가위 어디 있어요?",
+   "mean": {
+    "mn": "Хайч хаана байна вэ?",
+    "en": "Where are the scissors?"
+   }
+  },
+  {
+   "id": "w8.s11",
+   "kind": "line",
+   "day": 25,
+   "ko": "저기 있어요",
+   "mean": {
+    "mn": "Тэнд байна.",
+    "en": "It’s over there."
+   }
+  },
+  {
+   "id": "w8.s12",
+   "kind": "line",
+   "day": 25,
+   "ko": "지우개하고 공책 주세요",
+   "mean": {
+    "mn": "Баллуур, бас дэвтэр авъя.",
+    "en": "An eraser and a notebook, please."
+   }
+  },
+  {
+   "id": "w8.s13",
+   "kind": "line",
+   "day": 26,
+   "ko": "칫솔하고 치약 어디 있어요?",
+   "mean": {
+    "mn": "Шүдний сойз, шүдний оо хоёр хаана байна вэ?",
+    "en": "Where are the toothbrushes and the toothpaste?"
+   }
+  },
+  {
+   "id": "w8.s14",
+   "kind": "line",
+   "day": 26,
+   "ko": "칫솔과 치약을 사요",
+   "mean": {
+    "mn": "Шүдний сойз, шүдний оо хоёрыг авч байна.",
+    "en": "I’m buying a toothbrush and toothpaste."
+   }
+  },
+  {
+   "id": "w8.s15",
+   "kind": "line",
+   "day": 27,
+   "ko": "한국어 책을 찾아요",
+   "mean": {
+    "mn": "Солонгос хэлний ном хайж байна.",
+    "en": "I’m looking for a Korean book."
+   }
+  },
+  {
+   "id": "w8.s16",
+   "kind": "line",
+   "day": 27,
+   "ko": "만화책도 있어요?",
+   "mean": {
+    "mn": "Комик ном бас байна уу?",
+    "en": "Do you have comic books, too?"
+   }
+  },
+  {
+   "id": "w8.s17",
+   "kind": "line",
+   "day": 27,
+   "ko": "아니요, 괜찮아요",
+   "mean": {
+    "mn": "Үгүй, зүгээр.",
+    "en": "No, I’m fine."
+   }
+  },
+  {
+   "id": "w8.s18",
+   "kind": "line",
+   "day": 29,
+   "ko": "떡볶이하고 튀김 주세요",
+   "mean": {
+    "mn": "Токпокки, бас шарсан зууш авъя.",
+    "en": "Tteokbokki and fried snacks, please."
+   }
+  },
+  {
+   "id": "w8.s19",
+   "kind": "line",
+   "day": 29,
+   "ko": "떡볶이를 먹어요",
+   "mean": {
+    "mn": "Токпокки идэж байна.",
+    "en": "I’m having tteokbokki."
+   }
+  },
+  {
+   "id": "w8.s20",
+   "kind": "line",
+   "day": 29,
+   "ko": "네, 맛있어요!",
+   "mean": {
+    "mn": "Тийм, амттай байна!",
+    "en": "Yes, it’s delicious!"
+   }
+  },
+  {
+   "id": "w8.s21",
+   "kind": "line",
+   "day": 30,
+   "ko": "아침을 먹어요",
+   "mean": {
+    "mn": "Өглөөний цайгаа ууж байна.",
+    "en": "I’m having breakfast."
+   }
+  },
+  {
+   "id": "w8.s22",
+   "kind": "line",
+   "day": 30,
+   "ko": "김밥만 주세요",
+   "mean": {
+    "mn": "Зөвхөн кимбап авъя.",
+    "en": "Just gimbap, please."
+   }
+  },
+  {
+   "id": "w8.s23",
+   "kind": "line",
+   "day": 30,
+   "ko": "만두는 괜찮아요",
+   "mean": {
+    "mn": "Бууз хэрэггүй.",
+    "en": "No dumplings, thanks."
+   }
+  },
+  {
+   "id": "w8.s24",
+   "kind": "line",
+   "day": 31,
+   "ko": "친구를 기다려요",
+   "mean": {
+    "mn": "Найзаа хүлээж байна.",
+    "en": "I’m waiting for a friend."
+   }
+  },
+  {
+   "id": "w8.s25",
+   "kind": "line",
+   "day": 31,
+   "ko": "점심은 뭐 먹어요?",
+   "mean": {
+    "mn": "Өдрийн хоолонд юу идэх вэ?",
+    "en": "What are you having for lunch?"
+   }
+  },
+  {
+   "id": "w8.s26",
+   "kind": "line",
+   "day": 31,
+   "ko": "물 주세요",
+   "mean": {
+    "mn": "Ус авъя.",
+    "en": "Water, please."
+   }
+  },
+  {
+   "id": "w8.s27",
+   "kind": "line",
+   "day": 32,
+   "ko": "저녁은 치킨이에요",
+   "mean": {
+    "mn": "Оройн хоол бол шарсан тахиа.",
+    "en": "It’s fried chicken for dinner."
+   }
+  },
+  {
+   "id": "w8.s28",
+   "kind": "line",
+   "day": 32,
+   "ko": "반반 하나 주세요",
+   "mean": {
+    "mn": "Хагас хагасаар нэгийг авъя.",
+    "en": "One half and half, please."
+   }
+  },
+  {
+   "id": "w8.s29",
+   "kind": "line",
+   "day": 32,
+   "ko": "치킨을 좋아해요",
+   "mean": {
+    "mn": "Шарсан тахианд дуртай.",
+    "en": "I like fried chicken."
+   }
+  },
+  {
+   "id": "w8.s30",
+   "kind": "line",
+   "day": 33,
+   "ko": "한 명이에요",
+   "mean": {
+    "mn": "Ганцаараа.",
+    "en": "Just one."
+   }
+  },
+  {
+   "id": "w8.s31",
+   "kind": "line",
+   "day": 33,
+   "ko": "비빔밥 하나 주세요",
+   "mean": {
+    "mn": "Нэг бибимбап авъя.",
+    "en": "One bibimbap, please."
+   }
+  },
+  {
+   "id": "w8.s32",
+   "kind": "line",
+   "day": 33,
+   "ko": "반찬 더 주세요",
+   "mean": {
+    "mn": "Хачир нэмж өгнө үү.",
+    "en": "More side dishes, please."
+   }
+  },
+  {
+   "id": "w8.s33",
+   "kind": "line",
+   "day": 34,
+   "ko": "빙수가 뭐예요?",
+   "mean": {
+    "mn": "Бинсү гэж юу вэ?",
+    "en": "What is bingsu?"
+   }
+  },
+  {
+   "id": "w8.s34",
+   "kind": "line",
+   "day": 34,
+   "ko": "하나만 주세요",
+   "mean": {
+    "mn": "Зөвхөн нэгийг авъя.",
+    "en": "Just one, please."
+   }
+  },
+  {
+   "id": "w8.s35",
+   "kind": "line",
+   "day": 34,
+   "ko": "같이 먹어요",
+   "mean": {
+    "mn": "Хамт идье.",
+    "en": "Let’s eat together."
+   }
+  },
+  {
+   "id": "w8.s36",
+   "kind": "line",
+   "day": 36,
+   "ko": "방 있어요?",
+   "mean": {
+    "mn": "Сул өрөө байна уу?",
+    "en": "Do you have a room?"
+   }
+  },
+  {
+   "id": "w8.s37",
+   "kind": "line",
+   "day": 36,
+   "ko": "방에 침대가 있어요",
+   "mean": {
+    "mn": "Өрөөнд ор байна.",
+    "en": "There’s a bed in the room."
+   }
+  },
+  {
+   "id": "w8.s38",
+   "kind": "line",
+   "day": 36,
+   "ko": "방에 침대하고 책상이 있어요",
+   "mean": {
+    "mn": "Өрөөнд ор, ширээ хоёр байна.",
+    "en": "There’s a bed and a desk in the room."
+   }
+  },
+  {
+   "id": "w8.s39",
+   "kind": "line",
+   "day": 37,
+   "ko": "의자가 없어요",
+   "mean": {
+    "mn": "Сандал алга.",
+    "en": "There’s no chair."
+   }
+  },
+  {
+   "id": "w8.s40",
+   "kind": "line",
+   "day": 37,
+   "ko": "컵라면은 책상 위에 있어요",
+   "mean": {
+    "mn": "Аягатай гоймон ширээн дээр байна.",
+    "en": "The cup noodles are on the desk."
+   }
+  },
+  {
+   "id": "w8.s41",
+   "kind": "line",
+   "day": 37,
+   "ko": "열쇠는 방 안에 있어요",
+   "mean": {
+    "mn": "Түлхүүр өрөөн дотор байна.",
+    "en": "The key is inside the room."
+   }
+  },
+  {
+   "id": "w8.s42",
+   "kind": "line",
+   "day": 38,
+   "ko": "화장실 어디 있어요?",
+   "mean": {
+    "mn": "Ариун цэврийн өрөө хаана байна вэ?",
+    "en": "Where is the restroom?"
+   }
+  },
+  {
+   "id": "w8.s43",
+   "kind": "line",
+   "day": 38,
+   "ko": "부엌 옆에 있어요",
+   "mean": {
+    "mn": "Гал тогооны хажууд байна.",
+    "en": "It’s next to the kitchen."
+   }
+  },
+  {
+   "id": "w8.s44",
+   "kind": "line",
+   "day": 38,
+   "ko": "거울 앞에 있어요",
+   "mean": {
+    "mn": "Толины өмнө байна.",
+    "en": "In front of the mirror."
+   }
+  },
+  {
+   "id": "w8.s45",
+   "kind": "line",
+   "day": 39,
+   "ko": "몽글의 우유예요",
+   "mean": {
+    "mn": "Монглийн сүү.",
+    "en": "It’s Mongle’s milk."
+   }
+  },
+  {
+   "id": "w8.s46",
+   "kind": "line",
+   "day": 39,
+   "ko": "이거 누구 거예요?",
+   "mean": {
+    "mn": "Энэ хэнийх вэ?",
+    "en": "Whose is this?"
+   }
+  },
+  {
+   "id": "w8.s47",
+   "kind": "line",
+   "day": 39,
+   "ko": "제 거예요",
+   "mean": {
+    "mn": "Минийх.",
+    "en": "It’s mine."
+   }
+  },
+  {
+   "id": "w8.s48",
+   "kind": "line",
+   "day": 40,
+   "ko": "떡 네 개 주세요",
+   "mean": {
+    "mn": "Дөрвөн ширхэг будааны бялуу авъя.",
+    "en": "Four rice cakes, please."
+   }
+  },
+  {
+   "id": "w8.s49",
+   "kind": "line",
+   "day": 40,
+   "ko": "이사 떡이에요",
+   "mean": {
+    "mn": "Нүүдлийн будааны бялуу.",
+    "en": "They’re moving-in rice cakes."
+   }
+  },
+  {
+   "id": "w8.s50",
+   "kind": "line",
+   "day": 41,
+   "ko": "방이 조용해요?",
+   "mean": {
+    "mn": "Өрөө нь чимээгүй юү?",
+    "en": "Is the room quiet?"
+   }
+  },
+  {
+   "id": "w8.s51",
+   "kind": "line",
+   "day": 41,
+   "ko": "방이 아주 조용해요",
+   "mean": {
+    "mn": "Өрөө нь маш чимээгүй.",
+    "en": "The room is very quiet."
+   }
+  },
+  {
+   "id": "w8.s52",
+   "kind": "line",
+   "day": 41,
+   "ko": "와이파이 있어요?",
+   "mean": {
+    "mn": "Wi-Fi байна уу?",
+    "en": "Is there Wi-Fi?"
+   }
+  },
+  {
+   "id": "w8.s53",
+   "kind": "line",
+   "day": 43,
+   "ko": "강남에 가요",
+   "mean": {
+    "mn": "Каннам руу явна.",
+    "en": "I’m going to Gangnam."
+   }
+  },
+  {
+   "id": "w8.s54",
+   "kind": "line",
+   "day": 43,
+   "ko": "어디에 가요?",
+   "mean": {
+    "mn": "Хаашаа явах вэ?",
+    "en": "Where are you going?"
+   }
+  },
+  {
+   "id": "w8.s55",
+   "kind": "line",
+   "day": 43,
+   "ko": "지하철을 타요",
+   "mean": {
+    "mn": "Метронд сууна.",
+    "en": "I take the subway."
+   }
+  },
+  {
+   "id": "w8.s56",
+   "kind": "line",
+   "day": 44,
+   "ko": "서울역에 가요",
+   "mean": {
+    "mn": "Сөүл буудал руу явна.",
+    "en": "I’m going to Seoul Station."
+   }
+  },
+  {
+   "id": "w8.s57",
+   "kind": "line",
+   "day": 44,
+   "ko": "시청에서 갈아타요",
+   "mean": {
+    "mn": "Шичон дээр метро сольж сууна.",
+    "en": "I change at City Hall."
+   }
+  },
+  {
+   "id": "w8.s58",
+   "kind": "line",
+   "day": 44,
+   "ko": "시청역에서 만나요",
+   "mean": {
+    "mn": "Шичон буудал дээр уулзъя.",
+    "en": "Let’s meet at City Hall Station."
+   }
+  },
+  {
+   "id": "w8.s59",
+   "kind": "line",
+   "day": 45,
+   "ko": "지금 몇 시예요?",
+   "mean": {
+    "mn": "Одоо хэдэн цаг болж байна вэ?",
+    "en": "What time is it now?"
+   }
+  },
+  {
+   "id": "w8.s60",
+   "kind": "line",
+   "day": 45,
+   "ko": "두 시에 만나요",
+   "mean": {
+    "mn": "2 цагт уулзъя.",
+    "en": "Let’s meet at 2:00."
+   }
+  },
+  {
+   "id": "w8.s61",
+   "kind": "line",
+   "day": 45,
+   "ko": "두 시 반이에요",
+   "mean": {
+    "mn": "2 цаг хагас болж байна.",
+    "en": "It’s 2:30."
+   }
+  },
+  {
+   "id": "w8.s62",
+   "kind": "line",
+   "day": 46,
+   "ko": "월요일에 쉬어요",
+   "mean": {
+    "mn": "Даваа гарагт амардаг.",
+    "en": "It’s closed on Mondays."
+   }
+  },
+  {
+   "id": "w8.s63",
+   "kind": "line",
+   "day": 46,
+   "ko": "화요일부터 일요일까지예요",
+   "mean": {
+    "mn": "Мягмараас Ням гараг хүртэл ажилладаг.",
+    "en": "It’s from Tuesday to Sunday."
+   }
+  },
+  {
+   "id": "w8.s64",
+   "kind": "line",
+   "day": 46,
+   "ko": "몇 시부터 몇 시까지예요?",
+   "mean": {
+    "mn": "Хэдэн цагаас хэдэн цаг хүртэл вэ?",
+    "en": "What time is it open from and until?"
+   }
+  },
+  {
+   "id": "w8.s65",
+   "kind": "line",
+   "day": 47,
+   "ko": "시청역에서 내려요",
+   "mean": {
+    "mn": "Шичон буудал дээр бууна.",
+    "en": "We get off at City Hall Station."
+   }
+  },
+  {
+   "id": "w8.s66",
+   "kind": "line",
+   "day": 47,
+   "ko": "모루가 자요",
+   "mean": {
+    "mn": "Мору унтаж байна.",
+    "en": "Moru is sleeping."
+   }
+  },
+  {
+   "id": "w8.s67",
+   "kind": "line",
+   "day": 47,
+   "ko": "오른쪽에 있어요",
+   "mean": {
+    "mn": "Баруун гар талд байна.",
+    "en": "It’s on the right."
+   }
+  },
+  {
+   "id": "w8.s68",
+   "kind": "line",
+   "day": 48,
+   "ko": "저는 혼자 지하철을 타요",
+   "mean": {
+    "mn": "Би ганцаараа метронд суудаг.",
+    "en": "I ride the subway alone."
+   }
+  },
+  {
+   "id": "w8.s69",
+   "kind": "line",
+   "day": 48,
+   "ko": "친구하고 같이 먹어요",
+   "mean": {
+    "mn": "Найзтайгаа хамт идэж байна.",
+    "en": "I’m eating with a friend."
+   }
+  },
+  {
+   "id": "w8.s70",
+   "kind": "line",
+   "day": 48,
+   "ko": "여기에서 같이 먹어요",
+   "mean": {
+    "mn": "Энд хамт хооллоё.",
+    "en": "Let’s eat here together."
+   }
+  },
+  {
+   "id": "w8.s71",
+   "kind": "line",
+   "day": 50,
+   "ko": "사과랑 배 주세요",
+   "mean": {
+    "mn": "Алим, лийр хоёрыг авъя.",
+    "en": "Apples and pears, please."
+   }
+  },
+  {
+   "id": "w8.s72",
+   "kind": "line",
+   "day": 50,
+   "ko": "사과랑 배랑 귤이 있어요",
+   "mean": {
+    "mn": "Алим, лийр, мандарин байна.",
+    "en": "I have apples, pears and tangerines."
+   }
+  },
+  {
+   "id": "w8.s73",
+   "kind": "line",
+   "day": 50,
+   "ko": "너무 많아요",
+   "mean": {
+    "mn": "Хэтэрхий их байна.",
+    "en": "That’s too many."
+   }
+  },
+  {
+   "id": "w8.s74",
+   "kind": "line",
+   "day": 51,
+   "ko": "오이랑 감자 주세요",
+   "mean": {
+    "mn": "Өргөст хэмх, төмс хоёрыг авъя.",
+    "en": "Cucumbers and potatoes, please."
+   }
+  },
+  {
+   "id": "w8.s75",
+   "kind": "line",
+   "day": 51,
+   "ko": "아니요, 안 비싸요",
+   "mean": {
+    "mn": "Үгүй ээ, үнэтэй биш.",
+    "en": "No, it’s not expensive."
+   }
+  },
+  {
+   "id": "w8.s76",
+   "kind": "line",
+   "day": 51,
+   "ko": "아니요, 안 매워요",
+   "mean": {
+    "mn": "Үгүй ээ, халуун ногоотой биш.",
+    "en": "No, they’re not spicy."
+   }
+  },
+  {
+   "id": "w8.s77",
+   "kind": "line",
+   "day": 52,
+   "ko": "만두를 먹고 싶어요",
+   "mean": {
+    "mn": "Бууз идмээр байна.",
+    "en": "I want to eat dumplings."
+   }
+  },
+  {
+   "id": "w8.s78",
+   "kind": "line",
+   "day": 52,
+   "ko": "고기만두를 먹고 싶어요",
+   "mean": {
+    "mn": "Махтай бууз идмээр байна.",
+    "en": "I want meat dumplings."
+   }
+  },
+  {
+   "id": "w8.s79",
+   "kind": "line",
+   "day": 52,
+   "ko": "무슨 만두를 먹고 싶어요?",
+   "mean": {
+    "mn": "Ямар бууз идмээр байна вэ?",
+    "en": "What kind of dumplings do you want?"
+   }
+  },
+  {
+   "id": "w8.s80",
+   "kind": "line",
+   "day": 53,
+   "ko": "고등어 두 마리 주세요",
+   "mean": {
+    "mn": "Хоёр макрель авъя.",
+    "en": "Two mackerel, please."
+   }
+  },
+  {
+   "id": "w8.s81",
+   "kind": "line",
+   "day": 53,
+   "ko": "고등어를 먹고 싶어요?",
+   "mean": {
+    "mn": "Макрель идмээр байна уу?",
+    "en": "Do you want to eat mackerel?"
+   }
+  },
+  {
+   "id": "w8.s82",
+   "kind": "line",
+   "day": 53,
+   "ko": "안 팔아요",
+   "mean": {
+    "mn": "Зардаггүй.",
+    "en": "Not for sale."
+   }
+  },
+  {
+   "id": "w8.s83",
+   "kind": "line",
+   "day": 54,
+   "ko": "저도 발이 커요",
+   "mean": {
+    "mn": "Миний хөл ч бас том.",
+    "en": "My feet are big, too."
+   }
+  },
+  {
+   "id": "w8.s84",
+   "kind": "line",
+   "day": 54,
+   "ko": "노란색 양말 일곱 개 주세요",
+   "mean": {
+    "mn": "Долоон шар оймс авъя.",
+    "en": "Seven yellow ones, please."
+   }
+  },
+  {
+   "id": "w8.s85",
+   "kind": "line",
+   "day": 55,
+   "ko": "천천히 먹어요",
+   "mean": {
+    "mn": "Аажуухан идээрэй.",
+    "en": "Eat slowly."
+   }
+  },
+  {
+   "id": "w8.s86",
+   "kind": "line",
+   "day": 55,
+   "ko": "여섯 시에 끝나요",
+   "mean": {
+    "mn": "6 цагт хаадаг.",
+    "en": "It closes at 6."
+   }
+  }
+ ]
+}

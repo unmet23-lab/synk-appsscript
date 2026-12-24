@@ -22,6 +22,49 @@ test('예약 뒤 가게 가격이 바뀌어도 기존 합의를 재확인하고 
   f.cfg.now=()=>new Date(2026,11,22,16);f.restart();
   d=await f.read();assert.ok(choice(d,'paid'));assert.ok(!choice(d,'picked'));
 });
+test('영업시간을 저장하거나 쉬는 날을 더해도 잡아 둔 메일 예약은 그대로고, 답을 기다리는 견적만 그날이 쉬는 날이 되었는지 알린다',async t=>{
+  const f=app(t),hours={open:'10:00',close:'20:00',closed:[1],holidays:[],leadHours:24,dayLimit:5};
+  f.input.plan.canon.essence.pricing='피스타치오 케이크 1호 42,000원\n영업시간: 10:00~20:00\n최소 준비시간: 24시간\n휴무일: 월요일';
+  let d=await f.read();const id=find(d).id;
+  d=await f.read(d,id,'quoted');assert.match(find(d).detail,/회신 대기/);
+  f.input.hours=hours;d=await f.read();assert.match(find(d).detail,/회신 대기/,'같은 값을 저장했을 뿐이다');
+  // 12월 23일 수요일에 받기로 한 견적이다
+  for(const off of [{holidays:['2026-12-23']},{closed:[3]},{close:'14:00'}]){
+    f.input.hours={...hours,...off};d=await f.read();
+    assert.match(find(d).detail,/쉬는 날이 되었거나 받을 수 없는 시각/);assert.ok(!choice(d,'reserved'));
+  }
+  f.input.hours=hours;d=await f.read(await f.read(),id,'reserved');assert.ok(choice(d,'paid'));
+  for(const now of [{...hours,holidays:['2026-12-23'],leadHours:48,dayLimit:1},{...hours,closed:[]},{unavailable:true}]){
+    f.input.hours=now;d=await f.read();
+    assert.ok(choice(d,'paid')&&!choice(d,'recheck'),JSON.stringify(find(d)));
+  }
+  f.input.plan.canon.essence.pricing+='\n시간당 제작 한도: 3개';
+  assert.ok(choice(await f.read(),'recheck'),'가격 구조를 고치면 전처럼 다시 확인한다');
+});
+test('답을 기다리는 견적은 지금 저장된 하루 한도와 준비시간으로 다시 보고, 영업시간을 읽지 못하면 예약으로 넘기지 않는다',async t=>{
+  const f=app(t,[order,order.replace('3시','5시')]),hours={open:'10:00',close:'20:00',closed:[],holidays:[],leadHours:24,dayLimit:6};
+  f.input.plan.canon.essence.pricing='피스타치오 케이크 1호 42,000원';f.input.hours=hours;
+  let d=await f.read();
+  const [first,second]=d.cards.filter(c=>c.choices.some(k=>k.id==='quoted')).sort((a,b)=>a.title.localeCompare(b.title)).map(c=>c.id);
+  for(const id of [first,second])d=await f.read(d,id,'quoted');
+  d=await f.read(d,first,'reserved');
+  const card=id=>d.cards.find(c=>c.id===id),can=(id,k)=>card(id).choices.some(c=>c.id===k);
+  assert.ok(can(first,'paid')&&can(second,'reserved'),JSON.stringify(card(second)));
+  f.input.hours={...hours,dayLimit:1};d=await f.read();
+  assert.match(card(second).detail,/하루/);assert.ok(!can(second,'reserved'),'낮춘 한도를 넘겨 받지 않는다');assert.ok(can(first,'paid'),'이미 잡은 예약은 그대로다');
+  f.input.hours={...hours,leadHours:720};d=await f.read();
+  assert.match(card(second).detail,/최소 준비시간/);assert.ok(!can(second,'reserved'));assert.ok(can(first,'paid'));
+  f.input.hours={unavailable:true};d=await f.read();
+  assert.match(card(second).detail,/영업시간을 읽지 못해/);assert.ok(!can(second,'reserved'),'쉬는 날인지 알 수 없다');assert.ok(can(first,'paid'));
+  f.input.hours=hours;d=await f.read();assert.ok(can(second,'reserved'),'다시 저장하면 이어서 받을 수 있다');
+  // 준비시간을 이틀로 늘리면 답을 기다리는 기한도 그만큼 당겨진다. 누른 뒤 적기 직전에 그 시각이 지나도 예약으로 넘기지 않는다
+  let at=new Date(2026,11,21,10),reads=null;
+  f.cfg.now=()=>at;f.cfg.readApp=async()=>{if(reads!==null&&++reads===2)at=new Date(2026,11,21,18);return f.input;};f.restart();
+  f.input.hours={...hours,leadHours:48};d=await f.read();assert.ok(can(second,'reserved'));
+  reads=0;const late=await f.api.run({action:'choose',revision:d.revision,id:second,choice:'reserved'});
+  assert.deepEqual([reads,late.ok,late.code],[2,false,'STALE']);
+  assert.match((d=await f.read(),card(second).detail),/최소 준비시간/);
+});
 test('동기화 중에는 과거 완료 메일 전체가 대기 목록에 나타나지 않는다',async t=>{
   const f=app(t);f.input.estimate.data.boxes=[{...box,phase:'scanning'}];
   const t0=f.input.estimate.data.threads[0];
@@ -208,7 +251,7 @@ test('주문에서 견적과 예약, 재실행, 완납과 픽업 후 당일 동�
   d=await f.read(d,id,'picked');assert.ok(!find(d).draft);
   f.cfg.now=()=>new Date(2027,0,22,10);f.restart();
   d=await f.read();assert.ok(!find(d).draft);
-  d=await f.read(d,id,'picked');assert.match(find(d).draft,/동일한 조건/);
+  d=await f.read(d,id,'picked');assert.match(find(d).draft,/지난번과 같은 조건/);
   f.cfg.now=()=>new Date(2027,0,23);f.restart();
   d=await f.read();assert.ok(!find(d).draft);
   f.input.estimate.data.threads=[thread('연락하지 마세요. 수신 거부합니다.')];

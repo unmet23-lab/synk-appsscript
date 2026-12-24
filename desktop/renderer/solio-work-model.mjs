@@ -42,6 +42,8 @@ export const sayDays = (text, today) => str(text).replace(/\d{4}-\d{2}-\d{2}/g, 
 export const whenKo = (o, today) => [dayKo(o.date, today), str(o.time)].filter(Boolean).join(' ');
 /* 24시 시각은 사장님이 말하는 대로 읽는다: 15:00 → 오후 3시, 09:30 → 오전 9시 30분 */
 export const clockKo = text => str(text).replace(/\b([01]\d|2[0-3]):([0-5]\d)\b/g, (_, h, m) => `${+h < 12 ? '오전' : '오후'} ${+h % 12 || 12}시${m === '00' ? '' : ` ${+m}분`}`);
+/* 손님께 보내는 글의 날과 시각. 하루 뒤에 읽을 수도 있어 「내일」이라고 하지 않고, 요일까지 적어 날이 다르면 손님이 알아채게 한다 */
+export const slotKo = (o, today = '') => { const day = dayKo(o.date); return `${isDay(today) && day.startsWith(`${today.slice(0, 4)}년 `) ? day.slice(6) : day} ${clockKo(o.time)}`; };
 /* 받침에 맞춰 조사를 붙인다. 「으로」는 ㄹ 받침 뒤에서 「로」가 된다(20일로). 20%는 퍼센트, 15:00은 시, 15:30은 분, 500g은 그램, 2L는 리터로 읽는다 */
 export function josa(word, pair) {
   const said = String(word).replace(/%$/, '퍼센트').replace(/:00$/, '시').replace(/:\d\d$/, '분').replace(/(\d) ?[km]?g$/i, '$1그램').replace(/(\d) ?m?l$/i, '$1리터');
@@ -57,11 +59,13 @@ const growthOf = g => ({
   goal: g.goal || null, before: g.before || null, bestChannel: g.bestChannel || null, bestOffer: g.bestOffer || null, week: g.week?.last && g.week.prior ? { ...g.week, actions: list(g.week.actions) } : null, period: str(g.period), offer: !!g.offer,
   stock: { allocations: list(g.stock?.allocations), risks: list(g.stock?.risks), items: list(g.stock?.items), missing: list(g.stock?.missing), total: str(g.stock?.total), draft: str(g.stock?.draft), purchases: list(g.stock?.purchases) }, pricing: list(g.pricing?.items),
 });
+/* 저장한 영업시간. 저장한 적이 없으면 가게 정보에 글로 적어 둔 옛 줄에서 읽은 것이 온다(saved: false) */
+const hoursOf = x => ({ saved: !!x.saved, open: str(x.open), close: str(x.close), closed: list(x.closed), holidays: list(x.holidays), leadHours: int(x.leadHours), dayLimit: int(x.dayLimit), hourly: int(x.hourly) || 0, say: str(x.say), old: !!x.old });
 export function readWork(model) {
   const m = model && typeof model === 'object' ? model : {}, d = m.daily && typeof m.daily === 'object' ? m.daily : {};
   const ledger = d.ledger || {}, finance = d.finance || {}, routine = d.routine || {}, setup = d.setup || {}, saved = setup.saved || {};
   return {
-    ready: !!model, shop: str(m.shop), elsewhere: list(m.elsewhere), today: str(ledger.today) || localDay(Date.now()),
+    ready: !!model, shop: str(m.shop), elsewhere: list(m.elsewhere), hours: hoursOf(m.hours && typeof m.hours === 'object' ? m.hours : {}), today: str(ledger.today) || localDay(Date.now()),
     orders: list(m.orders), rows: list(ledger.rows), external: list(ledger.external), customers: list(ledger.customers), undo: ledger.undo || null, usage: ledger.usage || null,
     rules: list(m.rules), proposals: list(m.proposals), catalog: list(m.catalog), tomorrow: str(m.tomorrow), prep: { day: str(m.prep?.day), jobs: list(m.prep?.jobs), needs: list(m.prep?.needs), incomplete: !!m.prep?.incomplete }, profit: str(m.profit), report: str(m.report), options: list(m.options),
     training: m.training && typeof m.training === 'object' ? m.training : null, notice: str(m.notice), mobile: list(d.mobile?.orders),
@@ -190,18 +194,28 @@ const changeWords = (a, b, today) => ['조건을 바꿈', ...changesOf(a, b, tod
 /* 단추마다 본체의 can 가운데 무엇이 있어야 하는가. 빈 것은 화면만 옮기는 일이라 본체에 묻지 않는다 */
 export const NEEDS = Object.freeze({ copyQuote: 'copy', copyFollow: 'follow', sent: 'sent', follow: 'follow', agree: 'answer', reply: 'answer', answer: 'answer', edit: 'edit', drop: 'drop', decline: 'cancel', cancel: 'cancel',
   pay: 'deposit', payPart: 'deposit', unpaid: 'correct', plan: 'plan', fix: 'correct', revision: 'revision', delay: 'delay', again: '', bill: '', deliver: 'deliver', handOnly: 'deliver', hand: 'deliver', fixDate: 'correctDate', cost: 'cost', memo: 'link', phone: 'mobile', remove: 'remove', partly: 'part', restOff: 'closeRest', giveBack: 'refundPart', together: 'deposit' });
-/* 손님께 보낼 견적 글. 주소는 누를 때 본체가 새로 내준다. 바꾼 조건이면 이미 주신 돈을 빼고 얼마가 남는지, 더 주셨으면 얼마를 돌려드리는지까지 적는다 */
-export function quoteText(o, link = '', { change = false, paid = 0 } = {}) {
+/* 손님께 보낼 견적 글. 「오늘」의 답장과 가게 업무의 견적이 같은 글로 나간다. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이다.
+   주소는 누를 때 본체가 새로 내준다. 바꾼 조건이면 이미 주신 돈을 빼고 얼마가 남는지, 더 주셨으면 얼마를 돌려드리는지까지 적는다.
+   예약금처럼 먼저 지킬 조건을 적어 두었거나 조건을 바꾸는 글이면, 답만 하면 잡아 둔다고 하지 않는다 */
+const HELLO = '안녕하세요, 문의 주셔서 감사합니다.';
+export function quoteText(o, link = '', { change = false, paid = 0, today = '' } = {}) {
   if (!o) return '';
-  const when = `${dayKo(o.date)} ${clockKo(o.time)}`, bill = billOf(o);
-  return [change ? '바꾼 조건입니다.' : '', bill.length ? `${when}에 준비하는 조건으로 모두 ${won(o.amount)}입니다.\n${bill.map(x => x.join(' ')).join('\n')}`
-    : `${o.item} ${num(o.count)}개를 ${when}에 준비하는 조건으로 ${won(o.amount)}입니다.${o.rush ? ` 급행료 ${o.rate}%를 포함했습니다.` : ''}`,
+  const bill = billOf(o), many = bill.length > 0, terms = str(o.terms).trim();
+  return [change ? '바뀐 내용으로 다시 보내 드립니다.' : HELLO,
+    `${slotKo(o, today)}에 ${many ? '아래 내용으로' : orderName(o)} 가능합니다. 금액은 ${many || o.count > 1 ? '모두 ' : ''}${won(o.amount)}입니다.${!many && o.rush ? ` 급행료 ${o.rate}%를 포함했습니다.` : ''}`, ...bill.map(x => x.join(' ')),
     o.tier ? (goodsOf(o)[0] || o).count >= o.tier.min ? `${num(o.tier.min)}개부터 깎아 드리는 가격으로 셈했습니다.` : `${num(o.tier.min)}개부터는 한 개에 ${won(o.tier.sale)}으로 해 드립니다.` : '',
-    str(o.terms), !change || !(paid > 0) || o.amount === paid ? '' : o.amount > paid ? `이미 주신 ${won(paid)}을 빼면 ${won(o.amount - paid)}이 남습니다.` : `이미 주신 ${won(paid)} 가운데 ${won(paid - o.amount)}을 돌려드립니다.`, link ? `조건을 확인하시고 아래 주소에서 답해 주세요.\n${link}` : ''].filter(Boolean).join('\n');
+    terms, !change || !(paid > 0) || o.amount === paid ? '' : o.amount > paid ? `이미 주신 ${won(paid)}을 빼면 ${won(o.amount - paid)}이 남습니다.` : `이미 주신 ${won(paid)} 가운데 ${won(paid - o.amount)}을 돌려드립니다.`,
+    link ? `아래 주소에서 ${change ? '바뀐 ' : ''}내용을 확인하고 ${change || terms ? '답해 주세요' : '답해 주시면 바로 잡아 두겠습니다'}.\n${link}` : ''].filter(Boolean).join('\n');
+}
+/* 바라는 시각이 안 될 때 손님께 여쭐 글. 되는 시각(options)이 있으면 함께 적고, 같은 날이면 날을 되풀이하지 않는다. 없으면 본체가 준 말(ask)로 여쭌다. 그 말도 없으면 인사만 남은 글을 내지 않고 비운다. first는 이 손님께 처음 보내는 글이다 */
+export function slotText(options, ask, { today = '', first = false } = {}) {
+  const at = list(options).map((o, i, all) => (all[i - 1]?.date === o.date ? clockKo(o.time) : slotKo(o, today)));
+  const body = !at.length ? str(ask).trim() : `말씀하신 시간은 어렵습니다. ${at.length > 1 ? `${at.join(' 또는 ')} 가운데 편한 시간이 있으실까요?` : `${josa(at[0], '은/는')} 괜찮으실까요?`}`;
+  return body && first ? `${HELLO}\n${body}` : body;
 }
 /* 이 주문에서 지금 손님이 답할 견적. 조건을 바꾸는 중이면 바꾼 조건이고, 답과 주소는 그 판의 번호로 주고받는다 */
 export const askedOf = (r, w) => { const o = orderOf(w, r.id); return r.amend ? o?.pending || null : o; };
-export const askText = (r, w, link = '') => quoteText(askedOf(r, w), link, { change: !!r.amend, paid: int(r.paid) ?? 0 });
+export const askText = (r, w, link = '') => quoteText(askedOf(r, w), link, { change: !!r.amend, paid: int(r.paid) ?? 0, today: w.today });
 const KICK = Object.freeze({ late: '받는 날이 지난 주문', today: '오늘 건넬 주문', change: '조건을 바꿔 달라는 주문', heard: '답이 온 견적', amend: '조건을 바꾸는 주문', hold: '바꾼 조건의 답을 기다리는 주문', due: '돈을 받기로 한 날', paid: '예약 확정', quiet: '답이 없는 견적', unsent: '아직 안 보낸 견적',
   booked: '건넬 예정', wait: '답 기다리는 중', owing: '돈을 기다리는 주문', over: '답할 기한이 지난 견적', done: '건넨 주문', off: '취소한 주문' });
 /* 지금 할 일 하나(go)와 곁 단추(side), 손님이 답했을 때 누를 것(answer), 「더 하기」에 접어 둔 일(more). change는 손님께 물은 바꾼 조건이고, 답을 받을 때까지 앞 약속은 그대로다. reply는 손님이 메일로 보낸 글, draft는 손님께 보낼 글이고 side면 글 옆에서 복사한다. copied는 견적 글을 방금 복사했는지(다음 단추가 「보냈어요」로 바뀐다) */
@@ -285,7 +299,7 @@ export function orderPlan(r, w, { copied = false, made = false } = {}) {
     p.answer = said();
   } else if (r.step === 'unsent') {
     p.lead = '아래 글을 복사해 손님께 보내 주세요. 복사할 때 손님이 답할 주소가 함께 들어갑니다.';
-    p.draft = { label: '보낼 견적 글', text: quoteText(o) };
+    p.draft = { label: '보낼 견적 글', text: askText(r, w) };
     if (copied) { put(go, 'sent', '보냈어요'); put(side, 'copyQuote', '글 다시 복사'); } else { put(go, 'copyQuote', '견적 글 복사'); put(side, 'sent', '이미 보냈어요'); }
   } else if (r.step === 'wait') {
     p.lead = `${r.follow === 'done' ? '한 번 더 연락하고 ' : `${onDay(localDay(r.sentAt), today)}${r.mail ? ' 메일로' : ''} 보내고 `}답을 기다리는 중입니다. 답이 오면 아래에서 눌러 주세요.`;
@@ -639,9 +653,14 @@ export const offList = (w, v) => priced({ ...v, cut: false }).map((x, i) => ({ a
    조건을 바꾸는 글(was가 있음)에서 말하지 않은 칸은 지금 조건 그대로 둔다 */
 /* 글이 말한 칸과, 손으로 적어 두어 다시 읽어도 그대로 두는 칸. 비운 칸은 적은 것으로 치지 않는다 */
 export const toldBy = note => QUOTE_FIELDS.filter(k => String(note?.fields?.[k] ?? '').trim());
-const owned = (v, k) => !!v.touched?.[k] && !!str(v[k]).trim();
-/* 글과 다른데도 손으로 적은 값을 지킨 칸. 바꿔 적었다고 말하지 않는다 */
-export const stayOf = (v, note) => toldBy(note).filter(k => owned(v, k) && (numOf(v[k]) ?? same(v[k])) !== (numOf(String(note.fields[k])) ?? same(String(note.fields[k]))));
+export const owned = (v, k) => !!v.touched?.[k] && !!str(v[k]).trim();
+/* 손으로 적은 칸 가운데 글이 같은 값이라고 확인해 주지 않은 칸. 모두 지켰다고 말한다. 글이 그 칸을 말했는지부터 가리려 들면 「토요일 7시」, 「2시나 4시」처럼
+   하나로 정하지 못한 글에서 조용해지므로, 같은 값일 때만 뺀다(heard는 짐작까지 넣은 글의 값이다) */
+const heardOf = (note, k) => String((note?.heard || note?.fields)?.[k] ?? '').trim();
+export const stayOf = (v, note) => QUOTE_FIELDS.filter(k => {
+  const said = heardOf(note, k);
+  return owned(v, k) && (!said || (numOf(v[k]) ?? same(v[k])) !== (numOf(said) ?? same(said)));
+});
 export function applyParse(v, note, was = null) {
   if (!note || note.stop) return v;
   const f = note.fields || {}, next = { ...v };
@@ -652,14 +671,18 @@ export function applyParse(v, note, was = null) {
 /* 읽은 것을 한 줄로. 여럿으로 읽히거나 읽지 못한 말은 짐작하지 않고 어느 칸을 보면 되는지 말한다 */
 const UNREAD = { item: '품목', count: '수량', date: '날짜', time: '시각', price: '가격' };
 export function readWords(note, today, { change = false, lines = false, stay = [] } = {}) {
-  const f = Object.fromEntries(Object.entries(note?.fields || {}).filter(([k]) => !stay.includes(k))), counts = list(note?.counts), many = !f.count && !stay.includes('count') && counts.length > 1;
+  const f = Object.fromEntries(Object.entries(note?.fields || {}).filter(([k]) => !stay.includes(k) && !(k === 'count' && note.plain))), counts = list(note?.counts), many = !f.count && !stay.includes('count') && counts.length > 1;
   const got = [f.item, f.count ? `${num(f.count)}개` : '', change && f.price ? `한 개 ${won(f.price)}` : '', f.date ? dayKo(f.date, today) : '', f.time].filter(Boolean);
   const amount = lines ? list(note?.unread).some(k => ['item', 'count', 'price'].includes(k)) ? '품목이 여럿인 주문이라 품목과 수량, 가격은 아래에서 직접 고쳐 주세요.' : '' : many ? `수량이 ${counts.map(n => `${num(n)}개`).join(', ')}로 여럿 적혀 있어 ${change ? '그대로 두었습니다' : '비워 두었습니다'}.` : '';
-  const left = list(note?.unread).filter(k => !amount || (k !== 'count' && !(lines && ['item', 'price'].includes(k)))).map(k => UNREAD[k]).filter(Boolean);
+  const left = list(note?.unread).filter(k => !stay.includes(k) && (!amount || (k !== 'count' && !(lines && ['item', 'price'].includes(k))))).map(k => UNREAD[k]).filter(Boolean);
   const some = note?.packing ? note.warning : note?.part === 'first' ? '일부를 먼저 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적고, 건넨 날 「일부만 건넸어요」로 적으면 됩니다.' : note?.part === 'pack' ? '몇 개씩 나누어 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적어 주세요.' : '';
-  const rest = !change || !got.length ? '' : left.length ? `${josa(left.join(', '), '은/는')} 읽지 못했으니 아래에서 직접 고쳐 주세요.` : note?.unsure && !amount ? '애매한 말이 있으니 받은 글과 견주어 봐 주세요.' : '';
+  // 짐작해 채운 칸(guessed)은 이름을 짚어 확인을 청한다. 새 문의에서 몇 개인지 정하지 못했으면 비워 두었다고 말한다
+  const guessed = list(note?.guessed).map(k => UNREAD[k]).filter(Boolean), sure = guessed.length ? `${josa(guessed.length === 2 ? `${josa(guessed[0], '과/와')} ${guessed[1]}` : guessed.join(', '), '은/는')} 짐작한 것이니 맞는지 봐 주세요.` : '';
+  // 새로 읽은 것이 하나도 없어도, 지킨 칸을 글이 말했으면 못 찾았다고 하지 않는다
+  const found = got.length > 0 || stay.some(k => heardOf(note, k) || list(note?.unread).includes(k));
+  const rest = !change ? !many && left.includes(UNREAD.count) ? '몇 개인지는 글만 보고 정할 수 없어 비워 두었습니다.' : '' : !found ? '' : left.length ? `${josa(left.join(', '), '은/는')} 읽지 못했으니 아래에서 직접 고쳐 주세요.` : note?.unsure && !amount && !sure ? '애매한 말이 있으니 받은 글과 견주어 봐 주세요.' : '';
   const own = stay.length ? `${josa(stay.map(k => UNREAD[k]).join(', '), '은/는')} 직접 적으신 값을 그대로 두었습니다.` : '';
-  return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : own ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : '품목이나 날짜를 찾지 못했습니다. 직접 적어 주세요.', own, amount, some, rest].filter(Boolean).join(' ');
+  return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : found ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : `품목이나 날짜를 찾지 못했습니다.${own ? '' : ' 직접 적어 주세요.'}`, sure, own, amount, some, rest].filter(Boolean).join(' ');
 }
 /* 바꿔 달라는 글인데 새 견적을 만들고 있을 때, 바꿀 수 있는 주문을 보인다 */
 export const editable = w => allRows(w).filter(r => r.own && r.can.includes('edit')).sort((a, b) => byTime(a, b)).slice(0, 4);

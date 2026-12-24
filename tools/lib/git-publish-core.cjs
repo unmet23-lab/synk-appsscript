@@ -23,7 +23,7 @@ const 비코드도구 = 있으면('./비코드푸시.cjs'); // 비코드·영상
 const {
   git도구, 저장소찾기, 경로맞추기, 잠깐, 별도인덱스, 날차이읽기, 블롭, 블롭읽기, 블롭쓰기, 글아닌경로, 조상인가, git버전확인,
   잠금기다리기, 줄바꿈채우기, 줄셈, 뚜렷한줄, 글로, 바이트로, 보이게, 이진인가, 멈춤, 사용법오류,
-  트리항목들, 고름맞추기, 조각보기, 메시지만들기, 남의스테이징, 통째담아대조, 인덱스차이,
+  트리항목들, 고름맞추기, 조각보기, 메시지만들기, 남의스테이징, 통째담아대조, 인덱스차이, 원격받기,
 } = require('./git-commit-core.cjs');
 
 const 다시한도 = 5;
@@ -83,12 +83,7 @@ function 맥락(옵션 = {}) {
   };
 }
 
-function 받기(c) {
-  const 추적 = `refs/remotes/${c.원격}/${c.원격가지}`;
-  const f = c.git.돌리기(['fetch', '-q', c.원격, `+refs/heads/${c.원격가지}:${추적}`], { 허용: null });
-  if (f.status !== 0) throw new 멈춤(`fetch 실패 — ${String(f.stderr).trim()}`);
-  return c.git.글(['rev-parse', '--verify', `${추적}^{commit}`]);
-}
+const 받기 = (c) => 원격받기(c.git, c.원격, c.원격가지, { 쉬기: c.잠깐 });
 
 function 머리(c) {
   return c.git.글(['rev-parse', '--verify', 'HEAD^{commit}']);
@@ -2667,9 +2662,9 @@ const 일꾼생략허용경로 = /^(?:docs|tools|tests|\.claude)\//;
 const 일꾼생략제외경로 = [
   /^docs\/마케팅\/온라인마케팅지도\/engagement\/company\//,
   /^docs\/_ops\/돈장부\.json$/,
-  /^tools\/(?:검수묶음\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
-  /^tools\/lib\/(?:검수증명\.mjs|검수생성물\.mjs|검수캡처\.mjs|PC백엔드후보\.mjs|GPT검수모델\.js|제미나이구독호출\.js|git-publish-core\.cjs|git-commit-core\.cjs|올림장부\.cjs|관련시험몰이\.cjs)$/,
-  /^tools\/(?:company-messenger|company-release|conditional-qa)\//,
+  /^tools\/(?:검수(?:묶음)?\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
+  /^tools\/lib\/(?:검수[^/]*\.mjs|PC백엔드후보\.mjs|GPT검수모델\.js|제미나이구독호출\.js|git-publish-core\.cjs|git-commit-core\.cjs|올림장부\.cjs|관련시험몰이\.cjs)$/,
+  /^tools\/(?:company-messenger|company-release|conditional-qa|검수지시문)\//,
   /^tests\/.*(?:conditional-qa|바로올리기|내커밋|배포판|올림장부|git-publish|company-release|company-messenger|검수|공개|운영사본|관련시험|ci넓은시험|ci빨간불|ci읽기대조|deploy|clasp)/i,
   /^\.claude\/hooks\//,
   /(?:auth|secret|backup|migration|supabase|security|clasp)/i,

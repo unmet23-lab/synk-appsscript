@@ -693,3 +693,73 @@ test('가게 돈: 장부가 서면 그 구역에 매출 관리를 나란히 두�
   assert.deepEqual(at(null, false), [null, false]);
   assert.deepEqual(buildShop({ canon: FILLED, now: NOW, tax, can: { revenue: true } }).secs.filter(s => s.key === 'money').length, 1, '같은 이름의 구역이 둘 서지 않는다');
 });
+
+/* 가게 돈의 첫 두 줄. 주문 쪽 값은 본체 purse(tests/solio-daily-step.test.cjs)가, 매출 쪽 값은 revenue-today.cjs의 due가 낸 꼴이다 */
+const purse = (owed = {}, cash = null, orders = 3) => ({ state: 'ready', data: { asOf: '2026-12-15', source: '자료', money: { owed: { count: 0, sum: 0, blank: 0, id: '', ...owed }, cash, orders } } });
+const dueOf = (over = {}) => ({ ref: 'A1', currency: 'KRW', amount: '450000', due: '2026-12-15', late: false, days: 0, ...over });
+const rev = (snap, state = 'ready') => ({ state, snap });
+const TAX = { key: 'money', title: '가게 돈', rows: [{ k: 'left', label: '남은 돈', text: '1원' }], say: '', act: { label: '장부 열기', arg: 'room:ledger', name: '장부 열기' } };
+const moneyOf = o => sec(buildShop({ canon: FILLED, now: NOW, tax: [TAX], can: { revenue: true }, ...o }), 'money');
+const textOf = (o, k = 'owed') => moneyOf(o).rows.find(r => r.k === k)?.text;
+
+test('가게 돈: 지금 받을 돈은 주문과 매출 관리를 더하지 않고 나눠 말하고, 받을 날이 된 것만 센다', () => {
+  const m = moneyOf({ ops: purse({ count: 2, sum: 72000, id: 'o7' }), money: rev({ ok: true, due: [dueOf(), dueOf({ ref: 'A2', amount: '50000', late: true, days: 3 }), dueOf({ ref: 'A3', days: -2 })], dueMore: 0 }) });
+  assert.deepEqual(m.rows.map(r => [r.k, r.label, r.text]), [['owed', '지금 받을 돈', '주문 2건 72,000원, 매출 관리 2건 500,000원'], ['cash', '예상 잔액', SHOP_TEXT.cashNone], ['left', '남은 돈', '1원']]);
+  assert.deepEqual(m.rows[0].go, { label: '주문 보기', arg: 'work:owed', name: '지금 받을 돈 주문 보기' });
+  assert.deepEqual([m.act.arg, m.also.arg], ['room:ledger', 'revenue'], '장부와 매출 관리를 여는 단추는 그대로다');
+  // 매출 관리에만 있으면 구역 머리의 단추가 그 창을 여니 줄에는 단추를 또 두지 않는다
+  const only = moneyOf({ ops: { state: 'none' }, money: rev({ ok: true, due: [dueOf()], dueMore: 0 }) });
+  assert.deepEqual([only.rows[0].text, only.rows[0].go, only.rows.some(r => r.k === 'cash')], ['매출 관리 1건 450,000원', undefined, false]);
+  // 외화가 섞였거나 먼저 확인할 거래가 있거나 판에 다 싣지 못했으면 금액을 말하지 않는다
+  for (const [due, more, say] of [[[dueOf(), dueOf({ currency: 'USD', amount: '30' })], 0, '매출 관리 2건'], [[dueOf({ doubt: 'twin' })], 0, '매출 관리 1건'], [[dueOf({ late: true, days: 1 })], 4, '매출 관리 1건 이상'], [[dueOf({ late: true, days: 1 }), dueOf({ days: -1 })], 4, '매출 관리 1건 450,000원']])
+    assert.equal(textOf({ ops: { state: 'none' }, money: rev({ ok: true, due, dueMore: more }) }), say);
+  assert.equal(textOf({ ops: purse({ count: 1, sum: 30000, blank: 2, id: 'o1' }), money: rev(null, 'none') }), '주문 1건 30,000원, 받은 돈을 적지 않은 주문 2건');
+  // 받을 것이 없으면 없다고 하고, 적은 주문도 없으면 줄을 세우지 않는다
+  const none = moneyOf({ ops: purse(), money: rev({ ok: true, due: [], dueMore: 0 }) }).rows[0];
+  assert.deepEqual([none.text, none.dim, none.go], ['없음', true, undefined]);
+  assert.deepEqual(moneyOf({ ops: purse({}, null, 0), money: rev({ ok: true, due: [], dueMore: 0 }) }).rows.map(r => r.k), ['left']);
+  for (const ops of [undefined, { state: 'none' }, { state: 'loading', data: null }, { state: 'failed', data: null }, { state: 'ready', data: { source: '' } }]) for (const money of [rev(null, 'none'), rev(null, 'loading'), null]) assert.deepEqual(moneyOf({ ops, money }).rows.map(r => r.k), ['left'], '읽지 못한 판의 값을 지어내지 않는다');
+});
+
+test('가게 돈: 매출 관리나 주문을 덜 읽었으면 받을 돈이 없다고 하지 않고, 덜 읽은 곳의 이름을 댄다', () => {
+  const files = rev({ ok: true, today: '2026-12-15', broken: false, unread: ['견적.xlsx', '입금.xlsx'], unreadCount: 2, due: [], dueMore: 0 }), late = rev({ ok: true, due: [dueOf()], dueMore: 0 }), one = purse({ count: 1, sum: 30000, id: 'o1' });
+  for (const [ops, money, text, dim] of [
+    [purse(), rev(null, 'loading'), '주문에는 없음. 매출 관리는 읽는 중입니다.', true], [purse(), rev(null, 'failed'), '주문에는 없음. 매출 관리는 읽지 못했습니다.', false], [purse(), files, '주문에는 없음. 매출 관리에 읽지 못한 파일이 2개 있습니다.', false],
+    [one, rev(null, 'loading'), '주문 1건 30,000원. 매출 관리는 읽는 중입니다.', false], [one, rev(null, 'failed'), '주문 1건 30,000원. 매출 관리는 읽지 못했습니다.', false], [one, files, '주문 1건 30,000원. 매출 관리에 읽지 못한 파일이 2개 있습니다.', false],
+    [{ state: 'failed', data: null }, late, '매출 관리 1건 450,000원. 주문은 읽지 못했습니다.', false], [{ state: 'ready', data: { source: '', money: null } }, late, '매출 관리 1건 450,000원. 주문은 읽지 못했습니다.', false], [{ state: 'loading', data: null }, late, '매출 관리 1건 450,000원. 주문은 읽는 중입니다.', false],
+    [{ state: 'none' }, rev(null, 'failed'), '매출 관리는 읽지 못했습니다.', false], [purse(), rev(null, 'none'), '없음', true], [purse(), rev({ ok: true, broken: true, due: [], dueMore: 0 }, 'partial'), '없음', true], [purse(), rev({ ok: true, broken: true, due: [dueOf()], dueMore: 0 }, 'partial'), '매출 관리 1건 450,000원', false],
+  ]) { const r = moneyOf({ ops, money }).rows[0]; assert.deepEqual([r.k, r.text, !!r.dim], ['owed', text, dim], text); }
+});
+
+test('가게 돈: 받을 돈을 다 받고 돌아와 「주문 보기」가 사라졌으면 초점은 그 구역의 제목으로 간다', () => {
+  const { doc, view } = mount();
+  view.render(buildShop({ canon: FILLED, now: NOW, tax: [TAX], ops: purse({ count: 1, sum: 30000, id: 'o1' }) }));
+  assert.equal(view.target('work:owed')?.dataset.sh, 'work:owed');
+  view.render(buildShop({ canon: FILLED, now: NOW, tax: [TAX], ops: purse() }));
+  const h = view.target('work:owed');
+  assert.deepEqual([h?.id, h?.textContent, h?.tabIndex], ['orb-shop-money', '가게 돈', -1]);
+  h.focus();
+  assert.ok(doc.activeElement === h);
+  assert.equal(view.target('work:cash')?.dataset.sh, 'work:cash', '남아 있는 단추면 그 단추다');
+});
+
+test('가게 돈: 예상 잔액은 모자라는 날을 먼저, 그다음 적을 지난 일정을, 아니면 마지막 날의 잔액을 말한다', () => {
+  const cash = (over = {}) => textOf({ ops: purse({}, { date: '2027-01-03', balance: 1250000, ahead: true, short: null, overdue: 0, ...over }) }, 'cash');
+  assert.equal(cash(), '1,250,000원 (2027년 1월 3일까지 모자라는 날 없음)');
+  assert.equal(cash({ date: '2026-12-28' }), '1,250,000원 (12월 28일까지 모자라는 날 없음)');
+  assert.equal(cash({ ahead: false }), '1,250,000원 (모자라는 날 없음)');
+  assert.equal(cash({ overdue: 2 }), '처리했는지 적을 지난 일정 2건');
+  assert.equal(cash({ overdue: 2, short: { date: '2026-12-28', balance: -120000 } }), '12월 28일 120,000원 모자람');
+  const [, row] = moneyOf({ ops: purse({}, { date: '2026-12-28', balance: 1, ahead: true, short: null, overdue: 0 }) }).rows, [, ask] = moneyOf({ ops: purse() }).rows;
+  assert.deepEqual([row.go, row.dim, ask.go, ask.dim], [{ label: '보기', arg: 'work:cash', name: '예상 잔액 보기' }, undefined, { label: '적기', arg: 'work:cash', name: '예상 잔액 적기' }, true]);
+});
+
+test('가게 돈: 빈 장부의 안내는 다른 줄이 서면 장부 줄로 내려가고, 장부가 없는 계정에서도 두 줄이 선다', () => {
+  const empty = { ...TAX, rows: [], say: '아직 적은 거래가 없습니다.' }, some = purse({ count: 1, sum: 30000, id: 'o1' });
+  const full = moneyOf({ tax: [empty], ops: some }), bare = moneyOf({ tax: [empty] });
+  assert.deepEqual([full.say, full.rows.map(r => r.k), full.rows.at(-1)], ['', ['owed', 'cash', 'book'], { k: 'book', label: '장부', text: '아직 적은 거래가 없습니다.', dim: true }]);
+  assert.deepEqual([bare.say, bare.rows], ['아직 적은 거래가 없습니다.', []]);
+  const only = moneyOf({ tax: null, ops: some });
+  assert.deepEqual([only.say, only.rows.map(r => r.k), only.act], ['', ['owed', 'cash'], { label: '매출 관리', arg: 'revenue', name: '매출 관리 열기' }]);
+  assert.deepEqual([moneyOf({ tax: null, ops: some, can: {} }).act, moneyOf({ tax: null, can: {} })], [null, undefined]);
+});

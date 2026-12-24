@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { 산정, 견적대상, 견적준비, 견적붙이기, 견적보관 } from '../tools/문의답장/견적.mjs';
+import { 산정, 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관 } from '../tools/문의답장/견적.mjs';
 import { 기본원장폴더, 운영원장인가 } from '../tools/문의답장/원장.mjs';
 import { 묶기, 카드준비, 카드머리 } from '../tools/문의답장/핵심.mjs';
 import { 원장읽기 } from '../tools/문의답장/원장.mjs';
@@ -12,6 +12,7 @@ import 동기 from '../tools/lib/워크스페이스승인동기.js';
 import { opsApprovalItem } from '../docs/마케팅/온라인마케팅지도/engagement/company/ops-approvals.mjs';
 import { 결정회차, 초안회차 } from '../tools/문의답장/실행.mjs';
 import { 초안지시문 } from '../tools/문의답장/초안.mjs';
+import { main } from '../tools/문의답장/cli.mjs';
 import { classifyWebsiteInquiry } from '../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-service.mjs';
 import { offers } from '../tools/신사업/구매문의.mjs';
 
@@ -142,6 +143,11 @@ test('희망 예산과 산정 금액 분리, 수량과 시간, 올림, 범위 �
   assert.match(산정({...b,people:12},rates).flags.join(' '),/12명/);
   for (const rate of [0, -1, '42000', 1.5, Infinity, NaN, 1000001]) assert.throws(()=>산정(a,{name:rate}),/RATE/);
 });
+test('개수를 적지 않은 이름 선물은 아래에 붙는 견적이 이름 하나를 기준으로 한 것이라고 알리게 한다',()=>{
+  const 안내=(...rows)=>견적안내(견적대상({rows}));
+  for(const rows of [[name],[training,name],[row(name.message+'\n수량: 여러 개')]]) assert.match(안내(...rows),/이름 하나를 기준/);
+  for(const rows of [[training],[row(name.message+'\n수량: 3건')]]) assert.doesNotMatch(안내(...rows),/이름 하나를 기준/);
+});
 test('잘못된 날짜와 통화, 중복, 임의 문구나 개인정보를 견적에 복사하지 않는다',()=>{
   const [x,y,z]=견적대상({rows:[row('[한글 이름 선물 견적]\n예산(통화 포함): USD 50 send now\n희망 구매 시기: 2026-02-29'),
     row('[호텔 프런트 교육 견적]\n예산(통화 포함): 9999\n희망 구매 시기: 연락은 test@example.org'),
@@ -206,6 +212,41 @@ test('실제 회차 입구의 미리보기, 초안과 견적 한 장, 상태 변
   assert.equal(cards[0].meta.quote.lines[0].amount,15000);
   assert.doesNotMatch(JSON.stringify(cards[0].meta.quote),/43200|nobody|hourly|budget|when|"Q-/);
   assert.equal(writes,0);
+});
+
+test('사람이 고친 초안도 견적과 함께 올라가 앞 카드를 밀어내고, 승인하면 견적 답장으로 나간다',async t=>{
+  const opt=setup(t),dir=path.join(opt.folder,'ledger'),calls=[],waits=[],lines=[];
+  const 액션환경={SYNK_OPS_APPROVAL_CHANNEL:'workspace',LOCALAPPDATA:path.join(opt.folder,'local')};
+  const 액션상태파일=path.join(opt.folder,'actions.json'),액션옵션={env:액션환경,상태파일:액션상태파일};
+  const rows=[structuredClone(name)];
+  const ws={async get(route){
+    if(route==='/api/website-inquiries')return {items:structuredClone(rows)};
+    if(route==='/api/crm/inquiry-meta')return {byId:{}};
+    throw Error('unexpected read');
+  },async post(route,data){calls.push({route,data});return {ok:true,relayOff:false,sentAt:new Date(now).toISOString()};}};
+  const 견적설정={folder:opt.folder,render:(doc,ms)=>{waits.push(ms);return Buffer.from('fixture');}};
+  const auto=await 초안회차({ws,dir,now,액션,액션옵션,견적설정,실행:true,초안쓰기:async()=>({ok:true,draft})});
+  assert.equal(auto.drafted.length,1,JSON.stringify(auto));
+  const body=path.join(opt.folder,'body.txt');
+  fs.writeFileSync(body,'안녕하세요.\n\n이름을 몇 개 만들지 알려 주세요.\n\nSYNK');
+  const run=extra=>main(['초안올리기','--문의','a','--말','ko','--제목','[SYNK] 이름 선물 안내','--본문파일',body,'--원장폴더',dir,...extra],
+    {출력:x=>lines.push(String(x)),경고:()=>{},env:{...process.env,LOCALAPPDATA:path.join(opt.folder,'local')},now,ws,액션상태파일,액션환경,견적설정});
+  assert.equal(await run([]),0);assert.match(lines.at(-1),/견적 1건도 함께 싣는다/);
+  assert.equal(await run(['--실행']),0,lines.at(-1));
+  const items=Object.values(액션.상태읽기(액션상태파일).items).sort((a,b)=>a.seq-b.seq);
+  assert.deepEqual(items.map(x=>x.status),['superseded','pending']);
+  const it=items[1],card=원장읽기(dir).cards[it.fingerprint];
+  assert.match(it.fingerprint,/^iq4:/);assert.equal(card.manual,true);
+  assert.equal(it.meta.quote.lines[0].amount,items[0].meta.quote.lines[0].amount);
+  assert.match(card.draft.check[0],/견적검토 폴더의 Q-[0-9A-F]{12}\.pdf/);assert.doesNotMatch(card.draft.body,/추천액|\.pdf/);
+  // 바쁜 PC에서도 그릴 시간을 준다. 마감이 없는 회차와 손으로 올릴 때는 2분이다
+  assert.deepEqual(waits,[120000,120000]);
+  const decisionId='00000000-1111-4444-bbbb-333333333333';
+  assert.equal(액션.외부결정적용({token:it.token,decision:'approve',fingerprint:it.fingerprint,decisionId,decidedAt:new Date(now).toISOString()},액션옵션).ok,true);
+  const sent=await 결정회차({ws,dir,now,액션,액션옵션});
+  assert.equal(sent.sent.length,1,JSON.stringify(sent));
+  assert.equal(calls[0].route,'/api/website-inquiries/a/send-quote-reply');
+  assert.equal(calls[0].data.quoteApproval.fingerprint,it.fingerprint);
 });
 
 test('운영 경로 판정은 CLI 기본 위치와 일치하고 임시 폴더를 제외한다',t=>{

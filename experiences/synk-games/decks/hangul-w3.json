@@ -1,0 +1,966 @@
+{
+ "id": "hangul-w3",
+ "app": "hangul",
+ "grade": 1,
+ "title": "카페와 새 친구",
+ "items": [
+  {
+   "id": "w3.w1",
+   "kind": "word",
+   "day": 8,
+   "ko": "안녕하세요",
+   "mean": {
+    "mn": "сайн байна уу",
+    "en": "hello"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ywz11165412601384.mp3"
+   }
+  },
+  {
+   "id": "w3.w2",
+   "kind": "word",
+   "day": 8,
+   "ko": "이거",
+   "mean": {
+    "mn": "энэ",
+    "en": "this one"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13ecy28.mp3"
+   }
+  },
+  {
+   "id": "w3.w3",
+   "kind": "word",
+   "day": 8,
+   "ko": "주세요",
+   "mean": {
+    "mn": "өгнө үү",
+    "en": "please give me"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13p812601384.mp3"
+   }
+  },
+  {
+   "id": "w3.w4",
+   "kind": "word",
+   "day": 8,
+   "ko": "네",
+   "mean": {
+    "mn": "тийм, за",
+    "en": "yes"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yzo.mp3"
+   }
+  },
+  {
+   "id": "w3.w5",
+   "kind": "word",
+   "day": 8,
+   "ko": "아니요",
+   "mean": {
+    "mn": "үгүй",
+    "en": "no"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12yszbc1384.mp3"
+   }
+  },
+  {
+   "id": "w3.w6",
+   "kind": "word",
+   "day": 8,
+   "ko": "감사합니다",
+   "mean": {
+    "mn": "баярлалаа",
+    "en": "thank you"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/xzk1224165lzbczc4.mp3"
+   }
+  },
+  {
+   "id": "w3.w7",
+   "kind": "word",
+   "day": 9,
+   "ko": "아메리카노",
+   "mean": {
+    "mn": "американо",
+    "en": "americano"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ys10t010oc14s4z20.mp3"
+   }
+  },
+  {
+   "id": "w3.w8",
+   "kind": "word",
+   "day": 9,
+   "ko": "라테",
+   "mean": {
+    "mn": "латте",
+    "en": "latte"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/108s15cc.mp3"
+   }
+  },
+  {
+   "id": "w3.w9",
+   "kind": "word",
+   "day": 9,
+   "ko": "아이스",
+   "mean": {
+    "mn": "мөстэй",
+    "en": "iced"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ys13ec12g4.mp3"
+   }
+  },
+  {
+   "id": "w3.w10",
+   "kind": "word",
+   "day": 9,
+   "ko": "따뜻한",
+   "mean": {
+    "mn": "халуун",
+    "en": "hot"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zsg106z1658.mp3"
+   }
+  },
+  {
+   "id": "w3.w11",
+   "kind": "word",
+   "day": 9,
+   "ko": "아아",
+   "mean": {
+    "mn": "мөстэй американо",
+    "en": "iced americano"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12ys12ys.mp3"
+   }
+  },
+  {
+   "id": "w3.w12",
+   "kind": "word",
+   "day": 10,
+   "ko": "하나",
+   "mean": {
+    "mn": "нэг",
+    "en": "one"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1654yvs.mp3"
+   }
+  },
+  {
+   "id": "w3.w13",
+   "kind": "word",
+   "day": 10,
+   "ko": "셋",
+   "mean": {
+    "mn": "гурав",
+    "en": "three"
+   }
+  },
+  {
+   "id": "w3.w14",
+   "kind": "word",
+   "day": 10,
+   "ko": "넷",
+   "mean": {
+    "mn": "дөрөв",
+    "en": "four"
+   }
+  },
+  {
+   "id": "w3.w15",
+   "kind": "word",
+   "day": 10,
+   "ko": "한 잔",
+   "mean": {
+    "mn": "нэг аяга",
+    "en": "one cup"
+   }
+  },
+  {
+   "id": "w3.w16",
+   "kind": "word",
+   "day": 10,
+   "ko": "두 잔",
+   "mean": {
+    "mn": "хоёр аяга",
+    "en": "two cups"
+   }
+  },
+  {
+   "id": "w3.w17",
+   "kind": "word",
+   "day": 10,
+   "ko": "세 잔",
+   "mean": {
+    "mn": "гурван аяга",
+    "en": "three cups"
+   }
+  },
+  {
+   "id": "w3.w18",
+   "kind": "word",
+   "day": 10,
+   "ko": "네 잔",
+   "mean": {
+    "mn": "дөрвөн аяга",
+    "en": "four cups"
+   }
+  },
+  {
+   "id": "w3.w19",
+   "kind": "word",
+   "day": 10,
+   "ko": "두 개",
+   "mean": {
+    "mn": "хоёр ширхэг",
+    "en": "two (pieces)"
+   }
+  },
+  {
+   "id": "w3.w20",
+   "kind": "word",
+   "day": 10,
+   "ko": "세 개",
+   "mean": {
+    "mn": "гурван ширхэг",
+    "en": "three (pieces)"
+   }
+  },
+  {
+   "id": "w3.w21",
+   "kind": "word",
+   "day": 11,
+   "ko": "이거 얼마예요?",
+   "mean": {
+    "mn": "Энэ ямар үнэтэй вэ?",
+    "en": "How much is this?"
+   }
+  },
+  {
+   "id": "w3.w22",
+   "kind": "word",
+   "day": 11,
+   "ko": "카드",
+   "mean": {
+    "mn": "карт",
+    "en": "card"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14s4zq4.mp3"
+   }
+  },
+  {
+   "id": "w3.w23",
+   "kind": "word",
+   "day": 11,
+   "ko": "천",
+   "mean": {
+    "mn": "мянга",
+    "en": "thousand"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14f0.mp3"
+   }
+  },
+  {
+   "id": "w3.w24",
+   "kind": "word",
+   "day": 11,
+   "ko": "원",
+   "mean": {
+    "mn": "вон",
+    "en": "won"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/139s.mp3"
+   }
+  },
+  {
+   "id": "w3.w25",
+   "kind": "word",
+   "day": 12,
+   "ko": "여기서 드세요?",
+   "mean": {
+    "mn": "Энд идэх үү?",
+    "en": "For here?"
+   }
+  },
+  {
+   "id": "w3.w26",
+   "kind": "word",
+   "day": 12,
+   "ko": "포장이에요",
+   "mean": {
+    "mn": "Авч явна.",
+    "en": "To go, please."
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/15v013fp13ec132o1384.mp3"
+   }
+  },
+  {
+   "id": "w3.w27",
+   "kind": "word",
+   "day": 12,
+   "ko": "빨대",
+   "mean": {
+    "mn": "соруул",
+    "en": "straw"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/11m0zcw.mp3"
+   }
+  },
+  {
+   "id": "w3.w28",
+   "kind": "word",
+   "day": 12,
+   "ko": "휴지",
+   "mean": {
+    "mn": "салфетка",
+    "en": "napkin"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16ic13uo.mp3"
+   }
+  },
+  {
+   "id": "w3.w29",
+   "kind": "word",
+   "day": 12,
+   "ko": "영수증",
+   "mean": {
+    "mn": "баримт",
+    "en": "receipt"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/134112c813tp.mp3"
+   }
+  },
+  {
+   "id": "w3.w30",
+   "kind": "word",
+   "day": 13,
+   "ko": "그리고",
+   "mean": {
+    "mn": "бас",
+    "en": "and"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yd410ocy5c.mp3"
+   }
+  },
+  {
+   "id": "w3.w31",
+   "kind": "word",
+   "day": 13,
+   "ko": "딸기 케이크",
+   "mean": {
+    "mn": "гүзээлзгэнэтэй бялуу",
+    "en": "strawberry cake"
+   }
+  },
+  {
+   "id": "w3.w32",
+   "kind": "word",
+   "day": 13,
+   "ko": "초코 케이크",
+   "mean": {
+    "mn": "шоколадтай бялуу",
+    "en": "chocolate cake"
+   }
+  },
+  {
+   "id": "w3.w33",
+   "kind": "word",
+   "day": 13,
+   "ko": "치즈 케이크",
+   "mean": {
+    "mn": "бяслагтай бялуу",
+    "en": "cheesecake"
+   }
+  },
+  {
+   "id": "w3.w34",
+   "kind": "word",
+   "day": 13,
+   "ko": "만",
+   "mean": {
+    "mn": "арван мянга",
+    "en": "ten thousand"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10p8.mp3"
+   }
+  },
+  {
+   "id": "w3.w35",
+   "kind": "word",
+   "day": 15,
+   "ko": "이름",
+   "mean": {
+    "mn": "нэр",
+    "en": "name"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13ec10n8.mp3"
+   }
+  },
+  {
+   "id": "w3.w36",
+   "kind": "word",
+   "day": 15,
+   "ko": "뭐예요?",
+   "mean": {
+    "mn": "юу вэ?",
+    "en": "what is it?"
+   }
+  },
+  {
+   "id": "w3.w37",
+   "kind": "word",
+   "day": 15,
+   "ko": "저",
+   "mean": {
+    "mn": "би",
+    "en": "I"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13i8.mp3"
+   }
+  },
+  {
+   "id": "w3.w38",
+   "kind": "word",
+   "day": 15,
+   "ko": "저는",
+   "mean": {
+    "mn": "би",
+    "en": "I"
+   }
+  },
+  {
+   "id": "w3.w39",
+   "kind": "word",
+   "day": 15,
+   "ko": "반가워요",
+   "mean": {
+    "mn": "Танилцсандаа баяртай байна.",
+    "en": "Nice to meet you."
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/115kxz4139o1384.mp3"
+   }
+  },
+  {
+   "id": "w3.w40",
+   "kind": "word",
+   "day": 16,
+   "ko": "나라",
+   "mean": {
+    "mn": "улс",
+    "en": "country"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yvs108s.mp3"
+   }
+  },
+  {
+   "id": "w3.w41",
+   "kind": "word",
+   "day": 16,
+   "ko": "사람",
+   "mean": {
+    "mn": "хүн",
+    "en": "person"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12241098.mp3"
+   }
+  },
+  {
+   "id": "w3.w42",
+   "kind": "word",
+   "day": 16,
+   "ko": "어느",
+   "mean": {
+    "mn": "аль",
+    "en": "which"
+   }
+  },
+  {
+   "id": "w3.w43",
+   "kind": "word",
+   "day": 16,
+   "ko": "몽골",
+   "mean": {
+    "mn": "Монгол",
+    "en": "Mongolia"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10vxy5k.mp3"
+   }
+  },
+  {
+   "id": "w3.w44",
+   "kind": "word",
+   "day": 16,
+   "ko": "한국",
+   "mean": {
+    "mn": "Солонгос",
+    "en": "Korea"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1658y99.mp3"
+   }
+  },
+  {
+   "id": "w3.w45",
+   "kind": "word",
+   "day": 16,
+   "ko": "베트남",
+   "mean": {
+    "mn": "Вьетнам",
+    "en": "Vietnam"
+   }
+  },
+  {
+   "id": "w3.w46",
+   "kind": "word",
+   "day": 16,
+   "ko": "미국",
+   "mean": {
+    "mn": "Америк",
+    "en": "the US"
+   }
+  },
+  {
+   "id": "w3.w47",
+   "kind": "word",
+   "day": 17,
+   "ko": "학생",
+   "mean": {
+    "mn": "оюутан",
+    "en": "student"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1655123h.mp3"
+   }
+  },
+  {
+   "id": "w3.w48",
+   "kind": "word",
+   "day": 17,
+   "ko": "회사원",
+   "mean": {
+    "mn": "компанийн ажилтан",
+    "en": "office worker"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/16do1224139s.mp3"
+   }
+  },
+  {
+   "id": "w3.w49",
+   "kind": "word",
+   "day": 17,
+   "ko": "선생님",
+   "mean": {
+    "mn": "багш",
+    "en": "teacher"
+   }
+  },
+  {
+   "id": "w3.w50",
+   "kind": "word",
+   "day": 17,
+   "ko": "아니에요",
+   "mean": {
+    "mn": "биш",
+    "en": "it’s not"
+   }
+  },
+  {
+   "id": "w3.w51",
+   "kind": "word",
+   "day": 18,
+   "ko": "취미",
+   "mean": {
+    "mn": "хобби",
+    "en": "hobby"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/14o8114o.mp3"
+   }
+  },
+  {
+   "id": "w3.w52",
+   "kind": "word",
+   "day": 18,
+   "ko": "여행",
+   "mean": {
+    "mn": "аялал",
+    "en": "travel"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/133g166h.mp3"
+   }
+  },
+  {
+   "id": "w3.w53",
+   "kind": "word",
+   "day": 18,
+   "ko": "저도",
+   "mean": {
+    "mn": "би ч бас",
+    "en": "me too"
+   }
+  },
+  {
+   "id": "w3.w54",
+   "kind": "word",
+   "day": 18,
+   "ko": "음악",
+   "mean": {
+    "mn": "хөгжим",
+    "en": "music"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13d812yt.mp3"
+   }
+  },
+  {
+   "id": "w3.w55",
+   "kind": "word",
+   "day": 18,
+   "ko": "한국어",
+   "mean": {
+    "mn": "солонгос хэл",
+    "en": "Korean"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1658y99131w.mp3"
+   }
+  },
+  {
+   "id": "w3.w56",
+   "kind": "word",
+   "day": 19,
+   "ko": "살",
+   "mean": {
+    "mn": "нас",
+    "en": "years old"
+   }
+  },
+  {
+   "id": "w3.w57",
+   "kind": "word",
+   "day": 19,
+   "ko": "몇",
+   "mean": {
+    "mn": "хэд",
+    "en": "how many"
+   }
+  },
+  {
+   "id": "w3.w58",
+   "kind": "word",
+   "day": 19,
+   "ko": "스물",
+   "mean": {
+    "mn": "хорь",
+    "en": "twenty"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/12g410zg.mp3"
+   }
+  },
+  {
+   "id": "w3.w59",
+   "kind": "word",
+   "day": 19,
+   "ko": "서른",
+   "mean": {
+    "mn": "гуч",
+    "en": "thirty"
+   }
+  },
+  {
+   "id": "w3.w60",
+   "kind": "word",
+   "day": 19,
+   "ko": "번호",
+   "mean": {
+    "mn": "дугаар",
+    "en": "number"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/118o16bc.mp3"
+   }
+  },
+  {
+   "id": "w3.w61",
+   "kind": "word",
+   "day": 20,
+   "ko": "잘 부탁해요",
+   "mean": {
+    "mn": "Сайн найзууд болцгооё.",
+    "en": "I look forward to getting to know you."
+   }
+  },
+  {
+   "id": "w3.s1",
+   "kind": "line",
+   "day": 8,
+   "ko": "이거 주세요",
+   "mean": {
+    "mn": "Үүнийг авъя.",
+    "en": "This one, please."
+   }
+  },
+  {
+   "id": "w3.s2",
+   "kind": "line",
+   "day": 9,
+   "ko": "아이스 아메리카노 주세요",
+   "mean": {
+    "mn": "Мөстэй американо авъя.",
+    "en": "An iced americano, please."
+   }
+  },
+  {
+   "id": "w3.s3",
+   "kind": "line",
+   "day": 9,
+   "ko": "따뜻한 라테 주세요",
+   "mean": {
+    "mn": "Халуун латте авъя.",
+    "en": "A hot latte, please."
+   }
+  },
+  {
+   "id": "w3.s4",
+   "kind": "line",
+   "day": 9,
+   "ko": "아아 주세요",
+   "mean": {
+    "mn": "Мөстэй американо авъя.",
+    "en": "An iced americano, please."
+   }
+  },
+  {
+   "id": "w3.s5",
+   "kind": "line",
+   "day": 10,
+   "ko": "망고 주스 두 잔 주세요",
+   "mean": {
+    "mn": "Хоёр аяга мангоны жүүс авъя.",
+    "en": "Two mango juices, please."
+   }
+  },
+  {
+   "id": "w3.s6",
+   "kind": "line",
+   "day": 10,
+   "ko": "빵 두 개 주세요",
+   "mean": {
+    "mn": "Хоёр ширхэг талх авъя.",
+    "en": "Two pieces of bread, please."
+   }
+  },
+  {
+   "id": "w3.s7",
+   "kind": "line",
+   "day": 11,
+   "ko": "이거 얼마예요?",
+   "mean": {
+    "mn": "Энэ ямар үнэтэй вэ?",
+    "en": "How much is this?"
+   }
+  },
+  {
+   "id": "w3.s8",
+   "kind": "line",
+   "day": 11,
+   "ko": "사천 원이에요",
+   "mean": {
+    "mn": "4,000 вон.",
+    "en": "It’s 4,000 won."
+   }
+  },
+  {
+   "id": "w3.s9",
+   "kind": "line",
+   "day": 11,
+   "ko": "네, 카드예요",
+   "mean": {
+    "mn": "Тийм, картаар.",
+    "en": "Yes, by card."
+   }
+  },
+  {
+   "id": "w3.s10",
+   "kind": "line",
+   "day": 12,
+   "ko": "버거 하나, 콜라 하나 주세요",
+   "mean": {
+    "mn": "Нэг бургер, бас нэг кола авъя.",
+    "en": "One burger and one cola, please."
+   }
+  },
+  {
+   "id": "w3.s11",
+   "kind": "line",
+   "day": 12,
+   "ko": "영수증 주세요",
+   "mean": {
+    "mn": "Баримт өгнө үү.",
+    "en": "A receipt, please."
+   }
+  },
+  {
+   "id": "w3.s12",
+   "kind": "line",
+   "day": 13,
+   "ko": "커피 두 잔 그리고 케이크 하나 주세요",
+   "mean": {
+    "mn": "Хоёр аяга кофе, бас нэг бялуу авъя.",
+    "en": "Two coffees and one cake, please."
+   }
+  },
+  {
+   "id": "w3.s13",
+   "kind": "line",
+   "day": 13,
+   "ko": "만 천 원이에요",
+   "mean": {
+    "mn": "11,000 вон.",
+    "en": "It’s 11,000 won."
+   }
+  },
+  {
+   "id": "w3.s14",
+   "kind": "line",
+   "day": 14,
+   "ko": "아이스 라테 한 잔 그리고 초코 케이크 하나 주세요",
+   "mean": {
+    "mn": "Нэг аяга мөстэй латте, бас нэг шоколадтай бялуу авъя.",
+    "en": "One iced latte and one chocolate cake, please."
+   }
+  },
+  {
+   "id": "w3.s15",
+   "kind": "line",
+   "day": 15,
+   "ko": "이름이 뭐예요?",
+   "mean": {
+    "mn": "Таныг хэн гэдэг вэ?",
+    "en": "What’s your name?"
+   }
+  },
+  {
+   "id": "w3.s16",
+   "kind": "line",
+   "day": 15,
+   "ko": "저는 진희예요",
+   "mean": {
+    "mn": "Намайг Жинхи гэдэг.",
+    "en": "I’m Jinhee."
+   }
+  },
+  {
+   "id": "w3.s17",
+   "kind": "line",
+   "day": 16,
+   "ko": "어느 나라 사람이에요?",
+   "mean": {
+    "mn": "Та аль улсын хүн бэ?",
+    "en": "Where are you from?"
+   }
+  },
+  {
+   "id": "w3.s18",
+   "kind": "line",
+   "day": 16,
+   "ko": "저는 몽골 사람이에요",
+   "mean": {
+    "mn": "Би монгол хүн.",
+    "en": "I’m Mongolian."
+   }
+  },
+  {
+   "id": "w3.s19",
+   "kind": "line",
+   "day": 17,
+   "ko": "학생이 아니에요",
+   "mean": {
+    "mn": "Оюутан биш.",
+    "en": "I’m not a student."
+   }
+  },
+  {
+   "id": "w3.s20",
+   "kind": "line",
+   "day": 18,
+   "ko": "취미가 뭐예요?",
+   "mean": {
+    "mn": "Таны хобби юу вэ?",
+    "en": "What’s your hobby?"
+   }
+  },
+  {
+   "id": "w3.s21",
+   "kind": "line",
+   "day": 18,
+   "ko": "저도 취미가 음악이에요",
+   "mean": {
+    "mn": "Миний хобби ч бас хөгжим сонсох.",
+    "en": "My hobby is music, too."
+   }
+  },
+  {
+   "id": "w3.s22",
+   "kind": "line",
+   "day": 19,
+   "ko": "몇 살이에요?",
+   "mean": {
+    "mn": "Хэдэн настай вэ?",
+    "en": "How old are you?"
+   }
+  },
+  {
+   "id": "w3.s23",
+   "kind": "line",
+   "day": 19,
+   "ko": "스물두 살이에요",
+   "mean": {
+    "mn": "22 настай.",
+    "en": "I’m 22."
+   }
+  },
+  {
+   "id": "w3.s24",
+   "kind": "line",
+   "day": 20,
+   "ko": "잘 부탁해요",
+   "mean": {
+    "mn": "Сайн найзууд болцгооё.",
+    "en": "I look forward to getting to know you."
+   }
+  }
+ ]
+}

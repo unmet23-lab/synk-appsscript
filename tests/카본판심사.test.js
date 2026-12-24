@@ -81,6 +81,17 @@ test('미리보기 — 판목록의 전체 판 · 끝 판으로 작업 파일을
   assert.deepEqual(웹.작업문제(웹.작업읽기(path.join(출력, '카본', '작업_1.json'))), []);
 });
 
+test('보고 — 답이 없으면 웹에 보낸 것만 읽기를, agy가 못 받은 것은 --검수를 붙인 보내기를 알려 준다(12-25)', (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-carbon-judge-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 작업들 = [1, 2].map((번호) => ({ 묶음: { 번호, 컷: ['C01'], 끝: false }, 작업: `작업_${번호}.json`, 답: path.join(d, `답_${번호}.md`) }));
+  fs.writeFileSync(웹.표시경로(작업들[0].답), '{}');
+  assert.equal(판심사.보고쓰기(d, 작업들, '편', '판'), false);
+  const 글 = fs.readFileSync(path.join(d, '보고.md'), 'utf8');
+  assert.match(글, /1번 대화.*아르곤웹\.js 읽기 작업_1\.json/);
+  assert.match(글, /2번 대화.*아르곤웹\.js 보내기 작업_2\.json --여러줄 --검수/);
+});
+
 test('인자 — --최종이나 --판이 없으면 1, 모르는 선택은 1', () => {
   const r = spawnSync(process.execPath, [path.join(뿌리, 'tools', '카본판심사.js'), 뿌리], { encoding: 'utf8' });
   assert.equal(r.status, 1);

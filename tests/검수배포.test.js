@@ -144,6 +144,9 @@ test('Apps Script: 되돌려 둔 웹앱에는 그 문제를 고친 코드라고 
   assert.equal(f.calls.some(x => x.args.includes('push')), false, '예약이 쓰는 최신 코드도 바꾸지 않는다');
   assert.equal((await f.도구.검수반영({ ...f.args, 되돌림풀기: '@7' })).versionNumber, 11);
   await assert.rejects(f.도구.검수반영({ ...f.args, 되돌림풀기: '7', description: '#prev:3 되돌림: 급한 고침' }), /「되돌림:」으로 시작하지 않는다/, '새로 낸 판이 되돌려 둔 상태로 읽히지 않는다');
+  const 이미 = await 시나리오(t);
+  await assert.rejects(이미.도구.검수반영({ ...이미.args, 되돌림풀기: '7' }), /되돌려 둔 상태가 아닌데\(@7\)/, '그사이 다른 세션이 고쳐서 낸 것을 못 보고 덮지 않는다');
+  assert.equal(이미.calls.some(x => x.args.includes('push')), false);
   await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림풀기', '7']), /--되돌림풀기는 --push와 함께 쓴다/);
   await assert.rejects(f.도구.main(['--push', '--되돌림풀기']), /값 없음: --되돌림풀기/);
 });
@@ -175,9 +178,29 @@ for (const [이름, 옵션, 메시지] of [
   if (옵션.복사변조) assert.equal(f.calls.length, 0, 'snapshot 변조는 clasp 호출 전에 차단한다');
 });
 
+test('Apps Script: 깨 본 기록이 없어도 나가고, 확인된 흠을 고치지 않은 파일이 그대로 나가려 하면 원격 호출 전에 멈춘다', async t => {
+  const f = await 시나리오(t);
+  const 집 = path.join(path.dirname(f.root), '깨보기');
+  const 앞 = process.env.SYNK_REVIEW_HOME;
+  process.env.SYNK_REVIEW_HOME = 집;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_REVIEW_HOME; else process.env.SYNK_REVIEW_HOME = 앞; });
+  const 입력 = { ...f.args, 검수: undefined };
+  const 지금 = new Date().toISOString();
+  const 기록 = (끝) => { fs.mkdirSync(path.join(집, 'gas-order'), { recursive: true }); fs.writeFileSync(path.join(집, 'gas-order', '기록.json'), JSON.stringify({ 이름: 'gas-order', 만든때: 지금, 파일들: ['Code.js'],
+    회차: [{ 때: 지금, 끝, 눈들: [] }], 지적: [{ 번호: 1, 제목: '주문이 두 번 들어간다', 곳: 'Code.js:1', 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' }] })); };
+  기록(f.git(['rev-parse', 'HEAD']).trim());
+  await assert.rejects(f.도구.검수반영(입력), /주문이 두 번 들어간다[\s\S]*검수\.mjs 깨보기 gas-order/);
+  assert.equal(f.calls.length, 0);
+  // 그 뒤 파일을 고쳤으면 막지 않는다. 깨보기를 다시 쳤는지까지 배포 도구가 따지지는 않는다
+  고친뒤(f);
+  const r = await f.도구.검수반영({ ...입력, 검수없이: '글자만 고침' });
+  assert.equal(r.통과, true);
+  assert.equal(r.검수줄, '깨보기 gas-order 닫지 않고 나감. 글자만 고침', '닫지 않은 검수가 있으면 그 이름을 커밋 글에 남긴다');
+});
+
 test('Apps Script: ID 누락·후보 변경·rootDir 탈출은 원격 호출 전에 차단한다', async t => {
   const f = await 시나리오(t);
-  await assert.rejects(f.도구.검수반영({ ...f.args, 검수: null }), /--검수/);
+  await assert.rejects(f.도구.검수반영({ ...f.args, deployment: undefined }), /--deployment/);
   fs.writeFileSync(path.join(f.root, 'Code.js'), '검수 뒤 바뀜\n');
   await assert.rejects(f.도구.검수반영(f.args), /후보와 현재/);
   fs.writeFileSync(path.join(f.root, '.clasp.json'), '{"scriptId":"fixture-script","rootDir":".."}');

@@ -35,6 +35,13 @@ function hours(text) {
   return value;
 }
 
+// 「매주 월요일, 일요일」과 「일, 월요일」은 같은 말이다. 요일만 적혀 있으면 차례를 맞춰 견준다
+function offDays(raw) {
+  const text = raw.replace(/매주\s*/g, '').replace(/([월화수목금토일])요일/g, '$1').trim(), days = text.split(/[\s,/]+/).filter(Boolean);
+  if (/^(?:연중\s*)?무휴$/.test(text)) return '없음';
+  return days.every(d => /^[월화수목금토일]$/.test(d)) ? [...new Set(days)].sort().join(',') : text;
+}
+
 function record(field, raw) {
   if (!safe(raw, 400)) return null;
   if (isLink(field)) {
@@ -55,7 +62,7 @@ function record(field, raw) {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return null;
   }
-  const normalized = field === '영업시간' ? hours(raw) : field === '영업일' ? raw.replace(/([월화수목금토일])요일/g, '$1') : raw;
+  const normalized = field === '영업시간' ? hours(raw) : field === '휴무일' ? offDays(raw) : field === '영업일' ? raw.replace(/([월화수목금토일])요일/g, '$1') : raw;
   if (!normalized) return null;
   const match = normalized.replace(/\s+/g, '').replace(/[–—~～]/g, '-').replace(/(^|\D)0(?=\d:)/g, '$1');
   return { value: raw, match };
@@ -141,9 +148,28 @@ function readHtml(text, put, home) {
   flush();
 }
 
+// 가게 업무에 저장한 영업시간(canon.hours)을 손님께 알리는 기준으로 쓴다. 다른 안내와 견줄 때는 늘 쉬는 요일만 보고, 답장에는 두 달 안에 따로 쉬는 날도 함께 적는다
+const HOURS = '가게 업무의 영업시간', OPENING = ['영업시간', '휴무일'];
+function savedHours(text, today) {
+  const of = name => (text || '').split('\n').find(s => s.startsWith(name + ':'))?.slice(name.length + 1).trim() || '';
+  const open = record('영업시간', of('영업시간')), off = of('휴무일').split(', ').filter(Boolean);
+  if (!open) return [];
+  const until = new Date(Date.parse(today) + 60 * 86400000).toISOString().slice(0, 10), days = off.filter(s => !date(s));
+  // 이어서 사흘 넘게 쉬면 「12월 25일부터 30일까지」로 묶는다. 하루라도 빼면 손님이 헛걸음하므로 자르지 않는다
+  const runs = [], say = s => +s.slice(5, 7) + '월 ' + +s.slice(8) + '일';
+  for (const s of off.filter(s => date(s) && s >= today && s <= until).sort()) {
+    if (runs.length && Date.parse(s) - Date.parse(runs.at(-1).at(-1)) === 86400000) runs.at(-1).push(s); else runs.push([s]);
+  }
+  const near = runs.flatMap(r => (r.length > 2 ? [say(r[0]) + '부터 ' + (r[0].slice(0, 7) === r.at(-1).slice(0, 7) ? +r.at(-1).slice(8) + '일' : say(r.at(-1))) + '까지'] : r.map(say)));
+  const regular = days.join(', ') || '없음', row = { source: HOURS, where: HOURS, basis: 'plan' };
+  return [{ ...row, field: '영업시간', ...open }, { ...row, field: '휴무일', ...record('휴무일', regular), value: [...days, ...near].join(', ') || '없음' }];
+}
+
 function collect({ tables = {}, files = [], canon = {}, sites = [], today }) {
   const rows = [], notes = [], images = [], invalid = new Set(), management = new Map();
   function add(source, where, field, text, basis = '') {
+    // 영업시간을 저장해 두었으면 표나 사업계획서에 적어 둔 옛 줄은 손님께 알릴 기준이 아니다. 저장한 것을 읽지 못했을 때도 옛 줄로 돌아가지 않는다
+    if (basis && canon.hours && OPENING.includes(field)) return;
     const data = record(field, text);
     if (data) rows.push({ source, where, field, basis, ...data });
     else {
@@ -154,7 +180,7 @@ function collect({ tables = {}, files = [], canon = {}, sites = [], today }) {
   for (const [i, r] of (tables.가게정보 || []).entries()) {
     const field = r.항목 === '관리주소' ? r.항목 : keyOf(r.항목), where = '가게정보 시트의 ' + (i + 1) + '번째 기록';
     if (!field || !safe(r.출처, 60) || !date(r.확인일) || r.확인일 > today) {
-      if (r.출처 === '기준' && field) invalid.add(field);
+      if (r.출처 === '기준' && field && !(canon.hours && OPENING.includes(field))) invalid.add(field);
       notes.push(where + '의 출처, 항목과 확인일을 확인하세요.');
       continue;
     }
@@ -169,6 +195,9 @@ function collect({ tables = {}, files = [], canon = {}, sites = [], today }) {
     }
     add(r.출처, r.출처 + ' (' + r.확인일 + ', ' + (i + 1) + '번째 기록)', field, r.내용, r.출처 === '기준' ? 'owner' : '');
   }
+  const opening = savedHours(canon.hours, today);
+  rows.push(...opening);
+  if (canon.hours && !opening.length) notes.push('저장해 둔 영업시간을 읽지 못해 안내문에서 제외했습니다. 가게 업무의 자료 탭에서 「영업시간」을 다시 저장해 주세요.');
   if (canon.pricing && record('가격', canon.pricing)) add('사업계획서', '사업계획서 가격', '가격', canon.pricing, 'plan');
   for (const part of ['pricing', 'channels', 'products', 'oneLiner']) {
     for (const line of (canon[part] || '').split(/\r?\n/)) {
@@ -223,4 +252,4 @@ function links(ctx) {
   return [...result.values()];
 }
 
-module.exports = { collect, links, address, date, fields, isLink, isPrice, won };
+module.exports = { HOURS, collect, links, address, date, fields, isLink, isPrice, won };

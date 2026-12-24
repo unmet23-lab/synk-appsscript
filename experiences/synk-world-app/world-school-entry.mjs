@@ -35,7 +35,7 @@ const reminderChoice=hour=>hour===null?'auto':REMINDER_HOURS.includes(hour)?hour
 const MAX_DATE_MS=8640000000000000;
 const SCHOOL_LABELS=Object.freeze({ko:'새솔대학교',en:'Saesol University',mn:'Сэсол их сургууль'});
 // 학교를 기다리는 어두운 화면에 3초 뒤 뜨는 한 줄. 모양을 여기 두어 이 파일 하나만 새로 받아도 글이 제 모양으로 선다.
-// 바탕을 깔아, 시작하다 깨진 학교 틀의 안내와 겹치지 않게 한다.
+// 바탕을 깔아, 덜 그려진 학교 틀과 겹치지 않게 한다. 시작하다 깨진 학교는 host.fail()로 알려 바로 물러난다.
 const WAIT_NOTES=Object.freeze({ko:'학교를 불러오고 있어요',en:'Loading your school…',mn:'Сургуулийг ачаалж байна…'});
 const WAIT_NOTE_STYLE='position:absolute;inset:0;display:grid;place-content:center;margin:0;padding:32px;background:#05060c;color:rgba(250,250,249,.76);font-size:16px;font-weight:550;line-height:1.6;text-align:center;word-break:keep-all;text-wrap:balance';
 const GAME_IDS=new Set(['runner','rhythm','hangul','order','entry','blank','snap','racing','rally','subway','board','drama']);
@@ -468,7 +468,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   try{s.dialog.close();}catch{}s.dialog.remove();
   if(window.SYNKSchoolHost===host)delete window.SYNKSchoolHost;
  }
- // 관문을 지난 뒤(onEnter) 부른다. 학교 학생이면 틀을 올리고 참을 돌려준다. 틀이 기다림 한도(15초, 받는 중이면 길어도 45초) 안에 서지 않거나 주인이 바뀌면 물러난다.
+ // 관문을 지난 뒤(onEnter) 부른다. 학교 학생이면 틀을 올리고 참을 돌려준다. 틀이 시작하다 깨졌다고 알리거나 기다림 한도(15초, 받는 중이면 길어도 45초) 안에 서지 않거나 주인이 바뀌면 물러난다.
  async function enter(){
   onIdentity();
   if(!free())return false;
@@ -674,6 +674,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   get audioBase(){return worldUrl('topik-items/audio/');},
   get storage(){return storage||null;},
   ready(api){const s=session;if(!s)return;s.api=api;s.calm();s.markReady(api);},
+  // 학교가 시작하다 깨졌다고 알리면 남은 한도를 기다리지 않고 바로 물러난다 — 안내 글이 틀의 고장 글을 덮지 않게.
+  fail(){const s=session;if(s&&!s.api)s.markReady(null);},
   state:()=>{if(session)session.asked=true;return stateOf();},
   open,
   setLang(lang){

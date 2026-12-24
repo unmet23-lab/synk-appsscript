@@ -74,6 +74,8 @@ export function 견적안내(items) {
     kinds.has('name') && '한글 이름 선물은 맞춤 이름 포스터와 따라 쓰기 연습지로 된 두 쪽 PDF다. 필요한 수량만 확인하고 이름, 사진 등은 지금 요구하지 않는다.',
     kinds.has('hotel') && '호텔 프런트 교육은 미니바 오청구 정정과 공항버스 안내 실습이다. 인원, 수업 언어, 온라인 또는 현장 여부, 원하는 교육 일시 중 견적에 꼭 필요한 것만 확인한다.',
     '견적 요청은 무료이고 서비스는 유료다. 요청만으로 주문이나 결제가 되지 않는다. 이미 알려 준 내용은 다시 묻지 말고, 희망 구매 시기가 빠졌으면 그 시기를 묻는다. 문의의 예산을 판매가로 보지 않는다. 예산이나 가격 숫자, 내부 견적, 단가, 확정 일정, 첨부나 결제 안내는 답장에 쓰지 않는다. 승인 후 견적 명세가 답장 뒤에 자동으로 붙는다. 견적을 나중에 보내겠다는 말이나 가격, 예산, 통화는 제목과 답장에 넣지 않는다. 신청서의 기본 문구보다 고객이 직접 쓴 말에 맞춘다.',
+    // 홈페이지가 채워 주는 글에는 개수 칸이 없어, 몇 개를 만들지 묻는 답장 아래에 이름 하나의 값이 까닭 없이 붙었다(12-25)
+    items.some(i=>i.kind==='name'&&!i.qty) && '이름 선물의 개수를 확인하지 못해 답장 바로 아래에 붙는 견적은 이름 하나를 기준으로 한다. 그 견적이 이름 하나를 기준으로 한 것이고, 더 필요하면 개수를 알려 달라고, 그 수에 맞춰 견적을 다시 드린다고 답장에서 알린다. 이 한 문장은 견적을 나중에 보내겠다는 말로 보지 않는다.',
   ].filter(Boolean).join(' ');
 }
 
@@ -102,10 +104,11 @@ export function 산정(item, hourlyKRW) {
     flags,budget:item.budget,when:item.when};
 }
 
-function PDF만들기(doc) {
+// 이 PC가 바쁘면 그리는 데 1분 가까이 걸린다(12-25 실측 46초). 부르는 쪽이 남은 시간에 맞춰 제한을 준다.
+function PDF만들기(doc, 제한ms = 35000) {
   // fontTools가 SUIT를 인스턴스화할 때 현재 시각을 쓰면 같은 PDF의 바이트가 달라진다.
   const run = spawnSync('python',['-X','utf8','-B',서식],{
-    input:JSON.stringify(doc),windowsHide:true,timeout:35000,maxBuffer:12000000,
+    input:JSON.stringify(doc),windowsHide:true,timeout:제한ms,maxBuffer:12000000,
     env:{...process.env, SOURCE_DATE_EPOCH:'1767225600', PYTHONHASHSEED:'0'},
   });
   if (run.status !== 0 || !run.stdout?.subarray(0,5).equals(Buffer.from('%PDF-')) || !run.stdout.subarray(-30).includes('%%EOF')) throw Error('PDF');
@@ -113,7 +116,7 @@ function PDF만들기(doc) {
 }
 
 // 검토 파일은 승인이나 발송을 일으키지 않는 내부 사본이다. 같은 입력은 같은 파일, 수정되면 별도 판이다.
-export function 견적준비(items, signature, now, { folder = 견적폴더, render = PDF만들기, sample = false } = {}) {
+export function 견적준비(items, signature, now, { folder = 견적폴더, render = PDF만들기, sample = false, 제한ms } = {}) {
   if (!items.length) return null;
   try {
     const date = new Date(now + 9*3600000).toISOString().slice(0,10);
@@ -125,7 +128,7 @@ export function 견적준비(items, signature, now, { folder = 견적폴더, ren
     const first = quotes[0];
     const line = first.title+' '+원(first.amount)+' ('+first.minutes+'분)';
     let pdf = null;
-    try { pdf = render(doc); } catch { /* 파일 실패 시에도 승인함에서 기본 견적을 확인한다. */ }
+    try { pdf = render(doc, 제한ms); } catch { /* 파일 실패 시에도 승인함에서 기본 견적을 확인한다. */ }
     return {id, pdf, doc, line, folder};
   } catch { return {error:'산정기준.json의 시간당 단가를 확인해 주세요.'}; }
 }

@@ -24,7 +24,7 @@ export function createSocialRoutes({store,dmRegistration,publishing,marketing,pr
     if(['GET','HEAD'].includes(req.method)&&media){await serveStudioMedia(req,res,store.directory,marketing.ownMedia(user,media[1]),()=>marketing.ownMedia(authorize(),media[1]));return true;}
     const handoffMedia=path.match(/^\/api\/social\/jobs\/([^/]+)\/media\/(\d+)\/download$/);
     if(['GET','HEAD'].includes(req.method)&&handoffMedia){
-      const context=publishing.handoff(authorize(),parameter(handoffMedia[1])),ref=context.variant.media[Number(handoffMedia[2])];
+      const context=publishing.handoff(authorize(),parameter(handoffMedia[1])),ref=[...context.variant.media,...(context.variant.cover?[context.variant.cover]:[])][Number(handoffMedia[2])];
       if(!ref)throw fail('이 게시 버전에서 파일을 찾을 수 없어요.',404);
       const file=await marketing.downloadHandoff(authorize(),ref,{...context,authorize,signal});authorize();
       res.writeHead(200,{'Content-Type':file.mimeType,'Content-Length':file.bytes.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.fileName||'sns-media')});res.end(req.method==='HEAD'?undefined:file.bytes);return true;
@@ -71,7 +71,7 @@ export function createSocialRoutes({store,dmRegistration,publishing,marketing,pr
     }
     const input=await body(req,{maxBytes:2*1024*1024,maxChars:2*1024*1024});const actor=authorize();
     async function preparePost(row){
-      const normalized=marketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>v.media||[])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
+      const normalized=marketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>[...(v.media||[]),...(v.cover?[v.cover]:[])])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
       if(assetIds.length)await marketing.prepareMedia(authorize(),assetIds,{authorize,signal});
       return marketing.validatePostInput(authorize(),normalized);
     }

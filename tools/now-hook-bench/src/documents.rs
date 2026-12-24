@@ -524,6 +524,7 @@ const COMMON_PATHS: &[&str] = &[
     "docs/_ops/관문_자동화.md",
     "tools/바로올리기.js",
     "tools/lib/git-publish-core.cjs",
+    "tools/검수.mjs",
     "tools/검수묶음.mjs",
     "tools/지금상태.js",
     "tools/낡은곳.js",
@@ -536,7 +537,7 @@ fn common(r: &Decision) -> bool {
         return true;
     }
     re!(r"입구\s*AGENTS|운영\s*원칙에\s*연결|모든\s*세션과\s*예약").is_match(&r.text)
-        || re!(r"AGENTS\.md|GEMINI\.md|docs/AI_운영원칙\.md|docs/오리진/|docs/_ops/관문_자동화\.md|tools/(?:바로올리기\.js|lib/git-publish-core\.cjs|검수묶음\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js)").find_iter(&r.text).any(|m| {
+        || re!(r"AGENTS\.md|GEMINI\.md|docs/AI_운영원칙\.md|docs/오리진/|docs/_ops/관문_자동화\.md|tools/(?:바로올리기\.js|lib/git-publish-core\.cjs|검수(?:묶음)?\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js)").find_iter(&r.text).any(|m| {
         let word = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c);
         !r.text[..m.start()].chars().next_back().is_some_and(|c| c == '/' || word(c)) &&
             !r.text[m.end()..].chars().next().is_some_and(word)

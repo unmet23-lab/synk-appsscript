@@ -35,14 +35,15 @@ export const INTENSITY_LEVELS = deepFreeze({
 });
 export const INTENSITY_IDS = Object.freeze(['gentle', 'balanced', 'deep']);
 
+// \u00a0은 그 자리에서 줄을 바꾸지 않는 띄어쓰기다. 두 줄이 될 때 뜻이 끊기는 곳에서 갈라지지 않게 한다
 export const NSDR_GUIDES = deepFreeze([
   '눈꺼풀에 들어간 힘을 천천히 뺍니다',
-  '미간을 넓히고 이마의 긴장을 내려놓습니다',
-  '어금니 사이에 작은 틈을 두고 턱을 이완합니다',
-  '양쪽 어깨를 1센티미터 아래로 떨어뜨립니다',
+  '미간을 넓히고 이마의\u00a0긴장을 내려놓습니다',
+  '어금니 사이에 작은\u00a0틈을\u00a0두고 턱을 이완합니다',
+  '양쪽 어깨를 1센티미터\u00a0아래로 떨어뜨립니다',
   '키보드를 쥐던 손가락과 손바닥의 힘을 뺍니다',
   '배가 부드럽게 부풀었다 가라앉는 움직임만 느낍니다',
-  '화면 밖의 소음을 배경의 빗소리에 맡겨 둡니다',
+  '화면 밖의 소음을 배경의\u00a0빗소리에 맡겨 둡니다',
   '아무것도 판단하지 않고 지금의 호흡에 머뭅니다',
 ]);
 
@@ -188,7 +189,7 @@ export const UX_COPY = deepFreeze({
   presets: '저장한 소리',
   previewSound: '미리듣기 소리',
   touchBreath: '직접 호흡 맞추기',
-  touchBreathHint: '화면을 누르는 동안 들이마시고, 떼면 길게 내쉽니다',
+  touchBreathHint: '화면을 누르는 동안\u00a0들이마시고, 떼면 길게 내쉽니다',
   autoCooldown: '끝나면 3분 뇌 식히기',
   autoCooldownNotice: '집중을 마치고 3분 뇌 식히기로 넘어갑니다.',
   nsdrGuide: '신체 이완 안내',

@@ -680,13 +680,20 @@ function 속도측정(공용, 운영, 일수, 기준ms, { preScanned = null } = 
 
   let 검수반복 = { 상태: '확인불가', 사슬2회이상: 0, 목록: [] };
   const 검수방 = path.join(공용, '.tmp', '검수');
-  if (fs.existsSync(검수방)) {
+  const 장부 = path.join(공용, '.tmp', '깨보기', '장부.jsonl'); // 새 검수(tools/검수.mjs)는 닫힐 때마다 모델을 몇 번 불렀는지 한 줄 남긴다
+  const 옛방 = fs.existsSync(검수방), 새장부 = fs.existsSync(장부);
+  if (옛방 || 새장부) {
     try {
-      const 묶음맵 = new Map();
+      const 묶음맵 = new Map(), 보일이름 = new Map(); // 새 검수의 이름은 소문자로만 적으니 대소문자를 가리지 않고 센다
+      const 더하기 = (이름, n) => { const k = 이름.toLowerCase(); if (!보일이름.has(k)) 보일이름.set(k, 이름); 묶음맵.set(보일이름.get(k), (묶음맵.get(보일이름.get(k)) || 0) + n); };
       const 컷 = 기준ms - 일수 * 864e5;
-      for (const 이름 of 최근검수묶음(검수방, 컷)) {
+      for (const 이름 of 옛방 ? 최근검수묶음(검수방, 컷) : []) {
         const 뿌리이름 = 이름.replace(/-r\d+$/i, '').replace(/-끝판$/, '');
-        묶음맵.set(뿌리이름, (묶음맵.get(뿌리이름) || 0) + 1);
+        더하기(뿌리이름, 1);
+      }
+      for (const 줄 of 새장부 ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean) : []) {
+        let x; try { x = JSON.parse(줄); } catch { continue; } // 쓰다 끊긴 줄 하나 때문에 나머지를 놓치지 않는다
+        if (x?.닫힘 && Date.parse(x.때) >= 컷) 더하기(x.이름, x.회차);
       }
       const 반복 = [...묶음맵.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
       검수반복 = {

@@ -182,11 +182,11 @@ test('홈페이지: 그대로 남아 있는 스타일을 거쳐 부르던 그림
 
 test('홈페이지: 내리려는 새 파일의 이름이 남는 글에 보이면, 주소가 어떻게 풀리는지 따지지 않고 남긴다', (t) => {
   const { 커밋, 준비 } = 저장소(t);
-  const 옛 = 커밋('처음', { 'index.html': '1\n', 'shop/index.html': '1\n' });
-  const 나쁜 = 커밋('그림을 더한다', { 'index.html': '2\n', 'img/banner.webp': '그림', 'img/새 그림+.webp': '그림', 'img/alone.webp': '그림' });
-  const 뒤 = 커밋('가게가 그 그림을 쓴다', { 'shop/index.html': `<base href="/"><img src="img/banner.webp"><img src="img/${encodeURI('새 그림+.webp')}">\n` });
+  const 옛 = 커밋('처음', { 'index.html': '1\n', 'shop/index.html': '1\n', 'draw.js': "img.src = 'img/chart.webp';\n" });
+  const 나쁜 = 커밋('그림을 더한다', { 'index.html': '2\n', 'img/banner.webp': '그림', 'img/새 그림+.webp': '그림', 'img/alone.webp': '그림', 'shop/img/chart.webp': '그림' });
+  const 뒤 = 커밋('가게가 그 그림을 쓴다', { 'shop/index.html': `<base href="/"><img src="img/banner.webp"><img src="img/${encodeURI('새 그림+.webp')}"><script src="/draw.js"></script>\n` });
   const r = 준비([옛, 나쁜, 뒤], { 커밋: 나쁜, 새파일도: true });
-  assert.deepEqual([r.지울, r.남길], [['img/alone.webp'], ['img/banner.webp', 'img/새 그림+.webp']]);
+  assert.deepEqual([r.지울, r.남길], [['img/alone.webp'], ['img/banner.webp', 'img/새 그림+.webp', 'shop/img/chart.webp']], '전부터 있던 스크립트에 적힌 이름도 본다');
 });
 
 test('홈페이지: 내리려는 새 파일을 그 뒤의 공개가 쓰기 시작했으면 남긴다', (t) => {

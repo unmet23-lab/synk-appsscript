@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {createHash}=require('node:crypto');
 const ledger=require('../src/solio-daily-ledger.cjs');
-const {brief}=require('../src/solio-daily-brief.cjs');
+const {brief,purse}=require('../src/solio-daily-brief.cjs');
 const service=require('../src/solio-studio-service.cjs');
 const growth=require('../src/solio-daily-growth.cjs');
 const finance=require('../src/solio-daily-finance.cjs');
@@ -416,6 +416,71 @@ test('오늘 줄은 종류마다 하나이고 해당이 없으면 서지 않는�
   assert.equal(make(Array.from({length:9},(_,i)=>row('unsent',{id:'u'+i})))[0].detail.split('\n').length,8);
   for(const c of cards){assert.ok(c.title.length<=60&&/(하기|기)$/.test(c.title),c.title);assert.doesNotMatch(c.title+c.detail,/[·—]|일째|시간 전/);}
 });
+test('내 가게의 돈 요약은 오늘의 돈 줄, 돈 탭의 예상 잔액과 같은 값이다',()=>{
+  const f=fixture({confirmed:true}),make=(n,over={})=>({...f.o,id:'b'+n+'34567890abcde',...over}),won=n=>n.toLocaleString('ko-KR')+'원';
+  // 차례로 받은 돈을 안 적은 것, 오늘 받을 것, 나중에 받을 것, 다 받은 것, 조건을 바꾸는 중인데 오늘 받을 것, 아직 견적인 것
+  const [due,later,paid,amend]=[1,2,3,4].map(n=>make(n)),quote=make(5,{confirmed:false});
+  f.data.orders.push(due,later,paid,amend,quote);
+  const pay=(o,sum,on='')=>ledger.modify(f.ctx,f.data,{op:'payment',id:o.id,version:1,...yes,paid:sum,due:on},now);
+  const views=()=>({ledger:ledger.view(f.ctx,f.data,now),finance:finance.view(f.ctx,f.data)}),card=v=>brief({...v,routine:{jobs:[]},growth:{people:[]}}).find(c=>c.id.startsWith('day-money-'));
+  assert.deepEqual(purse({ledger:ledger.view(f.ctx,{orders:[],daily:{}},now),finance:finance.view(f.ctx,{orders:[],daily:{}})}),{owed:{count:0,sum:0,blank:0,id:''},cash:null,orders:0});
+  // 주문도 일정도 없이 통장 잔액만 적은 가게는 적은 날의 잔액이 그대로 선다
+  const alone={orders:[],daily:{}};
+  finance.modify(f.ctx,alone,{op:'balance',date:today,balance:50000});
+  assert.deepEqual(purse({ledger:ledger.view(f.ctx,alone,now),finance:finance.view(f.ctx,alone)}).cash,{date:today,balance:50000,ahead:false,short:null,overdue:0});
+  pay(due,10000,today);pay(later,0,'2026-12-23');pay(paid,30000);pay(amend,5000,today);
+  // 돈을 적은 뒤에 손님이 조건을 바꿔 달라고 했다
+  amend.pending={...amend,version:2,change:true};
+  let v=views(),p=purse(v);
+  assert.deepEqual(v.ledger.rows.map(o=>o.money||o.step),['paid','due','booked','booked','due','unsent']);
+  assert.deepEqual(p,{owed:{count:2,sum:45000,blank:1,id:f.o.id},cash:null,orders:5});
+  // 오늘 줄이 말하는 건수와 금액, 여는 주문이 같다
+  assert.deepEqual([card(v).ids.length,card(v).open.id],[p.owed.count+p.owed.blank,p.owed.id]);
+  // 장부에 적은 차례와 상관없이 이른 주문부터 서고, 같은 때면 받은 돈을 적지 않은 것, 받을 날이 된 것, 조건을 바꾸는 것의 차례다
+  const inLine=[f.o.id,due.id,amend.id];
+  assert.deepEqual(card(v).ids,inLine);
+  f.data.orders.reverse();
+  assert.deepEqual([card(views()).ids,purse(views()).owed.id],[inLine,f.o.id]);
+  const at=amend.time;amend.time='00:30';
+  assert.deepEqual([card(views()).ids,purse(views()).owed.id],[[amend.id,f.o.id,due.id],amend.id]);
+  amend.time=at;f.data.orders.reverse();
+  // 다 받은 주문은 조건을 바꾸는 중이어도 돈 줄에 서지 않는다
+  paid.pending={...paid,version:2,change:true};
+  assert.deepEqual([views().ledger.rows.find(o=>o.id===paid.id).step,card(views()).ids],['amend',inLine]);
+  delete paid.pending;
+  assert.match(card(v).detail,new RegExp('지금 받을 돈이 '+won(p.owed.sum)));
+  // 통장 잔액을 적으면 돈 탭의 마지막 날과 그날의 잔액이 그대로 온다
+  finance.modify(f.ctx,f.data,{op:'balance',date:today,balance:50000});
+  v=views();p=purse(v);
+  const last=v.finance.flow.at(-1);
+  assert.deepEqual(p.cash,{date:last.date,balance:last.balance,ahead:true,short:null,overdue:0});
+  assert.equal(last.date,'2026-12-23');
+  finance.modify(f.ctx,f.data,{op:'event',date:'2026-12-23',kind:'지출',amount:900000,title:'임대료'});
+  v=views();p=purse(v);
+  assert.deepEqual(p.cash.short,v.finance.shortage);
+  assert.ok(p.cash.short.balance<0);
+  // 남은 일정이 지난날뿐이면 앞날을 본 것처럼 말하지 않는다
+  f.ctx.today='2026-12-24';
+  assert.deepEqual([purse(views()).cash.ahead,purse(views()).cash.overdue],[false,1]);
+});
+test('오늘 건네거나 건네는 날이 지난 주문의 잔금도 내 가게에서는 지금 받을 돈이다',()=>{
+  const f=fixture({confirmed:true}),pay=(sum,on='')=>ledger.modify(f.ctx,f.data,{op:'payment',id:f.o.id,version:1,...yes,paid:sum,due:on},now);
+  const seen=()=>{const v={ledger:ledger.view(f.ctx,f.data,now),finance:finance.view(f.ctx,f.data)};return [v.ledger.rows[0].step,purse(v).owed,brief({...v,routine:{jobs:[]},growth:{people:[]}}).map(c=>c.id.split('-')[1])];};
+  const none={count:0,sum:0,blank:0,id:''},one={count:1,sum:20000,blank:0,id:f.o.id};
+  // 오늘 목록에서는 건네기 줄 하나가 맡고 돈 줄은 서지 않는다
+  for(const [date,step] of [[today,'today'],['2026-12-20','late']]){
+    f.data.daily={};f.o.date=date;
+    assert.deepEqual(seen(),[step,{...none,blank:1,id:f.o.id},['hand']],'받은 돈을 아직 적지 않았다');
+    pay(10000,today);assert.deepEqual(seen(),[step,one,['hand']],'오늘 받기로 했다');
+    pay(10000);assert.deepEqual(seen(),[step,one,['hand']],'받을 날을 정하지 않았다');
+    pay(10000,'2026-12-24');assert.deepEqual(seen(),[step,none,['hand']],'모레 받기로 했다');
+    pay(30000,today);assert.deepEqual(seen(),[step,none,['hand']],'다 받았다');
+  }
+  // 여는 주문은 돈 줄의 것과 섞어 가장 이른 것이다
+  f.data.daily={};f.o.date='2026-12-24';
+  const early={...f.o,id:'b134567890abcdef',date:today};f.data.orders.push(early);
+  assert.deepEqual(seen()[1],{count:0,sum:0,blank:2,id:early.id});
+});
 test('폴더를 연결하지 않아도 오늘 줄이 서고, 저장한 답에 새 카드와 주문이 같은 판으로 함께 온다',async t=>{
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'solio-step-'));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
@@ -440,7 +505,9 @@ test('폴더를 연결하지 않아도 오늘 줄이 서고, 저장한 답에 �
   await run('accept',{...key,reply:reply(issued.response.link),approved:true});
   assert.deepEqual(days(await act({op:'payment',paid:0,due:'2026-12-26',approved:true})),[]);
   clock=new Date(2026,11,26,9);
-  assert.deepEqual(days(await api.snapshot()),['money '+o.id]);
+  const owing=await api.snapshot();
+  assert.deepEqual(days(owing),['money '+o.id]);
+  assert.deepEqual(owing.data.money,{owed:{count:1,sum:o.amount,blank:0,id:o.id},cash:null,orders:1},'켤 때 읽는 판에도 같은 요약이 실린다');
   clock=new Date(2026,11,27,9);
   assert.deepEqual(days(await api.snapshot()),['hand '+o.id]);
 });

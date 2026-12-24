@@ -34,10 +34,10 @@ const EXPECTED_CREDS = {
   health: ['telegram.env'],
 };
 
-test('단위: 30파일(일시정지 여섯은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 네 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 29파일(일시정지 일곱은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 네 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 30개 같음/);
+  assert.match(r.stdout, /단위 29개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
@@ -744,11 +744,11 @@ test('GC4: currentAddress(expectedId)는 GCE 응답 id와 고정 파일(.id) 둘
 
 // ---------- 일시정지(12-06 앱 · 서버 중복 정리) ----------
 
-test('paused: origin-build · path-refresh · origin-plan · origin-chief · origin-autonomy · frontier-radar는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
+test('paused: origin-build · path-refresh · origin-plan · origin-chief · origin-autonomy · frontier-radar · seoul-day는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
   const 멈춤 = 목록.filter((u) => u.paused === true);
-  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['frontier-radar', 'origin-autonomy', 'origin-build', 'origin-chief', 'origin-plan', 'path-refresh']);
-  const 까닭 = { 'origin-autonomy': '2026-12-23 결과를 읽는 곳이 없다(유호님 「여섯 개 꺼 줘」)', 'frontier-radar': '2026-12-23 결과를 읽는 곳이 없다(유호님 「여섯 개 꺼 줘」)', 'origin-build': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'path-refresh': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'origin-plan': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)', 'origin-chief': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)' };
+  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['frontier-radar', 'origin-autonomy', 'origin-build', 'origin-chief', 'origin-plan', 'path-refresh', 'seoul-day']);
+  const 까닭 = { 'seoul-day': '2026-12-25 무료 크레딧 키가 바닥나 확인하지 못해 PC 예약 「SYNK 서울 하루 자료 재확인」으로 되돌렸다', 'origin-autonomy': '2026-12-23 결과를 읽는 곳이 없다(유호님 「여섯 개 꺼 줘」)', 'frontier-radar': '2026-12-23 결과를 읽는 곳이 없다(유호님 「여섯 개 꺼 줘」)', 'origin-build': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'path-refresh': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'origin-plan': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)', 'origin-chief': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)' };
   for (const u of 멈춤) assert.equal(u.pauseReason, 까닭[u.id]);
   const { 단위들 } = await imp('단위만들기.mjs');
   const files = 단위들();

@@ -406,6 +406,12 @@ test('GB8 · 가짜 ps · pkill은 sudo -u claude-worker로 들어간 프로세�
   assert.equal(살아있나(자식), false, 'cd /로 나간 claude-worker 자손이 살아남았다');
 });
 
+test('무대 · 앞 명령이 모두 끝난 뒤에도 프로세스 번호가 되돌아가지 않아, 앞 작업이 적은 번호를 뒤 명령이 물려받지 않는다', 끝까지, async t => {
+  const 판 = 무대(t);
+  const 번호들 = Array.from({ length: 6 }, () => Number(판.셸('echo $$').stdout));
+  assert.ok(번호들.every((n, i) => n > (i ? 번호들[i - 1] : 0)), `번호가 되돌아갔다: ${번호들.join(' ')}`);
+});
+
 test('GC12 · 실패 자동 보존(.keep-fail)은 30분 뒤 치우고, 여유 공간이 50GiB 아래면 안 지난 죽은 폴더도 오래된 것부터 지운다', 끝까지, async t => {
   // 정리명령의 마커 구분 · 8슬롯 준비명령 길이(7,900바이트 상한) · POSIX sh 문법 확인
   assert.ok(원격.정리명령('c-1', { 남김: true, 자동남김: true }).includes('touch "$LOCK_DIR/.keep-fail.c-1"'));

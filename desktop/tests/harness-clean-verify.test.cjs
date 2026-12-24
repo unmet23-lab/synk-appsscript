@@ -347,7 +347,7 @@ test('timeout also terminates a long-running child launched by the check', async
   const result = await run({ commands: [node(
     "const p=require('node:child_process').spawn(process.execPath, ['-e','setTimeout(()=>{},30000)'],{stdio:'ignore'});" +
     "console.log(p.pid); setTimeout(()=>{},30000);"
-  )], timeoutMs: 1800 });
+  )], timeoutMs: 8000 }); // A busy Windows PC took over 2 s just to start Node.
   noArtifact(result);
   const check = result.checks[0];
   const pid = Number(check.stdout.trim());
@@ -672,6 +672,67 @@ test('Windows exits reclaim a detached descendant on success, failure and leaked
   assert.equal(quiet.passed, true, quiet.error);
   assert.equal(quiet.leakedGroup, false);
   assert.equal(quiet.stoppedTree, null);
+});
+
+test('what a command leaves behind may finish by itself after an exit but not after a timeout', async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot } };
+  const lingers = [];
+  const sweep = async (pid, since, tools, lingerMs) => { lingers.push(lingerMs); return false; };
+  const ended = await runCommand(node('process.exitCode=0'), { ...options, timeoutMs: 20000 }, null, sweep);
+  assert.equal(ended.passed, true, String(ended.error));
+  const late = await runCommand(node('setTimeout(()=>{},30000)'), { ...options, timeoutMs: 300 }, null, sweep);
+  assert.equal(late.timedOut, true);
+  assert.equal(lingers.length, 2);
+  assert.ok(lingers[0] > 5000 && lingers[0] <= 10000, String(lingers[0]));
+  assert.equal(lingers[1], 0);
+});
+
+test('Windows exits wait for the console host of a finished command instead of reporting a leak', { skip: process.platform !== 'win32' }, async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };
+  const ops = [];
+  let ended = 0;
+  t.mock.method(require('../src/pc-audit-native.cjs'), 'nativeSession', () => ({
+    call({ op }) {
+      ops.push(op);
+      if (op !== 'active') return true;
+      ended ||= performance.now();
+      return performance.now() - ended < 1500;
+    },
+  }));
+  const result = await runCommand(node('process.exitCode=0'), options);
+  assert.equal(result.error, null, String(result.error));
+  assert.equal(result.leakedGroup, false);
+  assert.equal(result.stoppedTree, null);
+  assert.equal(result.passed, true);
+  assert.equal(ops.includes('stop'), false, 'a helper that ends by itself is never stopped');
+});
+
+test('Windows exits reclaim a detached descendant even when its job cannot be stopped', { skip: process.platform !== 'win32' }, async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };
+  t.mock.method(require('../src/pc-audit-native.cjs'), 'nativeSession', () => ({
+    call({ op }) {
+      if (op === 'attach' || op === 'close') return true;
+      throw new Error('job query failed');
+    },
+  }));
+  const result = await runCommand(node(
+    "const p=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},30000)']," +
+    "{stdio:'ignore',detached:true,windowsHide:true}); p.unref(); console.log(p.pid)"
+  ), options);
+  const pid = Number(result.stdout.trim());
+  let alive = true;
+  try { process.kill(pid, 0); } catch (error) { alive = error.code !== 'ESRCH'; }
+  try {
+    assert.ok(Number.isSafeInteger(pid) && pid > 0, 'descendant PID must be reported');
+    assert.equal(result.error, 'job query failed');
+    assert.equal(result.passed, false);
+    assert.equal(alive, false, 'the orphaned descendant should have stopped');
+  } finally {
+    if (pid > 0 && alive) process.kill(pid, 'SIGKILL');
+  }
 });
 
 test('Windows verification removes its temporary copies after a descendant outlives the command', { skip: process.platform !== 'win32' }, async t => {

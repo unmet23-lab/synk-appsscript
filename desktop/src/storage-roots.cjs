@@ -55,6 +55,7 @@ const ROOTS = Object.freeze([
   {root: 'SolioWorkflowConfig', product: 'workflow', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOps', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOpsBackups', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
+  {root: 'SolioShopHours', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOpsLibrary', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioSiteProbe', product: 'std', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioCalls', product: 'calls', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
