@@ -68,6 +68,25 @@ test('안전: 여러 줄에 걸친 비공개 열쇠는 머리 줄이 다른 글�
   assert.match((await 문지기.안전검사({ root, 바탕: 둘, 머리: 셋 })).막음.join('\n'), /^비공개 열쇠 파일: id:2 [^\n]*$/);
 });
 
+test('안전: 비공개 열쇠는 첫 줄이 아니라 몸 전체로 가른다. 머리 줄은 두고 몸만 진짜로 바꾼 것도, 첫 줄이 같은 다른 열쇠도 막는다', async (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 줄 = (말) => ['-----', 말, ' OPENSSH PRIVATE KEY-----'].join('');
+  // 암호를 걸지 않은 ssh 열쇠는 첫 줄이 모두 같다
+  const ssh = (몸, 앞 = '') => [줄('BEGIN'), ['b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAE', 'bm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW'].join(''), 몸, 줄('END'), ''].map((x) => x && 앞 + x).join('\n');
+  const 하나 = 'QyNTUxOQAAACDk3RmKtWv7Pn2LmT8sRb4Yc6XoUjZqHf5Gd9Nw3VaAAAAJgKe7Lp2Mx', 둘 = 'QyNTUxOQAAACBw8YvQn4Hs6JtFz2Kd7Xp3Rm5Gc9Lb1TfWe8UaMqAAAAJhNo4Zi6Vr';
+  const 바탕 = 커밋('처음', { 'id': ssh(하나), 'sample': ssh('EXAMPLE'.repeat(9)) });
+  const 본 = async (앞, 머리) => { const r = await 문지기.안전검사({ root, 바탕: 앞, 머리 }); return [r.막음, r.알림.filter((x) => x.includes('비공개 열쇠'))].map((글들) => 글들.map((x) => /비공개 열쇠 파일: (\S+)/.exec(x)?.[1]).sort()); };
+  const 바꿈 = 커밋('몸만 바꾼다', { 'id': ssh(둘), 'sample': ssh(하나) });
+  assert.deepEqual(await 본(바탕, 바꿈), [['id:2', 'sample:2'], []]);
+  const 옮김 = 커밋('들여 쓰고 딴 곳에도 둔다', { 'id': ssh(둘, '  '), 'new/id': ssh(둘) });
+  assert.deepEqual(await 본(바꿈, 옮김), [['new/id:2'], ['id:2']], '그 파일에 전부터 있던 열쇠는 알리기만 하고, 새로 둔 곳은 막는다');
+  const 코드 = (몸, 앞) => { const [머리줄, 첫, 둘째, 끝] = ssh(몸).split('\n'); return `${앞}const k = '${머리줄}\\n${첫}\\n' +\n${앞}  '${둘째}\\n${끝}\\n';\n`; };
+  const 주석 = 커밋('주석에 적는다', { 'a.sh': ssh(하나, '# '), 'b.js': ssh(하나, '// '), 'c.js': 코드(하나, '') });
+  assert.deepEqual(await 본(옮김, 주석), [['a.sh:2', 'b.js:2', 'c.js:1'], []]);
+  const 줄바꿈 = 커밋('들여쓰기만', { 'b.js': ssh(하나, '  // '), 'c.js': 코드(하나, '  ') });
+  assert.deepEqual(await 본(주석, 줄바꿈), [[], ['b.js:2', 'c.js:1']]);
+});
+
 test('안전: 커밋 메시지에 적힌 비밀키도 막고, 공개 검사의 허용 목록이 없으면 봤다고 하지 않는다', async (t) => {
   const { root, 커밋, 바탕 } = 저장소(t);
   const 머리 = 커밋(`고침\n\n이 값으로 시험했다: ${가짜열쇠}`, { 'm.js': 'let m;\n' });
@@ -105,9 +124,9 @@ test('안전: 합치다 남은 충돌 표시를 막는다', async (t) => {
 
 test('문법: 새로 깨뜨린 파일만 막고, 전부터 깨져 있던 파일은 알리기만 한다', (t) => {
   const { root, 커밋 } = 저장소(t);
-  const 바탕 = 커밋('옛 흠', { 'old.js': 'const = 1;\n', 'page.html': '<script>let ok = 1;</script>\n' });
+  const 바탕 = 커밋('옛 흠', { 'old.js': 'const = 1;\nlet b = 1;\n', 'page.html': '<script>let ok = 1;</script>\n' });
   const 머리 = 커밋('고침', {
-    'old.js': 'const = 2;\n', 'new.cjs': 'function (\n', 'data.json': '{ "a": 1, }\n', 'page.html': '<p>글</p>\n<script>let ok = ;</script>\n',
+    'old.js': '// 설명\nconst = 1;\nlet b = 2;\n', 'new.cjs': 'function (\n', 'data.json': '{ "a": 1, }\n', 'page.html': '<p>글</p>\n<script>let ok = ;</script>\n',
     'good.mjs': 'export const a = await Promise.resolve(1);\n', 'log.jsonl': '{"a":1}\n\n{"a":2}\n', 'tsconfig.json': '{ // 주석\n "a": 1 }\n', 'tests/fixtures/broken.js': 'const = ;\n',
   });
   const r = 문지기.문법검사({ root, 바탕, 머리, 바뀐: 문지기.바뀐파일(root, 바탕, 머리) });
@@ -125,6 +144,25 @@ test('문법: 전부터 깨져 있던 파일에 새로 낸 오류는 옛 오류 
   assert.deepEqual(r.막음.map((x) => x.replace(/^문법 오류: (\S+) — [\s\S]*/, '$1')).sort(), ['log.jsonl', 'page.html', 'x.js'], r.막음.join('\n'));
   assert.match(r.막음.find((x) => x.includes('page.html')), /— 2번째 줄에서 시작하는 스크립트: [^/]*「let b = ;」$/, '새로 낸 것만 보인다');
   assert.deepEqual(r.알림.length, 1);
+});
+
+test('문법: 오류 하나를 고치면서 숫자만 다른 자리나 모듈 파일의 다른 줄에 새로 내면 막는다', (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 쪽 = (하나, 둘) => `<script>const value1 = ${하나};</script>\n<script>const value2 = ${둘};</script>\n`;
+  const 모듈 = (하나, 둘) => `import x from './x.js';\nconst a = ${하나};\nconst b = ${둘};\n`;
+  const 바탕 = 커밋('옛 흠', { 'page.html': 쪽('', '2'), 'mod.js': 모듈('', '1'), 'log.jsonl': '{"a":\n{"b":1}\n', 'same.js': 모듈('', '1') });
+  const 머리 = 커밋('고치고 새로 낸다', { 'page.html': 쪽('1', ''), 'mod.js': 모듈('1', ''), 'log.jsonl': '{"a":1}\n{"b":\n', 'same.js': `// 설명\n${모듈('', '2')}` });
+  const r = 문지기.문법검사({ root, 바탕, 머리, 바뀐: 문지기.바뀐파일(root, 바탕, 머리) });
+  assert.deepEqual(r.막음.map((x) => x.replace(/^문법 오류: (\S+) — [\s\S]*/, '$1')).sort(), ['log.jsonl', 'mod.js', 'page.html'], r.막음.join('\n'));
+  assert.match(r.막음.find((x) => x.includes('mod.js')), /「const b = ;」$/, '첫 import가 아니라 깨진 줄을 알린다');
+  assert.deepEqual([r.알림.length, r.알림[0].includes('same.js')], [1, true], '줄만 밀린 옛 오류는 막지 않는다');
+});
+
+test('문법: 한 줄로 묶인 파일도 깨진 자리의 글로 알린다', () => {
+  const 한줄 = (끝) => Buffer.from(`${'a=1;'.repeat(80)}${끝}`), 제이 = (끝) => Buffer.from(`{"k":"${'x'.repeat(300)}",${끝}}`);
+  assert.match(문지기.문법('a.js', 한줄('let z=;'))[0], /let z=;」$/);
+  assert.match(문지기.문법('a.json', 제이('"z":1,'))[0], /"z":1,}」$/);
+  assert.doesNotMatch(문지기.문법('a.json', Buffer.from('{"a": ]\n,"b": 1\n}\n'))[0], /「}」/, '맨 끝 줄은 깨진 줄이 아니다');
 });
 
 test('문법: html 안 스크립트는 브라우저가 읽는 대로 본다. 함수 밖 return은 node 스크립트에서만 괜찮다', () => {
@@ -267,6 +305,9 @@ test('보내기: 커밋이 여럿이거나 가지에서 master를 받아 합쳤�
   assert.deepEqual(await 보낸('one'), [바탕], '바로 위의 커밋 하나는 그대로 쓴다');
   const 둘 = 커밋('둘', { 'b.js': 'let two;\n' });
   assert.deepEqual(await 보낸('two'), [바탕, 둘]);
+  git(root, 'checkout', '-q', '--detach', 'master');
+  git(root, 'merge', '-q', '--no-ff', '-m', "Merge branch 'one'", 'one');
+  assert.deepEqual(await 보낸('noff'), [바탕, git(root, 'rev-parse', 'HEAD')], 'master 위에서 스스로 합친 커밋도 되돌릴 수 있는 꼴로 다시 묶는다');
   git(root, 'checkout', '-q', 'master');
   const 남 = 커밋('남의 변경', { 'other.js': 'let x;\n' });
   git(root, 'push', '-q', 'origin', 'master');
