@@ -44,6 +44,17 @@ test('공개용 변환 결과는 댓글 정본과 일치하고 획과 펜은 원
   assert.throws(() => build(out), /새 출력/);
 });
 
+test('카드 자리는 그림이 오기 전부터 카드 크기만큼 비워 둔다', () => {
+  // 크기가 없으면 화면을 옮긴 뒤에 그림이 펼쳐져 만든 카드가 화면 위로 밀려나고 선물 안내만 남는다.
+  const html = readFileSync(join(import.meta.dirname,'index.html'),'utf8');
+  const ink = readFileSync(join(import.meta.dirname,'ink.mjs'),'utf8');
+  const size = name => ink.match(new RegExp('const ' + name + ' = (\\d+);'))[1];
+  const card = html.match(/<img\b[^>]*\bid="card"[^>]*>/g);
+  assert.equal(card?.length,1);
+  assert.equal(card[0].match(/\bwidth="(\d+)"/)?.[1], size('CARD_WIDTH'));
+  assert.equal(card[0].match(/\bheight="(\d+)"/)?.[1], size('CARD_HEIGHT'));
+});
+
 test('이름 선물 견적에는 문의 종류와 빈 조건만 싣는다', () => {
   const html = readFileSync(join(import.meta.dirname,'index.html'),'utf8');
   const link = html.match(/<a\b[^>]*\bid="gift-quote"[^>]*>/g);
