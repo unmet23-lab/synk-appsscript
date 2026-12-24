@@ -22,6 +22,20 @@ test('검수: 깨 본 기록이 없어도 나가고, 어떤 검수를 거쳤는�
   assert.match(공.og('log', '-1', '--format=%B', 'main').toString(), /^글자 하나 고침\n\n검수: 깨 보지 않고 나감\. 글자만 고침/);
 });
 
+test('검수: 도구가 ?v= 꼬리표를 고쳐 넣어도, 고치지 않은 흠이 든 원고가 그대로 나가려 하면 멈춘다', async t => {
+  const 깃 = (...a) => require('node:child_process').execFileSync('git', ['-C', REPO, ...a], { maxBuffer: 1 << 26 });
+  const 쪽 = 'experiences/path-reserve/index.html', 꾸밈 = 'experiences/path-reserve/style.css', 쪽글 = 깃('cat-file', 'blob', `HEAD:${쪽}`), 꾸밈글 = 깃('cat-file', 'blob', `HEAD:${꾸밈}`);
+  const 공 = 새공개본(t, { 'index.html': 쪽글, 'style.css': 꾸밈글 }), 때 = new Date().toISOString(), 앞 = process.env.SYNK_REVIEW_HOME;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_REVIEW_HOME; else process.env.SYNK_REVIEW_HOME = 앞; });
+  process.env.SYNK_REVIEW_HOME = path.join(공.뿌리, '기록');
+  쓰기(process.env.SYNK_REVIEW_HOME, 'path-reserve/기록.json', JSON.stringify({ 이름: 'path-reserve', 만든때: 때, 파일들: [쪽, 꾸밈], 회차: [{ 때, 끝: 깃('rev-parse', 'HEAD').toString().trim(), 눈들: [] }],
+    지적: [{ 번호: 'G-1', 제목: '예약이 두 번 들어간다', 곳: `${쪽}:66`, 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' }] }));
+  const 원본 = 공.로컬('사본/experiences/path-reserve', { 'index.html': 쪽글, 'style.css': Buffer.concat([꾸밈글, Buffer.from('\n.x{color:red}\n')]) });
+  const 미리 = await 원도구.올리기(공.옵션({ 원본, 항목: ['index.html', 'style.css'] }));
+  assert.equal(미리.결과, '미리 보기');
+  assert.match(String(미리.검수.사유), /예약이 두 번 들어간다/);
+});
+
 test('검수 관문: 고객 index.html을 내부라고 적어 검수를 생략할 수 없고 정상 화면 증거는 반영한다', async t => {
   const 공 = 새공개본(t, { 'index.html': '<main>시작</main>\n' });
   const 새 = '<main><h1>학습 시작</h1><a href="/join/">가입하고 계속</a></main>\n';

@@ -195,7 +195,7 @@ test('Apps Script: 깨 본 기록이 없어도 나가고, 확인된 흠을 고�
   고친뒤(f);
   const r = await f.도구.검수반영({ ...입력, 검수없이: '글자만 고침' });
   assert.equal(r.통과, true);
-  assert.equal(r.검수줄, '깨 보지 않고 나감. 글자만 고침');
+  assert.equal(r.검수줄, '깨보기 gas-order 닫지 않고 나감. 글자만 고침', '닫지 않은 검수가 있으면 그 이름을 커밋 글에 남긴다');
 });
 
 test('Apps Script: ID 누락·후보 변경·rootDir 탈출은 원격 호출 전에 차단한다', async t => {
