@@ -9,7 +9,7 @@ import test from 'node:test';
 const 뿌리 = path.join(import.meta.dirname, '..');
 const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚은파일, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
-const { 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
+const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
 const { 나가기전, 본판과같은가, 열린흠글 } = await 불러오기('lib/검수기록.mjs');
 const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
@@ -318,6 +318,19 @@ test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 �
   assert.ok(기록('two--2').닫음);
   assert.equal(await 치기('치우기', 'two'), 0);
   assert.deepEqual([fs.readdirSync(path.join(집, '기록')).filter((x) => x.startsWith('two')), fs.readdirSync(path.join(집, '사본'))], [[], ['남의것']], '이어진 기록을 함께 치우고, 이 도구가 만들지 않은 폴더는 건드리지 않는다');
+});
+
+test('다른 구독이 모두 막혀도 이 세션의 하위 에이전트가 같은 관점으로 이어서 본다', async (t) => {
+  const 고름 = (갈래) => 눈고르기({ 갈래, 제품줄: 100, 누가: '하위' }).map((x) => `${x.차례.join()} ${x.관점}`);
+  assert.deepEqual([고름('쓰는것'), 고름('되돌릴수없음')], [['하위 하루'], ['하위 하루', '하위 상태표']], '되돌릴 수 없는 일은 하위 에이전트도 두 관점으로 나눠 본다');
+  const 자리 = fs.mkdtempSync(path.join(os.tmpdir(), '하위-')), 재현 = path.join(자리, '재현');
+  t.after(() => fs.rmSync(자리, { recursive: true, force: true }));
+  fs.mkdirSync(재현); fs.writeFileSync(path.join(재현, '결과.json'), '{}');
+  let 끝남 = false; const 부름 = 눈띄우기('하위', { 자리, 지시문파일: path.join(자리, '지시문.md') }).then((r) => { 끝남 = true; return r; });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(끝남, false, '결과를 쓰는 중에는 거두지 않고 끝 표식을 기다린다');
+  fs.writeFileSync(path.join(재현, '끝'), '');
+  assert.equal((await 부름).됨, true);
 });
 
 test('검수 도구는 비밀값이나 바깥 서비스를 스스로 부르지 않는다', () => {
