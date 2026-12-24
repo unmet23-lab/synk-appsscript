@@ -111,10 +111,10 @@ test('path-refresh: 모두 같으면 모델 없이 확인일만 올리고, 볼 �
   판정 = [{ id: 'r1', 같음: true }];
   모델 = null;
   assert.deepEqual(await 해({ now: 낮 + 3.6 * 3600e3 }), ['PATCH_EXPORTED', '17', 0]);
-  // path-refresh는 12-06부터 일시정지라 타이머 파일이 없다 — 다시 켤 때 쓰일 타이머 글로 본다
+  // path-refresh는 12-06부터, seoul-day는 12-25부터 일시정지라 타이머 파일이 없다 — 다시 켤 때 쓰일 타이머 글로 본다
   const { 타이머글 } = await imp('단위만들기.mjs');
   assert.match(타이머글(JSON.parse(읽(path.join(AUTO, '목록.json'))).units.find((u) => u.id === 'path-refresh')), /^Persistent=false$/m);
-  assert.match(읽(path.join(AUTO, 'systemd', 'synk-auto-seoul-day.timer')), /^Persistent=true$/m);
+  assert.match(타이머글(JSON.parse(읽(path.join(AUTO, '목록.json'))).units.find((u) => u.id === 'seoul-day')), /^Persistent=true$/m);
 });
 
 test('rsi-health: 스냅샷을 올리고 내보내며, 문서 정리는 수 · 일요일(또는 강제)에만 한다', async (t) => {
