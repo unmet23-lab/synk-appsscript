@@ -67,18 +67,19 @@ function 의뢰짓기(job) {
   return { prompt, 그림들 };
 }
 
-/** 작업들을 agy 몫 · 웹 몫 · 바로 끝난 결과로 나눈다. */
+/** 작업들을 agy 몫 · 웹 몫 · 바로 끝난 결과로 나눈다. 몫에는 시작할 때 자리에 있던 옛 답의 표(옛표 — 아르곤웹.js 「답 자리」)를 함께 싣는다. */
 function 나누기(jobs, 처음, o = {}) {
   const 웹 = require('../아르곤웹.js');
   const 몫 = { agy: [], 웹: [], 결과: [] };
-  for (const j of jobs) {
-    const 할일 = 웹.할일정하기(j, '보내기', o);
+  const 표들 = jobs.map((j) => 웹.옛답표(j.out, o.덮어쓰기)); // 첨부를 읽기 앞에 모두 적는다 — 그 뒤에 온 답은 새 답이다
+  for (const [i, j] of jobs.entries()) {
+    const 옛표 = 표들[i], 할일 = 웹.할일정하기(j, '보내기', o);
     if (할일 === '건너뜀') { 몫.결과.push({ 작업: j, 결과: '건너뜀', 까닭: '답 파일이 이미 있다(--덮어쓰기로 다시)' }); continue; }
-    if (할일 === '읽기') { 몫.웹.push({ 작업: j, 까닭: '이미 웹에 보내 답을 기다리는 작업이다' }); continue; }
+    if (할일 === '읽기') { 몫.웹.push({ 작업: j, 옛표, 까닭: '이미 웹에 보내 답을 기다리는 작업이다' }); continue; }
     if (처음 === '읽기') { 몫.결과.push({ 작업: j, 결과: '없음', 까닭: '웹에 보낸 적이 없어 읽을 대화가 없다 — 보내기로 agy에 다시 묻는다' }); continue; }
     const 의뢰 = 의뢰짓기(j);
-    if (의뢰.못감) 몫.웹.push({ 작업: j, 까닭: 의뢰.못감 });
-    else 몫.agy.push({ 작업: j, 의뢰 });
+    if (의뢰.못감) 몫.웹.push({ 작업: j, 옛표, 까닭: 의뢰.못감 });
+    else 몫.agy.push({ 작업: j, 옛표, 의뢰 });
   }
   return 몫;
 }
@@ -86,8 +87,12 @@ function 나누기(jobs, 처음, o = {}) {
 const 한줄 = (e) => String(e?.message || e).replace(/\s+/g, ' ').trim();
 const 서울때 = (ms) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
 
-/* 답 파일마다 하나인 자리 — 편 폴더에 파일을 남기지 않게 임시 폴더에 둔다. 쥔 프로세스가 죽으면 OS가 바로 거둔다(OS잠금.js). */
-const 자리파일 = (out) => path.join(os.tmpdir(), 'synk-agy-asking', `${crypto.createHash('sha1').update(path.resolve(out).toLowerCase()).digest('hex')}.sqlite`);
+/* 답 파일마다 하나인 자리 — 편 폴더에 파일을 남기지 않게 임시 폴더에 둔다. 쥔 프로세스가 죽으면 OS가 바로 거둔다(OS잠금.js). 작업 사본끼리 이어 둔 폴더는 경로가 달라도 같은 자리다. */
+function 자리파일(out) {
+  let 폴더 = path.dirname(path.resolve(out));
+  try { 폴더 = fs.realpathSync.native(폴더); } catch { /* 아직 없는 폴더 */ }
+  return path.join(os.tmpdir(), 'synk-agy-asking', `${crypto.createHash('sha1').update(path.join(폴더, path.basename(out)).toLowerCase()).digest('hex')}.sqlite`);
+}
 
 /** 다른 실행이 지금 이 답을 agy에 묻고 있나. */
 function 묻는중(out) {
@@ -148,13 +153,12 @@ async function 묻고쓰기({ 작업: j, 의뢰 }, { 역할, 부르기, 지금, 
 }
 
 /** agy 몫을 셋씩 나란히 묻는다 → 결과 목록(받은 차례가 아니라 준 차례). */
-async function 보내기(몫, { 역할 = '기본', 동시 = 기본동시, 부르기 = require('./제미나이구독호출.js').부르기, 지금 = () => Date.now(), 알리기 = (m) => console.log(`  ${m}`), 덮어쓰기 = false, 자리 = {} } = {}) {
+async function 보내기(몫, { 역할 = '기본', 동시 = 기본동시, 부르기 = require('./제미나이구독호출.js').부르기, 지금 = () => Date.now(), 알리기 = (m) => console.log(`  ${m}`), 자리 = {} } = {}) {
   const 웹 = require('../아르곤웹.js');
-  // 앞서 있던 답(--덮어쓰기의 옛 답 · 오류 문구뿐인 답)은 자리를 기다리기 전에 모두 옮겨 둔다. 표부터 모두 적고 그 파일만 옮긴다(아르곤웹.js 「답 자리」). 못 옮긴 작업은 묻지 않는다
-  const 표들 = 몫.map(({ 작업: j }) => 웹.옛답표(j.out, 덮어쓰기));
-  const 결과 = await Promise.all(몫.map(async ({ 작업: j }, i) => {
+  // 앞서 있던 답(--덮어쓰기의 옛 답 · 오류 문구뿐인 답)은 자리를 기다리기 전에 모두 옮겨 둔다. 나눌 때 본 그 파일만 옮기고, 못 옮긴 작업은 묻지 않는다
+  const 결과 = await Promise.all(몫.map(async ({ 작업: j, 옛표 }) => {
     try {
-      const 옛 = await 웹.옛답치우기(j.out, 표들[i]);
+      const 옛 = await 웹.옛답치우기(j.out, 옛표);
       if (옛) 알리기(`${j.이름}: 앞서 있던 답 파일은 ${옛}로 옮겨 두었다`);
     } catch (e) { return { 작업: j, 결과: '실패', 까닭: `${한줄(e)} · 묻지 않았다` }; }
     return undefined;

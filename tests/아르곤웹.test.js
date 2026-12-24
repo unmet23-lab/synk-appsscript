@@ -2667,6 +2667,14 @@ test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 �
     const 옮긴 = fs.readdirSync(dir).filter((f) => /^답\d\.md\.옛-.+\.md$/.test(f));
     assert.deepEqual(옮긴.map((f) => /옛 답/.test(fs.readFileSync(path.join(dir, f), 'utf8'))), [true, true], '옛 답은 지우지 않는다');
   });
+  // 기다리는 사이 다른 실행이 작업1을 agy에 묻기 시작했다(12-25) — 차례를 잡아도 작업1은 보내지 않고 작업2만 보낸다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j1 = 줄작업(dir, 1), j2 = 줄작업(dir, 2);
+    const 물음 = t.mock.method(require('../tools/lib/카본agy보내기.js'), '웹보내기막을까', (out) => out === j1.out && 본.차례().length > 0);
+    try { assert.equal(await 웹.돌리기([j1, j2], { _: [], 파일: [], 이름: 'wait-agy' }, '보내기'), 1, 찍힘.join('\n')); } finally { 물음.mock.restore(); }
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.out]), [['보내기', '답2.md']]);
+    assert.match(찍힘.join('\n'), /안 함 {2}작업1 — 다른 실행이 지금 agy 터미널로 묻고 있다/);
+  });
   // 기다리는 사이 다른 실행기가 c 줄로 보냈다(보냄 표시) — a를 잡아도 다시 보내지 않고, c 줄로 다시 서서 보낸 공간에서 읽는다
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const j = 줄작업(dir, 1);
@@ -3118,7 +3126,7 @@ test('답 자리 — 잠깐 막힌 것은 다시 해서 되고, 끝내 못 올�
   });
   fs.writeFileSync(자리('다.md'), '옛 답');
   const 다 = 웹.옛답표(자리('다.md'), true);
-  await assert.rejects(웹.옛답치우기(자리('다.md'), 다, 막힘(fs, 'renameSync', 'EBUSY', 99)), /옮기지 못했다\(EBUSY\)/);
+  await assert.rejects(웹.옛답치우기(자리('다.md'), 다, 막힘(fs, 'renameSync', 'EBUSY', 99)), /옮기지 못했다\(EBUSY · /);
   assert.equal(fs.readFileSync(자리('다.md'), 'utf8'), '옛 답', '못 옮기면 그대로 둔다');
   assert.equal(fs.readFileSync(await 웹.옛답치우기(자리('다.md'), 다, 막힘(fs, 'renameSync', 'EBUSY', 3)), 'utf8'), '옛 답');
   assert.equal(fs.existsSync(자리('다.md')), false);

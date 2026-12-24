@@ -126,7 +126,7 @@ test('보내기: --덮어쓰기는 앞서 있던 답을 옮겨 두고 새로 묻
     return { text: `{"${이름}":2}`, modelVersion: 'gemini-4-carbon-high' };
   };
   const 몫 = agy.나누기([덮을, 사이, 늦은, 보낸], '보내기', { 덮어쓰기: true }).agy;
-  const 결과 = await agy.보내기(몫, { 부르기, 동시: 1, 덮어쓰기: true, 알리기: () => {} });
+  const 결과 = await agy.보내기(몫, { 부르기, 동시: 1, 알리기: () => {} });
   assert.deepEqual(결과.map((x) => [x.작업.이름, x.결과]), [['덮을', '받음'], ['사이', '건너뜀'], ['늦은', '건너뜀'], ['보낸', '보냄']]);
   assert.deepEqual(물은, ['덮을', '사이']);
   assert.match(fs.readFileSync(덮을.out, 'utf8'), /"덮을":2/);
@@ -144,10 +144,11 @@ test('보내기: --덮어쓰기는 앞서 있던 답을 옮겨 두고 새로 묻
   assert.ok(못옮김[0].결과 === '실패' && /EBUSY.+묻지 않았다/.test(못옮김[0].까닭) && !물은.includes('오류'), JSON.stringify(못옮김[0].까닭));
   assert.deepEqual([(await 다시())[0].결과, 옆(오류, '옛').length], ['받음', 1]);
 
-  // 답이 없어 agy 몫으로 나눈 뒤에 다른 실행이 답을 받으면(앞: 옛 답을 적기 앞 · 뒤: 적은 뒤) 그 답을 옮기지도, 다시 묻지도 않는다(검수 d · e GA1 · GA2)
-  const [앞, 뒤] = ['앞', '뒤'].map((n) => 작업(n, [그림], { prompt: `의뢰 ${n}` })), 원래 = 웹.옛답치우기;
-  const 나눈 = agy.나누기([앞, 뒤], '보내기').agy;
-  답두기(앞, '{"남":1}');
+  // 시작한 뒤에 다른 실행이 답을 받으면(앞: 첨부를 읽는 사이 · 뒤: 옮기기 바로 앞) --덮어쓰기여도 그 답을 옮기거나 다시 묻지 않는다(검수 d · e GA1 · GA2)
+  const [앞, 뒤] = ['앞', '뒤'].map((n) => 작업(n, [그림], { prompt: `의뢰 ${n}` })), 원래 = 웹.옛답치우기, 원래할일 = 웹.할일정하기;
+  const 읽는사이 = t.mock.method(웹, '할일정하기', (...a) => { const r = 원래할일(...a); 답두기(앞, '{"남":1}'); return r; });
+  const 나눈 = agy.나누기([앞, 뒤], '보내기', { 덮어쓰기: true }).agy;
+  읽는사이.mock.restore();
   const 끼움 = t.mock.method(웹, '옛답치우기', (out, 표) => { if (out === 뒤.out) 답두기(뒤, '{"남":1}'); return 원래(out, 표); });
   const 온 = await agy.보내기(나눈, { 부르기, 알리기: () => {} });
   끼움.mock.restore();
@@ -166,7 +167,7 @@ test('보내기: --덮어쓰기는 앞서 있던 답을 옮겨 두고 새로 묻
 });
 
 test('보내기: 두 실행이 같은 답을 함께 물으면 한쪽만 묻고 다른 쪽은 그 답을 기다려 쓰며, 그동안 웹 보내기도 보내지 않는다(12-25 검수 GA3 · A3)', async (t) => {
-  const { 쓰기, 작업 } = 방(t);
+  const { d, 쓰기, 작업 } = 방(t);
   const 줄 = 조용히(t);
   const 하나 = 작업('가', [쓰기('화면01.png', 'x')]);
   let 물음 = 0, 답오게;
@@ -186,6 +187,15 @@ test('보내기: 두 실행이 같은 답을 함께 물으면 한쪽만 묻고 �
   assert.deepEqual((await Promise.all(둘)).flat().map((x) => x.결과).sort(), ['건너뜀', '받음']);
   assert.equal(물음, 1);
   assert.equal(agy.묻는중(하나.out), false);
+
+  // 작업 사본끼리 이어 둔 폴더(정션)는 다른 경로로 불러도 같은 답이다
+  const 이은 = path.join(d, '이은폴더'), 이은답 = path.join(이은, path.basename(하나.out));
+  fs.symlinkSync(path.dirname(하나.out), 이은, 'junction');
+  const 쥠 = await agy.자리쥐기(하나.out);
+  assert.equal(agy.묻는중(이은답), true);
+  쥠.풀기();
+  assert.equal(agy.묻는중(이은답), false);
+  fs.unlinkSync(이은);
 });
 
 test('검수돌리기: agy 몫은 agy로, 웹 몫만 웹으로 보내고, 하나라도 못 받으면 끝 코드 1, 첨부가 없으면 아무것도 보내지 않는다', async (t) => {
@@ -193,7 +203,8 @@ test('검수돌리기: agy 몫은 agy로, 웹 몫만 웹으로 보내고, 하나
   const 줄 = 조용히(t);
   const 그림 = 쓰기('화면01.png', 'x'), 영상 = 쓰기('최종.mp4', 'x');
   const 웹받음 = [];
-  const 웹으로 = async (jobs, o, 처음) => { 웹받음.push([jobs.map((j) => j.이름), 처음]); return 0; };
+  let 받은표;
+  const 웹으로 = async (jobs, o, 처음, 옛답) => { 웹받음.push([jobs.map((j) => j.이름), 처음]); 받은표 = jobs.map((j) => 옛답.get(j)); return 0; };
   const 보내기 = async (몫, o) => 몫.map((m) => ({ 작업: m.작업, 결과: m.작업.이름 === '못받음' ? '실패' : '받음', 글자: 900, 까닭: '한도', 역할: o.역할 }));
   assert.equal(await 웹.검수돌리기([작업('가', [그림]), 작업('영상', [영상])], { 역할: '맹검' }, '보내기', { 보내기, 웹으로 }), 0);
   assert.deepEqual(웹받음, [[['영상'], '보내기']]);
@@ -204,6 +215,11 @@ test('검수돌리기: agy 몫은 agy로, 웹 몫만 웹으로 보내고, 하나
   assert.equal(await 웹.검수돌리기([작업('없음', [path.join(뿌리, '없는그림.png')])], { 역할: '맹검' }, '보내기', { 보내기: async () => { 불림 += 1; return []; }, 웹으로 }), 2);
   assert.equal(불림, 0);
   assert.equal(웹받음.length, 1);
+  // 웹 몫에도 나눌 때 본 옛 답의 표를 넘긴다 — 웹 길이 그 뒤에 온 답을 옛 답으로 적지 않게
+  const 옛영상 = 작업('옛영상', [영상]);
+  fs.writeFileSync(옛영상.out, 웹.답파일글('카본 답', '2026-12-25 04:30', 'https://gemini.google.com/app/d', '최종.mp4', '{"옛":0}'));
+  assert.equal(await 웹.검수돌리기([옛영상], { 역할: '맹검', 덮어쓰기: true }, '보내기', { 보내기, 웹으로 }), 0);
+  assert.deepEqual([받은표[0] !== '', 받은표], [true, [웹.옛답표(옛영상.out, true)]]);
 });
 
 test('끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례를 잡지 않고 (가짜) agy가 그림을 받아 답 파일을 쓴다', { skip: process.platform !== 'win32' && 'agy로 돌리는 것은 Windows(이 PC)뿐이다', timeout: 60_000 }, (t) => {

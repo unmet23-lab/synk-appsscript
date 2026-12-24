@@ -778,14 +778,14 @@ async function 옛답치우기(out, 표, 파일 = fs) {
   for (let i = 0; i < 6; i += 1) {
     if (i) await new Promise((r) => setTimeout(r, 150 * i));
     const 잠금 = require('./lib/OS잠금.js').OS잠금(치우기잠금, { 기다림ms: 500 });
-    if (잠금.busy) { 오류 = '다른 실행이 옮기는 중'; continue; }
+    if (잠금.busy) { 오류 = '옮기기 잠금을 다른 실행이 쥐고 있다'; continue; }
     try {
       if (자리표(out) !== 표) return ''; // 남이 먼저 옮겼거나 그새 새 답이 왔다
       파일.renameSync(out, 옛);
       return 옛;
-    } catch (e) { 오류 = e.code || e.message; } finally { 잠금.풀기(); } // EBUSY · EPERM · EACCES — 다른 프로그램이 잠깐 쥐고 있다
+    } catch (e) { 오류 = `${e.code || e.message} · 다른 프로그램이 이 파일을 쥐고 있을 수 있다`; } finally { 잠금.풀기(); } // EBUSY · EPERM · EACCES
   }
-  throw new Error(`앞서 있던 답 파일을 옮기지 못했다(${오류}) — 다른 프로그램이 쥐고 있다: ${out}`);
+  throw new Error(`앞서 있던 답 파일을 옮기지 못했다(${오류}): ${out}`);
 }
 
 // 받은 답을 쓴다 → 실제로 쓴 경로. out이 아니면 먼저 받은 답이 자리에 있고 이 답은 곁 파일(<답>.agy-….md · <답>.웹-….md)에 있다. 곁 이름에 먼저 다 쓴 뒤 자리에 올리므로
@@ -1693,7 +1693,8 @@ function 쓸줄(j, 보낼줄, 줄계정 = {}) {
 
 // ── 보내기 · 읽기 ──
 
-async function 돌리기(jobs, o, 처음) {
+/* 옛답 = 작업마다 시작할 때 자리에 있던 옛 답의 표(위 「답 자리」). 아래에서 이것만 옮긴다 — 앞 작업을 옮기는 사이 뒤 작업에 온 답은 새 답이다. 검수돌리기는 나눌 때 적은 것을 준다 */
+async function 돌리기(jobs, o, 처음, 옛답 = new Map(jobs.map((j) => [j, 옛답표(j.out, o.덮어쓰기)]))) {
   const 문제 = jobs.flatMap((j) => 작업문제(j).map((p) => `${j.이름}: ${p}`));
   if (문제.length) { for (const p of 문제) console.error(`  ✗ ${p}`); console.error('작업 파일을 고친 뒤 다시 부른다(아무것도 보내지 않았다).'); return 2; }
   if (o.차례없이 && !/^\d$/.test(String(o.u || ''))) { console.error('--차례없이는 --u <계정 번호>(차례 `계정`이 준 번호 — 11-11부터 a 줄 2)와 함께, --계정 <이름>도 주면 화면 계정과 대조한다 — 차례는 부르는 쪽이 쥐고 있어야 한다(메인 ego로만 돈다)'); return 2; }
@@ -1704,8 +1705,13 @@ async function 돌리기(jobs, o, 처음) {
   const 이름 = 줄이름(jobs, o);
   if (/[_\s]/.test(이름)) { console.error('--이름에는 밑줄 · 띄어쓰기를 쓰지 않는다(예: idol-gg-argon)'); return 2; }
   const 처음시각 = Date.now();
-  const 앞답 = new Map(jobs.map((j) => [j, 옛답표(j.out, o.덮어쓰기)])); // 아래에서 이것만 옮긴다 — 앞 작업을 옮기는 사이 뒤 작업에 온 답은 새 답이다(위 「답 자리」)
   const 결과 = [];
+  // 다른 실행이 같은 답을 agy에 묻는 중이면 웹에 또 보내지 않는다(12-25) — 줄에 서기 전에도, 차례를 잡은 뒤에도 본다. 손으로 웹을 골랐으면 보낸다
+  const agy가묻는중 = (j, 할일) => {
+    if (할일 !== '보내기' || !require('./lib/카본agy보내기.js').웹보내기막을까(j.out, o.통로 || null)) return false;
+    결과.push({ 작업: j, 결과: '안 함', 까닭: '다른 실행이 지금 agy 터미널로 묻고 있다 — 끝나면 답 파일이 생긴다(꼭 웹이어야 하면 --통로 웹)' });
+    return true;
+  };
   const 남은 = [];
   for (const j of jobs) {
     // 앞 판이 Gemini 오류 · 거절 문구를 답으로 써 둔 작업(11-13) — 답이 없는 것으로 보고 다시 한다(파일은 아래에서 옮겨 둔다)
@@ -1713,16 +1719,12 @@ async function 돌리기(jobs, o, 처음) {
     if (옛오류) console.log(`  ${시각()} ${j.이름}: 답 파일에 답이 없다(「${옛오류}」) — 답이 없는 것으로 보고 다시 한다`);
     const 할일 = 할일정하기(j, 처음, o);
     if (할일 === '건너뜀') { 결과.push({ 작업: j, 결과: '건너뜀', 까닭: '답 파일이 이미 있다(--덮어쓰기로 다시)' }); continue; }
-    // 검수를 agy로 묻던 실행이 1월 4일 0시를 넘겨 아직 돌면 웹에 또 보내지 않는다(12-25) — 손으로 웹을 골랐으면 보낸다
-    if (할일 === '보내기' && require('./lib/카본agy보내기.js').웹보내기막을까(j.out, o.통로 || null)) {
-      결과.push({ 작업: j, 결과: '안 함', 까닭: '다른 실행이 지금 agy 터미널로 묻고 있다 — 끝나면 답 파일이 생긴다(꼭 웹이어야 하면 --통로 웹)' });
-      continue;
-    }
+    if (agy가묻는중(j, 할일)) continue;
     // 앞 실행에서 큰 일 오류가 난 줄(12-17 피할줄) — 보내기는 그 줄을 비켜 다른 계정 줄로 선다
     const 피할 = 할일 === '보내기' && !o.차례없이 ? 피할줄읽기(j) : [];
     if (피할.length) console.log(`  ${시각()} ${j.이름}: 앞서 큰 일 오류가 난 줄(${피할.join(' · ')})은 비켜 다른 계정 줄로 보낸다`);
     // 앞서 있던 답은 줄에 서기 전에 옮겨 둔다 — 그 뒤 자리에 온 답은 --덮어쓰기여도 덮지 않는다(위 「답 자리」)
-    try { const 옛 = await 옛답치우기(j.out, 앞답.get(j)); if (옛) console.log(`  ${시각()} ${j.이름}: 앞서 있던 답 파일은 ${옛}로 옮겨 두었다`); } catch (e) { 결과.push({ 작업: j, 결과: '실패', 까닭: `${e.message} · 보내지 않았다` }); continue; }
+    try { const 옛 = await 옛답치우기(j.out, 옛답.get(j)); if (옛) console.log(`  ${시각()} ${j.이름}: 앞서 있던 답 파일은 ${옛}로 옮겨 두었다`); } catch (e) { 결과.push({ 작업: j, 결과: '실패', 까닭: `${e.message} · 보내지 않았다` }); continue; }
     남은.push({ ...j, 할일, ...(피할.length ? { 피할줄: 피할 } : {}) });
   }
   for (const j of 남은) if (j.할일 === '보내기') for (const w of 작업경고(j)) console.log(`  ⚠ ${j.이름}: ${w}`);
@@ -1771,6 +1773,7 @@ async function 돌리기(jobs, o, 처음) {
         console.log(`  ${시각()} ${j.이름}: 기다리는 사이 답이 생겼다 — 다시 보내지 않고 건너뜀`);
         continue;
       }
+      if (agy가묻는중(j, 새)) { console.log(`  ${시각()} ${j.이름}: 기다리는 사이 다른 실행이 agy로 묻기 시작했다 — 보내지 않는다`); continue; }
       if (새 !== j.할일) console.log(`  ${시각()} ${j.이름}: 기다리는 사이 보냄 표시가 생겼다(${표시줄(j.out, 줄계정) || 'gemini-a'}) — 다시 보내지 않고 그 줄에서 읽기`);
       둠.push(새 === j.할일 ? j : { ...j, 할일: 새 });
     }
@@ -2275,11 +2278,11 @@ async function 검수돌리기(jobs, o, 처음, { 보내기, 웹으로 = 돌리�
   const 몫 = agy.나누기(jobs, 처음, o);
   if (몫.agy.length) console.log(`  검수는 2027-01-03까지 웹보다 agy 터미널이 먼저다(유호님 12-24) — ${몫.agy.length}건을 agy로 묻는다. 꼭 웹이어야 하면 --통로 웹`);
   const [결과, 웹코드] = await Promise.all([
-    (보내기 || agy.보내기)(몫.agy, { 역할, 덮어쓰기: Boolean(o.덮어쓰기), 알리기: (m) => console.log(`  ${시각()} ${m}`) }),
+    (보내기 || agy.보내기)(몫.agy, { 역할, 알리기: (m) => console.log(`  ${시각()} ${m}`) }),
     (async () => {
       if (!몫.웹.length) return 0;
       for (const w of 몫.웹) console.log(`  ${w.작업.이름}: 웹으로 둔다 — ${w.까닭}`);
-      return 웹으로(몫.웹.map((w) => w.작업), o, 처음);
+      return 웹으로(몫.웹.map((w) => w.작업), o, 처음, new Map(몫.웹.map((w) => [w.작업, w.옛표])));
     })(),
   ]);
   const 코드 = 결과.length || 몫.결과.length ? 보고([...몫.결과, ...결과], '') : 0;
