@@ -18,8 +18,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 474);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 253, linux: 17, local: 204 });
+  assert.equal(check(root), 477);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 256, linux: 17, local: 204 });
 });
 test('단건 원장 시간 시험은 실행 파일이 설치된 PC의 기본 묶음에 포함한다', () => {
   const row = selected.find(item => item.id === 'S476');
@@ -1285,7 +1285,7 @@ test('the hosted run skips only records pushes, queues bursts per branch and run
     'docs/AI_계정과_크레딧.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'AGENTS.md', 'DESIGN.md', 'GEMINI.md', 'CLAUDE.md',
     'tools/argon-schedules/README.md', 'tools/argon-schedules/configuration/paused.json'], 'only records and operating notes; a new entry needs a read trace of the hosted tests first');
   const hosted = [...new Set(manifest.cases.filter(row => row.route !== 'local').map(row => row.file))];
-  assert.equal(hosted.length, 65);
+  assert.equal(hosted.length, 66);
   const own = fs.readdirSync(path.join(root, 'tools/conditional-qa')).map(name => `tools/conditional-qa/${name}`);
   // tests/판본글잇기.test.js (linux) probes every docs/마케팅/<folder>/ for these two files, the planning ledger included (12-03 read trace).
   const probed = ['판본렌더.mjs', '판본지도.json'].map(name => `docs/마케팅/기획장부/${name}`);

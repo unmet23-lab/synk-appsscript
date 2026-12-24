@@ -387,9 +387,12 @@ const finish = async (text, url) => {
     finally { if (탭) await 탭.close().catch(() => {}); }
   }
   const names = files.map(base).join(" · ");
-  await fs.writeFile(out, 답파일글(head, now(), url, names, text), "utf8"); // 머리 꼴은 답파일몸과 짝(아르곤웹.js 판단함수)
+  const 글 = 답파일글(head, now(), url, names, text); // 머리 꼴은 답파일몸과 짝(아르곤웹.js 판단함수)
+  // 다른 실행이 먼저 받은 답이 자리에 있으면 이 답은 곁 파일에 둔다(12-25, agy 터미널과 같은 함수). 못 올리면 표시를 둔 채 그만둔다 — 다음 「읽기」가 같은 대화를 열어 다시 쓴다
+  let 쓴곳;
+  try { 쓴곳 = await 답쓰기(fs, out, 글, "웹"); } catch (e) { await fail(e.message, "실패", { url, chars: text.length }); }
   await fs.unlink(mark).catch(() => {});
-  log({ step: "done", url, chars: text.length, out });
+  log({ step: "done", url, chars: text.length, out, ...(쓴곳 === out ? {} : { 곁: 쓴곳 }) });
   await page.close().catch(() => {});
 };
 

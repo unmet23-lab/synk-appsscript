@@ -9,6 +9,7 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
 
 ## 경계
 
+- 배포되는 파일은 `appsscript.json`, `Code.js`, `엔진_synkbrief.js` 셋이다. 익명으로 열리는 웹앱의 `doGet`은 HtmlService를 반환하지 않는다.
 - Apps Script를 고친 작업은 이 스킬로 라이브까지 마친다. 따로 묻지 않는다(2026-10-21 사용자 확정, [AI 운영 원칙 · 비용과 권한](../../../docs/AI_운영원칙.md#비용과-권한)). 검토·조사만 맡은 작업, 배포물에 남의 미커밋이 섞인 경우, 아래 검증이 실패한 경우에는 배포하지 않는다. 로컬 제작, 커밋·push, 라이브 배포는 서로 다른 상태다.
 - `clasp pull`은 작업본을 덮어쓰므로 실행하지 않는다.
 - 저장소의 `.claude/hooks/*`는 현재 자동 등록된 보호막이 아니다(옛 `tools/githooks/`는 09-21에 비웠고 10-21에 폴더도 걷었다). `PreToolUse`·Git hook이 명령을 막아 준다고 가정하거나 보고하지 않는다. 아래 실측과 각 명령의 종료코드가 배포 게이트다.
@@ -25,7 +26,7 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
    - 버전 대상 파일에 `[vNEXT]`가 있으면 검사보다 먼저 `node tools/bump-version.js --desc "한 줄 요약" --종류 <수리|보강|신설>`로 채번한다. 채번이 `Code.js`를 고치므로 아래 검사는 그 뒤에 돌아야 마지막 고침 뒤의 검사가 된다.
    - 루트 Apps Script `.js`에 `node --check`를 실행하고 `appsscript.json`을 JSON으로 파싱한다.
    - `node tools/test-ci.js`와 `node tools/deploy-security-check.js`를 실행한다. 전체 저장소의 기존 실패와 이번 변경 때문에 생긴 실패를 나눠 보고, 이번 변경의 관련 실패나 비밀값 노출은 해결 전 배포하지 않는다.
-   - **보안·배포 승인 관문 생략 기간(2026-12-02 최종 확정):** 코드·화면 퀄리티 교차 검수는 [운영 원칙 「검수 판정표」](../../../docs/AI_운영원칙.md#review-rules)대로 유지하되, 라이브 배포 자체를 가로막는 보안 검수·무거운 배포 승인 관문은 생략하고 위 시험과 `deploy-security-check.js` 기본 검사(비밀값·익명 doGet·전역 충돌)를 통과하면 바로 4단계 `--검수없이` 경로로 반영한다.
+   - **검수는 `node tools/검수.mjs`로 한다.** 이번 변경에 필요한 확인과 다음 명령이 나온다([검수 판정표](../../../docs/AI_운영원칙.md#review-rules)). 라이브 배포를 가로막는 보안 검수와 무거운 승인은 손님과 매출이 생기기 전까지 건너뛰고(2026-12-02 유호님), 위 시험과 `deploy-security-check.js`의 기본 검사(비밀값, 익명 doGet, 전역 충돌)를 지나면 바로 4단계로 간다.
 
 3. **이력과 GitHub**
    - 2단계에서 채번했으면 `node tools/bump-version.js --check`로 대조한다.
@@ -37,13 +38,11 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
 
      ```powershell
      Set-Location C:\Users\q1212\Documents\SYNK-appsscript
-     # 보안·배포 관문 생략 기간(현재 기본):
-     node tools/deploy-security-check.js --push --검수없이 "2026-12-02 보안·배포 관문 생략" --deployment "<기존ID>" --description "<설명>"
-     # 배포 승인 관문 재개 후:
-     # node tools/deploy-security-check.js --push --검수 "<이름·폴더>" --deployment "<기존ID>" --description "<설명>"
+     node tools/deploy-security-check.js --push --검수없이 '2026-12-02 배포 관문 생략' --deployment '<기존ID>' --description '<설명>'
      ```
 
-   - 명령은 검수 원문과 최종 소스·후보의 해시, `.claspignore` 명시 범위와 `.clasp.json`의 현재 폴더 rootDir, origin/master 일치, 배포 표면과 임시 runner 배포 잔존을 확인한다. 무관한 HEAD 이동은 허용하지만 검수한 파일·설정·모드가 바뀌면 멈춘다. 다른 작업의 미커밋이 배포 파일에 섞이면 먼저 해결한다.
+   - `--검수없이`는 배포 승인 관문을 건너뛴다는 표시일 뿐이다. 깨 본 기록은 도구가 스스로 찾아 끝 줄에 보여 주고, 확인된 흠을 고치지도 넘기지도 않은 채 그 파일이 그대로 나갈 때만 멈춘다.
+   - 명령은 `.claspignore`의 명시 범위와 `.clasp.json`의 현재 폴더 rootDir, origin/master 일치, 배포 표면과 임시 runner 배포 잔존을 확인한다. 다른 작업의 미커밋이 배포 파일에 섞이면 먼저 해결한다.
    - 검증한 바이트를 독립 임시 snapshot에 쓰고 다시 해시를 맞춘 뒤 공식 clasp로 push한다. 이어 불변 버전 N을 만들고, 기존 `배포판점검.라이브대조`로 **그 N의 코드·manifest 전체**를 snapshot과 대조한다. 일치할 때만 기존 ID에 `--versionNumber N`을 지정해 반영하고, 사후 ID의 버전도 N인지 확인한다. 버전 번호 없는 수동 `clasp deploy`나 직접 `clasp push`로 이 경로를 우회하지 않는다.
    - 「되돌려 둔 상태라 반영하지 않았다」로 멈추면 누가 문제를 보고 앞 버전으로 되돌려 둔 것이다. 그 문제를 고친 코드가 origin/master에 들어 있는지 확인한 뒤에만 멈출 때 알려 준 `--되돌림풀기 <버전>`을 같은 명령에 붙인다([되돌리기](../../../docs/_ops/배포와_되돌리기.md#rollback)).
    - 원격 경합이나 대조 실패가 나면 이후 반영을 멈춘다. HEAD push·버전 생성·deployment 갱신 중 어디까지 되었는지 오류의 진행 상태로 보고한다. 필요하면 `node tools/배포판점검.js --라이브`로 실제 라이브 내용을 다시 확인한다. 작업본에 `clasp pull`을 하지 않는다.

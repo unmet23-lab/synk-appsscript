@@ -1301,6 +1301,21 @@ test('공통: updateState mutator가 상태 객체가 아닌 값(대입식 · �
   } finally { f.cleanup(); }
 });
 
+test('공통: updateState — 몇 초 걸리는 폴더 보호는 상태 잠금을 쥐기 전에 끝내, 10초만 기다리는 다른 회차를 막지 않는다', () => {
+  const f = fixture();
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    if (process.platform !== 'win32') fs.chmodSync(f.stateDir, 0o755);
+    let 잠금안 = 0;
+    C.updateState(f.stateDir, () => {
+      잠금안 += 1;
+      C.ensurePrivateDir(f.stateDir, { spawnSyncImpl: () => { throw new Error('잠금을 쥔 채로 PowerShell을 띄웠다'); } });
+      if (process.platform !== 'win32') assert.equal(fs.statSync(f.stateDir).mode & 0o777, 0o700, '잠금을 쥔 뒤에야 보호했다');
+    });
+    assert.equal(잠금안, 1);
+  } finally { f.cleanup(); }
+});
+
 test('공통: validateCanonicalSkill — 없음 NOT_MIGRATED · 빈 글 · 스텁 · frontmatter뿐 STUB_OR_MISSING · 읽기 오류 READ_ERROR(GB8)', () => {
   const f = fixture();
   try {
@@ -1485,6 +1500,7 @@ test('공통: ensurePrivateDir(Windows mock) — 내장 PowerShell 한 번 · �
     assert.equal(c.opts.shell, false);
     assert.equal(c.opts.windowsHide, true);
     assert.equal(c.opts.encoding, 'utf8');
+    assert.ok(c.opts.timeout >= 120_000, `한도 ${c.opts.timeout}ms — 바쁜 PC에서 30초 넘게 걸린 멀쩡한 보호를 실패로 끊지 않는다`);
     assert.equal(c.opts.env.KEEP_ME, '1', '나머지 환경변수를 넘긴다');
     assert.equal(c.opts.env.SYNK_ACL_PATH, path.resolve(d1));
     assert.deepEqual(Object.keys(c.opts.env).filter((k) => /^psmodulepath$/i.test(k)), [], 'PS7 PSModulePath를 넘기지 않는다(Claude P3 #1)');
@@ -1526,6 +1542,7 @@ test('공통: ensurePrivateDir(Windows mock) — 종료 실패 · 예외 · 상�
     const cases = [
       ['종료 코드 1', fakeWin({ fail: true }).impl, /권한 바꾸기 실패/],
       ['spawn 오류', () => ({ status: null, error: new Error('ENOENT'), stdout: '' }), /권한 바꾸기 실패/],
+      ['시한 초과', () => ({ status: null, error: Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }), stdout: '' }), /권한 바꾸기 실패\(종료 null, \d+초 안에 끝나지 않음\)/],
       ['spawn 예외', () => { throw new Error('boom'); }, /PowerShell을 실행하지 못했다/],
       ['protected: false', fakeWin({ overrideOut: okAcl({ protected: false }) }).impl, /not_protected/],
       ['rawCount 2', fakeWin({ overrideOut: okAcl({ rawCount: 2 }) }).impl, /raw_ace_count/],

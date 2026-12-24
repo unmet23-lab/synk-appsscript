@@ -1,0 +1,102 @@
+/* 솔리오 「편지 건네기」 시안. 머리줄과 말풍선, 카드의 크기와 글자는 지금 앱(0.6.35)의 값을 따른다 */
+@font-face{font-family:SUIT;src:url('글꼴/SUIT.woff2') format('woff2');font-weight:100 900;font-display:block}
+@font-face{font-family:'Inter Tight';src:url('글꼴/InterTight-SemiBold.woff2') format('woff2');font-weight:600;font-display:block}
+:root{--ease:cubic-bezier(.2,.7,.2,1);--pad:max(20px,min(9.5vw,168px));--sans:SUIT,'Malgun Gothic',sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere;background:#030303;color:#fff;font-family:var(--sans);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button{margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+:focus{outline:none}
+:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:8px}
+.vh{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+
+.bar{position:relative;z-index:9;display:flex;align-items:center;height:73px;padding:0 24px 0 var(--pad);background:#050505;border-bottom:1px solid rgba(255,255,255,.12)}
+.brand{display:flex;align-items:center;gap:14px;font-size:13px;font-weight:500;letter-spacing:.16em}
+.orb{position:relative;width:27px;height:27px;border-radius:50%;background:radial-gradient(circle at 36% 28%,#3a3a3a 0,#151515 42%,#050505 78%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),inset 0 -3px 6px rgba(255,255,255,.1)}
+.orb::before,.orb::after{content:'';position:absolute;top:14px;width:2.6px;height:2.6px;border-radius:50%;background:#fff}
+.orb::before{left:14px}.orb::after{left:19px}
+.tab{position:relative;display:grid;place-items:center;height:73px;margin-left:46px;font-size:15px;font-weight:700;letter-spacing:-.02em}
+.tab::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:#fff}
+.tools{display:flex;align-items:center;gap:14px;margin-left:auto}
+.seg{position:relative;isolation:isolate;display:inline-grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:10px;background:rgba(255,255,255,.1)}
+.seg .pill{position:absolute;z-index:0;inset:3px auto 3px 3px;width:calc((100% - 6px)/2);border-radius:8px;background:#fff;transform:translateX(calc(var(--i,0)*100%));transition:transform .3s var(--ease)}
+.seg button{position:relative;z-index:1;height:30px;padding:0 15px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:rgba(255,255,255,.72);transition:color .2s}
+.seg button:hover{color:#fff}
+.seg button[aria-checked=true]{color:#141414}
+.snd{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;color:rgba(255,255,255,.86)}
+.snd:hover{background:rgba(255,255,255,.1)}
+.snd .off,.snd[aria-pressed=false] .on{display:none}
+.snd[aria-pressed=false] .off{display:inline}
+.snd[aria-pressed=false]{color:rgba(255,255,255,.5)}
+
+.stage{position:relative;height:calc(100% - 73px);overflow:hidden;background:#b3a798;user-select:none;-webkit-user-select:none;touch-action:none}
+#old{display:block;width:100%;height:calc(100% - 73px);border:0;background:#050505}
+#room,#paper{position:absolute;left:0;top:0;width:100%;height:100%}
+#room{opacity:0;transition:opacity .5s}
+#room.on{opacity:1}
+#paper{z-index:7;pointer-events:none}
+.shade{position:absolute;inset:0 0 auto;height:136px;pointer-events:none;background:linear-gradient(180deg,rgba(24,17,10,.7) 0,rgba(24,17,10,.56) 34%,rgba(24,17,10,.26) 68%,transparent)}
+.date{position:absolute;left:var(--pad);top:36px;margin:0;font-size:13px;font-weight:600;letter-spacing:-.01em;color:rgba(255,255,255,.9);pointer-events:none}
+.stage.over{cursor:grab}
+.stage.press{cursor:grabbing}
+
+.bubble{position:absolute;z-index:4;left:0;top:0;max-width:min(330px,calc(100vw - 32px));pointer-events:none;will-change:transform}
+.bubble span{position:relative;display:block;width:max-content;max-width:min(330px,calc(100vw - 32px));padding:12px 17px 13px;border-radius:17px;background:#fff;color:#0a0a0a;font-size:15px;font-weight:600;line-height:1.45;letter-spacing:-.025em;text-align:center;text-wrap:balance;box-shadow:0 2px 3px rgba(70,52,34,.12),0 14px 32px rgba(70,52,34,.26);
+  translate:-50% -100%;transform-origin:50% calc(100% + 8px);transform:scale(.86);opacity:0;visibility:hidden;transition:opacity .16s,transform .2s var(--ease),visibility 0s .2s}
+.bubble span::after{content:'';position:absolute;left:50%;bottom:-5px;width:12px;height:12px;border-radius:2px;background:#fff;transform:translateX(calc(-50% + var(--tail,0px))) rotate(45deg)}
+.bubble.on span{opacity:1;visibility:visible;transform:none;transition:opacity .16s,transform .42s cubic-bezier(.3,1.5,.5,1)}
+
+/* 우편함: 깃발이 서 있는 동안 누르면 편지를 도로 꺼낸다 */
+.back{position:absolute;z-index:3;border-radius:14px}
+.back:focus-visible{outline-color:#0a0a0a;outline-offset:0}
+.back span{position:absolute;left:50%;bottom:100%;margin-bottom:5px;padding:7px 11px 8px;border-radius:9px;background:#0b0b0b;color:#fff;font-size:13px;font-weight:600;line-height:1.2;letter-spacing:-.02em;white-space:nowrap;transform:translate(-50%,4px);opacity:0;transition:opacity .14s,transform .22s var(--ease);pointer-events:none}
+.back.on span{opacity:1;transform:translate(-50%,0)}
+
+/* ── 편지: 몽글이 써 둔 종이 더미 ── */
+.deck{position:absolute;z-index:5;right:max(16px,min(calc((100vw - 860px)*.236),var(--pad)));top:50%;width:min(400px,52vw);height:min(516px,calc(100% - 92px));translate:0 calc(-50% - 7px);perspective:1500px}
+.card{position:absolute;inset:0;display:flex;flex-direction:column;padding:22px 28px 16px;border-radius:14px;background-color:#fdfbf6;color:#0a0a0a;box-shadow:0 1px 2px rgba(50,36,22,.16),0 18px 48px rgba(50,36,22,.26);cursor:grab;transform-origin:50% 50%;transition:transform .42s var(--ease),background-color .3s,box-shadow .3s,opacity .25s}
+.card.live{transition:none;will-change:transform}
+.card[data-d="1"]{transform:translateY(16px) scale(.965);background-color:#f1ebe0;box-shadow:0 1px 1px rgba(50,36,22,.14)}
+.card[data-d="2"]{transform:translateY(31px) scale(.93);background-color:#e3dacb;box-shadow:0 1px 1px rgba(50,36,22,.14)}
+.card[data-d="1"].soon{transform:translateY(5px) scale(.988);background-color:#f9f5ed}
+.card:not([data-d="0"]){pointer-events:none}
+.card:not([data-d="0"]):not(.soon)>*{opacity:0}
+.card>*{transition:opacity .2s}
+.card.out{visibility:hidden;transition:none}
+.card.fade{opacity:0;transition:opacity .18s!important}
+.card.print,.card.print *{transition:none!important}.card.print>*{opacity:1!important}   /* 종이에 옮겨 찍는 동안 */
+.c-top{display:flex;align-items:baseline;gap:9px;font-size:14px}
+.c-top b{font-weight:800;letter-spacing:-.03em}
+.c-top span{font:600 13px 'Inter Tight',var(--sans);color:#767066}
+.card h2{margin:17px 0 0;font-size:26px;font-weight:800;line-height:1.24;letter-spacing:-.045em}
+.card blockquote{margin:11px 0 0;padding:1px 0 1px 14px;border-left:2px solid rgba(60,44,28,.16);font-size:14.5px;line-height:1.62;letter-spacing:-.015em;color:#625b50;text-wrap:pretty}
+.c-text{flex:1 1 auto;min-height:0;margin:21px 0 0;font-size:17px;font-weight:500;line-height:1.7;letter-spacing:-.022em;white-space:pre-line;text-wrap:pretty}
+.c-text[contenteditable]{margin:14px -12px 0;padding:8px 12px;border-radius:10px;background:rgba(60,44,28,.055);cursor:text;user-select:text;-webkit-user-select:text;overflow-y:auto}
+.c-text[contenteditable]:focus-visible{outline:2px solid #0a0a0a;outline-offset:0}
+.c-act{display:grid;gap:2px;margin-top:14px}
+.go{height:54px;border-radius:12px;background:#ffcf24;color:#0a0a0a;font-size:17px;font-weight:800;letter-spacing:-.03em;transition:background .15s,transform .12s}
+.go:hover{background:#ffd741}
+.go:active{transform:scale(.985)}
+.fix{height:42px;border-radius:10px;font-size:14px;font-weight:600;letter-spacing:-.02em;color:#625b50}
+.fix:hover{background:rgba(60,44,28,.06)}
+.card button:focus-visible{outline-color:#0a0a0a;outline-offset:2px}
+.card.fixing{cursor:default}
+.end{position:absolute;inset:auto 0 auto;top:50%;translate:0 -50%;padding:34px 28px 26px;border-radius:14px;background:#fdfbf6;color:#0a0a0a;text-align:center;box-shadow:0 1px 2px rgba(50,36,22,.16),0 18px 48px rgba(50,36,22,.26);animation:end .5s var(--ease) both}
+.end b{display:block;font-size:23px;font-weight:800;line-height:1.35;letter-spacing:-.045em}
+.end button{height:46px;margin-top:20px;padding:0 24px;border-radius:12px;background:#0b0b0b;color:#fff;font-size:15px;font-weight:700;letter-spacing:-.02em}
+.end button:hover{background:#2a2a2a}
+.end button:focus-visible{outline-color:#0a0a0a}
+@keyframes end{from{opacity:0;transform:translateY(14px)}}
+.fail{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:16px;line-height:1.7}
+
+@media (max-width:860px){
+  :root{--pad:16px}
+  .bar{padding-right:10px;height:60px}.tab{display:none}.stage,#old{height:calc(100% - 60px)}
+  .date{top:16px}.shade{height:84px}
+  .deck{right:16px;left:16px;top:auto;bottom:34px;width:auto;height:clamp(326px,56%,430px);translate:none}
+  .card{padding:16px 20px 10px}.card h2{margin-top:9px;font-size:22px}.card blockquote{display:none}
+  .c-text{margin-top:12px;font-size:15.5px;line-height:1.62;overflow:hidden}.c-act{margin-top:8px}.go{height:50px}.fix{height:36px}
+}
+@media (max-width:860px) and (max-height:700px){.date{display:none}}
+@media (max-height:660px){.card blockquote{display:none}.c-text{margin-top:14px;font-size:15.5px;line-height:1.62}}
+@media (prefers-reduced-motion:reduce){.card,.bubble span,.back span,#room,.seg .pill{transition-duration:.01s!important}.end{animation:none}}

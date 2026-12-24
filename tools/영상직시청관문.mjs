@@ -257,6 +257,7 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
 // 「동영상 제작에 관한 알림 · 동의」 창이 떠 보내기가 멈췄다. 같은 날 오후 「권리 동의 창 뜨면 동의하도록 해서 웹으로 해」로 기본을 웹으로 바꿨다 —
 // 직시청웹부르기가 그 허락 원문을 실어 페이지가 그 창의 「동의」만 누르고, 소리를 직접 듣지 못했다는 웹 답(11-05 · 11-15에 있었다)은 버린다.
 // 웹이 막히거나 소리를 못 들었으면 그때만 아래 agy로 간다. SYNK_CARBON_ROUTE=agy면 처음부터 agy다. runAgy를 주입한 부름(시험 · 손으로 고른 agy)은 웹을 건너뛴다.
+// 2027-01-03까지는 통로고르기가 영상 검수도 처음부터 agy로 준다(12-24 유호님 「웹으로 하지말고 1월 3일까지는 agy검수 필요할때는 전부 cli 나 터미널로」).
 // 맞대결의 업계 최상급 레퍼런스도 같은 길이다(12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」).
 export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정, 고르기, timeoutMs = 180_000 }) {
   if (typeof runAgy !== 'function' && typeof runWeb !== 'function' && process.env.NODE_TEST_CONTEXT) {
@@ -329,6 +330,8 @@ export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정,
       기록 = 구독.기록만들기(받음, { model, thinking, selectedModel });
       const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
       if (!agy계정.계정맞음(고른, 실제)) throw new Error(`agy 계정 폴더 ${고른.이름}의 실제 로그인(${실제})이 이름표(${고른.메일})와 다르다`);
+      // 영상을 열지 않고 낸 답은 직시청이 아니다(12-25) — 진짜 agy는 연 파일을 늘 알려 주고, 바꿔 끼운 runAgy는 연것을 줄 때만 본다
+      if (typeof runAgy !== 'function' || 받음.연것) 구독.연것확인(받음, 방, files.map((f) => f.name));
     } catch (e) {
       agy계정.기억지우기(고른);
       throw new Error(maskString(String(e?.message || e)).slice(0, 300));

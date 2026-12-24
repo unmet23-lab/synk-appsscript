@@ -515,7 +515,7 @@ test('페이지 스크립트 — 사이드바 찾기: 대화 링크는 정확한
   assert.equal((s.match(/fs\.unlink\(mark\)/g) || []).length, 4, '표시를 지우는 곳은 받았을 때 · 보내기가 안 먹었을 때 · 사이드바까지 보고 옮길 때 · 답 대신 Gemini 오류 문구를 기록에 옮길 때(11-13)뿐');
   const 마무리 = 덩이(s, 'const finish = async (text, url) => {');
   const 오류기록 = 마무리.indexOf('await fs.writeFile(unsentMark');
-  assert.ok(오류기록 > 0 && 오류기록 < 마무리.indexOf('await fs.unlink(mark)') && 마무리.indexOf('await fs.unlink(mark)') < 마무리.indexOf('await fs.writeFile(out'), 'Gemini 오류도 기록을 먼저 쓰고 표시를 지운다 — 답 파일을 쓰기 전에');
+  assert.ok(오류기록 > 0 && 오류기록 < 마무리.indexOf('await fs.unlink(mark)') && 마무리.indexOf('await fs.unlink(mark)') < 마무리.indexOf('await 답쓰기(fs, out'), 'Gemini 오류도 기록을 먼저 쓰고 표시를 지운다 — 답 파일을 쓰기 전에');
   const 기다림 = 덩이(s, 'const waitAnswer = async');
   assert.match(기다림, /if \(사라짐 >= 3\) await fail\(.*, "사라짐"\);/, '보낸 글이 사라지고 새 채팅으로 돌아가면 12분을 기다리지 않는다(11-07 그림 8장)');
   assert.match(기다림, /사라짐 = r\.uqN === 0 && !busy && !text && /, '사라짐은 보낸 글 0 · 멈춤 단추 없음 · 답 글 없음이 함께일 때만');
@@ -2623,23 +2623,18 @@ test('여러 줄 읽기 — 보낸 대화는 보낸 줄 · 보낸 공간에서�
   });
 });
 
-test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 사이 다른 줄이 답을 받았으면 건너뜀(덮지 않음), 보냈으면 다시 보내지 않고 보낸 줄에서 읽기', async () => {
+test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 사이 다른 줄이 답을 받았으면 건너뜀(덮지 않음), 보냈으면 다시 보내지 않고 보낸 줄에서 읽기', async (t) => {
   {
     const dir = 임시();
     const j = 줄작업(dir, 1);
-    const 지금 = Date.now();
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }, {}, 지금), '보내기');
+    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }), '보내기');
     fs.writeFileSync(웹.표시경로(j.out), '{}');
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }, {}, 지금), '읽기', '보내기였는데 표시가 생겼다');
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '읽기' }, {}, 지금), '읽기');
+    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }), '읽기', '보내기였는데 표시가 생겼다');
+    assert.equal(웹.차례뒤할일({ ...j, 할일: '읽기' }), '읽기');
     fs.writeFileSync(j.out, '# 남의 답');
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '읽기' }, {}, 지금), '건너뜀', '답이 생겼다');
-    const 옛 = (지금 - 600_000) / 1000;
+    const 옛 = (Date.now() - 600_000) / 1000;
     fs.utimesSync(j.out, 옛, 옛);
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }, { 덮어쓰기: true }, 지금), '읽기', '--덮어쓰기면 실행 전 옛 답은 덮는다(표시가 있으니 읽기)');
-    fs.rmSync(웹.표시경로(j.out));
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }, { 덮어쓰기: true }, 지금), '보내기');
-    assert.equal(웹.차례뒤할일({ ...j, 할일: '보내기' }, { 덮어쓰기: true }, 지금 - 1_200_000), '건너뜀', '이 실행이 시작된 뒤 생긴 답은 --덮어쓰기여도 덮지 않는다');
+    assert.equal(웹.차례뒤할일({ ...j, 할일: '읽기' }), '건너뜀', '답이 생겼다 — 앞서 있던 답은 시작할 때 옮겨 두니 파일 때를 보지 않는다(12-25)');
   }
   // 기다리는 사이 다른 줄이 작업1의 답을 받았다 — 작업1은 보내지 않고(남의 답 그대로) 작업2만 보낸다
   await 여러줄시험(async (dir, 찍힘, 본) => {
@@ -2650,6 +2645,35 @@ test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 �
     assert.deepEqual(본.ego().map((x) => [x.mode, x.out]), [['보내기', '답2.md']], '작업1은 보내지 않는다');
     assert.equal(fs.readFileSync(j1.out, 'utf8'), 남의답, '남이 받은 답을 덮지 않는다');
     assert.match(찍힘.join('\n'), /건너뜀 {2}작업1 — 줄에서 기다리는 사이 답이 생겼다/);
+  });
+  // --덮어쓰기(12-25) — 앞서 있던 답은 줄에 서기 전에 옮겨 두고 새로 받는다. 기다리는 사이 남이 받은 답(작업1)도, 앞 작업의 옛 답을 옮기는 사이 온 답(작업3)도
+  // 옮기거나 덮거나 다시 보내지 않는다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j1 = 줄작업(dir, 1), j2 = 줄작업(dir, 2), j3 = 줄작업(dir, 3);
+    for (const j of [j1, j2, j3]) fs.writeFileSync(j.out, '# 답\n\n대화: https://gemini.google.com/u/3/app/old00\n\n옛 답');
+    const 남의답 = '# 답\n\n대화: https://gemini.google.com/u/3/app/other00\n\n남의 답';
+    process.env.FAKE_WAIT_WRITE = JSON.stringify({ [j1.out]: 남의답 });
+    const 옮기기 = fs.renameSync;
+    let 막힘 = 1;
+    const 흉내 = t.mock.method(fs, 'renameSync', (a, b) => {
+      if (a !== j1.out || !막힘) return 옮기기(a, b);
+      막힘 = 0; 옮기기(j3.out, `${j3.out}.남이옮김`); fs.writeFileSync(j3.out, 남의답);
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    });
+    try { assert.equal(await 웹.돌리기([j1, j2, j3], { _: [], 파일: [], 덮어쓰기: true, 이름: 'overwrite' }, '보내기'), 0, 찍힘.join('\n')); } finally { 흉내.mock.restore(); }
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.out]), [['보내기', '답2.md']]);
+    assert.deepEqual([j1, j3].map((j) => fs.readFileSync(j.out, 'utf8')), [남의답, 남의답]);
+    assert.doesNotMatch(fs.readFileSync(j2.out, 'utf8'), /옛 답/, '새로 받은 답이 자리에 있다');
+    const 옮긴 = fs.readdirSync(dir).filter((f) => /^답\d\.md\.옛-.+\.md$/.test(f));
+    assert.deepEqual(옮긴.map((f) => /옛 답/.test(fs.readFileSync(path.join(dir, f), 'utf8'))), [true, true], '옛 답은 지우지 않는다');
+  });
+  // 기다리는 사이 다른 실행이 작업1을 agy에 묻기 시작했다(12-25) — 차례를 잡아도 작업1은 보내지 않고 작업2만 보낸다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j1 = 줄작업(dir, 1), j2 = 줄작업(dir, 2);
+    const 물음 = t.mock.method(require('../tools/lib/카본agy보내기.js'), '웹보내기막을까', (out) => out === j1.out && 본.차례().length > 0);
+    try { assert.equal(await 웹.돌리기([j1, j2], { _: [], 파일: [], 이름: 'wait-agy' }, '보내기'), 1, 찍힘.join('\n')); } finally { 물음.mock.restore(); }
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.out]), [['보내기', '답2.md']]);
+    assert.match(찍힘.join('\n'), /안 함 {2}작업1 — 다른 실행이 지금 agy 터미널로 묻고 있다/);
   });
   // 기다리는 사이 다른 실행기가 c 줄로 보냈다(보냄 표시) — a를 잡아도 다시 보내지 않고, c 줄로 다시 서서 보낸 공간에서 읽는다
   await 여러줄시험(async (dir, 찍힘, 본) => {
@@ -3060,24 +3084,101 @@ test('Gemini 오류 — 앞 판이 오류 문구로 써 둔 답 파일은 답이
   assert.deepEqual(fs.readdirSync(d).sort(), ['답_1_aaaaaa.md', '답_2_97c1cb.md', '답_V.md'], '어느 파일도 옮기거나 지우지 않는다(남이 쓰는 중일 수 있다 — GPT 검수 GA1 · GA3)');
 });
 
-test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보고, 오류 · 거절이면 답을 안 쓰고 표시를 기록에 덧붙여 옮긴 뒤 「Gemini오류」 · 탭을 닫는다, 진짜 답은 옛길대로', async () => {
+test('답 자리(12-25 Fable 설계 검토) — 여러 실행이 같은 때에 옮기고 써도 하나만 자리를 갖고, 늦은 답은 저마다 곁에, 옛 답은 옮긴 이름으로 남는다', async () => {
+  const { Worker } = require('node:worker_threads');
+  const dir = 임시(), 판수 = 30, 일꾼수 = 4;
+  const 자리 = (i) => path.join(dir, `답_${i}.md`);
+  for (let i = 0; i < 판수; i += 1) fs.writeFileSync(자리(i), `옛 ${i}`);
+  const 코드 = `const { workerData: w, parentPort } = require('node:worker_threads');
+    const 웹 = require(w.도구), fs = require('node:fs/promises'), 문 = new Int32Array(w.문);
+    let 걸음 = 0;
+    const 모이기 = () => { 걸음 += 1; Atomics.add(문, 0, 1); Atomics.notify(문, 0); for (let n; (n = Atomics.load(문, 0)) < w.일꾼수 * 걸음;) Atomics.wait(문, 0, n, 1000); };
+    (async () => {
+      const 한일 = [];
+      for (const out of w.자리들) { 모이기(); const 표 = 웹.옛답표(out, true); 모이기(); const 옛 = await 웹.옛답치우기(out, 표); 모이기(); 한일.push([await 웹.답쓰기(fs, out, '새 ' + w.번호, 'agy'), 옛]); }
+      parentPort.postMessage(한일);
+    })();`;
+  const 문 = new SharedArrayBuffer(4), 자리들 = Array.from({ length: 판수 }, (_, i) => 자리(i));
+  const 모두 = await Promise.all(Array.from({ length: 일꾼수 }, (_, 번호) => new Promise((됨, 안됨) => {
+    new Worker(코드, { eval: true, workerData: { 도구: require.resolve('../tools/아르곤웹.js'), 자리들, 번호, 일꾼수, 문 } }).once('message', 됨).once('error', 안됨);
+  })));
+  for (let i = 0; i < 판수; i += 1) {
+    const 쓴곳 = 모두.map((x) => x[i][0]), 옮긴곳 = 모두.map((x) => x[i][1]).filter(Boolean);
+    assert.equal(쓴곳.filter((f) => f === 자리(i)).length, 1, `답_${i}: 자리를 가진 실행은 하나`);
+    assert.equal(new Set(쓴곳).size, 일꾼수, '곁 이름은 겹치지 않는다');
+    assert.deepEqual(쓴곳.map((f) => fs.readFileSync(f, 'utf8')), 모두.map((_, 번호) => `새 ${번호}`), '돌려받은 경로마다 제 답이 있다');
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f.startsWith(`답_${i}.md.옛-`)).map((f) => path.join(dir, f)), 옮긴곳, '옮긴 실행은 하나');
+    assert.deepEqual(옮긴곳.map((f) => fs.readFileSync(f, 'utf8')), [`옛 ${i}`]);
+  }
+  assert.equal(fs.readdirSync(dir).length, 판수 * (일꾼수 + 1), '자리에 올린 답의 곁 이름은 남지 않는다');
+});
+
+test('답 자리 — 잠깐 막힌 것은 다시 해서 되고, 끝내 못 올리면 답을 곁에 남긴 채 알리며, 옛 답을 못 옮기면 그만둔다', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (f) => setImmediate(f)); // 쉬는 때를 기다리지 않는다
+  const dir = 임시(), 자리 = (n) => path.join(dir, n);
+  const 막힘 = (바탕, 이름, code, 번) => ({ ...바탕, [이름]: (...a) => { if ((번 -= 1) >= 0) throw Object.assign(new Error(code), { code }); return 바탕[이름](...a); } });
+  assert.equal(await 웹.답쓰기(막힘(fs.promises, 'link', 'EPERM', 3), 자리('가.md'), '새 답', '웹'), 자리('가.md'));
+  assert.equal(fs.readFileSync(자리('가.md'), 'utf8'), '새 답');
+  await assert.rejects(웹.답쓰기(막힘(fs.promises, 'link', 'EPERM', 99), 자리('나.md'), '받은 답', '웹'), (e) => {
+    assert.match(e.message, /올리지 못했다\(EPERM\)/);
+    assert.equal(fs.readFileSync(/받은 답은 (.+)에 있다/.exec(e.message)[1], 'utf8'), '받은 답');
+    return !fs.existsSync(자리('나.md'));
+  });
+  fs.writeFileSync(자리('다.md'), '옛 답');
+  const 다 = 웹.옛답표(자리('다.md'), true);
+  await assert.rejects(웹.옛답치우기(자리('다.md'), 다, 막힘(fs, 'renameSync', 'EBUSY', 99)), /옮기지 못했다\(EBUSY · /);
+  assert.equal(fs.readFileSync(자리('다.md'), 'utf8'), '옛 답', '못 옮기면 그대로 둔다');
+  assert.equal(fs.readFileSync(await 웹.옛답치우기(자리('다.md'), 다, 막힘(fs, 'renameSync', 'EBUSY', 3)), 'utf8'), '옛 답');
+  assert.equal(fs.existsSync(자리('다.md')), false);
+});
+
+test('답 자리 — 시작할 때 본 그 파일만, 잠금을 쥐고 옮긴다: 그 뒤에 온 답은 두고, 제대로 된 답은 --덮어쓰기일 때만 옮긴다(12-25 검수 d · e GA1 · GA2 · GA3)', async (t) => {
+  const dir = 임시(), 자리 = (n) => path.join(dir, n), 읽기 = (f) => fs.readFileSync(f, 'utf8');
+  const 옛것 = (n) => fs.readdirSync(dir).filter((f) => f.startsWith(`${n}.옛-`)).map((f) => 읽기(자리(f)));
+  const 새로옴 = (out, 글) => { fs.renameSync(out, `${out}.남이옮김`); fs.writeFileSync(out, 글); }; // 다른 실행이 옛 답을 옮기고 새 답을 받아 둔 것
+  const 답글 = (몸) => 웹.답파일글('아르곤 답', '2026-12-25 04:00', 'https://gemini.google.com/app/a', '화면01.png', 몸);
+  const 표들 = (n) => [false, true].map((덮어쓰기) => Boolean(웹.옛답표(자리(n), 덮어쓰기)));
+  assert.deepEqual(표들('가.md'), [false, false]);
+  fs.writeFileSync(자리('가.md'), 답글('제대로 된 답'));
+  assert.deepEqual(표들('가.md'), [false, true], '제대로 된 답은 덮어쓰라고 했을 때만 치운다');
+  fs.writeFileSync(자리('오류.md'), 답글('오류가 발생했습니다.\n다시 시도'));
+  assert.deepEqual(표들('오류.md'), [true, true]);
+
+  assert.equal(await 웹.옛답치우기(자리('가.md'), ''), '', '시작할 때 없었으면 지금 있는 것은 새 답이다');
+  const 가 = 웹.옛답표(자리('가.md'), true);
+  새로옴(자리('가.md'), '새 답');
+  assert.equal(await 웹.옛답치우기(자리('가.md'), 가), '');
+  assert.deepEqual([읽기(자리('가.md')), 옛것('가.md')], ['새 답', []]);
+
+  // 다른 실행이 옮기는 중이면 기다리고, 견주는 것은 잠금을 쥔 뒤다 — 기다리는 사이 온 새 답은 그대로 둔다
+  fs.writeFileSync(자리('나.md'), '옛 답');
+  const 나 = 웹.옛답표(자리('나.md'), true), 남 = require('../tools/lib/OS잠금.js').OS잠금(웹.치우기잠금, { 기다림ms: 5000 });
+  assert.ok(!남.busy);
+  t.mock.method(globalThis, 'setTimeout', (f) => { if (남.확인()) { 새로옴(자리('나.md'), '새 답'); 남.풀기(); } return setImmediate(f); });
+  assert.equal(await 웹.옛답치우기(자리('나.md'), 나), '');
+  assert.equal(남.확인(), false, '첫 번에는 잠금에 막혔다');
+  assert.deepEqual([읽기(자리('나.md')), 옛것('나.md')], ['새 답', []]);
+});
+
+test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보고, 오류 · 거절이면 답을 안 쓰고 표시를 기록에 덧붙여 옮긴 뒤 「Gemini오류」 · 탭을 닫는다, 진짜 답은 옛길대로', async (t) => {
   const s = 페이지();
   const 처음 = s.indexOf('const finish = async (text, url) => {');
   const 끝 = s.indexOf('\n};', 처음);
   assert.ok(처음 > 0 && 끝 > 처음);
   const 몸 = s.slice(처음, 끝 + 3);
-  assert.ok(몸.indexOf('Gemini오류답(text)') > 0 && 몸.indexOf('Gemini오류답(text)') < 몸.indexOf('fs.writeFile(out'), '오류 문구는 답 파일을 쓰기 전에 본다');
+  assert.ok(몸.indexOf('Gemini오류답(text)') > 0 && 몸.indexOf('Gemini오류답(text)') < 몸.indexOf('답쓰기(fs, out'), '오류 문구는 답 파일을 쓰기 전에 본다');
   assert.match(몸, /await fs\.unlink\(mark\)\.catch\(\(e\) => \{ if \(e\.code !== "ENOENT"\) throw e; \}\)/, '표시를 못 지우면 삼키지 않고 「없음」으로(Fable 설계 검토 ⑤)');
-  const 판단 = new Function(`${웹.판단머리()}\nreturn { Gemini오류답, 빈답몸, 풀린기록, 답파일글 };`)();
+  const 판단 = new Function(`${웹.판단머리()}\nreturn { Gemini오류답, 빈답몸, 풀린기록, 답파일글, 답쓰기 };`)();
   const AsyncFunction = (async () => {}).constructor;
   const 대화 = 'https://gemini.google.com/u/8/app/772ae5c0aeca19a0';
-  const 돌려 = async (글, { 표시 = true, 앞기록 = null, 지우기실패 = false } = {}) => {
+  const 돌려 = async (글, { 표시 = true, 앞기록 = null, 지우기실패 = false, 올리기실패 = false, 있던답 = null, J = {} } = {}) => {
     const dir = 임시();
     const out = path.join(dir, '답.md');
     const mark = `${out}.보냄.json`;
     const unsentMark = `${out}.안보내짐.json`;
     if (표시) fs.writeFileSync(mark, JSON.stringify({ 시각: '2026-11-13 01:37:00', 공간: 'synk-argon-web-p7', 계정: 8, 계정이름: 'unmet25', 줄: 'gemini-b', 대화: null }));
     if (앞기록) fs.writeFileSync(unsentMark, JSON.stringify(앞기록));
+    if (있던답) fs.writeFileSync(out, 있던답);
     const 기록 = [];
     const 셈 = { 닫음: 0, 찍음: 0, 차례: [] };
     const page = { close: async () => { 셈.닫음 += 1; 셈.차례.push('닫음'); }, screenshot: async () => { 셈.찍음 += 1; 셈.차례.push('찍음'); } };
@@ -3086,13 +3187,15 @@ test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보�
     const 표시읽기 = async () => { try { return { ...JSON.parse(fs.readFileSync(mark, 'utf8')), 파일시각: fs.statSync(mark).mtimeMs }; } catch { return null; } };
     let 오류 = null, 끝페이지 = 'x';
     // 표시 지우기 실패(EPERM)를 흉내 — 없는 표시(ENOENT)는 그대로 지나간다
-    const 파일 = 지우기실패 ? { ...fs.promises, unlink: async (p) => { if (p === mark) { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e; } return fs.promises.unlink(p); } } : fs.promises;
+    const 파일 = 지우기실패 ? { ...fs.promises, unlink: async (p) => { if (p === mark) { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e; } return fs.promises.unlink(p); } }
+      : 올리기실패 ? { ...fs.promises, link: async () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); } } : fs.promises;
     try {
-      await new AsyncFunction('Gemini오류답', '빈답몸', '풀린기록', '답파일글', '표시읽기', 'fs', 'unsentMark', 'mark', 'out', 'files', 'base', 'head', 'now', 'log', 'fail', 'shot', 'page', '글', '주소', '끝', `${몸}\ntry { await finish(글, 주소); } finally { 끝(page); }`)(
-        판단.Gemini오류답, 판단.빈답몸, 판단.풀린기록, 판단.답파일글, 표시읽기, 파일, unsentMark, mark, out, ['C:/x/화면05.png'], (f) => f.split(/[\\/]/).pop(), '아르곤 답', () => '2026-11-13 01:49:48', (o) => 기록.push(o), fail, path.join(dir, 'shot.png'), page, 글, 대화, (p) => { 끝페이지 = p; });
+      await new AsyncFunction('Gemini오류답', '빈답몸', '풀린기록', '답파일글', '답쓰기', '표시읽기', 'fs', 'unsentMark', 'mark', 'out', 'files', 'base', 'head', 'now', 'log', 'fail', 'shot', 'page', 'J', '글', '주소', '끝', `${몸}\ntry { await finish(글, 주소); } finally { 끝(page); }`)(
+        판단.Gemini오류답, 판단.빈답몸, 판단.풀린기록, 판단.답파일글, 판단.답쓰기, 표시읽기, 파일, unsentMark, mark, out, ['C:/x/화면05.png'], (f) => f.split(/[\\/]/).pop(), '아르곤 답', () => '2026-11-13 01:49:48', (o) => 기록.push(o), fail, path.join(dir, 'shot.png'), page, J, 글, 대화, (p) => { 끝페이지 = p; });
     } catch (e) { 오류 = e; }
     const 옮김 = fs.existsSync(unsentMark) ? JSON.parse(fs.readFileSync(unsentMark, 'utf8')) : null;
-    return { 오류, 기록, 셈, 답: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null, 표시: fs.existsSync(mark), 옮김, 끝페이지, page };
+    const 읽어 = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
+    return { 오류, 기록, 셈, 답: 읽어(out), 곁답: fs.readdirSync(dir).filter((f) => f.startsWith('답.md.웹-')).map((f) => 읽어(path.join(dir, f))).join('|') || null, 표시: fs.existsSync(mark), 옮김, 끝페이지, page };
   };
   const 오류판 = await 돌려('Gemini의 응답\n오류가 발생했습니다.\n다시 시도');
   assert.equal(오류판.오류 && 오류판.오류.kind, 'Gemini오류');
@@ -3115,6 +3218,21 @@ test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보�
   assert.equal(진짜판.오류, null);
   assert.match(진짜판.답, /^# 아르곤 답 — 2026-11-13 01:49:48\n\n대화: https:\/\/gemini\.google\.com\/u\/8\/app\/772ae5c0aeca19a0\n올린 것: 화면05\.png\n\nGemini의 응답/);
   assert.deepEqual([진짜판.표시, 진짜판.옮김, 진짜판.기록.map((x) => x.step), 진짜판.셈.닫음], [false, null, ['done'], 1]);
+  assert.equal(진짜판.곁답, null, '자리에 올린 뒤 곁 이름은 남지 않는다');
+  // 다른 실행(agy 터미널)이 먼저 쓴 답은 덮지 않고 웹 답을 곁에 둔다(12-25)
+  const 먼저온판 = await 돌려('Gemini의 응답\n\n{"웹":1}', { 있던답: '먼저 온 답' });
+  assert.deepEqual([먼저온판.오류, 먼저온판.답, 먼저온판.표시], [null, '먼저 온 답', false]);
+  assert.match(먼저온판.곁답, /\{"웹":1\}/);
+  const 받은줄 = 웹.결과가르기(먼저온판.기록.map((x) => JSON.stringify(x)).join('\n'), false);
+  assert.ok(받은줄.결과 === '받음' && /답\.md\.웹-[^\\/]+\.md$/.test(받은줄.곁), '보고가 곁 파일을 알려 준다');
+  // 자리에 못 올리면 답은 곁에 남고, 보냄 표시를 둔 채 「보냄」으로 끝나 다음 「읽기」가 같은 대화를 다시 쓴다(다시 보내지 않는다)
+  const 쉼 = t.mock.method(globalThis, 'setTimeout', (f) => setImmediate(f));
+  const 못올림 = await 돌려('Gemini의 응답\n\n{"웹":1}', { 올리기실패: true });
+  쉼.mock.restore();
+  assert.deepEqual([못올림.오류 && 못올림.오류.kind, 못올림.답, 못올림.표시], ['실패', null, true]);
+  assert.match(못올림.곁답, /\{"웹":1\}/);
+  const 못올린줄 = 웹.결과가르기(못올림.기록.map((x) => JSON.stringify(x)).join('\n'), true);
+  assert.ok(못올린줄.결과 === '보냄' && /올리지 못했다\(EPERM\).+답\.md\.웹-/.test(못올린줄.까닭), JSON.stringify(못올린줄));
   const 표시없음 = await 돌려('Gemini의 응답\n오류가 발생했습니다.\n다시 시도', { 표시: false });
   assert.equal(표시없음.오류 && 표시없음.오류.kind, 'Gemini오류', '표시가 없던 읽기(ENOENT)는 그대로 「Gemini오류」');
   const 못지움 = await 돌려('Gemini의 응답\n오류가 발생했습니다.\n다시 시도', { 지우기실패: true });
@@ -3258,17 +3376,18 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'gemini-error-old' }, '보내기'), 0, 찍힘.join('\n'));
     assert.deepEqual(본.ego().map((x) => x.mode), ['보내기'], '건너뛰지 않고 보낸다');
     assert.match(fs.readFileSync(j.out, 'utf8'), /답답답/, '새로 받은 답을 그 자리에 쓴다');
-    assert.deepEqual(fs.readdirSync(dir).filter((f) => /오류답/.test(f)), [], '옛 오류 답을 옆 이름으로 옮기지 않는다');
+    assert.equal(fs.readdirSync(dir).filter((f) => f.startsWith('답1.md.옛-')).length, 1, '옛 오류 답은 지우지 않고 옮겨 둔다(12-25)');
     assert.match(찍힘.join('\n'), /작업1: 답 파일에 답이 없다\(「오류가 발생했습니다\.」\) — 답이 없는 것으로 보고 다시 한다/);
   });
   await 여러줄시험(async (dir, 찍힘, 본) => {
-    // 다시 보낸 것도 오류면 옛 오류 답 파일은 그대로 남는다(페이지 스크립트가 답을 안 쓴다) — 지우지 않는다
+    // 다시 보낸 것도 오류면 답 자리는 비고(페이지 스크립트가 답을 안 쓴다), 옛 오류 답은 옮긴 이름으로 남는다(12-25)
     const j = 줄작업(dir, 1);
     const 옛글 = '# 아르곤 답 — 2026-11-13 01:49:48\n\n대화: https://gemini.google.com/u/8/app/772ae5c0aeca19a0\n\nGemini의 응답\n오류가 발생했습니다.\n다시 시도\n';
     fs.writeFileSync(j.out, 옛글);
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'gemini-error-old-again' }, '보내기'), 1, 찍힘.join('\n'));
     assert.deepEqual(본.ego().map((x) => x.mode), ['보내기', '보내기']);
-    assert.equal(fs.readFileSync(j.out, 'utf8'), 옛글);
+    const 옮긴 = fs.readdirSync(dir).filter((f) => f.startsWith('답1.md.옛-'));
+    assert.deepEqual([fs.existsSync(j.out), 옮긴.map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))], [false, [옛글]]);
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
 });
 

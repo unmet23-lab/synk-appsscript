@@ -178,9 +178,29 @@ for (const [이름, 옵션, 메시지] of [
   if (옵션.복사변조) assert.equal(f.calls.length, 0, 'snapshot 변조는 clasp 호출 전에 차단한다');
 });
 
+test('Apps Script: 깨 본 기록이 없어도 나가고, 확인된 흠을 고치지 않은 파일이 그대로 나가려 하면 원격 호출 전에 멈춘다', async t => {
+  const f = await 시나리오(t);
+  const 집 = path.join(path.dirname(f.root), '깨보기');
+  const 앞 = process.env.SYNK_REVIEW_HOME;
+  process.env.SYNK_REVIEW_HOME = 집;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_REVIEW_HOME; else process.env.SYNK_REVIEW_HOME = 앞; });
+  const 입력 = { ...f.args, 검수: undefined };
+  const 지금 = new Date().toISOString();
+  const 기록 = (끝) => { fs.mkdirSync(path.join(집, 'gas-order'), { recursive: true }); fs.writeFileSync(path.join(집, 'gas-order', '기록.json'), JSON.stringify({ 이름: 'gas-order', 만든때: 지금, 파일들: ['Code.js'],
+    회차: [{ 때: 지금, 끝, 눈들: [] }], 지적: [{ 번호: 1, 제목: '주문이 두 번 들어간다', 곳: 'Code.js:1', 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' }] })); };
+  기록(f.git(['rev-parse', 'HEAD']).trim());
+  await assert.rejects(f.도구.검수반영(입력), /주문이 두 번 들어간다[\s\S]*검수\.mjs 깨보기 gas-order/);
+  assert.equal(f.calls.length, 0);
+  // 그 뒤 파일을 고쳤으면 막지 않는다. 깨보기를 다시 쳤는지까지 배포 도구가 따지지는 않는다
+  고친뒤(f);
+  const r = await f.도구.검수반영({ ...입력, 검수없이: '글자만 고침' });
+  assert.equal(r.통과, true);
+  assert.equal(r.검수줄, '깨보기 gas-order 닫지 않고 나감. 글자만 고침', '닫지 않은 검수가 있으면 그 이름을 커밋 글에 남긴다');
+});
+
 test('Apps Script: ID 누락·후보 변경·rootDir 탈출은 원격 호출 전에 차단한다', async t => {
   const f = await 시나리오(t);
-  await assert.rejects(f.도구.검수반영({ ...f.args, 검수: null }), /--검수/);
+  await assert.rejects(f.도구.검수반영({ ...f.args, deployment: undefined }), /--deployment/);
   fs.writeFileSync(path.join(f.root, 'Code.js'), '검수 뒤 바뀜\n');
   await assert.rejects(f.도구.검수반영(f.args), /후보와 현재/);
   fs.writeFileSync(path.join(f.root, '.clasp.json'), '{"scriptId":"fixture-script","rootDir":".."}');

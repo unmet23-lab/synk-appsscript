@@ -390,6 +390,7 @@ test('host: 없는 일은 unavailable, 던져도 화면이 선다. 앞면 다리
  const h=wrapHost({state(){throw Error();},open(){throw Error();}});
  assert.equal((await h.state()).facts.readState,'unreadable');assert.deepEqual(await h.open({}),{error:true});assert.deepEqual(await h.saveGoal({}),{unavailable:true});
  for(const name of HOST_METHODS)assert.equal(typeof h[name],'function');
+ h.fail();wrapHost({fail(){throw Error();}}).fail();let told=0;wrapHost({fail(){told++;}}).fail();assert.equal(told,1,'시작하다 깨지면 앱에 알린다');
  const s=normalizeState({lang:'fr',dream:'x',facts:[],settings:{peopleEnabled:false}});assert.equal(s.lang,'ko');assert.equal(s.dream,'idol');assert.equal(s.settings.peopleEnabled,false);
  const opened=[],f=wrapHost(adaptFrontHost({ready(api){api.show({lang:'mn',dream:'actor',student:{name:'투안',call:'누나'},plan:{token:'t1',title:'첫 인사'}});},open(t){opened.push(t);},openTab(t){opened.push(t);}}));
  const fs=await f.state();assert.equal(fs.lang,'mn');assert.equal(fs.student.call,'누나');

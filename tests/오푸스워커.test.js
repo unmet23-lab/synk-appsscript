@@ -761,6 +761,12 @@ test('r2 · 사용량점검은 종량제 · 미확인 · 한도 · --100포함�
   assert.equal(사용량점검(응({})).종류, '확인실패');
   assert.equal(사용량점검(응({ extra_usage: { is_enabled: null } }), { 소진포함: true }).종류, '확인실패');
   assert.equal(사용량점검({ response: { subtype: 'success', response: { rate_limits_available: false } } }).종류, '확인실패');
+  // 여러 세션이 함께 물어 조회가 거절되면 rate_limits가 통째로 비어 온다. 최근에 크레딧이 꺼진 것을 확인한 계정만 그대로 쓴다.
+  const 하루 = 864e5, now = Date.parse('2026-12-25T00:00:00Z'), 빔 = 응(null);
+  assert.equal(사용량점검(빔, { now }).종류, '확인실패');
+  assert.equal(사용량점검(빔, { now, 꺼짐확인: now - 하루 }), null);
+  assert.equal(사용량점검(빔, { now, 꺼짐확인: now - 8 * 하루 }).종류, '확인실패');
+  assert.equal(사용량점검(응({ extra_usage: { is_enabled: true } }), { now, 꺼짐확인: now - 하루 }).종류, '종량제', '방금 켜진 것이 보이면 옛 확인을 믿지 않는다');
 });
 
 test('중복열쇠 · 끝코드는 조직을 알 때만 빼고, 확인하지 못한 계정이 있으면 3을 내지 않는다', () => {

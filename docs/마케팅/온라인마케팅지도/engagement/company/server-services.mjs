@@ -379,7 +379,7 @@ export function createCompanyServices(runtime, channels, features) {
   const socialFollowups=createSocialFollowups({store,clock,origin,tasks:{options:user=>messenger.taskOptionsForCompanyUser(user.id),create:(user,input)=>messenger.createTaskForCompanyUser(user.id,input),get:(user,input)=>messenger.taskForCompanyUser(user.id,input),find:(user,input)=>messenger.findTaskForCompanyUser(user.id,input)}});
   async function prepareSocialPost(user,row,{authorize=()=>user,signal}={}){
     if(signal?.aborted)throw httpError('요청이 중단됐습니다.',409);
-    const normalized=socialMarketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>v.media||[])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
+    const normalized=socialMarketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>[...(v.media||[]),...(v.cover?[v.cover]:[])])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
     if(assetIds.length)await socialMarketing.prepareMedia(authorize(),assetIds,{authorize,signal});
     if(signal?.aborted)throw httpError('요청이 중단됐습니다.',409);
     return socialMarketing.validatePostInput(authorize(),normalized);

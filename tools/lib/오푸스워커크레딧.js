@@ -43,7 +43,7 @@ const 전달상한 = 후보 => (typeof 후보?.전달상한USD === 'number' && N
 const 확인주소 = 'https://api.anthropic.com/v1/messages';
 const 확인본문 = Object.freeze({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: '.' }] });
 const 크레딧모드들 = new Set(['auto', 'only', 'fallback', 'off']);
-const 제어대기ms = 20000;
+const 제어대기ms = 60000;
 // fable · FABLE · fable[1m] · fable-… · claude-fable-5-2 같은 별칭을 모두 Fable로 본다(사전 인자 검사에서 막는다).
 const 페이블인가 = model => { const s = String(model || '').trim(); return /^(?:claude-fable-|fable(?:$|\[|:|-))/i.test(s); };
 // 키 목록 항목 이름에 키 원문이 들어간 꼴 — 후보에서 빼고 어디에도 그대로 내지 않는다.

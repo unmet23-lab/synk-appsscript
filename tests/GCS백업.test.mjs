@@ -40,6 +40,7 @@ function 가짜GCS({ 버킷 = 안전버킷(), iam = { bindings: [{ role: 'roles/
     async 버킷읽기() { return 버킷; },
     async iam읽기() { return iam; },
     async 목록() { return 원격; },
+    async 목록객체() { return 원격; },
     async 올리기(파일, 객체, 크기, m) {
       올린것.push(객체);
       const 실제 = md5(파일);
@@ -166,6 +167,45 @@ test('백업실행: 새것만 올리고, 같은 md5는 건너뛰고, 영수증�
   // 두 번째 회차는 전송 0
   const r2 = await G.백업실행({ gcs, 원본들: [{ 경로: 뿌리, 이름표: 'SYNK_복원' }], 영수증경로 });
   assert.equal(r2.uploaded, 0); assert.equal(r2.skipped, 2); assert.equal(gcs.올린것.length, 1);
+});
+
+test('백업실행: 회차 도중 임시 자리에서 치워진 조각은 같은 바이트의 G: 사본을 읽어 올리고, 사본이 없으면 실패로 센다', async () => {
+  // 12-25 04:51 열쇠 조각이 두 드라이브에 올라간 것이 확인돼 임시 자리에서 치워지자, G:에 같은 조각이 있는데도 회차가 실패로 적혔다.
+  const 뿌리 = path.join(임시, '치워짐'), D = path.join(뿌리, 'D'), Gd = path.join(뿌리, 'G');
+  const 원본들 = [{ 경로: D, 이름표: 'SYNK_복원' }, { 경로: Gd, 이름표: 'SYNK_복원' }];
+  const 조각 = async (이름, 사본 = true) => {
+    const p = await 암호문(path.join(D, '열쇠', 이름));
+    if (사본) { fs.mkdirSync(path.join(Gd, '열쇠'), { recursive: true }); fs.copyFileSync(p, path.join(Gd, '열쇠', 이름)); }
+    return p;
+  };
+  const 회차 = async (gcs, 이름) => G.백업실행({ gcs, 원본들, 영수증경로: path.join(뿌리, 이름, 'latest.json') });
+
+  // 목록을 만든 뒤, 읽기 전에 치워진다(목록은 한 번에 만들어지고 첫 md5를 기다리는 사이에 지운다)
+  await 조각('a.tar.zst.enc');
+  const b = await 조각('b.tar.zst.enc'), b값 = md5(b);
+  const 읽기전 = 가짜GCS(), 목록 = 읽기전.목록;
+  읽기전.목록 = async () => { setImmediate(() => fs.rmSync(b)); return 목록(); };
+  const r1 = await 회차(읽기전, '영수증1');
+  assert.equal(fs.existsSync(b), false);
+  assert.deepEqual([r1.ok, r1.uploaded, r1.failed, r1.duplicates, r1.errors], [true, 2, 0, 2, []]);
+  assert.equal((await 읽기전.목록객체()).get('pc-vault/SYNK_복원/열쇠/b.tar.zst.enc').md5Hash, b값);
+
+  // 읽은 뒤, 올리기 전에 치워진다
+  await 조각('c.tar.zst.enc');
+  const d = await 조각('d.tar.zst.enc');
+  const 올리기전 = 가짜GCS({ 원격: await 읽기전.목록객체() }), 올리기 = 올리기전.올리기;
+  올리기전.올리기 = async (...인자) => { const 답 = await 올리기.apply(올리기전, 인자); fs.rmSync(d, { force: true }); return 답; };
+  const r2 = await 회차(올리기전, '영수증2');
+  assert.deepEqual([r2.ok, r2.uploaded, r2.skipped, r2.failed], [true, 2, 2, 0]);
+
+  // 다른 자리에 사본이 없으면 전처럼 실패로 남긴다(조용히 빠뜨리지 않는다)
+  await 조각('e.tar.zst.enc');
+  const f = await 조각('f.tar.zst.enc', false);
+  const 홀로 = 가짜GCS({ 원격: await 읽기전.목록객체() }), 홀로목록 = 홀로.목록;
+  홀로.목록 = async () => { setImmediate(() => fs.rmSync(f)); return 홀로목록(); };
+  const r3 = await 회차(홀로, '영수증3');
+  assert.deepEqual([r3.ok, r3.uploaded, r3.failed], [false, 1, 1]);
+  assert.match(r3.errors[0], /ENOENT/);
 });
 
 test('백업실행: GCS md5가 다르면 실패로 센다', async () => {

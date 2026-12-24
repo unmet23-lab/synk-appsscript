@@ -22,13 +22,14 @@ function kakao(text,owner){
     if(title){date=title.slice(1);continue;}
     if(/^\d{4}년 \d{1,2}월 \d{1,2}일 (?:오전|오후) \d{1,2}:\d{2}$/.test(line))continue;
     const pc=/^\[([^\]]{1,80})\] \[(오전|오후) (\d{1,2}):(\d{2})\] (.+)$/.exec(line);
-    const mobile=/^(\d{4})년 (\d{1,2})월 (\d{1,2})일 (오전|오후) (\d{1,2}):(\d{2}), (.{1,80}?) : (.+)$/.exec(line);
+    // 아이폰은 「2026. 12. 24. 오후 2:11,」처럼 날짜를 점으로 적는다
+    const mobile=/^(\d{4})(?:년|\.) (\d{1,2})(?:월|\.) (\d{1,2})(?:일|\.) (오전|오후) (\d{1,2}):(\d{2}), (.{1,80}?) : (.+)$/.exec(line);
     if(pc&&date)rows.push({by:pc[1],at:stamp(...date,...pc.slice(2,5)),body:pc[5]});
     else if(mobile)rows.push({by:mobile[7],at:stamp(...mobile.slice(1,7)),body:mobile[8]});
     else if(!rows.length&&/^(.{1,80})님과 카카오톡 대화$/.test(line)){
       check(!peer);peer=line.slice(0,-'님과 카카오톡 대화'.length).trim();check(peer);
     }else if(!rows.length&&/^(?:저장한 날짜|저장 일시)\s*:/.test(line))continue;
-    else if(rows.length&&!/^\[[^\]]+\]\s*\[|^\d{4}년\s*\d+월\s*\d+일\s*(?:오전|오후)?\s*\d+:\d{2},|님이 (?:들어|나갔|초대)|메시지.*삭제/.test(line)){
+    else if(rows.length&&!/^\[[^\]]+\]\s*\[|^\d{4}(?:년|\.)\s*\d+(?:월|\.)\s*\d+(?:일|\.)\s*(?:오전|오후)?\s*\d+:\d{2},|님이 (?:들어|나갔|초대)|메시지.*삭제/.test(line)){
       check(rows.at(-1).body.length+line.length<4000);
       rows.at(-1).body+='\n'+line;
     }else check(false);

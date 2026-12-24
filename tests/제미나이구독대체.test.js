@@ -119,4 +119,7 @@ test('12-18 구독스튜디오먼저 — 몫 대체 부름에 스튜디오먼저
   await 호출.제미나이(null, model, '합성 입력', { 구독대체: true, 구독호출: 구독.fn, 환경: 깨끗한환경, 재시도지연: [0, 0] });
   assert.deepEqual(구독.받은.map((x) => x.스튜디오먼저), [true, undefined]);
   assert.equal('스튜디오먼저' in 구독.받은[1], false, '예전 부름 꼴은 그대로');
+  // 12-24 구독검수 — 검수라고 준 몫 대체 부름은 검수 표시를 실어 2027-01-03까지 바로 agy로 가게 한다
+  await 호출.제미나이(null, model, '합성 입력', { 구독대체: true, 구독스튜디오먼저: true, 구독검수: true, 구독호출: 구독.fn, 환경: 깨끗한환경, 재시도지연: [0, 0] });
+  assert.deepEqual(구독.받은.map((x) => x.검수), [undefined, undefined, true]);
 });

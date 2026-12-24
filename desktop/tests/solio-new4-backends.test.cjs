@@ -44,7 +44,7 @@ const leftovers = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => n
 test('prefs: defaults, update, tutorial, feature tutorials and reset are saved per member under a hashed file', async () => {
   const userData = temp(), a = auth(); let changes = 0;
   const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 1000, onChanged: () => { changes++; }});
-  assert.deepEqual(plain(await prefs.snapshot()), {ok: true, preferences: {reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: null, featureTutorialsSeen: [], customMenu: null, updatedAt: null}});
+  assert.deepEqual(plain(await prefs.snapshot()), {ok: true, preferences: {reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: null, featureTutorialsSeen: [], customMenu: null, room: 'oak', wear: 'oak', rooms: [{id: 'oak', name: '참나무 사무실', owned: true, price: null}, {id: 'walnut', name: '호두나무 서재', owned: true, price: null}], updatedAt: null}});
   assert.deepEqual(await prefs.update({reportStyle: 'loud'}), {ok: false, code: 'VALUE'});
   assert.deepEqual(await prefs.update({permissionMode: 'confirm', other: 1}), {ok: false, code: 'VALUE'});
   assert.deepEqual(await prefs.update({synk_user_id: OTHER.synk_user_id}), {ok: false, code: 'VALUE'}, 'the member never comes from the screen');

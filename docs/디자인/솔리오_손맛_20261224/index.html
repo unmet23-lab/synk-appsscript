@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔리오 편지 건네기</title>
+<link rel="preload" href="글꼴/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="손맛.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><i class="orb" aria-hidden="true"></i><span>SOLIO</span></div>
+  <span class="tab">오늘</span>
+  <div class="tools">
+    <div class="seg" role="radiogroup" aria-label="견줘 볼 화면" id="seg">
+      <i class="pill" aria-hidden="true"></i>
+      <button type="button" role="radio" aria-checked="true" data-look="new">새 손맛</button>
+      <button type="button" role="radio" aria-checked="false" data-look="old" tabindex="-1">지금 판</button>
+    </div>
+    <button type="button" class="snd" id="snd" aria-pressed="true" aria-label="소리">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.6v4.8h3.3L11.6 18V6L7.3 9.6z"/><path class="on" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="off" d="M15.4 9.8l4.4 4.4M19.8 9.8l-4.4 4.4"/></svg>
+    </button>
+  </div>
+</header>
+<main class="stage" id="stage">
+  <canvas id="room" aria-hidden="true"></canvas>
+  <div class="shade" aria-hidden="true"></div>
+  <p class="date" id="date"></p>
+  <button type="button" class="back" id="back" hidden aria-label="방금 부친 답장을 우편함에서 도로 꺼내기"><span aria-hidden="true">도로 꺼내기</span></button>
+  <div class="bubble" id="bubble" aria-hidden="true"><span></span></div>
+  <section class="deck" id="deck" aria-label="몽글이 쓴 답장"></section>
+  <canvas id="paper" aria-hidden="true"></canvas>
+  <p class="vh" id="live" role="status"></p>
+</main>
+<iframe id="old" title="지금 솔리오" hidden></iframe>
+<script type="module" src="js/main.mjs"></script>
+</body>
+</html>

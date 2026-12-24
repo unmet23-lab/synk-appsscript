@@ -542,3 +542,56 @@ test('nameRequestPost optional boolean persists cleanly, flows to jobView conten
     assert.throws(()=>f.service.savePost(f.users.writer,{revision:flipped.revision,nameRequestPost:bad},named.id),{status:400},'update: '+JSON.stringify(bad));
   }
 });
+
+// 릴스 표지 그림(2026-12-25): 승인 지문이 판 전체를 먹으므로, 표지가 없는 판의 모양은 한 글자도 달라지면 안 된다.
+const reelPost=(extra={})=>({variants:[{channelId:'ig',text:'릴스 문구',format:'reel',media:[{id:'film',assetId:'film',url:'/api/social/media/film',type:'video',mimeType:'video/mp4',sha256:'a'.repeat(64)}],...extra}]});
+const coverRef={assetId:'cover',id:'cover',url:'/api/social/media/cover',type:'image',mimeType:'image/jpeg',sha256:'b'.repeat(64),width:1080,height:1920,byteSize:300000};
+
+test('표지 그림은 보낸 판에만 남고, 없는 판의 저장 모양과 승인은 예전 그대로다',async t=>{
+  const f=await fixture(t),plain=f.approve(f.create(reelPost()));
+  assert.deepEqual(Object.keys(plain.variants[0]),['channelId','title','text','format','publicationFormat','media','options','dm','copyVariants']);
+  assert.equal(f.create(reelPost({cover:null})).variants[0].cover,undefined,'빈 값은 없는 것과 같다');
+  const kept=f.service.savePost(f.users.writer,{revision:plain.revision,variants:plain.variants},plain.id).post;assert.equal(kept.approval.hash,plain.approval.hash);assert.equal(kept.contentVersion,plain.contentVersion);
+  const post=f.approve(f.create(reelPost({cover:coverRef})));assert.equal(post.variants[0].cover.sha256,coverRef.sha256);assert.deepEqual(post.variants[0].media.map(m=>m.id),['film'],'표지는 첨부 수에 들지 않는다');
+  f.schedule(post);await f.service.tick();assert.deepEqual(f.sends[0].variant.cover,post.variants[0].cover);
+  const {cover:_,...without}=post.variants[0],edited=f.service.savePost(f.users.writer,{revision:f.service.get(f.users.writer,post.id).post.revision,variants:[without]},post.id).post;
+  assert.equal(edited.approval,null,'표지를 빼는 것도 승인 내용이 바뀌는 일이다');assert.equal(edited.contentVersion,post.contentVersion+1);
+});
+
+test('표지 그림은 올려 둔 사진 한 장만 받고, 함께 보내지 못하는 연결이면 미리 알린다',async t=>{
+  const f=await fixture(t);
+  for(const cover of ['cover.jpg',[coverRef],{},{url:'https://example.com/cover.jpg'},{...coverRef,assetId:''},{...coverRef,type:'video'},{...coverRef,type:undefined,mimeType:'video/mp4'}])assert.throws(()=>f.create(reelPost({cover})),{status:400},JSON.stringify(cover));
+  assert.ok(f.create(reelPost({cover:coverRef})).validation.warnings.some(w=>/표지 그림을 함께 보내지 못해요/.test(w)));
+  const ready=await fixture(t,{capability:()=>({mode:'automatic',canPublish:true,formats:['reel'],coverMediaTypes:['image/jpeg']})});
+  assert.deepEqual(ready.create(reelPost({cover:coverRef})).validation.warnings,[]);
+});
+
+test('표지를 빼고 나간 게시물은 작업에 남고, 표지까지 나간 게시물에는 아무 말도 붙지 않는다',async t=>{
+  for(const dropped of [true,false]){
+    const f=await fixture(t,{publish:async()=>({status:'published',url:'https://www.instagram.com/p/ABCDE/',publishedAt:'2026-10-13T00:00:00.000Z',...(dropped?{coverDropped:true}:{})})});
+    const [job]=f.schedule(f.approve(f.create(reelPost({cover:coverRef}))));await f.service.tick();const saved=f.store.get('socialPublishJobs',job.id);
+    assert.equal(saved.status,'published');assert.equal(saved.coverDropped,dropped?true:undefined);assert.equal(saved.message,dropped?'Instagram이 표지 그림을 받지 않아 영상 속 장면이 표지로 나갔어요.':null);
+  }
+});
+
+test('표지를 뺀 사실은 결과를 기다리는 동안에도 남고, 게시되지 않고 끝나면 지워져 다음 시도에 옮지 않는다',async t=>{
+  let answer={status:'processing',coverDropped:true};
+  const f=await fixture(t,{publish:async()=>answer,status:async()=>{if(!answer)throw Error('lost');return answer;}}),saved=id=>f.store.get('socialPublishJobs',id),act=(id,input)=>f.service.jobAction(f.users.manager,id,input);
+  const run=async()=>{answer={status:'processing',coverDropped:true};const [job]=f.schedule(f.approve(f.create(reelPost({cover:coverRef}))));await f.service.tick();assert.deepEqual([saved(job.id).status,saved(job.id).coverDropped],['processing',true]);return job.id;};
+  const lost=await run();answer=null;await act(lost,{action:'reconcile'});assert.deepEqual([saved(lost).status,saved(lost).coverDropped],['unknown',true]);
+  await act(lost,{action:'manual_complete',publicationUrl:'https://www.instagram.com/p/ABCDE/',publishedAt:'2026-10-13T00:00:00.000Z'});
+  assert.equal(saved(lost).coverDropped,true);assert.match(saved(lost).message,/영상 속 장면이 표지로 나갔어요/);
+  const failed=await run();answer={status:'failed',definitive:true,retryable:true,coverDropped:true};await act(failed,{action:'reconcile'});
+  assert.equal(saved(failed).status,'failed');assert.equal(Object.hasOwn(saved(failed),'coverDropped'),false);
+});
+
+test('SNS 앱에서 마무리하는 예약은 승인한 표지 그림도 파일로 내준다',async t=>{
+  const f=await fixture(t),post=f.approve(f.create(reelPost({cover:coverRef,options:{notifyOnly:true}}))),[job]=f.schedule(post),{media}=f.service.get(f.users.manager,post.id).jobs[0].handoff;
+  assert.deepEqual(media.map(m=>[m.id,m.role]),[['film',undefined],['cover','cover']]);assert.deepEqual(Object.keys(media[0]),['id','assetId','url','type','mimeType','sha256']);
+  const actor=f.store.get('users',f.users.manager.id),bytes=Buffer.concat([Buffer.from([255,216,255,224]),Buffer.from('cover-file')]),sha256=createHash('sha256').update(bytes).digest('hex'),id=randomUUID(),diskName=id+'.jpg';
+  await mkdir(join(f.directory,'studio-media'),{recursive:true});await writeFile(join(f.directory,'studio-media',diskName),bytes);
+  f.store.put('socialMedia','cover',{id:'cover',ownerId:f.users.writer.id,teamId:'a',diskName,fileName:'표지.jpg',mimeType:'image/jpeg',byteSize:bytes.length,sha256});
+  const live=f.store.get('socialPublishJobs',job.id);live.snapshot.variant.cover={...live.snapshot.variant.cover,sha256};live.snapshot.variant.media=[];live.snapshot.post.variants[0]=live.snapshot.variant;f.store.put('socialPublishJobs',job.id,live);
+  const marketing=createSocialMarketingService({store:f.store}),context=f.service.handoff(actor,job.id),file=await marketing.downloadHandoff(actor,context.variant.cover,context);
+  assert.deepEqual(file.bytes,bytes);await assert.rejects(marketing.downloadHandoff(actor,{...context.variant.cover,sha256:'c'.repeat(64)},context),{status:409});
+});
