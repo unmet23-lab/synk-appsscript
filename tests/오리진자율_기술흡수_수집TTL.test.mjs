@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadWatch } from './_부하판정.cjs';
@@ -448,6 +448,9 @@ test('B7 클로드예약 L0 관문 — 완결이면 워크트리 · 워커 없�
     const main = path.join(dir, 'main');
     fs.mkdirSync(main, { recursive: true });
     const wtRoot = path.join(dir, 'wt');
+    // 상태 폴더 보호(Windows PowerShell)는 제품에서 30초 한도로 끊긴다. 12-24에 GitHub 러너가 40초쯤 통째로 멈춘 사이 이 시험이 거기 걸려 깨졌다.
+    // 여기서 보는 것은 L0 관문이라, 같은 보호를 넉넉한 한도로 먼저 해 둔다. 회차는 이미 보호한 폴더에서 PowerShell을 다시 부르지 않는다.
+    공통.ensurePrivateDir(stateDir, { spawnSyncImpl: (cmd, args, o) => spawnSync(cmd, args, { ...o, timeout: 100_000 }) });
     const r = await 예약.runScheduledTask({ id: 'synk-daily-threads', stateDir, appTasksDir: path.join(dir, 'app'), repoRoot: code, mainRepo: main, wtRoot, notifyImpl: async () => ({ ok: true }), slotWaitMs: 200, slotPollMs: 20 });
     assert.equal(r.status, 'l0_completed');
     assert.equal(r.exitCode, 0);
