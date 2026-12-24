@@ -285,6 +285,10 @@ test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 낱말
   assert.deepEqual([work('가게 업무', 'sub:work').run, work('새 견적', 'work:new').run, work('가격표', 'work:prices').run, work('손님', 'work:people').run],
     [{ kind: 'room', key: 'work' }, { kind: 'work', target: { tab: 'orders', id: 'new' } }, { kind: 'work', target: { tab: 'data', id: 'prices' } }, { kind: 'work', target: { tab: 'data', id: 'people' } }]);
   assert.equal(buildCommandPalette({ ...base, workOn: true, place: { place: 'setup', room: 'work' } }).items.find(i => i.id === 'sub:work').hint, '지금 여기');
+  // 장부도 그 다리가 있는 PC에서만 가게 일에 선다
+  assert.equal(buildCommandPalette({ ...base, query: '장부' }).items.some(i => i.id === 'sub:ledger'), false);
+  for (const word of ['장부', '부가세', '세금', '홈택스']) assert.equal(first(word, { workOn: true, revenueOn: true, ledgerOn: true }), 'sub:ledger', word);
+  assert.equal(first('매출 관리', { workOn: true, revenueOn: true, ledgerOn: true }), 'revenue');
   const none = buildCommandPalette({ query: '아무것도없음', ...base });
   assert.equal(none.empty, true);
 });

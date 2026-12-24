@@ -53,13 +53,16 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    queueDone(key, on) → { saved }: 일감 기록의 done을 적거나 지운다
    finished({ item, owner, how }): 사람이 줄 하나를 끝냈다(넘기기와 나중에 하기는 아니다). 본체가 끝냈을 때의 소리와 표정을 낸다. 문의 묶음이면 owner가 그 문의이고, how는 누른 단추가 실제로 한 일이다(howOf)
    passed(): 넘겼거나 나중으로 미뤘다. undone({ item, owner }): 방금 끝낸 것을 되돌렸다
-   shown(id): 사람이 누르지 않았는데 그 줄을 골랐다(웹에서 넘어온 값을 적었다). 한 장씩 보기도 그 카드를 내민다
+   shown(id): 사람이 누르지 않았는데 그 줄을 골랐다(웹에서 넘어온 값을 적었다, 장부의 줄이 이어서 할 줄로 넘어갔다, 창에 파일을 놓았다). 한 장씩 보기도 그 카드를 내민다
    fix({ key, id, step }, tell) → 불리언: 점검 줄과 처음 설정의 그 자리 단추(todayFixAct). 잘 끝나면 화면을 다시 그린 뒤 tell(결과 한 줄)을 부른다. 참이면 알림으로 말한 것이다
    open(open) → 불리언: 줄의 여는 곳
    ops(run, still) → { ok, note, copied, say, gone, undo }: 가게 업무의 고르기, 초안 복사, 견적 비서와 가게 업무 열기, 폴더 고르기와 매출 장부의 돈 줄.
      undo는 되돌릴 때 ops에 다시 건넬 부탁이다
    collect({ readId, contestId }, still) → { ok, note }: 모은 공고의 원문 열기(본체가 출처 목록의 도메인일 때만 기본 브라우저로 연다)
    bot({ type, … }, still) → { ok, note, say }: 정해진 때에 스스로 하는 일의 켜기, 원문 열기, 넘기기와 그 되돌리기
+   tax(부탁, still) → { ok, note, say, gone, undo, copied, row }: 가게 장부의 줄(solio-tax-ctl.mjs). row는 이어서 펼칠 줄이고, 되돌리기도 tax로 다시 부탁한다
+   field(key, value) → 불리언: 앞글자가 「tax:」인 칸. 값은 그 조정기가 쥔다
+   drop(files) → 줄 열쇠, { say }, null: 창에 놓은 파일. 받았으면 그 줄을 펼치고, 지금 받지 못하면 그 까닭(say)을 알린다
    canonSave({ canon, expectedVersion, sessionStamp }, still) → 정본 다리의 답
    firstrun() → 불리언: 처음 안내 겹창 열기
    sweep(), reread(), time() → 불리언: 점검 단추, 다시 읽기, 시각 바꾸기
@@ -196,7 +199,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     const mine = st, acct = st.account;
     const still = () => !disposed && st === mine && account() === acct;
     toast('');
-    void Promise.resolve().then(() => h('ops', u.call, still)).catch(() => null).then(r => {
+    void Promise.resolve().then(() => h(u.via || 'ops', u.call, still)).catch(() => null).then(r => {
       if (!still() || r?.stale === true) return;
       if (r?.ok === true) { if (u.mark) unmark(u.mark); st.ui.sel = u.item; if (u.ask) st.ui.ask = u.ask; h('undone', { item: u.item, owner: u.owner || u.item }); } else toast(str(r?.note) || LIST_TEXT.cant);
       render();
@@ -255,15 +258,16 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
   /* ── 동작 ── */
   /* 비동기 처리기를 부른다. 그 임자의 그 동작만 하는 중이 되고, 답이 오면 결과 한 줄을 그 임자에 남긴다.
      다른 줄을 골라도 하는 중은 답이 오면 풀리고, 돌아오면 결과 한 줄이 그대로 있다(3-5) */
-  function call(rec, fn, { ends = false } = {}) {
+  /* quiet: 잇달아 고르는 단추(모르는 거래 정하기)는 하는 중으로 깜빡이지 않는다 */
+  function call(rec, fn, { ends = false, quiet = false, via = 'ops' } = {}) {
     const { owner, act: a } = rec;
     const mine = st, acct = st.account, bk = busyKey(owner, a.id);
     const still = () => !disposed && st === mine && account() === acct;
     // 누를 때의 단추 표. 그때는 이 줄의 자세히가 서 있으니 답이 온 뒤 다음 단추를 여기서 찾는다
     const pressed = mine.last?.resolve || null;
-    mine.ui.busy[bk] = true;
+    if (!quiet) mine.ui.busy[bk] = true;
     delete mine.ui.notes[owner];
-    render();
+    if (!quiet) render();
     let p;
     try { p = Promise.resolve(fn(still)); } catch { p = Promise.resolve({ ok: false }); }
     void p.catch(() => ({ ok: false })).then(res => {
@@ -280,17 +284,21 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       }
       if (r.ok === false) mine.ui.notes[owner] = { text: str(r.note) || LIST_TEXT.cant, fail: true };
       else if (str(r.note)) mine.ui.notes[owner] = { text: r.note, fail: false };
-      const back = r.ok !== false && isObj(r.undo) ? { call: r.undo } : null;
+      const back = r.ok !== false && isObj(r.undo) ? { call: r.undo, via } : null;
       // 이 줄의 원천이 끝냄을 모르는 일(가게 업무 카드의 받았어요)은 목록 장부에도 적는다. 되돌리면 그 표시도 함께 지운다
       if (r.ok !== false && ends && str(a.run?.done)) {
         const prevRow = ledger().rows[owner] || null;
         if (back) back.mark = { owner, prevRow };
         ledgerWrite(ledgerMark(ledger(), owner, a.run.done, 'done', now()));
       }
+      // 이어서 할 줄을 알려 주면(파일을 읽은 뒤의 모르는 거래) 옆 줄이 아니라 그 줄을 펼친다
+      // 그 줄을 나중으로 넘겨 두셨어도 지금 찾으시는 것이니 넘김을 지우고 세운다
+      if (r.ok !== false && str(r.row)) { if (ledger().rows[r.row]) { ledgerWrite(ledgerDrop(ledger(), r.row)); toast(''); } mine.ui.sel = r.row; mine.ui.menu = null; if (mine.ui.narrow) mine.ui.open = true; if (str(r.say)) toast(r.say, !!back); if (back) mine.undo = { ...back, item: rec.item }; h('shown', r.row); render(); return; }
       if (r.ok !== false && (ends || r.gone === true)) { endRow(rec, str(r.say), back, r.pass === true); return; }
       // 줄은 남고 다음 것이 나오는 일(영수증 가르기)도 방금 한 것을 되돌릴 수 있다
       // 같은 자리의 단추가 다음 것의 단추로 바뀌므로, 잇달아 누른 것이 아직 보지 못한 것을 가르지 않게 0.6초 동안 받지 않는다
-      if (back && str(r.say)) { toast(r.say, true); st.undo = { ...back, item: rec.item }; mine.turned = { owner, at: now() }; }
+      if (back && str(r.say)) { toast(r.say, true); st.undo = { ...back, item: rec.item }; if (!quiet) mine.turned = { owner, at: now() }; }
+      else if (via === 'tax' && r.ok !== false && str(r.say)) toast(r.say);
       render();
     });
     return true;
@@ -316,7 +324,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     if (passed >= 0 && passed < COPY_GUARD_MS) return true;
     const r = isObj(a.run) ? a.run : {};
     // 장부에 적는 일이 도는 동안에는 같은 줄의 다른 적는 단추도 받지 않는다
-    if ((isObj(r.ops?.money) || isObj(r.ops?.work)) && a.kind === 'do' && Object.keys(ui.busy).some(k => ui.busy[k] === true && k.startsWith(busyKey(owner, '')))) return true;
+    if ((isObj(r.ops?.money) || isObj(r.ops?.work) || isObj(r.tax) && a.quiet !== true) && a.kind === 'do' && Object.keys(ui.busy).some(k => ui.busy[k] === true && k.startsWith(busyKey(owner, '')))) return true;
     ui.menu = null;
     // 그 자리 단추(점검 줄, 자료 모으기 켜기)는 본체의 todayFixAct가 상태(하는 중, 동의 글, 결과 한 줄)를 쥔다
     if (isObj(r.fix)) return h('fix', { key: r.fix.key, id: r.fix.id, step: step === 'press' ? '' : step }, fixEnd(rec)) === true;
@@ -341,6 +349,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       if (r.ops.mark === 'sent' || r.ops.mark === 'seen') return endWith(rec, r.ops.mark, doneSay(rec, r.ops.mark));
       return call(rec, still => h('ops', { ...r.ops }, still), { ends: a.ends === true });
     }
+    // 가게 장부의 줄(solio-tax-ctl.mjs). 파일 고르기, 모르는 거래 정하기, 보냈어요가 모두 이 길이다
+    if (isObj(r.tax)) return call(rec, still => h('tax', { ...r.tax }, still), { ends: a.ends === true, quiet: a.quiet === true, via: 'tax' });
     // 모은 공고의 원문: 줄은 남고 결과 한 줄(열었음, 열지 않은 까닭)이 그 줄에 선다
     if (isObj(r.collect)) return call(rec, still => h('collect', { ...r.collect }, still));
     return false;
@@ -389,6 +399,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
       render();
       return true;
     }
+    if (k.startsWith('tax:')) return typeof value === 'string' && h('field', k, value) === true;
     const f = fieldOf(k), c = st.canon;
     if (!f || typeof value !== 'string' || !isObj(c) || c.ok !== true) return false;
     const form = st.form;
@@ -529,7 +540,7 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
 
   return {
     scene,
-    /* 뷰의 메시지 하나: { act: 'c', id } · { act: 'field', key, value } · { act: 'key', key, id } · { act: 'size', narrow } */
+    /* 뷰의 메시지 하나: { act: 'c', id } · { act: 'field', key, value } · { act: 'key', key, id } · { act: 'drop', files } · { act: 'size', narrow } */
     handle(msg) {
       sync();
       if (disposed || !isObj(msg)) return false;
@@ -547,6 +558,17 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
         case 'c': return typeof msg.id === 'string' ? press(msg.id) : false;
         case 'field': return typeof msg.key === 'string' ? field(msg.key, msg.value) : false;
         case 'key': return typeof msg.key === 'string' ? key(msg.key, msg.id) : false;
+        case 'drop': {
+          const row = Array.isArray(msg.files) && msg.files.length ? h('drop', msg.files) : null;
+          if (str(row?.say)) { toast(row.say); render(); return true; }
+          if (!str(row)) return false;
+          // 나중으로 넘겨 두신 줄이라도 파일을 놓으셨으면 지금 보실 것이라 넘김을 지운다
+          if (ledger().rows[row]) ledgerWrite(ledgerDrop(ledger(), row));
+          st.ui.sel = row; st.ui.menu = null; if (st.ui.narrow) st.ui.open = true;
+          h('shown', row);
+          render();
+          return true;
+        }
         default: return false;
       }
     },

@@ -28,6 +28,7 @@ const SCOPES = Object.freeze([
   [/^synk:(?:office-|oneclick-refresh-office$|oneclick-inspect-|solio-collect-)/, 'office', 'company'], // 솔리오 정본 자동 수집기는 사무실 기능 저장소에 둔다
   [/^synk:chatgpt-/, 'chatgpt', NO_COMPARTMENT],
   [/^synk:billing-assistant-/, 'billing', NO_COMPARTMENT],
+  [/^synk:solio-tax-/, 'billing', NO_COMPARTMENT], // 가게 장부는 매출과 결제 자료의 폴더(BillingAssistant) 안에 산다
   [/^synk:care-notifications-/, 'care', NO_COMPARTMENT],
   [/^synk:draft-recovery-/, 'draft', NO_COMPARTMENT],
   [/^synk:open-estimate$/, 'estimate', NO_COMPARTMENT],

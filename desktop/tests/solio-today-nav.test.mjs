@@ -9,6 +9,7 @@ import { officeState } from '../renderer/office-model.mjs';
 import { buildCommandPalette } from '../renderer/solio-oneclick-hub.mjs';
 import { INBOX_KEY } from '../renderer/solio-inbox.mjs';
 import { FIRSTRUN_KEY } from '../renderer/solio-firstrun.mjs';
+import { snap as taxSnap } from './helpers/solio-tax-snap.mjs';
 
 const ACCOUNT = '40000000-0000-4000-8000-000000000004';
 const OTHER = '40000000-0000-4000-8000-000000000005';
@@ -144,7 +145,7 @@ const called = (b, what) => until(() => b.calls.includes(what), what + '이 불�
 /* Ctrl K 찾기 목록: 화면(orb-face-view.mjs)이 회원 장면으로 만드는 것과 같은 입력이다 */
 const palette = (h, query = '') => {
   const r = h.room();
-  return buildCommandPalette({ query, checkupSubnav: r.checkupSubnav, officeSubnav: r.officeSubnav, place: r.place, calmOn: r.calmOn, subsOn: r.subsOn, shortformOn: r.shortformOn, workOn: r.workOn,
+  return buildCommandPalette({ query, checkupSubnav: r.checkupSubnav, officeSubnav: r.officeSubnav, place: r.place, calmOn: r.calmOn, subsOn: r.subsOn, shortformOn: r.shortformOn, workOn: r.workOn, ledgerOn: r.ledgerOn,
     motifable: r.motifable, exportable: r.exportOn, booksOn: !!r.more?.items?.some(i => i.key === 'books'), accountOn: !!r.more?.items?.some(i => i.key === 'account'), inboxCount: r.more?.count || 0 }).items;
 };
 /* 도는 동안 「지금」으로 선 줄의 차례 */
@@ -712,4 +713,37 @@ test('견적 비서: 내 가게의 「메일로 온 문의」와 가게 업무 �
   const none = await enter(t, { productBridges: { solioOps: workBridge().api } }, { storage: greeted() });
   assert.equal(await none.face.handle('work', { act: 'estimate' }), false);
   assert.equal(none.face.handle('shop', 'estimate'), false);
+});
+
+/* 장부(2026-12-19, solio-tax-ctl.mjs)와 가게 업무는 나란한 두 방이다. 어느 쪽을 먼저 열었든 처음 연 자리로 돌아간다 */
+const taxBridge = () => ({ snapshot: async () => taxSnap(), act: async () => ({ ok: true, snap: taxSnap() }), onChanged: () => () => {},
+  ledger: async () => ({ ok: true, year: '2026', years: ['2026'], today: '2026-12-19', wageRate: 3, kind: 'normal', months: [], asks: {}, rows: [] }) });
+test('장부와 가게 업무를 오가도 처음 연 자리로 돌아간다', async t => {
+  const h = await enter(t, { productBridges: { solioOps: workBridge().api }, solioTax: taxBridge() }, { storage: greeted() });
+  await until(() => h.room().ledgerOn, '장부가 서지 않았습니다.');
+  const open = key => h.face.handle('oneclick-run', palette(h, key === 'work' ? '가게 업무' : '장부').find(i => i.id === 'sub:' + key).run);
+  assert.equal(open('ledger'), true); await settle();
+  assert.deepEqual([at(h), !!h.room().ledger, h.room().work], [['ledger', 'oneclick', '장부'], true, null]);
+  assert.equal(open('work'), true); await settle();
+  assert.deepEqual([at(h), h.room().ledger, !!h.room().work], [['work', 'oneclick', '가게 업무'], null, true]);
+  h.face.handle('subnav', 'oneclick'); await settle();
+  h.face.handle('place', 'setup'); await settle();
+  assert.equal(h.face.handle('shop', 'work'), true); await settle();
+  assert.equal(open('ledger'), true); await settle();
+  assert.deepEqual(at(h), ['ledger', 'setup', '장부'], '내 가게에서 연 가게 업무를 거쳐도 내 가게로 돌아간다');
+  assert.equal(open('work'), true); await settle();
+  assert.deepEqual(at(h), ['work', 'setup', '가게 업무']);
+  h.face.handle('subnav', 'setup'); await settle();
+  assert.equal(h.room().prog, 'shop');
+});
+test('내 가게의 「가게 돈」은 장부를 열고 돌아오면 그 단추로 초점이 간다', async t => {
+  const h = await enter(t, { solioTax: taxBridge() }, { storage: greeted() });
+  await until(() => h.room().ledgerOn, '장부가 서지 않았습니다.');
+  h.face.handle('place', 'setup'); await settle();
+  const keys = h.room().shop.secs.map(s => s.key), money = h.room().shop.secs.find(s => s.key === 'money');
+  assert.deepEqual([keys.indexOf('biz') - keys.indexOf('money'), money.act.arg], [1, 'room:ledger']);
+  assert.equal(h.face.handle('shop', 'room:ledger'), true); await settle();
+  assert.deepEqual(at(h), ['ledger', 'setup', '장부']);
+  h.face.handle('subnav', 'setup'); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:room:ledger']);
 });

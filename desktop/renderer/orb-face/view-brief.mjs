@@ -424,7 +424,7 @@ export function installViewBrief(core) {
     const theme = lobbyTheme();
     // 원클릭 콕핏은 다크(기본)에서 로비 덮개 없이 솔리오 순흑 무대 위에 바로 그린다. 라이트를 고른 사람에게만 로비(라이트) 바탕을 깐다
     // 커뮤니티 방은 어느 테마에서나 검정이라 그동안에도 끈다. 머리의 글과 구, 창 단추가 함께 밝은 글로 바뀐다
-    const want = ui === 'ask' ? 'ask' : ui !== 'app' || stageEl.dataset.fan === '1' || 'community' in stageEl.dataset ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'more' in stageEl.dataset || 'shop' in stageEl.dataset || 'work' in stageEl.dataset || 'custom' in stageEl.dataset || 'design' in stageEl.dataset || 'bizplan' in stageEl.dataset) && theme === 'light' ? 'oneclick' : '';
+    const want = ui === 'ask' ? 'ask' : ui !== 'app' || stageEl.dataset.fan === '1' || 'community' in stageEl.dataset ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'more' in stageEl.dataset || 'shop' in stageEl.dataset || 'ledger' in stageEl.dataset || 'work' in stageEl.dataset || 'custom' in stageEl.dataset || 'design' in stageEl.dataset || 'bizplan' in stageEl.dataset) && theme === 'light' ? 'oneclick' : '';
     if (want === lobbyNow && theme === lobbyThemeNow) return;
     lobbyNow = want; lobbyThemeNow = theme;
     if (stageEl.dataset.lobbyTheme !== theme) stageEl.dataset.lobbyTheme = theme;

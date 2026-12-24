@@ -1,6 +1,6 @@
 // 운영 스냅숏 판과 오늘 일정 줄을 읽고 맞추는 조각.
 // 조립: ../orb-face.mjs
-import { SETUP_ROOMS, SHOP, WORK } from '../solio-places.mjs';
+import { SETUP_ROOMS, SHOP, LEDGER, WORK } from '../solio-places.mjs';
 
 export function installOpsAgenda(core) {
   const { options, setTimer } = core;
@@ -106,8 +106,8 @@ export function installOpsAgenda(core) {
     core.render();
     return true;
   }
-  /* 가게 업무를 여는 지금의 자리. 방을 나가면 여기로 돌아온다. 사무실에서 연 방에 있었으면 사무실이다 */
-  function workSeat() { return core.prog === SHOP || SETUP_ROOMS.includes(core.prog) ? 'setup' : core.fromHere() === 'more' ? 'more' : 'oneclick'; }
+  /* 가게 업무나 장부를 여는 지금의 자리. 방을 나가면 여기로 돌아온다. 두 방 사이를 오가도 처음 연 자리를 잇는다. 사무실에서 연 방에 있었으면 사무실이다 */
+  function workSeat() { return core.prog === SHOP || SETUP_ROOMS.includes(core.prog) ? 'setup' : core.prog === LEDGER ? core.ledgerFrom : core.prog === WORK ? core.workFrom : core.fromHere() === 'more' ? 'more' : 'oneclick'; }
 
   /* 오늘 업무 일정과 브리핑 한 줄(options.solioChief.agenda({ action: 'today' })).
      등록된 일정이 있을 때만 기존 queue 원천에 한 줄로 세우고, 그 줄에서 기존 치프 방을 연다.

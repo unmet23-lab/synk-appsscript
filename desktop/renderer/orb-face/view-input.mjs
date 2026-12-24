@@ -52,6 +52,7 @@ export function installViewInput(core) {
       case 'place': return core.placeHome();
       case 'more': return core.moreRoom.hidden ? null : $('#orb-more-h');
       case 'shop': return core.shopRoom.hidden ? null : $('#orb-shop-h');
+      case 'ledger': return core.ledgerRoom.hidden ? null : core.ledgerView.title();
       case 'work': return core.workEl.hidden ? null : core.workRoom.entry() || $('#orb-work-h');
       case 'office-head': return isVisible(app.offHead) ? app.offHead : null;
       // 처음 안내로 돌아오면 그 머리 글. 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다

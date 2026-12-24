@@ -16,7 +16,7 @@ if(!process.versions.electron){
   // 한 판(mode)의 한도는 90분이다. main은 차례가 늘어 10분을 넘겼고(계정 건강 19번을 더한 11-20), 12-13에는 하위 흐름(todo · inbox · office-* …)까지 다 돌면 50분 가까이 걸려
   // 20분 한도에서 ETIMEDOUT으로 끊겼다(메뉴 정리 1단계 full2). 결과 한 줄(SYNK_ORB_QA)도 1MB 기본 한도에 가까워 넉넉히 받는다
   // 거래 장부(deal)는 본체 판에서만 돈다(solio-deal-browser-qa.cjs)
-  const modes=/^(?:card(?:-before)?|deal|office3d|work)$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
+  const modes=/^(?:card(?:-before)?|deal|office3d|work|tax-(?:day|rest|card))$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
   for(const mode of modes){
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),PREFIX));
     try{
@@ -76,7 +76,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false,hand=false,work=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false,hand=false,work=false,tax=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -93,6 +93,7 @@ if(!process.versions.electron){
       if(officeDev)args.push('--orb-qa-office-dev');
       if(plan)args.push('--orb-qa-plan');
       if(work)args.push('--orb-qa-work');
+      if(tax)args.push('--orb-qa-tax');
       if(hand)args.push('--orb-qa-hand');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
@@ -202,7 +203,7 @@ if(!process.versions.electron){
       w.win.webContents.invalidate();await w.win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});await wait(200);w.win.webContents.invalidate();
       const image=await w.win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true});
       const file=path.join(out,`${String(++shot).padStart(2,'0')}-${mode}-${name}.png`);fs.writeFileSync(file,image.toPNG());
-      const metrics=await w.js(`(()=>{const W=innerWidth,Hh=innerHeight,outside=[];for(const el of document.querySelectorAll('#portal-entry *')){const st=getComputedStyle(el);if(st.visibility==='hidden'||st.display==='none'||el.closest('[inert]')||!el.textContent.trim()||el.children.length)continue;const b=el.getBoundingClientRect();if(!b.width||!b.height)continue;if(Number(st.opacity)===0)continue;let hiddenBy=null,pos=st.position;const c={l:b.left,t:b.top,r:b.right,b:b.bottom};for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){const as=getComputedStyle(a);if(Number(as.opacity)===0){hiddenBy=a;break;}if(pos==='fixed')continue;if(pos!=='absolute'||as.position!=='static'){const r=a.getBoundingClientRect();if(as.overflowY!=='visible'){c.t=Math.max(c.t,r.top);c.b=Math.min(c.b,r.bottom);}if(as.overflowX!=='visible'){if(a.classList.contains('office-subnav')){c.l=Math.max(c.l,r.left);c.r=Math.min(c.r,r.right);}else if(b.right<=r.left+1||b.left>=r.right-1){hiddenBy=a;break;}}if(c.b<=c.t+1||c.r<=c.l+1){hiddenBy=a;break;}}if(!(pos==='absolute'&&as.position==='static'))pos=as.position;}if(hiddenBy)continue;if(c.r>W+1||c.l<-1||c.b>Hh+1||c.t<-1)outside.push((el.className||el.tagName)+':'+el.textContent.trim().slice(0,30));}return {pageOverflow:Math.max(0,document.documentElement.scrollWidth-W),outside};})()`);
+      const metrics=await w.js(`(()=>{const W=innerWidth,Hh=innerHeight,outside=[];for(const el of document.querySelectorAll('#portal-entry *')){const st=getComputedStyle(el);if(st.visibility==='hidden'||st.display==='none'||el.closest('[inert]')||!el.textContent.trim()||el.children.length)continue;const b=el.getBoundingClientRect();if(!b.width||!b.height)continue;if(Number(st.opacity)===0)continue;let hiddenBy=null,pos=st.position;const c={l:b.left,t:b.top,r:b.right,b:b.bottom};for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){const as=getComputedStyle(a);if(Number(as.opacity)===0){hiddenBy=a;break;}if(pos==='fixed')continue;if(pos!=='absolute'||as.position!=='static'){const r=a.getBoundingClientRect();if(as.overflowY!=='visible'){c.t=Math.max(c.t,r.top);c.b=Math.min(c.b,r.bottom);}if(as.overflowX!=='visible'){if(a.classList.contains('office-subnav')||a.classList.contains('w-sheet')){c.l=Math.max(c.l,r.left);c.r=Math.min(c.r,r.right);}else if(b.right<=r.left+1||b.left>=r.right-1){hiddenBy=a;break;}}if(c.b<=c.t+1||c.r<=c.l+1){hiddenBy=a;break;}}if(!(pos==='absolute'&&as.position==='static'))pos=as.position;}if(hiddenBy)continue;if(c.r>W+1||c.l<-1||c.b>Hh+1||c.t<-1)outside.push((el.className||el.tagName)+':'+el.textContent.trim().slice(0,30));}return {pageOverflow:Math.max(0,document.documentElement.scrollWidth-W),outside};})()`);
       check('capture '+name,metrics.pageOverflow===0&&metrics.outside.length===0,{file:path.basename(file),...metrics});
       return file;
     }
@@ -270,6 +271,11 @@ if(!process.versions.electron){
         // 「가게 업무」 방(12-22): 오늘의 줄, 내 가게, 찾기에서 여는 길과 돌아오는 길. 실제 본체 모듈을 임시 폴더에 두고 누른다
         if(only('work')&&mode==='main'){
           await require('./solio-work-face-qa.cjs')({open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
+        }
+        // 가게 장부와 부가세(12-19): 오늘 목록의 줄, 장부 자리, 내 가게의 두 구역. 실제 본체 모듈을 임시 폴더에 두고 누른다
+        const taxPart=ONLY.map(s=>/^tax-(day|rest|card)$/.exec(s)?.[1]).find(Boolean);
+        if((only('tax')||taxPart)&&mode==='main'){
+          await require('./solio-tax-browser-qa.cjs')({part:only('tax')?'':taxPart,open,boot,until,wait,capture,check,key,signedIn,subsReady,reachable,poll,consoleErrors,blockedRequests});
         }
         // 「내 가게」의 요금제와 크레딧 구역과 오늘 목록의 돈 줄. 실제 preload 거름과 실제 본체 모듈을 잇고 회사 서버만 지어낸 답을 준다
         if(only('plan')&&mode==='main'){

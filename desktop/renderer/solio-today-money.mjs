@@ -1,7 +1,7 @@
 /* 솔리오 「오늘」의 돈 줄 읽기(2026-12-16, docs/디자인/솔리오_돈줄_20261216/README.md). DOM이 없다.
    매출 장부의 요약(본체 revenue-today.cjs)을 목록 한 줄과 자세히로 옮긴다. 원천은 가게 업무(ops) 그대로이고, 회계 봇의 일은 이 줄들이다.
    줄 다섯: 잔금 받기(due), 영수증 가르기(receipts), 다음 달 챙길 돈(ahead), 지난달 정리(close), 부가세 신고 자료(vat).
-   세금 액수는 계산하지 않는다. 여기서는 글과 동작만 정하고, 계약의 꼴로 세우는 일은 solio-today-list.mjs의 fromMoney가 한다.
+   여기서는 세금 액수를 계산하지 않는다(참고용 예상 금액은 받은 파일로 채운 장부, solio-tax-today.mjs에서만 보여 준다). 여기서는 글과 동작만 정하고, 계약의 꼴로 세우는 일은 solio-today-list.mjs의 fromMoney가 한다.
    이 모듈의 고정 글에는 가운뎃점과 줄표를 쓰지 않는다 */
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));

@@ -21,6 +21,7 @@ import { createTodayDeckView } from '../solio-today-deck-view.mjs';
 import { createCustomMenuView } from '../solio-custom-menu-view.mjs';
 import { mountSolioDesign } from '../solio-design-view.mjs';
 import { createShopView } from '../solio-shop-view.mjs';
+import { createTaxBookView } from '../solio-tax-book-view.mjs';
 import { createOfficeView } from '../solio-office-view.mjs';
 import { createWorkRoom } from '../solio-work-room.mjs';
 import { BOARD_TOP_MAX, isVisible } from './view-markup.mjs';
@@ -315,6 +316,15 @@ export function installViewWindows(core) {
     if (core.workEl.hidden !== !open) core.workEl.hidden = !open;
     if (open) core.workRoom.show({ account: workAccount, target: sc.target, data: sc.data }); else core.workRoom.hide();
   }
+  /* 장부 한 자리(2026-12-19, solio-tax-book-view.mjs). 방은 움직이지 않고 안의 칸이 따로 스크롤한다. 계정이 바뀌면 앞 계정의 거래를 먼저 지운다 */
+  let ledgerAccount = null;
+  function renderLedger(sc, account = null) {
+    const open = !!sc;
+    if (account !== ledgerAccount) { ledgerAccount = account; core.ledgerView.clear(); }
+    if (open) { if (stageEl.dataset.ledger !== '1') stageEl.dataset.ledger = '1'; } else if ('ledger' in stageEl.dataset) delete stageEl.dataset.ledger;
+    if (core.ledgerRoom.hidden !== !open) core.ledgerRoom.hidden = !open;
+    if (open) core.ledgerView.render(sc);
+  }
   let statusKey = '';
   function renderStatus(sc) {
     const room = sc ? { health: app.health, visits: app.visits, rsi: app.rsi }[sc.on] : null;
@@ -439,7 +449,7 @@ export function installViewWindows(core) {
   // 다른 조각이 부르는 이름
   Object.assign(core, {
     renderWorkflowMap, placeWfTabs, dropBizplan, renderBizplan, lookAtRow, openCommunity, closeCommunity, renderCustom, dropDesign,
-    renderDesign, openPalette, renderOneclick, syncSubnav, placeBtns, renderPlaces, placeHome, moreRowEl, renderMore, renderShop, renderWork,
+    renderDesign, openPalette, renderOneclick, syncSubnav, placeBtns, renderPlaces, placeHome, moreRowEl, renderMore, renderShop, renderLedger, renderWork,
     renderStatus, renderInbox, openFeedback, renderExportTour, openExport, openMotif, openPick, openChief, openShortform, openBooks,
   });
 
@@ -500,7 +510,7 @@ export function installViewWindows(core) {
     core.pkView = createCommandPaletteView(core.pkEl, { doc,
       model: () => ({ hub: productHub(pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), ocRoom?.productItems), checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null,
         place: ocRoom?.place || null, communityOn: cmShown, theme: core.lobbyTheme(), motifable: ocRoom?.motifable === true, exportable: ocRoom?.exportOn === true, shortformOn: ocRoom?.shortformOn === true,
-        calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), workOn: ocRoom?.workOn === true, revenueOn: ocRoom?.revenueOn === true, estimateOn: ocRoom?.estimateOn === true, accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
+        calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), workOn: ocRoom?.workOn === true, ledgerOn: ocRoom?.ledgerOn === true, revenueOn: ocRoom?.revenueOn === true, estimateOn: ocRoom?.estimateOn === true, accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
         inboxCount: Number.isSafeInteger(ocRoom?.more?.count) ? ocRoom.more.count : 0, officeBots: !!ocRoom?.more, devCaps: ocRoom?.more?.bots?.caps || null }),
       run: r => onAction('oneclick-run', r) === true,
       // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
@@ -518,6 +528,8 @@ export function installViewWindows(core) {
     core.workEl = $('[data-room="solio-work"]');
     core.workRoom = createWorkRoom(core.workEl, { api: () => options.productBridges?.solioOps || null, onAction: (name, p) => onAction(name, p), doc });
     core.shopView = createShopView(core.shopRoom, (arg, values) => onAction('shop', values ? { arg, values } : arg), doc, { reduced: () => core.reduced() });
+    core.ledgerRoom = $('[data-room="solio-ledger"]');
+    core.ledgerView = createTaxBookView(core.ledgerRoom, msg => onAction('ledger', msg), doc, { reduced: () => core.reduced() });
     /* 사무실 「현황」의 세 칸(SNS 상태 · 방문자와 사이트 · 시스템 건강). 방의 본문은 예전 세 방 그대로이고, 이 줄이 지금 칸의 방 맨 위로 옮겨 앉는다.
        누른 칸의 방으로 줄이 옮겨 가도 초점은 누른 칸에 남는다 */
     core.statusEl = $('[data-status-cells]');

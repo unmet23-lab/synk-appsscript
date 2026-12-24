@@ -17,7 +17,7 @@ test('정본의 칸은 네 묶음 가운데 꼭 하나에 한 번씩 든다', ()
   const all = SHOP_INFO.flatMap(s => s.fields);
   assert.deepEqual([...all].sort(), [...canonFieldPaths()].sort());
   assert.equal(new Set(all).size, all.length);
-  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), ['order', 'money', ...SHOP_INFO.map(s => s.key), 'found', 'bots', 'calls', 'plan', 'hand', 'review']);
+  assert.deepEqual(SHOP_GROUPS.flatMap(g => g.keys), ['order', 'money', 'biz', ...SHOP_INFO.map(s => s.key), 'found', 'bots', 'calls', 'plan', 'hand', 'review']);
 });
 
 test('적힌 칸은 이름과 글로 서고, 빈 칸은 한 줄로 모으며, 고치기는 첫 빈 칸을 연다', () => {
@@ -682,4 +682,14 @@ test('가게 돈: 매출 관리를 열 수 있는 계정에서만 서고, 눌러
   assert.deepEqual([m.title, m.act.arg, m.act.label, m.act.name, m.also], ['가게 돈', 'revenue', '열기', '매출 관리 열기', undefined]);
   // 날마다 하는 일이라 가게 업무 바로 다음, 내 가게 정보보다 앞에 선다
   assert.deepEqual(buildShop({ canon: FILLED, now: NOW, can: { revenue: true }, ops: { state: 'ready', data: { source: '', recipes: [] } } }).secs.slice(0, 3).map(x => x.key), ['order', 'money', SHOP_INFO[0].key]);
+});
+
+test('가게 돈: 장부가 서면 그 구역에 매출 관리를 나란히 두고, 하나만 있는 계정에서는 그것만 선다', () => {
+  const tax = [{ key: 'money', title: '가게 돈', rows: [{ k: 'left', label: '남은 돈', text: '1원' }], say: '', act: { label: '장부 열기', arg: 'room:ledger', name: '장부 열기' } }, { key: 'biz', title: '사업자', rows: [], say: '', act: null }];
+  const at = (t, revenue) => { const s = buildShop({ canon: FILLED, now: NOW, tax: t, can: { revenue } }), m = sec(s, 'money'); return [m ? [m.act.arg, m.also?.arg || '', m.rows.length] : null, !!sec(s, 'biz')]; };
+  assert.deepEqual(at(tax, true), [['room:ledger', 'revenue', 1], true]);
+  assert.deepEqual(at(tax, false), [['room:ledger', '', 1], true]);
+  assert.deepEqual(at(null, true), [['revenue', '', 0], false]);
+  assert.deepEqual(at(null, false), [null, false]);
+  assert.deepEqual(buildShop({ canon: FILLED, now: NOW, tax, can: { revenue: true } }).secs.filter(s => s.key === 'money').length, 1, '같은 이름의 구역이 둘 서지 않는다');
 });

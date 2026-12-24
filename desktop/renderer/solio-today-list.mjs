@@ -21,12 +21,15 @@ export { dayWords };
 export const TODAY_SOURCES = Object.freeze(['check', 'queue', 'ops', 'collect', 'setup']);
 export const LIST_BANDS = Object.freeze(['setup', 'now', 'week']);
 export const ACT_KINDS = Object.freeze(['do', 'copy', 'open', 'mark', 'skip']);
-export const DETAIL_KINDS = Object.freeze(['card', 'reply', 'form']);
+/* work는 조각(blocks)으로 짓는 자세히다. 조각의 꼴은 BLOCK_KINDS뿐이고, 조각 안에서 누를 것도 acts에 block: true로 함께 싣는다(단추는 늘 acts에서만 나온다) */
+export const DETAIL_KINDS = Object.freeze(['card', 'reply', 'form', 'work']);
+export const BLOCK_KINDS = Object.freeze(['say', 'drop', 'sums', 'merge', 'toggle', 'big', 'picks', 'bars', 'alerts', 'choice', 'fields', 'table', 'draft', 'files', 'cells', 'months', 'sheet']);
 export const CONTROL_SLOTS = Object.freeze(['row', 'act', 'open', 'fixed', 'menu']);
 export const FINE_STATES = Object.freeze(['ok', 'unsure', 'listed']);
 export const ITEM_ID = /^(check|queue|ops|collect|setup):[\w:.\-]{1,120}$/;
 export const TITLE_MAX = 60;
 export const ACTS_MAX = 4;
+export const BLOCK_ACTS_MAX = 60;
 export const LEDGER_DAYS = 30;
 export const LEDGER_MAX = 200;
 export const COPY_GUARD_MS = 600;
@@ -101,14 +104,34 @@ export function validateItem(item) {
   const groups = item.detail?.kind === 'reply' ? (Array.isArray(item.detail.asks) ? item.detail.asks.map(a => a?.acts) : [null]) : [item.detail?.acts];
   for (const acts of groups) {
     if (!Array.isArray(acts)) { bad.push('동작 목록'); continue; }
-    if (acts.length > ACTS_MAX) bad.push('동작 넷까지');
+    if (acts.filter(a => a?.block !== true).length > ACTS_MAX || acts.length > ACTS_MAX + BLOCK_ACTS_MAX) bad.push('동작 넷까지');
     if (acts.filter(a => a?.go === true).length > 1) bad.push('노란 단추 하나까지');
     for (const a of acts) {
       if (!isObj(a) || typeof a.id !== 'string' || !/^[\w.\-]{1,40}$/.test(a.id) || !ACT_KINDS.includes(a.kind) || typeof a.label !== 'string' || !a.label || !isObj(a.run)) bad.push('동작 꼴');
     }
     if (new Set(acts.map(a => a?.id)).size !== acts.length) bad.push('동작 열쇠 겹침');
   }
+  // 조각 안의 단추는 조각으로 짓는 자세히에만 있고, 동의 글을 펼치지 않는다
+  if (groups.some(acts => Array.isArray(acts) && acts.some(a => a?.block === true && (item.detail?.kind !== 'work' || a.consent)))) bad.push('조각의 동작');
+  // 조각이 부르는 동작은 acts의 block 동작과 꼭 한 번씩 맞아야 한다. 어긋나면 그린 단추와 장면의 단추가 달라진다
+  if (item.detail?.kind === 'work') {
+    const blocks = item.detail.blocks;
+    if (!Array.isArray(blocks) || blocks.some(b => !isObj(b) || !BLOCK_KINDS.includes(b.t))) bad.push('조각 꼴');
+    else {
+      const want = (Array.isArray(item.detail.acts) ? item.detail.acts : []).filter(a => a?.block === true).map(a => a.id).sort(), got = blockActs(blocks).sort();
+      if (want.length !== got.length || want.some((x, i) => x !== got[i])) bad.push('조각의 동작');
+    }
+  }
   return bad;
+}
+/* 조각이 그리는 동작의 열쇠: 조각 자신이나 그 안의 줄에 적은 act, a, b, acts */
+export function blockActs(blocks) {
+  const out = [];
+  for (const b of blocks) for (const x of [b, ...(Array.isArray(b.rows) ? b.rows : [])]) {
+    for (const k of ['act', 'a', 'b']) if (isObj(x) && typeof x[k] === 'string' && x[k] && (k === 'act' || b.t === 'picks')) out.push(x[k]);
+    if (isObj(x) && Array.isArray(x.acts)) out.push(...x.acts);
+  }
+  return out;
 }
 /* 줄의 봇 칸(사무실 5절): bot은 그 줄을 올린 봇(없으면 null), bots는 두 봇의 수에 드는 줄, failed는 원천이 실패를 알리려고 세운 줄, later는 다음 때를 알리는 줄이다.
    failed와 later는 사무실의 「오늘 목록에 올린 일」에 세지 않는다 */
@@ -905,7 +928,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       const off = b || a.disabled === true || (a.kind === 'mark' && at != null && now - at >= 0 && now - at < COPY_GUARD_MS);
       const cs = consentOf(a.consent, a.label);
       // 복사한 바로 뒤에는 방금 보낸 것이다. 가게 업무 방처럼 「이미」를 뗀다(solio-work-model.mjs)
-      inner.push({ id: `${owner}:${a.id}`, label: a === sentNext ? a.label.replace(/^이미 /, '') : a.label, kind: a.kind, go: !consentOn && (sentNext ? a === sentNext : goNext ? a === goNext : a.go === true), off, busy: b, consent: cs, owner, fp, src: a });
+      inner.push({ id: `${owner}:${a.id}`, label: a === sentNext ? a.label.replace(/^이미 /, '') : a.label, kind: a.kind, go: !consentOn && (sentNext ? a === sentNext : goNext ? a === goNext : a.go === true), off, busy: b, consent: cs, ...(a.block === true ? { block: true, on: a.on === true } : {}), owner, fp, src: a });
     }
   };
   if (showDetail && sel === 'fine') {
@@ -921,7 +944,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       draft: it.detail.draft?.text ? { text: it.detail.draft.text, label: it.detail.draft.label || '초안' } : null,
       facts: Array.isArray(it.detail.facts) ? it.detail.facts : [], show: it.detail.kind === 'card' && it.detail.preview ? it.detail.preview : null,
       note: isObj(nt) ? flat(nt.text) : it.detail.note || '', fail: isObj(nt) ? nt.fail === true : it.detail.fail === true,
-      fields: it.detail.fields || null, preview: it.detail.kind === 'form' ? it.detail.preview || null : null, acts: [], asks: null, cur: null };
+      fields: it.detail.fields || null, preview: it.detail.kind === 'form' ? it.detail.preview || null : null, acts: [], asks: null, cur: null, ...(it.detail.kind === 'work' ? { blocks: it.detail.blocks } : {}) };
     if (it.detail.kind === 'reply') {
       const cur = it.detail.asks.find(a => a.key === it.detail.cur) || it.detail.asks[0];
       const cn = notes[cur.key];
@@ -946,7 +969,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const runInfo = running ? { head: '지금 점검 중', ...runOf(check) } : null;
   const toast = isObj(u.toast) && flat(u.toast.text) ? { text: flat(u.toast.text), undo: u.toast.undo === true } : null;
   const menuItem = typeof u.menu === 'string' && showList && visible.some(i => i.id === u.menu) ? items.get(u.menu) : null;
-  const menuActs = !menuItem ? [] : menuItem.detail.kind === 'reply' ? (menuItem.detail.asks.find(a => a.key === menuItem.detail.cur) || menuItem.detail.asks[0]).acts : menuItem.detail.acts || [];
+  const menuActs = (!menuItem ? [] : menuItem.detail.kind === 'reply' ? (menuItem.detail.asks.find(a => a.key === menuItem.detail.cur) || menuItem.detail.asks[0]).acts : menuItem.detail.acts || []).filter(a => a.block !== true);
   const menuCur = menuItem?.detail.kind === 'reply' ? menuItem.detail.asks.find(a => a.key === menuItem.detail.cur) || menuItem.detail.asks[0] : null;
   const menuOwner = !menuItem ? '' : menuCur ? menuCur.key : ownerOf(menuItem), menuFp = !menuItem ? '' : menuCur ? menuCur.fp : menuItem.fp;
   const menuAct = { 'menu-open': null, 'menu-orig': menuItem && menuItem.detail.kind !== 'reply' ? menuActs.find(a => a.kind === 'open') || null : null,
@@ -976,7 +999,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const menu = menuItem ? { id: menuItem.id, items: LIST_MENU.filter(m => mcond[m.when]).map(m => m.id) } : null;
   if (menuItem) for (const m of LIST_MENU) if (mcond[m.when]) add('menu', m.id, m.text, {}, { menu: m.id, item: menuItem.id, owner: menuOwner, fp: menuFp, act: menuAct[m.id] });
   // 노랑은 화면 전체에 하나: 자세히의 노란 단추, 없으면 점검 단추(3-1)
-  const goDetail = controls.some(x => x.slot === 'act' && x.go);
+  // 고르기가 여럿인 줄은 그 고르기가 지금 할 일이라, 점검 단추를 노랗게 켜지 않는다
+  const goDetail = controls.some(x => x.slot === 'act' && x.go) || detail?.blocks?.some(b => b.t === 'picks') === true;
   for (const x of controls) if (x.slot === 'fixed') x.go = x.id === 'sweep' && !goDetail && !x.off;
 
   // 사무실의 수(사무실 4-2): 봇마다 오늘 목록에 올린 줄(m)과 괜찮다고 본 점검 줄(k), 읽지 못한 점검 줄(miss), 원천이 실패를 알린 줄(failed).

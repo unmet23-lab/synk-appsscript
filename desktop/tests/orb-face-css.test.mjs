@@ -302,8 +302,8 @@ test('the sweep-done transition runs only under data-just-done, with clip-path, 
 });
 
 test('reduced motion stops the sweep-done animations of the list in both the media query and data-motion', () => {
-  assert.match(listCss, /@media \(prefers-reduced-motion:reduce\)\{\s*#portal-entry \.room-list \.tl \*,#portal-entry \.room-list \.tl \*::after\{animation:none!important;transition:none!important\}/);
-  assert.ok(listCss.includes('html[data-motion="reduced"] #portal-entry .room-list .tl *,html[data-motion="reduced"] #portal-entry .room-list .tl *::after{animation:none!important;transition:none!important}'));
+  assert.match(listCss, /@media \(prefers-reduced-motion:reduce\)\{\s*#portal-entry \.room-list \.tl \*,#portal-entry \.room-list \.tl \*::before,#portal-entry \.room-list \.tl \*::after\{animation:none!important;transition:none!important\}/);
+  assert.ok(listCss.includes('html[data-motion="reduced"] #portal-entry .room-list .tl *,html[data-motion="reduced"] #portal-entry .room-list .tl *::before,html[data-motion="reduced"] #portal-entry .room-list .tl *::after{animation:none!important;transition:none!important}'));
   // 옛 오늘 시트와 그 묶음 시트는 한 목록 판 2에서 걷었다
   assert.equal(fs.existsSync(new URL('../renderer/solio-today-oneclick.css', import.meta.url)), false);
 });

@@ -1139,6 +1139,20 @@ function phoneCalls(){
   return phoneCallsService??=require('./solio-phone-calls.cjs').createPhoneCalls({userData:app.getPath('userData'),getAuthState:accountStatus,
     stt:phoneCallStt(),enabled:()=>process.platform==='win32'&&process.arch==='x64',onChanged:()=>sendDesktop('synk:solio-calls-changed')});
 }
+// 가게 장부와 부가세(12-19): 홈택스와 은행에서 받은 파일을 이 PC에서 읽어 장부로 적는다. 자료는 이 PC의 이 계정 폴더에만 두고 밖으로 보내지 않는다.
+// 신고서를 내거나 메일과 카카오톡을 보내는 일은 사람이 한다. 여기서는 창과 폴더를 열어 줄 뿐이다
+let solioTaxService=null;
+function solioTax(){
+  if(solioTaxService)return solioTaxService;
+  solioTaxService=require('./solio-tax-desktop.cjs').createSolioTax({userData:app.getPath('userData'),getAuthState:accountStatus,
+    chooseFiles:async()=>{if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{title:'홈택스와 은행에서 받은 파일',properties:['openFile','multiSelections'],filters:[{name:'엑셀, CSV, 웹 문서 표',extensions:['xls','xlsx','csv','html','htm']}]});return r.canceled?null:r.filePaths;},
+    openPath:dir=>shell.openPath(dir),showFile:file=>shell.showItemInFolder(file),openExternal:url=>shell.openExternal(url),copy:text=>clipboard.writeText(text),downloads:()=>app.getPath('downloads'),
+    readProducts:async()=>{const r=await handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot());return require('./solio-canon.cjs').canonFieldList(r?.canon?.essence?.products);},
+    talkReady:()=>!!app.getApplicationNameForProtocol('kakaotalk://'),openTalk:()=>shell.openExternal('kakaotalk://'),
+    onChanged:()=>sendDesktop('synk:solio-tax-changed'),timers:{setInterval,clearInterval}});
+  app.once('will-quit',()=>solioTaxService?.close());
+  return solioTaxService;
+}
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
     savePlan:value=>handWiredCall('synk:solio-canon-act',['save',value],()=>solioCanon().save(value)),
@@ -1287,8 +1301,9 @@ const SELF_WIPE=new Set(['synk:solio-chief-wipe','synk:solio-shortform-wipe']);
 // 삭제 때 RAM을 비우지 못한 손 배선 서비스. 지운 자료를 돌려주지 않게 앱을 다시 켤 때까지 그 채널을 닫는다
 const wipeBlocked=new Set();
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};const refused=handRefusal();if(refused)return {ok:false,code:refused};const held=lifecycle.live();return trackSolioServiceResult('host',solioErrorOwnerKey(),Promise.resolve().then(()=>work(writeGuard.outside(make))).catch(()=>({ok:false,code:'NOT_AVAILABLE'})).then(result=>lifecycle.sameKey(lifecycle.live(),held)?result:{ok:false,code:'AUTH_CHANGED'}));}
+// 가게 장부도 로그아웃이나 계정 전환이면 만들어 알린다. 로그아웃한 동안 내려받은 파일을 나중에 읽지 않게 그때를 적어 둔다
 // 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
-function solioHostsAccountChanged(state){agendaService?.accountChanged();checkAgenda();solioBotsService?.accountChanged();solioPlanService?.accountChanged();solioHandService?.accountChanged();opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){agendaService?.accountChanged();checkAgenda();solioBotsService?.accountChanged();solioPlanService?.accountChanged();solioHandService?.accountChanged();(solioTaxService??(runtime.clientId==='platform'&&!smoke&&(state??accountStatus())?.sessionGeneration!==0?solioTax():null))?.accountChanged();opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 // 「이 PC의 내 자료 지우기」(설계 5-1절). 치프와 숏폼의 자기 지우기도 같은 차례를 그 제품 범위로 쓴다. 무엇을 지우는지와 차례는 data-wipe.cjs, 묻는 창과 알림은 data-wipe-desktop.cjs다
 const wipeSeeds=()=>{const partner=require('./chatgpt-partner.json');return {configFingerprint:authConfig?.fingerprint||'unconfigured',chatgptClientId:partner?.clientId,chatgptIssuer:partner?.issuer};};
 let dataWipeService=null;
@@ -1325,7 +1340,8 @@ function handWiredWipes(){
     row('site-probe',own,()=>{const service=siteProbeService;siteProbeService=null;service?.accountChanged();}),
     // 한 번도 열지 않았어도 만들어 부른다. 지운 계정이 이 PC의 휴대폰 녹음을 쥐고 있었으면 그 주인 파일을 놓아야 한다
     row('calls',own,scope=>phoneCalls().forget(scope?.member)),
-    row('billing',own,()=>{const service=billingAssistant;billingAssistant=null;return service?.close();}),
+    // 가게 장부는 결제 정리와 같은 폴더를 쓴다. 닫고 버려야 읽던 일이 지운 폴더를 다시 만들지 않는다
+    row('billing',own,()=>{const service=billingAssistant,tax=solioTaxService;billingAssistant=null;solioTaxService=null;tax?.close();return service?.close();}),
     row('chatgpt',own,()=>{const service=chatgptConnection;chatgptConnection=undefined;service?.close();}),
     row('estimate',own,()=>estimateWindow?.close()),
     row('draft',own,()=>{/* 읽을 때마다 파일을 열고 RAM에 들지 않는다 */}),
@@ -2250,6 +2266,10 @@ function createWindow(){
     // 휴대폰 통화 읽기(12-19 3판): 내 가게의 「전화 문의」 구역과 오늘 목록. 줄(주제)은 넘기지 않고 상태와 수만, 켜고 끄기는 화면이 읽은 판의 열쇠가 맞을 때만
     'synk:solio-calls-snapshot':()=>solioHostCall(phoneCalls,service=>service.view()),
     'synk:solio-calls-act':input=>solioHostCall(phoneCalls,service=>service.act(input)),
+    // 가게 장부와 부가세(12-19): 오늘 목록의 줄, 장부 자리, 내 가게의 두 구역이 쓴다. 파일 경로는 화면으로 넘기지 않는다
+    'synk:solio-tax-snapshot':()=>solioHostCall(solioTax,service=>service.snapshot()),
+    'synk:solio-tax-ledger':input=>solioHostCall(solioTax,service=>service.ledger(input)),
+    'synk:solio-tax-act':input=>solioHostCall(solioTax,service=>service.act(input)),
     // 솔리오 요금제와 크레딧(2단계 설계 10장): 다리와 solio-plan.cjs가 부탁의 꼴을 거듭 거르고, 화면이 읽은 판의 열쇠가 지금 로그인의 것일 때만 보낸다
     'synk:solio-plan-snapshot':fresh=>solioHostCall(solioPlan,service=>service.snapshot({fresh:fresh===true})),
     'synk:solio-plan-act':input=>solioHostCall(solioPlan,service=>service.act(input)),

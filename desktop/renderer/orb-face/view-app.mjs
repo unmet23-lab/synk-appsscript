@@ -23,6 +23,7 @@ export function installViewApp(core) {
       core.renderPlaces(null);
       core.renderMore(null);
       core.renderShop(null);
+      core.renderLedger(null);
       core.renderWork(null, null);
       core.renderInbox(null);
       core.renderTodo(null);
@@ -63,6 +64,7 @@ export function installViewApp(core) {
     core.renderPlaces(solio && s.layer === 'app' && s.mode === 'app' ? room.places || null : null);
     core.renderMore(solio && s.layer === 'app' && s.mode === 'app' ? room.more || null : null, solio ? room.account || null : null);
     core.renderShop(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.shop || null : null, solio ? room.account || null : null);
+    core.renderLedger(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.ledger || null : null, solio ? room.account || null : null);
     core.renderWork(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.work || null : null, solio ? room.account || null : undefined);
     // 사업계획서 방은 열린 동안 그 한 방만 보인다. 곁방이나 카드가 서면 숨기고 닫는다(다시 보이면 연다)
     core.renderBizplan(solio ? room.bizplan || null : undefined, solio && s.mode === 'app' && prog === 'bizplan' && !!room.bizplan?.open && !asideName && !todoOpen);
@@ -207,7 +209,7 @@ export function installViewApp(core) {
   }
   /* 다른 프로그램의 방이 뜰 때 안의 것들이 차례로 떠오른다(시안 flashRoom) */
   function enterRoom(prog) {
-    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? core.bizRoom : prog === 'oneclick' ? core.ocEl : prog === 'more' ? core.moreRoom : prog === 'shop' ? core.shopRoom : prog === 'work' ? core.workEl : prog === 'custom' ? core.cuEl : DESIGN_AXIS_PROGS.includes(prog) ? core.dsEl : null) || app.solio;
+    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? core.bizRoom : prog === 'oneclick' ? core.ocEl : prog === 'more' ? core.moreRoom : prog === 'shop' ? core.shopRoom : prog === 'ledger' ? core.ledgerRoom : prog === 'work' ? core.workEl : prog === 'custom' ? core.cuEl : DESIGN_AXIS_PROGS.includes(prog) ? core.dsEl : null) || app.solio;
     el.scrollTop = 0;
     el.classList.remove('scrolled');
     // 사업계획서 방은 안쪽(방 화면)이 스크롤하고 그 자리를 지킨다(카드에서 온 줄). 위 끝 흐림은 안쪽 자리에 다시 맞춘다(검수 A1)

@@ -3,6 +3,8 @@
 import { createPortalStateMachine } from '../portal-entry-state.mjs';
 import { SETUP_FIRST, isSolioTask } from '../solio-places.mjs';
 import { createTodayListCtl } from '../solio-today-list-ctl.mjs';
+import { createTaxCtl } from '../solio-tax-ctl.mjs';
+import { LEDGER } from '../solio-places.mjs';
 import { createPlanCtl } from '../solio-plan-ctl.mjs';
 import { createHandCtl } from '../solio-hand-ctl.mjs';
 import { backupActionNotice } from '../solio-backup-model.mjs';
@@ -241,6 +243,7 @@ export function installState(core) {
         fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still),
         bot: (p, still) => core.botAct(p, still),
         canonSave: (p, still) => core.canonSaveAct(p, still), firstrun: () => core.firstrunShow(), sweep: () => core.runTodaySweep(),
+        tax: (p, still) => core.taxCtl.act(p, still), field: (key, value) => core.taxCtl.field(key, value), drop: files => core.taxCtl.drop(files),
         reread: () => core.listReread(), time: () => core.oneclickRun({ kind: 'aside', key: 'settings', focus: 'today' }), ask: choice => core.todaySchedule.ask(choice),
       },
     });
@@ -249,6 +252,12 @@ export function installState(core) {
     core.planCtl = createPlanCtl({ api: options.solioPlan && typeof options.solioPlan.snapshot === 'function' ? options.solioPlan : null,
       account: () => core.extraAccount() || '', render: () => core.render(), now });
     core.planCtl.start();
+    /* 가게 장부(2026-12-19). 파일 읽기와 계산, 저장은 본체(solio-tax-desktop.cjs)가 하고, 오늘의 줄과 장부 자리, 내 가게의 두 구역은 이 조종기가 낸다.
+       ledgerFrom: 장부를 연 자리. 「‹ 오늘」이나 「‹ 내 가게」로 돌아간다 */
+    core.ledgerFrom = 'oneclick';
+    core.taxCtl = createTaxCtl({ api: options.solioTax && typeof options.solioTax.snapshot === 'function' ? options.solioTax : null,
+      account: () => core.extraAccount() || '', render: () => core.render(), now, setTimer, clearTimer, copy: text => { void view?.copyText?.(text); }, openBook: () => core.roomGo(LEDGER) === true });
+    core.taxCtl.start();
     /* 내 가게의 맡기기(3단계 설계 10장). 의뢰와 맡아 둔 크레딧은 회사 서버가, 요청 번호는 본체(solio-hand.cjs)가, 펼침과 확인 기다림은 이 조종기가 쥔다.
        요청서는 내 가게 정보로 짓고(handCanon), 오늘 목록의 맡기기 줄은 요금제 돈 줄과 함께 낸다.
        맡기거나 거두어 지갑이 움직이면 요금제 구역의 크레딧도 서버에 새로 묻는다(두 구역의 수가 어긋나지 않게) */

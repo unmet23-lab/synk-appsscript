@@ -25,7 +25,7 @@ export const SHOP_INFO = Object.freeze([
 ]);
 /* 왼쪽 차례의 세 묶음과 아래의 「더 손보기」. 날마다 하는 일이 맨 위다 */
 export const SHOP_GROUPS = Object.freeze([
-  Object.freeze({ title: '가게 일', keys: Object.freeze(['order', 'money']) }),
+  Object.freeze({ title: '가게 일', keys: Object.freeze(['order', 'money', 'biz']) }),
   Object.freeze({ title: '내 가게 정보', keys: Object.freeze(['work', 'guest', 'price', 'brand']) }),
   Object.freeze({ title: '솔리오가 쓰는 것', keys: Object.freeze(['found', 'bots', 'calls', 'plan', 'hand', 'review']) }),
 ]);
@@ -102,8 +102,12 @@ function orderSection(ops) {
     rows: [...(open ? [{ k: 'open', label: SHOP_TEXT.orderOpen, text: `${open}건` }] : []), ...mail, { k: 'folder', label: SHOP_TEXT.orderFolder, text: linked ? SHOP_TEXT.orderLinked : SHOP_TEXT.orderUnlinked, dim: true }] };
 }
 
-/* 가게 돈: 매출 관리 창을 연다. 이 계정에서 그 창을 열 수 없으면 서지 않는다 */
-const moneySection = revenue => (revenue ? { key: 'money', title: SHOP_TEXT.money, rows: [], say: SHOP_TEXT.moneyNone, act: { label: SHOP_TEXT.open, arg: 'revenue', name: `${SHOP_TEXT.revenue} ${SHOP_TEXT.open}` } } : null);
+/* 가게 돈: 장부(solio-tax-ctl.mjs가 지은 구역)가 서면 거기에 매출 관리를 나란히 두고, 장부가 없는 계정에서는 매출 관리만으로 선다 */
+function moneySection(tax, revenue) {
+  const book = Array.isArray(tax) ? tax.find(x => isObj(x) && x.key === 'money') : null, open = { label: SHOP_TEXT.revenue, arg: 'revenue', name: `${SHOP_TEXT.revenue} ${SHOP_TEXT.open}` };
+  if (!revenue) return book || null;
+  return book ? { ...book, also: open } : { key: 'money', title: SHOP_TEXT.money, rows: [], say: SHOP_TEXT.moneyNone, act: { ...open, label: SHOP_TEXT.open } };
+}
 
 /* bizplan: 사업계획서 판(main의 solioBizplan.snapshot). 마지막 심사가 언제였고 남은 일이 몇 가지인지 한 줄로 말한다 */
 function reviewSection(bizplan, now) {
@@ -125,14 +129,15 @@ function reviewSection(bizplan, now) {
 }
 
 /* 장면. canon: { state: 'loading' | 'failed' | 'ready', snap }, bots: { snap, form }, calls: { snap, form }(개발판의 전화 문의), can: { motif, export, revenue } 세 창을 열 수 있나 */
-export function buildShop({ canon = null, collect = null, bots = null, calls = null, ops = null, bizplan = null, plan = null, hand = null, reveal = null, can = {}, now = Date.now() } = {}) {
+export function buildShop({ canon = null, collect = null, bots = null, calls = null, ops = null, bizplan = null, plan = null, hand = null, tax = null, reveal = null, can = {}, now = Date.now() } = {}) {
   const head = { l1: SHOP_TEXT.l1, l2: SHOP_TEXT.l2 };
   const doc = canon?.snap?.canon, known = isObj(doc);
   const state = known ? 'ready' : canon?.state === 'failed' ? 'failed' : canon?.state === 'loading' ? 'loading' : 'ready';
   const info = state === 'ready' ? SHOP_INFO.map(s => infoSection(s, known ? doc : {})) : [];
   // plan: 요금제와 크레딧 구역(solio-plan-ctl.mjs가 지은 장면 그대로). 봇이 쓰는 양과 크레딧이라 봇 구역 바로 뒤에 둔다
+  // tax: 가게 돈과 사업자 두 구역(solio-tax-ctl.mjs가 지은 장면 그대로)
   // hand: 맡기기 구역(solio-hand-ctl.mjs가 지은 장면 그대로). 충전한 크레딧으로 맡기는 일이라 요금제 구역 다음에 둔다
-  const secs = [orderSection(ops), moneySection(!!can.revenue), ...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null,
+  const secs = [orderSection(ops), moneySection(tax, !!can.revenue), Array.isArray(tax) ? tax.find(x => isObj(x) && x.key === 'biz') : null, ...info, foundSection(collect, now), botSection(bots?.snap, { form: bots?.form, now }), callsSection(calls?.snap, { form: calls?.form }), isObj(plan) && plan.key === 'plan' ? plan : null,
     isObj(hand) && hand.key === 'hand' ? hand : null, reviewSection(bizplan, now)].filter(Boolean);
   const more = ['design-brand', 'design-refs', 'design-mcp', ...['motif', 'export'].filter(k => !!can[k])].map(key => ({ key, label: SETUP_LABEL[key], line: MORE_LINE[key] }));
   const has = new Set(secs.map(s => s.key));

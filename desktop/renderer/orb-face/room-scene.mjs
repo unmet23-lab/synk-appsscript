@@ -1,6 +1,6 @@
 // 오늘과 방 안쪽의 장면, 화면에 넘길 장면 하나를 모으는 조각.
 // 조립: ../orb-face.mjs
-import { placeOf, placeTabs, placeBar, moreItems, SETUP_FIRST, SETUP_DROPPED, SHOP, WORK, SOLIO_SEAT } from '../solio-places.mjs';
+import { placeOf, placeTabs, placeBar, moreItems, SETUP_FIRST, SETUP_DROPPED, SHOP, LEDGER, WORK, SOLIO_SEAT } from '../solio-places.mjs';
 import { TODAY_ROW_NAME, openLabel } from '../solio-today-oneclick.mjs';
 import { scheduleLine, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf } from '../solio-today-schedule.mjs';
 import { joinStates } from '../solio-today-list.mjs';
@@ -174,6 +174,8 @@ export function installRoomScene(core) {
     if (x.account !== acct || !x.got) return 'loading';
     return x.got === 'none' ? 'none' : x.got === 'failed' ? 'failed' : x.snap?.broken === true ? 'partial' : 'ready';
   }
+  /* 새 장부가 부가세 신고를 맡은 기간에는 매출 관리의 부가세 줄을 함께 세우지 않는다 */
+  const withoutVat = m => (m && m.vat ? { ...m, vat: null } : m);
   function todaySources(state, { cockpit, officeCockpit, fixes, due }) {
     const acct = state.accountKey, t = now(), s = core.schedOf(acct), slot = todaySlotOf(s.time, t);
     const live = core.todoSeen.live || null, loads = Object.values(live?.load || {}).filter(v => v !== 'none'), lost = loads.filter(v => v === 'failed').length;
@@ -181,6 +183,7 @@ export function installRoomScene(core) {
     const agendaOn = !!core.getAgendaApi() && core.agendaAllowed() && core.agendaStatus !== 'off';
     const curAgenda = agendaOn && core.agendaKey === acct ? core.agendaRow : null;
     const off = readApi.office && core.reads.office.account === acct ? core.reads.office.result : null;
+    const taxRows = core.taxCtl.todayRows(), money = core.taxCtl.covers() ? withoutVat(core.extraOf('money', state)) : core.extraOf('money', state);
     const seatOf = d => d.feature === CONTESTS_FEATURE && d.deptId === SOLIO_SEAT;
     const seat = core.desk.account === acct ? core.desk.list.find(seatOf) : null, canon = core.extra.canon;
     const line = scheduleLine(s, t, { firstrun: due, names: TODAY_ROW_NAME }), ask = askWords(s), next = nextSlotWords(s, t, { firstrun: due });
@@ -191,12 +194,12 @@ export function installRoomScene(core) {
       // checking: 아직 읽는 중인 자료(사무실, 백업, 기능 판 따위). 목록은 솔리오 자리 소식의 카드를 내는 그 판만 기다린다
       queue: { queue: live?.queue || [], ...(curAgenda ? { agenda: curAgenda } : {}), later: live?.later || [], past: live?.past || [], checking: Object.keys(live?.load || {}).filter(k => live.load[k] === 'checking'),
         state: !loads.length ? (curAgenda ? 'ready' : agendaOn && core.agendaStatus === 'loading' ? 'loading' : 'none') : loads.includes('checking') ? 'loading' : lost === loads.length && !live?.queue.length && !curAgenda ? 'failed' : lost ? 'partial' : 'ready' },
-      ops: { data: opsOn ? core.opsData : null, money: core.extraOf('money', state), state: joinStates(!opsOn ? 'none' : core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', moneyStateOf(acct)) },
+      ops: { data: opsOn ? core.opsData : null, money, state: joinStates(!opsOn ? 'none' : core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', moneyStateOf(acct)) },
       collect: { snap: seat?.snap || null, state: typeof readApi.office?.featureSnapshot !== 'function' ? 'none' : !off ? (core.readLost('office') ? 'none' : 'loading') : !core.deskWants(off).some(seatOf) ? 'none' : seat ? 'ready' : core.desk.loading || core.desk.from !== off ? 'loading' : 'failed' },
       bots: { snap: core.extraOf('bots', state) },
       calls: { snap: core.extraOf('calls', state) },
       // 요금제 돈 줄과 맡기기 줄은 같은 자리(ops)의 줄이다. 새 원천을 만들지 않는다(3단계 설계 10장)
-      plan: [...core.planCtl.todayRows(), ...core.handCtl.todayRows()],
+      plan: [...core.planCtl.todayRows(), ...core.handCtl.todayRows(), ...taxRows],
       setup: { canon: core.extraOf('canon', state), opsNoFolder: !!core.opsData && !String(core.opsData.source || '').trim(), firstrunDue: due, firstrunOpen: core.todo.open, planHeld: core.frMemo(acct)?.plan === 'none',
         state: !core.canonReadApi ? 'ready' : canon.account !== acct || !canon.got ? 'loading' : canon.got === 'failed' ? 'failed' : 'ready' },
       sched: { ask: !!ask, askSay: ask?.say || '', line: line.text, lineKind: line.kind, ranOnce: !neverRan(s), first: next, next },
@@ -213,7 +216,7 @@ export function installRoomScene(core) {
       // 커스텀 목록은 계정마다다. 계정이 바뀌었으면 여기서 앞 계정의 축과 목록을 먼저 버린다(prog가 커스텀이었으면 점검실 원클릭으로)
       const customList = core.customMenuSync(member && state.accountKey ? state.accountKey : null);
       // 회원에게 열리지 않는 방은 구독 방이 아니라 오늘로 떨어진다. 메뉴에서 뺀 디자인 방은 사업계획서 정본이다(설계 4-2절)
-      const placed = (core.prog === 'bizplan' || core.prog === 'oneclick' || core.prog === 'more' || core.prog === SHOP || (core.prog === WORK && opsUsable()) || DESIGN_AXIS_PROGS.includes(core.prog)) && member && state.accountKey;
+      const placed = (core.prog === 'bizplan' || core.prog === 'oneclick' || core.prog === 'more' || core.prog === SHOP || (core.prog === LEDGER && core.taxCtl.usable()) || (core.prog === WORK && opsUsable()) || DESIGN_AXIS_PROGS.includes(core.prog)) && member && state.accountKey;
       const at = placed ? (SETUP_DROPPED.includes(core.prog) ? SETUP_FIRST : core.prog)
         : programs.some(p => p.key === core.prog) || core.prog === 'subs' || (core.prog === 'visits' && visitsOpen && member && state.accountKey) ? core.prog : member && state.accountKey ? 'oneclick' : 'subs';
       const t = core.todoScene(state, scenes), officeOn = programs.find(p => p.key === 'office');
@@ -299,7 +302,7 @@ export function installRoomScene(core) {
       if (segOn === 'custom' && at === 'custom' && !todoOn && !core.aside && core.customActiveKey !== 'custom') core.customActiveKey = 'custom';
       const customSubnav = custom ? customSubnavOf(custom, segOn === 'custom' ? core.customActiveKey : null) : null;
       // 지금 자리(한 목록 설계 4절)와 머리 아래 한 줄 「‹ 돌아갈 곳 | 지금 방」
-      const place = member && state.accountKey ? placeOf({ prog: at, todoOpen: todoOn || (!!core.aside && core.asideBack === 'todo'), aside: core.aside, parent: core.asideParent?.name || null, inbox: core.inbox.open, resume: core.inbox.resume, from: at === WORK ? core.workFrom : at === core.prog ? core.fromHere() : 'oneclick' }) : null;
+      const place = member && state.accountKey ? placeOf({ prog: at, todoOpen: todoOn || (!!core.aside && core.asideBack === 'todo'), aside: core.aside, parent: core.asideParent?.name || null, inbox: core.inbox.open, resume: core.inbox.resume, from: at === LEDGER ? core.ledgerFrom : at === WORK ? core.workFrom : at === core.prog ? core.fromHere() : 'oneclick' }) : null;
       const bar = place ? placeBar(place) : null;
       // 처음 안내에서 연 AI 심사에는 안내로 돌아가는 단추가 선다. 고르던 값은 그대로 남아 있다
       const subnav = bar && place.room === 'bizplan' && core.bizFrom === 'todo' ? { ...bar, back: { key: 'firstrun', label: '처음 안내' } } : bar;
@@ -330,14 +333,14 @@ export function installRoomScene(core) {
       if (more && more.open) more.office = core.officeSceneOf(state); else core.officeLeave();
       // 찾기(Ctrl K)의 봇 구역. 기능 이름은 개발판에서만, 「출시판으로 보기」를 켜면 가린다
       if (more) more.bots = { caps: core.officeUiFor(state.accountKey).release ? null : core.officeDevOf() };
-      return { space: core.space, account: member && state.accountKey ? state.accountKey : null, solio: core.solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, work: at === WORK && !todoOn && !core.aside ? { target: core.workTarget, data: core.opsData } : null, workOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: core.motifable(state), pickOn: core.pickable(state), communityOn: core.communityOn(state), calmOn: core.calmOn(), bizplan, inbox: inboxScene, today, deck, place: place && { place: place.place, room: place.room }, places, more, exportOn: core.exportable(state), shortformOn: core.shortformable(state),
+      return { space: core.space, account: member && state.accountKey ? state.accountKey : null, solio: core.solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, ledger: at === LEDGER && !todoOn && !core.aside ? core.taxCtl.bookScene() : null, ledgerOn: !!(member && state.accountKey) && core.taxCtl.usable(), work: at === WORK && !todoOn && !core.aside ? { target: core.workTarget, data: core.opsData } : null, workOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: core.motifable(state), pickOn: core.pickable(state), communityOn: core.communityOn(state), calmOn: core.calmOn(), bizplan, inbox: inboxScene, today, deck, place: place && { place: place.place, room: place.room }, places, more, exportOn: core.exportable(state), shortformOn: core.shortformable(state),
         // 매출 관리와 견적 비서: 방이 아니라 그 자리에서 여는 창 둘(내 가게, 오늘의 줄, 찾기)
         revenueOn: core.revenueOn(state), estimateOn: core.estimateOn() };
     }
     // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
     core.inboxShut();
     core.resetAgenda(null);
-    if (core.prog === 'bizplan' || core.prog === 'oneclick' || core.prog === 'more' || core.prog === SHOP || core.prog === WORK || core.prog === 'office-oneclick' || core.prog === 'custom' || DESIGN_AXIS_PROGS.includes(core.prog)) { core.prog = 'subs'; core.bizFocus = null; }
+    if (core.prog === 'bizplan' || core.prog === 'oneclick' || core.prog === 'more' || core.prog === SHOP || core.prog === LEDGER || core.prog === WORK || core.prog === 'office-oneclick' || core.prog === 'custom' || DESIGN_AXIS_PROGS.includes(core.prog)) { core.prog = 'subs'; core.bizFocus = null; }
     core.todayNote = '';
     core.listCtl.leave(); core.deckCtl.leave();
     core.customAxis = false; core.customActiveKey = 'custom'; core.customMenuEdit = false; core.customSubnavOn = false;

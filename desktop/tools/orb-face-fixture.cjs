@@ -211,6 +211,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     snapshot:()=>ipcRenderer.invoke('orb-qa-calls','snapshot'),act:input=>ipcRenderer.invoke('orb-qa-calls','act',input),
     onChanged:fn=>{const tellCalls=()=>fn({type:'changed'});ipcRenderer.on('orb-qa-calls-changed',tellCalls);return ()=>ipcRenderer.removeListener('orb-qa-calls-changed',tellCalls);},
   })} : {}),
+  // 가게 장부의 다리(preload.cjs solioTax)는 --orb-qa-tax로 연 창에만 둔다. 놓은 파일은 이름만 건네고 시험의 본체가 임시 폴더의 파일로 답한다(solio-tax-browser-qa.cjs)
+  ...(process.argv.includes('--orb-qa-tax') ? {solioTax:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('orb-qa-tax','snapshot'),ledger:input=>ipcRenderer.invoke('orb-qa-tax','ledger',input),act:input=>ipcRenderer.invoke('orb-qa-tax','act',input),drop:files=>ipcRenderer.invoke('orb-qa-tax','drop',Array.from(files,f=>f.name)),
+    onChanged:fn=>{const tellTax=()=>fn({type:'changed'});ipcRenderer.on('orb-qa-tax-changed',tellTax);return ()=>ipcRenderer.removeListener('orb-qa-tax-changed',tellTax);},
+  })} : {}),
   // 요금제와 크레딧 다리(preload.cjs solioPlan)는 --orb-qa-plan으로 연 창에만 둔다. 시험의 본체가 실제 preload 거름을 거쳐 실제 모듈로 답한다(solio-plan-browser-qa.cjs)
   ...(process.argv.includes('--orb-qa-plan') ? {solioPlan:Object.freeze({
     snapshot:fresh=>ipcRenderer.invoke('orb-qa-plan','snapshot',fresh),act:input=>ipcRenderer.invoke('orb-qa-plan','act',input),terms:()=>ipcRenderer.invoke('orb-qa-plan','terms'),

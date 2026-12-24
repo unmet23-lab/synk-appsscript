@@ -474,6 +474,7 @@
   ],
   "sites": {
     "revenue-desktop.cjs": ["BillingAssistant"],
+    "solio-tax-desktop.cjs": ["BillingAssistant"],
     "billing-assistant-desktop.cjs": [
       "BillingAssistant"
     ],
