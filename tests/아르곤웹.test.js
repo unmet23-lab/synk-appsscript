@@ -2623,7 +2623,7 @@ test('여러 줄 읽기 — 보낸 대화는 보낸 줄 · 보낸 공간에서�
   });
 });
 
-test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 사이 다른 줄이 답을 받았으면 건너뜀(덮지 않음), 보냈으면 다시 보내지 않고 보낸 줄에서 읽기', async () => {
+test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 사이 다른 줄이 답을 받았으면 건너뜀(덮지 않음), 보냈으면 다시 보내지 않고 보낸 줄에서 읽기', async (t) => {
   {
     const dir = 임시();
     const j = 줄작업(dir, 1);
@@ -2646,17 +2646,25 @@ test('차례 뒤 할 일 다시 보기(11-12 19:51 덮어씀) — 기다리는 �
     assert.equal(fs.readFileSync(j1.out, 'utf8'), 남의답, '남이 받은 답을 덮지 않는다');
     assert.match(찍힘.join('\n'), /건너뜀 {2}작업1 — 줄에서 기다리는 사이 답이 생겼다/);
   });
-  // --덮어쓰기(12-25) — 앞서 있던 답은 줄에 서기 전에 옮겨 두고 새로 받는다. 기다리는 사이 남이 받은 답은 덮지도, 다시 보내지도 않는다
+  // --덮어쓰기(12-25) — 앞서 있던 답은 줄에 서기 전에 옮겨 두고 새로 받는다. 기다리는 사이 남이 받은 답(작업1)도, 앞 작업의 옛 답을 옮기는 사이 온 답(작업3)도
+  // 옮기거나 덮거나 다시 보내지 않는다
   await 여러줄시험(async (dir, 찍힘, 본) => {
-    const j1 = 줄작업(dir, 1), j2 = 줄작업(dir, 2);
-    for (const j of [j1, j2]) fs.writeFileSync(j.out, '# 답\n\n대화: https://gemini.google.com/u/3/app/old00\n\n옛 답');
+    const j1 = 줄작업(dir, 1), j2 = 줄작업(dir, 2), j3 = 줄작업(dir, 3);
+    for (const j of [j1, j2, j3]) fs.writeFileSync(j.out, '# 답\n\n대화: https://gemini.google.com/u/3/app/old00\n\n옛 답');
     const 남의답 = '# 답\n\n대화: https://gemini.google.com/u/3/app/other00\n\n남의 답';
     process.env.FAKE_WAIT_WRITE = JSON.stringify({ [j1.out]: 남의답 });
-    assert.equal(await 웹.돌리기([j1, j2], { _: [], 파일: [], 덮어쓰기: true, 이름: 'overwrite' }, '보내기'), 0, 찍힘.join('\n'));
+    const 옮기기 = fs.promises.rename;
+    let 막힘 = 1;
+    const 흉내 = t.mock.method(fs.promises, 'rename', async (a, b) => {
+      if (a !== j1.out || !막힘) return 옮기기(a, b);
+      막힘 = 0; fs.renameSync(j3.out, `${j3.out}.남이옮김`); fs.writeFileSync(j3.out, 남의답);
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    });
+    try { assert.equal(await 웹.돌리기([j1, j2, j3], { _: [], 파일: [], 덮어쓰기: true, 이름: 'overwrite' }, '보내기'), 0, 찍힘.join('\n')); } finally { 흉내.mock.restore(); }
     assert.deepEqual(본.ego().map((x) => [x.mode, x.out]), [['보내기', '답2.md']]);
-    assert.equal(fs.readFileSync(j1.out, 'utf8'), 남의답);
+    assert.deepEqual([j1, j3].map((j) => fs.readFileSync(j.out, 'utf8')), [남의답, 남의답]);
     assert.doesNotMatch(fs.readFileSync(j2.out, 'utf8'), /옛 답/, '새로 받은 답이 자리에 있다');
-    const 옮긴 = fs.readdirSync(dir).filter((f) => /^답[12]\.md\.옛-.+\.md$/.test(f));
+    const 옮긴 = fs.readdirSync(dir).filter((f) => /^답\d\.md\.옛-.+\.md$/.test(f));
     assert.deepEqual(옮긴.map((f) => /옛 답/.test(fs.readFileSync(path.join(dir, f), 'utf8'))), [true, true], '옛 답은 지우지 않는다');
   });
   // 기다리는 사이 다른 실행기가 c 줄로 보냈다(보냄 표시) — a를 잡아도 다시 보내지 않고, c 줄로 다시 서서 보낸 공간에서 읽는다
@@ -3079,7 +3087,7 @@ test('답 자리(12-25 Fable 설계 검토) — 여러 실행이 같은 때에 �
     const 모이기 = () => { 걸음 += 1; Atomics.add(문, 0, 1); Atomics.notify(문, 0); for (let n; (n = Atomics.load(문, 0)) < w.일꾼수 * 걸음;) Atomics.wait(문, 0, n, 1000); };
     (async () => {
       const 쓴곳 = [];
-      for (const out of w.자리들) { 모이기(); await 웹.옛답치우기(out); 모이기(); 쓴곳.push(await 웹.답쓰기(fs, out, '새 ' + w.번호, 'agy')); }
+      for (const out of w.자리들) { 모이기(); const 표 = 웹.자리표(out); 모이기(); await 웹.옛답치우기(out, 표); 모이기(); 쓴곳.push(await 웹.답쓰기(fs, out, '새 ' + w.번호, 'agy')); }
       parentPort.postMessage(쓴곳);
     })();`;
   const 문 = new SharedArrayBuffer(4), 자리들 = Array.from({ length: 판수 }, (_, i) => 자리(i));
@@ -3108,12 +3116,36 @@ test('답 자리 — 잠깐 막힌 것은 다시 해서 되고, 끝내 못 올�
     assert.equal(fs.readFileSync(/받은 답은 (.+)에 있다/.exec(e.message)[1], 'utf8'), '받은 답');
     return !fs.existsSync(자리('나.md'));
   });
-  assert.equal(await 웹.옛답치우기(자리('없음.md')), false);
   fs.writeFileSync(자리('다.md'), '옛 답');
-  await assert.rejects(웹.옛답치우기(자리('다.md'), 막힘('rename', 'EBUSY', 99)), /옮기지 못했다\(EBUSY\)/);
+  const 다 = 웹.자리표(자리('다.md'));
+  await assert.rejects(웹.옛답치우기(자리('다.md'), 다, 막힘('rename', 'EBUSY', 99)), /옮기지 못했다\(EBUSY\)/);
   assert.equal(fs.readFileSync(자리('다.md'), 'utf8'), '옛 답', '못 옮기면 그대로 둔다');
-  assert.equal(await 웹.옛답치우기(자리('다.md'), 막힘('rename', 'EBUSY', 3)), true);
+  assert.equal(await 웹.옛답치우기(자리('다.md'), 다, 막힘('rename', 'EBUSY', 3)), true);
   assert.equal(fs.existsSync(자리('다.md')), false);
+});
+
+test('답 자리 — 시작할 때 본 그 파일만 옮긴다: 그 뒤에 온 답은 두고, 보고 옮기는 사이에 바뀌었으면 제자리에 돌려놓는다(12-25 검수 d GA1 · GA2 · GA3)', async () => {
+  const dir = 임시(), 자리 = (n) => path.join(dir, n), 읽기 = (f) => fs.readFileSync(f, 'utf8');
+  const 옛것 = (n) => fs.readdirSync(dir).filter((f) => f.startsWith(`${n}.옛-`)).map((f) => 읽기(자리(f)));
+  const 새로옴 = (out, 글) => { fs.renameSync(out, `${out}.남이옮김`); fs.writeFileSync(out, 글); }; // 다른 실행이 옛 답을 옮기고 새 답을 받아 둔 것
+  assert.equal(웹.자리표(자리('가.md')), '');
+  fs.writeFileSync(자리('가.md'), '새 답');
+  assert.equal(await 웹.옛답치우기(자리('가.md'), ''), false, '시작할 때 없었으면 지금 있는 것은 새 답이다');
+  const 앞 = 웹.자리표(자리('가.md'));
+  새로옴(자리('가.md'), '또 새');
+  assert.equal(await 웹.옛답치우기(자리('가.md'), 앞), false);
+  assert.deepEqual([읽기(자리('가.md')), 옛것('가.md')], ['또 새', []]);
+
+  // 표를 본 바로 뒤, 옮기기 바로 앞에 새 답이 왔다
+  const 끼어듦 = (더 = {}) => ({ ...fs.promises, rename: async (a, b) => { 새로옴(a, '끼어든 답'); return fs.promises.rename(a, b); }, ...더 });
+  fs.writeFileSync(자리('나.md'), '옛 답');
+  assert.equal(await 웹.옛답치우기(자리('나.md'), 웹.자리표(자리('나.md')), 끼어듦()), false);
+  assert.deepEqual([읽기(자리('나.md')), 옛것('나.md')], ['끼어든 답', []], '제자리에 돌려놓고 옮긴 이름은 남기지 않는다');
+  // 돌려놓기 바로 앞에 또 다른 답이 자리에 왔다 — 그 답을 덮지 않고, 끼어든 답은 옮긴 이름으로 남는다
+  fs.writeFileSync(자리('다.md'), '옛 답');
+  const 또 = 끼어듦({ link: async (a, b) => { fs.writeFileSync(b, '또 온 답'); return fs.promises.link(a, b); } });
+  assert.equal(await 웹.옛답치우기(자리('다.md'), 웹.자리표(자리('다.md')), 또), false);
+  assert.deepEqual([읽기(자리('다.md')), 옛것('다.md')], ['또 온 답', ['끼어든 답']]);
 });
 
 test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보고, 오류 · 거절이면 답을 안 쓰고 표시를 기록에 덧붙여 옮긴 뒤 「Gemini오류」 · 탭을 닫는다, 진짜 답은 옛길대로', async (t) => {

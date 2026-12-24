@@ -144,6 +144,14 @@ test('보내기: --덮어쓰기는 앞서 있던 답을 옮겨 두고 새로 묻
   assert.ok(못옮김[0].결과 === '실패' && /EBUSY.+묻지 않았다/.test(못옮김[0].까닭) && !물은.includes('오류'), JSON.stringify(못옮김[0].까닭));
   assert.deepEqual([(await 다시())[0].결과, 옆(오류, '옛').length], ['받음', 1]);
 
+  // 답이 없는 것을 본 바로 뒤에 다른 실행이 답을 받으면 그 답을 옮기지도, 다시 묻지도 않는다(검수 d GA1 · GA2)
+  const 막 = 작업('막', [그림], { prompt: '의뢰 막' }), 원래 = 웹.옛답치우기;
+  const 끼움 = t.mock.method(웹, '옛답치우기', (out, 표) => { 답두기(막, '{"남":1}'); return 원래(out, 표); });
+  const 막온 = await agy.보내기(agy.나누기([막], '보내기').agy, { 부르기, 알리기: () => {} });
+  끼움.mock.restore();
+  assert.deepEqual([막온[0].결과, 물은.includes('막'), 옆(막, '옛')], ['건너뜀', false, []]);
+  assert.match(fs.readFileSync(막.out, 'utf8'), /"남":1/);
+
   // 묻는 사이 손으로 웹에도 보냈는데 agy가 먼저 답하면 그 답이 자리를 갖고, 웹이 늦게 쓰는 답(아르곤웹.mjs finish도 같은 답쓰기)은 곁에 남는다
   const 웹에도 = 작업('웹에도', [그림]);
   const 둘째 = await agy.보내기(agy.나누기([웹에도], '보내기').agy, { 부르기: async () => { fs.writeFileSync(웹.표시경로(웹에도.out), '{}'); return { text: '{"agy":1}' }; }, 알리기: () => {} });
