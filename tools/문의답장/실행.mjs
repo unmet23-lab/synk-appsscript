@@ -17,6 +17,7 @@ import { 원장읽기, 원장쓰기, 운영원장인가 } from './원장.mjs';
 import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteFingerprint, checkBaseReply } from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs';
 import { 본문끝, 견적상품 } from './핵심.mjs';
 import { 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관, 권리경고 } from './견적.mjs';
+import { 세가지안내, 세가지검사, 세가지한도ms } from './세가지.mjs';
 import crypto from 'node:crypto';
 
 const 분 = 60_000;
@@ -687,7 +688,9 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     const 대상 = 견적대상(g);
     const 맥락 = 맥락만들기(g, { now, 보낸기록들: 본기록 });
     if (대상.length) 맥락.견적안내 = 견적안내(대상);
-    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계 });
+    const 세가지 = 세가지안내(g);
+    if (세가지) 맥락.세가지안내 = 세가지;
+    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계, ...(세가지 ? { 더검사: (d) => 세가지검사(d, g, 맥락), 한번한도ms: 세가지한도ms } : {}) });
     if (!r?.ok) {
       쉬게(r?.problems || [], { 시간부족: Boolean(r?.시간부족) });
       out.failed.push({ ...표, why: (r?.problems || []).slice(0, 3).map((x) => 오류글(x, 200)) });

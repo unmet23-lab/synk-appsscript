@@ -14,6 +14,7 @@ import { 초안쓰기 as 진짜초안쓰기, 초안지시문, 말검사 as 진�
 import { main, 보내기격리막음 } from '../tools/문의답장/cli.mjs';
 import { 원장읽기, 원장쓰기 } from '../tools/문의답장/원장.mjs';
 import { 결정회차, 초안회차 } from '../tools/문의답장/실행.mjs';
+import { 구역들, 세가지안내, 세가지검사, 없는숫자 } from '../tools/문의답장/세가지.mjs';
 
 const require = createRequire(import.meta.url);
 const 액션 = require('../tools/lib/텔레그램액션.js');
@@ -3866,10 +3867,12 @@ test('12회차 설계 B′: 문의 답장은 초안 모델과 회사 서버 말�
     for (const m of fs.readFileSync(path.join(폴더, f), 'utf8').matchAll(/(?:from\s+|import\(\s*|require\(\s*)['"]([^'"]+)['"]/g)) 가져옴.add(m[1]);
   }
   assert.deepEqual([...가져옴].filter((x) => !x.startsWith('node:') && !x.startsWith('./')).sort(),
-    ['../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs', '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs', '../lib/OS잠금.js', '../lib/워크스페이스승인동기.js', '../lib/제미나이구독호출.js', '../lib/텔레그램액션.js', '../작업실예약.js'].sort());
+    ['../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs', '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs', '../../packages/shop-sheet/shop-sheet.mjs', '../lib/OS잠금.js', '../lib/워크스페이스승인동기.js', '../lib/제미나이구독호출.js', '../lib/텔레그램액션.js', '../작업실예약.js'].sort());
   const 계약 = fs.readFileSync(path.resolve(폴더,'../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs'),'utf8');
   assert.deepEqual([...계약.matchAll(/(?:from\s+|import\(\s*|require\(\s*)['"]([^'"]+)['"]/g)].map(m=>m[1]), ['node:crypto']);
   assert.doesNotMatch(계약, /\bfetch\s*\(/);
+  // 가게 한 장의 양식 모듈은 글을 읽기만 하고 아무것도 가져오거나 부르지 않는다(2026-12-24)
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'packages/shop-sheet/shop-sheet.mjs'), 'utf8'), /\b(?:import|require|fetch|XMLHttpRequest|WebSocket)\b/);
   const 언어판정 = fs.readFileSync(path.resolve(폴더,'../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs'),'utf8');
   assert.doesNotMatch(언어판정, /\b(?:import|require|fetch|XMLHttpRequest|WebSocket)\b/);
   // 몽골어 말 검사는 모델 한 번만 부르고, 맞춤법 함수를 넘겨도 부르지 않는다. 검사 지시문은 철자 문제도 적게 한다
@@ -5162,4 +5165,298 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
     assert.doesNotMatch(글, /[\w.+-]+@[\w-]+\.\w+/, '메일 주소가 들어 있다');
     assert.doesNotMatch(글, /(?<!\d)(?:\+?82[- ]?|0)\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/, '전화번호가 들어 있다');
   }
+});
+
+// ── 오늘 세 가지(2026-12-24): 사장님이 synk.im/ai/owners/sheet/ 에서 적어 보낸 가게 한 장. 가게와 값은 모두 지어낸 것이다 ──────────────────────────
+const 한장글 = (줄들) => ['[오늘 세 가지]', ...줄들, '들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장'].join('\n');
+const 케이크한장 = 한장글([
+  '가게 이름: 연두지붕 케이크 공방',
+  '파는 것: 도시락 문구 케이크, 제철 과일 1호, 부모님 생신용 2호',
+  '값: 도시락 22,000원 / 1호 43,000원 / 2호 58,000원 / 그림 추가 5,000원',
+  '손님의 걱정: 사진과 다르게 나올까 봐 걱정하세요',
+  '운영 조건: 화~토 12~19시, 이틀 전 18시 마감, 시안 수정 2회, 3일 전 취소 환불, 당일 제작 안 됨, 매장 수령만',
+  '기록: 3년 동안 1,840개, 다시 오신 손님 410분',
+]);
+const 한장행 = (id, o = {}) => 행(id, { email: 'owner@example.com', type: 'SHIFT · AI 업무 자동화', message: 케이크한장, classification: { category: 'shift-automation', label: 'SHIFT', isTest: false }, ...o });
+const 세가지본문 = `안녕하세요.
+
+보내 주신 한 장으로 손님께 바로 쓰실 답장 셋과 15초 광고, 소개 한 줄을 써서 보내 드립니다.
+
+문의 답장
+
+1. 생신 케이크 값과 되는 날을 묻는 손님
+안녕하세요, 연두지붕 케이크 공방입니다. 부모님 생신에는 2호를 많이 찾으시고 5만 8천 원입니다. 그림을 넣으시면 5,000원을 더해 63,000원이에요. 받으실 날 이틀 전 저녁 6시까지 주문을 받습니다. 언제 찾으러 오실 예정이세요?
+
+2. 사진과 다를까 봐 망설이는 손님
+굽기 전에 그림 시안을 먼저 보내 드리고 두 번까지 고쳐 드립니다. 마음에 드신 뒤에 만들기 시작하니 사진과 달라질 걱정을 덜 수 있어요. 어떤 문구를 넣고 싶으신지 알려 주시겠어요?
+
+3. 오늘 바로 받고 싶은 손님
+죄송하지만 당일 제작은 어렵습니다. 시안을 확인하고 구워야 해서 이틀 전 18시에 주문을 마감합니다. 도시락 케이크는 22,000원이고 낮 12시부터 매장에서 찾으실 수 있어요. 다른 날로 예약해 드릴까요?
+
+15초 광고
+
+0~3초
+보이는 것: 휴대폰 속 케이크 그림과 빈 케이크 판을 나란히 놓고 찍는다.
+들리는 말: 사진이랑 다르면 어쩌죠?
+
+3~7초
+보이는 것: 접시 두 개 옆에서 시안을 손가락으로 넘겨 보인다.
+들리는 말: 굽기 전에 그림부터 보여 드려요.
+
+7~11초
+보이는 것: 크림으로 글씨를 쓰는 손을 가까이 찍는다.
+들리는 말: 그렇게 만든 케이크가 1,840개예요.
+
+11~15초
+보이는 것: 상자를 건네받는 손님의 손과 가게 간판을 함께 담는다.
+들리는 말: 연두지붕에 날짜부터 물어보세요.
+
+소개 한 줄
+
+굽기 전에 그림을 보여 드리고 두 번까지 고쳐 드리는 케이크 공방
+손님이 가장 걱정하는 점이 사진과 다른 것이라 그 걱정을 푸는 방식을 앞에 두었습니다.
+
+적으신 한 장은 적으신 기기에서 https://synk.im/ai/owners/sheet/ 를 열면 그대로 있어, 나중에 광고를 맡기거나 솔리오를 쓰실 때 다시 적지 않으셔도 됩니다.
+
+SYNK`;
+const 세가지초안 = (o = {}) => ({ language: 'ko', subject: '[SYNK] 연두지붕 케이크 공방의 오늘 세 가지', body: 세가지본문, korean: '', context: '케이크 공방이 보낸 한 장으로 세 가지를 썼다.', check: [], ...o });
+const 한장묶음 = (...rows) => 핵심.묶기(rows)[0];
+
+test('오늘 세 가지: 첫 줄 표시로만 알아보고, 가게 한 장은 6,000자까지 통째로 싣는다', () => {
+  for (const [글, 맞나] of [
+    [케이크한장, true], [`\n  [오늘 세 가지]  \r\n가게 이름: 하나`, true], ['[SYNK 기능 점검 · 실제 문의 아님]\n[오늘 세 가지]\n가게 이름: 하나', true],
+    ['오늘 세 가지\n가게 이름: 하나', false], ['문의드려요\n[오늘 세 가지]\n가게 이름: 하나', false], ['[오늘 세 가지] 궁금해요', false], ['', false], [undefined, false],
+  ]) assert.equal(핵심.세가지행인가({ message: 글 }), 맞나, String(글));
+  assert.equal(핵심.세가지행인가(undefined), false);
+  const 긴줄 = Array.from({ length: 80 }, (_, i) => `파는 것 ${i}: ${'빵'.repeat(55)}`);
+  const 긴한장 = `${한장글(긴줄)}\n끝표지ZQ9`;
+  assert.ok(긴한장.length > 4500 && 긴한장.length < 6000, String(긴한장.length));
+  const 글 = (rows, id = 'h1') => 핵심.맥락만들기(한장묶음(...rows), { now: 지금 }).답할문의.find((x) => (id === 'h1') === x.글.startsWith('[오늘 세 가지]')).글;
+  assert.ok(글([한장행('h1', { message: 긴한장 })]).includes('끝표지ZQ9'), '한 장의 끝까지 싣는다');
+  assert.ok(!글([한장행('h1', { message: `${한장글([...긴줄, ...긴줄])}\n끝표지ZQ9` })]).includes('끝표지ZQ9'), '6,000자를 넘으면 자른다');
+  // 다른 문의는 지금처럼 1,500자, 답이 끝난 지난 한 장은 400자다
+  assert.ok(!글([한장행('h1', { message: 긴한장.replace('[오늘 세 가지]', '문의드려요') })], 'x').includes('파는 것 40'), '다른 문의의 한도는 그대로다');
+  const 지난 = 핵심.맥락만들기(한장묶음(한장행('h1', { status: 'replied', createdAt: 전(30), message: 긴한장 }), 한장행('h2', { message: '답장 잘 받았어요. 광고도 맡길 수 있나요?' })), { now: 지금 });
+  assert.ok(JSON.stringify(지난).length < 12_000 && !JSON.stringify(지난).includes('파는 것 20'), '지난 한 장은 짧게만 싣는다');
+});
+
+test('오늘 세 가지: 가게 이름은 사람 이름으로 보지 않고, 같은 주소의 다른 문의에 적힌 이름은 지금처럼 가린다', () => {
+  const 볼드 = 한장행('m1', { createdAt: 전(5), type: 'PATH · 유학·취업 연계', message: '이름: 바트볼드\n아들 유학도 궁금합니다', classification: { category: 'path-career', label: '유학', isTest: false } });
+  assert.deepEqual(핵심.손님이름들([한장행('h1')]), []);
+  assert.deepEqual(핵심.손님이름들([한장행('h1', { message: 한장글(['가게 이름: 서연 케이크', '파는 것: 저는 서연이라고 합니다. 케이크를 팝니다']) })]), []);
+  assert.deepEqual(핵심.초안검사(세가지초안(), { 이름들: 핵심.손님이름들([한장행('h1')]) }), [], '가게 이름이 든 초안이 이름 검사에 걸리지 않는다');
+  const g = 한장묶음(볼드, 한장행('h1', { message: `${케이크한장}\n더 하고 싶은 말: 바트볼드 010-1234-5678 owner2@example.com` }));
+  const 이름들 = 핵심.손님이름들([...g.rows, ...g.history]);
+  assert.ok(이름들.includes('바트볼드'));
+  const 맥락 = 핵심.맥락만들기(g, { now: 지금 });
+  assert.ok(맥락.답할문의.some((x) => x.글.includes('가게 이름: 연두지붕 케이크 공방')), '가게 이름은 가리지 않는다');
+  assert.doesNotMatch(JSON.stringify(맥락), /바트볼드|010-1234|owner2@/, '이름, 전화, 메일은 한 장에서도 가린다');
+  assert.ok(핵심.초안검사(세가지초안({ body: 세가지본문.replace('안녕하세요.\n', '안녕하세요.\n\n바트볼드님 반갑습니다.\n') }), { 이름들 }).length > 0, '다른 문의의 이름이 든 초안은 걸린다');
+});
+
+test('오늘 세 가지: 가게의 운영 조건은 권리 요청으로 보지 않고, 내 정보를 지워 달라는 말은 사람이 맡는다', () => {
+  for (const 줄 of ['당일 취소는 다음 예약 때 5천원 추가', '시안 수정 2회', '예약 이름과 전화번호 확인 뒤 수정', '늦은 밤 연락은 사절', '개인정보는 예약이 끝나면 지웁니다', '취소는 전날까지 문자로 보내 주세요']) {
+    const r = 한장행('h1', { message: 한장글(['가게 이름: 하루 미용실', `운영 조건: ${줄}`]), classification: { category: 'other', label: '문의 내용 확인', isTest: false, reviewNeeded: true } });
+    assert.equal(핵심.묶기([r]).length, 1, 줄);
+  }
+  for (const 줄 of ['제 이메일 지워 주세요', '개인정보 삭제해 주세요', '보낸 한 장 지워 주세요', '앞으로 메일 그만 보내 주세요']) {
+    assert.equal(핵심.묶기([한장행('h1', { message: `${케이크한장}\n더 하고 싶은 말: ${줄}` })]).length, 0, 줄);
+  }
+  assert.equal(핵심.묶기([한장행('h1', { classification: { category: 'privacy', label: '개인정보', isTest: false } })]).length, 0, '개인정보로 정한 문의는 사람이 맡는다');
+  // 다른 문의의 거름은 그대로다
+  assert.equal(핵심.묶기([한장행('m1', { message: '이름: 볼드\n예약 취소', classification: { category: 'other', label: '문의 내용 확인', isTest: false, reviewNeeded: true } })]).length, 0);
+});
+
+test('오늘 세 가지: 쓰기 기준과 2,700자 한도는 이 묶음의 지시에만 붙고, 빈 줄의 이름과 화면의 약속을 함께 준다', () => {
+  const g = 한장묶음(한장행('h1'));
+  const 맥락 = 핵심.맥락만들기(g, { now: 지금 });
+  맥락.세가지안내 = 세가지안내(g);
+  const 지시 = 초안지시문(맥락);
+  assert.match(지시, /15\. 이번 문의에 적용할 「오늘 세 가지」 쓰기 기준/);
+  assert.match(지시, /1,800자 대신 2,700자 안으로/);
+  assert.equal(지시.split('15초 광고를 쓰는 기준').length, 2, '쓰기 기준은 한 번만 싣는다');
+  for (const 말 of [...구역들, '0~3초', '3~7초', '7~11초', '11~15초', 'https://synk.im/ai/owners/sheet/']) assert.ok(맥락.세가지안내.includes(말), 말);
+  const 빈줄 = /비어 있는 줄은 ([^\n]*?)이다/.exec(맥락.세가지안내)[1];
+  assert.ok(빈줄.includes('「말투」') && !빈줄.includes('「가게 이름」') && !빈줄.includes('「값」'), 빈줄);
+  const 화면 = 맥락.화면과사실.find((x) => x.화면.includes('synk.im/ai/owners/sheet/'));
+  for (const 말 of ['무료', '평일에는 보통 그날', '늦어도 다음 날', '의무는 없다', '다시 적지 않아도 된다']) assert.ok(화면.사실.join('\n').includes(말), 말);
+  // 이 표시가 없는 묶음에는 기준도 화면 사실도 붙지 않는다
+  for (const x of 핵심.묶기(고정행들())) {
+    assert.equal(세가지안내(x), '');
+    const 다른 = 초안지시문({ ...핵심.맥락만들기(x, { now: 지금 }), 세가지안내: undefined });
+    assert.doesNotMatch(다른, /15\. |오늘 세 가지|2,700자|owners\/sheet/);
+    assert.deepEqual(세가지검사(세가지초안({ body: '아무 글' }), x), { 문제: [], 다시: [], 확인: [] });
+  }
+  // 여러 번 보냈으면 마지막 한 장이 기준이다
+  const 둘 = 한장묶음(한장행('h1', { createdAt: 전(9) }), 한장행('h2', { createdAt: 전(1), message: 한장글(['가게 이름: 연두지붕 케이크 공방', '말투: 고객님~ 하고 다정하게']) }));
+  assert.ok(!/비어 있는 줄은 [^\n]*「말투」[^\n]*이다/.test(세가지안내(둘)) && /비어 있는 줄은 [^\n]*「값」[^\n]*이다/.test(세가지안내(둘)));
+});
+
+test('오늘 세 가지: 구역과 장면이 빠지거나 채울 자리가 남으면 다시 쓰게 하고, 갖춘 글은 지난다', () => {
+  const g = 한장묶음(한장행('h1'));
+  const 맥락 = 핵심.맥락만들기(g, { now: 지금 });
+  assert.deepEqual(핵심.초안검사(세가지초안()), []);
+  assert.deepEqual(세가지검사(세가지초안(), g, 맥락), { 문제: [], 다시: [], 확인: [] });
+  // 시간 표기의 작은 차이는 넘긴다
+  for (const [옛, 새] of [['0~3초', '0-3초'], ['3~7초', '3초~7초'], ['7~11초', '7 ~ 11초:'], ['11~15초', '11–15초']]) {
+    assert.deepEqual(세가지검사(세가지초안({ body: 세가지본문.replace(`\n${옛}\n`, `\n${새}\n`) }), g, 맥락).문제, [], 새);
+  }
+  for (const [이름, 고치기, 까닭] of [
+    ['문의 답장 구역이 없음', (b) => b.replace('\n문의 답장\n', '\n'), /이 차례로/],
+    ['소개 구역이 없음', (b) => b.replace('\n소개 한 줄\n', '\n'), /이 차례로/],
+    ['구역의 차례가 바뀜', (b) => b.replace('\n문의 답장\n', '\nㄱ\n').replace('\n15초 광고\n', '\n문의 답장\n').replace('\nㄱ\n', '\n15초 광고\n'), /이 차례로/],
+    ['답장이 둘', (b) => b.replace(/3\. 오늘 바로[\s\S]*?(?=15초 광고)/u, ''), /상황 셋/],
+    ['상황만 있고 답장이 없음', (b) => b.replace(/(3\. 오늘 바로[^\n]*\n)[^\n]*\n/u, '$1'), /상황 셋/],
+    ['장면이 셋', (b) => b.replace(/7~11초\n[^\n]*\n[^\n]*\n/u, ''), /15초 광고/],
+    ['장면 시간이 다름', (b) => b.replace('\n7~11초\n', '\n7~12초\n'), /15초 광고/],
+    ['들리는 말이 없음', (b) => b.replace('들리는 말: 사진이랑 다르면 어쩌죠?\n', ''), /15초 광고/],
+    ['소개의 까닭이 없음', (b) => b.replace(/손님이 가장 걱정하는 점이[^\n]*\n/u, ''), /소개 한 줄/],
+    ['다음 걸음 주소가 없음', (b) => b.replace('https://synk.im/ai/owners/sheet/ 를', '화면을'), /그대로 있다/],
+    ['채울 자리 대괄호', (b) => b.replace('2호를 많이', '[받으실 날짜]에 2호를 많이'), /채우지 않은 자리/],
+    ['채울 자리 동그라미', (b) => b.replace('2호를 많이', '○○님 2호를 많이'), /채우지 않은 자리/],
+    ['가린 표시를 옮김', (b) => b.replace('언제 찾으러', '[가림]으로 연락 주세요. 언제 찾으러'), /채우지 않은 자리/],
+  ]) {
+    const body = 고치기(세가지본문);
+    assert.notEqual(body, 세가지본문, 이름);
+    const v = 세가지검사(세가지초안({ body }), g, 맥락);
+    assert.ok(v.문제.some((x) => 까닭.test(x)), `${이름}: ${JSON.stringify(v)}`);
+    assert.ok(v.문제.every((x) => x.length <= 300), 이름);
+  }
+  // 가게가 제 상품 이름에 쓴 대괄호는 채울 자리가 아니다. 숫자로 시작하는 답장을 상황 번호로 읽지 않는다
+  const 꽃집 = 한장묶음(한장행('h1', { message: 케이크한장.replace('도시락 문구 케이크,', '[당일배송] 도시락 문구 케이크, 1.5인분 케이크,') }));
+  assert.deepEqual(세가지검사(세가지초안({ body: 세가지본문.replace('도시락 케이크는 22,000원', '[당일배송] 도시락 케이크는 22,000원').replace('굽기 전에 그림 시안을', '1.5인분 케이크도 굽기 전에 그림 시안을') }), 꽃집, 맥락), { 문제: [], 다시: [], 확인: [] });
+});
+
+test('오늘 세 가지: 한 장에 없는 값, 시각, 날수, 개수만 짚고 같은 뜻을 다르게 적은 것은 넘긴다', () => {
+  const 값줄 = '도시락 22,000원 / 1호 43,000원 / 2호 58,000원 / 그림 추가 5,000원';
+  const 없음 = (글, 옵션) => 없는숫자(글, 케이크한장, { 값줄, ...옵션 });
+  for (const 글 of [
+    '도시락은 22,000원, 22000원, 2만 2천 원, 2만2천원 모두 같은 값입니다.', '1호는 4만 3천 원, 2호는 58,000원이고 그림은 오천 원을 더 받아요.',
+    '낮 12시, 오후 12시, 12시부터 저녁 7시, 19시까지 엽니다.', '이틀 전 오후 6시, 2일 전 18시에 마감하고 사흘 전, 3일 전까지 환불돼요.',
+    '1호 43,000원에 그림 5,000원을 더하면 48,000원입니다.', '도시락 두 개는 22,000원씩 44,000원이에요.', '1호와 2호 가운데 고르세요. 15초 광고의 0~3초 장면입니다.',
+    '두 번까지, 2회까지 고쳐 드려요. 3년 동안 1840개를 만들었고 410명이 다시 오셨어요.',
+    '한 번 더 여쭐게요. 한 분이 드실 건가요? 세 가지 가운데 두 번째입니다. 몇 시가 좋으세요?', '원하시는 날을 직원에게 알려 주시면 지원해 드려요. 회원 가입은 없습니다.',
+  ]) assert.deepEqual(없음(글), [], 글);
+  for (const [글, 나올것] of [
+    ['퀵으로 보내면 8,000원이 더 듭니다.', ['8,000원']], ['그림까지 넣은 1호는 48,000원입니다.', ['48,000원']], ['도시락은 2만 5천 원입니다.', ['2만 5천원']],
+    ['오후 3시에 오세요.', ['오후 3시']], ['일주일 전까지 바꿀 수 있어요.', ['일주일']], ['하루 전까지 받아요.', ['하루']], ['10% 깎아 드려요.', ['10%']],
+    ['세 번까지 고쳐 드려요.', ['세 번']], ['한 시간 안에 답해 드려요.', ['한 시간']], ['5년 동안 2,500개를 만들었어요.', ['5년', '2,500개']],
+  ]) assert.deepEqual(없음(글), 나올것, 글);
+  // 화면을 그리는 글의 작은 수는 소품이라 넘기고, 값은 그대로 본다
+  assert.deepEqual(없음('접시 두 개와 포크 세 개를 놓는다', { 장면: true }), []);
+  assert.deepEqual(없음('9,900원이라고 적힌 종이', { 장면: true }), ['9,900원']);
+  // 사장님이 단위를 빼고 적은 값과 시각도 읽는다
+  const 줄임 = '가게 이름: 하루 미용실\n값: 커트 1.8 / 염색 5.5 / 펌 9~12\n운영 조건: 10-19, 수욜 휴무, 예약 24시간 전';
+  assert.deepEqual(없는숫자('커트 18,000원, 염색 5만 5천 원, 펌은 9만 원에서 12만 원입니다. 오전 10시부터 저녁 7시까지이고 예약은 24시간 전까지예요.', 줄임, { 값줄: '커트 1.8 / 염색 5.5 / 펌 9~12' }), []);
+  assert.deepEqual(없는숫자('커트 28,000원, 오전 9시부터', 줄임, { 값줄: '커트 1.8 / 염색 5.5 / 펌 9~12' }), ['28,000원', '오전 9시']);
+  // 걸리는 시간과 기한은 단위가 달라도 같은 길이면 맞다
+  const 시술 = '운영 조건: 예약 24시간 전, 시술 90분, 5세부터';
+  assert.deepEqual(없는숫자('하루 전까지 예약하시고 1시간 30분, 한 시간 반쯤 걸려요. 5세 아이도 돼요.', 시술), []);
+  assert.deepEqual(없는숫자('두 시간 걸리고 7세부터 받아요. 두 자리 남았어요.', 시술), ['두 시간', '두 자리', '7세']);
+  // 화면이 붙인 줄(들어온 곳, SNS 계정, 다시 보냄)의 숫자는 가게가 적은 것이 아니다
+  const 계정 = 한장묶음(한장행('h1', { message: `${케이크한장}\n[SYNK SNS cake-9900]\n다시 보냄: 앞서 보낸 한 장을 고쳐 다시 보냄` }));
+  assert.match(세가지검사(세가지초안({ body: 세가지본문.replace('5,000원을 더해 63,000원이에요', '9,900원을 더 받아요') }), 계정).다시[0], /9,900원/);
+});
+
+test('오늘 세 가지: 지어낸 숫자와 다 읽지 못할 말은 한 번 더 쓰게 하고, 그래도 남으면 확인할 것 맨 앞에 적어 올린다', async () => {
+  const g = 한장묶음(한장행('h1'));
+  const 맥락 = 핵심.맥락만들기(g, { now: 지금 });
+  맥락.세가지안내 = 세가지안내(g);
+  const 지어냄 = 세가지초안({ body: 세가지본문.replace('5,000원을 더해 63,000원이에요', '9,000원을 더 받아요'), check: ['값을 다시 봐 주세요'] });
+  const 돌리기 = async (초안들) => {
+    const 부름 = [];
+    const r = await 진짜초안쓰기(맥락, { 부르기: async (o) => { 부름.push(o); return { text: JSON.stringify(초안들[부름.length - 1]) }; }, 더검사: (d) => 세가지검사(d, g, 맥락) });
+    return { r, 부름 };
+  };
+  let { r, 부름 } = await 돌리기([세가지초안()]);
+  assert.deepEqual([r.ok, r.attempts, r.draft.check], [true, 1, []]);
+  ({ r, 부름 } = await 돌리기([지어냄, 세가지초안()]));
+  assert.deepEqual([r.ok, r.attempts, r.draft.check], [true, 2, []], '고쳐 쓴 글이 바르면 그것을 올린다');
+  assert.match(부름[1].prompt, /앞서 쓴 초안이 아래 까닭으로 걸렸다[\s\S]*한 장에 없는 숫자가 있다\(9,000원\)/);
+  ({ r } = await 돌리기([지어냄, 지어냄]));
+  assert.deepEqual([r.ok, r.attempts, r.draft.check.length], [true, 2, 2]);
+  assert.match(r.draft.check[0], /한 장에서 찾지 못한 숫자가 있어요\(9,000원\)/);
+  const 카드 = 핵심.카드준비({ group: g, draft: r.draft, review: r.review, now: 지금 });
+  assert.equal(카드.ok, true, JSON.stringify(카드.problems));
+  assert.ok(카드.text.includes('찾지 못한 숫자가 있어요(9,000원)') && 카드.text.includes(r.draft.body), '승인하는 사람이 카드에서 경고와 본문을 함께 본다');
+  // 둘째 초안이 꼴까지 틀리면 숫자 경고를 붙인 첫 초안을 올린다. 두 번 다 꼴이 틀리면 올리지 않는다
+  const 꼴틀림 = 세가지초안({ body: 세가지본문.replace('\n소개 한 줄\n', '\n') });
+  ({ r } = await 돌리기([지어냄, 꼴틀림]));
+  assert.deepEqual([r.ok, r.draft.body === 지어냄.body], [true, true]);
+  ({ r } = await 돌리기([꼴틀림, 꼴틀림]));
+  assert.equal(r.ok, false);
+  assert.match(r.problems[0], /이 차례로/);
+  // 15초 안에 다 읽지 못하는 말
+  const 긴말 = 세가지검사(세가지초안({ body: 세가지본문.replace('사진이랑 다르면 어쩌죠?', '사진으로 본 케이크랑 받은 케이크가 다르면 어떻게 하죠?') }), g, 맥락);
+  assert.deepEqual([긴말.문제.length, 긴말.다시.length, 긴말.확인.length], [0, 1, 1]);
+  assert.match(긴말.확인[0], /0~3초 \d+자/);
+});
+
+test('오늘 세 가지: 메뉴를 영어로 적은 한 장도 화면이 붙인 「한국어로 답장」 한마디로 한국어 답을 쓰고 보낸다', () => {
+  // 한 장은 문장이 아니라 낱말이라 영어 메뉴가 섞이면 말 판정(inquiry-routing.mjs)이 확인 대기로 떨어진다. 그러면 초안도 안 쓰고 보내기도 막힌다
+  const 영어메뉴 = '[오늘 세 가지]\n가게 이름: MOMENT COFFEE\n파는 것: Americano, Flat white, Basque cheesecake\n값: Americano 4,500 / Flat white 5,000\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장';
+  const g = 한장묶음(한장행('h1', { responseId: 'resp-h1', message: 영어메뉴 }));
+  assert.equal(핵심.맥락만들기(g, { now: 지금 }).답장말짐작, 'ko');
+  assert.equal(핵심.답장언어문제(g, 세가지초안()), false);
+  assert.ok(세가지안내(g).includes('「운영 조건」'), '그 줄을 가게의 말로 읽지 않는다');
+});
+
+test('오늘 세 가지: 표시가 있는 문의만 새 길을 타고, 승인하면 답장함으로 옮긴다', async (t) => {
+  const p = 판(t);
+  const ws = 가짜작업실([한장행('h1', { createdAt: 전(3), classification: { category: 'other', label: '문의 내용 확인', isTest: false, reviewNeeded: true } }), 행('b1', { email: 업체, createdAt: 전(2), message: 'We supply a video API.' })]);
+  const 받은 = [];
+  const 한도 = [];
+  const 쓰기 = (맥락, 설정) => { 받은.push({ 맥락, 더검사: 설정.더검사 }); return 맥락.세가지안내 ? 진짜초안쓰기(맥락, { ...설정, 부르기: async (o) => { 한도.push(o.timeoutMs); return { text: JSON.stringify(세가지초안()) }; } }) : 가짜초안쓰기()(맥락); };
+  let r = await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 쓰기 });
+  assert.equal(r.code, 0, r.글);
+  assert.deepEqual(받은.map((x) => [Boolean(x.맥락.세가지안내), typeof x.더검사]), [[true, 'function'], [false, 'undefined']]);
+  // 세 가지를 한 번에 쓰느라 오래 걸려 모델 한 번을 12분까지 기다린다(다른 답장은 6분)
+  assert.deepEqual(한도, [12 * 60_000]);
+  const 카드 = 항목들(p).find((x) => x.displayText.includes('연두지붕'));
+  assert.equal(동기.액션항목(카드).title, '홈페이지 문의 답장 초안(오늘 세 가지, 한국어)');
+  assert.equal(결정(p, 카드, 'approve').ok, true);
+  r = await 실행(p, ['결정처리', '--실행'], { ws });
+  assert.equal(r.code, 0, r.글);
+  assert.deepEqual(ws.기록.sends.map((x) => [x.id, x.body.body === 세가지본문]), [['h1', true]]);
+  assert.equal(ws.행들.get('h1').status, 'replied');
+});
+
+test('오늘 세 가지: 다른 문의와 함께 오면 한 통으로 답하고, 견적 문의와 함께 오면 먼저 온 쪽부터 따로 답한다', async (t) => {
+  const 견적행 = (id, o = {}) => 행(id, { email: 'owner@example.com', type: '이름 선물', message: '[한글 이름 선물 견적]\n수량: 12', ...o });
+  assert.ok(핵심.견적상품(견적행('q1')), '견적 문의로 읽히는 글로 시험한다');
+  const 물음 = 한장행('m1', { createdAt: 전(1), message: '세 가지는 사장이 아니어도 받을 수 있나요? 급하면 11,000원을 낼게요.', classification: { category: 'other', label: '문의', isTest: false } });
+  const 섞임 = 한장묶음(한장행('h1', { createdAt: 전(4) }), 물음);
+  assert.deepEqual(섞임.rows.map((r) => r.id), ['h1', 'm1']);
+  assert.ok(세가지안내(섞임));
+  // 함께 온 다른 문의에 적힌 숫자는 지어낸 것이 아니다. 구역 앞에 그 답을 한 문단 두어도 꼴이 맞다
+  const 함께 = 세가지초안({ body: 세가지본문.replace('\n문의 답장\n', '\n네, 사장님이 아니어도 받으실 수 있고 11,000원은 내지 않으셔도 됩니다.\n\n문의 답장\n') });
+  assert.deepEqual(세가지검사(함께, 섞임, 핵심.맥락만들기(섞임, { now: 지금 })), { 문제: [], 다시: [], 확인: [] });
+
+  for (const [먼저, 앞, 뒤] of [['한 장', 'h1', 'q1'], ['견적', 'q1', 'h1']]) {
+    const 행들 = [한장행('h1', { createdAt: 전(먼저 === '한 장' ? 9 : 3) }), 견적행('q1', { createdAt: 전(먼저 === '한 장' ? 3 : 9) }), { ...물음 }];
+    const g = 한장묶음(...행들);
+    assert.deepEqual(g.rows.map((r) => r.id), [앞, 'm1'], 먼저);
+    assert.deepEqual(g.history, [], '미룬 문의는 모델에 싣지 않는다');
+    assert.deepEqual([...g.watch].sort(), ['h1', 'm1', 'q1'], '발송을 지켜볼 범위에는 남긴다');
+    assert.equal(g.oldestAt, Date.parse(전(9)));
+    assert.equal(Boolean(세가지안내(g)), 먼저 === '한 장');
+    // 앞의 답이 나가면 다음 회차에 나머지를 묶는다
+    const 다음 = 한장묶음(...행들.map((r) => (r.id === 뒤 ? r : { ...r, status: 'replied' })));
+    assert.deepEqual(다음.rows.map((r) => r.id), [뒤]);
+    assert.equal(다음.refId, g.refId);
+  }
+
+  // 회차로 돌려도 견적 때문에 한 장의 카드가 막히지 않고, 보내기 직전의 다시 보기도 지난다
+  const p = 판(t);
+  const ws = 가짜작업실([한장행('h1', { createdAt: 전(9) }), 견적행('q1', { createdAt: 전(3) })]);
+  const 쓰기 = (맥락, 설정) => 진짜초안쓰기(맥락, { ...설정, 부르기: async () => ({ text: JSON.stringify(세가지초안()) }) });
+  let r = await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 쓰기 });
+  assert.equal(r.code, 0, r.글);
+  const 카드들 = 항목들(p);
+  assert.equal(카드들.length, 1);
+  assert.equal(결정(p, 카드들[0], 'approve').ok, true);
+  r = await 실행(p, ['결정처리', '--실행'], { ws });
+  assert.equal(r.code, 0, r.글);
+  assert.deepEqual(ws.기록.sends.map((x) => x.id), ['h1']);
+  assert.deepEqual([ws.행들.get('h1').status, ws.행들.get('q1').status], ['replied', 'new']);
 });
