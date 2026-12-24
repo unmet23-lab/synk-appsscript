@@ -12,6 +12,7 @@ const 실제 = require('../tools/deploy-security-check.js');
 
 for (const k of Object.keys(process.env)) if (/^GIT_/.test(k)) delete process.env[k];
 Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(os.tmpdir(), 'synk-reviewed-deploy-no-global'),
+  SYNK_LOCK_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'synk-reviewed-deploy-locks-')), // 실제 배포 잠금을 건드리지 않는다
   GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'fixture', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'fixture', GIT_COMMITTER_EMAIL: 'test@example.invalid' });
 
 async function 시나리오(t, 옵션 = {}) {
@@ -48,13 +49,14 @@ async function 시나리오(t, 옵션 = {}) {
     }
     calls.push({ args, cwd: opts.cwd });
     assert.equal(opts.windowsHide, true);
-    const cmd = ['deployments', 'push', 'version', 'pull', 'deploy'].find(x => args.includes(x));
+    const cmd = ['deployments', 'push', 'versions', 'version', 'pull', 'deploy'].find(x => args.includes(x));
     assert.ok(cmd, `모의에 없는 외부 호출 ${args.join(' ')}`);
     if (cmd === 'deployments') {
       countLists++;
-      return JSON.stringify([{ deploymentId: 'existing-deployment', versionNumber: 옵션.배포경합 && countLists > 1 ? 8 : currentVersion },
+      return JSON.stringify([{ deploymentId: 'existing-deployment', versionNumber: 옵션.배포경합 && countLists > 1 ? 8 : currentVersion, ...(옵션.지금설명 && { description: 옵션.지금설명 }) },
         ...(옵션.임시배포 ? [{ deploymentId: 'leftover', versionNumber: 3, description: 'temp runner' }] : [])]);
     }
+    if (cmd === 'versions') return JSON.stringify([{ versionNumber: 7, description: '지금' }, { versionNumber: 6, description: 'TEMP 원격 확인' }, { versionNumber: 5, description: '앞 공개' }]);
     if (cmd === 'push') {
       snapshots.add(opts.cwd);
       assert.notEqual(opts.cwd, root);
@@ -121,17 +123,38 @@ test('Apps Script: 되돌리기는 준비할 때 본 버전이 아직 나가 있
   for (const 틀림 of [{ 지금: undefined }, { 되돌림: '7' }, { deployment: 'a b' }, { description: '' }]) assert.throws(() => f.도구.되돌림반영({ ...줄, ...틀림 }), /모두 필요하다/);
   assert.equal(f.calls.length, 0);
   assert.throws(() => f.도구.되돌림반영({ ...줄, 지금: '6' }), /준비할 때는 @6이었는데 지금 웹앱은 @7이다/);
+  assert.throws(() => f.도구.되돌림반영({ ...줄, 되돌림: '6' }), /돌아갈 수 있는 버전이 아니다: @6\(원격 확인용 임시 버전\)/);
+  assert.throws(() => f.도구.되돌림반영({ ...줄, 되돌림: '4' }), /돌아갈 수 있는 버전이 아니다: @4\(없는 번호\)/);
+  await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림', '5', '--지금', '7']), /하나만 준다/);
+  await assert.rejects(f.도구.main(['--push', '--지금', '7']), /--지금은 --되돌림과 함께 쓴다/);
   assert.equal(f.calls.some(x => x.args.includes('deploy')), false);
   assert.deepEqual(f.도구.되돌림반영(줄), { versionNumber: 5 });
   assert.ok(f.calls.at(-2).args.includes('되돌림: @7 "급함" & 그대로'));
+  const 머리말없이 = await 시나리오(t, { 되돌릴: 5 });
+  머리말없이.도구.되돌림반영({ ...줄, root: 머리말없이.root, description: '급해서' });
+  assert.ok(머리말없이.calls.at(-2).args.includes('되돌림: 급해서'), '다음 배포가 알아보게 머리말은 늘 붙는다');
   const 어긋남 = await 시나리오(t, { 되돌릴: 5, 사후불일치: true });
   assert.throws(() => 어긋남.도구.되돌림반영({ ...줄, root: 어긋남.root }), /@5인지 확인하지 못했다/);
 });
 
-test('Apps Script: 배포와 되돌리기는 한 번에 하나씩 한다. 다른 세션이 하고 있으면 끝날 때까지 기다린다', async t => {
-  const f = await 시나리오(t, { 되돌릴: 5 }), 끝표시 = path.join(path.dirname(f.root), 'done');
+test('Apps Script: 되돌려 둔 웹앱에는 그 문제를 고친 코드라고 말한 배포만 나간다', async t => {
+  const f = await 시나리오(t, { 지금설명: '되돌림: @8에서 @7로 #fp:0a1b2c3d' });
+  await assert.rejects(f.도구.검수반영(f.args), /@7로 되돌려 둔 상태라 반영하지 않았다.*--되돌림풀기 7을 붙인다/);
+  await assert.rejects(f.도구.검수반영({ ...f.args, 되돌림풀기: '8' }), /@7로 되돌려 둔 상태라/, '그사이 다른 버전으로 또 되돌린 것은 풀지 않는다');
+  assert.equal(f.calls.some(x => x.args.includes('push')), false, '예약이 쓰는 최신 코드도 바꾸지 않는다');
+  assert.equal((await f.도구.검수반영({ ...f.args, 되돌림풀기: '@7' })).versionNumber, 11);
+  await assert.rejects(f.도구.검수반영({ ...f.args, 되돌림풀기: '7', description: '#prev:3 되돌림: 급한 고침' }), /「되돌림:」으로 시작하지 않는다/, '새로 낸 판이 되돌려 둔 상태로 읽히지 않는다');
+  const 이미 = await 시나리오(t);
+  await assert.rejects(이미.도구.검수반영({ ...이미.args, 되돌림풀기: '7' }), /되돌려 둔 상태가 아닌데\(@7\)/, '그사이 다른 세션이 고쳐서 낸 것을 못 보고 덮지 않는다');
+  assert.equal(이미.calls.some(x => x.args.includes('push')), false);
+  await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림풀기', '7']), /--되돌림풀기는 --push와 함께 쓴다/);
+  await assert.rejects(f.도구.main(['--push', '--되돌림풀기']), /값 없음: --되돌림풀기/);
+});
+
+test('Apps Script: 배포와 되돌리기는 한 번에 하나씩 한다. 다른 세션이 다른 사본에서 하고 있어도 끝날 때까지 기다린다', async t => {
+  const f = await 시나리오(t, { 되돌릴: 5 }), 사본 = await 시나리오(t), 끝표시 = path.join(path.dirname(f.root), 'done');
   const 다른세션 = cp.spawn(process.execPath, ['-e', `const [도구, root, 끝표시] = process.argv.slice(1); const 잠금 = require(도구).배포잠금(root); console.log('잡음');
-    setTimeout(() => { require('node:fs').writeFileSync(끝표시, ''); 잠금.풀기(); }, 1500);`, path.resolve(__dirname, '../tools/deploy-security-check.js'), f.root, 끝표시], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    setTimeout(() => { require('node:fs').writeFileSync(끝표시, ''); 잠금.풀기(); }, 1500);`, path.resolve(__dirname, '../tools/deploy-security-check.js'), 사본.root, 끝표시], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
   await new Promise((됨, 안됨) => { 다른세션.stdout.once('data', 됨); 다른세션.once('exit', (n) => 안됨(new Error(`잠금을 못 잡고 끝났다: ${n}`))); });
   assert.equal(fs.existsSync(끝표시), false);
   assert.deepEqual(f.도구.되돌림반영({ root: f.root, 되돌림: '5', 지금: '7', deployment: 'existing-deployment', description: '되돌림' }), { versionNumber: 5 });

@@ -148,6 +148,8 @@ TypeScript의 컴파일·실행 의존성은 링크 없이 필요한 패키지�
 
 Hermes 홈은 `%LOCALAPPDATA%/hermes`다. 비밀값을 저장소로 복사하지 않는다. 아래 명령은 설치·검증 방법이며 실행 결과 자체를 대신하지 않는다.
 
+<a id="automation-on"></a>감시는 기본 꺼짐이다. 다시 켜면서 `automation.py`나 플러그인을 바꾼 세션만 `install-automation.cjs --apply`를 실행한다.
+
 ```powershell
 node tools/hermes-synk/install.cjs
 node tools/hermes-synk/install.cjs --apply

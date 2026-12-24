@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 일꾼 블렌더 — Blender 헤드리스 CPU 렌더를 32코어 일꾼 서버(synk-worker-1)에서 돌리고, 결과를 SHA-256으로 대조해 이 PC로 원자적으로 회수한다(2026-12-07).
+ * 일꾼 블렌더 — Blender 헤드리스 CPU 렌더를 일꾼 서버(synk-worker-1)에서 돌리고, 결과를 SHA-256으로 대조해 이 PC로 원자적으로 회수한다(2026-12-07).
  *
  * 퀄리티 동일성 지킴:
  *   - 서버 Blender는 /opt/synk-worker/blender/blender(PC와 같은 5.2.x LTS 공식 Linux 판)를 먼저 쓰고, 없으면 배포판 blender를 쓴다.
@@ -11,7 +11,7 @@
  * 사용법:
  *   node tools/일꾼블렌더.js --점검 [--json]
  *   node tools/일꾼블렌더.js --폴더 <작업폴더> [--블렌드 <상대.blend>] [--스크립트 <상대.py>] --회수 <상대 출력 경로(파일 또는 폴더)> --출력 <로컬 출력 경로>
- *       [--프레임 <N|S..E>] [--스레드 <1~32, 기본 32>] [--엔진 CYCLES] [--버전무시] [--로컬대체] [--유지] [--타임아웃초 <초>] [-- <스크립트 추가 인자…>]
+ *       [--프레임 <N|S..E>] [--스레드 <1~16, 기본 16>] [--엔진 CYCLES] [--버전무시] [--로컬대체] [--유지] [--타임아웃초 <초>] [-- <스크립트 추가 인자…>]
  *     --로컬대체(또는 SYNK_원격블렌더_로컬대체=1): 서버를 못 쓰거나 원격 렌더가 실패하거나 EEVEE면 이 PC의 Blender로 같은 렌더를 한다.
  *     SYNK_일꾼=끔 · SYNK_원격블렌더=끔이면 서버를 부르지 않는다. 이 PC의 Blender는 SYNK_BLENDER_BIN → 기본 설치 자리 → PATH 순서로 찾는다.
  */
@@ -33,7 +33,7 @@ const 원격작업절대뿌리 = `/home/${일꾼서버.사용자}/blender-jobs`;
 const 원격블렌더경로 = '/opt/synk-worker/blender/blender';
 const 기준주버전 = '5.2';
 const 로컬기본경로 = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe';
-const 최대스레드 = 32;
+const 최대스레드 = 일꾼서버.코어수;
 const 기본시간한도ms = 2 * 60 * 60 * 1000;
 const 엔진거절코드 = 86;
 const 작업ID꼴 = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;

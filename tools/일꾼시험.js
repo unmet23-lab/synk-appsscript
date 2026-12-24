@@ -2,7 +2,7 @@
 'use strict';
 /* 일꾼시험 — push 전 관련 시험을 이 PC 대신 일꾼 서버(tools/일꾼서버.js)에서 돈다(2026-11-26, 유호님 「네, 서버부터」).
  *
- * 왜: 여러 세션의 push 전 관련 시험이 이 PC에서 한꺼번에 돌아 15분 한도에 걸리곤 했다(관련시험.js 「자리」). 일꾼은 32코어 서버다.
+ * 왜: 여러 세션의 push 전 관련 시험이 이 PC에서 한꺼번에 돌아 15분 한도에 걸리곤 했다(관련시험.js 「자리」). 일꾼은 서울의 16코어 서버다.
  * 무엇을 돈다: push할 커밋(바로올리기의 계획.머리 = origin/master O 위에 내 변경만 얹은 커밋) 그대로. 공용 작업본의 남의 미커밋은 안 섞인다.
  *   CI처럼 CI=1로, 그 커밋의 tools/lib/관련시험몰이.cjs로 파일마다 돈다. 판정은 이 PC와 같은 관련시험.js 몰이판정이다.
  * 판정(관련시험.js 돌리기가 쓴다 — 파일마다 따로 가린다, 12-15):
@@ -25,7 +25,8 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const 꾸러미한도 = 300 << 20;
-const 동시 = 10;         // 32 vCPU(c2d-highcpu-32)에 자리 셋 — 이 PC(CPU의 3분의 1)보다 넉넉하다
+// 16 vCPU에 자리 셋이다. 12-24에 32 vCPU에서 줄이고 잰 값: 시험 343개 파일이 혼자 돌면 253초, 두 묶음이 함께 돌면 저마다 354초였고 새로 깨진 시험은 없었다.
+const 동시 = 10;
 const 자리기다림초 = 120;  // 서버 자리 셋이 다 차 있으면 이만큼만 기다리고 이 PC로 돌린다
 const 서버한도초 = 300;
 const 대형한도초 = 600;    // 큰 묶음이 5분에 끊겨 PC에서 처음부터 다시 실행되는 경우를 줄인다.
@@ -1004,6 +1005,7 @@ function 희소무늬맞나(규칙글) {
 }
 
 /** 서버에서 도는 꺼내기 · 적용기(node -e). list <repo> <기준> <목록파일>: 그 커밋의 희소 규칙으로 꺼낼 파일 목록(NUL).
+ *  서버 저장소는 파일 내용을 쓸 때 받는 꼴이라, 서버가 꺼낸 적 없는 커밋(문지기가 합친 뒤 내 가지에 남은 커밋)이 기준이면 내용이 빠져 있다. 시험용 사본은 스스로 못 받으니 list가 빠진 것만 한 번에 받아 둔다.
  *  apply <묶음.gz> <작업폴더> <시험목록>: 패치를 덮고 지우고, 있는 시험 파일만 시험 목록(NUL)에 쓴다. 이상하면 던진다(→ 비0 → 이 PC에서 돈다). */
 function 작업본적용기() {
   const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), { execFileSync } = require('node:child_process');
@@ -1016,14 +1018,16 @@ function 작업본적용기() {
     try { 규칙 = execFileSync('git', ['-C', repo, 'show', `${base}:tools/lib/일꾼자리희소.txt`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 24 }); } catch { /* 규칙 없음 — 다 꺼낸다 */ }
     const 맞나 = 규칙 === null ? () => true : 희소무늬맞나(규칙);
     const 목록 = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '-z', '--full-tree', base], { maxBuffer: 1 << 30 }).toString('utf8').split('\0');
-    const 고른 = [];
+    const 고른 = [], 번호들 = new Set();
     for (const e of 목록) {
       const k = e.indexOf('\t');
       if (k < 0) continue;
-      const 종류 = e.slice(0, k).split(' ')[1];
+      const [, 종류, 번호] = e.slice(0, k).split(' ');
       const p = e.slice(k + 1);
-      if (종류 === 'blob' && 맞나(p)) 고른.push(p);
+      if (종류 === 'blob' && 맞나(p)) { 고른.push(p); 번호들.add(번호); }
     }
+    const 빠짐 = execFileSync('git', ['-C', repo, 'cat-file', '--batch-check'], { input: [...번호들].join('\n'), env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, maxBuffer: 1 << 28 }).toString().split('\n').filter((l) => l.endsWith(' missing')).map((l) => l.split(' ')[0]);
+    if (빠짐.length) execFileSync('git', ['-C', repo, '-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '-q', 'origin', '--no-tags', '--no-write-fetch-head', '--filter=blob:none', '--stdin'], { input: `${빠짐.join('\n')}\n` });
     fs.writeFileSync(out, 고른.length ? 고른.join('\0') + '\0' : '');
     return;
   }

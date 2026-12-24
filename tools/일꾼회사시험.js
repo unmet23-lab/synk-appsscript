@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * 일꾼 회사 시험 — 회사 서버 5,414개 Linux Node 24 제품 시험을 32코어 64GB 일꾼 서버(synk-worker-1) Docker에서 고속 실행한다.
+ * 일꾼 회사 시험 — 회사 서버 5,414개 Linux Node 24 제품 시험을 일꾼 서버(synk-worker-1) Docker에서 고속 실행한다.
  *
- * 왜: 2코어 예비 서버(synk-company-2)에서 18~22분 걸리던 제품 시험을, 32코어 일꾼 서버의 격리된
+ * 왜: 2코어 예비 서버(synk-company-2)에서 18~22분 걸리던 제품 시험을, 일꾼 서버의 격리된
  *     node:24-bookworm-slim 컨테이너(--network=none · --read-only · --cpus=16 · --test-concurrency=16)에서
  *     2~3분 만에 끝내고, 기존 .tmp/company-release-light/py/test-job.py 와 동일한 스키마(synk-company-light-tests/v1)를 돌려준다.
  *
@@ -22,7 +22,7 @@ const 일꾼서버 = require('./일꾼서버.js');
 const 기본이미지 = 'node:24-bookworm-slim';
 const 우선이미지 = 'synk-company-qa:node24';
 const 기본동시 = 16;
-const 최대동시 = 32;
+const 최대동시 = 일꾼서버.코어수; // docker run --cpus는 서버 코어 수보다 큰 값을 거절한다
 const 원격시험뿌리 = '/home/runner/company-qa-jobs';
 const 안전경로꼴 = /^(?!\/)(?!-)(?!.*\.\.)[A-Za-z0-9가-힣._/@ -]+$/;
 

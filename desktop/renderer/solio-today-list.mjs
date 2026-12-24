@@ -23,7 +23,7 @@ export const LIST_BANDS = Object.freeze(['setup', 'now', 'week']);
 export const ACT_KINDS = Object.freeze(['do', 'copy', 'open', 'mark', 'skip']);
 /* work는 조각(blocks)으로 짓는 자세히다. 조각의 꼴은 BLOCK_KINDS뿐이고, 조각 안에서 누를 것도 acts에 block: true로 함께 싣는다(단추는 늘 acts에서만 나온다) */
 export const DETAIL_KINDS = Object.freeze(['card', 'reply', 'form', 'work']);
-export const BLOCK_KINDS = Object.freeze(['say', 'drop', 'sums', 'merge', 'toggle', 'big', 'picks', 'bars', 'alerts', 'choice', 'fields', 'table', 'draft', 'files', 'cells', 'months', 'sheet']);
+export const BLOCK_KINDS = Object.freeze(['say', 'drop', 'sums', 'merge', 'toggle', 'big', 'picks', 'bars', 'alerts', 'choice', 'fields', 'table', 'draft', 'files', 'cells', 'months', 'sheet', 'list', 'photo']);
 export const CONTROL_SLOTS = Object.freeze(['row', 'act', 'open', 'fixed', 'menu']);
 export const FINE_STATES = Object.freeze(['ok', 'unsure', 'listed']);
 export const ITEM_ID = /^(check|queue|ops|collect|setup):[\w:.\-]{1,120}$/;

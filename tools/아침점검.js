@@ -19,6 +19,7 @@
  *   있을 때만 한 줄씩 싣는다(0건이면 싣지 않는다). 마른실행이면 초안 · 큐 · 상태를 쓰지 않는다.
  * - 12-09: 같은 처리에서 나온 SHIFT 해외 B2B 리드(링크 없는 영문 콜드메일 초안, 발송 전)가 있으면 한 줄(shift-b2b-lead-radar)을 더 싣는다.
  * - 12-12: Claude CLI /usage 파서 카나리(tools/lib/CLI파서카나리.js)가 형식 변경을 보거나 연속 2일 건너뛰면 맨 앞에 한 줄 싣는다.
+ * - 12-24: 홈페이지와 전화의 새 AI 상담을 한국어 요약으로 싣는다(tools/lib/상담묶음.mjs, 새 상담이 없는 날은 싣지 않는다).
  * - 12-22: 페이스북 예약이 표지를 못 넣고 걸린 편을 빠질 때마다 한 번 싣는다(tools/lib/게시표지점검.js).
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
@@ -225,10 +226,12 @@ function JSON쓰기(파일, 값) {
 }
 
 // 영업은 일반 점검의 여덟 자리를 쓰지 않는다. 표시와 발송 영수증은 같은 목록을 사용한다.
-const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue']);
+const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue', 'ai-consult']);
 // 12-19 트랙 남은 일의 날짜 알림(tools/남은일날짜.js)도 여덟 자리를 쓰지 않고 맨 끝 「날이 된 남은 일」 칸에 따로 싣는다.
 const 날짜알림 = (x) => x?.kind === 'track_due';
 const 성적표알림 = (x) => x?.id === 'marketing-play-scoreboard';
+// 12-24 AI 상담은 한국어 요약이 본문이라 자리가 남으면 긴 글로, 넘치는 날만 짧은 글로 싣는다.
+const 상담알림 = (x) => x?.id === 'ai-consult';
 const 날짜알림상한 = require('./남은일날짜.js').아침상한;
 function 보고항목(목록) {
   const 기회 = 목록.filter(x => 영업알림.has(x.id));
@@ -255,17 +258,19 @@ function 본문만들기(항목들, 되살림, 실적 = '') {
   if (일반넘침 > 0) 끝.push('그 밖에 ' + 일반넘침 + '건 더 있어요.');
   if (날넘침 > 0) 끝.push('날이 된 남은 일이 ' + 날넘침 + '줄 더 있어요(node tools/남은일날짜.js).');
 
-  const 항목 = 표시.map(x => ({
-    제목: clean(x.title, 150), 설명: clean(x.detail, 성적표알림(x) ? 800 : 날짜알림(x) ? 90 : 240),
-    영업: 영업알림.has(x.id), 날짜: 날짜알림(x), 성적표: 성적표알림(x),
+  const 항목짓기 = (상담길게) => 표시.map(x => ({
+    제목: clean(x.title, 150),
+    설명: 상담알림(x) && 상담길게 && x.longDetail ? clean(x.longDetail, 600) : clean(x.detail, 성적표알림(x) ? 800 : 날짜알림(x) ? 90 : 상담알림(x) ? 360 : 240),
+    영업: 영업알림.has(x.id), 날짜: 날짜알림(x), 성적표: 성적표알림(x), 상담: 상담알림(x),
   }));
+  let 항목 = 항목짓기(true);
   function 구성(일반상한, 제목상한 = 150, 날짜상한 = 90, 성적표상한 = 800) {
     const 줄들 = [...머리];
     if (영업수) 줄들.push('오늘 볼 영업 기회');
     for (const [번호, x] of 항목.entries()) {
       if (영업수 && 번호 === 영업수 && !x.날짜) 줄들.push('확인할 일');
       if (x.날짜 && 번호 === 항목.length - 날수) 줄들.push('날이 된 남은 일');
-      const 상한 = x.성적표 ? 성적표상한 : x.날짜 ? 날짜상한 : x.영업 ? 240 : 일반상한;
+      const 상한 = x.성적표 ? 성적표상한 : x.날짜 ? 날짜상한 : x.상담 ? 600 : x.영업 ? 240 : 일반상한;
       const 설명 = x.설명.slice(0, 상한);
       줄들.push('- ' + x.제목.slice(0, 제목상한) + (설명 ? '\n  ' + 설명 : ''));
     }
@@ -274,6 +279,7 @@ function 본문만들기(항목들, 되살림, 실적 = '') {
 
   // 실제 본문 길이로 계산해 영업 초안 위치와 일반 경보마다 최소 60자를 확보한다.
   const 한도 = 3890;
+  if (구성(60).length > 한도) 항목 = 항목짓기(false);
   const 일반수 = 항목.filter(x => !x.영업 && !x.날짜 && !x.성적표 && x.설명).length;
   const 기본 = 구성(60);
   if (기본.length <= 한도) {
@@ -1354,6 +1360,31 @@ async function 실행(옵션 = {}) {
       detail: `회사 서버 미응답 목록을 읽지 못했어요(${cs점검실패}). SYNK_CS_OVERDUE_TOKEN · 서버 상태를 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
     });
   }
+  // 12-24 새 AI 상담(홈페이지 질문창과 전화)은 한국어 요약으로 영업 칸에 싣는다. 급한 상담은 상담 서버가 그때 이미 알렸다.
+  //   한 통이 나간 뒤에만 실은 것으로 적는다. 시험에서는 함수를 넘겼을 때만 본다.
+  const 상담실은파일 = path.join(점검방, 'ai-consult-shown.json');
+  let 새상담 = null;
+  let 실은상담;
+  if (옵션.skipConsultCheck !== true && (옵션.consultRead || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 상담 = await import('./lib/상담묶음.mjs');
+      const 읽은것 = await (옵션.consultRead || 상담.상담읽기)();
+      실은상담 = 상담.실은것읽기(상담실은파일);
+      새상담 = 상담.상담이벤트(읽은것.상담들, { 실은것: 실은상담, 못읽은날: 읽은것.못읽은날 });
+      if (새상담?.이벤트) 최우선이벤트.push(새상담.이벤트);
+      else if (읽은것.못읽은날) throw new Error(`하루 목록 ${읽은것.못읽은날}개가 열리지 않음`);
+      else if (새상담 && !dryRun) {
+        // 그때 바로 알려 드린 상담뿐이라 실을 것이 없다. 번호만 적어 두어 다음 한 통이 며칠 치를 세지 않게 한다
+        try { 상담.실은것적기(상담실은파일, 실은상담, 새상담.실린, now.getTime()); } catch (e) { console.error(`실은 상담을 적지 못함(다음 점검에 다시 적는다): ${e?.code || 'error'}`); }
+      }
+    } catch (오류) {
+      최우선이벤트.push({
+        id: 'ai-consult-unreadable', kind: 'ai_consult_unreadable', needs_attention: true, notify: true,
+        title: 'AI 상담 기록을 읽지 못했어요',
+        detail: `${clean(오류?.message || 오류, 160)}. 다시 읽히는 날 못 실은 상담까지 함께 실어요. 답할 상담은 그때그때 바로 알려 드려요.`,
+      });
+    }
+  }
   if (옵션.skipCsOverdueCheck !== true && (옵션.inquiryAudit || !process.env.NODE_TEST_CONTEXT)) {
     let 점검;
     try {
@@ -1667,6 +1698,13 @@ async function 실행(옵션 = {}) {
   // 판매처 심사 통과도 발송 성공 뒤 본문에 실린 것만 기록한다. 못 나갔거나 8건 밖으로 잘린 통과는 다음 점검에 다시 실린다.
   if (sendResult?.ok === true && 판매처판?.새통과?.length && 판매처통과기록) {
     try { await 판매처통과기록({ 판: 판매처판, 알린id: new Set(요약.shownIds) }); } catch { /* 다음 점검에 다시 싣는다 */ }
+  }
+
+  if (sendResult?.ok === true && 새상담?.이벤트 && 요약.shownIds.includes('ai-consult')) {
+    const { 이벤트, 실린 } = 새상담;
+    if (text.includes(clean(이벤트.longDetail, 600)) || text.includes(clean(이벤트.detail, 360))) {
+      try { (await import('./lib/상담묶음.mjs')).실은것적기(상담실은파일, 실은상담, 실린, now.getTime()); } catch (e) { console.error(`실은 상담을 적지 못함(다음 점검에 한 번 더 실린다): ${e?.code || 'error'}`); }
+    }
   }
 
   // 발송 성공 후 실제로 본문에 표시한 묶음만 알림 완료로 처리한다.

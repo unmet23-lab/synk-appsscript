@@ -13,6 +13,20 @@ function money(o){
 // 지금 받을 돈. 나눠 받기로 한 주문은 오늘까지 받을 회차의 이름과 금액으로 말한다
 const owed=o=>o.claim?.amount??o.amount-o.paid;
 const part=o=>o.claim&&o.claim.label!=='남은 금액'?o.claim.label:'';
+// 지금 돈을 볼 주문. 받은 돈을 아직 적지 않았으면 paid, 받을 날이 됐으면 due다.
+// 조건을 정하는 중인 주문도 받을 날이 됐으면 함께 선다. 조건과 돈은 다른 일이다
+const due=o=>(o.money||o.step)==='due',toCollect=({rows})=>['paid','due','amend'].flatMap(s=>rows.filter(o=>o.step===s&&(s!=='amend'||o.money))).sort(byTime);
+// 오늘 건네거나 건네는 날이 지난 주문의 돈. 오늘 목록에서는 「건네기」 줄이 맡아 돈 줄에 서지 않지만 그 잔금도 지금 받을 돈이다.
+// 받을 날을 정하지 않은 잔금은 건넬 때 받는 것으로 본다(solio-daily-ledger.cjs의 stepOf도 건넨 뒤에는 그렇게 본다).
+// 조건을 정하는 중이라 아직 건넬 수 없는 주문(amend)은 받을 날을 정해 둔 것만 돈 줄에서 온다
+const atHand=({rows,today})=>rows.filter(o=>['today','late'].includes(o.step)).map(o=>({...o,money:o.paid===null?'paid':o.paid<o.amount&&!(o.due>today)?'due':''})).filter(o=>o.money);
+// 내 가게의 「가게 돈」이 보이는 요약(12-24). 받을 돈은 오늘의 돈 줄에 위의 주문을 더한 것이고, 잔액은 돈 탭의 「예상 잔액」이 쓰는 값 그대로다.
+// 통장 잔액을 아직 적지 않았으면 cash는 null이다. orders는 확정한 주문의 수다
+function purse({ledger,finance}){
+  const rows=[...toCollect(ledger),...atHand(ledger)].sort(byTime),now=rows.filter(due),{base,flow}=finance,last=flow.at(-1)||base;
+  return {owed:{count:now.length,sum:now.reduce((n,o)=>n+owed(o),0),blank:rows.length-now.length,id:rows[0]?.id||''},
+    cash:base?{date:last.date,balance:last.balance,ahead:last.date>finance.today,short:finance.shortage,overdue:finance.overdue}:null,orders:finance.rows.length};
+}
 // 오늘 카드에서 바로 끝낼 수 있게 그 주문을 함께 싣는다(2026-12-23). 무엇을 누를 수 있는지는 화면이 가게 업무 방과 같은 규칙으로 정한다.
 // 견적 비서와 가져온 예약은 여기서 적지 않으므로 누를 것이 없다(can이 비었다)
 const FIELDS=['id','version','item','count','kinds','date','time','amount','paid','due','payments','claim','step','money','can','done','left','parts','delivered','confirmed','sentAt','mail','draft'];
@@ -50,9 +64,7 @@ function brief({ledger,finance,routine,growth,orders:quotes=[]}){
   orders('reply','lead',[...own('heard'),...told],o=>o.item+' 견적에 온 답 보기',n=>'답이 온 견적 '+n+'건 보기',
     rows=>rows.length===told.length?'바꾼 조건을 보낸 메일에 답이 왔습니다. 읽어 보고 그대로 바꿀지 정해 주세요.':
       '보낸 견적에 메일로 답이 왔습니다. 예약을 확정할지, 조건을 바꿀지 정해 주세요.',when);
-  // 조건을 정하는 중인 주문도 받을 날이 됐으면 돈 줄에 함께 선다. 조건과 돈은 다른 일이다
-  const due=o=>(o.money||o.step)==='due';
-  orders('money','balance',[...own('paid'),...own('due'),...own('amend').filter(o=>o.money)],o=>o.item+(due(o)?' '+(part(o)||'남은 돈')+' 확인하기':' 받은 돈 적기'),
+  orders('money','balance',toCollect(ledger),o=>o.item+(due(o)?' '+(part(o)||'남은 돈')+' 확인하기':' 받은 돈 적기'),
     n=>'받을 돈 '+n+'건 확인하기',rows=>{
       const known=rows.filter(due);
       return known.length?'지금 받을 돈이 '+won(known.reduce((n,o)=>n+owed(o),0))+' 있습니다.':'받은 돈을 아직 적지 않은 주문입니다.';
@@ -92,4 +104,4 @@ function brief({ledger,finance,routine,growth,orders:quotes=[]}){
     '손님 보기',{tab:'data',id:'people'},monday.replaceAll('-',''));
   return cards;
 }
-module.exports={brief};
+module.exports={brief,purse};

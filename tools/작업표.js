@@ -94,7 +94,7 @@ const 곳겹침 = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${
 const 모르는자리 = '공용 작업본'; // 세션 표시가 없는 공용 작업본. 여기 적힌 줄은 서로 다른 사람의 것일 수 있다
 const 같은자리 = (a, b) => a === b && a !== 모르는자리;
 /** 줄의 이름. 표가 바뀌어도 그대로라, 번호와 달리 다른 줄을 가리키게 되지 않는다. */
-const 줄이름 = (x) => crypto.createHash('sha256').update([x.때, x.누가, x.무엇, x.자리].join('\0')).digest('hex').slice(0, 4);
+const 줄이름 = (x) => crypto.createHash('sha256').update([x.때, x.누가, x.무엇, x.곳.join(', '), x.자리].map(칸글).join('\0')).digest('hex').slice(0, 4);
 
 /** 새 일이 표의 어느 줄과 겹치나 → [{ 줄, 까닭 }]. 같은 자리(이 가지)의 줄과 하루 지난 줄은 뺀다. */
 function 겹침(새, 줄들, 지금 = Date.now()) {
@@ -180,6 +180,15 @@ function 놓기(root, 말, 자리, { 쓰기 = 고쳐쓰기 } = {}) {
   return { 뺀, 여럿: 뺀.length ? [] : 고른 };
 }
 
+/** 고친 곳을 맡고 있는 남의 줄 → 알림 글. 올리기 도구(문지기, 바로올리기)가 부른다. 막지 않고, 표를 못 읽으면 지나간다. */
+function 알림(root, 경로들) {
+  if (!경로들.length) return [];
+  try {
+    return 겹침({ 무엇: '', 곳: 경로들, 자리: 내자리(root) }, 받기(root).표.줄들)
+      .map(({ 줄 }) => `작업표에서 ${줄.누가}가 같은 곳을 맡고 있다: ${줄.무엇} (${줄.자리}). 같은 기능이면 하나로 모은다`);
+  } catch { return []; }
+}
+
 // ── 명령줄 ──────────────────────────────────────────────────────────────────
 
 function 나는(env = process.env) {
@@ -261,6 +270,6 @@ function main(argv = process.argv.slice(2)) {
   return 여럿.length ? 2 : 0;
 }
 
-module.exports = { 표읽기, 표쓰기, 낱말들, 비슷함, 겹침, 때글, 때읽기, 나는, 내자리, 인자읽기, 받기, 고쳐쓰기, 맡기, 놓기, 줄이름, main };
+module.exports = { 표읽기, 표쓰기, 낱말들, 비슷함, 겹침, 때글, 때읽기, 나는, 내자리, 인자읽기, 받기, 고쳐쓰기, 맡기, 놓기, 줄이름, 알림, main };
 
 if (require.main === module) { try { process.exitCode = main(); } catch (e) { console.error(e instanceof 멈춤 ? e.message : e.stack || e.message); process.exitCode = e.코드 || 1; } }

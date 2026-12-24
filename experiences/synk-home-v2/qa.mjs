@@ -206,7 +206,8 @@ for (const [r, s] of Object.entries(html)) {
 if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, 내려받기 쪽 client.js`);
 
 // 1-4. 홈 둘의 구역, 내려받기 쪽(/shift/solio/, /en/shift/) 계약
-// 2026-12-22에 홈을 한 화면에 하나씩 크게 보이는 짜임으로 바꿨다: 첫 화면(NOCTIN과 RIVET), 다리가 기억하는 것, 솔리오, 잠깐, 캐릭터, 끝 네 칸(광고 제작, AI 활용 강의, 문의, 수상).
+// 2026-12-22에 홈을 한 화면에 하나씩 크게 보이는 짜임으로 바꿨다: 첫 화면(NOCTIN과 RIVET), 솔리오, 수상작 두 편, 캐릭터, 끝 네 칸(광고 제작, AI 활용 강의, 문의, 수상).
+// 2026-12-24에 한 화면씩 쓰던 수상작 둘(다리가 기억하는 것, 잠깐)을 솔리오 아래 낮은 한 띠로 모았다. 두 편이 홈의 3분의 1을 차지하던 것을 줄이려는 것이니 다시 키우지 않는다
 // 2026-12-19에 걷은 앱 소개서(#apps), 새 소식(#news), SYNK ID(#synk-id) 칸은 되살리지 않는다
 // 판 번호는 배포 도구(publish-platform-release.cjs)가 판을 낼 때마다 라이브에서 바꾸므로 고정하지 않고 /en/shift/의 data-platform-version을 기준으로 삼는다
 const PV = ((html['/en/shift/'] || '').match(/id="platform" data-platform-version="(\d+\.\d+\.\d+)"/) || [, '?'])[1];
@@ -216,11 +217,12 @@ for (const [r, pre] of [['/', ''], ['/en/', '/en']]) {
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
   for (const gone of ['platform', 'apps', 'news', 'now', 'synk-id', 'gate']) chk(!new RegExp(`id="${gone}"`).test(s), `홈에서 걷은 #${gone}이 남음`);
-  const order = [...s.matchAll(/<(?:section|a|footer)\b[^>]*?\sclass="(duo|film|office|stop|pals|end)\b[^>]*>/g)];
-  chk(order.map((m) => m[1]).join() === 'duo,film,office,stop,pals,end', `구역 차례 ${order.map((m) => m[1]).join()}`);
+  const order = [...s.matchAll(/<(?:section|a|footer)\b[^>]*?\sclass="(duo|office|prize|pals|end)\b[^>]*>/g)];
+  chk(order.map((m) => m[1]).join() === 'duo,office,prize,pals,end', `구역 차례 ${order.map((m) => m[1]).join()}`);
   const open = Object.fromEntries(order.map((m) => [m[1], m[0]]));
   const href = (t) => (t || '').match(/href="([^"]+)"/)?.[1];
-  chk(href(open.film) === `${pre}/studio/#work-bridge` && href(open.stop) === `${pre}/studio/#work-jamkkan`, '수상작 두 칸의 링크');
+  const prize = (s.match(/<section id="works" class="prize"[\s\S]*?<\/section>/) || [''])[0];
+  chk([...prize.matchAll(/<a class="(?:cine k|tall)"[^>]*>/g)].map((m) => href(m[0])).join() === `${pre}/studio/#work-bridge,${pre}/studio/#work-jamkkan`, '수상작 두 칸의 링크');
   chk(href(open.office) === (pre ? '/en/shift/#platform' : '/shift/solio/'), '솔리오 칸의 링크');
   chk(href(open.pals) === `${pre}/entertainment/artist/#characters`, '캐릭터 칸의 링크');
   const halves = [...s.matchAll(/<a class="half (night|day)"[^>]*>/g)];
@@ -675,8 +677,8 @@ try {
         const box = (el) => { const g = document.createRange(); g.selectNodeContents(el); const b = g.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width }; };
         const seen = (el) => !!el && el.getClientRects().length > 0;
         const out = [], q = (sel) => [...document.querySelectorAll(sel)].filter(seen);
-        for (const el of q('.say b, .say i, .film h2, .stop h2, .pals h2, .end .big, .end .mail, .fact, .wonh, .won li, .legal, .top a, .top .what')) {
-          const b = box(el), p = el.closest('.half,.film,.office,.stop .t,.pals,.end > *,.duo').getBoundingClientRect();
+        for (const el of q('.say b, .say i, .prize h2, .pals h2, .end .big, .end .mail, .fact, .wonh, .won li, .legal, .top a, .top .what')) {
+          const b = box(el), p = el.closest('.half,.office,.cine,.tall .t,.pals,.end > *,.duo').getBoundingClientRect();
           // 큰 제목은 글꼴 상자가 줄보다 커서 아래로 재면 멀쩡한 글도 걸린다. 큰 제목은 가로만, 나머지는 아래도 잰다
           const big = el.matches('.say b,.say i,h2:not(.fact):not(.wonh),.mail');
           if (b.w && (b.l < -1 || b.r > innerWidth + 1 || b.r > p.right + 1 || (!big && b.b > p.bottom + 1))) out.push(`${(el.className || el.tagName)} 「${el.textContent.trim().slice(0, 16)}」 ${Math.round(b.l)}~${Math.round(b.r)}`);
@@ -759,8 +761,8 @@ try {
     // 누르면 소리와 함께 전체가 열리고, 닫으면 있던 자리로 돌아온다
     await page.click('.half.day', { position: { x: 60, y: 200 } });
     if (!(await until(() => { const p = document.querySelector('.player'); return p.open && p.querySelector('video').currentTime > 0.2; }))) bad.push('RIVET 전체 영상이 열려 재생되지 않음');
-    const shown = await page.evaluate(() => { const p = document.querySelector('.player'), v = p.querySelector('video'); return { name: p.querySelector('.name').textContent, src: v.src === document.querySelector('.half.day').dataset.film, muted: v.muted }; });
-    if (shown.name !== 'RIVET SOLAR DRIFT' || !shown.src || shown.muted) bad.push('전체 보기 창 ' + JSON.stringify(shown));
+    const shown = await page.evaluate(() => { const p = document.querySelector('.player'), v = p.querySelector('video'); const at = document.querySelector('.half.day').dataset; return { name: p.querySelector('.name').textContent, same: p.querySelector('.name').textContent === at.title, src: v.src === at.film, muted: v.muted }; });
+    if (!shown.name || !shown.same || !shown.src || shown.muted) bad.push('전체 보기 창 ' + JSON.stringify(shown));
     // 재생 단추는 누를 때마다 이름이 바뀌고, 보는 동안 물러난 단추는 눌리지 않는다
     const hold = () => page.evaluate(() => { const p = document.querySelector('.player'), b = p.querySelector('.hold'); return [p.querySelector('video').paused, b.getAttribute('aria-label') === (p.querySelector('video').paused ? b.dataset.play : b.dataset.stop)].join(); });
     await page.click('.player .hold'); const held = await hold(); await page.click('.player .hold'); const went = await hold();

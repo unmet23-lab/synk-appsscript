@@ -818,6 +818,33 @@
       "bytes": 598096,
       "sha256": "e552cae45ec2cee7da6635e9630432f67f58960c2191c3afde621b08446107d8",
       "note": "솔리오 첫 화면의 낮, 되풀이(좁은 세로), 모루와 노야의 새 얼굴(2026-12-24)"
+    },
+    "assets/v13/video/home-bridge-band-20261224.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/91e193d5e3c9206b/home-bridge-band-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/91e193d5e3c9206b/home-bridge-band-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/91e193d5e3c9206b/home-bridge-band-20261224.mp4",
+      "bytes": 2588988,
+      "sha256": "91e193d5e3c9206b8f2a39f58102a2b1418921466d59beed0517d009480cf5ff",
+      "note": "홈 수상작 띠의 다리가 기억하는 것 무음 순환(PC)(2026-12-24)"
+    },
+    "assets/v13/video/home-bridge-band-m-20261224.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/bbef35a78057aa1b/home-bridge-band-m-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/bbef35a78057aa1b/home-bridge-band-m-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/bbef35a78057aa1b/home-bridge-band-m-20261224.mp4",
+      "bytes": 1525451,
+      "sha256": "bbef35a78057aa1b06c53543be893770485082ea0639201cd5de8e1f08d12ba0",
+      "note": "홈 수상작 띠의 다리가 기억하는 것 무음 순환(휴대폰)(2026-12-24)"
+    },
+    "assets/v13/video/home-jamkkan-band-20261224.mp4": {
+      "group": "home-daynight",
+      "object": "site/v1/home/ab22cb54f6ca48cd/home-jamkkan-band-20261224.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/ab22cb54f6ca48cd/home-jamkkan-band-20261224.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/ab22cb54f6ca48cd/home-jamkkan-band-20261224.mp4",
+      "bytes": 766199,
+      "sha256": "ab22cb54f6ca48cd9fc1058442975f04c4d5067385f43303a1a0ac1ec15699d9",
+      "note": "홈 수상작 띠의 잠깐 무음 순환(2026-12-24)"
     }
   },
   "archivedOrphans": [

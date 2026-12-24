@@ -1,5 +1,5 @@
 'use strict';
-// 일꾼 블렌더(12-07): 32코어 원격 Blender 헤드리스 CPU 렌더 — 인자 검사 · 퀄리티 동일성 가드(주 버전 · CYCLES만) · 셸 인젝션 차단 · 로컬 대체.
+// 일꾼 블렌더(12-07): 원격 Blender 헤드리스 CPU 렌더 — 인자 검사 · 퀄리티 동일성 가드(주 버전 · CYCLES만) · 셸 인젝션 차단 · 로컬 대체.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,9 +11,9 @@ const 블 = require('../tools/일꾼블렌더.js');
 
 const 기본 = ['--폴더', 'scene', '--블렌드', 'a.blend', '--회수', 'out/frame.png', '--출력', 'C:/tmp/frame.png'];
 
-test('인자파싱: 기본 스레드 32 · 프레임 꼴 · 스크립트 추가 인자 · 환경 변수 로컬대체', () => {
+test('인자파싱: 기본 스레드 16 · 프레임 꼴 · 스크립트 추가 인자 · 환경 변수 로컬대체', () => {
   const o = 블.인자파싱([...기본, '--프레임', '1..48', '--스크립트', 'tools/set.py', '--', '--mode', "it's"], {});
-  assert.equal(o.스레드, 32);
+  assert.equal(o.스레드, 16);
   assert.deepEqual(o.프레임, { 시작: 1, 끝: 48 });
   assert.equal(o.스크립트, 'tools/set.py');
   assert.deepEqual(o.추가인자, ['--mode', "it's"]);
@@ -36,8 +36,8 @@ test('인자파싱: 경로 순회 · 절대 경로 · 널 바이트 · 잘못된
   거부(['--폴더', 's', '--스크립트', 'a.sh', '--회수', 'o.png', '--출력', 'x'], /\.py 파일/);
   거부(['--폴더', 's', '--회수', 'o.png', '--출력', 'x'], /--블렌드 또는 --스크립트/);
   거부(['--폴더', 's', '--블렌드', 'a.blend'], /--회수/);
-  거부([...기본, '--스레드', '33'], /1~32/);
-  거부([...기본, '--스레드', '0'], /1~32/);
+  거부([...기본, '--스레드', '17'], /1~16/);
+  거부([...기본, '--스레드', '0'], /1~16/);
   거부([...기본, '--프레임', '9..3'], /S ≤ E/);
   거부([...기본, '--프레임', '1;rm'], /N 또는 S\.\.E/);
   거부([...기본, '--엔진', 'CYCLES;rm -rf'], /형식/);
@@ -64,11 +64,11 @@ test('엔진원격허용여부 · 버전호환여부: CYCLES만 원격 · 주 �
 });
 
 test('블렌더원격명령짓기: -b --factory-startup [blend] [-E] -t --python-exit-code 1 선제가드 [-P] 가드 [-s -e -a] [-- 추가] 순서 · 모든 값은 홑따옴표로 감싼다', () => {
-  const s = 블.블렌더원격명령짓기({ 작업ID: 'b-1-abc', 블렌드: 'scenes/my scene.blend', 스크립트: 'tools/set.py', 엔진: 'CYCLES', 스레드: 32,
+  const s = 블.블렌더원격명령짓기({ 작업ID: 'b-1-abc', 블렌드: 'scenes/my scene.blend', 스크립트: 'tools/set.py', 엔진: 'CYCLES', 스레드: 16,
     프레임: { 시작: 1, 끝: 48 }, 추가인자: ["it's; rm -rf ~", '$(reboot)'], 회수: 'out/frames' });
   const 줄 = s.split('\n').find((l) => l.startsWith('"$BL" '));
   assert.ok(줄, s);
-  assert.ok(줄.startsWith(`"$BL" '-b' '--factory-startup' 'scenes/my scene.blend' '-E' 'CYCLES' '-t' '32' '--python-exit-code' '1' '--python-expr' `), 줄);
+  assert.ok(줄.startsWith(`"$BL" '-b' '--factory-startup' 'scenes/my scene.blend' '-E' 'CYCLES' '-t' '16' '--python-exit-code' '1' '--python-expr' `), 줄);
   assert.ok(줄.includes(` '-P' 'tools/set.py' '--python-expr' `), 줄);
   assert.ok(줄.includes(`'-s' '1' '-e' '48' '-a' '--' 'it'\\''s; rm -rf ~' '$(reboot)' </dev/null`), 줄);
   assert.ok(s.includes('JOB_DIR=~/blender-jobs/b-1-abc'));
@@ -178,7 +178,7 @@ test('실행 --로컬대체: 원격이 꺼져 있으면 이 PC의 Blender(가짜
     assert.equal(블.로컬대체실행(옵션, 집, '시험', { 로컬bin: process.execPath, 앞인자: [가짜] }), 0);
   } finally { console.log = 로그; }
   const got = JSON.parse(fs.readFileSync(path.join(집, 'res', 'got.png'), 'utf8'));
-  assert.deepEqual(got, ['-b', '--factory-startup', 'a.blend', '-E', 'BLENDER_EEVEE', '-t', '32', '-f', '3']);
+  assert.deepEqual(got, ['-b', '--factory-startup', 'a.blend', '-E', 'BLENDER_EEVEE', '-t', '16', '-f', '3']);
   assert.ok(!got.includes('--python-expr'), '로컬은 엔진 가드를 끼우지 않는다');
   assert.match(출력.join('\n'), /"worker": "local-fallback"/);
 });

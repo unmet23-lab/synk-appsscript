@@ -359,7 +359,7 @@ test('no screen string carries a middle dot, an em dash or the words Claude Code
   for (const s of literals) assert.ok(!BANNED.test(s), s);
 });
 
-test('the cockpit sheet: linked after the lobby sheet, scoped under #portal-entry, two columns on one hairline, one column under 960px, both themes', () => {
+test('the today room sheet: linked after the lobby sheet, scoped under #portal-entry, clear of the tab rows, both themes, and no rule of the old cockpit', () => {
   const html = fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
   const lobby = html.indexOf('href="./solio-lobby.css"'), hub = html.indexOf('href="./solio-oneclick-hub.css"');
   assert.ok(lobby > 0 && hub > lobby, 'solio-lobby.css 뒤에 링크한다');
@@ -371,58 +371,23 @@ test('the cockpit sheet: linked after the lobby sheet, scoped under #portal-entr
     const parts = sel.replace(/^@media[^{]*\{/, '').split(',').map(x => x.trim()).filter(Boolean);
     for (const one of parts) assert.ok(/#portal-entry/.test(one), '모든 선택자를 #portal-entry 아래에: ' + one);
   }
-  // 시안 A 2열 콕핏: 최대 1240px, 왼쪽 무대와 오른쪽 네 영역 사이에는 가는 세로 헤어라인 하나만
-  assert.match(css, /\.room-oneclick \.ck\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.12fr\);align-items:center;max-width:1240px/);
-  assert.match(css, /--ck-rule:rgba\(243,241,236,\.09\)/);
-  assert.match(css, /\.room-oneclick \.ck-areas\{[^}]*border-left:1px solid var\(--ck-rule\)/);
-  assert.match(css, /@media \(max-width:960px\)\{\s*#portal-entry \.room-oneclick \.ck\{grid-template-columns:minmax\(0,1fr\)/);
-  assert.match(css, /\.room-oneclick \.ck-areas\{padding:clamp\(22px,3\.4vh,32px\) 0 0;border-left:0;border-top:1px solid var\(--ck-rule\)\}/);
-  // 계기판: 1px 기준 원, 1.5px 트랙, 2.4px 끝이 둥근 원호
-  assert.match(css, /\.ck-ref\{fill:none;stroke:rgba\(var\(--ck-ink-rgb\),\.07\);stroke-width:1;/);
-  assert.match(css, /\.ck-track\{fill:none;stroke:rgba\(var\(--ck-ink-rgb\),\.12\);stroke-width:1\.5;/);
-  assert.match(css, /\.ck-arc\{fill:none;stroke:url\(#ck-arc-grad\);stroke-width:2\.4;stroke-linecap:round;/);
-  assert.match(css, /--dial:clamp\(236px,34vh,326px\)/);
-  assert.match(css, /\.ck\[data-phase="running"\] \.ck-sweep\{opacity:\.12\}/, '광학 스윕은 점검 중에만 .12로 선다');
-  // 타이포그래피: Inter Tight 가벼운 숫자(앱에 실린 가는 굵기 글꼴), SUIT 300 제목
+  // 가는 숫자 글꼴은 이 파일이 한 번 싣고 견적, 매출, 내 메뉴 같은 여러 방이 함께 쓴다
   assert.match(css, /@font-face\{font-family:'Solio Num';src:url\('\.\/fonts\/InterTight-Light-latin\.woff2'\) format\('woff2'\);font-weight:200 300/);
   assert.ok(fs.existsSync(new URL('../renderer/fonts/InterTight-Light-latin.woff2', import.meta.url)), '가는 숫자 글꼴이 앱과 함께 실린다');
   assert.ok(fs.existsSync(new URL('../renderer/fonts/InterTight-OFL.txt', import.meta.url)), '글꼴 사용 허락(OFL)도 함께 둔다');
-  assert.match(css, /\.ck-pct\{margin:0;font:200 clamp\(38px,4\.8vh,54px\)\/1 var\(--ck-num\);letter-spacing:-\.04em;font-variant-numeric:tabular-nums/);
-  assert.match(css, /\.ck-title\{margin:0;font:300 clamp\(22px,2\.3vw,31px\)\/1\.32 var\(--orb-sans\);letter-spacing:-\.022em/);
-  // 단 하나의 주 단추: 아이보리 알약(#F3F1EC 바탕, 검정 글, 48px, 999px). 점검 중에는 투명 바탕 1px 캡슐
-  assert.match(css, /--ck-cta-bg:#F3F1EC;--ck-cta-fg:#000000/);
-  assert.match(css, /\.ck-cta\{[^}]*min-width:240px;height:48px;[^}]*border-radius:999px;[^}]*font:600 15px\/1 var\(--orb-sans\)/);
-  assert.match(css, /\.ck-cta\.busy\{background:transparent;/);
-  // 1px 헤어라인 줄과 2px 왼쪽 광선, 1px 계기와 1px × 9px 눈금
-  assert.match(css, /\.ck-row\{[^}]*border-top:1px solid var\(--ck-hair\)/);
-  assert.match(css, /\.ck-row::before\{content:"";position:absolute;left:0;top:16px;bottom:16px;width:2px;/);
-  // 다섯 줄이 1280×720에서도 시원하게 들어가게 줄 위아래를 16px로 줄였다(2026-12-07)
-  assert.match(css, /\.room-oneclick \.ck-row\{[^}]*padding:16px 4px 16px 16px;/);
-  // 하위 탭 줄이 선 동안 두 콕핏과 내 PC 진단 곁방은 그 줄 아래에서 시작한다(설계 0절 P1-3)
+  // 하위 탭 줄이 선 동안 「오늘」과 내 PC 진단 곁방은 그 줄 아래에서 시작한다(설계 0절 P1-3)
   assert.ok(css.includes('#portal-entry .orb-stage[data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 96px)}'));
   assert.ok(css.includes('#portal-entry .orb-stage[data-seg][data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 136px)}'));
   assert.ok(css.includes('#portal-entry .orb-stage[data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 88px);'));
   assert.ok(css.includes('#portal-entry .orb-stage[data-seg][data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 130px);'));
-  assert.match(css, /\.oc-line-gauge\{position:relative;display:block;[^}]*height:1px;/);
-  assert.match(css, /\.oc-line-gauge \.tick\{position:absolute;top:-4px;width:1px;height:9px;/);
-  // 색 역할: 조치 필요는 정본 주황 글자만, 끝난 확인은 세이지 4px 점만
-  assert.match(css, /--ck-fix:#FF9F43;--ck-good:#8AD8A8/);
-  assert.match(css, /\.ck-row\[data-tone="warn"\] \.ck-word\{color:var\(--ck-fix\)\}/);
-  assert.match(css, /\.ck-row\[data-tone="ok"\] \.ck-word::before\{content:"";width:4px;height:4px;border-radius:50%;background:var\(--ck-good\)\}/);
   // 라이트를 고른 사람에게만 로비 라이트 토큰으로 바뀐다
   assert.match(css, /#portal-entry \.orb-stage\[data-lobby="oneclick"\] \.room-oneclick\{--ck-ink:#111113/);
   // 웹 싸구려 느낌의 원인은 넣지 않는다: 골드 버튼, 둥근 회색 카드 상자, 번지는 글로우
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/#E6C78A/i.test(plain), '노란 · 골드 버튼 없음');
-  const ckRules = plain.split('}').filter(b => /\.ck|\.room-oneclick/.test(b.split('{')[0]));
-  for (const r of ckRules) {
-    assert.ok(!/border-radius:(1[2-9]|2\d)px/.test(r), '둥근 카드 상자 없음: ' + r.trim().slice(0, 80));
-    assert.ok(!/background:rgba\(255,255,255,\.0\d\)/.test(r), '회색 상자 바탕 없음: ' + r.trim().slice(0, 80));
-    assert.ok(!/filter:blur|drop-shadow\(0 0/.test(r), '번지는 글로우 없음: ' + r.trim().slice(0, 80));
-  }
-  // 움직임 줄이기: 시스템 설정과 앱 설정 둘 다에서 모든 움직임을 멈춘다
-  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\s*#portal-entry \.room-oneclick \.ck,#portal-entry \.room-oneclick \.ck-orb/);
-  assert.ok(css.includes('html[data-motion="reduced"] #portal-entry .room-oneclick .ck,html[data-motion="reduced"] #portal-entry .room-oneclick .ck-orb'));
+  // 걷어 낸 옛 계기판의 모양 규칙이 되살아나지 않는다. 남은 이름은 글자색 둘뿐이다.
+  // 오늘 목록의 체크 그림도 이름이 ck라, 옛 규칙이 남아 있던 동안에는 점검에서 끝난 단계의 체크와 이름이 줄 끝으로 밀렸다(12-24)
+  assert.deepEqual([...new Set(plain.match(/(?:\.|--)ck[\w-]*/g))].sort(), ['--ck-ink', '--ck-ink-rgb']);
   assert.match(css, /\.cmdk-panel\{width:100%;max-width:560px/);
   assert.ok(!/#FED027/i.test(css), '원색 노랑은 쓰지 않는다');
 });
@@ -676,17 +641,10 @@ test('command palette view: after a command that stays on this screen (theme) fo
   pk2.dispose();
 });
 
-test('the palette and cockpit sheets: a clear selected row, an always visible open cue, and the cockpit fades its top when scrolled (GPT 검수 GB9 · GB7 · 카본 맹검 V2)', () => {
+test('the palette and today sheets: a clear selected row, and the room fades its top when scrolled (GPT 검수 GB9 · GB7 · 카본 맹검 V2)', () => {
   const css = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.css', import.meta.url), 'utf8');
   assert.ok(css.includes('#portal-entry .cmdk-item[aria-selected="true"]{background:rgba(var(--lobby-ink-rgb),.11);box-shadow:inset 2px 0 0 var(--lobby-ink)}'));
-  // 콕핏 줄의 「›」는 늘 보이고(.58, 실화면 검수 K56), 가리키거나 초점이 오면 짙어지며 살짝 밀린다
-  // 「눌러서 자세히 보기」 꺾쇠는 머리글과 같은 --ck-head(라이트 .64, GPT 2차 검수 GB9)
-  assert.match(css, /#portal-entry \.room-oneclick \.ck-chev\{[^}]*color:var\(--ck-head\)/);
-  // 「함께 점검하는 영역」 머리글은 --ck-head(라이트 .64, GPT 2차 검수 GB9)
-  assert.match(css, /#portal-entry \.room-oneclick \.ck-areas-h\{[^}]*color:var\(--ck-head\)/);
-  assert.ok(css.includes('#portal-entry .room-oneclick .ck-row[data-tone="warn"] .ck-word::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--ck-fix)}'), '주의 줄도 상태 점을 단다');
-  assert.match(css, /#portal-entry \.orb-stage \.room-oneclick:not\(\[hidden\]\)\{(?![^}]*scrollbar-width:thin)[^}]*scrollbar-width:auto;scrollbar-color:auto[^}]*\}/, '콕핏은 .room의 thin을 auto로 되돌린다(Windows 회색 막대)');
-  assert.ok(css.includes('#portal-entry .room-oneclick .ck-row:not([aria-disabled="true"]):hover .ck-chev,#portal-entry .room-oneclick .ck-row:focus-visible .ck-chev{color:var(--ck-ink);transform:translateX(3px)}'));
+  assert.match(css, /#portal-entry \.orb-stage \.room-oneclick:not\(\[hidden\]\)\{(?![^}]*scrollbar-width:thin)[^}]*scrollbar-width:auto;scrollbar-color:auto[^}]*\}/, '「오늘」은 .room의 thin을 auto로 되돌린다(Windows 회색 막대)');
   assert.ok(!css.includes('.oc-kbd'));
   assert.ok(css.includes('#portal-entry .orb-stage .room-oneclick.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}'));
   const view = fs.readFileSync(new URL('../renderer/solio-oneclick-hub-view.mjs', import.meta.url), 'utf8');
@@ -745,19 +703,6 @@ test('narrow head rows push room-top cards down, but never the lobby today card 
   for (const sel of tops) assert.equal(sel, '.room-top:not(.room-office):not(.room-todo)', 'every room-top push skips the lobby today card: ' + sel);
   // 로비의 옛 일감 카드는 한 목록 판 2에서 걷었다. 위의 :not(.room-todo)는 선택자 세기를 지키려고 그대로 둔다
   assert.ok(!lobby.includes('.room-todo{'), 'the old lobby card rules are gone');
-});
-
-/* 소스에서 한글이 든 문자열(작은따옴표 · 큰따옴표 · 템플릿)을 뽑는다(GPT 3차 검수 GD6) */
-function cockpitLiterals(src) {
-  // 주석은 화면 글이 아니다. 주석 속 따옴표가 짝을 흩뜨리지 않게 먼저 걷어 낸다
-  src = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;,{}()])\/\/.*$/gm, '$1');
-  return [/'([^'\n]*[가-힣][^'\n]*)'/g, /"([^"\n]*[가-힣][^"\n]*)"/g, /`([^`]*[가-힣][^`]*)`/g].flatMap(re => [...src.matchAll(re)].map(m => m[1]));
-}
-test('GD6: the literal scan catches banned marks in single quotes, double quotes and template strings alike', () => {
-  for (const src of ["const a = '솔리오 · 도구';", 'const a = "솔리오 · 도구";', 'const a = `솔리오 · ${x} 도구`;', "const a = '솔리오 — 도구';", 'const a = `Claude Code 솔리오`;']) {
-    assert.ok(cockpitLiterals(src).some(s => BANNED.test(s)), src);
-  }
-  assert.deepEqual(cockpitLiterals("const a = '솔리오 도구';").filter(s => BANNED.test(s)), []);
 });
 
 /* ── 원클릭 콕핏 장면(buildOneclickCockpit, 2026-12-06 유호님 최종) ── */
@@ -854,43 +799,6 @@ test('cockpit model: the running phase lights one row, fills by finished steps, 
   assert.deepEqual([warn.stage, warn.rows[0].tone, warn.rows[0].word], ['점검 완료', 'warn', '확인 필요'], '확인하지 못한 단계는 확인 필요로 남긴다');
   assert.equal(warn.headline, '확인이 필요한 영역이 1곳 남아 있습니다');
   assert.equal(warn.rows[1].tone, 'off', '열리지 않은 백업은 경고로 바꾸지 않는다');
-});
-
-test('cockpit view: the dial, the eyes and the counter follow the scene, the one button sends the sweep, rows open their rooms (mini DOM)', async () => {
-  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { window, document } = createMiniWindow();
-  const { createOneclickCockpitView, dialOffset, DIAL, EYE_LOOK } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
-  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  const host = document.createElement('section');
-  document.body.append(host);
-  const sent = [];
-  const v = createOneclickCockpitView(host, p => sent.push(p), document, { reduced: () => true });
-  v.render(buildOneclickCockpit({ pcOn: true, subsOn: true, sweep: { phase: 'running', step: 2, results: { pc: 'done', backup: 'skip' } } }));
-  const arc = host.querySelector('.ck-arc');
-  assert.equal(arc.getAttribute('stroke-dashoffset'), dialOffset(0.4).toFixed(2), '움직임 줄이기면 원호가 바로 정착한다');
-  assert.equal(host.querySelector('.ck-pct-n').textContent, '40');
-  assert.equal(host.querySelector('[data-ck-stage]').textContent, '03 구독 확인');
-  assert.equal(host.querySelector('[data-ck]').dataset.phase, 'running');
-  assert.equal(host.querySelector('[data-ck-orb]').style.getPropertyValue('--ex'), String(EYE_LOOK.rows[2][0]), '눈이 지금 점검하는 03 줄을 본다');
-  assert.ok(host.querySelector('[data-ck-open="ai"]').classList.contains('now'));
-  assert.equal(host.querySelector('[data-ck-run]').getAttribute('aria-disabled'), 'true');
-  host.querySelector('[data-ck-run]').click();
-  assert.deepEqual(sent, [], '도는 동안 주 단추는 보내지 않는다');
-  v.render(buildOneclickCockpit({ pcOn: true, subsOn: true }));
-  host.querySelector('[data-ck-run]').click();
-  host.querySelector('[data-ck-open="ai"]').click();
-  host.querySelector('[data-ck-open="backup"]').click();
-  host.querySelector('[data-ck-link="palette"]').click();
-  assert.deepEqual(sent, [{ act: 'sweep', kind: 'checkup' }, { act: 'run', run: { kind: 'room', key: 'subs' } }, { act: 'run', run: { kind: 'palette' } }], '열리지 않은 백업 줄은 보내지 않는다');
-  assert.equal(host.querySelector('[data-ck-open="backup"]').getAttribute('aria-disabled'), 'true');
-  assert.ok(DIAL.track === 166 && DIAL.ref === 190);
-  const src = fs.readFileSync(new URL('../renderer/solio-oneclick-cockpit-view.mjs', import.meta.url), 'utf8');
-  // 작은따옴표, 큰따옴표, 템플릿 문자열 세 가지 모두를 본다(GPT 3차 검수 GD6)
-  const literals = cockpitLiterals(src);
-  assert.ok(literals.length > 5, '화면 글을 뽑았다');
-  for (const s of literals) assert.ok(!BANNED.test(s), s);
-  v.dispose();
-  assert.deepEqual(window.__errors || [], []);
 });
 
 /* ── GPT 6.2 교차 검수(solio-oneclick-cockpit-20261206) 회귀 시험: 콕핏 모델의 정직함과 오른쪽 팀 카드와의 일치 ── */
@@ -1029,24 +937,6 @@ test('GB8 · GC1: the main button promises only what it does', async () => {
   assert.equal(buildOneclickCockpit({ now: CK_NOW, update: { state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' } }).cta.label, '한 번에 점검하기');
 });
 
-test('GB9: the faint cockpit words keep 4.5:1 on both themes', () => {
-  const css = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.css', import.meta.url), 'utf8');
-  const L = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const lum = ([r, g, b]) => 0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b);
-  const ratio = (fg, a, bg) => { const m = fg.map((v, i) => v * a + bg[i] * (1 - a)); const x = lum(m), y = lum(bg); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const dark = Number(css.match(/--ck-faint:rgba\(243,241,236,(\.\d+)\)/)[1]);
-  const light = Number(css.match(/--ck-faint:rgba\(17,17,19,(\.\d+)\)/)[1]);
-  assert.ok(dark >= 0.62 && ratio([243, 241, 236], dark, [0, 0, 0]) >= 4.5, 'dark ' + dark);
-  assert.ok(light >= 0.56 && ratio([17, 17, 19], light, [0xF4, 0xF5, 0xF7]) >= 4.5, 'light ' + light);
-  // 「함께 점검하는 영역」 머리글과 「눌러서 자세히 보기」(--ck-head)도 두 테마에서 4.5:1을 넘는다(GPT 2차 검수 GB9)
-  const headDark = Number(css.match(/--ck-head:rgba\(243,241,236,(\.\d+)\)/)[1]);
-  const headLight = Number(css.match(/--ck-head:rgba\(17,17,19,(\.\d+)\)/)[1]);
-  assert.ok(ratio([243, 241, 236], headDark, [0, 0, 0]) >= 4.5, 'head dark ' + headDark);
-  assert.ok(ratio([17, 17, 19], headLight, [0xF4, 0xF5, 0xF7]) >= 4.5, 'head light ' + headLight + ' = ' + ratio([17, 17, 19], headLight, [0xF4, 0xF5, 0xF7]).toFixed(2));
-  assert.ok(css.includes('.ck-areas-h{') && /\.ck-areas-h\{[^}]*color:var\(--ck-head\)/.test(css), '머리글이 --ck-head를 쓴다');
-  assert.ok(!/\.ck-areas-h\{[^}]*\.58\)/.test(css), '옛 .58(라이트 4.44:1)이 남지 않는다');
-});
-
 test('GB10: row 03 speaks every connected service, since the bars are hidden from screen readers', async () => {
   const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
   const subs = { rows: [ckWeekly('a', 'claude', 75), ckWeekly('b', 'gpt', 40), ckWeekly('c', 'gemini', 88), { id: 'd', service: 'typecast', source: 'auto', kind: 'credit', state: 'needs-login' }], check: { at: CK_NOW } };
@@ -1058,38 +948,6 @@ test('GB10: row 03 speaks every connected service, since the bars are hidden fro
   const re = buildOneclickCockpit({ now: CK_NOW, subs: { rows: [ckWeekly('a', 'claude', 75), { id: 'g', service: 'gpt', source: 'auto', kind: 'weekly', state: 'needs-login' }], check: { at: CK_NOW } } }).rows[2];
   assert.ok(re.aria.includes('Claude 75%') && re.aria.includes('Codex 다시 로그인 필요'), re.aria);
   assert.ok(!BANNED.test(r.aria));
-});
-
-test('GA8: a new run after a finished one starts the dial at 0 instead of draining it backwards', async () => {
-  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { window, document } = createMiniWindow();
-  const { createOneclickCockpitView, dialOffset } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
-  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  const frames = [];
-  window.requestAnimationFrame = fn => { frames.push(fn); return frames.length; };
-  window.cancelAnimationFrame = () => {};
-  const host = document.createElement('section');
-  document.body.append(host);
-  const v = createOneclickCockpitView(host, () => {}, document, { reduced: () => false });
-  const arc = host.querySelector('.ck-arc');
-  const flush = t => { while (frames.length) frames.shift()(t); };
-  v.render(buildOneclickCockpit({ now: CK_NOW, sweep: { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', update: 'done' }, lastRunAt: CK_NOW } }));
-  flush(1e9);
-  assert.equal(host.querySelector('.ck-pct-n').textContent, '100');
-  v.render(buildOneclickCockpit({ now: CK_NOW, sweep: { phase: 'running', step: 0, results: {} } }));
-  assert.equal(host.querySelector('.ck-pct-n').textContent, '0', '새 회차는 0에서 시작한다');
-  assert.equal(arc.getAttribute('stroke-dashoffset'), dialOffset(0).toFixed(2));
-  v.render(buildOneclickCockpit({ now: CK_NOW, sweep: { phase: 'running', step: 1, results: { pc: 'done' } } }));
-  const seen = [];
-  const t0 = window.performance?.now?.() ?? Date.now();
-  for (const k of [0.25, 0.5, 1]) { const fn = frames.shift(); if (!fn) break; fn(t0 + 900 * k); seen.push(Number(host.querySelector('.ck-pct-n').textContent)); }
-  // 다음 프레임이 하나도 예약되지 않으면 빈 배열이 거짓으로 통과한다(GPT 2차 검수 GC6)
-  assert.ok(seen.length > 0, '다시 점검의 첫 단계 뒤에 계기판 프레임이 예약된다');
-  assert.ok(seen.every((p, i) => p >= 0 && p <= 20 && (i === 0 || p >= seen[i - 1])), '앞으로만 차오른다: ' + seen.join(','));
-  // 0에서 멈춰도 위 두 검사는 통과한다. 끝에는 목표 20%(다섯 단계 가운데 하나)까지 차올라야 한다(GPT 3차 검수 GD5)
-  assert.equal(seen.at(-1), 20, '첫 단계 뒤 목표 20%에 닿는다: ' + seen.join(','));
-  v.dispose();
-  assert.deepEqual(window.__errors || [], []);
 });
 
 /* ── GPT 6.2 2차 교차 검수(solio-oneclick-cockpit-20261206-r2) 회귀 시험: 콕핏 모델 ── */
@@ -1456,25 +1314,6 @@ test('Fable P1-3: the cockpit hands out what a press really asks for (actions), 
   assert.deepEqual(act({ backupOn: true, backupRaw: ckSafe({ status: { state: 'safe', writer: true, spaceFree: 'off' }, space: r2Space([{ grade: 'auto', group: 'temp', bytes: 2 * CK_GB }]) }) }), { backup: true, free: false }, '세기만 하는 PC');
 });
 
-test('Fable P2-4: a change only in the spoken row name (a fourth service off the bars) still repaints the row label', async () => {
-  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { document } = createMiniWindow();
-  const { createOneclickCockpitView } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
-  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  const host = document.createElement('section');
-  document.body.append(host);
-  const v = createOneclickCockpitView(host, () => {}, document, { reduced: () => true });
-  const rows = left4 => [ckWeekly('a', 'claude', 80), ckWeekly('b', 'gpt', 70), ckWeekly('c', 'gemini', 90), { id: 'h', service: 'higgsfield', source: 'auto', kind: 'credit', live: { readAt: CK_NOW - 60000, credits: left4 } }];
-  const scene = left4 => buildOneclickCockpit({ now: CK_NOW, subsOn: true, subs: { rows: rows(left4), check: { at: CK_NOW } } });
-  const a = scene(500), b = scene(400);
-  assert.deepEqual(a.rows[2].gauge, b.rows[2].gauge, '막대에 보이는 셋은 같다');
-  assert.notEqual(a.rows[2].aria, b.rows[2].aria);
-  v.render(a);
-  assert.match(host.querySelector('[data-ck-open="ai"]').getAttribute('aria-label'), /크레딧 500 남음/);
-  v.render(b);
-  assert.match(host.querySelector('[data-ck-open="ai"]').getAttribute('aria-label'), /크레딧 400 남음/, '보이지 않는 넷째 서비스의 바뀜도 낭독 이름에 든다');
-});
-
 /* ── GPT 4차 검수 회귀 시험: 콕핏 01 · 02 ── */
 test('r4 GB1: a two-day-old space report never hides the PC profile just measured, and a newer profile wins over a fresh report', async () => {
   const { cockpitDrive } = await import('../renderer/solio-oneclick-hub.mjs');
@@ -1812,46 +1651,6 @@ test('사무실 원클릭의 회차: 보이는 줄만큼 고르게 차오르고,
   assert.deepEqual(buildOfficeCockpit({ firstrunDue: true }).links[0], { key: 'firstrun', label: '처음 안내 시작하기', run: { kind: 'room', key: 'todo' } });
 });
 
-test('콕핏 화면: 줄 수에 맞춰 눈의 높이를 나누고, 사무실 콕핏의 주 단추는 kind office를 보내며, 콕핏이 바뀌면 원호를 거꾸로 내리지 않는다', async () => {
-  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { window, document } = createMiniWindow();
-  const { createOneclickCockpitView, eyeLookFor, EYE_LOOK, dialOffset } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
-  const { buildOfficeCockpit, buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  assert.deepEqual([eyeLookFor(0, 3)[1], eyeLookFor(2, 3)[1], eyeLookFor(1, 3)[1]], [-0.22, 0.24, 0.01], '첫 줄 -0.22, 끝 줄 +0.24, 가운데는 고르게 나눈다');
-  assert.equal(EYE_LOOK.rows.length, 5);
-  assert.deepEqual(EYE_LOOK.rows[0], eyeLookFor(0, 5));
-  const host = document.createElement('section');
-  document.body.append(host);
-  const sent = [];
-  const v = createOneclickCockpitView(host, p => sent.push(p), document, { reduced: () => true });
-  v.render(buildOfficeCockpit({ now: OFC_NOW, sweep: { phase: 'running', step: 0, stepKey: 'biz', steps: ['todo', 'site', 'biz'], results: { todo: 'done', site: 'done' } } }));
-  assert.equal(host.querySelector('[data-ck]').dataset.kind, 'office');
-  assert.equal(host.querySelector('#orb-ck-areas-h').textContent, '함께 점검하는 영역', '두 콕핏 모두 같은 제목을 쓴다(GPT 검수 GA14)');
-  assert.ok(host.querySelector('[data-ck-open="biz"]').classList.contains('now'), '순번(step 0)이 아니라 stepKey(biz)의 줄이 빛난다');
-  assert.ok(!host.querySelector('[data-ck-open="todo"]').classList.contains('now'));
-  assert.equal(host.querySelector('[data-ck-orb]').style.getPropertyValue('--ey'), String(eyeLookFor(2, 3)[1]), '눈이 셋째 줄을 본다');
-  v.render(buildOfficeCockpit({ now: OFC_NOW }));
-  host.querySelector('[data-ck-run]').click();
-  host.querySelector('[data-ck-open="site"]').click();
-  assert.deepEqual(sent, [{ act: 'sweep', kind: 'office' }, { act: 'run', run: { kind: 'room', key: 'visits' } }]);
-  // 점검실 콕핏으로 바뀌면 그 진행에서 바로 시작한다
-  v.render(buildOneclickCockpit({ now: OFC_NOW, sweep: { phase: 'running', step: 1, results: { pc: 'done' } } }));
-  assert.equal(host.querySelector('[data-ck]').dataset.kind, 'checkup');
-  assert.equal(host.querySelector('#orb-ck-areas-h').textContent, '함께 점검하는 영역');
-  assert.equal(host.querySelector('.ck-arc').getAttribute('stroke-dashoffset'), dialOffset(0.2).toFixed(2));
-  assert.equal(host.querySelectorAll('[data-ck-open]').length, 5);
-  // 줄의 글이 같아도 누를 대상(부서)만 바뀌면 새 대상으로 연다(GPT 검수 GA7)
-  const rowScene = deptId => ({ visible: true, kind: 'office', phase: 'idle', progress: 0, percent: 0, stage: '', headline: '', lead: '', foot: '', cta: { label: '최신화하기' }, links: [],
-    rows: [{ key: 'biz', no: '04', title: '사업과 실무 조사', tone: 'idle', word: '조사 전', line: '', open: { kind: 'room', room: 'competitors', deptId } }] });
-  sent.length = 0;
-  v.render(rowScene('d1'));
-  v.render(rowScene('d2'));
-  host.querySelector('[data-ck-open="biz"]').click();
-  assert.deepEqual(sent, [{ act: 'run', run: { kind: 'room', room: 'competitors', deptId: 'd2' } }]);
-  v.dispose();
-  assert.deepEqual(window.__errors || [], []);
-});
-
 /* GPT 2차 재검수 GA7: 사이트 목록 손상(BROKEN)은 「등록 전」이나 「정상」이 아니라 「목록 손상」 경고다 */
 test('GA7: a broken site list shows 목록 손상 in the office cockpit, never 등록 전 or 정상', async () => {
   const { buildOfficeCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
@@ -1863,31 +1662,6 @@ test('GA7: a broken site list shows 목록 손상 in the office cockpit, never �
   }
   const fresh = buildOfficeCockpit({ now: OFC_NOW, siteProbe: { ok: true, limit: 10, items: [] } }).rows.find(r => r.key === 'site');
   assert.equal(fresh.word, '등록 전', 'an empty but healthy list is still 등록 전');
-});
-
-test('F5: 콕핏 첫 렌더의 아래 한 줄은 떠오름 없이 바로 보이고, 문장이 바뀔 때만 떠오른다', async () => {
-  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
-  const { document } = createMiniWindow();
-  const { createOneclickCockpitView } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
-  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  const host = document.createElement('section');
-  document.body.append(host);
-  const v = createOneclickCockpitView(host, () => {}, document, { reduced: () => false });
-  const footText = host.querySelector('.ck-foot-t');
-  let calls = 0;
-  footText.animate = () => { calls += 1; return { finished: Promise.resolve(), cancel() {}, finish() {} }; };
-  const first = buildOneclickCockpit({ now: CK_NOW });
-  assert.ok(first.foot, '첫 장면에도 아래 한 줄이 있다');
-  v.render(first);
-  assert.equal(footText.textContent, first.foot);
-  assert.equal(calls, 0, '첫 렌더는 떠오르지 않는다');
-  assert.equal(String(footText.style.opacity), '1', '첫 렌더는 바로 또렷하다');
-  v.render(first);
-  assert.equal(calls, 0, '같은 문장이면 다시 떠오르지 않는다');
-  v.render({ ...first, foot: first.foot + ' 다른 문장' });
-  assert.equal(calls, 1, '문장이 바뀔 때만 떠오른다');
-  const css = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.css', import.meta.url), 'utf8');
-  assert.match(css, /\.room-oneclick\{[^}]*--ck-faint:rgba\(243,241,236,\.62\)/);
 });
 
 test('Fable solio-unified-update-v4-20261207 F4: cockpit 05 and the one-click board 04 say the same update words in all four cases, without 「·」 or 「—」', async () => {

@@ -235,18 +235,23 @@ def excluded_roots(home, kind):
     return [Root(Path(row['source'])) for row in rows.get('파일', []) if row.get('갈곳') == kind and row.get('source')]
 
 
+LIGHT_RELEASE = re.compile(r'^company-light\d+-')
+
+
 def lineage_roots(home):
-    """.tmp/_정리제외.txt에 적힌 계보 폴더(tools/tmp정리목록.js가 지우지 않는 곳)."""
+    """.tmp/_정리제외.txt에 적힌 계보 폴더(tools/tmp정리목록.js가 지우지 않는 곳)와 회사 서버 배포 도구.
+    도구(company-release-light)는 Git 밖에 있어 여기 말고는 사본이 없다. 판마다 한 벌인 실행 기록(runs)은 뺀다.
+    배포 도구가 적는 줄은 「폴더  # 설명」 꼴이다. 그 판 폴더의 candidate(판마다 760MB쯤)는 도는 이미지 안에 있어 빼고 판 기록만 담는다."""
     tmp = home / 'Documents' / 'SYNK-appsscript' / '.tmp'
+    roots = [Root(tmp / 'company-release-light', skip_dirs=('runs',))]
     try:
         names = (tmp / '_정리제외.txt').read_text(encoding='utf-8').splitlines()
     except OSError:
-        return []
-    roots = []
+        return roots
     for name in names:
-        name = name.strip()
-        if name and not name.startswith('#') and '/' not in name and '\\' not in name and name not in ('.', '..'):
-            roots.append(Root(tmp / name))
+        name = name.split('#', 1)[0].strip()
+        if name and '/' not in name and '\\' not in name and name not in ('.', '..'):
+            roots.append(Root(tmp / name, skip_dirs=('candidate',) if LIGHT_RELEASE.match(name) else ()))
     return roots
 
 
@@ -1586,6 +1591,26 @@ def settle(ctx, table, reports, tries=SETTLE_TRIES, wait=SETTLE_SECONDS):
                     clear_late_deliveries(ctx, table[name], reports[name], ledger)
 
 
+INDEX_WAIT, INDEX_LIMIT = 600, 1800  # 초. 전송 잠금을 기다릴 시간과, 기다림까지 더한 전체 시간
+
+
+def refresh_restore_index(home):
+    """창고장부가 나가기 직전에 복원 목록(원본_복원목록 · 서버_복원목록)을 새로 쓴다. 원본창고의 대조는 12-24부터 이 목록을 다시 쓰지 않아서,
+    여기서 부르지 않으면 하루 전 목록이 나간다. 못 써도 장부는 그대로 내보낸다: 어느 파일이 어디에 올라갔는지의 원본(upload-done.jsonl)은 같은
+    묶음에 들어 있고, 서른 시간 넘게 못 쓰면 원본창고의 다음 대조가 스스로 쓴다. 전송 잠금은 정한 시간만 기다린다(11-08 조용히 멈춘 일)."""
+    tool = home / 'Documents' / 'SYNK_원본창고' / '창고.py'
+    if not tool.is_file():
+        return None
+    try:
+        done = subprocess.run([sys.executable, '-X', 'utf8', '-B', str(tool), '복원목록', str(INDEX_WAIT)], cwd=tool.parent,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=INDEX_LIMIT, creationflags=CREATE_NO_WINDOW)
+        fresh = done.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        fresh = False
+    print(json.dumps({'복원목록': '새로 씀' if fresh else '못 씀, 있던 목록으로 나감'}, ensure_ascii=False), flush=True)
+    return fresh
+
+
 # G:가 늦게 대조된 일은 조각이 끝내 올라가도 알린다(G: 동기화가 밀리는 신호다). 나머지 목적지 오류만 늦은 배달로 지운다.
 LATE_KEEP = ('UNMET23_NOT_VERIFIED', 'UNMET23_METADATA_UNAVAILABLE', 'DRIVE_OAUTH_INVALID')
 
@@ -2035,6 +2060,7 @@ def main(argv=None):
             break
         if name == '창고장부':
             settle(ctx, table, reports)  # 다른 묶음의 대조가 끝난 장부가 오늘 판에 들어가게
+            refresh_restore_index(home)
         try:
             report = run_bundle(ctx, table[name], receipt.save)
         except (OSError, RuntimeError, ValueError, KeyError) as error:

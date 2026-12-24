@@ -18,6 +18,7 @@ export function createMenus(app, pairs) {
       if (document.activeElement === btn) items(key)[0]?.focus({ preventScroll: true });
     });
     app.hold();
+    app.back?.sync();
   }
 
   function hide({ restoreFocus = false } = {}) {
@@ -31,6 +32,7 @@ export function createMenus(app, pairs) {
     setTimeout(() => { if (open !== key) menu.hidden = true; }, 260);
     if (restoreFocus) btn.focus({ preventScroll: true });
     app.wake();
+    app.back?.sync();
   }
 
   for (const key of Object.keys(pairs)) {

@@ -3,29 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const {createSolioTax, TAKES} = require('../src/solio-tax-desktop.cjs');
 const {readSheets} = require('../src/solio-tax-sheet.cjs');
 const {readZip} = require('../src/office-ooxml.cjs');
 const B = require('../src/solio-tax-book.cjs');
 const F = require('./helpers/solio-tax-files.cjs');
+const {place, bridgeOf} = require('./helpers/solio-tax-place.cjs');
 
-function place(t, {at = new Date(2026, 11, 19, 15, 0, 0)} = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-tax-')), inbox = path.join(dir, 'in'), down = path.join(dir, 'down');
-  fs.mkdirSync(inbox); fs.mkdirSync(down);
-  const more = [];
-  t.after(() => { for (const tax of [x.tax, ...more]) tax.close(); fs.rmSync(dir, {recursive: true, force: true}); });
-  const x = {dir, inbox, down, at, user: 'member-a', generation: 1, opened: [], urls: [], shown: [], copied: [], changed: 0, picked: []};
-  x.put = (name, data) => { const f = path.join(inbox, name); fs.writeFileSync(f, data); return f; };
-  x.tax = createSolioTax({userData: path.join(dir, 'ud'), getAuthState: () => (x.user ? {signedIn: true, account: {synk_user_id: x.user}, sessionGeneration: x.generation} : {signedIn: false}), clock: () => x.at,
-    chooseFiles: async () => x.picked, openPath: async d => { x.opened.push(d); return ''; }, showFile: async f => { x.shown.push(f); }, openExternal: async u => { x.urls.push(u); }, copy: s => x.copied.push(s), downloads: () => x.down, readProducts: async () => ['가족사진', '프로필'], onChanged: () => { x.changed++; x.seen?.(); }});
-  /* 화면은 보신 물음의 표(mark)와 받으실 분을 함께 보낸다. 시험이 적지 않은 칸은 화면처럼 지금 보이는 것으로 채운다 */
-  x.act = async (what, v = {}) => x.tax.act({do: what, ...(what === 'pick' && !('mark' in v) ? {mark: await F.markOf(x.tax, v)} : what === 'vatMail' ? {mark: (await x.tax.snapshot()).filing?.mark || '없음', to: (await x.tax.snapshot()).mail?.to || ''} : {}), ...v});
-  /* 같은 폴더로 앱을 다시 켠다. 켠 것은 시험이 어디서 끝나도 함께 닫는다 */
-  x.keep = tax => { more.push(tax); return tax; };
-  return x;
-}
 /* 읽은 금액이 맞는지 여쭌 파일에 모두 「네, 맞습니다」라고 한다 */
 const agree = async x => { let s = await x.tax.snapshot(); for (let n = 0; n < 9 && s.doubts.length; n++) s = (await x.act('sure', {id: s.doubts[0].id, ok: true})).snap; assert.deepEqual(s.doubts, []); return s; };
 const ii = F.invoices('ii', [['2026-07-05', 'a-1', '222-33-44444', '만든빌딩', 500000, 50000, '임대료'], ['2026-08-11', 'a-2', '555-66-77777', '앨범공방', 220000, 22000, '앨범']]);
@@ -526,12 +511,11 @@ const arrive = (x, T, name, data, ms) => { const f = path.join(x.down, name), w 
 const ODD = [['거래일자', '적요', '거래금액'], ['2026-07-03', '박가상', '50000'], ['2026-07-04', '최가상', '60000']];
 
 test('화면의 다리는 본체의 동작과 칸을 하나도 빠뜨리지 않고 그대로 건넨다', async t => {
-  const {readFileSync} = fs, vm = require('node:vm'), {EventEmitter} = require('node:events'), calls = [];
-  let bridge; const electron = {webUtils: {getPathForFile: () => '가'}, contextBridge: {exposeInMainWorld(name, v) { if (name === 'synkDesktop') bridge = v.solioTax; }}, ipcRenderer: Object.assign(new EventEmitter(), {async invoke(name, v) { if (name.startsWith('synk:solio-tax')) calls.push(structuredClone(v)); return {ok: true}; }})};
-  vm.runInNewContext(readFileSync(require.resolve('../src/preload.cjs'), 'utf8'), {require: () => electron});
-  const x = place(t); assert.deepEqual(Object.keys(TAKES).sort(), [...x.tax.acts].sort(), '받는 칸을 적지 않은 동작은 없다');
+  const {bridge, calls} = bridgeOf(), x = place(t); assert.deepEqual(Object.keys(TAKES).sort(), [...x.tax.acts].sort(), '받는 칸을 적지 않은 동작은 없다');
   for (const [what, takes] of Object.entries(TAKES)) {
     const full = {do: what, ...Object.fromEntries(Object.entries(takes).map(([k, v]) => [k, v.eg]))}; for (const [k, v] of Object.entries(takes)) assert.equal(v.ok(v.eg), true, `${what}.${k}의 본보기`);
+    // 파일의 자리를 받는 갈래의 동작은 창에 놓은 파일(drop)로만 불린다. 화면은 자리를 모른다
+    if (what !== 'drop' && Object.values(takes).some(v => v.paths)) { assert.notEqual((await bridge.act(full))?.ok, true, what); continue; }
     const r = what === 'drop' ? await bridge.drop([{}]) : await bridge.act(full); assert.equal(r.ok, true, what + '은 다리에도 있어야 한다'); assert.deepEqual(calls.at(-1), full, what + '의 칸은 넣은 그대로 건너간다');
     for (const [k, v] of Object.entries(takes)) if (v.also !== undefined) { assert.equal(v.ok(v.also), true); await bridge.act({...full, [k]: v.also}); assert.deepEqual(calls.at(-1), {...full, [k]: v.also}, `다리가 ${what}.${k}의 다른 꼴을 막는다`); }
   }

@@ -80,28 +80,35 @@ video[data-src].on{opacity:1}
 /* 낮은 창에서는 문장이 옷 위에 놓인다. 여럿이 선 컷에서만 바닥의 햇빛을 문장 높이까지 올린다 */
 @media (min-aspect-ratio:9/5){.day.g{--floor:rgba(255,255,255,.6)}}
 
-/* 2. 다리가 기억하는 것 */
-.film{position:relative;display:block;height:100vh;height:100svh;min-height:600px;overflow:hidden;background:#a8a29a;color:#fff}
-.film img,.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
-.film h2{position:absolute;z-index:1;left:0;right:0;top:min(2.2vw,3vh);text-align:center;font-weight:700;font-size:min(13.6vw,24vh);font-size:min(13.6vw,24svh);line-height:1.02;letter-spacing:-.06em;white-space:nowrap}
-.film.k{color:#0a0a0a}
-.film::after{content:'';position:absolute;inset:auto 0 0;height:150px;background:linear-gradient(to top,rgba(10,10,10,.66),transparent)}
-.film .fact span:first-child{text-wrap:balance}
-.film .fact{position:absolute;z-index:1;left:var(--pad);right:var(--pad);bottom:26px;display:flex;justify-content:space-between;gap:24px;font-weight:700;color:#fff}
-
-/* 3. 솔리오 */
+/* 2. 솔리오 */
 .office{position:relative;display:block;aspect-ratio:4/3;background:#a4978a;overflow:hidden}
 .office img,.office video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .office .fact{position:absolute;right:var(--pad);top:30px}
 
-/* 4. 잠깐 */
-.stop{position:relative;display:block;height:100vh;height:100svh;min-height:600px;background:#fff}
-.stop .t{position:absolute;inset:0 50% 0 0;display:flex;flex-direction:column;justify-content:space-between;padding:0 var(--pad) 26px}
-.stop h2{font-weight:700;font-size:min(26.4vw,60vh);font-size:min(26.4vw,60svh);line-height:1.02;letter-spacing:-.07em;margin:.02em 0 0 -.045em;white-space:nowrap}
-.stop .shot{position:absolute;inset:0 0 0 50%;overflow:hidden;background:#b5aba4}
-.stop img,.stop video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+/* 3. 수상작 두 편을 낮은 한 줄에 둔다. 화면의 반, 4분의 1, 4분의 1로 나누고 높이는 가로 영상 한 편이 반쪽에 꼭 맞는 만큼이다 */
+.prize{display:grid;grid-template-columns:1fr 1fr;height:28.125vw;background:#fff}
+.prize>a{position:relative;overflow:hidden}
+.prize img,.prize video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.prize h2{font-weight:700;font-size:min(3.4vw,68px);line-height:1.1;letter-spacing:-.06em;margin-left:-.03em;white-space:nowrap}
+.prize .fact{text-wrap:balance}
+.cine{background:#a8a29a;color:#fff}
+.cine.k{color:#0a0a0a}
+.cine img,.cine video{object-position:50% 100%}
+.cine h2{position:absolute;z-index:1;left:var(--pad);top:26px}
+/* 제목이 검은 글자로 바뀌는 밝은 장면에서는 위쪽을 조금 더 밝혀 크레인 줄에 글자가 걸리지 않게 한다 */
+.cine.k::before{content:'';position:absolute;z-index:1;inset:0 0 auto;height:clamp(96px,12vw,190px);background:linear-gradient(to bottom,rgba(255,255,255,.66),rgba(255,255,255,.42) 45%,transparent)}
+.cine .fact{position:absolute;z-index:1;left:var(--pad);right:var(--pad);bottom:24px;padding-right:40px;color:#fff}
+.tall{display:flex}
+.tall .t{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:26px var(--pad) 24px}
+.tall .shot{position:relative;width:50%;overflow:hidden;background:#b5aba4}
+.tall img,.tall video{object-position:50% 72%}
+/* 그림 오른쪽 아래의 재생 표시와 그 뒤의 옅은 그늘 */
+.cine::after,.shot::after{content:'';position:absolute;inset:auto 0 0;height:120px;background:linear-gradient(to top,rgba(10,10,10,.62),transparent)}
+.shot::after{height:90px;background:linear-gradient(to top,rgba(10,10,10,.42),transparent)}
+.cine .fact::after,.shot::before{content:'';position:absolute;right:0;bottom:4px;border:solid transparent;border-width:9px 0 9px 15px;border-left-color:#fff}
+.shot::before{z-index:1;right:var(--pad);bottom:28px}
 
-/* 5. 여섯 친구도 밤과 낮으로 나란히 선다 */
+/* 4. 여섯 친구도 밤과 낮으로 나란히 선다 */
 .pals{position:relative;display:grid;grid-template-columns:1fr 1fr;background:#0a0a0a;color:#fff}
 .pals img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
 .pals .fact{position:absolute;left:var(--pad);bottom:26px;font-weight:700}
@@ -131,8 +138,8 @@ video[data-src].on{opacity:1}
 }
 
 /* 키보드로 고른 큰 칸은 안쪽 테로 알린다. 밝은 장면과 어두운 장면 어디서나 보이게 두 겹이다 */
-.half:focus-visible,.film:focus-visible,.office:focus-visible,.stop:focus-visible,.pals:focus-visible,.end>a:focus-visible,.pair>a:focus-visible{outline:0}
-.half:focus-visible::before,.film:focus-visible::before,.office:focus-visible::before,.stop:focus-visible::before,.pals:focus-visible::before,.end>a:focus-visible::before,.pair>a:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
+.half:focus-visible,.office:focus-visible,.prize>a:focus-visible,.pals:focus-visible,.end>a:focus-visible,.pair>a:focus-visible{outline:0}
+.half:focus-visible::before,.office:focus-visible::before,.prize>a:focus-visible::before,.pals:focus-visible::before,.end>a:focus-visible::before,.pair>a:focus-visible::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 8px #0a0a0a}
 .end>a{position:relative}
 
 /* 소리와 함께 전체를 보는 창 */
@@ -165,16 +172,19 @@ video[data-src].on{opacity:1}
 :lang(en) .duo{--fs:min(8.8vw,19vh);--fs:min(8.8vw,19svh)}
 :lang(en) .say{line-height:.98}
 :lang(en) .say .n{justify-self:start;padding:0 0 0 calc(var(--pad) - .02em)}
-:lang(en) .film h2{font-size:min(7.6vw,15vh);font-size:min(7.6vw,15svh);top:min(2.6vw,4vh)}
-:lang(en) .stop h2{font-size:min(11.8vw,30vh);font-size:min(11.8vw,30svh);line-height:.94;margin-top:.1em;white-space:normal}
+:lang(en) .prize h2{font-size:min(2.9vw,58px);letter-spacing:-.045em}
 :lang(en) .end .big{font-size:min(6.7vw,15vh);font-size:min(6.7vw,15svh)}
 :lang(en) .won li{grid-template-columns:8.6em 1fr}
-:lang(en) .say b,:lang(en) .film h2,:lang(en) .stop h2,:lang(en) .end .big{word-spacing:.09em}
+:lang(en) .say b,:lang(en) .prize h2,:lang(en) .end .big{word-spacing:.09em}
 :lang(en) .fact,:lang(en) .what,:lang(en) .end nav,:lang(en) .won,:lang(en) .wonh,:lang(en) .legal{letter-spacing:-.01em;word-spacing:.05em}
 
 /* 가로로 누인 휴대폰 */
 @media (max-height:560px) and (orientation:landscape){
-  .duo,.film,.stop{min-height:300px}
+  .duo{min-height:300px}
+  .cine h2{top:16px}
+  .cine .fact{bottom:14px}
+  .tall .t{padding:16px var(--pad) 14px}
+  .shot::before{bottom:18px}
   .top{height:60px}
   .say{bottom:52px}
   .tags{height:52px}
@@ -226,17 +236,15 @@ video[data-src].on{opacity:1}
   .tags .n,.tags .d{padding:0;gap:9px;color:#0a0a0a}
   .tags span{display:none}
   .duo .pause{bottom:42px;right:5px}
-  .film{height:84vh;height:84svh;min-height:520px}
-  .film img,.film video{object-position:40% 100%}
-  .film h2{top:22px;left:var(--pad);right:auto;text-align:left;font-size:21.4vw;white-space:normal;line-height:.98}
-  .film .fact{bottom:18px}
-  .film .fact .play{display:none}
   .office{aspect-ratio:1000/1666}
   .office .fact{right:auto;left:var(--pad);top:12px}
-  .stop{height:auto;min-height:0}
-  .stop .t{position:static;display:block;padding:14px var(--pad) 22px}
-  .stop h2{font-size:55vw}
-  .stop .shot{position:relative;inset:auto;aspect-ratio:4/5}
+  .prize h2{font-size:4.4vw}
+  .cine h2{top:16px}
+  .cine .fact{bottom:14px}
+  .cine::after{height:90px}
+  .tall .t{padding:16px var(--pad) 14px}
+  .cine .fact::after,.shot::before{border-width:8px 0 8px 13px}
+  .shot::before{bottom:18px}
   .pals{grid-template-columns:1fr}
   .pals .fact{bottom:auto;top:calc(56.25vw - 28px)}
   .end{display:block;min-height:0}
@@ -251,14 +259,17 @@ video[data-src].on{opacity:1}
   .player .name{display:none}
   :lang(en) .duo{--fs:min(15.6vw,9.6vh);--fs:min(15.6vw,9.6svh)}
   :lang(en) .say .n{padding:0 0 .04em}
-  :lang(en) .film h2{top:22px;font-size:12.9vw}
-  :lang(en) .stop h2{font-size:24vw}
+  :lang(en) .prize h2{font-size:3vw}
   :lang(en) .end .big{font-size:13.4vw}
   :lang(en) .won li{grid-template-columns:1fr;gap:0;padding:6px 0}
 }
-/* 세로로 세운 태블릿에서는 다리 제목이 하늘 안에 놓인다 */
-@media (min-width:600px) and (max-width:1100px) and (orientation:portrait){
-  .film h2{font-size:16vw}
+/* 휴대폰에서는 두 편이 위아래로 선다. 세로로 세운 태블릿은 PC처럼 나란히 둔다 */
+@media (max-width:560px),(max-width:599px) and (orientation:portrait){
+  .prize{grid-template-columns:1fr;height:auto}
+  .prize>a{height:56.25vw}
+  .prize h2{font-size:7.6vw}
+  .tall .t{padding-right:12px}
+  :lang(en) .prize h2{font-size:6.3vw}
 }
 @media (max-width:380px){
   .top nav{gap:12px;font-size:13px}

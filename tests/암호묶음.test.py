@@ -783,6 +783,26 @@ def can_symlink_file(base):
     return True
 
 
+class Lineage(Base):
+    """노트북을 잃어도 회사 서버에 다음 판을 올릴 수 있게, 배포 도구와 판 기록이 매일 묶음에 들어간다(12-25: 도구가 어느 백업에도 없었다)."""
+    TMP = 'Documents/SYNK-appsscript/.tmp/'
+
+    def picked(self):
+        return {arc.split('.tmp/', 1)[1] for _, arc, _, _ in M.select(M.define_bundles(self.home)['릴리스계보'], self.home)}
+
+    def test_release_tool_is_always_in_without_its_runs(self):
+        for rel in ('올리기.cjs', 'py/swap-job.py', 'parent.json', 'runs/20261225-0002/log.txt'):
+            self.write(self.TMP + 'company-release-light/' + rel)
+        self.assertEqual(self.picked(), {'company-release-light/올리기.cjs', 'company-release-light/py/swap-job.py', 'company-release-light/parent.json'})
+
+    def test_line_with_trailing_note_is_read_and_light_release_leaves_candidate_out(self):
+        self.write(self.TMP + '_정리제외.txt', '# 설명\ncompany-old-release\ncompany-light241-20261225-0002  # 가벼운 배포 판 241 부모 기록(다음 판이 읽는다)\n../밖\n')
+        for rel in ('company-old-release/candidate/a.js', 'company-light241-20261225-0002/completed-release.json',
+                    'company-light241-20261225-0002/candidate/server.mjs', 'company-light240-20261224-2032/completed-release.json'):
+            self.write(self.TMP + rel)
+        self.assertEqual(self.picked(), {'company-old-release/candidate/a.js', 'company-light241-20261225-0002/completed-release.json'})
+
+
 class FollowTargets(Base):
     """.claude/projects 아래 D:로 옮긴 대화 기록 링크는 따라가고, 그 밖으로 가는 링크는 안 따라간다."""
 
@@ -3019,6 +3039,34 @@ class Order(Base):
             M.make_context, M.run_bundle, M.settle = real
             os.environ.pop('SYNK_복원_집', None)
         self.assertEqual(calls[-3:], ['대조대기', '창고장부', '대조대기'])
+
+    def export(self, body):
+        """가짜 원본창고 도구를 두고 매일 회차를 돌린다. 창고장부가 나가는 순간 폴더에 있던 복원 목록의 글을 준다(없으면 None)."""
+        vault = self.home / 'Documents' / 'SYNK_원본창고'
+        vault.mkdir(parents=True, exist_ok=True)
+        (vault / '창고.py').write_text('import json, sys, time\nfrom pathlib import Path\nout = Path(__file__).with_name("원본_복원목록.json")\n' + body, encoding='utf-8')
+        seen = {}
+        def run_bundle(ctx, bundle, beat=None):
+            index = vault / '원본_복원목록.json'
+            seen[bundle.name] = index.read_text(encoding='utf-8') if index.exists() else None
+            return {'bundle': bundle.name, 'issues': []}
+        with mock.patch.dict(os.environ, {'SYNK_복원_집': str(self.home)}), mock.patch.object(M, 'make_context', lambda *a, **k: self.ctx), \
+                mock.patch.object(M, 'run_bundle', run_bundle), mock.patch.object(M, 'settle', lambda *a, **k: None):
+            self.assertEqual(M.main(['전부']), 0)
+        return seen
+
+    def test_ledger_goes_out_with_a_restore_index_written_just_before(self):
+        seen = self.export('out.write_text(json.dumps(sys.argv[1:], ensure_ascii=False), encoding="utf-8")\n')
+        self.assertEqual(json.loads(seen.pop('창고장부')), ['복원목록', '600'])
+        self.assertEqual(set(seen), set(M.DAILY[:-1]))
+        self.assertEqual(set(seen.values()), {None})  # 앞 묶음이 다 나간 뒤 한 번만 쓴다
+
+    def test_ledger_goes_out_even_when_the_restore_index_cannot_be_written(self):
+        self.assertIn('창고장부', self.export('sys.exit(1)\n'))
+        with mock.patch.object(M, 'INDEX_LIMIT', 1):  # 전송 잠금에 걸려 끝나지 않는 때
+            began = time.monotonic()
+            self.assertIn('창고장부', self.export('time.sleep(60)\n'))
+            self.assertLess(time.monotonic() - began, 30)
 
 
 class Drill(Base):

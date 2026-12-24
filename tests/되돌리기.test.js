@@ -55,7 +55,8 @@ test('홈페이지: 화면을 바꾼 가장 새 공개를 골라 그 전에 나�
   const 표 = JSON.parse(꺼낸(r, 'site-visit-scope.json'));
   assert.deepEqual([표.measured, 표.retiredMeasured], [['/', '/level/', '/shift/old.html'], [{ path: '/gone/', until: '2026-11-30T07:50:51.000Z' }]]);
   // 기준은 준비할 때의 맨 끝 공개다. 그 뒤에 다른 사람이 같은 파일을 고쳤으면 공개 도구가 그 고침을 남기거나 멈춘다
-  assert.deepEqual(공개인자(r), ['올리기', '--원본', r.폴더.replace(/\\/g, '/'), '.', '--기준', 끝.slice(0, 10), '--검수없이', `되돌림: ${나쁜.slice(0, 10)} 전에 손님에게 나가 있던 판 ${옛.slice(0, 10)}`]);
+  assert.deepEqual(공개인자(r), ['올리기', '--원본', r.폴더.replace(/\\/g, '/'), '.', '--기준', 끝.slice(0, 10), '--되돌림풀기', 나쁜.slice(0, 10), '--검수없이', `되돌림: ${나쁜.slice(0, 10)} 전에 손님에게 나가 있던 판 ${옛.slice(0, 10)}`]);
+  assert.equal(공개인자({ ...r, 함께: [끝] }).at(-3), 나쁜.slice(0, 10), '함께 돌아가는 공개가 되돌림이어도 대신 풀지 않는다. 공개 도구가 묻는다');
 
   // 새 쪽까지 내리면 그 주소의 방문 기록이 남도록 등록표의 「지난 쪽」으로 옮긴다
   const 모두 = 준비([옛, 나쁜, 끝], { 새파일도: true, 지금: new Date('2026-12-24T00:00:00.000Z') });
@@ -115,14 +116,26 @@ test('홈페이지: 나쁜 공개 뒤에 다른 공개가 더 나갔으면 그 �
   // 뒤의 공개가 지운 b.css는 되살리지 않고, 뒤의 공개가 다시 고친 n/app.js는 내리지 않는다
   assert.deepEqual([r.뒤, r.기준, r.올릴, r.지울, r.남길], [나쁜, 뒤, ['a.css', 'index.html', 'site-visit-scope.json', 'sitemap.xml'], ['n/index.html'], ['n/app.js']]);
   assert.deepEqual([JSON.parse(꺼낸(r, 'site-visit-scope.json')).measured, 꺼낸(r, 'sitemap.xml')], [['/', '/m/'], 맵('/', '/m/')]);
-  // 뒤의 공개가 같은 파일을 또 고쳤으면, 그 고침을 남기며 합칠 수 있게 나쁜 공개가 나간 판을 기준으로 준다
+  // 뒤의 공개가 되돌릴 줄을 또 고쳤으면 어느 쪽이 맞는지 알 수 없다. 먼저 되돌릴 공개를 알리고 멈춘다
   const 또 = 커밋('홈을 또 고친다', { 'index.html': '홈 2\n덧붙임\n' });
-  assert.equal(준비([옛, 나쁜, 뒤, 또], { 커밋: 나쁜 }).기준, 나쁜);
+  assert.throws(() => 준비([옛, 나쁜, 뒤, 또], { 커밋: 나쁜 }), (e) => /같은 줄을 다시 고쳐서.*index\.html/.test(e.message) && e.message.includes(`${또.slice(0, 10)} 홈을 또 고친다`) && !e.message.includes(뒤.slice(0, 10)));
   // 이미 앞 판으로 돌아가 있는 파일은 다시 올리지 않는다
   커밋('손으로 되돌렸다', { 'index.html': '홈 1\n', 'a.css': '1\n', 'site-visit-scope.json': 등록(['/', '/m/']), 'sitemap.xml': 맵('/', '/m/'), 'n/index.html': null, 'n/app.js': null });
   const 다됨 = 준비([옛, 나쁜, 뒤, 또], { 커밋: 나쁜 });
   assert.deepEqual([다됨.올릴, 다됨.지울, 다됨.남길], [[], [], []]);
   assert.equal(git(root, 'status', '--porcelain'), '');
+});
+
+test('홈페이지: 되돌릴 쪽을 뒤의 공개도 고쳤으면 합쳐서 내고, 그 쪽이 부르는데 뒤의 공개가 지운 그림도 되살린다', (t) => {
+  const { 커밋, 준비 } = 저장소(t);
+  const 쪽 = (위, 아래) => `<h1>${위}</h1>\n${'<p>글</p>\n'.repeat(8)}<footer>${아래}</footer>\n`;
+  const 옛 = 커밋('처음', { 'a.html': 쪽('<img src="img/x.webp">', '1'), 'img/x.webp': '그림', 'img/y.webp': Buffer.from([1, 0, 1]) });
+  const 나쁜 = 커밋('a를 바꾼다', { 'a.html': 쪽('<img src="img/new.webp">', '1'), 'img/new.webp': '그림', 'img/y.webp': Buffer.from([1, 0, 2]) });
+  const 뒤 = 커밋('a의 아래를 고치고 안 쓰는 그림을 치운다', { 'a.html': 쪽('<img src="img/new.webp">', '2'), 'img/x.webp': null, 'img/y.webp': Buffer.from([1, 0, 3]) });
+  const r = 준비([옛, 나쁜, 뒤], { 커밋: 나쁜, 새파일도: true });
+  // 기준은 늘 지금 판이다. 앞 판을 기준으로 주면 공개 도구가 되살릴 그림을 「바꾸지 않은 파일」로 보고 넘긴다. 뒤의 공개가 통째로 바꾼 그림은 그대로 둔다
+  assert.deepEqual([r.기준, r.올릴, r.되살린, r.지울], [뒤, ['a.html', 'img/x.webp'], ['img/x.webp'], ['img/new.webp']]);
+  assert.equal(꺼낸(r, 'a.html'), 쪽('<img src="img/x.webp">', '2'));
 });
 
 test('홈페이지: 등록표와 사이트맵의 같은 주소를 뒤의 공개가 다시 고쳤으면 그 줄은 그대로 둔다', (t) => {
@@ -137,16 +150,63 @@ test('홈페이지: 등록표와 사이트맵의 같은 주소를 뒤의 공개�
   assert.deepEqual([r.따로, r.올릴, 꺼낸(r, 'sitemap.xml')], [[끝], ['sitemap.xml'], 날(처음맵, '/a/', '12-02')]);
 });
 
+test('홈페이지: 등록표에서 뒤의 공개가 다시 정한 주소는 그대로 두고, 나머지만 그 전으로 돌린다', (t) => {
+  const { 커밋, 준비 } = 저장소(t);
+  const 옛 = 커밋('처음', { 'index.html': '홈\n', 'b/index.html': '1\n', 'site-visit-scope.json': 등록(['/', '/b/']) });
+  const 가운데 = 커밋('a를 열고 b를 그만 잰다', { 'a/index.html': '1\n', 'site-visit-scope.json': 등록(['/', '/a/'], ['/b/'], ['/b/']) });
+  const 끝 = 커밋('a도 그만 잰다', { 'site-visit-scope.json': 등록(['/'], ['/b/', '/a/'], ['/b/', '/a/']) });
+  const r = 준비([옛, 끝], { 커밋: 가운데 }), 표 = JSON.parse(꺼낸(r, 'site-visit-scope.json'));
+  assert.deepEqual([r.따로, r.남길, 표.measured, 표.excluded, 표.retiredMeasured.map((x) => x.path)], [[끝], ['a/index.html'], ['/', '/b/'], ['/a/'], ['/a/']]);
+});
+
 test('홈페이지: 되돌린 화면이 부르는데 다른 공개가 지운 파일은 함께 되살린다', (t) => {
   const { 커밋, 준비 } = 저장소(t);
-  const 옛 = 커밋('처음', { 'shop/index.html': '<link rel="stylesheet" href="/assets/shop.css?v=1"><script type="module" src="./js/%EC%98%9B.js"></script><a href="/gone/">글</a>\n',
+  const 옛 = 커밋('처음', { 'shop/index.html': '<link rel="stylesheet" href="/assets/shop.css?v=1"><script type="module" src="./js/%EC%98%9B.js"></script><a href="/gone/">글</a><img src="img/other.webp">\n',
     'shop/js/옛.js': "import './part.js'; fetch('data/list.json');\n", 'shop/js/part.js': '1\n', 'shop/data/list.json': '[]\n', 'assets/shop.css': 'a{background:url("../img/bg.webp")}\n', 'img/bg.webp': '그림', 'img/other.webp': '그림', 'gone/index.html': '쪽\n' });
   const 치움 = 커밋('안 쓰는 파일을 치운다', { 'shop/js/옛.js': null, 'shop/js/part.js': null, 'shop/data/list.json': null, 'assets/shop.css': null, 'img/bg.webp': null, 'img/other.webp': null, 'gone/index.html': null });
   const 나쁜 = 커밋('가게를 새로', { 'shop/index.html': '새 가게\n' });
   const r = 준비([옛, 나쁜]);
   assert.deepEqual([r.커밋, r.따로], [나쁜, [치움]]);
   assert.deepEqual(r.올릴, ['assets/shop.css', 'img/bg.webp', 'shop/data/list.json', 'shop/index.html', 'shop/js/part.js', 'shop/js/옛.js'].sort());
-  assert.equal(r.되살린.length, 5, '아무도 안 부르는 그림과 지운 쪽은 되살리지 않는다');
+  assert.equal(r.되살린.length, 5, '지운 쪽과, 쪽의 폴더에 없던 같은 이름의 뿌리 그림은 되살리지 않는다');
+});
+
+test('홈페이지: 그대로 남아 있는 스타일을 거쳐 부르던 그림도, 다른 공개가 지웠으면 되살린다', (t) => {
+  const { 커밋, 준비 } = 저장소(t);
+  const 옛 = 커밋('처음', { 'index.html': '<link rel="stylesheet" href="theme.css">\n', 'theme.css': '@import "deep/more.css";\n', 'deep/more.css': 'body{background:url(bg.webp)}\n', 'deep/bg.webp': '그림', 'deep/unused.webp': '그림' });
+  const 나쁜 = 커밋('스타일을 떼어 낸다', { 'index.html': '맨 글\n' });
+  const 뒤 = 커밋('안 쓰는 그림을 치운다', { 'deep/bg.webp': null, 'deep/unused.webp': null });
+  const r = 준비([옛, 나쁜, 뒤], { 커밋: 나쁜 });
+  assert.deepEqual([r.올릴, r.되살린], [['deep/bg.webp', 'index.html'], ['deep/bg.webp']]);
+});
+
+test('홈페이지: 내리려는 새 파일의 이름이 남는 글에 보이면, 주소가 어떻게 풀리는지 따지지 않고 남긴다', (t) => {
+  const { 커밋, 준비 } = 저장소(t);
+  const 옛 = 커밋('처음', { 'index.html': '1\n', 'shop/index.html': '1\n', 'draw.js': "img.src = 'img/chart.webp';\n" });
+  const 나쁜 = 커밋('그림을 더한다', { 'index.html': '2\n', 'img/banner.webp': '그림', 'img/새 그림+.webp': '그림', 'img/alone.webp': '그림', 'shop/img/chart.webp': '그림' });
+  const 뒤 = 커밋('가게가 그 그림을 쓴다', { 'shop/index.html': `<base href="/"><img src="img/banner.webp"><img src="img/${encodeURI('새 그림+.webp')}"><script src="/draw.js"></script>\n` });
+  const r = 준비([옛, 나쁜, 뒤], { 커밋: 나쁜, 새파일도: true });
+  assert.deepEqual([r.지울, r.남길], [['img/alone.webp'], ['img/banner.webp', 'img/새 그림+.webp', 'shop/img/chart.webp']], '전부터 있던 스크립트에 적힌 이름도 본다');
+});
+
+test('홈페이지: 내리려는 새 파일을 그 뒤의 공개가 쓰기 시작했으면 남긴다', (t) => {
+  const { 커밋, 준비 } = 저장소(t);
+  const 옛 = 커밋('처음', { 'index.html': '1\n', 'm.html': '1\n' });
+  const 나쁜 = 커밋('n을 연다', { 'index.html': '<a href="n/index.html">n</a><img src="img/bad.webp">\n', 'n/index.html': '쪽\n', 'img/new.webp': '그림', 'img/bad.webp': '그림', 'js/part.js': "import './deep.js';\n", 'js/deep.js': '1\n' });
+  const 뒤 = 커밋('m이 새 그림을 쓴다', { 'm.html': '<img src="/img/new.webp"><script type="module" src="js/part.js"></script>\n' });
+  const r = 준비([옛, 나쁜, 뒤], { 커밋: 나쁜, 새파일도: true });
+  assert.deepEqual([r.올릴, r.지울, r.남길], [['index.html'], ['img/bad.webp', 'n/index.html'], ['img/new.webp', 'js/deep.js', 'js/part.js']]);
+});
+
+test('홈페이지: 등록표와 사이트맵에서, 다른 공개가 다시 정한 주소와 이미 없는 쪽의 주소를 건드리지 않는다', (t) => {
+  const { 커밋, 준비 } = 저장소(t);
+  const 옛 = 커밋('처음', { 'index.html': '1\n', 'a/index.html': '1\n', 'gone/index.html': '1\n', 'site-visit-scope.json': 등록(['/'], [], ['/a/']), 'sitemap.xml': 맵('/', '/gone/') });
+  커밋('a를 잰다', { 'index.html': '2\n', 'site-visit-scope.json': 등록(['/', '/a/']) });
+  const 나쁜 = 커밋('a를 그만 재고 사이트맵에서 gone을 뺀다', { 'index.html': '3\n', 'site-visit-scope.json': 등록(['/'], ['/a/'], ['/a/']), 'sitemap.xml': 맵('/') });
+  const 남 = 커밋('a를 다시 재고 gone을 지운다', { 'site-visit-scope.json': 등록(['/', '/a/']), 'gone/index.html': null });
+  // 함께 돌아가는 두 공개 가운데 더 오래된 것이 적은 값이, 남이 다시 정한 지금 값과 우연히 같다
+  const r = 준비([옛, 남], { 커밋: 나쁜 });
+  assert.deepEqual([r.함께.length, r.따로, r.올릴], [1, [남], ['index.html']]);
 });
 
 test('홈페이지: 등록표나 사이트맵을 통째로 지운 공개를 되돌리면 앞 판의 파일이 그대로 돌아온다', (t) => {
@@ -205,6 +265,26 @@ test('커밋: 그 커밋의 변화만 되돌리고 뒤의 다른 변경은 남�
   assert.equal(git(root, 'log', '-1', '--format=%P', r.커밋), 뒤);
   assert.deepEqual(되돌린커밋(root, r.커밋, 나쁜, '되돌림'), { 없음: true });
   assert.deepEqual(되돌린커밋(root, 커밋('a를 또 바꾼다', { 'a.txt': '3\n' }), 나쁜, '되돌림'), { 충돌: ['a.txt'] });
+});
+
+test('커밋: 문지기가 합친 것은 그 변경만 통째로 빠지고, 가지에서 master를 받아 합친 것은 남의 변경이 빠지지 않게 멈춘다', (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 처음 = 커밋('처음', { 'a.txt': '1\n', 'b.txt': '1\n', 'c.txt': '1\n' });
+  git(root, 'checkout', '-q', '-b', 'work');
+  커밋('일 하나', { 'a.txt': '2\n' });
+  const 일 = 커밋('일 둘', { 'b.txt': '2\n' });
+  git(root, 'checkout', '-q', 'main');
+  const 남 = 커밋('남의 변경', { 'c.txt': '2\n' });
+  const 합친 = (말, 첫, 둘) => { git(root, 'checkout', '-q', '--detach', 첫); git(root, 'merge', '-q', '--no-ff', '-m', 말, 둘); return git(root, 'rev-parse', 'HEAD'); };
+  const 문지기것 = 합친('합침: work', 남, 일), r = 되돌린커밋(root, 문지기것, 문지기것, '되돌림');
+  assert.deepEqual(['a.txt', 'b.txt', 'c.txt'].map((p) => git(root, 'show', `${r.커밋}:${p}`)), ['1', '1', '2']);
+  const 거꾸로 = 합친("Merge remote-tracking branch 'origin/master' into work", 일, 남);
+  assert.deepEqual(되돌린커밋(root, 거꾸로, 거꾸로, '되돌림'), { 두갈래: [일, 남], 바깥: null });
+  // 제목이 문지기 것과 같아도, 가지 안에서 합친 것이면 master의 본줄기에 없다. 그것이 어느 커밋으로 들어갔는지를 알려 준다
+  const 안쪽 = 합친('합침: master 반영', 일, 남), 바깥 = 합친('합침: work', 남, 안쪽);
+  assert.deepEqual(되돌린커밋(root, 바깥, 안쪽, '되돌림'), { 두갈래: [일, 남], 바깥 });
+  assert.deepEqual(['a.txt', 'c.txt'].map((p) => git(root, 'show', `${되돌린커밋(root, 바깥, 바깥, '되돌림').커밋}:${p}`)), ['1', '2']);
+  assert.notEqual(처음, 남);
 });
 
 test('커밋: 기록은 되돌리지 않고 둔다. 날마다 같은 자리에 줄이 늘어도 코드만 되돌아간다', (t) => {

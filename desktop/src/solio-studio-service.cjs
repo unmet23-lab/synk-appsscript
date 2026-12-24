@@ -315,7 +315,7 @@ const brief=(ctx,doc,now)=>{
   // 이 대화로 보낸 견적의 주문들. 지운 주문은 보낸 날에 끝난 것으로 보고, 다른 가게에 적은 주문은 여기서 처지를 모른다(away)
   const mine=ref=>(ctx.offers?.get(ref)||[]).map(q=>rows.find(o=>o.id===q.id)||(kept.has(q.id)?{away:true}:{step:'off',ended:localDay(new Date(q.time)),gone:true}));
   const settled=o=>!o.away&&(['done','off'].includes(o.step)||o.confirmed&&!o.amend);
-  return {cards:daily.brief({...seen,orders:data.orders}),marks:marks(data,rows,ctx.today),open:rows.filter(o=>o.step!=='done'&&o.step!=='off').length,
+  return {cards:daily.brief({...seen,orders:data.orders}),money:daily.purse(seen),marks:marks(data,rows,ctx.today),open:rows.filter(o=>o.step!=='done'&&o.step!=='off').length,
     // 문의 줄(solio-ops-sales.cjs)을 접을까. 주문이 그 일을 지금 보여 주고 있거나, 할 일이 남지 않았을 때만 접는다.
     // 어느 쪽인지 모르면 접지 않는다. 줄이 둘로 서는 것은 보고 넘길 수 있지만, 말없이 빠진 줄은 아무도 모른다
     takes(card){

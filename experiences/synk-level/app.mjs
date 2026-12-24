@@ -666,8 +666,9 @@ let lesson = null, bringing = null;
 async function bring() {
   bringing = 'now';
   try {
-    const [made, ...data] = await Promise.all([__OPEN__ ? import('./study.mjs') : null, ...units.map(unitFile)]);
+    const [made, helper, ...data] = await Promise.all([__OPEN__ ? import('./study.mjs') : null, __TEACHER__ ? import('./teach.mjs').catch(() => null) : null, ...units.map(unitFile)]); // 선생님 조각을 못 받아도 공부는 한다
     lesson = made.createStudy({
+      teach: helper ? (tools) => helper.createTeach({ ...tools, plan: __TEACHER__, link: __TEACHER_LINK__ }) : null,
       ui, T, store, player, calm, wide, EASE, body, dock, sky, save, offer, say, season, seasonOf, fetchSeason, question, speak, lay, number, jelly, slide, draw, show, swap, grow, goTo, goBack, playRow, paperLine, examOf,
       units: data, weekOf: (unit) => weeks.find((w) => w.unit === unit)?.week,
       openDialog: open, shut: () => dialog.close(), notify: () => go(T('plan_notify'), PLACES.reserve('level-plan', 'world')), mock: () => quietLink(T('plan_mock'), PLACES.mock()), writing: (label) => h('a', { class: 'link', href: PLACES.writing(), target: '_blank', rel: 'noopener' }, label, icon('next')),
