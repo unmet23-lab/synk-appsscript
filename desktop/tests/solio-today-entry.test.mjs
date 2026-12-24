@@ -354,6 +354,12 @@ test('좁은 판의 되돌리기 알림은 두 줄까지 선다(Fable 화면 검
   assert.match(narrow, /\.tl-toast \.tt\{[^}]*-webkit-line-clamp:2[^}]*white-space:normal/);
 });
 
+test('낮은 창에서는 알림이 상태줄 자리에 서고 그동안 점검 글은 쉰다. 글이 알림 양옆으로 잘려 남지 않는다', () => {
+  const low = /@media \(max-height:620px\)\{([\s\S]*?)\n\}/.exec(CSS_SRC)?.[1] || '';
+  assert.match(low, /\.tl-toast\{bottom:4px;min-height:36px\}/);
+  assert.match(low, /\.tl:not\(\[data-look="deck"\]\) \.tl-foot:has\(~\.tl-toast:not\(\[hidden\]\)\) \.f-l:not\(:focus-within\)\{visibility:hidden\}/);
+});
+
 test('점검이 끝난 한 번만 전환 표시가 서고, 그사이 목록을 다시 지으면 거두며, 오늘을 떠났거나 움직임을 줄였으면 서지 않는다(2026-12-15 안쪽 전환)', async () => {
   const run = { stage: 'office', officeStarted: true };
   const going = (ui = {}) => sceneOf({ check: { ...CHECK(), run }, ui }), idle = (ui = {}) => sceneOf({ ui });

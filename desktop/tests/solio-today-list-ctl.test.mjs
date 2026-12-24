@@ -2,7 +2,7 @@
 // docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-4, 3-5, 3-6과 8절 「조정기」. 자료는 모두 합성이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTodayListCtl, LIST_LEDGER_KEY, LIST_SEEN_KEY, LIST_TEXT, LIST_TOAST_MS, LIST_STORE_MS } from '../renderer/solio-today-list-ctl.mjs';
+import { createTodayListCtl, howOf, LIST_LEDGER_KEY, LIST_SEEN_KEY, LIST_TEXT, LIST_TOAST_MS, LIST_STORE_MS } from '../renderer/solio-today-list-ctl.mjs';
 import { COPY_GUARD_MS, doneForQueue, queueFp } from '../renderer/solio-today-list.mjs';
 import { solioQueue } from '../renderer/solio-queue.mjs';
 import { planTodayItems } from '../renderer/solio-plan-ctl.mjs';
@@ -32,7 +32,7 @@ function rig({ cards = [], opsCards = null, canon = null, setup = {}, store = me
     run: {
       queue: log('queue', run.queue), queueDone: log('queueDone', (key, on) => { if (on) h.done[key] = h.now; else delete h.done[key]; return { saved: run.doneSaved !== false }; }),
       fix: log('fix', run.fix || (() => true)), open: log('open', run.open || (() => true)), ops: log('ops', run.ops), canonSave: log('canonSave', run.canonSave), collect: log('collect', run.collect),
-      bot: log('bot', run.bot), finished: () => { h.finished += 1; }, firstrun: log('firstrun', () => true), sweep: log('sweep', () => true), reread: log('reread', () => true), time: log('time', () => true), ask: log('ask', run.ask || (() => ({ ok: true }))),
+      bot: log('bot', run.bot), finished: rec => { h.finished += 1; h.did = rec; }, passed: log('passed'), firstrun: log('firstrun', () => true), sweep: log('sweep', () => true), reread: log('reread', () => true), time: log('time', () => true), ask: log('ask', run.ask || (() => ({ ok: true }))),
     },
   });
   h.draw = () => {
@@ -102,12 +102,12 @@ test('답을 기다리는 동안 다른 줄을 골라도 그 줄의 바쁨은 �
   const d = defer();
   const h = rig({ cards: [work('task:t1:failed', '첫 일'), work('task:t2:failed', '둘째 일')], run: { queue: () => d.p } });
   h.c('act:queue:task:t1:failed:run');
-  assert.deepEqual(h.acts(), ['queue:task:t1:failed:run:off:busy', 'queue:task:t1:failed:done']);
+  assert.deepEqual(h.acts(), ['queue:task:t1:failed:run:off:busy', 'queue:task:t1:failed:done', 'queue:task:t1:failed:skip']);
   assert.equal(h.c('act:queue:task:t1:failed:run'), false);
   assert.equal(h.calls.filter(c => c[0] === 'queue').length, 1, '하는 중에 다시 눌러도 한 번이다');
   h.c('row:queue:task:t2:failed');
   assert.equal(h.scene.bands.now.rows[0].meta, '하는 중');
-  assert.deepEqual(h.acts(), ['queue:task:t2:failed:run', 'queue:task:t2:failed:done']);
+  assert.deepEqual(h.acts(), ['queue:task:t2:failed:run', 'queue:task:t2:failed:done', 'queue:task:t2:failed:skip']);
   d.resolve({ ok: false, note: '그 방에서 확인해 주세요.' }); await tick();
   assert.equal(h.scene.sel, 'queue:task:t2:failed', '보던 줄은 그대로다');
   assert.equal(h.scene.detail.note, '');
@@ -143,13 +143,13 @@ test('계정이 바뀐 뒤 늦게 온 답은 버린다: 처리기는 still로 �
 test('복사한 지 0.6초 동안 보냈어요는 흐리고 누름도 받지 않으며, 지나면 화면이 저절로 풀린다', async () => {
   const h = rig({ cards: [quote('q1', '한가람'), quote('q2', '정다온')], run: { queue: () => ({ ok: true, copied: true, note: '초안을 복사했습니다.' }) } });
   h.c('act:queue:quote:q1:copy'); await tick();
-  assert.deepEqual([h.scene.detail.note, h.acts().at(-1)], ['초안을 복사했습니다.', 'queue:quote:q1:sent:off']);
+  assert.deepEqual([h.scene.detail.note, h.acts().at(-2)], ['초안을 복사했습니다.', 'queue:quote:q1:sent:off']);
   h.now += 200; h.c('act:queue:quote:q1:sent');
   assert.deepEqual([h.scene.detail.cur, h.done], ['queue:quote:q1', {}]);
   const before = h.renders;
   h.pass(COPY_GUARD_MS);
   assert.ok(h.renders > before, '막힌 단추를 푸는 화면 고침이 저절로 온다');
-  assert.equal(h.acts().at(-1), 'queue:quote:q1:sent');
+  assert.equal(h.acts().at(-2), 'queue:quote:q1:sent');
   h.c('act:queue:quote:q1:sent');
   assert.equal(h.scene.detail.cur, 'queue:quote:q2');
 });
@@ -169,6 +169,26 @@ test('가게 업무의 고르기는 본체가 받으면 줄을 접고, 실패하
   h.c('act:ops:b1:sent');
   assert.deepEqual([h.rows(), h.scene.toast], [[], { text: LIST_TEXT.sent, undo: true }]);
   assert.equal(JSON.parse(h.store.m.get(LIST_LEDGER_KEY + 'a1')).rows['ops:b1'].how, 'sent');
+});
+
+test('끝냈다는 소식에는 누른 단추가 실제로 한 일이 함께 간다. 무엇을 했는지 모르는 단추는 비워 둔다', async () => {
+  const lead = { id: 'sales_lead_a', kind: 'lead', title: '정다온님께 답하기', detail: '원문을 확인하세요.', choices: [{ id: 'told', label: '직접 연락했어요' }, { id: 'done', label: '이 연락은 처리했어요' }] };
+  const did = async (id, o) => { const h = rig({ run: { ops: run => { h.opsCards = (h.opsCards || []).filter(c => c.id !== run.id); return { ok: true }; } }, ...o }); assert.equal(h.c('act:' + id), true, id); await tick(); assert.equal(h.finished, 1, id); return [h.did.item, h.did.owner, h.did.how]; };
+  assert.deepEqual(await did('queue:quote:q1:sent', { cards: [quote('q1', '한가람')] }), ['queue:replies', 'queue:quote:q1', 'sent']);
+  assert.deepEqual(await did('queue:task:t1:failed:done', { cards: [work('task:t1:failed', '첫 일')] }), ['queue:task:t1:failed', 'queue:task:t1:failed', 'seen']);
+  assert.equal((await did('ops:sales_lead_a:ch0', { opsCards: [lead] }))[2], 'sent');
+  assert.equal((await did('ops:sales_lead_a:ch1', { opsCards: [lead] }))[2], '');
+  assert.equal((await did('ops:b1:sent', { opsCards: [{ id: 'b1', kind: 'balance', title: '박서준님 잔금 안내', detail: '잔금', draft: '잔금 안내', choices: [] }] }))[2], 'sent');
+  // 일감의 표시: 「봤어요」는 확인만 한 것이고 「고쳤어요」는 그 일을 한 것이다
+  assert.deepEqual(['봤어요', '확인했어요', '고쳤어요', '채웠어요'].map(label => howOf({ label, run: { queue: { key: 'oss:d1:fail:x', act: 'done', kind: 'mark' } } })), ['seen', 'seen', '', '']);
+  // 하지 않기로 골라 줄이 빠진 것은 끝낸 일이 아니다
+  const none = rig({ cards: [work('firstrun:plan', '사업계획서 심사받기')], run: { queue: () => ({ ok: true, gone: true, pass: true, say: '계획서 없이 시작합니다.' }) } });
+  assert.equal(none.c('act:queue:firstrun:plan:run'), true); await tick();
+  assert.deepEqual([none.finished, none.calls.filter(([n]) => n === 'passed').length, none.scene.toast.text], [0, 1, '계획서 없이 시작합니다.']);
+  // 가게 장부에 적는 일과 매출 장부의 돈
+  const book = input => howOf({ label: '', run: { ops: { work: { section: 'ledger', input } } } });
+  assert.deepEqual([{ op: 'sent' }, { op: 'deliver', rest: true }, { op: 'deposit' }, { op: 'payment' }, { op: 'follow', result: 'done' }, { op: 'follow', result: 'skip' }, { op: 'complete' }].map(book), ['sent', 'hand', 'paid', 'paid', 'again', 'left', '']);
+  assert.deepEqual([{ label: '받았어요', run: { ops: { money: {} } } }, { label: '이대로 두기', run: { ops: { money: {} } } }, { run: { ops: { mark: 'seen' } } }, { run: { fix: {} } }, {}, null].map(howOf), ['paid', '', 'seen', '', '', '']);
 });
 
 /* ── 장부 ── */
@@ -347,6 +367,29 @@ test('웹에서 넣은 값: 계정이 바뀌면 남지 않고, 계정이 없으�
   assert.equal(h.ctl.prefill(WEB), false);
 });
 
+test('방금 만든 첫 견적으로 미리 적은 칸: 네 칸이 모두 비어 있을 때만 적고 견적에서 왔다고 말한다. 적어 둔 것이 있으면 아무 말 없이 그대로 둔다', () => {
+  const QUOTE = { products: '레몬 케이크', pricing: '레몬 케이크 2호 48,000원' }, h = formRig({});
+  h.canon = webCanon(); h.draw();
+  assert.equal(h.ctl.prefill(QUOTE, 'quote'), true); h.draw();
+  assert.deepEqual(fourOf(h), ['', '', QUOTE.products, QUOTE.pricing]);
+  assert.deepEqual([h.scene.detail.lead, h.scene.toast], ['방금 견적에 적은 상품과 가격을 채워 두었습니다. 비어 있는 칸만 적고 저장하면 됩니다.', null]);
+  // 고치거나 지운 칸은 다시 그려도 그대로다
+  h.type('pricing', ''); h.draw();
+  assert.equal(h.value('pricing'), '');
+  for (const [name, set] of [['적어 둔 정보', g => { g.canon = webCanon({ oneLiner: '망원동 케이크 공방' }); g.draw(); }], ['적던 글', g => { g.canon = webCanon(); g.draw(); g.type('oneLiner', '망원동'); }]]) {
+    const g = formRig({});
+    set(g);
+    const was = fourOf(g);
+    g.ctl.prefill(QUOTE, 'quote'); g.draw();
+    assert.deepEqual([fourOf(g), g.scene.toast], [was, null], name);
+  }
+  // 나중으로 넘긴 줄을 견적 때문에 다시 세우지 않는다
+  const n = formRig({});
+  n.canon = webCanon(); n.draw(); n.c('act:setup:canon:later');
+  n.ctl.prefill(QUOTE, 'quote'); n.draw();
+  assert.equal(n.rows().includes('setup:canon'), false);
+});
+
 /* ── 고르기와 키 ── */
 test('위아래 키는 보이는 차례를 옮기고 끝에서 멈추며, Ctrl Enter는 노란 단추를 누른다', async () => {
   const h = rig({ cards: [work('task:t1:failed', '첫 일'), work('task:t2:failed', '둘째 일')], opsCards: [{ id: 't1', kind: 'tax', title: '부가세', detail: '영수증', choices: [{ id: 'ready', label: '준비했어요' }] }], run: { queue: () => ({ ok: true, note: '다시 시작했습니다.' }) } });
@@ -430,9 +473,29 @@ test('보던 줄이 저절로 빠지면 맨 위로 뛰지 않고 바로 뒤 줄�
   assert.equal(w.scene.sel, week);
   w.c('week');
   assert.equal(w.scene.sel, id('t1'));
+  // 알림함이나 사무실이 접어 둔 이번 주의 줄을 부르면 펼쳐서 그 줄을 고른다. 없는 줄을 부르면 접힌 채로 둔다
+  w.ctl.select('ops:none'); w.draw();
+  assert.deepEqual([w.scene.bands.week.open, w.scene.sel], [false, id('t1')]);
+  w.ctl.select(week); w.draw();
+  assert.deepEqual([w.scene.bands.week.open, w.scene.sel], [true, week]);
 });
 
 /* ── 점검 줄의 그 자리 단추(본체의 todayFixAct가 상태를 쥔다) ── */
+test('바로 끝낼 수 없는 점검 줄도 오늘은 넘길 수 있다. 그날에는 숨고 되돌리면 서며, 다음 날 남아 있으면 다시 선다', () => {
+  const pc = { key: 'pc', tone: 'warn', word: '확인 필요', value: '', unit: '', line: '보안 항목 1건 확인 필요', title: 'pc', open: { kind: 'aside', key: 'pc' }, why: [], bits: [] };
+  const h = rig({ check: { checkup: { visible: true, actions: {}, rows: [pc] }, office: null, run: null } });
+  const off = () => h.ctl.tally('a1').off;
+  assert.deepEqual([h.rows(), h.acts(), off()], [['check:pc'], ['check:pc:open', 'check:pc:skip'], 0]);
+  assert.equal(h.c('act:check:pc:skip'), true);
+  assert.deepEqual([h.rows(), h.scene.toast, h.finished, off()], [[], { text: '오늘은 넘겼습니다.', undo: true }, 0, 1], '넘긴 것은 끝낸 것이 아니다');
+  assert.equal(h.c('undo'), true);
+  assert.deepEqual([h.rows(), off()], [['check:pc'], 0]);
+  h.c('act:check:pc:skip');
+  h.now = new Date(NOW).setHours(23, 50, 0, 0); h.draw();
+  assert.deepEqual(h.rows(), []);
+  h.now += 20 * 6e4; h.draw();
+  assert.deepEqual([h.rows(), off()], [['check:pc'], 0], '날이 바뀌면 다시 선다');
+});
 test('그 자리 단추가 잘 끝나 줄이 빠지면 다음 줄을 고르고 알림이 결과를 말하며, 줄이 남았거나 계정이 바뀌었으면 알림을 세우지 않는다', () => {
   const row = key => ({ key, tone: 'warn', word: '확인 필요', value: '', unit: '', line: key + ' 줄', title: key, open: { kind: 'room', key }, why: [], bits: [] });
   const board = keys => ({ checkup: { visible: true, actions: {}, rows: keys.map(row) }, office: null, run: null, fixes: { ai: { id: 'reread', label: '다시 읽기' } } });
@@ -643,13 +706,13 @@ test('답이 오기 전에 다른 문의로 옮겼다가 돌아와도 노란색�
 });
 
 /* ── 요금제 돈 줄(2단계 설계 10장): 요금제 조종기(solio-plan-ctl.mjs)가 줄 계약의 꼴로 세워 건넨다 ── */
-test('요금제 돈 줄: 늦은 결제는 지금 묶음에 서서 내 가게에서 보기만 열기 길로 보내고, 독자 특전 끝은 이번 주에 서서 나중에 하기로 접고 되돌리면 다시 선다', () => {
+test('요금제 돈 줄: 늦은 결제는 지금 묶음에 서서 내 가게에서 보기를 열기 길로 보내고, 독자 특전 끝은 이번 주에 서서 나중에 하기로 접고 되돌리면 다시 선다', () => {
   const day = n => new Date(NOW + n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
   const late = { sell: true, bought: true, plan: 'basic', from: 'paid', late: { until: day(5), again: day(1), won: 19900 }, credits: { left: 0 } };
   const h = rig({ plan: planTodayItems(planTodayRows(late, NOW)) });
   assert.deepEqual(h.rows(), ['ops:plan-late']);
   h.c('row:ops:plan-late');
-  assert.deepEqual(h.acts(), ['ops:plan-late:look']);
+  assert.deepEqual(h.acts(), ['ops:plan-late:look', 'ops:plan-late:skip']);
   h.c('act:ops:plan-late:look');
   assert.deepEqual(h.calls.at(-1), ['open', { kind: 'shop-plan' }]);
   assert.ok(h.rows().includes('ops:plan-late'), '보러 가도 줄은 남는다');

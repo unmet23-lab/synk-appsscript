@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fromOps, validateItem, dayWords, buildTodayModel, ledgerMark } from '../renderer/solio-today-list.mjs';
+import { fromOps, validateItem, dayWords, buildTodayModel, ledgerMark, safeKey } from '../renderer/solio-today-list.mjs';
 import { opsTask, opsDataError, readOps } from '../renderer/solio-today-ops.mjs';
 
 const require = createRequire(import.meta.url);
@@ -70,7 +70,7 @@ test('실제 본체: 가게 업무의 줄은 종류마다 하나이고, 누르�
   const { items, asks } = fromOps({ cards: cards('2026-12-15') }, AT);
   assert.deepEqual(asks, [], '손님께 답할 일도 그 방에서 끝내므로 문의 묶음에 들지 않는다');
   assert.deepEqual(items.map(i => [i.id, i.title, i.bot]), [
-    ['ops:day-hand-20261215', '오늘 건넬 주문 2건 챙기기', 'guest'], ['ops:day-change-20261215', '머그컵 조건 바꿔 답하기', 'guest'], ['ops:day-reply-20261215', '머그컵 견적에 온 답 보기', 'guest'], ['ops:day-money-20261215', '머그컵 남은 돈 확인하기', 'money'],
+    ['ops:day-hand-20261215', '건넬 주문 2건 챙기기', 'guest'], ['ops:day-change-20261215', '머그컵 조건 바꿔 답하기', 'guest'], ['ops:day-reply-20261215', '머그컵 견적에 온 답 보기', 'guest'], ['ops:day-money-20261215', '머그컵 남은 돈 확인하기', 'money'],
     ['ops:day-quiet-20261215', '머그컵 견적 다시 연락하기', 'guest'], ['ops:day-send-20261215', '머그컵 견적 보내기', 'guest'],
     ['ops:day-cash-20261215', '모자라는 돈 미리 확인하기', 'money'], ['ops:day-job-20261215', '재료 발주 끝내기', 'guard'], ['ops:day-people-20261214', '회사 간식 손님께 연락하기', 'guest'],
   ]);
@@ -80,9 +80,9 @@ test('실제 본체: 가게 업무의 줄은 종류마다 하나이고, 누르�
     assert.deepEqual([it.band, it.meta, it.detail.lead], [week ? 'week' : 'now', '', it.line], it.title);
     assert.equal(it.detail.acts[1].label, week ? '이번 주는 넘기기' : '오늘은 넘기기', it.title);
     assert.deepEqual(it.detail.acts.map(a => `${a.id}:${a.kind}${a.go ? ':go' : ''}`), ['panel:open:go', 'skip:skip'], it.title);
-    for (const text of [it.title, it.line, ...it.detail.table.flat()]) assert.doesNotMatch(text, /\d{4}-\d{2}/, `날짜가 읽는 말이 아니다: ${text}`);
+    for (const text of [it.title, it.line, ...it.detail.table.flat()]) assert.doesNotMatch(text, /\d{4}-\d{2}|\d{2}:\d{2}/, `날짜나 시각이 읽는 말이 아니다: ${text}`);
   }
-  assert.deepEqual(items[0].detail.table, [['머그컵', '12월 13일 14:00, 다 받음'], ['머그컵', '14:00, 받은 돈을 아직 적지 않음']]);
+  assert.deepEqual(items[0].detail.table, [['머그컵', '12월 13일 오후 2시, 다 받음'], ['머그컵', '오후 2시, 받은 돈을 아직 적지 않음']]);
   assert.equal(items[6].line, '12월 28일에 120,000원이 모자랄 수 있습니다.');
   assert.equal(items[8].line, '보통 10일마다 주문하셨고, 지난 주문은 12월 4일입니다.');
   assert.deepEqual(items.map(i => [i.detail.acts[0].label, i.detail.acts[0].run.ops.open.tab, i.detail.acts[0].run.ops.open.id]),
@@ -108,16 +108,21 @@ test('실제 엔진: 오늘 넘긴 주문 줄은 새 주문이 더해지면 그�
   const s = require('./fixtures/solio-work-shop.cjs').shop('today-skip'), row = 'ops:day-send-20261222';
   t.after(() => s.done());
   const make = async date => { const old = new Set((await s.studio('open')).model.orders.map(o => o.id)); return (await s.studio('issue', { item: '딸기 케이크 1호', price: 42000, count: 1, date, time: '15:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: null, source: '대화 입력', approved: true, checkedDifference: '' })).model.orders.find(o => !old.has(o.id)); };
-  const at = +s.clock.at, list = async ledger => buildTodayModel({ ops: { state: 'ready', data: (await s.api.snapshot()).data }, ledger, now: at }), stands = async ledger => (await list(ledger)).scene.bands.now.rows.some(r => r.id === row);
-  const a = await make('2026-12-24');
-  await make('2026-12-26');
-  const skip = (await list(null)).resolve(`act:${row}:skip`), ledger = ledgerMark(null, skip.owner, skip.fp, 'skip', at);
-  const seen = [await stands(ledger)];
+  const at = +s.clock.at, list = async (ledger, ui = null) => buildTodayModel({ ops: { state: 'ready', data: (await s.api.snapshot()).data }, ledger, ui, now: at }), stands = async ledger => (await list(ledger)).scene.bands.now.rows.some(r => r.id === row);
+  const a = await make('2026-12-24'), b = await make('2026-12-26');
+  // 넘기기는 주문마다 적힌다. 둘 가운데 하나만 넘기면 줄은 그대로 선다
+  let ledger = null;
+  const seen = [];
+  for (const o of [a, b]) {
+    const key = `${row}:${safeKey(o.id)}`, skip = (await list(ledger, { sel: row, ask: key })).resolve(`act:${key}:skip`);
+    ledger = ledgerMark(ledger, skip.owner, skip.fp, 'today', at);
+    seen.push(await stands(ledger));
+  }
   await s.daily('ledger', { id: a.id, version: a.version, approved: true, op: 'sent' });
   seen.push(await stands(ledger));
   await make('2026-12-28');
   seen.push(await stands(ledger));
-  assert.deepEqual(seen, [false, false, true]);
+  assert.deepEqual(seen, [true, false, false, true]);
 });
 
 test('실제 엔진: 할 일이 아닌 결과는 오늘 목록에 줄로 서지 않고, 줄마다 할 말이 먼저 선다', async () => {
@@ -189,8 +194,8 @@ test('실제 엔진: 납품은 보낼 파일을 표로 보이고, 최종본을 �
 test('실제 엔진: 빈자리, 가게 안내, 증빙, 만들어 둔 자료도 할 일의 말로 선다', async () => {
   const { items } = fromOps((await shop()).data, AT);
   const slot = find(items, /^윤하늘님께 빈자리 안내하기$/);
-  assert.deepEqual([slot.band, slot.line], ['now', '12월 16일 14:00~16:00']);
-  assert.deepEqual(slot.detail.table, [['자리', '12월 16일 14:00~16:00'], ['순서', '1번 윤하늘님']]);
+  assert.deepEqual([slot.band, slot.line], ['now', '12월 16일 오후 2시~4시']);
+  assert.deepEqual(slot.detail.table, [['자리', '12월 16일 오후 2시~4시'], ['순서', '1번 윤하늘님']]);
   assert.deepEqual(slot.detail.acts.map(a => a.label), ['초안 복사', '직접 연락했어요', '이번 순서 넘기기', '가게 업무에서 보기'], '연락한 것은 가게 업무가 적어야 다음 사람을 부르지 않는다');
   const hours = find(items, /^네이버 영업시간 고치기$/);
   assert.deepEqual([hours.band, hours.line], ['week', '지금 10:00~18:00, 기준 10:00~19:00']);
@@ -248,4 +253,11 @@ test('달만 적은 글도 읽는 말로 바꾸고, 파일 이름과 적는 법�
   // 납품 표의 파일 이름도 엔진이 쓴 그대로다
   const sent = readOps({ id: 'd', kind: 'delivery', title: '이도윤 납품 파일 1개', detail: '2026-12-14.pdf → 2026-12-14.pdf (12,000바이트, a1b2c3)' }, AT);
   assert.equal(sent.table[0][0], '2026-12-14.pdf');
+});
+
+test('이미 연락하고 손님의 답을 기다리는 줄은 지금 하실 일이 아니라 이번 주의 맨 위에 선다', () => {
+  const band = title => fromOps({ cards: [{ id: 'w1', kind: 'wait', title, detail: '' }] }, AT).items[0]?.band;
+  assert.deepEqual(['윤하늘님 응답 대기', '윤하늘님 기한 경과', '윤하늘님 예약금 확인', '응답 대기 명단 확인'].map(band), ['week', 'now', 'now', 'now']);
+  const week = buildTodayModel({ ops: { state: 'ready', data: { asOf: '2026-12-15', cards: [{ id: 't1', kind: 'tax', title: '부가세 자료 모으기', detail: '' }, { id: 'w1', kind: 'wait', title: '윤하늘님 응답 대기', detail: '' }] } }, now: AT }).scene;
+  assert.deepEqual([week.count, week.bands.week.ids[0]], [0, 'ops:w1']);
 });

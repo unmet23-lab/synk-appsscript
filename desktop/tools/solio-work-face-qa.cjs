@@ -56,6 +56,8 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       tab:on?t(r.querySelector('.wk-tabs [aria-selected="true"]')):'',head:on?t(r.querySelector('.wk-detail .wk-hd h2')):'',row:on?t(r.querySelector('.wk-row[aria-current="true"]')):'',rows:on?r.querySelectorAll('.wk-row').length:0,
       focus:a?{in:!!r?.contains(a),tag:a.tagName,text:t(a).slice(0,40),id:a.id||'',f:a.dataset?.f||''}:null,modal:[...document.querySelectorAll('[aria-modal="true"]')].filter(n=>!n.hidden).map(n=>n.className||n.id),
       yellow:[...document.querySelectorAll('#portal-entry .orb-stage button')].filter(vis).filter(b=>getComputedStyle(b).backgroundColor==='rgb(254, 208, 39)').map(t)};})()`);
+  /* 오늘에서 고른 줄의 주문을 연다. 단추 이름표에는 그 주문의 열쇠가 붙으니 화면의 글자로 찾는다 */
+  const openOrder = async w => { const b = (await look(w)).detail?.btns.find(x => /주문 보기|가게 업무에서 보기/.test(x.text)); return !!b && press(w, C(b.id)); };
   const ready = w => poll(() => room(w), v => v.on && !v.busy && (v.rows > 0 || v.head), { timeout: 9000 });
   const theme = (w, t) => w.js(`(()=>{const t=${JSON.stringify(t)};if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;document.dispatchEvent(new CustomEvent('synk:theme-change',{detail:{theme:t}}));return true;})()`);
   async function shots(w, name, sizes = [[1440, 940], [390, 844]], light = false) {
@@ -81,7 +83,7 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       const d = (await look(w)).detail;
       check('work the row explains itself before it opens the room', !!d && d.btns.some(b => /주문 보기|가게 업무에서 보기/.test(b.text)), d);
       await capture(w, 'work-today-row-1440');
-      check('work the row opens the room', await press(w, C(`act:${quiet}:panel`)), quiet);
+      check('work the row opens the room', await openOrder(w), quiet);
       const r1 = await ready(w);
       check('work the room lands on that order with a way back to today', r1.on && r1.prog === 'work' && /오늘/.test(r1.back) && r1.here === '가게 업무' && /^주문/.test(r1.tab) && !!r1.row && r1.focus.in, r1);
       await capture(w, 'work-from-today-1440');
@@ -101,7 +103,7 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       await press(w, BACK);
       const v1 = await poll(() => look(w), v => v.today, { timeout: 5000 });
       check('work going back lands on the same row', v1.today && v1.sel === quiet, { sel: v1.sel, focus: v1.focus });
-      await press(w, C(`act:${quiet}:panel`)); await ready(w);
+      await openOrder(w); await ready(w);
       await key(w, 'N'); await wait(350);
       const kept = await w.js(`document.querySelector(${JSON.stringify(WORK)}+' textarea')?.value||''`);
       check('work the half written quote is still there after a visit to today', kept === typed, { kept, typed });

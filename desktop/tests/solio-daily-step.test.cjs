@@ -401,7 +401,7 @@ test('오늘 줄은 종류마다 하나이고 해당이 없으면 서지 않는�
   assert.deepEqual(cards.map(c=>c.id),[...['hand','change','reply','money','quiet','send','cash','job'].map(k=>'day-'+k+'-20261222'),'day-people-20261221'],'손님께 연락하는 줄은 번호가 그 주의 월요일이다');
   assert.deepEqual(cards.map(c=>c.open.tab+' '+c.open.id),['orders late1','orders change1','orders heard1','orders paid1','orders quiet1','orders unsent1','money cash','routine j1','data people']);
   const [hand,,,money]=cards;
-  assert.equal(hand.title,'오늘 건넬 주문 2건 챙기기');
+  assert.equal(hand.title,'건넬 주문 2건 챙기기');
   assert.equal(hand.detail,'오늘 14:00에 주문을 건넵니다. 날짜가 지난 1건은 건넸는지 적어 주세요.\n머그컵  2026-12-20 14:00, 다 받음\n머그컵  14:00, 받은 돈을 아직 적지 않음');
   assert.equal(money.detail,'지금 받을 돈이 20,000원 있습니다.\n머그컵  받은 돈을 아직 적지 않음\n머그컵  건넨 주문, 남은 돈 20,000원');
   assert.match(cards[6].detail,/2026-12-28에 120,000원이 모자랄/);

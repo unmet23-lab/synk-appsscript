@@ -311,7 +311,7 @@ test('컨트롤러: 보낼 답장 초안은 문의 줄에서 복사하고 결과
   const h = await enter(t, { tasks: [draftTask()] });
   const d = await choose(h, 'queue:replies');
   assert.deepEqual([d.kind, d.asks.map(a => a.who), d.draft.text], ['reply', ['한가람님 견적 문의'], '견적을 보내 드립니다.']);
-  assert.deepEqual(actsOf(h), [['메일에 넣어 열기', 'open', true], ['초안 복사', 'copy', false], ['보냈어요', 'mark', false], ['AI 직원에서 보기', 'open', false]]);
+  assert.deepEqual(actsOf(h), [['메일에 넣어 열기', 'open', true], ['초안 복사', 'copy', false], ['보냈어요', 'mark', false], ['AI 직원에서 보기', 'open', false], ['오늘은 넘기기', 'skip', false]]);
   const note = () => [list(h).detail.note, list(h).detail.fail];
   assert.equal(press(h, 'act:queue:quote:q1:copy'), true);
   await until(() => h.view.copied.length && !list(h).detail.acts.some(a => a.busy), '복사 결과가 오지 않았습니다');

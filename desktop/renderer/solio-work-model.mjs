@@ -40,6 +40,8 @@ export const clockOf = ms => { const d = new Date(ms); return `${String(d.getHou
 /* 본체가 준 글 속의 2026-12-28을 「12월 28일」로 바꿔 읽는다 */
 export const sayDays = (text, today) => str(text).replace(/\d{4}-\d{2}-\d{2}/g, d => dayShort(d, today));
 export const whenKo = (o, today) => [dayKo(o.date, today), str(o.time)].filter(Boolean).join(' ');
+/* 24시 시각은 사장님이 말하는 대로 읽는다: 15:00 → 오후 3시, 09:30 → 오전 9시 30분 */
+export const clockKo = text => str(text).replace(/\b([01]\d|2[0-3]):([0-5]\d)\b/g, (_, h, m) => `${+h < 12 ? '오전' : '오후'} ${+h % 12 || 12}시${m === '00' ? '' : ` ${+m}분`}`);
 /* 받침에 맞춰 조사를 붙인다. 「으로」는 ㄹ 받침 뒤에서 「로」가 된다(20일로). 20%는 퍼센트, 15:00은 시, 15:30은 분, 500g은 그램, 2L는 리터로 읽는다 */
 export function josa(word, pair) {
   const said = String(word).replace(/%$/, '퍼센트').replace(/:00$/, '시').replace(/:\d\d$/, '분').replace(/(\d) ?[km]?g$/i, '$1그램').replace(/(\d) ?m?l$/i, '$1리터');
@@ -191,7 +193,7 @@ export const NEEDS = Object.freeze({ copyQuote: 'copy', copyFollow: 'follow', se
 /* 손님께 보낼 견적 글. 주소는 누를 때 본체가 새로 내준다. 바꾼 조건이면 이미 주신 돈을 빼고 얼마가 남는지, 더 주셨으면 얼마를 돌려드리는지까지 적는다 */
 export function quoteText(o, link = '', { change = false, paid = 0 } = {}) {
   if (!o) return '';
-  const when = `${dayKo(o.date)} ${o.time}`, bill = billOf(o);
+  const when = `${dayKo(o.date)} ${clockKo(o.time)}`, bill = billOf(o);
   return [change ? '바꾼 조건입니다.' : '', bill.length ? `${when}에 준비하는 조건으로 모두 ${won(o.amount)}입니다.\n${bill.map(x => x.join(' ')).join('\n')}`
     : `${o.item} ${num(o.count)}개를 ${when}에 준비하는 조건으로 ${won(o.amount)}입니다.${o.rush ? ` 급행료 ${o.rate}%를 포함했습니다.` : ''}`,
     o.tier ? (goodsOf(o)[0] || o).count >= o.tier.min ? `${num(o.tier.min)}개부터 깎아 드리는 가격으로 셈했습니다.` : `${num(o.tier.min)}개부터는 한 개에 ${won(o.tier.sale)}으로 해 드립니다.` : '',

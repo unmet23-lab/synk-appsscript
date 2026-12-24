@@ -280,7 +280,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       core.officeFloor.dispose();
       try { rtSubsWatch?.disconnect?.(); } catch { /* 이미 끊겼다 */ }
       core.cmRoom.close(); core.cmView.dispose();
-      core.ocView.dispose(); core.cuView.dispose(); core.pkView.close({ restore: false }); core.pkView.dispose();
+      core.dkView.dispose(); core.ocView.dispose(); core.cuView.dispose(); core.pkView.close({ restore: false }); core.pkView.dispose();
       core.ideaView?.dispose();
       core.officeTasks.dispose();
       core.dropBizplan();

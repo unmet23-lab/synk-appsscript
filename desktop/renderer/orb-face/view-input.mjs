@@ -34,7 +34,7 @@ export function installViewInput(core) {
       case 'first-name': return sw.names.querySelector('button') || sw.foot.querySelector('button');
       case 'current-name': return sw.names.querySelector('[aria-current="true"]') || sw.names.querySelector('button');
       case 'here': return app.orbBtn;
-      case 'oneclick': return core.ocEl.hidden ? null : core.ocEl.querySelector('[data-oc-title]');
+      case 'oneclick': return core.ocEl.hidden ? null : core.dkView.head || core.ocEl.querySelector('[data-oc-title]');
       case 'custom': return core.cuEl.hidden ? null : core.cuView.title();
       case 'design': return core.dsEl.hidden ? null : core.ds?.title() || null;
       case 'share': return app.share?.querySelector('.share-tile') || app.share?.querySelector('.share-cancel') || null;

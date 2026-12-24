@@ -206,7 +206,7 @@
 #portal-entry .room-list .f-run .bar i{display:block;height:100%;background:var(--td-ink);transition:width .3s var(--tl-ease)}
 #portal-entry .room-list .f-t{color:var(--td-ink)}
 
-/* ── 점검이 끝난 순간(2026-12-15 안쪽 전환 통일): 뷰가 data-just-done을 0.72초만 세운다. 머리 두 줄이 차례로 펼쳐지고 줄이 아래에서 차례로 오르며, 노란 단추에 41도의 얇은 빛이 한 번 스친다.
+/* ── 점검이 끝난 순간(2026-12-15 안쪽 전환 통일): 뷰가 data-just-done을 0.72초만 세운다. 머리 두 줄이 차례로 펼쳐지고 줄이 아래에서 차례로 오르며, 노란 단추에 41도의 얇은 빛이 한 번 스친다. 한 장씩 보기의 큰 단추는 방 아래에 떠 있어 이 자리 규칙을 받지 않는다.
    개별 translate와 opacity, clip-path만 쓰고 끝난 뒤 남는 모양이 없다 ── */
 @keyframes tlSay{from{opacity:0;translate:0 5px;clip-path:inset(0 0 100% 0)}to{opacity:1;translate:0 0;clip-path:inset(-4% -2% -6% -2%)}}
 @keyframes tlRow{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
@@ -217,13 +217,18 @@
 #portal-entry .room-list .tl[data-just-done="1"] .t-item:not(.leave):nth-child(2){animation-delay:.045s}
 #portal-entry .room-list .tl[data-just-done="1"] .t-item:not(.leave):nth-child(3){animation-delay:.09s}
 #portal-entry .room-list .tl[data-just-done="1"] .t-item:not(.leave):nth-child(n+4){animation-delay:.135s}
-#portal-entry .room-list .tl[data-just-done="1"] .btn.go{position:relative;overflow:hidden}
-#portal-entry .room-list .tl[data-just-done="1"] .btn.go::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:34%;pointer-events:none;
+#portal-entry .room-list .tl[data-just-done="1"]:not([data-look="deck"]) .btn.go{position:relative;overflow:hidden}
+#portal-entry .room-list .tl[data-just-done="1"]:not([data-look="deck"]) .btn.go::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:34%;pointer-events:none;
   background:linear-gradient(41deg,transparent 38%,rgba(255,255,255,.26) 50%,transparent 62%);animation:tlSheen .38s var(--tl-ease) .18s both}
 
 /* ── 되돌리기 알림(아래 가운데)과 오른쪽 클릭 메뉴 ── */
 #portal-entry .room-list .tl-toast{position:absolute;left:50%;bottom:60px;z-index:8;display:flex;align-items:center;gap:22px;max-width:calc(100% - 32px);min-height:46px;padding:0 18px;border-radius:8px;background:var(--td-fill);color:var(--td-on-fill);font-size:15px;font-weight:600;letter-spacing:-.02em;translate:-50% 0}
 #portal-entry .room-list .tl-toast[hidden]{display:none}
+/* 낮은 창에서는 카드의 단추를 덮지 않게 상태줄 위로 내려간다. 그동안 점검 글은 쉰다. 알림 양옆으로 잘린 글이 남지 않는다 */
+@media (max-height:620px){
+  #portal-entry .room-list .tl-toast{bottom:4px;min-height:36px}
+  #portal-entry .room-list .tl:not([data-look="deck"]) .tl-foot:has(~.tl-toast:not([hidden])) .f-l:not(:focus-within){visibility:hidden}
+}
 #portal-entry .room-list .tl-toast.enter{animation:tlToast .24s var(--tl-ease)}
 @keyframes tlToast{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
 #portal-entry .room-list .tl-toast .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -259,6 +264,8 @@
   #portal-entry .room-list .f-fail~.f-line{display:none}
   /* 되돌리기 알림은 두 줄까지 선다. 다시 할 자리 이름이 잘리지 않게(Fable 화면 검수 F2) */
   #portal-entry .room-list .tl-toast{gap:14px;padding:8px 12px 8px 16px}
+  /* 자세히만 보이는 동안에는 상태줄이 쉬므로 그 자리에 선다. 카드의 단추를 덮지 않는다 */
+  #portal-entry .room-list .tl[data-open]:not([data-look="deck"]) .tl-toast{bottom:14px}
   #portal-entry .room-list .tl-toast .tt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.4}
 }
 @container tl (max-width:700px){

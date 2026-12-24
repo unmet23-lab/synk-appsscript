@@ -60,3 +60,26 @@ test('승인한 단가와 예약만 사용하고 중복, 기존 원본 덮어쓰
   assert.equal(ctx.dailyBase.pricing,'케이크 40000원');
   assert.equal(schemas.가격표.length,2);
 });
+
+test('사업계획서에 같은 값으로 적힌 품목은 말없이 그쪽 하나만 두고, 값이 다르면 막고 알린다',()=>{
+  const ctx={canon:{pricing:'케이크 40000원'},tables:{},state:{}},data={daily:{},orders:[]};
+  const v={op:'apply',industry:'공방',prices:[{item:'케 이 크',price:40000},{item:'쿠키',price:2500}],stock:[],bookings:[],approved:true};
+  modify(ctx,data,v);
+  assert.deepEqual(data.daily.setup.prices.map(p=>[p.item,p.price]),[['쿠키',2500]]);
+  enrich(ctx,data);
+  assert.equal(catalog(ctx).length,2);
+  assert.ok(!view(ctx,data).notices.some(n=>/중복/.test(n)));
+  assert.throws(()=>modify(ctx,data,{...v,prices:[{item:'케이크',price:35000}]}),/사업계획서/);
+  // 첫 견적에서 채워 둔 품목을 같은 값으로 다시 적으면 하나로 받고, 값이 다르면 막는다
+  const twice=price=>modify(ctx,data,{...v,prices:[{item:'쿠키',price:2500},{item:'쿠 키',price}]});
+  twice(2500);
+  assert.deepEqual(data.daily.setup.prices.map(p=>[p.item,p.price]),[['쿠키',2500]]);
+  assert.throws(()=>twice(3000),/중복/);
+  // 한도는 같은 품목을 하나로 합친 뒤의 수로 본다
+  const many=n=>Array.from({length:n},(_,i)=>({item:'품목 '+i,price:1000+i})),put=prices=>modify({canon:{},tables:{},state:{}},{daily:{},orders:[]},{...v,prices});
+  assert.doesNotThrow(()=>put([...many(80),{item:'품목 3',price:1003}]));
+  assert.throws(()=>put(many(81)),/80개/);
+  // 앱에서 먼저 적은 단가와 나중에 적은 사업계획서의 값이 같으면 알릴 것이 없고, 다르면 알린다
+  const later=pricing=>view({canon:{pricing},tables:{},state:{}},data).notices.some(n=>/중복/.test(n));
+  assert.deepEqual([later('쿠키 2500원'),later('쿠키 3000원')],[false,true]);
+});

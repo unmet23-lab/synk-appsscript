@@ -1,0 +1,293 @@
+/* 솔리오 「오늘」의 한 장씩 보기(2026-12-23). 방의 규칙(.or-*)은 solio-office.css에 있고, 카드 속 글과 칸의 규칙은 solio-today-list.css에 있다.
+   방 그림은 늘 밝거나 저녁이므로 방 위의 글은 두 테마에서 희고, 떠 있는 카드도 두 테마에서 흰 판이다. 노랑은 지금 누를 단추 하나뿐이다.
+   카드 상자 속의 상자, 알약, 글로우, 밑줄, 고리 무늬는 쓰지 않는다. 모든 선택자를 #portal-entry .room-list 아래에 둔다 */
+
+/* ── 보기 고르기(한 장씩, 목록): 사무실의 보기 고르기와 같은 홈. 목록에서는 날짜 옆에 선다 ── */
+#portal-entry .room-list .tl{--td-seg:#8c8c8c;--td-seg-hov:#e6e6e6;--td-track:linear-gradient(180deg,rgba(0,0,0,.4) 0%,rgba(255,255,255,.045) 38%,rgba(255,255,255,.085) 100%);--td-track-sh:inset 0 2px 6px rgba(0,0,0,.75),inset 0 0 0 1px rgba(255,255,255,.06),0 1px 0 rgba(255,255,255,.09);--dk-page:#030303}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-list .tl{--td-seg:#626262;--td-seg-hov:#0a0a0a;--td-track:linear-gradient(180deg,rgba(10,10,10,.1) 0%,rgba(10,10,10,.055) 42%,rgba(10,10,10,.035) 100%);--td-track-sh:inset 0 2px 5px rgba(0,0,0,.2),inset 0 0 0 1px rgba(10,10,10,.07),0 1px 0 rgba(255,255,255,.9);--dk-page:#f4f5f7}
+#portal-entry .room-list .td-seg{position:relative;isolation:isolate;display:inline-grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;padding:3px;border-radius:10px;background:var(--td-track);box-shadow:var(--td-track-sh)}
+#portal-entry .room-list .td-pill{position:absolute;z-index:0;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/2);border-radius:8px;background:linear-gradient(180deg,#fff,#e9e8e4);box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.35),0 3px 8px rgba(0,0,0,.22);transform:translateX(calc(var(--i,0)*100%));transition:transform .3s var(--tl-ease)}
+#portal-entry .room-list .td-seg [role="radio"]{position:relative;z-index:1;height:28px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--td-seg);text-align:center;white-space:nowrap;transition:color .2s}
+#portal-entry .room-list .td-seg [role="radio"]:hover{color:var(--td-seg-hov)}
+#portal-entry .room-list .td-seg [role="radio"][aria-checked="true"]{color:#141414}
+#portal-entry .room-list .tl-list>.t-date:has(+.td-seg){display:inline-block;margin-right:18px;vertical-align:middle}
+#portal-entry .room-list .tl-list>.td-seg{vertical-align:middle}
+#portal-entry .room-list .tl-list>.td-seg+.t-say{margin-top:10px}
+
+/* 숫자는 따로 감싼 조각이라, 단추 글의 띄어쓰기는 그대로 둔다(「남은 22,000원 받고 건넸어요」) */
+#portal-entry .room-list .tl .btn{white-space:pre}
+
+/* ── 판: 방이 머리줄 아래를 꽉 채우고, 카드는 오른쪽에 뜬다. 상태줄은 말할 것이 있을 때만 아래에 제 자리를 얻고, 그만큼 방이 줄어 단추와 이름표를 덮지 않는다 ── */
+/* 카드의 오른쪽 끝은 왼쪽 글의 여백과 맞춘다. 창이 좁아지면 방에 자리를 내준다(solio-today-deck-view.mjs의 paneOf와 같은 셈).
+   --td-strip은 좁고 세로로 긴 창에서 방이 서는 띠의 높이다 */
+#portal-entry .room-list .tl[data-look="deck"]{container-type:size;--dk-w:min(400px,52cqw);--dk-r:max(16px,min(calc((100cqw - 860px)*.236),var(--td-pad)));--td-strip:calc(100cqw/1.86);--of-ease:var(--tl-ease);--of-line:var(--td-line);--of-pad:var(--td-pad);--of-num:var(--tl-num);grid-template-rows:minmax(0,1fr) 0px;transition:grid-template-rows .24s var(--tl-ease)}
+#portal-entry .room-list .tl[data-look="deck"][data-foot]{grid-template-rows:minmax(0,1fr) 44px}
+#portal-entry .room-list .tl[data-look="deck"] .tl-body{position:relative;display:block;overflow:hidden}
+#portal-entry .room-list .tl[data-look="deck"] .tl-list{display:none}
+#portal-entry .room-list .tl[data-look="deck"] .tl-foot{display:none}
+#portal-entry .room-list .tl[data-look="deck"][data-foot] .tl-foot{display:flex}
+/* 「다시 점검하기」는 낮과 저녁의 아래 줄에 이미 서 있다 */
+#portal-entry .room-list .tl[data-look="deck"] .f-r{display:none}
+#portal-entry .room-list .td{position:absolute;inset:0;overflow:hidden;background:#a89c8d;color:#fff}
+#portal-entry .room-list .td[hidden],#portal-entry .room-list .td [hidden]{display:none}
+#portal-entry .room-list .td-top{position:absolute;z-index:3;left:var(--td-pad);top:30px;display:flex;align-items:center;gap:18px;min-height:34px;pointer-events:none;anchor-name:--td-top;--td-seg:rgba(255,255,255,.82);--td-seg-hov:#fff;--td-track:rgba(22,16,10,.44);--td-track-sh:none}
+#portal-entry .room-list .td-top .td-seg{pointer-events:auto}
+/* 방 위쪽의 그늘. 여럿이 함께 설 때에는 제목 뒤의 창가 잎까지 가라앉히고, 한 친구에게 다가간 동안에는 날짜와 보기 단추 뒤에만 남는다 */
+#portal-entry .room-list .td .or-stage .or-shade{height:310px;background:none;opacity:1}
+#portal-entry .room-list .td .or-shade::before,#portal-entry .room-list .td .or-shade::after{content:'';position:absolute;inset:0 0 auto;transition:opacity .4s var(--of-ease)}
+#portal-entry .room-list .td .or-shade::before{height:100%;background:radial-gradient(58% 100% at 0 0,rgba(24,17,10,.44) 0,rgba(24,17,10,.32) 44%,rgba(24,17,10,.12) 76%,transparent 100%),linear-gradient(180deg,rgba(24,17,10,.74) 0,rgba(24,17,10,.55) 19%,rgba(24,17,10,.34) 38%,rgba(24,17,10,.12) 58%,transparent 76%)}
+#portal-entry .room-list .td .or-shade::after{height:136px;background:linear-gradient(180deg,rgba(24,17,10,.74) 0,rgba(24,17,10,.64) 40%,rgba(24,17,10,.32) 70%,transparent);opacity:0}
+#portal-entry .room-list .td .or-stage.close .or-shade::before{opacity:0}
+#portal-entry .room-list .td .or-stage.close .or-shade::after{opacity:1}
+#portal-entry .room-list .td .or-stage.still .or-shade::before,#portal-entry .room-list .td .or-stage.still .or-shade::after{transition:none}
+#portal-entry .room-list .td-date{margin:0;font-size:13px;font-weight:600;line-height:1.4;color:rgba(255,255,255,.88);white-space:nowrap}
+#portal-entry .room-list .td :is(.td-seg,.td-link):focus-visible,#portal-entry .room-list .td .td-seg button:focus-visible{outline-color:#fff}
+#portal-entry .room-list .td-head{position:absolute;z-index:3;left:var(--td-pad);top:73px;pointer-events:none;transition:opacity .3s var(--tl-ease)}
+#portal-entry .room-list .td-head.vh{position:absolute}
+#portal-entry .room-list .td-say{margin:0;font-size:clamp(25px,2.65vw,36px);font-weight:300;line-height:1.16;letter-spacing:-.05em}
+#portal-entry .room-list .td-say span{display:block;white-space:nowrap}
+#portal-entry .room-list .td-say .td-l2{font-weight:800}
+#portal-entry .room-list .td-say:focus{outline:none}
+#portal-entry .room-list .td-sub{margin:12px 0 0;max-width:17em;font-size:15px;font-weight:500;line-height:1.55;letter-spacing:-.02em;color:rgba(255,255,255,.88);text-wrap:pretty}
+/* 낮은 창에서는 제목이 보기 단추 옆 한 줄로 간다. 날짜의 길이와 창의 여백이 달라도 단추 바로 옆이다 */
+#portal-entry .room-list .td[data-low] .or-stage .or-shade{height:150px}
+#portal-entry .room-list .td[data-low] .td-head{top:30px;left:calc(anchor(--td-top right,318px) + 22px)}
+#portal-entry .room-list .td[data-low] .td-say{font-size:clamp(16px,2.9cqw,22px);line-height:34px;letter-spacing:-.04em}
+#portal-entry .room-list .td[data-low] .td-say span{display:inline}
+#portal-entry .room-list .td[data-low] .td-sub{display:none}
+/* 물건을 가까이 보는 동안에는 물건만 본다. 위아래로 쌓인 판에서는 글과 단추가 방의 띠 아래에 따로 있어 가리지 않으니 그대로 둔다 */
+@container tl not ((max-width:860px) and (max-aspect-ratio:1/1)){
+  #portal-entry .room-list .td[data-keep] :is(.td-head,.td-lines,.td-go,.td-end){opacity:0;visibility:hidden}
+}
+
+/* ── 아침: 쟁반 앞의 큰 단추 하나 ── */
+#portal-entry .room-list .td .td-go{position:absolute;z-index:4;left:calc(var(--rx,0px) + .4584*var(--rw,100%));bottom:22px;height:56px;padding:0 32px;border-radius:12px;font-size:18px;font-weight:800;letter-spacing:-.03em;translate:-50% 0;box-shadow:0 1px 1px rgba(70,52,34,.2),0 10px 24px rgba(70,52,34,.3)}
+#portal-entry .room-list .td .td-go.ready{animation:tdReady .5s var(--tl-ease)}
+@keyframes tdReady{40%{scale:1.045}}
+#portal-entry .room-list .td-lines{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);list-style:none}
+
+/* ── 카드: 친구가 건네는 흰 판. 남은 카드가 뒤로 두 겹까지 가장자리를 보인다. 두 테마에서 흰 판이라 굴림 막대와 칸도 밝은 판의 것을 쓴다 ── */
+#portal-entry .room-list .tl[data-look="deck"] .tl-detail{color-scheme:light;--td-ink:#0a0a0a;--td-mute:#6b6b6b;--td-line:rgba(10,10,10,.14);--td-hover:rgba(10,10,10,.05);--td-ring:rgba(10,10,10,.3);--td-fill:#0b0b0b;--td-on-fill:#ffffff;
+  --tl-bg:#ffffff;--tl-soft:#3d3d3d;--tl-dim:#767676;--tl-box:rgba(10,10,10,.035);--tl-sel:rgba(10,10,10,.05);--tl-hov:rgba(10,10,10,.03);--tl-line2:rgba(10,10,10,.08);--dk-x:28px;--dk-sh:0 1px 2px rgba(50,36,22,.16),0 18px 48px rgba(50,36,22,.26);
+  position:absolute;z-index:5;inset:16px var(--dk-r) 30px auto;display:block;width:var(--dk-w);height:fit-content;max-height:calc(100% - 46px);margin-block:auto;padding:0 var(--dk-x);border-radius:18px;background:#fff;color:#0a0a0a;box-shadow:var(--dk-sh);scrollbar-gutter:auto}
+#portal-entry .room-list .tl[data-look="deck"] .tl-detail[data-left="1"]{box-shadow:0 14px 0 -7px #f1ebe2,var(--dk-sh)}
+#portal-entry .room-list .tl[data-look="deck"] .tl-detail[data-left="2"]{box-shadow:0 14px 0 -7px #f1ebe2,0 27px 0 -14px #e2d8ca,var(--dk-sh)}
+#portal-entry .room-list .tl[data-look="deck"]:not([data-deck="card"]) .tl-detail:not(.ghost,.tk){display:none}
+#portal-entry .room-list .tl[data-look="deck"] .tl-detail.ghost{pointer-events:none;animation:dkOut .34s var(--tl-ease) both}
+@keyframes dkOut{to{opacity:0;translate:0 -14px;scale:.965}}
+#portal-entry .room-list .dk-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:60px;margin:0 calc(var(--dk-x) * -1);padding:0 14px 0 var(--dk-x);border-radius:18px 18px 0 0;background:#fff}
+#portal-entry .room-list .dk-who{font-size:15px;font-weight:800;letter-spacing:-.03em}
+#portal-entry .room-list .dk-at{margin:0 auto 0 10px;font-size:13px;font-weight:600;color:var(--tl-dim)}
+#portal-entry .room-list .dk-nav{display:grid;place-items:center;width:38px;height:38px;border-radius:8px}
+#portal-entry .room-list .dk-nav[hidden]{display:none}
+#portal-entry .room-list .dk-nav:hover:not(:disabled){background:var(--td-hover)}
+#portal-entry .room-list .dk-nav:disabled{opacity:.25}
+#portal-entry .room-list .tl[data-look="deck"] .sheet-top{display:none}
+
+#portal-entry .room-list .tl[data-look="deck"] .d-wrap{display:flex;flex-direction:column;max-width:none}
+#portal-entry .room-list .tl[data-look="deck"] .d-k{display:none}
+#portal-entry .room-list .tl[data-look="deck"] .d-h{margin:2px 0 0;font-size:26px;line-height:1.24}
+#portal-entry .room-list .tl[data-look="deck"] .d-lead{margin-top:9px;font-size:15px;line-height:1.6}
+#portal-entry .room-list .tl[data-look="deck"] .d-tab{margin-top:18px}
+#portal-entry .room-list .tl[data-look="deck"] :is(.d-tab dt,.d-tab dd){padding:10px 0;font-size:14.5px}
+#portal-entry .room-list .tl[data-look="deck"] .d-lb{margin-top:18px}
+#portal-entry .room-list .tl[data-look="deck"] .d-draft{flex:none;max-height:none;overflow:visible;font-size:15px;line-height:1.7}
+#portal-entry .room-list .tl[data-look="deck"] .d-sec{margin-top:24px}
+#portal-entry .room-list .tl[data-look="deck"] .d-form{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:18px}
+#portal-entry .room-list .tl[data-look="deck"] .d-pre{flex:none}
+/* 문의: 물으신 분이 제목이다. 몇 건인지는 카드의 차례와 친구의 말이 이미 말했다 */
+#portal-entry .room-list .tl[data-look="deck"] .d-wrap[data-kind="reply"]>:is(.d-h,.d-lead){display:none}
+#portal-entry .room-list .tl[data-look="deck"] .d-sec.plain{display:contents}
+#portal-entry .room-list .tl[data-look="deck"] .d-sec.plain>.d-s{display:block;margin-top:2px}
+#portal-entry .room-list .tl[data-look="deck"] .d-sec.plain>.d-s b{display:block;font-size:26px;font-weight:800;line-height:1.24;letter-spacing:-.045em;text-wrap:balance}
+#portal-entry .room-list .tl[data-look="deck"] .d-sec.plain>.d-s>span{display:block;margin-top:5px}
+/* 다가간 동안에는 이름이 카드 머리에 있고, 낮과 저녁에는 아래 줄의 글이 그 자리에 선다. 방의 이름표는 아침 인사에서만 보인다 */
+#portal-entry .room-list .tl[data-look="deck"]:not([data-deck="hello"]) .td .or-plate{opacity:0;visibility:hidden}
+/* 긴 카드는 단추 바로 위에서 글이 잘린 듯 끊기지 않고 옅어진다 */
+#portal-entry .room-list .tl[data-look="deck"] :is(.dk-bar,.d-consent)::before{content:'';position:absolute;inset:auto 0 100%;height:20px;background:linear-gradient(0deg,#fff,rgba(255,255,255,0));pointer-events:none}
+/* 큰 단추 하나는 카드 아래에 늘 서 있고, 나머지 동작과 확인한 내용은 「더 하기」를 눌러야 펴진다 */
+#portal-entry .room-list .tl[data-look="deck"] :is(.dk-bar,.d-consent){order:9;position:sticky;bottom:0;z-index:1;margin:20px calc(var(--dk-x) * -1) 0;padding:12px var(--dk-x) 14px;border:0;border-radius:0 0 18px 18px;background:#fff}
+#portal-entry .room-list .tl[data-look="deck"] .dk-bar{display:grid;gap:4px}
+#portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn{order:2;width:100%;height:44px}
+#portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn.big,#portal-entry .room-list .tl[data-look="deck"] .d-consent .btn.go{order:0;height:54px;border-radius:12px;font-size:17px;font-weight:800;letter-spacing:-.03em}
+#portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn.big:not(.go){background:#0b0b0b;color:#fff;box-shadow:none}
+#portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn.big:not(.go):hover{opacity:.86}
+#portal-entry .room-list .tl[data-look="deck"]:not([data-more]) .dk-bar .btn:not(.big){display:none}
+#portal-entry .room-list .tl[data-look="deck"][data-more] .dk-bar .btn:not(.big)+.btn:not(.big){margin-top:4px}
+#portal-entry .room-list .tl[data-look="deck"]:not([data-more]) .d-sec:is(:has(.d-facts),:has(.d-q)){display:none}
+#portal-entry .room-list .tl[data-look="deck"] .dk-more{order:1;justify-self:center;display:flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:600;letter-spacing:-.02em;color:var(--td-mute)}
+#portal-entry .room-list .tl[data-look="deck"] .dk-more:hover{background:var(--td-hover);color:var(--td-ink)}
+#portal-entry .room-list .dk-more .ic{transition:rotate .2s var(--tl-ease)}
+#portal-entry .room-list .dk-more[aria-expanded="true"] .ic{rotate:180deg}
+#portal-entry .room-list .tl[data-look="deck"]:not([data-more]) .d-note.tip{display:none}
+#portal-entry .room-list .tl[data-look="deck"] .d-note{margin:14px 0 0;font-size:13.5px;line-height:1.55;color:var(--td-mute)}
+#portal-entry .room-list .tl[data-look="deck"] .d-note.fail{color:var(--td-ink)}
+#portal-entry .room-list .tl[data-look="deck"] .d-consent .d-btns{display:grid;gap:6px}
+/* 동의를 여쭙는 동안에는 그 글과 두 단추만 선다. 다른 일의 줄이 같은 자리에 겹치지 않는다 */
+#portal-entry .room-list .tl[data-look="deck"] .d-wrap:has(.d-consent) .dk-bar{display:none}
+
+/* ── 받은 문의 하나로 답장과 견적: 같은 카드에 글 칸과 읽은 내용, 여쭐 칸이 선다 ── */
+#portal-entry .room-list .tl .tl-detail.tk[hidden]{display:none}
+#portal-entry .room-list .tk .d-h:focus{outline:none}
+#portal-entry .room-list .tk-file{display:none}
+#portal-entry .room-list .tk-text{display:block;width:100%;height:156px;margin-top:18px;padding:13px 15px;border:1px solid var(--td-line);border-radius:10px;background:var(--tl-box);color:var(--td-ink);font:inherit;font-size:16px;line-height:1.65;letter-spacing:-.01em;resize:none;outline:none;transition:border-color .2s}
+#portal-entry .room-list .tk-text::placeholder{color:var(--tl-dim)}
+#portal-entry .room-list .tk-text:hover{border-color:var(--td-ring)}
+#portal-entry .room-list .tk-text:focus{border-color:var(--td-ink)}
+#portal-entry .room-list .tk-links{display:flex;flex-wrap:wrap;gap:2px;margin:8px -10px 0}
+#portal-entry .room-list .tk-link{height:36px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:700;letter-spacing:-.02em;color:var(--td-ink);white-space:nowrap}
+#portal-entry .room-list .tk-link:hover:not(:disabled,[aria-disabled="true"]){background:var(--td-hover)}
+#portal-entry .room-list .tk :is(.tk-link,.dk-more):is(:disabled,[aria-disabled="true"]){opacity:.42}
+#portal-entry .room-list .tl .tk button[aria-disabled="true"]{cursor:default}
+#portal-entry .room-list .tk .d-quote{margin-top:14px}
+#portal-entry .room-list .tk .d-quote p{display:-webkit-box;overflow:hidden;padding:0;-webkit-box-orient:vertical;-webkit-line-clamp:3;font-size:14.5px;line-height:1.6;color:var(--td-mute)}
+#portal-entry .room-list .tl[data-look="deck"] .d-form.tk-form{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px 10px}
+#portal-entry .room-list .tk-form>:is(.tk-item,.tk-price:not(:has(+.tk-count)),.tk-date:not(:has(+.tk-time))),#portal-entry .room-list .tk-form>:is(.tk-count,.tk-time):not(.tk-price+.tk-count,.tk-date+.tk-time){grid-column:1/-1}
+#portal-entry .room-list .tk-num{position:relative;display:block}
+#portal-entry .room-list .tk-num input{padding-right:38px;font-family:var(--tl-num)}
+#portal-entry .room-list .tk-num i{position:absolute;top:0;right:14px;font-size:15px;font-style:normal;line-height:46px;color:var(--td-mute);pointer-events:none}
+#portal-entry .room-list .tk-total{margin:14px 0 0;font-size:17px;font-weight:800;letter-spacing:-.03em;text-align:right}
+#portal-entry .room-list .tk-rest{order:1;display:flex;justify-content:center;gap:2px}
+
+/* 시각과 날의 칸에서 지금 고르는 조각은 파란 바탕 대신 검정으로 */
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-fields-wrapper{padding:0}
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-ampm-field:focus,
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-hour-field:focus,
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-minute-field:focus,
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-year-field:focus,
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-month-field:focus,
+#portal-entry .room-list .tk :is(input[type="time"],input[type="date"])::-webkit-datetime-edit-day-field:focus{border-radius:3px;background:#0b0b0b;color:#fff}
+
+/* ── 끝낸 순간: 카드가 걷힌 자리에 작은 쪽지. 받은 돈이 늘었으면 이번 달 금액이 올라간다 ── */
+#portal-entry .room-list .td-slip{position:absolute;z-index:4;right:var(--dk-r);top:50%;width:var(--dk-w);padding:22px 28px 23px;border-radius:18px;background:#fff;color:#0a0a0a;box-shadow:0 1px 2px rgba(50,36,22,.16),0 18px 48px rgba(50,36,22,.26);opacity:0;visibility:hidden;translate:0 -50%;scale:.96;transition:opacity .2s var(--tl-ease),scale .2s var(--tl-ease),visibility 0s .2s}
+#portal-entry .room-list .td-slip.on{opacity:1;visibility:visible;scale:1;transition:opacity .26s var(--tl-ease) .16s,scale .46s var(--tl-ease) .16s,visibility 0s .16s}
+#portal-entry .room-list .td-row{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:14px}
+#portal-entry .room-list .td-ok{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#0b0b0b;color:#fff}
+#portal-entry .room-list .td-ok .ic{width:15px;height:15px;stroke-width:1.9;stroke-dasharray:12;stroke-dashoffset:12;animation:tdCheck .34s var(--tl-ease) .34s forwards}
+@keyframes tdCheck{to{stroke-dashoffset:0}}
+#portal-entry .room-list .td-did{margin:0;font-size:17px;font-weight:700;line-height:1.4;letter-spacing:-.035em;text-wrap:balance}
+#portal-entry .room-list .td-money{margin-top:20px;padding-top:19px;border-top:1px solid rgba(10,10,10,.12)}
+#portal-entry .room-list .td-money p{margin:0}
+#portal-entry .room-list .td-ml{font-size:14px;font-weight:600;color:#6b6b6b}
+#portal-entry .room-list .td-money .td-won{margin-top:5px;font-size:40px;font-weight:800;line-height:1.15;letter-spacing:-.03em;white-space:nowrap}
+#portal-entry .room-list .td-won small{margin-left:4px;font-size:21px;font-weight:700}
+#portal-entry .room-list .td-money .td-add{margin-top:5px;font-size:15px;font-weight:700;color:#3d3d3d}
+
+/* ── 다 끝낸 저녁과 할 일이 없는 낮: 해낸 일은 방 아래쪽 그늘 위에 한 줄로 선다 ── */
+#portal-entry .room-list .td::after{content:'';position:absolute;z-index:1;inset:auto 0 0;height:270px;pointer-events:none;background:linear-gradient(0deg,rgba(20,13,7,.86) 0,rgba(20,13,7,.68) 34%,rgba(20,13,7,.32) 68%,transparent);opacity:0;transition:opacity .9s ease}
+#portal-entry .room-list .tl:is([data-deck="night"],[data-deck="day"]) .td:not([data-keep])::after{opacity:1}
+#portal-entry .room-list .td-end{position:absolute;z-index:3;left:var(--td-pad);right:var(--td-pad);bottom:20px;display:grid;gap:18px;pointer-events:none}
+#portal-entry .room-list .td-end button{pointer-events:auto}
+#portal-entry .room-list .td-end:empty{display:none}
+#portal-entry .room-list .tl[data-deck="night"] .td-end{animation:tdRise .7s var(--tl-ease) .9s both}
+@keyframes tdRise{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+#portal-entry .room-list .td-done{display:flex;flex-wrap:wrap;gap:14px 34px;margin:0;padding:0;list-style:none}
+#portal-entry .room-list .td-done li{flex:0 1 auto;display:grid;grid-template-columns:14px minmax(0,1fr);gap:11px;max-width:270px}
+#portal-entry .room-list .td-done .ic{width:14px;height:14px;margin-top:3px}
+#portal-entry .room-list .td-done b{display:block;font-size:13px;font-weight:600;line-height:1.5;color:rgba(255,255,255,.74)}
+#portal-entry .room-list .td-done b+span{display:block;font-size:15px;font-weight:700;line-height:1.4;letter-spacing:-.03em;text-wrap:pretty}
+#portal-entry .room-list .td-done .td-rest{display:block;align-self:end;font-size:15px;font-weight:600;color:rgba(255,255,255,.84)}
+#portal-entry .room-list .td-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:12px;border-top:1px solid rgba(255,255,255,.24)}
+#portal-entry .room-list .td .td-link{display:inline-flex;align-items:center;gap:8px;height:36px;margin-left:-12px;padding:0 12px;border-radius:8px;font-size:14px;font-weight:700;letter-spacing:-.02em;color:#fff;white-space:nowrap;transition:background-color .15s}
+#portal-entry .room-list .td .td-link:hover{background:rgba(255,255,255,.14)}
+#portal-entry .room-list .td .td-link.sweep{margin-left:auto;padding:0 16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.42)}
+#portal-entry .room-list .td .td-link:disabled{opacity:.45}
+#portal-entry .room-list .td-hint{margin:0;font-size:14px;letter-spacing:-.02em;color:rgba(255,255,255,.8)}
+
+#portal-entry .room-list .td .td-far{position:absolute;z-index:4;left:var(--td-pad);top:78px;display:flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border-radius:10px;background:#fff;color:#0b0b0b;box-shadow:0 1px 1px rgba(70,52,34,.18),0 6px 16px rgba(70,52,34,.2);font-size:14px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+#portal-entry .room-list .td .td-far:hover{background:#efebe5}
+/* 되돌리기 알림은 카드를 가리지 않게 방 아래 왼쪽에 선다. 상태줄이 서도 그 위(첫 줄)에서 자리를 잰다 */
+#portal-entry .room-list .tl[data-look="deck"] .tl-toast{grid-area:1/1/2/2;left:calc((100% - var(--dk-w) - 16px - var(--dk-r))/2);bottom:24px;max-width:calc(100% - var(--dk-w) - var(--dk-r) - 32px);--td-fill:#0b0b0b;--td-on-fill:#fff;box-shadow:0 10px 28px rgba(30,22,14,.3)}
+#portal-entry .room-list .tl:is([data-deck="hello"],[data-deck="night"],[data-deck="day"]) .tl-toast{left:auto;right:16px;bottom:auto;top:26px;max-width:calc(100% - 32px);translate:none}
+/* 낮은 창에서는 제목이 그 줄을 쓰니 알림은 바로 아래에 선다 */
+#portal-entry .room-list .tl:is([data-deck="hello"],[data-deck="night"],[data-deck="day"]):has(.td[data-low]) .tl-toast{top:76px}
+#portal-entry .room-list .tl[data-look="deck"] .tl-toast .tt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;line-height:1.4}
+
+/* ── 좁고 세로로 긴 판(폭 860px 이하이고 높이가 폭보다 긴 때, solio-today-deck-view.mjs의 stacked와 같은 셈): 방은 위의 띠가 되고, 그 아래에 글과 카드가 선다.
+   좁아도 가로로 긴 판에서는 쌓으면 카드가 창 밖으로 밀린다. 그때는 넓은 판 그대로 카드가 방의 오른쪽에 뜬다 ── */
+@container tl (max-width:860px) and (max-aspect-ratio:1/1){
+  #portal-entry .room-list .tl[data-look="deck"] .tl-body{display:flex;flex-direction:column}
+  #portal-entry .room-list .td{position:relative;inset:auto;flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow-x:hidden;overflow-y:auto;background:none;color:var(--td-ink)}
+  #portal-entry .room-list .td::after{display:none}
+  #portal-entry .room-list .td-top{position:static;flex:none;justify-content:space-between;margin:12px var(--td-pad);--td-seg:inherit;--td-seg-hov:inherit;--td-track:inherit;--td-track-sh:inherit}
+  #portal-entry .room-list .td :is(.td-seg,.td-link):focus-visible,#portal-entry .room-list .td .td-seg button:focus-visible{outline-color:var(--td-ink)}
+  #portal-entry .room-list .td-date{color:var(--td-mute)}
+  #portal-entry .room-list .td .or-stage{position:relative;inset:auto;order:1;flex:none;width:100%;height:var(--td-strip)}
+  #portal-entry .room-list .td .or-stage .or-shade{display:none}
+  #portal-entry .room-list .td-head:not(.vh),#portal-entry .room-list .td[data-low] .td-head:not(.vh){position:static;order:2;flex:none;margin:22px var(--td-pad) 0}
+  #portal-entry .room-list .td-say,#portal-entry .room-list .td[data-low] .td-say{font-size:30px;line-height:1.16;letter-spacing:-.05em}
+  #portal-entry .room-list .td-say span,#portal-entry .room-list .td[data-low] .td-say span{display:block;white-space:normal}
+  #portal-entry .room-list .td-sub,#portal-entry .room-list .td[data-low] .td-sub:not([hidden]){display:block;color:var(--td-mute)}
+  #portal-entry .room-list .td-lines{position:static;order:3;flex:none;width:auto;height:auto;margin:20px var(--td-pad) 0;overflow:visible;clip-path:none}
+  #portal-entry .room-list .td-lines li{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--td-line)}
+  #portal-entry .room-list .td-lines li.in{animation:tlRow .32s var(--tl-ease) both}
+  #portal-entry .room-list .td-lines img{display:block;width:36px;height:36px;border-radius:50%;background:#e8e3db;object-fit:cover}
+  #portal-entry .room-list .td-lines b{display:block;font-size:13px;font-weight:600;color:var(--td-mute)}
+  #portal-entry .room-list .td-lines b+span{font-size:15px;font-weight:700;letter-spacing:-.03em}
+  /* 인사 글이 길면 단추 뒤로 지나간다. 단추 위 14px까지는 바탕색으로 꽉 가리고, 그 위 16px에서 스러지게 한다 */
+  #portal-entry .room-list .td .td-go{position:sticky;order:4;left:auto;bottom:16px;flex:none;margin:auto var(--td-pad) 16px;translate:none;box-shadow:0 8px 0 22px var(--dk-page),0 0 8px 22px var(--dk-page)}
+  #portal-entry .room-list .td-head+.td-lines:empty{display:none}
+  #portal-entry .room-list .td-end{position:static;order:5;flex:none;margin:22px var(--td-pad) 20px}
+  #portal-entry .room-list .td-done{flex-direction:column;gap:12px}
+  #portal-entry .room-list .td-done li{max-width:none}
+  #portal-entry .room-list .td-done .td-rest{align-self:start;padding-left:25px}
+  #portal-entry .room-list .td-done b,#portal-entry .room-list .td-hint,#portal-entry .room-list .td-done .td-rest{color:var(--td-mute)}
+  #portal-entry .room-list .td-foot{border-color:var(--td-line)}
+  #portal-entry .room-list .td .td-link{color:var(--td-ink)}
+  #portal-entry .room-list .td .td-link:hover{background:var(--td-hover)}
+  #portal-entry .room-list .td .td-link.sweep{box-shadow:inset 0 0 0 1px var(--td-ring)}
+  #portal-entry .room-list .td-slip{position:static;order:2;flex:none;width:auto;margin:22px var(--td-pad) 0;translate:none}
+  #portal-entry .room-list .td-slip:not(.on){display:none}
+  /* 카드를 보는 동안 방은 띠로만 남고 카드가 아래를 다 쓴다. 높이가 넉넉하지 않으면 띠가 먼저 낮아져 카드에 330px을 남긴다(날짜 줄은 58px) */
+  #portal-entry .room-list .tl[data-look="deck"]:is([data-deck="card"],[data-deck="ask"])>*{--td-strip:min(calc(100cqw/1.86),max(150px,calc(100cqh - 388px)))}
+  #portal-entry .room-list .tl:is([data-deck="card"],[data-deck="ask"]) .td{flex:none;overflow:hidden}
+  #portal-entry .room-list .tl[data-look="deck"] .tl-detail,#portal-entry .room-list .tl[data-look="deck"][data-open] .tl-detail{--dk-x:var(--td-pad);position:relative;inset:auto;z-index:1;flex:1 1 0;width:auto;height:auto;max-height:none;min-height:0;margin:0;padding:0 var(--dk-x);border-radius:0;box-shadow:none}
+  #portal-entry .room-list .tl[data-look="deck"] .d-wrap{min-height:calc(100% - 60px)}
+  #portal-entry .room-list .tl[data-look="deck"] :is(.dk-bar,.d-consent){margin-top:auto;border-radius:0}
+  #portal-entry .room-list .tl[data-look="deck"] .tl-detail.ghost{display:none}
+  #portal-entry .room-list .tl[data-look="deck"] .tl-toast,#portal-entry .room-list .tl:is([data-deck="hello"],[data-deck="night"],[data-deck="day"]) .tl-toast{left:16px;right:16px;top:auto;bottom:16px;width:max-content;max-width:calc(100% - 32px);margin-inline:auto;translate:none}
+  /* 알림이 카드의 글이나 아래에 누를 줄을 가리지 않게 방의 띠 아래쪽에 얹는다(날짜 줄 58px 아래의 띠, 알림 높이 46px과 여백 12px). 끝낸 순간에는 아래가 비어 있으니 그대로 둔다 */
+  #portal-entry .room-list .tl:is([data-deck="hello"],[data-deck="night"],[data-deck="day"],[data-deck="card"],[data-deck="ask"]) .tl-toast{top:var(--td-strip);bottom:auto}
+}
+@container tl (max-width:700px){
+  #portal-entry .room-list .tl[data-look="deck"] .tl-body{--td-pad:16px}
+}
+/* ── 낮은 판(높이 520px 이하, 화면 크기를 키운 때. 위아래로 쌓인 창은 700px 이하): 「더 하기」의 단추는 글 길이만큼 나란히 서고, 첫 문의 카드에서는 여쭐 칸이 제목 바로 아래로 온다 ── */
+@container tl ((max-height:520px) and (min-aspect-ratio:1/1)) or ((max-width:860px) and (max-aspect-ratio:1/1) and (max-height:700px)){
+  #portal-entry .room-list .tl[data-look="deck"] .dk-bar{display:flex;flex-wrap:wrap;justify-content:center}
+  #portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn{flex:1 1 auto;width:auto;padding-inline:14px}
+  #portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn.big{flex:1 0 100%}
+  #portal-entry .room-list .tl[data-look="deck"][data-more] .dk-bar .btn:not(.big)+.btn:not(.big){margin-top:0}
+  #portal-entry .room-list .tl[data-look="deck"] .tk-rest{flex:1 0 100%;justify-content:center}
+  #portal-entry .room-list .tl[data-look="deck"] .dk-bar>.dk-more{flex:0 0 88px;margin-inline:calc(50% - 44px);padding:0;justify-content:center}
+  #portal-entry .room-list .tl[data-look="deck"] .tk .d-lead{display:none}
+  #portal-entry .room-list .tk-text{height:116px;margin-top:14px}
+  #portal-entry .room-list .tk .d-wrap:has(.tk-form)>.d-h{order:-3}
+  #portal-entry .room-list .tk .tk-form{order:-2}
+  #portal-entry .room-list .tk .tk-form~:is(.tk-total,.d-note){order:-1}
+}
+/* ── 아주 낮은 판(높이 420px 이하, 가장 작은 창에서 150%로 키운 때): 카드가 자리를 더 쓰고, 글이 설 자리를 먼저 남긴다 ── */
+@container tl (max-height:420px) and (min-aspect-ratio:1/1){
+  #portal-entry .room-list .tl[data-look="deck"] .tl-detail{--dk-x:20px;inset:10px var(--dk-r) 24px auto;max-height:calc(100% - 34px)}
+  #portal-entry .room-list .dk-top{height:46px;padding-right:10px}
+  #portal-entry .room-list .tl[data-look="deck"] :is(.d-h,.d-sec.plain>.d-s b){margin-top:0;font-size:21px}
+  #portal-entry .room-list .tk-text{height:112px;margin-top:12px;padding:9px 12px;line-height:1.5}
+  #portal-entry .room-list .tk-links{margin-top:4px}
+  #portal-entry .room-list .tl[data-look="deck"] :is(.dk-bar,.d-consent){margin-top:12px;padding:8px var(--dk-x) 9px}
+  #portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn{height:36px;padding-inline:12px}
+  #portal-entry .room-list .tl[data-look="deck"] .dk-bar .btn.big,#portal-entry .room-list .tl[data-look="deck"] .d-consent .btn.go{height:46px}
+  #portal-entry .room-list .tl[data-look="deck"] .dk-more{height:32px}
+  #portal-entry .room-list .td-slip{padding:14px 20px 15px}
+  #portal-entry .room-list .td-money{margin-top:12px;padding-top:11px}
+  #portal-entry .room-list .td-money .td-won{font-size:32px}
+}
+/* 점검 시각을 옮길지 묻는 동안 좁은 창에서는 글과 단추가 두 줄로 선다(solio-today-list.css) */
+@media (max-width:860px){
+  #portal-entry .room-list .tl[data-look="deck"][data-foot]:has(.f-ask){grid-template-rows:minmax(0,1fr) auto}
+}
+@media (prefers-reduced-motion:reduce){
+  #portal-entry .room-list .tl[data-look="deck"]{transition:none}
+  #portal-entry .room-list .td .or-stage .or-shade::before,#portal-entry .room-list .td .or-stage .or-shade::after{transition:none}
+}
+html[data-motion="reduced"] #portal-entry .room-list .tl[data-look="deck"]{transition:none}
+html[data-motion="reduced"] #portal-entry .room-list .td .or-stage .or-shade::before,html[data-motion="reduced"] #portal-entry .room-list .td .or-stage .or-shade::after{transition:none}

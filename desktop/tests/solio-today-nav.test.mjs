@@ -259,7 +259,7 @@ test('오늘: 자동 답장 비서가 써 둔 초안이 있으면 누르기 전�
   await todayDone(h);
   const countBefore = h.room().today.count;
   assert.equal(tap(h, 'row:check:todo'), true);
-  assert.deepEqual(h.room().today.detail.acts.map(x => [x.id, x.label, x.go]), [['check:todo:open', '답장 초안 보기', true]]);
+  assert.deepEqual(h.room().today.detail.acts.map(x => [x.id, x.label, x.go]), [['check:todo:open', '답장 초안 보기', true], ['check:todo:skip', '오늘은 넘기기', false]]);
   // 자세히(그 부서의 답장 화면)로 가서 처리한다
   assert.equal(tap(h, 'act:check:todo:open'), true);
   await settle(20);
@@ -532,6 +532,20 @@ test('업무 폴더 줄의 「새 폴더 만들기」는 본체가 알려 준 �
   // 이 시험 틀은 타이머를 바로 돌려 알림이 곧 사라진다. 지나간 장면에서 찾는다
   assert.ok(h.view.scenes.some(x => x.room?.today?.toast?.text === NEXT), '새 폴더의 다음 일을 알림으로 말한다');
   assert.deepEqual([runs, rowsOf(h).some(r => r.id === 'setup:ops-folder')], [['setup'], false]);
+});
+
+test('업무 폴더를 잇지 못하면 본체가 말한 까닭을 그 자리에 보이고, 빈 폴더면 「새 폴더 만들기」를 일러 준다', async t => {
+  const WHY = '폴더 안의 파일이 너무 많습니다.', answers = [{ ok: false, code: 'EMPTY', message: '사용할 자료가 없습니다.' }, { ok: false, code: 'LIMIT', message: WHY }, { ok: false, code: 'CANCELLED', message: '취소했습니다.' }, null];
+  const api = { snapshot: async () => ({ ok: true, data: { source: '', revision: 'r1', cards: [] } }), run: async () => answers.shift() };
+  const h = await enter(t, { productBridges: { solioOps: api } }, { storage: greeted() });
+  await until(() => rowsOf(h).some(r => r.id === 'setup:ops-folder'), '업무 폴더 줄이 서지 않았습니다.');
+  tap(h, 'row:setup:ops-folder');
+  const said = [];
+  while (answers.length) { assert.equal(tap(h, 'act:setup:ops-folder:connect'), true); await settle(20); const d = h.room().today.detail; said.push([d.fail === true, d.note || '']); }
+  assert.deepEqual(said, [
+    [true, '읽을 자료가 없는 폴더입니다. 「새 폴더 만들기」를 누르면 바로 적을 수 있는 양식을 만들어 드립니다.'], [true, WHY], [false, ''], [true, '적지 못했습니다. 가게 업무를 열어 확인해 주세요.'],
+  ]);
+  assert.ok(h.room().today.detail.acts.some(a => a.label === '새 폴더 만들기'), '일러 준 단추가 그 줄에 있다');
 });
 
 /* 가게 업무(2026-12-22, solio-work-room.mjs). 오늘의 줄, 내 가게, 찾기가 같은 방을 열고 연 자리로 돌아간다. 방 안의 일은 solio-work-room.test.mjs가 본다 */

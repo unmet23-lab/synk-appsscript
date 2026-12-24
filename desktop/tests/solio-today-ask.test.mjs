@@ -1,0 +1,258 @@
+// 솔리오 「첫날 3분」: 받은 문의 하나로 답장과 견적(renderer/solio-today-ask.mjs). 본체는 진짜(src/solio-ops-host.cjs)를 임시 폴더에 세운다. 자료는 모두 합성이다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { ASK_KEY, ASK_IMAGE_MAX, askFacts, askRead, askReply, askSample, createTodayAskCtl, dayGuess, itemGuess } from '../renderer/solio-today-ask.mjs';
+import { createTodayAskView } from '../renderer/solio-today-ask-view.mjs';
+import { createMiniWindow } from './fixtures/mini-dom.mjs';
+const { shop } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs');
+
+const TODAY = '2026-12-22', NOW = new Date(2026, 11, 22, 9).getTime();   // 화요일
+const memStore = () => { const m = new Map(); return { m, get: k => m.get(k) ?? null, set(k, v) { m.set(k, v); return true; } }; };
+const EMPTY = { identity: {}, essence: {} };
+
+test('날짜 짐작: 요일과 내일, 다음 주를 오늘에서 센다. 이미 지났거나 날이 둘이면 비워 둔다', () => {
+  for (const [text, want] of [['토요일에 될까요', '2026-12-26'], ['이번 주 금욜이요', '2026-12-25'], ['다음 주 월요일 오전', '2026-12-28'], ['담주 화요일', '2026-12-29'], ['내일 될까요', '2026-12-23'], ['모레요', '2026-12-24'], ['글피', '2026-12-25'], ['오늘 저녁', TODAY], ['화요일', TODAY],
+    ['이번 주 월요일', ''], ['금요일이나 토요일', ''], ['내일모레', ''], ['언제든 좋아요', '']]) assert.equal(dayGuess(text, TODAY), want, text);
+  assert.equal(dayGuess('토요일', '오늘'), '', '오늘을 모르면 세지 않는다');
+});
+
+test('품목 짐작: 인사와 날짜, 이음말을 걷고 묻는 물건의 이름만 남긴다. 캡처한 그림은 줄이 나뉘어도 이어 읽는다', () => {
+  for (const [text, want, shot] of [
+    ['안녕하세요! 금요일 오후 3시에 딸기 케이크 1호 하나 될까요? 가격도 알려 주세요.', '딸기 케이크 1호'],
+    ['저희 회사에서 쓸 쿠키 상자 30개 견적 부탁드려요', '쿠키 상자'], ['프로필 촬영 문의드려요\n다음 주 수요일 오후 가능할까요?', '프로필 촬영'],
+    ['김서연\n딸기 케이크 1호 하나 주문할게요', '딸기 케이크 1호'], ['안녕하세요\n꽃다발을 하나 예약하고 싶은데요', '꽃다발'],
+    ['안녕하세요 치즈 케이크 1호\n12월 26일 오후 4시에 2개\n주문하고 싶어요', '치즈 케이크 1호', true], ['안녕하세요! 딸기\n케이크 1호 하나 될까\n요?', '딸기 케이크 1호', true],
+    ['가격이 얼마예요?', ''], ['토요일에 되나요?', ''], ['010-1234-5678로 연락 주세요', ''], ['', ''],
+  ]) assert.equal(itemGuess(text, shot), want, text);
+});
+
+test('읽은 내용: 읽은 칸은 줄로 보이고, 못 읽은 칸만 여쭌다. 짐작한 품목은 고칠 수 있는 칸에 채워 둔다', () => {
+  const r = askRead('토요일 오후 3시에 딸기 케이크 1호 하나 될까요?', { fields: { time: '15:00', count: 1 }, counts: [1] }, TODAY);
+  assert.deepEqual([r.values, r.asks, r.blank, r.title], [{ item: '딸기 케이크 1호', price: '', count: '1', date: '2026-12-26', time: '15:00' }, ['item', 'price'], ['price'], '가격만 알려 주세요']);
+  assert.deepEqual(askFacts(r.values, r.asks, TODAY), [['받는 날', '12월 26일 토요일 오후 3시'], ['수량', '1개']]);
+  const all = askRead('딸기 케이크 1호', { fields: { item: '딸기 케이크 1호', price: 42000, count: 2, date: '2026-12-26', time: '15:00' } }, TODAY);
+  assert.deepEqual([all.asks, all.title], [[], '읽은 내용이 맞는지 봐 주세요']);
+  assert.deepEqual(askFacts(all.values, all.asks, TODAY), [['품목', '딸기 케이크 1호'], ['한 개 가격', '42,000원'], ['받는 날', '12월 26일 토요일 오후 3시'], ['수량', '2개']]);
+  assert.equal(askRead('2개인가 3개인가', { fields: {}, counts: [2, 3] }, TODAY).values.count, '', '수량이 둘이면 여쭌다');
+  assert.equal(askRead('케이크요', { fields: {} }, TODAY).title, '가격, 받는 날, 시각만 알려 주세요'.replace('가격', '품목, 가격'));
+});
+
+test('손님께 보낼 답장: 받는 날과 금액을 말하고, 주소가 있으면 답할 길을 붙인다', () => {
+  const o = { item: '딸기 케이크 1호', count: 1, date: '2026-12-26', time: '15:00', amount: 42000 };
+  assert.equal(askReply(o, TODAY), '안녕하세요, 문의 주셔서 감사합니다.\n12월 26일 토요일 오후 3시에 딸기 케이크 1호 가능합니다. 금액은 42,000원입니다.');
+  assert.match(askReply({ ...o, count: 2, amount: 84000, date: '2026-12-23', time: '09:30' }, TODAY, 'https://synk.im/x'), /^안녕하세요, 문의 주셔서 감사합니다\.\n내일 오전 9시 30분에 딸기 케이크 1호 2개 가능합니다\. 금액은 모두 84,000원입니다\.\n아래 주소에서 내용을 확인하고 답해 주시면 바로 잡아 두겠습니다\.\nhttps:\/\/synk\.im\/x$/);
+  assert.equal(askReply(null, TODAY), '');
+});
+
+/* 진짜 본체에 잇는다. 처음 켠 날처럼 업무 폴더는 아직 없다. 본체의 답을 앱의 다리(renderer/orb-face.mjs의 askSend)와 같은 꼴로 돌려준다 */
+function rig(t, { canon = EMPTY, store = memStore(), change = {} } = {}) {
+  const s = shop('ask', {}, canon), h = { s, store, account: 'a1', renders: 0, copied: [], canCopy: true, sent: [], made: [], later: 0, cmds: [], last: null };
+  t.after(() => s.done());
+  h.ctl = createTodayAskCtl({ now: () => s.clock.at.getTime(), store, account: () => h.account, render: () => { h.renders++; },
+    send: async (cmd, value) => { h.cmds.push(cmd); if (change[cmd]) { const r = await change[cmd](value, h); if (r) return r; } try { return h.last = await s.studio(cmd, value); } catch (e) { return { ok: false, code: 'VALUE', message: e.message.split(': ').at(-1) }; } },
+    copy: async text => { h.copied.push(text); return h.canCopy; }, run: { made: o => h.made.push(o), sent: x => h.sent.push(x), later: () => { h.later++; } } });
+  h.see = () => h.ctl.scene();
+  h.do = async (id, value) => { const r = h.ctl.handle(id, value); for (let i = 0; i < 400 && h.ctl.peek().busy; i++) await new Promise(r => setTimeout(r, 5)); await new Promise(r => setTimeout(r, 5)); return r; };
+  // 답장이 나온 뒤 적은 품목과 가격을 가게에 적는 일은 뒤에서 이어진다
+  h.learned = async () => { for (let i = 0; i < 400 && !/저절로 채워집니다/.test(h.see().tip); i++) await new Promise(r => setTimeout(r, 5)); assert.match(h.see().tip, /적으신 가격은 다음 문의부터 저절로 채워집니다/); };
+  h.acts = () => h.see().acts.map(a => a.id + (a.go ? '!' : '') + (a.disabled ? ':off' : ''));
+  h.fill = v => { for (const [k, x] of Object.entries(v)) h.ctl.handle(`field:${k}`, x); };
+  h.orders = async () => (await s.studio('open')).model.orders;
+  return h;
+}
+const ASKING = '안녕하세요! 이번 주 토요일 오후 3시에 레몬 케이크 2호 하나 될까요?';
+
+test('첫 문의: 붙여 넣고 가격만 적으면 답장과 견적이 나온다. 복사하면 답할 주소가 함께 들어가고, 보냈어요를 눌러야 보냈다고 적는다', async t => {
+  const h = rig(t);
+  assert.equal(h.ctl.due({}), true);
+  assert.deepEqual([h.see().step, h.acts()], ['paste', ['read!:off', 'later']], '글이 없으면 만들 수 없다');
+  await h.do('text', ASKING); await h.do('read');
+  let x = h.see();
+  assert.deepEqual([x.step, x.title, x.fields.map(f => [f.key, f.value]), x.want], ['fill', '가격만 알려 주세요', [['item', '레몬 케이크 2호'], ['price', '']], 'price']);
+  assert.deepEqual(x.facts, [['받는 날', '12월 26일 토요일 오후 3시'], ['수량', '1개']]);
+  await h.do('make');
+  assert.ok(h.see().fail && h.see().note, '빈칸이 있으면 무엇이 빠졌는지 말한다');
+  assert.equal((await h.orders()).length, 0);
+  h.fill({ price: '48,000' }); await h.do('make');
+  x = h.see();
+  assert.deepEqual([x.step, x.clip, h.acts()], ['made', 'joy', ['copy!', 'later']]);
+  assert.match(x.draft.text, /12월 26일 토요일 오후 3시에 레몬 케이크 2호 가능합니다\. 금액은 48,000원입니다\.$/);
+  await h.learned();
+  assert.equal(JSON.parse(h.store.m.get(ASK_KEY + 'a1')).how, 'done');
+  assert.equal(h.ctl.due({}), false, '한 번 넣어 봤으면 다시 권하지 않는다');
+  let [o] = await h.orders();
+  assert.deepEqual([o.item, o.amount, o.date, o.time, o.sentAt || 0], ['레몬 케이크 2호', 48000, '2026-12-26', '15:00', 0], '아직 보내지 않은 견적이다');
+  await h.do('copy');
+  assert.match(h.copied[0], /답해 주시면 바로 잡아 두겠습니다\.\nhttps?:\/\/\S+#\S+$/);
+  assert.deepEqual([h.acts(), h.see().say], [['sent!', 'copy', 'later'], '붙여 넣기만 하면 돼!']);
+  await h.do('sent');
+  assert.equal(h.sent.length, 1);
+  assert.deepEqual([h.sent[0].id, h.sent[0].title, !!h.sent[0].token], [o.id, '레몬 케이크 2호 견적 보내기', true]);
+  const view = (await h.s.studio('open')).model.daily;
+  assert.ok(view.ledger.rows.find(r => r.id === o.id).sentAt > 0);
+  assert.deepEqual(view.setup.saved.prices, [{ item: '레몬 케이크 2호', price: 48000 }], '적은 가격이 가게에 남는다');
+  assert.equal(h.see().step, 'paste', '다음 문의를 넣을 빈 카드로 돌아간다');
+  // 되돌리기 표로 보냈다는 기록만 걷힌다
+  await h.s.daily('ledger', { op: 'undo', token: h.sent[0].token });
+  assert.ok(!(await h.s.studio('open')).model.daily.ledger.rows.find(r => r.id === o.id).sentAt);
+});
+
+test('두 번째 문의부터는 적어 둔 가격이 저절로 채워진다. 이미 있는 품목은 다시 적지 않는다', async t => {
+  const h = rig(t);
+  await h.do('text', ASKING); await h.do('read'); h.fill({ price: '48000' }); await h.do('make'); await h.learned();
+  await h.do('later');
+  assert.deepEqual([h.later, h.see().step], [1, 'paste']);
+  await h.do('text', '레몬케이크 2호 12월 28일 오후 2시에 하나 될까요?'); await h.do('read');
+  const x = h.see();
+  assert.deepEqual([x.fields.map(f => f.key), x.title, x.facts.map(f => f[1])], [[], '읽은 내용이 맞는지 봐 주세요', ['레몬 케이크 2호', '48,000원', '12월 28일 월요일 오후 2시', '1개']]);
+  h.cmds.length = 0;
+  await h.do('make');
+  assert.equal(h.see().step, 'made');
+  assert.ok(!h.cmds.includes('daily'), '가격표에 있는 품목은 다시 적지 않는다');
+  await h.do('later'); await h.do('text', '레몬 케이크 2호 토요일 말고 12월 28일로 바꿔 주세요'); await h.do('read');
+  assert.deepEqual([h.see().step, h.see().note, h.see().fail], ['fill', '이미 받은 주문을 바꿔 달라는 글로 보입니다. 그 주문은 사무실의 가게 업무에서 고쳐 주세요.', false], '바꿔 달라는 글이면 그 주문을 고칠 곳을 말한다');
+});
+
+test('예시는 읽기와 셈까지만 하고 장부에 남기지 않는다. 받은 문의로 해 보기를 누르면 빈 카드로 돌아간다', async t => {
+  const h = rig(t);
+  await h.do('sample');
+  assert.deepEqual([h.see().step, h.see().sample, h.see().fields.map(f => f.value)], ['fill', true, ['딸기 케이크 1호', '42000']]);
+  await h.do('make');
+  assert.deepEqual([h.see().step, h.acts()], ['made', ['mine!', 'later']]);
+  assert.match(h.see().tip, /예시라서 장부에 적지 않았습니다/);
+  assert.equal((await h.orders()).length, 0);
+  assert.ok(!h.cmds.includes('issue') && !h.cmds.includes('daily'));
+  assert.equal(h.ctl.due({}), true, '예시만 봤으면 아직 첫 문의가 남았다');
+  await h.do('mine');
+  assert.deepEqual([h.see().step, h.see().text, h.see().sample], ['paste', '', false]);
+  assert.match(askSample(TODAY).text, /금요일/, '예시의 요일은 늘 사흘 뒤다');
+});
+
+test('나중에 하면 다시 권하지 않고, 읽은 내용은 고칠 수 있다. 다른 문의 넣기를 누르면 적은 글이 남아 있다', async t => {
+  const h = rig(t);
+  await h.do('text', ASKING); await h.do('read');
+  assert.equal(h.see().more, true);
+  await h.do('fix');
+  assert.deepEqual([h.see().fields.map(f => f.key), h.see().facts, h.see().more], [['item', 'price', 'count', 'date', 'time'], [], false]);
+  await h.do('back');
+  assert.deepEqual([h.see().step, h.see().text], ['paste', ASKING]);
+  await h.do('later');
+  assert.deepEqual([h.later, h.ctl.due({}), JSON.parse(h.store.m.get(ASK_KEY + 'a1')).how], [1, false, 'later']);
+});
+
+test('취소를 말하는 글과 읽지 못한 그림은 까닭을 말하고 그 자리에 머문다', async t => {
+  const h = rig(t, { change: { capture: async () => ({ ok: true, response: { text: '' } }) } });
+  await h.do('text', '죄송하지만 토요일 예약을 취소하고 싶어요'); await h.do('read');
+  assert.deepEqual([h.see().step, h.see().fail, h.see().note], ['paste', true, '취소나 거절로 보이는 글입니다. 새로 받은 문의를 넣어 주세요.']);
+  await h.do('image', { data: 'data:image/png;base64,AAAA' });
+  assert.equal(h.see().note, '그림에서 글을 읽지 못했습니다. 글로 붙여 넣어 주세요.');
+  await h.do('image', { bad: true });
+  assert.match(h.see().note, /6MB 이하의 PNG나 JPG/);
+  assert.equal(ASK_IMAGE_MAX, 6 * 1024 * 1024);
+});
+
+test('캡처 그림에서 읽은 글로 이어지고, 어디서 온 문의인지 그림으로 적힌다', async t => {
+  const h = rig(t, { change: { capture: async () => ({ ok: true, response: { text: '안녕하세요 치즈 케이크 1호\n12월 26일 오후 4시에 2개\n주문하고 싶어요' } }) } });
+  await h.do('image', { data: 'data:image/png;base64,AAAA' });
+  const x = h.see();
+  assert.deepEqual([x.step, x.fields.map(f => [f.key, f.value, f.label])], ['fill', [['item', '치즈 케이크 1호', '품목'], ['price', '', '한 개 가격']]]);
+  h.fill({ price: '39000' });
+  assert.equal(h.see().total, '합계 78,000원');
+  await h.do('make');
+  const [o] = await h.orders();
+  assert.deepEqual([o.source, o.count, o.amount], ['카톡 캡처', 2, 78000]);
+});
+
+test('받을 수 없는 날과 가격표와 다른 금액은 만들기 전에 말한다. 금액이 맞으면 한 번 더 눌러 만든다', async t => {
+  const { CANON } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs'), h = rig(t, { canon: CANON });
+  await h.do('text', '딸기 케이크 1호 12월 27일 오후 3시에 하나 될까요?'); await h.do('read');
+  assert.equal(h.see().facts[1][1], '42,000원', '가격표에 있는 품목은 가격까지 읽는다');
+  await h.do('make');
+  assert.deepEqual([h.see().step, h.see().fail, h.see().want], ['fill', true, 'time'], '일요일은 쉬는 날이다');
+  assert.match(h.see().note, /받는 날이나 시각을 바꿔 주세요/);
+  assert.deepEqual(h.see().fields.map(f => f.key), ['date', 'time'], '날과 시각을 다시 여쭌다');
+  await h.do('fix'); h.fill({ date: '2026-12-28', price: '40000' }); await h.do('make');
+  assert.match(h.see().note, /가격표와 다른 금액입니다.*한 번 더 눌러 주세요/);
+  assert.equal((await h.orders()).length, 0);
+  await h.do('make');
+  assert.equal(h.see().step, 'made');
+  assert.equal((await h.orders())[0].amount, 40000);
+});
+
+test('「한 번 더 눌러 주세요」라고 막 말한 때에 두 번 누른 손은 받지 않는다. 읽고 나서 다시 누르면 만든다', async t => {
+  const { CANON } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs'), h = rig(t, { canon: CANON });
+  const { window, document } = createMiniWindow({ width: 1200, height: 800 }), body = document.createElement('div'), time = { now: 1000 }, sent = [];
+  Object.defineProperty(window, 'performance', { configurable: true, value: { now: () => time.now } });
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const view = createTodayAskView(body, m => { sent.push(m.do); return h.do(m.do, m.value); }, document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true });
+  const draw = () => view.render(h.see()), settle = async () => { await h.do('none'); draw(); };
+  await h.do('text', '딸기 케이크 1호 12월 28일 오후 3시에 하나 될까요?'); await h.do('read');
+  await h.do('fix'); h.fill({ price: '40000' }); draw();
+  time.now += 2000; view.go.click(); await settle();
+  assert.match(h.see().note, /한 번 더 눌러 주세요/);
+  time.now += 180; view.go.click(); await settle();
+  assert.deepEqual([sent, (await h.orders()).length, h.see().step], [['make'], 0, 'fill']);
+  time.now += 700; view.go.click(); await settle();
+  assert.deepEqual([sent, (await h.orders()).length, h.see().step], [['make', 'make'], 1, 'made']);
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
+test('읽어 둔 사이 가게의 가격이 바뀌었으면, 줄로만 서 있던 금액을 바로 고칠 수 있게 칸으로 연다', async t => {
+  const h = rig(t);
+  await h.do('text', ASKING); await h.do('read'); h.fill({ price: '48000' }); await h.do('make'); await h.learned();
+  h.ctl.open();
+  await h.do('text', ASKING); await h.do('read');
+  assert.deepEqual([h.see().facts.some(f => f[1] === '48,000원'), h.see().fields.some(f => f.key === 'price')], [true, false]);
+  const { saved } = (await h.s.studio('open')).model.daily.setup;
+  await h.s.studio('daily', { section: 'setup', input: { op: 'apply', approved: true, industry: saved.industry, prices: saved.prices.map(p => ({ ...p, price: 50000 })), bookings: saved.bookings, stock: saved.stock } });
+  await h.do('make');
+  assert.match(h.see().note, /가격표와 다른 금액입니다/);
+  assert.deepEqual([h.see().want, h.see().fields.filter(f => f.key === 'price').map(f => f.value)], ['price', ['48000']]);
+});
+
+test('복사가 막히면 보낼 글을 그대로 보여 직접 고를 수 있게 하고, 계정이 바뀌면 적던 글을 남기지 않는다', async t => {
+  const h = rig(t);
+  await h.do('text', ASKING); await h.do('read'); h.fill({ price: '48000' }); await h.do('make');
+  h.canCopy = false; await h.do('copy');
+  assert.ok(h.see().fail);
+  assert.match(h.see().draft.text, /https?:\/\//, '주소까지 든 글이 보인다');
+  assert.equal(h.see().say, '이 글을 골라서 복사해 줘!', '복사하지 못했는데 붙여 넣으라고 하지 않는다');
+  assert.deepEqual(h.acts(), ['sent!', 'copy', 'later'], '직접 복사해 보냈으면 보냈다고 적을 수 있다');
+  h.canCopy = true; await h.do('copy');
+  assert.deepEqual([h.see().say, h.see().fail], ['붙여 넣기만 하면 돼!', false]);
+  h.account = 'b2';
+  assert.deepEqual([h.see().step, h.see().text, h.ctl.due({})], ['paste', '', true]);
+  h.account = null;
+  assert.equal(h.see(), null);
+  assert.equal(h.ctl.handle('read'), false);
+});
+
+test('견적을 만드는 사이 계정이 바뀌어도, 넣어 봤다는 표시는 부탁한 계정에 남고 새 계정에는 처음처럼 권한다', async t => {
+  const h = rig(t, { change: { issue: async (v, h) => { const r = await h.s.studio('issue', v); h.account = 'b2'; h.see(); return r; } } });
+  await h.do('text', '이번 주 토요일 오후 3시에 레몬 케이크 2호 하나 될까요?');
+  await h.do('read');
+  h.fill({ item: '레몬 케이크 2호', price: '48,000' });
+  await h.do('make');
+  await new Promise(r => setTimeout(r, 60));
+  assert.deepEqual([JSON.parse(h.store.get(ASK_KEY + 'a1') || '{}').how, h.store.get(ASK_KEY + 'b2')], ['done', null]);
+  assert.deepEqual([h.see().step, h.see().text, h.ctl.due({}), h.made.length], ['paste', '', true, 0]);
+});
+
+test('답을 기다리는 동안에는 글과 칸이 바뀌지 않는다. 예시를 읽는 사이 글을 쳐도 예시 그대로다', async t => {
+  const h = rig(t, { change: { parse: async (v, h) => { if (h.typed) return null; h.typed = [h.ctl.handle('text', '진짜 문의')]; return null; }, preview: async (v, h) => { h.typed.push(h.ctl.handle('field:price', '1')); return null; } } });
+  await h.do('sample');
+  assert.deepEqual([h.typed, h.see().sample, h.see().step], [[false], true, 'fill']);
+  await h.do('make');
+  assert.deepEqual([h.typed, h.see().step, h.see().sample, h.cmds.includes('issue')], [[false, false], 'made', true, false]);
+});
+
+test('화면 글에는 가운뎃점과 줄표가 없다', async t => {
+  const h = rig(t), all = [];
+  const keep = () => { const x = h.see(); all.push(x.title, x.lead, x.hint, x.tip, x.note, x.say, x.total, x.draft?.text, x.draft?.label, ...x.links.map(l => l.label), ...x.acts.map(a => a.label), ...x.facts.flat(), ...x.fields.flatMap(f => [f.label, f.hint, f.unit])); };
+  keep(); await h.do('text', '토요일에 2개나 3개쯤 될까요?'); await h.do('read'); keep(); await h.do('make'); keep(); await h.do('fix'); keep();
+  await h.do('sample'); keep(); await h.do('make'); keep();
+  for (const s of all.filter(Boolean)) assert.doesNotMatch(s, /[·ㆍ・—–]/, s);
+});

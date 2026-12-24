@@ -181,6 +181,7 @@ test('지연 대안은 미저장, 거래 명세는 고객과 월 필터 적용, 
   const before=structuredClone(doc);
   const result=await daily('delay',{...first,minutes:90},'growth');
   assert.match(result.lines.join(),/전달 시각 겹침/);assert.ok(result.options.length);
+  assert.match(result.draft,/^안녕하세요\. 12월 26일 토요일 오[전후] \d+시(?: \d+분)?에 약속드린/);assert.doesNotMatch(result.draft,/\d{2}:\d{2}/,'손님께 보내는 글의 시각은 말하는 대로 적는다');
   assert.deepEqual(before,doc);
   ctx.tables.예약가능=[{날짜:initial.date,시작:'16:00',종료:'16:10',예약창:'공개'}];
   assert.deepEqual((await daily('delay',{...first,minutes:97},'growth')).options,['2026-12-26 16:00']);

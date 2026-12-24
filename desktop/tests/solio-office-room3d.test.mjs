@@ -47,7 +47,8 @@ test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 �
   // CI는 그림과 영상을 받지 않으므로 git이 아는 목록도 함께 본다
   const dir = fileURLToPath(new URL('../assets/office3d/', import.meta.url)), known = spawnSync('git', ['ls-files', '--', 'assets/office3d'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', windowsHide: true });
   const have = new Set([...(fs.existsSync(dir) ? fs.readdirSync(dir) : []), ...String(known.stdout || '').split(/\r?\n/).filter(Boolean).map(f => f.split('/').pop())]);
-  const need = new Set(['plate.webp', 'edge.webp', 'wall.webp']);
+  // 저녁은 방 전체 영상 한 벌이고, 선반의 물건은 낮과 저녁 그림이 따로다
+  const need = new Set(['plate.webp', 'edge.webp', 'wall.webp', 'eve.webm', 'eve_plate.webp', 'eve_edge.webp', 'eve_wall.webp', ...Object.keys(ROOM.shelf.keeps).flatMap(id => [`keep_${id}.webp`, `keep_${id}_eve.webp`])]);
   for (const c of CHARS) {
     need.add(`${c}_mask.webp`); need.add(`near_${c}.webp`); need.add(`card_${c}.webp`);
     for (const k of CLIPS) { need.add(`${c}_${k}.webm`); need.add(`${c}_${k}.webp`); }
@@ -322,6 +323,24 @@ test('스며드는 도중에 또 바뀌면 다 덮인 뒤에 이어서 바꾼다
   room.dispose();
 });
 
+test('앞의 영상은 화면에서 먼저 빼고 파일은 조금 뒤에 놓는다. 한순간에 놓으면 그려져 있던 한 장이 하얗게 칠해져 친구 둘레가 번쩍인다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { room, put, now, covered } = reel(), gone = [], watch = v => { const off = v.removeAttribute.bind(v); v.removeAttribute = k => { gone.push([v.dataset.clip, k]); off(k); }; return v; };
+  put({ money: { state: 'rest', n: 0 } }); room.run();
+  const before = watch(now('yuzu'));
+  put({ money: { state: 'done', n: 0 } });
+  const after = watch(now('yuzu'));
+  covered('yuzu');
+  assert.deepEqual([before.isConnected, before.paused, gone], [false, true, []], '화면에서는 빠졌고 파일은 아직 쥐고 있다');
+  t.mock.timers.tick(500);
+  assert.deepEqual(gone, [['sleep', 'src']]);
+  room.clear();   // 계정이 바뀌어 방을 비울 때도 놓는 것을 잊지 않는다
+  assert.equal(after.isConnected, false);
+  t.mock.timers.tick(500);
+  assert.deepEqual(gone, [['sleep', 'src'], ['idle', 'src']]);
+  room.dispose();
+});
+
 test('솔리오가 구르던 바퀴를 마치는 사이에 상태가 또 바뀌면 마지막 상태의 모습으로 선다', () => {
   const { room, put, now, covered } = reel(), at = state => put({ guard: { state, n: 0 } });
   at('work'); room.run();
@@ -347,11 +366,66 @@ test('3D 보기의 자세히 판은 오늘 목록에 올린 일이 업무 강도
 
 test('낮은 창에서는 제목이 한 줄로 서고, 뒷줄 친구의 머리는 어느 창에서나 제목 아래에 남는다', () => {
   // [창 너비, 방 높이]: 방 높이는 앱 창에서 위아래 줄을 뺀 값이다
-  for (const [w, h] of [[1536, 705], [1440, 589], [1366, 617], [1280, 529]]) assert.equal(lowRoom(w, h), true, `${w}x${h}`);
-  for (const [w, h] of [[1920, 922], [1440, 821], [1280, 689], [960, 569]]) assert.equal(lowRoom(w, h), false, `${w}x${h}`);
+  for (const [w, h] of [[1536, 705], [1440, 589], [1366, 617], [1280, 529], [960, 569]]) assert.equal(lowRoom(w, h), true, `${w}x${h}`);
+  for (const [w, h] of [[1920, 922], [1440, 821], [1280, 689]]) assert.equal(lowRoom(w, h), false, `${w}x${h}`);
   for (const [w, h] of [[1920, 922], [1536, 705], [1440, 589], [1366, 617], [1280, 529], [900, 369], [2560, 900]]) {
     const H = roomHeight(w, h);
     assert.ok(H >= h, `${w}x${h} 방이 자리를 채운다`);
     for (const c of CHARS) assert.ok(h - H + ROOM.friends[c].top[1] * H > 64, `${w}x${h} ${c}`);
   }
+});
+
+test('저녁의 방: 낮 영상은 다 어두워진 뒤에 멈추고, 사무실에서는 잠든 친구를 깨우지 않는다. 오늘 화면에서는 부르면 대답한다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const bare of [false, true]) {
+    const { window, document } = createMiniWindow({ width: 1440, height: 940 }), make = document.createElement.bind(document), picked = [];
+    document.createElement = tag => { const n = make(tag); if (tag === 'video') Object.assign(n, { readyState: 4, duration: 3, currentTime: 0, paused: true, play() { n.paused = false; return Promise.resolve(); }, pause() { n.paused = true; }, load() {} }); return n; };
+    const room = createOfficeRoom(document, { btn: () => document.createElement('button'), bare, onPick: b => picked.push(b), onTray: () => picked.push('tray') });
+    document.body.append(room.el);
+    for (const k of ['clientWidth', 'clientHeight']) Object.defineProperty(room.el, k, { value: 1000 });
+    const world = room.el.querySelector('.or-world');
+    world.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 1000 });
+    const mid = ([x0, y0, x1, y1]) => ({ clientX: (x0 + x1) * 500, clientY: (y0 + y1) * 500 });
+    const tap = box => world.dispatchEvent(Object.assign(new window.Event('click', { bubbles: true }), mid(box)));
+    const seat = ROOM.hit.find(([c]) => c === 'mongle')[1], draw = eve => room.render({ ...scene(), eve }, { flat: false });
+    const day = () => [...room.el.querySelectorAll('.or-who video')].some(v => !v.paused), night = () => room.el.querySelector('.or-eve video');
+    draw(false);
+    assert.equal(night(), null, '저녁이 오기 전에는 저녁 그림을 읽지 않는다');
+    assert.equal(room.hit(mid(seat)), 'guest');
+    draw(true);
+    assert.deepEqual([day(), night().paused], [true, false], '어두워지는 동안에는 둘 다 돈다');
+    t.mock.timers.tick(5000);
+    assert.equal(day(), false);
+    tap(seat); tap(ROOM.tray.hit);
+    assert.deepEqual(picked, bare ? ['guest'] : [], '저녁에는 쟁반도 누르지 않는다');
+    draw(false);
+    t.mock.timers.tick(5000);
+    assert.deepEqual([day(), night().paused], [true, true], '날이 밝으면 낮의 방이 다시 돈다');
+    room.dispose();
+  }
+});
+
+test('벽 선반의 물건은 그날을 글로 말하고, 누르면 그 물건을 연다. 모르는 물건은 세우지 않는다', () => {
+  const { window, document } = createMiniWindow({ width: 1440, height: 940 }), opened = [];
+  const room = createOfficeRoom(document, { btn: () => document.createElement('button'), bare: true, onKeep: k => opened.push(k) });
+  document.body.append(room.el);
+  const id = Object.keys(ROOM.shelf.keeps)[0], keep = { id, thing: '', when: '처음 보낸 견적', date: '12월 22일' };
+  room.render({ ...scene(), keeps: [keep, { ...keep, id: 'nope' }] }, { flat: false });
+  const all = [...room.el.querySelectorAll('.or-keep')];
+  assert.deepEqual(all.map(n => [n.dataset.keep, n.getAttribute('aria-label')]), [[id, '처음 보낸 견적, 12월 22일']]);
+  all[0].dispatchEvent(new window.Event('click', { bubbles: true }));
+  assert.deepEqual(opened, [id]);
+  room.render({ ...scene(), keeps: [keep], focus: true }, { flat: false });
+  assert.equal(all[0].tabIndex, -1, '친구에게 다가간 동안은 뒤의 선반에 초점이 가지 않는다');
+  room.render({ ...scene(), keeps: [keep] }, { flat: false });
+  assert.equal(all[0].tabIndex, 0);
+  room.render({ ...scene(), keeps: [] }, { flat: false });
+  assert.equal(room.el.querySelectorAll('.or-keep').length, 0, '되돌려 없어진 것은 선반에서도 내려간다');
+  room.dispose();
+  // 누를 곳이 없는 방(사무실)에서는 단추가 아니라 그날을 말하는 그림이다
+  const still = createOfficeRoom(document, { btn: () => document.createElement('button') });
+  document.body.append(still.el);
+  still.render({ ...scene(), keeps: [keep] }, { flat: false });
+  assert.deepEqual([...still.el.querySelectorAll('.or-keep')].map(n => [n.tagName, n.getAttribute('role'), n.getAttribute('aria-label')]), [['DIV', 'img', '처음 보낸 견적, 12월 22일']]);
+  still.dispose();
 });

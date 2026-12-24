@@ -3034,7 +3034,7 @@ test('오늘 목록: 답장 초안이 맨 앞 줄에 서고, 메일에 넣어 �
   assert.equal(tapList(h, 'row:' + rowOf(h, REPLY)), true);
   const d = () => todayOf(h).detail;
   assert.deepEqual([d().kind, d().head, d().draft.text, d().note], ['reply', REPLY, '견적을 보내 드립니다.', 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.']);
-  assert.deepEqual(d().acts.map(a => [a.label, a.go]), [['메일에 넣어 열기', true], ['초안 복사', false], ['보냈어요', false], ['AI 직원에서 보기', false]]);
+  assert.deepEqual(d().acts.map(a => [a.label, a.go]), [['메일에 넣어 열기', true], ['초안 복사', false], ['보냈어요', false], ['AI 직원에서 보기', false], ['오늘은 넘기기', false]]);
   // 「메일에 넣어 열기」: 본체에는 맡긴 일 번호만 간다. 본문이 다 들어갔으면 복사하지 않는다
   assert.equal(pressRow(h, REPLY, '메일에 넣어 열기'), true);
   await settle();
@@ -3062,6 +3062,37 @@ test('오늘 목록: 답장 초안이 맨 앞 줄에 서고, 메일에 넣어 �
   assert.deepEqual([listRows(h), todayOf(h).count, todo().flash, toastsOf(h).at(-1)], [[], 0, flash0 + 2, '「주간 보고 쓰기」 일을 다시 시작했습니다.']);
   assert.deepEqual(finOf(h), [['견적부', '한가람님께 견적 답장을 보냈습니다.'], ['견적부', '「주간 보고 쓰기」 일을 다시 시작했습니다.']]);
   assert.equal(h.face.handle('escape'), false, '오늘은 첫 화면이라 Esc로 접을 것이 없다');
+});
+
+for (const there of [true, false]) test(`오늘 목록: 써 둔 답장을 AI 직원에서 보는 사이 그 일이 없어지면 보냈다고 적지 않는다. 다시 시작한 일은 끝낸 일이다(${there ? '그 방에 있는 동안' : '돌아오며'} 안다)`, async t => {
+  let tasks = [todoDraft(), todoPaused()];
+  const { h, office, todo } = await todoHarness(t, () => tasks), flash0 = todo().flash, seen = () => h.view.last().room.deck, RESUME = '「주간 보고 쓰기」 다시 시작하기';
+  const cheers = () => [...new Set(h.view.scenes.map(x => x.room?.deck?.cheer?.title).filter(Boolean))];
+  const visit = async (title, next) => {
+    assert.equal(pressRow(h, title, 'AI 직원에서 보기'), true); await settle(24);
+    assert.equal(h.view.last().room.prog, 'office');
+    tasks = next;
+    if (there) { office.emit(); await settle(24); }
+    assert.equal(h.view.last().room.prog, 'office');
+    assert.equal(h.face.handle('room-go', 'oneclick'), true); await settle(24);
+  };
+  h.face.handle('today-list', { act: 'deck', do: 'skip' }); h.face.handle('today-list', { act: 'deck', do: 'start' }); await settle();
+  await visit('문의 1건에 답하기', [todoPaused()]);
+  assert.deepEqual([listRows(h).map(r => r.title), finOf(h), todo().flash, cheers()], [[RESUME], [], flash0, []]);
+  assert.deepEqual([seen().phase, seen().card.at, seen().card.total], ['card', 1, 1]);
+  await visit(RESUME, [todoPaused('queued')]);
+  assert.deepEqual([finOf(h), todo().flash, cheers()], [[['견적부', '「주간 보고 쓰기」 일을 다시 시작했습니다.']], flash0 + 1, [RESUME]]);
+  assert.deepEqual([seen().phase, seen().end.rows.map(r => r.text)], ['night', [RESUME]], '저녁에도 끝낸 일로 남는다');
+});
+
+for (const [name, next] of [['취소했으면', [todoPaused('interrupted')].map(x => ({ ...x, reason: 'CANCELLED' }))], ['지웠으면', []]]) test(`오늘 목록: 멈춘 일을 AI 직원에서 ${name} 다시 시작했다고 말하지 않는다`, async t => {
+  let tasks = [todoPaused()];
+  const { h, office, todo } = await todoHarness(t, () => tasks), flash0 = todo().flash;
+  h.face.handle('today-list', { act: 'deck', do: 'skip' }); h.face.handle('today-list', { act: 'deck', do: 'start' }); await settle();
+  assert.equal(pressRow(h, '「주간 보고 쓰기」 다시 시작하기', 'AI 직원에서 보기'), true); await settle(24);
+  tasks = next; office.emit(); await settle(24);
+  assert.equal(h.face.handle('room-go', 'oneclick'), true); await settle(24);
+  assert.deepEqual([listRows(h), finOf(h), todo().flash, h.view.last().room.deck.phase, h.view.scenes.some(x => x.room?.deck?.cheer)], [[], [], flash0, 'day', false]);
 });
 
 test('오늘 목록: 본문이 길거나 메일 프로그램이 열리지 않으면 초안을 복사해 두고 그렇게 말한다. 복사도 못 하면 실패로 말한다', async t => {
@@ -3186,6 +3217,7 @@ test('사업계획서: 회원이 펼침 위에서 AI 심사를 열면 펼침의 
   await settle(20);
   assert.ok(biz.reads() >= 1, '솔리오에 들어오면 사업계획서 판도 읽는다');
   let s = h.view.last();
+  assert.equal(s.focus, 'oneclick', '켜면 초점은 오늘의 문장이다. Enter가 구의 메뉴를 열지 않고 오늘의 일을 시작한다');
   assert.deepEqual([s.room.prog, s.room.todo.open, s.room.bizplan], ['oneclick', false, { open: false, account: ACCOUNT, focus: null }]);
   h.face.handle('open-switch');
   await settle();
@@ -3257,7 +3289,7 @@ test('오늘 목록: 계획서에서 사람이 정할 곳이 줄로 서고, 「A
   const RESUME = '「주간 보고 쓰기」 다시 시작하기', TEAM = '사업계획서 「팀 구성」 항목 보태기', GROW = '사업계획서 「성장 전략」 문장 근거 확인하기';
   assert.deepEqual(listRows(h).map(r => [r.title, r.line]), [[RESUME, '일이 멈춰 있습니다.'], [TEAM, '누가 무엇을 맡는지가 짧습니다.'], [GROW, '근거가 있으면 그대로 두고, 없으면 고쳐 주세요.']], '내 결정을 기다리는 맡긴 일이 먼저다');
   assert.equal(tapList(h, 'row:' + rowOf(h, TEAM)), true);
-  assert.deepEqual(todayOf(h).detail.acts.map(a => [a.label, a.go]), [['AI 심사에서 보기', true], ['채웠어요', false]]);
+  assert.deepEqual(todayOf(h).detail.acts.map(a => [a.label, a.go]), [['AI 심사에서 보기', true], ['채웠어요', false], ['오늘은 넘기기', false]]);
   assert.equal(pressRow(h, TEAM, 'AI 심사에서 보기'), true);
   await settle();
   let s = h.view.last();
@@ -3831,7 +3863,7 @@ test('오늘 목록: 오픈소스 조사관이 고른 것이 한 줄로 서고, 
   assert.deepEqual(keys(), ['queue:oss:ddev:read:r-oss1']);
   const TITLE = '쓸 만한 오픈소스 읽어 보기';
   assert.equal(tapList(h, 'row:' + rowOf(h, TITLE)), true);
-  assert.deepEqual([todayOf(h).detail.head, todayOf(h).detail.acts.map(a => [a.label, a.go])], [TITLE, [['오픈소스에서 보기', true], ['봤어요', false]]]);
+  assert.deepEqual([todayOf(h).detail.head, todayOf(h).detail.acts.map(a => [a.label, a.go])], [TITLE, [['오픈소스에서 보기', true], ['봤어요', false], ['오늘은 넘기기', false]]]);
   assert.equal(pressRow(h, TITLE, '오픈소스에서 보기'), true);
   await settle(30);
   const s = h.view.last();

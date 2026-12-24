@@ -43,6 +43,7 @@ test('고객 연결, 수정, 삭제가 고객용 링크와 후속 연락 문구�
   assert.equal(read().customers[0].count,1);
   assert.equal(makeLink(o),link);
   assert.doesNotMatch(read(now+day*2).rows[0].draft,/초콜릿|단골/);
+  assert.match(read(now+day*2).rows[0].draft,/확인하셨을까요\? 12월 \d+일 [월화수목금토일]요일 오[전후] \d+시(?: \d+분)? 일정으로 진행을/,'손님께 보내는 글의 날짜와 시각은 말하는 대로 적는다');
   edit('customer',{...c,edit:true,memo:'포장 없음'});
   assert.equal(read().customers[0].memo,'포장 없음');
   edit('forget',{code:c.code,approved:true});

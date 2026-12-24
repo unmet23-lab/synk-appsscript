@@ -17,6 +17,7 @@ import { mountSolioChief } from '../solio-chief-view.mjs';
 import { mountSolioShortform } from '../solio-shortform-view.mjs';
 import { createCommandPaletteView } from '../solio-oneclick-hub-view.mjs';
 import { createTodayListView } from '../solio-today-list-view.mjs';
+import { createTodayDeckView } from '../solio-today-deck-view.mjs';
 import { createCustomMenuView } from '../solio-custom-menu-view.mjs';
 import { mountSolioDesign } from '../solio-design-view.mjs';
 import { createShopView } from '../solio-shop-view.mjs';
@@ -180,7 +181,10 @@ export function installViewWindows(core) {
     const sc = shown && room?.today?.visible ? room.today : null;
     core.ocEl.hidden = !sc;
     if (sc) { if (stageEl.dataset.oneclick !== '1') stageEl.dataset.oneclick = '1'; } else if ('oneclick' in stageEl.dataset) delete stageEl.dataset.oneclick;
+    const deck = sc ? room.deck || null : null;
+    core.dkView.before(deck);
     core.ocView.render(sc);
+    core.dkView.render(deck, sc);
     // 점검이 실제로 끝난 한 번에 소리와 눈길로 답한다(2026-12-15, handleTodaySweepDone). 오늘을 떠났다 오면 다시 센다
     if (sc && listPhase === 'running' && sc.phase === 'idle') core.handleTodaySweepDone(sc.count);
     listPhase = sc ? sc.phase : '';
@@ -483,6 +487,8 @@ export function installViewWindows(core) {
     // 두 원클릭 콕핏(점검실 · 사무실)이 같은 자리를 쓴다. 주 단추는 누른 콕핏의 종류를 함께 보낸다(설계 0절 P1-2)
     // 2026-12-15부터 이 자리는 「오늘」 한 목록(solio-today-list-view.mjs)이다. 왼쪽 줄과 오른쪽 자세히이고, 누름은 모두 조정기(solio-today-list-ctl.mjs)로 간다
     core.ocView = createTodayListView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced() });
+    // 같은 판 위에 얹히는 한 장씩 보기(solio-today-deck-view.mjs). 목록 자리에는 3D 방이 서고, 자세히가 카드가 된다
+    core.dkView = createTodayDeckView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced() });
     /* 셋째 축 「커스텀」의 목록 한 장(solio-custom-menu-view.mjs). 커스텀 목록(prog custom)이 열린 동안만 선다 */
     core.cuEl = $('[data-room="solio-custom"]');
     core.cuView = createCustomMenuView(core.cuEl, p => { onAction('custom-menu', p); }, doc, { reduced: () => core.reduced() });

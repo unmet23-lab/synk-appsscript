@@ -37,8 +37,8 @@ module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, su
     let s = await settle(w, x => x.today && !!rowOf(x));
     const picked = !!rowOf(s) && await pressReachable(w, C('row:' + rowOf(s).id));
     s = await settle(w, x => x.detail?.h === TITLE);
-    check('todo-feat 1 the 오픈소스 result stands as a row on 오늘, and its detail says what to do with two buttons',
-      picked && s.today && s.prog === 'oneclick' && s.detail?.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*오픈소스에서 보기|봤어요' && !s.cut.length && !s.wide, { row: rowOf(s), detail: s.detail, cut: s.cut });
+    check('todo-feat 1 the 오픈소스 result stands as a row on 오늘, and its detail says what to do with two buttons and a way to leave it for tomorrow',
+      picked && s.today && s.prog === 'oneclick' && s.detail?.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*오픈소스에서 보기|봤어요|오늘은 넘기기' && !s.cut.length && !s.wide, { row: rowOf(s), detail: s.detail, cut: s.cut });
     // 줄이 서지 않는 부서 · 기능의 판은 읽지 않는다
     check('todo-feat 1b 오늘 reads only the boards whose rows can stand (개발부 오픈소스, 기획부 공모전)', (await featureReads(w)).every(c => c === 'office-feature-snapshot:oss:' + DEV || /^office-feature-snapshot:contests:/.test(c)) && (await featureReads(w)).some(c => c === 'office-feature-snapshot:oss:' + DEV), await featureReads(w));
     await sizeTo(w, 1440, 900);

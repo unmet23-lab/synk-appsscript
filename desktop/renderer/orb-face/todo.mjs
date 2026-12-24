@@ -3,7 +3,7 @@
 import { SOLIO_SEAT } from '../solio-places.mjs';
 import { safeKey, doneForQueue } from '../solio-today-list.mjs';
 import { collectTodoItems, collectSourceSay, COLLECT_TEXT } from '../solio-collect-model.mjs';
-import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay } from '../solio-queue.mjs';
+import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoMoved } from '../solio-queue.mjs';
 import { bizplanTodoItems } from '../office-bizplan-model.mjs';
 import { INBOX_KEY, inboxMemoRead, inboxFacts, inboxStep, inboxRead, inboxRows, inboxScene } from '../solio-inbox.mjs';
 import {
@@ -47,19 +47,23 @@ export function installTodo(core) {
     return writeStorage(storage, SOLIO_TODO_KEY + core.todo.memoAccount, JSON.stringify(core.todo.memo));
   }
   /* 오늘 목록에서 본체에 부탁했거나(다시 시작) 그 방으로 가서 끝내려던 일감(pressed)이 줄에서 빠졌다. 「오늘 솔리오가 끝낸 일」에 적는다(이 PC에, 계정마다)
-     같은 대상이 다른 상태로 남았으면 그 줄로 이어 보고, 판을 못 읽었거나 맡던 부서가 없어져 빠진 것은 끝낸 것이 아니다 */
-  function listSettle(queue, load) {
+     같은 대상이 다른 상태로 남았으면 그 줄로 이어 보고, 판을 못 읽었거나 맡던 부서가 없어졌거나 그 방에서 취소해 빠진 것은 끝낸 것이 아니다(moved).
+     써 둔 답장(quote)도 그렇다. 보냈다는 것은 사장님이 누른 「보냈어요」만 안다. 그 길은 pressed를 먼저 지우므로 여기 남아 있지 않다(listQueueDone) */
+  function listSettle({ queue, load, moved }) {
     for (const [key, p] of [...core.todo.pressed]) {
       if (queue.some(i => i.key === key)) continue;
       core.todo.pressed.delete(key);
       const same = queue.find(i => i.obj === p.obj);
       if (same) { core.todo.pressed.set(same.key, listPressed(same)); continue; }
-      if (load[p.src] !== 'ok' || core.featDeptGone(p.src, key)) continue;
+      if (load[p.src] !== 'ok' || core.featDeptGone(p.src, key) || key.startsWith('quote:') || !moved(p.obj)) continue;
       core.todo.flash += 1;
       if (!p.say) continue;
       core.todo.memo = { ...core.todo.memo, fin: [...(Array.isArray(core.todo.memo.fin) ? core.todo.memo.fin : []), { key, at: now(), where: p.where, say: p.say }] };
       todoSave();
-      if (core.prog === 'oneclick' && !core.aside && !core.todo.open) core.listCtl.ended('queue:' + safeKey(key), p.say);
+      const item = 'queue:' + safeKey(key);
+      // 그 방에 있는 동안 끝났으면 오늘로 돌아왔을 때 말한다
+      if (core.prog !== 'oneclick' || core.aside || core.todo.open) core.deckCtl.settled(item);
+      else if (core.listCtl.ended(item, p.say)) core.deckCtl.finished({ item });
     }
   }
   const listPressed = item => ({ src: item.src || '', obj: item.obj || item.key, where: item.where || '', say: item.done || '' });
@@ -103,7 +107,7 @@ export function installTodo(core) {
     }
     // 오늘 목록에서 끝낸 일감은 카드가 그때와 달라졌을 때(새 초안 따위) 다시 선다(한 목록 설계 3-4)
     const memo = todoMemo(state.accountKey);
-    return { ...solioQueue(items, t, { ...memo, done: doneForQueue(memo.done, core.listCtl.ledgerFor(state.accountKey), items) }), load };
+    return { ...solioQueue(items, t, { ...memo, done: doneForQueue(memo.done, core.listCtl.ledgerFor(state.accountKey), items) }), load, moved: obj => solioTodoMoved(obj, { subs: subsSnap, office: offSnap }) };
   }
   /* 마지막으로 센 줄의 열쇠와 자료를 읽은 상태. 알림함(inboxOf)이 카드가 서 있는 일을 가려내는 데 쓴다 */
   core.todoSeen = { keys: [], load: {} };
@@ -120,7 +124,7 @@ export function installTodo(core) {
     if (core.todo.account !== state.accountKey) { todoReset(); core.todo.account = state.accountKey; }
     const { queue, ai } = live;
     core.todoSeen = { keys: queue.map(i => i.key), load: live.load, live };
-    listSettle(queue, live.load);
+    listSettle(live);
     // 백업 일이 줄에 있거나 엔진이 돌면 백업 자료를 주기로 읽게 한다. 오늘 목록에서 그 줄의 단추를 누르고 끝을 기다리는 동안만 짧은 주기다
     const watchBackup = queue.some(i => i.src === 'backup') || ai.some(i => i.src === 'backup') ? (queue.some(i => i.src === 'backup' && listWaits(i.key)) ? 'busy' : 'idle') : null;
     // 일감 겹창은 「처음 안내」의 그릇이다(한 목록 설계 3-7). 남은 일은 오늘 목록에 서 있다
@@ -398,6 +402,7 @@ export function installTodo(core) {
   function openTodoCard(key) {
     const id = 'queue:' + safeKey(key), reply = String(key).startsWith('quote:');
     core.listCtl.select(reply ? 'queue:replies' : id, reply ? id : null);
+    core.deckCtl.pick(reply ? 'queue:replies' : id);
     return core.roomGo('oneclick');
   }
   /* openRow: 그 줄을 펼친 채 연다(콕핏 「최신 유지」에서 업데이트 줄, 2026-12-06) */
@@ -471,7 +476,8 @@ export function installTodo(core) {
     if (run.firstrun === 'plan-none') {
       const memo = frMemo(state.accountKey);
       if (memo) { core.fr.memo = { ...memo, plan: 'none' }; writeStorage(storage, FIRSTRUN_KEY + state.accountKey, JSON.stringify(core.fr.memo)); }
-      return { ok: true, gone: true, say: '계획서 없이 시작합니다. 나중에 내 가게의 AI 심사에서 넣을 수 있습니다.' };
+      core.todo.pressed.delete(key);
+      return { ok: true, gone: true, pass: true, say: '계획서 없이 시작합니다. 나중에 내 가게의 AI 심사에서 넣을 수 있습니다.' };
     }
     let call = null, startAsk = null;
     if (run.task) call = Promise.resolve().then(() => (readApi.office?.taskAction ? readApi.office.taskAction(run.task.id, run.task.kind) : { ok: false }));
@@ -513,6 +519,7 @@ export function installTodo(core) {
   /* 가게 업무 줄의 동작. 답의 새 판으로 목록을 다시 짓는다. 고르기 창에서 취소했으면 아무 일도 없었던 것이다 */
   const OPS_NOTE = Object.freeze({
     fail: '적지 못했습니다. 가게 업무를 열어 확인해 주세요.',
+    empty: '읽을 자료가 없는 폴더입니다. 「새 폴더 만들기」를 누르면 바로 적을 수 있는 양식을 만들어 드립니다.',
     stale: '그사이 자료가 바뀌어 다시 읽었습니다. 확인하고 다시 눌러 주세요.',
     open: '가게 업무를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
     estimate: '견적 비서를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
@@ -548,6 +555,7 @@ export function installTodo(core) {
     });
   }
   function opsListAct(o, still) {
+    if (o.work) return core.workListAct(o, still);
     if (o.money) return moneyListAct(o.money, still);
     if (o.panel) return core.openWork(o.open || { tab: 'data', id: 'card:' + o.id }) ? { ok: true } : { ok: false, note: OPS_NOTE.open };
     if (o.estimate) {
@@ -574,7 +582,9 @@ export function installTodo(core) {
       }
       if (res?.code === 'CANCELLED') return { stale: true };
       if (res?.code === 'STALE') { core.requestOpsSnapshot(true); return { ok: false, note: OPS_NOTE.stale }; }
-      return { ok: false, note: OPS_NOTE.fail };
+      // 까닭은 본체가 안다. 가게 업무 방처럼 그 글을 그대로 보이고, 빈 폴더를 골랐을 때만 이 줄의 단추로 다음 일을 일러 준다
+      const why = typeof res?.message === 'string' ? res.message.trim() : '';
+      return { ok: false, note: o.connect && res?.code === 'EMPTY' ? OPS_NOTE.empty : why || OPS_NOTE.fail };
     });
   }
   /* 오늘 목록 공고 줄의 「원문 열기」(한 목록 설계 3-3 ④). 번호 둘만 보내고, 본체가 기록의 주소를 출처 목록의 도메인인지 본 뒤 기본 브라우저로 연다(notice-link.cjs).

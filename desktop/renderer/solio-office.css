@@ -264,67 +264,90 @@
 #portal-entry .room-more .of[data-view="room"]:not([data-flat]) .of-top{top:30px;--of-mute:rgba(255,255,255,.88);--of-dim:rgba(255,255,255,.8);--of-soft:#fff;--of-line:rgba(255,255,255,.4);--of-hov:rgba(255,255,255,.12);--of-lv:rgba(255,255,255,.82);--of-lv-hov:#fff;--of-track:rgba(22,16,10,.44);--of-track-sh:none}
 #portal-entry .room-more .of[data-view="room"]:not([data-flat]) .of-top :is(.of-seg,.of-dev){pointer-events:auto}
 #portal-entry .room-more .of[data-view="room"]:not([data-flat]) .of-top button:focus-visible{outline-color:#fff}
-#portal-entry .room-more .of[data-view="room"]:not([data-flat]) .of-head{top:73px;font-size:clamp(25px,2.3vw,36px);font-weight:400}
+#portal-entry .room-more .of[data-view="room"]:not([data-flat]) .of-head{top:73px;font-size:clamp(25px,2.15vw,36px);font-weight:400}
 #portal-entry .room-more .of[data-view="room"][data-low]:not([data-flat]) .of-head{top:30px;margin-left:var(--of-line-x,300px);overflow:hidden;font-size:22px;line-height:34px;letter-spacing:-.04em;white-space:nowrap;text-overflow:ellipsis}
 #portal-entry .room-more .of[data-low] .or-shade{height:150px}
 #portal-entry .room-more .of[data-near]:not([data-flat]) :is(.of-top,.of-head){opacity:0;visibility:hidden;transition:opacity .2s var(--of-ease),visibility 0s .2s}
-#portal-entry .room-more .or-stage{position:absolute;inset:0;overflow:hidden;background:#a89c8d;color:#0b0b0b}
-#portal-entry .room-more .or-shade{position:absolute;inset:0 0 auto;height:230px;pointer-events:none;background:linear-gradient(180deg,rgba(24,17,10,.74) 0,rgba(24,17,10,.55) 26%,rgba(24,17,10,.34) 52%,rgba(24,17,10,.12) 78%,transparent);transition:opacity .4s var(--of-ease)}
-#portal-entry .room-more .or-stage.close .or-shade{opacity:0}
-#portal-entry .room-more .or-stage[hidden]{display:none}
-#portal-entry .room-more .or-world{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .62s var(--of-ease);background:var(--or-plate,none) 0 0/100% 100%}
-#portal-entry .room-more .or-world.can{cursor:pointer}
+#portal-entry :is(.room-more,.room-list) .or-stage{position:absolute;inset:0;overflow:hidden;background:#a89c8d;color:#0b0b0b}
+#portal-entry :is(.room-more,.room-list) .or-shade{position:absolute;inset:0 0 auto;height:230px;pointer-events:none;background:linear-gradient(180deg,rgba(24,17,10,.74) 0,rgba(24,17,10,.55) 26%,rgba(24,17,10,.34) 52%,rgba(24,17,10,.12) 78%,transparent);transition:opacity .4s var(--of-ease)}
+#portal-entry :is(.room-more,.room-list) .or-stage.close .or-shade{opacity:0}
+#portal-entry :is(.room-more,.room-list) .or-stage[hidden]{display:none}
+#portal-entry :is(.room-more,.room-list) .or-world{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .62s var(--of-ease);background:var(--or-plate,none) 0 0/100% 100%}
+#portal-entry :is(.room-more,.room-list) .or-world.can{cursor:pointer}
 /* 아주 넓은 창에서는 방 오른쪽 벽과 바닥이 그대로 이어진다 */
-#portal-entry .room-more .or-world::after{content:'';position:absolute;left:calc(100% - 1px);top:0;width:100%;height:100%;background:var(--or-edge,none) 0 0/25% 100% no-repeat,var(--or-wall,none) 100% 0/75.1% 100% no-repeat}
-#portal-entry .room-more :is(.or-who,.or-tray-pic){position:absolute;overflow:hidden;pointer-events:none}
-#portal-entry .room-more .or-who{-webkit-mask:var(--or-mask,none) 0 0/100% 100% no-repeat;mask:var(--or-mask,none) 0 0/100% 100% no-repeat}
-#portal-entry .room-more .or-who video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;transition:opacity .3s linear}
-#portal-entry .room-more .or-who video.in{opacity:0;transition:none}
-#portal-entry .room-more .or-tray-pic img{position:absolute;inset:0;display:block;width:100%;height:100%}
-#portal-entry .room-more .or-fly{z-index:3;position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 10px 9px rgba(60,44,28,.28));will-change:transform}
-#portal-entry .room-more .or-ov{position:absolute;inset:0;pointer-events:none}
+#portal-entry :is(.room-more,.room-list) .or-world::after{content:'';position:absolute;left:calc(100% - 1px);top:0;width:100%;height:100%;background:var(--or-edge,none) 0 0/25% 100% no-repeat,var(--or-wall,none) 100% 0/75.1% 100% no-repeat}
+#portal-entry :is(.room-more,.room-list) :is(.or-who,.or-tray-pic){position:absolute;overflow:hidden;pointer-events:none}
+#portal-entry :is(.room-more,.room-list) .or-who{-webkit-mask:var(--or-mask,none) 0 0/100% 100% no-repeat;mask:var(--or-mask,none) 0 0/100% 100% no-repeat}
+#portal-entry :is(.room-more,.room-list) .or-who video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;transition:opacity .3s linear}
+#portal-entry :is(.room-more,.room-list) .or-who video.in{opacity:0;transition:none}
+#portal-entry :is(.room-more,.room-list) .or-tray-pic img{position:absolute;inset:0;display:block;width:100%;height:100%}
+#portal-entry :is(.room-more,.room-list) .or-fly{z-index:3;position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 10px 9px rgba(60,44,28,.28));will-change:transform}
+#portal-entry :is(.room-more,.room-list) .or-ov{position:absolute;inset:0;pointer-events:none}
 /* 다가가면 그 친구와 같은 깊이만 또렷하고 앞뒤는 초점이 흐려진다. 흐릴 자리는 깊이로 만든 그림이 정한다 */
-#portal-entry .room-more .or-dof{position:absolute;inset:0 -25% 0 0;z-index:1;pointer-events:none;opacity:0;visibility:hidden;-webkit-backdrop-filter:blur(5.2px);backdrop-filter:blur(5.2px);-webkit-mask:var(--or-far,none) 0 0/100% 100% no-repeat;mask:var(--or-far,none) 0 0/100% 100% no-repeat;transition:opacity .2s var(--of-ease),visibility 0s .2s}
-#portal-entry .room-more .or-world[data-lift="bito"] :is(.or-who[data-c="bito"],.or-tray-pic),#portal-entry .room-more .or-world[data-lift="solio"] .or-who[data-c="solio"]{z-index:2}
-#portal-entry .room-more .or-dof.on{opacity:1;visibility:visible;transition:opacity .45s var(--of-ease) .4s}
-#portal-entry .room-more .or-stage.still :is(.or-world,.or-seat,.or-tray,.or-bubble,.or-dof){transition-duration:0s;transition-delay:0s}
+#portal-entry :is(.room-more,.room-list) .or-dof{position:absolute;inset:0 -25% 0 0;z-index:1;pointer-events:none;opacity:0;visibility:hidden;-webkit-backdrop-filter:blur(5.2px);backdrop-filter:blur(5.2px);-webkit-mask:var(--or-far,none) 0 0/100% 100% no-repeat;mask:var(--or-far,none) 0 0/100% 100% no-repeat;transition:opacity .2s var(--of-ease),visibility 0s .2s}
+#portal-entry :is(.room-more,.room-list) .or-world[data-lift="bito"] :is(.or-who[data-c="bito"],.or-tray-pic),#portal-entry :is(.room-more,.room-list) .or-world[data-lift="solio"] .or-who[data-c="solio"]{z-index:2}
+#portal-entry :is(.room-more,.room-list) .or-dof.on{opacity:1;visibility:visible;transition:opacity .45s var(--of-ease) .4s}
+#portal-entry :is(.room-more,.room-list) .or-stage.still :is(.or-world,.or-seat,.or-tray,.or-bubble,.or-dof,.or-note,.or-eve,.or-keep img){transition-duration:0s;transition-delay:0s}
 /* 이름표: 제 친구 바로 아래 바닥에 적힌 두 줄. 위는 이름과 봇, 아래는 지금 상태다. 검은 판은 고른 봇 하나에만 쓴다 */
-#portal-entry .room-more .or-seat{--or-halo:0 0 2px rgba(232,225,215,.95),0 0 8px rgba(232,225,215,.95),0 0 14px rgba(232,225,215,.7);position:absolute;left:0;top:0;display:flex;flex-direction:column;transition:transform .62s var(--of-ease),opacity .25s}
-#portal-entry .room-more .of .or-plate{pointer-events:auto;display:grid;justify-items:center;gap:1px;padding:5px 12px 6px;border-radius:11px;color:#0b0b0b;line-height:1.35;white-space:nowrap;text-align:center;text-shadow:var(--or-halo);transition:background-color .15s,color .15s}
-#portal-entry .room-more .of .or-plate:hover,#portal-entry .room-more .of .or-seat.near .or-plate:only-child{background:rgba(255,255,255,.62)}
-#portal-entry .room-more .of .or-plate.sel,#portal-entry .room-more .of .or-seat.near .or-plate.sel:only-child{background:#0b0b0b;color:#fff;text-shadow:none}
-#portal-entry .room-more .of :is(.or-plate,.or-tray,.or-far):focus-visible{outline:2px solid #0b0b0b;outline-offset:2px}
-#portal-entry .room-more .or-plate .t1{font-size:calc(17px*var(--k,1));font-weight:800;letter-spacing:-.03em}
-#portal-entry .room-more .or-plate .t1 small{font-size:max(12px,calc(13.5px*var(--k,1)));font-weight:600;letter-spacing:-.02em;color:#2a2622}
-#portal-entry .room-more .or-plate .nk+small{margin-left:6px}
-#portal-entry .room-more .or-plate .t2{display:flex;align-items:center;gap:6px;font-size:max(12px,calc(13.5px*var(--k,1)));font-weight:650;letter-spacing:-.01em;color:#1f1b18}
-#portal-entry .room-more .or-plate.sel :is(.t1 small,.t2){color:#cfcfcf}
+#portal-entry :is(.room-more,.room-list) .or-seat{--or-halo:0 0 2px rgba(232,225,215,.95),0 0 8px rgba(232,225,215,.95),0 0 14px rgba(232,225,215,.7);position:absolute;left:0;top:0;display:flex;flex-direction:column;transition:transform .62s var(--of-ease),opacity .25s}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-plate{pointer-events:auto;display:grid;justify-items:center;gap:1px;padding:5px 12px 6px;border-radius:11px;color:#0b0b0b;line-height:1.35;white-space:nowrap;text-align:center;text-shadow:var(--or-halo);transition:background-color .15s,color .15s}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-plate:hover,#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-seat.near .or-plate:only-child{background:rgba(255,255,255,.62)}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-plate.sel,#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-seat.near .or-plate.sel:only-child{background:#0b0b0b;color:#fff;text-shadow:none}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) :is(.or-plate,.or-tray,.or-far):focus-visible{outline:2px solid #0b0b0b;outline-offset:2px}
+#portal-entry :is(.room-more,.room-list) .or-plate .t1{font-size:calc(17px*var(--k,1));font-weight:800;letter-spacing:-.03em}
+#portal-entry :is(.room-more,.room-list) .or-plate .t1 small{font-size:max(12px,calc(13.5px*var(--k,1)));font-weight:600;letter-spacing:-.02em;color:#2a2622}
+#portal-entry :is(.room-more,.room-list) .or-plate .nk+small{margin-left:6px}
+#portal-entry :is(.room-more,.room-list) .or-plate .t2{display:flex;align-items:center;gap:6px;font-size:max(12px,calc(13.5px*var(--k,1)));font-weight:650;letter-spacing:-.01em;color:#1f1b18}
+#portal-entry :is(.room-more,.room-list) .or-plate.sel :is(.t1 small,.t2){color:#cfcfcf}
 /* 방이 작으면 이름표는 이름과 상태 점만 남긴다 */
-#portal-entry .room-more .tight .or-plate{grid-template-columns:auto auto;align-items:center;gap:7px}
-#portal-entry .room-more .tight .or-plate small{display:none}
-#portal-entry .room-more .tight .or-plate .t2{gap:0;font-size:0}
-#portal-entry .room-more .or-st{flex:none;width:7px;height:7px;border-radius:50%;background:#8d867d}
-#portal-entry .room-more .or-st.work{background:#0b0b0b;animation:or-breathe 2.4s ease-in-out infinite}
-#portal-entry .room-more .or-st:is(.check,.miss){background:#c27a00}
-#portal-entry .room-more .or-st.done{background:#2f9e44}
-#portal-entry .room-more .or-plate.sel .or-st.work{background:#fff}
-#portal-entry .room-more .or-plate.sel .or-st:is(.check,.miss){background:#d29922}
+#portal-entry :is(.room-more,.room-list) .tight .or-plate{grid-template-columns:auto auto;align-items:center;gap:7px}
+#portal-entry :is(.room-more,.room-list) .tight .or-plate small{display:none}
+#portal-entry :is(.room-more,.room-list) .tight .or-plate .t2{gap:0;font-size:0}
+#portal-entry :is(.room-more,.room-list) .or-st{flex:none;width:7px;height:7px;border-radius:50%;background:#8d867d}
+#portal-entry :is(.room-more,.room-list) .or-st.work{background:#0b0b0b;animation:or-breathe 2.4s ease-in-out infinite}
+#portal-entry :is(.room-more,.room-list) .or-st:is(.check,.miss){background:#c27a00}
+#portal-entry :is(.room-more,.room-list) .or-st.done{background:#2f9e44}
+#portal-entry :is(.room-more,.room-list) .or-plate.sel .or-st.work{background:#fff}
+#portal-entry :is(.room-more,.room-list) .or-plate.sel .or-st:is(.check,.miss){background:#d29922}
 @keyframes or-breathe{50%{opacity:.35}}
 /* 쟁반의 이름표는 봇이 아니라 오늘 목록으로 가는 문이라 흰 판에 화살표를 단다 */
-#portal-entry .room-more .of .or-tray{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:7px;height:max(25px,calc(30px*var(--k,1)));padding:0 10px;border-radius:9px;background:#fff;color:#0b0b0b;box-shadow:0 1px 1px rgba(70,52,34,.18),0 6px 16px rgba(70,52,34,.2);font-size:calc(14.5px*var(--k,1));font-weight:800;letter-spacing:-.03em;white-space:nowrap;transition:transform .62s var(--of-ease),opacity .25s,background-color .15s}
-#portal-entry .room-more .of .or-tray:hover{background:#efebe5}
-#portal-entry .room-more .or-tray .of-nm{font-size:calc(17px*var(--k,1));font-weight:800}
-#portal-entry .room-more .of .or-far{position:absolute;left:16px;top:16px;pointer-events:auto;display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 10px;border-radius:10px;background:#fff;color:#0b0b0b;box-shadow:0 1px 1px rgba(70,52,34,.18),0 6px 16px rgba(70,52,34,.2);font-size:14px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;transition:background-color .15s}
-#portal-entry .room-more .of .or-far[hidden]{display:none}
-#portal-entry .room-more .of .or-far:hover{background:#efebe5}
-#portal-entry .room-more .of :is(.or-seat,.or-tray).dim{opacity:0;pointer-events:none}
-#portal-entry .room-more .of .or-seat.dim .or-plate{pointer-events:none}
-#portal-entry .room-more .or-bubble{position:absolute;left:0;top:0;width:max-content;max-width:calc(322px*var(--k,1));padding:11px 16px 12px;border-radius:17px;background:#fff;font-size:calc(14px*var(--k,1));font-weight:600;line-height:1.45;letter-spacing:-.025em;text-align:center;text-wrap:balance;box-shadow:0 2px 3px rgba(70,52,34,.12),0 14px 32px rgba(70,52,34,.26);
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-tray{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:7px;height:max(25px,calc(30px*var(--k,1)));padding:0 10px;border-radius:9px;background:#fff;color:#0b0b0b;box-shadow:0 1px 1px rgba(70,52,34,.18),0 6px 16px rgba(70,52,34,.2);font-size:calc(14.5px*var(--k,1));font-weight:800;letter-spacing:-.03em;white-space:nowrap;transition:transform .62s var(--of-ease),opacity .25s,background-color .15s}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-tray:hover{background:#efebe5}
+#portal-entry :is(.room-more,.room-list) .or-tray .of-nm{font-size:calc(17px*var(--k,1));font-weight:800}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-far{position:absolute;left:16px;top:16px;pointer-events:auto;display:flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 10px;border-radius:10px;background:#fff;color:#0b0b0b;box-shadow:0 1px 1px rgba(70,52,34,.18),0 6px 16px rgba(70,52,34,.2);font-size:14px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;transition:background-color .15s}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-far[hidden]{display:none}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-far:hover{background:#efebe5}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) :is(.or-seat,.or-tray).dim{opacity:0;pointer-events:none}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-seat.dim .or-plate{pointer-events:none}
+#portal-entry :is(.room-more,.room-list) .or-bubble{position:absolute;left:0;top:0;width:max-content;max-width:calc(322px*var(--k,1));padding:11px 16px 12px;border-radius:17px;background:#fff;font-size:calc(14px*var(--k,1));font-weight:600;line-height:1.45;letter-spacing:-.025em;text-align:center;text-wrap:balance;box-shadow:0 2px 3px rgba(70,52,34,.12),0 14px 32px rgba(70,52,34,.26);
   opacity:0;visibility:hidden;transform:translate(-50%,-100%) translateY(6px) scale(.96);transform-origin:50% 100%;transition:opacity .2s var(--of-ease),transform .32s var(--of-ease),translate .62s var(--of-ease),visibility 0s .2s}
-#portal-entry .room-more .or-bubble::after{content:'';position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:12px;height:12px;border-radius:2px;background:#fff;transform:translateX(-50%) rotate(45deg)}
-#portal-entry .room-more .or-bubble.side{transform-origin:100% 50%}
-#portal-entry .room-more .or-bubble.side::after{left:auto;right:-5px;bottom:50%;transform:translateY(50%) rotate(45deg)}
-#portal-entry .room-more .or-bubble.on{opacity:1;visibility:visible;transform:translate(-50%,-100%);transition-delay:0s}
+#portal-entry :is(.room-more,.room-list) .or-bubble::after{content:'';position:absolute;left:calc(50% + var(--tail,0px));bottom:-5px;width:12px;height:12px;border-radius:2px;background:#fff;transform:translateX(-50%) rotate(45deg)}
+#portal-entry :is(.room-more,.room-list) .or-bubble.side{transform-origin:100% 50%}
+#portal-entry :is(.room-more,.room-list) .or-bubble.side::after{left:auto;right:-5px;bottom:50%;transform:translateY(50%) rotate(45deg)}
+#portal-entry :is(.room-more,.room-list) .or-bubble.on{opacity:1;visibility:visible;transform:translate(-50%,-100%);transition-delay:0s}
+/* 벽 선반의 물건: 사장님이 실제로 해낸 일마다 하나. 새로 놓인 물건은 위에서 살짝 내려앉고, 누르면 가까이 가서 그날이 언제였는지 본다 */
+#portal-entry :is(.room-more,.room-list) .or-keeps{position:absolute;inset:0;pointer-events:none}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-keep{position:absolute;display:block;margin:0;padding:0;border:0;border-radius:6px;background:none;pointer-events:auto;cursor:pointer}
+#portal-entry :is(.room-more,.room-list) .or-keep img{position:absolute;inset:0;display:block;width:100%;height:100%;transition:transform .25s var(--of-ease),opacity 1.6s ease}
+#portal-entry :is(.room-more,.room-list) .or-keep:hover img{transform:translateY(-4%)}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-keep:focus-visible{outline:2px solid #0b0b0b;outline-offset:2px}
+#portal-entry :is(.room-more,.room-list) .or-stage.close:not(.keep) .or-keep{pointer-events:none}
+#portal-entry :is(.room-more,.room-list) .or-keep.new img{animation:or-land .7s var(--of-ease) .5s both}
+@keyframes or-land{0%{opacity:0;transform:translateY(-42%)}58%{opacity:1;transform:none}76%{transform:translateY(-5%)}100%{transform:none}}
+#portal-entry :is(.room-more,.room-list) .or-note{position:absolute;left:0;top:0;display:grid;gap:1px;padding:10px 18px 12px;border-radius:12px;background:#fff;box-shadow:0 2px 3px rgba(70,52,34,.12),0 14px 32px rgba(70,52,34,.26);text-align:center;white-space:nowrap;opacity:0;visibility:hidden;transform:translate(-50%,8px);transition:opacity .16s var(--of-ease),transform .16s var(--of-ease),visibility 0s .16s}
+#portal-entry :is(.room-more,.room-list) .or-note.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition:opacity .28s var(--of-ease) .46s,transform .4s var(--of-ease) .46s,visibility 0s .46s}
+#portal-entry :is(.room-more,.room-list) .or-note b{font-size:16px;font-weight:700;letter-spacing:-.03em}
+#portal-entry :is(.room-more,.room-list) .or-note span{font-family:var(--of-num);font-size:13px;font-weight:600;color:#6b6b6b}
+/* 저녁: 해가 진 방과 잠든 여섯이 낮의 방 위로 스며든다. 때는 solio-office-room3d.mjs의 EVE_MS와 같다 */
+#portal-entry :is(.room-more,.room-list) .or-eve{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;visibility:hidden;transition:opacity 1.6s ease,visibility 0s 1.6s}
+#portal-entry :is(.room-more,.room-list) .or-eve video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill}
+#portal-entry :is(.room-more,.room-list) .or-eve::after{content:'';position:absolute;left:calc(100% - 1px);top:0;width:100%;height:100%;background:var(--or-edge,none) 0 0/25% 100% no-repeat,var(--or-wall,none) 100% 0/75.1% 100% no-repeat}
+#portal-entry :is(.room-more,.room-list) .or-stage.eve .or-eve{opacity:1;visibility:visible;transition:opacity 1.6s ease,visibility 0s}
+/* 저녁에는 낮의 물건을 비우고 누르는 자리만 위에 남긴다. 초점 선은 어두운 벽에서도 보이게 희다 */
+#portal-entry :is(.room-more,.room-list) .or-stage.eve .or-world>.or-keeps{z-index:4}
+#portal-entry :is(.room-more,.room-list) .or-stage.eve .or-world>.or-keeps img{opacity:0}
+#portal-entry :is(.room-more,.room-list) :is(.of,.tl) .or-stage.eve .or-keep:focus-visible{outline-color:#fff}
+#portal-entry :is(.room-more,.room-list) .or-stage.eve :is(.or-seat,.or-tray){opacity:0;visibility:hidden;pointer-events:none}
 /* 칸이 좁으면 방 전체를 위에 작게 두고, 아래 봇 여섯 줄이 이름표를 대신한다 */
 #portal-entry .room-more .of[data-flat] .of-list{display:block;overflow-y:auto;padding-bottom:32px}
 #portal-entry .room-more .of[data-flat] .of-list[hidden]{display:none}

@@ -237,7 +237,7 @@ test('a first-time member: the guide opens from 오늘; 이대로 시작 remembe
   const memo = JSON.parse(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT));
   assert.deepEqual([memo.v, memo.plan, memo.team, memo.backup], [1, 'skip', null, null]);
   assert.deepEqual([h.rows().map(r => [r.id, r.title]), h.list().detail.id], [[[PLAN_ROW, '사업계획서 심사받기']], PLAN_ROW], '넘긴 계획서가 오늘의 처음 할 일로 서고 골라져 있다');
-  assert.deepEqual(h.list().detail.acts.map(a => [a.label, a.go]), [['사업계획서 넣기', true], ['계획서가 없어요', false]]);
+  assert.deepEqual(h.list().detail.acts.map(a => [a.label, a.go]), [['사업계획서 넣기', true], ['계획서가 없어요', false], ['오늘은 넘기기', false]]);
   assert.ok(h.todo().flash > flash, '구가 한 번 웃는다');
   // 「계획서가 없어요」: 다시 세우지 않고, 넣은 것으로 세지 않는다
   const from = h.view.scenes.length;
@@ -359,7 +359,7 @@ test('a first-time member who drops a plan and presses 이대로 시작 while it
     await settle();
     if (take === 'ok') {
       assert.deepEqual(h.rows().map(r => [r.id, r.title, r.line]), [[ASK_ROW, '사업계획서 심사 시작하기', '「plan.docx」 파일을 받았습니다.']], '받은 계획서를 다시 넣으라고 하지 않는다');
-      assert.deepEqual(h.list().detail.acts.map(a => [a.label, a.go]), [['AI 심사 열기', true]]);
+      assert.deepEqual(h.list().detail.acts.map(a => [a.label, a.go]), [['AI 심사 열기', true], ['오늘은 넘기기', false]]);
       // 심사가 도는 동안에는 할 일이 아니다
       h.biz.set({ ...bizEmpty(), busy: { at: Date.now(), stage: 'read', plan: { name: 'plan.docx' } } });
       await settle(30);

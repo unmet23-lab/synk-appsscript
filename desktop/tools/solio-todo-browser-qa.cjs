@@ -74,7 +74,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     const p2 = await choose(REPLY);
     s = await see(x => x.detail?.h === REPLY);
     check('todo 2 the reply says who it goes to and what is attached before anything is pressed, with 메일에 넣어 열기 as the one yellow button',
-      p2 && s.detail?.note === 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.' && s.detail.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*메일에 넣어 열기|초안 복사|보냈어요|AI 직원에서 보기' && s.yellow.length === 1, s.detail);
+      p2 && s.detail?.note === 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.' && s.detail.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*메일에 넣어 열기|초안 복사|보냈어요|AI 직원에서 보기|오늘은 넘기기' && s.yellow.length === 1, s.detail);
     // 3. 메일에 넣어 열기: 본체에는 맡긴 일 번호만 간다. 잠깐 뒤 노란 단추가 저절로 「보냈어요」로 옮겨 간다(다시 누르지 않아도)
     const p3 = await pushBtn('메일에 넣어 열기');
     s = await see(x => btnOf(x, '보냈어요')?.go === true, 40, 80);
@@ -122,7 +122,7 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     check('todo 8 what a person has to settle in the plan stands as rows named as things to do', titles(s).join('|') === [GROW, TEAM, WHY].join('|') && s.count === 3, { rows: s.rows });
     const p8 = await choose(GROW);
     s = await see(x => x.detail?.h === GROW);
-    check('todo 8b its detail offers AI 심사에서 보기 first and 채웠어요 to finish it', p8 && s.detail?.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*AI 심사에서 보기|채웠어요', s.detail);
+    check('todo 8b its detail offers AI 심사에서 보기 first and 채웠어요 to finish it', p8 && s.detail?.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*AI 심사에서 보기|채웠어요|오늘은 넘기기', s.detail);
     await capture(w, 'bizplan-row-1440');
     // 9. 줄에서 연 AI 심사 방은 그 문장을 밝혀 보인다. 판 2부터 작은 탭 대신 머리 아래 「‹ 내 가게 | AI 심사」 줄 아래에 선다
     const p9 = await pushBtn('AI 심사에서 보기');

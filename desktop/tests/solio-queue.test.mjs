@@ -2,7 +2,7 @@
 // 공개 저장소라 이름과 메일은 지어낸 것만 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solioQueue, solioQueueTier, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, quoteAddress, QUEUE_TIER, QUEUE_LATER_MS, QUEUE_FAILED_MS, BACKUP_UPDATE_KEY } from '../renderer/solio-queue.mjs';
+import { solioQueue, solioQueueTier, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoMoved, quoteAddress, QUEUE_TIER, QUEUE_LATER_MS, QUEUE_FAILED_MS, BACKUP_UPDATE_KEY } from '../renderer/solio-queue.mjs';
 import { solioBackupView } from '../renderer/solio-backup-model.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 
@@ -142,6 +142,17 @@ test('office tasks: mailbox choice and search review wait on me and go to the of
   assert.equal(by('task:c3:failed').tier, QUEUE_TIER.rest);
   assert.equal(by('task:c1:choose').tier, QUEUE_TIER.waitingOnMe);
   assert.deepEqual(by('task:c6:terminal').acts.map(a => a.id), ['go'], '터미널을 열 수 없으면 사무실로 간다');
+});
+
+test('줄에서 빠진 맡긴 일과 계정은 정말 다음으로 넘어갔을 때만 끝낸 것이다. 취소했거나 지웠거나 실패한 채면 아니다', () => {
+  const task = (status, more = {}) => ({ office: { tasking: { tasks: [{ id: 'q1', provider: 'claude', status, reason: '', ...more }] } } }), moved = data => solioTodoMoved('task:q1', data);
+  for (const s of ['queued', 'running', 'terminal', 'completed']) assert.equal(moved(task(s)), true, s);
+  for (const [s, reason] of [['interrupted', 'CANCELLED'], ['interrupted', 'RESTART'], ['failed', 'LIMIT'], ['paused', '']]) assert.equal(moved(task(s, { reason })), false, s + reason);
+  assert.equal(moved(task('interrupted', { provider: 'codex', viaTerminal: true, reason: 'MEMBER_RESULT' })), true, '붙여 넣어 보관한 답');
+  for (const data of [{}, { office: null }, { office: { tasking: { tasks: [] } } }, { office: { tasking: { tasks: [null, { id: 'q2', status: 'running' }] } } }]) assert.equal(moved(data), false, '지운 일');
+  const acct = state => solioTodoMoved('acct:claude', { subs: { rows: state ? [{ id: 'claude', state }] : [] } });
+  assert.deepEqual(['ok', 'needs-login', 'elsewhere', ''].map(acct), [true, false, false, false]);
+  assert.deepEqual(['backup', 'staff:s1', 'bizplan:r1:k'].map(o => solioTodoMoved(o)), [true, true, true]);
 });
 
 test('office sessions with hook news: an approval question waits on me, a finished turn is seen in place, a working session is AI work', () => {

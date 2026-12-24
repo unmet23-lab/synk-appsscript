@@ -80,7 +80,7 @@ module.exports = async function checkSolioMoney({ open, boot, until, wait, captu
     await press(w, C('row:' + due.id));
     const d0 = await look(w);
     check('money the balance detail shows the amount, the due date and a note to send that never carries our own number', d0.detail?.h === due.title && JSON.stringify(d0.detail.table) === JSON.stringify(['받을 돈', '입금 기한', '맡은 곳']) && /^안녕하세요, 달빛 공방입니다\. 남은 잔금 300,000원/.test(d0.detail.draft) && !/돌잔치-접시/.test(d0.detail.draft)
-      && JSON.stringify(d0.detail.btns.map(b => b.text)) === JSON.stringify(['안내문 복사', '보냈어요', '받았어요', '매출 관리에서 자세히']), d0.detail);
+      && JSON.stringify(d0.detail.btns.map(b => b.text)) === JSON.stringify(['안내문 복사', '보냈어요', '받았어요', '매출 관리에서 자세히', '오늘은 넘기기']), d0.detail);
     await shots(w, 'due', due.id);
     const rp = await press(w, C(btn(d0, '받았어요')));
     const d1 = await poll(() => look(w), v => !rowOf(v, 'due'), { timeout: 5000 });
@@ -94,7 +94,7 @@ module.exports = async function checkSolioMoney({ open, boot, until, wait, captu
     await press(w, C('row:' + rc.id));
     const r0 = await look(w);
     check('money a receipt is shown one at a time with what comes next', JSON.stringify(r0.detail?.values) === JSON.stringify(['Notion', '12월 3일', '13,500원']) && r0.detail.boxes.includes('다음에 나올 영수증')
-      && JSON.stringify(r0.detail.btns.map(b => b.text)) === JSON.stringify(['가게 일이에요', '개인 결제예요', '이곳은 늘 가게 일이에요', '매출 관리에서 자세히']), r0.detail);
+      && JSON.stringify(r0.detail.btns.map(b => b.text)) === JSON.stringify(['가게 일이에요', '개인 결제예요', '이곳은 늘 가게 일이에요', '매출 관리에서 자세히', '오늘은 넘기기']), r0.detail);
     await shots(w, 'receipt', rc.id);
     // 다음 장이 나오는 그 순간 같은 자리를 한 번 더 누른다(잇달아 누른 손). 아직 보지 못한 영수증은 갈리지 않아야 한다
     await w.js(`(()=>{window.__rush=0;const at=setInterval(()=>{const p=document.querySelector(${JSON.stringify(ROOT + ' .tl-detail')});if(!p||!p.textContent.includes('영수증 3건'))return;clearInterval(at);const b=[...p.querySelectorAll('button')].find(x=>x.textContent.trim()==='개인 결제예요');if(b){window.__rush=1;b.click();}},5);return true;})()`);
@@ -185,7 +185,7 @@ module.exports = async function checkSolioMoney({ open, boot, until, wait, captu
     const q = await enter(), q0 = await idle(q.w), dq = rowOf(q0, 'due');
     await press(q.w, C('row:' + dq.id));
     const q1 = await look(q.w);
-    check('money a balance with a doubled payment asks to check first and offers no note to send', dq.title === '돌잔치-접시 잔금 확인하기' && !q1.detail.draft && JSON.stringify(q1.detail.btns.map(b => b.text)) === JSON.stringify(['매출 관리에서 자세히']) && q1.yellow.length === 1, { row: dq, detail: q1.detail });
+    check('money a balance with a doubled payment asks to check first and offers no note to send', dq.title === '돌잔치-접시 잔금 확인하기' && !q1.detail.draft && JSON.stringify(q1.detail.btns.map(b => b.text)) === JSON.stringify(['매출 관리에서 자세히', '오늘은 넘기기']) && q1.yellow.length === 1, { row: dq, detail: q1.detail });
     await capture(q.w, 'money-doubt-1440');
     q.w.win.destroy();
     await call('folder');

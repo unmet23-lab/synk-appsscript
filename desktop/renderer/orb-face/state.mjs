@@ -234,10 +234,10 @@ export function installState(core) {
     /* 오늘 한 목록(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md). 고른 줄, 장부, 폼, 알림은 조정기(solio-today-list-ctl.mjs)가 쥐고,
        원천별 동작은 여기서 지금 있는 길로 잇는다. 새 기능은 이 표에 칸을 더하지 않고 목록 모듈의 원천에서 줄을 낸다(6-1) */
     core.listCtl = createTodayListCtl({
-      now, setTimer, clearTimer, render: () => core.render(), account: () => core.extraAccount(),
+      now, setTimer, clearTimer, render: () => core.render(), account: () => core.extraAccount(), toastMs: () => core.deckCtl.toastMs(),
       store: { get: key => readStorage(storage, key), set: (key, value) => writeStorage(storage, key, value) },
       run: {
-        queue: (key, id, still) => core.queueAct(key, id, still), queueDone: (key, on) => core.listQueueDone(key, on), finished: () => { core.todo.flash += 1; },
+        queue: (key, id, still) => core.queueAct(key, id, still), queueDone: (key, on) => core.listQueueDone(key, on), finished: rec => { core.todo.flash += 1; core.deckCtl.finished(rec); }, passed: () => core.deckCtl.passed(), undone: rec => core.deckCtl.undone(rec),
         fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still),
         bot: (p, still) => core.botAct(p, still),
         canonSave: (p, still) => core.canonSaveAct(p, still), firstrun: () => core.firstrunShow(), sweep: () => core.runTodaySweep(),

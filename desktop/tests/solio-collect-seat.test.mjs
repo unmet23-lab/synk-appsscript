@@ -182,7 +182,7 @@ test('오늘 목록: 솔리오 자리의 새 결과는 한 줄로 서고 「모�
   assert.deepEqual(rowsOf(h).filter(x => x.id.startsWith('queue:')).map(x => [x.id, x.title, x.line]), [[id, '쓸 만한 오픈소스 읽어 보기', '우리 일에 쓸 만한 것을 솔리오가 하나 모았습니다.']], '솔리오 자리의 실패한 업무는 줄로 서지 않는다');
   assert.ok(!h.room().todo.ai, '솔리오 자리의 도는 업무는 AI 직원이 일하는 중으로 세지 않는다');
   assert.equal(tap(h, 'row:' + id), true);
-  assert.deepEqual(h.room().today.detail.acts.map(a => [a.id, a.label]), [[id + ':open', '모은 자료에서 보기'], [id + ':done', '봤어요']]);
+  assert.deepEqual(h.room().today.detail.acts.map(a => [a.id, a.label]), [[id + ':open', '모은 자료에서 보기'], [id + ':done', '봤어요'], ['queue:oss:solio:read:r-oss:skip', '오늘은 넘기기']]);
   assert.equal(tap(h, `act:${id}:open`), true);
   await settle(10);
   assert.equal(h.room().prog, 'design-canon');

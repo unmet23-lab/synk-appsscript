@@ -97,12 +97,18 @@ function modify(ctx,data,v){
   check(v.op==='apply'&&v.approved===true&&industries.includes(v.industry),'업종과 등록할 내용을 확인하세요.');
   const next={industry:v.industry};
   for(const k of Object.keys(read)){
-    check(Array.isArray(v[k])&&v[k].length<=(k==='prices'?80:120),'단가는 80개, 예약과 재고는 각각 120개까지 등록하세요.');
+    const most=k==='prices'?80:120,fits='단가는 80개, 예약과 재고는 각각 120개까지 등록하세요.';
+    check(Array.isArray(v[k])&&v[k].length<=most*2,fits);
     next[k]=v[k].map(read[k]);
+    // 첫 견적에서 채워 둔 품목을 같은 값으로 다시 적었으면 하나로 본다
+    if(k==='prices')next[k]=next[k].filter((r,i,all)=>all.findIndex(p=>key(p.item)===key(r.item)&&p.price===r.price)===i);
+    check(next[k].length<=most,fits);
     check(new Set(next[k].map(r=>identity(k,r))).size===next[k].length,'품목, 예약번호 또는 재료가 중복됩니다.');
   }
   const base=ctx.dailyBase||ctx.canon;
   const prices=catalog({canon:base});
+  // 사업계획서에 같은 값으로 적힌 품목은 그쪽 하나만 둔다
+  next.prices=next.prices.filter(p=>!prices.some(r=>key(r.item)===key(p.item)&&r.price===p.price));
   check(prices.length+next.prices.length<=80,'기존 품목과 합쳐 80개 이내로 등록하세요.');
   check(!next.prices.some(p=>prices.some(r=>key(r.item)===key(p.item))),'사업계획서에 등록된 품목은 제외하세요.');
   const ids=new Set([...data.orders.map(o=>o.id),...Object.entries(ctx.state).filter(([k])=>k.startsWith('order_')).map(([,o])=>o?.ref)]
@@ -138,7 +144,7 @@ function view(ctx,data){
   }
   if(stock.length&&saved.stock.length)notices.push('현재고는 연결한 재고표가 우선입니다.');
   const known=catalog({canon:base});
-  if(saved.prices.some(r=>known.some(p=>key(p.item)===key(r.item))))notices.push('중복 품목은 사업계획서 단가가 우선입니다. 중복을 해제하세요.');
+  if(saved.prices.some(r=>known.some(p=>key(p.item)===key(r.item)&&p.price!==r.price)))notices.push('중복 품목은 사업계획서 단가가 우선입니다. 중복을 해제하세요.');
   return {industries,saved,candidates,notices,known,stock,active:!!data.daily.setup};
 }
 module.exports={schemas,guide,modify,enrich,view,parse};

@@ -301,3 +301,18 @@ test('여러 품목에 같은 재료가 들면 준비할 재료를 한 번에 �
   s.ctx.tables.원가=[{메뉴:'촬영',재료:'버터',사용수량:'0.2',단위:'kg'},{메뉴:'편집',재료:'버터',사용수량:'0.3',단위:'kg'}];
   assert.deepEqual(service.view(s.ctx,s.doc,now).daily.growth.jobs[0].materials,['버터 0.8 kg'],'같은 단위로 적었으면 적은 대로 말한다');
 });
+
+test('조건을 바꿔 확정해도 처음 해낸 날은 그대로이고, 되돌리면 따로 챙겨 둔 것도 함께 걷힌다',async()=>{
+  const s=desk(),firsts=()=>service.brief(s.ctx,s.doc,now).marks.firsts,both={quote:today,paid:today};
+  await s.run('issue',input);
+  await s.act('sent');
+  {const {id,version}=s.row();await s.run('accept',{id,version,manual:true,approved:true});}
+  await s.act('payment',{paid:300000,due:''});
+  assert.deepEqual(firsts(),both);
+  await s.change({price:1200000});
+  assert.equal(s.data().daily.firsts,undefined,'답을 받기 전에는 앞 주문이 그대로라 챙길 것이 없다');
+  await s.agree();
+  assert.deepEqual(firsts(),both,'견적을 보낸 날이 앞 주문의 기록과 함께 사라지지 않는다');
+  await s.undo();
+  assert.deepEqual([s.data().daily.firsts,firsts()],[undefined,both]);
+});

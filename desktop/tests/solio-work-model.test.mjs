@@ -194,7 +194,7 @@ test('품목과 비용을 더한 견적은 본체와 한 원도 다르지 않게
   const w = work([], { model: { catalog: [{ item: '쿠키', price: 3000 }, { item: '마카롱', price: 2500 }, { item: '배송비', price: 1 }] } });
   assert.deepEqual(M.offList(w, v({ extras: [line('마카롱', 2500, 1), line('배송비', 4000, 1, true)] })), [{ at: 'price', item: '쿠키', price: 3333, listed: 3000 }], '비용은 가격표와 견주지 않는다');
   assert.equal(M.quoteText(orders.preview(ctx, store, M.quoteInput(v({ extras: [line('마카롱', 2500, 2), line('배송비', 4000, 1, true)], rush: true, rate: '10', terms: '예약금 5,000원' }), null)).order, 'https://synk.im/x'),
-    '2026년 12월 26일 토요일 14:00에 준비하는 조건으로 모두 35,164원입니다.\n쿠키 7개 23,331원\n마카롱 2개 5,000원\n배송비 4,000원\n급행료 10% 2,833원\n예약금 5,000원\n조건을 확인하시고 아래 주소에서 답해 주세요.\nhttps://synk.im/x');
+    '2026년 12월 26일 토요일 오후 2시에 준비하는 조건으로 모두 35,164원입니다.\n쿠키 7개 23,331원\n마카롱 2개 5,000원\n배송비 4,000원\n급행료 10% 2,833원\n예약금 5,000원\n조건을 확인하시고 아래 주소에서 답해 주세요.\nhttps://synk.im/x');
 });
 test('바꾸는 조건은 달라진 것만 앞뒤로 보이고, 품목이 여럿이면 줄마다 견준다', () => {
   const o = over => ({ item: '쿠키', count: 5, price: 3000, amount: 15000, date: '2026-12-24', time: '14:00', terms: '', rate: 0, ...over }), box = o({ amount: 24000, lines: [{ item: '쿠키', count: 5, price: 3000 }, { item: '마카롱', count: 2, price: 2500 }, { item: '배송비', count: 1, price: 4000, fee: true }] });

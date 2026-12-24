@@ -375,6 +375,9 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   const root = document.createElement('div');
   root.id = 'portal-entry';
   document.body.append(root);
+  // 오늘은 한 장씩 보기가 처음이다(2026-12-23). 이 시험이 보는 것은 목록과 자세히라, 앞서 목록을 고른 계정으로 연다
+  window.localStorage = memoryStorage();
+  window.localStorage.setItem('synk.solio.today.look.' + ACCOUNT, 'list');
   const face = mountOrbFace(root, {
     initialState: { status: 'restoring' },
     onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
@@ -402,7 +405,7 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   assert.deepEqual(tabState(), [['oneclick', '오늘', 'page'], ['more', '사무실', null], ['setup', '내 가게', null]]);
   assert.equal(btn('sweep').textContent.trim(), '지금 점검하기', '백업이 준비되지 않은 계정은 점검만 약속한다(GPT 검수 GB8 · GC1)');
   assert.ok(shown(btn('row:setup:firstrun')), '처음 들어온 계정의 첫 줄은 처음 안내다');
-  assert.deepEqual([...td.querySelectorAll('button')].filter(x => x.classList.contains('go')).map(x => x.dataset.c), ['act:setup:firstrun:start'], '노란 단추는 하나다');
+  assert.deepEqual([...td.querySelectorAll('button')].filter(x => x.classList.contains('go') && shown(x)).map(x => x.dataset.c), ['act:setup:firstrun:start'], '노란 단추는 하나다');
   for (const x of td.querySelectorAll('button')) assert.ok(!/[·—]|Claude Code|점검실|디자인실|커스텀|사무실 원클릭|내 AI 세팅/.test(x.textContent + (x.getAttribute('aria-label') || '')), x.textContent);
   const subnav = root.querySelector('[data-office-subnav]');
   assert.ok(!shown(subnav), '오늘에는 머리 아래 줄이 없다');

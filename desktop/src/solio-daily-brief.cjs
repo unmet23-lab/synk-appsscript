@@ -13,25 +13,33 @@ function money(o){
 // 지금 받을 돈. 나눠 받기로 한 주문은 오늘까지 받을 회차의 이름과 금액으로 말한다
 const owed=o=>o.claim?.amount??o.amount-o.paid;
 const part=o=>o.claim&&o.claim.label!=='남은 금액'?o.claim.label:'';
+// 오늘 카드에서 바로 끝낼 수 있게 그 주문을 함께 싣는다(2026-12-23). 무엇을 누를 수 있는지는 화면이 가게 업무 방과 같은 규칙으로 정한다.
+// 견적 비서와 가져온 예약은 여기서 적지 않으므로 누를 것이 없다(can이 비었다)
+const FIELDS=['id','version','item','count','kinds','date','time','amount','paid','due','payments','claim','step','money','can','done','left','parts','delivered','confirmed','sentAt','mail','draft'];
+// 카드에 따라 더 싣는 것은 남은 돈을 여쭐 글(note)과, 견적 글에 드는 조건(terms, rush, rate, lines, tier)뿐이다
+const LINE=['item','price','count','fee'],only=(o,keys)=>Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
+const jobOf=(o,more)=>o.can?{...only(o,FIELDS),...more}:{id:o.id,item:o.item,date:o.date,time:o.time,amount:o.amount,step:o.step,can:[],out:true};
 const table=(rows,what)=>[...rows.slice(0,LIST_MAX).map(o=>o.item+'  '+what(o)),
   ...(rows.length>LIST_MAX?['그 밖에  '+(rows.length-LIST_MAX)+'건']:[])];
-function brief({ledger,finance,routine,growth}){
+function brief({ledger,finance,routine,growth,orders:quotes=[]}){
   const today=ledger.today,stamp=today.replaceAll('-',''),cards=[];
   const own=step=>ledger.rows.filter(o=>o.step===step);
   const add=(name,kind,title,line,rows,label,open,on=stamp,more={})=>cards.push({id:'day-'+name+'-'+on,kind,title,
     detail:[line,...rows].join('\n'),label,open,...more});
-  const orders=(name,kind,rows,one,many,line,what)=>{
+  // more를 주면 그 자리에서 끝낼 수 있는 일이다
+  const orders=(name,kind,rows,one,many,line,what,more=null)=>{
     if(!rows.length)return;
     rows.sort(byTime);
-    add(name,kind,rows.length===1?one(rows[0]):many(rows.length),line(rows),table(rows,what),'주문 보기',{tab:'orders',id:rows[0].id},stamp,{ids:rows.map(o=>o.id)});
+    add(name,kind,rows.length===1?one(rows[0]):many(rows.length),line(rows),table(rows,what),'주문 보기',{tab:'orders',id:rows[0].id},stamp,
+      {ids:rows.map(o=>o.id),...(more?{jobs:rows.map(o=>jobOf(o,more(o)))}:{})});
   };
   const when=o=>o.date+' '+o.time;
   orders('hand','delivery',[...own('late'),...own('today'),...ledger.external.filter(o=>o.source==='가져온 예약'&&o.step==='today')],
-    o=>o.item+(o.date<today?' 건넸는지 적기':' 오늘 건네기'),n=>'오늘 건넬 주문 '+n+'건 챙기기',
+    o=>o.item+(o.date<today?' 건넸는지 적기':' 오늘 건네기'),n=>'건넬 주문 '+n+'건 챙기기',
     rows=>{
       const past=rows.filter(o=>o.date<today).length,first=rows.find(o=>o.date===today);
       return [first?'오늘 '+first.time+'에 '+(rows.length-past>1?'첫 주문을':'주문을')+' 건넵니다.':'',past?'날짜가 지난 '+past+'건은 건넸는지 적어 주세요.':''].filter(Boolean).join(' ');
-    },o=>(o.date<today?o.date+' ':'')+o.time+', '+money(o));
+    },o=>(o.date<today?o.date+' ':'')+o.time+', '+money(o),()=>({}));
   // 확정한 뒤 바꾸는 중인 조건(amend)은 메일로 답이 왔으면 「답 보기」에, 아니면 「조건 바꾸기」에 함께 선다
   const told=own('amend').filter(o=>o.shared),open=own('amend').filter(o=>!o.shared),asks=o=>o.step==='change'||o.amend.change;
   orders('change','lead',[...own('change'),...open],o=>o.item+(asks(o)?' 조건 바꿔 답하기':' 바꾼 조건 정하기'),
@@ -48,11 +56,14 @@ function brief({ledger,finance,routine,growth}){
     n=>'받을 돈 '+n+'건 확인하기',rows=>{
       const known=rows.filter(due);
       return known.length?'지금 받을 돈이 '+won(known.reduce((n,o)=>n+owed(o),0))+' 있습니다.':'받은 돈을 아직 적지 않은 주문입니다.';
-    },o=>(o.delivered?'건넨 주문, ':'')+(due(o)&&part(o)?part(o)+' '+won(owed(o)):money(o)));
+    },o=>(o.delivered?'건넨 주문, ':'')+(due(o)&&part(o)?part(o)+' '+won(owed(o)):money(o)),o=>({note:growth.jobs?.find(j=>j.id===o.id)?.draft||''}));
   orders('quiet','lead',own('quiet'),o=>o.item+' 견적 다시 연락하기',n=>'답이 없는 견적 '+n+'건 다시 연락하기',
-    rows=>'보낸 지 이틀이 지나도록 답이 없습니다. 견적 '+(rows.length>1?'합계 ':'금액은 ')+won(rows.reduce((n,o)=>n+o.amount,0))+(rows.length>1?'입니다.':'입니다.'),when);
+    rows=>'보낸 지 이틀이 지나도록 답이 없습니다. 견적 '+(rows.length>1?'합계 ':'금액은 ')+won(rows.reduce((n,o)=>n+o.amount,0))+(rows.length>1?'입니다.':'입니다.'),when,()=>({}));
   orders('send','lead',own('unsent'),o=>o.item+' 견적 보내기',n=>'아직 안 보낸 견적 '+n+'건 보내기',
-    ()=>'만들어 두고 아직 손님께 보내지 않은 견적입니다.',when);
+    ()=>'만들어 두고 아직 손님께 보내지 않은 견적입니다.',when,o=>{
+      const q=quotes.find(x=>x.id===o.id)||{};
+      return {terms:q.terms||'',rush:!!q.rush,rate:q.rate||0,...(q.lines?.length?{lines:q.lines.map(l=>only(l,LINE))}:{}),...(q.tier?{tier:only(q.tier,['min','sale'])}:{})};
+    });
   const {shortage,overdue}=finance;
   if(shortage)add('cash','balance','모자라는 돈 미리 확인하기',shortage.date+'에 '+won(-shortage.balance)+'이 모자랄 수 있습니다.',
     overdue?['처리했는지 적을 지난 일정  '+overdue+'건']:[],'돈 보기',{tab:'money',id:'cash'});
@@ -61,7 +72,8 @@ function brief({ledger,finance,routine,growth}){
   if(jobs.length)add('job','work',jobs.length===1?jobs[0].title.slice(0,40)+' 끝내기':'오늘 할 일 '+jobs.length+'가지 끝내기',
     jobs.length===1?'단계 '+jobs[0].steps.length+'개 가운데 '+jobs[0].checked.length+'개를 마쳤습니다.':'정해 둔 날이 된 일입니다.',
     jobs.length===1?[]:[...jobs.slice(0,LIST_MAX).map(r=>r.title+'  '+r.steps.length+'개 가운데 '+r.checked.length+'개 마침'),
-      ...(jobs.length>LIST_MAX?['그 밖에  '+(jobs.length-LIST_MAX)+'가지']:[])],'할 일 보기',{tab:'routine',id:jobs[0].id});
+      ...(jobs.length>LIST_MAX?['그 밖에  '+(jobs.length-LIST_MAX)+'가지']:[])],'할 일 보기',{tab:'routine',id:jobs[0].id},stamp,
+    {jobs:jobs.map(r=>({id:r.id,next:r.next,title:r.title,steps:r.steps,checked:r.checked,every:r.every}))});
   // 손님께 먼저 연락하는 일은 급하지 않다. 번호에 그 주의 월요일을 넣어, 넘기면 그 주에는 다시 서지 않는다
   const call=growth.people.filter(p=>p.call),at=Date.parse(today),monday=new Date(at-(new Date(at).getUTCDay()+6)%7*86400000).toISOString().slice(0,10);
   if(call.length)add('people','lead',call.length===1?call[0].code+' 손님께 연락하기':'연락해 볼 손님 '+call.length+'명 챙기기',

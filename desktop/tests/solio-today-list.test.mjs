@@ -622,7 +622,7 @@ test('문의 묶음: 일감의 답장 초안과 견적 비서 문의가 한 줄�
   assert.ok(!allRows(s).some(r => r.id === 'queue:quote:a1' || r.id === 'ops:inbox-l1'), '묶인 문의는 따로 서지 않는다');
   const other = buildTodayModel(world({ ui: { sel: 'queue:replies', ask: 'ops:inbox-l1' } }));
   assert.equal(other.scene.detail.cur, 'ops:inbox-l1');
-  assert.deepEqual(other.scene.detail.acts.map(a => a.id), ['ops:inbox-l1:copy', 'ops:inbox-l1:estimate', 'ops:inbox-l1:sent']);
+  assert.deepEqual(other.scene.detail.acts.map(a => a.id), ['ops:inbox-l1:copy', 'ops:inbox-l1:estimate', 'ops:inbox-l1:sent', 'ops:inbox-l1:skip']);
   const sent = other.resolve('act:ops:inbox-l1:sent');
   assert.deepEqual(sent, { slot: 'act', item: 'queue:replies', owner: 'ops:inbox-l1', fp: sent.fp, act: sent.act, step: 'press' });
   // resolve가 준 지문으로 장부에 적으면 그 문의만 묶음에서 빠진다(조정기가 끝냄을 적는 길, 3-4)
@@ -788,6 +788,45 @@ test('처음 할 일 넘기기와 되돌리기: 넘긴 지문이 같으면 숨�
   assert.equal(changed.bands.setup.rows.length, 1);
 });
 
+test('직접 하실 일과 처음 할 일에는 모두 넘기는 단추가 하나 있다. 원천이 낸 넘기기는 그대로 쓰고, 이번 주의 줄에는 더하지 않는다', () => {
+  const agenda = { id: 'm1', title: '거래처 미팅', detail: '오후에 만납니다.', at: NOW + 36e5 };
+  const full = { key: 'quote:a2', say: '박서준님 견적 답장', then: '간식 문의', tier: 1, acts: ['mail', 'copy', 'mark', 'go'].map((kind, i) => ({ id: 'a' + i, label: '단추 ' + i, kind, run: {} })) };
+  const all = world({ queue: { ...QUEUE, agenda, queue: [...QUEUE.queue, full] } }), at = (sel, ask) => buildTodayModel({ ...all, ui: { sel, ask, week: true } });
+  const base = at().scene, passes = s => s.detail.acts.filter(a => a.kind === 'skip').map(a => [a.id, a.label]);
+  for (const r of [...base.bands.setup.rows, ...base.bands.now.rows]) assert.equal(passes(at(r.id).scene).length, 1, r.id);
+  assert.deepEqual(base.bands.setup.rows.map(r => passes(at(r.id).scene)[0][1]), base.bands.setup.rows.map(() => '나중에 하기'));
+  assert.deepEqual(passes(at('queue:agenda-m1').scene), [['queue:agenda-m1:skip', '오늘은 넘기기']]);
+  // 원천이 낸 동작 넷은 그대로 두고 맨 끝에 선다. 노란 단추도 그대로다
+  const four = at('queue:replies', 'queue:quote:a2').scene.detail.acts;
+  assert.deepEqual(four.map(a => [a.label, a.go]), [['단추 0', true], ['단추 1', false], ['단추 2', false], ['단추 3', false], ['오늘은 넘기기', false]]);
+  assert.ok(base.bands.week.rows.every(r => !at(r.id).scene.detail.acts.some(a => a.label === '오늘은 넘기기')));
+});
+
+test('할 일을 오늘은 모두 넘겼으면 괜찮은 것 판의 일감 줄도 미뤄 두었다고 말한다. 확인하지 못한 것으로 세지 않는다', () => {
+  const day = more => ({ check: { checkup: checkup(row('pc', 'ok')), office: office(row('todo', 'warn')) }, queue: { queue: [QUEUE.queue[1]], later: [] }, sched: SCHED, now: NOW, ...more });
+  const m = buildTodayModel(day({})), id = m.scene.bands.now.rows[0].id, press = buildTodayModel(day({ ui: { sel: id } })).resolve(`act:${id}:skip`);
+  const todo = x => x.scene.detail.groups.flatMap(g => g.rows).find(r => r.key === 'todo'), fine = ledger => buildTodayModel(day({ ledger, ui: { sel: 'fine' } }));
+  assert.deepEqual([todo(fine(null)).state, m.scene.fine.unsure], ['listed', 0]);
+  const passed = fine(ledgerMark(null, press.owner, press.fp, 'today', NOW));
+  assert.deepEqual([passed.scene.bands.now.rows.length, todo(passed).state, todo(passed).say, passed.scene.fine.unsure], [0, 'listed', '미뤄 두었습니다', 0]);
+  assert.ok(Object.values(passed.tally.bots).every(b => b.miss === 0), JSON.stringify(passed.tally.bots));
+});
+
+test('오늘은 넘긴 줄은 그날에만, 글이 그대로일 때만 숨는다. 점검 줄이면 괜찮은 것 판이 미뤄 두었다고 말한다', () => {
+  const day = more => world({ queue: { queue: [QUEUE.queue[0]] }, ...more }), m = buildTodayModel(day({ ui: { sel: 'check:backup' } })), press = m.resolve('act:check:backup:skip');
+  assert.deepEqual([press.act.run, press.act.undo, m.tally.off], [{ ledger: 'today' }, true, 0]);
+  const ledger = ledgerMark(null, press.owner, press.fp, 'today', NOW), later = (more = {}) => buildTodayModel(day({ ledger, ui: { sel: 'fine' }, ...more })), has = x => allRows(x.scene).some(r => r.id === 'check:backup');
+  const hid = later();
+  assert.deepEqual([has(hid), hid.tally.off, hid.tally.total.now], [false, 1, m.tally.total.now - 1]);
+  assert.deepEqual(hid.scene.detail.groups.flatMap(g => g.rows).filter(r => r.key === 'backup').map(r => [r.state, r.say]), [['listed', '미뤄 두었습니다']]);
+  assert.deepEqual([has(later({ now: NOW + 864e5 })), later({ now: NOW + 864e5 }).tally.off], [true, 0], '다음 날에는 다시 선다');
+  assert.equal(has(later({ ledger: ledgerMark(null, press.owner, 'old-fp', 'today', NOW) })), true, '글이 바뀌면 그날에도 다시 선다');
+  // 묶음에서는 그 하나만 빠진다
+  const r = buildTodayModel(world({ ui: { sel: 'queue:replies' } })).resolve('act:queue:quote:a1:skip');
+  const rest = buildTodayModel(world({ ledger: ledgerMark(null, r.owner, r.fp, 'today', NOW), ui: { sel: 'queue:replies' } }));
+  assert.deepEqual([rest.scene.detail.asks.map(a => a.key), rest.tally.off], [['ops:inbox-l1'], 1]);
+});
+
 test('도는 동안: 고른 줄의 자세히를 지키고, 고른 줄이 없으면 도는 차례를 보인다', () => {
   const running = { ...CHECK(), run: { stage: 'checkup', officeStarted: false } };
   const kept = buildTodayList(world({ check: running, ui: { sel: 'queue:replies' } }));
@@ -832,7 +871,7 @@ test('동의 글을 펼친 동작은 확인과 닫기로 서고, 노란 단추�
   const fixes = { backup: { id: 'start', label: '백업 시작', consent: { ...collectConsent(['oneLiner', 'industry'], true), confirm: '복사하고 시작', cancel: '닫기' } } };
   const m = buildTodayModel(world({ check: { ...CHECK(), fixes }, queue: { queue: [QUEUE.queue[0]] }, ui: { sel: 'check:backup' } }));
   const act = m.scene.controls.filter(c => c.slot === 'act');
-  assert.deepEqual(act.map(c => [c.id, c.label, c.go]), [['ok:check:backup:fix', '복사하고 시작', true], ['no:check:backup:fix', '닫기', false], ['act:check:backup:open', '업무 파일 백업 열기'.replace('업무 파일 ', ''), false]]);
+  assert.deepEqual(act.map(c => [c.id, c.label, c.go]), [['ok:check:backup:fix', '복사하고 시작', true], ['no:check:backup:fix', '닫기', false], ['act:check:backup:open', '업무 파일 백업 열기'.replace('업무 파일 ', ''), false], ['act:check:backup:skip', '오늘은 넘기기', false]]);
   assert.equal(m.resolve('ok:check:backup:fix').step, 'confirm');
   assert.equal(m.resolve('no:check:backup:fix').step, 'cancel');
   assert.deepEqual(m.resolve('ok:check:backup:fix').act.run, { fix: { key: 'backup', id: 'start' } });

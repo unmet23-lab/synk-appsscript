@@ -360,6 +360,16 @@ test('고객 동의 전 추가금은 변경 견적에만 넣고 사업자가 승
   assert.match(result.detail, /단가 승인 필요/);
 });
 
+test('잔금과 변경 견적을 알리는 글은 날짜와 금액을 말하는 대로 적는다', () => {
+  const one = money({ 추가요청: [] }), old = { ...quote, 날짜: '2025-12-30' };
+  assert.match(one.draft, /안녕하세요\.\n\d+월 \d+일에 확정한 견적의 남은 금액을 안내해 드립니다\.\n[^\n]+원\n합계 [\d,]+원\n입금하신 금액 [\d,]+원\n남은 금액 [\d,]+원을 확인해 주세요\.$/);
+  assert.doesNotMatch(one.draft, /\d{4}-\d{2}-\d{2}|\d판|실입금/);
+  assert.match(one.detail, /^확정 견적 1판 \(\d{4}-\d{2}-\d{2}\)$/m);
+  assert.match(money({ 추가요청: [], 견적: [old, { ...quote, 판: '2' }] }).draft, /에 확정한 견적 2판의 남은 금액을/);
+  assert.match(money({ 추가요청: [], 견적: [old] }).draft, /\n2025년 12월 30일에 확정한 견적의/);
+  assert.match(money({ 추가요청: [{ ...add, 고객동의: '' }] }).outputs[0].bytes, /일에 확정한 견적에서 바뀌는 내용을 안내해 드립니다\./);
+});
+
 test('최신 확정 전체 견적으로 대체하며 이전 판 추가금과 다음 판 제안을 이중 청구하지 않는다', () => {
   const v2 = { ...quote, 판: '2', 금액: '70000' };
   const v3 = { ...quote, 판: '3', 금액: '90000', 상태: '제안' };
@@ -444,7 +454,7 @@ test('사장님이 당일 해당 건의 입금 없음을 확인할 때만 확정
   assert.match(waiting.choices.find(c => c.id === 'noPayment').label, /입금이 없었음을 확인/);
   const state = choice(waiting, 'noPayment');
   const confirmed = one('balance', data, { state });
-  assert.match(confirmed.draft, /실입금액 0원/);
+  assert.doesNotMatch(confirmed.draft, /입금하신 금액/);
   assert.match(confirmed.outputs[0].bytes, /남은 금액 60,000원/);
   assert.match(confirmed.detail, /사장님이 직접 확인/);
   assert.equal(one('balance', data, { state: choice(confirmed, 'undoNoPayment') }).draft, undefined);
@@ -527,6 +537,14 @@ test('당일 빈자리에 동의한 대기자 중 시간 전체가 맞는 한 �
   assert.deepEqual(queue, before);
 });
 
+test('대기자에게 보내는 글은 날짜와 시각을 말하는 대로 적는다', () => {
+  const say = (more, until) => wait({}, {}, { 취소자리: [{ ...slot, ...more }], 대기자: [{ ...first, 시작: '09:00', 종료: '20:00', 응답기한: until || '' }] }).draft;
+  assert.match(say({ 시작: '14:00', 종료: '15:30' }), /안녕하세요\. 기다리시던 자리가 났습니다\. \d+월 \d+일 [일월화수목금토]요일 오후 2시부터 3시 30분까지입니다\. 원하시면 답장해 주세요\./);
+  assert.match(say({ 시작: '11:30', 종료: '13:00' }), / 오전 11시 30분부터 오후 1시까지입니다\./);
+  assert.doesNotMatch(say({ 시작: '14:00', 종료: '15:30' }), /\d{4}-\d{2}-\d{2}|\d{2}:\d{2}/);
+  assert.match(say({ 시작: '18:00', 종료: '19:00' }, slot.날짜 + ' 12:30'), /원하시면 \d+월 \d+일 [일월화수목금토]요일 오후 12시 30분까지 답장해 주세요\./);
+});
+
 test('대기자가 실제로 연락받았을 때만 예약금 대기를 제공하고 재시작 후에도 다음 사람을 막는다', () => {
   const ready = wait();
   assert.equal(ready.choices.some(r => r.id === 'hold'), false);
@@ -566,7 +584,7 @@ test('엑셀의 한 자리 오전 시각도 정렬과 기한 비교에 두 자�
   };
   const before = structuredClone(morning);
   const early = wait({}, { nowHHmm: '8:59' }, morning);
-  assert.match(early.draft, /09:30~10:30/);
+  assert.match(early.draft, /오전 9시 30분부터 10시 30분까지입니다\. 원하시면 \d+월 \d+일 [일월화수목금토]요일 오전 9시 5분까지 답장해 주세요\./);
   assert.equal(early.validUntil, base.today + ' 09:05');
   assert.equal(wait({}, { nowHHmm: '09:00' }, morning).validUntil, early.validUntil);
   const contact = choice(early, 'contact');

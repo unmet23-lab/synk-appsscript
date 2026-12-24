@@ -3,6 +3,8 @@
    「찾은 것이 없다」는 결과와 「자료를 채워 달라」는 안내도 카드로 온다. 이 모듈은 그 글을 목록 한 줄(제목, 둘째 줄, 오른쪽 값)과
    자세히의 머리 글, 표, 확인한 내용으로 가르고, 사람이 할 일이 아닌 카드를 가려낸다. 모르는 글은 고치지 않고 그대로 보인다.
    엔진의 글이 바뀌어 알아보지 못하게 되면 tests/solio-today-ops.test.mjs가 실제 엔진을 돌려 알린다 */
+import { clockKo } from './solio-today-work.mjs';
+
 const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const flat = v => str(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 const linesOf = v => str(v).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -58,6 +60,8 @@ const pickOf = (body, re) => { for (const s of body) { const m = re.exec(s); if 
 const sizeWords = n => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}바이트`);
 const moneyWords = v => { const m = /^(-?\d+) KRW$/.exec(v); return m ? `${Number(m[1]).toLocaleString('ko-KR')}원` : v; };
 
+/* 빈자리의 시각도 말하는 대로 읽는다: 14:00~15:30 → 오후 2시~3시 30분 */
+const spanKo = s => clockKo(s).replace(/(오전|오후)( [^~]+)~\1 /, '$1$2~');
 /* 종류마다 알아보는 글. r: { title, line, meta, lead, table, body, facts, preview }. 알아보지 못하면 손대지 않는다 */
 const READ = Object.freeze({
   /* 잔금: 확정한 견적, 받은 돈, 받을 돈을 표로 세우고 받을 돈을 줄 오른쪽에 보인다 */
@@ -85,8 +89,9 @@ const READ = Object.freeze({
     if (!when) return;
     const turn = pickOf(r.body, /^대기 (\d+번 .+)$/), until = pickOf(r.body, /^응답 기한 (.+)$/);
     const rest = r.body.filter(s => s !== when && !/^대기 \d+번 /.test(s) && !/^응답 기한 /.test(s));
-    r.table = [['자리', when], ...(turn ? [['순서', turn]] : []), ...(until ? [['응답 기한', until]] : [])];
-    r.line = turn ? when : rest[0] || when;
+    const slot = spanKo(when);
+    r.table = [['자리', slot], ...(turn ? [['순서', turn]] : []), ...(until ? [['응답 기한', clockKo(until)]] : [])];
+    r.line = turn ? slot : rest[0] || slot;
     r.lead = rest[0] || '';
     r.facts = rest.slice(1);
   },

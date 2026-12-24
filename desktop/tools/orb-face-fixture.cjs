@@ -8,6 +8,9 @@ if(process.argv.includes('--orb-qa-no-canvas'))contextBridge.exposeInMainWorld('
 // 솔리오 「처음 안내」(renderer/solio-firstrun.mjs): 흐름 시험의 합성 회원은 이미 처음 안내를 마친 회원이다(첫 화면이 곧 「한 번에 처리」 카드).
 // 처음 안내 흐름(solio-firstrun-browser-qa.cjs)은 들어오기 전에 이 값을 지운다
 for(const id of ['20000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000006']){try{const k='synk.solio.firstrun.'+id;if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({v:1,at:Date.now(),plan:'none',team:null,backup:null}));}catch{}}
+// 오늘은 카드 한 장씩으로 열린다(renderer/solio-today-deck.mjs). 흐름 시험들은 「목록」으로 바꿔 둔 회원으로 줄과 자세히를 본다.
+// 한 장씩은 solio-day-check.cjs가 하루를 끝까지 눌러 본다(--orb-qa-deck)
+if(!process.argv.includes('--orb-qa-deck'))for(const id of ['20000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000006']){try{const k='synk.solio.today.look.'+id;if(!localStorage.getItem(k))localStorage.setItem(k,'list');}catch{}}
 const GUEST_GEN='90000000-0000-4000-8000-000000000009';
 let auth={configured:true,status:'restoring',signedIn:false,sessionGeneration:0,accountGeneration:GUEST_GEN};
 let env={platform:'win32',arch:'x64',version:'0.4.95',mode:'development',publicAppsAvailable:[],qaGuestEntry:false};

@@ -1,5 +1,6 @@
 'use strict';
 
+const { whenKo, spanKo } = require('./solio-when-text.cjs');
 const clock = s => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 const padTime = s => /^\d:\d\d$/.test(s) ? '0' + s : s;
 function normalizeTimes(row) {
@@ -66,9 +67,9 @@ function waiting(g, ctx, { date, short, positive, hash }) {
   const validUntil = r.응답기한 && !expired && r.응답기한 < start ? r.응답기한 : start;
   const detail = [when, '대기 ' + r.순서 + '번 ' + r.고객 + '님', r.응답기한 && '응답 기한 ' + r.응답기한].filter(Boolean);
   if (phase === 'ready' && !expired) {
-    const deadline = r.응답기한 && r.응답기한 < start ? r.응답기한 + '까지 ' : '';
+    const until = r.응답기한 && r.응답기한 < start ? r.응답기한 : '', deadline = until ? whenKo(until.slice(0, 10), until.slice(11)) + '까지 ' : '';
     return { validUntil, title: r.고객 + '님에게 빈자리 안내', detail: detail.join('\n') + '\n직접 보낸 뒤 연락을 기록하세요.',
-      draft: r.고객 + '님, 안녕하세요. 대기하신 ' + when + '에 자리가 생겼습니다. 원하시면 ' + deadline +
+      draft: r.고객 + '님, 안녕하세요. 기다리시던 자리가 났습니다. ' + spanKo(slot.날짜, slot.시작, slot.종료) + '입니다. 원하시면 ' + deadline +
         '답장해 주세요. 예약이 확정되면 다시 안내드리겠습니다.',
       choices: [choice('contact', '직접 연락했어요', 'contact'), choice('skip', '이번 순서 넘기기', 'next')] };
   }
