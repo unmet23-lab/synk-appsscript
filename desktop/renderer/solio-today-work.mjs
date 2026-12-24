@@ -48,7 +48,7 @@ function orderJob(c, name, j, today) {
   const p = orderPlan(r, readWork({ orders: [r], daily: { ledger: { today }, growth: { jobs: [{ id: r.id, draft: str(j.note) }] } } }));
   const send = b => ({ id: `${b.act}${b.result ? `-${b.result}` : ''}`, label: b.label, kind: 'do', ends: true, said: SAID[b.act](r, b), run: { work: { section: 'ledger', input: { id: r.id, version: r.version, approved: true, ...ASK[b.act](r, b) } } } });
   const copy = b => ({ id: 'copy', label: b.act === 'copyQuote' ? '견적 글 복사' : '글 복사', kind: 'copy',
-    run: { work: b.act === 'copyQuote' ? { quote: { id: r.id, version: r.version }, order: { item: r.item, count: r.count, date: r.date, time: r.time, amount: r.amount, rush: r.rush === true, rate: r.rate, terms: str(r.terms), lines: list(r.lines), tier: isObj(r.tier) ? r.tier : null } } : { text: str(r.draft) } } });
+    run: { work: b.act === 'copyQuote' ? { quote: { id: r.id, version: r.version }, order: { item: r.item, count: r.count, date: r.date, time: r.time, amount: r.amount, rush: r.rush === true, rate: r.rate, terms: str(r.terms), lines: list(r.lines), tier: isObj(r.tier) ? r.tier : null }, today } : { text: str(r.draft) } } });
   const quick = [p.go, ...p.side].filter(Boolean).flatMap(b => (Object.hasOwn(SAID, b.act) ? [send(b)] : ['copyQuote', 'copyFollow'].includes(b.act) ? [copy(b)] : []));
   // 남은 돈을 여쭐 글은 방에서 글 옆의 복사로 나간다. 여기서는 「더 하기」의 하나다
   if (p.draft?.side && p.draft.text) quick.push({ id: 'copy', label: '안내 글 복사', kind: 'copy', run: { work: { text: p.draft.text } } });
@@ -84,7 +84,7 @@ export async function runWork(w, { send, copy, text }) {
   const put = async t => (await copy(t) ? { ok: true, copied: true, note: text.copied } : { ok: false, note: text.copyFail });
   if (w.text) return put(w.text);
   // 손님이 답할 주소는 누를 때 본체가 새로 내준다
-  if (w.quote) { const res = await send('link', { ...w.quote }); return res?.ok === true && res.response?.link ? put(quoteText(w.order, res.response.link)) : { ok: false, res }; }
+  if (w.quote) { const res = await send('link', { ...w.quote }); return res?.ok === true && res.response?.link ? put(quoteText(w.order, res.response.link, { today: w.today })) : { ok: false, res }; }
   const res = await send('daily', { section: w.section, input: { ...w.input } });
   if (res?.ok !== true || !isObj(res.data)) return { ok: false, res };
   if (w.back === true) return { ok: true, data: res.data };

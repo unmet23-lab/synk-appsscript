@@ -156,8 +156,9 @@ test('상품 이름에 든 숫자는 수량으로 세지 않는다',()=>{
   const count=text=>parse(c,text).fields.count;
   assert.deepEqual([count('증명사진 4장 찍고 싶어요'),count('증명사진4장 2세트 부탁드려요'),count('가족사진 2건이요')],[null,2,2]);
   assert.equal(parse(c,'증명사진 4장 2세트 부탁드려요').fields.price,60000);
-  const of=(name,text)=>{const f=parse({...ctx(),canon:{products:name,industry:'가게',pricing:name+' 12,000원'}},text).fields;return [f.item,f.count];};
-  assert.deepEqual([of('세트','세트 3세트 주세요'),of('장','포스터 장 5장 주세요'),of('장미 다발','12/27 장미 다발 부탁드려요'),of('장미 다발','12/27 장미 다발 2개요')],[['세트',3],['장',5],['장미 다발',null],['장미 다발',2]]);
+  // 이름이 단위 낱말 하나면 그 이름에 이어 적은 수인지 가릴 수 없다. 채우되 확인을 받는다
+  const of=(name,text)=>{const {fields:f,maybe}=parse({...ctx(),canon:{products:name,industry:'가게',pricing:name+' 12,000원'}},text);return [f.item,f.count,maybe.count||null];};
+  assert.deepEqual([of('세트','세트 3세트 주세요'),of('장','포스터 장 5장 주세요'),of('장미 다발','12/27 장미 다발 부탁드려요'),of('장미 다발','12/27 장미 다발 2개요')],[['세트',null,3],['장',null,5],['장미 다발',null,null],['장미 다발',2,null]]);
 });
 test('공방 준비시간에 회신을 마감하고 기존 확정과 단가 차이는 별도 확인한다',()=>{
   const c=ctx(),s=fresh();
@@ -185,7 +186,7 @@ test('대화의 잘못된 단가와 수량 변경을 구분하고 사진 판독�
   for(const word of ['취소','쥐소','환불'])assert.deepEqual(parse(ctx(),text+'\n주문 '+word+'할게요').fields,{});
 });
 test('날짜와 시각은 케이크가 아닌 물건과 바꿔 달라는 답에서도 읽고, 12월에 받은 1월 날짜는 다가오는 해로 본다',()=>{
-  const c={...ctx(),today:'2026-12-22',nowHHmm:'16:00'},when=text=>{const f=parse(c,text).fields;return `${f.date} ${f.time} ${f.count||''}`.trim();};
+  const c={...ctx(),today:'2026-12-22',nowHHmm:'16:00'},when=text=>{const {fields:f,maybe}=parse(c,text);return `${f.date} ${f.time} ${f.count||maybe.count||''}`.trim();};
   // 카카오톡과 문자에서 여러 줄을 복사하면 보낸 날짜와 시각이 함께 딸려 온다. 손님이 받겠다는 때로 읽지 않는다
   assert.equal(when('[김하나] [오후 3:25] 케이크 2개 12월 28일 오후 5시에 찾을게요'),'2026-12-28 17:00 2');
   assert.equal(when('[김하나] [오후 3:25] 케이크 2개 12월 28일에 찾을게요'),'2026-12-28  2');

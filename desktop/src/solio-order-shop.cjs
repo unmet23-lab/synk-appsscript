@@ -21,6 +21,8 @@ function priceLines(canon){
   });
 }
 const flat=s=>s.replace(/\s+/g,'');
+// 가게 업무의 「영업시간」에 저장한 값(solio-shop-hours.cjs가 canon.hours에 줄로 싣는다). 그 이름이 있으면 이것만 보고, 가게 정보에 글로 적어 둔 옛 줄이나 업무 폴더의 표와 견주지 않는다
+const savedRule=(canon,name)=>lines(canon?.hours).find(v=>v.startsWith(name+':'))?.slice(name.length+1).trim()||'';
 // 값이 적힌 추가금의 이름(레터링, 토퍼). 주문 글이 그것을 부탁하면 기본값만으로 금액을 셈하지 않는다
 const feeNames=canon=>priceLines(canon).map(v=>/^(.{1,48}?)\s*추가금[\s:]+(?!0\s*원|없음|무료)\S/.exec(v)?.[1]).filter(Boolean).map(flat);
 const key=s=>require('node:crypto').createHash('sha256').update(flat(s)).digest('hex').slice(0,32);
@@ -96,6 +98,8 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   const rules=[...lines(canon.products),...lines(canon.oneLiner),...priceLines(canon)];
   // plain: 콜론 없이 「레터링 추가금 3,000원」으로 적은 값도 읽는다
   function rule(name,plain=false){
+    const own=savedRule(canon,name);
+    if(own)return own;
     const choices=rules.filter(v=>v.startsWith(name+':')||plain&&v.startsWith(name+' ')&&!/^[\s:]*(?:0\s*원|없음|무료)$/.test(v.slice(name.length)))
       .map(v=>v.slice(name.length+1).trim()).map(v=>plain?v.replace(/^:\s*/,''):v);
     const value=facts?.get(name)?.value;
@@ -107,7 +111,7 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   const lettered=!!f.lettering&&f.lettering!=='없음',letteringFee=()=>rule('레터링 추가금',lettered);
   const off=rule('휴무일'),hours=rule('영업시간'),prep=rule('최소 준비시간'),capacity=rule('시간당 제작 한도');
   const daily=rule('하루 제작 한도');
-  const dayLimit=Number(/^([1-9]\d{0,2})\s*개$/.exec(daily)?.[1]||0);
+  const dayLimit=Number(/^([1-9]\d{0,3})\s*개$/.exec(daily)?.[1]||0);
   if(daily&&!dayLimit)warnings.push('하루 제작 한도를 확인해 주세요.');
   const limit=Number(/^([1-9]\d{0,2})\s*개$/.exec(capacity)?.[1]||0);
   let lead=Number(/^(\d{1,3})\s*시간$/.exec(prep)?.[1]??-1);
@@ -182,4 +186,4 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   const review=!!(note.review||warnings.length);
   return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};
 }
-module.exports={shopNote,menu,PRICED,priceLines,feeNames,validDay,minute,oddQuantity,menuHints};
+module.exports={shopNote,savedRule,menu,PRICED,priceLines,feeNames,validDay,minute,oddQuantity,menuHints};
