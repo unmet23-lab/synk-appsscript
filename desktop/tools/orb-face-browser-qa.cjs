@@ -2255,6 +2255,11 @@ if(!process.versions.electron){
           check('5 Enter in the fan opens PULSE only',p.ok&&c.includes('open:/pulse-app/')&&!c.includes('open:/'),{...p.state,calls:c});
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);
           await click(w,'.fan-go[data-go="solio"]');const s2=await until(w,s=>s.ui==='app'&&!s.fan);let inSolio=null;for(let i=0;i<100&&!inSolio?.ok;i++){inSolio=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]'),say=document.querySelector('#portal-entry [data-room=solio-oneclick] [data-oc-title]');return {ok:!!r&&!r.hidden&&!!say&&say.textContent.trim().length>0,hidden:r?.hidden,say:(say?.textContent||'').trim().slice(0,40),rooms:[...document.querySelectorAll('#portal-entry [data-room]')].filter(x=>!x.hidden).map(x=>x.dataset.room)};})()");if(!inSolio.ok)await wait(60);}check('5 going to Solio from the fan',s2.ok&&inSolio.ok,{...s2.state,...inSolio});
+          // 방문자와 사이트에 적다 만 주소는 다른 공간에 다녀오셔도 그대로다
+          const hop=async to=>{await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);await click(w,`.fan-go[data-go="${to}"]`);await until(w,s=>s.ui==='app'&&!s.fan);await wait(600);};
+          const sites=await todayRow(w,'site-watch');await wait(800);await w.js("document.querySelector('#portal-entry [data-std-face] [name=url]').value='적던 주소';true");
+          await hop('pulse');const afar=await w.js("document.documentElement.dataset.orbBand||''");await hop('solio');const typed=await w.js("document.querySelector('#portal-entry [data-std-face] [name=url]').value");
+          check('5 what was being typed in 방문자와 사이트 is still there after a visit to PULSE',sites&&afar==='pulse'&&typed==='적던 주소',{sites,afar,typed});
           w.win.destroy();
         }
         // 5-2. 배정이 둘이고 구독이 없는 회원도 곧바로 솔리오의 첫 문장을 본다

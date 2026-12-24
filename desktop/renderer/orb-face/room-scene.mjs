@@ -407,6 +407,7 @@ export function installRoomScene(core) {
       phase: state.phase,
       authStatus: state.authStatus,
       billingOwner: state.authStatus === 'signed-in' ? state.accountKey : null,
+      member: core.memberShown(state) && state.accountKey ? state.accountKey : null, // 어느 공간에 계시든 지금 회원. 로그인을 새로 고치는 잠깐에도 그대로다
       featureTours: core.featureTours(state),
       active: state.active || holding,
       blockShortcuts: state.blockShortcuts || holding,

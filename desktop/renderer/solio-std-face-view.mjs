@@ -28,7 +28,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   if (!host || !bridge) return { show() { return Promise.resolve(); }, dispose() {} };
   const el = (tag, cls, text = '') => { const n = doc.createElement(tag); n.className = cls; n.textContent = text; return n; };
   const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
-  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '';
+  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '', told = '';
 
   /* 하는 동안에는 단추를 끄지 않고 받지 않는다. 껐다 켜면 키보드의 초점이 사라진다 */
   function button(cls, label, does) {
@@ -75,7 +75,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   const cureOf = () => (f?.why && stdHead(f, { now: now() }).mood === 'stop' ? stdCure(inside(), f.why, { asking }) : null);
   const mineOf = () => (entries && f?.mine ? entries(f.mine) : []);
   function rowsOf() {
-    const lines = f ? stdLines(inside()) : [];
+    const lines = f ? stdLines(inside(), now()) : [];
     if (!entries) return lines.map(l => ({ ...l, name: l.title, sub: '', text: [l.line, l.note], facts: l.rows, can: false }));
     return mineOf().map(m => {
       const l = lines.find(x => x.key === m.key) || { mark: '', tone: 'idle', word: f.state === 'working' ? '확인하는 중' : '확인 전', say: '', rows: [], note: '', acts: [], back: '' };
@@ -101,14 +101,16 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
 
   function paint() {
     if (!shown) return;
-    const c = cureOf(), mine = mineOf(), { say: big, then: small } = f ? stdHead(f, { now: now(), unit, empty: mine.length ? '' : empty }) : { say: lost || LOADING, then: '' }, run = f?.state === 'working', full = !!f?.mine && !!limit && mine.length >= limit(f.mine), closed = !f?.mine || full;
+    const c = cureOf(), mine = mineOf(), run = f?.state === 'working', most = f?.mine && limit ? limit(f.mine) : 0, full = !!most && mine.length >= most, closed = !f?.mine || full;
+    const can = !!f && !c && (run || !!f.start) && (!entries || mine.length > 0); // 시작 단추가 설 때
+    const { say: big, then: small } = f ? stdHead({ ...f, note: told }, { now: now(), unit, empty: f.mine && !mine.length ? empty : '', can }) : { say: lost || LOADING, then: '' };
     put(title, f?.name || name); put(say, big); put(then, small);
     for (const i of inputs) i.disabled = closed;
     addBtn.disabled = closed;
     count.hidden = !entries || !f?.mine;
-    if (!count.hidden) put(count, `등록 ${mine.length}/${limit(f.mine)}`);
+    if (!count.hidden) put(count, `등록 ${mine.length}${most ? '/' + most : ''}${full ? '. 하나를 지우시면 새로 더하실 수 있습니다.' : ''}`); // 적는 칸이 흐려진 까닭을 말한다
     backBtn.hidden = !remove || f?.back?.name !== remove.name;
-    startBtn.hidden = !f || !!c || (!run && !f.start) || (!!entries && !mine.length);
+    startBtn.hidden = !can;
     if (!startBtn.hidden) put(startBtn, run ? '확인하는 중' : f.start);
     rest(startBtn, run);
     cureBtn.hidden = !c || !!c.consent;
@@ -129,6 +131,12 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     if (at) { const all = [...list.querySelectorAll('[data-k]')], row = at.slice(0, at.lastIndexOf(':') + 1); (all.find(b => b.dataset.k === at) || all.find(b => b.dataset.k.startsWith(row) && !b.classList.contains('sfv-del')) || [startBtn, cureBtn].find(b => !b.hidden) || inputs[0])?.focus({ preventScroll: true }); }
   }
 
+  /* 한 번 알릴 말(되살렸습니다). 보여 드렸으면 본체에 보셨다고 알리고, 이 방을 보고 계신 동안에는 그대로 세워 둔다. 알리지 않으면 며칠 뒤에 여셔도 방금 되살린 것처럼 나온다 */
+  function noted(note) {
+    if (!shown || !note || told.includes(note)) return;
+    told = note;
+    void bridge.answer(id, 'seen');
+  }
   /* 겹쳐 부른 읽기는 가장 나중 것이 답이다. 먼저 부른 쪽도 그 답까지 기다린다. 그래야 됐는지를 옛 판으로 말하지 않는다 */
   function load() {
     const g = gen, n = ++seq;
@@ -138,7 +146,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     const r = await bridge.look(id);
     if (g !== gen) return undefined;
     if (n !== seq) return reading;
-    if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
+    if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; noted(r.note); } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
     return paint();
   }
   /* 시키신 일 하나. p는 stdReply가 읽는 꼴이고 said는 잘됐을 때의 말이다. 됐으면 true. 그사이 회원이 바뀌었으면 답을 버린다 */
@@ -189,7 +197,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   const onSubmit = e => { e.preventDefault(); void send(); };
   form.addEventListener('submit', onSubmit);
   function clear() {
-    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = '';
+    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = ''; told = '';
     off?.(); off = null;
     list.replaceChildren(); put(live, '');
     for (const i of inputs) i.value = '';
@@ -203,7 +211,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
       const was = shown;
       shown = !!owner && open;
       host.hidden = !shown;
-      if (was || !shown) { if (shown) paint(); else if (was) { asking = false; put(live, ''); } return Promise.resolve(); }
+      if (was || !shown) { if (shown) paint(); else if (was) { asking = false; told = ''; put(live, ''); } return Promise.resolve(); }
       off ??= bridge.onChanged(news => { if (shown && (!news?.ids?.length || news.ids.includes(id))) void load(); });
       paint();
       return load();

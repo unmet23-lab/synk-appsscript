@@ -30,8 +30,8 @@ export function stdMood(f, now = Date.now()) {
   if (halted(f)) return 'stop';
   if (f.left) return 'call';
   if (f.state === 'working' && !f.at) return 'work';
+  if (f.need) return 'need'; // 아직 적으신 것이 없으면 쉬는 중에도 그 말이 먼저다
   if (f.rest) return 'rest';
-  if (f.need) return 'need';
   if (f.why) return 'wait';
   if (f.missed) return 'miss';
   if (!f.at) return 'never';
@@ -106,7 +106,7 @@ export function readStandard(snap, { now = Date.now(), ask = null } = {}) {
 /* 기능 하나를 낱말 하나로(「현황」의 칸). 읽지 못했으면 null */
 export function stdMark(snap, id, now = Date.now()) {
   const f = facesOf(snap).find(x => x.id === id), mood = f && stdMood(f, now);
-  return !f ? null : ['stop', 'call'].includes(mood) ? { tone: 'warn', word: '확인 필요' } : ['ok', 'pass'].includes(mood) ? { tone: 'ok', word: '괜찮음' } : { tone: 'idle', word: mood === 'need' ? f.need.word : mood === 'blind' ? '볼 수 없음' : '확인 전' };
+  return !f ? null : ['stop', 'call'].includes(mood) ? { tone: 'warn', word: '확인 필요' } : mood === 'ok' ? { tone: 'ok', word: '괜찮음' } : { tone: 'idle', word: mood === 'need' ? f.need.word : mood === 'blind' ? '볼 수 없음' : mood === 'pass' ? '넘겨 두심' : '확인 전' };
 }
 /* 현황의 한 칸에 옛 줄(row)과 표준의 기능(mark)이 함께 설 때. 더 나쁜 쪽을 말하고, 같으면 기능의 말이다. 아직 읽지 않은 것을 괜찮다고 하지 않는다 */
 const TONES = ['ok', 'idle', 'warn'];
@@ -124,29 +124,31 @@ const SAID = Object.freeze({
 });
 /* 이번에 부르신 일이 됐는가. 다른 건이 나갔는지 몰라 서 있는 멈춤은 이번 일의 실패가 아니다 */
 export const stdDone = (f, seen = null) => f?.ok === true || (f?.why?.key === 'UNSURE' && !f.items.some(i => i.state === 'unsure' && i.mark === seen));
-/* p는 누르신 것({do, id, what, seen}), f는 본체의 답(얼굴이거나 {ok: false, code}). 오늘 목록의 조정기와 방의 판이 함께 쓴다. open은 이어서 열 자리, at은 거기서 볼 것이다 */
+/* p는 누르신 것({do, id, what, seen}), f는 본체의 답(얼굴이거나 {ok: false, code}). 오늘 목록의 조정기와 방의 판이 함께 쓴다. open은 이어서 열 자리, at은 거기서 볼 것이다.
+   얼굴의 note(되살렸습니다)는 누르신 일의 답이 아니라 저장 파일의 소식이라 여기서 말하지 않는다. 방의 판이 한 번 보여 드린다 */
 export function stdReply(p, f) {
   if (!isObj(f) || !Array.isArray(f.items)) return { ok: false, note: REFUSED[f?.code] || CANT };
   if (!stdDone(f, p.seen)) return { ok: false, note: f.why?.say || CANT };
   if (p.do === 'answer') return { ok: true, say: SAID[p.what] || '', ...(p.what === 'skip' ? { pass: true, undo: { do: 'undo', id: p.id, seen: p.seen } } : {}) };
-  if (p.do !== 'press') return { ok: true, note: f.note || '' };
+  if (p.do !== 'press') return { ok: true, note: '' };
   const open = isObj(f.open) ? stdDoor(f.open.to, f.open.at) : null;
   if (open) return { ok: true, open, at: f.open.at ?? null };
   // 열어 드린 건은 고치고 돌아오실 때까지 목록에 서 있고, 해 드린 건은 여기서 끝난다
-  return f.items.some(i => i.mark === p.seen && i.needs) ? { ok: true, note: f.note || '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.' } : { ok: true, gone: true, say: f.note || '끝냈습니다.' };
+  return f.items.some(i => i.mark === p.seen && i.needs) ? { ok: true, note: '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.' } : { ok: true, gone: true, say: '끝냈습니다.' };
 }
 
 /* ── 방의 판 ── */
-/* 판의 큰 말(say)과 그 아래의 말(then). unit은 세는 말(곳, 가지), empty는 적으신 것이 없을 때만 주는 말로, 이 기능이 해 드리는 일이다 */
-export function stdHead(f, { now = Date.now(), unit = '가지', empty = '' } = {}) {
+const moodOf = (f, now) => (f.state === 'working' ? 'work' : stdMood(f, now));
+/* 판의 큰 말(say)과 그 아래의 말(then). unit은 세는 말(곳, 가지), empty는 적으신 것이 없을 때만 주는 말로, 이 기능이 해 드리는 일이다. can은 판에 시작 단추가 서 있는가이다 */
+export function stdHead(f, { now = Date.now(), unit = '가지', empty = '', can = true } = {}) {
   const all = f.items.length, well = wellOf(f), n = (k, pair) => (pair ? josa(k + unit, pair) : k + unit), EUL = ['을', '를'], EUN = ['은', '는'];
-  const mood = f.state === 'working' ? 'work' : stdMood(f, now), first = f.items.find(i => i.needs), why = f.why ? f.why.say.split(/(?<=\.) /) : [];
+  const mood = moodOf(f, now), first = f.items.find(i => i.needs), why = f.why ? f.why.say.split(/(?<=\.) /) : [];
   const seen = () => `볼 수 있는 ${n(well, EUN)} ${well > 1 ? '모두 ' : ''}괜찮습니다.`;
   const say = {
     work: () => (f.progress?.of > 1 ? `${n(f.progress.of)} 가운데 ${n(f.progress.done, EUL)} 확인했습니다.` : '지금 확인하고 있습니다.'),
     stop: () => why[0], wait: () => why[0],
     call: () => (f.left > 1 ? (all > f.left ? `${n(all)} 가운데 ${n(f.left, EUL)} 확인해 주세요.` : `${n(all)} 모두 확인해 주세요.`) : `${(first?.say?.title || '한 번 확인해 주세요').replace(/\.$/, '')}.`),
-    rest: () => '지금은 쉬고 있습니다. 누르시면 바로 한 번 봅니다.',
+    rest: () => `지금은 쉬고 있습니다.${can && f.start ? ' 누르시면 바로 한 번 봅니다.' : ''}`,
     need: () => `아직 ${josa(f.need.say, ['이', '가'])} 없습니다.`,
     miss: () => (f.missed < all ? `${n(f.missed, EUN)} 이번에 확인하지 못했습니다.` : '이번에는 확인하지 못했습니다.'),
     never: () => '아직 점검하지 않았습니다.', due: () => '다시 볼 차례입니다.',
@@ -154,25 +156,24 @@ export function stdHead(f, { now = Date.now(), unit = '가지', empty = '' } = {
     blind: () => `${all > 1 ? `${n(all)} 모두 ` : ''}점검으로는 볼 수 없습니다.`,
     ok: () => (f.blind ? seen() : all > 1 ? `${n(all)} 모두 괜찮습니다.` : '괜찮습니다.'),
   }[mood]();
-  const then = ['need', 'never'].includes(mood) && empty ? empty : [
+  const then = [...(['need', 'never', 'rest'].includes(mood) && empty ? [empty] : [
     // 멈춤의 큰 말은 까닭의 첫 문장이다. 이미 찾은 문제가 서 있거나 쉬는 중이면 이번에 보지 못한 까닭을 여기서 다 말한다
     ...(['stop', 'wait'].includes(mood) ? why.slice(1) : why),
     f.at ? `${clockWords(f.at, now)}에 확인했습니다.` : '',
     f.missed && mood === 'call' ? `${n(f.missed, EUN)} 확인하지 못했습니다.` : '',
     f.blind && mood !== 'blind' && (well || mood !== 'pass') ? `${n(f.blind, EUN)} 점검으로 볼 수 없습니다.` : '',
     f.next && f.next > now && !['stop', 'work'].includes(mood) ? `다음은 ${clockAhead(f.next, now)}입니다.` : '',
-    f.note || '',
-  ].filter(Boolean).join(' ');
+  ]), f.note].filter(Boolean).join(' ');
   return { mood, say, then };
 }
 /* 판의 줄. tone은 bad 지금 보실 것, warn 확인하실 것, ok 괜찮음, idle 그 밖. say는 제목과 설명을 이은 말이고, 괜찮은 것과 이번에 보지 못한 것은 앞에서 본 말을 되풀이하지 않는다.
-   back은 넘기셨거나 하신 일을 되돌리는 단추의 말이다 */
+   보실 것이 하나뿐이면 그 제목이 판의 큰 말이므로 줄은 설명만 한다. back은 넘기셨거나 하신 일을 되돌리는 단추의 말이다 */
 const WORD = Object.freeze({ fine: '괜찮음', blind: '볼 수 없음', stopped: '확인하지 못함', skip: '넘겨 두심', done: '마침', doing: '하는 중', unsure: '확인 필요' });
-export const stdLines = f => f.items.map(i => {
-  const title = i.say?.title || f.name, line = i.say?.line || '';
+export const stdLines = (f, now = Date.now()) => f.items.map(i => {
+  const title = i.say?.title || f.name, line = i.say?.line || '', told = i.needs && f.left === 1 && moodOf(f, now) === 'call';
   return {
     key: i.key, mark: i.mark, tone: i.needs ? (i.call === 2 ? 'bad' : 'warn') : i.state === 'fine' ? 'ok' : 'idle', word: WORD[i.state] || (i.call === 2 ? '지금 봐 주세요' : '확인해 주세요'),
-    title, line, say: i.needs || !['fine', 'stopped'].includes(i.state) ? [`${title}.`, line].filter(Boolean).join(' ') : '', rows: i.say?.rows || [], note: [i.note, i.why?.say].filter(Boolean).join(' '),
+    title, line, say: i.needs || !['fine', 'stopped'].includes(i.state) ? [told ? '' : `${title}.`, line].filter(Boolean).join(' ') : '', rows: i.say?.rows || [], note: [i.note, i.why?.say].filter(Boolean).join(' '),
     acts: i.needs ? actsOf(f, i) : [], back: !i.undo ? '' : i.state === 'skip' ? '다시 알리기' : '되돌리기',
   };
 });

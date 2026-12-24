@@ -130,6 +130,15 @@ test('WORKSPACE와 PULSE가 배정된 계정에서도 펼침 메뉴에 PATH는 �
   assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio', 'workspace', 'pulse']);
 });
 
+test('다른 공간에 가 계신 동안에도, 로그인을 새로 고치는 동안에도 지금 회원은 그대로다. 로그아웃하시면 없다', async t => {
+  const { h, p } = await enteredWithBoth(t), at = () => [h.view.last().space, h.view.last().member];
+  assert.deepEqual(at(), ['solio', signedIn().accountKey]);
+  h.face.handle('go', 'pulse'); await settle(); assert.deepEqual(at(), ['pulse', signedIn().accountKey], '방에 적다 만 글을 지우지 않는다');
+  h.face.setState({ status: 'restoring' }); await settle(); assert.equal(h.view.last().member, signedIn().accountKey);
+  h.face.setState(signedIn()); p.setOpen(false); h.face.handle('go', 'solio'); await settle(); assert.deepEqual(at(), ['solio', signedIn().accountKey]);
+  h.face.setState({ status: 'signed-out' }); await settle(); assert.equal(h.view.last().member, null);
+});
+
 test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지 않는다(PC 0.5.14 카본 A1 · Fable F2)', async t => {
   const e = pulseEmbed();
   const h = harness(t, { initial: { status: 'signed-out' }, options: { embed: e.embed, onOpenPath: async () => ({ ok: true }), onInvite: () => { e.setOpen(true); return { ok: true, state: 'received', destination: '/pulse-app/' }; } } });

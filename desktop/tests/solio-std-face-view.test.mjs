@@ -17,13 +17,13 @@ const SHOP = 'https://shop.example.com/', BLOG = 'https://blog.example.com/', BA
 
 /* 방 하나. 본체의 다리처럼 부르는 꼴을 맞추고, 바뀌었다는 알림도 그대로 온다 */
 async function room(t, { sites = {}, urls = [] } = {}) {
-  const w = world(), u = home('face'), hears = new Set(), opens = [], hold = {};
+  const w = world(), u = home('face'), hears = new Set(), opens = [], said = [], hold = {};
   const raw = w.wire(u, loadCards({ probe: async url => { await hold.gate?.wait; return sites[url] ?? OK; }, open: async url => { w.opened.push(url); } }), { onChanged: id => { for (const hear of [...hears]) hear({ ids: [id] }); } }).raw;
   let going = 0;
   const refuse = {}, door = (verb, call) => async (...a) => { going++; try { return refuse[verb] || refuse.all || await call(...a); } finally { going--; } };
   const bridge = {
     look: door('look', async id => { const f = await raw.look(id); if (hold.slow) await wait(hold.slow); return f; }), turn: door('turn', id => raw.turn(id)), press: door('press', (id, seen) => raw.press(id, { seen })), undo: door('undo', (id, seen) => raw.undo(id, { seen })),
-    edit: door('edit', async (id, name, input, seen) => { const f = await raw.edit(id, name, input, { seen }); hold.after?.(); return f; }), answer: door('answer', (id, what, seen) => raw.answer(id, what, { seen })),
+    edit: door('edit', async (id, name, input, seen) => { const f = await raw.edit(id, name, input, { seen }); hold.after?.(); return f; }), answer: door('answer', (id, what, seen) => { said.push(what); return raw.answer(id, what, { seen }); }),
     onChanged: hear => { hears.add(hear); return () => hears.delete(hear); },
   };
   for (const [n, url] of urls.entries()) await raw.edit('site-watch', 'add', { url, label: ['내 가게', '블로그', '예약'][n] }, { seen: (await raw.look('site-watch')).rev });
@@ -40,7 +40,7 @@ async function room(t, { sites = {}, urls = [] } = {}) {
   const buttons = () => all('button').filter(b => seen(b) && !b.closest('[hidden]')).map(b => b.textContent), full = () => all('.oss-pill').filter(b => seen(b) && !b.closest('[hidden]')).map(b => b.textContent);
   const rows = () => all('.sfv-row').map(r => ({ tone: r.dataset.tone, name: r.querySelector('.sfv-name').textContent, sub: r.querySelector('.sfv-sub')?.textContent, word: r.querySelector('.sfv-word').textContent, facts: [...r.querySelectorAll('.sfv-fact')].map(n => n.textContent), text: [...r.querySelectorAll('.sfv-text')].map(n => n.textContent), acts: [...r.querySelectorAll('.sfv-acts button')].map(n => n.textContent) }));
   const file = tail => memberFile(path.join(u, 'SolioSiteProbe'), A, tail);
-  return { w, raw, u, sites, hold, refuse, hears, opens, document, host, panel, $, all, text, press, still, field, focused, send, buttons, full, rows, file };
+  return { w, raw, u, sites, hold, refuse, hears, opens, said, document, host, panel, $, all, text, press, still, field, focused, send, buttons, full, rows, file };
 }
 
 test('적으신 주소 다듬기: 방식이 없으면 https를 붙이고, 이 PC의 경로와 다른 방식은 그대로 넘겨 본체가 거절하게 한다', () => {
@@ -75,13 +75,13 @@ test('받지 않는 주소: 까닭을 말하고, 적으시던 글과 초점은 �
   // 다른 창에서 먼저 고친 뒤라 본 판이 달라졌으면 하지 않고, 새 판으로 바꿔 두어 다시 누르시면 된다
   const late = r.raw.edit('site-watch', 'add', { url: BLOG, label: '블로그' }, { seen: (await r.raw.look('site-watch')).rev }); r.hears.clear(); await late;
   await r.send('c.example.com'); assert.match(r.text('.sfv-live'), /바뀌/); assert.equal(r.field('url').value, 'c.example.com'); await r.send('c.example.com'); assert.equal(r.rows().length, 3);
-  for (let n = 3; n < 10; n++) await r.send(`s${n}.example.com`); assert.deepEqual([r.text('.sfv-count'), r.field('url').disabled, r.$('.sfv-go').disabled], ['등록 10/10', true, true], '열 곳이 차면 더 받지 않는다');
+  for (let n = 3; n < 10; n++) await r.send(`s${n}.example.com`); assert.deepEqual([r.text('.sfv-count'), r.field('url').disabled, r.$('.sfv-go').disabled], ['등록 10/10. 하나를 지우시면 새로 더하실 수 있습니다.', true, true], '열 곳이 차면 더 받지 않고, 적는 칸이 흐려진 까닭을 말한다');
 });
 
 test('문제가 난 곳: 무엇이 문제인지와 누르실 것이 그 줄에 서고, 열기와 넘기기와 다시 알리기가 된다', async t => {
   const r = await room(t, { urls: [SHOP, BLOG], sites: { [SHOP]: DOWN } }); await r.panel.show('a'); await r.still(); await r.press('지금 모두 점검'); await r.raw.idle(); await r.still();
   const [shop, blog] = r.rows();
-  assert.deepEqual([shop.tone, shop.word, shop.acts, blog.tone], ['bad', '지금 봐 주세요', ['사이트 열기', '이 문제는 넘기기'], 'ok']); assert.match(shop.text[0], /^내 가게가 열리지 않습니다\. 서버가 오류로 답합니다\. /);
+  assert.deepEqual([shop.tone, shop.word, shop.acts, blog.tone], ['bad', '지금 봐 주세요', ['사이트 열기', '이 문제는 넘기기'], 'ok']); assert.match(shop.text[0], /^서버가 오류로 답합니다\. /, '한 곳뿐이면 무엇이 문제인지는 큰 말이 한다');
   assert.equal(r.text('.sfv-say'), '내 가게가 열리지 않습니다.');
   await r.press('사이트 열기'); assert.deepEqual([r.w.opened, r.text('.sfv-live')], [[SHOP], '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.']);
   await r.press('이 문제는 넘기기'); assert.deepEqual([r.rows()[0].tone, r.rows()[0].word, r.rows()[0].acts, r.text('.sfv-say')], ['idle', '넘겨 두심', ['다시 알리기'], '넘겨 두신 1곳 말고는 모두 괜찮습니다.']);
@@ -165,6 +165,28 @@ test('회원이 바뀌면 바로 비우고, 앞 회원의 늦은 답은 버린�
   delete r.refuse.look; const late = r.panel.show('c'); await r.panel.show(null); await late; assert.deepEqual([r.host.hidden, r.rows()], [true, []]);
   // 다리가 없는 앱에서는 아무 일도 없다
   const bare = mountStdFace(r.document.createElement('section'), null, { ...SITE_FACE, doc: r.document }); await bare.show('a'); bare.dispose();
+});
+
+test('되살린 소식: 방을 여시면 한 번 보이고, 보고 계신 동안에는 그대로 있으며, 다음에 여실 때는 나오지 않는다', async t => {
+  const r = await room(t, { urls: [SHOP, BLOG] }), BACK = /짝 파일로 되살렸습니다\. 적어 두신 것은 그대로입니다\./; cut(r.file('.json'));
+  const early = r.panel.show('a'); await r.panel.show('a', false); await early; await r.still(); assert.deepEqual(r.said, [], '읽기도 전에 나가셨으면 보신 것이 아니다');
+  await r.panel.show('a'); await r.still(); assert.match(r.text('.sfv-then'), BACK); assert.deepEqual([r.rows().length, r.said], [2, ['seen']]);
+  await r.send('new.example.com', '새 가게'); assert.equal(r.text('.sfv-live'), '주소를 더했습니다. 바로 확인해 드립니다.', '더하신 답 자리에 옛 소식이 나오지 않는다'); assert.match(r.text('.sfv-then'), BACK);
+  r.all('.sfv-del').at(-1).click(); await r.still(); assert.equal(r.text('.sfv-live'), '주소를 지웠습니다.'); assert.deepEqual(r.said, ['seen'], '한 번만 알린다');
+  await r.panel.show('a', false); await r.panel.show('a'); await r.still(); assert.doesNotMatch(r.text('.sfv-then'), /되살/); assert.deepEqual(r.said, ['seen']);
+  // 아직 적으신 것이 없어도 소식은 보인다. 새 소식이 오면 그것을 보인다
+  const one = await room(t, { urls: [SHOP] }); await one.panel.show('a'); await one.still(); one.all('.sfv-del')[0].click(); await one.still(); cut(one.file('.json')); await one.raw.tick('edit'); await one.raw.idle(); await one.still();
+  assert.match(one.text('.sfv-then'), BACK); assert.ok(one.text('.sfv-then').startsWith(SITE_FACE.empty)); assert.deepEqual(one.said, ['seen']);
+});
+
+test('쉬는 중인데 적어 두신 주소가 없으면, 누르실 수 없는 것을 누르시라고 하지 않는다', async t => {
+  const r = await room(t); r.w.lv = 0; await r.panel.show('a'); await r.still();
+  assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-then'), r.buttons()], ['지금은 쉬고 있습니다.', SITE_FACE.empty, ['주소 추가']]);
+  await r.raw.turn('site-watch'); await r.still(); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-then')], ['아직 내 사이트 주소가 없습니다.', SITE_FACE.empty]);
+  await r.send('shop.example.com'); assert.deepEqual([r.text('.sfv-say'), r.full()], ['지금은 쉬고 있습니다. 누르시면 바로 한 번 봅니다.', ['지금 모두 점검']]);
+  // 저장 파일을 읽지 못했으면 적으신 것이 없는 것이 아니다. 까닭을 말한다
+  const f = await r.raw.look('site-watch'), say = '다른 프로그램이 잠시 쓰고 있습니다. 곧 다시 봅니다.'; r.refuse.look = { ...f, mine: null, items: [], ok: false, state: 'stopped', why: { key: 'LOCKED', turn: 'wait', say, button: '다시 하기', does: 'retry', door: null, waits: true } };
+  for (const hear of r.hears) hear({ ids: ['site-watch'] }); await r.still(); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-then')], ['지금은 쉬고 있습니다.', say]);
 });
 
 test('쉬는 중과 다음 때: 봇이 쉬고 있어도 누르시면 한 번 본다', async t => {
