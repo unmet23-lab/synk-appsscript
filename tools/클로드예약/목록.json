@@ -1,6 +1,6 @@
 {
   "schema": "synk-claude-sched/v1",
-  "description": "Windows 구독 예약. 네온이 일반 업무를 진행하고 코드 구현은 GPT가 맡는다. 최종 검수와 복잡한 판단은 Claude 구독으로 실행한다. 2026-12-22부터 Windows에서 켜진 것은 session-retro, origin-build-shift, origin-build-enter, synk-sns-final-check, synk-ci-repair 다섯이고, 나머지 13개는 Codex 앱이 돌리며 synk-daily-synkbrief는 은퇴했다. 꺼진 14개도 회차조회가 읽으므로 이 목록에서 빼지 않는다. 다시 켜는 법은 docs/_ops/예약_정리_20261222.md에 있다.",
+  "description": "Windows 구독 예약. 네온이 일반 업무를 진행하고 코드와 화면 구현은 요구조건에 맞춰 Opus 5.6과 GPT 6.3 아스트라가 맡는다. 최종 검수와 복잡한 판단은 Claude 구독으로 실행한다. 2026-12-22부터 Windows에서 켜진 것은 session-retro, origin-build-shift, origin-build-enter, synk-sns-final-check, synk-ci-repair 다섯이고, 나머지 13개는 Codex 앱이 돌리며 synk-daily-synkbrief는 은퇴했다. 꺼진 14개도 회차조회가 읽으므로 이 목록에서 빼지 않는다. 다시 켜는 법은 docs/_ops/예약_정리_20261222.md에 있다.",
   "concurrencyGroups": {
     "video-heavy": 3,
     "browser-publish": 1,
