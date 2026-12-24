@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { moduleTokens, readCode, sharedFilesOf } from '../../path-vr-shared/node/read_code.mjs';
 import {
   CASE_ORDER,
   createAirportState,
@@ -67,6 +68,8 @@ import { defaultSpeechBase } from '../src/voice_mic.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REF_VR = path.resolve(ROOT, '../path-startup-vr');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// The same file together with the shared engine modules it runs on.
+const code = (rel) => readCode(path.join(ROOT, rel));
 const pilot = JSON.parse(read('data/airport_pilot.json'));
 const yuchan = pilot.cases[0];
 const jayden = pilot.cases[1];
@@ -188,7 +191,7 @@ test('자료: 공간, 인물 포스터 4장, 벽 3장, 실측 4소품 좌표, �
   }
   for (const rel of SRC_FILES) {
     for (const m of read(rel).matchAll(/from '([^']+)'/g)) {
-      assert.ok(m[1].startsWith('./') || m[1].startsWith('../vendor/'), `${rel}: 폴더 밖 가져오기 ${m[1]}`);
+      assert.ok(m[1].startsWith('./') || m[1].startsWith('../vendor/') || m[1].startsWith('../../path-vr-shared/'), `${rel}: 폴더 밖 가져오기 ${m[1]}`);
     }
   }
 });
@@ -414,10 +417,10 @@ test('힌트 언어: zh와 uz도 두 단 자막, 말하기 도크, 완료 카드
     assert.deepEqual(view.cases.map((c) => c.tip), pilot.cases.map((k) => k.voice.tip), '한국어 표현은 그대로 남는다');
     assert.equal(tipNative(kyle, lang).text, kyle.voice.tipTranslations[lang]);
   }
-  const app = read('src/app.mjs');
-  assert.match(app, /return code === 'zh' \? 'zh-Hans' : code;/, '중국어 힌트 줄은 간체 글꼴로');
-  for (const id of ['caption-native', 'voice-hint-native', 'lang-help']) assert.match(app, new RegExp(`\\$\\('${id}'\\)\\.lang = [^;]*langAttr\\(ui\\.lang\\)`), id);
-  assert.match(app, /native\.lang = langAttr\(ui\.lang\);/, '완료 카드 해설 줄');
+  const app = code('src/app.mjs');
+  assert.match(code('src/hint_lang.mjs'), /return id === 'zh' \? 'zh-Hans' : id;/, '중국어 힌트 줄은 간체 글꼴로');
+  for (const id of ['caption-native', 'voice-hint-native', 'lang-help']) assert.match(app, new RegExp(`\\$\\('${id}'\\)\\.lang = [^;]*langTag\\(ui\\.lang\\)`), id);
+  assert.match(app, /native\.lang = langTag\(ui\.lang\);/, '완료 카드 해설 줄');
 });
 
 test('기록 카드: zh와 uz 언어 줄을 그리고, 중국어 글꼴이 글꼴 목록에 있다', () => {
@@ -444,7 +447,7 @@ test('기록 카드: zh와 uz 언어 줄을 그리고, 중국어 글꼴이 글�
     const text = recordCardTexts(spec).join('\n');
     for (const bad of [...BANNED_MARKS, ...BANNED_ZH_UZ]) assert.equal(text.includes(bad), false, `${lang} 기록 카드 금지 표현: ${bad}`);
   }
-  const src = read('src/record_card.mjs');
+  const src = code('src/record_card.mjs');
   assert.match(src, /const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";/);
   assert.match(src, /const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";/);
 });
@@ -459,20 +462,18 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
   }
   assert.match(html, /<link rel="stylesheet" href="style\.css\?v=3" \/>/);
   assert.match(html, /<script type="module" src="src\/app\.mjs\?v=3"><\/script>/);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /from '\.\/hint_lang\.mjs\?v=2';/);
   assert.match(app, /from '\.\/record_card\.mjs\?v=3';/);
   assert.match(app, /from '\.\/airport_ui\.mjs\?v=2';/);
-  assert.match(read('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
-  assert.match(read('src/airport_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
+  assert.match(code('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=1';/);
+  assert.match(code('src/airport_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=1';/);
   // One token per module across every file that imports it (mixing ?v= and none makes the cache check warn).
-  const tokens = {};
-  for (const rel of SRC_FILES) {
-    for (const m of read(rel).matchAll(/from '\.\/([^'?]+)(\?v=[^']+)?'/g)) {
-      (tokens[m[1]] ||= new Set()).add(m[2] || '');
-    }
-  }
-  for (const [mod, set] of Object.entries(tokens)) assert.equal(set.size, 1, `${mod}: ${[...set].join(', ')}`);
+  const files = SRC_FILES.map((rel) => path.join(ROOT, rel));
+  const tokens = moduleTokens(files.flatMap((file) => [file, ...sharedFilesOf(file)]));
+  assert.ok(tokens.has(path.resolve(ROOT, '../path-vr-shared/hint_lang.mjs')));
+  assert.ok(tokens.has(path.resolve(ROOT, '../path-vr-shared/ui_common.mjs')));
+  for (const [mod, set] of tokens) assert.equal(set.size, 1, `${mod}: ${[...set].join(', ')}`);
   const css = read('style.css');
   assert.match(css, /@media \(max-width: 1340px\) \{\s*\.lang-full \{ display: none; \}/, '1340px부터 언어는 두 글자 줄임');
   assert.match(css, /\.lang-opt \{[^}]*min-width: 34px;[^}]*padding: 0 8px;/);
@@ -483,7 +484,7 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
 test('HTML, CSS, 대비 4.5:1, 8직무 탭, OG 메타, 로컬 완주 도장, 키오스크 연속성, 금지 표현 없음', () => {
   const html = read('index.html');
   const css = read('style.css');
-  const appSrc = read('src/app.mjs');
+  const appSrc = code('src/app.mjs');
   const dataSrc = read('data/airport_pilot.json');
 
   assert.match(html, /property="og:url" content="https:\/\/synk\.im\/path\/airport\/"/);
@@ -497,7 +498,8 @@ test('HTML, CSS, 대비 4.5:1, 8직무 탭, OG 메타, 로컬 완주 도장, 키
   assert.match(html, /id="btn-sound"[^>]*aria-pressed="true"/);
   assert.match(html, /href="\/reserve\/path\/\?from=path-airport-vr&amp;lang=ko"/);
   assert.match(appSrc, /synk-path-vr-stamps/);
-  assert.match(appSrc, /recordCompletionStamp\('airport'/);
+  assert.match(appSrc, /recordCompletionStamp\(job\.key/);
+  assert.match(appSrc, /key: 'airport',/);
   assert.match(appSrc, /synk-path-vr-booth/);
   assert.match(read('server.mjs'), /SYNK PATH INCHEON AIRPORT CHECK-IN VR LIVE/);
 
@@ -509,12 +511,13 @@ test('HTML, CSS, 대비 4.5:1, 8직무 탭, OG 메타, 로컬 완주 도장, 키
   assert.ok(ratio(hexRgb('#f2cb7a'), bg) >= 4.5, 'amber contrast');
   assert.ok(ratio(bg, hexRgb('#62b1f5')) >= 4.5, 'btn-gold contrast');
 
-  for (const [name, content] of [['index.html', html], ['data/airport_pilot.json', dataSrc], ['src/airport_ui.mjs', read('src/airport_ui.mjs')], ['src/record_card.mjs', read('src/record_card.mjs')], ['src/hint_lang.mjs', read('src/hint_lang.mjs')]]) {
+  for (const [name, content] of [['index.html', html], ['data/airport_pilot.json', dataSrc], ['src/airport_ui.mjs', code('src/airport_ui.mjs')], ['src/record_card.mjs', code('src/record_card.mjs')], ['src/hint_lang.mjs', code('src/hint_lang.mjs')]]) {
     for (const bad of BANNED_MARKS) assert.equal(content.includes(bad), false, `${name} 금지 표현: ${bad}`);
   }
   for (const rel of SRC_FILES) {
-    assert.equal(DEVICE_VOICE.test(read(rel)), false, `${rel} 기기 음성 금지`);
+    assert.equal(DEVICE_VOICE.test(code(rel)), false, `${rel} 기기 음성 금지`);
   }
+  assert.match(code('src/voice_mic.mjs'), /getUserMedia/, '공용 마이크 구현까지 기기 음성 검사 대상에 들어간다');
 });
 
 test('서버: 경로 보호, RFC 9110 Range(206/416), HTTP 200/403/404 동작', async () => {
@@ -596,28 +599,28 @@ test('5차 회귀(D3): style.css에 옛 로즈골드와 플럼 색이 남아 있
 });
 
 test('6차 회귀(F5): 3D 무대에 K-뷰티 로즈골드와 플럼 잔재가 없고 공항 네이비 색을 쓴다', () => {
-  const stageSrc = read('src/airport_stage.mjs');
+  const stageSrc = code('src/airport_stage.mjs');
   const lower = stageSrc.toLowerCase();
   for (const old of ['roseGold', '0xc2937b', '#33242b', 'rgba(16, 10, 15', '0xe3d6ce', '#cef0ea', '0x80d9c3', 'rgba(255, 240, 232', 'rgba(18, 10, 16', 'rgba(20, 12, 18']) {
     assert.equal(stageSrc.includes(old) || lower.includes(old.toLowerCase()), false, `옛 색이나 흔적 남음: ${old}`);
   }
-  assert.match(stageSrc, /g\.fillStyle = '#162235';/, '바닥 바탕');
-  assert.match(stageSrc, /'rgba\(214, 238, 255, 0\.03\)' : 'rgba\(8, 14, 26, 0\.08\)'/, '바닥 타일 음영');
-  assert.match(stageSrc, /'#85c8ff' : '#a9bdd8'/, '바닥 입자');
-  assert.match(stageSrc, /g\.strokeStyle = 'rgba\(10, 18, 32, 0\.55\)';/, '바닥 격자선');
+  assert.match(stageSrc, /base: '#162235'/, '바닥 바탕');
+  assert.match(stageSrc, /tiles: \['rgba\(214, 238, 255, 0\.03\)', 'rgba\(8, 14, 26, 0\.08\)'\]/, '바닥 타일 음영');
+  assert.match(stageSrc, /grain: \['#85c8ff', '#a9bdd8'\]/, '바닥 입자');
+  assert.match(stageSrc, /grid: 'rgba\(10, 18, 32, 0\.55\)'/, '바닥 격자선');
   assert.match(stageSrc, /color: 0xd8e6f4, roughness: 0\.9/, '천장');
-  assert.match(stageSrc, /const aeroTrim = new THREE\.MeshStandardMaterial\(\{ color: 0x628db8, roughness: 0\.32, metalness: 0\.72 \}\);/, '기둥과 몰딩');
-  assert.equal((stageSrc.match(/aeroTrim\)/g) || []).length, 3, '기둥과 몰딩 세 곳 모두 새 재질');
-  assert.match(stageSrc, /g\.fillStyle = 'rgba\(10, 17, 30, 0\.80\)';/, '헤드셋 자막 배경');
-  assert.match(stageSrc, /g\.fillStyle = '#fbe5b4';/, '헤드셋 보조 자막');
-  assert.match(stageSrc, /LineBasicMaterial\(\{ color: 0x85c8ff,/, 'XR 포인터 광선');
+  assert.match(stageSrc, /trim: \{ color: 0x628db8, roughness: 0\.32, metalness: 0\.72 \}/, '기둥과 몰딩');
+  assert.equal((stageSrc.match(/trimMat\)/g) || []).length, 3, '기둥과 몰딩 세 곳 모두 새 재질');
+  assert.match(stageSrc, /caption: \{ fill: 'rgba\(10, 17, 30, 0\.80\)'/, '헤드셋 자막 배경');
+  assert.match(stageSrc, /sub: '#fbe5b4' \}/, '헤드셋 보조 자막');
+  assert.match(stageSrc, /ray: 0x85c8ff/, 'XR 포인터 광선');
 });
 
 test('6차 회귀(F1): 키오스크 기본 언어는 세션 값을 지키고 손님 언어로 덮지 않는다', () => {
-  const appSrc = read('src/app.mjs');
+  const appSrc = code('src/app.mjs');
   assert.match(appSrc, /const baseLang = saved\?\.enabled && saved\?\.baseLang\s*\? normalizeLang\(saved\.baseLang\)\s*: normalizeLang\(params\.get\('lang'\) \|\| params\.get\('hint'\) \|\| 'ko'\);/);
   const savedAt = appSrc.indexOf("saved = JSON.parse(sessionStorage.getItem(BOOTH_SESSION_KEY) || 'null')");
   assert.ok(savedAt > 0 && savedAt < appSrc.indexOf('const baseLang = saved?.enabled'), '세션을 먼저 읽고 기본 언어를 정한다');
   assert.match(appSrc, /q\.set\('lang', boothKiosk\.baseLang\)/);
-  assert.match(appSrc, /initialLang\(\{ search: location\.search, stored: 'ko' \}\)/, '키오스크에서 한국어를 고른 손님(?lang= 없음)이 기본 언어로 바뀌지 않는다');
+  assert.match(appSrc, /initialLang\(\{ search: location\.search, stored: readStoredLang\(boothKiosk\) \}\)/, '주소에 언어가 없으면 현재 방문자가 고른 언어를 쓴다');
 });

@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { readCode } from '../../path-vr-shared/node/read_code.mjs';
+import { createBoothTimer, readBoothKiosk, recordCompletionStamp } from '../../path-vr-shared/workplace_app.mjs';
+import { hintLanguage } from '../../path-vr-shared/app_hint_lang.mjs';
+import * as hints from '../../path-vr-shared/hint_lang.mjs';
 import { COPY, CARDS, LANGS, LANG_BUTTONS, pickLang, withLang, reserveHref, lobbySearch } from '../copy.mjs';
 import { cardLinks, publicLobbyUrl, langAttr } from '../app.mjs';
 import {
@@ -34,7 +38,7 @@ import {
 } from '../shadow_recorder.mjs';
 import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from '../explorer_data.mjs';
 import { buildExplorerCardModel, renderExplorerCardCanvas } from '../explorer_card.mjs';
-import { BOOTH_SESSION_KEY, BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from '../booth_mode.mjs';
+import { BOOTH_SESSION_KEY, BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, visitorStorage, resetBoothStorage, withBoothParams } from '../booth_mode.mjs';
 import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from '../phrase_quiz.mjs';
 import {
   A4_W,
@@ -515,6 +519,7 @@ test('박람회 무인 키오스크 모드(?booth=1): 파싱, 유휴 시간 범�
   const mem = new Map([
     [STAMP_STORAGE_KEY, '{"hotel":{"doneAt":"2026-12-08"}}'],
     [PRACTICED_STORAGE_KEY, '{"hotel_01":{"at":"2026-12-08"}}'],
+    [DAILY_STORAGE_KEY, '{"completedDates":["2026-12-08"]}'],
     ['unrelated-key', 'keep-me']
   ]);
   const fakeStorage = {
@@ -526,6 +531,7 @@ test('박람회 무인 키오스크 모드(?booth=1): 파싱, 유휴 시간 범�
   assert.equal(resetBoothStorage(fakeStorage), true);
   assert.equal(mem.has(STAMP_STORAGE_KEY), false);
   assert.equal(mem.has(PRACTICED_STORAGE_KEY), false);
+  assert.equal(mem.has(DAILY_STORAGE_KEY), false);
   for (const key of HINT_LANG_KEYS) assert.equal(mem.has(key), false, `6차 F1: 앞 손님 힌트 언어 ${key}도 비운다`);
   assert.equal(mem.get('unrelated-key'), 'keep-me');
   // C1, C2, C3, C4 + Fable F1 regressions (sessionStorage booth continuity across workplace visits)
@@ -918,7 +924,7 @@ test('6차 회귀(F2): 일곱 일터 앱 모두 헤드셋 보기 중 유휴 복�
     'path-airport-vr': null
   };
   for (const [dir, ver] of Object.entries(APPS)) {
-    const src = fs.readFileSync(path.join(ROOT, '..', dir, 'src', 'app.mjs'), 'utf8');
+    const src = readCode(path.join(ROOT, '..', dir, 'src', 'app.mjs'));
     assert.match(src, /xrPresenting: false/, `${dir}: ui.xrPresenting`);
     const declAt = src.indexOf('let touchBoothIdle = () => {};');
     assert.ok(declAt > 0 && declAt < src.indexOf('onXrState:'), `${dir}: 무대를 만들기 전에 touchBoothIdle 선언`);
@@ -931,12 +937,13 @@ test('6차 회귀(F2): 일곱 일터 앱 모두 헤드셋 보기 중 유휴 복�
     assert.match(src, /JSON\.stringify\(\{ enabled: true, idleSec, baseLang \}\)/, `${dir}: 기본 언어 저장`);
     assert.match(src, /q\.set\('lang', boothKiosk\.baseLang\)/, `${dir}: 기본 언어로 복귀`);
     assert.doesNotMatch(src, /q\.set\('lang', ui\.lang\)/, `${dir}: 손님 언어로 복귀하지 않음`);
-    assert.match(src, /for \(const key of ALL_HINT_LANG_KEYS\) localStorage\.removeItem\(key\);/, `${dir}: 힌트 언어 키 정리`);
+    assert.match(src, /for \(const key of ALL_HINT_LANG_KEYS\) sessionStorage\.removeItem\(key\);/, `${dir}: 부스 탭의 힌트 언어 키 정리`);
+    assert.doesNotMatch(src, /localStorage\.removeItem\(/, `${dir}: 일반 이용 기록 보존`);
     for (const key of HINT_LANG_KEYS) {
       if (dir === 'path-airport-vr' && key === 'synk-path-airport-hint-lang') continue;
       assert.ok(src.includes(`'${key}'`), `${dir}: ${key}`);
     }
-    if (/function storeLang\(/.test(src)) assert.match(src, /if \(remember && !boothKiosk\?\.enabled\) storeLang\(ui\.lang\);/, `${dir}: 키오스크에서는 언어를 기억하지 않음`);
+    if (/function storeLang\(/.test(src)) assert.match(src, /if \(remember\) storeLang\(ui\.lang, boothKiosk\);/, `${dir}: 부스의 언어 선택 분리`);
     if (ver) {
       // 다른 회차가 일터 앱 토큰을 올려도 깨지지 않게, 적어도 이 버전 이상인지만 본다.
       const got = /src="src\/app\.mjs\?v=(\d+)"/.exec(fs.readFileSync(path.join(ROOT, '..', dir, 'index.html'), 'utf8'));
@@ -961,6 +968,91 @@ function memStorage(entries = []) {
   const map = new Map(entries);
   return { map, getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
 }
+
+function installBrowserValue(t, key, descriptor) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+  Object.defineProperty(globalThis, key, { configurable: true, ...descriptor });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, key, previous);
+    else delete globalThis[key];
+  });
+}
+
+test('부스에서 일터와 로비를 오가고 10초간 쉬어도 일반 기록과 언어는 그대로 남는다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const local = memStorage(HINT_LANG_KEYS.map((key) => [key, 'vi']));
+  const tab = memStorage([['unrelated', 'keep']]);
+  const page = { search: '', replace(url) { this.redirect = url; } };
+  installBrowserValue(t, 'localStorage', { value: local });
+  installBrowserValue(t, 'sessionStorage', { value: tab });
+  installBrowserValue(t, 'location', { value: page });
+  installBrowserValue(t, 'document', { value: { querySelectorAll: () => [] } });
+  const lang = hintLanguage({ hints: { ...hints, LANG_STORAGE_KEY: HINT_LANG_KEYS[0] } });
+  recordCompletionStamp('hotel');
+  markPracticed('hotel_01');
+  recordDailyQuizAnswer({ storage: local });
+  const original = new Map(local.map);
+  assert.equal(lang.fields(null).lang, 'vi');
+
+  page.search = '?booth=1&idle=10';
+  const kiosk = readBoothKiosk(new URLSearchParams(page.search), hints.normalizeLang);
+  const storage = visitorStorage(parseBoothConfig(page.search));
+  assert.equal(storage, tab);
+  assert.deepEqual(readStamps(), {});
+  assert.deepEqual(readPracticed(), {});
+  assert.equal(lang.fields(kiosk).lang, 'ko');
+  recordCompletionStamp('airport', {}, kiosk);
+  writeStamp('cafe');
+  markPracticed('cafe_01');
+  recordDailyQuizAnswer({ storage });
+  const controls = lang.create({
+    job: { view: {} }, boothKiosk: kiosk, ui: { captions: true }, state: { snapshot: () => ({}) },
+    $: (id) => id === 'lang-help' ? {} : null, syncCaption() {}
+  });
+  controls.handle.setLang('mn');
+  page.search = '';
+  assert.equal(lang.fields(kiosk).lang, 'mn');
+  assert.deepEqual(Object.keys(readStamps()), ['cafe', 'airport']);
+  assert.deepEqual(Object.keys(readPracticed()), ['cafe_01']);
+  assert.deepEqual(local.map, original);
+  const schedule = createBoothTimer(kiosk, () => false);
+  schedule();
+  t.mock.timers.tick(9999);
+  assert.ok(tab.getItem(STAMP_STORAGE_KEY));
+  assert.ok(tab.getItem(DAILY_STORAGE_KEY));
+  t.mock.timers.tick(1);
+  assert.equal(page.redirect, '/path/vr/?booth=1&attract=1&idle=10');
+  assert.deepEqual([...tab.map.keys()], ['unrelated', BOOTH_SESSION_KEY]);
+  assert.deepEqual(local.map, original);
+
+  writeStamp('medical');
+  markPracticed('medical_01');
+  recordDailyQuizAnswer({ storage });
+  assert.ok(tab.getItem(DAILY_STORAGE_KEY));
+  controls.handle.setLang('en');
+  assert.ok(resetBoothStorage());
+  assert.equal(tab.getItem(DAILY_STORAGE_KEY), null);
+  assert.deepEqual([...tab.map.keys()], ['unrelated', BOOTH_SESSION_KEY]);
+  assert.deepEqual(local.map, original);
+  page.search = '?booth=0';
+  assert.equal(visitorStorage(parseBoothConfig(page.search)), local);
+  assert.deepEqual(Object.keys(readStamps()), ['hotel']);
+  assert.deepEqual(Object.keys(readPracticed()), ['hotel_01']);
+});
+
+test('부스 탭 저장소가 차단되어도 일반 이용자 저장소를 열지 않는다', (t) => {
+  let accesses = 0;
+  installBrowserValue(t, 'location', { value: { search: '?booth=1&idle=10' } });
+  installBrowserValue(t, 'sessionStorage', { get() { throw Error('blocked'); } });
+  installBrowserValue(t, 'localStorage', { get() { accesses++; return memStorage(); } });
+  assert.deepEqual(readStamps(), {});
+  assert.deepEqual(readPracticed(), {});
+  assert.equal(writeStamp('airport'), null);
+  assert.equal(markPracticed('airport_01'), null);
+  assert.equal(resetBoothStorage(), false);
+  recordCompletionStamp('airport', {}, { enabled: true });
+  assert.equal(accesses, 0);
+});
 
 test('오늘의 5분 출근 미션: 날짜별 일터 결정적 순환과 일곱 실사 일터 순회', () => {
   assert.equal(DAILY_STORAGE_KEY, 'synk-path-vr-daily');
@@ -1093,9 +1185,10 @@ test('출근 인증 카드: 6개국어 1080x1350 PNG, 7일 완주 제목, 서버
   assert.equal((html.match(/data-daily-day="/g) || []).length, 7);
   assert.match(html, /<button id="btn-save-daily"[^>]*disabled/);
   const appSrc = read('app.mjs');
-  assert.match(appSrc, /recordDailyQuizAnswer\(\);/, '퀴즈 답변 연동');
+  assert.match(appSrc, /recordDailyQuizAnswer\(\{ storage \}\);/, '퀴즈 답변 연동');
   assert.match(appSrc, /noteDailyPhrase\(item\.id\);/, '표현 듣기와 따라 말하기 연동');
-  assert.match(appSrc, /syncDailyAuto\(\{ stamps: readStamps\(\), practiced: readPracticed\(ALL_PHRASE_IDS\) \}\)/, '여권 도장과 연습 기록 자동 연동');
+  assert.match(appSrc, /syncDailyAuto\(\{ storage, stamps: readStamps\(storage\), practiced: readPracticed\(ALL_PHRASE_IDS, storage\) \}\)/, '여권 도장과 연습 기록 자동 연동');
+  assert.match(appSrc, /if \(boothCfg\.enabled\) resetBoothStorage\(storage\);/, '현재 부스 탭만 초기화한다');
 });
 
 test('교실 수업 패킷: 4주 x 2일터 = 8일터 24문장 완전 커버리지와 6개국어 문구', () => {

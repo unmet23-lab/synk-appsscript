@@ -25,7 +25,7 @@ import {
 } from './shadow_recorder.mjs?v=6';
 import { EXPLORER_QUESTIONS, EXPLORER_COPY, matchWorkplaces } from './explorer_data.mjs?v=6';
 import { buildExplorerCardModel, renderExplorerCardBlob } from './explorer_card.mjs?v=6';
-import { BOOTH_SLIDES, BOOTH_COPY, parseBoothConfig, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=6';
+import { BOOTH_SLIDES, BOOTH_COPY, HINT_LANG_STORAGE_KEYS, parseBoothConfig, visitorStorage, resetBoothStorage, withBoothParams } from './booth_mode.mjs?v=6';
 import { AUTOPLAY_GAP_MS, QUIZ_COPY, buildQuizRound, evaluateQuizPick } from './phrase_quiz.mjs?v=6';
 import {
   KIT_COPY,
@@ -70,10 +70,10 @@ export function publicLobbyUrl(lang) {
   return l === 'ko' ? 'https://synk.im/path/vr/' : `https://synk.im/path/vr/?lang=${l}`;
 }
 
-function renderPassport(doc, lang) {
+function renderPassport(doc, lang, storage) {
   const t = COPY[lang];
   const p = t.passport;
-  const stamps = readStamps();
+  const stamps = readStamps(storage);
   const summary = passportSummary(stamps);
 
   const bar = doc.getElementById('passport-bar');
@@ -157,6 +157,8 @@ function renderQrModal(doc, lang) {
 function boot() {
   let lang = pickLang(new URLSearchParams(location.search).get('lang'));
   const boothCfg = parseBoothConfig(location.search);
+  // Daily missions default to persistent storage if passed null. Stay stateless when storage is blocked.
+  const storage = visitorStorage(boothCfg) ?? { getItem: () => null, setItem() {}, removeItem() {} };
 
   let activeFilter = 'all';
   let phraseMode = 'browse'; // 'browse' | 'quiz'
@@ -550,7 +552,7 @@ function boot() {
         quizPickedId = ch.id;
         quizAnswered += 1;
         if (evalRes.correct) quizHits += 1;
-        recordDailyQuizAnswer();
+        recordDailyQuizAnswer({ storage });
         renderDaily();
         renderQuizPanel();
         const nextBtn = document.getElementById('btn-quiz-next');
@@ -619,7 +621,7 @@ function boot() {
 
   function syncPracticedCounter() {
     const pb = PHRASEBOOK_COPY[lang];
-    const practiced = readPracticed(ALL_PHRASE_IDS);
+    const practiced = readPracticed(ALL_PHRASE_IDS, storage);
     const done = PHRASES.filter((p) => Boolean(practiced[p.id])).length;
     const counterEl = document.getElementById('phrase-practiced-count');
     if (counterEl) {
@@ -632,7 +634,7 @@ function boot() {
 
   function syncPhraseStates() {
     const pb = PHRASEBOOK_COPY[lang];
-    const practiced = readPracticed(ALL_PHRASE_IDS);
+    const practiced = readPracticed(ALL_PHRASE_IDS, storage);
     syncPracticedCounter();
     document.querySelectorAll('.phrase-card').forEach((card) => {
       const id = card.dataset.phraseId;
@@ -841,7 +843,7 @@ function boot() {
     stopAudio();
     const res = await recorder.start(item.id);
     if (res.ok) {
-      markPracticed(item.id, ALL_PHRASE_IDS);
+      markPracticed(item.id, ALL_PHRASE_IDS, storage);
       noteDailyPhrase(item.id);
       syncPhraseStates();
       showToast(toastEl, pb.recordedToast);
@@ -859,7 +861,7 @@ function boot() {
   function renderPhrasebook() {
     const pb = PHRASEBOOK_COPY[lang];
     const links = cardLinks(lang, boothCfg);
-    const practiced = readPracticed(ALL_PHRASE_IDS);
+    const practiced = readPracticed(ALL_PHRASE_IDS, storage);
     const setText = (id, text) => {
       const el = document.getElementById(id);
       if (el) el.textContent = text;
@@ -1209,16 +1211,20 @@ function boot() {
     if (openLink) openLink.setAttribute('href', url);
   }
 
+  function syncVisitorDaily() {
+    return syncDailyAuto({ storage, stamps: readStamps(storage), practiced: readPracticed(ALL_PHRASE_IDS, storage) });
+  }
+
   function noteDailyPhrase(phraseId) {
-    const before = syncDailyAuto({ stamps: readStamps(), practiced: readPracticed(ALL_PHRASE_IDS) });
+    const before = syncVisitorDaily();
     if (!before.phraseIds.includes(phraseId)) return;
-    recordDailyPhrasePlay(phraseId);
+    recordDailyPhrasePlay(phraseId, { storage });
     renderDaily();
   }
 
   function renderDaily() {
     const dc = DAILY_COPY[lang];
-    const summary = syncDailyAuto({ stamps: readStamps(), practiced: readPracticed(ALL_PHRASE_IDS) });
+    const summary = syncVisitorDaily();
     const setText = (id, text) => {
       const el = document.getElementById(id);
       if (el) el.textContent = text;
@@ -1595,7 +1601,7 @@ function boot() {
     stopAudio();
     if (recordingId) recorder.stop();
     recorder.clearAll();
-    resetBoothStorage();
+    if (boothCfg.enabled) resetBoothStorage(storage);
     explorerAnswers = {};
     activeFilter = 'all';
     phraseMode = 'browse';
@@ -1615,7 +1621,7 @@ function boot() {
       applyLang(document, lang);
       try { history.replaceState(null, '', `${location.pathname}${lobbySearch(location.search, lang)}${location.hash}`); } catch {}
     } else {
-      renderPassport(document, lang);
+      renderPassport(document, lang, storage);
       renderDaily();
       renderExplorer();
       renderPhrasebook();
@@ -1739,7 +1745,7 @@ function boot() {
       sw.setAttribute('aria-label', t.langLabel);
       sw.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === nextLang ? 'true' : 'false'));
     }
-    renderPassport(doc, nextLang);
+    renderPassport(doc, nextLang, storage);
     renderDaily();
     renderExplorer();
     renderPhrasebook();
@@ -1758,6 +1764,9 @@ function boot() {
       const next = pickLang(btn.dataset.lang);
       if (next === lang) return;
       lang = next;
+      if (boothCfg.enabled) {
+        try { for (const key of HINT_LANG_STORAGE_KEYS) storage.setItem(key, lang); } catch {}
+      }
       applyLang(document, lang);
       const url = `${location.pathname}${lobbySearch(location.search, lang)}${location.hash}`;
       try { history.replaceState(null, '', url); } catch {}
@@ -1850,7 +1859,7 @@ function boot() {
   const savePassportBtn = document.getElementById('btn-save-passport');
   if (savePassportBtn) {
     savePassportBtn.addEventListener('click', async () => {
-      const stamps = readStamps();
+      const stamps = readStamps(storage);
       if (!passportSummary(stamps).canSave) return;
       const model = buildPassportCardModel({ stamps, lang, date: new Date() });
       const res = await downloadPassportCard(model);
@@ -1860,7 +1869,7 @@ function boot() {
   const sharePassportBtn = document.getElementById('btn-share-passport');
   if (sharePassportBtn) {
     sharePassportBtn.addEventListener('click', async () => {
-      const stamps = readStamps();
+      const stamps = readStamps(storage);
       if (!passportSummary(stamps).canSave || sharePassportBtn.disabled) return;
       sharePassportBtn.disabled = true;
       try {
@@ -1881,7 +1890,7 @@ function boot() {
         else if (res.mode === 'link-copied') showToast(passportToast, sl.linkCopied);
         else if (res.mode === 'error') showToast(passportToast, sl.shareError);
       } finally {
-        sharePassportBtn.disabled = !passportSummary(readStamps()).canSave;
+        sharePassportBtn.disabled = !passportSummary(readStamps(storage)).canSave;
       }
     });
   }
@@ -1891,7 +1900,7 @@ function boot() {
   const savePhrasesBtn = document.getElementById('btn-save-phrases');
   if (savePhrasesBtn) {
     savePhrasesBtn.addEventListener('click', async () => {
-      const practiced = readPracticed(ALL_PHRASE_IDS);
+      const practiced = readPracticed(ALL_PHRASE_IDS, storage);
       const model = buildPhraseSheetModel({ workplace: activeFilter, lang, practiced, date: new Date() });
       const blob = await renderPhraseSheetBlob(model);
       const sl = SHARE_LABELS[lang] || SHARE_LABELS.ko;
@@ -1908,7 +1917,7 @@ function boot() {
       if (sharePhrasesBtn.disabled) return;
       sharePhrasesBtn.disabled = true;
       try {
-        const practiced = readPracticed(ALL_PHRASE_IDS);
+        const practiced = readPracticed(ALL_PHRASE_IDS, storage);
         const model = buildPhraseSheetModel({ workplace: activeFilter, lang, practiced, date: new Date() });
         const blob = await renderPhraseSheetBlob(model);
         const res = await sharePngOrLink({
@@ -2253,12 +2262,12 @@ function boot() {
   }
 
   window.addEventListener('storage', () => {
-    renderPassport(document, lang);
+    renderPassport(document, lang, storage);
     renderDaily();
     syncPhraseStates();
   });
   window.addEventListener('pageshow', () => {
-    renderPassport(document, lang);
+    renderPassport(document, lang, storage);
     renderDaily();
     syncPhraseStates();
   });

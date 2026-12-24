@@ -1,8 +1,9 @@
 // Browser-only workplace completion stamp passport and 1080x1350 PNG card generator.
-// Reads and writes localStorage key 'synk-path-vr-stamps'. Nothing leaves the device.
+// Stamps stay on this device, or in this tab for booth visitors.
 import { COPY, CARDS, pickLang } from './copy.mjs?v=6';
+import { STAMP_STORAGE_KEY, visitorStorage } from './booth_mode.mjs?v=6';
 
-export const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+export { STAMP_STORAGE_KEY };
 export const WORKPLACE_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport']);
 export const ALL_PASSPORT_IDS = Object.freeze(['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport', 'care']);
 export const PASSPORT_W = 1080;
@@ -31,7 +32,7 @@ export function passportFileName(date = new Date()) {
 }
 
 export function readStamps(storage = null) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage ?? visitorStorage();
   if (!store) return {};
   try {
     const raw = store.getItem(STAMP_STORAGE_KEY);
@@ -52,7 +53,7 @@ export function readStamps(storage = null) {
 }
 
 export function writeStamp(jobId, meta = {}, storage = null) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage ?? visitorStorage();
   if (!store || !ALL_PASSPORT_IDS.includes(jobId)) return null;
   try {
     const raw = store.getItem(STAMP_STORAGE_KEY);

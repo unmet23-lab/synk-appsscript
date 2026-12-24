@@ -1,4 +1,4 @@
-/* 영문 60초 진단: SYNK v13 에디토리얼 기준(순백 바탕, 순흑 잉크, 1px 헤어라인, #FED027 호버 강조).
+/* 60초 진단(한국어와 영문이 함께 쓰는 정본): SYNK v13 에디토리얼 기준(순백 바탕, 순흑 잉크, 1px 헤어라인, #FED027 호버 강조).
    카드 안의 카드, 이중 테두리, 바깥 글로우, 하단 고정 띠는 쓰지 않는다. */
 @font-face {
   font-family: 'SUIT';
@@ -145,7 +145,8 @@ h2 { font-family: var(--display); font-size: clamp(20px, 2.8vw, 24px); letter-sp
 .preview h3 { font-size: 16px; margin: 0 0 10px; }
 .preview dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 24px; border-top: 1px solid var(--hair); }
 .preview dl div { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); font-size: 15px; }
-.preview dt { font-weight: 700; width: 9.5em; min-width: 8.5em; flex: none; }
+.preview dt { font-weight: 700; width: 6em; flex: none; }
+:lang(en) .preview dt { width: 9.5em; min-width: 8.5em; }
 .preview dd { margin: 0; }
 .privacy { margin: 12px 0 0; font-size: 14px; color: var(--soft); }
 .consent { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 18px; font-size: 15px; cursor: pointer; max-width: 46em; }

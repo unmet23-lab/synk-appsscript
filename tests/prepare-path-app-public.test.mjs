@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import manifestGate from '../tools/lib/묶음명세.cjs';
-import { preparePathAppPublic, validatePathConfig, bundlePathApp, checkAssetCalls, PATH_PUBLIC_URL, UI_IMAGES, APP_ICONS } from '../tools/prepare-path-app-public.mjs';
+import { preparePathAppPublic, validatePathConfig, bundlePathApp, checkAssetCalls, jobSiteFiles, PATH_PUBLIC_URL, UI_IMAGES, APP_ICONS } from '../tools/prepare-path-app-public.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMP = path.join(ROOT, '.tmp', 'path-public-test-' + randomUUID());
@@ -74,6 +74,303 @@ after(async () => {
   assert.ok(actual.startsWith(path.join(workspace, '.tmp') + path.sep));
   assert.match(path.basename(actual), /^path-public-test-/);
   await fs.rm(actual, { recursive: true, force: true });
+});
+
+const jobStyle = '<link rel="stylesheet" href="style.css">';
+const jobScript = '<script type="module" src="src/app.mjs"></script>';
+
+async function workplaceFixture(source) {
+  const root = path.join(TEMP, randomUUID());
+  const folder = path.join(root, 'experiences/path-cafe-vr');
+  const shared = path.join(root, 'experiences/path-vr-shared');
+  await fs.mkdir(path.join(folder, 'src'), { recursive: true });
+  await fs.mkdir(shared);
+  await fs.writeFile(path.join(folder, 'index.html'), jobStyle + jobScript);
+  await fs.writeFile(path.join(folder, 'style.css'), '');
+  await fs.writeFile(path.join(folder, 'src/app.mjs'), source);
+  return { folder, shared, build: () => jobSiteFiles('cafe', { root }) };
+}
+
+test('일터에서 참조하는 JSON과 ./assets 영상이 빠지면 묶음 기준 경로로 보고한다', async () => {
+  const { folder, build } = await workplaceFixture(`
+    const job = { pilotUrl: 'data/pilot.json', intro: './assets/intro.mp4?v=1', image: 'assets/cover.webp' };
+    const elsewhere = ['https://example.org/assets/remote.mp4', 'other/data/extra.json'];
+  `);
+  assert.deepEqual((await build()).missing, ['assets/cover.webp', 'assets/intro.mp4', 'data/pilot.json']);
+  await fs.mkdir(path.join(folder, 'data'));
+  await fs.mkdir(path.join(folder, 'assets'));
+  await fs.writeFile(path.join(folder, 'data/pilot.json'), '{"intro":"assets/intro.mp4"}');
+  await fs.writeFile(path.join(folder, 'assets/intro.mp4'), '');
+  await fs.writeFile(path.join(folder, 'assets/cover.webp'), '');
+  assert.deepEqual((await build()).missing, []);
+});
+
+test('일터 srcset은 쿼리와 크기 표시를 떼고 모든 후보를 따로 검사한다', async () => {
+  const { folder, build } = await workplaceFixture('export {};');
+  await fs.appendFile(path.join(folder, 'index.html'), `
+    <img srcset="assets/a.webp?v=1 1x, assets/b.png 2x">
+    <source srcset="./assets/c.webp#wide 640w, assets/d.webp">
+  `);
+  await fs.mkdir(path.join(folder, 'assets'));
+  await fs.writeFile(path.join(folder, 'assets/a.webp'), '');
+  assert.deepEqual((await build()).missing, ['assets/b.png', 'assets/c.webp', 'assets/d.webp']);
+});
+
+test('일터의 JS 문자열과 스타일에서 url() 안의 자산을 모두 찾는다', async () => {
+  const { folder, build } = await workplaceFixture(`
+    document.body.style.backgroundImage = 'url("./assets/b.png")';
+    const layers = "url(assets/base.webp?v=1), url( './assets/윗 장.webp#top' )";
+  `);
+  await fs.writeFile(path.join(folder, 'style.css'), 'a{background:url(assets/css.webp),url("assets/other.webp")}');
+  await fs.appendFile(path.join(folder, 'index.html'), `<div style="background:url('assets/inline.webp'),url( data/mask.json?v=1 )"></div>`);
+  assert.deepEqual((await build()).missing, [
+    'assets/b.png', 'assets/base.webp', 'assets/css.webp', 'assets/inline.webp',
+    'assets/other.webp', 'assets/윗 장.webp', 'data/mask.json'
+  ]);
+});
+
+test('일터 JS의 url() 템플릿에서 쿼리만 동적이면 고정된 파일을 검사한다', async () => {
+  const { build } = await workplaceFixture(
+    'const rev = 1; document.body.style.backgroundImage = `url("./assets/b.png?v=${rev}")`;'
+  );
+  assert.deepEqual((await build()).missing, ['assets/b.png']);
+});
+
+test('일터 JS의 url() 템플릿에서 여러 배경의 고정 경로를 각각 검사한다', async () => {
+  const { build } = await workplaceFixture([
+    'const layers = `background: url("assets/a.webp"), url("./assets/b.png?v=${rev}")`;',
+    "const mask = `url('./assets/빈 칸..svg#${part}')`;",
+    'const image = `url(./assets/c.png?${query})`;',
+    'const dynamic = `url(assets/base.webp?v=1), url("./assets/icon-${name}.png")`;'
+  ].join('\n'));
+  assert.deepEqual((await build()).missing, [
+    'assets/a.webp', 'assets/b.png', 'assets/base.webp', 'assets/c.png', 'assets/빈 칸..svg'
+  ]);
+});
+
+test('일터에서 큰따옴표로 가져온 공용 모듈과 재내보내기, 동적 import에 같은 버전을 붙인다', async () => {
+  const { shared, build } = await workplaceFixture(`import { start } from "../../path-vr-shared/workplace_app.mjs?v=123";`);
+  await fs.writeFile(path.join(shared, 'workplace_app.mjs'), `export { start } from "./start.mjs";`);
+  await fs.writeFile(path.join(shared, 'start.mjs'), `export const start = () => [import("./voice.mjs"), import('./hint.mjs')];`);
+  for (const name of ['voice.mjs', 'hint.mjs']) await fs.writeFile(path.join(shared, name), 'export {};');
+  const { files, version } = await build();
+  assert.equal(files.get('src/app.mjs'), `import { start } from "../shared/workplace_app.mjs?v=${version}";`);
+  assert.equal(files.get('shared/workplace_app.mjs'), `export { start } from "./start.mjs?v=${version}";`);
+  assert.equal(files.get('shared/start.mjs'), `export const start = () => [import("./voice.mjs?v=${version}"), import('./hint.mjs?v=${version}')];`);
+  for (const name of ['voice.mjs', 'hint.mjs']) assert.ok(files.has('shared/' + name));
+});
+
+test('일터 모듈의 기존 해시와 영숫자 버전을 따라가서 공용 의존성을 모두 다시 묶는다', async () => {
+  const { shared, build } = await workplaceFixture('import "../../path-vr-shared/start.mjs?v=ab1234567890";');
+  await fs.writeFile(path.join(shared, 'start.mjs'), "export const load = () => import('./nested.mjs?v=A_b-2');");
+  await fs.writeFile(path.join(shared, 'nested.mjs'), 'export {};');
+  const { files, version } = await build();
+  assert.ok(files.has('shared/nested.mjs'));
+  assert.equal(files.get('src/app.mjs'), `import "../shared/start.mjs?v=${version}";`);
+  assert.equal(files.get('shared/start.mjs'), `export const load = () => import('./nested.mjs?v=${version}');`);
+});
+
+test('공용 모듈의 점이 든 버전과 주석 뒤의 동적 참조를 따라가며 쿼리와 해시를 교체한다', async () => {
+  const { shared, build } = await workplaceFixture('import "../../path-vr-shared/start.mjs?v=1.2.3";');
+  const source = `export * from /* entry */ './hint.mjs?lang=ko&v=1.2#tab';
+    import(/* audio */ "./voice.mjs?v=2");
+    import(// audio
+      './voice.mjs#part');
+    // import './ignored.msj';
+    const example = "import('./ignored.msj')";`;
+  await fs.writeFile(path.join(shared, 'start.mjs'), source);
+  await fs.writeFile(path.join(shared, 'hint.mjs'), 'export {};');
+  await assert.rejects(build(), /voice\.mjs/);
+  await fs.writeFile(path.join(shared, 'voice.mjs'), 'export {};');
+  const { files, version } = await build();
+  assert.equal(files.get('src/app.mjs'), `import "../shared/start.mjs?v=${version}";`);
+  assert.equal(files.get('shared/start.mjs'), source.replace(/\?lang=ko&v=1\.2#tab|\?v=2|#part/g, `?v=${version}`));
+  for (const name of ['hint.mjs', 'voice.mjs']) assert.ok(files.has('shared/' + name));
+});
+
+test('잘못된 확장자와 없는 모듈은 쿼리나 주석이 있어도 거부한다', async () => {
+  const { folder, build } = await workplaceFixture("export * from './missing.msj?v=1';");
+  await assert.rejects(build(), /missing\.msj/);
+  await fs.writeFile(path.join(folder, 'src/missing.msj'), 'export {};');
+  await assert.rejects(build(), /missing\.msj/);
+  for (const code of [
+    'import(/* audio */ "./voice.mjs?v=2")',
+    'export * from // no module\n "./gone.mjs?debug=true#x";',
+    'import "../../path-vr-shared/../src/app.mjs?v=1.2.3";',
+    'import "../style.css?v=1.2.3";',
+    'import "./unknown";'
+  ]) {
+    await fs.writeFile(path.join(folder, 'src/app.mjs'), code);
+    await assert.rejects(build(), /Module outside the workplace/, code);
+  }
+});
+
+test('모듈 기준 상위 폴더의 자산과 자료를 찾아 복사하고 묶음 밖 경로는 누락으로 남긴다', async () => {
+  const { folder, build } = await workplaceFixture(`
+    new URL('../data/pilot.json', import.meta.url);
+    new URL("../assets/start.svg?v=2", import.meta.url);
+    new URL('./../assets/end.svg', import.meta.url);
+    new URL('../../assets/outside.svg', import.meta.url);
+    new URL('../../data/outside.json', import.meta.url);
+  `);
+  const outside = ['../assets/outside.svg', '../data/outside.json'];
+  assert.deepEqual((await build()).missing, [...outside, 'assets/end.svg', 'assets/start.svg', 'data/pilot.json']);
+  await fs.mkdir(path.join(folder, 'data'));
+  await fs.mkdir(path.join(folder, 'assets'));
+  await fs.writeFile(path.join(folder, 'data/pilot.json'), '{}');
+  await fs.writeFile(path.join(folder, 'assets/start.svg'), '<svg/>');
+  await fs.writeFile(path.join(folder, 'assets/end.svg'), '<svg/>');
+  assert.deepEqual((await build()).missing, outside);
+});
+
+test('같은 경로라도 import.meta.url은 모듈 폴더에서, fetch는 페이지에서 찾는다', async () => {
+  const { folder, build } = await workplaceFixture(`
+    new URL('./data/pilot.json', import.meta.url);
+    new URL('../data/pilot.json', import.meta.url);
+    new URL( /* clip */ '../assets/other.mp4', import.meta.url );
+    fetch('./data/pilot.json');
+    fetch('../assets/other.mp4');
+  `);
+  await fs.mkdir(path.join(folder, 'data'));
+  await fs.mkdir(path.join(folder, 'assets'));
+  await fs.writeFile(path.join(folder, 'data/pilot.json'), '{}');
+  await fs.writeFile(path.join(folder, 'assets/other.mp4'), 'film');
+  assert.deepEqual((await build()).missing, ['../assets/other.mp4', 'src/data/pilot.json']);
+  await fs.writeFile(path.join(folder, 'src/app.mjs'), "new URL('../data/pilot.json', import.meta.url);");
+  assert.deepEqual((await build()).missing, []);
+});
+
+test('쿼리나 해시만 동적인 템플릿도 페이지와 모듈 기준으로 고정된 경로를 검사한다', async () => {
+  const { build } = await workplaceFixture([
+    'fetch(`./data/pilot.json?v=${rev}`);',
+    'new URL(`./data/pilot.json?v=${rev}`, import.meta.url);',
+    'new URL(`../assets/start.svg#${part}`, import.meta.url);',
+    'fetch(`./data/${name}.json?v=${rev}`);'
+  ].join('\n'));
+  assert.deepEqual((await build()).missing, ['assets/start.svg', 'data/pilot.json', 'src/data/pilot.json']);
+});
+
+test('한글 폴더와 파일은 누락 목록과 복사 목록에 같은 경로로 담는다', async () => {
+  const { folder, build } = await workplaceFixture(`
+    const video = './assets/인사.mp4', label = 'assets/안내/첫.출근.txt', data = 'data/장면.json';
+  `);
+  const names = ['assets/안내/첫.출근.txt', 'assets/인사.mp4', 'data/장면.json'];
+  assert.deepEqual((await build()).missing, names);
+  for (const name of names) {
+    await fs.mkdir(path.dirname(path.join(folder, name)), { recursive: true });
+    await fs.writeFile(path.join(folder, name), 'fixture');
+  }
+  const { files, missing } = await build();
+  assert.deepEqual(missing, []);
+  for (const name of names) assert.equal(files.get(name).toString(), 'fixture');
+  assert.deepEqual([...files.keys()].filter((name) => name.startsWith('assets/')), names.slice(0, 2));
+});
+
+test('점이 이어지거나 공백이 든 자산은 참조한 이름 전체로 보고하고 복사한다', async () => {
+  const { folder, build } = await workplaceFixture(`
+    const intro = "assets/intro..mp4?v=1.2", clip = './assets/빈 칸.mp4';
+  `);
+  await fs.mkdir(path.join(folder, 'data'));
+  await fs.writeFile(path.join(folder, 'data/pilot.json'), '{"clip":"./assets/영상 모음/끝..mp4#end","path":"../data/out.json"}');
+  await fs.writeFile(path.join(folder, 'style.css'), 'a{background:url("assets/표지 그림.webp")} b{background:url(./assets/icon.svg)}');
+  await fs.appendFile(path.join(folder, 'index.html'), '<video title="" src="./assets/첫 장.mp4"></video><!-- <img src="assets/old.webp"> -->');
+  const names = ['assets/intro..mp4', 'assets/빈 칸.mp4', 'assets/영상 모음/끝..mp4', 'assets/표지 그림.webp', 'assets/icon.svg', 'assets/첫 장.mp4'];
+  assert.deepEqual((await build()).missing, ['../data/out.json', ...names].sort());
+  for (const name of names) {
+    await fs.mkdir(path.dirname(path.join(folder, name)), { recursive: true });
+    await fs.writeFile(path.join(folder, name), name);
+  }
+  const { files, missing } = await build();
+  assert.deepEqual(missing, ['../data/out.json']);
+  for (const name of names) assert.equal(files.get(name).toString(), name);
+});
+
+test('일터에 복사하지 않는 자산도 누락 목록에 남긴다', async () => {
+  const { folder, build } = await workplaceFixture("fetch('./assets/보류.. 영상.bin?raw#one')");
+  await fs.mkdir(path.join(folder, 'assets'));
+  const name = 'assets/보류.. 영상.bin';
+  await fs.writeFile(path.join(folder, name), 'excluded');
+  const { files, missing } = await build();
+  assert.ok(!files.has(name));
+  assert.deepEqual(missing, [name]);
+});
+
+test('일터 첫 쪽에서 실제 스타일시트와 모듈을 각각 한 번만 허용한다', async () => {
+  const { folder, build } = await workplaceFixture('export {};');
+  const preload = '<link rel="preload" as="style" href="style.css">';
+  const alternate = '<link rel="alternate stylesheet" href="style.css">';
+  const disabled = '<link rel="stylesheet" disabled href="style.css">';
+  const inert = '<script type="module" data-src="src/app.mjs"></script>';
+  const index = path.join(folder, 'index.html');
+  for (const html of [
+    preload + inert, preload + jobScript, jobStyle + inert,
+    jobStyle + '<script src="src/app.mjs"></script>',
+    '<link rel="notstylesheet" href="style.css">' + jobScript,
+    alternate + jobScript, disabled + jobScript,
+    '<link rel="Stylesheet ALTERNATE" href="style.css">' + jobScript,
+    '<link rel="stylesheet" disabled="false" href="style.css">' + jobScript,
+    jobStyle.repeat(2) + jobScript, jobStyle + jobScript.repeat(2),
+    jobStyle + '<svg>' + jobScript + '</svg>',
+    jobStyle + '<template>' + jobScript + '</template>',
+    `<!--${jobStyle}-->${jobScript}`,
+    `${jobStyle}<script>const demo = '<script type="module" src="src/app.mjs">';</script>`
+  ]) {
+    await fs.writeFile(index, html);
+    await assert.rejects(build(), /must load src\/app\.mjs and style\.css once/, html);
+  }
+  const entries = `<LINK href = 'style.css?v=1.2' REL="  Stylesheet ">
+    <script data-src="src/app.mjs" SRC="src/app.mjs?v=old" type="MODULE"></script>`;
+  const ignored = preload + alternate + disabled + inert;
+  await fs.writeFile(index, ignored + entries);
+  const { files, version } = await build();
+  assert.equal(files.get('index.html'), ignored + entries.replace(/\?v=1\.2|\?v=old/g, `?v=${version}`));
+});
+
+test('공용 모듈 폴더를 가리키는 링크는 따라가지 않는다', async () => {
+  const { shared, build } = await workplaceFixture('import "../../path-vr-shared/start.mjs";');
+  const outside = path.join(TEMP, randomUUID());
+  await fs.mkdir(outside);
+  await fs.writeFile(path.join(outside, 'start.mjs'), 'export {};');
+  await fs.rmdir(shared);
+  await fs.symlink(outside, shared, 'junction');
+  await assert.rejects(build(), /must not contain links/);
+});
+
+test('공용 모듈 파일의 링크와 공용 폴더 밖 실제 경로를 모두 거절한다', async (t) => {
+  const { shared, build } = await workplaceFixture('import "../../path-vr-shared/start.mjs";');
+  const target = path.join(shared, 'start.mjs'), outside = path.join(TEMP, randomUUID() + '.mjs');
+  await fs.writeFile(outside, 'export {};');
+  try {
+    await fs.symlink(outside, target, 'file');
+    await assert.rejects(build(), /must not contain links/);
+    await fs.unlink(target);
+  } catch (err) {
+    if (err.code !== 'EPERM' || process.platform !== 'win32') throw err;
+    // Windows can allow directory junctions but deny file symlinks to this account.
+    const lstat = fs.lstat;
+    const hook = t.mock.method(fs, 'lstat', (file) => file === target ? { isSymbolicLink: () => true } : lstat(file));
+    await assert.rejects(build(), /must not contain links/);
+    hook.mock.restore();
+  }
+  await fs.writeFile(target, 'export {};');
+  const realpath = fs.realpath;
+  t.mock.method(fs, 'realpath', (file) => file === target ? outside : realpath(file));
+  await assert.rejects(build(), /outside the shared workplace folder/);
+});
+
+test('vendor JS를 다시 불러올 때도 묶음 버전을 붙이고 내용이 바뀌면 버전을 올린다', async () => {
+  const { folder, build } = await workplaceFixture("import '../vendor/lib.js?v=1';");
+  await fs.mkdir(path.join(folder, 'vendor'));
+  await fs.writeFile(path.join(folder, 'vendor/lib.js'), 'import "./dep.js?v=ab1234567890";');
+  const dep = path.join(folder, 'vendor/dep.js');
+  await fs.writeFile(dep, 'export const value = 1;');
+  const { files, version } = await build();
+  assert.equal(files.get('src/app.mjs'), `import '../vendor/lib.js?v=${version}';`);
+  assert.equal(files.get('vendor/lib.js'), `import "./dep.js?v=${version}";`);
+  await fs.writeFile(dep, 'export const value = 2;');
+  const next = await build();
+  assert.notEqual(next.version, version);
+  assert.equal(next.files.get('src/app.mjs'), `import '../vendor/lib.js?v=${next.version}';`);
 });
 
 test('one bundled entry includes newly named app modules and the literal dynamic account core', async () => {

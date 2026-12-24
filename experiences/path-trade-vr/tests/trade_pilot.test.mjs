@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { readCode } from '../../path-vr-shared/node/read_code.mjs';
 import {
   CASE_ORDER,
   createTradeState,
@@ -39,6 +40,8 @@ import { defaultSpeechBase } from '../src/voice_mic.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// The same file together with the shared engine modules it runs on.
+const code = (rel) => readCode(path.join(ROOT, rel));
 const pilot = JSON.parse(read('data/trade_pilot.json'));
 const kase = pilot.cases[0];
 const ian = pilot.cases[1];
@@ -647,11 +650,11 @@ test('긴장: 기본 22초, 러시 13초 기준으로 차오르고 압박선은 
   assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, caseId: 'c3', phoneCases: cases }), true);
   assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, caseId: 'c3', phoneCases: cases, speaking: true }), false);
 
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /const speakingNow = Boolean\(ui\.voiceListening \|\| ui\.voiceBusy\);\s*if \(!p\.waiting \|\| speakingNow\) return;/);
   assert.match(app, /shouldRingRushPhone\(\{ modePhone: Boolean\(mode\?\.phone\)[^\n]*caseId: snap\.caseId, phoneCases: mode\?\.phoneCases \}\)/);
   assert.match(app, /ui\.rushPhoneRung\[snap\.caseId\] = true;\s*sfx\.playPhoneRing\(\);/);
-  assert.match(app, /p\.ratio >= PULSE_AT && !ui\.pulsed\[key\]/);
+  assert.match(app, /p\.ratio >= view\.PULSE_AT && !ui\.pulsed\[key\]/);
   assert.match(app, /ui\.rushPhoneRung = \{\};/, '다시 시작하면 전화벨도 처음부터');
 });
 
@@ -703,12 +706,12 @@ test('재촉: 강민재 대리와 이안 바이어는 기다림이 다 차면 �
   assert.equal(shouldTriggerImpatience({ ratio: 0.99, waiting: true }), false);
   assert.equal(shouldTriggerImpatience({ ratio: 1, waiting: true, speaking: true }), false, '마이크 녹음 중에는 재촉하지 않는다');
   assert.equal(shouldTriggerImpatience({ ratio: 1, waiting: false }), false);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   const tick = app.slice(app.indexOf('function patienceTick'), app.indexOf('setInterval(patienceTick'));
   const earlyReturn = tick.indexOf('if (!p.waiting || speakingNow) return;');
   const triggerAt = tick.indexOf('state.triggerImpatience()');
   assert.ok(earlyReturn >= 0 && triggerAt > earlyReturn, '녹음 중이면 재촉 전에 돌아간다');
-  assert.match(tick, /shouldTriggerImpatience\(\{ ratio: p\.ratio, waiting: p\.waiting, speaking: speakingNow \}\)/);
+  assert.match(tick, /if \(p\.ratio >= 1\) \{\s*const res = state\.triggerImpatience\(\);/);
 });
 
 test('이안 바이어: 직접 사과하고 항공 특송을 고르면 신뢰, 그 밖에는 아쉬운 수긍으로 갈린다', () => {
@@ -1044,14 +1047,14 @@ test('실사 MP4: 있으면 10KB 넘는 진짜 MP4로 206 스트리밍, 없으�
   assert.equal(fs.readdirSync(dir).some((f) => f.startsWith('__range_probe_')), false, '임시 파일이 남았다');
 
   // Fallback path: a failed clip tells the app, which turns captions on unless the visitor chose.
-  const stage = read('src/trade_stage.mjs');
+  const stage = code('src/trade_stage.mjs');
   const failBody = stage.slice(stage.indexOf('function fail(play)'), stage.indexOf('function playClip('));
   assert.match(failBody, /onVideoFallback\(play\.key\)/);
   assert.match(failBody, /for \(const s of slots\) s\.target = 0;/, '실패하면 포스터가 보인다');
   assert.match(stage, /if \(current\.failed && elapsed >= current\.expectedMs\) finish\(current\);/, '영상이 없어도 정해진 길이 뒤 다음 장면으로');
   assert.match(stage, /v\.onerror = \(\) => \{ if \(mine\(\)\) fail\(play\); \};/);
   assert.match(stage, /const BASE = pilot\.basePoster/, '없는 인물 사진은 팀장 사진을 빌린다');
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /onVideoFallback: handleVideoFallback/);
   const fb = app.slice(app.indexOf('function handleVideoFallback'), app.indexOf('function handleProp'));
   assert.match(fb, /!ui\.captionsChosen/);
@@ -1097,15 +1100,15 @@ test('무대: 공간 중심 1.42m, 소품 좌표 투영, 16:9는 52도, 16:10과
 });
 
 test('무대 코드: 이중 영상 140ms 크로스페이드, 브라스 광학 링, 헤드셋 패널과 자막 바', () => {
-  const stage = read('src/trade_stage.mjs');
+  const stage = code('src/trade_stage.mjs');
   assert.match(stage, /const CROSSFADE_MS = 140;/);
   assert.match(stage, /const slots = \[makeVideo\('A'\), makeVideo\('B'\)\];/);
-  assert.match(stage, /const HALO_GOLD = '#E2C078';/);
-  assert.match(stage, /scene\.background = new THREE\.Color\(0x0e1520\);/);
+  assert.match(stage, /halo: \['#E2C078'\]/);
+  assert.match(stage, /background: 0x0e1520,/);
   assert.match(stage, /function setXrPanel\(spec\)/);
   assert.match(stage, /function setXrCaption\(text\)/);
   assert.match(stage, /queueMicrotask\(\(\) => \{ void checkXr\(\); \}\);/, '헤드셋 지원 확인은 무대가 만들어진 뒤에 알린다');
-  assert.match(stage, /export function createTradeStage\(/);
+  assert.match(stage, /export const createTradeStage = stage\.createStage;/);
   assert.doesNotMatch(stage, /eunjeong|junho/, '호텔 편 인물 이름이 남지 않는다');
 });
 
@@ -1293,13 +1296,13 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭, 타이틀
   assert.equal(pilot.complete.notice, '체험 시안 | 2027년 2월 정식 출시 예정');
 
   // Every id the app looks up exists in the page.
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   const ids = [...new Set([...app.matchAll(/\$\('([a-z0-9-]+)'\)/g)].map((m) => m[1]))];
   for (const id of ids) assert.ok(html.includes(`id="${id}"`), `없는 요소: #${id}`);
 });
 
 test('효과음: 전화벨, 긴장 맥박, 배지 차임, 승인 도장, 전화기 확인음이 모두 마스터 음량을 거친다', async () => {
-  const src = read('src/sfx_vr.mjs').replace(/\r\n/g, '\n');
+  const src = code('src/sfx_vr.mjs').replace(/\r\n/g, '\n');
   assert.equal((src.match(/\.connect\(c\.destination\)/g) || []).length, 0, '스피커 직결 효과음이 없다');
   const fns = ['playPhoneRing', 'playTensionPulse', 'playBadge', 'playStamp', 'playPhoneClick', 'playPaper', 'playTap', 'playWarn', 'playSuccess', 'startAmbience'];
   for (const fn of fns) {
@@ -1314,9 +1317,9 @@ test('효과음: 전화벨, 긴장 맥박, 배지 차임, 승인 도장, 전화�
   const sfx = createVrSfx();
   for (const fn of fns) assert.doesNotThrow(() => sfx[fn](), `${fn}: 오디오가 없는 곳에서도 조용히 넘어간다`);
   assert.equal(sfx.setMuted(true), true);
-  const app = read('src/app.mjs');
-  assert.match(app, /if \(res\.sound === 'phone'\) sfx\.playPhoneClick\(\);/);
-  assert.match(app, /else if \(res\.sound === 'stamp'\) sfx\.playStamp\(\);/);
+  const app = code('src/app.mjs');
+  assert.match(app, /sounds: \{ phone: 'playPhoneClick'/);
+  assert.match(app, /stamp: 'playStamp' \}/);
 });
 
 test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배지 칩, 사전예약 링크, 직무 탭, 조건 칩이 4.5:1을 넘고 팔레트가 맞다', () => {
@@ -1386,16 +1389,20 @@ test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배
 });
 
 test('카본 교차 검수 회귀: 보조키 화살표 차단, 모델 실패 알림, 토글 aria 일관성, 완료 포커스, XR maxWidth, 상단 safe-t', () => {
-  const app = read('src/app.mjs');
-  const mic = read('src/voice_mic.mjs');
-  const stage = read('src/trade_stage.mjs');
+  const app = code('src/app.mjs');
+  const mic = code('src/voice_mic.mjs');
+  const stage = code('src/trade_stage.mjs');
   const css = read('style.css');
-  assert.match(app, /if \(e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey\) return;/);
+  assert.match(app, /if \(!job\.arrowsWithModifiers && \(e\.altKey \|\| e\.ctrlKey \|\| e\.metaKey\)\) return;/);
+  assert.doesNotMatch(app, /arrowsWithModifiers: true/, '이 일터는 보조키와 함께 누른 화살표를 넘긴다');
   assert.match(app, /status === 'failed'[\s\S]*ui\.voiceCode = 'model-failed'/);
-  assert.match(mic, /active\.code = 'model-failed';\s*onModel\?\.\('failed'\);/);
-  assert.match(app, /renderDebrief\(\);\s*\$\('done-title'\)\?\.focus\(\);/);
-  assert.match(stage, /g\.fillText\(b\.label,\s*x \+ bw \/ 2,\s*y \+ bh \/ 2,\s*maxW\);/);
-  assert.match(stage, /g\.fillText\(captionText,\s*CAP_W \/ 2,\s*CAP_H \/ 2,\s*CAP_W - 96\);/);
+  assert.match(mic, /active\.code = 'model-failed';\s*if \(attachFailure === 'model'\)[^\n]*\s*else if \(attachFailure === 'notify'\) onModel\?\.\('failed'\);/);
+  assert.match(mic, /attachFailure = 'notify',/, '알림이 기본값이다');
+  assert.doesNotMatch(read('src/voice_mic.mjs'), /attachFailure/, '이 일터는 기본값을 쓴다');
+  assert.match(app, /renderDebrief\(\);\s*if \(!job\.toastOverDone\) \$\('done-title'\)\?\.focus\(\);/);
+  assert.doesNotMatch(app, /toastOverDone: true/);
+  assert.match(stage, /g\.fillText\(b\.label,\s*x \+ bw \/ 2,\s*y \+ bh \/ 2,\s*squeeze\(maxW\)\);/);
+  assert.match(stage, /g\.fillText\(captionText,\s*CAP_W \/ 2,\s*CAP_H \/ 2,\s*squeeze\(CAP_W - 96\)\);/);
   assert.match(css, /\.top-controls \{[^}]*top: calc\(16px \+ var\(--safe-t\)\);/);
   assert.match(css, /\.sr-action \{[^}]*top: calc\(14px \+ var\(--safe-t\)\);/);
   assert.match(css, /\.badge-toast \{[^}]*top: calc\(64px \+ var\(--safe-t\)\);/);
@@ -1406,7 +1413,7 @@ test('반응형과 겹침 방지: 자막은 도크 위로, 좁은 화면 규칙,
   const css = read('style.css');
   const m = /body\.dock-on \.caption \{ bottom: calc\((\d+)px \+ var\(--safe-b\)\); \}/.exec(css);
   assert.ok(m && Number(m[1]) >= 220, '말하기 도크가 떠 있으면 자막은 그 위');
-  assert.ok(read('src/app.mjs').includes("${snap.voiceOn ? ' dock-on' : ''}"));
+  assert.ok(code('src/app.mjs').includes("${voiceOn ? ' dock-on' : ''}"));
   assert.doesNotMatch(css, /body\.voice-on\s+\.caption/, '말하는 중에도 대리의 경고 자막을 숨기지 않는다');
   assert.match(css, /--safe-t:\s*env\(safe-area-inset-top,\s*0px\);/);
   assert.match(css, /\.complete-card \{[^}]*max-height: calc\(100dvh - 82px[^}]*overflow-y: auto;/);
@@ -1437,7 +1444,7 @@ test('음성 모듈: 로컬은 /speech/interview/, 홈페이지 공개 경로는
   assert.equal(defaultSpeechBase({ location: { pathname: '/' } }), '/speech/interview/');
   assert.equal(defaultSpeechBase({ location: { pathname: '/path/trade/' } }), '/path/interview/');
   assert.equal(defaultSpeechBase({ location: { pathname: '/path/trade/index.html' } }), '/path/interview/');
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /if \(ui\.voiceListening \|\| ui\.voiceBusy \|\| ui\.activeVoiceToken\)[\s\S]*void voice\.cancel\(\)/, '건너뛰면 녹음을 안전하게 끊는다');
 });
 
@@ -1660,9 +1667,9 @@ test('다국어 힌트: 말하기 도우미는 ko에서 숨고, 모국어에서�
 test('다국어 힌트와 기록 카드: 새 모듈 문구에 금지 표현, 가운뎃점, 줄표, 기술 용어, 기기 음성이 없다', () => {
   const blobs = [
     i18n.allTranslatedText().join('\n'),
-    allLiterals(read('src/i18n_hints.mjs')).join('\n'),
-    allLiterals(read('src/record_card.mjs')).join('\n'),
-    allLiterals(read('src/app.mjs')).join('\n')
+    allLiterals(code('src/i18n_hints.mjs')).join('\n'),
+    allLiterals(code('src/record_card.mjs')).join('\n'),
+    allLiterals(code('src/app.mjs')).join('\n')
   ];
   for (const blob of blobs) for (const bad of BANNED_ALL) assert.equal(blob.includes(bad), false, `금지 표현: ${bad}`);
   for (const blob of blobs) for (const bad of BANNED_ZH_UZ) assert.equal(blob.toLowerCase().includes(bad.toLowerCase()), false, `중국어·우즈베크어 금지 표현: ${bad}`);
@@ -1670,8 +1677,8 @@ test('다국어 힌트와 기록 카드: 새 모듈 문구에 금지 표현, 가
   const uzLines = [...Object.values(i18n.COMMON_I18N.uz), ...Object.values(i18n.TEXT_I18N.uz), ...Object.values(i18n.CAPTION_I18N).map((r) => r.uz)];
   for (const line of uzLines) assert.equal(/[A-Za-z]['‘’`][A-Za-z]/.test(line), false, `우즈베크어 따옴표: ${line}`);
   for (const rel of ['src/i18n_hints.mjs', 'src/record_card.mjs']) assert.equal(DEVICE_VOICE.test(read(rel)), false, rel);
-  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(read('src/record_card.mjs')), false);
-  assert.equal(/from '\.\.\//.test(read('src/record_card.mjs') + read('src/i18n_hints.mjs')), false, '폴더 밖 모듈을 불러오지 않는다');
+  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(code('src/record_card.mjs')), false);
+  for (const [, spec] of (read('src/record_card.mjs') + read('src/i18n_hints.mjs')).matchAll(/from '(\.\.\/[^']+)'/g)) assert.ok(spec.startsWith('../../path-vr-shared/'), `공용 엔진 말고는 폴더 밖 모듈을 불러오지 않는다: ${spec}`);
 });
 
 function completedView(mode = 'standard') {
@@ -1729,7 +1736,7 @@ test('기록 카드 모델: 딥 네이비와 웜 브라스, 일터 이름, 날�
     if (lang !== 'ko') for (const line of [m.title, ...m.badges, ...m.items.map((i) => i.reaction)]) assert.equal(/[가-힣]/.test(line), false, `${lang} 카드에 한국어가 남음: ${line}`);
   }
   // Chinese and Uzbek need a font that has their letters on the canvas.
-  const cardSrc = read('src/record_card.mjs');
+  const cardSrc = code('src/record_card.mjs');
   for (const face of ['"Noto Sans SC"', '"Microsoft YaHei"', '"PingFang SC"']) {
     assert.match(cardSrc, new RegExp(`const FONT = '[^']*${face}`), `FONT ${face}`);
     assert.match(cardSrc, new RegExp(`const LATIN = '[^']*${face}`), `LATIN ${face}`);
@@ -1818,8 +1825,8 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   // One cache token per module across every place that loads it.
   const appTok = /src="src\/app\.mjs\?v=(\d+)"/.exec(html)[1];
   assert.equal(appTok, '6');
-  const appSrc = read('src/app.mjs');
-  const cardSrc = read('src/record_card.mjs');
+  const appSrc = code('src/app.mjs');
+  const cardSrc = code('src/record_card.mjs');
   const tokens = (src, name) => [...src.matchAll(new RegExp(`from '\\./${name.replace('.', '\\.')}(\\?v=\\d+)?'`, 'g'))].map((m) => m[1] || '');
   assert.deepEqual(tokens(appSrc, 'i18n_hints.mjs'), ['?v=5']);
   assert.deepEqual(tokens(cardSrc, 'i18n_hints.mjs'), ['?v=5']);
@@ -1843,18 +1850,19 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(actions, /<button id="btn-save-record" class="btn-ghost" type="button">체험 기록 저장<\/button>/);
   assert.match(actions, /<button id="btn-share-record" class="btn-ghost btn-share" type="button">/);
   assert.equal(typeof card.shareRecordCard, 'function');
-  assert.match(read('src/app.mjs'), /if \(ui\.sharing \|\| !ui\.recordView\)/, 'C1: 중복 공유 잠금');
+  assert.match(code('src/app.mjs'), /if \(ui\.sharing \|\| !ui\.recordView\)/, 'C1: 중복 공유 잠금');
   assert.equal(i18n.COMMON_I18N.ko.recordShared, '체험 기록 카드를 공유했습니다', 'C3: 합쇼체 통일');
   assert.equal(i18n.COMMON_I18N.ko.recordSavedCopied, '카드를 저장하고 링크를 복사했습니다', 'C3: 합쇼체 통일');
   assert.match(html, /<a id="btn-other-jobs" class="job-switch-link" href="\/path\/vr\/">다른 일터 체험 보러 가기<\/a>/);
   const css = read('style.css');
   assert.match(css, /\.caption \.cap-tr \{[^}]*color: #fed027;[^}]*font-size: 0\.9em;/);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /history\.replaceState\(/);
   assert.match(app, /withLang\(a\.dataset\.href, L\)/);
   assert.match(app, /if \(L !== 'ko' && !ui\.captions && !ui\.captionsChosen\) setCaptions\(true, \{ auto: true \}\);/);
-  assert.match(app, /className = 'case-tip-tr'/);
-  assert.match(app, /buildRecordCardModel\(\{ job: 'trade'/);
+  assert.match(app, /make\('p', 'case-tip-tr', meaning\)/);
+  assert.match(app, /buildRecordCardModel\(\{ job: app\.job\.key,/);
+  assert.match(app, /key: 'trade',/);
   const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -1874,5 +1882,5 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(narrowTop, /\.hint, \.badge-toast \{ top: calc\(100px \+ var\(--safe-t\)\); \}/);
   assert.match(html, /href="style\.css\?v=5"/);
   assert.match(app, /orb\.setAttribute\('aria-label', label\);/);
-  assert.match(app, /b\.setAttribute\('aria-label', ui\.lang === 'ko' \? orderLabel\(o\) : \[o\.no, T\(o\.status\), T\(o\.note\)\]\.filter\(Boolean\)\.join\(' '\)\);/);
+  assert.match(app, /b\.setAttribute\('aria-label', app\.ui\.lang === 'ko' \? view\.orderLabel\(o\) : app\.orderLabel\(o\)\);[\s\S]*app\.orderLabel = \(o\) => \[o\.no, T\(o\.status\), T\(o\.note\)\]\.filter\(Boolean\)\.join\(' '\);/);
 });

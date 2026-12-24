@@ -1,7 +1,9 @@
 /* 일회용 이어받기 코드 받기, 철회. 서버(POST /api/public/handoff)가 답하지 않으면 화면을 깨지 않고
    이 브라우저에 임시 기록을 남겨 다시 고를 일이 없게 한다(local-fallback).
-   기본 서버 주소는 아래 상수 그대로 둔다(미리보기 서버가 이 글자를 로컬 주소로 바꿔 끼운다). */
-import { HANDOFF_SESSION_KEY } from './data.mjs?v=2';
+   기본 서버 주소는 아래 상수 그대로 둔다(미리보기 서버가 이 글자를 로컬 주소로 바꿔 끼운다).
+   한국어와 영문 화면이 함께 쓰는 정본이다. 언어마다 다른 글, 주소, 흐름 값은 data.mjs에만 두고,
+   고친 뒤 node experiences/boss-diagnosis/sync-en.mjs로 영문 폴더에 옮긴다. */
+import { HANDOFF_SESSION_KEY, FLOW } from './data.mjs?v=5';
 
 export const HANDOFF_ENDPOINT = 'https://workspace.synk.im/api/public/handoff';
 /** 철회 주소. 공개 사본 검사(허용API)가 이 글자 그대로의 const만 바깥 fetch 주소로 인정한다 */
@@ -30,7 +32,7 @@ const trimEnd = (url) => String(url || HANDOFF_ENDPOINT).replace(/\/+$/, '');
 
 function safeSet(storage, key, value) {
   if (!storage) return false;
-  try { storage?.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+  try { storage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 }
 
 /**
@@ -236,8 +238,10 @@ export async function withdrawHandoff({
       localCleared = clearSessionIfMatchCode(storage, res.json.handoffCode) && localCleared;
       return { localCleared, server, recovered: true, handoffCode: res.json.handoffCode };
     }
-    // 404, 410과 내용 거절(400, 422)만 서버가 이 요청으로 만든 기록이 없다고 본다. 403, 408, 409 같은 그 밖의 4xx는 기록이 살아 있을 수 있어 failed
-    if (GONE_STATUSES.includes(res.status) || res.status === 400 || res.status === 422) return { localCleared, server: 'already_gone', recovered: false };
+    // 서버가 이 요청으로 만든 기록이 없다고 보는 답. anyRejectIsGone이면 모든 4xx, 아니면 404, 410과 내용 거절(400, 422)만이다
+    // (403, 408, 409 같은 그 밖의 4xx는 기록이 살아 있을 수 있어 failed)
+    const gone = FLOW.anyRejectIsGone ? res.status >= 400 && res.status < 500 : [...GONE_STATUSES, 400, 422].includes(res.status);
+    if (gone) return { localCleared, server: 'already_gone', recovered: false };
     return { localCleared, server: 'failed', recovered: false };
   }
   // 서버 코드인데 철회 토큰이 없음: 서버 기록이 살아 있을 수 있으므로 성공으로 보이지 않는다

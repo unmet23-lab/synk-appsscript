@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { moduleTokens, readCode, sharedFilesOf } from '../../path-vr-shared/node/read_code.mjs';
 import {
   CASE_ORDER,
   createKbeautyState,
@@ -64,6 +65,8 @@ import { defaultSpeechBase } from '../src/voice_mic.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MEDICAL = path.resolve(ROOT, '../path-medical-vr');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// The same file together with the shared engine modules it runs on.
+const code = (rel) => readCode(path.join(ROOT, rel));
 const pilot = JSON.parse(read('data/kbeauty_pilot.json'));
 const yunseul = pilot.cases[0];
 const noah = pilot.cases[1];
@@ -185,7 +188,7 @@ test('자료: 공간, 인물 포스터 4장, 벽 3장, 실측 4소품 좌표, �
   }
   for (const rel of SRC_FILES) {
     for (const m of read(rel).matchAll(/from '([^']+)'/g)) {
-      assert.ok(m[1].startsWith('./') || m[1].startsWith('../vendor/'), `${rel}: 폴더 밖 가져오기 ${m[1]}`);
+      assert.ok(m[1].startsWith('./') || m[1].startsWith('../vendor/') || m[1].startsWith('../../path-vr-shared/'), `${rel}: 폴더 밖 가져오기 ${m[1]}`);
     }
   }
 });
@@ -408,9 +411,9 @@ test('힌트 언어: zh와 uz도 두 단 자막, 말하기 도크, 완료 카드
     assert.deepEqual(view.cases.map((c) => c.tip), pilot.cases.map((k) => k.voice.tip), '한국어 표현은 그대로 남는다');
     assert.equal(tipNative(soi, lang).text, soi.voice.tipTranslations[lang]);
   }
-  const app = read('src/app.mjs');
-  assert.match(app, /return code === 'zh' \? 'zh-Hans' : code;/, '중국어 힌트 줄은 간체 글꼴로');
-  for (const id of ['caption-native', 'voice-hint-native', 'lang-help']) assert.match(app, new RegExp(`\\$\\('${id}'\\)\\.lang = [^;]*langAttr\\(ui\\.lang\\)`), id);
+  const app = code('src/app.mjs');
+  assert.match(code('src/hint_lang.mjs'), /return id === 'zh' \? 'zh-Hans' : id;/, '중국어 힌트 줄은 간체 글꼴로');
+  for (const id of ['caption-native', 'voice-hint-native', 'lang-help']) assert.match(app, new RegExp(`\\$\\('${id}'\\)\\.lang = [^;]*langTag\\(ui\\.lang\\)`), id);
 });
 
 test('기록 카드: zh와 uz 언어 줄을 그리고, 중국어 글꼴이 글꼴 목록에 있다', () => {
@@ -437,7 +440,7 @@ test('기록 카드: zh와 uz 언어 줄을 그리고, 중국어 글꼴이 글�
     const text = recordCardTexts(spec).join('\n');
     for (const bad of [...BANNED_MARKS, ...BANNED_ZH_UZ]) assert.equal(text.includes(bad), false, `${lang} 기록 카드 금지 표현: ${bad}`);
   }
-  const src = read('src/record_card.mjs');
+  const src = code('src/record_card.mjs');
   assert.match(src, /const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";/);
   assert.match(src, /const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";/);
 });
@@ -452,20 +455,18 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
   }
   assert.match(html, /<link rel="stylesheet" href="style\.css\?v=4" \/>/);
   assert.match(html, /<script type="module" src="src\/app\.mjs\?v=6"><\/script>/);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /from '\.\/hint_lang\.mjs\?v=2';/);
   assert.match(app, /from '\.\/record_card\.mjs\?v=3';/);
   assert.match(app, /from '\.\/kbeauty_ui\.mjs\?v=2';/);
-  assert.match(read('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
-  assert.match(read('src/kbeauty_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
+  assert.match(code('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=1';/);
+  assert.match(code('src/kbeauty_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=1';/);
   // One token per module across every file that imports it (mixing ?v= and none makes the cache check warn).
-  const tokens = {};
-  for (const rel of SRC_FILES) {
-    for (const m of read(rel).matchAll(/from '\.\/([^'?]+)(\?v=[^']+)?'/g)) {
-      (tokens[m[1]] ||= new Set()).add(m[2] || '');
-    }
-  }
-  for (const [mod, set] of Object.entries(tokens)) assert.equal(set.size, 1, `${mod}: ${[...set].join(', ')}`);
+  const files = SRC_FILES.map((rel) => path.join(ROOT, rel));
+  const tokens = moduleTokens(files.flatMap((file) => [file, ...sharedFilesOf(file)]));
+  assert.ok(tokens.has(path.resolve(ROOT, '../path-vr-shared/hint_lang.mjs')));
+  assert.ok(tokens.has(path.resolve(ROOT, '../path-vr-shared/ui_common.mjs')));
+  for (const [mod, set] of tokens) assert.equal(set.size, 1, `${mod}: ${[...set].join(', ')}`);
   const css = read('style.css');
   assert.match(css, /@media \(max-width: 1340px\) \{\s*\.lang-full \{ display: none; \}/, '1340px부터 언어는 두 글자 줄임');
   assert.match(css, /\.lang-opt \{[^}]*min-width: 34px;[^}]*padding: 0 8px;/);
@@ -476,7 +477,7 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
 test('HTML, CSS, 대비 4.5:1, 6직무 탭, OG 메타, 로컬 완주 도장, 공유 단추, 금지 표현 없음', () => {
   const html = read('index.html');
   const css = read('style.css');
-  const appSrc = read('src/app.mjs');
+  const appSrc = code('src/app.mjs');
   const dataSrc = read('data/kbeauty_pilot.json');
 
   assert.match(html, /property="og:url" content="https:\/\/synk\.im\/path\/kbeauty\/"/);
@@ -496,7 +497,8 @@ test('HTML, CSS, 대비 4.5:1, 6직무 탭, OG 메타, 로컬 완주 도장, 공
   assert.match(html, /href="\/reserve\/path\/\?from=path-kbeauty-vr&amp;lang=ko"/);
   assert.match(css, /#btn-sound\[aria-pressed='false'\]/);
   assert.match(appSrc, /synk-path-vr-stamps/);
-  assert.match(appSrc, /recordCompletionStamp\('kbeauty'/);
+  assert.match(appSrc, /recordCompletionStamp\(job\.key/);
+  assert.match(appSrc, /key: 'kbeauty',/);
 
   // Contrast checks on Deep Plum #1a1118
   const bg = hexRgb('#1a1118');
@@ -508,12 +510,13 @@ test('HTML, CSS, 대비 4.5:1, 6직무 탭, OG 메타, 로컬 완주 도장, 공
   assert.ok(ratio(bg, hexRgb('#cf9777')) >= 4.5, 'btn-gold contrast');
   assert.ok(ratio(hexRgb('#f8ddcb'), over(hexRgb('#eebfa3'), 0.2, bg)) >= 4.5, 'active tab contrast');
 
-  for (const [name, content] of [['index.html', html], ['data/kbeauty_pilot.json', dataSrc], ['src/kbeauty_ui.mjs', read('src/kbeauty_ui.mjs')], ['src/record_card.mjs', read('src/record_card.mjs')], ['src/hint_lang.mjs', read('src/hint_lang.mjs')]]) {
+  for (const [name, content] of [['index.html', html], ['data/kbeauty_pilot.json', dataSrc], ['src/kbeauty_ui.mjs', code('src/kbeauty_ui.mjs')], ['src/record_card.mjs', code('src/record_card.mjs')], ['src/hint_lang.mjs', code('src/hint_lang.mjs')]]) {
     for (const bad of BANNED_MARKS) assert.equal(content.includes(bad), false, `${name} 금지 표현: ${bad}`);
   }
   for (const rel of SRC_FILES) {
-    assert.equal(DEVICE_VOICE.test(read(rel)), false, `${rel} 기기 음성 금지`);
+    assert.equal(DEVICE_VOICE.test(code(rel)), false, `${rel} 기기 음성 금지`);
   }
+  assert.match(code('src/voice_mic.mjs'), /getUserMedia/, '공용 마이크 구현까지 기기 음성 검사 대상에 들어간다');
 });
 
 test('서버: 경로 보호, Range 파싱, HTTP 200/206/403/404 동작', async () => {

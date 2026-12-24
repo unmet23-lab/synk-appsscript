@@ -1,17 +1,17 @@
-/* 영문 60초 진단 화면(/en/diagnosis/): 네 물음, 1순위 경로와 사다리, 영문 실물 준비서 1장, 동의 기반 이어받기.
-   흐름, 보안, 동의, 철회, 1회 소비는 한국어 experiences/boss-diagnosis/app.js와 같다. */
+/* 60초 진단 화면: 네 물음, 1순위 경로와 사다리, 실물 준비서 1장, 동의 기반 이어받기.
+   한국어와 영문 화면이 함께 쓰는 정본이다. 언어마다 다른 글, 주소, 흐름 값은 data.mjs에만 두고,
+   고친 뒤 node experiences/boss-diagnosis/sync-en.mjs로 영문 폴더에 옮긴다. */
 import {
-  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY, STUDIO_FIT_EN_STORE_KEY, AI_HANDOFF_STORE_KEY,
-  SOLIO_HANDOFF_STORE_KEY,
-} from './data.mjs?v=2';
+  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, AI_HANDOFF_STORE_KEY, SOLIO_HANDOFF_STORE_KEY, FLOW,
+} from './data.mjs?v=5';
 import {
   cleanPick, isComplete, recommendLadder, buildDeliverable, buildHandoffPayload, makeStore, freshState, firstOpenStep,
   idempotencyKeyOf, nextUrlOf, newNonce, withdrawnState, addOrphan, dropOrphan, expiresAtOf, deliverableMailHref,
-} from './core.mjs?v=2';
+} from './core.mjs?v=5';
 import {
   requestHandoff, withdrawHandoff, handoffRequestBody, writeSessionRecord, markRevoked, HANDOFF_ENDPOINT, HANDOFF_WITHDRAW_URL,
-} from './handoff-client.mjs?v=2';
-import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=2';
+} from './handoff-client.mjs?v=5';
+import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=5';
 
 const app = document.getElementById('app');
 
@@ -58,11 +58,11 @@ function show(...nodes) { app.replaceChildren(...nodes); }
 
 function top() {
   return h('header', { class: 'top' },
-    h('a', { class: 'brand', href: '/en/', 'aria-label': 'SYNK' },
+    h('a', { class: 'brand', href: COPY.homeHref, 'aria-label': 'SYNK' },
       h('img', { src: '/assets/v13/img/synk-master-dark.svg', alt: 'SYNK', width: '97', height: '24', decoding: 'async' })),
     h('span', { class: 'top-links' },
       h('a', { class: 'top-link', href: COPY.quoteHref }, COPY.quoteLink),
-      h('a', { class: 'top-link lang', href: COPY.koHref, hreflang: 'ko', lang: 'ko' }, COPY.koLink)));
+      h('a', { class: 'top-link lang', href: COPY.langHref, hreflang: COPY.langCode, lang: COPY.langCode }, COPY.langLink)));
 }
 
 function focusTitle(id) {
@@ -364,12 +364,14 @@ function removeFitStoreIfMatched(tab, key, codes) {
   if (saved?.sourceHandoffCode && codes.includes(saved.sourceHandoffCode)) removeKey(tab, key);
 }
 
-/** 철회가 끝나면 이 브라우저에 남은 진단 흔적을 지운다(이어받기 기록, 철회한 코드로 채운 견적 값, 진단 답변) */
+/** 철회가 끝나면 이 브라우저에 남은 진단 흔적을 지운다(이어받기 기록, 견적 화면 값, 진단 답변). 견적 값의 범위는 FLOW가 정한다 */
 function wipeBrowserRecords(codes = []) {
   for (const tab of [sessionStore(), localStore()]) {
     removeKey(tab, HANDOFF_SESSION_KEY);
-    removeFitStoreIfMatched(tab, STUDIO_FIT_STORE_KEY, codes);
-    removeFitStoreIfMatched(tab, STUDIO_FIT_EN_STORE_KEY, codes);
+    for (const key of FLOW.fitStoreKeys) {
+      if (FLOW.keepOwnFit) removeFitStoreIfMatched(tab, key, codes);
+      else removeKey(tab, key);
+    }
     removeKey(tab, AI_HANDOFF_STORE_KEY);
     removeKey(tab, SOLIO_HANDOFF_STORE_KEY);
     removeKey(tab, STORE_KEY);
@@ -441,8 +443,7 @@ async function withdraw(r, hp) {
   if (busy || !state.handoff) return;
   busy = true;
   // 앞선 안내(복사됨, 이전 철회 실패)를 지워 포커스가 가는 #handoff-status가 진행 중 문구만 읽게 한다
-  note = COPY.withdrawing;
-  withdrawMsg = '';
+  if (FLOW.singleStatus) { note = COPY.withdrawing; withdrawMsg = ''; }
   const my = ++seq;
   const hnd = state.handoff;
   const pendingRecovery = recoveryOf(hnd, state.pick);
@@ -482,8 +483,7 @@ function markUsed() {
   const hnd = state.handoff;
   if (!hnd || hnd.cleared || hnd.used) return;
   // 뒤로 가기(bfcache)로 돌아왔을 때 옛 「복사됨」 안내가 #handoff-status에 남지 않게 비운다
-  note = '';
-  withdrawMsg = '';
+  if (FLOW.singleStatus) { note = ''; withdrawMsg = ''; }
   state = { ...state, handoff: { ...hnd, used: true }, consent: false, nonce: newNonce() };
   save();
 }
@@ -555,8 +555,8 @@ function handoffSection(r, hp, localReady = null) {
   if (withdrawFailed) {
     // 철회를 요청한 코드: 이동 단추, 코드 복사 없이 정직한 안내와 다시 시도만 둔다(다시 소비되지 않게)
     parts.push(h('div', { class: 'code-box' },
-      // 진행 중 문구는 #handoff-status 한 곳에서만 읽는다
-      busy ? null : h('p', { class: 'local-note' }, COPY.withdrawPending),
+      // singleStatus면 진행 중 문구를 #handoff-status 한 곳에서만 읽는다
+      busy && FLOW.singleStatus ? null : h('p', { class: 'local-note' }, busy ? COPY.withdrawing : COPY.withdrawPending),
       h('div', { class: 'row' },
         h('button', {
           type: 'button', class: 'primary', id: 'withdraw-retry', 'aria-disabled': busy ? 'true' : null, onclick: () => withdraw(r, hp),
@@ -621,7 +621,7 @@ function renderResult(fresh, focusId = null) {
         r.sub ? h('a', { class: 'sub-link', href: r.sub.href }, r.sub.label) : null),
       h('dl', { class: 'why' },
         h('div', {}, h('dt', {}, COPY.whyPrefix), h('dd', {}, r.reason)),
-        h('div', {}, h('dt', {}, `${COPY.secondPrefix}: ${r.secondLabel}`), h('dd', {}, r.secondReason)))),
+        h('div', {}, h('dt', {}, `${COPY.secondPrefix}${COPY.secondSep}${r.secondLabel}`), h('dd', {}, r.secondReason)))),
     ladderSection(r),
     deliverableSection(r, d),
     handoffSection(r, hp, localReady),

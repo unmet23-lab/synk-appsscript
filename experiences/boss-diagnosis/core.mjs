@@ -1,11 +1,13 @@
-/* 60초 AI·마케팅 진단: 고른 네 가지로 1순위 · 2순위 경로, 실물 준비서 1장, 이어받기 전송 묶음을 결정적으로 만든다.
-   네트워크와 화면에 기대지 않는 순수 함수만 둔다(오프라인에서도 같은 결과). */
+/* 60초 진단: 고른 네 가지로 1순위, 2순위 경로와 실물 준비서 1장, 이어받기 전송 묶음을 결정적으로 만든다.
+   네트워크와 화면에 기대지 않는 순수 함수만 둔다(오프라인에서도 같은 결과).
+   한국어와 영문 화면이 함께 쓰는 정본이다. 언어마다 다른 글, 주소, 흐름 값은 data.mjs에만 두고,
+   고친 뒤 node experiences/boss-diagnosis/sync-en.mjs로 영문 폴더에 옮긴다. */
 import {
   STORE_KEY, QUESTIONS, PATHS, LADDER, HANDOFF_FIELDS, REASONS, SECOND_REASONS, DELIVERABLE_TITLES, ROLE_WORDS,
   ACADEMY_DAYS, ACADEMY_METRICS, ACADEMY_PROMPT_TASKS, SHIFT_TARGETS, SHIFT_VOICE, SHIFT_SETUP, SHIFT_MASCOT_BRIEF,
   PRODUCTS, BUDGET_NOTES, MARKETING_MATERIALS, MARKETING_FUNNEL, MARKETING_14_DAYS, FIT_CAT, FIT_PLACE, FIT_BUDGET, FIT_BUDGET_BY_ROLE,
-  SOURCE_SERVICE, CONSENT_VERSION, HANDOFF_DAYS,
-} from './data.mjs?v=4';
+  SOURCE_SERVICE, CONSENT_VERSION, HANDOFF_DAYS, HANDOFF_TARGETS, DOC,
+} from './data.mjs?v=5';
 
 export const KEYS = QUESTIONS.map((q) => q.key);
 const listOf = (key) => QUESTIONS.find((q) => q.key === key)?.list || [];
@@ -59,7 +61,7 @@ function secondOf(primary, pick) {
   return 'shift';
 }
 
-/** 결정적 1순위 · 2순위 추천과 까닭. 다 고르지 않았으면 null */
+/** 결정적 1순위, 2순위 추천과 까닭. 다 고르지 않았으면 null */
 export function recommendLadder(raw) {
   const pick = cleanPick(raw);
   if (!isComplete(pick)) return null;
@@ -86,7 +88,7 @@ export function recommendLadder(raw) {
 
 /* ── 실물 준비서 ── */
 
-/** /studio/fit/이 그대로 받는 고른 값(그쪽 칸 이름). 네 칸(업종 · 병목 · 예산)으로 늘 cat · place · budget 셋을 채운다 */
+/** /studio/fit/이 그대로 받는 고른 값(그쪽 칸 이름). 네 칸(업종, 병목, 예산)으로 늘 cat, place, budget 셋을 채운다 */
 export function fitPickOf(pick) {
   const p = pick || {};
   return {
@@ -121,51 +123,37 @@ export function fitDecide({ cat, place, budget } = {}) {
   return { main, alt };
 }
 
-/** 광고 상품과 대안: 이어받은 뒤 /studio/fit/이 보여 줄 1순위 · 대안과 똑같다(fitPickOf → fitDecide) */
+/** 광고 상품과 대안: 이어받은 뒤 /studio/fit/이 보여 줄 1순위, 대안과 똑같다(fitPickOf → fitDecide) */
 export function marketingPlan(pick) {
   const { main, alt } = fitDecide(fitPickOf(pick));
   return { main: { code: main, ...PRODUCTS[main] }, alt: { code: alt, ...PRODUCTS[alt] }, note: BUDGET_NOTES[pick?.budget] || BUDGET_NOTES.undecided };
 }
 
-// 앞말 끝 글자의 받침에 맞춰 「을」과 「를」을 고른다. 끝 글자가 한글이 아니면 둘을 함께 적는다.
-export function objectParticle(word) {
-  const c = String(word).trim().slice(-1).charCodeAt(0) - 0xAC00;
-  if (!(c >= 0 && c <= 11171)) return '을(를)';
-  return c % 28 ? '을' : '를';
-}
-
 function academySections(pick) {
   const t = ACADEMY_PROMPT_TASKS[pick.bottleneck];
-  const prompt = [
-    `너는 ${ROLE_WORDS[pick.role]}의 실무 담당자다. 아래 자료로 ${t.task}${objectParticle(t.task)} 만든다.`,
-    '자료: (여기에 원문을 붙여 넣는다)',
-    `결과 모양: ${t.shape}`,
-    '점검 기준: 사실이 아닌 내용과 과장 표현은 쓰지 않는다. 자료에 없는 내용은 「확인 필요」로 남긴다.',
-    '마지막 줄: 사람이 고쳐야 할 곳 3개를 짧게 적는다.',
-  ];
   return [
-    { heading: '1일차~7일차 적용 체크리스트', items: ACADEMY_DAYS[pick.bottleneck].map((x, i) => `${i + 1}일차: ${x}`), checklist: true },
-    { heading: '측정 지표', items: ACADEMY_METRICS },
-    { heading: '바로 붙여 쓰는 첫 자동화 프롬프트', items: prompt, block: true },
+    { heading: DOC.headings.days, items: ACADEMY_DAYS[pick.bottleneck].map((x, i) => DOC.dayLine(i + 1, x)), checklist: true },
+    { heading: DOC.headings.metrics, items: ACADEMY_METRICS },
+    { heading: DOC.headings.prompt, items: DOC.prompt(ROLE_WORDS[pick.role], t), block: true },
   ];
 }
 
 function shiftSections(pick) {
   return [
-    { heading: `${ROLE_WORDS[pick.role]}의 첫 자동화 대상 3개`, items: SHIFT_TARGETS[pick.role] },
-    { heading: '솔리오 설치와 연결 점검', items: SHIFT_SETUP, checklist: true },
-    { heading: '모티프 음성 입력 루틴', items: SHIFT_VOICE },
-    { heading: '가게 마스코트 숏폼 브리프', items: SHIFT_MASCOT_BRIEF },
+    { heading: DOC.targetsHeading(ROLE_WORDS[pick.role]), items: SHIFT_TARGETS[pick.role] },
+    { heading: DOC.headings.setup, items: SHIFT_SETUP, checklist: true },
+    { heading: DOC.headings.voice, items: SHIFT_VOICE },
+    { heading: DOC.headings.mascot, items: SHIFT_MASCOT_BRIEF },
   ];
 }
 
 function marketingSections(pick) {
   const plan = marketingPlan(pick);
   return [
-    { heading: '추천 상품과 예상 정가', items: [`추천: ${plan.main.name}, ${plan.main.price}`, `대안: ${plan.alt.name}, ${plan.alt.price}`, plan.note], plain: true },
-    { heading: '필수 준비물 3종', items: MARKETING_MATERIALS[pick.role], checklist: true },
-    { heading: '전환 퍼널 점검표', items: MARKETING_FUNNEL, checklist: true },
-    { heading: '첫 14일 전환 확인 체크리스트', items: MARKETING_14_DAYS, checklist: true },
+    { heading: DOC.headings.product, items: [`${DOC.main}: ${plan.main.name}, ${plan.main.price}`, `${DOC.alt}: ${plan.alt.name}, ${plan.alt.price}`, plan.note], plain: true },
+    { heading: DOC.headings.materials, items: MARKETING_MATERIALS[pick.role], checklist: true },
+    { heading: DOC.headings.funnel, items: MARKETING_FUNNEL, checklist: true },
+    { heading: DOC.headings.twoWeeks, items: MARKETING_14_DAYS, checklist: true },
   ];
 }
 
@@ -178,11 +166,11 @@ export function buildDeliverable(result) {
   const { pick } = r;
   const sections = SECTION_BUILDERS[r.primary](pick);
   const facts = [
-    ['업종', labelOf('role', pick.role)],
-    ['핵심 병목', labelOf('bottleneck', pick.bottleneck)],
-    ['선호 방식', labelOf('mode', pick.mode)],
-    ['예산 범위', labelOf('budget', pick.budget)],
-    ['추천 경로', `${PATHS[r.primary].short}, 다음 단계는 ${PATHS[r.secondary].short}`],
+    [DOC.facts.role, labelOf('role', pick.role)],
+    [DOC.facts.bottleneck, labelOf('bottleneck', pick.bottleneck)],
+    [DOC.facts.mode, labelOf('mode', pick.mode)],
+    [DOC.facts.budget, labelOf('budget', pick.budget)],
+    [DOC.facts.path, DOC.pathLine(PATHS[r.primary].short, PATHS[r.secondary].short)],
   ];
   const title = DELIVERABLE_TITLES[r.primary];
   const lines = [title, '', ...facts.map(([k, v]) => `${k}: ${v}`)];
@@ -190,7 +178,7 @@ export function buildDeliverable(result) {
     lines.push('', s.heading);
     s.items.forEach((x, i) => lines.push(s.block || s.plain ? x : s.checklist ? `[ ] ${x}` : `${i + 1}. ${x}`));
   }
-  lines.push('', `다음 단계: ${PATHS[r.primary].nextLabel} (synk.im${PATHS[r.primary].cta.href})`);
+  lines.push('', `${DOC.nextStep}: ${PATHS[r.primary].nextLabel} (synk.im${PATHS[r.primary].cta.href})`);
   return { kind: r.primary, title, facts, sections, text: lines.join('\n') };
 }
 
@@ -228,7 +216,7 @@ const K256 = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-/** 동기식 순수 JS SHA-256(crypto.subtle이 없는 브라우저 · 앱 안 브라우저에서도 같은 값) */
+/** 동기식 순수 JS SHA-256(crypto.subtle이 없는 브라우저, 앱 안 브라우저에서도 같은 값) */
 export function sha256Hex(input) {
   const msg = typeof input === 'string' ? utf8Bytes(input) : Uint8Array.from(input);
   const bitLen = msg.length * 8;
@@ -265,21 +253,21 @@ export function sha256Hex(input) {
 }
 
 /**
- * 다음 화면 주소. 코드와 고른 값은 HTTP 요청 주소(?…)에 절대 싣지 않는다(첫 요청 · Referer로 새지 않게).
- * 세 경로 모두 주소 조각(#handoff=…)으로만 코드를 넘기고, 받는 화면(/studio/fit/ · /ai/ · /shift/solio/)이 서버에서 1회 꺼낸다.
+ * 다음 화면 주소. 코드와 고른 값은 HTTP 요청 주소(?)에 절대 싣지 않는다(첫 요청, Referer로 새지 않게).
+ * 코드가 있으면 세 경로 모두 코드를 실제로 꺼내 쓰는 화면(HANDOFF_TARGETS)에 주소 조각(#handoff=)으로만 넘긴다.
+ * 코드가 없으면 아카데미와 SHIFT는 안내 화면(cta.href)을 열고, 마케팅은 견적 화면을 연다.
  */
 export function nextUrlOf(result, handoffCode = '') {
-  const primary = result?.primary;
-  const tail = handoffCode ? `#handoff=${encodeURIComponent(handoffCode)}` : '';
-  if (primary === 'marketing') return `/studio/fit/${tail}`;
-  if (primary === 'academy') return PATHS.academy.cta.href + tail;
-  return PATHS.shift.cta.href + tail;
+  const primary = PATHS[result?.primary] ? result.primary : 'shift';
+  if (handoffCode) return `${HANDOFF_TARGETS[primary]}#handoff=${encodeURIComponent(handoffCode)}`;
+  if (primary === 'marketing') return HANDOFF_TARGETS.marketing;
+  return PATHS[primary].cta.href;
 }
 
 /** 상담 메일에 싣는 준비서 요약의 최대 글자 수(코드 포인트 기준)와 mailto 주소 최대 길이(Windows/Outlook 안전선) */
 export const MAIL_SUMMARY_MAX = 1200;
 export const MAILTO_URL_MAX = 1900;
-const MAIL_CUT_TAIL = '(이하 생략: 전체 준비서는 화면에서 복사해 붙여 넣어 주시기 바랍니다)';
+const MAIL_CUT_TAIL = DOC.mail.cutTail;
 
 /** 긴 글을 max 글자 안으로 줄 단위에서 자른다(서로게이트 쌍을 가르지 않는다) */
 export function clipText(text, max = MAIL_SUMMARY_MAX) {
@@ -295,7 +283,7 @@ export function clipText(text, max = MAIL_SUMMARY_MAX) {
 }
 
 /**
- * 준비서로 상담 메일 쓰기(mailto). 이름 · 연락처 같은 개인정보는 싣지 않고, 업종 · 핵심 병목 · 예산 · 추천 경로와
+ * 준비서로 상담 메일 쓰기(mailto). 이름, 연락처 같은 개인정보는 싣지 않고, 업종, 핵심 병목, 예산, 추천 경로와
  * 준비서 요약, 활성 서버 이어받기 코드(SYNK- 코드만)를 담아 본문 글자 수(MAIL_SUMMARY_MAX)와
  * 인코딩된 전체 mailto 주소 길이(MAILTO_URL_MAX, 1,900자 이하)를 모두 안전 범위 안으로 맞춘다.
  */
@@ -305,21 +293,21 @@ export function deliverableMailHref(result, deliverable, handoffCode = '') {
   const d = deliverable && deliverable.kind === r.primary ? deliverable : buildDeliverable(r);
   const { pick } = r;
   const lines = [
-    `업종: ${labelOf('role', pick.role)}`,
-    `핵심 병목: ${labelOf('bottleneck', pick.bottleneck)}`,
-    `예산 범위: ${labelOf('budget', pick.budget)}`,
-    `추천 경로: ${PATHS[r.primary].short}, 다음 단계는 ${PATHS[r.secondary].short}`,
+    `${DOC.facts.role}: ${labelOf('role', pick.role)}`,
+    `${DOC.facts.bottleneck}: ${labelOf('bottleneck', pick.bottleneck)}`,
+    `${DOC.facts.budget}: ${labelOf('budget', pick.budget)}`,
+    `${DOC.facts.path}: ${DOC.pathLine(PATHS[r.primary].short, PATHS[r.secondary].short)}`,
   ];
   const code = typeof handoffCode === 'string' && CODE_RE.test(handoffCode) ? handoffCode : '';
-  if (code) lines.push(`이어받기 코드: ${code}`);
+  if (code) lines.push(`${DOC.mail.code}: ${code}`);
   const summary = [d.title];
   for (const sec of d.sections) {
     summary.push('', sec.heading);
     sec.items.forEach((x, i) => summary.push(sec.block || sec.plain ? x : sec.checklist ? `[ ] ${x}` : `${i + 1}. ${x}`));
   }
-  const subject = `60초 진단 상담 문의: ${PATHS[r.primary].short}`;
+  const subject = `${DOC.mail.subject}: ${PATHS[r.primary].short}`;
   const prefix = `mailto:hello@synk.im?subject=${encodeURIComponent(subject)}&body=`;
-  const head = [...lines, '', '준비서 요약'].join('\n');
+  const head = [...lines, '', DOC.mail.summary].join('\n');
   const fullSummary = summary.join('\n');
   const build = (limit) => {
     const clipped = limit >= Array.from(fullSummary).length ? fullSummary : clipText(fullSummary, limit);
@@ -395,7 +383,7 @@ function probe(getter, key) {
 }
 
 /**
- * 새 시도 번호(요청 번호 꼬리). 발급 중단 · 만료 코드 폐기 · 철회 · 코드 사용 때마다 바꿔
+ * 새 시도 번호(요청 번호 꼬리). 발급 중단, 만료 코드 폐기, 철회, 코드 사용 때마다 바꿔
  * 이미 끝난 요청 번호(idempotencyKey)를 다시 쓰지 않게 한다.
  */
 export function newNonce() {
@@ -413,7 +401,7 @@ export function freshState() {
 }
 
 /**
- * 철회가 끝난 뒤의 상태: 답변 · 코드 · 동의 · 화면을 모두 처음으로 돌리고, 아직 거두지 못한 철회 대기 목록만 남긴다.
+ * 철회가 끝난 뒤의 상태: 답변, 코드, 동의, 화면을 모두 처음으로 돌리고, 아직 거두지 못한 철회 대기 목록만 남긴다.
  * 새 시도 번호를 써서 철회한 코드의 요청 번호를 다시 쓰지 않는다.
  */
 export function withdrawnState(state) {
@@ -473,11 +461,11 @@ function cleanOrphan(o, now) {
   return null;
 }
 
-/** 철회 대기 항목을 가려내는 열쇠(같은 코드 · 같은 요청 번호면 하나로 본다) */
+/** 철회 대기 항목을 가려내는 열쇠(같은 코드, 같은 요청 번호면 하나로 본다) */
 export const orphanKey = (o) => (o?.handoffCode ? `code:${o.handoffCode}` : `idem:${o?.pendingRecovery?.idempotencyKey || ''}`);
 
 /**
- * 서버에 남았을지 모르는 이전 코드(다시 고르기 · 발급 중단 · 응답 유실 때 철회하지 못한 것).
+ * 서버에 남았을지 모르는 이전 코드(다시 고르기, 발급 중단, 응답 유실 때 철회하지 못한 것).
  * 만료된 항목만 정리하고, 같은 열쇠는 하나로 합치며, 최근 ORPHAN_LIMIT건까지 남긴다.
  */
 export function cleanOrphans(list, now = Date.now()) {
@@ -490,7 +478,7 @@ export function cleanOrphans(list, now = Date.now()) {
   return [...seen.values()].slice(-ORPHAN_LIMIT);
 }
 
-/** 철회 대기 목록에 하나를 더한다(만료 정리 · 중복 합치기 · 상한 포함) */
+/** 철회 대기 목록에 하나를 더한다(만료 정리, 중복 합치기, 상한 포함) */
 export const addOrphan = (list, entry, now = Date.now()) => cleanOrphans([...(Array.isArray(list) ? list : []), entry], now);
 
 /** 철회가 확인된 항목을 목록에서 뺀다 */
@@ -513,7 +501,7 @@ export function restoreState(saved, clock = null) {
   let handoff = done ? cleanHandoff(saved.handoff, now) : null;
   if (handoff?.snapshotHash && handoff.snapshotHash !== buildHandoffPayload(pick)?.snapshotHash) handoff = null;
   const savedNonce = typeof saved.nonce === 'string' ? saved.nonce.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) : '';
-  // 저장된 코드를 버렸으면(만료 · 고른 값 바뀜 · 깨짐) 그 요청 번호도 버린다: 같은 번호로 다시 받으면 끝난 기록이 돌아온다
+  // 저장된 코드를 버렸으면(만료, 고른 값 바뀜, 깨짐) 그 요청 번호도 버린다: 같은 번호로 다시 받으면 끝난 기록이 돌아온다
   const dropped = Boolean(saved.handoff) && !handoff;
   return {
     pick,

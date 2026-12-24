@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import {
@@ -80,9 +81,13 @@ test('확정 문구표가 글자 그대로 들어 있다(화면 · 메타 · 버
   assert.equal(COPY.withdrawn, '동의가 철회되었고 전송된 진단 데이터가 즉시 삭제되었습니다.');
   assert.equal(COPY.localOpen, '저장된 내용으로 바로 이어서 열기');
   const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
-  assert.match(app, /h\('a', \{ class: 'brand', href: '\/', 'aria-label': 'SYNK' \}/);
+  assert.match(app, /h\('a', \{ class: 'brand', href: COPY\.homeHref, 'aria-label': 'SYNK' \}/);
+  assert.equal(COPY.homeHref, '/');
   assert.match(app, /synk-master-dark\.svg/);
-  assert.match(app, /h\('a', \{ class: 'top-link', href: '\/studio\/fit\/' \}, COPY\.quoteLink\)/);
+  assert.match(app, /h\('a', \{ class: 'top-link', href: COPY\.quoteHref \}, COPY\.quoteLink\)/);
+  assert.equal(COPY.quoteHref, '/studio/fit/');
+  assert.match(app, /h\('a', \{ class: 'top-link lang', href: COPY\.langHref, hreflang: COPY\.langCode, lang: COPY\.langCode \}, COPY\.langLink\)/);
+  assert.deepEqual([COPY.langHref, COPY.langCode, COPY.langLink], ['/en/diagnosis/', 'en', 'EN']);
 });
 
 /* ── 추천 ── */
@@ -228,7 +233,7 @@ test('이어받기: 서버가 코드를 주면 server 모드, 보낸 칸은 서�
     return { ok: true, status: 201, json: async () => ({ ok: true, handoffCode: 'SYNK-ABCD-EF23', withdrawToken: 'f'.repeat(64), expiresAt: '2026-12-14T00:00:00.000Z', consentId: 'consent-x' }) };
   };
   const out = await requestHandoff(reqArgs(hp, { fetchImpl, storage, clock: () => '2026-12-07T00:00:00.000Z', endpoint: 'https://example.test/api/public/handoff' }));
-  assert.deepEqual(out, { mode: 'server', handoffCode: 'SYNK-ABCD-EF23', withdrawToken: 'f'.repeat(64), expiresAt: '2026-12-14T00:00:00.000Z', consentId: 'consent-x', sessionSaved: true });
+  assert.deepEqual(out, { mode: 'server', savedAt: '2026-12-07T00:00:00.000Z', handoffCode: 'SYNK-ABCD-EF23', withdrawToken: 'f'.repeat(64), expiresAt: '2026-12-14T00:00:00.000Z', consentId: 'consent-x', sessionSaved: true });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://example.test/api/public/handoff');
   assert.equal(calls[0].init.method, 'POST');
@@ -464,10 +469,10 @@ test('화면 접근성: 진행 표시 aria · 라디오 키보드 이동 · 상�
   assert.match(app, /makeStore\(safeStorage\('localStorage'\), STORE_KEY, sessionStore\)/);
   // 서버로 보내는 곳은 이어받기 두 주소뿐: app.js가 handoff-client.mjs의 주소 상수로 직접 부른다(공개 사본 허용API 규칙)
   assert.deepEqual([...app.matchAll(/fetch\(([^,)]*)/g)].map((m) => m[1]), ['HANDOFF_WITHDRAW_URL', 'HANDOFF_ENDPOINT']);
-  // 화면이 불러오는 모듈은 모두 같은 판(?v=4)이다
+  // 화면이 불러오는 모듈은 모두 같은 판(?v=5)이다
   for (const f of ['app.js', 'core.mjs', 'handoff-client.mjs', 'share-card.mjs']) {
     const t = fs.readFileSync(path.join(HERE, f), 'utf8');
-    for (const m of t.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=4$/, `${f}: ${m[1]}`);
+    for (const m of t.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=5$/, `${f}: ${m[1]}`);
     assert.ok(!/innerHTML/.test(t), `${f}: innerHTML`);
   }
 });
@@ -807,7 +812,10 @@ test('화면 흐름(app.js): 대표 버튼 승계 · 발급 레이스 차단 · 
   assert.match(consentRow, /btn\.setAttribute\('aria-disabled', box\.checked && !busy \? 'false' : 'true'\)/);
   // 철회: 성공이면 세 저장값을 모두 지우고, 실패면 기록을 되살리지 않는다
   const wipe = fnBody(app, 'wipeBrowserRecords');
-  for (const k of ['HANDOFF_SESSION_KEY', 'STUDIO_FIT_STORE_KEY', 'AI_HANDOFF_STORE_KEY', 'SOLIO_HANDOFF_STORE_KEY', 'STORE_KEY']) assert.match(wipe, new RegExp(`removeKey\\(tab, ${k}\\)`), k);
+  for (const k of ['HANDOFF_SESSION_KEY', 'AI_HANDOFF_STORE_KEY', 'SOLIO_HANDOFF_STORE_KEY', 'STORE_KEY']) assert.match(wipe, new RegExp(`removeKey\\(tab, ${k}\\)`), k);
+  assert.match(wipe, /for \(const key of FLOW\.fitStoreKeys\) \{\s*if \(FLOW\.keepOwnFit\) removeFitStoreIfMatched\(tab, key, codes\);\s*else removeKey\(tab, key\);/);
+  assert.deepEqual(DATA.FLOW.fitStoreKeys, [DATA.STUDIO_FIT_STORE_KEY]);
+  assert.equal(DATA.FLOW.keepOwnFit, false, '한국어 화면은 견적 화면 값을 늘 함께 지운다');
   assert.match(wipe, /store\.clear\(\);/);
   const withdraw = fnBody(app, 'withdraw');
   assert.match(withdraw, /handoff: \{ \.\.\.hnd, cleared: true \}/);
@@ -1201,8 +1209,8 @@ test('W4. 바뀐 안내 문구(usedNote · needConsent · codeHint)와 새 문�
   assert.equal(COPY.auditLink, '무료 광고 진단서 메일로 받기');
   assert.equal(PATHS.shift.cta.label, '솔리오 안내와 내려받기');
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
-  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=6">'));
-  assert.ok(html.includes('<script type="module" src="./app.js?v=5"></script>'));
+  assert.ok(html.includes('<link rel="stylesheet" href="./style.css?v=7">'));
+  assert.ok(html.includes('<script type="module" src="./app.js?v=6"></script>'));
 });
 
 test('W4. deliverableMailHref: 256개 조합 모두 개인정보 없이 본문 1200자 · 전체 mailto 1900자 안, 서버 SYNK 코드만 싣고 LOCAL 토큰은 제외', () => {
@@ -1258,7 +1266,8 @@ test('W4. 화면 흐름: 대표 버튼 세 경로 승계 · 코드 없을 때 �
   const deliv = fnBody(app, 'deliverableSection');
   assert.match(deliv, /const mailHref = code \? deliverableMailHref\(r, d, code\) : deliverableMailHref\(r, d\);/);
   assert.match(deliv, /h\('a', \{ class: 'ghost', href: mailHref \}, COPY\.mailDeliverable\)/);
-  assert.match(deliv, /r\.primary === 'marketing' \? h\('p', \{ class: 'deliv-follow' \}, h\('a', \{ class: 'sub-link', href: '\/studio\/fit\/#audit' \}, `\$\{COPY\.auditLink\} →`\)\) : null/);
+  assert.match(deliv, /r\.primary === 'marketing' \? h\('p', \{ class: 'deliv-follow' \}, h\('a', \{ class: 'sub-link', href: COPY\.auditHref \}, `\$\{COPY\.auditLink\} →`\)\) : null/);
+  assert.equal(COPY.auditHref, '/studio/fit/#audit');
   assert.match(fnBody(app, 'activeCode'), /const code = hnd\?\.mode === 'server' \? hnd\.handoffCode : '';\s*return code && !hnd\.cleared && !hnd\.used \? code : '';/);
   assert.match(fnBody(app, 'renderResult'), /deliverableSection\(r, d\)/);
   const css = fs.readFileSync(path.join(HERE, 'style.css'), 'utf8');
@@ -1431,7 +1440,7 @@ test('이어받기 요청: handoff-client.mjs는 전역 fetch를 기본값으로
   assert.match(app, /const safeStorage = \(name\) => \(\) => \{\r?\n {2}try \{ return name === 'sessionStorage' \? window\.sessionStorage : window\.localStorage; \} catch \{ return null; \}\r?\n\};/);
 });
 
-test('메타: canonical · og:url · schema.org JSON-LD(Organization + WebApplication, 무료 KRW)와 캐시 판 ?v=5', () => {
+test('메타: canonical · og:url · schema.org JSON-LD(Organization + WebApplication, 무료 KRW)와 캐시 판', () => {
   const html = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8');
   assert.ok(html.includes('<link rel="canonical" href="https://synk.im/diagnosis/">'));
   assert.ok(html.includes('<meta property="og:url" content="https://synk.im/diagnosis/">'));
@@ -1449,7 +1458,7 @@ test('메타: canonical · og:url · schema.org JSON-LD(Organization + WebApplic
   assert.deepEqual(app.offers, { '@type': 'Offer', price: '0', priceCurrency: 'KRW' });
   assert.equal(app.publisher['@id'], org['@id']);
   assert.ok(!/[·—–]|ChatGPT|Claude|GPT|Gemini/.test(m[1]), 'JSON-LD 금지 문자 · 외부 AI 이름 없음');
-  for (const v of ['./style.css?v=6', './app.js?v=5']) assert.ok(html.includes(v), v);
+  for (const v of ['./style.css?v=7', './app.js?v=6']) assert.ok(html.includes(v), v);
 });
 
 test('이번에 더한 대외 문구에 가운뎃점 · 줄표 · 외부 AI 도구 이름이 없다', async () => {
@@ -1462,4 +1471,65 @@ test('이번에 더한 대외 문구에 가운뎃점 · 줄표 · 외부 AI 도�
     added.push(m.title, m.subtitle, m.note, m.docLabel, m.docTitle, ...m.facts.flat());
   }
   for (const s of added) assert.ok(!/[·—–]|ChatGPT|Claude|GPT|Gemini/.test(s), s);
+});
+
+/* ── 한국어와 영문이 함께 쓰는 정본 ── */
+
+test('영문 폴더의 엔진 다섯 파일은 정본과 같고, 화면 글은 정본이 아니라 data.mjs에만 있다', async () => {
+  const { SHARED_FILES, driftedFiles } = await import('./sync-en.mjs');
+  assert.deepEqual(driftedFiles(), [], 'node experiences/boss-diagnosis/sync-en.mjs로 옮긴다');
+  const EN = await import('../boss-diagnosis-en/data.mjs');
+  assert.deepEqual(Object.keys(COPY).sort(), Object.keys(EN.COPY).sort());
+  for (const name of ['FLOW', 'DOC', 'CARD']) assert.deepEqual(Object.keys(DATA[name]).sort(), Object.keys(EN[name]).sort(), name);
+  for (const f of SHARED_FILES.filter((x) => x !== 'style.css')) {
+    const code = fs.readFileSync(path.join(HERE, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+    assert.ok(!/[가-힣]/.test(code), `${f}: 화면 글`);
+  }
+});
+
+test('진단 동기화는 양쪽과 한쪽 누락을 모두 찾고 정본이 없으면 복사 전에 실패한다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-boss-sync-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const ko = path.join(root, 'boss-diagnosis'), en = path.join(root, 'boss-diagnosis-en');
+  fs.mkdirSync(ko);
+  fs.mkdirSync(en);
+  const script = path.join(ko, 'sync-en.mjs');
+  fs.copyFileSync(path.join(HERE, 'sync-en.mjs'), script);
+  const { SHARED_FILES, driftedFiles } = await import(pathToFileURL(script).href);
+  const [enMissing, bothMissing, koMissing, ...same] = SHARED_FILES;
+  for (const name of [enMissing, ...same]) fs.writeFileSync(path.join(ko, name), 'ok\r\n');
+  for (const name of [koMissing, ...same]) fs.writeFileSync(path.join(en, name), 'ok\n');
+  assert.deepEqual(driftedFiles(), [enMissing, bothMissing, koMissing]);
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', windowsHide: true });
+  const check = run('--check');
+  assert.equal(check.status, 1);
+  assert.ok(check.stderr.includes(bothMissing));
+  const current = path.join(root, 'current');
+  fs.symlinkSync(ko, current, process.platform === 'win32' ? 'junction' : 'dir');
+  const linked = spawnSync(process.execPath, [path.join(current, 'sync-en.mjs'), '--check'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(linked.status, 1);
+  assert.equal(linked.stderr, check.stderr);
+  const sync = run();
+  assert.equal(sync.status, 1);
+  assert.match(sync.stderr, /정본/);
+  assert.ok(sync.stderr.includes(bothMissing) && sync.stderr.includes(koMissing));
+  assert.equal(fs.existsSync(path.join(en, enMissing)), false);
+  for (const name of [bothMissing, koMissing]) fs.writeFileSync(path.join(ko, name), 'ok\n');
+  assert.equal(run().status, 0);
+  assert.deepEqual(driftedFiles(), []);
+});
+
+test('두 화면이 다르게 하기로 한 값: 되찾기 거절(403)을 한국어는 기록 없음으로, 영문은 실패로 본다', async () => {
+  const EN = await import('../boss-diagnosis-en/handoff-client.mjs');
+  const { FLOW } = await import('../boss-diagnosis-en/data.mjs');
+  assert.deepEqual([DATA.FLOW.anyRejectIsGone, DATA.FLOW.singleStatus], [true, false]);
+  assert.deepEqual([FLOW.anyRejectIsGone, FLOW.singleStatus, FLOW.keepOwnFit], [false, true, true]);
+  const ask = (fn, status) => fn({
+    pendingRecovery: { idempotencyKey: 'bd_test_1', requestBody: {} }, fetchImpl: async () => ({ ok: false, status, json: async () => ({ ok: false }) }),
+  });
+  for (const status of [400, 404, 410, 422]) for (const fn of [withdrawHandoff, EN.withdrawHandoff]) assert.equal((await ask(fn, status)).server, 'already_gone', String(status));
+  for (const status of [403, 408, 409]) {
+    assert.equal((await ask(withdrawHandoff, status)).server, 'already_gone', String(status));
+    assert.equal((await ask(EN.withdrawHandoff, status)).server, 'failed', String(status));
+  }
 });

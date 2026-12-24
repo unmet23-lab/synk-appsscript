@@ -1,8 +1,9 @@
 // Offline expo / university booth kiosk mode (?booth=1) helper.
 // Handles idle attract screen timing, 7-workplace highlight slides, and safe next-visitor reset.
-import { STAMP_STORAGE_KEY } from './passport_card.mjs?v=6';
-import { PRACTICED_STORAGE_KEY } from './shadow_recorder.mjs?v=6';
+import { DAILY_STORAGE_KEY } from './daily_mission.mjs?v=6';
 
+export const STAMP_STORAGE_KEY = 'synk-path-vr-stamps';
+export const PRACTICED_STORAGE_KEY = 'synk-path-vr-practiced';
 export const BOOTH_SESSION_KEY = 'synk-path-vr-booth';
 export const DEFAULT_BOOTH_IDLE_SEC = 30;
 export const MIN_BOOTH_IDLE_SEC = 10;
@@ -39,6 +40,15 @@ function boothLang(raw) {
   return BOOTH_LANGS.includes(v) ? v : null;
 }
 
+function browserStorage(name) {
+  try { return globalThis[name] ?? null; } catch { return null; }
+}
+
+// Blocked tab storage must never redirect a visitor's activity to the device owner's records.
+export function visitorStorage(boothCfg = parseBoothConfig(globalThis.location?.search)) {
+  return browserStorage(boothCfg.enabled ? 'sessionStorage' : 'localStorage');
+}
+
 function readBoothSession(store) {
   if (!store) return null;
   try {
@@ -53,7 +63,7 @@ function readBoothSession(store) {
 // baseLang is the kiosk's own language picked by the staff (new kiosk address or attract screen).
 // A visitor who switches language mid-visit comes back with ?lang=..., which must not overwrite it.
 export function parseBoothConfig(search = '', session = null) {
-  const store = session || (typeof sessionStorage !== 'undefined' ? sessionStorage : null);
+  const store = session ?? browserStorage('sessionStorage');
   const params = new URLSearchParams(search || '');
   const hasBooth = params.has('booth');
   const rawBooth = String(params.get('booth') || '').trim().toLowerCase();
@@ -96,13 +106,13 @@ export function withBoothParams(href, boothCfg = null) {
 }
 
 export function resetBoothStorage(storage = null) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage ?? browserStorage('sessionStorage');
   if (!store) return false;
   try {
     store.removeItem(STAMP_STORAGE_KEY);
     store.removeItem(PRACTICED_STORAGE_KEY);
+    store.removeItem(DAILY_STORAGE_KEY);
     for (const key of HINT_LANG_STORAGE_KEYS) store.removeItem(key);
-    store.removeItem('synk-path-vr-daily');
     return true;
   } catch {
     return false;

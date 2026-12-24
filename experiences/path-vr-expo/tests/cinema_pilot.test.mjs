@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { readCode } from '../../path-vr-shared/node/read_code.mjs';
 import {
   createCinemaState,
   matchVoiceCheckin,
@@ -442,14 +443,16 @@ import {
 import { createVoiceMic } from '../src/voice_mic.mjs';
 
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// The same file together with the shared engine modules it runs on.
+const code = (rel) => readCode(path.join(ROOT, rel));
 const flush = () => new Promise((r) => setImmediate(r));
 
 test('GA1: 영상이 없으면 무대가 알리고, 앱은 자막을 저절로 켜되 손님이 고른 설정은 존중하며, README가 있다', () => {
-  const stage = read('src/cinema_stage.mjs');
+  const stage = code('src/cinema_stage.mjs');
   const failBody = stage.slice(stage.indexOf('function fail(play)'), stage.indexOf('function playClip('));
   assert.match(failBody, /onVideoFallback\(play\.key\)/, 'fail()이 onVideoFallback을 부른다');
   assert.match(stage, /onVideoFallback = \(\) => \{\}/);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /onVideoFallback: handleVideoFallback/);
   const fb = app.slice(app.indexOf('function handleVideoFallback'), app.indexOf('function handleProp'));
   assert.match(fb, /!ui\.captionsChosen/, '손님이 직접 끈 자막은 다시 켜지 않는다');
@@ -490,9 +493,10 @@ test('GA2: 키보드로 현재 소품을 실행하는 단추와 단축키', () =
   assert.equal(shortcutProp({ key: 'p', target: {} }, walkTo('g1_passport').snapshot()), 'passport');
   assert.equal(shortcutProp({ key: 'm', target: {} }, walkTo('g2_pms').snapshot()), 'pms');
   assert.equal(shortcutProp({ key: 'e', target: {} }, walkTo('g3_encoder').snapshot()), 'encoder');
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /shortcutProp\(e, state\.snapshot\(\)\)/);
-  assert.match(app, /\$\('btn-prop-action'\)\.addEventListener\('click'/);
+  assert.match(app, /actionButtonId: 'btn-prop-action'/);
+  assert.match(app, /actionBtn\(\)\.addEventListener\('click'/);
 });
 
 test('GA3: 세로 화면은 보폭 22도로 키카드 발급기와 벨이 한두 번 만에 들어오고, 가로는 45도', async () => {
@@ -509,7 +513,7 @@ test('GA3: 세로 화면은 보폭 22도로 키카드 발급기와 벨이 한두
   assert.equal(lookStepDeg(16 / 9, 52), 45);
   assert.equal(lookStepDeg(1440 / 900, 53.5), 45);
   assert.ok(lookStepDeg(0.3, 64) >= 18);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /stage\.nudgeStep\(dir\)/);
   assert.doesNotMatch(app, /nudgeYaw\(-?45\)/, '고정 45도 보폭이 남지 않았다');
 });
@@ -550,7 +554,7 @@ test('GA5: 헤드셋 객실 패널도 방 특징까지 보이고, 글자는 단�
   const size = fitFontSize(measure, '805 빈방 승강기 앞', 300, 32, 20);
   assert.ok(size < 32 && measure('805 빈방 승강기 앞', size) <= 300, `줄어든 크기 ${size}`);
   assert.equal(fitFontSize(measure, '아주 긴 글'.repeat(20), 100, 32, 20), 20, '최소 크기 밑으로는 줄이지 않는다');
-  assert.match(read('src/cinema_stage.mjs'), /fitFontSize\(\(text, px\) =>/);
+  assert.match(code('src/cinema_stage.mjs'), /fitFontSize\(\(text, px\) =>/);
 });
 
 test('GA6: 자막을 켜면 대사 장면에서만 헤드셋 자막 바에도 같은 글이 뜬다', () => {
@@ -564,17 +568,17 @@ test('GA6: 자막을 켜면 대사 장면에서만 헤드셋 자막 바에도 �
   assert.equal(captionText(walkTo('orient_bell').snapshot(), true, pilot), '', '멈춘 장면에는 자막이 없다');
   assert.equal(captionText(walkTo('g1_pms').snapshot(), true, pilot), '', '기다리는 반복 장면에는 자막이 없다');
   assert.equal(captionText(walkTo('complete').snapshot(), true, pilot), '');
-  const stage = read('src/cinema_stage.mjs');
+  const stage = code('src/cinema_stage.mjs');
   assert.match(stage, /function setXrCaption\(text\)/);
   assert.match(stage, /captionBar\.visible = Boolean\(captionText\) && renderer\.xr\.isPresenting/);
-  assert.match(read('src/app.mjs'), /stage\.setXrCaption\(text\)/);
+  assert.match(code('src/app.mjs'), /stage\.setXrCaption\(line\)/);
 });
 
 test('GA7: 헤드셋 지원 확인은 무대가 만들어진 뒤에 알린다', () => {
-  const stage = read('src/cinema_stage.mjs');
+  const stage = code('src/cinema_stage.mjs');
   assert.match(stage, /queueMicrotask\(\(\) => \{ void checkXr\(\); \}\)/);
   assert.doesNotMatch(stage, /^\s*checkXr\(\);\s*$/m, '동기 호출이 남지 않았다');
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /let stage = null;/);
   assert.match(app, /if \(stage\) syncXrPanel\(state\.snapshot\(\)\);/);
 });
@@ -585,7 +589,7 @@ test('GA8, GA11: 말하기 단추와 자막 단추가 읽히는 이름을 가진
   assert.match(html, /<button id="btn-cc"[^>]*aria-label="자막 켜기"[^>]*>자막<\/button>/);
   assert.doesNotMatch(html, />CC</);
   assert.match(html, /<span class="sr-only">음소거<\/span>/);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /orb\.setAttribute\('aria-label', label\)/);
   assert.match(app, /'마이크 여는 중'/);
   assert.match(app, /'인식하는 중'/);
@@ -595,17 +599,19 @@ test('GA8, GA11: 말하기 단추와 자막 단추가 읽히는 이름을 가진
 });
 
 test('GA9: 오답 객실이나 특전을 눌러도 단추를 새로 만들지 않아 키보드 초점이 남는다', () => {
-  const app = read('src/app.mjs');
-  const body = app.slice(app.indexOf('function renderRooms'), app.indexOf('function renderVoice'));
-  assert.doesNotMatch(body, /textContent = ''/);
+  const app = code('src/app.mjs');
+  const body = app.slice(app.indexOf('function renderRooms'), app.indexOf('function pickRoom'))
+    + app.slice(app.indexOf('export function renderPerks'));
+  assert.match(body, /renderPerks\(perks, snap, app, togglePerk\);/);
+  assert.doesNotMatch(app.slice(app.indexOf('function renderRooms'), app.indexOf('function pickRoom')), /textContent = ''/);
   assert.doesNotMatch(body, /innerHTML/);
   assert.match(body, /box\.querySelector\(`\[data-room="\$\{r\.no\}"\]`\)/);
-  assert.match(body, /perks\.querySelector\(`\[data-perk="\$\{p\.id\}"\]`\)/);
+  assert.match(body, /box\.querySelector\(`\[data-perk="\$\{p\.id\}"\]`\)/);
   assert.match(body, /if \(!b\) \{/);
   assert.match(body, /if \(!c\) \{/);
   // Buttons are only cleared when the next guest's rooms arrive.
-  const reset = app.slice(app.indexOf('function clearPmsFor'), app.indexOf('function renderRooms'));
-  assert.match(reset, /if \(box\.dataset\.guest === guestId\) return;/);
+  assert.match(body, /if \(box\.dataset\.guest !== snap\.guestId\) \{\s*box\.replaceChildren\(\);\s*perks\.replaceChildren\(\);\s*box\.dataset\.guest = snap\.guestId;\s*\}/);
+  assert.equal((body.match(/replaceChildren\(\)/g) || []).length, 2);
 });
 
 test('GA10: 헤드셋 음성 패널에 인식된 말과 마이크 상태 안내가 함께 뜬다', () => {
@@ -1216,21 +1222,22 @@ test('무대: 포스터 4장 슬롯 교대로 어떤 순서든 엉뚱한 얼굴 
     s = next;
   }
   assert.equal(planPosterSwap(s, 'junho').changed, false, '같은 얼굴이면 그대로');
-  const stage = read('src/cinema_stage.mjs');
+  const stage = code('src/cinema_stage.mjs');
   assert.match(stage, /function setTension\(level\)/);
   assert.match(stage, /uniform float uTension;/);
   assert.match(stage, /max\(side, topEdge\) \* clamp\(uTension, 0\.0, 1\.0\) \* 0\.38/, '가장자리만 은은하게');
   assert.match(stage, /float srgbToLinear|vec3 srgbToLinear/, '영상 색 보정은 그대로');
   assert.match(stage, /opacity: '0\.001'/, '숨긴 영상 요소 설정은 그대로');
-  assert.match(stage, /A portrait that is not on disk yet borrows the manager's/);
+  assert.match(stage, /A portrait that is not on disk yet borrows the team lead's/);
   assert.match(stage, /pendingPosterFallbacks/, '포스터 대체는 400ms 지연 대신 onLoad 대기열로 안전하게 복사한다');
   assert.match(stage, /const titleSize = fitFontSize/, '헤드셋 패널 제목도 길이에 맞춰 자동 축소한다');
   assert.match(stage, /if \(activeProp && !renderer\.xr\.isPresenting && camera\.aspect < 1/, '화면 밖 소품 자동 회전은 그대로');
 });
 
 test('효과음 3가지: 전화벨, 긴장 맥박, 배지 차임이 마스터 음량을 거친다', async () => {
-  const src = read('src/sfx_vr.mjs').replace(/\r\n/g, '\n');
-  for (const fn of ['playPhoneSoft', 'playTensionPulse', 'playBadge']) {
+  const src = code('src/sfx_vr.mjs').replace(/\r\n/g, '\n');
+  assert.match(src, /playPhoneSoft: engine\.playPhoneRing/);
+  for (const fn of ['playPhoneRing', 'playTensionPulse', 'playBadge']) {
     const start = src.indexOf(`function ${fn}()`);
     assert.notEqual(start, -1, `${fn} 선언 없음`);
     const end = src.indexOf('\n  }\n', start);
@@ -1246,9 +1253,9 @@ test('효과음 3가지: 전화벨, 긴장 맥박, 배지 차임이 마스터 �
     assert.equal(typeof sfx[fn], 'function');
     assert.doesNotThrow(() => sfx[fn](), '오디오가 없는 곳에서도 조용히 넘어간다');
   }
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /mode\?\.phone && \(mode\.phoneGuests \|\| \[\]\)\.includes\(snap\.guestId\)/, '러시아워의 손님 2, 3 응대 중에만 전화벨');
-  assert.match(app, /p\.ratio >= PULSE_AT && !ui\.pulsed\[key\]/, '맥박은 손님마다 한 번');
+  assert.match(app, /p\.ratio >= view\.PULSE_AT && !ui\.pulsed\[key\]/, '맥박은 손님마다 한 번');
 });
 
 test('화면 틀: 진행 점, 압박선, 배지 알림, 근무 방식 고르기, 특전 칩, 정리 카드', () => {
@@ -1299,12 +1306,13 @@ test('화면 틀: 진행 점, 압박선, 배지 알림, 근무 방식 고르기,
   assert.ok(ratio(cssHexColor(offChip), cssRgbaBg(offChip, darkPanel)) >= 4.5, '꺼진 칩 글자');
   assert.ok(ratio(cssHexColor(onChip), cssRgbaBg(onChip, darkPanel)) >= 4.5, '켜진 칩 글자');
   assert.ok(ratio(cssHexColor(badgeChip), cssRgbaBg(badgeChip, darkPanel)) >= 4.5, '배지 칩 글자');
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /c\.setAttribute\('aria-pressed', p\.on \? 'true' : 'false'\)/, '특전 칩은 눌림 상태를 읽어 준다');
-  assert.match(app, /modeBtns\.forEach[\s\S]*e\.stopPropagation\(\)/, '라디오 단추 화살표는 근무 방식을 바꾼다');
+  assert.match(app, /e\.stopPropagation\(\);[\s\S]*arrowKeyGroup\(modeBtns, \(b\) => setMode\(b\.dataset\.mode\)\)/, '라디오 단추 화살표는 근무 방식을 바꾼다');
   assert.match(app, /const speakingNow = Boolean\(ui\.voiceListening \|\| ui\.voiceBusy\);\s*if \(!p\.waiting \|\| speakingNow\) return;/, '마이크로 말하는 중에는 재촉 영상과 효과음이 끼어들지 않는다');
   assert.match(app, /if \(ui\.voiceListening \|\| ui\.voiceBusy \|\| ui\.activeVoiceToken\)[\s\S]*void voice\.cancel\(\)/, '음성 시작·처리 중 건너뛰어도 이전 녹음과 결과를 안전하게 끊는다');
-  for (const fn of ['setMode', 'triggerImpatience', 'toggleVipPerk', 'buildDebrief']) {
+  assert.match(app, /handle: \{[^}]*toggleVipPerk:/);
+  for (const fn of ['setMode', 'triggerImpatience', 'buildDebrief']) {
     assert.match(app, new RegExp(`\\n    ${fn}[,:]`), `디버그 핸들 ${fn}`);
   }
 });
@@ -1321,7 +1329,8 @@ test('손님이 말하기 도크가 떠 있는 중에 재촉해도 자막은 도
   const m = /body\.dock-on \.caption \{ bottom: calc\((\d+)px \+ var\(--safe-b\)\); \}/.exec(css);
   assert.ok(m, 'dock-on 자막 위치');
   assert.ok(Number(m[1]) >= 220, '도크 높이보다 위');
-  assert.ok(read('src/app.mjs').includes("${snap.voiceKind ? ' dock-on' : ''}"));
+  assert.ok(code('src/app.mjs').includes("${voiceOn ? ' dock-on' : ''}"));
+  assert.match(code('src/app.mjs'), /voiceWanted: \(snap\) => snap\.voiceKind,/);
   const imp = walkTo('g2_apology');
   const snap = imp.triggerImpatience().snapshot;
   assert.equal(snap.voiceKind, 'apology');
@@ -1585,24 +1594,24 @@ test('다국어 힌트: 말하기 도우미는 ko에서 숨고, 모국어에서�
   const g3 = walkTo('g3_voice');
   assert.equal(g3.submitVoice(guestById.g3.tip).ok, true);
   // D5: room button aria-label translates in foreign languages.
-  const appSrc = read('src/app.mjs');
-  assert.match(appSrc, /b\.setAttribute\('aria-label', ui\.lang === 'ko' \? roomLabel\(r\) : \[r\.no, T\(r\.status\), T\(r\.note\)\]\.filter\(Boolean\)\.join\(' '\)\);/);
+  const appSrc = code('src/app.mjs');
+  assert.match(appSrc, /b\.setAttribute\('aria-label', ui\.lang === 'ko' \? view\.roomLabel\(r\) : \[r\.no, T\(r\.status\), T\(r\.note\)\]\.filter\(Boolean\)\.join\(' '\)\);/);
 });
 
 test('다국어 힌트와 기록 카드: 새 모듈 문구에 금지 표현, 가운뎃점, 줄표, 기술 용어, 기기 음성이 없다', () => {
   const blobs = [
     i18n.allTranslatedText().join('\n'),
-    allLiterals(read('src/i18n_hints.mjs')).join('\n'),
-    allLiterals(read('src/record_card.mjs')).join('\n'),
-    allLiterals(read('src/app.mjs')).join('\n')
+    allLiterals(code('src/i18n_hints.mjs')).join('\n'),
+    allLiterals(code('src/record_card.mjs')).join('\n'),
+    allLiterals(code('src/app.mjs')).join('\n')
   ];
   for (const blob of blobs) for (const bad of BANNED_ALL) assert.equal(blob.includes(bad), false, `금지 표현: ${bad}`);
   const translated = i18n.allTranslatedText().join('\n').toLowerCase();
   for (const bad of BANNED_ZH_UZ) assert.equal(translated.includes(bad), false, `중국어·우즈베크어 금지 표현: ${bad}`);
-  assert.equal(/'/.test(allLiterals(read('src/i18n_hints.mjs')).filter((l) => l.startsWith("'")).map((l) => l.slice(1, -1)).join('')), false, '우즈베크어 끊김표는 따옴표가 아닌 ʻ, ʼ');
+  assert.equal(/'/.test(allLiterals(code('src/i18n_hints.mjs')).filter((l) => l.startsWith("'")).map((l) => l.slice(1, -1)).join('')), false, '우즈베크어 끊김표는 따옴표가 아닌 ʻ, ʼ');
   for (const rel of ['src/i18n_hints.mjs', 'src/record_card.mjs']) assert.equal(DEVICE_VOICE.test(read(rel)), false, rel);
-  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(read('src/record_card.mjs')), false, '기록 카드는 네트워크로 보내지 않는다');
-  assert.equal(/from '\.\.\//.test(read('src/record_card.mjs') + read('src/i18n_hints.mjs')), false, '폴더 밖 모듈을 불러오지 않는다');
+  assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(code('src/record_card.mjs')), false, '기록 카드는 네트워크로 보내지 않는다');
+  for (const [, spec] of (read('src/record_card.mjs') + read('src/i18n_hints.mjs')).matchAll(/from '(\.\.\/[^']+)'/g)) assert.ok(spec.startsWith('../../path-vr-shared/'), `공용 엔진 말고는 폴더 밖 모듈을 불러오지 않는다: ${spec}`);
 });
 
 function completedView(mode = 'standard') {
@@ -1731,7 +1740,7 @@ test('기록 카드 저장: 글꼴을 기다린 뒤 PNG를 synk-path-hotel-YYYYM
   assert.equal(anchors[0].clicked, 1);
   await new Promise((r) => setTimeout(r, 1600));
   assert.deepEqual(urls.revoked, ['blob:x']);
-  const src = read('src/record_card.mjs');
+  const src = code('src/record_card.mjs');
   assert.match(src, /await doc\.fonts\?\.ready/);
   // Chinese and Uzbek cards also come out as one PNG each, drawn with a Simplified Chinese font fallback.
   for (const lang of NEW_LANGS) {
@@ -1763,10 +1772,10 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(top, /data-lang="uz" aria-pressed="false" lang="uz">UZ<\/button>/);
   // One cache token per module across the page and every importer (the publish cache check warns on mixes).
   assert.match(html, /src="src\/app\.mjs\?v=6"/);
-  const appImports = read('src/app.mjs');
+  const appImports = code('src/app.mjs');
   assert.match(appImports, /from '\.\/i18n_hints\.mjs\?v=5';/);
   assert.match(appImports, /from '\.\/record_card\.mjs\?v=4';/);
-  assert.match(read('src/record_card.mjs'), /from '\.\/i18n_hints\.mjs\?v=5';/);
+  assert.match(code('src/record_card.mjs'), /from '\.\/i18n_hints\.mjs\?v=5';/);
   for (const rel of ['src/app.mjs', 'src/record_card.mjs']) {
     for (const mod of ['i18n_hints', 'record_card']) {
       const tokens = new Set([...read(rel).matchAll(new RegExp(`'\\./${mod}\\.mjs(\\?v=\\d+)?'`, 'g'))].map((m) => m[1] || ''));
@@ -1788,21 +1797,22 @@ test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말
   assert.match(actions, /<button id="btn-save-record" class="btn-ghost" type="button">체험 기록 저장<\/button>/);
   assert.match(actions, /<button id="btn-share-record" class="btn-ghost btn-share" type="button">/);
   assert.equal(typeof card.shareRecordCard, 'function');
-  assert.match(read('src/app.mjs'), /if \(ui\.sharing \|\| !ui\.recordView\)/, 'C2: 중복 공유 잠금');
+  assert.match(code('src/app.mjs'), /if \(ui\.sharing \|\| !ui\.recordView\)/, 'C2: 중복 공유 잠금');
   assert.equal(i18n.COMMON_I18N.ko.recordShared, '체험 기록 카드를 공유했습니다', 'C4: 합쇼체 통일');
   assert.equal(i18n.COMMON_I18N.ko.recordSavedCopied, '카드를 저장하고 링크를 복사했습니다', 'C4: 합쇼체 통일');
   assert.match(html, /<a id="btn-other-jobs" class="job-switch-link" href="\/path\/vr\/">다른 일터 체험 보러 가기<\/a>/);
   const css = read('style.css');
   assert.match(css, /\.caption \.cap-tr \{[^}]*color: #fed027;[^}]*font-size: 0\.9em;/);
   assert.match(css, /\.job-switch \{[^}]*flex-wrap: wrap;/, '좁은 화면에서 탭이 줄을 바꾼다');
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /history\.replaceState\(/);
   assert.match(app, /withLang\(a\.dataset\.href, L\)/);
   assert.match(app, /if \(L !== 'ko' && !ui\.captions && !ui\.captionsChosen\) setCaptions\(true, \{ auto: true \}\);/, '직접 끈 자막은 다시 켜지 않는다');
-  assert.match(app, /className = 'cap-ko'/);
-  assert.match(app, /className = 'cap-tr'/);
-  assert.match(app, /className = 'case-tip-tr'/);
-  assert.match(app, /buildRecordCardModel\(\{ job: 'hotel'/);
+  assert.match(app, /make\('span', 'cap-ko'\)/);
+  assert.match(app, /make\('span', 'cap-tr'\)/);
+  assert.match(app, /make\('p', 'case-tip-tr', meaning\)/);
+  assert.match(app, /buildRecordCardModel\(\{ job: app\.job\.key,/);
+  assert.match(app, /key: 'hotel',/);
   // Language buttons stay readable: pressed and idle text over the darkest and a white frame of film.
   const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);

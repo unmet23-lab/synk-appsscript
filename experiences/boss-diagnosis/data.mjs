@@ -14,9 +14,28 @@ export const CONSENT_VERSION = '2026-12-07-v1';
 export const SOURCE_SERVICE = 'boss-diagnosis';
 export const HANDOFF_DAYS = 7;
 
+/** 이어받기 코드를 실제로 꺼내 쓰는 화면 */
+export const HANDOFF_TARGETS = { academy: '/ai/', shift: '/shift/solio/', marketing: '/studio/fit/' };
+
+/** 언어 화면마다 다른 흐름 값(app.js와 handoff-client.mjs는 두 화면이 같다) */
+export const FLOW = {
+  /** 철회할 때 지우는 견적 값. keepOwnFit이면 철회한 코드로 채운 것만 지운다 */
+  fitStoreKeys: [STUDIO_FIT_STORE_KEY],
+  keepOwnFit: false,
+  /** true면 진행 중 문구를 #handoff-status 한 곳에만 쓰고 지난 안내를 비운다 */
+  singleStatus: false,
+  /** 되찾기 요청이 4xx로 거절되면 모두 「서버에 기록 없음」으로 본다 */
+  anyRejectIsGone: true,
+};
+
 export const COPY = {
   brand: 'synk',
+  homeHref: '/',
   quoteLink: '광고 견적만 바로 보기',
+  quoteHref: '/studio/fit/',
+  langLink: 'EN',
+  langHref: '/en/diagnosis/',
+  langCode: 'en',
   title: '60초 AI·마케팅 진단 | SYNK',
   description: '네 가지 질문에 답하면 지금 사업에 가장 맞는 실행 경로와 바로 쓸 수 있는 실물 준비서 1장을 60초 안에 받아 볼 수 있습니다.',
   h1: '지금 사업에 맞는 실행 경로를 60초 안에 찾습니다',
@@ -25,6 +44,8 @@ export const COPY = {
   next: '다음',
   finish: '진단 결과 보기',
   restart: '처음부터 다시 고르기',
+  progress: '진행',
+  topPick: '1순위',
   ladderTitle: 'SYNK 사장님 사다리 — 다음 단계까지 한 번에 이어집니다',
   deliverableTitle: '지금 바로 쓰는 실물 준비서 1장',
   copyAll: '문서 전체 복사',
@@ -70,8 +91,10 @@ export const COPY = {
   cardShared: '진단 결과 카드를 공유했습니다.',
   cardFailed: '이 브라우저에서는 카드 이미지를 저장하지 못했습니다. 위 문서 전체 복사를 이용해 주시기 바랍니다.',
   auditLink: '무료 광고 진단서 메일로 받기',
+  auditHref: '/studio/fit/#audit',
   expires: '사용 기한',
   secondPrefix: '2순위',
+  secondSep: ' · ',
   whyPrefix: '이렇게 판단한 이유',
 };
 
@@ -194,6 +217,43 @@ export const DELIVERABLE_TITLES = {
   shift: '솔리오·모티프 10분 세팅 체크리스트 + 가게 마스코트·음성 업무 브리프 1장',
   marketing: '광고·마케팅 제작 준비 메모 + 예상 정가·전환 퍼널 점검표 1장',
 };
+
+// 앞말 끝 글자의 받침에 맞춰 「을」과 「를」을 고른다. 끝 글자가 한글이 아니면 둘을 함께 적는다.
+export function objectParticle(word) {
+  const c = String(word).trim().slice(-1).charCodeAt(0) - 0xAC00;
+  if (!(c >= 0 && c <= 11171)) return '을(를)';
+  return c % 28 ? '을' : '를';
+}
+
+/** 준비서와 상담 메일의 칸 이름, 섹션 제목, 문장 틀(core.mjs가 채운다) */
+export const DOC = {
+  facts: { role: '업종', bottleneck: '핵심 병목', mode: '선호 방식', budget: '예산 범위', path: '추천 경로' },
+  pathLine: (first, second) => `${first}, 다음 단계는 ${second}`,
+  nextStep: '다음 단계',
+  headings: {
+    days: '1일차~7일차 적용 체크리스트', metrics: '측정 지표', prompt: '바로 붙여 쓰는 첫 자동화 프롬프트',
+    setup: '솔리오 설치와 연결 점검', voice: '모티프 음성 입력 루틴', mascot: '가게 마스코트 숏폼 브리프',
+    product: '추천 상품과 예상 정가', materials: '필수 준비물 3종', funnel: '전환 퍼널 점검표', twoWeeks: '첫 14일 전환 확인 체크리스트',
+  },
+  dayLine: (n, text) => `${n}일차: ${text}`,
+  targetsHeading: (role) => `${role}의 첫 자동화 대상 3개`,
+  prompt: (role, t) => [
+    `너는 ${role}의 실무 담당자다. 아래 자료로 ${t.task}${objectParticle(t.task)} 만든다.`,
+    '자료: (여기에 원문을 붙여 넣는다)',
+    `결과 모양: ${t.shape}`,
+    '점검 기준: 사실이 아닌 내용과 과장 표현은 쓰지 않는다. 자료에 없는 내용은 「확인 필요」로 남긴다.',
+    '마지막 줄: 사람이 고쳐야 할 곳 3개를 짧게 적는다.',
+  ],
+  main: '추천',
+  alt: '대안',
+  mail: {
+    subject: '60초 진단 상담 문의', code: '이어받기 코드', summary: '준비서 요약',
+    cutTail: '(이하 생략: 전체 준비서는 화면에서 복사해 붙여 넣어 주시기 바랍니다)',
+  },
+};
+
+/** 결과 카드(PNG)의 파일 이름, 라벨, 주소와 준비서 제목 줄 수 */
+export const CARD = { fileName: 'synk-diagnosis-result.png', label: 'SYNK 60초 맞춤 진단', url: 'synk.im/diagnosis/', secondSep: ' ', docLines: 1 };
 
 export const ROLE_WORDS = { store: '매장', brand: '브랜드', solo: '1인 사업', org: '실무 팀' };
 

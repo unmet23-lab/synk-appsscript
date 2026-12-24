@@ -21,12 +21,25 @@ export const HANDOFF_DAYS = 7;
 /** 이어받기 코드를 실제로 꺼내 쓰는 화면(마케팅은 영문 화면, 아카데미와 SHIFT는 아직 한국어 화면만 코드를 받는다) */
 export const HANDOFF_TARGETS = { academy: '/ai/', shift: '/shift/solio/', marketing: '/en/studio/fit/' };
 
+/** 언어 화면마다 다른 흐름 값(app.js와 handoff-client.mjs는 두 화면이 같다) */
+export const FLOW = {
+  /** 철회할 때 지우는 견적 값. keepOwnFit이면 철회한 코드로 채운 것만 지운다 */
+  fitStoreKeys: [STUDIO_FIT_STORE_KEY, STUDIO_FIT_EN_STORE_KEY],
+  keepOwnFit: true,
+  /** true면 진행 중 문구를 #handoff-status 한 곳에만 쓰고 지난 안내를 비운다 */
+  singleStatus: true,
+  /** 되찾기 요청이 4xx로 거절되면 모두 「서버에 기록 없음」으로 본다(false면 404, 410, 400, 422만) */
+  anyRejectIsGone: false,
+};
+
 export const COPY = {
   brand: 'synk',
+  homeHref: '/en/',
   quoteLink: 'Ad Studio (EN)',
   quoteHref: '/en/studio/',
-  koLink: '한국어',
-  koHref: '/diagnosis/',
+  langLink: '한국어',
+  langHref: '/diagnosis/',
+  langCode: 'ko',
   title: '60-Second SYNK Diagnosis | SYNK',
   description: 'Answer four questions without signing in to get your top execution path and a ready-to-use one-page action brief in 60 seconds.',
   h1: 'Find the right execution path for your business in 60 seconds',
@@ -84,6 +97,7 @@ export const COPY = {
   auditHref: '/en/studio/fit/#audit',
   expires: 'Valid until',
   secondPrefix: 'Second pick',
+  secondSep: ': ',
   whyPrefix: 'Why we recommend this',
 };
 
@@ -206,6 +220,37 @@ export const DELIVERABLE_TITLES = {
   shift: 'SOLIO and SYNK Motif 10-Minute Setup Checklist + Store Mascot and Voice Workflow Brief',
   marketing: 'Ad and Marketing Production Prep Memo + Estimated Price and Conversion Funnel Checklist',
 };
+
+/** 준비서와 상담 메일의 칸 이름, 섹션 제목, 문장 틀(core.mjs가 채운다) */
+export const DOC = {
+  facts: { role: 'Business type', bottleneck: 'Main bottleneck', mode: 'Working style', budget: 'Budget range', path: 'Recommended path' },
+  pathLine: (first, second) => `${first}, then ${second}`,
+  nextStep: 'Next step',
+  headings: {
+    days: 'Day 1 to Day 7 Action Checklist', metrics: 'Metrics to Track', prompt: 'First Automation Prompt, Ready to Paste',
+    setup: 'SOLIO Install and Connection Check', voice: 'SYNK Motif Voice Routine', mascot: 'Store Mascot Short-Form Brief',
+    product: 'Recommended Package and Estimated List Price', materials: '3 Essential Materials', funnel: 'Conversion Funnel Checklist',
+    twoWeeks: 'First 14 Days Conversion Checklist',
+  },
+  dayLine: (n, text) => `Day ${n}: ${text}`,
+  targetsHeading: (role) => `First 3 Automation Targets for Your ${role.replace(/\b\w/g, (c) => c.toUpperCase())}`,
+  prompt: (role, t) => [
+    `You are the hands-on operator of a ${role}. Using the materials below, create ${t.task}.`,
+    'Materials: (paste the source text here)',
+    `Output shape: ${t.shape}`,
+    'Review criteria: Do not write anything untrue or exaggerated. Mark anything not in the materials as "[Needs check]".',
+    'Last line: briefly list 3 places a person should revise.',
+  ],
+  main: 'Recommended',
+  alt: 'Alternative',
+  mail: {
+    subject: '60s Diagnosis consultation', code: 'Handoff code', summary: 'Brief summary',
+    cutTail: '(Shortened here: please copy the full brief from the screen and paste it in)',
+  },
+};
+
+/** 결과 카드(PNG)의 파일 이름, 라벨, 주소와 준비서 제목 줄 수 */
+export const CARD = { fileName: 'synk-diagnosis-en-result.png', label: '60-Second SYNK Diagnosis', url: 'synk.im/en/diagnosis/', secondSep: ': ', docLines: 2 };
 
 export const ROLE_WORDS = { store: 'store', brand: 'brand', solo: 'solo business', org: 'team' };
 

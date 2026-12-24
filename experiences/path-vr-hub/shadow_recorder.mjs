@@ -1,7 +1,9 @@
 // Browser-local voice shadowing recorder and practiced-phrase store.
 // Audio stays strictly in page memory (Blob URLs) and never leaves the browser.
 
-export const PRACTICED_STORAGE_KEY = 'synk-path-vr-practiced';
+import { PRACTICED_STORAGE_KEY, visitorStorage } from './booth_mode.mjs?v=6';
+
+export { PRACTICED_STORAGE_KEY };
 export const MAX_RECORD_MS = 12000;
 export const PLAYBACK_SPEEDS = Object.freeze([1, 0.8]);
 
@@ -11,7 +13,7 @@ export function normalizeSpeed(value) {
 }
 
 export function readPracticed(validIds = [], storage = null) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage ?? visitorStorage();
   if (!store) return {};
   try {
     const raw = store.getItem(PRACTICED_STORAGE_KEY);
@@ -33,7 +35,7 @@ export function readPracticed(validIds = [], storage = null) {
 }
 
 export function markPracticed(phraseId, validIds = [], storage = null, date = new Date()) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage ?? visitorStorage();
   if (!store || !phraseId) return null;
   if (validIds.length && !validIds.includes(phraseId)) return null;
   try {
@@ -49,7 +51,7 @@ export function markPracticed(phraseId, validIds = [], storage = null, date = ne
 }
 
 export function clearPracticed(storage = null) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage ?? visitorStorage();
   if (!store) return false;
   try {
     store.removeItem(PRACTICED_STORAGE_KEY);

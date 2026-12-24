@@ -17,6 +17,7 @@ import { 글에서읽기, 공개본글 } from './path유학자료만료.mjs';
 import { 항목목록 } from './path자료/원문대조.mjs';
 import { WORKSPACE_ORIGIN } from '../experiences/path-app/ask-flow.mjs';
 import { FEED_VERSION, homeFeed } from '../experiences/path-app/home-feed.mjs';
+import { moduleReferences } from '../experiences/path-vr-shared/node/read_code.mjs';
 import 묶음명세 from './lib/묶음명세.cjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -511,8 +512,190 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
   return { output, product: 'path-app', targetUrl, fileCount: files.size, manifest };
 }
 
+/** 실사 일터 일곱 곳: synk.im/path/<주소>/ → experiences/<폴더>. 앱 묶음(/path/app/)과 따로 짓는다(--일터). */
+export const JOB_SITES = Object.freeze({ workday: 'path-vr-expo', trade: 'path-trade-vr', medical: 'path-medical-vr', kbeauty: 'path-kbeauty-vr',
+  cafe: 'path-cafe-vr', startup: 'path-startup-vr', airport: 'path-airport-vr' });
+const JOB_SHARED = 'experiences/path-vr-shared';
+// Only whole dot segments are special. Spaces and repeated dots inside a name are literal.
+const JOB_NAME = String.raw`(?!\.{1,2}(?:/|$))[^/\p{Cc}\\'"?#]+`;
+const JOB_ASSET = String.raw`assets/(?:${JOB_NAME}/)*${JOB_NAME}`;
+const JOB_DATA = String.raw`data/${JOB_NAME}\.json`;
+const JOB_FILE = new RegExp(String.raw`^(?:index\.html|style\.css|src/[a-z0-9_]+\.mjs|vendor/${JOB_NAME}\.(?:js|txt)|${JOB_DATA}|${JOB_ASSET}\.(?:webp|svg|woff2|mp4|mp3|txt))$`, 'u');
+const JOB_TEXT = /\.(?:html|css|mjs|js|json|txt|svg)$/;
+const JOB_RESOURCE = /^(?:\.{1,2}\/)*(?:assets|data)\//;
+const SHARED_IMPORT = '../../path-vr-shared/';
+const SHARED_MODULE = /^shared\/[a-z0-9_]+\.mjs$/;
+
+function urlResources(text, resource) {
+  for (const [match, quote, value] of text.matchAll(/\burl\(\s*(['"]?)([^'")\r\n]+)(?:\1\s*\)|$)/gi)) {
+    // A template head can end inside url() only after this URL's path is fixed.
+    if (!match.endsWith(')') && !/[?#]/.test(value)) continue;
+    resource(quote ? value : value.trimEnd());
+  }
+}
+
+function textResources(text, resource) {
+  urlResources(text, resource);
+  // Plain quoted paths can include spaces and also occur outside url().
+  for (const [, double, single] of text.matchAll(/"((?:\\.|[^"\\\r\n])*)"|'((?:\\.|[^'\\\r\n])*)'/g)) {
+    resource(double ?? single);
+  }
+}
+
+function replaceRanges(text, edits) {
+  let result = '', offset = 0;
+  for (const { start, end, value } of edits.sort((a, b) => a.start - b.start)) {
+    result += text.slice(offset, start) + value;
+    offset = end;
+  }
+  return result + text.slice(offset);
+}
+
+// Count active entry tags only. Keep the rest of the page, including attribute spelling, intact.
+function jobPage(html, slug, version, resource) {
+  const { parse, html: { NS } } = createRequire(import.meta.url)('parse5');
+  const edits = [];
+  let appCount = 0, cssCount = 0;
+  function visit(node) {
+    for (const { name, value } of node.attrs || []) {
+      if (name === 'srcset') {
+        for (const candidate of value.split(',')) resource(candidate.trim().split(/\s+/, 1)[0]);
+      } else if (name === 'style') textResources(value, resource);
+      else resource(value);
+    }
+    if (node.tagName === 'style' || node.tagName === 'script') {
+      for (const child of node.childNodes) if (child.nodeName === '#text') textResources(child.value, resource);
+    }
+    if (node.namespaceURI === NS.HTML && (node.tagName === 'link' || node.tagName === 'script')) {
+      const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]));
+      const rel = attrs.rel?.toLowerCase().split(/[\t\n\f\r ]+/) ?? [];
+      let attr, file;
+      if (node.tagName === 'link' && rel.includes('stylesheet') && !rel.includes('alternate') && !('disabled' in attrs)
+        && /^style\.css(?:\?v=[^\s?#&]+)?$/.test(attrs.href)) {
+        attr = 'href';
+        file = 'style.css';
+        cssCount++;
+      } else if (node.tagName === 'script' && attrs.type?.toLowerCase() === 'module'
+        && /^src\/app\.mjs(?:\?v=[^\s?#&]+)?$/.test(attrs.src)) {
+        attr = 'src';
+        file = 'src/app.mjs';
+        appCount++;
+      }
+      if (attr) {
+        const { startOffset, endOffset } = node.sourceCodeLocation.attrs[attr];
+        const raw = html.slice(startOffset, endOffset);
+        const prefix = raw.match(/^[^=]+=\s*/)[0];
+        const quote = raw[prefix.length] === "'" ? "'" : '"';
+        edits.push({ start: startOffset + prefix.length, end: endOffset, value: quote + file + '?v=' + version + quote });
+      }
+    }
+    for (const child of node.childNodes || []) visit(child);
+  }
+  visit(parse(html, { sourceCodeLocationInfo: true }));
+  if (appCount !== 1 || cssCount !== 1) throw Error('The workplace page must load src/app.mjs and style.css once: ' + slug);
+  return replaceRanges(html, edits);
+}
+
+async function readJobShared(root, name) {
+  let file = root;
+  for (const part of [...JOB_SHARED.split('/'), name]) {
+    file = path.join(file, part);
+    if ((await fs.lstat(file)).isSymbolicLink()) throw Error('Shared workplace modules must not contain links: ' + file);
+  }
+  const shared = await fs.realpath(path.join(root, JOB_SHARED));
+  const resolved = await fs.realpath(file);
+  if (!resolved.startsWith(shared + path.sep)) throw Error('Module outside the shared workplace folder: ' + name);
+  return lfText(await fs.readFile(resolved));
+}
+
+async function filesUnder(dir, base = '') {
+  const names = [];
+  for (const entry of await fs.readdir(path.join(dir, base), { withFileTypes: true })) {
+    const name = base + entry.name;
+    if (entry.isSymbolicLink()) throw Error('A workplace must not contain links: ' + name);
+    if (entry.isDirectory()) names.push(...await filesUnder(dir, name + '/')); else names.push(name);
+  }
+  return names.sort();
+}
+
+/** 일터 한 곳의 공개 파일 묶음. 공용 엔진(path-vr-shared)은 shared/로 함께 넣어 폴더 하나만 올려도 돈다.
+ *  모듈과 스타일의 ?v=는 이 묶음 내용으로 만든 값 하나로 바꾼다(옛 캐시의 모듈과 새 모듈이 섞이지 않는다).
+ *  missing: 화면과 자료가 부르는데 이 PC에 없는 파일. 영상(mp4)은 git에 없으므로 새 사본에서 지으면 여기에 나온다. */
+export async function jobSiteFiles(slug, { root = ROOT } = {}) {
+  if (!Object.hasOwn(JOB_SITES, slug)) throw Error('Unknown workplace: ' + slug);
+  const folder = path.join(root, 'experiences', JOB_SITES[slug]), files = new Map();
+  for (const name of await filesUnder(folder)) {
+    if (JOB_FILE.test(name)) { const bytes = await fs.readFile(path.join(folder, name)); files.set(name, JOB_TEXT.test(name) ? lfText(bytes) : bytes); }
+  }
+  for (const name of ['index.html', 'style.css', 'src/app.mjs']) if (!files.has(name)) throw Error('Missing workplace file: ' + slug + '/' + name);
+  const called = new Set();
+  function resource(value, base = '.') {
+    if (base === '.' && !JOB_RESOURCE.test(value)) return;
+    const [relative] = value.split(/[?#]/, 1);
+    if (!relative || /^(?:\/|[a-z][a-z\d+.-]*:)/i.test(relative)) return;
+    // Keep paths that escape the bundle in missing, even if the same basename exists inside.
+    called.add(path.posix.join(base, relative));
+  }
+  for (const [name, text] of files) {
+    if (/\.(?:css|json)$/.test(name)) textResources(text, resource);
+  }
+  const modules = new Map();
+  const queue = [...files.keys()].filter(name => /\.m?js$/.test(name));
+  for (const name of queue) {
+    const dir = path.posix.dirname(name), source = files.get(name);
+    const refs = moduleReferences(source, (value, moduleUrl) => {
+      resource(value, moduleUrl ? dir : '.');
+      urlResources(value, resource);
+    });
+    for (const ref of refs) {
+      const shared = dir !== 'shared' && ref.spec.startsWith(SHARED_IMPORT);
+      const local = shared ? '../shared/' + ref.spec.slice(SHARED_IMPORT.length) : ref.spec;
+      const target = path.posix.join(dir, local);
+      const bundled = files.has(target);
+      if (!/\.m?js$/.test(local) || /[\\\p{Cc}]/u.test(local) || ((shared || !bundled) && !SHARED_MODULE.test(target))) {
+        throw Error('Module outside the workplace: ' + slug + '/' + name + ' → ' + ref.spec);
+      }
+      ref.spec = local;
+      if (bundled) continue;
+      files.set(target, await readJobShared(root, target.slice('shared/'.length)));
+      queue.push(target);
+    }
+    // Use the same source offsets for the content hash and the final versioned imports.
+    const render = suffix => replaceRanges(source, refs.map(({ start, end, spec }) => ({ start, end, value: spec + suffix })));
+    modules.set(name, render);
+    files.set(name, render(''));
+  }
+  const stamp = createHash('sha256');
+  for (const name of [...files.keys()].filter(name => /\.(?:m?js|css)$/.test(name)).sort()) stamp.update(name + '\0' + files.get(name) + '\0');
+  const version = stamp.digest('hex').slice(0, 12);
+  for (const [name, render] of modules) files.set(name, render('?v=' + version));
+  files.set('index.html', jobPage(files.get('index.html'), slug, version, resource));
+  return { version, files, missing: [...called].filter(name => !files.has(name)).sort() };
+}
+
+/** 일터 일곱 곳을 <out>/<주소>/에 짓는다. 폴더마다 synk.im/path/<주소>/에 그대로 놓는 정적 파일이다. 올리지는 않는다. */
+export async function prepareJobSitesPublic({ out, root = ROOT } = {}) {
+  const workspace = await fs.realpath(root), output = await destination(out, workspace), sites = [];
+  const built = await Promise.all(Object.keys(JOB_SITES).map(async slug => ({ slug, ...await jobSiteFiles(slug, { root: workspace }) })));
+  await destination(output, workspace); await fs.mkdir(path.dirname(output), { recursive: true }); await fs.mkdir(output);
+  for (const { slug, version, files, missing } of built) {
+    for (const [name, bytes] of files) { const file = path.join(output, slug, name); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, bytes, { flag: 'wx' }); }
+    sites.push({ slug, targetUrl: `https://synk.im/path/${slug}/`, version, fileCount: files.size, missing });
+  }
+  return { output, product: 'path-jobs', sites };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [out, configFile, ...extra] = process.argv.slice(2);
+  if (out === '--일터') {
+    // 일터 일곱 곳만 짓는 별도 길: node tools/prepare-path-app-public.mjs --일터 <new-workspace-.tmp-output>
+    if (!configFile || extra.length) throw Error('Usage: node tools/prepare-path-app-public.mjs --일터 <new-workspace-.tmp-output>');
+    const result = await prepareJobSitesPublic({ out: configFile });
+    console.log(JSON.stringify(result, null, 2));
+    const missing = result.sites.reduce((sum, site) => sum + site.missing.length, 0);
+    if (missing) { console.error(`화면이 부르는 파일 ${missing}개가 이 PC에 없다(위 missing). 영상은 git에 없으니, 채우기 전에는 올리지 않는다.`); process.exitCode = 2; }
+    process.exit();
+  }
   if (!out || !configFile || extra.length) throw Error('Usage: node tools/prepare-path-app-public.mjs <new-workspace-.tmp-output> <explicit-public-config.json>');
   // 뒷걸음 검사는 지금 공개본을 받아 한다. 받지 못하면 멈춘다. 일부러 되돌릴 때만 SYNK_PATH_REGRESSION_SKIP=<까닭>.
   const skip = process.env.SYNK_PATH_REGRESSION_SKIP;

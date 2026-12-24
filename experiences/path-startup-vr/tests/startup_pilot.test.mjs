@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { readCode } from '../../path-vr-shared/node/read_code.mjs';
 import {
   CASE_ORDER,
   createStartupState,
@@ -67,6 +68,8 @@ import { defaultSpeechBase } from '../src/voice_mic.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CAFE_REF = path.resolve(ROOT, '../path-cafe-vr');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// The same file together with the shared engine modules it runs on.
+const code = (rel) => readCode(path.join(ROOT, rel));
 const pilot = JSON.parse(read('data/startup_pilot.json'));
 const rea = pilot.cases[0];
 const jaeyun = pilot.cases[1];
@@ -188,7 +191,7 @@ test('자료: 공간, 인물 포스터 4장, 벽 3장, 실측 4소품 좌표, �
   }
   for (const rel of SRC_FILES) {
     for (const m of read(rel).matchAll(/from '([^']+)'/g)) {
-      assert.ok(m[1].startsWith('./') || m[1].startsWith('../vendor/'), `${rel}: 폴더 밖 가져오기 ${m[1]}`);
+      assert.ok(m[1].startsWith('./') || m[1].startsWith('../vendor/') || m[1].startsWith('../../path-vr-shared/'), `${rel}: 폴더 밖 가져오기 ${m[1]}`);
     }
   }
 });
@@ -431,10 +434,10 @@ test('힌트 언어: zh와 uz도 두 단 자막, 말하기 도크, 완료 카드
     assert.deepEqual(view.cases.map((c) => c.tip), pilot.cases.map((k) => k.voice.tip), '한국어 표현은 그대로 남는다');
     assert.equal(tipNative(boni, lang).text, boni.voice.tipTranslations[lang]);
   }
-  const app = read('src/app.mjs');
-  assert.match(app, /return code === 'zh' \? 'zh-Hans' : code;/, '중국어 힌트 줄은 간체 글꼴로');
-  for (const id of ['caption-native', 'voice-hint-native', 'lang-help']) assert.match(app, new RegExp(`\\$\\('${id}'\\)\\.lang = [^;]*langAttr\\(ui\\.lang\\)`), id);
-  assert.match(app, /native\.lang = langAttr\(ui\.lang\);/, '완료 카드 해설 줄');
+  const app = code('src/app.mjs');
+  assert.match(code('src/hint_lang.mjs'), /return id === 'zh' \? 'zh-Hans' : id;/, '중국어 힌트 줄은 간체 글꼴로');
+  for (const id of ['caption-native', 'voice-hint-native', 'lang-help']) assert.match(app, new RegExp(`\\$\\('${id}'\\)\\.lang = [^;]*langTag\\(ui\\.lang\\)`), id);
+  assert.match(app, /native\.lang = langTag\(ui\.lang\);/, '완료 카드 해설 줄');
 });
 
 test('기록 카드: zh와 uz 언어 줄을 그리고, 중국어 글꼴이 글꼴 목록에 있다', () => {
@@ -461,7 +464,7 @@ test('기록 카드: zh와 uz 언어 줄을 그리고, 중국어 글꼴이 글�
     const text = recordCardTexts(spec).join('\n');
     for (const bad of [...BANNED_MARKS, ...BANNED_ZH_UZ]) assert.equal(text.includes(bad), false, `${lang} 기록 카드 금지 표현: ${bad}`);
   }
-  const src = read('src/record_card.mjs');
+  const src = code('src/record_card.mjs');
   assert.match(src, /const FONT = "SUIT, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";/);
   assert.match(src, /const LATIN = "InterTight, SUIT, 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif";/);
 });
@@ -476,12 +479,12 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
   }
   assert.match(html, /<link rel="stylesheet" href="style\.css\?v=3" \/>/);
   assert.match(html, /<script type="module" src="src\/app\.mjs\?v=4"><\/script>/);
-  const app = read('src/app.mjs');
+  const app = code('src/app.mjs');
   assert.match(app, /from '\.\/hint_lang\.mjs\?v=2';/);
   assert.match(app, /from '\.\/record_card\.mjs\?v=3';/);
   assert.match(app, /from '\.\/startup_ui\.mjs\?v=2';/);
-  assert.match(read('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
-  assert.match(read('src/startup_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=2';/);
+  assert.match(code('src/record_card.mjs'), /from '\.\/hint_lang\.mjs\?v=1';/);
+  assert.match(code('src/startup_ui.mjs'), /from '\.\/hint_lang\.mjs\?v=1';/);
   // One token per module across every file that imports it (mixing ?v= and none makes the cache check warn).
   const tokens = {};
   for (const rel of SRC_FILES) {
@@ -500,7 +503,7 @@ test('언어 단추 여섯 개와 캐시 토큰: 같은 모듈은 어디서나 �
 test('HTML, CSS, 대비 4.5:1, 7직무 탭, OG 메타, 로컬 완주 도장, 금지 표현 없음', () => {
   const html = read('index.html');
   const css = read('style.css');
-  const appSrc = read('src/app.mjs');
+  const appSrc = code('src/app.mjs');
   const dataSrc = read('data/startup_pilot.json');
 
   assert.match(html, /property="og:url" content="https:\/\/synk\.im\/path\/startup\/"/);
@@ -518,7 +521,8 @@ test('HTML, CSS, 대비 4.5:1, 7직무 탭, OG 메타, 로컬 완주 도장, 금
   assert.match(html, /href="\/reserve\/path\/\?from=path-startup-vr&amp;lang=ko"/);
   assert.match(css, /#btn-sound\[aria-pressed='false'\]/);
   assert.match(appSrc, /synk-path-vr-stamps/);
-  assert.match(appSrc, /recordCompletionStamp\('startup'/);
+  assert.match(appSrc, /recordCompletionStamp\(job\.key/);
+  assert.match(appSrc, /key: 'startup',/);
 
   // Contrast checks on Deep Obsidian Indigo #0f121e
   const bg = hexRgb('#0f121e');
@@ -537,18 +541,19 @@ test('HTML, CSS, 대비 4.5:1, 7직무 탭, OG 메타, 로컬 완주 도장, 금
   assert.match(read('server.mjs'), /SYNK PATH IT STARTUP OFFICE VR LIVE/, 'Carbon A1: IT 스타트업 서버 로그 일치');
   assert.equal(read('server.mjs').includes('CAFE BARISTA'), false, 'Carbon A1: 카페 복사 문자열 잔재 제거');
   assert.equal(appSrc.includes('oat-milk'), false, 'Carbon A2: 카페 주석 잔재 제거');
-  assert.equal(read('src/startup_state.mjs').includes('sensitive-skin'), false, 'Fable F4: K-뷰티 주석 잔재 제거');
-  assert.equal(read('src/startup_state.mjs').includes('cf4104'), false, 'Fable F4: 카페 주문 코드 예시 잔재 제거');
+  assert.equal(code('src/startup_state.mjs').includes('sensitive-skin'), false, 'Fable F4: K-뷰티 주석 잔재 제거');
+  assert.equal(code('src/startup_state.mjs').includes('cf4104'), false, 'Fable F4: 카페 주문 코드 예시 잔재 제거');
   assert.match(appSrc, /synk-path-vr-booth/, 'Fable F1: 키오스크 세션 유지 및 유휴 복귀');
-  assert.match(appSrc, /if \(k === '확인 티켓'/);
-  assert.match(appSrc, /if \(k === '주의 사항'/);
+  assert.match(appSrc, /mono: \['확인 티켓'/);
+  assert.match(appSrc, /alert: \['주의 사항'/);
   assert.equal(matchVoiceApproval('SP-101 티켓 준비됐습니다').reason, 'wrong-order', 'B1: 기본 오답 티켓 번호 101 차단');
   assert.equal(progressChips({ phase: 'debrief_speak', chapter: 1, step: 'speak' }).current, 4, 'B2: 마무리 단계 진행 수치 4/4 일치');
-  assert.match(read('src/startup_stage.mjs'), /if \(!v\.paused\)[\s\S]*v\.pause\(\)/, 'B3: 같은 URL 복귀 시 일시정지 후 재생');
+  assert.match(read('src/startup_stage.mjs'), /pauseBeforeReplay: true/, 'B3');
+  assert.match(code('src/startup_stage.mjs'), /if \(theme\.pauseBeforeReplay && !v\.paused\)[\s\S]*v\.pause\(\)/, 'B3: 같은 URL 복귀 시 일시정지 후 재생');
   assert.equal(xrPanelSpec({ phase: 'complete', mode: 'standard' }).title, '첫 성수 IT 스타트업 출근을 마쳤습니다', 'B4: pilot 생략 폴백');
   assert.equal(debriefView(walkTo('complete').buildDebrief(), pilot).altModeLabel, '배포 직전 러시로 도전', 'B5: 배포 직전 러시 명칭 통일');
 
-  for (const [name, content] of [['index.html', html], ['data/startup_pilot.json', dataSrc], ['src/startup_ui.mjs', read('src/startup_ui.mjs')], ['src/record_card.mjs', read('src/record_card.mjs')], ['src/hint_lang.mjs', read('src/hint_lang.mjs')]]) {
+  for (const [name, content] of [['index.html', html], ['data/startup_pilot.json', dataSrc], ['src/startup_ui.mjs', code('src/startup_ui.mjs')], ['src/record_card.mjs', code('src/record_card.mjs')], ['src/hint_lang.mjs', code('src/hint_lang.mjs')]]) {
     for (const bad of BANNED_MARKS) assert.equal(content.includes(bad), false, `${name} 금지 표현: ${bad}`);
   }
   for (const rel of SRC_FILES) {

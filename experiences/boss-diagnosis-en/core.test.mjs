@@ -319,7 +319,9 @@ test('동의와 철회: 동의 체크는 저장도 복원도 하지 않고, 철�
 test('app.js: 문서 전체 복사 성공 분기 구조가 공개사본.mjs 주입 규칙과 맞고, 헤더는 영문 스튜디오와 한국어 전환을 둔다', async () => {
   const src = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8').replaceAll('\r\n', '\n');
   assert.match(src, / {2}async function doCopy\(\) \{\n {4}const ok = await copyText\(d\.text\);\n {4}if \(ok\) \{/);
-  assert.match(src, /h\('a', \{ class: 'top-link lang', href: COPY\.koHref, hreflang: 'ko', lang: 'ko' \}, COPY\.koLink\)/);
+  assert.match(src, /h\('a', \{ class: 'top-link lang', href: COPY\.langHref, hreflang: COPY\.langCode, lang: COPY\.langCode \}, COPY\.langLink\)/);
+  assert.deepEqual([DATA.COPY.homeHref, DATA.COPY.quoteHref], ['/en/', '/en/studio/']);
+  assert.deepEqual([DATA.COPY.langHref, DATA.COPY.langCode, DATA.COPY.langLink], ['/diagnosis/', 'ko', '한국어']);
   const { 화면앱 } = await import('../../tools/사이트방문/공개사본.mjs');
   const copy = 화면앱('/en/diagnosis/', src);
   assert.equal(copy.split('./core-action.mjs').length, 2);
@@ -344,7 +346,7 @@ test('app.js 안내 상태: 복사 뒤 철회는 진행 중 문구만 남기고,
   const seen = [];
   let release;
   const ctx = vm.createContext({
-    COPY: DATA.COPY, busy: false, seq: 0, note: DATA.COPY.copied, withdrawMsg: DATA.COPY.withdrawn,
+    COPY: DATA.COPY, FLOW: DATA.FLOW, busy: false, seq: 0, note: DATA.COPY.copied, withdrawMsg: DATA.COPY.withdrawn,
     state: { handoff: { mode: 'server', handoffCode: 'SYNK-ABCD-EF23', withdrawToken: TOKEN }, pick: {}, orphans: [] },
     recoveryOf: () => null, orphanOf: () => null, save: () => {}, sessionStore: () => null, handoffFetch: null,
     renderResult: (_x, focus) => seen.push({ focus, note: ctx.note, withdrawMsg: ctx.withdrawMsg }),
@@ -360,8 +362,8 @@ test('app.js 안내 상태: 복사 뒤 철회는 진행 중 문구만 남기고,
 
   // 실패 화면의 진행 중 문구는 #handoff-status 한 곳만: busy일 때 .local-note에 withdrawing을 다시 쓰지 않는다
   const section = cutFunction(src, 'function handoffSection(');
-  assert.ok(!/class: 'local-note' \}, busy \? COPY\.withdrawing/.test(section));
-  assert.match(section, /busy \? null : h\('p', \{ class: 'local-note' \}, COPY\.withdrawPending\)/);
+  assert.equal(DATA.FLOW.singleStatus, true);
+  assert.match(section, /busy && FLOW\.singleStatus \? null : h\('p', \{ class: 'local-note' \}, busy \? COPY\.withdrawing : COPY\.withdrawPending\)/);
 
   // 다음 화면으로 넘긴 뒤(bfcache로 돌아와도) 옛 복사 안내가 남지 않는다
   ctx.busy = false;
@@ -395,7 +397,7 @@ test('동의 철회: 철회한 코드로 채운 한국어와 영문 견적 값�
   const wipe = (fitValue, codes) => {
     const tab = memStorage(), local = memStorage();
     for (const s of [tab, local]) for (const k of Object.values(keys)) s.setItem(k, fitKeys.includes(k) ? fitValue : '{}');
-    const ctx = vm.createContext({ ...keys, markRevoked, sessionStore: () => tab, localStore: () => local, store: { clear() {} }, state: { orphans: [] } });
+    const ctx = vm.createContext({ ...keys, FLOW: DATA.FLOW, markRevoked, sessionStore: () => tab, localStore: () => local, store: { clear() {} }, state: { orphans: [] } });
     const fns = ['removeKey', 'removeFitStoreIfMatched', 'wipeBrowserRecords'].map((n) => cutFunction(src, `function ${n}(`)).join('\n');
     vm.runInContext(`${fns}\nwipeBrowserRecords(${codes ? JSON.stringify(codes) : ''});`, ctx);
     if (codes) assert.ok(local.m.has(HANDOFF_REVOKED_KEY));

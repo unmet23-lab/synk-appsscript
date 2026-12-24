@@ -1,88 +1,8 @@
-// Procedural WebAudio 5-star hotel sound engine (zero external files, zero device TTS).
+// Procedural WebAudio 5-star hotel sounds (zero external files, zero device TTS). The engine lives in
+// path-vr-shared/sfx_engine.mjs; the desk bell, the key encoder and the radio belong to the hotel only.
+import { createSfxEngine } from '../../path-vr-shared/sfx_engine.mjs?v=1';
 
-export function createVrSfx() {
-  let ctx = null;
-  let masterGain = null;
-  let muted = false;
-  let ambientNodes = null;
-  let ambienceWanted = false;
-
-  function ensureCtx() {
-    if (muted) return null;
-    if (!ctx && typeof window !== 'undefined') {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        ctx = new AC();
-        masterGain = ctx.createGain();
-        masterGain.gain.value = 1.0;
-        masterGain.connect(ctx.destination);
-      }
-    }
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    if (masterGain && ctx) {
-      masterGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.01);
-    }
-    return ctx;
-  }
-
-  function outNode() {
-    return masterGain || ctx?.destination;
-  }
-
-  function startAmbience() {
-    ambienceWanted = true;
-    const c = ensureCtx();
-    if (!c || ambientNodes) return;
-    // Ultra-subtle warm 5-star hotel lobby harmonic pad (quiet, never intrusive)
-    const master = c.createGain();
-    master.gain.value = 0.018;
-    const filter = c.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 340;
-    filter.connect(master);
-    master.connect(outNode());
-
-    const oscs = [130.81, 196.0, 246.94].map((freq, idx) => {
-      const o = c.createOscillator();
-      o.type = idx === 0 ? 'sine' : 'triangle';
-      o.frequency.value = freq;
-      const g = c.createGain();
-      g.gain.value = idx === 0 ? 0.55 : 0.22;
-      o.connect(g);
-      g.connect(filter);
-      o.start();
-      return o;
-    });
-    ambientNodes = { master, oscs };
-  }
-
-  function stopAmbience() {
-    if (!ambientNodes) return;
-    try {
-      for (const o of ambientNodes.oscs) o.stop();
-      ambientNodes.master.disconnect();
-    } catch {}
-    ambientNodes = null;
-  }
-
-  function setMuted(next) {
-    muted = Boolean(next);
-    if (muted) {
-      if (masterGain && ctx) {
-        masterGain.gain.setTargetAtTime(0.0, ctx.currentTime, 0.008);
-      }
-      stopAmbience();
-    } else {
-      if (masterGain && ctx) {
-        masterGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.01);
-      }
-      if (ambienceWanted) startAmbience();
-    }
-    return muted;
-  }
-
+function hotelSounds({ ensureCtx, outNode }) {
   function playBell() {
     const c = ensureCtx();
     if (!c) return;
@@ -107,47 +27,6 @@ export function createVrSfx() {
       o.start(now);
       o.stop(now + p.d + 0.02);
     }
-  }
-
-  function playTap() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(620, now);
-    o.frequency.exponentialRampToValueAtTime(280, now + 0.045);
-    g.gain.setValueAtTime(0.09, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-    o.connect(g);
-    g.connect(outNode());
-    o.start(now);
-    o.stop(now + 0.06);
-  }
-
-  function playPassport() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    const len = Math.floor(c.sampleRate * 0.14);
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
-    }
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    const filt = c.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.value = 1400;
-    filt.Q.value = 1.2;
-    const g = c.createGain();
-    g.gain.value = 0.08;
-    src.connect(filt);
-    filt.connect(g);
-    g.connect(outNode());
-    src.start(now);
   }
 
   function playEncode() {
@@ -206,154 +85,19 @@ export function createVrSfx() {
     n.start(now + 0.11);
   }
 
-  function playWarn() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    [320, 260].forEach((f, idx) => {
-      const t = now + idx * 0.1;
-      const o = c.createOscillator();
-      const g = c.createGain();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.1, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      o.connect(g);
-      g.connect(outNode());
-      o.start(t);
-      o.stop(t + 0.15);
-    });
-  }
+  return { playBell, playEncode, playRadio };
+}
 
-  function playSuccess() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-      const t = now + idx * 0.08;
-      const o = c.createOscillator();
-      const g = c.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.09, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-      o.connect(g);
-      g.connect(outNode());
-      o.start(t);
-      o.stop(t + 0.48);
-    });
-  }
-
-  // A front desk phone ringing softly across the lobby: two low double rings, quiet under dialogue.
-  function playPhoneSoft() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    [0, 1.15].forEach((offset) => {
-      [0, 0.32].forEach((inner) => {
-        const t = now + offset + inner;
-        const g = c.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.022, t + 0.03);
-        g.gain.setValueAtTime(0.022, t + 0.22);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-        const lp = c.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 1300;
-        lp.connect(g);
-        g.connect(outNode());
-        [440, 480].forEach((f) => {
-          const o = c.createOscillator();
-          o.type = 'sine';
-          o.frequency.setValueAtTime(f, t);
-          // A gentle 20 Hz warble like a real bell ringer, far from a shrill beep.
-          const mod = c.createOscillator();
-          const modGain = c.createGain();
-          mod.frequency.value = 20;
-          modGain.gain.value = 6;
-          mod.connect(modGain);
-          modGain.connect(o.frequency);
-          o.connect(lp);
-          o.start(t);
-          mod.start(t);
-          o.stop(t + 0.3);
-          mod.stop(t + 0.3);
-        });
-      });
-    });
-  }
-
-  // One faint low heartbeat with a clock tick, once, when a guest's patience runs low.
-  function playTensionPulse() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    [0, 0.22].forEach((offset, idx) => {
-      const t = now + offset;
-      const o = c.createOscillator();
-      const g = c.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(idx === 0 ? 62 : 54, t);
-      o.frequency.exponentialRampToValueAtTime(40, t + 0.16);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(idx === 0 ? 0.11 : 0.07, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-      o.connect(g);
-      g.connect(outNode());
-      o.start(t);
-      o.stop(t + 0.22);
-    });
-    const tick = c.createOscillator();
-    const tg = c.createGain();
-    tick.type = 'triangle';
-    tick.frequency.setValueAtTime(2400, now + 0.5);
-    tg.gain.setValueAtTime(0.0001, now + 0.5);
-    tg.gain.exponentialRampToValueAtTime(0.018, now + 0.502);
-    tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.53);
-    tick.connect(tg);
-    tg.connect(outNode());
-    tick.start(now + 0.5);
-    tick.stop(now + 0.55);
-  }
-
-  // Champagne gold chime for a new badge: a soft major ninth arpeggio with shimmering partials.
-  function playBadge() {
-    const c = ensureCtx();
-    if (!c) return;
-    const now = c.currentTime;
-    [783.99, 1174.66, 1567.98, 1760].forEach((f, idx) => {
-      const t = now + idx * 0.07;
-      [1, 2.01].forEach((mult, k) => {
-        const o = c.createOscillator();
-        const g = c.createGain();
-        o.type = 'sine';
-        o.frequency.setValueAtTime(f * mult, t);
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(k === 0 ? 0.06 : 0.014, t + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-        o.connect(g);
-        g.connect(outNode());
-        o.start(t);
-        o.stop(t + 0.95);
-      });
-    });
-  }
-
-  return {
-    get muted() { return muted; },
-    setMuted,
-    startAmbience,
-    stopAmbience,
-    playBell,
-    playTap,
-    playPassport,
-    playEncode,
-    playRadio,
-    playWarn,
-    playSuccess,
-    playPhoneSoft,
-    playTensionPulse,
-    playBadge
-  };
+export function createVrSfx() {
+  const engine = createSfxEngine({
+    ambience: { gain: 0.018, cutoff: 340, notes: [130.81, 196.0, 246.94], partGain: 0.22 },
+    paper: { seconds: 0.14, freq: 1400, q: 1.2 },
+    ring: { gap: 1.15, inner: 0.32, gain: 0.022, hold: 0.22, fade: 0.28, end: 0.3, cutoff: 1300, notes: [440, 480], warble: 20, depth: 6 },
+    badge: [783.99, 1174.66, 1567.98, 1760],
+    stopForgets: false,
+    extras: hotelSounds
+  });
+  // A passport slides across the counter; the lobby phone rings softly under the dialogue.
+  // The engine object is extended in place: `muted` is a live getter that a spread would freeze.
+  return Object.assign(engine, { playPassport: engine.playPaper, playPhoneSoft: engine.playPhoneRing });
 }

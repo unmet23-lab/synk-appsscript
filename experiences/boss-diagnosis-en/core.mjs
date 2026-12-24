@@ -1,12 +1,13 @@
-/* 영문 60초 진단: 고른 네 가지로 1순위, 2순위 경로와 영문 실물 준비서 1장, 이어받기 전송 묶음을 결정적으로 만든다.
-   추천 판정(recommendLadder)은 한국어 experiences/boss-diagnosis/core.mjs와 같은 규칙이다(core.test.mjs가 256조합을 대조).
-   네트워크와 화면에 기대지 않는 순수 함수만 둔다(오프라인에서도 같은 결과). */
+/* 60초 진단: 고른 네 가지로 1순위, 2순위 경로와 실물 준비서 1장, 이어받기 전송 묶음을 결정적으로 만든다.
+   네트워크와 화면에 기대지 않는 순수 함수만 둔다(오프라인에서도 같은 결과).
+   한국어와 영문 화면이 함께 쓰는 정본이다. 언어마다 다른 글, 주소, 흐름 값은 data.mjs에만 두고,
+   고친 뒤 node experiences/boss-diagnosis/sync-en.mjs로 영문 폴더에 옮긴다. */
 import {
   STORE_KEY, QUESTIONS, PATHS, LADDER, HANDOFF_FIELDS, REASONS, SECOND_REASONS, DELIVERABLE_TITLES, ROLE_WORDS,
   ACADEMY_DAYS, ACADEMY_METRICS, ACADEMY_PROMPT_TASKS, SHIFT_TARGETS, SHIFT_VOICE, SHIFT_SETUP, SHIFT_MASCOT_BRIEF,
   PRODUCTS, BUDGET_NOTES, MARKETING_MATERIALS, MARKETING_FUNNEL, MARKETING_14_DAYS, FIT_CAT, FIT_PLACE, FIT_BUDGET, FIT_BUDGET_BY_ROLE,
-  SOURCE_SERVICE, CONSENT_VERSION, HANDOFF_DAYS, HANDOFF_TARGETS,
-} from './data.mjs?v=2';
+  SOURCE_SERVICE, CONSENT_VERSION, HANDOFF_DAYS, HANDOFF_TARGETS, DOC,
+} from './data.mjs?v=5';
 
 export const KEYS = QUESTIONS.map((q) => q.key);
 const listOf = (key) => QUESTIONS.find((q) => q.key === key)?.list || [];
@@ -130,36 +131,29 @@ export function marketingPlan(pick) {
 
 function academySections(pick) {
   const t = ACADEMY_PROMPT_TASKS[pick.bottleneck];
-  const prompt = [
-    `You are the hands-on operator of a ${ROLE_WORDS[pick.role]}. Using the materials below, create ${t.task}.`,
-    'Materials: (paste the source text here)',
-    `Output shape: ${t.shape}`,
-    'Review criteria: Do not write anything untrue or exaggerated. Mark anything not in the materials as "[Needs check]".',
-    'Last line: briefly list 3 places a person should revise.',
-  ];
   return [
-    { heading: 'Day 1 to Day 7 Action Checklist', items: ACADEMY_DAYS[pick.bottleneck].map((x, i) => `Day ${i + 1}: ${x}`), checklist: true },
-    { heading: 'Metrics to Track', items: ACADEMY_METRICS },
-    { heading: 'First Automation Prompt, Ready to Paste', items: prompt, block: true },
+    { heading: DOC.headings.days, items: ACADEMY_DAYS[pick.bottleneck].map((x, i) => DOC.dayLine(i + 1, x)), checklist: true },
+    { heading: DOC.headings.metrics, items: ACADEMY_METRICS },
+    { heading: DOC.headings.prompt, items: DOC.prompt(ROLE_WORDS[pick.role], t), block: true },
   ];
 }
 
 function shiftSections(pick) {
   return [
-    { heading: `First 3 Automation Targets for Your ${ROLE_WORDS[pick.role].replace(/\b\w/g, (c) => c.toUpperCase())}`, items: SHIFT_TARGETS[pick.role] },
-    { heading: 'SOLIO Install and Connection Check', items: SHIFT_SETUP, checklist: true },
-    { heading: 'SYNK Motif Voice Routine', items: SHIFT_VOICE },
-    { heading: 'Store Mascot Short-Form Brief', items: SHIFT_MASCOT_BRIEF },
+    { heading: DOC.targetsHeading(ROLE_WORDS[pick.role]), items: SHIFT_TARGETS[pick.role] },
+    { heading: DOC.headings.setup, items: SHIFT_SETUP, checklist: true },
+    { heading: DOC.headings.voice, items: SHIFT_VOICE },
+    { heading: DOC.headings.mascot, items: SHIFT_MASCOT_BRIEF },
   ];
 }
 
 function marketingSections(pick) {
   const plan = marketingPlan(pick);
   return [
-    { heading: 'Recommended Package and Estimated List Price', items: [`Recommended: ${plan.main.name}, ${plan.main.price}`, `Alternative: ${plan.alt.name}, ${plan.alt.price}`, plan.note], plain: true },
-    { heading: '3 Essential Materials', items: MARKETING_MATERIALS[pick.role], checklist: true },
-    { heading: 'Conversion Funnel Checklist', items: MARKETING_FUNNEL, checklist: true },
-    { heading: 'First 14 Days Conversion Checklist', items: MARKETING_14_DAYS, checklist: true },
+    { heading: DOC.headings.product, items: [`${DOC.main}: ${plan.main.name}, ${plan.main.price}`, `${DOC.alt}: ${plan.alt.name}, ${plan.alt.price}`, plan.note], plain: true },
+    { heading: DOC.headings.materials, items: MARKETING_MATERIALS[pick.role], checklist: true },
+    { heading: DOC.headings.funnel, items: MARKETING_FUNNEL, checklist: true },
+    { heading: DOC.headings.twoWeeks, items: MARKETING_14_DAYS, checklist: true },
   ];
 }
 
@@ -172,11 +166,11 @@ export function buildDeliverable(result) {
   const { pick } = r;
   const sections = SECTION_BUILDERS[r.primary](pick);
   const facts = [
-    ['Business type', labelOf('role', pick.role)],
-    ['Main bottleneck', labelOf('bottleneck', pick.bottleneck)],
-    ['Working style', labelOf('mode', pick.mode)],
-    ['Budget range', labelOf('budget', pick.budget)],
-    ['Recommended path', `${PATHS[r.primary].short}, then ${PATHS[r.secondary].short}`],
+    [DOC.facts.role, labelOf('role', pick.role)],
+    [DOC.facts.bottleneck, labelOf('bottleneck', pick.bottleneck)],
+    [DOC.facts.mode, labelOf('mode', pick.mode)],
+    [DOC.facts.budget, labelOf('budget', pick.budget)],
+    [DOC.facts.path, DOC.pathLine(PATHS[r.primary].short, PATHS[r.secondary].short)],
   ];
   const title = DELIVERABLE_TITLES[r.primary];
   const lines = [title, '', ...facts.map(([k, v]) => `${k}: ${v}`)];
@@ -184,7 +178,7 @@ export function buildDeliverable(result) {
     lines.push('', s.heading);
     s.items.forEach((x, i) => lines.push(s.block || s.plain ? x : s.checklist ? `[ ] ${x}` : `${i + 1}. ${x}`));
   }
-  lines.push('', `Next step: ${PATHS[r.primary].nextLabel} (synk.im${PATHS[r.primary].cta.href})`);
+  lines.push('', `${DOC.nextStep}: ${PATHS[r.primary].nextLabel} (synk.im${PATHS[r.primary].cta.href})`);
   return { kind: r.primary, title, facts, sections, text: lines.join('\n') };
 }
 
@@ -260,8 +254,8 @@ export function sha256Hex(input) {
 
 /**
  * 다음 화면 주소. 코드와 고른 값은 HTTP 요청 주소(?)에 절대 싣지 않는다(첫 요청, Referer로 새지 않게).
- * 코드가 있으면 세 경로 모두 코드를 실제로 꺼내 쓰는 화면(/en/studio/fit/, /ai/, /shift/solio/)에 주소 조각(#handoff=)으로만 넘긴다.
- * 코드가 없으면 아카데미와 SHIFT는 영문 안내 화면을 열고, 마케팅은 영문 견적 화면 /en/studio/fit/을 연다.
+ * 코드가 있으면 세 경로 모두 코드를 실제로 꺼내 쓰는 화면(HANDOFF_TARGETS)에 주소 조각(#handoff=)으로만 넘긴다.
+ * 코드가 없으면 아카데미와 SHIFT는 안내 화면(cta.href)을 열고, 마케팅은 견적 화면을 연다.
  */
 export function nextUrlOf(result, handoffCode = '') {
   const primary = PATHS[result?.primary] ? result.primary : 'shift';
@@ -273,7 +267,7 @@ export function nextUrlOf(result, handoffCode = '') {
 /** 상담 메일에 싣는 준비서 요약의 최대 글자 수(코드 포인트 기준)와 mailto 주소 최대 길이(Windows/Outlook 안전선) */
 export const MAIL_SUMMARY_MAX = 1200;
 export const MAILTO_URL_MAX = 1900;
-const MAIL_CUT_TAIL = '(Shortened here: please copy the full brief from the screen and paste it in)';
+const MAIL_CUT_TAIL = DOC.mail.cutTail;
 
 /** 긴 글을 max 글자 안으로 줄 단위에서 자른다(서로게이트 쌍을 가르지 않는다) */
 export function clipText(text, max = MAIL_SUMMARY_MAX) {
@@ -299,21 +293,21 @@ export function deliverableMailHref(result, deliverable, handoffCode = '') {
   const d = deliverable && deliverable.kind === r.primary ? deliverable : buildDeliverable(r);
   const { pick } = r;
   const lines = [
-    `Business type: ${labelOf('role', pick.role)}`,
-    `Main bottleneck: ${labelOf('bottleneck', pick.bottleneck)}`,
-    `Budget range: ${labelOf('budget', pick.budget)}`,
-    `Recommended path: ${PATHS[r.primary].short}, then ${PATHS[r.secondary].short}`,
+    `${DOC.facts.role}: ${labelOf('role', pick.role)}`,
+    `${DOC.facts.bottleneck}: ${labelOf('bottleneck', pick.bottleneck)}`,
+    `${DOC.facts.budget}: ${labelOf('budget', pick.budget)}`,
+    `${DOC.facts.path}: ${DOC.pathLine(PATHS[r.primary].short, PATHS[r.secondary].short)}`,
   ];
   const code = typeof handoffCode === 'string' && CODE_RE.test(handoffCode) ? handoffCode : '';
-  if (code) lines.push(`Handoff code: ${code}`);
+  if (code) lines.push(`${DOC.mail.code}: ${code}`);
   const summary = [d.title];
   for (const sec of d.sections) {
     summary.push('', sec.heading);
     sec.items.forEach((x, i) => summary.push(sec.block || sec.plain ? x : sec.checklist ? `[ ] ${x}` : `${i + 1}. ${x}`));
   }
-  const subject = `60s Diagnosis consultation: ${PATHS[r.primary].short}`;
+  const subject = `${DOC.mail.subject}: ${PATHS[r.primary].short}`;
   const prefix = `mailto:hello@synk.im?subject=${encodeURIComponent(subject)}&body=`;
-  const head = [...lines, '', 'Brief summary'].join('\n');
+  const head = [...lines, '', DOC.mail.summary].join('\n');
   const fullSummary = summary.join('\n');
   const build = (limit) => {
     const clipped = limit >= Array.from(fullSummary).length ? fullSummary : clipText(fullSummary, limit);

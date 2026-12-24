@@ -1,16 +1,18 @@
 /* 60초 진단 결과 카드(PNG). 이 브라우저의 Canvas 2D로만 그리고 서버로는 아무것도 보내지 않는다.
    카드에는 고른 값의 이름(업종, 핵심 병목, 예산 범위)과 추천 경로, 준비서 제목만 싣고
-   이어받기 코드, 메일 주소 같은 개인 식별 값은 싣지 않는다. */
-import { COPY, PATHS, QUESTIONS } from './data.mjs?v=2';
+   이어받기 코드, 메일 주소 같은 개인 식별 값은 싣지 않는다.
+   한국어와 영문 화면이 함께 쓰는 정본이다. 언어마다 다른 글, 주소, 흐름 값은 data.mjs에만 두고,
+   고친 뒤 node experiences/boss-diagnosis/sync-en.mjs로 영문 폴더에 옮긴다. */
+import { COPY, PATHS, QUESTIONS, CARD, DOC } from './data.mjs?v=5';
 
-export const CARD_FILE_NAME = 'synk-diagnosis-en-result.png';
-export const CARD_LABEL = '60-Second SYNK Diagnosis';
-export const CARD_URL = 'synk.im/en/diagnosis/';
+export const CARD_FILE_NAME = CARD.fileName;
+export const CARD_LABEL = CARD.label;
+export const CARD_URL = CARD.url;
 /** 카드 요약표에 싣는 준비서 칸(이 셋만 싣는다) */
-export const CARD_FACT_KEYS = ['Business type', 'Main bottleneck', 'Budget range'];
+export const CARD_FACT_KEYS = [DOC.facts.role, DOC.facts.bottleneck, DOC.facts.budget];
 
 /** 요약표 칸(폭 274px)에 맞춘 짧은 이름. 예산은 cardLabel이 있으면 그것을 쓰고, 없으면 준비서의 이름을 그대로 쓴다 */
-const CARD_SHORT_KEYS = { 'Budget range': 'budget' };
+const CARD_SHORT_KEYS = { [DOC.facts.budget]: 'budget' };
 const cardLabelOf = (key, id) => QUESTIONS.find((q) => q.key === key)?.list.find((o) => o.id === id)?.cardLabel || '';
 
 const cleanCardText = (s) => String(s ?? '').replace(/\s*\u00b7\s*/g, ', ').replace(/\s*[\u2014\u2013]\s*/g, ', ').trim();
@@ -32,7 +34,7 @@ export function buildShareCardModel(result, deliverable) {
     fileName: CARD_FILE_NAME,
     label: CARD_LABEL,
     title: cleanCardText(PATHS[result.primary].short),
-    subtitle: cleanCardText(`${COPY.secondPrefix}: ${PATHS[result.secondary].short}`),
+    subtitle: cleanCardText(`${COPY.secondPrefix}${CARD.secondSep}${PATHS[result.secondary].short}`),
     facts,
     docLabel: cleanCardText(COPY.deliverableTitle),
     docTitle: cleanCardText(deliverable.title || ''),
@@ -41,7 +43,7 @@ export function buildShareCardModel(result, deliverable) {
   };
 }
 
-/** 본문: 큰 제목(1순위 경로), 부제(2순위), 3칸 요약표, 준비서 제목(두 줄까지) */
+/** 본문: 큰 제목(1순위 경로), 부제(2순위), 3칸 요약표, 준비서 제목(CARD.docLines줄까지) */
 function bodyOps(ops, model, measureAt) {
   const inner = CARD_WIDTH - CARD_PAD * 2;
   let y = 226;
@@ -68,7 +70,7 @@ function bodyOps(ops, model, measureAt) {
   rule(ops, tableBottom, CARD_COLORS.hair);
   const dl = fitText(model.docLabel, { width: inner, sizes: [24, 22], maxLines: 1 }, measureAt);
   const dy = textOps(ops, dl, { x: CARD_PAD, y: tableBottom + 48, color: CARD_COLORS.muted, lineHeight: 1.3 });
-  const doc = fitText(model.docTitle, { width: inner, sizes: [30, 28, 26, 24], maxLines: 2, weight: 500 }, measureAt);
+  const doc = fitText(model.docTitle, { width: inner, sizes: [30, 28, 26, 24], maxLines: CARD.docLines, weight: 500 }, measureAt);
   return textOps(ops, doc, { x: CARD_PAD, y: dy + 10, color: CARD_COLORS.ink, lineHeight: 1.3 });
 }
 

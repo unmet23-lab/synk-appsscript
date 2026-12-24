@@ -1,16 +1,11 @@
 // Pure screen helpers for the cinema shift (no DOM): wording, keyboard actions, headset panels,
 // captions, the quiet progress dots, the waiting pressure edge, badge toasts and the closing card.
 
-export const VOICE_STATUS = Object.freeze({
-  'mic-denied': '마이크를 쓸 수 없어요. 아래 버튼으로 이어가 주세요',
-  'mic-missing': '마이크를 찾지 못했어요. 아래 버튼으로 이어가 주세요',
-  insecure: '이 화면에서는 마이크를 열 수 없어요. 아래 버튼으로 이어가 주세요',
-  'model-loading': '음성 인식을 준비하고 있어요. 아래 버튼으로 바로 이어가도 돼요',
-  'model-failed': '음성 인식을 열지 못했어요. 아래 버튼으로 이어가 주세요',
-  'wrong-room': '배정한 802호로 다시 말씀해 주세요',
-  empty: '잘 들리지 않았어요. 한 번 더 말씀해 주세요',
-  noise: '잘 들리지 않았어요. 한 번 더 말씀해 주세요'
-});
+import { BASE_VOICE_STATUS, propAction, propForKey, newBadgeLabels, formatSeconds, entryLabel } from '../../path-vr-shared/ui_common.mjs?v=1';
+
+export { VOICE_STUCK, PULSE_AT, captionText, tensionLevel, newBadgeLabels, formatSeconds, entryLabel as roomLabel } from '../../path-vr-shared/ui_common.mjs?v=1';
+
+export const VOICE_STATUS = Object.freeze({ ...BASE_VOICE_STATUS, 'wrong-room': '배정한 802호로 다시 말씀해 주세요' });
 
 /** Status line for a voice code; the wrong room line names the room actually assigned. */
 export function voiceStatusText(code, snap) {
@@ -18,9 +13,6 @@ export function voiceStatusText(code, snap) {
   if (code === 'wrong-room' && snap?.assignedRoom) return `배정한 ${snap.assignedRoom}호로 다시 말씀해 주세요`;
   return VOICE_STATUS[code] || '';
 }
-
-// Codes where the microphone path cannot finish, so the fallback button is emphasised.
-export const VOICE_STUCK = Object.freeze(['mic-denied', 'mic-missing', 'insecure', 'model-loading', 'model-failed']);
 
 export const PROP_ACTIONS = Object.freeze({
   bell: '프런트 벨 누르기',
@@ -38,34 +30,8 @@ function propLabel(id, snap) {
   return PROP_ACTIONS[id];
 }
 
-/** The prop a keyboard user acts on now: the glowing one, else the only touchable one. */
-export function currentPropAction(snap) {
-  const list = snap?.interactiveProps || [];
-  const id = snap?.activeProp && list.includes(snap.activeProp) ? snap.activeProp : list[list.length - 1] || null;
-  return id ? { id, label: propLabel(id, snap) } : null;
-}
-
-/** Map a key press to a prop, or null when it must be left alone (typing, modifiers, repeats). */
-export function shortcutProp(event, snap) {
-  if (!event || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return null;
-  const t = event.target;
-  const tag = String(t?.tagName || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return null;
-  const id = PROP_CODES[String(event.code || '')] || PROP_SHORTCUTS[String(event.key || '').toLowerCase()];
-  if (!id) return null;
-  return (snap?.interactiveProps || []).includes(id) ? id : null;
-}
-
-export function roomLabel(room) {
-  return [room.no, room.status, room.note].filter(Boolean).join(' ');
-}
-
-/** Caption for the clip on screen, only when captions are on and a line is being spoken
- * (held last frames and silent waiting loops have none). Interruptions are spoken lines too. */
-export function captionText(snap, captionsOn, pilot) {
-  if (!captionsOn || !snap?.clip || snap.clipHold || snap.clipLoop) return '';
-  return pilot?.clips?.[snap.clip]?.caption || '';
-}
+export const currentPropAction = (snap) => propAction(snap, propLabel);
+export const shortcutProp = (event, snap) => propForKey(event, snap, PROP_CODES, PROP_SHORTCUTS);
 
 /** Three small dots for the guest in front of the desk; hidden on the title and closing card. */
 export function progressDots(snap) {
@@ -77,20 +43,6 @@ export function progressDots(snap) {
   return { current: snap.guestIndex, total, done, label: `${snap.guestIndex} / ${total}` };
 }
 
-/** Waiting pressure for the hairline and the film edge: nothing below half, then 0..1. */
-export function tensionLevel(ratio) {
-  const r = Number(ratio) || 0;
-  return r <= 0.5 ? 0 : Math.min(1, (r - 0.5) / 0.5);
-}
-
-export const PULSE_AT = 0.7;
-
-/** Badges earned since the previous snapshot, as labels for the toast. */
-export function newBadgeLabels(prev, next, pilot) {
-  const before = new Set(prev?.badges || []);
-  return (next?.badges || []).filter((id) => !before.has(id)).map((id) => pilot?.badges?.[id] || id);
-}
-
 /** One toast line when a guest leaves the desk: the newest badge, or a quiet thank you line. */
 export function guestToast(prev, next, pilot) {
   const labels = newBadgeLabels(prev, next, pilot);
@@ -98,13 +50,6 @@ export function guestToast(prev, next, pilot) {
   if (labels.length) return { text: labels[labels.length - 1], badge: true, all: labels };
   if (guestDone) return { text: `${next.guestName} 님 응대를 마쳤어요`, badge: false, all: [] };
   return null;
-}
-
-export function formatSeconds(sec) {
-  if (sec === null || sec === undefined || !Number.isFinite(sec)) return '';
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return m ? `${m}분 ${s}초` : `${s}초`;
 }
 
 /** Closing card content from state.buildDebrief(). */
@@ -162,7 +107,7 @@ export function xrPanelSpec(snap, { pilot, debrief = null, voiceListening = fals
       title: '객실 배정',
       lines: [snap.roomHint?.text || ''],
       buttons: [
-        ...snap.rooms.map((r) => ({ id: `room-${r.no}`, label: roomLabel(r), tone: r.selectable ? '' : 'muted' })),
+        ...snap.rooms.map((r) => ({ id: `room-${r.no}`, label: entryLabel(r), tone: r.selectable ? '' : 'muted' })),
         ...(snap.perkOptions || []).map((p) => ({ id: `perk-${p.id}`, label: `${p.on ? '선택됨' : '미선택'}  ${p.label}`, tone: p.on ? 'gold' : '' }))
       ]
     };

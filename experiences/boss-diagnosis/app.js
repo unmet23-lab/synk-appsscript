@@ -1,15 +1,17 @@
-/* 60초 AI·마케팅 진단 화면: 네 물음 → 1순위 경로 · 사다리 · 실물 준비서 1장 · 동의 기반 이어받기 */
+/* 60초 진단 화면: 네 물음, 1순위 경로와 사다리, 실물 준비서 1장, 동의 기반 이어받기.
+   한국어와 영문 화면이 함께 쓰는 정본이다. 언어마다 다른 글, 주소, 흐름 값은 data.mjs에만 두고,
+   고친 뒤 node experiences/boss-diagnosis/sync-en.mjs로 영문 폴더에 옮긴다. */
 import {
-  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, STUDIO_FIT_STORE_KEY, AI_HANDOFF_STORE_KEY, SOLIO_HANDOFF_STORE_KEY,
-} from './data.mjs?v=4';
+  COPY, QUESTIONS, PATHS, STORE_KEY, HANDOFF_SESSION_KEY, AI_HANDOFF_STORE_KEY, SOLIO_HANDOFF_STORE_KEY, FLOW,
+} from './data.mjs?v=5';
 import {
   cleanPick, isComplete, recommendLadder, buildDeliverable, buildHandoffPayload, makeStore, freshState, firstOpenStep,
   idempotencyKeyOf, nextUrlOf, newNonce, withdrawnState, addOrphan, dropOrphan, expiresAtOf, deliverableMailHref,
-} from './core.mjs?v=4';
+} from './core.mjs?v=5';
 import {
   requestHandoff, withdrawHandoff, handoffRequestBody, writeSessionRecord, markRevoked, HANDOFF_ENDPOINT, HANDOFF_WITHDRAW_URL,
-} from './handoff-client.mjs?v=4';
-import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=4';
+} from './handoff-client.mjs?v=5';
+import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=5';
 
 const app = document.getElementById('app');
 
@@ -47,7 +49,7 @@ let note = '';
 let withdrawMsg = '';
 /** 늦게 온 답이 새 화면을 건드리지 않게 하는 차례 번호(요청 시퀀스) */
 let seq = 0;
-/** 진행 중인 발급 요청(다시 고르기 · 동의 해제 때 멈춘다) */
+/** 진행 중인 발급 요청(다시 고르기, 동의 해제 때 멈춘다) */
 let inflight = null;
 
 const save = () => store.save(state);
@@ -56,11 +58,11 @@ function show(...nodes) { app.replaceChildren(...nodes); }
 
 function top() {
   return h('header', { class: 'top' },
-    h('a', { class: 'brand', href: '/', 'aria-label': 'SYNK' },
+    h('a', { class: 'brand', href: COPY.homeHref, 'aria-label': 'SYNK' },
       h('img', { src: '/assets/v13/img/synk-master-dark.svg', alt: 'SYNK', width: '97', height: '24', decoding: 'async' })),
     h('span', { class: 'top-links' },
-      h('a', { class: 'top-link', href: '/studio/fit/' }, COPY.quoteLink),
-      h('a', { class: 'top-link lang', href: '/en/diagnosis/', hreflang: 'en', lang: 'en' }, 'EN')));
+      h('a', { class: 'top-link', href: COPY.quoteHref }, COPY.quoteLink),
+      h('a', { class: 'top-link lang', href: COPY.langHref, hreflang: COPY.langCode, lang: COPY.langCode }, COPY.langLink)));
 }
 
 function focusTitle(id) {
@@ -109,7 +111,7 @@ function keepOrphan(entry) {
 }
 
 let flushing = false;
-/** 철회하지 못한 이전 코드 · 응답 유실 기록을 다음 접속 · 연결 복구 때 다시 거둔다(고아 기록 방지) */
+/** 철회하지 못한 이전 코드, 응답 유실 기록을 다음 접속, 연결 복구 때 다시 거둔다(고아 기록 방지) */
 async function flushOrphans() {
   if (flushing) return;
   flushing = true;
@@ -140,7 +142,7 @@ function retireHandoff(hnd, pick) {
   flushOrphans();
 }
 
-/** 늦게 온 발급 답(다시 고르기 · 동의 해제 뒤): 화면에 쓰지 않고 서버에 생겼을지 모르는 기록을 거둔다(못 거두면 대기 목록) */
+/** 늦게 온 발급 답(다시 고르기, 동의 해제 뒤): 화면에 쓰지 않고 서버에 생겼을지 모르는 기록을 거둔다(못 거두면 대기 목록) */
 function discardLate(out) {
   const entry = out?.mode === 'server'
     ? { handoffCode: out.handoffCode, withdrawToken: out.withdrawToken, expiresAt: out.expiresAt }
@@ -164,7 +166,7 @@ function stopInflight() {
 
 const MOVE = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-/** 라디오 묶음 키보드: 화살표 · Home · End로 옮기면 그 칸을 바로 고른다(WAI-ARIA 라디오 그룹) */
+/** 라디오 묶음 키보드: 화살표, Home, End로 옮기면 그 칸을 바로 고른다(WAI-ARIA 라디오 그룹) */
 function gridKey(e) {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   const opts = [...e.currentTarget.querySelectorAll('[role="radio"]')];
@@ -234,7 +236,7 @@ function renderPick(focusKey = null, focusQuestion = false, focusId = null) {
         h('p', { class: 'progress-text', 'aria-live': 'polite' }, `${state.step + 1} / ${QUESTIONS.length}`),
         h('div', {
           class: 'progress-line', role: 'progressbar', 'aria-valuemin': '1', 'aria-valuemax': String(QUESTIONS.length),
-          'aria-valuenow': String(state.step + 1), 'aria-label': '진행',
+          'aria-valuenow': String(state.step + 1), 'aria-label': COPY.progress,
         }, h('span', { style: `width:${((state.step + 1) / QUESTIONS.length) * 100}%` }))),
       h('h2', { class: 'q-title', id: 'q-title', tabindex: '-1' }, h('span', { class: 'q-no' }, q.no), ' ', q.title),
       h('div', { class: 'grid', role: 'radiogroup', 'aria-labelledby': 'q-title', onkeydown: gridKey },
@@ -283,7 +285,7 @@ function ladderSection(r) {
       r.ladder.map((s) => h('li', { class: `step rank-${s.rank}` },
         h('p', { class: 'step-label' }, s.label),
         h('p', { class: 'step-text' }, s.text),
-        s.rank === 1 ? h('p', { class: 'step-mark' }, '1순위') : s.rank === 2 ? h('p', { class: 'step-mark' }, COPY.secondPrefix) : null))));
+        s.rank === 1 ? h('p', { class: 'step-mark' }, COPY.topPick) : s.rank === 2 ? h('p', { class: 'step-mark' }, COPY.secondPrefix) : null))));
 }
 
 /** 상담 메일에 실을 수 있는 활성 서버 이어받기 코드(SYNK- 코드만, LOCAL 임시 토큰 제외) */
@@ -343,23 +345,33 @@ function deliverableSection(r, d) {
         cardBtn)),
     status,
     doc,
-    r.primary === 'marketing' ? h('p', { class: 'deliv-follow' }, h('a', { class: 'sub-link', href: '/studio/fit/#audit' }, `${COPY.auditLink} →`)) : null);
+    r.primary === 'marketing' ? h('p', { class: 'deliv-follow' }, h('a', { class: 'sub-link', href: COPY.auditHref }, `${COPY.auditLink} →`)) : null);
 }
 
 /**
- * 같은 탭 이어받기 기록이 빠졌을 때만 다시 쓴다(다른 탭에서 다시 연 경우). 발급 때의 savedAt · expiresAt을 그대로 쓰고,
- * 다시 그릴 때마다 시각을 새로 덮지 않는다. 철회를 시도한 뒤(cleared) · 이미 넘긴 코드(used)는 되살리지 않는다.
+ * 같은 탭 이어받기 기록이 빠졌을 때만 다시 쓴다(다른 탭에서 다시 연 경우). 발급 때의 savedAt, expiresAt을 그대로 쓰고,
+ * 다시 그릴 때마다 시각을 새로 덮지 않는다. 철회를 시도한 뒤(cleared), 이미 넘긴 코드(used)는 되살리지 않는다.
  * 실제로 남았는지(sessionSaved)를 돌려준다.
  */
 function sessionRecord(hnd, hp) {
   return writeSessionRecord(sessionStore(), hnd, hp).sessionSaved;
 }
 
-/** 철회가 끝나면 이 브라우저에 남은 진단 흔적을 모두 지운다(이어받기 기록 · 견적 화면 고른 값 · 진단 답변) */
+/** 견적 화면 값은 철회한 코드로 채운 것일 때만 지운다. 손님이 따로 작성한 견적(코드 없음, 다른 코드)은 남긴다 */
+function removeFitStoreIfMatched(tab, key, codes) {
+  let saved = null;
+  try { saved = JSON.parse(tab?.getItem(key) || 'null'); } catch { /* 막힌 저장소, 깨진 기록 */ }
+  if (saved?.sourceHandoffCode && codes.includes(saved.sourceHandoffCode)) removeKey(tab, key);
+}
+
+/** 철회가 끝나면 이 브라우저에 남은 진단 흔적을 지운다(이어받기 기록, 견적 화면 값, 진단 답변). 견적 값의 범위는 FLOW가 정한다 */
 function wipeBrowserRecords(codes = []) {
   for (const tab of [sessionStore(), localStore()]) {
     removeKey(tab, HANDOFF_SESSION_KEY);
-    removeKey(tab, STUDIO_FIT_STORE_KEY);
+    for (const key of FLOW.fitStoreKeys) {
+      if (FLOW.keepOwnFit) removeFitStoreIfMatched(tab, key, codes);
+      else removeKey(tab, key);
+    }
     removeKey(tab, AI_HANDOFF_STORE_KEY);
     removeKey(tab, SOLIO_HANDOFF_STORE_KEY);
     removeKey(tab, STORE_KEY);
@@ -367,7 +379,7 @@ function wipeBrowserRecords(codes = []) {
   // 다른 탭에서 이미 이 코드로 채운 견적 값도 지우도록 철회된 코드를 공용 기록에 남긴다(storage 이벤트)
   markRevoked(localStore(), codes);
   store.clear();
-  // 아직 철회를 확인하지 못한 이전 코드는 다음 접속 때 다시 거두도록 남긴다(답변 · 코드는 남기지 않는다)
+  // 아직 철회를 확인하지 못한 이전 코드는 다음 접속 때 다시 거두도록 남긴다(답변, 코드는 남기지 않는다)
   if (state.orphans?.length) store.save({ ...freshState(), nonce: state.nonce, orphans: state.orphans });
 }
 
@@ -400,7 +412,7 @@ async function issue(r, hp) {
   let idempotencyKey = idempotencyKeyOf(hp.snapshotHash, nonce);
   let out = await ask(idempotencyKey);
   if (out.mode === 'local-fallback' && out.reason === 'stale' && my === seq && !ctrl?.signal.aborted) {
-    // 이 요청 번호는 이미 끝난 기록(철회 · 만료 · 사용)을 가리킨다: 새 번호로 한 번만 다시 받는다
+    // 이 요청 번호는 이미 끝난 기록(철회, 만료, 사용)을 가리킨다: 새 번호로 한 번만 다시 받는다
     nonce = newNonce();
     state = { ...state, nonce };
     save();
@@ -430,6 +442,8 @@ async function issue(r, hp) {
 async function withdraw(r, hp) {
   if (busy || !state.handoff) return;
   busy = true;
+  // 앞선 안내(복사됨, 이전 철회 실패)를 지워 포커스가 가는 #handoff-status가 진행 중 문구만 읽게 한다
+  if (FLOW.singleStatus) { note = COPY.withdrawing; withdrawMsg = ''; }
   const my = ++seq;
   const hnd = state.handoff;
   const pendingRecovery = recoveryOf(hnd, state.pick);
@@ -455,7 +469,7 @@ async function withdraw(r, hp) {
   note = '';
   withdrawMsg = out.server === 'already_gone' ? COPY.alreadyGone : out.server === 'skipped' ? COPY.withdrawnPick : COPY.withdrawn;
   const codes = [hnd.handoffCode, hnd.localToken, out.handoffCode].filter(Boolean);
-  // 철회한 코드 · 요청 번호는 대기 목록에서도 뺀다
+  // 철회한 코드, 요청 번호는 대기 목록에서도 뺀다
   let orphans = entry ? dropOrphan(state.orphans, entry) : state.orphans;
   if (out.handoffCode) orphans = orphans.filter((o) => o.handoffCode !== out.handoffCode);
   // 메모리 상태까지 완전히 처음으로: 늦게 끝난 대기 목록 정리가 save()를 불러도 이전 답변이 다시 저장되지 않는다
@@ -468,6 +482,8 @@ async function withdraw(r, hp) {
 function markUsed() {
   const hnd = state.handoff;
   if (!hnd || hnd.cleared || hnd.used) return;
+  // 뒤로 가기(bfcache)로 돌아왔을 때 옛 「복사됨」 안내가 #handoff-status에 남지 않게 비운다
+  if (FLOW.singleStatus) { note = ''; withdrawMsg = ''; }
   state = { ...state, handoff: { ...hnd, used: true }, consent: false, nonce: newNonce() };
   save();
 }
@@ -475,7 +491,7 @@ function markUsed() {
 /**
  * 결과의 대표 버튼(세 경로 공통): 서버 코드 또는 sessionStorage에 저장된 임시 코드가 있으면 그 코드로 바로 이어받는다.
  * sessionStorage가 막혀 임시 기록을 못 남겼으면 #handoff= 없이 기본 경로로 열고 markUsed를 부르지 않는다.
- * 코드가 없으면 마케팅은 동의 칸으로 안내하고(빈 견적 화면을 열지 않는다), 아카데미 · SHIFT는 안내 화면을 바로 연다.
+ * 코드가 없으면 마케팅은 동의 칸으로 안내하고(빈 견적 화면을 열지 않는다), 아카데미, SHIFT는 안내 화면을 바로 연다.
  */
 function heroCta(r, p, localReady = false) {
   const hnd = state.handoff;
@@ -504,7 +520,7 @@ function heroCta(r, p, localReady = false) {
   }, p.cta.label);
 }
 
-/** 동의 체크 + 코드 받기 단추(처음 받기 · 넘긴 코드 대신 새로 받기 모두) */
+/** 동의 체크 + 코드 받기 단추(처음 받기, 넘긴 코드 대신 새로 받기 모두) */
 function consentRow(r, hp, statusLine, label) {
   const box = h('input', { type: 'checkbox', id: 'consent' });
   box.checked = state.consent === true;
@@ -537,9 +553,10 @@ function handoffSection(r, hp, localReady = null) {
   const withdrawFailed = hnd?.cleared === true;
 
   if (withdrawFailed) {
-    // 철회를 요청한 코드: 이동 단추 · 코드 복사 없이 정직한 안내와 다시 시도만 둔다(다시 소비되지 않게)
+    // 철회를 요청한 코드: 이동 단추, 코드 복사 없이 정직한 안내와 다시 시도만 둔다(다시 소비되지 않게)
     parts.push(h('div', { class: 'code-box' },
-      h('p', { class: 'local-note' }, busy ? COPY.withdrawing : COPY.withdrawPending),
+      // singleStatus면 진행 중 문구를 #handoff-status 한 곳에서만 읽는다
+      busy && FLOW.singleStatus ? null : h('p', { class: 'local-note' }, busy ? COPY.withdrawing : COPY.withdrawPending),
       h('div', { class: 'row' },
         h('button', {
           type: 'button', class: 'primary', id: 'withdraw-retry', 'aria-disabled': busy ? 'true' : null, onclick: () => withdraw(r, hp),
@@ -604,7 +621,7 @@ function renderResult(fresh, focusId = null) {
         r.sub ? h('a', { class: 'sub-link', href: r.sub.href }, r.sub.label) : null),
       h('dl', { class: 'why' },
         h('div', {}, h('dt', {}, COPY.whyPrefix), h('dd', {}, r.reason)),
-        h('div', {}, h('dt', {}, `${COPY.secondPrefix} · ${r.secondLabel}`), h('dd', {}, r.secondReason)))),
+        h('div', {}, h('dt', {}, `${COPY.secondPrefix}${COPY.secondSep}${r.secondLabel}`), h('dd', {}, r.secondReason)))),
     ladderSection(r),
     deliverableSection(r, d),
     handoffSection(r, hp, localReady),
