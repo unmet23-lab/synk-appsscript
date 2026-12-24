@@ -156,6 +156,12 @@ function 묶음크기읽기(argv = [], env = process.env) {
   return n;
 }
 const 동시상한 = 8; // 공용 차례 gemini 줄 수 — 그보다 많이 서도 줄을 기다릴 뿐이다
+/** 이 PC에서 검수를 agy로 먼저 돌리는 기간(2027-01-03까지)인가 — 카본웹부르기.js 통로고르기와 같은 시계를 본다. 서버와 가짜 agy 시험은 아니오. */
+function agy검수기간인가(env = process.env, 플랫폼 = process.platform) {
+  if (플랫폼 !== 'win32' || /\.[cm]?js$/i.test(String(env.SYNK_AGY_BIN || ''))) return false;
+  const { 검수시계, 검수agy끝 } = require('./lib/카본웹부르기.js');
+  return 검수시계() < 검수agy끝;
+}
 /** --동시 <n> → SYNK_LOCALCHECK_PARALLEL → 기본값. 1 ~ 8의 정수가 아니면 멈춘다(실행 오류). */
 function 동시읽기(argv = [], env = process.env, 기본 = 1) {
   const i = argv.indexOf('--동시');
@@ -696,9 +702,11 @@ function 호출준비(argv = [], env = process.env) {
   // 두 층이 다 스튜디오로 가는 길이면 묶음 셋을 나란히 보낸다(부름마다 줄을 하나씩 잡는다). 시험 이음매 · agy 길은 예전처럼 하나씩
   const 스튜디오길 = !env.SYNK_LOCALCHECK_CALLER && (() => {
     const 구독 = require('./lib/제미나이구독호출.js');
-    return 구독.스튜디오로갈까({ model: 문법모델, thinking: 'high', env }) && 구독.스튜디오로갈까({ model: 역모델, thinking: 역사고, env });
+    return 구독.스튜디오로갈까({ model: 문법모델, thinking: 'high', env, 검수: true }) && 구독.스튜디오로갈까({ model: 역모델, thinking: 역사고, env, 검수: true });
   })();
-  const 동시 = 동시읽기(argv, env, 스튜디오길 ? 3 : 1);
+  // 12-24 유호님 「1월 3일까지는 agy검수 필요할때는 전부 cli 나 터미널로 빠르게 진행해」 — 그 기간에는 이 대조도 바로 agy다(부르기가 역할로 안다).
+  // 부름마다 agy가 따로 뜨고 붐비는 계정은 고르기가 뒤로 미니, 그동안도 스튜디오 때처럼 셋을 나란히 보낸다(서버 · 가짜 agy는 예전처럼 하나씩)
+  const 동시 = 동시읽기(argv, env, 스튜디오길 || (!env.SYNK_LOCALCHECK_CALLER && agy검수기간인가(env)) ? 3 : 1);
   return { 부름, 문법모델, 역모델, 역사고, 동시 };
 }
 
@@ -998,4 +1006,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 묶음크기, L0줄검사, L1문법선필터, 기본역모델, 파일분해, 블록줄, 예전꼴줄, 판본글줄, 파일읽기, 섞기, 묶기, 묶음크기읽기, 동시읽기, 문법질문, 역번역질문, Opus질문, JSON꺼내기, 줄판정, 이을수있나, 대조하기, 앞결과모으기, 앞모델읽기, 이은모델, 줄모델, 판본판정, 판본결과자리, 호출준비, 판본검사, main };
+module.exports = { 묶음크기, L0줄검사, L1문법선필터, 기본역모델, 파일분해, 블록줄, 예전꼴줄, 판본글줄, 파일읽기, 섞기, 묶기, 묶음크기읽기, 동시읽기, agy검수기간인가, 문법질문, 역번역질문, Opus질문, JSON꺼내기, 줄판정, 이을수있나, 대조하기, 앞결과모으기, 앞모델읽기, 이은모델, 줄모델, 판본판정, 판본결과자리, 호출준비, 판본검사, main };

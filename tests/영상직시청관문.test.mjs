@@ -165,7 +165,7 @@ fs.writeFileSync(settingsFile, '{}');
 process.env.SYNK_AGY_SETTINGS = settingsFile;
 const 기본계정 = { 이름: '기본', 집: null };
 
-function fakeAgy(answer, seen) {
+function fakeAgy(answer, seen, 연것 = ['target.mp4']) {
   return async ({ args, cwd, input, env, 제한Ms }) => {
     const sf = args[args.indexOf('--json-schema') + 1];
     seen.push({
@@ -178,10 +178,18 @@ function fakeAgy(answer, seen) {
     return {
       init: { model: args[args.indexOf('--model') + 1] },
       result: { status: 'SUCCESS', response: typeof answer === 'string' ? answer : JSON.stringify(answer) },
+      연것,
       async 닫기() { seen.closed = (seen.closed || 0) + 1; return false; },
     };
   };
 }
+
+test('agy가 영상을 열지 않고 낸 답은 직시청으로 받지 않는다(12-25)', async () => {
+  const seen = [];
+  const request = { model: 'gemini-4-carbon', thinking: 'high', responseSchema: RESPONSE_SCHEMA, prompt: 'p' };
+  await assert.rejects(defaultWatchImpl({ request, videoPath: colorCut, 계정: 기본계정, timeoutMs: 60_000, runAgy: fakeAgy({ findings: [] }, seen, []) }), /열지 않고 답했다\(target\.mp4\)/);
+  assert.equal(fs.existsSync(seen[0].cwd), false, '방은 지운다');
+});
 
 test('기본 시청자는 빈 임시방에 target.mp4 · schema.json을 두고 sandbox agy로 직시청한 뒤 방을 지운다', async () => {
   const seen = [];

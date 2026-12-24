@@ -30,6 +30,50 @@ test('통로고르기: 화면 · 백엔드 · 영상 · 글은 웹, 모르는 �
   assert.throws(() => 웹부르기.통로고르기({ 강제: 'api', env }), /웹 · agy/);
 });
 
+test('통로고르기: 검수는 2027-01-03까지 agy가 먼저이고 1월 4일 0시(서울)부터 저절로 웹으로 돌아온다 — 글은 검수라고 준 것만, 손으로 고른 웹은 그대로(12-24)', () => {
+  const 때 = (s) => Date.parse(`${s}+09:00`);
+  const 안에 = 때('2026-12-24T23:00:00'), 끝날 = 때('2027-01-03T23:59:59'), 뒤 = 때('2027-01-04T00:00:00');
+  for (const 종류 of ['화면', '백엔드', '영상']) {
+    assert.deepEqual([안에, 끝날, 뒤].map((지금) => 웹부르기.통로고르기({ 종류, env: {}, 지금 })), ['agy', 'agy', '웹'], 종류);
+    assert.equal(웹부르기.통로고르기({ 종류, 강제: '웹', env: {}, 지금: 안에 }), '웹', `${종류} — --통로 웹`);
+    assert.equal(웹부르기.통로고르기({ 종류, env: { SYNK_CARBON_ROUTE: '웹' }, 지금: 안에 }), '웹');
+  }
+  assert.equal(웹부르기.통로고르기({ 종류: '글', env: {}, 지금: 안에 }), '웹', '콜드메일 초안 · 조사는 검수가 아니다');
+  assert.deepEqual([안에, 뒤].map((지금) => 웹부르기.통로고르기({ 종류: '글', 검수: true, env: {}, 지금 })), ['agy', '웹'], '현지어 대조 · 문항 검수');
+});
+
+test('검수시계: SYNK_CARBON_NOW가 먼저이고, 시험 안에서는 기간이 끝난 때, 실제 실행은 지금이다(12-24)', () => {
+  assert.equal(웹부르기.검수시계({ SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00', NODE_TEST_CONTEXT: 'child' }), Date.parse('2026-12-25T09:00:00+09:00'));
+  assert.equal(웹부르기.검수시계({ NODE_TEST_CONTEXT: 'child' }), 웹부르기.검수agy끝);
+  assert.equal(웹부르기.검수시계({ SYNK_CARBON_NOW: '모름', NODE_TEST_CONTEXT: 'child' }), 웹부르기.검수agy끝);
+  // 넣어 준 env가 먼저, 없으면 이 프로세스의 환경 — 통로고르기도 같은 시계를 본다(12-25 검수 A2 · GA6)
+  const 안 = { SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00' };
+  assert.equal(웹부르기.검수시계({}), 웹부르기.검수agy끝, '빈 env를 줘도 시험 안이면 기간 밖');
+  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: {} }), '웹');
+  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: 안 }), 'agy');
+  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: { SYNK_CARBON_NOW: '2027-01-04T00:00:00+09:00' } }), '웹');
+  const 옛 = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try { assert.ok(Math.abs(웹부르기.검수시계({}) - Date.now()) < 5_000); } finally { process.env.NODE_TEST_CONTEXT = 옛; }
+});
+
+test('손통로: --통로가 먼저, 없으면 SYNK_CARBON_ROUTE — 둘은 같은 뜻이고 고르지 않으면 빈 글이다(12-25)', () => {
+  assert.equal(웹부르기.손통로(null, {}), '');
+  assert.equal(웹부르기.손통로(null, { SYNK_CARBON_ROUTE: 'web' }), '웹');
+  assert.equal(웹부르기.손통로('agy', { SYNK_CARBON_ROUTE: '웹' }), 'agy');
+  assert.equal(웹부르기.손통로(null, { SYNK_CARBON_ROUTE: '모름' }), '');
+  assert.throws(() => 웹부르기.손통로('api', {}), /웹 · agy/);
+});
+
+test('아르곤웹돌리기: 웹으로 정해진 부름이 띄우는 아이에게는 통로를 웹으로 못박는다 — 아이가 검수 역할을 보고 agy로 돌리지 않게(12-24)', async (t) => {
+  const 옛 = process.env.SYNK_CARBON_ROUTE;
+  process.env.SYNK_CARBON_ROUTE = 'agy';
+  t.after(() => { if (옛 === undefined) delete process.env.SYNK_CARBON_ROUTE; else process.env.SYNK_CARBON_ROUTE = 옛; });
+  const r = await 웹부르기.아르곤웹돌리기({ 작업파일: 'x', 제한ms: 20_000, 인자: ['-e', 'console.log("통로 " + process.env.SYNK_CARBON_ROUTE)'] });
+  assert.equal(r.code, 0);
+  assert.match(r.꼬리, /통로 웹/);
+});
+
 test('JSON뽑기: 코드 블록 · 머리 글이 붙은 블록 · 맨 JSON을 읽고, JSON이 없으면 null', () => {
   assert.deepEqual(웹부르기.JSON뽑기('설명\n```json\n{"findings":[],"endMarker":"끝"}\n```\n'), { findings: [], endMarker: '끝' });
   assert.deepEqual(웹부르기.JSON뽑기('JSON\n코드 복사\n{"a":1,"b":{"c":"x_y*z"}}'), { a: 1, b: { c: 'x_y*z' } });
@@ -258,12 +302,13 @@ test('검수답분: 의뢰서가 백KB를 넘으면 30분, 그 밖은 20분(12-1
 test('아르곤웹돌리기: 보냄 표시가 생기면 끊을 때를 보낸뒤ms로 늦추고, 표시가 없으면 처음 제한에 끊는다', async () => {
   const 뿌리 = 임시();
   const 표시 = path.join(뿌리, '답.md.보냄.json');
-  // 가짜 아이: (표시를 쓰면 0.2초에 쓰고) 2.5초 뒤 0으로 끝난다
-  const 아이 = (쓰나) => ['-e', `${쓰나 ? `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(표시)}, '{}'), 200);` : ''} setTimeout(() => process.exit(0), 2500);`];
-  const 산 = await 웹부르기.아르곤웹돌리기({ 작업파일: 'x', 제한ms: 1200, 표시파일: 표시, 보낸뒤ms: 6000, 살핌ms: 50, 인자: 아이(true) });
+  // 가짜 아이: 2.5초 뒤 0으로 끝난다. 표시는 시험이 0.2초에 쓴다 — 아이가 쓰면 붐비는 PC에서 노드가 켜지는 사이 1.2초가 지나 넘어졌다(12-25 두 번)
+  const 아이 = ['-e', 'setTimeout(() => process.exit(0), 2500);'];
+  setTimeout(() => fs.writeFileSync(표시, '{}'), 200);
+  const 산 = await 웹부르기.아르곤웹돌리기({ 작업파일: 'x', 제한ms: 1200, 표시파일: 표시, 보낸뒤ms: 20_000, 살핌ms: 50, 인자: 아이 });
   assert.equal(산.code, 0, '보낸 뒤라 1.2초 제한에 끊지 않고 끝까지 기다린다');
   fs.rmSync(표시, { force: true });
-  const 끊긴 = await 웹부르기.아르곤웹돌리기({ 작업파일: 'x', 제한ms: 1200, 표시파일: 표시, 보낸뒤ms: 6000, 살핌ms: 50, 인자: 아이(false) });
+  const 끊긴 = await 웹부르기.아르곤웹돌리기({ 작업파일: 'x', 제한ms: 1200, 표시파일: 표시, 보낸뒤ms: 20_000, 살핌ms: 50, 인자: 아이 });
   assert.notEqual(끊긴.code, 0, '보내기 전(줄 · 자리 기다림)이면 처음 제한대로 끊는다');
 });
 

@@ -1002,6 +1002,8 @@ function 지난정리(화면들, 지난, { 눈 = 카본기록키, 뺌 = [], 아�
  *  해지한 Ultra 구독이 끝난 계정의 줄(12-19, tools/lib/제미나이역할.js 구독끝)은 아르곤웹이 보내지 않으니 꺼진 줄처럼 센다. */
 async function 줄꺼짐(차례py = process.env.SYNK_CHARYE_PY || path.join(os.homedir(), 'Documents', 'synk-vendor', '_공용차례', '차례.py'),
   서버준비 = (서버) => require('./아르곤웹.js').서버준비(서버), 줄들 = null) {
+  // 2027-01-03까지는 맹검도 웹 줄이 아니라 agy 터미널이 받는다(12-24, tools/lib/카본agy보내기.js) — 웹 줄이 다 꺼져 있어도 막힌 것이 아니다
+  if (!Array.isArray(줄들) && require('./lib/카본agy보내기.js').agy로갈까({ 역할: '맹검' })) return null;
   const 끝남 = (l) => require('./lib/제미나이역할.js').구독끝남(l.계정);
   const 끈것 = (k) => {
     const f = path.join(path.dirname(차례py), `gemini-${k}.off`);
@@ -1069,8 +1071,8 @@ async function 아르곤부르기(작업들, 끼움 = {}) {
   const { 답있음 } = require('./아르곤웹.js');
   const { 표시읽기, 보낸때, 풀기기다림 } = require('./아르곤웹.js');
   let 꼬리 = '';
-  const 한번 = 끼움.한번 || ((명령) => new Promise((resolve) => {
-    const 남은 = 작업들.filter(w => !답있음(w.답)).map(w => w.작업);
+  const 한번 = 끼움.한번 || ((명령, 대상 = 작업들) => new Promise((resolve) => {
+    const 남은 = 대상.filter(w => !답있음(w.답)).map(w => w.작업);
     if (!남은.length) return resolve(0);
     // 12-07 유호님 「계정마다 역할별로」 — 맹검은 역할 「맹검」(77yuhbs부터, 막히면 yuhobuilds · unmet25 · 남은 줄 — tools/lib/제미나이역할.js)
     const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄', '--역할', '맹검'], { cwd: 뿌리, stdio: ['inherit', 'pipe', 'pipe'] });
@@ -1080,16 +1082,20 @@ async function 아르곤부르기(작업들, 끼움 = {}) {
     c.on('error', (e) => { 꼬리 += `\n${e.message}`; resolve(1); });
     c.on('close', (code) => resolve(code ?? 1));
   }));
-  await 한번('보내기');
-  if (작업들.some(w => !답있음(w.답))) await 한번('읽기');
-  const 사라진때 = 작업들.filter(w => !답있음(w.답)).map(w => 표시읽기(w.답)).filter(p => p && !p.대화).map(보낸때).filter(Number.isFinite);
+  // 검수를 agy로 돌리는 동안(2027-01-03까지)에는 agy가 못 받은 묶음을 아래에서 다시 보내지 않는다 — 웹에 보냈다가 사라진 것만 다시 보낸다(12-25)
+  const agy때 = 끼움.agy때 ?? require('./lib/카본agy보내기.js').agy로갈까({ 역할: '맹검' });
+  await 한번('보내기', 작업들);
+  if (작업들.some(w => !답있음(w.답))) await 한번('읽기', 작업들);
+  const 사라진 = 작업들.filter(w => !답있음(w.답)).filter(w => { const p = 표시읽기(w.답); return p && !p.대화 && Number.isFinite(보낸때(p)); });
+  const 사라진때 = 사라진.map(w => 보낸때(표시읽기(w.답)));
   if (사라진때.length) {
     // 표시를 풀 수 있는 때까지 — 보낸 때가 이상해도 25분을 넘겨 기다리지 않는다
     const 기다림 = Math.min(Math.max(...사라진때) + 풀기기다림 + 60_000 - (끼움.지금 || Date.now)(), 풀기기다림 + 5 * 60_000);
     console.log(`  보낸 글이 사라진 묶음 ${사라진때.length}개 — ${기다림 > 0 ? `${Math.ceil(기다림 / 60_000)}분 기다렸다가 ` : ''}사고 수준 「보통」으로 한 번 더 보낸다(12-05)`);
     if (기다림 > 0) await (끼움.쉬기 || ((ms) => new Promise(r => setTimeout(r, ms))))(기다림);
-    await 한번('보내기');
-    if (작업들.some(w => !답있음(w.답))) await 한번('읽기');
+    const 다시 = agy때 ? 사라진 : 작업들;
+    await 한번('보내기', 다시);
+    if (다시.some(w => !답있음(w.답))) await 한번('읽기', 다시);
   }
   return 꼬리;
 }
@@ -1400,11 +1406,11 @@ async function 견줌되돌려실행(o, 손 = {}) {
       .map(p => String(p.쌍).split('-').map(n => n.trim().padStart(2, '0')).sort().join('-')));
     return w.쌍들.every(([a, b]) => 답한쌍.has([a, b].sort().join('-')));
   };
-  // 불완전한 앞 답 파일은 옆으로 치운다 — 같은 이름으로 다시 불러도 그 답을 재사용하지 않고 새로 묻는다
+  // 불완전한 앞 답 파일은 옆으로 치운다 — 같은 이름으로 다시 불러도 그 답을 재사용하지 않고 새로 묻는다. 읽어 본 그 파일일 때만 옮긴다(아르곤웹.js 「답 자리」)
+  const { 옛답표, 옛답치우기 } = require('./아르곤웹.js');
   for (const w of 회차들) {
-    if (fs.existsSync(w.답) && !다갖춤(w)) {
-      const 옆 = `${w.답}.불완전-${Date.now().toString(36)}`;
-      fs.renameSync(w.답, 옆);
+    const 표 = 옛답표(w.답, true), 옆 = 표 && !다갖춤(w) ? await 옛답치우기(w.답, 표) : '';
+    if (옆) {
       console.log(`  회차 ${w.k}: 앞 답이 모든 낱장 · 쌍을 갖추지 않아 쓰지 않는다(${path.basename(옆)}) — 다시 묻는다`);
     }
   }
