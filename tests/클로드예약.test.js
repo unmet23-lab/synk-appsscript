@@ -2651,6 +2651,33 @@ test('워크트리: worktree-create.lock.sqlite가 생성을 차례로 돌리고
   } finally { f.cleanup(); }
 });
 
+test('실행: 워커 앞뒤 단계는 마감까지 시간이 남으면 평소 몫의 여섯 배까지 기다리고, 정리 몫만 남으면 평소 몫을 쓴다(12-25)', async () => {
+  const { stepLimitMs } = 실행;
+  assert.equal(stepLimitMs(300_000, 90 * 60_000), 1_800_000, '정말 멈춘 것은 여섯 배에서 끊는다');
+  assert.equal(stepLimitMs(300_000, 60_000), 360_000);
+  assert.equal(stepLimitMs(300_000, 0), 300_000);
+  assert.equal(stepLimitMs(300_000, -90_000), 300_000, '마감이 가까워도 평소 몫은 준다');
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    // 워커를 띄우는 순간 시계를 옮겨, 끝난 뒤 정리 몫(14분)을 빼고 남는 시간을 정한다.
+    const 회차 = async (남는분) => {
+      const outerLimitMs = 300 * 60_000, 시작 = Date.now();
+      let 지금 = 시작;
+      const spy = recordingSpawnSync();
+      const r = await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs, nowImpl: () => 지금, env: { FAKE_MODE: 'pushed' },
+        spawnImpl: (...a) => { 지금 = 시작 + outerLimitMs - (14 + 남는분) * 60_000; return require('node:child_process').spawn(...a); } });
+      assert.equal(r.status, 'ok');
+      assert.equal(r.preservedWorktree, null);
+      const 한도 = (낱말) => spy.calls.filter((c) => c.args.includes(낱말)).map((c) => c.opts.timeout);
+      assert.match(fs.readFileSync(r.logFile, 'utf8'), /예약사본 끝: 종료 0 · \d+초/);
+      return { 가볍게: 한도('가볍게'), 들기: 한도('들기'), 끝: 한도('끝'), 지우기: 한도('remove'), 가지읽기: 한도('symbolic-ref').at(-1) };
+    };
+    assert.deepEqual(await 회차(100), { 가볍게: [540_000], 들기: [1_800_000], 끝: [1_800_000], 지우기: [1_800_000], 가지읽기: 90_000 });
+    assert.deepEqual(await 회차(-5), { 가볍게: [540_000], 들기: [1_800_000], 끝: [300_000], 지우기: [300_000], 가지읽기: 15_000 });
+  } finally { f.cleanup(); }
+});
+
 test('워크트리: 생성 한도는 30분이고 남은 마감 예산으로 줄어들며(바닥 60초) worktreeAddTimeoutMs로 바꿀 수 있다', async () => {
   assert.equal(실행.WORKTREE_ADD_TIMEOUT_MS, 1_800_000);
   assert.equal(실행.WORKTREE_LOCK_WAIT_MS, 25 * 60_000);

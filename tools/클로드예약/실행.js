@@ -215,6 +215,17 @@ function runWorker({ spawnImpl, spawnSyncImpl, nodeBin, args, cwd, env, timeoutM
 const OUTER_EXTRA_MIN = 60;
 const CLEANUP_RESERVE_MS = 14 * 60_000;
 const MIN_WORKER_MS = 60_000;
+/**
+ * 워커 앞뒤 단계(사본 준비, 끝난 뒤 상태 읽기와 끝맺음)의 명령 한도 — 평소 몫(baseMs)은 늘 주고, 마감까지 시간이 남으면(spareMs) 여섯 배까지 더 기다린다.
+ * 붐비는 PC에서는 같은 명령이 몇 배 걸린다. 시간이 남는데 평소 몫에서 끊으면 일을 다 올린 회차도 실패로 적힌다(12-25 02:30 구현 회차, 「끝」이 5분에 끊김).
+ * 정말 멈춘 명령은 여섯 배에서 끊고, 남은 시간이 정리 몫뿐이면 평소 몫 그대로라 절대 마감은 넘지 않는다.
+ */
+const STEP_STRETCH = 6;
+function stepLimitMs(baseMs, spareMs) {
+  return baseMs + Math.max(0, Math.min(baseMs * (STEP_STRETCH - 1), Math.floor(spareMs)));
+}
+/** 단계가 어떻게 끝났는지 한 줄 — 시한에 끊긴 것과 걸린 시간을 함께 적는다. */
+const stepResult = (r, startedAt) => `종료 ${r.status}${r.error ? `(${r.error.code || r.error.message})` : ''} · ${Math.round((Date.now() - startedAt) / 1000)}초`;
 function hardDeadlineOf(task, startMs, outerLimitMs) {
   return startMs + (outerLimitMs ?? (task.timeoutMin + OUTER_EXTRA_MIN) * 60_000);
 }
@@ -632,41 +643,44 @@ function marketingSnapshot(wtDir, porcelainZ) {
  * 직접 만든 워크트리를 끝내고, 조건이 모두 참일 때만 지운다. 아니면 경로를 남긴다.
  * 일반 사본은 최대 820초. 대여 사본은 remove 대신 detach하므로 status를 앞뒤 두 번으로 합쳐 각 110초를 준다.
  * 끝 300 + status 110 × 2 + fetch 90 + rev-parse 5 + rev-list 15 × 2 + detach 120 + update-ref 30 = 795초 < 정리 몫 14분.
+ * 이 수는 평소 몫이고, 정리 몫을 뺀 뒤에도 마감까지 시간이 남으면(spareMs) 단계마다 더 기다린다(stepLimitMs).
  * 「끝」 직후 docs/마케팅/ 무시 파일 스냅샷을 떠 두고, 지우기 직전 새 파일이나 크기 · mtime이 바뀐 파일이 있으면 남긴다(GB1 · GA3).
  * 가지는 rev-list로 검증한 커밋(verifiedSha)일 때만 update-ref -d로 지운다 — 그 뒤 커밋이 쌓였으면 git이 거절한다(GB2).
  * 「끝」 JSON이 없거나(null) 「지워도 됨」 · 남은것 0건이 아니면 지우지 않는다. 지우기 직전에 status를 한 번 더 보고, `git worktree remove`는
  * --force 없이 부른다 — 그 사이 수정 · 추적 안 된 파일이 생기면 git이 거절해 파일이 남는다(TOCTOU, GB1 · GB2 · GA3 · CA4 · CB2).
  */
-function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }) {
+function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream, spareMs = () => 0 }) {
   const say = (s) => logStream.write(`[실행기] ${s}\n`);
-  const end = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '예약사본.js'), '끝', '--실행', '--json'], { cwd: wt.dir, env, timeout: 300_000 });
-  say(`예약사본 끝: 종료 ${end.status}`);
+  const limit = (baseMs) => stepLimitMs(baseMs, spareMs());
+  const endAt = Date.now();
+  const end = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '예약사본.js'), '끝', '--실행', '--json'], { cwd: wt.dir, env, timeout: limit(300_000) });
+  say(`예약사본 끝: ${stepResult(end, endAt)}`);
   if (end.stdout) logStream.write(end.stdout.length > 20000 ? `${end.stdout.slice(0, 20000)}\n…(줄임)\n` : end.stdout);
   if (end.stderr) logStream.write(end.stderr);
   const mkArgs = ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z', '--', MARKETING_PREFIX];
   // 대여 사본은 한 번 읽은 같은 목록에서 미커밋, 무시 결과물, 마케팅 스냅샷을 모두 확인한다.
   // 긴 대기 중에 생긴 변경을 놓치지 않도록 fetch와 커밋 검사를 사이에 두고 마지막에 다시 읽는다.
   const poolStatus = (stage) => {
-    const r = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '--untracked-files=normal', '-z'], { env, timeout: 110_000 });
+    const r = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '--untracked-files=normal', '-z'], { env, timeout: limit(110_000) });
     if (r.status !== 0 || r.error || (r.stdout && !r.stdout.endsWith('\0'))) {
       say(`대여 사본 ${stage} 상태 확인 실패: ${r.error?.code || r.status || '불완전한 출력'}`);
       return { status: null, stdout: '' };
     }
     return r;
   };
-  const mk0 = wt.poolLease ? poolStatus('첫') : runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
+  const mk0 = wt.poolLease ? poolStatus('첫') : runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: limit(10_000) });
   const mkSnap = mk0.status === 0 ? marketingSnapshot(wt.dir, mk0.stdout) : null;
   const endJson = parseEndJson(end.stdout);
   const endOk = end.status === 0 && Boolean(endJson) && typeof endJson === 'object'
     && endJson.결과 === '지워도 됨' && Array.isArray(endJson.남은것) && endJson.남은것.length === 0;
-  const fetch = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'fetch', 'origin', 'master'], { env, timeout: 90_000 });
-  const st = wt.poolLease ? mk0 : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain'], { env, timeout: 15_000 });
-  const ign = wt.poolLease ? mk0 : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z'], { env, timeout: 15_000 });
-  const ahead = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'rev-list', '--count', 'origin/master..HEAD'], { env, timeout: 15_000 });
-  const sha = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-parse', '--verify', `refs/heads/${wt.branch}`], { env, timeout: 5_000 });
+  const fetch = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'fetch', 'origin', 'master'], { env, timeout: limit(90_000) });
+  const st = wt.poolLease ? mk0 : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain'], { env, timeout: limit(15_000) });
+  const ign = wt.poolLease ? mk0 : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z'], { env, timeout: limit(15_000) });
+  const ahead = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'rev-list', '--count', 'origin/master..HEAD'], { env, timeout: limit(15_000) });
+  const sha = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-parse', '--verify', `refs/heads/${wt.branch}`], { env, timeout: limit(5_000) });
   const verifiedSha = sha.status === 0 && /^[0-9a-f]{40,64}$/.test(sha.stdout.trim()) ? sha.stdout.trim() : null;
   const aheadBranch = verifiedSha
-    ? runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-list', '--count', `origin/master..${verifiedSha}`], { env, timeout: 15_000 })
+    ? runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-list', '--count', `origin/master..${verifiedSha}`], { env, timeout: limit(15_000) })
     : { status: null, stdout: '' };
   let safePath = false;
   try {
@@ -691,11 +705,11 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
     return { removed: false, preserved: wt.dir, checks, unchecked };
   }
   // 지우기 직전 재확인 — 수정 · 추적 안 된 파일이나 확인 안 된 무시 결과물이 새로 생겼으면 남긴다.
-  const again = wt.poolLease ? poolStatus('마지막') : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '-z'], { env, timeout: 15_000 });
+  const again = wt.poolLease ? poolStatus('마지막') : runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '-z'], { env, timeout: limit(15_000) });
   const againRecs = again.status === 0 ? String(again.stdout || '').split('\0').filter(Boolean) : null;
   const againDirty = againRecs === null || againRecs.some((rec) => !rec.startsWith('!! '));
   const againUnchecked = again.status === 0 ? uncheckedIgnored(wt.dir, again.stdout, { marketingHandled: endOk }) : null;
-  const mk1 = wt.poolLease ? again : runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
+  const mk1 = wt.poolLease ? again : runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: limit(10_000) });
   const mkNow = mk1.status === 0 ? marketingSnapshot(wt.dir, mk1.stdout) : null;
   const mkSame = Boolean(mkSnap && mkNow) && [...mkNow].every(([k, v]) => mkSnap.get(k) === v);
   if (againDirty || !Array.isArray(againUnchecked) || againUnchecked.length || !mkSame) {
@@ -705,9 +719,9 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
   }
   // 데운 사본은 깨끗이 끝났을 때 지우지 않고 다음 회차를 위해 남긴다(링크는 「끝」이 이미 끊었고 다음 「들기」가 다시 잇는다).
   if (wt.poolLease) {
-    const detach = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'checkout', '--detach'], { env, timeout: 120_000 });
+    const detach = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'checkout', '--detach'], { env, timeout: limit(120_000) });
     if (detach.status !== 0) return { removed: false, preserved: wt.dir, checks };
-    const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'update-ref', '-d', 'refs/heads/' + wt.branch, verifiedSha], { env, timeout: 30_000 });
+    const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'update-ref', '-d', 'refs/heads/' + wt.branch, verifiedSha], { env, timeout: limit(30_000) });
     if (del.status !== 0) return { removed: false, preserved: wt.dir, checks };
     return { removed: false, preserved: null, kept: wt.dir, checks };
   }
@@ -717,12 +731,12 @@ function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, lo
   }
   // --force 없음: git이 수정 · 추적 안 된 파일이 있으면 거절한다(무시된 파일만 있으면 지운다).
   if (!dropNodeModulesLink(wt.dir)) return { removed: false, preserved: wt.dir, checks };
-  const rm = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'remove', wt.dir], { env, timeout: 300_000 });
+  const rm = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'remove', wt.dir], { env, timeout: limit(300_000) });
   if (rm.status !== 0) {
     say(`worktree remove 실패(종료 ${rm.status}) → 남긴다: ${rm.stderr.trim()}`);
     return { removed: false, preserved: wt.dir, checks };
   }
-  const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'update-ref', '-d', `refs/heads/${wt.branch}`, verifiedSha], { env, timeout: 30_000 });
+  const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'update-ref', '-d', `refs/heads/${wt.branch}`, verifiedSha], { env, timeout: limit(30_000) });
   if (del.status !== 0) say(`가지 ${wt.branch}가 검증한 커밋 ${verifiedSha.slice(0, 12)}에서 바뀌어 지우지 않고 남긴다: ${del.stderr.trim()}`);
   say(`워크트리 정리 완료: ${path.basename(wt.dir)}`);
   return { removed: true, preserved: null, checks, branchKept: del.status !== 0 };
@@ -829,8 +843,13 @@ async function runScheduledTask(o = {}) {
     const logFile = path.join(logsDir, `${id}_${sp.ymd}_${sp.hm}.log`);
     logStream = fs.createWriteStream(logFile, { flags: 'a' });
     const say = (s) => logStream.write(`[실행기] ${s}\n`);
+    // 앞 단계는 워커의 최소 몫과 올리기 · 정리 몫을, 뒤 단계는 정리 몫을 남긴 나머지를 더 기다리는 데 쓴다(stepLimitMs).
+    const spareBefore = () => hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - resume.PUSH_MS - MIN_WORKER_MS;
+    const spareAfter = () => hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS;
+    // 워커가 끝난 뒤의 git 읽기만 더 기다린다 — 여기서 못 읽으면 다 올린 일도 「확인 못 함」이 된다. 시작 때는 못 읽어도 그 사본을 다음으로 미룰 뿐이다.
+    let workerDone = false;
     const recovery = resume.resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, now: nowMs, say,
-      run: (cmd, args, timeout, cwd) => runSync(spawnSyncImpl, cmd, args, { cwd, timeout, env: baseEnv }) });
+      run: (cmd, args, timeout, cwd) => runSync(spawnSyncImpl, cmd, args, { cwd, timeout: workerDone && cmd === 'git' ? stepLimitMs(timeout, spareAfter()) : timeout, env: baseEnv }) });
     if (!o.workDir && !scheduledRoute(task, skill.text, { env: baseEnv }).remote) {
       const { left, first, failed, unknown } = recovery.find(C.readState(stateDir)?.tasks?.[id]);
       round.failed = failed; round.unknown = unknown;
@@ -838,7 +857,7 @@ async function runScheduledTask(o = {}) {
       if (first) {
         round.before = recovery.push(first.wt, first.info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS);
         if (round.before.ok) {
-          const old = cleanupWorktree({ wt: first.wt, mainRepo, wtRoot, nodeBin, env: baseEnv, spawnSyncImpl, logStream });
+          const old = cleanupWorktree({ wt: first.wt, mainRepo, wtRoot, nodeBin, env: baseEnv, spawnSyncImpl, logStream, spareMs: spareBefore });
           round.left = round.left.filter(x => !resume.sameCopy(x, first.wt));
           const rest = old.preserved && recovery.inspect(first.wt);
           if (rest) round.left.push(rest);
@@ -1084,16 +1103,18 @@ async function runScheduledTask(o = {}) {
       }
       workDir = wt.dir;
       if (task.worktree === 'light') {
-        const l = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '바로올리기.js'), '가볍게', '--실행'], { cwd: workDir, env, timeout: 90_000 });
-        say(`가볍게: 종료 ${l.status}`);
+        const lightAt = Date.now();
+        const l = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '바로올리기.js'), '가볍게', '--실행'], { cwd: workDir, env, timeout: stepLimitMs(90_000, spareBefore()) });
+        say(`가볍게: ${stepResult(l, lightAt)}`);
       }
-      const t = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '예약사본.js'), '들기', '--실행'], { cwd: workDir, env, timeout: 300_000 });
-      say(`예약사본 들기: 종료 ${t.status}`);
+      const takeAt = Date.now();
+      const t = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '예약사본.js'), '들기', '--실행'], { cwd: workDir, env, timeout: stepLimitMs(300_000, spareBefore()) });
+      say(`예약사본 들기: ${stepResult(t, takeAt)}`);
       if (t.status !== 0) logStream.write(`${t.stdout}${t.stderr}`);
     }
 
     const cleanup = () => {
-      const result = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream });
+      const result = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream, spareMs: spareAfter });
       if (!wt.poolLease) return result.preserved;
       const reservation = {
         kept: result.kept === wt.dir,
@@ -1158,6 +1179,7 @@ async function runScheduledTask(o = {}) {
         ? [path.join(repoRoot, 'tools', '원격오푸스워커.js'), '--로컬대체', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir]
         : [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir, '--로컬사유', 'scheduler'],
     });
+    workerDone = true;
     say(`${neon ? '네온' : '오푸스워커'} 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
     const remote = remoteReport ? readRemoteReport(remoteReport) : null;
     const remoteLost = worker.code === 0 && remote?.lost ? remote.last : null;
@@ -1408,7 +1430,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  scheduledRoute, runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, leaseWaitSecForBudget, workerEnvWithLeaseWait, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
+  scheduledRoute, runScheduledTask, parseArgs, main, stepLimitMs, workerBudgetMs, slotWaitBudgetMs, leaseWaitSecForBudget, workerEnvWithLeaseWait, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS, checkResourceBackpressure, readResourceLedger, countActiveSiblings, decideAccountHeadroom,
   WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,
