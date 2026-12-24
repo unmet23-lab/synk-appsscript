@@ -287,3 +287,23 @@ test('the comparison stays small for huge edits, keeps the last ten answers, and
   const previous=answered.review.previous;assert.deepEqual(again.review.previous,previous);
   assert.ok(Buffer.byteLength(JSON.stringify(previous.changes))<=32768);assert.equal(previous.truncated,true);assert.equal(previous.requestTotal,12);assert.deepEqual(previous.requests.map(r=>r.comment),Array.from({length:10},(_,i)=>'의견 '+(i+2)));
 });
+
+test('릴스 표지 그림은 검토 화면에 따로 보이고, 파일이 바뀌면 링크가 닫힌다(2026-12-25)',async t=>{
+  const f=await fixture(t),cover={...f.media,assetId:'private-cover',id:'private-cover',url:'/api/social/media/private-cover',width:1080,height:1920},variant={channelId:'ig',text:'검토 원고',format:'image',media:[f.media]};
+  const plain=await f.link(f.create({variants:[variant]})),before=await f.review.open(plain.token,context);
+  assert.deepEqual(Object.keys(before.review.snapshot.variants[0]),['key','account','title','text','format','options','copyVariants','media'],'표지가 없으면 모양이 그대로라 옛 링크의 판 열쇠도 그대로다');
+  const link=await f.link(f.create({variants:[{...variant,cover}]})),opened=await f.review.open(link.token,context),shown=opened.review.snapshot.variants[0];
+  assert.deepEqual(shown.cover,{key:'v0c',type:'image',mimeType:'image/png',width:1080,height:1920});assert.deepEqual(shown.media.map(m=>m.key),['v0m0']);
+  for(const hidden of ['private-cover','sha256'])assert.ok(!JSON.stringify(opened).includes(hidden),hidden);
+  assert.equal((await f.review.media(link.token,{mediaKey:'v0c'},context)).mimeType,'image/png');await assert.rejects(f.review.media(plain.token,{mediaKey:'v0c'},context));
+  f.setBytes(Buffer.from('swapped cover'));await assert.rejects(f.review.media(link.token,{mediaKey:'v0c'},context));await assert.rejects(f.review.open(link.token,context));
+});
+
+test('표지 그림이 바뀌면 작업실과 검토 화면의 바뀐 곳에 표지로 적힌다',async t=>{
+  const f=await fixture(t),variant=(cover)=>({channelId:'ig',text:'검토 원고',format:'image',media:[f.media],...(cover?{cover}:{})}),cover=id=>({...f.media,assetId:id,id,url:'/api/social/media/'+id,width:1080,height:1920});
+  const first=f.approve(f.create({variants:[variant()]})),link=await f.link(first);await f.respond(link.token,{decision:'reject',comment:'표지를 넣어 주세요.'});
+  const save=(post,next)=>f.publishing.savePost(f.users.writer,{revision:post.revision,variants:[next]},post.id).post,second=save(first,variant(cover('cover-one')));
+  assert.deepEqual(f.review.workspace(f.users.writer,{postId:second.id}).comparison.changes.map(c=>c.label),['검토 계정 ig · 표지 그림']);
+  const next=await f.link(second),{changes}=(await f.review.open(next.token,context)).review.previous;
+  assert.deepEqual(changes.map(({kind,field,items})=>({kind,field,items})),[{kind:'media',field:'cover',items:[{change:'added',index:1,key:'v0c',type:'image',width:1080,height:1920,duration:null}]}]);
+});

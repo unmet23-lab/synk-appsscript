@@ -433,3 +433,82 @@ test('a reconciled ID is not a final-write receipt and must never bypass contrad
     assert.equal((await f.create().publish({...f.input,job:{...f.input.job,attempts:2}})).status,'submitted');assert.equal(f.posts().filter(c=>c.path==='100/feed').length,1);
   });
 });
+
+// 릴스 표지 그림(2026-12-25): 우리가 만든 표지를 준비 요청에 함께 보낸다. 공식 약속은 social-direct-meta.mjs 머리글에 있다.
+const coverRef=(extra={})=>({...asset('cover'),width:1080,height:1920,...extra});
+const coverReel=(options={},extra={})=>{const f=fixture({format:'reel',media:[asset('video',MP4)],options,...extra});f.input.variant.cover=coverRef();return f;};
+const prepares=f=>f.posts().filter(c=>c.path==='100/media'),releases=f=>f.posts().filter(c=>c.path==='100/media_publish');
+const resume=f=>f.create().status({channel:f.input.channel,job:f.input.job});
+
+test('표지 그림은 릴스 준비 요청의 cover_url로 나가고, 있으면 표지 시각은 보내지 않는다',async()=>{
+  const f=coverReel({thumbnailTimestamp:1500});
+  assert.deepEqual(f.provider.capability(f.input.channel).coverMediaTypes,['image/jpeg']);assert.equal(f.provider.preflight(f.input).valid,true);
+  const response=await f.provider.publish(f.input),[prepare]=prepares(f);
+  assert.equal(response.status,'published');assert.equal(Object.hasOwn(response,'coverDropped'),false);
+  assert.equal(prepare.params.get('video_url'),'https://workspace.synk.im/api/social/direct-media/video/grant');
+  assert.equal(prepare.params.get('cover_url'),'https://workspace.synk.im/api/social/direct-media/cover/grant');
+  assert.equal(prepare.params.get('thumb_offset'),null);
+  assert.deepEqual(f.posts().map(c=>c.path),['100/media','100/media_publish']);assert.ok(!JSON.stringify(f.ledger()).includes('/grant'));
+});
+test('표지 그림이 없는 릴스는 보내는 요청과 기록이 예전 그대로다',async()=>{
+  const f=fixture({format:'reel',media:[asset('video',MP4)],options:{thumbnailTimestamp:1500}});await f.provider.publish(f.input);
+  assert.deepEqual([...prepares(f)[0].params.keys()],['media_type','video_url','caption','share_to_feed','thumb_offset']);
+  assert.equal(prepares(f)[0].params.get('thumb_offset'),'1500');assert.equal(Object.hasOwn(f.ledger(),'cover'),false);
+  assert.equal(Object.hasOwn(fixture({platform:'facebook'}).provider.capability({id:'channel'}),'coverMediaTypes'),false,'Facebook 페이지는 표지 그림을 받지 않는다');
+});
+test('Meta가 표지와 함께 보낸 준비 요청을 거절하면 표지만 빼고 한 번 더 보내 게시를 놓치지 않는다',async()=>{
+  const f=coverReel({thumbnailTimestamp:1500},{handler:c=>c.path==='100/media'&&c.params.get('cover_url')?json({error:{code:100,message:'private details'}},400):undefined});
+  const response=await f.provider.publish(f.input);assert.equal(response.status,'published');assert.equal(response.coverDropped,true);
+  assert.equal(prepares(f).length,2);assert.equal(prepares(f)[1].params.get('cover_url'),null);assert.equal(prepares(f)[1].params.get('thumb_offset'),'1500');
+  assert.equal(prepares(f)[1].params.get('video_url'),prepares(f)[0].params.get('video_url'));assert.equal(releases(f).length,1);
+  assert.equal((await resume(f)).coverDropped,true,'나중에 다시 물어도 표지를 뺐다는 표시가 남는다');
+});
+test('표지를 빼도 거절되면 두 번에서 멈추고, 권한이나 연결 문제는 표지 탓으로 보지 않는다',async()=>{
+  const both=coverReel({},{handler:c=>c.path==='100/media'?json({error:{code:100}},400):undefined}),rejected=await both.provider.publish(both.input);
+  assert.equal(rejected.status,'failed');assert.equal(rejected.errorCode,'META_REQUEST_REJECTED');assert.equal(prepares(both).length,2);assert.equal(releases(both).length,0);
+  for(const [code,answer] of [['AUTH_REQUIRED',()=>json({error:{code:200}},403)],['META_NETWORK',()=>{throw Error('lost');}],['META_RATE_LIMIT',()=>json({error:{code:4}},400)]]){
+    const f=coverReel({},{handler:c=>c.path==='100/media'?answer():undefined}),response=await f.provider.publish(f.input);
+    assert.equal(response.status,'failed',code);assert.equal(response.errorCode,code);assert.equal(prepares(f).length,1,code);assert.equal(releases(f).length,0,code);
+  }
+});
+test('표지와 함께 만든 준비 파일이 오류로 끝나면 표지를 빼고 다시 준비해 한 번만 공개한다',async()=>{
+  const f=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):undefined}),first=await f.provider.publish(f.input);
+  assert.equal(first.status,'processing');assert.equal(first.coverDropped,true);assert.equal(first.checkAfterMs,15000);assert.match(first.message,/표지 그림을 받지 않아/);
+  assert.equal(f.ledger().containerId,'602');assert.equal(prepares(f)[1].params.get('cover_url'),null);assert.equal(releases(f).length,0);
+  const next=await resume(f);assert.equal(next.status,'published');assert.equal(next.coverDropped,true);
+  assert.equal(prepares(f).length,2);assert.equal(releases(f).length,1);assert.equal(releases(f)[0].params.get('creation_id'),'602');
+});
+test('표지를 뺀 준비 파일까지 오류면 영상 문제로 끝내고, 만료나 표지 없는 오류는 다시 만들지 않는다',async()=>{
+  const both=coverReel({},{handler:c=>/^60[12]$/.test(c.path)?json({id:c.path,status_code:'ERROR'}):undefined});
+  assert.equal((await both.provider.publish(both.input)).status,'processing');const ended=await resume(both);
+  assert.equal(ended.status,'failed');assert.equal(ended.errorCode,'MEDIA_PROCESSING_FAILED');assert.equal(prepares(both).length,2);assert.equal(releases(both).length,0);
+  const expired=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'EXPIRED'}):undefined}),plain=fixture({format:'reel',media:[asset('video',MP4)],handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):undefined});
+  for(const f of [expired,plain]){const response=await f.provider.publish(f.input);assert.equal(response.status,'failed');assert.equal(response.errorCode,'MEDIA_PROCESSING_FAILED');assert.equal(prepares(f).length,1);assert.equal(releases(f).length,0);}
+});
+test('표지를 빼고 다시 준비하다 요청 한도에 막히면 앞 상태로 돌아가 다음 확인에서 이어 간다',async()=>{
+  let limited=true;const f=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):c.path==='100/media'&&!c.params.get('cover_url')&&limited?json({error:{code:4}},400):undefined});
+  assert.equal((await f.provider.publish(f.input)).status,'processing');assert.equal(f.ledger().status,'processing');assert.equal(f.ledger().containerId,'601');assert.equal(f.ledger().cover,'sent');
+  limited=false;f.advance(16*60000);assert.equal((await resume(f)).status,'processing');assert.equal(f.ledger().containerId,'602');
+  const done=await resume(f);assert.equal(done.status,'published');assert.equal(done.coverDropped,true);assert.equal(releases(f).length,1);
+});
+test('표지를 뺀 다시 준비를 두 실행이 동시에 맡아도 준비 파일은 하나만 더 생긴다',async()=>{
+  let finished=false;const f=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:finished?'ERROR':'IN_PROGRESS'}):undefined});
+  assert.equal((await f.create({containerPoll:{checks:0}}).publish(f.input)).status,'processing');finished=true;
+  await Promise.all([resume(f),resume(f)]);assert.equal(prepares(f).length,2);assert.equal(releases(f).length,0);
+  assert.equal((await resume(f)).status,'published');assert.equal(releases(f).length,1);
+});
+test('못 쓰는 표지 그림은 보내기 전에 걸러지고, 릴스가 아닌 게시물에는 붙지 않는다',()=>{
+  const check=(f,cover)=>f.provider.preflight({...f.input,variant:{...f.input.variant,cover}}),reel=coverReel();
+  for(const [code,cover] of [['UNSUPPORTED_COVER',coverRef({mimeType:'image/png'})],['UNSUPPORTED_COVER','cover.jpg'],['UNSUPPORTED_COVER',[coverRef()]],['MEDIA_TOO_LARGE',coverRef({byteSize:8*1000*1000+1})],['MEDIA_TOO_LARGE',coverRef({byteSize:0})],['APPROVED_MEDIA_REQUIRED',coverRef({sha256:''})],['APPROVED_MEDIA_REQUIRED',coverRef({id:'',assetId:''})],['MEDIA_METADATA_REQUIRED',coverRef({width:undefined})]]){
+    const result=check(reel,cover);assert.equal(result.valid,false,code);assert.equal(result.errors[0].code,code);
+  }
+  for(const f of [fixture(),fixture({format:'carousel',media:[asset('one'),asset('two')]}),fixture({platform:'facebook'})])assert.equal(check(f,coverRef()).errors[0].code,'COVER_UNSUPPORTED');
+  assert.equal(check(reel,null).valid,true);
+});
+test('승인한 뒤 바뀐 표지 파일은 보내지 않고, 전달 칸이 바쁘면 표지까지 다시 준비한다',async()=>{
+  const changed=coverReel({},{resolve:async ref=>({bytes:ref.id==='cover'?Buffer.from('tampered'):MP4})}),response=await changed.provider.publish(changed.input);
+  assert.equal(response.status,'failed');assert.equal(response.errorCode,'MEDIA_CONTENT_CHANGED');assert.equal(changed.posts().length,0);
+  let busy=true;const f=coverReel({},{issueUrl:async ref=>{if(ref.id==='cover'&&busy)throw Object.assign(Error('busy'),{status:429,code:'SOCIAL_MEDIA_BUSY'});return {url:'https://workspace.synk.im/api/social/direct-media/'+ref.id+'/grant'};}});
+  assert.equal((await f.provider.publish(f.input)).status,'processing');assert.equal(f.posts().length,0);busy=false;
+  assert.equal((await resume(f)).status,'published');assert.ok(prepares(f)[0].params.get('cover_url'));
+});

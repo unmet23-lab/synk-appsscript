@@ -29,7 +29,7 @@ async function freePort() {
   return port;
 }
 
-async function fixture(t, { options = ALL_OPTIONS, brand = 'yuhobuilds', folder = 'yuhobuilds_시험_20261021' } = {}) {
+async function fixture(t, { options = ALL_OPTIONS, brand = 'yuhobuilds', folder = 'yuhobuilds_시험_20261021', coverMediaTypes } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), '작업실예약-'));
   const linkDir = path.join(root, '.링크');
   process.env.SYNK_WORKSPACE_LINK_DIR = linkDir;
@@ -71,12 +71,13 @@ async function fixture(t, { options = ALL_OPTIONS, brand = 'yuhobuilds', folder 
 
   const port = await freePort(), origin = `http://127.0.0.1:${port}`;
   let at = new Date().toISOString();
-  const sent = [];
+  const sent = [], server = { coverMediaTypes, answer: {} };
   const socialProvider = {
     settings: () => ({ configured: true, integrations: [] }),
     capability: (channel) => ({ mode: 'automatic', canPublish: true, formats: ['reel', 'shorts', 'video'], maxTextLength: 5000, maxMediaCount: 1, options,
+      ...(channel.platform === 'instagram' && server.coverMediaTypes ? { coverMediaTypes: server.coverMediaTypes } : {}),
       connection: { status: 'connected', integrationId: channel.externalId, profile: channel.handle } }),
-    publish: async ({ channel, variant, job }) => { sent.push({ channel: channel.id, options: variant.options, title: variant.title }); return { status: 'published', url: `https://example.test/${channel.id}/${job.id}`, publishedAt: at }; },
+    publish: async ({ channel, variant, job }) => { sent.push({ channel: channel.id, options: variant.options, title: variant.title, cover: variant.cover }); return { status: 'published', url: `https://example.test/${channel.id}/${job.id}`, publishedAt: at, ...(channel.platform === 'instagram' ? server.answer : {}) }; },
     status: async () => ({ status: 'unknown' }),
   };
   const dataDir = path.join(root, '.company');
@@ -90,7 +91,7 @@ async function fixture(t, { options = ALL_OPTIONS, brand = 'yuhobuilds', folder 
   t.after(async () => { await app.stop(); delete process.env.SYNK_WORKSPACE_LINK_DIR; fs.rmSync(root, { recursive: true, force: true }); });
   const ws = new 예약.Workspace(origin);
   await ws.login({ email: 'automation@company.test', password: '시험용-비밀번호-0123456789' });
-  return { 예약, root, dir, linkDir, app, ws, sent, slot, origin, setTime: (iso) => { at = iso; } };
+  return { 예약, root, dir, linkDir, app, ws, sent, server, slot, origin, setTime: (iso) => { at = iso; } };
 }
 
 test('작업실 기본 등록 → 검토 링크 없이 예약됨(reviewWaiting: false), 슬롯 시각이 되면 승인 클릭 없이 자동 게시된다(12-04)', async (t) => {
@@ -1134,4 +1135,92 @@ test('생일 편은 원고와 같은 표만 등록하고 빠진 칸이나 모순
   assert.equal(post.dateRequestPost, false);
   assert.deepEqual(post.birthdayKoreanNameTable, table);
   assert.deepEqual(f.app.store.all('socialPublishJobs')[0].snapshot.post.birthdayKoreanNameTable, table);
+});
+
+// ── 인스타 표지 그림(12-25) ──
+// 편의 표지는 PNG가 많다. 서버로는 JPEG로 바뀐 그림이 영상과 함께 가고, 못 실으면 표지 없이 걸되 까닭을 남겨 아침 점검이 알린다.
+function withCover(f, make = (file) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920', '-frames:v', '1', file]), 덧 = {}) {
+  const file = path.join(f.dir, '게시', '01-ig', 'cover.png');
+  fs.rmSync(file, { force: true });
+  make(file);
+  const prepFile = path.join(f.dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+  Object.assign(prep.판[0], { 표지: '게시/01-ig/cover.png', ...덧 });
+  fs.writeFileSync(prepFile, JSON.stringify(prep, null, 2));
+  const bundle = 묶음.load(f.dir);
+  require('../tools/lib/최종확인.js').write(bundle, '통과', '시험 — 표지를 넣고 다시 통과', { 독립검수: '시험 — 맥락 없는 눈 통과' });
+  return bundle;
+}
+const resultRows = (f, 계정 = 'yuhobuilds-instagram') => JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '게시결과.json'), 'utf8')).판.filter((p) => p.계정 === 계정);
+
+test('인스타 표지 그림은 JPEG로 바뀌어 릴스와 함께 나가고, 인스타그램이 받지 않은 때만 게시결과에 빠짐으로 남는다(12-25)', async (t) => {
+  const f = await fixture(t, { coverMediaTypes: ['image/jpeg'] });
+  const bundle = withCover(f, undefined, { 표지시각: 1.5 });
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  assert.equal(rows[0].cover.rel, 'docs/마케팅/yuhobuilds_시험_20261021/게시/01-ig/cover.png');
+  assert.equal(rows[0].coverMissed, undefined);
+  assert.equal('cover' in rows[1], false, '유튜브 판에는 싣지 않는다');
+  assert.equal(rows[0].notes.some((n) => /표지/.test(n)), false);
+  await f.예약.register(bundle, f.ws, rows, {});
+  const [row] = resultRows(f);
+  assert.equal('coverSkipped' in row || '표지빠짐' in row, false);
+  const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+  assert.deepEqual(Object.keys(state.자산), ['docs/마케팅/yuhobuilds_시험_20261021/remotion/out/a_final.mp4', rows[0].cover.rel]);
+  const asset = f.app.store.get('socialMedia', state.자산[rows[0].cover.rel]);
+  assert.deepEqual([asset.mimeType, asset.fileName, asset.width, asset.height], ['image/jpeg', 'cover.jpg', 1080, 1920]);
+
+  f.server.answer = { coverDropped: true };
+  f.setTime(new Date(Date.parse(rows[0].time) + 30000).toISOString());
+  await f.app.scanSocialPublishing();
+  const ig = f.sent.find((s) => s.channel === 'ig');
+  assert.equal(ig.cover.sha256, asset.sha256);
+  assert.equal(ig.options.thumbnailTimestamp, 1500, '그림이 빠졌을 때 쓸 장면도 함께 간다');
+  assert.equal(f.sent.find((s) => s.channel === 'yt').cover, undefined);
+  await f.예약.status(bundle, f.ws);
+  const [after] = resultRows(f);
+  assert.equal(after.상태, '게시됨');
+  assert.equal(after.coverSkipped, true);
+  assert.deepEqual(after.표지빠짐, { 때: after.게시관측시각, 까닭: '인스타그램이 표지 그림을 받지 않음' });
+  assert.equal('표지빠짐' in resultRows(f, 'yuhobuilds-youtube')[0], false);
+});
+
+test('표지 그림을 실을 수 없으면 표지 없이 예약하고 까닭을 남기며, 다시 걸어 실으면 새 줄에는 남지 않는다(12-25)', async (t) => {
+  const f = await fixture(t);
+  const 연결 = (덧 = {}) => Object.assign(Object.create(f.ws), 덧);
+  let 영상; // 영상 올리기는 위 시험이 본다. 여기서는 한 번 올린 영상을 다시 쓴다.
+  const upload = async (...a) => (영상 ??= await f.ws.upload(...a));
+  const 걸기 = async (bundle, ws = 연결()) => {
+    ws.upload = upload;
+    await f.예약.register(bundle, ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), {});
+    const live = f.app.store.all('socialPublishJobs').filter((j) => j.channelId === 'ig' && j.status === 'scheduled');
+    assert.equal(live.length, 1, '표지가 없어도 예약은 걸린다');
+    const row = resultRows(f).at(-1);
+    assert.equal(row.작업, live[0].id);
+    await f.예약.cancel(bundle, f.ws);
+    return { row, cover: live[0].snapshot.variant.cover };
+  };
+  const 빠짐 = ({ row, cover }, 까닭) => {
+    assert.equal(cover, undefined);
+    assert.equal(row.coverSkipped, true);
+    assert.match(row.표지빠짐.까닭, 까닭);
+    assert.ok(Math.abs(Date.parse(row.표지빠짐.때) - Date.now()) < 120000);
+  };
+  const 글파일 = (file) => fs.writeFileSync(file, '그림이 아닌 글');
+  빠짐(await 걸기(withCover(f, 글파일)), /^작업실 서버가 표지 그림을 함께 보내지 못함$/); // 표지를 모르는 옛 서버
+  f.server.coverMediaTypes = ['image/jpeg'];
+  빠짐(await 걸기(withCover(f, 글파일)), /^표지 그림을 JPEG로 바꾸지 못함$/);
+  빠짐(await 걸기(withCover(f, () => {})), /^표지 파일이 없음$/);
+
+  const bundle = withCover(f);
+  const 가로챔 = (answer) => 연결({ fetch: (url, init) => (init?.headers?.['content-type'] === 'image/jpeg' ? answer() : fetch(url, init)) });
+  빠짐(await 걸기(bundle, 가로챔(async () => new Response(JSON.stringify({ error: '파일 형식이 달라요.' }), { status: 415 }))), /^표지 올리기 실패\(415\): 파일 형식이 달라요\.$/);
+
+  // 연결이 끊긴 것이면 원고를 만들지 않고 멈춘다. 기록도 거두어 다음 회차가 처음부터 다시 한다.
+  const posts = f.app.store.all('socialPosts').length;
+  await assert.rejects(걸기(bundle, 가로챔(async () => { throw new TypeError('fetch failed'); })), /fetch failed/);
+  assert.equal(f.app.store.all('socialPosts').length, posts);
+  assert.equal(fs.existsSync(path.join(f.dir, '게시', '작업실.json')), false);
+  const { row, cover } = await 걸기(bundle);
+  assert.equal(cover.mimeType, 'image/jpeg');
+  assert.equal('coverSkipped' in row || '표지빠짐' in row, false);
 });
