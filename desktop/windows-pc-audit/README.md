@@ -14,6 +14,8 @@
 - `SYNK_DESKTOP_NATIVE=auto`가 기본값입니다. 모듈을 읽거나 검증할 수 없으면 기존 경로를 씁니다. 시작한 파일 쓰기나 권한 변경은 중복 실행하지 않습니다.
 - `off`는 두 모듈을 끕니다. 기존 `SYNK_PC_AUDIT_NATIVE=0`도 PC 점검 모듈을 끕니다. `require`에서 모듈이 꺼져 있거나 로드와 실행에 실패하면 오류를 반환합니다.
 - 스캔, 파일 입출력, 권한 변경, 설치 프로그램 대기는 `runAsync`를 사용합니다. 전용 OS 스레드에서 동시에 최대 8개까지 실행합니다. `run`은 기존 동기 조회와 취소, 핸들 해제에 쓸 수 있습니다.
+- 여덟 자리가 모두 차면 조회는 곧바로 기존 경로를 씁니다. 대체할 경로가 없는 `winlock_*`와 `dacl_*`은 제한 시간 안에서 자리가 날 때까지 다시 요청하고, 제한 시간이 지난 뒤에는 시작하지 않습니다.
+- 제한 시간이 지나 호출부가 핸들을 놓으면 실행 중이던 복사와 해시 계산도 다음 조각에서 멈추고 파일 잠금을 풉니다.
 - 정리할 코드의 목록 작성과 참조 분석은 두 모드 모두 Node 워커에서 처리합니다. 앱은 화면에 표시할 요약과 검증에 필요한 파일별 해시만 받습니다. 완료한 작업의 결과로 검증할 때는 원래의 파일 식별자와 시각을 다시 대조합니다.
 
 ## 지원 네이티브 명령
@@ -35,7 +37,7 @@
 | `harness_fast_inventory` | `harness-clean-worker-entry.cjs` | 열린 폴더 기준 파일 정보 조회, 항목별 취소 | 프로젝트 5만 개와 의존성 15만 개 상한, 정션과 하드링크 차단 |
 | `harness_verify_job`, `harness_verify_children` | `harness-clean-verify-command.cjs` | Windows 작업 개체와 프로세스 생성 시각 확인 | 검증 명령이 남긴 하위 프로세스 정리 |
 | `winlock_acquire`, `winlock_release` | `solio-shortform-winlock.cjs`, `solio-backup.cjs` | CreateFileW, NtCreateFile | 프로세스 안의 핸들 표에 보관하고 토큰으로 닫음 |
-| `dacl_restrict_current_user` | `solio-design-binder.cjs` | 프로세스 토큰의 사용자 SID, SetNamedSecurityInfoW | 상속을 끄고 현재 사용자에게만 모든 권한 부여 |
+| `dacl_restrict_current_user` | `solio-design-binder.cjs` | 프로세스 토큰의 사용자 SID, SetNamedSecurityInfoW | 상속을 끄고 현재 사용자에게만 모든 권한 부여. 드라이브 글자 경로만 받으며, 네트워크 공유(`\\서버\공유`)의 파일은 호출부가 기존 `icacls`로 처리 |
 | `cancel` | `desktop/src/pc-audit-native.cjs` | `CANCEL_REGISTRY` 공유 `Arc<AtomicBool>` 즉시 신호 전달 | JS `AbortSignal` 중단 또는 `timeoutMs` 만료 시 실행 중인 백그라운드 Rust 스캔 스레드에 동기 취소 전달 |
 
 ## 빌드 및 검증

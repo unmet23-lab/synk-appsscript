@@ -388,9 +388,13 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
       } else if (stopRemainingTree && child.pid && !timedOut) {
         // Normal, failing and pipe-leaking exits all reclaim what the command left behind.
         stopping = (async () => {
-          const stopped = job ? await job.stop(false) : false;
-          if (job && !(await windowsChildren(child.pid, spawnedAt)).some(processRunning)) return stopped;
-          return await stopRemainingTree(child.pid, spawnedAt) || stopped;
+          let stopped = false, failure = null;
+          if (job) await job.stop(false).then(value => { stopped = value; }, err => { failure = err; });
+          if (job && !failure && !(await windowsChildren(child.pid, spawnedAt)).some(processRunning)) return stopped;
+          // A job that could not be stopped still leaves its descendants to the birth-time sweep.
+          stopped = await stopRemainingTree(child.pid, spawnedAt) || stopped;
+          if (failure) throw failure;
+          return stopped;
         })().then(stopped => {
           leakedGroup = stopped;
           return stopped || null;

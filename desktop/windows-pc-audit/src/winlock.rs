@@ -59,6 +59,7 @@ impl Held {
 type Table = HashMap<u64, Arc<Mutex<Held>>>;
 static HANDLES: LazyLock<Mutex<Table>> = LazyLock::new(Default::default);
 static NEXT: AtomicU64 = AtomicU64::new(1);
+const CHUNK: usize = 256 * 1024;
 
 fn keep(held: Held) -> String {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -106,12 +107,40 @@ fn stat(file: &File) -> Reply {
     )
 }
 
-fn hash(file: &mut File) -> Reply {
+/// A caller that ran out of time, or was disposed, has already taken its token
+/// out of the table. Work still running for it must end at the next chunk, so
+/// the unfinished file is free again as soon as the caller reports the failure.
+fn released(token: u64) -> bool {
+    !HANDLES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains_key(&token)
+}
+
+// io::copy cannot be interrupted, so a slow drive kept the file locked and growing.
+fn copy(source: &mut File, target: &mut File, stopped: impl Fn() -> bool) -> io::Result<bool> {
+    let mut buf = vec![0; CHUNK];
+    loop {
+        let n = source.read(&mut buf)?;
+        if stopped() {
+            return Ok(false);
+        }
+        if n == 0 {
+            return Ok(true);
+        }
+        target.write_all(&buf[..n])?;
+    }
+}
+
+fn hash(file: &mut File, stopped: impl Fn() -> bool) -> Reply {
     file.rewind().map_err(code)?;
     let mut sha = Sha256::new();
     let mut buf = [0; 65536];
     let mut total = 0u64;
     loop {
+        if stopped() {
+            return Err("EBADF");
+        }
         let n = file.read(&mut buf).map_err(code)?;
         if n == 0 {
             break;
@@ -160,7 +189,7 @@ fn acquire(params: &Params) -> Reply {
                 FILE_FLAG_SEQUENTIAL_SCAN,
             )
             .map_err(code)?;
-            let mut out = hash(&mut file)?;
+            let mut out = hash(&mut file, || false)?;
             out["finalPath"] = json!(final_path(&file).map_err(code)?);
             (
                 Held::Setup {
@@ -282,11 +311,7 @@ pub fn setup_wait(
         }
     };
     let status = crate::setup::wait(&child, deadline, || {
-        cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
-            || !HANDLES
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .contains_key(&token)
+        cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) || released(token)
     })?;
     Ok(json!({"ok":true,"outcome":"exited","code":status}))
 }
@@ -310,7 +335,7 @@ fn execute(cmd: &str, params: &Params) -> Reply {
         ("winlock_acquire", Held::Parent(parent, false)) => create(parent, text(params, "leaf")?),
         ("winlock_acquire", Held::Parent(_, true)) => Err("ELOOP"),
         ("winlock_stat", entry) => stat(entry.file()),
-        ("winlock_read", Held::Export(file)) => hash(file),
+        ("winlock_read", Held::Export(file)) => hash(file, || released(token)),
         ("winlock_write", Held::Export(file)) => {
             if let Some(src) = params.get("path").and_then(Value::as_str) {
                 let mut source = OpenOptions::new()
@@ -318,7 +343,9 @@ fn execute(cmd: &str, params: &Params) -> Reply {
                     .share_mode(FILE_SHARE_READ)
                     .open(src)
                     .map_err(code)?;
-                io::copy(&mut source, file).map_err(code)?;
+                if !copy(&mut source, file, || released(token)).map_err(code)? {
+                    return Err("EBADF");
+                }
             } else {
                 let data = STANDARD
                     .decode(text(params, "bytes")?)
@@ -336,4 +363,59 @@ fn execute(cmd: &str, params: &Params) -> Reply {
 
 pub fn dispatch(cmd: &str, params: &Params) -> Value {
     execute(cmd, params).unwrap_or_else(|code| json!({"ok":false,"code":code}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn copy_and_hash_finish_or_stop_between_chunks() {
+        let dir = std::env::temp_dir().join(format!("synk-winlock-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("from.bin"), dir.join("to.bin"));
+        let data: Vec<u8> = (0..CHUNK * 3 + 17).map(|i| (i % 251) as u8).collect();
+        fs::write(&from, &data).unwrap();
+        let run = |stopped: &dyn Fn() -> bool| {
+            let mut source = File::open(&from).unwrap();
+            let mut target = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&to)
+                .unwrap();
+            let finished = copy(&mut source, &mut target, stopped).unwrap();
+            (finished, target)
+        };
+        let (finished, mut target) = run(&|| false);
+        assert!(finished);
+        assert_eq!(fs::read(&to).unwrap(), data);
+        let whole = hash(&mut target, || false).unwrap();
+        assert_eq!(whole["size"], data.len().to_string());
+        assert_eq!(whole["sha256"], format!("{:x}", Sha256::digest(&data)));
+        assert_eq!(hash(&mut target, || true), Err("EBADF"));
+        drop(target);
+        // Give up after the second read: one chunk was written, the rest never is.
+        let reads = Cell::new(0);
+        let (finished, target) = run(&|| reads.replace(reads.get() + 1) == 1);
+        assert!(!finished);
+        assert_eq!(target.metadata().unwrap().len(), CHUNK as u64);
+        drop(target);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_released_token_is_reported_at_once() {
+        let file = File::open(std::env::current_exe().unwrap()).unwrap();
+        let token: u64 = keep(Held::Export(file)).parse().unwrap();
+        assert!(!released(token));
+        let params = json!({"token": token.to_string()});
+        assert_eq!(
+            dispatch("winlock_release", params.as_object().unwrap())["ok"],
+            true
+        );
+        assert!(released(token));
+    }
 }

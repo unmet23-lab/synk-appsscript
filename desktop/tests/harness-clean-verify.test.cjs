@@ -674,6 +674,32 @@ test('Windows exits reclaim a detached descendant on success, failure and leaked
   assert.equal(quiet.stoppedTree, null);
 });
 
+test('Windows exits reclaim a detached descendant even when its job cannot be stopped', { skip: process.platform !== 'win32' }, async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };
+  t.mock.method(require('../src/pc-audit-native.cjs'), 'nativeSession', () => ({
+    call({ op }) {
+      if (op === 'attach' || op === 'close') return true;
+      throw new Error('job query failed');
+    },
+  }));
+  const result = await runCommand(node(
+    "const p=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},30000)']," +
+    "{stdio:'ignore',detached:true,windowsHide:true}); p.unref(); console.log(p.pid)"
+  ), options);
+  const pid = Number(result.stdout.trim());
+  let alive = true;
+  try { process.kill(pid, 0); } catch (error) { alive = error.code !== 'ESRCH'; }
+  try {
+    assert.ok(Number.isSafeInteger(pid) && pid > 0, 'descendant PID must be reported');
+    assert.equal(result.error, 'job query failed');
+    assert.equal(result.passed, false);
+    assert.equal(alive, false, 'the orphaned descendant should have stopped');
+  } finally {
+    if (pid > 0 && alive) process.kill(pid, 'SIGKILL');
+  }
+});
+
 test('Windows verification removes its temporary copies after a descendant outlives the command', { skip: process.platform !== 'win32' }, async t => {
   const { run } = fakeProject(t);
   const result = await run({ commands: [node(

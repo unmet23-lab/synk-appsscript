@@ -5,6 +5,7 @@ import { loadWatch } from './_부하판정.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 import {createHash, randomBytes} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
@@ -106,6 +107,33 @@ test('required mode exposes load, execution, timeout and cancellation errors, of
   for (const settings of [env('off'), {...env('auto'), SYNK_PC_AUDIT_NATIVE: '0'}]) {
     assert.equal(await native.runNativeCommandAsync(payload, {...options, env: settings, addon: {runAsync: () => ++calls}}), null);
   }
+  assert.equal(calls, 0);
+});
+
+// Reads can fall back to PowerShell. Locks and access changes cannot, so a full
+// pool must delay them, never fail them and never start them after their owner gave up.
+test('a full worker pool delays locks and access changes and refuses reads at once', async () => {
+  if (process.arch !== 'x64') return;
+  let busy = 0, calls = 0;
+  const addon = {runAsync: async () => {
+    calls += 1;
+    return busy-- > 0 ? '{"ok":false,"error":"busy"}' : '{"ok":true,"data":{"ok":true}}';
+  }};
+  const session = native.nativeSession({platform: 'win32', env: env('require'), addon});
+  for (const cmd of ['winlock_acquire', 'winlock_write', 'winlock_setup_start', 'winlock_setup_wait', 'dacl_restrict_current_user']) {
+    busy = 3;
+    calls = 0;
+    assert.deepEqual(await session.callAsync({cmd, token: '1'}), {ok: true}, cmd);
+    assert.equal(calls, 4, cmd);
+  }
+  busy = 3;
+  calls = 0;
+  await assert.rejects(session.callAsync({cmd: 'profile_light'}), {code: 'busy'});
+  assert.equal(calls, 1);
+  busy = Infinity;
+  await assert.rejects(session.callAsync({cmd: 'winlock_write', token: '1'}, {timeoutMs: 120}), {code: 'timeout'});
+  busy = calls = 0;
+  await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(calls, 0);
 });
 
@@ -312,6 +340,7 @@ test('only ERROR_CANCELLED means declined and the native setup wait observes abo
   assert.match(setup, /ShellExecuteExW\(&mut exec\);\s*let err = GetLastError\(\);\s*CoUninitialize\(\);/);
   assert.match(setup, /if started == 0\s*\{\s*return if err == ERROR_CANCELLED\s*\{\s*Ok\(None\)\s*\} else \{\s*Err\(format!\("setup-launch-failed:\{err\}"\)\)/);
   assert.doesNotMatch(setup, /\bINFINITE\b/);
+  assert.match(setup, /fMask: [^,]*\bSEE_MASK_FLAG_NO_UI\b/);
   assert.match(rust('winlock'), /\.contains_key\(&token\)/);
   if (!win) return;
   // Never trigger a real elevation prompt in an unattended test. Exercise the
@@ -435,11 +464,105 @@ if (win) {
 
   const system = path.join(process.env.SystemRoot, 'System32');
   const query = (name, args) => execFileSync(path.join(system, name + '.exe'), args, {windowsHide: true});
+  const ownSid = () => query('whoami', ['/user', '/fo', 'csv', '/nh']).toString().match(/S-1-[0-9-]+/)[0];
   function readDacl(target, base) {
     const saved = path.join(base, 'descriptor.acl');
     query('icacls', [target, '/save', saved]);
-    return fs.readFileSync(saved, 'utf16le').split(/\r?\n/)[1];
+    // icacls writes the built-in administrator, the account of GitHub's runners, as LA.
+    const sid = ownSid();
+    const line = fs.readFileSync(saved, 'utf16le').split(/\r?\n/)[1];
+    return sid.endsWith('-500') ? line.replaceAll(';LA)', ';' + sid + ')') : line;
   }
+
+  // A pipe that never ends stands in for a drive or share that is too slow.
+  async function endlessPipe(t) {
+    const name = '\\\\.\\pipe\\synk-wave8a-' + process.pid + '-' + randomBytes(4).toString('hex');
+    const sockets = new Set();
+    const server = net.createServer(socket => {
+      const drip = setInterval(() => socket.write(Buffer.alloc(1024, 1)), 20);
+      sockets.add(socket);
+      socket.on('error', () => {}).on('close', () => { clearInterval(drip); sockets.delete(socket); });
+    });
+    server.listen(name);
+    await once(server, 'listening');
+    t.after(() => {
+      for (const socket of sockets) socket.destroy();
+      return new Promise(resolve => server.close(resolve));
+    });
+    return name;
+  }
+  async function eventually(check, limit = 10000) {
+    for (const end = performance.now() + limit; ;) {
+      try { return await check(); } catch (error) { if (performance.now() >= end) throw error; }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  }
+
+  test('an export that runs out of time stops its native copy and frees the unfinished file', async t => {
+    modeForTest(t, 'auto');
+    const dir = fixture(t);
+    const {createWinLock} = require('../desktop/src/solio-shortform-winlock.cjs');
+    const slow = await endlessPipe(t);
+    const lock = createWinLock({opTimeoutMs: 4000});
+    try {
+      const parent = await lock.openParent(dir);
+      const target = await lock.createRelative(parent.handle, 'slow.bin');
+      assert.equal(target.ok, true, target.code);
+      assert.deepEqual(await lock.writeFromFileAndSync(target.handle, slow), {ok: false, code: 'ETIMEDOUT'});
+      assert.equal(lock.openCount(), 0);
+      await eventually(() => fs.unlinkSync(path.join(dir, 'slow.bin')));
+    } finally { await lock.dispose(); }
+  });
+
+  test('an export and an access change wait while other work holds every native slot', async t => {
+    modeForTest(t, 'auto');
+    const dir = fixture(t);
+    const {createWinLock} = require('../desktop/src/solio-shortform-winlock.cjs');
+    const {restrictWindowsAcl} = require('../desktop/src/solio-design-binder.cjs');
+    const seen = watchChildren(t);
+    const addon = native.verifyAndLoadNative();
+    const lock = createWinLock();
+    const others = [];
+    try {
+      for (let i = 0; i < 8; i++) {
+        const slow = await endlessPipe(t);
+        const other = createWinLock({opTimeoutMs: 60000, disposeTimeoutMs: 50});
+        others.push(other);
+        const parent = await other.openParent(dir);
+        const target = await other.createRelative(parent.handle, 'held-' + i + '.bin');
+        assert.equal(target.ok, true, target.code);
+        void other.writeFromFileAndSync(target.handle, slow);
+      }
+      await eventually(async () => assert.equal(JSON.parse(await addon.runAsync('{"cmd":"profile_slow"}')).error, 'busy'));
+      const file = path.join(dir, 'token.json');
+      fs.writeFileSync(file, 'fixture');
+      let settled = 0;
+      const narrowed = restrictWindowsAcl(file).finally(() => { settled += 1; });
+      const opened = lock.openParent(dir).finally(() => { settled += 1; });
+      await new Promise(resolve => setTimeout(resolve, 300));
+      assert.equal(settled, 0);
+      await others.pop().dispose();
+      assert.equal(await narrowed, true);
+      const parent = await opened;
+      assert.equal(parent.ok, true, parent.code);
+      assert.equal((await lock.createRelative(parent.handle, 'after.bin')).ok, true);
+      assert.deepEqual(seen, []);
+    } finally {
+      for (const each of [lock, ...others]) await each.dispose();
+    }
+  });
+
+  test('binder narrows a settings file on a network share as the earlier release did', async t => {
+    modeForTest(t, 'auto');
+    const dir = fixture(t);
+    const file = path.join(dir, 'token.json');
+    fs.writeFileSync(file, 'fixture');
+    const share = '\\\\localhost\\' + file[0] + '$' + file.slice(2);
+    if (!fs.existsSync(share)) return t.skip('this account cannot reach the administrative share');
+    const {restrictWindowsAcl} = require('../desktop/src/solio-design-binder.cjs');
+    assert.equal(await restrictWindowsAcl(share), true);
+    assert.match(readDacl(file, dir), new RegExp('^D:P(?:AI)?\\(A;;FA;;;' + ownSid() + '\\)$'));
+  });
 
   test('binder protects an open folder and propagates one user ACE to existing and new files', async t => {
     modeForTest(t, 'require');
