@@ -98,7 +98,7 @@ export function 저절로여는날(꼴, j) {
 }
 // 한 대화에 이어 도는 예약이 답을 남기고 끝난 마지막 때와, 하루 안에 남긴 알림 말. 앱이 적는 last_run_at은 시작한 때라 사용량 한도나
 // 오류로 아무것도 못 하고 끝난 회차에도 새로 찍힌다. 알림 말은 앱 안에만 보여 12월 24일 13시에 브라우저가 멈춘 것을 아무도 몰랐다.
-function 최근회차(집, 대화, 지금) {
+function 최근회차(집, { id, target_thread_id: 대화 }, 지금) {
   const 방들 = ['sessions', 'archived_sessions'].map((방) => path.join(집, 방)).filter((방) => fs.existsSync(방));
   const [파일] = 방들.flatMap((방) => fs.readdirSync(방, { recursive: true }).filter((f) => f.endsWith(`${대화}.jsonl`)).map((f) => path.join(방, f)));
   if (!파일) throw 꼴오류('예약이 붙은 대화 기록이 없다');
@@ -114,6 +114,8 @@ function 최근회차(집, 대화, 지금) {
       try { j = JSON.parse(줄); } catch { continue; } // 읽기 시작한 자리에서 잘린 줄
       const 때 = Date.parse(j.timestamp), 답 = j.payload?.type === 'task_complete' && j.payload.last_agent_message;
       if (!답 || !때) continue;
+      const 누구 = /<automation_id>\s*([^<\s]+)/.exec(답)?.[1];
+      if (누구 && 누구 !== id) continue; // 크몽 접수 재개처럼 다른 예약이 같은 대화를 함께 쓴다
       r.지난 ||= 때;
       if (지금 - 때 > 하루ms) break;
       const 말 = /<decision>\s*NOTIFY\s*<\/decision>\s*<message>([\s\S]*?)<\/message>/.exec(답)?.[1];
@@ -129,9 +131,9 @@ async function 코덱스예약(이름, env, 지금) {
   const db = new DatabaseSync(path.join(집, 'sqlite', 'codex.db'), { readOnly: true, timeout: 2000 });
   let 줄;
   try {
-    줄 = db.prepare("SELECT status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
+    줄 = db.prepare("SELECT id, status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
   } finally { db.close(); }
-  return { 상태: 줄?.status || '', ...줄?.target_thread_id ? 최근회차(집, 줄.target_thread_id, 지금) : { 지난: Number(줄?.last_run_at) || 0, 남긴말: [] } };
+  return { 상태: 줄?.status || '', ...줄?.target_thread_id ? 최근회차(집, 줄, 지금) : { 지난: Number(줄?.last_run_at) || 0, 남긴말: [] } };
 }
 // 전달 기록(tools/책자동화/크몽전달.mjs)은 주문을 맡을 때 「<주문>.claim」을, 보낸 것을 확인한 뒤 「<주문>/sent」를 남긴다.
 // 맡은 지 한 시간이 넘도록 보낸 표시가 없으면 돈을 낸 손님이 기다리고 있을 수 있다. 손으로 챙긴 뒤에도 기록은 그대로 남으니
