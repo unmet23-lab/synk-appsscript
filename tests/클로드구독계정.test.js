@@ -88,7 +88,7 @@ test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보
     적기(자리('claude-aaa'), 'none', 때);
     assert.deepEqual(이름들(), ['기본', 'aaa', 'bbb', 'ccc'], String(때));
   }
-  // 하루만 믿으면 하루가 지난 「끝남」은 다시 부른다(오푸스 워커)
+  // 믿는 시간을 짧게 주면 그보다 낡은 「끝남」은 다시 부른다(오푸스 워커는 32시간)
   적기(자리('claude-aaa'), 'none', 지금 - 날 + 1000);
   assert.deepEqual(이름들({ 끝남믿는: 날 }), ['기본', 'bbb', 'ccc']);
   적기(자리('claude-aaa'), 'none', 지금 - 날);

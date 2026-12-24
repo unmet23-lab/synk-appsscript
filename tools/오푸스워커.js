@@ -48,7 +48,7 @@
  *
  * 규칙
  * - 지시문은 기본 stdin, --지시문 파일이 있으면 그 파일. 기본 모델 claude-opus-5-6, 언제나 --permission-mode auto.
- * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 구독이 끝났다는 정보가 하루 안의 것인 계정은 부르지 않고, 하루가 지나면
+ * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 구독이 끝났다는 정보가 32시간 안의 것인 계정은 부르지 않고, 그보다 낡으면
  *   한 번 불러 CLI가 새로 적게 한다(다시 구독하면 저절로 돌아온다 · 12-25). --resume은 세션을 찾아야 하므로 끝난 계정도 본다. 후보마다 정리된 환경과 실행과 같은 폴더(--작업폴더, 없으면 지금 폴더)에서
  *   `claude auth status`를 보고 loggedIn · authMethod claude.ai · apiProvider firstParty인 후보만 남긴다(실행이나 읽기에 실패하면 확인실패).
  *   중복은 email과 조직을 둘 다 알 때만 뺀다(email|id:orgId, orgId가 없으면 email|name:orgName). 조직을 모르면 같은 email이라도 둘 다 둔다.
@@ -118,7 +118,7 @@ const 계정임대 = require('./lib/계정임대.cjs');
 const 인증보호 = require('../desktop/src/claude-auth-lock.cjs');
 const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
-const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
+const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더, 워커끝남믿는ms } = require('./lib/클로드구독계정.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
 const 워커기억주입 = require('./lib/워커기억주입.js');
@@ -449,7 +449,7 @@ function 중복열쇠({ email, orgId, orgName }) {
   return null;
 }
 
-function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd(), 끝남믿는 = 24 * 3600e3 } = {}) {
+function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd(), 끝남믿는 = 워커끝남믿는ms } = {}) {
   const { 계정들, 끝난들, 사유: 후보사유 } = 클로드구독계정조회({ env, now, 끝남믿는 });
   const 인증들 = 계정들.map(a => 인증확인(a, env, { cwd }));
   // 후보 폴더의 지금 로그인 — email로 보드 줄을 다시 찾을 때, 다른 후보 폴더의 줄은 그 폴더가 지금도 같은 email · 같은 조직일 때만 쓴다.
