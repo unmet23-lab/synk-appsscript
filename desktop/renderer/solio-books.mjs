@@ -1,8 +1,8 @@
 // 솔리오 「SYNK 서재」. DOM이 없다. 화면은 solio-books-view.mjs가 그린다.
-// · 장면은 셋이다: 서재(보유하면 여는 곳, 아니면 결제 폼) / 서재 연결(서점 구매 독자 코드 · 홈페이지 주문번호) / 주문 접수 · 결제 완료 영수증.
+// · 장면은 둘이다: 서재(보유하면 여는 곳, 아니면 지금 파는 구성과 판매 페이지 단추) / 서재 연결(서점 구매 코드 · 홈페이지 주문번호).
+// · 이 창은 주문을 받지 않는다. 한국어판은 크몽에서만 팔아서(유호님 12-22) 단추가 synk.im/ai/book을 연다. 구성과 값(BOOKS_PLANS)은 그 쪽의 표와 같아야 하고, 시험이 둘을 대 본다.
 // · 보유 서재(12-09): 작업 폴더 11종 설치(흰 알약 하나), 이번 주 업데이트(신호등 · 헛돈 경보 · 이번 주 레시피), AI 직원에게 바로 실행, 웹북과 내려받기 타일.
 //   AI 직원 사무실이 아직 열려 있지 않으면 요청문을 클립보드에 넣고 그렇다고 말한다.
-// · 금액은 화면이 정하지 않는다. 보이는 값은 서버 가격표(없으면 정가표)이고, 주문에는 상품 번호만 실린다.
 // · 계정 번호와 토큰은 본체(solio-books.cjs)가 다시 확인한다. 전용 웹북 비밀번호는 이 창이 열려 있는 동안만 기억한다(이 PC에 적지 않는다).
 // 시험: desktop/tests/solio-books.test.mjs
 export const BOOK_ID = 'ai-manual-v1';
@@ -12,25 +12,24 @@ export const BOOKS_WEBBOOK = 'https://synk.im/ai/manual/';
 // 산호색 책 그림. index.html 기준 상대 주소다(앱 프로토콜은 /assets/를 desktop/assets/에서 읽는다, src/native-content.cjs)
 export const BOOKS_COVER = './assets/book_obsidian.webp';
 export const BOOKS_DOWNLOAD_BASE = 'https://workspace.synk.im/api/store/downloads/';
-export const BOOKS_COMMON = '공통 포함: 84쪽 전자책 PDF, 바로 쓰는 AI 작업 폴더 11종';
-export const BOOKS_LEAD_BUY = '결제하면 이 서재에서 바로 열립니다. 개정 1.3판 정식 출시.';
+export const BOOKS_LEAD_BUY = '크몽에서 결제한 뒤 메시지로 받는 코드를 입력하면 이 서재에 책이 열립니다. 매주 새 글을 읽고 작업 폴더도 설치할 수 있습니다.';
+export const BOOKS_COMMON = '어느 구성이든 1년 매주 새 글, PDF\u00a084쪽, 작업 폴더\u00a011종은 모두 포함되며, 직접 도와드리는 범위만 다릅니다.';
 export const BOOKS_LEAD_OWNED = '주간 업데이트와 작업 폴더 11종 설치, AI 직원 바로 실행을 이 자리에서 쓸 수 있습니다.';
-export const BOOKS_CONSENT = Object.freeze(['PDF를 내려받거나 전용 웹북 비밀번호로 로그인하면 환불이 제한됩니다.', '결제와 발송을 위한 개인정보 수집에 동의합니다.']);
+/* 지금 파는 세 구성. 이름, 설명, 값은 판매 쪽(experiences/synk-ai-book/src/ko)에 공개한 것 그대로다 */
 export const BOOKS_PLANS = Object.freeze([
-  Object.freeze({ productId: 'ai-manual-12w', name: '12주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 12주간 열람', weeks: 12, price: 39000, supplyPrice: 35455, vat: 3545 }),
-  Object.freeze({ productId: 'ai-manual-24w', name: '24주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)', weeks: 24, price: 59000, supplyPrice: 53636, vat: 5364 }),
+  Object.freeze({ id: 'year', name: '1년, 매주 새 글', line: '책을 보며 혼자 세팅하고 1년 동안 매주 새 글로 변화를 따라갈 분께 맞습니다.', price: 59000 }),
+  Object.freeze({ id: 'help', name: '질문 3회를 더한 1년', line: '이용 기간(1년) 안에 막히는 부분이 있으면 크몽 메시지로 세 번까지 직접 물어보실 수 있습니다.', price: 99000 }),
+  Object.freeze({ id: 'share', name: '1시간 화면 공유를 더한 1년', line: '1시간 동안 1:1로 화면을 함께 보며 작업 폴더를 깔고 첫\u00a0세팅을 합니다. 크몽 메시지 질문 3회도 포함됩니다.', price: 199000 }),
 ]);
-export const BOOKS_METHODS = Object.freeze([
-  Object.freeze({ id: 'card', label: '신용카드, 체크카드' }),
-  Object.freeze({ id: 'tosspay', label: '토스페이' }),
-  Object.freeze({ id: 'kakaopay', label: '카카오페이' }),
-  Object.freeze({ id: 'naverpay', label: '네이버페이' }),
-  Object.freeze({ id: 'transfer', label: '계좌이체' }),
-]);
-export const BOOKS_CLAIM_LINK = '이미 책을 구매하셨나요? 독자 코드 또는 주문번호로 서재 연결';
-export const BOOKS_CLAIM_MORE = '다른 주문번호나 독자 코드로 서재 연결';
-export const BOOKS_CLAIM_TABS = Object.freeze([Object.freeze({ id: 'reader', label: '서점 구매 독자 코드' }), Object.freeze({ id: 'order', label: '홈페이지 주문번호' })]);
-export const BOOKS_READER_LEAD = '크몽, 탈잉, 아마존 KDP, 검로드 등 외부 서점에서 책을 구매하셨다면 책 부록 2의 독자 코드만으로 서재와 독자 특전을 바로 연결할 수 있습니다.';
+export const BOOKS_BUY = '미리 보고 구매하러 가기';
+export const BOOKS_BUY_HINT = '인터넷 창에서 본문 열 쪽과 이번 주 글을 읽고 구성을 골라 크몽에서 결제합니다.';
+/* 예전에 홈페이지에서 접수한 주문이 있는 분께만 보이는 줄(카본 글). 결제가 있었는지는 이 창이 모르므로 말하지 않는다 */
+export const booksPendingLine = orderId => `주문 ${orderId} 예약이 아직 남아 있습니다. 진행 방법은 hello@synk.im으로 문의해 주세요.`;
+export const BOOKS_CLAIM_LINK = '이미 책을 구매하셨나요? 코드 또는 주문번호로 서재 연결';
+export const BOOKS_CLAIM_MORE = '다른 주문번호나 코드로 서재 연결';
+/* 코드는 손님이 받은 이름으로 부른다: 크몽 메시지는 「개인 코드」, 책 부록 2는 「열람 코드」(웹북 입구와 같다) */
+export const BOOKS_CLAIM_TABS = Object.freeze([Object.freeze({ id: 'reader', label: '서점 구매 코드' }), Object.freeze({ id: 'order', label: '홈페이지 주문번호' })]);
+export const BOOKS_READER_LEAD = '크몽 구매 메시지로 받은 개인 코드를 입력하면 1년 기간이 그대로 적용됩니다. 다른 서점에서 구매해 개인 코드가 없는 분은 책 부록 2의 열람 코드를 넣으시면 됩니다.';
 export const BOOKS_ORDER_LEAD = '홈페이지 주문 메일에 있는 주문번호와 전용 웹북 비밀번호를 넣으면 이 계정 서재에 연결됩니다.';
 export const BOOKS_READER_CHANNELS = Object.freeze([
   Object.freeze({ id: 'kmong', label: '크몽' }),
@@ -46,7 +45,8 @@ export const BOOKS_LIGHTS = Object.freeze({ change: '바꾸세요', watch: '지�
 export const BOOKS_UPDATES_TITLE = '이번 주 업데이트';
 export const BOOKS_INSTALL = '내 컴퓨터에 작업 폴더 11종 바로 설치';
 export const BOOKS_INSTALLING = '작업 폴더를 설치하고 있습니다';
-export const BOOKS_CHECKOUT = 'https://synk.im/ai/book/';
+/* 판매 페이지 */
+export const BOOKS_SALE = 'https://synk.im/ai/book/';
 // 12-09 영어판(네온 확정 문구). 한국어판 문구는 위 그대로 두고, 영어판이 활성일 때만 아래를 쓴다
 export const EN_BOOK_ID = 'ai-manual-en-v1';
 export const BOOKS_TITLE_EN = 'Practical AI & Vibe Coding Manual';
@@ -87,22 +87,17 @@ const EN = Object.freeze({
 });
 const EN_READERS = Object.freeze({ gumroad: 'Gumroad Reader', whop: 'Whop Reader', kdp: 'Amazon KDP Reader', kmong: 'Kmong Reader', taling: 'Taling Reader', ridi: 'Ridibooks Reader', mbook: 'Mbook Reader' });
 const EN_MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
-const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const ORDER_ID = /^SYNK-\d{6}-[A-Z0-9]{6}$/;
 const DOWNLOAD_TOKEN = /^[A-Za-z0-9_-]{8,400}\.[0-9a-f]{32,128}$/;
-const RECEIPT_TOKEN = /^[A-Za-z0-9._~-]{8,512}$/;
 const NOTICES = Object.freeze({
   LOADING: '서재를 불러오는 중입니다.',
-  OFFLINE: '서재를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 불러오기를 눌러 주세요. 연결되기 전에는 주문과 연결을 보내지 않습니다.',
+  OFFLINE: '서재를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 불러오기를 눌러 주세요.',
   NETWORK: '서버에 닿지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',
   LOGIN: '로그인을 확인하지 못했습니다. 창을 닫고 다시 로그인한 뒤 열어 주세요.',
   ACCOUNT_CHANGED: '로그인한 계정이 바뀌었습니다. 이 창을 닫고 다시 열어 주세요.',
-  EMAIL: '받을 이메일 주소를 확인해 주세요.',
-  CONSENT: '아래 두 가지에 동의해야 주문할 수 있습니다.',
-  VALUE: '주문 내용을 확인해 주세요.',
+  VALUE: '입력한 내용을 확인해 주세요.',
   CODE: '주문번호와 전용 웹북 비밀번호를 확인해 주세요.',
   ALREADY_CLAIMED: '이미 다른 계정 서재에 연결된 주문입니다. hello@synk.im으로 알려 주세요.',
-  CONFLICT: '같은 주문이 이미 접수되어 있습니다. 창을 닫고 다시 열어 주세요.',
   RATE_LIMITED: '요청이 많습니다. 잠시 뒤 다시 눌러 주세요.',
   BUSY: '앞서 누른 일이 아직 끝나지 않았습니다. 잠시 기다려 주세요.',
   CLOSED: '이 창에서는 서재를 열 수 없습니다.',
@@ -111,17 +106,14 @@ const NOTICES = Object.freeze({
   NO_CODE: '전용 웹북 비밀번호는 결제 완료 메일에 있습니다. 메일에서 확인해 주세요.',
   NO_DOWNLOAD: '내려받기 주소를 아직 받지 못했습니다. 창을 닫고 다시 열어 주세요.',
   OPEN_FAILED: '브라우저를 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
-  CHECKOUT_OPENED: '브라우저에서 결제창을 열었습니다. 결제를 마치면 이 서재에 바로 열립니다.',
   CLAIMED: '서재에 연결했습니다.',
-  PAID_DONE: '결제를 확인했습니다. 서재에서 바로 열 수 있습니다.',
-  NOT_PAID_YET: '아직 결제가 확인되지 않았습니다. 브라우저 결제창에서 결제를 마친 뒤 다시 눌러 주세요.',
   // 12-09 서재 고도화(네온 확정 문구)
   READER_CLAIMED: '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 독자 특전 30일이 열렸습니다.',
   READER_CLAIMED_PLAIN: '서재에 연결했습니다. 작업 폴더 11종 바로 설치와 주간 업데이트를 바로 쓸 수 있습니다.',
-  READER_SWITCHED: '같은 독자 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨습니다. 남은 기간과 독자 특전은 그대로 유지됩니다.',
-  READER_SWITCHED_PLAIN: '같은 독자 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨으며 남은 업데이트 기간은 그대로 유지됩니다.',
-  READER_CODE: '독자 코드를 확인해 주세요. 책 부록 2에 적힌 코드를 그대로 입력해 주세요.',
-  READER_USED: '이미 다른 계정에 연결된 독자 코드입니다. hello@synk.im으로 알려 주세요.',
+  READER_SWITCHED: '같은 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨습니다. 남은 기간과 독자 특전은 그대로 유지됩니다.',
+  READER_SWITCHED_PLAIN: '같은 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨으며 남은 업데이트 기간은 그대로 유지됩니다.',
+  READER_CODE: '입력하신 코드가 맞지 않습니다. 크몽 메시지나 책 부록 2의 영문과 숫자 12자리에 오타가 없는지 다시 확인해 보시기 바랍니다.',
+  READER_USED: '이미 다른 계정에 연결된 코드입니다. hello@synk.im으로 알려 주세요.',
   INSTALLED: '작업 폴더 11종을 설치했습니다. 바로 열어 확인해 보세요.',
   INSTALL_CONFLICT: '선택한 폴더에 같은 이름의 파일이 이미 있습니다. 기존 파일을 보호하려고 설치를 멈췄습니다. 빈 폴더를 골라 다시 시도해 주세요.',
   INSTALL_CANCELLED: '폴더 선택을 취소했습니다.',
@@ -148,12 +140,9 @@ const NOTICES_EN = Object.freeze({
   NETWORK: 'Could not reach the server. Check your internet connection and try again.',
   LOGIN: 'Could not verify your sign-in. Close this window, sign in again, and reopen.',
   ACCOUNT_CHANGED: 'Your signed-in account changed. Close this window and reopen it.',
-  EMAIL: 'Please check your email address.',
-  CONSENT: 'Please agree to both items below before placing an order.',
   VALUE: 'Please check your order details.',
   CODE: 'Please check your order number and live webbook password.',
   ALREADY_CLAIMED: 'This order is already linked to another account. Contact hello@synk.im for help.',
-  CONFLICT: 'This order is already registered. Close this window and reopen it.',
   RATE_LIMITED: 'Too many requests. Please try again in a moment.',
   BUSY: 'A previous action is still running. Please wait a moment.',
   CLOSED: 'Your library cannot be opened from this window.',
@@ -162,10 +151,7 @@ const NOTICES_EN = Object.freeze({
   NO_CODE: 'Your live webbook password is in your purchase confirmation email.',
   NO_DOWNLOAD: 'Download link is not ready yet. Close this window and reopen it.',
   OPEN_FAILED: 'Could not open your browser. Please try again in a moment.',
-  CHECKOUT_OPENED: 'Opened the checkout page in your browser. Once payment finishes, your book unlocks here.',
   CLAIMED: 'Linked to your library.',
-  PAID_DONE: 'Payment verified. Your edition is ready in your library.',
-  NOT_PAID_YET: 'Payment is not confirmed yet. Finish checkout in your browser, then check again.',
   READER_CLAIMED: 'Linked to your library. 11-file Workspace Kit install and your 30-day Solio Reader Pass are unlocked.',
   READER_CLAIMED_PLAIN: 'Linked to your library. 11-file Workspace Kit install and weekly updates are ready.',
   READER_SWITCHED: 'Each reader code links to one edition at a time. Switched to the English Edition while keeping your remaining updates and Solio Reader Pass.',
@@ -191,7 +177,7 @@ const NOTICES_EN = Object.freeze({
   RECIPE_COPY_FAILED: 'Could not copy automatically. Please select and copy the prompt manually.',
   FOLDER_OPEN_FAILED: 'Could not open the folder. Please open the installed location directly.',
 });
-const QUIET = Object.freeze(['COPIED', 'CHECKOUT_OPENED', 'CLAIMED', 'PAID_DONE', 'READER_CLAIMED', 'READER_CLAIMED_PLAIN', 'READER_SWITCHED', 'READER_SWITCHED_PLAIN', 'INSTALLED', 'INSTALL_CANCELLED', 'RECIPE_SENT', 'RECIPE_SENT_PAST', 'RECIPE_FALLBACK', 'RECIPE_COPIED', 'RECIPE_COPIED_PAST']);
+const QUIET = Object.freeze(['COPIED', 'CLAIMED', 'READER_CLAIMED', 'READER_CLAIMED_PLAIN', 'READER_SWITCHED', 'READER_SWITCHED_PLAIN', 'INSTALLED', 'INSTALL_CANCELLED', 'RECIPE_SENT', 'RECIPE_SENT_PAST', 'RECIPE_FALLBACK', 'RECIPE_COPIED', 'RECIPE_COPIED_PAST']);
 const CODES = Object.freeze({ SIGN_IN_REQUIRED: 'LOGIN', LAUNCHER_ONLY: 'CLOSED', CONFLICT_INSTALL: 'INSTALL_CONFLICT' });
 export const booksNotice = (code, lang) => {
   const key = CODES[code] || code;
@@ -199,7 +185,6 @@ export const booksNotice = (code, lang) => {
   return NOTICES[key] || NOTICES.NETWORK;
 };
 export const won = n => `${Number(n || 0).toLocaleString('ko-KR')}원`;
-export const booksEmailOk = v => typeof v === 'string' && v.trim().length <= 254 && EMAIL.test(v.trim());
 export function booksAccessCode(value) {
   if (typeof value !== 'string' || value.length > 40) return null;
   const c = value.toUpperCase().replace(/[\s-]/g, '');
@@ -240,15 +225,6 @@ export function booksDownloadUrl(kind, token) {
   if ((kind !== 'pdf' && kind !== 'kit') || typeof token !== 'string' || !DOWNLOAD_TOKEN.test(token)) return null;
   return `${BOOKS_DOWNLOAD_BASE}${kind}?token=${encodeURIComponent(token)}`;
 }
-/* 서버 가격표가 있으면 그 값을, 없으면 정가표를 쓴다. 이름과 설명은 늘 정한 문구다 */
-export function booksPlans(snap) {
-  const plans = snap?.catalog?.find?.(b => b?.bookId === BOOK_ID)?.plans;
-  return BOOKS_PLANS.map(p => {
-    const s = Array.isArray(plans) ? plans.find(x => x?.productId === p.productId) : null;
-    const ok = s && Number.isSafeInteger(s.price) && Number.isSafeInteger(s.supplyPrice) && Number.isSafeInteger(s.vat) && s.supplyPrice + s.vat === s.price;
-    return ok ? { ...p, price: s.price, supplyPrice: s.supplyPrice, vat: s.vat } : { ...p };
-  });
-}
 /* 보유 줄. bookId를 주지 않으면 지원 판본(한국어판 · 영어판) 모두, 주면 그 판본만 */
 export const booksOwned = (snap, bookId) => (Array.isArray(snap?.owned) ? snap.owned.filter(o => (bookId === undefined ? BOOK_IDS.includes(o?.bookId) : o?.bookId === bookId)) : []);
 /* 보유한 지원 판본 id(한국어판 먼저, 그다음 영어판) */
@@ -262,41 +238,18 @@ export function booksRanked(snap, bookId) {
     || when(b.updatesUntil) - when(a.updatesUntil) || when(b.paidAt || b.grantedAt) - when(a.paidAt || a.grantedAt) || i - j).map(([o]) => o);
 }
 export const booksPrimary = (snap, bookId) => booksRanked(snap, bookId)[0] || null;
-/* 결제창 다시 열기: 주문 번호만 주소에 싣고, 영수증 확인값은 서버로 가지 않는 # 뒤에 둔다(본체 checkoutLink와 같은 꼴) */
-export function booksCheckoutUrl(orderId, receiptToken) {
-  if (typeof orderId !== 'string' || !ORDER_ID.test(orderId)) return null;
-  const u = new URL(BOOKS_CHECKOUT); u.searchParams.set('orderId', orderId);
-  if (typeof receiptToken === 'string' && RECEIPT_TOKEN.test(receiptToken)) u.hash = 'receipt=' + encodeURIComponent(receiptToken);
-  return u.href;
-}
+/* 예전에 홈페이지에서 접수한 주문. 결제는 이 창에서 잇지 않는다(한국어판 결제는 크몽에서만 받는다) */
 const pendingOf = snap => (Array.isArray(snap?.pendingOrders) ? snap.pendingOrders.filter(o => o && (o.status === 'RESERVED' || o.status === 'PENDING_PAYMENT')) : []);
-const payableOf = snap => pendingOf(snap).find(o => o.status === 'PENDING_PAYMENT') || null;
-const planOf = (plans, id) => plans.find(p => p.productId === id) || plans[0];
-const methodOf = id => BOOKS_METHODS.find(m => m.id === id) || BOOKS_METHODS[0];
 
 /* 장면. state는 아래 모델이 가진 값이다 */
 export function booksScene(s) {
-  const snap = s.snap, plans = booksPlans(snap), plan = planOf(plans, s.productId), live = snap?.mode === 'pg_live';
+  const snap = s.snap;
   const busy = s.phase === 'sending', loading = s.phase === 'loading', offline = snap?.offline === true;
   const base = { meta: BOOKS_ENTRY, title: BOOKS_TITLE, cover: BOOKS_COVER, busy, loading, offline, extra: [] };
-  // 서버에 닿지 못한 채 보이는 정가표 화면에서는 주문 · 연결을 막고, 다시 불러오기를 둔다
+  // 서버에 닿지 못했으면 연결을 막고 다시 불러오기를 둔다
   const reload = offline && !loading ? [{ id: 'reload', label: '다시 불러오기' }] : [];
   const notice = s.notice ? booksNotice(s.notice) : loading ? NOTICES.LOADING : snap?.offline ? NOTICES.OFFLINE : '';
   const alert = !!s.notice && !QUIET.includes(s.notice);
-  if (s.view === 'receipt' && s.receipt) {
-    const o = s.receipt, paid = o.status === 'PAID', p = planOf(plans, o.productId), waiting = o.status === 'PENDING_PAYMENT';
-    // 브라우저 결제창에서 돌아오면 결제 완료 확인으로 서재를 다시 읽는다. 결제창이 열리지 않았으면 다시 열 수 있다
-    const extra = waiting ? [{ id: 'refresh', label: loading ? '결제를 확인하고 있습니다' : '결제 완료 확인' },
-      ...(s.opened === false && (s.checkoutUrl || booksCheckoutUrl(o.orderId, o.receiptToken)) ? [{ id: 'reopen-checkout', label: '결제창 다시 열기' }] : [])] : [];
-    return {
-      ...base, view: 'receipt', lead: paid ? '결제가 끝났습니다. 서재에서 바로 열 수 있습니다.' : live ? '주문을 접수했습니다. 브라우저 결제창에서 결제를 마쳐 주세요.' : '주문을 접수했습니다. 결제가 열리면 적어 주신 이메일로 안내해 드립니다.',
-      say: paid ? '결제 완료' : '주문 접수',
-      facts: [{ k: '주문번호', v: o.orderId }, { k: '구성', v: p.name }, { k: '금액', v: won(o.amount ?? p.price) }, { k: '결제 수단', v: methodOf(o.paymentMethod).label },
-        ...(paid && o.accessCode ? [{ k: '전용 웹북 비밀번호', v: o.accessCode, code: true }] : [])],
-      copy: paid && o.accessCode ? { id: 'copy-code', label: '전용 웹북 비밀번호 복사' } : null,
-      notice, alert, extra, main: { id: paid ? 'to-shelf' : 'close', label: paid ? '서재로' : '닫기' }, alt: paid ? { id: 'close', label: '닫기' } : null,
-    };
-  }
   if (s.view === 'claim') {
     const tab = s.claimTab === 'order' ? 'order' : 'reader';
     const tabs = BOOKS_CLAIM_TABS.map(t => ({ id: t.id, label: t.label, on: t.id === tab }));
@@ -307,8 +260,8 @@ export function booksScene(s) {
         ...base, ...(enPick ? { title: BOOKS_TITLE_EN, cover: BOOKS_COVER_EN } : {}), view: 'claim', tab, tabs, lead: BOOKS_READER_LEAD,
         channels: { label: '구매한 서점', list: BOOKS_READER_CHANNELS.map(c => ({ id: c.id, label: c.label, on: c.id === s.readerChannel })) },
         editions: { label: '도서 판본', list: BOOKS_EDITIONS.map(e => ({ id: e.id, label: e.label, on: e.id === (enPick ? EN_BOOK_ID : BOOK_ID) })) },
-        fields: [{ id: 'readerCode', label: '독자 코드', value: s.readerCode, placeholder: '부록 2 독자 코드 12자리' }],
-        notice, alert, ready, extra: reload, main: { id: 'claim', label: busy ? '연결하고 있습니다' : '독자 코드로 서재 연결', busy, off: offline }, alt: { id: 'to-shelf', label: '돌아가기' },
+        fields: [{ id: 'readerCode', label: '열람 코드 또는 개인 코드', value: s.readerCode, placeholder: '영문과 숫자를 합친 12자리 코드' }],
+        notice, alert, ready, extra: reload, main: { id: 'claim', label: busy ? '연결하고 있습니다' : '서재에 연결하기', busy, off: offline }, alt: { id: 'to-shelf', label: '돌아가기' },
       };
     }
     const ready = !!booksOrderId(s.claimId) && !!booksAccessCode(s.claimCode);
@@ -365,23 +318,18 @@ export function booksScene(s) {
         ...(code ? [{ id: 'copy-code', label: '전용 웹북 비밀번호 복사', ready: true }] : []),
       ],
       extra: reload,
-      // 12주를 가진 사람이 홈페이지에서 24주를 더 사거나 서점에서 산 책을 더해도 이 서재에 잇는다
+      // 예전에 홈페이지에서 산 사람이 서점에서 산 책을 더해도 이 서재에 잇는다
       claimLink: { id: 'open-claim', label: BOOKS_CLAIM_MORE }, alt: { id: 'close', label: '닫기' },
     };
   }
-  const payable = payableOf(snap), pending = payable || pendingOf(snap)[0] || null;
-  const emailBad = s.emailTouched && !!s.email.trim() && !booksEmailOk(s.email);
+  const pending = pendingOf(snap)[0];
   return {
     ...base, view: 'buy', lead: BOOKS_LEAD_BUY, common: BOOKS_COMMON,
-    plans: plans.map(p => ({ id: p.productId, name: p.name, sub: p.subtitle, price: won(p.price), on: p.productId === plan.productId })),
-    methods: BOOKS_METHODS.map(m => ({ id: m.id, label: m.label, on: m.id === s.method })),
-    email: { value: s.email, label: '받을 이메일', bad: emailBad },
-    sum: [{ k: '공급가액', v: won(plan.supplyPrice) }, { k: '부가세', v: won(plan.vat) }, { k: '합계', v: won(plan.price), total: true }],
-    consent: { on: s.consent, lines: [...BOOKS_CONSENT] },
-    pending: pending ? (payable ? `결제를 기다리는 주문 ${payable.orderId}이 있습니다. 새로 주문하지 말고 이어서 결제해 주세요.` : `접수된 주문 ${pending.orderId}이 있습니다.`) : '',
-    // 이미 결제를 기다리는 주문이 있으면 새 주문 대신 그 주문의 결제창을 다시 연다(중복 주문 · 이중 과금을 막는다)
-    extra: [...reload, ...(payable ? [{ id: 'resume-checkout', label: '기존 주문 결제 이어하기' }, { id: 'refresh', label: loading ? '결제를 확인하고 있습니다' : '결제 완료 확인' }] : [])],
-    notice, alert, main: { id: 'order', label: busy ? '주문을 보내고 있습니다' : `${won(plan.price)} ${live ? '결제하기' : '주문 예약하기'}`, busy, off: offline },
+    plans: BOOKS_PLANS.map(p => ({ id: p.id, name: p.name, line: p.line, price: won(p.price) })),
+    // 예전에 접수한 주문이 있으면 남아 있다는 것과 물어볼 곳을 알린다
+    pending: pending ? booksPendingLine(pending.orderId) : '',
+    extra: reload,
+    notice, alert, main: { id: 'open-book', label: BOOKS_BUY, busy: false, off: false }, hint: BOOKS_BUY_HINT,
     claimLink: { id: 'to-claim', label: BOOKS_CLAIM_LINK }, alt: { id: 'close', label: '닫기' },
   };
 }
@@ -448,12 +396,11 @@ function cleanWeeks(list) {
     .slice(0, 60);
 }
 
-/* api: 본체 다리 { snapshot, createOrder, claimOrder, openLink, claimReaderCode, readUpdates, installKit, openFolder }.
+/* api: 본체 다리 { snapshot, claimOrder, openLink, claimReaderCode, readUpdates, installKit, openFolder }.
    copy: 글을 클립보드에 넣는 함수(Promise<boolean>). changed: 장면이 바뀌면 부른다.
    runRecipe({ title, prompt }): AI 직원 입력칸에 레시피를 채운다. { ok: true }가 아니면 클립보드로 넘어간다 */
-export function createSolioBooks({ api = null, copy = null, uuid = () => globalThis.crypto.randomUUID(), changed = () => {}, runRecipe = null } = {}) {
-  const fresh = () => ({ phase: 'loading', view: 'shelf', snap: null, productId: BOOKS_PLANS[0].productId, method: 'card', email: '', emailTouched: false, consent: false,
-    requestId: null, notice: '', claimId: '', claimCode: '', receipt: null, code: '', codes: {}, checkoutUrl: null, opened: null,
+export function createSolioBooks({ api = null, copy = null, changed = () => {}, runRecipe = null } = {}) {
+  const fresh = () => ({ phase: 'loading', view: 'shelf', snap: null, notice: '', claimId: '', claimCode: '', code: '', codes: {},
     claimTab: 'reader', readerChannel: BOOKS_READER_CHANNELS[0].id, readerCode: '', perk: null, perkBookId: null, readerBookId: BOOK_ID, activeBookId: null,
     install: { phase: 'idle', targetDir: null, count: 0, dirs: {} }, updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } });
   let s = fresh(), open = false, turn = 0, sessionTurn = 0;
@@ -465,8 +412,8 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     let value = null;
     try { value = typeof api?.snapshot === 'function' ? await api.snapshot() : { ok: false, code: 'LAUNCHER_ONLY' }; } catch { value = { ok: false, code: 'NETWORK', offline: true }; }
     const v = value && typeof value === 'object' ? value : { ok: false, code: 'NETWORK' };
-    return { ok: v.ok === true, offline: v.offline === true || v.code === 'NETWORK', account: typeof v.account === 'string' ? v.account : null, mode: v.mode === 'pg_live' ? 'pg_live' : 'preorder_ready',
-      catalog: Array.isArray(v.catalog) ? v.catalog : null, owned: Array.isArray(v.owned) ? v.owned : [], pendingOrders: Array.isArray(v.pendingOrders) ? v.pendingOrders : [],
+    return { ok: v.ok === true, offline: v.offline === true || v.code === 'NETWORK', account: typeof v.account === 'string' ? v.account : null,
+      owned: Array.isArray(v.owned) ? v.owned : [], pendingOrders: Array.isArray(v.pendingOrders) ? v.pendingOrders : [],
       readerPerk: v.readerPerk && typeof v.readerPerk === 'object' ? v.readerPerk : null, code: v.code || '' };
   }
   async function load(my) {
@@ -496,51 +443,47 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     set({ updates: { phase: 'ready', weeks, index: 0, source: res.source === 'local' ? 'local' : 'server', code: '' } });
     return true;
   }
-  /* 서재를 다시 읽는다. 이미 보인 계정과 다른 답이 오면 쓰지 않는다. 결제 대기 주문이 보유로 바뀌었으면 서재로 넘어간다 */
-  async function refresh({ quiet = false } = {}) {
+  /* 서재를 다시 읽는다. 이미 보인 계정과 다른 답이 오면 쓰지 않는다. 새로 읽었으면 true */
+  async function refresh() {
     if (!open || s.phase === 'sending' || s.phase === 'loading') return false;
-    const my = ++turn, before = account(), had = new Set(booksOwned(s.snap).map(o => o.orderId)), waitingId = s.receipt?.status === 'PENDING_PAYMENT' ? s.receipt.orderId : null;
-    set({ phase: 'loading', notice: quiet ? s.notice : '' });
+    const my = ++turn, before = account(), had = new Set(booksOwned(s.snap).map(o => o.orderId));
+    set({ phase: 'loading', notice: '' });
     const snap = await read();
     if (my !== turn || !open) return false;
     if (before && snap.account && snap.account.toLowerCase() !== before.toLowerCase()) { set({ phase: 'ready', notice: 'ACCOUNT_CHANGED' }); return false; }
     if (!snap.ok || snap.offline) {
-      // 정가표 화면(오프라인)에서 다시 불러오기면 새 답을 그대로 쓴다. 이미 서재를 읽은 뒤라면 읽은 서재를 지킨다
+      // 서재를 아직 못 읽은 화면에서 다시 불러오기면 새 답을 그대로 쓴다. 이미 읽은 뒤라면 읽은 서재를 지킨다
       if (!s.snap || s.snap.offline) { set({ snap, phase: 'ready', notice: !snap.ok && !snap.offline ? String(snap.code || 'NETWORK') : '' }); return false; }
-      set({ phase: 'ready', notice: quiet ? s.notice : String(snap.offline ? 'NETWORK' : snap.code || 'NETWORK') });
+      set({ phase: 'ready', notice: String(snap.offline ? 'NETWORK' : snap.code || 'NETWORK') });
       return false;
     }
-    const gainedRow = booksOwned(snap).find(o => !had.has(o.orderId)) || null, gained = Boolean(gainedRow), paidNow = waitingId && booksOwned(snap).some(o => o.orderId === waitingId);
+    const gainedRow = booksOwned(snap).find(o => !had.has(o.orderId)) || null;
     const prevBook = booksEditions(s.snap).length ? activeOf(s) : null;
     const nextEditions = booksEditions(snap);
-    const nextBook = (paidNow || gained) && gainedRow && nextEditions.includes(gainedRow.bookId)
+    const nextBook = gainedRow && nextEditions.includes(gainedRow.bookId)
       ? gainedRow.bookId
       : (nextEditions.length ? (nextEditions.includes(s.activeBookId) ? s.activeBookId : nextEditions[0]) : null);
     const bookChanged = prevBook !== nextBook;
     if (bookChanged) updTurn += 1;
     const resetUpd = bookChanged ? { updates: { phase: 'idle', weeks: [], index: 0, source: null, code: '' } } : {};
-    if (paidNow || (gained && s.view === 'receipt')) { set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', view: 'shelf', receipt: null, checkoutUrl: null, opened: null, notice: 'PAID_DONE', ...resetUpd }); void loadUpdates(); return true; }
-    if (gained) { set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', notice: 'PAID_DONE', ...resetUpd }); void loadUpdates(); return true; }
-    const still = waitingId ? snap.pendingOrders.find(o => o?.orderId === waitingId) : null;
-    const awaitingHere = s.view === 'receipt' ? Boolean(waitingId) : (!nextEditions.length && Boolean(payableOf(snap)));
-    set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', receipt: still && s.receipt ? { ...s.receipt, ...still, receiptToken: still.receiptToken || s.receipt.receiptToken } : s.receipt,
-      notice: quiet ? (s.notice === 'NOT_PAID_YET' ? '' : s.notice) : (awaitingHere ? 'NOT_PAID_YET' : ''), ...resetUpd });
+    set({ snap, activeBookId: nextBook, perk: null, perkBookId: null, phase: 'ready', notice: '', ...resetUpd });
     if (bookChanged || s.updates.phase !== 'ready') void loadUpdates();
-    return false;
+    return true;
   }
-  // 고르기와 글 칸은 서재를 읽는 동안에도 받는다(보내는 동안만 멈춘다). 주문과 연결은 읽은 뒤에만 나간다
+  // 고르기와 글 칸은 서재를 읽는 동안에도 받는다(보내는 동안만 멈춘다). 연결은 읽은 뒤에만 나간다
   const editable = () => open && s.phase !== 'sending';
-  // 정가표만 보이는 오프라인 화면에서는 주문 · 연결을 보내지 않는다(다시 불러오기로 서버 값을 먼저 읽는다)
+  // 서버에 닿지 못한 화면에서는 연결을 보내지 않는다(다시 불러오기로 서재를 먼저 읽는다)
   const sendable = () => open && s.phase === 'ready' && s.snap?.offline !== true;
   const offlineStop = () => { if (open && s.phase === 'ready' && s.snap?.offline === true) set({ notice: 'OFFLINE' }); return false; };
   async function link(kind, url) {
     let res = null;
     try { res = typeof api?.openLink === 'function' ? await api.openLink(kind, url) : { ok: false, code: 'CLOSED' }; } catch { res = { ok: false }; }
     if (open && res?.ok !== true) set({ notice: res?.code === 'CLOSED' ? 'CLOSED' : 'OPEN_FAILED' });
+    else if (open && s.notice === 'OPEN_FAILED') set({ notice: '' });
     return res?.ok === true;
   }
   async function copyCode() {
-    const book = activeOf(s), owned = booksRanked(s.snap, book), code = s.receipt?.accessCode || owned.map(o => o.accessCode).find(Boolean) || s.codes?.[book] || (book === BOOK_ID ? s.code : '');
+    const book = activeOf(s), owned = booksRanked(s.snap, book), code = owned.map(o => o.accessCode).find(Boolean) || s.codes?.[book] || (book === BOOK_ID ? s.code : '');
     if (!code) { set({ notice: 'NO_CODE' }); return false; }
     let ok = false;
     try { ok = typeof copy === 'function' ? (await copy(code)) === true : false; } catch { ok = false; }
@@ -603,17 +546,10 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     isOpen: () => open,
     account,
     state: () => ({ ...s }),
-    /* 브라우저 결제를 기다리는 중인가: 결제 대기 영수증이거나 서재에 결제 대기 주문이 있다 */
-    awaitingPayment: () => open && (s.receipt?.status === 'PENDING_PAYMENT' && s.view === 'receipt' || pendingOf(s.snap).length > 0),
     refresh,
     reload() { if (!open || s.phase === 'sending' || s.phase === 'loading') return Promise.resolve(false); return refresh(); },
     open() { turn += 1; sessionTurn += 1; s = fresh(); open = true; changed(); return load(turn); },
     close() { if (!open) return; open = false; turn += 1; sessionTurn += 1; s = fresh(); changed(); },
-    setPlan(id) { if (!editable() || !BOOKS_PLANS.some(p => p.productId === id) || id === s.productId) return; set({ productId: id, requestId: null, notice: '' }); },
-    setMethod(id) { if (!editable() || !BOOKS_METHODS.some(m => m.id === id) || id === s.method) return; set({ method: id, requestId: null, notice: '' }); },
-    setEmail(v) { const email = String(v ?? '').slice(0, 254); if (!editable() || email === s.email) return; set({ email, requestId: null, notice: s.notice === 'EMAIL' ? '' : s.notice }); },
-    touchEmail() { if (!s.emailTouched && open) set({ emailTouched: true }); },
-    setConsent(on) { if (!editable()) return; set({ consent: on === true, notice: s.notice === 'CONSENT' && on === true ? '' : s.notice }); },
     setClaim(field, v) { if (!editable() || !['claimId', 'claimCode', 'readerCode'].includes(field)) return; const value = String(v ?? '').slice(0, 40); if (value === s[field]) return; set({ [field]: value, notice: s.notice === 'CODE' || s.notice === 'READER_CODE' ? '' : s.notice }); },
     setClaimTab(id) { if (!editable() || !BOOKS_CLAIM_TABS.some(t => t.id === id) || id === s.claimTab) return; set({ claimTab: id, notice: '' }); },
     setReaderChannel(id) { if (!editable() || !BOOKS_READER_CHANNELS.some(c => c.id === id) || id === s.readerChannel) return; set({ readerChannel: id, readerBookId: CHANNEL_BOOK[id] || s.readerBookId, notice: s.notice === 'READER_CODE' ? '' : s.notice }); },
@@ -627,38 +563,10 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     },
     go(view) {
       if (!open || s.phase === 'sending' || !['shelf', 'claim'].includes(view)) return;
-      set({ view, notice: '', receipt: view === 'shelf' ? null : s.receipt, ...(view === 'claim' ? { claimTab: 'reader' } : {}) });
+      set({ view, notice: '', ...(view === 'claim' ? { claimTab: 'reader' } : {}) });
       if (view === 'shelf' && booksOwned(s.snap).length && s.updates.phase === 'idle') void loadUpdates();
     },
     loadUpdates,
-    async order() {
-      if (open && s.view === 'shelf' && !booksOwned(s.snap).length && s.snap?.offline === true) return offlineStop();
-      if (!sendable() || s.view !== 'shelf' || booksOwned(s.snap).length) return false;
-      if (!booksEmailOk(s.email)) { set({ notice: 'EMAIL', emailTouched: true }); return false; }
-      if (!s.consent) { set({ notice: 'CONSENT' }); return false; }
-      const who = account();
-      if (!who) { set({ notice: s.snap?.code && s.snap.code !== 'NETWORK' ? s.snap.code : 'NETWORK' }); return false; }
-      const my = turn, requestId = s.requestId || uuid();
-      set({ phase: 'sending', requestId, notice: '' });
-      let res = null;
-      try { res = await api.createOrder({ productId: s.productId, paymentMethod: s.method, email: s.email.trim(), receiptType: 'cash', receiptNumber: '', consentAccepted: true, requestId, account: who }); } catch { res = { ok: false, code: 'NETWORK' }; }
-      if (my !== turn || !open) return res?.ok === true;
-      if (res?.ok === true && res.order && typeof res.order.orderId === 'string') {
-        const token = typeof res.receiptToken === 'string' && RECEIPT_TOKEN.test(res.receiptToken) ? res.receiptToken : null;
-        const o = token && res.order.status === 'PENDING_PAYMENT' ? { ...res.order, receiptToken: token } : res.order, pend = (s.snap?.pendingOrders || []).filter(x => x?.orderId !== o.orderId);
-        // 바로 결제가 끝난 주문은 서재에 곧장 올린다. 방금 결제한 미사용 주문이므로 updatesActivated: false를 명시해 7일 환불 보호를 유지한다
-        const snap = o.status === 'PAID'
-          ? { ...s.snap, pendingOrders: pend, owned: [{ orderId: o.orderId, bookId: BOOK_ID, productId: o.productId, weeks: o.weeks === 24 ? 24 : 12, source: 'direct', webbookUrl: o.webbookUrl || BOOKS_WEBBOOK, downloads: o.downloads || null, accessCode: o.accessCode || null,
-            updatesActive: true, updatesActivated: false, updatesUntil: o.updatesUntil || null, paidAt: o.paidAt || new Date().toISOString() }, ...booksOwned(s.snap)] }
-          : { ...s.snap, pendingOrders: [o, ...pend] };
-        const checkoutUrl = typeof res.checkoutUrl === 'string' && res.checkoutUrl.startsWith(BOOKS_CHECKOUT) ? res.checkoutUrl : (o.status === 'PENDING_PAYMENT' && o.mode === 'pg_live' ? booksCheckoutUrl(o.orderId, token) : null);
-        set({ phase: 'ready', view: 'receipt', receipt: o, snap, code: o.accessCode || s.code, codes: o.accessCode ? { ...(s.codes || {}), [BOOK_ID]: o.accessCode } : s.codes, requestId: null, checkoutUrl, opened: o.status === 'PENDING_PAYMENT' ? res.opened === true : null, notice: res.opened ? 'CHECKOUT_OPENED' : '' });
-        return true;
-      }
-      // 같은 번호로 다시 보내면 서버가 한 번만 받는다. 값이 엇갈린 번호(CONFLICT)만 새로 만든다
-      set({ phase: 'ready', notice: String(res?.code || 'NETWORK'), requestId: res?.code === 'CONFLICT' ? null : requestId });
-      return false;
-    },
     async claim() {
       if (open && s.view === 'claim' && s.snap?.offline === true) return offlineStop();
       if (!sendable() || s.view !== 'claim') return false;
@@ -721,17 +629,9 @@ export function createSolioBooks({ api = null, copy = null, uuid = () => globalT
     async act(id) {
       if (!open) return false;
       const ranked = booksRanked(s.snap, activeOf(s)), best = ranked.find(o => o.downloads) || ranked[0];
-      if (id === 'refresh') return refresh();
       if (id === 'reload') return refresh();
-      if (id === 'reopen-checkout' || id === 'resume-checkout') {
-        const o = id === 'reopen-checkout' ? s.receipt : payableOf(s.snap);
-        if (!o || o.status !== 'PENDING_PAYMENT') return false;
-        const url = (id === 'reopen-checkout' && s.checkoutUrl) || booksCheckoutUrl(o.orderId, o.receiptToken);
-        if (!url) { set({ notice: 'OPEN_FAILED' }); return false; }
-        const ok = await link('checkout', url);
-        if (ok && open) set({ notice: 'CHECKOUT_OPENED', ...(id === 'reopen-checkout' ? { opened: true } : {}) });
-        return ok;
-      }
+      // 판매 페이지는 기본 브라우저로 연다. 서재를 읽는 동안에는 이미 가진 책인지 모르므로 기다린다
+      if (id === 'open-book') return s.phase === 'ready' ? link('book', BOOKS_SALE) : false;
       if (id === 'open-webbook') return link('webbook', best?.webbookUrl || BOOKS_WEBBOOK);
       if (id === 'install-kit') return installKit();
       if (id === 'open-folder') return openFolder();

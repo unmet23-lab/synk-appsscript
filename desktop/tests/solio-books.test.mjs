@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from './fixtures/orb-face-source.mjs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { createSolioBooks as createModel, booksScene, booksRanked, booksCheckoutUrl, booksPlans, booksNotice, booksAccessCode, booksOrderId, booksDownloadUrl, won,
-  BOOKS_COMMON, BOOKS_LEAD_BUY, BOOKS_LEAD_OWNED, BOOKS_CONSENT, BOOKS_TITLE, BOOKS_ENTRY, BOOKS_CLAIM_LINK, BOOKS_METHODS, BOOKS_PLANS } from '../renderer/solio-books.mjs';
+import { createSolioBooks as createModel, booksScene, booksRanked, booksNotice, booksAccessCode, booksOrderId, booksDownloadUrl, won,
+  BOOKS_COMMON, BOOKS_LEAD_BUY, BOOKS_LEAD_OWNED, BOOKS_TITLE, BOOKS_ENTRY, BOOKS_CLAIM_LINK, BOOKS_PLANS, BOOKS_BUY, BOOKS_BUY_HINT, BOOKS_SALE, booksPendingLine } from '../renderer/solio-books.mjs';
 import { mountSolioBooks } from '../renderer/solio-books-view.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,14 +18,14 @@ import { booksReaderCode, booksWeekTitle, booksPerkLabel, booksEditions, BOOKS_L
 
 const require = createRequire(import.meta.url);
 const books = require('../src/solio-books.cjs');
-const { createSolioBooks: createService, orderInput, claimInput, safeLink, checkoutLink } = books;
+const { createSolioBooks: createService, claimInput, safeLink } = books;
 const ALICE = '11111111-1111-4111-8111-111111111111', BOB = '22222222-2222-4222-8222-222222222222';
-const R = n => 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(n).padStart(12, '0');
 const source = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const TOKEN = 'eyJrIjoicGRmIn0.' + 'ab'.repeat(32);
 const KIT = 'eyJrIjoia2l0In0.' + 'cd'.repeat(32);
 const ORDER = 'SYNK-202612-ABCD23';
 const CODE = 'SYNK-AB23-CD45';
+// 고치기 전 회사 서버가 아직 보내는 옛 가격표. 새 서재는 이것을 읽지 않는다
 const CATALOG = [{ bookId: 'ai-manual-v1', title: BOOKS_TITLE, plans: [
   { productId: 'ai-manual-12w', price: 39000, supplyPrice: 35455, vat: 3545 }, { productId: 'ai-manual-24w', price: 59000, supplyPrice: 53636, vat: 5364 }] }];
 const OWNED = { orderId: ORDER, bookId: 'ai-manual-v1', productId: 'ai-manual-24w', weeks: 24, grantedAt: '2026-12-07T00:00:00.000Z', paidAt: '2026-12-07T00:00:00.000Z',
@@ -42,7 +42,7 @@ function service({ respond = () => ({ status: 200, body: { version: 1, mode: 'pr
   });
   return { s, calls, opened, setLogin: v => { login = v; } };
 }
-const good = { productId: 'ai-manual-12w', paymentMethod: 'kakaopay', email: ' Reader@Example.com ', consentAccepted: true, requestId: R(1), account: ALICE };
+const link = { orderId: ORDER, accessCode: CODE, account: ALICE };
 
 test('서재 읽기: 고정 주소에 Bearer로만 묻고, 쿠키를 싣지 않고 이동을 따르지 않으며, 정해진 칸만 건넨다', async () => {
   const { s, calls } = service({ respond: () => ({ status: 200, body: { version: 1, mode: 'pg_live', pg: { mode: 'pg_live', storeId: 'store-x', secret: 'no' }, catalog: CATALOG,
@@ -63,98 +63,61 @@ test('서재 읽기: 고정 주소에 Bearer로만 묻고, 쿠키를 싣지 않�
   assert.equal(snap.owned[0].webbookUrl, 'https://synk.im/ai/manual/', '허용 밖 주소는 정한 웹북 주소로 바꾼다');
   assert.equal(snap.pendingOrders.length, 0);
   assert.doesNotMatch(JSON.stringify(snap), /leak@|evil|secret|extra|tok-123/);
-  assert.deepEqual(snap.catalog[0].plans.map(p => p.price), [39000, 59000]);
+  assert.ok(!('catalog' in snap), '서버의 가격표는 화면에 건네지 않는다');
 });
 
-test('서재 읽기: 서버에 닿지 못해도 정가표(39,000원 / 59,000원)와 offline을 돌려주고, 로그인이 없으면 까닭을 말한다', async () => {
+test('서재 읽기: 서버에 닿지 못하면 offline과 빈 서재를 돌려주고, 로그인이 없으면 까닭을 말한다', async () => {
   const off = service({ respond: () => { throw new Error('offline'); } });
   const a = await off.s.snapshot();
   assert.equal(a.offline, true);
   assert.equal(a.account, ALICE);
-  assert.deepEqual(a.catalog[0].plans.map(p => [p.productId, p.price]), [['ai-manual-12w', 39000], ['ai-manual-24w', 59000]]);
+  assert.deepEqual([a.owned, a.pendingOrders, 'catalog' in a], [[], [], false]);
   const down = service({ respond: () => ({ status: 503, body: { error: { code: 'TEMPORARY_UNAVAILABLE' } } }) });
   assert.equal((await down.s.snapshot()).offline, true);
   const out = service({ who: null, token: () => { throw new Error('none'); } });
   const b = await out.s.snapshot();
   assert.equal(b.ok, false);
   assert.equal(b.code, 'SIGN_IN_REQUIRED');
-  assert.equal(b.catalog[0].plans[0].price, 39000);
   assert.equal(out.calls.length, 0);
   const denied = service({ respond: () => ({ status: 401, body: { error: { code: 'AUTH_REQUIRED' } } }) });
   assert.equal((await denied.s.snapshot()).code, 'LOGIN');
 });
 
-test('주문 입력은 정해진 칸만 다시 만들고, 금액은 받지 않는다', () => {
-  const v = orderInput({ ...good, amount: 1, price: 1 });
-  assert.deepEqual(v, { productId: 'ai-manual-12w', paymentMethod: 'kakaopay', email: 'reader@example.com', receiptType: 'cash', receiptNumber: '', consentAccepted: true, requestId: R(1), account: ALICE });
-  for (const bad of [null, [], {}, { ...good, productId: 'ai-manual-99w' }, { ...good, paymentMethod: 'paypal' }, { ...good, email: 'no-at' }, { ...good, email: 'a@b' },
-    { ...good, consentAccepted: 'true' }, { ...good, consentAccepted: false }, { ...good, requestId: 'x' }, { ...good, account: 'me' }, { ...good, receiptType: 'none', receiptNumber: '123' },
-    { ...good, receiptNumber: 'abc' }, { ...good, email: 'a\n@example.com' }]) assert.equal(orderInput(bad), null, JSON.stringify(bad));
-  for (const m of ['card', 'tosspay', 'kakaopay', 'naverpay', 'transfer']) assert.ok(orderInput({ ...good, paymentMethod: m }));
+test('새 주문은 앱에서 만들지 않는다: 본체 서비스, 다리, 채널 표, 화면 어디에도 주문을 보내는 길이 없다', () => {
+  assert.ok(!('createOrder' in service().s));
+  for (const name of ['src/solio-books.cjs', 'src/main.cjs', 'src/preload.cjs', 'src/channel-owners.json', 'renderer/solio-books.mjs', 'renderer/solio-books-view.mjs'])
+    assert.ok(!/\/api\/store\/orders|solio-books-order|service\.createOrder|api\.createOrder/.test(source(name)), name);
 });
 
-test('주문: 서버 주소로 정해진 칸과 source solio-app만 보낸다. 예약 접수면 결제창을 열지 않는다', async () => {
-  const { s, calls, opened } = service({ respond: () => ({ status: 201, body: { version: 1, order: { orderId: ORDER, status: 'RESERVED', productId: 'ai-manual-12w', amount: 39000, supplyPrice: 35455, vat: 3545,
-    paymentMethod: 'kakaopay', mode: 'preorder_ready', webbookUrl: 'https://synk.im/ai/manual/', secretThing: 'x' }, receiptToken: 'rcpt_TOKEN-1234', duplicate: false } }) });
-  const res = await s.createOrder(good);
-  assert.equal(calls[0].url, 'https://workspace.synk.im/api/store/orders');
-  assert.equal(calls[0].init.method, 'POST');
-  assert.equal(calls[0].init.credentials, 'omit');
-  assert.equal(calls[0].init.redirect, 'error');
-  assert.equal(calls[0].init.headers.Authorization, 'Bearer tok-123');
-  assert.deepEqual(calls[0].body, { bookId: 'ai-manual-v1', productId: 'ai-manual-12w', paymentMethod: 'kakaopay', email: 'reader@example.com', receiptType: 'cash', receiptNumber: '',
-    consentAccepted: true, source: 'solio-app', requestId: R(1) });
-  assert.equal(res.ok, true);
-  assert.equal(res.mode, 'preorder_ready');
-  assert.equal(res.order.orderId, ORDER);
-  assert.equal(res.receiptToken, 'rcpt_TOKEN-1234');
-  assert.equal(res.checkoutUrl, null);
-  assert.equal(opened.length, 0);
-  assert.ok(!('secretThing' in res.order));
-});
-
-test('주문: 실결제가 열려 있으면 검증된 synk.im/ai/book 결제창 주소만 브라우저로 연다', async () => {
-  const { s, opened } = service({ respond: () => ({ status: 201, body: { version: 1, order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-24w', amount: 59000, mode: 'pg_live' }, receiptToken: 'rcpt.abc' } }) });
-  const res = await s.createOrder({ ...good, productId: 'ai-manual-24w' });
-  assert.equal(res.mode, 'pg_live');
-  assert.equal(res.checkoutUrl, `https://synk.im/ai/book/?orderId=${ORDER}#receipt=rcpt.abc`);
-  assert.deepEqual(opened, [res.checkoutUrl]);
-  assert.equal(res.opened, true);
-  assert.equal(checkoutLink('SYNK-1', 'x'), null);
-  assert.equal(checkoutLink(ORDER, 'bad token with space'), `https://synk.im/ai/book/?orderId=${ORDER}`);
-});
-
-test('주문: 꼴이 틀리면 묻지 않고, 화면의 계정이 지금 로그인과 다르거나 토큰을 받는 사이 바뀌면 보내지 않는다', async () => {
+test('보내기: 화면의 계정이 지금 로그인과 다르거나 토큰을 받는 사이 바뀌면 보내지 않고, 토큰 꼴이 틀려도 묻지 않는다', async () => {
   const a = service();
-  assert.equal((await a.s.createOrder({ ...good, consentAccepted: false })).code, 'VALUE');
-  assert.equal((await a.s.createOrder({ ...good, account: BOB })).code, 'ACCOUNT_CHANGED');
+  assert.equal((await a.s.claimOrder({ ...link, account: BOB })).code, 'ACCOUNT_CHANGED');
   assert.equal(a.calls.length, 0);
   let n = 0;
   const b = service({ token: () => { n += 1; if (n === 1) b.setLogin({ id: ALICE, generation: 2 }); return 'tok'; } });
-  assert.equal((await b.s.createOrder(good)).code, 'ACCOUNT_CHANGED');
+  assert.equal((await b.s.claimOrder(link)).code, 'ACCOUNT_CHANGED');
   assert.equal(b.calls.length, 0);
   for (const bad of ['', 'has space', 'x'.repeat(16385), 42]) {
     const c = service({ token: bad });
-    assert.equal((await c.s.createOrder(good)).code, 'LOGIN', String(bad).slice(0, 10));
+    assert.equal((await c.s.claimOrder(link)).code, 'LOGIN', String(bad).slice(0, 10));
     assert.equal(c.calls.length, 0);
   }
   const d = service({ who: null, token: () => { throw new Error('none'); } });
-  assert.equal((await d.s.createOrder(good)).code, 'LOGIN');
+  assert.equal((await d.s.claimOrder(link)).code, 'LOGIN');
 });
 
-test('주문: 서버의 정해진 실패를 앱의 까닭으로 바꾸고, 누르는 사이 또 부르면 한 번만 나간다', async () => {
-  const cases = [[400, 'INVALID_EMAIL', 'EMAIL'], [400, 'CONSENT_REQUIRED', 'CONSENT'], [409, 'REQUEST_CONFLICT', 'CONFLICT'], [429, 'RATE_LIMITED', 'RATE_LIMITED'],
+test('보내기: 서버의 정해진 실패를 앱의 까닭으로 바꾸고, 누르는 사이 또 부르면 한 번만 나간다', async () => {
+  const cases = [[400, 'INVALID_INPUT', 'VALUE'], [400, 'INVALID_CODE', 'CODE'], [409, 'ALREADY_CLAIMED', 'ALREADY_CLAIMED'], [429, 'RATE_LIMITED', 'RATE_LIMITED'],
     [401, 'AUTH_REQUIRED', 'LOGIN'], [500, 'WHAT', 'NETWORK'], [200, 'x', 'NETWORK']];
   for (const [status, code, want] of cases) {
     const { s } = service({ respond: () => ({ status, body: status === 200 ? 'not json' : { error: { code, message: '<원문>' } } }) });
-    const res = await s.createOrder(good);
-    assert.deepEqual(res, { ok: false, code: want }, code);
+    assert.deepEqual(await s.claimOrder(link), { ok: false, code: want }, code);
   }
   let release;
-  const slow = service({ respond: () => new Promise(r => { release = () => r({ status: 201, body: { version: 1, order: { orderId: ORDER, status: 'RESERVED', productId: 'ai-manual-12w' } } }); }) });
-  const first = slow.s.createOrder(good);
+  const slow = service({ respond: () => new Promise(r => { release = () => r({ status: 200, body: { version: 1, orderId: ORDER, duplicate: false, owned: OWNED } }); }) });
+  const first = slow.s.claimOrder(link);
   await new Promise(r => setTimeout(r, 5));
-  assert.equal((await slow.s.createOrder(good)).code, 'BUSY');
+  assert.equal((await slow.s.claimOrder(link)).code, 'BUSY');
   release();
   assert.equal((await first).ok, true);
   assert.equal(slow.calls.length, 1);
@@ -192,92 +155,72 @@ test('주소 열기: synk.im · workspace.synk.im의 https만, 정해진 종류�
 });
 
 /* ── 화면 모델 ── */
-function model({ snap = { ok: true, account: ALICE, mode: 'preorder_ready', catalog: CATALOG, owned: [], pendingOrders: [] }, order = null, claim = null, copied = true } = {}) {
-  const sent = { orders: [], claims: [], links: [], copies: [] };
+const EMPTY = { ok: true, account: ALICE, mode: 'preorder_ready', catalog: CATALOG, owned: [], pendingOrders: [] };
+function model({ snap = EMPTY, claim = null, open = null, copied = true } = {}) {
+  const sent = { claims: [], links: [], copies: [] };
   const api = {
     snapshot: async () => (typeof snap === 'function' ? snap() : snap),
-    createOrder: async input => { sent.orders.push(input); return typeof order === 'function' ? order(input) : order ?? { ok: true, mode: 'preorder_ready', order: { orderId: ORDER, status: 'RESERVED', productId: input.productId, amount: input.productId === 'ai-manual-24w' ? 59000 : 39000, paymentMethod: input.paymentMethod } }; },
     claimOrder: async input => { sent.claims.push(input); return typeof claim === 'function' ? claim(input) : claim ?? { ok: true, orderId: ORDER, owned: OWNED }; },
-    openLink: async (kind, url) => { sent.links.push([kind, url]); return { ok: true }; },
+    openLink: async (kind, url) => { sent.links.push([kind, url]); return typeof open === 'function' ? open(kind, url) : { ok: true }; },
   };
-  let n = 0, paints = 0;
-  const m = createModel({ api, copy: async text => { sent.copies.push(text); return copied; }, uuid: () => R(++n), changed: () => { paints += 1; } });
+  let paints = 0;
+  const m = createModel({ api, copy: async text => { sent.copies.push(text); return copied; }, changed: () => { paints += 1; } });
   return { m, api, sent, paints: () => paints };
 }
 
-test('미보유 결제 화면: 확정 문구 · 구성 두 칸 · 결제 수단 다섯 · 공급가액과 부가세 · 동의 두 줄 · 흰 알약 하나', async () => {
-  const { m } = model();
+test('책이 없는 서재: 지금 파는 세 구성과 값, 판매 페이지를 여는 흰 알약 하나. 서버가 옛 가격표를 보내도 그리지 않는다', async () => {
+  const { m, sent } = model();
   await m.open();
   const sc = m.scene();
   assert.equal(sc.view, 'buy');
   assert.equal(sc.meta, 'SYNK 서재');
   assert.equal(sc.title, '실전 AI & 바이브 코딩 매뉴얼');
-  assert.equal(sc.lead, '결제하면 이 서재에서 바로 열립니다. 개정 1.3판 정식 출시.');
-  assert.equal(sc.common, '공통 포함: 84쪽 전자책 PDF, 바로 쓰는 AI 작업 폴더 11종');
-  assert.deepEqual(sc.plans.map(p => [p.name, p.sub, p.price, p.on]), [
-    ['12주 주간 업데이트 포함', '매주 월요일 AI 도구 추천 웹북 12주간 열람', '39,000원', true],
-    ['24주 주간 업데이트 포함', '매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)', '59,000원', false]]);
-  assert.deepEqual(sc.methods.map(x => x.label), ['신용카드, 체크카드', '토스페이', '카카오페이', '네이버페이', '계좌이체']);
-  assert.deepEqual(sc.sum.map(r => [r.k, r.v]), [['공급가액', '35,455원'], ['부가세', '3,545원'], ['합계', '39,000원']]);
-  assert.deepEqual(sc.consent.lines, ['PDF를 내려받거나 전용 웹북 비밀번호로 로그인하면 환불이 제한됩니다.', '결제와 발송을 위한 개인정보 수집에 동의합니다.']);
-  assert.equal(sc.main.label, '39,000원 주문 예약하기');
-  assert.equal(sc.claimLink.label, '이미 책을 구매하셨나요? 독자 코드 또는 주문번호로 서재 연결');
-  m.setPlan('ai-manual-24w');
-  assert.deepEqual(m.scene().sum.map(r => r.v), ['53,636원', '5,364원', '59,000원']);
-  assert.equal(m.scene().main.label, '59,000원 주문 예약하기');
-  m.setMethod('tosspay');
-  assert.equal(m.scene().methods.find(x => x.on).id, 'tosspay');
-  m.setMethod('paypal'); m.setPlan('nope');
-  assert.equal(m.scene().methods.find(x => x.on).id, 'tosspay');
-  const live = model({ snap: { ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [] } });
-  await live.m.open();
-  assert.equal(live.m.scene().main.label, '39,000원 결제하기');
+  assert.equal(sc.lead, '크몽에서 결제한 뒤 메시지로 받는 코드를 입력하면 이 서재에 책이 열립니다. 매주 새 글을 읽고 작업 폴더도 설치할 수 있습니다.');
+  assert.deepEqual(sc.plans.map(p => [p.name, p.price]), [['1년, 매주 새 글', '59,000원'], ['질문 3회를 더한 1년', '99,000원'], ['1시간 화면 공유를 더한 1년', '199,000원']]);
+  assert.equal(sc.main.label, '미리 보고 구매하러 가기');
+  assert.equal(sc.hint, '인터넷 창에서 본문 열 쪽과 이번 주 글을 읽고 구성을 골라 크몽에서 결제합니다.');
+  assert.equal(sc.claimLink.label, '이미 책을 구매하셨나요? 코드 또는 주문번호로 서재 연결');
+  assert.deepEqual([sc.notice, sc.pending, sc.extra], ['', '', []]);
+  assert.doesNotMatch(JSON.stringify(sc), /12주|24주|39,000|예약하기|결제하기|부가세|이메일|정식 출시/);
+  assert.equal(await m.act('open-book'), true);
+  assert.deepEqual(sent.links, [['book', 'https://synk.im/ai/book/']]);
+  assert.equal(m.scene().view, 'buy');
 });
 
-test('주문: 이메일과 동의 없이는 보내지 않고, 보내는 값은 상품 번호 · 수단 · 이메일 · 동의 · 번호 · 계정뿐이며 영수증으로 넘어간다', async () => {
-  const { m, sent } = model();
-  await m.open();
-  assert.equal(await m.order(), false);
-  assert.equal(m.scene().notice, booksNotice('EMAIL'));
-  m.setEmail('reader@example.com');
-  assert.equal(await m.order(), false);
-  assert.equal(m.scene().notice, booksNotice('CONSENT'));
-  assert.equal(m.scene().alert, true);
-  m.setConsent(true);
-  m.setPlan('ai-manual-24w'); m.setMethod('naverpay');
-  assert.equal(await m.order(), true);
-  assert.deepEqual(sent.orders, [{ productId: 'ai-manual-24w', paymentMethod: 'naverpay', email: 'reader@example.com', receiptType: 'cash', receiptNumber: '', consentAccepted: true, requestId: R(1), account: ALICE }]);
-  const sc = m.scene();
-  assert.equal(sc.view, 'receipt');
-  assert.equal(sc.say, '주문 접수');
-  assert.deepEqual(sc.facts.map(f => [f.k, f.v]), [['주문번호', ORDER], ['구성', '24주 주간 업데이트 포함'], ['금액', '59,000원'], ['결제 수단', '네이버페이']]);
-  assert.equal(sc.copy, null, '결제 전에는 비밀번호가 없다');
-  assert.equal(sc.main.label, '닫기');
+test('서재의 구성 이름과 설명, 값은 판매 페이지(synk.im/ai/book)의 표와 같다', async () => {
+  const { PLANS, SALE, UI, wordsFor } = await import('../../experiences/synk-ai-book/src/ko/text.mjs');
+  const { yearName } = await import('../../experiences/synk-ai-book/src/ko/page.mjs');
+  const words = wordsFor(SALE.release);
+  assert.deepEqual(BOOKS_PLANS.map(p => [p.name, p.line, p.price]), PLANS.map((p, i) => [yearName(UI, p), words[`plan${i + 1}_for`], p.price]));
+  assert.equal(BOOKS_COMMON, words.buy_lead_three);
+  assert.equal(BOOKS_TITLE, UI.bookTitle);
 });
 
-test('주문: 실패하면 같은 번호로 다시 보내고, 값을 고치면 새 번호다. 결제가 끝난 영수증은 비밀번호 복사와 서재로 이어진다', async () => {
-  let answer = { ok: false, code: 'NETWORK' };
-  const { m, sent } = model({ order: () => answer });
-  await m.open();
-  m.setEmail('reader@example.com'); m.setConsent(true);
-  assert.equal(await m.order(), false);
-  assert.equal(m.scene().notice, booksNotice('NETWORK'));
-  await m.order();
-  assert.equal(sent.orders[0].requestId, sent.orders[1].requestId);
-  m.setMethod('card'); m.setMethod('transfer');
-  await m.order();
-  assert.notEqual(sent.orders[2].requestId, sent.orders[1].requestId);
-  answer = { ok: true, mode: 'pg_live', opened: true, order: { orderId: ORDER, status: 'PAID', productId: 'ai-manual-12w', amount: 39000, paymentMethod: 'transfer', accessCode: CODE, downloads: { pdf: TOKEN, kit: KIT } } };
-  assert.equal(await m.order(), true);
-  let sc = m.scene();
-  assert.equal(sc.say, '결제 완료');
-  assert.equal(sc.facts.at(-1).v, CODE);
-  assert.equal(sc.copy.label, '전용 웹북 비밀번호 복사');
-  assert.equal(sc.notice, booksNotice('CHECKOUT_OPENED'));
-  m.go('shelf');
-  sc = m.scene();
-  assert.equal(sc.view, 'owned', '결제가 끝난 주문은 서재에 곧장 오른다');
-  assert.deepEqual(sc.badges, ['12주']);
+test('큰 단추: 서재를 읽는 동안에는 기다리고, 서버에 닿지 못해도 판매 페이지는 열리며, 열지 못하면 까닭을 말하고 다시 열리면 거둔다', async () => {
+  let release;
+  const slow = model({ snap: () => new Promise(r => { release = () => r(EMPTY); }) });
+  const loading = slow.m.open();
+  assert.equal(await slow.m.act('open-book'), false);
+  assert.deepEqual(slow.sent.links, [], '이미 가진 책인지 모를 때는 판매 페이지로 보내지 않는다');
+  release(); await loading;
+  assert.equal(await slow.m.act('open-book'), true);
+  const off = model({ snap: { ok: true, offline: true, code: 'NETWORK', account: ALICE, owned: [] } });
+  await off.m.open();
+  assert.equal(off.m.scene().main.off, false);
+  assert.equal(await off.m.act('open-book'), true);
+  assert.deepEqual(off.sent.links, [['book', BOOKS_SALE]]);
+  assert.equal(off.m.scene().notice, booksNotice('OFFLINE'));
+  let ok = false;
+  const bad = model({ open: () => (ok ? { ok: true } : { ok: false, code: 'OPEN_FAILED' }) });
+  await bad.m.open();
+  assert.equal(await bad.m.act('open-book'), false);
+  assert.deepEqual([bad.m.scene().notice, bad.m.scene().alert], [booksNotice('OPEN_FAILED'), true]);
+  ok = true;
+  assert.equal(await bad.m.act('open-book'), true);
+  assert.deepEqual([bad.m.scene().notice, bad.m.scene().alert], ['', false]);
+  const opened = service();
+  assert.deepEqual(await opened.s.openLink('book', BOOKS_SALE), { ok: true });
+  assert.deepEqual(opened.opened, ['https://synk.im/ai/book/'], '본체도 이 주소를 연다');
 });
 
 test('보유 서재: 배지와 보조 타일(웹북 · PDF · 비밀번호). 웹북 · 내려받기는 정해진 주소로만, 비밀번호는 클립보드로', async () => {
@@ -310,7 +253,7 @@ test('웹 주문 연결: 꼴이 틀리면 묻지 않고, 연결되면 곧바로 
   await m.open();
   m.go('claim');
   assert.equal(m.scene().view, 'claim');
-  assert.equal(m.scene().tab, 'reader', '연결 화면은 서점 구매 독자 코드 탭으로 연다');
+  assert.equal(m.scene().tab, 'reader', '연결 화면은 서점 구매 코드 탭으로 연다');
   m.setClaimTab('order');
   assert.deepEqual(m.scene().fields.map(f => f.label), ['주문번호', '전용 웹북 비밀번호']);
   assert.equal(m.scene().main.label, '서재에 연결하기');
@@ -332,12 +275,12 @@ test('웹 주문 연결: 꼴이 틀리면 묻지 않고, 연결되면 곧바로 
   assert.equal(no.m.scene().notice, booksNotice('ALREADY_CLAIMED'));
 });
 
-test('오프라인 · 다리 없음 · 늦은 답: 창은 서고 정가표와 까닭을 말하며, 닫은 뒤 온 답은 버린다', async () => {
+test('오프라인 · 다리 없음 · 늦은 답: 창은 서고 지금 파는 구성과 까닭을 말하며, 닫은 뒤 온 답은 버린다', async () => {
   const off = model({ snap: { ok: true, offline: true, code: 'NETWORK', account: ALICE, catalog: null, owned: [] } });
   await off.m.open();
   assert.equal(off.m.scene().view, 'buy');
-  assert.match(off.m.scene().notice, /불러오지 못했습니다/);
-  assert.deepEqual(off.m.scene().plans.map(p => p.price), ['39,000원', '59,000원']);
+  assert.equal(off.m.scene().notice, '서재를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 불러오기를 눌러 주세요.');
+  assert.deepEqual(off.m.scene().plans.map(p => p.price), ['59,000원', '99,000원', '199,000원']);
   const bare = createModel({ api: null });
   await bare.open();
   assert.equal(bare.scene().notice, booksNotice('CLOSED'));
@@ -345,14 +288,13 @@ test('오프라인 · 다리 없음 · 늦은 답: 창은 서고 정가표와 �
   const late = model({ snap: () => new Promise(r => { release = () => r({ ok: true, account: ALICE, owned: [OWNED] }); }) });
   const loading = late.m.open();
   assert.equal(late.m.scene().loading, true);
-  late.m.setEmail('early@example.com');
-  assert.equal(late.m.state().email, 'early@example.com', '읽는 동안 적은 이메일도 받는다');
-  assert.equal(await late.m.order(), false, '읽기 전에는 주문이 나가지 않는다');
-  assert.equal(late.sent.orders.length, 0);
+  late.m.go('claim'); late.m.setClaim('readerCode', 'AB12-CD34-EF56');
+  assert.equal(late.m.state().readerCode, 'AB12-CD34-EF56', '읽는 동안 적은 코드도 받는다');
+  assert.equal(await late.m.claim(), false, '읽기 전에는 연결이 나가지 않는다');
+  assert.equal(late.sent.claims.length, 0);
   late.m.close();
   release(); await loading;
   assert.equal(late.m.isOpen(), false);
-  assert.deepEqual(booksPlans({ catalog: [{ bookId: 'ai-manual-v1', plans: [{ productId: 'ai-manual-12w', price: 1, supplyPrice: 5, vat: 5 }] }] }).map(p => p.price), [39000, 59000], '합이 맞지 않는 값은 정가로 둔다');
   assert.equal(won(39000), '39,000원');
   assert.equal(booksAccessCode('synkab23cd45'), CODE);
   assert.equal(booksOrderId(' ' + ORDER.toLowerCase()), ORDER);
@@ -362,45 +304,40 @@ test('화면 문구에 금칙어가 없다', () => {
   const words = ['웹북 코드', '웹북 입장 코드', '하네스', '판결', '스타터 킷', '(체험)', '시안', '—'];
   const texts = [source('renderer/solio-books.mjs'), source('renderer/solio-books-view.mjs'), source('renderer/solio-books.css')];
   for (const t of texts) for (const w of words) assert.ok(!t.includes(w), w);
-  const scenes = JSON.stringify([BOOKS_COMMON, BOOKS_LEAD_BUY, BOOKS_LEAD_OWNED, BOOKS_CONSENT, BOOKS_CLAIM_LINK, BOOKS_PLANS, BOOKS_METHODS, BOOKS_ENTRY]);
+  const scenes = JSON.stringify([BOOKS_COMMON, BOOKS_LEAD_BUY, BOOKS_LEAD_OWNED, BOOKS_CLAIM_LINK, BOOKS_PLANS, BOOKS_BUY, BOOKS_BUY_HINT, BOOKS_READER_LEAD, BOOKS_ENTRY]);
   for (const w of words) assert.ok(!scenes.includes(w), w);
-  for (const code of ['LOADING', 'OFFLINE', 'NETWORK', 'LOGIN', 'EMAIL', 'CONSENT', 'CODE', 'ALREADY_CLAIMED', 'COPIED', 'NO_CODE']) for (const w of words) assert.ok(!booksNotice(code).includes(w));
-  assert.ok(!booksScene({ phase: 'ready', view: 'shelf', snap: null, productId: 'ai-manual-12w', method: 'card', email: '', consent: false, notice: '' }).consent.lines.some(l => /✓/.test(l)));
+  for (const code of ['LOADING', 'OFFLINE', 'NETWORK', 'LOGIN', 'CODE', 'READER_CODE', 'ALREADY_CLAIMED', 'COPIED', 'NO_CODE']) for (const w of words) assert.ok(!booksNotice(code).includes(w));
 });
 
 /* ── 다리(preload)와 본체 배선 ── */
-test('다리(preload)는 네 가지만 얼려 건네고, 정해진 칸만 다시 만든다. 본체는 IPC 네 길을 서재 서비스로 잇는다', async () => {
+test('다리(preload)는 정해진 일곱 가지만 얼려 건네고, 정해진 칸만 다시 만든다. 본체는 그 길을 서재 서비스로 잇는다', async () => {
   const preload = source('src/preload.cjs').replace(/\r\n/g, '\n'), at = preload.indexOf('  solioBooks:(()=>{'), end = preload.indexOf('\n  })(),', at) + 7;
   assert.ok(at > 0 && end > at);
   const sent = [];
   const bridge = vm.runInNewContext('({' + preload.slice(at, end) + '})', { Object, Promise, ipcRenderer: { invoke: (...args) => { sent.push(JSON.parse(JSON.stringify(args))); return Promise.resolve({ ok: true }); } } }).solioBooks;
   assert.ok(Object.isFrozen(bridge));
-  assert.deepEqual(Object.keys(bridge), ['snapshot', 'createOrder', 'claimOrder', 'openLink', 'claimReaderCode', 'readUpdates', 'installKit', 'openFolder']);
+  assert.deepEqual(Object.keys(bridge), ['snapshot', 'claimOrder', 'openLink', 'claimReaderCode', 'readUpdates', 'installKit', 'openFolder']);
   await bridge.snapshot();
-  await bridge.createOrder({ ...good, amount: 1, price: 0 });
   await bridge.claimOrder({ orderId: ORDER, accessCode: CODE, account: ALICE, extra: 1 });
   await bridge.openLink('webbook', 'https://synk.im/ai/manual/');
-  assert.deepEqual(sent, [['synk:solio-books-snapshot'], ['synk:solio-books-order', { ...good, receiptType: 'cash', receiptNumber: '' }],
-    ['synk:solio-books-claim', { orderId: ORDER, accessCode: CODE, account: ALICE }], ['synk:solio-books-open', 'webbook', 'https://synk.im/ai/manual/']]);
-  for (const bad of [null, {}, { ...good, consentAccepted: 'yes' }, { ...good, email: 1 }]) assert.equal((await bridge.createOrder(bad)).code, 'VALUE');
+  assert.deepEqual(sent, [['synk:solio-books-snapshot'], ['synk:solio-books-claim', { orderId: ORDER, accessCode: CODE, account: ALICE }], ['synk:solio-books-open', 'webbook', 'https://synk.im/ai/manual/']]);
   assert.equal((await bridge.claimOrder({ orderId: 1 })).code, 'CODE');
   assert.equal((await bridge.openLink('webbook', 'x'.repeat(3000))).code, 'VALUE');
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 3);
   await bridge.claimReaderCode({ accessCode: 'KM0N-G123-4567', channel: 'kmong', account: ALICE, extra: 1 });
   await bridge.readUpdates({ account: ALICE, extra: 1 });
   await bridge.installKit({ account: ALICE, targetDir: '/etc' });
   await bridge.openFolder('/tmp/kit', { account: ALICE, extra: 1 });
-  assert.deepEqual(sent.slice(4), [['synk:solio-books-claim-reader', { accessCode: 'KM0N-G123-4567', channel: 'kmong', bookId: 'ai-manual-v1', account: ALICE }],
+  assert.deepEqual(sent.slice(3), [['synk:solio-books-claim-reader', { accessCode: 'KM0N-G123-4567', channel: 'kmong', bookId: 'ai-manual-v1', account: ALICE }],
     ['synk:solio-books-updates', { account: ALICE }], ['synk:solio-books-install-kit', { account: ALICE, createSubfolder: true }],
     ['synk:solio-books-open-folder', '/tmp/kit', { account: ALICE }]], '설치 폴더는 화면이 정하지 않는다');
   assert.equal((await bridge.claimReaderCode({ accessCode: 1, channel: 'kmong', account: ALICE })).code, 'READER_CODE');
   assert.equal((await bridge.installKit({ account: ALICE, createSubfolder: 'yes' })).code, 'VALUE');
   assert.equal((await bridge.openFolder(42, { account: ALICE })).code, 'VALUE');
-  assert.equal(sent.length, 8);
+  assert.equal(sent.length, 7);
   const main = source('src/main.cjs').replace(/\r\n/g, '\n');
   assert.ok(main.split(/\r?\n/).includes("const createSolioBooks=(...args)=>require('./solio-books.cjs').createSolioBooks(...args);"));
   assert.match(main, /'synk:solio-books-snapshot':\(\)=>solioBooksCall\(service=>service\.snapshot\(\)\)/);
-  assert.match(main, /'synk:solio-books-order':input=>solioBooksCall\(service=>service\.createOrder\(input\)\)/);
   assert.match(main, /'synk:solio-books-claim':input=>solioBooksCall\(service=>service\.claimOrder\(input\)\)/);
   assert.match(main, /'synk:solio-books-open':\(kind,url\)=>solioBooksCall\(service=>service\.openLink\(kind,url\)\)/);
   assert.match(main, /createSolioBooks\(\{getAccessToken:\(\)=>auth\.getAccessToken\(\)/);
@@ -495,43 +432,35 @@ function fakeDom() {
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-test('창: body에 data-solio-books 대화상자로 서고, 고르기 · 이메일 · 동의 · 주문 · Esc가 장면을 따라간다', async () => {
+test('창: body에 data-solio-books 대화상자로 서고, 구성 세 줄은 읽는 글이며, 흰 알약은 판매 페이지를 열고, Esc가 창을 닫는다', async () => {
   const { doc, fire } = fakeDom();
-  const sent = [];
+  const links = [];
   let closed = 0;
   const api = { snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [] }),
-    createOrder: async input => { sent.push(input); return { ok: true, mode: 'pg_live', opened: true, order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: input.productId, amount: 59000, paymentMethod: input.paymentMethod } }; },
-    claimOrder: async () => ({ ok: false, code: 'CODE' }), openLink: async () => ({ ok: true }) };
-  const v = mountSolioBooks({ doc, api, uuid: () => R(7), onClose: () => { closed += 1; } });
+    claimOrder: async () => ({ ok: false, code: 'CODE' }), openLink: async (kind, url) => { links.push([kind, url]); return { ok: true }; } };
+  const v = mountSolioBooks({ doc, api, onClose: () => { closed += 1; } });
   assert.equal(v.open(), true);
   const dialog = doc.querySelector('dialog');
   assert.ok(dialog && dialog.className === 'sb' && dialog.attrs.has('data-solio-books'));
   assert.equal(dialog.open, true);
   assert.equal(dialog.querySelector('img').getAttribute('src'), './assets/book_obsidian.webp');
+  assert.equal(dialog.querySelector('[data-sb-main]').getAttribute('aria-disabled'), 'true', '서재를 읽는 동안 큰 단추는 쉰다');
   await tick();
   assert.equal(dialog.dataset.view, 'buy');
   const $ = s => dialog.querySelector(s);
   assert.equal($('[data-sb-head]').textContent, '실전 AI & 바이브 코딩 매뉴얼');
-  assert.equal($('[data-sb-main]').textContent, '39,000원 결제하기');
-  assert.equal(dialog.querySelectorAll('[data-sb-method]').length, 5);
+  assert.deepEqual(dialog.querySelectorAll('.sb-plan').map(li => [li.tagName, li.children.map(x => x.textContent)]), BOOKS_PLANS.map(p => ['LI', [p.name, won(p.price), p.line]]));
+  assert.deepEqual(['input', '[data-sb-method]', '[data-sb-consent]', '[data-sb-email]'].map(s => dialog.querySelectorAll(s).length), [0, 0, 0, 0], '주문 칸은 없다');
   assert.equal(dialog.querySelectorAll('.sb-pay').length, 1, '꽉 찬 단추는 하나');
-  fire($('[data-sb-plan="ai-manual-24w"]'), 'click');
-  assert.equal($('[data-sb-plan="ai-manual-24w"]').getAttribute('aria-pressed'), 'true');
-  assert.equal($('[data-sb-main]').textContent, '59,000원 결제하기');
-  assert.equal([...dialog.querySelectorAll('[data-sb-v]')].find(x => x.dataset.sbV === '부가세').textContent, '5,364원');
-  fire($('[data-sb-method="kakaopay"]'), 'click');
-  const email = $('[data-sb-email]');
-  const kept = email;
-  email.value = 'reader@example.com'; fire(email, 'input');
-  assert.equal($('[data-sb-email]'), kept, '글 칸은 다시 그리지 않는다');
-  fire($('[data-sb-main]'), 'click'); await tick();
-  assert.match($('[data-sb-notice]').textContent, /동의/);
-  const box = $('[data-sb-consent]'); box.checked = true; fire(box, 'change');
-  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
-  assert.deepEqual(sent, [{ productId: 'ai-manual-24w', paymentMethod: 'kakaopay', email: 'reader@example.com', receiptType: 'cash', receiptNumber: '', consentAccepted: true, requestId: R(7), account: ALICE }]);
-  assert.equal(dialog.dataset.view, 'receipt');
-  assert.equal($('[data-sb-head]').textContent, '주문 접수');
-  assert.match($('[data-sb-notice]').textContent, /브라우저에서 결제창을 열었습니다/);
+  const main = $('[data-sb-main]');
+  assert.deepEqual([main.textContent, main.getAttribute('aria-disabled'), main.getAttribute('aria-describedby'), $('.sb-hint').getAttribute('id')], [BOOKS_BUY, null, 'sb-hint', 'sb-hint']);
+  assert.equal($('.sb-hint').textContent, BOOKS_BUY_HINT);
+  fire($('.sb-plan'), 'click'); await tick();
+  assert.deepEqual(links, [], '구성 줄은 누르는 칸이 아니다');
+  fire(main, 'click'); await tick();
+  assert.deepEqual(links, [['book', 'https://synk.im/ai/book/']]);
+  assert.equal(dialog.open, true, '판매 페이지를 열어도 창은 그대로 있다');
+  assert.equal($('[data-sb-notice]').textContent, '');
   const esc = fire(dialog, 'cancel');
   assert.equal(esc.prevented, true);
   assert.equal(dialog.open, false);
@@ -544,7 +473,7 @@ test('창: body에 data-solio-books 대화상자로 서고, 고르기 · 이메�
 test('창: 보유 서재의 여는 줄과 주문 연결 화면이 그려지고, 다른 계정으로 바뀌면 닫힌다', async () => {
   const { doc, fire } = fakeDom();
   const links = [], claims = [];
-  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), createOrder: async () => ({ ok: false }),
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }),
     claimOrder: async input => { claims.push(input); return { ok: true, orderId: ORDER, owned: OWNED }; }, openLink: async (k, u) => { links.push([k, u]); return { ok: true }; } };
   const v = mountSolioBooks({ doc, api, copy: async () => true });
   v.open(); await tick();
@@ -580,43 +509,41 @@ function winDom() {
   return d;
 }
 
-test('A3: 오프라인 정가표 화면에서는 주문 · 연결이 막히고, 다시 불러오기로 서버 값을 읽으면 풀린다', async () => {
+test('A3: 서버에 닿지 못한 화면에서는 연결이 막히고, 다시 불러오기로 서재를 읽으면 풀린다', async () => {
   let online = false;
-  const t = model({ snap: () => (online ? { ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [], pendingOrders: [] } : { ok: true, offline: true, code: 'NETWORK', account: ALICE, owned: [] }) });
+  const t = model({ snap: () => (online ? EMPTY : { ok: true, offline: true, code: 'NETWORK', account: ALICE, owned: [] }) });
   await t.m.open();
   let sc = t.m.scene();
   assert.equal(sc.offline, true);
-  assert.equal(sc.main.off, true, '주문 단추가 꺼진다');
   assert.deepEqual(sc.extra.map(x => [x.id, x.label]), [['reload', '다시 불러오기']]);
-  t.m.setEmail('reader@example.com'); t.m.setConsent(true);
-  assert.equal(await t.m.order(), false);
-  assert.equal(t.sent.orders.length, 0);
-  assert.equal(t.m.scene().notice, booksNotice('OFFLINE'));
-  t.m.go('claim'); t.m.setClaim('claimId', ORDER); t.m.setClaim('claimCode', CODE);
+  t.m.go('claim'); t.m.setClaimTab('order'); t.m.setClaim('claimId', ORDER); t.m.setClaim('claimCode', CODE);
   assert.equal(t.m.scene().main.off, true);
   assert.deepEqual(t.m.scene().extra.map(x => x.id), ['reload']);
   assert.equal(await t.m.claim(), false);
-  assert.equal(t.sent.claims.length, 0, '오프라인에서는 연결도 보내지 않는다');
-  t.m.go('shelf');
+  assert.equal(t.sent.claims.length, 0, '오프라인에서는 연결을 보내지 않는다');
+  assert.equal(t.m.scene().notice, booksNotice('OFFLINE'));
   online = true;
   await t.m.act('reload');
   sc = t.m.scene();
-  assert.equal(sc.offline, false);
-  assert.equal(sc.main.off, false);
-  assert.equal(sc.main.label, '39,000원 결제하기', '다시 읽은 결제 모드가 보인다');
-  assert.deepEqual(sc.extra, []);
-  assert.equal(t.m.state().email, 'reader@example.com', '적던 값은 남는다');
-  assert.equal(await t.m.order(), true);
-  assert.equal(t.sent.orders.length, 1);
-  // 창: 꺼진 주문 단추와 다시 불러오기 단추
+  assert.deepEqual([sc.view, sc.offline, sc.main.off, sc.extra], ['claim', false, false, []]);
+  assert.deepEqual([t.m.state().claimId, t.m.state().claimCode], [ORDER, CODE], '적던 값은 남는다');
+  assert.equal(await t.m.claim(), true);
+  assert.equal(t.sent.claims.length, 1);
+  // 창: 다시 불러오기 단추와, 닿지 못해도 살아 있는 판매 페이지 단추
   const { doc, fire } = fakeDom();
   let up = false, reads = 0;
-  const v = mountSolioBooks({ doc, api: { snapshot: async () => { reads += 1; return up ? { ok: true, account: ALICE, catalog: CATALOG, owned: [] } : { ok: true, offline: true, code: 'NETWORK', account: ALICE }; }, createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false }), openLink: async () => ({ ok: true }) } });
+  const v = mountSolioBooks({ doc, api: { snapshot: async () => { reads += 1; return up ? EMPTY : { ok: true, offline: true, code: 'NETWORK', account: ALICE }; }, claimOrder: async () => ({ ok: false }), openLink: async () => ({ ok: true }) } });
   v.open(); await tick();
   const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+  assert.equal($('[data-sb-main]').getAttribute('aria-disabled'), null);
+  assert.ok(!$('[data-sb-main]').attrs.has('data-off'));
+  assert.equal($('[data-sb="reload"]').textContent, '다시 불러오기');
+  // 상태 안내는 제 단추 바로 위에 붙고, 구매 단추와 그 설명 사이에 끼지 않는다
+  assert.deepEqual($('.sb-acts').children.map(x => x.className), ['sb-pay', 'sb-hint', 'sb-pending', 'sb-notice', 'sb-extra', 'sb-foot']);
+  assert.equal($('[data-sb-notice]').textContent, booksNotice('OFFLINE'));
+  fire($('[data-sb="to-claim"]'), 'click');
   assert.equal($('[data-sb-main]').getAttribute('aria-disabled'), 'true');
   assert.ok($('[data-sb-main]').attrs.has('data-off'));
-  assert.equal($('[data-sb="reload"]').textContent, '다시 불러오기');
   up = true;
   fire($('[data-sb="reload"]'), 'click'); await tick(); await tick();
   assert.equal(reads, 2);
@@ -625,69 +552,41 @@ test('A3: 오프라인 정가표 화면에서는 주문 · 연결이 막히고, 
   v.dispose();
 });
 
-test('A4 · GA13: 브라우저 결제 뒤 결제 완료 확인 · 결제창 다시 열기, 앱으로 돌아오면 한 번 다시 읽어 보유 서재로 바뀐다', async () => {
-  const checkoutUrl = `https://synk.im/ai/book/?orderId=${ORDER}#receipt=rcpt.abcdefgh`;
-  let paid = false;
-  const t = model({ snap: () => (paid ? { ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [OWNED], pendingOrders: [] }
-    : { ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [], pendingOrders: [] }),
-  order: input => ({ ok: true, mode: 'pg_live', opened: false, checkoutUrl, receiptToken: 'rcpt.abcdefgh', order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: input.productId, amount: 39000, paymentMethod: input.paymentMethod, mode: 'pg_live' } }) });
+test('예전에 접수한 주문: 남아 있다는 것과 물어볼 곳만 알리고, 결제 단추도 앱으로 돌아올 때마다 다시 읽기도 없다', async () => {
+  const LINE = booksPendingLine(ORDER);
+  assert.ok(LINE.includes(ORDER) && LINE.includes('hello@synk.im'), LINE);
+  assert.doesNotMatch(LINE, /결제창|이어서 결제|새로 주문/);
+  for (const row of [{ orderId: ORDER, status: 'RESERVED', productId: 'ai-manual-12w' }, { orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-24w', mode: 'pg_live' }]) {
+    // 본체는 영수증 확인값을 창에 건네지 않는다
+    const svc = service({ respond: () => ({ status: 200, body: { version: 1, mode: 'preorder_ready', catalog: CATALOG, owned: [], pendingOrders: [{ ...row, receiptToken: 'rcpt.abcdefgh' }] } }) });
+    const snap = await svc.s.snapshot();
+    assert.deepEqual(snap.pendingOrders.map(o => [o.orderId, o.status, 'receiptToken' in o]), [[ORDER, row.status, false]]);
+    const { doc, fire, focusWin, listeners } = winDom(), links = [];
+    let reads = 0;
+    const v = mountSolioBooks({ doc, api: { snapshot: async () => { reads += 1; return snap; }, claimOrder: async () => ({ ok: false }), openLink: async (k, u) => { links.push([k, u]); return { ok: true }; } } });
+    v.open(); await tick();
+    const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
+    assert.equal($('[data-sb-pending]').textContent, LINE);
+    assert.equal($('[data-sb-extra]').children.length, 0, '덧붙는 단추가 없다');
+    // 브라우저에 다녀와도 서재를 다시 읽지 않아, 돌아오자마자 누른 단추가 막히지 않는다
+    focusWin(); fire($('[data-sb-main]'), 'click'); await tick();
+    assert.deepEqual([reads, links], [1, [['book', BOOKS_SALE]]]);
+    assert.equal((listeners.focus || []).length, 0);
+    v.dispose();
+  }
+  // 책을 가진 분께는 이 줄이 없다
+  const t = model({ snap: { ...EMPTY, owned: [OWNED], pendingOrders: [{ orderId: ORDER2, status: 'RESERVED', productId: 'ai-manual-12w' }] } });
   await t.m.open();
-  t.m.setEmail('reader@example.com'); t.m.setConsent(true);
-  assert.equal(await t.m.order(), true);
-  let sc = t.m.scene();
-  assert.equal(sc.view, 'receipt');
-  assert.deepEqual(sc.extra.map(x => [x.id, x.label]), [['refresh', '결제 완료 확인'], ['reopen-checkout', '결제창 다시 열기']]);
-  assert.equal(await t.m.act('reopen-checkout'), true);
-  assert.deepEqual(t.sent.links, [['checkout', checkoutUrl]]);
-  assert.deepEqual(t.m.scene().extra.map(x => x.id), ['refresh'], '열린 뒤에는 다시 열기 단추를 거둔다');
-  assert.equal(await t.m.act('refresh'), false);
-  assert.equal(t.m.scene().view, 'receipt');
-  assert.equal(t.m.scene().notice, booksNotice('NOT_PAID_YET'));
-  paid = true;
-  assert.equal(await t.m.act('refresh'), true);
-  sc = t.m.scene();
-  assert.equal(sc.view, 'owned');
-  assert.equal(sc.notice, booksNotice('PAID_DONE'));
-  assert.equal(sc.alert, false);
-  // 창: 결제를 기다리는 동안 앱으로 돌아오면(focus) 한 번 다시 읽는다
-  const { doc, focusWin, listeners } = winDom();
-  let done = false, reads = 0;
-  const api = { snapshot: async () => { reads += 1; return { ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: done ? [OWNED] : [], pendingOrders: [] }; },
-    createOrder: async input => ({ ok: true, mode: 'pg_live', opened: true, checkoutUrl, order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: input.productId, amount: 39000, paymentMethod: input.paymentMethod, mode: 'pg_live' } }),
-    claimOrder: async () => ({ ok: false }), openLink: async () => ({ ok: true }) };
-  const v = mountSolioBooks({ doc, api, uuid: () => R(9) });
-  assert.equal(listeners.focus.length, 1);
-  v.open(); await tick();
-  focusWin(); await tick();
-  assert.equal(reads, 1, '결제를 기다리지 않으면 돌아와도 다시 읽지 않는다');
-  const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
-  const { fire } = { fire: (el, type) => { let n = el; while (n) { for (const fn of n.listeners?.[type] || []) fn({ target: el, preventDefault() {} }); n = n.parentNode; } } };
-  const email = $('[data-sb-email]'); email.value = 'reader@example.com'; fire(email, 'input');
-  const box = $('[data-sb-consent]'); box.checked = true; fire(box, 'change');
-  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
-  assert.equal(dialog.dataset.view, 'receipt');
-  assert.equal($('[data-sb="refresh"]').textContent, '결제 완료 확인');
-  assert.equal($('[data-sb="reopen-checkout"]'), null, '결제창이 열렸으면 다시 열기는 없다');
-  done = true;
-  focusWin(); await tick(); await tick();
-  assert.equal(reads, 2);
-  assert.equal(dialog.dataset.view, 'owned', '결제가 끝났으면 곧바로 보유 서재');
-  focusWin(); await tick();
-  assert.equal(reads, 2, '보유 서재에서는 다시 읽지 않는다');
-  v.dispose();
-  assert.equal(listeners.focus.length, 0);
+  assert.deepEqual([t.m.scene().view, t.m.scene().pending], ['owned', undefined]);
 });
 
-test('A9 · GA6: 주문 답을 기다리는 사이 계정이 바뀌면 이전 계정의 주문을 건네지 않고, 창은 첫 읽기 전에도 닫힌다', async () => {
-  const svc = service({ respond: () => { svc.setLogin({ id: BOB, generation: 1 }); return { status: 201, body: { version: 1, order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w', mode: 'pg_live' }, receiptToken: 'rcpt.abcdefgh' } }; } });
-  const res = await svc.s.createOrder(good);
-  assert.deepEqual(res, { ok: false, code: 'ACCOUNT_CHANGED' });
-  assert.equal(svc.opened.length, 0, '결제창도 열지 않는다');
-  const gen = service({ respond: () => { gen.setLogin({ id: ALICE, generation: 2 }); return { status: 201, body: { version: 1, order: { orderId: ORDER, status: 'RESERVED', productId: 'ai-manual-12w' } } }; } });
-  assert.deepEqual(await gen.s.createOrder(good), { ok: false, code: 'ACCOUNT_CHANGED' });
-  assert.match(source('src/solio-books.cjs'), /await call\('\/api\/store\/orders'[\s\S]*?\}\}\);\n\s*\/\/[^\n]*\n\s*if\(!same\(t\.who\)\)return \{ok:false,code:'ACCOUNT_CHANGED'\};/);
+test('A9 · GA6: 답을 기다리는 사이 계정이 바뀌면 이전 계정의 책을 건네지 않고, 창은 첫 읽기 전에도 닫힌다', async () => {
+  for (const next of [{ id: BOB, generation: 1 }, { id: ALICE, generation: 2 }]) {
+    const svc = service({ respond: () => { svc.setLogin(next); return { status: 200, body: { version: 1, orderId: ORDER, duplicate: false, owned: OWNED } }; } });
+    assert.deepEqual(await svc.s.claimOrder(link), { ok: false, code: 'ACCOUNT_CHANGED' });
+  }
   // 창: 첫 읽기가 끝나기 전 계정 전환 · 로그아웃
-  const pending = () => { const { doc } = fakeDom(); let release; const v = mountSolioBooks({ doc, api: { snapshot: () => new Promise(r => { release = r; }), createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false }), openLink: async () => ({ ok: true }) } }); return { v, release: x => release(x) }; };
+  const pending = () => { const { doc } = fakeDom(); let release; const v = mountSolioBooks({ doc, api: { snapshot: () => new Promise(r => { release = r; }), claimOrder: async () => ({ ok: false }), openLink: async () => ({ ok: true }) } }); return { v, release: x => release(x) }; };
   const a = pending();
   a.v.open(); a.v.sync(ALICE);
   assert.equal(a.v.isOpen(), true);
@@ -710,52 +609,27 @@ test('A9 · GA6: 주문 답을 기다리는 사이 계정이 바뀌면 이전 �
   assert.equal(d.v.isOpen(), false);
 });
 
-test('GA12: 결제를 기다리는 기존 주문이 있으면 기존 주문 결제 이어하기로 같은 주문의 결제창을 다시 연다', async () => {
-  const svc = service({ respond: () => ({ status: 200, body: { version: 1, mode: 'pg_live', catalog: CATALOG, owned: [], pendingOrders: [
-    { orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-24w', mode: 'pg_live', receiptToken: 'rcpt.abcdefgh' }, { orderId: ORDER2, status: 'RESERVED', productId: 'ai-manual-12w', receiptToken: 'rcpt.zzzzzzzz' }] } }) });
-  const snap = await svc.s.snapshot();
-  assert.equal(snap.pendingOrders[0].receiptToken, 'rcpt.abcdefgh');
-  assert.ok(!('receiptToken' in snap.pendingOrders[1]), '결제 대기가 아닌 주문에는 싣지 않는다');
-  const t = model({ snap });
+test('GA12: 결제창을 다시 여는 길은 없다. 본체도 결제창 종류의 주소를 열지 않는다', async () => {
+  const t = model({ snap: { ...EMPTY, pendingOrders: [{ orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-24w' }] } });
   await t.m.open();
-  const sc = t.m.scene();
-  assert.match(sc.pending, new RegExp(`결제를 기다리는 주문 ${ORDER}`));
-  assert.deepEqual(sc.extra.map(x => [x.id, x.label]), [['resume-checkout', '기존 주문 결제 이어하기'], ['refresh', '결제 완료 확인']]);
-  assert.equal(await t.m.act('resume-checkout'), true);
-  const want = `https://synk.im/ai/book/?orderId=${ORDER}#receipt=rcpt.abcdefgh`;
-  assert.deepEqual(t.sent.links, [['checkout', want]]);
-  assert.equal(booksCheckoutUrl(ORDER, 'rcpt.abcdefgh'), books.checkoutLink(ORDER, 'rcpt.abcdefgh'), '본체와 같은 꼴');
-  assert.equal(booksCheckoutUrl('SYNK-1', 'x'), null);
-  assert.equal(t.m.scene().notice, booksNotice('CHECKOUT_OPENED'));
-  assert.equal(t.sent.orders.length, 0, '새 주문은 나가지 않는다');
-  // 예약 접수만 있으면 이어하기 단추는 없다
-  const r = model({ snap: { ok: true, account: ALICE, catalog: CATALOG, owned: [], pendingOrders: [{ orderId: ORDER2, status: 'RESERVED', productId: 'ai-manual-12w' }] } });
-  await r.m.open();
-  assert.deepEqual(r.m.scene().extra, []);
-  assert.equal(await r.m.act('resume-checkout'), false);
-  // 창: 단추가 그려지고 누르면 결제창을 연다
-  const { doc, fire } = fakeDom();
-  const links = [];
-  const v = mountSolioBooks({ doc, api: { snapshot: async () => snap, createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false }), openLink: async (k, u) => { links.push([k, u]); return { ok: true }; } } });
-  v.open(); await tick();
-  const btn = doc.querySelector('dialog').querySelector('[data-sb="resume-checkout"]');
-  assert.equal(btn.textContent, '기존 주문 결제 이어하기');
-  fire(btn, 'click'); await tick();
-  assert.deepEqual(links, [['checkout', want]]);
-  v.dispose();
+  assert.equal(await t.m.act('resume-checkout'), false);
+  assert.deepEqual(t.sent.links, []);
+  const svc = service();
+  assert.equal((await svc.s.openLink('checkout', `https://synk.im/ai/book/?orderId=${ORDER}`)).code, 'VALUE');
+  assert.deepEqual(svc.opened, []);
 });
 
 test('GA14: 보유 서재에서도 다른 주문번호로 서재 연결을 열어 추가 주문을 잇는다', async () => {
   const { doc, fire } = fakeDom();
   const claims = [];
   const old12 = { ...OWNED, orderId: ORDER2, productId: 'ai-manual-12w', weeks: 12, accessCode: CODE2 };
-  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [old12] }), createOrder: async () => ({ ok: false }),
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [old12] }),
     claimOrder: async input => { claims.push(input); return { ok: true, orderId: ORDER, owned: OWNED }; }, openLink: async () => ({ ok: true }) };
   const v = mountSolioBooks({ doc, api });
   v.open(); await tick();
   const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
   assert.equal(dialog.dataset.view, 'owned');
-  assert.equal($('[data-sb="open-claim"]').textContent, '다른 주문번호나 독자 코드로 서재 연결');
+  assert.equal($('[data-sb="open-claim"]').textContent, '다른 주문번호나 코드로 서재 연결');
   fire($('[data-sb="open-claim"]'), 'click');
   assert.equal(dialog.dataset.view, 'claim');
   fire($('[data-sb-tab="order"]'), 'click');
@@ -765,8 +639,8 @@ test('GA14: 보유 서재에서도 다른 주문번호로 서재 연결을 열�
   assert.deepEqual(claims, [{ orderId: ORDER, accessCode: CODE, account: ALICE }]);
   assert.equal(dialog.dataset.view, 'owned');
   assert.deepEqual(dialog.querySelectorAll('.sb-badge').map(b => b.textContent), ['12주', '24주']);
-  const sc = booksScene({ phase: 'ready', view: 'shelf', snap: { owned: [old12] }, productId: 'ai-manual-12w', method: 'card', email: '', consent: false, notice: '' });
-  assert.deepEqual(sc.claimLink, { id: 'open-claim', label: '다른 주문번호나 독자 코드로 서재 연결' });
+  const sc = booksScene({ phase: 'ready', view: 'shelf', snap: { owned: [old12] }, notice: '' });
+  assert.deepEqual(sc.claimLink, { id: 'open-claim', label: '다른 주문번호나 코드로 서재 연결' });
   v.dispose();
 });
 
@@ -1088,29 +962,29 @@ test('보유 서재 장면: 업데이트를 읽지 못하면 확정 안내와 �
   assert.equal(x.scene().updates.week, null);
 });
 
-test('창: 서재 연결은 「서점 구매 독자 코드」 탭이 먼저 서고, 서점 8곳과 독자 코드로 연결하면 독자 특전이 열린다. 탭을 오가면 주문번호 칸이 그대로다', async () => {
+test('창: 서재 연결은 「서점 구매 코드」 탭이 먼저 서고, 서점 8곳과 코드로 연결하면 독자 특전이 열린다. 탭을 오가면 주문번호 칸이 그대로다', async () => {
   const { doc, fire } = fakeDom();
   const readerClaims = [], claims = [];
   let readerAnswer = { ok: false, code: 'READER_CODE' };
-  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), createOrder: async () => ({ ok: false }),
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }),
     claimOrder: async input => { claims.push(input); return { ok: false, code: 'CODE' }; }, openLink: async () => ({ ok: true }),
     claimReaderCode: async input => { readerClaims.push(input); return readerAnswer; },
     readUpdates: async () => ({ ok: true, source: 'server', weeks: [WEEK_NEW] }) };
   const v = mountSolioBooks({ doc, api, copy: async () => true });
   v.open(); await tick();
   const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
-  assert.equal($('[data-sb="to-claim"]').textContent, '이미 책을 구매하셨나요? 독자 코드 또는 주문번호로 서재 연결');
+  assert.equal($('[data-sb="to-claim"]').textContent, '이미 책을 구매하셨나요? 코드 또는 주문번호로 서재 연결');
   fire($('[data-sb="to-claim"]'), 'click');
   assert.equal(dialog.dataset.view, 'claim');
-  assert.deepEqual(dialog.querySelectorAll('[data-sb-tab]').map(b => [b.dataset.sbTab, b.textContent, b.getAttribute('aria-pressed')]), [['reader', '서점 구매 독자 코드', 'true'], ['order', '홈페이지 주문번호', 'false']]);
+  assert.deepEqual(dialog.querySelectorAll('[data-sb-tab]').map(b => [b.dataset.sbTab, b.textContent, b.getAttribute('aria-pressed')]), [['reader', '서점 구매 코드', 'true'], ['order', '홈페이지 주문번호', 'false']]);
   assert.equal($('[data-sb-lead]').textContent, BOOKS_READER_LEAD);
-  assert.equal($('[data-sb-lead]').textContent, '크몽, 탈잉, 아마존 KDP, 검로드 등 외부 서점에서 책을 구매하셨다면 책 부록 2의 독자 코드만으로 서재와 독자 특전을 바로 연결할 수 있습니다.');
+  assert.equal($('[data-sb-lead]').textContent, '크몽 구매 메시지로 받은 개인 코드를 입력하면 1년 기간이 그대로 적용됩니다. 다른 서점에서 구매해 개인 코드가 없는 분은 책 부록 2의 열람 코드를 넣으시면 됩니다.');
   assert.deepEqual(dialog.querySelectorAll('[data-sb-channel]').map(b => [b.dataset.sbChannel, b.textContent]), [['kmong', '크몽'], ['taling', '탈잉'], ['kdp', '아마존 KDP'], ['gumroad', '검로드 (Gumroad)'],
     ['whop', '웝 (Whop)'], ['mbook', '엠북 (Mbook)'], ['ridi', '리디북스'], ['external', '기타 서점']]);
-  assert.ok(dialog.querySelectorAll('.sb-lab').some(x => x.textContent === '구매한 서점'));
-  assert.ok(dialog.querySelectorAll('.sb-lab').some(x => x.textContent === '독자 코드'));
-  assert.equal($('[data-sb-claim="readerCode"]').getAttribute('placeholder'), '부록 2 독자 코드 12자리');
-  assert.equal($('[data-sb-main]').textContent, '독자 코드로 서재 연결');
+  // 코드 칸이 맨 위다. 앱의 가장 작은 창(960×680)에서 맨 아래 칸은 붙박이 단추에 가려, 크몽에서 산 분이 넣을 자리를 못 본다
+  assert.deepEqual(dialog.querySelectorAll('.sb-lab').map(x => x.textContent), ['열람 코드 또는 개인 코드', '구매한 서점', '도서 판본'], '칸 이름은 손님이 받은 이름이다(웹북 입구와 같다)');
+  assert.equal($('[data-sb-claim="readerCode"]').getAttribute('placeholder'), '영문과 숫자를 합친 12자리 코드');
+  assert.equal($('[data-sb-main]').textContent, '서재에 연결하기');
   // 홈페이지 주문번호 탭으로 갔다가 돌아와도 적은 값은 남는다
   fire($('[data-sb-tab="order"]'), 'click');
   assert.deepEqual(dialog.querySelectorAll('[data-sb-claim]').map(f => f.dataset.sbClaim), ['claimId', 'claimCode']);
@@ -1126,12 +1000,12 @@ test('창: 서재 연결은 「서점 구매 독자 코드」 탭이 먼저 서�
   const code = $('[data-sb-claim="readerCode"]');
   code.value = 'AB12'; fire(code, 'input');
   fire($('[data-sb-main]'), 'click'); await tick();
-  assert.equal($('[data-sb-notice]').textContent, '독자 코드를 확인해 주세요. 책 부록 2에 적힌 코드를 그대로 입력해 주세요.');
+  assert.equal($('[data-sb-notice]').textContent, '입력하신 코드가 맞지 않습니다. 크몽 메시지나 책 부록 2의 영문과 숫자 12자리에 오타가 없는지 다시 확인해 보시기 바랍니다.');
   assert.equal(readerClaims.length, 0, '꼴이 틀리면 보내지 않는다');
   code.value = 'ab12-cd34-ef56'; fire(code, 'input');
   readerAnswer = { ok: false, code: 'READER_USED' };
   fire($('[data-sb-main]'), 'click'); await tick(); await tick();
-  assert.equal($('[data-sb-notice]').textContent, '이미 다른 계정에 연결된 독자 코드입니다. hello@synk.im으로 알려 주세요.');
+  assert.equal($('[data-sb-notice]').textContent, '이미 다른 계정에 연결된 코드입니다. hello@synk.im으로 알려 주세요.');
   readerAnswer = { ok: true, orderId: READER_ID, owned: { ...READER_OWNED, channel: 'kdp', source: 'reader_code' }, perk: PERK };
   fire($('[data-sb-main]'), 'click'); await tick(); await tick();
   assert.deepEqual(readerClaims.at(-1), { accessCode: 'AB12CD34EF56', channel: 'kdp', bookId: 'ai-manual-en-v1', account: ALICE }, '아마존 KDP를 고르면 영어판이 먼저 골라진다');
@@ -1154,7 +1028,7 @@ test('창: 이번 주 업데이트 카드와 주 전환, AI 직원에게 바로 
   const { doc, fire } = fakeDom();
   const runs = [], copies = [], installs = [], folders = [];
   let office = { ok: true, mode: 'office' }, install = { ok: false, code: 'CONFLICT', conflicts: ['CLAUDE.md'] };
-  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [OWNED] }), createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false }),
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [OWNED] }), claimOrder: async () => ({ ok: false }),
     openLink: async () => ({ ok: true }), readUpdates: async () => ({ ok: true, source: 'server', weeks: [WEEK_NEW, WEEK_OLD] }),
     installKit: async input => { installs.push(input); return install; }, openFolder: async (dir, input) => { folders.push([dir, input]); return { ok: true }; } };
   const v = mountSolioBooks({ doc, api, copy: async t => { copies.push(t); return true; }, onRunRecipe: recipe => { runs.push(recipe); return office; } });
@@ -1277,28 +1151,24 @@ test('내장 도서 자산: sync-book-assets --check가 통과하고, 규칙 파
   assert.deepEqual(books.KIT_FILES.map(f => f.name).sort(), KIT_NAMES);
 });
 
-test('카본 A1~A4 회귀: 영수증에서 결제 완료 확인 시 업데이트를 바로 읽고, 비활성 특전은 숨기며, owned 안내 줄은 상단 설치 구역에 놓인다', async () => {
+test('카본 A1~A4 회귀: 예전 주문이 보유로 바뀐 뒤 다시 열면 업데이트를 바로 읽고, 비활성 특전은 숨기며, owned 안내 줄은 상단 설치 구역에 놓인다', async () => {
   const { doc, fire } = fakeDom();
-  let owned = [], perk = null, updatesCalls = 0;
+  let owned = [], perk = null, updatesCalls = 0, pendingOrders = [{ orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-24w', mode: 'pg_live' }];
   const api = {
-    snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned, pendingOrders: [], readerPerk: perk }),
-    createOrder: async () => ({ ok: true, mode: 'pg_live', opened: true, receiptToken: 'rcpt_tok1234', order: { orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w', amount: 39000, supplyPrice: 35455, vat: 3545, paymentMethod: 'card', mode: 'pg_live' } }),
+    snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned, pendingOrders, readerPerk: perk }),
     readUpdates: async () => { updatesCalls += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW] }; },
     openLink: async () => ({ ok: true }),
   };
   const v = mountSolioBooks({ doc, api });
   v.open(); await tick();
   const dialog = doc.querySelector('dialog'), $ = s => dialog.querySelector(s);
-  const email = $('[data-sb-email]'); email.value = 'reader@example.com'; fire(email, 'input');
-  const agree = $('[data-sb-consent]'); agree.checked = true; fire(agree, 'change');
-  fire($('[data-sb-main]'), 'click'); await tick(); await tick();
-  assert.equal(dialog.dataset.view, 'receipt');
-  // 브라우저 결제 완료 후 결제 완료 확인 누르면 보유 서재로 넘어가며 업데이트까지 자동 로드(A1)
-  owned = [OWNED];
+  assert.equal(dialog.dataset.view, 'buy');
+  // 접수된 주문이 결제 확인을 거쳐 보유로 바뀌면, 다시 열 때 보유 서재로 서며 업데이트까지 자동 로드(A1)
+  owned = [OWNED]; pendingOrders = [];
   perk = { kind: 'solio_reader_trial', days: 30, expiresAt: PERK.expiresAt, active: true };
-  fire($('[data-sb="refresh"]'), 'click'); await tick(); await tick(); await tick();
+  v.close(); v.open(); await tick(); await tick(); await tick();
   assert.equal(dialog.dataset.view, 'owned');
-  assert.equal(updatesCalls, 1, '결제 완료 확인 직후 업데이트를 바로 불러온다');
+  assert.equal(updatesCalls, 1, '보유로 바뀐 뒤 다시 열면 업데이트를 바로 불러온다');
   assert.equal($('[data-sb-week]').textContent, '12월 1주차 업데이트');
   assert.ok($('.sb-sticky-notice').querySelector('[data-sb-notice]'), 'owned 화면 안내 줄은 스크롤해도 보이는 sticky 알림 바 안에 놓인다(A4 · F3)');
   assert.ok($('[data-sb-perk]'), '활성 특전 배지가 표시된다');
@@ -1424,20 +1294,18 @@ test('Fable 최종 F1 · F2 · F4 회귀: 독자 코드 탭에 자체결제 비�
   assert.equal(updatesCalls2, 0, '만료된 구 권한이 있어도 새 미사용 자체결제 주문의 환불 보호가 풀리지 않는다(F2)');
   assert.equal(m2.scene().updates.phase, 'confirm');
 
-  // F2 (order 즉시 PAID): 바로 결제 완료된 주문도 updatesActivated: false로 올라가 자동 열람하지 않는다
-  let updatesCalls3 = 0;
+  // F2 (기다리던 주문이 PAID로 바뀜): 방금 결제를 확인한 주문도 updatesActivated: false면 자동 열람하지 않는다
+  let updatesCalls3 = 0, settled = false;
   const m3 = createModel({
     api: {
-      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: [], pendingOrders: [] }),
-      createOrder: async () => ({ ok: true, mode: 'pg_live', opened: false, order: { orderId: ORDER, status: 'PAID', productId: 'ai-manual-12w', amount: 39000, paymentMethod: 'card', accessCode: CODE } }),
+      snapshot: async () => ({ ok: true, account: ALICE, mode: 'pg_live', catalog: CATALOG, owned: settled ? [freshNew] : [], pendingOrders: settled ? [] : [{ orderId: ORDER, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w', mode: 'pg_live' }] }),
       readUpdates: async () => { updatesCalls3 += 1; return { ok: true, source: 'server', weeks: [WEEK_NEW] }; },
     },
   });
   await m3.open(); await tick();
-  m3.setEmail('reader@example.com'); m3.setConsent(true);
-  assert.equal(await m3.order(), true);
-  m3.go('shelf'); await tick();
-  assert.equal(updatesCalls3, 0, '즉시 결제 완료 주문도 명시 클릭 전까지 자동 열람하지 않는다(F2)');
+  settled = true;
+  assert.equal(await m3.refresh(), true); await tick();
+  assert.equal(updatesCalls3, 0, '결제를 방금 확인한 주문도 명시 클릭 전까지 자동 열람하지 않는다(F2)');
   assert.equal(m3.scene().updates.phase, 'confirm');
 
   // F4: 지난 주 레시피 실행 시 past: true가 onRunRecipe로 전달된다
@@ -1592,7 +1460,7 @@ test('영어판 다리(preload): bookId를 주면 그대로 건네고, 주지 �
 test('영어판 서재 연결: 영어 서점은 English Edition, 한국 서점은 한국어판을 고르고, 판본 두 칸을 누르면 바로 바뀌며 표지와 제목도 따라간다', async () => {
   const { doc, fire } = fakeDom();
   const readerClaims = [], updates = [];
-  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), createOrder: async () => ({ ok: false }), claimOrder: async () => ({ ok: false, code: 'CODE' }), openLink: async () => ({ ok: true }),
+  const api = { snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: [] }), claimOrder: async () => ({ ok: false, code: 'CODE' }), openLink: async () => ({ ok: true }),
     claimReaderCode: async input => { readerClaims.push(input); return { ok: true, orderId: EN_READER_ID, owned: { ...EN_READER_OWNED, source: 'reader_code' }, perk: PERK }; },
     readUpdates: async input => { updates.push(input); return { ok: true, source: 'server', account: ALICE, bookId: EN, weeks: [WEEK_NEW_EN, WEEK_OLD_EN] }; } };
   const v = mountSolioBooks({ doc, api, copy: async () => true });
@@ -1777,18 +1645,16 @@ test('카본 A1~A7 보강: refresh 판본 변경 시 업데이트 재조회, 판
   let snapList = [{ ...EN_READER_OWNED, source: 'reader_code' }];
   const updCalls = [];
   const m1 = createModel({ api: {
-    snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: snapList, pendingOrders: [{ orderId: ORDER2, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w', receiptToken: 'rcpt.12345678' }] }),
+    snapshot: async () => ({ ok: true, account: ALICE, catalog: CATALOG, owned: snapList, pendingOrders: [{ orderId: ORDER2, status: 'PENDING_PAYMENT', productId: 'ai-manual-12w' }] }),
     readUpdates: async input => { updCalls.push(input); return { ok: true, source: 'server', account: ALICE, weeks: input.bookId === EN ? [WEEK_NEW_EN] : [WEEK_NEW] }; },
   } });
   await m1.open(); await tick(); await tick();
   assert.equal(m1.scene().bookId, EN);
   assert.equal(m1.scene().updates.phase, 'ready');
   assert.equal(m1.scene().updates.week.key, WEEK_NEW_EN.week);
-  // A3: 보유 서재 화면에서 미결제 pendingOrders가 있더라도 refresh()가 NOT_PAID_YET 경고나 NETWORK 문구를 띄우지 않는다
+  // A3: 보유 서재 화면에서 예전 주문(pendingOrders)이 남아 있어도 refresh()가 안내 줄을 띄우지 않는다
   await m1.refresh(); await tick();
   assert.equal(m1.scene().notice, '');
-  assert.notEqual(booksNotice('NOT_PAID_YET', 'en'), booksNotice('NETWORK', 'en'));
-  assert.notEqual(booksNotice('CHECKOUT_OPENED', 'en'), booksNotice('NETWORK', 'en'));
   // 한국어판 미사용 자체결제 추가 후 refresh → 한국어판으로 전환되며 영어판 업데이트가 남지 않고 확인 단계(confirm)로 선다
   snapList = [{ ...OWNED, source: 'direct', updatesActivated: false, perk: null }, { ...EN_READER_OWNED, source: 'reader_code', perk: PERK }];
   await m1.refresh(); await tick();
@@ -1890,7 +1756,7 @@ test('Fable 영어판 최종 F1 · F2 · F3 회귀: 같은 독자 코드 판본 
   assert.equal(toEn.alert, false);
   const toKo = await run(EN, 'ai-manual-v1');
   assert.equal(toKo.notice, booksNotice('READER_SWITCHED'));
-  assert.equal(toKo.notice, '같은 독자 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨습니다. 남은 기간과 독자 특전은 그대로 유지됩니다.');
+  assert.equal(toKo.notice, '같은 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨습니다. 남은 기간과 독자 특전은 그대로 유지됩니다.');
   assert.equal(toKo.alert, false);
   const same = await run('ai-manual-v1', 'ai-manual-v1');
   assert.equal(same.notice, booksNotice('READER_CLAIMED'), '같은 판본 재연결은 기존 연결 안내를 유지한다');
@@ -1903,7 +1769,7 @@ test('Fable 영어판 최종 F1 · F2 · F3 회귀: 같은 독자 코드 판본 
     assert.equal(plainEn.alert, false);
     const plainKo = await run(EN, 'ai-manual-v1', perk);
     assert.equal(plainKo.notice, booksNotice('READER_SWITCHED_PLAIN'));
-    assert.equal(plainKo.notice, '같은 독자 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨으며 남은 업데이트 기간은 그대로 유지됩니다.');
+    assert.equal(plainKo.notice, '같은 코드는 한 판본에만 연결됩니다. 선택한 판본으로 바꿨으며 남은 업데이트 기간은 그대로 유지됩니다.');
     assert.equal(plainKo.alert, false);
   }
   // A2: 만료 특전은 최초 연결과 같은 판본 재연결 모두 특전 없는 연결 안내를 띄운다

@@ -7,10 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { createCompanyApp } from './server.mjs';
-import { BOOK_KINDS as K, createBookStore, hashReaderCode, normalizeReaderCode } from './book-store.mjs';
+import { BOOK_KINDS as K, createBookStore as openBookStore, hashReaderCode, normalizeReaderCode } from './book-store.mjs';
 import { isBookStorePath } from './book-store-routes.mjs';
 import { MAX_RELEASE_BYTES } from './book-releases.mjs';
 
+// 자체결제 열람 코드 시험은 예전 한국어 구성으로 만든 주문을 쓴다(지금은 팔지 않는 구성이라 여기서만 다시 연다).
+// 여기서 만드는 것은 주문과 코드뿐이다. 열기와 내려받기 요청은 지금 설정 그대로인 회사 서버(app)가 받는다
+const createBookStore = options => openBookStore({ onSale: () => true, ...options });
 const ORIGIN = 'https://company.example.test';
 const ADMIN = '/api/admin/book-orders', CODES = ADMIN + '/reader-codes', RELEASES = ADMIN + '/releases';
 const OPEN = '/api/store/reader/open', DOWNLOAD = '/api/store/reader/download', FILES = '/api/store/reader/files';

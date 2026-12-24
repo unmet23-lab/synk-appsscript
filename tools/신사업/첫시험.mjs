@@ -17,6 +17,9 @@ const hotel = read('../../experiences/path-vr/workday/jobs/hotel-front/job.json'
 // 2026-12-14 보관함의 개정 1.3 자체결제용 PDF 실측. 다른 판에 옮겨 쓰지 않는다.
 const pages = new Map([['개정 1.3판', 84], ['English Edition Rev 1.3', 102], ['Монгол хэвлэл 1.3', 114]]);
 
+// 자사몰이 주문을 받는 이용 기간(주). 한국어판은 크몽에서만 판다(유호님 12-22). 옛 12주와 24주가 상품표에 다시 보이면 멈춘다.
+const terms = { ko: [], en: [12, 24], mn: [12, 24] };
+
 export function markets(books = publicCatalog(), source = ledger) {
   check(source.bookId === 'ai-manual-v1' && source.version === 1, '판매처 원장 확인 필요');
   check(books.length === 3 && new Set(books.map(b => b.lang)).size === 3, '언어판 누락 또는 중복');
@@ -39,7 +42,7 @@ export function markets(books = publicCatalog(), source = ledger) {
     const direct = routes.find(r => !r.external && r.lang === lang);
     check(direct && LOCALE.bookId === bookId && LOCALE.currency === currency &&
       UI.title.split(' | ')[0] === title && UI.description, '자사몰과 원장 불일치 ' + lang);
-    check(plans.length === 2 && [12, 24].every(w => plans.some(p => p.weeks === w)), '기간 확인 필요');
+    check(plans.length === terms[lang].length && terms[lang].every(w => plans.some(p => p.weeks === w)), '기간 확인 필요 ' + lang);
     const options = plans.map(p => {
       const sku = bookId.replace(/-v1$/, '') + '-' + p.weeks + 'w';
       check(p.productId === sku && Number.isSafeInteger(p.price) && p.price > 0, '상품 식별자 또는 가격 확인 필요');

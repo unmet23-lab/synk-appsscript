@@ -40,13 +40,11 @@ function data() {
 test('세 언어 일곱 옵션과 실제 주문 경계를 구분한다',()=>{
   const input=data(),snapshot=structuredClone(input), result=build(input);
   assert.equal(result['@graph'].length,3);
+  // 한국어판은 크몽에서만 판다. 자사몰 상품표에는 구성이 없다
+  assert.deepEqual(input.store.books.map(b=>[b.lang,b.plans.length]),[['ko',0],['en',2],['mn',2]]);
   for(const b of input.store.books)for(const p of b.plans){
     const args={lang:b.lang,currency:b.currency,weeks:p.weeks};
     const hit=route(input,args);
-    if(b.lang==='ko'){
-      assert.equal(hit,null);
-      continue;
-    }
     assert.equal(hit.price,String(p.price));
     assert.equal(hit.status,'preorder');
     assert.equal(hit.sku,p.productId);
@@ -110,7 +108,7 @@ for(const [reason,change] of Object.entries({
   '크몽 외부몰 아님':(d,l)=>{l.channels.find(c=>c.id==='kmong').externalMarket=false;},
   '크몽 채널 중복':(d,l)=>{l.channels.push(structuredClone(l.channels.find(c=>c.id==='kmong')));},
   '크몽 채널 누락':(d,l)=>{l.channels=l.channels.filter(c=>c.id!=='kmong');},
-  '한국어 원장 가격 변경':({store})=>store.books[0].plans[0].price++,
+  '한국어 옛 구성이 상품표에 남음':({store})=>{store.books[0].plans=publicCatalog(()=>true)[0].plans;},
   '한국어 원장 통화 변경':({store})=>store.books[0].currency='USD'
 })){
   test('변경 직후 옛 결과를 돌려주지 않는다 / '+reason,()=>{
@@ -125,6 +123,24 @@ for(const [reason,change] of Object.entries({
     assert.deepEqual(original,before);
   });
 }
+
+test('회사 서버가 옛 한국어 구성을 아직 내보내면 까닭을 밝히고 멈춘다',()=>{
+  const old=data();
+  old.store.books=publicCatalog(()=>true);
+  assert.deepEqual(old.store.books[0].plans.map(p=>p.productId),['ai-manual-12w','ai-manual-24w']);
+  assert.throws(()=>build(old),/한국어 구성이 남아 있음 \(ai-manual-12w, ai-manual-24w\)/);
+  assert.equal(route(old,en12),null);
+});
+
+test('상품표에 한국어판이 없거나 구성 목록이 깨졌으면 옛 구성이 남았다고 하지 않는다',()=>{
+  for(const change of [s=>{s.books=s.books.filter(b=>b.lang!=='ko');},s=>{delete s.books[0].plans;},s=>{s.books[0].plans='없음';},s=>{s.books=null;}]){
+    const broken=data();change(broken.store);
+    assert.throws(()=>build(broken),/상품표에서 한국어판을 읽지 못함/);
+    assert.equal(route(broken,en12),null);
+  }
+  const blank=data();blank.store.books[0].plans=[null];
+  assert.throws(()=>build(blank),/한국어 구성이 남아 있음 \(번호 없는 구성\)/);
+});
 
 test('일치하는 분량만 노출하고 사라진 외부 주소를 자동 제외한다',()=>{
   const next=data();
@@ -255,13 +271,15 @@ test('호텔은 예산과 구매 시기로 본다. 입력이 불완전해도 담
 test('예약, 입금 대기, 결제 확인, 환불과 미조회 외부 매출을 나눈다',async()=>{
   const hits=[],productId='ai-manual-en-24w';
   const rows=['RESERVED','PENDING_PAYMENT','PAID','REFUNDED','NEW'].map(status=>({productId,status,orderId:status}));
+  rows.push({productId:'ai-manual-12w',status:'RESERVED',orderId:'옛 한국어 예약'},{productId:'없는 상품',status:'RESERVED',orderId:'모르는 상품'});
   const r=await readDemand(async()=>({get:async p=>{
     hits.push(p);
     return p.endsWith('inquiries')?{items:[]}:{orders:[...rows,{...rows[2],isTest:true}]};
   }}));
   assert.deepEqual(hits,['/api/website-inquiries','/api/admin/book-orders']);
   assert.deepEqual(r.direct.grouped[productId],{reserved:1,pending:1,paid:1,refunded:1});
-  assert.equal(r.direct.exceptions,1);
+  assert.deepEqual(r.direct.grouped['ai-manual-12w'],{reserved:1,pending:0,paid:0,refunded:0},'새로 팔지 않는 구성도 이미 받은 예약은 센다');
+  assert.equal(r.direct.exceptions,2);
   assert.equal(r.direct.external,null);
 });
 

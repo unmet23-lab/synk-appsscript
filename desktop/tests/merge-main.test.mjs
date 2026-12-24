@@ -66,7 +66,7 @@ test('두 감싸개를 지나지 않는 회원 채널도 같은 열쇠 대조를
   const direct = (channel, work = async () => { wrote.push([channel, b.lifecycle.live().member]); return {ok: true}; }) => b.ctx.handWiredCall(channel, [{}], work);
   b.lifecycle.ack(b.lifecycle.announced());
   b.go(B);
-  for (const channel of ['synk:draft-recovery-save', 'synk:solio-bizplan-save', 'synk:care-notifications-save', 'synk:billing-assistant-save', 'synk:chatgpt-connect', 'synk:open-estimate', 'synk:site-visits-snapshot', 'synk:rsi-health-decide', 'synk:solio-feedback-send', 'synk:solio-books-order']) assert.equal((await direct(channel)).code, 'AUTH_CHANGED', channel);
+  for (const channel of ['synk:draft-recovery-save', 'synk:solio-bizplan-save', 'synk:care-notifications-save', 'synk:billing-assistant-save', 'synk:chatgpt-connect', 'synk:open-estimate', 'synk:site-visits-snapshot', 'synk:rsi-health-decide', 'synk:solio-feedback-send', 'synk:solio-books-claim']) assert.equal((await direct(channel)).code, 'AUTH_CHANGED', channel);
   assert.deepEqual(wrote, []);
   assert.equal((await direct('synk:auth-status')).ok, true, '회원 자료가 아닌 채널은 그대로 지나간다');
   b.lifecycle.ack({generation: 2, member: 'B'});

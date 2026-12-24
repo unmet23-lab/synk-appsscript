@@ -70,7 +70,8 @@ export function summarize(rows) {
 export function orders(data) {
   if(!Array.isArray(data?.orders))throw new Error('주문 자료 없음');
   const states={RESERVED:'reserved',PENDING_PAYMENT:'pending',PAID:'paid',REFUNDED:'refunded'};
-  const grouped=Object.fromEntries(publicCatalog().flatMap(b=>b.plans.map(p=>[p.productId,{reserved:0,pending:0,paid:0,refunded:0}])));
+  // 새로 팔지 않는 한국어 옛 구성도 넣는다. 이미 받은 예약과 결제를 예외로 빼지 않는다.
+  const grouped=Object.fromEntries(publicCatalog(()=>true).flatMap(b=>b.plans.map(p=>[p.productId,{reserved:0,pending:0,paid:0,refunded:0}])));
   const ids=new Set();
   let exceptions=0;
   for (const o of data.orders) {

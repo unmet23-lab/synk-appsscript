@@ -10,6 +10,7 @@ import { createBookReleases, isCalendarDay } from './book-releases.mjs';
 // - 계정은 HMAC(accountKey)로만 찾는다. 계정 번호 원문은 암호화 칸 안에 있다.
 // - PG(포트원 v2 · 토스페이먼츠) 키가 모두 있을 때만 pg_live, 아니면 preorder_ready(예약 접수)다. 공개 응답에는 공개 키만 나간다.
 // - 통화 격리: 포트원 · 토스는 KRW 주문만 연다. USD · MNT 주문은 국내 PG가 켜져 있어도 언제나 예약 접수(preorder_ready)다.
+// - 한국어판은 크몽에서만 판다(유호님 12-22). 예전 두 구성은 retired로 남겨 새 주문과 상품표에서 빼고, 이미 받은 주문과 독자 코드를 읽을 때만 쓴다.
 
 export const BOOK_KINDS = Object.freeze({ orders: 'bookOrders', requests: 'bookOrderRequests', entitlements: 'bookEntitlements', codes: 'bookAccessCodes', readerCodes: 'bookReaderCodes', releases: 'bookReleases' });
 // 외부 판매처(크몽 · 탈잉 · KDP · 검로드 등)에서 책을 산 독자가 부록 2 코드로 서재를 연결할 때 고르는 판매처
@@ -37,8 +38,8 @@ export const BOOK_CATALOG = deepFreeze({
     bookId: 'ai-manual-v1', lang: 'ko', title: '실전 AI & 바이브 코딩 매뉴얼', edition: '개정 1.3판', author: '유호',
     pages: 84, kitCount: 11, webbookUrl: 'https://synk.im/ai/manual/', currency: 'KRW',
     plans: {
-      'ai-manual-12w': { productId: 'ai-manual-12w', name: '12주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 12주간 열람', weeks: 12, price: 39000, supplyPrice: 35455, vat: 3545 },
-      'ai-manual-24w': { productId: 'ai-manual-24w', name: '24주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)', weeks: 24, price: 59000, supplyPrice: 53636, vat: 5364 },
+      'ai-manual-12w': { productId: 'ai-manual-12w', name: '12주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 12주간 열람', weeks: 12, price: 39000, supplyPrice: 35455, vat: 3545, retired: true },
+      'ai-manual-24w': { productId: 'ai-manual-24w', name: '24주 주간 업데이트 포함', subtitle: '매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)', weeks: 24, price: 59000, supplyPrice: 53636, vat: 5364, retired: true },
     },
   },
   'ai-manual-en-v1': {
@@ -79,11 +80,14 @@ export function findPlan(productId) {
   return null;
 }
 
-/* 공개 원장. 클라이언트에 그대로 내보내도 되는 칸만 */
-export function publicCatalog() {
+/* 지금 새 주문을 받는 구성인가 */
+const planOnSale = plan => plan.retired !== true;
+
+/* 공개 원장. 지금 파는 구성만, 클라이언트에 그대로 내보내도 되는 칸만 */
+export function publicCatalog(onSale = planOnSale) {
   return Object.values(BOOK_CATALOG).map(book => ({
     bookId: book.bookId, lang: book.lang, title: book.title, edition: book.edition, author: book.author, pages: book.pages, kitCount: book.kitCount, webbookUrl: book.webbookUrl, currency: book.currency,
-    plans: Object.values(book.plans).map(plan => ({ ...plan })),
+    plans: Object.values(book.plans).filter(plan => onSale(plan)).map(({ retired, ...plan }) => plan),
   }));
 }
 
@@ -494,7 +498,7 @@ export async function lookupPgCancelStatus(order, { fetcher = globalThis.fetch, 
 
 export function createBookStore({ store, env = process.env, pgConfig = resolvePgConfig(env), fetcher = globalThis.fetch, clock = () => new Date().toISOString(), downloadTtlDays = 30,
   confirmTimeoutMs = TOSS_CONFIRM_TIMEOUT_MS, cancelTimeoutMs = 30000, lookupTimeoutMs = 10000, patchnotesPath, readPatchnotes, patchnotesEnPath, readPatchnotesEn,
-  readerCodeBuiltinHashes, warn = console.warn } = {}) {
+  readerCodeBuiltinHashes, onSale = planOnSale, warn = console.warn } = {}) {
   if (!store) throw new Error('store가 필요합니다.');
   const K = BOOK_KINDS;
   const releases = createBookReleases({ store, env, kind: K.releases, fault });
@@ -668,6 +672,8 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
           return { order: publicOrder(existing, { now: stamp, withCode: true }), receiptToken: receiptToken(existing.id), duplicate: true };
         }
       }
+      // 이미 받은 주문의 재시도는 위에서 돌려줬다. 새 주문은 지금 파는 구성만 받는다
+      if (!onSale(value.plan)) throw fault(400, 'INVALID_INPUT', '지금은 팔지 않는 상품이에요.');
       // 통화별 결제 설정. 원화가 아닌 주문은 국내 PG가 켜져 있어도 예약 접수다
       const currency = value.book.currency, route = pgForCurrency(pgConfig, currency);
       const id = newOrderId(stamp), live = route.mode === 'pg_live' && route.provider !== 'none';
@@ -1202,7 +1208,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     const readerPerk = perks.find(perk => perk.active) || perks[0] || null;
     const pendingOrders = rowsBy(K.orders, 'accountKey', owner).filter(order => order.status === ORDER_STATUS.reserved || order.status === ORDER_STATUS.pending)
       .map(order => ({ ...publicOrder(order, { now: stamp }), receiptToken: receiptToken(order.id) }));
-    return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), catalog: publicCatalog(), owned, pendingOrders, readerPerk };
+    return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), catalog: publicCatalog(onSale), owned, pendingOrders, readerPerk };
   }
 
   /* ---- 외부 판매처 독자 코드 ---- */
@@ -1514,7 +1520,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     return { version: 1, bookId: targetBookId, season: data.season || null, weeks: data.weeks, latestWeek: data.weeks[0].week };
   }
 
-  function catalogView() { return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), refundPolicy: { windowDays: REFUND_WINDOW_DAYS, restrictedAfter: ['download', 'code_activate'] }, books: publicCatalog() }; }
+  function catalogView() { return { version: 1, mode: pgConfig.mode, pg: publicPg(pgConfig), globalPg: publicGlobalPg(), refundPolicy: { windowDays: REFUND_WINDOW_DAYS, restrictedAfter: ['download', 'code_activate'] }, books: publicCatalog(onSale) }; }
 
   function adminList({ now, status } = {}) {
     const stamp = at(now);

@@ -12,8 +12,11 @@ import { Store } from './store.mjs';
 import { createCompanyApp } from './server.mjs';
 import { NATIVE_ENTRY_IDENTITY, PORTAL_ENTRY_IDENTITY } from './entry-destinations.mjs';
 import { bookDownloadFile, isBookStorePath } from './book-store-routes.mjs';
-import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog, TOSS_CONFIRM_TIMEOUT_MS } from './book-store.mjs';
+import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore as openBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog, TOSS_CONFIRM_TIMEOUT_MS } from './book-store.mjs';
 
+// 결제, 환불, 서재 시험은 예전 한국어 구성으로 만든 주문을 쓴다. 지금은 팔지 않는 구성이라 이 시험들에서만 다시 팔게 연다. 지금 기본값은 맨 아래 [한국어판 판매 종료] 시험이 본다
+const sellsOldPlans = () => true;
+const createBookStore = options => openBookStore({ onSale: sellsOldPlans, ...options });
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const REQ = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -330,7 +333,7 @@ test('normalizeAccessCode는 소문자 · 붙여 쓴 코드를 받아 같은 모
 });
 
 /* ---- 실제 회사 서버 ---- */
-async function companyServer(t, { env = {}, fetcher } = {}) {
+async function companyServer(t, { env = {}, fetcher, current = false } = {}) {
   const origin = 'https://company.example.test', issuer = NATIVE_ENTRY_IDENTITY.issuer, sessionId = '33333333-3333-4333-8333-333333333333', subject = '44444444-4444-4444-8444-444444444444';
   const config = { issuer, accountApiUrl: issuer + '/functions/v1/synk-account', publishableKey: 'sb_publishable_synthetic_fixture', clientId: 'customer-browser-fixture', redirectUri: origin + '/api/customer/synk-id/callback' };
   const directory = await mkdtemp(join(tmpdir(), 'synk-book-store-http-')), stamp = Date.now();
@@ -344,7 +347,7 @@ async function companyServer(t, { env = {}, fetcher } = {}) {
   };
   const app = createCompanyApp({ dataDir: directory, messengerDataDir: join(directory, 'messenger'), port: 0, host: '127.0.0.1', origin, allowTestHost: true, platformUrl: origin + '/platform/', schedule: false,
     workNotificationsEnabled: false, deviceNotificationsEnabled: false, synkIdentityConfig: null, synkCustomerIdentityConfig: config, synkCustomerIdentityFetch: identityFetch, synkEntryIdentityFetch: identityFetch,
-    messengerIdentityLinks: [], messengerDriveStorage: { active: async () => null, status: async () => ({ provider: 'local' }) }, bookStoreEnv: env, bookStorePgFetcher: fetcher });
+    messengerIdentityLinks: [], messengerDriveStorage: { active: async () => null, status: async () => ({ provider: 'local' }) }, bookStoreEnv: env, bookStorePgFetcher: fetcher, ...(current ? {} : { bookStoreOnSale: sellsOldPlans }) });
   t.after(async () => { await app.stop(); assert.ok(basename(directory).startsWith('synk-book-store-http-')); await rm(directory, { recursive: true, force: true }); });
   const address = await app.start(), base = 'http://127.0.0.1:' + address.port;
   const call = async (method, path, { json, raw, bearer, headers = {} } = {}) => {
@@ -2712,4 +2715,97 @@ test('서재의 대표 특전은 살아 있는 특전 가운데 가장 늦은 �
   store.put(BOOK_KINDS.orders, manual.order.orderId, { ...books.getOrder(manual.order.orderId), refundingAt: days(NOW, 7) });
   same(days(NOW, 7), null);
   assert.equal(books.library(ALICE, { now: days(NOW, 7) }).readerPerk.expiresAt, days(NOW, 36));
+});
+
+/* ---- 12-24 한국어판은 크몽에서만 판다(유호님 12-22). 예전 두 구성은 새로 팔지 않고, 이미 받은 주문만 끝까지 돌본다 ---- */
+const OLD_KO = ['ai-manual-12w', 'ai-manual-24w'];
+const notOnSale = error => error.status === 400 && error.code === 'INVALID_INPUT' && error.message === '지금은 팔지 않는 상품이에요.';
+
+test('[한국어판 판매 종료] 상품표에 한국어 구성이 없고, 영어와 몽골어 구성은 그대로이며, 안쪽 표시(retired)는 나가지 않는다', async t => {
+  const store = await tempStore(t), books = openBookStore({ store, env: PORTONE_ENV });
+  for (const catalog of [publicCatalog(), books.catalogView().books, books.library(ALICE, { now: NOW }).catalog]) {
+    assert.deepEqual(catalog.map(book => [book.bookId, book.plans.map(plan => plan.productId)]), [['ai-manual-v1', []], ['ai-manual-en-v1', ['ai-manual-en-12w', 'ai-manual-en-24w']], ['ai-manual-mn-v1', ['ai-manual-mn-12w', 'ai-manual-mn-24w']]]);
+    assert.equal(catalog[0].title, '실전 AI & 바이브 코딩 매뉴얼');
+    assert.ok(!JSON.stringify(catalog).includes('retired'));
+  }
+  assert.deepEqual(OLD_KO.map(id => BOOK_CATALOG['ai-manual-v1'].plans[id].retired), [true, true]);
+});
+
+test('[한국어판 판매 종료] 새 한국어 주문은 결제 설정과 상관없이 받지 않고 저장소에 아무것도 남기지 않는다', async t => {
+  for (const env of [{}, PORTONE_ENV, TOSS_ENV]) {
+    const store = await tempStore(t), mock = pgMock(), books = openBookStore({ store, env, fetcher: mock.fetcher });
+    for (const productId of OLD_KO) for (const extra of [{}, { requestId: REQ }, { source: 'solio-app' }, { bookId: 'ai-manual-v1' }]) {
+      assert.throws(() => books.createOrder(order({ productId, ...extra }), { now: NOW }), notOnSale);
+      assert.throws(() => books.createOrder(order({ productId, ...extra }), { accountId: ALICE, now: NOW }), notOnSale);
+    }
+    assert.deepEqual([store.count(BOOK_KINDS.orders), store.count(BOOK_KINDS.requests), mock.calls.length], [0, 0, 0]);
+    assert.deepEqual([books.createOrder(enOrder(), { now: NOW }).order.status, books.createOrder(mnOrder(), { now: NOW }).order.status], ['RESERVED', 'RESERVED']);
+  }
+});
+
+test('[한국어판 판매 종료] 예전에 받은 한국어 주문은 재시도, 결제 확인, 서재, 환불까지 그대로 된다', async t => {
+  const store = await tempStore(t), mock = pgMock();
+  const before = createBookStore({ store, env: PORTONE_ENV, fetcher: mock.fetcher }), books = openBookStore({ store, env: PORTONE_ENV, fetcher: mock.fetcher });
+  const made = before.createOrder(order({ requestId: REQ }), { accountId: ALICE, now: NOW }), id = made.order.orderId;
+  // 답을 못 받아 같은 요청 번호로 다시 보낸 주문은 새 주문이 아니다
+  const again = books.createOrder(order({ requestId: REQ }), { accountId: ALICE, now: NOW });
+  assert.deepEqual([again.duplicate, again.order.orderId, again.receiptToken], [true, id, made.receiptToken]);
+  assert.throws(() => books.createOrder(order({ requestId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }), { accountId: ALICE, now: NOW }), notOnSale);
+  assert.throws(() => books.createOrder(order({ requestId: REQ, productId: 'ai-manual-24w' }), { accountId: ALICE, now: NOW }), error => error.status === 409 && error.code === 'REQUEST_CONFLICT');
+  assert.deepEqual(books.library(ALICE, { now: NOW }).pendingOrders.map(row => [row.orderId, row.amount]), [[id, 39000]]);
+  assert.equal(books.readOrder(id, made.receiptToken, { now: NOW }).status, 'PENDING_PAYMENT');
+  const paid = await books.confirmOrder(id, made.receiptToken, { paymentId: id }, { now: NOW });
+  assert.equal(paid.order.status, 'PAID');
+  assert.deepEqual(books.library(ALICE, { now: NOW }).owned.map(row => [row.orderId, row.productId, row.weeks]), [[id, 'ai-manual-12w', 12]]);
+  const refunded = await books.refundOrder(id, { now: days(NOW, 1) });
+  assert.equal(refunded.order.status, 'REFUNDED');
+  assert.equal(store.count(BOOK_KINDS.orders), 1);
+});
+
+test('[한국어판 판매 종료] 결제 연동 없이 받아 둔 한국어 예약도 재시도, 영수증, 서재, 입금 확인, 주문번호 연결이 그대로 된다', async t => {
+  const store = await tempStore(t), before = createBookStore({ store, env: {} }), books = openBookStore({ store, env: {} });
+  for (const [productId, amount, weeks, requestId, accountId] of [['ai-manual-12w', 39000, 12, REQ, ALICE], ['ai-manual-24w', 59000, 24, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', BOB]]) {
+    const input = order({ productId, requestId }), made = before.createOrder(input, { accountId, now: NOW }), id = made.order.orderId;
+    const again = books.createOrder(input, { accountId, now: NOW });
+    assert.deepEqual([made.order.status, again.duplicate, again.order.orderId, again.order.status, again.receiptToken], ['RESERVED', true, id, 'RESERVED', made.receiptToken]);
+    assert.equal(books.readOrder(id, made.receiptToken, { now: NOW }).status, 'RESERVED');
+    assert.deepEqual(books.library(accountId, { now: NOW }).pendingOrders.map(row => [row.orderId, row.status, row.amount]), [[id, 'RESERVED', amount]]);
+    assert.equal(books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: amount, now: days(NOW, 1) }).order.status, 'PAID');
+    assert.deepEqual(books.library(accountId, { now: days(NOW, 1) }).owned.map(row => [row.orderId, row.productId, row.weeks]), [[id, productId, weeks]]);
+  }
+  // 로그인하지 않고 홈페이지에서 예약한 분: 입금 확인 뒤 받은 비밀번호로 서재에 잇는다
+  const guest = before.createOrder(order({ requestId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }), { now: NOW }), guestId = guest.order.orderId;
+  const { accessCode } = books.settleOrderPaid(guestId, { pgProvider: 'manual', paidAmount: 39000, now: days(NOW, 1) });
+  books.claimOrderForAccount(ALICE, { orderId: guestId, accessCode }, days(NOW, 2));
+  assert.deepEqual(books.library(ALICE, { now: days(NOW, 2) }).owned.map(row => row.orderId).includes(guestId), true);
+  assert.equal(store.count(BOOK_KINDS.orders), 3);
+});
+
+test('[한국어판 판매 종료] 예전에 산 분과 크몽 독자 코드로 연 분은 지금 설정에서도 주간 글과 내려받기를 그대로 쓴다', async t => {
+  const store = await tempStore(t), options = { store, env: {}, readPatchnotes: () => PATCHNOTES };
+  const before = createBookStore(options), books = openBookStore(options);
+  // 예전 12주 구성을 산 분: 비밀번호로 서재에 잇고, 주간 글을 읽고, PDF와 작업 폴더를 받는다
+  const made = before.createOrder(order({ paymentMethod: 'transfer' }), { now: NOW }), id = made.order.orderId;
+  const { accessCode } = books.settleOrderPaid(id, { pgProvider: 'manual', paidAmount: 39000, now: NOW });
+  books.claimOrderForAccount(ALICE, { orderId: id, accessCode }, NOW);
+  assert.deepEqual(books.readUpdatesForAccount(ALICE, { now: days(NOW, 1) }).weeks.map(row => row.week), ['2026-12-07', '2026-11-30']);
+  const { downloads } = books.readOrder(id, made.receiptToken, { now: days(NOW, 1) });
+  for (const kind of ['pdf', 'kit']) assert.deepEqual([books.verifyDownloadToken(downloads[kind], { now: days(NOW, 1) }).kind, books.verifyDownloadToken(downloads[kind], { now: days(NOW, 1) }).lang], [kind, 'ko']);
+  assert.throws(() => books.readUpdatesForAccount(ALICE, { now: days(NOW, 85) }), error => error.code === 'UPDATES_EXPIRED');
+  // 크몽에서 1년 구성을 산 분: 개인 코드로 잇고 52주 동안 읽는다
+  const single = books.issueReaderCode({ channel: 'kmong', weeks: 52 }, { now: NOW });
+  assert.equal(books.claimReaderCodeForAccount(BOB, { accessCode: single.accessCode, channel: 'kmong' }, NOW).duplicate, false);
+  assert.deepEqual(books.library(BOB, { now: days(NOW, 1) }).owned.map(row => [row.bookId, row.channel, row.weeks, row.updatesActive]), [['ai-manual-v1', 'kmong', 52, true]]);
+  for (const at of [1, 360]) assert.equal(books.readUpdatesForAccount(BOB, { now: days(NOW, at) }).latestWeek, '2026-12-07');
+});
+
+test('[한국어판 판매 종료] HTTP: 회사 서버는 한국어 구성을 내보내지 않고 새 주문을 400으로 돌려보낸다', async t => {
+  const mock = pgMock(), { call, app, token } = await companyServer(t, { env: PORTONE_ENV, fetcher: mock.fetcher, current: true });
+  const shelf = await call('GET', '/api/store/books'), library = await call('GET', '/api/native/solio/library', { bearer: token(ALICE) });
+  for (const catalog of [shelf.data.books, library.data.catalog]) assert.deepEqual(catalog.map(book => [book.bookId, book.plans.length]), [['ai-manual-v1', 0], ['ai-manual-en-v1', 2], ['ai-manual-mn-v1', 2]]);
+  for (const bearer of [undefined, token(ALICE)]) for (const productId of OLD_KO) {
+    const refused = await call('POST', '/api/store/orders', { json: order({ productId }), bearer });
+    assert.deepEqual([refused.status, refused.data.error.code], [400, 'INVALID_INPUT']);
+  }
+  assert.deepEqual([app.store.count(BOOK_KINDS.orders), mock.calls.length], [0, 0]);
 });

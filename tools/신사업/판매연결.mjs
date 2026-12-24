@@ -138,6 +138,10 @@ export async function observe(fetcher = fetch) {
 
 export function build({store, pages, sellers}, {books=publicCatalog(), ledger=source, plans=PLANS}={}) {
   check(store?.version===1 && store.mode==='preorder_ready', '판매 상태 변경, 예약 안내 중지');
+  // 한국어판은 크몽에서만 판다(유호님 12-22). 회사 서버 상품표에 한국어 구성이 보이면 서버가 옛 판이다.
+  const koPlans = Array.isArray(store.books) ? store.books.find(b=>b?.lang==='ko')?.plans : null;
+  check(Array.isArray(koPlans), '회사 서버 상품표에서 한국어판을 읽지 못함');
+  check(koPlans.length===0, '회사 서버 상품표에 한국어 구성이 남아 있음 ('+koPlans.map(p=>p?.productId||'번호 없는 구성').join(', ')+')');
   const expected = markets(books,ledger);
   for (const item of ledger.channels.filter(c=>c.id in external)) {
     check(item.externalMarket===true && item.lang==='en','외부 판매처 언어 확인');
@@ -162,10 +166,6 @@ export function build({store, pages, sellers}, {books=publicCatalog(), ledger=so
       store.books.find(b=>b.lang===lang).kitCount===11, '판본 또는 표시 확인 필요 ' + lang);
     let offers;
     if (lang==='ko') {
-      check(current.options.length===v.options.length && v.options.every(o => {
-        const live = current.options.find(x=>x.sku===o.sku);
-        return o.currency==='KRW' && live?.price===o.price && live.currency===o.currency && live.weeks===o.weeks;
-      }), '원장 옵션 불일치 ' + lang);
       const used = new Set();
       offers = plans.map(p => {
         const name = yearName(UI, p);

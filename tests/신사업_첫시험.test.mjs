@@ -33,9 +33,9 @@ test('승인 전 판매처에 URL이 남아 있어도 공급하지 않는다', (
 
 test('언어판 누락, 중복 SKU, 통화 혼선, 가격 누락, 잘못 연결한 판매처에서 중지한다', () => {
   const changes = [
-    b => b.pop(), b => { b[0].lang = b[1].lang; }, b => { b[0].plans[0].productId = b[1].plans[0].productId; },
+    b => b.pop(), b => { b[0].lang = b[1].lang; }, b => { b[1].plans[0].productId = b[2].plans[0].productId; },
     b => { b[1].currency = 'KRW'; }, b => { b[1].plans[0].price = null; },
-    b => { b[2].plans[1].weeks = 12; }
+    b => { b[2].plans[1].weeks = 12; }, b => { b[0].plans = publicCatalog(() => true)[0].plans; }
   ];
   for (const change of changes) {
     const books = publicCatalog();
@@ -58,9 +58,11 @@ test('실측과 다른 쪽수는 배포용 항목에서 빼고 차이를 대조�
   assert.ok(items.every(o => !('numberOfPages' in o)));
 });
 
-test('저장 후에도 세 언어와 두 기간이 구분되며 예약을 즉시 판매로 내지 않는다', () => {
+test('저장 후에도 언어와 기간이 구분되며 예약을 즉시 판매로 내지 않고, 크몽에서만 파는 한국어판은 예약 조건에 넣지 않는다', () => {
   const { commerce, catalog: feed } = JSON.parse(JSON.stringify(sample()));
-  assert.equal(new Set(feed['@graph'].map(b => b.sku)).size, 6);
+  assert.deepEqual(commerce.variants.map(v => [v.lang, v.options.length]), [['ko', 0], ['en', 2], ['mn', 2]]);
+  assert.equal(new Set(feed['@graph'].map(b => b.sku)).size, 4);
+  for (const weeks of [12, 24, 52]) assert.equal(lookup(feed, { lang: 'ko', weeks, currency: 'KRW' }), null);
   assert.doesNotMatch(JSON.stringify(feed), /offers|BuyAction|InStock|gumroad|whop\.com/);
   for (const v of commerce.variants) for (const o of v.options) {
     const query = { lang: v.lang, weeks: o.weeks, currency: o.currency };
@@ -71,7 +73,7 @@ test('저장 후에도 세 언어와 두 기간이 구분되며 예약을 즉시
     assert.equal(lookup(feed, { ...query, weeks: 52 }), null);
   }
   feed['@graph'].push(feed['@graph'][0]);
-  const { lang, options: [o] } = commerce.variants[0];
+  const { lang, options: [o] } = commerce.variants.find(v => v.lang === 'en');
   assert.equal(lookup(feed, { lang, weeks: o.weeks, currency: o.currency }), null);
 });
 

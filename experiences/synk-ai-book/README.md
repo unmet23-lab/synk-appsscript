@@ -29,7 +29,7 @@ node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`), 질문에 답하기 시작하는 때(`SALE.answersFrom`, 구매 칸의 안내가 그때 저절로 사라집니다)와 구성과 값(`PLANS`, 여기 한 곳만 고치면 쪽 전체의 값이 바뀝니다), `page.mjs`는 짜임(맨 끝에 `keepWords`가 두 줄로 갈라지면 안 되는 낱말을 저절로 묶으니 글에는 따로 표시하지 않습니다), `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
+| `src/ko/` | 한국어 쪽. `book-ko-words.json`은 글, `text.mjs`는 출시 값(`SALE.release`), 질문에 답하기 시작하는 때(`SALE.answersFrom`, 구매 칸의 안내가 그때 저절로 사라집니다)와 구성과 값(`PLANS`, 여기 한 곳만 고치면 쪽 전체의 값이 바뀝니다. 솔리오 「SYNK 서재」 창의 구성 표 `desktop/renderer/solio-books.mjs`의 `BOOKS_PLANS`도 함께 고치고, 자사몰에서 팔지 않게 된 구성은 회사 서버 `book-store.mjs`에 `retired`로 표시합니다), `page.mjs`는 짜임(맨 끝에 `keepWords`가 두 줄로 갈라지면 안 되는 낱말을 저절로 묶으니 글에는 따로 표시하지 않습니다), `page.css`는 모양, `book-ko.mjs`는 움직임, `peek.json`과 `pages/`는 미리보기 열 쪽입니다. |
 | `src/index.html` | 바탕과 영어, 몽골어 쪽의 틀. 글자는 `{{COPY.…}}` · `{{UI.…}}` 자리만 두고 빌드가 문구 파일로 채웁니다. |
 | `src/copy.mjs` · `copy_en.mjs` · `copy_mn.mjs` | `COPY` = 네온 확정 문구표 그대로(한 글자도 바꾸지 않음, `app.test.js`가 문구표와 1:1로 견줌). `UI` = 문구표에 없는 보조 문구(오류 안내, 단추 이름, 차례, 책 정보). |
 | `src/book.mjs` | 결제 논리. 위쪽은 DOM 없는 순수 함수(시험이 node에서 바로 부름), 맨 아래 `boot()`만 브라우저에서 돕니다. 세 언어가 같이 씁니다. |
@@ -39,7 +39,7 @@ node experiences/synk-ai-book/build-base.mjs && node experiences/synk-ai-book/qa
 ## 서버 계약 (`workspace.synk.im`)
 
 - API 기본 주소 `https://workspace.synk.im`. 페이지가 `window.SYNK_BOOK_API_BASE`를 심으면 그 주소를 씁니다. `?api=` 쿼리는 **localhost · 127.0.0.1에서 연 페이지에서만** 받습니다(공개 주소에서 받으면 남이 만든 링크로 결제 서버를 바꿔치기할 수 있음).
-- 열 때 `GET /api/store/books`로 `mode`(`pg_live` | `preorder_ready`)와 라이브 가격을 맞춥니다. 닿지 않으면 정가(39,000원 / 59,000원)와 `preorder_ready`로 그대로 돕니다.
+- 영어와 몽골어 쪽은 열 때 `GET /api/store/books`로 `mode`(`pg_live` | `preorder_ready`)와 라이브 가격을 맞춥니다. 닿지 않으면 문구 파일의 정가와 `preorder_ready`로 그대로 돕니다. 한국어판은 크몽에서만 팔아 이 상품표에 구성이 없고, 옛 12주와 24주로 새 주문을 보내면 서버가 받지 않습니다.
 - 결제 단추: 이메일 · 동의 · 증빙 번호를 먼저 검사(인라인 오류) → `POST /api/store/orders`에 `{ productId, paymentMethod, email, receiptType, receiptNumber, consentAccepted: true, consentVersion: '2026-12-v1', source: 'web', requestId }`만 보냅니다(금액 칸 없음). 같은 내용으로 다시 누르면 같은 `requestId`를 보내 두 번 주문되지 않습니다.
   - `preorder_ready` → 서버 주문번호로 「주문 예약이 접수되었습니다」(주문번호 · 구성 · 정가 · 안내 메일 · 주문번호 복사).
   - `pg_live` + `portone-v2` → 포트원 SDK(`cdn.portone.io/v2/browser-sdk.js`)를 그때 불러 `PortOne.requestPayment`(금액 · 결제 번호는 서버 응답 값) → `POST /api/store/orders/{id}/confirm { receiptToken, paymentId }` → 영수증 · 내려받기 · 전용 웹북 비밀번호. 모바일 리다이렉트 복귀(`?paymentId=…`)도 받습니다.
