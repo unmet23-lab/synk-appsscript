@@ -82,7 +82,8 @@ function codeContentReason(file, data) {
 
 function run(file, args, options = {}) {
   try {
-    return execFileSync(file, args, { windowsHide: true, timeout: 120000,
+    // 창을 많이 띄운 날에는 멀쩡한 git 명령도 2분을 넘긴다. 하나만 넘겨도 그 저장소 점검이 통째로 실패로 적힌다(12-25).
+    return execFileSync(file, args, { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
       maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
   } catch (_) {
     // Provider stderr may include credentials/URLs. Keep a fixed diagnostic code.
