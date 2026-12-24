@@ -318,6 +318,8 @@ test('네 언어 고객 화면과 초안은 실제 보낸 상품과 원화 금�
     assert.ok(entry.notice.startsWith(c.notice.replace('{amount}',quote.total).replace('{number}',quote.number)));
     assert.equal(entry.guidance,c.guidance);
     assert.ok(c.invalid&&c.reply&&c.agree&&c.waiting&&c.accepted);
+    // 수락 뒤의 제목이 손님의 계좌 정보를 기다린다는 말로 읽히지 않게, 계좌를 알려 주는 쪽을 앞에 적는다(12-25)
+    if(lang!=='ko')assert.match(c.waiting,/^SYNK /);
   }
 });
 

@@ -156,8 +156,9 @@ function readQuote(data) {
 function formatWhen(iso) {
   const date = new Date(iso);
   try {
+    // 크롬에는 몽골어 달 이름이 없어 「M12」로 나온다. 몽골어는 견적을 낸 날짜처럼 숫자로 적는다.
     return new Intl.DateTimeFormat(LOCALES[lang] || 'en-US', {
-      year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+      year: 'numeric', month: lang === 'mn' ? 'numeric' : 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
     }).format(date);
   } catch {
     return date.toString();
