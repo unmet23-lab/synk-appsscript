@@ -15,7 +15,7 @@
 .lv-world .lv-who video{opacity:1;transition:opacity .3s linear}
 .lv-who:has(.out) video{mix-blend-mode:plus-lighter}
 .live.lit .lv-who video{filter:brightness(.925) contrast(1.15)}      /* 영상을 그림보다 밝게 그리는 사파리에서만 붙는다 */
-.lv-world .lv-who video.in{opacity:0;transition:none}
+.lv-world .lv-who video.in{opacity:.01;transition:none}      /* 0이면 브라우저가 그리지 않아 준비되지 않는다 */
 .lv-world .lv-who video.out{opacity:0}
 .lv-card{position:absolute;left:0;top:0;z-index:3;max-width:none;pointer-events:none;filter:drop-shadow(0 10px 9px rgba(60,44,28,.28))}
 /* 다가가면 그 친구와 같은 깊이만 또렷하다. 흐릴 자리는 앱이 쓰는 깊이 그림이 정한다 */

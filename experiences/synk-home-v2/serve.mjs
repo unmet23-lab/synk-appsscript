@@ -118,7 +118,17 @@ export function createServer() {
     if (hit && hit.redirect) { res.writeHead(301, { Location: hit.redirect + url.search, 'Cache-Control': 'no-store' }); return res.end(); }
     if (hit) {
       const type = MIME[path.extname(hit.file).toLowerCase()] || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': type, 'Content-Length': hit.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      const head = { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' };
+      // 실제 사이트처럼 파일의 중간부터도 준다. 이것이 없으면 크롬이 영상의 시각을 옮기지 못하고 늘 0초로 되돌린다
+      const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (r && (r[1] || r[2]) && !(r[1] && r[2] && Number(r[2]) < Number(r[1]))) {
+        const from = r[1] ? Number(r[1]) : Math.max(0, hit.size - Number(r[2])), to = r[1] && r[2] ? Math.min(Number(r[2]), hit.size - 1) : hit.size - 1;
+        if (from > to) { res.writeHead(416, { ...head, 'Content-Range': `bytes */${hit.size}` }); return res.end(); }
+        res.writeHead(206, { ...head, 'Content-Range': `bytes ${from}-${to}/${hit.size}`, 'Content-Length': to - from + 1 });
+        if (req.method === 'HEAD') return res.end();
+        return fs.createReadStream(hit.file, { start: from, end: to }).pipe(res);
+      }
+      res.writeHead(200, { ...head, 'Content-Length': hit.size });
       if (req.method === 'HEAD') return res.end();
       return fs.createReadStream(hit.file).pipe(res);
     }
