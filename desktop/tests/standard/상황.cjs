@@ -296,7 +296,7 @@ const RULES = {
   async '저절로 돌지 않는 기능이 멈춤'() {
     const w = world(), s = checks(home('r7b'), w, {when: [], onlyPress: '오래 걸려 누르실 때만 합니다', start: '점검 시작'}); w.fall = 'ETIMEDOUT'; const f = await s.turn(CK), g = await s.look(CK); w.fall = null; w.finds = {a: 1, b: 'SLOW'}; const h = await s.turn(CK); w.t += 2 * HOUR; await s.tick(); await s.tick('open'); const n = w.looks;
     const w2 = world(), s2 = checks(home('r7c'), w2); w2.finds = {b: 'SLOW'}; const x = await s2.turn(CK); w2.lv = 0; const y = await s2.look(CK), auto = v => /저절로/.test(v.why.say); // 이어서 쉬게 하셨다
-    return [`${f.why?.say} 쉬는 중에도 「${on(y, 'b').why.say}」`, [f, g].every(v => v.why?.key === 'SLOW' && !auto(v) && !v.why.waits && v.next === null) && !auto(on(h, 'b')) && !on(h, 'b').why.waits && n === 2 && auto(on(x, 'b')) && on(x, 'b').why.waits && !auto(on(y, 'b')) && !on(y, 'b').why.waits];
+    return [`${f.why?.say} 쉬는 중에도 「${on(y, 'b').why.say}」`, [f, g, on(h, 'b'), on(y, 'b')].every(v => v.why?.button === '다시 하기' && v.why.does === 'retry') && on(x, 'b').why.button === null && [f, g].every(v => v.why?.key === 'SLOW' && !auto(v) && !v.why.waits && v.next === null) && !auto(on(h, 'b')) && !on(h, 'b').why.waits && n === 2 && auto(on(x, 'b')) && on(x, 'b').why.waits && !auto(on(y, 'b')) && !on(y, 'b').why.waits];
   },
   async '단추는 건의 이름과 자료를 함께 받음'() {
     const w = world(), s = checks(home('r7d'), w, {edits: {name: (d, v) => ({...d, name: v})}, button: {say: (v, env, {key, data}) => `${data.name} ${key} 열기 ${env.version}`, when: (v, env, {key, data}) => key !== data.shut}}); w.finds = {a: 1, b: 1}; await s.edit(CK, 'name', '우리'); const f = await s.turn(CK), x = await s.press(CK, {seen: on(f, 'a').mark}); w.t += MIN;

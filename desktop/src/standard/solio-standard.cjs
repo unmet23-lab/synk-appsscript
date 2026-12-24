@@ -173,7 +173,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
     const state = act?.state === 'done' ? 'done' : act?.state === 'skip' && call ? 'skip' : blind(card, i) ? 'blind' : !seen ? 'stopped' : going.has(k + i.mark) ? 'doing' : act?.state === 'doing' && !card.once ? 'unsure' : call ? 'ready' : 'fine';
     return {key: i.key, mark: i.mark, state, call, needs: call > 0 && !['done', 'skip', 'fine', 'blind'].includes(state), say: sayItem(card, kept, i), value: i.value, at: i.seen ?? null, yours: i.by === 'you',
       note: i.warn ? `${i.by === 'you' ? '고치신' : '준비한'} 뒤에 바탕이 된 내용이 바뀌었습니다. 한 번 더 봐 주세요.` : null,
-      why: i.stop && !['done', 'skip'].includes(state) ? sayOf({key: i.stop, words: {name: i.name ?? card.name, where: i.where ?? outOf(card, 'make') ?? '이 PC'}, tap: !alone(card, lv), until: WHY[i.stop].turn === 'you' || !alone(card, lv) ? null : i.tried + restOf(i.times)}) : null,
+      why: i.stop && !['done', 'skip'].includes(state) ? sayOf({key: i.stop, words: {name: i.name ?? card.name, where: i.where ?? outOf(card, 'make') ?? '이 PC'}, tap: !alone(card, lv), redo: !alone(card, lv), until: WHY[i.stop].turn === 'you' || !alone(card, lv) ? null : i.tried + restOf(i.times)}) : null,
       button: state === 'ready' && card.button && (card.button.when?.(i.value, env, about) ?? true) ? (typeof card.button.say === 'function' ? card.button.say(i.value, env, about) : card.button.say) : null, // 건마다 단추의 말이 다르면 함수로 적는다(「방화벽 열기」, 「업데이트 열기」)
       undo: state === 'skip' || (state === 'done' && (typeof card.undo === 'function' || act.back !== undefined))};
   }
@@ -435,7 +435,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       const key = out.why?.key;
       if (key && out.name && !['SWITCHED', 'SIGN_IN', 'UNSURE', 'CLOSING'].includes(key)) {
         const was = stops.get(k), times = was?.key === key ? was.times + 1 : 1, {again} = WHY[key], self = alone(e.card);
-        const stop = {key, words: out.words, tap: !self, times, n: run.n, rev: run.rev, hand: ['hand', 'edit'].includes(run.ask.cause), until: !self ? null : out.until ?? (again === null ? null : now() + (again === 5 ? restOf(times) : again * MIN))};
+        const stop = {key, words: out.words, tap: !self, redo: !self, times, n: run.n, rev: run.rev, hand: ['hand', 'edit'].includes(run.ask.cause), until: !self ? null : out.until ?? (again === null ? null : now() + (again === 5 ? restOf(times) : again * MIN))};
         stops.set(k, stop); Object.assign(out, {why: sayOf(stop), next: stop.until}); // 지금 드리는 답에도 저절로 다시 할 때를 싣는다
       }
       return out;

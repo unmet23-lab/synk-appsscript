@@ -107,7 +107,7 @@ const STORE = {
     return [`「${f.why?.say}」 말한 대로 1분 뒤 화면에 다시 읽으라고 알림`, f.why?.key === 'LOCKED' && f.why.waits && !early && told && g.ok && g.mine.v === 1];
   },
   async '볼 때마다 디스크에 쓰지 않음'() {
-    const w = world(), u = home('t19'), s = open(u, w, {when: ['every 5m']}); w.finds = {a: 1, b: 0}; await s.turn(ID); const n = () => fs.statSync(fileOf(u, ID), {bigint: true}).mtimeNs, first = n(); let writes = 0, last = first; for (let i = 0; i < 24; i++) { w.t += 5 * MIN; await wait(1); await s.tick(); if (n() !== last) { writes++; last = n(); } } const f = await s.look(ID); w.finds = {a: 0, b: 0}; w.t += 5 * MIN; await s.tick();
+    const w = world(), u = home('t19'), s = open(u, w, {when: ['every 5m']}); w.finds = {a: 1, b: 0}; await s.turn(ID); const n = () => { const f = fs.statSync(fileOf(u, ID), {bigint: true}); return `${f.mtimeNs} ${f.ino} ${bytes(fileOf(u, ID))}`; }, first = n(); let writes = 0, last = first; for (let i = 0; i < 24; i++) { w.t += 5 * MIN; await wait(1); await s.tick(); if (n() !== last) { writes++; last = n(); } } const f = await s.look(ID); w.finds = {a: 0, b: 0}; w.t += 5 * MIN; await s.tick();
     return [`두 시간 동안 스물네 번 보고 ${writes}번만 씀. 본 때는 늘 새것이고, 달라지면 바로 씀`, writes <= 2 && f.at === w.t - 5 * MIN && on(f, 'b').at === f.at && n() !== last];
   },
   async '켜 둔 채 바깥에서 바뀐 파일을 화면에 알림'() {

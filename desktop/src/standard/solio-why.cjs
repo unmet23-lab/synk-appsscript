@@ -107,7 +107,8 @@ function fill(text, words) {
   full.do ??= full.need + ' 적기';
   return text && text.replace(/\{(\w+)(?::(.))?\}/g, (_, k, pair) => (pair ? josa(full[k], pair) : full[k]));
 }
-/* 화면에 나가는 꼴. 문장과 할 일은 늘 여기서만 나온다. waits는 기다리시면 저절로 다시 하는가, door는 풀어 주실 자리가 카드의 자리와 다를 때의 이름이다 */
-const sayOf = ({key, words = {}, tap = false, until = null}) => ({key, turn: WHY[key].turn, say: fill((tap && WHY[key].tap) || WHY[key].say, words), button: fill(WHY[key].button, words), does: WHY[key].does ?? null, door: words.door ?? null, waits: until !== null});
+/* 화면에 나가는 꼴. 문장과 할 일은 늘 여기서만 나온다. waits는 기다리시면 저절로 다시 하는가, door는 풀어 주실 자리가 카드의 자리와 다를 때의 이름이다.
+   tap은 저절로 다시 하지 않는 일이라 「다시 눌러 주세요」라고 하는 것이고, redo는 그 가운데 누르실 단추가 따로 남아 있지 않아 「다시 하기」를 함께 주는 것이다 */
+const sayOf = ({key, words = {}, tap = false, redo = false, until = null}) => ({key, turn: WHY[key].turn, say: fill((tap && WHY[key].tap) || WHY[key].say, words), button: fill(WHY[key].button, words) ?? (redo ? '다시 하기' : null), does: WHY[key].does ?? (redo ? 'retry' : null), door: words.door ?? null, waits: until !== null});
 
 module.exports = {WHY, OLD, CANCEL, why, toWhy, sayOf, josa};

@@ -130,7 +130,7 @@ for (const id of ids) describe('카드 ' + id, {concurrency: 6}, () => {
       const s = stand(id), a = await s.turn(), calls = a.items.filter(i => i.call); if (a.items.length < 2 || !calls.length) return;
       const skip = calls.at(-1), one = a.items.find(i => i !== skip); await s.answer('skip', skip.mark); s.w.t += 7 * MIN; await s.answer('retry', one.mark); await s.std.idle();
       const b = speaks(await s.look(), '한 건만'); assert.equal(b.at, a.at); assert.equal(byKey(b, one.key).at, s.w.t, '다시 본 건');
-      for (const i of b.items.filter(x => x.key !== one.key)) assert.deepEqual([i.value, i.at], [byKey(a, i.key).value, a.at], i.key);
+      for (const i of b.items.filter(x => x.key !== one.key)) { assert.deepEqual(i.value, byKey(a, i.key).value, i.key); assert.ok([a.at, s.w.t].includes(i.at), `${i.key}: 카드가 보는 김에 함께 본 건만 본 때가 새로워진다`); }
       assert.equal(byKey(b, skip.key).state, 'skip'); s.w.t += 7 * DAY - HOUR; assert.equal(byKey(await s.turn(), skip.key).state, 'skip', '그대로인 문제는 다시 부르지 않는다');
       assert.equal((await s.undo(skip.mark)).items.find(i => i.key === skip.key).state, 'ready');
     });
