@@ -141,7 +141,7 @@ export function 다른세션대조(집계,장들,root,ms,확인,날짜표=new Ma
           }
           let 검수=false;
           try {
-            if (검수명.size) 위치들??=검수위치(root,집계.시작,ms);
+            if (검수명.size) 위치들??=검수위치(root,집계.시작,ms).filter(x=>!x.새것); // 새 검수는 아래 본판과같은가가 본다
             for (const 이름 of [...검수명].slice(0,4)) {
               if (본판과같은가(root,이름,v.sha,v.파일) || 검수대조(위치들,이름,v,시작,ms,끝)) { 검수=true; break; }
             }

@@ -691,8 +691,8 @@ function 속도측정(공용, 운영, 일수, 기준ms, { preScanned = null } = 
         묶음맵.set(뿌리이름, (묶음맵.get(뿌리이름) || 0) + 1);
       }
       for (const 줄 of 새장부 ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean) : []) {
-        const x = JSON.parse(줄);
-        if (x.닫힘 && Date.parse(x.때) >= 컷) 묶음맵.set(x.이름, x.회차);
+        let x; try { x = JSON.parse(줄); } catch { continue; } // 쓰다 끊긴 줄 하나 때문에 나머지를 놓치지 않는다
+        if (x?.닫힘 && Date.parse(x.때) >= 컷) 묶음맵.set(x.이름, (묶음맵.get(x.이름) || 0) + x.회차);
       }
       const 반복 = [...묶음맵.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
       검수반복 = {

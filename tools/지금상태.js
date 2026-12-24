@@ -448,10 +448,10 @@ const 넓은물음 = /판단|도움이 되|어떻게 생각|어때|왜 그대로
  * 운영 원칙 · 입구 · 오리진 · 검수 규칙과 도구 · 관문 · 훅 · 올리기 도구가 바뀌면 모든 세션의 일하는 법이 바뀐다.
  */
 // 현장 노트 · 스킬 · 계정 문서는 넣지 않는다 — 도구 하나의 함정을 적은 행도 그 길을 가리켜 11-15 되짚기에서 공통이 43개로 부풀었다
-const 공통길 = /^(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|docs\/AI_운영원칙\.md|docs\/오리진\/.+|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))$/;
+const 공통길 = /^(?:AGENTS\.md|CLAUDE\.md|GEMINI\.md|docs\/AI_운영원칙\.md|docs\/오리진\/.+|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수(?:묶음)?\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))$/;
 const 공통말 = /운영\s*원칙|GPT\s*검수|검수\s*(?:도구|규칙|판정|기본값|모델|정지|중단|생략|면제|제외|없이)|판정표|관문|훅|바로올리기|AGENTS|오리진|PULSE\s*모델만|개발\s*속도|작업\s*원칙|공통\s*규칙|입구\s*문서|모든\s*세션|세션마다/;
 // 링크 · 백틱이 아닌 맨 글로 적은 길(「(tools/지금상태.js)」)과 본문의 전역 규칙 지칭도 본다
-const 공통글 = /(?:^|[^\w/.-])(?:AGENTS\.md|GEMINI\.md|docs\/AI_운영원칙\.md|docs\/오리진\/|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))(?![\w.-])|입구\s*AGENTS|운영\s*원칙에\s*연결|모든\s*세션과\s*예약/;
+const 공통글 = /(?:^|[^\w/.-])(?:AGENTS\.md|GEMINI\.md|docs\/AI_운영원칙\.md|docs\/오리진\/|docs\/_ops\/관문_자동화\.md|tools\/(?:바로올리기\.js|lib\/git-publish-core\.cjs|검수(?:묶음)?\.mjs|지금상태\.js|낡은곳\.js|기록찾기\.js))(?![\w.-])|입구\s*AGENTS|운영\s*원칙에\s*연결|모든\s*세션과\s*예약/;
 const 공통행 = (r) => r.길.some((p) => 공통길.test(p)) || 공통말.test(r.태그 || '') || 공통글.test(r.결정 || '');
 
 /** 결정 행의 짧은 제목 — 태그의 첫 마디(없으면 본문 앞). */

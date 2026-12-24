@@ -164,7 +164,7 @@ function 검수자리(폴더, 대기, 시작, 지금ms, 결과) {
   if (원본) 목록.unshift({ 폴더, 보관: false });
   // 새 검수(tools/검수.mjs)의 기록은 옛 폴더 옆 「깨보기」에 있다.
   const 새자리 = path.join(path.dirname(폴더), 새기록방);
-  if (fs.lstatSync(새자리, { throwIfNoEntry: false })?.isDirectory()) 목록.unshift({ 폴더: 새자리, 보관: false });
+  if (fs.lstatSync(새자리, { throwIfNoEntry: false })?.isDirectory()) 목록.unshift({ 폴더: 새자리, 보관: false, 새것: true });
   return 목록;
 }
 
