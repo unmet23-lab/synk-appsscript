@@ -59,7 +59,9 @@ function parse(ctx,raw,previous,cycleDate){
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
   // 이름을 줄이거나 늘려 부른 상품까지 함께 본다. 바꿔 달라는 글에서 찾은 상품은 짐작으로만 쓴다
   const goods=choose(menu,text,{exact:items}),good=change?null:goods.item,near=good?null:goods.item||goods.maybe;
-  const counted=bare(stripUnitQuestions(text)),asked=countOf(counted,text,(good||near)?.item),{counts}=asked;
+  const counted=bare(stripUnitQuestions(text)),told=countOf(counted,text,(good||near)?.item),{counts}=told;
+  // 품목이 여럿이면 적힌 수가 다른 상품의 이름에 든 수(「명함 200장 500장 얼마예요」)이거나 한 품목의 수일 수 있어 확인을 받는다
+  const asked=goods.many&&told.count?{...told,count:null,maybe:told.count,unclear:true}:told;
   // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
   const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
   const stop=/취\s*소|쥐\s*소|환불|철회|하지\s*마|거절|안\s*할|(?<![가-힣])그만/.test(text);

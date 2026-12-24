@@ -4,7 +4,7 @@
 // 「레터링 케이크 1호(15cm)」를 「레터링 1호」라고 한다. 이름을 낱말로 나누고, 「케이크」와 그 가게의 모든 상품에 붙는 낱말은 있어도 없어도 되는 말로 본다.
 // 나머지 낱말이 이름의 차례대로 이어져 있으면 그 상품이다(item). 떨어져 있거나, 다른 상품의 낱말이 함께 있거나, 한 낱말로 줄여 불렀으면 확인을 받을 짐작이다(maybe).
 // 둘 이상으로 읽히면 고르지 않는다(many). 글에 적힌 이름이 상품보다 긴지(「화이트 초코 1호」)는 이름을 읽는 화면(solio-ask-read.mjs)이 마지막으로 견준다
-const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'')
+const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\d+\s*호(?=점|선)/g,' ')
   .replace(/(?<=\d)\s*(?:킬로(?:그램)?|키로(?:그램)?)/g,'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g,'cm').replace(/(?<=\d)\s*미터/g,'m');
 const flat=s=>plain(s).replace(/\s/g,'');
 const PART=/\d+(?:[.x×*]\d+)*(?:(?:개|구|매|장|병|봉|팩|알|조각)입|호|인분|인용|인|장|구|개월|개|종|부|입|단|분|시간|회|컷|매|병|봉지|봉|팩|판|박스|상자|세트|묶음|조각|송이|다발|벌|켤레|권|잔|캔|통|포기|포|알|마리|줄|cm|mm|ml|kg|g|l|p)?(?![a-z])|\d+[a-z]+|[a-z]+\d*|[가-힣]+/g;
@@ -19,10 +19,10 @@ const ONE=/(?:^|[^가-힣])[대중소]$/,SOLO='(?=$|[^가-힣a-z]|(?:자|짜리|
 const NEXT=/^(?:맛|으?로|은|는|이|가|을|를|도|만|이?요)?\s*(?:$|[^\s가-힣a-z]|하나|둘|셋|넷|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)(?!\s*(?:번|달|주(?![문세시실])|시))|중(?:에|\s)|가운데|주문|예약|부탁|문의|가능|얼마|가격|견적|픽업|포장|있|되|될|돼|주세|주실|할게|할께|할까|할려|하려|바[꾸꿀꿔]|변경|추가)/;
 
 // 상품 둘을 잇는 말과 그 사이의 수: 「딸기랑 초코 1호」, 「초코 1호 하나랑 딸기 하나요」, 「티셔츠 30장이랑 에코백 30개」
-const LINK='(?:이?랑|하고|와|과|이?나|및|그리고|또는|혹은|아니면|,|/)\\s{0,3}',SOME='(?:\\s{0,2}(?:하나|둘|셋|(?:한|두|세|네|\\d{1,4})\\s?[가-힣]{1,3}?)(?:씩|요)?)?',LINKED=new RegExp(LINK+'$');
+const LINK='(?:이?랑|하고|와|과|이?나|및|그리고|또는|혹은|아니면|,|/)\\s{0,3}',ONCE='\\s{0,2}(?:하나|둘|셋|(?:한|두|세|네|\\d{1,4})\\s?[가-힣]{1,3}?)(?:씩|요)?',SOME=`(?:${ONCE})?`,LINKED=new RegExp(LINK+'$');
 const BOTH=/둘\s?다|각각|하나씩|한\s?(?:개|세트)씩|두\s?(?:개|가지|과목|종류)\s?(?:다|모두)/;
 // 가격표에 없는 물건을 이은 말(「젤네일이랑 케어 같이요」, 「마들렌이랑 딸기 1호요」). 「커트하고 싶어요」나 「친구랑 커트」는 아니다
-const MORE='(?:이?랑|하고|와|과|및)\\s{1,3}(?!싶|있|계[시신]|나서|나면|왔|갔|와서|가서|같은|똑같|관련|상관)(?:[가-힣]{2,}|[떡빵꽃책옷술김컵잼초](?![가-힣]))',FORE='([가-힣]{2,10}?)'+SOME+'(?:이?랑|와|과|및)\\s{1,3}';
+const MORE='(?:이?랑|하고|와|과|및)\\s{1,3}(?!싶|있|계[시신]|나서|나면|왔|갔|와서|가서|같은|똑같|관련|상관)(?:[가-힣]{2,}|[떡빵꽃책옷술김컵잼초](?![가-힣]))',FORE='((?<![가-힣])[떡빵꽃책옷술김컵잼초]|[가-힣]{2,10}?)'+SOME+'(?:이?랑|와|과|및)\\s{1,3}';
 const WHO=/(?:친구|가족|엄마|아빠|부모님|어머니|아버지|아이|아기|애기|동생|언니|누나|오빠|남편|아내|와이프|신랑|신부|할머니|할아버지|이모|고모|삼촌|조카|동료|지인|직원|선생님|남친|여친|아들|사람|우리)들?$/;
 // 「100장짜리 두 세트(총 200장)」의 200장은 합친 수다
 const TOTAL=/(?:총|합|합계|합쳐서?|합이|모두|전부|전체|해서|도합)[은는]?\s{0,2}$/;
@@ -73,7 +73,10 @@ function choose(rows,said,{exact=[]}={}){
     const [row]=found,mySpots=kept.filter(s=>s.g.row===row),own=(mySpots.find(s=>!s.g.short)||mySpots[0]).g,mine=goods.find(g=>g.row===row&&!g.short)?.parts||[],as=mySpots.some(s=>s.as);
     // 다른 상품의 이름이나 크기를 이어 말했으면 둘을 시킨 것이다. 뒤에 이은 것은 수나 주문하는 말이 붙었을 때만 본다(「딸기 1호랑 초코 소스 추가요」는 하나다)
     const kin=key=>[...new Set(goods.flatMap(g=>g[key]))].filter(w=>!mine.includes(w)&&seen(w)),words=kin('name'),me=`(?:${[...goods.filter(g=>g.row===row).flatMap(phrases),letters(row)].join('|')})`,pad=`(?:\\s|맛|${any}){0,4}`;
-    if([...words,...kin('sizes')].some(w=>new RegExp(regex(w)+pad+SOME+pad+LINK+me).test(text)||all(me+SOME+pad+LINK+regex(w)).slice(0,10).some(m=>next(m.index+m[0].length)))||(words.some(w=>w.length>1)&&BOTH.test(text)))return {item:null,maybe:null,many:true};
+    const kinds=kin('sizes').filter(w=>/\D/.test(w)),after=source=>new RegExp(me+source).test(text);
+    if([...words,...kin('sizes')].some(w=>new RegExp(regex(w)+pad+SOME+pad+LINK+me).test(text)||all(me+SOME+pad+LINK+regex(w)).slice(0,10).some(m=>next(m.index+m[0].length)))||(words.some(w=>w.length>1)&&BOTH.test(text))||
+      // 잇는 말 없이 수를 붙여 이어 말하거나(「1호 하나 2호 하나요」) 크기 둘을 나란히 적은(「1호 2호 얼마예요」) 글도 둘이다
+      [...words,...kinds].some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
     const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&!mine.includes(w)&&seen(w)&&all(regex(w),m=>!summed(m.index)).length>0))||new RegExp(me+SOME+pad+MORE).test(text)||all(FORE+me).some(m=>!WHO.test(m[1])),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
     const sure=!not.size&&!others&&!rival&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
