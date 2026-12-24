@@ -403,7 +403,8 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
           쓰기({ type: 'control_request', request_id: usageId, request: { subtype: 'get_usage', skip_behaviors: true } });
           return;
         }
-        const 걸림 = 기본오푸스.사용량점검(m, { 소진포함: 옵션.소진포함 });
+        const 걸림 = 기본오푸스.사용량점검(m, { 소진포함: 옵션.소진포함, 꺼짐확인: 기본오푸스.꺼짐읽기(계정) });
+        기본오푸스.꺼짐적기(계정, m);
         if (걸림) { 막기(걸림.종류, 걸림.사유); return; }
         기다림 = '재인증'; clearTimeout(시계); // 재인증은 제 시간 제한(인증대기ms)을 따로 둔다
         // 지시문 직전에 같은 환경 · 같은 폴더로 auth status를 한 번 더 본다(앞 계정이 오래 일한 사이 다시 로그인된 폴더를 막는다).

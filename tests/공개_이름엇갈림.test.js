@@ -225,7 +225,7 @@ test('import 이름 엇갈림: 세 짝을 세고 ③은 걸림(--허용이면 �
   const 글줄 = 속.올리기글(r, argv);
   assert.match(글줄, /import 이름\(캐시 10분\) — ① 2짝 · ② 1짝 · ③ 0짝/);
   assert.match(글줄, /--만 world\/old-panel\.mjs --만 world\/report\.mjs --만 world\/world-account\.bundle\.mjs\n/);
-  assert.match(글줄, /한 번에 올리려면\(위 import ①·② 영향과 최종 후보 검수를 확인한 뒤/);
+  assert.match(글줄, /한 번에 올리려면\(위 import ①·② 영향을 확인한 뒤/);
   // 1단계 명령은 미리 보기다 — 받은 명령의 --실행·--계획·메시지는 빼고, 미리 보기가 아닌 결과에는 나눔을 안 보인다
   const 실행글 = 속.올리기글(r, [...argv, '-m', '한 번에', '--실행', '--계획', '0123456789ab', '--json']);
   const 단계줄 = 실행글.split('\n').find((l) => l.includes('--만 world/old-panel.mjs'));
@@ -278,6 +278,6 @@ test('import 이름 엇갈림 0: 10-20 화면 언어 1판처럼 새 모듈을 �
   assert.deepEqual([r.엇갈림.셈, r.엇갈림.짝, r.엇갈림.나눔, r.엇갈림.모듈.바뀐], [{ '①': 0, '②': 0, '③': 0 }, [], null, 7]);
   const 글줄 = 속.올리기글(r, ['올리기']);
   assert.match(글줄, /import 이름\(캐시 10분\) — ① 0짝 · ② 0짝 · ③ 0짝 · 바뀐 모듈 7개/);
-  assert.match(글줄, /\n검사와 최종 후보 검수를 마친 뒤 올리기:/);
+  assert.match(글줄, /\n올리기:\n/);
   assert.doesNotMatch(글줄, /나눠 올린다/);
 });
