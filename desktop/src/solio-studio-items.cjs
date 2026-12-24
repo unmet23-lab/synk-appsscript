@@ -7,7 +7,9 @@
 const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\d+\s*호(?=점|선)/g,' ')
   .replace(/(?<=\d)\s*(?:킬로(?:그램)?|키로(?:그램)?)/g,'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g,'cm').replace(/(?<=\d)\s*미터/g,'m');
 const flat=s=>plain(s).replace(/\s/g,'');
-const PART=/\d+(?:[.x×*]\d+)*(?:(?:개|구|매|장|병|봉|팩|알|조각)입|호|인분|인용|인|장|구|개월|개|종|부|입|단|분|시간|회|컷|매|병|봉지|봉|팩|판|박스|상자|세트|묶음|조각|송이|다발|벌|켤레|권|잔|캔|통|포기|포|알|마리|줄|cm|mm|ml|kg|g|l|p)?(?![a-z])|\d+[a-z]+|[a-z]+\d*|[가-힣]+/g;
+// 세는 말로도 쓰는 단위. 「쿠키 세트 10개 주세요」의 10개는 수라서, 고른 상품의 크기와 단위가 같을 때만(「명함 200장 500장」) 다른 상품의 크기로 본다
+const COUNTER='인분|장|개(?!월)|부|컷|매|병|봉지|봉|팩|판|박스|상자|세트|묶음|조각|송이|다발|벌|켤레|권|잔|캔|통|포기|알|마리',COUNTED=new RegExp(`^(\\d*)(${COUNTER})$`),unitOf=w=>COUNTED.exec(w)?.[1]&&COUNTED.exec(w)[2];
+const PART=new RegExp(`\\d+(?:[.x×*]\\d+)*(?:(?:개|구|매|장|병|봉|팩|알|조각)입|호|${COUNTER}|인용|인|구|개월|종|입|단|분|시간|회|포|줄|cm|mm|ml|kg|g|l|p)?(?![a-z])|\\d+[a-z]+|[a-z]+\\d*|[가-힣]+`,'g');
 // 단위 낱말 하나로 된 이름은 적힌 그대로일 때만 본다
 const UNIT=/^(?:개|건|판|세트|장|명)$/;
 const SIZE=/^(?:\d.*|특대|[대중소]형?|x?[sml])$/;
@@ -20,10 +22,11 @@ const NEXT=/^(?:맛|으?로|은|는|이|가|을|를|도|만|이?요)?\s*(?:$|[^\
 
 // 상품 둘을 잇는 말과 그 사이의 수: 「딸기랑 초코 1호」, 「초코 1호 하나랑 딸기 하나요」, 「티셔츠 30장이랑 에코백 30개」
 const LINK='(?:이?랑|하고|와|과|이?나|및|그리고|또는|혹은|아니면|,|/)\\s{0,3}',ONCE='\\s{0,2}(?:하나|둘|셋|(?:한|두|세|네|\\d{1,4})\\s?[가-힣]{1,3}?)(?:씩|요)?',SOME=`(?:${ONCE})?`,LINKED=new RegExp(LINK+'$');
+// 같은 상품의 두 크기를 함께 시키거나(「1호 하나 주시고 2호도 하나」, 「1호: 1개, 2호: 2개」) 값을 함께 물은 말(「1호는 얼마고 2호는 얼마예요」)
+const AMID='(?:[\\s:(),./x×?]|도|은|는|으?로|이?요|주시고|주고|더){0,6}',TWIN=w=>[`(?:하나|둘|셋|(?:한|두|세|네|\\d{1,4})\\s?(?!인분)(?:${COUNTER}|건|줄|접시|그릇)|(?<=[x×]\\s?)\\d{1,3})(?:씩|요)?`,'(?:얼마|가격)[가-힣]{0,3}'].map((x,i)=>AMID+x+AMID+w+AMID+(i?`(?:${x}|요)`:x)).join('|');
 const BOTH=/둘\s?다|각각|하나씩|한\s?(?:개|세트)씩|두\s?(?:개|가지|과목|종류)\s?(?:다|모두)/;
 // 가격표에 없는 물건을 이은 말(「젤네일이랑 케어 같이요」, 「마들렌이랑 딸기 1호요」). 「커트하고 싶어요」나 「친구랑 커트」는 아니다
-const MORE='(?:이?랑|하고|와|과|및)\\s{1,3}(?!싶|있|계[시신]|나서|나면|왔|갔|와서|가서|같은|똑같|관련|상관)(?:[가-힣]{2,}|[떡빵꽃책옷술김컵잼초](?![가-힣]))',FORE='((?<![가-힣])[떡빵꽃책옷술김컵잼초]|[가-힣]{2,10}?)'+SOME+'(?:이?랑|와|과|및)\\s{1,3}';
-const WHO=/(?:친구|가족|엄마|아빠|부모님|어머니|아버지|아이|아기|애기|동생|언니|누나|오빠|남편|아내|와이프|신랑|신부|할머니|할아버지|이모|고모|삼촌|조카|동료|지인|직원|선생님|남친|여친|아들|사람|우리)들?$/;
+const MORE='(?:이?랑|하고|와|과|및)\\s{1,3}(?!싶|있|계[시신]|나서|나면|왔|갔|와서|가서|같은|똑같|관련|상관)(?:[가-힣]{2,}|[떡빵꽃책옷술김컵잼초](?![가-힣]))';
 // 「100장짜리 두 세트(총 200장)」의 200장은 합친 수다
 const TOTAL=/(?:총|합|합계|합쳐서?|합이|모두|전부|전체|해서|도합)[은는]?\s{0,2}$/;
 
@@ -72,13 +75,16 @@ function choose(rows,said,{exact=[]}={}){
   if(found.length){
     const [row]=found,mySpots=kept.filter(s=>s.g.row===row),own=(mySpots.find(s=>!s.g.short)||mySpots[0]).g,mine=goods.find(g=>g.row===row&&!g.short)?.parts||[],as=mySpots.some(s=>s.as);
     // 다른 상품의 이름이나 크기를 이어 말했으면 둘을 시킨 것이다. 뒤에 이은 것은 수나 주문하는 말이 붙었을 때만 본다(「딸기 1호랑 초코 소스 추가요」는 하나다)
-    const kin=key=>[...new Set(goods.flatMap(g=>g[key]))].filter(w=>!mine.includes(w)&&seen(w)),words=kin('name'),me=`(?:${[...goods.filter(g=>g.row===row).flatMap(phrases),letters(row)].join('|')})`,pad=`(?:\\s|맛|${any}){0,4}`;
-    const kinds=kin('sizes').filter(w=>/\D/.test(w)),after=source=>new RegExp(me+source).test(text);
-    if([...words,...kin('sizes')].some(w=>new RegExp(regex(w)+pad+SOME+pad+LINK+me).test(text)||all(me+SOME+pad+LINK+regex(w)).slice(0,10).some(m=>next(m.index+m[0].length)))||(words.some(w=>w.length>1)&&BOTH.test(text))||
+    const told=w=>!unitOf(w)||mine.some(m=>unitOf(m)===unitOf(w)),heard=w=>!mine.includes(w)&&seen(w)&&told(w)&&all(regex(w),m=>!summed(m.index)&&!(COUNTED.test(w)&&/[\d한두세네]\s?$/.test(text.slice(Math.max(0,m.index-2),m.index)))).length>0;
+    const kin=key=>[...new Set(goods.flatMap(g=>g[key]))].filter(heard),words=kin('name'),me=`(?:${[...goods.filter(g=>g.row===row).flatMap(phrases),letters(row)].join('|')})`,pad=`(?:\\s|맛|${any}){0,4}`;
+    // 같은 상품의 다른 크기: 가격표에 적힌 것과, 가격표에 없어도 같은 단위로 말한 것. 「마카롱 10개 2개요」의 2개는 수다
+    const kinds=[...new Set([...goods.filter(g=>g.row!==row&&g.name.every(w=>mine.includes(w))).flatMap(g=>g.sizes).filter(w=>/\D/.test(w)),...mine.filter(seen).flatMap(w=>{const u=/^\d[\d.]*(\D+)$/.exec(w)?.[1];return u?all(`(?<!\\d|\\d[.,:/])\\d{${unitOf(w)?2:1},5}\\s*${u}(?![가-힣a-z]?씩)`).map(m=>m[0].replace(/\s/g,'')):[];})])].filter(heard),after=source=>new RegExp(me+`(?:${source})`).test(text);
+    const named=[...words,...kin('sizes')],linked=w=>all(me+SOME+pad+LINK+regex(w)).slice(0,10).some(m=>next(m.index+m[0].length));
+    if(named.some(w=>new RegExp(regex(w)+pad+SOME+pad+LINK+me).test(text)||linked(w))||kinds.some(linked)||(words.some(w=>w.length>1)&&BOTH.test(text))||
       // 잇는 말 없이 수를 붙여 이어 말하거나(「1호 하나 2호 하나요」) 크기 둘을 나란히 적은(「1호 2호 얼마예요」) 글도 둘이다
-      [...words,...kinds].some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w))))return {item:null,maybe:null,many:true};
+      words.some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w)+'|'+TWIN(regex(w)))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
-    const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&!mine.includes(w)&&seen(w)&&all(regex(w),m=>!summed(m.index)).length>0))||new RegExp(me+SOME+pad+MORE).test(text)||all(FORE+me).some(m=>!WHO.test(m[1])),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
+    const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
     const sure=!not.size&&!others&&!rival&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
     return {item:sure?row:null,maybe:sure?null:row,many:false};
   }
