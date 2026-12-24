@@ -1117,6 +1117,104 @@ test('24시간 미응답 고객 문의는 맨 앞으로 강제 승격하고, 건
   }
 });
 
+test('새 AI 상담은 한국어 요약으로 영업 칸에 싣고, 한 통이 나간 뒤에만 실은 상담으로 적어 다음 날 되풀이하지 않는다(12-24)', async () => {
+  const 환경 = 임시장환경('2026-12-25T00:00:00.000Z');
+  const 시각 = (글) => Date.parse(`${글}:00.000Z`);
+  const 상담 = (id, 더 = {}) => ({ id, at: 시각('2026-12-24T03:00'), level: 'plain', channel: '홈페이지 채팅', language: '영어', durationSec: 39, summary: '값을 물었습니다.', toolErrors: 0, ...더 });
+  try {
+    const sent = [];
+    let 목록 = [상담('c1', { language: '몽골어', summary: '이름 술드를 한글로 쓰는 법을 물었습니다.' }), 상담('c2', { level: 'notable', summary: '견적을 부탁했습니다.' }), 상담('c0', { level: 'reply', told: true })];
+    const 공통 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, consultRead: async () => ({ 상담들: 목록, 못읽은날: 0 }) };
+    const 실은파일 = path.join(환경.점검방, 'ai-consult-shown.json');
+
+    const 마른 = await 아침점검.실행({ ...공통, dryRun: true });
+    assert.match(마른.text, /오늘 볼 영업 기회\n- 새 AI 상담 2건\n  연락처 없이 간 손님: 영어, 견적을 부탁했습니다\.\n  AI가 답한 상담: 몽골어, 이름 술드를 한글로 쓰는 법을 물었습니다\.\n  앞서 바로 알려 드린 상담 1건은 뺐어요\.\n  모두 보기 https:\/\/elevenlabs\.io\/app\/agents\/history/);
+    assert.ok(!fs.existsSync(실은파일), '마른실행은 기록하지 않는다');
+
+    // 못 나간 날은 적지 않아 다음 날 다시 실린다
+    const 실패 = await 아침점검.실행({ ...공통, sender: async () => ({ ok: false, error: 'x' }) });
+    assert.equal(실패.status, 'failed');
+    assert.ok(!fs.existsSync(실은파일));
+
+    // 상담만 있는 날에도 소리 없이 한 통
+    const 다음날 = { now: new Date('2026-12-26T00:00:00.000Z') };
+    const 보냄 = await 아침점검.실행({ ...공통, ...다음날 });
+    assert.equal(보냄.status, 'sent');
+    assert.ok(보냄.shownIds.includes('ai-consult'));
+    assert.deepEqual([sent.length, sent[0].opts.silent], [1, true]);
+    const 실은 = () => Object.keys(JSON.parse(fs.readFileSync(실은파일, 'utf8')).ids).sort();
+    assert.deepEqual(실은(), ['c0', 'c1', 'c2']);
+
+    // 새 상담만 실리고, 새 상담이 없으면 조용하다
+    목록 = [...목록, 상담('c3', { at: 시각('2026-12-26T03:00'), summary: '카드 결제가 되는지 물었습니다.' })];
+    const 셋째날 = await 아침점검.실행({ ...공통, now: new Date('2026-12-27T00:00:00.000Z'), dryRun: true });
+    assert.match(셋째날.text, /새 AI 상담 1건\n  AI가 답한 상담: 영어, 카드 결제가 되는지 물었습니다\./);
+    목록 = 목록.slice(0, 3);
+    const 없음 = await 아침점검.실행({ ...공통, now: new Date('2026-12-27T00:00:00.000Z'), dryRun: true });
+    assert.ok(!없음.attentionIds.includes('ai-consult'));
+
+    // 읽지 못한 날은 까닭 한 줄만 남기고 점검은 끝까지 간다. 주입이 없거나 끄면 보지 않는다
+    const 못읽음 = await 아침점검.실행({ ...공통, dryRun: true, consultRead: async () => { throw new Error('상담 저장소 응답 503'); } });
+    assert.ok(못읽음.attentionIds.includes('ai-consult-unreadable') && !못읽음.attentionIds.includes('ai-consult'));
+    assert.match(못읽음.text, /AI 상담 기록을 읽지 못했어요\n  상담 저장소 응답 503\. 다시 읽히는 날 못 실은 상담까지/);
+    // 앞날 것은 읽혔는데 새로 온 하루치만 열리지 않아도 조용히 넘어가지 않는다
+    const 하루못읽음 = await 아침점검.실행({ ...공통, dryRun: true, consultRead: async () => ({ 상담들: 목록, 못읽은날: 1 }) });
+    assert.ok(하루못읽음.attentionIds.includes('ai-consult-unreadable') && !하루못읽음.attentionIds.includes('ai-consult'));
+    assert.match(하루못읽음.text, /하루 목록 1개가 열리지 않음/);
+
+    // 상담이 몰린 날은 나머지를 건수로 접고, 다음 날로 미루지 않는다
+    목록 = Array.from({ length: 20 }, (_, i) => 상담(`d${String(i).padStart(2, '0')}`, { at: 시각('2026-12-27T03:00') + i, summary: '작은 카페에 맞는 광고와 결제 방법을 물었습니다. '.repeat(4) }));
+    const 첫날 = await 아침점검.실행({ ...공통, now: new Date('2026-12-28T00:00:00.000Z') });
+    const 첫날실린 = (첫날.text.match(/AI가 답한 상담: /g) || []).length;
+    assert.ok(첫날실린 > 0 && 첫날실린 < 20 && 첫날.text.includes(`그 밖에 AI가 답한 상담 ${20 - 첫날실린}건이 더 있어요.`), 첫날.text);
+    assert.deepEqual(실은(), ['c0', 'c1', 'c2', ...목록.map((x) => x.id)]);
+    const 이튿날 = await 아침점검.실행({ ...공통, now: new Date('2026-12-29T00:00:00.000Z'), dryRun: true });
+    assert.ok(!이튿날.attentionIds.includes('ai-consult'));
+
+    // 바로 알려 드린 상담뿐인 날은 싣지 않고 번호만 적어 둔다(마른실행은 적지 않는다). 그래야 다음 한 통이 며칠 치를 세지 않는다
+    const 앞목록 = 목록;
+    목록 = [...목록, 상담('t1', { level: 'reply', told: true }), 상담('t2', { level: 'reply', told: true })];
+    for (const dryRun of [true, false]) {
+      const 조용한날 = await 아침점검.실행({ ...공통, now: new Date('2026-12-29T00:00:00.000Z'), dryRun });
+      assert.ok(!조용한날.attentionIds.some((id) => id.startsWith('ai-consult')));
+      assert.equal(실은().includes('t1') && 실은().includes('t2'), !dryRun);
+    }
+    목록 = [...목록, 상담('t3', { told: true }), 상담('n1')];
+    const 그다음 = await 아침점검.실행({ ...공통, now: new Date('2026-12-30T00:00:00.000Z'), dryRun: true });
+    assert.match(그다음.text, /새 AI 상담 1건\n  AI가 답한 상담: 영어, 값을 물었습니다\.\n  앞서 바로 알려 드린 상담 1건은 뺐어요\./);
+    목록 = 앞목록;
+
+    // 실은 기록을 열지 못하면 앞서 실은 것까지 되풀이하지 않고, 읽지 못했다고만 알린다
+    fs.renameSync(실은파일, `${실은파일}.keep`); fs.mkdirSync(실은파일);
+    const 잠김 = await 아침점검.실행({ ...공통, dryRun: true });
+    assert.ok(잠김.attentionIds.includes('ai-consult-unreadable') && !잠김.attentionIds.includes('ai-consult'));
+    fs.rmdirSync(실은파일); fs.renameSync(`${실은파일}.keep`, 실은파일);
+    // 깨진 기록도 비어 있는 것으로 보지 않는다. 어느 파일인지 알리고, 한 통이 나가도 그 파일을 덮어쓰지 않는다
+    fs.writeFileSync(실은파일, '{깨짐');
+    const 깨진날 = await 아침점검.실행({ ...공통, now: new Date('2026-12-31T00:00:00.000Z') });
+    assert.ok(깨진날.status === 'sent' && 깨진날.shownIds.includes('ai-consult-unreadable') && !깨진날.shownIds.includes('ai-consult'));
+    assert.match(깨진날.text, /파일이 깨짐\(지우면 다시 실림: .*ai-consult-shown\.json\)/);
+    assert.equal(fs.readFileSync(실은파일, 'utf8'), '{깨짐');
+    for (const 옵션 of [{ consultRead: undefined }, { skipConsultCheck: true }]) {
+      const 조용 = await 아침점검.실행({ ...공통, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.some((id) => id.startsWith('ai-consult')));
+    }
+  } finally { 환경.지우기(); }
+});
+
+test('한 통이 길어지는 날에는 AI 상담 글만 짧은 것으로 바꿔 한도 안에 싣는다(12-24)', () => {
+  const 상담 = { id: 'ai-consult', needs_attention: true, title: '새 AI 상담 9건', detail: `짧은 상담 글 ${'가'.repeat(350)}`, longDetail: `긴 상담 글 ${'나'.repeat(580)}` };
+  const 여유 = 아침점검.본문만들기([상담], null);
+  assert.ok(여유.includes('긴 상담 글') && !여유.includes('짧은 상담 글'));
+  const 일반 = Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, needs_attention: true, title: `일반 ${'다'.repeat(140)}`, detail: '라'.repeat(240) }));
+  const 영업 = ['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue'].map((id) => ({ id, needs_attention: true, title: `영업 ${'마'.repeat(100)}`, detail: '바'.repeat(240) }));
+  const 날 = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, kind: 'track_due', title: `날 ${'사'.repeat(50)}`, detail: '아'.repeat(40) }));
+  const 가득 = 아침점검.본문만들기([...영업, 상담, ...일반, ...날], null);
+  assert.ok(가득.length <= 3890, String(가득.length));
+  assert.ok(가득.includes('짧은 상담 글') && !가득.includes('긴 상담 글'));
+  assert.equal((가득.match(/^- 일반 /gm) || []).length, 8, '일반 경보 여덟 건이 밀려나지 않는다');
+});
+
 test('첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 승인함 주소를 맨 앞에 싣고, 점검이 깨져도 아침 점검은 끝까지 간다(12-14)', async () => {
   const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
   try {
