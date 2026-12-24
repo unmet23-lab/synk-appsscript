@@ -36,14 +36,35 @@ const STORE = {
     return [f.note, list(f) === '하나,둘' && fs.existsSync(fileOf(u, ID)) && !brokenOf(u, ID).length && w.log.some(x => x.raw === 'RESTORED_MISSING')];
   },
   async '되살린 뒤에는 옛 점검 결과에 머물지 않음'() {
-    const w = world(), u = home('t4b'), more = {when: ['daily 23:00']}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: 1}; const e = await s.turn(ID); await s.answer(ID, 'skip', {seen: on(e, 'b').mark}); w.t += 10 * MIN; w.finds = {a: 2, b: 1}; await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 0, b: 1}; const f = await s.turn(ID); cut(fileOf(u, ID)); // 풀린 것은 본래 파일에만 적혀 있었다
-    const s2 = open(u, w, more), g = await s2.look(ID); w.t += MIN; const did = await s2.tick(), h = await s2.look(ID);
-    return ['짝으로 되살리면 정해 둔 때를 기다리지 않고 바로 다시 점검함', stateOf(f, 'a') === 'fine' && stateOf(g, 'a') === 'ready' && did.join() === ID && stateOf(h, 'a') === 'fine' && stateOf(h, 'b') === 'skip' && list(h) === '하나'];
+    const w = world(), u = home('t4b'), more = {when: ['daily 23:00']}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: 1}; const e = await s.turn(ID); await s.answer(ID, 'skip', {seen: on(e, 'b').mark}); w.t += 10 * MIN; w.finds = {a: 2, b: 1}; await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 0, b: 1}; const f = await s.turn(ID); cut(fileOf(u, ID));
+    const s2 = open(u, w, more), g = await s2.look(ID); w.t += MIN; w.finds = {a: 1, b: 1}; const did = await s2.tick(), h = await s2.look(ID);
+    return ['짝으로 되살리면 정해 둔 때를 기다리지 않고 바로 다시 점검함', stateOf(f, 'a') === 'fine' && stateOf(g, 'a') === 'fine' && did.join() === ID && stateOf(h, 'a') === 'ready' && stateOf(h, 'b') === 'skip' && list(h) === '하나'];
   },
   async '문제를 찾은 뒤 본래 파일이 깨지고 인터넷도 끊김'() {
     const w = world(), u = home('t4c'), more = {when: ['daily 23:00'], outside: '내 사이트'}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: 0}; await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 2, b: 0}; const f = await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 1, b: 0}; await s.turn(ID); cut(fileOf(u, ID));
     w.net = 'off'; const s2 = open(u, w, more), g = await s2.look(ID); w.t += MIN; await s2.tick(); const h = await s2.look(ID);
     return ['앞서 찾은 문제는 짝에도 있어 다시 보지 못하는 동안에도 그대로 섬', stateOf(f, 'a') === 'ready' && [g, h].every(v => stateOf(v, 'a') === 'ready' && on(v, 'a').value.call === 1) && h.why?.key === 'OFFLINE'];
+  },
+  async '풀린 문제가 짝에서 되살아나지 않음'() {
+    const w = world(), u = home('t4d'), more = {when: ['daily 23:00']}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); for (const a of [0, 2, 0]) { w.finds = {a, b: 1}; w.t += 10 * MIN; await s.turn(ID); } cut(fileOf(u, ID)); w.lv = 0; const f = await open(u, w, more).look(ID);
+    return ['쉬는 중에 짝으로 되살려도 이미 풀린 것은 서지 않음', /되살렸/.test(f.note) && f.rest && stateOf(f, 'a') === 'fine' && stateOf(f, 'b') === 'ready' && f.left === 1];
+  },
+  async '보지 못한 까닭도 짝에 적음'() {
+    const more = {when: ['daily 23:00'], stops: ['RECONNECT', 'SLOW', 'OFFLINE']}, got = [];
+    for (const [was, now] of [[0, 'RECONNECT'], [0, 'SLOW'], [2, 'SLOW']]) {
+      const w = world(), u = home('t4e'), s = open(u, w, more), show = f => { const i = on(f, 'a'); return [i?.state, i?.why?.key, f.left].join(' '); }; await s.edit(ID, 'add', '하나'); w.finds = {a: was}; await s.turn(ID); w.finds = {a: now}; w.t += 10 * MIN; const f = await s.turn(ID); cut(fileOf(u, ID)); w.lv = 0; const g = await open(u, w, more).look(ID); got.push([show(f), show(g)]);
+    }
+    return [`되살려도 괜찮다고 하지 않음: ${got.map(x => x[1]).join(', ')}`, got.every(([a, b]) => a === b) && got.map(x => x[0]).join() === 'stopped RECONNECT 1,stopped SLOW 0,ready SLOW 1'];
+  },
+  async '볼 수 없게 된 것도 짝에 적음'() {
+    const w = world(), u = home('t4g'), more = {when: ['daily 23:00']}, s = open(u, w, more), show = f => ['a', 'b'].map(k => on(f, k)?.state).join(' '); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: null}; await s.turn(ID); const got = [];
+    for (const finds of [{a: null, b: null}, {a: null, b: 0}]) { w.finds = finds; w.t += 10 * MIN; const f = await s.turn(ID); put(u + '/keep.json', readJson(fileOf(u, ID))); cut(fileOf(u, ID)); const g = await open(u, w, more).look(ID); got.push([show(f), show(g)]); put(fileOf(u, ID), readJson(u + '/keep.json')); }
+    return [`괜찮던 것이 볼 수 없게 되었으면 되살려도 괜찮다고 하지 않고, 다시 보이면 그것도 적음(${got.map(x => x[1]).join(', ')})`, got.every(([a, b]) => a === b) && got.map(x => x[0]).join() === 'blind blind,blind fine'];
+  },
+  async '짝을 잠깐 읽지 못한 사이 찾은 문제'() {
+    const w = world(), u = home('t4f'), more = {when: ['daily 23:00'], outside: '내 사이트'}; { const s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0}; await s.turn(ID); }
+    let held = true; const s = open(u, w, more, {io: {...w.io, open: async (...a) => { if (held && a[0] === twinOf(u, ID)) throw oops('EBUSY'); return w.io.open(...a); }}}); await s.look(ID); w.finds = {a: 2}; w.t += 10 * MIN; const f = await s.turn(ID); held = false; w.t += 2 * MIN; await s.look(ID); cut(fileOf(u, ID)); w.net = 'off'; const g = await open(u, w, more).look(ID);
+    return ['읽히는 대로 짝을 맞춰 두어, 그 뒤에 본래 파일이 깨져도 남음', stateOf(f, 'a') === 'ready' && /되살렸/.test(g.note) && stateOf(g, 'a') === 'ready' && on(g, 'a').value.call === 2 && !brokenOf(u, ID).some(n => bytes(path.join(u, 'SolioBots', n)) === bytes(twinOf(u, ID)))];
   },
   async '켜 둔 채 본래 파일이 깨지거나 사라짐'() {
     const w = world(), u = home('t5'), s = await filled(u, w); cut(fileOf(u, ID)); const f = await s.look(ID); fs.rmSync(fileOf(u, ID)); const g = await s.look(ID), x = await s.edit(ID, 'add', '셋');
@@ -60,6 +81,45 @@ const STORE = {
   async '짝이 먼저 깨지고, 한참 뒤 본래 파일이 깨짐'() {
     const w = world(), u = home('t7'); await filled(u, w); cut(twinOf(u, ID)); await open(u, w).look(ID); cut(fileOf(u, ID)); const f = await open(u, w).look(ID);
     return ['켤 때 짝을 고쳐 두어 나중에 되살아남', f.ok && list(f) === '하나,둘'];
+  },
+  async '짝이 깨졌으면 베껴 둔 뒤에 고침'() {
+    const w = world(), u = home('t7b'); await filled(u, w); cut(twinOf(u, ID)); const torn = bytes(twinOf(u, ID)); let stuck = true; const s = open(u, w, {}, {io: {...w.io, copyFile: async (...a) => { if (stuck) throw oops('EBUSY'); return w.io.copyFile(...a); }}}), f = await s.look(ID); stuck = false; await s.look(ID); const early = bytes(twinOf(u, ID)) === torn; w.t += 2 * MIN; await s.look(ID); const kept = brokenOf(u, ID);
+    return ['베끼지 못하면 건드리지 않고, 잠시 뒤 다시 함', list(f) === '하나,둘' && f.note === null && early && readJson(twinOf(u, ID)).list.join() === '하나,둘' && kept.length === 1 && bytes(path.join(u, 'SolioBots', kept[0])) === torn];
+  },
+  async '깨진 짝을 고치지 못하는 동안 같은 것을 거듭 베끼지 않음'() {
+    const w = world(), u = home('t7c'); await filled(u, w); cut(twinOf(u, ID)); let stuck = true; const s = open(u, w, {}, {io: {...w.io, renameSync: (...a) => { if (stuck && String(a[1]).includes('.copy.json')) throw oops('EPERM'); return fs.renameSync(...a); }}}); for (let i = 0; i < 4; i++) { await s.look(ID); w.t += 2 * MIN; }
+    const n = brokenOf(u, ID).length, tries = []; for (let i = 0; i < 3; i++) tries.push((await s.edit(ID, 'add', '셋')).why?.key); const m = brokenOf(u, ID).length; stuck = false; const x = await s.edit(ID, 'add', '셋');
+    return [`베낀 것 ${n}개, 적기가 세 번 막힌 뒤에도 ${m}개. 풀리면 두 벌이 다시 같음`, n === 1 && m === 1 && tries.join() === 'LOCKED,LOCKED,LOCKED' && x.ok && brokenOf(u, ID).length === 1 && readJson(twinOf(u, ID)).list.length === 3];
+  },
+  async '짝을 맞추는 바로 그 순간 짝이 바뀜'() {
+    const got = [];
+    for (const at of ['쓰기 전에', '쓰는 사이에']) { // 되살리신 짝은 더 새 판의 솔리오가 적은 것이다
+      const w = world(), u = home('t7d'); await filled(u, w); const raw = readJson(twinOf(u, ID)); raw._std.v = 7; const good = JSON.stringify(raw); put(twinOf(u, ID), {version: 1, list: ['하나']}); let once = true; const swap = () => { if (once) { once = false; fs.writeFileSync(twinOf(u, ID), good); } }, io = at === '쓰기 전에' ? {...w.io, mkdir: async (...a) => { swap(); return w.io.mkdir(...a); }} : spy(w.io, twin => { if (twin) swap(); }), s = open(u, w, {}, {io}), f = await s.look(ID), kept = bytes(twinOf(u, ID)) === good, g = await s.look(ID);
+      got.push([!once, list(f), list(g), kept, bytes(twinOf(u, ID)) === good, w.log.some(l => l.raw === 'NO_TWIN' || l.why === 'OURS'), (await s.edit(ID, 'add', '셋')).ok].join(' '));
+    }
+    return ['새로 온 것을 덮지 않고 바로 다시 봄. 솔리오 쪽 문제로 적지 않음', got.every(x => x === 'true 하나,둘 하나,둘 true true false true')];
+  },
+  async '점검이 찾은 문제를 적는데 짝만 쓰지 못함'() {
+    const w = world(), u = home('t7e'), more = {when: ['daily 23:00']}, stuck = {on: false}, s = open(u, w, more, {io: spy(w.io, (twin, h) => { if (twin && stuck.on) h.writeFile = async () => { throw oops('ENOSPC'); }; })}); await s.edit(ID, 'add', '하나'); w.finds = {a: 0}; await s.turn(ID);
+    stuck.on = true; w.finds = {a: 2}; w.t += 10 * MIN; const f = await s.turn(ID), callIn = p => readJson(p)._std.made?.items[0].value.call ?? '없음', main = callIn(fileOf(u, ID)), twin = callIn(twinOf(u, ID)); stuck.on = false; await s.look(ID); w.t += 2 * MIN; await s.look(ID);
+    return [`${f.why?.say ?? '찾은 문제를 바로 말씀드리고'}, 짝은 되는 대로 맞춤`, f.ok && stateOf(f, 'a') === 'ready' && main === 2 && twin === '없음' && callIn(twinOf(u, ID)) === 2];
+  },
+  async '짝을 만들지 못했으면 잠시 뒤 다시 만듦'() {
+    const w = world(), u = home('t12d'); put(fileOf(u, ID), {version: 1, list: ['하나', '둘']}); let full = true; const s = open(u, w, {when: ['daily 23:00']}, {io: spy(w.io, (twin, h) => { if (twin && full) h.writeFile = async () => { throw oops('ENOSPC'); }; })}), f = await s.look(ID), told = w.told.length; for (let i = 0; i < 3; i++) { w.t += 2 * MIN; await s.look(ID); }
+    const bare = !fs.existsSync(twinOf(u, ID)), lines = w.log.filter(l => l.raw === 'NO_TWIN'), quiet = w.told.length === told; full = false; await s.look(ID); const early = fs.existsSync(twinOf(u, ID)); w.t += 2 * MIN; await s.look(ID); const twin = readJson(twinOf(u, ID)).list.join(); cut(fileOf(u, ID)); const g = await s.look(ID);
+    return [`기록에는 한 줄(${lines.map(l => l.why)}). 화면을 흔들지 않음`, list(f) === '하나,둘' && f.note === null && bare && lines.length === 1 && lines[0].why === 'DISK' && quiet && !early && twin === '하나,둘' && list(g) === '하나,둘' && /되살렸/.test(g.note)];
+  },
+  async '짝을 만들지 못했는데 앞서 있던 PC 시계가 맞춰짐'() {
+    const w = world(), u = home('t12e'); w.t += 3 * 24 * HOUR; put(fileOf(u, ID), {version: 1, list: ['하나']}); let full = true; const s = open(u, w, {}, {io: spy(w.io, (twin, h) => { if (twin && full) h.writeFile = async () => { throw oops('ENOSPC'); }; })}); await s.look(ID); full = false; w.t -= 3 * 24 * HOUR; await s.look(ID);
+    return ['그 날짜까지 기다리지 않고 바로 다시 만듦', readJson(twinOf(u, ID)).list.join() === '하나'];
+  },
+  async '켜 둔 채 짝만 바뀜'() {
+    const got = [];
+    for (const late of [false, true]) { // 적으시기 전에, 적는 바로 그 순간에
+      const w = world(), u = home('t13c'); await filled(u, w); const raw = readJson(twinOf(u, ID)); raw._std.v = 7; const newer = JSON.stringify(raw); let once = late; const s = open(u, w, {}, {io: spy(w.io, twin => { if (twin && once) { once = false; fs.writeFileSync(twinOf(u, ID), newer); } })}); await s.look(ID); if (!late) fs.writeFileSync(twinOf(u, ID), newer);
+      const x = await s.edit(ID, 'add', '셋'), kept = brokenOf(u, ID).map(n => bytes(path.join(u, 'SolioBots', n))); got.push(`${ko(x)} ${list(x)} ${kept.length === 1 && kept[0] === newer} ${readJson(twinOf(u, ID)).list.length}`);
+    }
+    return [`${got.join(' / ')}. 보지 못한 짝을 모르고 덮지 않음`, got.every(x => x.endsWith('하나,둘,셋 true 3'))];
   },
   async '켜 둔 채 백업을 되살리심'() {
     const w = world(), u = home('t8'), s = await filled(u, w), old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '셋'); w.finds = {a: 1}; await s.turn(ID); const f = await s.look(ID); fs.writeFileSync(fileOf(u, ID), old); // 되살린 파일은 셋을 적기 전의 것이다
@@ -108,8 +168,25 @@ const STORE = {
     return [f.note, list(f) === '하나,둘' && /1건/.test(f.note) && aside.length === 1 && /이상한/.test(bytes(path.join(u, 'SolioBots', aside[0]))) && clean.every(c => c === '["하나","둘"]') && g.note === null && h.note === null && brokenOf(u, ID).length === 1];
   },
   async '읽지 못한 줄이 있는데 짝에는 더 들어 있음'() {
-    const w = world(), u = home('t14b'); await filled(u, w); const twin = bytes(twinOf(u, ID)); put(fileOf(u, ID), {version: 1, list: [7]}); const s = open(u, w), f = await s.look(ID), kept = brokenOf(u, ID).map(n => bytes(path.join(u, 'SolioBots', n)));
-    return [`${f.note} 덮기 전에 두 벌을 모두 베껴 둠(${kept.length})`, f.ok && kept.length === 2 && kept.includes(twin) && kept.some(k => k.includes('[7]'))];
+    const w = world(), u = home('t14b'); await filled(u, w); const twin = bytes(twinOf(u, ID)); { const {_std, ...rest} = readJson(twinOf(u, ID)); put(twinOf(u, ID), {...rest, memo: '적어 두신 것'}); } const twin2 = bytes(twinOf(u, ID)); put(fileOf(u, ID), {version: 1, list: ['둘', '옛 앱에서 적음', 7]}); const f = await open(u, w).look(ID), kept = brokenOf(u, ID).map(n => bytes(path.join(u, 'SolioBots', n))), both = [fileOf(u, ID), twinOf(u, ID)].map(p => readJson(p).list.join()), g = await open(u, w).look(ID);
+    return [`${f.note} 두 벌을 모두 베껴 둠(${kept.length})`, list(f) === '둘,옛 앱에서 적음,하나' && /1건은 .*따로/.test(f.note) && /2건은 되살렸/.test(f.note) && twin !== twin2 && readJson(fileOf(u, ID)).memo === '적어 두신 것' && kept.length === 2 && kept.includes(twin2) && kept.some(k => k.includes('7]')) && both.every(x => x === list(f)) && list(g) === list(f) && g.note === null];
+  },
+  async '읽지 못한 줄이 있는데 짝도 잠깐 읽지 못함'() {
+    const w = world(), u = home('t14c'); await filled(u, w); put(fileOf(u, ID), {version: 1, list: [7]}); const now = () => [fileOf(u, ID), twinOf(u, ID)].map(bytes).join(), was = now(); let held = true; const s = open(u, w, {}, {io: {...w.io, open: async (...a) => { if (held && a[0] === twinOf(u, ID)) throw oops('EBUSY'); return w.io.open(...a); }}}), f = await s.look(ID), same = now() === was; held = false; w.t += 2 * MIN; const g = await s.look(ID);
+    return [`${f.note} / ${g.note}`, list(f) === '' && same && /건드리지 않고/.test(f.note) && list(g) === '하나,둘' && brokenOf(u, ID).length === 2];
+  },
+  async '짝에 무엇이 남았는지 못 본 채 새로 적으심'() {
+    const w = world(), got = [];
+    for (const late of [true, false]) { // 적으실 때도 읽지 못함, 적으실 때는 읽힘
+      const u = home('t14f'); await filled(u, w); put(fileOf(u, ID), {version: 1, list: [7]}); const now = () => [fileOf(u, ID), twinOf(u, ID)].map(bytes).join(), was = now(); let held = true; const s = open(u, w, {}, {io: {...w.io, open: async (...a) => { if (held && a[0] === twinOf(u, ID)) throw oops('EBUSY'); return w.io.open(...a); }}}); await s.look(ID); held = late;
+      const x = await s.edit(ID, 'add', '셋'), same = now() === was; held = false; const y = await s.edit(ID, 'add', '셋'), z = y.ok ? y : await s.edit(ID, 'add', '셋'); got.push([x.why?.key ?? 'ok', same, list(z)].join(' '));
+    }
+    return [`${got.join(' / ')}. 짝에 남은 것을 보태 보여 드린 뒤에만 적음`, got.join('/') === 'LOCKED true 하나,둘,셋/CHANGED false 하나,둘,셋'];
+  },
+  async '짝에만 읽지 못한 줄이 있음'() {
+    const w = world(), u = home('t14d'), v = home('t14e'), left = x => brokenOf(x, ID).map(n => bytes(path.join(x, 'SolioBots', n))); await filled(u, w); put(twinOf(u, ID), {version: 1, list: ['하나', '둘', 7]}); const odd = bytes(twinOf(u, ID)), f = await open(u, w).look(ID), clean = readJson(twinOf(u, ID)).list.join();
+    await filled(v, w); fs.rmSync(fileOf(v, ID)); put(twinOf(v, ID), {version: 1, list: ['하나', 7]}); const g = await open(v, w).look(ID); // 본래 파일까지 사라졌을 때
+    return [g.note, f.note === null && clean === '하나,둘' && left(u).join() === odd && list(g) === '하나' && /1건/.test(g.note) && left(v).length === 1 && left(v)[0].includes('7]')];
   },
   async '이상한 줄을 베껴 둘 수 없을 때'() {
     const w = world(), u = home('t15'); put(fileOf(u, ID), {version: 1, list: ['하나', 7]}); const s = open(u, w, {}, {io: {...w.io, copyFile: async () => { throw oops('ENOSPC'); }}}), f = await s.look(ID), x = await s.edit(ID, 'add', '둘'), still = readJson(fileOf(u, ID)).list.length, y = await open(u, w).edit(ID, 'add', '둘');
@@ -121,11 +198,11 @@ const STORE = {
   },
   async '지우다가 앱이 꺼짐(파일 하나마다)'() {
     const got = [];
-    for (let n = 0; n <= 3; n++) { // 앱의 자료 지우기는 이름이 긴 것부터 지운다
+    for (let n = 0; n <= 4; n++) { // 앱의 자료 지우기는 이름이 긴 것부터 지운다. 두 벌과, 깨졌던 짝과 원본을 베껴 둔 것 둘이 있다
       const w = world(), u = home('t17'), s = await filled(u, w); cut(twinOf(u, ID)); await open(u, w).look(ID); cut(fileOf(u, ID)); await s.look(ID); const dir = path.join(u, 'SolioBots'), files = fs.readdirSync(dir).sort((a, b) => b.length - a.length); files.slice(0, n).forEach(f => fs.rmSync(path.join(dir, f)));
       const f = await open(u, w).look(ID); got.push(`${files.length - n}개 남음 ${f.why?.key ?? (list(f) || '처음')}`);
     }
-    return [got.join(', '), got.join() === '3개 남음 하나,둘,2개 남음 하나,둘,1개 남음 하나,둘,0개 남음 처음'];
+    return [got.join(', '), got.join() === '4개 남음 하나,둘,3개 남음 하나,둘,2개 남음 하나,둘,1개 남음 하나,둘,0개 남음 처음'];
   },
   async '다른 프로그램이 파일을 잡고 있음'() {
     const w = world(), u = home('t18'); await filled(u, w); let held = true; const s = open(u, w, {}, {io: {...w.io, renameSync: (...a) => { if (held) throw oops('EPERM'); return fs.renameSync(...a); }}}), x = await s.edit(ID, 'add', '셋'), left = fs.readdirSync(path.join(u, 'SolioBots')).filter(f => f.endsWith('.tmp')); held = false; const y = await s.edit(ID, 'add', '셋');

@@ -144,7 +144,8 @@ async function shakeCheck(seed, steps) {
     for (const k of whole ? new Set([...m.items.keys(), ...got.keys()]) : only) {
       const i = got.get(k), old = m.items.get(k), skip = n.skips.get(k);
       if (!i) { n.items.delete(k); n.skips.delete(k); continue; }
-      if (skip && (i.missed ? old?.value?.call : i.value.call) === 2 && t - Math.max(old?.at ?? t, skip.at) > 7 * DAY) n.skips.delete(k); // 넘기신 급한 것을 이레 넘게 보지 못했다
+      const seen = old?.at ?? t, from = skip && skip.at - seen > 7 * DAY ? skip.at : seen;
+      if (skip && (i.missed ? old?.value?.call : i.value.call) === 2 && t - from > 7 * DAY) n.skips.delete(k); // 넘기신 급한 것을 이레 넘게 보지 못했다. 마지막으로 본 때부터 세고, 이레가 지난 뒤에 넘기셨으면 넘기신 때부터 센다
       if (i.missed) { n.items.set(k, {value: old?.value ?? null, at: old?.at ?? null, stop: true}); continue; }
       n.items.set(k, {value: i.value, at: t, stop: false});
       if (!skip || i.value.call === null) continue;
@@ -189,9 +190,10 @@ async function shakeCheck(seed, steps) {
     async 점검하다꺼짐() { await same('앞'); const p = s.turn(CK); await wait(r() * 8); boot(); void p; const m = runs.reduce(take, copy(model)); runs = []; await same('점검하다꺼짐', [m]); },
     async 적다꺼짐() { await same('앞'); const v = KEYS.filter(() => r() < 0.7); void s.edit(CK, 'keys', v); await wait(r() * 8); boot(); await same('적다꺼짐', [{...copy(model), keys: v}]); },
     async 넘기다꺼짐() { await same('앞'); const i = pick(last.items.filter(x => x.needs && x.value)); if (!i) return; void s.answer(CK, 'skip', {seen: i.mark}); await wait(r() * 8); boot(); const m = copy(model); m.skips.set(i.key, {call: i.call, kind: i.value.kind, at: w.t}); await same('넘기다꺼짐', [m]); },
-    async 파일깨짐() { // 짝은 적으신 것과 넘기신 것이 바뀌거나 새 문제를 찾았을 때만 쓴다. 되살리면 본 것은 조금 옛것일 수 있어도 적으신 것과 넘기신 것은 그대로다
-      await same('앞'); if (!sound(F) || !sound(TWIN)) return; const main = r() < 0.6; cut(main ? F : TWIN); if (r() < 0.7) boot(); const f = await s.look(CK); assert.ok(f.ok || f.why.key === last.why?.key, `되살리지 못함 ${f.why?.key} ` + tell()); assert.deepEqual(f.mine.keys, model.keys, '적으신 것이 사라짐 ' + tell());
+    async 파일깨짐() { // 짝은 적으신 것과 넘기신 것, 부르거나 못 본 건이 달라졌을 때만 쓴다. 되살리면 괜찮은 건은 조금 옛것일 수 있어도 나머지는 그대로다
+      const calls = f => JSON.stringify(f.items.filter(i => i.state !== 'fine').map(i => [i.key, i.mark, i.state, i.why?.key ?? null]).sort()); await same('앞'); const before = calls(last); if (!sound(F) || !sound(TWIN)) return; const main = r() < 0.6; cut(main ? F : TWIN); if (r() < 0.7) boot(); const f = await s.look(CK); assert.ok(f.ok || f.why.key === last.why?.key, `되살리지 못함 ${f.why?.key} ` + tell()); assert.deepEqual(f.mine.keys, model.keys, '적으신 것이 사라짐 ' + tell());
       const skips = readJson(F)._std.acts.filter(a => a.state === 'skip').map(a => [a.key, a.call, a.kind]).sort(), mine = [...model.skips].map(([k, v]) => [k, v.call, v.kind]).sort(); assert.deepEqual(skips, mine, '넘기신 것이 달라짐 ' + tell());
+      if (main && f.ok && last.ok) assert.equal(calls(f), before, '부르던 건이 달라짐 ' + tell());
       if (main) { model.items = new Map(f.items.map(i => [i.key, {value: i.value, at: i.at, stop: !!i.why || i.state === 'stopped'}])); model.at = f.at; for (const i of f.items) if (i.state === 'skip' && i.why === null && readJson(F)._std.made.items.find(x => x.key === i.key).stop) model.items.get(i.key).stop = true; }
     },
     async 계정() { const g = w.gen; w.user = B; w.gen = g + 1; s.accountChanged(); const f = await s.look(CK); assert.ok(!f.items.length && !f.mine?.keys?.length, '남의 계정에 보임'); w.user = null; assert.equal((await s.turn(CK)).why.key, 'SIGN_IN'); w.user = A; w.gen = g + 2; s.accountChanged(); cold = true; },

@@ -24,12 +24,13 @@ const TLS = Object.freeze({
 const SOON = ['SSL_EXPIRING', 'SSL_ENDING'], SHUT = ['SHUT', 'BLOCKED'];
 const REASONS = Object.freeze({ok: [null], warn: SOON, guarded: SHUT, error: [...Object.keys(DOWN), ...Object.keys(TLS), 'SECRET_IN_URL']}); // 상태마다 있을 수 있는 까닭
 
-/* 저장된 항목 하나. 읽을 수 없으면 null(그 항목만 따로 둔다) */
+/* 저장된 항목 하나. 읽을 수 없으면 null(그 항목만 따로 둔다). 이름이 이상하다고 주소까지 버리지는 않는다. 비밀값이 든 옛 이름은 그대로 두고, 보일 때 가린다(nameOf) */
 function item(it) {
   try {
     if (typeof it?.id !== 'string' || !SAFE_ID.test(it.id)) return null;
-    const url = checkUrl(it.url, {forStorage: false});
-    return {...it, url: url.href, label: cleanLabel(it.label, url)};
+    const url = checkUrl(it.url, {forStorage: false}); let label;
+    try { label = cleanLabel(it.label, url, {forStorage: false}); } catch { label = cleanLabel('', url); }
+    return {...it, url: url.href, label};
   } catch { return null; }
 }
 /* 옛 판에서 비밀값이 든 채 저장된 주소. 열어 보지 않고, 도메인만 보인다. 그 값이 도메인 자체에 들어 있으면 도메인도 가린다 */
@@ -45,7 +46,7 @@ module.exports = io => ({
   when: {low: ['daily own', 'open 6h', 'bad 15m'], mid: ['daily own', 'open 6h', 'bad 15m'], high: ['daily own', 'open 6h', 'every 60m', 'bad 15m']}, start: '지금 모두 점검',
   reads: [{say: '내 사이트 주소', word: '주소 적기 전', must: true, has: d => d.items.length > 0}], door: 'visits',
   makes: '주소마다 지금 열리는지와 보안 인증서가 끝나는 날', many: true,
-  good: v => Object.hasOwn(REASONS, v?.status) && REASONS[v.status].includes(v.reason) && (v.http === null || Number.isInteger(v.http)) && (v.certUntil === null ? v.status !== 'warn' : /^\d{4}-\d\d-\d\d$/.test(v.certUntil)),
+  good: v => typeof v?.status === 'string' && Object.hasOwn(REASONS, v.status) && REASONS[v.status].includes(v.reason) && (v.http === null || Number.isInteger(v.http)) && (v.certUntil === null ? v.status !== 'warn' : /^\d{4}-\d\d-\d\d$/.test(v.certUntil)),
   /* 이름 풀이나 거절처럼 한 번에 아는 것은 바로 말한다. 늦은 답은 세 번, 잘 열리던 곳이 갑자기 막는 것은 두 번 이어질 때까지 「못 봄」으로 두고 앞서 본 것을 지킨다.
      opened는 이 점검으로 정말 열어 본 적이 있는 곳이라는 표시다. 처음부터 막아 둔 곳이 잠깐 고장 났다 돌아와도 「갑자기 막습니다」라고 하지 않는다 */
   async prepare({signal, only, old, progress}, {items}) {
@@ -53,11 +54,11 @@ module.exports = io => ({
     const one = async it => {
       const was = old.get(it.id), last = was?.value ?? null, again = stop => (was?.stop === stop ? was.times : 0), miss = missed => ({key: it.id, missed, name: short(nameOf(it)), where: short(nameOf(it))});
       if (secret(it)) return {key: it.id, value: {status: 'error', reason: 'SECRET_IN_URL', http: null, certUntil: null}};
-      const {status, reason, http, certUntil} = await io.probe(it.url, signal), opened = status === 'ok' || (status === 'warn' && http >= 200 && http < 300) || last?.opened === true;
+      const {status, reason, http, certUntil, shut} = await io.probe(it.url, signal), opened = status === 'ok' || (status === 'warn' && !shut) || last?.opened === true || last?.status === 'ok';
       const v = {status, reason, http, certUntil, ...(opened ? {opened} : {})}; // 정해 둔 칸만 담는다
       if (status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 ? {key: it.id, value: {...v, status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
       if (status !== 'guarded' || !opened) return {key: it.id, value: v};
-      return last.turned || again('REFUSED') ? {key: it.id, value: {...v, turned: true}} : miss('REFUSED');
+      return last?.turned || again('REFUSED') ? {key: it.id, value: {...v, turned: true}} : miss('REFUSED');
     };
     await Promise.all(Array.from({length: AT_ONCE}, async () => { while (next < list.length) { const i = next++; out[i] = await one(list[i]); progress(++done, list.length); } }));
     return out;
@@ -85,7 +86,7 @@ module.exports = io => ({
   /* 옛 비밀값은 화면에도 다른 기능에도 내보내지 않는다 */
   show: d => ({limit: LIMITS.urls, items: d.items.map(it => ({id: it.id, label: nameOf(it), url: shown(it), ...(nameOf(it) !== it.label || secret(it) ? {secretMasked: true} : {}), ...(it.defaultSeed ? {defaultSeed: true} : {})}))}),
   button: {say: v => (v.reason === 'SECRET_IN_URL' ? '주소 고치기' : '사이트 열기')},
-  goes: 'open',
+  goes: 'open', from: (key, d) => d.items.find(i => i.id === key)?.url ?? null,
   async press({mine}, v, key) {
     const it = mine.items.find(i => i.id === key);
     if (!it) throw why('GONE');

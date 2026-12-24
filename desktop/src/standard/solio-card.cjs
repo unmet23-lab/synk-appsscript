@@ -80,6 +80,7 @@ function cardProblem(c, shared = {}, ids = new Set()) {
   if (!GOES.includes(c.goes) || (c.button ? !fn(c.press) : c.goes !== 'none')) return '7 누르면 일어나는 일';
   if (c.outside !== undefined && !text(c.outside) && !(plain(c.outside) && Object.entries(c.outside).every(([k, v]) => ['make', 'press'].includes(k) && text(v)))) return '7 누르면 일어나는 일';
   if (c.calls && (c.goes === 'send' || c.into)) return '7 누르면 일어나는 일'; // 점검하는 카드는 보기만 한다
+  if (c.calls && c.goes === 'open' && (c.edits || c.uses) && !fn(c.from)) return '7 누르면 일어나는 일'; // 적거나 함께 읽는 것이 있으면, 건마다 무엇이 그대로여야 열어도 되는지(from) 적는다. 적지 않으면 다른 것을 적으셔도 모든 단추가 잠깐씩 멈춘다
   if (c.goes === 'send' && (!text(outOf(c, 'press')) || (!c.many && !fn(c.key)))) return '7 누르면 일어나는 일'; // 보내는 기능은 무엇을 「한 번」으로 볼지(건의 이름) 정한다
   if (c.into !== undefined && (c.goes !== 'save' || !Array.isArray(c.into) || c.into.length !== 2 || !c.into.every(text) || !ids.has(c.into[0]))) return '7 누르면 일어나는 일'; // into: 누르면 적을 장부와 적기 이름. press가 돌려준 것을 그 장부에 적는다
   const k = c.keeps; // 어디에 남길지는 한 길이 정한다. legacy: 옛 기능의 파일을 그대로 물려받을 때만 그 폴더 이름

@@ -200,6 +200,13 @@ test('보안 연결에서만 쓰라고 한 쿠키는 보안 연결이 아닌 곳
   assert.deepEqual(f.log.map(e => e.cookie), [null, 'lang=ko', 'sess=1; lang=ko']);
 });
 
+test('옮겨 가는 사이에 기간이 지난 쿠키는 돌려주지 않는다', async () => {
+  let at = NOW; const log = [], hops = {'/': ['/two', ['a=1; Max-Age=1', 'b=1; Max-Age=60', `c=1; Expires=${new Date(NOW + 2000).toUTCString()}`, 'd=1']], '/two': ['/three', []], '/three': [null, []]};
+  const requestImpl = (url, options, cb) => { const req = new EventEmitter(); req.end = () => { log.push(options.headers.Cookie ?? null); const [to, set] = hops[url.pathname]; at += 1500; queueMicrotask(() => cb({statusCode: to ? 302 : 200, headers: {...(to ? {location: to} : {}), 'set-cookie': set}, socket: null, destroy() {}})); }; return req; };
+  const check = createChecker({lookup: async () => [{address: '93.184.216.34', family: 4}], requestImpl, now: () => at});
+  assert.equal((await check('https://example.com/', new AbortController().signal)).status, 'ok');
+  assert.deepEqual(log, [null, 'a=1; b=1; c=1; d=1', 'b=1; d=1']);
+});
 test('쿠키는 적힌 경로와 기간 안에서만 돌려준다', async () => {
   const f = fake({
     'https://example.com/shop/start': {status: 302, to: '/shop/go', headers: {'set-cookie': ['a=1; Path=/shop', 'b=1; Path=/admin', 'c=1', 'd=1; Path=/; Max-Age=0', 'e=1; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'g=1; Path=/']}},
@@ -208,6 +215,11 @@ test('쿠키는 적힌 경로와 기간 안에서만 돌려준다', async () => 
   });
   assert.deepEqual(await f.look('https://example.com/shop/start'), ['ok', null, 200]);
   assert.deepEqual(f.log.map(e => e.cookie), [null, 'a=1; c=1; g=1', null, 'a=1; c=1; h=1']);
+});
+
+test('옛 쿠키를 잔뜩 지우라고 해도 새로 준 것은 돌려준다', async () => {
+  const f = fake({'https://example.com/': {status: 302, to: '/in', headers: {'set-cookie': [...Array.from({length: 40}, (_, i) => `old${i}=; Path=/; Max-Age=0`), 'seen=1; Path=/']}}, 'https://example.com/in': {status: 200}});
+  assert.deepEqual(await f.look('https://example.com/'), ['ok', null, 200]); assert.deepEqual(f.log.map(e => e.cookie), [null, 'seen=1']);
 });
 
 test('어디로 가라는지 없는 옮김과 까닭 없는 304는 잘 열린 것이 아니다', async () => {

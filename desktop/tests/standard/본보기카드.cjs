@@ -69,7 +69,7 @@ const slips = ({list, more}) => ({
    w.looks 몇 번 보았나, w.saw 그때마다 무엇을 볼지(only)와 왜 불렸는지(cause) */
 const CK = 'pc-check', NAMES = {a: '방화벽', b: '백신', c: '저장 공간'};
 const watchCard = (w, more) => plainCard(CK, {name: 'PC 점검', bot: 'guard', when: ['open', 'every 60m'], good: v => v?.call === null || Number.isInteger(v?.call), calls: v => v.call, kind: v => v.kind ?? 'same', says: (v, {key}) => ({title: NAMES[key] ?? key, line: v ? String(v.call) : null}), stops: ['SLOW', 'OFFLINE'],
-  button: {say: v => (v.call === 2 ? '바로 고치기' : '설정 열기')}, goes: 'open', press: async (_, v, key) => { w.opened.push(key); },
+  button: {say: v => (v.call === 2 ? '바로 고치기' : '설정 열기')}, goes: 'open', from: key => key, press: async (_, v, key) => { w.opened.push(key); },
   prepare: async ctx => {
     w.looks = (w.looks ?? 0) + 1; (w.saw ??= []).push({only: ctx.only, cause: ctx.cause, old: ctx.old});
     if (w.hold) await w.hold.wait;

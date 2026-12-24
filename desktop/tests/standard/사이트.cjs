@@ -71,6 +71,19 @@ const SITES = {
     const w3 = world(), s3 = site(home('w7d'), w3); w3.site[SHOP] = {days: 5}; await s3.add(SHOP, '내 가게'); await s3.turn(); w3.site[SHOP] = {status: 403}; await s3.turn(); const h = await s3.turn(); // 처음 볼 때 이미 인증서가 끝나 가던, 열리는 곳
     return [`${got.join(' / ')}. 열린 적이 없으니 「갑자기 막습니다」라고 하지 않음`, got.every(x => x === 'ready blind,blind,blind') && first(h).call === WARN && /갑자기 접속을 막습니다/.test(first(h).say.title) && first(g).call === WARN && /갑자기 접속을 막습니다/.test(first(g).say.title)];
   },
+  async '사람인지 묻는 화면으로 막아 둔 곳의 인증서가 끝나 감'() {
+    const w = world(), s = site(home('w7e'), w), asks = {status: 200, headers: {'cf-mitigated': 'challenge'}}, got = []; await s.add(SHOP, '내 가게'); for (const days of [5, 90, 90, 90]) { w.site[SHOP] = {...asks, days}; got.push(first(await s.turn()).state); }
+    return [`${got}. 화면을 본 적이 없으니 「갑자기 막습니다」라고 하지 않음`, got.join() === 'ready,blind,blind,blind'];
+  },
+  async '앞 판이 남긴 값에 열린 적이 있다는 표시가 없음'() {
+    const w = world(), {prepare} = siteCard({probe: net(w)}), items = [row('aaaa', SHOP, '내 가게')], value = {status: 'ok', reason: null, http: 200, certUntil: null}, see = was => prepare({only: null, old: new Map([['aaaa', {stop: null, times: 0, ...was}]]), progress() {}, signal: new AbortController().signal}, {items}); w.site[SHOP] = {status: 403};
+    const [a] = await see({value}), [b] = await see({value, stop: 'REFUSED', times: 1});
+    return ['잘 열린다고 적혀 있으면 열린 적이 있는 것임', a.missed === 'REFUSED' && b.value.turned === true];
+  },
+  async '막았다가 답이 늦음'() {
+    const [w, s] = await one('w8b'), got = []; for (const r of [{status: 403}, {error: 'ETIMEDOUT'}, {error: 'ETIMEDOUT'}, {error: 'ETIMEDOUT'}]) { w.site[SHOP] = r; w.t += MIN; got.push(first(await s.turn()).state); }
+    return [`${got}. 늦은 답이 세 번 이어져야 답이 없다고 말함`, got.join() === 'stopped,stopped,stopped,ready'];
+  },
   async '볼 수 있던 곳이 이어서 두 번 막으면 말함'() {
     const [w, s] = await one('w8'); w.site[SHOP] = {status: 403}; const a = await s.turn(); w.t += 6 * MIN; await s.tick(); const b = await s.look(), c = await s.turn(); w.site = {}; const d = await s.turn(); w.site[SHOP] = [{status: 403}, {status: 200}]; await s.turn(); const e = await s.turn();
     return [`${ko(first(a))} / ${first(b).say.title}`, a.state === 'done' && first(a).state === 'stopped' && b.state === 'ready' && first(b).call === WARN && first(c).mark === first(b).mark && first(b).button === '사이트 열기' && d.state === 'done' && first(e).state === 'fine'];
@@ -94,7 +107,7 @@ const SITES = {
     return [bad.length ? '걸림 ' + bad : `${ways.length}가지 고장, 저마다 다른 말 ${heads.size}가지`, !bad.length && heads.size === ways.length - 1];
   },
   async '점검 부품이 어긋난 답을 줌'() {
-    const {good} = siteCard({}), v = more => ({status: 'ok', reason: null, http: 200, certUntil: null, ...more}), bad = [{reason: 'DNS'}, {status: 'warn', reason: 'DNS'}, {status: 'warn', reason: 'SSL_ENDING'}, {status: 'guarded', reason: 'HTTP_STATUS'}, {status: 'error', reason: 'SHUT'}, {status: 'error', reason: null}, {status: 'toString', reason: null}];
+    const {good} = siteCard({}), v = more => ({status: 'ok', reason: null, http: 200, certUntil: null, ...more}), bad = [{reason: 'DNS'}, {status: 'warn', reason: 'DNS'}, {status: 'warn', reason: 'SSL_ENDING'}, {status: 'guarded', reason: 'HTTP_STATUS'}, {status: 'error', reason: 'SHUT'}, {status: 'error', reason: null}, {status: 'toString', reason: null}, {status: ['ok']}, {status: ['guarded'], reason: 'SHUT'}];
     return ['상태와 까닭이 맞지 않으면 잘 열린다고 하지 않고 못 본 것으로 둠', bad.every(x => good(v(x)) === false) && good(v()) && good(v({status: 'warn', reason: 'SSL_ENDING', certUntil: '2026-12-26'})) && good(v({status: 'guarded', reason: 'BLOCKED', http: null})) && good(v({status: 'error', reason: 'NO_ANSWER', http: null}))];
   },
   async '이 PC의 인터넷이 끊김'() {
@@ -153,6 +166,19 @@ const SITES = {
   async '옛 주소의 도메인 자체에 열쇠 모양이 들어 있음'() {
     const KEY = 'sk-abcdefghijklmnop', w = world(), u = home('w23a'); put(file(u), old([row('aaaa', `https://${KEY}.example.com/`, KEY + '.example.com'), row('bbbb', SHOP, '내 가게')])); const s = site(u, w), f = await s.turn(), i = on(f, 'aaaa'), x = await s.press(i.mark), seen = sitesOf(await s.raw.peek(ID)), leaked = JSON.stringify([f, x, seen, w.log, w.asks, w.told]).includes(KEY), g = await s.remove('aaaa');
     return [`${i.say.title} [${i.button}]. ${f.mine.items[0].url}`, i.call === WARN && i.say.title === '가려 둔 곳 주소를 바꿔 주세요' && x.open?.to === 'visits' && f.mine.items[0].label === '가려 둔 곳' && f.mine.items[0].url === '가린 주소' && seen.items[0].secretMasked && seen.items[1].url === SHOP && w.asks.join() === SHOP && g.mine.items.length === 1 && !leaked];
+  },
+  async '이름에 비밀값이 들었거나 이름이 이상한 옛 주소'() {
+    const KEY = 'sk-abcdefghijklmnop', LONG = `${KEY}.${'a'.repeat(40)}.example.com`, w = world(), u = home('w23c'); put(file(u), old([row('aaaa', SHOP, `열쇠 ${KEY}`), row('bbbb', `https://${LONG}/`, ''), row('cccc', BLOG, '줄\n바꿈')])); const seen = []; for (let i = 0; i < 2; i++) { const f = await site(u, w).turn(); await site(u, w).add('https://n' + i + '.example.com/', '새 주소'); seen.push(f); } // 저장하고 다시 읽어도
+    const f = seen[1], leaked = JSON.stringify([seen, w.log, w.asks, w.told]).includes(KEY);
+    return [`${f.mine.items.map(i => i.label)}. ${seen[0].note}`, f.mine.items.map(i => i.key ?? i.id).slice(0, 3).join() === 'aaaa,bbbb,cccc' && f.mine.items[0].label === 'shop.example.com' && f.mine.items[0].secretMasked === true && f.mine.items[1].label === '가려 둔 곳' && f.mine.items[2].label === 'blog.example.com' && seen[0].note === null && !broken(u).length && !leaked];
+  },
+  async '옛 판의 파일에 읽을 수 있는 주소가 하나도 없음'() {
+    const [w, , , u] = await one('w18b'); put(file(u), {version: 1, items: [null]}); const s = site(u, w), f = await s.look(), g = await s.turn();
+    return [f.note, f.mine.items.map(i => i.label).join() === '내 가게' && /되살렸/.test(f.note) && titles(g).join() === '내 가게가 잘 열립니다' && readJson(file(u)).items.length === 1 && broken(u).length === 2];
+  },
+  async '짝에서 되살리면 열 곳을 넘김'() {
+    const w = world(), u = home('w18c'), s = site(u, w); await s.add('https://a.example.com/', '짝에만 하나'); await s.add('https://b.example.com/', '짝에만 둘'); put(file(u), {version: 1, items: [...Array.from({length: 9}, (_, i) => row('row' + i, `https://s${i}.example.com/`, '가게 ' + i)), null]});
+    const f = await site(u, w).look(); return [f.note, f.mine.items.length === 10 && f.mine.items[9].label === '짝에만 하나' && /2건은 .*따로/.test(f.note) && /1건은 되살렸/.test(f.note) && broken(u).length === 2];
   },
   async '한글 도메인은 적으신 글자로 보임'() {
     const w = world(), u = home('w23b'), s = site(u, w), a = await s.add('https://한글가게.한국/겨울'), f = await s.turn(), i = first(f); w.site[w.asks[0]] = {status: 500}; const g = await s.turn(), x = await s.press(first(g).mark);

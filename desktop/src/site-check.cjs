@@ -170,23 +170,23 @@ const readable = url => url.href.replace(url.hostname, hostOf(url)).replace(/(?:
   try { return [...decodeURIComponent(seq)].map(c => (/[\p{L}\p{M}\p{N}]/u.test(c) ? c : encodeURIComponent(c))).join(''); } catch { return seq; }
 });
 /* 이름을 적지 않으셨거나 옛 판이 도메인을 그대로 넣어 둔 것이면 사람이 읽는 도메인이 이름이다 */
-function cleanLabel(value, url) {
+function cleanLabel(value, url, { forStorage = true } = {}) {
   if (value === undefined || value === null || value === '' || value === url.hostname) return hostOf(url).slice(0, LIMITS.label);
-  if (typeof value !== 'string' || [...value].length > LIMITS.label || CONTROL.test(value) || hasSecret(value)) throw problem('VALUE');
+  if (typeof value !== 'string' || [...value].length > LIMITS.label || CONTROL.test(value) || (forStorage && hasSecret(value))) throw problem('VALUE');
   const text = value.trim();
   return text || hostOf(url).slice(0, LIMITS.label);
 }
 
 /* 받은 쿠키를 브라우저처럼 챙긴다(RFC 6265). 준 곳의 적힌 경로에만, 기간 안에만 돌려주고, 보안 연결에서만 쓰라고 한 것(Secure)은 http에 싣지 않는다 */
 const under = (path, at) => at === path || at.startsWith(path.endsWith('/') ? path : path + '/');
-const cookiesFor = (mine, url) => [...mine.values()].filter(c => under(c.path, url.pathname) && (!c.safe || url.protocol === 'https:')).map(c => `${c.name}=${c.value}`).join('; ');
+const cookiesFor = (mine, url, at) => [...mine.values()].filter(c => under(c.path, url.pathname) && (!c.safe || url.protocol === 'https:') && !(c.until <= at)).map(c => `${c.name}=${c.value}`).join('; ');
 function keepCookies(mine, url, lines, at) {
   for (const line of lines) {
     const [, name, value] = /^\s*([^=;\s]+)=([^;]*)/.exec(line) ?? [], attr = key => new RegExp(`;\\s*${key}\\s*=\\s*([^;]*)`, 'i').exec(line)?.[1].trim();
     if (!name) continue;
     const path = attr('path')?.startsWith('/') ? attr('path') : url.pathname.replace(/\/[^/]*$/, '') || '/', age = attr('max-age'), until = age ? at + Number(age) * 1000 : Date.parse(attr('expires')), key = `${name} ${path}`;
     if (until <= at) mine.delete(key); // 지우라는 뜻이다
-    else if (mine.size < 30 || mine.has(key)) mine.set(key, { name, value, path, safe: /;\s*secure\s*(?:;|$)/i.test(line) });
+    else if (mine.size < 30 || mine.has(key)) mine.set(key, { name, value, path, until, safe: /;\s*secure\s*(?:;|$)/i.test(line) });
   }
 }
 /* 접속 하나. 머리만 받고 바로 끊는다. NODE_TLS_REJECT_UNAUTHORIZED=0이 걸린 PC에서도 인증서 검증을 끄지 않는다. lookup, requestImpl, now, limits는 시험이 바꿔 끼운다 */
@@ -217,7 +217,7 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
     try {
       let url = checkUrl(address, { forStorage: false });
       for (let hop = 0; ; hop++) {
-        const mine = jar.get(url.host) ?? new Map(), res = await once(url, cookiesFor(mine, url), over);
+        const mine = jar.get(url.host) ?? new Map(), res = await once(url, cookiesFor(mine, url, now()), over);
         seen = res.http;
         if (Number.isFinite(res.end)) first = Math.min(first ?? Infinity, res.end);
         if (REDIRECT.has(res.http) && res.to) {
@@ -229,7 +229,7 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
         const left = first === null ? Infinity : first - now(), shut = res.asks || SHUT.has(res.http);
         if (left <= 0) return done('error', 'SSL_EXPIRED');
         if (!shut && !(res.http >= 200 && res.http < 300)) return done('error', 'HTTP_STATUS'); // 어디로 가라는지 없는 옮김도 손님께는 빈 화면이다
-        if (left < (lim.warnDays + 1) * DAY) return done('warn', left < (lim.lastDays + 1) * DAY ? 'SSL_ENDING' : 'SSL_EXPIRING');
+        if (left < (lim.warnDays + 1) * DAY) return { ...done('warn', left < (lim.lastDays + 1) * DAY ? 'SSL_ENDING' : 'SSL_EXPIRING'), ...(shut ? { shut } : {}) };
         return shut ? done('guarded', 'SHUT') : done('ok');
       }
     } catch (e) {
@@ -237,7 +237,7 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
       return over.aborted ? done('unknown', 'TIMEOUT') : done(...errorResult(e));
     }
   }
-  /* 주소 하나 → {status: ok | warn | guarded | error | unknown, reason, http, certUntil}. 던지지 않는다. 껐다 켜는 중일 수 있는 고장(이름 풀이, 거절, 5xx)은 잠깐 뒤 한 번 더 보고 정한다 */
+  /* 주소 하나 → {status: ok | warn | guarded | error | unknown, reason, http, certUntil, shut 인증서를 먼저 알리느라 가려진, 막아 둔 곳}. 던지지 않는다. 껐다 켜는 중일 수 있는 고장(이름 풀이, 거절, 5xx)은 잠깐 뒤 한 번 더 보고 정한다 */
   return async function check(address, signal) {
     const v = await look(address, signal);
     if (v.status !== 'error' || !(['DNS', 'REFUSED'].includes(v.reason) || v.http >= 500)) return v;
